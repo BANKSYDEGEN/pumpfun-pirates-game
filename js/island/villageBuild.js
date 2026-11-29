@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { Kit } from './kit.js';
 import { HQ } from '../pumpfun/site.js';
-import { VILLAGE_ON, VILLAGE_ROADS, VILLAGE_LOTS, VILLAGE_HALL, PLAZA_EXT, lotFrame, floorOf, roadY } from './village.js';
+import { VILLAGE_ON, VILLAGE_ROADS, VILLAGE_LOTS, VILLAGE_HALL, USA_HALL, PLAZA_EXT, lotFrame, floorOf, roadY } from './village.js';
 const POOLS = [];   // [x, y, z, r] foot-world, filled by buildVillage, drawn by buildVillagePools
 // [village-opt] the village used to be folded into the ONE coast kit mesh, synchronously inside buildCoast: ~130-200 ms of
 // Kit.add (de-index, vertex colours, terrain AO, outline shells) on the harbor load path, a coast mesh that could never be
@@ -76,8 +76,9 @@ export function buildVillage(h, { camRoom, Y0, C, sign }) {
   let n = 0;
   for (const o of VILLAGE_LOTS) {
     { const [x, z] = T((o.lx0 + o.lx1) / 2, (o.lz0 + o.lz1) / 2); ki = new RecKit(); INTERIORS.push({ k: ki, x, z }); }
-    const f = lotFrame(o), y = floorOf(o), w = f.w - .1, d = f.d - .1, grand = o.n === 7, Hh = grand ? VILLAGE_HALL.grand : VILLAGE_HALL.h, t = VILLAGE_HALL.wall;
-    const v = (o.n * 7 + 3) % 6, du = f.du, door = Math.min(4.0, w * .36), dl = du - door / 2, dr = du + door / 2;
+    const usa = !!o.usa, f = lotFrame(o), y = floorOf(o), w = f.w - .1, d = f.d - .1, grand = o.n === 7, Hh = usa ? USA_HALL.h : grand ? VILLAGE_HALL.grand : VILLAGE_HALL.h, t = VILLAGE_HALL.wall;   // [usa250] #23: 9.5 m hall
+    const v = (o.n * 7 + 3) % 6, du = f.du, door = usa ? USA_HALL.doorW : Math.min(4.0, w * .36), dl = du - door / 2, dr = du + door / 2, DH = usa ? USA_HALL.doorH : 4.3;   // [usa250] 5 x 7 m doorways
+    const SD = usa ? USA_HALL.side : null, sv0 = SD ? SD.v - SD.w / 2 : 0, sv1 = SD ? SD.v + SD.w / 2 : 0;   // [usa250] the plaza-side doorway in the south party wall (local -x)
     const col = grand ? 0xb0453a : (o.fam === 't' ? [0x3f8f88, 0x2f6f6a, 0x4c9a8f][v % 3] : [0xd9b44a, 0xc99a2e, 0xe0c56e][v % 3]);
     const stone = grand ? 0xd9cbb0 : STONES[v], sh = grand ? 0x6b1f1a : (o.fam === 't' ? [0x2f6f6a, 0x1f4f5a, 0x35706a][v % 3] : [0xa77b1e, 0x7a4a1e, 0x8a5a24][v % 3]);
     const roof = grand ? 0x8e2f26 : ROOFS[(o.n * 5) % ROOFS.length], quoin = [QUOIN, 0x9a8f80, 0x7d756b][o.n % 3], boxes = o.n % 2 === 0, up = Math.max(0, o.fl - 2);
@@ -87,19 +88,31 @@ export function buildVillage(h, { camRoom, Y0, C, sign }) {
       W(k, box(w + .3, ph, d + .3), quoin, TRIM, M(0, -.05 - ph / 2, 0));                                   // stone base: top 0.17 m under the slab
       W(k, box(w - 2 * t, .2, d - 2 * t), 0xa0703f, PLANKS, M(0, .02, 0));                                   // plank slab (top = floor + 0.12)
       W(k, box(w, Hh, t), stone, MASON, M(0, Hh / 2, -d / 2 + t / 2));                                      // back wall
-      for (const s of [-1, 1]) W(k, box(t, Hh, d), stone, MASON, M(s * (w / 2 - t / 2), Hh / 2, 0));         // party walls
+      for (const s of [-1, 1]) { if (SD && s === SD.s) {                                                                  // [usa250] south wall: 5 x 7 m doorway onto the plaza
+          for (const [a, b] of [[-d / 2, sv0], [sv1, d / 2]]) W(k, box(t, Hh, b - a), stone, MASON, M(s * (w / 2 - t / 2), Hh / 2, (a + b) / 2));
+          W(k, box(t, Hh - DH, SD.w), stone, MASON, M(s * (w / 2 - t / 2), DH + (Hh - DH) / 2, SD.v));
+          for (const e of [-1, 1]) W(k, box(.55, DH, .5), quoin, TRIM, M(s * (w / 2 + .02), DH / 2, SD.v + e * (SD.w / 2 + .25)), false);
+          W(k, box(.55, .45, SD.w + 1.0), quoin, TRIM, M(s * (w / 2 + .02), DH + .22, SD.v), false);
+          W(k, box(t + .15, .2, SD.w), quoin, TRIM, M(s * (w / 2 - (t - .15) / 2), .02, SD.v), false);                  // stone threshold (top = floor + 0.12)
+          const R = y + .12 - Y0, n = SD.steps, L = n * SD.run, x0 = s * (w / 2 + .15);                                    // stair down to the plaza paving (Y0)
+          for (let q = 0; q < n; q++) { const top = .12 - R * (q + 1) / (n + 1), hh = top - (.12 - R) + .06; W(k, box(SD.run, hh, SD.w + .6), STONES[2], MASON, M(x0 + s * (q + .5) * SD.run, top - hh / 2, SD.v), false); }
+          for (const e of [-1, 1]) { const hh = R + .55; W(k, box(L, hh, .4), quoin, TRIM, M(x0 + s * L / 2, .12 + .45 - hh / 2, SD.v + e * (SD.w / 2 + .5))); W(k, box(L + .1, .12, .5), STONES[1], TRIM, M(x0 + s * L / 2, .63, SD.v + e * (SD.w / 2 + .5)), false); }
+        } else W(k, box(t, Hh, d), stone, MASON, M(s * (w / 2 - t / 2), Hh / 2, 0)); }                                 // party walls
       { const pl = dl + w / 2, pr = w / 2 - dr; if (pl > .05) W(k, box(pl, Hh, t), stone, MASON, M(-w / 2 + pl / 2, Hh / 2, d / 2 - t / 2));
         if (pr > .05) W(k, box(pr, Hh, t), stone, MASON, M(w / 2 - pr / 2, Hh / 2, d / 2 - t / 2)); }
-      W(k, box(door, Hh - 4.3, t), stone, MASON, M(du, 4.3 + (Hh - 4.3) / 2, d / 2 - t / 2));                 // over the doorway
-      for (const s of [-1, 1]) W(k, box(.5, 4.3, .55), quoin, TRIM, M(du + s * (door / 2 + .25), 2.15, d / 2 + .02), false);   // jambs (outside the bay)
-      W(k, box(door + 1.0, .45, .55), quoin, TRIM, M(du, 4.52, d / 2 + .02), false);                          // lintel
+      W(k, box(door, Hh - DH, t), stone, MASON, M(du, DH + (Hh - DH) / 2, d / 2 - t / 2));                 // over the doorway
+      for (const s of [-1, 1]) W(k, box(.5, DH, .55), quoin, TRIM, M(du + s * (door / 2 + .25), DH / 2, d / 2 + .02), false);   // jambs (outside the bay)
+      W(k, box(door + 1.0, .45, .55), quoin, TRIM, M(du, DH + .22, d / 2 + .02), false);                          // lintel
       // Hill Street rent-shop interior: plaster lining + ceiling, plank floor, corner posts, beams, baluster counter, shelves, lantern, TO RENT
       const iw = w - 2 * t, id = d - 2 * t, PL = 0xe9d2a8;
       WI( box(iw, Hh - .4, .04), PL, PLASTER, M(0, (Hh - .4) / 2 + .12, -d / 2 + t + .02), false);
-      for (const s of [-1, 1]) WI( box(.04, Hh - .4, id), PL, PLASTER, M(s * (iw / 2 - .02), (Hh - .4) / 2 + .12, 0), false);
+      for (const s of [-1, 1]) { if (SD && s === SD.s) { for (const [a, b] of [[-id / 2, sv0], [sv1, id / 2]]) WI(box(.04, Hh - .4, b - a), PL, PLASTER, M(s * (iw / 2 - .02), (Hh - .4) / 2 + .12, (a + b) / 2), false);
+          WI(box(.04, Hh - .28 - DH, SD.w), PL, PLASTER, M(s * (iw / 2 - .02), DH + (Hh - .28 - DH) / 2, SD.v), false); }   // [usa250] lining round the side doorway
+        else WI( box(.04, Hh - .4, id), PL, PLASTER, M(s * (iw / 2 - .02), (Hh - .4) / 2 + .12, 0), false); }
       WI( box(iw, .12, id), PL, PLASTER, M(0, Hh - .3, 0), false);
       for (let z = -id / 2 + 2.4; z < id / 2 - 1; z += 3.2) WI( box(iw, .4, .4), 0x4a2c18, TIMBER, M(0, Hh - .55, z), false);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) WI( box(.32, Hh - .4, .32), 0x4a2c18, TIMBER, M(sx * (iw / 2 - .2), (Hh - .4) / 2 + .12, sz * (id / 2 - .2)), false);
+      if (!usa) {   // [usa250] #23 has no rent-shop fit-out: js/island/areas/usa250.js furnishes it (lazy, near-only)
       // [v7] rent-shop fit-out (near-only kit): a storeroom partition with a doorway at ~60 % depth keeps the shop floor ~11-12 m deep;
       // counter + stocked shelf unit against it, full-height side shelving the whole shop depth, table + rugs forward, barrels, crates
       // and a hanging lantern pair by the door, dark plank seams, painted sconces
@@ -142,6 +155,7 @@ export function buildVillage(h, { camRoom, Y0, C, sign }) {
       { const hz = id / 2 - 1.6; for (const a of [-.6, .6]) WI(cyl(.015, .015, .9, 4), 0x222222, 0, M(du + a, Hh - .85, hz), false);   // hanging OPEN board
         WI(box(1.6, .7, .06), 0x3d2a1c, TIMBER, M(du, Hh - 1.6, hz), false);
         if (sign) { const [lx, lz] = rot(f, du, hz + .05); sign('village_open', 1.4, .55, lx, y + Hh - 1.6, lz, f.yaw); } }
+      }   // [usa250] end of the rent-shop fit-out
       for (const z of id > 12 ? [-id * .22, id * .22] : [0]) { WI( cyl(.02, .02, 1.3, 4), 0x222222, 0, M(0, Hh - 1.0, z), false); WI(box(.46, .08, .46), 0x1d1d1d, 0, M(0, Hh - 1.69, z), false); WI(box(.4, .06, .4), 0x1d1d1d, 0, M(0, Hh - 2.2, z), false);
         KA(new THREE.BoxGeometry(.3, .44, .3), 0xffc46b, { bucket: 'glow', m: M(0, Hh - 1.95, z), outline: false });
         const [lx, lz] = rot(f, 0, z), [x, zz] = T(lx, lz); POOLS.push([x, y + .14, zz, Math.min(5.5, iw * .42)]); }
@@ -152,7 +166,7 @@ export function buildVillage(h, { camRoom, Y0, C, sign }) {
       for (let fI = 0; fI <= up; fI++) {
         const y0 = fI === 0 ? Hh - 3.2 : Hh + (fI - 1) * 3.5;
         if (fI > 0) { W(k, box(w, 3.5, d), stone, MASON, M(0, y0 + 1.75, 0)); W(k, box(w + .3, .26, d + .3), quoin, TRIM, M(0, y0 + 3.5, 0), false); }
-        for (const wx of wins) { if (fI === 0 && Math.abs(wx - du) < door / 2 + .95) continue;
+        for (const wx of wins) { if (fI === 0 && Math.abs(wx - du) < door / 2 + (usa ? 2.2 : .95)) continue;   // [usa250] room for the sign board over the tall door
           W(k, box(1.1, 1.5, .12), 0x2b3d4a, 0, M(wx, y0 + 1.7, d / 2 + .02), false); W(k, box(1.6, .3, .3), quoin, TRIM, M(wx, y0 + 2.6, d / 2 + .1), false);
           W(k, box(1.5, .18, .4), quoin, TRIM, M(wx, y0 + .9, d / 2 + .15), false);
           for (const s of [-1, 1]) W(k, box(.58, 1.5, .08), sh, TIMBER, M(wx + s * .88, y0 + 1.7, d / 2 + .22, s * .45), false);
@@ -170,21 +184,29 @@ export function buildVillage(h, { camRoom, Y0, C, sign }) {
       const gable = new THREE.BufferGeometry(); gable.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -d / 2, 0, 0, d / 2, 0, rise - .15, 0], 3)); gable.computeVertexNormals();
       for (const sx of [-1, 1]) { const g = gable.clone(); if (sx < 0) g.scale(-1, 1, 1); W(k, g, stone, MASON, M(sx * (w / 2 - .02), top, 0, sx > 0 ? 0 : Math.PI), false); }
       W(k, box(1.0, 2.6, 1.0), quoin, TRIM, M((o.n % 2 ? .3 : -.3) * w, top + rise * .6 + 1.0, -d * .2));
+      if (!usa) {   // [usa250] no FOR RENT board on #23 (its signs are in js/island/areas/usa250.js)
       // FOR RENT hanging board bracket (beside the door bay, 3.2 m up, clear of the opening)
       const sx = dr + 1.7 < w / 2 - .6 ? dr + 1.7 : dl - 1.7;   // [v4] bigger, readable board (2.4 x 1.2), well clear of the opening
       W(k, box(.12, .12, 2.1), 0x2a2a2a, 0, M(sx, 4.25, d / 2 + 1.05), false); W(k, box(.07, .7, .07), 0x2a2a2a, 0, M(sx, 3.95, d / 2 + .15), false);
       for (const s2 of [-1, 1]) W(k, box(.03, .55, .03), 0x2a2a2a, 0, M(sx + s2 * 1.0, 3.95, d / 2 + 1.35), false);
       if (sign) { const [lx, lz] = rot(f, sx, d / 2 + 1.35), yy = y + 3.1, ly = f.yaw + Math.PI / 2;
         sign('village_rent', 2.4, 1.2, lx, yy, lz, ly); sign('village_rent', 2.4, 1.2, lx, yy, lz, ly + Math.PI); }   // [v4] back-wall TO RENT board dropped (perf)
+      }
     }, y);
     if (o.annex) { const [a0, a1, b0, b1] = o.annex, cx = (a0 + a1) / 2, cz = (b0 + b1) / 2, aw = a1 - a0, ad = b1 - b0, hh = top0(o);
       at(cx, cz, 0, () => { W(k, box(aw, hh + 4.5, ad), STONES[2], MASON, M(0, (hh + 4.5) / 2 - 4.5, 0));   // [v7] down to the cut yard grade
         for (const s of [-1, 1]) W(k, box(aw + .4, .32, ad / 2 / Math.cos(.5) + .3), ROOFS[(o.n * 5) % ROOFS.length], 4, M(0, hh + Math.tan(.5) * ad / 4, s * ad / 4, 0, s * .5)); }, y);
       addBox(...T(cx, cz), aw, ad, yaw0); }
     // colliders: back, party walls, door piers (never across the bay), counter; floor deck incl. the threshold; camera room
-    wallBox(f, 0, -d / 2 + t / 2, w, t); for (const s of [-1, 1]) wallBox(f, s * (w / 2 - t / 2), 0, t, d);
+    wallBox(f, 0, -d / 2 + t / 2, w, t); for (const s of [-1, 1]) { if (SD && s === SD.s) { for (const [a, b] of [[-d / 2, sv0], [sv1, d / 2]]) wallBox(f, s * (w / 2 - t / 2), (a + b) / 2, t, b - a); } else wallBox(f, s * (w / 2 - t / 2), 0, t, d); }
+    if (SD) { const R = y + .12 - Y0, L = SD.steps * SD.run, x0 = SD.s * (w / 2 + .15), [ax, az] = T(...rot(f, x0, SD.v)), [bx, bz] = T(...rot(f, x0 + SD.s * L, SD.v)), [tx, tz] = T(...rot(f, SD.s * (w / 2 - t / 2 - .05), SD.v));
+      for (const e of [-1, 1]) wallBox(f, x0 + SD.s * L / 2, SD.v + e * (SD.w / 2 + .5), L, .4);                                   // [usa250] stair cheek walls (match the art)
+      for (const e of [-1, 1]) { wallBox(f, SD.s * (w / 2 + .02), SD.v + e * (SD.w / 2 + .25), .55, .5); wallBox(f, du + e * (door / 2 + .25), d / 2 + .02, .5, .55); }   // [usa250] both doorways' stone jambs
+      const yawS = Math.atan2(bx - ax, bz - az), mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      h.addDeck?.({ id: 'village_' + o.n + '_stair', x: mx, z: mz, hw: SD.w / 2 + .25, hl: L / 2, yaw: yawS, y: y + .12, y1: y + .12 - R });   // walk height: floor -> plaza, smooth
+      h.addDeck?.({ id: 'village_' + o.n + '_sill', x: (ax + tx) / 2, z: (az + tz) / 2, hw: SD.w / 2 + .25, hl: Math.hypot(ax - tx, az - tz) / 2 + .05, yaw: yawS, y: y + .12 }); }   // the doorway floor through the wall
     { const pl = dl + w / 2, pr = w / 2 - dr; if (pl > .05) wallBox(f, -w / 2 + pl / 2, d / 2 - t / 2, pl, t); if (pr > .05) wallBox(f, w / 2 - pr / 2, d / 2 - t / 2, pr, t); }
-    { const iw = w - 2 * t, id = d - 2 * t, cu = Math.max(-iw / 2 + 3, Math.min(iw / 2 - 3, du)), zp = Math.max(-id / 2 + 1.5, id / 2 - Math.min(11.5, id * .62)), pdu = cu > 0 ? -iw / 2 + 1.6 : iw / 2 - 1.6;
+    if (!usa) { const iw = w - 2 * t, id = d - 2 * t, cu = Math.max(-iw / 2 + 3, Math.min(iw / 2 - 3, du)), zp = Math.max(-id / 2 + 1.5, id / 2 - Math.min(11.5, id * .62)), pdu = cu > 0 ? -iw / 2 + 1.6 : iw / 2 - 1.6;
       wallBox(f, cu, zp + 2.0, Math.min(5.2, iw * .55) + .2, 1.3);                                              // [v7] counter
       const a1 = pdu - .8, b0 = pdu + .8; if (a1 + iw / 2 > .05) wallBox(f, (a1 - iw / 2) / 2, zp, a1 + iw / 2, .3); if (iw / 2 - b0 > .05) wallBox(f, (b0 + iw / 2) / 2, zp, iw / 2 - b0, .3);   // partition
       for (const s of [-1, 1]) wallBox(f, s * (iw / 2 - .32), (zp + id / 2 - 1.0) / 2, .6, id / 2 - 1.0 - zp); }   // side shelving

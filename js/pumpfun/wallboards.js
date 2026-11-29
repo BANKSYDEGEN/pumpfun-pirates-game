@@ -59,7 +59,7 @@ function tradesStrip(g, state, sym, x0, y0, x1, y1, now, compact = false) {
   txt(g, tAge(r.at, now), x1 - 10, cy, fs, C.muted, 'right', w * .12); }); }
 // $AHOY / $SUNK: market cap, holder count, liquidity, volume, 24 h hourly price line. Every figure from a feed; "—" when a feed has no value.
 function drawOurs(g, board, state, now = Date.now()) { const W = 640;
- board.ours.forEach((sym, i) => { const t = WATCH_TOKENS.find(t => t.sym === sym), p = state.prices?.[sym], d = state.details?.[sym], y0 = 84, x0 = 28, x1 = W - 28;
+ board.ours.forEach((sym, i) => { const t = WATCH_TOKENS.find(t => t.sym === sym) || board.token, p = state.prices?.[sym], d = state.details?.[sym], y0 = 84, x0 = 28, x1 = W - 28;
   g.fillStyle = i % 2 ? 'rgba(0,0,0,0.30)' : 'rgba(255,226,170,0.08)'; rr(g, x0, y0, x1 - x0, 386, 12); g.fill(); g.strokeStyle = 'rgba(255,205,119,0.3)'; g.lineWidth = 1.5; g.stroke();
   logo(g, { mint: t.ca, symbol: sym, imageUrl: p?.imageUrl }, x0 + 34, y0 + 32, 23);
   txt(g, '$' + sym, x0 + 66, y0 + 32, 46, C.gold, 'left', 150, true);
@@ -73,8 +73,8 @@ function drawOurs(g, board, state, now = Date.now()) { const W = 640;
    txt(g, progress == null ? '—' : '≈' + progress.toFixed(1) + '%', x1 - 12, y0 + 116, 22, C.gold, 'right', 94);
    if (progress != null) bar(g, x0 + 155, y0 + 113, x1 - x0 - 270, 7, progress / 100);
   }
-  const c = (d?.chart || []).filter(x => Number.isFinite(x[0]) && Number.isFinite(x[1]) && x[1] > 0), cy0 = y0 + 132, cy1 = y0 + 252;
-  tradesStrip(g, state, sym, x0 + 12, cy1 + 6, x1 - 12, y0 + 380, now);
+  const c = (d?.chart || []).filter(x => Number.isFinite(x[0]) && Number.isFinite(x[1]) && x[1] > 0), cy0 = y0 + 132, cy1 = board.noTrades ? y0 + 372 : y0 + 252;   // [usa250] noTrades: no Helius trade stream, the chart takes the strip's room
+  if (!board.noTrades) tradesStrip(g, state, sym, x0 + 12, cy1 + 6, x1 - 12, y0 + 380, now);
   if (c.length >= 2) chart(g, c, x0 + 12, cy0, x1 - 12, cy1);
   else { g.fillStyle = 'rgba(0,0,0,0.35)'; rr(g, x0 + 12, cy0, x1 - x0 - 24, cy1 - cy0, 8); g.fill(); txt(g, d ? 'Chart feed offline' : 'Chart loading…', W / 2, (cy0 + cy1) / 2, 26, C.muted, 'center'); } }); }
 export function wallRows(board, state, now = Date.now()) { return board.rows(state, now).slice(0, DEX_PANEL_ROWS); }
@@ -88,7 +88,7 @@ export function drawWallPanel(cv, board, state, now = Date.now(), compact = fals
  rows.forEach((r,i)=>rowFlash(g,state,board.key,r.mint,28,DEX_PANEL_ROW_Y0+i*DEX_PANEL_ROW_H,584,DEX_PANEL_ROW_H-2,now));
  footer(g, W, H, rows.length ? status : '', state.updated?.[board.key], now); g.restore(); }
 // tap: uv -> the row's mint, or null (opens the token hall instead)
-export function wallPanelMint(board, state, uv, now = Date.now(), compact = false) { const y = (1 - uv.y) * 512; if (board.ours) { const i = y >= 80 && y < 480 ? 0 : -1; return i < 0 ? null : WATCH_TOKENS.find(t => t.sym === board.ours[i])?.ca || null; } const i = wallRow(uv, compact); if (i < 0) return null; return wallRows(board, state, now)[i]?.mint || null; }
+export function wallPanelMint(board, state, uv, now = Date.now(), compact = false) { const y = (1 - uv.y) * 512; if (board.ours) { const i = y >= 80 && y < 480 ? 0 : -1; return i < 0 ? null : (WATCH_TOKENS.find(t => t.sym === board.ours[i]) || board.token)?.ca || null; } const i = wallRow(uv, compact); if (i < 0) return null; return wallRows(board, state, now)[i]?.mint || null; }
 // Phone layout: big title, no subtitle, rank · logo · ticker · one value, ten rows filling the panel, "TAP TO READ" opens the 2D board.
 export function drawCompact(cv, board, state, now = Date.now()) { const g = cv.getContext('2d'), W = 640, H = 512; g.save(); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
  frame(g, W, H);
@@ -99,7 +99,7 @@ export function drawCompact(cv, board, state, now = Date.now()) { const g = cv.g
  rows.forEach((r, i) => compactRow(g, W, i, y0 + i * h, h, r, r.cv || { name: r.spec.name, value: r.spec.mid }));
  rows.forEach((r,i)=>rowFlash(g,state,board.key,r.mint,24,y0+i*h,592,h-2,now)); liveTag(g,state.updated?.[board.key],now,32,486,17); btxt(g,'TAP TO READ',W-30,H-25,22,C.gold,'right'); g.restore(); }
 // $AHOY / $SUNK on phones: price + change, then four big stats; chart kept, axis labels dropped. Every figure from a feed; "—" otherwise.
-function drawOursCompact(g, board, state, now = Date.now()) { const W = 640, sym = board.ours[0], t = WATCH_TOKENS.find(t => t.sym === sym), p = state.prices?.[sym], d = state.details?.[sym], x0 = 28, x1 = W - 28;
+function drawOursCompact(g, board, state, now = Date.now()) { const W = 640, sym = board.ours[0], t = WATCH_TOKENS.find(t => t.sym === sym) || board.token, p = state.prices?.[sym], d = state.details?.[sym], x0 = 28, x1 = W - 28;
  logo(g, { mint: t.ca, symbol: sym, imageUrl: p?.imageUrl }, x0 + 30, 122, 26);
  btxt(g, p ? price(p.price) : state.status?.prices === 'Loading…' ? 'Loading…' : 'Feed offline', x0 + 66, 122, 40, '#fff8e6', 'left', 330);
  const ch = p?.change ?? null; btxt(g, ch == null ? '24h —' : pct(ch), x1 - 6, 122, 36, ch == null ? C.muted : ch < 0 ? C.down : C.up, 'right', 180);
@@ -108,7 +108,7 @@ function drawOursCompact(g, board, state, now = Date.now()) { const W = 640, sym
   btxt(g, k, cx, y + 16, 22, C.muted, 'center', cw - 20, false); btxt(g, v, cx, y + 42, 32, '#ffe9b8', 'center', cw - 20); });
  let cy0 = 316;
  if (sym === 'SUNK' && !d?.bonded && d?.curveProgress != null) { btxt(g, 'BONDING ≈' + d.curveProgress.toFixed(1) + '%', x0 + 6, cy0 + 12, 22, C.gold, 'left', 260); bar(g, x0 + 270, cy0 + 6, x1 - x0 - 276, 12, d.curveProgress / 100); cy0 += 32; }
- const c = (d?.chart || []).filter(x => Number.isFinite(x[0]) && Number.isFinite(x[1]) && x[1] > 0), cy1 = cy0 + Math.max(50, 470 - cy0 - 104);
- tradesStrip(g, state, sym, x0, cy1 + 6, x1, 470, now, true);
+ const c = (d?.chart || []).filter(x => Number.isFinite(x[0]) && Number.isFinite(x[1]) && x[1] > 0), cy1 = board.noTrades ? 470 : cy0 + Math.max(50, 470 - cy0 - 104);
+ if (!board.noTrades) tradesStrip(g, state, sym, x0, cy1 + 6, x1, 470, now, true);
  if (c.length >= 2) chart(g, c, x0, cy0, x1, cy1, true);
  else { g.fillStyle = 'rgba(0,0,0,0.35)'; rr(g, x0, cy0, x1 - x0, cy1 - cy0, 8); g.fill(); btxt(g, d ? 'Chart offline' : 'Chart loading…', W / 2, (cy0 + cy1) / 2, 28, C.muted, 'center'); } }

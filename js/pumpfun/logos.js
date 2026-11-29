@@ -3,9 +3,10 @@
 // hosts allowed by the page CSP img-src. Loaded with crossOrigin='anonymous' so the WebGL texture never gets tainted: a host
 // without CORS simply fails and the board draws a coloured initial instead. Our own tokens use same-origin art.
 import { WATCH_TOKENS } from './market.js';
+import { USA250 } from '../usa250/data.js';   // [usa250] the $USA250 board logo (same-origin copy of the @USA250_COIN avatar)
 const HOSTS = /^https:\/\/(cdn\.dexscreener\.com|dd\.dexscreener\.com|assets\.geckoterminal\.com|coin-images\.coingecko\.com)\/[^\s"'<>]+$/;
 export const safeImageURL = u => typeof u === 'string' && u.length <= 400 && HOSTS.test(u) && !/missing(_|\.)/.test(u) ? u : null;
-const LOCAL = Object.fromEntries(WATCH_TOKENS.map(t => [t.ca, 'assets/tokens/' + t.sym.toLowerCase() + '.png']));
+const LOCAL = Object.fromEntries([...WATCH_TOKENS, USA250].map(t => [t.ca, 'assets/tokens/' + t.sym.toLowerCase() + '.png']));
 export const SKULL_URL = 'assets/skull_transparent.png';
 const MAX = 80, SIZE = 96, cache = new Map();
 let rev = 0, shown = 0, shownAt = 0, ok = 0, failed = 0;

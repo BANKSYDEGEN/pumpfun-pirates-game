@@ -43,12 +43,17 @@ export const VILLAGE_LOTS = Object.freeze([
   L(18, -145, -122.6, -68.5, -49, 'E', 2, 'y'), L(21, -145, -122.6, -49, -27.4, 'E', 3, 't'),
   L(7, -110.4, -76.6, -110.5, -86.1, 'N', 3, 'r'), L(8, -76.6, -50.1, -110.5, -98.25, 'N', 2, 'y'), L(11, -76.6, -50.1, -98.25, -86.1, 'S', 3, 't'),
   L(14, -110.4, -93.5, -86.1, -64.5, 'W', 2, 'y'), L(15, -93.5, -76.6, -86.1, -68, 'E', 3, 't'), L(19, -110.4, -93.5, -64.5, -47, 'W', 3, 't'),
-  L(20, -93.5, -76.6, -68, -47, 'E', 2, 'y'), L(22, -110.4, -93.5, -47, -27.4, 'W', 2, 'y'), L(23, -93.5, -76.6, -47, -27.4, 'E', 3, 't'),
+  L(20, -93.5, -76.6, -68, -47, 'E', 2, 'y'), L(22, -110.4, -93.5, -47, -27.4, 'W', 2, 'y'), { ...L(23, -93.5, -76.6, -47, -27.4, 'E', 2, 't'), usa: 1 },   // [usa250] the $USA250 / DIN hall: tall hall, tall doors on Powder Lane + the plaza (USA_HALL)
   L(17, -58.9, -37, -74.9, -62.5, 'N', 2, 'y'),
   { ...L(24, -58.9, -44.6, -62.5, -48.05, 'W', 3, 't', .3), annex: [-44.6, -35, -62.5, -58.0] },   // [v4] BANKSY t335: out to the yard kerb (no grass strip)   // BANKSY pt323u + "make it big": 14.1 m deep + the closed back wing over the old yard strip
   L(9, -36.9, -12, -110.5, -98.25, 'W', 3, 't'), L(12, -36.9, -12, -98.25, -86.1, 'W', 2, 'y'), L(16, -36.9, -12, -86.1, -68.3, 'W', 3, 't'),
 ].sort((a, b) => a.n - b.n));
 export const VILLAGE_HALL = Object.freeze({ h: 6.5, grand: 7.5, wall: .5, storey: 3.5 });   // tall walk-in hall; upper storeys are facade
+// [usa250] BANKSY t2761u + "Make it tall ceilings and tall entrances to both streets": lot #23 (across Powder Lane from the Outfit Store) is
+// one 9.5 m hall (no upper storey: the window row reads as the 2nd floor outside, like the other rows), a 5 x 7 m doorway on Powder Lane
+// and a second 5 x 7 m doorway in the plaza-side (south) wall with a stone stair down to the plaza paving. Same footprint as before.
+export const USA_HALL = Object.freeze({ h: 9.5, doorW: 5.0, doorH: 7.0, side: Object.freeze({ s: -1, v: 0, w: 5.0, steps: 5, run: .38 }) });
+export const isUsaLot = (o) => !!(o && o.usa);
 // frame per lot: front centre, along-street width w, depth d, yaw (local +z = out the door), door point on the road
 export function lotFrame(o) {
   const cx = (o.lx0 + o.lx1) / 2, cz = (o.lz0 + o.lz1) / 2, sx = o.lx1 - o.lx0, sz = o.lz1 - o.lz0;
@@ -65,9 +70,9 @@ export const LOT_FLOORS = VILLAGE_LOTS.map((o, i) => { const d = LOT_FRAMES[i].d
 const LOT_IDX = new Map(VILLAGE_LOTS.map((o, i) => [o, i]));
 export const floorOf = (o) => LOT_FLOORS[LOT_IDX.get(o)] ?? 3;
 // rental data for the later rental system (ids stable, numbers = BANKSY's sketch)
-export const VILLAGE_RENTALS = (VILLAGE_ON ? VILLAGE_LOTS : []).map((o, i) => { const f = LOT_FRAMES[i], y = LOT_FLOORS[i], b = (u, v) => ({ lx: +(f.cx + f.nx * v + (f.nz ? u : 0) * (f.nz ? -f.nz : 1) + (f.nx ? 0 : 0)).toFixed(2), lz: +(f.cz + f.nz * v + (f.nx ? u * f.nx : 0)).toFixed(2) });
+export const VILLAGE_RENTALS = (VILLAGE_ON ? VILLAGE_LOTS : []).map((o, i) => o.usa ? null : (() => { const f = LOT_FRAMES[i], y = LOT_FLOORS[i], b = (u, v) => ({ lx: +(f.cx + f.nx * v + (f.nz ? u : 0) * (f.nz ? -f.nz : 1) + (f.nx ? 0 : 0)).toFixed(2), lz: +(f.cz + f.nz * v + (f.nx ? u * f.nx : 0)).toFixed(2) });
   return Object.freeze({ id: 'village_' + o.n, lot: o.n, name: 'FOR RENT', grand: o.n === 7, door: { ...f.door, y }, facing: o.face, storeys: o.fl,
-    slots: { counter: b(0, -f.d / 2 + 1.6), shelves: [b(-f.w / 2 + 1, 0), b(f.w / 2 - 1, 0)], sign: { ...f.door, y: y + 4.6 } } }); });
+    slots: { counter: b(0, -f.d / 2 + 1.6), shelves: [b(-f.w / 2 + 1, 0), b(f.w / 2 - 1, 0)], sign: { ...f.door, y: y + 4.6 } } }); })()).filter(Boolean);   // [usa250] #23 is not for rent
 const inR = (r, lx, lz, m = 0) => lx > r[0] - m && lx < r[1] + m && lz > r[2] - m && lz < r[3] + m;
 const BB = [-147, 1.5, -139, -2];
 // flat tables (no objects touched per query): lots [x0, x1, z0, z1, cut-to] with their margin, annexes, clear rects, roads
@@ -114,8 +119,8 @@ export function villageGround(lx, lz, h, plazaY = STREET_Y) {
 
 // [v3] the village rentals in the Hill Street RENTABLE_SHOPS shape (js/island/hillShops.js): same fields, flat floors (slope 0), so anything
 // that reads a hill rent shop (moneyMakers inShop, a rental system) reads these the same way. ALL_RENTABLE = hill + village.
-export const VILLAGE_RENTABLE = (VILLAGE_ON ? VILLAGE_LOTS : []).map((o, i) => { const f = LOT_FRAMES[i], y = LOT_FLOORS[i], t = VILLAGE_HALL.wall + .3;
+export const VILLAGE_RENTABLE = (VILLAGE_ON ? VILLAGE_LOTS : []).map((o, i) => o.usa ? null : (() => { const f = LOT_FRAMES[i], y = LOT_FLOORS[i], t = VILLAGE_HALL.wall + .3;
   const a = [f.cx - (f.nz ? f.w : f.d) / 2 + t, f.cz - (f.nz ? f.d : f.w) / 2 + t], b = [f.cx + (f.nz ? f.w : f.d) / 2 - t, f.cz + (f.nz ? f.d : f.w) / 2 - t];
   const ly = Math.atan2(f.nx, f.nz);
   return Object.freeze({ id: 'village_' + o.n, lot: 'V' + o.n, lx: f.cx, lz: f.cz, ly, w: f.w, d: f.d, storeys: o.fl, door: { lx: f.door.lx, lz: f.door.lz }, doorY: y,
-    doorW: f.doorW, facing: ly, interior: { lx0: a[0], lz0: a[1], lx1: b[0], lz1: b[1], floorY: { atLz0: y + .15, atLz1: y + .15 }, slope: 0 }, sign: 'sign_village_' + o.n, empty: 'door_village_' + o.n, village: true }); });
+    doorW: f.doorW, facing: ly, interior: { lx0: a[0], lz0: a[1], lx1: b[0], lz1: b[1], floorY: { atLz0: y + .15, atLz1: y + .15 }, slope: 0 }, sign: 'sign_village_' + o.n, empty: 'door_village_' + o.n, village: true }); })()).filter(Boolean);   // [usa250] #23 is not for rent
