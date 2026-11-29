@@ -100,3 +100,24 @@ test('feed: uses the boardfeed shared row first if the server ever carries USA25
 test('no Post-branch file, battle.js, VERSION or service worker is touched by the USA250 code', () => {
   for (const f of SRC) { const s = read(f); assert.ok(!/from '\.\.\/(\.\.\/)?(dock\/index|islandMap|gamepad|onfoot\/battle)\.js'/.test(s), f); }
 });
+
+// [usa250 whitehouse] BANKSY t2773u "Maybe make it White House style with pillars"
+import { USA_PORTICO } from '../js/island/village.js';
+import { USA_DAIS } from '../js/island/villageBuild.js';
+test('White House porticos: four round columns per door, clear of both 5 x 7 m doorways and the plaza stair lane, inside the lot', () => {
+  const P = USA_PORTICO, o = VILLAGE_LOTS.find(isUsaLot), half = P.plinth / 2;
+  for (const Q of [P.front, P.side]) { assert.equal(Q.cols.length, 4); for (const c of Q.cols) assert.ok(Math.abs(c) - half >= USA_HALL.doorW / 2 + .3, 'column clear of the door: ' + c); assert.ok(Q.span > Math.max(...Q.cols.map(Math.abs)) + half); }
+  assert.ok(P.front.out >= 1.0 && P.front.out <= 1.6, 'shallow Powder Lane portico'); assert.ok(P.front.at + half <= P.front.out);
+  const cheekOuter = USA_HALL.side.w / 2 + .5 + .2; for (const c of P.side.cols) assert.ok(Math.abs(c) - P.side.pedestal / 2 > cheekOuter, 'pedestal clear of the stair cheeks');
+  assert.ok(P.colTop > USA_HALL.doorH + .5 && P.colTop < P.archTop && P.archTop < P.friezeTop && P.friezeTop < P.corniceTop);
+  assert.ok(P.sign.y - P.sign.h / 2 >= P.archTop - .01 && P.sign.y + P.sign.h / 2 <= P.friezeTop + .01, 'the DIN sign rests on the frieze');
+  const d = (o.lx1 - o.lx0) - .1; assert.ok(P.side.span < d / 2, 'plaza portico stays within the lot (no overlap with lot 22)');
+  const w = (o.lz1 - o.lz0) - .1; assert.ok(P.front.span < w / 2, 'Powder Lane portico stays within the lot frontage (no overlap with lot 20)');
+  assert.ok(USA_DAIS.u0 > USA_HALL.doorW / 2 + 1 && USA_DAIS.v0 > USA_HALL.side.w / 2 + .3, 'corner daises clear of both door lanes');
+});
+test('White House look: no village shutters / red gable / stone on #23, porticos + colliders in the builder', () => {
+  const s = read('js/island/villageBuild.js');
+  assert.match(s, /if \(usa\) usaHall\(/); assert.match(s, /if \(!usa\) \{\n\s+\/\/ facade: stone storey/);
+  assert.match(s, /WM = usa \? PLASTER : MASON/); assert.match(s, /for \(const c of FP\.cols\) wallBox/); assert.match(s, /for \(const c of SP\.cols\) wallBox/); assert.match(s, /_portico'/);
+  assert.match(read('js/island/areas/usa250.js'), /USA_PORTICO\.sign/);
+});

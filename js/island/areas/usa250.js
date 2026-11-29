@@ -8,7 +8,7 @@
 // Copy + links: js/usa250/data.js (only the projects' own words, shortened). Village off (VILLAGE_ON false) = nothing at all.
 import * as THREE from 'three';
 import { Kit, M, W, box, cyl } from './common.js';
-import { VILLAGE_ON, VILLAGE_LOTS, VILLAGE_HALL, USA_HALL, lotFrame, floorOf } from '../village.js';
+import { VILLAGE_ON, VILLAGE_LOTS, VILLAGE_HALL, USA_HALL, USA_PORTICO, lotFrame, floorOf } from '../village.js';
 import { USA250, BRAND, BRAND_HEX, DIN_LOGO, STEPS, KEY_HOOK } from '../../usa250/data.js';
 // registered at module load so it runs before the dock's capture-phase walker keys (the open walkthrough owns the keyboard)
 if (typeof addEventListener === 'function') { addEventListener('keydown', (e) => KEY_HOOK.down?.(e), true); addEventListener('keyup', (e) => KEY_HOOK.up?.(e), true); KEY_HOOK.installed = true; }
@@ -18,14 +18,16 @@ const Wd = F ? F.w - .1 : 0, Dd = F ? F.d - .1 : 0, T_ = VILLAGE_HALL.wall;   //
 export const USA_BOARD = Object.freeze({ slot: 'usa250', key: 'prices', icon: 'ours', title: USA250.title, ours: [USA250.sym], token: USA250, noTrades: true });
 // local frame = villageBuild's at(f.cx, f.cz, f.yaw): x along the Powder Lane front (+x = north), z out of the front door (+z = east), y up from the lot floor
 export const rot = (u, v) => [F.cx + u * Math.cos(F.yaw) + v * Math.sin(F.yaw), F.cz - u * Math.sin(F.yaw) + v * Math.cos(F.yaw)];
+const friezeFace = (Q) => Math.max(Q.out - .1, Q.at + .46) - .08;   // villageBuild usaHall: frieze depth = architrave depth - .08
 export const SPOTS = F ? Object.freeze({
   desk: { u: 0, v: -Dd / 2 + T_ + 2.6, w: 5.6, d: 1.1 },                 // walkthrough desk in front of the back-wall board
   deskTalk: { u: 0, v: -Dd / 2 + T_ + 4.4 },                            // where you stand to read it (interact)
   board: { u: 0, v: -Dd / 2 + T_ + .06, w: 12.6, h: 4.2, y: 4.0 },      // back-wall walkthrough board (faces +z, into the hall)
   chart: { u: Wd / 2 - T_ - .06, v: -.5, w: 4.7, h: 3.76, y: 3.3 },     // north-wall $USA250 chart (faces -x)
   chartTalk: { u: Wd / 2 - T_ - 2.2, v: -.5 },
-  signFront: { u: 0, v: Dd / 2 + .12, w: 7.2, h: 1.62, y: USA_HALL.doorH + .45 + 1.0 },
-  signSide: { u: -Wd / 2 - .12, v: USA_HALL.side.v, w: 7.2, h: 1.62, y: USA_HALL.doorH + .45 + 1.0 },
+  // [usa250 whitehouse] the door signs rest on each portico's frieze (USA_PORTICO), just proud of its face
+  signFront: { u: 0, v: Dd / 2 + friezeFace(USA_PORTICO.front) + .03, w: USA_PORTICO.sign.w, h: USA_PORTICO.sign.h, y: USA_PORTICO.sign.y },
+  signSide: { u: -Wd / 2 - friezeFace(USA_PORTICO.side) - .03, v: USA_HALL.side.v, w: USA_PORTICO.sign.w, h: USA_PORTICO.sign.h, y: USA_PORTICO.sign.y },
 }) : null;
 const S = { t2w: null, rect: [0, 0, 0, 0], yaw: 0, at: null };
 // foot-world helpers (set in register: the island hands us townToWorld)
@@ -105,9 +107,7 @@ export default {
       const sf = SPOTS.signFront, ss = SPOTS.signSide;
       { const m = sign(sf.w, sf.h); m.position.set(sf.u, sf.y, sf.v); root.add(m); }
       { const m = sign(ss.w, ss.h); m.position.set(ss.u, ss.y, ss.v); m.rotation.y = -Math.PI / 2; root.add(m); }
-      const bw = 1.2, bh = 3.6, by = 4.6;   // outside: a banner each side of both doorways; inside: on the side walls (not low)
-      for (const s of [-1, 1]) { const m = banner(bw, bh); m.position.set(s * (USA_HALL.doorW / 2 + 1.6), by, Dd / 2 + .1); root.add(m);
-        const n = banner(bw, bh); n.position.set(-Wd / 2 - .1, by, USA_HALL.side.v + s * (USA_HALL.side.w / 2 + 1.6)); n.rotation.y = -Math.PI / 2; root.add(n); }
+      // [usa250 whitehouse] no outside banners (they covered the columns); inside: on the side walls (not low)
       if (!low) for (const v of [-Dd / 2 + 3.2, Dd / 2 - 3.2]) for (const s of [-1, 1]) { if (s < 0 && Math.abs(v - USA_HALL.side.v) < USA_HALL.side.w / 2 + 1) continue;
         const m = banner(1.3, 4.2); m.position.set(s * (Wd / 2 - T_ - .1), H - 4.95, v); m.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2; root.add(m); }
     }

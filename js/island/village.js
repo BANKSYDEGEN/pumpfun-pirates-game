@@ -53,6 +53,13 @@ export const VILLAGE_HALL = Object.freeze({ h: 6.5, grand: 7.5, wall: .5, storey
 // one 9.5 m hall (no upper storey: the window row reads as the 2nd floor outside, like the other rows), a 5 x 7 m doorway on Powder Lane
 // and a second 5 x 7 m doorway in the plaza-side (south) wall with a stone stair down to the plaza paving. Same footprint as before.
 export const USA_HALL = Object.freeze({ h: 9.5, doorW: 5.0, doorH: 7.0, side: Object.freeze({ s: -1, v: 0, w: 5.0, steps: 5, run: .38 }) });
+// [usa250] BANKSY t2773u "Maybe make it White House style with pillars": white neoclassical hall, a pedimented portico on each street door.
+// Portico frame: x along the facade (front: u, plaza side: v), z out of the wall face, y up from the lot floor. Columns stand clear of
+// both 5 x 7 m doorways and of the plaza stair lane (cheeks at |v| 2.8..3.2); the front stylobate is the only part on Powder Lane.
+export const USA_PORTICO = Object.freeze({ colR: .32, plinth: .76, colTop: 8.05, archTop: 8.5, friezeTop: 10.0, corniceTop: 10.3, pedRise: 1.75,
+  front: Object.freeze({ cols: Object.freeze([-6.2, -3.3, 3.3, 6.2]), at: 1.05, out: 1.6, span: 7.0 }),
+  side: Object.freeze({ cols: Object.freeze([-6.4, -4.0, 4.0, 6.4]), at: 1.45, out: 1.95, span: 7.0, pedestal: .95 }),
+  sign: Object.freeze({ w: 6.0, h: 1.35, y: 9.25 }) });
 export const isUsaLot = (o) => !!(o && o.usa);
 // frame per lot: front centre, along-street width w, depth d, yaw (local +z = out the door), door point on the road
 export function lotFrame(o) {
