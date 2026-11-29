@@ -14,6 +14,7 @@
 // GTA feel: briefing card (parchment, the NFT portrait), a gold route on the minimap + big map (js/islandMap.js st.mission), a world beacon,
 // a live objective line under the top-left HUD stack (never in the phone top-centre stack), MISSION PASSED / FAILED banners, a chapter card.
 // Progress: localStorage 'pfp_story_v1' only. NO Booty, NO server call, NO inventory item, NO DB / edge function: purely client-side.
+import { HUB_ON, CH1_ACTIVE, HUB_CANCEL_TO, hubState } from './questHub.js';
 import * as THREE from 'three';
 import { createEnemies } from '../island/moneyMakers/enemies.js';
 import { padActive, padGlyph, topLayer } from '../gamepad.js';
@@ -118,6 +119,8 @@ html.story-talk #seas-crowded-chip,html.story-talk #rotate-hint{visibility:hidde
 #story-card .sc-q{font-size:22px;line-height:1.08;margin:6px 0 6px;color:#3a1c08}
 #story-card .sc-ob{font-size:20px;color:#3a1c08;background:rgba(255,250,235,.6);border:2px solid #b8935a;border-radius:10px;padding:3px 9px;margin:4px 0}
 #story-card .sc-ob b{color:#7b1515;font-weight:400}
+#story-card .sc-x{position:absolute;top:6px;right:8px;width:34px;height:34px;border:2px solid #b8935a;border-radius:50%;background:rgba(255,250,235,.7);color:#5a3219;font:20px/1 system-ui,sans-serif;cursor:pointer;padding:0}
+#story-card .has-x .sc-k,#story-card .has-x .sc-n{padding-right:40px}
 #story-card .sc-bt{display:flex;gap:8px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap}
 #story-card .sc-bt button{min-height:44px;min-width:110px;font:24px 'Just Another Hand',cursive;border:3px solid #161616;border-radius:10px;background:#ffcd77;color:#161616;cursor:pointer;padding:4px 14px 0}
 #story-card .sc-bt button.primary{background:#7b1515;color:#ffcd77;border-color:#3a0808}
@@ -283,20 +286,20 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   // card: { who (contact id), kicker, title, quote, objective, ok, no, onOk, onNo, stats, reward }
   function openCard(o) {
     const c = C[o.who]; cardOpen = o; const alt = o.alt !== undefined ? o.alt : (!o.remote ? startAlt(c) : null); o._alt = alt; document.documentElement.classList.add('story-talk'); const ok = keyHint('ok'), no = keyHint('no');   // o.remote = a message / call (no camera swing)
-    card.innerHTML = `<div class="sc-in" role="dialog" aria-label="${esc(o.title || c.name)}">
+    card.innerHTML = `<div class="sc-in${o.dismiss ? ' has-x' : ''}" role="dialog" aria-label="${esc(o.title || c.name)}">
       <div class="sc-pf"><img alt="${esc(c.name)}" src="assets/nft/${c.nft}.jpg"><div class="sc-nft">PUMPFUN PIRATE #${c.nft}</div></div>
       <div class="sc-tx"><div class="sc-k">${esc(o.kicker || CHAPTER)}</div><div class="sc-n">${esc(c.name)}<small>${esc(c.role)}</small></div>
         ${o.title ? `<div class="sc-t">${esc(o.title)}</div>` : ''}<div class="sc-q">“${o.quote}”</div>
         ${o.stats ? `<div class="sc-st">${o.stats.map(s => `<span>${s}</span>`).join('')}</div>` : ''}${o.reward ? `<div class="sc-rw">${o.reward}</div>` : ''}
         ${o.objective ? `<div class="sc-ob">🎯 ${o.objective}</div>` : ''}
-        <div class="sc-bt">${alt ? `<button type="button" data-a="alt">${esc(alt.label)}</button>` : ''}${o.no ? `<button type="button" data-a="no">${esc(o.no)}${no ? `<kbd>${no}</kbd>` : ''}</button>` : ''}<button type="button" class="primary" data-a="ok" autofocus>${esc(o.ok || 'OK')}${ok ? `<kbd>${ok}</kbd>` : ''}</button></div></div></div>`;
-    card.querySelectorAll('button').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); closeCard(b.dataset.a === 'ok' ? true : b.dataset.a === 'alt' ? 'alt' : false); }));
+        ${o.dismiss ? '<button type="button" class="sc-x" data-a="x" aria-label="Close">✕</button>' : ''}<div class="sc-bt">${alt ? `<button type="button" data-a="alt">${esc(alt.label)}</button>` : ''}${o.no ? `<button type="button" data-a="no">${esc(o.no)}${no ? `<kbd>${no}</kbd>` : ''}</button>` : ''}<button type="button" class="primary" data-a="ok" autofocus>${esc(o.ok || 'OK')}${ok && o.okKey !== false ? `<kbd>${ok}</kbd>` : ''}</button></div></div></div>`;
+    card.querySelectorAll('button').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); closeCard(b.dataset.a === 'ok' ? true : b.dataset.a === 'alt' ? 'alt' : b.dataset.a === 'x' ? 'x' : false); }));
     card.classList.add('on'); freeze(); if (!o.remote) talkCam(c); if (!o.remote) try { c.p?.talk?.(Math.min(6, 1.5 + String(o.quote).length / 40)); } catch {} try { sfx?.coin?.(); } catch {}
   }
-  function closeCard(ok) { const o = cardOpen; if (!o) return; cardOpen = null; document.documentElement.classList.remove('story-talk'); card.classList.remove('on'); card.innerHTML = ''; releaseCam(); if (ok === 'alt') return setTimeout(() => o._alt?.on?.(), 60); (ok ? o.onOk : o.onNo)?.(); }
+  function closeCard(ok) { const o = cardOpen; if (!o) return; cardOpen = null; document.documentElement.classList.remove('story-talk'); card.classList.remove('on'); card.innerHTML = ''; releaseCam(); if (ok === 'x') return; if (ok === 'alt') return setTimeout(() => o._alt?.on?.(), 60); (ok ? o.onOk : o.onNo)?.(); }
   addEventListener('keydown', (e) => { if (!cardOpen) return;
-    if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') { closeCard(true); e.preventDefault(); e.stopImmediatePropagation(); }
-    else if (e.code === 'Escape' || e.code === 'Backspace') { closeCard(!cardOpen.no); e.preventDefault(); e.stopImmediatePropagation(); }
+    if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') { closeCard(cardOpen.okKey === false ? 'x' : true); e.preventDefault(); e.stopImmediatePropagation(); }
+    else if (e.code === 'Escape' || e.code === 'Backspace') { closeCard(cardOpen.dismiss ? 'x' : !cardOpen.no); e.preventDefault(); e.stopImmediatePropagation(); }
     else if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   function freeze() { const w = walker.w; for (const k in w.keys) w.keys[k] = false; w.joy.on = false; w.joy.x = w.joy.y = 0; w.speed = 0; w.drags?.clear?.(); }
   // the GTA two-shot: the camera swings round to a 3/4 over your shoulder onto the contact's face while they talk (restored after)
@@ -307,12 +310,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     if (camHold.target) { const T = camHold.target; let d = T.camYaw - w.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); w.camYaw += d * k; w.pitch += (T.pitch - w.pitch) * k; w.dist += (T.dist - w.dist) * k; w.look = performance.now(); }
     else if (camHold.back) { const B = camHold.back; w.pitch += (B.pitch - w.pitch) * k; w.dist += (B.dist - w.dist) * k; if (Math.abs(B.dist - w.dist) < 0.05) { w.pitch = B.pitch; w.dist = B.dist; camHold = null; } } }
 
-  function missionMenu() { if (cardOpen) return; const md = mode();
-    if (md === 'lq') { const q = curQuest(); return openCard({ who: q.giver, remote: true, kicker: questKicker(q), title: q.title, quote: q.briefing, objective: q.objective, reward: rewardLine(true), ok: 'RESUME', no: 'CANCEL QUEST', onNo: () => cancelQuest() }); }
-    if (md === 'cave') return openCard({ who: 'ned', remote: true, kicker: 'QUEST · SKULL CAVE', title: 'THE GOLDEN IDOL', quote: 'The altar\'s at the back of the Skull Cave. Lay the shards on it.', objective: `Use the <b>Idol Altar</b> in the <b>Skull Cave</b> (${IDOL_NEED} shards)${st.cave.msg ? ' · ' + esc(st.cave.msg) : ''}`, ok: 'RESUME', no: 'CANCEL QUEST',
-      onNo: () => { st.cave.on = false; st.cave.off = true; st.cave.msg = ''; save(); hudSig = ''; banner('QUEST CANCELLED', 'THE GOLDEN IDOL · Neon Ned can start it again', 2000, true); } });
-    const m = MISSION_OF[st.step]; if (m < 0) return; const M = MISSIONS[m], c = C[M.from];
-    openCard({ who: M.from, kicker: `${CHAPTER} · MISSION ${M.n}`, title: M.title, quote: hintLine(), objective: OBJ[st.step](st), ok: 'RESUME', no: QUIT_TO[st.step] !== undefined ? 'QUIT MISSION' : null, onNo: () => quit() }); void c; }
+  function missionMenu() { if (cardOpen) return; const h = hubCard(); if (h) openCard({ ...h, remote: true }); }
   function hintLine() { return ['Find me on the plaza, matey.', 'The X is by the south berths. Dig right on it.', 'Ned\'s on Hill Street. Don\'t stop for a drink.', 'Ned has more work for you.', 'Goldie\'s on the Cannon Headland. Keep your blade handy.', 'Clear the battery. All of them.', 'Bring it home, I\'ll be on the plaza.'][st.step] || ''; }
   const QUIT_TO = { 1: 0, 4: 3, 5: 4 };   // quit = back to that mission's briefing (M2 is a walk: nothing to quit)
   function quit() { const back = QUIT_TO[st.step]; if (back === undefined) return; if (st.step === 5) { pve.clear('story'); unwrapPve(); } go(back); banner('MISSION QUIT', 'talk to the contact to try again', 1800, true); }
@@ -320,7 +318,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   // ---------------- the script ----------------
   function talk(c) {
     const s = st.step;
-    if (questTalk(c)) return;   // a location quest offer / hand-in for this giver (chapter 1 work for them always goes first)
+    if (c.id !== 'redcoat' && questTalk(c)) return;   // a location quest offer / hand-in for this giver (chapter 1 work for them always goes first)
+    if (c.id === 'redcoat' && HUB_ON) { const h = hubCard(); if (h) return openCard(h); }
     if (c.id === 'redcoat') {
       if (s === 0 && !anyActive()) return openCard({ who: 'redcoat', kicker: `${CHAPTER} · MISSION 1`, title: 'X MARKS THE SPOT',
         quote: 'Ahoy, fresh blood. Rug pullers cleaned out my stash last night, but they missed the one thing that matters: my <b>ledger</b>. Every wallet they used is in it. I buried it by the south berths before they boarded. Go dig it up before they come back.',
@@ -394,7 +393,6 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   // which job the HUD / map pin / beacon follow: the cave (once you hold 21) > the fight > the one you took last
   // ONE JOB AT A TIME (BANKSY t403u/t404u: "Only one at a time" · "Don't lock it, just don't show it"): while a Chapter 1 mission, a board quest
   // or the Skull Cave quest is on, START QUEST (and Chapter 1's ACCEPT) is simply not on any card; only CANCEL QUEST for a board / cave quest.
-  const CH1_ACTIVE = new Set([1, 2, 4, 5, 6]);   // step 3 = between M2 and M3 (Ned's briefing not accepted yet), 0 / 7 = not started / done
   const anyActive = () => CH1_ACTIVE.has(st.step) || !!curQuest() || !!st.cave.on;
   function mode() { if (CH1_ACTIVE.has(st.step)) return 'ch1'; if (st.cave.on) return 'cave'; if (curQuest()) return 'lq'; return st.step === 3 ? 'ch1' : null; }
   const ch1Needs = (c) => (c.id === 'redcoat' && (st.step === 0 || st.step === 6)) || (c.id === 'ned' && (st.step === 2 || st.step === 3)) || (c.id === 'goldie' && (st.step === 4 || st.step === 5));
@@ -402,15 +400,31 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   // the START QUEST button a contact's card gets when NOTHING is on (null = not shown at all)
   function startAlt(c) { if (anyActive()) return null;
     if (c.id === 'ned' && caveReady()) return { label: 'START QUEST', on: () => { st.cave.off = false; beginCave(invShards() | 0); } };
-    const nx = nextQuest(); return nx && nx.giver === c.id ? { label: 'START QUEST', on: () => offerQuest(nx) } : null; }
+    const nx = nextQuest(); return nx && nx.giver === c.id ? { label: 'START QUEST', on: () => startQuest(nx) } : null; }
   function questHot(c) { return !ch1Needs(c) && !!startAlt(c); }
-  // a board quest's own giver: RESUME / CANCEL QUEST (no START while it's on)
+  // ---------------- the plaza QUEST HUB (Cap'n Redcoat): START QUEST when nothing is on, CANCEL QUEST when anything is (js/dock/questHub.js) ----------------
+  // remote (objective tap / phone menu) = the same card without the camera swing. The ✕ / ESC just closes; on the CANCEL card E / Enter only closes too
+  // (CANCEL needs a tap, a click or the pad's A), so the E you talk with can't throw a quest away.
+  function hubCard() { const s = st.step, hs = hubState({ step: s, quest: !!curQuest(), cave: !!st.cave.on });
+    if (hs === 'handin') return { who: 'redcoat', alt: null, kicker: CHAPTER, title: 'CHAPTER COMPLETE', quote: 'Ha! The ledger AND the raiders sent back to the deep. Ned has every rug puller\'s wallet now. This is only the start, matey. Next tide, we go after the ones who sent them.',
+      stats: chapterStats(), reward: 'CHAPTER REWARD <b>2,500 Booty</b><small>preview build · not paid yet (no gold changes in this test)</small>', ok: 'CONTINUE', onOk: () => { st.t1 = Date.now(); go(7); banner('CHAPTER 1 COMPLETE', 'THE RUGGED LEDGER · chapter 2 coming soon', 3600); } };
+    if (hs === 'cancel') { const base = { who: 'redcoat', alt: null, no: null, dismiss: true, okKey: false, ok: 'CANCEL QUEST' };
+      if (curQuest()) { const q = curQuest(); return { ...base, kicker: questKicker(q), title: q.title, quote: 'You\'re on a job, matey. Finish it, or call it off.', objective: q.objective, reward: rewardLine(true), onOk: () => cancelQuest() }; }
+      if (st.cave.on) return { ...base, kicker: 'QUEST · SKULL CAVE', title: 'THE GOLDEN IDOL', quote: 'Ned\'s idol job comes first. The altar\'s at the back of the Skull Cave.', objective: `Use the <b>Idol Altar</b> in the <b>Skull Cave</b> (${IDOL_NEED} shards)${st.cave.msg ? ' · ' + esc(st.cave.msg) : ''}`, onOk: () => cancelCave() };
+      const m = MISSION_OF[s], M = MISSIONS[m];
+      return { ...base, kicker: `${CHAPTER} · MISSION ${M?.n ?? ''}`, title: M?.title || CHAPTER, quote: hintLine(), objective: OBJ[s]?.(st) || '', onOk: () => cancelCh1() }; }
+    const q = nextQuest(); if (!q) return { who: 'redcoat', alt: null, kicker: 'QUESTS', quote: 'No jobs on the board right now, matey.', ok: 'OK' };
+    return { who: 'redcoat', alt: null, no: null, dismiss: true, kicker: questKicker(q), title: q.title, quote: q.briefing, objective: q.objective, reward: rewardLine(true), ok: 'START QUEST', onOk: () => startQuest(q) }; }
+  function startQuest(q) { if (anyActive()) return; st.lq.cur = q.id; save(); hudSig = ''; pulse(); banner(q.placeholder ? 'EXAMPLE QUEST' : 'QUEST', q.place.toUpperCase(), 2000); }
+  function cancelCave() { st.cave.on = false; st.cave.off = true; st.cave.msg = ''; save(); hudSig = ''; banner('QUEST CANCELLED', 'THE GOLDEN IDOL · Neon Ned can start it again', 2000, true); }
+  function cancelCh1() { const back = HUB_CANCEL_TO[st.step]; if (back === undefined) return; if (st.step === 5) { pve.clear('story'); unwrapPve(); } go(back); hudSig = ''; banner('QUEST CANCELLED', `${CHAPTER} · talk to Cap'n Redcoat for a new one`, 2000, true); }
+  // a board quest's own giver (a non-hub contact, none yet): CANCEL QUEST only, like the hub
   function questTalk(c) { const cur = curQuest(); if (!cur || cur.giver !== c.id || st.step === 6) return false;
-    openCard({ who: c.id, alt: null, kicker: questKicker(cur), title: cur.title, quote: cur.briefing, objective: cur.objective, ok: 'RESUME', no: 'CANCEL QUEST', onNo: () => cancelQuest() }); return true; }
+    openCard({ who: c.id, alt: null, kicker: questKicker(cur), title: cur.title, quote: cur.briefing, objective: cur.objective, no: null, dismiss: true, okKey: false, ok: 'CANCEL QUEST', onOk: () => cancelQuest() }); return true; }
   function cancelQuest() { const q = curQuest(); if (!q) return; st.lq.cur = null; save(); hudSig = ''; banner('QUEST CANCELLED', esc(q.title), 1800, true); }
   const questKicker = (q) => (q.placeholder ? 'PLACEHOLDER · REAL QUESTS COMING' : 'QUEST · ' + q.place.toUpperCase());
   function offerQuest(q, remote = false) { openCard({ who: q.giver, remote, alt: null, kicker: questKicker(q), title: q.title, quote: q.briefing, objective: q.objective,
-    reward: rewardLine(true), ok: 'ACCEPT', no: 'LATER', onOk: () => { if (anyActive()) return; st.lq.cur = q.id; save(); hudSig = ''; pulse(); banner(q.placeholder ? 'EXAMPLE QUEST' : 'QUEST', q.place.toUpperCase(), 2000); } }); }
+    reward: rewardLine(true), ok: 'ACCEPT', no: 'LATER', onOk: () => startQuest(q) }); }
   function rollDay() { const d = dayUTC(); if (st.lq.day !== d) { st.lq.day = d; st.lq.paid = 0; } }
   function rewardLine(preview) { rollDay(); const left = QUEST_REWARD.spots.length - (st.lq.paid | 0);
     return `REWARD <b>🔶 ${QUEST_REWARD.shards} IDOL SHARD</b> + <b>${QUEST_REWARD.booty.toLocaleString('en-US')} Booty</b><small>${left > 0 ? `shard: a real one from the server (sign in to keep it) · ${left} quest shard${left > 1 ? 's' : ''} left today` : 'shard: none left today (the server takes 7 shard finds a day: 5 on the map + 2 from quests)'} · Booty: preview, not paid yet (no quest payout on the server)</small>`; }
@@ -510,6 +524,6 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
 
   const api = { tick, interact, label, target, blips, contacts: CONTACTS, get step() { return st.step; }, get cardOpen() { return !!cardOpen; },
     // dev / screenshot hooks (local only: nothing here touches the server)
-    _dev: { invShards: (n) => { invOverride = n === undefined || n === null ? null : +n; hudSig = ''; return invShards(); }, quests: QUESTS, offer: (i = 0) => offerQuest(QUESTS[i], true), accept: (i = 0) => { if (anyActive()) return false; st.lq.cur = QUESTS[i].id; save(); hudSig = ''; return true; }, active: () => anyActive(), questDone: () => questDone(), mode: () => mode(), lq: () => st.lq, cave: () => st.cave, me: () => battle?.me || null, regear: (id, patch) => { const c = C[id]; Object.assign(c.gear, patch); try { c.fig?.userData.dispose?.(); } catch {} c.fig?.removeFromParent(); c.fig = c.p = c._patch = null; return build(c); }, go, st, startFight, banner, openCard, talk: (id) => talk(C[id]), closeCard, pve, reset: () => { pve.clear('story'); unwrapPve(); Object.assign(st, { step: 0, retries: 0, kos: 0, t0: 0, kills: 0 }); save(); hudSig = ''; } } };
+    _dev: { hub: () => hubState({ step: st.step, quest: !!curQuest(), cave: !!st.cave.on }), go: (n) => go(n), invShards: (n) => { invOverride = n === undefined || n === null ? null : +n; hudSig = ''; return invShards(); }, quests: QUESTS, offer: (i = 0) => offerQuest(QUESTS[i], true), accept: (i = 0) => { if (anyActive()) return false; st.lq.cur = QUESTS[i].id; save(); hudSig = ''; return true; }, active: () => anyActive(), questDone: () => questDone(), mode: () => mode(), lq: () => st.lq, cave: () => st.cave, me: () => battle?.me || null, regear: (id, patch) => { const c = C[id]; Object.assign(c.gear, patch); try { c.fig?.userData.dispose?.(); } catch {} c.fig?.removeFromParent(); c.fig = c.p = c._patch = null; return build(c); }, go, st, startFight, banner, openCard, talk: (id) => talk(C[id]), closeCard, pve, reset: () => { pve.clear('story'); unwrapPve(); Object.assign(st, { step: 0, retries: 0, kos: 0, t0: 0, kills: 0 }); save(); hudSig = ''; } } };
   return api;
 }

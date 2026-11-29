@@ -70,6 +70,7 @@ export async function inventoryAction(c: Ctx, action: string, b: Record<string, 
       const { data: birds, error: birdError } = await db.rpc("pvp_parrot_op", { p_player: pid, p_op: "list" });
       if (birdError) throw birdError;
       await rpc("pvp_inv_carry", { p_player: pid });                                    // owned swords / muskets show up (once each)
+      if (b.starter !== false && b.starter !== 0) { try { await rpc("pvp_inv_starter", { p_player: pid }); } catch { /* [starter-wpn] 20261129190000 not run yet = no starter */ } } // rusty cutlass + flintlock, once per pirate
       if (who.owner) await rpc("pvp_inv_owner_kit", { p_player: pid, p_items: ownerKitItems(), p_spots: c.mapSpots }); // once, owner only
       const { data: rows } = await db.from("pvp_inv").select("item, source, qty").eq("player_id", pid);
       const { data: maps } = await db.from("pvp_maps").select("id, tier, spot, source, created_at").eq("player_id", pid).is("dug_at", null).order("created_at").limit(200);

@@ -123,6 +123,10 @@ html.pfp-pad #inv-panel .iv-slot.pad-focus,html.pfp-pad #inv-panel .iv-act butto
 // [inventory] equip = carry: Raul's raul/items-redo exports setCarriedWeapons({sword, musket}, src) from js/pirateGear.js (he owns the gr sync).
 // Feature-checked: before his branch merges the export is missing and the old gear wear path runs instead. The id is the BASE (a SWORD_IDS /
 // MUSKET_IDS id), the rarity is a stat layer only, so no new mesh ids are needed.
+// [starter-wpn] BANKSY t407u "basic starter sword and gun": the SERVER grants a rusty cutlass + flintlock once (migration 20261129190000, NOT
+// applied yet) and equips them into an empty slot; the restore below then carries them. Nothing is invented here for a logged-out / no-bag
+// pirate. ?starterwpn=0 asks inv_state to skip the grant (testing only; the server's own switch is pvp_flags 'starter_wpn').
+const STARTER_WPN = !(typeof location !== 'undefined' && /[?&]starterwpn=0\b/.test(location.search || ''));
 async function carry(slot, base, pv) {
   try { const G = await import('../pirateGear.js'); if (typeof G.setCarriedWeapons === 'function') { const cur = (typeof G.carriedWeapons === 'function' && G.carriedWeapons()) || {}; G.setCarriedWeapons({ sword: cur.sword ?? null, musket: cur.musket ?? null, [slot]: base }, 'inventory'); return; } } catch {}
   try { pv?.maps?.wear?.(`${slot}:${base}`); } catch {}
@@ -233,7 +237,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     }
     try { localStorage.removeItem('pfp_gunacc_v1:' + accWho()); } catch {}
   }
-  async function refresh() { await manualDrop()?.syncManual?.(); const r = await pvp()?.inv?.call('inv_state'); if (r && r.ok) { data = r; window.dispatchEvent(new CustomEvent('pfp-parrot-state', { detail: { parrots: r.parrots || [], equipped: r.parrotEquipped || null } })); syncW(r); if (ACC_ON) { setGunInstances(r.guns || []); const eq = (r.guns || []).find((g) => g.place === 'equip'); if (eq) { /* server is source of truth for equipped acc */ for (const a of GUN_ACC) setGunAcc(accWho(), a.slot, eq.acc?.[a.slot] || null); } else pruneGunAcc(accWho(), (k) => qtyOf(k) > 0); migrateLegacyAcc(); } } if (mode === 'market') { const m = await pvp()?.inv?.call('mkt_browse'); listings = m?.ok && Array.isArray(m.listings) ? sortListings(m.listings) : []; } render(); return r; }
+  async function refresh() { await manualDrop()?.syncManual?.(); const r = await pvp()?.inv?.call('inv_state', STARTER_WPN ? {} : { starter: false }); if (r && r.ok) { data = r; window.dispatchEvent(new CustomEvent('pfp-parrot-state', { detail: { parrots: r.parrots || [], equipped: r.parrotEquipped || null } })); syncW(r); if (ACC_ON) { setGunInstances(r.guns || []); const eq = (r.guns || []).find((g) => g.place === 'equip'); if (eq) { /* server is source of truth for equipped acc */ for (const a of GUN_ACC) setGunAcc(accWho(), a.slot, eq.acc?.[a.slot] || null); } else pruneGunAcc(accWho(), (k) => qtyOf(k) > 0); migrateLegacyAcc(); } } if (mode === 'market') { const m = await pvp()?.inv?.call('mkt_browse'); listings = m?.ok && Array.isArray(m.listings) ? sortListings(m.listings) : []; } render(); return r; }
   function render() {
     const title = { bag: 'INVENTORY', fish: 'FISH MARKET', antiques: 'TREASURE TRADER', market: 'MARKETPLACE' }[mode]; $('.iv-title').textContent = title;
     const bagState = { owner: !!data.owner, name: pvp()?.name };
