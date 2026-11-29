@@ -33,7 +33,9 @@ const { createPilly, createPillyState } = PILLY_ENABLED ? await import('../onfoo
 // // [Raul items redo 2] your cat / monkey / chimp / gorilla follows you ashore
 import { binds, keyName, isKey, anyModalOpen } from '../keybinds.js';
 import { createIslandMap } from '../islandMap.js';
-import { createTreasure } from './treasure.js'; // [v122] treasure maps: MAPS list, radar dig area, server digs
+import { createTreasure } from './treasure.js';
+import { createIdolShards } from './idolShards.js'; // [story-missions] daily map shards: 50 spawn points, 5 a day (BANKSY t399u/t400u; ?shards=0 = off)
+import { createStory, QUESTS as STORY_QUESTS } from './storyMissions.js'; // [story-missions] GTA-style contact missions (chapter 1; ?story=0 = off) // [v122] treasure maps: MAPS list, radar dig area, server digs
 import { createInventory } from '../inventory/ui.js'; // [inventory] the INVENTORY grid + plaza shop panels (migration 036)
 import { createPlaza } from './plaza.js'; // [v103] live leaderboards + token billboards on the harbor plaza
 import { createBattery } from './battery.js'; // [Timothy] headland battery: playable cosmetic guns
@@ -162,7 +164,7 @@ export async function createDock(ctx) {
     const crew = onFoot && crewF?.active ? crewF.list.map(c => ({ x: c.x, z: c.z })) : []; // [minimap-themes] your crew on the radar
     const demo = typeof window !== 'undefined' && typeof window.PFP_MAP_DEMO === 'function' && onFoot ? window.PFP_MAP_DEMO({ x: W.x, z: W.z }) : null; // dev: icon shots (tools)
     if (demo) { peers.push(...(demo.peers || []).map(q => ({ ...q, squad: !!q.squad }))); crew.push(...(demo.crew || [])); }
-    return { ...st, peers, crew, ai: [...(st.ai || []), ...(demo?.ai || [])], me: onFoot ? { x: W.x, z: W.z, yaw: W.yaw, foot: true } : null, dig: treasure.target() || (typeof window !== 'undefined' && window.PFP_MAP_TARGET) || st.dig || null };
+    return { ...st, peers, crew, ai: [...(st.ai || []), ...(demo?.ai || [])], me: onFoot ? { x: W.x, z: W.z, yaw: W.yaw, foot: true } : null, dig: treasure.target() || (typeof window !== 'undefined' && window.PFP_MAP_TARGET) || st.dig || null, mission: story?.target() || null, contacts: story?.blips() || null, shards: idolShards?.mapList() || null }; // [story-missions] gold route + contact blips
   }
   const openIsleMap = () => { if (on && game.state === 'playing' && !treasure.isOpen) imap.open(() => minimapState(mapSt)); };
   const radarEl = document.getElementById('radar');
@@ -297,6 +299,9 @@ export async function createDock(ctx) {
     isSquadMate: (id) => isSquadMateDock(id),
     respawnOnShip: () => respawnOnShip(),
   }); // [Timothy] + [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
+  const harborOn = () => on && inHarbor() && game.state === 'playing' && !shipHull?.inHull && !houses?.inHouse;
+  let idolShards = null; try { idolShards = createIdolShards({ scene, world, layout, toast: (m, ms) => toast(m, ms), low: LOW, isOn: harborOn, onFoot: () => onFoot, avoid: STORY_QUESTS.filter(q => q.fx !== undefined).map(q => [q.fx, q.fz]) }); } catch (e) { console.warn('[shards]', e); } // [story-missions] not part of the story flag
+  let story = null; try { story = createStory({ scene, camera, world, layout, walker, pirate, battle, treasure, inventory: () => inventory, shards: () => idolShards, toast: (m, ms) => toast(m, ms), sfx: ctx.sfx, low: LOW, now: () => game.t, isOn: () => on && inHarbor() && game.state === 'playing' && !shipHull?.inHull && !houses?.inHouse, onFoot: () => onFoot }); } catch (e) { console.warn('[story]', e); } // [story-missions] contacts + chapter 1 (local only)
   const sets = colliderSets(layout.shipCircles);
   const NO_TARGET = { x: 0, z: 0, alive: false, yaw: 0, speed: 0 };
 
@@ -623,6 +628,8 @@ export async function createDock(ctx) {
   }
   function interact(q) {
     const pv = ctx.pvp(), t = game.t;
+    if (story?.interact(q)) return; // [story-missions] TALK to a contact / the chapter's dig
+    if (q.kind === 'idol_shard') { idolShards?.pick(q); return; } // [story-missions] today's map shard -> pfp-find (the server decides)
     if (q.mm) { mm?.interact(q); return; } // [v349 money-makers]
     const casinoGame = casinoInteract(q.src || q.kind); if (casinoGame) { openCasino(casinoGame); return; }
     if (q.src?.id === 'fort_spyglass' || q.id === 'fort_spyglass') { const W = walker.w; specFrom = { src: 'fort', x: W.x, z: W.z, yaw: W.yaw, camYaw: W.camYaw, pitch: W.pitch }; goAboard(true); pv?.harborSpectate?.(false); return; } // [v254] specFrom tags the castle as the spectate source: EXIT puts you back here on foot (fortReturn) // [v252] BANKSY: Hilltop Fort spyglass = arena spectate (same as the mole spyglass); EXIT = usual spectate exit back to the harbor
@@ -706,6 +713,7 @@ export async function createDock(ctx) {
     treasure.tick(); const pulseNow = performance.now(); getPulse()?.tick(pulseNow); squadHall?.tick?.(pulseNow); if (friends) { friends.tick(pulseNow); if (!frPickerHooked) hookFriendsPicker(); } // [v356 friends] + [scale-free] shared pulse
     if (specFrom && ctx.pvp()?.where === 'arena') specFrom = null; // [fort-spectate-return] joined a battle: no castle return
     buildingMarker.update(imap.pin, on && !!P()?.alive);
+    idolShards?.tick(dt, game.t); story?.tick(dt); // [story-missions] contacts, beacon, objective HUD (hides itself off the harbor)
     if (!on) return;
     const s = P(), now = game.t; uTime.value = now;
     // [Emerly sail-around] canoe / offshore-anchor tick (owns camera while paddling)
@@ -775,7 +783,7 @@ export async function createDock(ctx) {
       else if (houses?.inHouse) { const hp = houses.prompts({ onFoot: true, W }); const a = hp?.a || (hp && { label: hp.label, key: hp.key || 'E', primary: !!hp.primary, tag: hp.tag }); const b = hp?.b || null; setActs(a ? { label: a.label, key: a.key || 'E', primary: !!a.primary, fn: () => houses.act(a.tag, { door: hp.door }) } : null, b ? { label: b.label, key: b.key || 'Q', primary: !!b.primary, fn: () => houses.act(b.tag) } : null); skinPick.close(); }
       else {
         if (!best) { const mb = moveBerthNear(W); if (mb) best = { label: `MOVE SHIP HERE · ${berthLabel(mb)}`, pad: 'A', fn: () => moveShipTo(mb) }; }   // [berth-move]
-        if (!best) for (const q of [...layout.interact, ...world.footInteract, ...(zip?.spots || [])]) { if (q.used || q.src?.hidden?.()) continue; /* [wish] a spot that is switched off */ const d = Math.hypot(q.x - W.x, q.z - W.z); if (d < (q.r || 3) && d < bd) { bd = d; best = { label: (q.src?.area && world.foot.areas?.label(q.src)) || treasure.label(q) || q.label, fn: () => interact(q) }; } }
+        if (!best) for (const q of [...layout.interact, ...world.footInteract, ...(zip?.spots || [])]) { if (q.used || q.src?.hidden?.()) continue; /* [wish] a spot that is switched off */ const d = Math.hypot(q.x - W.x, q.z - W.z); if (d < (q.r || 3) && d < bd) { bd = d; best = { label: (q.src?.area && world.foot.areas?.label(q.src)) || story?.label(q) || treasure.label(q) || q.label, fn: () => interact(q) }; } }
         if (!best && lootBags?.on) { const lp = lootBags.prompts({ onFoot: true, W }); if (lp) best = { label: lp.label, primary: true, key: 'E', fn: () => lootBags.act() }; }
         if (!best && houses?.on) { const hp = houses.prompts({ onFoot: true, W }); if (hp) best = { label: hp.label, primary: !!hp.primary, key: hp.key || 'E', fn: () => houses.act(hp.tag, { door: hp.door }) }; }
         { const cp = canoe?.prompts({ s, onFoot: true, W, docking });
@@ -863,6 +871,7 @@ export async function createDock(ctx) {
 
   const CREW_EMOTE = { 0: 0, 1: 100, 2: 100, 4: 4, 6: 6, 7: 7 };
   const api = {
+    get story() { return story; }, get idolShards() { return idolShards; }, // [story-missions]
     layout, world, zone, docking, walker, fnet, NO_TARGET, plaza, battery, battle, crewFight, toast: (m, ms) => toast(m, ms), // [v347] shore <-> sea combat toasts (pvp.js)
     get lootBags() { return lootBags; }, safeZone: { inside: (x, z) => insideSafeZoneH(x, z), zoneAt: (x, z) => zoneAtH(x, z), coliseum: (x, z) => isInsideColiseumH(x, z), hud: isleSafeHud },
     get on() { return on; }, get onFoot() { return onFoot; }, get canoeing() { return canoe?.mode === 'canoe'; }, get inHull() { return !!shipHull?.inHull; }, get posed() { return restPosed(); }, standUp, shipHull, canoe, pet: petF, pirate, goAshoreAt,

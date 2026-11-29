@@ -171,6 +171,9 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       ctx.strokeStyle = paper ? 'rgba(181,21,13,0.6)' : '#ff3b3b'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.arc(a, b, r * (1 + ph * 0.25), 0, 7); ctx.stroke(); ctx.setLineDash([]);
       ctx.lineCap = 'round'; ctx.strokeStyle = '#161616'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(a - sz * 0.6, b - sz * 0.6); ctx.lineTo(a + sz * 0.6, b + sz * 0.6); ctx.moveTo(a + sz * 0.6, b - sz * 0.6); ctx.lineTo(a - sz * 0.6, b + sz * 0.6); ctx.stroke(); // [v153] dark edge: the X reads on sand + parchment
       ctx.strokeStyle = th.x; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a - sz * 0.6, b - sz * 0.6); ctx.lineTo(a + sz * 0.6, b + sz * 0.6); ctx.moveTo(a + sz * 0.6, b - sz * 0.6); ctx.lineTo(a - sz * 0.6, b + sz * 0.6); ctx.stroke(); ctx.lineCap = 'butt'; }
+    if (st.contacts) for (const c of st.contacts) { const [a, b] = T(c.x, c.z); if (out(a, b)) continue; storyBlip(ctx, a, b, Math.max(6, sz * 0.62), c); } // [story-missions] contact letters
+    if (st.mission && st.mission.kind !== 'contact') { const [a, b] = T(st.mission.x, st.mission.z); if (!out(a, b)) storyPin(ctx, a, b, Math.max(6, sz * 0.7)); }
+    for (const q of st.shards || []) { const [a, b] = T(q.x, q.z); if (out(a, b)) continue; shardMark(ctx, a, b, Math.max(5.5, sz * 0.55)); } // [story-missions] today's 5 idol shards only
     for (const l of st.loot || []) { const [a, b] = T(l.x, l.z); if (out(a, b)) continue; ctx.fillStyle = '#ffcd77'; ctx.beginPath(); ctx.arc(a, b, sz * 0.32, 0, 7); ctx.fill(); }
     // [minimap-themes] AI ships: red with a dark edge; the Commodore: a gold crown badge (reads on every theme)
     for (const e of st.ai || []) { const [a, b] = T(e.x, e.z); if (out(a, b)) continue; if (e.boss) { drawShopIcon(ctx, SHOP_ICONS.commodore, a, b, Math.max(7, sz * 0.72)); continue; }
@@ -234,6 +237,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       { const d = sz * 0.36, lite = th.badge === 'line' ? '#0b3772' : '#fff7e3'; ctx.save(); ctx.translate(a, b); ctx.rotate(Math.PI / 4); ctx.fillStyle = lite; ctx.strokeStyle = th.badge === 'line' ? '#e6f2ff' : '#161616'; ctx.lineWidth = 1.4; ctx.fillRect(-d, -d, 2 * d, 2 * d); ctx.strokeRect(-d, -d, 2 * d, 2 * d); ctx.fillStyle = p.s[1]; ctx.fillRect(-d * 0.45, -d * 0.45, d * 0.9, d * 0.9); ctx.restore(); } } // [minimap-themes] BANKSY 11:57: no plain colour dots: a small outlined landmark diamond
     icons.sort((u, v) => u[2] - v[2]); for (const [ic, a, b] of icons) drawShopIcon(ctx, ic, a, b, ir, th.badge); // lower on screen drawn last (on top)
     if (st.dig) digPointer(ctx, T, R, st, W, th); // trail from you + an edge pin when the X is off the radar
+    else if (st.mission) digPointer(ctx, T, R, { dig: st.mission }, W, { ...(th && th !== true ? th : {}), badge: th === true ? 'paper' : th?.badge, x: '#ffcd3c' }); // [story-missions] the same trail in mission gold
     const fix = (o) => o && { ...o, yaw: Math.PI - (Math.PI - o.yaw + rot) }; // markers() turns arrows by (PI - yaw) in screen space: add the map rotation
     markers(ctx, T, k, { ...st, me: fix(st.me), ship: fix(st.ship) }, sz, [R, R, R - 3], th);
     ctx.restore();
@@ -248,6 +252,14 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       ctx.fillStyle = szHere ? '#b7ffd8' : '#ffd0c8'; ctx.fillText(t, R, py + 1); }
     return true;
   }
+  // [story-missions] a GTA-style contact blip (gold disc + the contact's letter; ring pulses when they have your next job) and the objective pin
+  function storyBlip(ctx, a, b, r, c) { ctx.save(); if (c.hot) { const ph = (performance.now() / 700) % 1; ctx.strokeStyle = `rgba(255,205,60,${1 - ph})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(a, b, r * (1.1 + ph * 0.7), 0, 7); ctx.stroke(); }
+    ctx.fillStyle = '#161616'; ctx.beginPath(); ctx.arc(a, b, r + 1.6, 0, 7); ctx.fill(); ctx.fillStyle = c.hot ? '#ffcd3c' : '#e8d8b0'; ctx.beginPath(); ctx.arc(a, b, r, 0, 7); ctx.fill();
+    ctx.fillStyle = '#161616'; ctx.font = `bold ${Math.round(r * 1.25)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(c.letter || '?', a, b + 0.5); ctx.restore(); }
+  function shardMark(ctx, a, b, r) { ctx.save(); ctx.translate(a, b); ctx.fillStyle = '#ffc93c'; ctx.strokeStyle = '#161616'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(0, -r * 1.25); ctx.lineTo(r * 0.75, 0); ctx.lineTo(0, r * 1.25); ctx.lineTo(-r * 0.75, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.beginPath(); ctx.moveTo(0, -r * 0.9); ctx.lineTo(r * 0.3, -r * 0.1); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill(); ctx.restore(); }
+  function storyPin(ctx, a, b, r) { ctx.save(); ctx.translate(a, b); ctx.fillStyle = '#ffcd3c'; ctx.strokeStyle = '#161616'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.bezierCurveTo(-r * .3, -r * .6, -r, -r * .9, -r, -r * 1.6); ctx.arc(0, -r * 1.6, r, Math.PI, 0); ctx.bezierCurveTo(r, -r * .9, r * .3, -r * .6, 0, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#161616'; ctx.beginPath(); ctx.arc(0, -r * 1.6, r * .34, 0, 7); ctx.fill(); ctx.restore(); }
   // [v153] the dig X on the radar: a dotted trail from you (the centre) to the X; off the radar = a red pin on the rim pointing at it
   function digPointer(ctx, T, R, st, W, th) { const paper = th === true || th?.badge === 'paper';
     const [a, b] = T(st.dig.x, st.dig.z), dx = a - R, dy = b - R, L = Math.hypot(dx, dy); if (L < W / 12) return;

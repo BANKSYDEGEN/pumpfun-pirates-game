@@ -447,14 +447,16 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   // [fish2] the fishing dock's server calls (js/island/areas/fishing2.js): it shows the fish the SERVER put in the bag (its own catch card, no toast here)
   window.addEventListener('pfp-fish', async (e) => { const d = e.detail || {}; if (!['inv_fish', 'inv_fish_bite', 'inv_fish_land'].includes(d.action)) return d.done?.(null);
     let r = null; try { r = await pvp()?.inv?.call(d.action, d.body || {}); } catch { r = null; } d.done?.(r || null); if (r?.ok && d.action !== 'inv_fish_bite') refresh(); });
-  window.addEventListener('pfp-find', async (e) => { const r = await pvp()?.inv?.call('inv_find', e.detail || {}); if (r?.ok) refresh(); });
+  window.addEventListener('pfp-find', async (e) => { let r = null; try { r = await pvp()?.inv?.call('inv_find', e.detail || {}); } catch { r = null; } if (r?.ok) refresh();
+    window.dispatchEvent(new CustomEvent('pfp-find-done', { detail: { ...(e.detail || {}), r: r || null } })); });   // [story-missions] read-only echo of the SERVER's answer (quests show the truth: in the bag / found today / not signed in)
   // [ruins] jungle ruin chests: the SERVER rolls the valuable (once per chest per day); idol altar: 21 shards -> Golden Idol
   const lootOf = (k, title) => { const i = infoOf(k); if (!i) return; import('../lootCard.js').then(L => L.showLootCard({ title, items: [{ name: i.name, icon: i.icon, iconImage: itemImg(k, i), qty: 1 }], note: 'sell it at the Treasure Trader' })).catch(() => toast(`${itemIconHtml(i, '❔', k)} ${i.name.toUpperCase()} · IN YOUR INVENTORY`, 2200)); };
   window.addEventListener('pfp-ruin', async (e) => { let r = null; try { r = await pvp()?.inv?.call('inv_ruin_chest', { spot: e.detail?.spot }); } catch { r = null; }
     if (r?.ok) { refresh(); lootOf(r.item, 'RUIN CHEST'); } else if (r?.why === 'found today') toast('THE CHEST IS EMPTY<br><small>it refills tomorrow</small>', 1800); else toast('THE CHEST IS STUCK<br><small>sign in to the pirate network to loot it</small>', 2000); });
   window.addEventListener('pfp-idol', async () => { let r = null; try { r = await pvp()?.inv?.call('inv_idol_forge', {}); } catch { r = null; }
+    window.dispatchEvent(new CustomEvent('pfp-idol-done', { detail: { r: r || null } }));   // [story-missions] read-only echo (the Skull Cave quest)
     if (r?.ok) { refresh(); lootOf('val:golden_idol', 'THE GOLDEN IDOL IS WHOLE!'); }
-    else toast(r?.why === 'need shards' ? `THE ALTAR WANTS ${r.need} IDOL SHARDS<br><small>you have ${r.have | 0} · 7 can be found in the jungle ruins each day</small>` : 'THE ALTAR IS SILENT<br><small>sign in to the pirate network first</small>', 2600); });
+    else toast(r?.why === 'need shards' ? `THE ALTAR WANTS ${r.need} IDOL SHARDS<br><small>you have ${r.have | 0} · 5 turn up around the island every day + 1 per quest</small>` : 'THE ALTAR IS SILENT<br><small>sign in to the pirate network first</small>', 2600); });
   return { invSlots: () => (view || []).map(v => v ? { key: v.s.key, qty: v.n } : null), onSlotsChange: (f) => { _slotFns.push(f); }, // [inv-arrange] HOTBAR hook (not built): slot i -> item; fires on every move
     open, close, refresh, get isOpen() { return el.classList.contains('on'); }, get count() { return count(); }, get data() { return data; }, slots, haulUsed: () => countBackpackSlots(data.items || [], data.equipped || {}), isOwnerBag: () => isUnlimitedBag({ owner: !!data.owner, name: pvp()?.name }), render, _setData(d) { data = { ...data, ...d }; render(); }, _setListings(l) { listings = sortListings(l); render(); } };
 }

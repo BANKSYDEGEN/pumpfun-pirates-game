@@ -125,7 +125,7 @@ export function createMoneyMakers(ctx) {
     w.x = x; w.z = z; w.y = G(x, z); walker.snapCam?.(); battle.me.guard = 3;
     say('💀 OVERWHELMED<small>you crawl back to safety · no haul lost</small>', 2400);
   }
-  addEventListener('pfp-pve-kill', (e) => { const k = e.detail?.kind; if (!k) return; const pr = api.onKill(k);
+  addEventListener('pfp-pve-kill', (e) => { const k = e.detail?.kind; if (!k || e.detail?.tag === 'story') return; /* [story-missions] chapter raiders never count toward contracts */ const pr = api.onKill(k);
     const c = C.CONTRACTS.find(c => c.kind === k); if (c && (pr[c.id] | 0) <= c.need && !api.st.claimed[c.id]) say(`${c.icon} ${c.name.toUpperCase()} ${pr[c.id]}/${c.need}${pr[c.id] >= c.need ? '<small>contract done · claim it at the WANTED board</small>' : ''}`, 1500);
     if (horde.on && e.detail.tag === 'horde') horde.kills++; });
 

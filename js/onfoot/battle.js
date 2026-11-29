@@ -110,7 +110,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   const H = (lx, lz) => layout.footToHarbor(...CO.t2w(lx, lz));            // town-local -> harbor (scene) x, z
   const toTown = (x, z) => CO.w2t(...layout.harborToFoot(x, z));
   const yawW = (ly) => CO.t2wYaw(ly);
-  const zoneAt = (x, z) => { const [lx, lz] = toTown(x, z); return BA.inPit(lx, lz, 0.3) ? Z_PIT : BA.inRange(lx, lz, 0.3) ? Z_RANGE : 0; };
+  const zoneAt = (x, z) => { const [lx, lz] = toTown(x, z); return BA.inPit(lx, lz, 0.3) ? Z_PIT : BA.inRange(lx, lz, 0.3) ? Z_RANGE : (globalThis.PFP_STORY_PIT?.(x, z) ? Z_PIT : 0); };   // [story-missions] + the M3 story pit while its fight runs (js/dock/storyMissions.js; sword pad rules: no PvP damage in the Safe Zone)
   const mat = toon(0xffffff, null, { vertexColors: true, key: 'battle-props' });
   loadWeaponModels(low); // [Raul] v5 sword + musket GLBs (hi / lo) swap into the placeholder geometries when they land
   const outM = new THREE.MeshBasicMaterial({ color: 0x161616, side: THREE.BackSide });

@@ -15,6 +15,9 @@ const ALTAR = { x: 45, z: -467 };
 const MOSS = [-30.5 + 2, 0];                                                 // (unused placeholder)
 const PATH = [[TH.x, TH.z], [TH.x + TH.heading.dx * 6, TH.z + TH.heading.dz * 6], [16, -404], [17, -414], [24, -423], [33, -429], [41, -433], [45, -437]];
 const MB = { x: TH.x + 2.5, z: TH.z + 5.5 };                              // Old Mossbeard: just off the trail (south side), his lean-to west of him
+// [story-missions] BANKSY t399u/t400u (Nov 29): the 7 FIXED shards are OFF; the map shards now rotate daily (50 spawn points, 5 a day:
+// js/island/shardSpawns.js + js/dock/idolShards.js). Coords + code kept: SHARDS_ON = true restores them (no mesh, no E prompt, no pfp-find while off).
+export const SHARDS_ON = false;
 const SHARDS = [[24, -423.5], [58, -440], [30, -466], [52, -466.5], [95, -335], [140, -312], [62, -481]];
 const PAGES = [[17, -413], [70, -455], [120, -342], [44, -482]];
 const HIDDEN = [{ id: 'j_moss', x: 61.5, z: -469, label: 'BEHIND THE MOSS CURTAIN' }, { id: 'j_idol', x: 18, z: -436, label: 'UNDER THE TOPPLED IDOL' }, { id: 'j_ledge', x: 45, z: -479, label: 'THE HIGH LEDGE' }];
@@ -49,7 +52,7 @@ export default {
     h.INTERACT.push({ id: 'jungle_mossbeard', area: 'jungle_ruins', x: MB.x + 0.8, z: MB.z - 1.2, r: 2.6, label: 'E · OLD MOSSBEARD' });
     h.INTERACT.push({ id: 'jungle_ruin_chest', area: 'jungle_ruins', x: ALTAR.x, z: ALTAR.z + 0.4, r: 2.4, label: 'E · RUIN CHEST' });
     for (const c of HIDDEN) h.INTERACT.push({ id: c.id, area: 'jungle_ruins', x: c.x, z: c.z + 1.0, r: 2.2, label: 'E · ' + c.label });
-    SHARDS.forEach(([x, z], i) => h.INTERACT.push({ id: 'jungle_shard_' + i, area: 'jungle_ruins', x, z, r: 1.8, label: 'E · IDOL SHARD' }));
+    if (SHARDS_ON) SHARDS.forEach(([x, z], i) => h.INTERACT.push({ id: 'jungle_shard_' + i, area: 'jungle_ruins', x, z, r: 1.8, label: 'E · IDOL SHARD' }));
     PAGES.forEach(([x, z], i) => h.INTERACT.push({ id: 'jungle_page_' + i, area: 'jungle_ruins', x, z, r: 1.8, label: 'E · JOURNAL PAGE' }));
   },
   build({ MATS, OUT, low, H }) {
@@ -117,7 +120,7 @@ export default {
     for (const c of HIDDEN) { const ch = openChest(MATS, OUT, { c: 0x6b4527, band: 0xb0b0b0, s: 0.8 }); ch.grp.position.set(c.x, H(c.x, c.z) + (c.id === 'j_ledge' ? 0 : 0), c.z); near.add(ch.grp); chests[c.id] = ch; }
     const sv = store.get(); for (const [id, ch] of Object.entries(chests)) if ((sv.chests || {})[id] === today()) ch.open(-10);
     const shardM = SHARDS.map(([x, z]) => new THREE.Matrix4().compose(new THREE.Vector3(x, H(x, z) + 1.1, z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1)));
-    const shards = instanced(MATS, OUT, (q) => { W(q, new THREE.OctahedronGeometry(0.35, 0), C.GOLD, M(0, 0, 0, 0, 0, 0, [1, 1.6, 1]), false); }, shardM, 'jungle_shards'); near.add(shards);
+    const shards = instanced(MATS, OUT, (q) => { W(q, new THREE.OctahedronGeometry(0.35, 0), C.GOLD, M(0, 0, 0, 0, 0, 0, [1, 1.6, 1]), false); }, shardM, 'jungle_shards'); if (SHARDS_ON) near.add(shards);
     const pageM = PAGES.map(([x, z], i) => new THREE.Matrix4().compose(new THREE.Vector3(x, H(x, z) + 0.05, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), i), new THREE.Vector3(1, 1, 1)));
     const pages = instanced(MATS, OUT, (q) => { W(q, box(0.5, 0.03, 0.65), C.CLOTH, M(0, 0.02, 0), false); W(q, box(0.4, 0.035, 0.05), 0x8a4a2a, M(0, 0.03, 0.15), false); W(q, cyl(0.06, 0.06, 0.6, 5), C.WOOD_D, M(0.3, 0.3, 0), false); }, pageM, 'jungle_pages'); near.add(pages);
     const hideInst = (grp, i, show, m) => grp.children.forEach(im => { const mm = m.clone(); if (!show) mm.scale(new THREE.Vector3(0, 0, 0)); im.setMatrixAt(i, mm); im.instanceMatrix.needsUpdate = true; });
@@ -137,15 +140,15 @@ export default {
   },
   label(q) { const s = store.get();
     if (q.id === 'jungle_ruin_chest' || HIDDEN.some(c => c.id === q.id)) return (s.chests || {})[q.id] === today() ? 'OPENED TODAY' : null;
-    if (q.id.startsWith('jungle_shard_')) return shardsToday(s).includes(+q.id.slice(13)) ? 'TAKEN TODAY' : null;
+    if (SHARDS_ON && q.id.startsWith('jungle_shard_')) return shardsToday(s).includes(+q.id.slice(13)) ? 'TAKEN TODAY' : null;
     if (q.id.startsWith('jungle_page_')) return (s.pages || []).includes(+q.id.slice(12)) ? 'PAGE READ' : null;
     return null; },
   activate(q, t, api, b) { const s = store.get();
     if (q.id === 'jungle_mossbeard') { const n = (s.pages || []).length, sh = shardsToday(s).length;
       if (!s.quest_exp) store.upd(o => { o.quest_exp = 'started'; });
       const line = n >= PAGES.length ? '"You found them all! The last page marks a dig site by the temple. A map will turn up when the jungle dig opens."' : n ? `"${n} of ${PAGES.length} pages. Keep going, they lost the rest deeper in."` : '"An expedition went up to the temple and never came back. Find their 4 journal pages!"';
-      return `OLD MOSSBEARD · THE LOST EXPEDITION<br><small>${line}<br>journal pages ${n}/${PAGES.length} · idol shards today ${sh}/${SHARDS.length} · bring 21 to the altar in the Skull Cave<br>the temple trap run is straight ahead · mind the floor</small>`; }
-    if (q.id.startsWith('jungle_shard_')) { const i = +q.id.slice(13); if (shardsToday(s).includes(i)) return null;   // [ruins] daily respawn; 21 -> Golden Idol at the Skull Cave
+      return `OLD MOSSBEARD · THE LOST EXPEDITION<br><small>${line}<br>journal pages ${n}/${PAGES.length} · ${SHARDS_ON ? `idol shards today ${sh}/${SHARDS.length}` : 'idol shards turn up in 5 new places around the island every day'} · bring 21 to the altar in the Skull Cave<br>the temple trap run is straight ahead · mind the floor</small>`; }
+    if (SHARDS_ON && q.id.startsWith('jungle_shard_')) { const i = +q.id.slice(13); if (shardsToday(s).includes(i)) return null;   // [ruins] daily respawn; 21 -> Golden Idol at the Skull Cave
       const o = store.upd(o => { if (o.shardDay !== today()) { o.shardDay = today(); o.shardsToday = []; } o.shardsToday.push(i); (o.shards = o.shards || []).includes(i) || o.shards.push(i); }); b?.refresh();
       window.dispatchEvent?.(new CustomEvent('pfp-find', { detail: { item: 'val:idol_shard', spot: q.id } }));   // the server puts it in the bag (once per spot per day)
       return `IDOL SHARD · ${o.shardsToday.length}/${SHARDS.length} TODAY<br><small>21 shards make a Golden Idol at the altar in the Skull Cave · they come back tomorrow</small>`; }

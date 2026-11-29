@@ -60,6 +60,7 @@ const SHELL = [
   "./js/dock/safe.js",
   "./js/dock/world.js",
   "./js/dock/plaza.js",
+  "./js/dock/storyMissions.js", // [story-missions] chapter 1 contacts + missions (local only)
   "./js/dock/treasure.js", // [v145] treasure maps + the parchment chart / drop reveal
   "./js/inventory/catalog.js", "./js/inventory/ui.js", "./js/inventory/shopSpots.js", "./js/island/areas/invShops.js", "./js/island/areas/bldNums.js", "./assets/island/plaza_shops.json", "./assets/island/building_numbers.json", // [inventory] + [v212] stalls in the plaza, building numbers
   "./js/dock/treasureMap.js",
