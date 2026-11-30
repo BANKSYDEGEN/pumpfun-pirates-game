@@ -13,6 +13,7 @@ import * as CO from './coast.js';
 import { activeDigs } from './digSpots.js';
 import { AREA_TERRAIN, registerAreas, createAreas, FORT_WALKIN, RB_ON } from './areas/index.js'; // [island-rework] the six rework areas (lazy-built, per-area culling) // [island-rework] dig spots: one shared registry (baked coords; server lists generated from it)
 import * as PV from './plazaTown.js'; // [Timothy] ?plaza=2 harbor town blockout (off by default)
+import { paveCover, PAVE_TOWN_BB } from './paveCover.js'; // [ground-lowres] cut terrain under every street / floor so LOW 8 m LOD cannot poke through
 import * as BT from './battery.js'; // [Timothy] headland battery: ramp, gun deck, playable guns
 import * as BA from './battleAreas.js'; // [Timothy] battle areas: MUSKET RANGE + SWORD PIT (pads, paths, art)
 import * as COLI from './coliseum.js'; // [Emerly] intact colosseum (&coliseum=0 = off)
@@ -213,6 +214,7 @@ for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
     if (PV.VILLAGE_ON && PV.villageGround) h = PV.villageGround(lx, lz, h, PV.STREET_Y); // [post-village] lot floors + plaza extension
     if (PV.hallGround) h = PV.hallGround(lx, lz, h); // [Timothy v312] the widened Squad Hall's ground stays on the street grade (js/island/hillStreet.js)
     if (PV.casinoGround) h = PV.casinoGround(lx, lz, h); // [Timothy] THE GOLDEN DOUBLOON CASINO: the hall's ground = the street level (js/island/casinoData.js)
+    h = paveCover(lx, lz, h); // [ground-lowres] last: lower any leftover hillside under streets, plazas and building floors
   }
   const sk = Math.hypot(x - SKULL.x, z - (SKULL.z + 8)); if (sk < 32) h = h + (SKULL.y - h) * (1 - sm(19, 32, sk));
   Hg[q] = h;
@@ -287,6 +289,13 @@ for (const p of AREA_TERRAIN.paths) {
       }
   }
 }
+// [ground-lowres] later stamps (area pads / path grades) can raise cells we already cut. Re-apply the paved
+// cut over the town bbox so every street and floor vertex stays under its slab, including the 4 m corners
+// just outside a footprint that bilinear H() still samples from inside the room.
+{ const bb = PAVE_TOWN_BB; const [wx0, wz0] = townToWorld(bb.lx0, bb.lz1), [wx1, wz1] = townToWorld(bb.lx1, bb.lz0);
+  const i0 = Math.max(0, Math.floor((Math.min(wx0, wx1) - 8 - X0) / G)), i1 = Math.min(NX, Math.ceil((Math.max(wx0, wx1) + 8 - X0) / G));
+  const j0 = Math.max(0, Math.floor((Math.min(wz0, wz1) - 8 - Z0) / G)), j1 = Math.min(NZ, Math.ceil((Math.max(wz0, wz1) + 8 - Z0) / G));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = X0 + i * G, z = Z0 + j * G, t = worldToTown(x, z), q = IDX(i, j); Hg[q] = paveCover(t[0], t[1], Hg[q]); } }
 // [stairfix] the paint distance: = TRg, except near the dead leg of trail A, where only the live trails / area paths count
 const TRP_G = (() => { if (!DEAD_A.length) return TRg; const DG = new Float32Array(Hg.length).fill(99), OG = new Float32Array(Hg.length).fill(99), T = new Float32Array(TRg); for (const P of DEAD_A) stamp(P, 14, DG);
   for (const P of TRAIL_A_PAINT) stamp(P, 14, OG); stamp(TRAILS.B, 14, OG); for (const p of AREA_TERRAIN.paths) stamp(catmull(p.pts, false, 3), 12, OG);
@@ -430,14 +439,24 @@ export function safeNormals(g) { const a = g.attributes.normal; if (!a) return g
   a.needsUpdate = true; return g; }
 const _w8 = new Float32Array(8);
 const SPLAT_C = [0xf2d9a0, 0xb8975f, 0x7cc94e, 0xb98b55, 0x939089, 0x9a8c7b, 0xb3a690, 0x4a8a34].map(h => new THREE.Color(h)), GRASS_V = [0x7cc94e, 0x9bd65a, 0x5fae42].map(h => new THREE.Color(h));
+function chunkIsUrban(ci, cj) { const [a, b] = worldToTown(X0 + ci * CH * G, Z0 + cj * CH * G), [c, d] = worldToTown(X0 + Math.min(NX, ci * CH + CH) * G, Z0 + Math.min(NZ, cj * CH + CH) * G);
+  return Math.max(a, c) >= PAVE_TOWN_BB.lx0 && Math.min(a, c) <= PAVE_TOWN_BB.lx1 && Math.max(b, d) >= PAVE_TOWN_BB.lz0 && Math.min(b, d) <= PAVE_TOWN_BB.lz1; }
 export function chunkGeo(ci, cj, step) {
-  const i0 = ci * CH, j0 = cj * CH, i1 = Math.min(NX, i0 + CH), j1 = Math.min(NZ, j0 + CH), nx = Math.ceil((i1 - i0) / step) + 1, nz = Math.ceil((j1 - j0) / step) + 1;
-  const pos = [], col = [], w0 = [], w1 = [], idx = [], at = (a, b) => [Math.min(i1, i0 + a * step), Math.min(j1, j0 + b * step)];
-  for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const [i, j] = at(a, b), x = X0 + i * G, z = Z0 + j * G; pos.push(x, Hg[IDX(i, j)], z);
-    splatAt(i, j, _w8); { const pv = PAINTM.get(IDX(i, j)); if (pv) { const a = Math.min(1, pv[1]); for (let k = 0; k < 8; k++) _w8[k] *= 1 - a; _w8[pv[0]] += a; } } w0.push(_w8[0], _w8[1], _w8[2], _w8[3]); w1.push(_w8[4], _w8[5], _w8[6], _w8[7]);
+  // [ground-lowres] town chunks at the 4 m LOD (step 1) also drop a 2 m midpoint so a triangle cannot
+  // span a shared wall / the hillside and poke through the lower floor. Every vertex is then clamped
+  // with paveCover (same cut as the height grid).
+  const fine = (step === 1 && chunkIsUrban(ci, cj)) ? 0.5 : step;
+  const i0 = ci * CH, j0 = cj * CH, i1 = Math.min(NX, i0 + CH), j1 = Math.min(NZ, j0 + CH), nx = Math.ceil((i1 - i0) / fine) + 1, nz = Math.ceil((j1 - j0) / fine) + 1;
+  const pos = [], col = [], w0 = [], w1 = [], idx = [], at = (a, b) => [Math.min(i1, i0 + a * fine), Math.min(j1, j0 + b * fine)];
+  for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const [i, j] = at(a, b), x = X0 + i * G, z = Z0 + j * G;
+    const ii = Math.round(i), jj = Math.round(j);
+    let y = (Math.abs(i - ii) < 1e-9 && Math.abs(j - jj) < 1e-9) ? Hg[IDX(ii, jj)] : H(x, z);
+    { const t = worldToTown(x, z); y = paveCover(t[0], t[1], y); }
+    pos.push(x, y, z);
+    splatAt(ii, jj, _w8); { const pv = PAINTM.get(IDX(ii, jj)); if (pv) { const a = Math.min(1, pv[1]); for (let k = 0; k < 8; k++) _w8[k] *= 1 - a; _w8[pv[0]] += a; } } w0.push(_w8[0], _w8[1], _w8[2], _w8[3]); w1.push(_w8[4], _w8[5], _w8[6], _w8[7]);
     const mm = 0.9 + 0.2 * fbm(x * 0.017 + 3, z * 0.017, 3), gv = fbm(x * 0.03, z * 0.03 + 5, 2); let r = 0, g = 0, bl = 0;
     for (let k = 0; k < 8; k++) { const c = k === 2 ? GRASS_V[gv > 0.55 ? 1 : gv < 0.42 ? 2 : 0] : SPLAT_C[k]; r += c.r * _w8[k]; g += c.g * _w8[k]; bl += c.b * _w8[k]; }
-    const deep = sm(-0.5, -6, Hg[IDX(i, j)]); col.push(r * mm * (1 - deep * 0.35), g * mm * (1 - deep * 0.15), bl * mm * (1 - deep * 0.05)); }
+    const deep = sm(-0.5, -6, y); col.push(r * mm * (1 - deep * 0.35), g * mm * (1 - deep * 0.15), bl * mm * (1 - deep * 0.05)); }
   for (let b = 0; b < nz - 1; b++) for (let a = 0; a < nx - 1; a++) { const p = b * nx + a; idx.push(p, p + nx, p + 1, p + 1, p + nx, p + nx + 1); }
   const cp = (arr, p, n) => arr.push(...arr.slice(p * n, p * n + n));
   const surf = idx.length, skirt = []; // skirt verts copy their top vertex normal (double-sided skirt tris cancel to a zero normal -> NaN -> black bloom)
@@ -1453,7 +1472,9 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     let land = false; for (let j = cj * CH; j <= Math.min(NZ, cj * CH + CH) && !land; j += 4) for (let i = ci * CH; i <= Math.min(NX, ci * CH + CH); i += 4) if (Hg[IDX(i, j)] > -8) { land = true; break; }
     if (!land) continue;
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), MATS.toon); mesh.receiveShadow = !low; mesh.name = `chunk_${ci}_${cj}`; mesh.visible = false;
-    chunks.push({ ci, cj, cx, cz, mesh, geos: {}, lod: -1 }); root.add(mesh);
+    const [tlx0, tlz0] = worldToTown(X0 + ci * CH * G, Z0 + cj * CH * G), [tlx1, tlz1] = worldToTown(X0 + Math.min(NX, ci * CH + CH) * G, Z0 + Math.min(NZ, cj * CH + CH) * G);
+    const urban = Math.max(tlx0, tlx1) >= PAVE_TOWN_BB.lx0 && Math.min(tlx0, tlx1) <= PAVE_TOWN_BB.lx1 && Math.max(tlz0, tlz1) >= PAVE_TOWN_BB.lz0 && Math.min(tlz0, tlz1) <= PAVE_TOWN_BB.lz1; // [ground-lowres] keep town chunks on the 4 m LOD (LOW would otherwise use 8 m even at the camera)
+    chunks.push({ ci, cj, cx, cz, mesh, geos: {}, lod: -1, urban }); root.add(mesh);
   }
   CHUNKS = chunks; // [terrain-edit] TERRAIN.set rebuilds the touched ones
   // terrain LOD steps by chunk distance (centre - 160 m): High 4 / 8 / 16 / 32 m grid, Low 8 / 16 / 32 m
@@ -1588,7 +1609,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     }
     for (const c of chunks) { const d = Math.hypot(c.cx - cam.x, c.cz - cam.z) - 160;
       if (!all && d > VIEW_R) { c.mesh.visible = false; continue; }
-      let lv = all ? 4 : LODS[0][1]; if (!all) for (const [r, s] of LODS) if (d >= r) lv = s;
+      let lv = all ? 4 : LODS[0][1]; if (!all) for (const [r, s] of LODS) if (d >= r) lv = s; if (c.urban && lv > 1) lv = 1; // [ground-lowres] paved streets / floors stay on the 4 m grid at every quality
       if (c.lod !== lv) { c.geos[lv] = c.geos[lv] || chunkGeo(c.ci, c.cj, lv); c.mesh.geometry = c.geos[lv]; c.lod = lv; }
       c.mesh.visible = true; }
     if (all) { if (!allDone) { fill(0, 0, true); for (const b of BUCKETS) if (b.kinds.includes('ferns') || b.kinds.includes('rocks')) b.m.count = 0; imGrass.count = imFlow.count = 0; allDone = true; lastP.set(1e9, 0, 0); } }
@@ -1636,7 +1657,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     if (AREA_DECKS.length) { if (areaDeckAt(x, z) !== null) return rise > DECK_STEP;                  // [island-rework] onto / along an area deck: steps only
       if (areaDeckAt(fx, fz) !== null && rise <= DECK_STEP) return false; }                         // deck -> ground
     if (coveDeckAt(fx, fz) !== null && rise <= FOOT_SWIM.step) return false;                       // jetty -> sand
-    const ux = (x - fx) / d, uz = (z - fz) / d, e = Math.max(d, 0.1), g = (h - H(x - ux * e, z - uz * e)) / e;   // [v105] uphill grade of the step you just took
+    const ux = (x - fx) / d, uz = (z - fz) / d, e = Math.max(d, 0.1), g = (to - groundAt(x - ux * e, z - uz * e)) / e;   // [ground-lowres] grade of the WALK surface (decks / roads / floors), not the raw 4 m terrain which can still interpolate a shared-wall hill through a lower room
     return g > WALK_RULES.slope; }
   function whyBlocked(x, z, fx, fz) { if (ADMIN_COL.nocs.length && nocAt(x, z)) return ''; const hb = highBridgeAt(x, z); if (hb) return hb.inside ? '' : 'rail'; const b = bridgeAt(x, z); if (b) return b.inside ? '' : 'rail';  // [v105] dev: reachability report
     if (hitCollider(x, z)) return 'prop'; const h = H(x, z);
