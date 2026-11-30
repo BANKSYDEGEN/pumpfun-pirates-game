@@ -91,3 +91,16 @@ test('GLB asset present and skeleton matches documented 6-bone PillRig', () => {
   const anims = (json.animations || []).map((x) => x.name).sort();
   assert.deepEqual(anims, ['Idle', 'Run', 'Walk', 'Wave']);
 });
+
+test('every AI ship shows Pilly crew on every quality: cheap instanced lite crew beyond the skinned near budget', () => {
+  assert.match(a, /function bakeLite\(root, cells = 0\)/);
+  assert.match(a, /new THREE\.InstancedMesh\(L\.geo, L\.mat, state\.seats\.length\)/);
+  assert.match(a, /state\.low \? T\.liteLow : T\.lite/);
+  assert.match(a, /MeshLambertMaterial\(\{ vertexColors: true \}\)/);
+  assert.match(a, /liteLow: bakeLite\(root, 16\)/);
+  assert.match(a, /state\.mesh\.add\(state\.far\)/);
+  assert.match(a, /for \(const s of lite\)/);
+  assert.doesNotMatch(a, /if \([^)]*low[^)]*\) return[^;]*far/);
+  assert.match(a, /state\.far\.dispose\(\)/);
+  assert.match(a, /userData\.sharedGeo = true/);
+});

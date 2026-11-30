@@ -17,7 +17,7 @@ const CLIP_MAP = { idle: 'Idle', walk: 'Walk', run: 'Run', cannon: 'Idle', steer
 
 const states = new Set(), scenes = new WeakSet();
 const cameraP = new THREE.Vector3(), worldP = new THREE.Vector3();
-const candidates = [], frustum = new THREE.Frustum();
+const candidates = [], lite = [], frustum = new THREE.Frustum();
 const viewMatrix = new THREE.Matrix4(), sphere = new THREE.Sphere(new THREE.Vector3(), 35);
 const fract = (x) => x - Math.floor(x);
 const smooth = (a, b, v) => { const t = THREE.MathUtils.clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -54,11 +54,66 @@ function template() {
       }
     });
     progress.phase = 'done';
-    return { root, clips, k, y0: box.min.y, source: AI_PILLY_URL, triangles: estimateTris(root) };
+    return { root, clips, k, y0: box.min.y, source: AI_PILLY_URL, triangles: estimateTris(root), lite: bakeLite(root), liteLow: bakeLite(root, 16) };
   })().catch((e) => { _template = null; throw e; });
   promise.progress = progress;
   _template = promise;
   return promise;
+}
+
+// [all tiers] BANKSY 11/30 "enemy ships have pilly crew at every graphic level": every AI ship that is not one of the
+// 1-2 nearest skinned ships shows Pilly too, as ONE static InstancedMesh per ship (rest pose baked once, vertex colours,
+// one shared Lambert material, no skinning / mixers / textures / shadows). Same seats + move() as the skinned crew.
+let LITE_MAT = null;
+function bakeLite(root, cells = 0) {
+  const pos = [], nrm = [], col = [], idx = [];
+  // cells > 0: vertex-clustering decimation (one O(n) pass, per material so eyes/mouth survive) for LOW / phones
+  const box = new THREE.Box3().setFromObject(root), cell = cells ? Math.max(1e-4, (box.max.y - box.min.y) / cells) : 0, map = new Map();
+  let mi = 0;
+  const v = new THREE.Vector3(), nm = new THREE.Matrix3();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry, P = g.attributes.position, N = g.attributes.normal;
+    const c = (Array.isArray(o.material) ? o.material[0] : o.material)?.color || new THREE.Color(1, 1, 1);
+    nm.getNormalMatrix(o.matrixWorld); mi++;
+    const remap = new Array(P.count);
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+      if (cell) {
+        const key = mi + ':' + Math.round(v.x / cell) + ',' + Math.round(v.y / cell) + ',' + Math.round(v.z / cell);
+        const hit = map.get(key);
+        if (hit !== undefined) { remap[i] = hit; continue; }
+        map.set(key, remap[i] = pos.length / 3);
+      } else remap[i] = pos.length / 3;
+      pos.push(v.x, v.y, v.z);
+      if (N) { v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nrm.push(v.x, v.y, v.z); } else nrm.push(0, 1, 0);
+      col.push(c.r, c.g, c.b);
+    }
+    const n = g.index ? g.index.count : P.count, at = (i) => remap[g.index ? g.index.getX(i) : i];
+    for (let i = 0; i + 2 < n; i += 3) {
+      const a = at(i), b = at(i + 1), c2 = at(i + 2);
+      if (a !== b && b !== c2 && a !== c2) idx.push(a, b, c2);
+    }
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+  return { geo, mat: LITE_MAT || (LITE_MAT = new THREE.MeshLambertMaterial({ vertexColors: true })), tris: idx.length / 3 };
+}
+
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+function updateLite(state, t) {
+  const far = state.far, T = state.T, u = state.mesh.material.uniforms;
+  for (let i = 0; i < state.seats.length; i++) {
+    const p = move({ seat: state.seats[i], motion: state.liteMotion[i] || (state.liteMotion[i] = {}) }, u, t);
+    const k = p.hidden ? 1e-7 : T.k * p.size;
+    const bob = p.clip === 'walk' ? Math.abs(Math.sin(t * 7 + i)) * 0.08 : Math.sin(t * 2 + i) * 0.015;
+    _p.set(p.x, p.y - T.y0 * k + bob, p.z); _q.setFromAxisAngle(_up, p.yaw); _s.setScalar(k);
+    far.setMatrixAt(i, _m.compose(_p, _q, _s));
+  }
+  far.instanceMatrix.needsUpdate = true;
 }
 
 function estimateTris(root) {
@@ -76,6 +131,7 @@ function cloneRig(root) {
 
 function clear(state) {
   state.mesh.visible = true;
+  if (state.far) { state.far.removeFromParent(); state.far.dispose(); state.far = null; }
   if (state.props) { state.props.geometry.dispose(); state.props = null; }
   for (const a of state.actors) {
     a.mixer.stopAllAction();
@@ -108,6 +164,14 @@ async function populate(state) {
     return { seat, root, mixer, clip: '', action: null, motion: {} };
   });
   state.T = T;
+  const L = state.low ? T.liteLow : T.lite; // LOW / phones: decimated rest pose
+  if (L && state.seats.length) {
+    state.far = new THREE.InstancedMesh(L.geo, L.mat, state.seats.length);
+    state.far.name = 'ai-pilly-lite-crew'; state.far.frustumCulled = false; state.far.visible = false;
+    state.far.castShadow = state.far.receiveShadow = false; state.far.userData.sharedGeo = true;
+    state.liteMotion = [];
+    state.mesh.add(state.far); // child of the LOD's near level: hidden with the crew past the LOD cull distance
+  }
   state.ready = true;
 }
 
@@ -210,7 +274,7 @@ function register(scene) {
     previous?.call(this, renderer, sc, camera, ...args);
     camera.getWorldPosition(cameraP);
     frustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    candidates.length = 0;
+    candidates.length = 0; lite.length = 0;
     for (const s of states) {
       if (s.disposed || s.scene !== scene) continue;
       let root = s.lod, seen = true;
@@ -223,6 +287,8 @@ function register(scene) {
       if (s.ready && s.distance < (s.low ? 24 : 36) ** 2 && frustum.intersectsSphere(sphere)) candidates.push(s);
       s.group.visible = false;
       s.mesh.material.uniforms.uNativeCrew.value = 0;
+      if (s.far) s.far.visible = false;
+      if (s.ready && s.far && s.mesh.visible) lite.push(s);
     }
     candidates.sort((a, b) => a.distance - b.distance);
     const now = performance.now() / 1000, dt = Math.min(0.05, Math.max(0, now - last));
@@ -235,6 +301,15 @@ function register(scene) {
       showProps(s);
       update(s, s.mesh.material.uniforms.uT.value, dt);
       s.group.updateMatrixWorld(true);
+    }
+    // Every other AI ship in crew range (all qualities): cheap instanced Pilly instead of the generic chibi bodies.
+    for (const s of lite) {
+      if (s.group.visible) continue;
+      sphere.center.setFromMatrixPosition(s.lod.matrixWorld);
+      if (!frustum.intersectsSphere(sphere)) continue;
+      s.mesh.material.uniforms.uNativeCrew.value = 1; // hide chibi bodies; wheel / telescope props stay
+      s.far.visible = true;
+      updateLite(s, s.mesh.material.uniforms.uT.value);
     }
   };
 }
