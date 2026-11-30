@@ -729,6 +729,7 @@ function updateEnemy(e, dt) {
   const PV = game.mode === 'pvp', Y = PV ? T : player; // [pvp] AI ships hunt whoever is nearest, not just you
   const dYou = T === Y ? d : Math.hypot(Y.x - e.x, Y.z - e.z);
   let desired = e.yaw, spd = e.maxSpeed * 0.55;
+  const lootH = PV ? (pvp.botLoot?.(e, dt) ?? null) : null; // [ai-loot] pickups run in any state; the heading is only used while roaming
   if (e.state === 'flee') {
     desired = Math.atan2(Y.x - e.x, Y.z - e.z) + Math.PI; spd = e.maxSpeed;
     if (dYou > 260) { e.state = 'roam'; e.hp = Math.min(e.maxHp * 0.45, e.hp + 5); }
@@ -747,6 +748,7 @@ function updateEnemy(e, dt) {
       if (ring) { const [pcx, pcz] = e.patrolC, a = Math.atan2(e.z - pcz, e.x - pcx) + (e.patrolDir || 1) * 0.45, R = e.patrolR || 760; e.wp = [pcx + Math.cos(a) * R, pcz + Math.sin(a) * R]; e.wpRing = true; }
       else { e.wp = [Y.x + rnd(-120, 120), Y.z + rnd(-120, 120)]; e.wpRing = false; } }
     desired = Math.atan2(e.wp[0] - e.x, e.wp[1] - e.z);
+    if (lootH != null) desired = lootH; // [ai-loot] roaming harbor AI heads for floating gold near it
     if (dYou < SPOT_RANGE && (!PV || T.alive)) desired = Math.atan2(Y.x - e.x, Y.z - e.z); // spotted you, close in ([spawn ring] was 230 m: covers the whole spawn ring so fresh waves still head straight in)
   }
   // keep apart from other ships

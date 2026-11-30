@@ -80,6 +80,9 @@ import { createKdTally } from './kdCounter.js'; // [backpack-pvp] t1703u K/D = s
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angWrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// [ai-loot] harbor AI sea-gold pickups: seek radius (m, roam only), cooldown (s) after each pickup, +50% bonus (min 10) on what it takes, hoard cap per ship (pile + bonus)
+export const AI_LOOT = { seek: 80, cd: 8, bonus: 0.5, bonusMin: 10, cap: 1500 };
+export const aiBonus = (v) => Math.max(AI_LOOT.bonusMin, Math.round((v | 0) * AI_LOOT.bonus));
 const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
 const esc = (s) => String(s ?? '').replace(/[<>&"'`\\]/g, '');
 const QS = new URLSearchParams(IS_PROD_HOST ? '' : location.search); // [security L] test switches (?pvproom ?sqmin ?pvpcap ?pvpoffer ?pvpafk ?hbcap ?shareddrops) only work off the live domains
@@ -675,19 +678,19 @@ export function createPvp(K) {
       const st = e.netState, a = e.aiS || {};
       if (st) { e.x = st.x; e.z = st.z; e.yaw = st.y; e.speed = st.v; e.hp = st.h; e.maxHp = st.m; }
       Object.assign(e, { remote: false, netState: null, dmgMul: a.dmgMul ?? e.dmgMul, reload: a.reload ?? e.reload, accuracy: a.accuracy ?? e.accuracy, fireR: a.fireR ?? e.fireR, maxSpeed: a.maxSpeed ?? e.maxSpeed,
-        gold: a.gold ?? e.gold, aiLevel: a.aiLevel ?? 0, state: 'roam', wp: null, tgt: null, tgtT: 0, cd: 1 + Math.random() * 2, dmgBy: new Map() });
+        gold: a.gold ?? e.gold, hoard: a.hoard ?? (e.hoard | 0), aiLevel: a.aiLevel ?? 0, state: 'roam', wp: null, tgt: null, tgtT: 0, cd: 1 + Math.random() * 2, dmgBy: new Map() });
     }
     console.info('[harbor] I am the harbor host now');
   }
   function yieldBots() { // an older pirate is host after all: our AI ships wait for its updates (and fade if it doesn't have them)
     const now = performance.now();
     for (const e of bots.values()) { if (e.remote || !e.alive) continue;
-      e.aiS = { dmgMul: e.dmgMul, reload: e.reload, accuracy: e.accuracy, fireR: e.fireR, maxSpeed: e.maxSpeed, gold: e.gold, aiLevel: e.aiLevel };
+      e.aiS = { dmgMul: e.dmgMul, reload: e.reload, accuracy: e.accuracy, fireR: e.fireR, maxSpeed: e.maxSpeed, gold: e.gold, aiLevel: e.aiLevel, hoard: e.hoard | 0 };
       Object.assign(e, { remote: true, seenAt: now, netState: { yr: 0, x: e.x, z: e.z, y: e.yaw, v: e.speed, t: 0, h: e.hp, m: e.maxHp, a: true, p: false, at: now } }); }
   }
   // the host's AI ships ride in its state message: [id, boss, x, z, yaw, speed, hp, maxHp, size, dmg×, reload, accuracy, range, top speed, gold, level, guns]
   const aiRows = () => [...bots.values()].filter(b => !b.remote && b.alive && !b.fade).slice(0, 12).map(b => [b.net.id, b.harborBoss ? 1 : 0, r1(b.x), r1(b.z), r2(b.yaw), r1(b.speed), Math.round(b.hp), Math.round(b.maxHp),
-    r2(b.aiK || 1), r2(b.dmgMul || 1), r2(b.reload || 3), r2(b.accuracy || 0.6), Math.round(b.fireR || 70), r1(b.maxSpeed || 7), Math.round(b.gold || 0), b.aiLevel | 0, b.cannons | 0]);
+    r2(b.aiK || 1), r2(b.dmgMul || 1), r2(b.reload || 3), r2(b.accuracy || 0.6), Math.round(b.fireR || 70), r1(b.maxSpeed || 7), Math.round(b.gold || 0), b.aiLevel | 0, b.cannons | 0, b.hoard | 0]); // [ai-loot] 17 = hoarded sea gold
   function makeProxy(id, isBoss, x, z, k, guns) {
     const e = K.spawnEnemy(x, z, isBoss ? 2 : 1, isBoss ? 'boss' : null);
     e.x = x; e.z = z; e.net = { id, kind: 'bot' }; e.remote = true; e.aiK = k;
@@ -701,7 +704,7 @@ export function createPvp(K) {
     const now = performance.now();
     for (const w of rows.slice(0, 12)) {
       if (!Array.isArray(w) || typeof w[0] !== 'string' || w[0].length > 24 || w[0][0] !== 'b') continue;
-      const [id, bossF, x, z, y, v, h, m, k, dm, rl, acc, fr, ms, gold, L, guns] = w;
+      const [id, bossF, x, z, y, v, h, m, k, dm, rl, acc, fr, ms, gold, L, guns, hoard] = w;
       let e = bots.get(id);
       if (e && !e.remote) continue; // still ours (a host change in flight)
       if (!e) { if (!(+h > 0) || seenBs.has(id)) continue; e = makeProxy(id, !!bossF, +x || 0, +z || 0, clamp(+k || 1, 0.5, 4), clamp(guns | 0, 0, 12)); }
@@ -710,7 +713,7 @@ export function createPvp(K) {
       if (st) { const sdt = (now - st.at) / 1000; if (sdt > 0.04 && sdt < 3) yr = clamp(angWrap(ny - st.y) / sdt, -2.5, 2.5); yr = st.yr != null ? st.yr * 0.35 + yr * 0.65 : yr; }
       e.netState = { yr, x: +x || 0, z: +z || 0, y: ny, v: clamp(+v || 0, 0, 30), t: 0, h: clamp(+h || 0, 0, 1e5), m: clamp(+m || 1, 1, 1e5), a: true, p: false, at: now };
       e.aiS = { dmgMul: clamp(+dm || 1, 0.1, 20), reload: clamp(+rl || 3, 0.5, 10), accuracy: clamp(+acc || 0.6, 0, 1), fireR: clamp(+fr || 70, 20, 200), maxSpeed: clamp(+ms || 7, 1, 30), gold: clamp(gold | 0, 0, 1e5), aiLevel: L | 0 };
-      e.dmgMul = e.aiS.dmgMul; e.gold = e.aiS.gold; e.seenAt = now;
+      e.dmgMul = e.aiS.dmgMul; e.gold = e.aiS.gold; e.seenAt = now; e.aiS.hoard = clamp(hoard | 0, 0, AI_LOOT.cap); hoardTag(e, e.aiS.hoard);
     }
   }
   let botHits = [];
@@ -947,6 +950,28 @@ export function createPvp(K) {
     const r = Math.hypot(e.x, e.z);
     return r > PVP_ARENA_R - 50 || (COAST_ON && where === 'harbor' && e.x > COAST_TURN_X && !e.islandPatrol) ? Math.atan2(-e.x, -e.z) : desired;
   } // [Emerly] coast: west-bay bots turn before berths; [sail-around] island-patrol bots use sail disc + shallow look-ahead
+  // [ai-loot] BANKSY t2813u: harbor AI ships fish floating sea gold too. A pickup takes the pile off the sea for everyone and the
+  // ship's sink pile grows by the pile + AI_LOOT.bonus (so sinking a hoarder pays MORE than the gold it took). Only the ship's owner
+  // runs this (private harbor, or the shared copy's host for shared piles); capped, cooldown, roam-only seek within AI_LOOT.seek m.
+  function hoardTag(e, h) { const el = e.nameEl || e.bar?.querySelector?.('.name'); if (!el || e.harborBoss) return; const t = h > 0 ? `💰 ${formatGoldAmount(e.gold | 0)}` : ''; if (el.textContent !== t) { el.textContent = t; el.classList.toggle('pvp-bounty', h > 0); } }
+  function botLoot(e, dt) {
+    if (where !== 'harbor' || e.remote || !e.alive || e.harborBoss || e.fade || e.escort) return null;
+    if (e.lootCd > 0) { e.lootCd -= dt; return null; }
+    const room_ = AI_LOOT.cap - (e.hoard | 0); if (room_ <= 0) return null;
+    const ok = (l) => l && !l.taken && l.gy == null && !l.map && (l.local || (room && isHost)) && l.value > 0 && l.value + aiBonus(l.value) <= room_;
+    if ((e.lootScan = (e.lootScan || 0) - dt) <= 0) { e.lootScan = 0.5 + Math.random() * 0.3; let bd = AI_LOOT.seek, pick = null;
+      for (const l of piles.values()) { if (!ok(l)) continue; const d = Math.hypot(l.x - e.x, l.z - e.z); if (d < bd) { bd = d; pick = l.pid; } } e.lootPid = pick; }
+    const l = e.lootPid ? piles.get(e.lootPid) : null; if (!ok(l)) { e.lootPid = null; return null; }
+    if (touchesGold(e, l.x, l.z)) { aiTake(e, l); return null; }
+    return Math.atan2(l.x - e.x, l.z - e.z);
+  }
+  function aiTake(e, l) {
+    const v = l.value, add = v + aiBonus(v);
+    e.hoard = (e.hoard | 0) + add; e.gold = (e.gold || PVP_AI_GOLD) + add; e.lootCd = AI_LOOT.cd; e.lootPid = null;
+    if (l.local) { K.popup(l.mesh.position.clone().setY(5), `AI ship +${formatGoldAmount(v)}`, 'hit'); removePile(l.pid); }
+    else { l.taken = true; room?.send('got', { pid: l.pid, to: e.net.id, v }); applyGot({ pid: l.pid, to: e.net.id, v }); }
+    hoardTag(e, e.hoard);
+  }
   function pickSpawn(selfShip = null, preferIsland = false) {
     const ships = allShips().filter(s => s !== selfShip);
     let SP = COAST_ON && where === 'harbor'
@@ -1393,7 +1418,7 @@ export function createPvp(K) {
   }
   function applyGot(m) {
     const l = piles.get(m.pid); const v = clamp(Math.floor(+m.v || 0), 0, l ? l.value : 0);
-    if (l) { if (m.to !== myId) K.popup(l.mesh.position.clone().setY(5), `${nameOf(m.to)} +${v}`, 'hit'); removePile(m.pid); }
+    if (l) { if (m.to !== myId) K.popup(l.mesh.position.clone().setY(5), `${nameOf(m.to)} +${formatGoldAmount(v)}`, 'hit'); removePile(m.pid); }
     const hb = m.to === myId && l ? holderMul(l.earned) + goldFindBonus(l.earned) : 0; // HOLDER ×2 on earned gold only · [Emerly] + PET gold find (earned gold only)
     if (m.to === myId && v) { game.gold += v + hb; me.gold += v + hb; sfx.coin(); K.popup(new THREE.Vector3(P().x, 6, P().z), `+${formatGoldAmount(v)} Booty`); showLootCard({ title: l?.map ? 'TREASURE CHEST' : l?.gy != null ? 'DROPPED BOOTY' : 'BOOTY CHEST', gold: v + hb, bonus: hb, items: l?.map ? [{ icon: '🗺️', name: 'Treasure Map' }] : [] }); K.updateHud(); save(); } // [v370] the LOOT card
   }
@@ -2142,7 +2167,7 @@ export function createPvp(K) {
     const lab = document.querySelectorAll('#hud-top .label'); if (lab.length >= 3) { lab[0].textContent = 'SCORE'; lab[1].textContent = 'WAVE'; lab[2].textContent = 'SUNK'; }
   }
 
-  const api = { gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, hud, skinObj,
+  const api = { gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, hud, skinObj,
     get active() { return active; }, get isHost() { return isHost; }, get hostId() { return hostId; }, get room() { return room; }, get roomIdx() { return roomIdx; }, spectate, get specHarbor() { return !!(spec.on && spec.harbor); }, get spectating() { return spec.on; }, get spec() { return spec; }, specFollow, specCycle, setBoard, setHudOff, get lastClaim() { return lastClaim; },
     get gold() { return active ? game.gold : profile.gold; }, get profile() { return profile; }, get me() { return me; }, peers, bots, piles, get name() { return name; }, set name(v) { setName(v); }, pickSkin, renderMenu, toggleMenu,
     get where() { return where; }, lob, get net() { return net; }, get mode() { return mode; }, setMode, partyJoin, partyLeave, partyMake, partyInfo, joinWorld, joinFriend, sq, party, get skinId() { return skinId(); }, holder, refreshHolder, holderUi, claimHolderGold, joinBattle, acceptOffer, declineOffer, leaveQueue, harborSpectate, idleMs, maps, inv,
