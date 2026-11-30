@@ -1,7 +1,7 @@
 // DOM-only hull dressing. All assignments use the existing server-owned gear/save path.
 import { CREW_SLOTS, CREW_BASE, CREW_DEFAULT } from './crewLoadout.js';
 
-const SLOT_NAMES = { crewhat: 'Hat', crewoutfit: 'Top', crewpants: 'Pants', crewboots: 'Boots', crewcape: 'Cape', crewbeard: 'Beard', crewface: 'Face accessory', creweyes: 'Eyewear' };
+const SLOT_NAMES = { crewhat: 'Hat', crewoutfit: 'Shirt', crewpants: 'Pants', crewboots: 'Shoes', crewcape: 'Cape', crewbeard: 'Beard', crewface: 'Face paint', creweyes: 'Eyewear' };
 export const DRESS_SLOTS = ['crewhat', 'crewoutfit', 'crewpants', 'crewboots', 'crewcape', 'crewbeard', 'crewface', 'creweyes'];
 export function ownedCrewChoices(state, slot) {
   const ids = CREW_SLOTS[slot]; if (!ids) return [];

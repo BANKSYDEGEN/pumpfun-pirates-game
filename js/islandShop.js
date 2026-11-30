@@ -9,7 +9,7 @@ import { parrotPreviewEl, isFlyingParrot, releaseParrotPreviews } from './parrot
 //                          the MOCK provider only; the real one calls the `pvp` Edge Function (shop_state / shop_buy / shop_equip)
 //                          and the SERVER decides every purchase (price, goal, gold, owned): see shop/PLAN.md.
 // Events: 'pfp-shop' { open: true|false, vendor } on window. Off on the crypto-free portal builds (itch.io / Newgrounds).
-import { gearStoreForSlot, SKIN_ITEMS, GEAR_ITEMS, GEAR_SLOTS, VENDORS, STORE_HIDDEN, CAPTAIN_DEFAULTS, HAT_SWATCHES, gearKey, goalProgress, fmtGoal, fmtGold, liveGoal, CREW_ITEMS, CREW_SLOT_LABELS, PET_RARITY, WEAPON_ITEMS, SWORD_FREE, MUSKET_FREE, sortByPrice } from './shopCatalog.js';
+import { gearStoreForSlot, SKIN_ITEMS, GEAR_ITEMS, GEAR_SLOTS, VENDORS, STORE_HIDDEN, CAPTAIN_DEFAULTS, HAT_SWATCHES, gearKey, goalProgress, fmtGoal, fmtGold, liveGoal, CREW_ITEMS, CREW_SLOT_LABELS, PET_RARITY, WEAPON_ITEMS, SWORD_FREE, MUSKET_FREE, sortByPrice, dressChipsFor, ACCESSORY_SUBCHIP_LABELS } from './shopCatalog.js';
 import { CREW_LOOK, CREW_DEFAULT, setCrewLoadout, getCrewLoadout, crewGear } from './crewLoadout.js'; // [Timothy] CREW SHOP: the crew's own loadout (gear.crewhat / gear.crewoutfit)
 import { goalStats, onGoalStats, goalCardHtml, goalRowsHtml } from './shopGoals.js'; // [Timothy] goal progress (cards, detail, profile)
 import { ON_PORTAL } from './config.js';
@@ -21,7 +21,7 @@ import { boostOf, boostChipHtml, boostChips, boostsFor, currentBoosts, BOOST_STA
 import { MUSK_TRACKS, MUSK_SKIN, muskKey, muskLevels, setMuskLevels, muskUpgOn, gunAccOn, GUN_ACC, RANK_CAP } from './musketUpgrades.js'; // The walk-in pet counter has exactly two purchases. Management stays in the hull.
 function renderPetStore() {
   root.classList.add('pets'); root.classList.remove('wardrobe', 'crewshop');
-  for (const sel of ['.ishop-tabs', '.ishop-chips', '.ishop-bsts', '.ishop-detail', '.ishop-actbar', '.ishop-foot']) $(sel, root).hidden = true;
+  for (const sel of ['.ishop-tabs', '.ishop-chips', '.ishop-subchips', '.ishop-bsts', '.ishop-detail', '.ishop-actbar', '.ishop-foot']) $(sel, root).hidden = true;
   // CSS on other vendors uses these elements; remove hidden again on their next render.
   const grid = $('.ishop-grid', root); grid.innerHTML = '';
   const it = GEAR_ITEMS.find(it => it.slot === 'parrot' && it.id === 'parrot_green');
@@ -157,6 +157,7 @@ const TAB_SLOT = { swords: 'sword', muskets: 'musket' };
 const MUSK_BANDS = '<span style="color:#c9c9c9">COMMON 1-5</span> · <span style="color:#4fa8ff">RARE 6-10</span> · <span style="color:#c070ff">EPIC 11-15</span> · <span style="color:#ffcd3c">LEGENDARY 16-20</span>'; // [musket-levels] = catalog.js RARITY_COLOR
 export const tabSlots = (V, tab) => tab === 'shoes' ? (V.shoeSlots || []) : tab === 'gear' || tab === 'wardrobe' ? V.slots : [];   // [v6-store-clothes] CHANGING ROOM = the same chips   // [V6 store] the SHOES & PANTS tab's chips
 export const tabForSlot = (V, slot) => V.shoeSlots?.includes(slot) && V.tabs.includes('shoes') ? 'shoes' : null; // [Timothy] WEAPON STORE tabs: one gear slot each
+const displayName = (name) => (view.vendor === 'crew' && typeof name === 'string') ? name.replace(/^CREW /, '') : name;
 const itemsFor = () => sortByPrice(view.tab === 'skins' ? SKIN_ITEMS.map(it => ({ kind: 'skin', key: it.id, it, name: it.name }))
   : TAB_SLOT[view.tab] ? WEAPON_ITEMS.filter(it => it.slot === TAB_SLOT[view.tab]).map(it => ({ kind: 'gear', key: gearKey(it), it, name: it.label }))
   : [...GEAR_ITEMS, ...CREW_ITEMS].filter(it => it.slot === view.slot && (it.slot !== 'parrot' || (view.tab === 'wardrobe' ? true : it.id === 'parrot_green')) && !(view.vendor === 'clothes' && STORE_HIDDEN.has(gearKey(it)))   /* [V6 store] clothes BOOTS tab = the V6 shoes only */).map(it => ({ kind: 'gear', key: gearKey(it), it, name: it.label })), x => x.it.price); // [v157] cheapest first; [hide-shoes] Clothes Store hides boots
@@ -183,7 +184,7 @@ function build() {
   root.innerHTML = `<div class="ishop-panel">
     <div class="ishop-awning" aria-hidden="true"></div>
     <header class="ishop-head"><div class="ishop-title"><b></b><small></small></div><div class="ishop-purse" aria-live="polite"></div><button class="ishop-x faq-x" type="button" aria-label="Close shop">✕</button></header>
-    <nav class="ishop-tabs" role="tablist"></nav><div class="ishop-chips" role="tablist" aria-label="Gear"></div><div class="ishop-bsts" aria-live="polite"></div>
+    <nav class="ishop-tabs" role="tablist"></nav><div class="ishop-chips" role="tablist" aria-label="Gear"></div><div class="ishop-subchips" role="tablist" aria-label="Accessories" hidden></div><div class="ishop-bsts" aria-live="polite"></div>
     <div class="ishop-body"><aside class="ishop-detail" aria-live="polite"></aside><div class="ishop-grid"></div></div>
     <div class="ishop-actbar" aria-live="polite"></div>
     <footer class="ishop-foot"></footer>
@@ -212,12 +213,20 @@ function render() {
   const tabs = $('.ishop-tabs', root); tabs.hidden = tabList.length < 2 || !/[?&]shoptabs=1(&|$)/.test(location.search); /* [v377] BANKSY t1983u: each store opens only its own counter, no tabs to the others (?shoptabs=1 = old tabs) */ tabs.setAttribute('aria-label', upg ? 'Ship shop' : 'Shop');
   tabs.innerHTML = tabList.map(t => `<button type="button" role="tab" data-tab="${t}" class="${t === view.tab ? 'on' : ''}" aria-selected="${t === view.tab}">${tabName(t)}</button>`).join('');
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.tab === 'upgrades') return openUpgrades(); view.tab = b.dataset.tab; try { localStorage.setItem('pfp_shop_tab_' + view.vendor, view.tab); } catch {} if (TAB_SLOT[view.tab]) view.slot = TAB_SLOT[view.tab]; const ss = tabSlots(V, view.tab); if (ss.length && !ss.includes(view.slot)) view.slot = ss[0]; view.sel = null; render(); });
-  const chips = $('.ishop-chips', root); root.classList.toggle('wardrobe', view.tab === 'wardrobe'); chips.hidden = (view.tab !== 'gear' && view.tab !== 'shoes' && view.tab !== 'wardrobe') || tabSlots(V, view.tab).length < 2; root.classList.toggle('pets', !!V.pets); root.classList.toggle('crewshop', !!V.crew);
-  chips.innerHTML = [...GEAR_SLOTS, ...CREW_SLOT_LABELS].filter(([s]) => tabSlots(V, view.tab).includes(s)).map(([s, l]) => `<button type="button" role="tab" data-slot="${s}" class="${s === view.slot ? 'on' : ''}">${l}</button>`).join('');
+  const chips = $('.ishop-chips', root), sub = $('.ishop-subchips', root); root.classList.toggle('wardrobe', view.tab === 'wardrobe');
+  const slotList = tabSlots(V, view.tab), groups = dressChipsFor(slotList);
+  chips.hidden = (view.tab !== 'gear' && view.tab !== 'shoes' && view.tab !== 'wardrobe') || slotList.length < 2; root.classList.toggle('pets', !!V.pets); root.classList.toggle('crewshop', !!V.crew);
+  if (slotList.length && !slotList.includes(view.slot)) view.slot = slotList[0];
+  const activeGroup = groups.find((g) => g.slots.includes(view.slot)) || groups[0];
+  chips.innerHTML = groups.map((g) => `<button type="button" role="tab" data-chip="${g.key}" data-slot="${g.slots.includes(view.slot) ? view.slot : g.slots[0]}" class="${activeGroup && g.key === activeGroup.key ? 'on' : ''}">${g.label}</button>`).join('');
   { const on = chips.querySelector('button.on'); if (on && !chips.hidden) requestAnimationFrame(() => { const l = on.offsetLeft - chips.offsetLeft, w = on.offsetWidth; if (l < chips.scrollLeft || l + w > chips.scrollLeft + chips.clientWidth) chips.scrollLeft = Math.max(0, l - (chips.clientWidth - w) / 2); }); }   // [v6-store-clothes] phone: the picked chip (SHOES / PANTS) scrolled into view
   if (V.slots.includes('outfit') && (view.tab === 'wardrobe' || !V.tabs.includes('wardrobe'))) chips.insertAdjacentHTML('beforeend', '<button type="button" class="ishop-look" title="Body, skin tone, hair + eye colour (free)">👤 BODY · SKIN · HAIR · EYES</button>'); // [Timothy] captain look
-  chips.querySelectorAll('button[data-slot]').forEach(b => b.onclick = () => { view.slot = b.dataset.slot; view.sel = null; render(); });
+  chips.querySelectorAll('button[data-chip]').forEach(b => b.onclick = () => { const g = groups.find((x) => x.key === b.dataset.chip); view.slot = g.slots.includes(view.slot) ? view.slot : g.slots[0]; view.sel = null; render(); });
   { const lb = $('.ishop-look', chips); if (lb) lb.onclick = () => openGearColorPicker({ kind: 'look', parent: root, onClose: () => { if (open) render(); } }); }
+  const subSlots = activeGroup?.key === 'accessories' && activeGroup.slots.length > 1 ? activeGroup.slots : [];
+  sub.hidden = chips.hidden || !subSlots.length;
+  sub.innerHTML = subSlots.map((s) => `<button type="button" role="tab" data-slot="${s}" class="${s === view.slot ? 'on' : ''}">${ACCESSORY_SUBCHIP_LABELS[s] || s}</button>`).join('');
+  sub.querySelectorAll('button[data-slot]').forEach(b => b.onclick = () => { view.slot = b.dataset.slot; view.sel = null; render(); });
   boostBar(V);
   if (view.tab === 'muskupg') return renderMuskUpg(); // [Emerly musket-upgrades]
   const items = view.tab === 'wardrobe' ? itemsFor().filter(x => statusOf(x).owned) : itemsFor(); if (!items.some(x => x.key === view.sel)) view.sel = (items.find(x => statusOf(x).k === 'equipped') || items[0])?.key;
@@ -231,7 +240,7 @@ function render() {
     if (met) c.classList.add('goal-met'); if (s.k === 'locked') c.classList.add('has-goal');
     if (V.pets && PET_RARITY[x.it.id]) c.insertAdjacentHTML('beforeend', `<i class="ishop-rar r-${PET_RARITY[x.it.id].toLowerCase()}">${PET_RARITY[x.it.id]}</i>`);
     if (x.it.levels) c.insertAdjacentHTML('beforeend', '<i class="ishop-rar r-common" title="Sold / found at level 1 · rarity rises every 5 levels">LV 1 · COMMON</i>'); // [musket-levels]
-    c.insertAdjacentHTML('beforeend', `<b class="ishop-name">${esc(x.name)}</b>${s.k === 'locked' ? goalCardHtml(s.g, modesNow()) : `<span class="ishop-badge">${x.it.price === 0 && s.k === 'owned' ? (x.it.grant === 'prestige' ? 'UNLOCKED · FREE' : 'FREE') : badge}</span>`}${met ? `<span class="ishop-metl">✓ GOAL MET${s.k === 'poor' ? ` · need ${fmtGold(x.it.price - state.gold)}` : ''}</span>` : ''}`);
+    c.insertAdjacentHTML('beforeend', `<b class="ishop-name">${esc(displayName(x.name))}</b>${s.k === 'locked' ? goalCardHtml(s.g, modesNow()) : `<span class="ishop-badge">${x.it.price === 0 && s.k === 'owned' ? (x.it.grant === 'prestige' ? 'UNLOCKED · FREE' : 'FREE') : badge}</span>`}${met ? `<span class="ishop-metl">✓ GOAL MET${s.k === 'poor' ? ` · need ${fmtGold(x.it.price - state.gold)}` : ''}</span>` : ''}`);
     if (x.kind === 'gear') { const b = boostOf(x.it.slot, x.it.id); if (b && boostChips(b).length) c.insertAdjacentHTML('beforeend', `<span class="ishop-bst">${boostChipHtml(b, esc)}</span>`); } // [Emerly] '+4% RELOAD'
     c.onclick = () => { view.sel = x.key; if (x.kind === 'skin') provider?.prewarm?.('skin', x.key); render(); }; // [skin-swap-perf] selected = built + compiled before EQUIP
     grid.appendChild(c);
@@ -281,7 +290,7 @@ function detail(x) {
   const btn = { equipped: '<button type="button" class="ishop-act ghost" disabled>EQUIPPED ✓</button>', owned: '<button type="button" class="ishop-act big" data-a="equip">EQUIP</button>',
     locked: `<button type="button" class="ishop-act" disabled>${x.it.grant === 'prestige' ? 'PRESTIGE TO UNLOCK · FREE' : 'REACH THE GOAL FIRST'}</button>`, poor: `<button type="button" class="ishop-act" disabled>NEED ${fmtGold(x.it.price - state.gold)} MORE</button>`,
     buy: `<button type="button" class="ishop-act big" data-a="buy">BUY · ${fmtGold(x.it.price)}</button>`, soon: '<button type="button" class="ishop-act" disabled>COMING SOON</button>', found: '<button type="button" class="ishop-act" disabled>FOUND IN TREASURE CHESTS ONLY</button>', needbuy: `<button type="button" class="ishop-act" data-a="goto">🔒 BUY IN ${VENDORS[gearStoreForSlot(x.it.base || x.it.slot)].name}</button>` }[s.k];
-  d.insertAdjacentHTML('beforeend', `<div class="ishop-info"><h4>${esc(x.name)}</h4>
+  d.insertAdjacentHTML('beforeend', `<div class="ishop-info"><h4>${esc(displayName(x.name))}</h4>
     <div class="ishop-pr">${x.it.price ? fmtGold(x.it.price) : 'FREE'}${s.owned ? ' · <b>OWNED</b>' : ''}${s.k === 'soon' ? ' · <b>COMING SOON</b>' : ''}</div>
     ${s.k === 'soon' ? '<div class="ishop-gl">Goes on sale when it shows on your pirate.</div>' : ''}
     ${s.g ? `<div class="ishop-gl">${x.it.grant === 'prestige' ? (s.g.done ? '<b>UNLOCKED · FREE</b>: your prestige reward' : `Prestige reward · <b>FREE</b> at <b>${esc(goalLine(x, s.g))}</b>`) : s.g.done ? (s.owned ? 'Goal reached' : 'Goal reached: you can buy it') : s.g.nostats ? `Goal unlocks buying · <b>${esc(s.g.rows.map(r => r.fmt === 'prestige' ? `PRESTIGE ${r.need}` : r.fmt === 'kd' ? `K/D ${r.need}` : `${r.need.toLocaleString('en-US')} ${r.label}`).join(' + '))}</b>` : `Goal unlocks buying · <b>${esc(goalLine(x, s.g))}</b>`}${s.g.proposed ? ' <em class="ishop-prop">proposed goal</em>' : ''}</div>${rows}` : ''}
@@ -291,7 +300,7 @@ function detail(x) {
     if (off) { const b = document.createElement('button'); b.type = 'button'; b.className = 'ishop-act ghost'; b.textContent = 'TAKE OFF'; b.onclick = () => doEquip(off); $('.ishop-info', d)?.append(b); } }
   const a = $('[data-a]', d); if (a) a.onclick = () => a.dataset.a === 'goto' ? openShop({ vendor: gearStoreForSlot(x.it.base), tab: 'gear', slot: x.it.base, item: `${x.it.base}:${x.it.id}` }) : a.dataset.a === 'buy' ? confirmBuy(x) : doEquip(x);
   { const bar = $('.ishop-actbar', root), main = $('.ishop-info > .ishop-act', d); bar.innerHTML = ''; // [Emerly] phones: the same EQUIP / BUY button pinned under the detail, always on screen (CSS shows it on phones only)
-    if (main) { const c = main.cloneNode(true); c.insertAdjacentHTML('afterbegin', `<span class="ishop-actn">${esc(x.name)}</span>`); if (a) c.onclick = a.onclick; bar.append(c); } }
+    if (main) { const c = main.cloneNode(true); c.insertAdjacentHTML('afterbegin', `<span class="ishop-actn">${esc(displayName(x.name))}</span>`); if (a) c.onclick = a.onclick; bar.append(c); } }
   if (x.kind === 'gear' && x.it.weapon) $('.ishop-pr', d)?.insertAdjacentHTML('afterend', x.it.slot === 'sword' // [Timothy] WEAPON STORE
     ? '<div class="ishop-gl">Drawn in the <b>SWORD PIT</b>. Pit KOs pay nothing and never count towards goals.</div>'
     : '<div class="ishop-gl">Shouldered at the <b>MUSKET RANGE</b>. Range KOs pay nothing and never count towards goals.</div>');
@@ -310,14 +319,14 @@ function detail(x) {
   }
   if (x.it.crew && x.it.slot === 'crewhat' && x.it.tint?.hatColor && s.owned && provider.crewHatColor) { // [Raul gear colours] the crew's own free hat colour (same swatches)
     const cg = state.equipped?.gear || {}, cur = cg.crewhatColor | 0, eq = (cg.crewhat || CREW_DEFAULT.crewhat) === x.it.id;
-    d.insertAdjacentHTML('beforeend', `<div class="ishop-hatc"><small>CREW HAT COLOUR · free${eq ? '' : ' (equip it first)'}</small><div>${[['DEFAULT', ''], ...HAT_SWATCHES].map(([n, c], i) =>
+    d.insertAdjacentHTML('beforeend', `<div class="ishop-hatc"><small>${view.vendor === 'crew' ? 'HAT' : 'CREW HAT'} COLOUR · free${eq ? '' : ' (equip it first)'}</small><div>${[['DEFAULT', ''], ...HAT_SWATCHES].map(([n, c], i) =>
       `<button type="button" data-chc="${i}" class="${i === cur ? 'on' : ''}" title="${n}" aria-label="${n}" ${eq ? '' : 'disabled'} style="${c ? `background:${c}` : ''}">${c ? '' : '✕'}</button>`).join('')}</div></div>`);
     d.querySelectorAll('[data-chc]').forEach(b => b.onclick = async () => { state = await provider.crewHatColor(+b.dataset.chc); render(); });
   }
   const COLK = { cape: 'capeColor', crewcape: 'crewcapeColor', pants: 'pantsColor', crewpants: 'crewpantsColor', boots: 'bootsColor', crewboots: 'crewbootsColor' }, LBL = { cape: 'CAPE', pants: 'PANTS', boots: 'SHOE' };   // [v6-store-clothes] cape / pants / shoes colours
   if (x.kind === 'gear' && COLK[x.it.slot] && x.it.id !== 'none' && s.owned) { // [v6-store-clothes] BANKSY 2:03 PM: free cape colour (yours, or the crew's)
     const crew = !!x.it.crew, ck = COLK[x.it.slot], lk = COLK[x.it.base || x.it.slot], cg = state.equipped?.gear || {}, cur = crew ? cg[ck] | 0 : getLocalGear()[lk] | 0, eq = eqGear(x.it.slot) === x.it.id;
-    d.insertAdjacentHTML('beforeend', `<div class="ishop-hatc"><small>${crew ? 'CREW ' : ''}${LBL[x.it.base || x.it.slot]} COLOUR · free${eq ? '' : ' (equip it first)'}</small><div>${[['DEFAULT', ''], ...CAPE_SWATCHES].map(([n, c], i) =>
+    d.insertAdjacentHTML('beforeend', `<div class="ishop-hatc"><small>${crew && view.vendor !== 'crew' ? 'CREW ' : ''}${LBL[x.it.base || x.it.slot]} COLOUR · free${eq ? '' : ' (equip it first)'}</small><div>${[['DEFAULT', ''], ...CAPE_SWATCHES].map(([n, c], i) =>
       `<button type="button" data-cpc="${i}" class="${i === cur ? 'on' : ''}" title="${n}" aria-label="${n}" ${eq ? '' : 'disabled'} style="${c ? `background:${c}` : ''}">${c ? '' : '✕'}</button>`).join('')}</div></div>`);
     d.querySelectorAll('[data-cpc]').forEach(b => b.onclick = async () => { const i = +b.dataset.cpc; if (crew) { if (provider.crewCapeColor) state = await provider.crewCapeColor(i, ck); setCrewLoadout({ ...getCrewLoadout(), [ck]: i }); } else setLocalGear({ [lk]: i }); render(); });
   }
@@ -362,7 +371,7 @@ function boostBar(V) {
 function confirmBuy(x) {
   const box = $('.ishop-confirm', root), cb = $('.ishop-cbox', box);
   cb.innerHTML = ''; cb.append(x.kind === 'skin' ? realOr(x.key) : gearThumb(x.it));
-  cb.insertAdjacentHTML('beforeend', `<h4>BUY ${esc(x.name)}?</h4><p class="ishop-math"><span>${fmtGold(state.gold)}</span> − <b>${fmtGold(x.it.price)}</b> = <span>${fmtGold(state.gold - x.it.price)}</span></p>
+  cb.insertAdjacentHTML('beforeend', `<h4>BUY ${esc(displayName(x.name))}?</h4><p class="ishop-math"><span>${fmtGold(state.gold)}</span> − <b>${fmtGold(x.it.price)}</b> = <span>${fmtGold(state.gold - x.it.price)}</span></p>
     <p class="muted">Paid from your Battle Royale Booty. ${x.kind === 'skin' ? 'Cosmetic only.' : boostLine(x) + (x.it.crew ? ' · for your crew (not your own pirate) · on every device with this save.' : ' · yours on every device with this save.')}</p>
     <div class="ishop-cbtns"><button type="button" class="ghost" data-c="no">CANCEL</button><button type="button" class="big" data-c="yes">CONFIRM</button></div><p class="ishop-err" aria-live="assertive"></p>`);
   box.classList.remove('hidden'); $('[data-c="yes"]', cb).focus();

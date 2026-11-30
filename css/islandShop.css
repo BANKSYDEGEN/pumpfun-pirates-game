@@ -32,6 +32,11 @@
 .ishop-chips button { flex: 0 1 auto; font-size: 19px; }
 .ishop-tabs button.on, .ishop-chips button.on { background: var(--s-gold); color: #1b1300; }
 .ishop-tabs button:not(.on):hover, .ishop-chips button:not(.on):hover { color: var(--s-gold); }
+.ishop-subchips { display: flex; gap: 6px; padding: 3px 4px; background: var(--s-inset); border: 1px solid var(--s-trim-soft); border-radius: var(--s-r); flex-wrap: wrap; }
+.ishop-subchips[hidden] { display: none; }
+.ishop-subchips button { flex: 0 1 auto; font-family: var(--s-font); font-size: 17px; color: #fff; background: transparent; border: 0; border-radius: var(--s-r-in); padding: 2px 10px 0; cursor: pointer; white-space: nowrap; text-align: center; }
+.ishop-subchips button.on { background: var(--s-gold); color: #1b1300; }
+.ishop-subchips button:not(.on):hover { color: var(--s-gold); }
 .ishop-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 270px; grid-template-areas: 'grid detail'; gap: 10px; }
 .ishop-grid { grid-area: grid; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-content: start; padding: 2px 4px 2px 0; overscroll-behavior: contain; }
 .ishop-card { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 6px 6px 7px; text-align: center; font-family: var(--s-font); color: #fff; cursor: pointer;
@@ -109,7 +114,7 @@
   .ishop-panel { width: min(640px, 72vw); gap: 5px; padding: 6px 8px 5px; }
   #island-shop.stall .ishop-awning { height: 14px; margin: -6px -8px 0; }
   .ishop-title b { font-size: 28px; } .ishop-title small { font-size: 14px; } .ishop-purse { font-size: 22px; padding: 0 8px; } .ishop-x { width: 30px; height: 30px; }
-  .ishop-tabs, .ishop-chips { padding: 2px; gap: 3px; } .ishop-tabs button { font-size: 18px; padding: 1px 8px 0; } .ishop-chips button { font-size: 16px; padding: 1px 8px 0; }
+  .ishop-tabs, .ishop-chips, .ishop-subchips { padding: 2px; gap: 3px; } .ishop-tabs button { font-size: 18px; padding: 1px 8px 0; } .ishop-chips button, .ishop-subchips button { font-size: 16px; padding: 1px 8px 0; }
   .ishop-body { grid-template-columns: 1fr 200px; gap: 6px; }
   .ishop-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 5px; }
   .ishop-card { padding: 4px 4px 5px; } .ishop-name { font-size: 16px; } .ishop-badge { font-size: 15px; }
@@ -131,7 +136,7 @@
   .ishop-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
   .ishop-name { font-size: 17px; } .ishop-badge { font-size: 16px; }
   .ishop-gt { font-size: 14px; } .ishop-metl { font-size: 13px; }
-  .ishop-chips { flex-wrap: nowrap; overflow-x: auto; } .ishop-foot { font-size: 13px; }
+  .ishop-chips, .ishop-subchips { flex-wrap: nowrap; overflow-x: auto; } .ishop-foot { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { .ishop-panel, .ishop-cbox, .ishop-toast { animation: none; } }
 
@@ -158,6 +163,8 @@
 .ishop-rar.r-legendary { background: #8a5a12; color: #ffe39a } .ishop-rar.r-mythic { background: linear-gradient(90deg, #2a6df4, #9fe8ff); color: #08203a }
 .ishop.pets .ishop-card, .ishop.crewshop .ishop-card { position: relative; }
 .ishop.crewshop .ishop-sw.crew::after { content: 'CREW'; position: absolute; right: 6px; top: 6px; font: 800 9px/1 system-ui, sans-serif; padding: 3px 6px; border-radius: 6px; background: #6a4fb3; color: #fff; }
+/* Crew Room / crew wardrobe: everything here is already crew kit, so the per-card CREW pill is noise (BANKSY 10:47 PM). */
+.ishop.crewshop .ishop-sw.crew::after { display: none; }
 .ishop.crewshop .ishop-sw.crew { position: relative; }
 /* [Emerly] ITEM SKILL BOOSTS: card chips ('+4% RELOAD'), the detail pane block, the BOOSTS n / 30 bar */
 .ishop-bst { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-top: 2px; }
@@ -197,7 +204,7 @@
   .ishop-info > .ishop-act { display: none; }
   .ishop-hatc button { width: 44px; height: 44px; min-width: 44px; font-size: 16px; }
   .ishop-hatc > div { gap: 8px; } .ishop-side button, .ishop-clothcol { min-height: 44px; }
-  .ishop-tabs button, .ishop-chips button { min-height: 44px; }
+  .ishop-tabs button, .ishop-chips button, .ishop-subchips button { min-height: 44px; }
   .ishop-x { min-width: 44px; min-height: 44px; }
 }
 @media (orientation: portrait) {
@@ -223,8 +230,8 @@
 .ishop-chips .ishop-look { flex: 1 1 auto; margin-left: 0; }
 .ishop-grid { scrollbar-gutter: stable; padding-right: 8px; }
 @media (max-width: 760px), (max-height: 520px) {
-  .ishop-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .ishop-chips button { flex: 0 0 auto; }
+  .ishop-chips, .ishop-subchips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .ishop-chips button, .ishop-subchips button { flex: 0 0 auto; }
 }
 /* [v6-store-clothes] CHANGING ROOM: owned items only, no prices / buying */
 .ishop.wardrobe .ishop-pr, .ishop.wardrobe .ishop-bst { display: none; }

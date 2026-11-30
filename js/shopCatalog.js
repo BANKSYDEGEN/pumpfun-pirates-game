@@ -149,6 +149,34 @@ export const gearKey = (it) => `${it.slot}:${it.id}`; // owned gear is stored as
 // expensive + grindy; one buy dresses the whole crew). The crew uniform (legacy bandana/tank IDs = no hat + underwear) is free. Server: lib.ts SHOP_ITEMS
 // 'gear:crewhat:<id>' / 'gear:crewoutfit:<id>' (same prices) + GEAR_SLOTS crewhat / crewoutfit.
 export const CREW_SLOT_LABELS = [['crewhat', 'CREW HATS'], ['crewoutfit', 'CREW CLOTHES'], ['crewbeard', 'CREW BEARDS'], ['crewface', 'CREW FACE PAINT'], ['crewcape', 'CREW CAPES'], ['crewboots', 'CREW SHOES'], ['crewpants', 'CREW PANTS'], ['creweyes', 'CREW EYEWEAR']];   // [v6-store-clothes] BANKSY 1:36 PM: crew beard / makeup / cape + shoes / pants
+// Standard dress chips (Crew Room, clothes/gear shops, changing room). Slot ids and ownership stay the same.
+// Accessories groups eyewear / beard / face paint / cape and the same kind of extras (earrings, teeth, hook, peg legs).
+export const DRESS_CHIP_GROUPS = [
+  { key: 'hat', label: 'Hat', slots: ['hat', 'crewhat'] },
+  { key: 'shirt', label: 'Shirt', slots: ['outfit', 'crewoutfit'] },
+  { key: 'pants', label: 'Pants', slots: ['pants', 'crewpants'] },
+  { key: 'shoes', label: 'Shoes', slots: ['boots', 'crewboots'] },
+  { key: 'accessories', label: 'Accessories', slots: ['eyes', 'creweyes', 'beard', 'crewbeard', 'face', 'crewface', 'cape', 'crewcape', 'ears', 'teeth', 'hook', 'leg'] },
+];
+export const ACCESSORY_SUBCHIP_LABELS = {
+  eyes: 'Eyewear', creweyes: 'Eyewear', beard: 'Beard', crewbeard: 'Beard',
+  face: 'Face paint', crewface: 'Face paint', cape: 'Cape', crewcape: 'Cape',
+  ears: 'Earrings', teeth: 'Teeth', hook: 'Hook', leg: 'Peg legs',
+};
+const DRESS_SLOT_SET = new Set(DRESS_CHIP_GROUPS.flatMap((g) => g.slots));
+export function dressChipsFor(slots) {
+  const present = new Set(slots || []);
+  const chips = [];
+  for (const g of DRESS_CHIP_GROUPS) {
+    const hit = g.slots.filter((s) => present.has(s));
+    if (hit.length) chips.push({ key: g.key, label: g.label, slots: hit });
+  }
+  for (const [s, l] of [...GEAR_SLOTS, ...CREW_SLOT_LABELS]) {
+    if (present.has(s) && !DRESS_SLOT_SET.has(s)) chips.push({ key: s, label: l, slots: [s] });
+  }
+  return chips;
+}
+export const dressGroupForSlot = (slot) => DRESS_CHIP_GROUPS.find((g) => g.slots.includes(slot)) || null;
 const CREW_FROM = { crewhat: ['bandana', 'tricorn', 'bicorne', 'crown', 'crown_imperial', 'helmet_hq'], crewoutfit: ['tank', 'tshirt', 'coat', 'shirt', 'suit'], crewbeard: ['none', 'beard_moustache', 'beard_forked', 'beard_black'], crewface: ['none', 'facepaint_retardio'], crewcape: ['none', 'cape_tattered', 'cape_captain', 'cape_royal'], crewboots: ['none', 'boots_buckle', 'boots_cavalier', 'boots_gold', 'boots_classic', 'sandals', 'shoes_buckle', 'boots_sea'], crewpants: ['none', 'classic_pants', 'canvas_pants', 'sailor_trousers', 'leather_breeches'], creweyes: ['plain', 'eyepatch', 'sunglasses', 'laser'] };
 const CREW_FREE = { crewhat: 'bandana', crewoutfit: 'tank', crewbeard: 'none', crewface: 'none', crewcape: 'none', crewboots: 'none', crewpants: 'none', creweyes: 'plain' };
 export const CREW_BASE_OF = { crewhat: 'hat', crewoutfit: 'outfit', crewbeard: 'beard', crewface: 'face', crewcape: 'cape', crewboots: 'boots', crewpants: 'pants', creweyes: 'eyes' };
