@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v606'; // [v606] Rum Row / Hill Street east junction: connect cobbles to flagstone, remove the 3 sacks and the stone edge in that mouth
+const VERSION = 'pfp-v607'; // [v607] dress chips: standardized Hat, Shirt, Pants, Shoes, Accessories tabs in Crew Room, shops and wardrobe
+// prev: const VERSION = 'pfp-v606'; // [v606] Rum Row / Hill Street east junction: connect cobbles to flagstone, remove the 3 sacks and the stone edge in that mouth
 // prev: const VERSION = 'pfp-v605'; // [v605] ground/floor: cut terrain under streets and floors so LOW earth cannot poke through; walk uses the paved surface
 // prev: const VERSION = 'pfp-v604'; // [v604] $USA250 hall tidy: one SE corner pier, mitred cornice / balustrade corner, sandstone window hoods + sills + keystones
 // prev: const VERSION = 'pfp-v603'; // [v603] story missions: Chapter 1 "The Rugged Ledger" (Redcoat / Neon Ned / Goldie), plaza quest hub (START QUEST / CANCEL QUEST), 5 daily idol-shard spawns of 50, Skull Cave quest at 21
