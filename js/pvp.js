@@ -1861,7 +1861,7 @@ export function createPvp(K) {
     $('pvp-offer-no').onclick = (e) => { e.stopPropagation(); declineOffer(); };
     $('pvp-entry-go').onclick = async (e) => { e.stopPropagation(); const v = esc($('pvp-entry-name').value).trim().slice(0, 20);
       const go = $('pvp-entry-go'), msg = $('pvp-entry-name-msg'); if (go.disabled) return;
-      if (v && v.toLowerCase() !== String(name).toLowerCase()) { go.disabled = true; const free = await checkName(v); go.disabled = false; // [v76] unique names
+      if (v) { go.disabled = true; const free = await checkName(v); /* [uniqname] a saved name is checked too */ go.disabled = false; // [v76] unique names
         if (free === false) { window.PFP_ACCT_UI?.nameTaken(msg, v); msg?.classList.remove('hidden'); $('pvp-entry-name').focus(); return; } } // [v106] a name with a password: LOG IN
       msg?.classList.add('hidden');
       if (v) setName(v); else setName(getSavedName() || (capNo() ? `CAPT. #${capNo()}` : name), false); entryAirdrop(); syncName(name); $('pvp-entry').classList.add('hidden');  };

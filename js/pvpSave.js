@@ -414,11 +414,19 @@ addEventListener('pfp-name', (e) => { const n = e.detail?.name; if (!n || (e.det
   renameT = setTimeout(async () => { const r = await renameEverywhere(n); if (r.br?.ok || r.waves?.ok) { renamedTo = n; try { dispatchEvent(new CustomEvent('pfp-renamed', { detail: { name: n } })); } catch {} } }, 800); });
 // [v76] one name = one pirate (BR + Waves). true = free / mine, false = taken by someone else, null = couldn't check
 // (offline: the server still blocks a taken name when it lands).
+// [uniqname] the server compares names by this key (lower case, look-alike letters folded, spaces / punctuation dropped), so
+// "Banksy", "BANKSY " and "B.a.n.k.s.y" are one name; the BANKSY family is reserved for the owner's own pirates (server decides).
+const FOLD = { 'á': 'a', 'à': 'a', 'â': 'a', 'ä': 'a', 'ã': 'a', 'å': 'a', 'ā': 'a', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e', 'ē': 'e', 'í': 'i', 'ì': 'i', 'î': 'i', 'ï': 'i', 'ī': 'i',
+  'ó': 'o', 'ò': 'o', 'ô': 'o', 'ö': 'o', 'õ': 'o', 'ø': 'o', 'ō': 'o', 'ú': 'u', 'ù': 'u', 'û': 'u', 'ü': 'u', 'ū': 'u', 'ý': 'y', 'ÿ': 'y', 'ñ': 'n', 'ç': 'c', 'ß': 's',
+  'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x', 'у': 'y', 'к': 'k', 'м': 'm', 'т': 't', 'н': 'h', 'в': 'b', 'і': 'i', 'ј': 'j', 'ѕ': 's',
+  '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '|': 'i', '!': 'i', '$': 's', 'l': 'i' };
+export const nameKey = (n) => Array.from(String(n ?? '').trim().toLowerCase(), (c) => FOLD[c] ?? c).join('').replace(/[^a-z0-9]/g, '');
+export const reservedName = (n) => /(banksy|bankzy|banksie)/.test(nameKey(n));
 export async function checkName(name, { mode = 'br', wallet = '' } = {}) {
-  const n = String(name || '').trim().slice(0, 20); if (!n || !PVP_FN_URL) return null;
+  const n = String(name || '').trim().slice(0, 20); if (!n || !PVP_FN_URL) return n && reservedName(n) ? false : null;
   const s = session();
   try { const j = await api('name_check', { ...(s ? { token: s.token } : { dk: deviceKey() }), name: n, mode, ...(mode === 'waves' && wallet ? { wallet } : {}) }); nameAccount = j.free !== true && !!j.account ? n : ''; return j.free === true; }
-  catch { return null; }
+  catch { return reservedName(n) ? false : null; } // offline: a reserved name never passes (the server blocks the rest when it lands)
 }
 // [v106] the last name checkName found taken BY A PIRATE WITH A PASSWORD ('' = none): the name pop-ups offer LOG IN for it
 let nameAccount = '';
