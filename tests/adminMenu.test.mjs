@@ -57,7 +57,7 @@ test('server: every owner action is 403 "Owner only." for non-owners (and for no
   assert.equal(db.T.pvp_inv.find(r => r.player_id === VICTIM).qty, 2, 'nothing moved'); assert.equal(db.T.pvp_admin_controls.length, 0, 'nobody frozen');
   assert.deepEqual(A.OWNER_ACTIONS.sort(), ['admin_freeze', 'admin_players', 'admin_pocket_get', 'admin_pocket_give', 'admin_pocket_gold', 'admin_pocket_take', 'admin_stats', 'admin_status', 'admin_world_put']);
   assert.match(ATS, /if \(OWNER_ACTIONS\.includes\(action\) && !who\?\.owner\) return json\(403, \{ error: "Owner only\." \}\)/);
-  assert.match(IDX, /owner: pid === OWNER_MAIN/); assert.match(IDX, /ADMIN_ACTIONS\.includes\(String\(b\.action\) as any\)\) return await adminAction\(\{ db, whoAmI, json \}/);
+  assert.match(IDX, /owner: OWNER_IDS\.has\(pid\)/); assert.match(IDX, /ADMIN_ACTIONS\.includes\(String\(b\.action\) as any\)\) return await adminAction\(\{ db, whoAmI, json \}/);
 });
 
 test('server: owner pockets: get lists items + gold, take moves stacks + unique weapons to OWNER_MAIN, give adds items + gold', async () => {

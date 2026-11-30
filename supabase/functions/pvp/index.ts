@@ -5,7 +5,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.118.0"; // [security L
 import { cleanRework, isReworkId, stripRework, RW_MAX_FLAGS } from "./rework.ts"; // [v335] owner-only 🚩 rework flags
 import { acctAction, isAcctDevice, acctBump, nameHasAccount } from "./accounts.ts"; // [v106] player accounts (name + password)
 import { verifySignature, isWallet, cleanProfile, saveProblem, keepCounters, CAPS, BATTERY_GOLD, batteryCap, batteryDelta, tokenBalance, HOLDER_MINTS, HOLDER_MIN_TOKENS, HOLDER_DAILY_GOLD, HOLDER_CACHE_MS, type Profile,
-  OWNER_MAIN, V6_LEGACY, v6LegacyDue, SHOP_ITEMS, SHOP_SKINS, GEAR_SLOTS, SEED_GOLD_CAP, goalMet, fitEquipped, cleanGear, value, pvpTierCost, TIER_COSTS, SKIN_KILLS, PRESTIGE_MAX, stalePrestige, prestigeSkins, WAVES_GOLD, wavesGold, wavesProblem, MAP_SPOTS, MAP_SPOTS_ALL, boostsFor, sellGold, playerError } from "./lib.ts";
+  OWNER_MAIN, OWNER_IDS, V6_LEGACY, v6LegacyDue, SHOP_ITEMS, SHOP_SKINS, GEAR_SLOTS, SEED_GOLD_CAP, goalMet, fitEquipped, cleanGear, value, pvpTierCost, TIER_COSTS, SKIN_KILLS, PRESTIGE_MAX, stalePrestige, prestigeSkins, WAVES_GOLD, wavesGold, wavesProblem, MAP_SPOTS, MAP_SPOTS_ALL, boostsFor, sellGold, playerError } from "./lib.ts";
 import { goalsView, killsByMode } from "./goals.ts";
 import { chestDrop, chestItems, dupItem, WISH, type ChestDrop } from "./chest.ts"; // [v152] treasure chest items (server-picked) // [inventory] + items-only chests
 import { inventoryAction, INV_ACTIONS, gunDropRpc } from "./inventory.ts"; // [inventory] migration 036: inventory, NPC shops, gifts, Marketplace
@@ -80,7 +80,7 @@ async function whoAmI(b: Record<string, unknown>) {
   const sw = typeof b.token === "string" ? await sessionWallet(b.token) : null;
   const raw = sw ? `wallet:${sw}` : await devId(b); if (!raw) return null;
   const { data } = await db.rpc("pvp_main", { p_id: raw }); const pid = typeof data === "string" ? data : raw;
-  return { raw, pid, wallet: sw, owner: pid === OWNER_MAIN };
+  return { raw, pid, wallet: sw, owner: OWNER_IDS.has(pid) }; // [owner-rights]
 }
 async function ownedSet(pid: string) { const { data } = await db.from("pvp_owned").select("item").eq("player_id", pid); const own = new Set((data ?? []).map((r: any) => r.item as string));
   for (const it of prestigeSkins(await prestigeOf(pid))) own.add(it); // [prestige] BANKSY: P1 GOLDEN / P2 DIAMOND are GIVEN (also counts for anyone already at that level)

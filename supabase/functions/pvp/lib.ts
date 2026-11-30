@@ -121,6 +121,9 @@ export function keepCounters(cur: Profile, next: Profile): Profile {
 // GHOST 100 kills, FLAMING ("FIRE") 200 kills; [prestige] GOLDEN (P1) / DIAMOND (P2) are the free exceptions (given). Items not listed
 // here (all pirate gear until its model shows on the v4 pirate: COMING SOON) can't be bought at all.
 export const OWNER_MAIN = "dev:e191a32e15abea4f14355121";
+// [owner-rights] BANKSY 11/30 (t2818u): BANKSY + Banksy 2 have the same owner rights (DB mirror: pvp_owner_ids / pvp_is_owner).
+// Gold storage, the owner password lock and the group pot stay OWNER_MAIN-only.
+export const OWNER_IDS: ReadonlySet<string> = new Set([OWNER_MAIN, "dev:15d779a5d1b426591c71332d", "dev:38e7d25d0ca10edf0231cf6d"]);
 export type Goal = { stat: "kills" | "deaths" | "bossKills" | "harborKills" | "kd" | "prestige"; need: number }[];
 export const SHOP_ITEMS: Record<string, { price: number; goal?: Goal }> = {
   "skin:blood": { price: 1000 }, "skin:seagreen": { price: 1600 }, "skin:midnight": { price: 2400 }, "skin:coral": { price: 3600 },

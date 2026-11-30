@@ -19,7 +19,7 @@ const ls = { get(k) { try { return localStorage.getItem(k); } catch { return nul
 
 // [v85] OWNER-ONLY one-off (BANKSY, game owner): his two no-wallet devices (one merged BATTLE ROYALE account, BANKSYDEGEN)
 // get every PvP skin. Matched on the SHA-256 device id of this device's private key, so no one else can claim it; not a feature.
-const OWNER_DEVS = ['dev:e191a32e15abea4f14355121', 'dev:c53da939472a7ae23f6dd873'];
+const OWNER_DEVS = ['dev:e191a32e15abea4f14355121', 'dev:c53da939472a7ae23f6dd873', 'dev:15d779a5d1b426591c71332d', 'dev:38e7d25d0ca10edf0231cf6d']; // [owner-rights] + BANKSY, Banksy 2 (BANKSY 11/30)
 let ownerAll = false;
 export const ownerAllSkins = () => ownerAll;
 export const ownerReady = (async () => { try { const k = ls.get('pfp_pvp_dk_v1'); if (!k || !crypto?.subtle) return false;

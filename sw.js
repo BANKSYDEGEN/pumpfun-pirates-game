@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v613'; // [v613] Death/sink loot drops are materials only (fish, island goods, valuables); no pets, weapons, parts
+const VERSION = 'pfp-v614'; // [v614] BANKSY + Banksy 2 accounts get full owner rights (pvp edge v99)
+// prev: const VERSION = 'pfp-v613'; // [v613] Death/sink loot drops are materials only (fish, island goods, valuables); no pets, weapons, parts
 // prev: const VERSION = 'pfp-v612'; // [v612] Harbor AI ships pick up sea gold (+50%, cap 1,500); sinking a hoarder pays it
 // prev: const VERSION = 'pfp-v611'; // [v611] Pilly crew on every AI ship at every quality (instanced lite crew)
 // prev: const VERSION = 'pfp-v610'; // [v610] Crew Room Shirt tab lists every owned player shirt, including Tank
