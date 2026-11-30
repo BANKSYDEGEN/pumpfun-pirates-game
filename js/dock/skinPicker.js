@@ -1,10 +1,10 @@
 // [dock-skin] BANKSY 8:41 PM "at their ship they can choose what skin to equip that they own, while on land at dock looking at ship"
 // + 8:42 PM "E to board, Q to change skin". At your own berth (on foot, the BOARD SHIP spot): Q / phone CHANGE SKIN / pad X opens
-// SHIPYARD · CHOOSE YOUR SKIN. Lists only the skins you can use (owned on the server, prestige grants, owner = all), cheapest first,
+// SHIPYARD · CHOOSE YOUR SKIN. Lists only the skins you can use (owned on the server, prestige grants, owner = all), DEFAULT then paid by price, prestige last (P1..P7),
 // data-driven from the Ship Shop catalog (SKIN_ITEMS) + any registered PvP tier / unlock skin, so new skins show up on their own.
 // Picking one goes through the Ship Shop's own equip (islandShop provider.equip -> pvp.js canUse + rebuildShip: one ship rebuilt,
 // the old one disposed by main.js rebuildPlayerShip). No purchase path here.
-import { SKIN_ITEMS } from '../shopCatalog.js';
+import { SKIN_ITEMS, sortShipSkins } from '../shopCatalog.js';
 import { TIERS, UNLOCKS, canUse, pvpSkin, skinName } from '../pvpSkins.js';
 import { skinSwatch } from '../skins.js';
 import { getShopProvider } from '../islandShop.js';
@@ -22,9 +22,9 @@ const CSS = `#dk-skins{position:fixed;inset:0;z-index:9999;display:none;align-it
 // every skin the catalog knows, priced (Ship Shop price; unpriced tier / unlock skins sort after by name)
 export function skinList() {
   const seen = new Map();
-  for (const it of SKIN_ITEMS) seen.set(it.id, { id: it.id, name: it.name, price: +it.price || 0 });
-  for (const t of [...(TIERS || []), ...(UNLOCKS || [])]) if (t?.id && !seen.has(t.id)) seen.set(t.id, { id: t.id, name: t.name || skinName(t.id), price: +t.price || 0 });
-  return [...seen.values()].filter(s => canUse(s.id)).sort((a, b) => (a.price - b.price) || a.name.localeCompare(b.name));
+  for (const it of SKIN_ITEMS) seen.set(it.id, { id: it.id, name: it.name, price: +it.price || 0, grant: it.grant, goal: it.goal });
+  for (const t of [...(TIERS || []), ...(UNLOCKS || [])]) if (t?.id && !seen.has(t.id)) seen.set(t.id, { id: t.id, name: t.name || skinName(t.id), price: +t.price || 0, grant: t.grant, goal: t.goal });
+  return sortShipSkins([...seen.values()].filter(s => canUse(s.id)));
 }
 
 export function createSkinPicker({ current, onClose }) {

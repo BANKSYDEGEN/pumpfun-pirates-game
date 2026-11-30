@@ -265,3 +265,21 @@ export const fmtGold = (n) => `${formatGoldAmount(n)} Booty`;
 export const byPrice = (price = (x) => x.price, name = (x) => x.name || x.label || '') => (a, b) =>
   ((+price(a) || 0) - (+price(b) || 0)) || String(name(a)).localeCompare(String(name(b)));
 export const sortByPrice = (list, price, name) => [...list].sort(byPrice(price, name));
+// Display-only order for the SHIP SKINS store (and the hull/dock picker): DEFAULT first, then paid
+// skins by gold price (Commodore / Ghost / Flaming keep their price order), then prestige grants at
+// the bottom in prestige 1..7 order. Does not change prices, goals, grants, ids or SKIN_ITEMS itself.
+export const prestigeLevel = (it) => {
+  if (!it || it.grant !== 'prestige') return 0;
+  const row = it.goal?.all?.find((g) => g.stat === 'prestige' || g.fmt === 'prestige');
+  return (row?.need | 0) || 0;
+};
+const skinRec = (x) => (x && x.it && typeof x.it === 'object' && ('id' in x.it || 'price' in x.it)) ? x.it : x;
+export function sortShipSkins(list) {
+  const items = [...(list || [])];
+  const isDefault = (x) => { const it = skinRec(x); return it.id === 'classic' || ((+it.price || 0) === 0 && it.grant !== 'prestige'); };
+  const isPrestige = (x) => skinRec(x).grant === 'prestige';
+  const nameOf = (x) => { const it = skinRec(x); return it.name || it.label || ''; };
+  const paid = items.filter((x) => !isDefault(x) && !isPrestige(x)).sort(byPrice((x) => skinRec(x).price, nameOf));
+  const pres = items.filter(isPrestige).sort((a, b) => (prestigeLevel(skinRec(a)) - prestigeLevel(skinRec(b))) || String(nameOf(a)).localeCompare(String(nameOf(b))));
+  return [...items.filter(isDefault), ...paid, ...pres];
+}
