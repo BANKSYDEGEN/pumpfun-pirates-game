@@ -17,7 +17,7 @@ import { CASINO_ON, CASINO_HALL, CASINO_WING, CASINO_FLAT } from './casinoData.j
 
 export const PAVE_MARGIN = 5.5;   // > one 4 m cell, enough for HIGH / forced-urban LOW (step 1)
 export const PAVE_BLEND = 3.5;
-const UNDER = 0.03;               // sit just under the visible slab / plank / gravel
+const UNDER = 0.02;               // sit just under the visible slab / plank / gravel (under the 3 cm street-grade walk tolerance)
 
 const hillGrade = (lz) => 3.0 + Math.max(0, -lz - 50) * 0.11;   // QUAY.y (2.6) + 0.4 + 0.11 m/m, same as foot.js
 function shopY(s, lz) {
