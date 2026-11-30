@@ -142,11 +142,20 @@ export const HARBOR_KILLS = { base: 40, amp: 10, growth: 1.55 }; // harbor kills
 export const harborKills = (t) => HARBOR_KILLS.base + HARBOR_KILLS.amp * Math.pow(HARBOR_KILLS.growth, t);
 export const harborScale = (L) => 1 + HARBOR_SCALE_PER_LV * Math.max(0, L);
 // [harbor-pay] BANKSY 10:53-10:54 PM: basic enemy ships pay 15, island activities pay more, make it 50.
-// 3 -> 10 (15 -> 50 at L 0, 36 -> 119 at L 10, 56 -> 187 at L 20, 77 -> 256 at L 30, 105 -> 351 at L 44).
-// Upgrade prices still use HARBOR_GOLD_BASE, unchanged. The Commodore's absolute pay is unchanged (HARBOR_BOSS.pay 8 -> 2.4).
-// Well inside the server save caps (8 kills / 3000 Booty a minute): L 44 is 351 × 8 = 2808.
-export const HARBOR_PAY_MUL = 10;          // [harbor-pay] BANKSY: regular harbor sink 15 -> 50 at L 0 (upgrade prices still use HARBOR_GOLD_BASE, unchanged)
+// 3 -> 10 (mid 15 -> 50 at L 0, 36 -> 119 at L 10, 56 -> 187 at L 20, 77 -> 256 at L 30, 105 -> 351 at L 44).
+// [harbor-pay] BANKSY t2801u: regular harbor AI roll an inclusive integer in [25, 75] at L 0, then × harborScale(L)
+// (Math.round(randInt(25, 75) * harborScale(L))); mid / EV stays 50 at L 0. harborGold(L) stays the deterministic mid
+// for the Commodore (× HARBOR_BOSS.pay) and pile caps. Upgrade prices still use HARBOR_GOLD_BASE, unchanged.
+// Mid pay is still inside the server save caps (8 kills / 3000 Booty a minute): L 44 mid is 351 × 8 = 2808. CAPS unchanged.
+export const HARBOR_PAY_MUL = 10;          // [harbor-pay] mid / expected regular harbor sink (50 at L 0); upgrade prices still use HARBOR_GOLD_BASE
+export const HARBOR_PAY_LO = 25, HARBOR_PAY_HI = 75; // inclusive L 0 roll (BANKSY t2801u)
 export const harborGold = (L) => Math.round(HARBOR_GOLD_BASE * HARBOR_PAY_MUL * harborScale(L));
+export const harborGoldRange = (L) => { const s = harborScale(L); return [Math.round(HARBOR_PAY_LO * s), Math.round(HARBOR_PAY_HI * s)]; };
+export const harborGoldRoll = (L, rnd = Math.random) => {
+  const n = HARBOR_PAY_HI - HARBOR_PAY_LO + 1, u = rnd();
+  const base = HARBOR_PAY_LO + Math.min(n - 1, Math.max(0, Math.floor((Number.isFinite(u) ? u : 0) * n)));
+  return Math.round(base * harborScale(L));
+};
 // BANKSY: a fresh Battle Royale ship has 380 HP (was 300 until v93's stronger upgrades), so one broadside never sinks it
 //   (best v93 broadside, CANNONS VIII boosted: 8 × 20 × 1.655 × 1.4 = 371). PvP only (Waves unchanged):
 //   hull = 300 + 1.5 × (the Waves hull bonus): HULL PLANKS I-VI 420 / 450 / 472 / 502 / 532 / 562 HP;

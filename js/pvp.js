@@ -26,7 +26,7 @@ import { createNet, createHarborNet } from './transport.js';
 import { netGate } from './netGate.js'; // [cache-queue] SEAS ARE CROWDED: harbor seat + lobby backoff
 import { JOIN_BURST_MS, burstMs } from './joinBurst.js'; // [scale-burst] first beat / lobby / rank jitter
 import { HARBOR_AI, HARBOR_BOSS, harborAiCount, harborHpScale } from './config.js';
-import { HARBOR_HP_BASE, HARBOR_SIZE_PER_LV, HARBOR_DMG_PER_LV, harborScale, harborGold, PVP_BASE_HP, PVP_HULL_MUL, PVP_DMG_MUL, PVP_AI_DMG_MUL } from './config.js';
+import { HARBOR_HP_BASE, HARBOR_SIZE_PER_LV, HARBOR_DMG_PER_LV, harborScale, harborGold, harborGoldRange, harborGoldRoll, PVP_BASE_HP, PVP_HULL_MUL, PVP_DMG_MUL, PVP_AI_DMG_MUL } from './config.js';
 import { showEmote, validEmote, EMOTE_GAP } from './emotes.js'; // [v96] quick-chat
 import { PVP_HARBOR_DEATH_LOSS, PVP_HARBOR_RESPAWN, PVP_HARBOR_PROTECT } from './config.js';
 import { PVP_BOUNTY, HOLDER_ENABLED, HOLDER_GOLD_MUL, HOLDER_DAILY_GOLD, FLAG_DAILY } from './config.js';
@@ -587,7 +587,7 @@ export function createPvp(K) {
     const hp0 = HARBOR_HP_BASE * harborHpScale(L) * PVP_DMG_MUL; e.hp = e.maxHp = Math.round(hp0 * (e.harborBoss ? 1 : HARBOR_AI.hpMul)); e.dmgMul = (1 + HARBOR_DMG_PER_LV * L) * PVP_AI_DMG_MUL; // [harbor-ai-tough] harbor AI x1.75 HP (bosses unchanged, below); [pvp hp] same harbor pace with the bigger BR hulls
     { const f = Math.min(1, Math.max(0, L) / 44), lerp = (a) => a[0] + (a[1] - a[0]) * f; // [v93] sharper AI as you grow (HARBOR_AI)
       e.reload = lerp(HARBOR_AI.reload); e.accuracy = lerp(HARBOR_AI.accuracy); e.fireR = lerp(HARBOR_AI.fireR); e.maxSpeed *= 1 + HARBOR_AI.speed * f; e.cd = Math.min(e.cd, e.reload); }
-    e.gold = harborGold(L); e.aiLevel = L;
+    e.gold = harborGoldRoll(L); e.aiLevel = L; // [harbor-pay] BANKSY t2801u: regular AI roll 25-75 at L 0 x harborScale(L), once at spawn
     if (e.harborBoss) { const B = HARBOR_BOSS; e.hp = e.maxHp = Math.round(hp0) * B.hp; e.dmgMul *= B.dmg; e.reload *= B.reloadMul; e.accuracy = Math.min(0.92, 0.6 + 0.2 * Math.min(1, Math.max(0, L) / 44) + B.accuracy); // [harbor-ai-tough] boss aim on the old 0.6-0.8 curve (unchanged)
       e.cannons = Math.min(B.guns[1], B.guns[0] + Math.floor(L / 15)); K.refitGuns?.(e); e.gold = harborGold(L) * B.pay; e.maxSpeed = Math.min(e.maxSpeed, 7.5 * (1 + HARBOR_AI.speed * Math.min(1, L / 44))); }
     const k = sz * (e.harborBoss ? HARBOR_BOSS.scale : 1);
@@ -1741,7 +1741,8 @@ export function createPvp(K) {
     const n = livePeers().length + 1, ai = [...bots.values()].filter(b => b.alive).length;
     const h2x = where === 'harbor' && HOLDER_ENABLED && holder.on && !ON_PORTAL; // [v97.1] holder perk (incl. the owner's devices): harbor AI pay is doubled
     const hbN = room && where === 'harbor' ? livePeers().length + 1 : 0; // [v99] 'HARBOR · N pirates' in a shared copy (copy 2+ shows its number)
-    const el = $('enemies-left'), txt = where === 'harbor' ? `HARBOR${hbN > 1 ? `${hb.copy > 1 ? ` ${hb.copy}` : ''} · ${hbN} pirates` : ''}${lob.state === 'queue' ? ` · queue #${lob.pos}` : ''} · pay ${formatGoldAmount(harborGold(copyLevel()))} Booty${h2x ? '\u0001' : ''}` // [v74] under the minimap (BANKSY); [ship-fixes t2746u] pay = what a sink here really drops (the copy's level, as scaleAi uses), not your own level; [v98.3] the arena count moved into the harbor card, above SPECTATE
+    const [payLo, payHi] = harborGoldRange(copyLevel()); // [harbor-pay] t2801u: HUD shows the scaled 25-75 range at this copy's level
+    const el = $('enemies-left'), txt = where === 'harbor' ? `HARBOR${hbN > 1 ? `${hb.copy > 1 ? ` ${hb.copy}` : ''} · ${hbN} pirates` : ''}${lob.state === 'queue' ? ` · queue #${lob.pos}` : ''} · pay ${formatGoldAmount(payLo)}–${formatGoldAmount(payHi)} Booty${h2x ? '\u0001' : ''}` // [v74] under the minimap (BANKSY); [ship-fixes t2746u] pay range at copyLevel, as scaleAi uses, not your own level (25–75 at L 0, en dash, commas); [v98.3] the arena count moved into the harbor card, above SPECTATE
       : room ? (isSq() ? sqHudLine(n) : `ARENA · ${n}/${lob.cap} pirates${lob.queue ? ` · ${lob.queue} queued` : ''}${isHost ? ' · host' : ''}`) : 'joining…';
     if (where === 'harbor') { const an = $('pvp-arena-n'); if (an) { const t = lob.known ? `${mode === 'squads' ? 'SQUADS' : 'SOLO'} · ${lob.players | 0}/${lob.cap || (mode === 'squads' ? SQUADS.players : net.cfg.maxArena)} in arena${lob.specs ? ` · ${lob.specs} 👁` : ''}` : `${mode === 'squads' ? 'SQUADS' : 'SOLO'} · …`; if (an.textContent !== t) an.textContent = t; } } // [v98.3] follows the SOLO / SQUADS switch
     if (h2x) { const html = esc(txt).replace('\u0001', ' <b class="hud-2x" title="Holder perk: AI ships pay double">HOLDER 2×</b>'); if (el._h !== html || !el.firstElementChild) { el._h = html; el.innerHTML = html; } }

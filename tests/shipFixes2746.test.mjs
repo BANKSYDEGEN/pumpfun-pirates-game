@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as BA from '../js/broadsideAim.js';
 import { SAIL_SPEED, UPGRADES, shipStats, modeStats, maxRun } from '../js/upgrades.js';
-import { harborGold, HARBOR_PAY_MUL, HARBOR_BOSS, PVP_BASE_HP, PVP_HULL_MUL, pvpTierCost } from '../js/config.js';
+import { harborGold, harborGoldRange, harborGoldRoll, HARBOR_PAY_MUL, HARBOR_PAY_LO, HARBOR_PAY_HI, HARBOR_BOSS, PVP_BASE_HP, PVP_HULL_MUL, pvpTierCost, harborScale } from '../js/config.js';
+import { formatGoldAmount } from '../js/goldFormat.js';
 import { SHIP_SPEED_CAP } from '../js/shipCollide.js';
 import { MAX_BOOST } from '../js/boosts.js';
 
@@ -32,17 +33,63 @@ test('speed: hull-contact clamp no longer cuts a fast upgraded ship (was 22 m/s 
   assert.match(R('js/shipCollide.js'), /clamp\(a\.speed, -5, SHIP_SPEED_CAP\)/);
 });
 
-test('booty: regular harbor sink 15 -> 50 at L 0, Commodore unchanged, upgrade prices unchanged', () => {
+test('booty: mid harbor sink 15 -> 50 at L 0, Commodore mid*pay, upgrade prices unchanged', () => {
   assert.equal(HARBOR_PAY_MUL, 10);
   assert.deepEqual([0, 10, 20, 30, 44].map(harborGold), [50, 119, 187, 256, 351]);
   const prevGold = (L) => Math.round(5 * 3 * (1 + 0.137 * L));
   assert.deepEqual([0, 10, 20, 30, 44].map(prevGold), [15, 36, 56, 77, 105]);
   for (const L of [0, 10, 20, 30, 44]) assert.ok(Math.abs(harborGold(L) * HARBOR_BOSS.pay - prevGold(L) * 8) <= 8, `boss L${L}`);
   assert.deepEqual([0, 1, 2, 3, 4, 5].map(pvpTierCost), [75, 540, 930, 1500, 2360, 3750]);
-  // the harbor HUD 'pay N Booty' shows what a sink in this copy really drops (scaleAi uses copyLevel)
+});
+
+test('booty: regular harbor AI rolls 25-75 at L 0, scaled ranges, Commodore mid*pay, HUD shows the range', () => {
+  assert.equal(HARBOR_PAY_LO, 25);
+  assert.equal(HARBOR_PAY_HI, 75);
+  const want = { 0: [25, 75], 10: [59, 178], 20: [94, 281], 30: [128, 383], 44: [176, 527] };
+  for (const L of [0, 10, 20, 30, 44]) {
+    const [lo, hi] = harborGoldRange(L);
+    assert.deepEqual([lo, hi], want[L], `range L${L}`);
+    assert.equal(lo, Math.round(25 * harborScale(L)));
+    assert.equal(hi, Math.round(75 * harborScale(L)));
+  }
+  // every inclusive L 0 integer is reachable, and stays in [25, 75]
+  const seen = new Set();
+  for (let i = 0; i < 51; i++) {
+    const v = harborGoldRoll(0, () => (i + 0.25) / 51);
+    assert.ok(v >= 25 && v <= 75, `L0 roll ${v}`);
+    seen.add(v);
+  }
+  assert.equal(harborGoldRoll(0, () => 0), 25);
+  assert.equal(harborGoldRoll(0, () => 0.999999), 75);
+  assert.deepEqual([...seen].sort((a, b) => a - b), [...Array(51)].map((_, i) => 25 + i));
+  // scaled endpoints
+  for (const L of [10, 20, 30, 44]) {
+    assert.equal(harborGoldRoll(L, () => 0), harborGoldRange(L)[0]);
+    assert.equal(harborGoldRoll(L, () => 0.999999), harborGoldRange(L)[1]);
+  }
+  // random rolls stay inside the scaled inclusive range
+  for (const L of [0, 10, 20, 30, 44]) {
+    const [lo, hi] = harborGoldRange(L);
+    for (let i = 0; i < 200; i++) {
+      const v = harborGoldRoll(L);
+      assert.ok(v >= lo && v <= hi, `L${L} roll ${v} not in ${lo}-${hi}`);
+    }
+  }
+  // Commodore stays deterministic mid * pay (not a roll)
+  assert.equal(harborGold(0) * HARBOR_BOSS.pay, 120);
+  assert.ok(Math.abs(harborGold(44) * HARBOR_BOSS.pay - 842.4) < 1e-9);
   const p = R('js/pvp.js');
-  assert.match(p, /pay \$\{formatGoldAmount\(harborGold\(copyLevel\(\)\)\)\} Booty/);
-  assert.match(p, /e\.gold = harborGold\(L\); e\.aiLevel = L;/);
+  assert.match(p, /e\.gold = harborGoldRoll\(L\); e\.aiLevel = L;/);
+  assert.match(p, /e\.gold = harborGold\(L\) \* B\.pay/);
+  assert.ok(p.includes('pay ${formatGoldAmount(payLo)}–${formatGoldAmount(payHi)} Booty'));
+  assert.match(p, /h2x \? '\\u0001'/);
+  // HUD example strings (commas via formatGoldAmount; en dash)
+  const hud = (L) => { const [lo, hi] = harborGoldRange(L); return `pay ${formatGoldAmount(lo)}–${formatGoldAmount(hi)} Booty`; };
+  assert.equal(hud(0), 'pay 25–75 Booty');
+  assert.equal(hud(10), 'pay 59–178 Booty');
+  assert.equal(hud(20), 'pay 94–281 Booty');
+  assert.equal(hud(30), 'pay 128–383 Booty');
+  assert.equal(hud(44), 'pay 176–527 Booty');
 });
 
 // --- aim assist ---
