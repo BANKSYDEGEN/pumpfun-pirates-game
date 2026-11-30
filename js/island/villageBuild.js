@@ -32,7 +32,7 @@ const EXT = { k: null, ao: null };
 // village facade (string course, shutters, quoins, red gable) is replaced by: white walls, sandstone water table, corner pilasters, tall
 // windows with pediment / cornice hoods, a cornice + balustrade on both street faces over a low grey hipped roof, and a tetrastyle portico
 // (round columns: plinth, torus, shaft, echinus, abacus; architrave, frieze for the DIN sign, cornice, pediment) on each doorway.
-const USA_WHITE = 0xf2eee6, USA_TRIM = 0xe6e1d6, USA_SAND = 0xd9ccb1, USA_ROOF = 0x8f99a6, USA_GLASS = 0x2a3b52, USA_NAVY = 0x14234f, USA_GOLD = 0xd9a85a;
+const USA_HOOD = 0xcdbb94, USA_WHITE = 0xf2eee6, USA_TRIM = 0xe6e1d6, USA_SAND = 0xd9ccb1, USA_ROOF = 0x8f99a6, USA_GLASS = 0x2a3b52, USA_NAVY = 0x14234f, USA_GOLD = 0xd9a85a;
 // interior corner daises (front corners, both sides of the hall): a two-step marble dais with a full-height column. They also cover the coarse
 // coast-terrain triangle that pokes ~0.1-0.5 m through the floor in the NE (Powder Lane / lot 20) corner of this lot.
 export const USA_DAIS = Object.freeze({ u0: 5.4, v0: 3.05, lo: .42, hi: .67, inset: .6, col: Object.freeze({ u: 7.6, v: 5.75 }) });
@@ -40,27 +40,37 @@ function usaHall({ k, WI, W, M, box, cyl, w, d, Hh, t, door, du, DH, SD, gY, low
   const P = USA_PORTICO, PLASTER = 24, TRIM = 22, seg = low ? 10 : 16, L = (fn) => ({ lazy: fn });
   const prism = (half, rise, depth) => L(() => { const sh = new THREE.Shape(); sh.moveTo(-half, 0); sh.lineTo(half, 0); sh.lineTo(0, rise); sh.closePath(); return new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false }); });
   // ---- walls dressing, in the hall frame (front face z = d/2, plaza face x = -w/2) ----
-  const face = (fn) => { k.at(M(0, 0, d / 2), () => fn(w, [[-w / 2, du - door / 2 - .5], [du + door / 2 + .5, w / 2]])); k.at(M(-w / 2, 0, SD.v, -Math.PI / 2), () => fn(d, [[-d / 2 - SD.v, -SD.w / 2 - .7], [SD.w / 2 + .7, d / 2 - SD.v]])); };
-  face((len, runs) => {   // in a facade frame: x along the face, z out of it, y up from the floor
-    for (const [a, b] of runs) W(k, box(b - a, .6, .16), USA_SAND, TRIM, M((a + b) / 2, .25, .08), false);                          // water table
-    for (const s of [-1, 1]) { const x = s * (len / 2 - .45); W(k, box(.75, Hh - .1, .18), USA_WHITE, PLASTER, M(x, (Hh - .1) / 2 + .05, .09), false);   // corner pilasters
+  // [usa250 tidy] each facade knows which end is the SE street corner (c = -1 / +1 in facade x): ONE corner pier, ONE cornice mitre, ONE
+  // balustrade corner post there; the party-wall ends keep a plain pilaster and stop flush (nothing pokes into lots 20 / 22)
+  const face = (fn) => { k.at(M(0, 0, d / 2), () => fn(w, [[-w / 2 - .16, du - door / 2 - .5], [du + door / 2 + .5, w / 2]], -1, true));
+    k.at(M(-w / 2, 0, SD.v, -Math.PI / 2), () => fn(d, [[-d / 2 - SD.v, -SD.w / 2 - .7], [SD.w / 2 + .7, d / 2 - SD.v]], 1, false)); };
+  face((len, runs, c, lead) => {   // in a facade frame: x along the face, z out of it, y up from the floor; lead = this face owns the corner pieces
+    const E = len / 2, span = (a, b) => [(a + b) / 2, b - a];
+    for (const [a, b] of runs) W(k, box(b - a, .6, .16), USA_SAND, TRIM, M((a + b) / 2, .25, .08), false);                          // water table (closed round the corner)
+    { const x = -c * (E - .45); W(k, box(.75, Hh - .1, .18), USA_WHITE, PLASTER, M(x, (Hh - .1) / 2 + .05, .09), false);           // party-end pilaster
       W(k, box(.95, .35, .3), USA_TRIM, TRIM, M(x, Hh - .55, .15), false); W(k, box(.9, .35, .26), USA_SAND, TRIM, M(x, .72, .13), false); }
-    W(k, box(len + .5, .42, .62), USA_TRIM, TRIM, M(0, Hh + .21, .1));                                                               // cornice
-    W(k, box(len + .3, .5, .2), USA_WHITE, PLASTER, M(0, Hh - .25, .1), false);                                                        // frieze band
-    // balustrade on the roof edge: posts, turned balusters, rails
-    const bz = -.25, n = Math.max(2, Math.round(len / 3.2));
-    for (let i = 0; i <= n; i++) W(k, box(.42, .95, .42), USA_WHITE, PLASTER, M(-len / 2 + .3 + i * (len - .6) / n, Hh + .42 + .475, bz), false);
-    W(k, box(len - .2, .14, .32), USA_TRIM, TRIM, M(0, Hh + .49, bz), false); W(k, box(len - .1, .16, .4), USA_TRIM, TRIM, M(0, Hh + 1.2, bz), false);
-    for (let x = -len / 2 + .55; x < len / 2 - .45; x += low ? .7 : .42) W(k, cyl(.07, .1, .58, 6), USA_WHITE, PLASTER, M(x, Hh + .85, bz), false);
+    { const [m, L] = lead ? span(Math.min(c * (E + .41), -c * E), Math.max(c * (E + .41), -c * E)) : span(Math.min(-c * E, c * (E - .21)), Math.max(-c * E, c * (E - .21)));
+      W(k, box(L, .42, .62), USA_TRIM, TRIM, M(m, Hh + .21, .1)); }                                                                   // cornice (mitred: the lead face runs over the corner)
+    { const [m, L] = lead ? span(Math.min(c * (E + .2), -c * E), Math.max(c * (E + .2), -c * E)) : span(-E, E); W(k, box(L, .5, .2), USA_WHITE, PLASTER, M(m, Hh - .25, .1), false); }   // frieze band
+    // balustrade on the roof edge: posts, turned balusters, rails, from the corner post to the party end
+    const bz = -.25, x0 = c * (E - .25), x1 = -c * (E - .3), n = Math.max(2, Math.round(len / 3.2)), lo = Math.min(x0, x1), hi = Math.max(x0, x1);
+    if (lead) W(k, box(.62, 1.05, .62), USA_WHITE, PLASTER, M(x0, Hh + .42 + .525, bz), false);                                    // the one corner post
+    for (let i = 1; i <= n; i++) W(k, box(.42, .95, .42), USA_WHITE, PLASTER, M(x0 + (x1 - x0) * i / n, Hh + .42 + .475, bz), false);
+    W(k, box(hi - lo - .3, .14, .32), USA_TRIM, TRIM, M((lo + hi) / 2, Hh + .49, bz), false); W(k, box(hi - lo - .3, .16, .4), USA_TRIM, TRIM, M((lo + hi) / 2, Hh + 1.2, bz), false);
+    for (let x = lo + .45; x < hi - .3; x += low ? .7 : .42) W(k, cyl(.07, .1, .58, 6), USA_WHITE, PLASTER, M(x, Hh + .85, bz), false);
   });
+  { const cu = -w / 2 + .4, cv = d / 2 - .4;   // the SE corner pier: one square pier wrapping both street faces (cap + base)
+    W(k, box(1.15, Hh - .1, 1.15), USA_WHITE, PLASTER, M(cu, (Hh - .1) / 2 + .05, cv));
+    W(k, box(1.35, .35, 1.35), USA_TRIM, TRIM, M(cu, Hh - .55, cv), false); W(k, box(1.3, .35, 1.3), USA_SAND, TRIM, M(cu, .72, cv), false); }
   // tall windows in the bays (not behind a door, not under a pilaster), alternating pediment / cornice hoods
   const win = (x, tri) => { const y0 = 1.9, wh = 3.4, ww = 1.3;
     W(k, box(ww, wh, .06), USA_GLASS, 0, M(x, y0 + wh / 2, .03), false);
     for (const s of [-1, 1]) W(k, box(.2, wh + .3, .14), USA_WHITE, PLASTER, M(x + s * (ww / 2 + .1), y0 + wh / 2, .07), false);
     W(k, box(.06, wh, .08), USA_WHITE, 0, M(x, y0 + wh / 2, .05), false); for (const f of [.34, .67]) W(k, box(ww, .06, .08), USA_WHITE, 0, M(x, y0 + wh * f, .05), false);
-    W(k, box(ww + .5, .14, .3), USA_TRIM, TRIM, M(x, y0 - .1, .15), false); W(k, box(ww + .6, .2, .28), USA_TRIM, TRIM, M(x, y0 + wh + .25, .14), false);
-    if (tri) W(k, prism(ww / 2 + .35, .5, .26), USA_TRIM, TRIM, M(x, y0 + wh + .35, .02), false); };
-  k.at(M(0, 0, d / 2), () => { for (const x of [-7.8, -4.75, 4.75, 7.8]) win(x, Math.abs(x) < 6); });
+    W(k, box(ww + .5, .14, .3), USA_HOOD, TRIM, M(x, y0 - .1, .15)); W(k, box(.28, .3, .16), USA_HOOD, TRIM, M(x, y0 + wh + .02, .1), false);   // sill + keystone
+    W(k, box(ww + .7, .22, .38), USA_HOOD, TRIM, M(x, y0 + wh + .27, .19));                                                          // [usa250 tidy] hood cornice: sandstone + outline so it reads on white
+    if (tri) W(k, prism(ww / 2 + .4, .55, .34), USA_HOOD, TRIM, M(x, y0 + wh + .38, .02)); else W(k, box(ww + .5, .14, .3), USA_HOOD, TRIM, M(x, y0 + wh + .45, .15)); };
+  k.at(M(0, 0, d / 2), () => { for (const x of [-7.7, -4.75, 4.75, 7.7]) win(x, Math.abs(x) < 6); });
   k.at(M(-w / 2, 0, SD.v, -Math.PI / 2), () => { for (const x of [-5.2, 5.2]) win(x, true); });
   // door surrounds: white architrave + a cornice on consoles over each 5 x 7 m opening (outside the opening)
   const doorTrim = () => { for (const s of [-1, 1]) W(k, box(.3, DH + .2, .12), USA_WHITE, PLASTER, M(s * (door / 2 + .62), (DH + .2) / 2, .34), false);
