@@ -179,7 +179,7 @@ export async function lootAction(c: Ctx, action: string, b: Record<string, unkno
         for (const r of inv) {
           let qty = r.qty | 0; const sk = skip.get(r.item) || 0;
           if (sk > 0) { const use = Math.min(sk, qty); skip.set(r.item, sk - use); qty -= use; }
-          if (qty > 0 && okKey(r.item)) drop.push({ item: r.item, qty });
+          if (qty > 0 && okKey(r.item) && !String(r.item).startsWith("par:")) drop.push({ item: r.item, qty }); // pets never drop on death (BANKSY 11/30)
         }
         if (!drop.length) return c.json(200, { ok: true, bag: null, remainingInventory: inv, empty: true });
 
