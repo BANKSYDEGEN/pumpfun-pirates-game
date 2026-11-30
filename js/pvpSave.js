@@ -10,7 +10,7 @@
 import { PVP_FN_URL, SCOREFEED_URL, PIRATE_FN_URL, SUPABASE_ANON_KEY, PVP_SKIN_TIERS, PVP_UNLOCK_SKINS, UNLOCK_STAT, HOLDER_DAILY_GOLD } from './config.js';
 import { UPGRADES } from './upgrades.js';
 import { V6_LEGACY, v6Legacy as v6Legacy0, addLegacyOwned } from './v6Legacy.js';   // [V6 store] legacy pants + boots grant
-import { CREW_BASE, crewWearAllowed } from './crewLoadout.js';
+import { CREW_BASE, crewWearAllowed, normalizeGearOwned } from './crewLoadout.js';
 import { findProvider, sigBytes } from './pirateAccount.js';
 import { netGate, gateCall } from './netGate.js'; // [cache-queue] join gate / backoff
 
@@ -47,7 +47,7 @@ export function cleanProfile(p) {
   const known = new Set([...PVP_SKIN_TIERS.map(t => t.id), ...PVP_UNLOCK_SKINS.map(u => u.id)]);
   b.skins.owned = ownerAll ? [...known].filter(id => id !== 'classic') : (shop.skins || (Array.isArray(p.skins?.owned) ? p.skins.owned : [])).filter(id => known.has(id) && id !== 'classic');
   const eq = p.skins?.equipped; b.skins.equipped = eq === 'classic' || b.skins.owned.includes(eq) ? eq : 'classic';
-  b.gear = cleanGear(p.gear); b.gearOwned = ownerAll ? ['*'] : (shop.gear || (Array.isArray(p.gearOwned) ? p.gearOwned : [])).filter(k => typeof k === 'string' && /^[a-z]{2,10}:[a-z0-9_]{2,24}$/.test(k));
+  b.gear = cleanGear(p.gear); b.gearOwned = ownerAll ? ['*'] : normalizeGearOwned(shop.gear || (Array.isArray(p.gearOwned) ? p.gearOwned : []));
   addLegacyOwned(b.gear, b.gearOwned);   // [V6 store] (also granted by the server)
   for (const [sl, ids] of Object.entries(GEAR_SLOTS)) if (b.gear[sl] !== ids[0] && !ownerAll && !b.gearOwned.includes(`${sl}:${b.gear[sl]}`) && !crewWearAllowed(b.gearOwned, sl, b.gear[sl])) b.gear[sl] = ids[0]; // CREW ROOM: owning pants:id (or outfit:tank for tanktop) keeps the crew slot
   b.prestige = Math.max(n(p.prestige, 100), seenPrestige); // [prestige] never below what the server last said (a stale copy can't lower it)
@@ -156,7 +156,7 @@ export const isBlank = (p) => !p.gold && !p.stats.kills && !p.stats.deaths && !p
 const DEV_SYNC_MS = 15000; let devPending = null, devTimer = 0, devChain = Promise.resolve(null);
 function takeShop(j) { if (!j) return;
   const sk = j.owned?.skins || j.profile?.skins?.owned, gr = j.owned?.gear || j.profile?.gearOwned;
-  if (Array.isArray(sk)) shop.skins = sk.filter(x => x !== 'classic'); if (Array.isArray(gr)) shop.gear = gr;
+  if (Array.isArray(sk)) shop.skins = sk.filter(x => x !== 'classic'); if (Array.isArray(gr)) shop.gear = normalizeGearOwned(gr);
   if (j.stats) shopStats = j.stats; if (Number.isFinite(j.gold)) shopGold = j.gold | 0; shopOwner = !!j.owner;
   try { dispatchEvent(new CustomEvent('pfp-shop-sync', { detail: { owned: { skins: ['classic', ...(shop.skins || [])], gear: shop.gear || [] }, rev: shop.rev, gold: shopGold, stats: shopStats, owner: shopOwner, goals: j.goals || null, modes: j.modes || null, boosts: j.boosts || null } })); } catch {} } // [Emerly] + the server's boosts (supabase lib.ts boostsFor) // [v105] + Timothy's goals.ts progress
 let shopStats = null, shopGold = null, shopOwner = false;
@@ -190,7 +190,7 @@ export async function mapDig(map, spot, profile) {
   if (ac) acctHold(); // nothing in flight until the caller has added the dig gold to this save (its next save unholds)
   try { const j = await api('map_dig', { ...(s ? { token: s.token } : { dk: deviceKey() }), map: String(map), spot: String(spot), mirror: true });
     if (ac) acctBoughtFor(-(j.gold | 0));
-    if (j && j.loot && j.loot.item && !j.loot.dup && shop.gear) shop.gear = [...new Set([...shop.gear, String(j.loot.item)])]; // [v152] chest item = owned now (server-granted)
+    if (j && j.loot && j.loot.item && !j.loot.dup && shop.gear) shop.gear = normalizeGearOwned([...shop.gear, String(j.loot.item)]); // [v152] chest item = owned now (server-granted)
     return j; }
   catch (e) { if (ac) acctUnhold(); return { ok: false, error: e.message, status: e.status }; } }
 export async function shopBuy(item, profile) {
@@ -203,7 +203,7 @@ export async function shopBuy(item, profile) {
     if (ac && !j.retry) acctBoughtFor(j.price); else if (ac) acctUnhold();
     if (Number.isFinite(j.rev)) shop.rev = j.rev | 0; // the gold change is applied by the caller in the SAME tick (pvp.js), then saved
     const [kind, ...rest] = item.split(':'), id = rest.join(':');
-    if (kind === 'skin') shop.skins = [...new Set([...(shop.skins || []), id])]; else shop.gear = [...new Set([...(shop.gear || []), id])];
+    if (kind === 'skin') shop.skins = [...new Set([...(shop.skins || []), id])]; else shop.gear = normalizeGearOwned([...(shop.gear || []), id]);
     shopGold = j.gold | 0; return { ok: true, price: j.price | 0, gold: j.gold | 0, rev: j.rev };
   } catch (e) { if (!e.status && i === 0) continue; acctUnhold(); return { ok: false, error: e.message || 'shop offline', status: e.status }; } // network blip: same req id = never charged twice
   acctUnhold(); return { ok: false, error: 'shop offline' };

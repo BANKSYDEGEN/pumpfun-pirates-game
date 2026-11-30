@@ -49,14 +49,16 @@ test('Accessories Store: Hat + Accessories; leftover shop slots stay after the s
   assert.ok(labels(VENDORS.shop.slots).includes('FIGUREHEADS'));
 });
 
-test('PIRATE SHIRT stays a crew outfit; singlet is not silently added to the Crew Room catalog', () => {
+test('PIRATE SHIRT stays a crew outfit; every player shirt including singlet is in the Crew Room catalog', () => {
   const shirt = CREW_ITEMS.find((i) => i.slot === 'crewoutfit' && i.id === 'shirt');
+  const singlet = CREW_ITEMS.find((i) => i.slot === 'crewoutfit' && i.id === 'singlet');
   assert.equal(shirt?.label, 'PIRATE SHIRT');
   assert.equal(shirt?.base, 'outfit');
-  assert.ok(CREW_SLOTS.crewoutfit.includes('singlet'), 'CREW_SLOTS already lists singlet');
-  assert.ok(!CREW_ITEMS.some((i) => i.id === 'singlet'), 'CREW_FROM / CREW_ITEMS still omit singlet');
+  assert.ok(CREW_SLOTS.crewoutfit.includes('singlet'), 'CREW_SLOTS already lists singlet (do not reorder)');
+  assert.equal(singlet?.label, 'WRESTLING SINGLET');
+  assert.equal(singlet?.base, 'outfit');
   const shop = read('js/islandShop.js');
-  assert.match(shop, /crewWearAllowed\(state\.owned\.gear, x\.it\.slot, x\.it\.id, state\.owner\)/);
+  assert.match(shop, /crewWearAllowed\(dressOwned, x\.it\.slot, x\.it\.id, state\.owner\)/);
   assert.match(shop, /dressChipsFor/);
 });
 

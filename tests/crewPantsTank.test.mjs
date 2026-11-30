@@ -30,7 +30,7 @@ test('crew pants stay equipped when the player only owns pants:id, and are strip
   const none = persistCrew({ crewpants: 'classic_pants' }, []);
   assert.equal(none.crewpants, 'none');
   const shop = read('js/islandShop.js');
-  assert.match(shop, /it\?\.crew && crewWearAllowed\(st\.owned\.gear, slot, gid, st\.owner\)/);
+  assert.match(shop, /it\?\.crew && crewWearAllowed\(crewDressOwned\(st\), slot, gid, st\.owner\)/);
   assert.match(read('js/pvpSave.js'), /!crewWearAllowed\(b\.gearOwned, sl, b\.gear\[sl\]\)/);
 });
 

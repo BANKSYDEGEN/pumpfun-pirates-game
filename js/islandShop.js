@@ -10,7 +10,7 @@ import { parrotPreviewEl, isFlyingParrot, releaseParrotPreviews } from './parrot
 //                          and the SERVER decides every purchase (price, goal, gold, owned): see shop/PLAN.md.
 // Events: 'pfp-shop' { open: true|false, vendor } on window. Off on the crypto-free portal builds (itch.io / Newgrounds).
 import { gearStoreForSlot, SKIN_ITEMS, GEAR_ITEMS, GEAR_SLOTS, VENDORS, STORE_HIDDEN, CAPTAIN_DEFAULTS, HAT_SWATCHES, gearKey, goalProgress, fmtGoal, fmtGold, liveGoal, CREW_ITEMS, CREW_SLOT_LABELS, PET_RARITY, WEAPON_ITEMS, SWORD_FREE, MUSKET_FREE, sortByPrice, sortShipSkins, dressChipsFor, ACCESSORY_SUBCHIP_LABELS } from './shopCatalog.js';
-import { CREW_LOOK, CREW_DEFAULT, setCrewLoadout, getCrewLoadout, crewGear, crewWearAllowed, crewVisualId } from './crewLoadout.js'; // [Timothy] CREW SHOP: the crew's own loadout (gear.crewhat / gear.crewoutfit)
+import { CREW_LOOK, CREW_DEFAULT, setCrewLoadout, getCrewLoadout, crewGear, crewWearAllowed, crewVisualId, crewDressOwned, playerWornOwned, normalizeGearOwned } from './crewLoadout.js'; // [Timothy] CREW SHOP: the crew's own loadout (gear.crewhat / gear.crewoutfit)
 import { goalStats, onGoalStats, goalCardHtml, goalRowsHtml } from './shopGoals.js'; // [Timothy] goal progress (cards, detail, profile)
 import { ON_PORTAL } from './config.js';
 import { gearThumbEl, gearLive, releaseGearPreviews } from './gearThumbs.js'; // [Timothy] real 3D card art (the v4 pirate wearing the item)
@@ -69,7 +69,7 @@ export function mockProvider(seed = {}) {
       if (kind === 'skin') { if (st.owner || st.owned.skins.includes(id)) st.equipped.skin = id; }
       else {
         const it = find(kind, id), [slot, gid] = id.split(':');
-        const ok = st.owner || st.owned.gear.includes(id) || it?.price === 0 || (it?.crew && crewWearAllowed(st.owned.gear, slot, gid, st.owner));
+        const ok = st.owner || it?.price === 0 || normalizeGearOwned(st.owned.gear).includes(id) || (it?.crew && crewWearAllowed(crewDressOwned(st), slot, gid, st.owner));
         if (ok) st.equipped.gear[slot] = gid;
       }
       return clone();
@@ -170,8 +170,9 @@ function statusOf(x) {
   const g = goalProgress(liveGoal(x.it), state.stats);
   if (x.it.slot === 'parrot' && x.it.id === 'parrot_green' && view.tab !== 'wardrobe') return { k: state.owner || state.gold >= x.it.price ? 'buy' : 'poor', owned: false, g: null };
   // [prestige] a prestige grant (GOLDEN P1 / DIAMOND P2) is owned once that prestige is reached; other price-0 items are always free
-  const owned = state.owner || (x.it.price === 0 && (x.it.grant !== 'prestige' || !!g?.done)) || (x.kind === 'skin' ? state.owned.skins : state.owned.gear).includes(x.key)
-    || (x.it.crew && x.it.base && VENDORS.crew.dress && crewWearAllowed(state.owned.gear, x.it.slot, x.it.id, state.owner));   // [v6-store-clothes] CREW ROOM: own it (or the player item it reuses, e.g. tanktop <- outfit:tank) = your crew can wear it
+  const dressOwned = [...crewDressOwned(state), ...playerWornOwned(getLocalGear())];
+  const owned = state.owner || (x.it.price === 0 && (x.it.grant !== 'prestige' || !!g?.done)) || (x.kind === 'skin' ? state.owned.skins : dressOwned).includes(x.key)
+    || (x.it.crew && x.it.base && VENDORS.crew.dress && crewWearAllowed(dressOwned, x.it.slot, x.it.id, state.owner));   // [v6-store-clothes] CREW ROOM: every owned (or worn) player shirt/top, inc. tanktop <- outfit:tank / gear:outfit:tank
   const eq = x.kind === 'skin' ? state.equipped.skin === x.key : eqGear(x.it.slot) === x.it.id;
   if (x.it.soon && !state.owner) return { k: 'soon', owned: false, g: null }; // [v102] not on sale yet: never sold, never equipped ([Timothy] the owner owns + equips everything)
   if (eq) return { k: 'equipped', owned, g }; if (owned) return { k: 'owned', owned, g };

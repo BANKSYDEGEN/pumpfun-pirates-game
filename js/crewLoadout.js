@@ -12,10 +12,35 @@ export const CREW_BASE = { crewhat: 'hat', crewoutfit: 'outfit', crewbeard: 'bea
 // crewoutfit 'tank' stays the free shirtless alias (existing saves). 'tanktop' is the real tank top, appended so crewToWire indices do not shift.
 // Ownership + rendering of tanktop use the player item outfit:tank. Server GEAR_SLOTS.crewoutfit must include tanktop or a save is reset.
 export const CREW_PLAYER_ID = { tanktop: 'tank' };
+// Clothes Shop grants 'outfit:tank' (server pvp_owned 'gear:outfit:tank'). Some shop/loot paths leave the 'gear:' prefix
+// on the client list; strip it so Crew Room ownership matches a real purchase. Worn player gear also counts (shop.gear can lag).
+export function normalizeGearOwned(owned) {
+  const out = [];
+  if (!Array.isArray(owned)) return out;
+  for (const k of owned) {
+    if (typeof k !== 'string') continue;
+    let s = k.trim();
+    if (s.startsWith('gear:')) s = s.slice(5);
+    if (s === '*' || /^[a-z]{2,10}:[a-z0-9_]{2,24}$/.test(s)) { if (!out.includes(s)) out.push(s); }
+  }
+  return out;
+}
+export function playerWornOwned(gear) {
+  if (!gear || typeof gear !== 'object') return [];
+  const keys = [];
+  for (const base of Object.values(CREW_BASE)) {
+    const id = gear[base];
+    if (typeof id === 'string' && id && id !== 'none' && id !== 'plain' && id !== 'shirtless') keys.push(`${base}:${id}`);
+  }
+  return keys;
+}
+export function crewDressOwned(state) {
+  return normalizeGearOwned([...(state?.owned?.gear || []), ...playerWornOwned(state?.equipped?.gear)]);
+}
 export function crewWearAllowed(owned, slot, id, owner = false) {
   if (!CREW_BASE[slot]) return false;
   if (owner) return true;
-  const list = Array.isArray(owned) ? owned : [];
+  const list = normalizeGearOwned(owned);
   const pid = CREW_PLAYER_ID[id] || id;
   return list.includes(`${slot}:${id}`) || list.includes(`${CREW_BASE[slot]}:${pid}`) || list.includes('*');
 }
@@ -51,4 +76,4 @@ export function crewFromWire(w) {
   ['crewcapeColor', 'crewpantsColor', 'crewbootsColor'].forEach((k, j) => { const i = Object.keys(CREW_SLOTS).length + j, v = i < w.length ? parseInt(w[i], 36) : 0; if (v > 0 && v <= CAPE_COLOR_MAX) o[k] = v; });   // [v6-store-clothes] cape / pants / shoes colour digits
   return o;
 }
-try { if (/^(localhost|127\.|0\.0\.0\.0)/.test(location.hostname)) window.PFP_CREW = { getCrewLoadout, setCrewLoadout, crewGear, crewToWire, crewFromWire, crewColorToWire, crewColorFromWire, CREW_SLOTS, CREW_DEFAULT, CREW_PLAYER_ID, crewWearAllowed, crewVisualId }; } catch {}
+try { if (/^(localhost|127\.|0\.0\.0\.0)/.test(location.hostname)) window.PFP_CREW = { getCrewLoadout, setCrewLoadout, crewGear, crewToWire, crewFromWire, crewColorToWire, crewColorFromWire, CREW_SLOTS, CREW_DEFAULT, CREW_PLAYER_ID, crewWearAllowed, crewVisualId, normalizeGearOwned, playerWornOwned, crewDressOwned }; } catch {}
