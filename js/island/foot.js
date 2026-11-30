@@ -924,6 +924,8 @@ function streetGravelY(lx, lz) {
   const sy = (PV && PV.STREET_Y) || 2.73;
   if (lz > -58) { const t = Math.min(1, Math.max(0, (lz + 58) / 4)); const e = t * t * (3 - 2 * t); y = y * (1 - e) + sy * e; }
   if (lz < STREET.z1 + 8) { const t = Math.min(1, Math.max(0, (STREET.z1 + 8 - lz) / 8)); const e = t * t * (3 - 2 * t); y = y * (1 - e) + STREET_GRAVEL.fountainY * e; }
+  // [rum-hill-join] lock the flagstone to the same Hill Street grade the warped Rum Row cobbles use (hillGrade + lift), so the two meshes meet flush
+  if (lx < 3 && lz < -108 && lz > -122) y = 3.0 + Math.max(0, -lz - 50) * 0.11 + STREET_GRAVEL.lift;
   return y;
 }
 function buildStreetGravel(k) {
@@ -1010,6 +1012,7 @@ export function buildStreet(A, low, F) {
     if (KP) kp(k, 'lamp', M(x, y, wz)); else { W(k, cyl(0.09, 0.12, 3.6, 6), IRON, 0, M(x, y + 1.8, wz)); W(k, box(0.5, 0.6, 0.5), IRON, 0, M(x, y + 3.7, wz), false); k.add(new THREE.SphereGeometry(0.2, 6, 4), 0xffd36b, { bucket: 'glow', m: M(x, y + 3.65, wz), outline: false }); } F.push({ x, y: y + 3.95, z: wz, lamp: true }); addCirc(x, wz, 0.3); }
   for (let i = 0; i < (low ? 10 : 22); i++) { const s = i % 2 ? 1 : -1, z = S.z0 - 8 - i * 6.4, [x, wz] = tw(S.x + s * (S.half - 0.2), z), y = H(x, wz), ry = twy(hash(i, 4) * 6);
     if (s === 1 && (COLI.inMainAlley(S.x + S.half - 0.2,z,1) || (PV.hallFront && PV.hallFront(z)))) continue; // [Timothy v312] + the Squad Hall portal kept clear
+    if (s === -1 && z < -110 && z > -125) continue; // [rum-hill-join] the 3 kit 'sacks' (and their 0.8 m collider) that sat on the west kerb in the Rum Row mouth; leave the barrel further up the street
     if (i % 3 === 0) barrel(k, M(x, y, wz, ry)); else if (i % 3 === 1) crate(k, M(x, y, wz, ry), 1.1); else sacks(k, M(x, y, wz, ry)); addCirc(x, wz, 0.8); }
   { const z = S.z1 + 4, y = H(...tw(S.x, z)); // town gate
     for (const s of [-1, 1]) { const [x, wz] = tw(S.x + s * (S.half + 1.6), z); if (!GATE_ARCH_OFF) { W(k, box(3.2, 10, 3.2), STONE, 11, M(x, y + 5, wz, twy(0))); for (let c = 0; c < 4; c++) W(k, box(0.8, 0.9, 0.8), STONE, 11, M(x + (c % 2 - 0.5) * 2, y + 10.4, wz + (c > 1 ? 1 : -1) * 1.0, twy(0)), false); addBox(x, wz, 3.4, 3.4, twy(0)); } torchPost(k, F, ...tw(S.x + s * (S.half - 0.4), z + 2.5).flatMap((v, i) => i ? [H(...tw(S.x + s * (S.half - 0.4), z + 2.5)), v] : [v])); }

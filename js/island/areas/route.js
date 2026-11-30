@@ -160,6 +160,7 @@ function buildTrail(part, { MATS, OUT, low, H }) {
 function buildStreet({ MATS, OUT, H }) {
   const k = new Kit(), near = new THREE.Group(); near.name = 'area_route_street'; const s = RT.street, n = Math.floor(s.L / 1.15), gy = (x, z) => H(x, z);
   for (let j = 0; j < n; j++) for (const sd of [-1, 1]) { const f = (j + 0.5) * s.L / n, x = s.x0 + s.ux * f + s.uz * (s.half + 0.2) * sd, z = s.z0 + s.uz * f - s.ux * (s.half + 0.2) * sd; // kerbs
+    const klx = z + 90, klz = -640 - x; if (klx < 6 && klz < -108 && klz > -123) continue;   // [rum-hill-join] drop only the west (Rum Row) kerb through this mouth, not the rest of Hill Street
     W(k, box(0.42, 0.3, s.L / n - 0.08), j % 2 ? C.STONE_D : 0x9e978a, M(x, gy(x, z) + 0.05, z, s.yaw), false); }
   { const x = s.x0 + s.ux * 0.8, z = s.z0 + s.uz * 0.8, g = (gy(x + s.ux, z + s.uz) - gy(x - s.ux, z - s.uz)) / 2; // R0 threshold: a darker dressed-stone band where the plaza hands over
     W(k, box(s.half * 2, 0.1, 1.4), 0x8a837a, M(x, gy(x, z) + 0.035, z, s.yaw, -Math.atan(g), 0), false);

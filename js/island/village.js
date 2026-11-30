@@ -13,21 +13,24 @@ export const VILLAGE_ON = villageEnabledFor();
 // roads: Hill Street's gravel (colour 0xc9bfae, library layer 10). [v3] GRADED: each road has its own straight profile (knots along its
 // long axis), flat across the width, with flat landings at the junctions; the ground is cut / filled to it (villageGround).
 export const STREET_Y = 2.73;                                   // the dock plaza slab top (plazaTown STREET_Y)
-const RUM = [[-124, 11.9], [-108, 11.9], [-52, 9.6], [-35, 9.6], [-2, 10.15]];   // landings at Cutlass Lane, Powder Lane, Hill Street
+const RUM = [[-124, 11.9], [-108, 11.9], [-52, 9.6], [-35, 9.6], [-1.2, 10.15]];   // landings at Cutlass Lane, Powder Lane, Hill Street (east knot is the join; height there is warped to the Hill Street grade in roadY)
 const prof = (K, a) => { if (a <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (a <= K[i][0]) { const [a0, h0] = K[i - 1], [a1, h1] = K[i]; return h0 + (h1 - h0) * (a - a0) / (a1 - a0); } return K[K.length - 1][1]; };
+// [rum-hill-join] Hill Street rises 0.11 m/m along -lz; Rum Row was flat across its 8.6 m width, so the cobbles sat ~40 cm under the flagstone at the north kerb and ~45 cm above it at the south. The last 10 m of Rum Row twist onto the street grade (mesh = hillGrade + 0.04, same as the gravel lift).
+const hillGrade = (lz) => 3.0 + Math.max(0, -lz - 50) * 0.11;
+const rumHillJoin = (lx, lz, y) => { if (lx <= -12) return y; const t = Math.min(1, Math.max(0, (lx + 12) / 10.8)); const e = t * t * (3 - 2 * t); return y * (1 - e) + (hillGrade(lz) - 0.01) * e; };
 // [village-opt] ROOT CAUSE of the village freeze: these array-likes were not ITERABLE, so the minimap bake (islandMap.js
 // `for (const [x0, x1, z0, z1] of VILLAGE_ROADS)`) threw "is not iterable" inside main.js frame() -> drawRadar on every
 // frame once the radar baked the village rows: the render loop died (the game froze ashore). Array iteration restored.
 const R = (lx0, lx1, lz0, lz1, name, ax, K) => Object.freeze({ 0: lx0, 1: lx1, 2: lz0, 3: lz1, 4: name, lx0, lx1, lz0, lz1, name, ax, K, length: 5, [Symbol.iterator]: Array.prototype[Symbol.iterator] });
 export const VILLAGE_ROADS = Object.freeze([
-  R(-122.5, -2, -119.2, -110.6, 'RUM ROW', 'x', RUM),                       // top road, joins Hill Street through the old pet store lot
+  R(-122.5, -1.2, -119.2, -110.6, 'RUM ROW', 'x', RUM),                      // top road, meets Hill Street flagstone at lx -1.2 (gravel west edge is -1.9)
   R(-122.5, -16.4, -120.4, -119.2, 'RUM ROW', 'x', RUM),                     // north verge up to the lot 1-5 fronts (stops short of the pet store)
   R(-122.5, -110.5, -110.6, -27.4, 'CUTLASS LANE', 'z', [[-110.6, 11.9], [-27.4, STREET_Y]]),
   R(-50, -37, -110.6, -86, 'POWDER LANE', 'z', [[-110.6, 9.6], [-86, 7.0]]),  // drops from Rum Row ...
   R(-76.5, -37, -86, -75, 'POWDER LANE', 'z', [[-86, 7.0], [-75, 7.0]]),       // ... a flat landing jogging west ...
   R(-76.5, -59, -75, -27.4, 'POWDER LANE', 'z', [[-75, 7.0], [-27.4, STREET_Y]]),   // ... and down to the plaza
 ]);
-export const roadY = (r, lx, lz) => prof(r.K, r.ax === 'x' ? lx : lz);
+export const roadY = (r, lx, lz) => { const y = prof(r.K, r.ax === 'x' ? lx : lz); return (r.name === 'RUM ROW' && r.lx1 > -8) ? rumHillJoin(lx, lz, y) : y; };
 export function roadAt(lx, lz) { let best = null, bd = 1e9; for (const r of VILLAGE_ROADS) { const dx = Math.max(r.lx0 - lx, 0, lx - r.lx1), dz = Math.max(r.lz0 - lz, 0, lz - r.lz1), d = Math.hypot(dx, dz); if (d < bd) { bd = d; best = r; } } return { r: best, d: bd }; }
 export const ROAD_LABELS = Object.freeze([['RUM ROW', -70, -114.9, 0], ['CUTLASS LANE', -116.5, -70, 1], ['POWDER LANE', -67.75, -50, 1]]);
 // plaza extension (the dock plaza paving carried west under lots 21 / 22 / 23 and the two road mouths)
@@ -104,18 +107,19 @@ export function villageClear(lx, lz) {   // no trees / palms / grass tufts on th
 // into the cobbles and the body bobbed as you walked. foot.js groundAt takes max(ground, this). Alloc-free; null when paused.
 export function villageRoadY(lx, lz) {
   if (!VILLAGE_ON || lx < BB[0] || lx > BB[1] || lz < BB[2] || lz > BB[3]) return null; let y = null;
-  for (let i = 0, j = 0; i < NR; i++, j += 4) if (lx >= RT[j] && lx <= RT[j + 1] && lz >= RT[j + 2] && lz <= RT[j + 3]) { const v = profK(RK[i], RAX[i] ? lx : lz) + .05; if (y === null || v > y) y = v; }
+  for (let i = 0, j = 0; i < NR; i++, j += 4) if (lx >= RT[j] && lx <= RT[j + 1] && lz >= RT[j + 2] && lz <= RT[j + 3]) { let v = profK(RK[i], RAX[i] ? lx : lz) + .05; if (VILLAGE_ROADS[i].name === 'RUM ROW' && RT[j + 1] > -8) v = rumHillJoin(lx, lz, v - .05) + .05; if (y === null || v > y) y = v; }
   return y;
 }
 export function villageGround(lx, lz, h, plazaY = STREET_Y) {
   if (!VILLAGE_ON || lx < BB[0] - 5 || lx > BB[1] + 5 || lz < BB[2] - 5 || lz > BB[3] + 5) return h;   // fast reject: 1 compare chain off the village
   if (lx > PLAZA_EXT.lx0 - 2 && lx < PLAZA_EXT.lx1 + 2 && lz > PLAZA_EXT.lz0 - 2 && lz < PLAZA_EXT.lz1) h = Math.min(h, plazaY - .06);
   if (lx > -46.5 && lx < -33.5 && lz > -62.2 && lz < -47.6 && h > 2.68) h = 2.68;   // [v7] HQ yard + its kerb: the 4 m terrain grid no longer ramps up through the paving
-  if (lx < -2.5) { let wsum = 0, ysum = 0, hard = 1e9, hit = false;
+  if (lx < 0.5) { let wsum = 0, ysum = 0, hard = 1e9, hit = false;
     for (let i = 0, j = 0; i < NR; i++, j += 4) { const x0 = RT[j], x1 = RT[j + 1], z0 = RT[j + 2], z1 = RT[j + 3];
       const dx = lx < x0 ? x0 - lx : lx > x1 ? lx - x1 : 0, dz = lz < z0 ? z0 - lz : lz > z1 ? lz - z1 : 0; if (dx > 4 || dz > 4) continue;
       const dd = dx * dx + dz * dz; if (dd > 16) continue;
-      const cx = lx < x0 ? x0 : lx > x1 ? x1 : lx, cz = lz < z0 ? z0 : lz > z1 ? z1 : lz, y = profK(RK[i], RAX[i] ? cx : cz) - .04;
+      const cx = lx < x0 ? x0 : lx > x1 ? x1 : lx, cz = lz < z0 ? z0 : lz > z1 ? z1 : lz; let y = profK(RK[i], RAX[i] ? cx : cz) - .04;
+      if (VILLAGE_ROADS[i].name === 'RUM ROW' && x1 > -8) y = rumHillJoin(cx, cz, y + .04) - .04;
       if (dd === 0) { hit = true; if (y < hard) hard = y; continue; }
       const t = Math.sqrt(dd) / 4, w = 1 - t * t * (3 - 2 * t); wsum += w; ysum += y * w; }
     if (hit) h = hard; else if (wsum > 0) { const w = wsum < 1 ? wsum : 1; h = h * (1 - w) + (ysum / wsum) * w; } }

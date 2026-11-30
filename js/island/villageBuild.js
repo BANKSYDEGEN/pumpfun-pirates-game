@@ -142,6 +142,7 @@ export function buildVillage(h, { camRoom, Y0, C, sign }) {
     for (const side of [0, 1]) for (let a = L0; a < L1 - .3; a += step) { const a1 = Math.min(L1, a + step), am = (a + a1) / 2;
       const e = along ? (side ? r.lz1 - .15 : r.lz0 + .15) : (side ? r.lx1 - .15 : r.lx0 + .15), o = along ? (side ? r.lz1 + .7 : r.lz0 - .7) : (side ? r.lx1 + .7 : r.lx0 - .7);
       const lx = along ? am : e, lz = along ? e : am, ox = along ? am : o, oz = along ? o : am;
+      if (r.name === 'RUM ROW' && r.lx1 > -8 && along && am > -8) continue;   // [rum-hill-join] no village kerbs in the Rum Row / Hill Street mouth
       if (ox > -3 || VILLAGE_ROADS.some(q => q !== r && inRect(q, ox, oz)) || inRect(PLAZA_EXT, ox, oz, .5)) continue;
       if (lotsDoors.some(d => Math.hypot(d.lx - lx, d.lz - lz) < 3.4) || usaStyl.some(q => inRect(q, lx, lz, .2))) continue;
       const [x, z] = T(lx, lz), y = roadY(r, lx, lz); W(k, box(along ? a1 - a - .04 : .3, .34, along ? .3 : a1 - a - .04), QUOIN, TRIM, M(x, y + .02, z, yaw0), false);
