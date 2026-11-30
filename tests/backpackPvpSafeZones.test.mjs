@@ -100,7 +100,10 @@ test('PvP death haul split: unequipped drops; equipped / maps stay', () => {
     { item: 'map:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', qty: 1 },
   ];
   const { drop, keep } = splitHaulForDrop(items, eq);
-  assert.deepEqual(drop.map((d) => d.item).sort(), ['fish:koi', 'val:ruby', 'wpn:sword:bone:legendary'].sort());
+  assert.deepEqual(drop.map((d) => d.item).sort(), ['fish:koi', 'val:ruby'].sort()); // BANKSY 11/30: materials only
+  assert.ok(keep.some((k) => k.item === 'wpn:sword:bone:legendary'));
+  const m = splitHaulForDrop([{ item: 'par:686ea87b-1679-43ae-b7cc-04a359fb70ea', qty: 1 }, { item: 'val:musket_parts', qty: 3 }, { item: 'val:acc_scope', qty: 1 }, { item: 'val:golden_idol', qty: 1 }, { item: 'dup:hat:tricorn:rare', qty: 1 }, { item: 'isl:iron_ore', qty: 4 }, { item: 'val:idol_shard', qty: 5 }, { item: 'val:gold_bar', qty: 1 }], {});
+  assert.deepEqual(m.drop.map((d) => d.item).sort(), ['isl:iron_ore', 'val:gold_bar', 'val:idol_shard']);
   assert.ok(keep.some((k) => k.item === eq.sword));
   assert.ok(keep.some((k) => k.item === eq.musket));
   assert.ok(keep.some((k) => k.item.startsWith('map:')));

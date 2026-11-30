@@ -1,3 +1,4 @@
+import { VALUABLES } from './catalog.js';
 // [backpack-pvp] BANKSY t1693u: 16-slot backpack haul cap (stacks = 1 slot; equipped sword/musket excluded).
 // BANKSY / owner = unlimited. Kill switch: &bagcap=0.
 export const BACKPACK_CAP = 16;
@@ -150,6 +151,9 @@ export const BAG_FULL_MSG = 'Backpack full (16/16) — stash or sell items first
 export const BAG_FULL_TOAST = '🎒 Backpack full (16/16)! Stash haul at your Cottage!';
 
 /** Split inventory into soulbound equipped keep vs unequipped haul that drops on PvP death. Maps stay kept. */
+// BANKSY 11/30: death/sink drops are materials only (= pvp edge loot.ts isDeathDrop): fish, island goods, valuables
+// (metals, gems, pearls, shards, jewelry). Never pets, weapons, gun parts/attachments, cosmetic dups, maps, or the Golden Idol.
+export const isDeathDrop = (k) => /^(fish|isl):/.test(k) || (k.startsWith('val:') && k !== 'val:golden_idol' && Object.hasOwn(VALUABLES, k.slice(4)));
 export function splitHaulForDrop(items = [], equipped = {}) {
   const eqSword = equipped?.sword || null;
   const eqMusket = equipped?.musket || null;
@@ -169,7 +173,7 @@ export function splitHaulForDrop(items = [], equipped = {}) {
       keep.push({ item: key, qty: use });
       qty -= use;
     }
-    if (qty > 0) drop.push({ item: key, qty });
+    if (qty > 0) (isDeathDrop(key) ? drop : keep).push({ item: key, qty });
   }
   return { drop, keep };
 }

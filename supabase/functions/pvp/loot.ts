@@ -1,6 +1,9 @@
 // [backpack-pvp] PvP loot bags: drop unequipped haul on on-foot PvP death; claim with 16-slot backpack cap.
 // BANKSY / who.owner = unlimited slots. Migration 044. Kill switch via pvp_flags 'pvploot'.
-import { KEY_RE } from "./invCatalog.ts";
+import { KEY_RE, VALUABLES } from "./invCatalog.ts";
+// BANKSY 11/30: death/sink drops are materials only: fish, island goods (ore, crabs, spices, cane, saltpeter, rum), and
+// valuables (metals, gems, pearls, shards, jewelry). Never pets, weapons, gun parts/attachments, cosmetic dups, maps, or the Golden Idol.
+export const isDeathDrop = (k: string) => /^(fish|isl):/.test(k) || (k.startsWith("val:") && k !== "val:golden_idol" && Object.hasOwn(VALUABLES, k.slice(4)));
 import { OWNER_MAIN } from "./lib.ts";
 
 export const LOOT_ACTIONS = ["pvp_drop_haul", "pvp_claim_loot", "pvp_loot_list", "pvp_manual_drop", "pvp_loot_status"] as const;
@@ -179,7 +182,7 @@ export async function lootAction(c: Ctx, action: string, b: Record<string, unkno
         for (const r of inv) {
           let qty = r.qty | 0; const sk = skip.get(r.item) || 0;
           if (sk > 0) { const use = Math.min(sk, qty); skip.set(r.item, sk - use); qty -= use; }
-          if (qty > 0 && okKey(r.item) && !String(r.item).startsWith("par:")) drop.push({ item: r.item, qty }); // pets never drop on death (BANKSY 11/30)
+          if (qty > 0 && okKey(r.item) && isDeathDrop(String(r.item))) drop.push({ item: r.item, qty }); // materials only (BANKSY 11/30)
         }
         if (!drop.length) return c.json(200, { ok: true, bag: null, remainingInventory: inv, empty: true });
 
