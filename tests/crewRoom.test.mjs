@@ -9,12 +9,14 @@ test('wardrobe includes only owned compatible clothes plus the free uniform', ()
   const state = { owned: { gear: ['hat:tricorn', 'crewhat:crown', 'outfit:coat', 'pants:leather_breeches', 'hat:not_a_real_item', 'skin:golden'] } };
   assert.deepEqual(ownedCrewChoices(state, 'crewhat'), ['bandana', 'tricorn', 'crown']);
   assert.deepEqual(ownedCrewChoices(state, 'crewoutfit'), ['tank', 'coat']);
+  assert.deepEqual(ownedCrewChoices({ owned: { gear: ['outfit:tank'] } }, 'crewoutfit'), ['tank', 'tanktop']);
   assert.deepEqual(ownedCrewChoices(state, 'crewpants'), ['none', 'leather_breeches']);
   assert.deepEqual(ownedCrewChoices(state, 'crewboots'), ['none']);
   assert.deepEqual(ownedCrewChoices(state, 'tattoo'), []);
   for (const s of DRESS_SLOTS) assert.deepEqual(ownedCrewChoices({}, s), [CREW_DEFAULT[s]]);
   assert.equal(crewChoiceLabel('crewhat', 'bandana'), 'No hat');
-  assert.equal(crewChoiceLabel('crewoutfit', 'tank'), 'None · Underwear');
+  assert.equal(crewChoiceLabel('crewoutfit', 'tank'), 'Shirtless');
+  assert.equal(crewChoiceLabel('crewoutfit', 'tanktop'), 'Tank');
 });
 test('owner wardrobe honors existing all-owned flag; ordinary wardrobe never lists catalog-only items', () => {
   for (const s of DRESS_SLOTS) assert.deepEqual(ownedCrewChoices({ owner: true }, s), CREW_SLOTS[s]);
@@ -71,5 +73,5 @@ test('owned wrestling singlet is a full-body crew choice, preserved on save and 
  assert.match(read('js/v7mFitData.js'), /"cloth_singlet"/);
  assert.match(read('js/v7fFitData.js'), /"cloth_singlet"/);
  assert.match(read('js/crewLoadout.js'), /pants: c.crewoutfit === 'singlet' \? 'none' : c.crewpants/);
- assert.match(read('supabase/functions/pvp/lib.ts'), /crewoutfit: \["tank", "tshirt", "coat", "shirt", "suit", "singlet"\]/);
+ assert.match(read('supabase/functions/pvp/lib.ts'), /crewoutfit: \["tank", "tshirt", "coat", "shirt", "suit", "singlet", "tanktop"\]/);
 });

@@ -13,7 +13,7 @@ test('new / legacy-default crew start in underwear and no hat, with unchanged sa
   }
   assert.equal(CREW_DEFAULT.crewoutfit, 'tank'); // existing server-free ID is a compatibility alias, not a new grant
   assert.equal(crewToWire(CREW_DEFAULT), '');
-  assert.equal(crewChoiceLabel('crewoutfit', 'tank'), 'None · Underwear');
+  assert.equal(crewChoiceLabel('crewoutfit', 'tank'), 'Shirtless');
   assert.equal(crewChoiceLabel('crewpants', 'none'), 'None · Underwear');
   assert.equal(crewGear({ crewoutfit: 'coat', crewpants: 'classic_pants' }).outfit, 'coat');
 });

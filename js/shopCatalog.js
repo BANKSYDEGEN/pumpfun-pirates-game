@@ -177,13 +177,15 @@ export function dressChipsFor(slots) {
   return chips;
 }
 export const dressGroupForSlot = (slot) => DRESS_CHIP_GROUPS.find((g) => g.slots.includes(slot)) || null;
-const CREW_FROM = { crewhat: ['bandana', 'tricorn', 'bicorne', 'crown', 'crown_imperial', 'helmet_hq'], crewoutfit: ['tank', 'tshirt', 'coat', 'shirt', 'suit'], crewbeard: ['none', 'beard_moustache', 'beard_forked', 'beard_black'], crewface: ['none', 'facepaint_retardio'], crewcape: ['none', 'cape_tattered', 'cape_captain', 'cape_royal'], crewboots: ['none', 'boots_buckle', 'boots_cavalier', 'boots_gold', 'boots_classic', 'sandals', 'shoes_buckle', 'boots_sea'], crewpants: ['none', 'classic_pants', 'canvas_pants', 'sailor_trousers', 'leather_breeches'], creweyes: ['plain', 'eyepatch', 'sunglasses', 'laser'] };
+const CREW_FROM = { crewhat: ['bandana', 'tricorn', 'bicorne', 'crown', 'crown_imperial', 'helmet_hq'], crewoutfit: ['tank', 'tshirt', 'coat', 'shirt', 'suit', 'tanktop'], crewbeard: ['none', 'beard_moustache', 'beard_forked', 'beard_black'], crewface: ['none', 'facepaint_retardio'], crewcape: ['none', 'cape_tattered', 'cape_captain', 'cape_royal'], crewboots: ['none', 'boots_buckle', 'boots_cavalier', 'boots_gold', 'boots_classic', 'sandals', 'shoes_buckle', 'boots_sea'], crewpants: ['none', 'classic_pants', 'canvas_pants', 'sailor_trousers', 'leather_breeches'], creweyes: ['plain', 'eyepatch', 'sunglasses', 'laser'] };
 const CREW_FREE = { crewhat: 'bandana', crewoutfit: 'tank', crewbeard: 'none', crewface: 'none', crewcape: 'none', crewboots: 'none', crewpants: 'none', creweyes: 'plain' };
 export const CREW_BASE_OF = { crewhat: 'hat', crewoutfit: 'outfit', crewbeard: 'beard', crewface: 'face', crewcape: 'cape', crewboots: 'boots', crewpants: 'pants', creweyes: 'eyes' };
+const CREW_VIEW_ID = { tanktop: 'tank' };   // crewoutfit tanktop draws + is owned as the player TANK (free 'tank' stays shirtless)
 export const CREW_ITEMS = Object.entries(CREW_FROM).flatMap(([slot, ids]) => ids.map((id) => {
-  const base = CREW_BASE_OF[slot], p = GEAR_ITEMS.find((g) => g.slot === base && g.id === id);
+  const base = CREW_BASE_OF[slot], view = CREW_VIEW_ID[id] || id, p = GEAR_ITEMS.find((g) => g.slot === base && g.id === view);
   const free = CREW_FREE[slot] === id;
-  return { slot, id, base, crew: true, label: slot === 'crewoutfit' && free || slot === 'crewpants' && free ? 'NONE · UNDERWEAR' : slot === 'crewhat' && free ? 'NO HAT' : slot === 'creweyes' && free ? 'NO EYEWEAR' : (free && (slot === 'crewhat' || slot === 'crewoutfit') ? 'CREW ' : '') + p.label, maleOnly: p.maleOnly, price: free ? 0 : p.price, glb: p.glb, tint: p.tint, free: free || undefined };
+  const label = slot === 'crewoutfit' && free ? 'SHIRTLESS' : slot === 'crewpants' && free ? 'NONE · UNDERWEAR' : slot === 'crewhat' && free ? 'NO HAT' : slot === 'creweyes' && free ? 'NO EYEWEAR' : (free && (slot === 'crewhat' || slot === 'crewoutfit') ? 'CREW ' : '') + p.label;
+  return { slot, id, base, crew: true, label, maleOnly: p.maleOnly, price: free ? 0 : p.price, glb: p.glb, tint: p.tint, free: free || undefined, ...(view !== id ? { view } : {}) };
 }));
 // ---------- [Timothy] WEAPON STORE: cosmetic SWORDS for the SWORD PIT (js/onfoot/battle.js; models js/onfoot/swords.js). BANKSY's
 // prices + goals (Nov 3). The RUSTY CUTLASS is free (every pirate's default, GEAR_SLOTS.sword[0]). Cosmetic only: every blade does the

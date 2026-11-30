@@ -56,7 +56,7 @@ test('PIRATE SHIRT stays a crew outfit; singlet is not silently added to the Cre
   assert.ok(CREW_SLOTS.crewoutfit.includes('singlet'), 'CREW_SLOTS already lists singlet');
   assert.ok(!CREW_ITEMS.some((i) => i.id === 'singlet'), 'CREW_FROM / CREW_ITEMS still omit singlet');
   const shop = read('js/islandShop.js');
-  assert.match(shop, /owned\.gear\.includes\(`\$\{x\.it\.base\}:\$\{x\.it\.id\}`\)/);
+  assert.match(shop, /crewWearAllowed\(state\.owned\.gear, x\.it\.slot, x\.it\.id, state\.owner\)/);
   assert.match(shop, /dressChipsFor/);
 });
 

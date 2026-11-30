@@ -1,5 +1,5 @@
 // DOM-only hull dressing. All assignments use the existing server-owned gear/save path.
-import { CREW_SLOTS, CREW_BASE, CREW_DEFAULT } from './crewLoadout.js';
+import { CREW_SLOTS, CREW_BASE, CREW_DEFAULT, crewWearAllowed } from './crewLoadout.js';
 
 const SLOT_NAMES = { crewhat: 'Hat', crewoutfit: 'Shirt', crewpants: 'Pants', crewboots: 'Shoes', crewcape: 'Cape', crewbeard: 'Beard', crewface: 'Face paint', creweyes: 'Eyewear' };
 export const DRESS_SLOTS = ['crewhat', 'crewoutfit', 'crewpants', 'crewboots', 'crewcape', 'crewbeard', 'crewface', 'creweyes'];
@@ -7,12 +7,14 @@ export function ownedCrewChoices(state, slot) {
   const ids = CREW_SLOTS[slot]; if (!ids) return [];
   const owned = new Set(state?.owned?.gear || []);
   // The first value is the server's free uniform / empty slot. No purchases, copies or inventory removals.
-  return ids.filter((id, i) => i === 0 || state?.owner === true || owned.has(`${slot}:${id}`) || owned.has(`${CREW_BASE[slot]}:${id}`));
+  return ids.filter((id, i) => i === 0 || state?.owner === true || crewWearAllowed([...owned], slot, id, state?.owner === true));
 }
 export function crewChoiceLabel(slot, id) {
   if (slot === 'crewhat' && id === CREW_DEFAULT.crewhat) return 'No hat'; // legacy save ID stays bandana
-  if ((slot === 'crewoutfit' && id === CREW_DEFAULT.crewoutfit) || (slot === 'crewpants' && id === 'none')) return 'None · Underwear';
+  if (slot === 'crewoutfit' && id === CREW_DEFAULT.crewoutfit) return 'Shirtless';
+  if (slot === 'crewpants' && id === 'none') return 'None · Underwear';
   if (id === 'none' || (slot === 'creweyes' && id === 'plain')) return 'None';
+  if (id === 'tanktop') return 'Tank';
   return id.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 }
 const CSS = `

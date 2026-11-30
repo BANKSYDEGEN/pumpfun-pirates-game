@@ -10,7 +10,7 @@ import { parrotPreviewEl, isFlyingParrot, releaseParrotPreviews } from './parrot
 //                          and the SERVER decides every purchase (price, goal, gold, owned): see shop/PLAN.md.
 // Events: 'pfp-shop' { open: true|false, vendor } on window. Off on the crypto-free portal builds (itch.io / Newgrounds).
 import { gearStoreForSlot, SKIN_ITEMS, GEAR_ITEMS, GEAR_SLOTS, VENDORS, STORE_HIDDEN, CAPTAIN_DEFAULTS, HAT_SWATCHES, gearKey, goalProgress, fmtGoal, fmtGold, liveGoal, CREW_ITEMS, CREW_SLOT_LABELS, PET_RARITY, WEAPON_ITEMS, SWORD_FREE, MUSKET_FREE, sortByPrice, sortShipSkins, dressChipsFor, ACCESSORY_SUBCHIP_LABELS } from './shopCatalog.js';
-import { CREW_LOOK, CREW_DEFAULT, setCrewLoadout, getCrewLoadout, crewGear } from './crewLoadout.js'; // [Timothy] CREW SHOP: the crew's own loadout (gear.crewhat / gear.crewoutfit)
+import { CREW_LOOK, CREW_DEFAULT, setCrewLoadout, getCrewLoadout, crewGear, crewWearAllowed, crewVisualId } from './crewLoadout.js'; // [Timothy] CREW SHOP: the crew's own loadout (gear.crewhat / gear.crewoutfit)
 import { goalStats, onGoalStats, goalCardHtml, goalRowsHtml } from './shopGoals.js'; // [Timothy] goal progress (cards, detail, profile)
 import { ON_PORTAL } from './config.js';
 import { gearThumbEl, gearLive, releaseGearPreviews } from './gearThumbs.js'; // [Timothy] real 3D card art (the v4 pirate wearing the item)
@@ -67,7 +67,11 @@ export function mockProvider(seed = {}) {
     },
     async equip(kind, id) {
       if (kind === 'skin') { if (st.owner || st.owned.skins.includes(id)) st.equipped.skin = id; }
-      else if (st.owner || st.owned.gear.includes(id) || find(kind, id)?.price === 0) { const [slot, gid] = id.split(':'); st.equipped.gear[slot] = gid; }
+      else {
+        const it = find(kind, id), [slot, gid] = id.split(':');
+        const ok = st.owner || st.owned.gear.includes(id) || it?.price === 0 || (it?.crew && crewWearAllowed(st.owned.gear, slot, gid, st.owner));
+        if (ok) st.equipped.gear[slot] = gid;
+      }
       return clone();
     },
   };
@@ -124,10 +128,10 @@ const thumbOpts = () => { const g = getLocalGear(); return { skin: state?.equipp
 // [Timothy] CREW SHOP items draw with the player item of the same id (it.base) on a CREW MEMBER (CREW_LOOK), hat in its own colour
 // a crew HAT is shown over the underwear uniform, crew CLOTHES on the bareheaded uniform (a crew member in the default uniform)
 const optsFor = (it) => it.crew ? { ...thumbOpts(), ...CREW_LOOK, hatColor: it.slot === 'crewhat' && it.tint?.hatColor ? state?.equipped?.gear?.crewhatColor | 0 : 0, eyeColor: 0, capeColor: state?.equipped?.gear?.crewcapeColor | 0, pantsColor: state?.equipped?.gear?.crewpantsColor | 0, bootsColor: state?.equipped?.gear?.crewbootsColor | 0,   // [Raul gear colours] crew hats in the crew's hat colour
-  lod: 'lo', wear: { outfit: 'shirtless', hat: 'none', pants: 'none' }, png: it.slot === 'crewhat' && it.id === 'none' ? 'hat_none' : it.slot === 'crewoutfit' && it.id === 'shirtless' ? 'outfit_shirtless' : `${it.slot}_${it.id}` } : it.maleOnly ? { ...thumbOpts(), body: 0 } : thumbOpts();   // [Raul shop2 fixes] beards: shown on a male pirate (female bodies don't draw them)
+  lod: 'lo', wear: { outfit: 'shirtless', hat: 'none', pants: 'none' }, png: it.slot === 'crewhat' && it.id === 'none' ? 'hat_none' : it.slot === 'crewoutfit' && it.id === 'shirtless' ? 'outfit_shirtless' : it.slot === 'crewoutfit' && it.id === 'tank' ? 'outfit_tank' : `${it.slot}_${it.id}` } : it.maleOnly ? { ...thumbOpts(), body: 0 } : thumbOpts();   // [Raul shop2 fixes] beards: shown on a male pirate (female bodies don't draw them)
 function gearThumb(it, live = false, extra = null) {
   if (it.crew && it.slot === 'crewhat' && it.id === CREW_DEFAULT.crewhat) it = { ...it, id: 'none' };
-  if (it.crew && it.slot === 'crewoutfit' && it.id === CREW_DEFAULT.crewoutfit) it = { ...it, id: 'shirtless' }; // legacy free uniform id renders bareheaded
+  if (it.crew && it.slot === 'crewoutfit') it = { ...it, id: it.view || crewVisualId(it.slot, it.id) }; // free 'tank' = shirtless; tanktop = the real tank
 
   if (it.slot === 'parrot' && isFlyingParrot(it.id)) return parrotPreviewEl(it.id);
   if (it.weapon) { // [Timothy] WEAPON STORE: a pre-rendered v5 pirate holding the weapon (tools/battle/weapon_thumbs.py, local three.js render)
@@ -167,7 +171,7 @@ function statusOf(x) {
   if (x.it.slot === 'parrot' && x.it.id === 'parrot_green' && view.tab !== 'wardrobe') return { k: state.owner || state.gold >= x.it.price ? 'buy' : 'poor', owned: false, g: null };
   // [prestige] a prestige grant (GOLDEN P1 / DIAMOND P2) is owned once that prestige is reached; other price-0 items are always free
   const owned = state.owner || (x.it.price === 0 && (x.it.grant !== 'prestige' || !!g?.done)) || (x.kind === 'skin' ? state.owned.skins : state.owned.gear).includes(x.key)
-    || (x.it.crew && x.it.base && VENDORS.crew.dress && state.owned.gear.includes(`${x.it.base}:${x.it.id}`));   // [v6-store-clothes] CREW ROOM: own it = your crew can wear it
+    || (x.it.crew && x.it.base && VENDORS.crew.dress && crewWearAllowed(state.owned.gear, x.it.slot, x.it.id, state.owner));   // [v6-store-clothes] CREW ROOM: own it (or the player item it reuses, e.g. tanktop <- outfit:tank) = your crew can wear it
   const eq = x.kind === 'skin' ? state.equipped.skin === x.key : eqGear(x.it.slot) === x.it.id;
   if (x.it.soon && !state.owner) return { k: 'soon', owned: false, g: null }; // [v102] not on sale yet: never sold, never equipped ([Timothy] the owner owns + equips everything)
   if (eq) return { k: 'equipped', owned, g }; if (owned) return { k: 'owned', owned, g };
