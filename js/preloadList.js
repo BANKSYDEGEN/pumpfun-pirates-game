@@ -92,6 +92,7 @@ export const HARBOR_MODULES = [
   "js/island/safeZones.js",
   "js/island/shardSpawns.js",
   "js/island/shipStore.js",
+  "js/island/shopKeepers.js",
   "js/island/townkit.js",
   "js/island/village.js",
   "js/island/villageBuild.js",

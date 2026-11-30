@@ -7,6 +7,7 @@
 // &shopsglb=0 = the procedural blockout shells (also the fallback if the GLB fails to load).
 import * as THREE from 'three';
 import { addMaleShopDisplays } from './plazaMannequins.js';
+import { addShopKeepers } from './shopKeepers.js';   // [shop-npcs] V7 keepers behind the Clothes + Accessories counters
 import { clothesSurface, clothesLookSetup, shipSurface, shipLookSetup } from './clothesLook.js';   // [clothes-aaa] the walk-in clothes shop's painted light
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -134,6 +135,8 @@ export function buildPlazaShops() {
     const look = id === 'shop_clothes' ? clothesSurface : null;   // [clothes-aaa] the blank forms + their garments share the room's light
     if (id === 'ship_store') shipLookSetup(lod);   // [ship-aaa] its keepers ride in SHIP_STORE_PLACES (below)
     else { addMaleShopDisplays(lod, id, SHOPS_KIT.low, look); if (look) clothesLookSetup(lod); }
+    // [shop-npcs] building frame (front wall z +6, back wall z -12, counters at Blender y 9.2 = z -9.2): one keeper behind each area's counter
+    if (id === 'shop_clothes') addShopKeepers(lod, [{ x: -5, y: 0, z: -10.6, yaw: 0 }, { x: 5, y: 0, z: -10.6, yaw: 0 }], SHOPS_KIT.low, 'outfit_store_keepers');
     root.add(lod); }
   if (DOCKS_KIT) { const dd = DOCKS_KIT.low ? [0] : [0, 70];
     for (const { i, m } of DOCK_PLACES) { const c = DOCKS_KIT.chunks[i], lod = new THREE.LOD(); lod.name = 'plaza_' + c.name; m.decompose(lod.position, lod.quaternion, lod.scale);

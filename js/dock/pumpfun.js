@@ -37,7 +37,7 @@ export function createPumpfun({world,layout,camera,canvas,low=false}) {
   const [{createFlightParrot},{PirateGLB},{applyGear}]=await Promise.all([import('../parrotFlight.js'),import('../pirateGLB.js'),import('../pirateGear.js')]);
   const f=await import('../parrotFlight.js');
   for(const id of (low?['parrot_green']:['parrot_green','parrot_red'])){const bird=await createFlightParrot(id);bird.scale.setScalar(.48);bird.userData.shopAnimate=f.animateParrot;root.add(bird);birds.push(bird);}
-  if(low){petReady=true;return;}keeper=await PirateGLB.create({lod:'lo'});await applyGear(keeper,{outfit:'shirt',hat:'none',pants:'classic_pants',boots:'boots_classic'});
+  if(low){const{addShopKeepers}=await import('../island/shopKeepers.js');addShopKeepers(root,[{x:PET_SHOP.keeper.lx,y:petFloor(PET_SHOP.keeper.lz),z:PET_SHOP.keeper.lz,yaw:Math.PI/2}],true,'pet_store_keeper_low');petReady=true;return;} // [shop-npcs] LOW / phones: an idle V7 keeper too (LOD + no shadows)keeper=await PirateGLB.create({lod:'lo'});await applyGear(keeper,{outfit:'shirt',hat:'none',pants:'classic_pants',boots:'boots_classic'});
   keeper.root.position.set(PET_SHOP.keeper.lx,petFloor(PET_SHOP.keeper.lz),PET_SHOP.keeper.lz);keeper.root.rotation.y=Math.PI/2;keeper.root.scale.setScalar(1.1);keeper.mixer.setTime(.35);root.add(keeper.root);petReady=true;
  })().catch(e=>{console.warn('[pet store] load unavailable',e.message);petReady=true;}).finally(()=>{petLoad=null;});}
  function createPanel(){if(panel)return;panel=document.createElement('section');panel.id='pumpfun-panel';panel.className='gp-modal hidden';panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','PUMPFUN PIRATES token boards');document.body.append(panel);
