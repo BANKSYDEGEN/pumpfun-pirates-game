@@ -33,7 +33,7 @@ const CSS = `#usa250-ui{position:fixed;inset:0;z-index:9000;display:flex;align-i
 #usa250-ui .u-nav{display:flex;gap:8px;padding:10px 14px;border-top:1px solid rgba(238,176,105,.35)}
 #usa250-ui .u-nav .u-next{flex:1;background:${BRAND.gold};color:${BRAND.navyD}}
 #usa250-ui .u-fine{font-size:11.5px;color:#aab4cf;padding:0 16px 10px;line-height:1.35}
-#usa250-ui canvas{width:100%;max-width:560px;display:block;margin:0 auto;border-radius:8px}
+#usa250-ui canvas{width:auto;height:auto;max-width:min(560px,100%);max-height:max(180px,calc(92vh - 390px));display:block;margin:0 auto;border-radius:8px}
 #usa250-ui .u-ca{display:flex;gap:8px;align-items:center;margin:10px 0;flex-wrap:wrap}
 #usa250-ui .u-ca code{flex:1 1 260px;font:bold 13px monospace;background:#0006;border:1px solid ${BRAND.goldD};border-radius:6px;padding:9px;word-break:break-all;user-select:all}
 #usa250-ui .u-note{font-size:13.5px;color:#d9def0;margin:6px 0;line-height:1.4}
