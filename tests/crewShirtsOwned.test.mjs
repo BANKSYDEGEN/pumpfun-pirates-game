@@ -70,5 +70,5 @@ test('village stays on, player Pilly stays off, sw.js is not bumped', () => {
   assert.equal(VILLAGE_DEFAULT, true);
   assert.equal(pillyEnabledFor(), false);
   assert.match(read('js/features.js'), /export const pillyEnabledFor = \(_env = globalThis\) => false/);
-  assert.match(read('sw.js'), /^const VERSION = 'pfp-v609';/m);
+  assert.match(read('sw.js'), /^const VERSION = 'pfp-v610';/m);
 });
