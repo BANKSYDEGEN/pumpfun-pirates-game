@@ -69,5 +69,5 @@ test('catalog data labels and non-gear tabs are unchanged; village stays on; no 
   assert.deepEqual(VENDORS.pets.tabs, ['gear']);
   assert.deepEqual(VENDORS.swords.tabs, ['swords']);
   assert.equal(VILLAGE_DEFAULT, true);
-  assert.match(read('sw.js'), /const VERSION = 'pfp-v607'/);
+  assert.match(read('sw.js'), /const VERSION = 'pfp-v608'/);
 });

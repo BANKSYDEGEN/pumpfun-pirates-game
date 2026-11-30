@@ -38,5 +38,5 @@ test('island shop and hull picker use sortShipSkins; Waves shop.js and server SH
   assert.doesNotMatch(read('js/shop.js'), /sortShipSkins/);
   assert.doesNotMatch(read('supabase/functions/pvp/lib.ts'), /sortShipSkins/);
   assert.equal(VILLAGE_DEFAULT, true);
-  assert.match(read('sw.js'), /const VERSION = 'pfp-v607'/);
+  assert.match(read('sw.js'), /const VERSION = 'pfp-v608'/);
 });
