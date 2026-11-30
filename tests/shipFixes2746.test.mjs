@@ -32,12 +32,12 @@ test('speed: hull-contact clamp no longer cuts a fast upgraded ship (was 22 m/s 
   assert.match(R('js/shipCollide.js'), /clamp\(a\.speed, -5, SHIP_SPEED_CAP\)/);
 });
 
-test('booty: regular harbor sink +50% (37 -> 56 at L 20), Commodore unchanged, upgrade prices unchanged', () => {
-  assert.equal(HARBOR_PAY_MUL, 3);
-  assert.deepEqual([0, 10, 20, 30, 44].map(harborGold), [15, 36, 56, 77, 105]);
-  const oldGold = (L) => Math.round(5 * 2 * (1 + 0.137 * L));
-  assert.equal(oldGold(20), 37);
-  for (const L of [0, 10, 20, 44]) assert.ok(Math.abs(harborGold(L) * HARBOR_BOSS.pay - oldGold(L) * 12) <= 8, `boss L${L}`);
+test('booty: regular harbor sink 15 -> 50 at L 0, Commodore unchanged, upgrade prices unchanged', () => {
+  assert.equal(HARBOR_PAY_MUL, 10);
+  assert.deepEqual([0, 10, 20, 30, 44].map(harborGold), [50, 119, 187, 256, 351]);
+  const prevGold = (L) => Math.round(5 * 3 * (1 + 0.137 * L));
+  assert.deepEqual([0, 10, 20, 30, 44].map(prevGold), [15, 36, 56, 77, 105]);
+  for (const L of [0, 10, 20, 30, 44]) assert.ok(Math.abs(harborGold(L) * HARBOR_BOSS.pay - prevGold(L) * 8) <= 8, `boss L${L}`);
   assert.deepEqual([0, 1, 2, 3, 4, 5].map(pvpTierCost), [75, 540, 930, 1500, 2360, 3750]);
   // the harbor HUD 'pay N Booty' shows what a sink in this copy really drops (scaleAi uses copyLevel)
   const p = R('js/pvp.js');
