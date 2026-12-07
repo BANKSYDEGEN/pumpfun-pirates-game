@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CHAPTERS, MISSIONS, STEP_TYPES, nextMission, currentStep, advance, chapterLog, hintReady, HINT_AFTER_S, BANNED_WORDS, storyText } from '../js/dock/chapters.js';
+import { NPCS, stepOk, firstStep, CHAPTERS, MISSIONS, STEP_TYPES, nextMission, currentStep, advance, chapterLog, hintReady, HINT_AFTER_S, BANNED_WORDS, storyText } from '../js/dock/chapters.js';
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
 test('chapter 1: 6 missions, every step a known type with a clue (no plain go-here), ends on a hook into chapter 2', () => {
@@ -17,9 +17,9 @@ test('chapter 1: 6 missions, every step a known type with a clue (no plain go-he
   assert.ok(new Set(MISSIONS.map(m => m.id)).size === MISSIONS.length, 'unique mission ids');
 });
 test('episodic: future chapters are data with soon: true and show as Coming soon in the log, never playable', () => {
-  const soon = CHAPTERS.filter(c => c.soon); assert.ok(soon.length >= 2);
-  assert.ok(MISSIONS.every(m => m.chapter === 'ch1' || m.chapter === 'ch2'));
-  const log = chapterLog({ done: [] }); assert.equal(log[0].state, 'next'); assert.equal(log[1].state, 'next'); for (const c of log.slice(2)) assert.equal(c.state, 'soon');
+  const soon = CHAPTERS.filter(c => c.soon); assert.ok(soon.length >= 1);
+  assert.ok(MISSIONS.every(m => CHAPTERS.find(c => c.id === m.chapter && !c.soon)));
+  const log = chapterLog({ done: [] }); assert.equal(log[0].state, 'next'); assert.equal(log[1].state, 'next'); for (const c of log.filter(c => CHAPTERS.find(x => x.id === c.id).soon)) assert.equal(c.state, 'soon');
   const all = chapterLog({ done: MISSIONS.map(m => m.id) }); assert.equal(all[0].state, 'done'); assert.equal(nextMission({ done: MISSIONS.map(m => m.id) }), null);
 });
 test('progress rules: start -> steps -> mission done -> next mission; the last mission closes the chapter', () => {
@@ -56,7 +56,7 @@ test('hooks: casino wager, treasure counter sale, KO drop; dock passes pvp + LOW
 test('pilly raiders: every raider, lazy import only, sword socket on arm_R, LOW = static liteLow + sword, never preloaded', () => {
   const E = read('js/island/moneyMakers/enemies.js');
   assert.match(E, /import\('\.\.\/\.\.\/crewAiPilly\.js'\)/); assert.ok(!/^import[^\n]*crewAiPilly/m.test(E), 'no static import (Nov 8 crash)');
-  assert.match(E, /kind === 'raider' && PILLY_RAIDERS/);
+  assert.match(E, /\(kind === 'raider' \|\| kind === 'captain'\) && PILLY_RAIDERS/);
   const P = read('js/crewAiPilly.js'); assert.match(P, /export async function makePillyRaider/); assert.match(P, /o\.name === 'arm_R'/); assert.match(P, /T\.liteLow/);
   assert.ok(!/crewAiPilly|pet_pilly/.test(read('js/preloadList.js')), 'never in the preload list');
   assert.ok(!/crewAiPilly/.test(read('js/onfoot/pilly.js')), 'the player Pilly companion untouched');
@@ -84,4 +84,34 @@ test('chapter 2 hooks: pvp.js only reports (no gold made, AI untouched); the Com
   const bw = P.slice(P.indexOf('function blackwakeFlag'), P.indexOf('function islandPatrolInit')); assert.ok(bw.length > 50); assert.ok(!/gold|hp\s*=|dmg|speed/.test(bw.replace(/'[^']*'/g, '')), 'looks only');
   for (const ev of ['pfp-ship-sunk', 'pfp-sea-gold', 'pfp-ship-lost']) assert.ok(S.includes(`addEventListener('${ev}'`), ev);
   const hooks = S.slice(S.indexOf("addEventListener('pfp-ship-sunk'"), S.indexOf('// ---------------- the script')); assert.ok(!/gold\s*\+=|game\.gold|serverGold/.test(hooks), 'no gold from the hooks');
+});
+
+// [ch3+] every playable chapter: 4-6 missions, known steps, clues, anchors that exist in the game, hooks wired, no gold from mini-games
+const KNOWN_POIS = ['gate', 'bridge', 'gallows', 'falls', 'skullpeak', 'cove', 'lighthouse', 'sandbar_lh'];
+const SRC = ['js/island/areas/jungle.js', 'js/island/areas/lagoon.js', 'js/island/foot.js', 'js/island/areas/invShops.js', 'js/dock/layout.js', 'js/island/casino.js', 'js/island/casinoData.js', 'js/inventory/shopSpots.js', 'js/island/digSpots.js'].map(p => { try { return read(p); } catch { return ''; } }).join('\n');
+test('every playable chapter: 4-6 missions, clue-led steps, anchors that exist, chapters unlock in order', () => {
+  const play = CHAPTERS.filter(c => !c.soon); assert.ok(play.length >= 3);
+  for (const c of play) { assert.ok(c.missions.length >= 4 && c.missions.length <= 6, c.id); assert.ok(c.end?.quote && c.end?.banner, c.id + ' ends on a hook');
+    for (const m of c.missions) { assert.match(m.id, /^[a-z0-9_]{2,40}$/); assert.ok(m.giver && (NPCS[m.giver] || ['redcoat', 'ned', 'goldie'].includes(m.giver)), m.id + ' giver');
+      for (const s of m.steps) { assert.ok(STEP_TYPES.includes(s.type), m.id + ' ' + s.type); assert.ok(s.clue?.text?.length > 20, m.id + ' clue'); assert.ok(s.obj, m.id + ' obj');
+        assert.ok(!/^(go to|walk to|head to|sail to)/i.test(s.obj.replace(/<[^>]+>/g, '')), s.obj);
+        const ats = [s.at, ...(s.parts || []).map(p => p.at)].filter(a => typeof a === 'string');
+        for (const a of ats) { if (a.startsWith('poi:')) assert.ok(KNOWN_POIS.includes(a.slice(4)), a); else { const root = a.replace(/[\^$]/g, '').replace(/_\d+$/, '_'); assert.ok(SRC.includes(root), m.id + ' anchor ' + a); } }
+        if (['event', 'choice', 'sink', 'seagold', 'boss'].includes(s.type) || (s.type === 'game' && !s.at)) assert.ok(s.tip || s.type === 'choice' || s.type === 'game', m.id + ' needs a tip (no map pin)');
+        if (s.type === 'game') assert.ok(['lockpick', 'rope', 'cannon', 'cipher', 'cups', 'dice', 'reel', 'canoe', 'hotcold'].includes(s.game), s.game);
+        if (s.type === 'use' && s.npc) assert.ok(NPCS[s.npc], s.npc); } } }
+  // in order: the first mission of each chapter only comes after every mission before it
+  for (let i = 1; i < play.length; i++) { const before = play.slice(0, i).flatMap(c => c.missions.map(m => m.id));
+    assert.equal(nextMission({ done: before.slice(0, -1) }).id, before.at(-1)); assert.equal(nextMission({ done: before }).id, play[i].missions[0].id); }
+});
+test('branches: when-steps are skipped unless the flag matches', () => {
+  assert.equal(stepOk({ when: 'path=sea' }, { flags: { path: 'sea' } }), true); assert.equal(stepOk({ when: 'path=sea' }, { flags: { path: 'land' } }), false); assert.equal(stepOk({}, {}), true);
+  const m = { steps: [{ type: 'choice' }, { type: 'talk', when: 'a=1' }, { type: 'talk', when: 'a=2' }, { type: 'talk' }] };
+  assert.equal(firstStep(m, { flags: { a: '2' } }, 1), 2); assert.equal(firstStep(m, { flags: { a: '1' } }, 2), 3);
+});
+test('mini-games: lazy, pay nothing, skippable after 3 fails, pad + touch + keys', () => {
+  const G = read('js/dock/miniGames.js'), S = read('js/dock/storyMissions.js');
+  assert.ok(!/gold|booty|serverGold|isl_/i.test(G.replace(/\/\/.*$/gm, '')), 'no gold in mini-games'); assert.match(G, /MAX_FAILS = 3/); assert.match(G, /getGamepads/); assert.match(G, /pointerdown/); assert.match(G, /keydown/);
+  assert.match(S, /import\('\.\/miniGames\.js'\)/); assert.ok(!/^import .*miniGames/m.test(S), 'lazy only');
+  const SW = read('sw.js'); assert.ok(!/miniGames/.test(SW.split('\n').filter(l => !l.startsWith('//') && !/VERSION/.test(l)).join('\n')), 'not precached');
 });

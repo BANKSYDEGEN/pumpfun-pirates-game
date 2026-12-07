@@ -29,6 +29,13 @@ if (view === 'ch2card') { story._dev.st.ch.done = CH1.slice(); story._dev.openCa
 if (view === 'ch2note') { story._dev.st.ch.done = [...CH1, 'ch2_m1', 'ch2_m2']; story._dev.start('ch2_m3'); }
 if (view === 'ch2menu') { story._dev.st.ch.done = CH1.slice(); story._dev.st.ch.cur = 'ch2_m1'; story._dev.st.ch.s = 0; story._dev.st.ch.kills = 2; story._dev.stuck(); setTimeout(() => story._dev.menu(), 300); }
 if (view === 'ch2end') { story._dev.st.ch.done = [...CH1, 'ch2_m1', 'ch2_m2', 'ch2_m3', 'ch2_m4']; story._dev.st.ch.cur = 'ch2_m5'; story._dev.st.ch.s = 1; story._dev.st.ch.carry = true; story._dev.done(); }
+// [ch3+] generic views: ?view=at&m=<mission>&s=<step> (the clue card), ?view=startch&m=<mission> (its START card), ?view=endch&m=<last mission> (chapter end), ?view=mg&g=<game>&d=<diff>
+if (['at', 'startch', 'endch'].includes(view)) { const { MISSIONS } = await import('./js/dock/chapters.js'); const id = Q.get('m'), i = MISSIONS.findIndex(x => x.id === id);
+  story._dev.st.ch.done = MISSIONS.slice(0, i).map(x => x.id);
+  if (view === 'startch') story._dev.openCard(story._dev.hubCard());
+  if (view === 'at') { story._dev.start(id); story._dev.st.ch.s = +(Q.get('s') || 0); setTimeout(() => { story._dev.closeCard('x'); story._dev.clue(); }, 2600); }
+  if (view === 'endch') { story._dev.st.ch.cur = id; story._dev.st.ch.s = MISSIONS[i].steps.length - 1; story._dev.st.ch.carry = true; story._dev.done(); } }
+if (view === 'mg') { const M = await import('./js/dock/miniGames.js'); M.playMiniGame(Q.get('g'), { diff: +(Q.get('d') || 1), kicker: 'CHAPTER · MINI-GAME', answer: ['⚓', '☾', '☠'] }); }
 if (view === 'menu') { story._dev.st.ch.done = ['ch1_m1', 'ch1_m2']; story._dev.st.ch.cur = 'ch1_m3'; story._dev.stuck(); setTimeout(() => story._dev.menu(), 300); }
 if (Q.get('cam') === 'close') { cam.position.set(224.8, 1.9, 234.6); cam.lookAt(222.2, 0.9, 230.2); } else { cam.position.set(228.5, 3.6, 237); cam.lookAt(222.5, 0.9, 227.5); }
 let last = performance.now(), t = 0;

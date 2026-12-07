@@ -19,7 +19,25 @@
 // Sea steps can't route a pin to a moving ship: after HINT_AFTER_S they offer a spoken `tip` instead.
 // Every mission = 1,000 Booty from the server (pvp isl_quest, the live edge's fixed QUEST_BOOTY) + 1 idol shard (2 a day, the server's cap).
 export const HINT_AFTER_S = 90;
-export const STEP_TYPES = ['talk', 'dig', 'wager', 'deliver', 'sell', 'fight', 'search', 'sink', 'boss', 'seagold', 'cask'];
+// [ch3+] generic, data-driven steps (BANKSY 2:57 AM "Make them more intricate as go on" · "Could add mini games too"):
+//   use     { at: 'id regex', npc, say }  press E on an existing spot (an NPC, a chest, an altar). With `say` the story card answers (npc = a
+//                                       story NPC id below) and the spot's own action is skipped; without it the spot's normal action runs too
+//   event   { ev, match: { key: 'regex' }, n }  n matching window events from a game feature (fishing, stalker kills, a zipline ride, …)
+//   game    { game, diff, at }          a mini-game (js/dock/miniGames.js): at = an id regex (E on that spot), 'poi:<id>' or [x, z] (a story
+//                                       spot there), none = PLAY from the clue card. Pays nothing; 3 fails = SKIP (+1:00 on the chapter clock)
+//   choice  { flag, options: [{ label, value, say }] }  a branch: sets flags[flag] = value; later steps with when: 'flag=value' only run on that branch
+//   frags   { parts: [{ at, label, find }] }  collect every part, in any order (one story spot moves to the nearest part left)
+// any step: when: 'flag=value' (skipped unless the flag matches) · limit: seconds (too slow = the step restarts) · noKo: true (knocked down =
+// the step restarts) · at for search may also be 'poi:<id>' or an id regex. Fights may carry waves: [3, 2] + boss: { hp, name } (phases).
+export const STEP_TYPES = ['talk', 'dig', 'wager', 'deliver', 'sell', 'fight', 'search', 'sink', 'boss', 'seagold', 'cask', 'use', 'event', 'game', 'choice', 'frags'];
+// story-only NPCs (no new figure in the world: they live on existing spots, e.g. Old Mossbeard's camp, Grandpa Gill's dock). Portrait = an NFT.
+export const NPCS = {
+  mossbeard: { id: 'mossbeard', name: 'OLD MOSSBEARD', role: 'THE JUNGLE TRAILHEAD', nft: 212, at: '^jungle_mossbeard$' },
+  gill: { id: 'gill', name: 'GRANDPA GILL', role: 'THE LAGOON DOCK', nft: 57, at: '^lagoon_gill$' },
+  vane: { id: 'vane', name: 'CAPTAIN VANE', role: 'BLACKWAKE\'S CAPTAIN', nft: 13 },
+};
+export const stepOk = (s, p = {}) => { if (!s?.when) return true; const [k, v] = String(s.when).split('='); return String((p.flags || {})[k] ?? '') === v; };
+export function firstStep(m, p = {}, from = 0) { for (let i = from; i < m.steps.length; i++) if (stepOk(m.steps[i], p)) return i; return m.steps.length; }
 
 export const CHAPTERS = [
   { id: 'ch1', n: 1, title: 'THE BURIED MANIFEST', teaser: 'The Blackwake Raiders robbed Cap\'n Redcoat. They missed his manifest.',
@@ -118,8 +136,67 @@ export const CHAPTERS = [
     ],
     end: { who: 'ned', title: 'CHAPTER 2 COMPLETE',
       quote: 'Look here. This isn\'t a sea chart, it\'s a land chart. Blackwake marked trails through the <b>jungle</b>, out to the far ends of the island, and every trail ends in the same little skull. They\'re hunting something bigger than our gold. Get some sleep, matey. We follow this chart next.',
-      banner: 'CHAPTER 3 · THE JUNGLE CHART · coming soon' } },
-  { id: 'ch3', n: 3, title: 'THE JUNGLE CHART', soon: true, teaser: 'A captured chart leads to the far ends of the island.' },
+      banner: 'CHAPTER 3 · THE JUNGLE CHART · talk to Cap\'n Redcoat' } },
+  // ---- CHAPTER 3 (Dec 7 2026): the jungle. Ramp 1: multi-part missions + clues that only make sense when you put TWO hints together.
+  //      Mini-games: TIE THE KNOT (Hangman's Bridge), PICK THE LOCK (the ruin chest). ----
+  { id: 'ch3', n: 3, title: 'THE JUNGLE CHART', teaser: 'A captured chart leads to the far ends of the island.',
+    missions: [
+      { id: 'ch3_m1', title: 'THE MAN WHO DRAWS TRAILS', giver: 'ned',
+        brief: 'Blackwake\'s chart is drawn by a careful hand, but the ink stops at the edge of town. Somebody out there knows these trails better than Blackwake does. Find where their first mark is cut, then find the man who can read it.',
+        pass: 'Mossbeard\'s in. Says he walked these trails before Blackwake could spell "jungle".',
+        steps: [
+          { type: 'search', at: 'poi:gate', r: 4, label: 'SEARCH · A CARVED MARK', find: 'A SKULL CUT INTO THE POST', clue: { kind: 'riddle', title: 'TWO MARKS ON THE CHART', who: 'ned',
+            text: 'The first mark: a <b>door with no house</b>.<br>The second: <b>two roads</b> leaving it, A and B.<br>Put them together and you\'ll find where the town ends<br>and Blackwake\'s trail begins. Look for a skull in the wood.' },
+            obj: 'Find <b>Blackwake\'s first mark</b> where the town ends', tip: 'The town has a gate where the jungle trails start. Search its posts.' },
+          { type: 'use', at: '^jungle_mossbeard$', npc: 'mossbeard', say: 'A skull on the gate post, eh? That\'s Blackwake\'s trail mark. I lost four journal pages on that trail when their scouts chased me off. Find me what they wrote over my pages, and I\'ll read you their chart.',
+            clue: { kind: 'note', title: 'SCRATCHED UNDER THE SKULL', text: 'Under the skull, someone scratched a warning:<br><b>"Mind the old man with moss in his beard.<br>He camps where the trail is born, by a cold fire."</b>' },
+            obj: 'Find the old man <b>who camps where the trail is born</b>', tip: 'Follow the jungle trail from the gate. Old Mossbeard camps by the trailhead.' } ] },
+      { id: 'ch3_m2', title: 'PAGES IN THE GREEN', giver: 'mossbeard',
+        brief: 'My four pages are still out on the trail, pinned where I dropped them. Blackwake\'s scouts marked every one. Bring me three of their marks, any order, and mind the cats. The stalkers hunt anyone who lingers in the ruins.',
+        pass: 'Three marks, three numbers: 3, 1, 4. That\'s no map. That\'s a <b>lock</b>.',
+        steps: [
+          { type: 'frags', clue: { kind: 'note', title: 'MOSSBEARD\'S PAGES', who: 'mossbeard',
+            text: 'Page one hangs where the trail first climbs.<br>Page two sleeps by the toppled stone face.<br>Pages three and four are deeper, where the vines eat the walls.<br>Blackwake left a <b>number</b> scratched beside each one.' },
+            need: 3, parts: [{ at: '^jungle_page_0$', off: [1.4, 0], label: 'SEARCH · A SCRATCHED NUMBER', find: 'THE NUMBER 3' }, { at: '^jungle_page_1$', off: [1.4, 0], label: 'SEARCH · A SCRATCHED NUMBER', find: 'THE NUMBER 1' },
+              { at: '^jungle_page_2$', off: [1.4, 0], label: 'SEARCH · A SCRATCHED NUMBER', find: 'THE NUMBER 4' }, { at: '^jungle_page_3$', off: [1.4, 0], label: 'SEARCH · A SCRATCHED NUMBER', find: 'THE NUMBER 1 AGAIN' }],
+            obj: 'Find <b>Blackwake\'s marks</b> by Mossbeard\'s lost pages' },
+          { type: 'event', ev: 'pfp-pve-kill', match: { kind: '^stalker$' }, n: 2, count: 'STALKERS', clue: { kind: 'note', title: 'MOSSBEARD, SHOUTING', who: 'mossbeard',
+            text: 'Cats! The <b>stalkers</b> smelled the ink.<br>They won\'t let you walk out of the ruins with those numbers.<br>Put two of them down and they\'ll think twice.' },
+            obj: 'Drive off the <b>jungle stalkers</b>', tip: 'Stalkers prowl the temple ruins in the jungle. Your blade or musket works on them.' } ] },
+      { id: 'ch3_m3', title: 'HANGMAN\'S KNOTS', giver: 'mossbeard',
+        brief: 'Blackwake\'s chart crosses a gorge on a rope bridge, and they cut the knots behind them so nobody could follow. Find the bridge, and if your knots hold, follow the trail across.',
+        pass: 'Holds like a sailor\'s handshake. Blackwake didn\'t count on anyone who can tie a knot.',
+        steps: [
+          { type: 'search', at: 'poi:bridge', r: 5, label: 'SEARCH · CUT ROPES', find: 'FRAYED KNOTS, CUT WITH A BLADE', clue: { kind: 'riddle', title: 'MOSSBEARD\'S RHYME',
+            text: 'The ground falls away and the river roars,<br>the planks swing and the hemp sings.<br>The hangman\'s name is on it, but nobody hangs there.<br>Look where Blackwake\'s blade bit the rope.' },
+            obj: 'Find where Blackwake <b>cut the ropes</b>', tip: 'A rope bridge hangs over the gorge. Search its ends.' },
+          { type: 'game', game: 'rope', diff: 1, at: 'poi:bridge', r: 5, label: 'TIE THE KNOT', title: 'TIE THE BRIDGE KNOT', clue: { kind: 'note', title: 'MOSSBEARD\'S KNOT', who: 'mossbeard',
+            text: 'Over, under, round and through.<br>Follow the arrows like you\'re pulling the rope yourself.<br>Miss a turn and the knot slips. It\'s only rope: try again.' },
+            obj: '<b>Tie the knot</b> so the bridge holds' } ] },
+      { id: 'ch3_m4', title: 'THE LOCK AND THE LINE', giver: 'mossbeard',
+        brief: 'Three, one, four. There\'s a chest in the ruins with a lock that turns three times. Blackwake set the numbers. You set the pins. And when it\'s open, don\'t walk home. Blackwake\'s scouts leave the jungle the fast way.',
+        pass: 'Look at you, flying in like a gull with a grudge.',
+        steps: [
+          { type: 'game', game: 'lockpick', diff: 1, at: '^jungle_ruin_chest$', title: 'PICK THE RUIN CHEST', clue: { kind: 'riddle', title: 'THE THREE NUMBERS',
+            text: 'Three, one, four, the pins fall in turn.<br>The chest sits under the stone that once wore gold,<br>in the heart of the ruins, where the cats sleep.' },
+            obj: '<b>Pick the lock</b> of the chest in the heart of the ruins', tip: 'The ruin chest sits at the centre of the temple ruins, in front of the old altar stone.' },
+          { type: 'event', ev: 'pfp-zip-land', n: 1, clue: { kind: 'note', title: 'INSIDE THE CHEST',
+            text: 'No gold. Just a scrap: <b>"Scouts don\'t walk. Ride the line down from the high place, then report to Gallows."</b><br>Blackwake leaves the jungle on a <b>zipline</b>. So can you.' },
+            obj: 'Leave the way Blackwake\'s scouts do: <b>ride a zipline</b>', tip: 'Ziplines run down from the high ground. Press E at a launch platform and ride it to the end.' } ] },
+      { id: 'ch3_m5', title: 'THE LANTERN ON GALLOWS HILL', giver: 'mossbeard',
+        brief: '"Report to Gallows." Blackwake\'s scouts signal from the old ruins on the hill where pirates were hanged. Find their lantern before it\'s lit tonight.',
+        pass: 'The lantern\'s out, and the jungle\'s ours again. But that skull on the chart, matey… it\'s not a mark. It\'s a <b>mountain</b>.',
+        steps: [
+          { type: 'search', at: 'poi:gallows', r: 6, label: 'SEARCH · A SHUTTERED LANTERN', find: 'BLACKWAKE\'S SIGNAL LANTERN', clue: { kind: 'riddle', title: 'TWO HALVES OF A RHYME',
+            text: 'From the scout\'s scrap: <b>"Where the rope once did its work…"</b><br>From Mossbeard\'s memory: <b>"…and the ruins look down on the town."</b><br>Put them together. The lantern waits at the top.' },
+            obj: 'Find <b>Blackwake\'s signal lantern</b>', tip: 'Gallows Hill has old ruins on top. Search them.' },
+          { type: 'talk', who: 'redcoat', say: 'A signal lantern on Gallows Hill. They\'ve been watching my plaza from up there the whole time. Well done, matey.', clue: { kind: 'note', title: 'MOSSBEARD\'S NOTE', who: 'mossbeard',
+            text: 'Take the lantern to the captain who started all this,<br>the one in the red coat on the plaza.<br>Tell him the chart\'s skull is no mark at all.' },
+            obj: 'Bring the lantern to <b>the captain in the red coat</b>' } ] },
+    ],
+    end: { who: 'mossbeard', title: 'CHAPTER 3 COMPLETE',
+      quote: 'The skull on Blackwake\'s chart is <b>Skull Peak</b>, and under it the old <b>Golden Idol</b> sleeps on its altar. Blackwake wants it. Go and ask <b>Grandpa Gill</b> at the lagoon about the night the idol was hidden. He was there. He never talks about it sober.',
+      banner: 'CHAPTER 4 · THE GOLDEN IDOL · coming soon' } },
   { id: 'ch4', n: 4, title: 'THE GOLDEN IDOL', soon: true, teaser: 'Blackwake wants the idol too. Skull Peak decides who gets it.' },
 ];
 
@@ -132,7 +209,7 @@ export function nextMission(p = {}) { const done = new Set(p.done || []); return
 export function currentStep(p = {}) { const m = MISSIONS.find(x => x.id === p.cur); if (!m) return null; const s = m.steps[p.s | 0]; return s ? { m, s, i: p.s | 0 } : null; }
 // advance after a step completes: { p, missionDone, chapterDone }
 export function advance(p = {}) { const m = MISSIONS.find(x => x.id === p.cur); if (!m) return { p, missionDone: false, chapterDone: false };
-  const s = (p.s | 0) + 1; if (s < m.steps.length) return { p: { ...p, s }, missionDone: false, chapterDone: false };
+  const s = firstStep(m, p, (p.s | 0) + 1); if (s < m.steps.length) return { p: { ...p, s }, missionDone: false, chapterDone: false };
   const done = [...new Set([...(p.done || []), m.id])]; return { p: { ...p, done, cur: null, s: 0 }, missionDone: true, chapterDone: m.last, mission: m }; }
 export function chapterLog(p = {}) { const done = new Set(p.done || []);
   return CHAPTERS.map(c => { if (c.soon || !c.missions?.length) return { id: c.id, n: c.n, title: c.title, teaser: c.teaser, state: 'soon' };
@@ -142,4 +219,4 @@ export const hintReady = (since, now) => !!since && now - since >= HINT_AFTER_S 
 // guard: nothing crypto in the story text (BANKSY Nov 29)
 export const BANNED_WORDS = /\b(rug|rugs|rugged|rug pull\w*|wallet\w*|crypto|token\w*|memecoin\w*|pump\.fun|solana|nft)\b/i;
 export function storyText() { const out = []; for (const c of CHAPTERS) { out.push(c.title, c.teaser); if (c.end) out.push(c.end.quote, c.end.title, c.end.banner);
-  for (const m of c.missions || []) { out.push(m.title, m.brief, m.pass); for (const s of m.steps) out.push(s.obj, s.label || '', s.clue?.title || '', s.clue?.text || '', s.item || '', s.find || '', s.tip || ''); } } return out.join('\n'); }
+  for (const m of c.missions || []) { out.push(m.title, m.brief, m.pass); for (const s of m.steps) out.push(s.obj, s.label || '', s.clue?.title || '', s.clue?.text || '', s.item || '', s.find || '', s.tip || '', s.say || '', s.label || '', ...(s.options || []).flatMap(o => [o.label, o.say || '']), ...(s.parts || []).flatMap(o => [o.label || '', o.find || ''])); } } return out.join('\n'); }

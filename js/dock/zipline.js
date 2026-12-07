@@ -604,7 +604,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
       if (age < 1.1) R.v = Math.max(R.v, ZIP.vMin + (ZIP.vMax - ZIP.vMin) * Math.min(1, age / 0.85) * 0.55);
       const left = (R.dir > 0 ? 1 - R.t : R.t) * Z.L; if (left < 40) R.v = Math.max(4.5, Math.min(R.v, 4.5 + left * 0.75));
       R.t += R.dir * R.v * dt / Z.L; R.bob += dt * (4 + R.v * 0.12);
-      if ((R.dir > 0 && R.t >= 1) || (R.dir < 0 && R.t <= 0)) { R.t = R.dir > 0 ? 1 : 0; R.ph = 'lower'; R.k = 0; R.to = line.landAt(R.dir); }
+      if ((R.dir > 0 && R.t >= 1) || (R.dir < 0 && R.t <= 0)) { R.t = R.dir > 0 ? 1 : 0; R.ph = 'lower'; R.k = 0; R.to = line.landAt(R.dir); try { dispatchEvent(new CustomEvent('pfp-zip-land', { detail: { dir: R.dir } })); } catch {} } // [ch3] story hook (a ride finished)
       const p = P(R.t, v3); W.x = p.x; W.z = p.z;
       W.y = p.y - ZIP.hang + Math.sin(R.bob) * ZIP.bob * Math.min(1, R.v / 16);
     } else {
