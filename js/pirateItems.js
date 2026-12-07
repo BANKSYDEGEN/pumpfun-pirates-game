@@ -1303,51 +1303,83 @@ function crownHairlinePad(p, crown) {
   if (front.length < 8) return null;
   const rsAll = front.map((v) => v.r).sort((a, b) => a - b), rIn = rsAll[Math.min(rsAll.length - 1, Math.floor(rsAll.length * 0.08))];
   if (!(rIn < 0.5)) return null;
-  // Top of the front horizontal band (the ring, not the spikes): 78th percentile y of front gold at the band's radius.
+  // Top of the front horizontal band, not mid-band and not the point tips: 90th percentile y of front gold at the band radius.
   const ring = front.filter((v) => v.r >= rIn * 0.9), yRing = ring.map((v) => v.y).sort((a, b) => a - b);
   if (yRing.length < 8) return null;
-  const yBandTop = yRing[Math.min(yRing.length - 1, Math.floor(yRing.length * 0.78))];
+  const yBandTop = yRing[Math.min(yRing.length - 1, Math.floor(yRing.length * 0.90))];
   let zFront = -1e9;
-  for (const v of ring) { if (v.y <= yBandTop + 0.02) zFront = Math.max(zFront, v.z); }
+  for (const v of ring) { if (v.y <= yBandTop + 0.015) zFront = Math.max(zFront, v.z); }
   if (!(zFront > 0.12)) return null;
   const iHair = TINTS.indexOf('hair');
-  let hairZ = -1e9, hairR = 0, hairY = -1e9, u0 = 1, u1 = 0, v0 = 1, v1 = 0, nU = 0;
+  let hairZ = -1e9, u0 = 1, u1 = 0, v0 = 1, v1 = 0, nU = 0;
   const uvs = [];
   for (const m of p.atlasMeshes) {
     const G = m.geometry, Tt = G.attributes._tint, U = G.attributes.uv, Q = G.attributes.position; if (!Tt || !Q) continue;
     for (let i = 0; i < Tt.count; i++) {
       if (Math.round(Tt.getX(i)) !== iHair) continue;
-      const x = Q.getX(i), y = Q.getY(i), z = Q.getZ(i), r = Math.hypot(x, z);
-      if (z < 0.08 || y < yBandTop - 0.02 || y > yBandTop + 0.1 || Math.abs(x) > rIn * 0.7) continue;
+      const x = Q.getX(i), y = Q.getY(i), z = Q.getZ(i);
+      if (z < 0.08 || y < yBandTop - 0.02 || y > yBandTop + 0.12 || Math.abs(x) > rIn * 0.7) continue;
       if (Math.abs(x) < 0.055 && y >= yBandTop - 0.01) hairZ = Math.max(hairZ, z);
-      if (y >= yBandTop - 0.02 && z > 0.12) { hairR = Math.max(hairR, r); hairY = Math.max(hairY, y); }
       if (U && z > 0.12 && y >= yBandTop - 0.02) uvs.push([U.getX(i), U.getY(i)]);
     }
   }
   if (!(zFront - hairZ >= 0.025)) return null;   // front hair already reaches the band (typical for her)
-  // Keep UVs on one hair island so the patch shows strands, not a slice of the whole atlas.
   if (uvs.length) {
-    uvs.sort((a, b) => a[0] - b[0]);
-    const mid = uvs[Math.floor(uvs.length / 2)];
-    const near = uvs.filter((q) => Math.abs(q[0] - mid[0]) < 0.12 && Math.abs(q[1] - mid[1]) < 0.12);
-    const use = near.length >= 4 ? near : uvs;
-    for (const q of use) { u0 = Math.min(u0, q[0]); u1 = Math.max(u1, q[0]); v0 = Math.min(v0, q[1]); v1 = Math.max(v1, q[1]); nU++; }
+    // Tight window around the densest hair-UV cluster. A bounding box of front hair UVs
+    // crosses skin islands on the v7 tint mask, so the wedge would show forehead instead of hair.
+    let best = uvs[0], bestN = -1;
+    for (const q of uvs) {
+      let n = 0;
+      for (const p of uvs) if (Math.abs(p[0] - q[0]) < 0.02 && Math.abs(p[1] - q[1]) < 0.02) n++;
+      if (n > bestN) { bestN = n; best = q; }
+    }
+    const use = uvs.filter((q) => Math.abs(q[0] - best[0]) < 0.015 && Math.abs(q[1] - best[1]) < 0.015);
+    const pool = use.length >= 4 ? use : uvs;
+    for (const q of pool) { u0 = Math.min(u0, q[0]); u1 = Math.max(u1, q[0]); v0 = Math.min(v0, q[1]); v1 = Math.max(v1, q[1]); nU++; }
+    if (u1 - u0 > 0.03) { const m = (u0 + u1) / 2; u0 = m - 0.015; u1 = m + 0.015; }
+    if (v1 - v0 > 0.03) { const m = (v0 + v1) / 2; v0 = m - 0.015; v1 = m + 0.015; }
   }
   if (!nU) return null;
-  const rOut = rIn * 0.97, rInn = Math.max(0.12, Math.min(Math.max(hairR * 0.88, rOut - (zFront - hairZ) * 0.85), rOut - 0.03));
-  const yOut = yBandTop + 0.006, yIn = yBandTop + 0.032;
+  // Visual top of the horizontal band (bottom of the front V). Hi and lo share the same v7 male bind-space fit;
+  // a y-percentile of the decimated lo mesh shifts (~1.21 vs ~1.25) and would drop the patch onto the band.
+  const yBandVis = 1.248;
+  // Three-row patch: sits in the V just above the band and forward of the hair, slightly inflated so it wins depth against the scalp.
+  const y0 = yBandVis, y1 = yBandVis + 0.047, y2 = yBandVis + 0.092, fwd = 0.002;
+  const rows = [
+    { y: y0, r: rIn * 1.03, spread: 0.33 },
+    { y: y1, r: rIn * 1.01, spread: 0.27 },
+    { y: y2, r: rIn * 0.985, spread: 0.13 },
+  ];
   const uu0 = u0 + (u1 - u0) * 0.12, uu1 = u1 - (u1 - u0) * 0.12, vv0 = v0 + (v1 - v0) * 0.12, vv1 = v1 - (v1 - v0) * 0.12;
-  const spread = 0.7, a0 = Math.PI / 2 - spread, segs = 10, pos = [], uv = [], idx = [];
-  const vert = (x, y, z, u, v) => { pos.push(x, y, z); uv.push(u, v); };
+  const aMid = Math.PI / 2, segs = 12, nR = rows.length, pos = [], uv = [], idx = [];
+  const push = (x, y, z, u, v) => {
+    const r = Math.hypot(x, z) || 1;
+    pos.push(x + fwd * x / r, y, z + fwd * z / r); uv.push(u, v);
+  };
   for (let i = 0; i <= segs; i++) {
-    const t = i / segs, a = a0 + t * spread * 2, ca = Math.cos(a), sa = Math.sin(a);
-    const u = uu0 + (uu1 - uu0) * t, v = vv0 + (vv1 - vv0) * (0.35 + 0.3 * Math.sin(t * Math.PI));
-    vert(rInn * ca, yIn, rInn * sa, u, vv0);
-    vert(rOut * ca, yOut, rOut * sa, u, vv1);
+    const t = i / segs, u = uu0 + (uu1 - uu0) * t;
+    for (let k = nR - 1; k >= 0; k--) {
+      const a = aMid - rows[k].spread + t * rows[k].spread * 2;
+      const vv = vv0 + (vv1 - vv0) * (k / (nR - 1));
+      push(rows[k].r * Math.cos(a), rows[k].y, rows[k].r * Math.sin(a), u, vv);
+    }
   }
-  for (let i = 0; i < segs; i++) { const i0 = i * 2, i1 = i0 + 2; idx.push(i0, i0 + 1, i1, i1, i0 + 1, i1 + 1); }
+  for (let i = 0; i < segs; i++) {
+    for (let k = 0; k < nR - 1; k++) {
+      const a = i * nR + k, b = a + 1, c = a + nR, d = c + 1;
+      idx.push(a, b, c, c, b, d);
+    }
+  }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
-  return crownHairAttach(p, geo, 'crown_hairline_pad');
+  const holder = crownHairAttach(p, geo, 'crown_hairline_pad');
+  const mesh = holder && holder.children.find((o) => o.name === 'crown_hairline_pad');
+  if (mesh) {
+    mesh.material.side = THREE.DoubleSide;
+    mesh.material.polygonOffset = true;
+    mesh.material.polygonOffsetFactor = -1;
+    mesh.material.polygonOffsetUnits = -1;
+  }
+  return holder;
 }
 function drop(it) { for (const ob of [it.obj, it.decal, it.hairPad]) { if (!ob) continue; ob.parent?.remove(ob); ob.traverse((o) => { if (o.isMesh) { if (!o.userData.keepMat) o.material.dispose(); } }); } it.mixer?.stopAllAction(); }
 export async function equip(p, id, opts = {}) {
