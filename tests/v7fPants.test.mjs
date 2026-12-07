@@ -25,7 +25,7 @@ function glb(path) {   // json + decoded (Meshopt / plain) accessors
 const prim = (g) => { const ms = g.j.meshes.map((m) => m.primitives[0]); return ms.reduce((a, p) => (g.j.accessors[p.attributes.POSITION].count > g.j.accessors[a.attributes.POSITION].count ? p : a)); };
 const joints = (g) => g.j.skins[0].joints.map((i) => g.j.nodes[i].name);
 const body = glb('assets/pirates/pirate_female_v7_hi.glb'), BODY_BONES = new Set(joints(body));
-const PANTS = ['sailor_trousers', 'leather_breeches', 'classic_pants', 'canvas_pants'], HEM = { sailor_trousers: [0.20, 0.23], leather_breeches: [0.25, 0.275], classic_pants: [0.30, 0.31], canvas_pants: [0.30, 0.31] }, BAND = { sailor_trousers: [0.33, 0.64], leather_breeches: [0.29, 0.63], classic_pants: [0.33, 0.63], canvas_pants: [0.33, 0.63] };
+const PANTS = ['sailor_trousers', 'leather_breeches', 'classic_pants', 'canvas_pants'], HEM = { sailor_trousers: [0.20, 0.23], leather_breeches: [0.25, 0.275], classic_pants: [0.30, 0.31], canvas_pants: [0.30, 0.31] }, BAND = { sailor_trousers: [0.26, 0.64], leather_breeches: [0.29, 0.63], classic_pants: [0.33, 0.63], canvas_pants: [0.33, 0.63] };
 const A = (g, k) => g.acc(prim(g).attributes[k]);
 
 test('V7F_FITS: refit pants = sailor_trousers (b2) + leather_breeches (b3) + classic_pants / canvas_pants (b4), each with its closed-cloth band hide; male fits stay his', () => {

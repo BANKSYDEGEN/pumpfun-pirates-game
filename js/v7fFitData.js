@@ -30,7 +30,7 @@ export const V7F_FITS = {
   // offsets; layer-coherent clearance) with DESIGNED symmetric weights (her rig gives the pelvis to the thighs unevenly, so copying it
   // swung the belt + seat): thighs mirrored L/R, crotch seam shared, thigh share fading to ~0.25 at the belt (rest root), one smooth
   // knee band thigh -> shin. UVs / colours / _TINT / _HEM / indices untouched. hide: her skin + baked shorts inside the closed cloth band.
-  sailor_trousers: { ...F('sailor_trousers'), hide: [{ v7fUnder: [0.33, 0.64], female: 1 }] },   // BANKSY t491u: one pair first (method trial)
+  sailor_trousers: { ...F('sailor_trousers'), hide: [{ v7fUnder: [0.26, 0.64], female: 1 }] },   // [clothes v626] band down to 0.26 (hems at 0.214): her knee poked through the Low trousers in stride   // BANKSY t491u: one pair first (method trial)
   // [v7f pants b3] BANKSY t491u / t492u: leather_breeches by the sailor method; its band sits between its own hems (max y 0.271) and
   // waist top (min y 0.632): 0.29-0.63, so the knee backs never poke through the breeches and nothing shows above the waistband.
   leather_breeches: { ...F('leather_breeches'), hide: [{ v7fUnder: [0.29, 0.63], female: 1 }] },

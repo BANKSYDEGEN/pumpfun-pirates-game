@@ -54,8 +54,8 @@ export const ITEMS = [
   // v2 (BANKSY "giant gold egg"): a snug hood a few mm off the face + skull; the LUCHA rule hides the head under it (hair, bangs, ears,
   // her long back hair), keeps the eye-hole + open-chin zones (his beard) and her braid (out the back). No flattening (noFlatten)
   item('mask_luchador', 'Luchador Mask', 'head', 0, null, [], { v5: v5files('mask_luchador'), v5hide: [{ lucha: 1 }], v5only: true, noFlatten: true, recolor: 'lucha' }),
-  item('hook_l', 'Hook Arm (Left)', 'handL', 400, null, [{ arm: 'L', s: 0.29 }], { v5: v5files('hook_l'), v5hide: [{ arm: 'L', s: 0.239, male: 1 }, { arm: 'L', s: 0.27, female: 1 }] }),
-  item('hook_r', 'Hook Arm (Right)', 'handR', 400, null, [{ arm: 'R', s: 0.29 }], { v5: v5files('hook_r'), v5hide: [{ arm: 'R', s: 0.245, male: 1 }, { arm: 'R', s: 0.276, female: 1 }] }),
+  item('hook_l', 'Hook Arm (Left)', 'handL', 400, null, [{ arm: 'L', s: 0.29 }], { v5: v5files('hook_l'), v5hide: [{ arm: 'L', s: 0.31, male: 1 }, { arm: 'L', s: 0.27, female: 1 }] }),
+  item('hook_r', 'Hook Arm (Right)', 'handR', 400, null, [{ arm: 'R', s: 0.29 }], { v5: v5files('hook_r'), v5hide: [{ arm: 'R', s: 0.31, male: 1 }, { arm: 'R', s: 0.276, female: 1 }] }),
   item('peg_l', 'Peg Leg (Left)', 'legL', 400, { boots: '#221a16' }, [{ leg: 'L', y: 0.225, tints: ['pants'] }, { leg: 'L', y: 0.3, tints: ['boots', 'fixed'] }], { v5: v5files('peg_l'), v5hide: PEG5('L') }),
   item('peg_r', 'Peg Leg (Right)', 'legR', 400, { boots: '#221a16' }, [{ leg: 'R', y: 0.225, tints: ['pants'] }, { leg: 'R', y: 0.3, tints: ['boots', 'fixed'] }], { v5: v5files('peg_r'), v5hide: PEG5('R') }),
   // [v123] v5-only: Raul's per-body fits of Timothy's merged-gear pieces (js/pirateGear.js RAUL5); v4 bodies keep the merged pieces
@@ -239,6 +239,7 @@ function applyHide(p) {
       if (LU && luchaHit(LU, rX, rY, rZ, t, BR[i])) { hid[i] = 1; continue; }
       if (SG && t === TINTS.indexOf('hair') && rY < SG && (p.female || Math.abs(rX) < 0.14) && SB[i] !== 1) { hid[i] = 1; continue; }   // [wrestler v2] hair-tinted pants detail (fly / sash folds) under the fitted singlet legs (never the braid)
       for (const r of rules) { if (r.lucha) continue;
+        if (r.v7mUnder) { if (!isCloth && !p.female && rY > r.v7mUnder[0] && rY < r.v7mUnder[1] && Math.abs(rX) < 0.25 && t !== TINTS.indexOf('hair')) { hid[i] = 1; break; } continue; }   // [clothes v626] his skin inside the closed pants band
         if (r.v7fUnder) { if (!isCloth && p.female && v7fUnderHit(r, rX, rY, rZ, t, (UB ||= braidOf(o))[i])) { hid[i] = 1; break; } continue; }   // [v7f pants b2]
         if (r.boot5) { if (bootHides(r, rX, rY, p.female, p.items.legL, p.items.legR)) { hid[i] = 1; break; } continue; }   // [Raul items redo] both legs under the boots (not a peg leg: PEG5 owns that one)
         if (r.leg5) { if ((r.female && !p.female) || (r.male && p.female)) continue; const sx = r.leg5 === 'L' ? 1 : -1; if (sx * rX > 0.002 && sx * rX < 0.3 && rY < r.y) { hid[i] = 1; break; } continue; }   // [Raul pegleg] v5 raw: that leg below the cut (body + base outfit)
@@ -456,7 +457,13 @@ async function build(p, def, opts) {
     const F=V7M_FITS[def.id];
     // [v7m hats] bakedSkull: the hat carries the REAL PUMPFUN PIRATES skull (brand/skull_transparent.png) as its own geometry; no runtime decal on top
     const it = await buildV5(p, {...def, v5:{male:{hi:F.hi,lo:F.lo}}, crownFit:false, noFlatten:true, v5dy:0, authoredCapeSkin:!!F.authoredCapeSkin, ...(F.bakedSkull ? { skull: false } : {})}, opts, low, body, skel, names);
-    if (F.hide) it.v5hide = F.hide; if (F.maskHairCut) it.maskHairCut = F.maskHairCut; return it;
+    if (F.hide) it.v5hide = F.hide; if (F.maskHairCut) it.maskHairCut = F.maskHairCut;
+    // [clothes v626] BANKSY "make sure no holes": his skin poked through the waistband / seat in stride + jump. The pants are one closed
+    // cloth from hems to waist top, so the body inside that band (not arms / hair) is hidden: from 4 cm above the lowest hem to 2.5 cm under the top
+    if (def.pants && !F.hide) { const P = it.obj.geometry.attributes.position; let y0 = 1e9, y1 = -1e9; for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      it.v5hide = [{ v7mUnder: [y0 + 0.04, y1 - 0.025], male: 1 }]; }
+    if (def.pants && !F.hide) bandFollowsSkin(it.obj, body, PANTS_BAND);
+    return it;
   }
   if (p.v5 && def.v5) return buildV5(p, def, opts, low, body, skel, names);
   const gltf = await loadPirateGLB(url);
@@ -794,6 +801,103 @@ export async function petMesh(id, female, low) {
   const m = new THREE.Mesh(e.g, itemMaterial(e.mat || {}, low)); m.name = 'pet-' + id; m.frustumCulled = true;
   itemLayer(m, e.g, def, new THREE.Vector3()); return m;
 }
+// [clothes v626] pants sash: every pants GLB carries the red hip sash tails as accent-tinted (_tint 3) triangles; drop them from the index
+// and the red sash wrap painted round the waist / hips is repainted in the pants' own fabric (luminance kept), and unbaked black
+// texel holes (her v7f refits: ~9% black, read as holes on the hips) are filled from their nearest painted neighbours. Per texture, cached.
+const _pantsTex = new WeakMap();
+function cleanPantsTex(map) {
+  if (!map?.image || typeof document === 'undefined') return map; if (_pantsTex.has(map)) return _pantsTex.get(map);
+  const im = map.image, w = im.width, h = im.height, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0); const id = cx.getImageData(0, 0, w, h), D = id.data, N = w * h;
+  const isRed = (k) => { const r = D[k], g = D[k + 1], b = D[k + 2]; return r > 85 && g < r * 0.5 && b < r * 0.55; };
+  const isGold = (k) => { const r = D[k], g = D[k + 1], b = D[k + 2]; return r > 150 && g > 110 && b < g * 0.6; };
+  // fabric reference: median of the non-red / non-gold / non-black texels
+  const R = [], G = [], B = []; for (let i = 0; i < N; i += 7) { const k = i * 4; if (isRed(k) || isGold(k) || Math.max(D[k], D[k + 1], D[k + 2]) < 20) continue; R.push(D[k]); G.push(D[k + 1]); B.push(D[k + 2]); }
+  const med = (a) => { a.sort((x, y) => x - y); return a[a.length >> 1] || 90; }, fr = med(R), fg = med(G), fb = med(B), fl = Math.max(1, 0.299 * fr + 0.587 * fg + 0.114 * fb);
+  // sash mask = red texels, grown 5 px over the sash's own highlights / dark edges (white or dark-red texels next to it)
+  const sm = new Uint8Array(N); for (let i = 0; i < N; i++) if (isRed(i * 4)) sm[i] = 1;
+  const sashy = (k) => { const r = D[k], g = D[k + 1], b = D[k + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); return (r > 45 && g < r * 0.7 && b < r * 0.7) || (mx > 160 && mx - mn < 60) || mx < 40; };
+  for (let it = 0; it < 5; it++) { const add = []; for (let i = 0; i < N; i++) { if (sm[i] || !sashy(i * 4)) continue; const x = i % w; if ((x > 0 && sm[i - 1]) || (x < w - 1 && sm[i + 1]) || (i >= w && sm[i - w]) || (i + w < N && sm[i + w])) add.push(i); } for (const i of add) sm[i] = 1; }
+  for (let i = 0; i < N; i++) { if (!sm[i]) continue; const k = i * 4, l = (0.299 * D[k] + 0.587 * D[k + 1] + 0.114 * D[k + 2]) / 255, s = 0.78 + Math.min(0.3, l * 0.45);
+    D[k] = Math.min(255, fr * s); D[k + 1] = Math.min(255, fg * s); D[k + 2] = Math.min(255, fb * s); }
+  // black holes: breadth-first fill from painted neighbours
+  const hole = new Uint8Array(N); let q = [];
+  for (let i = 0; i < N; i++) { const k = i * 4; if (Math.max(D[k], D[k + 1], D[k + 2]) < 12) hole[i] = 1; }
+  for (let i = 0; i < N; i++) if (!hole[i]) { const x = i % w, y = (i / w) | 0; if ((x > 0 && hole[i - 1]) || (x < w - 1 && hole[i + 1]) || (y > 0 && hole[i - w]) || (y < h - 1 && hole[i + w])) q.push(i); }
+  while (q.length) { const nq = []; for (const i of q) { const x = i % w, y = (i / w) | 0;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) { if (j < 0 || !hole[j]) continue; hole[j] = 0; D[j * 4] = D[i * 4]; D[j * 4 + 1] = D[i * 4 + 1]; D[j * 4 + 2] = D[i * 4 + 2]; nq.push(j); } } q = nq; }
+  cx.putImageData(id, 0, 0); const t = new THREE.CanvasTexture(cv);
+  for (const k of ['flipY', 'colorSpace', 'wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'channel']) if (k in map) t[k] = map[k];
+  t.needsUpdate = true; _pantsTex.set(map, t); return t;
+}
+// Red sash flaps that sit ON the pants (their texture is sash red and other pants cloth lies within FLAP_D under or over them) go too;
+// red that IS the pants surface (nothing behind it) stays and only gets repainted. Bind space, cached per source geometry.
+export const FLAP_D = 0.07;
+const _flap = new WeakMap();
+function texPix(map) { const im = map?.image; if (!im || typeof document === 'undefined') return null; const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+  const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0); return { D: cx.getImageData(0, 0, im.width, im.height).data, w: im.width, h: im.height, flipY: map.flipY }; }
+function sashTris(g0, map) {
+  if (_flap.has(g0)) return _flap.get(g0);
+  const T = g0.attributes._tint, I = g0.index, P = g0.attributes.position, UV = g0.attributes.uv, A = TINTS.indexOf('accent'), nt = I.count / 3, drop = new Uint8Array(nt);
+  const px = UV && texPix(map);
+  const pix = (u, v) => { const x = Math.min(px.w - 1, Math.max(0, Math.floor(u * px.w))), y = Math.min(px.h - 1, Math.max(0, Math.floor((px.flipY ? 1 - v : v) * px.h))), k = (y * px.w + x) * 4; return [px.D[k], px.D[k + 1], px.D[k + 2]]; };
+  const isRed = ([r, g, b]) => r > 85 && g < r * 0.5 && b < r * 0.55, isSashy = ([r, g, b]) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b); return (r > 60 && g < r * 0.62 && b < r * 0.62) || (mx > 175 && mx - mn < 45); };
+  // per triangle: 2 = sash red (centre + >= 2 corners), 1 = sash-ish (dark red shading / white fringe highlight), 0 = cloth
+  const kind = new Uint8Array(nt), C = new Float32Array(nt * 3), Nn = new Float32Array(nt * 3), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  let yTop = -1e9; for (let i = 0; i < P.count; i++) yTop = Math.max(yTop, P.getY(i));
+  for (let t = 0; t < nt; t++) { const i0 = I.getX(3 * t), i1 = I.getX(3 * t + 1), i2 = I.getX(3 * t + 2);
+    if (T && Math.round(T.getX(i0)) === A && Math.round(T.getX(i1)) === A && Math.round(T.getX(i2)) === A) drop[t] = 1;
+    a.fromBufferAttribute(P, i0); b.fromBufferAttribute(P, i1); c.fromBufferAttribute(P, i2); C[3 * t] = (a.x + b.x + c.x) / 3; C[3 * t + 1] = (a.y + b.y + c.y) / 3; C[3 * t + 2] = (a.z + b.z + c.z) / 3;
+    e1.subVectors(b, a); e2.subVectors(c, a); e1.cross(e2).normalize(); Nn[3 * t] = e1.x; Nn[3 * t + 1] = e1.y; Nn[3 * t + 2] = e1.z;
+    if (px) { const q = [pix(UV.getX(i0), UV.getY(i0)), pix(UV.getX(i1), UV.getY(i1)), pix(UV.getX(i2), UV.getY(i2))], m = pix((UV.getX(i0) + UV.getX(i1) + UV.getX(i2)) / 3, (UV.getY(i0) + UV.getY(i1) + UV.getY(i2)) / 3);
+      const nr = q.filter(isRed).length + isRed(m), ns = q.filter(isSashy).length + isSashy(m);
+      kind[t] = nr >= 3 ? 2 : ns >= 3 && C[3 * t + 1] < yTop - 0.07 && Math.abs(C[3 * t]) > 0.06 ? 1 : 0; } }
+  // grid of the plain cloth triangles that will stay: a sash triangle only goes if plain cloth lies within FLAP_D under / over it,
+  // so the pants never open up where the sash was painted straight onto the shell
+  const cs = FLAP_D, grid = new Map(), key = (x, y, z) => x + ',' + y + ',' + z;
+  for (let t = 0; t < nt; t++) { if (kind[t] || drop[t]) continue; const k = key(Math.floor(C[3 * t] / cs), Math.floor(C[3 * t + 1] / cs), Math.floor(C[3 * t + 2] / cs)); let L = grid.get(k); if (!L) grid.set(k, L = []); L.push(t); }
+  const o = new THREE.Vector3(), d = new THREE.Vector3(), ray = new THREE.Ray(), hit = new THREE.Vector3();
+  const covered = (t) => { o.set(C[3 * t], C[3 * t + 1], C[3 * t + 2]); const gx = Math.floor(o.x / cs), gy = Math.floor(o.y / cs), gz = Math.floor(o.z / cs);
+    for (const sg of [-1, 1]) { d.set(Nn[3 * t] * sg, Nn[3 * t + 1] * sg, Nn[3 * t + 2] * sg); ray.set(o, d);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) { const L = grid.get(key(gx + dx, gy + dy, gz + dz)); if (!L) continue;
+        for (const u of L) { a.fromBufferAttribute(P, I.getX(3 * u)); b.fromBufferAttribute(P, I.getX(3 * u + 1)); c.fromBufferAttribute(P, I.getX(3 * u + 2));
+          if (ray.intersectTriangle(a, b, c, false, hit)) { const h = hit.distanceTo(o); if (h > 0.002 && h < FLAP_D) return true; } } } }
+    return false; };
+  const cov = new Int8Array(nt).fill(-1), isCov = (t) => (cov[t] < 0 ? (cov[t] = covered(t) ? 1 : 0) : cov[t]) === 1;
+  for (let t = 0; t < nt; t++) if (!drop[t] && kind[t] === 2 && C[3 * t + 1] < yTop - 0.07 && isCov(t)) drop[t] = 1;   // the waistband ring stays (repainted only)
+  // sash-ish neighbours (shading / fringe) of the dropped sash, a few rings, same coverage rule
+  const wkey = (i) => Math.round(P.getX(i) * 4000) + ',' + Math.round(P.getY(i) * 4000) + ',' + Math.round(P.getZ(i) * 4000), wm = new Map(), w = new Int32Array(P.count);
+  for (let i = 0; i < P.count; i++) { const k = wkey(i); let v = wm.get(k); if (v === undefined) wm.set(k, v = wm.size); w[i] = v; }
+  const touch = new Uint8Array(wm.size), mark = (t) => { for (let k = 0; k < 3; k++) touch[w[I.getX(3 * t + k)]] = 1; }; for (let t = 0; t < nt; t++) if (drop[t]) mark(t);
+  for (let ring = 0; ring < 8; ring++) { const add = []; for (let t = 0; t < nt; t++) { if (drop[t] || !kind[t]) continue; let tt = false; for (let k = 0; k < 3; k++) if (touch[w[I.getX(3 * t + k)]]) tt = true; if (tt && isCov(t)) add.push(t); }
+    if (!add.length) break; for (const t of add) { drop[t] = 1; mark(t); } }
+  _flap.set(g0, drop); return drop;
+}
+function dropPantsSash(geo, g0, map) {
+  const I = geo.index; if (!I || !g0.index) return; const drop = sashTris(g0, map), o = [];
+  for (let t = 0; t < I.count / 3; t++) if (!drop[t]) o.push(I.getX(3 * t), I.getX(3 * t + 1), I.getX(3 * t + 2));
+  if (o.length !== I.count) geo.setIndex(new THREE.BufferAttribute(geo.attributes.position.count > 65535 ? new Uint32Array(o) : new Uint16Array(o), 1));
+}
+export const V7M_HOOK_SHIFT = 0.03;
+// [clothes v626] his waistband rode the hips while the skin above it rode the spine, so the back of the waist poked out over the band
+// when he arched (jump / swim). The top PANTS_BAND of the pants takes the skin weights of the nearest body vertex (ramped in), so band and skin bend together.
+export const PANTS_BAND = 0.07;
+function bandFollowsSkin(m, body, band) {
+  const g = m.geometry, P = g.attributes.position, J = g.attributes.skinIndex, W = g.attributes.skinWeight, B = body.geometry.userData.basePos || body.geometry.attributes.position, BJ = body.geometry.attributes.skinIndex, BW = body.geometry.attributes.skinWeight;
+  if (!J || !W || !BJ || !BW) return; let yT = -1e9; for (let i = 0; i < P.count; i++) yT = Math.max(yT, P.getY(i));
+  const cs = 0.04, grid = new Map(), K = (x, y, z) => x + ',' + y + ',' + z;
+  for (let i = 0; i < B.count; i++) { const y = B.getY(i); if (y < yT - band - 0.08 || y > yT + 0.08 || Math.abs(B.getX(i)) > 0.3) continue; const k = K(Math.floor(B.getX(i) / cs), Math.floor(y / cs), Math.floor(B.getZ(i) / cs)); let L = grid.get(k); if (!L) grid.set(k, L = []); L.push(i); }
+  const J2 = J.clone(), W2 = W.clone(), acc = new Map();
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), f = Math.min(1, Math.max(0, (y - (yT - band)) / (band * 0.6))); if (f <= 0) continue;
+    let best = -1, bd = 1e9; const gx = Math.floor(x / cs), gy = Math.floor(y / cs), gz = Math.floor(z / cs);
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (let dz = -2; dz <= 2; dz++) { const L = grid.get(K(gx + dx, gy + dy, gz + dz)); if (!L) continue; for (const j of L) { const d = (B.getX(j) - x) ** 2 + (B.getY(j) - y) ** 2 + (B.getZ(j) - z) ** 2; if (d < bd) { bd = d; best = j; } } }
+    if (best < 0) continue; acc.clear();
+    for (let k = 0; k < 4; k++) { const w = W.getComponent(i, k) * (1 - f); if (w > 0) acc.set(J.getComponent(i, k), (acc.get(J.getComponent(i, k)) || 0) + w); }
+    for (let k = 0; k < 4; k++) { const w = BW.getComponent(best, k) * f; if (w > 0) acc.set(BJ.getComponent(best, k), (acc.get(BJ.getComponent(best, k)) || 0) + w); }
+    const top = [...acc].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((s, e) => s + e[1], 0) || 1;
+    for (let k = 0; k < 4; k++) { J2.setComponent(i, k, top[k] ? top[k][0] : 0); W2.setComponent(i, k, top[k] ? top[k][1] / sum : 0); } }
+  g.setAttribute('skinIndex', J2); g.setAttribute('skinWeight', W2);
+}
 async function buildV5(p, def, opts, low, body, skel, names) {
   if (def.meshy) { const o = await meshyScene(def.meshy, def.id); o.name = 'item_' + def.id; o.position.fromArray(PET_RIG[def.id].anchor); body.parent.add(o); if (o.userData.layer) p.addPost?.('items', itemsPost, 2); return { obj: o }; }   // [v360] beside your foot (bind space)
   const base = p.female ? 'female' : 'male', sourceURL = def.v5[base][p.lod];
@@ -803,9 +907,11 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   const geo = g0.clone(); if (def.crownFit || dy) geo.setAttribute('position', geo.attributes.position.clone());
   if (def.slot === 'cape' && !def.authoredCapeSkin) capeFollowLegs(g0, geo, skel, names); // fitted capes carry shoulder-safe authored weights   // [Raul shop2 fixes] the hem rides the thighs (walk / run / swim / emotes: no legs through it)
   if (def.keyed) keyColors(geo, opts.colors, low); else if (opts.colors && !def.base) retint(geo, opts.colors);
+  if (def.pants) dropPantsSash(geo, g0, mat?.map);   // [clothes v626] BANKSY t2825u "all the pants don't need that red ribbon": the hip sash tails (accent-tinted) go
   if (def.paint && p.lod === 'lo') paintLo(geo);
   const bt = def.backTint || 'shirt', hex = def.v5cloth ? opts.colors?.[bt] ?? def.tint?.[bt] : null;   // [Raul coats v5] coats: the inside in the coat colour   // [Raul clothes v5] single-layer cloth: both sides drawn, the inside in the cloth colour (shaded)
   const m = new THREE.SkinnedMesh(geo, def.v5cloth && !def.base ? clothMat(itemMaterial(mat || {}, low, true), hex, low, def.cream) : def.keyed && def.cream ? clothMat(itemMaterial(mat || {}, low, true), opts.colors?.[1] || '#c8302c', low, def.cream) : itemMaterial(mat || {}, low, (def.slot !== 'outfit' || !!def.v5cloth) && !/^(hook|peg)_/.test(def.id) && !def.single)); m.name = 'item_' + def.id; m.frustumCulled = false;   // [Timothy] hooks + pegs single-sided: their black ink outline shell drew over the whole item when double-sided (black hook / peg)
+  if (def.pants && m.material.map) { m.material = m.material.clone(); m.material.map = cleanPantsTex(m.material.map); }   // [clothes v626] no red sash, no black texel holes
   recolorItem(m, def, opts.colors);
   if (def.glow && !low) glowMat(m.material);   // [Raul pegs 2]
   if (PET_IDLE[def.id] || def.slot === 'cape') { itemLayer(m, g0, def); p.addPost?.('items', itemsPost, 2); }   // [Raul shop2 fixes] pet idle + the cape's swim lift
@@ -813,6 +919,9 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   if (def.paint) { m.material = m.material.clone(); Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }); if (m.material.map) m.material.alphaTest = 0.5; }   // [v145] the paint wins over the skin under it (phone bodies poked through the 4 mm shell)
   body.parent.add(m); m.bind(skel, body.bindMatrix);
   if (dy) { const P = geo.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) + dy); P.needsUpdate = true; geo.computeBoundingSphere(); }
+  // [clothes v626] BANKSY "space between the hook and arm": the V7 male hook cuff sat ~3 cm past his forearm stub. Rigid re-seat along the
+  // forearm (bind x) toward the elbow so the stub ends inside the cuff (cut s 0.31); rigid forearm weights, so it holds in every pose. Female: flush already.
+  if (/^hook_[lr]$/.test(def.id) && p.v7 && !p.female) { const sx = def.id === 'hook_l' ? 1 : -1, P = geo.attributes.position = geo.attributes.position.clone(); for (let i = 0; i < P.count; i++) P.setX(i, P.getX(i) - sx * V7M_HOOK_SHIFT); P.needsUpdate = true; geo.computeBoundingSphere(); }
   const decal = def.skull ? skullDecal(geo, skel, body, low, def.skullOpt || {}) : null;
   const v5hide = def.crownFit ? fitCrown(geo, p) : null;
   const flatten = def.crownFit ? (v5hide && crownTuck(v5hide, p)) : def.slot === 'head' && !def.noFlatten ? hatFlatten(geo) : null;
