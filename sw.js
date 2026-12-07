@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v617'; // [v617] regular harbor AI rolls 25-75 Booty at L 0, scaled with the ship; HUD shows the range
+const VERSION = 'pfp-v618'; // [v618] Controller parity: every overlay is pad-navigable + B closes it, X/A/Y prompts (3rd prompt on Y), zipline TURN BACK on Y (X stays weapon), in-page drop confirm, helm hysteresis + look curve
+// prev: const VERSION = 'pfp-v617'; // [v617] regular harbor AI rolls 25-75 Booty at L 0, scaled with the ship; HUD shows the range
 // prev: const VERSION = 'pfp-v616'; // [v616] V7 pirate shopkeepers at every shop that had none (idle, LOD-culled, lazy)
 // prev: const VERSION = 'pfp-v615'; // [v615] Unique pirate names: compared by a folded key (case, spaces, punctuation, look-alikes); BANKSY names reserved for the owner
 // prev: const VERSION = 'pfp-v613'; // [v613] Death/sink loot drops are materials only (fish, island goods, valuables); no pets, weapons, parts
@@ -175,6 +176,7 @@ const SHELL = [
   "./js/controlsUi.js",
   "./js/hudDeclutter.js", // [v350] gameplay hint lifecycle
   "./js/gamepad.js", // [v223] controllers + console browsers
+  "./js/domConfirm.js", // [pad-parity] in-page confirm box
   "./js/skinLooks.js",
   "./js/pvp.js",
   "./js/pvpSave.js",

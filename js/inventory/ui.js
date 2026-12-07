@@ -1,4 +1,5 @@
 import { formatGoldAmount } from '../goldFormat.js';
+import { domConfirm } from '../domConfirm.js'; // [pad-parity] in-page confirm (a pad can drive it)
 import { itemIconHtml } from './itemIcon.js';
 import { parrotUpgradeState, parrotUpgradeFeedback } from './parrotUpgrade.js';
 // [inventory] THE INVENTORY GRID (BANKSY 11:01-11:03 AM): the HUD MAPS button is now INVENTORY and opens a scrolling grid of item slots
@@ -345,7 +346,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         if (busy || !manualDrop()?.canDrop?.()) return;
         const amount = s.info.kind === 'weapon' ? 1 : Math.min(slotN, q(), 999);
         const plainName = s.info.name.replace(/<[^>]*>/g, '');
-        if (!globalThis.confirm(`Drop ${amount} × ${plainName}${['rare', 'epic', 'legendary'].includes(s.info.rarity) ? ' (RARE+ ITEM)' : ''}? Anyone can pick it up. After 5 minutes unclaimed items are gone forever.`)) return;
+        if (!(await domConfirm(`Drop ${amount} × ${plainName}${['rare', 'epic', 'legendary'].includes(s.info.rarity) ? ' (RARE+ ITEM)' : ''}? Anyone can pick it up. After 5 minutes unclaimed items are gone forever.`))) return;
         busy = true;
         try { const r = await manualDrop().dropItem({ item: s.key, qty: amount, gid: s.info.slot === 'musket' && selI >= 0 ? gunOfBag(selI)?.gid : null }); if (r?.ok) { sel = null; close(); } }
         finally { busy = false; await refresh(); }

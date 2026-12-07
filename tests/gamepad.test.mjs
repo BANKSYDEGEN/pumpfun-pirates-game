@@ -62,7 +62,7 @@ test('the map: every mode has the standard layout BANKSY asked for', () => {
   assert.equal(MAP.foot[BTN.X], 'promptB|weapon', 'Square / X cycles weapons (BANKSY t1734u)');
   assert.equal(MAP.ui[BTN.A], 'click'); assert.equal(MAP.ui[BTN.B], 'back'); assert.equal(MAP.ui[BTN.LB], 'tabPrev'); assert.equal(MAP.ui[BTN.RB], 'tabNext');
   assert.equal(MAP.spec[BTN.LB], 'specPrev'); assert.equal(MAP.spec[BTN.RB], 'specNext');
-  const special = new Set(['promptA', 'promptB', 'ads', 'swap', 'camBehind', 'inventory', 'sprint', 'jump', 'invite', 'hideHud', 'weapon', 'enterHull', 'goAshore', 'leaveHullDoor']); // [t1734u] weapon → dock.cycleWeapon // [gold-hud] HOME → toggleHudHidden // [invite-discreet] VIEW → openInvites // [v349] Y → enterHull when moored/anchored // [v350 t1838u] Y → leaveHullDoor at cabin door
+  const special = new Set(['promptA', 'promptB', 'ads', 'swap', 'camBehind', 'inventory', 'sprint', 'jump', 'invite', 'hideHud', 'weapon', 'enterHull', 'goAshore', 'leaveHullDoor', 'promptC', 'zipTurn']); // [t1734u] weapon → dock.cycleWeapon // [gold-hud] HOME → toggleHudHidden // [invite-discreet] VIEW → openInvites // [v349] Y → enterHull when moored/anchored // [v350 t1838u] Y → leaveHullDoor at cabin door
   for (const m of ['sea', 'foot', 'spec']) for (const a of Object.values(MAP[m])) for (const n of a.split('|').map(x => x.replace(/^\+/, '')))
     assert.ok(special.has(n) || keyFor(n, binds), `${m}: ${n} sends nothing`);
 });
@@ -208,3 +208,22 @@ test('padLine: the hint line names the pad buttons for each brand', () => {
   assert.ok(x.includes('RT') && x.includes('A') && x.includes('left stick')); assert.ok(p.includes('R2') && p.includes('○') === false && p.includes('□'));
 });
 
+
+test('[pad-parity] zipline: TURN BACK has its own button (Y), X stays the weapon switch; promptC (3rd prompt) is on Y', () => {
+  assert.equal(MAP.foot[BTN.Y], 'zipTurn|leaveHullDoor|promptC'); assert.equal(MAP.foot[BTN.LEFT], 'weapon'); assert.equal(MAP.sea[BTN.Y], 'goAshore|promptC');
+  const rid = { prompt: [true, true, false], riding: true };
+  assert.equal(resolve(MAP.foot[BTN.X], rid), 'weapon', 'riding: X never turns the rider round');
+  assert.equal(resolve(MAP.foot[BTN.RIGHT], rid), null);
+  assert.equal(resolve(MAP.foot[BTN.Y], rid), 'zipTurn');
+  assert.equal(resolve(MAP.foot[BTN.X], { prompt: [false, true, false] }), 'promptB', 'off the zipline X is still the 2nd prompt');
+  assert.equal(resolve(MAP.foot[BTN.Y], { prompt: [false, false, true] }), 'promptC');
+  assert.equal(resolve(MAP.foot[BTN.Y], { prompt: [false, false, false] }), null);
+  assert.equal(resolve('zipTurn', {}), null);
+});
+test('[pad-parity] source wiring: more overlays are focus layers, zipline hooks, in-page confirm, hysteresis', () => {
+  const g = src('js/gamepad.js'), d = src('js/dock/index.js');
+  for (const id of ['#hs-panel', '#srv-modal', '#pet-panel', '#mm-modal', '#pfp-dom-confirm', '#waves-entry', '#pfp-admin.on', '[role=dialog]']) assert.ok(g.includes(`'${id}'`), id);
+  assert.match(d, /zipTurn:/); assert.match(d, /riding: \(\) => !!zip\?\.riding/); assert.match(d, /pad: 'Y', fn: \(\) => zip\.reverse/);
+  assert.ok(!/globalThis\.confirm\(/.test(src('js/inventory/ui.js')));
+  assert.match(g, /const hy = steer \? 0\.22/);
+});

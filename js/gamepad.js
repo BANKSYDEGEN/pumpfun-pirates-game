@@ -32,6 +32,7 @@ export const PAD_ENABLED = padOn(LOC);
 export const CONSOLE = PAD_ENABLED ? consoleKind(NAV?.userAgent || '') : '';
 
 // ---------- pure helpers (node-tested: tests/gamepad.test.mjs) ----------
+export const curve = (v) => Math.sign(v) * Math.pow(Math.abs(v), 1.5); // [pad-parity] gentle response curve on the look sticks: fine aim near the centre, full speed at the edge
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function deadzone(x, y, d = PAD.dead) { const m = Math.hypot(x, y); if (m <= d || !Number.isFinite(m)) return [0, 0]; const k = Math.min(1, (m - d) / (1 - d)) / m; return [x * k, y * k]; }
 export function padBrand(id = '') { id = String(id); return /xbox|045e|xinput/i.test(id) ? 'xbox' : /054c|DualSense|DualShock|PlayStation|PS[345]\b/i.test(id) ? 'ps' : /057e|Nintendo|Pro Controller|Joy-Con/i.test(id) ? 'nintendo' : 'xbox'; }
@@ -56,9 +57,9 @@ export const anyInput = (s) => !!s && (s.b.some(Boolean) || Math.hypot(s.lx, s.l
 // sea = sailing your ship (Waves, Battle Royale SOLO / SQUADS, the harbor); foot = walking the island (+ the sword pit / musket range);
 // spec = spectating a battle; ui = any menu / shop / inventory / pop-up on top (focus navigation).
 export const MAP = {
-  sea: { [BTN.A]: 'enterHull|promptA', [BTN.X]: 'promptB|anchor', [BTN.Y]: 'goAshore', [BTN.TOUCHPAD]: 'map', [BTN.LT]: 'firePort', [BTN.RT]: 'fireStar', [BTN.LB]: 'firePort', [BTN.RB]: 'fireStar',
+  sea: { [BTN.A]: 'enterHull|promptA', [BTN.X]: 'promptB|anchor', [BTN.Y]: 'goAshore|promptC', [BTN.TOUCHPAD]: 'map', [BTN.LT]: 'firePort', [BTN.RT]: 'fireStar', [BTN.LB]: 'firePort', [BTN.RB]: 'fireStar',
     [BTN.VIEW]: 'invite|menu', [BTN.START]: 'pause', [BTN.L3]: 'emote', [BTN.R3]: 'camera', [BTN.UP]: 'sailUp', [BTN.DOWN]: 'sailDown', [BTN.LEFT]: '+left', [BTN.RIGHT]: '+right', [BTN.B]: 'inventory', [BTN.HOME]: 'hideHud' }, // [gold-hud] GUIDE/PS button toggles Hide HUD · [invite-discreet] VIEW opens invite pill when one is pending (else BR menu)
-  foot: { [BTN.A]: 'promptA|jump', [BTN.X]: 'promptB|weapon', [BTN.Y]: 'leaveHullDoor', [BTN.TOUCHPAD]: 'map', [BTN.RT]: 'attack', [BTN.LT]: '+ads', [BTN.RB]: 'swap', [BTN.LB]: 'team',
+  foot: { [BTN.A]: 'promptA|jump', [BTN.X]: 'promptB|weapon', [BTN.Y]: 'zipTurn|leaveHullDoor|promptC', [BTN.LEFT]: 'weapon', [BTN.RIGHT]: 'promptB', [BTN.TOUCHPAD]: 'map', [BTN.RT]: 'attack', [BTN.LT]: '+ads', [BTN.RB]: 'swap', [BTN.LB]: 'team',
     [BTN.VIEW]: 'invite|menu', [BTN.START]: 'pause', [BTN.L3]: '+sprint', [BTN.R3]: 'swap|camBehind', [BTN.UP]: 'emote', [BTN.DOWN]: 'inventory', [BTN.B]: 'inventory', [BTN.HOME]: 'hideHud' }, // [gold-hud]
   spec: { [BTN.A]: 'specFollow', [BTN.X]: 'specLeader', [BTN.Y]: 'specOverview', [BTN.B]: 'specHud', [BTN.LB]: 'specPrev', [BTN.RB]: 'specNext', [BTN.VIEW]: 'specBoard', [BTN.START]: 'pause' },
   ui: { [BTN.A]: 'click', [BTN.B]: 'back', [BTN.START]: 'back', [BTN.LB]: 'tabPrev', [BTN.RB]: 'tabNext', [BTN.Y]: 'click2', [BTN.X]: 'click3' },
@@ -78,10 +79,10 @@ export function padAction(mode, button, snapshot = {}, ctx = {}) {
 // readable map for the CONTROLS overlay + the report (glyphs follow the pad brand)
 export const MAP_HELP = {
   sea: [['LEFT STICK', 'steer · push up / down = more / less sail'], ['RIGHT STICK', 'look around (R3 = reset camera)'], ['RT / RB', 'fire starboard (right)'], ['LT / LB', 'fire port (left)'],
-    ['A', 'enter hull (when moored / anchored) · dock (underway)'], ['X', 'anchor · SET SAIL when moored'], ['Y', 'go ashore (port berth) · take canoe to shore (anchored at sea)'], ['B', 'inventory (harbor)'], ['D-PAD', '▲▼ sails · ◀▶ steer'], ['L3', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
-  foot: [['LEFT STICK', 'walk (push all the way = sprint, or hold L3)'], ['RIGHT STICK', 'look / aim'], ['A', 'the prompt (shop, door, fountain, dig, fish…) · else jump'], ['X', 'change weapon (Unarmed → Musket → Sword)'], ['Y', 'leave hull (at cabin door)'],
+    ['A', 'enter hull (when moored / anchored) · dock (underway)'], ['X', 'anchor · SET SAIL when moored'], ['Y', 'go ashore (port berth) · take canoe to shore (anchored at sea) · 3rd prompt (weigh anchor, change skin…)'], ['B', 'inventory (harbor)'], ['D-PAD', '▲▼ sails · ◀▶ steer'], ['L3', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
+  foot: [['LEFT STICK', 'walk (push all the way = sprint, or hold L3)'], ['RIGHT STICK', 'look / aim'], ['A', 'the prompt (shop, door, fountain, dig, fish…) · else jump'], ['X', 'change weapon (Unarmed → Musket → Sword) · 2nd prompt when one is up (not on the zipline)'], ['Y', 'leave hull (at cabin door) · TURN BACK on the zipline · 3rd prompt'], ['D-PAD ◀', 'change weapon (always)'], ['D-PAD ▶', '2nd prompt (same as X)'],
     ['RT', 'swing sword / fire musket'], ['LT', 'aim down the sights (musket range)'], ['RB / R3', 'swap shoulder (musket)'], ['LB', 'team FFA / RED / BLUE (in an area)'], ['B / D-PAD ▼', 'inventory'], ['D-PAD ▲', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
-  ui: [['D-PAD / LEFT STICK', 'move'], ['A', 'select'], ['B', 'back / close'], ['LB / RB', 'switch tabs'], ['RIGHT STICK', 'scroll'], ['◀ ▶ on a slider', 'change it']],
+  ui: [['D-PAD / LEFT STICK', 'move'], ['A', 'select / press'], ['B / MENU', 'back / close (every menu)'], ['LB / RB', 'switch tabs'], ['RIGHT STICK', 'scroll'], ['◀ ▶ on a slider', 'change it']],
   map: [['LEFT STICK', 'pan the island map'], ['RIGHT STICK / LT·RT', 'zoom out / in'], ['LB / RB', 'zoom out / in (tap)'], ['A', 'recentre (fit whole island)'], ['B', 'close map']],
 };
 // the one-line hint (title, pause, the HUD) while a pad is in use
@@ -100,7 +101,9 @@ export function resolve(action, ctx = {}) {
   for (const a of action.split('|')) {
     const n = a.replace(/^\+/, '');
     if (n === 'promptA' && !ctx.prompt?.[0]) continue;
-    if (n === 'promptB' && !ctx.prompt?.[1]) continue;
+    if (n === 'promptB' && (!ctx.prompt?.[1] || ctx.riding)) continue; // [pad-parity] on the zipline X / D-pad ▶ never hijack the weapon switch: TURN BACK is its own button (Y)
+    if (n === 'promptC' && !ctx.prompt?.[2]) continue;
+    if (n === 'zipTurn' && !ctx.riding) continue;
     if (n === 'attack' && !(ctx.area || ctx.armed)) continue; // [t1734u] RT swings/fires with a drawn weapon in open-world PvP too
     if (n === 'team' && !ctx.area) continue;
     if ((n === 'ads' || n === 'swap') && !ctx.tps) continue;
@@ -156,7 +159,8 @@ export const promptKey = (key, slot = 0, padBtn = null) => {
   if (padBtn) return padGlyph(padBtn); // Explicit contextual face-button glyph regardless of which #dk-acts slot it sits in
   if (slot === 0) return padGlyph('A');
   if (slot === 1) return padGlyph('X');
-  return key; // slot 2+ has no default face button (WEIGH ANCHOR keeps its keyboard letter when pad has no free face btn)
+  if (slot === 2) return padGlyph('Y'); // [pad-parity] 3rd prompt = Y / △ (promptC)
+  return key;
 };
 function setActive(v, b = brand) {
   v = !!v; if (v === active && b === brand) return; active = v; brand = b;
@@ -172,8 +176,10 @@ let _rumble = null; export const padRumble = (w, s, ms) => { if (active) _rumble
 
 // ---------- menus: what is open on top ----------
 // top-most first; the first one that is really on screen is the layer the focus ring walks
-const LAYERS = ['#pfp-admin-portal.on', '#story-card.on', '#ctl-ov', '#crew-room.on', '#casino-ui.on', '#fr-panel', '.pfp-hatcolor', '#prest-confirm', '.ishop-confirm', '#pfp-share', '#acct-login', '#ch-reveal', '#tm-reveal', '#tm-map', '#isle-map', '#emote-wheel',
-  '#iv-pick-ok', '#iv-pick', '#inv-panel', '#island-shop', '#shop', '#pumpfun-panel', '#plaza-panel', '#sq-hall', '#sq-note.open', '#profile', '#pvp-menu', '#pvp-entry', '#waves-skins', '.faq', '#pause', '#pvp-dead', '#gameover', '#title']; // [invite-discreet] #sq-note.open = expanded invite panel (pill alone stays non-blocking)
+const LAYERS = ['#pfp-dom-confirm', '.iv-menu', '#hs-split-pop', '#pfp-admin.on', '#pfp-admin-portal.on', '#story-card.on', '#ctl-ov', '#crew-room.on', '#casino-ui.on', '#fr-panel', '.pfp-hatcolor', '#prest-confirm', '.ishop-confirm', '#pfp-share', '#acct-login', '#ch-reveal', '#tm-reveal', '#tm-map', '#isle-map', '#emote-wheel',
+  '#iv-pick-ok', '#iv-pick', '#inv-panel', '#island-shop', '#shop', '#pumpfun-panel', '#plaza-panel', '#sq-hall', '#sq-note.open', '#profile', '#pvp-menu', '#pvp-entry', '#waves-skins', '.faq', '#pause', '#pvp-dead', '#gameover', '#title']
+  // [pad-parity] overlays that were missing (the pad kept steering the game under them, A jumped, B opened the inventory) + any ARIA dialog
+  .concat(['#harbor-tut', '#tutorial', '#hs-panel', '#dk-skins', '#srv-modal', '#parrot-cage-panel', '#pet-panel', '#pilly-panel', '#usa250-ui', '#mm-modal', '#seas-crowded', '#waves-entry', '#pvp-offer', '.gp-modal:not(.hidden)', '#pvp-harbor.hb-modal-open', '[role=alertdialog]', '[role=dialog][aria-modal=true]', '[role=dialog]']); // [invite-discreet] #sq-note.open = expanded invite panel (pill alone stays non-blocking)
 const FOCUSABLE = 'button, a[href], input:not([type=hidden]), select, textarea, [tabindex]:not([tabindex="-1"]), [role=button], [role=menuitem], [role=tab], [role=radio], .ew-opt, .iv-slot, [data-id], [data-skin], tr[data-id]'; // + the inventory / shop card grids (divs with a click handler)
 function shown(el) {
   if (!el || el.hidden || !el.isConnected) return false; const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false;
@@ -187,7 +193,17 @@ export function topLayer() {
   return null;
 }
 function focusables(root) {
-  const out = []; for (const el of root.querySelectorAll(FOCUSABLE)) { if (el.disabled || el.closest('[hidden], .hidden') || !shown(el)) continue;
+  const base = [...root.querySelectorAll(FOCUSABLE)], seen = new Set(base);
+  // [pad-parity] clickable divs / cards with no role (shop cards, house storage cells, list rows): anything that shows a pointer cursor and isn't inside a focusable
+  for (const el of root.querySelectorAll('div, li, span, img, label, td, tr, section, article, i, b')) {
+    if (seen.has(el) || el.closest('button, a[href], select, textarea')) continue;
+    if (el.children.length > 12) continue;
+    let cs; try { cs = getComputedStyle(el); } catch { continue; } if (cs.cursor !== 'pointer' || cs.pointerEvents === 'none') continue;
+    const par = el.parentElement; if (par && par !== root && seen.has(par)) continue; // outermost clickable only
+    if (par && par !== root && getComputedStyle(par).cursor === 'pointer' && !par.matches('body, html')) continue;
+    base.push(el); seen.add(el);
+  }
+  const out = []; for (const el of base) { if (el.disabled || el.closest('[hidden], .hidden') || !shown(el)) continue;
     const r = el.getBoundingClientRect(), x = Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), y = Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2)), hit = document.elementFromPoint(x, y);
     if (hit && hit !== el && !el.contains(hit) && !hit.contains(el)) continue; // covered by something on top
     out.push(el); }
@@ -253,11 +269,13 @@ export function initGamepad(opts = {}) {
     if (doc.classList.contains('pvp-spec') || opts.spectating?.()) return 'spec';
     return padHooks.dock?.onFoot?.() ? 'foot' : 'sea';
   }
-  function context() { const D = padHooks.dock; return { prompt: D?.prompts?.() || [false, false], area: !!D?.zone?.(), armed: !!D?.armed?.(), tps: !!D?.tps?.()?.on, harbor: !!D?.on?.(), invites: !!D?.hasInvites?.(), canEnterHull: !!D?.canEnterHull?.(), canGoAshore: !!D?.canGoAshore?.(), canLeaveHullDoor: !!D?.canLeaveHullDoor?.() }; }
+  function context() { const D = padHooks.dock; return { prompt: D?.prompts?.() || [false, false], area: !!D?.zone?.(), armed: !!D?.armed?.(), tps: !!D?.tps?.()?.on, harbor: !!D?.on?.(), invites: !!D?.hasInvites?.(), canEnterHull: !!D?.canEnterHull?.(), canGoAshore: !!D?.canGoAshore?.(), canLeaveHullDoor: !!D?.canLeaveHullDoor?.(), riding: !!D?.riding?.() }; }
 
   function doAction(a, down, m) {
     const hold = a.startsWith('+'), n = hold ? a.slice(1) : a, D = padHooks.dock;
     if (n === 'promptA' || n === 'promptB') { if (down) { D?.press?.(n === 'promptA' ? 0 : 1); rumble(0.15, 0, 40); } return; }
+    if (n === 'promptC') { if (down) { D?.press?.(2); rumble(0.15, 0, 40); } return; } // [pad-parity] the 3rd prompt (WEIGH ANCHOR, CHANGE SKIN…) had no pad button
+    if (n === 'zipTurn') { if (down) { D?.zipTurn?.(); rumble(0.2, 0, 50); } return; }
     if (n === 'goAshore') { if (down) { D?.goAshore?.(); rumble(0.15, 0, 40); } return; }
     if (n === 'enterHull') { if (down) { D?.enterHull?.(); rumble(0.15, 0, 40); } return; } // Cross / A
     if (n === 'leaveHullDoor') { if (down) { D?.leaveHullDoor?.(); rumble(0.15, 0, 40); } return; } // [v350 t1838u]
@@ -300,7 +318,12 @@ export function initGamepad(opts = {}) {
   }
   // B on a menu that ignores Esc: its own ✕ / CLOSE / BACK button
   function closeFallback(root) { setTimeout(() => { if (topLayer() !== root || !shown(root)) return; // [v350 t1840u] cancel move / confirm BACK / give-picker ✕ before closing the layer under it
-    const x = root.querySelector('[data-a="cancelmove"], [data-ok="no"], [data-b="back"], .gp-x, [data-x], .faq-x, .iv-x, [aria-label^="Close"], .ew-back, .ok, #pvp-menu-close, #btn-resume, .close, [data-c="no"]'); if (x && shown(x)) activate(x); }, 60); }
+    const x = root.querySelector('[data-a="cancelmove"], [data-ok="no"], [data-b="back"], .gp-x, [data-x], .faq-x, .iv-x, [aria-label^="Close"], .ew-back, .ok, #pvp-menu-close, #btn-resume, .close, [data-c="no"], [data-a="x"], [data-a="close"], .hs-x, .ds-close, .po-no'); if (x && shown(x)) { activate(x); return; }
+    // [pad-parity] last resort: any visible button that reads like CLOSE / BACK / CANCEL / DONE / ✕ (not on screens that can't be dismissed)
+    if (/^(title|pvp-entry|gameover|pvp-dead|pause)$/.test(root.id)) return;
+    const re = /^\s*(✕|✖|×|x|close|back|cancel|done|exit|no|ok|got it|leave|never ?mind|dismiss)\b/i;
+    const y = [...root.querySelectorAll('button, [role=button], .ghost, a')].reverse().find(b => shown(b) && !b.disabled && (re.test(b.textContent || '') || re.test(b.getAttribute('aria-label') || '') || re.test(b.title || '')));
+    if (y) activate(y); }, 60); }
 
   function gameFrame(m, s, p, dt, now) {
     const map = MAP[m], ctx = context();
@@ -312,15 +335,15 @@ export function initGamepad(opts = {}) {
     const D = padHooks.dock;
     if (m === 'sea') {
       // steering: the stick = the steer keys (digital helm, same turn rate as A / D); the D-pad is a held key above
-      const want = s.lx < -0.35 ? -1 : s.lx > 0.35 ? 1 : 0;
+      const hy = steer ? 0.22 : 0.35, want = s.lx < -hy ? -1 : s.lx > hy ? 1 : 0; // [pad-parity] hysteresis: a stick resting near the threshold no longer flutters the helm
       if (want !== steer) { if (steer) key(keyFor(steer < 0 ? 'left' : 'right', opts.binds), false); if (want) key(keyFor(want < 0 ? 'left' : 'right', opts.binds), true); steer = want; }
       if (rep('sail-up', s.ly < -0.7, now)) tap(keyFor('sailUp', opts.binds));
       if (rep('sail-dn', s.ly > 0.7, now)) tap(keyFor('sailDown', opts.binds));
-      if (s.rx || s.ry) orbit(s.rx * PAD.orbit[0] * dt, s.ry * PAD.orbit[1] * dt);
+      if (s.rx || s.ry) orbit(curve(s.rx) * PAD.orbit[0] * dt, curve(s.ry) * PAD.orbit[1] * dt);
     } else if (m === 'foot') {
       let mx = s.lx, my = s.ly; const mg = Math.hypot(mx, my); if (sprint && mg > 0.2) { mx /= mg; my /= mg; }
       D?.move?.(mx, my, mg > 0);
-      if (s.rx || s.ry) D?.look?.(s.rx, s.ry, dt);
+      if (s.rx || s.ry) D?.look?.(curve(s.rx), curve(s.ry), dt);
     } else if (m === 'spec') {
       for (const [k, on] of [['KeyW', s.ly < -0.4], ['KeyS', s.ly > 0.4], ['KeyA', s.lx < -0.4], ['KeyD', s.lx > 0.4]]) { const was = held.get('pan' + k); if (on && !was) { held.set('pan' + k, k); key(k, true); } else if (!on && was) { held.delete('pan' + k); key(k, false); } }
       if (s.rx || s.ry) orbit(s.rx * PAD.orbit[0] * dt, s.ry * PAD.orbit[1] * dt);

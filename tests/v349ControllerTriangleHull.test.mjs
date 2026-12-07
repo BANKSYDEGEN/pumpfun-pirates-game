@@ -13,9 +13,9 @@ const SW = src('sw.js');
 
 test('v349 MAP.sea: Cross / A enters hull; Triangle / Y goes ashore', () => {
   assert.equal(BTN.Y, 3, 'standard Gamepad Y / Triangle index');
-  assert.equal(MAP.sea[BTN.Y], 'goAshore');
+  assert.equal(MAP.sea[BTN.Y], 'goAshore|promptC');
   assert.equal(MAP.sea[BTN.A], 'enterHull|promptA');
-  assert.equal(MAP.foot[BTN.Y], 'leaveHullDoor', 'on foot Y = leave at cabin door, else island map (A also leaves at the door)');
+  assert.equal(MAP.foot[BTN.Y], 'zipTurn|leaveHullDoor|promptC', 'on foot Y = leave at cabin door, else island map (A also leaves at the door)');
 });
 
 test('v349 resolve: enterHull only when canEnterHull; else map when harbor', () => {
@@ -169,7 +169,7 @@ test('v349 driver: A calls enterHull when canEnterHull, else taps map key when u
     assert.equal(GP.promptKey('E', 0, 'Y'), '△');
     assert.equal(GP.promptKey('E', 0), '✕'); // PS A = ✕
     assert.equal(GP.promptKey('Q', 1), '□'); // PS X = □
-    assert.equal(GP.promptKey('W', 2), 'W', 'slot 2 without padBtn keeps keyboard letter');
+    assert.equal(GP.promptKey('W', 2), GP.padGlyph('Y'), 'slot 2 (3rd prompt) = Y / triangle [pad-parity]');
   } finally {
     for (const k in keep) { if (keep[k]) Object.defineProperty(globalThis, k, keep[k]); else delete globalThis[k]; }
   }
