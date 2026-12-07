@@ -13,14 +13,12 @@ export const PENDING_KEY = 'pfp_quest_pay_v1';
 export const newReqId = () => `qst_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 const TRANSIENT = /offline|failed to fetch|network|timeout|no save yet|5\d\d|unavailable/i;
 export function payMessage(r) {
-  if (r?.ok) return { paid: true, text: `${fmt(+r.delta || QUEST_BOOTY)} Booty paid${r.retry ? ' (already paid for this run)' : ''}` };
+  // BANKSY Dec 7 12:32 PM: "Remove the fine print" / keep errors short, not technical
+  if (r?.ok) return { paid: true, text: r.retry ? 'Already paid' : `${fmt(+r.delta || QUEST_BOOTY)} Booty PAID` };
   const e = String(r?.error || r?.why || '');
-  if (/no identity|unauthor|sign in/i.test(e)) return { paid: false, retry: false, text: `${fmt(QUEST_BOOTY)} Booty not paid yet: this device could not be identified, reload the game and finish a mission again` };
-  if (/closed/i.test(e)) return { paid: false, retry: false, text: `${fmt(QUEST_BOOTY)} Booty not paid: quest pay is switched off on the server right now` };
-  if (/request id reused|already paid/i.test(e)) return { paid: false, retry: false, text: 'this run was already paid' };
-  if (/daily cap|cap/i.test(e)) return { paid: false, retry: false, text: `${fmt(QUEST_BOOTY)} Booty not paid: the server's limit is reached, try again later` };
-  if (TRANSIENT.test(e) || !e) return { paid: false, retry: true, text: `${fmt(QUEST_BOOTY)} Booty not paid yet: connection trouble, it retries by itself` };
-  return { paid: false, retry: false, text: `${fmt(QUEST_BOOTY)} Booty not paid: the server said "${e.replace(/[<>&"]/g, '')}"` };
+  if (/request id reused|already paid/i.test(e)) return { paid: false, retry: false, text: 'Already paid' };
+  if (TRANSIENT.test(e) || !e) return { paid: false, retry: true, text: "Couldn't pay out, try again" };
+  return { paid: false, retry: false, text: "Couldn't pay out, try again" };
 }
 export const fmt = (n) => Math.round(+n || 0).toLocaleString('en-US');
 function loadPending(ls) { try { return JSON.parse(ls?.getItem(PENDING_KEY) || '[]') || []; } catch { return []; } }

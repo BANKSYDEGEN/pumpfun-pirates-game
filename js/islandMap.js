@@ -171,8 +171,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       ctx.strokeStyle = paper ? 'rgba(181,21,13,0.6)' : '#ff3b3b'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.arc(a, b, r * (1 + ph * 0.25), 0, 7); ctx.stroke(); ctx.setLineDash([]);
       ctx.lineCap = 'round'; ctx.strokeStyle = '#161616'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(a - sz * 0.6, b - sz * 0.6); ctx.lineTo(a + sz * 0.6, b + sz * 0.6); ctx.moveTo(a + sz * 0.6, b - sz * 0.6); ctx.lineTo(a - sz * 0.6, b + sz * 0.6); ctx.stroke(); // [v153] dark edge: the X reads on sand + parchment
       ctx.strokeStyle = th.x; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a - sz * 0.6, b - sz * 0.6); ctx.lineTo(a + sz * 0.6, b + sz * 0.6); ctx.moveTo(a + sz * 0.6, b - sz * 0.6); ctx.lineTo(a - sz * 0.6, b + sz * 0.6); ctx.stroke(); ctx.lineCap = 'butt'; }
-    if (st.contacts) for (const c of st.contacts) { const [a, b] = T(c.x, c.z); if (out(a, b)) continue; storyBlip(ctx, a, b, Math.max(6, sz * 0.62), c); } // [story-missions] contact letters
-    if (st.mission && st.mission.kind !== 'contact') { const [a, b] = T(st.mission.x, st.mission.z); if (!out(a, b)) storyPin(ctx, a, b, Math.max(6, sz * 0.7)); }
+    if (st.mission && st.mission.kind !== 'contact' && !st.questStart) { const [a, b] = T(st.mission.x, st.mission.z); if (!out(a, b)) storyPin(ctx, a, b, Math.max(6, sz * 0.7)); }
     for (const q of st.shards || []) { const [a, b] = T(q.x, q.z); if (out(a, b)) continue; shardMark(ctx, a, b, Math.max(5.5, sz * 0.55)); } // [story-missions] today's 5 idol shards only
     for (const l of st.loot || []) { const [a, b] = T(l.x, l.z); if (out(a, b)) continue; ctx.fillStyle = '#ffcd77'; ctx.beginPath(); ctx.arc(a, b, sz * 0.32, 0, 7); ctx.fill(); }
     // [minimap-themes] AI ships: red with a dark edge; the Commodore: a gold crown badge (reads on every theme)
@@ -190,6 +189,8 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     const pin=waypoint.current; if(pin){const [a,b]=T(...toH(pin.x,pin.z)); if(!out(a,b))drawBuildingPin(ctx,pin,footProject(T),Math.max(6,sz*.7));}
     if (st.me) { const [a, b] = T(st.me.x, st.me.z), s = sz * (st.me.foot ? 0.85 : 1); ctx.save(); ctx.translate(a, b); ctx.rotate(Math.PI - st.me.yaw);
       ctx.fillStyle = th.me; ctx.strokeStyle = th.ink === '#e6f2ff' ? '#06264f' : th.ink; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s * 0.7, s * 0.75); ctx.lineTo(0, s * 0.35); ctx.lineTo(-s * 0.7, s * 0.75); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+    // BANKSY Dec 7 12:37 PM: one bold next-quest start icon, on top of every other mark; clamp to the rim / sheet edge as an arrow
+    if (st.questStart) { const [a, b] = T(st.questStart.x, st.questStart.z); questStartMark(ctx, a, b, Math.max(11, sz * 1.2), clip); }
   }
   // headings: yaw 0 = +z (south on the map, north = -z up), so a screen rotation of (PI - yaw) points the arrow along the heading
   function draw(ctx, W, st) { // the round radar: whole island, north up
@@ -253,6 +254,21 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     return true;
   }
   // [story-missions] a GTA-style contact blip (gold disc + the contact's letter; ring pulses when they have your next job) and the objective pin
+  function clampMark(a, b, clip, ctx) { if (clip) { const [cx, cy, r] = clip, dx = a - cx, dy = b - cy, L = Math.hypot(dx, dy) || 1, pad = Math.min(14, r * 0.22);
+    if (L <= r - pad) return { a, b, edge: false, ang: Math.atan2(dy, dx) };
+    return { a: cx + dx / L * (r - pad), b: cy + dy / L * (r - pad), edge: true, ang: Math.atan2(dy, dx) }; }
+    const W = ctx.canvas.width, H = ctx.canvas.height, pad = Math.max(16, Math.min(W, H) * 0.04);
+    const x = Math.max(pad, Math.min(W - pad, a)), y = Math.max(pad, Math.min(H - pad, b));
+    return { a: x, b: y, edge: x !== a || y !== b, ang: Math.atan2(b - y, a - x) }; }
+  function questStartMark(ctx, a, b, r, clip) { const c = clampMark(a, b, clip, ctx); a = c.a; b = c.b; ctx.save();
+    const ph = (performance.now() / 650) % 1; ctx.strokeStyle = `rgba(255, 205, 60, ${0.95 - ph * 0.85})`; ctx.lineWidth = Math.max(2.6, r * 0.2);
+    ctx.beginPath(); ctx.arc(a, b, r * (1.3 + ph * 0.95), 0, 7); ctx.stroke();
+    if (c.edge) { ctx.translate(a, b); ctx.rotate(c.ang); ctx.fillStyle = '#ffcd3c'; ctx.strokeStyle = '#161616'; ctx.lineWidth = 2.1;
+      const s = r * 1.2; ctx.beginPath(); ctx.moveTo(s, 0); ctx.lineTo(-s * 0.65, s * 0.78); ctx.lineTo(-s * 0.2, 0); ctx.lineTo(-s * 0.65, -s * 0.78); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.rotate(-c.ang); ctx.fillStyle = '#161616'; ctx.font = `bold ${Math.round(r * 1.2)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!', 0, 1); }
+    else { ctx.fillStyle = '#161616'; ctx.beginPath(); ctx.arc(a, b, r + 2.6, 0, 7); ctx.fill(); ctx.fillStyle = '#ffcd3c'; ctx.beginPath(); ctx.arc(a, b, r, 0, 7); ctx.fill();
+      ctx.fillStyle = '#161616'; ctx.font = `bold ${Math.round(r * 1.55)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!', a, b + 1); }
+    ctx.restore(); }
   function storyBlip(ctx, a, b, r, c) { ctx.save(); if (c.hot) { const ph = (performance.now() / 700) % 1; ctx.strokeStyle = `rgba(255,205,60,${1 - ph})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(a, b, r * (1.1 + ph * 0.7), 0, 7); ctx.stroke(); }
     ctx.fillStyle = '#161616'; ctx.beginPath(); ctx.arc(a, b, r + 1.6, 0, 7); ctx.fill(); ctx.fillStyle = c.hot ? '#ffcd3c' : '#e8d8b0'; ctx.beginPath(); ctx.arc(a, b, r, 0, 7); ctx.fill();
     ctx.fillStyle = '#161616'; ctx.font = `bold ${Math.round(r * 1.25)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(c.letter || '?', a, b + 0.5); ctx.restore(); }

@@ -40,14 +40,14 @@ test('pays 1,000 once: right payload, the server balance re-bases the HUD (serve
   const r = await C.qp.pay('ch1_m1', 'qst_test_0001');
   assert.equal(r.ok, true); assert.equal(E.bal(), 3500); assert.deepEqual(E.calls, [['isl_quest', { quest: 'ch1_m1', reqId: 'qst_test_0001' }]]);
   assert.deepEqual(C.shown, [[3500, { rev: 8, owner: false }]]); assert.ok(C.flushes() >= 1);
-  assert.equal(payMessage(r).text, '1,000 Booty paid'); assert.deepEqual(C.qp.pending(), []);
+  assert.equal(payMessage(r).text, '1,000 Booty PAID'); assert.deepEqual(C.qp.pending(), []);
 });
 test('no double pay: a double tap / retry of the same completion answers the first reply', async () => {
   const E = mockEdge(), C = client(E);
   const [a, b] = await Promise.all([C.qp.pay('ch1_m2', 'qst_same_0001'), C.qp.pay('ch1_m2', 'qst_same_0001')]);
   assert.equal(a, b); assert.equal(E.calls.length, 1);
   const again = await C.qp.pay('ch1_m2', 'qst_same_0001'); assert.equal(again.retry, true); assert.equal(E.bal(), 1500, 'paid exactly once');
-  assert.match(payMessage(again).text, /already paid for this run/);
+  assert.equal(payMessage(again).text, 'Already paid');
 });
 test('farmable on purpose: a NEW completion of the same mission pays again', async () => {
   const E = mockEdge(), C = client(E); await C.qp.pay('ch1_m3'); await C.qp.pay('ch1_m3'); assert.equal(E.bal(), 2500);
@@ -67,8 +67,8 @@ test('offline: kept as pending and resumed later with the same reqId (paid once)
   down = false; const out = await qp.resume(); assert.equal(out[0].ok, true); assert.equal(E.bal(), 1500); assert.deepEqual(qp.pending(), []);
   await qp.resume(); assert.equal(E.bal(), 1500, 'nothing left to pay');
 });
-test('clear messages: not signed in, switched off, bad quest id; nothing kept pending for them', async () => {
-  for (const [opt, re] of [[{ identity: false }, /could not be identified/], [{ flag: false }, /switched off on the server/]]) {
+test('clear messages: failures stay short and non-technical; nothing kept pending for a hard fail', async () => {
+  for (const [opt, re] of [[{ identity: false }, /Couldn't pay out, try again/], [{ flag: false }, /Couldn't pay out, try again/]]) {
     const E = mockEdge(opt), C = client(E); const r = await C.qp.pay('ch1_m6', 'qst_msg_00001'); assert.equal(r.ok, false); assert.match(payMessage(r).text, re); assert.deepEqual(C.qp.pending(), []); assert.equal(E.bal(), 500); }
   const C = client(mockEdge()); assert.equal((await C.qp.pay('Bad Quest!')).error, 'bad quest');
 });
@@ -86,4 +86,20 @@ test('guests are paid like signed-in players, and no daily limit blocks the Boot
   const m = await import('../js/dock/questPay.js'); const calls = []; const q = m.createQuestPay({ pvp: () => ({ inv: { call: async (a, b) => { calls.push(b.reqId); return { ok: true, gold: 1000 + calls.length * 1000, delta: 1000, rev: 1, owner: false }; } }, serverGold() {} }), ls: { getItem: () => '[]', setItem() {} }, sleep: async () => {} });
   for (let i = 0; i < 32; i++) assert.equal((await q.pay('ch1_m1', `qst_grind_${i}_abcdef`)).ok, true);   // 32 back to back, none refused client-side
   assert.equal(new Set(calls).size, 32);
+});
+
+test('no fine print on the reward line or payout cards (BANKSY Dec 7 12:32 PM)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const S = readFileSync(new URL('../js/dock/storyMissions.js', import.meta.url), 'utf8');
+  const i = S.indexOf('function rewardLine'), line = S.slice(i, i + 240);
+  assert.ok(line.includes('REWARD <b>${fmtB(QUEST_REWARD.booty)} Booty</b>'), line);
+  assert.ok(line.includes('IDOL SHARD'), line);
+  assert.ok(!/<small>/.test(line), 'no small print under REWARD');
+  assert.ok(!/today|daily|sign in|no daily limit|left today/i.test(line));
+  const pass = S.slice(S.indexOf('function missionPassed'), S.indexOf('function readyReturn'));
+  assert.ok(!/<small>/.test(pass) && !/no shard left|checking your bag|Skull Cave quest|2 quest shards/i.test(pass), 'payout card has no fine print');
+  assert.ok(!/offerNext\(/.test(pass) && /readyReturn/.test(pass), 'payout does not auto-start the next quest');
+  const P = readFileSync(new URL('../js/dock/questPay.js', import.meta.url), 'utf8');
+  const body = P.slice(P.indexOf('export function payMessage'), P.indexOf('export const fmt'));
+  assert.ok(!/sign in|switched off|pirate network|server said|connection trouble/i.test(body));
 });

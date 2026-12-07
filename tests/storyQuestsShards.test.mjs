@@ -17,11 +17,13 @@ test('50 spawn points, 5 a day, deterministic per day, they move', () => {
   const avoid = [[SPAWNS[picks[0][0]][1], SPAWNS[picks[0][0]][2]]];
   assert.ok(!pickDay('2026-11-29', 5, 80, avoid).includes(picks[0][0]), 'no spawn next to a quest search spot');
 });
-test('every server spot id is one the edge already accepts (no new spot ids)', () => {
+test('map shards keep jungle_shard_0..4; quest shards use a per-mission qst_ spot (no daily cap)', () => {
   for (let i = 0; i < PER_DAY; i++) assert.match(MAP_SPOT(i), SHARD_SPOT_RE);
-  const S = read('js/dock/storyMissions.js'), q = /spots: \[([^\]]*)\]/.exec(S)[1].match(/jungle_shard_\d/g);
-  assert.deepEqual(q, ['jungle_shard_5', 'jungle_shard_6']); for (const s of q) assert.match(s, SHARD_SPOT_RE);
-  assert.equal(SERVER_SPOTS, 7);
+  assert.equal(SERVER_SPOTS, 7); // map + the two leftover jungle ids; quests no longer share them
+  const S = read('js/dock/storyMissions.js');
+  assert.match(S, /questShardSpot = \(id\) => \/\^\[a-z0-9_\]\{2,28\}\$\/\.test\(String\(id\)\) \? 'qst_' \+ id/);
+  assert.match(S, /questShardSpot\(id\)/);
+  assert.ok(!/spots: \['jungle_shard_5'/.test(S), 'no 2-a-day quest spot list');
 });
 test('altar still 21; old fixed jungle shards flagged off, not deleted', () => {
   assert.match(read('js/inventory/catalog.js'), /export const IDOL_SHARDS = 21;/);

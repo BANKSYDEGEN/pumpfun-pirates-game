@@ -32,9 +32,11 @@ export const HINT_AFTER_S = 90;
 export const STEP_TYPES = ['talk', 'dig', 'wager', 'deliver', 'sell', 'fight', 'search', 'sink', 'boss', 'seagold', 'cask', 'use', 'event', 'game', 'choice', 'frags'];
 // story-only NPCs (no new figure in the world: they live on existing spots, e.g. Old Mossbeard's camp, Grandpa Gill's dock). Portrait = an NFT.
 export const NPCS = {
-  mossbeard: { id: 'mossbeard', name: 'OLD MOSSBEARD', role: 'THE JUNGLE TRAILHEAD', nft: 212, at: '^jungle_mossbeard$' },
-  gill: { id: 'gill', name: 'GRANDPA GILL', role: 'THE LAGOON DOCK', nft: 57, at: '^lagoon_gill$' },
-  vane: { id: 'vane', name: 'CAPTAIN VANE', role: 'BLACKWAKE\'S CAPTAIN', nft: 13 },
+  mossbeard: { id: 'mossbeard', name: 'OLD MOSSBEARD', role: 'THE JUNGLE TRAILHEAD', nft: 212, at: '^jungle_mossbeard$', letter: 'M' },
+  gill: { id: 'gill', name: 'GRANDPA GILL', role: 'THE LAGOON DOCK', nft: 57, at: '^lagoon_gill$', letter: 'L' },
+  vane: { id: 'vane', name: 'CAPTAIN VANE', role: "BLACKWAKE'S CAPTAIN", nft: 13, letter: 'V' },
+  // [ch5] BANKSY Dec 7 12:36 PM: different characters start certain chapters, placed around the map
+  wren: { id: 'wren', name: 'WIDOW WREN', role: 'THE WATERFALL', nft: 88, at: 'poi:falls', letter: 'W' },
 };
 export const stepOk = (s, p = {}) => { if (!s?.when) return true; const [k, v] = String(s.when).split('='); return String((p.flags || {})[k] ?? '') === v; };
 export function firstStep(m, p = {}, from = 0) { for (let i = from; i < m.steps.length; i++) if (stepOk(m.steps[i], p)) return i; return m.steps.length; }
@@ -95,14 +97,14 @@ export const CHAPTERS = [
   // ---- CHAPTER 2 (Dec 7 2026): at sea. Harbor AI + the Commodore behave exactly as before; the only quest flavour is his black flag. ----
   { id: 'ch2', n: 2, title: 'BLACKWAKE\'S PRIZES', teaser: 'Sink Blackwake\'s ships, scoop their gold and take on the Commodore.',
     missions: [
-      { id: 'ch2_m1', title: 'BLACK SAILS', giver: 'redcoat',
+      { id: 'ch2_m1', title: 'BLACK SAILS', giver: 'goldie',
         brief: 'Ned read the manifest. Every prize the <b>Blackwake Raiders</b> took is riding in the holds of their ships, and those ships prowl my harbor dressed up as honest traders. Time to send a few of them to the bottom.',
         pass: 'Three hulls on the seabed. Blackwake will feel that by morning.',
         steps: [
           { type: 'sink', n: 3, clue: { kind: 'riddle', title: 'REDCOAT\'S OLD SEA SONG',
             text: 'They fly no colours you would salute,<br>they prowl where the anchors drop.<br>Three hulls to the crabs, me hearty,<br>and the gulls will tell you when to stop.' },
             obj: 'Send <b>3 Blackwake ships</b> to the bottom', tip: 'Take your ship out past the docks. Any ship that fires on you is crewed by Blackwake.' } ] },
-      { id: 'ch2_m2', title: 'SCOOP THE SPILL', giver: 'redcoat',
+      { id: 'ch2_m2', title: 'SCOOP THE SPILL', giver: 'goldie',
         brief: 'When a Blackwake hull goes down, the coin in her hold floats up in chests. Fish it out before the gulls and the other crews do.',
         pass: 'Wet coin spends the same as dry. Ned\'s impressed, and Ned is never impressed.',
         steps: [
@@ -123,7 +125,7 @@ export const CHAPTERS = [
           { type: 'boss', clue: { kind: 'map', title: 'THE KEEPER\'S SIGNAL',
             text: 'He comes every few turns of the glass,<br>big as a church and twice as loud,<br>a black flag where his colours should be.<br>Bring friends, or bring a lot of cannonballs.' },
             obj: 'Sink <b>the Commodore</b> under his black flag', tip: 'Stay out at sea. A banner tells the whole harbor when the Commodore sails in.' } ] },
-      { id: 'ch2_m5', title: 'THE WET CHART', giver: 'redcoat',
+      { id: 'ch2_m5', title: 'THE WET CHART', giver: 'goldie',
         brief: 'Something floated up from the Commodore\'s wreck, wrapped in oilcloth. A chart, I\'d bet my beard. Fish it out and get it to Ned before Blackwake\'s rowboats find it.',
         pass: 'Blackwake\'s own chart. And it\'s no sea chart at all.',
         steps: [
@@ -141,7 +143,7 @@ export const CHAPTERS = [
   //      Mini-games: TIE THE KNOT (Hangman's Bridge), PICK THE LOCK (the ruin chest). ----
   { id: 'ch3', n: 3, title: 'THE JUNGLE CHART', teaser: 'A captured chart leads to the far ends of the island.',
     missions: [
-      { id: 'ch3_m1', title: 'THE MAN WHO DRAWS TRAILS', giver: 'ned',
+      { id: 'ch3_m1', title: 'THE MAN WHO DRAWS TRAILS', giver: 'mossbeard',
         brief: 'Blackwake\'s chart is drawn by a careful hand, but the ink stops at the edge of town. Somebody out there knows these trails better than Blackwake does. Find where their first mark is cut, then find the man who can read it.',
         pass: 'Mossbeard\'s in. Says he walked these trails before Blackwake could spell "jungle".',
         steps: [
@@ -258,14 +260,14 @@ export const CHAPTERS = [
             text: '<b>"To the meddler with the key.<br>Come to the cannons on the headland. Bring a blade.<br>Come alone, or come with Redcoat. I\'ll beat you either way."</b>' },
             obj: 'Duel <b>Captain Vane</b> at the battery', tip: 'Goldie the lookout keeps watch at the cannon headland. Talk to her to start the duel.' } ] },
     ],
-    end: { who: 'vane', title: 'CHAPTER 4 COMPLETE',
+    end: { who: 'gill', title: 'CHAPTER 4 COMPLETE',
       quote: 'You fight well, for a meddler. But the idol\'s already gone. The Commodore was only a decoy. Blackwake\'s real treasury is a <b>drowned vault</b> somewhere under this island, and only three people know where. I\'m one. Good luck finding the other two.',
       banner: 'CHAPTER 5 · THE DROWNED VAULT · talk to Cap\'n Redcoat' } },
   // ---- CHAPTER 5 (Dec 7 2026): the vault. Ramp 3: multi-location puzzles (3 fragments, any order), a symbol cipher read off the world,
   //      an escort on a clock (no knockdowns), mixed land + sea. Mini-games: CIPHER WHEEL, CANNON PRACTICE, HOT OR COLD. ----
   { id: 'ch5', n: 5, title: 'THE DROWNED VAULT', teaser: 'Blackwake\'s treasury lies under the island. Three people know where.',
     missions: [
-      { id: 'ch5_m1', title: 'THREE WHO KNOW', giver: 'redcoat',
+      { id: 'ch5_m1', title: 'THREE WHO KNOW', giver: 'wren',
         brief: 'Vane says three people know where Blackwake\'s vault is. He\'s one. The other two were his old crew, and they hid their halves of the secret the old way: a <b>symbol</b> scratched somewhere only a sailor would sit. Find all three marks. Any order you like.',
         pass: 'An anchor, a moon and a skull. Now we need the order they go in.',
         steps: [

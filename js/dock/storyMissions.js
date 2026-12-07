@@ -52,10 +52,10 @@ for (const n of Object.values(NPCS)) if (!C[n.id]) C[n.id] = { ...n, x: 0, z: 0,
 // time, cycled forever. The two Nov 29 EXAMPLE placeholders are gone (Dec 7: "all I see ingame is example quest"); the story chapters come first.
 // Entry: { id, place, fx, fz (FOOT frame) | hx, hz (harbor frame), r, giver, title, briefing, objective, pass }
 export const QUESTS = [];
-// per completion: 1 idol shard + 1,000 Booty. The shard goes through the existing pfp-find -> inv_find path; the edge only takes the spot ids
-// jungle_shard_0..6 once per id per day: the daily map shards use 0..4 (js/dock/idolShards.js), so quests get _5 and _6 = 2 real shards a day.
-// Booty: REAL, paid by the server (pvp isl_quest -> pvp_isl_quest, migration 20261130031500, edge QUEST_BOOTY = 1000), js/dock/questPay.js.
-export const QUEST_REWARD = { shards: 1, booty: QUEST_BOOTY, bootyPaid: true, spots: ['jungle_shard_5', 'jungle_shard_6'] };
+// per completion: 1 idol shard + 1,000 Booty. The shard goes through pfp-find -> inv_find with a per-mission spot (qst_<id>), no daily cap
+// (BANKSY Dec 7 12:32 PM). Map shards still use jungle_shard_0..4 once a day (js/dock/idolShards.js). Booty: pvp isl_quest, js/dock/questPay.js.
+export const QUEST_REWARD = { shards: 1, booty: QUEST_BOOTY, bootyPaid: true };
+export const questShardSpot = (id) => /^[a-z0-9_]{2,28}$/.test(String(id)) ? 'qst_' + id : null;
 export const IDOL_NEED = 21;                  // the altar (supabase/functions/pvp/invCatalog.ts IDOL_SHARDS = 21): the Skull Cave quest starts at 21 in the bag
 const dayUTC = () => new Date().toISOString().slice(0, 10);   // the server's day (inv_find once-a-day keys)
 const chLabel = (m) => m ? `CHAPTER ${m.chapterN} · ${m.chapterTitle}` : 'QUEST';
@@ -251,7 +251,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     const ch = s.ch && typeof s.ch === 'object' ? s.ch : {};   // the Nov 29 step machine (s.step) is retired: its chapter text was rewritten
     s.ch = { done: Array.isArray(ch.done) ? ch.done.filter(id => MISSIONS.some(m => m.id === id)) : [], cur: MISSIONS.some(m => m.id === ch.cur) ? ch.cur : null, s: ch.s | 0,
       since: ch.since || 0, hint: !!ch.hint, carry: !!ch.carry, drop: ch.drop || null, wager: ch.wager | 0, kills: 0, t0: ch.t0 || 0, hinted: !!ch.hinted,
-      flags: ch.flags && typeof ch.flags === 'object' ? ch.flags : {}, got: Array.isArray(ch.got) ? ch.got : [], mg: 0 };
+      flags: ch.flags && typeof ch.flags === 'object' ? ch.flags : {}, got: Array.isArray(ch.got) ? ch.got : [], mg: 0,
+      ret: !!ch.ret, close: CHAPTERS.some(c => c.id === ch.close) ? ch.close : null };
     if (s.ch.cur && !currentStep(s.ch)) { s.ch.cur = null; s.ch.s = 0; }
     s.fight = false;   // a fight never resumes half-way: talk to the lookout again
     s.lq = { cur: null, i: 0, day: '', paid: 0, n: 0, ...(s.lq || {}) }; s.cave = { on: false, phase: 'cave', ...(s.cave || {}) }; return s; }
@@ -305,7 +306,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   const step = () => currentStep(st.ch);            // { m, s, i } | null
   const missionOn = () => !!st.ch.cur;
   const anyActive = () => missionOn() || !!curQuest() || !!st.cave.on;
-  function mode() { if (missionOn()) return 'ch'; if (st.cave.on) return 'cave'; if (curQuest()) return 'lq'; return null; }
+  function mode() { if (missionOn()) return 'ch'; if (st.cave.on) return 'cave'; if (curQuest()) return 'lq'; if (nextGiver()) return 'ret'; return null; }
   const pay = createQuestPay({ pvp: () => pvp?.(), flush: () => flushSave(() => pvp?.()) });
   setTimeout(() => { if (pay.pending().length) pay.resume().catch(() => {}); }, 15000);   // a payout whose reply never came: same reqId again (never paid twice)
   function logHtml() { return `<div class="sc-log">${chapterLog(st.ch).map(c => `<div class="${c.state === 'soon' ? 'soon' : ''}">${c.state === 'done' ? '✔' : c.state === 'soon' ? '🔒' : '📜'} CH ${c.n} · ${esc(c.title)} <small>${c.state === 'soon' ? 'Coming soon · ' + esc(c.teaser) : `${c.doneN}/${c.total} missions`}</small></div>`).join('')}</div>`; }
@@ -315,7 +316,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     return { label: 'SHOW ON MAP', on: () => { st.ch.hint = true; save(); hudSig = ''; toast('🧭 HINT ON YOUR MAP<br><small>a gold route now points the way</small>', 2400); } }; }
   function missionMenu() { if (cardOpen) return; const h = hubCard(); if (h) openCard({ ...h, remote: true }); }
   function missionCard(m, extra = {}) { return { who: m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: m.title, quote: m.brief, reward: rewardLine(), log: logHtml(), ...extra }; }
-  function startMission(m) { if (!m || anyActive()) return; st.ch.cur = m.id; st.ch.s = firstStep(m, st.ch); if (!st.ch.t0) st.ch.t0 = Date.now(); banner(`MISSION ${m.i + 1}`, esc(m.title), 2000); enterStep(true); }
+  function startMission(m) { if (!m || anyActive()) return; st.ch.cur = m.id; st.ch.s = firstStep(m, st.ch); st.ch.ret = false; st.ch.close = null; if (!st.ch.t0) st.ch.t0 = Date.now(); banner(`MISSION ${m.i + 1}`, esc(m.title), 2000); enterStep(true); }
   function enterStep(first = false) { const S = step(); if (!S) return; const s = S.s;
     Object.assign(st.ch, { since: Date.now(), hint: false, hinted: false, wager: 0, kills: 0, drop: null, carry: s.type === 'deliver' || s.type === 'cask', got: [], mg: 0, wave: 0 });
     save(); hudSig = ''; pulse();
@@ -347,26 +348,42 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function stepDone() { const r = advance(st.ch); st.ch = { ...st.ch, ...r.p }; save(); hudSig = '';
     if (r.missionDone) missionPassed(r.mission); else { banner('CLUE SOLVED', esc(step()?.m.title || ''), 1600); enterStep(); } }
   function cancelMission() { const S = step(); if (!S) return; if (st.fight) { st.fight = false; pve.clear('story'); unwrapPve(); }
-    st.ch.cur = null; st.ch.s = 0; st.ch.carry = false; st.ch.drop = null; st.ch.got = []; save(); hudSig = ''; banner('QUEST CANCELLED', `${esc(S.m.title)} · talk to Cap'n Redcoat to start it again`, 2000, true); }
+    st.ch.cur = null; st.ch.s = 0; st.ch.carry = false; st.ch.drop = null; st.ch.got = []; save(); hudSig = ''; banner('QUEST CANCELLED', `${esc(S.m.title)} · talk to ${esc(C[S.m.giver]?.name || 'the quest giver')} to start it again`, 2000, true); }
   // ---- the payout (the server's 1,000 + a shard) for one finished mission / board quest ----
-  function payout(id) { rollDay(); const spot = QUEST_REWARD.spots[st.lq.paid | 0] || null, reqId = newReqId();
-    st.lq.n = (st.lq.n | 0) + 1; if (spot) st.lq.paid = (st.lq.paid | 0) + 1; st.lq.last = { id, spot, req: reqId, t: Date.now() }; save();
-    if (spot) window.dispatchEvent?.(new CustomEvent('pfp-find', { detail: { item: 'val:idol_shard', spot, quest: id } }));   // the SERVER decides (once per spot id per day)
+  function payout(id) { const spot = questShardSpot(id), reqId = newReqId();
+    st.lq.n = (st.lq.n | 0) + 1; st.lq.last = { id, spot, req: reqId, t: Date.now() }; save();
+    if (spot) window.dispatchEvent?.(new CustomEvent('pfp-find', { detail: { item: 'val:idol_shard', spot, quest: id } }));   // the SERVER decides (once per mission, no daily cap)
     const paid = pay.pay(id, reqId);
     return { spot, paid: Promise.race([paid, new Promise(res => setTimeout(() => res({ ok: false, error: 'offline' }), 12000))]) }; }
   const bootyStat = (r) => r?.ok ? `💰 +${fmtB(+r.delta || QUEST_BOOTY)} Booty <b>PAID</b>` : `💰 ${fmtB(QUEST_BOOTY)} Booty <b>NOT PAID</b>`;
-  function missionPassed(m) { const { spot, paid } = payout(m.id), t0 = Date.now(); banner('MISSION PASSED', esc(m.title), 2400);
+  function missionPassed(m) { const { paid } = payout(m.id), t0 = Date.now(); banner('MISSION PASSED', esc(m.title), 2400);
     const C1 = CHAPTERS.find(c => c.id === m.chapter);
     paid.then((r) => setTimeout(() => {
-      const stats = [`🔶 ${spot ? '+1 idol shard (checking your bag…)' : 'no shard left today'}`, bootyStat(r)];
-      const rw = `${payMessage(r).text}<small>${spot ? 'the new shard shows once the server confirms it' : 'the server already gave today\'s 2 quest shards'} · ${IDOL_NEED} shards = the Skull Cave quest</small>`;
-      if (m.last && C1?.end) { const E = C1.end;
-        return openCard({ who: E.who, remote: true, kicker: chLabel(m), title: E.title, quote: E.quote, stats: [...stats, ...chapterStats()], reward: rw, log: logHtml(), ok: 'CONTINUE',
-          onOk: () => { st.ch.t1 = Date.now(); save(); banner(`CHAPTER ${m.chapterN} COMPLETE`, esc(E.banner || ''), 4200); setTimeout(() => offerNext(), 4600); } }); }
-      openCard({ who: m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: 'MISSION PASSED', quote: m.pass, stats, reward: rw, ok: 'NICE', onOk: () => offerNext() });
+      const stats = [bootyStat(r)];
+      const rw = payMessage(r).text;
+      openCard({ who: m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: 'MISSION PASSED', quote: m.pass, stats, reward: rw, log: logHtml(), ok: 'NICE',
+        onOk: () => readyReturn(m) });
     }, Math.max(0, 2200 - (Date.now() - t0)))); }
-  function offerNext() { const nm = nextMission(st.ch); if (!nm || anyActive()) return; setTimeout(() => { if (cardOpen || anyActive()) return;
-    openCard({ ...missionCard(nm), alt: null, no: null, dismiss: true, ok: 'START QUEST', onOk: () => startMission(nm) }); }, 700); }
+  // BANKSY Dec 7 12:36 PM: after a mission, go back to the giver (or find the next one) to start or to close the chapter. Never auto-advance.
+  function readyReturn(m) { st.ch.ret = true; if (m?.last) st.ch.close = m.chapter; save(); hudSig = '';
+    const g = nextGiver(); if (g) toast(`${returnVerb(g)} <b>${esc(g.name)}</b>`, 2400); }
+  function giverPos(id) { const c = C[id]; if (!c) return null;
+    if (!c.virtual && Number.isFinite(c.x) && Number.isFinite(c.z)) return { x: c.x, z: c.z };
+    if (c.at) return anchorOf(c.at); return null; }
+  function nextGiver() { if (missionOn() || st.cave.on || curQuest()) return null;
+    if (st.ch.close) { const ch = CHAPTERS.find(c => c.id === st.ch.close); const id = ch?.end?.who || ch?.missions?.at?.(-1)?.giver; const c = id && C[id]; const pos = c && giverPos(id);
+      return c && pos ? { ...c, id, pos, close: true, mission: null } : null; }
+    const nm = nextMission(st.ch); if (!nm) return null; const c = C[nm.giver], pos = c && giverPos(nm.giver);
+    return c && pos ? { ...c, id: nm.giver, pos, close: false, mission: nm } : null; }
+  function returnVerb(g) { const last = MISSIONS.find(x => x.id === (st.ch.done || []).at(-1));
+    return (st.ch.close || (last && last.giver === g.id)) ? 'Return to' : 'Find'; }
+  function returnLine() { const g = nextGiver(); return g ? `${returnVerb(g)} <b>${esc(g.name)}</b>` : ''; }
+  function closeChapter() { const ch = CHAPTERS.find(c => c.id === st.ch.close); st.ch.close = null; st.ch.ret = false; st.ch.t1 = Date.now(); save(); hudSig = '';
+    banner(ch ? `CHAPTER ${ch.n} COMPLETE` : 'CHAPTER COMPLETE', esc(ch?.end?.banner || ''), 4200); }
+  function offerStart(g, remote = false) { const nm = g.mission || nextMission(st.ch); if (!nm) return;
+    openCard({ ...missionCard(nm), who: nm.giver, remote, alt: null, no: null, dismiss: true, ok: 'START QUEST', onOk: () => startMission(nm) }); }
+  function offerClose(g, remote = false) { const ch = CHAPTERS.find(c => c.id === st.ch.close); if (!ch?.end) return closeChapter();
+    const E = ch.end; openCard({ who: E.who || g.id, remote, kicker: `CHAPTER ${ch.n} · ${esc(ch.title)}`, title: E.title, quote: E.quote, stats: chapterStats(), log: logHtml(), ok: 'CONTINUE', onOk: () => closeChapter() }); }
   function chapterStats() { const ms = st.ch.t0 ? Date.now() - st.ch.t0 : 0, mm = Math.floor(ms / 60000), ss = Math.floor(ms / 1000) % 60;
     return [`⏱ ${mm}:${String(ss).padStart(2, '0')}`, `⚔️ ${st.kos | 0} raiders`, `🔁 ${st.retries | 0} retries`]; }
   // ---- step listeners (the hooks) ----
@@ -417,8 +434,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       if (s.type === 'fight' && s.who === c.id) return openCard({ who: c.id, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: m.title, quote: s.say || 'Shh. See them? Blackwake raiders, come for the manifest. They\'re over the cliff edge right... now. Blades out, in the pit!', ok: 'FIGHT', onOk: () => startFight() });
     }
     if (c.id !== 'redcoat' && questTalk(c)) return;   // a board quest's own giver
+    if (!anyActive()) { const g = nextGiver(); if (g && g.id === c.id) return g.close ? offerClose(g) : offerStart(g); }
     if (c.id === 'redcoat' && HUB_ON) { const h = hubCard(); if (h) return openCard(h); }
-    if (!anyActive()) { const nm = nextMission(st.ch); if (nm && (nm.giver === c.id || (c.id === 'redcoat' && C[nm.giver]?.virtual))) return openCard({ ...missionCard(nm), remote: false, alt: null, no: null, dismiss: true, ok: 'START QUEST', onOk: () => startMission(nm) }); }
     const idle = { redcoat: 'Ahoy. Good to see a friendly face on the plaza.', ned: 'Neon Ned, finest fence on the hill. Come back when you\'ve got something worth my time.', goldie: 'Best view on the island. Nothing sails past Goldie.' }[c.id];
     return openCard({ who: c.id, kicker: S ? chLabel(S.m) : 'PUMPFUN PIRATES', quote: S ? 'You\'ve got a job on, matey. Read your clue.' : idle, objective: S ? S.s.obj : '', ok: 'AYE' });
   }
@@ -434,14 +451,16 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
 
   // ---------------- dock hooks ----------------
   const wantsTalk = (c) => { const S = step(); if (S) { const s = S.s; return (s.type === 'talk' && s.who === c.id) || (s.type === 'cask' && s.from === c.id && !st.ch.carry) || (s.type === 'deliver' && s.to === c.id && st.ch.carry) || (s.type === 'fight' && s.who === c.id && !st.fight); }
-    if (anyActive()) return false; const nm = nextMission(st.ch); return !!nm && (nm.giver === c.id || c.id === 'redcoat'); };
+    if (anyActive()) return false; const g = nextGiver(); return !!g && g.id === c.id; };
   function talkLabel(c) { return `${wantsTalk(c) || questHot(c) ? '❗ ' : ''}TALK · ${c.name}`; }
   function label(q) { const S = step(); if (S && S.s.type === 'dig' && q?.id === S.s.spot) return S.s.label || 'DIG'; return null; }
   function interact(q) {
     if (q?.story && C[q.story]) { if (!cardOpen && !digging && !st.fight) talk(C[q.story]); return true; }
     const S = step();
     if (S && S.s.type === 'dig' && q?.id === S.s.spot) { dig(q); return true; }
-    if (!S && q?.id && !anyActive() && !cardOpen) { const nm = nextMission(st.ch), G = nm && C[nm.giver]; if (G?.virtual && G.at && reOf(G.at).test(String(q.id))) { openCard({ ...missionCard(nm), alt: null, no: null, dismiss: true, ok: 'START QUEST', onOk: () => startMission(nm) }); return true; } }
+    if (!S && !anyActive() && !cardOpen) { const g = nextGiver();
+      if (g && ((g.at && q?.id && (String(g.at).startsWith('poi:') ? q.id === g.at.slice(4) : reOf(g.at).test(String(q.id)))) || q?.kind === 'story_giver')) {
+        g.close ? offerClose(g) : offerStart(g); return true; } }
     if (S && (S.s.type === 'use' || (S.s.type === 'game' && S.s.at && !isSpotAnchor(S.s.at))) && q?.id && q.kind !== 'story_step' && reOf(S.s.at).test(String(q.id))) {
       if (cardOpen) return true; const s = S.s;
       if (s.type === 'game') { playGame(); return true; }
@@ -468,6 +487,17 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     return null; }
   const sSpot = { id: 'story_step', kind: 'story_step', x: 0, z: 0, r: 2.4, mapHidden: true, used: false, src: { hidden: () => !stepSpot() || !!cardOpen || st.fight }, get label() { return stepSpot()?.label || ''; } };
   world.footInteract.push(sSpot);
+  const gSpot = { id: 'story_giver', kind: 'story_giver', x: 0, z: 0, r: 2.7, mapHidden: true, used: false,
+    src: { hidden: () => { const g = nextGiver(); return !g || !!cardOpen || !!g.virtual === false; } },
+    get label() { const g = nextGiver(); return g ? `❗ TALK · ${g.name}` : ''; } };
+  world.footInteract.push(gSpot);
+  // a gold '!' over the next-quest giver (world contacts get one on their group; virtual givers get this one)
+  const bangCv = document.createElement('canvas'); bangCv.width = 128; bangCv.height = 128; const bg = bangCv.getContext('2d');
+  const drawBang = (on) => { bg.clearRect(0, 0, 128, 128); bg.beginPath(); bg.arc(64, 64, 50, 0, 7); bg.fillStyle = '#161616'; bg.fill(); bg.beginPath(); bg.arc(64, 64, 44, 0, 7); bg.fillStyle = on ? '#ffcd3c' : '#e8d8b0'; bg.fill();
+    bg.fillStyle = '#161616'; bg.font = 'bold 72px system-ui, sans-serif'; bg.textAlign = 'center'; bg.textBaseline = 'middle'; bg.fillText('!', 64, 70); };
+  drawBang(true); const bangTex = new THREE.CanvasTexture(bangCv); bangTex.colorSpace = THREE.SRGBColorSpace;
+  const bang = new THREE.Sprite(new THREE.SpriteMaterial({ map: bangTex, transparent: true, depthWrite: false })); bang.scale.set(0.85, 0.85, 1); bang.position.y = 2.85; bang.visible = false; bang.renderOrder = 9; root.add(bang);
+  for (const c of CONTACTS) { const s = bang.clone(); s.material = bang.material.clone(); s.visible = false; c.g.add(s); c.bang = s; }
   // a small glint on the hidden object (only within 25 m: you still have to look)
   const glint = new THREE.Group(); glint.name = 'story_glint'; glint.visible = false; root.add(glint);
   { const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.24), new THREE.MeshLambertMaterial({ color: 0x1a1512, side: THREE.DoubleSide })); paper.rotation.x = -Math.PI / 2; paper.rotation.z = 0.5; paper.position.y = 0.03; glint.add(paper);
@@ -487,8 +517,10 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     if (s.hint?.find) { const re = new RegExp(s.hint.find); const q = [...(layout?.interact || []), ...world.footInteract].find(q => re.test(String(q.id || ''))); return q ? { x: q.x, z: q.z, r: 3, kind: 'quest', name: s.obj } : null; }
     return null; }
   // map: st.mission = the route target, st.contacts = the contact blips
-  const target = () => { const m = mode(); return m === 'ch' ? stepTarget() : m === 'lq' ? questTarget() : m === 'cave' ? caveTarget() : null; };
-  const blips = () => CONTACTS.map(c => ({ x: c.x, z: c.z, letter: c.letter, hot: !!talkLabel(c).startsWith('❗') }));
+  const retTarget = () => { const g = nextGiver(); return g?.pos ? { x: g.pos.x, z: g.pos.z, r: 3, kind: 'contact', id: g.id, name: g.name } : null; };
+  const target = () => { const m = mode(); return m === 'ch' ? stepTarget() : m === 'ret' ? retTarget() : m === 'lq' ? questTarget() : m === 'cave' ? caveTarget() : null; };
+  const blips = () => { const g = nextGiver(); return g?.pos ? [{ x: g.pos.x, z: g.pos.z, letter: g.letter || '!', hot: true, name: g.name }] : []; };
+  const questStart = () => { const g = nextGiver(); return g?.pos ? { x: g.pos.x, z: g.pos.z, letter: '!', name: g.name } : null; };
 
   // ---------------- board quests + the Skull Cave quest ----------------
   const toH = layout?.footToHarbor || ((x, z) => [x, z]);
@@ -512,8 +544,10 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       if (S) return { ...base, who: S.m.giver, kicker: `${chLabel(S.m)} · MISSION ${S.m.i + 1}`, title: S.m.title, quote: 'You\'re on a job, matey. Here\'s your clue again.', note: noteOf(S.s.clue), objective: objLine(), onOk: () => cancelMission() };
       if (curQuest()) { const q = curQuest(); return { ...base, alt: null, kicker: questKicker(q), title: q.title, quote: 'You\'re on a job, matey. Finish it, or call it off.', objective: q.objective, reward: rewardLine(), onOk: () => cancelQuest() }; }
       return { ...base, alt: null, kicker: 'QUEST · SKULL CAVE', title: 'THE GOLDEN IDOL', quote: 'Ned\'s idol job comes first. The altar\'s at the back of the Skull Cave.', objective: `Use the <b>Idol Altar</b> in the <b>Skull Cave</b> (${IDOL_NEED} shards)${st.cave.msg ? ' · ' + esc(st.cave.msg) : ''}`, onOk: () => cancelCave() }; }
-    const nm = nextMission(st.ch);
-    if (nm) return { ...missionCard(nm), remote: nm.giver !== 'redcoat', alt: null, no: null, dismiss: true, ok: 'START QUEST', onOk: () => startMission(nm) };
+    const g = nextGiver();
+    if (g) return { who: g.id, remote: true, alt: null, no: null, dismiss: true, kicker: 'QUEST', title: g.close ? 'CHAPTER COMPLETE' : (g.mission?.title || 'NEXT QUEST'),
+      quote: g.close ? 'Come and see me when you can, matey.' : 'Come and find me when you\'re ready for the next job.',
+      objective: returnLine(), log: logHtml(), ok: 'AYE' };
     const q = nextQuest(); if (!q) return { who: 'redcoat', alt: null, kicker: 'QUESTS', quote: 'That\'s the whole tale so far, matey. The next chapter comes in with the tide.', log: logHtml(), ok: 'AYE' };
     return { who: 'redcoat', alt: null, no: null, dismiss: true, kicker: questKicker(q), title: q.title, quote: q.briefing, objective: q.objective, reward: rewardLine(), ok: 'START QUEST', onOk: () => startQuest(q) }; }
   function startQuest(q) { if (anyActive()) return; st.lq.cur = q.id; save(); hudSig = ''; pulse(); banner('QUEST', esc(q.place.toUpperCase()), 2000); }
@@ -524,16 +558,14 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function cancelQuest() { const q = curQuest(); if (!q) return; st.lq.cur = null; save(); hudSig = ''; banner('QUEST CANCELLED', esc(q.title), 1800, true); }
   const questKicker = (q) => 'QUEST · ' + q.place.toUpperCase();
   function rollDay() { const d = dayUTC(); if (st.lq.day !== d) { st.lq.day = d; st.lq.paid = 0; } }
-  function rewardLine() { rollDay(); const left = QUEST_REWARD.spots.length - (st.lq.paid | 0);
-    return `REWARD <b>${fmtB(QUEST_REWARD.booty)} Booty</b> + <b>🔶 ${QUEST_REWARD.shards} IDOL SHARD</b><small>Booty: paid by the server to your save for every finished mission, guest or signed in, no daily limit · ${left > 0 ? `${left} quest shard${left > 1 ? 's' : ''} left today` : 'idol shards: 2 a day (your Booty is never capped)'}</small>`; }
+  function rewardLine() { return `REWARD <b>${fmtB(QUEST_REWARD.booty)} Booty</b> + <b>🔶 ${QUEST_REWARD.shards} IDOL SHARD</b>`; }
   const questTarget = () => { const q = curQuest(); if (!q) return null; const p = qPos(q); return { x: p.x, z: p.z, r: q.r || 3, kind: 'quest', name: q.place }; };
   const qSpot = { id: 'story_quest', kind: 'story_quest', x: 0, z: 0, r: 2.6, mapHidden: true, used: false, src: { hidden: () => !curQuest() || !!cardOpen }, get label() { const q = curQuest(); return q ? `SEARCH · ${q.place.toUpperCase()}` : ''; } };
   world.footInteract.push(qSpot);
   function questDone() { const q = curQuest(); if (!q) return; st.lq.cur = null; st.lq.i = (st.lq.i | 0) + 1; save(); hudSig = '';
     const { spot, paid } = payout(q.id), t0 = Date.now(); banner('MISSION PASSED', esc(q.title), 2400);
     paid.then((r) => setTimeout(() => openCard({ who: q.giver, remote: true, kicker: questKicker(q), title: 'MISSION PASSED', quote: q.pass,
-      stats: [`🔶 ${spot ? '+1 idol shard (checking your bag…)' : 'no shard left today'}`, bootyStat(r), `📜 quests done ${st.lq.n}`],
-      reward: `${payMessage(r).text}<small>${IDOL_NEED} shards = the Skull Cave quest</small>`, ok: 'NICE' }), Math.max(0, 2200 - (Date.now() - t0)))); }
+      stats: [bootyStat(r)], reward: payMessage(r).text, ok: 'NICE' }), Math.max(0, 2200 - (Date.now() - t0)))); }
   // the real bag (js/inventory/ui.js data from inv_state): null = not loaded / not signed in
   let invOverride = null;   // dev / screenshot hook only (_dev.invShards): the local build has no signed-in bag
   function invShards() { if (invOverride !== null) return invOverride; const d = inventory()?.data; if (!d || !Array.isArray(d.items)) return null;
@@ -549,8 +581,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       if (n < IDOL_NEED && st.cave.off) { st.cave.off = false; save(); }
       if (n < IDOL_NEED && st.cave.on) { st.cave.on = false; save(); hudSig = ''; toast(`SKULL CAVE QUEST PAUSED<br><small>you have ${n}/${IDOL_NEED} idol shards in your bag · it starts again at ${IDOL_NEED}</small>`, 3200); } }
     if (st.cave.on && st.cave.phase === 'cave') { const q = caveQ(), a = altarQ(); if ((q && Math.hypot(W.x - q.x, W.z - q.z) < 9) || (a && Math.hypot(W.x - a.x, W.z - a.z) < 8)) { st.cave.phase = 'altar'; save(); hudSig = ''; pulse(); toast('💀 THE SKULL CAVE<br><small>the Idol Altar is at the back of the cave</small>', 2600); } }
-    if (!caveCalled && foot && !cardOpen && !anyActive() && st.ch.done.length && nextMission(st.ch)) { caveCalled = true; const g = C[nextMission(st.ch).giver];
-      setTimeout(() => toast(`📱 ${g.name} HAS A JOB<br><small>talk to them (${g.role.toLowerCase()}) · look for the <b style="color:#ffcd3c">${g.letter}</b> on your map</small>`, 3600), 9000); } }
+    if (!caveCalled && foot && !cardOpen && !anyActive() && st.ch.done.length && nextGiver()) { caveCalled = true; const g = nextGiver();
+      setTimeout(() => { if (cardOpen || anyActive() || !nextGiver()) return; toast(`${g.name} HAS THE NEXT QUEST`, 2800); }, 9000); } }
   function beginCave(n) { st.cave = { on: true, phase: 'cave', t: Date.now(), forged: st.cave.forged | 0 }; save(); hudSig = ''; pulse(); startCave(n); }
   function startCave(n) { banner('NEW QUEST', 'THE GOLDEN IDOL', 2400);
     setTimeout(() => openCard({ who: 'ned', remote: true, kicker: 'QUEST · SKULL CAVE', title: 'THE GOLDEN IDOL', quote: `${n} idol shards? That's enough to make the idol whole. Take them up to the <b>Skull Cave</b> and lay them on the <b>Idol Altar</b> at the back. Don't sell it to anyone but me.`,
@@ -562,7 +594,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     st.cave.msg = 'sign in to the pirate network first'; save(); hudSig = ''; });
   // a quest shard's real answer (echo of inv_find)
   addEventListener('pfp-find-done', (e) => { const d = e.detail || {}; if (!d.quest) return; const r = d.r;
-    setTimeout(() => toast(r?.ok ? '🔶 QUEST SHARD · IN YOUR INVENTORY' : r?.why === 'found today' ? 'QUEST SHARD ALREADY CLAIMED TODAY<br><small>not added again</small>' : 'QUEST SHARD NOT SAVED<br><small>sign in to the pirate network to keep shards</small>', 2600), 4800); });
+    setTimeout(() => { if (r?.ok) toast('🔶 IDOL SHARD', 1600); else if (r && r.why !== 'already paid' && r.why !== 'found today') toast("Couldn't add the shard, try again", 2000); }, 4800); });
 
   // ---------------- per frame ----------------
   let t0 = performance.now(), hudAcc = 0, wasOn = false;
@@ -579,8 +611,15 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     // the beacon
     caskTick();
     { const S = step(); if (S?.s?.limit && st.ch.since && !cardOpen && !mgBusy && (Date.now() - st.ch.since) / 1000 > S.s.limit) restartStep('out of time'); else if (S?.s?.limit) { const left = Math.ceil(S.s.limit - (Date.now() - st.ch.since) / 1000); if (left !== st.ch._tl) { st.ch._tl = left; hudSig = ''; } } }
+    const gNext = on ? nextGiver() : null;
+    if (gNext?.pos) { gSpot.x = gNext.pos.x; gSpot.z = gNext.pos.z; }
+    const gy = gNext?.pos ? world.ground(gNext.pos.x, gNext.pos.z) : 0;
+    const pulse = 0.85 + 0.12 * Math.sin(performance.now() / 280);
+    for (const c of CONTACTS) if (c.bang) { const show = on && !!gNext && gNext.id === c.id; c.bang.visible = show; if (show) c.bang.scale.set(pulse, pulse, 1); }
+    if (gNext && gNext.virtual && gNext.pos) { bang.visible = on; bang.position.set(gNext.pos.x, gy + 2.85, gNext.pos.z); const pulse = 0.85 + 0.12 * Math.sin(performance.now() / 280); bang.scale.set(pulse, pulse, 1); }
+    else bang.visible = false;
     const T = on ? target() : null;
-    if (T) { bc.visible = true; const y = T.kind === 'contact' ? C[T.id].y : world.ground(T.x, T.z); bc.position.set(T.x, y, T.z);
+    if (T) { bc.visible = true; const y = (T.kind === 'contact' && C[T.id]?.y != null) ? C[T.id].y : world.ground(T.x, T.z); bc.position.set(T.x, y, T.z);
       const d = Math.hypot(W.x - T.x, W.z - T.z), tt = (performance.now() - t0) / 1000;
       ringM.visible = T.kind !== 'contact' && T.kind !== 'fight'; beam.visible = d > 9; beam.material.opacity = Math.min(1, (d - 9) / 12);
       chev.position.y = (T.kind === 'contact' ? 3.05 : 2.4) + Math.sin(tt * 2.4) * 0.12; chev.rotation.y = tt * 1.5; chev.visible = T.kind === 'contact' ? d > 7 : T.kind !== 'fight'; }
@@ -607,9 +646,10 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     if (!show) { if (obj.classList.contains('on')) obj.classList.remove('on'); return; }
     const W = walker.w;
     const d = T && foot ? Math.round(Math.hypot(W.x - T.x, W.z - T.z)) : null;
-    const sig = [m, st.ch.cur, st.ch.s, (st.ch.got || []).length, st.ch.wave | 0, st.ch._tl | 0, st.ch.kills, st.ch.wager, st.ch.carry, st.ch.hint, st.ch.hinted, st.fight, st.lq.cur, st.cave.phase, st.cave.msg, d === null ? '' : d > 99 ? Math.round(d / 10) : d].join('|');
+    const sig = [m, st.ch.cur, st.ch.s, st.ch.ret, st.ch.close, (st.ch.got || []).length, st.ch.wave | 0, st.ch._tl | 0, st.ch.kills, st.ch.wager, st.ch.carry, st.ch.hint, st.ch.hinted, st.fight, st.lq.cur, st.cave.phase, st.cave.msg, d === null ? '' : d > 99 ? Math.round(d / 10) : d].join('|');
     if (sig !== hudSig) { hudSig = sig; let h = '', o = '';
       if (m === 'ch') { const S = step(); h = `MISSION ${S.m.i + 1} · ${S.m.title}`; o = objLine(); }
+      else if (m === 'ret') { h = 'QUEST'; o = returnLine(); }
       else if (m === 'lq') { const q = curQuest(); h = `QUEST · ${q.place.toUpperCase()}`; o = q.objective; }
       else { h = 'THE GOLDEN IDOL · SKULL CAVE'; o = st.cave.phase === 'altar' ? `Use the <b>Idol Altar</b> at the back of the cave` : `Take your <b>${IDOL_NEED} idol shards</b> to the <b>Skull Cave</b>`; if (st.cave.msg) o += ` <span class="so-d">· ${esc(st.cave.msg)}</span>`; }
       obj.querySelector('.so-h').textContent = h;
@@ -635,11 +675,12 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     return o; }
   function pitOn() { const S = step(); if (!S) return false; const s = S.s; return s.type === 'fight' || (s.type === 'search' && Array.isArray(s.at) && Math.hypot(s.at[0] - PIT.x, s.at[1] - PIT.z) < PIT.r + 2); }
   if (pay.pending().length) setTimeout(() => toast('💰 FINISHING AN UNPAID QUEST REWARD…', 2000), 15500);
-  const api = { tick, interact, label, target, blips, contacts: CONTACTS, menu: () => missionMenu(), active: () => anyActive(), /* [pad-parity] quest log from a pad (LB on foot / pause menu) */ get mission() { return st.ch.cur; }, get cardOpen() { return !!cardOpen; },
+  const api = { tick, interact, label, target, blips, questStart, contacts: CONTACTS, menu: () => missionMenu(), active: () => anyActive(), /* [pad-parity] quest log from a pad (LB on foot / pause menu) */ get mission() { return st.ch.cur; }, get cardOpen() { return !!cardOpen; },
     // dev / screenshot hooks (local only: nothing here touches the server except _dev.pay, which goes through the normal client)
     _dev: { hub: () => hubState({ mission: missionOn(), quest: !!curQuest(), cave: !!st.cave.on }), st, step, start: (id) => startMission(MISSIONS.find(m => m.id === id) || nextMission(st.ch)), done: () => stepDone(), clue: () => showClue(),
       hint: () => { st.ch.hint = true; hudSig = ''; }, stuck: () => { st.ch.since = Date.now() - HINT_AFTER_S * 1000 - 1; hudSig = ''; }, invShards: (n) => { invOverride = n === undefined || n === null ? null : +n; hudSig = ''; return invShards(); },
       log: () => chapterLog(st.ch), menu: () => missionMenu(), hubCard, openCard, closeCard, banner, startFight, talk: (id) => talk(C[id]), pve, pay, active: () => anyActive(), mode: () => mode(),
-      reset: () => { st.fight = false; pve.clear('story'); unwrapPve(); st.ch = { done: [], cur: null, s: 0, since: 0, hint: false, carry: false, drop: null, wager: 0, kills: 0, t0: 0 }; save(); hudSig = ''; } } };
+      nextGiver, offerStart, offerClose, questStart, returnLine,
+      reset: () => { st.fight = false; pve.clear('story'); unwrapPve(); st.ch = { done: [], cur: null, s: 0, since: 0, hint: false, carry: false, drop: null, wager: 0, kills: 0, t0: 0, ret: false, close: null }; save(); hudSig = ''; } } };
   return api;
 }

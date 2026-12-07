@@ -22,7 +22,7 @@ const story = createStory({ scene, camera: cam, world, layout: {}, walker: { w: 
 window.STORY = story; story._dev.reset();
 const view = Q.get('view') || 'raiders';
 if (view === 'raiders') { story._dev.st.ch.cur = 'ch1_m5'; story._dev.st.ch.s = 0; story._dev.startFight(); }
-if (view === 'card') story._dev.openCard(story._dev.hubCard());
+if (view === 'card') { story._dev.reset(); const g = story._dev.nextGiver(); if (g) story._dev.offerStart(g); }
 if (view === 'note') { story._dev.start('ch1_m1'); }
 const CH1 = ['ch1_m1', 'ch1_m2', 'ch1_m3', 'ch1_m4', 'ch1_m5', 'ch1_m6'];
 if (view === 'ch2card') { story._dev.st.ch.done = CH1.slice(); story._dev.openCard(story._dev.hubCard()); }
