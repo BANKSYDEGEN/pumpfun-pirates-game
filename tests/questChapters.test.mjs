@@ -88,7 +88,7 @@ test('chapter 2 hooks: pvp.js only reports (no gold made, AI untouched); the Com
 
 // [ch3+] every playable chapter: 4-6 missions, known steps, clues, anchors that exist in the game, hooks wired, no gold from mini-games
 const KNOWN_POIS = ['gate', 'bridge', 'gallows', 'falls', 'skullpeak', 'cove', 'lighthouse', 'sandbar_lh'];
-const SRC = ['js/island/areas/jungle.js', 'js/island/areas/lagoon.js', 'js/island/foot.js', 'js/island/areas/invShops.js', 'js/dock/layout.js', 'js/island/casino.js', 'js/island/casinoData.js', 'js/inventory/shopSpots.js', 'js/island/digSpots.js'].map(p => { try { return read(p); } catch { return ''; } }).join('\n');
+const SRC = ['js/island/areas/jungle.js', 'js/island/areas/lagoon.js', 'js/island/foot.js', 'js/island/areas/invShops.js', 'js/dock/layout.js', 'js/island/casino.js', 'js/island/casinoData.js', 'js/inventory/shopSpots.js', 'js/island/digSpots.js', 'js/island/areas/cottages.js', 'js/island/areas/hillRound.js'].map(p => { try { return read(p); } catch { return ''; } }).join('\n');
 test('every playable chapter: 4-6 missions, clue-led steps, anchors that exist, chapters unlock in order', () => {
   const play = CHAPTERS.filter(c => !c.soon); assert.ok(play.length >= 3);
   for (const c of play) { assert.ok(c.missions.length >= 4 && c.missions.length <= 6, c.id); assert.ok(c.end?.quote && c.end?.banner, c.id + ' ends on a hook');

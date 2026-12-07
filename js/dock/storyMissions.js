@@ -338,11 +338,11 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       .catch((e) => { mgBusy = false; console.warn('[story] mini-game', e); stepDone(); }); }
   // ---- [ch3+] anchors: [x, z] · 'poi:<id>' (island POIs) · an id regex (an existing E spot), harbor frame ----
   const ancCache = new Map();
-  function anchorOf(at) { if (!at) return null; if (Array.isArray(at)) return { x: at[0], z: at[1] }; if (ancCache.has(at)) return ancCache.get(at); let r = null;
+  function anchorOf(at) { if (!at) return null; if (Array.isArray(at) && typeof at[0] === 'string') { for (const a of at) { const r = anchorOf(a); if (r) return r; } return null; } if (Array.isArray(at)) return { x: at[0], z: at[1] }; if (ancCache.has(at)) return ancCache.get(at); let r = null;
     try { if (String(at).startsWith('poi:')) { const id = at.slice(4), P = (layout?.FM?.FOOT_POIS || []).find(q => q.id === id) || (layout?.FM?.LIGHTHOUSES || []).find(q => q.id === id); if (P && layout.footToHarbor) { const [x, z] = layout.footToHarbor(P.x, P.z); r = { x, z }; } }
       else { const re = new RegExp(at); const q = [...(layout?.interact || []), ...(world.footInteract || [])].find(q => re.test(String(q.id || ''))); if (q) r = { x: q.x, z: q.z, id: q.id }; } } catch {}
     if (r) ancCache.set(at, r); return r; }
-  const isSpotAnchor = (at) => Array.isArray(at) || String(at || '').startsWith('poi:');
+  const isSpotAnchor = (at) => Array.isArray(at) || String(at || '').startsWith('poi:');   // a list of strings = fallbacks (first one found)
   const reOf = (at) => { try { return new RegExp(at); } catch { return /^$^/; } };
   function stepDone() { const r = advance(st.ch); st.ch = { ...st.ch, ...r.p }; save(); hudSig = '';
     if (r.missionDone) missionPassed(r.mission); else { banner('CLUE SOLVED', esc(step()?.m.title || ''), 1600); enterStep(); } }
