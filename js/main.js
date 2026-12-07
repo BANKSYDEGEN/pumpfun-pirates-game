@@ -1795,7 +1795,7 @@ initHomeBoard(); // [pvp]
 addEventListener('pfp-renamed', () => { if (!$('title').classList.contains('hidden')) renderBoard($('board-title')); }); // [v74] Waves board too
 document.documentElement.classList.add('pfp-booted'); // [v167] BANKSY: "on refresh it shows the OLD home screen then the NEW one": index.html ships the old home markup and the code above reshapes it (ENTER GAME, no STORM HUNT, portal / account bits) after the GLB awaits; css/style.css keeps #title's panel hidden until here
 $('loading').classList.add('hidden'); try { sessionStorage.removeItem('pfp_boot_retry'); } catch {}
-setTimeout(() => harborResumeBoot(), 0); // [v339] a phone reload / OS tab eviction inside the Harbor drops you straight back in (no title, no name card)
+setTimeout(() => (isMobile ? harborResumeArm() : harborResumeBoot()), 0); // [lowcrash] phones: wait for the player's ENTER GAME tap (a crash reload no longer drops you straight back in) // [v339] a phone reload / OS tab eviction inside the Harbor drops you straight back in (no title, no name card)
 // [perf2] BANKSY "fast to load": while the title screen is up, warm the harbor's code (fetch / parse only, nothing runs) so tapping in
 // doesn't wait on the network. ?prefetch=0 = off.
 // [v330 perf] BANKSY "Optimized load time ... first": the WHOLE harbor module graph (js/preloadList.js, generated from the real imports: was 7
@@ -1928,6 +1928,14 @@ function harborResumeTick() { const now = performance.now(); if (now - resumeT <
 addEventListener('pagehide', () => harborResumeSave(true));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') harborResumeSave(true); });
 addEventListener('pfp-acct', (e) => { if (e.detail?.out) { resumeOff = true; harborResumeClear(); } }, true);
+// [lowcrash] BANKSY Dec 7 11:28 AM "why does game auto start when go to website now" / "Don't have time to copy ca or log in or choose graphics
+// the load just starts" (mobile): an iOS memory-kill reload brought the tab straight back into the Harbor, so a crash looped. Phones now keep the
+// title (CA, log in, graphics) and the saved spot is used only when the player taps ENTER GAME themself. PC keeps the instant resume.
+function harborResumeArm() {
+  const r = RESUME_ON && PVP_ENABLED && DOCK_ON ? harborResumeRead() : null; if (!r) { harborResumeClear(); return; }
+  const b = $('btn-pvp'); if (!b) return; const go = b.onclick; window.__pfpResume = { state: 'armed', r };
+  b.onclick = (e) => { b.onclick = go; if (harborResumeRead()) harborResumeBoot(); else go?.call(b, e); };
+}
 async function harborResumeBoot() {
   const r = RESUME_ON && PVP_ENABLED && DOCK_ON ? harborResumeRead() : null;
   if (!r) { harborResumeClear(); return; }

@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v640'; // [v640] Controller on-screen keyboard when picking a pirate name or typing a password (pad only; hides on touch or a real keyboard)
+const VERSION = 'pfp-v641'; // [v641] Phones: the title screen waits for your ENTER GAME tap again (a crash reload no longer drops you straight into the Harbor, so you can copy the CA, log in or pick graphics); the saved Harbor spot is used on that tap. PC unchanged
+// prev: const VERSION = 'pfp-v640'; // [v640] Controller on-screen keyboard when picking a pirate name or typing a password (pad only; hides on touch or a real keyboard)
 // prev: VERSION = 'pfp-v639'; // [v639] Her braid hangs OVER the back of coats, suits and capes (rigid push + reskin to head / spine / hips): no more shredded strands through the coat, no braid inside the body in swim / cannon / jump; look unchanged
 // prev: VERSION = 'pfp-v638'; // [v638] Quest Booty for guests too (device-key save, no sign-in wording) and no daily limit on quest Booty (idol shards keep the server's 2/day, never block the pay)
 // prev: const VERSION = 'pfp-v637'; // [v637] Swim-pose skin slivers under shirts/tanks/coats gone (edge triangles under a cloth band drop), royal/captain capes lose the dark outline blotches (both sexes), cape thumbs re-baked

@@ -27,7 +27,7 @@ test('Harbor auto-resume: sessionStorage snapshot, cleared on MAIN MENU / Storm 
   assert.match(MAIN, /RESUME_MAX_MS = 15 \* 60 \* 1000/); assert.match(MAIN, /noresume=1/);
   assert.match(MAIN, /function toTitle\(\) \{[\s\S]*?harborResumeClear\(\);/); assert.match(MAIN, /if \(mode !== 'pvp'\) harborResumeClear\(\);/);
   assert.match(MAIN, /addEventListener\('pagehide', \(\) => harborResumeSave\(true\)\)/); assert.match(MAIN, /visibilityState === 'hidden'\) harborResumeSave\(true\)/);
-  assert.match(MAIN, /setTimeout\(\(\) => harborResumeBoot\(\), 0\)/); assert.doesNotMatch(MAIN.slice(MAIN.indexOf('async function harborResumeBoot'), MAIN.indexOf('async function harborResumeBoot') + 2500), /goAshoreAt|enterHull/); // [v347] t1826u: refresh = at your ship
+  assert.match(MAIN, /setTimeout\(\(\) => \(isMobile \? harborResumeArm\(\) : harborResumeBoot\(\)\), 0\)/); /* [v640] phones: armed, resumes on the player's ENTER GAME tap */ assert.match(MAIN, /function harborResumeArm\(\)[\s\S]{0,400}harborResumeBoot\(\)/); assert.doesNotMatch(MAIN.slice(MAIN.indexOf('async function harborResumeBoot'), MAIN.indexOf('async function harborResumeBoot') + 2500), /goAshoreAt|enterHull/); // [v347] t1826u: refresh = at your ship
   assert.match(PVP, /harborInfo: \(\) =>/); assert.match(PVP, /resumeServer: \(r\) =>/);
 });
 
