@@ -359,7 +359,8 @@ export function createPvp(K) {
   // copy of the save, raises the level and resets ONLY the upgrades (gold, skins, gear, kills kept). P1 = GOLDEN GALLEON buyable,
   // P2 = DIAMOND SHIP, both given free. A higher level from another device ('pfp-prestige') resets this device's upgrades the same way.
   const BASE_LV = () => Object.fromEntries(UPGRADES.map(u => [u.id, 0]));
-  function prestigeApplied(lv) { profile.prestige = lv; profile.levels = BASE_LV();
+  function prestigeApplied(lv, wipeGold = false) { profile.prestige = lv; profile.levels = BASE_LV();
+    if (wipeGold) { profile.gold = 0; game.gold = 0; }
     if (active) setRunLevels(profile.levels); // = buying an upgrade: stats + model rebuilt once (shop.js), hull full
     showRank(); K.updateHud(); if (!$('pvp-menu')?.classList.contains('hidden')) renderMenu(); }
   addEventListener('pfp-prestige', (e) => { const { level, reset } = e.detail || {}; if (!profile || !(level > (profile.prestige | 0))) return;
@@ -371,7 +372,7 @@ export function createPvp(K) {
     next: () => { const n = (profile?.prestige | 0) + 1; return { level: n, reward: rewardFor(n) }; },
     async run() { if (prestBusy || !active) return { ok: false, error: 'busy' }; prestBusy = true;
       try { const r = await prestigeNow(snapshot()); if (!r.ok) return r;
-        prestigeApplied(r.prestige); { const rw0 = rewardFor(r.prestige); if (rw0) { profile.skins.owned = [...new Set([...profile.skins.owned, rw0.skin])]; setOwnedSkins(profile.skins.owned); } } save({ now: true, force: true }); sfx.equip?.();
+        prestigeApplied(r.prestige, true); if (r.rev != null) profile.rev = r.rev | 0; { const rw0 = rewardFor(r.prestige); if (rw0) { profile.skins.owned = [...new Set([...profile.skins.owned, rw0.skin])]; setOwnedSkins(profile.skins.owned); } } save({ now: true, force: true }); sfx.equip?.();
         const rw = rewardFor(r.prestige); K.banner(`PRESTIGE ${r.prestige}`, rw ? `${rw.name} UNLOCKED · FREE: equip it at the SHIP SKINS shop` : 'your ship starts fresh: upgrade it again');
         return r; } finally { prestBusy = false; } },
   });

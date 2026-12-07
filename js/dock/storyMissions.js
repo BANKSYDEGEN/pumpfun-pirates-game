@@ -252,7 +252,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     s.ch = { done: Array.isArray(ch.done) ? ch.done.filter(id => MISSIONS.some(m => m.id === id)) : [], cur: MISSIONS.some(m => m.id === ch.cur) ? ch.cur : null, s: ch.s | 0,
       since: ch.since || 0, hint: !!ch.hint, carry: !!ch.carry, drop: ch.drop || null, wager: ch.wager | 0, kills: 0, t0: ch.t0 || 0, hinted: !!ch.hinted,
       flags: ch.flags && typeof ch.flags === 'object' ? ch.flags : {}, got: Array.isArray(ch.got) ? ch.got : [], mg: 0,
-      ret: !!ch.ret, close: CHAPTERS.some(c => c.id === ch.close) ? ch.close : null };
+      ret: !!ch.ret, close: CHAPTERS.some(c => c.id === ch.close) ? ch.close : null,
+      prestige: Number.isFinite(+ch.prestige) ? Math.max(0, Math.min(100, +ch.prestige)) : null };
     if (s.ch.cur && !currentStep(s.ch)) { s.ch.cur = null; s.ch.s = 0; }
     s.fight = false;   // a fight never resumes half-way: talk to the lookout again
     s.lq = { cur: null, i: 0, day: '', paid: 0, n: 0, ...(s.lq || {}) }; s.cave = { on: false, phase: 'cave', ...(s.cave || {}) }; return s; }
@@ -675,6 +676,24 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     return o; }
   function pitOn() { const S = step(); if (!S) return false; const s = S.s; return s.type === 'fight' || (s.type === 'search' && Array.isArray(s.at) && Math.hypot(s.at[0] - PIT.x, s.at[1] - PIT.z) < PIT.r + 2); }
   if (pay.pending().length) setTimeout(() => toast('💰 FINISHING AN UNPAID QUEST REWARD…', 2000), 15500);
+  // BANKSY Dec 7: prestige resets quests to Chapter 1. Only when the server prestige level rises past the level
+  // this quest save was stamped with. The first time we learn a level, stamp it and do not reset (no retro wipe).
+  function freshChapter() { return { done: [], cur: null, s: 0, since: 0, hint: false, carry: false, drop: null, wager: 0, kills: 0, t0: 0, hinted: false, flags: {}, got: [], mg: 0, ret: false, close: null, prestige: st.ch.prestige ?? null }; }
+  function applyQuestPrestige(lv, accepted) {
+    lv = Math.max(0, Math.min(100, lv | 0));
+    const stored = st.ch.prestige;
+    if (stored == null && !accepted) { st.ch.prestige = lv; save(); return; }
+    if (accepted || lv > (stored ?? -1)) {
+      const keep = lv;
+      st.ch = freshChapter(); st.ch.prestige = keep;
+      st.lq = { cur: null, i: 0, day: st.lq?.day || '', paid: 0, n: 0 };
+      if (st.fight) { st.fight = false; try { pve.clear('story'); unwrapPve(); } catch {} }
+      save(); hudSig = '';
+    }
+  }
+  addEventListener('pfp-prestige', (e) => { const lv = e.detail?.level; if (Number.isFinite(+lv)) applyQuestPrestige(+lv, false); });
+  addEventListener('pfp-prestige-accepted', (e) => { const lv = e.detail?.level; if (Number.isFinite(+lv)) applyQuestPrestige(+lv, true); });
+
   const api = { tick, interact, label, target, blips, questStart, contacts: CONTACTS, menu: () => missionMenu(), active: () => anyActive(), /* [pad-parity] quest log from a pad (LB on foot / pause menu) */ get mission() { return st.ch.cur; }, get cardOpen() { return !!cardOpen; },
     // dev / screenshot hooks (local only: nothing here touches the server except _dev.pay, which goes through the normal client)
     _dev: { hub: () => hubState({ mission: missionOn(), quest: !!curQuest(), cave: !!st.cave.on }), st, step, start: (id) => startMission(MISSIONS.find(m => m.id === id) || nextMission(st.ch)), done: () => stepDone(), clue: () => showClue(),

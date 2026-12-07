@@ -126,8 +126,9 @@ export async function prestigeNow(profile) {
     if (s) await saveProfile(p, { now: true }); else if (!s && group) { gPending = p; await groupFlush(); } else if (ac) await acctSyncNow(p, 5000); else await devSyncNow(p, 5000);
     const j = await api('prestige', { ...(s ? { token: s.token } : { dk: deviceKey() }), confirm: true, from: p.prestige | 0, profile: p, rev: p.rev | 0 });
     const lv = Math.max(0, Math.min(100, j.prestige | 0)); seenPrestige = Math.max(seenPrestige, lv);
-    writeDevice(cleanProfile({ ...readDevice(), prestige: lv, levels: Object.fromEntries(UPGRADES.map(u => [u.id, 0])) }));
-    return { ok: true, prestige: lv, levels: j.levels || null, owner: !!j.owner };
+    writeDevice(cleanProfile({ ...readDevice(), prestige: lv, levels: Object.fromEntries(UPGRADES.map(u => [u.id, 0])), gold: 0 }));
+    try { dispatchEvent(new CustomEvent('pfp-prestige-accepted', { detail: { level: lv, gold: 0, rev: Number.isFinite(+j.rev) ? +j.rev : null } })); } catch {}
+    return { ok: true, prestige: lv, levels: j.levels || null, owner: !!j.owner, gold: 0, rev: Number.isFinite(+j.rev) ? +j.rev : null };
   } catch (e) { if (Number.isFinite(e.body?.prestige)) notePrestige(e.body.prestige);
     return { ok: false, status: e.status, error: ({ 'not maxed': 'max every upgrade first (the server copy is still catching up: try again in a few seconds)', 'prestige changed': 'already prestiged on another device', "prestige isn't switched on yet": "prestige isn't switched on yet" })[e.message] || e.message || 'offline' }; }
 }

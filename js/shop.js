@@ -60,9 +60,9 @@ function buildDom() {
     <div id="skin-grid" class="shop-grid skin-grid hidden"></div>
     <div id="shop-prestige" class="shop-prest hidden"><span class="sp-emb"></span><span class="sp-txt"><b>SHIP MAXED</b><small></small></span><button id="shop-prest-btn" type="button" class="buy sp-btn">PRESTIGE</button></div>
     <div id="prest-confirm" class="prest-confirm hidden" role="dialog" aria-modal="true" aria-labelledby="pc-title"><div class="pc-card">
-      <div class="pc-emb"></div><h2 id="pc-title">PRESTIGE?</h2>
-      <ul class="pc-list"><li class="pc-reset">Every ship upgrade goes back to <b>base</b> (level 0). Your ship starts fresh.</li>
-        <li class="pc-keep">You keep your <b>Booty, skins, gear, kills</b> and your <b>leaderboard</b> spots.</li><li class="pc-gain"></li></ul>
+      <div class="pc-emb"></div><h2 id="pc-title">ARE YOU SURE?</h2>
+      <p class="pc-lose">You will lose all Booty, items, clothes and properties.</p>
+      <p class="pc-keep-sm">Keep: prestige skins, pets, paid items.</p>
       <div class="pc-err" role="alert"></div>
       <div class="pc-btns"><button id="pc-no" type="button" class="pc-no">CANCEL</button><button id="pc-yes" type="button" class="buy pc-yes">PRESTIGE</button></div></div></div>
     <button id="shop-close" class="big">BACK TO BATTLE</button>
@@ -175,8 +175,8 @@ function renderPrestige() {
 }
 function showPrestConfirm() {
   if (!PR()?.canPrestige?.()) return; const n = PR().next().level, d = $('prest-confirm');
-  d.querySelector('.pc-emb').innerHTML = emblemSvg(n, 56); d.querySelector('#pc-title').textContent = `PRESTIGE ${n}?`;
-  d.querySelector('.pc-gain').innerHTML = rewardLine(n); d.querySelector('.pc-err').textContent = '';
+  d.querySelector('.pc-emb').innerHTML = emblemSvg(n, 56); d.querySelector('#pc-title').textContent = 'ARE YOU SURE?';
+  d.querySelector('.pc-err').textContent = '';
   const y = $('pc-yes'); y.disabled = false; y.textContent = `PRESTIGE ${n}`; d.classList.remove('hidden'); $('pc-no').focus();
 }
 function hidePrestConfirm() { $('prest-confirm')?.classList.add('hidden'); }
