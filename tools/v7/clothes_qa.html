@@ -63,4 +63,22 @@ window.PROX=.04;V7QA.scan=function(modes,views=['front','back','left','right'],t
     res.checks++;if(n>res.max){res.max=n;res.worst=m+'@'+t+'/'+v;if(window.DBG){const cv=document.createElement('canvas');cv.width=160;cv.height=320;const cx=cv.getContext('2d'),im=cx.createImageData(160,320);for(let y=0;y<320;y++)for(let x=0;x<160;x++){const i=(319-y)*160+x,j=(y*160+x)*4,mg=buf[i*4]>128&&buf[i*4+1]<80&&buf[i*4+2]>128,gr=buf[i*4+1]>128;let c=[30,40,60];if(G[i])c=[120,120,120];if(gr)c=[60,160,60];if(mg)c=[150,60,150];if(G[i]&&mg)c=[255,0,0];im.data.set([...c,255],j);}cx.putImageData(im,0,0);res.img=cv.toDataURL();}}}}}
   scene.background=BG;renderer.setRenderTarget(null);out.push(res);}
  window.QT=undefined;return out;};
+
+// [clothes v638] braid clip scan: her braid (hair-tinted body triangles, |x|<.09, behind her, below the collar) must hang OVER every worn garment. Seen from behind
+// (+/-35 deg too) braid pixels that lie BEHIND a garment pixel (> TOL) = braid inside / poking through the cloth.
+const BVIEWS={back:[0,1,-4.2],bl:[-2.4,1,-3.45],br:[2.4,1,-3.45]};window.BTOL=.004;
+V7QA.braidScan=function(modes,views=['back','bl','br']){const out=[];const cam=new THREE.PerspectiveCamera(30,.5,NEAR,FAR);
+ for(const c of cells){const {p,scene}=c;if(!p.female)continue;const BG=scene.background;scene.background=null;const body=p.atlasMeshes[0],g=body.geometry,B=g.userData.basePos||g.attributes.position,T=g.attributes._tint,I0=g.userData.baseIndex||g.index;
+  const items=[];p.root.traverse(o=>{if(o.isMesh&&o.name.startsWith('item_'))items.push(o)});const cover=items.filter(o=>/item_(cloth|shirt|suit|cape|classic|canvas|sailor|leather)/.test(o.name)||true).filter(o=>!/item_(hook|peg|earring|tooth|grill|beard|facepaint|eyepatch|sunglasses|laser|parrot|pet|boots|sandals|shoes|hat|crown|helmet|mask|eyes)/.test(o.name));
+  const keep=[];for(let t=0;t<I0.count;t+=3){const a=I0.getX(t),b=I0.getX(t+1),d=I0.getX(t+2);let ok=true;for(const v of [a,b,d])if(Math.round(T.getX(v))!==1||Math.abs(B.getX(v))>.09||B.getZ(v)>-.05||B.getY(v)>(window.BYMAX??.72)||B.getY(v)<.28)ok=false;if(ok)keep.push(a,b,d);}
+  const res={name:c.name,max:0,worst:null,checks:0,tris:keep.length/3};const saveIdx=g.index,save=new Map();p.root.traverse(o=>{if(o.isMesh)save.set(o,[o.material,o.visible])});
+  for(const m of modes){pose(p,m);scene.updateMatrixWorld(true);body.skeleton.update();
+   for(const v of views){cam.position.set(...BVIEWS[v]);cam.lookAt(0,.6,0);cam.updateProjectionMatrix();
+    const rd=(vis)=>{p.root.traverse(o=>{if(!o.isMesh)return;o.material=DEP;o.visible=vis(o);});renderer.setRenderTarget(RT);renderer.setScissorTest(false);renderer.setViewport(0,0,160,320);renderer.setClearColor(0xffffff,1);renderer.clear();renderer.render(scene,cam);renderer.readRenderTargetPixels(RT,0,0,160,320,dbuf);renderer.setClearColor(0x000000,0);const Z=new Float32Array(160*320),M=new Uint8Array(160*320);for(let i=0;i<Z.length;i++){const d=unpack(dbuf,i);M[i]=d<.9999?1:0;Z[i]=vz(d);}return [Z,M];};
+    const [GZ,GM]=rd(o=>cover.includes(o)&&!(v!=='back'&&false));
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(keep),1));const [BZ,BM]=rd(o=>o===body);g.setIndex(saveIdx);
+    let n=0;for(let i=0;i<GZ.length;i++)if(GM[i]&&BM[i]&&GZ[i]-BZ[i]>window.BTOL)n++;
+    res.checks++;if(n>res.max){res.max=n;res.worst=m+'/'+v;}}}
+  for(const [o,[mt,vi]] of save){o.material=mt;o.visible=vi;}scene.background=BG;renderer.setRenderTarget(null);out.push(res);}
+ return out;};
 </script></body></html>
