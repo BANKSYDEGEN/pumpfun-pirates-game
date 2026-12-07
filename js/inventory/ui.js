@@ -58,7 +58,8 @@ const CSS = `
 #inv-panel .iv-slot b{position:absolute;right:4px;bottom:2px;font:bold 15px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000}
 #inv-panel .iv-slot em{position:absolute;left:4px;top:2px;font:bold 12px system-ui,sans-serif;font-style:normal;color:#ffcd3c}
 #inv-panel .iv-eq{position:absolute;top:2px;left:4px;font-style:normal;font-size:14px;color:#1b1206;background:#7be37b;border-radius:8px;padding:0 4px;z-index:1}
-#inv-panel .iv-eqs{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:2px 0 8px;border-bottom:2px solid rgba(255,205,119,.3)}#inv-panel .iv-eqs>small{flex:1 1 100%;font-size:18px;color:#ffcd77;letter-spacing:.05em}#inv-panel .iv-eqs .iv-slot{width:76px;height:76px;min-height:76px;flex:none}#inv-panel .iv-eqs .iv-acc{width:60px;min-height:52px}#inv-panel .iv-eqs .iv-acc i{font-size:22px}#inv-panel .iv-eqs .iv-acc span{font-size:10px;min-height:0}#inv-panel .iv-slot.iv-eqslot{background:radial-gradient(#3a4a28,#18200c)}#inv-panel .iv-slot.iv-eqslot u{color:#bfe39a;font-size:10px}#inv-panel .iv-accs{display:flex;gap:6px;padding-left:6px;border-left:2px dashed rgba(191,227,154,.4)}#inv-panel .iv-slot i.iv-rk{position:absolute;right:4px;top:3px;width:auto;aspect-ratio:auto;display:block;font:bold 10px/1.3 system-ui,sans-serif;font-style:normal;color:#1b1206;border-radius:6px;padding:0 4px}
+#inv-panel .iv-eqs{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;align-self:start;min-height:max-content;padding:2px 0 8px;border-bottom:2px solid rgba(255,205,119,.3)}/* [pad-shore] label + a NO-WRAP row: a flex-wrap row in an auto grid track was measured as one line, so the track came out short and the slots spilled over the item grid at some sizes / zooms */#inv-panel .iv-eqrow{display:flex;flex-wrap:nowrap;gap:8px;align-items:center;flex:none;overflow-x:auto;padding:2px 2px 4px}#inv-panel .iv-eqs>small{flex:none;font-size:18px;color:#ffcd77;letter-spacing:.05em}#inv-panel .iv-eqs .iv-slot{width:76px;height:76px;min-height:76px;flex:none}#inv-panel .iv-eqs .iv-acc{width:60px;min-height:52px}#inv-panel .iv-eqs .iv-acc i{font-size:22px}#inv-panel .iv-eqs .iv-acc span{font-size:10px;min-height:0}#inv-panel .iv-slot.iv-eqslot{background:radial-gradient(#3a4a28,#18200c)}#inv-panel .iv-slot.iv-eqslot u{color:#bfe39a;font-size:10px}#inv-panel .iv-accs{display:flex;flex:none;gap:6px;padding-left:6px;border-left:2px dashed rgba(191,227,154,.4)}#inv-panel .iv-slot i.iv-rk{position:absolute;right:4px;top:3px;width:auto;aspect-ratio:auto;display:block;font:bold 10px/1.3 system-ui,sans-serif;font-style:normal;color:#1b1206;border-radius:6px;padding:0 4px}
+#inv-panel .iv-grid.iv-has-eqs{grid-template-rows:max-content} /* [pad-shore] the EQUIPPED strip owns row 1 at its real height (never the 76 px auto-row minimum) */
 #inv-panel .iv-empty{grid-column:1/-1;text-align:center;font-size:24px;color:#cdb68c;padding:30px 0}
 #inv-panel .iv-act{flex:none;max-height:min(36dvh,36vh,220px);overflow-y:auto;border-top:2px solid rgba(255,205,119,.35);padding:7px 14px 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:21px;min-height:0}
 #inv-panel .iv-act .t{flex:1 1 100%;font-size:20px}
@@ -84,7 +85,7 @@ html.pfp-pad #inv-panel .iv-slot.pad-focus,html.pfp-pad #inv-panel .iv-act butto
   #inv-panel .iv-grid{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(74px,auto);gap:6px;padding:6px 10px 8px}
   #inv-panel .iv-slot{border-width:2px}
   /* [t2001u] EQUIPPED on one line on phones: a wrapped second line was not sized by the grid and slid under the items */
-  #inv-panel .iv-eqs{flex-wrap:nowrap;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch}#inv-panel .iv-eqs>small{display:none}
+  #inv-panel .iv-eqrow{gap:6px;-webkit-overflow-scrolling:touch}#inv-panel .iv-eqs>small{display:none}
   #inv-panel .iv-eqs .iv-slot{width:62px;height:62px;min-height:62px}#inv-panel .iv-eqs .iv-acc{width:46px;height:62px;min-height:62px}#inv-panel .iv-accs{gap:4px;padding-left:4px;flex:none}
   #inv-panel .iv-slot i{font-size:26px}
   #inv-panel .iv-slot span{font-size:11px}
@@ -102,7 +103,7 @@ html.pfp-pad #inv-panel .iv-slot.pad-focus,html.pfp-pad #inv-panel .iv-act butto
   #inv-panel .iv-x{width:36px;height:36px;font-size:18px}
   #inv-panel .iv-tabs{padding:0 10px 2px;margin-bottom:0;gap:4px;overflow-x:auto}
   #inv-panel .iv-tabs button{font-size:16px;padding:2px 9px 0;flex:none}
-  #inv-panel .iv-eqs{gap:4px;padding:0 0 4px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  #inv-panel .iv-eqs{gap:2px;padding:0 0 4px}#inv-panel .iv-eqrow{gap:4px;padding:0 2px 2px;-webkit-overflow-scrolling:touch}
   #inv-panel .iv-eqs>small{font-size:13px;padding:0;margin:0;line-height:1.1;flex:0 0 auto;white-space:nowrap}
   #inv-panel .iv-eqs .iv-slot{width:48px;height:48px;min-height:48px}
   #inv-panel .iv-eqs .iv-acc{width:40px;height:40px;min-height:40px}
@@ -265,7 +266,8 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
           return `<div class="iv-slot iv-eqslot${s ? '' : ' iv-open'}${selE === sl ? ' sel' : ''}${leg}" data-e="${sl}"${s ? ` data-k="${k}"` : ''}${eg ? ` data-gid="${eg.gid}"` : ''} style="${s ? `border-color:${RARITY_COLOR[s.info.rarity] || '#6b4a24'}` : ''}"><u>${sl.toUpperCase()}</u>${s ? `${rk(s.info)}${icoHtml(k, s.info)}<span>${shortName(s.info)}</span>${accPip(eg?.acc || (sl==='musket'?gunAcc():null))}` : `<i>${sl === 'sword' ? '🗡️' : '🔫'}</i><span>store ${sl}</span>`}</div>`; };
         const accCell = (a) => { const k = gunAcc()[a.slot], i = k && infoOf(k);
           return `<div class="iv-slot iv-eqslot iv-acc${i ? '' : ' iv-open'}${selE === 'acc:' + a.slot ? ' sel' : ''}" data-acc="${a.slot}"${i ? ` data-k="${k}"` : ''} title="${a.label}: ${a.fx}"><u>${a.label}</u>${i ? icoHtml(k, i) : '<i style="opacity:.35">＋</i>'}</div>`; };
-        const eqRow = EQS ? `<div class="iv-eqs"><small>EQUIPPED · drag in to equip, out to unequip</small>${eqCell('sword')}${eqCell('musket')}${ACC_ON ? `<div class="iv-accs">${GUN_ACC.map(accCell).join('')}</div>` : ''}</div>` : '';
+        const eqRow = EQS ? `<div class="iv-eqs"><small>EQUIPPED · drag in to equip, out to unequip</small><div class="iv-eqrow">${eqCell('sword')}${eqCell('musket')}${ACC_ON ? `<div class="iv-accs">${GUN_ACC.map(accCell).join('')}</div>` : ''}</div></div>` : '';
+        g.classList.toggle('iv-has-eqs', !!eqRow);
         g.innerHTML = eqRow + layout(list).map((v, i) => { const s = v?.s; const gInst = s?.info?.slot === 'musket' ? gunOfBag(i) : null; const leg = s?.info?.rarity === 'legendary' ? ' iv-leg' : '';
           return `<div class="iv-slot${s ? '' : ' iv-open'}${s && sel === s.key && selI === i ? ' sel' : ''}${moveFrom === i ? ' iv-from' : ''}${leg}"${s ? ` data-k="${s.key}"` : ''}${gInst ? ` data-gid="${gInst.gid}"` : ''} data-i="${i}" style="${s ? `border-color:${RARITY_COLOR[s.info.rarity] || '#6b4a24'}` : ''}"><u>${i + 1}</u>${s ? `${!EQS && s.info.kind === 'weapon' && data.equipped?.[s.info.slot] === s.key ? '<i class="iv-eq" title="primary">✓</i>' : ''}${rk(s.info)}${icoHtml(s.key, s.info)}<span>${shortName(s.info)}</span>${accPip(gInst?.acc)}<b>${v.n > 1 ? '×' + v.n : ''}</b>` : ''}</div>`; }).join('');
         g.querySelectorAll('[data-i]').forEach(d => d.onclick = () => { if (dragged) { dragged = false; return; } const i = +d.dataset.i;
@@ -277,7 +279,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
           if (d.dataset.k) { sel = d.dataset.k; selI = -2; selE = tg.e; render(); } });
         g.oncontextmenu = (e) => { const d = e.target.closest?.('[data-k][data-i]'); if (!d) return; e.preventDefault(); itemMenu(+d.dataset.i, e.clientX, e.clientY); };
         dragSetup(g);
-      } else { el.classList.remove('iv-moving'); g.querySelectorAll('[data-k]').forEach(d => d.onclick = () => { sel = d.dataset.k; render(); }); }
+      } else { el.classList.remove('iv-moving'); g.classList.remove('iv-has-eqs'); g.querySelectorAll('[data-k]').forEach(d => d.onclick = () => { sel = d.dataset.k; render(); }); }
     }
     actions();
     try { dispatchEvent(new CustomEvent('pfp-inv-render', { detail: { el, mode } })); } catch {} // [v349 money-makers] ISLAND GOODS strip + SELL

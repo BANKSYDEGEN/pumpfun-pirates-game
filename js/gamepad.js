@@ -33,6 +33,7 @@ export const CONSOLE = PAD_ENABLED ? consoleKind(NAV?.userAgent || '') : '';
 
 // ---------- pure helpers (node-tested: tests/gamepad.test.mjs) ----------
 export const curve = (v) => Math.sign(v) * Math.pow(Math.abs(v), 1.5); // [pad-parity] gentle response curve on the look sticks: fine aim near the centre, full speed at the edge
+import { gridNav } from './dock/shorePad.js'; // [pad-shore] row / column aware focus moves for item grids
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function deadzone(x, y, d = PAD.dead) { const m = Math.hypot(x, y); if (m <= d || !Number.isFinite(m)) return [0, 0]; const k = Math.min(1, (m - d) / (1 - d)) / m; return [x * k, y * k]; }
 export function padBrand(id = '') { id = String(id); return /xbox|045e|xinput/i.test(id) ? 'xbox' : /054c|DualSense|DualShock|PlayStation|PS[345]\b/i.test(id) ? 'ps' : /057e|Nintendo|Pro Controller|Joy-Con/i.test(id) ? 'nintendo' : 'xbox'; }
@@ -193,6 +194,9 @@ export function topLayer() {
   if (document.documentElement.classList.contains('dk-board')) { const b = document.getElementById('pvp-board') || document.querySelector('.harbor-card, #harbor-card'); if (b && shown(b)) return b; }
   return null;
 }
+function styleShown(el) { if (!el.isConnected) return false; const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity >= 0.05; }
+// nearest ancestor (below root) that scrolls vertically and really overflows, or null
+function scrollBox(el, root) { for (let a = el.parentElement; a && a !== root && a !== document.body; a = a.parentElement) { const o = getComputedStyle(a).overflowY; if ((o === 'auto' || o === 'scroll') && a.scrollHeight > a.clientHeight + 2) return a; } return null; }
 function focusables(root) {
   const base = [...root.querySelectorAll(FOCUSABLE)], seen = new Set(base);
   // [pad-parity] clickable divs / cards with no role (shop cards, house storage cells, list rows): anything that shows a pointer cursor and isn't inside a focusable
@@ -204,18 +208,24 @@ function focusables(root) {
     if (par && par !== root && getComputedStyle(par).cursor === 'pointer' && !par.matches('body, html')) continue;
     base.push(el); seen.add(el);
   }
-  const out = []; for (const el of base) { if (el.disabled || el.closest('[hidden], .hidden') || !shown(el)) continue;
+  const out = []; for (const el of base) { if (el.disabled || el.closest('[hidden], .hidden')) continue;
+    const sc = scrollBox(el, root);
+    if (sc) { // [pad-shore] a cell inside a scrolling grid / list: focusable even while scrolled out of view (setRing scrolls it in) - style checks only
+      if (!styleShown(el)) continue; out.push(el); continue; }
+    if (!shown(el)) continue;
     const r = el.getBoundingClientRect(), x = Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), y = Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2)), hit = document.elementFromPoint(x, y);
     if (hit && hit !== el && !el.contains(hit) && !hit.contains(el)) continue; // covered by something on top
     out.push(el); }
   return out;
 }
-let ring = null;
+let ring = null, ringPos = null; // ringPos = where the focused control sat last frame (a re-rendered grid hands the focus to the control at the same spot, never back to the first one)
 function clearFocusRing() { ring?.classList.remove('pad-focus'); ring?.removeAttribute?.('data-padpos'); ring = null; }
 // [pad-parity] .pad-focus forces position:relative: never on absolute / fixed controls (the story card ✕, split buttons)
-function setRing(el) { if (ring === el) return; clearFocusRing(); if (!el) return; ring = el; try { if (getComputedStyle(el).position !== 'static') el.setAttribute('data-padpos', '1'); } catch {} el.classList.add('pad-focus'); try { el.focus({ preventScroll: true }); } catch {} try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch {} }
-const FIRST = ['#btn-pvp', '#pvp-entry-go', '#btn-resume', '#we-go', '#ws-done', '#al-go', '#pvp-dead-menu', '[data-ok="yes"]', '[autofocus]', '.primary', 'button.big', '.ew-opt', '.iv-act button:not([disabled])', '.iv-slot.sel', '.gp-row']; // [v350 t1840u] inventory / give-picker
+function setRing(el) { if (ring === el) return; ringPos = null; clearFocusRing(); if (!el) return; ring = el; try { if (getComputedStyle(el).position !== 'static') el.setAttribute('data-padpos', '1'); } catch {} el.classList.add('pad-focus'); try { el.focus({ preventScroll: true }); } catch {} try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch {} }
+const GRID = '.iv-slot, .hs-slot, .ishop-card, .skin-card, [data-skin], .cas-pick'; // item cells: grid-aware moves
+const FIRST = ['#btn-pvp', '#pvp-entry-go', '#btn-resume', '#we-go', '#ws-done', '#al-go', '#pvp-dead-menu', '[data-ok="yes"]', '[autofocus]', '.primary', 'button.big', '.ew-opt', '.iv-act button:not([disabled])', '.iv-slot.sel', '.gp-row', '.cr-choices button[aria-pressed=true]', '.cr-choices button:not([disabled])', '.iv-slot[data-k]', '.iv-slot[data-i]', '.hs-slot:not(.hs-empty-slot)', '.ishop-card']; // [v350 t1840u] inventory / give-picker · [pad-shore] item grids start on an item, not the ✕
 function startFocus(list) { for (const q of FIRST) { const e = list.find(x => x.matches(q)); if (e) return e; } return list.find(e => e.tagName === 'BUTTON') || list[0] || null; } // the main button of each screen first
+function nearestTo(list, p) { let best = null, bd = Infinity; for (const e of list) { const r = e.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - p.x, r.top + r.height / 2 - p.y); if (d < bd) { bd = d; best = e; } } return best; }
 function activate(el) {
   if (!el) return;
   if (el.tagName === 'INPUT' && /^(text|search|email|password|number|tel|url)$/i.test(el.type || 'text')) { el.focus(); return; } // opens the console / OS keyboard
@@ -304,7 +314,9 @@ export function initGamepad(opts = {}) {
   function uiFrame(s, p, now) {
     const root = topLayer() || document.getElementById('title') || document.body; let list = null; // the focus list only when it is needed (big shop grids: elementFromPoint per card)
     const L = () => { if (!list) { list = focusables(root); if (!list.length && root !== document.body) list = focusables(document.body); } return list; };
-    if (!ring || !ring.isConnected || !root.contains(ring) || ring.disabled || !shown(ring)) setRing(startFocus(L()));
+    if (ring && !ring.isConnected && ringPos && root !== document.body) { const near = nearestTo(L(), ringPos); if (near) setRing(near); } // [pad-shore] the panel re-rendered (select / equip / tab): keep the cursor where it was
+    if (!ring || !ring.isConnected || !root.contains(ring) || ring.disabled || !(scrollBox(ring, root) ? styleShown(ring) : shown(ring))) setRing(startFocus(L()));
+    if (ring?.isConnected) { const rr = ring.getBoundingClientRect(); ringPos = { x: rr.left + rr.width / 2, y: rr.top + rr.height / 2 }; }
     hintBar(root);
     const wheel = root.id === 'emote-wheel', sk = wheel ? 0 : 1; // [pad-parity] the quick-chat wheel is picked by stick ANGLE, not by spatial steps
     if (wheel && Math.hypot(s.lx, s.ly) > 0.6) { const opts = [...root.querySelectorAll('.ew-opt')], n = opts.length; if (n) { const a = Math.atan2(s.ly, s.lx) + Math.PI / 2, i = ((Math.round(a / (2 * Math.PI) * n) % n) + n) % n; if (opts[i]) setRing(opts[i]); } }
@@ -312,6 +324,9 @@ export function initGamepad(opts = {}) {
     for (const [d, on] of dir) if (rep('nav-' + d, on, now)) {
       if (ring?.tagName === 'INPUT' && ring.type === 'range' && (d === 'left' || d === 'right')) { nudgeRange(ring, d === 'left' ? -1 : 1); continue; }
       const cur = ring && L().includes(ring) ? ring : null; if (!cur) { setRing(startFocus(L())); continue; }
+      if (cur.matches(GRID)) { // [pad-shore] item grids: move by visual row / column, held direction auto-repeats (rep above), never by DOM order
+        const cells = L().filter(e => e.matches(GRID)), at = cells.indexOf(cur), rects = cells.map(e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }), n = at >= 0 ? gridNav(rects, at, d) : -1;
+        if (n >= 0) { setRing(cells[n]); continue; } }
       const others = L().filter(e => e !== cur), i = spatialPick(cur.getBoundingClientRect(), others.map(e => e.getBoundingClientRect()), d);
       if (i >= 0) setRing(others[i]); else if (d === 'down' || d === 'up') scrollLayer(root, d === 'down' ? 80 : -80);
     }
@@ -324,6 +339,7 @@ export function initGamepad(opts = {}) {
       if (pr(BTN.X)) { const b = root.querySelector('.cas-btn.primary:not(:disabled):not([hidden])') || root.querySelector('.cas-felt .cas-btn:not(:disabled):not([hidden])'); if (b) { activate(b); rumble(0.12, 0, 30); } }
       const chips = [...root.querySelectorAll('.cas-chip')].filter(shown); if (chips.length && (pr(BTN.LB) || pr(BTN.RB))) { const cur = Math.max(0, chips.findIndex(c => c.classList.contains('on'))), n = chips[clamp(cur + (pr(BTN.RB) ? 1 : -1), 0, chips.length - 1)]; if (n) activate(n); }
     } else {
+      if (pr(BTN.Y) && ring?.matches?.('.iv-slot[data-k]')) { const r = ring.getBoundingClientRect(); ring.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); rumble(0.1, 0, 25); } // [pad-shore] Y = the item's action menu (equip, split, give, drop...)
       if (pr(BTN.Y) && ring?.classList?.contains('hs-slot')) { ring.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })); rumble(0.12, 0, 30); } // [pad-parity] cottage / ship storage: Y = move the whole stack (double-tap)
       if (pr(BTN.LB)) tabStep(root, -1); if (pr(BTN.RB)) tabStep(root, 1);
     }
@@ -335,13 +351,14 @@ export function initGamepad(opts = {}) {
     const g = padGlyph; let t = `${g('A')} SELECT · ${g('B')} BACK`;
     if (root?.id === 'casino-ui') t += ` · ${g('X')} DEAL / SPIN · ${g('LB')} ${g('RB')} BET`;
     else if (root?.id === 'emote-wheel') t = `STICK PICK · ${g('A')} SEND · ${g('B')} CLOSE`;
-    else { if (root?.querySelectorAll?.('[role=tab]').length > 1) t += ` · ${g('LB')} ${g('RB')} TABS`; if (root?.id === 'hs-panel') t += ` · ${g('Y')} MOVE ALL`; }
+    else { if (root?.id === 'inv-panel') t += ` · ${g('Y')} ACTIONS`; if (root?.querySelectorAll?.('[role=tab]').length > 1) t += ` · ${g('LB')} ${g('RB')} TABS`; if (root?.id === 'hs-panel') t += ` · ${g('Y')} MOVE ALL`; }
     if (t !== hintTxt) { hintTxt = t; hintEl.textContent = t; } hintEl.classList.add('on');
   }
   const hintOff = () => { hintEl?.classList.remove('on'); }
   // B on a menu that ignores Esc: its own ✕ / CLOSE / BACK button
-  function closeFallback(root) { setTimeout(() => { if (topLayer() !== root || !shown(root)) return; // [v350 t1840u] cancel move / confirm BACK / give-picker ✕ before closing the layer under it
-    const x = root.querySelector('[data-a="cancelmove"], [data-ok="no"], [data-b="back"], .gp-x, [data-x], .faq-x, .iv-x, [aria-label^="Close"], .ew-back, .ok, #pvp-menu-close, #btn-resume, .close, [data-c="no"], [data-a="x"], [data-a="close"], .hs-x, .ds-close, .po-no'); if (x && shown(x)) { activate(x); return; }
+  function closeFallback(root) { if (root?.classList?.contains('iv-menu')) { root.remove(); return; } // [pad-shore] the item action menu has no Esc / close button of its own
+    setTimeout(() => { if (topLayer() !== root || !shown(root)) return; // [v350 t1840u] cancel move / confirm BACK / give-picker ✕ before closing the layer under it
+    const x = root.querySelector('[data-a="cancelmove"], [data-ok="no"], [data-b="back"], .gp-x, [data-x], .faq-x, .iv-x, [aria-label^="Close"], .ew-back, button.ok, [role=button].ok, #pvp-menu-close, #btn-resume, .close, [data-c="no"], [data-a="x"], [data-a="close"], [data-sp-cancel], .hs-x, .ds-close, .po-no'); if (x && shown(x)) { activate(x); return; }
     // [pad-parity] last resort: any visible button that reads like CLOSE / BACK / CANCEL / DONE / ✕ (not on screens that can't be dismissed)
     if (/^(title|pvp-entry|gameover|pvp-dead|pause)$/.test(root.id)) return;
     const re = /^\s*(✕|✖|×|x|close|back|cancel|done|exit|no|ok|got it|leave|never ?mind|dismiss)\b/i;
@@ -390,7 +407,8 @@ export function initGamepad(opts = {}) {
     const gp = pickPad(pads(), lastIdx); if (!gp) { if (prev) { leaveGame(); prev = null; } return; }
     const s = readPad(gp), now = performance.now(), p = prev && prev.index === s.index ? prev : { b: [], lx: 0, ly: 0, rx: 0, ry: 0 };
     if (s.b.some((v, i) => v !== !!p.b[i])) lastPadT = now;
-    if (anyInput(s)) { if (!active || brand !== s.brand) setActive(true, s.brand); lastIdx = s.index; }
+    let woke = false; if (anyInput(s)) { if (!active || brand !== s.brand) { woke = !active; setActive(true, s.brand); } lastIdx = s.index; }
+    if (woke && topLayer()) { prev = s; return; } // [pad-shore] the press that wakes the pad is only a wake-up: it used to click whatever was focused (the ✕ of an open menu)
     if (!active) { if (lastMode) { leaveGame(); clearFocusRing(); lastMode = ''; } prev = s; return; } // a key / click / touch took over: let go of everything
     // which mode: re-read the page every 120 ms (getComputedStyle / rects), at once on any button change
     let m = lastMode; if (!m || lastPadT === now || now - modeT > 120) { m = mode(); modeT = now; }
