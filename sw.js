@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v629'; // [v629] Clothes batch 2c: band hides only skin really under the cloth (fixes v628 tank shoulders), his shirt / suit / coat / t-shirt / singlet closed too (back + arms through sleeves in swim / cannon / emotes), player + crew
+const VERSION = 'pfp-v630'; // [v630] Controller: grid-aware inventory / wardrobe / shop nav (visual rows, held-direction repeat, scroll-into-view, focus stays put after equip), Y = item actions, wake-up press no longer clicks the focused ✕, B closes the item menu; PC inventory EQUIPPED strip no longer overlaps the first item row (all sizes + 90-125% zoom)
+// prev: const VERSION = 'pfp-v629'; // [v629] Clothes batch 2c: band hides only skin really under the cloth (fixes v628 tank shoulders), his shirt / suit / coat / t-shirt / singlet closed too (back + arms through sleeves in swim / cannon / emotes), player + crew
 // prev: const VERSION = 'pfp-v628'; // [v628] Clothes batch 2b: tank tops closed (his back / shoulder blades no longer poke out in swim + cannon, her chest side under a raised arm), player + crew, male + female
 // prev: const VERSION = 'pfp-v627'; // [v627] Clothes batch 2a: her long coat / suit skirts follow her thighs + 3 cm hip clearance (no seat / thigh poke), her singlet hides the skin under it, her tops' black texel holes filled; clothes QA tool loads crew bodies
 // prev: const VERSION = 'pfp-v626'; // [v626] Clothes batch 1: red sash/ribbon off every pants (male+female, crew, thumbs), her pants' black texel holes filled, his waistband follows the skin (no back-of-waist poke), her sailor trousers band to the knee, V7 male hook cuff flush on the forearm
@@ -187,6 +188,7 @@ const SHELL = [
   "./js/controlsUi.js",
   "./js/hudDeclutter.js", // [v350] gameplay hint lifecycle
   "./js/gamepad.js", // [v223] controllers + console browsers
+  "./js/dock/shorePad.js", // [pad-shore] grid nav + at-sea anchor helpers
   "./js/domConfirm.js", // [pad-parity] in-page confirm box
   "./js/skinLooks.js",
   "./js/pvp.js",
