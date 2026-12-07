@@ -7,7 +7,10 @@ import { mat, label } from './props.js';
 // [pilly-raiders] BANKSY Dec 7 2026 2:26 AM "Make all skeleton raiders pilly": every SKELETON RAIDER (the cove camp + the story's battery fight)
 // wears the Pilly body (js/crewAiPilly.js makePillyRaider: skinned + sword socket on HIGH, the ~3k-tri static Pilly on LOW / phones). Lazy
 // import on the first raider (never preloaded: the Nov 8 island crash came from static Pilly imports). Hit boxes, AI, damage are unchanged.
-// ?pillyraiders=0 = the old bone raiders. The other kinds (stalker, gladiator, captain) stay as they are.
+// ?pillyraiders=0 = the old bone raiders. Jungle stalkers stay as they are.
+// [coliseum-pilly] BANKSY Dec 7 2026 3:35 PM "Change the skeleton horde fights in coliseum to pilly too": the Coliseum horde's Skeleton
+// Gladiators (and the Cursed Captains, Pilly since v622) wear the same Pilly body + sword socket as the raiders, same lazy import,
+// same shared template (LOW: the one shared ~3k-tri liteLow mesh + material). Stats, waves, AI and the hidden bone rig are unchanged.
 export const PILLY_RAIDERS = !(typeof location !== 'undefined' && /[?&]pillyraiders=0\b/.test(location.search || ''));
 let pillyMod = null;
 const pillyLoad = () => (pillyMod ||= import('../../crewAiPilly.js'));
@@ -25,7 +28,7 @@ const BONE = 0xe9e1c8, BONED = 0xb9ae90;
 const KINDS = {
   raider:    { hp: 45, dmg: 7,  speed: 3.1, reach: 1.7, cool: 1.3, scale: 1.0, bone: BONE, cloth: 0x7b2a1c, eye: 0xff3b2a, name: 'SKELETON RAIDER' },
   stalker:   { hp: 38, dmg: 6,  speed: 4.3, reach: 1.6, cool: 1.0, scale: 1.0, bone: 0x1f2a1c, cloth: 0x2f4a22, eye: 0xffe24a, name: 'JUNGLE STALKER', quad: true },
-  gladiator: { hp: 45, dmg: 7,  speed: 3.0, reach: 1.7, cool: 1.25, scale: 1.0, bone: BONE, cloth: 0x8a6a2a, eye: 0x6ad8ff, name: 'SKELETON GLADIATOR' },
+  gladiator: { hp: 45, dmg: 7,  speed: 3.0, reach: 1.7, cool: 1.25, scale: 1.0, bone: BONE, cloth: 0x8a6a2a, eye: 0x6ad8ff, name: 'PILLY GLADIATOR' },
   captain:   { hp: 140, dmg: 13, speed: 2.7, reach: 2.1, cool: 1.5, scale: 1.35, bone: 0xd8cfb0, cloth: 0x3a0f2a, eye: 0xff2a6a, name: 'CURSED CAPTAIN' },
 };
 export const PVE_KINDS = KINDS;
@@ -74,7 +77,7 @@ export function createEnemies(ctx) {
     const hpBar = label('', { w: 128, h: 22, sx: 1.1 }); hpBar.position.y = (K.quad ? 1.5 : 2.25) * (K.scale || 1) / (o.scale.x || 1); o.add(hpBar);
     const e = { id: ++uid, kind, K, o, x, z, hx: opt.home?.[0] ?? x, hz: opt.home?.[1] ?? z, leash: opt.leash ?? 16, hp: opt.hp ?? K.hp, max: opt.hp ?? K.hp, cool: 0.6 + Math.random(), yaw: Math.random() * 6.28,
       dead: 0, walk: 0, swing: 0, tag: opt.tag || '', aggro: opt.aggro ?? 13, bar: hpBar, hitT: 0 };
-    drawBar(e); list.push(e); if ((kind === 'raider' || kind === 'captain') && PILLY_RAIDERS && typeof document !== 'undefined' && opt.pilly !== false) dressPilly(e, ctx); return e;
+    drawBar(e); list.push(e); if ((kind === 'raider' || kind === 'captain' || kind === 'gladiator') && PILLY_RAIDERS && typeof document !== 'undefined' && opt.pilly !== false) dressPilly(e, ctx); return e;
   }
   function drawBar(e) { const c = e.bar.material.map.image, g = c.getContext('2d'); g.clearRect(0, 0, 128, 22); if (e.hp >= e.max || e.dead) { e.bar.visible = false; e.bar.material.map.needsUpdate = true; return; }
     e.bar.visible = true; g.fillStyle = '#161616'; g.fillRect(0, 0, 128, 22); g.fillStyle = e.kind === 'captain' ? '#c2185b' : '#d8322f'; g.fillRect(3, 3, 122 * Math.max(0, e.hp) / e.max, 16); e.bar.material.map.needsUpdate = true; }

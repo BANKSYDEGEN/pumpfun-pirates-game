@@ -15,7 +15,7 @@ export const dayKey = (t = Date.now()) => { try { return new Intl.DateTimeFormat
 export const CONTRACTS = [
   { id: 'cave_raiders',    name: 'Clear Skeleton Raiders', where: "Dead Man's Cave · Smugglers' Cove camp", kind: 'raider',  need: 5, gold: 150, icon: '💀' },
   { id: 'jungle_stalkers', name: 'Hunt Jungle Stalkers',   where: 'Temple Jungle ruins',                     kind: 'stalker', need: 4, gold: 120, icon: '🐆' },
-  { id: 'cursed_captains', name: 'Slay Cursed Skeleton Captains', where: 'Coliseum Skeleton Horde · waves 3-5', kind: 'captain', need: 2, gold: 250, icon: '☠️' },
+  { id: 'cursed_captains', name: 'Slay Cursed Skeleton Captains', where: 'Coliseum Pilly Horde · waves 3-5', kind: 'captain', need: 2, gold: 250, icon: '☠️' },
   { id: 'salvage_patrol',  name: 'Salvage & Patrol Duty',  where: 'any island kill, dive or mine',           kind: 'any',     need: 6, gold: 100, icon: '⚓' },
 ];
 export const CONTRACT_BY_ID = Object.fromEntries(CONTRACTS.map(c => [c.id, c]));

@@ -177,7 +177,7 @@ export function createMoneyMakers(ctx) {
   let cTab = 'fights';
   function coliView() {
     return { html: () => {
-      let h = `<h2>⚔ THE COLISEUM</h2><div class="mm-sub">1v1 prize fights in the Sword Pit · ringside bets · the Skeleton Horde</div>${practiceNote()}<div class="mm-tabs"><button data-a="t:fights" class="${cTab === 'fights' ? 'on' : ''}">PRIZE FIGHTS</button><button data-a="t:horde" class="${cTab === 'horde' ? 'on' : ''}">SKELETON HORDE</button></div>`;
+      let h = `<h2>⚔ THE COLISEUM</h2><div class="mm-sub">1v1 prize fights in the Sword Pit · ringside bets · the Pilly Horde</div>${practiceNote()}<div class="mm-tabs"><button data-a="t:fights" class="${cTab === 'fights' ? 'on' : ''}">PRIZE FIGHTS</button><button data-a="t:horde" class="${cTab === 'horde' ? 'on' : ''}">PILLY HORDE</button></div>`;
       if (cTab === 'fights') {
         if (duel.id) h += `<div class="mm-row"><div class="ic">🏟️</div><div class="tx">YOUR FIGHT · ${duel.status === 'live' ? `vs ${esc(duel.opp)} · LIVE` : 'waiting for a challenger'}<small>pot ${gfmt(C.duelPot(duel.stake))} · KO them in the Sword Pit</small></div>${duel.status === 'open' ? '<button class="mm-btn" data-a="cancel">CANCEL</button>' : ''}</div>`;
         else h += `<div class="mm-note">stake Booty · a challenger matches it · the winner takes the pot</div><div class="mm-inline">${C.DUEL.stakes.map(s => `<button class="mm-btn red" data-a="post:${s}" ${api.live === false ? 'disabled' : ''}>FIGHT FOR ${gfmt(s)}</button>`).join('')}</div>`;
@@ -189,7 +189,7 @@ export function createMoneyMakers(ctx) {
         h += `<div class="mm-inline"><span class="mm-note">ringside bet</span><select id="mm-bet">${[50, 100, 250, 500].map(v => `<option value="${v}">${gfmt(v)}</option>`).join('')}</select><span class="mm-note">winners split the whole pool</span></div>`;
       } else {
         const runsLeft = Math.max(0, C.HORDE.runsPerDay - (api.st.hordeRuns | 0));
-        h += C.HORDE.waves.map((w, i) => `<div class="mm-row"><div class="ic">${w.cap ? '☠️' : '💀'}</div><div class="tx">WAVE ${i + 1} · ${w.n} gladiators${w.cap ? ' + a Cursed Captain' : ''}</div><div class="g">${gfmt(C.HORDE.gold[i])}</div></div>`).join('')
+        h += C.HORDE.waves.map((w, i) => `<div class="mm-row"><div class="ic">${w.cap ? '☠️' : '💀'}</div><div class="tx">WAVE ${i + 1} · ${w.n} Pilly gladiators${w.cap ? ' + a Cursed Captain' : ''}</div><div class="g">${gfmt(C.HORDE.gold[i])}</div></div>`).join('')
           + `<div class="mm-row"><div class="ic">🏆</div><div class="tx">CHAMPION · clear all 5<small>${gfmt(C.hordeRunGold())} a full run · ${C.HORDE.runsPerDay} paid runs a day</small></div><div class="g">+${gfmt(C.HORDE.champion)}</div></div>
           <div class="mm-inline"><button class="mm-btn red" data-a="horde" ${horde.on || runsLeft <= 0 ? 'disabled' : ''}>${horde.on ? 'HORDE IN PROGRESS' : runsLeft > 0 ? 'STRIKE THE GONG · START' : 'COME BACK TOMORROW'}</button><span class="mm-note">${runsLeft} run${runsLeft === 1 ? '' : 's'} left today · stay inside the red ring</span></div>`;
       }
@@ -229,7 +229,7 @@ export function createMoneyMakers(ctx) {
     Object.assign(horde, { on: true, run: rid('horde'), wave: 0, next: now + 3, kills: 0, paid: 0 }); hordeRing.visible = true;
     api.st.hordeRuns = (api.st.hordeRuns | 0) + 1; api.save(); fm.userData.gong.rotation.z = 0.4; try { sfx?.cannon?.(0.25); } catch {}
     const w = W(), x = SITES.horde.x, z = SITES.horde.z + 3; w.x = x; w.z = z; w.y = G(x, z); walker.snapCam?.(); if (battle?.setStance && !(battle.stance > 0)) try { battle.setStance(1, true); } catch {}
-    say('🔔 THE SKELETON HORDE RISES<small>5 waves · stay inside the red ring</small>', 2600);
+    say('🔔 THE PILLY HORDE RISES<small>5 waves · stay inside the red ring</small>', 2600);
   }
   function spawnWave(n) { const w = C.HORDE.waves[n - 1]; for (let i = 0; i < w.n; i++) { const a = (i / w.n) * 6.28 + Math.random() * 0.4, r = SITES.horde.r - 1; pve.spawn('gladiator', SITES.horde.x + Math.cos(a) * r, SITES.horde.z + Math.sin(a) * r, { tag: 'horde', hp: w.hp, home: [SITES.horde.x, SITES.horde.z], leash: 30, aggro: 40 }); }
     if (w.cap) pve.spawn('captain', SITES.horde.x, SITES.horde.z - SITES.horde.r + 1.2, { tag: 'horde', hp: C.HORDE.captainHp, home: [SITES.horde.x, SITES.horde.z], leash: 30, aggro: 40 }); }
@@ -394,7 +394,7 @@ export function createMoneyMakers(ctx) {
     acc += dt; if (acc > 0.5) { acc = 0; labels(); }
     slow += dt; const boardEvery = (duel.id || ui.isOpen) ? ISL_BOARD_OPEN_S : ISL_BOARD_NEAR_S; if (slow > boardEvery) { slow = 0; if (!tabHidden()) { if (duel.id || ui.isOpen) pollDuel(); else if (api.live !== false && Math.hypot(W().x - SITES.wanted.x, W().z - SITES.wanted.z) < 40) pullBoard(false); } }
     const H = carry ? `${C.crateBanner(carry.buyer)}${carry.tier === 'cutthroat' ? `<small>PvP ground ${Math.min(C.CRATE.tiers.cutthroat.pvpMeters, Math.round(carry.pvpM))}/${C.CRATE.tiers.cutthroat.pvpMeters} m · ${Math.round(Math.hypot(W().x - SITES.buyers[carry.to].x, W().z - SITES.buyers[carry.to].z))} m to go</small>` : `<small>${Math.round(Math.hypot(W().x - SITES.buyers[carry.to].x, W().z - SITES.buyers[carry.to].z))} m to go</small>`}`
-      : horde.on ? `💀 SKELETON HORDE · WAVE ${Math.max(1, horde.wave)}/5<small>${horde.next ? `next wave in ${Math.ceil(horde.next - performance.now() / 1000)}s` : `${pve.alive('horde').length} left`} · earned ${gfmt(horde.paid)}</small>`
+      : horde.on ? `💀 PILLY HORDE · WAVE ${Math.max(1, horde.wave)}/5<small>${horde.next ? `next wave in ${Math.ceil(horde.next - performance.now() / 1000)}s` : `${pve.alive('horde').length} left`} · earned ${gfmt(horde.paid)}</small>`
       : duel.id && duel.status === 'live' ? `⚔ PRIZE FIGHT vs ${esc(duel.opp)}<small>pot ${gfmt(C.duelPot(duel.stake))} · KO them in the Sword Pit</small>` : '';
     ui.setHud(H);
   }

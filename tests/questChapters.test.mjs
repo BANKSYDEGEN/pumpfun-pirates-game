@@ -56,7 +56,7 @@ test('hooks: casino wager, treasure counter sale, KO drop; dock passes pvp + LOW
 test('pilly raiders: every raider, lazy import only, sword socket on arm_R, LOW = static liteLow + sword, never preloaded', () => {
   const E = read('js/island/moneyMakers/enemies.js');
   assert.match(E, /import\('\.\.\/\.\.\/crewAiPilly\.js'\)/); assert.ok(!/^import[^\n]*crewAiPilly/m.test(E), 'no static import (Nov 8 crash)');
-  assert.match(E, /\(kind === 'raider' \|\| kind === 'captain'\) && PILLY_RAIDERS/);
+  assert.match(E, /\(kind === 'raider' \|\| kind === 'captain' \|\| kind === 'gladiator'\) && PILLY_RAIDERS/, 'raiders + horde captains + horde gladiators are Pilly');
   const P = read('js/crewAiPilly.js'); assert.match(P, /export async function makePillyRaider/); assert.match(P, /o\.name === 'arm_R'/); assert.match(P, /T\.liteLow/);
   assert.ok(!/crewAiPilly|pet_pilly/.test(read('js/preloadList.js')), 'never in the preload list');
   assert.ok(!/crewAiPilly/.test(read('js/onfoot/pilly.js')), 'the player Pilly companion untouched');
