@@ -4,6 +4,8 @@
 //   -> 200 { ok: true, gold (the NEW balance; the owner = his pot), delta: 1000, rev, owner, retry?, quest, paid }
 //   -> 401 { error: 'no identity' } · 400 { error: 'bad quest' | 'bad request' } · 409 { error: 'closed' | 'no save yet' | 'request id reused' | 'already paid' ... }
 // The SQL (pvp_isl_quest -> pvp_isl_move) credits the server balance directly: no daily cap for quests, not the save path's per-minute gold cap.
+// GUESTS PAY TOO (BANKSY Dec 7 11:22 AM "Don't make them sign in"): invApi sends { dk } when there is no session and the edge's whoAmI maps it to the
+// device-keyed save (pvp_dev_profiles), same as sea gold / sinks. No limit of any kind per day ("let them grind all 32"): only the reqId idempotency + the kill switch.
 // One reqId per completion: retries reuse it (the server answers the first reply, retry: true) so nothing ever pays twice. A pending payout is
 // kept in localStorage and retried with the SAME reqId on the next load if the reply never came.
 export const QUEST_BOOTY = 1000;   // = the edge's QUEST_BOOTY (the server decides; this is only what the card shows)
@@ -13,7 +15,7 @@ const TRANSIENT = /offline|failed to fetch|network|timeout|no save yet|5\d\d|una
 export function payMessage(r) {
   if (r?.ok) return { paid: true, text: `${fmt(+r.delta || QUEST_BOOTY)} Booty paid${r.retry ? ' (already paid for this run)' : ''}` };
   const e = String(r?.error || r?.why || '');
-  if (/no identity|unauthor|sign in/i.test(e)) return { paid: false, retry: false, text: `${fmt(QUEST_BOOTY)} Booty not paid: sign in to the pirate network first` };
+  if (/no identity|unauthor|sign in/i.test(e)) return { paid: false, retry: false, text: `${fmt(QUEST_BOOTY)} Booty not paid yet: this device could not be identified, reload the game and finish a mission again` };
   if (/closed/i.test(e)) return { paid: false, retry: false, text: `${fmt(QUEST_BOOTY)} Booty not paid: quest pay is switched off on the server right now` };
   if (/request id reused|already paid/i.test(e)) return { paid: false, retry: false, text: 'this run was already paid' };
   if (/daily cap|cap/i.test(e)) return { paid: false, retry: false, text: `${fmt(QUEST_BOOTY)} Booty not paid: the server's limit is reached, try again later` };

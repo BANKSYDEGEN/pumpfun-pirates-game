@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v637'; // [v637] Swim-pose skin slivers under shirts/tanks/coats gone (edge triangles under a cloth band drop), royal/captain capes lose the dark outline blotches (both sexes), cape thumbs re-baked
+const VERSION = 'pfp-v638'; // [v638] Quest Booty for guests too (device-key save, no sign-in wording) and no daily limit on quest Booty (idol shards keep the server's 2/day, never block the pay)
+// prev: const VERSION = 'pfp-v637'; // [v637] Swim-pose skin slivers under shirts/tanks/coats gone (edge triangles under a cloth band drop), royal/captain capes lose the dark outline blotches (both sexes), cape thumbs re-baked
 // prev: VERSION = 'pfp-v636'; // [v636] Shirts/tanks hide covered skin right down to the hem, and all pants hide skin under the cloth down to the hems (fixes knee/hem pokes, crew breeches)
 const SHELL = [
   "./",

@@ -525,7 +525,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   const questKicker = (q) => 'QUEST · ' + q.place.toUpperCase();
   function rollDay() { const d = dayUTC(); if (st.lq.day !== d) { st.lq.day = d; st.lq.paid = 0; } }
   function rewardLine() { rollDay(); const left = QUEST_REWARD.spots.length - (st.lq.paid | 0);
-    return `REWARD <b>${fmtB(QUEST_REWARD.booty)} Booty</b> + <b>🔶 ${QUEST_REWARD.shards} IDOL SHARD</b><small>Booty: real gold from the server for every finished mission (sign in to get it) · ${left > 0 ? `${left} quest shard${left > 1 ? 's' : ''} left today` : 'no quest shards left today (2 a day)'}</small>`; }
+    return `REWARD <b>${fmtB(QUEST_REWARD.booty)} Booty</b> + <b>🔶 ${QUEST_REWARD.shards} IDOL SHARD</b><small>Booty: paid by the server to your save for every finished mission, guest or signed in, no daily limit · ${left > 0 ? `${left} quest shard${left > 1 ? 's' : ''} left today` : 'idol shards: 2 a day (your Booty is never capped)'}</small>`; }
   const questTarget = () => { const q = curQuest(); if (!q) return null; const p = qPos(q); return { x: p.x, z: p.z, r: q.r || 3, kind: 'quest', name: q.place }; };
   const qSpot = { id: 'story_quest', kind: 'story_quest', x: 0, z: 0, r: 2.6, mapHidden: true, used: false, src: { hidden: () => !curQuest() || !!cardOpen }, get label() { const q = curQuest(); return q ? `SEARCH · ${q.place.toUpperCase()}` : ''; } };
   world.footInteract.push(qSpot);

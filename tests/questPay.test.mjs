@@ -68,10 +68,22 @@ test('offline: kept as pending and resumed later with the same reqId (paid once)
   await qp.resume(); assert.equal(E.bal(), 1500, 'nothing left to pay');
 });
 test('clear messages: not signed in, switched off, bad quest id; nothing kept pending for them', async () => {
-  for (const [opt, re] of [[{ identity: false }, /sign in to the pirate network/], [{ flag: false }, /switched off on the server/]]) {
+  for (const [opt, re] of [[{ identity: false }, /could not be identified/], [{ flag: false }, /switched off on the server/]]) {
     const E = mockEdge(opt), C = client(E); const r = await C.qp.pay('ch1_m6', 'qst_msg_00001'); assert.equal(r.ok, false); assert.match(payMessage(r).text, re); assert.deepEqual(C.qp.pending(), []); assert.equal(E.bal(), 500); }
   const C = client(mockEdge()); assert.equal((await C.qp.pay('Bad Quest!')).error, 'bad quest');
 });
 test('the owner: the pot balance comes back with owner: true and re-bases through serverGold the same way', async () => {
   const E = mockEdge({ owner: true, gold: 9000 }), C = client(E); const r = await C.qp.pay('ch1_m1', 'qst_owner_001'); assert.equal(r.owner, true); assert.deepEqual(C.shown[0], [10000, { rev: 8, owner: true }]);
+});
+
+test('guests are paid like signed-in players, and no daily limit blocks the Booty (BANKSY Dec 7 11:22 AM)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const S = readFileSync(new URL('../js/dock/storyMissions.js', import.meta.url), 'utf8'), P = readFileSync(new URL('../js/dock/questPay.js', import.meta.url), 'utf8');
+  assert.ok(!/sign in to get it/i.test(S), 'no sign-in wording on the reward line'); assert.ok(!/sign in to the pirate network/i.test(P.split('\n').filter(l => !l.startsWith('//')).join('\n')), 'no sign-in demand in the pay message');
+  const pay = S.slice(S.indexOf('function payout(id)'), S.indexOf('const bootyStat'));
+  assert.match(pay, /pay\.pay\(id, reqId\)/); assert.ok(!/if \(spot\)[^;]*pay\.pay|spot &&[^;]*pay\.pay/.test(pay), 'the Booty never depends on a shard spot / the daily count');
+  assert.ok(!/session\(\)|token/.test(P), 'questPay never asks for a session');
+  const m = await import('../js/dock/questPay.js'); const calls = []; const q = m.createQuestPay({ pvp: () => ({ inv: { call: async (a, b) => { calls.push(b.reqId); return { ok: true, gold: 1000 + calls.length * 1000, delta: 1000, rev: 1, owner: false }; } }, serverGold() {} }), ls: { getItem: () => '[]', setItem() {} }, sleep: async () => {} });
+  for (let i = 0; i < 32; i++) assert.equal((await q.pay('ch1_m1', `qst_grind_${i}_abcdef`)).ok, true);   // 32 back to back, none refused client-side
+  assert.equal(new Set(calls).size, 32);
 });
