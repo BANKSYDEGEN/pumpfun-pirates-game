@@ -450,6 +450,8 @@ async function build(p, def, opts) {
   // her v5 pants keep their mesh but dye up to their top (V7F_PANTS_DYE_Y). Female V7 only.
   if (p.female && p.v7 && V7F_FITS[def.id]) { const F = V7F_FITS[def.id];
     const it = await buildV5(p, {...def, v5:{female:{hi:F.hi,lo:F.lo}}, ...(def.pants ? {dyeY:V7F_PANTS_DYE_Y} : {}), crownFit:false, noFlatten:true, v5dy:0}, opts, low, body, skel, names);
+    // [clothes v628] her tank: the side of her chest poked out under a raised arm (jump / cannon); torso inside the closed band hides
+    if (def.id === 'cloth_tank') tankBand(it, V7F_TANK.top, 1);
     if (F.hide) it.v5hide = F.hide; return it; }
   if (p.female && p.v7 && def.pants && p.v5 && def.v5) return buildV5(p, {...def, dyeY: V7F_PANTS_DYE_Y}, opts, low, body, skel, names);
   if (!p.female && p.v7 && body.userData.sourceLocked && V7M_PAINT[def.id]) { const u = V7M_PAINT[def.id];
@@ -464,6 +466,9 @@ async function build(p, def, opts) {
     if (def.pants && !F.hide) { const P = it.obj.geometry.attributes.position; let y0 = 1e9, y1 = -1e9; for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y < y0) y0 = y; if (y > y1) y1 = y; }
       it.v5hide = [{ v7mUnder: [y0 + 0.04, y1 - 0.025], male: 1 }]; }
     if (def.pants && !F.hide) bandFollowsSkin(it.obj, body, PANTS_BAND);
+    // [clothes v628] BANKSY "tank tops look sloppy / no holes": his shoulder blades / back poked out the tank in swim + cannon (arms up).
+    // The tank is closed from its hem to the armholes, so his torso inside that band (not arms: |x| < .24 sits inside the side seams) hides
+    if (def.id === 'cloth_tank') tankBand(it, V7M_TANK.top, 0);
     return it;
   }
   // [clothes v627] her wrestling singlet is one closed leotard from the leg cuffs to the hips: her thighs / shorts inside that band poked
@@ -887,6 +892,11 @@ function dropPantsSash(geo, g0, map) {
 }
 export const V7M_HOOK_SHIFT = 0.03;
 export const V7F_SINGLET_TOP = 0.60;
+export const V7M_TANK = { top: 0.80 };
+export const V7F_TANK = { top: 0.78 };   // [clothes v628] her tank band top (under the armholes)
+// [clothes v628] the tank is closed cloth from 3 cm above its hem to the armholes: the torso inside that band hides (v7Under keeps |x| < .24, no arms / hair)
+function tankBand(it, top, female) { const P = it.obj.geometry.attributes.position; let y0 = 1e9; for (let i = 0; i < P.count; i++) y0 = Math.min(y0, P.getY(i));
+  it.v5hide = [...(it.v5hide || []), { v7Under: [y0 + 0.03, top], ...(female ? { female: 1 } : {}) }]; }   // [clothes v628] his tank band top (under the armholes)
 // [clothes v627] BANKSY "the jacket looks sloppy" / "make sure no holes": her long coat skirts rode the hips while her thighs swung, so the
 // seat + thighs poked out the back of the coat in stride / jump. Below the hip joint the skirt blends toward the thigh bones (own side
 // mostly, like the cape hem), keeping the authored weights above it. Bind space, per source geometry.
