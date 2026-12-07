@@ -496,7 +496,7 @@ async function build(p, def, opts) {
   // [clothes v627] her wrestling singlet is one closed leotard from the leg cuffs to the hips: her thighs / shorts inside that band poked
   // out the front of the legs in stride. Body inside it hidden (4 cm above the cuffs to the hip line), as for the refit pants.
   if (p.female && p.v7 && def.id === 'cloth_singlet' && p.v5 && def.v5) { const it = await buildV5(p, def, opts, low, body, skel, names), P = it.obj.geometry.attributes.position; let y0 = 1e9; for (let i = 0; i < P.count; i++) y0 = Math.min(y0, P.getY(i));
-    it.v5hide = [...(it.v5hide || def.v5hide || []), { v7Under: [y0 + 0.04, V7F_SINGLET_TOP], female: 1 }]; return it; }
+    it.v5hide = [...(it.v5hide || def.v5hide || []), { v7Under: [y0 + 0.04, 0.60], female: 1 }, { v7Under: [y0 + 0.015, V7F_SINGLET_TOP], female: 1, cover: it.obj.geometry }]; return it; }   // [clothes v635] + cover-gated band (seat by the braid ties, up to her chest)
   // [clothes v630] her closed tops: skin really under the cloth (coverage-gated band, as his) hides, so her back / sides / arms in the sleeves stop poking out
   if (p.female && p.v7 && p.v5 && def.v5 && V7F_BAND[def.id] > 0) { const it = await buildV5(p, def, opts, low, body, skel, names); tankBand(it, V7F_BAND[def.id], 1); return it; }
   if (p.v5 && def.v5) return buildV5(p, def, opts, low, body, skel, names);
@@ -915,7 +915,7 @@ function dropPantsSash(geo, g0, map) {
   if (o.length !== I.count) geo.setIndex(new THREE.BufferAttribute(geo.attributes.position.count > 65535 ? new Uint32Array(o) : new Uint16Array(o), 1));
 }
 export const V7M_HOOK_SHIFT = 0.03;
-export const V7F_SINGLET_TOP = 0.60;
+export const V7F_SINGLET_TOP = 0.92;   // [clothes v635] cover-gated now, so the whole leotard (was .60, hips only)
 export const V7M_BAND = { cloth_tank: 0.80, shirt: 0.80, suit: 0.80, cloth_coat: 0.80, cloth_singlet: 0.80, cloth_tshirt: 0.80 };   // [clothes v628/v629] his closed-top band tops (under the armholes / collar)
 export const V7F_TANK = { top: 0.78 };
 export const V7F_BAND = { shirt: 0.92, suit: 0.92, cloth_coat: 0.92, cloth_tshirt: 0.92 };   // [clothes v630] her closed-top band tops   // [clothes v628] her tank band top (under the armholes)
