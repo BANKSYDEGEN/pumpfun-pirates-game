@@ -130,20 +130,25 @@ export const itemsForSlot = (slot) => ITEMS.filter((d) => d.slot === slot && !d.
 // Faces with all 3 verts covered drop out, so no skin / wrap top can poke through the cloth in any pose; the hem rows stay.
 export const CLOTH = { r: 0.024, in: 0.016, back: 0.004, cut: { male: 0.615, female: 0.66 } };
 const _cover = new WeakMap(), _hkey = (x, y, z) => (x * 73856093) ^ (y * 19349663) ^ (z * 83492791);
-// [clothes v629] skin really under a garment at bind: some garment vertex / triangle centre lies OUT along the skin normal (within BAND_COVER.reach,
-// cos >= BAND_COVER.cos). Skin beside a strap / armhole / open coat front finds the cloth sideways, so it stays drawn (no see-through).
-export const BAND_COVER = { reach: 0.09, cos: 0.45 };
+// [clothes v629/v630] skin really under a garment at bind: the outward ray along the skin normal meets a garment triangle within
+// BAND_COVER.reach. Skin beside a strap / armhole / under an open coat front or a cropped hem has no cloth on that ray, so it stays drawn.
+export const BAND_COVER = { reach: 0.09 };
 const _bandC = new WeakMap();
 function bandCover(g, P, cloth) {
   let m = _bandC.get(cloth); if (!m) _bandC.set(cloth, (m = new WeakMap())); if (m.has(P)) return m.get(P);
-  const C = cloth.attributes.position, I = cloth.index, N = g.attributes.normal, R = BAND_COVER.reach, cs = R, grid = new Map(), pts = [];
-  const add = (x, y, z) => { const k = _hkey(Math.floor(x / cs), Math.floor(y / cs), Math.floor(z / cs)); let c = grid.get(k); if (!c) grid.set(k, (c = [])); c.push(pts.length); pts.push(x, y, z); };
-  for (let i = 0; i < C.count; i++) add(C.getX(i), C.getY(i), C.getZ(i));
-  if (I) for (let f = 0; f < I.count; f += 3) { const a = I.getX(f), b = I.getX(f + 1), c = I.getX(f + 2); add((C.getX(a) + C.getX(b) + C.getX(c)) / 3, (C.getY(a) + C.getY(b) + C.getY(c)) / 3, (C.getZ(a) + C.getZ(b) + C.getZ(c)) / 3); }
-  const n = P.count, out = new Uint8Array(n);
-  if (N) for (let i = 0; i < n; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i), gx = Math.floor(x / cs), gy = Math.floor(y / cs), gz = Math.floor(z / cs);
-    outer: for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) { const L = grid.get(_hkey(gx + a, gy + b, gz + c)); if (!L) continue;
-      for (const j of L) { const dx = pts[j * 3] - x, dy = pts[j * 3 + 1] - y, dz = pts[j * 3 + 2] - z, d = Math.hypot(dx, dy, dz); if (d < R && dx * nx + dy * ny + dz * nz >= BAND_COVER.cos * d) { out[i] = 1; break outer; } } } }
+  const C = cloth.attributes.position, I = cloth.index, N = g.attributes.normal, R = BAND_COVER.reach, cs = R / 2, grid = new Map(), nt = I ? I.count / 3 : C.count / 3, V = (f, k) => (I ? I.getX(f * 3 + k) : f * 3 + k);
+  for (let f = 0; f < nt; f++) { let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+    for (let k = 0; k < 3; k++) { const v = V(f, k), x = C.getX(v), y = C.getY(v), z = C.getZ(v); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    for (let gx = Math.floor(x0 / cs); gx <= Math.floor(x1 / cs); gx++) for (let gy = Math.floor(y0 / cs); gy <= Math.floor(y1 / cs); gy++) for (let gz = Math.floor(z0 / cs); gz <= Math.floor(z1 / cs); gz++) { const k = _hkey(gx, gy, gz); let c = grid.get(k); if (!c) grid.set(k, (c = [])); c.push(f); } }
+  const n = P.count, out = new Uint8Array(n), seen = new Set();
+  if (N) for (let i = 0; i < n; i++) { const ox = P.getX(i), oy = P.getY(i), oz = P.getZ(i), dx = N.getX(i), dy = N.getY(i), dz = N.getZ(i); seen.clear();
+    walk: for (let s = 0; s <= 1.0001; s += 0.25) { const qx = ox + dx * s * R, qy = oy + dy * s * R, qz = oz + dz * s * R, L = grid.get(_hkey(Math.floor(qx / cs), Math.floor(qy / cs), Math.floor(qz / cs))); if (!L) continue;
+      for (const f of L) { if (seen.has(f)) continue; seen.add(f); const a = V(f, 0), b = V(f, 1), c = V(f, 2);
+        const ax = C.getX(a), ay = C.getY(a), az = C.getZ(a), e1x = C.getX(b) - ax, e1y = C.getY(b) - ay, e1z = C.getZ(b) - az, e2x = C.getX(c) - ax, e2y = C.getY(c) - ay, e2z = C.getZ(c) - az;
+        const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz; if (Math.abs(det) < 1e-12) continue;
+        const iv = 1 / det, tx = ox - ax, ty = oy - ay, tz = oz - az, u = (tx * px + ty * py + tz * pz) * iv; if (u < 0 || u > 1) continue;
+        const qx2 = ty * e1z - tz * e1y, qy2 = tz * e1x - tx * e1z, qz2 = tx * e1y - ty * e1x, w = (dx * qx2 + dy * qy2 + dz * qz2) * iv; if (w < 0 || u + w > 1) continue;
+        const t = (e2x * qx2 + e2y * qy2 + e2z * qz2) * iv; if (t > -0.005 && t < R) { out[i] = 1; break walk; } } } }
   m.set(P, out); return out;
 }
 function coverMask(P, T, cloth) {
@@ -255,7 +260,7 @@ function applyHide(p) {
       if (LU && luchaHit(LU, rX, rY, rZ, t, BR[i])) { hid[i] = 1; continue; }
       if (SG && t === TINTS.indexOf('hair') && rY < SG && (p.female || Math.abs(rX) < 0.14) && SB[i] !== 1) { hid[i] = 1; continue; }   // [wrestler v2] hair-tinted pants detail (fly / sash folds) under the fitted singlet legs (never the braid)
       for (const r of rules) { if (r.lucha) continue;
-        if (r.v7Under) { if (!isCloth && !!p.female === !!r.female && rY > r.v7Under[0] && rY < r.v7Under[1] && (r.cover || Math.abs(rX) < 0.24) && t !== TINTS.indexOf('hair') && !(rZ < -0.1 && Math.abs(rX) < 0.07) && (!r.cover || bandCover(g, P, r.cover)[i])) { hid[i] = 1; break; } continue; }   // [clothes v627] skin inside a closed garment band
+        if (r.v7Under) { if (!isCloth && !!p.female === !!r.female && rY > r.v7Under[0] && rY < r.v7Under[1] && (r.cover || Math.abs(rX) < 0.24) && t !== TINTS.indexOf('hair') && (r.cover ? bandCover(g, P, r.cover)[i] : !(rZ < -0.1 && Math.abs(rX) < 0.07))) { hid[i] = 1; break; } continue; }   // [clothes v627] skin inside a closed garment band
         if (r.v7mUnder) { if (!isCloth && !p.female && rY > r.v7mUnder[0] && rY < r.v7mUnder[1] && Math.abs(rX) < 0.25 && t !== TINTS.indexOf('hair')) { hid[i] = 1; break; } continue; }   // [clothes v626] his skin inside the closed pants band
         if (r.v7fUnder) { if (!isCloth && p.female && v7fUnderHit(r, rX, rY, rZ, t, (UB ||= braidOf(o))[i])) { hid[i] = 1; break; } continue; }   // [v7f pants b2]
         if (r.boot5) { if (bootHides(r, rX, rY, p.female, p.items.legL, p.items.legR)) { hid[i] = 1; break; } continue; }   // [Raul items redo] both legs under the boots (not a peg leg: PEG5 owns that one)
@@ -491,6 +496,8 @@ async function build(p, def, opts) {
   // out the front of the legs in stride. Body inside it hidden (4 cm above the cuffs to the hip line), as for the refit pants.
   if (p.female && p.v7 && def.id === 'cloth_singlet' && p.v5 && def.v5) { const it = await buildV5(p, def, opts, low, body, skel, names), P = it.obj.geometry.attributes.position; let y0 = 1e9; for (let i = 0; i < P.count; i++) y0 = Math.min(y0, P.getY(i));
     it.v5hide = [...(it.v5hide || def.v5hide || []), { v7Under: [y0 + 0.04, V7F_SINGLET_TOP], female: 1 }]; return it; }
+  // [clothes v630] her closed tops: skin really under the cloth (coverage-gated band, as his) hides, so her back / sides / arms in the sleeves stop poking out
+  if (p.female && p.v7 && p.v5 && def.v5 && V7F_BAND[def.id] > 0) { const it = await buildV5(p, def, opts, low, body, skel, names); tankBand(it, V7F_BAND[def.id], 1); return it; }
   if (p.v5 && def.v5) return buildV5(p, def, opts, low, body, skel, names);
   const gltf = await loadPirateGLB(url);
   if (def.attach) {  // parrot: own rig + clip, rides a pirate bone (bind space -> bone space via that bone's inverse bind matrix)
@@ -909,7 +916,8 @@ function dropPantsSash(geo, g0, map) {
 export const V7M_HOOK_SHIFT = 0.03;
 export const V7F_SINGLET_TOP = 0.60;
 export const V7M_BAND = { cloth_tank: 0.80, shirt: 0.80, suit: 0.80, cloth_coat: 0.80, cloth_singlet: 0.80, cloth_tshirt: 0.80 };   // [clothes v628/v629] his closed-top band tops (under the armholes / collar)
-export const V7F_TANK = { top: 0.78 };   // [clothes v628] her tank band top (under the armholes)
+export const V7F_TANK = { top: 0.78 };
+export const V7F_BAND = { shirt: 0.92, suit: 0.92, cloth_coat: 0.92, cloth_tshirt: 0.92 };   // [clothes v630] her closed-top band tops   // [clothes v628] her tank band top (under the armholes)
 // [clothes v628] the tank is closed cloth from 3 cm above its hem to the armholes: the torso inside that band hides (v7Under keeps |x| < .24, no arms / hair)
 function tankBand(it, top, female) { const P = it.obj.geometry.attributes.position; let y0 = 1e9; for (let i = 0; i < P.count; i++) y0 = Math.min(y0, P.getY(i));
   it.v5hide = [...(it.v5hide || []), { v7Under: [y0 + 0.03, top], cover: it.obj.geometry, ...(female ? { female: 1 } : {}) }]; }   // [clothes v628] his tank band top (under the armholes)

@@ -10,7 +10,7 @@ const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:tru
 const camera=new THREE.PerspectiveCamera(30,1,.01,30);let cells=[];
 const catalog=GEAR_ITEMS.filter(x=>!['flag','figure'].includes(x.slot)&&!['none','plain','shirtless'].includes(x.id)).map(x=>({name:x.slot+':'+x.id,gear:{[x.slot]:x.id}}));
 for(const slot of ['hook','leg']) for(const d of catalog.filter(x=>x.name.startsWith(slot+':'))) catalog.push({name:d.name+':LEFT',gear:{...d.gear,[slot+'Side']:'L'}});
-window.V7QA={catalog,modes:['idle','walk','run','jump','swim','steer','cannon',...Object.keys(EMOTE_POSES).map(x=>'emote:'+x)],items:ITEMS.map(x=>({name:x.id,slot:x.slot})),async load(list,lod='hi',female=false){
+window.V7QA={cellsOf:()=>cells,catalog,modes:['idle','walk','run','jump','swim','steer','cannon',...Object.keys(EMOTE_POSES).map(x=>'emote:'+x)],items:ITEMS.map(x=>({name:x.id,slot:x.slot})),async load(list,lod='hi',female=false){
  for(const c of cells) { c.p.root.removeFromParent(); c.p.mixer.stopAllAction(); } cells=[];document.querySelector('#labels').innerHTML='';
  for(const d of list){const scene=new THREE.Scene();scene.background=new THREE.Color('#2a3a4a');scene.add(new THREE.HemisphereLight('#dfefff','#4a3a2a',1.6));const light=new THREE.DirectionalLight('#fff1dc',2.2);light.position.set(3,6,4);scene.add(light);
   const p=await PirateGLB.create(d.crewBody?{lod:"lo",female,bodyURL:"assets/pirates/pirate_"+(female?"female":"male")+"_v7_crew.glb",maleClipURL:"assets/pirates/pirate_male_v7_crew.glb"}:{lod,female});if(d.crew||d.crewBody)p.forCrew=true;if(!p.v7)throw Error('V7 did not load');p.root.scale.setScalar(1.25);scene.add(p.root);await applyGear(p,d.gear||{});if(d.item)await equip(p,d.item);
