@@ -414,7 +414,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       if (s.type === 'deliver' && s.to === c.id) { if (!st.ch.carry) return openCard({ who: c.id, kicker: chLabel(m), quote: `Where's ${esc((s.item || 'it').toLowerCase())}? Go back for it before someone else picks it up.`, objective: 'Pick it back up where you fell', ok: 'AYE' });
         return openCard({ who: c.id, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: 'DELIVERED', quote: m.last ? 'Let me see that...' : m.pass, ok: 'HAND IT OVER', onOk: () => stepDone() }); }
       if (s.type === 'cask' && s.from === c.id && !st.ch.carry) return openCard({ who: c.id, kicker: chLabel(m), title: m.title, quote: 'Lost the first one to the fish, eh? Here. Try to keep this one above water.', ok: 'AYE', onOk: () => { st.ch.carry = true; save(); hudSig = ''; } });
-      if (s.type === 'fight' && s.who === c.id) return openCard({ who: c.id, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: m.title, quote: 'Shh. See them? Blackwake raiders, come for the manifest. They\'re over the cliff edge right... now. Blades out, in the pit!', ok: 'FIGHT', onOk: () => startFight() });
+      if (s.type === 'fight' && s.who === c.id) return openCard({ who: c.id, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: m.title, quote: s.say || 'Shh. See them? Blackwake raiders, come for the manifest. They\'re over the cliff edge right... now. Blades out, in the pit!', ok: 'FIGHT', onOk: () => startFight() });
     }
     if (c.id !== 'redcoat' && questTalk(c)) return;   // a board quest's own giver
     if (c.id === 'redcoat' && HUB_ON) { const h = hubCard(); if (h) return openCard(h); }

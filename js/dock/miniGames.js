@@ -9,7 +9,7 @@ export const GAMES = {
   cannon:   { title: 'CANNON PRACTICE', help: 'Fire (<b>A</b>) when the sight is on the target · 3 hits from 5 shots' },
   cipher:   { title: 'THE CIPHER WHEEL', help: 'Turn the wheel (<b>◀ ▶</b>) and lock (<b>A</b>) each symbol in the order the clue gave you' },
   cups:     { title: 'FIND THE PEARL', help: 'Watch the cup with the pearl, then pick it (<b>◀ ▶</b>, <b>A</b>)' },
-  dice:     { title: 'HIGH OR LOW', help: 'Will the next die roll <b>higher</b> (▲) or <b>lower</b> (▼)? Get 3 right in a row' },
+  dice:     { title: 'HIGH OR LOW', help: 'Will the next die roll <b>higher</b> (▲) or <b>lower</b> (▼)? Call a streak right in a row' },
   reel:     { title: 'REEL IT IN', help: 'Hold <b>A</b> to reel. Keep the line in the green or it snaps' },
   canoe:    { title: 'SHOOT THE RAPIDS', help: 'Steer (<b>◀ ▶</b>) between the rocks until you reach calm water' },
   hotcold:  { title: 'HOT OR COLD', help: 'Move (<b>◀ ▶ ▲ ▼</b>) and dig (<b>A</b>). The sand tells you how close you are' },
@@ -74,7 +74,7 @@ function makeGame(kind, o) {
         if (ph === 'pick') { g.strokeStyle = '#ffcd3c'; g.lineWidth = 4; g.strokeRect(slotX(sel) - 42, H * 0.6 - 50, 84, 82); } } };
   }
   if (kind === 'dice') {
-    let cur = 1 + Math.floor(Math.random() * 6), streak = 0, last = '', need = 2 + d;
+    let cur = 1 + Math.floor(Math.random() * 6), streak = 0, last = '', need = 1 + d;
     const roll = () => { let r; do r = 1 + Math.floor(Math.random() * 6); while (r === cur); return r; };
     return { status: () => `right in a row: ${streak}/${need}${last ? ' · ' + last : ''}`, step(dt, i) { if (!i.u && !i.d) return null; const r = roll(), ok = i.u ? r > cur : r < cur; last = `rolled ${r}`; cur = r; if (!ok) { streak = 0; return 'fail'; } return ++streak >= need ? 'win' : null; },
       draw(g, W, H) { const s = H * 0.42, x = W / 2 - s / 2, y = H * 0.26; g.fillStyle = '#f8f4e8'; g.fillRect(x, y, s, s); g.fillStyle = '#7a1010';
