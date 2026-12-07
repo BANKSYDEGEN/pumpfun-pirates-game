@@ -13,6 +13,8 @@ test('openGoldCrown is applied only to the gold Pirate King crown (not the imper
   const src = readFileSync(new URL('../js/pirateItems.js', import.meta.url), 'utf8');
   assert.match(src, /function openGoldCrown\(/);
   assert.match(src, /function crownHairPad\(/);
+  assert.match(src, /function crownHairlinePad\(/);
+  assert.match(src, /function crownHairAttach\(/);
   assert.match(src, /if \(def\.id === 'crown'\) openGoldCrown\(p, it\)/);
   assert.match(src, /it\.hairPad/);
   assert.match(src, /if \(!p\.female\) return null/);

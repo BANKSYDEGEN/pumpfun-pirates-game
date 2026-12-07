@@ -191,7 +191,7 @@ export function crewGearV4(gear, colors = null) { // -> Promise<{ m: { idle, can
       const decals = Object.values(p.items || {}).map((it) => it.decal).filter((o) => o?.isSkinnedMesh && o.parent); // [v123] the PUMPFUN skull on the hat (crew slot tF0)
       const hairy = new Set(Object.values(p.items || {}).filter((it) => /^beard_(moustache|forked)$/.test(it.id)).map((it) => it.obj));   // [Raul shop2 fixes] beards in each seat's hair colour
       const raul2 = new Set(Object.values(p.items || {}).filter((it) => it.obj && ITEM_BY_ID[it.id]?.single).map((it) => it.obj));   // shop items 2: drop their ink shells (the crew shader inks its own rim)
-      const pads = Object.values(p.items || {}).map((it) => it.hairPad).filter(Boolean);   // [v645] her gold-crown hair pad (bone-parented, not a SkinnedMesh)
+      const pads = Object.values(p.items || {}).flatMap((it) => { const h = it.hairPad; if (!h) return []; return h.isMesh ? [h] : h.children.filter((o) => o.isMesh); });   // [v645/v646] gold-crown hair pads (bone-parented, not SkinnedMeshes)
       for (const pose of ['idle', 'cannon']) out[sex][pose] = joinChunks([...(carry ? bakeCarry(p, pose, V4.tpl[sex], carry) : []), ...meshes.map((m) => bakeGear(p, m, pose, V4.tpl[sex], m !== p.gearMesh, m === crown ? 1 : hairy.has(m) ? 2 : 0, false, raul2.has(m))), ...decals.map((m) => bakeGear(p, m, pose, V4.tpl[sex], false, false, true)), ...pads.map((h) => bakeHairPad(p, h, pose, V4.tpl[sex]))]);
     }
     out.gear = g; out.colors = colors; return out;
@@ -266,7 +266,7 @@ function bakeHairPad(p, holder, pose, T) {
   const mesh = holder.isMesh ? holder : holder.children.find((o) => o.isMesh);
   const clip = p.clips[pose] || p.clips.idle; p.mixer.stopAllAction(); p.action = null; p.clip = null;
   if (clip) { const a = p.mixer.clipAction(clip); a.reset().play(); p.mixer.update(0); }
-  p.scene.updateMatrixWorld(true); holder.updateWorldMatrix(true, true);
+  p.scene.updateMatrixWorld(true); (holder.isMesh ? holder : mesh).updateWorldMatrix(true, true); mesh.updateWorldMatrix(true, true);
   const g = mesh.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, idx = g.index ? g.index.array : null, n = idx ? idx.length : P.count;
   const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2), part = new Float32Array(n), vel = new Float32Array(n);
   const partId = PARTN[bn(holder.parent?.name)] || 0;
