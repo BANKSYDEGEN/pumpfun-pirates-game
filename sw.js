@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v635'; // [v635] Her wrestling singlet closed up to her chest (cloth-covered skin only) and at the leg cuffs, seat by the braid ties no longer pokes through
+const VERSION = 'pfp-v636'; // [v636] Shirts/tanks hide covered skin right down to the hem, and all pants hide skin under the cloth down to the hems (fixes knee/hem pokes, crew breeches)
+// prev: VERSION = 'pfp-v635'; // [v635] Her wrestling singlet closed up to her chest (cloth-covered skin only) and at the leg cuffs, seat by the braid ties no longer pokes through
 // prev: const VERSION = 'pfp-v634'; // [v634] Her capes rebuilt from his V7 capes: collar on her shoulders, gold cord on her chest (no longer floating in front of her bust), his cape cloth motion; her cape thumbs re-baked
 // prev: const VERSION = 'pfp-v633'; // [v633] Her boots rebuilt: every female boot / buckle shoe is now his textured leather boot (stitched cuffs, soles, buckles) fitted to her legs at her rim height, no shin poke; her boot thumbs re-baked
 // prev: const VERSION = 'pfp-v632'; // [v632] Clothes batch 2d: cloth cover test is a real ray along the skin normal (no see-through under open coats / cropped hems), her shirt / t-shirt / coat / suit closed too

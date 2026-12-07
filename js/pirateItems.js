@@ -241,7 +241,7 @@ function ownGeometry(o) {  // per-pirate geometry sharing the attributes (Skelet
   g.boundingSphere = src.boundingSphere; g.boundingBox = src.boundingBox; g.userData.baseIndex = src.index; o.geometry = g; o.userData.ownGeo = true; return g;
 }
 function applyHide(p) {
-  const rules = Object.values(p.items).flatMap((it) => (p.v5 && it.v5hide ? it.v5hide : it.hide) || []);
+  const rules = Object.values(p.items).flatMap((it) => [...((p.v5 && it.v5hide ? it.v5hide : it.hide) || []), ...(it.extraHide || [])]);   // [clothes v636] + cover-gated garment bands
   const bIt = p.v5 ? p.items.base : null, tops = p.v5 ? Object.values(p.items).filter((it) => it.cloth && it !== bIt && it.obj?.geometry) : [];   // [Raul clothes v5]
   for (const o of [...(p.atlasMeshes || []), ...(bIt?.obj ? [bIt.obj] : [])]) {
     const g = ownGeometry(o), base = g.userData.baseIndex, isCloth = o === bIt?.obj;
@@ -474,6 +474,7 @@ async function build(p, def, opts) {
     const it = await buildV5(p, {...def, v5:{female:{hi:F.hi,lo:F.lo}}, ...(def.pants ? {dyeY:V7F_PANTS_DYE_Y} : {}), crownFit:false, noFlatten:true, v5dy:0}, opts, low, body, skel, names);
     // [clothes v628] her tank: the side of her chest poked out under a raised arm (jump / cannon); torso inside the closed band hides
     if (def.id === 'cloth_tank') tankBand(it, V7F_TANK.top, 1);
+    if (def.pants) pantsBand(it, 1);
     if (F.hide) it.v5hide = F.hide; return it; }
   if (p.female && p.v7 && def.pants && p.v5 && def.v5) return buildV5(p, {...def, dyeY: V7F_PANTS_DYE_Y}, opts, low, body, skel, names);
   if (!p.female && p.v7 && body.userData.sourceLocked && V7M_PAINT[def.id]) { const u = V7M_PAINT[def.id];
@@ -488,6 +489,7 @@ async function build(p, def, opts) {
     if (def.pants && !F.hide) { const P = it.obj.geometry.attributes.position; let y0 = 1e9, y1 = -1e9; for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y < y0) y0 = y; if (y > y1) y1 = y; }
       it.v5hide = [{ v7mUnder: [y0 + 0.04, y1 - 0.025], male: 1 }]; }
     if (def.pants && !F.hide) bandFollowsSkin(it.obj, body, PANTS_BAND);
+    if (def.pants) pantsBand(it, 0);
     // [clothes v628] BANKSY "tank tops look sloppy / no holes": his shoulder blades / back poked out the tank in swim + cannon (arms up).
     // The tank is closed from its hem to the armholes, so his torso inside that band (not arms: |x| < .24 sits inside the side seams) hides
     if (V7M_BAND[def.id] > 0) tankBand(it, V7M_BAND[def.id], 0);
@@ -921,7 +923,10 @@ export const V7F_TANK = { top: 0.78 };
 export const V7F_BAND = { shirt: 0.92, suit: 0.92, cloth_coat: 0.92, cloth_tshirt: 0.92 };   // [clothes v630] her closed-top band tops   // [clothes v628] her tank band top (under the armholes)
 // [clothes v628] the tank is closed cloth from 3 cm above its hem to the armholes: the torso inside that band hides (v7Under keeps |x| < .24, no arms / hair)
 function tankBand(it, top, female) { const P = it.obj.geometry.attributes.position; let y0 = 1e9; for (let i = 0; i < P.count; i++) y0 = Math.min(y0, P.getY(i));
-  it.v5hide = [...(it.v5hide || []), { v7Under: [y0 + 0.03, top], cover: it.obj.geometry, ...(female ? { female: 1 } : {}) }]; }   // [clothes v628] his tank band top (under the armholes)
+  it.v5hide = [...(it.v5hide || []), { v7Under: [y0 + 0.01, top], cover: it.obj.geometry, ...(female ? { female: 1 } : {}) }]; }
+// [clothes v636] pants: skin really under the cloth hides from 1 cm above the hems to 1 cm under the waist top (back of the knee / hem pokes)
+function pantsBand(it, female) { const P = it.obj.geometry.attributes.position; let y0 = 1e9, y1 = -1e9; for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  it.extraHide = [{ v7Under: [y0 + 0.01, y1 - 0.01], cover: it.obj.geometry, ...(female ? { female: 1 } : {}) }]; }   // [clothes v628] his tank band top (under the armholes)
 // [clothes v627] BANKSY "the jacket looks sloppy" / "make sure no holes": her long coat skirts rode the hips while her thighs swung, so the
 // seat + thighs poked out the back of the coat in stride / jump. Below the hip joint the skirt blends toward the thigh bones (own side
 // mostly, like the cape hem), keeping the authored weights above it. Bind space, per source geometry.
