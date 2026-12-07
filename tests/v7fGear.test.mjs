@@ -42,7 +42,9 @@ test('height map: monotone, floor + crown fixed, her knee / hip joints', () => {
 
 for (const id of [...FOOT, ...PEGS]) for (const lod of ['hi', 'lo']) test(`${id} (${lod}): her bones, sound skin, sits on her legs / feet, packed no bigger than the v5 source`, () => {
   const F = V7F_FITS[id], g = glb(F[lod]), src = `assets/pirates/items/v5/${id}_female_${lod}.glb`;
-  assert.ok(statSync(F[lod]).size <= statSync(src).size, 'not bigger than the source');
+  // [clothes boots] her footwear is rebuilt from his textured V7 boots (leather texture, stitched cuffs, soles, buckles): budget = the bigger of the v5 source and his V7 refit
+  const male = `assets/pirates/items/v7m_refit/${id}_male_${lod}.glb`, budget = Math.max(statSync(src).size, existsSync(male) ? statSync(male).size * 1.02 : 0);
+  assert.ok(statSync(F[lod]).size <= budget, 'not bigger than the source');
   assert.ok(!g.j.animations?.length, 'no clips');
   for (const n of joints(g)) assert.ok(BODY_BONES.has(n), 'bone ' + n);
   const p = prim(g), A = p.attributes; for (const k of ['POSITION', 'NORMAL', 'JOINTS_0', 'WEIGHTS_0']) assert.ok(A[k] !== undefined, k);
