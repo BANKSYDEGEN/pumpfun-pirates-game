@@ -352,7 +352,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         finally { busy = false; await refresh(); }
       },
       give: () => { const wpn = s.info.kind === 'weapon'; giveTo(s, wpn ? 1 : q(), wpn && s.info.slot === 'musket' ? (selI >= 0 ? gunOfBag(selI) : null) : null); },
-      sell: () => run('inv_sell', { item: s.key, qty: q(), shop: mode }, (r) => `SOLD · +${formatGoldAmount((r.gold | 0))} Booty${r.mult > 1 ? `<br><small>pet bonus ×${(+r.mult).toFixed(2)}</small>` : ''}`),
+      sell: () => run('inv_sell', { item: s.key, qty: q(), shop: mode }, (r) => (window.dispatchEvent(new CustomEvent('pfp-sold', { detail: { item: s.key, shop: mode, gold: r.gold | 0 } })), `SOLD · +${formatGoldAmount((r.gold | 0))} Booty${r.mult > 1 ? `<br><small>pet bonus ×${(+r.mult).toFixed(2)}</small>` : ''}`)),
       list: () => run('mkt_list', { item: s.key, qty: q(), price: +(a.querySelector('.pr').value || 0) | 0 }, 'LISTED ON THE MARKETPLACE') });
   }
   function parrotLvUi(info) {

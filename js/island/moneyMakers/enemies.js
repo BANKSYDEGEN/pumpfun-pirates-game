@@ -4,6 +4,22 @@
 // you through hurt() (index.js: battle.me.hp, never a haul drop). A kill fires 'pfp-pve-kill' { kind } (contracts, horde).
 import * as THREE from 'three';
 import { mat, label } from './props.js';
+// [pilly-raiders] BANKSY Dec 7 2026 2:26 AM "Make all skeleton raiders pilly": every SKELETON RAIDER (the cove camp + the story's battery fight)
+// wears the Pilly body (js/crewAiPilly.js makePillyRaider: skinned + sword socket on HIGH, the ~3k-tri static Pilly on LOW / phones). Lazy
+// import on the first raider (never preloaded: the Nov 8 island crash came from static Pilly imports). Hit boxes, AI, damage are unchanged.
+// ?pillyraiders=0 = the old bone raiders. The other kinds (stalker, gladiator, captain) stay as they are.
+export const PILLY_RAIDERS = !(typeof location !== 'undefined' && /[?&]pillyraiders=0\b/.test(location.search || ''));
+let pillyMod = null;
+const pillyLoad = () => (pillyMod ||= import('../../crewAiPilly.js'));
+const isLow = (ctx) => ctx.low ?? globalThis.PFP_PVE_LOW ?? (typeof location !== 'undefined' && /[?&]quality=low\b/.test(location.search || ''));
+function dressPilly(e, ctx) {
+  e.pilly = { pending: true };
+  pillyLoad().then(m => m.makePillyRaider({ low: !!isLow(ctx) })).then(P => {
+    if (!e.o.parent) return;   // already gone
+    e.o.traverse(o => { if (o.isMesh && o !== e.bar && !o.isSprite) o.visible = false; });   // the bone body stays as the (hidden) rig the AI animates
+    e.o.add(P.root); e.pilly = P; e.o.userData.pilly = P;
+  }).catch(err => { e.pilly = null; console.warn('[pilly-raiders] fallback to the bone raider', err); });
+}
 
 const BONE = 0xe9e1c8, BONED = 0xb9ae90;
 const KINDS = {
@@ -58,7 +74,7 @@ export function createEnemies(ctx) {
     const hpBar = label('', { w: 128, h: 22, sx: 1.1 }); hpBar.position.y = (K.quad ? 1.5 : 2.25) * (K.scale || 1) / (o.scale.x || 1); o.add(hpBar);
     const e = { id: ++uid, kind, K, o, x, z, hx: opt.home?.[0] ?? x, hz: opt.home?.[1] ?? z, leash: opt.leash ?? 16, hp: opt.hp ?? K.hp, max: opt.hp ?? K.hp, cool: 0.6 + Math.random(), yaw: Math.random() * 6.28,
       dead: 0, walk: 0, swing: 0, tag: opt.tag || '', aggro: opt.aggro ?? 13, bar: hpBar, hitT: 0 };
-    drawBar(e); list.push(e); return e;
+    drawBar(e); list.push(e); if (kind === 'raider' && PILLY_RAIDERS && typeof document !== 'undefined' && opt.pilly !== false) dressPilly(e, ctx); return e;
   }
   function drawBar(e) { const c = e.bar.material.map.image, g = c.getContext('2d'); g.clearRect(0, 0, 128, 22); if (e.hp >= e.max || e.dead) { e.bar.visible = false; e.bar.material.map.needsUpdate = true; return; }
     e.bar.visible = true; g.fillStyle = '#161616'; g.fillRect(0, 0, 128, 22); g.fillStyle = e.kind === 'captain' ? '#c2185b' : '#d8322f'; g.fillRect(3, 3, 122 * Math.max(0, e.hp) / e.max, 16); e.bar.material.map.needsUpdate = true; }
@@ -67,7 +83,7 @@ export function createEnemies(ctx) {
     if (e.hp <= 0) { e.dead = 1.6; e.hp = 0; e.bar.visible = false; try { dispatchEvent(new CustomEvent('pfp-pve-kill', { detail: { kind: e.kind, tag: e.tag, id: e.id, x: e.x, z: e.z, from } })); } catch {} }
     return true;
   }
-  function remove(e) { root.remove(e.o); const i = list.indexOf(e); if (i >= 0) list.splice(i, 1); }
+  function remove(e) { try { e.pilly?.dispose?.(); } catch {} root.remove(e.o); const i = list.indexOf(e); if (i >= 0) list.splice(i, 1); }
   function clear(tag = null) { for (const e of [...list]) if (tag === null || e.tag === tag) remove(e); }
   const alive = (tag = null) => list.filter(e => !e.dead && (tag === null || e.tag === tag));
   // sword arc from the walker (battle.js swordHit): W position, f forward, S { reach, arc, dmg }
@@ -108,6 +124,7 @@ export function createEnemies(ctx) {
       U.legs.forEach((L, i) => { L.rotation.x = (U.quad ? (i === 0 || i === 3 ? 1 : -1) : (i ? 1 : -1)) * sw; });
       if (U.arms.length) { U.arms[0].rotation.x = -sw * 0.8; U.arms[1].rotation.x = e.swing > 0 ? -2.2 + (0.45 - e.swing) * 6 : sw * 0.8 - 0.3; }
       o.scale.y = (K.scale || 1) * (e.hitT > 0 ? 0.92 : 1);
+      if (e.pilly?.update) e.pilly.update({ moving, chase, swing: e.swing, dt, t, still: !moving && !(e.swing > 0) });
     }
     return near;
   }

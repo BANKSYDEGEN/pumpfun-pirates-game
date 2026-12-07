@@ -350,3 +350,66 @@ export const aiPillyCrewDiagnostics = () => ({
     error: s.error, ready: s.ready, ticket: s.ticket, disposed: s.disposed, actors: s.actors.length, kind: s.kind,
   })),
 });
+
+// [pilly-raiders] BANKSY Dec 7 2:26 AM "Make all skeleton raiders pilly" + "pilly might need rigged to sword". pet_pilly.glb has a 6-joint rig
+// (root / body / arm_R / arm_L / foot_R / foot_L) and Idle / Walk / Run / Wave clips: an arm_R bone but no hand bone and no attack clip. So:
+// a SWORD SOCKET on arm_R (the hand end of the stubby arm, measured from the arm's own vertices), axis-aligned to the body at rest, and the
+// melee swing is a procedural chop on that socket on top of Pilly's own Walk / Run / Idle. LOW / phones: the decimated static Pilly (liteLow,
+// ~3k tris, one draw) with the same sword baked on a socket group. Lazy: only loaded when a raider spawns (never preloaded, never imported
+// by onfoot/pilly.js: the player Pilly companion stays off).
+const SWORD_G = {};
+function swordMesh(len = 0.86) {   // a cutlass in metres: blade + guard + grip, pommel at the origin, blade along +Y
+  const g = new THREE.Group(); g.name = 'pilly-raider-cutlass';
+  const steel = SWORD_G.steel ||= new THREE.MeshLambertMaterial({ color: 0xc9ccd2, emissive: 0x161616 });
+  const brass = SWORD_G.brass ||= new THREE.MeshLambertMaterial({ color: 0xb8862b });
+  const wood = SWORD_G.wood ||= new THREE.MeshLambertMaterial({ color: 0x3a2414 });
+  const blade = new THREE.Mesh(SWORD_G.blade ||= new THREE.BoxGeometry(0.045, len * 0.74, 0.11), steel); blade.position.y = 0.17 + len * 0.37;
+  const tip = new THREE.Mesh(SWORD_G.tip ||= new THREE.ConeGeometry(0.06, 0.14, 4), steel); tip.scale.z = 0.4; tip.position.y = 0.17 + len * 0.74 + 0.06;
+  const guard = new THREE.Mesh(SWORD_G.guard ||= new THREE.BoxGeometry(0.06, 0.035, 0.24), brass); guard.position.y = 0.16;
+  const grip = new THREE.Mesh(SWORD_G.grip ||= new THREE.CylinderGeometry(0.026, 0.03, 0.15, 6), wood); grip.position.y = 0.075;
+  g.add(blade, tip, guard, grip); g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = false; } }); return g;
+}
+// where the sword goes: the arm_R bone (the stubby arm IS the hand: no hand bone in this rig), measured on the SKINNED rest pose; LOW maps it onto
+// the static liteLow mesh by its place inside the body's box (the lite bake is the bind pose: its own box, its own scale)
+function raiderFit(T) {
+  if (T.raider) return T.raider;
+  const root = T.root; root.updateMatrixWorld(true);
+  const sb = new THREE.Box3().setFromObject(root, true); let bone = null; root.traverse(o => { if (o.isBone && o.name === 'arm_R') bone = o; });
+  const bp = bone ? new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld) : sb.getCenter(new THREE.Vector3());
+  const ss = sb.getSize(new THREE.Vector3()), frac = bp.clone().sub(sb.min).divide(ss);
+  const lg = T.liteLow.geo; if (!lg.boundingBox) lg.computeBoundingBox(); const lb = lg.boundingBox.clone(), ls = lb.getSize(new THREE.Vector3());
+  return (T.raider = { sb, sh: Math.max(1e-3, ss.y), lb, lh: Math.max(1e-3, ls.y), hand: lb.min.clone().add(frac.multiply(ls)), side: Math.sign(bp.x - (sb.min.x + sb.max.x) / 2) || -1, bone: !!bone });
+}
+const _hand = new THREE.Vector3();
+export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET } = {}) {
+  const T = await template(), F = raiderFit(T), g = new THREE.Group(); g.name = 'pilly-raider';
+  // socket (body-aligned, metres) -> grip (a little out from the arm, a little forward) -> chop (the swing pivot) -> the cutlass
+  const socket = new THREE.Group(); socket.name = 'pilly-raider-sword-socket';
+  const grip = new THREE.Group(); grip.position.set(F.side * 0.05, -0.02, 0.09); socket.add(grip);
+  const chop = new THREE.Group(); grip.add(chop); const sw = swordMesh(0.86); sw.rotation.x = 0.35; chop.add(sw);
+  let mixer = null, actions = {}, cur = '', body = null;
+  if (low) {
+    const k = height / F.lh, L = T.liteLow, m = new THREE.Mesh(L.geo, L.mat); m.name = 'pilly-raider-lite'; m.scale.setScalar(k); m.position.y = -F.lb.min.y * k; m.castShadow = m.receiveShadow = false; g.add(m); body = m;
+    socket.position.set(F.hand.x * k, (F.hand.y - F.lb.min.y) * k, F.hand.z * k); g.add(socket); body.userData.y0 = m.position.y;
+  } else {
+    const k = height / F.sh, root = cloneRig(T.root); root.name = 'pilly-raider-rig'; root.scale.setScalar(k); root.position.y = -F.sb.min.y * k; g.add(root); body = root; body.userData.y0 = root.position.y;
+    let bone = null; root.traverse(o => { if (o.isBone && o.name === 'arm_R') bone = o; });
+    mixer = new THREE.AnimationMixer(root); for (const n of ['Idle', 'Walk', 'Run']) if (T.clips[n]) actions[n] = mixer.clipAction(T.clips[n]);
+    // the socket follows the arm bone's POSITION every frame (body-aligned, metres): the clips' bone rotation / scale never bend or shrink the sword
+    g.add(socket); if (bone) { g.userData.armBone = bone; } else socket.position.set(0, height * 0.42, 0);
+
+  }
+  g.userData.pillyRaider = true;
+  const play = (n) => { if (!mixer || cur === n || !actions[n]) return; const a = actions[n], b = actions[cur]; a.reset().fadeIn(0.18).play(); b?.fadeOut(0.18); cur = n; };
+  // st: { moving, chase, swing (0..0.45 s left of a swing), dt, t, still }
+  function update(st) {
+    if (mixer) { play(st.moving ? (st.chase ? 'Run' : 'Walk') : 'Idle'); mixer.update(st.dt || 0);
+      const bone = g.userData.armBone; if (bone) { g.updateWorldMatrix(true, false); body.updateMatrixWorld(true); bone.getWorldPosition(_hand); g.worldToLocal(_hand); socket.position.copy(_hand); } }
+    else if (body) { const t = st.t || 0; body.position.y = body.userData.y0 + (st.moving ? Math.abs(Math.sin(t * 9)) * 0.07 : Math.sin(t * 2.2) * 0.012); body.rotation.z = st.moving ? Math.sin(t * 9) * 0.06 : 0; }
+    // the chop: raised (-1.5) -> down through the target (+0.9) over the 0.45 s swing; guard stance otherwise
+    const s = st.swing > 0 ? 1 - st.swing / 0.45 : -1;
+    chop.rotation.x = s >= 0 ? (s < 0.35 ? -0.4 - s / 0.35 * 1.1 : -1.5 + (s - 0.35) / 0.65 * 2.4) : -0.25 + (st.still ? 0.05 * Math.sin((st.t || 0) * 2.3) : 0);
+    chop.rotation.z = s >= 0 ? -0.35 : -0.15;
+  }
+  return { root: g, update, socket, sword: sw, low, tris: low ? T.liteLow.tris : T.triangles, dispose: () => { mixer?.stopAllAction(); mixer?.uncacheRoot?.(body); } };
+}

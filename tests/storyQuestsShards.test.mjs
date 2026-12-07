@@ -29,12 +29,12 @@ test('altar still 21; old fixed jungle shards flagged off, not deleted', () => {
   const J = read('js/island/areas/jungle.js'); assert.match(J, /export const SHARDS_ON = false;/); assert.match(J, /const SHARDS = \[\[24, -423\.5\]/);
   assert.match(J, /if \(SHARDS_ON\) SHARDS\.forEach/);
 });
-test('quest framework: placeholders labelled, 1 shard + 1000 Booty preview, cave quest at 21 from the bag, one job at a time', () => {
+test('quest framework: no example placeholders, 1 shard + 1,000 REAL Booty, cave quest at 21 from the bag, one job at a time', () => {
   const S = read('js/dock/storyMissions.js');
-  assert.match(S, /export const QUEST_REWARD = \{ shards: 1, booty: 1000, bootyPaid: false/);
+  assert.match(S, /export const QUEST_REWARD = \{ shards: 1, booty: QUEST_BOOTY, bootyPaid: true/);
   assert.match(S, /export const IDOL_NEED = 21;/);
-  const ids = [...S.matchAll(/\{ id: '(\w+)', placeholder: true/g)].map(m => m[1]); assert.ok(ids.length >= 1 && ids.length <= 2, 'at most 2 placeholder quests');
+  assert.ok(!/placeholder: true|EXAMPLE QUEST|example_cottages|example_stones/.test(S), 'the Nov 29 example quests are gone (BANKSY Dec 7)');
   assert.match(S, /const anyActive = \(\) =>/); assert.match(S, /function startAlt\(c\) \{ if \(anyActive\(\)\) return null;/);
   assert.match(S, /it\?\.item === 'val:idol_shard'/);
-  assert.ok(!/inv\.call\('inv_find'/.test(S) && !/inv_idol_forge/.test(S.replace(/\/\/.*$/gm, '')), 'the story never calls the server itself');
+  assert.ok(!/inv\.call\('inv_find'/.test(S) && !/inv_idol_forge/.test(S.replace(/\/\/.*$/gm, '')), 'the story never calls inv_find itself (pfp-find bridge)');
 });

@@ -194,14 +194,18 @@ export function createCasinoClient({ pvp = () => null, getGold = () => 0, setGol
           if (typeof res.gold === 'number' && res.gold >= 0) { const meta = { ...raw, ...(raw?.result || raw?.data || {}) }; setGold(res.gold, { fromServer: true, rev: meta.rev ?? null, owner: !!meta.owner }); }
           // A missing balance is NOT permission to mint gold from a payout/delta. The next server sync owns it.
         }
-        res.mode = 'live'; return res; }
+        res.mode = 'live';
+        if (res.ok && wager && req.bet > 0) { try { dispatchEvent(new CustomEvent('pfp-casino-wager', { detail: { game, bet: req.bet, mode: 'live' } })); } catch {} }   // [chapters] the story's "wager N at the tables" step
+        return res; }
       // A dropped reply may already have debited the wager. Never replay it as a practice win or retry automatically.
       if (!raw || /offline|network|fetch|timeout/i.test(String(raw.error || '')) || (game === 'blackjack' && action && action !== 'deal')) {
         return { ok: false, mode: 'live', error: 'Connection interrupted. The wager may have reached the dealer. Check your balance before playing again.' };
       }
       why = 'offline';
     }
-    const res = readResult(await local().play(req), game); res.mode = 'practice'; return res;
+    const res = readResult(await local().play(req), game); res.mode = 'practice';
+    if (res.ok && req.bet > 0 && (game !== 'blackjack' || !action || action === 'deal' || action === 'double')) { try { dispatchEvent(new CustomEvent('pfp-casino-wager', { detail: { game, bet: req.bet, mode: 'practice' } })); } catch {} }   // [chapters] practice never counts (story checks mode)
+    return res;
   }
   async function play(game, body) {
     if (pending) return { ok: false, error: 'Wait for the current wager to finish.' };

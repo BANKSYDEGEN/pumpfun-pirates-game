@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- [chapters] local screenshot harness for Chapter 1 (quest card, clue note, Pilly raiders at the battery). No server: pvp() is null. -->
+<html><head><meta charset="utf-8"><base href="../"><meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>html,body{margin:0;height:100%;background:#7a8a9a;overflow:hidden}canvas{display:block}@font-face{font-family:'Just Another Hand';src:url('assets/JustAnotherHand.ttf')}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three-0.165.0/build/three.module.min.js","three/addons/":"./vendor/three-0.165.0/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from 'three';
+const Q = new URLSearchParams(location.search), LOW = Q.get('quality') === 'low';
+globalThis.PFP_PVE_LOW = LOW;
+const R = new THREE.WebGLRenderer({ antialias: !LOW }); R.setPixelRatio(1); R.setSize(innerWidth, innerHeight); document.body.appendChild(R.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x87a9c8); scene.fog = new THREE.Fog(0x87a9c8, 40, 140);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6b5a40, 1.3)); const sun = new THREE.DirectionalLight(0xfff1d6, 1.6); sun.position.set(30, 50, 20); scene.add(sun);
+const cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 400);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshLambertMaterial({ color: 0x8a7350 })); ground.rotation.x = -Math.PI / 2; ground.position.set(222, 0, 226.5); scene.add(ground);
+const W = { x: 222, z: 234.5, y: 0, yaw: Math.PI, camYaw: 0, pitch: 0.2, dist: 4, keys: {}, joy: {}, drags: null, active: true, speed: 0 };
+const world = { ground: () => 0, blocked: () => false, footInteract: [{ id: 'dig6', x: 0, z: 0 }], activate() {}, rearm() {} };
+const { createStory } = await import('./js/dock/storyMissions.js');
+const toasts = []; const toast = (m) => { toasts.push(m); };
+const story = createStory({ scene, camera: cam, world, layout: {}, walker: { w: W, enter() {} }, pirate: null, battle: { me: { hp: 100 } }, toast, low: LOW, isOn: () => true, onFoot: () => true });
+window.STORY = story; story._dev.reset();
+const view = Q.get('view') || 'raiders';
+if (view === 'raiders') { story._dev.st.ch.cur = 'ch1_m5'; story._dev.st.ch.s = 0; story._dev.startFight(); }
+if (view === 'card') story._dev.openCard(story._dev.hubCard());
+if (view === 'note') { story._dev.start('ch1_m1'); }
+if (view === 'menu') { story._dev.st.ch.done = ['ch1_m1', 'ch1_m2']; story._dev.st.ch.cur = 'ch1_m3'; story._dev.stuck(); setTimeout(() => story._dev.menu(), 300); }
+if (Q.get('cam') === 'close') { cam.position.set(224.8, 1.9, 234.6); cam.lookAt(222.2, 0.9, 230.2); } else { cam.position.set(228.5, 3.6, 237); cam.lookAt(222.5, 0.9, 227.5); }
+let last = performance.now(), t = 0;
+function frame() { const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
+  W.x = 222 + Math.sin(t * 0.4) * 0.6; W.z = 231.6;   // a target the raiders chase + swing at (the harness has no player body)
+  story.tick(dt); R.render(scene, cam); requestAnimationFrame(frame); }
+frame();
+window.READY = () => story._dev.pve.list.filter(e => e.pilly && e.pilly.update).length;
+</script></body></html>

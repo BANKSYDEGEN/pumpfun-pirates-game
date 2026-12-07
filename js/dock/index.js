@@ -123,6 +123,7 @@ html.pfp-pad.pfp-onfoot #dk-acts, html.pfp-pad.dk-moored #dk-acts, html.pfp-cons
 export async function createDock(ctx) {
   const { scene, camera, controls, renderer, ocean, islands, game, quality, canvas } = ctx;
   const LOW = quality === 'low', $ = (id) => document.getElementById(id);
+  globalThis.PFP_PVE_LOW = LOW; // [pilly-raiders] enemies.js: the static ~3k-tri Pilly raider on LOW
   const touch = !CONSOLE && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window); // [Emerly gamepad] consoles: no touch stick / JUMP (the pad walks)
   // [v330 perf] start the island art downloads (town + nature kits) before coastLayout imports / builds the island heightmap; world.js awaits the same promises
   if (!/[?&]parworld=0(&|$)/.test(location.search)) { loadTownKit(LOW, renderer).catch(() => {}); if (new URLSearchParams(location.search).get('nature') !== '0') loadNatureKit(LOW, renderer).catch(() => {}); }
@@ -301,7 +302,7 @@ export async function createDock(ctx) {
   }); // [Timothy] + [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
   const harborOn = () => on && inHarbor() && game.state === 'playing' && !shipHull?.inHull && !houses?.inHouse;
   let idolShards = null; try { idolShards = createIdolShards({ scene, world, layout, toast: (m, ms) => toast(m, ms), low: LOW, isOn: harborOn, onFoot: () => onFoot, avoid: STORY_QUESTS.filter(q => q.fx !== undefined).map(q => [q.fx, q.fz]) }); } catch (e) { console.warn('[shards]', e); } // [story-missions] not part of the story flag
-  let story = null; try { story = createStory({ scene, camera, world, layout, walker, pirate, battle, treasure, inventory: () => inventory, shards: () => idolShards, toast: (m, ms) => toast(m, ms), sfx: ctx.sfx, low: LOW, now: () => game.t, isOn: () => on && inHarbor() && game.state === 'playing' && !shipHull?.inHull && !houses?.inHouse, onFoot: () => onFoot }); } catch (e) { console.warn('[story]', e); } // [story-missions] contacts + chapter 1 (local only)
+  let story = null; try { story = createStory({ scene, camera, world, layout, walker, pirate, battle, treasure, inventory: () => inventory, shards: () => idolShards, pvp: () => ctx.pvp(), toast: (m, ms) => toast(m, ms), sfx: ctx.sfx, low: LOW, now: () => game.t, isOn: () => on && inHarbor() && game.state === 'playing' && !shipHull?.inHull && !houses?.inHouse, onFoot: () => onFoot }); } catch (e) { console.warn('[story]', e); } // [story-missions] contacts + chapter 1 (local only)
   const sets = colliderSets(layout.shipCircles);
   const NO_TARGET = { x: 0, z: 0, alive: false, yaw: 0, speed: 0 };
 

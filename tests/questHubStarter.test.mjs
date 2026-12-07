@@ -1,33 +1,30 @@
 // [quest-hub] Cap'n Redcoat's plaza card = START QUEST or CANCEL QUEST only (BANKSY t402-t405) + [starter-wpn] the rusty starter kit (t407u)
+// [chapters] Dec 7: START QUEST begins the next story mission (js/dock/chapters.js); a mission / board quest / cave quest = CANCEL QUEST only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { hubState, HUB_BUTTONS, HUB_CANCEL_TO, CH1_ACTIVE } from '../js/dock/questHub.js';
+import { hubState, HUB_BUTTONS } from '../js/dock/questHub.js';
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const has = (p) => existsSync(new URL('../' + p, import.meta.url));
 
-test('hub: idle = START QUEST only, anything on = CANCEL QUEST only, step 6 = the chapter hand-in', () => {
-  for (const step of [0, 3, 7]) assert.equal(hubState({ step }), 'start', 'step ' + step);
-  for (const step of [1, 2, 4, 5]) assert.equal(hubState({ step }), 'cancel', 'mid chapter 1 step ' + step);
-  for (const step of [0, 3, 7]) { assert.equal(hubState({ step, quest: true }), 'cancel'); assert.equal(hubState({ step, cave: true }), 'cancel'); }
-  assert.equal(hubState({ step: 6 }), 'handin');
+test('hub: idle = START QUEST only, anything on = CANCEL QUEST only', () => {
+  assert.equal(hubState({}), 'start');
+  for (const k of ['mission', 'quest', 'cave']) assert.equal(hubState({ [k]: true }), 'cancel', k);
   assert.deepEqual(HUB_BUTTONS.start, ['START QUEST']); assert.deepEqual(HUB_BUTTONS.cancel, ['CANCEL QUEST']);
   for (const b of Object.values(HUB_BUTTONS).flat()) assert.ok(!/RESUME|LATER|ACCEPT/.test(b));
 });
-test('hub: cancelling Chapter 1 always lands on a step with nothing on (START QUEST shows again)', () => {
-  for (const [from, to] of Object.entries(HUB_CANCEL_TO)) { assert.ok(CH1_ACTIVE.has(+from)); assert.ok(!CH1_ACTIVE.has(to), from + '->' + to); assert.equal(hubState({ step: to }), 'start'); }
-  for (const s of CH1_ACTIVE) if (s !== 6) assert.ok(s in HUB_CANCEL_TO, 'no way out of step ' + s);
-});
-test('storyMissions: hub cards carry exactly one action, no RESUME anywhere, START starts the quest at once', () => {
+test('storyMissions: hub cards carry exactly one action, START QUEST begins the next chapter mission, one job at a time', () => {
   const s = read('js/dock/storyMissions.js');
   assert.ok(!/RESUME/.test(s), 'RESUME is gone');
   const hub = s.slice(s.indexOf('function hubCard()'), s.indexOf('function startQuest('));
   assert.match(hub, /no: null, dismiss: true, okKey: false, ok: 'CANCEL QUEST'/);
-  assert.match(hub, /alt: null, no: null, dismiss: true, kicker: questKicker\(q\)[^\n]*ok: 'START QUEST', onOk: \(\) => startQuest\(q\)/);
+  assert.match(hub, /const nm = nextMission\(st\.ch\);\s*if \(nm\) return \{ \.\.\.missionCard\(nm\)[^\n]*ok: 'START QUEST', onOk: \(\) => startMission\(nm\)/, 'START QUEST = the story first');
   assert.ok(!/START QUEST[^\n]*CANCEL QUEST|CANCEL QUEST[^\n]*START QUEST/.test(hub), 'never both on one card');
+  assert.ok(!/locked|LOCKED/.test(hub), 'no locked button (future chapters only in the read-only log)');
   assert.match(s, /function missionMenu\(\) \{ if \(cardOpen\) return; const h = hubCard\(\); if \(h\) openCard\(\{ \.\.\.h, remote: true \}\); \}/);
   assert.match(s, /if \(c\.id === 'redcoat' && HUB_ON\) \{ const h = hubCard\(\); if \(h\) return openCard\(h\); \}/);
   assert.match(s, /function startQuest\(q\) \{ if \(anyActive\(\)\) return;/, 'still one at a time');
+  assert.match(s, /function startMission\(m\) \{ if \(!m \|\| anyActive\(\)\) return;/, 'missions too');
 });
 test('starter weapons: one migration, once per pirate, never tradeable, never replaces an equipped weapon', () => {
   const dir = new URL('../supabase/migrations/', import.meta.url);
