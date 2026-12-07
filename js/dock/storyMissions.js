@@ -117,7 +117,7 @@ html.story-talk #seas-crowded-chip,html.story-talk #rotate-hint{visibility:hidde
 @media (max-width:600px){#story-card .sc-note{font-size:19px;padding:8px 10px}#story-card .sc-log{font-size:15px}}
 `;
 
-export function createStory({ scene, camera = null, world, layout, walker, pirate, battle, toast, inventory = () => null, shards = () => null, pvp = () => null, sfx = null, low = false, now = () => performance.now() / 1000, isOn = () => true, onFoot = () => true, treasure = null }) {
+export function createStory({ scene, camera = null, world, layout, walker, pirate, battle, toast, inventory = () => null, shards = () => null, pvp = () => null, sfx = null, low = false, now = () => performance.now() / 1000, ship = () => null, isOn = () => true, onFoot = () => true, treasure = null }) {
   if (!STORY_ON) return null;
   const st = load();
   const root = new THREE.Group(); root.name = 'story_missions'; scene.add(root);
@@ -297,12 +297,13 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function logHtml() { return `<div class="sc-log">${chapterLog(st.ch).map(c => `<div class="${c.state === 'soon' ? 'soon' : ''}">${c.state === 'done' ? '✔' : c.state === 'soon' ? '🔒' : '📜'} CH ${c.n} · ${esc(c.title)} <small>${c.state === 'soon' ? 'Coming soon · ' + esc(c.teaser) : `${c.doneN}/${c.total} missions`}</small></div>`).join('')}</div>`; }
   function noteOf(cl) { return cl ? { kind: cl.kind, title: cl.title, text: cl.text } : null; }
   function hintAlt() { const S = step(); if (!S || st.ch.hint || !hintReady(st.ch.since, Date.now()) || st.fight) return null;
+    if (!stepTarget(true) && S.s.tip) return { label: 'GET A HINT', on: () => { st.ch.hinted = true; save(); hudSig = ''; toast(`🧭 ${esc(S.s.tip)}`, 4200); } }; // [ch2] sea steps: no fixed spot, a spoken tip
     return { label: 'SHOW ON MAP', on: () => { st.ch.hint = true; save(); hudSig = ''; toast('🧭 HINT ON YOUR MAP<br><small>a gold route now points the way</small>', 2400); } }; }
   function missionMenu() { if (cardOpen) return; const h = hubCard(); if (h) openCard({ ...h, remote: true }); }
   function missionCard(m, extra = {}) { return { who: m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: m.title, quote: m.brief, reward: rewardLine(), log: logHtml(), ...extra }; }
   function startMission(m) { if (!m || anyActive()) return; st.ch.cur = m.id; st.ch.s = 0; if (!st.ch.t0) st.ch.t0 = Date.now(); banner(`MISSION ${m.i + 1}`, esc(m.title), 2000); enterStep(true); }
   function enterStep(first = false) { const S = step(); if (!S) return; const s = S.s;
-    Object.assign(st.ch, { since: Date.now(), hint: false, hinted: false, wager: 0, kills: 0, drop: null, carry: s.type === 'deliver' });
+    Object.assign(st.ch, { since: Date.now(), hint: false, hinted: false, wager: 0, kills: 0, drop: null, carry: s.type === 'deliver' || s.type === 'cask' });
     save(); hudSig = ''; pulse();
     setTimeout(() => showClue(), first ? 2100 : 900); }
   function showClue() { const S = step(); if (!S) return; if (cardOpen) return setTimeout(showClue, 500); const { m, s } = S;
@@ -325,7 +326,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       const rw = `${payMessage(r).text}<small>${spot ? 'the new shard shows once the server confirms it' : 'the server already gave today\'s 2 quest shards'} · ${IDOL_NEED} shards = the Skull Cave quest</small>`;
       if (m.last && C1?.end) { const E = C1.end;
         return openCard({ who: E.who, remote: true, kicker: chLabel(m), title: E.title, quote: E.quote, stats: [...stats, ...chapterStats()], reward: rw, log: logHtml(), ok: 'CONTINUE',
-          onOk: () => { st.ch.t1 = Date.now(); save(); banner(`CHAPTER ${m.chapterN} COMPLETE`, esc(E.banner || ''), 4200); } }); }
+          onOk: () => { st.ch.t1 = Date.now(); save(); banner(`CHAPTER ${m.chapterN} COMPLETE`, esc(E.banner || ''), 4200); setTimeout(() => offerNext(), 4600); } }); }
       openCard({ who: m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: 'MISSION PASSED', quote: m.pass, stats, reward: rw, ok: 'NICE', onOk: () => offerNext() });
     }, Math.max(0, 2200 - (Date.now() - t0)))); }
   function offerNext() { const nm = nextMission(st.ch); if (!nm || anyActive()) return; setTimeout(() => { if (cardOpen || anyActive()) return;
@@ -341,6 +342,23 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   addEventListener('pfp-foot-ko', (e) => { const S = step(); if (!S || S.s.type !== 'deliver' || !st.ch.carry) return; const d = e.detail || {};
     st.ch.carry = false; st.ch.drop = { x: +d.x || walker.w.x, z: +d.z || walker.w.z }; save(); hudSig = '';
     banner('YOU DROPPED IT', `${esc(S.s.item || 'the package')} is in the dirt where you fell · go back and pick it up`, 2800, true); });
+  // ---- [ch2] at-sea hooks (pvp.js): your AI kills, your sea-gold pickups, your ship lost. Nothing here makes gold or changes the AI. ----
+  addEventListener('pfp-ship-sunk', (e) => { const S = step(); if (!S) return; const boss = !!e.detail?.boss;
+    if (S.s.type === 'boss' && boss) { banner('THE BLACK FLAG IS DOWN', 'the Commodore is on the seabed', 2400); return setTimeout(() => stepDone(), 1600); }
+    if (S.s.type !== 'sink') return; st.ch.kills = (st.ch.kills | 0) + 1; save(); hudSig = '';
+    if (st.ch.kills >= (S.s.n || 1)) setTimeout(() => stepDone(), 1400); else toast(`⚓ BLACKWAKE SHIPS SUNK ${st.ch.kills} / ${S.s.n}`, 1600); });
+  addEventListener('pfp-sea-gold', (e) => { const S = step(); if (!S || S.s.type !== 'seagold' || e.detail?.land) return;
+    st.ch.kills = (st.ch.kills | 0) + 1; save(); hudSig = '';
+    if (st.ch.kills >= (S.s.n || 1)) setTimeout(() => stepDone(), 1400); else toast(`💰 CHESTS SCOOPED ${st.ch.kills} / ${S.s.n}`, 1600); });
+  addEventListener('pfp-ship-lost', () => { const S = step(); if (!S || S.s.type !== 'cask' || !st.ch.carry) return; st.ch.carry = false; save(); hudSig = '';
+    banner('THE CASK WENT DOWN', `your ship sank with ${esc(String(S.s.item || 'the cask').toLowerCase())} · ${esc(C[S.s.from]?.name || 'the fence')} has another`, 3000, true); });
+  let lhPos = null; // the cask's lighthouse, harbor frame (FM.LIGHTHOUSES are in the island frame)
+  function lighthouse(id) { if (lhPos?.id === id) return lhPos; const l = (layout?.FM?.LIGHTHOUSES || []).find(q => q.id === id); if (!l || !layout.footToHarbor) return null;
+    const [x, z] = layout.footToHarbor(l.x, l.z); return (lhPos = { id, x, z }); }
+  function caskTick() { const S = step(); if (!S || S.s.type !== 'cask' || !st.ch.carry || cardOpen) return; const L = lighthouse(S.s.to); if (!L) return;
+    const sh = onFoot() ? walker.w : ship(); if (!sh || !Number.isFinite(sh.x) || sh.alive === false) return;
+    if (Math.hypot(sh.x - L.x, sh.z - L.z) <= (S.s.r || 30)) { st.ch.carry = false; save(); banner('THE KEEPER WAVES', 'the cask is ashore', 2000); setTimeout(() => stepDone(), 1200); } }
+  globalThis.PFP_STORY_BLACKWAKE = () => step()?.s?.type === 'boss'; // pvp.js: the Commodore hoists a black flag (flavour only)
   // ---------------- the script ----------------
   function talk(c) {
     if (st.fight) return;
@@ -349,6 +367,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       if ((s.type === 'talk' && s.who === c.id)) return openCard({ who: c.id, kicker: chLabel(m), title: m.title, quote: s.say || m.pass, ok: 'AYE', onOk: () => stepDone() });
       if (s.type === 'deliver' && s.to === c.id) { if (!st.ch.carry) return openCard({ who: c.id, kicker: chLabel(m), quote: `Where's ${esc((s.item || 'it').toLowerCase())}? Go back for it before someone else picks it up.`, objective: 'Pick it back up where you fell', ok: 'AYE' });
         return openCard({ who: c.id, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: 'DELIVERED', quote: m.last ? 'Let me see that...' : m.pass, ok: 'HAND IT OVER', onOk: () => stepDone() }); }
+      if (s.type === 'cask' && s.from === c.id && !st.ch.carry) return openCard({ who: c.id, kicker: chLabel(m), title: m.title, quote: 'Lost the first one to the fish, eh? Here. Try to keep this one above water.', ok: 'AYE', onOk: () => { st.ch.carry = true; save(); hudSig = ''; } });
       if (s.type === 'fight' && s.who === c.id) return openCard({ who: c.id, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: m.title, quote: 'Shh. See them? Blackwake raiders, come for the manifest. They\'re over the cliff edge right... now. Blades out, in the pit!', ok: 'FIGHT', onOk: () => startFight() });
     }
     if (c.id !== 'redcoat' && questTalk(c)) return;   // a board quest's own giver
@@ -368,7 +387,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       ok: 'RETRY', no: 'LATER', onOk: () => { const c = C[who], x = c.q.x - 1.2, z = c.q.z; walker.enter(x, z, Math.atan2(ARENA.x - x, ARENA.z - z)); if (battle?.me) battle.me.hp = 100; startFight(); }, onNo: () => {} }), 1500); }
 
   // ---------------- dock hooks ----------------
-  const wantsTalk = (c) => { const S = step(); if (S) { const s = S.s; return (s.type === 'talk' && s.who === c.id) || (s.type === 'deliver' && s.to === c.id && st.ch.carry) || (s.type === 'fight' && s.who === c.id && !st.fight); }
+  const wantsTalk = (c) => { const S = step(); if (S) { const s = S.s; return (s.type === 'talk' && s.who === c.id) || (s.type === 'cask' && s.from === c.id && !st.ch.carry) || (s.type === 'deliver' && s.to === c.id && st.ch.carry) || (s.type === 'fight' && s.who === c.id && !st.fight); }
     if (anyActive()) return false; const nm = nextMission(st.ch); return !!nm && (nm.giver === c.id || c.id === 'redcoat'); };
   function talkLabel(c) { return `${wantsTalk(c) || questHot(c) ? '❗ ' : ''}TALK · ${c.name}`; }
   function label(q) { const S = step(); if (S && S.s.type === 'dig' && q?.id === S.s.spot) return S.s.label || 'DIG'; return null; }
@@ -400,6 +419,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     if (st.fight) return { x: PIT.x, z: PIT.z, r: 8, kind: 'fight' };
     if (!force && !st.ch.hint) return null;
     const sp = stepSpot(); if (sp) return { x: sp.x, z: sp.z, r: 2.5, kind: 'quest', name: sp.label };
+    if (s.type === 'cask') { if (!st.ch.carry) return C[s.from] ? { x: C[s.from].x, z: C[s.from].z, r: 2, kind: 'contact', id: s.from } : null;
+      const L = lighthouse(s.to); return L ? { x: L.x, z: L.z, r: 6, kind: 'quest', name: 'THE KEEPER\'S LAMP' } : null; }
     const who = s.type === 'talk' || s.type === 'fight' ? s.who : s.type === 'deliver' ? s.to : null;
     if (who && C[who]) return { x: C[who].x, z: C[who].z, r: 2, kind: 'contact', id: who };
     if (s.type === 'dig') { const q = world.footInteract.find(q => q.id === s.spot); return q ? { x: q.x, z: q.z, r: 3, kind: 'dig' } : null; }
@@ -496,6 +517,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       if (c.fx && c.p) fxTick(c);
       const want = foot && d < 6.5 ? Math.atan2(W.x - c.x, W.z - c.z) : c.rest; let dd = want - c.yaw; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); c.yaw += dd * Math.min(1, dt * 2.6); c.g.rotation.y = c.yaw; }
     // the beacon
+    caskTick();
     const T = on ? target() : null;
     if (T) { bc.visible = true; const y = T.kind === 'contact' ? C[T.id].y : world.ground(T.x, T.z); bc.position.set(T.x, y, T.z);
       const d = Math.hypot(W.x - T.x, W.z - T.z), tt = (performance.now() - t0) / 1000;
@@ -540,6 +562,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function objLine() { const S = step(); if (!S) return ''; const s = S.s; let o = s.obj;
     if (s.type === 'wager') o += ` <i>${fmtB(st.ch.wager)}/${fmtB(s.need)}</i>`;
     if (s.type === 'fight' && st.fight) o = `Beat the <b>Blackwake raiders</b> in the pit <i>${st.ch.kills | 0}/${s.n || NEED}</i>`;
+    if ((s.type === 'sink' || s.type === 'seagold') && (s.n || 1) > 1) o += ` <i>${st.ch.kills | 0}/${s.n}</i>`;
+    if (s.type === 'cask' && !st.ch.carry) o = `The cask went down with your ship: get another from <b>${esc(C[s.from]?.name || 'the fence')}</b>`;
     if (s.type === 'deliver' && !st.ch.carry) o = `You dropped <b>${esc(String(s.item || 'it').toLowerCase())}</b>: pick it back up where you fell`;
     if (!st.ch.hint && !st.fight && hintReady(st.ch.since, Date.now())) o += ' <span class="so-d">· tap for a hint</span>';
     return o; }

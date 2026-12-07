@@ -11,9 +11,15 @@
 //   sell    { shop }                    sell any item at that shop counter (event 'pfp-sold' { shop })
 //   fight   { who, n }                  talk to `who`, then beat n Blackwake raiders (Pilly raiders) in the battery pit; KO / leaving = retry
 //   search  { at: [x, z], r, label }    a hidden object in the world (harbor frame): E to pick it up
+//   sink    { n }                       [ch2] sink n harbor AI ships yourself (event 'pfp-ship-sunk' from pvp.js countBotKill)
+//   boss    { }                         [ch2] sink the Commodore (event 'pfp-ship-sunk' { boss: true }); he flies a black Blackwake flag while this step is on
+//   seagold { n }                       [ch2] scoop n chests of floating sea gold with your hull (event 'pfp-sea-gold', land piles don't count)
+//   cask    { from, to, item, r }       [ch2] carry `item` (by ship or on foot) within r m of the lighthouse `to` (a FM.LIGHTHOUSES id); your ship
+//                                       sinks = the cask is lost ('pfp-ship-lost'): talk to `from` for another
+// Sea steps can't route a pin to a moving ship: after HINT_AFTER_S they offer a spoken `tip` instead.
 // Every mission = 1,000 Booty from the server (pvp isl_quest, the live edge's fixed QUEST_BOOTY) + 1 idol shard (2 a day, the server's cap).
 export const HINT_AFTER_S = 90;
-export const STEP_TYPES = ['talk', 'dig', 'wager', 'deliver', 'sell', 'fight', 'search'];
+export const STEP_TYPES = ['talk', 'dig', 'wager', 'deliver', 'sell', 'fight', 'search', 'sink', 'boss', 'seagold', 'cask'];
 
 export const CHAPTERS = [
   { id: 'ch1', n: 1, title: 'THE BURIED MANIFEST', teaser: 'The Blackwake Raiders robbed Cap\'n Redcoat. They missed his manifest.',
@@ -67,8 +73,52 @@ export const CHAPTERS = [
     // the chapter closes on this card (Redcoat) and the hook into the next chapter
     end: { who: 'redcoat', title: 'CHAPTER 1 COMPLETE',
       quote: 'A black spot. Blackwake\'s calling me out. And Ned\'s read the manifest: every prize they took from me sits in one hold, the <b>Commodore</b>\'s. The Commodore flies Blackwake colours now. Next tide, matey, we take it all back.',
-      banner: 'CHAPTER 2 · BLACKWAKE\'S PRIZES · coming soon' } },
-  { id: 'ch2', n: 2, title: 'BLACKWAKE\'S PRIZES', soon: true, teaser: 'Sink Blackwake\'s ships, scoop their gold and take on the Commodore.' },
+      banner: 'CHAPTER 2 · BLACKWAKE\'S PRIZES · talk to Cap\'n Redcoat' } },
+  // ---- CHAPTER 2 (Dec 7 2026): at sea. Harbor AI + the Commodore behave exactly as before; the only quest flavour is his black flag. ----
+  { id: 'ch2', n: 2, title: 'BLACKWAKE\'S PRIZES', teaser: 'Sink Blackwake\'s ships, scoop their gold and take on the Commodore.',
+    missions: [
+      { id: 'ch2_m1', title: 'BLACK SAILS', giver: 'redcoat',
+        brief: 'Ned read the manifest. Every prize the <b>Blackwake Raiders</b> took is riding in the holds of their ships, and those ships prowl my harbor dressed up as honest traders. Time to send a few of them to the bottom.',
+        pass: 'Three hulls on the seabed. Blackwake will feel that by morning.',
+        steps: [
+          { type: 'sink', n: 3, clue: { kind: 'riddle', title: 'REDCOAT\'S OLD SEA SONG',
+            text: 'They fly no colours you would salute,<br>they prowl where the anchors drop.<br>Three hulls to the crabs, me hearty,<br>and the gulls will tell you when to stop.' },
+            obj: 'Send <b>3 Blackwake ships</b> to the bottom', tip: 'Take your ship out past the docks. Any ship that fires on you is crewed by Blackwake.' } ] },
+      { id: 'ch2_m2', title: 'SCOOP THE SPILL', giver: 'redcoat',
+        brief: 'When a Blackwake hull goes down, the coin in her hold floats up in chests. Fish it out before the gulls and the other crews do.',
+        pass: 'Wet coin spends the same as dry. Ned\'s impressed, and Ned is never impressed.',
+        steps: [
+          { type: 'seagold', n: 3, clue: { kind: 'note', title: 'NED\'S NOTE', who: 'ned',
+            text: 'Gold floats, if you\'re quick.<br>Watch the waves for a soft golden ring<br>and run your hull right over it.<br>Three chests and I\'ll know you\'re serious.' },
+            obj: 'Scoop <b>3 chests of sea gold</b> with your ship', tip: 'Sink a ship, then sail over the glowing chest it leaves behind.' } ] },
+      { id: 'ch2_m3', title: 'RUM FOR THE KEEPER', giver: 'ned',
+        brief: 'The keeper of the little light on the sand owes me favours and drinks like a fish. He watches every sail that passes. Bring him a cask of my best and he\'ll tell you where the Commodore drops anchor.',
+        pass: 'The keeper\'s word came back on the tide: the Commodore has turned his coat. He flies Blackwake\'s black flag now.',
+        steps: [
+          { type: 'cask', from: 'ned', to: 'sandbar_lh', r: 30, item: 'A CASK OF RUM', clue: { kind: 'riddle', title: 'NED\'S DIRECTIONS', who: 'ned',
+            text: 'Sail to the lamp that stands on sand,<br>where the water\'s too shallow for a proper ship to sleep.<br>Its door looks back at the docks.<br>Bring the cask close enough to smell the smoke.' },
+            obj: 'Run <b>the rum cask</b> to the keeper of the lamp', tip: 'The keeper\'s lamp is a short stone tower out on the sand, just off the docks.' } ] },
+      { id: 'ch2_m4', title: 'THE COMMODORE\'S COLOURS', giver: 'redcoat',
+        brief: 'So it\'s true. The <b>Commodore</b> turned his coat. He sails his rounds of the island like he owns it, and now he flies a black flag with Blackwake\'s mark. Sink him.',
+        pass: 'Down he goes, black flag and all! Every prize in that hold is back in the sea where honest pirates can fish it.',
+        steps: [
+          { type: 'boss', clue: { kind: 'map', title: 'THE KEEPER\'S SIGNAL',
+            text: 'He comes every few turns of the glass,<br>big as a church and twice as loud,<br>a black flag where his colours should be.<br>Bring friends, or bring a lot of cannonballs.' },
+            obj: 'Sink <b>the Commodore</b> under his black flag', tip: 'Stay out at sea. A banner tells the whole harbor when the Commodore sails in.' } ] },
+      { id: 'ch2_m5', title: 'THE WET CHART', giver: 'redcoat',
+        brief: 'Something floated up from the Commodore\'s wreck, wrapped in oilcloth. A chart, I\'d bet my beard. Fish it out and get it to Ned before Blackwake\'s rowboats find it.',
+        pass: 'Blackwake\'s own chart. And it\'s no sea chart at all.',
+        steps: [
+          { type: 'seagold', n: 1, clue: { kind: 'note', title: 'REDCOAT\'S NOTE',
+            text: 'Oilcloth floats with the coin.<br>Haul up the next chest you find on the waves:<br>the chart will be tangled in it.' },
+            obj: 'Haul <b>a chest</b> out of the sea', tip: 'Any floating chest will do. The chart is tangled in the netting.' },
+          { type: 'deliver', to: 'ned', item: 'THE WET CHART', clue: { kind: 'riddle', title: 'WRITTEN ON THE OILCLOTH',
+            text: 'Dry me by the brightest beard on the hill,<br>where a fence trades in old maps and brass scales.' },
+            obj: 'Bring <b>the wet chart</b> to the one who reads ship marks' } ] },
+    ],
+    end: { who: 'ned', title: 'CHAPTER 2 COMPLETE',
+      quote: 'Look here. This isn\'t a sea chart, it\'s a land chart. Blackwake marked trails through the <b>jungle</b>, out to the far ends of the island, and every trail ends in the same little skull. They\'re hunting something bigger than our gold. Get some sleep, matey. We follow this chart next.',
+      banner: 'CHAPTER 3 · THE JUNGLE CHART · coming soon' } },
   { id: 'ch3', n: 3, title: 'THE JUNGLE CHART', soon: true, teaser: 'A captured chart leads to the far ends of the island.' },
   { id: 'ch4', n: 4, title: 'THE GOLDEN IDOL', soon: true, teaser: 'Blackwake wants the idol too. Skull Peak decides who gets it.' },
 ];
@@ -92,4 +142,4 @@ export const hintReady = (since, now) => !!since && now - since >= HINT_AFTER_S 
 // guard: nothing crypto in the story text (BANKSY Nov 29)
 export const BANNED_WORDS = /\b(rug|rugs|rugged|rug pull\w*|wallet\w*|crypto|token\w*|memecoin\w*|pump\.fun|solana|nft)\b/i;
 export function storyText() { const out = []; for (const c of CHAPTERS) { out.push(c.title, c.teaser); if (c.end) out.push(c.end.quote, c.end.title, c.end.banner);
-  for (const m of c.missions || []) { out.push(m.title, m.brief, m.pass); for (const s of m.steps) out.push(s.obj, s.label || '', s.clue?.title || '', s.clue?.text || '', s.item || '', s.find || ''); } } return out.join('\n'); }
+  for (const m of c.missions || []) { out.push(m.title, m.brief, m.pass); for (const s of m.steps) out.push(s.obj, s.label || '', s.clue?.title || '', s.clue?.text || '', s.item || '', s.find || '', s.tip || ''); } } return out.join('\n'); }

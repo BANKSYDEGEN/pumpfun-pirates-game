@@ -559,7 +559,19 @@ export function createPvp(K) {
     let b = boss.bar; const show = bossAlive() && (where === 'harbor' || (spec.on && spec.harbor));
     if (show && !b) { b = boss.bar = document.createElement('div'); b.id = 'pvp-boss-bar'; b.innerHTML = '<span>☠ THE COMMODORE</span><i><b></b></i>'; document.body.appendChild(b); }
     if (b) { b.hidden = !show; if (show) b.querySelector('b').style.width = `${Math.max(0, boss.e.hp / boss.e.maxHp) * 100}%`; }
+    const bw = !!globalThis.PFP_STORY_BLACKWAKE?.(); for (const e of bots.values()) if (e.harborBoss && e.alive && !!e.bw !== bw) blackwakeFlag(e, bw);
+    if (b && !!b.bw !== bw) { b.bw = bw; const sp = b.querySelector('span'); if (sp) sp.textContent = bw ? '☠ THE COMMODORE · BLACKWAKE' : '☠ THE COMMODORE'; }
   }
+  // [ch2] quest-only flavour: while the "sink the Commodore" step is on, he flies Blackwake's black flag + name. Looks only (AI, hp, gold unchanged).
+  let bwMats = null;
+  function blackwakeFlag(e, on) { e.bw = on; const nm = e.bar?.querySelector?.('.name'); if (nm) nm.textContent = on ? '☠ THE COMMODORE · BLACKWAKE' : '☠ THE COMMODORE';
+    const fl = e.mesh?.userData?.flag; if (!fl?.children?.length) return;
+    if (on && !bwMats) { try { const c = document.createElement('canvas'); c.width = 256; c.height = 170; const g = c.getContext('2d'); g.fillStyle = '#0b0b0d'; g.fillRect(0, 0, 256, 170);
+      g.strokeStyle = '#d8d2c4'; g.lineWidth = 14; g.lineCap = 'round'; g.beginPath(); g.moveTo(78, 52); g.lineTo(178, 132); g.moveTo(178, 52); g.lineTo(78, 132); g.stroke();
+      g.fillStyle = '#d8d2c4'; g.beginPath(); g.arc(128, 74, 34, 0, Math.PI * 2); g.fill(); g.fillStyle = '#0b0b0d'; g.beginPath(); g.arc(115, 72, 8, 0, 7); g.arc(141, 72, 8, 0, 7); g.fill();
+      g.fillStyle = '#7a1010'; g.fillRect(0, 150, 256, 20); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      bwMats = [new THREE.MeshBasicMaterial({ map: t, side: THREE.FrontSide }), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide })]; } catch { return; } }
+    fl.children.forEach((m, i) => { if (!m.isMesh) return; if (on) { if (!m.userData.bwOrig) m.userData.bwOrig = m.material; m.material = bwMats[i % 2]; } else if (m.userData.bwOrig) { m.material = m.userData.bwOrig; m.userData.bwOrig = null; } }); }
   function islandPatrolInit(e, x, z) {
     e.islandPatrol = true; e.patrolDir = botSeq % 2 ? 1 : -1; e.patrolR = 640 + (botSeq % 4) * 95; e.patrolC = [SAIL.cx, SAIL.cz];
     e.yaw = patrolHeading(x, z, e.patrolDir, e.patrolR); e.wp = null;
@@ -1237,7 +1249,7 @@ export function createPvp(K) {
   function addFeed(html) { feed.unshift({ html, t: performance.now() }); feed.length = Math.min(feed.length, 5); renderFeed(); }
   function renderFeed() { const el = $('pvp-feed'); if (!el) return; const now = performance.now(); el.innerHTML = feed.filter(f => now - f.t < 7000).map(f => `<div>${f.html}</div>`).join(''); }
   function onLocalSunk() { // our own hull hit 0 (K.damage already started the sinking animation)
-    if (me.dead) return;
+    if (me.dead) return; try { dispatchEvent(new CustomEvent('pfp-ship-lost')); } catch {} // [ch2] story hook (a carried quest cask sinks)
     const pl = P(), recent = performance.now() - me.lastDamageAt < 15000;
     let by = recent ? me.lastBy : null;
     const byAi = !!by && (bots.has(by) || String(by).startsWith('b'));
@@ -1308,7 +1320,7 @@ export function createPvp(K) {
     if (by === myId && !e.fade) countBotKill(!!e.harborBoss);
   }
   function countBotKill(isBoss) { // [v98] unlock tracks: harbor AI kills / harbor boss kills (COMMODORE = 100 boss kills); the server caps their pace ([v99] shared harbor: the last hit)
-    profile.stats.botKills++;
+    profile.stats.botKills++; try { dispatchEvent(new CustomEvent('pfp-ship-sunk', { detail: { boss: !!isBoss } })); } catch {} // [ch2] story hook (counts only)
     const st = profile.stats; if (isBoss) st.bossKills = (st.bossKills | 0) + 1; else st.harborKills = (st.harborKills | 0) + 1;
     if (isBoss) goalToast({ ...st, bossKills: st.bossKills - 1 }, st);
     save(isBoss ? { now: true } : {});
@@ -1420,7 +1432,8 @@ export function createPvp(K) {
     const l = piles.get(m.pid); const v = clamp(Math.floor(+m.v || 0), 0, l ? l.value : 0);
     if (l) { if (m.to !== myId) K.popup(l.mesh.position.clone().setY(5), `${nameOf(m.to)} +${formatGoldAmount(v)}`, 'hit'); removePile(m.pid); }
     const hb = m.to === myId && l ? holderMul(l.earned) + goldFindBonus(l.earned) : 0; // HOLDER ×2 on earned gold only · [Emerly] + PET gold find (earned gold only)
-    if (m.to === myId && v) { game.gold += v + hb; me.gold += v + hb; sfx.coin(); K.popup(new THREE.Vector3(P().x, 6, P().z), `+${formatGoldAmount(v)} Booty`); showLootCard({ title: l?.map ? 'TREASURE CHEST' : l?.gy != null ? 'DROPPED BOOTY' : 'BOOTY CHEST', gold: v + hb, bonus: hb, items: l?.map ? [{ icon: '🗺️', name: 'Treasure Map' }] : [] }); K.updateHud(); save(); } // [v370] the LOOT card
+    if (m.to === myId && v) { try { dispatchEvent(new CustomEvent('pfp-sea-gold', { detail: { v, land: l?.gy != null } })); } catch {} // [ch2] story hook (counts only)
+      game.gold += v + hb; me.gold += v + hb; sfx.coin(); K.popup(new THREE.Vector3(P().x, 6, P().z), `+${formatGoldAmount(v)} Booty`); showLootCard({ title: l?.map ? 'TREASURE CHEST' : l?.gy != null ? 'DROPPED BOOTY' : 'BOOTY CHEST', gold: v + hb, bonus: hb, items: l?.map ? [{ icon: '🗺️', name: 'Treasure Map' }] : [] }); K.updateHud(); save(); } // [v370] the LOOT card
   }
   function respawn() {
     me.respawnAt = 0;
