@@ -34,6 +34,7 @@ export const CONSOLE = PAD_ENABLED ? consoleKind(NAV?.userAgent || '') : '';
 // ---------- pure helpers (node-tested: tests/gamepad.test.mjs) ----------
 export const curve = (v) => Math.sign(v) * Math.pow(Math.abs(v), 1.5); // [pad-parity] gentle response curve on the look sticks: fine aim near the centre, full speed at the edge
 import { gridNav } from './dock/shorePad.js'; // [pad-shore] row / column aware focus moves for item grids
+import { initPadKeyboard, isPadKbField, openPadKeyboard, hidePadKeyboard, padKbIsLayer, padKbConsume, padKbHint } from './ui/padKeyboard.js'; // [pad-keyboard] on-screen keys for name + password, pad only
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function deadzone(x, y, d = PAD.dead) { const m = Math.hypot(x, y); if (m <= d || !Number.isFinite(m)) return [0, 0]; const k = Math.min(1, (m - d) / (1 - d)) / m; return [x * k, y * k]; }
 export function padBrand(id = '') { id = String(id); return /xbox|045e|xinput/i.test(id) ? 'xbox' : /054c|DualSense|DualShock|PlayStation|PS[345]\b/i.test(id) ? 'ps' : /057e|Nintendo|Pro Controller|Joy-Con/i.test(id) ? 'nintendo' : 'xbox'; }
@@ -178,7 +179,7 @@ let _rumble = null; export const padRumble = (w, s, ms) => { if (active) _rumble
 
 // ---------- menus: what is open on top ----------
 // top-most first; the first one that is really on screen is the layer the focus ring walks
-const LAYERS = ['#pfp-dom-confirm', '.iv-menu', '#hs-split-pop', '#pfp-admin.on', '#pfp-admin-portal.on', '#story-card.on', '#ctl-ov', '#crew-room.on', '#casino-ui.on', '#fr-panel', '.pfp-hatcolor', '#prest-confirm', '.ishop-confirm', '#pfp-share', '#acct-login', '#ch-reveal', '#tm-reveal', '#tm-map', '#isle-map', '#emote-wheel',
+const LAYERS = ['#pad-kb', '#pfp-dom-confirm', '.iv-menu', '#hs-split-pop', '#pfp-admin.on', '#pfp-admin-portal.on', '#story-card.on', '#ctl-ov', '#crew-room.on', '#casino-ui.on', '#fr-panel', '.pfp-hatcolor', '#prest-confirm', '.ishop-confirm', '#pfp-share', '#acct-login', '#ch-reveal', '#tm-reveal', '#tm-map', '#isle-map', '#emote-wheel',
   '#iv-pick-ok', '#iv-pick', '#inv-panel', '#island-shop', '#shop', '#pumpfun-panel', '#plaza-panel', '#sq-hall', '#sq-note.open', '#profile', '#pvp-menu', '#pvp-entry', '#waves-skins', '.faq', '#pause', '#pvp-dead', '#gameover', '#title']
   // [pad-parity] overlays that were missing (the pad kept steering the game under them, A jumped, B opened the inventory) + any ARIA dialog
   .concat(['#harbor-tut', '#tutorial', '#hs-panel', '#dk-skins', '#srv-modal', '#parrot-cage-panel', '#pet-panel', '#pilly-panel', '#usa250-ui', '#mm-modal', '#seas-crowded', '#waves-entry', '#pvp-offer', '.gp-modal:not(.hidden)', '#pvp-harbor.hb-modal-open', '[role=alertdialog]', '[role=dialog][aria-modal=true]', '[role=dialog]']); // [invite-discreet] #sq-note.open = expanded invite panel (pill alone stays non-blocking)
@@ -228,7 +229,7 @@ function startFocus(list) { for (const q of FIRST) { const e = list.find(x => x.
 function nearestTo(list, p) { let best = null, bd = Infinity; for (const e of list) { const r = e.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - p.x, r.top + r.height / 2 - p.y); if (d < bd) { bd = d; best = e; } } return best; }
 function activate(el) {
   if (!el) return;
-  if (el.tagName === 'INPUT' && /^(text|search|email|password|number|tel|url)$/i.test(el.type || 'text')) { el.focus(); return; } // opens the console / OS keyboard
+  if (el.tagName === 'INPUT' && /^(text|search|email|password|number|tel|url)$/i.test(el.type || 'text')) { el.focus(); if (active && isPadKbField(el)) openPadKeyboard(el); else return; if (isPadKbField(el)) return; } // [pad-keyboard] pad-only on-screen keys for name / password; other fields still open the OS keyboard
   if (el.tagName === 'SELECT') { el.focus(); try { el.showPicker?.(); } catch {} return; }
   const r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, composed: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, buttons: 1, pointerId: 31, pointerType: 'mouse', isPrimary: true, view: window };
   // a real click's sequence: some controls listen to pointerdown (hold buttons, the prompt buttons), most to click
@@ -256,6 +257,7 @@ export function initGamepad(opts = {}) {
   const doc = document.documentElement;
   if (CONSOLE) { doc.classList.add('pfp-console', 'pfp-' + CONSOLE); try { if ('gamepadInputEmulation' in NAV || CONSOLE === 'xbox') NAV.gamepadInputEmulation = 'gamepad'; } catch {} } // legacy Xbox: ask for raw pad input, no mouse cursor
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
+  initPadKeyboard({ padActive: () => active, onPadMode, padGlyph }); // [pad-keyboard]
   const hasApi = typeof NAV?.getGamepads === 'function';
   // consoles: B can mean the browser's BACK (Xbox Edge in mouse mode): one same-URL history entry, re-pushed on back, from the first pad press
   let trapped = false; const trap = () => { try { history.pushState({ pfpPad: 1 }, '', location.href); } catch {} };
@@ -337,7 +339,16 @@ export function initGamepad(opts = {}) {
     if (Math.abs(s.ry) > 0.1) scrollLayer(root, s.ry * 22);
     if (root.id === 'casino-ui' && Math.abs(s.rx) > 0.1) { const board = root.querySelector('.cas-board-wrap'); if (board) board.scrollLeft += s.rx * 22; }
     const pr = (b) => s.b[b] && !p.b[b];
-    if (pr(BTN.A)) { activate(ring); rumble(0.12, 0, 30); }
+    if (padKbIsLayer(root)) { // [pad-keyboard] face + shoulder buttons type; A still clicks a key
+      if (pr(BTN.B)) { padKbConsume('B'); rumble(0.1, 0, 25); }
+      else if (pr(BTN.X)) { padKbConsume('X'); rumble(0.1, 0, 25); }
+      else if (pr(BTN.Y) || pr(BTN.START)) { padKbConsume('DONE'); rumble(0.12, 0, 30); }
+      else if (pr(BTN.LB)) { padKbConsume('LB'); }
+      else if (pr(BTN.RB)) { padKbConsume('RB'); }
+      else if (pr(BTN.VIEW)) { padKbConsume('VIEW'); }
+      else if (pr(BTN.A)) { activate(ring); rumble(0.12, 0, 30); }
+    } else {
+    if (pr(BTN.A)) { if (active && isPadKbField(ring)) { openPadKeyboard(ring); rumble(0.12, 0, 30); } else { activate(ring); rumble(0.12, 0, 30); } }
     if (pr(BTN.B) || pr(BTN.START)) { if (ring?.tagName === 'INPUT' && document.activeElement === ring && ring.type !== 'range') ring.blur(); tap('Escape'); closeFallback(root); }
     if (root.id === 'casino-ui') { // [pad-parity] casino: X = the table's main button (DEAL / SPIN / ROLL / PULL), LB / RB = bet chip down / up
       if (pr(BTN.X)) { const b = root.querySelector('.cas-btn.primary:not(:disabled):not([hidden])') || root.querySelector('.cas-felt .cas-btn:not(:disabled):not([hidden])'); if (b) { activate(b); rumble(0.12, 0, 30); } }
@@ -347,13 +358,15 @@ export function initGamepad(opts = {}) {
       if (pr(BTN.Y) && ring?.classList?.contains('hs-slot')) { ring.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })); rumble(0.12, 0, 30); } // [pad-parity] cottage / ship storage: Y = move the whole stack (double-tap)
       if (pr(BTN.LB)) tabStep(root, -1); if (pr(BTN.RB)) tabStep(root, 1);
     }
+    } // [pad-keyboard] end of non-keyboard button handling
   }
   // [pad-parity] one hint bar at the bottom while a pad drives a menu: the buttons that work on THIS screen
   let hintEl = null, hintTxt = '';
   function hintBar(root) {
     if (!hintEl) { hintEl = document.createElement('div'); hintEl.id = 'pad-hint'; document.body.appendChild(hintEl); }
     const g = padGlyph; let t = `${g('A')} SELECT · ${g('B')} BACK`;
-    if (root?.id === 'casino-ui') t += ` · ${g('X')} DEAL / SPIN · ${g('LB')} ${g('RB')} BET`;
+    if (root?.id === 'pad-kb') t = padKbHint(g);
+    else if (root?.id === 'casino-ui') t += ` · ${g('X')} DEAL / SPIN · ${g('LB')} ${g('RB')} BET`;
     else if (root?.id === 'emote-wheel') t = `STICK PICK · ${g('A')} SEND · ${g('B')} CLOSE`;
     else { if (root?.id === 'inv-panel') t += ` · ${g('Y')} ACTIONS`; if (root?.querySelectorAll?.('[role=tab]').length > 1) t += ` · ${g('LB')} ${g('RB')} TABS`; if (root?.id === 'hs-panel') t += ` · ${g('Y')} MOVE ALL`; }
     if (t !== hintTxt) { hintTxt = t; hintEl.textContent = t; } hintEl.classList.add('on');

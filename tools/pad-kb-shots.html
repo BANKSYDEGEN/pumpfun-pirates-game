@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>pad keyboard shots</title>
+<style>
+  html,body{margin:0;background:#140e08;color:#ffe9b8;font:700 16px system-ui,sans-serif;height:100%}
+  .wrap{padding:32px 40px 320px;max-width:820px}
+  h1{color:#ffcd77;letter-spacing:.08em;font-size:22px;margin:0 0 16px}
+  label{display:block;margin:14px 0;font-size:13px;letter-spacing:.08em}
+  input{display:block;margin-top:6px;width:min(480px,90%);padding:10px 12px;border:2px solid #ffcd77;border-radius:8px;background:#1a1208;color:#fff4d0;font:700 18px system-ui,sans-serif}
+  .note{margin-top:18px;color:#c9a36a;font-size:14px}
+</style>
+<html class="pfp-pad">
+<body>
+  <div class="wrap">
+    <h1>THE HARBOR</h1>
+    <label>PIRATE NAME <input id="pvp-entry-name" type="text" maxlength="20" spellcheck="false" autocomplete="off" placeholder="e.g. Cap'n Degen"></label>
+    <label>PASSWORD <input id="al-pw" type="password" maxlength="72" autocomplete="current-password"></label>
+    <label>WALLET (should never open the pad keyboard)<input id="wallet-input" type="text" placeholder="paste your Solana address"></label>
+    <p class="note" id="st">idle</p>
+  </div>
+<script type="module">
+import { initPadKeyboard, openPadKeyboard, hidePadKeyboard, isOpen, padKbPress, padKbConsume } from '../js/ui/padKeyboard.js';
+const q = new URLSearchParams(location.search);
+const mode = q.get('mode') || 'pad-name';
+let pad = mode.startsWith('pad');
+initPadKeyboard({ padActive: () => pad, onPadMode: (f) => () => {}, padGlyph: (b) => ({ A:'A', B:'B', X:'X', Y:'Y', LB:'LB', RB:'RB', START:'START', VIEW:'VIEW' }[b] || b) });
+const name = document.getElementById('pvp-entry-name');
+const pw = document.getElementById('al-pw');
+const st = document.getElementById('st');
+const hint = document.createElement('div');
+hint.id = 'pad-hint';
+hint.className = 'on';
+hint.style.cssText = 'position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:100003;padding:6px 14px;border-radius:999px;background:rgba(14,10,6,.92);border:2px solid #ffcd77;color:#ffe9b8;font:700 15px system-ui,sans-serif;white-space:nowrap';
+document.body.appendChild(hint);
+
+window.__shot = async function () {
+  if (mode === 'pad-name') {
+    name.focus();
+    openPadKeyboard(name);
+    for (const ch of "Cap'n") padKbPress(ch === "'" ? "'" : ch);
+    const qkey = document.querySelector('#pad-kb [data-k="Q"]');
+    qkey?.classList.add('pad-focus');
+    hint.textContent = 'A TYPE · B DELETE · X SPACE · Y / START DONE · LB SHIFT · RB CAPS';
+    st.textContent = 'pad-name open=' + isOpen() + ' value=' + name.value;
+  } else if (mode === 'pad-pw') {
+    pw.focus();
+    openPadKeyboard(pw);
+    padKbPress('S'); padKbPress('E'); padKbPress('C'); padKbPress('R'); padKbPress('E'); padKbPress('T'); padKbPress('1');
+    document.querySelector('#pad-kb [data-k="Q"]')?.classList.add('pad-focus');
+    hint.textContent = 'A TYPE · B DELETE · X SPACE · Y / START DONE · LB SHIFT · RB CAPS · VIEW SHOW';
+    const shown = document.querySelector('#pk-val')?.textContent || '';
+    st.textContent = 'pad-pw open=' + isOpen() + ' masked=' + (/^[•]+$/.test(shown) ? 'yes' : 'no') + ' input-type=' + pw.type;
+  } else if (mode === 'touch') {
+    pad = false;
+    name.focus();
+    const ok = openPadKeyboard(name);
+    st.textContent = 'touch open=' + isOpen() + ' tried=' + ok;
+    hint.style.display = 'none';
+  } else if (mode === 'keyboard') {
+    pad = true;
+    name.focus();
+    openPadKeyboard(name);
+    padKbPress('H');
+    // a real-keyboard hide: call the same path as a trusted key (we cannot mint isTrusted)
+    hidePadKeyboard('keydown');
+    st.textContent = 'keyboard open=' + isOpen() + ' leftover=' + name.value;
+    hint.style.display = 'none';
+  } else if (mode === 'wallet') {
+    document.getElementById('wallet-input').focus();
+    const ok = openPadKeyboard(document.getElementById('wallet-input'));
+    st.textContent = 'wallet open=' + isOpen() + ' tried=' + ok;
+    hint.style.display = 'none';
+  }
+  document.documentElement.dataset.ready = '1';
+};
+await window.__shot();
+</script>
+</body>
+</html>
