@@ -1194,12 +1194,98 @@ function hatFlatten(geo) {
   for (let i = 0; i < P.count; i++) if (P.getZ(i) > cz + ez * 0.3 && Math.abs(P.getX(i) - cx) < ex * 0.3) y0 = Math.min(y0, P.getY(i));   // the seat: the hat's front rim (forehead)
   return { cx, cz, ex: ex * 0.95, ez: ez * 0.95, y: y0 + 0.03, k: 0.2 };
 }
-function drop(it) { for (const ob of [it.obj, it.decal]) { if (!ob) continue; ob.parent?.remove(ob); ob.traverse((o) => { if (o.isMesh) { o.material.dispose(); } }); } it.mixer?.stopAllAction(); }
+
+// [v645] BANKSY t2878u: the gold crown's inside should be the pirate's REAL hair, not a flat hair-coloured velvet cap.
+// Drop the velvet cap (accent tris) so the skull-top hair shows through; on her older crown also drop the cap's black ink
+// (the toon outline of the cap, including the inner lip inside the opening). If a gap remains under the rim, a shallow
+// hair-textured pad (the body's own hair material + hair-region UVs, so dye and locked NFT hair follow, the hair mesh
+// itself is untouched) is parented to the head bone and sits just above the bun, filling out to the inner gold band.
+function openGoldCrown(p, it) {
+  const o = it.obj; if (!o?.isMesh) return; const g = o.geometry, T = g.attributes._tint, C = g.attributes.color, P = g.attributes.position, I = g.index; if (!P || !I) return;
+  const acc = (i) => T && Math.round(T.getX(i)) === 3, dark = (i) => C && (C.getX(i) + C.getY(i) + C.getZ(i) < 0.2);
+  const gold = (i) => C && C.getX(i) > 0.45 && C.getY(i) > 0.2 && !dark(i) && !acc(i);
+  const rs = [];
+  for (let i = 0; i < P.count; i++) { if (!gold(i)) continue; const r = Math.hypot(P.getX(i), P.getZ(i)); if (r >= 0.08) rs.push(r); }
+  rs.sort((a, b) => a - b);
+  const rIn = rs.length ? rs[Math.min(rs.length - 1, Math.floor(rs.length * 0.08))] : 1e9;
+  const src = I.array || I, out = [];
+  for (let i = 0; i < src.length; i += 3) {
+    const a = src[i], b = src[i + 1], c = src[i + 2];
+    if ((acc(a) ? 1 : 0) + (acc(b) ? 1 : 0) + (acc(c) ? 1 : 0) >= 2) continue;
+    if ((dark(a) ? 1 : 0) + (dark(b) ? 1 : 0) + (dark(c) ? 1 : 0) >= 2) {
+      const r = (Math.hypot(P.getX(a), P.getZ(a)) + Math.hypot(P.getX(b), P.getZ(b)) + Math.hypot(P.getX(c), P.getZ(c))) / 3, y = (P.getY(a) + P.getY(b) + P.getY(c)) / 3;
+      if (r < 0.18 && y > 1.33) continue;
+      if (rIn < 0.5 && r < rIn + 0.012 && y > 1.22) continue;
+    }
+    out.push(a, b, c);
+  }
+  g.setIndex(out); g.computeBoundingSphere();
+  const pad = crownHairPad(p, o); if (pad) it.hairPad = pad;
+}
+function crownHairPad(p, crown) {
+  if (!p.female) return null;   // his skull-top hair already fills the opened cap
+  const body = p.atlasMeshes?.[0], skel = body?.skeleton, P = crown.geometry.attributes.position, C = crown.geometry.attributes.color, T = crown.geometry.attributes._tint; if (!body || !skel || !P) return null;
+  const names = skel.bones.map((b) => b.name.replace(/[^A-Za-z0-9]/g, '').toLowerCase()), iH = names.indexOf('head'); if (iH < 0) return null;
+  const acc = (i) => T && Math.round(T.getX(i)) === 3, dark = (i) => C && (C.getX(i) + C.getY(i) + C.getZ(i) < 0.2);
+  const gold = (i) => C && C.getX(i) > 0.45 && C.getY(i) > 0.2 && !dark(i) && !acc(i);
+  const rs = []; let cx = 0, cz = 0, nC = 0;
+  for (let i = 0; i < P.count; i++) {
+    if (C && !gold(i)) continue;
+    const x = P.getX(i), z = P.getZ(i), r = Math.hypot(x, z); if (r < 0.08) continue;
+    cx += x; cz += z; nC++; rs.push(r);
+  }
+  if (!nC) return null; cx /= nC; cz /= nC; rs.sort((a, b) => a - b);
+  const rIn = rs[Math.min(rs.length - 1, Math.floor(rs.length * 0.08))];
+  if (!(rIn < 0.5)) return null;
+  const iHair = TINTS.indexOf('hair');
+  let hairY = -1e9, u0 = 1, u1 = 0, v0 = 1, v1 = 0, nU = 0;
+  for (const m of p.atlasMeshes) {
+    const G = m.geometry, Tt = G.attributes._tint, U = G.attributes.uv, Q = G.attributes.position; if (!Tt || !Q) continue;
+    for (let i = 0; i < Tt.count; i++) {
+      if (Math.round(Tt.getX(i)) !== iHair) continue;
+      const y = Q.getY(i), r = Math.hypot(Q.getX(i) - cx, Q.getZ(i) - cz); if (y < 1.15) continue;
+      if (r < rIn) hairY = Math.max(hairY, y);
+      if (U && r < rIn) { const u = U.getX(i), v = U.getY(i); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); nU++; }
+    }
+  }
+  let hairR = 0;
+  for (const m of p.atlasMeshes) {
+    const G = m.geometry, Tt = G.attributes._tint, Q = G.attributes.position; if (!Tt || !Q) continue;
+    for (let i = 0; i < Tt.count; i++) {
+      if (Math.round(Tt.getX(i)) !== iHair) continue;
+      const y = Q.getY(i), r = Math.hypot(Q.getX(i) - cx, Q.getZ(i) - cz);
+      if (r < rIn && y > hairY - 0.04) hairR = Math.max(hairR, r);
+    }
+  }
+  if (!(hairY > 1) || !nU || rIn - hairR < 0.02) return null;
+  // Flat pad at bun-top height (not up at the crown points) so it fills the annulus around the bun and occludes the inner band lip from above.
+  const rOut = rIn * 0.995, rInn = Math.max(0.04, Math.min(hairR * 0.7, rOut - 0.03)), y0 = hairY + 0.002, y1 = hairY + 0.01;
+  const uu0 = u0 + (u1 - u0) * 0.15, uu1 = u1 - (u1 - u0) * 0.15, vv0 = v0 + (v1 - v0) * 0.15, vv1 = v1 - (v1 - v0) * 0.15;
+  const segs = 28, pos = [], uv = [], idx = [];
+  const vert = (x, y, z, u, v) => { pos.push(x, y, z); uv.push(u, v); };
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs, a = t * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+    const u = uu0 + (uu1 - uu0) * (0.5 + 0.5 * ca), v = vv0 + (vv1 - vv0) * (0.5 + 0.5 * sa);
+    vert(cx + rInn * ca, y0, cz + rInn * sa, u, v);
+    vert(cx + rOut * ca, y1, cz + rOut * sa, u, v);
+  }
+  for (let i = 0; i < segs; i++) { const i0 = i * 2, i1 = i0 + 2; idx.push(i0, i0 + 1, i1, i1, i0 + 1, i1 + 1); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+  const mat = body.material.clone(); mat.side = THREE.FrontSide; mat.onBeforeCompile = body.material.onBeforeCompile; mat.customProgramCacheKey = body.material.customProgramCacheKey;
+  Object.assign(mat, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const mesh = new THREE.Mesh(geo, mat); mesh.name = 'crown_hair_pad'; mesh.frustumCulled = false;
+  const holder = new THREE.Group(); holder.name = 'crown_hair_pad'; holder.matrixAutoUpdate = false;
+  holder.matrix.copy(skel.boneInverses[iH]).multiply(body.bindMatrix);
+  holder.add(mesh); skel.bones[iH].add(holder);
+  return holder;
+}
+function drop(it) { for (const ob of [it.obj, it.decal, it.hairPad]) { if (!ob) continue; ob.parent?.remove(ob); ob.traverse((o) => { if (o.isMesh) { if (!o.userData.keepMat) o.material.dispose(); } }); } it.mixer?.stopAllAction(); }
 export async function equip(p, id, opts = {}) {
   const def = ITEM_BY_ID[id]; if (!def) throw new Error('unknown item ' + id);
   await p.ready; p.items ||= {}; p._eqTok ||= {}; const tok = (p._eqTok[def.slot] = {});
   const it = await build(p, def, opts);
   if (p.v7 && p.female && def.id === 'crown') it.obj?.traverse?.((o) => { if (o.isMesh && o.geometry?.attributes.position) { o.geometry = o.geometry.clone(); v7GrowHat(o.geometry, p); } });   // [v362] BANKSY t1920u: her hair poked out the crown's sides
+  if (def.id === 'crown') openGoldCrown(p, it);
   if (p._eqTok[def.slot] !== tok) { drop(it); return null; }   // a newer equip / unequip on this slot won
   if (p.items[def.slot]) drop(p.items[def.slot]);
   p.items[def.slot] = { id, hide: def.hide, paint: def.paint, ...it, v5hide: def.v5 ? (it.v5hide || def.v5hide) : null }; applyHide(p); return it.obj;

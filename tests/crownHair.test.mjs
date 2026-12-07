@@ -8,3 +8,14 @@ test('gold crown velvet uses live hair colour (V7 texture / swatch), beards stay
   assert.match(g, /_bc\.set\(hairHexOf\(p, g\)\)/);
   assert.doesNotMatch(g, /'hat:crown_imperial':\s*\['head', 'crown_imperial', \(g, c, p\) => \(\{ accent:/);
 });
+
+test('openGoldCrown is applied only to the gold Pirate King crown (not the imperial)', () => {
+  const src = readFileSync(new URL('../js/pirateItems.js', import.meta.url), 'utf8');
+  assert.match(src, /function openGoldCrown\(/);
+  assert.match(src, /function crownHairPad\(/);
+  assert.match(src, /if \(def\.id === 'crown'\) openGoldCrown\(p, it\)/);
+  assert.match(src, /it\.hairPad/);
+  assert.match(src, /if \(!p\.female\) return null/);
+  assert.doesNotMatch(src, /if \(def\.id === 'crown_imperial'\) openGoldCrown/);
+  assert.match(src, /drop\(it\) \{ for \(const ob of \[it\.obj, it\.decal, it\.hairPad\]\)/);
+});

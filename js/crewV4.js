@@ -191,7 +191,8 @@ export function crewGearV4(gear, colors = null) { // -> Promise<{ m: { idle, can
       const decals = Object.values(p.items || {}).map((it) => it.decal).filter((o) => o?.isSkinnedMesh && o.parent); // [v123] the PUMPFUN skull on the hat (crew slot tF0)
       const hairy = new Set(Object.values(p.items || {}).filter((it) => /^beard_(moustache|forked)$/.test(it.id)).map((it) => it.obj));   // [Raul shop2 fixes] beards in each seat's hair colour
       const raul2 = new Set(Object.values(p.items || {}).filter((it) => it.obj && ITEM_BY_ID[it.id]?.single).map((it) => it.obj));   // shop items 2: drop their ink shells (the crew shader inks its own rim)
-      for (const pose of ['idle', 'cannon']) out[sex][pose] = joinChunks([...(carry ? bakeCarry(p, pose, V4.tpl[sex], carry) : []), ...meshes.map((m) => bakeGear(p, m, pose, V4.tpl[sex], m !== p.gearMesh, m === crown ? 1 : hairy.has(m) ? 2 : 0, false, raul2.has(m))), ...decals.map((m) => bakeGear(p, m, pose, V4.tpl[sex], false, false, true))]);
+      const pads = Object.values(p.items || {}).map((it) => it.hairPad).filter(Boolean);   // [v645] her gold-crown hair pad (bone-parented, not a SkinnedMesh)
+      for (const pose of ['idle', 'cannon']) out[sex][pose] = joinChunks([...(carry ? bakeCarry(p, pose, V4.tpl[sex], carry) : []), ...meshes.map((m) => bakeGear(p, m, pose, V4.tpl[sex], m !== p.gearMesh, m === crown ? 1 : hairy.has(m) ? 2 : 0, false, raul2.has(m))), ...decals.map((m) => bakeGear(p, m, pose, V4.tpl[sex], false, false, true)), ...pads.map((h) => bakeHairPad(p, h, pose, V4.tpl[sex]))]);
     }
     out.gear = g; out.colors = colors; return out;
   }).catch((e) => { console.warn('[crew] gear bake failed, crew keeps the default outfit', e); _gc.delete(key); return null; });
@@ -257,6 +258,27 @@ function bakeGear(p, mesh, pose, T, plain = false, velvet = false, decal = false
     if (decal) { col[q * 3] = col[q * 3 + 1] = col[q * 3 + 2] = 1; }
     part[q] = PARTN[bn(bones[best]?.name)] || 0; if (TT && Math.round(TT.getX(i)) === iA) vel[q] = 1;
     if (velvet === 2 && vmax > 0) vel[q] = Math.max(0.05, (col[q * 3] + col[q * 3 + 1] + col[q * 3 + 2]) / vmax);   // the seat's hair x this vertex's shade (a shade darker under the braids)
+  }
+  return { pos, nrm, col, uv, part, vel };
+}
+// [v645] bone-parented gold-crown hair pad -> a crew chunk (vertex colour, vel=1 so the seat's hair colour lands on it)
+function bakeHairPad(p, holder, pose, T) {
+  const mesh = holder.isMesh ? holder : holder.children.find((o) => o.isMesh);
+  const clip = p.clips[pose] || p.clips.idle; p.mixer.stopAllAction(); p.action = null; p.clip = null;
+  if (clip) { const a = p.mixer.clipAction(clip); a.reset().play(); p.mixer.update(0); }
+  p.scene.updateMatrixWorld(true); holder.updateWorldMatrix(true, true);
+  const g = mesh.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, idx = g.index ? g.index.array : null, n = idx ? idx.length : P.count;
+  const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2), part = new Float32Array(n), vel = new Float32Array(n);
+  const partId = PARTN[bn(holder.parent?.name)] || 0;
+  for (let q = 0; q < n; q++) {
+    const i = idx ? idx[q] : q;
+    _v.fromBufferAttribute(P, i).applyMatrix4(mesh.matrixWorld);
+    pos[q * 3] = _v.x * T.k; pos[q * 3 + 1] = (_v.y - T.y0) * T.k; pos[q * 3 + 2] = _v.z * T.k;
+    _n.fromBufferAttribute(N, i).transformDirection(mesh.matrixWorld).normalize();
+    nrm[q * 3] = _n.x; nrm[q * 3 + 1] = _n.y; nrm[q * 3 + 2] = _n.z;
+    col[q * 3] = col[q * 3 + 1] = col[q * 3 + 2] = 1;
+    uv[q * 2] = 8.75; uv[q * 2 + 1] = 0;
+    part[q] = partId; vel[q] = 1;
   }
   return { pos, nrm, col, uv, part, vel };
 }
