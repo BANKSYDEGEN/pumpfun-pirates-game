@@ -24,7 +24,7 @@ test('gridNav keeps the column when a row is shorter', () => {
 
 test('inventory EQUIPPED strip is flex flow (no overlap with the first item row)', () => {
   const ui = fs.readFileSync(new URL('../js/inventory/ui.js', import.meta.url), 'utf8');
-  assert.match(ui, /\.iv-eqs\{display:flex;flex-direction:column/);
+  assert.match(ui, /\.iv-eqs\{grid-column:1\/-1;display:flex;flex-direction:column/);
   assert.match(ui, /\.iv-eqrow\{display:flex;flex-wrap:nowrap/);
   assert.match(ui, /\.iv-grid\.iv-has-eqs\{grid-template-rows:max-content\}/);
   assert.match(ui, /classList\.toggle\('iv-has-eqs'/);
