@@ -137,7 +137,7 @@ for (const [id, pal] of Object.entries(PARROTS)) PIECES['parrot:' + id] = [pal.c
 // Timothy's single gear mesh. [Raul slot, item id, colours(gear, colors)]
 const RAUL = {
   'hat:tricorn':   ['head', 'hat_tricorn', (g) => ({ hat: hatColorHex('tricorn', g.hatColor) })],
-  'hat:crown':     ['head', 'crown', (g, c, p) => ({ accent: hairHexOf(p, g) })],   // [v109b] BANKSY: the crown's velvet = the wearer's hair colour (gold rim + gems untouched)
+  'hat:crown':     ['head', 'crown', (g, c, p) => ({ accent: crownHairHex(p, g) })],   // [v109b] BANKSY: the crown's velvet = the wearer's hair colour (gold rim + gems untouched). [v643] V7 COLOR_0 hair is white (colour lives in the Meshy texture / v7Hair), so crownHairHex samples the live hair, including DEFAULT + locked NFT hair.
   'hat:crown_imperial': ['head', 'crown_imperial', null],
   'hat:helmet_hq':  ['head', 'helmet_hq', (g) => (g.hatColor ? { recolor: hatColorHex('helmet_hq', g.hatColor) } : null)],   // [Raul gear colours] the hat colour repaints the olive shell (0 = his olive; js/gearRecolor.js)   // [v144] Raul's HQ Helmet (own texture, no tint)   // [v143] Raul's Imperial State Crown (own purple velvet, ermine rim, gems)
   // hooks + peg: the side the player picked (gear.hookSide / legSide 'L' | 'R') = Raul's left or right model on that arm / leg
@@ -643,6 +643,44 @@ export function hairHexOf(p, g) {
   for (const o of p?.atlasMeshes || []) { const G = o.geometry, T = G?.attributes?._tint, C = G?.attributes?.color; if (!T || !C) continue;
     for (let i = 0; i < T.count; i++) if (Math.round(T.getX(i)) === iHair) { _hc.setRGB(C.getX(i), C.getY(i), C.getZ(i), THREE.LinearSRGBColorSpace); return '#' + _hc.getHexString(); } }
   return HAIR_SWATCHES[0]?.[1] || '#2a1a10';
+}
+
+// [v643] BANKSY t2875u: the gold crown's inside on men was not hair colour (a white velvet cap). V7 hair colour is not in COLOR_0
+// (those verts are white; the painted / NFT hair is in the body map, and a picked swatch is p._v7Tint.v7Hair). Sample the live
+// hair so the cap follows the picker and locked NFT hair. Do not change the hair itself. Beards keep hairHexOf (white * their
+// baked gold texture is the default look). Imperial velvet stays its own purple.
+const _crownHairHex = new WeakMap();
+function sampleLiveHairHex(p) {
+  if (!p?.v7) return null;
+  const hit = _crownHairHex.get(p); if (hit) return hit;
+  if (typeof document === 'undefined') return null;
+  let sx = 0, sy = 0, sz = 0, n = 0;
+  for (const o of p.atlasMeshes || []) {
+    const G = o.geometry, T = G?.attributes?._tint, U = G?.attributes?.uv, P = G?.attributes?.position, tex = o.material?.map, img = tex?.image;
+    const w = img?.width || img?.naturalWidth || 0, h = img?.height || img?.naturalHeight || 0;
+    if (!T || !U || !w || !h) continue;
+    let data; try {
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const cx = cv.getContext('2d', { willReadFrequently: true }); if (!cx) continue;
+      cx.drawImage(img, 0, 0); data = cx.getImageData(0, 0, w, h).data;
+    } catch { continue; }
+    const flip = tex.flipY !== false;
+    for (let i = 0; i < T.count; i++) {
+      if (Math.round(T.getX(i)) !== iHair) continue;
+      if (P && P.getY(i) < 1.0) continue;   // the skull / crown hair, not chest
+      const u = ((U.getX(i) % 1) + 1) % 1, v = ((U.getY(i) % 1) + 1) % 1;
+      const x = Math.min(w - 1, u * w | 0), y = Math.min(h - 1, ((flip ? 1 - v : v) * h) | 0), j = (y * w + x) * 4;
+      sx += data[j]; sy += data[j + 1]; sz += data[j + 2]; n++;
+    }
+  }
+  if (!n) return null;
+  const hex = '#' + [sx, sy, sz].map((v) => Math.round(v / n).toString(16).padStart(2, '0')).join('');
+  _crownHairHex.set(p, hex); return hex;
+}
+export function crownHairHex(p, g) {
+  const hr = g?.hairColor > 0 ? HAIR_SWATCHES[g.hairColor - 1]?.[1] : null; if (hr) return hr;
+  if (p?._v7Tint?.v7On?.value?.y) return '#' + p._v7Tint.v7Hair.value.getHexString();
+  return sampleLiveHairHex(p) || (p?.v7 ? (p.female ? '#dba16a' : '#d5a848') : hairHexOf(p, g));
 }
 export const raulItemOf = (slot, id, gear) => { const r = RAUL[`${slot}:${id}`]; return r ? rv(r[1], normalizeGear(gear)) : null; };
 
