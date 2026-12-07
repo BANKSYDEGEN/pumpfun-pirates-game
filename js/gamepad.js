@@ -80,7 +80,7 @@ export function padAction(mode, button, snapshot = {}, ctx = {}) {
 // readable map for the CONTROLS overlay + the report (glyphs follow the pad brand)
 export const MAP_HELP = {
   sea: [['LEFT STICK', 'steer · push up / down = more / less sail'], ['RIGHT STICK', 'look around (R3 = reset camera)'], ['RT / RB', 'fire starboard (right)'], ['LT / LB', 'fire port (left)'],
-    ['A', 'enter hull (when moored / anchored) · dock (underway)'], ['X', 'anchor · SET SAIL when moored'], ['Y', 'go ashore (port berth) · take canoe to shore (anchored at sea) · 3rd prompt (weigh anchor, change skin…)'], ['B', 'inventory (harbor)'], ['D-PAD', '▲▼ sails · ◀▶ steer'], ['L3', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
+    ['A', 'ANCHOR & HULL at sea (drops anchor, slows, enters the hull from any speed) · enter hull (moored / anchored) · dock (near a berth)'], ['X', 'drop / weigh anchor (stay at the helm) · SET SAIL when moored'], ['Y', 'ANCHOR & CANOE at sea (drops anchor, slows, launches the canoe from any speed) · go ashore (port berth) · take canoe to shore (anchored at sea) · 3rd prompt (change skin…)'], ['B', 'inventory (harbor)'], ['D-PAD', '▲▼ sails · ◀▶ steer'], ['L3', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
   foot: [['LEFT STICK', 'walk (push all the way = sprint, or hold L3)'], ['RIGHT STICK', 'look / aim'], ['A', 'the prompt (shop, door, fountain, dig, fish…) · else jump'], ['X', 'change weapon (Unarmed → Musket → Sword) · 2nd prompt when one is up (not on the zipline)'], ['Y', 'leave hull (at cabin door) · TURN BACK on the zipline · 3rd prompt'], ['LB', 'quest log / hint (while a quest is on, outside battle areas)'], ['D-PAD ◀', 'change weapon (always)'], ['D-PAD ▶', '2nd prompt (same as X)'],
     ['RT', 'swing sword / fire musket'], ['LT', 'aim down the sights (musket range)'], ['RB / R3', 'swap shoulder (musket)'], ['LB', 'team FFA / RED / BLUE (in an area)'], ['B / D-PAD ▼', 'inventory'], ['D-PAD ▲', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
   ui: [['D-PAD / LEFT STICK', 'move'], ['A', 'select / press'], ['B / MENU', 'back / close (every menu)'], ['LB / RB', 'switch tabs'], ['RIGHT STICK', 'scroll'], ['◀ ▶ on a slider', 'change it']],
@@ -239,9 +239,13 @@ function activate(el) {
 }
 function nudgeRange(el, d) { const st = +el.step || 1, v = clamp(+el.value + d * st * Math.max(1, Math.round(((+el.max || 100) - (+el.min || 0)) / 20 / st)), +el.min || 0, +el.max || 100); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
 function tabStep(root, d) {
-  let tabs = [...root.querySelectorAll('[role=tab], [id^="tab-"], [class*="tabs"] > button, button[class*="tab"]')].filter(shown); if (tabs.length < 2) return false;
-  const row = tabs[0].parentElement; if (tabs.filter(t => t.parentElement === row).length > 1) tabs = tabs.filter(t => t.parentElement === row); // the top tab row only (the island shop has a 2nd row of slots)
-  const cur = tabs.findIndex(t => t.matches('.on, .active, .sel, .selected, [aria-selected="true"]')); const n = tabs[(Math.max(0, cur) + d + tabs.length) % tabs.length]; activate(n); setRing(n); return true;
+  const getTabs = () => { let tabs = [...root.querySelectorAll('[role=tab], [id^="tab-"], [class*="tabs"] > button, button[class*="tab"]')].filter(shown); if (tabs.length < 2) return null;
+    const row = tabs[0].parentElement; if (tabs.filter(t => t.parentElement === row).length > 1) tabs = tabs.filter(t => t.parentElement === row); return tabs; }; // the top tab row only (the island shop has a 2nd row of slots)
+  const tabs = getTabs(); if (!tabs) return false;
+  const cur = tabs.findIndex(t => t.matches('.on, .active, .sel, .selected, [aria-selected="true"]')); const ni = (Math.max(0, cur) + d + tabs.length) % tabs.length, n = tabs[ni];
+  activate(n);
+  if (!n.isConnected) { const again = getTabs(); setRing(again?.[Math.min(ni, again.length - 1)] || n); } else setRing(n); // [pad-shore] the panel re-renders its tabs on a switch (shop slot chips, crew room): keep the ring on the same tab, no jump to the top-left
+  return true;
 }
 function scrollLayer(root, dy) { let el = ring || root; while (el && el !== document.body) { const cs = getComputedStyle(el); if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 2) { el.scrollTop += dy; return; } el = el.parentElement; } root.scrollTop += dy; }
 
@@ -408,7 +412,7 @@ export function initGamepad(opts = {}) {
     const s = readPad(gp), now = performance.now(), p = prev && prev.index === s.index ? prev : { b: [], lx: 0, ly: 0, rx: 0, ry: 0 };
     if (s.b.some((v, i) => v !== !!p.b[i])) lastPadT = now;
     let woke = false; if (anyInput(s)) { if (!active || brand !== s.brand) { woke = !active; setActive(true, s.brand); } lastIdx = s.index; }
-    if (woke && topLayer()) { prev = s; return; } // [pad-shore] the press that wakes the pad is only a wake-up: it used to click whatever was focused (the ✕ of an open menu)
+    if (woke && (s.b[BTN.A] || s.b[BTN.B] || s.b[BTN.X] || s.b[BTN.Y])) { prev = s; return; } // [pad-shore] the press that wakes the pad is only a wake-up: it used to click the focused ✕ of an open menu, and at sea it would have anchored + entered the hull
     if (!active) { if (lastMode) { leaveGame(); clearFocusRing(); lastMode = ''; } prev = s; return; } // a key / click / touch took over: let go of everything
     // which mode: re-read the page every 120 ms (getComputedStyle / rects), at once on any button change
     let m = lastMode; if (!m || lastPadT === now || now - modeT > 120) { m = mode(); modeT = now; }

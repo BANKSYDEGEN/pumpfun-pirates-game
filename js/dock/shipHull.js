@@ -1215,11 +1215,13 @@ export function createShipHull({
     const w = walker.w;
     const lx = w.x - roomOrigin.x, lz = w.z - roomOrigin.z;
     const spots = interior.userData.spots || {};
-    let best = null, bd = 1e9;
+    let best = null, bd = 1e9; // bd = distance / radius, so a big zone (the door, r 2.5) never swallows a small one next to it (bed r 1.75, wardrobe r 1.4)  [shore-pad]
     for (const [tag, sp] of Object.entries(spots)) {
-      const d = Math.hypot(lx - sp.x, lz - sp.z);
-      if (d < (sp.r || 2.3) && d < bd) { bd = d; best = { tag, label: sp.label, primary: true, key: 'E' }; }
+      const r = sp.r || 2.3, d = Math.hypot(lx - sp.x, lz - sp.z) / r;
+      if (d < 1 && d < bd) { bd = d; best = { tag, label: sp.label, primary: true, key: 'E' }; }
     }
+    { const rp0 = restPrompt(interior.userData.rest, lx, lz), rr = rp0 && interior.userData.rest?.[rp0.tag]?.r; // [shore-pad] bed / desk / wardrobe compete with the same ratio
+      if (rp0 && rr && rp0.dist / rr < bd) return { a: { label: rp0.label, key: 'E', primary: true, tag: rp0.tag }, b: null }; }
     if (best?.tag === 'pilly_companion') return { a: best, b: null };
     if (best?.tag === 'parrot_cage') return { a: best, b: null };
     if (best?.tag?.startsWith('crew_')) return { a: best, b: null };
