@@ -278,7 +278,7 @@ export function crewPirateV4Dressed(v, pose, chunks, tag) {
   }
   g.setAttribute('position', cat(BP, ch.pos, 3)); g.setAttribute('normal', cat(A.normal.array, ch.nrm, 3)); g.setAttribute('color', cat(A.color.array, ch.col, 3));
   g.setAttribute('aPart', cat(A.aPart.array, ch.part, 1)); g.setAttribute('uv', cat(A.uv.array, ch.uv, 2));
-  if (ch.vel?.some?.((x) => x)) { const hair = _c.set(HAIR[Math.floor(hash(v * 7.9 + 3) * HAIR.length)]), C = g.attributes.color.array, o = A.position.count; // [v109b] crown velvet = this seat's hair
+  if (ch.vel?.some?.((x) => x)) { const hair = _c.set(HAIR_SWATCHES[Math.floor(hash(v * 7.9 + 3) * HAIR_SWATCHES.length)][1]), C = g.attributes.color.array, o = A.position.count; // [lowcrash] HAIR (removed 11-08) threw on every crown crew bake -> HAIR_SWATCHES // [v109b] crown velvet = this seat's hair
     for (let q = 0; q < ch.vel.length; q++) if (ch.vel[q]) { const k = ch.vel[q]; C[(o + q) * 3] = hair.r * k; C[(o + q) * 3 + 1] = hair.g * k; C[(o + q) * 3 + 2] = hair.b * k; } }
   if (_dc.size > 400) _dc.clear(); _dc.set(key, g); return g;
 }
