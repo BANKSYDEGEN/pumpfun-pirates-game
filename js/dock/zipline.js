@@ -495,7 +495,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     const line = findLine(q.lineId);
     const dir = q.end === 'A' ? 1 : -1, t0 = dir > 0 ? 0 : 1, W = walker.w;
     R = { line, dir, t: t0, v: ZIP.vMin * 1.15, ph: 'lift', k: 0, x0: W.x, y0: W.y, z0: W.z, bob: 0, t0: performance.now() / 1000 };
-    revEdge = { s: !(W.keys.KeyS || W.keys.ArrowDown), q: !W.keys.KeyQ, joy: true };
+    revEdge = { s: !(W.keys.KeyS || W.keys.ArrowDown), q: true, joy: true };
     W.ride = ride; W.jumpQ = false; spawnCrew(line, dir, t0); toast('HOLD ON!', 1000); return true;
   }
 
@@ -581,9 +581,9 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     const age = performance.now() / 1000 - R.t0;
     if (age >= ZIP.grace && R.ph !== 'lower') {
       if (W.jumpQ || W.zipDrop) { W.jumpQ = false; W.zipDrop = false; return drop(); }
-      // edge-triggered reverse: KeyQ / KeyS / ArrowDown / pull stick back
+      // edge-triggered reverse: V (dock keydown -> W.zipRev) / S / ArrowDown / pull stick back; Q stays the weapon switch ([pad-parity])
       const wantS = !!(W.keys.KeyS || W.keys.ArrowDown);
-      const wantQ = !!W.keys.KeyQ || !!W.zipRev;
+      const wantQ = !!W.zipRev;
       const joyBack = W.joy?.on && W.joy.y > 0.65;
       if (wantS) { if (revEdge.s) { revEdge.s = false; reverse(); } } else revEdge.s = true;
       if (wantQ) { if (revEdge.q) { revEdge.q = false; W.zipRev = false; reverse(); } } else revEdge.q = true;

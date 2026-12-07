@@ -252,6 +252,10 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   const obj = document.createElement('div'); obj.id = 'story-obj'; obj.setAttribute('role', 'status'); obj.innerHTML = '<div class="so-h"></div><div class="so-o"></div>'; document.body.appendChild(obj);
   for (const ev of ['pointerdown', 'touchstart', 'mousedown']) obj.addEventListener(ev, (x) => x.stopPropagation(), { passive: true });
   obj.addEventListener('click', (e) => { e.stopPropagation(); missionMenu(); });
+  // [pad-parity] ⚙ SETTINGS > 📜 QUESTS: the quest log / hint card for a pad (the objective box is a tap target); shown only while something is on
+  let qBtn = null; { const pz = document.querySelector('#pause .panel'), res = document.getElementById('btn-resume');
+    if (pz && !document.getElementById('btn-quest-log')) { qBtn = document.createElement('button'); qBtn.id = 'btn-quest-log'; qBtn.type = 'button'; qBtn.className = 'ghost'; qBtn.textContent = '📜 QUESTS'; qBtn.hidden = true; pz.insertBefore(qBtn, res || null);
+      qBtn.addEventListener('click', () => { const pause = document.getElementById('pause'); if (pause && !pause.classList.contains('hidden')) { res?.click(); pause.classList.add('hidden'); } setTimeout(() => missionMenu(), 50); }); } }
   const card = document.createElement('div'); card.id = 'story-card'; document.body.appendChild(card);
   for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) card.addEventListener(ev, (x) => x.stopPropagation(), { passive: true });
   const ban = document.createElement('div'); ban.id = 'story-ban'; document.body.appendChild(ban);
@@ -541,6 +545,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     hud(on, foot, T);
   }
   function hud(on, foot, T) {
+    if (qBtn) { const v = !!on && anyActive(); if (qBtn.hidden === v) qBtn.hidden = !v; }
     const m = mode(), show = on && !!m && !cardOpen && !topLayer() && !document.documentElement.classList.contains('hud-hide');
     if (!show) { if (obj.classList.contains('on')) obj.classList.remove('on'); return; }
     const W = walker.w;
@@ -569,7 +574,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     return o; }
   function pitOn() { const S = step(); if (!S) return false; const s = S.s; return s.type === 'fight' || (s.type === 'search' && Math.hypot(s.at[0] - PIT.x, s.at[1] - PIT.z) < PIT.r + 2); }
   if (pay.pending().length) setTimeout(() => toast('💰 FINISHING AN UNPAID QUEST REWARD…', 2000), 15500);
-  const api = { tick, interact, label, target, blips, contacts: CONTACTS, get mission() { return st.ch.cur; }, get cardOpen() { return !!cardOpen; },
+  const api = { tick, interact, label, target, blips, contacts: CONTACTS, menu: () => missionMenu(), active: () => anyActive(), /* [pad-parity] quest log from a pad (LB on foot / pause menu) */ get mission() { return st.ch.cur; }, get cardOpen() { return !!cardOpen; },
     // dev / screenshot hooks (local only: nothing here touches the server except _dev.pay, which goes through the normal client)
     _dev: { hub: () => hubState({ mission: missionOn(), quest: !!curQuest(), cave: !!st.cave.on }), st, step, start: (id) => startMission(MISSIONS.find(m => m.id === id) || nextMission(st.ch)), done: () => stepDone(), clue: () => showClue(),
       hint: () => { st.ch.hint = true; hudSig = ''; }, stuck: () => { st.ch.since = Date.now() - HINT_AFTER_S * 1000 - 1; hudSig = ''; }, invShards: (n) => { invOverride = n === undefined || n === null ? null : +n; hudSig = ''; return invShards(); },

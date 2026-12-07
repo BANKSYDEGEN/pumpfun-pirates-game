@@ -59,7 +59,7 @@ export const anyInput = (s) => !!s && (s.b.some(Boolean) || Math.hypot(s.lx, s.l
 export const MAP = {
   sea: { [BTN.A]: 'enterHull|promptA', [BTN.X]: 'promptB|anchor', [BTN.Y]: 'goAshore|promptC', [BTN.TOUCHPAD]: 'map', [BTN.LT]: 'firePort', [BTN.RT]: 'fireStar', [BTN.LB]: 'firePort', [BTN.RB]: 'fireStar',
     [BTN.VIEW]: 'invite|menu', [BTN.START]: 'pause', [BTN.L3]: 'emote', [BTN.R3]: 'camera', [BTN.UP]: 'sailUp', [BTN.DOWN]: 'sailDown', [BTN.LEFT]: '+left', [BTN.RIGHT]: '+right', [BTN.B]: 'inventory', [BTN.HOME]: 'hideHud' }, // [gold-hud] GUIDE/PS button toggles Hide HUD · [invite-discreet] VIEW opens invite pill when one is pending (else BR menu)
-  foot: { [BTN.A]: 'promptA|jump', [BTN.X]: 'promptB|weapon', [BTN.Y]: 'zipTurn|leaveHullDoor|promptC', [BTN.LEFT]: 'weapon', [BTN.RIGHT]: 'promptB', [BTN.TOUCHPAD]: 'map', [BTN.RT]: 'attack', [BTN.LT]: '+ads', [BTN.RB]: 'swap', [BTN.LB]: 'team',
+  foot: { [BTN.A]: 'promptA|jump', [BTN.X]: 'promptB|weapon', [BTN.Y]: 'zipTurn|leaveHullDoor|promptC', [BTN.LEFT]: 'weapon', [BTN.RIGHT]: 'promptB', [BTN.TOUCHPAD]: 'map', [BTN.RT]: 'attack', [BTN.LT]: '+ads', [BTN.RB]: 'swap', [BTN.LB]: 'team|questLog',
     [BTN.VIEW]: 'invite|menu', [BTN.START]: 'pause', [BTN.L3]: '+sprint', [BTN.R3]: 'swap|camBehind', [BTN.UP]: 'emote', [BTN.DOWN]: 'inventory', [BTN.B]: 'inventory', [BTN.HOME]: 'hideHud' }, // [gold-hud]
   spec: { [BTN.A]: 'specFollow', [BTN.X]: 'specLeader', [BTN.Y]: 'specOverview', [BTN.B]: 'specHud', [BTN.LB]: 'specPrev', [BTN.RB]: 'specNext', [BTN.VIEW]: 'specBoard', [BTN.START]: 'pause' },
   ui: { [BTN.A]: 'click', [BTN.B]: 'back', [BTN.START]: 'back', [BTN.LB]: 'tabPrev', [BTN.RB]: 'tabNext', [BTN.Y]: 'click2', [BTN.X]: 'click3' },
@@ -80,7 +80,7 @@ export function padAction(mode, button, snapshot = {}, ctx = {}) {
 export const MAP_HELP = {
   sea: [['LEFT STICK', 'steer · push up / down = more / less sail'], ['RIGHT STICK', 'look around (R3 = reset camera)'], ['RT / RB', 'fire starboard (right)'], ['LT / LB', 'fire port (left)'],
     ['A', 'enter hull (when moored / anchored) · dock (underway)'], ['X', 'anchor · SET SAIL when moored'], ['Y', 'go ashore (port berth) · take canoe to shore (anchored at sea) · 3rd prompt (weigh anchor, change skin…)'], ['B', 'inventory (harbor)'], ['D-PAD', '▲▼ sails · ◀▶ steer'], ['L3', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
-  foot: [['LEFT STICK', 'walk (push all the way = sprint, or hold L3)'], ['RIGHT STICK', 'look / aim'], ['A', 'the prompt (shop, door, fountain, dig, fish…) · else jump'], ['X', 'change weapon (Unarmed → Musket → Sword) · 2nd prompt when one is up (not on the zipline)'], ['Y', 'leave hull (at cabin door) · TURN BACK on the zipline · 3rd prompt'], ['D-PAD ◀', 'change weapon (always)'], ['D-PAD ▶', '2nd prompt (same as X)'],
+  foot: [['LEFT STICK', 'walk (push all the way = sprint, or hold L3)'], ['RIGHT STICK', 'look / aim'], ['A', 'the prompt (shop, door, fountain, dig, fish…) · else jump'], ['X', 'change weapon (Unarmed → Musket → Sword) · 2nd prompt when one is up (not on the zipline)'], ['Y', 'leave hull (at cabin door) · TURN BACK on the zipline · 3rd prompt'], ['LB', 'quest log / hint (while a quest is on, outside battle areas)'], ['D-PAD ◀', 'change weapon (always)'], ['D-PAD ▶', '2nd prompt (same as X)'],
     ['RT', 'swing sword / fire musket'], ['LT', 'aim down the sights (musket range)'], ['RB / R3', 'swap shoulder (musket)'], ['LB', 'team FFA / RED / BLUE (in an area)'], ['B / D-PAD ▼', 'inventory'], ['D-PAD ▲', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
   ui: [['D-PAD / LEFT STICK', 'move'], ['A', 'select / press'], ['B / MENU', 'back / close (every menu)'], ['LB / RB', 'switch tabs'], ['RIGHT STICK', 'scroll'], ['◀ ▶ on a slider', 'change it']],
   map: [['LEFT STICK', 'pan the island map'], ['RIGHT STICK / LT·RT', 'zoom out / in'], ['LB / RB', 'zoom out / in (tap)'], ['A', 'recentre (fit whole island)'], ['B', 'close map']],
@@ -104,6 +104,7 @@ export function resolve(action, ctx = {}) {
     if (n === 'promptB' && (!ctx.prompt?.[1] || ctx.riding)) continue; // [pad-parity] on the zipline X / D-pad ▶ never hijack the weapon switch: TURN BACK is its own button (Y)
     if (n === 'promptC' && !ctx.prompt?.[2]) continue;
     if (n === 'zipTurn' && !ctx.riding) continue;
+    if (n === 'questLog' && !ctx.quests) continue; // [pad-parity] LB on foot (outside a battle area) opens the quest log while a quest is on
     if (n === 'attack' && !(ctx.area || ctx.armed)) continue; // [t1734u] RT swings/fires with a drawn weapon in open-world PvP too
     if (n === 'team' && !ctx.area) continue;
     if ((n === 'ads' || n === 'swap') && !ctx.tps) continue;
@@ -180,7 +181,7 @@ const LAYERS = ['#pfp-dom-confirm', '.iv-menu', '#hs-split-pop', '#pfp-admin.on'
   '#iv-pick-ok', '#iv-pick', '#inv-panel', '#island-shop', '#shop', '#pumpfun-panel', '#plaza-panel', '#sq-hall', '#sq-note.open', '#profile', '#pvp-menu', '#pvp-entry', '#waves-skins', '.faq', '#pause', '#pvp-dead', '#gameover', '#title']
   // [pad-parity] overlays that were missing (the pad kept steering the game under them, A jumped, B opened the inventory) + any ARIA dialog
   .concat(['#harbor-tut', '#tutorial', '#hs-panel', '#dk-skins', '#srv-modal', '#parrot-cage-panel', '#pet-panel', '#pilly-panel', '#usa250-ui', '#mm-modal', '#seas-crowded', '#waves-entry', '#pvp-offer', '.gp-modal:not(.hidden)', '#pvp-harbor.hb-modal-open', '[role=alertdialog]', '[role=dialog][aria-modal=true]', '[role=dialog]']); // [invite-discreet] #sq-note.open = expanded invite panel (pill alone stays non-blocking)
-const FOCUSABLE = 'button, a[href], input:not([type=hidden]), select, textarea, [tabindex]:not([tabindex="-1"]), [role=button], [role=menuitem], [role=tab], [role=radio], .ew-opt, .iv-slot, [data-id], [data-skin], tr[data-id]'; // + the inventory / shop card grids (divs with a click handler)
+const FOCUSABLE = 'button, a[href], input:not([type=hidden]), select, textarea, [tabindex]:not([tabindex="-1"]), [role=button], [role=menuitem], [role=tab], [role=radio], .ew-opt, .iv-slot, [data-id], [data-skin], tr[data-id], .hs-slot:not(.hs-empty-slot), .cas-pick, .cas-chip, .fr-b, .sc-x, [data-sp-set]'; // + the inventory / shop card grids (divs with a click handler)
 function shown(el) {
   if (!el || el.hidden || !el.isConnected) return false; const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false;
   const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity < 0.05) return false;
@@ -210,8 +211,9 @@ function focusables(root) {
   return out;
 }
 let ring = null;
-function clearFocusRing() { ring?.classList.remove('pad-focus'); ring = null; }
-function setRing(el) { if (ring === el) return; clearFocusRing(); if (!el) return; ring = el; el.classList.add('pad-focus'); try { el.focus({ preventScroll: true }); } catch {} try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch {} }
+function clearFocusRing() { ring?.classList.remove('pad-focus'); ring?.removeAttribute?.('data-padpos'); ring = null; }
+// [pad-parity] .pad-focus forces position:relative: never on absolute / fixed controls (the story card ✕, split buttons)
+function setRing(el) { if (ring === el) return; clearFocusRing(); if (!el) return; ring = el; try { if (getComputedStyle(el).position !== 'static') el.setAttribute('data-padpos', '1'); } catch {} el.classList.add('pad-focus'); try { el.focus({ preventScroll: true }); } catch {} try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch {} }
 const FIRST = ['#btn-pvp', '#pvp-entry-go', '#btn-resume', '#we-go', '#ws-done', '#al-go', '#pvp-dead-menu', '[data-ok="yes"]', '[autofocus]', '.primary', 'button.big', '.ew-opt', '.iv-act button:not([disabled])', '.iv-slot.sel', '.gp-row']; // [v350 t1840u] inventory / give-picker
 function startFocus(list) { for (const q of FIRST) { const e = list.find(x => x.matches(q)); if (e) return e; } return list.find(e => e.tagName === 'BUTTON') || list[0] || null; } // the main button of each screen first
 function activate(el) {
@@ -269,12 +271,13 @@ export function initGamepad(opts = {}) {
     if (doc.classList.contains('pvp-spec') || opts.spectating?.()) return 'spec';
     return padHooks.dock?.onFoot?.() ? 'foot' : 'sea';
   }
-  function context() { const D = padHooks.dock; return { prompt: D?.prompts?.() || [false, false], area: !!D?.zone?.(), armed: !!D?.armed?.(), tps: !!D?.tps?.()?.on, harbor: !!D?.on?.(), invites: !!D?.hasInvites?.(), canEnterHull: !!D?.canEnterHull?.(), canGoAshore: !!D?.canGoAshore?.(), canLeaveHullDoor: !!D?.canLeaveHullDoor?.(), riding: !!D?.riding?.() }; }
+  function context() { const D = padHooks.dock; return { prompt: D?.prompts?.() || [false, false], area: !!D?.zone?.(), armed: !!D?.armed?.(), tps: !!D?.tps?.()?.on, harbor: !!D?.on?.(), invites: !!D?.hasInvites?.(), canEnterHull: !!D?.canEnterHull?.(), canGoAshore: !!D?.canGoAshore?.(), canLeaveHullDoor: !!D?.canLeaveHullDoor?.(), riding: !!D?.riding?.(), quests: !!D?.quests?.() }; }
 
   function doAction(a, down, m) {
     const hold = a.startsWith('+'), n = hold ? a.slice(1) : a, D = padHooks.dock;
     if (n === 'promptA' || n === 'promptB') { if (down) { D?.press?.(n === 'promptA' ? 0 : 1); rumble(0.15, 0, 40); } return; }
     if (n === 'promptC') { if (down) { D?.press?.(2); rumble(0.15, 0, 40); } return; } // [pad-parity] the 3rd prompt (WEIGH ANCHOR, CHANGE SKIN…) had no pad button
+    if (n === 'questLog') { if (down) { D?.questLog?.(); rumble(0.1, 0, 30); } return; }
     if (n === 'zipTurn') { if (down) { D?.zipTurn?.(); rumble(0.2, 0, 50); } return; }
     if (n === 'goAshore') { if (down) { D?.goAshore?.(); rumble(0.15, 0, 40); } return; }
     if (n === 'enterHull') { if (down) { D?.enterHull?.(); rumble(0.15, 0, 40); } return; } // Cross / A
@@ -302,7 +305,10 @@ export function initGamepad(opts = {}) {
     const root = topLayer() || document.getElementById('title') || document.body; let list = null; // the focus list only when it is needed (big shop grids: elementFromPoint per card)
     const L = () => { if (!list) { list = focusables(root); if (!list.length && root !== document.body) list = focusables(document.body); } return list; };
     if (!ring || !ring.isConnected || !root.contains(ring) || ring.disabled || !shown(ring)) setRing(startFocus(L()));
-    const dir = [['up', s.b[BTN.UP] || s.ly < -PAD.dig], ['down', s.b[BTN.DOWN] || s.ly > PAD.dig], ['left', s.b[BTN.LEFT] || s.lx < -PAD.dig], ['right', s.b[BTN.RIGHT] || s.lx > PAD.dig]];
+    hintBar(root);
+    const wheel = root.id === 'emote-wheel', sk = wheel ? 0 : 1; // [pad-parity] the quick-chat wheel is picked by stick ANGLE, not by spatial steps
+    if (wheel && Math.hypot(s.lx, s.ly) > 0.6) { const opts = [...root.querySelectorAll('.ew-opt')], n = opts.length; if (n) { const a = Math.atan2(s.ly, s.lx) + Math.PI / 2, i = ((Math.round(a / (2 * Math.PI) * n) % n) + n) % n; if (opts[i]) setRing(opts[i]); } }
+    const dir = [['up', s.b[BTN.UP] || (sk && s.ly < -PAD.dig)], ['down', s.b[BTN.DOWN] || (sk && s.ly > PAD.dig)], ['left', s.b[BTN.LEFT] || (sk && s.lx < -PAD.dig)], ['right', s.b[BTN.RIGHT] || (sk && s.lx > PAD.dig)]];
     for (const [d, on] of dir) if (rep('nav-' + d, on, now)) {
       if (ring?.tagName === 'INPUT' && ring.type === 'range' && (d === 'left' || d === 'right')) { nudgeRange(ring, d === 'left' ? -1 : 1); continue; }
       const cur = ring && L().includes(ring) ? ring : null; if (!cur) { setRing(startFocus(L())); continue; }
@@ -314,8 +320,25 @@ export function initGamepad(opts = {}) {
     const pr = (b) => s.b[b] && !p.b[b];
     if (pr(BTN.A)) { activate(ring); rumble(0.12, 0, 30); }
     if (pr(BTN.B) || pr(BTN.START)) { if (ring?.tagName === 'INPUT' && document.activeElement === ring && ring.type !== 'range') ring.blur(); tap('Escape'); closeFallback(root); }
-    if (pr(BTN.LB)) tabStep(root, -1); if (pr(BTN.RB)) tabStep(root, 1);
+    if (root.id === 'casino-ui') { // [pad-parity] casino: X = the table's main button (DEAL / SPIN / ROLL / PULL), LB / RB = bet chip down / up
+      if (pr(BTN.X)) { const b = root.querySelector('.cas-btn.primary:not(:disabled):not([hidden])') || root.querySelector('.cas-felt .cas-btn:not(:disabled):not([hidden])'); if (b) { activate(b); rumble(0.12, 0, 30); } }
+      const chips = [...root.querySelectorAll('.cas-chip')].filter(shown); if (chips.length && (pr(BTN.LB) || pr(BTN.RB))) { const cur = Math.max(0, chips.findIndex(c => c.classList.contains('on'))), n = chips[clamp(cur + (pr(BTN.RB) ? 1 : -1), 0, chips.length - 1)]; if (n) activate(n); }
+    } else {
+      if (pr(BTN.Y) && ring?.classList?.contains('hs-slot')) { ring.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })); rumble(0.12, 0, 30); } // [pad-parity] cottage / ship storage: Y = move the whole stack (double-tap)
+      if (pr(BTN.LB)) tabStep(root, -1); if (pr(BTN.RB)) tabStep(root, 1);
+    }
   }
+  // [pad-parity] one hint bar at the bottom while a pad drives a menu: the buttons that work on THIS screen
+  let hintEl = null, hintTxt = '';
+  function hintBar(root) {
+    if (!hintEl) { hintEl = document.createElement('div'); hintEl.id = 'pad-hint'; document.body.appendChild(hintEl); }
+    const g = padGlyph; let t = `${g('A')} SELECT · ${g('B')} BACK`;
+    if (root?.id === 'casino-ui') t += ` · ${g('X')} DEAL / SPIN · ${g('LB')} ${g('RB')} BET`;
+    else if (root?.id === 'emote-wheel') t = `STICK PICK · ${g('A')} SEND · ${g('B')} CLOSE`;
+    else { if (root?.querySelectorAll?.('[role=tab]').length > 1) t += ` · ${g('LB')} ${g('RB')} TABS`; if (root?.id === 'hs-panel') t += ` · ${g('Y')} MOVE ALL`; }
+    if (t !== hintTxt) { hintTxt = t; hintEl.textContent = t; } hintEl.classList.add('on');
+  }
+  const hintOff = () => { hintEl?.classList.remove('on'); }
   // B on a menu that ignores Esc: its own ✕ / CLOSE / BACK button
   function closeFallback(root) { setTimeout(() => { if (topLayer() !== root || !shown(root)) return; // [v350 t1840u] cancel move / confirm BACK / give-picker ✕ before closing the layer under it
     const x = root.querySelector('[data-a="cancelmove"], [data-ok="no"], [data-b="back"], .gp-x, [data-x], .faq-x, .iv-x, [aria-label^="Close"], .ew-back, .ok, #pvp-menu-close, #btn-resume, .close, [data-c="no"], [data-a="x"], [data-a="close"], .hs-x, .ds-close, .po-no'); if (x && shown(x)) { activate(x); return; }
@@ -372,7 +395,7 @@ export function initGamepad(opts = {}) {
     // which mode: re-read the page every 120 ms (getComputedStyle / rects), at once on any button change
     let m = lastMode; if (!m || lastPadT === now || now - modeT > 120) { m = mode(); modeT = now; }
     if (m !== lastMode) { if (lastMode && lastMode !== 'ui') leaveGame(); if (m !== 'ui') { clearFocusRing(); if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur(); } lastMode = m; }
-    if (m === 'ui') uiFrame(s, p, now); else gameFrame(m, s, p, dt, now);
+    if (m === 'ui') uiFrame(s, p, now); else { hintOff(); gameFrame(m, s, p, dt, now); }
     prev = s;
   }
   tick.n = 0; recount();
@@ -384,7 +407,8 @@ export function initGamepad(opts = {}) {
 }
 
 const CSS = `
-html.pfp-pad .pad-focus{outline:3px solid #ffcd77 !important;outline-offset:3px !important;box-shadow:0 0 0 6px rgba(22,22,22,.8),0 0 18px 4px rgba(255,205,119,.75) !important;position:relative;z-index:1}
+html.pfp-pad .pad-focus{outline:3px solid #ffcd77 !important;outline-offset:3px !important;box-shadow:0 0 0 6px rgba(22,22,22,.8),0 0 18px 4px rgba(255,205,119,.75) !important}html.pfp-pad .pad-focus:not([data-padpos]){position:relative;z-index:1}
+#pad-hint{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:100003;display:none;pointer-events:none;padding:6px 14px;border-radius:999px;background:rgba(14,10,6,.92);border:2px solid #ffcd77;color:#ffe9b8;font:700 15px system-ui,sans-serif;letter-spacing:.03em;white-space:nowrap;max-width:96vw;overflow:hidden;text-overflow:ellipsis}html.pfp-pad #pad-hint.on{display:block}html.pfp-console #pad-hint{font-size:20px}
 html.pfp-pad #inv-panel .iv-slot.pad-focus,html.pfp-pad #inv-panel .iv-act button.pad-focus,html.pfp-pad #iv-pick .gp-row.pad-focus,html.pfp-pad #iv-pick-ok .gp-btns button.pad-focus{outline-offset:2px !important}
 html.pfp-pad canvas,html.pfp-pad.tps-on.tps-pc canvas{cursor:none}
 html.pfp-pad #dk-acts kbd{display:inline-block !important;min-width:1.1em;text-align:center;border-radius:50%}

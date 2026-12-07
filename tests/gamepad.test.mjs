@@ -62,7 +62,7 @@ test('the map: every mode has the standard layout BANKSY asked for', () => {
   assert.equal(MAP.foot[BTN.X], 'promptB|weapon', 'Square / X cycles weapons (BANKSY t1734u)');
   assert.equal(MAP.ui[BTN.A], 'click'); assert.equal(MAP.ui[BTN.B], 'back'); assert.equal(MAP.ui[BTN.LB], 'tabPrev'); assert.equal(MAP.ui[BTN.RB], 'tabNext');
   assert.equal(MAP.spec[BTN.LB], 'specPrev'); assert.equal(MAP.spec[BTN.RB], 'specNext');
-  const special = new Set(['promptA', 'promptB', 'ads', 'swap', 'camBehind', 'inventory', 'sprint', 'jump', 'invite', 'hideHud', 'weapon', 'enterHull', 'goAshore', 'leaveHullDoor', 'promptC', 'zipTurn']); // [t1734u] weapon → dock.cycleWeapon // [gold-hud] HOME → toggleHudHidden // [invite-discreet] VIEW → openInvites // [v349] Y → enterHull when moored/anchored // [v350 t1838u] Y → leaveHullDoor at cabin door
+  const special = new Set(['questLog', 'promptA', 'promptB', 'ads', 'swap', 'camBehind', 'inventory', 'sprint', 'jump', 'invite', 'hideHud', 'weapon', 'enterHull', 'goAshore', 'leaveHullDoor', 'promptC', 'zipTurn']); // [t1734u] weapon → dock.cycleWeapon // [gold-hud] HOME → toggleHudHidden // [invite-discreet] VIEW → openInvites // [v349] Y → enterHull when moored/anchored // [v350 t1838u] Y → leaveHullDoor at cabin door
   for (const m of ['sea', 'foot', 'spec']) for (const a of Object.values(MAP[m])) for (const n of a.split('|').map(x => x.replace(/^\+/, '')))
     assert.ok(special.has(n) || keyFor(n, binds), `${m}: ${n} sends nothing`);
 });
@@ -226,4 +226,14 @@ test('[pad-parity] source wiring: more overlays are focus layers, zipline hooks,
   assert.match(d, /zipTurn:/); assert.match(d, /riding: \(\) => !!zip\?\.riding/); assert.match(d, /pad: 'Y', fn: \(\) => zip\.reverse/);
   assert.ok(!/globalThis\.confirm\(/.test(src('js/inventory/ui.js')));
   assert.match(g, /const hy = steer \? 0\.22/);
+});
+
+test('[pad-parity2] quest log on LB, zipline V key (Q stays weapon), casino/storage/wheel pad extras, focus ring keeps absolute controls', () => {
+  assert.equal(MAP.foot[BTN.LB], 'team|questLog');
+  assert.equal(resolve(MAP.foot[BTN.LB], { area: false, quests: true }), 'questLog'); assert.equal(resolve(MAP.foot[BTN.LB], { area: true, quests: true }), 'team');
+  assert.equal(resolve(MAP.foot[BTN.LB], { area: false, quests: false }), null);
+  const g = src('js/gamepad.js'), d = src('js/dock/index.js'), z = src('js/dock/zipline.js'), sm = src('js/dock/storyMissions.js');
+  assert.match(g, /root\.id === 'casino-ui'/); assert.match(g, /dispatchEvent\(new MouseEvent\('dblclick'/); assert.match(g, /root\.id === 'emote-wheel'/); assert.match(g, /data-padpos/); assert.match(g, /id = 'pad-hint'/);
+  assert.match(d, /e\.code === 'KeyV' && onFoot && zip\?\.riding/); assert.match(d, /key: 'V', pad: 'Y'/); assert.match(d, /questLog: \(\) => story\?\.menu/);
+  assert.ok(!/W\.keys\.KeyQ/.test(z), 'Q no longer turns the zipline rider round'); assert.match(sm, /btn-quest-log/); assert.match(sm, /menu: \(\) => missionMenu\(\)/);
 });

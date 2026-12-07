@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v620'; // [v620] Chapter 2 BLACKWAKE'S PRIZES (at sea): 5 missions (sink 3 ships, scoop sea gold, rum cask to the sandbar lamp, sink the Commodore under a quest-only black flag, the wet chart), tips after 90 s, 1,000 Booty + shard each via isl_quest; ends on the jungle chart hook
+const VERSION = 'pfp-v621'; // [v621] Controller parity 2: pad hint bar on every menu, quest log on LB + pause QUESTS, casino X/LB/RB, storage Y = move all, quick-chat wheel by stick, zipline TURN BACK = V (Q stays weapon), focus ring no longer shifts absolute buttons
+// prev: const VERSION = 'pfp-v620'; // [v620] Chapter 2 BLACKWAKE'S PRIZES (at sea): 5 missions (sink 3 ships, scoop sea gold, rum cask to the sandbar lamp, sink the Commodore under a quest-only black flag, the wet chart), tips after 90 s, 1,000 Booty + shard each via isl_quest; ends on the jungle chart hook
 // prev: const VERSION = 'pfp-v619'; // [v619] Chapter 1 THE BURIED MANIFEST: 6 riddle-led story missions (no plain waypoints; map hint after 90 s), real 1,000 Booty server payout per mission (isl_quest, same reqId retry, no double pay), Pilly raiders with swords (lazy, LOW static), example quests removed, Ch2-4 coming soon
 // prev: const VERSION = 'pfp-v618'; // [v618] Controller parity: every overlay is pad-navigable + B closes it, X/A/Y prompts (3rd prompt on Y), zipline TURN BACK on Y (X stays weapon), in-page drop confirm, helm hysteresis + look curve
 // prev: const VERSION = 'pfp-v617'; // [v617] regular harbor AI rolls 25-75 Booty at L 0, scaled with the ship; HUD shows the range
