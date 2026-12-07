@@ -239,6 +239,7 @@ function applyHide(p) {
       if (LU && luchaHit(LU, rX, rY, rZ, t, BR[i])) { hid[i] = 1; continue; }
       if (SG && t === TINTS.indexOf('hair') && rY < SG && (p.female || Math.abs(rX) < 0.14) && SB[i] !== 1) { hid[i] = 1; continue; }   // [wrestler v2] hair-tinted pants detail (fly / sash folds) under the fitted singlet legs (never the braid)
       for (const r of rules) { if (r.lucha) continue;
+        if (r.v7Under) { if (!isCloth && !!p.female === !!r.female && rY > r.v7Under[0] && rY < r.v7Under[1] && Math.abs(rX) < 0.24 && t !== TINTS.indexOf('hair') && !(rZ < -0.1 && Math.abs(rX) < 0.07)) { hid[i] = 1; break; } continue; }   // [clothes v627] skin inside a closed garment band
         if (r.v7mUnder) { if (!isCloth && !p.female && rY > r.v7mUnder[0] && rY < r.v7mUnder[1] && Math.abs(rX) < 0.25 && t !== TINTS.indexOf('hair')) { hid[i] = 1; break; } continue; }   // [clothes v626] his skin inside the closed pants band
         if (r.v7fUnder) { if (!isCloth && p.female && v7fUnderHit(r, rX, rY, rZ, t, (UB ||= braidOf(o))[i])) { hid[i] = 1; break; } continue; }   // [v7f pants b2]
         if (r.boot5) { if (bootHides(r, rX, rY, p.female, p.items.legL, p.items.legR)) { hid[i] = 1; break; } continue; }   // [Raul items redo] both legs under the boots (not a peg leg: PEG5 owns that one)
@@ -465,6 +466,10 @@ async function build(p, def, opts) {
     if (def.pants && !F.hide) bandFollowsSkin(it.obj, body, PANTS_BAND);
     return it;
   }
+  // [clothes v627] her wrestling singlet is one closed leotard from the leg cuffs to the hips: her thighs / shorts inside that band poked
+  // out the front of the legs in stride. Body inside it hidden (4 cm above the cuffs to the hip line), as for the refit pants.
+  if (p.female && p.v7 && def.id === 'cloth_singlet' && p.v5 && def.v5) { const it = await buildV5(p, def, opts, low, body, skel, names), P = it.obj.geometry.attributes.position; let y0 = 1e9; for (let i = 0; i < P.count; i++) y0 = Math.min(y0, P.getY(i));
+    it.v5hide = [...(it.v5hide || def.v5hide || []), { v7Under: [y0 + 0.04, V7F_SINGLET_TOP], female: 1 }]; return it; }
   if (p.v5 && def.v5) return buildV5(p, def, opts, low, body, skel, names);
   const gltf = await loadPirateGLB(url);
   if (def.attach) {  // parrot: own rig + clip, rides a pirate bone (bind space -> bone space via that bone's inverse bind matrix)
@@ -804,9 +809,9 @@ export async function petMesh(id, female, low) {
 // [clothes v626] pants sash: every pants GLB carries the red hip sash tails as accent-tinted (_tint 3) triangles; drop them from the index
 // and the red sash wrap painted round the waist / hips is repainted in the pants' own fabric (luminance kept), and unbaked black
 // texel holes (her v7f refits: ~9% black, read as holes on the hips) are filled from their nearest painted neighbours. Per texture, cached.
-const _pantsTex = new WeakMap();
-function cleanPantsTex(map) {
-  if (!map?.image || typeof document === 'undefined') return map; if (_pantsTex.has(map)) return _pantsTex.get(map);
+const _pantsTex = new WeakMap(), _holeTex = new WeakMap();
+function cleanPantsTex(map, sash = true) {
+  if (!map?.image || typeof document === 'undefined') return map; const key = sash ? _pantsTex : _holeTex; if (key.has(map)) return key.get(map);
   const im = map.image, w = im.width, h = im.height, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0); const id = cx.getImageData(0, 0, w, h), D = id.data, N = w * h;
   const isRed = (k) => { const r = D[k], g = D[k + 1], b = D[k + 2]; return r > 85 && g < r * 0.5 && b < r * 0.55; };
@@ -814,12 +819,14 @@ function cleanPantsTex(map) {
   // fabric reference: median of the non-red / non-gold / non-black texels
   const R = [], G = [], B = []; for (let i = 0; i < N; i += 7) { const k = i * 4; if (isRed(k) || isGold(k) || Math.max(D[k], D[k + 1], D[k + 2]) < 20) continue; R.push(D[k]); G.push(D[k + 1]); B.push(D[k + 2]); }
   const med = (a) => { a.sort((x, y) => x - y); return a[a.length >> 1] || 90; }, fr = med(R), fg = med(G), fb = med(B), fl = Math.max(1, 0.299 * fr + 0.587 * fg + 0.114 * fb);
+  if (sash) {
   // sash mask = red texels, grown 5 px over the sash's own highlights / dark edges (white or dark-red texels next to it)
   const sm = new Uint8Array(N); for (let i = 0; i < N; i++) if (isRed(i * 4)) sm[i] = 1;
   const sashy = (k) => { const r = D[k], g = D[k + 1], b = D[k + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); return (r > 45 && g < r * 0.7 && b < r * 0.7) || (mx > 160 && mx - mn < 60) || mx < 40; };
   for (let it = 0; it < 5; it++) { const add = []; for (let i = 0; i < N; i++) { if (sm[i] || !sashy(i * 4)) continue; const x = i % w; if ((x > 0 && sm[i - 1]) || (x < w - 1 && sm[i + 1]) || (i >= w && sm[i - w]) || (i + w < N && sm[i + w])) add.push(i); } for (const i of add) sm[i] = 1; }
   for (let i = 0; i < N; i++) { if (!sm[i]) continue; const k = i * 4, l = (0.299 * D[k] + 0.587 * D[k + 1] + 0.114 * D[k + 2]) / 255, s = 0.78 + Math.min(0.3, l * 0.45);
     D[k] = Math.min(255, fr * s); D[k + 1] = Math.min(255, fg * s); D[k + 2] = Math.min(255, fb * s); }
+  }
   // black holes: breadth-first fill from painted neighbours
   const hole = new Uint8Array(N); let q = [];
   for (let i = 0; i < N; i++) { const k = i * 4; if (Math.max(D[k], D[k + 1], D[k + 2]) < 12) hole[i] = 1; }
@@ -828,7 +835,7 @@ function cleanPantsTex(map) {
       for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) { if (j < 0 || !hole[j]) continue; hole[j] = 0; D[j * 4] = D[i * 4]; D[j * 4 + 1] = D[i * 4 + 1]; D[j * 4 + 2] = D[i * 4 + 2]; nq.push(j); } } q = nq; }
   cx.putImageData(id, 0, 0); const t = new THREE.CanvasTexture(cv);
   for (const k of ['flipY', 'colorSpace', 'wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'channel']) if (k in map) t[k] = map[k];
-  t.needsUpdate = true; _pantsTex.set(map, t); return t;
+  t.needsUpdate = true; key.set(map, t); return t;
 }
 // Red sash flaps that sit ON the pants (their texture is sash red and other pants cloth lies within FLAP_D under or over them) go too;
 // red that IS the pants surface (nothing behind it) stays and only gets repainted. Bind space, cached per source geometry.
@@ -879,6 +886,42 @@ function dropPantsSash(geo, g0, map) {
   if (o.length !== I.count) geo.setIndex(new THREE.BufferAttribute(geo.attributes.position.count > 65535 ? new Uint32Array(o) : new Uint16Array(o), 1));
 }
 export const V7M_HOOK_SHIFT = 0.03;
+export const V7F_SINGLET_TOP = 0.60;
+// [clothes v627] BANKSY "the jacket looks sloppy" / "make sure no holes": her long coat skirts rode the hips while her thighs swung, so the
+// seat + thighs poked out the back of the coat in stride / jump. Below the hip joint the skirt blends toward the thigh bones (own side
+// mostly, like the cape hem), keeping the authored weights above it. Bind space, per source geometry.
+export const SKIRT_FOLLOW = { top: 0.05, bottom: 0.18, max: 0.95, own: 0.92, side: 0.05 };
+const _skirtW = new WeakMap();
+// clearance push: garment verts below yMax that sit inside / within CLEAR of the body (along the garment normal) move out to CLEAR;
+// only the trunk + legs (|x| < 0.24 bind), never arms / hands. Bind space; per-pirate copy of the positions.
+export const CLEAR = { gap: 0.03, yMax: 0.66, reach: 0.07 };
+function clearBody(geo, body, C = CLEAR) {
+  const P = geo.attributes.position.clone(), N = geo.attributes.normal, B = body.geometry.userData.basePos || body.geometry.attributes.position; if (!N) return 0;
+  const cs = C.reach, grid = new Map(), K = (x, y, z) => x + ',' + y + ',' + z;
+  for (let i = 0; i < B.count; i++) { const x = B.getX(i), y = B.getY(i); if (Math.abs(x) > 0.24 || y > C.yMax + cs) continue; const k = K(Math.floor(x / cs), Math.floor(y / cs), Math.floor(B.getZ(i) / cs)); let L = grid.get(k); if (!L) grid.set(k, L = []); L.push(i); }
+  let moved = 0;
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (y > C.yMax) continue; let nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i); const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+    // outward = away from the body axis (single-layer cloth normals can face either way)
+    if (nx * x + nz * z < 0) { nx = -nx; ny = -ny; nz = -nz; }
+    let need = 0; const gx = Math.floor(x / cs), gy = Math.floor(y / cs), gz = Math.floor(z / cs);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) { const L = grid.get(K(gx + dx, gy + dy, gz + dz)); if (!L) continue;
+      for (const j of L) { const bx = B.getX(j) - x, by = B.getY(j) - y, bz = B.getZ(j) - z, along = bx * nx + by * ny + bz * nz, lat2 = bx * bx + by * by + bz * bz - along * along; if (lat2 > 0.018 * 0.018) continue; need = Math.max(need, along + C.gap); } }
+    if (need > 0) { P.setXYZ(i, x + nx * need, y + ny * need, z + nz * need); moved++; } }
+  if (moved) { geo.setAttribute('position', P); geo.computeBoundingSphere(); } return moved;
+}
+function skirtFollowLegs(g0, geo, skel, names, F = SKIRT_FOLLOW) {
+  const ix = (n) => names.findIndex((b) => b.replace(/[^A-Za-z0-9]/g, '').toLowerCase() === n), iL = ix('thighl'), iR = ix('thighr');
+  if (iL < 0 || iR < 0 || !geo.attributes.skinIndex) return; let W = _skirtW.get(g0);
+  if (!W) { const BL = new THREE.Matrix4().copy(skel.boneInverses[iL]).invert().elements, hy = BL[13], sx = Math.sign(BL[12]) || 1, P = g0.attributes.position, J = geo.attributes.skinIndex, S = geo.attributes.skinWeight, n = P.count;
+    const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, acc = new Map();
+    for (let i = 0; i < n; i++) { const w = F.max * ss(hy + F.top, hy - F.bottom, P.getY(i)), l = ss(-F.side, F.side, P.getX(i) * sx), wl = w * (l * F.own + (1 - l) * (1 - F.own)), wr = w - wl; acc.clear();
+      for (let k = 0; k < 4; k++) { const x = S.getComponent(i, k) * (1 - w); if (x > 0) acc.set(J.getComponent(i, k), (acc.get(J.getComponent(i, k)) || 0) + x); }
+      if (wl > 0) acc.set(iL, (acc.get(iL) || 0) + wl); if (wr > 0) acc.set(iR, (acc.get(iR) || 0) + wr);
+      const top = [...acc].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((s, e) => s + e[1], 0) || 1;
+      for (let k = 0; k < 4; k++) { si[i * 4 + k] = top[k] ? top[k][0] : 0; sw[i * 4 + k] = top[k] ? top[k][1] / sum : 0; } }
+    W = { si, sw }; _skirtW.set(g0, W); }
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(W.si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(W.sw, 4));
+}
 // [clothes v626] his waistband rode the hips while the skin above it rode the spine, so the back of the waist poked out over the band
 // when he arched (jump / swim). The top PANTS_BAND of the pants takes the skin weights of the nearest body vertex (ramped in), so band and skin bend together.
 export const PANTS_BAND = 0.07;
@@ -905,13 +948,16 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   const { geo: g0, mat } = await v5Geometry(url, names);
   const dy = typeof def.v5dy === 'object' ? def.v5dy[base] || 0 : def.v5dy || 0;   // [v144] per body (the female helmet sits 1.5 cm higher)
   const geo = g0.clone(); if (def.crownFit || dy) geo.setAttribute('position', geo.attributes.position.clone());
-  if (def.slot === 'cape' && !def.authoredCapeSkin) capeFollowLegs(g0, geo, skel, names); // fitted capes carry shoulder-safe authored weights   // [Raul shop2 fixes] the hem rides the thighs (walk / run / swim / emotes: no legs through it)
+  if (def.slot === 'cape' && !def.authoredCapeSkin) capeFollowLegs(g0, geo, skel, names);
+  if (p.female && p.v7 && def.slot === 'outfit' && (def.longCoat || def.id === 'cloth_coat')) skirtFollowLegs(g0, geo, skel, names);   // [clothes v627] her coat skirts follow the thighs
+  if (p.female && p.v7 && def.slot === 'outfit' && (def.longCoat || def.id === 'cloth_coat')) clearBody(geo, body);   // [clothes v627] and clear her hips / seat // fitted capes carry shoulder-safe authored weights   // [Raul shop2 fixes] the hem rides the thighs (walk / run / swim / emotes: no legs through it)
   if (def.keyed) keyColors(geo, opts.colors, low); else if (opts.colors && !def.base) retint(geo, opts.colors);
   if (def.pants) dropPantsSash(geo, g0, mat?.map);   // [clothes v626] BANKSY t2825u "all the pants don't need that red ribbon": the hip sash tails (accent-tinted) go
   if (def.paint && p.lod === 'lo') paintLo(geo);
   const bt = def.backTint || 'shirt', hex = def.v5cloth ? opts.colors?.[bt] ?? def.tint?.[bt] : null;   // [Raul coats v5] coats: the inside in the coat colour   // [Raul clothes v5] single-layer cloth: both sides drawn, the inside in the cloth colour (shaded)
   const m = new THREE.SkinnedMesh(geo, def.v5cloth && !def.base ? clothMat(itemMaterial(mat || {}, low, true), hex, low, def.cream) : def.keyed && def.cream ? clothMat(itemMaterial(mat || {}, low, true), opts.colors?.[1] || '#c8302c', low, def.cream) : itemMaterial(mat || {}, low, (def.slot !== 'outfit' || !!def.v5cloth) && !/^(hook|peg)_/.test(def.id) && !def.single)); m.name = 'item_' + def.id; m.frustumCulled = false;   // [Timothy] hooks + pegs single-sided: their black ink outline shell drew over the whole item when double-sided (black hook / peg)
-  if (def.pants && m.material.map) { m.material = m.material.clone(); m.material.map = cleanPantsTex(m.material.map); }   // [clothes v626] no red sash, no black texel holes
+  if (def.pants && m.material.map) { m.material = m.material.clone(); m.material.map = cleanPantsTex(m.material.map); }
+  else if (p.female && p.v7 && def.slot === 'outfit' && !def.keyed && !def.recolor && def.id !== 'cloth_tshirt' && m.material.map) { m.material = m.material.clone(); m.material.map = cleanPantsTex(m.material.map, false); }   // [clothes v627] her tops: unbaked black texel holes filled   // [clothes v626] no red sash, no black texel holes
   recolorItem(m, def, opts.colors);
   if (def.glow && !low) glowMat(m.material);   // [Raul pegs 2]
   if (PET_IDLE[def.id] || def.slot === 'cape') { itemLayer(m, g0, def); p.addPost?.('items', itemsPost, 2); }   // [Raul shop2 fixes] pet idle + the cape's swim lift

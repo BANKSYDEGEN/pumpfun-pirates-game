@@ -13,7 +13,7 @@ for(const slot of ['hook','leg']) for(const d of catalog.filter(x=>x.name.starts
 window.V7QA={catalog,modes:['idle','walk','run','jump','swim','steer','cannon',...Object.keys(EMOTE_POSES).map(x=>'emote:'+x)],items:ITEMS.map(x=>({name:x.id,slot:x.slot})),async load(list,lod='hi',female=false){
  for(const c of cells) { c.p.root.removeFromParent(); c.p.mixer.stopAllAction(); } cells=[];document.querySelector('#labels').innerHTML='';
  for(const d of list){const scene=new THREE.Scene();scene.background=new THREE.Color('#2a3a4a');scene.add(new THREE.HemisphereLight('#dfefff','#4a3a2a',1.6));const light=new THREE.DirectionalLight('#fff1dc',2.2);light.position.set(3,6,4);scene.add(light);
-  const p=await PirateGLB.create({lod,female});if(d.crew)p.forCrew=true;if(!p.v7)throw Error('V7 did not load');p.root.scale.setScalar(1.25);scene.add(p.root);await applyGear(p,d.gear||{});if(d.item)await equip(p,d.item);
+  const p=await PirateGLB.create(d.crewBody?{lod:"lo",female,bodyURL:"assets/pirates/pirate_"+(female?"female":"male")+"_v7_crew.glb",maleClipURL:"assets/pirates/pirate_male_v7_crew.glb"}:{lod,female});if(d.crew||d.crewBody)p.forCrew=true;if(!p.v7)throw Error('V7 did not load');p.root.scale.setScalar(1.25);scene.add(p.root);await applyGear(p,d.gear||{});if(d.item)await equip(p,d.item);
   cells.push({p,scene,name:d.name});const l=document.createElement('div');l.textContent=d.name;document.querySelector('#labels').append(l);
  }
  await new Promise(r=>setTimeout(r,150));return cells.map(c=>({name:c.name,v7:c.p.v7,items:Object.keys(c.p.items||{}),bones:c.p.atlasMeshes[0].skeleton.bones.map(b=>b.name)}));
@@ -39,7 +39,7 @@ function bodyCls(o,cover){const g=o.geometry,P=g.attributes.position,N=g.attribu
    const mn=a.clone().min(b).min(cc),mx=a.clone().max(b).max(cc);for(let x=Math.floor(mn.x/cs);x<=Math.floor(mx.x/cs);x++)for(let y=Math.floor(mn.y/cs);y<=Math.floor(mx.y/cs);y++)for(let z=Math.floor(mn.z/cs);z<=Math.floor(mx.z/cs);z++){const k=K(x,y,z);let L=grid.get(k);if(!L)grid.set(k,L=[]);L.push(id);}}}
  const o0=new THREE.Vector3(),d=new THREE.Vector3(),ray=new THREE.Ray(),hit=new THREE.Vector3(),J=g.attributes.skinIndex,W=g.attributes.skinWeight,bn=o.skeleton.bones.map(b=>b.name);let nc=0;
  for(let i=0;i<n;i++){let b=0,w=-1;for(let k=0;k<4;k++){const x=W.getComponent(i,k);if(x>w){w=x;b=J.getComponent(i,k);}}let cov=false;
-  if(!/head|braid/i.test(bn[b])&&N){o0.fromBufferAttribute(P,i);d.fromBufferAttribute(N,i).normalize();ray.set(o0,d);const seen=new Set();
+  if(!/head|braid|tails/i.test(bn[b])&&N){o0.fromBufferAttribute(P,i);d.fromBufferAttribute(N,i).normalize();ray.set(o0,d);const seen=new Set();
    for(let s=0;s<=1&&!cov;s+=.5){const q=o0.clone().addScaledVector(d,s*REACH);const gx=Math.floor(q.x/cs),gy=Math.floor(q.y/cs),gz=Math.floor(q.z/cs);
     for(let dx=-1;dx<=1&&!cov;dx++)for(let dy=-1;dy<=1&&!cov;dy++)for(let dz=-1;dz<=1&&!cov;dz++){const L=grid.get(K(gx+dx,gy+dy,gz+dz));if(!L)continue;for(const id of L){if(seen.has(id))continue;seen.add(id);const [a,bb,cc]=tris[id];if(ray.intersectTriangle(a,bb,cc,false,hit)&&hit.distanceTo(o0)<REACH){cov=true;break;}}}}}
   if(cov)nc++;c.set(cov?[1,0,1]:[0,1,0],i*3);}
