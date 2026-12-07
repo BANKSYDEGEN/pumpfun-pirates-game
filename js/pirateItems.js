@@ -470,6 +470,7 @@ async function build(p, def, opts) {
   // [v7f gear] BANKSY t436u "Fix all v7 girl clothes and accessories": her own refits (js/v7fFitData.js) + her cut heights for the body hide;
   // her v5 pants keep their mesh but dye up to their top (V7F_PANTS_DYE_Y). Female V7 only.
   if (p.female && p.v7 && V7F_FITS[def.id]) { const F = V7F_FITS[def.id];
+    if (F.authoredCapeSkin) def = { ...def, authoredCapeSkin: true };   // [clothes capes] her capes refit from his V7 capes keep his authored cape skin
     const it = await buildV5(p, {...def, v5:{female:{hi:F.hi,lo:F.lo}}, ...(def.pants ? {dyeY:V7F_PANTS_DYE_Y} : {}), crownFit:false, noFlatten:true, v5dy:0}, opts, low, body, skel, names);
     // [clothes v628] her tank: the side of her chest poked out under a raised arm (jump / cannon); torso inside the closed band hides
     if (def.id === 'cloth_tank') tankBand(it, V7F_TANK.top, 1);

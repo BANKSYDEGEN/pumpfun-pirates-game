@@ -19,6 +19,9 @@ export const V7F_FITS = {
   // [v7f gear b3] BANKSY t442u / t445u: her tank refit on her torso (tools/v7f_gear/fit.py cloth, seam copies welded, shells smoothed
   // together, BUST band clearance; tools/v7f_gear/b3/README.md). Only the tank passed review; the other tops stay on the raw v5 files.
   cloth_tank: F('cloth_tank'),
+  // [clothes capes] BANKSY "cape looks sloppy": her capes were the raw v5 files warped at runtime (collar 5-8 cm off her shoulders, gold cord
+  // floating in front of her bust). Now his V7 capes refit onto her (tools/v7f_gear/fit_boots_from_male.py seg mode, BONEK knots), his authored cape skin kept
+  ...Object.fromEntries(['cape_captain', 'cape_royal', 'cape_tattered'].map((id) => [id, { ...F(id), authoredCapeSkin: true }])),
   ...Object.fromEntries(Object.entries(BOOT_CUT_F).map(([id, y]) => [id, { ...F(id), hide: [{ boot5: 1, y: r4(v7fY(y)), female: 1 }] }])),
   // [v7f hooks b10] BANKSY t449u / t450u hooks first: the raw v5-female hook cuff sat 3 cm low / 4 cm forward of her forearm, so after
   // the runtime hand hide her ragged wrist stub showed below / behind the cuff. RIGID re-seat only (one translation per file onto her

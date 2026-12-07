@@ -1,4 +1,4 @@
-# [clothes boots] her footwear rebuilt from his textured V7 boots (fit.py with the V7 male body as source + BOOTTOP rim map). Inputs decoded with clothes-holes-work/boots/dec.mjs.
+# [clothes boots + capes] her footwear / capes rebuilt from his textured V7 items (fit.py with the V7 male body as source; BOOTTOP rim map, BONEK torso knots).
 # V7 female refit of v5-female gear: bone-segment transfer (length + radial girth ratio per ray), clearance push, body reweight.
 import bpy,sys,json,numpy as np
 sys.path.insert(0,'/workspace/v7f-gear-work');from glb_io import GLB
@@ -90,6 +90,9 @@ def knots(B):
   h=B['heads'];return np.array([0.0,h['shin.L'][1],h['thigh.L'][1],0,0,0,1.397])
 K5=np.array([0.0,.224,.42,.54,.69,.84,1.397]);K7=np.array([0.0,.304,.534,.60,.72,.85,1.397])
 K5[1]=B5['heads']['shin.L'][1];K5[2]=B5['heads']['thigh.L'][1];K7[1]=B7['heads']['shin.L'][1];K7[2]=B7['heads']['thigh.L'][1]
+if int(__import__('os').environ.get('BONEK','0')):   # [clothes capes] his V7 -> her V7: knots from both rigs' own joints
+  bk=lambda B:np.array([0.0,B['heads']['shin.L'][1],B['heads']['thigh.L'][1],B['heads']['spine'][1],B['heads']['upperarm.L'][1],B['heads']['head'][1],max(B['P'][:,1].max(),B['heads']['head'][1]+0.05)])
+  K5=bk(B5);K7=bk(B7);print('KNOTS',K5.round(3),K7.round(3))
 BOOTTOP=float(__import__('os').environ.get('BOOTTOP','0'));BOOTANK=float(__import__('os').environ.get('BOOTANK','0.08'))
 def ymap(y):
   if BOOTTOP:   # [clothes boots] his V7 boot onto her leg: foot keeps its height, ankle -> his top maps linearly to ankle -> her rim
@@ -103,6 +106,7 @@ NY=int(__import__('os').environ.get('NY','70'))
 def sgroup(P,crotch,neck):
   g=np.where(P[:,1]>neck,'head',np.where(P[:,1]>crotch,'torso',np.where(P[:,0]>0,'legL','legR')));return g
 CR5=B5['heads']['thigh.L'][1]-0.045;CR7=B7['heads']['thigh.L'][1]-0.045;NK5=0.86;NK7=0.865
+if int(__import__('os').environ.get('BONEK','0')): NK5=B5['heads']['head'][1]-0.01;NK7=B7['heads']['head'][1]-0.01
 def vprof(B,grp):
   names=np.array(B['names']);dom=names[B['J'][np.arange(len(B['J'])),B['W'].argmax(1)]]
   cr,nk=(CR5,NK5) if B is B5 else (CR7,NK7)

@@ -39,7 +39,7 @@ function bodyCls(o,cover){const g=o.geometry,P=g.attributes.position,N=g.attribu
    const mn=a.clone().min(b).min(cc),mx=a.clone().max(b).max(cc);for(let x=Math.floor(mn.x/cs);x<=Math.floor(mx.x/cs);x++)for(let y=Math.floor(mn.y/cs);y<=Math.floor(mx.y/cs);y++)for(let z=Math.floor(mn.z/cs);z<=Math.floor(mx.z/cs);z++){const k=K(x,y,z);let L=grid.get(k);if(!L)grid.set(k,L=[]);L.push(id);}}}
  const o0=new THREE.Vector3(),d=new THREE.Vector3(),ray=new THREE.Ray(),hit=new THREE.Vector3(),J=g.attributes.skinIndex,W=g.attributes.skinWeight,bn=o.skeleton.bones.map(b=>b.name);let nc=0;
  for(let i=0;i<n;i++){let b=0,w=-1;for(let k=0;k<4;k++){const x=W.getComponent(i,k);if(x>w){w=x;b=J.getComponent(i,k);}}let cov=false;
-  if(!/head|braid|tails/i.test(bn[b])&&N){o0.fromBufferAttribute(P,i);d.fromBufferAttribute(N,i).normalize();ray.set(o0,d);const seen=new Set();
+  const TT=g.attributes._tint,isHair=window.NOHAIR&&TT&&Math.round(TT.getX(i))===window.NOHAIR;if(!isHair&&!/head|braid|tails/i.test(bn[b])&&N){o0.fromBufferAttribute(P,i);d.fromBufferAttribute(N,i).normalize();ray.set(o0,d);const seen=new Set();
    for(let s=0;s<=1&&!cov;s+=.5){const q=o0.clone().addScaledVector(d,s*REACH);const gx=Math.floor(q.x/cs),gy=Math.floor(q.y/cs),gz=Math.floor(q.z/cs);
     for(let dx=-1;dx<=1&&!cov;dx++)for(let dy=-1;dy<=1&&!cov;dy++)for(let dz=-1;dz<=1&&!cov;dz++){const L=grid.get(K(gx+dx,gy+dy,gz+dz));if(!L)continue;for(const id of L){if(seen.has(id))continue;seen.add(id);const [a,bb,cc]=tris[id];if(ray.intersectTriangle(a,bb,cc,false,hit)&&hit.distanceTo(o0)<REACH){cov=true;break;}}}}}
   if(cov)nc++;c.set(cov?[1,0,1]:[0,1,0],i*3);}
