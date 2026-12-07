@@ -115,3 +115,13 @@ test('mini-games: lazy, pay nothing, skippable after 3 fails, pad + touch + keys
   assert.match(S, /import\('\.\/miniGames\.js'\)/); assert.ok(!/^import .*miniGames/m.test(S), 'lazy only');
   const SW = read('sw.js'); assert.ok(!/miniGames/.test(SW.split('\n').filter(l => !l.startsWith('//') && !/VERSION/.test(l)).join('\n')), 'not precached');
 });
+test('chapter 6 pays off chapter 4 choices (key + ally, both values) and ends on a Ch7 coming-soon hook', () => {
+  const c6 = CHAPTERS.find(c => c.id === 'ch6'), whens = c6.missions.flatMap(m => m.steps.map(s => s.when).filter(Boolean));
+  for (const w of ['key=blade', 'key=dice', 'ally=redcoat', 'ally=alone']) assert.ok(whens.includes(w), w);
+  const c4 = CHAPTERS.find(c => c.id === 'ch4'), flags = c4.missions.flatMap(m => m.steps.filter(s => s.type === 'choice').map(s => s.flag)); assert.deepEqual(flags.sort(), ['ally', 'key']);
+  const f = c6.missions.at(-1).steps.find(s => s.type === 'fight'); assert.equal(f.waves.length, 3); assert.ok(f.boss?.hp > 200);
+  assert.ok(CHAPTERS.find(c => c.id === 'ch7')?.soon); assert.match(c6.end.banner, /CHAPTER 7/);
+  const games = CHAPTERS.filter(c => !c.soon && c.n >= 3).map(c => c.missions.flatMap(m => m.steps.filter(s => s.type === 'game').map(s => s.game)));
+  for (const g of games) assert.ok(g.length >= 1, 'mini-games in every new chapter');
+  assert.ok(!JSON.stringify(CHAPTERS).match(/"(reward|grant|item_id)"/), 'no item grants in data');
+});

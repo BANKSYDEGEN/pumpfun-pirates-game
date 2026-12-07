@@ -117,7 +117,7 @@ export function playMiniGame(kind, o = {}) {
   const dir = ['rope', 'hotcold'].includes(kind) ? ['l', 'u', 'd', 'r'] : kind === 'dice' ? ['u', 'd'] : ['lockpick', 'cannon', 'reel'].includes(kind) ? [] : ['l', 'r'];
   const GL = { l: '◀', r: '▶', u: '▲', d: '▼' };
   el.innerHTML = `<div class="mg"><div class="mg-k">${o.kicker || 'MINI-GAME'}</div><div class="mg-t">${o.title || G.title}</div><div class="mg-h">${G.help}</div><canvas width="640" height="360"></canvas>
-    <div class="mg-s"></div><div class="mg-r">${dir.map(k => `<div class="mg-b" data-k="${k}">${GL[k]}</div>`).join('')}${kind === 'dice' ? '' : '<div class="mg-b a" data-k="a">A</div>'}<div class="mg-b q" data-k="b">B · QUIT</div><div class="mg-b sk" data-k="skip" hidden>SKIP</div></div></div>`;
+    <div class="mg-s"></div><div class="mg-r">${dir.map(k => `<div class="mg-b" data-k="${k}">${GL[k]}</div>`).join('')}${['dice', 'canoe'].includes(kind) ? '' : '<div class="mg-b a" data-k="a">A</div>'}<div class="mg-b q" data-k="b">B · QUIT</div><div class="mg-b sk" data-k="skip" hidden>SKIP</div></div></div>`;
   document.body.appendChild(el); document.documentElement.classList.add('mg-on');
   const cv = el.querySelector('canvas'), g = cv.getContext('2d'), sEl = el.querySelector('.mg-s'), skip = el.querySelector('[data-k=skip]');
   let game = makeGame(kind, o), fails = 0, edge = {}, held = false, last = performance.now(), raf = 0, pad = {}, wait = 0, done = null;
