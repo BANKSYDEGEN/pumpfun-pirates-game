@@ -156,12 +156,10 @@ test('aim: assisted broadsides land on moving ships at every own speed (was fall
   assert.ok(rate('fix', 22, hard) > rate('live', 22, hard) + 0.2);
 });
 
-test('aim: main.js uses the intercept for the player + homing onto the meeting point; AI path unchanged', () => {
+test('aim: [v651] main.js uses the original same-arc volley for every ship (intercept kept as a library fn only)', () => {
   const m = R('js/main.js');
-  assert.match(m, /BA\.playerIntercept\(p, dir, playerHome\.T, vel0, \{ delay: i \* gap, fan, aimY: playerHome\.y \}\)/);
-  assert.match(m, /aimY = isPlayer \? BA\.centerMassY\(target\) : BA\.hullAimY\(target\)/);
-  assert.match(m, /home = \{ x: g\.mx, z: g\.mz, until: BA\.AIM\.homeT, rate: BA\.AIM\.homeRate, ft: 0 \}/); // v568 homing kept, onto the meeting point
-  assert.match(m, /BA\.fireLine\(dir, shooter\.x, shooter\.z, aimPt\.x - vel0\.x \* tf, aimPt\.z - vel0\.z \* tf, BA\.AIM\.aiMaxDev\)/);
+  assert.match(m, /BA\.origVolley\(shooter\.x, shooter\.z, gunY, dir, aimPt\.x - vel0\.x \* tf, aimPt\.z - vel0\.z \* tf, aimY, H\)/);
+  assert.ok(!/BA\.playerIntercept\(/.test(m));
   assert.ok(BA.ASSIST.maxDev <= BA.AIM.cone, 'never steers wider than the lock cone');
 });
 

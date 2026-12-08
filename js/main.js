@@ -519,44 +519,28 @@ function fire(shooter, side, target = null, accuracy = 1) {
     }
     target = best;
   }
-  // Player: restored heat-seek (pre-v347 lock+full lead) with SOFT look — launch clamped near broadside,
-  // then smooth limited-rate home onto the predicted point. AI: keep v347 parallel fireLine (no mid-air home).
-  let line = null, aimY = 2, playerHome = null;
+  // [v651] t2896u: the ORIGINAL Storm Hunt targeting for every ship (player, AI, PvP, Storm Hunt): full lead on the locked target,
+  // ONE volley velocity solved from the ship centre (BA.origVolley), the same arc out of every current muzzle. No homing, no intercept solve, no per-gun spread or jitter.
+  let vol = null, aimY = 2;
   if (target) {
     const lp = BA.leadPoint(shooter.x, shooter.z, target, isPlayer ? BA.AIM.lead : BA.AIM.aiLead);
     aimPt = new THREE.Vector3(lp.x, 0, lp.z);
     const err = (1 - accuracy) * 14;
     aimPt.x += rnd(-err, err); aimPt.z += rnd(-err, err);
-    // [cannon-snake t2436u]: player aims at HULL (deck/waterline), never masts/sails. Shore footY kept via hullAimY.
-    // [ship-fixes t2746u] the player now aims at the target's CENTRE MASS (deck height, BA.centerMassY), solved per gun below
-    aimY = isPlayer ? BA.centerMassY(target) : BA.hullAimY(target);
-    if (isPlayer) {
-      playerHome = { x: aimPt.x, z: aimPt.z, y: aimY, T: target }; // the target itself: each gun solves its own intercept
-    } else {
-      // [v348] AI: ship way on the ball + aim pulled back by that drift; parallel fireLine
-      const tf = Math.hypot(aimPt.x - shooter.x, aimPt.z - shooter.z) / H;
-      line = BA.fireLine(dir, shooter.x, shooter.z, aimPt.x - vel0.x * tf, aimPt.z - vel0.z * tf, BA.AIM.aiMaxDev);
-      if (line.d < 4) line = null;
-    }
+    aimY = BA.hullAimY(target); // hull / deck height (never sails); shore targets: footY + 0.6
   }
   const gap = Math.min(0.07, 0.5 / Math.max(1, muzzles.length)); // [v95] ripple fire: up to 12 guns a side still fire within ~0.5 s
   shooter.mesh?.updateMatrixWorld(true); // [v348] t1827u: a keydown between frames reads the barrels where they are NOW
+  const ps = muzzles.map(m => { const p = new THREE.Vector3(); m.getWorldPosition(p); return p; });
+  const gunY = ps.length ? ps.reduce((a, p) => a + p.y, 0) / ps.length : 2;
+  // [v348] the ball keeps the ship's own forward way (leaves straight out of the moving barrel); the aim is pulled back by that drift
+  if (aimPt) { const tf = Math.hypot(aimPt.x - shooter.x, aimPt.z - shooter.z) / H;
+    const g = BA.origVolley(shooter.x, shooter.z, gunY, dir, aimPt.x - vel0.x * tf, aimPt.z - vel0.z * tf, aimY, H);
+    if (g) { vol = { x: g.x + vel0.x, y: g.y, z: g.z + vel0.z }; range = g.d; } }
+  if (!vol) vol = BA.plainVolley(dir, vel0, range, H);
   muzzles.forEach((m, i) => {
-    const p = new THREE.Vector3(); m.getWorldPosition(p);
-    let v = null, home = null;
-    if (isPlayer && playerHome) {
-      // [ship-fixes t2746u] exact intercept per gun: your ship's way + the target's way + the ripple delay, onto its centre mass, spread
-      // a little along ITS keel. The returned velocity already carries vel0 (that was the miss: vel0 was added on top of the aim).
-      // Natural gravity arc + the v568 in-air homing (BANKSY 10:50 AM "keep the homing"), steering onto the SOLVED meeting point (g.mx/mz):
-      // a ball already flying at it is not bent; a wide (clamped) one or a muzzle that turned in the ripple delay curves in.
-      const fan = (i - (muzzles.length - 1) / 2) * Math.min(1.2, 8.4 / Math.max(1, muzzles.length - 1));
-      const g = BA.playerIntercept(p, dir, playerHome.T, vel0, { delay: i * gap, fan, aimY: playerHome.y });
-      if (g) { v = new THREE.Vector3(g.x, g.y, g.z); range = Math.hypot(g.mx - shooter.x, g.mz - shooter.z); home = { x: g.mx, z: g.mz, until: BA.AIM.homeT, rate: BA.AIM.homeRate, ft: 0 }; }
-    } else if (line) {
-      const g = BA.gunVelocity(p, shooter.x, shooter.z, line, aimY, H);
-      v = new THREE.Vector3(g.x + vel0.x, g.y, g.z + vel0.z); range = line.d;
-    }
-    if (!v) { const t = range / H; v = dir.clone().multiplyScalar(H).add(vel0); v.y = 0.5 * 20 * t + rnd(-0.6, 0.6); v.x += rnd(-1, 1); v.z += rnd(-1, 1); }
+    const p = ps[i];
+    const v = new THREE.Vector3(vol.x, vol.y, vol.z), home = null; // same arc for every gun
     // [v95] the ball is LAUNCHED from its muzzle when its turn in the ripple comes (updateBalls, after this frame's ship moves):
     // spawning it here left delayed balls hanging where the gun WAS (up to ~8 m behind a ship at full speed) and a frame stale
     const mesh = getBall(); mesh.position.copy(p); mesh.visible = false;

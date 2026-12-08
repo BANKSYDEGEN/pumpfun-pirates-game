@@ -28,7 +28,7 @@ const { gunList } = await import('../js/upgrades.js');
 test('t1827u: fire() adds vel0 to aimed broadsides, pulls lead back by vel0*tf, refreshes matrices', () => {
   const m = R('js/main.js');
   assert.match(m, /aimPt\.x - vel0\.x \* tf/);
-  assert.match(m, /g\.x \+ vel0\.x, g\.y, g\.z \+ vel0\.z/);
+  assert.match(m, /g\.x \+ vel0\.x, y: g\.y, z: g\.z \+ vel0\.z/); // [v651] one volley vector
   assert.match(m, /shooter\.mesh\?\.updateMatrixWorld\(true\)/);
   assert.match(m, /b\.owner\.mesh\.updateMatrixWorld\(true\); m\.getWorldPosition\(_mp\)/);
   assert.match(m, /camera\.far = 9000|PerspectiveCamera\(55, innerWidth \/ innerHeight, 0\.5, 9000\)/);

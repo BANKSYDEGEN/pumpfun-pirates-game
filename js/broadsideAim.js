@@ -267,3 +267,24 @@ export function simulateHit({
   }
   return { hit: false, flight: t, samples, reason: 'timeout' };
 }
+
+// [v651] BANKSY t2896u "go back to the very first ship targeting we had that storm hunt uses" + "should all be on same arc".
+// The ORIGINAL Storm Hunt prototype aim (a7115e6f): lock the nearest ship within ~43° (cone 0.75) of the broadside and in range,
+// lead it by its full speed over the flight time, and fire straight at that point (no in-flight homing, no intercept solve).
+// If the aim is more than ~66° off the gunports (along < 0.4·H) the plain broadside fires. ONE velocity for the whole volley,
+// solved from the ship centre: every ball flies the same arc (same speed, heading and elevation), parallel, spaced only by where
+// each muzzle sits on the current ship model. No per-gun fan, jitter or speed differences.
+export const ORIG = Object.freeze({ cone: 0.75, minAlong: 0.4 });
+export function origVolley(sx, sz, gunY, dir, ax, az, aimY = 2, H = AIM.H, G = AIM.G) {
+  const tx = ax - sx, tz = az - sz, d = Math.hypot(tx, tz);
+  if (d < 4) return null;
+  const t = Math.max(0.3, d / H);
+  const v = { x: tx / t, y: (aimY - gunY) / t + 0.5 * G * t, z: tz / t, t, d };
+  if (v.x * dir.x + v.z * dir.z < H * ORIG.minAlong) return null;
+  return v;
+}
+// Plain broadside (no lock): the same single arc for every gun, straight out of the gunports at range r, the ship's way included.
+export function plainVolley(dir, vel0, range, H = AIM.H, G = AIM.G) {
+  const t = Math.max(0.3, range / H);
+  return { x: dir.x * H + (vel0?.x || 0), y: 0.5 * G * t, z: dir.z * H + (vel0?.z || 0), t };
+}

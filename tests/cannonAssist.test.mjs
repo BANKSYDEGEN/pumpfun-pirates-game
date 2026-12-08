@@ -51,7 +51,7 @@ test('forwardVel is forward-only (no yaw-rate sideways inherit)', () => {
   assert.match(m, /BA\.forwardVel\(shooter\.yaw, shooter\.speed\)/);
   assert.match(m, /Do NOT add yaw-rate/);
   assert.match(m, /steerHoriz/);
-  assert.match(m, /playerHome/);
+  assert.match(m, /origVolley/); // [v651]
 });
 
 test('hullAimY sits on hull/deck — never sail/spyglass height', () => {
@@ -76,9 +76,9 @@ test('main.js + pvp.js ball hits use hull/deck band (not len*0.9 sails)', () => 
 
 test('AI still uses fireLine + aiMaxDev (no player heat-seek on AI)', () => {
   const m = R('js/main.js');
-  assert.match(m, /BA\.AIM\.aiMaxDev/);
-  assert.match(m, /BA\.fireLine\(/);
-  assert.match(m, /isPlayer && playerHome/);
+  // [v651] every ship (player + AI) uses the original same-arc volley now
+  assert.match(m, /BA\.origVolley\(/);
+  assert.match(m, /BA\.plainVolley\(/);
 });
 
 test('hit-rate: abeam + snaking — heat vs v567; impacts stay in hull/deck band', () => {
