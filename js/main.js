@@ -762,13 +762,29 @@ const G = 20;
 // [v95] place a ball at its muzzle's CURRENT world position (ship already moved / floated this frame). Aimed shots keep their aim
 // point (velocity corrected for the gun's move since the trigger); unaimed ones keep their launch velocity. Muzzle flash here too.
 const _mp = new THREE.Vector3();
+// [v652] launch guard: outside the owner's hull on the fired side + outward horizontal velocity (see launchBall)
+function clearOfOwnHull(b) {
+  const o = b.owner, p = b.mesh.position; if (!o || !Number.isFinite(o.x)) return;
+  const dir = sideDir(o, b.side || 'port');
+  const u = o.mesh?.userData || {}; // userData.beam already includes the ship scale
+  const halfBeam = (Number.isFinite(u.beam) ? u.beam : 6) / 2;
+  const out = (p.x - o.x) * dir.x + (p.z - o.z) * dir.z, need = halfBeam + 0.9;
+  if (out < need) { p.x += dir.x * (need - out); p.z += dir.z * (need - out); }
+  const hs = Math.hypot(b.v.x, b.v.z), vo = b.v.x * dir.x + b.v.z * dir.z;
+  if (!Number.isFinite(hs) || hs < 1) { b.v.x = dir.x * 42; b.v.z = dir.z * 42; }
+  else if (vo < hs * 0.25) { const sp = Math.max(hs, 30); b.v.x = dir.x * sp; b.v.z = dir.z * sp; }
+}
 function launchBall(b) {
   let m = b.muzzle; b.muzzle = null;
-  const live = (o) => { while (o.parent) o = o.parent; return o === scene; };
+  const live = (o) => { if (!o) return false; while (o.parent) o = o.parent; return o === scene; };
   if (!live(m) && b.owner?.mesh) { const L = gunList(b.owner, b.side || 'port'); if (L.length) m = L[(b.gi | 0) % L.length]; } // ship rebuilt (skin / upgrade) mid-ripple: use the new barrel
   // [v348] t1827u: the LIVE barrel tip: this frame's moveShip / floatShip / remote interpolation already ran (updateBalls is after them),
   // and the ship's world matrix is refreshed before the read (three.js only does that at render time otherwise)
-  if (m.parent && b.owner?.mesh?.parent) { b.owner.mesh.updateMatrixWorld(true); m.getWorldPosition(_mp); b.mesh.position.copy(_mp); }
+  if (m?.parent && b.owner?.mesh?.parent) { b.owner.mesh.updateMatrixWorld(true); m.getWorldPosition(_mp); b.mesh.position.copy(_mp); }
+  // [v652] t2896u screenshot: balls hanging on the deck / rails / by the crew. Put the ball just OUTSIDE the hull on the fired side
+  // (at least the hull half-beam + 0.9 m out from the centreline, never inboard of its barrel tip) and make sure its horizontal
+  // velocity leaves that side (a stale / inward velocity is turned straight out of the gunports, same speed + elevation).
+  clearOfOwnHull(b);
   b.mesh.visible = true; b.spawnAt = b.mesh.position.clone();
   // [cannon-snake]: live muzzle tip for spawn; velocity was set at fire() (forward-only ship way, no yaw-rate inject).
   // Player heat-seek curves via steerHoriz in updateBalls (true path = drawn). No b.ex / b.tp dual-path fake.
@@ -812,7 +828,7 @@ function updateBalls(dt) {
       sfx.impact?.({ dmg: 12, maxHp: 100, kill: false, onPlayer: false, armor: 0, v: clamp(1 - p.distanceTo(camera.position) / 160, 0.05, 0.7) }); done = true; if (game.mode === 'pvp') pvp.shoreImpact?.(b, p); } }
     if (!done && p.y < wh) { fx.splash(p); ocean.addSplash(p.x, p.z, 2.8, game.t); // [aaa water] lingering foam
       sfx.splash(clamp(1 - p.distanceTo(player.mesh.position) / 150, 0.05, 0.8)); done = true; if (game.mode === 'pvp' && dock?.onFoot) pvp.shoreImpact?.(b, p); } // [v347] a splash at the waterline still catches a pirate wading
-    if (done || b.life <= 0) { freeBall(b.mesh); balls.splice(i, 1); }
+    if (done || !(b.life > 0) || !Number.isFinite(p.x + p.y + p.z)) { freeBall(b.mesh); balls.splice(i, 1); } // [v652] + NaN / expired cleanup
   }
 }
 
