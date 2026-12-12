@@ -8,7 +8,7 @@
 // ?livewheel=0 = none (the table is the plain printed one + the pop-up).
 import * as THREE from 'three';
 import { CASINO_TABLES, CASINO_WING_TABLES } from './casinoData.js';
-import { WHEEL, colorOf, covers, anchorOf, clock, spotLabel, layoutTotal, PLAYER_COLORS, MINE_COLOR, CHIP_COLORS, denomSplit, stackChips, CW, CH, LX0, LZ0, PADM, PW, PH, FELT_TOP, WHEEL_X, PANEL_CX, PANEL_CZ, toLocal, fromLocal } from '../casino/liveRoulette.js';
+import { feltChips, betsOfRound, payOf, WHEEL, colorOf, covers, anchorOf, clock, spotLabel, layoutTotal, PLAYER_COLORS, MINE_COLOR, CHIP_COLORS, denomSplit, stackChips, CW, CH, LX0, LZ0, PADM, PW, PH, FELT_TOP, WHEEL_X, PANEL_CX, PANEL_CZ, toLocal, fromLocal } from '../casino/liveRoulette.js';
 import * as L from '../casino/liveStore.js';
 
 export { CW, CH, LX0, LZ0, PADM, PW, PH, FELT_TOP, WHEEL_X, PANEL_CX, PANEL_CZ, toLocal, fromLocal };
@@ -20,13 +20,19 @@ export const getLiveTable = (id) => { if (!id || LIVE_TABLES.length < 2) return 
 
 // ---- the printed felt (cell units -> canvas px) ----
 function frame(W, H) { return { X: (fx) => (PADM + (fx + 1) * CW) / PW * W, Y: (fy) => (PADM + fy * CH) / PH * H }; }
+// [v658] a label sized to its cell: the largest font (up to maxPx) whose text fits the box with padding on every side
+export function fitFont(g, txt, w, h, maxPx, pad = 0.14) {
+  const base = 100; g.font = '700 ' + base + 'px Georgia'; const tw = Math.max(1e-3, g.measureText(String(txt)).width);
+  const byW = (w * (1 - 2 * pad)) / tw * base, byH = h * (1 - 2 * pad) / 0.74;   // Georgia caps are about 0.7 em tall
+  return Math.max(4, Math.min(maxPx, byW, byH));
+}
 export function paintFelt(g, W, H) {
   const { X, Y } = frame(W, H), fs = H * 0.115;
   g.fillStyle = '#0f5a2e'; g.fillRect(0, 0, W, H); g.lineJoin = 'round';
   g.strokeStyle = '#d9b45a'; g.lineWidth = H * 0.012; g.strokeRect(H * 0.012, H * 0.012, W - H * 0.024, H - H * 0.024);
   g.lineWidth = Math.max(1, H * 0.005); g.strokeStyle = '#e8d9a8'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const box = (x0, y0, x1, y1, fill, txt, f) => { g.fillStyle = fill; g.fillRect(X(x0), Y(y0), X(x1) - X(x0), Y(y1) - Y(y0)); g.strokeRect(X(x0), Y(y0), X(x1) - X(x0), Y(y1) - Y(y0));
-    if (txt) { g.fillStyle = '#fff'; g.font = '700 ' + (f || fs) + 'px Georgia'; g.fillText(txt, (X(x0) + X(x1)) / 2, (Y(y0) + Y(y1)) / 2 + 1); } };
+    if (txt) { const px = fitFont(g, txt, X(x1) - X(x0), Y(y1) - Y(y0), (f || fs) * 1.35); g.fillStyle = '#fff'; g.font = '700 ' + px.toFixed(2) + 'px Georgia'; g.fillText(txt, (X(x0) + X(x1)) / 2, (Y(y0) + Y(y1)) / 2); } };   // [v658] labels fitted to their box
   box(-1, 0, 0, 3, '#1f8a3b', '0');
   for (let c = 0; c < 12; c++) for (let r = 0; r < 3; r++) { const n = 3 * c + 3 - r; box(c, r, c + 1, r + 1, colorOf(n) === 'red' ? '#a3121c' : '#141418', String(n)); }
   for (let k = 1; k <= 3; k++) box(12, 3 - k, 13, 4 - k, '#0f5a2e', '2:1', fs * 0.62);
@@ -92,12 +98,13 @@ export function addLiveWheel(K, parent) {
     const ballAxis = new THREE.Vector3(); const T = { main: isMain, pl, group, felt, sign, holder, view: false, setView(on) { T.view = !!on; sign.visible = !on; } };
     const POS = (n) => (n === 0 ? [-0.5, 1.5] : [Math.floor((n - 1) / 3) + 0.5, 2.5 - ((n - 1) % 3)]);
     const m4 = new THREE.Matrix4(), col = new THREE.Color(), v = new THREE.Vector3(), QI = new THREE.Quaternion();
-    let lastVer = -1, lastRound = -1, lastOver = '', lastSign = '', lastT = 0;
+    let lastVer = -1, lastRound = -1, lastOver = '', lastSign = '', lastT = 0, lastFelt = '';
+    const DEALER_X = 0.62, DEALER_Z = -0.02;   // the dealer's side: the wheel end of the table
     const hexCol = (h) => col.set(h);
     function rebuild(c) {
       const S0 = L.S, rows = new Map();   // spot -> Map(player key -> { color, amt })
       const put = (spot, key, color, amt) => { const e = rows.get(spot) || new Map(); const o = e.get(key); if (o) o.amt += amt; else e.set(key, { color, amt }); rows.set(spot, e); };
-      const bets = S0.round === c.round ? S0.bets : [];
+      const FC = feltChips(c, S0, L.ballSettled()), bets = betsOfRound(S0, FC.round);   // [v658] the round's chips stay on the felt until after the winner; cached if the server stopped listing them
       const mine = new Map(); for (const b of bets) { if (b.me) for (const [s, a] of b.bets || []) mine.set(s, (mine.get(s) || 0) + a); }
       for (const [s, a] of (S0.placed.get(c.round) || [])) mine.set(s, Math.max(mine.get(s) || 0, a));
       for (const [s, a] of S0.pending) mine.set(s, (mine.get(s) || 0) + a);
@@ -110,17 +117,19 @@ export function addLiveWheel(K, parent) {
           let den = null, ordered = false;
           if (key === 'me') { const d = [...(myD.get(spot) || []), ...(S0.pendingD.get(spot) || [])]; if (d.length && d.reduce((x, y) => x + y, 0) === e.amt) { den = d; ordered = true; } }
           if (!den) den = denomSplit(e.amt);
-          const stack = stackChips(den, 12, ordered);
+          const stack = stackChips(den, 12, ordered), lose = FC.sweep > 0 && FC.number != null && payOf(spot, e.amt, FC.number) === 0;
           // several players on one spot: stacks side by side, offset along the cell's long side
           const k = arr.length, sc = k > 1 ? 0.8 : 1, x = bx, z = bz + (i - (k - 1) / 2) * (k > 1 ? 0.076 : 0);   // side by side along the cell's long side, a bit smaller
-          if (nr < rings.instanceMatrix.count) { m4.compose(new THREE.Vector3(x, FELT_TOP + 0.0052, z), QI, new THREE.Vector3(sc, 1, sc)); rings.setMatrixAt(nr, m4); rings.setColorAt(nr, hexCol(e.color)); nr++; }
-          stack.forEach((dnm, j) => { if (n >= MAXC) return; m4.compose(new THREE.Vector3(x, FELT_TOP + 0.0055 + CT / 2 + j * (CT + 0.0008), z), QI, new THREE.Vector3(sc, 1, sc)); chips.setMatrixAt(n, m4); chips.setColorAt(n, hexCol(CHIP_COLORS[dnm] || '#6b7b8c')); n++; });
+          if (lose && FC.sweep >= 1) return;   // swept off
+          const dxs = lose ? FC.sweep * (DEALER_X - x) : 0, dzs = lose ? FC.sweep * (DEALER_Z - z) : 0, vs = lose ? 1 - FC.sweep * 0.85 : 1;   // losers slide toward the dealer (+x, the wheel end) and shrink away
+          if (nr < rings.instanceMatrix.count) { m4.compose(new THREE.Vector3(x + dxs, FELT_TOP + 0.0052, z + dzs), QI, new THREE.Vector3(sc * vs, 1, sc * vs)); rings.setMatrixAt(nr, m4); rings.setColorAt(nr, hexCol(e.color)); nr++; }
+          stack.forEach((dnm, j) => { if (n >= MAXC) return; m4.compose(new THREE.Vector3(x + dxs, FELT_TOP + 0.0055 + CT / 2 + j * (CT + 0.0008), z + dzs), QI, new THREE.Vector3(sc * vs, 1, sc * vs)); chips.setMatrixAt(n, m4); chips.setColorAt(n, hexCol(CHIP_COLORS[dnm] || '#6b7b8c')); n++; });
         }); }
       chips.count = n; chips.instanceMatrix.needsUpdate = true; if (chips.instanceColor) chips.instanceColor.needsUpdate = true;
       rings.count = nr; rings.instanceMatrix.needsUpdate = true; if (rings.instanceColor) rings.instanceColor.needsUpdate = true;
     }
     function signText(c) {
-      const S0 = L.S, n = S0.fetchedRound === c.round ? S0.number : null;
+      const S0 = L.S, n = L.ballSettled() && S0.fetchedRound === c.round ? S0.number : null;   // [v658] the sign shows the number only after the ball settles
       if (L.isOff()) return ['ROULETTE OPENS SOON', '#ffd76a'];
       if (c.phase === 'bets') return ['PLACE YOUR BETS  ' + Math.ceil(c.left / 1000), '#ffd76a'];
       if (c.phase === 'rolling') return ['NO MORE BETS', '#ff8a7a'];
@@ -128,7 +137,7 @@ export function addLiveWheel(K, parent) {
       return ['SPINNING', '#ffd76a'];
     }
     function paintSign(c) {
-      const [t, tc] = signText(c), S0 = L.S, hist = (S0.history || []).slice(S0.fetchedRound === c.round && c.phase === 'rolling' ? 1 : 0).slice(0, 10);
+      const [t, tc] = signText(c), S0 = L.S, hist = (S0.history || []).slice(S0.fetchedRound === c.round && c.phase !== 'bets' && !L.ballSettled() ? 1 : 0).slice(0, 10);
       const names = []; const seen = new Set(); for (const b of (S0.round === c.round ? S0.bets : [])) { const k = b.me ? 'me' : b.k; if (seen.has(k)) continue; seen.add(k); names.push([b.me ? 'YOU' : b.n, b.me ? MINE_COLOR : PLAYER_COLORS[b.k % PLAYER_COLORS.length]]); }
       const key = t + '|' + hist.join(',') + '|' + names.map(x => x[0]).join(','); if (key === lastSign) return; lastSign = key;
       sg.clearRect(0, 0, 512, 200); sg.fillStyle = 'rgba(14,5,2,.82)'; sg.strokeStyle = '#d9b45a'; sg.lineWidth = 5; sg.beginPath(); sg.roundRect ? sg.roundRect(4, 4, 504, 192, 22) : sg.rect(4, 4, 504, 192); sg.fill(); sg.stroke();
@@ -146,9 +155,10 @@ export function addLiveWheel(K, parent) {
         if (dd > 1e-6 && dd < 0.2 && ballAxis) { ballAxis.set(dz / dd, 0, -dx / dd); ball.rotateOnWorldAxis(ballAxis, dd / 0.02); }   // [v657] it rolls: turned by the distance it travelled
         ball.position.set(bx, P.h ?? 0.025, bz);   // [v655] radius + height from the round clock (track, spiral, pocket hops)
       }
-      const S0 = L.S, win = S0.fetchedRound === c.round && S0.number != null && (c.phase === 'dolly' || c.phase === 'reward') ? S0.number : null;
+      const S0 = L.S, win = S0.fetchedRound === c.round && S0.number != null && c.phase !== 'bets' && L.ballSettled() ? S0.number : null;   // [v658]
       dolly.visible = win != null; if (win != null) { const [fx, fy] = POS(win), [lx, lz] = toLocal(fx, fy); dolly.position.set(lx, FELT_TOP + 0.0045, lz + 0.03); }
-      if (S0.ver !== lastVer || c.round !== lastRound) { lastVer = S0.ver; lastRound = c.round; rebuild(c); }
+      const FC0 = feltChips(c, S0, L.ballSettled()), fk = FC0.round + '|' + FC0.sweep.toFixed(3) + '|' + FC0.number;
+      if (S0.ver !== lastVer || c.round !== lastRound || fk !== lastFelt) { lastVer = S0.ver; lastRound = c.round; lastFelt = fk; rebuild(c); }   // [v658] also when the phase / sweep moves
       const ok = (S0.hover || '') + '|' + (win ?? ''); if (ok !== lastOver) { lastOver = ok; paintOver(overG, overC.width, overC.height, { hover: S0.hover, win }); overT.needsUpdate = true; }
       if (!T.view) paintSign(c);
     };

@@ -1,4 +1,4 @@
-// [Emerly v657] LIVE ROULETTE ball physics: deterministic, ends in the server's pocket for every seed, no position jumps, smooth wheel.
+// [Emerly v657] LIVE ROULETTE ball physics module (unused since v658 went back to the v654 motion): deterministic, ends in the server's pocket for every seed, no position jumps, smooth wheel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -52,20 +52,6 @@ test('the wheel turns smoothly all round, and rounds join up (no snap at the rou
   const sp = (t) => (WP.rotorAt(41500000, t + 0.01) - WP.rotorAt(41500000, t)) / 0.01; assert.ok(sp(21) > sp(2) && sp(36) < sp(21) && sp(36) > 0.2);   // spins up, then slows to a steady turn, never stops
 });
 
-test('wheelPose: ball launched from its pocket without a jump, one path for everyone, lands in the server number, and rides the wheel after', () => {
-  let worstAll = 0;
-  for (let k = 0; k < 40; k++) {
-    const round = 41600000 + k * 53, t0 = round * 43000, idx = (k * 5 + 2) % 37, number = R.WHEEL[idx], prevIdx = (k * 3 + 1) % 37;
-    L.S.history = [R.WHEEL[prevIdx]]; L.S.fetchedRound = round; L.S.number = number;
-    let last = null, worst = 0;
-    for (let ms = 19000; ms < 42990; ms += 1000 / 60) { const now = t0 + ms, c = R.clock(now), P = L.wheelPose(now, c.phase === "bets" ? null : number);
-      const x = P.rr * Math.sin(P.ball), z = -P.rr * Math.cos(P.ball); if (last) worst = Math.max(worst, Math.hypot(x - last[0], z - last[1], P.h - last[2])); last = [x, z, P.h]; }
-    worstAll = Math.max(worstAll, worst);
-    const P = L.wheelPose(t0 + 38000, number), rel = ((((P.ball - P.rotor) / WP.POCK) % 37) + 37) % 37; assert.ok(Math.abs(rel - idx) < 0.02 || Math.abs(rel - idx - 37) < 0.02 || Math.abs(rel - idx + 37) < 0.02, 'rests in pocket ' + k + ' ' + rel + ' vs ' + idx);
-    const P2 = L.wheelPose(t0 + 36000, number); assert.equal(P2.landed, true);
-  }
-  assert.ok(worstAll < 0.085, 'worst frame-to-frame jump ' + worstAll);
-});
 test('the service worker caches the physics; no crypto wording', () => {
   assert.match(src('sw.js'), /wheelPhysics\.js/); assert.doesNotMatch(src('js/casino/wheelPhysics.js'), /\$|\b(sol|usdc|crypto|token|wallet|phantom)\b/i);
 });

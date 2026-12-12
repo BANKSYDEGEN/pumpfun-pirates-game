@@ -125,3 +125,20 @@ export function stackChips(denoms, maxV = 12, keepOrder = false) {
   if (list.length <= maxV) return list;   // largest at the bottom
   return list.slice(0, maxV);
 }
+
+// [v658] BANKSY t2929u "Keep bet chips on table till after winner": which round's chips the felt shows, and how far the losers have been swept.
+// The chips of round R stay through NO MORE BETS, the roll and the dolly. In the reward phase the losing stacks slide off toward the dealer
+// (sweep 0 -> 1), the winning stacks stay; the next betting phase starts with a clean felt. If the server stops listing a round's bets after the
+// close, the last list it sent for that round (S.betCache) is used.
+export const SWEEP_MS = 1100;
+export function feltChips(c, S, settled = true) {
+  if (c.phase === 'bets') return { round: c.round, sweep: 0, number: null };
+  const number = settled && S.fetchedRound === c.round && S.number != null ? S.number : null;   // [v658] nothing is revealed before the ball settles
+  if (c.phase === 'reward' && number != null) { const t0 = BETS_MS + ROLL_MS + DOLLY_MS, u = Math.min(1, Math.max(0, (c.t - t0) / SWEEP_MS)); return { round: c.round, sweep: u * u * (3 - 2 * u), number }; }
+  return { round: c.round, sweep: 0, number };
+}
+export function betsOfRound(S, round) {
+  if (S.round === round && Array.isArray(S.bets) && S.bets.length) return S.bets;
+  const cached = S.betCache?.get(round); if (cached && cached.length) return cached;
+  return S.round === round && Array.isArray(S.bets) ? S.bets : [];
+}
