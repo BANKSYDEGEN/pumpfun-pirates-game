@@ -70,7 +70,8 @@ export function addLiveWheel(K, parent) {
       g.save(); g.rotate(i * A); g.fillStyle = '#fff'; g.font = 'bold 15px Georgia'; g.textAlign = 'center'; g.fillText(String(n), 0, -0.385 * S + 5); g.restore(); });
     const rotor = new THREE.Mesh((() => { const r = new THREE.RingGeometry(0.27, 0.43, low ? 40 : 64, 1); r.rotateX(-Math.PI / 2); return r; })(), new THREE.MeshBasicMaterial({ map: tex(rc), ...polyOff(3) })); rotor.name = 'live_roulette_rotor';
     const holder = new THREE.Group(); holder.name = 'live_roulette_wheel'; holder.position.set(WHEEL_X, 1.0075, 0); holder.add(rotor);
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); ball.name = 'live_roulette_ball'; ball.visible = false; holder.add(ball);
+    const ballC = cvs(64, 32), bg = ballC.getContext('2d'); bg.fillStyle = '#f4f1e8'; bg.fillRect(0, 0, 64, 32); bg.fillStyle = '#9a8f78'; bg.fillRect(0, 14, 64, 4); bg.fillRect(15, 0, 3, 32); bg.fillRect(47, 0, 3, 32);   // a faint seam so the roll is visible
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.02, low ? 10 : 14, low ? 8 : 10), new THREE.MeshBasicMaterial({ map: tex(ballC), color: 0xffffff })); ball.name = 'live_roulette_ball'; ball.visible = false; holder.add(ball);
     // [v655] chips: the decorative chips' size (radius 0.045, 0.016 thick), one chip per chip placed, coloured by denomination; a thin
     // player-coloured ring under each stack says whose it is. Two InstancedMeshes, rebuilt only when the bets change.
     const MAXC = low ? 900 : 1800, CR = 0.045, CT = 0.016, MAXST = 8;
@@ -88,7 +89,7 @@ export function addLiveWheel(K, parent) {
     const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, transparent: true, depthWrite: false, fog: false })); sign.name = 'live_roulette_sign'; sign.scale.set(1.75, 0.683, 1); sign.position.set(0, 1.98, 0.1);
     group.add(felt, over, holder, chips, rings, dolly, sign); (parent || K.lods[0]).add(group);
 
-    const T = { main: isMain, pl, group, felt, sign, holder, view: false, setView(on) { T.view = !!on; sign.visible = !on; } };
+    const ballAxis = new THREE.Vector3(); const T = { main: isMain, pl, group, felt, sign, holder, view: false, setView(on) { T.view = !!on; sign.visible = !on; } };
     const POS = (n) => (n === 0 ? [-0.5, 1.5] : [Math.floor((n - 1) / 3) + 0.5, 2.5 - ((n - 1) % 3)]);
     const m4 = new THREE.Matrix4(), col = new THREE.Color(), v = new THREE.Vector3(), QI = new THREE.Quaternion();
     let lastVer = -1, lastRound = -1, lastOver = '', lastSign = '', lastT = 0;
@@ -141,7 +142,9 @@ export function addLiveWheel(K, parent) {
       holder.getWorldPosition(v); if (T.view || v.distanceTo(cam.position) < 24) L.seen();
       const c = clock(L.serverNow()), P = L.wheelPose();
       rotor.rotation.y = -P.rotor;
-      if (P.ball == null) ball.visible = false; else { const rr = P.rr ?? 0.4; ball.visible = true; ball.position.set(rr * Math.sin(P.ball), P.h ?? 0.025, -rr * Math.cos(P.ball));   // [v655] radius + height from the round clock (track, spiral, pocket hops)
+      if (P.ball == null) ball.visible = false; else { const rr = P.rr ?? 0.4; ball.visible = true; const bx = rr * Math.sin(P.ball), bz = -rr * Math.cos(P.ball), dx = bx - ball.position.x, dz = bz - ball.position.z, dd = Math.hypot(dx, dz);
+        if (dd > 1e-6 && dd < 0.2 && ballAxis) { ballAxis.set(dz / dd, 0, -dx / dd); ball.rotateOnWorldAxis(ballAxis, dd / 0.02); }   // [v657] it rolls: turned by the distance it travelled
+        ball.position.set(bx, P.h ?? 0.025, bz);   // [v655] radius + height from the round clock (track, spiral, pocket hops)
       }
       const S0 = L.S, win = S0.fetchedRound === c.round && S0.number != null && (c.phase === 'dolly' || c.phase === 'reward') ? S0.number : null;
       dolly.visible = win != null; if (win != null) { const [fx, fy] = POS(win), [lx, lz] = toLocal(fx, fy); dolly.position.set(lx, FELT_TOP + 0.0045, lz + 0.03); }

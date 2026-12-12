@@ -51,59 +51,44 @@ function ensure() {
 }
 export function markOff() { if (!caller) { off = true; offAt = performance.now(); emit(); } }
 
-// [v655] the wheel's pose for the panel and the 3D table, all from the round clock (late joiners see the right moment) and the server's number.
-// Real-roulette motion: the wheel turns one way and keeps slowing; the ball runs the OTHER way, fast on the outer track, slows and spirals
-// inward, drops off the track, hops across 3-6 pockets (landing briefly in different numbers, seeded by the round so everyone sees the same),
-// then settles in the winning pocket and rides with the wheel. Returns rotor, ball (world angle), rr (radius, wheel units), h (height), landed.
+// [v657] the wheel's pose for the panel and the 3D table: a REAL simulated ball (js/casino/wheelPhysics.js), not keyframes.
+// The round number seeds the physics (track -> spiral -> cone -> diamonds -> damped hops across the frets -> rest); the server's number only
+// picks which of the pre-computable paths is shown (a tiny wheel-phase tweak found by trying), so the ball is never steered or teleported.
+// The path is sampled at 120 Hz once per round and everyone (late joiners too) reads it at the round clock. Wheel speed is smooth all round.
+import * as WP from './wheelPhysics.js';
 const TAU = Math.PI * 2, POCK = TAU / 37;
-export const R_TRACK = 0.52, R_POCK = 0.36, BALL_Y = 0.025;
-const T_SPIN = 5.2, T_SPIRAL = 7.6, T_DROP = 8.3, T_SETTLE = 13.4;   // seconds after betting closes (rolling lasts 15 s)
-const WR0 = 1.15, WK = 0.075, BR0 = 8.2, BD = 0.30;                    // wheel rad/s + decay; ball rad/s + slow-down
-const rotorAt = (tau) => BETS_MS * 0.00025 + (WR0 / WK) * (1 - Math.exp(-WK * Math.max(0, tau)));
-function rng(seed) { let x = (seed | 0) || 1; return () => { x = Math.imul(x ^ (x >>> 15), 1 | x); x ^= x + Math.imul(x ^ (x >>> 7), 61 | x); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
-const planCache = new Map();
-export function bouncePlan(round, idx) {
-  const key = round + ':' + idx; if (planCache.has(key)) return planCache.get(key);
-  const r = rng(Math.imul(round, 2654435761) ^ Math.imul(idx + 1, 40503));
-  const n = 3 + Math.floor(r() * 4);                                   // 3..6 bounces
-  const w = Array.from({ length: n }, () => 0.7 + r() * 0.6), sum = w.reduce((a, b) => a + b, 0);
-  const hops = []; let t = T_DROP, off = (r() < 0.5 ? -1 : 1) * (4 + Math.floor(r() * 5));   // first contact 4-8 pockets from the winner
-  for (let i = 0; i < n; i++) { const d = (T_SETTLE - T_DROP) * w[i] / sum; hops.push({ t0: t, t1: t + d, off, h: 0.022 + r() * 0.03, dwell: 0.12 + r() * 0.1 }); t += d;
-    off = i === n - 1 ? 0 : off + (off > 0 ? -1 : 1) * (1 + Math.floor(r() * 3)) * (r() < 0.8 ? 1 : -1);   // wander toward the winner, sometimes back
-    if (i < n - 1 && off === 0) off = r() < 0.5 ? 1 : -1; }
-  const plan = { n, hops }; if (planCache.size > 8) planCache.clear(); planCache.set(key, plan); return plan;
+export const R_TRACK = 0.52, R_POCK = 0.36, BALL_Y = 0.022;
+const PC = { round: -1, pre: null, prov: null, solver: null, final: null, idx: -1 };
+let lastIdx = 0;   // the pocket the ball rested in last (it is picked up from there at launch)
+const sm = (u) => { u = u < 0 ? 0 : u > 1 ? 1 : u; return u * u * (3 - 2 * u); };
+function pathFor(round, number, tau) {
+  if (PC.round !== round) { PC.round = round; PC.pre = WP.prefixOf(round); PC.prov = null; PC.solver = null; PC.final = null; PC.idx = -1; }
+  if (!PC.prov) PC.prov = WP.finish(PC.pre, round, 0, 0);
+  if (number != null) {
+    const idx = WHEEL.indexOf(number);
+    if (PC.idx !== idx) { PC.idx = idx; PC.final = null; PC.solver = WP.solver(round, idx, PC.pre); }
+    if (!PC.final && PC.solver) { const d = PC.solver.step(tau >= 2.2 ? 100000 : 6); if (d) { PC.final = d.failed ? PC.prov : d; PC.solver = null; } }   // a few candidates per frame, all of them before the wheel's tweak starts (2.5 s)
+  }
+  return PC.final || PC.prov;
 }
-
 export function wheelPose(now = serverNow(), number = S.fetchedRound === clock(now).round ? S.number : null) {
-  const c = clock(now);
+  const c = clock(now), t = c.t / 1000;
   if (c.phase === 'bets') {
-    // the last round's ball rests in its pocket and rides with the slowly turning wheel
-    const lastN = S.history[0], rotor = c.t * 0.00025, li = lastN == null ? -1 : WHEEL.indexOf(lastN);
+    // the last round's ball rests in its pocket and rides with the wheel (which is still turning, smoothly)
+    const rotor = WP.rotorAt(c.round, t, 0), lastN = S.history[0], li = lastN == null ? -1 : WHEEL.indexOf(lastN); if (li >= 0) lastIdx = li;
     return { rotor, ball: li < 0 ? null : rotor + li * POCK, ballR: 0.78, rr: R_POCK, h: BALL_Y, number: null, lastN };
   }
-  const tau = (now - (c.round * ROUND_MS + BETS_MS)) / 1000, rotor = rotorAt(tau);
-  const bFree = -(BR0 / BD) * (1 - Math.exp(-BD * tau));
-  const free = () => ({ rotor, ball: bFree, ballR: 1, rr: R_TRACK, h: BALL_Y + 0.012, number: null });
-  if (number == null) return tau < T_SPIRAL ? free() : { ...free(), ball: null };
-  const idx = WHEEL.indexOf(number);
-  if (tau < T_SPIRAL) return free();
-  const pocket = (o) => rotor + (idx + o) * POCK;
-  const plan = bouncePlan(c.round, idx);
-  if (tau < T_DROP) {   // spirals inward off the track toward the first pocket it will hit
-    const q = (tau - T_SPIRAL) / (T_DROP - T_SPIRAL), e = q * q * (3 - 2 * q), p0 = plan.hops[0].off;
-    const bStart = -(BR0 / BD) * (1 - Math.exp(-BD * T_SPIRAL)), target = pocket(p0), end = target - TAU * Math.ceil((target - bStart) / TAU + 0.5);
-    return { rotor, ball: bStart + (end - bStart) * e, ballR: 1 - 0.1 * e, rr: R_TRACK - (R_TRACK - (R_POCK + 0.06)) * e, h: BALL_Y + 0.012 * (1 - e), number: null };
-  }
-  if (tau < T_SETTLE) {
-    let i = plan.hops.findIndex(hp => tau < hp.t1); if (i < 0) i = plan.hops.length - 1;
-    const hp = plan.hops[i], from = i === 0 ? hp.off : plan.hops[i - 1].off, q = Math.max(0, Math.min(1, (tau - hp.t0) / (hp.t1 - hp.t0)));
-    // flight: across to the next pocket, arcing up; then a short rest in that pocket with a tiny rattle before it pops out again
-    const fly = 1 - hp.dwell, f = Math.min(1, q / fly), ef = f * f * (3 - 2 * f);
-    const a0 = pocket(from), a1 = pocket(hp.off), ang = a0 + (a1 - a0) * ef;
-    const arc = Math.sin(Math.PI * f) * hp.h, rest = q > fly ? Math.abs(Math.sin((q - fly) / hp.dwell * Math.PI * 2)) * 0.004 : 0;
-    const rad = R_POCK + (i === 0 ? 0.06 * (1 - ef) : Math.sin(Math.PI * f) * 0.012);
-    return { rotor, ball: ang, ballR: 0.78, rr: rad, h: BALL_Y + arc + rest, number: null, bounce: i + 1, bounces: plan.n };
-  }
-  const s = Math.min(1, (tau - T_SETTLE) / 0.5);   // settles: a last small hop into the winning pocket
-  return { rotor, ball: pocket(0), ballR: 0.78, rr: R_POCK, h: BALL_Y + Math.abs(Math.sin(s * Math.PI * 2)) * 0.012 * (1 - s), number, landed: true };
+  const tau = t - 20, path = pathFor(c.round, number, tau), delta = path.delta || 0, rotor = WP.rotorAt(c.round, t, delta);
+  const rest = path.restAt + 0.15, done = !!path.settled && number != null && tau >= rest;
+  let phi, rr, h, bounce = 0;
+  if (tau < WP.T_LAUNCH) {   // picked up from its pocket and flicked onto the track: eased, so position and speed are continuous
+    const L = WP.launchOf(c.round), u = Math.max(0, tau / WP.T_LAUNCH), e = sm(u);
+    const ride = (tt) => -(WP.rotorAt(c.round, 20 + tt, 0) + lastIdx * POCK), seed = (tt) => L.phiL + L.s0 * (tt - WP.T_LAUNCH);
+    const d1 = seed(WP.T_LAUNCH) - ride(WP.T_LAUNCH), m = -Math.floor(d1 / TAU), sw = Math.sin(Math.PI * u);
+    phi = ride(tau) + (seed(tau) - ride(tau) + TAU * m) * e; rr = R_POCK + (L.r0 - R_POCK) * e; h = WP.surfaceH(R_POCK) + (WP.surfaceH(L.r0) - WP.surfaceH(R_POCK)) * e + 0.06 * sw * sw;
+  } else if (tau < WP.T_END) {
+    const f = (tau - WP.T_LAUNCH) * WP.HZ, i = Math.min(path.n - 2, Math.floor(f)), k = f - i, S3 = path.samples, o = i * 3;
+    phi = S3[o] + (S3[o + 3] - S3[o]) * k; rr = S3[o + 1] + (S3[o + 4] - S3[o + 1]) * k; h = S3[o + 2] + (S3[o + 5] - S3[o + 2]) * k;
+  } else { phi = -rotor + path.offs; rr = path.rEnd; h = WP.surfaceH(rr); }   // at rest: rides with the wheel
+  return { rotor, ball: -phi, ballR: 0.78, rr, h, number: number ?? null, landed: done, bounce, bounces: path.bounces, spin: -phi };
 }
