@@ -426,13 +426,17 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     const rb = f.querySelector('[data-a="roll"]'); rb.disabled = S.busy || gold() < MIN_BET; rb.onclick = dcRoll; bets(S.busy);
   }
   async function dcRoll() {
-    if (S.busy || !betOk()) return; S.busy = true; dcView(); result('ROLLING THE BONES…'); const bet = S.bet.dice, res = await call('dice', { bet, choice: S.dice });
-    if (!res.ok || !res.dice) { S.busy = false; dcView(); return; }
+    if (S.busy || !betOk()) return; S.busy = true; dcView(); result('ROLLING THE BONES…'); const bet = S.bet.dice, T = S.t3d?.table;
+    hold(bet); try { T?.bet?.(bet, S.dice); } catch {}
+    const res = await call('dice', { bet, choice: S.dice });
+    if (!res.ok || !res.dice) { chipsBack(T); release(); S.busy = false; dcView(); return; }
     play('dice'); const ds = [...q('dice', q('felt')).children]; ds.forEach(d => d.classList.add('roll'));
     const tick = setInterval(() => ds.forEach(d => face(d, 1 + Math.floor(Math.random() * 6))), 70);   // tumbling faces (visual only)
-    await sleep(900); clearInterval(tick); ds.forEach((d, k) => { d.classList.remove('roll'); face(d, res.dice[k]); });
+    await sleep(900); await settled(); clearInterval(tick); ds.forEach((d, k) => { d.classList.remove('roll'); face(d, res.dice[k]); });   // [casino2] the 3D dice are at rest first
+    const dl = res.delta || 0; try { T?.settle?.(res.outcome, Math.max(0, dl)); } catch {} await settled();
+    release(Math.sign(dl)); if (dl > 0) pop('+' + fmtGold(bet + dl), true);
     S.lastDice = res.dice; S.busy = false; dcView(res.dice);
-    q('sum', q('felt')).textContent = `${res.dice[0]} + ${res.dice[1]} = ${res.sum}${res.dice[0] === res.dice[1] ? ' · DOUBLES' : res.sum === 7 ? ' · LUCKY 7' : ''}`;
+    q('sum', q('felt')).textContent = res.dice[0] + ' + ' + res.dice[1] + ' = ' + res.sum + (res.dice[0] === res.dice[1] ? ' · DOUBLES' : res.sum === 7 ? ' · LUCKY 7' : '');
     const [t, k] = settleText(res, bet); result(t, k); hist(res.delta || 0, bet); play(k === 'win' ? 'win' : 'lose');
   }
 

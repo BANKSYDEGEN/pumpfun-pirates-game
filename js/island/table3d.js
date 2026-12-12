@@ -196,22 +196,40 @@ function buildBlackjack(T, low) {
   T.idleAfter = 25000;
 }
 // ---------- dice ----------
+// [casino2] the throw: out of your hand, across the tub to the far wall, back off it, two or three dying hops and a short roll to rest,
+// the tumble slowing to the server's faces (no snap at the end). Your chips sit on the box you bet (UNDER 7 / SEVEN / OVER 7 / DOUBLES).
+export const DICE_SPOT = { under7: [-0.79, 0.0], seven: [0, 0.02], over7: [0.79, 0.0], doubles: [0, 0.45], tray: [0, -0.62], home: [0, 1.1] };
+export const DICE_MS = 1900;
+export function dicePath(t, from, wall, to, felt, size) {   // t 0..1 -> [x, y, z]; ends exactly at rest on 'to'
+  const rest = felt + size / 2;
+  if (t < 0.32) { const u = t / 0.32; return [from[0] + (wall[0] - from[0]) * u, rest + (from[1] - rest) * (1 - u) + Math.sin(u * Math.PI) * 0.18 * (1 - u), from[2] + (wall[2] - from[2]) * u]; }
+  const u = (t - 0.32) / 0.68, k = 1 - Math.pow(1 - u, 2.2), hops = [0.11, 0.045, 0.015], seg = Math.min(2, Math.floor(u * 4)), su = u * 4 - seg;
+  const hop = seg < 3 && u < 0.75 ? Math.sin(Math.min(1, su) * Math.PI) * hops[seg] : 0;
+  return [wall[0] + (to[0] - wall[0]) * k, rest + hop, wall[2] + (to[2] - wall[2]) * k];
+}
 function buildDice(T, low) {
-  const mats = dieMats(low), g = new THREE.BoxGeometry(DICE.size, DICE.size, DICE.size);
-  const dice = [0, 1].map(i => { const d = new THREE.Mesh(g, mats); d.position.set(DICE.to[i][0], DICE.felt + DICE.size / 2, DICE.to[i][1]); d.quaternion.copy(dieBase(i ? 1 : 6)); T.group.add(d); return d; });
+  DICE.size = 0.12; const mats = dieMats(low), g = new THREE.BoxGeometry(DICE.size, DICE.size, DICE.size);
+  const TO = [[-0.2, -0.08], [0.13, 0.0]];
+  const dice = [0, 1].map(i => { const d = new THREE.Mesh(g, mats); d.position.set(TO[i][0], DICE.felt + DICE.size / 2, TO[i][1]); d.quaternion.copy(dieBase(i ? 1 : 6)); T.group.add(d); return d; });
+  const chips = T.chips = chipLayer(T, DICE.felt + 0.001);
   let roll = null;
   T.show = (st) => {   // st: { dice: [a, b] }
-    const vals = (st.dice || []).map(Number); if (vals.length < 2) return; const t0 = performance.now();
+    const vals = (st.dice || []).map(Number); if (vals.length < 2) return; const t0 = Math.max(performance.now(), T.busyUntil);
     roll = dice.map((d, i) => { const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (i ? 0.7 : -0.4) + vals[i] * 0.3);
-      return { d, end: yaw.multiply(dieBase(vals[i])), axis: new THREE.Vector3(i ? -1 : 1, 0.3, i ? 0.6 : -0.8).normalize(), turns: 5 + i, from: new THREE.Vector3(DICE.from[0] - i * 0.2, DICE.felt + 0.35, DICE.from[1]), to: new THREE.Vector3(DICE.to[i][0], DICE.felt + DICE.size / 2, DICE.to[i][1]), t0: t0 + i * 90 }; });
-    T.busyUntil = t0 + 1700;
+      return { d, end: yaw.multiply(dieBase(vals[i])), axis: new THREE.Vector3(i ? -1 : 1, 0.25, i ? 0.5 : -0.7).normalize(), turns: 3 + i,
+        from: [0.15 + i * 0.12, DICE.felt + 0.45, 0.75], wall: [-0.05 + i * 0.22, 0, -0.56 + i * 0.03], to: [TO[i][0], 0, TO[i][1]], t0: t0 + i * 70, value: vals[i] }; });
+    T.busyUntil = t0 + 70 + DICE_MS + 60; T.rolled = vals;
   };
   const q = new THREE.Quaternion();
-  T.step = (now) => { if (!roll) return; let done = true;
-    for (const r of roll) { const t = Math.min(1, Math.max(0, (now - r.t0) / 1500)); if (t < 1) done = false;
-      const k = ease(t); r.d.position.lerpVectors(r.from, r.to, k); const hop = Math.abs(Math.cos(t * Math.PI * 3.5)) * 0.3 * Math.pow(1 - t, 2); r.d.position.y = r.to.y + hop + (1 - k) * (r.from.y - r.to.y) * 0.3;
-      q.setFromAxisAngle(r.axis, r.turns * Math.PI * 2 * Math.pow(1 - t, 2)); r.d.quaternion.copy(r.end).premultiply(q); }
+  T.step = (now) => { chips.step(now); if (!roll) return; let done = true;
+    for (const r of roll) { const t = Math.min(1, Math.max(0, (now - r.t0) / DICE_MS)); if (t < 1) done = false;
+      const [x, y, z] = dicePath(t, r.from, r.wall, r.to, DICE.felt, DICE.size); r.d.position.set(x, y, z);
+      q.setFromAxisAngle(r.axis, r.turns * Math.PI * 2 * Math.pow(1 - t, 2.4)); r.d.quaternion.copy(r.end).premultiply(q); }
     if (done) roll = null; };
+  T.topFaces = () => dice.map(d => { const up = new THREE.Vector3(0, 1, 0), N = { 3: [1, 0, 0], 4: [-1, 0, 0], 1: [0, 1, 0], 6: [0, -1, 0], 2: [0, 0, 1], 5: [0, 0, -1] };
+    let best = 0, bv = -2; for (const v in N) { const n = new THREE.Vector3(...N[v]).applyQuaternion(d.quaternion); if (n.dot(up) > bv) { bv = n.dot(up); best = +v; } } return best; });
+  T.bet = (amount, choice) => { const sp = DICE_SPOT[choice] || DICE_SPOT.seven; return chips.place(amount, sp[0], sp[1], DICE_SPOT.home); };
+  T.settle = (outcome, profit) => settleChips(T, chips, outcome, profit, DICE_SPOT.tray, DICE_SPOT.home);
 }
 // ---------- slots ----------
 function buildSlots(T, low) {
@@ -237,7 +255,7 @@ export function addTables3d(K, parent, opts) {   // [v659] opts.jobs = true: ret
       const [, px, pz, yaw] = s.p, group = new THREE.Group(); group.name = 'table3d_' + s.id; group.position.set(px, 0, pz); group.rotation.y = yaw;
       const T = { id: s.id, game: s.game, title: s.title, slot: s.slot, group, view: false, busyUntil: 0, sayUntil: 0, lastPlay: 0, setView(on) { T.view = !!on; if (T.sign) T.sign.visible = !on && performance.now() < T.sayUntil; } };
       if (s.game === 'blackjack') { buildBlackjack(T, low); T.focus = [0, BJ.felt, 0.68]; T.span = 1.6; /* [casino2] closer: the cards read on a phone */ }
-      else if (s.game === 'dice') { buildDice(T, low); T.focus = [0, DICE.felt, -0.1]; T.span = 2.3; }
+      else if (s.game === 'dice') { buildDice(T, low); T.focus = [0, DICE.felt, 0.0]; T.span = 2.2; }
       else { buildSlots(T, low); T.span = 1.25; }
       T.sign = signFor(T, low); T.sign.position.set(s.game === 'slots' ? T.slot * SLOT_PITCH : 0, s.game === 'slots' ? 2.95 : 1.75, s.game === 'slots' ? 0.3 : 0.2); group.add(T.sign);
       // the per-frame hook rides an invisible 1-triangle mesh (onBeforeRender only fires while the table is in view)
