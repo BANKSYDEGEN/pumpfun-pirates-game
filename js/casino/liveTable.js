@@ -22,6 +22,7 @@ const CSS = '.lr-ov{position:fixed;inset:0;z-index:81;display:none;align-items:f
  + '.lr-pl{font-size:12px;display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:center}.lr-pl span i{display:inline-block;width:9px;height:9px;border-radius:5px;margin-right:4px}'
  + '.lr-ov.hud{background:none;pointer-events:none;align-items:stretch}.lr-ov.hud .lr-p{min-height:100%;pointer-events:none;width:min(100vw,640px)}.lr-ov.hud .lr-mid,.lr-ov.hud .lr-fw{display:none}.lr-ov.hud .lr-top,.lr-ov.hud .lr-ph,.lr-ov.hud [data-k=soon]{pointer-events:auto;background:rgba(14,5,2,.72);border-radius:8px}.lr-ov.hud .lr-top{padding:2px 6px}.lr-ov.hud [data-k=game]{margin-top:auto;pointer-events:auto;background:linear-gradient(rgba(6,2,1,0),rgba(6,2,1,.86) 22%);padding:14px 0 2px;border-radius:12px}.lr-ov.hud .lr-chip{width:44px;height:44px}'
  + '.lr-msg{font-size:15px;text-align:center;min-height:20px;color:#ffd76a;font-weight:700}.lr-soon{text-align:center;padding:14px;font-size:14px;line-height:1.5}';
+const BATCH_MAX = 10000000;   // [v660] pvp edge v103 + DB pvp_casino_debit: no table limits, a bet is limited only by the Booty balance (10M cap)
 const CHIP_BG = { 10: '#6b7b8c', 100: '#2e7d32', 500: '#6a1b9a', 1000: '#c62828', 5000: '#1565c0', 25000: '#b8860b' };
 const short = (n) => n >= 1000 ? (n % 1000 ? (n / 1000).toFixed(1) : n / 1000) + 'K' : String(n);
 const POCK_COL = (n) => (n === 0 ? '#1f8a3b' : colorOf(n) === 'red' ? '#b3202a' : '#16161a');
@@ -119,7 +120,7 @@ function createLiveTable() {
     const mine = myLayout(c.round), onSpot = (mine.get(s) || 0) + (pending.get(s) || 0), all = layoutTotal([...mine]) + layoutTotal([...pending]);
     // [v658] no table limits: only the player's Booty balance limits a bet
     if (amt > gold()) { if (!quiet) say('Not enough Booty'); return false; }
-    if (layoutTotal([...pending]) + amt > 25000) { flush(); }   // the server takes at most 25K per request: send this batch, the rest follows
+    if (layoutTotal([...pending]) + amt > BATCH_MAX) { flush(); }   // [v660] the server (v103) takes up to the 10M Booty cap per request: send this batch, the rest follows
     pending.set(s, (pending.get(s) || 0) + amt); { const dl = L.S.pendingD.get(s) || []; dl.push(...(LIVE_CHIPS.includes(amt) ? [amt] : denomSplit(amt))); L.S.pendingD.set(s, dl); } L.touch();   // [v655] o.sfx?.('card'); return true;
   }
   function schedule() { clearTimeout(sendT); const c = clock(L.serverNow()); sendT = setTimeout(flush, c.left < 3500 ? 50 : 800); }
@@ -127,10 +128,10 @@ function createLiveTable() {
     clearTimeout(sendT); if (sending || !pending.size) return; sending = true;
     const c = clock(L.serverNow()); let bets = [...pending];
     const sentD = new Map(L.S.pendingD); pending.clear(); L.S.pendingD.clear();
-    // [v658] one request carries at most 25K (the current server's MAX_BATCH): a bigger batch goes as 25K pieces, one after another
-    if (layoutTotal(bets) > 25000) { let sum = 0; const keep = [], rest = [];
+    // [v658] one request carries at most BATCH_MAX (the server's MAX_BATCH; 25K before edge v103, now the 10M Booty cap, so in practice never split)
+    if (layoutTotal(bets) > BATCH_MAX) { let sum = 0; const keep = [], rest = [];
       for (const [sp, a] of bets) { let left = a;
-        while (left > 0) { const room = 25000 - sum; if (room <= 0) { rest.push([sp, left]); left = 0; } else if (left <= room) { keep.push([sp, left]); sum += left; left = 0; } else { keep.push([sp, room]); sum = 25000; left -= room; } } }
+        while (left > 0) { const room = BATCH_MAX - sum; if (room <= 0) { rest.push([sp, left]); left = 0; } else if (left <= room) { keep.push([sp, left]); sum += left; left = 0; } else { keep.push([sp, room]); sum = BATCH_MAX; left -= room; } } }
       bets = keep; for (const [sp, a] of rest) pending.set(sp, (pending.get(sp) || 0) + a); }
     const amt = layoutTotal(bets); flight += amt; L.touch();
     try {
