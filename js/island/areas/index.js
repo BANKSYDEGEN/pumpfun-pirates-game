@@ -33,13 +33,21 @@ export function createAreas({ root, MATS, OUT, low, uTime, H }) {
   const LOAD_R = (low ? 240 : 380) / bias, NEAR_R = (low ? 120 : 190) / bias, SHOW_R = (low ? 300 : 560) / bias, DROP_R = LOAD_R + 260;
   const S = AREA_MODS.map(a => ({ a, b: null, d: 1e9 })), stats = { built: 0, buildMs: 0, disposed: 0 };
   const ctx = { MATS, OUT, low, uTime, H };
-  function build(s) { const t0 = performance.now(); s.b = s.a.build(ctx); libAreaBuilt(s.a.id, s.b, ctx); for (const g of [s.b.near, s.b.far].filter(Boolean)) { g.visible = false; root.add(g); }
-    stats.built++; stats.buildMs += Math.round(performance.now() - t0); stats[s.a.id] = Math.round(performance.now() - t0) + ' ms'; }
+  function build(s) { const t0 = performance.now(); finish(s, s.a.build(ctx), t0); }
+  function finish(s, b, t0, ms = performance.now() - t0) { const t1 = performance.now(); s.b = b; libAreaBuilt(s.a.id, s.b, ctx); for (const g of [s.b.near, s.b.far].filter(Boolean)) { g.visible = false; root.add(g); }
+    ms += performance.now() - t1; stats.built++; stats.buildMs += Math.round(ms); stats[s.a.id] = Math.round(ms) + ' ms'; }
+  // [lag-fix] an area with buildSteps (a generator: js/island/areas/hillRound.js) builds over several frames, ~STEP_MS of steps per frame
+  const STEP_MS = 10;
+  function startBuild(s) { if (!s.a.buildSteps) { build(s); return; } s.gen = s.a.buildSteps(ctx); s.genMs = 0; stepBuild(s); }
+  function stepBuild(s, budget = STEP_MS) { const t = performance.now(); let r; do r = s.gen.next(); while (!r.done && performance.now() - t < budget);
+    const d = performance.now() - t; s.genMs += d; stats.maxStepMs = Math.max(stats.maxStepMs || 0, Math.round(d));
+    if (r.done) { s.gen = null; finish(s, r.value, performance.now(), s.genMs); } }
   function dispose(s) { for (const g of [s.b.near, s.b.far].filter(Boolean)) { root.remove(g); g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } s.b = null; stats.disposed++; }
   function update(cam, t, all = false) {
     let built = 0; // [lag-fix] at most ONE new area per frame (was: every area in range at once = a 1.2 s freeze going back aboard)
     for (const s of S) { s.d = dRect(cam.x, cam.z, s.a.rect);
-      if (!s.b && (all || (s.d < LOAD_R && !built++))) build(s); if (!s.b) continue;
+      if (s.gen) { if (all) stepBuild(s, Infinity); else if (s.d > DROP_R) s.gen = null; else if (!built++) stepBuild(s); }
+      else if (!s.b && (all || (s.d < LOAD_R && !built++))) (all ? build(s) : startBuild(s)); if (!s.b) continue;
       if (!all && s.d > DROP_R) { dispose(s); continue; }
       const near = !all && s.d < NEAR_R, show = all || s.d < SHOW_R;
       if (s.b.near) s.b.near.visible = show && (near || !s.b.far); if (s.b.far) s.b.far.visible = show && !near;

@@ -966,5 +966,36 @@ export async function createDock(ctx) {
     const buildings=await warmBuildingGPU({renderer,scene,camera,roots:[world.root.getObjectByName('foot_coast'),world.root.getObjectByName('plaza_v2_shops'),world.root.getObjectByName('mm_money_makers')],textures:[LIB_U.uLib.value]});
     api.gpuWarmup={hq:hqWarm,buildings};
   }catch(e){console.warn('[harbor] GPU warm-up skipped',e.message);}
+  // [lag-fix] BANKSY pt2941u "fix the lag": the first on-foot frame drew the island from ground level for the first time: the deck-crew
+  // near LOD, the battle-area rings, the cottage plaques + ~45 textures / ~120 meshes = shader compiles + GPU uploads in ONE ~0.6-1.2 s
+  // frame (4x CPU) as you stepped off the ship. Draw that same view once ahead of time from each berth's step-ashore camera pose (the
+  // walker's own camera maths) into a 1x1 scissored corner of the canvas, with the real scene, lights, fog + tone mapping (identical
+  // program keys); the next real frame overwrites that pixel. Under the harbor loading cover, then again once you moor at a berth.
+  // Never on foot / in the hull / canoe. ?footwarm=0 = off; PFP.dock.footWarm = the report (programs + uploads before / after).
+  const FOOT_WARM=!/[?&]footwarm=0(?:&|$)/.test(location.search), warmedBerths=new Set(), vp0=new THREE.Vector4(), sc0=new THREE.Vector4(), wcam=camera.clone();
+  function ashorePose(b){const x=b.ashore.x,z=b.ashore.z,yaw=b.out?Math.atan2(-b.out.x,-b.out.z):b.yaw+Math.PI,y=world.ground(x,z),d=walker.w.dist||6,pt=0.28,cp=Math.cos(pt);
+    wcam.copy(camera);wcam.position.set(x-Math.sin(yaw)*d*cp,y+1.7+Math.sin(pt)*d,z-Math.cos(yaw)*d*cp);wcam.lookAt(x,y+1.5,z);wcam.updateMatrixWorld(true);return wcam;}
+  function prerenderView(cam){
+    if(renderer.getContext?.().isContextLost?.())return;
+    const tgt=renderer.getRenderTarget(),st=renderer.getScissorTest(),ac=renderer.autoClear,wv=world.root.visible,tog=[],unc=[],lods=[];renderer.getViewport(vp0);renderer.getScissor(sc0);
+    try{if(!wv){world.root.visible=true;harborExtras(true);}   // under the join cover the harbor world is still switched off: on for this one draw only
+      // pieces the on-foot frame shows that the ship view keeps hidden (or culled / on a far LOD level): the battle-area rings, the cottage
+      // plaques, the zipline, the deck crew's near LOD. Shown + unculled for this one draw only, then put back exactly as they were.
+      for(const c of scene.children)if(EXTRA_RE.test(c.name||''))c.traverse(o=>{if(!o.visible){o.visible=true;tog.push(o);}if(o.frustumCulled&&(o.isMesh||o.isSprite)){o.frustumCulled=false;unc.push(o);}});
+      scene.traverse(o=>{if(!o.isLOD)return;if(o.autoUpdate){o.autoUpdate=false;lods.push(o);}for(let q=o;q&&q!==scene;q=q.parent)if(!q.visible){q.visible=true;tog.push(q);}for(const l of o.levels){l.object.traverse(q=>{if(!q.visible){q.visible=true;tog.push(q);}if(q.frustumCulled&&(q.isMesh||q.isSprite)){q.frustumCulled=false;unc.push(q);}});}});
+      renderer.setRenderTarget(null);renderer.setScissorTest(true);renderer.setScissor(0,0,1,1);renderer.setViewport(0,0,1,1);renderer.autoClear=false;renderer.render(scene,cam);}
+    catch(e){console.warn('[harbor] ashore prerender',e?.message);}
+    finally{for(const o of tog)o.visible=false;for(const o of unc)o.frustumCulled=true;for(const o of lods)o.autoUpdate=true;if(!wv){world.root.visible=false;harborExtras(on||viewing);}renderer.autoClear=ac;renderer.setViewport(vp0);renderer.setScissor(sc0);renderer.setScissorTest(st);renderer.setRenderTarget(tgt);
+      try{for(const o of scene.children)if(o.isLOD)o.update(camera);scene.traverse(o=>{if(o.isLOD&&o.autoUpdate)o.update(camera);});}catch{}}
+  }
+  const pause0=()=>new Promise(r=>setTimeout(r,0)), busy=()=>onFoot||!!shipHull?.inHull||(canoe&&canoe.mode!=='sea');
+  async function warmAshore(tag,berths){
+    if(!FOOT_WARM||busy())return;const I=renderer.info,t0=performance.now(),rep={tag,berths:0,programsBefore:I.programs?.length||0,geoBefore:I.memory.geometries,texBefore:I.memory.textures,maxMs:0};
+    for(const b of berths){if(!b?.ashore||warmedBerths.has(b.id)||busy())continue;const t=performance.now();prerenderView(ashorePose(b));warmedBerths.add(b.id);rep.berths++;rep.maxMs=Math.max(rep.maxMs,Math.round(performance.now()-t));await pause0();}
+    Object.assign(rep,{programsAfter:I.programs?.length||0,geoAfter:I.memory.geometries,texAfter:I.memory.textures,ms:Math.round(performance.now()-t0)});
+    if(rep.berths){(api.footWarm||(api.footWarm=[])).push(rep);console.info('[lag-fix] ashore warm',JSON.stringify(rep));}
+  }
+  if(FOOT_WARM){await warmAshore('cover',layout.berths.slice(0,1)).catch(()=>{});   // one pose uploads nearly all of it; your own berth is warmed once you moor
+    let lastB=null;setInterval(()=>{const b=docking.mode==='docked'?docking.berth:null;if(b&&b!==lastB){lastB=b;if(!warmedBerths.has(b.id))warmAshore('moor',[b]).catch(()=>{});}},500);}   // right after the join / respawn moor (the harbor is still settling in), not later mid-play
   return api;
 }

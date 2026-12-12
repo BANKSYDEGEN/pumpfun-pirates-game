@@ -361,7 +361,9 @@ export default {
     h.poi('high_bridge', 'High rope bridge to the waterfalls plateau', (HB.ax + HB.bx) / 2, (HB.az + HB.bz) / 2, { clear: 6 });
     h.poi('high_bridge_e', 'High rope bridge: plateau end', HB.bx, HB.bz, { clear: 9 });
   },
-  build({ MATS, OUT, low, H }) {
+  // [lag-fix] BANKSY pt2941u: built in steps (areas/index.js runs ~1 step per frame) instead of one ~0.65 s frame; build() = all steps at once
+  build(ctx) { const g = this.buildSteps(ctx); let r; do r = g.next(); while (!r.done); return r.value; },
+  *buildSteps({ MATS, OUT, low, H }) {
     const k = new Kit(), near = new THREE.Group(), far = new THREE.Group(); near.name = 'area_hill_round'; far.name = 'area_hill_round_far';
     // [rb-blender] the structural stone goes on its own kit + is recorded (RB_LAYOUT: the Blender script's input); swapped for rb_plaza.glb below
     const ks = new Kit(), LAY = []; RB_LAYOUT.length = 0; const SB = (kind, g, c, m, o = true) => { const p = g.parameters; LAY.push({ kind, w: p.width, h: p.height, d: p.depth, c, e: Array.from(m.elements) }); W(ks, g, c, m, o); };
@@ -371,15 +373,18 @@ export default {
       for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, g = gmin(x + nx * 0.6, z + nz * 0.6, 1.4) - 0.4, hh = top - g; if (hh < 0.3) continue;
         SB('retain', box(0.8, hh, L / n + 0.03), i % 2 ? 0xb9b2a6 : 0xb0a99c, M(x + nx * 0.4, g + hh / 2, z + nz * 0.4, yaw), true);
         for (let r = 1.6; r < hh - 0.5; r += 1.6) SB('retain_band', box(0.86, 0.12, L / n + 0.05), 0x8a837a, M(x + nx * 0.42, top - r, z + nz * 0.42, yaw), false); } };
+    yield;
     retain(PX0, PZ1, -430, PZ1, 0, 1, Y); retain(PX1, RB2.az + 2.9, PX1, RB2.az - 2.9, 1, 0, Y); if (!RBB_ON) retain(PX0, PZ0, cheek(1, uEdge(1))[0], PZ0, 0, -1, Y);   // ([stairs2] the S rim: parapets all along + the Climb's landing)   // the openings (the parapet walls below are the rest)
     for (const [dx, dy] of [[-1.1, 0.36], [-0.35, 0.18]]) SB('step', box(0.8, 0.5, RBB_ON ? WEST_HW * 2 : PZ1 - PZ0), 0xd2c9b6, M(PX0 + dx, Y - dy - 0.25, RBB_ON ? CZ : (PZ0 + PZ1) / 2), false);   // the two broad steps on the town side (walk = the ramp)
     // deck: a slab whose top is the walk height; cobble field (the library's cobble layer), dressed-stone border band, a paved ring round the fountain
     SB('deck', box(PX1 - PX0, 0.5, PZ1 - PZ0), 0x9f9585, M(CX, Y - 0.25, (PZ0 + PZ1) / 2), false);
     for (const [x0, x1, z0, z1] of [[PX0, PX1, PZ0, PZ0 + 0.9], [PX0, PX1, PZ1 - 0.9, PZ1], [PX0, PX0 + 0.9, PZ0, PZ1], [PX1 - 0.9, PX1, PZ0, PZ1]])
       SB('border', box(x1 - x0, 0.06, z1 - z0), 0xd2c9b6, M((x0 + x1) / 2, Y + 0.005, (z0 + z1) / 2), false);
+    yield;
     W(ks, new THREE.CylinderGeometry(RB2.r, RB2.r, 0.05, 48), 0xc8bda7, M(CX, Y + 0.01, CZ), false);
     for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2; W(ks, box(0.06, 0.06, RB2.r - FOUNTAIN.basinR - 0.3), 0x8f8676, M(CX + Math.sin(a) * (RB2.r + FOUNTAIN.basinR) / 2, Y + 0.02, CZ + Math.cos(a) * (RB2.r + FOUNTAIN.basinR) / 2, a), false); }
     for (let i = 0; i < 48; i++) { const a = (i + 0.5) / 48 * Math.PI * 2; W(ks, box(0.42, 0.14, 1.28), 0x8a837a, M(CX + Math.sin(a) * (RB2.r + 0.2), Y + 0.07, CZ + Math.cos(a) * (RB2.r + 0.2), a + Math.PI / 2), false); }
+    yield;
     const kfo = new Kit();   // the stone fountain on its own kit: swapped for the Blender model (rb_fountain.glb) once that has loaded
     // ---- the fountain: a broad octagonal basin with a thick rim, a carved pedestal, two bowls, a gilded finial
     W(kfo, new THREE.CylinderGeometry(BR0, BR0 + 0.25, 0.7, 8), 0xb9b2a6, M(CX, Y + 0.35, CZ, Math.PI / 8));
@@ -390,6 +395,7 @@ export default {
     W(kfo, cyl(0.32, 0.45, 1.3, 8), 0xb0a99c, M(CX, Y + 4.0, CZ)); W(kfo, cyl(1.1, 0.35, 0.36, 10), 0xb9b2a6, M(CX, Y + 4.75, CZ)); W(kfo, cyl(1.15, 1.15, 0.08, 10), 0xd2c9b6, M(CX, Y + 4.95, CZ), false);
     W(kfo, cyl(0.14, 0.22, 0.6, 8), 0x8a837a, M(CX, Y + 5.25, CZ)); W(kfo, new THREE.SphereGeometry(0.28, 10, 8), C.GOLD, M(CX, Y + 5.7, CZ), false);
     for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2; W(kfo, box(0.36, 0.42, 0.5), 0xb0a99c, M(CX + Math.sin(a) * 0.62, Y + 2.55, CZ + Math.cos(a) * 0.62, a)); }   // spout heads
+    yield;
     // ---- lamps (iron post on a stone plinth), benches, planters with flowers
     const lamp = (x, y, z) => { if(clearCastleDressing(x,z)) return; W(k, box(0.55, 0.45, 0.55), 0xb0a99c, M(x, y + 0.22, z)); W(k, cyl(0.08, 0.11, 3.4, 6), C.IRON, M(x, y + 2.1, z)); W(k, box(0.5, 0.6, 0.5), 0x2b2f36, M(x, y + 3.95, z));
       W(k, box(0.38, 0.46, 0.52), 0xffd27a, M(x, y + 3.95, z), false); W(k, box(0.52, 0.46, 0.38), 0xffd27a, M(x, y + 3.95, z), false); W(k, cyl(0.02, 0.42, 0.3, 4), C.IRON, M(x, y + 4.4, z, Math.PI / 4), false); };
@@ -401,6 +407,7 @@ export default {
         if (i === 3 || i === 4 || i === 6) bloomClump(k, px, y + 0.82, pz, Math.round(i * 13 + x * 3 + z), 1.2, low);
         else k.add(jitter(new THREE.IcosahedronGeometry(0.26 + hash(i, x) * 0.12, 0), 0.2, i + z), [0x5f9a3a, 0x4e8a34, 0x6fae45, 0, 0, 0x5f9a3a][i], { m: M(px, y + 0.8 + (i % 2) * 0.08, pz, a, 0, 0, [1, 0.7, 1]), outline: false }); } };
     for (const [x, z] of PLANTERS) planter(x, Y, z);
+    yield;
     // ---- parapets + cheek walls: a low wall (0.9 m over the walk) with a dressed coping, following the walk height under it
     const walkY = (x, z) => { let y = null; for (const s of ST) { const dx = x - s.x0, dz = z - s.z0, u = (dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) / s.L, a = Math.abs(dx * Math.cos(s.yaw) - dz * Math.sin(s.yaw));
       if (u < -0.02 || u > 1.02 || a > s.hw + 0.8) continue; const yy = s.y0 + (s.y1 - s.y0) * Math.min(1, Math.max(0, u)); y = y === null ? yy : Math.max(y, yy); }
@@ -408,7 +415,9 @@ export default {
     if (!RBB_ON) for (const pl of WALLS) for (let i = 1; i < pl.length; i++) { const [ax, az] = pl[i - 1], [bx, bz] = pl[i], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 1.0)), yaw = Math.atan2(bx - ax, bz - az);
       for (let j = 0; j < n; j++) { const t = (j + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, top = walkY(x, z) + 0.9, g = gmin(x, z, 0.8) - 0.3, hh = top - g;
         SB('parapet', box(0.5, hh, L / n + 0.02), j % 3 ? 0xb9b2a6 : 0xb0a99c, M(x, g + hh / 2, z, yaw), j % 2 === 0); SB('parapet', box(0.66, 0.12, L / n + 0.04), 0xd2c9b6, M(x, top + 0.06, z, yaw), false); } }
+    yield;
     if (RBB_ON) buildClimb({ SB, W, k, H, gmin, lampAt: lamp, low });
+    yield;
     if (RBB_ON) { const D = wallDress(H);   // [v220] the walls' outer faces: plinth, string course, pilasters (+ caps, lanterns), ivy + shrubs in the bays
       for (const p of D.plinth) SB('plinth', box(0.22, 0.75, p.l), 0x8a837a, M(p.x, p.g + 0.12, p.z, p.yaw), false);
       for (const p of D.string) SB('string', box(0.12, 0.16, p.l), 0xd2c9b6, M(p.x, Y - 0.32, p.z, p.yaw), false);
@@ -439,6 +448,7 @@ export default {
         const n = Math.max(2, Math.floor((L0 - s0) / 0.55)); for (let i = 0; i < n; i++) { const sc = s0 + (i + 0.5) * (L0 - s0) / n; for (let j = -1; j <= 1; j++) { const o = j * 1.1 + (i % 2 ? 0.28 : -0.28) * (j === 0 ? 0 : 1), x = CX + ux * sc + ax * o, z = CZ + uz * sc + az * o;
           SB('runner', box(1.04, 0.06, (L0 - s0) / n - 0.05), [0xd2c9b6, 0xc8bda7, 0xbfb39c][(i + j + 3) % 3], M(x, Y + 0.005, z, yaw), false); } }
         for (const sd of [-1, 1]) SB('runner', box(0.16, 0.06, L0 - s0), 0x8a837a, M(CX + ux * (s0 + L0) / 2 + ax * sd * 1.75, Y + 0.006, CZ + uz * (s0 + L0) / 2 + az * sd * 1.75, yaw), false); } }
+    yield;
     // ---- the stairs: one solid stone tread per 0.2 m rise down to the ground (masonry under it), landings = paved slabs; a lamp at each landing
     if (!RBB_ON) for (const s of ST) { const ux = Math.sin(s.yaw), uz = Math.cos(s.yaw), drop = s.y0 - s.y1, n = s.flat ? 1 : Math.max(2, Math.round(drop / 0.2)), d = s.L / n;
       for (let j = 0; j < n; j++) { const u = (j + 0.5) / n, x = s.x0 + (s.x1 - s.x0) * u, z = s.z0 + (s.z1 - s.z0) * u, top = s.flat ? s.y0 : s.y0 - drop * (j + 0.5) / n,
@@ -446,10 +456,12 @@ export default {
         SB('tread', box(s.hw * 2, hh, d + 0.03), s.flat ? 0x9f9585 : (j % 2 ? 0xb9b2a6 : 0xb0a99c), M(x, top - hh / 2, z, s.yaw), j % 3 === 0);
         SB('tread_cap', box(s.hw * 2 - 0.1, 0.06, d - 0.06), s.flat ? 0xc8bda7 : 0xd2c9b6, M(x - ux * 0, top + 0.03, z, s.yaw), false); } }
     if (!RBB_ON) for (const sd of [-1, 1]) { const [x, z] = cheek(sd, (ST[1].u0 + ST[1].u1) / 2); lamp(x, ST[1].y0 + 0.96, z); }   // a lamp on each cheek wall at the landing
+    yield;
     // ---- the old east trail (the dip) now runs into the plaza's east wall: rubble + scrub at the wall foot, so it reads as the hillside
     for (let i = 0; i < (low ? 6 : 12); i++) { const x = PX1 + 1.2 + hash(i, 3) * 6, z = PZ1 - 3 + hash(i, 5) * 5, g = H(x, z), r = 0.6 + hash(i, 7) * 0.8;
       W(k, jitter(new THREE.IcosahedronGeometry(r, 0), 0.25, i), i % 3 ? 0x9e978a : 0x8a837a, M(x, g + r * 0.25, z, i, 0, 0, [1.3, 0.8, 1.1]), true);
       if (i % 2) k.add(jitter(new THREE.IcosahedronGeometry(r * 0.8, 0), 0.3, i + 1), 0x4e8a34, { m: M(x + 0.8, g + r * 0.35, z - 0.5, i), outline: false }); }
+    yield;
     // ---- RIGHT: the castle approach: a paved apron to the fort stair foot, lanterns, two banners on tall poles flanking the stair
     { const { x0, x1, z0, z1 } = CASTLE, cx = (x0 + x1) / 2; SB('apron', box(x1 - x0, 0.3, z1 - z0), 0x9f9585, M(cx, Y - 0.15 + 0.05, (z0 + z1) / 2), false);
       for (let i = 0, n = 6; i < n; i++) SB('apron', box(x1 - x0 - 0.2, 0.06, (z1 - z0) / n - 0.06), i % 2 ? 0xc8bda7 : 0xb3a993, M(cx, Y + 0.03 + 0.1 * (i + 0.5) / n, z0 + (z1 - z0) * (i + 0.5) / n), false);
@@ -457,6 +469,7 @@ export default {
       for (const bx of [-437.4, -430.6]) { const bz = -69.8, g = H(bx, bz); W(k, box(0.6, 0.4, 0.6), 0xb0a99c, M(bx, g + 0.2, bz)); W(k, cyl(0.07, 0.09, 6.2, 6), C.IRON, M(bx, g + 3.3, bz));
         W(k, box(0.06, 0.06, 1.3), C.IRON, M(bx, g + 6.2, bz - 0.65), false); W(k, box(0.08, 2.4, 1.2), 0xd8322f, M(bx, g + 4.9, bz - 0.7), false); W(k, box(0.09, 0.5, 0.5), C.GOLD, M(bx, g + 5.2, bz - 0.7), false);
         W(k, new THREE.ConeGeometry(0.6, 0.6, 3), 0xd8322f, M(bx, g + 3.5, bz - 0.7, 0, 0, Math.PI), false); W(k, new THREE.SphereGeometry(0.12, 8, 6), C.GOLD, M(bx, g + 6.45, bz), false); } }
+    yield;
     // castle stair foot: two gate piers with iron braziers, planters, and up the stair a lantern + a red banner on each parapet every 6 m
     for (const [x, z] of GPIERS) { const g = gmin(x, z, 0.5) - 0.2, top = Y + 2.6;
       SB('gpier', box(0.9, top - g, 0.9), 0xb9b2a6, M(x, (top + g) / 2, z)); SB('gpier', box(1.1, 0.16, 1.1), 0xd2c9b6, M(x, top + 0.08, z), false);
@@ -469,6 +482,7 @@ export default {
         W(k, box(0.05, 1.5, 0.8), 0xd8322f, M(bx + s * 0.02, y - 0.85, bz), false); W(k, box(0.06, 0.34, 0.34), C.GOLD, M(bx + s * 0.03, y - 0.75, bz), false);
         if (RBB_ON) { const tz = z - 3, ty = wy(tz) + 1.0; W(k, box(0.42, 0.26, 1.5), 0x8a5a32, M(x, ty + 0.13, tz), false); W(k, box(0.34, 0.06, 1.42), 0x5a3a22, M(x, ty + 0.27, tz), false);   // [v220] flower troughs on the parapets (the castle path)
           for (let q = 0; q < 4; q++) bloomClump(k, x, ty + 0.4 - 0.12, tz - 0.55 + q * 0.37, Math.round((q + z) * 7 + (x) * 3), 1.18, low); } } }
+    yield;
     // ---- the high rope bridge: towers, plank deck (4.6 m walk + rope rails), stringers, hangers, 2 stone piers
     const bk = new Kit(), cs = Math.cos(HB.yaw), sn = Math.sin(HB.yaw), n = Math.round(HB.L / 0.6), RW = HB.half + 0.25;
     for (let i = 0; i <= n; i++) { const t = i / n, [x, z] = along(t), y = HB.yAt(t);
@@ -494,6 +508,7 @@ export default {
         for (let r = 1.2; r < hh - 0.8; r += 1.4) SB('tower_band', box(1.46, 0.1, 1.46), 0x8a837a, M(px, y + 5.4 - r, pz, HB.yaw), false);
         W(k, box(0.4, 0.5, 0.4), 0xffd27a, M(px - cs * s * 0.9, y + 4.2, pz + sn * s * 0.9), false); }
       { const px = x + sn * back, pz = z + cs * back; W(k, box(8.0, 0.55, 0.6), 0x6b4527, M(px, y + 5.0, pz, HB.yaw + Math.PI / 2)); W(k, box(3.2, 0.7, 0.14), 0xd9a36b, M(px, y + 4.25, pz, HB.yaw + Math.PI / 2), false); } }
+    yield;
     // the plateau landing: a flagged path from the deck end round onto trail A (the lagoon path, z ~ -61), edged, thinning out into the trail paint
     if (!RBB_ON) { const PP = [[HB.bx + sn * 0.6, HB.bz + cs * 0.6], [-280, -67.6], [-272.5, -61.4]], seg = []; let tot = 0;   // ([v220] Blender plaza on: the paved terrain path above)
       for (let q = 1; q < PP.length; q++) { const l = Math.hypot(PP[q][0] - PP[q - 1][0], PP[q][1] - PP[q - 1][1]); seg.push([PP[q - 1], PP[q], tot, l]); tot += l; }
@@ -501,14 +516,17 @@ export default {
       for (let a = 0, i = 0; a < tot; a += 1.45, i++) { const [x, z, yw] = at(a), f = a / tot, w = 4.6 - f * 1.2; if (f > 0.7 && hash(i, 11) < (f - 0.7) * 2.5) continue;
         W(k, box(w * (0.9 + hash(i, 2) * 0.1), 0.12, 1.3), i % 2 ? 0xc8bda7 : 0xb3a993, M(x, H(x, z) + 0.04, z, yw + (hash(i, 4) - 0.5) * 0.08), false);
         if (i % 2 === 0 && f < 0.8) for (const sd of [-1, 1]) { const ex = x + Math.cos(yw) * sd * (w / 2 + 0.4), ez = z - Math.sin(yw) * sd * (w / 2 + 0.4); W(k, jitter(new THREE.IcosahedronGeometry(0.38, 0), 0.25, i * sd), 0x8a837a, M(ex, H(ex, ez) + 0.1, ez, i), false); } } }
+    yield;
     // the old dead-end: trail A's valley end ran into the 17 m cliff below the plateau (x -297..-281): a rockfall at its foot, the bridge is the way up now
     for (let i = 0; i < 14; i++) { const [x, z, r] = rockfall(i), g = H(x, z);
       W(k, jitter(new THREE.IcosahedronGeometry(r, 0), 0.28, i + 40), i % 3 ? 0x9e978a : 0x8a837a, M(x, g + r * 0.3, z, i * 1.7, 0, 0, [1.25, 0.85, 1.1]), true);
       if (i % 3 === 0) k.add(jitter(new THREE.IcosahedronGeometry(r * 0.7, 0), 0.3, i + 41), 0x4e8a34, { m: M(x + 0.6, g + r * 0.5, z + 0.4, i), outline: false }); }
+    yield;
     // exit signposts (W = TOWN at the gate, N = FORT, E = FALLS, S = BEACH / JUNGLE): carved arrow boards on a post
     const sign = (x, z, boards) => { const y = walkY(x, z); W(k, box(0.55, 0.3, 0.55), 0xb0a99c, M(x, y + 0.15, z)); W(k, box(0.24, 2.9, 0.24), 0x5e3b20, M(x, y + 1.6, z));
       boards.forEach(([a, c], i) => W(k, box(1.6, 0.38, 0.1), c, M(x + Math.sin(a) * 0.7, y + 2.6 - i * 0.48, z + Math.cos(a) * 0.7, a + Math.PI / 2))); };
     if (SIGNS.length) { sign(...SIGNS[0], [[Math.PI / 2, 0xd9a36b]]); sign(...SIGNS[1], [[Math.PI / 2, 0xc98a4c], [Math.PI, 0xe7c08d]]); }
+    yield;
     if (RBB_ON) {   // [hilltop] the whole hill top
       for (const t of moundRings(H)) { if(clearColiStair(t.x,t.z)) continue; const hh = t.top - t.g, ox = t.nx * 0.2, oz = t.nz * 0.2;
         W(k, box(0.9, hh, t.L + 0.08), t.i % 2 ? 0xb0a99c : 0xbab3a5, M(t.x + ox, t.g + hh / 2, t.z + oz, t.yaw), t.i % 3 === 0);
@@ -575,10 +593,13 @@ export default {
         for (const t of HB.piers) { const [x, z] = along(t), tp = HB.yAt(t); for (const s of [-1, 1]) { const px = x + c0 * s * off, pz = z - s0 * s * off; { const fm = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.2), pfpFlagMaterial()); fm.position.set(px, top(t) - 0.9, pz + 0.95); fm.rotation.y = Math.PI / 2; near.add(fm); } } }
       }
     }
+    yield;
     const fk = kfo.build(MATS, OUT); fk.name = 'rb_fountain_kit'; near.add(fk); rbFountainGLB(low).then(g => { if (!g || !fk.parent) return; const pp = fk.parent; pp.remove(fk); g.position.set(CX, Y, CZ); pp.add(g); RB_STATS.fountainGLB = true; });
     RB_LAYOUT.push(...LAY); const sk = ks.build(MATS, OUT); sk.name = 'rb_struct_kit'; near.add(sk);
     rbPlazaGLB(low, LAY).then(g => { if (!g || !sk.parent) return; near.remove(sk); near.add(g); RB_STATS.plazaGLB = true; });
+    yield;
     near.add(k.build(MATS, OUT)); const deck = bk.build(MATS, OUT); const sway = new THREE.Group(); sway.add(deck); near.add(sway);
+    yield;
     // fountain water: basin, two bowls, falling sheets from the bowls, 4 spout arcs + the top jet (animated, cheap: no textures)
     const wm = new THREE.MeshBasicMaterial({ color: 0x3f9fd6, transparent: true, opacity: 0.8, depthWrite: false }), jm = new THREE.MeshBasicMaterial({ color: 0xcdeeff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
     const pool = new THREE.Mesh(new THREE.CylinderGeometry(BR0 - 0.15, BR0 - 0.15, 0.04, 8), wm); pool.position.set(CX, Y + 0.62, CZ); pool.rotation.y = Math.PI / 8;
@@ -591,11 +612,13 @@ export default {
     const spout = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.1, 6, 1, true), jm); spout.position.set(0, 6.3, 0); jets.add(spout);
     const fsg = new THREE.Group(); fsg.name = 'rb_fountain_scale'; fsg.position.set(CX * (1 - FS), Y * (1 - FS), CZ * (1 - FS)); fsg.scale.setScalar(FS); fsg.add(pool, b1, b2, jets); near.add(fsg);
     near.remove(fk); fsg.add(fk);
+    yield;
     // far: the plaza slab, the fountain block, the bridge as one deck strip + piers
     const kf = new Kit(); W(kf, box(PX1 - PX0, 0.6, PZ1 - PZ0), 0xc8bda7, M(CX, Y - 0.3, (PZ0 + PZ1) / 2), false); W(kf, cyl(FOUNTAIN.basinR, FOUNTAIN.basinR, 1, 8), 0xb9b2a6, M(CX, Y + 0.5, CZ), false);
     for (let i = 0; i < 12; i++) { const t = (i + 0.5) / 12, [x, z] = along(t); W(kf, box(5.2, 0.3, HB.L / 12 + 0.1), 0xa86a3a, M(x, HB.yAt(t) - 0.15, z, HB.yaw), false); }
     for (const t of HB.piers) { const [x, z] = along(t), top = HB.yAt(t), g = H(x, z); W(kf, box(6, top - g, 4), 0xb9b2a6, M(x, (top + g) / 2, z, HB.yaw), false); }
     far.add(kf.build(MATS, OUT));
+    yield;
     // [wish] the coin: a little gold disc flips from the rim into the basin, then a ring ripples out (looks only)
     const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.018, 12), new THREE.MeshStandardMaterial({ color: 0xffcd3c, metalness: 0.8, roughness: 0.3 }));
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.2, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
