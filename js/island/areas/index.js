@@ -37,8 +37,9 @@ export function createAreas({ root, MATS, OUT, low, uTime, H }) {
     stats.built++; stats.buildMs += Math.round(performance.now() - t0); stats[s.a.id] = Math.round(performance.now() - t0) + ' ms'; }
   function dispose(s) { for (const g of [s.b.near, s.b.far].filter(Boolean)) { root.remove(g); g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } s.b = null; stats.disposed++; }
   function update(cam, t, all = false) {
+    let built = 0; // [lag-fix] at most ONE new area per frame (was: every area in range at once = a 1.2 s freeze going back aboard)
     for (const s of S) { s.d = dRect(cam.x, cam.z, s.a.rect);
-      if (!s.b && (s.d < LOAD_R || all)) build(s); if (!s.b) continue;
+      if (!s.b && (all || (s.d < LOAD_R && !built++))) build(s); if (!s.b) continue;
       if (!all && s.d > DROP_R) { dispose(s); continue; }
       const near = !all && s.d < NEAR_R, show = all || s.d < SHOW_R;
       if (s.b.near) s.b.near.visible = show && (near || !s.b.far); if (s.b.far) s.b.far.visible = show && !near;
