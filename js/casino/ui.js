@@ -1,3 +1,4 @@
+import { lastCasinoStation } from '../island/casinoData.js';   // [Emerly casino3d]
 import { formatGoldAmount } from '../goldFormat.js';
 // THE GOLDEN DOUBLOON CASINO: mahogany + brass game dialogs. Every station opens only its own game:
 // PIRATE BLACKJACK, BUCCANEER ROULETTE, DEAD MAN'S DICE, TREASURE SLOTS. Opened from the E points inside the hall (js/island/casino.js):
@@ -228,7 +229,8 @@ const CSS = `
 }
 @media(prefers-reduced-motion:reduce){.cas-ov *{animation:none!important;transition:none!important}}
 `;
-function injectCss() { if (typeof document === 'undefined' || document.getElementById('cas-css')) return; const st = document.createElement('style'); st.id = 'cas-css'; st.textContent = CSS + CASINO_THEME; document.head.appendChild(st); }
+const T3D_CSS = '.cas-ov.t3d{background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;pointer-events:none;align-items:flex-end!important;justify-content:center}.cas-ov.t3d .cas-box{pointer-events:auto;height:auto!important;max-height:50dvh!important;width:min(560px,100vw)!important;border-radius:16px 16px 0 0!important}.cas-ov.t3d .cas-table-label,.cas-ov.t3d .cas-receipt-label,.cas-ov.t3d .cas-receipt,.cas-ov.t3d .cas-hist,.cas-ov.t3d .cas-foot,.cas-ov.t3d [data-k=dice],.cas-ov.t3d [data-k=reels]{display:none!important}@media (min-aspect-ratio:1/1){.cas-ov.t3d{justify-content:flex-end;align-items:center!important}.cas-ov.t3d .cas-box{width:min(440px,42vw)!important;max-height:94vh!important;border-radius:16px!important;margin-right:12px}}';   // [Emerly casino3d] the panel docks under / beside the real table
+function injectCss() { if (typeof document === 'undefined' || document.getElementById('cas-css')) return; const st = document.createElement('style'); st.id = 'cas-css'; st.textContent = T3D_CSS + CSS + CASINO_THEME; document.head.appendChild(st); }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -324,7 +326,8 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     ov.querySelector('.cas-box').setAttribute('aria-busy', String(S.busy));
   }
   const betOk = () => { const b = S.bet[S.game]; if (b > gold()) { err('Not enough Booty for that bet: lower it with − or a smaller chip.'); return false; } err(''); return true; };
-  async function call(game, body) { let res; try { res = await client.play(game, body); } catch { res = { ok: false, error: 'The dealer could not confirm the wager. Check your balance before playing again.' }; } paintGold(res.ok ? Math.sign(res.delta || 0) : 0); if (!res.ok) err(res.error ? res.error.toUpperCase() : 'THE TABLE IS CLOSED'); return res; }
+  async function call(game, body) { let res; const tid = S.t3d?.table?.id || null; if (tid) { body = { ...body, table: tid, name: (() => { try { return pvp()?.name || ''; } catch { return ''; } })() }; S.t3dMod?.markMine(tid); }
+    try { res = await client.play(game, body); if (res?.ok && tid) S.t3dMod?.playOn(tid, game, res); } catch { res = { ok: false, error: 'The dealer could not confirm the wager. Check your balance before playing again.' }; } paintGold(res.ok ? Math.sign(res.delta || 0) : 0); if (!res.ok) err(res.error ? res.error.toUpperCase() : 'THE TABLE IS CLOSED'); return res; }
 
   // ---- PIRATE BLACKJACK ----
   function cardHtml(c0, i) { const c = readCard(c0); if (!c) return `<div class="cas-card back" role="img" aria-label="Face-down card" style="animation-delay:${i * 0.12}s"><em>☠</em></div>`;
@@ -455,15 +458,25 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   function open(game = 'blackjack') {
     if (game === 'liveroulette') {   // [Emerly] LIVE ROULETTE: the 3D table at the hall (tableView) or the pop-up; Esc / the HUD X close it
       if (S.live) return; S.open = true; S.game = 'liveroulette'; previousFocus = document.activeElement; try { document.exitPointerLock?.(); } catch {}
+      const tv = tableView ? { ...tableView, tableId: lastCasinoStation() } : null;   // [Emerly casino3d] the roulette table E was pressed at (all share the round)
       import('./liveTable.js').then(m => { if (!S.open) return; S.live = m.openLiveTable({ pvp: typeof pvp() === 'object' && pvp() ? pvp : null, getGold: () => client.gold(), setGold, sfx: (k) => { try { sfx?.(k); } catch {} }, name: () => { try { return pvp()?.name || ''; } catch { return ''; } },
-        tableView, onClose: () => { S.live = null; if (S.open && S.game === 'liveroulette') close(); }, openClassic: () => { S.live = null; S.open = false; open('roulette'); } }); })
+        tableView: tv, onClose: () => { S.live = null; if (S.open && S.game === 'liveroulette') close(); }, openClassic: () => { S.live = null; S.open = false; open('roulette'); } }); })
         .catch(e => { console.warn('[casino] live roulette', e); S.live = null; S.open = false; open('roulette'); });
       return; }
     if (!S.open) previousFocus = document.activeElement;
     S.open = true; ov.classList.add('on'); try { document.exitPointerLock?.(); } catch {}
     show(game); (q('felt').querySelector('.cas-btn:not(:disabled):not([hidden])') || q('x')).focus({ preventScroll: true });
+    enter3d(game);
   }
-  function close() { if (!S.open) return; S.open = false; const lv = S.live; S.live = null; try { lv?.close(); } catch {} clearEffects(); ov.classList.remove('on'); previousFocus?.focus?.({ preventScroll: true }); onClose?.(); }
+  // [Emerly casino3d] E at a blackjack / dice / slots table: the camera goes over the REAL table, the panel docks below it and every
+  // result plays on the 3D table (js/island/table3d.js). A tap on the table = the main button (DEAL / ROLL / SPIN). No table = the pop-up.
+  function enter3d(game) {
+    const id = lastCasinoStation(); if (!tableView || !id || S.t3d || !/^casino_(blackjack|dice|slots)/.test(id)) return;
+    import('../island/table3d.js').then(m => { if (!S.open || S.game !== game || S.t3d) return; S.t3dMod = m; const T = m.getTable3d(id); if (!T || T.game !== game) return;
+      S.t3d = m.enterTable3dView({ id, tableView, insetBottom: 0.5, onTap: () => { const b = q('felt').querySelector('.cas-btn:not(:disabled):not([hidden])'); b?.click(); } });
+      if (S.t3d) ov.classList.add('t3d'); }).catch(e => console.warn('[casino] 3d table', e));
+  }
+  function close() { if (!S.open) return; S.open = false; try { S.t3d?.exit(); } catch {} S.t3d = null; ov.classList.remove('t3d'); const lv = S.live; S.live = null; try { lv?.close(); } catch {} clearEffects(); ov.classList.remove('on'); previousFocus?.focus?.({ preventScroll: true }); onClose?.(); }
   function onKey(e) { if (!S.open) return false; const k = e.code || e.key;
     if (e.type === 'keydown') {
       if (e.repeat) return true;

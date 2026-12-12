@@ -14,7 +14,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { buildFelts, loadFeltFont } from './casinoFelt.js';
 import { addLiveWheel } from './liveWheel.js';
-import { stripDecorChips } from './decorChips.js';
+import { stripDecorChips, stripDecorRegions, DECOR_REGIONS } from './decorChips.js';
+import { addTables3d, TABLE3D_ON } from './table3d.js';   // [Emerly casino3d] blackjack / dice / slots play on the real tables
 import { softRamp } from './look.js';
 import { libMaterial } from './libTex.js';
 import { casinoSurface, casinoLookSetup } from './casinoLook.js';   // [pass2] damask / carpet / boards + painted lamp light
@@ -70,7 +71,7 @@ function tableKit(gl, low, solid, glow) {
   root.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), kinds = {};
   for (const c of root.children) { const m = /^(\w+?)_LOD(\d)$/.exec(c.name); if (!m) continue; const lv = low ? +m[2] - 1 : +m[2];
     const parts = []; c.traverse(mm => { if (!mm.isMesh) return;   // the node matrix stays separate (it carries the meshopt dequantisation)
-      const loc = new THREE.Matrix4().multiplyMatrices(inv, mm.matrixWorld); if (m[1] === 'roulette') stripDecorChips(mm.geometry, loc);   // [v655] no decorative chips on the roulette tables: only real bets show
+      const loc = new THREE.Matrix4().multiplyMatrices(inv, mm.matrixWorld); if (m[1] === 'roulette') stripDecorChips(mm.geometry, loc); else if (TABLE3D_ON && DECOR_REGIONS[m[1]]) stripDecorRegions(mm.geometry, loc, DECOR_REGIONS[m[1]]);   // [v655] no decorative chips on the roulette tables: only real bets show
       parts.push([mm.geometry, /glow/.test(mm.material?.name || '') ? glow : solid, loc]); });
     (kinds[m[1]] ||= [])[lv] = parts; }
   let felts = null; try { felts = JSON.parse(root.userData?.felts || 'null'); } catch { felts = null; }
@@ -170,7 +171,8 @@ export function buildCasino() {
     if (K.kit) { K.lods.forEach((lv, i) => { if (K.kit.kinds && Object.values(K.kit.kinds).some(l => l[i])) lv.add(kitLevel(K, i)); });
       const felts = buildFelts(K.kit.felts, K.placements, { low: K.low, anisotropy: K.low ? 2 : 8 }); if (felts) K.lods[0].add(felts); }
     if (!/[?&]casfx=0(&|$)/.test(location.search)) { const fx = casinoFx(K); if (fx) K.lods[0].add(fx); }
-    addLiveWheel(K);   // [Emerly] LIVE ROULETTE: the shared wheel turns on the main hall's roulette table
+    addLiveWheel(K);   // [Emerly] LIVE ROULETTE: the shared wheel turns on every roulette table (one shared round)
+    addTables3d(K);    // [Emerly casino3d] cards, dice and reels on the real tables
   }
   if (K.low) g.add(K.lods[0]);
   else { const lod = new THREE.LOD(); lod.name = 'casino_lod'; K.lods.forEach((lv, i) => lod.addLevel(lv, i ? LOD_D : 0)); g.add(lod); }

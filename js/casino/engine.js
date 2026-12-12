@@ -180,8 +180,10 @@ export function createCasinoClient({ pvp = () => null, getGold = () => 0, setGol
   let practice = null, why = qa ? 'qa' : null, pending = false;
   const local = () => (practice ||= createLocalCasino({ purse: purse ?? Math.max(1000, Math.floor(getGold() || 0)) }));
   const live = () => !qa && !why && typeof pvp()?.inv?.call === 'function';
-  async function playRound(game, { bet, choice, action, stateId } = {}) {
+  async function playRound(game, { bet, choice, action, stateId, table, name } = {}) {
     const req = { game, bet: Math.floor(Number(bet) || 0), choice: choice ?? null, action: action || null, stateId: stateId || null, reqId: newReqId() };
+    if (table && /^casino_(blackjack|dice|slots)(_\d{1,2})?$/.test(String(table))) req.table = String(table);   // [Emerly casino3d] the feed tag (pvp feed.ts); older servers ignore it
+    const nm = String(name || '').replace(/[\u0000-\u001f<>&"\x60\\]/g, '').trim().slice(0, 16); if (req.table && nm && !/\b(sol|usdc|crypto|token|wallet.?pay|phantom|spl)\b/i.test(nm)) req.name = nm;   // the server refuses those words in a casino call
     if (live()) {
       const wager = game !== 'blackjack' || !action || action === 'deal' || action === 'double';
       if (wager) await flushSave(pvp);   // [v342] gold earned at sea / in the harbor reaches the server BEFORE it debits the bet

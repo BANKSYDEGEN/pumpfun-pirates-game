@@ -25,3 +25,29 @@ export function stripDecorChips(geo, loc) {
     return hit.size;
   } catch (e) { console.warn('[casino] decor chips', e); return 0; }
 }
+
+// [Emerly casino3d] the same for the blackjack + dice tables: the decorative cards, chips and dice baked into the mesh go, the real
+// cards / dice (js/island/table3d.js) take their place. Regions are table-local circles (x, z, radius) between two heights.
+const BJ_A = [0, 1, 2, 3, 4].map(k => Math.PI + Math.PI * (k + 0.5) / 5);
+export const DECOR_REGIONS = {
+  blackjack: [...BJ_A.map(a => ({ x: Math.cos(a), z: -Math.sin(a), r: 0.06, y0: 0.8875, y1: 0.96 })),
+    ...BJ_A.map(a => ({ x: Math.cos(a) + 0.03 * Math.cos(a), z: -Math.sin(a) - 0.22, r: 0.1, y0: 0.8865, y1: 0.91 })),
+    ...BJ_A.map(a => ({ x: Math.cos(a) + 0.07, z: -Math.sin(a) - 0.24, r: 0.1, y0: 0.8865, y1: 0.91 })),
+    { x: -0.06, z: 0.52, r: 0.1, y0: 0.8865, y1: 0.91 }, { x: 0.06, z: 0.52, r: 0.1, y0: 0.8865, y1: 0.91 }],
+  dice: [{ x: -0.35, z: -0.1, r: 0.125, y0: 0.6, y1: 0.83 }, { x: 0.05, z: 0.15, r: 0.125, y0: 0.6, y1: 0.83 },
+    { x: -0.9, z: 0.62, r: 0.06, y0: 1.0795, y1: 1.16 }, { x: 0.8, z: 0.66, r: 0.06, y0: 1.0795, y1: 1.16 }, { x: 0.3, z: 0.66, r: 0.06, y0: 1.0795, y1: 1.16 }],
+};
+export function stripDecorRegions(geo, loc, regions) {
+  try {
+    if (!regions?.length) return 0; const pos = geo.attributes.position, idx = geo.index; if (!pos) return 0;
+    const n = idx ? idx.count : pos.count, at = (i) => (idx ? idx.getX(i) : i), v = new THREE.Vector3();
+    const P = []; for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(loc); P.push(v.clone()); }
+    const keep = []; let cut = 0;
+    for (let t = 0; t < n; t += 3) {
+      const tri = [P[at(t)], P[at(t + 1)], P[at(t + 2)]];
+      const hit = regions.some(R => tri.every(p => p.y > R.y0 && p.y < R.y1 && Math.hypot(p.x - R.x, p.z - R.z) < R.r));
+      if (hit) { cut++; continue; } keep.push(at(t), at(t + 1), at(t + 2));
+    }
+    if (!cut) return 0; geo.setIndex(keep); geo.computeBoundingSphere(); return cut;
+  } catch (e) { console.warn('[casino] decor', e); return 0; }
+}

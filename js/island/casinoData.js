@@ -39,7 +39,7 @@ export const CASINO_WING = {
   inner: { lx0: CX + D / 2 - 0.6, lx1: CX + 32.9, lz0: CZ - 7.45, lz1: CZ + 7.45 },  // the walk deck (starts under the back arch)
   chand: [9.0, 13.9, 19.7, 25.0],                                                     // aisle chandeliers (building y): warm lights under them
 };
-const WT_ = (game, n, x, y, ex, title) => ({ id: `casino_${game}_${n}`, game, title, label: `E · ${title}`, at: town(x, y), e: town(ex, y), r: 2.2, wing: true });
+const WT_ = (game, n, x, y, ex, title) => ({ id: `casino_${game}_${n}`, game, title, label: `E · ${title}`, at: town(x, y), e: town(ex, y), r: 2.2, wing: true, ...(game === 'roulette' ? { live: true, title: 'LIVE ROULETTE ' + 'I'.repeat(n), label: 'E · LIVE ROULETTE ' + 'I'.repeat(n) } : {}) });   // [Emerly casino3d] the wing roulette tables join the shared live round
 const WING_SLOTS = [];
 { let k = 2; for (const [x, y] of [[-6.95, 27.4], [6.95, 27.4]]) for (const dy of [-1.3, 0, 1.3]) { const s = x < 0 ? -1 : 1;
   WING_SLOTS.push({ id: `casino_slots_${k}`, game: 'slots', title: 'TREASURE SLOTS', label: 'E · TREASURE SLOTS', at: town(x, y + dy), e: town(x - s * 1.55, y + dy), r: 0.6, wing: true }); k++; } }
@@ -73,9 +73,11 @@ export const casinoClear = (lx, lz) => CASINO_ON && (inR(CASINO_HALL.rect, lx, l
 export const casinoOverlap = (lx0, lx1, lz0, lz1) => { if (!CASINO_ON) return false; return [CASINO_HALL.rect, CASINO_WING.rect].some(R => lx0 < R.lx1 && lx1 > R.lx0 && lz0 < R.lz1 && lz1 > R.lz0); };
 // A prompt / INTERACT entry → its casino game ('blackjack' | 'roulette' | 'dice' | 'slots'), or null when it is not a casino table.
 // js/dock/index.js and js/island/main.js open js/casino/ui.js on that game.
+let LAST_STATION = null;
+export const lastCasinoStation = () => LAST_STATION;   // [Emerly casino3d] which table E was pressed at (js/casino/ui.js puts the 3D play there)
 export function casinoInteract(q) {
   const id = typeof q === 'string' ? q : String(q?.id || q?.kind || q?.src?.id || '');
-  const m = /^casino_(blackjack|roulette|dice|slots)(?:_\d+)?\b/.exec(id);   if (!m) return null;   // [v378] wing tables: casino_blackjack_2 ...
+  const m = /^casino_(blackjack|roulette|dice|slots)(?:_\d+)?\b/.exec(id);   if (!m) return null; LAST_STATION = (/^casino_[a-z]+(?:_\d+)?/.exec(id) || [id])[0];   // [v378] wing tables: casino_blackjack_2 ...
   if (typeof q === 'object' && (q.live || q.src?.live) && LIVE_ROULETTE_ON) return 'liveroulette';   // [Emerly] LIVE ROULETTE (?liveroulette=0 = the classic table)
   const g = typeof q === 'object' ? (q.game || q.src?.game) : null; return CASINO_GAMES.includes(g) ? g : m[1];
 }

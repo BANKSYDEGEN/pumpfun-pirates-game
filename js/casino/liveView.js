@@ -7,7 +7,7 @@ import { getLiveTable, fromLocal, PANEL_CX, PANEL_CZ, FELT_TOP } from '../island
 import { hitSpot } from './liveRoulette.js';
 
 export function enterTableView({ tableView, onTap, onHover, insets = { top: 110, bottom: 225 } }) {
-  const T = getLiveTable(), cam = tableView?.camera, W = tableView?.walker?.w, canvas = tableView?.canvas;
+  const T = getLiveTable(tableView?.tableId), cam = tableView?.camera, W = tableView?.walker?.w, canvas = tableView?.canvas;
   if (!T || !cam || !W || !canvas) return null;
   const dummy = new THREE.PerspectiveCamera(), ray = new THREE.Raycaster(), V = new THREE.Vector3(), tgt = new THREE.Vector3(), pos = new THREE.Vector3(), up = new THREE.Vector3(), ez = new THREE.Vector3(), ex = new THREE.Vector3();
   const prev = W.camHook || null, prevNear = cam.near; let alive = true, near = prevNear;

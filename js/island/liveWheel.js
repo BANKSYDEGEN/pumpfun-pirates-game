@@ -7,12 +7,16 @@
 // Cheap: 2 small canvases + 1 sprite canvas, 1 InstancedMesh, ~8 meshes, all animated from one onBeforeRender (nothing runs when off screen).
 // ?livewheel=0 = none (the table is the plain printed one + the pop-up).
 import * as THREE from 'three';
+import { CASINO_TABLES, CASINO_WING_TABLES } from './casinoData.js';
 import { WHEEL, colorOf, covers, anchorOf, clock, spotLabel, layoutTotal, PLAYER_COLORS, MINE_COLOR, CHIP_COLORS, denomSplit, stackChips, CW, CH, LX0, LZ0, PADM, PW, PH, FELT_TOP, WHEEL_X, PANEL_CX, PANEL_CZ, toLocal, fromLocal } from '../casino/liveRoulette.js';
 import * as L from '../casino/liveStore.js';
 
 export { CW, CH, LX0, LZ0, PADM, PW, PH, FELT_TOP, WHEEL_X, PANEL_CX, PANEL_CZ, toLocal, fromLocal };
-let TABLE = null;
-export const getLiveTable = () => TABLE;
+let TABLE = null; const LIVE_TABLES = [];
+// [Emerly casino3d] every roulette table (main hall + the two in the High Seas room) shows the same shared round; id = the station (casinoData) -> its table
+export const liveTables = () => LIVE_TABLES;
+export const getLiveTable = (id) => { if (!id || LIVE_TABLES.length < 2) return TABLE; const st = [...CASINO_TABLES, ...CASINO_WING_TABLES].find(s => s.id === id); if (!st) return TABLE;
+  const x = st.at.lz + 50.4, z = -(st.at.lx - 21.25); let b = TABLE, bd = 1e9; for (const T of LIVE_TABLES) { const d = Math.hypot(T.pl[1] - x, T.pl[2] - z); if (d < bd) { bd = d; b = T; } } return b; };
 
 // ---- the printed felt (cell units -> canvas px) ----
 function frame(W, H) { return { X: (fx) => (PADM + (fx + 1) * CW) / PW * W, Y: (fy) => (PADM + fy * CH) / PH * H }; }
@@ -44,9 +48,12 @@ export function addLiveWheel(K, parent) {
     if (typeof location !== 'undefined' && /[?&]livewheel=0(&|$)/.test(location.search)) return null;
     const f = K?.kit?.felts?.roulette, list = (K?.placements || []).filter(p => p[0] === 'roulette');
     if (!f || !list.length || TABLE) return TABLE;
-    const low = !!K.low, pl = list.reduce((a, p) => (p[2] > a[2] ? p : a));   // the main hall's table (the wing tables sit far back: building z << 0)
+    const low = !!K.low, main = list.reduce((a, p) => (p[2] > a[2] ? p : a));   // the main hall's table (the wing tables sit far back: building z << 0)
+    for (const pl of list) { const T = buildOne(pl, pl === main); if (T) LIVE_TABLES.push(T); }
+    TABLE = LIVE_TABLES.find(T => T.main) || LIVE_TABLES[0] || null; return TABLE;
+    function buildOne(pl, isMain) {
     const [, px, pz, yaw] = pl;
-    const group = new THREE.Group(); group.name = 'live_roulette_table'; group.position.set(px, 0, pz); group.rotation.y = yaw;
+    const group = new THREE.Group(); group.name = isMain ? 'live_roulette_table' : 'live_roulette_table_wing'; group.position.set(px, 0, pz); group.rotation.y = yaw;
     const cvs = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
     const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = low ? 2 : 8; return t; };
     const polyOff = (n) => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -2 * n });
@@ -81,7 +88,7 @@ export function addLiveWheel(K, parent) {
     const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, transparent: true, depthWrite: false, fog: false })); sign.name = 'live_roulette_sign'; sign.scale.set(1.75, 0.683, 1); sign.position.set(0, 1.98, 0.1);
     group.add(felt, over, holder, chips, rings, dolly, sign); (parent || K.lods[0]).add(group);
 
-    const T = TABLE = { group, felt, sign, holder, view: false, setView(on) { T.view = !!on; sign.visible = !on; } };
+    const T = { main: isMain, pl, group, felt, sign, holder, view: false, setView(on) { T.view = !!on; sign.visible = !on; } };
     const POS = (n) => (n === 0 ? [-0.5, 1.5] : [Math.floor((n - 1) / 3) + 0.5, 2.5 - ((n - 1) % 3)]);
     const m4 = new THREE.Matrix4(), col = new THREE.Color(), v = new THREE.Vector3(), QI = new THREE.Quaternion();
     let lastVer = -1, lastRound = -1, lastOver = '', lastSign = '', lastT = 0;
@@ -142,6 +149,7 @@ export function addLiveWheel(K, parent) {
       const ok = (S0.hover || '') + '|' + (win ?? ''); if (ok !== lastOver) { lastOver = ok; paintOver(overG, overC.width, overC.height, { hover: S0.hover, win }); overT.needsUpdate = true; }
       if (!T.view) paintSign(c);
     };
-    return TABLE;
-  } catch (e) { console.warn('[casino] live table', e); return null; }
+    return T;
+    }
+  } catch (e) { console.warn('[casino] live table', e); return TABLE; }
 }
