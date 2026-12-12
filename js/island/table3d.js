@@ -41,6 +41,8 @@ export function dieBase(v) {
 }
 // reel texture offset that centres symbol i in the window (3 symbols visible of 7)
 export const reelOffset = (i) => { const o = 1 - (i + 2) / 7; return ((o % 1) + 1) % 1; };
+// [casino2] a reel: spins up, slows, runs a quarter symbol past the line and settles back onto it (ends exactly on 1)
+export function reelEase(t, dist) { t = Math.min(1, Math.max(0, t)); const over = 0.25 / 7 / Math.max(dist, 1e-6); if (t < 0.86) { const u = t / 0.86; return (1 - Math.pow(1 - u, 3)) * (1 + over); } const u = (t - 0.86) / 0.14; return 1 + over * (1 - (1 - Math.cos(u * Math.PI)) / 2); }
 const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 
 const TABLES = new Map();   // station id -> table
@@ -239,10 +241,11 @@ function buildSlots(T, low) {
   let spin = null;
   T.show = (st) => {   // st: { reels: ['seven', ...] }
     const want = (st.reels || []).map(s => Math.max(0, SLOT_SYMS.indexOf(String(s).toLowerCase()))); if (want.length < 3) return; const t0 = performance.now();
-    spin = reels.map((m, k) => { const from = m.material.map.offset.y, to = reelOffset(want[k]), turns = 3 + k; let d = ((from - to) % 1 + 1) % 1; return { m, from, dist: turns + d, t0, dur: 1100 + k * 450 }; });
-    T.busyUntil = t0 + 2200;
+    spin = reels.map((m, k) => { const from = m.material.map.offset.y, to = reelOffset(want[k]), turns = 3 + k; let d = ((from - to) % 1 + 1) % 1; return { m, from, dist: turns + d, t0: t0 + k * 60, dur: 1200 + k * 480 }; });
+    T.busyUntil = t0 + 2 * 60 + 1200 + 2 * 480 + 80; T.want = want;
   };
-  T.step = (now) => { if (!spin) return; let done = true; for (const s of spin) { const t = (now - s.t0) / s.dur; if (t < 1) done = false; s.m.material.map.offset.y = (((s.from - s.dist * ease(t)) % 1) + 1) % 1; } if (done) spin = null; };
+  T.step = (now) => { if (!spin) return; let done = true; for (const s of spin) { const t = Math.max(0, (now - s.t0) / s.dur); if (t < 1) done = false; s.m.material.map.offset.y = (((s.from - s.dist * reelEase(t, s.dist)) % 1) + 1) % 1; } if (done) spin = null; };
+  T.reelSyms = () => reels.map(m => { const o = m.material.map.offset.y; let bi = 0, bd = 9; for (let i = 0; i < 7; i++) { const d = Math.abs(((reelOffset(i) - o + 1.5) % 1) - 0.5); if (d < bd) { bd = d; bi = i; } } return SLOT_SYMS[bi]; });
   T.focus = [mx, REEL.y - 0.2, 0];
 }
 

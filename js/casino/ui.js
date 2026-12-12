@@ -452,14 +452,15 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   async function slSpin() {
     if (S.busy || !betOk()) return; S.busy = true; const lever = q('lever', q('felt')); lever.classList.add('pull'); setTimeout(() => lever.classList.remove('pull'), 380);
     q('felt').querySelectorAll('button').forEach(b => { b.disabled = true; }); bets(true);
-    result('REELS SPINNING…'); const bet = S.bet.slots, res = await call('slots', { bet, choice: null });
-    if (!res.ok || !res.reels) { S.busy = false; slView(); return; }
+    result('REELS SPINNING…'); const bet = S.bet.slots; hold(bet); const res = await call('slots', { bet, choice: null });
+    if (!res.ok || !res.reels) { release(); S.busy = false; slView(); return; }
     play('spin'); const reels = [...q('reels', q('felt')).children], cell = reels[0].clientHeight / 3 || 96, N = 22;
     const prev = S.lastReels || ['seven', 'crown', 'chest'];
     reels.forEach((r, k) => { const strip = r.firstElementChild, syms = [randSym(), prev[k], ...Array.from({ length: N }, randSym), res.reels[k], randSym()], fi = syms.length - 2;   // starts on what is showing, stops with the result on the pay line
       strip.innerHTML = syms.map(s => `<div>${SYM[s]}</div>`).join(''); strip.style.transition = 'none'; strip.style.transform = 'translateY(0)';
       void strip.offsetWidth; strip.style.transition = `transform ${900 + k * 450}ms cubic-bezier(.25,.1,.25,1.08)`; strip.style.transform = `translateY(${-(fi - 1) * cell}px)`; });
-    await sleep(900 + 2 * 450 + 120);
+    await sleep(900 + 2 * 450 + 120); await settled();   // [casino2] the 3D reels have stopped (and settled back onto the line)
+    { const dl = res.delta || 0; release(Math.sign(dl)); if (dl > 0) pop('+' + fmtGold(bet + dl), true); }
     S.lastReels = res.reels; S.busy = false; slView(res.reels);
     if (res.delta > 0) { const R = [...q('reels', q('felt')).children], [a, b, c] = res.reels; R.forEach((r, k) => { if ((k === 0 && (a === b || a === c)) || (k === 1 && (b === a || b === c)) || (k === 2 && (c === a || c === b))) r.classList.add('win'); }); }
     const [t, k] = settleText(res, bet); result(t, k); hist(res.delta || 0, bet); play(k === 'win' ? 'win' : 'lose');
