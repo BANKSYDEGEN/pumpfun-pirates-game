@@ -1,40 +1,130 @@
-// [Emerly] LIVE ROULETTE: the 3D wheel on the hall's roulette table turns on the shared round clock (js/casino/liveStore.js wheelPose):
-// the rotor spins when betting closes and the ball drops into the server's number, the same for everyone in the hall. A turning pocket
-// ring + a ball (2 draw calls, one 256 px canvas texture: fine on LOW). Animated in onBeforeRender, so it costs nothing off screen.
-// ?livewheel=0 = none.
+// [Emerly] LIVE ROULETTE v654 (BANKSY t2919u "make it a physical table in the casino they can walk up to and see spinning like Rob Run"):
+// the hall's main roulette table IS the game. On the table (table-local frame, x along the felt, +z the players' side, y up; the group sits in the hall frame):
+//  - a printed 157-spot felt panel (tap target when you are at the table), a highlight layer (the spot you point at, the winning number),
+//  - a turning pocket ring + the ball that drops into the server's number (same round clock for everybody, js/casino/liveStore.js),
+//  - everyone's chips as instanced stacks in their colour (one InstancedMesh), the dolly on the winning number,
+//  - a billboard sign above the table: phase + countdown, last numbers, who is betting.
+// Cheap: 2 small canvases + 1 sprite canvas, 1 InstancedMesh, ~8 meshes, all animated from one onBeforeRender (nothing runs when off screen).
+// ?livewheel=0 = none (the table is the plain printed one + the pop-up).
 import * as THREE from 'three';
-import { WHEEL, colorOf } from '../casino/liveRoulette.js';
+import { WHEEL, colorOf, covers, anchorOf, clock, spotLabel, layoutTotal, PLAYER_COLORS, MINE_COLOR, CW, CH, LX0, LZ0, PADM, PW, PH, FELT_TOP, WHEEL_X, PANEL_CX, PANEL_CZ, toLocal, fromLocal } from '../casino/liveRoulette.js';
+import * as L from '../casino/liveStore.js';
+
+export { CW, CH, LX0, LZ0, PADM, PW, PH, FELT_TOP, WHEEL_X, PANEL_CX, PANEL_CZ, toLocal, fromLocal };
+let TABLE = null;
+export const getLiveTable = () => TABLE;
+
+// ---- the printed felt (cell units -> canvas px) ----
+function frame(W, H) { return { X: (fx) => (PADM + (fx + 1) * CW) / PW * W, Y: (fy) => (PADM + fy * CH) / PH * H }; }
+export function paintFelt(g, W, H) {
+  const { X, Y } = frame(W, H), fs = H * 0.115;
+  g.fillStyle = '#0f5a2e'; g.fillRect(0, 0, W, H); g.lineJoin = 'round';
+  g.strokeStyle = '#d9b45a'; g.lineWidth = H * 0.012; g.strokeRect(H * 0.012, H * 0.012, W - H * 0.024, H - H * 0.024);
+  g.lineWidth = Math.max(1, H * 0.005); g.strokeStyle = '#e8d9a8'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const box = (x0, y0, x1, y1, fill, txt, f) => { g.fillStyle = fill; g.fillRect(X(x0), Y(y0), X(x1) - X(x0), Y(y1) - Y(y0)); g.strokeRect(X(x0), Y(y0), X(x1) - X(x0), Y(y1) - Y(y0));
+    if (txt) { g.fillStyle = '#fff'; g.font = '700 ' + (f || fs) + 'px Georgia'; g.fillText(txt, (X(x0) + X(x1)) / 2, (Y(y0) + Y(y1)) / 2 + 1); } };
+  box(-1, 0, 0, 3, '#1f8a3b', '0');
+  for (let c = 0; c < 12; c++) for (let r = 0; r < 3; r++) { const n = 3 * c + 3 - r; box(c, r, c + 1, r + 1, colorOf(n) === 'red' ? '#a3121c' : '#141418', String(n)); }
+  for (let k = 1; k <= 3; k++) box(12, 3 - k, 13, 4 - k, '#0f5a2e', '2:1', fs * 0.62);
+  ['1ST 12', '2ND 12', '3RD 12'].forEach((t, d) => box(4 * d, 3.12, 4 * d + 4, 3.6, '#0f5a2e', t, fs * 0.62));
+  ['1-18', 'EVEN', 'RED', 'BLACK', 'ODD', '19-36'].forEach((t, i) => box(2 * i, 3.6, 2 * i + 2, 4.2, i === 2 ? '#a3121c' : i === 3 ? '#141418' : '#0f5a2e', t, fs * 0.62));
+}
+const OUT = { low: [0, 3.6, 2, 4.2], even: [2, 3.6, 4, 4.2], red: [4, 3.6, 6, 4.2], black: [6, 3.6, 8, 4.2], odd: [8, 3.6, 10, 4.2], high: [10, 3.6, 12, 4.2] };
+export function paintOver(g, W, H, { hover, win }) {
+  g.clearRect(0, 0, W, H); const { X, Y } = frame(W, H), cov = hover ? new Set(covers(hover) || []) : null;
+  const fill = (x0, y0, x1, y1, col) => { g.fillStyle = col; g.fillRect(X(x0), Y(y0), X(x1) - X(x0), Y(y1) - Y(y0)); };
+  if (cov) { for (let c = 0; c < 12; c++) for (let r = 0; r < 3; r++) if (cov.has(3 * c + 3 - r)) fill(c, r, c + 1, r + 1, 'rgba(255,240,150,.5)'); if (cov.has(0)) fill(-1, 0, 0, 3, 'rgba(255,240,150,.5)');
+    if (OUT[hover]) fill(...OUT[hover], 'rgba(255,240,150,.5)'); else if (/^d\d$/.test(hover)) { const d = +hover[1] - 1; fill(4 * d, 3.12, 4 * d + 4, 3.6, 'rgba(255,240,150,.5)'); } else if (/^c\d$/.test(hover)) { const k = +hover[1]; fill(12, 3 - k, 13, 4 - k, 'rgba(255,240,150,.5)'); } }
+  if (win != null) { const [x0, y0, x1, y1] = win === 0 ? [-1, 0, 0, 3] : [Math.floor((win - 1) / 3), 2 - ((win - 1) % 3), Math.floor((win - 1) / 3) + 1, 3 - ((win - 1) % 3)];
+    fill(x0, y0, x1, y1, 'rgba(255,215,90,.55)'); g.strokeStyle = '#ffe27a'; g.lineWidth = H * 0.016; g.strokeRect(X(x0) + 2, Y(y0) + 2, X(x1) - X(x0) - 4, Y(y1) - Y(y0) - 4); }
+}
 
 export function addLiveWheel(K, parent) {
   try {
     if (typeof location !== 'undefined' && /[?&]livewheel=0(&|$)/.test(location.search)) return null;
     const f = K?.kit?.felts?.roulette, list = (K?.placements || []).filter(p => p[0] === 'roulette');
-    if (!f?.wheel || !list.length) return null;
-    const pl = list.reduce((a, p) => (p[2] > a[2] ? p : a));   // the main hall's table (the wing tables sit far back: building z << 0)
-    const [, px, pz, yaw] = pl, R = Math.max(0.25, Math.min(0.7, f.wheel[2])) * 0.8;
-    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d'), a = (Math.PI * 2) / 37;
-    g.translate(128, 128);
-    WHEEL.forEach((n, i) => { const a0 = i * a - a / 2 - Math.PI / 2; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 126, a0, a0 + a); g.closePath();
-      g.fillStyle = n === 0 ? '#1f8a3b' : colorOf(n) === 'red' ? '#b3202a' : '#16161a'; g.fill(); g.strokeStyle = '#c9a14a'; g.lineWidth = 1.5; g.stroke();
-      g.save(); g.rotate(i * a); g.fillStyle = '#fff'; g.font = 'bold 15px Georgia'; g.textAlign = 'center'; g.fillText(String(n), 0, -106); g.restore(); });
-    g.beginPath(); g.arc(0, 0, 78, 0, 7); g.fillStyle = '#5a2a14'; g.fill(); g.strokeStyle = '#c9a14a'; g.lineWidth = 4; g.stroke();
-    g.beginPath(); g.arc(0, 0, 20, 0, 7); g.fillStyle = '#ffc93c'; g.fill();
-    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const geo = new THREE.CircleGeometry(R, 48); geo.rotateX(-Math.PI / 2);
-    const rotor = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })); rotor.name = 'live_roulette_rotor';
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(R * 0.045, 10, 8), new THREE.MeshBasicMaterial({ color: 0xf6f6f6 })); ball.name = 'live_roulette_ball';
-    const holder = new THREE.Group(); holder.name = 'live_roulette_wheel';
-    const c = Math.cos(yaw), s = Math.sin(yaw), lx = f.wheel[0], lz = f.wheel[1] || 0;   // felt frame (x along the table, z across) -> building frame
-    holder.position.set(px + lx * c + lz * s, (f.y || 0.9) + 0.03, pz - lx * s + lz * c); holder.rotation.y = yaw;
-    holder.add(rotor, ball); (parent || K.lods[0]).add(holder);
-    let L = null; import('../casino/liveStore.js').then(m => { L = m; }).catch(() => {});
-    const v = new THREE.Vector3();
-    rotor.onBeforeRender = (r, sc, cam) => {
-      if (!L) return; holder.getWorldPosition(v); if (v.distanceTo(cam.position) < 22) L.seen();
-      const P = L.wheelPose(); rotor.rotation.y = -P.rotor;
-      if (P.ball == null) ball.visible = false; else { const rr = R * (P.ballR < 1 ? 0.7 : 0.94); ball.visible = true;
-        ball.position.set(rr * Math.sin(P.ball), R * 0.05, -rr * Math.cos(P.ball)); }
+    if (!f || !list.length || TABLE) return TABLE;
+    const low = !!K.low, pl = list.reduce((a, p) => (p[2] > a[2] ? p : a));   // the main hall's table (the wing tables sit far back: building z << 0)
+    const [, px, pz, yaw] = pl;
+    const group = new THREE.Group(); group.name = 'live_roulette_table'; group.position.set(px, 0, pz); group.rotation.y = yaw;
+    const cvs = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+    const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = low ? 2 : 8; return t; };
+    const polyOff = (n) => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -2 * n });
+    // felt panel + highlight layer
+    const FW = low ? 640 : 1024, FH = Math.round(FW * PH / PW), feltC = cvs(FW, FH); paintFelt(feltC.getContext('2d'), FW, FH);
+    const geoP = () => { const g = new THREE.PlaneGeometry(PW, PH); g.rotateX(-Math.PI / 2); return g; };
+    const felt = new THREE.Mesh(geoP(), new THREE.MeshBasicMaterial({ map: tex(feltC), color: 0xd2c8a8, ...polyOff(5) })); felt.name = 'live_roulette_felt'; felt.position.set(PANEL_CX, FELT_TOP + 0.004, PANEL_CZ); felt.renderOrder = 2;
+    const overC = cvs(512, Math.round(512 * PH / PW)), overG = overC.getContext('2d'), overT = tex(overC);
+    const over = new THREE.Mesh(geoP(), new THREE.MeshBasicMaterial({ map: overT, transparent: true, depthWrite: false, ...polyOff(6) })); over.name = 'live_roulette_hilite'; over.position.set(PANEL_CX, FELT_TOP + 0.0045, PANEL_CZ); over.renderOrder = 3;
+    // the turning pocket ring (over the static bowl's pockets; its fixed ball is hidden under it) + the ball
+    const rc = cvs(256, 256), g = rc.getContext('2d'), A = (Math.PI * 2) / 37, S = 128 / 0.43; g.translate(128, 128);
+    WHEEL.forEach((n, i) => { const a0 = i * A - A / 2 - Math.PI / 2, a1 = a0 + A; g.beginPath(); g.arc(0, 0, 0.43 * S, a0, a1); g.arc(0, 0, 0.27 * S, a1, a0, true); g.closePath();
+      g.fillStyle = n === 0 ? '#1f8a3b' : colorOf(n) === 'red' ? '#b3202a' : '#16161a'; g.fill(); g.strokeStyle = '#d9b45a'; g.lineWidth = 2; g.stroke();
+      g.save(); g.rotate(i * A); g.fillStyle = '#fff'; g.font = 'bold 15px Georgia'; g.textAlign = 'center'; g.fillText(String(n), 0, -0.385 * S + 5); g.restore(); });
+    const rotor = new THREE.Mesh((() => { const r = new THREE.RingGeometry(0.27, 0.43, low ? 40 : 64, 1); r.rotateX(-Math.PI / 2); return r; })(), new THREE.MeshBasicMaterial({ map: tex(rc), ...polyOff(3) })); rotor.name = 'live_roulette_rotor';
+    const holder = new THREE.Group(); holder.name = 'live_roulette_wheel'; holder.position.set(WHEEL_X, 1.0075, 0); holder.add(rotor);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); ball.name = 'live_roulette_ball'; ball.visible = false; holder.add(ball);
+    // chips: one InstancedMesh (colour per instance)
+    const MAXC = low ? 700 : 1400, chipGeo = new THREE.CylinderGeometry(0.026, 0.026, 0.0065, low ? 9 : 14);
+    const chips = new THREE.InstancedMesh(chipGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), MAXC); chips.name = 'live_roulette_chips'; chips.count = 0; chips.frustumCulled = false;
+    chips.instanceMatrix.setUsage(THREE.DynamicDrawUsage); chips.setColorAt(0, new THREE.Color(1, 1, 1));
+    // the dolly
+    const dolly = new THREE.Group(); dolly.name = 'live_roulette_dolly'; dolly.visible = false;
+    const dm = new THREE.MeshBasicMaterial({ color: 0xffd34a }); const cone = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.085, 10), dm); cone.position.y = 0.045; const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.008, 12), dm); ring.position.y = 0.004; const top = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), dm); top.position.y = 0.092; dolly.add(cone, ring, top);
+    // the sign (billboard)
+    const sc = cvs(512, 200), sg = sc.getContext('2d'), st = tex(sc); st.anisotropy = 1;
+    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, transparent: true, depthWrite: false, fog: false })); sign.name = 'live_roulette_sign'; sign.scale.set(1.75, 0.683, 1); sign.position.set(0, 1.98, 0.1);
+    group.add(felt, over, holder, chips, dolly, sign); (parent || K.lods[0]).add(group);
+
+    const T = TABLE = { group, felt, sign, holder, view: false, setView(on) { T.view = !!on; sign.visible = !on; } };
+    const POS = (n) => (n === 0 ? [-0.5, 1.5] : [Math.floor((n - 1) / 3) + 0.5, 2.5 - ((n - 1) % 3)]);
+    const m4 = new THREE.Matrix4(), col = new THREE.Color(), v = new THREE.Vector3();
+    let lastVer = -1, lastRound = -1, lastOver = '', lastSign = '', lastT = 0;
+    const hexCol = (h) => col.set(h);
+    function rebuild(c) {
+      const S0 = L.S, rows = new Map(), put = (spot, key, color, amt) => { const e = rows.get(spot) || new Map(); const o = e.get(key); if (o) o.amt += amt; else e.set(key, { color, amt }); rows.set(spot, e); };
+      const bets = S0.round === c.round ? S0.bets : [];
+      const mine = new Map(); for (const b of bets) { if (b.me) for (const [s, a] of b.bets || []) mine.set(s, (mine.get(s) || 0) + a); }
+      for (const [s, a] of (S0.placed.get(c.round) || [])) mine.set(s, Math.max(mine.get(s) || 0, a));
+      for (const [s, a] of S0.pending) mine.set(s, (mine.get(s) || 0) + a);
+      for (const b of bets) { if (b.me) continue; for (const [s, a] of b.bets || []) put(s, 'k' + b.k, PLAYER_COLORS[b.k % PLAYER_COLORS.length], a); }
+      for (const [s, a] of mine) put(s, 'me', MINE_COLOR, a);
+      let n = 0;
+      for (const [spot, ents] of rows) { const an = anchorOf(spot); if (!an) continue; const [bx, bz] = toLocal(an[0], an[1]), arr = [...ents.values()];
+        arr.forEach((e, i) => { const h = Math.max(1, Math.min(8, 1 + Math.floor(Math.log10(Math.max(1, e.amount ?? e.amt) / 10) * 1.6))), x = bx + (i - (arr.length - 1) / 2) * 0.045, z = bz + (i % 2 ? 0.012 : -0.012);
+          for (let j = 0; j < h && n < MAXC; j++) { m4.makeTranslation(x, FELT_TOP + 0.0085 + j * 0.0068, z); chips.setMatrixAt(n, m4); chips.setColorAt(n, hexCol(e.color)); n++; } }); }
+      chips.count = n; chips.instanceMatrix.needsUpdate = true; if (chips.instanceColor) chips.instanceColor.needsUpdate = true;
+    }
+    function signText(c) {
+      const S0 = L.S, n = S0.fetchedRound === c.round ? S0.number : null;
+      if (L.isOff()) return ['ROULETTE OPENS SOON', '#ffd76a'];
+      if (c.phase === 'bets') return ['PLACE YOUR BETS  ' + Math.ceil(c.left / 1000), '#ffd76a'];
+      if (c.phase === 'rolling') return ['NO MORE BETS', '#ff8a7a'];
+      if (n != null) return [n + ' ' + colorOf(n).toUpperCase(), n === 0 ? '#58e08a' : colorOf(n) === 'red' ? '#ff6b6b' : '#ffffff'];
+      return ['SPINNING', '#ffd76a'];
+    }
+    function paintSign(c) {
+      const [t, tc] = signText(c), S0 = L.S, hist = (S0.history || []).slice(S0.fetchedRound === c.round && c.phase === 'rolling' ? 1 : 0).slice(0, 10);
+      const names = []; const seen = new Set(); for (const b of (S0.round === c.round ? S0.bets : [])) { const k = b.me ? 'me' : b.k; if (seen.has(k)) continue; seen.add(k); names.push([b.me ? 'YOU' : b.n, b.me ? MINE_COLOR : PLAYER_COLORS[b.k % PLAYER_COLORS.length]]); }
+      const key = t + '|' + hist.join(',') + '|' + names.map(x => x[0]).join(','); if (key === lastSign) return; lastSign = key;
+      sg.clearRect(0, 0, 512, 200); sg.fillStyle = 'rgba(14,5,2,.82)'; sg.strokeStyle = '#d9b45a'; sg.lineWidth = 5; sg.beginPath(); sg.roundRect ? sg.roundRect(4, 4, 504, 192, 22) : sg.rect(4, 4, 504, 192); sg.fill(); sg.stroke();
+      sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.font = '700 52px Georgia'; sg.fillStyle = tc; sg.fillText(t, 256, 52);
+      hist.forEach((n, i) => { const x = 40 + i * 48; sg.beginPath(); sg.arc(x, 112, 20, 0, 7); sg.fillStyle = n === 0 ? '#1f8a3b' : colorOf(n) === 'red' ? '#b3202a' : '#16161a'; sg.fill(); sg.strokeStyle = '#fff8'; sg.lineWidth = 2; sg.stroke(); sg.fillStyle = '#fff'; sg.font = '700 20px Georgia'; sg.fillText(String(n), x, 113); });
+      sg.font = '600 22px Georgia'; sg.textAlign = 'left'; let x = 22; for (const [nm, cc] of names.slice(0, 5)) { sg.fillStyle = cc; sg.beginPath(); sg.arc(x + 8, 164, 8, 0, 7); sg.fill(); sg.fillStyle = '#f6e7c1'; const w = Math.min(90, sg.measureText(String(nm).slice(0, 8)).width); sg.fillText(String(nm).slice(0, 8), x + 22, 165); x += 38 + w; }
+      st.needsUpdate = true;
+    }
+    rotor.onBeforeRender = (r, sc2, cam) => {
+      const now = performance.now(); if (now - lastT < 14) return; lastT = now;
+      holder.getWorldPosition(v); if (T.view || v.distanceTo(cam.position) < 24) L.seen();
+      const c = clock(L.serverNow()), P = L.wheelPose();
+      rotor.rotation.y = -P.rotor;
+      if (P.ball == null) ball.visible = false; else { const rr = 0.36 + (0.52 - 0.36) * Math.max(0, Math.min(1, (P.ballR - 0.78) / 0.22)); ball.visible = true; ball.position.set(rr * Math.sin(P.ball), 0.025, -rr * Math.cos(P.ball)); }
+      const S0 = L.S, win = S0.fetchedRound === c.round && S0.number != null && (c.phase === 'dolly' || c.phase === 'reward') ? S0.number : null;
+      dolly.visible = win != null; if (win != null) { const [fx, fy] = POS(win), [lx, lz] = toLocal(fx, fy); dolly.position.set(lx, FELT_TOP + 0.0045, lz + 0.03); }
+      if (S0.ver !== lastVer || c.round !== lastRound) { lastVer = S0.ver; lastRound = c.round; rebuild(c); }
+      const ok = (S0.hover || '') + '|' + (win ?? ''); if (ok !== lastOver) { lastOver = ok; paintOver(overG, overC.width, overC.height, { hover: S0.hover, win }); overT.needsUpdate = true; }
+      if (!T.view) paintSign(c);
     };
-    return holder;
-  } catch (e) { console.warn('[casino] live wheel', e); return null; }
+    return TABLE;
+  } catch (e) { console.warn('[casino] live table', e); return null; }
 }

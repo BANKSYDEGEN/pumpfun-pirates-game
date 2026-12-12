@@ -8,6 +8,7 @@ export const LIVE_CHIPS = [10, 100, 500, 1000, 5000, 25000];
 export const WHEEL = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
 export const REDS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 export const colorOf = (n) => (n === 0 ? 'green' : REDS.has(n) ? 'red' : 'black');
+export const MINE_COLOR = '#f2f2f7';
 export const PLAYER_COLORS = ['#ffcf3f', '#4fc3f7', '#ff7043', '#ba68c8', '#81c784', '#f06292', '#90a4ae', '#ffd180'];
 
 // round clock (server ms)
@@ -87,6 +88,7 @@ export function anchorOf(id) {
   if (id.startsWith('st')) return [pos(c[0])[0], 3];
   if (id.startsWith('sl')) return [pos(c[0])[0] + 0.5, 3];
   if (id.startsWith('ff')) return [0, 3];
+  if (c.length === 1 && c[0] === 0) return [-0.5, 1.5];
   if (c.includes(0)) { const o = c.filter(n => n); const y = o.reduce((a, n) => a + pos(n)[1], 0) / o.length; return [0, y]; }
   const p = c.map(pos); return [p.reduce((a, q) => a + q[0], 0) / p.length, p.reduce((a, q) => a + q[1], 0) / p.length];
 }
@@ -100,3 +102,9 @@ export function cleanLayout(list) {
 }
 export const layoutTotal = (l) => (l || []).reduce((a, [, n]) => a + n, 0);
 export const layoutPay = (l, n) => (l || []).reduce((a, [s, amt]) => a + payOf(s, amt, n), 0);
+
+// ---- the 3D table's felt panel in table-local metres (x along the felt, z across, y up): js/island/liveWheel.js draws it, js/casino/liveView.js raycasts onto it ----
+export const CW = 0.1214, CH = 0.235, LX0 = -1.49, LZ0 = -0.57, PADM = 0.02, PW = 14 * CW + 2 * PADM, PH = 4.2 * CH + 2 * PADM;
+export const FELT_TOP = 0.8775, WHEEL_X = 0.88, PANEL_CX = LX0 - PADM + PW / 2, PANEL_CZ = LZ0 - PADM + PH / 2;
+export const toLocal = (fx, fy) => [LX0 + (fx + 1) * CW, LZ0 + fy * CH];
+export const fromLocal = (x, z) => [(x - LX0) / CW - 1, (z - LZ0) / CH];

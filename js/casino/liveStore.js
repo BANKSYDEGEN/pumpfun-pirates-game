@@ -6,14 +6,15 @@ import { clock, BETS_MS, ROLL_MS, WHEEL } from './liveRoulette.js';
 
 let caller = null, off = false, offAt = 0, busy = false, lastFetch = 0, panelOpen = false, lastSeen = 0, skew = 0, timer = 0;
 const listeners = new Set();
-export const S = { state: null, round: -1, number: null, history: [], bets: [], results: [], fetchedRound: -1, settledRound: -1, myRounds: new Set(), meta: null };
+export const S = { state: null, round: -1, number: null, history: [], bets: [], results: [], fetchedRound: -1, settledRound: -1, myRounds: new Set(), meta: null, ver: 0, hover: null, placed: new Map(), pending: new Map() };
+export const touch = () => { S.ver++; };
 export const isOff = () => off;
 export const serverNow = () => Date.now() + skew;
 export function setCaller(fn) { if (typeof fn === 'function') caller = fn; ensure(); }
 export function setPanel(on) { panelOpen = !!on; ensure(); if (on) refresh(true); }
 export function seen() { lastSeen = performance.now(); ensure(); }
 export function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
-const emit = () => { for (const f of listeners) { try { f(S); } catch (e) { console.warn('[liveroulette]', e); } } };
+const emit = () => { S.ver++; for (const f of listeners) { try { f(S); } catch (e) { console.warn('[liveroulette]', e); } } };
 
 export async function call(action, body = {}) {
   if (!caller) return { ok: false, error: 'offline' };
@@ -40,7 +41,7 @@ function tick() {
   if (!active || !caller) return;
   const c = clock(serverNow()), since = performance.now() - lastFetch;
   if (c.round !== S.round && since > 1500) return void refresh();
-  if (c.phase === 'bets' && panelOpen && since > 3000) return void refresh();
+  if (c.phase === 'bets' && since > (panelOpen ? 3000 : 4000)) return void refresh();   // bystanders at the table see the crowd's chips too
   if (c.phase !== 'bets' && S.fetchedRound !== c.round && c.t > BETS_MS + 150 && since > 1200) return void refresh();
   if (panelOpen && S.myRounds.has(c.round) && S.settledRound !== c.round && c.t > BETS_MS + ROLL_MS + 400 && since > 1500) return void refresh();
 }
@@ -57,7 +58,7 @@ export function wheelPose(now = serverNow(), number = S.fetchedRound === clock(n
   const spinEnd = 9 * Math.PI;
   if (c.phase === 'bets') { const lastN = S.history[0]; return { rotor: c.t * 0.00025, ball: null, ballR: 0, number: null, lastN }; }
   const p = Math.min(1, (c.t - BETS_MS) / ROLL_MS), e = ease(p), rotor = BETS_MS * 0.00025 + spinEnd * e;
-  if (number == null) return { rotor, ball: p < 0.85 ? -22 * Math.PI * e : null, ballR: 1, number: null };
+  if (number == null) return { rotor, ball: null, ballR: 1, number: null };
   const idx = WHEEL.indexOf(number), endRotor = BETS_MS * 0.00025 + spinEnd, target = endRotor + idx * POCK;
   const ball = target - 20 * Math.PI * (1 - e) * (1 - e);
   const ballR = p < 0.7 ? 1 : p < 0.88 ? 1 - (p - 0.7) / 0.18 * 0.22 : 0.78;

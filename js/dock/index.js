@@ -643,7 +643,7 @@ export async function createDock(ctx) {
   // Live: the server plays every hand (pvp.inv.call('casino_play')) and its gold is the gold; ?casinoqa=1 / no server casino = the practice table.
   function openCasino(gameId) {
     import('../casino/ui.js').then(m => {
-      casinoUi ||= m.createCasinoUi({ pvp: () => ctx.pvp(), getGold: () => (game.gold | 0),
+      casinoUi ||= m.createCasinoUi({ pvp: () => ctx.pvp(), getGold: () => (game.gold | 0), tableView: { camera, canvas, walker, lock: (on) => { try { joy.style.visibility = on ? 'hidden' : ''; } catch {} } }, /* [Emerly v654] LIVE ROULETTE: the camera flies over the real table */
         setGold: (g, meta) => { const pv = ctx.pvp?.(); if (meta?.fromServer && pv?.serverGold) { try { pv.serverGold(g, meta); } catch {} } /* [v342] the server already moved it: re-base, never sync it twice */ else { game.gold = Math.max(0, Math.min(1e7, Math.floor(+g || 0))); try { pv?.save?.({ now: true, force: true }); } catch {} } try { ctx.updateHud?.(); const el = document.getElementById('gold'); setGoldText(el, game.gold); } catch {} },
         sfx: (k) => { const f = { win: ctx.sfx?.coin, card: ctx.sfx?.equip, dice: ctx.sfx?.equip, spin: ctx.sfx?.equip }[k]; f?.(); } });
       for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space']) { try { walker.onKey({ code, preventDefault() {}, stopPropagation() {} }, false); } catch {} }   // no walking off while seated

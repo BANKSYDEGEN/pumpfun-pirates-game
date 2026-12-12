@@ -1,0 +1,51 @@
+// [Emerly] LIVE ROULETTE v654: the table view. Pressing E at the hall's roulette table flies the camera over the REAL table (top-down on a
+// phone in portrait, angled on a wide screen) and every tap / click is raycast onto the 3D felt (js/island/liveWheel.js) to find the bet spot.
+// The camera is driven through walker.w.camHook (the same hook the musket camera and the indoor camera use) and is handed back on exit.
+// Esc / X in the HUD (js/casino/liveTable.js) exits. No walker, no table (?livewheel=0) or an island viewer = null (the pop-up is used instead).
+import * as THREE from 'three';
+import { getLiveTable, fromLocal, PANEL_CX, PANEL_CZ, FELT_TOP } from '../island/liveWheel.js';
+import { hitSpot } from './liveRoulette.js';
+
+export function enterTableView({ tableView, onTap, onHover, insets = { top: 110, bottom: 225 } }) {
+  const T = getLiveTable(), cam = tableView?.camera, W = tableView?.walker?.w, canvas = tableView?.canvas;
+  if (!T || !cam || !W || !canvas) return null;
+  const dummy = new THREE.PerspectiveCamera(), ray = new THREE.Raycaster(), V = new THREE.Vector3(), tgt = new THREE.Vector3(), pos = new THREE.Vector3(), up = new THREE.Vector3(), ez = new THREE.Vector3(), ex = new THREE.Vector3();
+  const prev = W.camHook || null, prevNear = cam.near; let alive = true, near = prevNear;
+  const goal = () => {
+    const G = T.group; G.updateWorldMatrix(true, false);
+    const H = innerHeight || 800, asp = (innerWidth || 400) / H, tn = Math.tan(THREE.MathUtils.degToRad(cam.fov || 50) / 2);
+    ex.set(1, 0, 0).transformDirection(G.matrixWorld); ez.set(0, 0, 1).transformDirection(G.matrixWorld);
+    if (asp < 1) {   // phone portrait: the felt runs up the screen (wheel end on top), straight down
+      const f = Math.max(0.35, (H - insets.top - insets.bottom) / H), vis = 2.0 / f, d = vis / (2 * tn);
+      up.copy(ex); V.set(PANEL_CX, FELT_TOP, PANEL_CZ); G.localToWorld(tgt.copy(V));
+      tgt.addScaledVector(up, -((insets.bottom - insets.top) / 2 / H) * vis);
+      pos.copy(tgt); pos.y += d; pos.addScaledVector(ez, d * 0.12); near = Math.max(prevNear, d - 1.25);   // from above: clip the table lamp, chains and ceiling between the camera and the felt
+    } else {          // wide screen: angled from the players' side, wheel + felt in frame
+      near = prevNear; up.set(0, 1, 0); V.set(-0.1, FELT_TOP, 0.05); G.localToWorld(tgt.copy(V));
+      const d = Math.max(1.7, Math.min(4, (3.5 / 2) / (tn * asp))), a = THREE.MathUtils.degToRad(64);
+      tgt.y -= ((insets.bottom - insets.top) / 2 / H) * 2 * d * tn * 0.6; pos.copy(tgt); pos.y += d * Math.sin(a); pos.addScaledVector(ez, d * Math.cos(a));
+    }
+    dummy.position.copy(pos); dummy.up.copy(up); dummy.lookAt(tgt);
+  };
+  W.camHook = (dt) => {
+    if (!alive) return; goal(); const k = 1 - Math.exp(-Math.min(0.1, dt || 0.016) * 5);
+    cam.position.lerp(pos, k); cam.quaternion.slerp(dummy.quaternion, k); if (Math.abs(cam.near - near) > 0.01) { cam.near += (near - cam.near) * k; cam.updateProjectionMatrix(); }
+    if (W.joy) { W.joy.on = false; W.joy.x = 0; W.joy.y = 0; } if (W.keys) for (const c in W.keys) W.keys[c] = false;
+  };
+  tableView.lock?.(true); T.setView(true);
+  // taps: raycast onto the felt panel
+  const rect = () => canvas.getBoundingClientRect();
+  const pick = (e) => { const r = rect(); if (!r.width) return null; ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -(((e.clientY - r.top) / r.height) * 2 - 1) }, cam);
+    const hit = ray.intersectObject(T.felt, false)[0]; if (!hit) return null; const p = T.group.worldToLocal(hit.point.clone()), [fx, fy] = fromLocal(p.x, p.z); return hitSpot(fx, fy); };
+  let down = null;
+  const own = (e) => e.target === canvas;
+  const onDown = (e) => { if (!own(e)) return; e.stopImmediatePropagation(); down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; };
+  const onUp = (e) => { if (!own(e)) return; e.stopImmediatePropagation(); const d = down; down = null; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12 && performance.now() - d.t < 700) onTap?.(pick(e)); };
+  const onMove = (e) => { if (!own(e)) return; if (e.pointerType === 'mouse') { e.stopImmediatePropagation(); onHover?.(pick(e)); } else if (down) e.stopImmediatePropagation(); };
+  const stop = (e) => { if (own(e)) e.stopImmediatePropagation(); };
+  const ev = [['pointerdown', onDown], ['pointerup', onUp], ['pointermove', onMove], ['mousedown', stop], ['mouseup', stop], ['click', stop], ['touchstart', stop], ['touchend', stop], ['wheel', stop], ['contextmenu', stop]];
+  for (const [n, f] of ev) addEventListener(n, f, { capture: true, passive: false });
+  return { exit() {
+    if (!alive) return; alive = false; for (const [n, f] of ev) removeEventListener(n, f, { capture: true });
+    if (W.camHook && !prev) W.camHook = null; else W.camHook = prev; if (cam.near !== prevNear) { cam.near = prevNear; cam.updateProjectionMatrix(); } T.setView(false); tableView.lock?.(false); } };
+}

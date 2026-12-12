@@ -38,3 +38,17 @@ test('the main hall roulette table opens the live table; ?liveroulette=0 keeps t
   assert.equal(CD.casinoInteract({ id: 'casino_roulette', game: 'roulette', live: true }), 'liveroulette');
   assert.equal(CD.casinoInteract({ id: 'casino_roulette_2', game: 'roulette' }), 'roulette');
 });
+
+test('3D table: felt cell <-> table-local mapping round-trips, the panel fits between the rail and the wheel, tapping a cell finds its number', async () => {
+  const W = L;
+  for (const [fx, fy] of [[-1, 0], [0.5, 0.5], [6.5, 2.5], [12.9, 4.1]]) { const [x, z] = W.toLocal(fx, fy), [bx, by] = W.fromLocal(x, z); assert.ok(Math.abs(bx - fx) < 1e-9 && Math.abs(by - fy) < 1e-9); }
+  assert.ok(W.PANEL_CX - W.PW / 2 >= -1.52 - 1e-9, 'inside the left rail'); assert.ok(W.PANEL_CX + W.PW / 2 <= 0.88 - 0.62, 'left of the wheel bowl');
+  assert.ok(W.PANEL_CZ + W.PH / 2 <= 0.62 + 1e-9 && W.PANEL_CZ - W.PH / 2 >= -0.62 - 1e-9, 'inside the felt width');
+  for (const n of [0, 1, 17, 36]) { const an = L.anchorOf('n' + n), [x, z] = W.toLocal(an[0], an[1]), [fx, fy] = W.fromLocal(x, z); assert.equal(L.hitSpot(fx, fy), 'n' + n); }
+});
+test('3D table sources: instanced chips, one canvas sign, camera through walker.w.camHook, no pop-up needed; sw caches the new files', () => {
+  const w = src('js/island/liveWheel.js'); assert.match(w, /InstancedMesh/); assert.match(w, /SpriteMaterial/); assert.match(w, /live_roulette_dolly/);
+  const v = src('js/casino/liveView.js'); assert.match(v, /camHook/); assert.match(v, /Raycaster/);
+  const sw = src('sw.js'); for (const f of ['liveView.js', 'liveWheel.js', 'liveTable.js', 'liveStore.js', 'liveRoulette.js']) assert.ok(sw.includes(f), f);
+  assert.match(src('js/dock/index.js'), /tableView: \{ camera, canvas, walker/);
+});

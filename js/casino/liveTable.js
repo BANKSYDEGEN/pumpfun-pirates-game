@@ -2,8 +2,9 @@
 // Opened from the E point at the casino hall's roulette table (js/casino/ui.js open('liveroulette')). Booty only: the same gold and the
 // same server path as the casino (pvp function casino_table_bet / casino_table_state -> pvp_casino_debit / pvp_casino_settle).
 // The server decides the number and pays; this panel only places chips and draws. Server not live yet = "opening soon" + the classic table.
-import { SPOTS, covers, spotLabel, oddsLabel, hitSpot, anchorOf, clock, colorOf, layoutTotal, LIVE_CHIPS, SPOT_CAP, ROUND_CAP, FELT_W, FELT_H, X0, PLAYER_COLORS, WHEEL, BETS_MS } from './liveRoulette.js';
+import { SPOTS, covers, spotLabel, oddsLabel, hitSpot, anchorOf, clock, colorOf, layoutTotal, LIVE_CHIPS, SPOT_CAP, ROUND_CAP, FELT_W, FELT_H, X0, PLAYER_COLORS, WHEEL, BETS_MS, MINE_COLOR } from './liveRoulette.js';
 import * as L from './liveStore.js';
+import { enterTableView } from './liveView.js';
 import { fmtGold, flushSave } from './engine.js';
 
 const CSS = '.lr-ov{position:fixed;inset:0;z-index:81;display:none;align-items:flex-start;justify-content:center;background:rgba(6,2,1,.82);font-family:Georgia,serif;color:#f6e7c1;-webkit-user-select:none;user-select:none;overflow-y:auto;touch-action:manipulation}'
@@ -17,6 +18,7 @@ const CSS = '.lr-ov{position:fixed;inset:0;z-index:81;display:none;align-items:f
  + '.lr-chip{width:46px;height:46px;border-radius:50%;border:3px dashed #fff8;font-weight:700;font-size:12px;color:#fff;text-shadow:0 1px 1px #000}.lr-chip.on{outline:3px solid #ffd76a;transform:scale(1.08)}'
  + '.lr-row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.lr-b{background:#3a1a10;border:1px solid #b8862b;color:#ffd76a;border-radius:8px;padding:8px 12px;font:600 13px Georgia,serif}.lr-b:disabled{opacity:.45}'
  + '.lr-pl{font-size:12px;display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:center}.lr-pl span i{display:inline-block;width:9px;height:9px;border-radius:5px;margin-right:4px}'
+ + '.lr-ov.hud{background:none;pointer-events:none;align-items:stretch}.lr-ov.hud .lr-p{min-height:100%;pointer-events:none;width:min(100vw,640px)}.lr-ov.hud .lr-mid,.lr-ov.hud .lr-fw{display:none}.lr-ov.hud .lr-top,.lr-ov.hud .lr-ph,.lr-ov.hud [data-k=soon]{pointer-events:auto;background:rgba(14,5,2,.72);border-radius:8px}.lr-ov.hud .lr-top{padding:2px 6px}.lr-ov.hud [data-k=game]{margin-top:auto;pointer-events:auto;background:linear-gradient(rgba(6,2,1,0),rgba(6,2,1,.86) 22%);padding:14px 0 2px;border-radius:12px}.lr-ov.hud .lr-chip{width:44px;height:44px}'
  + '.lr-msg{font-size:15px;text-align:center;min-height:20px;color:#ffd76a;font-weight:700}.lr-soon{text-align:center;padding:14px;font-size:14px;line-height:1.5}';
 const CHIP_BG = { 10: '#6b7b8c', 100: '#2e7d32', 500: '#6a1b9a', 1000: '#c62828', 5000: '#1565c0', 25000: '#b8860b' };
 const short = (n) => n >= 1000 ? (n % 1000 ? (n / 1000).toFixed(1) : n / 1000) + 'K' : String(n);
@@ -35,8 +37,8 @@ let inst = null;
 export function openLiveTable(opts) { (inst ||= createLiveTable(opts)).open(opts); return inst; }
 
 function createLiveTable() {
-  let o = {}, open = false, chip = 100, hover = null, pending = new Map(), sendT = 0, sending = false, raf = 0, lastResultRound = -1, msgT = 0;
-  const placed = new Map();   // round -> Map(spot -> amount) (mine, confirmed)
+  let o = {}, open = false, chip = 100, hover = null, view = null, hud = false, sendT = 0, sending = false, raf = 0, lastResultRound = -1, msgT = 0;
+  const placed = L.S.placed, pending = L.S.pending;   // round -> Map(spot -> amount) (mine, confirmed) / this batch not sent yet; shared with the 3D table
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const ov = document.createElement('div'); ov.className = 'lr-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Live roulette');
   ov.innerHTML = '<div class="lr-p"><div class="lr-top"><div class="lr-t">LIVE ROULETTE</div><div class="lr-g" data-k="gold"></div><button class="lr-x" data-k="x" aria-label="Close">✕</button></div>'
@@ -51,7 +53,7 @@ function createLiveTable() {
   q('chips').innerHTML = LIVE_CHIPS.map(v => '<button class="lr-chip" data-v="' + v + '" style="background:' + CHIP_BG[v] + '">' + short(v) + '</button>').join('');
   q('chips').querySelectorAll('.lr-chip').forEach(b => { b.onclick = () => { chip = +b.dataset.v; paintChips(); }; });
   q('x').onclick = () => close(); q('classic').onclick = () => { close(); o.openClassic?.(); };
-  q('clear').onclick = () => { pending.clear(); clearTimeout(sendT); draw(); say(''); };
+  q('clear').onclick = () => { pending.clear(); clearTimeout(sendT); L.touch(); draw(); say(''); };
   q('rebet').onclick = () => { const c = clock(L.serverNow()), last = placed.get(c.round - 1) || lastLayout; if (!last || !last.size) return say('No bets from last round');
     for (const [s, a] of last) addChip(s, a, true); schedule(); };
   let lastLayout = null;
@@ -87,18 +89,18 @@ function createLiveTable() {
     const chipAt = (x, y, col, txt, dashed) => { const rr = Math.max(7, cell * 0.3); g.beginPath(); g.arc(x, y, rr, 0, 7); g.fillStyle = col; g.fill(); g.setLineDash(dashed ? [3, 2] : []); g.strokeStyle = '#fff'; g.stroke(); g.setLineDash([]);
       g.fillStyle = '#fff'; g.font = '700 ' + Math.max(7, rr * 0.8) + 'px Georgia'; g.fillText(txt, x, y + .5); };
     for (const [s, l] of agg) { const a = anchorOf(s); l.forEach((e, i) => chipAt(X(a[0]) + (i + 1) * cell * 0.16, Y(a[1]) - (i + 1) * cell * 0.12, PLAYER_COLORS[e.k % PLAYER_COLORS.length], (e.n[0] || '?').toUpperCase(), false)); }
-    for (const [s, a0] of mine) { const a = anchorOf(s); chipAt(X(a[0]), Y(a[1]), '#c79a1e', short(a0), false); }
+    for (const [s, a0] of mine) { const a = anchorOf(s); chipAt(X(a[0]), Y(a[1]), MINE_COLOR, short(a0), false); }
     for (const [s, a0] of pending) { const a = anchorOf(s); chipAt(X(a[0]) - cell * 0.1, Y(a[1]) - cell * 0.1, 'rgba(199,154,30,.7)', short(a0 + (mine.get(s) || 0)), true); }
     // the dolly on the winning number
     if (S.fetchedRound === c.round && S.number != null && c.phase !== 'bets' && c.phase !== 'rolling') { const n = S.number, p = n === 0 ? [-0.5, 1.5] : [Math.floor((n - 1) / 3) + 0.5, 2.5 - ((n - 1) % 3)];
       g.fillStyle = '#ffd76a'; g.beginPath(); g.arc(X(p[0]), Y(p[1]) - cell * 0.15, cell * 0.22, 0, 7); g.fill(); g.fillStyle = '#7a4a10'; g.fillRect(X(p[0]) - cell * 0.06, Y(p[1]) - cell * 0.15, cell * 0.12, cell * 0.45); }
     // players list
-    const names = new Map(); for (const b of roundBets) { const k = b.me ? 'me' : b.k; const e = names.get(k) || { n: b.me ? 'YOU' : b.n, col: b.me ? '#c79a1e' : PLAYER_COLORS[b.k % PLAYER_COLORS.length], a: 0 }; e.a += layoutTotal(b.bets); names.set(k, e); }
+    const names = new Map(); for (const b of roundBets) { const k = b.me ? 'me' : b.k; const e = names.get(k) || { n: b.me ? 'YOU' : b.n, col: b.me ? MINE_COLOR : PLAYER_COLORS[b.k % PLAYER_COLORS.length], a: 0 }; e.a += layoutTotal(b.bets); names.set(k, e); }
     q('pl').innerHTML = [...names.values()].map(e => '<span><i style="background:' + e.col + '"></i>' + esc(e.n) + ' ' + fmtGold(e.a) + '</span>').join('');
   }
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
   const spotAt = (e) => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * (W / r.width), y = (e.clientY - r.top) * (H / r.height); return hitSpot((x - PAD) / cell + X0, (y - PAD) / cell); };
-  const showInfo = (s) => { q('info').textContent = s ? spotLabel(s) + ' · pays ' + oddsLabel(s) + (s.length > 4 && covers(s).length <= 6 ? ' · ' + covers(s).join(', ') : '') : 'Tap the felt to place a chip.'; };
+  const showInfo = (s) => { L.S.hover = s || null; L.touch(); q('info').textContent = s ? spotLabel(s) + ' · pays ' + oddsLabel(s) + (s.length > 4 && covers(s).length <= 6 ? ' · ' + covers(s).join(', ') : '') : 'Tap the felt to place a chip.'; };
   cv.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; const s = spotAt(e); if (s !== hover) { hover = s; showInfo(s); draw(); } });
   cv.addEventListener('pointerleave', () => { hover = null; draw(); });
   cv.addEventListener('click', (e) => { const s = spotAt(e); if (!s) return; hover = s; showInfo(s); if (addChip(s, chip)) schedule(); draw(); });
@@ -110,12 +112,12 @@ function createLiveTable() {
     if (onSpot + amt > SPOT_CAP || all + amt > ROUND_CAP) { if (!quiet) say('Bet limit reached'); return false; }
     if (layoutTotal([...pending]) + amt > gold()) { if (!quiet) say('Not enough Booty'); return false; }
     if (layoutTotal([...pending]) + amt > 25000) { flush(); }
-    pending.set(s, (pending.get(s) || 0) + amt); o.sfx?.('card'); return true;
+    pending.set(s, (pending.get(s) || 0) + amt); L.touch(); o.sfx?.('card'); return true;
   }
   function schedule() { clearTimeout(sendT); const c = clock(L.serverNow()); sendT = setTimeout(flush, c.left < 3500 ? 50 : 800); }
   async function flush() {
     clearTimeout(sendT); if (sending || !pending.size) return; sending = true;
-    const c = clock(L.serverNow()), bets = [...pending]; pending = new Map();
+    const c = clock(L.serverNow()), bets = [...pending]; pending.clear(); L.touch();
     try {
       await flushSave(o.pvp);
       const r = await L.call('casino_table_bet', { round: c.round, bets, name: o.name?.() || '' });
@@ -124,7 +126,7 @@ function createLiveTable() {
         try { dispatchEvent(new CustomEvent('pfp-casino-wager', { detail: { game: 'roulette', bet: r.bet, mode: 'live' } })); } catch {}
         L.refresh(true); }
       else { say(r?.error ? String(r.error) : 'The dealer could not take that bet'); if (typeof r?.gold === 'number') o.setGold?.(r.gold, { fromServer: true, rev: r.rev ?? null, owner: !!r.owner }); }
-    } finally { sending = false; draw(); if (pending.size) schedule(); }
+    } finally { sending = false; L.touch(); draw(); if (pending.size) schedule(); }
   }
 
   // ---- per frame: phase bar, wheel, results ----
@@ -143,7 +145,7 @@ function createLiveTable() {
     const P = L.wheelPose(now);
     q('rotor').setAttribute('transform', 'rotate(' + (P.rotor * 180 / Math.PI).toFixed(2) + ' 56 56)');
     const ball = q('ball'); if (P.ball == null) ball.style.display = 'none'; else { const rr = 51 * P.ballR - (P.ballR < 1 ? 7 : 3); ball.style.display = ''; ball.setAttribute('cx', (56 + rr * Math.cos(P.ball - Math.PI / 2)).toFixed(2)); ball.setAttribute('cy', (56 + rr * Math.sin(P.ball - Math.PI / 2)).toFixed(2)); }
-    if (c.phase !== lastPhase) { lastPhase = c.phase; if (c.phase === 'rolling') { flush(); o.sfx?.('spin'); } if (c.phase === 'bets') { pending.clear(); } draw(); paintHist(); }
+    if (c.phase !== lastPhase) { lastPhase = c.phase; if (c.phase === 'rolling') { flush(); o.sfx?.('spin'); } if (c.phase === 'bets') { pending.clear(); L.touch(); } draw(); paintHist(); }
     // my result for this round
     if (S.settledRound === c.round && lastResultRound !== c.round && placed.has(c.round)) { lastResultRound = c.round;
       const mine = (S.results || []).filter(r => r.round === c.round), bet = mine.reduce((a, r) => a + (r.bet || 0), 0), pay = mine.reduce((a, r) => a + (r.payout || 0), 0);
@@ -156,10 +158,12 @@ function createLiveTable() {
   const unsub = L.onChange(() => { if (open) { draw(); paintHist(); } });
   const onResize = () => { if (open) { size(); draw(); } };
   addEventListener('resize', onResize);
-  function close() { if (!open) return; open = false; cancelAnimationFrame(raf); ov.classList.remove('on'); L.setPanel(false); o.onClose?.(); }
+  function close() { if (!open) return; open = false; try { view?.exit(); } catch {} view = null; hud = false; ov.classList.remove('hud'); L.S.hover = null; L.touch(); cancelAnimationFrame(raf); ov.classList.remove('on'); L.setPanel(false); o.onClose?.(); }
   return {
     open(opts) { o = opts || {}; if (o.pvp && typeof o.pvp()?.inv?.call === 'function') L.setCaller((a, b) => o.pvp().inv.call(a, b));
-      if (!o.pvp) L.markOff(); open = true; ov.classList.add('on'); try { document.exitPointerLock?.(); } catch {} paintChips(); size(); draw(); L.setPanel(true); lastPhase = ''; raf = requestAnimationFrame(frame); q('x').focus({ preventScroll: true }); },
+      if (!o.pvp) L.markOff(); open = true; ov.classList.add('on'); hud = false; ov.classList.remove('hud');
+      if (o.tableView && !/[?&]livepopup=1(&|$)/.test(location.search)) { try { view = enterTableView({ tableView: o.tableView, onTap: (s) => { if (!s) return; hover = s; showInfo(s); if (addChip(s, chip)) schedule(); draw(); }, onHover: (s) => { if (s !== hover) { hover = s; showInfo(s); } } }); } catch (e) { console.warn('[casino] table view', e); view = null; } if (view) { hud = true; ov.classList.add('hud'); } }
+       try { document.exitPointerLock?.(); } catch {} paintChips(); size(); draw(); L.setPanel(true); lastPhase = ''; raf = requestAnimationFrame(frame); q('x').focus({ preventScroll: true }); },
     close, get isOpen() { return open; },
   };
 }

@@ -234,7 +234,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
-export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = () => {}, qa = CASINO_QA, sfx = null, onClose = null, ownKeys = false } = {}) {
+export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = () => {}, qa = CASINO_QA, sfx = null, onClose = null, ownKeys = false, tableView = null } = {}) {
   injectCss();
   const client = createCasinoClient({ pvp, getGold, setGold, qa });
   const S = { game: 'blackjack', open: false, busy: false, bet: { blackjack: 50, roulette: 50, dice: 50, slots: 25 }, rl: { kind: 'color', value: 'red' }, dice: 'under7', bj: null, hist: [], wheelDeg: 0, ballDeg: 0, lastGold: null };
@@ -453,12 +453,17 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     err(''); VIEWS[game](); paintGold();
   }
   function open(game = 'blackjack') {
-    if (game === 'liveroulette') { import('./liveTable.js').then(m => m.openLiveTable({ pvp: typeof pvp() === 'object' && pvp() ? pvp : null, getGold: () => client.gold(), setGold, sfx: (k) => { try { sfx?.(k); } catch {} }, name: () => { try { return pvp()?.name || ''; } catch { return ''; } }, onClose, openClassic: () => open('roulette') })).catch(e => { console.warn('[casino] live roulette', e); open('roulette'); }); return; }   // [Emerly] LIVE ROULETTE
+    if (game === 'liveroulette') {   // [Emerly] LIVE ROULETTE: the 3D table at the hall (tableView) or the pop-up; Esc / the HUD X close it
+      if (S.live) return; S.open = true; S.game = 'liveroulette'; previousFocus = document.activeElement; try { document.exitPointerLock?.(); } catch {}
+      import('./liveTable.js').then(m => { if (!S.open) return; S.live = m.openLiveTable({ pvp: typeof pvp() === 'object' && pvp() ? pvp : null, getGold: () => client.gold(), setGold, sfx: (k) => { try { sfx?.(k); } catch {} }, name: () => { try { return pvp()?.name || ''; } catch { return ''; } },
+        tableView, onClose: () => { S.live = null; if (S.open && S.game === 'liveroulette') close(); }, openClassic: () => { S.live = null; S.open = false; open('roulette'); } }); })
+        .catch(e => { console.warn('[casino] live roulette', e); S.live = null; S.open = false; open('roulette'); });
+      return; }
     if (!S.open) previousFocus = document.activeElement;
     S.open = true; ov.classList.add('on'); try { document.exitPointerLock?.(); } catch {}
     show(game); (q('felt').querySelector('.cas-btn:not(:disabled):not([hidden])') || q('x')).focus({ preventScroll: true });
   }
-  function close() { if (!S.open) return; S.open = false; clearEffects(); ov.classList.remove('on'); previousFocus?.focus?.({ preventScroll: true }); onClose?.(); }
+  function close() { if (!S.open) return; S.open = false; const lv = S.live; S.live = null; try { lv?.close(); } catch {} clearEffects(); ov.classList.remove('on'); previousFocus?.focus?.({ preventScroll: true }); onClose?.(); }
   function onKey(e) { if (!S.open) return false; const k = e.code || e.key;
     if (e.type === 'keydown') {
       if (e.repeat) return true;
