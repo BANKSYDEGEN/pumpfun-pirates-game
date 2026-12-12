@@ -1,0 +1,165 @@
+// [Emerly] LIVE ROULETTE panel (BANKSY t2911u/t2912u "like Rob Run": one shared wheel, everyone's chips on the same felt).
+// Opened from the E point at the casino hall's roulette table (js/casino/ui.js open('liveroulette')). Booty only: the same gold and the
+// same server path as the casino (pvp function casino_table_bet / casino_table_state -> pvp_casino_debit / pvp_casino_settle).
+// The server decides the number and pays; this panel only places chips and draws. Server not live yet = "opening soon" + the classic table.
+import { SPOTS, covers, spotLabel, oddsLabel, hitSpot, anchorOf, clock, colorOf, layoutTotal, LIVE_CHIPS, SPOT_CAP, ROUND_CAP, FELT_W, FELT_H, X0, PLAYER_COLORS, WHEEL, BETS_MS } from './liveRoulette.js';
+import * as L from './liveStore.js';
+import { fmtGold, flushSave } from './engine.js';
+
+const CSS = '.lr-ov{position:fixed;inset:0;z-index:81;display:none;align-items:flex-start;justify-content:center;background:rgba(6,2,1,.82);font-family:Georgia,serif;color:#f6e7c1;-webkit-user-select:none;user-select:none;overflow-y:auto;touch-action:manipulation}'
+ + '.lr-ov.on{display:flex}.lr-p{width:min(100vw,760px);box-sizing:border-box;padding:max(8px,env(safe-area-inset-top)) 8px max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:7px}'
+ + '.lr-top{display:flex;align-items:center;gap:8px}.lr-t{font-weight:700;letter-spacing:.08em;color:#ffd76a;font-size:17px;flex:1}.lr-g{font-size:13px;color:#ffe9a8}'
+ + '.lr-x{background:#3a1a10;border:1px solid #b8862b;color:#ffd76a;border-radius:8px;font-size:18px;width:38px;height:38px}'
+ + '.lr-ph{background:#1b0d07;border:1px solid #6b4a1f;border-radius:8px;padding:6px 8px;font-size:14px;text-align:center;position:relative;overflow:hidden}.lr-ph i{position:absolute;left:0;bottom:0;height:3px;background:#ffc93c}'
+ + '.lr-mid{display:flex;gap:8px;align-items:center}.lr-wh{width:112px;height:112px;flex:none}.lr-hs{display:flex;flex-wrap:wrap;gap:4px;flex:1}.lr-hs b{min-width:24px;height:24px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;border:1px solid #0006}'
+ + '.lr-fw{position:relative;width:100%}.lr-fw canvas{width:100%;display:block;border-radius:6px;touch-action:manipulation}'
+ + '.lr-info{font-size:12px;min-height:16px;color:#ffe9a8;text-align:center}.lr-chips{display:flex;gap:5px;justify-content:center;flex-wrap:wrap}'
+ + '.lr-chip{width:46px;height:46px;border-radius:50%;border:3px dashed #fff8;font-weight:700;font-size:12px;color:#fff;text-shadow:0 1px 1px #000}.lr-chip.on{outline:3px solid #ffd76a;transform:scale(1.08)}'
+ + '.lr-row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.lr-b{background:#3a1a10;border:1px solid #b8862b;color:#ffd76a;border-radius:8px;padding:8px 12px;font:600 13px Georgia,serif}.lr-b:disabled{opacity:.45}'
+ + '.lr-pl{font-size:12px;display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:center}.lr-pl span i{display:inline-block;width:9px;height:9px;border-radius:5px;margin-right:4px}'
+ + '.lr-msg{font-size:15px;text-align:center;min-height:20px;color:#ffd76a;font-weight:700}.lr-soon{text-align:center;padding:14px;font-size:14px;line-height:1.5}';
+const CHIP_BG = { 10: '#6b7b8c', 100: '#2e7d32', 500: '#6a1b9a', 1000: '#c62828', 5000: '#1565c0', 25000: '#b8860b' };
+const short = (n) => n >= 1000 ? (n % 1000 ? (n / 1000).toFixed(1) : n / 1000) + 'K' : String(n);
+const POCK_COL = (n) => (n === 0 ? '#1f8a3b' : colorOf(n) === 'red' ? '#b3202a' : '#16161a');
+
+function wheelSvg() {
+  const R = 50, r0 = 30, a = (Math.PI * 2) / 37; let s = '';
+  WHEEL.forEach((n, i) => { const a0 = i * a - a / 2 - Math.PI / 2, a1 = a0 + a, P = (rr, t) => (56 + rr * Math.cos(t)).toFixed(2) + ' ' + (56 + rr * Math.sin(t)).toFixed(2);
+    s += '<path d="M' + P(r0, a0) + ' L' + P(R, a0) + ' A' + R + ' ' + R + ' 0 0 1 ' + P(R, a1) + ' L' + P(r0, a1) + ' A' + r0 + ' ' + r0 + ' 0 0 0 ' + P(r0, a0) + 'Z" fill="' + POCK_COL(n) + '" stroke="#c9a14a" stroke-width=".4"/>';
+    const tm = i * a - Math.PI / 2; s += '<text x="' + (56 + 44 * Math.cos(tm)).toFixed(1) + '" y="' + (56 + 44 * Math.sin(tm) + 2).toFixed(1) + '" font-size="5.5" fill="#fff" text-anchor="middle" transform="rotate(' + (tm * 180 / Math.PI + 90).toFixed(1) + ' ' + (56 + 44 * Math.cos(tm)).toFixed(1) + ' ' + (56 + 44 * Math.sin(tm)).toFixed(1) + ')">' + n + '</text>'; });
+  return '<svg viewBox="0 0 112 112" class="lr-wh"><circle cx="56" cy="56" r="55" fill="#3e170f" stroke="#ffc93c" stroke-width="2"/><g data-k="rotor">' + s + '<circle cx="56" cy="56" r="29" fill="#5a2a14" stroke="#c9a14a"/><circle cx="56" cy="56" r="8" fill="#ffc93c"/></g>'
+    + '<circle data-k="ball" cx="56" cy="5" r="3.2" fill="#fafafa" stroke="#999" stroke-width=".5" style="display:none"/><path d="M56 0 L52 -6 L60 -6Z" fill="#ffc93c" transform="translate(0 6)"/></svg>';
+}
+
+let inst = null;
+export function openLiveTable(opts) { (inst ||= createLiveTable(opts)).open(opts); return inst; }
+
+function createLiveTable() {
+  let o = {}, open = false, chip = 100, hover = null, pending = new Map(), sendT = 0, sending = false, raf = 0, lastResultRound = -1, msgT = 0;
+  const placed = new Map();   // round -> Map(spot -> amount) (mine, confirmed)
+  const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+  const ov = document.createElement('div'); ov.className = 'lr-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Live roulette');
+  ov.innerHTML = '<div class="lr-p"><div class="lr-top"><div class="lr-t">LIVE ROULETTE</div><div class="lr-g" data-k="gold"></div><button class="lr-x" data-k="x" aria-label="Close">✕</button></div>'
+    + '<div class="lr-ph" data-k="ph"><span data-k="pht">Connecting to the table…</span><i data-k="bar"></i></div>'
+    + '<div class="lr-mid">' + wheelSvg() + '<div><div style="font-size:11px;opacity:.75;margin-bottom:3px">LAST NUMBERS</div><div class="lr-hs" data-k="hist"></div></div></div>'
+    + '<div data-k="soon" class="lr-soon" hidden>The dealer is still setting up the live wheel. It opens soon!<br><button class="lr-b" data-k="classic" style="margin-top:8px">PLAY BUCCANEER ROULETTE</button></div>'
+    + '<div data-k="game"><div class="lr-fw"><canvas data-k="felt"></canvas></div><div class="lr-info" data-k="info">Tap the felt to place a chip. Edges and corners bet splits, streets and corners.</div>'
+    + '<div class="lr-chips" data-k="chips"></div><div class="lr-row" style="margin-top:6px"><button class="lr-b" data-k="clear">CLEAR BETS</button><button class="lr-b" data-k="rebet">REBET</button></div>'
+    + '<div class="lr-msg" data-k="msg"></div><div class="lr-pl" data-k="pl"></div></div></div>';
+  document.body.appendChild(ov);
+  const q = (k) => ov.querySelector('[data-k="' + k + '"]'), cv = q('felt'), g = cv.getContext('2d');
+  q('chips').innerHTML = LIVE_CHIPS.map(v => '<button class="lr-chip" data-v="' + v + '" style="background:' + CHIP_BG[v] + '">' + short(v) + '</button>').join('');
+  q('chips').querySelectorAll('.lr-chip').forEach(b => { b.onclick = () => { chip = +b.dataset.v; paintChips(); }; });
+  q('x').onclick = () => close(); q('classic').onclick = () => { close(); o.openClassic?.(); };
+  q('clear').onclick = () => { pending.clear(); clearTimeout(sendT); draw(); say(''); };
+  q('rebet').onclick = () => { const c = clock(L.serverNow()), last = placed.get(c.round - 1) || lastLayout; if (!last || !last.size) return say('No bets from last round');
+    for (const [s, a] of last) addChip(s, a, true); schedule(); };
+  let lastLayout = null;
+  ov.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
+  const say = (t, ms = 2600) => { q('msg').textContent = t; clearTimeout(msgT); if (t) msgT = setTimeout(() => { q('msg').textContent = ''; }, ms); };
+  const gold = () => Math.floor(Number(o.getGold?.()) || 0);
+  function paintChips() { q('chips').querySelectorAll('.lr-chip').forEach(b => b.classList.toggle('on', +b.dataset.v === chip)); }
+
+  // ---- felt ----
+  let cell = 30, W = 0, H = 0, PAD = 4;
+  function size() { const w = Math.max(280, Math.min(760, cv.parentElement.clientWidth || 340)), dpr = Math.min(2, window.devicePixelRatio || 1);
+    cell = (w - PAD * 2) / FELT_W; W = w; H = Math.ceil(cell * FELT_H + PAD * 2); cv.width = Math.round(w * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + 'px'; g.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  const X = (fx) => PAD + (fx - X0) * cell, Y = (fy) => PAD + fy * cell;
+  function myLayout(round) { const m = new Map(placed.get(round) || []); return m; }
+  function draw() {
+    if (!W) size(); g.clearRect(0, 0, W, H); g.fillStyle = '#0f5a2e'; g.fillRect(0, 0, W, H);
+    const cov = hover ? new Set(covers(hover)) : null, fs = Math.max(9, cell * 0.42);
+    g.lineWidth = 1; g.strokeStyle = '#e8d9a8'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 ' + fs + 'px Georgia';
+    const box = (x0, y0, x1, y1, fill, txt, on) => { g.fillStyle = fill; g.fillRect(X(x0), Y(y0), (x1 - x0) * cell, (y1 - y0) * cell); if (on) { g.fillStyle = 'rgba(255,240,170,.45)'; g.fillRect(X(x0), Y(y0), (x1 - x0) * cell, (y1 - y0) * cell); }
+      g.strokeRect(X(x0) + .5, Y(y0) + .5, (x1 - x0) * cell, (y1 - y0) * cell); if (txt) { g.fillStyle = '#fff'; g.fillText(txt, X((x0 + x1) / 2), Y((y0 + y1) / 2)); } };
+    box(-1, 0, 0, 3, '#1f8a3b', '0', cov?.has(0));
+    for (let c = 0; c < 12; c++) for (let r = 0; r < 3; r++) { const n = 3 * c + 3 - r; box(c, r, c + 1, r + 1, n && colorOf(n) === 'red' ? '#a3121c' : '#141418', String(n), cov?.has(n)); }
+    g.font = '700 ' + (fs * 0.72) + 'px Georgia';
+    for (let k = 1; k <= 3; k++) box(12, 3 - k, 13, 4 - k, '#0f5a2e', '2:1', hover === 'c' + k);
+    for (let d = 0; d < 3; d++) box(4 * d, 3.12, 4 * d + 4, 3.6, '#0f5a2e', ['1ST 12', '2ND 12', '3RD 12'][d], hover === 'd' + (d + 1));
+    ['1-18', 'EVEN', '', '', 'ODD', '19-36'].forEach((t, i) => { const id = ['low', 'even', 'red', 'black', 'odd', 'high'][i]; box(2 * i, 3.6, 2 * i + 2, FELT_H, i === 2 ? '#a3121c' : i === 3 ? '#141418' : '#0f5a2e', t || (i === 2 ? 'RED' : 'BLACK'), hover === id); });
+    if (hover) { g.strokeStyle = '#fff'; g.lineWidth = 2; const a = anchorOf(hover); g.beginPath(); g.arc(X(a[0]), Y(a[1]), cell * 0.18, 0, 7); g.stroke(); g.lineWidth = 1; }
+    // chips: others (their colour + initial), then mine (gold, pending dashed)
+    const S = L.S, c = clock(L.serverNow()), roundBets = S.round === c.round ? S.bets : [];
+    const agg = new Map();   // spot -> [{k, n, a, me}]
+    for (const b of roundBets) { if (b.me) continue; for (const [s, a] of b.bets || []) { const l = agg.get(s) || []; const e = l.find(x => x.k === b.k); if (e) e.a += a; else l.push({ k: b.k, n: b.n, a }); agg.set(s, l); } }
+    const mine = myLayout(c.round);
+    const chipAt = (x, y, col, txt, dashed) => { const rr = Math.max(7, cell * 0.3); g.beginPath(); g.arc(x, y, rr, 0, 7); g.fillStyle = col; g.fill(); g.setLineDash(dashed ? [3, 2] : []); g.strokeStyle = '#fff'; g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#fff'; g.font = '700 ' + Math.max(7, rr * 0.8) + 'px Georgia'; g.fillText(txt, x, y + .5); };
+    for (const [s, l] of agg) { const a = anchorOf(s); l.forEach((e, i) => chipAt(X(a[0]) + (i + 1) * cell * 0.16, Y(a[1]) - (i + 1) * cell * 0.12, PLAYER_COLORS[e.k % PLAYER_COLORS.length], (e.n[0] || '?').toUpperCase(), false)); }
+    for (const [s, a0] of mine) { const a = anchorOf(s); chipAt(X(a[0]), Y(a[1]), '#c79a1e', short(a0), false); }
+    for (const [s, a0] of pending) { const a = anchorOf(s); chipAt(X(a[0]) - cell * 0.1, Y(a[1]) - cell * 0.1, 'rgba(199,154,30,.7)', short(a0 + (mine.get(s) || 0)), true); }
+    // the dolly on the winning number
+    if (S.fetchedRound === c.round && S.number != null && c.phase !== 'bets' && c.phase !== 'rolling') { const n = S.number, p = n === 0 ? [-0.5, 1.5] : [Math.floor((n - 1) / 3) + 0.5, 2.5 - ((n - 1) % 3)];
+      g.fillStyle = '#ffd76a'; g.beginPath(); g.arc(X(p[0]), Y(p[1]) - cell * 0.15, cell * 0.22, 0, 7); g.fill(); g.fillStyle = '#7a4a10'; g.fillRect(X(p[0]) - cell * 0.06, Y(p[1]) - cell * 0.15, cell * 0.12, cell * 0.45); }
+    // players list
+    const names = new Map(); for (const b of roundBets) { const k = b.me ? 'me' : b.k; const e = names.get(k) || { n: b.me ? 'YOU' : b.n, col: b.me ? '#c79a1e' : PLAYER_COLORS[b.k % PLAYER_COLORS.length], a: 0 }; e.a += layoutTotal(b.bets); names.set(k, e); }
+    q('pl').innerHTML = [...names.values()].map(e => '<span><i style="background:' + e.col + '"></i>' + esc(e.n) + ' ' + fmtGold(e.a) + '</span>').join('');
+  }
+  const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+  const spotAt = (e) => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * (W / r.width), y = (e.clientY - r.top) * (H / r.height); return hitSpot((x - PAD) / cell + X0, (y - PAD) / cell); };
+  const showInfo = (s) => { q('info').textContent = s ? spotLabel(s) + ' · pays ' + oddsLabel(s) + (s.length > 4 && covers(s).length <= 6 ? ' · ' + covers(s).join(', ') : '') : 'Tap the felt to place a chip.'; };
+  cv.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; const s = spotAt(e); if (s !== hover) { hover = s; showInfo(s); draw(); } });
+  cv.addEventListener('pointerleave', () => { hover = null; draw(); });
+  cv.addEventListener('click', (e) => { const s = spotAt(e); if (!s) return; hover = s; showInfo(s); if (addChip(s, chip)) schedule(); draw(); });
+
+  function addChip(s, amt, quiet) {
+    const c = clock(L.serverNow());
+    if (c.phase !== 'bets' || c.left < 900) { if (!quiet) say('No more bets'); return false; }
+    const mine = myLayout(c.round), onSpot = (mine.get(s) || 0) + (pending.get(s) || 0), all = layoutTotal([...mine]) + layoutTotal([...pending]);
+    if (onSpot + amt > SPOT_CAP || all + amt > ROUND_CAP) { if (!quiet) say('Bet limit reached'); return false; }
+    if (layoutTotal([...pending]) + amt > gold()) { if (!quiet) say('Not enough Booty'); return false; }
+    if (layoutTotal([...pending]) + amt > 25000) { flush(); }
+    pending.set(s, (pending.get(s) || 0) + amt); o.sfx?.('card'); return true;
+  }
+  function schedule() { clearTimeout(sendT); const c = clock(L.serverNow()); sendT = setTimeout(flush, c.left < 3500 ? 50 : 800); }
+  async function flush() {
+    clearTimeout(sendT); if (sending || !pending.size) return; sending = true;
+    const c = clock(L.serverNow()), bets = [...pending]; pending = new Map();
+    try {
+      await flushSave(o.pvp);
+      const r = await L.call('casino_table_bet', { round: c.round, bets, name: o.name?.() || '' });
+      if (r && r.ok) { const m = placed.get(c.round) || new Map(); for (const [s, a] of bets) m.set(s, (m.get(s) || 0) + a); placed.set(c.round, m); lastLayout = m; L.S.myRounds.add(c.round);
+        if (typeof r.gold === 'number') o.setGold?.(r.gold, { fromServer: true, rev: r.rev ?? null, owner: !!r.owner });
+        try { dispatchEvent(new CustomEvent('pfp-casino-wager', { detail: { game: 'roulette', bet: r.bet, mode: 'live' } })); } catch {}
+        L.refresh(true); }
+      else { say(r?.error ? String(r.error) : 'The dealer could not take that bet'); if (typeof r?.gold === 'number') o.setGold?.(r.gold, { fromServer: true, rev: r.rev ?? null, owner: !!r.owner }); }
+    } finally { sending = false; draw(); if (pending.size) schedule(); }
+  }
+
+  // ---- per frame: phase bar, wheel, results ----
+  const PH = { bets: 'PLACE YOUR BETS', rolling: 'NO MORE BETS', dolly: 'WINNING NUMBER', reward: 'PAYING WINNERS' };
+  const LEN = { bets: 20000, rolling: 15000, dolly: 5000, reward: 3000 };
+  let lastPhase = '';
+  function frame() {
+    if (!open) return; raf = requestAnimationFrame(frame);
+    const S = L.S, now = L.serverNow(), c = clock(now);
+    q('soon').hidden = !L.isOff(); q('game').hidden = L.isOff();
+    if (L.isOff()) { q('pht').textContent = 'LIVE ROULETTE OPENS SOON'; q('bar').style.width = '0'; return; }
+    const n = S.fetchedRound === c.round ? S.number : null;
+    let t = PH[c.phase] + ' · ' + Math.ceil(c.left / 1000) + 's';
+    if (c.phase !== 'bets' && c.phase !== 'rolling' && n != null) t = n + ' ' + colorOf(n).toUpperCase() + ' · ' + PH[c.phase];
+    q('pht').textContent = t; q('bar').style.width = (100 * c.left / LEN[c.phase]).toFixed(1) + '%';
+    const P = L.wheelPose(now);
+    q('rotor').setAttribute('transform', 'rotate(' + (P.rotor * 180 / Math.PI).toFixed(2) + ' 56 56)');
+    const ball = q('ball'); if (P.ball == null) ball.style.display = 'none'; else { const rr = 51 * P.ballR - (P.ballR < 1 ? 7 : 3); ball.style.display = ''; ball.setAttribute('cx', (56 + rr * Math.cos(P.ball - Math.PI / 2)).toFixed(2)); ball.setAttribute('cy', (56 + rr * Math.sin(P.ball - Math.PI / 2)).toFixed(2)); }
+    if (c.phase !== lastPhase) { lastPhase = c.phase; if (c.phase === 'rolling') { flush(); o.sfx?.('spin'); } if (c.phase === 'bets') { pending.clear(); } draw(); paintHist(); }
+    // my result for this round
+    if (S.settledRound === c.round && lastResultRound !== c.round && placed.has(c.round)) { lastResultRound = c.round;
+      const mine = (S.results || []).filter(r => r.round === c.round), bet = mine.reduce((a, r) => a + (r.bet || 0), 0), pay = mine.reduce((a, r) => a + (r.payout || 0), 0);
+      if (mine.length) { say(pay > 0 ? 'YOU WON ' + fmtGold(pay) : 'No luck this spin (' + fmtGold(bet) + ')', 4000); if (pay > 0) o.sfx?.('win'); }
+      if (S.meta) o.setGold?.(S.meta.gold, { fromServer: true, rev: S.meta.rev, owner: S.meta.owner }); }
+    q('gold').textContent = fmtGold(gold());
+  }
+  function paintHist() { const c = clock(L.serverNow()), h = (L.S.history || []).slice(L.S.fetchedRound === c.round && c.phase === 'rolling' ? 1 : 0).slice(0, 10);
+    q('hist').innerHTML = h.map(n => '<b style="background:' + POCK_COL(n) + '">' + n + '</b>').join(''); }
+  const unsub = L.onChange(() => { if (open) { draw(); paintHist(); } });
+  const onResize = () => { if (open) { size(); draw(); } };
+  addEventListener('resize', onResize);
+  function close() { if (!open) return; open = false; cancelAnimationFrame(raf); ov.classList.remove('on'); L.setPanel(false); o.onClose?.(); }
+  return {
+    open(opts) { o = opts || {}; if (o.pvp && typeof o.pvp()?.inv?.call === 'function') L.setCaller((a, b) => o.pvp().inv.call(a, b));
+      if (!o.pvp) L.markOff(); open = true; ov.classList.add('on'); try { document.exitPointerLock?.(); } catch {} paintChips(); size(); draw(); L.setPanel(true); lastPhase = ''; raf = requestAnimationFrame(frame); q('x').focus({ preventScroll: true }); },
+    close, get isOpen() { return open; },
+  };
+}

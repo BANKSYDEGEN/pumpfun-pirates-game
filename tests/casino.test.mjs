@@ -12,7 +12,7 @@ const probe = (env = {}) => JSON.parse(execFileSync('node', ['--import', './reg.
 const D = probe(), OFF = probe({ QS: '?coast=1&casino=0' });
 const CD = await import('../js/island/casinoData.js');
 const E = await import('../js/casino/engine.js');
-const IDS = { blackjack: ['casino_blackjack', 'E · PIRATE BLACKJACK'], roulette: ['casino_roulette', 'E · BUCCANEER ROULETTE'], dice: ['casino_dice', "E · DEAD MAN'S DICE"], slots: ['casino_slots', 'E · TREASURE SLOTS'] };
+const IDS = { blackjack: ['casino_blackjack', 'E · PIRATE BLACKJACK'], roulette: ['casino_roulette', 'E · LIVE ROULETTE'], dice: ['casino_dice', "E · DEAD MAN'S DICE"], slots: ['casino_slots', 'E · TREASURE SLOTS'] };
 const overlap = (a, b, pad = 0) => a.lx0 < b.lx1 + pad && b.lx0 < a.lx1 + pad && a.lz0 < b.lz1 + pad && b.lz0 < a.lz1 + pad;
 
 test('footprint on Main Street between the Squad Hall (#33) and the Upgrade Shop (#5), clear of the Coliseum, every numbered building and the street signs', async () => {

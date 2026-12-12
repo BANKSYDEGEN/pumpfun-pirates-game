@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { buildFelts, loadFeltFont } from './casinoFelt.js';
+import { addLiveWheel } from './liveWheel.js';
 import { softRamp } from './look.js';
 import { libMaterial } from './libTex.js';
 import { casinoSurface, casinoLookSetup } from './casinoLook.js';   // [pass2] damask / carpet / boards + painted lamp light
@@ -151,7 +152,7 @@ export function casinoSite({ addBox, addCirc, addDeck, INTERACT, LOTS_MAP }) {
     addDeck({ x, z, hw: (I.lz1 - I.lz0) / 2, hl: (I.lx1 - lx0) / 2, yaw: 0, y: CASINO_Y, tag: 'casino' }); }
   if (addDeck && K.wing) { const I = CASINO_WING.inner, [x, z] = tw((I.lx0 + I.lx1) / 2, (I.lz0 + I.lz1) / 2);   // [v378] THE HIGH SEAS ROOM floor
     addDeck({ x, z, hw: (I.lz1 - I.lz0) / 2, hl: (I.lx1 - I.lx0) / 2, yaw: 0, y: CASINO_Y, tag: 'casino_wing' }); }
-  for (const t of K.wing ? [...CASINO_TABLES, ...CASINO_WING_TABLES] : CASINO_TABLES) { const [x, z] = tw(t.e.lx, t.e.lz); INTERACT.push({ id: t.id, x, z, r: t.r, label: t.label, game: t.game, casino: true }); }
+  for (const t of K.wing ? [...CASINO_TABLES, ...CASINO_WING_TABLES] : CASINO_TABLES) { const [x, z] = tw(t.e.lx, t.e.lz); INTERACT.push({ id: t.id, x, z, r: t.r, label: t.label, game: t.game, casino: true, ...(t.live ? { live: true } : {}) }); }
   if (K.wing) { const R = CASINO_WING.rect; LOTS_MAP?.push({ lx: (R.lx0 + R.lx1) / 2, z: (R.lz0 + R.lz1) / 2, w: R.lz1 - R.lz0, d: R.lx1 - R.lx0, side: 1, label: 'CASINO: HIGH SEAS ROOM', col: '#d4a017', tc: '#fde68a', ldx: 40, ldy: -40 }); }
   LOTS_MAP?.push({ lx: CASINO_HALL.lx, z: CASINO_HALL.lz, w: CASINO_HALL.w, d: CASINO_HALL.d, side: 1, label: 'THE GOLDEN DOUBLOON CASINO (#47)', col: '#d4a017', tc: '#fde68a', ldx: 40, ldy: -60 });
   PLACED = true;
@@ -167,6 +168,7 @@ export function buildCasino() {
     if (K.kit) { K.lods.forEach((lv, i) => { if (K.kit.kinds && Object.values(K.kit.kinds).some(l => l[i])) lv.add(kitLevel(K, i)); });
       const felts = buildFelts(K.kit.felts, K.placements, { low: K.low, anisotropy: K.low ? 2 : 8 }); if (felts) K.lods[0].add(felts); }
     if (!/[?&]casfx=0(&|$)/.test(location.search)) { const fx = casinoFx(K); if (fx) K.lods[0].add(fx); }
+    addLiveWheel(K);   // [Emerly] LIVE ROULETTE: the shared wheel turns on the main hall's roulette table
   }
   if (K.low) g.add(K.lods[0]);
   else { const lod = new THREE.LOD(); lod.name = 'casino_lod'; K.lods.forEach((lv, i) => lod.addLevel(lv, i ? LOD_D : 0)); g.add(lod); }

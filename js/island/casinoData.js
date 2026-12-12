@@ -7,6 +7,7 @@ import { COAST_ON } from './coast.js';
 
 const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
 export const CASINO_ON = COAST_ON && !(Q && Q.get('casino') === '0');
+export const LIVE_ROULETTE_ON = !(Q && Q.get('liveroulette') === '0');
 
 const CX = 21.25, CZ = -50.4, W = 16.7, D = 14.5;
 export const CASINO_Y = 2.72;                 // the walk deck inside (= the plank floor; Main Street outside the arch is 2.69)
@@ -26,7 +27,7 @@ export const CASINO_HALL = {
 // the four stations: table centre (at) + the E point on the players' side (e, 1.6-1.7 m from the table, >= 5.5 m from each other)
 export const CASINO_TABLES = [
   { id: 'casino_blackjack', game: 'blackjack', title: 'PIRATE BLACKJACK', label: 'E · PIRATE BLACKJACK', at: town(-5.6, -1.4), e: town(-4.0, -1.4), r: 2.4 },
-  { id: 'casino_roulette', game: 'roulette', title: 'BUCCANEER ROULETTE', label: 'E · BUCCANEER ROULETTE', at: town(5.6, -1.4), e: town(4.0, -1.4), r: 2.4 },
+  { id: 'casino_roulette', game: 'roulette', live: true, title: 'LIVE ROULETTE', label: 'E · LIVE ROULETTE', at: town(5.6, -1.4), e: town(4.0, -1.4), r: 2.4 },   // [Emerly] the shared table (js/casino/liveTable.js)
   { id: 'casino_dice', game: 'dice', title: "DEAD MAN'S DICE", label: "E · DEAD MAN'S DICE", at: town(-5.7, 4.2), e: town(-4.0, 4.2), r: 2.4 },
   { id: 'casino_slots', game: 'slots', title: 'TREASURE SLOTS', label: 'E · TREASURE SLOTS', at: town(7.3, 4.2), e: town(5.6, 4.2), r: 2.4 },
 ];
@@ -75,5 +76,6 @@ export const casinoOverlap = (lx0, lx1, lz0, lz1) => { if (!CASINO_ON) return fa
 export function casinoInteract(q) {
   const id = typeof q === 'string' ? q : String(q?.id || q?.kind || q?.src?.id || '');
   const m = /^casino_(blackjack|roulette|dice|slots)(?:_\d+)?\b/.exec(id);   if (!m) return null;   // [v378] wing tables: casino_blackjack_2 ...
+  if (typeof q === 'object' && (q.live || q.src?.live) && LIVE_ROULETTE_ON) return 'liveroulette';   // [Emerly] LIVE ROULETTE (?liveroulette=0 = the classic table)
   const g = typeof q === 'object' ? (q.game || q.src?.game) : null; return CASINO_GAMES.includes(g) ? g : m[1];
 }

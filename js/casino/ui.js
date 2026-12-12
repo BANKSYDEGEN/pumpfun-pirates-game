@@ -453,6 +453,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     err(''); VIEWS[game](); paintGold();
   }
   function open(game = 'blackjack') {
+    if (game === 'liveroulette') { import('./liveTable.js').then(m => m.openLiveTable({ pvp: typeof pvp() === 'object' && pvp() ? pvp : null, getGold: () => client.gold(), setGold, sfx: (k) => { try { sfx?.(k); } catch {} }, name: () => { try { return pvp()?.name || ''; } catch { return ''; } }, onClose, openClassic: () => open('roulette') })).catch(e => { console.warn('[casino] live roulette', e); open('roulette'); }); return; }   // [Emerly] LIVE ROULETTE
     if (!S.open) previousFocus = document.activeElement;
     S.open = true; ov.classList.add('on'); try { document.exitPointerLock?.(); } catch {}
     show(game); (q('felt').querySelector('.cas-btn:not(:disabled):not([hidden])') || q('x')).focus({ preventScroll: true });
