@@ -2,8 +2,7 @@
 // machine in THE GOLDEN DOUBLOON and THE HIGH SEAS ROOM play on the real 3D table. Cards are dealt from the shoe onto the felt, the two
 // dice are thrown down the tub and settle on the rolled faces, the slot reels spin in the machine's window and stop on the result.
 // Results always come from the server (pvp casino_play through js/casino/engine.js); this file only draws them.
-// Bystanders: every table near you polls the read-only pvp casino_feed (feed.ts, NOT deployed yet) and replays other players' plays;
-// until it is deployed the poll fails once and stops (only your own plays animate). Cheap: one onBeforeRender per table, canvases
+// Bystanders: every table near you polls the read-only pvp casino_feed (feed.ts, live since v660) and replays other players' plays. Cheap: one onBeforeRender per table, canvases
 // drawn once, nothing runs off screen. ?table3d=0 = the old static tables.
 import * as THREE from 'three';
 import { readCard } from '../casino/engine.js';
@@ -91,23 +90,109 @@ function signFor(T, low) {
   return sp;
 }
 
+// ---------- chips (your bet on the felt, in the chip colours you play with) ----------
+export const CHIP_VALUES = [500, 250, 100, 50, 25, 10];
+export const CHIP_COLORS = { 10: '#6b7580', 25: '#1f6b3a', 50: '#1f4e8a', 100: '#1c1c22', 250: '#6a1fa0', 500: '#c0262d' };   // the panel's chip colours
+export const CHIP = { r: 0.04, t: 0.011, max: 18 };
+export function chipBreakdown(amount, max = CHIP.max) {   // biggest chips first; at most max chips (the rest rides on the top chips)
+  let a = Math.max(0, Math.floor(Number(amount) || 0)); const out = [];
+  for (const v of CHIP_VALUES) while (a >= v && out.length < max) { out.push(v); a -= v; }
+  if (!out.length && amount > 0) out.push(10); return out;
+}
+const chipMats = new Map();
+function chipMat(v) { if (chipMats.has(v)) return chipMats.get(v);
+  const k = cvs(64, 64), g = k.getContext('2d'); g.fillStyle = CHIP_COLORS[v] || '#6b7580'; g.beginPath(); g.arc(32, 32, 32, 0, 7); g.fill();
+  g.strokeStyle = '#f6ead0'; g.lineWidth = 7; g.setLineDash([9, 8]); g.beginPath(); g.arc(32, 32, 27, 0, 7); g.stroke(); g.setLineDash([]); g.lineWidth = 2; g.beginPath(); g.arc(32, 32, 17, 0, 7); g.stroke();
+  const top = new THREE.MeshBasicMaterial({ map: tex(k, true) }), side = new THREE.MeshBasicMaterial({ color: new THREE.Color(CHIP_COLORS[v] || '#6b7580').multiplyScalar(0.8) });
+  const m = [side, top, top]; chipMats.set(v, m); return m; }
+let chipGeo = null;
+// a chip layer for one table: stacks that fly in, then sweep to the dealer (lost) or to the player (paid / push)
+function chipLayer(T, y) {
+  chipGeo ||= new THREE.CylinderGeometry(CHIP.r, CHIP.r, CHIP.t, 20);
+  const live = [];   // { m, from, to, t0, d, hide }
+  const make = (v) => { const m = new THREE.Mesh(chipGeo, chipMat(v)); m.userData.v = v; T.group.add(m); return m; };
+  const L = {
+    stacks: [],   // [{ x, z, chips: [mesh] }]
+    place(amount, x, z, from = [0, 1.55], delay = 0) {   // chips slide in from the player's side one by one
+      const vs = chipBreakdown(amount), now = performance.now(), st = { x, z, amount, chips: [] };
+      vs.forEach((v, i) => { const m = make(v), to = new THREE.Vector3(x + (i % 2) * 0.002, y + CHIP.t / 2 + i * CHIP.t, z); m.position.set(from[0], y + 0.12, from[1]);
+        st.chips.push(m); live.push({ m, from: m.position.clone(), to, t0: now + delay + i * 45, d: 320 }); });
+      L.stacks.push(st); T.busyUntil = Math.max(T.busyUntil, now + delay + vs.length * 45 + 340); return st;
+    },
+    sweep(st, to, delay = 0) {   // one stack slides away and is gone
+      const now = performance.now(); st.chips.forEach((m, i) => live.push({ m, from: m.position.clone(), to: new THREE.Vector3(to[0], y + CHIP.t / 2 + i * CHIP.t, to[1]), t0: now + delay, d: 520, hide: true }));
+      L.stacks = L.stacks.filter(s => s !== st); T.busyUntil = Math.max(T.busyUntil, now + delay + 540);
+    },
+    clear() { for (const st of L.stacks) for (const m of st.chips) { T.group.remove(m); } L.stacks = []; for (const a of live) if (a.hide) T.group.remove(a.m); live.length = 0; },
+    step(now) { for (let i = live.length - 1; i >= 0; i--) { const a = live[i], k = ease((now - a.t0) / a.d); if (now < a.t0) continue; a.m.position.lerpVectors(a.from, a.to, k); a.m.position.y += Math.sin(k * Math.PI) * 0.04;
+      if (k >= 1) { live.splice(i, 1); if (a.hide) T.group.remove(a.m); } } },
+    get moving() { return live.length; },
+  };
+  return L;
+}
+// the result: lost chips go to the dealer's tray, a win is paid beside the bet (profit chips from the tray) then both go to the player
+function settleChips(T, L, outcome, profit, tray, home) {
+  const sts = [...L.stacks]; if (!sts.length) return;
+  const o = String(outcome || '').toLowerCase();
+  if (/push/.test(o)) { const t0 = 900; sts.forEach(st => L.sweep(st, home, t0)); return; }
+  if (profit > 0) { const a = sts[0], pay = L.place(profit, a.x - 0.1, a.z, tray, 0); [...sts, pay].forEach(st => L.sweep(st, home, 1500)); return; }
+  sts.forEach(st => L.sweep(st, tray, 250));
+}
+export const settledIn = (T) => Math.max(0, (T?.busyUntil || 0) - performance.now());
+export function whenSettled(id) { const T = TABLES.get(id); return new Promise(r => setTimeout(r, settledIn(T) + 60)); }
+
 // ---------- blackjack ----------
+// [casino2] real dealing order (player, dealer, player, dealer face down), every card slides out of the shoe face down and turns over
+// as it lands; the hole card turns over when you stand, then the dealer draws one card at a time. Cards sit between your betting
+// circle and the dealer's tray; your chips sit in the circle. busyUntil = the moment the last card / chip is at rest.
+export const BJ_SPOT = { bet: [0, 1.0], player: [-0.07, 0.8], dealer: [-0.07, 0.47], step: 0.085, discard: [-1.0, 0.22], tray: [0, 0.2], home: [0, 1.6] };
+export function bjPlan(prev, next) {   // which cards are new / turned over, in dealing order: [{ who, i, flip }]
+  const P0 = prev?.player || [], D0 = prev?.dealer || [], P = next.player || [], D = next.dealer || [], out = [];
+  const fresh = !P0.length && !D0.length;
+  if (fresh) { for (let i = 0; i < Math.max(P.length, D.length, 2); i++) { if (i < P.length) out.push({ who: 'p', i }); if (i < D.length) out.push({ who: 'd', i }); } return out; }
+  for (let i = P0.length; i < P.length; i++) out.push({ who: 'p', i });
+  for (let i = 0; i < D.length; i++) { if (i < D0.length) { if (D0[i] == null && D[i] != null) out.push({ who: 'd', i, flip: true }); } else out.push({ who: 'd', i }); }
+  return out;
+}
 function buildBlackjack(T, low) {
   const geo = new THREE.PlaneGeometry(BJ.cw, BJ.ch); geo.rotateX(-Math.PI / 2);
-  const pool = []; for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: cardTex(null, low), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 })); m.visible = false; m.renderOrder = 2; T.group.add(m); pool.push(m); }
-  let anims = [];
-  T.show = (st) => {   // st: { player: [...], dealer: [...], finished, outcome }
-    const want = []; const row = (cards, [cx, cz], k) => cards.forEach((c, i) => want.push({ c, x: cx + (i - (cards.length - 1) / 2) * BJ.gap, z: cz + i * 0.004 * k, y: BJ.felt + 0.002 + i * 0.0006 }));
-    row(st.player || [], BJ.player, 1); row(st.dealer || [], BJ.dealer, -1);
-    const t0 = performance.now(); anims = [];
-    want.slice(0, pool.length).forEach((w, i) => { const m = pool[i], tx = cardTex(w.c, low), fresh = !m.visible || m.userData.key !== String(w.c);
-      m.material.map = tx; m.material.needsUpdate = true; m.userData.key = String(w.c);
-      if (!m.visible) m.position.set(BJ.shoe[0], BJ.felt + 0.06, BJ.shoe[1]); m.visible = true; anims.push({ m, from: m.position.clone(), to: new THREE.Vector3(w.x, w.y, w.z), t0: t0 + (fresh ? i * 120 : 0), d: fresh ? 380 : 200 }); });
-    for (let i = want.length; i < pool.length; i++) pool[i].visible = false;
-    T.busyUntil = t0 + want.length * 120 + 400;
+  const back = new THREE.MeshBasicMaterial({ map: cardTex(null, low), side: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
+  const mkCard = () => { const g = new THREE.Group(), f = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: cardTex(null, low), side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 })), b = new THREE.Mesh(geo, back);
+    f.renderOrder = b.renderOrder = 2; g.add(f, b); g.userData.face = f; g.visible = false; T.group.add(g); return g; };
+  const pool = []; for (let i = 0; i < 14; i++) pool.push(mkCard());
+  const chips = T.chips = chipLayer(T, BJ.felt + 0.001);
+  let shown = { player: [], dealer: [] }, cards = { p: [], d: [] }, anims = [], free = [...pool];
+  const spot = (who, i) => { const [x, z] = who === 'p' ? BJ_SPOT.player : BJ_SPOT.dealer; return new THREE.Vector3(x + i * BJ_SPOT.step, BJ.felt + 0.002 + i * 0.0012, z + (who === 'p' ? -i * 0.012 : 0)); };
+  const setFace = (m, c) => { const f = m.userData.face; f.material.map = cardTex(c, low); f.material.needsUpdate = true; m.userData.card = c; };
+  T.collect = (delay = 0) => {   // the dealer picks the cards up into the discard rack
+    const now = performance.now(), all = [...cards.p, ...cards.d]; cards = { p: [], d: [] }; shown = { player: [], dealer: [] };
+    all.forEach((m, k) => anims.push({ m, from: (m.userData.at || m.position).clone(), to: new THREE.Vector3(BJ_SPOT.discard[0], BJ.felt + 0.12, BJ_SPOT.discard[1]), r0: m.rotation.z, r1: Math.PI, t0: now + delay + k * 40, d: 420, hide: true }));
+    T.busyUntil = Math.max(T.busyUntil, now + delay + all.length * 40 + 440);
   };
-  T.clear = () => { for (const m of pool) m.visible = false; anims = []; };
-  T.step = (now) => { for (const a of anims) { const k = ease((now - a.t0) / a.d); a.m.position.lerpVectors(a.from, a.to, k); a.m.position.y += Math.sin(k * Math.PI) * 0.05; } };
+  T.show = (st) => {   // st: { player: [...], dealer: [...] }; null = a face-down hole card
+    const P = st.player || [], D = st.dealer || [];
+    const sameHand = shown.player.length && P.length >= shown.player.length && P.slice(0, shown.player.length).every((c, i) => String(c) === String(shown.player[i]));
+    let t = Math.max(performance.now(), T.busyUntil);
+    if (!sameHand && (cards.p.length || cards.d.length)) { T.collect(Math.max(0, t - performance.now())); t += 600; }
+    const plan = bjPlan(sameHand ? shown : null, { player: P, dealer: D });
+    for (const s of plan) {
+      const list = s.who === 'p' ? cards.p : cards.d, c = (s.who === 'p' ? P : D)[s.i];
+      if (s.flip) { const m = list[s.i]; if (!m) continue; setFace(m, c); const at = m.userData.at || m.position; anims.push({ m, from: at.clone(), to: at.clone(), r0: Math.PI, r1: 0, t0: t, d: 360, lift: 0.05 }); t += 420; continue; }
+      const m = free.find(x => !x.visible) || pool.find(x => !x.visible); if (!m) break;
+      setFace(m, c); list[s.i] = m; m.visible = true; m.userData.at = spot(s.who, s.i); m.position.set(BJ.shoe[0] - 0.05, BJ.felt + 0.06, BJ.shoe[1] + 0.08); m.rotation.set(0, 0.3, Math.PI);
+      anims.push({ m, from: m.position.clone(), to: m.userData.at.clone(), r0: Math.PI, r1: c == null ? Math.PI : 0, ry0: 0.3, t0: t, d: 430 }); t += 330;
+    }
+    shown = { player: [...P], dealer: [...D] };
+    T.busyUntil = Math.max(T.busyUntil, t + 160);
+  };
+  T.clear = () => { for (const m of pool) m.visible = false; cards = { p: [], d: [] }; shown = { player: [], dealer: [] }; anims = []; chips.clear(); };
+  T.step = (now) => { chips.step(now);
+    for (let i = anims.length - 1; i >= 0; i--) { const a = anims[i]; if (now < a.t0) continue; const k = ease((now - a.t0) / a.d);
+      a.m.position.lerpVectors(a.from, a.to, k); a.m.position.y += Math.sin(k * Math.PI) * (a.lift ?? 0.03);
+      a.m.rotation.z = a.r0 + (a.r1 - a.r0) * Math.min(1, Math.max(0, (now - a.t0) / a.d * 1.15)); a.m.rotation.y = (a.ry0 || 0) * (1 - k);
+      if (k >= 1) { anims.splice(i, 1); if (a.hide) a.m.visible = false; } } };
+  T.bet = (amount, extra) => chips.place(amount, BJ_SPOT.bet[0] + (extra ? 0.1 : 0), BJ_SPOT.bet[1] - (extra ? 0.02 : 0));
+  T.settle = (outcome, profit) => settleChips(T, chips, outcome, profit, BJ_SPOT.tray, BJ_SPOT.home);
   T.idleAfter = 25000;
 }
 // ---------- dice ----------
@@ -151,7 +236,7 @@ export function addTables3d(K, parent, opts) {   // [v659] opts.jobs = true: ret
     const jobs = list.map(s => () => { if (TABLES.has(s.id)) return;
       const [, px, pz, yaw] = s.p, group = new THREE.Group(); group.name = 'table3d_' + s.id; group.position.set(px, 0, pz); group.rotation.y = yaw;
       const T = { id: s.id, game: s.game, title: s.title, slot: s.slot, group, view: false, busyUntil: 0, sayUntil: 0, lastPlay: 0, setView(on) { T.view = !!on; if (T.sign) T.sign.visible = !on && performance.now() < T.sayUntil; } };
-      if (s.game === 'blackjack') { buildBlackjack(T, low); T.focus = [0, BJ.felt, 0.7]; T.span = 2.1; }
+      if (s.game === 'blackjack') { buildBlackjack(T, low); T.focus = [0, BJ.felt, 0.68]; T.span = 1.6; /* [casino2] closer: the cards read on a phone */ }
       else if (s.game === 'dice') { buildDice(T, low); T.focus = [0, DICE.felt, -0.1]; T.span = 2.3; }
       else { buildSlots(T, low); T.span = 1.25; }
       T.sign = signFor(T, low); T.sign.position.set(s.game === 'slots' ? T.slot * SLOT_PITCH : 0, s.game === 'slots' ? 2.95 : 1.75, s.game === 'slots' ? 0.3 : 0.2); group.add(T.sign);
@@ -169,38 +254,44 @@ export function addTables3d(K, parent, opts) {   // [v659] opts.jobs = true: ret
   } catch (e) { console.warn('[casino] 3d tables', e); return 0; }
 }
 
-// a result (yours from js/casino/ui.js, or a bystander's from the feed) -> the table
+// a result (yours from js/casino/ui.js, or a bystander's from the feed) -> the table. The sign only lights up once the table is at rest.
 export function playOn(id, game, res, who = '') {
   const T = TABLES.get(id); if (!T || !res) return false; const d = res.detail || res;
-  if (game === 'blackjack') { T.show({ player: d.player || res.player || [], dealer: d.dealer || res.dealer || [] }); if (res.finished || d.finished) T.say(who || 'BLACKJACK', outcomeLine(res, d)); }
-  else if (game === 'dice') { const dice = d.dice || res.dice; if (!dice) return false; T.show({ dice }); setTimeout(() => T.say(who || "DEAD MAN'S DICE", dice[0] + ' + ' + dice[1] + ' = ' + (dice[0] + dice[1]) + ' · ' + outcomeLine(res, d)), 1500); }
-  else if (game === 'slots') { const reels = d.reels || res.reels; if (!reels) return false; T.show({ reels }); setTimeout(() => T.say(who || 'TREASURE SLOTS', outcomeLine(res, d)), 2100); }
+  const later = (fn) => setTimeout(fn, settledIn(T) + 80);
+  if (game === 'blackjack') { const fin = !!(res.finished || d.finished) && !['deal', 'playing'].includes(String(res.outcome || '')); T.show({ player: d.player || res.player || [], dealer: d.dealer || res.dealer || [] }); if (fin) { later(() => T.say(who || 'BLACKJACK', outcomeLine(res, d))); const mark = performance.now(); setTimeout(() => { if (T.lastPlay <= mark + 1 && !T.view) T.collect?.(); }, settledIn(T) + 15000); } }
+  else if (game === 'dice') { const dice = d.dice || res.dice; if (!dice) return false; T.show({ dice }); later(() => T.say(who || "DEAD MAN'S DICE", dice[0] + ' + ' + dice[1] + ' = ' + (dice[0] + dice[1]) + ' · ' + outcomeLine(res, d))); }
+  else if (game === 'slots') { const reels = d.reels || res.reels; if (!reels) return false; T.show({ reels }); later(() => T.say(who || 'TREASURE SLOTS', outcomeLine(res, d))); }
   T.lastPlay = performance.now(); return true;
 }
-const outcomeLine = (res, d) => { const o = String(res.outcome || d.outcome || '').toLowerCase(); return o === 'push' ? 'PUSH' : /win|blackjack/.test(o) || (res.delta > 0) ? 'WINS' : 'NO LUCK'; };
+const outcomeLine = (res, d) => { const o = String(res.outcome || d.outcome || '').toLowerCase(); return o === 'push' ? 'PUSH' : o === 'blackjack' ? 'BLACKJACK!' : o === 'bust' ? 'BUST' : /win/.test(o) || (res.delta > 0) ? 'WINS' : 'NO LUCK'; };
 export const clearTable = (id) => { const T = TABLES.get(id); try { T?.clear?.(); } catch {} };
 
 // ---------- the bystander feed (pvp casino_feed; read only) ----------
-const FEED = { caller: null, off: false, last: 0, seenAt: 0, busy: false, mine: new Map(), timer: 0, since: Date.now() - 4000 };
+// [casino2] polled every 3 s only while a working table is drawn near you (the tables only exist / draw inside the casino), stops 15 s
+// after; the server's clock (reply 'now') is used for 'since' so a phone clock that is off doesn't hide plays; a failure backs off 60 s.
+const FEED = { caller: null, off: false, seenAt: 0, busy: false, mine: new Map(), timer: 0, since: 0, skew: null, fails: 0, backoff: 0 };
 export function setFeedCaller(fn) { FEED.caller = typeof fn === 'function' ? fn : null; }
 export const markMine = (id) => FEED.mine.set(id, Date.now());
-export const feedState = () => ({ off: FEED.off, since: FEED.since });
-function feedSeen() { FEED.seenAt = Date.now(); if (!FEED.timer && !FEED.off) FEED.timer = setInterval(feedTick, 4000); }
+export const feedReset = () => { FEED.mine.clear(); FEED.since = 0; };   // tests
+export const feedState = () => ({ off: FEED.off, since: FEED.since, polling: !!FEED.timer, fails: FEED.fails });
+function feedSeen() { FEED.seenAt = Date.now(); if (!FEED.timer && !FEED.off) { FEED.timer = setInterval(feedTick, 3000); feedTick(); } }
 async function feedTick() {
-  if (FEED.off || Date.now() - FEED.seenAt > 15000 || (typeof document !== 'undefined' && document.hidden)) { if (Date.now() - FEED.seenAt > 15000) { clearInterval(FEED.timer); FEED.timer = 0; } return; }
-  if (FEED.busy) return; FEED.busy = true;
+  if (Date.now() - FEED.seenAt > 15000) { clearInterval(FEED.timer); FEED.timer = 0; return; }
+  if (FEED.off || FEED.busy || Date.now() < FEED.backoff || (typeof document !== 'undefined' && document.hidden)) return;
+  FEED.busy = true;
   try {
     if (!FEED.caller) { const m = await import('../pvpSave.js'); if (typeof m.invApi === 'function') FEED.caller = (a, b) => m.invApi(a, b); }
     const r = await FEED.caller?.('casino_feed', {});
-    if (!r || r.ok === false || !Array.isArray(r.plays)) { if (++FEED.fails >= 2 || !r) { FEED.off = true; clearInterval(FEED.timer); FEED.timer = 0; } return; }
-    FEED.fails = 0; applyFeed(r.plays);
-  } catch { FEED.off = true; clearInterval(FEED.timer); FEED.timer = 0; } finally { FEED.busy = false; }
+    if (!r || r.ok === false || !Array.isArray(r.plays)) { if (/bad action|unknown/i.test(String(r?.error || ''))) FEED.off = true; else FEED.backoff = Date.now() + 60000; FEED.fails++; return; }
+    FEED.fails = 0; if (typeof r.now === 'number') FEED.skew = r.now - Date.now(); applyFeed(r.plays, r.now);
+  } catch { FEED.backoff = Date.now() + 60000; FEED.fails++; } finally { FEED.busy = false; }
 }
-FEED.fails = 0;
-export function applyFeed(plays) {
+export function applyFeed(plays, now) {
+  const srvNow = typeof now === 'number' ? now : Date.now() + (FEED.skew || 0);
+  if (!FEED.since) FEED.since = srvNow - 6000;   // first poll: only what just happened
   let shown = 0; const fresh = plays.filter(p => p && p.at > FEED.since && TABLES.has(p.table)).sort((a, b) => a.at - b.at);
-  for (const p of fresh) { FEED.since = Math.max(FEED.since, p.at); const mine = FEED.mine.get(p.table); if (mine && Math.abs(p.at - mine) < 12000) continue;
-    const T = TABLES.get(p.table); if (T.view) continue; if (playOn(p.table, p.game, { ...(p.detail || {}), outcome: p.outcome, finished: true, detail: p.detail }, String(p.n || 'PIRATE').slice(0, 16))) shown++; }
+  for (const p of fresh) { FEED.since = Math.max(FEED.since, p.at); const mine = FEED.mine.get(p.table); if (mine && Math.abs(p.at - (mine + (FEED.skew || 0))) < 12000) continue;
+    const T = TABLES.get(p.table); if (T.view) continue; if (playOn(p.table, p.game, { ...(p.detail || {}), outcome: p.outcome, finished: p.outcome !== 'deal', detail: p.detail }, String(p.n || 'PIRATE').slice(0, 16))) shown++; }
   return shown;
 }
 

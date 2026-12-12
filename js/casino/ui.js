@@ -48,7 +48,7 @@ const CSS = `
 .cas-sp{flex:1}
 .cas-pill{display:flex;align-items:center;gap:8px;padding:6px 16px 6px 7px;border-radius:999px;background:linear-gradient(180deg,#2a1206,#170903);border:2px solid #ffc93c;box-shadow:0 0 14px rgba(255,201,60,.35),inset 0 1px 0 rgba(255,255,255,.15);font:900 20px/1 Georgia,serif;color:#ffe08a;letter-spacing:.04em;transition:transform .2s}
 .cas-pill svg{width:28px;height:28px}
-.cas-pill.up{animation:casUp .7s}.cas-pill.dn{animation:casDn .7s}
+.cas-pill{position:relative}.cas-pop{position:absolute;right:6px;top:100%;font:900 15px/1.2 Georgia,serif;white-space:nowrap;opacity:0;pointer-events:none;text-shadow:0 1px 2px #000;z-index:3}.cas-pop.up{color:#7dff9a}.cas-pop.dn{color:#ff9a8a}.cas-pop.go{animation:caspop 1.8s ease-out forwards}@keyframes caspop{0%{opacity:0;transform:translateY(4px)}12%{opacity:1}75%{opacity:1;transform:translateY(-14px)}100%{opacity:0;transform:translateY(-22px)}}.cas-pill.up{animation:casUp .7s}.cas-pill.dn{animation:casDn .7s}
 @keyframes casUp{30%{transform:scale(1.12);box-shadow:0 0 26px #ffd34d}}@keyframes casDn{30%{transform:scale(.94);border-color:#c0262d}}
 .cas-x{width:38px;height:38px;border-radius:50%;border:2px solid #c8961e;background:radial-gradient(circle at 35% 30%,#7a3322,#3e170f);color:#ffe08a;font:900 22px/1 Georgia,serif;cursor:pointer}
 .cas-x:hover{filter:brightness(1.25)}
@@ -229,7 +229,7 @@ const CSS = `
 }
 @media(prefers-reduced-motion:reduce){.cas-ov *{animation:none!important;transition:none!important}}
 `;
-const T3D_CSS = '.cas-ov.t3d{background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;pointer-events:none;align-items:flex-end!important;justify-content:center}.cas-ov.t3d .cas-box{pointer-events:auto;height:auto!important;max-height:50dvh!important;width:min(560px,100vw)!important;border-radius:16px 16px 0 0!important}.cas-ov.t3d .cas-table-label,.cas-ov.t3d .cas-receipt-label,.cas-ov.t3d .cas-receipt,.cas-ov.t3d .cas-hist,.cas-ov.t3d .cas-foot,.cas-ov.t3d [data-k=dice],.cas-ov.t3d [data-k=reels]{display:none!important}@media (min-aspect-ratio:1/1){.cas-ov.t3d{justify-content:flex-end;align-items:center!important}.cas-ov.t3d .cas-box{width:min(440px,42vw)!important;max-height:94vh!important;border-radius:16px!important;margin-right:12px}}';   // [Emerly casino3d] the panel docks under / beside the real table
+const T3D_CSS = '.cas-ov.t3d{background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;pointer-events:none;align-items:flex-end!important;justify-content:center}.cas-ov.t3d .cas-box{pointer-events:auto;height:auto!important;max-height:50dvh!important;width:min(560px,100vw)!important;border-radius:16px 16px 0 0!important}.cas-ov.t3d .cas-table-label,.cas-ov.t3d .cas-receipt-label,.cas-ov.t3d .cas-receipt,.cas-ov.t3d .cas-hist,.cas-ov.t3d .cas-foot,.cas-ov.t3d [data-k=dice],.cas-ov.t3d .cas-cards,.cas-ov.t3d [data-k=reels]{display:none!important}@media (min-aspect-ratio:1/1){.cas-ov.t3d{justify-content:flex-end;align-items:center!important}.cas-ov.t3d .cas-box{width:min(440px,42vw)!important;max-height:94vh!important;border-radius:16px!important;margin-right:12px}}';   // [Emerly casino3d] the panel docks under / beside the real table
 function injectCss() { if (typeof document === 'undefined' || document.getElementById('cas-css')) return; const st = document.createElement('style'); st.id = 'cas-css'; st.textContent = T3D_CSS + CSS + CASINO_THEME; document.head.appendChild(st); }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -238,7 +238,11 @@ const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6,
 
 export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = () => {}, qa = CASINO_QA, sfx = null, onClose = null, ownKeys = false, tableView = null } = {}) {
   injectCss();
-  const client = createCasinoClient({ pvp, getGold, setGold, qa });
+  // [casino2] the bet leaves your Booty the moment the chips go down; the server's balance (win or loss) is held back until the 3D table
+  // is at rest (cards dealt, dice still, reels stopped), so nothing gives the result away early. A refused bet puts the Booty back.
+  const H = { on: false, shown: null, pending: null };
+  const holdSet = (g, meta) => { if (H.on) H.pending = [g, meta]; else setGold(g, meta); };
+  const client = createCasinoClient({ pvp, getGold, setGold: holdSet, qa });
   const S = { game: 'blackjack', open: false, busy: false, bet: { blackjack: 50, roulette: 50, dice: 50, slots: 25 }, rl: { kind: 'color', value: 'red' }, dice: 'under7', bj: null, hist: [], wheelDeg: 0, ballDeg: 0, lastGold: null };
   const ov = document.createElement('div'); ov.className = 'cas-ov'; ov.id = 'casino-ui';
   ov.innerHTML = `<div class="cas-box" role="dialog" aria-modal="true" aria-labelledby="cas-title" aria-describedby="cas-rules" tabindex="-1">
@@ -295,7 +299,16 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   }
 
   function gold() { return client.gold(); }
-  function paintGold(flash = 0) { const g = gold(); q('gold').textContent = fmtGold(g); const p = q('pill'); p.classList.remove('up', 'dn'); if (flash) { void p.offsetWidth; p.classList.add(flash > 0 ? 'up' : 'dn'); } S.lastGold = g;
+  const shownGold = () => (H.on && H.shown != null ? H.shown : gold());
+  let popEl = null;
+  function pop(txt, good) { const pill = q('pill'); if (!pill) return; if (!popEl) { popEl = document.createElement('div'); popEl.className = 'cas-pop'; popEl.setAttribute('aria-hidden', 'true'); pill.appendChild(popEl); }
+    popEl.textContent = txt; popEl.className = 'cas-pop ' + (good ? 'up' : 'dn'); void popEl.offsetWidth; popEl.classList.add('go'); clearTimeout(popEl._t); popEl._t = setTimeout(() => popEl.classList.remove('go'), 1900); }
+  function hold(stake) { if (!H.on) { H.on = true; H.shown = gold(); } H.shown = Math.max(0, H.shown - stake); paintGold(); if (stake > 0) pop('-' + fmtGold(stake), false); }
+  function release(flash = 0) { const p = H.pending; H.on = false; H.shown = null; H.pending = null; if (p) { try { setGold(p[0], p[1]); } catch {} } paintGold(flash); }
+  const t3dId = () => S.t3d?.table?.id || null;
+  async function settled() { const id = t3dId(); if (id && S.t3dMod?.whenSettled) await Promise.race([S.t3dMod.whenSettled(id), sleep(9000)]); }
+  function chipsBack(T) { try { const st = T?.chips?.stacks?.at(-1); if (st) T.chips.sweep(st, [0, 1.6]); } catch {} }
+  function paintGold(flash = 0) { const g = shownGold(); q('gold').textContent = fmtGold(g); const p = q('pill'); p.classList.remove('up', 'dn'); if (flash) { void p.offsetWidth; p.classList.add(flash > 0 ? 'up' : 'dn'); } S.lastGold = g;
     const m = q('mode'); const live = client.mode === 'live'; m.textContent = live ? 'LIVE TABLE' : qa ? 'PRACTICE TABLE · QA PURSE' : 'PRACTICE TABLE · NO BOOTY MOVES'; m.classList.toggle('prac', !live); }
   function err(t) { q('err').textContent = t || ''; }
   function result(text, kind) { const r = q('res', q('felt')); if (!r) return; r.className = 'cas-res ' + (kind || ''); r.textContent = text; }
@@ -327,7 +340,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   }
   const betOk = () => { const b = S.bet[S.game]; if (b > gold()) { err('Not enough Booty for that bet: lower it with − or a smaller chip.'); return false; } err(''); return true; };
   async function call(game, body) { let res; const tid = S.t3d?.table?.id || null; if (tid) { body = { ...body, table: tid, name: (() => { try { return pvp()?.name || ''; } catch { return ''; } })() }; S.t3dMod?.markMine(tid); }
-    try { res = await client.play(game, body); if (res?.ok && tid) S.t3dMod?.playOn(tid, game, res); } catch { res = { ok: false, error: 'The dealer could not confirm the wager. Check your balance before playing again.' }; } paintGold(res.ok ? Math.sign(res.delta || 0) : 0); if (!res.ok) err(res.error ? res.error.toUpperCase() : 'THE TABLE IS CLOSED'); return res; }
+    try { res = await client.play(game, body); if (res?.ok && tid) S.t3dMod?.playOn(tid, game, res); } catch { res = { ok: false, error: 'The dealer could not confirm the wager. Check your balance before playing again.' }; } paintGold(0); if (!res.ok) err(res.error ? res.error.toUpperCase() : 'THE TABLE IS CLOSED'); return res; }
 
   // ---- PIRATE BLACKJACK ----
   function cardHtml(c0, i) { const c = readCard(c0); if (!c) return `<div class="cas-card back" role="img" aria-label="Face-down card" style="animation-delay:${i * 0.12}s"><em>☠</em></div>`;
@@ -347,13 +360,17 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   }
   async function bjAct(a) {
     if (S.busy || (a !== 'deal' && !S.bj) || (a === 'deal' && S.bj)) return; if (a === 'deal' && !betOk()) return; S.busy = true; err(''); bjView(S.bj); result(a === 'deal' ? 'DEALING…' : a === 'stand' ? 'DEALER REVEAL…' : 'DRAWING…');
-    const bet = S.bj?.bet || S.bet.blackjack, res = await call('blackjack', a === 'deal' ? { bet, action: 'deal' } : { action: a, stateId: S.bj?.stateId, bet: S.bj?.bet || bet });
-    S.busy = false;
-    if (!res.ok) { if (/no hand|bad state|hand is over/i.test(res.error || '')) S.bj = null; bjView(S.bj); return; }
-    play(a === 'deal' ? 'card' : 'card');
-    S.bj = res.finished ? null : { ...res, bet: res.bet || (a === 'double' ? bet * 2 : S.bj?.bet || bet) };
-    bjView(res);
-    if (res.finished) { const [t, k] = settleText(res, res.bet || bet); result(t, k); hist(res.delta || 0, res.bet || bet); play(k === 'win' ? 'win' : 'lose'); }
+    const bet = S.bj?.bet || S.bet.blackjack, stake = a === 'deal' ? bet : a === 'double' ? bet : 0, total = a === 'double' ? bet * 2 : bet, T = S.t3d?.table;
+    hold(stake); if (stake) { try { T?.bet?.(stake, a === 'double'); } catch {} }
+    const res = await call('blackjack', a === 'deal' ? { bet, action: 'deal' } : { action: a, stateId: S.bj?.stateId, bet: S.bj?.bet || bet });
+    if (!res.ok) { if (stake) chipsBack(T); release(); S.busy = false; if (/no hand|bad state|hand is over/i.test(res.error || '')) S.bj = null; bjView(S.bj); return; }
+    play('card'); await settled();   // every card is on the felt (and the hole card turned) before anything is shown
+    S.bj = res.finished ? null : { ...res, bet: res.bet || total };
+    if (res.finished) { const d = res.delta || 0, paid = Math.max(0, total + d); try { T?.settle?.(res.outcome, Math.max(0, d)); } catch {} await settled();
+      release(Math.sign(d)); if (paid > 0 && d >= 0) pop('+' + fmtGold(paid), true); }
+    else release();
+    S.busy = false; bjView(res);
+    if (res.finished) { const [t, k] = settleText(res, res.bet || total); result(t, k); hist(res.delta || 0, res.bet || total); play(k === 'win' ? 'win' : 'lose'); }
   }
 
   // ---- BUCCANEER ROULETTE ----
@@ -476,7 +493,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
       S.t3d = m.enterTable3dView({ id, tableView, insetBottom: 0.5, onTap: () => { const b = q('felt').querySelector('.cas-btn:not(:disabled):not([hidden])'); b?.click(); } });
       if (S.t3d) ov.classList.add('t3d'); }).catch(e => console.warn('[casino] 3d table', e));
   }
-  function close() { if (!S.open) return; S.open = false; try { S.t3d?.exit(); } catch {} S.t3d = null; ov.classList.remove('t3d'); const lv = S.live; S.live = null; try { lv?.close(); } catch {} clearEffects(); ov.classList.remove('on'); previousFocus?.focus?.({ preventScroll: true }); onClose?.(); }
+  function close() { if (!S.open) return; S.open = false; if (H.on) release(); try { S.t3d?.exit(); } catch {} S.t3d = null; ov.classList.remove('t3d'); const lv = S.live; S.live = null; try { lv?.close(); } catch {} clearEffects(); ov.classList.remove('on'); previousFocus?.focus?.({ preventScroll: true }); onClose?.(); }
   function onKey(e) { if (!S.open) return false; const k = e.code || e.key;
     if (e.type === 'keydown') {
       if (e.repeat) return true;

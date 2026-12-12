@@ -56,11 +56,11 @@ function drawBlackjack(f, ppm) {
   for (let k = 0; k < 5; k++) { const a = Math.PI * (k + 0.5) / 5, x = cx + Math.cos(Math.PI - a) * 1.0 * s, y = cy + Math.sin(a) * 1.0 * s;
     g.lineWidth = 0.01 * s; g.beginPath(); g.arc(x, y, 0.13 * s, 0, 7); g.stroke(); g.lineWidth = 0.004 * s; g.beginPath(); g.arc(x, y, 0.105 * s, 0, 7); g.stroke(); }
   arcText(g, 'BLACKJACK PAYS 3 TO 2', cx, cy, 0.7 * s, Math.PI / 2, 0.075 * s, GOLD);
-  arcText(g, 'DEALER MUST DRAW TO 16 AND STAND ON ALL 17', cx, cy, 0.56 * s, Math.PI / 2, 0.036 * s, CREAM);
+  arcText(g, 'DEALER MUST DRAW TO 16 AND STAND ON ALL 17', cx, cy, 0.6 * s, Math.PI / 2, 0.03 * s, CREAM);   // [casino2] r 0.6 / smaller: the whole line clears the chip tray (z 0.03-0.32, x ±0.48)
   g.lineWidth = 0.008 * s; g.strokeStyle = GOLD; g.beginPath(); g.arc(cx, cy, 0.8 * s, Math.PI * 0.16, Math.PI * 0.84); g.stroke();   // the insurance line
   g.lineWidth = 0.003 * s; g.beginPath(); g.arc(cx, cy, 0.48 * s, Math.PI * 0.2, Math.PI * 0.8); g.stroke();
   // the doubloon crest under the chip tray
-  g.lineWidth = 0.006 * s; g.beginPath(); g.arc(cx, 0.36 * s, 0.07 * s, 0, 7); g.stroke(); text(g, 'GD', cx, 0.362 * s, 0.05 * s, GOLD);
+  g.lineWidth = 0.006 * s; g.beginPath(); g.arc(cx, 0.41 * s, 0.065 * s, 0, 7); g.stroke(); text(g, 'GD', cx, 0.412 * s, 0.045 * s, GOLD);   // [casino2] clear of the tray
   return K.c;
 }
 
