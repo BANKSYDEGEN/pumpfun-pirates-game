@@ -108,3 +108,20 @@ export const CW = 0.1214, CH = 0.235, LX0 = -1.49, LZ0 = -0.57, PADM = 0.02, PW 
 export const FELT_TOP = 0.8775, WHEEL_X = 0.88, PANEL_CX = LX0 - PADM + PW / 2, PANEL_CZ = LZ0 - PADM + PH / 2;
 export const toLocal = (fx, fy) => [LX0 + (fx + 1) * CW, LZ0 + fy * CH];
 export const fromLocal = (x, z) => [(x - LX0) / CW - 1, (z - LZ0) / CH];
+
+// [v655] chip denominations -> the HUD chip picker colours (js/casino/liveTable.js CHIP_BG)
+export const CHIP_COLORS = { 10: '#6b7b8c', 100: '#2e7d32', 500: '#6a1b9a', 1000: '#c62828', 5000: '#1565c0', 25000: '#b8860b' };
+export const CHIP_DENOMS = [25000, 5000, 1000, 500, 100, 10];
+// an amount -> the chips it is made of, largest first (greedy; anything under 10 is left out)
+export function denomSplit(amount) {
+  let a = Math.floor(Number(amount) || 0); const out = [];
+  for (const d of CHIP_DENOMS) while (a >= d) { out.push(d); a -= d; }
+  return out;
+}
+// visual stack: at most MAXV chips, keeping the mix of denominations (largest first), returns the chips bottom -> top
+export function stackChips(denoms, maxV = 12, keepOrder = false) {
+  if (keepOrder) { const l = [...denoms]; return l.length > maxV ? l.slice(l.length - maxV) : l; }   // my own chips: in the order I placed them
+  const list = [...denoms].sort((a, b) => b - a);
+  if (list.length <= maxV) return list;   // largest at the bottom
+  return list.slice(0, maxV);
+}

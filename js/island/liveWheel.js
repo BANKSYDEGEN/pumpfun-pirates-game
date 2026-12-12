@@ -7,7 +7,7 @@
 // Cheap: 2 small canvases + 1 sprite canvas, 1 InstancedMesh, ~8 meshes, all animated from one onBeforeRender (nothing runs when off screen).
 // ?livewheel=0 = none (the table is the plain printed one + the pop-up).
 import * as THREE from 'three';
-import { WHEEL, colorOf, covers, anchorOf, clock, spotLabel, layoutTotal, PLAYER_COLORS, MINE_COLOR, CW, CH, LX0, LZ0, PADM, PW, PH, FELT_TOP, WHEEL_X, PANEL_CX, PANEL_CZ, toLocal, fromLocal } from '../casino/liveRoulette.js';
+import { WHEEL, colorOf, covers, anchorOf, clock, spotLabel, layoutTotal, PLAYER_COLORS, MINE_COLOR, CHIP_COLORS, denomSplit, stackChips, CW, CH, LX0, LZ0, PADM, PW, PH, FELT_TOP, WHEEL_X, PANEL_CX, PANEL_CZ, toLocal, fromLocal } from '../casino/liveRoulette.js';
 import * as L from '../casino/liveStore.js';
 
 export { CW, CH, LX0, LZ0, PADM, PW, PH, FELT_TOP, WHEEL_X, PANEL_CX, PANEL_CZ, toLocal, fromLocal };
@@ -64,36 +64,52 @@ export function addLiveWheel(K, parent) {
     const rotor = new THREE.Mesh((() => { const r = new THREE.RingGeometry(0.27, 0.43, low ? 40 : 64, 1); r.rotateX(-Math.PI / 2); return r; })(), new THREE.MeshBasicMaterial({ map: tex(rc), ...polyOff(3) })); rotor.name = 'live_roulette_rotor';
     const holder = new THREE.Group(); holder.name = 'live_roulette_wheel'; holder.position.set(WHEEL_X, 1.0075, 0); holder.add(rotor);
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); ball.name = 'live_roulette_ball'; ball.visible = false; holder.add(ball);
-    // chips: one InstancedMesh (colour per instance)
-    const MAXC = low ? 700 : 1400, chipGeo = new THREE.CylinderGeometry(0.026, 0.026, 0.0065, low ? 9 : 14);
+    // [v655] chips: the decorative chips' size (radius 0.045, 0.016 thick), one chip per chip placed, coloured by denomination; a thin
+    // player-coloured ring under each stack says whose it is. Two InstancedMeshes, rebuilt only when the bets change.
+    const MAXC = low ? 900 : 1800, CR = 0.045, CT = 0.016, MAXST = 8;
+    const chipGeo = new THREE.CylinderGeometry(CR, CR, CT, low ? 10 : 16);
     const chips = new THREE.InstancedMesh(chipGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), MAXC); chips.name = 'live_roulette_chips'; chips.count = 0; chips.frustumCulled = false;
     chips.instanceMatrix.setUsage(THREE.DynamicDrawUsage); chips.setColorAt(0, new THREE.Color(1, 1, 1));
+    const ringGeo = new THREE.RingGeometry(CR * 1.04, CR * 1.34, low ? 12 : 20); ringGeo.rotateX(-Math.PI / 2);
+    const rings = new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -14 }), MAXST * 60); rings.name = 'live_roulette_chip_rings'; rings.count = 0; rings.frustumCulled = false;
+    rings.instanceMatrix.setUsage(THREE.DynamicDrawUsage); rings.setColorAt(0, new THREE.Color(1, 1, 1));
     // the dolly
     const dolly = new THREE.Group(); dolly.name = 'live_roulette_dolly'; dolly.visible = false;
     const dm = new THREE.MeshBasicMaterial({ color: 0xffd34a }); const cone = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.085, 10), dm); cone.position.y = 0.045; const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.008, 12), dm); ring.position.y = 0.004; const top = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), dm); top.position.y = 0.092; dolly.add(cone, ring, top);
     // the sign (billboard)
     const sc = cvs(512, 200), sg = sc.getContext('2d'), st = tex(sc); st.anisotropy = 1;
     const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, transparent: true, depthWrite: false, fog: false })); sign.name = 'live_roulette_sign'; sign.scale.set(1.75, 0.683, 1); sign.position.set(0, 1.98, 0.1);
-    group.add(felt, over, holder, chips, dolly, sign); (parent || K.lods[0]).add(group);
+    group.add(felt, over, holder, chips, rings, dolly, sign); (parent || K.lods[0]).add(group);
 
     const T = TABLE = { group, felt, sign, holder, view: false, setView(on) { T.view = !!on; sign.visible = !on; } };
     const POS = (n) => (n === 0 ? [-0.5, 1.5] : [Math.floor((n - 1) / 3) + 0.5, 2.5 - ((n - 1) % 3)]);
-    const m4 = new THREE.Matrix4(), col = new THREE.Color(), v = new THREE.Vector3();
+    const m4 = new THREE.Matrix4(), col = new THREE.Color(), v = new THREE.Vector3(), QI = new THREE.Quaternion();
     let lastVer = -1, lastRound = -1, lastOver = '', lastSign = '', lastT = 0;
     const hexCol = (h) => col.set(h);
     function rebuild(c) {
-      const S0 = L.S, rows = new Map(), put = (spot, key, color, amt) => { const e = rows.get(spot) || new Map(); const o = e.get(key); if (o) o.amt += amt; else e.set(key, { color, amt }); rows.set(spot, e); };
+      const S0 = L.S, rows = new Map();   // spot -> Map(player key -> { color, amt })
+      const put = (spot, key, color, amt) => { const e = rows.get(spot) || new Map(); const o = e.get(key); if (o) o.amt += amt; else e.set(key, { color, amt }); rows.set(spot, e); };
       const bets = S0.round === c.round ? S0.bets : [];
       const mine = new Map(); for (const b of bets) { if (b.me) for (const [s, a] of b.bets || []) mine.set(s, (mine.get(s) || 0) + a); }
       for (const [s, a] of (S0.placed.get(c.round) || [])) mine.set(s, Math.max(mine.get(s) || 0, a));
       for (const [s, a] of S0.pending) mine.set(s, (mine.get(s) || 0) + a);
       for (const b of bets) { if (b.me) continue; for (const [s, a] of b.bets || []) put(s, 'k' + b.k, PLAYER_COLORS[b.k % PLAYER_COLORS.length], a); }
       for (const [s, a] of mine) put(s, 'me', MINE_COLOR, a);
-      let n = 0;
-      for (const [spot, ents] of rows) { const an = anchorOf(spot); if (!an) continue; const [bx, bz] = toLocal(an[0], an[1]), arr = [...ents.values()];
-        arr.forEach((e, i) => { const h = Math.max(1, Math.min(8, 1 + Math.floor(Math.log10(Math.max(1, e.amount ?? e.amt) / 10) * 1.6))), x = bx + (i - (arr.length - 1) / 2) * 0.045, z = bz + (i % 2 ? 0.012 : -0.012);
-          for (let j = 0; j < h && n < MAXC; j++) { m4.makeTranslation(x, FELT_TOP + 0.0085 + j * 0.0068, z); chips.setMatrixAt(n, m4); chips.setColorAt(n, hexCol(e.color)); n++; } }); }
+      const myD = S0.denoms.get(c.round) || new Map();
+      let n = 0, nr = 0;
+      for (const [spot, ents] of rows) { const an = anchorOf(spot); if (!an) continue; const [bx, bz] = toLocal(an[0], an[1]), arr = [...ents.entries()].slice(0, MAXST);
+        arr.forEach(([key, e], i) => {
+          let den = null, ordered = false;
+          if (key === 'me') { const d = [...(myD.get(spot) || []), ...(S0.pendingD.get(spot) || [])]; if (d.length && d.reduce((x, y) => x + y, 0) === e.amt) { den = d; ordered = true; } }
+          if (!den) den = denomSplit(e.amt);
+          const stack = stackChips(den, 12, ordered);
+          // several players on one spot: stacks side by side, offset along the cell's long side
+          const k = arr.length, sc = k > 1 ? 0.8 : 1, x = bx, z = bz + (i - (k - 1) / 2) * (k > 1 ? 0.076 : 0);   // side by side along the cell's long side, a bit smaller
+          if (nr < rings.instanceMatrix.count) { m4.compose(new THREE.Vector3(x, FELT_TOP + 0.0052, z), QI, new THREE.Vector3(sc, 1, sc)); rings.setMatrixAt(nr, m4); rings.setColorAt(nr, hexCol(e.color)); nr++; }
+          stack.forEach((dnm, j) => { if (n >= MAXC) return; m4.compose(new THREE.Vector3(x, FELT_TOP + 0.0055 + CT / 2 + j * (CT + 0.0008), z), QI, new THREE.Vector3(sc, 1, sc)); chips.setMatrixAt(n, m4); chips.setColorAt(n, hexCol(CHIP_COLORS[dnm] || '#6b7b8c')); n++; });
+        }); }
       chips.count = n; chips.instanceMatrix.needsUpdate = true; if (chips.instanceColor) chips.instanceColor.needsUpdate = true;
+      rings.count = nr; rings.instanceMatrix.needsUpdate = true; if (rings.instanceColor) rings.instanceColor.needsUpdate = true;
     }
     function signText(c) {
       const S0 = L.S, n = S0.fetchedRound === c.round ? S0.number : null;
@@ -118,7 +134,8 @@ export function addLiveWheel(K, parent) {
       holder.getWorldPosition(v); if (T.view || v.distanceTo(cam.position) < 24) L.seen();
       const c = clock(L.serverNow()), P = L.wheelPose();
       rotor.rotation.y = -P.rotor;
-      if (P.ball == null) ball.visible = false; else { const rr = 0.36 + (0.52 - 0.36) * Math.max(0, Math.min(1, (P.ballR - 0.78) / 0.22)); ball.visible = true; ball.position.set(rr * Math.sin(P.ball), 0.025, -rr * Math.cos(P.ball)); }
+      if (P.ball == null) ball.visible = false; else { const rr = P.rr ?? 0.4; ball.visible = true; ball.position.set(rr * Math.sin(P.ball), P.h ?? 0.025, -rr * Math.cos(P.ball));   // [v655] radius + height from the round clock (track, spiral, pocket hops)
+      }
       const S0 = L.S, win = S0.fetchedRound === c.round && S0.number != null && (c.phase === 'dolly' || c.phase === 'reward') ? S0.number : null;
       dolly.visible = win != null; if (win != null) { const [fx, fy] = POS(win), [lx, lz] = toLocal(fx, fy); dolly.position.set(lx, FELT_TOP + 0.0045, lz + 0.03); }
       if (S0.ver !== lastVer || c.round !== lastRound) { lastVer = S0.ver; lastRound = c.round; rebuild(c); }

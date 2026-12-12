@@ -14,6 +14,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { buildFelts, loadFeltFont } from './casinoFelt.js';
 import { addLiveWheel } from './liveWheel.js';
+import { stripDecorChips } from './decorChips.js';
 import { softRamp } from './look.js';
 import { libMaterial } from './libTex.js';
 import { casinoSurface, casinoLookSetup } from './casinoLook.js';   // [pass2] damask / carpet / boards + painted lamp light
@@ -69,7 +70,8 @@ function tableKit(gl, low, solid, glow) {
   root.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), kinds = {};
   for (const c of root.children) { const m = /^(\w+?)_LOD(\d)$/.exec(c.name); if (!m) continue; const lv = low ? +m[2] - 1 : +m[2];
     const parts = []; c.traverse(mm => { if (!mm.isMesh) return;   // the node matrix stays separate (it carries the meshopt dequantisation)
-      parts.push([mm.geometry, /glow/.test(mm.material?.name || '') ? glow : solid, new THREE.Matrix4().multiplyMatrices(inv, mm.matrixWorld)]); });
+      const loc = new THREE.Matrix4().multiplyMatrices(inv, mm.matrixWorld); if (m[1] === 'roulette') stripDecorChips(mm.geometry, loc);   // [v655] no decorative chips on the roulette tables: only real bets show
+      parts.push([mm.geometry, /glow/.test(mm.material?.name || '') ? glow : solid, loc]); });
     (kinds[m[1]] ||= [])[lv] = parts; }
   let felts = null; try { felts = JSON.parse(root.userData?.felts || 'null'); } catch { felts = null; }
   return { kinds, felts };

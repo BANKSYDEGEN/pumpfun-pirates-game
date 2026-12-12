@@ -6,6 +6,7 @@ import { SPOTS, covers, spotLabel, oddsLabel, hitSpot, anchorOf, clock, colorOf,
 import * as L from './liveStore.js';
 import { enterTableView } from './liveView.js';
 import { fmtGold, flushSave } from './engine.js';
+import { denomSplit } from './liveRoulette.js';
 
 const CSS = '.lr-ov{position:fixed;inset:0;z-index:81;display:none;align-items:flex-start;justify-content:center;background:rgba(6,2,1,.82);font-family:Georgia,serif;color:#f6e7c1;-webkit-user-select:none;user-select:none;overflow-y:auto;touch-action:manipulation}'
  + '.lr-ov.on{display:flex}.lr-p{width:min(100vw,760px);box-sizing:border-box;padding:max(8px,env(safe-area-inset-top)) 8px max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:7px}'
@@ -53,7 +54,7 @@ function createLiveTable() {
   q('chips').innerHTML = LIVE_CHIPS.map(v => '<button class="lr-chip" data-v="' + v + '" style="background:' + CHIP_BG[v] + '">' + short(v) + '</button>').join('');
   q('chips').querySelectorAll('.lr-chip').forEach(b => { b.onclick = () => { chip = +b.dataset.v; paintChips(); }; });
   q('x').onclick = () => close(); q('classic').onclick = () => { close(); o.openClassic?.(); };
-  q('clear').onclick = () => { pending.clear(); clearTimeout(sendT); L.touch(); draw(); say(''); };
+  q('clear').onclick = () => { pending.clear(); L.S.pendingD.clear(); clearTimeout(sendT); L.touch(); draw(); say(''); };
   q('rebet').onclick = () => { const c = clock(L.serverNow()), last = placed.get(c.round - 1) || lastLayout; if (!last || !last.size) return say('No bets from last round');
     for (const [s, a] of last) addChip(s, a, true); schedule(); };
   let lastLayout = null;
@@ -112,16 +113,16 @@ function createLiveTable() {
     if (onSpot + amt > SPOT_CAP || all + amt > ROUND_CAP) { if (!quiet) say('Bet limit reached'); return false; }
     if (layoutTotal([...pending]) + amt > gold()) { if (!quiet) say('Not enough Booty'); return false; }
     if (layoutTotal([...pending]) + amt > 25000) { flush(); }
-    pending.set(s, (pending.get(s) || 0) + amt); L.touch(); o.sfx?.('card'); return true;
+    pending.set(s, (pending.get(s) || 0) + amt); { const dl = L.S.pendingD.get(s) || []; dl.push(...(LIVE_CHIPS.includes(amt) ? [amt] : denomSplit(amt))); L.S.pendingD.set(s, dl); } L.touch();   // [v655] o.sfx?.('card'); return true;
   }
   function schedule() { clearTimeout(sendT); const c = clock(L.serverNow()); sendT = setTimeout(flush, c.left < 3500 ? 50 : 800); }
   async function flush() {
     clearTimeout(sendT); if (sending || !pending.size) return; sending = true;
-    const c = clock(L.serverNow()), bets = [...pending]; pending.clear(); L.touch();
+    const c = clock(L.serverNow()), bets = [...pending], sentD = new Map(L.S.pendingD); pending.clear(); L.S.pendingD.clear(); L.touch();
     try {
       await flushSave(o.pvp);
       const r = await L.call('casino_table_bet', { round: c.round, bets, name: o.name?.() || '' });
-      if (r && r.ok) { const m = placed.get(c.round) || new Map(); for (const [s, a] of bets) m.set(s, (m.get(s) || 0) + a); placed.set(c.round, m); lastLayout = m; L.S.myRounds.add(c.round);
+      if (r && r.ok) { const m = placed.get(c.round) || new Map(); for (const [s, a] of bets) m.set(s, (m.get(s) || 0) + a); placed.set(c.round, m); lastLayout = m; { const dm = L.S.denoms.get(c.round) || new Map(); for (const [sp, dl] of sentD) dm.set(sp, [...(dm.get(sp) || []), ...dl]); L.S.denoms.set(c.round, dm); if (L.S.denoms.size > 6) L.S.denoms.delete([...L.S.denoms.keys()][0]); } L.S.myRounds.add(c.round);
         if (typeof r.gold === 'number') o.setGold?.(r.gold, { fromServer: true, rev: r.rev ?? null, owner: !!r.owner });
         try { dispatchEvent(new CustomEvent('pfp-casino-wager', { detail: { game: 'roulette', bet: r.bet, mode: 'live' } })); } catch {}
         L.refresh(true); }
@@ -144,8 +145,8 @@ function createLiveTable() {
     q('pht').textContent = t; q('bar').style.width = (100 * c.left / LEN[c.phase]).toFixed(1) + '%';
     const P = L.wheelPose(now);
     q('rotor').setAttribute('transform', 'rotate(' + (P.rotor * 180 / Math.PI).toFixed(2) + ' 56 56)');
-    const ball = q('ball'); if (P.ball == null) ball.style.display = 'none'; else { const rr = 51 * P.ballR - (P.ballR < 1 ? 7 : 3); ball.style.display = ''; ball.setAttribute('cx', (56 + rr * Math.cos(P.ball - Math.PI / 2)).toFixed(2)); ball.setAttribute('cy', (56 + rr * Math.sin(P.ball - Math.PI / 2)).toFixed(2)); }
-    if (c.phase !== lastPhase) { lastPhase = c.phase; if (c.phase === 'rolling') { flush(); o.sfx?.('spin'); } if (c.phase === 'bets') { pending.clear(); L.touch(); } draw(); paintHist(); }
+    const ball = q('ball'); if (P.ball == null) ball.style.display = 'none'; else { const rr = P.rr != null ? P.rr / 0.52 * 48 : 51 * P.ballR - (P.ballR < 1 ? 7 : 3); ball.style.display = ''; ball.setAttribute('cx', (56 + rr * Math.cos(P.ball - Math.PI / 2)).toFixed(2)); ball.setAttribute('cy', (56 + rr * Math.sin(P.ball - Math.PI / 2)).toFixed(2)); }
+    if (c.phase !== lastPhase) { lastPhase = c.phase; if (c.phase === 'rolling') { flush(); o.sfx?.('spin'); } if (c.phase === 'bets') { pending.clear(); L.S.pendingD.clear(); L.touch(); } draw(); paintHist(); }
     // my result for this round
     if (S.settledRound === c.round && lastResultRound !== c.round && placed.has(c.round)) { lastResultRound = c.round;
       const mine = (S.results || []).filter(r => r.round === c.round), bet = mine.reduce((a, r) => a + (r.bet || 0), 0), pay = mine.reduce((a, r) => a + (r.payout || 0), 0);
