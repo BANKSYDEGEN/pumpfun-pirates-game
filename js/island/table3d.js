@@ -47,6 +47,8 @@ const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 const TABLES = new Map();   // station id -> table
 export const getTable3d = (id) => TABLES.get(id) || null;
 export const tables3d = () => [...TABLES.values()];
+export function setTables3dVisible(on) { for (const T of TABLES.values()) T.group.visible = !!on; }   // [v659] pause / resume
+export function tables3dJobs(K, parent) { const j = addTables3d(K, parent, { jobs: true }); return Array.isArray(j) ? j : []; }
 
 function cvs(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 function tex(c, low) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = low ? 1 : 4; return t; }
@@ -142,11 +144,11 @@ function buildSlots(T, low) {
 }
 
 // the hall calls this once (after the kit is placed): one 3D table per blackjack / dice / slots station
-export function addTables3d(K, parent) {
-  if (!TABLE3D_ON || TABLES.size) return TABLES.size;
+export function addTables3d(K, parent, opts) {   // [v659] opts.jobs = true: return one build job per table
+  if (!TABLE3D_ON || (TABLES.size && !(opts && opts.jobs))) return TABLES.size;
   try {
     const low = !!K?.low, list = matchStations(K?.placements || []);
-    for (const s of list) {
+    const jobs = list.map(s => () => { if (TABLES.has(s.id)) return;
       const [, px, pz, yaw] = s.p, group = new THREE.Group(); group.name = 'table3d_' + s.id; group.position.set(px, 0, pz); group.rotation.y = yaw;
       const T = { id: s.id, game: s.game, title: s.title, slot: s.slot, group, view: false, busyUntil: 0, sayUntil: 0, lastPlay: 0, setView(on) { T.view = !!on; if (T.sign) T.sign.visible = !on && performance.now() < T.sayUntil; } };
       if (s.game === 'blackjack') { buildBlackjack(T, low); T.focus = [0, BJ.felt, 0.7]; T.span = 2.1; }
@@ -160,7 +162,9 @@ export function addTables3d(K, parent) {
       hook.onBeforeRender = (r, sc, cam) => { const now = performance.now(); T.step?.(now); if (T.sign.visible && now > T.sayUntil) T.sign.visible = false;
         if (now - (T._near || 0) > 1000) { T._near = now; group.getWorldPosition(v); if (v.distanceTo(cam.position) < 16) feedSeen(); } };
       group.add(hook); (parent || K.lods[0]).add(group); TABLES.set(s.id, T);
-    }
+    });
+    if (opts && opts.jobs) return jobs;
+    for (const j of jobs) j();
     return TABLES.size;
   } catch (e) { console.warn('[casino] 3d tables', e); return 0; }
 }
@@ -202,6 +206,7 @@ export function applyFeed(plays) {
 
 // ---------- the table view (camera over the real table; taps on the table = the main button) ----------
 export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
+  try { globalThis.__ensureCasinoTables?.(); } catch {}   // [v659]
   const T = TABLES.get(id), cam = tableView?.camera, W = tableView?.walker?.w, canvas = tableView?.canvas; if (!T || !cam || !W || !canvas) return null;
   const dummy = new THREE.PerspectiveCamera(), tgt = new THREE.Vector3(), pos = new THREE.Vector3(), ez = new THREE.Vector3(), ray = new THREE.Raycaster();
   const prev = W.camHook || null; let alive = true;

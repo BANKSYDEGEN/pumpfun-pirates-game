@@ -13,9 +13,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { buildFelts, loadFeltFont } from './casinoFelt.js';
-import { addLiveWheel } from './liveWheel.js';
+import { lazyCasinoTables, CASINO_LAZY_ON } from './casinoLazy.js';   // [v659] the working 3D tables are built only when the player enters the casino
 import { stripDecorChips, stripDecorRegions, DECOR_REGIONS } from './decorChips.js';
-import { addTables3d, TABLE3D_ON } from './table3d.js';   // [Emerly casino3d] blackjack / dice / slots play on the real tables
+const TABLE3D_ON = !(typeof location !== 'undefined' && /[?&]table3d=0(?![^&])/.test(location.search));   // [v659] same flag as table3d.js, without loading that module at world load   // [Emerly casino3d] blackjack / dice / slots play on the real tables
 import { softRamp } from './look.js';
 import { libMaterial } from './libTex.js';
 import { casinoSurface, casinoLookSetup } from './casinoLook.js';   // [pass2] damask / carpet / boards + painted lamp light
@@ -171,9 +171,9 @@ export function buildCasino() {
     if (K.kit) { K.lods.forEach((lv, i) => { if (K.kit.kinds && Object.values(K.kit.kinds).some(l => l[i])) lv.add(kitLevel(K, i)); });
       const felts = buildFelts(K.kit.felts, K.placements, { low: K.low, anisotropy: K.low ? 2 : 8 }); if (felts) K.lods[0].add(felts); }
     if (!/[?&]casfx=0(&|$)/.test(location.search)) { const fx = casinoFx(K); if (fx) K.lods[0].add(fx); }
-    addLiveWheel(K);   // [Emerly] LIVE ROULETTE: the shared wheel turns on every roulette table (one shared round)
-    addTables3d(K);    // [Emerly casino3d] cards, dice and reels on the real tables
+    if (!CASINO_LAZY_ON) Promise.all([import('./liveWheel.js'), import('./table3d.js')]).then(([W, T]) => { W.addLiveWheel(K); T.addTables3d(K); });   // ?caslazy=0: built with the hall
   }
+  if (CASINO_LAZY_ON) lazyCasinoTables(K, g);   // [v659]
   if (K.low) g.add(K.lods[0]);
   else { const lod = new THREE.LOD(); lod.name = 'casino_lod'; K.lods.forEach((lv, i) => lod.addLevel(lv, i ? LOD_D : 0)); g.add(lod); }
   // warm chandelier light (desktop only, a fixed count so shaders never recompile): [AAA] the grand chandelier + down the wing, hung under the

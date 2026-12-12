@@ -15,6 +15,9 @@ export { CW, CH, LX0, LZ0, PADM, PW, PH, FELT_TOP, WHEEL_X, PANEL_CX, PANEL_CZ, 
 let TABLE = null; const LIVE_TABLES = [];
 // [Emerly casino3d] every roulette table (main hall + the two in the High Seas room) shows the same shared round; id = the station (casinoData) -> its table
 export const liveTables = () => LIVE_TABLES;
+// [v659] pause / resume the built tables (hidden = not drawn, their onBeforeRender stops, so the live polling idles too)
+export function setLiveTablesVisible(on) { for (const T of LIVE_TABLES) T.group.visible = !!on; }
+export function liveWheelJobs(K, parent) { return addLiveWheel(K, parent, { jobs: true }) || []; }
 export const getLiveTable = (id) => { if (!id || LIVE_TABLES.length < 2) return TABLE; const st = [...CASINO_TABLES, ...CASINO_WING_TABLES].find(s => s.id === id); if (!st) return TABLE;
   const x = st.at.lz + 50.4, z = -(st.at.lx - 21.25); let b = TABLE, bd = 1e9; for (const T of LIVE_TABLES) { const d = Math.hypot(T.pl[1] - x, T.pl[2] - z); if (d < bd) { bd = d; b = T; } } return b; };
 
@@ -49,14 +52,16 @@ export function paintOver(g, W, H, { hover, win }) {
     fill(x0, y0, x1, y1, 'rgba(255,215,90,.55)'); g.strokeStyle = '#ffe27a'; g.lineWidth = H * 0.016; g.strokeRect(X(x0) + 2, Y(y0) + 2, X(x1) - X(x0) - 4, Y(y1) - Y(y0) - 4); }
 }
 
-export function addLiveWheel(K, parent) {
+export function addLiveWheel(K, parent, opts) {   // [v659] opts.jobs = true: return one build job per roulette table (the lazy casino builds them across frames)
   try {
     if (typeof location !== 'undefined' && /[?&]livewheel=0(&|$)/.test(location.search)) return null;
     const f = K?.kit?.felts?.roulette, list = (K?.placements || []).filter(p => p[0] === 'roulette');
     if (!f || !list.length || TABLE) return TABLE;
     const low = !!K.low, main = list.reduce((a, p) => (p[2] > a[2] ? p : a));   // the main hall's table (the wing tables sit far back: building z << 0)
-    for (const pl of list) { const T = buildOne(pl, pl === main); if (T) LIVE_TABLES.push(T); }
-    TABLE = LIVE_TABLES.find(T => T.main) || LIVE_TABLES[0] || null; return TABLE;
+    const jobs = list.map(pl => () => { if (LIVE_TABLES.some(T => T.pl === pl)) return; const T = buildOne(pl, pl === main); if (T) LIVE_TABLES.push(T); TABLE = LIVE_TABLES.find(T => T.main) || LIVE_TABLES[0] || null; });
+    if (opts && opts.jobs) return jobs;
+    for (const j of jobs) j();
+    return TABLE;
     function buildOne(pl, isMain) {
     const [, px, pz, yaw] = pl;
     const group = new THREE.Group(); group.name = isMain ? 'live_roulette_table' : 'live_roulette_table_wing'; group.position.set(px, 0, pz); group.rotation.y = yaw;
