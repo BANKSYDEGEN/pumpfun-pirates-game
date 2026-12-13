@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v667'; [v667] the casino tables open in 3D again (phone and PC): the 3D tables are built lazily and opening one right after walking in found none yet and showed the flat panel; now the table waits for them to be built (blackjack, dice, slots and live roulette)
+const VERSION = 'pfp-v667'; // [v667] the casino tables open in 3D again (phone and PC): the 3D tables are built lazily and opening one right after walking in found none yet and showed the flat panel; now the table waits for them to be built (blackjack, dice, slots and live roulette)
 // prev: const VERSION = 'pfp-v666'; // [v666] casino open hardening: if the casino screen fails to load (half-updated phone cache / dropped connection) it retries once with a fresh copy and, if it still can't open, the toast now says why; 'table is closed' says which mode answered
 // prev: const VERSION = 'pfp-v665'; // [v665] TREASURE SLOTS on the 3D machines: the reels slow down, run a little past the pay line and settle back onto the result; your Booty and the result only change once the last reel has stopped
 // prev: const VERSION = 'pfp-v664'; // [v664] DEAD MAN'S DICE on the 3D tub: your chips sit on the box you bet until the dice stop; the dice are thrown to the far wall, bounce back and roll to rest on the rolled faces; the sum, the result and your Booty only change once they are still
