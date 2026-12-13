@@ -347,7 +347,7 @@ export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
   };
   W.camHook = (dt) => { if (!alive) return; goal(); const k = 1 - Math.exp(-Math.min(0.1, dt || 0.016) * 5); cam.position.lerp(pos, k); cam.quaternion.slerp(dummy.quaternion, k);
     if (W.joy) { W.joy.on = false; W.joy.x = 0; W.joy.y = 0; } if (W.keys) for (const c in W.keys) W.keys[c] = false; };
-  tableView.lock?.(true); T.setView(true);
+  tableView.lock?.(true); T.setView(true); document.body.classList.add('pfp-seated');
   const body = W.body && W.body.isObject3D ? W.body : null, bodyVis = body ? body.visible : true; if (body) body.visible = false;   // [v669] your own pirate stood between the camera and the felt
   let down = null; const own = (e) => e.target === canvas;
   const onDown = (e) => { if (!own(e)) return; e.stopImmediatePropagation(); down = { x: e.clientX, y: e.clientY, t: performance.now() }; };
@@ -357,5 +357,5 @@ export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
   const stop = (e) => { if (own(e)) e.stopImmediatePropagation(); };
   const ev = [['pointerdown', onDown], ['pointerup', onUp], ['pointermove', stop], ['mousedown', stop], ['mouseup', stop], ['click', stop], ['touchstart', stop], ['touchend', stop], ['wheel', stop], ['contextmenu', stop]];
   for (const [n, fn] of ev) addEventListener(n, fn, { capture: true, passive: false });
-  return { table: T, exit() { if (!alive) return; alive = false; for (const [n, fn] of ev) removeEventListener(n, fn, { capture: true }); W.camHook = prev; if (body) body.visible = bodyVis; T.setView(false); tableView.lock?.(false); } };
+  return { table: T, exit() { if (!alive) return; alive = false; for (const [n, fn] of ev) removeEventListener(n, fn, { capture: true }); W.camHook = prev; if (body) body.visible = bodyVis; document.body.classList.remove('pfp-seated'); T.setView(false); tableView.lock?.(false); } };
 }

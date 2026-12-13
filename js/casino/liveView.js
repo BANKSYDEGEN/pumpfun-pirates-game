@@ -37,7 +37,7 @@ export function enterTableView({ tableView, onTap, onHover, insets = { top: 110,
     cam.position.lerp(pos, k); cam.quaternion.slerp(dummy.quaternion, k); if (Math.abs(cam.near - near) > 0.01) { cam.near += (near - cam.near) * k; cam.updateProjectionMatrix(); }
     if (W.joy) { W.joy.on = false; W.joy.x = 0; W.joy.y = 0; } if (W.keys) for (const c in W.keys) W.keys[c] = false;
   };
-  tableView.lock?.(true); T.setView(true);
+  tableView.lock?.(true); T.setView(true); document.body.classList.add('pfp-seated');   // [v671] hide the E LIVE ROULETTE prompt while seated
   // taps: raycast onto the felt panel
   const rect = () => canvas.getBoundingClientRect();
   const pick = (e) => { const r = rect(); if (!r.width) return null; ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -(((e.clientY - r.top) / r.height) * 2 - 1) }, cam);
@@ -52,5 +52,5 @@ export function enterTableView({ tableView, onTap, onHover, insets = { top: 110,
   for (const [n, f] of ev) addEventListener(n, f, { capture: true, passive: false });
   return { exit() {
     if (!alive) return; alive = false; for (const [n, f] of ev) removeEventListener(n, f, { capture: true });
-    if (W.camHook && !prev) W.camHook = null; else W.camHook = prev; if (cam.near !== prevNear) { cam.near = prevNear; cam.updateProjectionMatrix(); } T.setView(false); tableView.lock?.(false); } };
+    if (W.camHook && !prev) W.camHook = null; else W.camHook = prev; if (cam.near !== prevNear) { cam.near = prevNear; cam.updateProjectionMatrix(); } document.body.classList.remove('pfp-seated'); T.setView(false); tableView.lock?.(false); } };
 }

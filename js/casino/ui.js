@@ -245,7 +245,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   // [casino2] the bet leaves your Booty the moment the chips go down; the server's balance (win or loss) is held back until the 3D table
   // is at rest (cards dealt, dice still, reels stopped), so nothing gives the result away early. A refused bet puts the Booty back.
   const H = { on: false, shown: null, pending: null };
-  const holdSet = (g, meta) => { if (H.on) H.pending = [g, meta]; else setGold(g, meta); };
+  const holdSet = (g, meta) => { if (H.on) H.pending = [g, meta]; setGold(g, meta); };   // [v671] BANKSY pt2975u: the real balance follows the server at once (a save / sync while the hand plays used to carry the PRE-bet gold and refund the stake); the HUD still shows the held figure until release
   const client = createCasinoClient({ pvp, getGold, setGold: holdSet, qa });
   const S = { game: 'blackjack', open: false, busy: false, bet: { blackjack: 50, roulette: 50, dice: 50, slots: 25 }, rl: { kind: 'color', value: 'red' }, dice: 'under7', bj: null, hist: [], wheelDeg: 0, ballDeg: 0, lastGold: null };
   const ov = document.createElement('div'); ov.className = 'cas-ov'; ov.id = 'casino-ui';
@@ -309,7 +309,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     popEl.textContent = txt; popEl.className = 'cas-pop hudpop ' + (good ? 'up' : 'dn'); void popEl.offsetWidth; popEl.classList.add('go'); clearTimeout(popEl._t); popEl._t = setTimeout(() => popEl.classList.remove('go'), 1900); }
   // [v669] the top-left HUD shows the held balance too (the bet leaves it at once, comes back on a refusal, the result lands after the table is at rest)
   const hudPaint = () => { try { globalThis.__pfpGoldHold = H.on && H.shown != null ? Math.max(0, gold() - H.shown) : 0; setGoldText(document.getElementById('gold'), H.on && H.shown != null ? H.shown : gold()); } catch {} };
-  function hold(stake) { if (!H.on) { H.on = true; H.shown = gold(); } H.shown = Math.max(0, H.shown - stake); paintGold(); hudPaint(); if (stake > 0) pop('-' + fmtGold(stake), false); }
+  function hold(stake) { if (!H.on) { H.on = true; H.shown = gold(); } H.shown = Math.max(0, Math.min(H.shown, gold()) - stake); paintGold(); hudPaint(); if (stake > 0) pop('-' + fmtGold(stake), false); }
   function release(flash = 0) { const p = H.pending; H.on = false; H.shown = null; H.pending = null; globalThis.__pfpGoldHold = 0; if (p) { try { setGold(p[0], p[1]); } catch {} } paintGold(flash); hudPaint(); }
   const t3dId = () => S.t3d?.table?.id || null;
   async function settled() { const id = t3dId(); if (id && S.t3dMod?.whenSettled) await Promise.race([S.t3dMod.whenSettled(id), sleep(9000)]); }

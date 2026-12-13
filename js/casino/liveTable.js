@@ -43,14 +43,14 @@ export function openLiveTable(opts) { (inst ||= createLiveTable(opts)).open(opts
 function createLiveTable() {
   let waitT = 0; let o = {}, open = false, chip = 100, hover = null, view = null, hud = false, sendT = 0, sending = false, raf = 0, lastResultRound = -1, msgT = 0;
   const placed = L.S.placed, pending = L.S.pending;   // round -> Map(spot -> amount) (mine, confirmed) / this batch not sent yet; shared with the 3D table
-  const st = document.createElement('style'); st.textContent = CSS + ".lr-ov.hud .lr-g{display:none!important}.lr-ov.hud [data-k=game],.lr-ov.hud .lr-top,.lr-ov.hud .lr-ph{background:none!important}.lr-ov.hud .lr-t,.lr-ov.hud .lr-ph,.lr-ov.hud [data-k=game]{text-shadow:0 1px 3px #000,0 0 6px #000}@media (max-aspect-ratio:1/1){.lr-ov.hud .lr-p{padding-top:92px!important}}.lr-pop.hudpop{position:fixed!important;left:92px!important;top:46px!important;right:auto!important;z-index:2147483000!important;pointer-events:none}.lr-ov.wait3d{background:none!important;pointer-events:none}.lr-ov.wait3d .lr-p{display:none!important}.lr-ov.wait3d::after{content:'SETTING UP THE TABLE…';position:fixed;left:50%;bottom:18%;transform:translateX(-50%);padding:10px 18px;border-radius:12px;background:rgba(20,8,4,.88);border:1px solid #c9a14a;color:#ffd27a;font:700 14px Georgia,serif;letter-spacing:.08em;white-space:nowrap}"; document.head.appendChild(st);   // [v668] no 2D: a label while the 3D table is set up
+  const st = document.createElement('style'); st.textContent = CSS + "body.pfp-seated #dk-acts{display:none!important}.lr-ov.hud .lr-g{display:none!important}.lr-ov.hud [data-k=game],.lr-ov.hud .lr-top,.lr-ov.hud .lr-ph{background:none!important}.lr-ov.hud .lr-t,.lr-ov.hud .lr-ph,.lr-ov.hud [data-k=game]{text-shadow:0 1px 3px #000,0 0 6px #000}@media (max-aspect-ratio:1/1){.lr-ov.hud .lr-p{padding-top:92px!important}}.lr-pop.hudpop{position:fixed!important;left:92px!important;top:46px!important;right:auto!important;z-index:2147483000!important;pointer-events:none}.lr-ov.wait3d{background:none!important;pointer-events:none}.lr-ov.wait3d .lr-p{display:none!important}.lr-ov.wait3d::after{content:'SETTING UP THE TABLE…';position:fixed;left:50%;bottom:18%;transform:translateX(-50%);padding:10px 18px;border-radius:12px;background:rgba(20,8,4,.88);border:1px solid #c9a14a;color:#ffd27a;font:700 14px Georgia,serif;letter-spacing:.08em;white-space:nowrap}"; document.head.appendChild(st);   // [v668] no 2D: a label while the 3D table is set up
   const ov = document.createElement('div'); ov.className = 'lr-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Live roulette');
   ov.innerHTML = '<div class="lr-p"><div class="lr-top"><div class="lr-t">LIVE ROULETTE</div><div class="lr-g" data-k="gold"></div><button class="lr-x" data-k="x" aria-label="Close">✕</button></div>'
     + '<div class="lr-ph" data-k="ph"><span data-k="pht">Connecting to the table…</span><i data-k="bar"></i></div>'
     + '<div class="lr-mid">' + wheelSvg() + '<div><div style="font-size:11px;opacity:.75;margin-bottom:3px">LAST NUMBERS</div><div class="lr-hs" data-k="hist"></div></div></div>'
     + '<div data-k="soon" class="lr-soon" hidden>The dealer is still setting up the live wheel. It opens soon!<br><button class="lr-b" data-k="classic" style="margin-top:8px">PLAY BUCCANEER ROULETTE</button></div>'
     + '<div data-k="game"><div class="lr-fw"><canvas data-k="felt"></canvas></div><div class="lr-info" data-k="info">Tap the felt to place a chip. Edges and corners bet splits, streets and corners.</div>'
-    + '<div class="lr-chips" data-k="chips"></div><div class="lr-row" style="margin-top:6px"><button class="lr-b" data-k="clear">CLEAR BETS</button><button class="lr-b" data-k="rebet">REBET</button></div>'
+    + '<div class="lr-chips" data-k="chips"></div><div class="lr-row" style="margin-top:6px"><button class="lr-b" data-k="clear">CLEAR BETS</button></div>'
     + '<div class="lr-msg" data-k="msg"></div><div class="lr-pl" data-k="pl"></div></div></div>';
   document.body.appendChild(ov);
   const q = (k) => ov.querySelector('[data-k="' + k + '"]'), cv = q('felt'), g = cv.getContext('2d');
@@ -58,8 +58,7 @@ function createLiveTable() {
   q('chips').querySelectorAll('.lr-chip').forEach(b => { b.onclick = () => { chip = +b.dataset.v; paintChips(); }; });
   q('x').onclick = () => close(); q('classic').onclick = () => { close(); o.openClassic?.(); };
   q('clear').onclick = () => { pending.clear(); L.S.pendingD.clear(); clearTimeout(sendT); L.touch(); draw(); say(''); };
-  q('rebet').onclick = () => { const c = clock(L.serverNow()), last = placed.get(c.round - 1) || lastLayout; if (!last || !last.size) return say('No bets from last round');
-    for (const [s, a] of last) addChip(s, a, true); schedule(); };
+  q('rebet')?.remove();   // [v671] BANKSY: REBET removed
   let lastLayout = null;
   ov.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
   const say = (t, ms = 2600) => { q('msg').textContent = t; clearTimeout(msgT); if (t) msgT = setTimeout(() => { q('msg').textContent = ''; }, ms); };
