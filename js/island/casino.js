@@ -205,5 +205,8 @@ export function v7Dealers(g, list, low = false) {
     const w = new THREE.Group(); w.name = 'casino_dealer_v7'; w.add(fig);
     w.position.set(bx, bz + (kind === 1 ? 0.42 : 0.03), -by); /* the bartender stands on the duckboard behind the bar */
     w.rotation.y = Math.atan2(Math.sin(a), -Math.cos(a)); near.add(w);
+    if (kind !== 1) {   // [v670] BANKSY: a dealer stood INSIDE the roulette table (head through the felt). Step every dealer 0.6 m straight back, behind its table's edge
+      const back = new THREE.Vector3(0, 0, -1).transformDirection(w.matrixWorld); w.position.add(w.parent.worldToLocal(w.getWorldPosition(new THREE.Vector3()).addScaledVector(back, 0.6)).sub(w.parent.worldToLocal(w.getWorldPosition(new THREE.Vector3()))));
+    }
   })).catch(e => console.warn('[casino] V7 dealers', e));
 }
