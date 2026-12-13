@@ -642,13 +642,15 @@ export async function createDock(ctx) {
   // [Timothy] THE GOLDEN DOUBLOON CASINO (#47): the four tables inside the hall open the casino UI (js/casino/ui.js, loaded on first use).
   // Live: the server plays every hand (pvp.inv.call('casino_play')) and its gold is the gold; ?casinoqa=1 / no server casino = the practice table.
   function openCasino(gameId) {
-    import('../casino/ui.js').then(m => {
+    // [v666] a phone that picked up a half-updated cache (or lost the connection for a moment) could fail to load the casino: try once more with a fresh copy before giving up, and say why
+    const load = () => import('../casino/ui.js').catch(() => import('../casino/ui.js?r=' + Date.now()));
+    load().then(m => {
       casinoUi ||= m.createCasinoUi({ pvp: () => ctx.pvp(), getGold: () => (game.gold | 0), tableView: { camera, canvas, walker, lock: (on) => { try { joy.style.visibility = on ? 'hidden' : ''; } catch {} } }, /* [Emerly v654] LIVE ROULETTE: the camera flies over the real table */
         setGold: (g, meta) => { const pv = ctx.pvp?.(); if (meta?.fromServer && pv?.serverGold) { try { pv.serverGold(g, meta); } catch {} } /* [v342] the server already moved it: re-base, never sync it twice */ else { game.gold = Math.max(0, Math.min(1e7, Math.floor(+g || 0))); try { pv?.save?.({ now: true, force: true }); } catch {} } try { ctx.updateHud?.(); const el = document.getElementById('gold'); setGoldText(el, game.gold); } catch {} },
         sfx: (k) => { const f = { win: ctx.sfx?.coin, card: ctx.sfx?.equip, dice: ctx.sfx?.equip, spin: ctx.sfx?.equip }[k]; f?.(); } });
       for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space']) { try { walker.onKey({ code, preventDefault() {}, stopPropagation() {} }, false); } catch {} }   // no walking off while seated
       casinoUi.open(gameId);
-    }).catch(e => { console.warn('[casino] ui failed', e); toast('THE CASINO IS CLOSED RIGHT NOW', 2200); });
+    }).catch(e => { console.warn('[casino] ui failed', e); const why = String((e && e.message) || e || '').replace(/[<>&]/g, '').slice(0, 70); toast('THE CASINO IS CLOSED RIGHT NOW' + (why ? '<br><small>' + why + '</small>' : ''), 3600); });
   }
   function interact(q) {
     const pv = ctx.pvp(), t = game.t;

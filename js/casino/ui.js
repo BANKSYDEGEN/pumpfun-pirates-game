@@ -340,7 +340,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   }
   const betOk = () => { const b = S.bet[S.game]; if (b > gold()) { err('Not enough Booty for that bet: lower it with − or a smaller chip.'); return false; } err(''); return true; };
   async function call(game, body) { let res; const tid = S.t3d?.table?.id || null; if (tid) { body = { ...body, table: tid, name: (() => { try { return pvp()?.name || ''; } catch { return ''; } })() }; S.t3dMod?.markMine(tid); }
-    try { res = await client.play(game, body); if (res?.ok && tid) S.t3dMod?.playOn(tid, game, res); } catch { res = { ok: false, error: 'The dealer could not confirm the wager. Check your balance before playing again.' }; } paintGold(0); if (!res.ok) err(res.error ? res.error.toUpperCase() : 'THE TABLE IS CLOSED'); return res; }
+    try { res = await client.play(game, body); if (res?.ok && tid) S.t3dMod?.playOn(tid, game, res); } catch { res = { ok: false, error: 'The dealer could not confirm the wager. Check your balance before playing again.' }; } paintGold(0); if (!res.ok) err(res.error ? res.error.toUpperCase() : 'THE TABLE IS CLOSED' + (res.mode ? ' (' + String(res.mode).toUpperCase() + ')' : '')); return res; }
 
   // ---- PIRATE BLACKJACK ----
   function cardHtml(c0, i) { const c = readCard(c0); if (!c) return `<div class="cas-card back" role="img" aria-label="Face-down card" style="animation-delay:${i * 0.12}s"><em>☠</em></div>`;
