@@ -4,7 +4,9 @@
 // Esc / X in the HUD (js/casino/liveTable.js) exits. No walker, no table (?livewheel=0) or an island viewer = null (the pop-up is used instead).
 import * as THREE from 'three';
 import { getLiveTable, fromLocal, PANEL_CX, PANEL_CZ, FELT_TOP } from '../island/liveWheel.js';
-import { hitSpot } from './liveRoulette.js';
+import { hitSpot, clock } from './liveRoulette.js';
+import { serverNow } from './liveStore.js';
+import { WHEEL_X } from '../island/liveWheel.js';
 
 export function enterTableView({ tableView, onTap, onHover, insets = { top: 110, bottom: 225 } }) {
   try { globalThis.__ensureCasinoTables?.(); } catch {}   // [v659] the 3D tables are lazy: build them now if the player got here first
@@ -17,8 +19,10 @@ export function enterTableView({ tableView, onTap, onHover, insets = { top: 110,
     const H = innerHeight || 800, asp = (innerWidth || 400) / H, tn = Math.tan(THREE.MathUtils.degToRad(cam.fov || 50) / 2);
     ex.set(1, 0, 0).transformDirection(G.matrixWorld); ez.set(0, 0, 1).transformDirection(G.matrixWorld);
     if (asp < 1) {   // phone portrait: the felt runs up the screen (wheel end on top), straight down
-      const f = Math.max(0.35, (H - insets.top - insets.bottom) / H), vis = 2.0 / f, d = vis / (2 * tn);
-      up.copy(ex); V.set(PANEL_CX, FELT_TOP, PANEL_CZ); G.localToWorld(tgt.copy(V));
+      // [v668] during the roll and the winning number the phone camera frames the WHEEL (it was off the top of the screen), then goes back to the felt
+      let spin = false; try { const ph = clock(serverNow()).phase; spin = ph === 'rolling' || ph === 'dolly'; } catch {}
+      const f = Math.max(0.35, (H - insets.top - insets.bottom) / H), vis = (spin ? 1.25 : 2.0) / f, d = vis / (2 * tn);
+      up.copy(ex); if (spin) V.set(WHEEL_X, FELT_TOP, 0); else V.set(PANEL_CX, FELT_TOP, PANEL_CZ); G.localToWorld(tgt.copy(V));
       tgt.addScaledVector(up, -((insets.bottom - insets.top) / 2 / H) * vis);
       pos.copy(tgt); pos.y += d; pos.addScaledVector(ez, d * 0.12); near = Math.max(prevNear, d - 1.25);   // from above: clip the table lamp, chains and ceiling between the camera and the felt
     } else {          // wide screen: angled from the players' side, wheel + felt in frame

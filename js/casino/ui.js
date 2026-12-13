@@ -230,7 +230,9 @@ const CSS = `
 @media(prefers-reduced-motion:reduce){.cas-ov *{animation:none!important;transition:none!important}}
 `;
 const T3D_CSS = '.cas-ov.t3d{background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;pointer-events:none;align-items:flex-end!important;justify-content:center}.cas-ov.t3d .cas-box{pointer-events:auto;height:auto!important;max-height:50dvh!important;width:min(560px,100vw)!important;border-radius:16px 16px 0 0!important}.cas-ov.t3d .cas-table-label,.cas-ov.t3d .cas-receipt-label,.cas-ov.t3d .cas-receipt,.cas-ov.t3d .cas-hist,.cas-ov.t3d .cas-foot,.cas-ov.t3d [data-k=dice],.cas-ov.t3d .cas-cards,.cas-ov.t3d [data-k=reels]{display:none!important}@media (min-aspect-ratio:1/1){.cas-ov.t3d{justify-content:flex-end;align-items:center!important}.cas-ov.t3d .cas-box{width:min(440px,42vw)!important;max-height:94vh!important;border-radius:16px!important;margin-right:12px}}';   // [Emerly casino3d] the panel docks under / beside the real table
-function injectCss() { if (typeof document === 'undefined' || document.getElementById('cas-css')) return; const st = document.createElement('style'); st.id = 'cas-css'; st.textContent = T3D_CSS + CSS + CASINO_THEME; document.head.appendChild(st); }
+// [v668] BANKSY "no 2d casino": while the 3D table is being set up only a small label shows (never the flat game); in 3D the panel keeps only the controls, totals and result
+const WAIT3D_CSS = ".cas-ov.wait3d{background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;pointer-events:none}.cas-ov.wait3d .cas-box{display:none!important}.cas-ov.wait3d::after{content:'SETTING UP THE TABLE…';position:fixed;left:50%;bottom:18%;transform:translateX(-50%);padding:10px 18px;border-radius:12px;background:rgba(20,8,4,.88);border:1px solid #c9a14a;color:#ffd27a;font:700 14px Georgia,serif;letter-spacing:.08em;pointer-events:none;white-space:nowrap}.cas-ov.t3d .cas-gname,.cas-ov.t3d .cas-slot{display:none!important}.cas-ov.t3d .cas-felt{background:none!important;border:0!important;box-shadow:none!important;min-height:0!important;padding:4px 0!important}.cas-ov.t3d .cas-felt::before,.cas-ov.t3d .cas-felt::after{display:none!important}.cas-ov.t3d .cas-hand{min-height:0!important;margin:2px 0!important}";
+function injectCss() { if (typeof document === 'undefined' || document.getElementById('cas-css')) return; const st = document.createElement('style'); st.id = 'cas-css'; st.textContent = T3D_CSS + CSS + CASINO_THEME + WAIT3D_CSS; document.head.appendChild(st); }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -485,11 +487,12 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
       const tv = tableView ? { ...tableView, tableId: lastCasinoStation() } : null;   // [Emerly casino3d] the roulette table E was pressed at (all share the round)
       tablesReady().then(() => import('./liveTable.js')).then(m => { if (!S.open) return; S.live = m.openLiveTable({ pvp: typeof pvp() === 'object' && pvp() ? pvp : null, getGold: () => client.gold(), setGold, sfx: (k) => { try { sfx?.(k); } catch {} }, name: () => { try { return pvp()?.name || ''; } catch { return ''; } },
         tableView: tv, onClose: () => { S.live = null; if (S.open && S.game === 'liveroulette') close(); }, openClassic: () => { S.live = null; S.open = false; open('roulette'); } }); })
-        .catch(e => { console.warn('[casino] live roulette', e); S.live = null; S.open = false; open('roulette'); });
+        .catch(e => { console.warn('[casino] live roulette', e); S.live = null; S.open = false; });   // [v668] no 2D fallback
       return; }
     if (!S.open) previousFocus = document.activeElement;
     S.open = true; ov.classList.add('on'); try { document.exitPointerLock?.(); } catch {}
     show(game); (q('felt').querySelector('.cas-btn:not(:disabled):not([hidden])') || q('x')).focus({ preventScroll: true });
+    const id3 = lastCasinoStation(); if (tableView && id3 && !S.t3d && /^casino_(blackjack|dice|slots)/.test(id3)) ov.classList.add('wait3d');   // [v668] never the flat game: wait for the 3D table
     enter3d(game);
   }
   // [Emerly casino3d] E at a blackjack / dice / slots table: the camera goes over the REAL table, the panel docks below it and every
@@ -497,11 +500,16 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   function enter3d(game) {
     const id = lastCasinoStation(); if (!tableView || !id || S.t3d || !/^casino_(blackjack|dice|slots)/.test(id)) return;
     // [v667] wait for the (lazy) 3D tables: pressing E right after walking in used to find none and stay on the flat panel
-    tablesReady().then(() => import('../island/table3d.js')).then(m => { if (!S.open || S.game !== game || S.t3d) return; S.t3dMod = m; const T = m.getTable3d(id); if (!T || T.game !== game) { console.warn('[casino] 3D table not available, using the flat panel:', id, T ? 'wrong game ' + T.game : 'not built'); return; }
-      S.t3d = m.enterTable3dView({ id, tableView, insetBottom: 0.5, onTap: () => { const b = q('felt').querySelector('.cas-btn:not(:disabled):not([hidden])'); b?.click(); } });
-      if (S.t3d) ov.classList.add('t3d'); }).catch(e => console.warn('[casino] 3d table', e));
+    // [v668] no 2D fallback: keep retrying ("SETTING UP THE TABLE…") for up to 30 s, then close
+    const t0 = performance.now();
+    const attempt = () => tablesReady().then(() => import('../island/table3d.js')).then(m => { if (!S.open || S.game !== game || S.t3d) return; S.t3dMod = m; const T = m.getTable3d(id);
+      if (T && T.game === game) S.t3d = m.enterTable3dView({ id, tableView, insetBottom: 0.5, onTap: () => { const b = q('felt').querySelector('.cas-btn:not(:disabled):not([hidden])'); b?.click(); } });
+      if (S.t3d) { ov.classList.remove('wait3d'); ov.classList.add('t3d'); return; }
+      console.warn('[casino] 3D table not ready yet, retrying:', id, T ? 'wrong game ' + T.game : 'not built');
+      if (performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); }).catch(e => { console.warn('[casino] 3d table', e); if (S.open && performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); });
+    attempt();
   }
-  function close() { if (!S.open) return; S.open = false; if (H.on) release(); try { S.t3d?.exit(); } catch {} S.t3d = null; ov.classList.remove('t3d'); const lv = S.live; S.live = null; try { lv?.close(); } catch {} clearEffects(); ov.classList.remove('on'); previousFocus?.focus?.({ preventScroll: true }); onClose?.(); }
+  function close() { if (!S.open) return; S.open = false; if (H.on) release(); try { S.t3d?.exit(); } catch {} S.t3d = null; ov.classList.remove('t3d'); ov.classList.remove('wait3d'); const lv = S.live; S.live = null; try { lv?.close(); } catch {} clearEffects(); ov.classList.remove('on'); previousFocus?.focus?.({ preventScroll: true }); onClose?.(); }
   function onKey(e) { if (!S.open) return false; const k = e.code || e.key;
     if (e.type === 'keydown') {
       if (e.repeat) return true;

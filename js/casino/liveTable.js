@@ -7,6 +7,7 @@ import { betsOfRound, SPOTS, covers, spotLabel, oddsLabel, hitSpot, anchorOf, cl
 import * as L from './liveStore.js';
 import { enterTableView } from './liveView.js';
 import { fmtGold, flushSave } from './engine.js';
+import { setGoldText } from '../goldFormat.js';
 import { denomSplit } from './liveRoulette.js';
 
 const CSS = '.lr-ov{position:fixed;inset:0;z-index:81;display:none;align-items:flex-start;justify-content:center;background:rgba(6,2,1,.82);font-family:Georgia,serif;color:#f6e7c1;-webkit-user-select:none;user-select:none;overflow-y:auto;touch-action:manipulation}'
@@ -40,9 +41,9 @@ let inst = null;
 export function openLiveTable(opts) { (inst ||= createLiveTable(opts)).open(opts); return inst; }
 
 function createLiveTable() {
-  let o = {}, open = false, chip = 100, hover = null, view = null, hud = false, sendT = 0, sending = false, raf = 0, lastResultRound = -1, msgT = 0;
+  let waitT = 0; let o = {}, open = false, chip = 100, hover = null, view = null, hud = false, sendT = 0, sending = false, raf = 0, lastResultRound = -1, msgT = 0;
   const placed = L.S.placed, pending = L.S.pending;   // round -> Map(spot -> amount) (mine, confirmed) / this batch not sent yet; shared with the 3D table
-  const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+  const st = document.createElement('style'); st.textContent = CSS + ".lr-ov.wait3d{background:none!important;pointer-events:none}.lr-ov.wait3d .lr-p{display:none!important}.lr-ov.wait3d::after{content:'SETTING UP THE TABLE…';position:fixed;left:50%;bottom:18%;transform:translateX(-50%);padding:10px 18px;border-radius:12px;background:rgba(20,8,4,.88);border:1px solid #c9a14a;color:#ffd27a;font:700 14px Georgia,serif;letter-spacing:.08em;white-space:nowrap}"; document.head.appendChild(st);   // [v668] no 2D: a label while the 3D table is set up
   const ov = document.createElement('div'); ov.className = 'lr-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Live roulette');
   ov.innerHTML = '<div class="lr-p"><div class="lr-top"><div class="lr-t">LIVE ROULETTE</div><div class="lr-g" data-k="gold"></div><button class="lr-x" data-k="x" aria-label="Close">✕</button></div>'
     + '<div class="lr-ph" data-k="ph"><span data-k="pht">Connecting to the table…</span><i data-k="bar"></i></div>'
@@ -173,17 +174,22 @@ function createLiveTable() {
     // [v658] balance popups: a drop when chips are placed, a rise when a win is paid
     const shown = gold(); if (shownPrev != null && shown < shownPrev && c.phase === 'bets') pop('-' + fmtGold(shownPrev - shown), false); shownPrev = shown;
     q('gold').textContent = fmtGold(gold());
+    // [v668] the top-left HUD drops with every chip too (was only this panel); back up if the server refuses, the result re-bases it
+    globalThis.__pfpGoldHold = layoutTotal([...pending]) + flight; try { setGoldText(document.getElementById('gold'), gold()); } catch {}
   }
   function paintHist() { const c = clock(L.serverNow()), h = (L.S.history || []).slice(L.S.fetchedRound === c.round && c.phase !== 'bets' && !L.ballSettled() ? 1 : 0).slice(0, 10);
     q('hist').innerHTML = h.map(n => '<b style="background:' + POCK_COL(n) + '">' + n + '</b>').join(''); }
   const unsub = L.onChange(() => { if (open) { draw(); paintHist(); } });
   const onResize = () => { if (open) { size(); draw(); } };
   addEventListener('resize', onResize);
-  function close() { if (!open) return; open = false; try { view?.exit(); } catch {} view = null; hud = false; ov.classList.remove('hud'); L.S.hover = null; L.touch(); cancelAnimationFrame(raf); ov.classList.remove('on'); L.setPanel(false); o.onClose?.(); }
+  function close() { if (!open) return; open = false; clearTimeout(waitT); ov.classList.remove('wait3d'); globalThis.__pfpGoldHold = 0; try { setGoldText(document.getElementById('gold'), Math.floor(Number(o.getGold?.()) || 0)); } catch {} try { view?.exit(); } catch {} view = null; hud = false; ov.classList.remove('hud'); L.S.hover = null; L.touch(); cancelAnimationFrame(raf); ov.classList.remove('on'); L.setPanel(false); o.onClose?.(); }
   return {
     open(opts) { o = opts || {}; if (o.pvp && typeof o.pvp()?.inv?.call === 'function') L.setCaller((a, b) => o.pvp().inv.call(a, b));
       if (!o.pvp) L.markOff(); open = true; ov.classList.add('on'); hud = false; ov.classList.remove('hud');
-      if (o.tableView && !/[?&]livepopup=1(&|$)/.test(location.search)) { try { view = enterTableView({ tableView: o.tableView, onTap: (s) => { if (!s) return; hover = s; showInfo(s); if (addChip(s, chip)) schedule(); draw(); }, onHover: (s) => { if (s !== hover) { hover = s; showInfo(s); } } }); } catch (e) { console.warn('[casino] table view', e); view = null; } if (view) { hud = true; ov.classList.add('hud'); } }
+      clearTimeout(waitT); ov.classList.remove('wait3d');
+      if (o.tableView && !/[?&]livepopup=1(&|$)/.test(location.search)) { try { view = enterTableView({ tableView: o.tableView, onTap: (s) => { if (!s) return; hover = s; showInfo(s); if (addChip(s, chip)) schedule(); draw(); }, onHover: (s) => { if (s !== hover) { hover = s; showInfo(s); } } }); } catch (e) { console.warn('[casino] table view', e); view = null; } if (view) { hud = true; ov.classList.add('hud'); }
+        else { ov.classList.add('wait3d'); const t0 = performance.now(), again = () => { if (!open || view) return; try { globalThis.__ensureCasinoTablesAsync?.(); view = enterTableView({ tableView: o.tableView, onTap: (s) => { if (!s) return; hover = s; showInfo(s); if (addChip(s, chip)) schedule(); draw(); }, onHover: (s) => { if (s !== hover) { hover = s; showInfo(s); } } }); } catch (e) { view = null; }
+          if (view) { hud = true; ov.classList.add('hud'); ov.classList.remove('wait3d'); size(); draw(); } else if (performance.now() - t0 < 30000) waitT = setTimeout(again, 1000); else close(); }; waitT = setTimeout(again, 600); } }   // [v668] never the 2D pop-up: retry the 3D table
        try { document.exitPointerLock?.(); } catch {} paintChips(); size(); draw(); L.setPanel(true); lastPhase = ''; raf = requestAnimationFrame(frame); q('x').focus({ preventScroll: true }); },
     close, get isOpen() { return open; },
   };

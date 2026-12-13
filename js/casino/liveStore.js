@@ -52,19 +52,30 @@ function ensure() {
 }
 export function markOff() { if (!caller) { off = true; offAt = performance.now(); emit(); } }
 
-// [v658] the wheel's pose: the ORIGINAL v654 motion (BANKSY: "original way was the best"), plus a brief pocket bounce at the end.
-// Wheel and ball as in v654 (ball opposite... see below), both only slowing down after launch. From DROP_P of the 15 s roll the ball
-// leaves the track, falls inward and makes 1-3 short hops across nearby pockets (decreasing height, never laps), then settles in the
-// server's pocket. The drop point is chosen so the target pocket is within those few hops; the wheel is never adjusted.
-// Everything is a function of the round clock, so late joiners see the right moment.
+// [v668] the wheel's pose (BANKSY pt2955u: the ball stalled on the rim, dropped, then sped up and hopped). New motion, all from the round clock
+// (late joiners see the same moment): the wheel turns one way and slows (as v654); the ball runs the other way round the rim and only ever
+// slows down RELATIVE TO THE WHEEL (one smooth power curve, no phases with their own speeds), drifts off the rim and spirals down with no pause,
+// makes 1-3 shrinking hops (height only, the angular speed keeps falling) and comes to rest exactly in the server's pocket when its speed reaches 0.
 const TAU = Math.PI * 2, POCK = TAU / 37;
 export const R_TRACK = 0.52, R_POCK = 0.36, BALL_Y = 0.025;
-export const HOPS = { dropP: 0.80, settleP: 0.965, maxHops: 3, hopH: 0.03, bounce: 0.6 };   // bounce: how much of each hop's share the ball skips back (0 = glide)   // easy tuning: drop time, settle time (fractions of the roll), hops, hop height (m)
+export const HOPS = { rimEnd: 0.5, spiralEnd: 0.7, settleP: 0.965, maxHops: 3, hopH: 0.028, revs: 10, k: 2.5 };   // fractions of the 15 s roll; revs = laps of the ball relative to the wheel
 const ease = (p) => 1 - Math.pow(1 - p, 3);
 const sm = (u) => { u = u < 0 ? 0 : u > 1 ? 1 : u; return u * u * (3 - 2 * u); };
 const spinEnd = 9 * Math.PI;
-const base654 = (p) => { const e = ease(p); return { rotor: BETS_MS * 0.00025 + spinEnd * e, ball: null, e }; };
-
+const hash01 = (n) => { let x = (n | 0) ^ 0x2545f491; x = Math.imul(x ^ (x >>> 16), 0x45d9f3b); x = Math.imul(x ^ (x >>> 16), 0x45d9f3b); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
+export const rotorAt = (p) => BETS_MS * 0.00025 + spinEnd * ease(Math.max(0, Math.min(1, p)));
+// the ball's angle in the WHEEL's frame: idx * POCK + A (1 - p / settleP)^(k + 1): its speed A (k+1)/settleP (1 - p/settleP)^k only falls, reaching 0 in the pocket
+export function ballRel(p, idx, round) { const u = Math.max(0, Math.min(1, p / HOPS.settleP)); return idx * POCK + TAU * (HOPS.revs + hash01(round)) * Math.pow(1 - u, HOPS.k + 1); }
+export function hopCount(round) { return 1 + Math.floor(hash01(round * 7 + 3) * HOPS.maxHops); }
+// radius (m) + height (m): rim, a smooth spiral down, then the hops (each lower and shorter than the last)
+export function ballPath(p, round) {
+  let rr = R_TRACK, h = BALL_Y;
+  if (p > HOPS.rimEnd) rr = R_TRACK + (R_POCK - R_TRACK) * sm((p - HOPS.rimEnd) / (HOPS.spiralEnd - HOPS.rimEnd));
+  const n = hopCount(round), a = HOPS.spiralEnd, b = HOPS.settleP - 0.01;
+  if (p > a && p < b) { const ws = [1, 0.6, 0.36].slice(0, n), tot = ws.reduce((x, y) => x + y, 0); let t0 = a;
+    for (let k = 0; k < n; k++) { const t1 = t0 + (b - a) * ws[k] / tot; if (p < t1) { const fr = (p - t0) / (t1 - t0), s = Math.sin(Math.PI * fr), H = HOPS.hopH * Math.pow(0.5, k); h += s * H; rr += s * H * 0.35; break; } t0 = t1; } }
+  return { rr, h, hops: n };
+}
 // the settle fraction of the roll: the ball is at rest in its pocket from here on. Reveals wait for it.
 export const SETTLE_P = HOPS.settleP;
 export function ballSettled(now = serverNow(), number = S.fetchedRound === clock(now).round ? S.number : null) {
@@ -77,30 +88,9 @@ export function ballSettled(now = serverNow(), number = S.fetchedRound === clock
 export function wheelPose(now = serverNow(), number = S.fetchedRound === clock(now).round ? S.number : null) {
   const c = clock(now);
   if (c.phase === 'bets') { const lastN = S.history[0]; return { rotor: c.t * 0.00025, ball: null, ballR: 0, rr: R_POCK, h: BALL_Y, number: null, lastN }; }
-  const p = Math.min(1, (c.t - BETS_MS) / ROLL_MS), e = ease(p), rotor = BETS_MS * 0.00025 + spinEnd * e;
-  const rrOf = (bR) => 0.36 + (0.52 - 0.36) * Math.max(0, Math.min(1, (bR - 0.78) / 0.22));
-  if (number == null) { const bR = p < 0.7 ? 1 : p < 0.88 ? 1 - (p - 0.7) / 0.18 * 0.22 : 0.78; return { rotor, ball: null, ballR: 1, rr: rrOf(1), h: BALL_Y, number: null }; }
-  const idx = WHEEL.indexOf(number), endRotor = BETS_MS * 0.00025 + spinEnd, target = endRotor + idx * POCK;
-  const ball654 = (pp) => { const ee = ease(pp); return target - 20 * Math.PI * (1 - ee) * (1 - ee); };
-  const rad654 = (pp) => (pp < 0.7 ? 1 : pp < 0.88 ? 1 - (pp - 0.7) / 0.18 * 0.22 : 0.78);
-  if (p < HOPS.dropP) { const bR = rad654(p); return { rotor, ball: ball654(p), ballR: bR, rr: rrOf(bR), h: BALL_Y, number: null }; }
-  // ending: pocket bounce
-  const rotorDrop = BETS_MS * 0.00025 + spinEnd * ease(HOPS.dropP), bDrop = ball654(HOPS.dropP);
-  const relDrop = (bDrop - rotorDrop) - idx * POCK;   // radians from the target pocket, in the wheel frame (the ball's remaining travel)
-  const u = Math.min(1, (p - HOPS.dropP) / (HOPS.settleP - HOPS.dropP));
-  const n = Math.max(1, Math.min(HOPS.maxHops, Math.ceil(Math.abs(relDrop / POCK) / 0.9)));
-  // radial: from the drop radius to the pocket radius, eased
-  const rDrop = rad654(HOPS.dropP), bR = rDrop + (0.78 - rDrop) * sm(Math.min(1, u * 1.6));
-  // angle in the wheel frame: starts at relDrop and eases to 0 (monotonic, so the ball keeps slowing and never reverses)
-  // hops: the ball advances toward the target in n hops; within each hop it moves forward, then skips a little back
-  const f = u * n, k = Math.min(n - 1, Math.floor(f)), fr = f - k;
-  const eio = (x) => x * x * (3 - 2 * x);
-  const done = u >= 1 ? n : k + eio(fr) * (1 + HOPS.bounce) - HOPS.bounce * eio(Math.max(0, (fr - 0.55) / 0.45));
-  const rel = relDrop * (1 - done / n);
-  // hops: n arcs, decreasing height, between the drop and the settle
-  let h = BALL_Y;
-  if (u < 1) { const f = u * n, k = Math.floor(f), fr = f - k; h += Math.sin(Math.PI * fr) * HOPS.hopH * Math.pow(0.55, k) * (k === 0 ? 1 : 1); }
-  const ball = rotor + idx * POCK + rel;
-  const landed = u >= 1;
-  return { rotor, ball, ballR: bR, rr: rrOf(bR), h, number: landed ? number : null, landed, hops: n };
+  const p = Math.min(1, (c.t - BETS_MS) / ROLL_MS), rotor = rotorAt(p);
+  const idx = number == null ? -1 : WHEEL.indexOf(number);
+  if (idx < 0) return { rotor, ball: null, ballR: 1, rr: R_TRACK, h: BALL_Y, number: null };
+  const B = ballPath(p, c.round), ball = rotor + ballRel(p, idx, c.round), landed = p >= SETTLE_P;
+  return { rotor, ball, ballR: 0.78 + 0.22 * (B.rr - R_POCK) / (R_TRACK - R_POCK), rr: B.rr, h: B.h, number: landed ? number : null, landed, hops: B.hops };
 }

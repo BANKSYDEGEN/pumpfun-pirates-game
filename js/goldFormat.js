@@ -11,6 +11,8 @@ export function formatGoldAmount(value) {
   formatted.set(v, text); return text;
 }
 
+// [v668] Booty on a live roulette felt (placed, not yet confirmed by the server) is shown as already gone in the top-left HUD
+export function heldGold(value) { const h = Math.max(0, Number(globalThis.__pfpGoldHold) || 0), n = Number(value) || 0; return Math.max(0, n - h); }
 export function setGoldText(node, value) {
   if (!node) return false;
   const text = formatGoldAmount(value);

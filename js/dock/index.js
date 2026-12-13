@@ -1,7 +1,7 @@
 import { warmBuildingGPU } from './gpuWarmup.js';
 import { LIB_U } from '../island/libTex.js';
 import { berthLabel } from './berthLabels.js';
-import { formatGoldAmount, setGoldText } from '../goldFormat.js';
+import { formatGoldAmount, setGoldText, heldGold } from '../goldFormat.js';
 import { createPrivateBuildingMarker } from './buildingWaypoint.js';
 import { PILLY_ENABLED } from '../features.js';
 import { installPillyInventory } from '../pillyEntries.js';
@@ -646,7 +646,7 @@ export async function createDock(ctx) {
     const load = () => import('../casino/ui.js').catch(() => import('../casino/ui.js?r=' + Date.now()));
     load().then(m => {
       casinoUi ||= m.createCasinoUi({ pvp: () => ctx.pvp(), getGold: () => (game.gold | 0), tableView: { camera, canvas, walker, lock: (on) => { try { joy.style.visibility = on ? 'hidden' : ''; } catch {} } }, /* [Emerly v654] LIVE ROULETTE: the camera flies over the real table */
-        setGold: (g, meta) => { const pv = ctx.pvp?.(); if (meta?.fromServer && pv?.serverGold) { try { pv.serverGold(g, meta); } catch {} } /* [v342] the server already moved it: re-base, never sync it twice */ else { game.gold = Math.max(0, Math.min(1e7, Math.floor(+g || 0))); try { pv?.save?.({ now: true, force: true }); } catch {} } try { ctx.updateHud?.(); const el = document.getElementById('gold'); setGoldText(el, game.gold); } catch {} },
+        setGold: (g, meta) => { const pv = ctx.pvp?.(); if (meta?.fromServer && pv?.serverGold) { try { pv.serverGold(g, meta); } catch {} } /* [v342] the server already moved it: re-base, never sync it twice */ else { game.gold = Math.max(0, Math.min(1e7, Math.floor(+g || 0))); try { pv?.save?.({ now: true, force: true }); } catch {} } try { ctx.updateHud?.(); const el = document.getElementById('gold'); setGoldText(el, heldGold(game.gold)); } catch {} },
         sfx: (k) => { const f = { win: ctx.sfx?.coin, card: ctx.sfx?.equip, dice: ctx.sfx?.equip, spin: ctx.sfx?.equip }[k]; f?.(); } });
       for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space']) { try { walker.onKey({ code, preventDefault() {}, stopPropagation() {} }, false); } catch {} }   // no walking off while seated
       casinoUi.open(gameId);

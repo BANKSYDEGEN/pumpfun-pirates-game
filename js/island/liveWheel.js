@@ -12,7 +12,7 @@ import { feltChips, betsOfRound, payOf, WHEEL, colorOf, covers, anchorOf, clock,
 import * as L from '../casino/liveStore.js';
 
 export { CW, CH, LX0, LZ0, PADM, PW, PH, FELT_TOP, WHEEL_X, PANEL_CX, PANEL_CZ, toLocal, fromLocal };
-let TABLE = null; const LIVE_TABLES = [];
+let TABLE = null; const LIVE_TABLES = []; const RING_LIFT = 0.012;
 // [Emerly casino3d] every roulette table (main hall + the two in the High Seas room) shows the same shared round; id = the station (casinoData) -> its table
 export const liveTables = () => LIVE_TABLES;
 // [v659] pause / resume the built tables (hidden = not drawn, their onBeforeRender stops, so the live polling idles too)
@@ -79,7 +79,7 @@ export function addLiveWheel(K, parent, opts) {   // [v659] opts.jobs = true: re
     WHEEL.forEach((n, i) => { const a0 = i * A - A / 2 - Math.PI / 2, a1 = a0 + A; g.beginPath(); g.arc(0, 0, 0.43 * S, a0, a1); g.arc(0, 0, 0.27 * S, a1, a0, true); g.closePath();
       g.fillStyle = n === 0 ? '#1f8a3b' : colorOf(n) === 'red' ? '#b3202a' : '#16161a'; g.fill(); g.strokeStyle = '#d9b45a'; g.lineWidth = 2; g.stroke();
       g.save(); g.rotate(i * A); g.fillStyle = '#fff'; g.font = 'bold 15px Georgia'; g.textAlign = 'center'; g.fillText(String(n), 0, -0.385 * S + 5); g.restore(); });
-    const rotor = new THREE.Mesh((() => { const r = new THREE.RingGeometry(0.27, 0.43, low ? 40 : 64, 1); r.rotateX(-Math.PI / 2); return r; })(), new THREE.MeshBasicMaterial({ map: tex(rc), ...polyOff(3) })); rotor.name = 'live_roulette_rotor';
+    const rotor = new THREE.Mesh((() => { const r = new THREE.RingGeometry(0.27, 0.43, low ? 40 : 64, 1); r.rotateX(-Math.PI / 2); return r; })(), new THREE.MeshBasicMaterial({ map: tex(rc), ...polyOff(3) })); rotor.name = 'live_roulette_rotor'; rotor.position.y = RING_LIFT;   // [v668] lifted clear of the static bowl's printed pocket ring, which was drawing OVER it on phones (a still ring: the wheel looked stopped and the ball sat on the wrong number)
     const holder = new THREE.Group(); holder.name = 'live_roulette_wheel'; holder.position.set(WHEEL_X, 1.0075, 0); holder.add(rotor);
     const ballC = cvs(64, 32), bg = ballC.getContext('2d'); bg.fillStyle = '#f4f1e8'; bg.fillRect(0, 0, 64, 32); bg.fillStyle = '#9a8f78'; bg.fillRect(0, 14, 64, 4); bg.fillRect(15, 0, 3, 32); bg.fillRect(47, 0, 3, 32);   // a faint seam so the roll is visible
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.02, low ? 10 : 14, low ? 8 : 10), new THREE.MeshBasicMaterial({ map: tex(ballC), color: 0xffffff })); ball.name = 'live_roulette_ball'; ball.visible = false; holder.add(ball);
@@ -155,10 +155,10 @@ export function addLiveWheel(K, parent, opts) {   // [v659] opts.jobs = true: re
       const now = performance.now(); if (now - lastT < 14) return; lastT = now;
       holder.getWorldPosition(v); if (T.view || v.distanceTo(cam.position) < 24) L.seen();
       const c = clock(L.serverNow()), P = L.wheelPose();
-      rotor.rotation.y = -P.rotor;
+      rotor.rotation.y = -P.rotor; rotor.matrixAutoUpdate = true; rotor.updateMatrix(); rotor.matrixWorld.multiplyMatrices(holder.matrixWorld, rotor.matrix);   // [v668] apply the turn THIS frame (and even if a static-world freeze turned auto-updates off): the ring looked still while the ball moved
       if (P.ball == null) ball.visible = false; else { const rr = P.rr ?? 0.4; ball.visible = true; const bx = rr * Math.sin(P.ball), bz = -rr * Math.cos(P.ball), dx = bx - ball.position.x, dz = bz - ball.position.z, dd = Math.hypot(dx, dz);
         if (dd > 1e-6 && dd < 0.2 && ballAxis) { ballAxis.set(dz / dd, 0, -dx / dd); ball.rotateOnWorldAxis(ballAxis, dd / 0.02); }   // [v657] it rolls: turned by the distance it travelled
-        ball.position.set(bx, P.h ?? 0.025, bz);   // [v655] radius + height from the round clock (track, spiral, pocket hops)
+        ball.position.set(bx, (P.h ?? 0.025) + RING_LIFT, bz); ball.matrixAutoUpdate = true; ball.updateMatrix(); ball.matrixWorld.multiplyMatrices(holder.matrixWorld, ball.matrix);   // [v655] radius + height from the round clock (track, spiral, pocket hops)
       }
       const S0 = L.S, win = S0.fetchedRound === c.round && S0.number != null && c.phase !== 'bets' && L.ballSettled() ? S0.number : null;   // [v658]
       dolly.visible = win != null; if (win != null) { const [fx, fy] = POS(win), [lx, lz] = toLocal(fx, fy); dolly.position.set(lx, FELT_TOP + 0.0045, lz + 0.03); }
