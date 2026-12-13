@@ -7,8 +7,8 @@ import { formatGoldAmount } from '../goldFormat.js';
 // server casino is unavailable. It plays from its own PRACTICE PURSE and never touches the player's real gold.
 // Amounts are Booty only (100 Booty).
 
-export const CHIPS = [10, 25, 50, 100, 250, 500];
-export const MIN_BET = 10, MAX_BET = 5000;
+export const CHIPS = [10, 100, 500, 1000, 5000, 25000];   // [v672] same chips as live roulette
+export const MIN_BET = 10, MAX_BET = 25000;   // [v672] was 5000; server casino_play and DB debit allow up to 25000
 export const GAMES = ['blackjack', 'roulette', 'dice', 'slots'];
 export const SLOT_SYMBOLS = ['doubloon', 'anchor', 'skull', 'crown', 'ruby', 'chest', 'seven'];
 export const SLOT_PAYS = { seven: 25, chest: 15, crown: 10, doubloon: 8, ruby: 6, anchor: 4, skull: 3 };   // three of a kind (x bet, total return)

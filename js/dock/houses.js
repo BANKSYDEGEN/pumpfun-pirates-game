@@ -1675,7 +1675,7 @@ export function createHouses({
   }
 
   function applyIndoorCam() {
-    if (!camera || !interior || !roomOrigin || !walker?.w) return;
+    if (!inHouse || !camera || !interior || !roomOrigin || !walker?.w) { const w = walker?.w; if (w && !inHouse) { w.camHook = (w._hsCamPrev && w._hsCamPrev !== w.camHook) ? w._hsCamPrev : null; w._hsCamPrev = null; } return; }   // [v672] never keep the indoor camera hook after leaving a cottage
     const w = walker.w;
     const f = rest.focus() || { x: w.x, y: w.y, z: w.z, up: 1.7, look: 1.35, dMin: 4.2, dMax: 4.8 }; // [bed-desk] lying / seated: frame the body
     const yaw = Number.isFinite(w.camYaw) ? w.camYaw : w.yaw;
