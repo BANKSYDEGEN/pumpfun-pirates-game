@@ -239,12 +239,21 @@ function buildSlots(T, low) {
   const geo = new THREE.PlaneGeometry(REEL.w, REEL.h), mx = T.slot * SLOT_PITCH;
   const reels = [0, 1, 2].map(k => { const t = base.clone(); t.needsUpdate = true; t.offset.y = reelOffset([0, 2, 3][k]); const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t })); m.position.set(mx + (k - 1) * REEL.dx, REEL.y, REEL.z); T.group.add(m); return m; });
   let spin = null;
+  // [v669] BANKSY pt2960u: a real 3D lever on the machine's right side: tap it to play; it swings down and back, THEN the reels spin
+  const lever = new THREE.Group(); lever.name = 'slot_lever'; lever.position.set(mx + 0.37, REEL.y - 0.12, REEL.z + 0.06);
+  { const gold = new THREE.MeshBasicMaterial({ color: 0xc9a14a }), arm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 8), gold); arm.position.y = 0.17; lever.add(arm);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.04, low ? 10 : 14, low ? 8 : 10), new THREE.MeshBasicMaterial({ color: 0xc0262d })); knob.position.y = 0.35; lever.add(knob);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 10), gold); hub.rotation.z = Math.PI / 2; lever.add(hub);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.46, 0.16), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.002, depthWrite: false })); hit.position.y = 0.2; lever.add(hit); }   // hit box opacity not 0: the tap ray skips fully clear meshes
+  T.group.add(lever); T.lever = lever; let pull = 0;
+  T.pullLever = () => { pull = performance.now(); };
   T.show = (st) => {   // st: { reels: ['seven', ...] }
-    const want = (st.reels || []).map(s => Math.max(0, SLOT_SYMS.indexOf(String(s).toLowerCase()))); if (want.length < 3) return; const t0 = performance.now();
+    const want = (st.reels || []).map(s => Math.max(0, SLOT_SYMS.indexOf(String(s).toLowerCase()))); if (want.length < 3) return; if (performance.now() - pull > 700) pull = performance.now(); const t0 = pull + 420;   // the reels start once the lever is down
     spin = reels.map((m, k) => { const from = m.material.map.offset.y, to = reelOffset(want[k]), turns = 3 + k; let d = ((from - to) % 1 + 1) % 1; return { m, from, dist: turns + d, t0: t0 + k * 60, dur: 1200 + k * 480 }; });
     T.busyUntil = t0 + 2 * 60 + 1200 + 2 * 480 + 80; T.want = want;
   };
-  T.step = (now) => { if (!spin) return; let done = true; for (const s of spin) { const t = Math.max(0, (now - s.t0) / s.dur); if (t < 1) done = false; s.m.material.map.offset.y = (((s.from - s.dist * reelEase(t, s.dist)) % 1) + 1) % 1; } if (done) spin = null; };
+  T.step = (now) => { { const u = (now - pull) / 700; lever.rotation.x = u > 0 && u < 1 ? 1.1 * Math.sin(Math.PI * Math.min(1, u * 1.15)) : 0; }
+    if (!spin) return; let done = true; for (const s of spin) { const t = Math.max(0, (now - s.t0) / s.dur); if (t < 1) done = false; s.m.material.map.offset.y = (((s.from - s.dist * reelEase(t, s.dist)) % 1) + 1) % 1; } if (done) spin = null; };
   T.reelSyms = () => reels.map(m => { const o = m.material.map.offset.y; let bi = 0, bd = 9; for (let i = 0; i < 7; i++) { const d = Math.abs(((reelOffset(i) - o + 1.5) % 1) - 0.5); if (d < bd) { bd = d; bi = i; } } return SLOT_SYMS[bi]; });
   T.focus = [mx, REEL.y - 0.2, 0];
 }
@@ -259,13 +268,16 @@ export function addTables3d(K, parent, opts) {   // [v659] opts.jobs = true: ret
       const T = { id: s.id, game: s.game, title: s.title, slot: s.slot, group, view: false, busyUntil: 0, sayUntil: 0, lastPlay: 0, setView(on) { T.view = !!on; if (T.sign) T.sign.visible = !on && performance.now() < T.sayUntil; } };
       if (s.game === 'blackjack') { buildBlackjack(T, low); T.focus = [0, BJ.felt, 0.68]; T.span = 1.6; /* [casino2] closer: the cards read on a phone */ }
       else if (s.game === 'dice') { buildDice(T, low); T.focus = [0, DICE.felt, 0.0]; T.span = 2.2; }
-      else { buildSlots(T, low); T.span = 1.25; }
+      else { buildSlots(T, low); T.span = 1.45; }   // [v669] wide enough to show the lever
       T.sign = signFor(T, low); T.sign.position.set(s.game === 'slots' ? T.slot * SLOT_PITCH : 0, s.game === 'slots' ? 2.95 : 1.75, s.game === 'slots' ? 0.3 : 0.2); group.add(T.sign);
       // the per-frame hook rides an invisible 1-triangle mesh (onBeforeRender only fires while the table is in view)
       const hook = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.001, 0, 0, 0, 0.001, 0], 3)), new THREE.MeshBasicMaterial({ visible: true, transparent: true, opacity: 0, depthWrite: false }));
       hook.position.set(T.focus[0], (T.focus[1] || 1) + 0.3, T.focus[2]); hook.frustumCulled = false; hook.renderOrder = 9;
       const v = new THREE.Vector3();
-      hook.onBeforeRender = (r, sc, cam) => { const now = performance.now(); T.step?.(now); if (T.sign.visible && now > T.sayUntil) T.sign.visible = false;
+      hook.onBeforeRender = (r, sc, cam) => { const now = performance.now();
+        // [v669] the casino sits under a frozen static-world root (opt.js / villageBuild settle set matrixAutoUpdate=false): cards, dice, chips and the lever never moved on screen. Re-enable it for this table's group.
+        if (!T.group.matrixAutoUpdate || !T._sent || !T._sent.matrixAutoUpdate) { T.group.userData.live = true; let last = null; T.group.traverse(o => { o.matrixAutoUpdate = true; last = o; }); T._sent = last; }
+        T.step?.(now); if (T.sign.visible && now > T.sayUntil) T.sign.visible = false;
         if (now - (T._near || 0) > 1000) { T._near = now; group.getWorldPosition(v); if (v.distanceTo(cam.position) < 16) feedSeen(); } };
       group.add(hook); (parent || K.lods[0]).add(group); TABLES.set(s.id, T);
     });
@@ -324,7 +336,7 @@ export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
   const prev = W.camHook || null; let alive = true;
   const goal = () => {
     const G = T.group; G.updateWorldMatrix(true, false); const H = innerHeight || 800, asp = (innerWidth || 400) / H, tn = Math.tan(THREE.MathUtils.degToRad(cam.fov || 50) / 2);
-    const portrait = asp < 1, f = portrait ? Math.max(0.4, 1 - insetBottom) : 1, span = T.span || 3;
+    const portrait = asp < 1, f = portrait ? Math.max(0.4, 1 - (T.game === 'slots' ? 0.12 : insetBottom)) : 1, span = (T.span || 3) * (portrait && T.game === 'slots' ? 0.8 : 1);   // [v669] phone: the reels and the lever centred, not pushed off the top
     G.localToWorld(tgt.set(T.focus[0], T.focus[1], T.focus[2])); ez.set(0, 0, 1).transformDirection(G.matrixWorld);
     const a = THREE.MathUtils.degToRad(T.game === 'slots' ? 12 : 58), d = Math.max(1.2, (span / 2) / (tn * Math.min(asp, 1.6)) * (portrait ? 1 : 0.8));
     pos.copy(tgt).addScaledVector(ez, d * Math.cos(a)); pos.y += d * Math.sin(a);
@@ -334,6 +346,7 @@ export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
   W.camHook = (dt) => { if (!alive) return; goal(); const k = 1 - Math.exp(-Math.min(0.1, dt || 0.016) * 5); cam.position.lerp(pos, k); cam.quaternion.slerp(dummy.quaternion, k);
     if (W.joy) { W.joy.on = false; W.joy.x = 0; W.joy.y = 0; } if (W.keys) for (const c in W.keys) W.keys[c] = false; };
   tableView.lock?.(true); T.setView(true);
+  const body = W.body && W.body.isObject3D ? W.body : null, bodyVis = body ? body.visible : true; if (body) body.visible = false;   // [v669] your own pirate stood between the camera and the felt
   let down = null; const own = (e) => e.target === canvas;
   const onDown = (e) => { if (!own(e)) return; e.stopImmediatePropagation(); down = { x: e.clientX, y: e.clientY, t: performance.now() }; };
   const onUp = (e) => { if (!own(e)) return; e.stopImmediatePropagation(); const d0 = down; down = null; if (!d0 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 12 || performance.now() - d0.t > 700) return;
@@ -342,5 +355,5 @@ export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
   const stop = (e) => { if (own(e)) e.stopImmediatePropagation(); };
   const ev = [['pointerdown', onDown], ['pointerup', onUp], ['pointermove', stop], ['mousedown', stop], ['mouseup', stop], ['click', stop], ['touchstart', stop], ['touchend', stop], ['wheel', stop], ['contextmenu', stop]];
   for (const [n, fn] of ev) addEventListener(n, fn, { capture: true, passive: false });
-  return { table: T, exit() { if (!alive) return; alive = false; for (const [n, fn] of ev) removeEventListener(n, fn, { capture: true }); W.camHook = prev; T.setView(false); tableView.lock?.(false); } };
+  return { table: T, exit() { if (!alive) return; alive = false; for (const [n, fn] of ev) removeEventListener(n, fn, { capture: true }); W.camHook = prev; if (body) body.visible = bodyVis; T.setView(false); tableView.lock?.(false); } };
 }

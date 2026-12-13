@@ -1,5 +1,5 @@
 import { lastCasinoStation } from '../island/casinoData.js';   // [Emerly casino3d]
-import { formatGoldAmount } from '../goldFormat.js';
+import { formatGoldAmount, setGoldText } from '../goldFormat.js';
 // THE GOLDEN DOUBLOON CASINO: mahogany + brass game dialogs. Every station opens only its own game:
 // PIRATE BLACKJACK, BUCCANEER ROULETTE, DEAD MAN'S DICE, TREASURE SLOTS. Opened from the E points inside the hall (js/island/casino.js):
 // js/dock/index.js (the game) and js/island/main.js (island.html). Wagers are Booty only (100 Booty); the server decides every result
@@ -231,8 +231,10 @@ const CSS = `
 `;
 const T3D_CSS = '.cas-ov.t3d{background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;pointer-events:none;align-items:flex-end!important;justify-content:center}.cas-ov.t3d .cas-box{pointer-events:auto;height:auto!important;max-height:50dvh!important;width:min(560px,100vw)!important;border-radius:16px 16px 0 0!important}.cas-ov.t3d .cas-table-label,.cas-ov.t3d .cas-receipt-label,.cas-ov.t3d .cas-receipt,.cas-ov.t3d .cas-hist,.cas-ov.t3d .cas-foot,.cas-ov.t3d [data-k=dice],.cas-ov.t3d .cas-cards,.cas-ov.t3d [data-k=reels]{display:none!important}@media (min-aspect-ratio:1/1){.cas-ov.t3d{justify-content:flex-end;align-items:center!important}.cas-ov.t3d .cas-box{width:min(440px,42vw)!important;max-height:94vh!important;border-radius:16px!important;margin-right:12px}}';   // [Emerly casino3d] the panel docks under / beside the real table
 // [v668] BANKSY "no 2d casino": while the 3D table is being set up only a small label shows (never the flat game); in 3D the panel keeps only the controls, totals and result
+// [v669] BANKSY pt2960u/pt2962u: NO panel while playing a 3D table: only small see-through buttons + chips + the result line; the top-left HUD is the only Booty
+const NOPANEL_CSS = ".cas-ov.wait3d .cas-felt button,.cas-ov.wait3d .cas-chip{pointer-events:none!important;opacity:.35!important}" + ".cas-ov.t3d{align-items:flex-end!important;justify-content:center!important}.cas-ov.t3d .cas-box{background:none!important;border:0!important;box-shadow:none!important;outline:0!important;width:min(520px,100vw)!important;max-height:none!important;margin:0!important;padding:0 8px 12px!important;overflow:visible!important;border-radius:0!important}.cas-ov.t3d .cas-box::before,.cas-ov.t3d .cas-box::after{display:none!important}.cas-ov.t3d .cas-brand,.cas-ov.t3d .cas-mode,.cas-ov.t3d .cas-pill,.cas-ov.t3d .cas-ticket,.cas-ov.t3d .cas-adj,.cas-ov.t3d .cas-betv,.cas-ov.t3d .cas-dbets small{display:none!important}.cas-ov.t3d .cas-head{position:fixed;top:10px;right:10px;background:none!important;border:0!important;padding:0!important;margin:0!important;pointer-events:auto}.cas-ov.t3d .cas-hand h4,.cas-ov.t3d .cas-res,.cas-ov.t3d .cas-err,.cas-ov.t3d [data-k=sum]{color:#fff!important;text-shadow:0 1px 3px #000,0 0 6px #000!important;background:none!important}.cas-ov.t3d .cas-btn,.cas-ov.t3d .cas-pick{background:rgba(20,10,4,.45)!important;border:1px solid rgba(255,210,122,.75)!important;color:#ffe2a0!important;box-shadow:none!important;padding:8px 12px!important;min-height:0!important;font-size:13px!important}.cas-ov.t3d .cas-btn.primary{background:rgba(201,161,74,.55)!important;color:#fff!important}.cas-ov.t3d .cas-bets{background:none!important;border:0!important;justify-content:center;gap:6px!important;padding:4px 0!important}.cas-ov.t3d .cas-chip{transform:scale(.8);margin:-4px!important}.cas-pop.hudpop{position:fixed!important;left:92px!important;top:46px!important;right:auto!important;z-index:2147483000!important;pointer-events:none}";
 const WAIT3D_CSS = ".cas-ov.wait3d{background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;pointer-events:none}.cas-ov.wait3d .cas-box{display:none!important}.cas-ov.wait3d::after{content:'SETTING UP THE TABLE…';position:fixed;left:50%;bottom:18%;transform:translateX(-50%);padding:10px 18px;border-radius:12px;background:rgba(20,8,4,.88);border:1px solid #c9a14a;color:#ffd27a;font:700 14px Georgia,serif;letter-spacing:.08em;pointer-events:none;white-space:nowrap}.cas-ov.t3d .cas-gname,.cas-ov.t3d .cas-slot{display:none!important}.cas-ov.t3d .cas-felt{background:none!important;border:0!important;box-shadow:none!important;min-height:0!important;padding:4px 0!important}.cas-ov.t3d .cas-felt::before,.cas-ov.t3d .cas-felt::after{display:none!important}.cas-ov.t3d .cas-hand{min-height:0!important;margin:2px 0!important}";
-function injectCss() { if (typeof document === 'undefined' || document.getElementById('cas-css')) return; const st = document.createElement('style'); st.id = 'cas-css'; st.textContent = T3D_CSS + CSS + CASINO_THEME + WAIT3D_CSS; document.head.appendChild(st); }
+function injectCss() { if (typeof document === 'undefined' || document.getElementById('cas-css')) return; const st = document.createElement('style'); st.id = 'cas-css'; st.textContent = T3D_CSS + CSS + CASINO_THEME + WAIT3D_CSS + NOPANEL_CSS; document.head.appendChild(st); }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -303,10 +305,12 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   function gold() { return client.gold(); }
   const shownGold = () => (H.on && H.shown != null ? H.shown : gold());
   let popEl = null;
-  function pop(txt, good) { const pill = q('pill'); if (!pill) return; if (!popEl) { popEl = document.createElement('div'); popEl.className = 'cas-pop'; popEl.setAttribute('aria-hidden', 'true'); pill.appendChild(popEl); }
-    popEl.textContent = txt; popEl.className = 'cas-pop ' + (good ? 'up' : 'dn'); void popEl.offsetWidth; popEl.classList.add('go'); clearTimeout(popEl._t); popEl._t = setTimeout(() => popEl.classList.remove('go'), 1900); }
-  function hold(stake) { if (!H.on) { H.on = true; H.shown = gold(); } H.shown = Math.max(0, H.shown - stake); paintGold(); if (stake > 0) pop('-' + fmtGold(stake), false); }
-  function release(flash = 0) { const p = H.pending; H.on = false; H.shown = null; H.pending = null; if (p) { try { setGold(p[0], p[1]); } catch {} } paintGold(flash); }
+  function pop(txt, good) { if (!popEl) { popEl = document.createElement('div'); popEl.className = 'cas-pop'; popEl.setAttribute('aria-hidden', 'true'); document.body.appendChild(popEl); }   // [v669] next to the top-left HUD Booty
+    popEl.textContent = txt; popEl.className = 'cas-pop hudpop ' + (good ? 'up' : 'dn'); void popEl.offsetWidth; popEl.classList.add('go'); clearTimeout(popEl._t); popEl._t = setTimeout(() => popEl.classList.remove('go'), 1900); }
+  // [v669] the top-left HUD shows the held balance too (the bet leaves it at once, comes back on a refusal, the result lands after the table is at rest)
+  const hudPaint = () => { try { globalThis.__pfpGoldHold = H.on && H.shown != null ? Math.max(0, gold() - H.shown) : 0; setGoldText(document.getElementById('gold'), H.on && H.shown != null ? H.shown : gold()); } catch {} };
+  function hold(stake) { if (!H.on) { H.on = true; H.shown = gold(); } H.shown = Math.max(0, H.shown - stake); paintGold(); hudPaint(); if (stake > 0) pop('-' + fmtGold(stake), false); }
+  function release(flash = 0) { const p = H.pending; H.on = false; H.shown = null; H.pending = null; globalThis.__pfpGoldHold = 0; if (p) { try { setGold(p[0], p[1]); } catch {} } paintGold(flash); hudPaint(); }
   const t3dId = () => S.t3d?.table?.id || null;
   async function settled() { const id = t3dId(); if (id && S.t3dMod?.whenSettled) await Promise.race([S.t3dMod.whenSettled(id), sleep(9000)]); }
   function chipsBack(T) { try { const st = T?.chips?.stacks?.at(-1); if (st) T.chips.sweep(st, [0, 1.6]); } catch {} }
@@ -452,7 +456,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     const sb = f.querySelector('[data-a="spin"]'); sb.disabled = S.busy || gold() < MIN_BET; sb.onclick = slSpin; q('lever', f).onclick = slSpin; bets(S.busy);
   }
   async function slSpin() {
-    if (S.busy || !betOk()) return; S.busy = true; const lever = q('lever', q('felt')); lever.classList.add('pull'); setTimeout(() => lever.classList.remove('pull'), 380);
+    if (S.busy || !betOk()) return; S.busy = true; try { S.t3d?.table?.pullLever?.(); } catch {} const lever = q('lever', q('felt')); lever.classList.add('pull'); setTimeout(() => lever.classList.remove('pull'), 380);
     q('felt').querySelectorAll('button').forEach(b => { b.disabled = true; }); bets(true);
     result('REELS SPINNING…'); const bet = S.bet.slots; hold(bet); const res = await call('slots', { bet, choice: null });
     if (!res.ok || !res.reels) { release(); S.busy = false; slView(); return; }

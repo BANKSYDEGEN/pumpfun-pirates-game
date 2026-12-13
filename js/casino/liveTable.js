@@ -43,7 +43,7 @@ export function openLiveTable(opts) { (inst ||= createLiveTable(opts)).open(opts
 function createLiveTable() {
   let waitT = 0; let o = {}, open = false, chip = 100, hover = null, view = null, hud = false, sendT = 0, sending = false, raf = 0, lastResultRound = -1, msgT = 0;
   const placed = L.S.placed, pending = L.S.pending;   // round -> Map(spot -> amount) (mine, confirmed) / this batch not sent yet; shared with the 3D table
-  const st = document.createElement('style'); st.textContent = CSS + ".lr-ov.wait3d{background:none!important;pointer-events:none}.lr-ov.wait3d .lr-p{display:none!important}.lr-ov.wait3d::after{content:'SETTING UP THE TABLE…';position:fixed;left:50%;bottom:18%;transform:translateX(-50%);padding:10px 18px;border-radius:12px;background:rgba(20,8,4,.88);border:1px solid #c9a14a;color:#ffd27a;font:700 14px Georgia,serif;letter-spacing:.08em;white-space:nowrap}"; document.head.appendChild(st);   // [v668] no 2D: a label while the 3D table is set up
+  const st = document.createElement('style'); st.textContent = CSS + ".lr-ov.hud .lr-g{display:none!important}.lr-ov.hud [data-k=game],.lr-ov.hud .lr-top,.lr-ov.hud .lr-ph{background:none!important}.lr-ov.hud .lr-t,.lr-ov.hud .lr-ph,.lr-ov.hud [data-k=game]{text-shadow:0 1px 3px #000,0 0 6px #000}@media (max-aspect-ratio:1/1){.lr-ov.hud .lr-p{padding-top:92px!important}}.lr-pop.hudpop{position:fixed!important;left:92px!important;top:46px!important;right:auto!important;z-index:2147483000!important;pointer-events:none}.lr-ov.wait3d{background:none!important;pointer-events:none}.lr-ov.wait3d .lr-p{display:none!important}.lr-ov.wait3d::after{content:'SETTING UP THE TABLE…';position:fixed;left:50%;bottom:18%;transform:translateX(-50%);padding:10px 18px;border-radius:12px;background:rgba(20,8,4,.88);border:1px solid #c9a14a;color:#ffd27a;font:700 14px Georgia,serif;letter-spacing:.08em;white-space:nowrap}"; document.head.appendChild(st);   // [v668] no 2D: a label while the 3D table is set up
   const ov = document.createElement('div'); ov.className = 'lr-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Live roulette');
   ov.innerHTML = '<div class="lr-p"><div class="lr-top"><div class="lr-t">LIVE ROULETTE</div><div class="lr-g" data-k="gold"></div><button class="lr-x" data-k="x" aria-label="Close">✕</button></div>'
     + '<div class="lr-ph" data-k="ph"><span data-k="pht">Connecting to the table…</span><i data-k="bar"></i></div>'
@@ -68,8 +68,8 @@ function createLiveTable() {
   let flight = 0, shownPrev = null;
   const gold = () => Math.max(0, Math.floor(Number(o.getGold?.()) || 0) - layoutTotal([...pending]) - flight);
   let popEl = null;
-  const pop = (txt, good) => { if (!popEl) { popEl = document.createElement('div'); popEl.className = 'lr-pop'; q('gold').appendChild(popEl); }
-    popEl.textContent = txt; popEl.className = 'lr-pop ' + (good ? 'up' : 'dn'); void popEl.offsetWidth; popEl.classList.add('go'); clearTimeout(popEl._t); popEl._t = setTimeout(() => popEl.classList.remove('go'), 1900); };
+  const pop = (txt, good) => { if (!popEl) { popEl = document.createElement('div'); popEl.className = 'lr-pop'; document.body.appendChild(popEl); }   // [v669] next to the top-left HUD Booty
+    popEl.textContent = txt; popEl.className = 'lr-pop hudpop ' + (good ? 'up' : 'dn'); void popEl.offsetWidth; popEl.classList.add('go'); clearTimeout(popEl._t); popEl._t = setTimeout(() => popEl.classList.remove('go'), 1900); };
   function paintChips() { q('chips').querySelectorAll('.lr-chip').forEach(b => b.classList.toggle('on', +b.dataset.v === chip)); }
 
   // ---- felt ----
@@ -134,7 +134,7 @@ function createLiveTable() {
       for (const [sp, a] of bets) { let left = a;
         while (left > 0) { const room = BATCH_MAX - sum; if (room <= 0) { rest.push([sp, left]); left = 0; } else if (left <= room) { keep.push([sp, left]); sum += left; left = 0; } else { keep.push([sp, room]); sum = BATCH_MAX; left -= room; } } }
       bets = keep; for (const [sp, a] of rest) pending.set(sp, (pending.get(sp) || 0) + a); }
-    const amt = layoutTotal(bets); flight += amt; L.touch();
+    const amt = layoutTotal(bets); flight += amt; L.S.flightBets = new Map([...(L.S.flightBets || []), ...bets]); L.touch();   // [v669] chips on their way to the server stay on the felt
     try {
       await flushSave(o.pvp);
       const r = await L.call('casino_table_bet', { round: c.round, bets, name: o.name?.() || '' });
@@ -143,7 +143,7 @@ function createLiveTable() {
         try { dispatchEvent(new CustomEvent('pfp-casino-wager', { detail: { game: 'roulette', bet: r.bet, mode: 'live' } })); } catch {}
         L.refresh(true); }
       else { say(r?.error ? String(r.error) : 'The dealer could not take that bet'); if (typeof r?.gold === 'number') o.setGold?.(r.gold, { fromServer: true, rev: r.rev ?? null, owner: !!r.owner }); }
-    } finally { flight = Math.max(0, flight - amt); sending = false; L.touch(); draw(); if (pending.size) schedule(); }
+    } finally { flight = Math.max(0, flight - amt); L.S.flightBets = null; sending = false; L.touch(); draw(); if (pending.size) schedule(); }
   }
 
   // ---- per frame: phase bar, wheel, results ----

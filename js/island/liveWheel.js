@@ -113,6 +113,7 @@ export function addLiveWheel(K, parent, opts) {   // [v659] opts.jobs = true: re
       const mine = new Map(); for (const b of bets) { if (b.me) for (const [s, a] of b.bets || []) mine.set(s, (mine.get(s) || 0) + a); }
       for (const [s, a] of (S0.placed.get(c.round) || [])) mine.set(s, Math.max(mine.get(s) || 0, a));
       for (const [s, a] of S0.pending) mine.set(s, (mine.get(s) || 0) + a);
+      if (S0.flightBets && FC.round === clock(L.serverNow()).round) for (const [s, a] of S0.flightBets) mine.set(s, Math.max(mine.get(s) || 0, (S0.placed.get(c.round)?.get(s) || 0) + a));   // [v669] sent, not answered yet
       for (const b of bets) { if (b.me) continue; for (const [s, a] of b.bets || []) put(s, 'k' + b.k, PLAYER_COLORS[b.k % PLAYER_COLORS.length], a); }
       for (const [s, a] of mine) put(s, 'me', MINE_COLOR, a);
       const myD = S0.denoms.get(c.round) || new Map();
