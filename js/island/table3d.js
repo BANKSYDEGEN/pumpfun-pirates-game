@@ -336,8 +336,10 @@ export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
   const prev = W.camHook || null; let alive = true;
   const goal = () => {
     const G = T.group; G.updateWorldMatrix(true, false); const H = innerHeight || 800, asp = (innerWidth || 400) / H, tn = Math.tan(THREE.MathUtils.degToRad(cam.fov || 50) / 2);
-    const portrait = asp < 1, f = portrait ? Math.max(0.4, 1 - (T.game === 'slots' ? 0.12 : insetBottom)) : 1, span = (T.span || 3) * (portrait && T.game === 'slots' ? 0.8 : 1);   // [v669] phone: the reels and the lever centred, not pushed off the top
-    G.localToWorld(tgt.set(T.focus[0], T.focus[1], T.focus[2])); ez.set(0, 0, 1).transformDirection(G.matrixWorld);
+    let portrait = asp < 1, f = portrait ? Math.max(0.4, 1 - (T.game === 'slots' ? 0.12 : insetBottom)) : 1, span = (T.span || 3) * (portrait && T.game === 'slots' ? 0.8 : 1);   // [v669] phone: the reels and the lever centred, not pushed off the top
+    let pfx = 0; if (portrait) { const a0 = THREE.MathUtils.degToRad(T.game === 'slots' ? 12 : 58), fit = (w, h) => 1.08 * Math.max(w, h * asp / (Math.sin(a0) + 0.9 * asp * Math.cos(a0)));   // [v670] BANKSY pt2969u: phone portrait shows the WHOLE table: fit its bounds to the screen width and height from the FOV
+      if (T.game === 'blackjack') span = fit(2.35, 1.7); else if (T.game === 'dice') span = fit(2.5, 1.8); else { span = fit(1.25, 1.3); pfx = 0.04; f = 0.8; } }
+    G.localToWorld(tgt.set(T.focus[0] + pfx, T.focus[1], T.focus[2])); ez.set(0, 0, 1).transformDirection(G.matrixWorld);
     const a = THREE.MathUtils.degToRad(T.game === 'slots' ? 12 : 58), d = Math.max(1.2, (span / 2) / (tn * Math.min(asp, 1.6)) * (portrait ? 1 : 0.8));
     pos.copy(tgt).addScaledVector(ez, d * Math.cos(a)); pos.y += d * Math.sin(a);
     if (portrait) { const shift = (1 - f) * d * tn; tgt.y -= shift * Math.cos(a); tgt.addScaledVector(ez, shift * Math.sin(a)); pos.y -= shift * Math.cos(a); pos.addScaledVector(ez, shift * Math.sin(a)); }
