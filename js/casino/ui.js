@@ -477,11 +477,13 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     q('foot').textContent = RULES[game] + ' · Multipliers include your stake; fractional Booty rounded down. In-game Booty only.';
     err(''); VIEWS[game](); paintGold();
   }
+  // [v667] resolves when the lazy 3D tables exist (or after 8 s / on a failure: the flat panel is the fallback)
+  const tablesReady = () => Promise.race([Promise.resolve().then(() => globalThis.__ensureCasinoTablesAsync?.()).catch(() => false), new Promise(r => setTimeout(r, 8000))]);
   function open(game = 'blackjack') {
     if (game === 'liveroulette') {   // [Emerly] LIVE ROULETTE: the 3D table at the hall (tableView) or the pop-up; Esc / the HUD X close it
       if (S.live) return; S.open = true; S.game = 'liveroulette'; previousFocus = document.activeElement; try { document.exitPointerLock?.(); } catch {}
       const tv = tableView ? { ...tableView, tableId: lastCasinoStation() } : null;   // [Emerly casino3d] the roulette table E was pressed at (all share the round)
-      import('./liveTable.js').then(m => { if (!S.open) return; S.live = m.openLiveTable({ pvp: typeof pvp() === 'object' && pvp() ? pvp : null, getGold: () => client.gold(), setGold, sfx: (k) => { try { sfx?.(k); } catch {} }, name: () => { try { return pvp()?.name || ''; } catch { return ''; } },
+      tablesReady().then(() => import('./liveTable.js')).then(m => { if (!S.open) return; S.live = m.openLiveTable({ pvp: typeof pvp() === 'object' && pvp() ? pvp : null, getGold: () => client.gold(), setGold, sfx: (k) => { try { sfx?.(k); } catch {} }, name: () => { try { return pvp()?.name || ''; } catch { return ''; } },
         tableView: tv, onClose: () => { S.live = null; if (S.open && S.game === 'liveroulette') close(); }, openClassic: () => { S.live = null; S.open = false; open('roulette'); } }); })
         .catch(e => { console.warn('[casino] live roulette', e); S.live = null; S.open = false; open('roulette'); });
       return; }
@@ -494,7 +496,8 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   // result plays on the 3D table (js/island/table3d.js). A tap on the table = the main button (DEAL / ROLL / SPIN). No table = the pop-up.
   function enter3d(game) {
     const id = lastCasinoStation(); if (!tableView || !id || S.t3d || !/^casino_(blackjack|dice|slots)/.test(id)) return;
-    import('../island/table3d.js').then(m => { if (!S.open || S.game !== game || S.t3d) return; S.t3dMod = m; const T = m.getTable3d(id); if (!T || T.game !== game) return;
+    // [v667] wait for the (lazy) 3D tables: pressing E right after walking in used to find none and stay on the flat panel
+    tablesReady().then(() => import('../island/table3d.js')).then(m => { if (!S.open || S.game !== game || S.t3d) return; S.t3dMod = m; const T = m.getTable3d(id); if (!T || T.game !== game) { console.warn('[casino] 3D table not available, using the flat panel:', id, T ? 'wrong game ' + T.game : 'not built'); return; }
       S.t3d = m.enterTable3dView({ id, tableView, insetBottom: 0.5, onTap: () => { const b = q('felt').querySelector('.cas-btn:not(:disabled):not([hidden])'); b?.click(); } });
       if (S.t3d) ov.classList.add('t3d'); }).catch(e => console.warn('[casino] 3d table', e));
   }
