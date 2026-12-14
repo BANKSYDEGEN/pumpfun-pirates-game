@@ -121,7 +121,7 @@ function createLiveTable() {
     // [v658] no table limits: only the player's Booty balance limits a bet
     if (amt > gold()) { if (!quiet) say('Not enough Booty'); return false; }
     if (layoutTotal([...pending]) + amt > BATCH_MAX) { flush(); }   // [v660] the server (v103) takes up to the 10M Booty cap per request: send this batch, the rest follows
-    pending.set(s, (pending.get(s) || 0) + amt); { const dl = L.S.pendingD.get(s) || []; dl.push(...(LIVE_CHIPS.includes(amt) ? [amt] : denomSplit(amt))); L.S.pendingD.set(s, dl); } L.touch();   // [v655] o.sfx?.('card'); return true;
+    pending.set(s, (pending.get(s) || 0) + amt); { const dl = L.S.pendingD.get(s) || []; dl.push(...(LIVE_CHIPS.includes(amt) ? [amt] : denomSplit(amt))); L.S.pendingD.set(s, dl); } L.touch(); return true;   // [v673] BANKSY: 'return true' was commented out, so schedule() never ran and bets were only sent when betting closed -> server 'No more bets', nothing debited, stake 'came back'
   }
   function schedule() { clearTimeout(sendT); const c = clock(L.serverNow()); sendT = setTimeout(flush, c.left < 3500 ? 50 : 800); }
   async function flush() {

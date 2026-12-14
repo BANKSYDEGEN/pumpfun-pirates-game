@@ -332,7 +332,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     el.querySelectorAll('button').forEach(x => { x.disabled = disabled || gold() < MIN_BET || (+x.dataset.c > gold()); x.onclick = () => {
       if (S.busy || (S.game === 'blackjack' && S.bj)) return;
       const g = Math.max(MIN_BET, gold()), cap = Math.min(MAX_BET, g); let v = S.bet[S.game];
-      if (x.dataset.c) v = +x.dataset.c; else if (x.dataset.a === 'minus') v -= 10; else if (x.dataset.a === 'plus') v += 10; else if (x.dataset.a === 'half') v = Math.floor(v / 2); else if (x.dataset.a === 'dbl') v = v * 2; else v = cap;
+      if (x.dataset.c) v = v === +x.dataset.c ? v + (+x.dataset.c) : +x.dataset.c; /* [v673] tapping the same chip again adds it, so bets above 25K are possible */ else if (x.dataset.a === 'minus') v -= 10; else if (x.dataset.a === 'plus') v += 10; else if (x.dataset.a === 'half') v = Math.floor(v / 2); else if (x.dataset.a === 'dbl') v = v * 2; else v = cap;
       S.bet[S.game] = Math.max(MIN_BET, Math.min(cap, v)); play('click'); bets(); }; });
     ticket();
   }
