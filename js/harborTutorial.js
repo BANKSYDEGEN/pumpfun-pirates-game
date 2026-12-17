@@ -58,6 +58,15 @@ function activeDevice() {
   return harborTutDevice(null, isTouch());
 }
 function steps() { return harborTutSteps(activeDevice()); }
+// [mobilecrash] phones: the cutscene flew the camera through the whole town (shops, HQ, casino, colosseum, cabins, docks), building every
+// area + the 3D casino tables + the shop crowds on the way and keeping them (headless iPhone: JS heap 399 -> 563 MB, GL buffers 78 -> 187 MB,
+// textures 149 -> 271 MB) = iOS Safari killed the tab. On touch / LOW the town steps stay at the ship (map pin marks the place). ?tutlite=0|1 forces.
+function liteTut() {
+  const q = typeof location !== 'undefined' ? /[?&]tutlite=([01])(?:&|$)/.exec(location.search) : null;
+  if (q) return q[1] === '1';
+  return !!globalThis.PFP_PVE_LOW || isTouch();
+}
+const LITE_TOWN = new Set(['fish', 'market', 'pumpfun', 'casino', 'antiques', 'squads', 'coliseum', 'cabins', 'fishing', 'treasure', 'canoe']);
 
 function build() {
   if ($('harbor-tut')) return;
@@ -276,6 +285,7 @@ async function prepareStep(id) {
   await ensureHull(inHullShot);
   if (inHullShot) return hullLook(id === 'hull_clothes' ? 'clothes' : 'crew') || exteriorHullLook();
   if (id === 'controls') return berthLook();
+  if (LITE_TOWN.has(id) && liteTut()) { pinFor(id); return id === 'canoe' ? canoeLook() : berthLook(); }
   if (id === 'inventory') { showInvHint(); return inventoryLook() || berthLook(); }
   if (id === 'fish' || id === 'antiques' || id === 'market') {
     pinFor(id);
@@ -531,7 +541,7 @@ function next() {
 
 export function closeHarborTutorial({ seen = false } = {}) {
   if (!open && !$('harbor-tut')?.classList.contains('on')) { restore(); return; }
-  open = false; phase = 'fly'; t = 0;
+  open = false; phase = 'fly'; t = 0; globalThis.__pfpTutOpen = false;
   $('harbor-tut')?.classList.remove('on');
   document.documentElement.classList.remove('pfp-harbor-tut');
   removeLock();
@@ -569,7 +579,7 @@ export function showHarborTutorial() {
   if (!ctx) return;
   try { $('pause')?.classList.add('hidden'); if (ctx.game?.state === 'paused') ctx.game.state = 'playing'; } catch {}
   build(); snapshot();
-  open = true; step = 0;
+  open = true; step = 0; globalThis.__pfpTutOpen = true;   // [mobilecrash] casinoLazy: the cutscene camera never builds the 3D casino tables
   document.documentElement.classList.add('pfp-harbor-tut');
   $('harbor-tut').classList.add('on');
   try { if (ctx.controls) ctx.controls.enabled = false; } catch {}

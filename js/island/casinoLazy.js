@@ -46,6 +46,7 @@ export function lazyCasinoTables(K, hall) {
   let last = 0;
   hook.onBeforeRender = (r, sc, cam) => {
     const now = performance.now(); if (now - last < 250) return; last = now;
+    if (globalThis.__pfpTutOpen && !viewing()) return;   // [mobilecrash] the harbor tutorial camera passing the hall is not the player walking in
     // [v668] the zone test also uses the hall's real world box: casinoZone() said "outside" while standing at the tables, so 20 s after a table
     // was opened every live table was hidden (the plain kit felt showed, the chips vanished and the wheel stopped being drawn).
     if (!S.box) { try { S.box = new THREE.Box3().setFromObject(hall); } catch { S.box = null; } }
