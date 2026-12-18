@@ -1,6 +1,6 @@
 import { batchShopFront } from '../island/moneyMakers/staticBatch.js';
 import { ageLabel, rowFlash } from './liveui.js';
-import { boardCanvas, boardTexture } from './boardtexture.js';
+import { boardCanvas, boardTexture, boardMaterial, BOARD_TINT } from './boardtexture.js';
 import { MAIN_ROW_Y0, MAIN_ROW_H, boardRows } from './boardgrid.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -18,7 +18,7 @@ export function buildParts(parts, low=false) {
  return group;
 }
 const plaqueMaterials=new WeakMap();
-function plaque(group,url,w,h,x,y,z,yaw=0){let assets=plaqueMaterials.get(group);if(!assets){assets=new Map();plaqueMaterials.set(group,assets);}let material=assets.get(url);if(!material){const tex=new THREE.TextureLoader().load(url);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;tex.minFilter=THREE.LinearMipmapLinearFilter;material=new THREE.MeshBasicMaterial({map:tex,toneMapped:false});assets.set(url,material);}const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),material);m.position.set(x,y,z);m.rotation.y=yaw;group.add(m);return m;}
+function plaque(group,url,w,h,x,y,z,yaw=0){let assets=plaqueMaterials.get(group);if(!assets){assets=new Map();plaqueMaterials.set(group,assets);}let material=assets.get(url);if(!material){const tex=new THREE.TextureLoader().load(url);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;tex.minFilter=THREE.LinearMipmapLinearFilter;material=new THREE.MeshBasicMaterial({map:tex,color:BOARD_TINT,toneMapped:false});assets.set(url,material); /* [hq-glare] plaques (squad / daily ranks / app signs) */}const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),material);m.position.set(x,y,z);m.rotation.y=yaw;group.add(m);return m;}
 export function buildHQ(low=false,{deferPanels=false}={}){const group=new THREE.Group();group.name='pumpfun_hq_detail';
  // [hqsigns] BANKSY: drop the carved PUMPFUN PIRATES name plates; app plaques use the original referral_sign.webp face at ~60% size in the recesses
  const panels=panelSlots(group,low,deferPanels);
@@ -26,7 +26,7 @@ export function buildHQ(low=false,{deferPanels=false}={}){const group=new THREE.
  const referral=plaque(group,'assets/pumpfun/referral_sign.webp',APP_SIGN.w,APP_SIGN.h,F.lx,HQ.floor+F.yOff,F.lz,F.yaw);referral.userData.referral=true;
  const referral2=plaque(group,'assets/pumpfun/referral_sign.webp',APP_SIGN.w,APP_SIGN.h,HQ.lx1+Hll.lxOff,HQ.floor+Hll.yOff,HQ.hillDoor.lz+Hll.lzOff,Hll.yaw);referral2.userData.referral=true;
  const cv=boardCanvas(1536,384,low);const tex=boardTexture(cv,low);
- const board=new THREE.Mesh(new THREE.PlaneGeometry(HQ.board.w,HQ.board.h),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}));board.position.set(HQ.board.lx,HQ.board.y,HQ.board.lz+.08);group.add(board);
+ const board=new THREE.Mesh(new THREE.PlaneGeometry(HQ.board.w,HQ.board.h),boardMaterial(tex));board.position.set(HQ.board.lx,HQ.board.y,HQ.board.lz+.08);group.add(board);
  const squadBoards = HQ_SQUAD_BOARDS.map(P=>{const m=plaque(group,'assets/pumpfun/'+P.file+'.webp',P.w,P.h,P.lx+.14,HQ.floor+HQ_BOARD_BAND.y,P.lz,Math.PI/2);m.userData.pumpAction=P.kind;return m;});
  const extra=[];for(const f of [cloth,flags,rugs,hallFloor])try{f(group,low,extra);}catch(e){console.warn('[pumpfun] hall dressing skipped',e.message);}
  try{damask(group,low);}catch(e){console.warn('[pumpfun] damask skipped',e.message);}

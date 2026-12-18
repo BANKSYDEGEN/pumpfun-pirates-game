@@ -1,6 +1,6 @@
 import { liveTag, rowFlash } from './liveui.js';
 import { BOARD_ROWS, WALL_ROW_Y0, WALL_ROW_H, wallGrid, wallRow } from './boardgrid.js';
-import { boardCanvas, boardTexture } from './boardtexture.js';
+import { boardCanvas, boardTexture, boardMaterial } from './boardtexture.js';
 // DEX JUST PAID wall panel (BANKSY 2026-11-07 "Also show dex just paid board"). Uses Post's HQ wall slot by swapping its material only:
 // geometry, lighting and decor stay Post's. One canvas texture, built lazily with the hall; no lights; redraw on data change / once a minute.
 // Look: shared pirate board kit (boardkit.js, BANKSY t2275u "Work on board ui").
@@ -12,7 +12,7 @@ export function attachDexPanel(hq,low=false,compact=false){
  const mesh=(hq.panels||[]).find(m=>m.userData.panelSlot===DEX_PANEL_SLOT);if(!mesh)return null;
  const cv=boardCanvas(640,512,low,compact);
  const tex=boardTexture(cv,low);
- const ph=mesh.userData.placeholderMat;mesh.material=new THREE.MeshBasicMaterial({map:tex,toneMapped:false});if(ph){ph.map?.dispose?.();ph.dispose?.();mesh.userData.placeholderMat=null;}mesh.userData.dexPaid=true;
+ const ph=mesh.userData.placeholderMat;mesh.material=boardMaterial(tex); /* [hq-glare] */ if(ph){ph.map?.dispose?.();ph.dispose?.();mesh.userData.placeholderMat=null;}mesh.userData.dexPaid=true;
  return {mesh,cv,tex};
 }
 export function drawDexPanel(cv,state,now=Date.now(),compact=false){const g=cv.getContext('2d'),W=640,H=512;g.save();g.setTransform(cv.width/W,0,0,cv.height/H,0,0);

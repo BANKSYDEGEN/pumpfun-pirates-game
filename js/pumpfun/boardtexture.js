@@ -12,3 +12,8 @@ export function boardTexture(cv, low = false) {
  tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
  tex.generateMipmaps = true; return tex;
 }
+// [hq-glare] BANKSY t3076u "Glare in pumpfun building is rough": the board screens were unlit full-bright (white text / logo borders /
+// bonding-bar highlights at linear 1.0, over the PC bloom threshold 0.90 Ultra / 0.95 High), so they glowed and smeared.
+// A neutral tint of 0xe6e6e6 (linear 0.79) caps pure white at ~0.79 linear: still bright and crisp, no bloom. Same on phones (slightly softer white).
+export const BOARD_TINT = 0xe6e6e6;
+export function boardMaterial(tex) { return new THREE.MeshBasicMaterial({ map: tex, color: BOARD_TINT, toneMapped: false }); }
