@@ -177,7 +177,7 @@ export function buildPetDress(low=false){const g=new THREE.Group();g.name='pet_s
 export function drawHQBoard(cv,state,now=Date.now()){const g=cv.getContext('2d'),W=1536,H=384;g.save();g.setTransform(cv.width/W,0,0,cv.height/H,0,0);
  frame(g,W,H,{trim:10});
  {const x0=18,x1=W-18,top=14,h=38;g.save();g.shadowColor='rgba(255,190,40,0.55)';g.shadowBlur=14;const rg=g.createLinearGradient(0,top,0,top+h);rg.addColorStop(0,'#ffe680');rg.addColorStop(.45,'#ffc42e');rg.addColorStop(1,'#f09a0c');g.fillStyle=rg;rr(g,x0,top,x1-x0,h,7);g.fill();g.restore();
-  g.strokeStyle='#3a2200';g.lineWidth=2.5;rr(g,x0,top,x1-x0,h,7);g.stroke();const cs=6;g.save();rr(g,x0,top,x1-x0,h,7);g.clip();for(const ex of [x0,x1-cs*2])for(let r=0;r<7;r++)for(let c=0;c<2;c++){g.fillStyle=(r+c)%2?'#0a0a0a':'#ffffff';g.fillRect(ex+c*cs,top+r*cs,cs,cs);}g.restore();
+  g.strokeStyle='#3a2200';g.lineWidth=2.5;rr(g,x0,top,x1-x0,h,7);g.stroke();const cs=0; // [hq-sportsbook] BANKSY t3074u: no checkered strips on the header
   icon(g,'market',x0+cs*2+30,top+h/2,15);g.font='36px '+FONT;g.textAlign='left';g.textBaseline='middle';g.fillStyle='#140b00';g.fillText('PUMPFUN PIRATES · MARKET WATCH',x0+cs*2+54,top+h/2+2);
   liveBadge(g,x1-cs*2-12,top+h/2,26);}
  WATCH_TOKENS.map(t=>t.sym).forEach((sym,i)=>{const p=state.prices[sym],t=WATCH_TOKENS.find(t=>t.sym===sym),x=22+i*(1492/WATCH_TOKENS.length),w=1492/WATCH_TOKENS.length-14;

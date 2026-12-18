@@ -61,10 +61,7 @@ export function banner(g, W, title, kind, { y = 50, h = 62, size = 54, sub = '',
   g.fillStyle = rg; rr(g, x0, top, x1 - x0, h, 8); g.fill(); g.restore();
   g.strokeStyle = '#3a2200'; g.lineWidth = 3; rr(g, x0, top, x1 - x0, h, 8); g.stroke();
   g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(x0 + 8, top + 4, x1 - x0 - 16, Math.max(2, h * .06));
-  // racing checks at both ends of the strip
-  const cs = Math.max(5, h * .14); g.save(); rr(g, x0, top, x1 - x0, h, 8); g.clip();
-  for (const ex of [x0, x1 - cs * 2]) for (let r = 0; r < Math.ceil(h / cs); r++) for (let c = 0; c < 2; c++) { g.fillStyle = (r + c) % 2 ? '#0a0a0a' : '#ffffff'; g.fillRect(ex + c * cs, top + r * cs, cs, cs); }
-  g.restore();
+  const cs = 0; // [hq-sportsbook] BANKSY t3074u: checkered racing-flag strips removed; clean gold header all the way across
   const ir = h * .36, gap = 12, left = x0 + cs * 2 + 10, right = x1 - cs * 2 - 10;
   const lbw = live ? liveBadgeWidth(g, h * .5) + 12 : 0, max = right - lbw - left - 2 * ir - gap;
   let sz = size; g.font = sz + 'px ' + FONT; while (sz > 18 && g.measureText(title).width > max) { sz -= 2; g.font = sz + 'px ' + FONT; }
