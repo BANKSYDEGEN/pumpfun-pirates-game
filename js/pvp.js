@@ -812,14 +812,35 @@ export function createPvp(K) {
   function farCrew(e) { const c = K.camera; if (!SHIP_LOD || !c || !e.mesh) return; const far = e.mesh.position.distanceToSquared(c.position) > FAR_R2;
     if (far === e._far && e._farMesh === e.mesh) return; e._far = far; e._farMesh = e.mesh;
     const lod = crewLodOf(e.mesh.userData.body); if (lod) lod.visible = !far; const cap = e.mesh.userData.captainMesh; if (cap) cap.visible = !far; }
+  // [dock-lag] BANKSY t3070u "lag when other players are loading in and out": gear + captain figure are attached BEFORE compileAsync (they were
+  // attached after it started traversing, so their shader variants still compiled on the first drawn frame), and a skin / upgrade rebuild keeps the
+  // OLD ship on screen until the new one is compiled, then swaps in one frame and frees the old one after (was: old ship removed + disposed at once,
+  // new one hidden until compiled = a blank gap + a dispose stall on the rebuild frame).
+  const later = (fn) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(() => { try { fn(); } catch {} }, { timeout: 1500 }); else setTimeout(() => { try { fn(); } catch {} }, 250); };
   function buildRemoteMesh(p, lv, sk) {
     const mesh = compilePreview(lv, shipOptsFor(sk)); scene.add(mesh);
-    if (SHIP_WARM && K.warmShip) { mesh.visible = false; K.warmShip(mesh).then(() => { mesh.visible = true; }); }
     applyShipGear(mesh, p.captain?.gear); // [Raul shop items 2]
     if (p.captain) attachCaptain(mesh, p.captain); // [Timothy v2] remote player's captain JSON (pfp_captain_v1) when the netcode sends it
-    if (p.ship?.mesh) { mesh.position.copy(p.ship.mesh.position); scene.remove(p.ship.mesh); K.disposeShip(p.ship.mesh); p.ship.mesh = mesh; }
+    const old = p.ship?.mesh || null;
+    if (old) mesh.position.copy(old.position);
+    if (SHIP_WARM && K.warmShip) {
+      mesh.visible = false;
+      K.warmShip(mesh).then(() => {
+        if (!mesh.parent || p.ship?._dropped || (p.ship?.mesh !== mesh && !(old && p.ship?.mesh === old))) { if (mesh.parent && p.ship?.mesh !== mesh) { scene.remove(mesh); later(() => K.disposeShip(mesh)); } return; } // dropped / rebuilt again meanwhile
+        mesh.visible = true;
+        if (old && p.ship?.mesh === old) { p.ship.mesh = mesh; scene.remove(old); later(() => K.disposeShip(old)); }
+      });
+      if (old) return old; // keep the old ship until the new one is ready
+    } else if (old) { scene.remove(old); K.disposeShip(old); p.ship.mesh = mesh; }
     return mesh;
   }
+  // [dock-lag] deferred remote ship builds (one per frame)
+  let remoteBuildFrame = -1; const pendingShips = new Set(); let shipsScheduled = false;
+  let frameCtr = 0; const frameNo = () => frameCtr;
+  const countFrame = () => { frameCtr++; requestAnimationFrame(countFrame); }; if (typeof requestAnimationFrame === 'function') requestAnimationFrame(countFrame);
+  function scheduleShips() { if (shipsScheduled) return; shipsScheduled = true; requestAnimationFrame(() => { shipsScheduled = false; const q = [...pendingShips]; pendingShips.clear();
+    for (const p of q) { const m = p.pend; p.pend = null; if (m && peers.get(p.id) === p && !p.ship) { try { onState(m); } catch (e) { console.warn('[pvp] deferred ship', e); } } }
+    if (pendingShips.size) scheduleShips(); }); }
   function lvFrom(arr) { const lv = {}; UPGRADES.forEach((u, i) => lv[u.id] = clamp(Math.floor(arr?.[i] || 0), 0, u.tiers.length)); return lv; }
   const nameKey = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
   function isOwnOtherSession(m) { const mine = nameKey(name); if (!mine || mine === 'PIRATE' || typeof m?.n !== 'string') return false; return nameKey(m.n) === mine; }
@@ -860,6 +881,10 @@ export function createPvp(K) {
       p.captain = { v: 1, remote: true, gear: gg, skin: sk, look: {} };
       if (p.ship?.mesh) applyShipGear(p.ship.mesh, p.captain?.gear); // [Raul shop items 2]
       if (p.ship?.mesh && (gNew || p.key === key)) { if (p.captain) attachCaptain(p.ship.mesh, p.captain); else detachCaptain(p.ship.mesh); } }   // a new skin rebuilds the ship below (it re-attaches)
+    // [dock-lag] several other pirates arriving together (join / room snapshot): build at most ONE new remote ship per frame, the rest next frames
+    if (!p.ship && p.pend) { p.pend = m; return; }
+    if (!p.ship && remoteBuildFrame === frameNo()) { p.pend = m; pendingShips.add(p); scheduleShips(); return; }
+    if (!p.ship) remoteBuildFrame = frameNo();
     if (!p.ship) {
       const obj = { mesh: null, x, z, yaw: p.st.y, speed: 0, turn: 0, hp: p.st.h, maxHp: p.st.m, alive: p.st.a, roll: 0, pitch: 0, y: 0, sinking: p.st.a ? 0 : 99, state: 'roam', net: { id: p.id, kind: 'player' }, remote: true, cannons: stats.cannons };
       obj.mesh = buildRemoteMesh(p, lv, sk); obj.mesh.position.set(x, 0, z); p.ship = obj; p.key = key; makeBar(obj, p.name); enemies.push(obj);
@@ -918,6 +943,7 @@ export function createPvp(K) {
     const L = s.mesh.userData.hitLen || s.mesh.userData.len, LZ = Math.max(L, s.mesh.userData.len * 0.92); s.shield.visible = true; s.shield.position.set(s.x, s.y + 3, s.z); s.shield.scale.set(L * 0.42, L * 0.32, LZ * 0.62); s.shield.rotation.y = s.yaw;
   }
   function dropShip(obj) {
+    obj._dropped = true; // [dock-lag] a pending compileAsync swap must not bring a newer mesh back
     const i = enemies.indexOf(obj); if (i >= 0) enemies.splice(i, 1);
     if (obj.mesh) { scene.remove(obj.mesh); K.disposeShip(obj.mesh); }
     obj.bar?.remove(); if (obj.shield) scene.remove(obj.shield); if (obj.ring) scene.remove(obj.ring);

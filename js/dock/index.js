@@ -529,6 +529,9 @@ export async function createDock(ctx) {
   }
   function goAshore() {
     if (docking.mode !== 'docked') return; const b = docking.berth;
+    // [dock-lag] GO ASHORE pressed before this berth's ashore warm ran (the moor check polls every 500 ms): warm now, at the press,
+    // so the compiles / uploads land before the fade cuts to the on-foot view instead of on the first on-foot frame.
+    try { if (FOOT_WARM && b?.ashore && !warmedBerths.has(b.id) && !onFoot) { prerenderView(ashorePose(b), b); warmedBerths.add(b.id); } } catch {}
     fadeTo(() => { onFoot = true; controls.enabled = false; document.documentElement.classList.add('pfp-onfoot');
       walker.enter(b.ashore.x, b.ashore.z, b.out ? Math.atan2(-b.out.x, -b.out.z) : b.yaw + Math.PI); // face inland
       crewF?.enter(); petF?.enter(walker.w);
@@ -981,8 +984,26 @@ export async function createDock(ctx) {
   const FOOT_WARM=!/[?&]footwarm=0(?:&|$)/.test(location.search), warmedBerths=new Set(), vp0=new THREE.Vector4(), sc0=new THREE.Vector4(), wcam=camera.clone();
   function ashorePose(b){const x=b.ashore.x,z=b.ashore.z,yaw=b.out?Math.atan2(-b.out.x,-b.out.z):b.yaw+Math.PI,y=world.ground(x,z),d=walker.w.dist||6,pt=0.28,cp=Math.cos(pt);
     wcam.copy(camera);wcam.position.set(x-Math.sin(yaw)*d*cp,y+1.7+Math.sin(pt)*d,z-Math.cos(yaw)*d*cp);wcam.lookAt(x,y+1.5,z);wcam.updateMatrixWorld(true);return wcam;}
-  function prerenderView(cam){
+  // [dock-lag] BANKSY "lag when getting off the ship": the v662 prerender never drew YOUR walking pirate, the shore crew or your pet (all hidden until
+  // walker.enter), so stepping ashore still compiled their skinned / gear shader variants on the first on-foot frame. Show them at the
+  // step-ashore spot for this one 1x1 draw (gear dressed as enter() will dress it), then put visibility + transforms back exactly.
+  function warmFootFigures(b){
+    const saved=[];
+    if(!b?.ashore)return saved;
+    const x=b.ashore.x,z=b.ashore.z,yaw=b.out?Math.atan2(-b.out.x,-b.out.z):b.yaw+Math.PI,y=world.ground(x,z),bx=-Math.sin(yaw),bz=-Math.cos(yaw);
+    const keep=(o)=>{if(!o)return;saved.push([o,o.visible,o.position.clone(),o.quaternion.clone(),o.scale.clone()]);};
+    try{
+      keep(pirate.object);pirate.object.visible=true;pirate.object.position.set(x,y,z);
+      (crewF?.list||[]).forEach((c,i)=>{const o=c.p?.object;if(!o)return;keep(o);o.visible=true;o.position.set(x+bx*(1.2+i*0.9),y,z+bz*(1.2+i*0.9));});
+      for(const f of [petF,pillyF]){const o=f?.mesh;if(!o)continue;keep(o);o.visible=true;o.position.set(x+bx*1.2,y,z+bz*1.2);}
+      scene.updateMatrixWorld(true);
+    }catch(e){console.warn('[harbor] ashore figure warm',e?.message);}
+    return saved;}
+  function restoreFootFigures(saved){for(const [o,v,pos,q,sc] of saved){o.visible=v;o.position.copy(pos);o.quaternion.copy(q);o.scale.copy(sc);}if(saved.length)scene.updateMatrixWorld(true);}
+  function prerenderView(cam,b){
     if(renderer.getContext?.().isContextLost?.())return;
+    const figs=warmFootFigures(b);
+    try{for(let i=0;i<6;i++)world.update(cam,game.t,0);}catch{}   // [dock-lag] (a few calls: terrain LOD builds are capped at one new geometry per frame) terrain LOD geos + foliage / grass for the step-ashore camera built now, not on the disembark frame
     const tgt=renderer.getRenderTarget(),st=renderer.getScissorTest(),ac=renderer.autoClear,wv=world.root.visible,tog=[],unc=[],lods=[];renderer.getViewport(vp0);renderer.getScissor(sc0);
     try{if(!wv){world.root.visible=true;harborExtras(true);}   // under the join cover the harbor world is still switched off: on for this one draw only
       // pieces the on-foot frame shows that the ship view keeps hidden (or culled / on a far LOD level): the battle-area rings, the cottage
@@ -991,13 +1012,13 @@ export async function createDock(ctx) {
       scene.traverse(o=>{if(!o.isLOD)return;if(o.autoUpdate){o.autoUpdate=false;lods.push(o);}for(let q=o;q&&q!==scene;q=q.parent)if(!q.visible){q.visible=true;tog.push(q);}for(const l of o.levels){l.object.traverse(q=>{if(!q.visible){q.visible=true;tog.push(q);}if(q.frustumCulled&&(q.isMesh||q.isSprite)){q.frustumCulled=false;unc.push(q);}});}});
       renderer.setRenderTarget(null);renderer.setScissorTest(true);renderer.setScissor(0,0,1,1);renderer.setViewport(0,0,1,1);renderer.autoClear=false;renderer.render(scene,cam);}
     catch(e){console.warn('[harbor] ashore prerender',e?.message);}
-    finally{for(const o of tog)o.visible=false;for(const o of unc)o.frustumCulled=true;for(const o of lods)o.autoUpdate=true;if(!wv){world.root.visible=false;harborExtras(on||viewing);}renderer.autoClear=ac;renderer.setViewport(vp0);renderer.setScissor(sc0);renderer.setScissorTest(st);renderer.setRenderTarget(tgt);
+    finally{restoreFootFigures(figs);for(const o of tog)o.visible=false;for(const o of unc)o.frustumCulled=true;for(const o of lods)o.autoUpdate=true;if(!wv){world.root.visible=false;harborExtras(on||viewing);}renderer.autoClear=ac;renderer.setViewport(vp0);renderer.setScissor(sc0);renderer.setScissorTest(st);renderer.setRenderTarget(tgt);
       try{for(const o of scene.children)if(o.isLOD)o.update(camera);scene.traverse(o=>{if(o.isLOD&&o.autoUpdate)o.update(camera);});}catch{}}
   }
   const pause0=()=>new Promise(r=>setTimeout(r,0)), busy=()=>onFoot||!!shipHull?.inHull||(canoe&&canoe.mode!=='sea');
   async function warmAshore(tag,berths){
     if(!FOOT_WARM||busy())return;const I=renderer.info,t0=performance.now(),rep={tag,berths:0,programsBefore:I.programs?.length||0,geoBefore:I.memory.geometries,texBefore:I.memory.textures,maxMs:0};
-    for(const b of berths){if(!b?.ashore||warmedBerths.has(b.id)||busy())continue;const t=performance.now();prerenderView(ashorePose(b));warmedBerths.add(b.id);rep.berths++;rep.maxMs=Math.max(rep.maxMs,Math.round(performance.now()-t));await pause0();}
+    for(const b of berths){if(!b?.ashore||warmedBerths.has(b.id)||busy())continue;const t=performance.now();prerenderView(ashorePose(b),b);warmedBerths.add(b.id);rep.berths++;rep.maxMs=Math.max(rep.maxMs,Math.round(performance.now()-t));await pause0();}
     Object.assign(rep,{programsAfter:I.programs?.length||0,geoAfter:I.memory.geometries,texAfter:I.memory.textures,ms:Math.round(performance.now()-t0)});
     if(rep.berths){(api.footWarm||(api.footWarm=[])).push(rep);console.info('[lag-fix] ashore warm',JSON.stringify(rep));}
   }

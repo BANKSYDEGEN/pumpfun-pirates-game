@@ -30,6 +30,16 @@ function nameTag(text) {
 }
 export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCamera = null }) {
   const peers = new Map();
+  // [dock-lag] BANKSY t3070u "lag when other players are loading in and out": a pirate going back aboard (or stepping off again) used to
+  // dispose + rebuild their pirate, gear, name tag, shore crew and pet each time. Now they are PARKED (hidden, kept ~20 s) and reused when they
+  // step ashore again: no rebuild, no re-dress, no new canvas name tag. Parked figures are freed one per frame after the grace period.
+  const parked = new Map(), PARK_MS = 20000, spawnQ = [];
+  let footBuildFrame = -1, footFrame = 0; const countF = () => { footFrame++; requestAnimationFrame(countF); }; if (typeof requestAnimationFrame === 'function') requestAnimationFrame(countF);
+  function hidePeer(p) { p.pirate.object.visible = false; if (p.tag) p.tag.visible = false; if (p.canoe) p.canoe.visible = false; try { p.crew?.exit?.(); } catch {} for (const c of p.crew?.list || []) c.p.object.visible = false; try { p.pet?.exit?.(); } catch {} }
+  function park(id) { const p = peers.get(id); if (!p) return; peers.delete(id); hidePeer(p); p.parkedAt = performance.now(); const old = parked.get(id); if (old && old !== p) dropParked(old); parked.set(id, p); }
+  function dropParked(p) { if (p.canoe) { p.canoe.removeFromParent(); p.canoe.traverse(o => o.geometry?.dispose()); } p.pet?.dispose(); p.crew?.dispose(); p.pirate.object.removeFromParent(); p.pirate.dispose(); if (p.tag) p.tag.material.map.dispose(); }
+  const laterDrop = []; let spawning = false, spawnScheduled = false;
+  function scheduleSpawn() { if (spawnScheduled) return; spawnScheduled = true; requestAnimationFrame(() => { spawnScheduled = false; const q = spawnQ.shift(); if (q) { spawning = true; try { onPeerState(q.m); } catch (e) { console.warn('[footnet] deferred spawn', e); } spawning = false; } if (spawnQ.length) scheduleSpawn(); }); }
   const CREW_N = typeof location !== 'undefined' && /[?&](followers|rcrew)=0(&|$)/.test(location.search) ? 0 : low ? 1 : 2, CREW_PEERS = low ? 2 : 3; // [remote-crew] &rcrew=0 = off
   let ftLast = '', ftAt = 0;
   function netState(me, fast = false) { // fields merged into YOUR outgoing room state; the walk pose refreshes at most ~3 Hz (FT_MS), so the
@@ -48,6 +58,11 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
     let p = peers.get(m.i);
     const ft = Array.isArray(m.ft) && m.ft.length === 4 && m.ft.every(Number.isFinite) ? m.ft : null;
     if (ft) {
+      if (!p && parked.has(m.i)) { p = parked.get(m.i); parked.delete(m.i); p.pirate.object.visible = true; if (p.tag) p.tag.visible = true; p.body = null; p.heard = performance.now(); p.x = p.tx = ft[0]; p.z = p.tz = ft[1]; peers.set(m.i, p); if (p.crew && !p.crew.active) { try { p.crew.enter(); } catch {} } }
+      // [dock-lag] a brand-new on-foot pirate (GLB clone + gear + name tag) : at most ONE new spawn per frame; others spawn on the next frames
+      if (!p && spawnQ.some(q => q.i === m.i)) { const q = spawnQ.find(q => q.i === m.i); q.m = m; return moved; }
+      if (!p && footBuildFrame === footFrame && !spawning) { spawnQ.push({ i: m.i, m }); scheduleSpawn(); return moved; }
+      if (!p) footBuildFrame = footFrame;
       if (!p) { if (peers.size >= maxPeers) return moved; const look = { skin: [...m.i].reduce((a, c) => a + c.charCodeAt(0), 0) % 5, hair: m.i.charCodeAt(m.i.length - 1) % 5 };
         const pirate = loadPirate({ look, low, bodyFromGear: true }); /* [v112] their BODY pick rides in 'gr' */ scene.add(pirate.object); p = { id: m.i, pirate, gw: null, tag: null, x: ft[0], z: ft[1], yaw: ft[2] / 100, tx: ft[0], tz: ft[1], tyaw: ft[2] / 100, speed: 0, heard: 0, name: '' }; peers.set(m.i, p); }
       if (Number.isFinite(m.fj) && m.fj !== p.fj) { if (p.fj !== undefined) p.jt = performance.now(); p.fj = m.fj; } // [v106] they jumped: play the arc here
@@ -60,15 +75,18 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       p.tx = ft[0]; p.tz = ft[1]; p.tyaw = ft[2] / 100; p.tspeed = ft[3] / 10; p.heard = performance.now();
       const name = String(m.n ?? p.name ?? '').replace(/[<>&"'`\\]/g, '').slice(0, 20) || 'PIRATE';
       if (name !== p.name) { p.name = name; if (p.tag) { p.tag.material.map.dispose(); p.tag.removeFromParent(); } p.tag = nameTag(name); p.pirate.object.add(p.tag); p.tag.position.y = 2.75; }
-    } else if (p && ('ft' in m)) drop(m.i); // they went back aboard
+    } else if (p && ('ft' in m)) park(m.i); // they went back aboard (parked, reused if they step ashore again)
+    else if (!p && ('ft' in m)) { const qi = spawnQ.findIndex(q => q.i === m.i); if (qi >= 0) spawnQ.splice(qi, 1); } // went aboard before its deferred spawn ran
     else if (p) p.heard = performance.now();
     return moved;
   }
-  function drop(id) { const p = peers.get(id); if (!p) return; if (p.canoe) { p.canoe.removeFromParent(); p.canoe.traverse(o => o.geometry?.dispose()); } p.pet?.dispose(); p.crew?.dispose(); p.pirate.dispose(); if (p.tag) p.tag.material.map.dispose(); peers.delete(id); }
+  function drop(id) { const qi = spawnQ.findIndex(q => q.i === id); if (qi >= 0) spawnQ.splice(qi, 1); const pk = parked.get(id); if (pk) { parked.delete(id); laterDrop.push(pk); } const p = peers.get(id); if (!p) return; if (p.canoe) { p.canoe.removeFromParent(); p.canoe.traverse(o => o.geometry?.dispose()); } p.pet?.dispose(); p.crew?.dispose(); p.pirate.dispose(); if (p.tag) p.tag.material.map.dispose(); peers.delete(id); }
   const fx = waterFX(scene, low);
   function crewCount() { let n = 0; for (const q of peers.values()) if (q.crew) n++; return n; }
   function tick(dt) {
     const now = performance.now(), camera = getCamera ? getCamera() : null;
+    for (const [id, p] of parked) if (now - p.parkedAt > PARK_MS) { parked.delete(id); laterDrop.push(p); }
+    if (laterDrop.length) dropParked(laterDrop.shift()); // [dock-lag] free at most one parked pirate per frame
     for (const [id, p] of peers) {
       if (now - p.heard > 6000) { drop(id); docking.dropPeer(id); continue; }
       const k = Math.min(1, dt * 8); p.x += (p.tx - p.x) * k; p.z += (p.tz - p.z) * k; let d = p.tyaw - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); p.yaw += d * k;
@@ -103,6 +121,6 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       if (p.petId && p.petId !== 'none') (p.pet ||= createPetFollower({ scene, world, low })).update(dt, p, { camera, pirateObj: p.pirate.object, petId: p.petId }); else if (p.pet) { p.pet.dispose(); p.pet = null; }
     }
   }
-  function clear() { for (const id of [...peers.keys()]) drop(id); }
+  function clear() { for (const id of [...peers.keys()]) drop(id); for (const p of parked.values()) dropParked(p); parked.clear(); while (laterDrop.length) dropParked(laterDrop.shift()); }
   return { peers, netState, onPeerState, tick, clear, drop };
 }

@@ -1563,10 +1563,13 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const SC = nat ? { trees: [0.75, 0.55], palms: [0.85, 0.4], ferns: [0.8, 0.9], rocks: [0.7, 2.4], cliffs: [3.2, 4.2] } : { trees: [0.8, 1.6], palms: [0.85, 0.5], ferns: [0.8, 0.9], rocks: [0.8, 2.8], cliffs: [2.0, 3.0] };
   const KINDS = ['trees', 'palms', 'ferns', 'rocks', 'cliffs'], RMAX = Object.fromEntries(KINDS.map(k => [k, Math.max(0, ...BUCKETS.filter(b => b.kinds.includes(k)).map(b => b.r1))]));
   const FARTREE = !(typeof location !== 'undefined' && /[?&]fartree=0(&|$)/.test(location.search));
+  const FILL_NEAR = {}, FILL_POOL = []; let fillPi = 0; // [dock-lag] scratch for fill()
+  const FILL_PAIR = (d, t) => { let q = FILL_POOL[fillPi]; if (!q) q = FILL_POOL[fillPi] = [0, null]; fillPi++; q[0] = d; q[1] = t; return q; };
   function fill(cx, cz, all = false) {
+    fillPi = 0;
     for (const b of BUCKETS) b.n = 0;
-    for (const k of KINDS) { const R = all ? 5000 : RMAX[k], near = [];
-      for (const t of spots[k]) { const d = (t[0] - cx) ** 2 + (t[2] - cz) ** 2; if (d < R * R && (all || k !== 'trees' || d > 330)) near.push([Math.sqrt(d), t]); }
+    for (const k of KINDS) { const R = all ? 5000 : RMAX[k], near = FILL_NEAR[k] || (FILL_NEAR[k] = []); near.length = 0;   // [dock-lag] reused scratch (was a new array + pair arrays per kind per refill)
+      for (const t of spots[k]) { const d = (t[0] - cx) ** 2 + (t[2] - cz) ** 2; if (d < R * R && (all || k !== 'trees' || d > 330)) near.push(FILL_PAIR(Math.sqrt(d), t)); }
       near.sort((a, b) => a[0] - b[0]);
       const bl = BUCKETS.filter(b => b.kinds.includes(k));
       for (const [d, t] of near) { const v = Math.floor(t[3] * 37) % 3, b = all ? bl[bl.length - 1] : bl.find(b => d >= b.r0 && d < b.r1 && (b.v < 0 || b.v === v) && b.n < b.cap); if (!b || b.n >= b.cap) continue;
@@ -1582,7 +1585,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const FLC = [0xff4f6d, 0xffd43b, 0xffffff, 0xb36bff, 0xff8a3d].map(h => new THREE.Color(h));
   function fillGrass(cx, cz) { let n = 0, nf = 0; const C = 1.7, i0 = Math.floor((cx - GR) / C), i1 = Math.floor((cx + GR) / C), j0 = Math.floor((cz - GR) / C), j1 = Math.floor((cz + GR) / C);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = (i + hash(i, j)) * C, z = (j + hash(j, i)) * C, d = Math.hypot(x - cx, z - cz); if (d > GR) continue;
-      const r = hash(i * 1.3, j * 0.7); if (r > 0.75 - 0.4 * fbm(x * 0.03, z * 0.03, 2)) continue; if (!grassOK(x, z)) continue;
+      const r = hash(i * 1.3, j * 0.7); if (!grassOK(x, z)) continue; if (r > 0.75 - 0.4 * fbm(x * 0.03, z * 0.03, 2)) continue;   // [dock-lag] paved docks / town reject first: same tufts, no noise on cells that can never grow grass
       const s = 0.7 + hash(i, j * 3) * 0.7; _q.setFromAxisAngle(_up, r * 40); _s.set(s, s, s); _p.set(x, H(x, z) - 0.05, z); _m.compose(_p, _q, _s);
       if (r < 0.04 && nf < FCAP) { imFlow.setMatrixAt(nf, _m); imFlow.setColorAt(nf, FLC[(i + j) % 5 < 0 ? 0 : (((i + j) % 5) + 5) % 5]); nf++; } else if (n < GCAP) imGrass.setMatrixAt(n++, _m); }
     imGrass.count = n; imFlow.count = nf; imGrass.instanceMatrix.needsUpdate = true; imFlow.instanceMatrix.needsUpdate = true; if (imFlow.instanceColor) imFlow.instanceColor.needsUpdate = true; }
@@ -1610,10 +1613,12 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       foliageTerrainRev = TERRAIN.rev;
       lastP.set(1e9, 0, 0); lastG.set(1e9, 0, 0); allDone = false;
     }
+    let chunkBuilds = 0; // [dock-lag]
     for (const c of chunks) { const d = Math.hypot(c.cx - cam.x, c.cz - cam.z) - 160;
       if (!all && d > VIEW_R) { c.mesh.visible = false; continue; }
       let lv = all ? 4 : LODS[0][1]; if (!all) for (const [r, s] of LODS) if (d >= r) lv = s; if (c.urban && lv > 1) lv = 1; // [ground-lowres] paved streets / floors stay on the 4 m grid at every quality
-      if (c.lod !== lv) { c.geos[lv] = c.geos[lv] || chunkGeo(c.ci, c.cj, lv); c.mesh.geometry = c.geos[lv]; c.lod = lv; }
+      if (c.lod !== lv) { if (!c.geos[lv] && c.lod >= 0 && !all && chunkBuilds >= 1) { c.mesh.visible = true; continue; }   // [dock-lag] at most ONE new terrain LOD geometry per frame (camera jump on disembark / boarding); this chunk keeps its current LOD one more frame
+        if (!c.geos[lv]) chunkBuilds++; c.geos[lv] = c.geos[lv] || chunkGeo(c.ci, c.cj, lv); c.mesh.geometry = c.geos[lv]; c.lod = lv; }
       c.mesh.visible = true; }
     if (all) { if (!allDone) { fill(0, 0, true); for (const b of BUCKETS) if (b.kinds.includes('ferns') || b.kinds.includes('rocks')) b.m.count = 0; imGrass.count = imFlow.count = 0; allDone = true; lastP.set(1e9, 0, 0); } }
     else { allDone = false;
