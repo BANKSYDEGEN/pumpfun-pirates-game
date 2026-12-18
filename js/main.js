@@ -933,7 +933,7 @@ installModalKeyIsolation(); installMouseBinds({ canvas, inGame: () => game.state
 const pad = initGamepad({ game: () => game, controls, camera, binds, spectating: () => !!pvp?.spectating }); // [Emerly gamepad] js/gamepad.js
 { const b = $('btn-ctl-title'); if (b) b.onclick = () => openControls(); }
 { const b = $('btn-ctl-pause'); if (b) b.onclick = () => openControls(); }
-$('btn-quit').onclick = () => { $('pause').classList.add('hidden'); if (WAVES_HOME && game.mode !== 'pvp') { wavesBank(); return returnToHarbor(); } toTitle(); }; // [v330] t1753u: quitting Storm Hunt banks 100 / wave and sails home
+$('btn-quit').onclick = () => { $('pause').classList.add('hidden'); if (WAVES_HOME && game.mode !== 'pvp') { wavesBank(); return returnToHarbor(); } toTitle(); }; // [v330] t1753u: quitting Storm Hunt banks 10% of the score so far and sails home
 
 function togglePause() { // [v71] ⚙ settings: Waves pauses underneath; Battle Royale + spectate keep the shared sea running (just a menu)
   if (game.mode === 'pvp' && game.state === 'playing' && $('pvp-menu') && !$('pvp-menu').classList.contains('hidden')) { pvp.toggleMenu(false); return; } // [pvp] Esc closes the PvP menu first
@@ -1437,7 +1437,7 @@ async function gameOver() {
   $('save-msg').textContent = 'Save your score to the leaderboard (best score per wallet counts).';
   validateWallet();
   $('gameover').classList.remove('hidden');
-  if (game.mode !== 'pvp') { const pay = $('go-pay'); if (pay) { pay.hidden = false; pay.textContent = `Banking ${formatGoldAmount(game.wave * 100)} Booty (100 per wave)…`; } // [v103] // [v330] t1753u
+  if (game.mode !== 'pvp') { const pay = $('go-pay'); if (pay) { pay.hidden = false; pay.textContent = `Banking ${formatGoldAmount(Math.floor(Math.max(0, game.score) * 0.10))} Booty (10% of your ${formatGoldAmount(game.score)} score)…`; } // [v103] // [stormhunt 10%] BANKSY t3064u (was 100 per wave)
     wavesBank(); }
   wavesExitLabel(); // [v330] t1753u: Storm Hunt from the Harbor -> ⚓ RETURN TO HARBOR (your real upgrades + the 100 / wave payout)
   updateRotateHint(); // hide the 'turn sideways' pill so it can't sit on top of the stats
@@ -1470,10 +1470,12 @@ const saveIfReady = async () => { if (!game.saved && isValidSolanaAddress(wallet
 const WAVES_HOME = PVP_ENABLED && !ON_PORTAL; // the home screen enters the Harbor: Storm Hunt always returns there
 function wavesBank() { // one payout per run (wavesClaim forgets the run id after the first call)
   if (game.claimP || game.mode === 'pvp' || !game.runId) return game.claimP || Promise.resolve(null);
-  const w = game.wave | 0;
+  const w = game.wave | 0, sc = Math.max(0, Math.floor(game.score || 0)); // [stormhunt 10%] the score this run is paid on
   game.claimP = wavesClaim({ run: game.runId, score: game.score, wave: w, sunk: game.sunk }).then(r => { const el = $('go-pay');
-    if (el) { if (r?.ok && r.gold > 0) el.innerHTML = `Wave ${w} × 100 → <b>+${formatGoldAmount((+r.gold | 0))} Booty banked</b>${r.holder ? ` <span class="muted">(${r.owner ? 'owner' : 'holder'} 2×: ${formatGoldAmount(+r.base | 0)} × 2)</span>` : ''}<br><small class="muted">100 Booty per wave · run Booty stays in the storm</small>`;
-      else if (r && r.ok === false && r.error) el.textContent = `No Booty banked: ${r.error}`; else if (!w) el.textContent = 'No waves reached: no Booty banked'; else el.hidden = true; }
+    if (r && typeof r === 'object') r.stormScore = sc;
+    if (el) { if (r?.ok && r.gold > 0) { const gf = +r.goldFind || 0;
+        el.innerHTML = `${formatGoldAmount(sc)} score × 10% → <b>+${formatGoldAmount((+r.gold | 0))} Booty banked</b>${r.holder ? ` <span class="muted">(${r.owner ? 'owner' : 'holder'} 2×: ${formatGoldAmount(+r.base | 0)} × 2)</span>` : ''}${gf > 0 ? ` <span class="muted">(pet Gold Find +${Math.round(gf * 100)}%)</span>` : ''}<br><small class="muted">10% of your score · holder 2× and pet Gold Find still apply · run Booty stays in the storm</small>`; }
+      else if (r && r.ok === false && r.error) el.textContent = `No Booty banked: ${r.error}`; else if (Math.floor(sc * 0.10) < 1) el.textContent = 'Score under 10: no Booty banked'; else el.hidden = true; }
     return r; }, () => null);
   return game.claimP;
 }
@@ -1482,10 +1484,12 @@ let wavesHomeBusy = false;
 async function returnToHarbor() { // Storm Hunt over -> the Harbor with your real upgrades
   if (wavesHomeBusy) return; wavesHomeBusy = true; const b = $('btn-menu'); if (b) b.disabled = true;
   try {
-    await wavesBank(); // the 100 / wave payout lands in your save BEFORE the Harbor profile is loaded
+    const early = $('gameover').classList.contains('hidden'); // [stormhunt 10%] BANKSY t3065u: left early (pause -> quit) = paid 10% of the score so far
+    const pay = await wavesBank(); // the 10%-of-score payout lands in your save BEFORE the Harbor profile is loaded (claimP: never twice)
     $('gameover').classList.add('hidden'); $('pause').classList.add('hidden'); closeShop?.(); $('shop')?.classList.add('hidden');
     await startPvp(false);
     if (game.mode !== 'pvp') toTitle(); // the Harbor could not load: the title, as before
+    if (early && pay?.ok && pay.gold > 0) setTimeout(() => banner(`+${formatGoldAmount(+pay.gold | 0)} BOOTY`, `Storm Hunt: 10% of your ${formatGoldAmount(pay.stormScore || 0)} score${pay.holder ? ` · ${pay.owner ? 'owner' : 'holder'} 2×` : ''}${+pay.goldFind > 0 ? ' · pet Gold Find' : ''}`), 600);
   } finally { wavesHomeBusy = false; if (b) b.disabled = false; }
 }
 $('btn-again').onclick = async () => { await saveIfReady(); startGame(); };
