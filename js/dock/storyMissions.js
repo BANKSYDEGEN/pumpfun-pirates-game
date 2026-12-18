@@ -74,6 +74,17 @@ const CSS = `
 #story-obj.pulse{animation:soPulse 1s ease-in-out 3}@keyframes soPulse{50%{box-shadow:0 0 16px #ffcd3c;border-color:#fff}}
 html.hud-hide #story-obj,html.pfp-inhull #story-obj{display:none!important}
 @media (max-width:600px),(max-height:520px){#story-obj .so-h{font-size:13px}#story-obj .so-o{font-size:17px}#story-obj .so-d{font-size:14px}}
+/* [shrink-missions] BANKSY t3087u/t3088u: − on the box shrinks it to a one-line MISSIONS ▸ pill; tap the pill to expand */
+#story-obj:not(.shrunk){padding-right:38px}
+#story-obj .so-min{position:absolute;top:1px;right:1px;width:34px;height:34px;padding:0;margin:0;border:0;border-radius:9px;background:transparent;color:#ffcd77;
+  font:700 20px/1 system-ui,-apple-system,sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+#story-obj .so-min:hover,#story-obj .so-min:active{background:rgba(255,205,119,.18);color:#fff}
+#story-obj .so-pill{display:none;font-size:16px;letter-spacing:.06em;color:#ffcd77;white-space:nowrap;line-height:1.15}
+#story-obj .so-pill .so-px{color:#fff;margin-left:2px}
+#story-obj.on.shrunk{padding:4px 12px 4px 11px;border-radius:999px;min-height:32px;box-sizing:border-box;display:flex;align-items:center}
+#story-obj.shrunk .so-h,#story-obj.shrunk .so-o,#story-obj.shrunk .so-min{display:none}
+#story-obj.shrunk .so-pill{display:block}
+@media (max-width:600px),(max-height:520px){#story-obj .so-pill{font-size:14px}#story-obj:not(.shrunk){padding-right:36px}}
 html.story-talk #seas-crowded-chip,html.story-talk #rotate-hint{visibility:hidden!important}
 #story-card{position:fixed;inset:0;z-index:66;display:none;align-items:flex-end;justify-content:center;pointer-events:none;font-family:'Just Another Hand',cursive}
 #story-card.on{display:flex}
@@ -261,9 +272,20 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
 
   // ---------------- UI: objective HUD, briefing card, banners ----------------
   const css = document.createElement('style'); css.textContent = CSS; document.head.appendChild(css);
-  const obj = document.createElement('div'); obj.id = 'story-obj'; obj.setAttribute('role', 'status'); obj.innerHTML = '<div class="so-h"></div><div class="so-o"></div>'; document.body.appendChild(obj);
+  const obj = document.createElement('div'); obj.id = 'story-obj'; obj.setAttribute('role', 'status'); obj.innerHTML = '<div class="so-h"></div><div class="so-o"></div><button type="button" class="so-min" aria-label="Shrink missions" aria-expanded="true" title="Shrink missions">▾</button><div class="so-pill">📜 MISSIONS <span class="so-px">▸</span></div>'; document.body.appendChild(obj);
+  // [shrink-missions] BANKSY t3087u/t3088u: shrink the top-left mission box to a one-line MISSIONS ▸ pill; remembered in localStorage
+  const SHRINK_KEY = 'pfp_missions_shrunk_v1', minBtn = obj.querySelector('.so-min');
+  let shrunk = false; try { shrunk = localStorage.getItem(SHRINK_KEY) === '1'; } catch {}
+  function applyShrink() { obj.classList.toggle('shrunk', shrunk); minBtn.setAttribute('aria-expanded', String(!shrunk));
+    obj.setAttribute('aria-label', shrunk ? 'Missions shrunk: tap to expand' : 'Missions');
+    if (shrunk) { obj.setAttribute('role', 'button'); obj.tabIndex = 0; } else { obj.setAttribute('role', 'status'); obj.removeAttribute('tabindex'); } }
+  function setShrink(v) { shrunk = !!v; try { localStorage.setItem(SHRINK_KEY, shrunk ? '1' : '0'); } catch {} applyShrink(); }
+  applyShrink();
+  for (const ev of ['pointerdown', 'touchstart', 'mousedown']) minBtn.addEventListener(ev, (x) => x.stopPropagation(), { passive: true });
+  minBtn.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); setShrink(true); });
   for (const ev of ['pointerdown', 'touchstart', 'mousedown']) obj.addEventListener(ev, (x) => x.stopPropagation(), { passive: true });
-  obj.addEventListener('click', (e) => { e.stopPropagation(); missionMenu(); });
+  obj.addEventListener('click', (e) => { e.stopPropagation(); if (shrunk) { setShrink(false); return; } missionMenu(); }); // [shrink-missions] a shrunk pill tap expands it
+  obj.addEventListener('keydown', (e) => { if (shrunk && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); setShrink(false); } });
   // [pad-parity] ⚙ SETTINGS > 📜 QUESTS: the quest log / hint card for a pad (the objective box is a tap target); shown only while something is on
   let qBtn = null; { const pz = document.querySelector('#pause .panel'), res = document.getElementById('btn-resume');
     if (pz && !document.getElementById('btn-quest-log')) { qBtn = document.createElement('button'); qBtn.id = 'btn-quest-log'; qBtn.type = 'button'; qBtn.className = 'ghost'; qBtn.textContent = '📜 QUESTS'; qBtn.hidden = true; pz.insertBefore(qBtn, res || null);
