@@ -65,6 +65,7 @@ import { initTutorial, maybeShowTutorial, close as closeTutorial } from './tutor
 import { getMapStyle, setMapStyle, THEMES } from './mapIcons.js'; // [v153] MINIMAP STYLE setting // [minimap-themes] + NIGHT / GOLD / BLUEPRINT
 import { wireHudHide } from './hudHide.js'; // [gold-hud] stats under captain + Hide HUD (H) · &goldhud=0
 import { compileShip, setRenderContext, prebuildNext, prebuildSkin } from './upgradeVisuals.js';
+import { compileShipForScene } from './shipCompile.js'; // [skin-lag] compile a not-yet-shown ship with the scene's real light count
 // [t1716u] Waves uses shipTick from pvpSkins.js (Harbor animated skins); wavesShipTick no longer needed
 import { touchesGold } from './hullReach.js'; // [big-hitbox]
 import * as ShipCollide from './shipCollide.js'; // [ship-collide] t2435u hull bounce
@@ -386,7 +387,7 @@ function rebuildPlayerShipSkin(levels) {
   if (!SKIN_ASYNC || typeof renderer.compileAsync !== 'function') return rebuildPlayerShip(levels);
   const tok = ++_swapTok, mesh = buildPlayerShip(levels), t0 = performance.now();
   const done = () => { if (tok !== _swapTok) { disposeShip(mesh); return; } swapPlayerShip(mesh); rebuildPlayerShipSkin.lastMs = performance.now() - t0; };
-  let p; try { p = renderer.compileAsync(mesh, camera, scene); } catch (e) { p = null; }
+  let p; try { p = compileShipForScene(renderer, mesh, camera, scene); } catch (e) { p = null; } // [skin-lag] its own lantern light hidden while compiling (was: +1 point light = recompile on the swap frame)
   if (p?.then) p.then(done, done); else done();
   return mesh;
 }
@@ -1879,7 +1880,7 @@ initEmotes({ camera, getPlayer: () => player, canEmote: () => game.state === 'pl
   send: (e) => { if (game.mode === 'pvp') pvp?.emote?.(e); }, foot: (e) => dock?.footEmote?.(e) || null }); // [Raul emotes] on land: body motion + bubble over the head
 // [pvp] what js/pvp.js may touch in the game
 const pvpCtx = { skullImg, scene, game, enemies, balls, loot, fx, sfx, get dock() { return dock; }, getPlayer: () => player, spawnEnemy, refitGuns, damage, floatShip, moveShip, getBall, freeBall, disposeShip, toLocal, popup, banner, updateHud,
-  resetCamera, camera, controls, islands, joinBattle: () => { toTitle(); startPvp(); }, toTitle: () => toTitle(), rebuildShip: (lv) => rebuildPlayerShip(lv), rebuildShipSkin: (lv) => rebuildPlayerShipSkin(lv), prebuildSkin: (lv, skin) => prebuildSkin(lv, { ...shipOpts(), skin }, skin), warmShip: (o) => (typeof renderer.compileAsync === 'function' ? renderer.compileAsync(o, camera, scene).catch(() => {}) : Promise.resolve()), get shipOpts() { return PLAYER_SHIP; } };
+  resetCamera, camera, controls, islands, joinBattle: () => { toTitle(); startPvp(); }, toTitle: () => toTitle(), rebuildShip: (lv) => rebuildPlayerShip(lv), rebuildShipSkin: (lv) => rebuildPlayerShipSkin(lv), prebuildSkin: (lv, skin) => prebuildSkin(lv, { ...shipOpts(), skin }, skin), warmShip: (o) => (typeof renderer.compileAsync === 'function' ? compileShipForScene(renderer, o, camera, scene).catch(() => {}) : Promise.resolve()), get shipOpts() { return PLAYER_SHIP; } };
 // [ultra] graphics menu (start page + pause): AUTO / LOW / HIGH / ULTRA (desktop only), saved on this device; a reload applies it
 {
   const cur = ['low', 'high', 'ultra'].includes(gfxSaved) ? gfxSaved : 'auto';
