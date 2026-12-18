@@ -1829,7 +1829,7 @@ initHomeBoard(); // [pvp]
 addEventListener('pfp-renamed', () => { if (!$('title').classList.contains('hidden')) renderBoard($('board-title')); }); // [v74] Waves board too
 document.documentElement.classList.add('pfp-booted'); // [v167] BANKSY: "on refresh it shows the OLD home screen then the NEW one": index.html ships the old home markup and the code above reshapes it (ENTER GAME, no STORM HUNT, portal / account bits) after the GLB awaits; css/style.css keeps #title's panel hidden until here
 $('loading').classList.add('hidden'); try { sessionStorage.removeItem('pfp_boot_retry'); } catch {}
-setTimeout(() => (isMobile ? harborResumeArm() : harborResumeBoot()), 0); // [lowcrash] phones: wait for the player's ENTER GAME tap (a crash reload no longer drops you straight back in) // [v339] a phone reload / OS tab eviction inside the Harbor drops you straight back in (no title, no name card)
+setTimeout(() => harborResumeArm(), 0); // [no-autoreload] BANKSY t3080u "If refresh tab don't auto load into game make them click to join again": PC now also keeps the title after a refresh / SW-update reload; the saved Harbor spot is used only when the player clicks ENTER GAME (was PC-only instant resume). // [lowcrash] phones: wait for the player's ENTER GAME tap (a crash reload no longer drops you straight back in) // [v339] a phone reload / OS tab eviction inside the Harbor drops you straight back in (no title, no name card)
 // [perf2] BANKSY "fast to load": while the title screen is up, warm the harbor's code (fetch / parse only, nothing runs) so tapping in
 // doesn't wait on the network. ?prefetch=0 = off.
 // [v330 perf] BANKSY "Optimized load time ... first": the WHOLE harbor module graph (js/preloadList.js, generated from the real imports: was 7
