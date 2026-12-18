@@ -284,7 +284,7 @@ const SHELL = [
   "./assets/ships/pvp/newShips/celestial.js",
   "./assets/ships/pvp/newShips/sunKing.js",
   "./assets/ships/pvp/newShips/poseidon.js",
-  "./assets/JustAnotherHand.ttf",
+  "./assets/JustAnotherHand.ttf", "./assets/fonts/BarlowCondensed-Black.ttf", // [hq-sportsbook] board display font
   "./assets/skull_transparent.png",
   "./assets/pumpfun_pirates_wordmark.png",
   "./assets/icons/icon-192.png",

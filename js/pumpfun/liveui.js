@@ -20,5 +20,5 @@ export function rowFlash(g, state, key, mint, x, y, w, h, now) {
 // prefix: event boards (e.g. 'last buy ') where a quiet market is not staleness; they show the event age, never STALE.
 export function liveTag(g, at, now, x, y, size = 18, align = 'left', prefix = '') {
  const old = !prefix && isStale(at, now), s = prefix ? (at ? prefix + agoText(at, now) + ' ago' : prefix.trim() + ' —') : ageLabel(at, now);
- g.save();g.font = '700 ' + size + 'px system-ui,sans-serif';g.textAlign=align;g.textBaseline='middle';g.fillStyle=old?'#ffb347':'#e2d2ae';g.fillText(s,x,y);g.restore();
+ g.save();g.font = size + 'px "PFP Board","Arial Narrow",system-ui,sans-serif';; g.textAlign=align;g.textBaseline='middle';g.fillStyle=old?'#ffb347':'#e2d2ae';g.fillText(s,x,y);g.restore();
 }

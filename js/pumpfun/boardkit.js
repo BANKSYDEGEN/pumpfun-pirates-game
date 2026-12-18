@@ -1,37 +1,42 @@
 import { ageLabel, isStale } from './liveui.js';
-// Shared pirate look for every PumpFun HQ canvas board (BANKSY t2275u "Work on board ui"): weathered plank frame with gilt
-// trim, red banner header with a gold medallion icon, ink rows with token logos, change pills and gilt progress bars.
-// Pure 2D canvas, no three.js; all text is ellipsized to its column so nothing overflows.
+// [hq-sportsbook] BANKSY t3056u-t3060u: every PumpFun HQ canvas board is a Vegas sportsbook / racetrack tote board:
+// deep obsidian LED field, gold rail frame, glowing gold header strip with black title + emerald LIVE badge,
+// gold / silver / bronze post-position badges for #1 #2 #3, big rounded-square runner-silk token art with a crisp border,
+// heavy condensed sportsbook display type (Barlow Condensed Black, "PFP Board") with a dark outline, tabular figures,
+// emerald / crimson odds pills and neon race-to-the-finish bonding bars. Pure 2D canvas, no three.js.
+// All text is ellipsized to its column so nothing overflows. No "DexScreener" text is drawn on any board.
 import { tokenLogo, skullLogo } from './logos.js';
-export const C = Object.freeze({ gold: '#ffcd77', gilt: '#c9973f', red: '#fa0d0d', ink: '#161616', parch: '#f3ead6', muted: '#c9b48c', dim: '#9c8a6a', up: '#3fd27f', down: '#ff5a4f' });
-export const FONT = '"Just Another Hand",Georgia,sans-serif';
+export const C = Object.freeze({ gold: '#ffd23f', gilt: '#e0a526', red: '#ff3b4f', ink: '#05070d', parch: '#ffffff', white: '#ffffff', muted: '#c9d4ea', dim: '#9fb0cf', up: '#1ff08a', down: '#ff4d5e', live: '#1ff08a' });
+export const FONT = '"PFP Board","Barlow Condensed Black","Arial Narrow","Roboto Condensed",Impact,sans-serif';
 export const usd = v => v == null || !Number.isFinite(+v) ? '—' : '$' + (Math.abs(v) >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : v >= 1 ? (+v).toFixed(2) : (+v).toPrecision(3));
 export const pct = v => v == null || !Number.isFinite(+v) ? '—' : (v >= 0 ? '+' : '') + (+v).toFixed(Math.abs(v) >= 100 ? 0 : 1) + '%';
 export const ago = (t, now) => { if (t == null) return '—'; const m = Math.max(0, Math.floor((now - t) / 60000)); return m < 60 ? m + 'm' : m < 1440 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : Math.floor(m / 1440) + 'd'; };
-export function fit(g, s, max) { s = String(s ?? ''); if (!max || g.measureText(s).width <= max) return s; while (s.length > 1 && g.measureText(s + '…').width > max) s = s.slice(0, -1); return s + '…'; }
-export function txt(g, s, x, y, n, c = C.parch, a = 'left', max = 0, shadow = false) {
-  g.font = `${n}px ${FONT}`; g.textAlign = a; g.textBaseline = 'middle'; const t = fit(g, s, max);
-  if (shadow) { g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillText(t, x + n * .05, y + n * .05); } g.fillStyle = c; g.fillText(t, x, y); return g.measureText(t).width; }
+// Board text never names DexScreener (banned in-game): feed status strings from the server may still mention it.
+export const cleanText = s => String(s ?? '').replace(/\bdex\s*screener\b/gi, '').replace(/\s{2,}/g, ' ').replace(/\s+([·,])/g, ' $1').trim();
+export function fit(g, s, max) { s = cleanText(s); if (!max || g.measureText(s).width <= max) return s; while (s.length > 1 && g.measureText(s + '…').width > max) s = s.slice(0, -1); return s + '…'; }
+// heavy display text: dark outline + drop shadow so it stays crisp on any lane colour
+export function txt(g, s, x, y, n, c = C.parch, a = 'left', max = 0, shadow = true) {
+  g.font = n + 'px ' + FONT; g.textAlign = a; g.textBaseline = 'middle'; const t = fit(g, s, max);
+  g.save(); g.lineJoin = 'round'; g.miterLimit = 2;
+  if (shadow && n >= 12) { g.lineWidth = Math.max(2.5, n * .17); g.strokeStyle = 'rgba(0,0,0,0.92)'; g.strokeText(t, x, y + Math.max(1, n * .04)); g.strokeText(t, x, y); }
+  g.fillStyle = c; g.fillText(t, x, y); g.restore(); return g.measureText(t).width; }
 export function rr(g, x, y, w, h, r) { r = Math.max(0, Math.min(r, w / 2, h / 2)); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
-// deterministic grain so a redraw never shimmers
-const rnd = s => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
-export function frame(g, W, H, { trim = 14 } = {}) {
-  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#3e2617'); bg.addColorStop(.5, '#2c1a0f'); bg.addColorStop(1, '#22140b'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-  const r = rnd(7 + W + H); g.lineWidth = 1.5;
-  for (let i = 0; i < W / 9; i++) { const y = r() * H, a = .05 + r() * .08; g.strokeStyle = r() < .5 ? `rgba(0,0,0,${a})` : `rgba(255,214,150,${a * .5})`; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(W * .3, y + (r() - .5) * 10, W * .7, y + (r() - .5) * 10, W, y + (r() - .5) * 6); g.stroke(); }
-  g.fillStyle = 'rgba(0,0,0,0.35)'; for (let y = H / 4; y < H - 4; y += H / 4) g.fillRect(0, y - 1, W, 2);   // plank seams
-  const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.max(W, H) * .75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.45)'); g.fillStyle = v; g.fillRect(0, 0, W, H);
-  g.fillStyle = 'rgba(14,9,6,0.55)'; rr(g, trim + 6, trim + 6, W - 2 * trim - 12, H - 2 * trim - 12, 10); g.fill();   // ink field the rows sit on
-  g.strokeStyle = '#1a0e07'; g.lineWidth = trim; g.strokeRect(trim / 2, trim / 2, W - trim, H - trim);
-  g.strokeStyle = C.gilt; g.lineWidth = 4; g.strokeRect(trim, trim, W - 2 * trim, H - 2 * trim);
-  g.strokeStyle = 'rgba(255,205,119,0.45)'; g.lineWidth = 1.5; g.strokeRect(trim + 6, trim + 6, W - 2 * trim - 12, H - 2 * trim - 12);
-  for (const [x, y] of [[trim, trim], [W - trim, trim], [trim, H - trim], [W - trim, H - trim]]) rivet(g, x, y, trim * .55); }
-export function rivet(g, x, y, r) { const gr = g.createRadialGradient(x - r * .3, y - r * .3, 1, x, y, r); gr.addColorStop(0, '#fff1c8'); gr.addColorStop(.5, C.gold); gr.addColorStop(1, '#7a5420'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
-// gold medallion with a dark glyph; 'ours' / 'market' use the real PUMPFUN PIRATES skull when it has loaded
+// obsidian LED board with a gold rail and thin inner rule
+export function frame(g, W, H, { trim = 12 } = {}) {
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0b1020'); bg.addColorStop(.5, '#070a14'); bg.addColorStop(1, '#04060c'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,255,255,0.018)'; for (let y = 0; y < H; y += 4) g.fillRect(0, y, W, 1);   // faint LED scanlines
+  const rail = g.createLinearGradient(0, 0, 0, H); rail.addColorStop(0, '#ffe27a'); rail.addColorStop(.5, '#d99a1c'); rail.addColorStop(1, '#ffcf4d');
+  g.strokeStyle = '#000'; g.lineWidth = trim + 4; g.strokeRect(0, 0, W, H);
+  g.strokeStyle = rail; g.lineWidth = trim * .6; g.strokeRect(trim * .45, trim * .45, W - trim * .9, H - trim * .9);
+  g.strokeStyle = 'rgba(0,0,0,0.85)'; g.lineWidth = 2; g.strokeRect(trim, trim, W - 2 * trim, H - 2 * trim);
+  g.strokeStyle = 'rgba(255,214,90,0.35)'; g.lineWidth = 1.5; g.strokeRect(trim + 3, trim + 3, W - 2 * trim - 6, H - 2 * trim - 6);
+  for (const [x, y] of [[trim * .5, trim * .5], [W - trim * .5, trim * .5], [trim * .5, H - trim * .5], [W - trim * .5, H - trim * .5]]) rivet(g, x, y, trim * .42); }
+export function rivet(g, x, y, r) { const gr = g.createRadialGradient(x - r * .3, y - r * .3, 1, x, y, r); gr.addColorStop(0, '#fff6cf'); gr.addColorStop(.5, '#ffd23f'); gr.addColorStop(1, '#8a5a10'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+// gold disc with an ink glyph
 export function icon(g, kind, x, y, r) {
-  const gr = g.createRadialGradient(x - r * .35, y - r * .35, r * .1, x, y, r); gr.addColorStop(0, '#fff0c4'); gr.addColorStop(.55, C.gold); gr.addColorStop(1, '#9a6a24');
-  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = '#4a2a10'; g.lineWidth = Math.max(1.5, r * .1); g.stroke();
-  const k = r / 20, ink = '#2a160b'; g.save(); g.translate(x, y); g.scale(k, k); g.fillStyle = ink; g.strokeStyle = ink; g.lineWidth = 3; g.lineCap = 'round'; g.lineJoin = 'round';
+  const gr = g.createRadialGradient(x - r * .35, y - r * .35, r * .1, x, y, r); gr.addColorStop(0, '#fff3bf'); gr.addColorStop(.55, '#ffd23f'); gr.addColorStop(1, '#c98a14');
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = '#1a1000'; g.lineWidth = Math.max(1.5, r * .12); g.stroke();
+  const k = r / 20, ink = '#120c00'; g.save(); g.translate(x, y); g.scale(k, k); g.fillStyle = ink; g.strokeStyle = ink; g.lineWidth = 3; g.lineCap = 'round'; g.lineJoin = 'round';
   if (kind === 'paid') { g.font = 'bold 28px Georgia,serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$', 0, 1); }
   else if (kind === 'bond') { g.beginPath(); g.moveTo(-9, -12); g.lineTo(9, -12); g.lineTo(0, 0); g.closePath(); g.moveTo(-9, 12); g.lineTo(9, 12); g.lineTo(0, 0); g.closePath(); g.stroke(); g.beginPath(); g.moveTo(-5, 12); g.lineTo(5, 12); g.lineTo(0, 5); g.closePath(); g.fill(); }
   else if (kind === 'callout') { g.beginPath(); g.moveTo(-11, -4); g.lineTo(-3, -4); g.lineTo(9, -11); g.lineTo(9, 11); g.lineTo(-3, 4); g.lineTo(-11, 4); g.closePath(); g.fill(); g.beginPath(); g.moveTo(-6, 4); g.lineTo(-3, 12); g.stroke(); }
@@ -39,77 +44,114 @@ export function icon(g, kind, x, y, r) {
   else if (kind === 'volume') { for (const [bx, bh] of [[-9, 9], [-1, 16], [7, 23]]) g.fillRect(bx - 3, 11 - bh, 6, bh); }
   else { const s = skullLogo(); if (s) g.drawImage(s, -15, -15, 30, 30); else { g.font = 'bold 22px Georgia,serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('☠', 0, 1); } }
   g.restore(); }
-// red swallow-tail banner across the top with the board title in gold, icon medallion left of the words
-export function banner(g, W, title, kind, { y = 50, h = 62, size = 54, sub = '', subY = 104 } = {}) {
-  const x0 = 34, x1 = W - 34, t = 16, top = y - h / 2;
-  g.save(); g.fillStyle = 'rgba(0,0,0,0.45)'; g.beginPath(); g.moveTo(x0 + 4, top + 5); g.lineTo(x1 + 4, top + 5); g.lineTo(x1 - t + 4, y + 5); g.lineTo(x1 + 4, top + h + 5); g.lineTo(x0 + 4, top + h + 5); g.lineTo(x0 + t + 4, y + 5); g.closePath(); g.fill();
-  const rg = g.createLinearGradient(0, top, 0, top + h); rg.addColorStop(0, '#b3241b'); rg.addColorStop(.5, '#8e1912'); rg.addColorStop(1, '#5e0f0b');
-  g.fillStyle = rg; g.beginPath(); g.moveTo(x0, top); g.lineTo(x1, top); g.lineTo(x1 - t, y); g.lineTo(x1, top + h); g.lineTo(x0, top + h); g.lineTo(x0 + t, y); g.closePath(); g.fill();
-  g.strokeStyle = C.gilt; g.lineWidth = 3; g.stroke(); g.strokeStyle = 'rgba(255,205,119,0.35)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x0 + t + 6, top + 6); g.lineTo(x1 - t - 6, top + 6); g.moveTo(x0 + t + 6, top + h - 6); g.lineTo(x1 - t - 6, top + h - 6); g.stroke(); g.restore();
-  g.font = `${size}px ${FONT}`; const ir = h * .4, gap = 14, max = x1 - x0 - 2 * t - 2 * ir - gap - 30, tw = Math.min(g.measureText(title).width, max), sx = W / 2 - (2 * ir + gap + tw) / 2;
-  icon(g, kind, sx + ir, y, ir); txt(g, title, sx + 2 * ir + gap, y + 2, size, C.gold, 'left', max, true);
-  if (sub) txt(g, sub, W / 2, subY, 22, C.muted, 'center', W - 90); }
-// one board row: alternate shading, rounded, hairline gilt underline
-export function rowBg(g, i, x, y, w, h) { g.fillStyle = i % 2 ? 'rgba(0,0,0,0.30)' : 'rgba(255,226,170,0.09)'; rr(g, x, y, w, h, 9); g.fill(); g.fillStyle = 'rgba(255,205,119,0.16)'; g.fillRect(x + 10, y + h - 1.5, w - 20, 1.5); }
+// emerald LIVE badge (right side of a header strip)
+export function liveBadgeWidth(g, h, label = 'LIVE') { g.font = Math.round(h * .72) + 'px ' + FONT; return g.measureText(label).width + h * 1.15; }
+export function liveBadge(g, xr, cy, h = 30, label = 'LIVE') {
+  g.font = Math.round(h * .72) + 'px ' + FONT; const tw = g.measureText(label).width, w = tw + h * 1.15, x = xr - w, y = cy - h / 2;
+  g.save(); g.shadowColor = 'rgba(31,240,138,0.85)'; g.shadowBlur = h * .45; g.fillStyle = '#063d22'; rr(g, x, y, w, h, h / 2); g.fill(); g.restore();
+  g.strokeStyle = C.live; g.lineWidth = Math.max(2, h * .08); rr(g, x, y, w, h, h / 2); g.stroke();
+  g.save(); g.shadowColor = C.live; g.shadowBlur = h * .35; g.fillStyle = C.live; g.beginPath(); g.arc(x + h * .5, cy, h * .19, 0, 7); g.fill(); g.restore();
+  txt(g, label, x + h * .82, cy + h * .04, Math.round(h * .72), C.live, 'left', 0, false); return w; }
+// glowing gold / amber header strip with the title in black sportsbook type, glyph badge left, LIVE badge right.
+// The subtitle is intentionally not drawn (it carried small low-contrast source text); the strip is the tote-board header.
+export function banner(g, W, title, kind, { y = 50, h = 62, size = 54, sub = '', subY = 104, live = true } = {}) {
+  const x0 = 20, x1 = W - 20, top = y - h / 2;
+  g.save(); g.shadowColor = 'rgba(255,190,40,0.55)'; g.shadowBlur = 18;
+  const rg = g.createLinearGradient(0, top, 0, top + h); rg.addColorStop(0, '#ffe680'); rg.addColorStop(.45, '#ffc42e'); rg.addColorStop(1, '#f09a0c');
+  g.fillStyle = rg; rr(g, x0, top, x1 - x0, h, 8); g.fill(); g.restore();
+  g.strokeStyle = '#3a2200'; g.lineWidth = 3; rr(g, x0, top, x1 - x0, h, 8); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(x0 + 8, top + 4, x1 - x0 - 16, Math.max(2, h * .06));
+  // racing checks at both ends of the strip
+  const cs = Math.max(5, h * .14); g.save(); rr(g, x0, top, x1 - x0, h, 8); g.clip();
+  for (const ex of [x0, x1 - cs * 2]) for (let r = 0; r < Math.ceil(h / cs); r++) for (let c = 0; c < 2; c++) { g.fillStyle = (r + c) % 2 ? '#0a0a0a' : '#ffffff'; g.fillRect(ex + c * cs, top + r * cs, cs, cs); }
+  g.restore();
+  const ir = h * .36, gap = 12, left = x0 + cs * 2 + 10, right = x1 - cs * 2 - 10;
+  const lbw = live ? liveBadgeWidth(g, h * .5) + 12 : 0, max = right - lbw - left - 2 * ir - gap;
+  let sz = size; g.font = sz + 'px ' + FONT; while (sz > 18 && g.measureText(title).width > max) { sz -= 2; g.font = sz + 'px ' + FONT; }
+  const tw = Math.min(g.measureText(title).width, max), sx = (left + right - lbw) / 2 - (2 * ir + gap + tw) / 2;
+  icon(g, kind, sx + ir, y, ir);
+  g.font = sz + 'px ' + FONT; g.textAlign = 'left'; g.textBaseline = 'middle'; const t = fit(g, title, max);
+  g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillText(t, sx + 2 * ir + gap, y + sz * .1 + 2); g.fillStyle = '#140b00'; g.fillText(t, sx + 2 * ir + gap, y + sz * .06);
+  if (live) liveBadge(g, right, y, h * .5); }
+// racing lane: alternating dark lanes with a subtle divider line
+export function rowBg(g, i, x, y, w, h) {
+  g.fillStyle = i % 2 ? '#0a0f1d' : '#121a2e'; rr(g, x, y, w, h, Math.min(7, h * .2)); g.fill();
+  g.strokeStyle = 'rgba(255,210,90,0.22)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x + 6, y + h - .6); g.lineTo(x + w - 6, y + h - .6); g.stroke(); }
+// post-position badge: #1 gold, #2 silver, #3 bronze, others dark with a white number
+const POST = [['#fff4b8', '#ffc21a', '#8a5a00', '#1a1000'], ['#ffffff', '#cfd6e2', '#6e7787', '#10131a'], ['#ffd9b0', '#e08a3c', '#7a3f10', '#1a0c00']];
+export function postBadge(g, n, cx, cy, s) {
+  const p = POST[n - 1]; const w = s, h = s;
+  if (p) { const gr = g.createLinearGradient(0, cy - h / 2, 0, cy + h / 2); gr.addColorStop(0, p[0]); gr.addColorStop(.5, p[1]); gr.addColorStop(1, p[2]); g.fillStyle = gr; }
+  else g.fillStyle = '#1b2440';
+  rr(g, cx - w / 2, cy - h / 2, w, h, s * .22); g.fill(); g.strokeStyle = p ? 'rgba(0,0,0,0.8)' : 'rgba(255,210,90,0.55)'; g.lineWidth = Math.max(1.5, s * .06); g.stroke();
+  txt(g, String(n), cx, cy + s * .05, Math.round(s * .74), p ? p[3] : '#ffffff', 'center', w - 3, false); }
 const hue = s => { let h = 0; for (const ch of String(s || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 360; };
-// round token logo, or a coloured coin with the symbol's first letter when no CORS-clean image is available
+// runner-silk thumbnail: rounded square token art with a crisp white/gold border (falls back to a coloured tile + initial)
 export function logo(g, row, cx, cy, r) {
-  const img = tokenLogo(row?.mint, row?.imageUrl); g.save();
-  if (img) { g.beginPath(); g.arc(cx, cy, r, 0, 7); g.clip(); g.drawImage(img, cx - r, cy - r, 2 * r, 2 * r); g.restore(); g.save(); }
-  else { const hh = hue(row?.mint || row?.symbol), gr = g.createRadialGradient(cx - r * .35, cy - r * .35, r * .1, cx, cy, r); gr.addColorStop(0, `hsl(${hh} 60% 58%)`); gr.addColorStop(1, `hsl(${hh} 55% 30%)`);
-    g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); const ch = (String(row?.symbol || row?.name || '?').replace(/^\$/, '').match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase(); txt(g, ch, cx, cy + r * .08, r * 1.45, '#fff8e6', 'center', 0, true); }
-  g.strokeStyle = C.gold; g.lineWidth = Math.max(1.5, r * .12); g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke(); g.restore(); }
-// green / red change pill, right-aligned at xr; returns its width
+  const img = tokenLogo(row?.mint, row?.imageUrl), s = r * 2, x = cx - r, y = cy - r, rad = r * .3; g.save();
+  g.fillStyle = 'rgba(0,0,0,0.6)'; rr(g, x + 1.5, y + 2.5, s, s, rad); g.fill();
+  if (img) { g.save(); rr(g, x, y, s, s, rad); g.clip(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(img, x, y, s, s); g.restore(); }
+  else { const hh = hue(row?.mint || row?.symbol), gr = g.createLinearGradient(x, y, x, y + s); gr.addColorStop(0, 'hsl(' + hh + ' 70% 55%)'); gr.addColorStop(1, 'hsl(' + hh + ' 65% 28%)');
+    g.fillStyle = gr; rr(g, x, y, s, s, rad); g.fill(); const ch = (String(row?.symbol || row?.name || '?').replace(/^\$/, '').match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase(); txt(g, ch, cx, cy + r * .08, r * 1.5, '#ffffff', 'center'); }
+  g.strokeStyle = '#000'; g.lineWidth = Math.max(2, r * .2); rr(g, x, y, s, s, rad); g.stroke();
+  g.strokeStyle = '#fff3c4'; g.lineWidth = Math.max(1.4, r * .1); rr(g, x, y, s, s, rad); g.stroke(); g.restore(); }
+// emerald / crimson odds pill, right-aligned at xr; returns its width
 export function pill(g, v, xr, cy, n = 26, label = pct(v)) {
-  g.font = `${n}px ${FONT}`; const w = g.measureText(label).width + n * .8, h = n * 1.05, c = v == null ? 'rgba(201,180,140,0.25)' : v < 0 ? C.down : C.up;
-  g.fillStyle = c; rr(g, xr - w, cy - h / 2, w, h, h / 2); g.fill(); txt(g, label, xr - w / 2, cy + 1, n, v == null ? C.muted : v < 0 ? '#fff' : '#0b2a16', 'center'); return w; }
-// gilt progress bar (curve progress), value 0..1
+  g.font = n + 'px ' + FONT; const w = g.measureText(label).width + n * .8, h = n * 1.12, up = v != null && v >= 0;
+  const x = xr - w, y = cy - h / 2;
+  if (v == null) { g.fillStyle = '#1b2440'; rr(g, x, y, w, h, h * .28); g.fill(); g.strokeStyle = 'rgba(200,212,234,0.5)'; g.lineWidth = 1.5; g.stroke(); txt(g, label, xr - w / 2, cy + n * .05, n, C.muted, 'center', 0, false); return w; }
+  const gr = g.createLinearGradient(0, y, 0, y + h);
+  if (up) { gr.addColorStop(0, '#5cffab'); gr.addColorStop(1, '#0fcf6c'); } else { gr.addColorStop(0, '#ff6b78'); gr.addColorStop(1, '#e01e34'); }
+  g.save(); g.shadowColor = up ? 'rgba(31,240,138,0.55)' : 'rgba(255,60,80,0.55)'; g.shadowBlur = n * .35; g.fillStyle = gr; rr(g, x, y, w, h, h * .28); g.fill(); g.restore();
+  g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = Math.max(1.5, n * .07); rr(g, x, y, w, h, h * .28); g.stroke();
+  const arrow = up ? '▲' : '▼', fs = Math.round(n * .62); g.font = 'bold ' + fs + 'px sans-serif';
+  g.fillStyle = up ? '#03240f' : '#ffffff'; g.textAlign = 'left'; g.textBaseline = 'middle'; if (w > n * 2.6) g.fillText(arrow, x + n * .3, cy + 1);
+  txt(g, label, w > n * 2.6 ? xr - n * .32 : xr - w / 2, cy + n * .05, n, up ? '#03240f' : '#ffffff', w > n * 2.6 ? 'right' : 'center', 0, false); return w; }
+// neon race-to-the-finish bonding bar, value 0..1; chequered finish post at the right end
 export function bar(g, x, y, w, h, v) { v = Math.max(0, Math.min(1, v || 0));
-  g.fillStyle = 'rgba(0,0,0,0.55)'; rr(g, x, y, w, h, h / 2); g.fill();
-  if (v > 0) { const fw = Math.max(h, w * v), gr = g.createLinearGradient(x, 0, x + w, 0); gr.addColorStop(0, '#9a6a24'); gr.addColorStop(.6, C.gold); gr.addColorStop(1, C.up);
-    g.save(); rr(g, x, y, w, h, h / 2); g.clip(); g.fillStyle = gr; rr(g, x, y, fw, h, h / 2); g.fill(); g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(x, y + 1, fw, h * .38); g.restore(); }
-  g.strokeStyle = 'rgba(255,205,119,0.55)'; g.lineWidth = 1.5; rr(g, x, y, w, h, h / 2); g.stroke(); }
-// subtle "tap to open" line with a small ripple glyph
-export function tapHint(g, W, y, n = 22, s = 'Tap a token to open it on pump.fun · not financial advice') {
-  g.font = `${n}px ${FONT}`; const tw = Math.min(g.measureText(s).width, W - 120), x = W / 2 - tw / 2 + n * .5;
-  g.strokeStyle = C.gold; g.lineWidth = 1.5; for (const r of [n * .18, n * .36]) { g.globalAlpha = r > n * .2 ? .5 : 1; g.beginPath(); g.arc(x - n * .9, y, r, 0, 7); g.stroke(); } g.globalAlpha = 1;
-  txt(g, s, x, y, n, C.dim, 'left', W - 120); }
-// empty / loading / offline message, centred in the row area
-export function emptyState(g, W, status, y = 270) { const off = /offline/i.test(status || ''), load = !status || status === 'Loading…';
-  txt(g, load ? 'Loading…' : off ? 'Feed offline' : '—', W / 2, y, 46, C.parch, 'center', W - 80, true);
-  txt(g, load ? 'Fetching a free snapshot' : off ? 'Retrying while you are nearby' : status, W / 2, y + 50, 24, C.muted, 'center', W - 90); }
-// one token row on a 640-wide wall board: rank, logo, big symbol, labelled value, then a pill / text / progress bar
+  g.fillStyle = '#02040a'; rr(g, x - 1.5, y - 1.5, w + 3, h + 3, (h + 3) / 2); g.fill();
+  g.fillStyle = '#111a2e'; rr(g, x, y, w, h, h / 2); g.fill();
+  if (v > 0) { const fw = Math.max(h, w * v), gr = g.createLinearGradient(x, 0, x + w, 0); gr.addColorStop(0, '#00c2ff'); gr.addColorStop(.55, '#1ff08a'); gr.addColorStop(1, v > .9 ? '#ffe14d' : '#7dff5a');
+    g.save(); rr(g, x, y, w, h, h / 2); g.clip(); g.shadowColor = 'rgba(31,240,138,0.9)'; g.shadowBlur = h * 1.2; g.fillStyle = gr; rr(g, x, y, fw, h, h / 2); g.fill(); g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillRect(x, y + h * .12, fw, h * .26); g.restore();
+    g.save(); g.shadowColor = '#fff'; g.shadowBlur = h; g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x + fw - h * .1, y + h / 2, h * .42, 0, 7); g.fill(); g.restore(); }
+  const cs = h / 2; for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) { g.fillStyle = (r + c) % 2 ? '#000' : '#fff'; g.fillRect(x + w - cs * 2 + c * cs, y + r * cs, cs, cs); }
+  g.strokeStyle = 'rgba(255,220,120,0.8)'; g.lineWidth = 1.5; rr(g, x, y, w, h, h / 2); g.stroke(); }
+export function tapHint(g, W, y, n = 22, s = 'TAP A TOKEN TO OPEN IT ON PUMP.FUN · NOT FINANCIAL ADVICE') {
+  txt(g, s, W / 2, y, n, '#e8c766', 'center', W - 80); }
+export function emptyState(g, W, status, y = 270) { const st = cleanText(status), off = /offline/i.test(st), load = !st || st === 'Loading…';
+  txt(g, load ? 'LOADING…' : off ? 'FEED OFFLINE' : '—', W / 2, y, 52, C.parch, 'center', W - 80);
+  txt(g, load ? 'FETCHING LATEST SNAPSHOT' : off ? 'RETRYING WHILE YOU ARE NEARBY' : st, W / 2, y + 52, 26, C.muted, 'center', W - 90); }
+// one token row on a 640-wide wall board: post badge, big silk thumbnail, big ticker, labelled value, pill / text / bonding bar
 // spec: { name, midLabel, mid, right: { pill: v } | { text, color }, bar: 0..1 }
-export function tokenRow(g, W, i, y, h, row, spec) { const x0 = 28, x1 = W - 28, cy = y + h / 2, r = Math.min(16, h * .4);
-  rowBg(g, i, x0, y, x1 - x0, h); txt(g, String(i + 1), x0 + 16, cy + 1, 18, C.dim, 'center');
-  logo(g, row, x0 + 48, cy, r); const nx = x0 + 48 + r + 10;
-  if (spec.bar != null) { txt(g, spec.name, nx, cy + 1, 24, '#ffe9b8', 'left', 128);
-    const bx = nx + 138, bw = x1 - 14 - 92 - bx; txt(g, spec.midLabel + ' ' + spec.mid, bx, cy - 5, 17, C.muted, 'left', bw);
-    bar(g, bx, cy + 5, bw, 5, spec.bar); txt(g, spec.right.text, x1 - 14, cy + 1, 22, spec.right.color || C.gold, 'right', 90); return; }
-  const rx = x1 - 14; let rw = 0;
-  if (spec.right?.pill !== undefined) rw = pill(g, spec.right.pill, rx, cy, 20); else if (spec.right) rw = txt(g, spec.right.text, rx, cy + 1, 21, spec.right.color || C.gold, 'right', 170);
-  const mx = Math.min(x0 + 420, rx - rw - 18), vw = txt(g, spec.mid, mx, cy + 1, 23, C.parch, 'right', 120);
-  if (spec.midLabel) txt(g, spec.midLabel, mx - vw - 8, cy + 1, 16, C.dim, 'right');
-  txt(g, spec.name, nx, cy + 1, 24, '#ffe9b8', 'left', Math.max(60, mx - vw - (spec.midLabel ? 46 : 14) - nx)); }
-// status + tap hint along the bottom of a wall board
+export function tokenRow(g, W, i, y, h, row, spec) { const x0 = 22, x1 = W - 22, cy = y + h / 2, r = Math.min(19, h * .44);
+  rowBg(g, i, x0, y + 1, x1 - x0, h - 3); postBadge(g, i + 1, x0 + 20, cy, Math.min(32, h * .74));
+  logo(g, row, x0 + 40 + r + 2, cy, r); const nx = x0 + 40 + 2 * r + 12;
+  if (spec.bar != null) { txt(g, spec.name, nx, cy + 1, 32, '#ffffff', 'left', 150);
+    const pctW = 92; let bx = nx + 150;
+    const mw = txt(g, spec.mid, bx, cy + 1, 24, '#ffffff', 'left', 90); bx += mw + 12;   // MC beside the ticker, clear of the bar
+    const bw = x1 - 12 - pctW - 10 - bx;
+    bar(g, bx, cy - Math.max(10, h * .27) / 2, bw, Math.max(10, h * .27), spec.bar); txt(g, spec.right.text, x1 - 12, cy + 1, 30, C.gold, 'right', pctW); return; }
+  const rx = x1 - 12; let rw = 0;
+  if (spec.right?.pill !== undefined) rw = pill(g, spec.right.pill, rx, cy, 25); else if (spec.right) rw = txt(g, spec.right.text, rx, cy + 1, 24, spec.right.color && spec.right.color !== '#c9b48c' ? spec.right.color : '#dbe6ff', 'right', 170);
+  const mx = rx - rw - 16, vw = txt(g, spec.mid, mx, cy + 1, 29, '#ffffff', 'right', 130);
+  if (spec.midLabel) txt(g, spec.midLabel, mx - vw - 7, cy + 2, 18, '#9fb6e0', 'right');
+  txt(g, spec.name, nx, cy + 1, 32, '#ffffff', 'left', Math.max(60, mx - vw - (spec.midLabel ? 40 : 12) - nx)); }
 export const withUpdated = (status, at, now = Date.now()) => status ? status + (at ? ' · ' + ageLabel(at,now) : '') : '';
-// Fresh: "updated 2 min ago". Stale / offline: amber "FEED OFFLINE · last good snapshot · updated 3 h ago" so old rows never read as live.
 export function footer(g, W, H, status, at, now = Date.now()) { const old = at && (isStale(at, now) || /offline|failed/i.test(status || ''));
-  const s = !at ? status : old ? (/offline/i.test(status || '') ? 'FEED OFFLINE · last good snapshot · ' : 'STALE · ') + ageLabel(at, now).replace(/^STALE · /, '') : ageLabel(at, now);
-  if (s) txt(g, s, W / 2, H - 64, 20, old ? '#ffb347' : C.muted, 'center', W - 90); tapHint(g, W, H - 36); }
-// ---- phone layout: rank · logo · ticker · ONE key value, bold high-contrast sans, rows fill the panel ----
-export const SANS = 'system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
-export function btxt(g, s, x, y, n, c = '#fff8e6', a = 'left', max = 0, shadow = true) {
-  g.font = `800 ${n}px ${SANS}`; g.textAlign = a; g.textBaseline = 'middle'; const t = fit(g, s, max);
-  if (shadow) { g.fillStyle = 'rgba(0,0,0,0.75)'; g.fillText(t, x + 2, y + 2); } g.fillStyle = c; g.fillText(t, x, y); return g.measureText(t).width; }
-export function compactBanner(g, W, title, kind) { banner(g, W, title, kind, { y: 48, h: 74, size: 70 }); }
-// spec: { name, value, color, bar }
-export function compactRow(g, W, i, y, h, row, spec) { const x0 = 24, x1 = W - 24, cy = y + h / 2, r = Math.min(16, h * .42);
-  rowBg(g, i, x0, y + 1, x1 - x0, h - 2); btxt(g, String(i + 1), x0 + 20, cy + 1, 24, C.gold, 'center', 34);
-  logo(g, row, x0 + 58, cy, r); const nx = x0 + 58 + r + 12;
-  const vw = btxt(g, spec.value, x1 - 12, cy + 1, 30, spec.color || '#fff8e6', 'right', 230);
-  if (spec.bar != null) bar(g, x1 - 12 - vw, cy + h * .36, vw, 4, spec.bar);
-  btxt(g, spec.name, nx, cy + 1, 30, '#ffe9b8', 'left', Math.max(80, x1 - 12 - vw - 18 - nx)); }
-export function compactEmpty(g, W, status) { const off = /offline/i.test(status || ''), load = !status || status === 'Loading…';
-  btxt(g, load ? 'Loading…' : off ? 'Feed offline' : '—', W / 2, 270, 48, C.parch, 'center', W - 80); if (off) btxt(g, 'Retrying nearby', W / 2, 326, 28, C.muted, 'center', W - 80); }
-export function compactFooter(g, W, H) { btxt(g, 'TAP TO READ', W / 2, H - 25, 26, C.gold, 'center', W - 80); }
+  const s = !at ? cleanText(status) : old ? (/offline/i.test(status || '') ? 'FEED OFFLINE · last good snapshot · ' : 'STALE · ') + ageLabel(at, now).replace(/^STALE · /, '') : ageLabel(at, now);
+  g.fillStyle = 'rgba(255,210,90,0.35)'; g.fillRect(24, H - 24, W - 48, 1.5);
+  if (s) txt(g, s.toUpperCase(), 26, H - 13, 16, old ? '#ffb347' : '#aebde0', 'left', W * .5);
+  txt(g, 'TAP A TOKEN TO OPEN IT ON PUMP.FUN', W - 26, H - 13, 16, '#e8c766', 'right', W * .46); }
+// ---- phone layout: post badge · big silk · ticker · ONE key value ----
+export const SANS = FONT;
+export function btxt(g, s, x, y, n, c = '#ffffff', a = 'left', max = 0, shadow = true) { return txt(g, s, x, y, n, c === '#fff8e6' || c === '#ffe9b8' ? '#ffffff' : c, a, max, shadow); }
+export function compactBanner(g, W, title, kind) { banner(g, W, title, kind, { y: 48, h: 72, size: 64 }); }
+export function compactRow(g, W, i, y, h, row, spec) { const x0 = 22, x1 = W - 22, cy = y + h / 2, r = Math.min(18, h * .44);
+  rowBg(g, i, x0, y + 1, x1 - x0, h - 3); postBadge(g, i + 1, x0 + 19, cy, Math.min(30, h * .72));
+  logo(g, row, x0 + 38 + r + 2, cy, r); const nx = x0 + 38 + 2 * r + 12;
+  const vw = btxt(g, spec.value, x1 - 12, cy + 1, 32, spec.color === C.gold ? C.gold : '#ffffff', 'right', 230);
+  if (spec.bar != null) bar(g, x1 - 12 - Math.max(vw, 120), cy + h * .33, Math.max(vw, 120), 5, spec.bar);
+  btxt(g, spec.name, nx, cy + 1, 34, '#ffffff', 'left', Math.max(80, x1 - 12 - vw - 18 - nx)); }
+export function compactEmpty(g, W, status) { const st = cleanText(status), off = /offline/i.test(st), load = !st || st === 'Loading…';
+  btxt(g, load ? 'LOADING…' : off ? 'FEED OFFLINE' : '—', W / 2, 270, 52, C.parch, 'center', W - 80); if (off) btxt(g, 'RETRYING NEARBY', W / 2, 326, 30, C.muted, 'center', W - 80); }
+export function compactFooter(g, W, H) { btxt(g, 'TAP TO READ', W / 2, H - 22, 26, C.gold, 'center', W - 80); }

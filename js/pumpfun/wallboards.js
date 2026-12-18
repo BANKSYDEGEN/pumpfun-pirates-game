@@ -13,7 +13,7 @@ const R = (r, spec, cv) => ({ mint: r.mint, imageUrl: r.imageUrl, symbol: r.symb
 export const WALL_BOARDS = Object.freeze([
  { slot: 'west_1', key: 'bonding', icon: 'bond', title: 'ABOUT TO BOND', sub: '≈ bonding-curve progress · pump.fun curve pools',
    rows: s => (s.bonding || []).map(r => R(r, { midLabel: 'MC', mid: usd(r.cap), right: { text: '≈' + r.progress.toFixed(1) + '%' }, bar: r.progress / 100 }, { value: '≈' + r.progress.toFixed(1) + '%', color: C.gold, bar: r.progress / 100 })) },
- { slot: 'east_2', key: 'callouts', icon: 'callout', title: 'DEX BOOSTED', sub: 'Latest DexScreener boosts · pump.fun tokens', tickMs: BOOST_STEP_MS,
+ { slot: 'east_2', key: 'callouts', icon: 'callout', title: 'DEX BOOSTED', sub: 'Latest boosts · pump.fun tokens', tickMs: BOOST_STEP_MS,
    rows: (s, now) => boardRows(s, 'callouts', now).map(r => R(r, { midLabel: 'MC', mid: usd(r.cap), right: { text: '+' + (r.boost || r.amount) + ' boost · ' + ago(r.seenAt, now) } }, { value: r.cap != null ? usd(r.cap) : '+' + (r.boost || r.amount), color: r.cap != null ? '#fff8e6' : C.gold })) },
  { slot: 'east_3', key: 'migrated', icon: 'migrated', title: 'JUST MIGRATED', sub: 'New PumpSwap pools · GeckoTerminal + live PumpPortal',
    rows: (s, now) => (s.migrated || []).map(r => R(r, { midLabel: 'MC', mid: usd(r.cap), right: { text: ago(r.createdAt, now) + ' ago', color: C.muted } }, { value: r.cap != null ? usd(r.cap) : ago(r.createdAt, now) })) },
@@ -46,7 +46,7 @@ const tAge = (at, now) => { const s = Math.max(0, Math.floor((now - at) / 1000))
 function tradesStrip(g, state, sym, x0, y0, x1, y1, now, compact = false) {
  const rows = state.trades?.[sym], rh = compact ? 30 : 24, fs = compact ? 22 : 18, n = Math.max(1, Math.floor((y1 - y0 - rh) / rh));
  g.fillStyle = 'rgba(0,0,0,0.35)'; rr(g, x0, y0, x1 - x0, y1 - y0, 8); g.fill();
- txt(g, 'LIVE TRADES', x0 + 10, y0 + rh / 2 + 1, compact ? 19 : 16, C.dim);
+ txt(g, 'LIVE TRADES', x0 + 10, y0 + rh / 2 + 1, compact ? 20 : 18, C.gold);
  if (state.tradeStream === 'live' || state.tradeStream === 'idle') { g.fillStyle = state.tradeStream === 'live' ? C.up : C.muted; g.beginPath(); g.arc(x1 - 14, y0 + rh / 2, 5, 0, 7); g.fill(); }
  if (!Array.isArray(rows)) { txt(g, '—', (x0 + x1) / 2, (y0 + rh + y1) / 2, fs + 4, C.muted, 'center'); return; }
  if (!rows.length) { txt(g, 'No trades yet', (x0 + x1) / 2, (y0 + rh + y1) / 2, fs + 4, C.muted, 'center'); return; }
@@ -66,7 +66,7 @@ function drawOurs(g, board, state, now = Date.now()) { const W = 640;
   const pw = pill(g, p?.change ?? null, x1 - 12, y0 + 32, 26, p ? (p.change == null ? '24h —' : (p.change >= 0 ? '+' : '') + p.change.toFixed(1) + '% 24h') : '—');
   txt(g, p ? price(p.price) + (p.stale ? ' · old' : p.source === 'chain' ? ' · chain' : '') : state.status?.prices === 'Loading…' ? 'Loading…' : 'Feed offline', x1 - 12 - pw - 14, y0 + 33, 32, C.parch, 'right', 200);
   const stats = [['MC', usd(p?.cap)], ['HOLDERS', d?.holders != null ? Number(d.holders).toLocaleString('en-US') : '—'], ['LIQ', usd(p?.liquidity)], ['VOL 24H', usd(p?.volume)]], cw = (x1 - x0 - 24) / 4;
-  stats.forEach(([k, v], j) => { const cx = x0 + 12 + cw * j + cw / 2; txt(g, k, cx, y0 + 68, 18, C.dim, 'center', cw - 8); txt(g, v, cx, y0 + 90, 28, '#ffe9b8', 'center', cw - 8); });
+  stats.forEach(([k, v], j) => { const cx = x0 + 12 + cw * j + cw / 2; txt(g, k, cx, y0 + 68, 19, '#c9d4ea', 'center', cw - 8); txt(g, v, cx, y0 + 90, 31, '#ffffff', 'center', cw - 8); });
   if (sym === 'SUNK' && !d?.bonded) {
    const progress = d?.curveProgress;
    txt(g, 'BONDING CURVE', x0 + 12, y0 + 116, 17, C.dim);
@@ -80,7 +80,7 @@ function drawOurs(g, board, state, now = Date.now()) { const W = 640;
 export function wallRows(board, state, now = Date.now()) { return board.rows(state, now).slice(0, DEX_PANEL_ROWS); }
 export function drawWallPanel(cv, board, state, now = Date.now(), compact = false) { if (compact) return drawCompact(cv, board, state, now); const g = cv.getContext('2d'), W = 640, H = 512; g.save(); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
  frame(g, W, H);
- if (board.ours) { banner(g, W, board.title, board.icon, { y: 46, h: 56, size: 50 }); drawOurs(g, board, state, now); liveTag(g,state.updated?.prices,now,320,486,17,'center'); g.restore(); return; }
+ if (board.ours) { banner(g, W, board.title, board.icon, { y: 46, h: 56, size: 50 }); drawOurs(g, board, state, now); liveTag(g,state.updated?.prices,now,320,H-13,17,'center'); g.restore(); return; }
  banner(g, W, board.title, board.icon, { sub: board.sub });
  const status = state.status?.[board.key] || 'Loading…', rows = wallRows(board, state, now);
  if (!rows.length) emptyState(g, W, status);

@@ -8,7 +8,7 @@ export function boardCanvas(w, h, low = false, compact = false) {
 }
 export function boardTexture(cv, low = false) {
  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
- tex.anisotropy = low ? 4 : 8;
+ tex.anisotropy = low ? 8 : 16; // [hq-sportsbook] sharper boards seen at an angle
  tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
  tex.generateMipmaps = true; return tex;
 }

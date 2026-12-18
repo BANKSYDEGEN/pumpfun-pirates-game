@@ -10,7 +10,7 @@ import { APP_SIGN } from './appSign.js';
 import { WATCH_TOKENS } from './market.js';
 import { skyPhase, sunElevation } from '../skyCycle.js';
 import { petLook, petParrots, petBrass } from './petlook.js';
-import { C, frame, icon, txt, rr, rowBg, logo as tokenLogoDot, pill, bar, tapHint, withUpdated, usd } from './boardkit.js';
+import { C, FONT, frame, icon, txt, rr, rowBg, logo as tokenLogoDot, pill, bar, tapHint, withUpdated, usd, ago, postBadge, liveBadge, cleanText } from './boardkit.js';
 export function buildParts(parts, low=false) {
  const group=new THREE.Group(),bins=new Map();
  for(const p of parts){if(p.detail&&low)continue;const geo=p.kind==='pill'?new THREE.CapsuleGeometry(p.h/2,p.w-p.h,4,low?8:12).rotateZ(Math.PI/2).scale(1,1,p.d/p.h):new THREE.BoxGeometry(p.w,p.h,p.d);geo.translate(p.x,p.y,p.z);(bins.get(p.c)||bins.set(p.c,[]).get(p.c)).push(geo);}
@@ -171,28 +171,39 @@ export function buildPetDress(low=false){const g=new THREE.Group();g.name='pet_s
  batchShopFront(g); // opaque repeat signs only; instanced macaws, glass and glow stay intact
  g.userData.dispose=()=>g.traverse(o=>{o.geometry?.dispose?.();const m=o.material;if(m){m.map?.dispose?.();m.dispose?.();}});
  return g;}
-// Main 24 m board: ten compact rows per column; pointer grid shared with boardgrid.js.
+// [hq-sportsbook] Main 24 m tote board: our tokens on a gold-railed odds strip, three sportsbook columns of ten lanes
+// (post badges, big runner-silk art, heavy condensed tickers), neon bonding bars, odds pills, scrolling gold price tape.
+// Pointer grid shared with boardgrid.js (MAIN_ROW_Y0 / MAIN_ROW_H).
 export function drawHQBoard(cv,state,now=Date.now()){const g=cv.getContext('2d'),W=1536,H=384;g.save();g.setTransform(cv.width/W,0,0,cv.height/H,0,0);
- frame(g,W,H,{trim:10});icon(g,'market',46,32,17);txt(g,'PUMPFUN PIRATES · MARKET WATCH',72,33,36,C.gold,'left',760,true);txt(g,'FREE SNAPSHOTS · NOT A LIVE TRADE FEED',W-30,33,24,C.muted,'right',600);
- WATCH_TOKENS.map(t=>t.sym).forEach((sym,i)=>{const p=state.prices[sym],t=WATCH_TOKENS.find(t=>t.sym===sym),x=24+i*(1500/WATCH_TOKENS.length),w=1500/WATCH_TOKENS.length-18;rowBg(g,i,x-4,52,w,64);
-  tokenLogoDot(g,{mint:t?.ca,symbol:sym,imageUrl:p?.imageUrl},x+28,84,24);txt(g,'$'+sym,x+60,85,42,C.gold,'left',112,true);
-  const pw=pill(g,p?.change??null,x+w-14,70,24,p?.change!=null?(p.change>=0?'+':'')+p.change.toFixed(1)+'% 24h':'24h —');
-  txt(g,p?usd(p.price)+(p.stale?' · STALE':''):state.status.prices==='Loading…'?'Loading…':'Feed offline',x+180,71,30,C.parch,'left',w-200-pw);
-  txt(g,(p?.cap!=null?'MC '+usd(p.cap):p?.fdv!=null?'FDV '+usd(p.fdv):'MC —')+'  ·  VOL '+usd(p?.volume),x+180,100,24,C.muted,'left',w-194);});
- const defs=[['ABOUT TO BOND','bonding','bond','≈ curve progress · GeckoTerminal pump.fun pools'],['TRENDING TOKENS','trending','volume','GeckoTerminal · Pump venues, Solana trending'],['DEX BOOSTED','callouts','callout','Latest DexScreener boosts · pump.fun tokens']];
- defs.forEach(([title,key,ic,source],i)=>{const x=24+i*500,w=482;g.fillStyle='rgba(0,0,0,0.32)';rr(g,x-4,126,w,218,10);g.fill();g.strokeStyle='rgba(255,205,119,0.35)';g.lineWidth=1.5;g.stroke();
-  icon(g,ic,x+20,145,14);txt(g,title,x+44,146,30,C.gold,'left',w-60,true);txt(g,source,x+8,166,18,C.muted,'left',w-20);
-  const rows=boardRows(state,key,now);if(!rows.length){const st=state.status[key]||'Loading…';txt(g,st==='Loading…'?'Loading…':/offline/i.test(st)?'Feed offline':'—',x+w/2-4,240,32,C.parch,'center',w-30);txt(g,/offline/i.test(st)?'Retrying when nearby':'',x+w/2-4,276,22,C.muted,'center',w-30);}
-  rows.forEach((r,n)=>{const cy=MAIN_ROW_Y0+MAIN_ROW_H*(n+.5),xr=x+w-18;rowBg(g,n,x+2,cy-7,w-12,14);tokenLogoDot(g,r,x+24,cy,6);let rw=0;
-   if(key==='bonding'){rw=txt(g,'≈'+r.progress.toFixed(1)+'%',xr,cy+1,16,C.gold,'right',90);bar(g,x+210,cy-3,xr-rw-14-(x+210),6,r.progress/100);}
-   else if(key==='trending'){rw=pill(g,r.change??null,xr,cy,14);const vw=txt(g,usd(r.volume),xr-rw-12,cy+1,16,C.parch,'right',110);txt(g,'VOL',xr-rw-18-vw,cy+1,13,C.dim,'right');}
-   else{rw=txt(g,'+'+(r.boost||r.amount)+' boost',xr,cy+1,16,C.gold,'right',120);if(r.cap!=null)txt(g,'MC '+usd(r.cap),xr-rw-14,cy+1,15,C.muted,'right',110);}
-   rowFlash(g,state,key,r.mint,x+2,cy-7,w-12,14,now);txt(g,r.symbol||r.mint.slice(0,6),x+38,cy+1,17,'#ffe9b8','left',key==='bonding'?156:150);});
-  txt(g,rows.length?ageLabel(state.updated?.[key],now):(state.status[key]||'Loading…'),x+8,340,17,C.dim,'left',w-20);});
- // Slim price tape inside the existing canvas; it does not alter geometry or row hit targets.
+ frame(g,W,H,{trim:10});
+ {const x0=18,x1=W-18,top=14,h=38;g.save();g.shadowColor='rgba(255,190,40,0.55)';g.shadowBlur=14;const rg=g.createLinearGradient(0,top,0,top+h);rg.addColorStop(0,'#ffe680');rg.addColorStop(.45,'#ffc42e');rg.addColorStop(1,'#f09a0c');g.fillStyle=rg;rr(g,x0,top,x1-x0,h,7);g.fill();g.restore();
+  g.strokeStyle='#3a2200';g.lineWidth=2.5;rr(g,x0,top,x1-x0,h,7);g.stroke();const cs=6;g.save();rr(g,x0,top,x1-x0,h,7);g.clip();for(const ex of [x0,x1-cs*2])for(let r=0;r<7;r++)for(let c=0;c<2;c++){g.fillStyle=(r+c)%2?'#0a0a0a':'#ffffff';g.fillRect(ex+c*cs,top+r*cs,cs,cs);}g.restore();
+  icon(g,'market',x0+cs*2+30,top+h/2,15);g.font='36px '+FONT;g.textAlign='left';g.textBaseline='middle';g.fillStyle='#140b00';g.fillText('PUMPFUN PIRATES · MARKET WATCH',x0+cs*2+54,top+h/2+2);
+  liveBadge(g,x1-cs*2-12,top+h/2,26);}
+ WATCH_TOKENS.map(t=>t.sym).forEach((sym,i)=>{const p=state.prices[sym],t=WATCH_TOKENS.find(t=>t.sym===sym),x=22+i*(1492/WATCH_TOKENS.length),w=1492/WATCH_TOKENS.length-14;
+  g.fillStyle=i%2?'#0a0f1d':'#121a2e';rr(g,x,56,w,60,8);g.fill();g.strokeStyle='rgba(255,210,90,0.45)';g.lineWidth=1.5;rr(g,x,56,w,60,8);g.stroke();
+  tokenLogoDot(g,{mint:t?.ca,symbol:sym,imageUrl:p?.imageUrl},x+34,86,26);txt(g,'$'+sym,x+70,87,46,C.gold,'left',150);
+  const pw=pill(g,p?.change??null,x+w-14,86,30,p?.change!=null?(p.change>=0?'+':'')+p.change.toFixed(1)+'% 24h':'24h —');
+  txt(g,p?usd(p.price)+(p.stale?' · STALE':''):state.status.prices==='Loading…'?'LOADING…':'FEED OFFLINE',x+236,76,36,'#ffffff','left',w-262-pw);
+  txt(g,(p?.cap!=null?'MC '+usd(p.cap):p?.fdv!=null?'FDV '+usd(p.fdv):'MC —')+'   ·   VOL '+usd(p?.volume),x+236,101,24,'#cfe0ff','left',w-262-pw);});
+ const defs=[['ABOUT TO BOND','bonding','bond'],['TRENDING TOKENS','trending','volume'],['DEX BOOSTED','callouts','callout']];
+ defs.forEach(([title,key,ic],i)=>{const x=22+i*500,w=486;
+  g.fillStyle='rgba(0,0,0,0.35)';rr(g,x,120,w,228,8);g.fill();g.strokeStyle='rgba(255,210,90,0.5)';g.lineWidth=1.5;rr(g,x,120,w,228,8);g.stroke();
+  const hg=g.createLinearGradient(0,122,0,142);hg.addColorStop(0,'#ffd75a');hg.addColorStop(1,'#f0a012');g.fillStyle=hg;rr(g,x+2,122,w-4,22,6);g.fill();
+  icon(g,ic,x+18,133,9);g.font='22px '+FONT;g.textAlign='left';g.textBaseline='middle';g.fillStyle='#140b00';g.fillText(title,x+33,134);
+  g.font='15px '+FONT;g.textAlign='right';g.fillStyle='#3a2200';g.fillText(key==='bonding'?'BONDING PROGRESS':key==='trending'?'24H VOL    ODDS':'MC    BOOST',x+w-12,134);
+  const rows=boardRows(state,key,now);if(!rows.length){const st=cleanText(state.status[key]||'Loading…');txt(g,st==='Loading…'?'LOADING…':/offline/i.test(st)?'FEED OFFLINE':'—',x+w/2,240,34,'#ffffff','center',w-30);}
+  rows.forEach((r,n)=>{const cy=MAIN_ROW_Y0+MAIN_ROW_H*(n+.5),xr=x+w-10;rowBg(g,n,x+3,cy-MAIN_ROW_H/2+1,w-6,MAIN_ROW_H-2);postBadge(g,n+1,x+15,cy,15);
+   tokenLogoDot(g,r,x+39,cy,8.7);let rw=0;
+   if(key==='bonding'){rw=txt(g,'≈'+r.progress.toFixed(1)+'%',xr,cy+1,18,C.gold,'right',80);const bx=x+206;bar(g,bx,cy-4.5,xr-rw-10-bx,9,r.progress/100);}
+   else if(key==='trending'){rw=pill(g,r.change??null,xr,cy,16);txt(g,usd(r.volume),xr-rw-10,cy+1,18,'#ffffff','right',100);}
+   else{rw=txt(g,'+'+(r.boost||r.amount)+' BOOST · '+ago(r.seenAt,now),xr,cy+1,17,C.gold,'right',150);if(r.cap!=null)txt(g,usd(r.cap),xr-rw-12,cy+1,17,'#ffffff','right',80);}
+   rowFlash(g,state,key,r.mint,x+3,cy-MAIN_ROW_H/2+1,w-6,MAIN_ROW_H-2,now);txt(g,r.symbol||r.mint.slice(0,6),x+53,cy+1,21,'#ffffff','left',key==='bonding'?150:key==='trending'?190:150);});
+  txt(g,rows.length?ageLabel(state.updated?.[key],now).toUpperCase():cleanText(state.status[key]||'Loading…').toUpperCase(),x+8,344,14,'#aebde0','left',w-20);});
+ // Scrolling gold price tape along the bottom rail.
  const tape=[...WATCH_TOKENS.map(t=>({symbol:t.sym,price:state.prices[t.sym]?.price})),...(state.trending||[]).slice(0,6)];
- const text=tape.map(r=>'$'+r.symbol+' '+usd(r.price)).join('     •     ');
- g.save();g.beginPath();g.rect(24,352,W-48,24);g.clip();g.fillStyle='#140e09';g.fillRect(24,352,W-48,24);g.font='700 19px system-ui,sans-serif';const span=g.measureText(text).width+90,offset=(now/1000*35)%Math.max(span,1);for(let x=24-offset;x<W;x+=span) {g.fillStyle=C.gold;g.textAlign='left';g.textBaseline='middle';g.fillText(text,x,365);}g.restore();g.restore();}
+ const text=tape.map(r=>'$'+r.symbol+'  '+usd(r.price)).join('      ◆      ');
+ g.save();g.beginPath();g.rect(18,352,W-36,22);g.clip();g.fillStyle='#000';g.fillRect(18,352,W-36,22);g.strokeStyle='rgba(255,210,90,0.6)';g.lineWidth=1.5;g.strokeRect(18,352,W-36,22);g.font='20px '+FONT;const span=g.measureText(text).width+90,offset=(now/1000*35)%Math.max(span,1);for(let x=22-offset;x<W;x+=span){g.fillStyle=C.gold;g.textAlign='left';g.textBaseline='middle';g.fillText(text,x,364);}g.restore();g.restore();}
 export { logoRev } from './logos.js';
 export { attachDexPanel, drawDexPanel, dexPanelRow } from './dexpanel.js';
 export { attachWallPanels, drawWallPanel, wallPanelMint } from './wallpanels.js';
