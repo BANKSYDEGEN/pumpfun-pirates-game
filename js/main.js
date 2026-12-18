@@ -352,7 +352,7 @@ const shipOpts = () => ({ ...PLAYER_SHIP, skin: harborSkinObj(), pvp: true });
 function makePlayer() {
   const mesh = compileShip({}, shipOpts());
   attachCaptain(mesh, localCaptain()); applyShipGear(mesh, getLocalGear()); // [Raul shop items 2]
-  scene.add(mesh);
+  mesh.userData.pfpLocalShip = true; scene.add(mesh);
   return { mesh, x: 0, z: 0, yaw: 0, speed: 0, sail: 2, anchor: false, hp: 100, maxHp: 100, cd: { port: 0, star: 0 }, reload: 2.2, roll: 0, pitch: 0, y: 0, sinking: 0, alive: true, turn: 0 };
 }
 let player = makePlayer();
@@ -362,11 +362,17 @@ const PHONE_MQ = matchMedia('(max-width: 600px) and (orientation: portrait), (ma
 const PHONE_MQ_LAND = matchMedia('(orientation: landscape)');
 let camLow = false;
 function buildPlayerShip(levels) { const mesh = compileShip(levels, shipOpts()); attachCaptain(mesh, localCaptain()); applyShipGear(mesh, getLocalGear()); return mesh; } // [Raul shop items 2]
+// [v677] BANKSY "glitch where my ship loads twice": one local ship in the scene, ever. Any other mesh tagged as the
+// local player's ship (a rebuild / skin swap / restart that lost track of the previous mesh) is removed + freed.
+function dropStrayLocalShips(keep) {
+  for (const c of [...scene.children]) if (c !== keep && c.userData?.pfpLocalShip) { scene.remove(c); try { disposeShip(c); } catch {} }
+}
 function swapPlayerShip(mesh) {
   const old = player.mesh;
   mesh.position.copy(old.position); mesh.rotation.copy(old.rotation); mesh.userData.body.rotation.copy(old.userData.body.rotation);
   mesh.userData.sails.forEach((sl, i) => { const o = old.userData.sails[i]; if (o) { sl.scale.y = o.scale.y; sl.scale.z = o.scale.z; } });
-  scene.remove(old); disposeShip(old); scene.add(mesh); player.mesh = mesh;
+  scene.remove(old); disposeShip(old); mesh.userData.pfpLocalShip = true; scene.add(mesh); player.mesh = mesh;
+  dropStrayLocalShips(mesh); // [v677] never leave an older copy of YOUR ship in the scene
   return mesh;
 }
 function rebuildPlayerShip(levels) { _swapTok++; return swapPlayerShip(buildPlayerShip(levels)); }

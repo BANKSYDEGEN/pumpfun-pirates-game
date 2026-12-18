@@ -102,7 +102,7 @@ function supabaseNet({ prefix, myId, ticket }) {
     try {
       const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/pvp_lobby`, { method: 'POST', keepalive: !!o.keepalive,
         headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
-        body: JSON.stringify({ p_seat: o.seat, p_prefix: o.prefix || pfx, p_op: op, p_name: o.name || null, p_cap: o.cap ?? null, p_offer: o.offer ?? null }) });
+        body: JSON.stringify({ p_seat: o.seat, p_prefix: o.prefix || prefix, p_op: op, p_name: o.name || null, p_cap: o.cap ?? null, p_offer: o.offer ?? null }) });
       if (!r.ok) return { state: 'error', status: r.status, retryAfter: retryAfterOf(r) }; // [cache-queue] callers back off (js/netGate.js)
       return await r.json();
     } catch { return { state: 'error' }; }

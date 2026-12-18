@@ -821,8 +821,15 @@ export function createPvp(K) {
     return mesh;
   }
   function lvFrom(arr) { const lv = {}; UPGRADES.forEach((u, i) => lv[u.id] = clamp(Math.floor(arr?.[i] || 0), 0, u.tiers.length)); return lv; }
+  const nameKey = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
+  function isOwnOtherSession(m) { const mine = nameKey(name); if (!mine || mine === 'PIRATE' || typeof m?.n !== 'string') return false; return nameKey(m.n) === mine; }
   function onState(m) {
     if (!m || !isNetId(m.i) || m.i === myId) return; // [security H5]
+    // [v677] BANKSY "glitch where my ship loads twice": a session of YOUR OWN pirate under another network id (a reload / phone tab
+    // restart whose old socket has not dropped yet, or the same profile open on a second device / tab) used to be drawn as another
+    // pirate: a second copy of your ship moored at its berth. Pirate names are unique per pirate, so a peer reporting your name is you:
+    // never draw its ship / walking pirate (and free one drawn before your name was known). Blank names / the 'PIRATE' placeholder never match.
+    if (isOwnOtherSession(m)) { const q = peers.get(m.i); if (q) { if (q.ship) dropShip(q.ship); peers.delete(m.i); } try { K.dock?.fnet?.drop?.(m.i); } catch {} return; }
     if (where === 'harbor') window.PFP?.dock?.onPeerState?.(m); // [Emerly] other pirates' berth + on-foot pose (harbor room only)
     let p = peers.get(m.i);
     const now = performance.now();
