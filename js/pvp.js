@@ -272,6 +272,7 @@ export function createPvp(K) {
   const holderMul = (earned) => HOLDER_ENABLED && holder.on && earned > 0 ? Math.round(earned * (HOLDER_GOLD_MUL - 1)) : 0;
   addEventListener('pfp-group-sync', (e) => { const { drift, levels, stats } = e.detail || {}; // [v92] owner shared save / [v106] account: the other device's gold / upgrades / stats
     if (stats) for (const k of Object.keys(profile.stats)) profile.stats[k] = Math.max(0, (profile.stats[k] | 0) + (stats[k] | 0));
+    if (e.detail?.rev != null && profile) profile.rev = Math.max(profile.rev | 0, e.detail.rev | 0); // [syncfix] the server's newer shop rev
     if (!active) { if (drift) profile.gold = Math.max(0, (profile.gold | 0) + drift); return; }
     if (drift) { game.gold = Math.max(0, (game.gold | 0) + drift); profile.gold = game.gold; }
     if (levels) { const cur = getRunLevels(), m = Object.fromEntries(Object.keys(cur).map(k => [k, Math.max(cur[k] | 0, levels[k] | 0)]));
@@ -349,6 +350,8 @@ export function createPvp(K) {
       if (r.owner && (action === 'inv_sell' || action === 'mkt_buy' || action === 'inv_musk_rank' || action === 'inv_buy_acc')) { /* [Emerly v374] settle the owner's pot right away so a buy/rank-up charges NOW instead of silently eating his next sale */ const p = await invApi('inv_pot', { mirror: true }); if (p && p.ok) r.gold_landed = p.gold | 0; }
       else r.gold_landed = action === 'inv_sell' || action === 'inv_pot' ? (r.gold | 0) : action === 'mkt_buy' ? -(r.price | 0) : (action === 'inv_musk_rank' || action === 'inv_buy_acc') && !r.owner ? -(r.price | 0) : 0; // [Emerly musket-rank / gunacc] server took the gold
       if (r.gold_landed) { game.gold = Math.max(0, Math.min(1e7, (game.gold | 0) + r.gold_landed)); save({ now: true, force: true }); K.updateHud(); if (r.gold_landed > 0) sfx.coin?.(); }
+      // [syncfix] a sale bumps shop_rev and returns the balance + rev after it: re-base this save (gold + rev) so a refresh right after selling keeps the sale
+      if ((action === 'inv_sell' || action === 'inv_pot') && !r.owner && r.balance != null && Number.isFinite(+r.balance)) serverGold(+r.balance, { rev: r.rev ?? null, owner: false });
       return r; } };
   ensurePulse({ call: (a, b) => invApi(a, b) }); // [scale-free] one pulse instead of separate friend / invite / admin / walk polls
   function goalToast(before, after) { // a goal reached: that skin can now be BOUGHT at the shop (never free)

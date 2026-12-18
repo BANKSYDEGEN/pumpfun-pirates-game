@@ -187,6 +187,8 @@ async function devSync(who: { pid: string; owner: boolean }, b: Record<string, u
     if (crev < row.shop_rev) rep.gold = Math.max(0, rep.gold - await spendSince(who.pid, crev)); // an older save can't refund a purchase
     const ownS = await ownedSet(who.pid), gfind = boostsFor(rep.gear, ownS, false).goldFind; // [Emerly boosts] PET gold find widens the pace
     const next = stepToward(cur, rep, (Date.now() - Date.parse(row.updated_at)) / 60000, gfind);
+    // [syncfix] a save taken before a server gold credit (sale, quest, dig, Storm Hunt, holder claim, restore: older rev) can't wipe it
+    if (b.rev !== undefined && crev < row.shop_rev && next.gold < cur.gold) next.gold = cur.gold;
     fitEquipped(next, ownS, false);
     const { data: upd, error } = await db.from("pvp_dev_profiles").update({ ...devCols(next), updated_at: new Date().toISOString() }).eq("id", who.pid).eq("shop_rev", row.shop_rev).select("id");
     if (error) throw error;
@@ -280,6 +282,7 @@ Deno.serve(async (req) => {
         // [v102] shop: a save from before a purchase (older shop_rev) can't refund it; equipped must be owned
         const crev = Math.max(0, Math.floor(Number(b.rev) || 0)), srev = row.shop_rev ?? 0;
         if (b.rev !== undefined && crev < srev) next.gold = Math.max(0, next.gold - await spendSince(spid, crev));
+        if (b.rev !== undefined && crev < srev && next.gold < cur.gold) next.gold = cur.gold; // [syncfix] an older save can't wipe a server gold credit
         const ownW = await ownedSet(spid); fitEquipped(next, ownW, false);
         const gfind = boostsFor(next.gear, ownW, false).goldFind; // [Emerly boosts] PET gold find widens the gold pace check
         // seed: a brand-new (blank) wallet save may be filled once from the device save when the wallet is first linked

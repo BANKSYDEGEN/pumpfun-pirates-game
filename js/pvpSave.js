@@ -164,7 +164,7 @@ let shopStats = null, shopGold = null, shopOwner = false;
 function devFlush(keepalive = false) {
   clearTimeout(devTimer); devTimer = 0;
   return (devChain = devChain.then(async () => { const body = devPending; devPending = null; if (!body || !PVP_FN_URL || session() || group || acct()) return { ok: true, device: true };
-    try { const j = await api('dev_sync', { dk: deviceKey(), profile: body, rev: body.rev ?? 0 } /* the rev the snapshot was taken at */, { keepalive }); takeShop(j); const d = readDevice(); writeDevice(d); return { ok: true, device: true, shop: j }; }
+    try { const j = await api('dev_sync', { dk: deviceKey(), profile: body, rev: body.rev ?? 0 } /* the rev the snapshot was taken at */, { keepalive }); takeShop(j); adoptServerCredit(j, body); return { ok: true, device: true, shop: j }; }
     catch (e) { return { ok: true, device: true, error: e.message }; } }));
 }
 async function devSyncNow(p, ms = 0) { devPending = p || readDevice(); const r = devFlush(); const out = ms ? await Promise.race([r, new Promise(res => setTimeout(() => res(null), ms))]) : await r; return out?.shop || null; }
@@ -293,6 +293,21 @@ export async function linkWallet(serverProfile, deviceProfile, link = null) {
   try { const j = await api('save', { token: s.token, profile: deviceProfile, seed: true, dk: deviceKey() }); return cleanProfile(j.profile); } catch { return deviceProfile; }
 }
 
+// [syncfix] BANKSY t3079s11130: a server gold credit (sale, quest, dig, Storm Hunt, holder claim, restore) bumps shop_rev. When the
+// server answers a sync with a NEWER rev than the save it was sent, and the server gold is higher, this device's save missed that
+// credit (a refresh right after selling, a stale tab): take the server's gold + rev instead of keeping the stale local gold.
+function adoptServerCredit(j, sent) {
+  try {
+    if (!j || !Number.isFinite(+j.rev) || !Number.isFinite(+j.gold) || j.owner) return;
+    const d = readDevice(), srev = Math.max(0, +j.rev | 0), lrev = Math.max(0, d.rev | 0);
+    if (srev <= Math.max(lrev, Math.max(0, (sent && sent.rev) | 0))) return;
+    if ((j.gold | 0) > (d.gold | 0)) {
+      const drift = (j.gold | 0) - (d.gold | 0);
+      writeDevice(cleanProfile({ ...d, gold: j.gold | 0, rev: srev }));
+      try { dispatchEvent(new CustomEvent('pfp-group-sync', { detail: { drift, rev: srev } })); } catch {}
+    } else { writeDevice(cleanProfile({ ...d, rev: srev })); try { dispatchEvent(new CustomEvent('pfp-group-sync', { detail: { drift: 0, rev: srev } })); } catch {} }
+  } catch {}
+}
 // [v92] OWNER-ONLY shared save (BANKSYDEGEN's two devices, no wallet): each sync sends this device's gold CHANGE since the last
 // one (delta) + its upgrade levels; the server adds the delta to the shared pot and keeps the max of each upgrade. Gold or
 // upgrades from the other device come back as 'pfp-group-sync' { drift, levels } (pvp.js applies them live). Serialized.
