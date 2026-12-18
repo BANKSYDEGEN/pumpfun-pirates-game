@@ -870,6 +870,7 @@ export function createPvp(K) {
     p.bt = bt;
     p.ship.nameEl.innerHTML = `${esc(p.name)} · ${kd(p.K, p.D)}${bt ? ` <span class="pvp-bounty">☠${formatGoldAmount(bt)}</span>` : ''}`;
     p.ship.netState = p.st;
+    p.ship.peerName = p.name; // [v678] minimap nametag
     if (typeof m.dk === 'string') p.dk = m.dk; p.ship.anchor = p.ship._safe = where === 'harbor' && !!p.dk;
     p.um = !!m.um; p.ship._unmanned = where === 'harbor' && (p.um || !!p.dk); // [backpack-pvp] Option B: their parked / unmanned ship is shielded // [dock-waterline] a peer moored at a berth rides the moored waterline too
     // [v340] BANKSY t1801u/t1802u: Harbor map colors — squadmates GREEN, other players BLACK (AI stay RED elsewhere)

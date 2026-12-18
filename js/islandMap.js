@@ -189,6 +189,31 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     const pin=waypoint.current; if(pin){const [a,b]=T(...toH(pin.x,pin.z)); if(!out(a,b))drawBuildingPin(ctx,pin,footProject(T),Math.max(6,sz*.7));}
     if (st.me) { const [a, b] = T(st.me.x, st.me.z), s = sz * (st.me.foot ? 0.85 : 1); ctx.save(); ctx.translate(a, b); ctx.rotate(Math.PI - st.me.yaw);
       ctx.fillStyle = th.me; ctx.strokeStyle = th.ink === '#e6f2ff' ? '#06264f' : th.ink; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s * 0.7, s * 0.75); ctx.lineTo(0, s * 0.35); ctx.lineTo(-s * 0.7, s * 0.75); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+    // [v678] BANKSY t3055u: nametags on other REAL players' minimap dots (ships + on-foot pirates; AI / crew stay unnamed, you are the centre arrow).
+    // Bold cream text (squad = light green) with a heavy dark outline + soft dark pill so it reads over water, sand and parchment.
+    // Long names trimmed, kept inside the round radar, and a tag that would overlap an earlier one moves above its dot (or is skipped).
+    { const tags = [], fs = Math.max(12, Math.round(sz * 1.08)), seen = new Set();
+      for (const p of st.peers || []) if (p.foot && p.id != null && p.name) seen.add(p.id); // on foot: their walking pirate carries the name, not their moored ship
+      for (const p of st.peers || []) { if (!p.name || (!p.foot && p.id != null && seen.has(p.id))) continue; const [a, b] = T(p.x, p.z); if (out(a, b)) continue;
+        let t = String(p.name).replace(/[<>&"'`\\]/g, '').trim(); if (!t) continue; if (t.length > 11) t = t.slice(0, 10).trimEnd() + '…';
+        tags.push({ a, b, t, sq: !!p.squad, r: Math.max(4, sz * 0.46) }); }
+      if (tags.length) { ctx.save(); ctx.font = `bold ${fs}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        const placed = [], px = 3, py = 1.5, bh = fs + py * 2;
+        const inside = (x0, y0, x1, y1) => { if (!clip) return true; const [cx, cy, cr] = clip, rr = cr - 1;
+          for (const X of [x0, x1]) for (const Y of [y0, y1]) if (Math.hypot(X - cx, Y - cy) > rr) return false; return true; };
+        const hits = (q) => placed.some(o => q.x0 < o.x1 && q.x1 > o.x0 && q.y0 < o.y1 && q.y1 > o.y0);
+        for (const g of tags) { const bw = ctx.measureText(g.t).width + px * 2; let box = null;
+          const spots = [[g.a, g.b + g.r + 2 + bh / 2], [g.a, g.b - g.r - 2 - bh / 2], [g.a + g.r + 2 + bw / 2, g.b], [g.a - g.r - 2 - bw / 2, g.b]]; // below, above, right, left
+          for (const [sx, cy] of spots) { let cx = sx;
+            if (clip) { const [ccx, , cr] = clip, half = Math.min(bw / 2, cr - 2); cx = Math.max(ccx - cr + 2 + half, Math.min(ccx + cr - 2 - half, cx)); }
+            const q = { x0: cx - bw / 2, x1: cx + bw / 2, y0: cy - bh / 2, y1: cy + bh / 2, cx, cy };
+            if (inside(q.x0, q.y0, q.x1, q.y1) && !hits(q)) { box = q; break; } }
+          if (!box) continue; placed.push(box);
+          ctx.fillStyle = 'rgba(4, 10, 14, 0.62)'; ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(box.x0, box.y0, bw, bh, bh / 2); else ctx.rect(box.x0, box.y0, bw, bh); ctx.fill();
+          ctx.lineWidth = Math.max(3, fs * 0.3); ctx.strokeStyle = '#05080a'; ctx.strokeText(g.t, box.cx, box.cy + 0.5);
+          ctx.fillStyle = g.sq ? '#9dffbe' : '#fff4d6'; ctx.fillText(g.t, box.cx, box.cy + 0.5); }
+        ctx.restore(); } }
     // BANKSY Dec 7 12:37 PM: one bold next-quest start icon, on top of every other mark; clamp to the rim / sheet edge as an arrow
     if (st.questStart) { const [a, b] = T(st.questStart.x, st.questStart.z); questStartMark(ctx, a, b, Math.max(11, sz * 1.2), clip); }
   }

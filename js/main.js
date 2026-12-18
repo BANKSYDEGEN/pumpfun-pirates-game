@@ -1023,7 +1023,7 @@ function drawRadar() {
   if (dock?.on) { // [v106] in the harbor (at sea + on foot): the whole-island map (js/islandMap.js), north up
     const peers = [], ai = [];
     // [v340] split by net kind (NOT radarColor): non-squad players are black, not AI red
-    for (const e of enemies) if (e.alive) (e.net?.kind === 'player' ? peers : ai).push({ x: e.x, z: e.z, boss: !!e.harborBoss, squad: !!e._hbSquad });
+    for (const e of enemies) if (e.alive) (e.net?.kind === 'player' ? peers : ai).push({ x: e.x, z: e.z, boss: !!e.harborBoss, squad: !!e._hbSquad, name: e.peerName, id: e.net?.id }); // [v678] + name for the minimap nametag
     if (dock.drawMinimap(rctx, W, { ship: { x: player.x, z: player.z, yaw: player.yaw }, peers, ai, loot })) return;
   }
   rctx.clearRect(0, 0, W, W);
@@ -1046,6 +1046,29 @@ function drawRadar() {
     dot(e.x, e.z, e.radarColor || (e.state === 'flee' ? '#ff9b9b' : '#fa0d0d'), e.big ? 5 : 3.5);
   });
   escorts.list.forEach(e => e.alive && (dot(e.x, e.z, '#ffffff', 4), dot(e.x, e.z, '#4ee37a', 2.8))); // [escorts] green dot, white ring
+  // [v678] BANKSY t3055u: nametags on other real players' dots on the at-sea radar (harbor sailing + arena). Same look as the island minimap:
+  // bold cream (squad = light green) with a dark outline + soft dark pill, trimmed, kept inside the ring, moved above / beside the dot if it would overlap.
+  {
+    const tags = [];
+    enemies.forEach(e => { if (!e.alive || e.net?.kind !== 'player' || !e.peerName) return;
+      const [lx, lz] = toLocal(player, e.x, e.z); let px = -lx / range * R, py = -lz / range * R; const m = Math.hypot(px, py); if (m > R - 5) { px *= (R - 5) / m; py *= (R - 5) / m; }
+      let t = String(e.peerName).replace(/[<>&"'`\\]/g, '').trim(); if (!t) return; if (t.length > 11) t = t.slice(0, 10).trimEnd() + '…';
+      tags.push({ a: R + px, b: R + py, t, sq: !!(e._hbSquad || e.radarColor === '#2fd866'), r: (e.big ? 5 : 3.8) + 1.4 }); });
+    if (tags.length) { const fs = 12; rctx.save(); rctx.beginPath(); rctx.arc(R, R, R - 1, 0, 7); rctx.clip();
+      rctx.font = `bold ${fs}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; rctx.textAlign = 'center'; rctx.textBaseline = 'middle'; rctx.lineJoin = 'round';
+      const placed = [], px2 = 3, bh = fs + 3;
+      const inside = (q) => { for (const X of [q.x0, q.x1]) for (const Y of [q.y0, q.y1]) if (Math.hypot(X - R, Y - R) > R - 2) return false; return true; };
+      const hits = (q) => placed.some(o => q.x0 < o.x1 && q.x1 > o.x0 && q.y0 < o.y1 && q.y1 > o.y0);
+      for (const g of tags) { const bw = rctx.measureText(g.t).width + px2 * 2, half = bw / 2; let box = null;
+        const spots = [[g.a, g.b + g.r + 2 + bh / 2], [g.a, g.b - g.r - 2 - bh / 2], [g.a + g.r + 2 + half, g.b], [g.a - g.r - 2 - half, g.b]];
+        for (const [sx, cy] of spots) { const cx = Math.max(2 + half, Math.min(2 * R - 2 - half, sx));
+          const q = { x0: cx - half, x1: cx + half, y0: cy - bh / 2, y1: cy + bh / 2, cx, cy }; if (inside(q) && !hits(q)) { box = q; break; } }
+        if (!box) continue; placed.push(box);
+        rctx.fillStyle = 'rgba(4, 10, 14, 0.62)'; rctx.beginPath(); if (rctx.roundRect) rctx.roundRect(box.x0, box.y0, bw, bh, bh / 2); else rctx.rect(box.x0, box.y0, bw, bh); rctx.fill();
+        rctx.lineWidth = 3.6; rctx.strokeStyle = '#05080a'; rctx.strokeText(g.t, box.cx, box.cy + 0.5);
+        rctx.fillStyle = g.sq ? '#9dffbe' : '#fff4d6'; rctx.fillText(g.t, box.cx, box.cy + 0.5); }
+      rctx.restore(); }
+  }
   rctx.fillStyle = '#fff'; rctx.beginPath(); rctx.moveTo(R, R - 7); rctx.lineTo(R - 5, R + 5); rctx.lineTo(R + 5, R + 5); rctx.fill();
 }
 function updateFireButtons() {

@@ -161,7 +161,7 @@ export async function createDock(ctx) {
     const W = walker.w, peers = [...(st.peers || [])];
     for (const p of fnet.peers.values()) { // [v340] on-foot: squadmates green, other players black
       let squad = false; try { const pv = ctx.pvp?.(); squad = !!(pv?.isHbSquadPeer?.(p) || pv?.isHarborSquadMate?.(p) || pv?.isSquadMate?.(p.id)); } catch {}
-      peers.push({ x: p.x, z: p.z, foot: true, squad, id: p.id });
+      peers.push({ x: p.x, z: p.z, foot: true, squad, id: p.id, name: p.name }); // [v678] + name for the minimap nametag
     }
     const crew = onFoot && crewF?.active ? crewF.list.map(c => ({ x: c.x, z: c.z })) : []; // [minimap-themes] your crew on the radar
     const demo = typeof window !== 'undefined' && typeof window.PFP_MAP_DEMO === 'function' && onFoot ? window.PFP_MAP_DEMO({ x: W.x, z: W.z }) : null; // dev: icon shots (tools)
