@@ -115,13 +115,22 @@ export async function acctAction(ctx: Ctx, action: string, b: Record<string, unk
       if (mine) return out(409, { error: "This pirate already has a password. Use CHANGE PASSWORD." });
       if (!who.pid.startsWith("dev:")) return out(400, { error: "no device" });
       const sw = typeof b.token === "string" ? await ctx.sessionWallet(b.token) : null;
-      const { data: free, error: fe } = await ctx.db.rpc("pvp_name_free", { p_name: name, p_player: who.raw, p_wallet: sw }); if (fe) throw fe;
+      // [pwfix] a device linked to a wallet plays under the WALLET's board name (e.g. "Capt Crude"), and that name's own Waves
+      // scores belong to the wallet. Without the wallet, pvp_name_free / pvp_rename saw those rows as another pirate's and
+      // answered "taken" for the player's own name. The linked wallet counts as this pirate's wallet here.
+      const { data: lk } = await ctx.db.from("pvp_links").select("wallet").eq("dev", who.raw).limit(1).maybeSingle();
+      const lw = typeof lk?.wallet === "string" && lk.wallet ? lk.wallet.replace(/^wallet:/, "") : null;
+      const nw = sw || lw;
+      const { data: free, error: fe } = await ctx.db.rpc("pvp_name_free", { p_name: name, p_player: who.raw, p_wallet: nw }); if (fe) throw fe;
       if (free !== true || await nameHasAccount(ctx.db, name, who.pid)) return out(409, { error: "That name belongs to another pirate.", taken: true });
       // the name on the board: rename the main row (the owner's pinned name stays), or claim it with a fresh row
       const { data: rn, error: re } = await ctx.db.rpc("pvp_rename", { p_player: who.pid, p_name: name }); if (re) throw re;
-      if (!rn?.ok) return out(409, { error: "That name belongs to another pirate.", taken: true });
-      let final = String(rn.name || name);
-      if (!rn.rows) { const { data: pr } = await ctx.db.from("pvp_players").select("name").eq("id", who.pid).maybeSingle();
+      let final = String(rn?.name || name);
+      if (!rn?.ok) {
+        // [pwfix] pvp_rename re-checks the name WITHOUT any wallet, so it refuses a linked device's own wallet name. If the
+        // wallet-aware check above said the name is free for this pirate, keep the device's board row as it is and use this name.
+        if (!(nw && free === true && rn?.why === "name taken")) return out(409, { error: "That name belongs to another pirate.", taken: true });
+      } else if (!rn.rows) { const { data: pr } = await ctx.db.from("pvp_players").select("name").eq("id", who.pid).maybeSingle();
         if (pr) final = pr.name; else { const { data: ins, error: ie } = await ctx.db.from("pvp_players").insert({ id: who.pid, name, updated_at: new Date().toISOString() }).select("name").single(); if (ie) throw ie; final = ins.name; } }
       if (lc(final) !== lc(name) && !who.owner) return out(409, { error: "That name belongs to another pirate.", taken: true });
       // the server save exists (the shop / sync need it): the device save seeds it like a first dev_sync
