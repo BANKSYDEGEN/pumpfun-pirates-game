@@ -1818,7 +1818,7 @@ export function createPvp(K) {
     try {
       $('pvp-wallet').disabled = true;
       const r = await walletSignIn(msg); wallet = r.wallet;
-      const use = await linkWallet(r.profile, snapshot());
+      const use = await linkWallet(r.profile, snapshot(), r.link ? { ...r.link, unified: r.unified } : null); // [unify v676]
       const cur = getRunLevels(); profile = use; game.gold = use.gold; setCrewLoadout(profile.gear);
       if (JSON.stringify(cur) !== JSON.stringify(use.levels)) setRunLevels(use.levels); else K.rebuildShip(use.levels);
       K.updateHud(); renderMenu(); refreshHolder(); refreshRank(true); clearKillsTopCache(); msg(`Linked! Saving to this device + wallet ${wallet.slice(0, 4)}…${wallet.slice(-4)}`);

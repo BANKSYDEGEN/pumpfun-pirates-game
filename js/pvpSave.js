@@ -281,8 +281,11 @@ async function loadProfile0() {
   catch (e) { if (e.status === 401) ls.set(SESSION_KEY, null); return { profile: dev, source: 'device', error: e.message }; }
 }
 // After walletSignIn(): wallet save wins when it has progress, else seed it from this device. Returns the profile to use.
-export async function linkWallet(serverProfile, deviceProfile) {
+export async function linkWallet(serverProfile, deviceProfile, link = null) {
   const s = session(); if (!s) return deviceProfile;
+  // [unify v676] the wallet is saved ON the profile: this device keeps playing its own profile and save (the server keeps the
+  // wallet on it). Only a device that joined the profile that already had this wallet takes that profile's save.
+  if (link && link.unified !== false && link.profile && !link.joined) return deviceProfile;
   if (isBlank(deviceProfile)) { writeDevice(serverProfile); return serverProfile; }
   if (!isBlank(serverProfile)) { // [v72] both have progress: merge this device in once (max upgrades / gold / K/D), never lose either side
     try { const j = await api('save', { token: s.token, profile: deviceProfile, merge: true, dk: deviceKey() }); const m = cleanProfile(j.profile); writeDevice(m); return m; }

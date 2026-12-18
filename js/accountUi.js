@@ -14,7 +14,9 @@ function toast(msg) {
   t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 4200);
 }
 const eye = (id) => `<button type="button" class="acct-eye" data-for="${id}" aria-label="Show password" aria-pressed="false">SHOW</button>`;
-const pwField = (id, label, auto) => `<label class="acct-field"><span>${label}</span><span class="acct-pw"><input id="${id}" type="password"${auto === 'new-password' ? ` minlength="${PW_MIN}"` : ''} maxlength="72" autocomplete="${auto}" spellcheck="false" autocapitalize="off" autocorrect="off">${eye(id)}</span></label>`;
+// [v676] a username field so iOS / browsers / password managers pair the pirate name with the password and offer to save it
+const userField = (id, name) => `<input id="${id}" name="username" type="text" class="acct-user-hidden" value="${esc(name)}" autocomplete="username" readonly tabindex="-1" aria-hidden="true" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0">`;
+const pwField = (id, label, auto) => `<label class="acct-field"><span>${label}</span><span class="acct-pw"><input id="${id}" name="${auto === 'new-password' ? 'new-password' : 'password'}" type="password"${auto === 'new-password' ? ` minlength="${PW_MIN}"` : ''} maxlength="72" autocomplete="${auto}" spellcheck="false" autocapitalize="off" autocorrect="off">${eye(id)}</span></label>`;
 function wireEyes(root) {
   root.querySelectorAll('.acct-eye').forEach((b) => b.onclick = (e) => { e.preventDefault(); const i = $(b.dataset.for); if (!i) return;
     const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.textContent = show ? 'HIDE' : 'SHOW'; b.setAttribute('aria-pressed', String(show)); b.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); });
@@ -30,7 +32,7 @@ function buildModal() {
     <button id="al-x" class="faq-x" type="button" aria-label="Close">✕</button>
     <h2 id="al-h">LOG IN</h2>
     <p class="acct-note">Your pirate name + the password you set in PROFILE on your other device.</p>
-    <label class="acct-field"><span>PIRATE NAME</span><input id="al-name" type="text" maxlength="20" autocomplete="username" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="next"></label>
+    <label class="acct-field"><span>PIRATE NAME</span><input id="al-name" name="username" type="text" maxlength="20" autocomplete="username" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="next"></label>
     ${pwField('al-pw', 'PASSWORD', 'current-password')}
     <small id="al-msg" class="acct-msg" role="alert"></small>
     <button id="al-go" type="submit" class="pvp-btn big">LOG IN</button>
@@ -68,8 +70,8 @@ export function renderProfile(sec) {
     sec.innerHTML = `<h4>ACCOUNT <em>logged in</em></h4>
       <p class="pf-note acct-ok">✔ Logged in as <b>${esc(info.name)}</b>. Your progress is the same on every device you log in on.</p>
       <div class="pf-row acct-row"><button id="pa-chg" type="button" class="ghost">CHANGE PASSWORD</button><button id="pa-out" type="button" class="ghost">LOG OUT</button></div>
-      <div id="pa-chg-f" class="acct-sub" hidden>${pwField('pa-old', 'CURRENT PASSWORD', 'current-password')}${pwField('pa-new', 'NEW PASSWORD (10+ characters)', 'new-password')}
-        <small class="pf-note">Every other device gets logged out.</small><button id="pa-chg-go" type="button" class="pvp-btn">SAVE NEW PASSWORD</button></div>
+      <form id="pa-chg-f" class="acct-sub" hidden>${userField('pa-user', name)}${pwField('pa-old', 'CURRENT PASSWORD', 'current-password')}${pwField('pa-new', 'NEW PASSWORD (10+ characters)', 'new-password')}
+        <small class="pf-note">Every other device gets logged out.</small><button id="pa-chg-go" type="submit" class="pvp-btn">SAVE NEW PASSWORD</button></form>
       <div id="pa-out-f" class="acct-sub" hidden><small class="pf-note">Log out? This device goes back to its own save. Your pirate stays safe on the account: log in again any time.</small>
         <div class="pf-row acct-row"><button id="pa-out-go" type="button" class="pvp-btn">LOG OUT</button><button id="pa-out-no" type="button" class="ghost">CANCEL</button></div></div>
       <small id="pa-msg" class="acct-msg" role="status"></small>`;
@@ -77,7 +79,7 @@ export function renderProfile(sec) {
     $('pa-chg').onclick = () => { $('pa-chg-f').hidden = !$('pa-chg-f').hidden; $('pa-out-f').hidden = true; if (!$('pa-chg-f').hidden) $('pa-old').focus(); };
     $('pa-out').onclick = () => { $('pa-out-f').hidden = !$('pa-out-f').hidden; $('pa-chg-f').hidden = true; };
     $('pa-out-no').onclick = () => { $('pa-out-f').hidden = true; };
-    $('pa-chg-go').onclick = async () => { const b = $('pa-chg-go'), m = $('pa-msg'), o = $('pa-old').value, n = $('pa-new').value; if (b.disabled) return;
+    $('pa-chg-f').onsubmit = async (e) => { e.preventDefault(); const b = $('pa-chg-go'), m = $('pa-msg'), o = $('pa-old').value, n = $('pa-new').value; if (b.disabled) return;
       if (n.length < PW_MIN) { m.textContent = `New password: at least ${PW_MIN} characters.`; return; }
       busy(b, true, 'SAVING…'); const r = await A().changePassword(o, n); busy(b, false, 'SAVE NEW PASSWORD');
       if (r.ok) { $('pa-old').value = ''; $('pa-new').value = ''; $('pa-chg-f').hidden = true; m.textContent = `Password changed.${r.loggedOut ? ` ${r.loggedOut} other device${r.loggedOut > 1 ? 's' : ''} logged out.` : ''}`; }
@@ -86,14 +88,14 @@ export function renderProfile(sec) {
   } else {
     sec.innerHTML = `<h4>ACCOUNT <em>optional · no email</em></h4>
       <p class="pf-note">Progress is saved on this device. Set a password for your pirate name to log in and play on any device.</p>
-      ${name ? `<p class="pf-note">Pirate name: <b class="acct-name">${esc(name)}</b></p>${pwField('pa-pw', 'PASSWORD (10+ characters)', 'new-password')}
+      ${name ? `<form id="pa-set-f" class="acct-sub"><p class="pf-note">Pirate name: <b class="acct-name">${esc(name)}</b></p>${userField('pa-set-user', name)}${pwField('pa-pw', 'PASSWORD (10+ characters)', 'new-password')}
       <p class="pf-note acct-warn">No email, no recovery: if you forget it, it can't be reset. Write it down.</p>
-      <button id="pa-set" type="button" class="pvp-btn">SET PASSWORD</button>` : `<p class="pf-note acct-warn">Pick a pirate name first (SET SAIL pop-up), then come back here.</p>`}
+      <button id="pa-set" type="submit" class="pvp-btn">SET PASSWORD</button></form>` : `<p class="pf-note acct-warn">Pick a pirate name first (SET SAIL pop-up), then come back here.</p>`}
       <p class="pf-note acct-alt">Already set one on another device? <button id="pa-login" type="button" class="wallet-link">LOG IN</button></p>
       <small id="pa-msg" class="acct-msg" role="status"></small>`;
     wireEyes(sec);
     $('pa-login').onclick = () => openLogin();
-    if ($('pa-set')) $('pa-set').onclick = async () => { const b = $('pa-set'), m = $('pa-msg'), pw = $('pa-pw').value; if (b.disabled) return;
+    if ($('pa-set')) $('pa-set-f').onsubmit = async (e) => { e.preventDefault(); const b = $('pa-set'), m = $('pa-msg'), pw = $('pa-pw').value; if (b.disabled) return;
       if (pw.length < PW_MIN) { m.textContent = `At least ${PW_MIN} characters.`; $('pa-pw').focus(); return; }
       busy(b, true, 'SAVING…'); m.textContent = ''; const r = await A().setPassword(pw, name); busy(b, false, 'SET PASSWORD');
       if (r.ok) { $('pa-pw').value = ''; toast(`Password set for ${r.name}. Log in with it on any device.`); renderProfile(sec); $('pa-msg').textContent = `Password set for ${r.name}.`; }

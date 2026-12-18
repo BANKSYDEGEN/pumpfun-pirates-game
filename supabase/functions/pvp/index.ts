@@ -45,7 +45,24 @@ const toProfile = (r: Row): Profile => cleanProfile({ gold: r.gold, levels: r.up
 async function withOwned(p: Profile, pid: string) { const own = await ownedSet(pid); p.skins.owned = [...own].filter((i) => i.startsWith("skin:")).map((i) => i.slice(5)); (p as any).gearOwned = [...own].filter((i) => i.startsWith("gear:")).map((i) => i.slice(5)); return p; }
 const toRow = (p: Profile) => ({ gold: p.gold, upgrades: p.levels, skins: { owned: [], equipped: p.skins.equipped }, gear: cleanGear(p.gear), kills: p.stats.kills, deaths: p.stats.deaths, bot_kills: p.stats.botKills, harbor_kills: p.stats.harborKills, boss_kills: p.stats.bossKills, battery_hits: p.stats.batteryHits ?? 0 }); // [v98]; [cliff gold] migration 032 migration 020 columns
 
+// [unify] BANKSY t3051u: "Make it all one, save the wallet to the profile don't make wallet the profile." A wallet saved on a
+// profile (pvp_players.wallet) plays that dev: profile (pvp_dev_profiles). Only a wallet saved on no profile still uses its old
+// wallet-keyed save (none after the merge).
+async function unifiedIdForWallet(wallet: string): Promise<string | null> {
+  const { data } = await db.from("pvp_players").select("id").eq("wallet", wallet).like("id", "dev:%").limit(1).maybeSingle();
+  return data?.id ?? null;
+}
+function devRowAsRow(r: DevRow, wallet: string): Row {
+  return { id: r.id, wallet, gold: r.gold, upgrades: r.upgrades, skins: { owned: [], equipped: r.skin }, gear: r.gear, kills: r.kills, deaths: r.deaths, bot_kills: r.bot_kills, harbor_kills: r.harbor_kills, boss_kills: r.boss_kills, battery_hits: r.battery_hits ?? 0, updated_at: r.updated_at, shop_rev: r.shop_rev } as Row;
+}
 async function getRow(wallet: string): Promise<Row> {
+  const uid = await unifiedIdForWallet(wallet);
+  if (uid) {
+    const { data: d } = await db.from("pvp_dev_profiles").select("*").eq("id", uid).maybeSingle();
+    if (d) return devRowAsRow(d as DevRow, wallet);
+    const blank = { id: uid, gold: 0, upgrades: {}, skin: "classic", gear: {}, kills: 0, deaths: 0, bot_kills: 0, harbor_kills: 0, boss_kills: 0, battery_hits: 0, shop_rev: 0, updated_at: new Date().toISOString() } as unknown as DevRow;
+    return devRowAsRow(blank, wallet);
+  }
   const id = `wallet:${wallet}`;
   const { data } = await db.from("pvp_profiles").select("*").eq("id", id).maybeSingle();
   if (data) return data as Row;
@@ -108,7 +125,7 @@ async function boostsOf(who: { pid: string; owner: boolean; wallet: string | nul
     const plv = async (g: unknown) => { const pet = (g as any)?.parrot; return typeof pet === "string" && pet.startsWith("parrot_") ? await petLevel(db, who.pid, pet) : 0; }; // [parrot levels]
     if (who.owner) { const g = cleanProfile(b.profile).gear; return boostsFor(g, new Set(), true, await plv(g)); }
     let gear: unknown = null;
-    if (who.wallet) gear = toProfile(await getRow(who.wallet)).gear;
+    if (who.wallet && who.pid.startsWith("wallet:")) gear = toProfile(await getRow(who.wallet)).gear;
     else { const { data: r } = await db.from("pvp_dev_profiles").select("gear").eq("id", who.pid).maybeSingle(); gear = r?.gear ?? null; }
     if (!gear) return boostsFor(null, new Set(), false);
     const own = await ownedSet(who.pid), out = boostsFor(gear, own, false, await plv(gear)), pet = (gear as any)?.parrot; // [pets R1] each pet level adds +1% sell (still under the cap)
@@ -238,36 +255,52 @@ Deno.serve(async (req) => {
         if (Date.parse(nn.expires_at) < Date.now()) return json(401, { error: "nonce expired" });
         const why = siwsProblem(nn, "signin", allowed); if (why) return json(401, { error: why }); // [security H4]
         if (!verifySignature(nn.message, signature, wallet)) return json(401, { error: "bad signature" });
-        const row = await getRow(wallet);
-        // [v72] this device's BATTLE ROYALE kills / deaths follow the wallet (first wallet only; rows kept)
+        // [unify] LINK WALLET saves the wallet ON this device's profile (or joins the profile that already saved it); no wallet save is made
         const dev = await devId(b); let link: unknown = null;
         if (dev) { const { data: l, error: le } = await db.rpc("pvp_link_device", { p_dev: dev, p_wallet: `wallet:${wallet}` }); if (le) console.warn("link", le.message); else link = l; }
+        const row = await getRow(wallet);
+        const upid = (await unifiedIdForWallet(wallet)) ?? `wallet:${wallet}`;
         const token = b64url(rand(32)), exp = new Date(Date.now() + SESSION_TTL_MS).toISOString();
         await db.from("pvp_sessions").delete().eq("wallet", wallet).lt("expires_at", new Date().toISOString());
         const { error } = await db.from("pvp_sessions").insert({ token_hash: await sha256(token), wallet, expires_at: exp });
         if (error) throw error;
-        return json(200, { token, expires_at: exp, profile: await withOwned(toProfile(row), `wallet:${wallet}`), rev: row.shop_rev ?? 0, link, prestige: await prestigeOf((await whoAmI({ token }))?.pid ?? `wallet:${wallet}`) });
+        return json(200, { token, expires_at: exp, profile: await withOwned(toProfile(row), upid), rev: row.shop_rev ?? 0, link, prestige: await prestigeOf(upid), unified: upid.startsWith("dev:") });
       }
       case "load": {
         const wallet = await sessionWallet(b.token); if (!wallet) return json(401, { error: "signed out" });
-        const lr0 = await getRow(wallet); await grantV6Legacy(`wallet:${wallet}`, (lr0 as any).updated_at); // [V6 store]
-        const lr = lr0, lp = await withOwned(toProfile(lr), `wallet:${wallet}`); return json(200, { profile: lp, rev: lr.shop_rev ?? 0, boosts: boostsFor(lp.gear, ownedOfProfile(lp), false), prestige: await prestigeOf((await whoAmI(b))?.pid ?? `wallet:${wallet}`) }); // [Emerly] + boosts
+        const lr0 = await getRow(wallet); const lpid = (await unifiedIdForWallet(wallet)) ?? `wallet:${wallet}`; await grantV6Legacy(lpid, (lr0 as any).updated_at); // [V6 store]
+        const lr = lr0, lp = await withOwned(toProfile(lr), lpid); return json(200, { profile: lp, rev: lr.shop_rev ?? 0, boosts: boostsFor(lp.gear, ownedOfProfile(lp), false), prestige: await prestigeOf((await whoAmI(b))?.pid ?? `wallet:${wallet}`) }); // [Emerly] + boosts
       }
       case "save": {
         const wallet = await sessionWallet(b.token); if (!wallet) return json(401, { error: "signed out" });
-        const row = await getRow(wallet); await grantV6Legacy(`wallet:${wallet}`, (row as any).updated_at); // [V6 store]
+        const row = await getRow(wallet); const spid = (await unifiedIdForWallet(wallet)) ?? `wallet:${wallet}`; await grantV6Legacy(spid, (row as any).updated_at); // [V6 store]
         const cur = toProfile(row), next = keepCounters(toProfile(row), cleanProfile(b.profile));
         const pres = await prestigeOf((await whoAmI(b))?.pid ?? `wallet:${wallet}`);
         if (stalePrestige(cleanProfile(b.profile).prestige, pres)) next.levels = { ...cur.levels }; // [prestige] a pre-prestige save keeps the reset
         // [v102] shop: a save from before a purchase (older shop_rev) can't refund it; equipped must be owned
         const crev = Math.max(0, Math.floor(Number(b.rev) || 0)), srev = row.shop_rev ?? 0;
-        if (b.rev !== undefined && crev < srev) next.gold = Math.max(0, next.gold - await spendSince(`wallet:${wallet}`, crev));
-        const ownW = await ownedSet(`wallet:${wallet}`); fitEquipped(next, ownW, false);
+        if (b.rev !== undefined && crev < srev) next.gold = Math.max(0, next.gold - await spendSince(spid, crev));
+        const ownW = await ownedSet(spid); fitEquipped(next, ownW, false);
         const gfind = boostsFor(next.gear, ownW, false).goldFind; // [Emerly boosts] PET gold find widens the gold pace check
         // seed: a brand-new (blank) wallet save may be filled once from the device save when the wallet is first linked
         const blank = !cur.gold && !cur.stats.kills && !cur.stats.deaths && !cur.stats.botKills && !Object.values(cur.levels).some(Boolean);
         // [v72] merge: a device that played without a wallet, linking to a wallet that already has progress, is merged in ONCE
         // (max of each upgrade, gold and K/D; skins follow the kills), so nothing from either side is lost
+        if (spid.startsWith("dev:")) {
+          // [unify] the wallet is saved on this profile: the save goes to the profile's own device save (same rules as dev_sync).
+          // Old clients' merge / seed requests change nothing: the profile already holds its progress.
+          if (b.merge === true || (b.seed === true && blank)) return json(200, { profile: await withOwned(cur, spid), merged: false, rev: srev, prestige: pres });
+          const dwhy = b.rev !== undefined && crev < srev ? null : saveProblem(cur, next, (Date.now() - Date.parse(row.updated_at)) / 60000, gfind);
+          if (dwhy) return json(422, { error: dwhy, profile: await withOwned(cur, spid), rev: srev });
+          const { data: du, error: de } = await db.from("pvp_dev_profiles").update({ ...devCols(next), updated_at: new Date().toISOString() }).eq("id", spid).eq("shop_rev", srev).select("id");
+          if (de) throw de;
+          if (!du || !du.length) { // first save of a profile with no server copy yet, or a purchase landed meanwhile
+            const { data: ex } = await db.from("pvp_dev_profiles").select("id").eq("id", spid).maybeSingle();
+            if (!ex) { const { error: ie } = await db.from("pvp_dev_profiles").insert({ id: spid, ...devCols(next) }); if (ie) throw ie; }
+            else return json(409, { error: "purchase in progress, retry", profile: await withOwned(cur, spid), rev: srev });
+          }
+          const dsp = await withOwned(next, spid); return json(200, { profile: dsp, rev: srev, boosts: boostsFor(dsp.gear, ownedOfProfile(dsp), false), prestige: pres });
+        }
         if (b.merge === true && !blank) {
           const dev = await devId(b); if (!dev) return json(400, { error: "no device" });
           const { data: l } = await db.from("pvp_links").update({ merged: true }).eq("dev", dev).eq("wallet", `wallet:${wallet}`).eq("merged", false).select().maybeSingle();
@@ -343,7 +376,7 @@ Deno.serve(async (req) => {
       case "holder_claim": {
         const wallet = await sessionWallet(b.token); if (!wallet) return json(401, { error: "signed out" });
         const h = await holderStatus(wallet); if (!h.holder) return json(403, { error: "not a holder" });
-        await getRow(wallet);
+        if (!(await unifiedIdForWallet(wallet))) await getRow(wallet); // [unify] never create a wallet save for a saved wallet
         const { data, error } = await db.rpc("pvp_holder_claim", { p_wallet: wallet, p_gold: HOLDER_DAILY_GOLD });
         if (error) throw error;
         if (!data?.ok) return json(409, { error: playerError(data?.why, "already claimed today"), day: data?.day });
@@ -416,7 +449,7 @@ Deno.serve(async (req) => {
       case "shop_state": {
         const who = await whoAmI(b); if (!who) return json(401, { error: "no identity" });
         if (who.owner) return json(200, await shopView(who, 0, cleanProfile(null).stats, 0, {}, cleanProfile(b.profile).gear));
-        if (who.wallet) { const r = await getRow(who.wallet), rp = toProfile(r); return json(200, await shopView(who, r.gold, rp.stats, r.shop_rev ?? 0, {}, rp.gear)); }
+        if (who.wallet && who.pid.startsWith("wallet:")) { const r = await getRow(who.wallet), rp = toProfile(r); return json(200, await shopView(who, r.gold, rp.stats, r.shop_rev ?? 0, {}, rp.gear)); }
         const { data: r } = await db.from("pvp_dev_profiles").select("*").eq("id", who.pid).maybeSingle();
         if (!r) return json(200, await shopView(who, 0, cleanProfile(null).stats, 0, { nosave: true }));
         const dp = devProfile(r as DevRow); return json(200, await shopView(who, r.gold, dp.stats, r.shop_rev, {}, dp.gear));
@@ -435,7 +468,7 @@ Deno.serve(async (req) => {
           return json(200, { ...data, item });
         }
         let stats: Profile["stats"];
-        if (who.wallet) stats = toProfile(await getRow(who.wallet)).stats;
+        if (who.wallet && who.pid.startsWith("wallet:")) stats = toProfile(await getRow(who.wallet)).stats;
         else { const { data: r } = await db.from("pvp_dev_profiles").select("*").eq("id", who.pid).maybeSingle(); if (!r) return json(409, { error: "no save yet" }); stats = devProfile(r as DevRow).stats; }
         const bd = await boardKD(who.pid); stats = { ...stats, kills: bd.kills, deaths: Math.max(stats.deaths, bd.deaths), prestige: await prestigeOf(who.pid) }; // [security H3] confirmed kills only; [prestige] GOLDEN / DIAMOND
         if (!goalMet(it.goal, stats)) return json(403, { error: "goal not reached", goal: goalsView(stats)[item] ?? null, stats }); // [Timothy] + where they stand
@@ -518,7 +551,7 @@ Deno.serve(async (req) => {
         const who = await whoAmI(b); if (!who) return json(401, { error: "no identity" });
         if (b.confirm !== true) return json(400, { error: "confirm first" });
         const from = Math.floor(Number(b.from)); if (!Number.isFinite(from) || from < 0) return json(400, { error: "bad request" });
-        const store = who.wallet ? "wallet" : who.owner ? "group" : "dev", sid = who.wallet ? `wallet:${who.wallet}` : who.pid;
+        const store = who.wallet && who.pid.startsWith("wallet:") ? "wallet" : who.owner ? "group" : "dev", sid = who.wallet && who.pid.startsWith("wallet:") ? `wallet:${who.wallet}` : who.pid;
         if (store === "dev" && !who.owner && !(await isAcctDevice(db, who.raw)) && b.profile) await devSync(who, b); // the latest device save first (levels bought a moment ago)
         const { data, error } = await db.rpc("pvp_prestige_do", { p_player: who.pid, p_store: store, p_store_id: sid, p_max: PRESTIGE_MAX, p_from: from, p_force: false });
         if (error) { if (/pvp_prestige/.test(error.message || "")) return json(503, { error: "prestige isn't switched on yet" }); throw error; }
@@ -624,7 +657,7 @@ Deno.serve(async (req) => {
         const who = await whoAmI(b); if (!who) return json(401, { error: "no identity" });
         let boss = 0;
         if (who.owner) boss = cleanProfile(b.profile).stats.bossKills | 0;
-        else if (who.wallet) boss = (await getRow(who.wallet))?.boss_kills ?? 0;
+        else if (who.wallet && who.pid.startsWith("wallet:")) boss = (await getRow(who.wallet))?.boss_kills ?? 0;
         else { const { data: r } = await db.from("pvp_dev_profiles").select("boss_kills").eq("id", who.pid).maybeSingle(); boss = r?.boss_kills | 0; }
         const { data: sync, error: se } = await db.rpc("pvp_maps_sync", { p_player: who.pid, p_boss: boss, p_spots: MAP_SPOTS }); if (se) throw se;
         const { data: rows } = await db.from("pvp_maps").select("id, tier, spot, source, created_at").eq("player_id", who.pid).is("dug_at", null).order("created_at", { ascending: true }).limit(50);
