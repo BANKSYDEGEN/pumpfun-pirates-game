@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v678'; // [v678] minimap nametags: other real players' names shown at their dots on the minimap (on foot, harbor sailing + arena radar, full island map); bold cream / squad light green with dark outline + pill, trimmed, kept inside the ring
+const VERSION = 'pfp-v679'; // [v679] proximity voice chat: WebRTC peer-to-peer voice with nearby pirates (signalled over the room link), distance volume, on-screen mic button (starts muted, V toggles), map-page per-player mutes, Settings PROXIMITY CHAT on/off
+// prev: const VERSION = 'pfp-v678'; // [v678] minimap nametags: other real players' names shown at their dots on the minimap (on foot, harbor sailing + arena radar, full island map); bold cream / squad light green with dark outline + pill, trimmed, kept inside the ring
 // prev: const VERSION = 'pfp-v677'; // [v677] your ship no longer shows twice: another session of your own pirate (same name, other network id: reload / second device or tab) is not drawn as a peer ship; stray local ship meshes swept on rebuild. Solo/Squads lobby: supabaseNet.lobby p_prefix uses prefix (was undefined pfx -> SEAS ARE CROWDED)
 // prev: const VERSION = 'pfp-v676'; // [v676] one profile: LINK WALLET saves the wallet on your profile instead of switching to a wallet save; PROFILE password, change password and LOG IN are real forms with a username so phones / browsers offer to save the password
 // prev: const VERSION = 'pfp-v675'; // [v675] token images: HQ boards and the HQ panel show real token logos from pump.fun's public image CDN (images.pump.fun, CORS-clean), keyed by mint

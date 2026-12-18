@@ -249,9 +249,13 @@ export async function createDock(ctx) {
         });
       });
     }).catch((e) => console.warn('[pets]', e));
+    import('../voiceChat.js').then((m) => { // [proxchat] BANKSY t3053u: proximity voice chat (mic button, V, Settings PROXIMITY CHAT, map-page mutes)
+      const vc = m.createVoiceChat({ pvp: () => ctx.pvp?.(), dock: () => api, toast: (...a) => toast(...a) });
+      try { Object.defineProperty(globalThis, 'PFP_VOICE', { value: vc, configurable: true }); } catch {}
+    }).catch((e) => console.warn('[proxchat]', e));
     import('../social.js').then((m) => { // [Friends R2] map player list (mute / add friend / squad) + squad voice chat
       const soc = m.createSocial({ pvp: () => ctx.pvp?.(), friends, toast: (...a) => toast(...a) });
-      Object.defineProperty(globalThis, 'PFP_SOCIAL_NET', { value: Object.freeze({ onNet: soc.onNet, onSig: soc.onSig, isMuted: soc.isMuted }), configurable: false });
+      Object.defineProperty(globalThis, 'PFP_SOCIAL_NET', { value: Object.freeze({ onNet: soc.onNet, onSig: soc.onSig, isMuted: soc.isMuted, squadVoiceLinked: (id) => { try { return !!soc.voice.on && soc.voice._pcs.get(id)?.pc?.connectionState === 'connected'; } catch { return false; } } }), configurable: false }); // [proxchat] proximity audio yields to squad voice for a connected mate
     }).catch((e) => console.warn('[social]', e));
   } catch (e) { console.warn('[friends]', e); }
   let frPickerHooked = false;
