@@ -69,15 +69,15 @@ export function renderProfile(sec) {
   if (info) {
     sec.innerHTML = `<h4>ACCOUNT <em>logged in</em></h4>
       <p class="pf-note acct-ok">✔ Logged in as <b>${esc(info.name)}</b>. Your progress is the same on every device you log in on.</p>
-      <div class="pf-row acct-row"><button id="pa-chg" type="button" class="ghost">CHANGE PASSWORD</button><button id="pa-out" type="button" class="ghost">LOG OUT</button></div>
-      <form id="pa-chg-f" class="acct-sub" hidden>${userField('pa-user', name)}${pwField('pa-old', 'CURRENT PASSWORD', 'current-password')}${pwField('pa-new', 'NEW PASSWORD (10+ characters)', 'new-password')}
+      <div class="pf-row acct-row"><button id="pa-out" type="button" class="ghost">LOG OUT</button></div>
+      <form id="pa-chg-f" class="acct-sub"><h4 class="acct-subh">CHANGE PASSWORD</h4>${userField('pa-user', name)}${pwField('pa-old', 'CURRENT PASSWORD', 'current-password')}${pwField('pa-new', 'NEW PASSWORD (10+ characters)', 'new-password')}
         <small class="pf-note">Every other device gets logged out.</small><button id="pa-chg-go" type="submit" class="pvp-btn">SAVE NEW PASSWORD</button></form>
       <div id="pa-out-f" class="acct-sub" hidden><small class="pf-note">Log out? This device goes back to its own save. Your pirate stays safe on the account: log in again any time.</small>
         <div class="pf-row acct-row"><button id="pa-out-go" type="button" class="pvp-btn">LOG OUT</button><button id="pa-out-no" type="button" class="ghost">CANCEL</button></div></div>
       <small id="pa-msg" class="acct-msg" role="status"></small>`;
     wireEyes(sec);
-    $('pa-chg').onclick = () => { $('pa-chg-f').hidden = !$('pa-chg-f').hidden; $('pa-out-f').hidden = true; if (!$('pa-chg-f').hidden) $('pa-old').focus(); };
-    $('pa-out').onclick = () => { $('pa-out-f').hidden = !$('pa-out-f').hidden; $('pa-chg-f').hidden = true; };
+    
+    $('pa-out').onclick = () => { $('pa-out-f').hidden = !$('pa-out-f').hidden; };
     $('pa-out-no').onclick = () => { $('pa-out-f').hidden = true; };
     $('pa-chg-f').onsubmit = async (e) => { e.preventDefault(); const b = $('pa-chg-go'), m = $('pa-msg'), o = $('pa-old').value, n = $('pa-new').value; if (b.disabled) return;
       if (n.length < PW_MIN) { m.textContent = `New password: at least ${PW_MIN} characters.`; return; }
@@ -86,7 +86,7 @@ export function renderProfile(sec) {
       else m.textContent = r.status === 401 ? 'Current password is wrong.' : (r.error || 'Could not reach the server.'); };
     $('pa-out-go').onclick = async () => { const b = $('pa-out-go'); if (b.disabled) return; busy(b, true, 'LOGGING OUT…'); await A().logout(); try { sessionStorage.setItem('pfp_acct_bye', '1'); } catch {} location.reload(); };
   } else {
-    sec.innerHTML = `<h4>ACCOUNT <em>optional · no email</em></h4>
+    sec.innerHTML = `<h4>ACCOUNT · SET PASSWORD <em>optional · no email</em></h4>
       <p class="pf-note">Progress is saved on this device. Set a password for your pirate name to log in and play on any device.</p>
       ${name ? `<form id="pa-set-f" class="acct-sub"><p class="pf-note">Pirate name: <b class="acct-name">${esc(name)}</b></p>${userField('pa-set-user', name)}${pwField('pa-pw', 'PASSWORD (10+ characters)', 'new-password')}
       <p class="pf-note acct-warn">No email, no recovery: if you forget it, it can't be reset. Write it down.</p>

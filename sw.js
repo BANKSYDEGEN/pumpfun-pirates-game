@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v688'; // [v688] refresh never auto-loads into the game: PC + phone always land on the title screen after a tab refresh / F5 / pull-to-refresh / SW-update reload and wait for ENTER GAME; the saved Harbor spot is used only after that click (BANKSY t3080u)
+const VERSION = 'pfp-v689'; // [v689] easy accounts: ENTER GAME goes straight into the Harbor with no name card; new pirates get a unique default name from the pirate list (server name_check + rename); harbor tutorial step: open PROFILE to pick your name + set a password; PROFILE: CHANGE PIRATE NAME + CHANGE PASSWORD form always shown; guests get a NOT SAVED pill, a PROFILE save callout and one dismissible Save your progress pill after a milestone [BANKSY t3081u t3082u t3083u t3084u t3085u]
+// prev: const VERSION = 'pfp-v688'; // [v688] refresh never auto-loads into the game: PC + phone always land on the title screen after a tab refresh / F5 / pull-to-refresh / SW-update reload and wait for ENTER GAME; the saved Harbor spot is used only after that click (BANKSY t3080u)
 // prev: const VERSION = 'pfp-v687'; // [v687] ship skin change lag: a new skin's ship is shader-compiled with its own stern lantern light hidden, so it compiles for the scene's real light count and no longer recompiles on the frame it is swapped in (BANKSY t3079u)
 // prev: const VERSION = 'pfp-v686'; // [v686] sync fix: server gold credits (sales, quests, digs, Storm Hunt, holder claim) bump shop_rev; a stale save with an older rev can't wipe them; after a sale the client re-bases gold + rev; on sync a newer server rev with higher gold is adopted [BANKSY t3079s11130]
 // prev: const VERSION = 'pfp-v684'; // [v684] Storm Hunt pays 10% of the run's score as Booty (100,000 score = 10,000 Booty), on a normal finish and when you return to harbor early with the score so far; holder/owner 2x and pet Gold Find still apply on top; no per-run or daily cap; end screen shows the score x 10% payout and an early return shows a +Booty banner; one payout per run (BANKSY t3064u t3065u)
@@ -150,6 +151,7 @@ const SHELL = [
   "./js/dock/battery.js", // [Timothy] headland battery guns (game side)
   "./js/uiProfile.js",
   "./js/accountUi.js", // [v106] player accounts
+  "./js/easyAccount.js", // [easy-account] PROFILE name + save-progress nudge
   "./js/onfoot/net.js",
   "./js/onfoot/pirate.js",
   "./js/onfoot/walker.js",

@@ -40,7 +40,7 @@ import { wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.j
 import { createWorldAfk, inMenuOrShop, showWorldAfkNote, clearWorldAfkNote, AFK_NOTE } from './worldAfk.js'; // [scale-afk] t2512u
 import { ownerAllSkins, shopCache } from './pvpSave.js';
 import './tokenChip.js'; // title screen $SUNK CA chip + socials
-import './uiProfile.js'; import './accountUi.js'; // [v106] player accounts: name + password (PROFILE > ACCOUNT, home LOG IN) // [v103] PROFILE panel: tap / click the captain card (top left) (Timothy c3c09f1)
+import './uiProfile.js'; import './accountUi.js'; import './easyAccount.js'; // [easy-account] PROFILE name + save-progress nudge // [v106] player accounts: name + password (PROFILE > ACCOUNT, home LOG IN) // [v103] PROFILE panel: tap / click the captain card (top left) (Timothy c3c09f1)
 // Score-card rendering is needed only at game over, not while loading the title/harbor.
 let shareModule = null;
 const loadShare = () => shareModule ||= import('./shareCard.js');

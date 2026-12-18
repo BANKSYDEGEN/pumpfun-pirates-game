@@ -124,6 +124,7 @@ export function harborTutSteps(input = 'pc') {
   const inv = harborTutInvHint(mode);
   return [
     { id: 'controls', title: 'CONTROLS', body: controlsBody(mode) },
+    { id: 'profile', title: 'YOUR PIRATE NAME', body: 'Tap your <b>captain card</b> (top left) to open <b>PROFILE</b>: pick your Pirate Name and set a Password there to save your progress on any device.' },
     { id: 'hull_clothes', title: 'YOUR CLOTHES', body: 'Change clothes at the chest.' },
     { id: 'hull_crew', title: "YOUR CREW'S CLOTHES", body: 'Dress your crew here.' },
     { id: 'inventory', title: 'INVENTORY', body: `${inv.phrase} to equip.` },
