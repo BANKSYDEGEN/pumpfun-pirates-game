@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v674'; // [v674] mobile crash: on phones the harbor tutorial no longer flies the camera through the whole town (each town step stays at the ship with the map pin), and the tutorial camera never builds the 3D casino tables (headless iPhone through the tutorial: JS heap peak 563 -> 429 MB, GL buffers 187 -> 97 MB, textures 271 -> 208 MB)
+const VERSION = 'pfp-v675'; // [v675] token images: HQ boards and the HQ panel show real token logos from pump.fun's public image CDN (images.pump.fun, CORS-clean), keyed by mint
+// prev: const VERSION = 'pfp-v674'; // [v674] mobile crash: on phones the harbor tutorial no longer flies the camera through the whole town (each town step stays at the ship with the map pin), and the tutorial camera never builds the 3D casino tables (headless iPhone through the tutorial: JS heap peak 563 -> 429 MB, GL buffers 187 -> 97 MB, textures 271 -> 208 MB)
 // prev: const VERSION = 'pfp-v673'; // [v673] roulette bets are sent while betting is open again; casino bet cap removed (balance only), same chip tapped again adds it
 // prev: const VERSION = 'pfp-v672'; // [v672] blackjack, dice and slots bet up to 25,000 Booty like live roulette (chips 10..25K); leaving a cottage never keeps the indoor camera
 // prev: const VERSION = 'pfp-v671'; // [v671] roulette loss: the real Booty follows the server at once (a save / sync during the spin no longer carries the pre-bet gold and refunds the lost stake); REBET button removed; the E prompt is hidden while seated at a casino table

@@ -1,7 +1,7 @@
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 // Shared, fixed-source market snapshot. One DB lease across edge isolates; no open proxy, cookies or client keys.
 import { aboutToBond, parseCurvePools, parseSwapPools, volumeLeaders, mergeMigrated, fetchNewPumpSwap, fetchCallouts, fetchTokenDetail } from './lib/feeds.js';
-import { safeMint, safeText, safeImg, selectPair, pairRow } from './lib/market.js';
+import { safeMint, safeText, safeImg, selectPair, pairRow, withTokenImages } from './lib/market.js';
 import { makeDexPaidFeed } from './lib/dexpaid.js';
 import { heliusConfigured, readCurve } from './helius.ts';
 import { readChainPrices, readHolderBoard } from './chain.ts';
@@ -88,7 +88,9 @@ async function lastGoodState(tr:any){let g:Record<string,any>={};try{g={...await
  const p=g['board:prices'];if(p){for(const [sym,v] of Object.entries(p.rows as any))state.prices[sym]={...(v as any),stale:true};state.updated.prices=p.at;}state.status.prices=p?'Feed offline · last good prices':'Feed offline';
  for(const t of TOKENS){const d=g['board:details_'+t.sym.toLowerCase()];if(d)state.details[t.sym]=d.rows;const hh=g['chain:holders_'+t.sym.toLowerCase()];if(hh){state.holdersTop[t.sym]={...hh.rows,status:'Feed offline · last good holder scan'};state.updated['holders'+t.sym]=hh.at;}}
  if(tr){state.trades=tr.trades;if(tr.sunkbuys)state.sunkbuys=tr.sunkbuys;}
- return {ok:true,mode:'last-good',state,helius:{configured:heliusConfigured(),tradeStream:!tr?'offline':tr.lastAt&&Date.now()-tr.lastAt<21600000?'live':'idle',tradesAt:tr?.lastAt??null}};}
+ return {ok:true,mode:'last-good',state:imageState(state),helius:{configured:heliusConfigured(),tradeStream:!tr?'offline':tr.lastAt&&Date.now()-tr.lastAt<21600000?'live':'idle',tradesAt:tr?.lastAt??null}};}
+// [token-images] every token list row gets an image URL the board canvas can draw (CORS-clean pump.fun image CDN).
+function imageState(st:any){if(!st||typeof st!=='object')return st;const o:any={...st};for(const k of LIST_KEYS)if(Array.isArray(o[k]))o[k]=withTokenImages(o[k]);return o;}
 // [cache-queue] one serialized (+ gzipped) answer per snapshot, shared by every request in this isolate; ETag + 304 for a client
 // that already holds it; a short public max-age so a browser's repeat poll inside it costs no request at all.
 export const CLIENT_MAX_AGE=75; // [scale-free] long enough that a 60 s poll is often a browser-cache hit (no invocation)
@@ -114,6 +116,6 @@ Deno.serve(async req=>{
   return reply(req,await pack('live|'+fresh+'|'+(tr?tradeAt:0),()=>{
    const helius={...data.helius,tradeStream:!tr?'offline':tr.lastAt&&Date.now()-tr.lastAt<21600000?'live':'idle',tradesAt:tr?.lastAt??null};
    const st=tr?{...data.state,trades:tr.trades,...(tr.sunkbuys?{sunkbuys:tr.sunkbuys}:{})}:data.state;
-   return {ok:true,mode:'live',state:st,helius};}),h);
+   return {ok:true,mode:'live',state:imageState(st),helius};}),h);
  }catch{return new Response(JSON.stringify({ok:false,error:'Feed offline'}),{status:503,headers:down});}
 });

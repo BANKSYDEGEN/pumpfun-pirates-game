@@ -8,7 +8,7 @@ import { HQ, PET_LOT, PET_SHOP, petFloor, hqDistance } from '../pumpfun/site.js'
 import { t2w, t2wYaw, w2t } from '../island/coast.js';
 import { marketFeed, WATCH_TOKENS } from '../pumpfun/market.js';
 import { openPump, openReferral, openSquad, openLeaderboard, tokenURL, tokenFallbackURL } from '../pumpfun/links.js';
-import { safeImageURL } from '../pumpfun/logos.js';
+import { safeImageURL, pumpImageURL } from '../pumpfun/logos.js';
 const moneyLong=v=>v==null?'—':'$'+Number(v).toLocaleString('en-US',{maximumSignificantDigits:5});
 // phones: $2.49K / $1.91M so the ticker keeps its room
 const moneyShort=v=>{if(v==null||!Number.isFinite(+v))return '—';v=+v;const a=Math.abs(v);return '$'+(a>=1e9?(v/1e9).toFixed(2)+'B':a>=1e6?(v/1e6).toFixed(2)+'M':a>=1e3?(v/1e3).toFixed(1)+'K':a>=1?v.toFixed(2):v.toPrecision(3));};
@@ -55,7 +55,8 @@ export function createPumpfun({world,layout,camera,canvas,low=false}) {
  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
  const LOCAL_LOGO=Object.fromEntries(WATCH_TOKENS.map(t=>[t.ca,'assets/tokens/'+t.sym.toLowerCase()+'.png']));
  function logoEl(mint,url,sym){const b=el('span','ph-logo');const initial=()=>{let h=0;for(const c of String(mint||sym||''))h=(h*31+c.charCodeAt(0))>>>0;b.style.background=`radial-gradient(circle at 35% 35%,hsl(${h%360} 60% 58%),hsl(${h%360} 55% 30%))`;b.textContent=((String(sym||'?').replace(/^\$/,'').match(/[A-Za-z0-9]/)||['?'])[0]).toUpperCase();};
-  const src=LOCAL_LOGO[mint]||safeImageURL(url);if(!src){initial();return b;}const im=new Image();im.alt='';im.loading='lazy';im.decoding='async';im.referrerPolicy='no-referrer';im.onerror=()=>{im.remove();initial();};im.src=src;b.append(im);return b;}
+  const src=LOCAL_LOGO[mint]||safeImageURL(url)||pumpImageURL(mint); // [token-images] fall back to the pump.fun image for this mint
+  if(!src){initial();return b;}const im=new Image();im.alt='';im.loading='lazy';im.decoding='async';im.referrerPolicy='no-referrer';im.onerror=()=>{im.remove();initial();};im.src=src;b.append(im);return b;}
  const pctTxt=v=>v==null?'—':(v>=0?'+':'')+v.toFixed(1)+'%';
  // one token row: logo · big symbol + detail line (+ optional bonding bar) · value + change pill; taps open pump.fun
  function tokenRow(parent,r,{sym,sub,right,change,bar},act){const b=el('button','ph-row');b.type='button';b.onclick=act;b.dataset.key=r.mint;
