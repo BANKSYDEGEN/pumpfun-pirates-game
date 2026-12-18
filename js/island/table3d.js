@@ -58,8 +58,9 @@ const cardTexCache = new Map();
 function cardTex(c0, low) {
   const c = readCard(c0), key = c ? c.r + c.s : 'back'; if (cardTexCache.has(key)) return cardTexCache.get(key);
   const k = cvs(96, 136), g = k.getContext('2d');
-  g.fillStyle = c ? '#fbf6ea' : '#7a1717'; g.beginPath(); g.roundRect ? g.roundRect(1, 1, 94, 134, 9) : g.rect(1, 1, 94, 134); g.fill(); g.strokeStyle = c ? '#9c8a62' : '#e2c06a'; g.lineWidth = 3; g.stroke();
-  if (c) { const red = c.s === 'H' || c.s === 'D', s = SUITS[c.s] || c.s; g.fillStyle = red ? '#c0202a' : '#16161a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = c ? '#e2dccb' : '#7a1717';   // [matte] warm ivory cardstock instead of near-white
+  g.beginPath(); g.roundRect ? g.roundRect(1, 1, 94, 134, 9) : g.rect(1, 1, 94, 134); g.fill(); g.strokeStyle = c ? '#9c8a62' : '#e2c06a'; g.lineWidth = 3; g.stroke();
+  if (c) { const red = c.s === 'H' || c.s === 'D', s = SUITS[c.s] || c.s; g.fillStyle = red ? '#b0141f' : '#0e0e12'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = '700 34px Georgia'; g.fillText(c.r, 26, 26); g.font = '700 54px Georgia'; g.fillText(s, 52, 84); }
   else { g.strokeStyle = '#e2c06a'; g.lineWidth = 2; g.strokeRect(10, 10, 76, 116); g.fillStyle = '#e2c06a'; g.font = '700 40px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('☠', 48, 70); }
   const t = tex(k, low); cardTexCache.set(key, t); return t;
@@ -156,16 +157,22 @@ export function bjPlan(prev, next) {   // which cards are new / turned over, in 
   for (let i = 0; i < D.length; i++) { if (i < D0.length) { if (D0[i] == null && D[i] != null) out.push({ who: 'd', i, flip: true }); } else out.push({ who: 'd', i }); }
   return out;
 }
+// [matte] BANKSY t3072u "blackjack card brightness too shiny": the cards were unlit MeshBasic (full-bright texture, ~0.95 linear, over the
+// desktop bloom threshold 0.9-0.95, so they glowed). Now matte cardstock: rough, no metal, almost no environment reflection, and a fixed
+// self-lit share of the card texture (like the casino's baked interior light) so they read the same on phones (no casino lights) and indoors,
+// while staying under the bloom threshold. Suit / rank ink is darkened so it stays crisp on the ivory stock.
+const CARD_MATTE = { roughness: 0.96, metalness: 0, envMapIntensity: 0.18, emissiveIntensity: 0.62 };
+function cardMat(c0, low, side) { const map = cardTex(c0, low); const m = new THREE.MeshStandardMaterial({ map, color: 0x8c8c8c, emissive: 0xffffff, emissiveMap: map, ...CARD_MATTE, side, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }); m.name = 'bj_card_matte'; return m; }
 function buildBlackjack(T, low) {
   const geo = new THREE.PlaneGeometry(BJ.cw, BJ.ch); geo.rotateX(-Math.PI / 2);
-  const back = new THREE.MeshBasicMaterial({ map: cardTex(null, low), side: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
-  const mkCard = () => { const g = new THREE.Group(), f = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: cardTex(null, low), side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 })), b = new THREE.Mesh(geo, back);
+  const back = cardMat(null, low, THREE.BackSide);
+  const mkCard = () => { const g = new THREE.Group(), f = new THREE.Mesh(geo, cardMat(null, low, THREE.FrontSide)), b = new THREE.Mesh(geo, back);
     f.renderOrder = b.renderOrder = 2; g.add(f, b); g.userData.face = f; g.visible = false; T.group.add(g); return g; };
   const pool = []; for (let i = 0; i < 14; i++) pool.push(mkCard());
   const chips = T.chips = chipLayer(T, BJ.felt + 0.001);
   let shown = { player: [], dealer: [] }, cards = { p: [], d: [] }, anims = [], free = [...pool];
   const spot = (who, i) => { const [x, z] = who === 'p' ? BJ_SPOT.player : BJ_SPOT.dealer; return new THREE.Vector3(x + i * BJ_SPOT.step, BJ.felt + 0.002 + i * 0.0012, z + (who === 'p' ? -i * 0.012 : 0)); };
-  const setFace = (m, c) => { const f = m.userData.face; f.material.map = cardTex(c, low); f.material.needsUpdate = true; m.userData.card = c; };
+  const setFace = (m, c) => { const f = m.userData.face; f.material.map = f.material.emissiveMap = cardTex(c, low); f.material.needsUpdate = true; m.userData.card = c; };
   T.collect = (delay = 0) => {   // the dealer picks the cards up into the discard rack
     const now = performance.now(), all = [...cards.p, ...cards.d]; cards = { p: [], d: [] }; shown = { player: [], dealer: [] };
     all.forEach((m, k) => anims.push({ m, from: (m.userData.at || m.position).clone(), to: new THREE.Vector3(BJ_SPOT.discard[0], BJ.felt + 0.12, BJ_SPOT.discard[1]), r0: m.rotation.z, r1: Math.PI, t0: now + delay + k * 40, d: 420, hide: true }));
