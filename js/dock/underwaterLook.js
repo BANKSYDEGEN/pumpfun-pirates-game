@@ -11,17 +11,23 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer}) {
   function underside(mesh,sea){
     let m=under.get(mesh.material);
     if(m)return m;
-    const src=mesh.material,p=sea?'vWorld':'vP',tint=new Color();
+    const src=mesh.material,tint=new Color();
+    // Native river/lagoon surfaces supply vW; the legacy freshwater mesh
+    // supplies vP and has no fog varying. Keep the sea path unchanged.
+    const p=sea?'vWorld':/\bvarying\s+vec3\s+vW\b/.test(src.vertexShader)?'vW':'vP';
+    const hasFogDepth=sea||!!src.fog&&src.vertexShader.includes('<fog_vertex>');
+    const viewDepth=hasFogDepth?'vFogDepth':'1.0/max(gl_FragCoord.w,.0001)';
     m=new ShaderMaterial({side:BackSide, depthWrite:false, transparent:true, forceSinglePass:true, fog:!sea,
       defines:src.defines, vertexShader:src.vertexShader,
       uniforms:{...src.uniforms,uUnderTint:{value:tint},uUnderClarity:{value:0},uCamDepth:{value:0}},
       fragmentShader:`uniform float uTime,uUnderClarity,uCamDepth; uniform vec3 uUnderTint;
-      varying vec3 ${p}; varying float vFogDepth;
+      varying vec3 ${p}; ${hasFogDepth?'varying float vFogDepth;':''}
       void main(){
-        float up=uCamDepth/max(vFogDepth,.001), lim=smoothstep(.05,.73,up);
+        float viewZ=${viewDepth};
+        float up=uCamDepth/max(viewZ,.001), lim=smoothstep(.05,.73,up);
         vec2 q=${p}.xz;
         float rip=sin(q.x*1.28+q.y*.83+uTime*1.4)*sin(q.y*1.66-q.x*.49-uTime*.9);
-        float haze=exp(-vFogDepth*vFogDepth*.004);
+        float haze=exp(-viewZ*viewZ*.004);
         vec3 col=uUnderTint*(1.0+haze*(.13+.48*lim+.12*rip));
         gl_FragColor=vec4(col,uUnderClarity*(.68+.24*lim));
         #include <tonemapping_fragment>

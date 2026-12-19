@@ -1004,7 +1004,9 @@ export async function createDock(ctx) {
 
   const CREW_EMOTE = { 0: 0, 1: 100, 2: 100, 4: 4, 6: 6, 7: 7 };
   const ambientListener = createAmbientLocation(layout, world);
-  const freshWater=world.footGroup.getObjectByName('foot_freshwater');
+  const legacyFreshWater=world.footGroup.getObjectByName('foot_freshwater');
+  const replacement=legacyFreshWater?.userData?.replacedBy;
+  const freshWater=replacement?.isMesh ? replacement : legacyFreshWater;
   const viewSample={depth:0,kind:'',freshWater}, warmSample={kind:'',freshWater};
   function getUnderwaterWarmup(){
     if(!on||!onFoot||houses?.inHouse||shipHull?.inHull||!walker.w.body.swim)return null;

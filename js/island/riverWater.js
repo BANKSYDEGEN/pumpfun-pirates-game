@@ -514,7 +514,7 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     if (s + 17 >= len - MOUTH) continue;
     riverXZ(s, 0, at); schools.push({ k: 'river', x: at.x, z: at.z, s, i: schools.length });
   }
-  const clock = { value: 0 }, W = {}, nFish = low ? 3 : 5;
+  const clock = { value: 0 }, eyeDepth = { value: 0 }, W = {}, nFish = low ? 3 : 5;
   const maxSchools = low ? 1 : 2, maxDist = low ? 33 : 61;
   const candidates = [], p = new THREE.Vector3(), ahead = new THREE.Vector3();
   const dummy = new THREE.Object3D();
@@ -550,6 +550,9 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
   return function update(focus, t) {
     if (!focus || !Number.isFinite(t) || (t >= last && t - last < 1 / 30)) return;
     last = t; clock.value = t;
+    const water = FM.waterAt(focus.x, focus.z, W);
+    eyeDepth.value = Number.isFinite(water) && !W.mouth && (W.k === 'lake' || W.k === 'river')
+      ? Math.max(0, water-focus.y) : 0;
     candidates.length = 0;
     for (const q of schools) {
       const ds = (focus.x - q.x) ** 2 + (focus.z - q.z) ** 2;
@@ -570,7 +573,7 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
         dummy.rotation.set(0, Math.atan2(ahead.x - p.x, ahead.z - p.z), 0);
         dummy.scale.setScalar(scale);
         dummy.updateMatrix();
-        if (!fish) { fish = makeMesh(clock, nFish * maxSchools); parent.add(fish); }
+        if (!fish) { fish = makeMesh(clock, nFish * maxSchools, eyeDepth); parent.add(fish); }
         fish.setMatrixAt(n++, dummy.matrix);
       }
     }
