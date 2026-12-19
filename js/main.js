@@ -40,7 +40,7 @@ import { isValidSolanaAddress, shortWallet, getSavedWallet, saveWallet, getSaved
 import { WALLET_VERIFY_ENABLED, WALLET_SAVE_ENABLED, ON_PORTAL, PVP_ENABLED } from './config.js'; // [wallet verify] off = walletVerify.js is never loaded
 import { requestJoin, cancelJoin } from './joinQueue.js'; // [join-queue] title-screen world cap (same SEAS ARE CROWDED card)
 import { QUALITY, WORLD_AFK_S } from './config.js';
-import { supportedGraphicsChoice, compactIOS, compactAdaptPlan, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.js'; // [phone-mode] t2514u: AUTO stays sharp; cheaper FX + adaptive res
+import { supportedGraphicsChoice, compactAdaptPlan, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.js'; // [phone-mode] t2514u: AUTO stays sharp; cheaper FX + adaptive res
 import { createWorldAfk, inMenuOrShop, showWorldAfkNote, clearWorldAfkNote, AFK_NOTE } from './worldAfk.js'; // [scale-afk] t2512u
 import { ownerAllSkins, shopCache } from './pvpSave.js';
 import './tokenChip.js'; // title screen $SUNK CA chip + socials
@@ -88,12 +88,12 @@ const CAPTAINS = [1, 10, 11, 12, 13, 15, 16, 33, 74, 100, 106, 172, 224, 250, 25
 const ENEMY_NAMES = ['RUG PULLER', 'JEETER', 'PAPER HANDS', 'DUMPER', 'BAG DUMPER', 'FUD SPREADER', 'EXIT LIQUIDITY', 'SNIPER BOT', 'DEV SOLD'];
 
 // ---------- quality ----------
-const isMobile = !CONSOLE && (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)); // [Emerly gamepad] a console (its browser may report a coarse pointer) is never a phone: no touch sticks, the TV layout
+const appleTouchStartup = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1);
+const isMobile = !CONSOLE && (matchMedia('(pointer: coarse)').matches || appleTouchStartup || /Android/i.test(navigator.userAgent)); // [Emerly gamepad] a console (its browser may report a coarse pointer) is never a phone: no touch sticks, the TV layout
 const qp = supportedGraphicsChoice(new URLSearchParams(location.search).get('quality'), isMobile);
 const phoneModeAuto = wantPhoneMode({ ua: navigator.userAgent, deviceMemory: navigator.deviceMemory, isMobile, isConsole: !!CONSOLE, maxTouchPoints: navigator.maxTouchPoints || 0 });
 document.documentElement.classList.toggle('pfp-desktop', !isMobile);
-// Defer speculative title graphics on iOS; on-demand gameplay/ship building stays the same.
-const appleTouchStartup = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1);
+// Apple touch devices also defer speculative title graphics (see below).
 // [ultra] graphics choice (pause menu / start page), persisted: auto | low | high | ultra. ?quality=… still wins for one visit.
 // ULTRA is opt-in only (never auto-picked, not offered on phones) and renders on top of the HIGH tier: quality stays 'high'
 // for every gameplay / ship / hitbox path, the extras below are gated on ULTRA, so LOW and HIGH render exactly as before.
@@ -107,20 +107,22 @@ const preference = qp ?? supportedGraphicsChoice(gfxSaved, isMobile);
 const gfxPick = ctxSafe ? 'low' : preference === 'auto' ? null : preference;
 const autoQ = QUALITY !== 'auto' ? QUALITY : (phoneModeAuto || isMobile || (navigator.hardwareConcurrency || 8) <= 4 || (CONSOLE && !/Xbox Series/i.test(navigator.userAgent)) ? 'low' : 'high'); // [Emerly gamepad] Xbox One / PlayStation browsers: LOW (Series X|S: HIGH) // [phone-mode] iPhone / low-mem AUTO = low
 const ULTRA = gfxPick === 'ultra' && !isMobile;
-// Opt-in, in this tab only: use the existing older-iPhone Auto budget without saving a setting.
-const appleCompactOptIn = appleTouchStartup && !gfxPick && new URLSearchParams(location.search).get('ioscompact') === '1';
-const quality = appleCompactOptIn ? 'low' : ULTRA ? 'high' : (gfxPick === 'low' || gfxPick === 'high') ? gfxPick : autoQ;
-const PHONE_MODE = (phoneModeAuto || appleCompactOptIn) && !gfxPick; // AUTO only; a valid manual quality override wins
+// Apple Auto uses the shared compact graphics budget; older compact test links still behave the same in Auto.
+const appleAuto = appleTouchStartup && isMobile && !gfxPick;
+const nativePhone = isMobile && (appleTouchStartup || /Android/i.test(navigator.userAgent));
+const phoneLow = nativePhone && gfxPick === 'low';
+const quality = appleAuto ? 'low' : ULTRA ? 'high' : (gfxPick === 'low' || gfxPick === 'high') ? gfxPick : autoQ;
+const PHONE_MODE = (phoneModeAuto || appleAuto) && !gfxPick; // AUTO only; a valid manual quality override wins
 document.documentElement.classList.toggle('pfp-phone-mode', !!PHONE_MODE);
 // Recovery must never make older phones *heavier* than the AUTO preset that just
 // lost its context. The session-only fallback also uses the compact budget.
-const compact = appleCompactOptIn || (isMobile && (ctxSafe || (PHONE_MODE && compactIOS(navigator.userAgent))));
+const compact = appleAuto || phoneLow || (isMobile && ctxSafe);
 gfxFlags.compact = compact;
 gfxFlags.ultra = ULTRA;
 gfxFlags.previewQuality = quality; // shop cards match the resolved player item LOD
 gfxFlags.phoneMode = !!PHONE_MODE;
 gfxFlags.nativeTex = (PHONE_MODE && !compact) || quality !== 'low'; // [sharp] native kit / lib textures on phone AUTO
-gfxFlags.lodBias = PHONE_MODE || (isMobile && ctxSafe) ? 1.2 : 1; // [sharp] far areas load a bit later / drop sooner on phone AUTO
+gfxFlags.lodBias = PHONE_MODE || phoneLow || (isMobile && ctxSafe) ? 1.2 : 1; // [sharp] far areas load a bit later / drop sooner on phone AUTO
 const FXQ = ULTRA ? 'ultra' : (PHONE_MODE ? 'low' : quality); // cheaper water / wakes on phone AUTO; textures stay native
 setCrewQuality(quality, isMobile); setAudioQuality({ phone: isMobile, lite: gfxPick === 'low' }); // [v101] crew voice caps (phone 3, LOW 2) // [Raul] crew budget: high / phone (medium) / low = off
 setShipDetail(quality === 'low'); // [v97] LOW / phones: lighter cannon + carriage geometry
@@ -226,7 +228,7 @@ if (HIGH) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.P
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(FOG_COLOR.getHex(), 0.0042);
-const FOG_K = ULTRA ? 0.74 : PHONE_MODE ? 1.12 : 1; // [ultra] lighter fog, longer draw distance // [sharp] phone AUTO: slightly shorter draw, cheaper than cutting resolution
+const FOG_K = ULTRA ? 0.74 : (PHONE_MODE || phoneLow) ? 1.12 : 1; // [ultra] lighter fog, longer draw distance // [sharp] phone AUTO: slightly shorter draw, cheaper than cutting resolution
 scene.background = FOG_COLOR.clone();
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.5, 9000); // [v348] t1828u: 2500 -> 9000 (sea to the horizon, sky dome 6500)
 camera.position.set(0, 16, -34);
@@ -2005,14 +2007,14 @@ const pvpCtx = { skullImg, scene, game, enemies, balls, loot, fx, sfx, get dock(
   const cur = gfxPick ? gfxPick : 'auto';
   const rawBuild = BUILD_VERSION;
   const buildLabel = /^v\d+$/.test(rawBuild) ? rawBuild + ' · ' : '';
-  const opts = [['auto', phoneModeAuto ? 'AUTO · PHONE' : 'AUTO'], ['low', 'LOW'], ['high', 'HIGH'], ...(isMobile ? [] : [['ultra', 'ULTRA']])];
+  const opts = [['auto', (nativePhone || phoneModeAuto) ? 'AUTO · PHONE' : 'AUTO'], ['low', 'LOW'], ['high', 'HIGH'], ...(isMobile ? [] : [['ultra', 'ULTRA']])];
   for (const box of [$('gfx-title'), $('gfx-pause')]) {
     if (!box) continue;
     box.innerHTML = `<span class="label">GRAPHICS <small>${buildLabel}${FXQ.toUpperCase()}</small></span><span class="gfx-seg" role="radiogroup" aria-label="Graphics quality"></span><small class="gfx-note muted"></small>`;
     const seg = box.querySelector('.gfx-seg'), note = box.querySelector('.gfx-note');
     for (const [id, label] of opts) {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.dataset.q = id; b.setAttribute('role', 'radio');
-      b.title = id === 'ultra' ? 'ULTRA: for strong desktop GPUs (bloom, SMAA, 4K shadows, sharper water, more particles)' : id === 'auto' ? (phoneModeAuto ? 'AUTO · PHONE: sharp (up to 2×). Cheaper shadows / water / draw distance; resolution dips only if FPS drops below 50. You can still pick HIGH or LOW.' : `AUTO (now ${autoQ.toUpperCase()}; resolution stays maxed and only dips if FPS drops below 50)`) : id.toUpperCase();
+      b.title = id === 'ultra' ? 'ULTRA: for strong desktop GPUs (bloom, SMAA, 4K shadows, sharper water, more particles)' : (nativePhone || phoneModeAuto) ? (id === 'auto' ? (appleTouchStartup ? 'AUTO: compact iPhone/iPad graphics, up to 1.25× resolution.' : 'AUTO: selects a budget for your phone.') : id === 'low' ? 'LOW: reduces graphics load.' : 'HIGH: more detail; uses more memory.') : id === 'auto' ? `AUTO (now ${autoQ.toUpperCase()}; resolution stays maxed and only dips if FPS drops below 50)` : id.toUpperCase();
       b.classList.toggle('on', id === cur); b.setAttribute('aria-checked', id === cur);
       b.onclick = () => {
         try { id === 'auto' ? localStorage.removeItem(GFX_KEY) : localStorage.setItem(GFX_KEY, id); } catch {}
@@ -2022,8 +2024,10 @@ const pvpCtx = { skullImg, scene, game, enemies, balls, loot, fx, sfx, get dock(
       };
       seg.appendChild(b);
     }
-    if (qp) note.textContent = `?quality=${qp} in the link overrides this`;
-    else if (phoneModeAuto && !gfxPick) note.textContent = 'PHONE mode stays sharp (high-DPI). Resolution only dips if FPS drops below 50. HIGH / LOW in Settings still override.';
+    if (ctxSafe && (nativePhone || phoneModeAuto)) note.textContent = 'Using a lighter budget temporarily after a graphics reset. Your saved setting is unchanged.';
+    else if (qp) note.textContent = `?quality=${qp} in the link overrides this`;
+    else if (appleAuto) note.textContent = 'AUTO uses compact graphics on iPhone and iPad. HIGH is optional and uses more memory.';
+    else if ((nativePhone || phoneModeAuto) && !gfxPick) note.textContent = 'AUTO uses a phone graphics budget. Choose LOW to reduce load or HIGH for more detail.';
   }
   // [v153] BANKSY: MINIMAP STYLE in settings: COLORED (default) or PAPER (the MAPS parchment look), saved on this device, applies at once
   { const box = $('map-style-pause'); if (box) { const cur = getMapStyle();

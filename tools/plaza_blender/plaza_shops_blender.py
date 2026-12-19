@@ -1224,7 +1224,7 @@ def room_ship(b, sh, lod, rng, ow):
     w = sh['w']; CD = sh['deep']; BY = FY + CD; ya, yb = FY + WALL, BY - WALL; cy = (ya + yb) / 2; L = yb - ya; xo = w / 2 - WALL
     AX = ARCHES(sh)
     if lod == 2:
-        for ax in AX: b.box(ow, 0.05, OPEN_TOP, ax, FY + 2.5, 0, 0x8a6a40, base=True)
+        # Keep all three arches open on the far shell, matching the walk-in hall.
         return
     # ---- floors: UPGRADES tarred deck planks (caulked seams) | SHIP SKINS polished teak; a brass strip down the middle
     for x0, x1, A, B_, lib in ((-xo, -0.6, DECK_A, DECK_B, 'timber'), (0.6, xo, TEAK_A, TEAK_B, 'timber')):

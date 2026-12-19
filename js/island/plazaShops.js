@@ -282,6 +282,30 @@ function loadDocks(low) {
   }).catch(e => { console.warn('[docks] Blender models failed, procedural docks instead', e); return null; });
 }
 
+// Legacy LOD2 ship-store timber impostors are not doors in the walk-in hall.
+// Remove only the three known baked boxes; fresh Blender exports omit them.
+function stripShipDoorImpostors(geometry, toShop) {
+  const index = geometry.getIndex(), position = geometry.getAttribute('position');
+  if (!position || index?.count !== 816 * 3) return;
+  const arches = [-6.5, 0, 6.5], counts = [0, 0, 0];
+  const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const keep = new index.array.constructor(index.count - 36 * 3);
+  let written = 0;
+  for (let i = 0; i < index.count; i += 3) {
+    for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(position, index.getX(i + k)).applyMatrix4(toShop);
+    const arch = arches.findIndex(x => v.every(p =>
+      Math.abs(p.x - x) <= 2.502 && p.y >= -0.002 && p.y <= 3.602 && Math.abs(p.z - 3.5) <= 0.027));
+    if (arch !== -1) counts[arch]++;
+    else {
+      if (written + 3 > keep.length) return;
+      for (let k = 0; k < 3; k++) keep[written++] = index.getX(i + k);
+    }
+  }
+  if (written === keep.length && counts.every(n => n === 12)) {
+    geometry.setIndex(new THREE.BufferAttribute(keep, 1));
+  }
+}
+
 export function plazaShopsReady(low, renderer = null) {
   const bat = Promise.all([loadBattery(low), (Q && /^[01]$/.test(Q.get('plaza') || '')) ? null : loadDocks(low), initLib(low, renderer)]);   // [Timothy] + the material library (KTX2 array)
   if (!SHOPS_GLB_ON || (Q && /^[01]$/.test(Q.get('plaza') || ''))) return bat.then(() => null);   // ?plaza=1/0 = the old v103 plaza
@@ -313,7 +337,9 @@ export function plazaShopsReady(low, renderer = null) {
       const ex = o.userData || {}, lods = [];
       for (const c of o.children) { const lv = +(/_LOD(\d)$/.exec(c.name) || [])[1]; if (isNaN(lv)) continue;
         const g = new THREE.Group(); g.name = c.name;
-        c.traverse(mm => { if (!mm.isMesh) return; const mesh = new THREE.Mesh(mm.geometry, pick(mm.material, o.name)); rel.multiplyMatrices(inv, mm.matrixWorld).decompose(mesh.position, mesh.quaternion, mesh.scale); mesh.name = c.name + '_' + mesh.material.name.replace('plaza_shops_', '');
+        c.traverse(mm => { if (!mm.isMesh) return; const mesh = new THREE.Mesh(mm.geometry, pick(mm.material, o.name)); rel.multiplyMatrices(inv, mm.matrixWorld);
+          if (o.name === 'ship_store' && lv === 2 && mm.material.name === 'plaza_solid') stripShipDoorImpostors(mm.geometry, rel);
+          rel.decompose(mesh.position, mesh.quaternion, mesh.scale); mesh.name = c.name + '_' + mesh.material.name.replace('plaza_shops_', '');
           mesh.castShadow = !low && (mesh.material === solid || mesh.material === clothesSolid || mesh.material === shipSolid); mesh.receiveShadow = !low && (mesh.material === solid || mesh.material === clothesSolid || mesh.material === shipSolid); if (mesh.material === glass) mesh.renderOrder = 2; g.add(mesh); });
         lods[low ? lv - 1 : lv] = g; }
       let cols = []; try { cols = JSON.parse(ex.colliders || '[]'); } catch (e) { /* none */ }
