@@ -1,6 +1,6 @@
 // Map-only building inventory. Coordinates come from world builders, never from a second map layout.
 // Polygons are foot-world coordinates; callers project every vertex (including on the rotating radar).
-import { HQ, HQ_TOWERS, PET_LOT, PET_SHOP } from './pumpfun/site.js';
+import { HQ, HQ_TOWERS, PET_LOT, PET_SHOP, PET_STORE } from './pumpfun/site.js';
 import { RENTABLE_SHOPS, MAIN_ST_SHOPS, SQUAD_HALL } from './island/hillShops.js';
 import { PLAZA_V2, HALLS, HOUSES, FISH_MARKET, FACADE_LZ, ROW_D } from './island/plazaTown.js';
 import { OUTFIT_STORE } from './island/outfitStore.js';
@@ -19,6 +19,7 @@ export function rectangle(x, z, w, d, yaw = 0) {
   return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b]) => [x + a*w/2*c + b*d/2*s, z - a*w/2*s + b*d/2*c]);
 }
 const ring = (x,z,r) => Array.from({length: 24}, (_,i) => [x+Math.cos(i*Math.PI/12)*r,z+Math.sin(i*Math.PI/12)*r]);
+const boxPet = () => [[PET_STORE.x0,PET_STORE.z0],[PET_STORE.x1,PET_STORE.z0],[PET_STORE.x1,PET_STORE.z1],[PET_STORE.x0,PET_STORE.z1]];
 const mid = r => [(r.lx0+r.lx1)/2,(r.lz0+r.lz1)/2];
 const title = s => s.replace(/^E\s*·\s*/, '').split(' · ')[0];
 
@@ -51,7 +52,8 @@ export function mapBuildings(FM, interactions = []) {
     const inside = interactions.find(q=>q.id?.startsWith('mm_') && Math.abs(q.lx-lot.lx)<lot.d/2 && Math.abs(q.lz-lot.z)<lot.w/2);
     const name = isPet ? PET_SHOP.name : inside ? title(inside.label) : matched && src.id===SQUAD_HALL.id ? 'SQUAD HALL' : matched && src.id==='rent_1' ? 'TREASURE TRADER' : matched && MAIN_ST_SHOPS.includes(src) ? SHOP_ICONS[src.id][4] : 'Hill shop '+(matched?src.lot:id);
     const icon = isPet ? PET_SHOP.id : matched && src.id===SQUAD_HALL.id ? 'squadhall' : matched && src.id==='rent_1' ? 'antiques' : matched && MAIN_ST_SHOPS.includes(src) ? src.id : inside?.id==='mm_fight' ? 'battle' : 'shop';
-    tr(id,name,icon,{lx0:lot.lx-lot.d/2,lx1:lot.lx+lot.d/2,lz0:lot.z-lot.w/2,lz1:lot.z+lot.w/2},aliases);
+    if(isPet) add(id,name,icon,[boxPet().map(town)],town([PET_STORE.x1,PET_STORE.door.lz]),aliases);
+    else tr(id,name,icon,{lx0:lot.lx-lot.d/2,lx1:lot.lx+lot.d/2,lz0:lot.z-lot.w/2,lz1:lot.z+lot.w/2},aliases);
   }
   if (VILLAGE_ON && PLAZA_V2) for (const o of VILLAGE_LOTS) tr('village_'+o.n,o.usa?'$USA250 · USA250 DIGITAL IMPACT NETWORK #'+o.n:(o.n===7?'RUM ROW MANOR':'RENTAL')+' #'+o.n+' · FOR RENT','shop',{lx0:o.lx0,lx1:o.lx1,lz0:o.lz0,lz1:o.lz1});   // [post-village] BANKSY's numbered lots   // [usa250] #23 = the $USA250 / DIN hall
   if (CASINO_ON && (FM.LOTS_MAP || []).some(l=>/CASINO/i.test(l.label || ''))) {

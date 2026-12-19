@@ -406,7 +406,7 @@ export function mainMoleDeckAt(x, z) {
   if (!PV2 || x > MOLE_WX1 + 0.001 || x < MOLE_WX0 - 0.001 || z < MOLE_WZ0 - 0.001 || z > MOLE_WZ1 + 0.001) return null;
   return CO.moleWalkY(...CO.w2t(x, z), MOLE_BOARD_Y);
 }
-export function waterAt(x, z) { const h = H(x, z), W = WATER_KIND; W.h = h; W.k = null; W.mouth = false;
+export function waterAt(x, z, W = WATER_KIND) { const h = H(x, z); W.h = h; W.k = null; W.mouth = false;
   if (mainMoleDeckAt(x, z) !== null) return null;
   if (COASTM) { const [lx, lz] = worldToTown(x, z); if (CO.coveQ(lx, lz) < 1.02) { if (h < CO.SWIM_COVE.y) { W.k = 'cove'; return CO.SWIM_COVE.y; } return null; } }   // the swim cove
   const lakeR = Math.hypot(x - LAKE.x, z - LAKE.z);
@@ -1463,17 +1463,27 @@ export const LOTS_MAP = [];
 
 // [v105] island map bake (js/islandMap.js): one map pixel's colour (foot frame), returns 0 land, 1 steep face (walk limit), 2 water
 const _mc = new THREE.Color(), _deep = new THREE.Color(0x174f70);
+// Exact same wetted inland areas as walking/rendering, but keep the
+// gameplay WATER_KIND scratch untouched during map/treasure-sheet bakes.
+const mapWaterResult = {};
+export function mapFreshWaterAt(x,z) {
+  const i=Math.round((x-X0)/G), j=Math.round((z-Z0)/G);
+  if(i<0||j<0||i>NX||j>NZ || (RVg[IDX(i,j)]>15 && (x-LAKE.x)**2+(z-LAKE.z)**2>(LAKE.r+2.5)**2))return 0;
+  waterAt(x,z,mapWaterResult);
+  return mapWaterResult.k==='lake'?1:mapWaterResult.k==='river'?2:0;
+}
 export function mapPixel(x, z, out) {
   const i = Math.round((x - X0) / G), j = Math.round((z - Z0) / G);
   if (i < 0 || j < 0 || i > NX || j > NZ) { out.copy(_deep); return 2; }
   const q = IDX(i, j), h = Hg[q];
   if (h < -4) { out.set(0x1f6e94).lerp(_deep, Math.min(1, (-h - 4) / 12)); return 2; }
   if (h < 0.3) { out.set(0x3fc6c9).lerp(_mc.set(0x1f8fb0), sm(0.3, -4, h)); return 2; }
-  if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r || (RVg[q] < 5 && h < RVl[q] + 0.5)) { out.set(0x2fb8c9); return 2; }
+  const fresh=mapFreshWaterAt(x,z);
+  if (fresh) { out.set(fresh===1?0x278eaa:0x48b5c2); return 2; }
   colorAt(i, j, out); const pm = PAINTM.get(q); if (pm) out.lerp(SPLAT_C[pm[0]] || out, Math.min(1, pm[1])); // [minimap-themes] build-mode PAINT shows on the maps
   return slopeAt(i, j) > WALK_RULES.slope ? 1 : 0;
 }
-export const MAP_PATHS = () => ({ A: TRAILS.A, B: TRAILS.B, street: STREETP, ramps: RAMPS.map(r => [[r.ax, r.az], [r.bx, r.bz]]), lake: LAKE, river: RIVERP,
+export const MAP_PATHS = () => ({ A: TRAILS.A, ASegments: TRAIL_A_PAINT, B: TRAILS.B, roundabout: RB_ON, street: STREETP, ramps: RAMPS.map(r => [[r.ax, r.az], [r.bx, r.bz]]), lake: LAKE, river: RIVERP,
   areas: AREA_TERRAIN.paths.map(p => ({ id: p.id, pave: !!p.pave, pts: catmull(p.pts, false, 3) })) }); // [minimap-themes] the rework cells' paths (Pirates' Climb, jungle trail, bridge approaches ...)
 // ---------- inland POIs ----------
 export const FOOT_POIS = [];

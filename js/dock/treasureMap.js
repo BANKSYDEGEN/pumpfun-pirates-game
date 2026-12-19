@@ -85,7 +85,11 @@ export function createTreasureMap({ FM, toF, decks = [], spots = null, low = fal
     g.fillStyle = 'rgba(64,118,122,0.16)'; g.fillRect(0, 0, w, h); // sea wash
     // land: one pixel per grid cell, coloured by height, scaled up smooth (the ink coastline covers the soft edge)
     { const lm = document.createElement('canvas'); lm.width = nx; lm.height = nz; const lg = lm.getContext('2d'), im = lg.createImageData(nx, nz), d = im.data;
-      for (let q = 0; q < nx * nz; q++) { const hh = G[q]; if (hh <= 0.3) continue; const f = Math.min(1, hh / 110), o = q * 4;
+      for (let q = 0; q < nx * nz; q++) {
+        const hh=G[q], o=q*4, j=Math.floor(q/nx);
+        const wet=FM.mapFreshWaterAt?.(B.x0+(q-j*nx)*S,B.z0+j*S);
+        if(wet){ d[o]=wet===1?106:119; d[o+1]=154; d[o+2]=153; d[o+3]=255; continue; }
+        if(hh<=0.3)continue; const f=Math.min(1,hh/110);
         d[o] = 236 - 40 * f; d[o + 1] = 214 - 48 * f; d[o + 2] = 160 - 50 * f; d[o + 3] = 255; }
       lg.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(lm, (B.x0 - x0) * k - S * k / 2, (B.z0 - z0) * k - S * k / 2, nx * S * k, nz * S * k); }
     // marching squares -> segments (world), drawn with a hand wobble
@@ -107,11 +111,9 @@ export function createTreasureMap({ FM, toF, decks = [], spots = null, low = fal
     for (const L of [14, 32, 55, 82, 115]) contour(L, lw(0.9), INK_S + '0.28)', null, 1.6);
     // lagoon + river
     const MP = FM.MAP_PATHS ? FM.MAP_PATHS() : null;
-    if (MP?.lake) { const [a, b] = P(MP.lake.x, MP.lake.z); g.fillStyle = 'rgba(70,128,138,0.55)'; g.strokeStyle = INK; g.lineWidth = lw(1.8); g.beginPath(); g.ellipse(a, b, MP.lake.r * k, MP.lake.r * k * 0.96, 0.3, 0, 7); g.fill(); g.stroke();
-      g.strokeStyle = 'rgba(235,245,240,0.6)'; g.lineWidth = lw(1); for (let i = 0; i < 4; i++) { const yy = b - MP.lake.r * k * 0.4 + i * MP.lake.r * k * 0.27; g.beginPath(); g.moveTo(a - MP.lake.r * k * 0.35, yy); g.quadraticCurveTo(a, yy - 4, a + MP.lake.r * k * 0.35, yy); g.stroke(); } }
     const poly = (pts, width, color, dash) => { if (!pts || pts.length < 2) return; g.setLineDash(dash || []); g.lineWidth = width; g.strokeStyle = color; g.lineJoin = 'round'; g.lineCap = 'round'; g.beginPath();
       pts.forEach((p, i) => { const [a, b] = P(p[0], p[1]); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); g.setLineDash([]); };
-    if (MP?.river) { poly(MP.river, lw(5), 'rgba(70,128,138,0.6)'); poly(MP.river, lw(1.2), INK_S + '0.7)'); }
+    if (!FM.mapFreshWaterAt && MP?.river) { poly(MP.river, lw(5), 'rgba(70,128,138,0.6)'); poly(MP.river, lw(1.2), INK_S + '0.7)'); }
     // coastline: a heavy ink line + a thin second pass (hand inked)
     contour(0.3, lw(3.2), INK, null, 2.4); contour(0.3, lw(1), INK_S + '0.5)', null, 5);
     // forests (the real tree spots, one glyph per 15 m cell) + palms
@@ -137,7 +139,7 @@ export function createTreasureMap({ FM, toF, decks = [], spots = null, low = fal
       g.fillStyle = '#b07a46'; g.strokeStyle = INK; g.lineWidth = lw(1.1); g.fillRect(-dk.hw * k, -dk.hl * k, 2 * dk.hw * k, 2 * dk.hl * k); g.strokeRect(-dk.hw * k, -dk.hl * k, 2 * dk.hw * k, 2 * dk.hl * k); g.restore(); }
     // trails + bridge
     // [minimap-themes] the red / yellow loop is a paved road now (cobbles + kerbs): inked double line, the trail colour between
-    if (MP) { for (const [pts, col] of [[MP.A, 'rgba(160,32,18,0.85)'], [MP.B, 'rgba(176,120,18,0.9)']]) { poly(pts, lw(5.2), INK_S + '0.8)'); poly(pts, lw(3.4), 'rgba(226,206,160,0.95)'); poly(pts, lw(1.4), col, [lw(7), lw(4)]); }
+    if (MP) { for (const [pts, col] of [...(MP.ASegments || [MP.A]).map(p=>[p,'rgba(160,32,18,0.85)']), [MP.B, 'rgba(176,120,18,0.9)']]) { poly(pts, lw(5.2), INK_S + '0.8)'); poly(pts, lw(3.4), 'rgba(226,206,160,0.95)'); poly(pts, lw(1.4), col, [lw(7), lw(4)]); }
       for (const r of MP.ramps || []) poly(r, lw(3), INK_S + '0.6)');
       for (const a of MP.areas || []) { poly(a.pts, lw(a.pave ? 4.4 : 2.6), INK_S + (a.pave ? '0.8)' : '0.6)')); if (a.pave) poly(a.pts, lw(2.6), 'rgba(226,206,160,0.95)'); else poly(a.pts, lw(1.2), 'rgba(236,220,180,0.9)', [lw(4), lw(3)]); } }
     const BR = FM.BRIDGE; if (BR && BR.L) { poly([[BR.ax, BR.az], [BR.bx, BR.bz]], lw(4), INK); poly([[BR.ax, BR.az], [BR.bx, BR.bz]], lw(1.6), '#c48a50'); }
