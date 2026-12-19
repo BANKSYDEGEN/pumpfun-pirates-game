@@ -399,6 +399,25 @@ for (let x=12;x<=20;x+=4) for(let z=-116;z<=-48;z+=4){
   const i0 = Math.max(0, Math.floor((Math.min(wx0, wx1) - 8 - X0) / G)), i1 = Math.min(NX, Math.ceil((Math.max(wx0, wx1) + 8 - X0) / G));
   const j0 = Math.max(0, Math.floor((Math.min(wz0, wz1) - 8 - Z0) / G)), j1 = Math.min(NZ, Math.ceil((Math.max(wz0, wz1) + 8 - Z0) / G));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = X0 + i * G, z = Z0 + j * G, t = worldToTown(x, z), q = IDX(i, j); Hg[q] = paveCover(t[0], t[1], Hg[q]); } }
+// The short plaza-facing shoulder just below the Treasure Trader is graded
+// to the existing uphill centerline, not leveled. Keep the first two shop
+// sills and the road core untouched; the outer verge feathers back into plaza.
+const traderShoulder = (lx, lz) => COASTM && lx > -10 && lx < 4 && lz > -68 && lz < -56;
+if (COASTM) {
+  // Town axes are multiples of the 4 m grid here. Snapshot the unmodified
+  // centerline first so the cut is applied symmetrically to both mesh and feet.
+  const [x0,z0] = townToWorld(-10,-56), [x1,z1] = townToWorld(4,-68);
+  const jCenter=Math.round((townToWorld(STREET.x,-64)[1]-Z0)/G);
+  for(let i=Math.floor((x0-X0)/G);i<=Math.ceil((x1-X0)/G);i++) {
+    const x=X0+i*G, grade=Hg[IDX(i,jCenter)];
+    for(let j=Math.floor((z0-Z0)/G);j<=Math.ceil((z1-Z0)/G);j++){
+      const [lx,lz]=worldToTown(x,Z0+j*G); if(!traderShoulder(lx,lz))continue;
+      const shoulder=sm(-10,-2,lx)*(1-sm(2,4,lx));
+      const mouth=sm(-68,-64,lz)*(1-sm(-60,-56,lz));
+      const q=IDX(i,j); Hg[q]+=(grade-Hg[q])*shoulder*mouth;
+    }
+  }
+}
 // Gallows grades are applied before saved terrain edits, inside two approach envelopes.
 // This is well clear of the hostile patrol's basin and does not stamp the ruin stage.
 for (let j=Math.max(0,Math.floor((-397-Z0)/G));j<=Math.min(NZ,Math.ceil((-274-Z0)/G));j++)
@@ -682,7 +701,11 @@ export function chunkGeo(ci, cj, step) {
     const x = X0 + i * G, z = Z0 + j * G, index = pos.length / 3;
     const ii = Math.round(i), jj = Math.round(j);
     let y = override ?? ((Math.abs(i - ii) < 1e-9 && Math.abs(j - jj) < 1e-9) ? Hg[IDX(ii, jj)] : H(x, z));
-    { const t = worldToTown(x, z); y = paveCover(t[0], t[1], y); }
+    { const t = worldToTown(x, z);
+      // Keep subdivision vertices on the same already-graded shoulder as H().
+      // A second plaza-floor cut here would recreate the side dip on Low.
+      if (!traderShoulder(t[0], t[1])) y = paveCover(t[0], t[1], y);
+    }
     pos.push(x, y, z);
     if(seam4 && lagoonSeam(x,z) && ((x+300)%G)===0)seam4.set(x,index);
     splatAt(ii, jj, _w8);
