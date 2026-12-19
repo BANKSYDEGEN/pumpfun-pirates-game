@@ -7,6 +7,7 @@
 // Every walkable surface is the terrain itself (stamped into foot.js Hg), so feet sit on the drawn ground; walls are colliders.
 import * as THREE from 'three';
 import { Kit, M } from './kit.js';
+import { gfxFlags } from '../phoneMode.js';
 import * as CO from './coast.js';
 import { BATTERY_KIT, buildBatteryStatic } from './plazaShops.js';   // [Timothy] Blender battery art + gun models (null = procedural)
 
@@ -58,9 +59,77 @@ export function clearAt(lx, lz) {
   return r < 40 || rectD(lx, lz, RAMP) < 14 || rectD(lx, lz, LANDING) < 14 ? 1 : 0;   // no trees / palms anywhere round the guns or over the ramp
 }
 
+// Dressed signal-gate stonework, weathered painted plaques and ramp mile bands.
+const HILL_LETTERS = {
+  C: [[[.84,.38],[.70,.5],[.25,.5],[.1,.33],[.1,-.33],[.25,-.5],[.70,-.5],[.84,-.38]]],
+  A: [[[.07,-.5],[.47,.5],[.91,-.5]], [[.25,-.09],[.73,-.09]]],
+  N: [[[.11,-.5],[.11,.5],[.84,-.5],[.84,.5]]],
+  O: [[[.29,.5],[.66,.5],[.85,.32],[.85,-.32],[.66,-.5],[.29,-.5],[.10,-.32],[.10,.32],[.29,.5]]],
+  H: [[[.11,-.5],[.11,.5]], [[.85,-.5],[.85,.5]], [[.11,0],[.85,0]]],
+  I: [[[.21,.5],[.72,.5]], [[.47,-.5],[.47,.5]], [[.21,-.5],[.72,-.5]]],
+  L: [[[.12,.5],[.12,-.5],[.83,-.5]]],
+};
+function buildSignalGate({ k, W, box, T }) {
+  const yaw0 = CO.t2wYaw(0);
+  const ochre = 0xbd9661, limestone = 0xcbb395, worn = 0xac9378, coal = 0x312820;
+  const gateY = rampY(GATE.lx);
+  const put = (lx, y, lz, dx, dy, dz, color, mat) => {
+    const [x, z] = T(lx, lz); W(k, box(dx, dy, dz), color, mat, M(x, y, z, yaw0), false);
+  };
+
+  // The new trim stays on the pier / attic, above the old opening and out of the approach.
+  for (const face of [-1, 1]) {
+    const lx = GATE.lx + face * (GATE.pw * 0.5 + 0.052);
+    for (const pier of [-1, 1]) {
+      const z = pier * (GATE.hw + GATE.pd * 0.5);
+      put(lx, gateY + 3.85, z, 0.16, 0.54, 1.35, limestone, 11);
+      put(lx, gateY + 4.23, z, 0.20, 0.18, 1.45, ochre, 11);
+      for (let h = 0; h < 4; h++)
+        put(lx, gateY + 1.05 + 0.55 * h, z, 0.12, 0.42, 0.74 + (h & 1) * 0.3, h & 1 ? worn : limestone, 11);
+    }
+    // Two panels leave a clear gap for the official skull plaque between them.
+    for (const [word, offset, width] of [['CANNON', -2.68, 3.3], ['HILL', 2.25, 2.5]]) {
+      const centre = -face * offset, y = gateY + 5.49;
+      const signX = GATE.lx + face * 0.848;
+      put(signX, y, centre, 0.15, 0.81, width, worn, 11);
+      put(signX + face * 0.08, y, centre, 0.045, 0.66, width - 0.15, coal, 2);
+      put(signX + face * 0.09, y + 0.276, centre, 0.049, 0.045, width - 0.23, ochre, 0);
+      put(signX + face * 0.09, y - 0.276, centre, 0.049, 0.045, width - 0.23, ochre, 0);
+
+      // Engraved stencil, built as one coplanar part instead of a new texture.
+      const pts = [], normals = [], advance = 0.40, pen0 = -word.length * advance * 0.5;
+      [...word].forEach((ch, i) => HILL_LETTERS[ch].forEach(line => {
+        for (let j = 1; j < line.length; j++) {
+          const a = pen0 + i * advance + .37 * line[j - 1][0], b = line[j - 1][1] * .38;
+          const c = pen0 + i * advance + .37 * line[j][0], d = line[j][1] * .38;
+          const len = Math.hypot(c - a, d - b), x = (b - d) * .029 / len, yy = (c - a) * .029 / len;
+          pts.push(a+x,b+yy,0,a-x,b-yy,0,c-x,d-yy,0,a+x,b+yy,0,c-x,d-yy,0,c+x,d+yy,0);
+          for (let m = 0; m < 6; m++) normals.push(0, 0, 1);
+        }
+      }));
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      const [x, z] = T(signX + face * 0.12, centre);
+      W(k, geo, 0xe7c98c, 0, M(x, y, z, CO.t2wYaw(face * Math.PI / 2)), false);
+    }
+  }
+
+  // Short dressed caps follow existing parapet tops, visible up the whole ramp.
+  for (let lx = RAMP.lx0 + 1.5; lx < RAMP.lx1 - 4; lx += 6) {
+    for (const side of [-1, 1]) {
+      const z = side * 4.4, y = rampY(lx);
+      put(lx, y + 1.223, z, 1.24, 0.09, 0.81, limestone, 11);
+      put(lx, y + 1.270, z, 0.84, 0.02, 0.71, ochre, 0);
+    }
+  }
+}
+
 // static art + colliders, merged into the coast kit (0 extra draw calls). o = foot.js buildCoast helpers
 export function buildArt(o) {
   const { k, box, cyl, T, H, addBox, addCirc, torchPost, F, C } = o, yaw0 = CO.t2wYaw(0), B = BATTERY;
+  // Ultra-only: same coast batch/materials, no new render passes, colliders or Low geometry.
+  if (gfxFlags.ultra && BATTERY_KIT) k.detail('signal_gate_stonework', () => buildSignalGate(o));
   // Recessed brass arcs and radial range ticks share the existing coast batch.
   // Nothing above ankle height or inside a firing arc needs a new collider.
   k.detail('brass_battery', () => {

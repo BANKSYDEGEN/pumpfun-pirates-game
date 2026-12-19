@@ -49,9 +49,11 @@ test('one-shot splashes stay at their old trims (louder than the quieter bed)', 
   assert.ok(0.6 > 0.07 * 10.995 * 0.55);
 });
 
-test('rain, cannons, music and the master/SFX sliders are unchanged', () => {
-  assert.match(src, /rainG\.gain\.value = 0\.035;/);
-  assert.doesNotMatch(src, /rainG\.gain\.value = 0\.035 \* OCEAN_AMB/);
+test('the static bed is gone; cannons, thunder, music and master/SFX sliders remain', () => {
+  const ambient = src.slice(src.indexOf('function startAmbient()'), src.indexOf('// call every frame'));
+  assert.doesNotMatch(ambient, /rainHp|rainG|type = 'highpass'/);
+  assert.match(ambient, /\[sea, wind, swell, gust\]\.forEach\(s => s\.start\(\)\)/);
+  assert.equal(num(/thunder: ([0-9.]+)/), 0.719);
   assert.equal(num(/cannon: ([0-9.]+)/), 0.83);
   assert.equal(num(/shanty: ([0-9.]+)/), 0.30);
   assert.match(src, /const d = \{ master: 0\.8, sfx: 0\.9, music: 0\.35 \};/);

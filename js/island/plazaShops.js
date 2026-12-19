@@ -15,7 +15,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { softRamp } from './look.js';
 import { loadHill, buildHill } from './hillStreet.js';   // [Timothy] the Blender hill street (Main Street)
 import { loadCasinoReady, buildCasino } from './casino.js';   // [Timothy] THE GOLDEN DOUBLOON CASINO (#47, Main Street east row)
-import { initLib, libMaterial } from './libTex.js';      // [Timothy] the shared material library (TEXCOORD_0 = layer code, no UV maps)
+import { initLib, libMaterial, LIB_ON, LIB_ID } from './libTex.js';      // [Timothy] the shared material library (TEXCOORD_0 = layer code, no UV maps)
+
+import { gfxFlags } from '../phoneMode.js';
 
 const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
 export const SHOPS_GLB_ON = !(Q && Q.get('shopsglb') === '0');
@@ -70,17 +72,41 @@ export function buildBatteryStatic(pos, yaw) {
 export let DOCKS_KIT = null;                  // { low, chunks: [{ name, lx, lz, lods: [Group], colliders }] }
 export const DOCK_PLACES = [];                // [{ i, m: Matrix4 }] filled by plazaTown.buildPlazaV2
 const DOCKS_GLB_ON = !(Q && Q.get('docksglb') === '0');
+// Existing deck boards/pilings keep their baked color and height textures.
+// Only the nearby desktop timber gets a physical wet specular response: no
+// overlay, additional texture sample, extra mesh, or added render pass.
+export function dockWoodMaterial(low, near = false, ultra = gfxFlags.ultra) {
+  if (low || !near || !ultra || !LIB_ON) return libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp() }), low);
+  const m = libMaterial(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 26, specular: 0x9b8a73 }), false);
+  const base = m.onBeforeCompile, key = m.customProgramCacheKey;
+  m.onBeforeCompile = (s, r) => {
+    base.call(m, s, r);
+    s.fragmentShader = s.fragmentShader.replace('#include <specularmap_fragment>', `#include <specularmap_fragment>
+      float piling = 1.0 - step(0.25, abs(vLibC.x - ${LIB_ID.piling_wet}.0));
+      float plank = 1.0 - step(0.25, abs(vLibC.x - ${LIB_ID.planks_weathered}.0));
+      // Decks read as worn satin; damp lower pilings darken through capillary wicking.
+      // A wave-height band is enough for wet wood without an animated second water pass.
+      float wet = piling * (1.0 - smoothstep(0.28, 1.28, vLibP.y));
+      float grain = 0.65 + 0.35 * max(0.0, libH);
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.53, 0.65, 0.68), wet * 0.75);
+      specularStrength *= (0.10 + 0.18 * plank + 0.66 * wet) * grain;
+    `);
+  };
+  m.customProgramCacheKey = () => key.call(m) + '_dock_salt';
+  return m;
+}
 function loadDocks(low) {
   if (!DOCKS_GLB_ON) return Promise.resolve(null);
   return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`assets/island/docks${low ? '_low' : ''}.glb`).then(gl => {
-    const wood = libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp() }), low); wood.name = 'dock_wood';   // planks / beams / pilings: library x vertex colour (no plank photo)
+    const wood = dockWoodMaterial(low); wood.name = 'dock_wood';
+    const nearWood = !low && gfxFlags.ultra && LIB_ON ? dockWoodMaterial(low, true) : wood; nearWood.name = 'dock_wood';
     const solid = libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), low); solid.name = 'dock_solid';
     const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'dock_glow';
-    const pick = (m) => /wood/.test(m.name) ? wood : /glow/.test(m.name) ? glow : solid;
+    const pick = (m, lv) => /wood/.test(m.name) ? (lv === 0 ? nearWood : wood) : /glow/.test(m.name) ? glow : solid;
     gl.scene.updateMatrixWorld(true); const inv = new THREE.Matrix4(), rel = new THREE.Matrix4(), chunks = [];
     gl.scene.traverse(o => { if (!/^dock_[a-zA-Z0-9]+$/.test(o.name) || o.isMesh) return; inv.copy(o.matrixWorld).invert(); const lods = [];
       for (const c of o.children) { const lv = +(/_LOD(\d)$/.exec(c.name) || [])[1]; if (isNaN(lv)) continue; const g = new THREE.Group(); g.name = c.name;
-        c.traverse(mm => { if (!mm.isMesh) return; const mesh = new THREE.Mesh(mm.geometry, pick(mm.material)); rel.multiplyMatrices(inv, mm.matrixWorld).decompose(mesh.position, mesh.quaternion, mesh.scale);
+        c.traverse(mm => { if (!mm.isMesh) return; const mesh = new THREE.Mesh(mm.geometry, pick(mm.material, lv)); rel.multiplyMatrices(inv, mm.matrixWorld).decompose(mesh.position, mesh.quaternion, mesh.scale);
           mesh.name = c.name + '_' + mesh.material.name.replace('dock_', ''); mesh.castShadow = !low && mesh.material !== glow; mesh.receiveShadow = !low; g.add(mesh); });
         lods[low ? lv - 1 : lv] = g; }
       let cols = [], lxlz = [0, 0]; try { cols = JSON.parse(o.userData.colliders || '[]'); lxlz = JSON.parse(o.userData.lxlz); } catch (e) { /* none */ }

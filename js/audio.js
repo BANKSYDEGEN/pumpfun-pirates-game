@@ -598,7 +598,7 @@ export const sfx = {
   equip: () => { if (!live() || !voice(3, 1)) return; const t = ctx.currentTime; noise({ t, dur: 0.35, f0: 500, f1: 4500, vol: 0.18, type: 'bandpass', q: 0.8, a: 0.12 }); arp(t + 0.2, [1047, 1568, 2093], 0.06, 0.06, 'sine', 0.5); },
 };
 
-// ---------- continuous: ambient sea / wind / rain, hull creaks, low-health heartbeat ----------
+// ---------- continuous: ambient sea / wind, hull creaks, low-health heartbeat ----------
 let amb = null;
 function startAmbient() {
   live();
@@ -613,13 +613,12 @@ function startAmbient() {
   const gust = c.createOscillator(); gust.frequency.value = 0.17; const gustG = c.createGain(); gustG.gain.value = 180; gust.connect(gustG).connect(windBp.frequency);
   const windG = c.createGain(); windG.gain.value = 0.02 * OCEAN_AMB;
   wind.connect(windBp).connect(windG).connect(ambBus);
-  // rain
-  const rain = loop(1), rainHp = c.createBiquadFilter(); rainHp.type = 'highpass'; rainHp.frequency.value = 2200;
-  const rainG = c.createGain(); rainG.gain.value = 0.035; rain.connect(rainHp).connect(rainG).connect(ambBus);
+  // Do not add a steady high-passed white-noise rain bed: it reads as radio static.
+  // Storm visuals and the separately triggered thunder are unaffected.
   // heartbeat bus for low health
   const hb = c.createGain(); hb.gain.value = 0; hb.connect(sfxBus);
-  [sea, wind, rain, swell, gust].forEach(s => s.start());
-  amb = { seaG, windG, windBp, rainG, hb, nextCreak: 0, nextFlap: 0, nextBeat: 0, low: false };
+  [sea, wind, swell, gust].forEach(s => s.start());
+  amb = { seaG, windG, windBp, hb, nextCreak: 0, nextFlap: 0, nextBeat: 0, low: false };
 }
 // call every frame: speed (m/s), sail 0..3, playing (bool), hpFrac 0..1, roll (rad)
 export function updateAmbient({ speed = 0, sail = 1, playing = false, hpFrac = 1, roll = 0, dt = 0.016 } = {}) {

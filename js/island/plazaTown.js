@@ -1,3 +1,4 @@
+import { gfxFlags } from '../phoneMode.js';
 import { berthLabel } from '../dock/berthLabels.js';
 import { VILLAGE_ON } from './village.js';
 import { hqParts, petShellParts, gableVertices } from '../pumpfun/model.js';
@@ -203,6 +204,47 @@ export function signList() {
   return S;
 }
 
+// A shaped cloth replaces the rigid plank above the same storefront opening.
+// Cook both sides into the existing plaza kit; no animated shader, cast light,
+// additional mesh/material pass, texture request, or placement/collision change.
+export function plazaAwningPanels({ width, depth, wallHeight, fall, panels, main, trim = 0xf1e4cc }) {
+  const out = [];
+  const N = 4, D = 3;
+  for (let i = 0; i < panels; i++) {
+    const positions = [], triangles = [];
+    const wide = width / panels;
+    const x0 = -width / 2 + i * wide;
+    const seam = (i % 3 - 1) * 0.018;
+    const coords = (u,t,back) => {
+      const fold = Math.sin(Math.PI * u), sag = Math.sin(Math.PI*t);
+      return [x0 + wide*u, wallHeight - fall*t - 0.15*sag + 0.07*fold*sag + seam*fold - (back ? 0.014 : 0), depth*t];
+    };
+    const quad = (a,b,c,d,reverse) => {
+      if (reverse) triangles.push(a,c,b,a,d,c);
+      else triangles.push(a,b,c,a,c,d);
+    };
+    for (const back of [false,true]) {
+      const off = positions.length / 3;
+      for (let d = 0; d <= D; d++) for (let u = 0; u <= N; u++) positions.push(...coords(u/N,d/D,back));
+      for (let d = 0; d < D; d++) for (let u = 0; u < N; u++) {
+        const a = off+d*(N+1)+u,b=a+N+1;
+        quad(a,b,b+1,a+1,back);
+      }
+      const edge = positions.length / 3;
+      for (let u=0;u<=N;u++) {
+        const U=u/N,fold=Math.sin(Math.PI*U), p=coords(U,1,back);
+        positions.push(...p,p[0],p[1]-0.22-0.125*fold,p[2]+0.035+(back? -0.014:0));
+      }
+      for(let u=0;u<N;u++){const a=edge+u*2;quad(a,a+1,a+3,a+2,back);}
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions,3));
+    g.setIndex(triangles); g.computeVertexNormals(); g.computeBoundingBox();
+    out.push({geometry:g,color:i%2 ? trim : main});
+  }
+  return out;
+}
+
 // builder: h = foot.js kit helpers (merged toon kit: every stone piece shares the masonry surface layer, 0 extra materials)
 // [Timothy] material library (js/island/libTex.js): masonry walls = stone_ashlar (MASON 11 -> the library via look.js), quoins / lintels /
 // string courses = stone_trim, timber = timber, awnings + stall canvas = awning_cloth, rope coils = rope (aMat 20 + library id)
@@ -211,6 +253,10 @@ export function buildPlazaV2(h) {
   const signs = [], MASON = 11, TRIM = 22, TIMBER = 26, ROPE = 31, CLOTH = 32, STONES = [0xc9bfae, 0xb9b2a6, 0xd6c7a8, 0xa99f90], QUOIN = 0x8a837a;
   const sign = (key, w, hh, lx, y, lz, ly = 0) => { const [x, z] = T(lx, lz); signs.push([key, w, hh, M(x, y, z, yaw0 + ly)]); };
   const cz = FACADE_LZ - ROW_D / 2;
+  const sculptedCloth = !low && gfxFlags.ultra;
+  const drape = (spec, z) => {
+    for (const panel of plazaAwningPanels(spec)) W(k, panel.geometry, panel.color, CLOTH, M(0,0,z), false);
+  };
   // ---- stone building (front = local +z = the street): plinth, ashlar storeys + string courses, quoins, stone-framed windows
   // with timber shutters, ground-floor shop arch, timber balcony + beams, tile roof, stone gables + chimney ----
   function stoneHouse(lx, w, fl, v, o = {}) {
@@ -296,7 +342,8 @@ export function buildPlazaV2(h) {
       W(k, box(4.3, 0.55, 0.45), QUOIN, TRIM, M(0, 4.25, 0.18)); for (const sx of [-1, 1]) W(k, box(0.5, 3.75, 0.45), QUOIN, TRIM, M(sx * 1.95, 2.35, 0.18));
       for (const sx of [-1, 1]) W(k, box(0.1, 3.3, 1.6), C.WOOD_D, TIMBER, M(sx * 1.6, 2.15, 0.85, sx * 0.35), false);   // open door leaves
       W(k, box(4.8, 0.24, 1.1), QUOIN, TRIM, M(0, 0.12, 0.55));                                                 // door step
-      W(k, box(5.4, 0.1, 2.0), AMBER, CLOTH, M(0, 4.75, 1.0, 0, 0.26)); for (let i = 0; i < 6; i++) W(k, box(0.86, 0.4, 0.06), i % 2 ? 0xf2efe6 : AMBER, CLOTH, M(-2.25 + i * 0.9, 4.32, 1.98), false);
+      if (sculptedCloth) drape({width:5.4,depth:2.0,wallHeight:4.99,fall:0.47,panels:6,main:AMBER},0);
+      else {W(k, box(5.4, 0.1, 2.0), AMBER, CLOTH, M(0, 4.75, 1.0, 0, 0.26)); for (let i = 0; i < 6; i++) W(k, box(0.86, 0.4, 0.06), i % 2 ? 0xf2efe6 : AMBER, CLOTH, M(-2.25 + i * 0.9, 4.32, 1.98), false); }
       W(k, box(12.0, 3.1, 0.24), C.WOOD_D, TIMBER, M(0, 6.9, 0.12)); W(k, box(12.4, 0.2, 0.34), C.GOLD, 0, M(0, 8.5, 0.14), false); W(k, box(12.4, 0.2, 0.34), C.GOLD, 0, M(0, 5.3, 0.14), false); // the big board
       for (const sx of [-1, 1]) { const gx = sx * 4.7;                                                          // goods walls (old poster slots)
         W(k, box(3.9, 3.3, 0.16), C.WOOD_D, TIMBER, M(gx, 2.55, 0.1)); for (let r = 0; r < 3; r++) W(k, box(1.1, 2.6, 0.05), RUGS[(r + (sx > 0 ? 1 : 0)) % 4], CLOTH, M(gx - 1.25 + r * 1.25, 2.75, 0.2), false);
@@ -345,7 +392,10 @@ export function buildPlazaV2(h) {
       for (const sx of [-1, 1]) { const g = gable.clone(); if (sx < 0) g.scale(-1, 1, 1); W(k, g, col, MASON, M(sx * (hw + 0.01), top, 0, sx > 0 ? 0 : Math.PI), false); }
       W(k, box(1.0, 2.6, 1.0), QUOIN, TRIM, M(w * 0.3, top + rise * 0.6 + 1.0, -d * 0.2));                                  // chimney
       // the blue + white awning over the door + the shop windows
-      { const aw = Math.min(w * 0.8, w - 2); W(k, box(aw, 0.1, 2.2), BLUE, CLOTH, M(0, 4.05, hd + 1.0, 0, 0.26)); const na = Math.round(aw / 1.2); for (let i = 0; i < na; i++) W(k, box(aw / na - 0.04, 0.42, 0.06), i % 2 ? WHITE : BLUE, CLOTH, M(-aw / 2 + (i + 0.5) * aw / na, 3.62, hd + 2.08), false); }
+      { const aw = Math.min(w * 0.8, w - 2), na = Math.round(aw / 1.2);
+        if (sculptedCloth) drape({width:aw,depth:2.15,wallHeight:4.29,fall:0.48,panels:na,main:BLUE,trim:WHITE},hd-0.08);
+        else { W(k, box(aw, 0.1, 2.2), BLUE, CLOTH, M(0, 4.05, hd + 1.0, 0, 0.26));
+          for (let i = 0; i < na; i++) W(k, box(aw / na - 0.04, 0.42, 0.06), i % 2 ? WHITE : BLUE, CLOTH, M(-aw / 2 + (i + 0.5) * aw / na, 3.62, hd + 2.08), false); } }
       // inside: the counter + the ice bed (tilted to the door) + the catch
       const cz2 = -hd + 2.3;
       W(k, box(CL, 1.0, 1.3), C.WOOD, TIMBER, M(0, 0.5, cz2)); W(k, box(CL + 0.3, 0.12, 1.5), C.WOOD_L, TIMBER, M(0, 1.06, cz2), false);
@@ -443,8 +493,9 @@ export function buildPlazaV2(h) {
     at(s.lx, FACADE_LZ, 0, () => {                                          // walk-up counter + canvas awning on timber posts
       W(k, box(s.w * 0.6, 1.1, 1.0), C.WOOD, TIMBER, M(0, 0.55, 1.0)); W(k, box(s.w * 0.6 + 0.3, 0.14, 1.25), C.WOOD_L, TIMBER, M(0, 1.16, 1.0), false);
       for (const sx of [-1, 1]) W(k, box(0.22, 3.0, 0.22), C.WOOD_D, TIMBER, M(sx * s.w * 0.33, 1.5, 2.5), false);
-      W(k, box(s.w * 0.72, 0.12, 2.8), s.awn, CLOTH, M(0, 3.25, 1.35, 0, 0.24));
-      for (let i = 0; i < 6; i++) W(k, box(s.w * 0.72 / 6 - 0.04, 0.45, 0.06), i % 2 ? 0xf2efe6 : s.awn, CLOTH, M(-s.w * 0.36 + (i + 0.5) * s.w * 0.12, 2.8, 2.72), false);
+      if (sculptedCloth) drape({width:s.w*0.72,depth:2.72,wallHeight:3.57,fall:0.55,panels:6,main:s.awn},0);
+      else { W(k, box(s.w * 0.72, 0.12, 2.8), s.awn, CLOTH, M(0, 3.25, 1.35, 0, 0.24));
+        for (let i = 0; i < 6; i++) W(k, box(s.w * 0.72 / 6 - 0.04, 0.45, 0.06), i % 2 ? 0xf2efe6 : s.awn, CLOTH, M(-s.w * 0.36 + (i + 0.5) * s.w * 0.12, 2.8, 2.72), false); }
       W(k, box(s.w * 0.64, 1.0, 0.16), C.WOOD_D, TIMBER, M(0, 4.35, 0.42), false);
     }, Y0);
     sign(s.id, s.w * 0.6, 0.85, s.lx, Y0 + 4.35, FACADE_LZ + 0.52); hanging(s.id, s.lx, s.w);
