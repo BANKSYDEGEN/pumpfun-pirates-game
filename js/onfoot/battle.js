@@ -227,7 +227,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const sm = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, side: THREE.DoubleSide });
     const plane = (i, w, h) => { const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - (i + 1 - uv.getY(k)) / 2); return new THREE.Mesh(geo, sm); };
     const put = (m, lx, lz, y, ly) => { const [x, z] = H(lx, lz); m.position.set(x, y, z); m.rotation.y = yawW(ly); root.add(m); };
-    const R = BA.RANGE; put(plane(0, 4.6, 1.15), R.gate[0], R.lz1 + 0.22, R.y + 3.45, 0);
+    const R = BA.RANGE; put(plane(0, 4.6, 1.15), ...BA.rangeTown(R.gate[0], R.lz1 + 0.22), R.y + 3.45, BA.RANGE_YAW);
     if (!BA.COLISEUM_ON) { const [gx, gz] = BA.pitAt(BA.PIT.gateA, BA.PIT.r + 0.42); put(plane(1, 3.4, 0.85), gx, gz, BA.PIT.y + 3.35, BA.PIT.gateA); } }
 
   // ---------- range targets (flip back when hit) + pit dummies (wobble) ----------
@@ -237,7 +237,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     gs.push(hang); return mergeAll(gs); })();
   function mergeAll(gs) { const pos = [], col = [], nor = []; for (const g of gs) { g.computeVertexNormals(); pos.push(...g.attributes.position.array); col.push(...g.attributes.color.array); nor.push(...g.attributes.normal.array); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g; }
-  const targets = BA.RANGE.lanes.map((lx, i) => { const [x, z] = H(lx, BA.RANGE.targetLz - 0.2), piv = new THREE.Group(); piv.position.set(x, BA.RANGE.y + 2.4, z); piv.rotation.y = yawW(0); piv.userData.noFreeze = true; root.add(piv);
+  const targets = BA.RANGE.lanes.map((lx, i) => { const [x, z] = H(...BA.rangeTown(lx, BA.RANGE.targetLz - 0.2)), piv = new THREE.Group(); piv.position.set(x, BA.RANGE.y + 2.4, z); piv.rotation.y = yawW(BA.RANGE_YAW); piv.userData.noFreeze = true; root.add(piv);
     const b = withOutline(ringGeo); b.position.set(0, -1.05, 0.08); piv.add(b); return { i, x, z, piv, flip: 0, t: 0, cx: x, cy: BA.RANGE.y + 1.35, cz: z }; });
   const dummyGeo = BA.DUMMIES.length ? (() => { const S = 0xe6c35a, R = 0x8a5a2b, col = (g, c) => { g = g.toNonIndexed(); g.deleteAttribute('uv'); const cc = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let k = 0; k < n; k++) cc.toArray(a, k * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
     const tr = (g, x, y, z, sx = 1, sy = 1, sz = 1) => { g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
@@ -628,8 +628,8 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       return [x,z,Math.atan2(tx-x,tz-z)];
     }
     if (zone === Z_PIT) { const a = BA.PIT.gateA + (tm ? (tm === 1 ? 1 : -1) * Math.PI / 2 : 0) + (Math.random() - 0.5) * 0.6, [lx, lz] = BA.pitAt(a, BA.PIT.r - 2.2); return [...H(lx, lz), a + Math.PI]; }
-    const R = BA.RANGE; if (tm === 2) return [...H(R.lx1 - 5 + (Math.random() - 0.5) * 3, R.lz0 + 5), 0];
-    return [...H((tm === 1 ? R.divider + 4 : R.gate[0]) + (Math.random() - 0.5) * 4, R.lz1 - 2.5), Math.PI]; }
+    const R = BA.RANGE; if (tm === 2) return [...H(...BA.rangeTown(R.lx1 - 5 + (Math.random() - 0.5) * 3, R.lz0 + 5)), BA.RANGE_YAW];
+    return [...H(...BA.rangeTown((tm === 1 ? R.divider + 4 : R.gate[0]) + (Math.random() - 0.5) * 4, R.lz1 - 2.5)), BA.RANGE_YAW + Math.PI]; }
   function takeHit(n, by, byId = null) { if (ADM.god) { me.hp = ARENA.hp; return; } /* [admin-menu] GOD MODE */
     if (me.down > 0 || me.guard > 0 || (STANCES_ON ? !me.onFoot : !me.zone)) return;
     const W0 = walker.w;
@@ -834,7 +834,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function keepOut(x, z, i = 0) { const [lx, lz] = toTown(x, z);
     if (BA.COLISEUM_ON && BA.inDuel(lx, lz, -1.6)) return H(MAIN_GATE.lx + 3.2, MAIN_GATE.lz + (i - 1) * 1.4);
     if (BA.inPit(lx, lz, -1.6)) { const [a, b] = BA.pitAt(BA.PIT.gateA + (i - 1) * 0.17, BA.PIT.r + 3.4); return H(a, b); }
-    if (BA.inRange(lx, lz, -1.6)) { const R = BA.RANGE; return H(R.gate[0] + (i - 1) * 1.8, R.lz1 + 3.4); }
+    if (BA.inRange(lx, lz, -1.6)) { const R = BA.RANGE; return H(...BA.rangeTown(R.gate[0] + (i - 1) * 1.8, R.lz1 + 3.4)); }
     return null; }
   function clear() { leave(); for (const r of peerR.values()) { r.bar?.removeFromParent(); r.ring?.removeFromParent(); } peerR.clear(); dealt.clear(); seenHit.clear(); for (const f of fxs) f.m.removeFromParent(); fxs.length = 0; document.documentElement.classList.remove('bt-on'); }
   // shop card renders (tools/battle/weapon_thumbs.html): pose any loaded v5 pirate with a weapon, outside the game loop

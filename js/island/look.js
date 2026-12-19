@@ -27,10 +27,21 @@ function vor(u, v, P, s) { const x = u * P, y = v * P, ci = Math.floor(x), cj = 
   return { f1, f2, id }; }
 const sat = (v) => Math.max(0, Math.min(1, v)), smooth = (a, b, x) => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const LAYERS = [
-  (u, v) => { const w = fbm(u * 4, v * 4, 4, 1); const r = 0.5 + 0.5 * Math.sin((v * 9 + w * 2.2) * Math.PI * 2); const g = hash((u * 997) | 0, (v * 991) | 0, 3);
-    return [0.55 + 0.25 * r + 0.18 * (g > 0.93 ? 1 : 0) - 0.1 * fbm(u * 8, v * 8, 8, 2), 0.25 + 0.6 * r * r]; },                                  // sand ripples + grains
-  (u, v) => { const c = fbm(u * 6, v * 6, 6, 4), b = vnoise(u * 64, v * 10, 64, 5), s = vnoise(u * 90, v * 14, 90, 6);
-    return [0.35 + 0.45 * c + 0.25 * (b - 0.5) + 0.2 * (s > 0.7 ? 1 : 0), 0.3 + 0.5 * b * c]; },                                                  // grass clumps + blades
+  (u,v) => {
+    // Shallow ripple trains come and go, with finer grain between them.
+    const patch=fbm(u*4,v*4,4,1), warp=fbm((u+v)*8,v*8,8,2);
+    const crest=.5+.5*Math.sin((v*8+u*2+warp*.78)*Math.PI*2);
+    const e=smooth(.29,.66,patch), g=hash((u*509)|0,(v*503)|0,3);
+    const lip=smooth(.34,.86,crest);
+    return [.45+.18*patch+e*(.32*lip-.13)+.14*(g-.5), .41+.27*lip*e+.15*patch+.052*(g-.5)];
+  }, // sand
+  (u,v) => {
+    // Tussocks in all orientations rather than stretched uniform blades.
+    const c=fbm(u*7,v*7,7,4);
+    const blade=vnoise((u+v)*56,(v-u)*56,56,5), grain=vnoise(u*94,v*94,94,6);
+    const thatch=smooth(.31,.68,c);
+    return [.30+.40*thatch+.22*(blade-.5)+.15*smooth(.53,.88,grain), .32+.38*thatch+.22*(blade-.5)+.05*grain];
+  }, // grass / thatch
   (u, v) => { const w = fbm(u * 2, v * 8, 2, 7, 3); const gr = 0.5 + 0.5 * Math.sin((v * 22 + w * 3.0) * Math.PI * 2); const k = smooth(0.08, 0.0, Math.hypot(((u * 3) % 1) - 0.5, (((v * 2) + 0.3) % 1) - 0.5) - 0.05);
     return [0.5 + 0.3 * gr - 0.35 * k + 0.12 * (vnoise(u * 128, v * 4, 128, 8) - 0.5), 0.45 + 0.35 * gr - 0.4 * k]; },                          // wood grain + knots
   (u, v) => { const f = fbm(u * 5, v * 5, 5, 9, 5); const cr = smooth(0.04, 0.0, Math.abs(fbm(u * 3, v * 3, 3, 10) - 0.5));
@@ -52,9 +63,13 @@ const LAYERS = [
     const e = Math.min(fx * 2.2 / nb * 5, (1 - fx) * 2.2 / nb * 5, fy, 1 - fy), crack = smooth(0.06, 0.0, e), bev = smooth(0.0, 0.22, e), grain = fbm(u * 16, v * 16, 16, 24);
     const vfr = smooth(0.02, 0.0, Math.abs(fbm(u * 4, v * 1, 4, 33) - 0.5)) * 0.8, top = smooth(0.78, 0.97, fy), under = smooth(0.2, 0.0, fy);
     return [0.48 + 0.22 * tone + 0.16 * (grain - 0.5) - 0.38 * Math.max(crack, vfr) + 0.14 * top - 0.2 * under, 0.25 + 0.55 * bev + 0.15 * grain - 0.4 * Math.max(crack, vfr) + 0.1 * top]; }, // 9 fractured cliff rock: broken strata blocks, cracks, lit ledges
-  (u, v) => { const c = vor(u, v, 6, 25), e = smooth(0.02, 0.12, c.f2 - c.f1), dome = sat(1 - c.f1 * 1.3);
-    const grit = vnoise(u*80,v*80,80,53);
-    return [0.07 + e*(0.32+0.29*c.id+0.17*grit+0.12*dome), e*(0.52+0.36*dome+0.12*grit)]; },                                                                     // 10 cobbles
+  (u,v) => {
+    // Uneven stone setts with eroded joints instead of black outlines.
+    const grit=vnoise(u*72,v*72,72,53);
+    const c=vor(u+(grit-.5)*.025,v+(grit-.5)*.016,6,25);
+    const edge=smooth(.022,.105,c.f2-c.f1), face=smooth(.79,.08,c.f1);
+    return [.29+edge*(.17+.23*c.id+.13*face)+.19*(grit-.5),.18+edge*(.32+.27*face)+.15*grit];
+  }, // cobbles
   (u, v) => { const rows = 6, y = v * rows, row = Math.floor(y), x = u * 3 + (row % 2) * 0.5, fx = x - Math.floor(x), fy = y - row, e = Math.min(fx, 1 - fx, fy * 0.5, (1 - fy) * 0.5), m = smooth(0.015, 0.05, e);
     const t = hash(Math.floor(x) % 3, row % rows, 26); return [(0.5 + 0.3 * t + 0.15 * fbm(u * 6, v * 6, 6, 27)) * (0.45 + 0.55 * m), m * (0.6 + 0.3 * fbm(u * 8, v * 8, 8, 28))]; }, // 11 dressed stone blocks
   (u, v) => { const wv = ((Math.floor(u * 64) + Math.floor(v * 64)) % 2) * 0.12, tw = 0.5 + 0.5 * Math.sin((u + v * 0.6) * 24 * Math.PI * 2);
@@ -116,52 +131,65 @@ if (isM > 0) {
   } else if (isM == 13) { // [foot] 8-way splat: sand, wet, grass, dirt | rock, cliff, cobble, jungle floor (colour comes from the vertex)
     float w[8]; w[0] = vW0.x; w[1] = vW0.y; w[2] = vW0.z; w[3] = vW0.w; w[4] = vW1.x; w[5] = vW1.y; w[6] = vW1.z; w[7] = vW1.w;
     float harbor = ${HARBOR_SURFACE_ON ? 'harborPaint(vOP)' : '0.0'};
-    vec2 L[8]; L[0] = isTri(0, vOP, tw); L[1] = L[0] * vec2(0.85, 0.6); L[2] = isTri(1, vOP, tw); L[3] = isTri(8, vOP, tw);
-    L[4] = isTri(3, vOP, tw); L[5] = isTri(9, vOP, tw); L[6] = isTri(10, vOP, tw); L[7] = isTri(6, vOP * 0.7, tw);
-    // Measure strata and weathered sand with the texels already read for the terrain splat.
-    // Keep the crest from switching to a different repeated tile at every blend boundary.
-    L[0].x=mix(L[0].x,0.5,harbor*0.3);
-    L[1].x=mix(L[1].x,L[0].x*0.84,harbor*0.55);
-    L[4]=mix(L[4],L[5],harbor*(1.0-tw.y)*0.23);
-    L[6].x=mix(L[6].x,0.5,harbor*0.24);
-    float blendWidth=0.25+harbor*0.08;
+    // Off-axis strata without another set of texture reads. Jungle uses
+    // compact leaf litter rather than the vein pattern made for palm cards.
+    vec3 qRock=vec3(vOP.x+.22*vOP.y, vOP.y+vOP.z*.13-vOP.x*.055, vOP.z-vOP.y*.19);
+    vec3 qSand=vec3(vOP.x*.932+vOP.z*.36,vOP.y,vOP.z*.932-vOP.x*.36);
+    vec2 L[8]; L[0]=isTri(0,qSand,tw); L[1]=L[0]*vec2(.83,.66);
+    L[2]=isTri(1,vOP,tw); L[3]=isTri(8,vOP,tw);
+    L[4]=isTri(3,qRock,tw); L[5]=isTri(9,qRock,tw); L[6]=isTri(10,vOP,tw);
+    L[7]=isTri(8,vOP*1.27+vec3(11.43,1.64,-2.71),tw);
+    L[0].x=mix(L[0].x,.5,harbor*.20);
+    L[1].x=mix(L[1].x,L[0].x*.84,harbor*.55);
+    L[4]=mix(L[4],L[5],harbor*(1.0-tw.y)*.20);
+    float blendWidth=.31+harbor*.04;
     float mx = 0.0; for (int i = 0; i < 8; i++) { w[i] = w[i] > 0.02 ? w[i] + L[i].y * 0.5 : 0.0; mx = max(mx, w[i]); }
     vec2 acc = vec2(0.0); float ws = 0.0; for (int i = 0; i < 8; i++) { float k = max(w[i] - (mx - blendWidth), 0.0); acc += L[i] * k; ws += k; }
     d = acc / max(ws, 1e-4);
-    // Warm stone, cool undergrowth and a darker intertidal band.
-    float green = vW0.z + vW1.w;
-    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.70,0.86,1.06), green);
-    diffuseColor.rgb *= 1.0 - (0.23 + 0.075*harbor)*vW0.y;
-    // Coastal grass is warm in open exposure, subdued rather than fluorescent in the shade.
-    diffuseColor.rgb *= mix(vec3(1.0),vec3(.94,.91,.86),harbor*green*.65);
-    // Centimetre detail comes from the same crack maps; this broad, slightly tilted
-    // bedding color reads only on exposed faces rather than striping lawns or paving.
-    if (harbor > 0.001) {
-      float cliff = clamp(vW1.x+vW1.y,0.0,1.0) * smoothstep(.27,.72,1.0-tw.y);
-      float bedding = sin(vOP.y*.77 + vOP.x*.058 - vOP.z*.039 + (L[4].y-.5)*.76);
-      diffuseColor.rgb *= mix(vec3(1.0),mix(vec3(.83,.84,.83),vec3(1.12,1.09,1.045),bedding*.5+.5),harbor*cliff*.77);
+    // Read existing albedo and height as soil stains, damp tideline and
+    // mineral faces instead of flat, sharply separated colour bands.
+    float green=clamp(vW0.z+vW1.w,0.0,1.0);
+    float wet=clamp(vW0.y,0.0,1.0);
+    float stone=clamp(vW1.x+vW1.y,0.0,1.0);
+    float shade=smoothstep(.26,.72,.57*d.x+.43*d.y);
+    diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.70,.79,.75),vec3(1.12,1.09,.92),shade), green*.87);
+    diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.67,.73,.75),vec3(.93,.96,.92),shade), wet*.93);
+    diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.73,.80,.82),vec3(1.13,1.085,.97),shade),stone*.63);
+    if(harbor>.001) {
+      float cliff=stone*smoothstep(.27,.72,1.0-tw.y);
+      float bedding=sin(vOP.y*.64+vOP.x*.047-vOP.z*.052+(L[4].y-.5)*3.20);
+      diffuseColor.rgb*=1.0+harbor*cliff*bedding*.065;
     }
     ${road ? `
     float roadWeight = texture2D(uRoad,(vOP.xz-uRoadUV.xy)*uRoadUV.zw).r;
     roadWeight *= smoothstep(0.81,0.90,normalize(vON).y);
     float pave = smoothstep(0.16,0.84,roadWeight + (L[6].y-0.5)*0.22);
     d = mix(d,L[6],pave);
-    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.50,0.415,0.305),pave);
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.395,.37,.326) * mix(.83,1.13,L[6].x),pave);
     ` : ''}
     ${low ? '' : `
     vec2 grain = texture(uDetail,vec3(vOP.xz*0.071 + vOP.y*0.023,8.0)).rg;
-    diffuseColor.rgb *= 0.84 + 0.32*grain.x;
-    diffuseColor.rgb *= mix(vec3(0.75,0.84,0.80),vec3(1.06,1.01,0.94),smoothstep(0.17,0.8,d.y));
-    d.y += (grain.y-0.5)*0.12;
+    // Reuse High's existing grain lookup to read broader dry patches from
+    // an aerial view. No extra per-fragment maps.
+    float dryPatch=smoothstep(.25,.77,grain.x);
+    diffuseColor.rgb *= mix(vec3(.81,.86,.89),vec3(1.15,1.10,1.01),dryPatch);
+    diffuseColor.rgb *= mix(.85,1.10,smoothstep(.20,.76,d.y));
+    d.y += (grain.y-.5)*.18;
     `}
   }${cards ? ` else if (isM == 14) { vec4 cc = texture2D(uCards, vCUv); if (cc.a < 0.5) discard; diffuseColor.rgb *= cc.rgb * 1.35; d = vec2(0.5, dot(cc.rgb, vec3(0.3, 0.6, 0.1)) * 1.4); }` : ''}
   else if (isM >= 21 || (uLibOn > 0.5 && (isM == 4 || isM == 7 || isM == 10 || isM == 11))) { // [Timothy] material library layer (libTex.js)
     int li = isM >= 21 ? min(isM - 21, 11) : (isM == 4 ? 8 : isM == 7 ? 3 : isM == 10 ? 4 : 0);
     if (uLibOn > 0.5) {
       vec4 lt = libTri(li, vOP, vON, 0.0);
-      // The plaza and road use the same cobble library. Keep relief, soften the stamped-looking joints.
-      float paver = ${HARBOR_SURFACE_ON ? '(isM == 10 ? harborPaint(vOP) : 0.0)' : '0.0'};
-      diffuseColor.rgb *= mix(lt.rgb*2.0,vec3(1.0),paver*.21); d = vec2(0.5,mix(lt.a,.5,paver*.16));
+      // Work on upward setts only: subdued joints and mineral colour
+      // from the same library texel, not changes to vertical architecture.
+      float paver=(isM==10||isM==25)?smoothstep(.60,.90,normalize(vON).y):0.;
+      vec3 raw=lt.rgb*2.;
+      float lum=dot(raw,vec3(.2126,.7152,.0722));
+      vec3 paving=mix(raw,vec3(lum)*vec3(.97,1.,1.02),.55);
+      paving=mix(paving,vec3(.98),.16)*mix(.86,1.07,smoothstep(.11,.82,lt.a));
+      diffuseColor.rgb*=mix(raw,paving,paver);
+      d=vec2(.5,mix(lt.a,.5,paver*.10));
     } else d = isTri(LIB_PL[li], vOP, tw);
   }
   else d = isTri(min(isM, 12), vOP, tw);
@@ -199,7 +227,7 @@ if (isM > 0) { // bump from the height layer (screen-space derivatives), no tang
 }
 `;
 const FRAG_RIM = `
-{ float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); outgoingLight += vec3(1.0, 0.86, 0.66) * rim * 0.22 * diffuseColor.rgb; }
+if (isM != 1 && isM != 13) { float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); outgoingLight += vec3(1.0, 0.86, 0.66) * rim * 0.22 * diffuseColor.rgb; }
 `;
 // patch a MeshToonMaterial with the island surface (and optional palm sway)
 export function islandSurface(mat, { low, uTime = null, sway = false, cards = null, road = null }) {

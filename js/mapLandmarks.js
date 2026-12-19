@@ -9,7 +9,7 @@ import { OUTFIT_STORE } from './island/outfitStore.js';   // [outfit-store] Clot
 //   (pet store + crew shop each had 2 icons: once from layout.interact / STOREFRONTS, once from this list). Default = one icon
 //   per place, positions from the same sources as the world objects, docks grouped per jetty (B1/B2 → J1, …). &mmicons=0 =
 //   the old list (pets + crew + sword/musket shops duplicated here).
-import { MAIN_ST_SHOPS, PIT, RANGE } from './island/battleAreas.js';
+import { MAIN_ST_SHOPS, PIT, RANGE_CENTER } from './island/battleAreas.js';
 import { COLISEUM_ON, FOOT } from './island/coliseum.js';
 import { STOREFRONTS } from './island/plazaTown.js';
 import { BATTERY } from './island/battery.js';
@@ -28,7 +28,7 @@ const LIST_LEGACY = () => [
   ['castle', 'castle', 'CROWN CITADEL', 'town', FORT.lx, FORT.lz, true],
   ['battery', 'fort', 'CANNON HEADLAND', 'town', BATTERY.lx, BATTERY.lz, true],
   ...(COLISEUM_ON ? [['coliseum', 'fort', 'BLOODSTONE COLOSSEUM', 'town', (FOOT.lx0 + FOOT.lx1) / 2, (FOOT.lz0 + FOOT.lz1) / 2, true]] : [['sword_pit', 'battle', 'SWORD PIT', 'town', PIT.lx, PIT.lz, true]]),
-  ['musket_range', 'battle', COLISEUM_ON ? 'MUSKET PRACTICE RANGE' : 'MUSKET RANGE', 'town', (RANGE.lx0 + RANGE.lx1) / 2, (RANGE.lz0 + RANGE.lz1) / 2, true],
+  ['musket_range', 'battle', COLISEUM_ON ? 'MUSKET PRACTICE RANGE' : 'MUSKET RANGE', 'town', ...RANGE_CENTER, true],
   ['ruin_steps', 'ruins', 'ANCIENT STEPS', 'foot', 106, -332, true],
   ['jungle_idols', 'idol', 'IDOL GROVE', 'foot', 69, -357, true],
   ['mossbeard', 'camp', "MOSSBEARD'S OUTPOST", 'foot', TH.x - 4.5, TH.z + 9.5, true],
@@ -41,7 +41,7 @@ const LIST = () => [
   ['castle', 'castle', 'CROWN CITADEL', 'town', FORT.lx, FORT.lz, true],
   ['battery', 'fort', 'CANNON HEADLAND', 'town', BATTERY.lx, BATTERY.lz, true],
   ...(COLISEUM_ON ? [['coliseum', 'fort', 'BLOODSTONE COLOSSEUM', 'town', (FOOT.lx0 + FOOT.lx1) / 2, (FOOT.lz0 + FOOT.lz1) / 2, true]] : [['sword_pit', 'battle', 'SWORD PIT', 'town', PIT.lx, PIT.lz, true]]),
-  ['musket_range', 'battle', COLISEUM_ON ? 'MUSKET PRACTICE RANGE' : 'MUSKET RANGE', 'town', (RANGE.lx0 + RANGE.lx1) / 2, (RANGE.lz0 + RANGE.lz1) / 2, true],
+  ['musket_range', 'battle', COLISEUM_ON ? 'MUSKET PRACTICE RANGE' : 'MUSKET RANGE', 'town', ...RANGE_CENTER, true],
   ['ruin_steps', 'ruins', 'ANCIENT STEPS', 'foot', 106, -332, true],
   ['jungle_idols', 'idol', 'IDOL GROVE', 'foot', 69, -357, true],
   ['mossbeard', 'camp', "MOSSBEARD'S OUTPOST", 'foot', TH.x - 4.5, TH.z + 9.5, true],

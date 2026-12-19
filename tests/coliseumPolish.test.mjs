@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 const run=qs=>JSON.parse(execFileSync('node',['--import','./reg.mjs','coli_check.mjs'],{cwd:new URL('../tools/roundabout_blender/node/',import.meta.url),env:{...process.env,QS:qs},encoding:'utf8'}).trim().split('\n').pop());
 const ON=run('?coast=1'),OFF=run('?coast=1&coliseum=0');
 test('the single arena floor has no musket zone; the range has its own outside parcel and floor',()=>{
- assert.equal(ON.footY,9.2);assert.equal(ON.rangeY,18.2);assert.equal(ON.inRange,false);assert.ok(ON.range.lx1 < ON.main.lx);
+ assert.equal(ON.footY,9.2);assert.equal(ON.rangeY,8.8);assert.equal(ON.inRange,false);assert.ok(ON.range.lx1 < ON.main.lx);
 });
 test('main portal fills R4 alley and its street-facing edge is flush with the shop doors',()=>{
  assert.equal(ON.main.lx,14);assert.equal(ON.main.w,9.624);assert.equal(ON.main.lz,-114.761);assert.equal(ON.main.d,29);

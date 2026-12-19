@@ -1,3 +1,4 @@
+import { coastalShrub, shoreWildflowers, coastCanopy, coastRidgeBudget } from './coastalBotany.js';
 import { COAST_TONES, HARBOR_SURFACE_ON, harborSurfaceBlend } from './harborTerrainLook.js';
 // [Raul] PUMPFUN PIRATES on-foot island (PHASE 1 BLOCKOUT, layout review only). Loaded with island.html?foot=1 (dynamic
 // import: the harbor / ship view never downloads or renders it). Two scales: from the ships you see the compact dock-town
@@ -520,7 +521,10 @@ export function safeNormals(g) { const a = g.attributes.normal; if (!a) return g
   for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]); if (!(l > 1e-6)) { N[i] = 0; N[i + 1] = 1; N[i + 2] = 0; } else if (Math.abs(l - 1) > 1e-4) { N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; } }
   a.needsUpdate = true; return g; }
 const _w8 = new Float32Array(8);
-const SPLAT_C = [0xf2d9a0, 0xb8975f, 0x7cc94e, 0xb98b55, 0x939089, 0x9a8c7b, 0xb3a690, 0x4a8a34].map(h => new THREE.Color(h)), GRASS_V = [0x72b457, 0x98c961, 0x488c42].map(h => new THREE.Color(h));
+// Surface pigments: sun-bleached sand, brown loam, limestone and grasses
+// between shaded green and exposed dry thatch. Splat weights are unchanged.
+const SPLAT_C = [0xe2ceb2, 0xa08a70, 0x7b9560, 0xa58a71, 0x898a84, 0x8f8678, 0xb7b1a7, 0x607b57].map(C);
+const GRASS_V = [0x547049, 0x7b9560, 0xb0a37a].map(C), fieldTint=new THREE.Color();
 const coastPalette=COAST_TONES.palette.map(C), coastGrass=COAST_TONES.grass.map(C);
 const coastDark=C(COAST_TONES.rockDark), coastSun=C(COAST_TONES.rockSun);
 const coastTint=new THREE.Color();
@@ -545,9 +549,12 @@ export function chunkGeo(ci, cj, step) {
     w0.push(_w8[0], _w8[1], _w8[2], _w8[3]); w1.push(_w8[4], _w8[5], _w8[6], _w8[7]);
     const mm = 0.9 + 0.2 * fbm(x * 0.017 + 3, z * 0.017, 3), gv = fbm(x * 0.03, z * 0.03 + 5, 2);
     const coast=COASTM&&HARBOR_SURFACE_ON?harborSurfaceBlend(x,z)*(1-(pv?.[1]||0)):0;
+    // Continuous pigment mixture removes colour bands at LOD transitions.
+    const field=gv<.50?fieldTint.copy(GRASS_V[0]).lerp(GRASS_V[1],sm(.27,.50,gv)):
+      fieldTint.copy(GRASS_V[1]).lerp(GRASS_V[2],sm(.50,.77,gv));
     let r=0,g=0,bl=0;
     for(let k=0;k<8;k++){
-      const c=k===2?GRASS_V[gv>.55?1:gv<.42?2:0]:SPLAT_C[k], w=_w8[k];
+      const c=k===2?field:SPLAT_C[k], w=_w8[k];
       if(coast>0&&w>0){
         // Reuse the already evaluated world noise, fade dry/sheltered color without new maps.
         const n=k===2?coastTint.copy(coastGrass[gv<.51?0:1]).lerp(coastGrass[gv<.51?1:2],
@@ -815,9 +822,7 @@ function grassGeos() {
     blades.push([bx - px, 0, bz - pz, bx + px, 0, bz + pz, tx, h, tz]); }
   const pos = [], col = []; for (const b of blades) { pos.push(...b); for (const t of [0, 0, 1]) { const c = c1.clone().lerp(c2, t); col.push(c.r, c.g, c.b); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-  const fl = []; for (let k = 0; k < 5; k++) { const p = new THREE.CircleGeometry(0.13, 5); p.translate(0.14, 0, 0); p.rotateX(-Math.PI / 2 + 0.35); p.rotateY(k * 1.2566); p.translate(0, 0.55, 0); fl.push([p, 0xffffff, 0]); }
-  const st = new THREE.CylinderGeometry(0.02, 0.025, 0.55, 3); st.translate(0, 0.27, 0); fl.push([st, 0x2f8a3a, 0]); const ce = new THREE.SphereGeometry(0.07, 5, 3); ce.translate(0, 0.58, 0); fl.push([ce, 0xffe066, 0]);
-  return { grass: g, flower: partsGeo(fl) };
+  return { grass: g, flower: shoreWildflowers() };
 }
 const grassOK = (x, z) => { const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
   if (h < 3.2 || TRP_G[q] < 3.2 || STg[q] < STREET.half + 3.5 || slopeAt(fx, fz) > 0.65 || (RVg[q] < 9) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2) return 0;
@@ -1485,7 +1490,8 @@ export function mapPixel(x, z, out) {
   return slopeAt(i, j) > WALK_RULES.slope ? 1 : 0;
 }
 export const MAP_PATHS = () => ({ A: TRAILS.A, ASegments: TRAIL_A_PAINT, B: TRAILS.B, roundabout: RB_ON, street: STREETP, ramps: RAMPS.map(r => [[r.ax, r.az], [r.bx, r.bz]]), lake: LAKE, river: RIVERP,
-  areas: AREA_TERRAIN.paths.map(p => ({ id: p.id, pave: !!p.pave, pts: catmull(p.pts, false, 3) })) }); // [minimap-themes] the rework cells' paths (Pirates' Climb, jungle trail, bridge approaches ...)
+  areas: [...AREA_TERRAIN.paths.map(p => ({ id: p.id, pave: !!p.pave, pts: catmull(p.pts, false, 3) })),
+    ...(COASTM && BA.COLISEUM_ON ? [{ id: 'musket_cottage_path', pave: false, pts: BA.PATHS[0].map(p => CO.t2w(...p)) }] : [])] }); // [minimap-themes] the rework cells' paths (Pirates' Climb, jungle trail, bridge approaches ...)
 // ---------- inland POIs ----------
 export const FOOT_POIS = [];
 export const LIGHTHOUSES = []; // [v108] { id, x, y, z, opts } built with the shared lighthouse kit (createFoot adds them to the root)
@@ -1794,7 +1800,9 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     [['ferns'], geo.fern, -1, 0, low ? 70 : 140, low ? 300 : 2000, 0], [['rocks', 'cliffs'], geo.rock, -1, 0, low ? 160 : 300, low ? 160 : 700, !low]]; }
   BK = BK.map(([kinds, ...rest]) => [kinds.filter(k => k !== 'rocks'), ...rest]).filter(([kinds]) => kinds.length);
   const IM = {}, BUCKETS = BK.map(([kinds, g, v, r0, r1, cap, sh], i) => {
-    const geom = typeof g === 'string' ? nat.get(g.replace('_far', ''), g.endsWith('_far') || low ? 1 : 0) : g;
+    let geom = typeof g === 'string' ? nat.get(g.replace('_far', ''), g.endsWith('_far') || low ? 1 : 0) : g;
+    if (kinds[0] === 'ferns' && nat?.cards) geom = coastalShrub(low);
+    else if (nat && kinds[0] === 'trees') geom = coastCanopy(geom);
     if (geom) safeNormals(geom);
     const cheapTree = kinds[0] === 'trees' && (low || r0 > 0 || (!nat && !gfxFlags.ultra));
     const m = new THREE.InstancedMesh(geom, cheapTree ? treeCheap : fm, cap);
@@ -1816,19 +1824,21 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   // Reuse the no-shadow far mesh, only on authored ridge trees, with a separate budget.
   function fill(cx, cz, all = false, cy = 0) {
     const lx = cx - TOWN.x, lz = cz - TOWN.z;
-    const ridge = !all && FARTREE && !low && !!nat && COASTM
+    const ridge = !all && FARTREE && !!nat && COASTM
       ? Math.min(sm(42, 78, cy), sm(-310, -265, lx), 1 - sm(185, 235, lx),
         sm(-65, -20, lz), 1 - sm(235, 285, lz)) : 0;
-    const ridgeCap = Math.floor(36 * ridge), ridgeReach = 330 + 290 * ridge;
+    const { cap: ridgeCap, reach: ridgeReach, split, stride } = coastRidgeBudget(low, ridge);
     let ridgeNear = 0, ridgeFar = 0;
     fillPi = 0;
     for (const b of BUCKETS) b.n = 0;
     for (const k of KINDS) { const R = all ? 5000 : k === 'trees' && ridgeCap ? ridgeReach : RMAX[k], near = FILL_NEAR[k] || (FILL_NEAR[k] = []); near.length = 0;   // [dock-lag] reused scratch (was a new array + pair arrays per kind per refill)
-      for (const t of spots[k]) { const d = (t[0] - cx) ** 2 + (t[2] - cz) ** 2; if (d < R * R) near.push(FILL_PAIR(Math.sqrt(d), t)); }
+      for (const t of spots[k]) { const d = (t[0] - cx) ** 2 + (t[2] - cz) ** 2;
+        // Skip sparse outer-band rejects before allocating/sorting the candidates.
+        if (d < R * R && (k !== 'trees' || !ridgeCap || d < treeReach * treeReach || Math.floor(t[3] * 9973) % stride === 0)) near.push(FILL_PAIR(Math.sqrt(d), t)); }
       near.sort((a, b) => a[0] - b[0]);
       const bl = BUCKETS.filter(b => b.kinds.includes(k));
-      for (const [d, t] of near) { const outer = k === 'trees' && ridgeCap > 0 && d >= treeReach, innerBand = d < 475;
-        if (outer && (Math.floor(t[3] * 9973) % 8 || (innerBand ? ridgeNear : ridgeFar) >= ridgeCap)) continue;
+      for (const [d, t] of near) { const outer = k === 'trees' && ridgeCap > 0 && d >= treeReach, innerBand = d < split;
+        if (outer && (innerBand ? ridgeNear : ridgeFar) >= ridgeCap) continue;
         const v = Math.floor(t[3] * 37) % 3, b = all || outer ? bl[bl.length - 1] : bl.find(b => d >= b.r0 && d < b.r1 && (b.v < 0 || b.v === v) && b.n < b.cap); if (!b || b.n >= b.cap) continue;
         if (outer) { if (innerBand) ridgeNear++; else ridgeFar++; }
         const thin = FARTREE && !all && k === 'trees' && d > 165; if (thin && Math.floor(t[3] * 9973) % 2) continue;   // [perf6] &fartree=0: past 165 m every other tree (the kept ones 20% bigger), the far tree mesh was 115k tris
@@ -1840,12 +1850,12 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const GCAP = low ? 1400 : 9000, FCAP = low ? 0 : 900, GR = low ? 30 : 55;
   const imGrass = new THREE.InstancedMesh(gg.grass, gMat, GCAP); imGrass.count = 0; imGrass.frustumCulled = false; imGrass.name = 'foot_grass'; root.add(imGrass);
   const imFlow = new THREE.InstancedMesh(gg.flower, gMat, FCAP); imFlow.count = 0; imFlow.frustumCulled = false; imFlow.name = 'foot_flowers'; if (FCAP) root.add(imFlow); // Low: no flowers (1 call)
-  const FLC = [0xff4f6d, 0xffd43b, 0xffffff, 0xb36bff, 0xff8a3d].map(h => new THREE.Color(h));
+  const FLC = [0xeed8d1, 0xebd79f, 0xfffae5, 0xe2d2ef, 0xffdbc4].map(h => new THREE.Color(h));
   function fillGrass(cx, cz) { let n = 0, nf = 0; const C = 1.7, i0 = Math.floor((cx - GR) / C), i1 = Math.floor((cx + GR) / C), j0 = Math.floor((cz - GR) / C), j1 = Math.floor((cz + GR) / C);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = (i + hash(i, j)) * C, z = (j + hash(j, i)) * C, d = Math.hypot(x - cx, z - cz); if (d > GR) continue;
       const r = hash(i * 1.3, j * 0.7); if (!grassOK(x, z)) continue; if (r > 0.75 - 0.4 * fbm(x * 0.03, z * 0.03, 2)) continue;   // [dock-lag] paved docks / town reject first: same tufts, no noise on cells that can never grow grass
       const s = 0.7 + hash(i, j * 3) * 0.7; _q.setFromAxisAngle(_up, r * 40); _s.set(s, s, s); _p.set(x, H(x, z) - 0.05, z); _m.compose(_p, _q, _s);
-      if (r < 0.04 && nf < FCAP) { imFlow.setMatrixAt(nf, _m); imFlow.setColorAt(nf, FLC[(i + j) % 5 < 0 ? 0 : (((i + j) % 5) + 5) % 5]); nf++; } else if (n < GCAP) imGrass.setMatrixAt(n++, _m); }
+      if (r < 0.04 && nf < FCAP) { imFlow.setMatrixAt(nf, _m); imFlow.setColorAt(nf, FLC[Math.floor(hash(Math.floor(i/6), Math.floor(j/6))*FLC.length)]); nf++; } else if (n < GCAP) imGrass.setMatrixAt(n++, _m); }
     imGrass.count = n; imFlow.count = nf; imGrass.instanceMatrix.needsUpdate = true; imFlow.instanceMatrix.needsUpdate = true; if (imFlow.instanceColor) imFlow.instanceColor.needsUpdate = true; }
   // flames + flickering point lights (High: the nearest few torches get a real light)
   const flames = buildFlames(F, uTime); root.add(flames);

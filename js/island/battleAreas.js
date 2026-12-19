@@ -14,9 +14,18 @@ const polyD = (lx, lz, P) => { let d = 1e9; for (let i = 0; i < P.length - 1; i+
 
 const RANGE_OLD = { lx0: -126, lx1: -82, lz0: -164, lz1: -124, y: 13.6, flat: 8, feather: 6, line: -131, targetLz: -157, lanes: [-121, -115, -109], divider: -104, gate: [-98, -124], gateW: 6 };
 // A dedicated compact practice parcel. Keep the three old flip-target lanes and a single front gate.
-const RANGE_PRACTICE = { lx0: -48, lx1: -20, lz0: -201, lz1: -173, y: 18.2, flat: 5, feather: 4,
+const RANGE_PRACTICE = { lx0: -48, lx1: -20, lz0: -201, lz1: -173, y: 8.8, flat: 5, feather: 10,
   line: -180, targetLz: -196.5, lanes: [-41, -34, -27], railW: 3.7, divider: -31, gate: [-34, -173], gateW: 6 };
 export const RANGE = COLISEUM_ON ? RANGE_PRACTICE : RANGE_OLD;
+// The layout above stays in its own frame. Turn the existing parcel toward the cottage lane;
+// for a half-turn the inverse is exactly the same, even at strict zone boundaries.
+export const RANGE_YAW = COLISEUM_ON ? Math.PI : 0;
+export const RANGE_CENTER = [(RANGE.lx0 + RANGE.lx1) / 2, (RANGE.lz0 + RANGE.lz1) / 2];
+export const rangeTown = (x, z) => COLISEUM_ON ? [2 * RANGE_CENTER[0] - x, 2 * RANGE_CENTER[1] - z] : [x, z];
+export const RANGE_GATE = rangeTown(...RANGE.gate);
+export const RANGE_POLYGON = [[RANGE.lx0, RANGE.lz0], [RANGE.lx1, RANGE.lz0], [RANGE.lx1, RANGE.lz1], [RANGE.lx0, RANGE.lz1]]
+  .map(p => rangeTown(...p));
+
 
 const PIT_OLD = { lx: 60, lz: -86, pad: 16, r: 11, flat: 22, y: 6.4, feather: 6 };
 export const PIT = { ...PIT_OLD, gateA: Math.atan2(46 - PIT_OLD.lx, -74 - PIT_OLD.lz) };
@@ -30,8 +39,14 @@ export function inDuel(lx, lz, pad = 0) {
 }
 
 const legacyRangePath = [[-54, -46], [-66, -70], [-86, -100], [-98, -118], [-98, -125]];
+// Start on Cottage Lane and bend past the foot of the existing Pirates’ Climb. The centerline stays
+// below a 0.20 grade and broad edge feathering keeps the low terrain mesh continuous.
+export const RANGE_COTTAGE_PATH = [
+  [-408.54, -118.85, 6.46], [-407.5, -125.0, 6.10], [-411, -129, 6.02],
+  [-419, -129, 6.55], [-427, -126, 7.58], [-434, -124, RANGE.y], [-443, -124, RANGE.y],
+].map(([x, z, h]) => [...CO.w2t(x, z), h]);
 export const PATHS = COLISEUM_ON
-  ? [[[-27, -169], [-32, -170], [-34, -172], [-34, -175]]]
+  ? [RANGE_COTTAGE_PATH.map(([x, z]) => [x, z])]
   : [legacyRangePath, [[13, -59], [34, -62], pitAt(PIT.gateA, PIT.r + 4), pitAt(PIT.gateA, PIT.r - 1)]];
 
 // [Raul hill-weapons] BANKSY via Emerly: both weapon shops moved to the east row of Hill Street by the coliseum MAIN_GATE (js/island/hillShops.js
@@ -56,27 +71,44 @@ const COVER_OLD = [[-97, -140, 'crate'], [-89, -136, 'barrel'], [-93, -148, 'hay
 export const COVER = COLISEUM_ON ? [] : COVER_OLD;
 const REACH = (() => {
   const P = PATHS.flat(), pad = RANGE.flat + RANGE.feather;
-  return [Math.min(RANGE.lx0 - pad, ...P.map(p => p[0]-6)), Math.max(RANGE.lx1 + pad, ...P.map(p => p[0]+6)),
-    Math.min(RANGE.lz0 - pad, ...P.map(p => p[1]-6)), Math.max(RANGE.lz1 + pad, ...P.map(p => p[1]+6))];
+  return [Math.min(RANGE.lx0 - pad, ...P.map(p => p[0]-10)), Math.max(RANGE.lx1 + pad, ...P.map(p => p[0]+10)),
+    Math.min(RANGE.lz0 - pad, ...P.map(p => p[1]-10)), Math.max(RANGE.lz1 + pad, ...P.map(p => p[1]+10))];
 })();
 export const near = (lx, lz) => COLISEUM_ON
   ? (lx >= REACH[0] && lx <= REACH[1] && lz >= REACH[2] && lz <= REACH[3])
   : (lx > -150 && lx < 100 && lz > -190 && lz < -38);
-export const inRange = (lx, lz, pad = 0) => lx > RANGE.lx0 + pad && lx < RANGE.lx1 - pad && lz > RANGE.lz0 + pad && lz < RANGE.lz1 - pad;
+export function inRange(lx, lz, pad = 0) {
+  const [x, z] = rangeTown(lx, lz);
+  return x > RANGE.lx0 + pad && x < RANGE.lx1 - pad && z > RANGE.lz0 + pad && z < RANGE.lz1 - pad;
+}
 export const onPath = (lx, lz) => { if (!near(lx, lz)) return 0; let d = 1e9; for (const P of PATHS) d = Math.min(d, polyD(lx, lz, P)); return 1 - sm(3.5, 5.5, d); };
 export const inPit = (lx, lz, pad = 0) => !COLISEUM_ON && Math.hypot(lx - PIT.lx, lz - PIT.lz) < PIT.r - pad;
 
 // Finite backstop plane shared by the art and local hit resolver. There is no invisible map-wide wall.
 export const RANGE_BACK = () => RANGE.lz0 + 1.55;
 export function rangeBackstopDistance(lx, lz, tx, tz, max) {
-  if (!inRange(lx, lz) || Math.abs(tz - lz) < 1e-6) return null;
+  if (!inRange(lx, lz)) return null;
+  [lx, lz] = rangeTown(lx, lz);
+  [tx, tz] = rangeTown(tx, tz);
+  if (Math.abs(tz - lz) < 1e-6) return null;
   const t = (RANGE_BACK() - lz) / (tz - lz), x = lx + (tx - lx) * t;
   return tz < lz && t > 0 && t <= 1 && x >= RANGE.lx0 - 0.15 && x <= RANGE.lx1 + 0.15 ? t * max : null;
 }
 
 export function stamp(lx, lz, h) {
   if (!near(lx, lz)) return { h, d: 99 };
-  const dr = rectD(lx, lz, RANGE); if (dr < RANGE.flat + RANGE.feather) { const w = 1 - sm(RANGE.flat, RANGE.flat + RANGE.feather, dr); h = h * (1 - w) + RANGE.y * w; } // [Emerly] flat 8 m past the fence (like the pit's r22): every 4 / 8 m terrain cell the pad touches is planar, so the drawn ground = the walk height
+  const [rx, rz] = rangeTown(lx, lz), dr = rectD(rx, rz, RANGE);
+  if (dr < RANGE.flat + RANGE.feather) { const w = 1 - sm(RANGE.flat, RANGE.flat + RANGE.feather, dr); h += (RANGE.y - h) * w; }
+  if (COLISEUM_ON) {
+    let closest = 1e9, gradeY = h;
+    for (let i = 1; i < RANGE_COTTAGE_PATH.length; i++) {
+      const [ax, az, ay] = RANGE_COTTAGE_PATH[i-1], [bx, bz, by] = RANGE_COTTAGE_PATH[i];
+      const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((lx - ax) * dx + (lz - az) * dz) / (dx * dx + dz * dz)));
+      const d = Math.hypot(lx - ax - dx * t, lz - az - dz * t);
+      if (d < closest) { closest = d; gradeY = ay + (by - ay) * t; }
+    }
+    h += (gradeY - h) * (1 - sm(3.8, 9.5, closest));
+  }
   const dp = COLISEUM_ON ? Infinity : Math.max(0, Math.hypot(lx - PIT.lx, lz - PIT.lz) - PIT.flat); if (dp < PIT.feather) { const w = 1 - sm(0, PIT.feather, dp); h = h * (1 - w) + PIT.y * w; }
   const d = Math.min(dr, COLISEUM_ON ? Infinity : Math.max(0, Math.hypot(lx - PIT.lx, lz - PIT.lz) - PIT.pad), ...PATHS.map(P => polyD(lx, lz, P) + 0.6));
   return { h, d };
@@ -84,17 +116,17 @@ export function stamp(lx, lz, h) {
 // (2) foliage: nothing on the pads, the paths or a 6 m margin
 export function clearAt(lx, lz) {
   if (!near(lx, lz)) return 0;
-  return rectD(lx, lz, RANGE) < 8 || (!COLISEUM_ON && Math.hypot(lx - PIT.lx, lz - PIT.lz) < PIT.flat + 4) || PATHS.some(P => polyD(lx, lz, P) < 6) ? 1 : 0;
+  return rectD(...rangeTown(lx, lz), RANGE) < 8 || (!COLISEUM_ON && Math.hypot(lx - PIT.lx, lz - PIT.lz) < PIT.flat + 4) || PATHS.some(P => polyD(lx, lz, P) < 6) ? 1 : 0;
 }
 
 // (3) static art + colliders, merged into the coast kit. o = foot.js buildCoast helpers
 export function buildArt(o) {
-  const { k, W, box, cyl, T, addBox, addCirc, torchPost, barrel, crate, F, C } = o, yaw0 = CO.t2wYaw(0);
+  const { k, W, box, cyl, T: town, addBox, addCirc, torchPost, barrel, crate, F, C } = o, T = (x, z) => town(...rangeTown(x, z)), yaw0 = CO.t2wYaw(RANGE_YAW);
   const WOOD = C.WOOD, WOOD_D = C.WOOD_D, ROPE = 0xd9c39a, HAY = 0xe6c35a;
   // fence run from a to b (town-local) at ground y: posts every <= 3 m + 2 rails, one box collider per span
   const fence = (a, b, y, h = 1.15) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 3)), ly = Math.atan2(b[0] - a[0], b[1] - a[1]);
     for (let i = 0; i <= n; i++) { const [x, z] = T(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n); W(k, cyl(0.12, 0.14, h + 0.6, 6), WOOD_D, 2, M(x, y + (h - 0.6) / 2, z)); }
-    const [mx, mz] = T((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), wy = CO.t2wYaw(ly);
+    const [mx, mz] = T((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), wy = CO.t2wYaw(ly + RANGE_YAW);
     for (const ry of [0.45, h - 0.1]) W(k, box(0.1, 0.16, L), WOOD, 2, M(mx, y + ry, mz, wy), false);
     addBox(mx, mz, 0.4, L, wy); };
   // ---------------- MUSKET RANGE ----------------
@@ -129,7 +161,7 @@ export function buildArt(o) {
     { const MS = COLISEUM_ON ? R.lx1 - 2.9 : R.gate[0] + 6, [x, z] = T(MS, R.lz1 - 2.2); /* musket stand is clear of the central gate */ W(k, box(2.2, 0.12, 0.5), WOOD, 2, M(x, y + 0.5, z, yaw0)); W(k, box(2.2, 0.12, 0.5), WOOD, 2, M(x, y + 1.3, z, yaw0)); for (const s of [-1, 1]) { const [px, pz] = T(MS + s, R.lz1 - 2.2); W(k, box(0.12, 1.5, 0.5), WOOD_D, 2, M(px, y + 0.75, pz, yaw0), false); } addBox(x, z, 2.3, 0.6, yaw0); }
   }
   // ---------------- SWORD PIT ----------------
-  if (!COLISEUM_ON) { const P = PIT, y = P.y, ga = P.gateA, gap = 0.2;   // gate half-angle (~2.2 m opening at r11)
+  if (!COLISEUM_ON) { const T = town, P = PIT, y = P.y, ga = P.gateA, gap = 0.2;   // gate half-angle (~2.2 m opening at r11)
     // rope ring: posts round the pit, two ropes per span, the gate open; a box collider per span
     const n = 24; for (let i = 0; i < n; i++) { const a0 = ga + gap + (i / n) * (Math.PI * 2 - 2 * gap), a1 = ga + gap + ((i + 1) / n) * (Math.PI * 2 - 2 * gap);
       const [px, pz] = T(...pitAt(a0, P.r)); W(k, cyl(0.13, 0.15, 1.5, 6), WOOD_D, 2, M(px, y + 0.75, pz)); W(k, new THREE.SphereGeometry(0.16, 6, 4), WOOD, 2, M(px, y + 1.52, pz), false); addCirc(px, pz, 0.22);
