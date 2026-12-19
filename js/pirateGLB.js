@@ -163,15 +163,34 @@ export function applyV8Finish(shader, female = false) {
       vec2 poreAA8 = fwidth(pore8);
       float skinAA8 = 1.0 - smoothstep(.54,2.4,max(poreAA8.x,poreAA8.y));
       float skinGrain8 = sin(pore8.x+sin(pore8.y*.57))*sin(pore8.y*.84);
-      float edge8 = 1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0);
+      // Reuse the authored texture/masks but remove the generic bright rim.
+      // The finish follows the mesh curl direction and the real sunlight instead.
       vec3 hairAxis8 = vec3(1.0, ${female ? '.23' : '.48'}, -.35);
-      float fibre8 = dot(vBind7,hairAxis8)*420.0 + 2.0*sin(vBind7.y*62.0);
-      float fibreAA8 = 1.0 - smoothstep(.58,2.8,fwidth(fibre8));
+      float comb8 = dot(vBind7,hairAxis8) + .0065*sin(vBind7.y*44.0);
+      float fibre8 = comb8*385.0;
+      float fibreAA8 = 1.0-smoothstep(.58,2.8,fwidth(fibre8));
       float strands8 = sin(fibre8)*fibreAA8;
-      float hairLight8 = clamp(dot(reflectedLight.directDiffuse,vec3(.2126,.7152,.0722))*2.7,0.0,1.0);
-      // Hair reads as shaped strands, rather than being broadly brightened.
-      outgoingLight *= 1.0 + skinMask8*skinGrain8*skinAA8*.035 + hairMask8*strands8*.057;
-      outgoingLight += diffuseColor.rgb*hairMask8*hairLight8*edge8*edge8*(.105+strands8*.035);
+      float sheen8 = 0.0;
+      #if NUM_DIR_LIGHTS > 0
+        // Gradient cross-step follows a comb iso-line on the currently
+        // deformed surface. Degenerate UV/edge derivatives contribute zero.
+        vec2 axis8 = vec2(dFdx(comb8),dFdy(comb8));
+        vec3 flow8 = dFdx(vViewPosition)*axis8.y-dFdy(vViewPosition)*axis8.x;
+        float flow2 = dot(flow8,flow8);
+        flow8 *= inversesqrt(max(flow2,1e-28));
+        vec3 h8 = normalize(vViewPosition)+directionalLights[0].direction;
+        vec3 half8 = h8 * inversesqrt(max(dot(h8,h8),1e-10));
+        float tangentHalf8 = dot(flow8,half8);
+        float across8 = clamp(1.0-tangentHalf8*tangentHalf8,0.0,1.0);
+        float broad8 = across8*across8; broad8 *= broad8;
+        float facing8 = smoothstep(.15,.85,dot(normal,half8));
+        float light8 = clamp(dot(reflectedLight.directDiffuse,vec3(.2126,.7152,.0722))*2.7,0.0,1.0);
+        sheen8 = broad8*facing8*light8*step(1e-24,flow2);
+      #endif
+      outgoingLight *= 1.0 + skinMask8*skinGrain8*skinAA8*.035 + hairMask8*strands8*.026;
+      // A soft restrained lobe preserves the hair dye instead of adding a
+      // second gold/white wash. Eyes, brows, skin finish and ink are not edited.
+      outgoingLight += diffuseColor.rgb*hairMask8*sheen8*(.116+strands8*.023);
       #include <opaque_fragment>`);
   return shader;
 }
@@ -218,7 +237,7 @@ function v7Material(src, p, low, tint) {
       #include <opaque_fragment>`);
     if (v8) applyV8Finish(s, p.female);
   };
-  m.customProgramCacheKey = () => v8 ? ('v8-look-' + (p.female ? 'f' : 'm') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour'); return m;
+  m.customProgramCacheKey = () => v8 ? ('v8-look-directional-' + (p.female ? 'f' : 'm') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour'); return m;
 }
 let _grad = null;
 // Finish the fitted item after dye, glow, rig and cape hooks have been installed.

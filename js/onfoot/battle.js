@@ -517,7 +517,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     hud.querySelector('small').textContent = me.down > 0 ? 'KNOCKED OUT · back up in a moment' : ''; // [t1724u] no KOs / DOWNS / hint clutter
     atk.textContent = z === Z_PIT ? 'SWING' : reload ? '…' : 'FIRE'; atk.disabled = me.down > 0 || reload; }
   // desktop: R (unbound everywhere; F = fullscreen) or a left click (not a drag) attacks while you are in an area
-  addEventListener('keydown', (e) => { if (!me.zone || (e.code !== 'KeyR' && e.code !== 'KeyG') || e.repeat || e.target?.tagName === 'INPUT' || !walker.active) return; if (e.code === 'KeyG') setTeam(); else attack(); e.stopImmediatePropagation(); e.preventDefault(); }, true);
+  addEventListener('keydown', (e) => { if (!me.zone || document.querySelector('#sq-hall.on,#sq-note.open') || (e.code !== 'KeyR' && e.code !== 'KeyG') || e.repeat || e.target?.tagName === 'INPUT' || !walker.active) return; if (e.code === 'KeyG') setTeam(); else attack(); e.stopImmediatePropagation(); e.preventDefault(); }, true);
   let pd = null; canvas?.addEventListener('pointerdown', (e) => { if (me.zone && !tps?.on && e.button === 0 && e.pointerType === 'mouse') pd = { x: e.clientX, y: e.clientY, t: performance.now() }; });
   addEventListener('pointerup', (e) => { if (!pd || e.pointerType !== 'mouse') return; const d = pd; pd = null; if (me.zone && walker.active && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6 && performance.now() - d.t < 300) attack(); });
 

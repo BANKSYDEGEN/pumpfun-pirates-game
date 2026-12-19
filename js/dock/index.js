@@ -751,6 +751,7 @@ export async function createDock(ctx) {
     if (!on || e.target?.tagName === 'INPUT' || treasure.isOpen || ADM.frozen) return; // [admin-menu] frozen: no E / Q // [v145] the treasure map closes on its own keys (Esc / M)
     if ((document.getElementById('crew-room')?.classList.contains('on') || window.PFP_PETS?.isOpen)) return; // dressing owns gameplay keys
     if (casinoUi?.isOpen) { const used = casinoUi.onKey(e); e.stopImmediatePropagation(); if (used !== false) e.preventDefault(); return; } // [Timothy] the casino table has the keys (Esc closes)
+    if (squadHall?.isOpen || squadHall?.noteOpen) return; // the hall owns native Tab, Space, arrows and Escape
     if (imap.isOpen && (e.code === 'Escape' || isKey('map', e.code))) { imap.close(); e.stopImmediatePropagation(); e.preventDefault(); return; }
     if (isKey('map', e.code) && !e.repeat && game.state === 'playing' && !document.documentElement.classList.contains('dk-board')) { openIsleMap(); e.stopImmediatePropagation(); e.preventDefault(); return; }
     // The open chart owns focus: do not let the capture-phase walker swallow native key-button Space/Enter.
@@ -768,7 +769,6 @@ export async function createDock(ctx) {
     if (e.code === 'Escape' && document.getElementById('pvp-harbor')?.classList.contains('hb-modal-open')) {
       document.getElementById('pvp-harbor').classList.remove('hb-modal-open'); e.stopImmediatePropagation(); e.preventDefault(); return;
     }
-    if (e.code === 'Escape' && squadHall?.isOpen) { squadHall.close(); e.stopImmediatePropagation(); e.preventDefault(); return; }
     if (e.code === 'Escape' && houses?.storageOpen) { houses.closeStorage(); e.stopImmediatePropagation(); e.preventDefault(); return; }
     if (e.code === 'Escape' && document.documentElement.classList.contains('dk-board')) { closeBoard(); e.stopImmediatePropagation(); e.preventDefault(); return; }
     if (game.state !== 'playing') return;

@@ -4,31 +4,58 @@ import { getPulse } from '../pulse.js'; // [scale-free] invite poll rides the sh
 // [invite-discreet] BANKSY 10:06/10:07 PM: invites = a small pill under INVENTORY (expand for Accept/Decline), pad VIEW when invites pending.
 // Reuses the existing party system (js/pvp.js partyJoin / partyLeave) and the give-dropdown's inv_online presence list (enriched with world).
 const CSS = `
-#sq-hall{position:fixed;inset:0;z-index:63;display:flex;align-items:center;justify-content:center;background:rgba(10,7,4,.62);font-family:'Just Another Hand',cursive;color:#f4e2bb;
- visibility:hidden;opacity:0;transition:opacity .18s ease,visibility 0s linear .18s;touch-action:manipulation}
+#sq-hall{position:fixed;inset:0;z-index:63;display:flex;align-items:center;justify-content:center;background:#100c08ac;
+ padding:max(10px,var(--safe-t,0px)) max(12px,var(--safe-r,0px)) max(10px,var(--safe-b,0px)) max(12px,var(--safe-l,0px));box-sizing:border-box;
+ font:14px/1.35 system-ui,sans-serif;color:#f7e9d1;visibility:hidden;opacity:0;transition:opacity .18s ease,visibility 0s linear .18s}
 #sq-hall.on{visibility:visible;opacity:1;transition:opacity .18s ease}
-.sq-box{width:min(520px,96vw);height:min(640px,88vh);display:flex;flex-direction:column;background:linear-gradient(#2a1840,#1a0f28 55%,#140a1c);border:3px solid #ffcd77;border-radius:16px;
- box-shadow:0 12px 40px #000,inset 0 0 0 2px #6a4fb3;transform:translateY(12px) scale(.97);transition:transform .2s cubic-bezier(.2,1.3,.4,1)}
-.on>.sq-box{transform:none}
-.sq-head{display:flex;align-items:center;gap:10px;padding:10px 14px 2px;font-size:34px;letter-spacing:.05em;color:#ffcd77;flex:none}
-.sq-head span{flex:1}.sq-x{width:44px;height:44px;border-radius:50%;border:2px solid #ffcd77;background:#1a0f07;color:#ffcd77;font-size:22px;cursor:pointer;flex:none}
-.sq-party{margin:4px 14px 8px;padding:6px 10px;border-radius:12px;background:#1a0f07;border:2px solid #6a4fb3;font-size:20px;flex:none;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.sq-party b{color:#ffcd77;letter-spacing:.12em}.sq-party button{font:18px 'Just Another Hand',cursive;padding:4px 10px;border-radius:8px;border:2px solid #ffcd77;background:#6a4fb3;color:#fff;cursor:pointer}
-.sq-party button.ghost{background:#1a0f07;color:#ffcd77}.sq-sub{margin:0 16px 4px;font-size:18px;color:#cdb68c;flex:none;min-height:20px}
-.sq-list{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:2px 12px 14px;display:flex;flex-direction:column;gap:6px}
-.sq-row{display:flex;align-items:center;gap:8px;width:100%;min-height:56px;padding:4px 8px 2px;border-radius:12px;border:2px solid #6a4fb3;background:radial-gradient(circle at 20% 50%,#3a2458,#1e1230);color:#f4e2bb;flex:none}
-.sq-row .av{width:36px;height:36px;border-radius:50%;background:#6a4fb3;color:#ffcd77;display:flex;align-items:center;justify-content:center;font-size:22px;flex:none}
-.sq-row .who{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.05}
-.sq-row .who b{font-size:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sq-row .who em{font-style:normal;font-size:16px;color:#cdb68c}
-.sq-row .acts{display:flex;gap:4px;flex:none;flex-wrap:wrap;justify-content:flex-end}
-.sq-row .acts button{font:16px 'Just Another Hand',cursive;padding:4px 8px 2px;border-radius:8px;border:2px solid #ffcd77;background:#fa0d0d;color:#fff;cursor:pointer;white-space:nowrap}
-.sq-row .acts button.join{background:#1a0f07;color:#ffcd77}
-.sq-row .acts button[disabled]{opacity:.45;cursor:default}
-.sq-sec{font-size:18px;color:#ffcd77;letter-spacing:.08em;padding:6px 4px 2px;flex:none}
-.sq-empty{text-align:center;padding:28px 12px;font-size:24px;opacity:.85}.sq-empty small{display:block;font-size:16px;opacity:.7;margin-top:6px}
-.sq-sk{height:52px;border-radius:12px;background:linear-gradient(90deg,#2a1840,#3a2458,#2a1840);background-size:200% 100%;animation:sqsh 1.1s linear infinite;flex:none}
-@keyframes sqsh{to{background-position:-200% 0}}
+#sq-hall .sq-box{box-sizing:border-box;width:min(574px,100%);height:min(650px,100%);min-height:0;display:flex;flex-direction:column;background:#211a24;
+ border:1px solid #94734e;border-radius:16px;box-shadow:0 16px 48px #000b;transform:translateY(6px);transition:transform .18s ease;overflow:hidden}
+#sq-hall.on>.sq-box{transform:none}
+#sq-hall .sq-head{display:flex;align-items:center;gap:12px;padding:12px 14px 8px;flex:none}
+#sq-hall .sq-head h2{flex:1;margin:0;font:700 25px/1.15 system-ui,sans-serif;color:#ffdb9c}
+#sq-hall button{min-height:44px;border-radius:8px;border:1px solid #806848;background:#372c31;color:#ffe8c2;font:650 13px/1.2 system-ui,sans-serif;cursor:pointer;padding:0 11px;touch-action:manipulation}
+#sq-hall button:hover:not(:disabled){background:#514039}
+#sq-hall button:disabled{opacity:.64;cursor:default}
+#sq-hall button:focus-visible,#sq-note button:focus-visible{outline:2px solid #ffdc91;outline-offset:2px}
+#sq-hall .sq-head .sq-x{width:44px;flex:none;padding:0;font-size:20px}
+#sq-hall .sq-party{margin:0 14px 8px;padding:8px 10px;border-radius:10px;background:#2f2630;font-size:13px;flex:none;display:flex;gap:8px;align-items:center;justify-content:space-between}
+#sq-hall .sq-party>span{min-width:0;overflow-wrap:anywhere}
+#sq-hall .sq-party b{color:#ffdb9c;letter-spacing:.04em}
+#sq-hall .sq-party button{flex:none}
+#sq-hall .sq-sub{margin:0;padding:4px 14px 9px;font-size:13px;color:#d3bfa4;border-bottom:1px solid #544453;flex:none}
+#sq-hall .sq-list{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;
+ -webkit-overflow-scrolling:touch;padding:4px 12px 14px;scrollbar-width:thin;scrollbar-color:#a48662 #251e28;scrollbar-gutter:stable;scroll-padding-block:12px}
+#sq-hall .sq-list:focus-visible{outline:2px solid #ffdc91;outline-offset:-2px}
+#sq-hall .sq-list::-webkit-scrollbar{width:8px}
+#sq-hall .sq-list::-webkit-scrollbar-track{background:#251e28}
+#sq-hall .sq-list::-webkit-scrollbar-thumb{background:#a48662;border-radius:8px;border:1px solid #251e28}
+#sq-hall .sq-rows{margin:0;padding:0;list-style:none}
+#sq-hall .sq-row{box-sizing:border-box;display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:8px;
+ min-height:57px;padding:6px 8px;border-radius:9px;background:#312632;margin-bottom:5px}
+#sq-hall .sq-row .av{width:34px;height:34px;border-radius:50%;background:#503b52;color:#ffe1a8;display:grid;place-items:center;font-weight:700}
+#sq-hall .sq-row .who{min-width:0;display:flex;flex-direction:column;gap:3px}
+#sq-hall .sq-row .who b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sq-hall .sq-row .who em{font-style:normal;font-size:12px;color:#d3bfa4}
+#sq-hall .sq-row .acts{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+#sq-hall .sq-row [data-inv],#sq-hall .sq-party [data-a="new"]{background:#f0cb92;border-color:#f0cb92;color:#2a211d}
+#sq-hall .sq-row [data-inv]:hover:not(:disabled),#sq-hall .sq-party [data-a="new"]:hover{background:#ffe3b4}
+#sq-hall .sq-sec{margin:0;font-size:12px;font-weight:750;color:#ebc78d;letter-spacing:.07em;padding:10px 4px 6px}
+#sq-hall .sq-empty{text-align:center;padding:26px 10px;font-weight:600;color:#f4e6d0}
+#sq-hall .sq-empty small{display:block;font-size:13px;color:#d3bfa4;margin-top:6px}
+#sq-hall .sq-sk{height:44px;border-radius:9px;background:#302633;margin:5px 0}
+@media (max-width:540px){
+ #sq-hall .sq-row{grid-template-columns:34px minmax(0,1fr)}
+ #sq-hall .sq-row .acts{grid-column:1/-1;justify-content:stretch}
+ #sq-hall .sq-row .acts button{flex:1 1 auto;padding-inline:7px}
+ #sq-hall .sq-party{font-size:12px}
+}
+@media (max-height:410px){
+ #sq-hall .sq-head{padding-block:3px}
+ #sq-hall .sq-party{padding-block:3px;margin-bottom:3px}
+ #sq-hall .sq-sub{padding-block:3px}
+}
+@media (prefers-reduced-motion:reduce){#sq-hall,#sq-hall .sq-box{transition:none}}
+@media (forced-colors:active){#sq-hall .sq-list{scrollbar-color:auto}}
 /* [invite-discreet] BANKSY 10:06 PM: small non-blocking pill under INVENTORY (not a centred toast) */
 #sq-note{display:none;align-self:flex-end;margin-top:4px;pointer-events:auto;z-index:9;position:relative;font-family:'Just Another Hand',cursive}
 #sq-note.on{display:block}
@@ -49,7 +76,7 @@ html.pfp-padc #sq-note .sq-pill .gly{display:inline-block}
 #sq-note-panel .sq-ir button{font:15px 'Just Another Hand',cursive;padding:3px 8px 1px;border-radius:8px;border:2px solid #ffcd77;cursor:pointer;flex:none}
 #sq-note-panel .sq-ir .ok{background:#fa0d0d;color:#fff}#sq-note-panel .sq-ir .no{background:#1a0f07;color:#ffcd77}
 @media (max-height:520px){#hud-tr #sq-note{position:absolute;right:calc(100% + 8px);top:90px;margin:0}#sq-note-panel{right:0;left:auto;top:calc(100% + 4px)}}
-@media (max-width:600px){.sq-row{flex-wrap:wrap}.sq-row .acts{width:100%;justify-content:stretch}.sq-row .acts button{flex:1}#sq-note .sq-pill{font-size:16px;padding:3px 8px 1px;max-width:min(180px,42vw)}}
+@media (max-width:600px){#sq-note .sq-pill{font-size:16px;padding:3px 8px 1px;max-width:min(180px,42vw)}}
 `;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -68,15 +95,15 @@ export function createSquadHall({ pvp, toast, nearby = () => [] }) {
   if (!document.getElementById('sq-hall-css')) {
     const s = document.createElement('style'); s.id = 'sq-hall-css'; s.textContent = CSS; document.head.appendChild(s);
   }
-  const el = document.createElement('div'); el.id = 'sq-hall'; el.innerHTML = `<div class="sq-box" role="dialog" aria-label="Squad Hall">
-    <div class="sq-head"><span>⚔ SQUAD HALL</span><button type="button" class="sq-x" aria-label="Close">✕</button></div>
+  const el = document.createElement('div'); el.id = 'sq-hall'; el.inert = true; el.setAttribute('aria-hidden','true'); el.innerHTML = `<div class="sq-box" role="dialog" aria-modal="true" aria-labelledby="sq-heading">
+    <div class="sq-head"><h2 id="sq-heading">Squad Hall</h2><button type="button" class="sq-x" aria-label="Close">✕</button></div>
     <div class="sq-party" data-party></div>
-    <div class="sq-sub">pirates across every world</div>
-    <div class="sq-list" role="listbox"></div>
+    <div class="sq-sub" role="status" aria-live="polite" aria-atomic="true">Pirates across every world</div>
+    <div class="sq-list" role="region" aria-label="Online pirates" tabindex="0"></div>
   </div>`;
   document.body.appendChild(el);
   // [invite-discreet] pill under #tm-btn (INVENTORY) in the top-right HUD column
-  const note = document.createElement('div'); note.id = 'sq-note'; note.innerHTML = `<button type="button" class="sq-pill" aria-label="Squad invites"><span class="ic" aria-hidden="true">🔔</span><span class="nm"></span><span class="n" hidden>1</span><kbd class="gly" data-gly></kbd></button><div id="sq-note-panel" role="dialog" aria-label="Squad invites"></div>`;
+  const note = document.createElement('div'); note.id = 'sq-note'; note.innerHTML = `<button type="button" class="sq-pill" aria-label="Squad invites" aria-controls="sq-note-panel" aria-expanded="false"><span class="ic" aria-hidden="true">🔔</span><span class="nm"></span><span class="n" hidden>1</span><kbd class="gly" data-gly></kbd></button><div id="sq-note-panel" role="region" aria-label="Squad invites"></div>`;
   const host = document.getElementById('hud-tr') || document.body; host.appendChild(note);
   const pill = note.querySelector('.sq-pill'), panel = note.querySelector('#sq-note-panel');
   for (const ev of ['pointerdown', 'touchstart', 'mousedown']) note.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
@@ -86,17 +113,42 @@ export function createSquadHall({ pvp, toast, nearby = () => [] }) {
   const me = () => { try { return cleanName(pvp()?.name || ''); } catch { return ''; } };
   const party = () => { try { return pvp()?.partyInfo?.() || { code: '', mate: null, msg: '' }; } catch { return { code: '', mate: null, msg: '' }; } };
 
+  let returnFocus = null;
+  const dialogOn = () => el.classList.contains('on');
+  const focus = (x) => { if (!x?.isConnected || x.disabled) return false; x.focus({ preventScroll: true }); return document.activeElement === x; };
+  // Never destroy a focused action on an unchanged poll. When a peer joins
+  // or changes worlds, restore the same actionable control by its stable key.
+  const ACTION = ['inv','join','fr','a'];
+  function updateHtml(root, html, fallback) {
+    if (root._sqHtml === html) return false;
+    const active = document.activeElement, inScope = root.contains(active);
+    const attr = inScope && ACTION.find(k => active?.dataset?.[k] != null);
+    const key = attr && active.dataset[attr];
+    const owner = (b) => b?.closest('.sq-row,.sq-ir')?.dataset.person;
+    const person = inScope && owner(active), scroll = root.scrollTop;
+    root.innerHTML = html; root._sqHtml = html; root.scrollTop = scroll;
+    if (inScope && active !== root && (dialogOn() || (root===panel && noteOpen))) {
+      const buttons = [...root.querySelectorAll('button:not(:disabled)')];
+      const same = attr && buttons.find(b => b.dataset[attr] === key && (!person || owner(b)===person));
+      const next = person && buttons.find(b => owner(b)===person);
+      if(focus(same)||focus(next))document.activeElement.scrollIntoView({block:'nearest'});
+      else focus(fallback);
+    }
+    return true;
+  }
   function partyBar() {
     const p = party(), box = $('[data-party]');
     const mates = Array.isArray(p.mates) ? p.mates : (p.mate ? [p.mate] : []);
-    if (p.code) {
-      box.innerHTML = `SQUAD <b>${esc(p.code)}</b> · ${mates.length ? `with ${mates.map(m => esc(m.n)).join(', ')}` : esc(p.msg || 'waiting…')}<button type="button" data-a="leave" class="ghost">LEAVE</button>`;
-      box.querySelector('[data-a="leave"]').onclick = () => { pvp()?.partyLeave?.(); draw(); };
-    } else {
-      box.innerHTML = `No squad · create a code for Harbor co-op PvE (up to 16) or Arena 2v2<button type="button" data-a="new">NEW SQUAD</button>`;
-      box.querySelector('[data-a="new"]').onclick = () => { pvp()?.partyMake?.(); draw(); toast?.('SQUAD READY<br><small>share the code · Harbor friendly fire OFF</small>', 2400); };
-    }
+    const html = p.code ?
+      `<span>Squad <b>${esc(p.code)}</b> · ${mates.length ? esc(mates.map(m=>m.n).join(', ')) : esc(p.msg || 'Waiting for crew')}</span><button type="button" data-a="leave">Leave squad</button>` :
+      '<span>No squad yet<br>Harbor co-op (up to 16) or Arena 2v2</span><button type="button" data-a="new">New squad</button>';
+    updateHtml(box,html,box.firstElementChild ? $('.sq-x') : null);
   }
+  $('[data-party]').addEventListener('click',(e)=>{
+    const b=e.target.closest('button[data-a]'); if(!b)return;
+    if(b.dataset.a==='leave'){pvp()?.partyLeave?.();draw();focus($('[data-party] button'));}
+    if(b.dataset.a==='new'){pvp()?.partyMake?.();draw();focus($('[data-party] button'));toast?.('SQUAD READY<br><small>share the code · Harbor friendly fire OFF</small>',2400);}
+  });
 
   function rows() {
     const mine = me().toLowerCase(), seen = new Map(), out = [];
@@ -110,29 +162,42 @@ export function createSquadHall({ pvp, toast, nearby = () => [] }) {
     return out;
   }
 
+  const roster = $('.sq-list'), summary = $('.sq-sub');
   function draw() {
     partyBar();
-    const list = $('.sq-list'), all = rows(), here = all.filter(p => p.here), rest = all.filter(p => !p.here);
-    let h = '';
-    if (here.length) h += `<div class="sq-sec">⚓ YOUR WORLD</div>` + here.map(rowHtml).join('');
-    if (rest.length) h += `<div class="sq-sec">🌊 ALL WORLDS</div>` + rest.map(rowHtml).join('');
-    if (loading && !online) h += '<div class="sq-sk"></div><div class="sq-sk"></div><div class="sq-sk"></div>';
-    else if (!all.length) h += `<div class="sq-empty"><img src="assets/skull_transparent.png" alt="" width="20" height="20"> No other pirates online<small>open the hall again in a moment</small></div>`;
-    list.innerHTML = h;
-    $('.sq-sub').textContent = loading && !online ? 'checking every harbor + arena…' : `${all.length} pirate${all.length === 1 ? '' : 's'} online`;
-    list.querySelectorAll('[data-inv]').forEach(b => b.onclick = () => invite(b.dataset.inv));
-    list.querySelectorAll('[data-fr]').forEach(b => b.onclick = async () => { b.disabled = true; await window.PFP_FRIENDS?.request?.(b.dataset.fr); draw(); });
-    list.querySelectorAll('[data-join]').forEach(b => b.onclick = () => joinWorld(b.dataset.join, b.dataset.w, b.dataset.copy, b.dataset.mode));
+    const all=rows(), here=all.filter(p=>p.here), rest=all.filter(p=>!p.here);
+    const section=(key,title,group)=>!group.length?'':`<section aria-labelledby="sq-${key}"><h3 id="sq-${key}" class="sq-sec">${title} · ${group.length}</h3><ul class="sq-rows" role="list">${group.map(rowHtml).join('')}</ul></section>`;
+    const waiting=loading&&!online;
+    let h=section('here','Your world',here)+section('other','Other worlds',rest);
+    if(waiting)h+='<div class="sq-sk" aria-hidden="true"></div><div class="sq-sk" aria-hidden="true"></div>';
+    else if(!all.length)h+='<div class="sq-empty">No other pirates online<small>This list refreshes while the hall is open.</small></div>';
+    updateHtml(roster,h,roster);
+    const copy=waiting?'Checking harbors and arenas…':`${all.length} pirate${all.length===1?'':'s'} online`;
+    if(summary.textContent!==copy)summary.textContent=copy;
+    if(roster.getAttribute('aria-busy')!==String(waiting))roster.setAttribute('aria-busy',String(waiting));
   }
+  roster.addEventListener('click',async e=>{
+    const b=e.target.closest('button');if(!b||b.disabled)return;
+    const d=b.dataset;
+    if(d.inv)invite(d.inv);
+    if(d.fr){
+      b.disabled=true;
+      try{await window.PFP_FRIENDS?.request?.(d.fr);}catch{}finally{
+        if(b.isConnected)b.disabled=false;
+        draw();
+      }
+    }
+    if(d.join)joinWorld(d.join,d.w,d.copy,d.mode);
+  });
 
   // [v356 friends] "+ FRIEND" on every pirate in the hall (your world first): sends a friend request (js/friends.js)
   function frBtn(n, dis) { const F = window.PFP_FRIENDS; if (!F) return ''; const r = F.relationOf?.(n) || '';
-    return r === 'friend' ? '' : `<button type="button" class="join" data-fr="${esc(n)}"${dis}${r === 'sent' ? ' disabled' : ''}>${r === 'sent' ? 'REQUESTED' : r === 'incoming' ? '+ ACCEPT' : '+ FRIEND'}</button>`; }
+    return r === 'friend' ? '' : `<button type="button" class="join" data-fr="${esc(n)}" aria-label="${r==='incoming'?'Accept friend request from':r==='sent'?'Friend request sent to':'Add friend'} ${esc(n)}"${dis}${r === 'sent' ? ' disabled' : ''}>${r === 'sent' ? 'REQUESTED' : r === 'incoming' ? '+ ACCEPT' : '+ FRIEND'}</button>`; }
   function rowHtml(p) {
     const lab = p.here ? 'YOUR HARBOR' : worldLabel(p);
     const dis = busy === p.n ? ' disabled' : '';
-    return `<div class="sq-row" role="option"><span class="av">${esc(p.n[0].toUpperCase())}</span><div class="who"><b>${esc(p.n)}</b><em>${esc(lab)}${p.mode === 'squads' && p.w === 'harbor' ? ' · SQUADS MODE' : ''}</em></div>
-      <div class="acts">${frBtn(p.n, dis)}<button type="button" data-inv="${esc(p.n)}"${dis}>INVITE</button><button type="button" class="join" data-join="${esc(p.n)}" data-w="${esc(p.w)}" data-copy="${p.copy | 0}" data-mode="${esc(p.mode || '')}"${dis}>JOIN WORLD</button></div></div>`;
+    return `<li class="sq-row" data-person="${esc(p.n.toLowerCase())}"><span class="av" aria-hidden="true">${esc(p.n[0].toUpperCase())}</span><div class="who"><b>${esc(p.n)}</b><em>${esc(lab)}${p.mode === 'squads' && p.w === 'harbor' ? ' · SQUADS MODE' : ''}</em></div>
+      <div class="acts">${frBtn(p.n, dis)}<button type="button" data-inv="${esc(p.n)}" aria-label="Invite ${esc(p.n)} to squad"${dis}>Invite</button><button type="button" class="join" data-join="${esc(p.n)}" data-w="${esc(p.w)}" data-copy="${p.copy | 0}" data-mode="${esc(p.mode || '')}" aria-label="Join ${esc(p.n)} in their world"${dis}>Join world</button></div></li>`;
   }
 
   async function load() {
@@ -166,9 +231,9 @@ export function createSquadHall({ pvp, toast, nearby = () => [] }) {
     } finally { busy = ''; draw(); }
   }
 
-  function setNoteOpen(v) { noteOpen = !!v; note.classList.toggle('open', noteOpen); if (noteOpen) drawNotePanel(); }
+  function setNoteOpen(v) { noteOpen = !!v; note.classList.toggle('open', noteOpen); pill.setAttribute('aria-expanded',String(noteOpen)); if (noteOpen) drawNotePanel(); }
   function drawNote() {
-    if (!invites.length) { if (note.classList.contains('on')) { note.classList.remove('on', 'open', 'pulse'); noteOpen = false; panel.innerHTML = ''; } lastPulse = ''; return; }
+    if (!invites.length) { if (note.classList.contains('on')) { note.classList.remove('on', 'pulse'); setNoteOpen(false); panel.innerHTML = ''; panel._sqHtml = ''; } lastPulse = ''; return; }
     const key = invites.map(i => i.from + '|' + i.code).join(',');
     const first = invites[0], nm = first.from || 'INVITE', count = invites.length > 1 ? String(invites.length) : '';
     if (!note.classList.contains('on')) note.classList.add('on');
@@ -181,8 +246,9 @@ export function createSquadHall({ pvp, toast, nearby = () => [] }) {
     syncGlyph();
   }
   function drawNotePanel() {
-    panel.innerHTML = invites.map((i, idx) => `<div class="sq-ir" data-i="${idx}"><span><b>${esc(i.from)}</b>${i.world ? `<small>${esc(i.world)}</small>` : `<small>party ${esc(i.code)}</small>`}</span>
+    const html = invites.map((i, idx) => `<div class="sq-ir" data-i="${idx}" data-person="${esc(i.from+'|'+i.code)}"><span><b>${esc(i.from)}</b>${i.world ? `<small>${esc(i.world)}</small>` : `<small>party ${esc(i.code)}</small>`}</span>
       <button type="button" class="ok" data-a="1">ACCEPT</button><button type="button" class="no" data-a="0">DECLINE</button></div>`).join('');
+    if(!updateHtml(panel,html,pill))return;
     panel.querySelectorAll('button').forEach(b => b.onclick = (e) => { e.stopPropagation(); const row = b.closest('.sq-ir'); ack(invites[+row.dataset.i], b.dataset.a === '1'); });
   }
   async function ack(i, ok) {
@@ -241,21 +307,40 @@ export function createSquadHall({ pvp, toast, nearby = () => [] }) {
   }
 
   const onKey = (e) => {
+    if(e.key==='Tab' && dialogOn()){
+      const options=[...el.querySelectorAll('button:not(:disabled),.sq-list')];
+      const i=options.indexOf(document.activeElement), edge=e.shiftKey?0:options.length-1;
+      if(i<0||i===edge){e.preventDefault();e.stopImmediatePropagation();focus(options[e.shiftKey?options.length-1:0]);}
+      return;
+    }
     if (e.key !== 'Escape' && e.code !== 'Escape') return;
-    if (noteOpen) { e.preventDefault(); e.stopImmediatePropagation(); setNoteOpen(false); return; }
+    if (noteOpen && !dialogOn()) { e.preventDefault(); e.stopImmediatePropagation(); setNoteOpen(false); focus(pill); return; }
     if (!el.classList.contains('on')) return;
     e.preventDefault(); e.stopImmediatePropagation(); close();
   };
   el.addEventListener('pointerdown', (e) => { if (e.target === el) close(); });
   $('.sq-x').onclick = () => close();
   document.addEventListener('keydown', onKey, true);
+  // The game's bubble-phase Space/Tab controls must not consume native
+  // button activation and roster scrolling while these controls own focus.
+  el.addEventListener('keydown', e=>e.stopPropagation());
+  note.addEventListener('keydown', e=>{if(noteOpen)e.stopPropagation();});
 
   function open() {
-    el.classList.add('on');
+    if(!dialogOn()){
+      returnFocus=document.activeElement;
+      setNoteOpen(false);
+      el.inert=false;el.setAttribute('aria-hidden','false');el.classList.add('on');
+      focus($('.sq-x'));
+    }
     pollT = 0; inviteT = 0; load(); pollInvites();
   }
   function close() {
-    reqId++; loading = false; el.classList.remove('on');
+    reqId++; loading = false;
+    if(!dialogOn())return;
+    if(!focus(returnFocus)&&el.contains(document.activeElement))document.activeElement.blur();
+    returnFocus=null;
+    el.inert=true;el.setAttribute('aria-hidden','true');el.classList.remove('on');
   }
   function openInvites() { if (!invites.length) { pollInvites().then(() => { if (invites.length) setNoteOpen(true); }); return; } setNoteOpen(true); }
   function hasInvites() { return invites.length > 0; }

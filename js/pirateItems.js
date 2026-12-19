@@ -1129,11 +1129,17 @@ export function v8DeckAsset(p, id, low) {
     : id === 'boots_classic' ? 'boots_classic' : null;
   return item ? V8_DECK_DIR + item + (p.female ? '_female_hi.glb' : '_male_hi.glb') : null;
 }
+// V8 classic trousers for the two native fits. The 'lo' art is only
+// requested by an opted-in desktop V8 display; actual Low/V7 keeps old files.
+export function v8ClassicPantsAsset(p, id) {
+  if (id !== 'classic_pants' || p.v8 !== true || p.forCrew || (p.lod !== 'hi' && p.lod !== 'lo')) return null;
+  return `assets/pirates/items/v8_classic_pants_r1/classic_pants_${p.female ? 'female' : 'male'}_${p.lod}.glb`;
+}
 async function buildV5(p, def, opts, low, body, skel, names) {
   if (def.meshy) { const o = await meshyScene(def.meshy, def.id); o.name = 'item_' + def.id; o.position.fromArray(PET_RIG[def.id].anchor); body.parent.add(o); if (o.userData.layer) p.addPost?.('items', itemsPost, 2); return { obj: o }; }   // [v360] beside your foot (bind space)
   const base = p.female ? 'female' : 'male', sourceURL = def.v5[base][p.lod];
   const url = p.forCrew && p.v7 ? CREW_ITEM_LODS[sourceURL] || sourceURL : sourceURL;
-  const finishURL = v8CoatAsset(p, def.id, low) || v8DeckAsset(p, def.id, low);
+  const finishURL = v8CoatAsset(p, def.id, low) || v8DeckAsset(p, def.id, low) || v8ClassicPantsAsset(p, def.id);
   const { geo: g0, mat } = finishURL
     ? await v5Geometry(finishURL, names).catch(() => v5Geometry(url, names))
     : await v5Geometry(url, names);

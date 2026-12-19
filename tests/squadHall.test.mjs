@@ -28,9 +28,12 @@ describe('squad hall interior', () => {
 
 describe('squad hall panel', () => {
   it('lists INVITE and JOIN WORLD', () => {
-    assert.match(hall, /INVITE/);
-    assert.match(hall, /JOIN WORLD/);
-    assert.match(hall, /SQUAD HALL/);
+    assert.match(hall, /Invite/i);
+    assert.match(hall, /Join world/i);
+    assert.match(hall, /Squad Hall/i);
+    assert.match(hall, /aria-modal="true"/);
+    assert.match(hall, /role="list"/);
+    assert.doesNotMatch(hall, /role="listbox"/);
     assert.match(hall, /inv_online/); assert.match(hall, /detail:\s*true/);
   });
   it('handles incoming invites', () => {
