@@ -108,7 +108,7 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
     if (yaw !== undefined) { g.yaw = g.ty = yaw; g.pitch = g.tp = pitch; }
     g.cool = AIM.reload; g.recoil = 1; B.pose(g);
     B.muzzle(g, _p, _d); toW(_p); _w.set(_d.x, 0, _d.z).normalize();          // no rotation in the frame: directions carry over
-    fx?.muzzle(_p.clone(), _w.clone()); for (let k = 0; k < 3; k++) fx?.smoke(_p.clone().addScaledVector(_w, -0.5 - k * 0.6), false);
+    fx?.muzzle(_p.clone(), _w.clone()); // same pooled plume as the ships; no extra damage smoke at the firing point
     sfx?.cannon?.(vol(_p));
     const m = new THREE.Mesh(ballGeo, ballMat); m.position.copy(_p); m.name = 'battery_ball'; scene.add(m);
     // full 3D muzzle direction (includes pitch) for the flatter arc

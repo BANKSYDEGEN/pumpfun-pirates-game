@@ -4,7 +4,7 @@ import { toonRamp } from './toon.js';
 
 // Pooled GPU point particles. Two pools: normal-blend (smoke, spray, foam) and additive (fire, flashes).
 class Pool {
-  constructor(cap, additive) {
+  constructor(cap, additive, low = false) {
     this.cap = cap; this.n = 0;
     this.pos = new Float32Array(cap * 3); this.vel = new Float32Array(cap * 3);
     this.col = new Float32Array(cap * 3); this.size = new Float32Array(cap); this.alpha = new Float32Array(cap);
@@ -19,9 +19,51 @@ class Pool {
     const m = new THREE.ShaderMaterial({
       uniforms: this.uniforms, transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      // Negative point size tags cannon smoke inside the existing soft pool.
+      // Sprays, muzzle embers and every other effect still use their original round kernel.
+      defines: additive ? {} : { CANNON_SMOKE: 1, ...(low ? {} : { SMOKE_BILLOW: 1 }) },
       vertexShader: `uniform float uScale; attribute vec3 aColor; attribute float aSize; attribute float aAlpha; varying vec3 vC; varying float vA;
-        void main(){ vC=aColor; vA=aAlpha; vec4 mv = modelViewMatrix*vec4(position,1.0); gl_PointSize = min(aSize * uScale / max(-mv.z, 0.1), 160.0); gl_Position = projectionMatrix*mv; }`,
-      fragmentShader: `varying vec3 vC; varying float vA; void main(){ vec2 d=gl_PointCoord-0.5; float r=length(d); if(r>0.5) discard; gl_FragColor=vec4(vC, vA*smoothstep(0.5,0.15,r)); }`,
+        #ifdef CANNON_SMOKE
+          varying float vSmoke;
+        #endif
+        void main(){ vC=aColor; vA=aAlpha; vec4 mv = modelViewMatrix*vec4(position,1.0);
+          float limit=160.0;
+          #ifdef CANNON_SMOKE
+            vSmoke = aSize < 0.0 ? abs(aSize) : 0.0;
+            if(vSmoke > 0.) limit=${low ? '80.0' : '128.0'};
+          #endif
+          gl_PointSize = min(abs(aSize) * uScale / max(-mv.z, 0.1), limit); gl_Position = projectionMatrix*mv; }`,
+      fragmentShader: `varying vec3 vC; varying float vA;
+        #ifdef CANNON_SMOKE
+          varying float vSmoke;
+          #ifdef SMOKE_BILLOW
+            float ashHash(vec2 p){ p=fract(p*vec2(.1031,.11369)); p+=dot(p,p.yx+19.19); return fract(p.x*p.y); }
+            float ashNoise(vec2 p){
+              vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+              return mix(mix(ashHash(i),ashHash(i+vec2(1,0)),f.x),mix(ashHash(i+vec2(0,1)),ashHash(i+1.),f.x),f.y);
+            }
+          #endif
+        #endif
+        void main(){ vec2 d=gl_PointCoord-0.5; float r=length(d); if(r>0.5) discard;
+          #ifdef CANNON_SMOKE
+            if(vSmoke > 0.){
+              // Bright shoulder of the billow toward the sky, with a darker ash core.
+              // A slowly unfurling, irregular edge reads as smoke rather than a white ball.
+              float density=1.0-smoothstep(.12,.48,length(d*vec2(1.,1.11)));
+              float detail=.5;
+              #ifdef SMOKE_BILLOW
+                vec2 q=d*4.3+vec2(vC.r*77.0, vC.b*43.0);
+                detail=ashNoise(q+vec2(vSmoke*.13,-vSmoke*.11));
+                float lobe=length(d*vec2(1.,1.08))+(.50-detail)*.19;
+                density=(1.0-smoothstep(.06,.48,lobe))*mix(.72,1.,detail);
+              #endif
+              density *= 1.0-smoothstep(.40,.50,r);
+              vec3 ash=vC*mix(.78,1.13,clamp(.43-d.y*.85+detail*.17,0.,1.));
+              gl_FragColor=vec4(ash,vA*density); return;
+            }
+          #endif
+          gl_FragColor=vec4(vC, vA*smoothstep(0.5,0.15,r));
+        }`,
     });
     this.points = new THREE.Points(g, m); this.points.frustumCulled = false;
   }
@@ -50,7 +92,12 @@ class Pool {
       if (this.float[i]) this.pos[k + 1] = waveHeight(this.pos[k], this.pos[k + 2], t) + 0.15;
       this.size[i] += this.grow[i] * dt;
       const f = this.life[i] / this.max[i];
-      this.alpha[i] = this.a0[i] * Math.min(1, f * 2.2);
+      if (this.size[i] < 0) {
+        // Smoke births behind the flash, then dissipates while expanding, never
+        // flashing at peak opacity on frame one or shrinking into a ball.
+        const start = Math.min(1, (1 - f) * 10), end = Math.min(1, f * 1.65);
+        this.alpha[i] = this.a0[i] * start * start * (3 - 2 * start) * end * end * (3 - 2 * end);
+      } else this.alpha[i] = this.a0[i] * Math.min(1, f * 2.2);
       i++;
     }
     const g = this.points.geometry;
@@ -147,7 +194,8 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 export class FX {
   constructor(scene, quality) {
     const cap = quality === 'low' ? 1400 : quality === 'ultra' ? 6000 : 3500; // [ultra] more spray / embers
-    this.soft = new Pool(cap, false); this.glow = new Pool(Math.floor(cap / 2), true);
+    this.soft = new Pool(cap, false, quality === 'low'); this.glow = new Pool(Math.floor(cap / 2), true);
+    this.cannonPuffs = quality === 'low' ? 3 : quality === 'ultra' ? 7 : 5;
     scene.add(this.soft.points, this.glow.points);
     this.q = quality === 'low' ? 0.5 : quality === 'ultra' ? 1.6 : 1;
     const low = quality === 'low';
@@ -162,9 +210,16 @@ export class FX {
   n(c) { return Math.max(1, Math.round(c * this.q)); }
   muzzle(p, dir) {
     this.fire.emit(p, V(dir.x * 6, 0.5, dir.z * 6), { size: rnd(0.7, 1.0), life: 0.18, color: [3, 2.2, 0.9], drag: 6 });
-    for (let i = 0; i < this.n(4); i++) this.puff.emit(V(p.x + dir.x * rnd(0.5, 2), p.y + rnd(-0.2, 0.4), p.z + dir.z * rnd(0.5, 2)), V(dir.x * rnd(3, 7), rnd(0.5, 1.8), dir.z * rnd(3, 7)), { size: rnd(0.7, 1.2), life: rnd(1.0, 1.7), color: [0.82, 0.84, 0.86], drag: 1.8, lift: 0.6 });
     for (let i = 0; i < this.n(10); i++) this.glow.emit(p, V(dir.x * rnd(4, 12) + rnd(-1, 1), rnd(-0.5, 2), dir.z * rnd(4, 12) + rnd(-1, 1)), { color: [1, rnd(0.5, 0.8), 0.2], size: rnd(1, 2.2), life: rnd(0.12, 0.3), drag: 4 });
-    for (let i = 0; i < this.n(10); i++) this.soft.emit(p, V(dir.x * rnd(2, 8), rnd(0.5, 2.5), dir.z * rnd(2, 8)), { color: [0.72, 0.72, 0.7], size: rnd(1.5, 2.5), grow: 3, life: rnd(1.2, 2.2), alpha: 0.55, drag: 1.5 });
+    // Layer a nearer ash core and a trailing, rising shell using fewer
+    // sprites than the old puff+sphere pair (3/5/7 across the three tiers).
+    for (let i = 0; i < this.cannonPuffs; i++) {
+      const u = i / (this.cannonPuffs - 1), cross = rnd(-.64, .64) * (.63 + u * .64), along = .20 + .66 * u, v = 2.15 + u * 3.55;
+      const ash = rnd(.56, .69) + .055 * u, gray = ash * .97, blue = ash * .91;
+      this.soft.emitRaw(p.x + dir.x * along + dir.z * cross, p.y + .11 + rnd(-.12, .25), p.z + dir.z * along - dir.x * cross,
+        dir.x * v + dir.z * cross * 1.7 + .22, rnd(.71, 1.83) + .47 * (1 - u), dir.z * v - dir.x * cross * 1.7 + .37,
+        ash, gray, blue, -(1.36 + .51 * u + rnd(0, .36)), rnd(1.6, 2.32), -.16, -(1.55 + 1.1 * u), .51 + .15 * (1 - u), false, 1.34);
+    }
   }
   // [aaa water] cannonball splash: central column, crown sheet, drifting mist, foam rings + floating foam (allocation-free)
   splash(p) {

@@ -20,9 +20,9 @@ export const SWIM_SURGE = { on: !(typeof location !== 'undefined' && /[?&]swimju
 const _f = { gy: 0, surf: null, depth: 0, swim: false, floor: 0 };
 export function floorAt(world, x, z, out = _f) { const gy = world.ground(x, z), s = world.water ? world.water(x, z) : null, d = s === null ? 0 : s - gy;
   out.gy = gy; out.surf = s; out.depth = d > 0 ? d : 0; out.swim = d > PHYS.depth; out.floor = out.swim ? s - PHYS.float : gy; return out; }
-export const newBody = () => ({ y: 0, vy: 0, air: false, airT: 0, off: 0, last: null, swim: false, wade: 0, surf: null, dip: 0, dipV: 0, landT: -9, ev: null, impact: 0, climb: 0, climbD: 0, hop: false, hopFX: false });
+export const newBody = () => ({ y: 0, vy: 0, air: false, airT: 0, off: 0, last: null, swim: false, wade: 0, surf: null, dip: 0, dipV: 0, landT: -9, ev: null, impact: 0, climb: 0, climbD: 0, hop: false, hopFX: false, wetFX: false, rt: 0 });
 export function placeBody(b, world, x, z, ly = null) { world.layer?.(ly); const f = floorAt(world, x, z); world.layer?.(null); // [path-fix2] ly = place at that height's layer (a follower joining you on a high bridge)
-  Object.assign(b, { y: f.floor, vy: 0, air: false, off: 0, last: f.floor, swim: f.swim, wade: f.swim ? 0 : f.depth, surf: f.surf, dip: 0, dipV: 0, climb: 0, climbD: 0, hop: false }); }
+  Object.assign(b, { y: f.floor, vy: 0, air: false, off: 0, last: f.floor, swim: f.swim, wade: f.swim ? 0 : f.depth, surf: f.surf, dip: 0, dipV: 0, climb: 0, climbD: 0, hop: false, hopFX: false, wetFX: f.swim || f.depth >= 0.23, rt: 0 }); }
 // [Raul swim-anim] in deep water a jump is the surface kick: a small PHYS.hop hop (dolphin kick pose), back in with a splash
 export function jumpBody(b, h) { if (b.air || b.climb) return false; if (b.swim) { h = PHYS.hop; b.hop = true; b.hopFX = true; b.dip = b.dipV = 0; }
   b.air = true; b.airT = 0; b.vy = Math.sqrt(2 * PHYS.g * h); b.off = 0; b.last = null; return true; }
@@ -84,25 +84,58 @@ export function waterFX(scene, low) {
   const P = low ? 24 : 48, pos = new Float32Array(P * 3), vel = new Float32Array(P * 3), pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xf4fbff, size: low ? 0.35 : 0.28, transparent: true, opacity: 0.9, depthWrite: false }));
   pts.visible = false; pts.frustumCulled = false; pts.renderOrder = 4; pts.name = 'foot_splash'; scene.add(pts);
-  let ri = 0, sp = 9, sy = 0, last = performance.now();
+  // Two independent splash origins within the same point buffer/draw call and particle budget.
+  const SLOT_N = 2, per = P / SLOT_N, age = [9, 9], surface = [0, 0], DEAD = -1e6;
+  for (let i = 0; i < P; i++) pos[i * 3 + 1] = DEAD;
+  let ri = 0, si = 0, last = performance.now();
   const fx = {
-    ripple(x, y, z, big = 1) { const r = rings[ri++ % N]; r.t = 0; r.life = 0.9 + 0.5 * big; r.s0 = 0.5 * big; r.s1 = 2.4 * big + 0.6; r.m.position.set(x, y + 0.04, z); r.m.visible = true; },
-    splash(x, y, z, power = 1) { power = Math.min(2.2, Math.max(0.5, power)); sp = 0; sy = y; pts.visible = true;
-      for (let i = 0; i < P; i++) { const a = Math.random() * Math.PI * 2, r = Math.random() * 0.6; pos[i * 3] = x + Math.cos(a) * r; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z + Math.sin(a) * r;
+    ripple(x, y, z, big = 1) { const r = rings[ri++ % N]; r.t = 0; r.life = 0.9 + 0.5 * big; r.s0 = 0.5 * big; r.s1 = 2.4 * big + 0.6; r.m.position.set(x, y + 0.04, z); r.m.scale.setScalar(r.s0); r.m.material.opacity = 0.55; r.m.visible = true; },
+    splash(x, y, z, power = 1) {
+      power = Math.min(2.2, Math.max(0.5, power)); const slot = si++ % SLOT_N, end = (slot + 1) * per;
+      age[slot] = 0; surface[slot] = y; pts.visible = true; pts.material.opacity = 0.9;
+      for (let i = slot * per; i < end; i++) { const a = Math.random() * Math.PI * 2, r = Math.random() * 0.6; pos[i * 3] = x + Math.cos(a) * r; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z + Math.sin(a) * r;
         const h = (1.2 + Math.random() * 2.2) * power; vel[i * 3] = Math.cos(a) * (0.8 + Math.random() * 1.6) * power; vel[i * 3 + 1] = 2.5 + h; vel[i * 3 + 2] = Math.sin(a) * (0.8 + Math.random() * 1.6) * power; }
       pg.attributes.position.needsUpdate = true; fx.ripple(x, y, z, 1.3 * power); fx.ripple(x, y, z, 0.8 * power); },
     update() { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); if (dt < 0.002) return; last = now; // any caller, once per frame
       for (const r of rings) { if (!r.m.visible) continue; r.t += dt; const k = r.t / r.life; if (k >= 1) { r.m.visible = false; continue; }
         r.m.scale.setScalar(r.s0 + (r.s1 - r.s0) * (1 - (1 - k) * (1 - k))); r.m.material.opacity = 0.55 * (1 - k); }
-      if (pts.visible) { sp += dt; if (sp > 1.4) { pts.visible = false; return; } let alive = 0;
-        for (let i = 0; i < P; i++) { if (pos[i * 3 + 1] < sy - 0.2) continue; alive++; vel[i * 3 + 1] -= 18 * dt; pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt; }
-        pg.attributes.position.needsUpdate = true; pts.material.opacity = 0.9 * Math.max(0, 1 - sp / 1.4); if (!alive) pts.visible = false; } },
+      if (pts.visible) {
+        let alive = 0, freshest = 1.4;
+        for (let slot = 0; slot < SLOT_N; slot++) {
+          if (age[slot] >= 1.4) continue;
+          age[slot] += dt;
+          for (let i = slot * per, end = i + per; i < end; i++) {
+            const j = i * 3;
+            if (pos[j + 1] === DEAD) continue;
+            if (age[slot] >= 1.4 || pos[j + 1] < surface[slot] - 0.2) { pos[j + 1] = DEAD; continue; }
+            alive++; freshest = Math.min(freshest, age[slot]); vel[j + 1] -= 18 * dt;
+            pos[j] += vel[j] * dt; pos[j + 1] += vel[j + 1] * dt; pos[j + 2] += vel[j + 2] * dt;
+          }
+        }
+        pg.attributes.position.needsUpdate = true; pts.material.opacity = 0.9 * (1 - freshest / 1.4); pts.visible = !!alive;
+      } },
   };
   FX.set(scene, fx); return fx;
 }
 // per-body ripple trail + entry splash (call once per frame after stepBody); b.rt is the body's own ripple timer
 export function bodyFX(fx, b, x, z, speed, dt) {
-  if (!fx) return; if (b.hopFX) { b.hopFX = false; fx.splash(x, b.surf ?? b.y, z, 0.55); } if (b.ev === 'splash') fx.splash(x, b.surf ?? b.y, z, b.swim ? b.impact / 7 : 0.6);
-  if (b.surf === null || b.air || (!b.swim && b.wade < 0.2)) return;
-  b.rt = (b.rt ?? 0) - dt; if (b.rt > 0) return; const mv = speed > 0.4;
-  b.rt = b.swim ? (mv ? 0.32 : 0.9) : (mv ? 0.42 : 99); if (b.rt < 50) fx.ripple(x, b.surf, z, b.swim ? (mv ? 0.9 : 0.6) : 0.55); }
+  if (!fx) return;
+  const mv = speed > 0.4;
+  // Use separate visual-only enter/exit depths: a small swell on the beach can't retrigger every frame.
+  const wet = b.surf !== null && !b.air && (b.swim || b.wade >= (b.wetFX ? 0.13 : 0.23));
+  const landing = b.ev === 'splash' && b.surf !== null;
+  const entering = wet && !b.wetFX && mv;
+  if (!b.air) b.wetFX = wet;
+  let burst = false;
+  if (landing || ((b.hopFX || entering) && b.surf !== null)) {
+    fx.splash(x, b.surf, z, landing ? (b.swim ? b.impact / 7 : 0.6) : 0.55);
+    burst = true;
+  }
+  b.hopFX = false;
+  if (!wet || (!b.swim && !mv)) { b.rt = 0; return; }
+  const interval = b.swim ? (mv ? 0.32 : 0.9) : 0.42;
+  // A burst already includes its own rings. Wait before drawing a new wake behind it.
+  if (burst) { b.rt = interval; return; }
+  b.rt = (b.rt ?? 0) - dt; if (b.rt > 0) return;
+  b.rt = interval; fx.ripple(x, b.surf, z, b.swim ? (mv ? 0.9 : 0.6) : 0.55);
+}
