@@ -506,7 +506,7 @@ function frame() {
     if (tween) { tween.k = Math.min(1, tween.k + dt * 1.1); const e = tween.k * tween.k * (3 - 2 * tween.k); camera.position.lerpVectors(tween.from.p, tween.to.p, e); controls.target.lerpVectors(tween.from.t, tween.to.t, e); if (tween.k >= 1) tween = null; }
     controls.update();
   }
-  if (foot) { foot.update(camera.position, t, { all: curView === 'footMap' }); if (lobbySky) lobbySky.position.copy(camera.position);
+  if (foot) { foot.update(camera.position, t, { all: curView === 'footMap', viewCamera: camera }); if (lobbySky) lobbySky.position.copy(camera.position);
     if (sun.castShadow && curView !== 'footMap') { // [light] High: the sun's shadow box follows the camera (centred ~35 m ahead, snapped to 1 m)
       camera.getWorldDirection(_sd); const cx = Math.round(camera.position.x + _sd.x * 35), cz = Math.round(camera.position.z + _sd.z * 35);
       sun.target.position.set(cx, foot.H(cx, cz), cz); sun.position.copy(sun.target.position).addScaledVector(SUN_N, 260); sun.target.updateMatrixWorld(); } }

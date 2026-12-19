@@ -795,7 +795,7 @@ export async function createDock(ctx) {
     if (on) tickHarborTutorialStart();
     const want = inHarbor() || (on && game.mode === 'pvp' && ctx.pvp()?.where === 'harbor' && game.state !== 'title'); const was = on; setOn(want);
     // [v105] HARBOR SPECTATE: show + stream the whole coast island (terrain chunks / LOD follow the spectate camera); no docking or walking
-    const view = !on && game.mode === 'pvp' && !!ctx.pvp()?.specHarbor && game.state !== 'title'; if (view !== viewing) { viewing = view; world.root.visible = view || on; setZone(view || on); harborExtras(view || on); } // [v330] t1754u + the scene-level island pieces if (view) world.update(camera.position, game.t, game.storm || 0);
+    const view = !on && game.mode === 'pvp' && !!ctx.pvp()?.specHarbor && game.state !== 'title'; if (view !== viewing) { viewing = view; world.root.visible = view || on; setZone(view || on); harborExtras(view || on); } // [v330] t1754u + the scene-level island pieces if (view) world.update(camera.position, game.t, game.storm || 0, camera);
     treasure.tick(); const pulseNow = performance.now(); getPulse()?.tick(pulseNow); squadHall?.tick?.(pulseNow); if (friends) { friends.tick(pulseNow); if (!frPickerHooked) hookFriendsPicker(); } // [v356 friends] + [scale-free] shared pulse
     if (specFrom && ctx.pvp()?.where === 'arena') specFrom = null; // [fort-spectate-return] joined a battle: no castle return
     buildingMarker.update(imap.pin, on && !!P()?.alive);
@@ -954,7 +954,7 @@ export async function createDock(ctx) {
     if (pfOk) try { pumpfun.update(shown, pos, game.t); } catch (e) { pfErr(e); }
     try { plaza.update(shown, {position:pos, nearHQ:pfOk&&(pumpfun.approach??pumpfun.near), hqOpen:pfOk&&pumpfun.openNow, worldOn:on}); } catch (e) { console.warn('[plaza] update', e); }
     if (!on) return !!tut;
-    if (!shipHull?.inHull && !houses?.inHouse) try { world.update(camera.position, game.t, game.storm || 0); } catch (e) { console.warn('[world] update', e); }
+    if (!shipHull?.inHull && !houses?.inHouse) try { world.update(camera.position, game.t, game.storm || 0, camera); } catch (e) { console.warn('[world] update', e); }
     if (tut) return true;
     return onFoot || canoe?.mode === 'canoe' || !!houses?.inHouse || !!shipHull?.inHull;
   }

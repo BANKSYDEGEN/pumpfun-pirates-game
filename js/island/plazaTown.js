@@ -390,6 +390,8 @@ export function buildPlazaV2(h) {
     const F0 = FISH_MARKET, w = F0.w, d = ROW_D, hw = w / 2, hd = d / 2, G = 4.6, fh = 3.5, top = G + fh, col = 0xbcc2ba, DOOR = 4.4, t = 0.5;
     const BLUE = 0x1d7fb8, WHITE = 0xf2efe6, ICE = [0xdff1fa, 0xc6e4f2, 0xf4fbff], BRASS = 0xc9a03a, FISHC = [0xb8c4cc, 0x6f8fa8, 0xe8795a, 0xe8b13a, 0xd8433a, 0x7f9f5a, 0x9aa9b4];
     const pier = (hw - DOOR / 2), px = DOOR / 2 + pier / 2, CL = Math.min(w - 6, 26), CH = CL / 2;
+    const pitch = 0.55, half = hd + 0.8, slab = half / Math.cos(pitch), rise = Math.tan(pitch) * half;
+    const exterior = fn => h.fishMarketStream && k.visualSection ? k.visualSection('fishMarket', fn) : fn();
     at(F0.lx, cz, 0, () => {
       W(k, box(w - 0.4, 0.06, d - 0.4), 0xb9b2a6, TRIM, M(0, 0.03, 0));                                                     // flagstone floor (walk height = street)
       W(k, box(w + 0.6, 0.7, t + 0.6), QUOIN, TRIM, M(0, 0.15, -hd + t / 2)); for (const sx of [-1, 1]) W(k, box(t + 0.6, 0.7, d + 0.6), QUOIN, TRIM, M(sx * (hw - t / 2), 0.15, 0));   // plinth under the walls
@@ -397,28 +399,35 @@ export function buildPlazaV2(h) {
       W(k, box(w, G, t), col, MASON, M(0, G / 2, -hd + t / 2)); for (const sx of [-1, 1]) W(k, box(t, G, d), col, MASON, M(sx * (hw - t / 2), G / 2, 0));        // ground-floor shell
       for (const sx of [-1, 1]) W(k, box(pier, G, t), col, MASON, M(sx * px, G / 2, hd - t / 2));
       W(k, box(DOOR, G - 3.6, t), col, MASON, M(0, 3.6 + (G - 3.6) / 2, hd - t / 2));
-      W(k, box(DOOR + 0.8, 0.5, 0.4), QUOIN, TRIM, M(0, 3.75, hd + 0.15), false); for (const sx of [-1, 1]) W(k, box(0.5, 3.6, 0.4), QUOIN, TRIM, M(sx * (DOOR / 2 + 0.2), 1.8, hd + 0.15), false);   // door frame
-      for (const sx of [-1, 1]) for (let wx0 = DOOR / 2 + 2.4; wx0 < hw - 1.4; wx0 += 4.2) { const wx = sx * wx0; fishWindow(wx, 2.2, hd, 2.35, 1.65, (sx < 0) !== (wx0 < 7), true); W(k, box(2.9, 0.32, 0.3), QUOIN, TRIM, M(wx, 3.2, hd + 0.1), false); W(k, box(2.8, 0.18, 0.4), QUOIN, TRIM, M(wx, 1.3, hd + 0.15), false); }   // shop windows
-      W(k, box(w + 0.36, 0.3, d + 0.36), QUOIN, TRIM, M(0, G, 0), false);                                                    // string course
+      exterior(() => {
+        W(k, box(DOOR + 0.8, 0.5, 0.4), QUOIN, TRIM, M(0, 3.75, hd + 0.15), false); for (const sx of [-1, 1]) W(k, box(0.5, 3.6, 0.4), QUOIN, TRIM, M(sx * (DOOR / 2 + 0.2), 1.8, hd + 0.15), false);   // door frame
+        for (const sx of [-1, 1]) for (let wx0 = DOOR / 2 + 2.4; wx0 < hw - 1.4; wx0 += 4.2) { const wx = sx * wx0; fishWindow(wx, 2.2, hd, 2.35, 1.65, (sx < 0) !== (wx0 < 7), true); W(k, box(2.9, 0.32, 0.3), QUOIN, TRIM, M(wx, 3.2, hd + 0.1), false); W(k, box(2.8, 0.18, 0.4), QUOIN, TRIM, M(wx, 1.3, hd + 0.15), false); }   // shop windows
+        W(k, box(w + 0.36, 0.3, d + 0.36), QUOIN, TRIM, M(0, G, 0), false);                                                    // string course
+      });
       W(k, box(w, fh, d), col, MASON, M(0, G + fh / 2, 0)); W(k, box(w - 0.6, 0.1, d - 0.6), C.WOOD_D, TIMBER, M(0, G - 0.06, 0), false);   // upper storey (its underside = the shop ceiling, timber)
-      for (const sx of [-1, 1]) for (let q = 0; q < (low ? 2 : 6); q++) W(k, box(0.8, low ? 3.8 : 0.9, 0.8), QUOIN, TRIM, M(sx * (hw - 0.3), low ? 1.9 + q * 4 : 0.55 + q * 1.3, hd - 0.3), false);   // quoins
-      for (const sx of [-1, 1]) for (let wx0 = 5.4; wx0 < hw - 1.0; wx0 += 3.4) { const wx = sx * wx0; fishWindow(wx, G + 1.9, hd, 1.1, 1.6, (sx > 0) === (wx0 < 8), false); W(k, box(1.6, 0.32, 0.3), QUOIN, TRIM, M(wx, G + 2.85, hd + 0.1), false);
-        for (const s of [-1, 1]) W(k, box(0.58, 1.6, 0.08), 0x41666a, TIMBER, M(wx + s * 0.88, G + 1.9, hd + 0.22, s * 0.45), false); }
+      exterior(() => {
+        for (const sx of [-1, 1]) for (let q = 0; q < (low ? 2 : 6); q++) W(k, box(0.8, low ? 3.8 : 0.9, 0.8), QUOIN, TRIM, M(sx * (hw - 0.3), low ? 1.9 + q * 4 : 0.55 + q * 1.3, hd - 0.3), false);   // quoins
+        for (const sx of [-1, 1]) for (let wx0 = 5.4; wx0 < hw - 1.0; wx0 += 3.4) { const wx = sx * wx0; fishWindow(wx, G + 1.9, hd, 1.1, 1.6, (sx > 0) === (wx0 < 8), false); W(k, box(1.6, 0.32, 0.3), QUOIN, TRIM, M(wx, G + 2.85, hd + 0.1), false);
+          for (const s of [-1, 1]) W(k, box(0.58, 1.6, 0.08), 0x41666a, TIMBER, M(wx + s * 0.88, G + 1.9, hd + 0.22, s * 0.45), false); }
+      });
       W(k, box(8.8, 2.5, 0.22), C.WOOD_D, TIMBER, M(0, G + 1.75, hd + 0.12)); W(k, box(9.0, 0.16, 0.3), BLUE, 0, M(0, G + 3.02, hd + 0.14), false); W(k, box(9.0, 0.16, 0.3), BLUE, 0, M(0, G + 0.48, hd + 0.14), false);   // the big board
-      W(k, box(w + 0.2, 0.3, 0.3), C.WOOD_D, TIMBER, M(0, top - 0.2, hd + 0.25), false);                                    // eave beam
-      const pitch = 0.55, half = hd + 0.8, slab = half / Math.cos(pitch), rise = Math.tan(pitch) * half;
-      for (const s of [-1, 1]) W(k, box(w + 1.0, 0.32, slab), 0xad5e47, 4, M(0, top + rise / 2, s * half / 2, 0, s * pitch));
-      W(k, cyl(0.26, 0.26, w + 1.1, 6), 0x904737, 4, M(0, top + rise + 0.05, 0, 0, 0, Math.PI / 2), false);
-      const gable = new THREE.BufferGeometry(); gable.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -hd, 0, 0, hd, 0, rise - 0.15, 0], 3)); gable.computeVertexNormals();
-      for (const sx of [-1, 1]) { const g = gable.clone(); if (sx < 0) g.scale(-1, 1, 1); W(k, g, col, MASON, M(sx * (hw + 0.01), top, 0, sx > 0 ? 0 : Math.PI), false); }
+      exterior(() => {
+        W(k, box(w + 0.2, 0.3, 0.3), C.WOOD_D, TIMBER, M(0, top - 0.2, hd + 0.25), false);                                    // eave beam
+        for (const s of [-1, 1]) W(k, box(w + 1.0, 0.32, slab), 0xad5e47, 4, M(0, top + rise / 2, s * half / 2, 0, s * pitch));
+        W(k, cyl(0.26, 0.26, w + 1.1, 6), 0x904737, 4, M(0, top + rise + 0.05, 0, 0, 0, Math.PI / 2), false);
+        const gable = new THREE.BufferGeometry(); gable.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -hd, 0, 0, hd, 0, rise - 0.15, 0], 3)); gable.computeVertexNormals();
+        for (const sx of [-1, 1]) { const g = gable.clone(); if (sx < 0) g.scale(-1, 1, 1); W(k, g, col, MASON, M(sx * (hw + 0.01), top, 0, sx > 0 ? 0 : Math.PI), false); }
+      });
       W(k, box(1.0, 2.6, 1.0), QUOIN, TRIM, M(w * 0.3, top + rise * 0.6 + 1.0, -d * 0.2));                                  // chimney
-      // the blue + white awning over the door + the shop windows
-      { const aw = Math.min(w * 0.8, w - 2), na = Math.round(aw / 1.2);
-        if (sculptedCloth) drape({width:aw,depth:2.15,wallHeight:4.29,fall:0.48,panels:na,main:BLUE,trim:WHITE},hd-0.08);
-        else { W(k, box(aw, 0.1, 2.2), BLUE, CLOTH, M(0, 4.05, hd + 1.0, 0, 0.26));
-          for (let i = 0; i < na; i++) W(k, box(aw / na - 0.04, 0.42, 0.06), i % 2 ? WHITE : BLUE, CLOTH, M(-aw / 2 + (i + 0.5) * aw / na, 3.62, hd + 2.08), false); } }
-      // Salt-worn threshold, flush to the old street/flagstone floor. Does not narrow the door gap.
-      frontDetail('fish_market_door_sill', () => W(k, box(DOOR, .04, .82), 0x9ba8a1, TRIM, M(0, .02, hd + .02), false));
+      exterior(() => {
+        // the blue + white awning over the door + the shop windows
+        { const aw = Math.min(w * 0.8, w - 2), na = Math.round(aw / 1.2);
+          if (sculptedCloth) drape({width:aw,depth:2.15,wallHeight:4.29,fall:0.48,panels:na,main:BLUE,trim:WHITE},hd-0.08);
+          else { W(k, box(aw, 0.1, 2.2), BLUE, CLOTH, M(0, 4.05, hd + 1.0, 0, 0.26));
+            for (let i = 0; i < na; i++) W(k, box(aw / na - 0.04, 0.42, 0.06), i % 2 ? WHITE : BLUE, CLOTH, M(-aw / 2 + (i + 0.5) * aw / na, 3.62, hd + 2.08), false); } }
+        // Salt-worn threshold, flush to the old street/flagstone floor. Does not narrow the door gap.
+        frontDetail('fish_market_door_sill', () => W(k, box(DOOR, .04, .82), 0x9ba8a1, TRIM, M(0, .02, hd + .02), false));
+      });
       // inside: the counter + the ice bed (tilted to the door) + the catch
       const cz2 = -hd + 2.3;
       W(k, box(CL, 1.0, 1.3), C.WOOD, TIMBER, M(0, 0.5, cz2)); W(k, box(CL + 0.3, 0.12, 1.5), C.WOOD_L, TIMBER, M(0, 1.06, cz2), false);

@@ -36,6 +36,13 @@ export class Kit {
     this.tag = tag || key;
     try { fn(); } finally { this.tag = tag; this.pn = pn; }
   }
+  // Keep the original selectable piece order/path, but give one replaceable visual
+  // section its own toon/outline batches. Neither collision nor editor IDs move.
+  visualSection(name, fn) {
+    const before=this.section;
+    this.section=name;
+    try { fn(); } finally { this.section=before; }
+  }
   at(m, fn) { this.stack.push(this.stack[this.stack.length - 1].clone().multiply(m)); fn(); this.stack.pop(); }
   // geo: any BufferGeometry (consumed). color: hex | (localPos, i) => hex. opts: bucket, m (Matrix4), outline, sway (fn localPos -> 0..1)
   add(geo, color, { bucket = 'toon', m = null, outline = true, sway = null, mat = null } = {}) {
@@ -64,16 +71,18 @@ export class Kit {
     g.setAttribute('aMat', new THREE.BufferAttribute(new Float32Array(n).fill(mid), 1));
     if (this.ao && mid !== 1 && g.attributes.color) { const C = g.attributes.color; // [look] baked contact AO in the vertex colours
       for (let i = 0; i < n; i++) { const k = this.ao(P.getX(i), P.getY(i), P.getZ(i)); C.setXYZ(i, C.getX(i) * k, C.getY(i) * k, C.getZ(i) * k); } }
-    if (!this.b.has(bucket)) this.b.set(bucket, []);
-    this.b.get(bucket).push(g);
-    const pc = { key: this.tag || 'p' + this.pn, bucket, gi: this.b.get(bucket).length - 1, o: -1 }; this.pn++; g.computeBoundingBox(); pc.box = g.boundingBox.clone(); this.pieces.push(pc); // [build-mode]
+    const section = this.section;
+    const group = section ? bucket + ':' + section : bucket;
+    if (!this.b.has(group)) this.b.set(group, []);
+    this.b.get(group).push(g);
+    const pc = { key: this.tag || 'p' + this.pn, bucket: group, gi: this.b.get(group).length - 1, o: -1 }; this.pn++; g.computeBoundingBox(); pc.box = g.boundingBox.clone(); this.pieces.push(pc); // [build-mode]
     if (outline) {
       const o = outlineFor(new THREE.Mesh(g), 1).geometry; // smooth-normal shell (thickness set by the merged material)
       for (const k of Object.keys(o.attributes)) if (k !== 'position' && k !== 'normal' && !(bucket === 'sway' && k === 'aSway')) o.deleteAttribute(k);
       if (bucket === 'sway' && !o.attributes.aSway) o.setAttribute('aSway', g.attributes.aSway.clone());
       const k = outline === true ? 1 : outline, N = o.attributes.normal; // per-piece thickness rides in the normal length
       for (let i = 0; i < N.count; i++) { _v.fromBufferAttribute(N, i).normalize().multiplyScalar(k); N.setXYZ(i, _v.x, _v.y, _v.z); }
-      this.out.push({ g: o, sway: bucket === 'sway' }); pc.o = this.out.length - 1;
+      this.out.push({ g: o, sway: bucket === 'sway', section }); pc.o = this.out.length - 1;
     }
     return g;
   }
@@ -84,15 +93,24 @@ export class Kit {
     for (const [k, list] of this.b) { let o = 0; offs.set(k, list.map(x => { const r = [o, x.attributes.position.count]; o += r[1]; return r; }));
       const g = mergeGeometries(list, false); list.forEach(x => x.dispose());
       g.computeBoundingSphere();
-      const mesh = new THREE.Mesh(g, mats[k]); mesh.name = 'island_' + k; mesh.userData.bucket = k;
+      const [bucket, section] = k.split(':');
+      const mesh = new THREE.Mesh(g, mats[bucket]); mesh.name = 'island_' + k; mesh.userData.bucket = bucket;
+      if (section) { mesh.userData.visualSection=section; mesh.userData.noMerge=true; }
       grp.add(mesh); stats[k] = g.attributes.position.count / 3; meshes.set(k, mesh);
     }
-    const oOff = new Map(), oMesh = {}; for (const sw of [false, true]) { let o = 0; this.out.forEach((e, i) => { if (e.sway !== sw) return; const g = e.g, n = g.attributes.position.count; oOff.set(i, [sw, o, n]); o += n; }); }
-    for (const sw of [false, true]) {
-      const list = this.out.filter(o => o.sway === sw).map(o => o.g); if (!list.length) continue;
-      const g = mergeGeometries(list, false); list.forEach(x => x.dispose()); g.computeBoundingSphere();
-      const o = new THREE.Mesh(g, sw ? outlineMats.sway : outlineMats.plain); o.name = sw ? 'island_outline_sway' : 'island_outline'; o.userData.outline = true;
-      grp.add(o); oMesh[sw] = o;
+    const oOff = new Map(), oMesh = {}, outlines = new Map();
+    this.out.forEach(({ g, sway, section }, i) => {
+      const k = (sway ? 'sway' : 'plain') + (section ? ':' + section : '');
+      if (!outlines.has(k)) outlines.set(k, { list: [], n: 0, sway, section });
+      const entry=outlines.get(k), n=g.attributes.position.count;
+      oOff.set(i,[k,entry.n,n]); entry.n+=n; entry.list.push(g);
+    });
+    for (const [key,{list,sway,section}] of outlines) {
+      const g=mergeGeometries(list,false);list.forEach(x=>x.dispose());g.computeBoundingSphere();
+      const o=new THREE.Mesh(g,sway ? outlineMats.sway : outlineMats.plain);
+      o.name=(sway ? 'island_outline_sway' : 'island_outline')+(section ? ':'+section : '');o.userData.outline=true;
+      if(section){o.userData.visualSection=section;o.userData.noMerge=true;}
+      grp.add(o);oMesh[key]=o;
     }
     const items = new Map(); for (const pc of this.pieces) { const m = meshes.get(pc.bucket); if (!m) continue; const [a, n] = offs.get(pc.bucket)[pc.gi];
       let it = items.get(pc.key); if (!it) items.set(pc.key, it = { key: pc.key, ranges: [], box: pc.box.clone() }); else it.box.union(pc.box);

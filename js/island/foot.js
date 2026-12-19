@@ -16,6 +16,7 @@ import { activeDigs } from './digSpots.js';
 import { AREA_TERRAIN, registerAreas, createAreas, FORT_WALKIN, RB_ON } from './areas/index.js'; // [island-rework] the six rework areas (lazy-built, per-area culling) // [island-rework] dig spots: one shared registry (baked coords; server lists generated from it)
 import * as PV from './plazaTown.js'; // [Timothy] ?plaza=2 harbor town blockout (off by default)
 import { fortRidgeRock } from './areas/fort.js';
+import { fishMarketStreamEnabled, createFishMarketStream } from './plazaShops.js';
 import { paveCover, PAVE_TOWN_BB } from './paveCover.js'; // [ground-lowres] cut terrain under every street / floor so LOW 8 m LOD cannot poke through
 import * as BT from './battery.js'; // [Timothy] headland battery: ramp, gun deck, playable guns
 import * as BA from './battleAreas.js'; // [Timothy] battle areas: MUSKET RANGE + SWORD PIT (pads, paths, art)
@@ -1179,7 +1180,7 @@ export function buildStreet(A, low, F) {
 // Reuses the Blender town kit (pier stem / T-head modules, crates, barrels, lamps, torches, bollards) + the street builders;
 // the round Dock Town island (art.js buildIsland) is not built at all in this mode.
 export const SHOP_SPOTS = {};                                     // Timothy's interact spots, world coords (filled by buildStreet)
-export function buildCoast(A, low, F, decorHulls = true) { // [Emerly] decorHulls = false: the game's live berths stay empty for docking
+export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = false) { // [Emerly] decorHulls = false: the game's live berths stay empty for docking
   KPG = 'coast';
   const k = new Kit(); k.ao = (x, y, z) => 0.6 + 0.4 * sm(0, 2.6, y - H(x, z));
   const T = (lx, lz) => CO.t2w(lx, lz), Y0 = CO.QUAY.y, PY = CO.BOARDWALK.y, yaw0 = CO.t2wYaw(0);
@@ -1307,7 +1308,7 @@ export function buildCoast(A, low, F, decorHulls = true) { // [Emerly] decorHull
     if (A.ppflag && !tb.wall) atlasQuad(k, 4.2, 3.0, A.ppflag, M(0, 3.75, -0.13, Math.PI));                                  // back: the PUMPFUN PIRATES flag
   }, tb.y ?? Y0);
   for (const tb of PLAZA_TOKENS_ON) if (!tb.wall) { const [x, z] = T(tb.lx, tb.lz); addBox(x, z, 4.6, 0.5, yaw0); }
-  if (PV2) PLAZA_V2_SIGNS = PV.buildPlazaV2({ addDeck, k, W, box, cyl, M, at, colonial, barrel, crate, sacks, torchPost, stall, addBox, addCirc, T, H, F, A, low, Y0, yaw0, deckY: PY + 0.15,
+  if (PV2) PLAZA_V2_SIGNS = PV.buildPlazaV2({ addDeck, fishMarketStream, k, W, box, cyl, M, at, colonial, barrel, crate, sacks, torchPost, stall, addBox, addCirc, T, H, F, A, low, Y0, yaw0, deckY: PY + 0.15,
     C: { WOOD, WOOD_D, WOOD_L, IRON, STONE, STONE_D, ROOF: ROOFS[1], ROOFS, SHUTTER, BARK: 0xa96a38, GOLD, CREAM } });   // [Timothy] harbor town blockout
   if (!PV2) for (let i = 0; i < 10; i++) { const [x, z] = T(-50 + i * 11 + hash(i, 9) * 4, -6 - hash(i, 7) * 6); (i % 2 ? crate : barrel)(k, M(x, Y0, z, i), 1.2); addCirc(x, z, 0.8); }
   if (!(PV2 && PV.FISH_HALL)) { // [v247] the harbor tower (#11) made room for the FISH MARKET on the plaza-v2 row
@@ -1724,7 +1725,9 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   // (up to 7.7 m by the bridge head). Every TERRAIN.set now re-lays them on the edited ground (geometry only; the ground itself is untouched)
   { let tm = 0; KERB_HOOK = () => { clearTimeout(tm); tm = setTimeout(() => { for (const g of kerbG.splice(0)) { root.remove(g); g.traverse(o => o.geometry?.dispose?.()); }
     for (const g of buildKerbs(MATS, OUT, low)) { root.add(g); kerbG.push(g); } }, 300); }; }
-  const coast = COASTM ? buildCoast(atlas.R, low, F, decorHulls).build(MATS, OUT) : null; if (coast) { coast.name = 'foot_coast'; root.add(coast); }
+  const fishStreamOn=!!renderer && PV2 && fishMarketStreamEnabled();
+  const coast = COASTM ? buildCoast(atlas.R, low, F, decorHulls, fishStreamOn).build(MATS, OUT) : null; if (coast) { coast.name = 'foot_coast'; root.add(coast); }
+  const fishStream=coast && fishStreamOn ? createFishMarketStream(coast,low,PV.FISH_MARKET.lx,PV.FISH_MARKET.lz,PV.STREET_Y) : null;
   const battery = coast ? BT.createGuns(root, MATS, OUT, low) : null; // [Timothy] the headland battery's 6 playable guns (4 draw calls)
   if (coast && PLAZA_V2_SIGNS) { const sg = PV.buildPlazaSigns(PLAZA_V2_SIGNS); if (sg) root.add(sg); const sh = PV.buildBerthPreview(); if (sh) root.add(sh); } // [Timothy] v2 sign labels (1 draw call)
   if (coast && PLAZA_V2_SIGNS && PV.buildVillagePools) { const vp = PV.buildVillagePools(); if (vp) root.add(vp); } if (coast && PV.buildVillageArt) { const va = PV.buildVillageArt(MATS, OUT, { low, sync: typeof location !== "undefined" && /[?&]villagesync=1/.test(location.search) }); if (va) { root.add(va.group); va.done.then(g => { globalThis.__villageArt = g.userData.build; }); } }   // [village-opt] village art + near-only interiors, built in time slices after the coast // [post-village v3] painted light pools
@@ -1863,6 +1866,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   let foliageTerrainRev = TERRAIN.rev;
   function update(cam, t, opts = {}) {
     const all = !!opts.all;
+    if (!all && fishStream && opts.viewCamera) fishStream(cam,opts.viewCamera);
     // Ground edits can arrive after construction, or while the camera stands still.
     if (foliageTerrainRev !== TERRAIN.rev) {
       foliageTerrainRev = TERRAIN.rev;

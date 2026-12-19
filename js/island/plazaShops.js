@@ -18,9 +18,91 @@ import { loadCasinoReady, buildCasino } from './casino.js';   // [Timothy] THE G
 import { initLib, libMaterial, LIB_ON, LIB_ID } from './libTex.js';      // [Timothy] the shared material library (TEXCOORD_0 = layer code, no UV maps)
 
 import { gfxFlags } from '../phoneMode.js';
+import { t2w, t2wYaw } from './coast.js';
 
 const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
 export const SHOPS_GLB_ON = !(Q && Q.get('shopsglb') === '0');
+// Optional landmark art. These revisioned files are deliberately not in SW precache or
+// plazaShopsReady(). A missing, old or corrupt model must never hold up playing Harbor.
+const FISH_MODELS = {
+  near: { name: 'fish_market_front_v1.glb', tris: 18880 },
+  far: { name: 'fish_market_front_v1_low.glb', tris: 2008 },
+};
+const fishRequests = new Map();
+export function fishMarketStreamEnabled() {
+  return Q?.get('fishmarketglb') !== '0' && !globalThis.navigator?.connection?.saveData;
+}
+function fishModel(tier) {
+  if (!fishRequests.has(tier)) {
+    const {name,tris}=FISH_MODELS[tier];
+    const url=new URL('../../assets/island/'+name,import.meta.url);
+    fishRequests.set(tier,(async()=>{
+      const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),12000);
+      let gl;
+      try {
+        const response=await fetch(url,{signal:controller.signal,priority:'low'});
+        if(!response.ok)throw Error('optional asset unavailable');
+        const bytes=await response.arrayBuffer();
+        if(bytes.byteLength>2_000_000 || bytes.byteLength<20 || new DataView(bytes).getUint32(0,true)!==0x46546c67)
+          throw Error('invalid Fish Market GLB');
+        gl=await new GLTFLoader().parseAsync(bytes,url.href);
+      } finally {clearTimeout(timeout);}
+      const meshes=[];
+      gl.scene.traverse(o=>{if(o.isMesh)meshes.push(o);});
+      const [m]=meshes, g=m?.geometry, extras=m?.userData;
+      if(meshes.length!==1||(g?.index?.count??g?.attributes.position.count)!==tris*3 ||
+          !g.getAttribute('uv') || !g.getAttribute('color') ||
+          String(extras.aperture_m)!=='-2.2,2.2,0,3.6' ||
+          String(extras.sign_anchor_m)!=='0,6.35,6.24') {
+        for(const o of meshes){o.geometry.dispose(); o.material.dispose();}
+        throw Error('unexpected Fish Market geometry');
+      }
+      m.material.dispose(); // one real runtime material shared by the selected LODs
+      return gl.scene;
+    })().catch(()=>null)); // cache failure for this page, too; default art keeps working
+  }
+  return fishRequests.get(tier);
+}
+const fishIdle=fn=>typeof requestIdleCallback==='function' ? requestIdleCallback(fn,{timeout:2400}) : setTimeout(fn,800);
+export function createFishMarketStream(coast,low,lx,lz,y) {
+  const fallback=coast.children.filter(o=>o.userData.visualSection==='fishMarket');
+  if(!fallback.length)return null;
+  const [x,z]=t2w(lx,lz);
+  const bounds=new THREE.Box3(new THREE.Vector3(-18,-1,-8),new THREE.Vector3(18,14,10));
+  const project=new THREE.Matrix4(), worldBounds=new THREE.Box3(), frustum=new THREE.Frustum();
+  const model=new THREE.LOD(); model.name='fish_market_streamed_exterior';model.position.set(x,y,z);model.rotation.y=t2wYaw(0);model.updateMatrix();
+  model.matrixAutoUpdate=false;model.visible=false;coast.add(model);
+  const tracked=new Set(fallback);
+  const oldEdits=[...coast.userData.kitItems.values()].filter(it=>it.ranges.some(([mesh])=>tracked.has(mesh)));
+  let status='fallback', active=false, nextCheck=0;
+  function activate(on) {active=on;model.visible=on;for(const mesh of fallback)mesh.visible=!on;}
+  async function load() {
+    const [near,far]=await Promise.all([low?null:fishModel('near'),fishModel('far')]);
+    if(!far||(!low&&!near)){status='failed';return;}
+    const mat=libMaterial(new THREE.MeshToonMaterial({vertexColors:true,gradientMap:softRamp()}),low);
+    const place=(source,at)=>{
+      const group=source.clone(true);
+      group.traverse(o=>{if(o.isMesh){o.material=mat;o.castShadow=false;o.receiveShadow=!low;o.userData.noMerge=true;}});
+      model.addLevel(group,at);
+    };
+    if(near)place(near,0);
+    place(far,low?0:64);status='ready';
+  }
+  return (cam,camera)=>{
+    if(status==='fallback' && (cam.x-x)**2+(cam.z-z)**2<210**2){status='queued';fishIdle(load);}
+    if(status!=='ready')return;
+    const edited=globalThis.document?.documentElement.classList.contains('pfp-tedit') || oldEdits.some(it=>it.cur);
+    if(edited) {if(active)activate(false);return;}
+    if(active || performance.now()<nextCheck)return;
+    nextCheck=performance.now()+160;
+    // Swap once the complete envelope is out of the actual camera frustum. Keep the
+    // old façade indefinitely if the player stands watching it, even on a warm cache.
+    camera.updateWorldMatrix(true,false);model.updateWorldMatrix(true,false);
+    worldBounds.copy(bounds).applyMatrix4(model.matrixWorld);
+    frustum.setFromProjectionMatrix(project.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    if(!frustum.intersectsBox(worldBounds))activate(true);
+  };
+}
 export let SHOPS_KIT = null;                 // { low, shops: { id: { lods: [Group...], colliders: [[kind, x, z, r | w, d]] } } }
 export const SHIP_STORE_PLACES = []; // combined store's two V7 shopkeepers, placed by plazaTown
 export const SHOP_PLACES = [];               // [{ id, m: Matrix4 }] filled by plazaTown.buildPlazaV2 (foot-world frame)

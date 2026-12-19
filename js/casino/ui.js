@@ -17,6 +17,7 @@ export function parseStakeAmount(value, balance) {
   return Number.isSafeInteger(amount) && amount >= MIN_BET && amount <= Math.min(MAX_BET, Math.floor(balance)) ? amount : null;
 }
 export const CASINO_QA = typeof location !== 'undefined' && new URLSearchParams(location.search || '').get('casinoqa') === '1';
+const BLACKJACK_TIMER_MS = 25_000;
 const TITLES = { blackjack: 'PIRATE BLACKJACK', roulette: 'BUCCANEER ROULETTE', dice: "DEAD MAN'S DICE", slots: 'TREASURE SLOTS' };
 const RULES = { blackjack: 'Blackjack pays 3 to 2 · dealer stands on 17 · double on your first two cards',
   roulette: 'Red / Black · Odd / Even · 1-18 / 19-36 pay 2× · a dozen pays 3× · a single number pays 36×',
@@ -91,6 +92,13 @@ const CSS = `
 .cas-foot{margin-top:10px;text-align:center;font-size:12px;letter-spacing:.06em;color:#d9c08a;opacity:.9}
 .cas-err{color:#ffb3a8;font-size:14px;text-align:center;min-height:18px;margin-top:4px}
 /* blackjack */
+.cas-bj-timer{flex:0 0 100%;display:flex;justify-content:center;align-items:center;gap:8px;margin:2px 0;color:#fff2d2;font:600 13px/1.35 system-ui,sans-serif;text-align:left}
+.cas-bj-timer[hidden]{display:none}
+.cas-bj-clock{display:inline-block;min-width:3ch;font-variant-numeric:tabular-nums;color:#ffde9a}
+.cas-bj-restart{flex:none;min-height:44px;padding:4px 10px;background:#291a13;color:#fff2d2;border:1px solid #d6a759;border-radius:9px;font:600 12px system-ui,sans-serif;cursor:pointer}
+.cas-bj-restart:focus-visible{outline:2px solid #ffde9a;outline-offset:2px}
+.cas-ov.t3d .cas-bj-timer{width:fit-content;max-width:100%;margin:2px auto;padding:0 6px 0 10px;background:#25170eea;border-radius:10px;flex-basis:auto}
+
 .cas-hand{display:flex;flex-direction:column;align-items:center;gap:6px;margin:4px 0}
 .cas-hand h4{margin:0;font:700 12px/1 Georgia,serif;letter-spacing:.24em;color:#d6f0d0;opacity:.85}
 .cas-tot{display:inline-block;min-width:34px;padding:3px 9px;border-radius:999px;background:#0e3a1e;border:1px solid #ffc93c;color:#ffe08a;font:900 14px/1 Georgia,serif;margin-left:6px}
@@ -323,7 +331,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   function chipsBack(T) { try { const st = T?.chips?.stacks?.at(-1); if (st) T.chips.sweep(st, [0, 1.6]); } catch {} }
   function paintGold(flash = 0) { const g = shownGold(); q('gold').textContent = fmtGold(g); const p = q('pill'); p.classList.remove('up', 'dn'); if (flash) { void p.offsetWidth; p.classList.add(flash > 0 ? 'up' : 'dn'); } S.lastGold = g;
     const m = q('mode'); const live = client.mode === 'live'; m.textContent = live ? 'LIVE TABLE' : qa ? 'PRACTICE TABLE · QA PURSE' : 'PRACTICE TABLE · NO BOOTY MOVES'; m.classList.toggle('prac', !live); }
-  function err(t) { q('err').textContent = t || ''; }
+  function err(t) { q('err').textContent = t || ''; paintBlackjackTimer(); }
   function result(text, kind) { const r = q('res', q('felt')); if (!r) return; r.className = 'cas-res ' + (kind || ''); r.textContent = text; }
   function hist(delta, stake) { receipt(delta, stake); S.hist.unshift(delta); S.hist.length = Math.min(S.hist.length, 10);
     q('hist').innerHTML = S.hist.map(d => `<span class="${d > 0 ? 'w' : d < 0 ? 'l' : ''}">${d > 0 ? '+' : ''}${fmtG(d)}</span>`).join(''); }
@@ -400,18 +408,55 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   // ---- PIRATE BLACKJACK ----
   function cardHtml(c0, i) { const c = readCard(c0); if (!c) return `<div class="cas-card back" role="img" aria-label="Face-down card" style="animation-delay:${i * 0.12}s"><em>☠</em></div>`;
     const red = c.s === 'H' || c.s === 'D'; return `<div class="cas-card${red ? ' red' : ''}" role="img" aria-label="${c.r} ${ {S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs'}[c.s]}" style="animation-delay:${i * 0.12}s"><b>${c.r}<i>${SUIT_GLYPH[c.s]}</i></b><em>${SUIT_GLYPH[c.s]}</em><b class="cas-card-bottom" aria-hidden="true">${c.r}<i>${SUIT_GLYPH[c.s]}</i></b></div>`; }
+  // A local, optional reminder, not a dealer deadline. No action or stake can
+  // be changed here, including on expiry or restart.
+  let bjDeadline = null, bjWake = 0;
+  function stopBlackjackTimer() {
+    clearTimeout(bjWake);
+    bjWake = 0;
+    bjDeadline = null;
+  }
+  function paintBlackjackTimer() {
+    clearTimeout(bjWake);
+    bjWake = 0;
+    const row = q('bj-timer');
+    if (!row) return;
+    const usable = S.open && S.game === 'blackjack' && !S.busy && !S.bj && !ov.classList.contains('wait3d');
+    if (!usable) stopBlackjackTimer();
+    row.hidden = !usable || gold() < MIN_BET || !!q('err').textContent;
+    if (row.hidden) return;
+    const now = performance.now();
+    bjDeadline ??= now + BLACKJACK_TIMER_MS;
+    const remaining = Math.max(0, bjDeadline - now);
+    const seconds = Math.ceil(remaining / 1000);
+    const expired = seconds === 0;
+    q('bj-time', row).textContent = '0:' + String(seconds).padStart(2, '0');
+    q('bj-running', row).hidden = expired;
+    const status = q('bj-time-status', row);
+    const message = expired ? 'Time’s up. No bet placed. You can still deal.' : '';
+    if (status.textContent !== message) status.textContent = message;
+    if (!expired) bjWake = setTimeout(paintBlackjackTimer, remaining - (seconds - 1) * 1000 + 20);
+  }
+
   function bjView(st) {
     const f = q('felt'), P = st ? st.player : [], D = st ? st.dealer : [], live = !!(st && !st.finished);
     f.innerHTML = `<div class="cas-gname">PIRATE BLACKJACK</div>
       <div class="cas-hand"><h4>THE DEALER ${D.length ? `<span class="cas-tot">${live ? handTotal(D.filter(Boolean)) + '+' : handTotal(D)}</span>` : ''}</h4><div class="cas-cards">${D.map(cardHtml).join('') || '<div class="cas-card back" style="opacity:.25"><em>☠</em></div>'}</div></div>
       <div class="cas-hand"><div class="cas-cards">${P.map(cardHtml).join('') || '<div class="cas-card back" style="opacity:.25"><em>⚓</em></div>'}</div><h4>YOUR HAND ${P.length ? `<span class="cas-tot">${handTotal(P)}</span>` : ''}</h4></div>
       <div class="cas-acts"><button class="cas-btn primary" data-a="deal">DEAL</button><button class="cas-btn" data-a="hit">HIT</button><button class="cas-btn" data-a="stand">STAND</button><button class="cas-btn red" data-a="double">DOUBLE</button></div>
+      <div class="cas-bj-timer" data-k="bj-timer" hidden>
+        <span data-k="bj-running">Local bet timer <span class="cas-bj-clock" data-k="bj-time" role="timer" aria-label="Time remaining"></span></span>
+        <span data-k="bj-time-status" role="status"></span>
+        <button type="button" class="cas-bj-restart" data-k="bj-restart">Restart timer</button>
+      </div>
       <div class="cas-res" role="status" aria-live="polite" data-k="res"></div>`;
     const btn = (a) => f.querySelector(`[data-a="${a}"]`);
     btn('deal').hidden = live; btn('deal').disabled = live || S.busy || gold() < MIN_BET; btn('hit').disabled = btn('stand').disabled = !live || S.busy; btn('double').disabled = !live || S.busy || !st.canDouble || (st.bet || S.bet.blackjack) > gold();
     for (const a of ['hit', 'stand', 'double']) btn(a).hidden = !live;
     for (const a of ['deal', 'hit', 'stand', 'double']) btn(a).onclick = () => bjAct(a);
+    q('bj-restart', f).onclick = () => { stopBlackjackTimer(); paintBlackjackTimer(); };
     bets(live || S.busy);
+    paintBlackjackTimer();
   }
   async function bjAct(a) {
     if (S.busy || (a !== 'deal' && !S.bj) || (a === 'deal' && S.bj)) return; if (a === 'deal' && !betOk()) return; S.busy = true; err(''); bjView(S.bj); result(a === 'deal' ? 'DEALING…' : a === 'stand' ? 'DEALER REVEAL…' : 'DRAWING…');
@@ -536,7 +581,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   let previousFocus = null;
   function show(game) {
     if (S.busy) return;
-    if (!VIEWS[game]) game = 'blackjack'; clearEffects(); S.game = game;
+    if (!VIEWS[game]) game = 'blackjack'; clearEffects(); if (S.game !== game) stopBlackjackTimer(); S.game = game;
     q('bet-value')?.removeAttribute('aria-invalid');
     ov.dataset.game = game; q('emblem').innerHTML = GAME_ICON[game]; q('table-no').textContent = 'BOOTY ONLY';
     q('title').textContent = TITLES[game];
@@ -547,7 +592,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   const tablesReady = () => Promise.race([Promise.resolve().then(() => globalThis.__ensureCasinoTablesAsync?.()).catch(() => false), new Promise(r => setTimeout(r, 8000))]);
   function open(game = 'blackjack') {
     if (game === 'liveroulette') {   // [Emerly] LIVE ROULETTE: the 3D table at the hall (tableView) or the pop-up; Esc / the HUD X close it
-      if (S.live) return; S.open = true; S.game = 'liveroulette'; previousFocus = document.activeElement; try { document.exitPointerLock?.(); } catch {}
+      if (S.live) return; stopBlackjackTimer(); S.open = true; S.game = 'liveroulette'; previousFocus = document.activeElement; try { document.exitPointerLock?.(); } catch {}
       const tv = tableView ? { ...tableView, tableId: lastCasinoStation() } : null;   // [Emerly casino3d] the roulette table E was pressed at (all share the round)
       tablesReady().then(() => import('./liveTable.js')).then(m => { if (!S.open) return; S.live = m.openLiveTable({ pvp: typeof pvp() === 'object' && pvp() ? pvp : null, getGold: () => client.gold(), setGold, sfx: (k) => { try { sfx?.(k); } catch {} }, name: () => { try { return pvp()?.name || ''; } catch { return ''; } },
         tableView: tv, onClose: () => { S.live = null; if (S.open && S.game === 'liveroulette') close(); }, openClassic: () => { S.live = null; S.open = false; open('roulette'); } }); })
@@ -555,8 +600,8 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
       return; }
     if (!S.open) previousFocus = document.activeElement;
     S.open = true; ov.classList.add('on'); try { document.exitPointerLock?.(); } catch {}
-    show(game); (q('felt').querySelector('.cas-btn:not(:disabled):not([hidden])') || q('x')).focus({ preventScroll: true });
     const id3 = lastCasinoStation(); if (tableView && id3 && !S.t3d && /^casino_(blackjack|dice|slots)/.test(id3)) ov.classList.add('wait3d');   // [v668] never the flat game: wait for the 3D table
+    show(game); (q('felt').querySelector('.cas-btn:not(:disabled):not([hidden])') || q('x')).focus({ preventScroll: true });
     enter3d(game);
   }
   // [Emerly casino3d] E at a blackjack / dice / slots table: the camera goes over the REAL table, the panel docks below it and every
@@ -568,12 +613,12 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     const t0 = performance.now();
     const attempt = () => tablesReady().then(() => import('../island/table3d.js')).then(m => { if (!S.open || S.game !== game || S.t3d) return; S.t3dMod = m; const T = m.getTable3d(id);
       if (T && T.game === game) S.t3d = m.enterTable3dView({ id, tableView, insetBottom: 0.5 });
-      if (S.t3d) { ov.classList.remove('wait3d'); ov.classList.add('t3d'); return; }
+      if (S.t3d) { ov.classList.remove('wait3d'); ov.classList.add('t3d'); paintBlackjackTimer(); return; }
       console.warn('[casino] 3D table not ready yet, retrying:', id, T ? 'wrong game ' + T.game : 'not built');
       if (performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); }).catch(e => { console.warn('[casino] 3d table', e); if (S.open && performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); });
     attempt();
   }
-  function close() { if (!S.open) return; S.open = false; if (H.on) release(); try { S.t3d?.exit(); } catch {} S.t3d = null; ov.classList.remove('t3d'); ov.classList.remove('wait3d'); const lv = S.live; S.live = null; try { lv?.close(); } catch {} clearEffects(); ov.classList.remove('on'); previousFocus?.focus?.({ preventScroll: true }); onClose?.(); }
+  function close() { if (!S.open) return; S.open = false; stopBlackjackTimer(); paintBlackjackTimer(); if (H.on) release(); try { S.t3d?.exit(); } catch {} S.t3d = null; ov.classList.remove('t3d'); ov.classList.remove('wait3d'); const lv = S.live; S.live = null; try { lv?.close(); } catch {} clearEffects(); ov.classList.remove('on'); previousFocus?.focus?.({ preventScroll: true }); onClose?.(); }
   function onKey(e) { if (!S.open) return false; const k = e.code || e.key;
     if (e.type === 'keydown') {
       if (e.target === q('bet-value') && k !== 'Tab' && k !== 'Escape') {
