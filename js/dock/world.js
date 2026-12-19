@@ -30,6 +30,27 @@ function nanSafe(m) {
       .replace('vON = normal;', 'vON = nfix;'); };
   m.customProgramCacheKey = () => key.call(m) + '_dk';
 }
+
+// Entering/exiting the real cave is possible through the portal. Stop the
+// third-person boom at solid limestone instead of letting the new outer
+// shell hide a player inside. In the mouth, keep outside boom poses that
+// genuinely look straight through the opening.
+function skullCameraFraction(ax, ay, az, bx, by, bz) {
+  if (Math.abs(ax)>6.5 || ay<0 || ay>7 || az < -12.5 || az > 6.02) return 1;
+  if (az>5.4 && (Math.abs(ax)>3 || ay>3.35)) return 1;
+  const dx=bx-ax, dy=by-ay, dz=bz-az;
+  let t=1;
+  if (dx!==0 && Math.abs(bx)>6.13) t=Math.min(t,(Math.sign(bx)*6.13-ax)/dx);
+  if (dy>0 && by>6.65) t=Math.min(t,(6.65-ay)/dy);
+  if (dy<0 && by<.37) t=Math.min(t,(.37-ay)/dy);
+  if (dz<0 && bz< -12.13) t=Math.min(t,(-12.13-az)/dz);
+  if (dz>0 && bz>5.04) {
+    const a=Math.min(1,Math.max(0,(5.04-az)/dz)), b=Math.min(1,Math.max(0,(6.08-az)/dz));
+    const clear=k=>Math.abs(ax+dx*k)<2.64 && ay+dy*k>.37 && ay+dy*k<3.03;
+    if (!clear(a) || !clear(b)) t=Math.min(t,a);
+  }
+  return Math.max(0,t);
+}
 export async function buildWorld({ layout, scene, quality, ocean, renderer, uTime }) {
   const LOW = quality === 'low', FM = layout.FM;
   const t0 = performance.now();
@@ -164,6 +185,12 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   function camClamp(out, hx, hy, hz) {
     lighthouse?.camera(out, hx, hy, hz);
     const [fx, fz] = toF(hx, hz);
+    const skull = FM.SKULL;
+    if (skull && Math.abs(fx-skull.x)<=6.5 && Math.abs(fz-skull.z)<=12.5 && hy>=skull.y && hy<=skull.y+7) {
+      const [tx, tz] = toF(out.x, out.z);
+      const f = skullCameraFraction(skull.x-fx, hy-skull.y, skull.z-fz, skull.x-tx, out.y-skull.y, skull.z-tz);
+      if (f < 1) out.set(hx+(out.x-hx)*f, hy+(out.y-hy)*f, hz+(out.z-hz)*f);
+    }
     if (fx > -415 && fx < -395 && fz > -52 && fz < -33 && hy > 37 && hy < 46.5) {
       const [tx, tz] = toF(out.x, out.z), f = fortCameraFraction(fx, hy, fz, tx, out.y, tz);
       if (f < 1) out.set(hx + (out.x-hx)*f, hy + (out.y-hy)*f, hz + (out.z-hz)*f);

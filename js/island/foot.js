@@ -1,5 +1,5 @@
 import { coastalShrub, shoreWildflowers, coastCanopy, shadeTreeLod, bakeTreeTiles, collectTreeTiles, TREE_TILE, COVER_TREE_RADIUS } from './coastalBotany.js';
-import { skullRelief, caveStone } from './skullCaveArt.js';
+import * as CAVE_ART from './skullCaveArt.js';
 import { COAST_TONES, HARBOR_SURFACE_ON, harborSurfaceBlend } from './harborTerrainLook.js';
 // [Raul] PUMPFUN PIRATES on-foot island (PHASE 1 BLOCKOUT, layout review only). Loaded with island.html?foot=1 (dynamic
 // import: the harbor / ship view never downloads or renders it). Two scales: from the ships you see the compact dock-town
@@ -644,13 +644,24 @@ export function chunkGeo(ci, cj, step) {
   };
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const [i, j] = at(a, b); appendVertex(i, j); }
   const refineGrotto = fine === 2 && j0 <= GROTTO_REAR_J && j1 >= GROTTO_REAR_J && i0 <= GROTTO_MAX_I && i1 >= GROTTO_MIN_I;
-  const lipHere = FALLS_LIP_ON && X0+i0*G < FALLS_LIP.x1 && X0+i1*G > FALLS_LIP.x0
-    && Z0+j0*G < FALLS_LIP.z1 && Z0+j1*G > FALLS_LIP.z0;
-  const lipN = !lipHere ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  // Keep the actual drawn ground close to the unchanged Skull Cave walking
+  // surface, including the switching saddle at Yellow Trail. Local only.
+  const skullLip = { x0:76, x1:132, z0:140, z1:192 };
+  const overlaps = r => X0+i0*G < r.x1 && X0+i1*G > r.x0 && Z0+j0*G < r.z1 && Z0+j1*G > r.z0;
+  const lips = [];
+  if (FALLS_LIP_ON && overlaps(FALLS_LIP)) lips.push(FALLS_LIP);
+  const skullTrace = overlaps(skullLip) ? AREA_TERRAIN.paths.find(p=>p.id === 'skull_public_approach').pts : null;
+  const lipN = !lips.length && !skullTrace ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
   const inLip = (a, b) => {
     if (!lipN || a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return false;
     const x = X0 + (i0 + a * fine) * G, z = Z0 + (j0 + b * fine) * G;
-    return x >= FALLS_LIP.x0 && x < FALLS_LIP.x1 && z >= FALLS_LIP.z0 && z < FALLS_LIP.z1;
+    if (lips.some(r => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1)) return true;
+    if (!skullTrace || x < skullLip.x0 || x >= skullLip.x1 || z < skullLip.z0 || z >= skullLip.z1) return false;
+    const half = fine*G/2, margin = Math.SQRT2*half + 6;
+    for (let i=1; i<skullTrace.length; i++) {
+      if (segD(x+half,z+half,...skullTrace[i-1],...skullTrace[i])[0] < margin) return true;
+    }
+    return false;
   };
   const lipSide = lipN + 1, lipVerts = lipN ? new Uint32Array(lipSide * lipSide) : null;
   for (let b = 0; b < nz - 1; b++) for (let a = 0; a < nx - 1; a++) {
@@ -1072,6 +1083,7 @@ export function obstaclesNear(x, z, r = 140) { const ids = obstacleIds(), out = 
   return out; }
 
 // ---------- buildings + props (look.js material ids: 2 wood, 3 rock, 4 roof, 5 bark, 6 leaf, 7 plaster, 8 dirt, 10 cobble, 11 stone, 12 rope/cloth) ----------
+const { skullRelief, caveStone, caveEnvelope, cavePigment, caveFloorPigment } = CAVE_ART;
 const STONE = 0xb9b2a6, STONE_D = 0x8a837a, WOOD = 0xa86a3a, WOOD_D = 0x6b4527, WOOD_L = 0xd9a36b, IRON = 0x2b2f36, GOLD = 0xffc93c, RED = 0xd8322f, CREAM = 0xfff1d2;
 const PLASTER = [0xfbf1dc, 0xf3d6a4, 0xeab48e, 0xc6e2e6, 0xf4c9c4, 0xdbe9bd, 0xf7e7a8], SHUTTER = [0x2a6df4, 0x1f8a5a, 0xc0392b, 0x2b8fa3, 0x8a5a2b, 0x6a4fb3], ROOFS = [0xc8552e, 0xb8472a, 0xd2693a, 0xa94428];
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (a, b, h, n = 10) => new THREE.CylinderGeometry(a, b, h, n);
@@ -1659,7 +1671,7 @@ function goldPirateStatue(root, low) {
     lod.addLevel(g, 0); lod.addLevel(new THREE.Group(), low ? 70 : 140); root.add(lod);
   }).catch(e => console.warn('[ruins] gold statue', e));
 }
-export function buildInland(A, low, F) {
+export function buildInland(A, low, F, terrainTorches = null) {
   const k = new Kit(); k.ao = (x, y, z) => 0.6 + 0.4 * sm(0, 2.6, y - H(x, z));
   // lighthouse: dressed-stone base, banded tower with stone trim rings, gallery + rail, lantern room, keeper's hut
   KPG = 'lighthouse';
@@ -1718,6 +1730,11 @@ export function buildInland(A, low, F) {
       const indexed = skullRelief(low), face = indexed.toNonIndexed(); indexed.dispose();
       const tint = new THREE.Color(), colors = face.attributes.color;
       W(k, face, (_, i) => tint.fromBufferAttribute(colors, i).getHex(), 3, null, false);
+      const caveArtReady = typeof caveEnvelope === 'function' && typeof cavePigment === 'function' && typeof caveFloorPigment === 'function';
+      if (caveArtReady) {
+      // Seven old tooth pieces are replaced by the continuous stone brow below.
+      k.pn += 7;
+      } else {
       // The jaw is still the original six-metre doorway. Broken limestone
       // teeth sit above it; the walkable path and blocker rectangles stay put.
       for (let i = -3; i <= 3; i++) {
@@ -1725,49 +1742,74 @@ export function buildInland(A, low, F) {
         W(k, jitter(box(1.04+(i&1)*.18,h,1.38), .09,i+6), i&1 ? 0x958b7d : 0xada194, 3,
           M(i*1.39+(i===1?.14:0),7.65-h*.46,5.95+(i&1)*.25, i*.058,0,i*.033),false);
       }
+      }
+      const cheek = (g, color, xform, sx) => {
+        if (!caveArtReady) return W(k,g,color,3,xform,false);
+        g.applyMatrix4(xform);
+        // Keep the outer half untouched. The legacy broad boulders used to
+        // protrude metres into the playable chamber and hide players.
+        const pos=g.attributes.position;
+        for(let i=0;i<pos.count;i++){
+          const x=sx*pos.getX(i);
+          if(x<6.96)pos.setX(i,sx*(6.56+.40*Math.exp((x-6.96)/.40)));
+        }
+        g.computeVertexNormals();
+        W(k,g,color,3,null,false);
+      };
       for (const sx of [-1,1]) {
-        W(k,jitter(new THREE.IcosahedronGeometry(5.0,1),.11,sx+4),0x918675,3,
-          M(sx*8.1,3.2,1.6,0,sx*.12,sx*.25,[.98,1.36,1.03]),false);
-        W(k,jitter(new THREE.IcosahedronGeometry(3.9,1),.08,sx+6),0x858174,3,
-          M(sx*10.4,6.9,-1.0,0,sx*.14,sx*.35,[1.19,1.43,1.14]),false);
+        cheek(jitter(new THREE.IcosahedronGeometry(5.0,1),.11,sx+4),0x918675,
+          M(sx*8.1,3.2,1.6,0,sx*.12,sx*.25,[.98,1.36,1.03]),sx);
+        cheek(jitter(new THREE.IcosahedronGeometry(3.9,1),.08,sx+6),0x858174,
+          M(sx*10.4,6.9,-1.0,0,sx*.14,sx*.35,[1.19,1.43,1.14]),sx);
       }
-      // Read as a cave, not a boxed room. Deform only the scenery faces,
-      // leave the floor, side extents, portal clearances and altar reach intact.
-      const room = (w,h,mx,my,mz,ry,seed=0) => W(k,caveStone(w,h,{low,seed}),
-        p => p.y < -1.0 ? 0x534b41 : p.y > 1.6 ? 0x6e6456 : 0x62594d,3,M(mx,my,mz,ry),false);
-      room(13,7,0,3.5,-12.5,0,9);
-      room(18,7,-6.5,3.5,-3.5,Math.PI/2,2); room(18,7,6.5,3.5,-3.5,-Math.PI/2,4);
-      { const g = caveStone(13,18,{low,seed:7}); g.rotateX(Math.PI/2); W(k,g,0x544b40,3,M(0,7,-3.5),false); }
-      for (const sx of [-1,1]) for (let i=0;i<(low?3:5);i++) {
-        const z=3.0-i*3.2+(sx<0?.55:0),h=1.08+hash(i,sx+4)*1.3;
-        W(k,jitter(new THREE.ConeGeometry(.41+hash(i,7)*.39,h,6),.12,i+8),
-          i&1?0x706558:0x7d7060,3,M(sx*(4.8+hash(i,3)*.79),6.98-h*.48,z,sx*.22,Math.PI,sx*.16),false);
-      }
-      for (const sx of [-1,1]) room(3.5,7,sx*4.75,3.5,5.4,Math.PI,sx+5);
-      room(6,1.5,0,6.25,5.4,Math.PI,11);
-      { const g = caveStone(13,18,{low,horizontal:true,seed:5}); g.rotateX(-Math.PI/2);
-        W(k,g,p=>Math.abs(p.x)<2.1?0x877664:0x716455,3,M(0,0.08,-3.5),false); }
-      for (let i = 0; i < 9; i++) { const gx = -4 + (i % 3) * 4 + hash(i, 1), gz = -10 + Math.floor(i / 3) * 3.2; k.add(jitter(new THREE.SphereGeometry(1.0 + hash(i,2)*.55,9,5),.11,i+8), i&1 ? 0xbb893d : 0xac7b36,
-          { m: M(gx, .15, gz, i*.9,0,0,[1.15,.22,.85]), outline: false, mat: 0 });
-        for(let j=0;j<(low?3:7);j++){
-          const a=j*2.4+i*.77, rr=.45+hash(j, 8)*.94;
-          W(k,cyl(.15,.15,.035,6),j&1?0xca9c4d:0xa88443,0,
-            M(gx+Math.cos(a)*rr,.25+(1.38-rr)*.12,gz+Math.sin(a)*rr,a,j*.07,j*.04),false);
-        } }
-      for (const sx of [-1, 1]) { k.at(M(sx * 4.2, 0, -11, sx * -0.4), () => { W(k, box(2.2, 1.3, 1.4), WOOD, 2, M(0, 0.65, 0)); W(k, box(2.25, 0.18, 1.45), GOLD, 0, M(0, 1.0, 0), false); W(k, box(2.2, 0.25, 1.4), WOOD_D, 2, M(0, 1.55, -0.55, 0, -1.0), false); k.add(new THREE.SphereGeometry(0.7, 10, 6, 0, 6.29, 0, Math.PI / 2), 0xffd75a, { bucket: 'glow', m: M(0, 1.2, 0, 0, 0, 0, [1.2, 0.5, 0.75]), outline: false }); }); }
-      // Crystal seams frame the treasure room, leaving the approach to the altar clear.
-      if (!low) k.detail('skull_crystals', () => {
-                  for (const side of [-1,1]) for (let j=0;j<6;j++) {
-          const x = side*(6.35+0.32*hash(j,4)), z = 3-j*2.7;
-          const height = 0.8+hash(j,2)*1.7;
-          W(k,new THREE.DodecahedronGeometry(0.83),0x39484b,3,M(x,0.3,z,j),false);
-          for (let b=-1;b<=1;b++) {
-            const size = height*(1-0.35*Math.abs(b));
-            k.add(new THREE.CylinderGeometry(0.025,0.24,size,5), b ? 0x246b79 : 0x63e7cf,
-              { m:M(x-side*0.22,size/2+0.37,z+b*0.27,0,b*0.28,side*0.22), bucket:b?'toon':'glow',outline:false,mat:0 });
+      if (caveArtReady) {
+      k.detail('skull_cave_limestone', () => {
+        for (const {g,mid} of caveEnvelope(low)) W(k,g,cavePigment,mid,null,false);
+        const floor = caveStone(13,18,{low,horizontal:true,seed:5});
+        floor.rotateX(-Math.PI/2); W(k,floor,caveFloorPigment,0,M(0,.08,-3.5),false);
+        // Quartz/calcite crystals are embedded near the wall, not cones on pedestals.
+        for (const [si,sx,z] of [[0,-1,2.3],[1,1,-.6],[2,-1,-4.8],[3,1,-6.9],[4,-1,-9.7],[5,1,-10.6]]) {
+          const x=sx*6.3;
+          W(k,jitter(new THREE.IcosahedronGeometry(.77,0),.12,si),0x555d59,0,M(x,.15,z,si,0,0,[.8,.58,1.45]),false);
+          for(let j=0;j<(low?3:6);j++){
+            const a=j*2.4+si*.7,h=.29+hash(j,si+12)*.72;
+            const q=new THREE.CylinderGeometry(.065+.016*(j%2),.12+.022*(j%2),h,5);
+            W(k,q,p=>p.y>.17?(j%2?0xadc8b6:0x9bcfc4):0x54736f,0,
+              M(x-sx*(.15+hash(j,8)*.37),.14+h*.32,z+Math.sin(a)*.55,a,Math.cos(a)*.36,sx*.44),false);
           }
         }
-                });
+        // Two stranded strongboxes and small metallic spills replace the nine
+        // bright domes. All dressing remains clear of the main altar aisle.
+        for(const sx of [-1,1]){
+          k.at(M(sx*4.2,0,-10.7,sx*-.23),()=>{
+            W(k,box(1.62,.62,.84),0x6b4b34,2,M(0,.35,0),false);
+            W(k,box(1.7,.13,.9),0x594332,2,M(0,.91,-.29,0,-.77),false);
+            for(const ex of [-.6,.6])W(k,box(.08,.63,.91),0x4f4840,0,M(ex,.35,0),false);
+            W(k,box(.16,.2,.04),0x8f7653,0,M(0,.45,.43),false);
+          });
+          for(let i=0;i<(low?11:22);i++){
+            const a=i*2.399963+sx*.8,r=.24+Math.sqrt(i+1)*.245;
+            const gx=sx*3.9+Math.cos(a)*r,gz=-9.45+Math.sin(a)*r*.63;
+            W(k,cyl(.045+.026*hash(i,4),.065,.018,low?5:7),i%5===0?0xe1bd76:i%2?0xb7985d:0xa28b66,0,
+              M(gx,.158+hash(i,19)*.015,gz,a,.045*Math.sin(a),.035*Math.cos(a)),false);
+          }
+        }
+      });
+      // Preserve the downstream Build Mode numbering of the old cave props.
+      k.pn += 3 + 1 + (low?6:10) + 3 + 1 + 9*(low?4:8) + 8;
+      } else {
+      // Mixed-cache boot: retain the prior walk-in envelope until all
+      // cave art helpers arrive together. The new dressing is cosmetic.
+      const room = (w,h,x,y,z,yaw,n) => W(k,caveStone(w,h,{low,seed:n}),0x786f63,3,M(x,y,z,yaw),false);
+      room(13,7,0,3.5,-12.5,0,9);
+      room(18,7,-6.5,3.5,-3.5,Math.PI/2,2);
+      room(18,7,6.5,3.5,-3.5,-Math.PI/2,4);
+      { const g=caveStone(13,18,{low,seed:7}); g.rotateX(Math.PI/2); W(k,g,0x544b40,3,M(0,7,-3.5),false); }
+      for(const sx of [-1,1]) room(3.5,7,sx*4.75,3.5,5.4,Math.PI,sx+5);
+      room(6,1.5,0,6.25,5.4,Math.PI,11);
+      { const g=caveStone(13,18,{low,horizontal:true,seed:5}); g.rotateX(-Math.PI/2); W(k,g,0x81766b,3,M(0,.08,-3.5),false); }
+      k.pn += (low?6:10) + 9*(low?4:8) + 8;
+      }
       // [ruins] THE IDOL ALTAR (BANKSY t1996u): a carved stone altar against the back wall, an empty idol outline + 21 shard sockets, a gold glow
       k.at(M(0, 0, -11.75), () => { W(k, box(2.6, 0.35, 1.3), 0x7d7264, 3, M(0, 0.18, 0)); W(k, box(2.2, 0.75, 1.0), 0x958a7a, 3, M(0, 0.72, 0)); W(k, box(2.5, 0.16, 1.2), 0xa99e8c, 3, M(0, 1.17, 0));
         for (const sx of [-1, 1]) { W(k, box(0.34, 1.9, 0.34), 0x8a7f70, 3, M(sx * 1.05, 1.2, -0.2)); k.add(new THREE.SphereGeometry(0.16, 8, 6), 0xffb347, { bucket: 'glow', m: M(sx * 1.05, 2.25, -0.2), outline: false }); }
@@ -1776,7 +1818,7 @@ export function buildInland(A, low, F) {
         for (let i = 0; i < 21; i++) k.add(new THREE.OctahedronGeometry(0.07, 0), i % 3 ? 0xd9a531 : 0xffcf4a, { m: M(-0.95 + (i % 7) * 0.32, 1.27, 0.12 + Math.floor(i / 7) * 0.16), outline: false, mat: 0 }); });
       if (!NP) for (let i = 0; i < 6; i++) W(k, jagCone(6 + hash(i, 7) * 4, 22 + hash(i, 8) * 16, low ? 5 : 7, i), (px, py) => (py > 0 ? 0x9a8f80 : 0x7a6f62), 3, M(-16 + i * 6.4, 10, -18 - hash(i, 9) * 8, i), false);
     });
-    for (const [lx, lz, sx] of [[-4, -6, 1], [4, -6, -1], [2.6, -11.8, 1]])   /* [ruins] back torch moved off the idol altar */ { const [x, z] = toW(lx, lz); F.push({ x, y: y + 2.4, z, cave: true }); const [px, pz] = toW(lx + sx * 0.3, lz); W(k, box(0.12, 0.6, 0.12), IRON, 0, M(px, y + 2.0, pz), false); }
+    for (const [lx, lz, sx] of [[-4, -6, 1], [4, -6, -1], [2.6, -11.8, 1]])   /* [ruins] back torch moved off the idol altar */ { const [x, z] = toW(lx, lz); F.push({ x, y: y + 2.4, z, cave: true, flameGain: .58 }); k.detail('skull_cave_braziers', () => { W(k, cyl(.21,.32,.29,7), 0x605c51, 0, M(x, y + .25, z), false); W(k, cyl(.07,.13,2.18,7), 0x453d34, 0, M(x, y + 1.22, z), false); }); W(k, cyl(.31,.14,.21,8), 0x594834, 0, M(x, y + 2.35, z), false); }
     for (const [cx, cz, w, d] of [[-11.5, -2.5, 9, 22], [11.5, -2.5, 9, 22], [0, -19, 32, 12], [-5, 6.2, 4, 2.2], [5, 6.2, 4, 2.2]]) { const [x, z] = toW(cx, cz); addBox(x, z, w, d, R); }
     const [ex, ez] = toW(0, 8); INTERACT.push({ id: 'cave', x: ex, z: ez, r: 4, label: 'TREASURE CAVE · walk in', info: true });
     { const [ax, az] = toW(0, -11.75); addBox(ax, az, 2.6, 1.3, R); const [qx, qz] = toW(0, -10.4); INTERACT.push({ id: 'skull_idol_altar', area: 'jungle_ruins', x: qx, z: qz, r: 2.2, label: 'E · IDOL ALTAR · 21 SHARDS' }); }   // [ruins] 21 Idol Shards -> Golden Idol
@@ -1827,7 +1869,11 @@ export function buildInland(A, low, F) {
   KPG = 'trail';
   // trail torches every ~45 m (flames + lights)
   for (const path of Object.values(TRAILS)) { let acc = 0; for (let i = 1; i < path.length; i++) { acc += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); if (acc > 45) { acc = 0;
-    const [x, z] = path[i], dx = path[i][0] - path[i - 1][0], dz = path[i][1] - path[i - 1][1], n = Math.hypot(dx, dz) || 1, tx = x + dz / n * 3.2, tz = z - dx / n * 3.2; if (H(tx, tz) > 1 && !(path === TRAILS.A && A_DEAD([x, z])) && !(Math.abs(tx - ROPE_BRIDGE.c[0]) < 5 && tz > -106 && tz < -61)) torchPost(k, F, tx, H(tx, tz), tz); } } } // (no torch pole down in the gorge under the bridge)
+    const [x, z] = path[i], dx = path[i][0] - path[i - 1][0], dz = path[i][1] - path[i - 1][1], n = Math.hypot(dx, dz) || 1, tx = x + dz / n * 3.2, tz = z - dx / n * 3.2; if (H(tx, tz) > 1 && !(path === TRAILS.A && A_DEAD([x, z])) && !(Math.abs(tx - ROPE_BRIDGE.c[0]) < 5 && tz > -106 && tz < -61)) {
+      const y=H(tx,tz), kitIdx=KP ? (KP.trail?.length || 0) : -1, first=k.pieces.length, flame=F.length;
+      torchPost(k,F,tx,y,tz);
+      if (path===TRAILS.B && (x>=60&&x<=145&&z>=85&&z<=158)) terrainTorches?.push({x:tx,z:tz,y,kitIdx,pieces:k.pieces.slice(first).map(p=>p.key),flame});
+    } } } } // (no torch pole down in the gorge under the bridge)
   poi('gate', 'Town gate (trailhead A + B)', GATE[0], GATE[1]);
   registerAreas({ H, poi, addCirc, addBox, addDeck, addHighBridge: (b) => HIGH_BRIDGES.push(b), AREA_DECKS, collidersOff, INTERACT, TRAILS, GATE, STREET, townToWorld }); // [island-rework] eager part of each area (POIs keep the foliage clear)
   for (const [id, ty, up, d0, d1] of [['skullpeak', 14, 2.2, 45, 120], ['gallows', 4, 1.7, 45, 120], ['falls', LAKE.y + 12 - H(-206, -186), 1.7, 60, 150]]) { const q = FOOT_POIS.find(p => p.id === id); q.view = vantage(q, q.y + ty, up, d0, d1); q.ty = q.y + ty; }
@@ -1873,7 +1919,8 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const gk = new Kit(); gk.ao = (x, y, z) => 0.7 + 0.3 * sm(0, 2.6, y - H(x, z));
     const gInfo = buildStreetGravel(gk); streetGravel = gk.build(MATS, OUT); streetGravel.name = 'foot_street_gravel'; root.add(streetGravel);
     if (typeof console !== 'undefined') console.info('[v337] street gravel', gInfo); }
-  const inland = buildInland(atlas.R, low, F).build(MATS, OUT); inland.name = 'foot_pois'; root.add(inland);
+  const terrainTorches=[];
+  const inland = buildInland(atlas.R, low, F, terrainTorches).build(MATS, OUT); inland.name = 'foot_pois'; root.add(inland);
   goldPirateStatue(root, low);   // [ruins t2003u] the Golden Idol on the Skull Cave altar is a gold V7 pirate
   const kerbG = buildKerbs(MATS, OUT, low); for (const g of kerbG) root.add(g); // [bridge-path-fix] the paved trails' kerbs (after the POIs: their colliders + area decks are in)
   // [stairs2] the saved terrain edits (BANKSY's, pvp_terrain) load after this: kerbs laid on the unedited ground floated / sank where he levelled
@@ -2045,6 +2092,50 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   }
   // flames + flickering point lights (High: the nearest few torches get a real light)
   const flames = buildFlames(F, uTime); root.add(flames);
+  // Keep these cliff-side markers on their actual visible terrain triangles.
+  // Bind both toolkit LODs, or the baked procedural body/outline vertex ranges.
+  const trailMesh=groups.find(g=>g.name==='foot_townkit_trail');
+  const torchProbe=new THREE.Mesh();
+  const torchRay=new THREE.Raycaster(), torchOrigin=new THREE.Vector3(), torchDown=new THREE.Vector3(0,-1,0), dirtyTorches=new Set();
+  for(const q of terrainTorches){
+    q.chunk=chunks.find(c=>c.ci===Math.floor((q.x-X0)/(G*CH))&&c.cj===Math.floor((q.z-Z0)/(G*CH)));
+    q.ranges=[];q.items=[];
+    if(q.kitIdx>=0){
+      for(const [mesh,model] of [[trailMesh,kit?.geos?.torch],[trailMesh?.userData.far,kit?.geos1?.torch]]){
+        const n=model?.attributes.position.count;
+        if(mesh&&n)q.ranges.push([mesh,q.kitIdx*n,n]);
+      }
+    }else for(const key of q.pieces){
+      const item=inland.userData.kitItems.get(key);
+      if(item){q.items.push(item);q.ranges.push(...item.ranges);}
+    }
+  }
+  function seatTrailTorches(){
+    const ap=flames.geometry.attributes.aP;
+    for(const q of terrainTorches){
+      if(!q.chunk?.mesh.visible||!q.ranges.length)continue;
+      const mesh=q.chunk.mesh;
+      if(q.terrainGeo===mesh.geometry)continue;
+      q.terrainGeo=mesh.geometry;
+      torchProbe.geometry=mesh.geometry;
+      torchRay.set(torchOrigin.set(q.x,1000,q.z),torchDown);
+      const hit=torchRay.intersectObject(torchProbe,false)[0];
+      if(!hit)continue;
+      const next=hit.point.y-.08,dy=next-q.y;
+      if(Math.abs(dy)<1e-5)continue;
+      q.y=next;
+      for(const [body,start,n] of q.ranges){
+        const p=body.geometry.attributes.position;
+        for(let i=start;i<start+n;i++)p.setY(i,p.getY(i)+dy);
+        dirtyTorches.add(body.geometry);
+      }
+      for(const item of q.items){item.box.min.y+=dy;item.box.max.y+=dy;}
+      const flame=F[q.flame];flame.y=next+2.75;
+      ap.setY(q.flame,flame.y+.1);ap.needsUpdate=true;
+    }
+    for(const geo of dirtyTorches){geo.attributes.position.needsUpdate=true;geo.computeBoundingSphere();if(geo.boundingBox)geo.computeBoundingBox();}
+    dirtyTorches.clear();
+  }
   // [v108] lighthouses (shared kit): one merged body + lens / glass / beam / flare each; High: the island one adds ONE point light
   const realLights = !low && new URLSearchParams(location.search).get('islandlights') === '1';
   const lhs = LIGHTHOUSES.map((L, i) => { const g = buildLighthouse({ ...L.opts, low, light: L.opts.light && realLights }); g.position.set(L.x, L.y, L.z); g.userData.phase = i * 2.1; g.name = 'lighthouse_' + L.id; root.add(g); return g; });
@@ -2098,6 +2189,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     for (const b of BUCKETS) b.m.visible = b.m.count > 0; if (imFlow) imFlow.visible = imFlow.count > 0; // an empty InstancedMesh still costs a call (+1 per shadow pass)
     for (const g of groups) { const bs = g.geometry.boundingSphere, d = Math.hypot(bs.center.x - cam.x, bs.center.z - cam.z) - bs.radius, on = all || d < GROUP_R, far = g.userData.far;
       if (far) { const useFar = all || d > 170; g.visible = on && !useFar; far.visible = on && useFar; } else g.visible = on; }
+    seatTrailTorches();
     if (lights.length) { const near = F.map(f => [(f.x - cam.x) ** 2 + (f.z - cam.z) ** 2, f]).sort((a, b) => a[0] - b[0]);
       lights.forEach((l, i) => { const f = near[i] && near[i][1]; if (!f || near[i][0] > 90 * 90) { l.intensity = 0; return; } l.position.set(f.x, f.y + 0.6, f.z); l.intensity = (f.fire ? 30 : 18) * (f.flameGain ?? 1) * (0.85 + 0.15 * Math.sin(t * 13 + i * 1.7) + 0.08 * Math.sin(t * 23 + i)); }); }
     for (const g of lhs) tickLighthouse(g, t, opts.camW || cam, opts.storm || 0);

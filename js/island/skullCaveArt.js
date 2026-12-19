@@ -57,6 +57,24 @@ export function skullRelief(low) {
     shade(x,y,.77,.48);
     const k=(i+1)%border.length; ix.push(a,base+i,base+k,a,base+k,border[k]);
   });
+
+  // Close the skull's rear. The existing edge remains world-fixed and every
+  // dome strip shares its border with the front wrap, including at Low.
+  const steps=low?4:7, cy=19.45, cz=-7.2;
+  const count=border.length;
+  for(let ring=1;ring<steps;ring++){
+    const t=ring/steps, radius=Math.cos(t*Math.PI/2);
+    for(let i=0;i<count;i++){
+      const a=base+i,k=(i+1)%count, prev=base+(ring-1)*count, next=base+ring*count;
+      const x=p[3*a]*radius, y=mix(cy,p[3*a+1],radius);
+      const z=mix(p[3*a+2],cz,Math.sin(t*Math.PI/2))+.16*Math.sin(x*.6+y*.38)*Math.sin(Math.PI*t);
+      p.push(x,y,z); shade(x,y,.88,.42);
+      ix.push(prev+i,next+i,next+k,prev+i,next+k,prev+k);
+    }
+  }
+  const end=p.length/3,last=base+(steps-1)*count;
+  p.push(0,cy,cz);shade(0,cy,.88,.42);
+  for(let i=0;i<count;i++)ix.push(last+i,end,last+(i+1)%count);
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
   g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setIndex(ix);g.computeVertexNormals();
   return g;
@@ -74,4 +92,87 @@ export function caveStone(w,h,{horizontal=false,seed=0,low=false}={}) {
   }
   g.computeVertexNormals();
   return g;
+}
+
+/* Continuous limestone envelope: three inner/outer galleries and the cap use
+ * opposite winding. Portal geometry is physically open (no alpha or DoubleSide).
+ */
+export function caveEnvelope(low) {
+  const pieces=[];
+  const shape=(u,v)=>Math.sin(u*5.8+v*3.1)*.18+Math.sin(u*12.7-v*3.0)*.10;
+  const edge=(u,v)=>Math.sin(Math.PI*u)*Math.sin(Math.PI*v);
+  function panel(sizeU,sizeV,point,flip=false,mid=0) {
+    const p=[],ix=[];
+    for(let j=0;j<=sizeV;j++)for(let i=0;i<=sizeU;i++){
+      p.push(...point(i/sizeU,j/sizeV));
+      if(i&&j){
+        const d=j*(sizeU+1)+i,a=d-sizeU-2;
+        if(flip) ix.push(a,d,a+1,a,d-1,d); else ix.push(a,a+1,d,a,d,d-1);
+      }
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex(ix);g.computeVertexNormals();
+    pieces.push({g,mid});
+  }
+  const uN=low?10:17, vN=low?6:11, x0=6.5, zb=-12.5, z0=5.4;
+  // Inner geometry varies only toward its solid side. No face protrudes
+  // into the nominal 13 m x 18 m x 7 m chamber.
+  for(const side of [-1,1]){
+    panel(uN,vN,(u,v)=>[side*(x0+(.44+shape(u,v))*edge(u,v)),7*v,mix(zb,z0,u)],side===-1);
+    panel(uN,vN,(u,v)=>[side*(x0+.52+(.65+shape(u,v))*edge(u,v)),7.75*v,mix(zb-.52,z0+.62,u)],side!==-1);
+  }
+  panel(uN,vN,(u,v)=>[mix(-x0,x0,u),7*v,zb-(.45+shape(u,v))*edge(u,v)]);
+  panel(uN,vN,(u,v)=>[mix(-x0-.52,x0+.52,u),7.75*v,zb-.52-(.55+shape(u,v))*edge(u,v)],true);
+  panel(uN,vN,(u,v)=>[mix(-x0,x0,u),7+(.39+shape(u,v))*edge(u,v),mix(zb,z0,v)]);
+  // Solid sloped cap, visible to cameras above the cave. Ridge rises toward
+  // the mountain in the middle while the four outer edges seal exactly.
+  panel(uN,vN,(u,v)=>[mix(-x0-.52,x0+.52,u),7.75+(1.86+shape(u,v))*edge(u,v),mix(zb-.52,z0+.62,v)],true);
+  // Continuous rock brow with an irregular shape, not separate dangling teeth.
+  // Use the same profile at both ends of the reveal; only rock above y=3.35
+  // rounds in. The original six-metre collision opening is not changed.
+  const profile=t=>{
+    if(t<.22)return [-3,3.35*t/.22];
+    if(t>.78)return [3,3.35*(1-t)/.22];
+    const a=Math.PI*(t-.22)/.56;
+    return [-3*Math.cos(a),3.35+(2.42+.13*Math.sin(6*a)+.07*Math.sin(11*a))*Math.sin(a)];
+  };
+  const outline=(t,front)=>{
+    const r=front?x0+.52:x0, h=front?7.75:7;
+    if(t<.22)return [-r,h*t/.22];
+    if(t>.78)return [r,h*(1-t)/.22];
+    return [mix(-r,r,(t-.22)/.56),h];
+  };
+  // Split samples at the jamb shoulders so the Low profile can't cut their corners.
+  const seg=low?4:7, arch=low?14:24, total=2*seg+arch;
+  const walk=u=>{const i=u*total;return i<seg?.22*i/seg:i>seg+arch?.78+.22*(i-seg-arch)/seg:.22+.56*(i-seg)/arch;};
+  for(const front of [false,true])panel(total,low?2:3,(u,v)=>{
+    const t=walk(u),[px,py]=profile(t),[x,y]=outline(t,front);
+    const r=mix(z0,z0+.62,Number(front));
+    return [mix(px,x,v),mix(py,y,v),r+(front?1:-1)*(.17+shape(u,v)*.4)*edge(u,v)];
+  },!front);
+  panel(total,low?2:4,(u,v)=>{
+    const [x,y]=profile(walk(u));
+    return [x+Math.sign(x)*.12*edge(u,v),y+.08*edge(u,v),mix(z0,z0+.62,v)];
+  });
+  return pieces;
+}
+
+const lime = new THREE.Color(), wet = new THREE.Color(0x52656a), vein = new THREE.Color(0x8d8171);
+export function cavePigment(p) {
+  const {x,y,z}=p;
+  const band=Math.sin(3.3*y + .24*x - .26*z + .55*Math.sin(z*.63) + .38*Math.sin(x*.84));
+  const cloud=wave(x+.33*z,y+.37*z);
+  const dark=.31*(1-smooth(.10,1.75,y))+.19*smooth(5.5,8.9,y);
+  lime.setHex(0x787c77).lerp(vein,.23+.18*band+.18*cloud).lerp(wet,dark);
+  lime.multiplyScalar(.84+.12*cloud+.08*band);
+  return lime.getHex();
+}
+
+export function caveFloorPigment(p) {
+  const {x,z}=p;
+  const shoulder=smooth(1.05,4.75,Math.abs(x + Math.sin(z*.4)*.65));
+  const ribbon=wave(x*.86,z*.79);
+  lime.setHex(0x8b8274).lerp(wet,.15+.61*shoulder+.10*ribbon);
+  lime.multiplyScalar(.94+.10*wave(x*1.1,z*.78)+.05*Math.sin(z*2.2+x*.52));
+  return lime.getHex();
 }
