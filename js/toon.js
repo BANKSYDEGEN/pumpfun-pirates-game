@@ -129,6 +129,60 @@ export function woodTexture({ base = 0x7a4a2a, w = 512, h = 256, rows = 8, seed 
   return tex(c, { repeat });
 }
 
+// Deck-grade oak: keep the existing 4 m × 1.4 m UV tile and baked detail/
+// normal maps, but replace the painted bevels with soft weathering and thin,
+// staggered butt joints. Both palettes share their texture across ship skins.
+const _deckWood = new Map();
+export function deckPlankTexture(art) {
+  const key=!!art;
+  if(_deckWood.has(key))return _deckWood.get(key);
+  const [c,g]=canvas(512,256), w=c.width, h=c.height, r=rng(9381), rows=6;
+  const base=art?0xb89b75:0x987f65;
+  const shift=[.13,.45,.79,.24,.56,.91];
+  for(let row=0;row<rows;row++){
+    const y0=Math.floor(h*row/rows), y1=Math.floor(h*(row+1)/rows), H=y1-y0;
+    const n=row%3===2?3:2;
+    const ring=n===2?[0,.44+r()*.16,1]:[0,.29+r()*.08,.63+r()*.09,1];
+    for(let j=0;j<n;j++){
+      const x0=(shift[row]+ring[j])*w, x1=(shift[row]+ring[j+1])*w, W=x1-x0;
+      const tint=(r()-.55)*.145;
+      const soft=g.createLinearGradient(0,y0,0,y1);
+      soft.addColorStop(0,shade(base,tint-.073));
+      soft.addColorStop(.20,shade(base,tint+.021));
+      soft.addColorStop(.48,shade(base,tint));
+      soft.addColorStop(.91,shade(base,tint-.048));
+      soft.addColorStop(1,shade(base,tint-.11));
+      // Copy each authored plank wrap, including the one split by U=0/1.
+      const lines=[];
+      for(let k=0;k<8;k++)lines.push([.13+r()*.72,(r()-.5)*.08,r()*6.28,.07+r()*.13]);
+      const knot=r()<.42 ? [x0+W*(.24+r()*.51),y0+H*(.28+r()*.42),5+r()*10] : null;
+      for(const wrap of [-w*2,-w,0]){
+        const x=x0+wrap;if(x>=w||x+W<=0)continue;
+        g.fillStyle=soft;g.fillRect(x,y0,W+.25,H);
+        for(const [at,drift,phase,opacity] of lines){
+          g.strokeStyle=shade(base,tint-.26);g.globalAlpha=opacity;g.lineWidth=.7;
+          g.beginPath();
+          for(let atX=0;atX<=W;atX+=10){
+            const y=y0+H*(at+drift*(atX/W-.5)+.031*Math.sin(atX*.033+phase)+.019*Math.sin(atX*.083+phase*.6));
+            if(!atX)g.moveTo(x+atX,y);else g.lineTo(x+atX,y);
+          }
+          g.stroke();
+        }
+        if(knot){
+          g.strokeStyle=shade(base,tint-.28);g.globalAlpha=.29;g.lineWidth=.85;
+          for(const v of [1,.52]){g.beginPath();g.ellipse(knot[0]+wrap,knot[1],knot[2]*v,2.75*v,-.08,0,Math.PI*2);g.stroke();}
+        }
+        g.globalAlpha=1;
+        g.fillStyle=shade(base,tint-.31);g.fillRect(x,y0,.95,H); // thin tarred end grain
+        g.fillStyle=shade(base,tint-.31);
+        for(const yy of [.29,.71]){g.beginPath();g.arc(x+3.8,y0+H*yy,1.05,0,Math.PI*2);g.fill();}
+      }
+    }
+    g.fillStyle=shade(base,-.30);g.fillRect(0,y1-1,w,1); // recessed seam, not a painted bevel
+  }
+  const texture=tex(c,{repeat:true});_deckWood.set(key,texture);return texture;
+}
+
 // ---------- cloth: panels, seams, stitching, patches, weathering, optional emblem ----------
 export function clothTexture({ base = 0xe8e0c8, w = 512, h = 400, seed = 5, panels = 5, patches = 3, patchColors = null, emblem = null, emblemPad = 0.14, border = null, stripes = null } = {}) {
   const [c, g] = canvas(w, h); const r = rng(seed);

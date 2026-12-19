@@ -63,3 +63,38 @@ test('early cancel, oxygen loss, and forced exit never claim salvage or leak a c
   }
   await flush(); assert.deepEqual(calls,[]);
 });
+
+test('forced stop returns the actual Walker and its body to the current wave', () => {
+  const site=SITES.dive[0];
+  const {world,walker:w,dive:d,step,wait}=sim();
+  const f=world.water;let swell=0;world.water=(x,z)=>{const y=f(x,z);return y==null?null:y+swell;};
+  w.enter(site.x,site.z,0);const first=w.w.y;
+  assert.equal(d.start(site),true);
+  wait(()=>d.state.phase==='search');
+  swell=.72;d.stop();
+  assert.equal(w.w.body.swim,true);assert.equal(w.w.swim,true);
+  assert.ok(Math.abs(w.w.y-(first+swell))<1e-7);
+  assert.equal(w.w.y,w.w.body.y);
+  step(1);assert.ok(Math.abs(w.w.y-(first+swell))<.02);
+});
+
+test('a subsequent ride, camera and jump request are not overwritten by abandoned dive cleanup', () => {
+  const site=SITES.dive[0];
+  const {walker:w,dive:d,wait,ui,calls}=sim();
+  w.enter(site.x,site.z,0);assert.equal(d.start(site),true);wait(()=>d.state.phase==='search');
+  const ride=()=> 'active',cam=()=>{};
+  Object.assign(w.w,{ride,camHook:cam,ridePose:'ladder',jumpQ:true,x:w.w.x+.15});
+  const x=w.w.x;
+  assert.equal(d.actions(),null);
+  assert.equal(w.w.ride,ride);assert.equal(w.w.camHook,cam);assert.equal(w.w.ridePose,'ladder');assert.equal(w.w.jumpQ,true);assert.equal(w.w.x,x);
+  assert.equal(ui.visible,false);assert.deepEqual(calls,[]);
+});
+
+test('glint hints use current camera heading including left/right wrap', async () => {
+  const {glintDirection}=await import('../js/island/moneyMakers/dive.js');
+  assert.equal(glintDirection(0,2,0),'ahead');
+  assert.equal(glintDirection(2,0,0),'right');
+  assert.equal(glintDirection(-2,0,0),'left');
+  assert.equal(glintDirection(0,-2,0),'behind');
+  assert.equal(glintDirection(.015,-1,-Math.PI+.01),'ahead');
+});

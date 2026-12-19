@@ -1,4 +1,5 @@
 import { FOOT_SWIM } from '../coast.js';
+import { placeBody } from '../../onfoot/physics.js';
 // A local dive ride, like a ladder/zipline: the regular swimmer takes over at the same surface spot.
 // Site IDs and payout are handled by moneyMakers/index, not by the dive or its timing UI.
 const beats = {
@@ -10,6 +11,13 @@ const clamp = v => Math.min(1, Math.max(0, v));
 const ease = v => v*v*(3-2*v);
 const SWIM_FLOAT = FOOT_SWIM.float;
 const REACH = 0.92;
+export function glintDirection(dx,dz,heading) {
+  if(![dx,dz,heading].every(Number.isFinite)||Math.hypot(dx,dz)<.05)return 'ahead';
+  const delta=Math.atan2(dx,dz)-heading, a=Math.atan2(Math.sin(delta),Math.cos(delta));
+  if(Math.abs(a)<.34)return 'ahead';
+  if(Math.abs(a)>2.68)return 'behind';
+  return a>0?'right':'left';
+}
 export function createSalvageDive({ walker, world, pirate, camera, marker, ui, toast = () => {}, gather }) {
   const w = walker.w;
   const s = { on: false, d: null, phase: '', o2: 100, stage: 0, cursor: 0 };
@@ -17,16 +25,28 @@ export function createSalvageDive({ walker, world, pirate, camera, marker, ui, t
   const field = (obj, key, original, own) => { if (obj[key] === own) obj[key] = original; };
   function clear() {
     if (!st) return;
+    const ownsRide=w.ride===ride;
     field(w, 'ride', st.ride, ride); field(w, 'camHook', st.camHook, look);
-    w.ridePose = st.ridePose; w.jumpQ = false;
-    if (pirate?.object) pirate.object.userData.swimK = st.swimK;
+    if(ownsRide){
+      if(w.ridePose==='swim')w.ridePose=st.ridePose;
+      w.jumpQ=false;
+      if(pirate?.object)pirate.object.userData.swimK=st.swimK;
+    }
     st = null;
     s.on = false; s.d = null; s.phase = ''; const m = marker?.(); if (m) m.visible=false; ui.show(false);
   }
   function stop() {
     if (!st) return;
-    // If still on foot (death / mode switch), leave the body at the starting waterline.
-    if (w.ride === ride) Object.assign(w, { x: st.x, z: st.z, y: st.y });
+    // Explicit cancellation uses the current wave and the normal body
+    // placement, not the wave height saved when the dive started.
+    if(w.ride===ride){
+      const {x,z}=st, y=(world.water(x,z)??(st.y+SWIM_FLOAT))-SWIM_FLOAT;
+      Object.assign(w,{x,z,y,speed:0,air:false,vy:0});
+      if(w.active && w.body){
+        placeBody(w.body,world,x,z,y);
+        Object.assign(w,{y:w.body.y,swim:w.body.swim,wade:w.body.wade});
+      }
+    }
     clear();
   }
   function ascent(success = false, message = '') {
@@ -52,7 +72,7 @@ export function createSalvageDive({ walker, world, pirate, camera, marker, ui, t
     ui.set(s.o2, s.stage / st.sequence.length, t === 'descend' ? 'FOLLOW THE BUOY LINE' : t === 'search' ? (s.d.kind === 'chest' ? 'SEARCH THE WRECK' : 'SEARCH THE CLAM BED') : t === 'surface' ? 'RETURNING TO THE SURFACE' : name,
       { timing: t === 'release', cursor: s.cursor, center, width, name: st.site.where,
         underwater: w.y < (world.water(w.x,w.z) ?? w.y) - 1.8,
-        hint: t === 'descend' ? 'Descending to the seabed…' : t === 'search' ? (range() <= REACH ? 'Salvage within reach. Inspect it.' : `Swim toward the glint · ${range().toFixed(1)} m`) :
+        hint: t === 'descend' ? 'Descending to the seabed…' : t === 'search' ? (range() <= REACH ? 'Salvage within reach. Inspect it.' : `Glint ${glintDirection(st.site.x-w.x,st.site.z-w.z,w.camYaw??st.dir)} · ${range().toFixed(1)} m`) :
           t === 'surface' ? (st.success ? 'Salvage secured. Bringing it up…' : 'Heading back without salvage.') :
           st.miss > 0 ? 'The tool slipped. Wait for green.' : 'Act as the needle crosses the green band.' });
   }

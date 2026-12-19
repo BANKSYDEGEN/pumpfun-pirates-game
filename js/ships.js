@@ -7,7 +7,7 @@ import { addCrew, dressCrew, addLookout, crewLodOf, setWalkLanes } from './crew.
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { floatify } from './geoFloat.js'; // [asset-diet] t2514u
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { toon, glowMat, outlineFor, woodTexture, clothTexture, metalTexture, goldTexture } from './toon.js';
+import { toon, glowMat, outlineFor, woodTexture, deckPlankTexture, clothTexture, metalTexture, goldTexture } from './toon.js';
 import { KIT, kitOn, geo as kitGeo, dressMaterial, dressWoodFinish, aoTwin } from './shipKit.js'; // [Timothy] Blender ship art kit (visual only)
 import { gfxFlags } from './phoneMode.js';
 const MEAN_RGB = new WeakMap(); // [perf2] texture image -> its mean RGBA (flatten)
@@ -95,7 +95,7 @@ function kit(name, mainSailMap, art = false) {
     { from: 0, to: 0.2, color: S.band, stripe: S.stripe, flat: true }, { from: 0.2, to: 0.3, color: S.band2, flat: true }, { from: 0.82, to: 1.01, color: S.tar },
   ] });
   const cabinTex = woodTexture({ base: S.wood, rows: 6, seed: S.seed + 1, bands: [{ from: 0, to: 0.17, color: S.band, flat: true }] });
-  const deckTex = woodTexture({ base: art ? 0xc08a50 : 0x9a6b43, rows: 6, seed: 7, w: 512, h: 256 }); // [Timothy v2] warmer, lighter deck: reads against the dark hull from the chase camera
+  const deckTex = deckPlankTexture(art); // single shared deck albedo; same UVs and existing normal map
   const sailTex = clothTexture({ base: S.sail, seed: S.seed + 2, patchColors: S.patch, border: S.hem, stripes: S.stripes ? { color: S.stripes, n: 6 } : null });
   const ironTex = metalTexture({ base: name === 'boss' ? 0x1e2a24 : 0x2b2f36, highlight: name === 'boss' ? 0x6fe39a : 0x9aa6b8 });
   const goldTex = goldTexture({ base: art ? (S.artTrim ?? 0xffcd77) : S.trim }); // [Timothy v2] new hull: gold trim on every skin (its own colour stays in the wales / bands)

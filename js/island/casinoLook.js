@@ -62,7 +62,13 @@ export function casinoSurface(mat) {
 // the pattern texture (tileable, 4 channels): R damask, G carpet trellis, B board grain, A carpet fibre
 function patternTex(low) {
   const doc = typeof document !== 'undefined' && document.createElement ? document : null; if (!doc) return null;
-  const S = low ? 256 : 512, mk = () => { const c = doc.createElement('canvas'); c.width = c.height = S; return [c, c.getContext && c.getContext('2d')]; };
+  // Both temporary masks are painted and immediately read back in full.
+  // Keeping them CPU-backed avoids a GPU readback during Harbor startup.
+  const S = low ? 256 : 512, mk = () => {
+    const c = doc.createElement('canvas'); c.width = c.height = S;
+    const g = c.getContext?.('2d', { willReadFrequently: true }) || c.getContext?.('2d');
+    return [c, g];
+  };
   const [ca, ga] = mk(), [cb, gb] = mk(); if (!ga || !gb) return null;
   // damask: a symmetric ogee medallion on a half-drop lattice
   ga.fillStyle = '#000'; ga.fillRect(0, 0, S, S);

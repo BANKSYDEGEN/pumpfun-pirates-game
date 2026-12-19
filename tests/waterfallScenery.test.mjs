@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {register} from 'node:module';
 register('./helpers/threeLoader.mjs',import.meta.url);
 const F=await import('../js/island/foot.js');
-const {waterfallFX,waterfallShoulders,distantFallsVeil}=await import('../js/island/areas/lagoonArt.js');
+const {waterfallFX,waterfallShoulders,distantFallsVeil,farStrataIndices}=await import('../js/island/areas/lagoonArt.js');
 const {zipLines}=await import('../js/dock/zipline.js');
 
 test('new cliff-rock shoulder silhouettes stay outside cavern throat and within very small geometry budgets',()=>{
@@ -42,4 +42,30 @@ test('zipline routes still sample the named two bidirectional runs and exact cab
    assert.ok(line.y(.5)<(line.y(0)+line.y(1))/2,'visible sag stays on the ride curve');
  }
  assert.equal(z.skullLine.id,'waterfall_skull');assert.equal(z.castleLine.id,'castle_waterfall');
+});
+
+test('far rock skin preserves boundaries and walkway holes with no interior T-junctions',()=>{
+ const nx=13,nz=13,q=(x,z)=>z*nx+x;
+ const w=new Float32Array(nx*nz).fill(1),id=new Int32Array(nx*nz).map((_,i)=>i),p=new Float32Array(nx*nz*3);
+ for(let z=0;z<nz;z++)for(let x=0;x<nx;x++)p.set([x,z*.1,z],q(x,z)*3);
+ const ix=farStrataIndices(w,id,p,nx,nz);assert.ok(ix.length<6*(nx-1)*(nz-1)*.59,ix.length);
+ const edges=new Map();
+ for(let i=0;i<ix.length;i+=3)for(let j=0;j<3;j++){
+   const a=ix[i+j],b=ix[i+(j+1)%3],edge=a<b?`${a}:${b}`:`${b}:${a}`;
+   edges.set(edge,(edges.get(edge)||0)+1);
+ }
+ for(const [e,n]of edges) {
+   const [a,b]=e.split(':').map(Number),ax=a%nx,az=Math.floor(a/nx),bx=b%nx,bz=Math.floor(b/nx);
+   const outside=ax===bx&&(ax===0||ax===nx-1)||az===bz&&(az===0||az===nz-1);
+   assert.equal(n,outside?1:2,e);
+ }
+ w[q(5,5)]=0;
+ const gap=farStrataIndices(w,id,p,nx,nz);
+ assert.ok(!gap.includes(q(5,5)),'notch lattice vertex not restored');
+ let area=0;
+ for(let i=0;i<gap.length;i+=3) {
+   const [a,b,c]=gap.slice(i,i+3),x=a%nx,z=Math.floor(a/nx);
+   area+=((b%nx-x)*(Math.floor(c/nx)-z)-(c%nx-x)*(Math.floor(b/nx)-z))/-2;
+ }
+ assert.equal(area,(nx-1)*(nz-1)-4,'exact surface coverage except the existing notch');
 });

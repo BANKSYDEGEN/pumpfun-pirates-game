@@ -23,19 +23,26 @@ export function distanceGain(d) { // 1 within FULL_M, smoothstep down to 0 at SI
 }
 
 const CSS = `
-#px-mic{position:fixed;left:calc(14px + var(--safe-l,0px));bottom:calc(212px + var(--safe-b,0px));z-index:41;width:50px;height:50px;border-radius:50%;border:2.5px solid #e05555;background:rgba(12,20,28,.88);color:#fff;font-size:22px;line-height:1;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;box-shadow:0 3px 10px #0008;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-#px-mic[hidden]{display:none}
-#px-mic .px-i{font-size:21px}
-#px-mic .px-t{font:800 8.5px/1 system-ui,sans-serif;letter-spacing:.06em;color:#ffb3b3}
-#px-mic.live{border-color:#2fd866}#px-mic.live .px-t{color:#7cf0a5}
-#px-mic.talk{box-shadow:0 0 0 5px #2fd86677,0 3px 10px #0008}
-#px-mic.busy{opacity:.7}
-#px-mic .px-n{position:absolute;top:-6px;right:-6px;min-width:16px;background:#2fd866;color:#04140a;border-radius:9px;font:800 10px system-ui;padding:1px 4px}
-#px-stat{position:fixed;left:calc(72px + var(--safe-l,0px));bottom:calc(226px + var(--safe-b,0px));z-index:41;max-width:46vw;background:rgba(12,20,28,.9);border:1px solid #c9a24a99;border-radius:8px;color:#fff4d3;font:700 11px/1.2 system-ui,sans-serif;padding:5px 8px;pointer-events:none}
-#px-stat[hidden]{display:none}
-@media (orientation: portrait){#px-mic{left:calc(12px + var(--safe-l,0px));bottom:calc(196px + var(--safe-b,0px));width:48px;height:48px}#px-stat{bottom:calc(208px + var(--safe-b,0px));left:calc(66px + var(--safe-l,0px))}}
-html.hud-hide #px-mic,html.hud-hide #px-stat,html.isle-map-open #px-mic,html:has(#pause:not(.hidden)) #px-mic,html:has(#pause:not(.hidden)) #px-stat,html.pvp-spec #px-mic{visibility:hidden!important;pointer-events:none!important}
-#btn-prox.prox-off{opacity:.75}
+#px-mic{position:fixed;left:calc(14px + var(--safe-l,0px));bottom:calc(212px + var(--safe-b,0px));z-index:41;min-width:58px;min-height:48px;box-sizing:border-box;
+ border:1px solid #a29eb0;border-radius:11px;background:#18202bf7;color:#ffe6c2;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ gap:4px;padding:5px 7px;box-shadow:0 3px 10px #0008;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#px-mic[hidden],#px-mic .px-n[hidden],#px-stat[hidden]{display:none}
+#px-mic:focus-visible,#btn-prox:focus-visible{outline:2px solid #ffdc93;outline-offset:3px}
+#px-mic .px-k{font:650 9px/1 system-ui,sans-serif;letter-spacing:.05em;color:#dbd4e0}
+#px-mic .px-t{font:800 11px/1.05 system-ui,sans-serif;color:#ffe3bd;white-space:nowrap}
+#px-mic.live{border-color:#89d9a7}#px-mic.live .px-t{color:#aaf0c1}
+#px-mic.talk{box-shadow:0 0 0 3px #72dc9c80,0 3px 10px #0008}
+#px-mic.busy .px-t,#px-mic.mic-problem .px-t{color:#ffd59b}
+#px-mic.mic-problem{border-color:#e5a975}
+#px-mic .px-n{position:absolute;top:-6px;right:-6px;min-width:16px;background:#94e7ad;color:#13271c;border-radius:9px;font:800 10px system-ui;padding:1px 4px}
+#px-mic .px-a11y{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+#px-stat{position:fixed;left:calc(92px + var(--safe-l,0px));bottom:calc(226px + var(--safe-b,0px));z-index:41;max-width:min(240px,48vw);background:#18202bf6;border:1px solid #a98b60;
+ border-radius:8px;color:#fff0d2;font:650 12px/1.25 system-ui,sans-serif;padding:6px 9px;pointer-events:none}
+@media (orientation:portrait){#px-mic{left:calc(12px + var(--safe-l,0px));bottom:calc(196px + var(--safe-b,0px));min-width:56px}#px-stat{bottom:calc(208px + var(--safe-b,0px));left:calc(87px + var(--safe-l,0px))}}
+html:is(.hud-hide,.isle-map-open,.pvp-spec) :is(#px-mic,#px-stat),html:has(#pause:not(.hidden)) :is(#px-mic,#px-stat){visibility:hidden!important;pointer-events:none!important}
+#btn-prox{min-height:44px}
+#btn-prox.prox-off{color:#e2c7a6}
+
 `;
 
 export function createVoiceChat(ctx) {
@@ -44,7 +51,7 @@ export function createVoiceChat(ctx) {
   const toast = (m, ms) => { try { ctx.toast?.(m, ms); } catch {} };
   const doc = typeof document !== 'undefined' ? document : null;
   let on = ls.get(KEY, '1') !== '0';
-  let micOn = false, stream = null, asking = null, micDenied = false;
+  let micOn = false, stream = null, asking = null, micDenied = false, micProblem = '';
   const links = new Map();   // id -> { pc, audio, gain, src, el, at, polite, makingOffer, ignoreOffer, pending: [], lastG }
   const hello = new Map();   // id -> last heartbeat time (peers with proximity chat on)
   let room = null, wired = null, lastHi = 0, btn = null, stat = null, statT = 0, actx = null, analyser = null, anBuf = null, talkUntil = 0;
@@ -138,10 +145,10 @@ export function createVoiceChat(ctx) {
   function getMic() {
     if (stream) return Promise.resolve(stream);
     if (asking) return asking;
-    if (!micSupported()) { status('🎙 Microphone not available in this browser'); return Promise.resolve(null); }
+    if (!micSupported()) { micProblem = 'NO MIC'; status('Microphone not available in this browser'); return Promise.resolve(null); }
     asking = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
-      .then((s) => { stream = s; micDenied = false; for (const t of s.getAudioTracks()) t.enabled = micOn; hookAnalyser(s); addMicToLinks(); return s; })
-      .catch((e) => { micDenied = true; const nm = String(e?.name || ''); status(nm === 'NotFoundError' ? '🎙 No microphone found' : '🎙 Microphone blocked: allow mic access to talk', 2800); return null; })
+      .then((s) => { stream = s; micDenied = false; micProblem = ''; for (const t of s.getAudioTracks()) t.enabled = micOn; hookAnalyser(s); addMicToLinks(); return s; })
+      .catch((e) => { micDenied = true; const nm = String(e?.name || ''); micProblem = nm === 'NotFoundError' ? 'NO MIC' : 'BLOCKED'; status(micProblem === 'NO MIC' ? 'No microphone found' : 'Microphone blocked. Check browser permissions.', 2800); return null; })
       .finally(() => { asking = null; drawBtn(); });
     return asking;
   }
@@ -289,30 +296,54 @@ export function createVoiceChat(ctx) {
   }
 
   // ---------- UI ----------
+  let parts = null, micHUD = '', settingsHUD = null;
   function drawBtn(busy = false) {
     if (!doc) return;
     const show = on && supported() && inRoom();
     if (!btn && show) {
-      css(); btn = doc.createElement('button'); btn.id = 'px-mic'; btn.type = 'button'; doc.body.appendChild(btn);
-      for (const ev of ['pointerdown', 'touchstart', 'mousedown']) btn.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
-      btn.onclick = (e) => { e.stopPropagation(); e.preventDefault(); toggleMic(); };
+      css(); btn = doc.createElement('button'); btn.id = 'px-mic'; btn.type = 'button';
+      btn.setAttribute('aria-label','Proximity microphone');
+      btn.setAttribute('aria-describedby','px-mic-info');
+      btn.innerHTML = '<span class="px-k" aria-hidden="true">NEARBY</span><span class="px-t" aria-hidden="true"></span><span class="px-n" aria-hidden="true" hidden></span><span id="px-mic-info" class="px-a11y"></span>';
+      parts = { label:btn.querySelector('.px-t'), count:btn.querySelector('.px-n'), desc:btn.querySelector('#px-mic-info') };
+      doc.body.appendChild(btn);
+      for (const ev of ['pointerdown','touchstart','mousedown']) btn.addEventListener(ev,(e)=>e.stopPropagation(),{passive:true});
+      btn.addEventListener('keydown', e=>{ if(e.code==='Space'||e.code==='Enter')e.stopPropagation(); }); // preserve native focused Space/Enter
+      btn.onclick = (e)=>{e.stopPropagation();e.preventDefault();toggleMic();};
     }
     if (!btn) return;
-    btn.hidden = !show; if (!show) return;
-    const live = micOn && !!stream;
-    const n = [...links.values()].filter((c) => c.pc.connectionState === 'connected').length;
-    btn.classList.toggle('live', live); btn.classList.toggle('talk', live && talking()); btn.classList.toggle('busy', !!busy || !!asking);
-    btn.innerHTML = `<span class="px-i">${live ? '🎙' : '🔇'}</span><span class="px-t">${live ? 'MIC ON' : 'MUTED'}</span>${n ? `<span class="px-n">${n}</span>` : ''}`;
-    btn.setAttribute('aria-pressed', String(live));
-    btn.setAttribute('aria-label', live ? 'Proximity mic on: tap to mute' : 'Proximity mic muted: tap to unmute');
-    btn.title = `${live ? 'Mic ON' : 'Mic MUTED'} · tap to ${live ? 'mute' : 'talk to nearby pirates'} (V)`;
+    if (btn.hidden === show) btn.hidden = !show;
+    if (!show) return;
+    const live = micOn && !!stream, wait = !!busy || !!asking;
+    const n = [...links.values()].filter(c=>c.pc.connectionState==='connected').length;
+    const label = wait ? 'WAITING' : live ? 'MIC ON' : micProblem || 'MUTED';
+    const talk = live && talking(), key = `${label}:${n}:${live}:${talk}`;
+    if (key === micHUD) return;
+    micHUD = key;
+    btn.classList.toggle('live',live);btn.classList.toggle('talk',talk);
+    btn.classList.toggle('busy',wait);btn.classList.toggle('mic-problem',!wait&&!live&&!!micProblem);
+    const desc = wait ? 'Waiting for the browser microphone prompt.' : live ? 'Mic on. Nearby pirates can hear you. Press to mute.' :
+      micProblem === 'NO MIC' ? 'No microphone detected. Connect one and try again.' :
+      micProblem === 'BLOCKED' ? 'Microphone blocked. Check this site’s microphone permission and try again.' :
+      'Mic muted. Press to unmute and talk to nearby pirates.';
+    if (parts.label.textContent!==label) parts.label.textContent=label;
+    if (parts.count.hidden===!!n) parts.count.hidden=!n;
+    if (parts.count.textContent!==(n?String(n):'')) parts.count.textContent=n?String(n):'';
+    const help = desc + (n ? ` ${n} nearby connection${n===1?'':'s'}.` : '');
+    if (parts.desc.textContent!==help) parts.desc.textContent=help;
+    if(btn.getAttribute('aria-pressed')!==String(live))btn.setAttribute('aria-pressed',String(live));
+    if(btn.getAttribute('aria-busy')!==String(wait))btn.setAttribute('aria-busy',String(wait));
+    const hint = `${help} Shortcut: V.`;
+    if(btn.title!==hint)btn.title=hint;
   }
   let setBtn = null;
   function drawSet() {
-    if (!setBtn) return;
-    setBtn.textContent = `📍 PROXIMITY CHAT ${on ? 'ON' : 'OFF'}`;
-    setBtn.setAttribute('aria-pressed', String(on)); setBtn.classList.toggle('prox-off', !on);
-    setBtn.title = `Proximity voice chat with nearby pirates: ${on ? 'ON' : 'OFF'} · tap to turn ${on ? 'off' : 'on'}`;
+    if (!setBtn || settingsHUD===on) return;
+    settingsHUD=on;
+    setBtn.textContent = `Proximity voice · ${on ? 'On' : 'Off'}`;
+    setBtn.setAttribute('aria-pressed',String(on)); setBtn.classList.toggle('prox-off',!on);
+    setBtn.setAttribute('aria-label','Proximity voice chat');
+    setBtn.title='Talk with nearby pirates. This is separate from Squad Voice.';
   }
   function mountSettings() {
     if (!doc || setBtn) return; const after = doc.getElementById('btn-voice') || doc.getElementById('pause-sound'); if (!after) return;

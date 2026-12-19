@@ -99,7 +99,62 @@ export function buildGrottoRock(k, G, low) {
 // The ground is a 4 m triangle grid (foot.js Htri). The skin samples those exact triangles every `step` m and pushes each vertex out along a
 // SMOOTHED normal by a strata profile (caprock lips every ~2.4 m, noise bulges), weighted by a smoothed steepness, so it is crack-free and
 // eases to +0.1 m (a mossy rim) where the slope flattens. Where w = 0 the cell is not emitted at all.
-export function strataSkin({ F, H, LAKE, low, GROTTO }) {
+// Use the same cliff surface at distance, but collapse gentle, fully
+// covered 2×2 blocks. Keep the original triangles along ledges and every
+// path/notch/shore silhouette. No new position, color or normal data.
+export function farStrataIndices(W, id, P, nx, nz) {
+  const indices=[], step=2, maxPos2=.48*.48;
+  function emit(i,j) {
+    const q=j*nx+i,a=id[q],b=id[q+1],c=id[q+nx],d=id[q+nx+1];
+    if(W[q]>0&&W[q+1]>0&&W[q+nx]>0&&W[q+nx+1]>0)indices.push(a,c,b,b,c,d);
+  }
+  function medium(i,j) {
+    if(i+step>=nx||j+step>=nz)return false;
+    const q=j*nx+i,A=q,B=q+step,C=q+step*nx,D=C+step;
+    for(let z=0;z<=step;z++)for(let x=0;x<=step;x++) {
+      const u=x/step,v=z/step,p=q+x+z*nx;
+      if(W[p]<=0||id[p]<0)return false;
+      const low=u+v<=1;
+      let d2=0;
+      for(let k=0;k<3;k++){
+        const expected=low ? (1-u-v)*P[A*3+k]+u*P[B*3+k]+v*P[C*3+k]
+          : (1-v)*P[B*3+k]+(1-u)*P[C*3+k]+(u+v-1)*P[D*3+k];
+        d2+=(P[p*3+k]-expected)**2;
+      }
+      if(d2>maxPos2)return false;
+    }
+    indices.push(id[A],id[C],id[B],id[B],id[C],id[D]);return true;
+  }
+  // Edge midpoints of two neighbouring coarse blocks share the same coarse
+  // edge. When any adjoining block is retained fine, its seam endpoints
+  // stay fine too; make transition fans instead of leaving T-junction gaps.
+  const bx=Math.ceil((nx-1)/step), bz=Math.ceil((nz-1)/step), mask=new Uint8Array(bx*bz);
+  for(let z=0;z<bz;z++)for(let x=0;x<bx;x++){
+    const k=indices.length;mask[z*bx+x]=+medium(x*step,z*step);indices.length=k;
+  }
+  for(let z=0;z<bz;z++)for(let x=0;x<bx;x++){
+    const i=x*step,j=z*step,b=z*bx+x,q=j*nx+i;
+    if(!mask[b]){
+      for(let v=0;v<step&&j+v<nz-1;v++)for(let u=0;u<step&&i+u<nx-1;u++)emit(i+u,j+v);
+      continue;
+    }
+    const n=z>0&&mask[b-bx],s=z+1<bz&&mask[b+bx],w=x>0&&mask[b-1],e=x+1<bx&&mask[b+1];
+    if(n&&s&&w&&e){medium(i,j);continue;}
+    const ring=[q];
+    if(!w)ring.push(q+nx);
+    ring.push(q+2*nx);
+    if(!s)ring.push(q+2*nx+1);
+    ring.push(q+2*nx+2);
+    if(!e)ring.push(q+nx+2);
+    ring.push(q+2);
+    if(!n)ring.push(q+1);
+    const c=id[q+nx+1];
+    for(let k=0;k<ring.length;k++)indices.push(id[ring[k]],id[ring[(k+1)%ring.length]],c);
+  }
+  return indices;
+}
+
+export function strataSkin({ F, H, LAKE, low, GROTTO, far = false }) {
   const Ht = F.Htri || H, step = low ? 1.8 : 0.75, X0 = -300, X1 = -110, Z0 = -292, Z1 = -62;
   const nx = Math.ceil((X1 - X0) / step) + 1, nz = Math.ceil((Z1 - Z0) / step) + 1;
   // coarse 4 m pre-pass: which 8 m blocks have any steep ground at all (skip the flat lake floor + plateau quickly)
@@ -136,7 +191,10 @@ export function strataSkin({ F, H, LAKE, low, GROTTO }) {
     const A = vid(i, j), B = vid(i + 1, j), Cv = vid(i, j + 1), D = vid(i + 1, j + 1); idx.push(A, Cv, B, B, Cv, D); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
-  ART_STATS.skinTris = idx.length / 3; return { g, W: W_, P, nx, nz, step, X0, Z0 };
+  ART_STATS.skinTris = idx.length / 3;
+  const farIndices = far ? farStrataIndices(W_,id,P,nx,nz) : null;
+  ART_STATS.farSkinTris = farIndices ? farIndices.length/3 : ART_STATS.skinTris;
+  return { g, W: W_, P, nx, nz, step, X0, Z0, farIndices };
 }
 // the skin goes through the island toon material (aMat 3 = rock detail layer in look.js) as one mesh, shared by the near + far sets
 function skinMesh(g, MATS) { g.setAttribute('aMat', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(3), 1));
@@ -527,9 +585,18 @@ export function buildLagoonArt(ctx) {
     ART_STATS.pads = pads.length; ART_STATS.lotus = lotus.length; }
   // the hill skin + dressing need foot.js (trails / decks / exact triangles): already loaded in the game, so this resolves next tick
   const buildHill = () => { if (dead || !F) return; const ts = performance.now();
-    if (skin) { for (const g of [near, far]) for (const o of [...g.children]) if (o.userData.lagoonHill) { g.remove(o); o.traverse(c => { if (c.isMesh && c.name !== 'lagoon_strata_far') c.geometry?.dispose(); }); } }
-    const S = strataSkin({ F, H: F.H || H, LAKE, low, GROTTO }); const m = skinMesh(S.g, MATS); m.userData.lagoonHill = true; near.add(m);
-    if (far) { const m2 = new THREE.Mesh(S.g, MATS.toon); m2.name = 'lagoon_strata_far'; m2.userData.lagoonHill = true; far.add(m2); }
+    if (skin) { for (const g of [near, far]) for (const o of [...g.children]) if (o.userData.lagoonHill) { g.remove(o); o.traverse(c => { if (c.isMesh && (c.name !== 'lagoon_strata_far' || c.geometry !== skin.g)) c.geometry?.dispose(); }); } }
+    const S = strataSkin({ F, H: F.H || H, LAKE, low, GROTTO, far:!!far&&!low }); const m = skinMesh(S.g, MATS); m.userData.lagoonHill = true; near.add(m);
+    if (far) {
+      let farGeo = S.g;
+      if (S.farIndices && S.farIndices.length < S.g.index.count) {
+        farGeo=new THREE.BufferGeometry();
+        for(const [key,a]of Object.entries(S.g.attributes))farGeo.setAttribute(key,a);
+        farGeo.boundingSphere=S.g.boundingSphere;
+        farGeo.setIndex(S.farIndices); S.farIndices=null;
+      }
+      const m2 = new THREE.Mesh(farGeo, MATS.toon); m2.name = 'lagoon_strata_far'; m2.userData.lagoonHill = true; far.add(m2);
+    }
     const dr = hillDressing({ S, F, H: F.H || H, LAKE, low, MATS, OUT }); dr.userData.lagoonHill = true; near.add(dr); skin = S; rev = F.TERRAIN ? F.TERRAIN.rev : 0;
     ART_STATS.hillMs = Math.round(performance.now() - ts); };
   try { import('../foot.js').then(m => { F = m; buildHill(); }).catch(e => { console.warn('[lagoon-art] hill', e); }); } catch (e) { console.warn('[lagoon-art]', e); }
