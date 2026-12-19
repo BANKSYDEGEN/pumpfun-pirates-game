@@ -2,7 +2,7 @@
 // flat falls plane with depth-coloured, sun/storm-lit water that covers the carved bed, meets the lake
 // without a stripe, and crashes into a real plunge boil. &riverfx=0 = keep the old foot.js meshes.
 import * as THREE from 'three';
-import { ULTRA_WATER_GLINT } from '../ocean.js';
+import { ULTRA_WATER_GLINT, WATER_FOOTPRINT_FILTER } from '../ocean.js';
 import { gfxFlags } from '../phoneMode.js';
 
 export const RIVER_FX = typeof location === 'undefined' || new URLSearchParams(location.search).get('riverfx') !== '0';
@@ -162,6 +162,9 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r, 
           return vWorldX * local.x + vec2(-vWorldX.y, vWorldX.x) * local.y;
         }
       #endif
+      #ifndef LOW_Q
+        ${WATER_FOOTPRINT_FILTER}
+      #endif
       float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hsh(i), hsh(i + vec2(1, 0)), f.x), mix(hsh(i + vec2(0, 1)), hsh(i + vec2(1, 1)), f.x), f.y); }
@@ -169,27 +172,36 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r, 
       vec2 rot(vec2 d, float a){ float c = cos(a), s = sin(a); return vec2(d.x * c - d.y * s, d.x * s + d.y * c); }
       void main(){
         float st = uStorm, lake = step(0.5, vF.z), d = max(vD, 0.0);
-        float rLake = length(vL.xz - uLakeC);
+        vec2 p = vL.xz;
+        float rLake = length(p - uLakeC);
+        #ifndef LOW_Q
+          // Derivatives must be evaluated before the disc/strip split discards pixels.
+          float footprint = waterFootprintAt(dFdx(p), dFdy(p));
+        #endif
+        #ifdef ULTRA_Q
+          float depthFootprint = max(abs(dFdx(d)), abs(dFdy(d)));
+        #endif
         // Pixel-exact single-surface handoff at uDiscR: zero overlap lip and zero gap
         if (lake > 0.5 && rLake > uDiscR) discard;
         if (lake < 0.5 && rLake <= uDiscR) discard;
-        vec2 p = vL.xz, fd = normalize(vDir + 1e-4);
+        vec2 fd = normalize(vDir + 1e-4);
         vec2 outThroat = uLakeC + vec2(54.0, 22.0);
         float outBlend = lake > 0.5 ? smoothstep(34.0, 6.0, length(p - outThroat)) : 1.0;
         float sp = mix(0.32, 1.0, outBlend);
         vec3 V = normalize(cameraPosition - vW); float dist = length(cameraPosition - vW), rf = 1.0 - smoothstep(30.0, 170.0, dist);
         vec2 g = rip(p, fd, 1.55, 0.048, 3.1 * sp) + rip(p, rot(fd, 0.55), 2.65, 0.028, 4.3 * sp) + rip(p, rot(fd, -0.7), 4.0, 0.016, 5.5 * sp);
         #ifndef LOW_Q
-          g += rip(p, rot(fd, 0.25), 6.6, 0.009, 7.4 * sp) + rip(p, rot(fd, -0.3), 9.2, 0.0055, 8.8 * sp);
+          g *= waterBand(footprint, 3.4);
+          g += (rip(p, rot(fd, 0.25), 6.6, 0.009, 7.4 * sp) + rip(p, rot(fd, -0.3), 9.2, 0.0055, 8.8 * sp)) * waterBand(footprint, 8.3);
           vec2 q = p * 0.68 - fd * uTime * 1.35 * sp; float e = 0.35, n0 = vn(q);
           vec2 chop = vec2(vn(q + vec2(e, 0.0)) - n0, vn(q + vec2(0.0, e)) - n0) / e;
           #ifdef ULTRA_Q
             // The lake isn't an outwards stripe field. Small irregular normals
             // dominate away from the falls/outlet, using the same three noise samples.
             float calm = lake * (1.0 - outBlend);
-            g = g * mix(0.79, 0.28, calm) + chop * mix(0.070, 0.090, calm);
+            g = g * mix(0.79, 0.28, calm) + chop * mix(0.070, 0.090, calm) * waterNoiseWeight(footprint, 1.5);
           #else
-            g += chop * 0.048;
+            g += chop * 0.048 * waterNoiseWeight(footprint, 1.5);
           #endif
         #endif
         // Plunge rings add chop on the lagoon near the falls
@@ -200,9 +212,7 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r, 
         }
         #ifdef ULTRA_Q
           // Derivatives broaden glints rather than aliasing across distant small ripples.
-          vec2 px = fwidth(p);
-          float subpixel = smoothstep(0.10, 0.9, max(px.x, px.y));
-          g *= mix(1.0, 0.56, subpixel);
+          float subpixel = smoothstep(0.10, 0.9, footprint);
           vec2 slope = waterWorldXZ(g) * mix(1.0, 0.72, calm) * (0.9 + 0.55 * st) * rf;
           vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
         #else
@@ -233,14 +243,18 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r, 
         float ndh = max(dot(n, normalize(uSun + V)), 0.0);
         col += vec3(1.0, 0.88, 0.70) * (pow(ndh, 90.0) * 0.11 * rf) * (1.0 - 0.85 * st);
         #ifndef LOW_Q
-          col += vec3(1.0, 0.9, 0.75) * smoothstep(0.6, 0.95, pow(ndh, 700.0)) * 0.30 * rf * rf * (1.0 - 0.9 * st);
+          col += vec3(1.0, 0.9, 0.75) * smoothstep(0.6, 0.95, pow(ndh, 700.0)) * 0.30 * rf * rf * waterBand(footprint, 8.0) * (1.0 - 0.9 * st);
         #endif
         #endif
         float fn = vn(p * 0.55 - fd * uTime * 0.9 * sp) * 0.6 + vn(p * 1.7 - fd * uTime * 1.8 * sp) * 0.4;
+        #ifndef LOW_Q
+          fn = mix(.5, fn, waterNoiseWeight(footprint, 1.55));
+        #endif
         #ifdef ULTRA_Q
           // The same advected detail that breaks the foam also varies the lit shallows.
           float edgeBreak = (fn - 0.5) * 0.72;
-          float bank = (1.0 - smoothstep(0.07, 0.43, d + edgeBreak)) * smoothstep(0.40, 0.76, fn);
+          float edgeAA = min(.32, .68*depthFootprint);
+          float bank = (1.0 - smoothstep(0.07, 0.43 + edgeAA, d + edgeBreak)) * smoothstep(0.40, 0.76, fn) * (.36/(.36+edgeAA));
           float shallowLight = smoothstep(0.14, 0.73, d) * (1.0 - smoothstep(1.0, 3.8, d));
           col += vec3(0.030, 0.043, 0.029) * shallowLight * fn * rf * (1.0 - st * 0.82);
         #else
@@ -251,6 +265,9 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r, 
         if (lake > 0.5) {
           float angN = vn(vec2(atan(p.y - uFalls.y, p.x - uFalls.x) * 2.2 + uTime * 0.4, pr * 0.15));
           float churn = vn(p * 0.85 - vec2(uTime * 1.1, uTime * 0.7)) * 0.55 + vn(p * 2.1 + uTime * 0.9) * 0.45;
+          #ifdef ULTRA_Q
+            churn = mix(.5, churn, waterNoiseWeight(footprint, 1.75));
+          #endif
           boil = smoothstep(8.5, 0.0, pr) * smoothstep(0.25, 0.75, churn + 0.2) * (0.75 + 0.25 * angN);
           wake = smoothstep(22.0, 8.5, pr) * smoothstep(7.5, 10.0, pr)
                * smoothstep(0.35, 0.8, churn + 0.15 * sin(pr * 0.9 - uTime * 2.4 + angN * 6.0));
@@ -263,6 +280,9 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r, 
         col = min(col, vec3(0.78));
         // Shallow banks show the bed (alpha ~0.28); deep channel ~0.92
         float a = mix(0.42, 0.93, smoothstep(0.04, 2.0, d));
+        #ifdef ULTRA_Q
+          a -= .067 * (1.0 - smoothstep(.35, 1.75, d)) * (1.0 - st*.76);
+        #endif
         a = max(a, foam * 0.82) * smoothstep(-0.12, 0.10, vD);
         a *= 1.0 - (1.0 - lake) * smoothstep(uMouth.x - uMouth.y * 0.75, uMouth.x - 4.0, vF.x);
         gl_FragColor = vec4(col, a);
