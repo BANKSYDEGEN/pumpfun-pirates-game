@@ -135,6 +135,215 @@ function geos(ud, low) {
   const out = { hull, gold: merge(gold), lac: merge(lac), win: merge(win) };
   _geo.set(key, out); return out;
 }
+// Exterior craftswork follows the production hull section and the original
+// rig's hardpoints. The main deck, collisions, masks and kit remain intact.
+const SHOWCASE_ON = typeof location === 'undefined' || !/[?&]goldShowcase=0(?:&|$)/.test(location.search);
+const flagshipGeometry = new Map();
+const WOODS = [0x3e2218,0x733b28,0xa15234,0x341f18,0x1c2020,0x563c26];
+const BRASSES = [0x845327,0xc58c3c,0xe9bd6c,0x543723,0xb07642];
+const HEMP = [0x3b3028,0x6d5740,0x967451];
+const colorBank = a => a.map(x=>new THREE.Color(x));
+
+function artisanBuffers(palette) {
+  const P=[],C=[],U=[],N=[];
+  const colors=colorBank(palette);
+  function add(g,tone,wear=0.0) {
+    if(g.index) { const indexed=g;g=g.toNonIndexed();indexed.dispose(); }
+    if(!g.attributes.normal)g.computeVertexNormals();
+    const p=g.attributes.position,n=g.attributes.normal;
+    const color=new THREE.Color();
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+      color.copy(colors[tone]).multiplyScalar(1+wear*(.7*Math.sin(7.3*z+11.4*y)+.3*Math.cos(13.8*z-5.2*x)));
+      P.push(x,y,z);N.push(n.getX(i),n.getY(i),n.getZ(i));C.push(color.r,color.g,color.b);
+      U.push(z*.2,y*.4);
+    }
+    g.dispose();
+  }
+  function surface(get,ns,nt,tone,wear) {
+    const v=[], indices=[];
+    for(let i=0;i<=ns;i++)for(let j=0;j<=nt;j++)v.push(...get(i/ns,j/nt));
+    for(let i=0;i<ns;i++)for(let j=0;j<nt;j++){
+      const a=i*(nt+1)+j,b=a+nt+1;
+      indices.push(a,b,a+1,b,b+1,a+1);
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setIndex(indices);
+    add(g,tone,wear);
+  }
+  function tube(points,radius,tone,segments=12,sides=5) {
+    const pts=points.map(p=>new THREE.Vector3(...p));
+    const g=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),segments,radius,sides);
+    add(g,tone,.07);
+  }
+  function sphere(p,r,s,tone) {
+    const g=new THREE.SphereGeometry(r,7,6);
+    g.scale(...s);g.translate(...p);add(g,tone);
+  }
+  function build(){
+    if(!P.length)return null;
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));
+    g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));
+    g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));
+    g.computeBoundingSphere();return g;
+  }
+  return {add,surface,tube,sphere,build};
+}
+
+function buildExterior(ud) {
+  const {shape,zAt,deckDrop}=ud.layout;
+  const art=ud.art;
+  const woods=artisanBuffers(WOODS), gilt=artisanBuffers(BRASSES);
+  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+  const mix=(a,b,t)=>a+(b-a)*t;
+  const xOn=(t,y)=>{
+    const top=shape.top(t), keel=shape.keel(t), W=shape.halfW(t), d=top-y;
+    const u=clamp(Math.pow(Math.max(0,d)/Math.max(.01,top-keel),1/1.1),0,1);
+    const x=W*Math.pow(Math.sqrt(Math.max(0,1-u*u)),.42)*(1-.08*(1-u)**3);
+    return d>=0?x:Math.max(.08,x+.06*d);
+  };
+  const side=(sign,t,y,bias)=>[sign*(xOn(t,y)+bias),y,zAt(t)];
+  const sample=(a,b,n,get)=>Array.from({length:n+1},(_,i)=>get(mix(a,b,i/n)));
+  const frameD=Math.min(1,ud.depth/2.9);
+  // Broad carvel belts below the gun openings. Both face and bevel follow
+  // the existing moulded section, so the added silhouette has thickness.
+  for(const s of [-1,1]){
+    const belt=(a,b,depth,height,offset,tone,ornamental=false)=>{
+      const y=(t)=>shape.top(t)-depth*frameD*(.93+.07*Math.sin(Math.PI*(t-.04)));
+      const bulge=u=>Math.sin(u*Math.PI)**.63;
+      woods.surface((u,v)=>{
+        const t=mix(a,b,u),Y=y(t)+(v-.5)*height*frameD*bulge(u);
+        return side(s,t,Y,.032+(offset-.032)*bulge(u)*Math.sin(Math.PI*v)**.48);
+      },28,3,tone,.10);
+      if(ornamental){
+        const pts=sample(a,b,17,(t)=>side(s,t,y(t)+height*.29*frameD*bulge((t-a)/(b-a)),.034+(offset-.024)*bulge((t-a)/(b-a))));
+        gilt.tube(pts,.025*frameD,0,27,5);
+      }
+    };
+    belt(.055,.958,1.30,.30,.138,0,true);
+    belt(.09,.929,1.82,.22,.100,3,false);
+    // Bow cheeks: complementary raised dark scroll and polished swept edge,
+    // between the fore gun row and actual stem (does not replace figurehead).
+    const bowY=t=>shape.top(t)-(.37+.26*Math.sin((t-.77)*Math.PI/.23))*frameD;
+    woods.surface((u,v)=>{
+      const t=mix(.79,.985,u), h=Math.sin(Math.PI*u)**.8;
+      return side(s,t,bowY(t)+(v-.5)*.38*h*frameD,.026+.14*h*Math.sin(Math.PI*v));
+    },17,3,1,.12);
+    for(const j of [-1,1]){
+      const points=sample(.80,.982,15,t=>{
+        const u=(t-.80)/.182;
+        return side(s,t,bowY(t)+j*.14*Math.sin(Math.PI*u),.032+.11*Math.sin(Math.PI*u));
+      });
+      gilt.tube(points,j>0?.034:.025, j>0?1:0,20,5);
+    }
+    for (const f of [.842,.886,.927]) {
+      const y=bowY(f), p=side(s,f,y,.126);
+      gilt.sphere(p,.066,[.65,1.0,1.0],2);
+    }
+    // Raked quarter-gallery platform with window wells, not a flat gold box
+    // or floor: everything is outside the original tumblehome/bulwarks.
+    const a=.022,b=Math.min(.22, art.tB-.022), q=art.Q;
+    if(b>a+.05){
+      const sideB=(t,y,extra)=>side(s,t,y,.045+extra*Math.sin(Math.PI*clamp((t-a)/(b-a),0,1))**.63);
+      const seat=(t)=>q-.95+.12*(1-(t-a)/(b-a));
+      woods.surface((u,v)=>{
+        const t=mix(a,b,u), sr=Math.sin(Math.PI*u)**.66, Y=seat(t)+(v-.5)*1.10*sr;
+        return sideB(t,Y,.11+.16*Math.sin(Math.PI*v)*sr);
+      },24,5,1,.08);
+      for (const j of [-1,1]) {
+        const points=sample(a,b,17,t=>sideB(t,seat(t)+j*.50*(Math.sin(Math.PI*(t-a)/(b-a))**.64),.147));
+        gilt.tube(points,j>0?.045:.036,j>0?1:0,22,5);
+      }
+      for(const f of [.23,.50,.77]){
+        const t=mix(a,b,f), sy=seat(t), aperture=(u,v,level)=>{
+          const t0=t+(u-.5)*(b-a)*.21, y=sy-.37+v*(.60+.16*Math.sin(Math.PI*u));
+          return sideB(t0,y,level);
+        };
+        // Thick bevel/frame around a smoky inset glazing; discrete glass
+        // respects the night lighting (no new emissive or point lights).
+        woods.surface((u,v)=>aperture(u,v,.282),8,1,4,.08);
+        for(const fn of [u=>aperture(u,0,.332),u=>aperture(u,1,.332),
+                          u=>aperture(0,u,.332),u=>aperture(1,u,.332),
+                          u=>aperture(.5,u,.312),u=>aperture(u,.44,.309)]){
+          gilt.tube(sample(0,1,6,fn),.026,1,7,4);
+        }
+        const p=sideB(t,sy-.455,.205);gilt.sphere(p,.067,[.55,1,1],2);
+      }
+    }
+  }
+
+  // Scroll-end brass inlay on the existing flat quarterdeck surface. All
+  // runs are edge inlays, not new steps/walls; max height 12 mm.
+  const ta=.023,tb=art.tB-.032,Y=art.Q+.011;
+  if(tb>ta+.045)for(const s of [-1,1]){
+    const w=t=>Math.max(.10,xOn(t,art.Q)-.30);
+    for(const [gap,tone] of [[0,0],[.15,2]]){
+      gilt.surface((u,v)=>{
+        const t=mix(ta,tb,u);
+        return [s*Math.max(.05,w(t)-gap-(v-.5)*.024),Y,zAt(t)];
+      },22,1,tone,.07);
+    }
+    for(const t of [ta+.012,tb-.012]){
+      const pts=sample(0,Math.PI*1.35,8,(f)=>[s*(w(t)-.145+.086*Math.cos(f)),Y,zAt(t)+.106*Math.sin(f)]);
+      gilt.tube(pts,.007,1,11,4);
+    }
+  }
+  return {wood:woods.build(),gilt:gilt.build()};
+}
+
+function buildFlagshipRig(lines) {
+  const p=lines?.geometry?.attributes.position;
+  if(!p || p.count<12 || p.count%2!==0)return null;
+  const rope=artisanBuffers(HEMP);
+  for(let i=0;i<p.count;i+=2){
+    const a=[p.getX(i),p.getY(i),p.getZ(i)], b=[p.getX(i+1),p.getY(i+1),p.getZ(i+1)];
+    if(!a.every(Number.isFinite)||!b.every(Number.isFinite))return null;
+    const d=Math.hypot(...a.map((v,j)=>v-b[j]));
+    if(d<.1)continue;
+    const t=Math.min(.33,d*.018);
+    const path=[a,...[.25,.50,.75].map(v=>a.map((k,j)=>k+(b[j]-k)*v-(j===1?Math.sin(v*Math.PI)*t:0))),b];
+    rope.tube(path,i%10===8?.062:.045,i%10===8?0:1,12,5);
+    // Rolled seizings live within the two existing endpoints.
+    for(const x of [.048,.925]){
+      const A=a.map((v,j)=>v+(b[j]-v)*x-(j===1?Math.sin(x*Math.PI)*t:0));
+      const B=a.map((v,j)=>v+(b[j]-v)*(x+.018)-(j===1?Math.sin((x+.018)*Math.PI)*t:0));
+      const pts=[A,A.map((v,j)=>(v+B[j])*.5),B];
+      rope.tube(pts,.068,2,3,5);
+    }
+  }
+  return rope.build();
+}
+
+let showWood,showGold,showRope;
+function artisanToon(){return toon(0xffffff,null,{side:THREE.DoubleSide,vertexColors:true});}
+function attachFlagship(ctx) {
+  const {ud}=ctx, {layout:L,art}=ud;
+  if(!L?.shape || !L.zAt || !art?.railY || !Number.isFinite(art.Q))return;
+  const rig=ctx.body.children.find(o=>o.isLineSegments&&o.geometry?.attributes.position?.count===L.mastDefs.length*10+6);
+  const key=[ud.baseLen,ud.len,ud.beam,ud.depth,L.stretch,art.tB,art.Q,L.mastDefs.length,!!rig].join('|');
+  let geo=flagshipGeometry.get(key);
+  if(!geo){
+    geo=buildExterior(ud);
+    geo.rig=buildFlagshipRig(rig);
+    // Dispose-on-eviction cannot touch geometry a concurrent ship still uses.
+    // Bound persistent cache; overspill ship-owned geometries dispose normally.
+    if(flagshipGeometry.size<16)flagshipGeometry.set(key,geo);
+  }
+  function add(g,m,name) {
+    if(!g)return null;
+    const mesh=new THREE.Mesh(g,m);mesh.name=name;
+    if(flagshipGeometry.get(key)===geo)mesh.userData.sharedGeo=true;
+    return ctx.add(mesh);
+  }
+  add(geo.wood,showWood ||= artisanToon(),'golden-wales-gallery');
+  add(geo.gilt,showGold ||= injectShine(artisanToon(),TRIM_FRAG.replace(' * uTint * uGK',' * uGK'),
+    {uPhase:{value:.22},uGK:{value:.31}},'galleon-cast-gilt'),'golden-castwork');
+  const moor=add(geo.rig,showRope ||= artisanToon(),'golden-standing-rig');
+  if(moor && rig)ctx.hide(rig);
+}
+
 // The loaded galleon kit already separates cast gilded ornaments, printed
 // sails, rope, timber, and iron into material groups; gild just the ornaments.
 // Split by the original kit map, not material identity: skinMaterialFx clones
@@ -150,6 +359,10 @@ function dressFlagship(m, K, F) {
     // seams, and the red hem stay in the existing cloth instead of being gilded.
     n.emissive.set(0x000000); n.emissiveIntensity = 0;
     if (key.startsWith('sail')) n.color.multiply(new THREE.Color(0xfff2d7));
+    else if (SHOWCASE_ON && K.hullMap && m.map === K.hullMap) n.color.multiply(new THREE.Color(0xd39e71));
+    else if (SHOWCASE_ON && K.upper?.map && m.map === K.upper.map) n.color.multiply(new THREE.Color(0xcb9190));
+    // Gold and iron keep their own maps; the two exact wood buckets above
+    // retain plank grain, normals, and existing paint in darker warm tones.
     return n;
   }
   if (m.isMeshBasicMaterial && m.side !== THREE.BackSide && Math.max(m.color.r,m.color.g,m.color.b)>1.0) {
@@ -159,13 +372,14 @@ function dressFlagship(m, K, F) {
   return m; // Original dark rope/outline, not a luminous outline of each spar.
 }
 
+
 let _lac = null, _lacUltra = null, _win = null;
 export function goldenPartsOverride(ship, ctx) {
   const low = ctx.quality === 'low', ultra = !low && gfxFlags.ultra && !KIT.lo, G = geos(ctx.ud, low), F = fxOf(ship);
   F.uPhase = { value: hash(ship.id) };
   const art = !!ctx.ud.art; // [Timothy v2] new hull: keep it (and its castles / stern gallery), gild it, lacquer the accents
   if (!art) { ctx.hide(ctx.base.hull); ctx.hide(ctx.base.hullOutline); }
-  const flagship = art && !low && !KIT.lo, K = ctx.ud.kitMats || {};
+  const flagship = art && !low && !KIT.lo, K = { ...ctx.ud.kitMats, hullMap: ctx.base.hull?.material?.map };
   const done = new Map(), crewMaterials = ultra || flagship ? new Map() : done, sw = (m, crew = false) => {
     const cache = crew ? crewMaterials : done;
     if (cache.has(m)) return cache.get(m); if (m.userData.pvpGold) return m; let n = m;
@@ -197,6 +411,7 @@ export function goldenPartsOverride(ship, ctx) {
   meshOf(G.lac, lacquer, ctx, { outline: 0.05 });
   _win = _win || (() => { const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); m.color.set(0xffc46a).multiplyScalar(1.4); return m; })();
   meshOf(G.win, _win, ctx); }
+  if (flagship && SHOWCASE_ON) attachFlagship(ctx);
   ship.traverse(o => { if (o.isPointLight) o.intensity *= 0.4; }); // stern lantern light washed the gold out under bloom
   // premium: gold-dust wake, then a taller, bigger galleon (more freeboard; the whole rig rides up with the deck)
   signatureWake(ship, ctx, { c0: 0xfff0b0, c1: 0xffa818, n: 44, size: 320, rise: 0.6 });
