@@ -173,6 +173,8 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   #te-bar .tool { width: 74px; height: 74px; font-size: 17px; } #te-bar .tool .i { font-size: 30px; line-height: 1; }
   #te-bar .tool.sel { border-color: #fff3c4; box-shadow: 0 0 18px 6px rgba(255,205,119,.85), 0 4px 0 #000; background: radial-gradient(circle at 35% 30%, #fa0d0d, #6a0505 75%); color: #fff; }
   #te-bar .sm { width: 52px; height: 52px; font-size: 13px; } #te-bar .sm .i { font-size: 22px; }
+  #te-bar .cancel-preview {min-height:44px;padding:0 12px;border:1px solid #8ad2ef;border-radius:12px;background:#152838;color:#d9f3ff;font:650 12px system-ui;cursor:pointer}
+  #te-bar .cancel-preview[hidden] {display:none}
   #te-bar .exit { border-color: #fa0d0d; color: #fff; background: radial-gradient(circle at 35% 30%, #fa0d0d, #5a0000 75%); }
   #te-bar .grp { display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,.45); border: 2px solid #ffcd77; border-radius: 40px; padding: 4px 10px; font-size: 22px; }
   #te-bar .grp b { min-width: 58px; text-align: center; font-size: 26px; color: #fff; }
@@ -223,7 +225,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
       <div class="grp">RADIUS ${RW_PRESETS.map(([v, lb]) => `<button class="pre rwp" data-rwr="${v}" style="width:auto;padding:0 8px;border-radius:20px">${lb}</button>`).join('')}<input type="range" class="rwr" min="0" max="${RW_MAX}" step="1"><b class="rwv"></b></div>
       <input class="rw-note" type="text" maxlength="140" placeholder="note: what to change here…" autocomplete="off" spellcheck="false"><b class="rwn">🚩 0</b>
       ${r('sm rwnew', '➕', 'NEW', 'next tap drops a NEW flag')}${r('sm rwdel', '🗑️', 'DEL FLAG', 'delete the selected flag')}${r('sm rwclear', '🧹', 'CLEAR ALL', 'remove every flag (UNDO brings them back)')}${r('sm rwshow', '👁️', 'IN-GAME', 'show your flags while playing (only you see them)')}</div>
-    <div class="row" style="margin-top:8px">${r('big undo', '↩️', 'UNDO', 'UNDO (Ctrl+Z)')}${r('sm redo', '↪️', 'REDO', 'REDO (Ctrl+Shift+Z / Ctrl+Y)')}
+    <div class="row" style="margin-top:8px"><button class="cancel-preview" hidden type="button">Cancel preview · Esc</button>${r('big undo', '↩️', 'UNDO', 'UNDO (Ctrl+Z)')}${r('sm redo', '↪️', 'REDO', 'REDO (Ctrl+Shift+Z / Ctrl+Y)')}
     <span class="row selrow">${r('sm multi', '➕', 'MULTI', 'add to the selection')}${r('sm mv" data-m="-1,0', '⬅️', 'LEFT')}${r('sm mv" data-m="1,0', '➡️', 'RIGHT')}${r('sm mv" data-m="0,1', '⬆️', 'AWAY')}${r('sm mv" data-m="0,-1', '⬇️', 'NEAR')}${r('sm rot" data-r="1', '⟲', 'ROT')}${r('sm rot" data-r="-1', '⟳', 'ROT')}${r('sm del', '🗑️', 'DELETE')}${r('sm rest', '🧺', 'RESTORE')}</span>
     <span class="row brush"><div class="grp">SIZE ${Object.keys(SIZES).map(k => `<button class="pre" data-s="${k}">${k}</button>`).join('')}<input type="range" class="sz" min="1" max="40" step="0.5"><b class="szv"></b></div>
     <div class="grp">STRENGTH <button class="pre sdn">−</button><input type="range" class="st" min="0.1" max="1" step="0.1"><button class="pre sup">+</button></div>
@@ -288,6 +290,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   });
   bxf.addEventListener('change', (e) => { if (e.target.dataset.bf) setSelAbs(readBxf()); });
   const $ = (q) => bar.querySelector(q), tip = $('.tip');
+  const paintDrag=()=>{ $('.cancel-preview').hidden=!bdrag; };
   const paint = () => { bar.classList.toggle('sel-on', ui.tool === 'select'); bar.classList.toggle('build-on', ui.tool === 'build'); bar.classList.toggle('rooms-on', ui.tool === 'rooms'); bar.classList.toggle('grow-on', ui.tool === 'grow'); bar.querySelectorAll('[data-room]').forEach(b => b.classList.toggle('sel', b.dataset.room === ui.room)); bar.querySelectorAll('.cat').forEach(b => b.classList.toggle('sel', +b.dataset.c === ui.prop)); const sn = $('.snap'); sn.lastChild.textContent = ui.grid ? 'GRID' : 'FREE'; sn.classList.toggle('sel', ui.grid); bar.classList.toggle('paint-on', ui.tool === 'paint'); bar.querySelectorAll('.sw').forEach(b => b.classList.toggle('sel', b.dataset.p === ui.mat)); $('.undo').disabled = !undo.length; $('.redo').disabled = !redo.length; $('.multi').classList.toggle('sel', multi); bar.querySelectorAll('.tool').forEach(b => b.classList.toggle('sel', b.dataset.t === ui.tool));
     bar.querySelectorAll('.pre[data-s]').forEach(b => b.classList.toggle('sel', SIZES[b.dataset.s] === ui.size)); $('.sz').value = ui.size; $('.szv').textContent = ui.size + ' m'; $('.st').value = ui.str;
     bar.classList.toggle('rw-on', ui.tool === 'rework'); bar.querySelectorAll('.rwc').forEach(b => b.classList.toggle('sel', b.dataset.rwc === (rwCur()?.color || ui.rwColor)));
@@ -296,6 +299,8 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     const t = TOOLS.find(t => t.id === ui.tool); tip.textContent = sampling ? 'tap the ground to pick the LEVEL height' : (t.tip + (ui.tool === 'level' ? ` · target ${target == null ? 'your feet' : target.toFixed(2) + ' m'}` : '')); keepUi(); fillBxf(); };
   const setSize = (v) => { ui.size = Math.max(1, Math.min(40, Math.round(v * 2) / 2)); paint(); };
   bar.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return;
+    if(b.classList.contains('cancel-preview')){cancelBuildDrag();return;}
+    if(b.dataset.t)cancelBuildDrag(false);
     if (b.dataset.room) ui.room = b.dataset.room; else if (b.classList.contains('roomgo')) describeHere();
     else if (b.dataset.c) ui.prop = +b.dataset.c; else if (b.dataset.q) turn(+b.dataset.q); else if (b.classList.contains('snap')) ui.grid = !ui.grid; else if (b.dataset.p) ui.mat = b.dataset.p; else if (b.dataset.t) { ui.tool = b.dataset.t; sampling = false; } else if (b.dataset.s) setSize(SIZES[b.dataset.s]);
     else if (b.classList.contains('sdn')) ui.str = Math.max(0.1, +(ui.str - 0.1).toFixed(1)); else if (b.classList.contains('sup')) ui.str = Math.min(1, +(ui.str + 0.1).toFixed(1));
@@ -313,20 +318,20 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   #pfp-te-cols{position:fixed;left:10px;top:calc(var(--safe-t,0px) + 64px);z-index:64;width:330px;max-width:calc(100vw - 20px);max-height:calc(100vh - 260px);overflow:auto;display:none;background:rgba(14,12,9,.96);border:2px solid #d9a93c;border-radius:14px;padding:4px 8px 8px;color:#f3e3b5;font:12px system-ui}
   #pfp-te-cols.on{display:block} #pfp-te-cols h4{margin:6px 0 4px;font:600 11px system-ui;letter-spacing:.14em;color:#d9a93c;display:flex;justify-content:space-between;align-items:center}`; document.head.appendChild(c); }).catch(() => {});
   const WA = () => window.PFP_WORLD_ADMIN?.() || null;
-  function setCols(v) { const w = WA(); if (v && !w) { toast?.('COLLISIONS NEED THE OWNER ADMIN TOOLS (STILL LOADING)'); return; } colOn = !!v; if (colOn && !colP.dataset.m) { w.mountCols(colP); colP.dataset.m = '1'; } colP.classList.toggle('on', colOn); bar.querySelector('.cols')?.classList.toggle('sel', colOn); if (colOn) w.paint(); }
+  function setCols(v) { const w = WA(); if(!v)w?.leaveCollisionEdit?.(); if (v && !w) { toast?.('COLLISIONS NEED THE OWNER ADMIN TOOLS (STILL LOADING)'); return; } colOn = !!v; if (colOn && !colP.dataset.m) { w.mountCols(colP); colP.dataset.m = '1'; } colP.classList.toggle('on', colOn); bar.querySelector('.cols')?.classList.toggle('sel', colOn); if (colOn) w.paint(); }
   bar.addEventListener('click', (e) => { if (e.target.closest('.cols')) { e.stopImmediatePropagation(); setCols(!colOn); } }, true);
   colP.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b?.dataset.w) WA()?.click(b); });
   for (const ev of ['input', 'change']) colP.addEventListener(ev, (e) => { if (e.target.dataset.wi || e.target.dataset.wf) WA()?.input(e.target, ev === 'change'); });
   for (const ev of ['keydown', 'keyup', 'keypress']) colP.addEventListener(ev, (e) => { if (e.target.tagName === 'INPUT') e.stopPropagation(); });
   colP.addEventListener('pointerdown', (e) => e.stopPropagation());
   btn.addEventListener('click', () => setOn(true));
-  addEventListener('keydown', (e) => { if (on && e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); setOn(false); } }, true); // [v190] Esc in build mode = EXIT only (not also ⚙ settings)
+  addEventListener('keydown', (e) => { if (on && e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); if (!WA()?.cancelDrag?.()&&!cancelBuildDrag()) setOn(false); } }, true); // [v190] Esc in build mode = EXIT only (not also ⚙ settings)
   { const pz = document.querySelector('#pause .panel'), res = document.getElementById('btn-resume'); if (pz) { const sb = document.createElement('button'); sb.id = 'btn-set-build'; sb.type = 'button'; sb.className = 'ghost'; sb.textContent = '🛠️ BUILD MODE';
       pz.insertBefore(sb, res || null); const sync = () => { const ok = document.documentElement.classList.contains('pfp-onfoot'); sb.classList.toggle('off', !ok); sb.title = ok ? 'owner build mode (EXIT / Esc to leave)' : 'go ashore first'; };
       new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); sync();
       sb.addEventListener('click', () => { if (!document.documentElement.classList.contains('pfp-onfoot')) { toast('GO ASHORE FIRST, THEN OPEN BUILD MODE'); return; }
         if (!document.getElementById('pause').classList.contains('hidden')) res?.click(); document.getElementById('pause').classList.add('hidden'); setOn(true); }); } }
-  function setOn(v) { on = v; live.on = v; if (v) scan(); rwDraw(); document.documentElement.classList.toggle('pfp-tedit', v); ring.visible = grid.visible = false; if (ghost) ghost.visible = false; if (!v) { sel.clear(); drawSel(); rest.style.display = 'none'; flush(); if (colOn) setCols(false); } paint(); }
+  function setOn(v) { if(!v)cancelBuildDrag(false); on = v; live.on = v; if (v) scan(); rwDraw(); document.documentElement.classList.toggle('pfp-tedit', v); ring.visible = grid.visible = false; if (ghost) ghost.visible = false; if (!v) { sel.clear(); drawSel(); rest.style.display = 'none'; flush(); if (colOn) setCols(false); } paint(); }
   // ring + height grid preview (in the foot island's frame: footRoot's parent)
   const frame = footRoot.parent || footRoot, N = 64, GN = 9;
   const ring = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)), new THREE.LineBasicMaterial({ color: 0xffcd77, depthTest: false, transparent: true }));
@@ -360,15 +365,15 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     if (ch.length) T.set(ch); }
   function endStroke() { if (stroke && stroke.old.size) { const n = new Map(); for (const q of stroke.old.keys()) n.set(q, T.delta.get(q) || 0); push({ k: 'cells', o: stroke.old, n }); }
     if (stroke && stroke.oldP.size) { const n = new Map(); for (const q of stroke.oldP.keys()) n.set(q, T.paintMap.get(q) || null); push({ k: 'paint', o: stroke.oldP, n }); } stroke = null; }
-  function doUndo() { const e = undo.pop(); if (!e) { toast('NOTHING TO UNDO'); return; } play(e, true); redo.push(e); keepHist(); queueSave(); paint(); }
-  function doRedo() { const e = redo.pop(); if (!e) { toast('NOTHING TO REDO'); return; } play(e, false); undo.push(e); keepHist(); queueSave(); paint(); }
+  function doUndo() { if(WA()?.cancelDrag?.()||cancelBuildDrag())return; const e = undo.pop(); if (!e) { toast('NOTHING TO UNDO'); return; } play(e, true); redo.push(e); keepHist(); queueSave(); paint(); }
+  function doRedo() { if(WA()?.cancelDrag?.()||cancelBuildDrag())return; const e = redo.pop(); if (!e) { toast('NOTHING TO REDO'); return; } play(e, false); undo.push(e); keepHist(); queueSave(); paint(); }
   // SELECT: built-in pieces (Kit items, trees / rocks); locked = gameplay-critical (doors, shops, berths, guns, spawns, big merged buildings)
   const helpers = new Map(), selRay = new THREE.Raycaster();
-  function drawSel() { for (const [id, h] of helpers) if (!sel.has(id)) { frame.remove(h); helpers.delete(id); }
+  function drawSel() { for (const [id, h] of helpers) if (!sel.has(id)) { frame.remove(h); h.geometry.dispose(); h.material.dispose(); helpers.delete(id); }
     for (const id of [...sel]) { if (!REG.has(id)) sel.delete(id); } for (const id of sel) { const it = REG.get(id); if (!it) continue; let h = helpers.get(id); const ov = it.placed ? {} : PIECES.get(id) || {}; const b = it.box.clone().translate(new THREE.Vector3(ov.dx || 0, ov.dy || 0, ov.dz || 0));
       if (!h) { h = new THREE.Box3Helper(b, 0xffcd77); h.material.depthTest = false; h.renderOrder = 999; frame.add(h); helpers.set(id, h); } else h.box.copy(b); }
     const first = [...sel][0], it = first && REG.get(first); if (!it || !on) { chip.style.display = 'none'; fillBxf(); return; }
-    chip.textContent = it.label + (sel.size > 1 ? ` (+${sel.size - 1})` : ''); chip.className = ''; chip.style.display = 'block'; chip.dataset.id = first; fillBxf(); }
+    chip.textContent = (it.placed ? 'PROP · ' : 'BUILDING / PIECE · ') + it.label + (sel.size > 1 ? ` (+${sel.size - 1})` : ''); chip.className = ''; chip.style.display = 'block'; chip.dataset.id = first; fillBxf(); }
   // [v335] everything under the pointer, nearest first: placed props, object units (walk up to the unit), merged hill ranges, Kit items; the ground in front stops it
   const shown = (o) => { for (let x = o; x && x !== footRoot; x = x.parent) if (!x.visible) return false; return true; };
   function findPiece(cx, cy) { const R = canvas.getBoundingClientRect(); ndc.set(((cx - R.left) / R.width) * 2 - 1, -((cy - R.top) / R.height) * 2 + 1); selRay.setFromCamera(ndc, camera);
@@ -466,7 +471,16 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     if (d.kind === 'move') { const m = dragMove(d); for (const [id, b] of d.start) { const it = REG.get(id); if (!it) continue;
         if (it.placed) { const a = { ...b, x: +(b.x + m.sx).toFixed(2), z: +(b.z + m.sz).toFixed(2) }; a.y = +groundAt(PROP_CAT[a.t], a.x, a.z).toFixed(2); if (PROP_CAT[a.t].shell) a.y = b.y + (a.y - groundAt(PROP_CAT[b.t], b.x, b.z)); setPiece(id, a); }
         else setPiece(id, { ...(b || {}), dx: +((b?.dx || 0) + m.sx).toFixed(2), dz: +((b?.dz || 0) + m.sz).toFixed(2) }); } drawSel(); } }
-  function bdragEnd() { const d = bdrag; bdrag = null; preview([]); if (!d) return; paint();
+  function cancelBuildDrag(notify=true) {
+    if (!bdrag) return false;
+    const d=bdrag;bdrag=null;
+    if(d.kind==='move'&&d.b)for(const [id,b] of d.start)setPiece(id,b);
+    if(d.kind==='stretch'&&d.b)setPiece(d.it.id,d.before);
+    preview([]);drawSel();paintDrag();paint();
+    if(notify)toast('BUILD PREVIEW CANCELLED');
+    return true;
+  }
+  function bdragEnd() { const d = bdrag; bdrag = null; preview([]); paintDrag(); if (!d) return; paint();
     if (!d.b || (Math.hypot(d.b.x - d.a.x, d.b.z - d.a.z) < 0.6 && d.kind !== 'move')) { if (d.kind === 'line' || d.kind === 'area') placeHere(); if (d.kind === 'room') { d.b = { x: d.a.x + 8, z: d.a.z + 8 }; commit({ add: dragRecs(d) }, '🏠 ' + RG.PRESETS[ui.room || 'tavern'].label + ' BUILT · DRAG NEXT TIME TO SIZE IT'); } if (d.kind === 'stretch') setPiece(d.it.id, d.before); return; }
     if (d.kind === 'line' || d.kind === 'area') { const recs = dragRecs(d); commit({ add: recs }, `🧱 ${recs.length} × ${PROP_CAT[ui.prop].label}`); return; }
     if (d.kind === 'room') { commit({ add: dragRecs(d) }, '🏠 ' + RG.PRESETS[ui.room || 'tavern'].label + ' BUILT'); return; }
@@ -481,13 +495,16 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     return false; }
   function bdragMove(e) { if (!bdrag) return; const h = pick(e.clientX, e.clientY); if (!h) return; hit = h; bdrag.b = P2(h); bdragUpdate(); }
   function queueSave() { clearTimeout(saveT); saveT = setTimeout(flush, 1500); }
-  async function flush() { clearTimeout(saveT); const cells = T.dump(), pieces = dumpPieces(), paintD = T.dumpPaint(); try { localStorage.setItem(LS, JSON.stringify({ rev, cells, pieces, paint: paintD })); } catch {}
-    const r = await terrainSave(cells, rev, pieces, paintD); if (r?.ok) rev = r.rev; else if (r?.status === 409 && r.body) { rev = r.body.rev | 0; toast('TERRAIN CHANGED ELSEWHERE · RELOADED'); T.replace(r.body.cells); replacePieces(r.body.pieces); T.replacePaint(r.body.paint); } else toast('TERRAIN SAVE FAILED: ' + (r?.error || '?')); }
+  async function flush() { clearTimeout(saveT);
+    // A previous save timer can fall inside a new live preview. Only serialize committed transforms.
+    if (bdrag?.kind==='move'||bdrag?.kind==='stretch'){queueSave();return;}
+    const cells = T.dump(), pieces = dumpPieces(), paintD = T.dumpPaint(); try { localStorage.setItem(LS, JSON.stringify({ rev, cells, pieces, paint: paintD })); } catch {}
+    const r = await terrainSave(cells, rev, pieces, paintD); if (r?.ok) rev = r.rev; else if (r?.status === 409 && r.body) { cancelBuildDrag(false); rev = r.body.rev | 0; toast('TERRAIN CHANGED ELSEWHERE · RELOADED'); T.replace(r.body.cells); replacePieces(r.body.pieces); T.replacePaint(r.body.paint); } else toast('TERRAIN SAVE FAILED: ' + (r?.error || '?')); }
   // input: one pointer paints (or picks), two pointers pinch the ring; wheel / [ ] resize on desktop
   const pts = new Map();
   ov.addEventListener('pointerdown', (e) => { ov.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pts.size === 2) { endStroke(); const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: ui.size, r: rwCur()?.r ?? ui.rwR }; return; }
-    ptr = [e.clientX, e.clientY]; if (bdragDown(e)) return; if (ui.tool === 'select') { pickPiece(e.clientX, e.clientY, multi || e.shiftKey); return; } if (ui.tool === 'rework') { rwClick(e.clientX, e.clientY, e.shiftKey); return; } hit = pick(e.clientX, e.clientY); if (!hit) return;
+    if (pts.size === 2) { cancelBuildDrag(false); endStroke(); const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: ui.size, r: rwCur()?.r ?? ui.rwR }; return; }
+    ptr = [e.clientX, e.clientY]; if (bdragDown(e)) {paintDrag();return;} if (ui.tool === 'select') { pickPiece(e.clientX, e.clientY, multi || e.shiftKey); return; } if (ui.tool === 'rework') { rwClick(e.clientX, e.clientY, e.shiftKey); return; } hit = pick(e.clientX, e.clientY); if (!hit) return;
     if (sampling) { target = hit.y; sampling = false; paint(); toast(`LEVEL HEIGHT ${target.toFixed(2)} m`); return; }
     const W = walker.w; stroke = { y: hit.y, feet: Number.isFinite(W?.y) ? W.y : hit.y, old: new Map(), oldP: new Map() }; });
   ov.addEventListener('pointermove', (e) => { if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -495,7 +512,8 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     if (pinch && pts.size === 2) { const [a, b] = [...pts.values()]; setSize(pinch.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / Math.max(10, pinch.d)); return; }
     ptr = [e.clientX, e.clientY]; if (bdrag && pts.size === 1) bdragMove(e); });
   const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { endStroke(); bdragEnd(); } };
-  ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', up);
+  ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', (e)=>{cancelBuildDrag(false);up(e);});
+  addEventListener('blur',()=>cancelBuildDrag(false));
   ov.addEventListener('wheel', (e) => { e.preventDefault(); if (ui.tool === 'rework') { const c = rwCur()?.r ?? ui.rwR; rwSetR(c + (e.deltaY > 0 ? -1 : 1) * Math.max(1, Math.round(c * 0.1)), false); rwCommitSoon(); return; } setSize(ui.size * (e.deltaY > 0 ? 0.9 : 1.1)); }, { passive: false });
   addEventListener('keydown', (e) => { if (!on || e.target?.closest?.('input, textarea, select')) return; if (ui.tool === 'rework' && (e.key === '[' || e.key === ']')) { rwSetR((rwCur()?.r ?? ui.rwR) + (e.key === ']' ? 5 : -5), false); rwCommitSoon(); return; } if (ui.tool === 'rework' && (e.key === 'Delete' || e.key === 'Backspace')) { rwDelete(); return; } if (e.key === '[') setSize(ui.size - 1); else if (e.key === ']') setSize(ui.size + 1); else if (e.key === 'Escape') setOn(false); else if (ui.tool === 'build' && (e.key === 'q' || e.key === 'Q')) turn(1); else if (ui.tool === 'build' && (e.key === 'e' || e.key === 'E')) turn(-1); else if (ui.tool === 'select' && (e.key === 'q' || e.key === 'Q' || e.key === 'e' || e.key === 'E')) editSel({ ry: (e.key.toLowerCase() === 'q' ? 1 : -1) * Math.PI / 12 }); else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && (e.key === 'z' || e.key === 'Z')))) { e.preventDefault(); doRedo(); } else if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); doUndo(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.tool === 'select') delSel(); });
 

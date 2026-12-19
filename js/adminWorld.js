@@ -83,6 +83,8 @@ export const WORLD_CSS = `
 #pfp-admin .sv.busy{color:#ffd36b}
 #pfp-admin .sv.err{color:#ff8a8a}
 #pfp-admin .cl .g3{margin-top:5px}
+#pfp-admin .cl .cancel-drag{width:100%;margin-top:5px;border-color:#85cbe7;color:#b9e9fa}
+#pfp-admin .cl .cancel-drag[hidden]{display:none}
 #pfp-admin .cl .add-noc{border-color:#25e878;color:#9df5c0}
 #pfp-admin .cl .sel{margin-top:6px;padding:6px;border-radius:10px;border:1px solid #ffffff18;background:#ffffff06}
 #pfp-admin .cl .sel .t{font-weight:700;color:#fff3d0;font-size:12px;margin-bottom:5px;display:flex;align-items:center;gap:6px}
@@ -107,6 +109,8 @@ export function createWorldAdmin(o) {
   const skyApi = () => { const s = sky(); return s && s.runFrom ? s : null; };
   // ---- the SERVER's world -> this client (everyone) ----
   function applyWorld(world, fromServer = true) {
+    // A newer authoritative snapshot invalidates any uncommitted local drag.
+    drag = null; rec2 = null;
     st.world = { ...(world || {}) };
     const env = st.world['!env'];
     if (!(isOwner() && !st.sync && fromServer)) { // the owner in LOCAL keeps his own sky
@@ -150,13 +154,16 @@ export function createWorldAdmin(o) {
   // ---- 👁 the 3D debug volumes (foot frame, under the island's footGroup) ----
   const G = { root: null, box: null, cyl: null, eb: null, ec: null, mats: {}, list: [], at: null };
   function mats(col, ghost) { const k = col + (ghost ? 'g' : ''); return G.mats[k] ||= { fill: new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: ghost ? 0.04 : 0.2, depthWrite: false, side: THREE.DoubleSide }),
-    line: new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: ghost ? 0.35 : 0.95, depthTest: false }), hi: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }) }; }
+    line: new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: ghost ? 0.35 : 0.95, depthTest: false }), hi: new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: ghost ? .09 : .36, depthWrite: false, side: THREE.DoubleSide }),
+    edge: new THREE.LineBasicMaterial({ color: 0xffedba, transparent: true, opacity: ghost ? .65 : 1, depthTest: false }),
+    dash: new THREE.LineDashedMaterial({ color: col, opacity: .96, transparent:true, depthTest:false, dashSize:.15,gapSize:.095 }) }; }
   function ensureRoot() { const fg = dock()?.world?.footGroup; if (!fg) return null; if (G.root && G.root.parent === fg) return G.root;
     G.root = new THREE.Group(); G.root.name = 'admin_colliders'; G.root.renderOrder = 998; fg.add(G.root);
     G.box ||= new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0); G.cyl ||= new THREE.CylinderGeometry(1, 1, 1, 24, 1, true).translate(0, 0.5, 0);
     G.eb ||= new THREE.EdgesGeometry(G.box); G.ec ||= new THREE.EdgesGeometry(new THREE.CylinderGeometry(1, 1, 1, 24, 1).translate(0, 0.5, 0)); return G.root; }
   function vol(shape, y0, y1, col, kind, id, ghost) { const cyl = shape.s === 'cyl', m = mats(col, ghost), sel = st.sel && st.sel.kind === kind && st.sel.id === id;
-    const g = new THREE.Group(), fill = new THREE.Mesh(cyl ? G.cyl : G.box, sel ? m.hi : m.fill), wire = new THREE.LineSegments(cyl ? G.ec : G.eb, m.line);
+    const g = new THREE.Group(), fill = new THREE.Mesh(cyl ? G.cyl : G.box, sel ? m.hi : m.fill), wire = new THREE.LineSegments(cyl ? G.ec : G.eb, kind === 'noc' && !sel ? m.dash : sel ? m.edge : m.line);
+    if(kind==='noc'&&!sel)wire.computeLineDistances();
     fill.userData.pick = { kind, id }; fill.renderOrder = 998; wire.renderOrder = 999; g.add(fill, wire); const h = Math.max(0.2, y1 - y0);
     g.position.set(shape.x, y0, shape.z); if (cyl) g.scale.set(shape.r, h, shape.r); else { g.scale.set(shape.w, h, shape.d); g.rotation.y = shape.yaw || 0; } return g; }
   function rebuildViz(me) { const root = ensureRoot(), FM = FMod(); if (!root || !FM) return; for (const c of [...root.children]) root.remove(c); if (!st.show) { root.visible = false; return; } root.visible = true;
@@ -175,18 +182,40 @@ export function createWorldAdmin(o) {
     const fills = []; G.root.traverse(x => { if (x.userData.pick) fills.push(x); }); const h = ray.intersectObjects(fills, false)[0]; return h ? { ...h.object.userData.pick, point: h.point } : null; }
   function footPoint(e, y) { const cv = canvas || document.querySelector('canvas'), r = cv.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera); plane.constant = -y; if (!ray.ray.intersectPlane(plane, hit)) return null; const p = G.root.parent.worldToLocal(hit.clone()); return { x: p.x, z: p.z }; }
-  function onDown(e) { if (!isOwner() || !st.edit || !st.show || e.button > 0) return; if (e.target !== (canvas || document.querySelector('canvas'))) return; const p = pickAt(e); if (!p) return;
-    e.stopImmediatePropagation(); e.preventDefault(); st.sel = { kind: p.kind, id: p.id }; const rec = selRec(); st.vizDirty = true; paint();
-    if (rec && !(p.kind === 'ob' && st.world['!cdel_' + p.id])) { const y = p.point.y, f = footPoint(e, y); if (f) drag = { y, dx: rec.x - f.x, dz: rec.z - f.z, id: e.pointerId, moved: false }; } }
-  function onMove(e) { if (!drag || e.pointerId !== drag.id) return; e.stopImmediatePropagation(); e.preventDefault(); const f = footPoint(e, drag.y); if (!f) return; const rec = selRec(); if (!rec) return;
-    rec2 = { ...rec, x: +(f.x + drag.dx).toFixed(2), z: +(f.z + drag.dz).toFixed(2) }; drag.moved = true; liveSet(rec2); }
+  function onDown(e) { if (!isOwner() || !st.edit || !st.show || e.button > 0) return; if (e.target !== (canvas || document.querySelector('canvas')) &&
+      !(e.target?.id === 'te-ov' && document.documentElement.classList.contains('pfp-tedit'))) return;
+    if(drag)return;
+    const p = pickAt(e); if (!p) { if(st.sel){st.sel=null;st.vizDirty=true;paint();}return; }
+    e.stopImmediatePropagation(); e.preventDefault();
+    try { e.target.setPointerCapture?.(e.pointerId); } catch {}
+    st.sel = { kind: p.kind, id: p.id }; const rec = selRec(); st.vizDirty = true; paint();
+    if (rec && !(p.kind === 'ob' && st.world['!cdel_' + p.id])) { const y = p.point.y, f = footPoint(e, y); if (f) {
+      const key=p.kind==='ob'?'!cmod_'+p.id:p.id;
+      drag = { y, dx: rec.x - f.x, dz: rec.z - f.z, id: e.pointerId, moved: false, key, before:st.world[key] };
+    } } }
+  function onMove(e) { if (!drag || e.pointerId !== drag.id) return; if(!isOwner()){cancelDrag(false);return;} e.stopImmediatePropagation(); e.preventDefault(); const f = footPoint(e, drag.y); if (!f) return; const rec = selRec(); if (!rec) return;
+    rec2 = { ...rec, x: +(f.x + drag.dx).toFixed(2), z: +(f.z + drag.dz).toFixed(2) }; if(!drag.moved&&rec2.x===rec.x&&rec2.z===rec.z)return;
+    drag.moved = true; liveSet(rec2); paintDrag(); }
   let rec2 = null;
   function liveSet(rec) { const s = st.sel; if (!s) return; const id = s.kind === 'ob' ? '!cmod_' + s.id : s.id; const v = s.kind === 'ob' ? (rec.s === 'cyl' ? { s: rec.s, x: rec.x, z: rec.z, r: rec.r } : { s: rec.s, x: rec.x, z: rec.z, w: rec.w, d: rec.d, yaw: rec.yaw }) : rec;
     st.world[id] = v; applyCols(); paintSelVals(); }
-  function onUp(e) { if (!drag || e.pointerId !== drag.id) return; e.stopImmediatePropagation(); const moved = drag.moved; drag = null; if (moved && rec2) { setSel(rec2); toast('✋ COLLIDER MOVED'); } rec2 = null; }
-  if (typeof addEventListener === 'function') { addEventListener('pointerdown', onDown, true); addEventListener('pointermove', onMove, true); addEventListener('pointerup', onUp, true);
+  function cancelDrag(notify=true) {
+    if(!drag)return false;
+    const d=drag;drag=null;rec2=null;
+    if(d.moved){if(d.before===undefined)delete st.world[d.key];else st.world[d.key]=d.before;applyCols();}
+    paint();if(notify&&d.moved)toast('COLLISION MOVE CANCELLED');return true;
+  }
+  function leaveCollisionEdit(){cancelDrag(false);st.edit=false;st.sel=null;st.vizDirty=true;paint();}
+  function paintDrag(){const b=q('[data-w="cancel-drag"]');if(b)b.hidden=!drag?.moved;}
+  function onUp(e) { if (!drag || e.pointerId !== drag.id) return; e.stopImmediatePropagation();
+    if(!isOwner()){cancelDrag(false);return;}
+    const moved = drag.moved; drag = null; if (moved && rec2) { setSel(rec2); toast('✋ COLLIDER MOVED'); } rec2 = null; paintDrag(); }
+  function onCancel(e){if(drag&&e.pointerId===drag.id){e.stopImmediatePropagation();cancelDrag();}}
+  if (typeof addEventListener === 'function') { addEventListener('pointerdown', onDown, true); addEventListener('pointermove', onMove, true); addEventListener('pointerup', onUp, true); addEventListener('pointercancel', onCancel, true);
+    addEventListener('blur', () => cancelDrag(false));
     addEventListener('keydown', (e) => { if (!isOwner() || !st.edit || !st.sel) return; const t = e.target?.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return;
-      if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); e.stopImmediatePropagation(); remove(); } }, true); }
+      if (e.key==='Escape'&&cancelDrag()) {e.preventDefault();e.stopImmediatePropagation();return;}
+      if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); e.stopImmediatePropagation(); cancelDrag(false); remove(); } }, true); }
   // ---- the panel ----
   let box = null;
   function html() { return `<h4>☀️ TIME & WEATHER <button data-w="sync" class="sync">🌐 SYNC ALL: ON</button></h4>
@@ -199,8 +228,8 @@ export function createWorldAdmin(o) {
   function htmlCols() { return `<h4>🧱 COLLISIONS <span class="sv" data-wb="save">💾 SAVED</span></h4>
     <div class="cl"><div class="g2"><button data-w="show">👁 SHOW COLLISIONS</button><button data-w="edit">✏️ EDIT COLLISIONS</button></div>
       <div class="g3"><button data-w="add" data-id="box">+ BOX WALL</button><button data-w="add" data-id="cyl">+ CYLINDER</button><button class="add-noc" data-w="add" data-id="noc" title="+ PASS ZONE (UNBLOCK AREA)">+ PASS ZONE</button></div>
-      <div class="sel" data-wb="sel" hidden></div><div class="rest" data-wb="rest"></div>
-      <div class="hint">✏️ EDIT: click a volume to select · drag to move · Del removes · 🟧 built-in · 🟥 blocker · 🟩 pass zone · 🟦 moved</div></div>`; }
+      <button class="cancel-drag" data-w="cancel-drag" hidden>Cancel preview · Esc</button><div class="sel" data-wb="sel" hidden></div><div class="rest" data-wb="rest"></div>
+      <div class="hint">Select a volume, drag to preview, release to save. Esc cancels a drag. Red = solid blocker; green dashed = pass zone; gold outline = selected.</div></div>`; }
   function mount(container) { box = container; box.innerHTML = html(); paint(); }
   // [v365 BANKSY t1942u] the 🧱 COLLISIONS tools live in the 🛠️ BUILD menu now (js/island/terrainEdit.js mounts them), not the Admin Menu
   let box2 = null;
@@ -218,7 +247,7 @@ export function createWorldAdmin(o) {
   function paintSel() { const el = q('[data-wb="sel"]'); if (!el) return; const rec = selRec(), k = kindOf(st.sel); el.hidden = !rec; if (!rec) return;
     const name = { ob: 'BUILT-IN COLLIDER', mod: 'BUILT-IN · MOVED', del: 'BUILT-IN · REMOVED', col: rec.s === 'cyl' ? 'BLOCKER CYLINDER' : 'BLOCKER BOX WALL', noc: 'PASS ZONE (UNBLOCK AREA)' }[k];
     const yv = k === 'col' || k === 'noc', cyl = rec.s === 'cyl', F = (f, l, v, stp = 0.1) => `<label>${l}<input type="number" step="${stp}" data-wf="${f}" value="${(+v).toFixed(f === 'rot' ? 0 : 2)}"></label>`;
-    el.innerHTML = `<div class="t"><i style="background:${HEX[k]}"></i>${escHtml(name)} <small style="color:#9c8b66;font-weight:400">${escHtml(String(st.sel.id).replace(/^!/, ''))}</small></div>
+    el.innerHTML = `<div class="t"><i style="background:${HEX[k]}"></i>${escHtml(name)} <small style="color:#c6b68b;font-weight:500;overflow-wrap:anywhere">${escHtml(String(st.sel.id).replace(/^!/, ''))}</small></div>
       ${k === 'del' ? `<button data-w="restore" data-id="${escHtml(st.sel.id)}" style="width:100%">↩ RESTORE THIS COLLIDER</button>` : `<div class="f">${F('x', 'X', rec.x)}${F('z', 'Z', rec.z)}${yv ? F('y0', 'Y BOTTOM', rec.y0) + F('y1', 'Y TOP', rec.y1) : ''}${cyl ? F('r', 'RADIUS', rec.r) : F('w', 'WIDTH', rec.w) + F('d', 'DEPTH', rec.d) + F('rot', 'ROTATE°', (rec.yaw || 0) * 180 / Math.PI, 5)}</div>
       <div class="ng"><button data-w="nudge" data-id="-x" title="west 0.5 m">◀</button><button data-w="nudge" data-id="+z" title="south 0.5 m">▼</button><button data-w="nudge" data-id="-z" title="north 0.5 m">▲</button><button data-w="nudge" data-id="+x" title="east 0.5 m">▶</button>${yv ? '<button data-w="nudge" data-id="+y" title="up 0.5 m">⤒</button><button data-w="nudge" data-id="-y" title="down 0.5 m">⤓</button>' : '<span></span><span></span>'}</div>
       <div class="g2" style="margin-top:5px"><button data-w="tome">📍 MOVE TO ME</button><button class="del" data-w="remove">🗑 REMOVE SELECTED</button></div>`}`; }
@@ -227,13 +256,15 @@ export function createWorldAdmin(o) {
     el.innerHTML = `<button data-w="rest" style="width:100%">↩ RESTORE REMOVED (${L.length})</button>${st.restOpen ? (L.length ? L.map(id => `<div class="r"><span>${escHtml(id)}</span><button data-w="restore" data-id="${escHtml(id)}">↩ RESTORE</button></div>`).join('') : '<div class="r">nothing removed</div>') : ''}`; }
   function paint() { if (!box && !box2) return; paintEnv(); paintSave(); const sh = q('[data-w="show"]'), ed = q('[data-w="edit"]');
     if (sh) { sh.classList.toggle('on', st.show); sh.title = st.show ? 'collisions shown (tap to hide)' : 'show collision volumes within 140 m'; } if (ed) { ed.classList.toggle('on', st.edit); ed.title = st.edit ? 'editing: click a volume, drag to move' : 'click to select + drag to move'; }
-    paintSel(); paintRest(); }
+    paintSel(); paintRest(); paintDrag(); }
   function click(b) { const w = b.dataset.w, id = b.dataset.id;
     if (w === 'sync') { st.sync = !st.sync; toast(st.sync ? '🌐 SYNC ALL · every pirate sees your sky' : '📍 LOCAL · only your screen'); if (st.sync) setEnv(st.env, true); else paintEnv(); return; }
     if (w === 'time') return setEnv(envStep(st.env, { k: 'time', id }));
     if (w === 'freeze') return setEnv(envStep(st.env, { k: 'freeze' }));
     if (w === 'storm') return setEnv(envStep(st.env, { k: 'stormPreset', id }));
     if (w === 'bolt') return bolt();
+    if (w === 'cancel-drag') return cancelDrag();
+    if (['show','edit','add','remove','restore','nudge','tome'].includes(w)) cancelDrag(false);
     if (w === 'show') { st.show = !st.show; if (!st.show) st.edit = false; st.vizDirty = true; return paint(); }
     if (w === 'edit') { st.edit = !st.edit; if (st.edit) st.show = true; st.vizDirty = true; return paint(); }
     if (w === 'add') return add(id);
@@ -254,5 +285,5 @@ export function createWorldAdmin(o) {
     if (now - st.lastFetch > 60000 && dock()?.on) fetchWorld();
     if (isOwner()) { if (st.show || G.root?.visible) { const me = meFoot(); if (me && (st.vizDirty || !G.at || Math.hypot(me.x - G.at.x, me.z - G.at.z) > 10 || now - lastViz > 1500)) { lastViz = now; rebuildViz(me); } }
       if (box && now - (frame._p || 0) > 500) { frame._p = now; paintEnv(); } } }
-  return { st, fetchWorld, applyWorld, poke, mount, mountCols, paint, click, input, frame, add, remove, restore, setEnv, envStep: (a) => setEnv(envStep(st.env, a)), bolt, selRec, select: (s) => { st.sel = s; st.vizDirty = true; paint(); }, flush: () => Promise.all([flushEnv(), flushCols()]), viz: G, pickAt };
+  return { st, cancelDrag, leaveCollisionEdit, fetchWorld, applyWorld, poke, mount, mountCols, paint, click, input, frame, add, remove, restore, setEnv, envStep: (a) => setEnv(envStep(st.env, a)), bolt, selRec, select: (s) => { st.sel = s; st.vizDirty = true; paint(); }, flush: () => Promise.all([flushEnv(), flushCols()]), viz: G, pickAt };
 }
