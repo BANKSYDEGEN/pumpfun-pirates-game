@@ -184,7 +184,7 @@ export const CHAPTERS = [
             obj: '<b>Pick the lock</b> of the chest in the heart of the ruins', tip: 'The ruin chest sits at the centre of the temple ruins, in front of the old altar stone.' },
           { type: 'event', ev: 'pfp-zip-land', n: 1, clue: { kind: 'note', title: 'INSIDE THE CHEST',
             text: 'No gold. Just a scrap: <b>"Scouts don\'t walk. Ride the line down from the high place, then report to Gallows."</b><br>Blackwake leaves the jungle on a <b>zipline</b>. So can you.' },
-            obj: 'Leave the way Blackwake\'s scouts do: <b>ride a zipline</b>', tip: 'Ziplines run down from the high ground. Press E at a launch platform and ride it to the end.' } ] },
+            obj: 'Leave the way Blackwake\'s scouts do: <b>ride a zipline</b>', tip: 'Look for the brass pulley on the northeast tower of Hilltop Fort. Use the launch prompt, then stay on the line until you land. Any full ride counts.' } ] },
       { id: 'ch3_m5', title: 'THE LANTERN ON GALLOWS HILL', giver: 'mossbeard',
         brief: '"Report to Gallows." Blackwake\'s scouts signal from the old ruins on the hill where pirates were hanged. Find their lantern before it\'s lit tonight.',
         pass: 'The lantern\'s out, and the jungle\'s ours again. But that skull on the chart, matey… it\'s not a mark. It\'s a <b>mountain</b>.',
@@ -242,7 +242,7 @@ export const CHAPTERS = [
         steps: [
           { type: 'search', at: '^cave$', r: 4, off: [0, -2], label: 'SEARCH · BOOT-PRINTS', find: 'HOBNAILED BOOTS, HEADING FOR THE SEA', clue: { kind: 'note', title: 'IN THE DUST', who: 'gill',
             text: 'Hobnails, heavy with gold.<br>They lead back out through the <b>mouth of the skull</b>.<br>Read them before the wind takes them.' },
-            obj: 'Read the <b>boot-prints</b> at the cave mouth' },
+            obj: 'Read the <b>boot-prints</b> at the cave mouth', tip: 'Stand between the lower teeth of Skull Peak. Search by the entrance before heading to the altar.' },
           { type: 'choice', flag: 'ally', clue: { kind: 'note', title: 'WHO DO YOU TELL?', who: 'gill',
             text: '<b>Tell Redcoat:</b> he\'ll want to bring his crew, and Blackwake will know you\'re his.<br><b>Keep it quiet:</b> watch from the lookout and trust nobody yet.' },
             options: [{ label: 'TELL REDCOAT', value: 'redcoat' }, { label: 'KEEP IT QUIET', value: 'alone' }], obj: 'Decide who learns about the idol' },

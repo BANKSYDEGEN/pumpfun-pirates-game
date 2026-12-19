@@ -3,6 +3,7 @@
 // island (6 piers, 18 berths, arena untouched); step off and the dock town is the tip of a headland on a massive jungle
 // island (~1.0 x 1.3 km, a few minutes to cross at 4.2 m/s). Heightmap (4 m grid) -> 5 x 5 chunks x 3 LODs streamed by
 // camera distance + fog; jungle is instanced and streamed (nearest N trees). World frame: island centre (0,0), north = -z.
+import { gfxFlags } from '../phoneMode.js';
 import * as THREE from 'three';
 import { Kit, M } from './kit.js';
 import { groundY } from './art.js';
@@ -171,10 +172,40 @@ const PAVE_DIGS = activeDigs().map(d => [d.x, d.z]);
 // cuttings' near-vertical walls (stretched, read as a climbable stone terrace). Paving is the walk surface only: none past ~35 deg (grade 0.7),
 // so cutting walls, slot walls and scarps keep the rock / cliff paint and read as cliff.
 const PAVE_FLAT = (g) => 1 - sm(0.55, 0.75, g);
-function paveAt(q, x, z) { const d = PVg[q]; if (d > PAVE.out) return 0; let w = 1 - sm(PAVE.full, PAVE.out, d);
+function paveAt(q, x, z, d = PVg[q]) { if (d > PAVE.out) return 0; let w = 1 - sm(PAVE.full, PAVE.out, d);
   for (const [dx, dz] of PAVE_DIGS) w *= sm(6, 9, Math.hypot(x - dx, z - dz));
   if (COASTM) { const [lx, lz] = CO.w2t(x, z); if (BA.near(lx, lz)) return 0; w *= sm(CO.SWIM_COVE.bank + 0.1, CO.SWIM_COVE.bank + 0.5, CO.coveQ(lx, lz)); }
   return w; }
+// A narrow road can disappear between two 8 m terrain samples. Rasterize the
+// existing splines independently of mesh LOD. Dig sites and unpaved zones still win.
+export function roadMask(low) {
+  const step = low ? 2 : gfxFlags.ultra ? 0.5 : 1;
+  const w = NX * G / step + 1, h = NZ * G / step + 1;
+  const data = new Uint8Array(w * h);
+  for (const path of [...TRAIL_A_PAINT, TRAILS.B, ...PAVED_PATHS]) {
+    for (let k = 1; k < path.length; k++) {
+      const [a,b] = path[k-1], [c,d] = path[k];
+      if (a === c && b === d) continue;
+      const left = Math.max(0, Math.ceil((Math.min(a,c)-4-X0)/step));
+      const top = Math.max(0, Math.ceil((Math.min(b,d)-4-Z0)/step));
+      const right = Math.min(w-1, (Math.max(a,c)+4-X0)/step);
+      const bottom = Math.min(h-1, (Math.max(b,d)+4-Z0)/step);
+      for (let j=top; j<=bottom; j++) for (let i=left; i<=right; i++) {
+        const n = j*w+i;
+        if (data[n] === 255) continue;
+        const x = X0+i*step, z = Z0+j*step;
+        const dist = segD(x,z,a,b,c,d)[0];
+        if (dist >= PAVE.out) continue;
+        const q = IDX(Math.round(i*step/G), Math.round(j*step/G));
+        data[n] = Math.max(data[n], Math.round(255*paveAt(q,x,z,dist)));
+      }
+    }
+  }
+  const tex = new THREE.DataTexture(data,w,h,THREE.RedFormat);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return { tex, uv: new THREE.Vector4(X0-step/2,Z0-step/2,1/(w*step),1/(h*step)) };
+}
 const paveW = (x, z) => paveAt(IDX(Math.round(Math.min(NX, Math.max(0, (x - X0) / G))), Math.round(Math.min(NZ, Math.max(0, (z - Z0) / G)))), x, z);
 const gridBi = (D, x, z) => { const fx = Math.min(NX - 1e-3, Math.max(0, (x - X0) / G)), fz = Math.min(NZ - 1e-3, Math.max(0, (z - Z0) / G)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
   return (D[IDX(i, j)] * (1 - u) + D[IDX(i + 1, j)] * u) * (1 - v) + (D[IDX(i, j + 1)] * (1 - u) + D[IDX(i + 1, j + 1)] * u) * v; };
@@ -438,7 +469,7 @@ export function safeNormals(g) { const a = g.attributes.normal; if (!a) return g
   for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]); if (!(l > 1e-6)) { N[i] = 0; N[i + 1] = 1; N[i + 2] = 0; } else if (Math.abs(l - 1) > 1e-4) { N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; } }
   a.needsUpdate = true; return g; }
 const _w8 = new Float32Array(8);
-const SPLAT_C = [0xf2d9a0, 0xb8975f, 0x7cc94e, 0xb98b55, 0x939089, 0x9a8c7b, 0xb3a690, 0x4a8a34].map(h => new THREE.Color(h)), GRASS_V = [0x7cc94e, 0x9bd65a, 0x5fae42].map(h => new THREE.Color(h));
+const SPLAT_C = [0xf2d9a0, 0xb8975f, 0x7cc94e, 0xb98b55, 0x939089, 0x9a8c7b, 0xb3a690, 0x4a8a34].map(h => new THREE.Color(h)), GRASS_V = [0x72b457, 0x98c961, 0x488c42].map(h => new THREE.Color(h));
 function chunkIsUrban(ci, cj) { const [a, b] = worldToTown(X0 + ci * CH * G, Z0 + cj * CH * G), [c, d] = worldToTown(X0 + Math.min(NX, ci * CH + CH) * G, Z0 + Math.min(NZ, cj * CH + CH) * G);
   return Math.max(a, c) >= PAVE_TOWN_BB.lx0 && Math.min(a, c) <= PAVE_TOWN_BB.lx1 && Math.max(b, d) >= PAVE_TOWN_BB.lz0 && Math.min(b, d) <= PAVE_TOWN_BB.lz1; }
 export function chunkGeo(ci, cj, step) {
@@ -474,7 +505,7 @@ export function chunkGeo(ci, cj, step) {
 }
 
 // ---------- shoreline: turquoise shallows + breaking foam over the whole coast (1 call, rides the ocean swell) ----------
-function heightTexture() { const d = new Uint8Array((NX + 1) * (NZ + 1));
+export function heightTexture() { const d = new Uint8Array((NX + 1) * (NZ + 1));
   for (let k = 0; k < d.length; k++) d[k] = Math.max(0, Math.min(255, (Hg[k] + 30) / 70 * 255));
   const t = new THREE.DataTexture(d, NX + 1, NZ + 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }
 const WAVE_GLSL = `uniform vec4 uWaves[4]; float waveY(vec2 p, float t) { float h = 0.0; for (int i = 0; i < 4; i++) { float k = uWaves[i].w; h += uWaves[i].z * sin(k * dot(uWaves[i].xy, p) - sqrt(9.8 * k) * t); } return h; }`;
@@ -1383,6 +1414,19 @@ export function buildInland(A, low, F) {
       for (let i = 0; i < 9; i++) { const gx = -4 + (i % 3) * 4 + hash(i, 1), gz = -10 + Math.floor(i / 3) * 3.2; k.add(new THREE.ConeGeometry(1.2 + hash(i, 2), 1.0 + hash(i, 3) * 0.6, 10), GOLD, { m: M(gx, 0.45, gz), outline: false, mat: 0 });
         if (i % 2 === 0) k.add(new THREE.SphereGeometry(0.5, 8, 6), 0xffe9a0, { bucket: 'glow', m: M(gx, 1.0, gz), outline: false }); }
       for (const sx of [-1, 1]) { k.at(M(sx * 4.2, 0, -11, sx * -0.4), () => { W(k, box(2.2, 1.3, 1.4), WOOD, 2, M(0, 0.65, 0)); W(k, box(2.25, 0.18, 1.45), GOLD, 0, M(0, 1.0, 0), false); W(k, box(2.2, 0.25, 1.4), WOOD_D, 2, M(0, 1.55, -0.55, 0, -1.0), false); k.add(new THREE.SphereGeometry(0.7, 10, 6, 0, 6.29, 0, Math.PI / 2), 0xffd75a, { bucket: 'glow', m: M(0, 1.2, 0, 0, 0, 0, [1.2, 0.5, 0.75]), outline: false }); }); }
+      // Crystal seams frame the treasure room, leaving the approach to the altar clear.
+      if (!low) k.detail('skull_crystals', () => {
+                  for (const side of [-1,1]) for (let j=0;j<6;j++) {
+          const x = side*(6.35+0.32*hash(j,4)), z = 3-j*2.7;
+          const height = 0.8+hash(j,2)*1.7;
+          W(k,new THREE.DodecahedronGeometry(0.83),0x39484b,3,M(x,0.3,z,j),false);
+          for (let b=-1;b<=1;b++) {
+            const size = height*(1-0.35*Math.abs(b));
+            k.add(new THREE.CylinderGeometry(0.025,0.24,size,5), b ? 0x246b79 : 0x63e7cf,
+              { m:M(x-side*0.22,size/2+0.37,z+b*0.27,0,b*0.28,side*0.22), bucket:b?'toon':'glow',outline:false,mat:0 });
+          }
+        }
+                });
       // [ruins] THE IDOL ALTAR (BANKSY t1996u): a carved stone altar against the back wall, an empty idol outline + 21 shard sockets, a gold glow
       k.at(M(0, 0, -11.75), () => { W(k, box(2.6, 0.35, 1.3), 0x7d7264, 3, M(0, 0.18, 0)); W(k, box(2.2, 0.75, 1.0), 0x958a7a, 3, M(0, 0.72, 0)); W(k, box(2.5, 0.16, 1.2), 0xa99e8c, 3, M(0, 1.17, 0));
         for (const sx of [-1, 1]) { W(k, box(0.34, 1.9, 0.34), 0x8a7f70, 3, M(sx * 1.05, 1.2, -0.2)); k.add(new THREE.SphereGeometry(0.16, 8, 6), 0xffb347, { bucket: 'glow', m: M(sx * 1.05, 2.25, -0.2), outline: false }); }

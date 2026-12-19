@@ -61,6 +61,19 @@ export function clearAt(lx, lz) {
 // static art + colliders, merged into the coast kit (0 extra draw calls). o = foot.js buildCoast helpers
 export function buildArt(o) {
   const { k, box, cyl, T, H, addBox, addCirc, torchPost, F, C } = o, yaw0 = CO.t2wYaw(0), B = BATTERY;
+  // Recessed brass arcs and radial range ticks share the existing coast batch.
+  // Nothing above ankle height or inside a firing arc needs a new collider.
+  k.detail('brass_battery', () => {
+    for (const gun of GUNS) {
+      const [x,z] = T(gun.lx,gun.lz);
+      const yaw = CO.t2wYaw(gun.a);
+      o.W(k,new THREE.RingGeometry(1.58,1.68,32).rotateX(-Math.PI/2),0xbb934b,0,M(x,B.y+.047,z),false);
+      for (const side of [-1,1]) {
+        const [ax,az]=T(gun.slx+Math.cos(gun.a)*side*.68,gun.slz-Math.sin(gun.a)*side*.68);
+        o.W(k,box(.12,.045,1.25),0xe7c67c,0,M(ax,B.y+.055,az,yaw),false);
+      }
+    }
+  });
   const KB = BATTERY_KIT, W = KB ? () => {} : o.W;   // [Timothy] Blender art loaded: draw nothing procedural, keep every collider + the lamps
   { const [x, z] = T(MAST.lx, MAST.lz); addCirc(x, z, MAST.r); W(k, cyl(1.6, 1.7, 0.9, 8), C.STONE_D, 11, M(x, B.y + 0.45, z)); }   // [cannon-hill] signal-mast plinth (mast + flag: createGuns)
   // [cannon-hill] gatehouse piers (on the ramp parapet lines) + powder magazine, its props strip and chart table; ramp-foot bollards

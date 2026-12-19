@@ -48,6 +48,7 @@ export function createOcean(quality) {
   const NS = low ? 6 : 10; // lingering splash foam spots
   const geo = seaGeometry(size, seg, low ? 22 : 34); // [v348] t1828u/t1833u: denser skirt so mid-range (past inner ~450 m) stays smooth out past the SAIL arena (~1250 m)
   const uniforms = {
+    uCoast: { value: null }, uCoastUV: { value: new THREE.Matrix3() }, uHarbor: { value: false },
     uTime: { value: 0 },
     uWaves: { value: W.map(v => new THREE.Vector4(v.dx, v.dz, v.a, v.k)) },
     uSun: { value: new THREE.Vector3(-0.45, 0.42, 0.78).normalize() },
@@ -112,6 +113,7 @@ export function createOcean(quality) {
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */`
+      uniform sampler2D uCoast; uniform mat3 uCoastUV; uniform bool uHarbor;
       uniform float uTime; uniform vec3 uSun; uniform vec3 uSunColor; uniform vec3 uSkyZenith; uniform vec3 uSkyHorizon; uniform vec3 uFogColor; uniform float uFogDensity; uniform float uFlash; uniform float uStorm;
       uniform vec4 uWaves[4];
       uniform vec4 uHulls[${MAX_HULLS}]; uniform int uHullCount; uniform float uHullV[${MAX_HULLS}];
@@ -153,10 +155,16 @@ export function createOcean(quality) {
         #ifndef LOW_Q
           gF += rip(p, wL, kFar * 0.85, 0.012, sqrt(9.8 * kFar * 0.85));
         #endif
+        #ifdef ULTRA_Q
+        // Cross-wind capillary waves fade out before they alias at distance.
+        vec2 drift = p + gN * 0.21;
+        gN += (rip(drift,wR,23.2,0.0022,15.08) + rip(drift,wL,31.5,0.0013,17.57))
+              * (1.0-smoothstep(9.0,52.0,dist));
+        #endif
         vec2 g = gN * rfNear + gF * rfFar;
         float rf = max(rfNear, rfFar * 0.7);
         vec3 n = normalize(vNormal + vec3(-g.x, 0.0, -g.y) * (0.6 + 0.6 * st) * max(rfNear, rfFar));
-        float facing = max(dot(n, V), 0.0);
+        float facing = clamp(dot(n,V),0.0,1.0);
         float fres = pow(1.0 - facing, mix(4.0, 3.6, farAmt)); // near identical; slightly broader only far
         float nearC = 1.0 - smoothstep(18.0, mix(170.0, 220.0, farAmt), dist); // near turquoise band unchanged
         float hh = clamp(vH * 0.32 + 0.45, 0.0, 1.0);
@@ -173,10 +181,10 @@ export function createOcean(quality) {
           if (e > 3.0) continue;
           float spd = clamp(uHullV[i] / 13.0, 0.0, 1.0);
           float wob = noise(p * 1.4 + uTime * 1.5) * 0.28;
-          float collar = smoothstep(1.4 + wob + spd * 0.25, 1.15, e) * smoothstep(0.85, 1.0, e);
+          float collar = (1.0-smoothstep(1.15,1.4+wob+spd*0.25,e)) * smoothstep(0.85, 1.0, e);
           float bow = smoothstep(0.0, 0.5, lz / L - 0.45) * (1.0 - smoothstep(0.0, 0.35 + spd * 0.25, abs(abs(lx) - (1.2 - lz / L) * B * 0.9))) * step(e, 2.0 + spd * 0.6);
           hullFoam = max(hullFoam, max(collar * (0.45 + 0.55 * spd), bow * smoothstep(0.05, 0.8, spd)));
-          halo = max(halo, smoothstep(2.6, 1.05, e));
+          halo = max(halo, 1.0-smoothstep(1.05,2.6,e));
         }
 
         // --- palette: deep navy far out / grazing -> clear turquoise near, around hulls and through thin crests
@@ -190,7 +198,24 @@ export function createOcean(quality) {
         vec3 sunH = normalize(vec3(uSun.x, 0.0, uSun.z));
         float sss = pow(max(dot(-V, sunH), 0.0), 2.0) * smoothstep(0.4, 1.8, vH) * (0.4 + 0.6 * nearC);
         col += clear * sss * 0.7 * (1.0 - 0.5 * st);
-        // subtle toon banding (mostly smooth so it still matches the cel-shaded ships)
+        // Bathymetry, not camera distance, controls reef colour and shore break.
+        float depth = 50.0;
+        if(uHarbor){
+          vec2 uv = (uCoastUV*vec3(p,1.0)).xy;
+          if(all(greaterThanEqual(uv,vec2(0.0))) && all(lessThanEqual(uv,vec2(1.0))))
+            depth = max(0.0,vH+30.0-texture2D(uCoast,uv).r*70.0);
+        }
+        float shelf = (1.0-smoothstep(0.3,11.0,depth))*(1.0-st*0.73);
+        vec3 tropical = mix(vec3(0.023,0.41,0.43),vec3(0.32,0.72,0.57),exp(-depth*0.61));
+        #ifndef LOW_Q
+        if(shelf>0.01 && dist<120.0){
+          vec2 q=p*1.9+gN*1.6+wind*uTime*0.31;
+          float lattice=abs(sin(q.x+sin(q.y+uTime))+cos(q.y*1.37+uTime*0.7));
+          tropical += vec3(0.17,0.21,0.16)*(1.0-smoothstep(0.02,0.17,lattice))*
+            (1.0-smoothstep(32.0,120.0,dist))*smoothstep(0.1,0.6,uSun.y);
+        }
+        #endif
+        col=mix(col,tropical,shelf*(1.0-fres)*0.88);
         float d = dot(n, uSun);
         float lit = mix(0.62 + 0.42 * clamp(d, 0.0, 1.0), 0.62 + 0.24 * smoothstep(0.05, 0.12, d) + 0.2 * smoothstep(0.5, 0.56, d), 0.35) * (1.0 - 0.3 * st);
         col *= lit;
@@ -200,7 +225,14 @@ export function createOcean(quality) {
         vec3 skyHi = mix(uSkyZenith, vec3(0.11, 0.14, 0.19), st);
         float r = clamp(reflect(-V, n).y * 2.0, 0.0, 1.0);
         float skyMix = mix(0.05 + fres * 0.6, 0.07 + fres * 0.68, farAmt);
-        col = mix(col, mix(skyLo, skyHi, mix(r, floor(r * 3.0) / 3.0, 0.4)), skyMix);
+        vec3 reflection = mix(skyLo,skyHi,smoothstep(0.0,1.0,r));
+        #ifdef ULTRA_Q
+        vec3 ray = reflect(-V,n);
+        vec2 skyUV = ray.xz/(0.24+max(0.0,ray.y))*2.8-wind*uTime*0.025;
+        float cloud = smoothstep(0.44,0.79,fbm2(skyUV));
+        reflection = mix(reflection,skyLo*1.12,cloud*0.38*r);
+        #endif
+        col=mix(col,reflection,skyMix);
         // [v343] sun/moon specular path — molten gold at sunrise/sunset, silver at night
         float ndh = max(dot(n, normalize(uSun + V)), 0.0);
         float sunward = smoothstep(-0.3, 0.8, dot(-V, sunH));
@@ -208,7 +240,7 @@ export function createOcean(quality) {
         float path = pow(max(dot(-V, sunH), 0.0), 4.0) * smoothstep(0.0, 0.35, uSun.y + 0.15);
         float hiSun = 1.0 - 0.7 * smoothstep(0.35, 0.9, uSun.y); // [v386] BANKSY 'work on daytime water glare': the broad haze + path fade as the sun climbs (golden-hour paths unchanged)
         // [far-water] horizon sun-glint band — far only (cheap, no extra pass)
-        float hzLook = smoothstep(0.42, 0.02, abs(V.y)) * farAmt;
+        float hzLook = (1.0-smoothstep(0.02,0.42,abs(V.y))) * farAmt;
         float hzGlint = pow(max(dot(-V, sunH), 0.0), 6.0) * hzLook * (0.35 + 0.65 * fres);
         col += uSunColor * (sparkle * mix(0.75, 1.15, hiSun) + pow(ndh, 60.0) * 0.14 * hiSun + path * 0.22 * hiSun + hzGlint * 0.4 * hiSun) * sunward * (1.0 - 0.75 * st);
         #ifdef ULTRA_Q
@@ -235,10 +267,17 @@ export function createOcean(quality) {
           vec4 s = uSplash[i]; float age = uTime - s.z;
           if (age < 0.0 || age > 6.0) continue;
           float rr = length(p - s.xy), R = s.w * (0.7 + age * 0.55), a = 1.0 - age / 6.0;
-          spl = max(spl, smoothstep(R, R * 0.3, rr) * a * a + smoothstep(0.3 * s.w, 0.0, abs(rr - R)) * a * 0.8);
+          spl = max(spl, (1.0-smoothstep(R*0.3,R,rr)) * a * a + (1.0-smoothstep(0.0,0.3*s.w,abs(rr-R))) * a * 0.8);
         }
         foam = max(foam, smoothstep(1.0 - spl, 1.25 - spl, ft) * min(spl * 3.0, 1.0));
-        foam = max(foam, hullFoam);
+        float swash = 1.0-smoothstep(0.16,1.38,depth+0.47*(ft-0.5));
+        float wash = smoothstep(0.29,0.74,ft+swash*0.37)*swash;
+        #ifndef LOW_Q
+        float bubbles = noise(p*3.2-wind*uTime*0.45);
+        foam *= mix(0.61,1.0,smoothstep(0.18,0.65,bubbles));
+        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bubbles*0.52;
+        #endif
+        foam = max(foam,max(wash,hullFoam*(0.58+0.42*ft)));
         vec3 foamCol = mix(vec3(0.58, 0.68, 0.72), vec3(0.92, 0.98, 1.0), clamp(d * 0.8 + 0.55, 0.0, 1.0)) * (1.0 - 0.35 * st);
         col = mix(col, foamCol, clamp(foam, 0.0, 1.0));
         col += uFlash * vec3(0.35, 0.45, 0.55) * (0.35 + fres + foam * 0.6);
@@ -262,7 +301,18 @@ export function createOcean(quality) {
   // foam patch where a cannonball lands (ring of NS slots, no allocation)
   function addSplash(x, z, size, t) { uniforms.uSplash.value[si].set(x, z, t, size); si = (si + 1) % NS; }
   function clearSplashes() { for (const v of uniforms.uSplash.value) v.z = -1e4; }
-  return { mesh, uniforms, addSplash, clearSplashes };
+  function bindCoast(root, uv, fm) {
+    uniforms.uCoastUV.value.copy(uv);
+    let revision = -1;
+    mesh.onBeforeRender = () => {
+      uniforms.uHarbor.value = root.visible;
+      if (!root.visible || revision === fm.TERRAIN.rev) return;
+      revision = fm.TERRAIN.rev;
+      uniforms.uCoast.value?.dispose();
+      uniforms.uCoast.value = fm.heightTexture();
+    };
+  }
+  return { mesh, uniforms, addSplash, clearSplashes, bindCoast };
 }
 
 // [v343] AAA Caribbean sky: sunny day + sunrise/sunset Mie glow + starry night + moon, storm-blended.
@@ -476,10 +526,13 @@ export function createRain(count) {
     vertexShader: `
       uniform float uTime; uniform vec3 uCam; uniform vec3 uBox; attribute float aEnd; varying float vA;
       void main(){
-        vec3 vel = vec3(-6.0, -42.0, 3.0);
+        float drop = fract(position.x*4.23 + position.z*1.87);
+        float gust = sin(uTime*0.84);
+        vec3 vel = vec3(-6.0,-36.0-12.0*drop,3.0);
         vec3 p = position + vel * uTime;
         p = mod(p - uCam + uBox * 0.5, uBox) + uCam - uBox * 0.5;
-        p -= vel * 0.035 * aEnd;
+        p.x += gust*2.6;
+        p -= (vel+vec3(2.18*cos(uTime*0.84),0.,0.))*(0.018+0.021*drop)*aEnd;
         vA = aEnd;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,

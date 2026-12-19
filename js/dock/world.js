@@ -46,7 +46,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const skull = await skullP;
   await fontP;
   const atlas = makeAtlas(skull);
-  const MATS = { toon: islandSurface(toon(0xffffff, null, { vertexColors: true }), { low: LOW }), sway: islandSurface(toon(0xffffff, null, { vertexColors: true }), { low: LOW, uTime, sway: true }),
+  const MATS = { toon: islandSurface(toon(0xffffff, null, { vertexColors: true }), { low: LOW, road: FM.roadMask(LOW) }), sway: islandSurface(toon(0xffffff, null, { vertexColors: true }), { low: LOW, uTime, sway: true }),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), atlas: toon(0xffffff, atlas.tex, { side: THREE.DoubleSide }) };
   for (const m of [MATS.toon, MATS.sway]) nanSafe(m);
   const OUT = { plain: outlineMaterial(0.09), sway: outlineMaterial(0.09, uTime) };
@@ -79,6 +79,14 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   function deckAt(x, z) { let y = null; for (const d of decks) { const dx = x - d.x, dz = z - d.z, along = dx * d.s + dz * d.c, across = dx * d.c - dz * d.s;
     if (Math.abs(along) <= d.hl && Math.abs(across) <= d.hw - 0.35) y = Math.max(y ?? -1e9, d.y); } return y; }
   const toF = layout.harborToFoot;
+  // Affine world -> height texel centres. The harbor frame rotates the island.
+  const { X0, Z0, G, NX, NZ } = FM.TERRAIN;
+  const a = toF(0,0), b = toF(1,0), c = toF(0,1);
+  const u = G*(NX+1), v = G*(NZ+1);
+  const uv = new THREE.Matrix3().set(
+    (b[0]-a[0])/u, (c[0]-a[0])/u, (a[0]-X0+G/2)/u,
+    (b[1]-a[1])/v, (c[1]-a[1])/v, (a[1]-Z0+G/2)/v, 0,0,1);
+  ocean.bindCoast?.(root, uv, FM);
   function ground(x, z) { const d = deckAt(x, z), [fx, fz] = toF(x, z), g = foot.groundAt(fx, fz); return d !== null ? Math.max(d, g) : g; }
   // [Raul] still-water surface (null = dry) and where you stand: swimming = feet FOOT_SWIM.float under it, else the ground / deck
   // [v348] t1833u BANKSY "make sure ... don't go under water or fly with Water update, same with swimming": with foot_shallows gone the ONE

@@ -51,7 +51,8 @@ const LAYERS = [
     const vfr = smooth(0.02, 0.0, Math.abs(fbm(u * 4, v * 1, 4, 33) - 0.5)) * 0.8, top = smooth(0.78, 0.97, fy), under = smooth(0.2, 0.0, fy);
     return [0.48 + 0.22 * tone + 0.16 * (grain - 0.5) - 0.38 * Math.max(crack, vfr) + 0.14 * top - 0.2 * under, 0.25 + 0.55 * bev + 0.15 * grain - 0.4 * Math.max(crack, vfr) + 0.1 * top]; }, // 9 fractured cliff rock: broken strata blocks, cracks, lit ledges
   (u, v) => { const c = vor(u, v, 6, 25), e = smooth(0.02, 0.12, c.f2 - c.f1), dome = sat(1 - c.f1 * 1.3);
-    return [0.25 + 0.6 * e * (0.7 + 0.3 * c.id) , e * (0.4 + 0.6 * dome)]; },                                                                     // 10 cobbles
+    const grit = vnoise(u*80,v*80,80,53);
+    return [0.07 + e*(0.32+0.29*c.id+0.17*grit+0.12*dome), e*(0.52+0.36*dome+0.12*grit)]; },                                                                     // 10 cobbles
   (u, v) => { const rows = 6, y = v * rows, row = Math.floor(y), x = u * 3 + (row % 2) * 0.5, fx = x - Math.floor(x), fy = y - row, e = Math.min(fx, 1 - fx, fy * 0.5, (1 - fy) * 0.5), m = smooth(0.015, 0.05, e);
     const t = hash(Math.floor(x) % 3, row % rows, 26); return [(0.5 + 0.3 * t + 0.15 * fbm(u * 6, v * 6, 6, 27)) * (0.45 + 0.55 * m), m * (0.6 + 0.3 * fbm(u * 8, v * 8, 8, 28))]; }, // 11 dressed stone blocks
   (u, v) => { const wv = ((Math.floor(u * 64) + Math.floor(v * 64)) % 2) * 0.12, tw = 0.5 + 0.5 * Math.sin((u + v * 0.6) * 24 * Math.PI * 2);
@@ -95,7 +96,7 @@ vec2 isTri(int L, vec3 p, vec3 w) { float s = 1.0 / uScale[L]; float l = float(L
 }
 // [nature kit] cut-out cards (aMat 14): the Blender card sheet (palm fronds, leaf clusters, fern, vine) through aCardUv
 const CARD_VDECL = '\nattribute vec2 aCardUv; varying vec2 vCUv;\n', CARD_FDECL = '\nuniform sampler2D uCards; varying vec2 vCUv;\n';
-function fragColor(low, cards = false) {
+function fragColor(low, cards = false, road = null) {
   return `
 float isH = 0.0; int isM = int(vMat + 0.5);
 if (isM > 0) {
@@ -106,7 +107,7 @@ if (isM > 0) {
     vec2 ds = isTri(0, vOP, tw), dg = isTri(1, vOP, tw);
     float w = smoothstep(0.3, 0.7, g + (dg.y - ds.y) * 0.45);
     d = mix(ds, dg, w);
-    float wet = (1.0 - w) * smoothstep(1.25, 0.15, vOP.y);
+    float wet = (1.0 - w) * (1.0 - smoothstep(0.15, 1.25, vOP.y));
     diffuseColor.rgb *= mix(1.0, 0.68, wet); d.x = mix(d.x, 0.55, wet * 0.6);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.92, 1.0, 0.86), w * (1.0 - d.x) * 0.6);
   } else if (isM == 13) { // [foot] 8-way splat: sand, wet, grass, dirt | rock, cliff, cobble, jungle floor (colour comes from the vertex)
@@ -116,12 +117,38 @@ if (isM > 0) {
     float mx = 0.0; for (int i = 0; i < 8; i++) { w[i] = w[i] > 0.02 ? w[i] + L[i].y * 0.5 : 0.0; mx = max(mx, w[i]); }
     vec2 acc = vec2(0.0); float ws = 0.0; for (int i = 0; i < 8; i++) { float k = max(w[i] - (mx - 0.25), 0.0); acc += L[i] * k; ws += k; }
     d = acc / max(ws, 1e-4);
+    // Warm stone, cool undergrowth and a darker intertidal band.
+    float green = vW0.z + vW1.w;
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.70,0.86,1.06), green);
+    diffuseColor.rgb *= 1.0 - 0.23*vW0.y;
+    ${road ? `
+    float roadWeight = texture2D(uRoad,(vOP.xz-uRoadUV.xy)*uRoadUV.zw).r;
+    roadWeight *= smoothstep(0.81,0.90,normalize(vON).y);
+    float pave = smoothstep(0.16,0.84,roadWeight + (L[6].y-0.5)*0.22);
+    d = mix(d,L[6],pave);
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.50,0.415,0.305),pave);
+    ` : ''}
+    ${low ? '' : `
+    vec2 grain = texture(uDetail,vec3(vOP.xz*0.071 + vOP.y*0.023,8.0)).rg;
+    diffuseColor.rgb *= 0.84 + 0.32*grain.x;
+    diffuseColor.rgb *= mix(vec3(0.75,0.84,0.80),vec3(1.06,1.01,0.94),smoothstep(0.17,0.8,d.y));
+    d.y += (grain.y-0.5)*0.12;
+    `}
   }${cards ? ` else if (isM == 14) { vec4 cc = texture2D(uCards, vCUv); if (cc.a < 0.5) discard; diffuseColor.rgb *= cc.rgb * 1.35; d = vec2(0.5, dot(cc.rgb, vec3(0.3, 0.6, 0.1)) * 1.4); }` : ''}
   else if (isM >= 21 || (uLibOn > 0.5 && (isM == 4 || isM == 7 || isM == 10 || isM == 11))) { // [Timothy] material library layer (libTex.js)
     int li = isM >= 21 ? min(isM - 21, 11) : (isM == 4 ? 8 : isM == 7 ? 3 : isM == 10 ? 4 : 0);
     if (uLibOn > 0.5) { vec4 lt = libTri(li, vOP, vON, 0.0); diffuseColor.rgb *= lt.rgb * 2.0; d = vec2(0.5, lt.a); } else d = isTri(LIB_PL[li], vOP, tw);
   }
   else d = isTri(min(isM, 12), vOP, tw);
+  ${low ? '' : `
+  if (isM == 14 || isM == 6) {
+    float sunlit = clamp(vON.y*0.5+0.5,0.0,1.0);
+    diffuseColor.rgb *= mix(vec3(0.56,0.78,0.89),vec3(1.14,1.04,0.78),sunlit);
+  }
+  if (isM == 3 || isM == 7 || isM == 4 || isM >= 21) {
+    float patina = texture(uDetail,vec3((vOP.xz+vOP.y*vec2(0.52,0.39))*0.19,8.0)).r;
+    diffuseColor.rgb *= mix(vec3(0.70,0.76,0.79),vec3(1.12,1.06,0.95),smoothstep(0.22,0.78,patina));
+  }`}
   diffuseColor.rgb *= 0.7 + 0.6 * d.x; isH = d.y;
 }
 `;
@@ -138,20 +165,25 @@ const FRAG_RIM = `
 { float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); outgoingLight += vec3(1.0, 0.86, 0.66) * rim * 0.22 * diffuseColor.rgb; }
 `;
 // patch a MeshToonMaterial with the island surface (and optional palm sway)
-export function islandSurface(mat, { low, uTime = null, sway = false, cards = null }) {
+export function islandSurface(mat, { low, uTime = null, sway = false, cards = null, road = null }) {
   const tex = detailTexture(low);
   mat.gradientMap = softRamp();
   mat.onBeforeCompile = (s) => {
+    if (road) {
+      s.uniforms.uRoad = { value: road.tex };
+      s.uniforms.uRoadUV = { value: road.uv };
+      s.fragmentShader = 'uniform sampler2D uRoad; uniform vec4 uRoadUV;\n' + s.fragmentShader;
+    }
     s.uniforms.uDetail = { value: tex }; s.uniforms.uScale = { value: SCALE }; s.uniforms.uBump = { value: BUMP }; Object.assign(s.uniforms, LIB_U); if (cards) s.uniforms.uCards = { value: cards };
     if (sway) s.uniforms.uTime = uTime;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VERT_DECL + (cards ? CARD_VDECL : '') + (sway ? SWAY_DECL : ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY + (cards ? 'vCUv = aCardUv;\n' : '') + (sway ? SWAY_BODY : ''));
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + fragDecl(low) + (cards ? CARD_FDECL : ''))
-      .replace('#include <color_fragment>', '#include <color_fragment>\n' + fragColor(low, !!cards))
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + fragColor(low, !!cards, road))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (low ? '' : FRAG_BUMP))
       .replace('#include <opaque_fragment>', (low ? '' : FRAG_RIM) + '#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => `isl_surf_${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}`;
+  mat.customProgramCacheKey = () => `isl_surf_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}`;
   return mat;
 }
 // instanced grass with wind sway (tip-weighted, per-instance phase)
@@ -192,18 +224,20 @@ const LIT_FRAG = `varying vec3 vC; varying vec3 vN;
 // seagulls circling the island (local frame), flapping in the vertex shader
 export function buildBirds(low, uTime) {
   const n = low ? 4 : 9;
-  const base = merged([[new THREE.BoxGeometry(0.28, 0.22, 1.0), 0xf4f6f8, 0], [new THREE.ConeGeometry(0.07, 0.3, 4).rotateX(Math.PI / 2).translate(0, 0, 0.62), 0xffb020, 0],
-    [new THREE.BoxGeometry(1.7, 0.05, 0.5).translate(0.95, 0.05, 0), 0xe8ecf0, (x) => Math.min(1, Math.abs(x) / 1.8)], [new THREE.BoxGeometry(1.7, 0.05, 0.5).translate(-0.95, 0.05, 0), 0xe8ecf0, (x) => Math.min(1, Math.abs(x) / 1.8)],
-    [new THREE.BoxGeometry(0.6, 0.06, 0.45).translate(1.95, 0.06, -0.02), 0x3a3f46, 1], [new THREE.BoxGeometry(0.6, 0.06, 0.45).translate(-1.95, 0.06, -0.02), 0x3a3f46, 1]]);
+  const base = merged([[new THREE.SphereGeometry(.15,7,5).translate(0,.11,.42),0xf7f6f2,0],
+    [new THREE.ConeGeometry(.24,.52,4).scale(1,1,.21).rotateX(Math.PI/2).translate(0,.02,-.49),0xe9edf2,0],
+    [new THREE.SphereGeometry(.5,8,5).scale(.33,.28,1.06), 0xf4f6f8, 0], [new THREE.ConeGeometry(0.07, 0.3, 4).rotateX(Math.PI / 2).translate(0, 0, 0.62), 0xffb020, 0],
+    [new THREE.SphereGeometry(.5,8,4).scale(1.95,.075,.55).translate(0.95, 0.05, 0), 0xe8ecf0, (x) => Math.min(1, Math.abs(x) / 1.8)], [new THREE.SphereGeometry(.5,8,4).scale(1.95,.075,.55).translate(-0.95, 0.05, 0), 0xe8ecf0, (x) => Math.min(1, Math.abs(x) / 1.8)],
+    [new THREE.SphereGeometry(.5,6,4).scale(.74,.065,.35).translate(1.95, 0.06, -0.02), 0x3a3f46, 1], [new THREE.SphereGeometry(.5,6,4).scale(.74,.065,.35).translate(-1.95, 0.06, -0.02), 0x3a3f46, 1]]);
   const r = (i, k) => hash(i, k, 91);
   const g = instGeo(base, n, [['aPh', 1, (i) => r(i, 1) * 6.28], ['aR', 1, (i) => 30 + r(i, 2) * 80], ['aH', 1, (i) => 20 + r(i, 3) * 22], ['aSp', 1, (i) => (0.07 + r(i, 4) * 0.08) * (i % 3 ? 1 : -1)]]);
   const mat = new THREE.ShaderMaterial({ fog: true, uniforms: { ...FOG_U(), uTime },
     vertexShader: `uniform float uTime; attribute float aPh, aR, aH, aSp, aK; attribute vec3 color; varying vec3 vC; varying vec3 vN;
       #include <common>
       #include <fog_pars_vertex>
-      void main(){ vC = color; vec3 p = position; float fl = sin(uTime * 6.5 + aPh * 3.0) * (0.5 + 0.5 * sin(uTime * 0.4 + aPh)); p.y += fl * 0.75 * aK * aK; p.y -= abs(p.x) * 0.08;
+      void main(){ vC = color; vec3 p = position; float fl = sin(uTime * 6.5 + aPh * 3.0) * (0.5 + 0.5 * sin(uTime * 0.4 + aPh)); p.y += fl * 0.75 * aK * aK; p.y -= abs(p.x) * 0.08; p.z -= 0.31*aK*aK;
         float an = aPh + uTime * aSp, R = aR + sin(uTime * 0.21 + aPh) * 10.0; vec3 c = vec3(cos(an) * R, aH + sin(uTime * 0.5 + aPh * 3.0) * 3.0, sin(an) * R);
-        vec3 f = normalize(vec3(-sin(an), 0.0, cos(an)) * sign(aSp)), rt = normalize(cross(vec3(0.0, 1.0, 0.0), f)) * -1.0; float bank = 0.35 * sign(aSp);
+        vec3 f = normalize(vec3(-sin(an), 0.0, cos(an)) * sign(aSp)), rt = normalize(cross(vec3(0.0, 1.0, 0.0), f)) * -1.0; float bank = (0.20 + 0.14*sin(uTime*.41+aPh))*sign(aSp);
         vec3 up = normalize(vec3(0.0, 1.0, 0.0) + rt * bank);
         vec3 wp = c + rt * p.x + up * p.y + f * p.z; vN = rt * normal.x + up * normal.y + f * normal.z;
         vec4 mvPosition = modelViewMatrix * vec4(wp, 1.0); gl_Position = projectionMatrix * mvPosition;
@@ -215,7 +249,11 @@ export function buildBirds(low, uTime) {
 export function buildCrabs(spots, uTime) {
   const parts = [[new THREE.SphereGeometry(0.42, 8, 5).scale(1.25, 0.5, 1), 0xff5a2a, 0], [new THREE.SphereGeometry(0.17, 6, 4).translate(0.55, 0.05, 0.38), 0xff6b38, 0], [new THREE.SphereGeometry(0.17, 6, 4).translate(-0.55, 0.05, 0.38), 0xff6b38, 0],
     [new THREE.SphereGeometry(0.06, 4, 3).translate(0.13, 0.26, 0.3), 0x111111, 0], [new THREE.SphereGeometry(0.06, 4, 3).translate(-0.13, 0.26, 0.3), 0x111111, 0]];
-  for (let k = 0; k < 3; k++) for (const sx of [-1, 1]) parts.push([new THREE.BoxGeometry(0.42, 0.06, 0.06).translate(sx * 0.62, -0.1, -0.2 + k * 0.2).rotateZ(sx * -0.4), 0xd9441f, 1 + k]);
+  for (const side of [-1,1]) {
+    for (const p of [-1,1]) parts.push([new THREE.ConeGeometry(.073,.25,6).rotateX(Math.PI/2).rotateY(p*.28).translate(side*.55+p*.075,.08,.55),0xffb05b,5]);
+    parts.push([new THREE.SphereGeometry(.024,5,3).translate(side*.13,.28,.351),0xffffff,0]);
+  }
+  for (let k = 0; k < 4; k++) for (const sx of [-1, 1]) parts.push([new THREE.BoxGeometry(0.42, 0.06, 0.06).translate(sx * 0.62, -0.1, -0.26 + k * 0.16).rotateZ(sx * -0.4), 0xd9441f, 1 + k]);
   const base = merged(parts), n = spots.length;
   const g = instGeo(base, n, [['aP', 3, (i) => [spots[i].x, spots[i].y, spots[i].z]], ['aA', 1, (i) => spots[i].a], ['aPh', 1, (i) => hash(i, 7, 13) * 6.28]]);
   const mat = new THREE.ShaderMaterial({ fog: true, uniforms: { ...FOG_U(), uTime },
@@ -224,7 +262,7 @@ export function buildCrabs(spots, uTime) {
       #include <fog_pars_vertex>
       void main(){ vC = color; vec3 p = position; float t = uTime * 0.6 + aPh; float go = sin(t) * 0.5 + 0.5; go = smoothstep(0.15, 0.85, go);
         float s = (go - 0.5) * 4.0 + sin(t * 0.37) * 1.5; float moving = abs(cos(t)) > 0.3 ? 1.0 : 0.0;
-        if (aK > 0.5) p.y += abs(sin(uTime * 22.0 + aK * 2.1)) * 0.07 * moving;
+        if (p.z>0.32 && abs(p.x)>.34) p.y += .07*sin(t*2.7+sign(p.x)); else if (aK > 0.5) p.y += abs(sin(uTime * 22.0 + aK * 2.1)) * 0.07 * moving;
         vec3 f = vec3(sin(aA), 0.0, cos(aA)), rt = vec3(f.z, 0.0, -f.x);
         vec3 wp = aP + rt * s + rt * p.x + vec3(0.0, p.y + 0.12, 0.0) + f * p.z; vN = rt * normal.x + vec3(0.0, normal.y, 0.0) + f * normal.z;
         vec4 mvPosition = modelViewMatrix * vec4(wp, 1.0); gl_Position = projectionMatrix * mvPosition;

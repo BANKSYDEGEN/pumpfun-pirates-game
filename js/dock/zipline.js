@@ -5,6 +5,7 @@
 // CLIENT ONLY; &zipline=0 = none. Builds TWO lines: waterfall↔skull + castle↔waterfall.
 // [zipline-shoot] BANKSY t491u: aim + shoot mid-ride (one hand on the trolley, free-look ADS, GUN stance).
 import * as THREE from 'three';
+import { pfpFlagMaterial } from '../island/areas/fort.js';
 import { toon } from '../toon.js';
 import { rig, arm, eul, BONES } from '../onfoot/swimPose.js';
 import { OPT_ON, freezeStatic, mergeStaticGroup } from '../opt.js';
@@ -238,6 +239,12 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     const hous = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.22), iron); hous.position.y = -0.06; h.add(hous);
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.26, 6), steel); rod.position.y = -0.22; h.add(rod);
     const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.78, 8).rotateZ(Math.PI / 2), steel); bar.position.y = -0.40; h.add(bar);
+    if (!low) for (const side of [-1,1]) {
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.21,10).rotateZ(Math.PI/2),rope);
+      grip.position.set(side*0.205,-0.40,0); h.add(grip);
+      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.053,0.053,0.04,8).rotateZ(Math.PI/2),brass);
+      axle.position.set(side*0.15,0,0); h.add(axle);
+    }
     for (const sx of [-0.32, 0.32]) { const tip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), brass); tip.position.set(sx, -0.40, 0); h.add(tip); }
     return h;
   }
@@ -288,8 +295,8 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     const coil = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.07, 6, 12), rope); coil.rotation.x = Math.PI / 2; coil.position.set(-1.3, 0.35, -1.5); t.add(coil);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.05, 5), dark); pole.position.set(1.6, 0.82, -1.4); t.add(pole);
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), glow); lamp.position.set(1.6, 1.32, -1.4); t.add(lamp);
-    const pen = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.28), toon(0xfa0d0d, null, { key: 'zip-flag', side: THREE.DoubleSide }));
-    pen.position.set(1.85, 1.48, -1.4); t.add(pen);
+    const pen = new THREE.Mesh(new THREE.PlaneGeometry(.55,.365),pfpFlagMaterial());
+    pen.position.set(1.875, 1.34, -1.4); t.add(pen);
     g.add(t); return t;
   }
 

@@ -23,7 +23,12 @@ const hsl = (h, s, l) => new THREE.Color().setHSL(h, s, l).getHex();
 function eyes(k, x, y, z, r = 0.05) { for (const s of [-1, 1]) { W(k, ball(r, 6, 4), 0xffffff, M(x, y, s * z), false); W(k, ball(r * 0.6, 5, 3), 0x111111, M(x + r * 0.35, y, s * (z + r * 0.45)), false); } }
 function tail(k, x, h, c, len = 0.3, spread = 1) { W(k, cyl(0, h, len, 4), c, M(x - len / 2, 0, 0, 0, 0, -Math.PI / 2, [1 * spread, 1, 0.12])); }
 function fin(k, x, y, h, len, c, lean = 0) { W(k, cyl(0, len / 2, h, 4), c, M(x, y + h / 2, 0, 0, 0, lean, [1, 1, 0.12]), false); }
-function bodyFish(k, { h, w, col, fins, tailH, tailLen = 0.3 }) { W(k, ball(0.5, 12, 8), col, M(0.08, 0, 0, 0, 0, 0, [0.84, h, w])); tail(k, -0.32, tailH, fins, tailLen); }
+function bodyFish(k, { h, w, col, fins, tailH, tailLen = 0.3 }) { W(k, ball(0.5, 12, 8), col, M(0.08, 0, 0, 0, 0, 0, [0.84, h, w])); tail(k, -0.32, tailH, fins, tailLen);
+  for (const side of [-1,1]) {
+    W(k,ball(1,6,4),fins,M(.10,-h*.14,side*w*.45,side*.42,0,.24,[.11,h*.085,.017]),false);
+    W(k,ball(1,6,4),0xbadad4,M(.24,0,side*w*.45,side*.24,0,-.17,[.012,h*.29,.018]),false);
+  }
+}
 function serpent(k, n, col, r0, amp, headC) { // a chain of balls along an S curve (eel / leviathan)
   for (let i = 0; i < n; i++) { const u = i / (n - 1), x = 0.5 - u, z = Math.sin(u * Math.PI * 2) * amp, r = r0 * (1 - u * 0.65) * (i === 0 ? 1.05 : 1);
     W(k, ball(r, 8, 6), col, M(x, Math.sin(u * 5) * 0.02, z, 0, 0, 0, [1.25, 1, 0.9]), i === 0); } return headC; }

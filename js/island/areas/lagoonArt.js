@@ -129,19 +129,20 @@ function veilMaterial(uTime, { speed = 1, white = 1, alpha = 1 } = {}) {
       ${NOISE_GLSL}
       void main(){
         float t = uTime * uK.x, v = vUv.y, fall = 1.0 - v;                     // v: 1 = crest, 0 = plunge
-        float sp = 1.6 + fall * 3.4;                                             // water accelerates as it drops
-        float y = v * (3.0 + fall * 2.0);
+        float sp = 2.65;                                             // water accelerates as it drops
+        float y = 4.0*(1.0-sqrt(0.065+fall));
         float rib = vn(vec2(vUv.x * 38.0 + sin(v * 7.0 + vUv.x * 3.0) * 0.8, y * 1.2 + t * sp));
         float ribbons = smoothstep(0.52, 0.86, rib);
         float clump = smoothstep(0.42, 0.85, vn(vec2(vUv.x * 11.0, y * 2.4 + t * sp * 1.2)));
         float lace = vn(vec2(vUv.x * 70.0, y * 9.0 + t * sp * 1.6));
-        float wht = clamp(ribbons * 0.85 + clump * lace * 0.7 + smoothstep(0.86, 1.0, v) * 0.6 + smoothstep(0.22, 0.0, v) * 0.75, 0.0, 1.0) * uK.y;
+        float wht = clamp(ribbons * 0.85 + clump * lace * 0.7 + smoothstep(0.86, 1.0, v) * 0.6 + (1.0-smoothstep(0.0,0.22,v)) * 0.75, 0.0, 1.0) * uK.y;
         vec3 deep = vec3(0.16, 0.42, 0.47), foam = vec3(0.96, 0.99, 1.0);
-        vec3 col = mix(deep, foam, wht);
+        float silk = smoothstep(0.58,0.8,lace)*rib;
+        vec3 col = mix(mix(vec3(0.025,0.25,0.31),deep,clump),foam,clamp(wht+silk*0.35,0.0,1.0));
         float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
         col += vec3(0.25, 0.3, 0.32) * fres * 0.5;
         float sideN = vn(vec2(v * 5.0 - t * 1.3, 4.1)) * 0.16;
-        float edge = smoothstep(0.0 + sideN, 0.14 + sideN, vUv.x) * smoothstep(1.0 - sideN, 0.86 - sideN, vUv.x);
+        float edge = smoothstep(0.0 + sideN, 0.14 + sideN, vUv.x) * (1.0-smoothstep(0.86-sideN,1.0-sideN,vUv.x));
         float a = (0.12 + 0.78 * wht + 0.1 * lace) * edge * uK.z;
         a *= smoothstep(0.0, 0.035, v);
         gl_FragColor = vec4(col, clamp(a, 0.0, 0.95));

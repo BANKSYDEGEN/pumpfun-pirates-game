@@ -46,7 +46,7 @@ function panelSlots(group,low,deferred=false){const Y=HQ.floor+HQ_BOARD_BAND.y;r
   const m=new THREE.Mesh(new THREE.PlaneGeometry(P.w,P.h),mat);m.position.set(P.lx+(P.face==='w'?-.14:P.face==='e'?.14:0),Y,P.lz+(P.face==='s'?-.14:0));
   m.rotation.y=P.face==='w'?-Math.PI/2:P.face==='e'?Math.PI/2:Math.PI;m.userData.panelSlot=P.id;m.userData.placeholderMat=mat;if(deferred)m.userData.deferredPlaceholder=()=>engravedPanel(P,i,low);m.name='hq_panel_'+P.id;group.add(m);return m;});}
 // p3 cloth: one fabric canvas per colourway (weave + folds + gilt fringe) carrying the REAL logo; gentle vertex sway, no lights
-let LOGO=null;function logo(low){return LOGO||(LOGO=new Promise(res=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>res(null);im.src='assets/pumpfun/flag_logo_'+(low?256:512)+'.webp';}));}
+let LOGO=null;function logo(low){return LOGO||(LOGO=new Promise(res=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>res(null);im.src='assets/skull_transparent.png';}));}
 function fabric(low,base,trim,withLogo,aspect,extra,fray){const c=document.createElement('canvas');c.width=low?128:256;c.height=Math.round(c.width*aspect);const g=c.getContext('2d'),W=c.width,H=c.height;
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
  const paint=im=>{g.clearRect(0,0,W,H);g.fillStyle=base;g.fillRect(0,0,W,H);

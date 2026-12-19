@@ -95,7 +95,7 @@ function glowTex() {
   const c = typeof document !== 'undefined' && document.createElement ? document.createElement('canvas') : null, g = c && c.getContext ? c.getContext('2d') : null;
   if (!g) return (_glowTex = false);
   c.width = c.height = 128; const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,0.55)'); r.addColorStop(0.6, 'rgba(255,255,255,0.14)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.08,'rgba(255,255,255,0.88)'); r.addColorStop(0.25, 'rgba(255,255,255,0.55)'); r.addColorStop(0.6, 'rgba(255,255,255,0.14)'); r.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = r; g.fillRect(0, 0, 128, 128); _glowTex = new THREE.CanvasTexture(c); _glowTex.colorSpace = THREE.SRGBColorSpace; return _glowTex;
 }
 function casinoFx(K) {
@@ -105,7 +105,10 @@ function casinoFx(K) {
   if (K.pools.length) {
     const geo = new THREE.PlaneGeometry(2, 2); geo.rotateX(-Math.PI / 2);
     const im = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: tex, ...add, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), K.pools.length); im.name = 'casino_pools';
-    K.pools.forEach(([x, z, r, I], i) => { m.makeScale(r, 1, r).setPosition(x, 0.03, z); im.setMatrixAt(i, m); im.setColorAt(i, col.setRGB(0.62, 0.4, 0.2).multiplyScalar(I * (K.low ? 0.5 : 0.42))); });
+    K.pools.forEach(([x, z, r, I], i) => { m.makeScale(r, 1, r*1.17).setPosition(x, 0.03, z);
+      im.setMatrixAt(i,m);
+      const light = x<0 ? col.setRGB(.92,.42,.15) : col.setRGB(.85,.24,.19);
+      im.setColorAt(i,light.multiplyScalar(I*(K.low?.45:.39))); });
     im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.renderOrder = 2; grp.add(im);
   }
   if (K.halos.length) {

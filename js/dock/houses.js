@@ -635,15 +635,6 @@ function texJollyRoger() {
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#0d0d0d'; ctx.fillRect(0, 0, 512, 640);
   ctx.strokeStyle = '#c9a24b'; ctx.lineWidth = 14; ctx.strokeRect(14, 14, 484, 612);
-  ctx.fillStyle = '#f4e2bb';
-  ctx.beginPath(); ctx.ellipse(256, 250, 100, 110, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#0d0d0d';
-  ctx.beginPath(); ctx.ellipse(216, 230, 22, 30, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(296, 230, 22, 30, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillRect(236, 290, 40, 14);
-  ctx.strokeStyle = '#f4e2bb'; ctx.lineWidth = 18;
-  ctx.beginPath(); ctx.moveTo(140, 400); ctx.lineTo(372, 520); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(372, 400); ctx.lineTo(140, 520); ctx.stroke();
   ctx.fillStyle = '#c9a24b'; ctx.font = 'bold 36px serif'; ctx.textAlign = 'center';
   ctx.fillText('PUMPFUN PIRATES', 256, 580);
   const t = new THREE.CanvasTexture(cv);

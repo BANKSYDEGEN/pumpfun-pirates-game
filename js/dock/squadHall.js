@@ -117,7 +117,7 @@ export function createSquadHall({ pvp, toast, nearby = () => [] }) {
     if (here.length) h += `<div class="sq-sec">⚓ YOUR WORLD</div>` + here.map(rowHtml).join('');
     if (rest.length) h += `<div class="sq-sec">🌊 ALL WORLDS</div>` + rest.map(rowHtml).join('');
     if (loading && !online) h += '<div class="sq-sk"></div><div class="sq-sk"></div><div class="sq-sk"></div>';
-    else if (!all.length) h += `<div class="sq-empty">🏴‍☠️ No other pirates online<small>open the hall again in a moment</small></div>`;
+    else if (!all.length) h += `<div class="sq-empty"><img src="assets/skull_transparent.png" alt="" width="20" height="20"> No other pirates online<small>open the hall again in a moment</small></div>`;
     list.innerHTML = h;
     $('.sq-sub').textContent = loading && !online ? 'checking every harbor + arena…' : `${all.length} pirate${all.length === 1 ? '' : 's'} online`;
     list.querySelectorAll('[data-inv]').forEach(b => b.onclick = () => invite(b.dataset.inv));

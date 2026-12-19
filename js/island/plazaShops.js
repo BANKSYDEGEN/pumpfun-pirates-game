@@ -98,6 +98,17 @@ export function plazaShopsReady(low, renderer = null) {
     const solid = libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp() }), low); solid.name = 'plaza_shops_solid';
     const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'plaza_shops_glow';
     const glass = new THREE.MeshBasicMaterial({ color: 0xd8eef6, transparent: true, opacity: 0.22, depthWrite: false }); glass.name = 'plaza_shops_glass';
+    if (!low) {
+      // Blue sky at grazes, warm room tint at normal incidence.
+      glass.onBeforeCompile = shader => {
+        shader.vertexShader = 'varying float windowEdge;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+          windowEdge=pow(1.0-clamp(abs(dot(normalize(normalMatrix*normal),normalize(-mvPosition.xyz))),0.,1.),3.);`);
+        shader.fragmentShader = 'varying float windowEdge;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+          outgoingLight=mix(vec3(1.,.69,.39),vec3(.39,.72,.96),windowEdge);
+          diffuseColor.a=.145+.40*windowEdge;
+          #include <opaque_fragment>`);
+      };
+    }
     // [clothes-aaa] the clothes shop gets its own copy of the solid material (painted interior light, js/island/clothesLook.js)
     const clothesSolid = clothesSurface(libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp() }), low)); clothesSolid.name = 'plaza_shops_solid';
     const shipSolid = shipSurface(libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp() }), low)); shipSolid.name = 'plaza_shops_solid';   // [ship-aaa] the SHIP STORE hall's painted light

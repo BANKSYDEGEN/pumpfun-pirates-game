@@ -200,12 +200,14 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     const ringR = (PIT.r - 0.35) * k; for (const [rr, lw] of [[ringR, 9], [ringR - 16 * S / 512, 3.5]]) { g.lineWidth = lw * S / 512; for (let a = 0; a < 6.283; a += 0.05) { const al = 0.55 + rnd() * 0.35; if (rnd() < 0.12) continue;   // worn paint
       g.strokeStyle = `rgba(236,224,190,${al})`; g.beginPath(); g.arc(R, R, rr + (rnd() - 0.5) * 2, a, a + 0.055); g.stroke(); } }
     for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, r1 = ringR + 8 * S / 512, r2 = ringR + 20 * S / 512; g.strokeStyle = 'rgba(236,224,190,.6)'; g.lineWidth = 3 * S / 512; g.beginPath(); g.moveTo(R + Math.cos(a) * r1, R + Math.sin(a) * r1); g.lineTo(R + Math.cos(a) * r2, R + Math.sin(a) * r2); g.stroke(); }
-    // centre: crossed cutlasses under a skull, in old red paint
-    g.save(); g.translate(R, R); g.globalAlpha = 0.5; g.strokeStyle = '#8a2118'; g.fillStyle = '#8a2118'; const u = S / 512;
-    for (const sg of [-1, 1]) { g.save(); g.rotate(sg * 0.72); g.lineWidth = 9 * u; g.beginPath(); g.moveTo(0, 74 * u); g.quadraticCurveTo(sg * 10 * u, -10 * u, 0, -84 * u); g.stroke(); g.lineWidth = 16 * u; g.beginPath(); g.moveTo(-18 * u, 62 * u); g.lineTo(18 * u, 62 * u); g.stroke(); g.restore(); }
-    g.beginPath(); g.arc(0, -6 * u, 30 * u, 0, 6.283); g.fill(); g.fillRect(-16 * u, 14 * u, 32 * u, 18 * u); g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 1;
-    for (const sx of [-1, 1]) { g.beginPath(); g.arc(sx * 11 * u, -8 * u, 7.5 * u, 0, 6.283); g.fill(); } g.beginPath(); g.moveTo(0, 2 * u); g.lineTo(-5 * u, 10 * u); g.lineTo(5 * u, 10 * u); g.fill(); g.restore();
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const crest = new Image();
+    crest.onload = () => {
+      g.save(); g.globalAlpha = .76;
+      g.drawImage(crest,R-S*.165,R-S*.165,S*.33,S*.33);
+      g.restore(); tex.needsUpdate = true;
+    };
+    crest.src = 'assets/skull_transparent.png';
     const dec = new THREE.Mesh(new THREE.PlaneGeometry(PIT.r * 2 + 1.6, PIT.r * 2 + 1.6), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
     dec.rotation.x = -Math.PI / 2; dec.position.y = 0.03; dec.renderOrder = 1; pit.add(dec);
     // 12 posts with a sagging double rope; the gap faces Goldie (the way you walk in); 4 torch posts

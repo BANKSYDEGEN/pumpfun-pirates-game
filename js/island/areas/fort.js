@@ -262,6 +262,12 @@ export default {
         W(k, cyl(0.16, 0.18, 3.6, 6), C.STONE_D, M(x + Math.cos(a) * 3.15, WT + 1.8, z + Math.sin(a) * 3.15), false);
       }
       W(k, new THREE.ConeGeometry(3.95, 3.4, 12), ROOF, M(x, WT + 5.3, z)); W(k, new THREE.ConeGeometry(3.6, 0.5, 12), ROOF_D, M(x, WT + 3.7, z), false);
+      if (hi) k.detail('roof_'+x+'_'+z, () => {
+                for (let j=0;j<3;j++) {
+          const radius = 3.95-(0.65+j*0.88)*3.95/3.4;
+          W(k,cyl(radius-0.09,radius+0.14,0.16,12),j===2 ? GOLD_D : ROOF_D,M(x,WT+4.25+j*0.88,z),false);
+        }
+              });
       W(k, ball(0.28, 8, 6), C.GOLD, M(x, WT + 7.15, z), false); W(k, cyl(0.04, 0.04, 0.9, 4), C.IRON, M(x, WT + 7.6, z), false); W(k, box(0.04, 0.45, 0.7), RED_B, M(x, WT + 7.9, z + 0.3), false); }
     // gatehouse: two taller square towers proud west of curtain (clear of wall-walk). [fort-upper]
     for (const s of [-1, 1]) { const z = F.z + s * (F.gateHW + 1.55), gx = X0 - 1.9;
@@ -274,11 +280,26 @@ export default {
       for (const qx of [-1.55, 1.55]) for (const qz of [-1.25, 1.25]) W(k, box(0.35, WT + 5 - base, 0.35), TRIM, M(gx + qx, (WT + 5 + base) / 2, z + qz), false);
       for (const yy of [Y + 2.0, Y + 4.5, WT + 1.5]) W(k, box(3.55, 0.2, 2.95), yy > WT ? GOLD_D : C.STONE, M(gx, yy, z), false);
       if (hi) for (const yy of [Y + 3.0, WT + 0.5]) W(k, box(0.55, 1.2, 0.18), 0x1b1d22, M(gx - 1.75, yy, z), false);
-      // banners (red south, black north) with gold fringe
-      W(k, box(0.08, 3.4, 1.5), s < 0 ? C.RED : 0x1a1a1a, M(X0 - 1.2, WT - 1.4, z), false); W(k, box(0.1, 0.12, 1.55), C.GOLD, M(X0 - 1.2, WT + 0.35, z), false);
-      for (let i = 0; i < 5; i++) W(k, box(0.06, 0.25, 0.12), C.GOLD, M(X0 - 1.2, WT - 3.2, z - 0.6 + i * 0.3), false);
+      // Present the standards on the outside face, beyond the stone bands.
+      const face = gx - 1.85;
+      k.detail('gate_trim_'+s, () => {
+        if (hi) {
+          for (let j=0;j<5;j++) for (const side of [-1,1]) {
+            W(k,box(0.42,0.56,0.45),j%2 ? TRIM : C.STONE,M(gx-1.51,WT+1.95+j*0.58,z+side*1.22),false);
+          }
+          for (const side of [-1,1]) {
+            W(k,box(0.08,3.36,0.056),GOLD_D,M(face-0.05,WT-1.4,z+side*0.68),false);
+          }
+        }
+      });
+      const badge = new THREE.Mesh(new THREE.PlaneGeometry(1.25,.83),pfpFlagMaterial());
+      badge.position.set(face-.066,WT-1.12,z);
+      badge.rotation.y=-Math.PI/2;
+      badge.name = 'fort_crest_'+s; near.add(badge);
+      W(k, box(0.08, 3.4, 1.5), s < 0 ? C.RED : 0x1a1a1a, M(face, WT - 1.4, z), false); W(k, box(0.1, 0.12, 1.55), C.GOLD, M(face, WT + 0.35, z), false);
+      for (let i = 0; i < 5; i++) W(k, box(0.06, 0.25, 0.12), C.GOLD, M(face, WT - 3.2, z - 0.6 + i * 0.3), false);
       // wall lantern
-      W(k, box(0.08, 0.08, 0.55), C.IRON, M(X0 - 0.9, WT - 0.2, z + s * 0.2), false); W(k, box(0.32, 0.42, 0.32), 0xffd27a, M(X0 - 1.15, WT - 0.5, z + s * 0.2), false); W(k, box(0.4, 0.08, 0.4), C.IRON, M(X0 - 1.15, WT - 0.25, z + s * 0.2), false); }
+      W(k, box(0.8, 0.08, 0.08), C.IRON, M(face, WT - 0.2, z + s * 1.06), false); W(k, box(0.32, 0.42, 0.32), 0xffd27a, M(face-0.34, WT - 0.5, z + s * 1.06), false); W(k, box(0.4, 0.08, 0.4), C.IRON, M(face-0.34, WT - 0.25, z + s * 1.06), false); }
     // arch lintel + voussoirs + raised portcullis
     W(k, box(1.6, 1.14, F.gateHW * 2 + 0.4), C.STONE_D, M(X0 + 0.8, 41.07, F.z)); W(k, box(0.7, 0.7, F.gateHW * 2 + 0.2), TRIM, M(X0 - 1.05, 40.7 - 0.35, F.z), false); // lintel top = WT-walkH=41.64; soffit ~40.5; flush inside curtain
     if (hi) for (let i = -2; i <= 2; i++) W(k, box(0.55, 0.55, 0.45), TRIM, M(X0 - 0.55, WT - 0.55, F.z + i * 0.75), false); // voussoir row

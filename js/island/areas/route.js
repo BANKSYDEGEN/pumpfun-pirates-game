@@ -110,7 +110,11 @@ function buildTrail(part, { MATS, OUT, low, H }) {
   // stone steps: one chunky slab per tread (top = the walk height), running down into the ground
   for (const s of RT.stairs) { if (!inPart(part, s.along)) continue; const n = s.prof.length, d = s.L / n;
     for (let j = 0; j < n; j++) { const u = (j + 0.5) / n, x = s.a[0] + (s.b[0] - s.a[0]) * u, z = s.a[1] + (s.b[1] - s.a[1]) * u, top = s.prof[j], bot = Math.min(s.low[j], top - 0.3) - 0.35;
-      W(k, box(ROUTE.hw * 2, top - bot, d + 0.04), ST(j + s.i), M(x, (top + bot) / 2, z, s.yaw), j % 2 === 0); }
+      // Keep the visible edge at the exact collision height, with a pale limestone lip.
+      const cap = low ? 0 : 0.085;
+      W(k, box(ROUTE.hw * 2, top - bot - cap, d + 0.04), ST(j + s.i), M(x, (top + bot-cap) / 2, z, s.yaw), j % 2 === 0);
+      if (!low) k.detail('p'+(k.pn-1), () => W(k,box(ROUTE.hw*2+0.03,cap,d+0.06),0xd0c3a6,M(x,top-cap/2,z,s.yaw),false));
+    }
     for (const sd of [-1, 1]) { const x = s.x + s.uz * (ROUTE.hw + 0.25) * sd, z = s.z - s.ux * (ROUTE.hw + 0.25) * sd, top = Math.max(...s.prof) + 0.25, bot = Math.min(...s.low) - 0.3; // cheek walls
       W(k, box(0.5, top - bot, s.L + 0.1), C.STONE_D, M(x, (top + bot) / 2, z, s.yaw)); } }
   for (const w of RT.walls) { if (!inPart(part, w.along)) continue; W(k, box(0.7, w.top - w.base, w.L), 0x9e978a, M(w.x, (w.top + w.base) / 2, w.z, w.yaw)); W(k, box(0.9, 0.25, w.L + 0.1), C.STONE_D, M(w.x, w.top + 0.12, w.z, w.yaw), false); }

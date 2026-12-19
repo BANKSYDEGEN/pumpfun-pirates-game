@@ -30,6 +30,13 @@ function mats() {
   if (!_mat.m) {
     _mat.m = toon(0xffffff, null, { vertexColors: true, key: 'carry-weapons' });
     _mat.g = toon(0xffffff, null, { vertexColors: true, emissive: 0x6b4a00, emissiveIntensity: 0.55, key: 'carry-gold' });
+    // Grazing light on gilded equipment without extra meshes or maps.
+    _mat.g.onBeforeCompile = s => {
+      s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+        float glint = clamp(dot(normal,normalize(vViewPosition)),0.0,1.0);
+        outgoingLight += vec3(.38,.23,.05)*pow(1.0-glint,3.0);
+        #include <opaque_fragment>`);
+    };
     _mat.s = new THREE.MeshBasicMaterial({ color: 0x161616, side: THREE.BackSide });
     _mat.s.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * 0.016;'); };
   }

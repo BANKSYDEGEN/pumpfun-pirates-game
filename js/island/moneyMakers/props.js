@@ -75,7 +75,15 @@ export function crateMesh(s = 1) {
   const g = new THREE.Group(); const b = box(0.9 * s, 0.62 * s, 0.62 * s, 0x8b5a2b); g.add(at(b, 0, 0.31 * s, 0));
   for (const x of [-0.42, 0.42]) g.add(at(box(0.07 * s, 0.66 * s, 0.66 * s, WOODD), x * s, 0.31 * s, 0));
   g.add(at(box(0.94 * s, 0.07 * s, 0.66 * s, IRON), 0, 0.31 * s, 0));
-  crateSkullMaterial ||= new THREE.MeshBasicMaterial({map:signTex([{ t: '☠', c: '#161616' }], { w: 64, h: 64, bg: '#c9a66b', border: '#8b5a2b' }),side:THREE.DoubleSide});
+  if (!crateSkullMaterial) {
+    const map=signTex([], { w:64,h:64,bg:'#151315',border:'#c9a66b' });
+    crateSkullMaterial=new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide});
+    if (typeof Image !== 'undefined') {
+      const mark = new Image();
+      mark.onload = () => { map.image.getContext('2d').drawImage(mark,9,9,46,46); map.needsUpdate=true; };
+      mark.src='assets/skull_transparent.png';
+    }
+  }
   const skull = new THREE.Mesh(new THREE.PlaneGeometry(0.34*s,0.34*s),crateSkullMaterial); g.add(at(skull, 0, 0.36 * s, 0.315 * s)); return g;
 }
 export function crateStack(label = 'SMUGGLER CRATES') {

@@ -27,7 +27,12 @@ export function phonePixelCap(dpr = 1, max = 2) {
 
 // Shared flags main.js sets at boot so island / kit loaders can keep native textures
 // while still using a cheaper draw / LOD budget on phone AUTO.
-export const gfxFlags = { phoneMode: false, nativeTex: false, lodBias: 1 };
+// Safari hides the model. Limit AUTO on older iOS phones without changing manual presets.
+export function compactIOS(ua) {
+  const os = /(?:iPhone|iPod).*?OS (\d+)[_.]/i.exec(ua);
+  return !!os && Number(os[1]) <= 15;
+}
+export const gfxFlags = { ultra: false, compact: false, phoneMode: false, nativeTex: false, lodBias: 1 };
 
 export function adaptPlan(pr0, { minFps = 50 } = {}) {
   const p = Math.max(0.1, Number(pr0) || 1);

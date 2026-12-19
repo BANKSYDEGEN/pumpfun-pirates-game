@@ -21,7 +21,7 @@ import * as THREE from 'three';
 import { birdFlight, birdTick, newBirdState } from './petMotion.js';   // [Raul items redo 2] parrot flight
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { TINTS, v5Fwd, v5Inv, v5Hat, loadPirateGLB } from './pirateGLB.js';
+import { finishGear, TINTS, v5Fwd, v5Inv, v5Hat, loadPirateGLB } from './pirateGLB.js';
 // [v360 BANKSY t1917u] V7 bodies: the Meshy parrots (crowned = gold / diamond, plain = blue), feet on the shoulder at V7_SEAT
 const MESHY_PARROT = { parrot_gold: 'crown', parrot_diamond: 'crown', parrot_blue: 'plain' }, V7_SEAT = [0.25, 0.76, 0.06], V7_PARROT_S = 0.7, _mp = new Map();
 function meshyParrot(kind) { if (!_mp.has(kind)) _mp.set(kind, loadPirateGLB(`assets/pirates/items/v7/parrot_${kind}_v7.glb`).then((g) => { let m = null; g.scene.traverse((o) => { if (o.isMesh && !m) m = o; }); const ge = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry; return { pos: ge.attributes.position.array, nrm: ge.attributes.normal.array, col: ge.attributes.color }; })); return _mp.get(kind); }
@@ -383,7 +383,7 @@ const _mats = {};
 function gearMat(low, stripe = '#222c4e') {   // High: toon like Raul's body; Low: unlit (light baked into the vertex colours like Raul's Low atlas). One per stripe colour (<= 1 per skin)
   return (_mats[(low ? 'lo' : 'hi') + stripe] ||= low
     ? new THREE.MeshBasicMaterial({ name: 'pirate_gear_lo', vertexColors: true, map: stripeTex(stripe) })
-    : new THREE.MeshToonMaterial({ name: 'pirate_gear', vertexColors: true, map: stripeTex(stripe), gradientMap: gradient() }));
+    : finishGear(new THREE.MeshToonMaterial({ name: 'pirate_gear', vertexColors: true, map: stripeTex(stripe), gradientMap: gradient() })));
 }
 const LDIR = new THREE.Vector3(0.35, 0.8, 0.5).normalize();
 const shade = (nx, ny, nz) => 0.58 + 0.42 * Math.max(0, nx * LDIR.x + ny * LDIR.y + nz * LDIR.z) + 0.08 * Math.max(0, ny);
@@ -498,6 +498,7 @@ function birdLayer(m, c) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + BIRD_GLSL)
       .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (aBird > 0.5) transformed += uBirdP;'); };   // mesh space: a level loop round you, not bent by the perch bone
   mat.customProgramCacheKey = () => 'pirateBird';
+  finishGear(mat);
   m.userData.bird = { U, st: newBirdState(Math.random()), f: { p: [0, 0, 0], yaw: 0, bank: 0, pitch: 0, flap: 0 }, seat: c.slice(), t: 0 };
 }
 const _be = new THREE.Euler(), _bm = new THREE.Matrix4();

@@ -62,8 +62,14 @@ function cardTex(c0, low) {
   g.beginPath(); g.roundRect ? g.roundRect(1, 1, 94, 134, 9) : g.rect(1, 1, 94, 134); g.fill(); g.strokeStyle = c ? '#9c8a62' : '#e2c06a'; g.lineWidth = 3; g.stroke();
   if (c) { const red = c.s === 'H' || c.s === 'D', s = SUITS[c.s] || c.s; g.fillStyle = red ? '#b0141f' : '#0e0e12'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = '700 34px Georgia'; g.fillText(c.r, 26, 26); g.font = '700 54px Georgia'; g.fillText(s, 52, 84); }
-  else { g.strokeStyle = '#e2c06a'; g.lineWidth = 2; g.strokeRect(10, 10, 76, 116); g.fillStyle = '#e2c06a'; g.font = '700 40px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('☠', 48, 70); }
-  const t = tex(k, low); cardTexCache.set(key, t); return t;
+  else { g.strokeStyle = '#e2c06a'; g.lineWidth = 2; g.strokeRect(10, 10, 76, 116); g.fillStyle = '#e2c06a'; g.font = '700 40px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle';  }
+  const t = tex(k, low);
+  if (!c && typeof Image !== 'undefined') {
+    const mark = new Image();
+    mark.onload = () => { g.drawImage(mark,18,38,60,60); t.needsUpdate = true; };
+    mark.src = 'assets/skull_transparent.png';
+  }
+  cardTexCache.set(key, t); return t;
 }
 function dieMats(low) {
   const P = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };

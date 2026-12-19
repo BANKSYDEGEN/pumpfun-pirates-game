@@ -191,7 +191,7 @@ export function harborParts(L, yawW) {
 
 // sign labels: one canvas (brand font, carved boards, skull on the hanging ones) + one merged plane mesh
 export function signList() {
-  const S = STOREFRONTS.map(s => ({ key: s.id, text: s.id === 'shop_ships' ? 'SHIP SKINS' : s.id === 'shop_upgrades' ? 'SHIP UPGRADES' : s.name, col: '#ffcd77', bg: '#5a3219', skull: true }));
+  const S = STOREFRONTS.map(s => ({ key: s.id, text: s.id === 'shop_ships' ? 'SHIP SKINS' : s.id === 'shop_upgrades' ? 'SHIP UPGRADES' : s.name, col: '#ffdda0', bg: ({shop_clothes:'#592336',shop_crew:'#402451',shop_upgrades:'#693d1c',shop_ships:'#123955'})[s.id] || '#50311e', skull: true }));
   S.push({ key: SHIP_STORE.id, text: 'SHIP STORE', col: '#ffcd77', bg: '#243a54', skull: true });
   S.push({ key: OUTFIT_STORE.id, text: OUTFIT_STORE.name, col: '#ffcd77', bg: '#1c2840', skull: true });   // [outfit-store] procedural fallback board
   S.push({ key: 'market', text: 'MARKETPLACE', col: '#ffcd77', bg: '#5a3219', big: true, skull: true }, { key: 'fishmarket', text: 'FISH MARKET', col: '#ffffff', bg: '#14557d', big: true }); // [v240]
@@ -543,8 +543,23 @@ export function buildPlazaSigns(signs) {
   const L = signList(), CW = 512, RH = 128, cv = document.createElement('canvas'), SK = PHONE_TEX ? 0.625 : 1; cv.width = CW * SK; cv.height = RH * L.length * SK; const g = cv.getContext('2d'), R = {}; g.setTransform(SK, 0, 0, SK, 0, 0); // [mobile-perf-2] phones: 8.4 -> 3.3 MB, same layout
   const skull = new Image(); skull.src = 'assets/skull_transparent.png';
   const paint = () => L.forEach((s, i) => { const y = i * RH; g.fillStyle = s.bg; g.fillRect(0, y, CW, RH); g.strokeStyle = s.col; g.lineWidth = 8; g.strokeRect(6, y + 6, CW - 12, RH - 12);
+    if (s.skull) {
+      const bevel = g.createLinearGradient(0,y,0,y+RH);
+      bevel.addColorStop(0,'rgba(255,222,146,0.32)');
+      bevel.addColorStop(.43,'rgba(40,20,8,0.04)');
+      bevel.addColorStop(1,'rgba(8,4,2,0.54)');
+      g.fillStyle=bevel; g.fillRect(11,y+11,CW-22,RH-22);
+      g.strokeStyle='#ba8c49'; g.lineWidth=2; g.strokeRect(14,y+14,CW-28,RH-28);
+      for(const x of [20,CW-20]) for(const dy of [20,RH-20]){
+        g.beginPath();g.arc(x,y+dy,3.7,0,2*Math.PI);g.fillStyle='#ffdb85';g.fill();
+      }
+    }
     const sk = s.skull && skull.complete && skull.naturalWidth, x0 = sk ? 60 : 0; if (sk) g.drawImage(skull, 18, y + 18, 92, 92);
     let px = s.big ? 96 : 84; g.font = `${px}px "Just Another Hand", cursive`; while (px > 30 && g.measureText(s.text).width > CW - 40 - x0 * 1.6) { px -= 4; g.font = `${px}px "Just Another Hand", cursive`; }
+    if(s.skull){
+      g.textAlign='center';g.textBaseline='middle';g.fillStyle='#160e09';
+      g.fillText(s.text,CW/2+x0*.8+2,y+RH/2+7);
+    }
     g.fillStyle = s.col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s.text, CW / 2 + x0 * 0.8, y + RH / 2 + 4); R[s.key] = [1 - (i + 1) / L.length, 1 - i / L.length]; });
   paint();
   const geos = []; for (const [key, w, hh, m] of signs) { const r = R[key]; if (!r) continue; const pg = new THREE.PlaneGeometry(w, hh), uv = pg.attributes.uv;

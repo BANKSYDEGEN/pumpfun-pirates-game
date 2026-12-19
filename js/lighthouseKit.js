@@ -62,9 +62,20 @@ export function buildLighthouse(o = {}) {
   { const [x, , z] = dir(A, R0 - 0.05, 0); P.add(box(0.35, 2.4, 1.5), C.stoneL, M(x, yb + 1.15, z, A)); P.add(box(0.3, 2.0, 1.05), C.woodD, M(x + Math.cos(A) * 0.08, yb + 1.0, z - Math.sin(A) * 0.08, A));
     P.add(box(1.0, 0.3, 1.8), C.stone, M(Math.cos(A) * (R0 + 1.4), y0 + 0.15, -Math.sin(A) * (R0 + 1.4), A), { flat: true }); }
   for (const [f, da] of (low ? [[0.42, 1.4], [0.75, 2.8]] : [[0.3, 1.2], [0.55, 2.6], [0.8, 4.0]])) { const y = f * Ht, a = A + da, [x, , z] = dir(a, rAt(y) - 0.02, 0);
+    if (!low) {
+      const frame = (w,h,d,dy) => P.add(box(w,h,d),C.gold,M(x+Math.cos(a)*.145,yb+y+dy,z-Math.sin(a)*.145,a));
+      frame(.08,1.15,.055,0); frame(.08,.06,.76,.08); frame(.14,.13,.88,.605);
+    }
     P.add(box(0.25, 1.1, 0.7), C.glassF, M(x, yb + y, z, a)); P.add(box(0.4, 0.14, 0.9), C.stoneL, M(x + Math.cos(a) * 0.08, yb + y - 0.62, z - Math.sin(a) * 0.08, a)); }
   // ---- gallery: corbels, deck, rail ----
   const yg = yb + Ht, Rg = R1 + 1.05;
+  if(!low) {
+    P.add(cyl(Rg+.03,Rg+.03,.095,seg,true),C.gold,M(0,yg+.055,0));
+    for(let j=0;j<12;j++){
+      const angle=j*Math.PI/6;
+      P.add(box(.14,.22,.14),C.gold,M(...dir(angle,Rg-.1,yg+1.23),angle));
+    }
+  }
   const NC = low ? 8 : 16; for (let i = 0; i < NC; i++) { const a = i / NC * 6.283; P.add(box(0.9, 0.7, 0.35), C.stoneL, M(Math.cos(a) * (R1 + 0.35), yg - 0.4, -Math.sin(a) * (R1 + 0.35), a, 1, 1, 1, 0, -0.35)); }
   P.add(cyl(Rg, Rg, 0.32, seg), C.iron, M(0, yg, 0));
   const NP = low ? 10 : 20; for (let i = 0; i < NP; i++) { const a = i / NP * 6.283; P.add(box(0.08, 1.05, 0.08), C.iron, M(Math.cos(a) * (Rg - 0.1), yg + 0.68, -Math.sin(a) * (Rg - 0.1))); }
@@ -111,7 +122,8 @@ function beamMat() { return (_beamMat = _beamMat || new THREE.ShaderMaterial({
   fragmentShader: `uniform vec3 uCol; uniform float uOp; varying float vT; varying vec3 vN; varying vec3 vV;
     void main() { float edge = abs(dot(normalize(vN), normalize(vV)));   // 1 through the middle of the cone, 0 at its silhouette: soft edges
       float a = uOp * pow(edge, 1.8) * pow(1.0 - clamp(vT, 0.0, 1.0), 2.4) * smoothstep(0.0, 0.06, vT);
-      gl_FragColor = vec4(uCol * a, a); }`,
+      float core = pow(edge,8.0)*(1.0-vT);
+      gl_FragColor = vec4(mix(uCol,vec3(1.,.96,.85),core*.46),a*(.34+.47*core)); }`,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false })); }
 function haloMat() { if (_haloMat) return _haloMat;
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), r = x.createRadialGradient(32, 32, 0, 32, 32, 32);

@@ -1,3 +1,4 @@
+import { seaLife } from "./seaLife.js";
 import { formatGoldAmount, setGoldText, heldGold } from './goldFormat.js';
 import { renderPixelRatio, sceneSamples } from './graphicsBudget.js';
 import { createGameplayHint } from './hudDeclutter.js';
@@ -36,7 +37,7 @@ import { isValidSolanaAddress, shortWallet, getSavedWallet, saveWallet, getSaved
 import { WALLET_VERIFY_ENABLED, WALLET_SAVE_ENABLED, ON_PORTAL, PVP_ENABLED } from './config.js'; // [wallet verify] off = walletVerify.js is never loaded
 import { requestJoin, cancelJoin } from './joinQueue.js'; // [join-queue] title-screen world cap (same SEAS ARE CROWDED card)
 import { QUALITY, WORLD_AFK_S } from './config.js';
-import { wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.js'; // [phone-mode] t2514u: AUTO stays sharp; cheaper FX + adaptive res
+import { compactIOS, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.js'; // [phone-mode] t2514u: AUTO stays sharp; cheaper FX + adaptive res
 import { createWorldAfk, inMenuOrShop, showWorldAfkNote, clearWorldAfkNote, AFK_NOTE } from './worldAfk.js'; // [scale-afk] t2512u
 import { ownerAllSkins, shopCache } from './pvpSave.js';
 import './tokenChip.js'; // title screen $SUNK CA chip + socials
@@ -103,8 +104,11 @@ const ULTRA = gfxPick === 'ultra' && !isMobile;
 const quality = ULTRA ? 'high' : (gfxPick === 'low' || gfxPick === 'high') ? gfxPick : autoQ;
 const PHONE_MODE = phoneModeAuto && !gfxPick && !qp; // AUTO only; a saved or ?quality= override wins
 document.documentElement.classList.toggle('pfp-phone-mode', !!PHONE_MODE);
+const compact = PHONE_MODE && compactIOS(navigator.userAgent);
+gfxFlags.compact = compact;
+gfxFlags.ultra = ULTRA;
 gfxFlags.phoneMode = !!PHONE_MODE;
-gfxFlags.nativeTex = !!PHONE_MODE || quality !== 'low'; // [sharp] native kit / lib textures on phone AUTO
+gfxFlags.nativeTex = (PHONE_MODE && !compact) || quality !== 'low'; // [sharp] native kit / lib textures on phone AUTO
 gfxFlags.lodBias = PHONE_MODE ? 1.2 : 1; // [sharp] far areas load a bit later / drop sooner on phone AUTO
 const FXQ = ULTRA ? 'ultra' : (PHONE_MODE ? 'low' : quality); // cheaper water / wakes on phone AUTO; textures stay native
 setCrewQuality(quality, isMobile); setAudioQuality({ phone: isMobile, lite: gfxPick === 'low' }); // [v101] crew voice caps (phone 3, LOW 2) // [Raul] crew budget: high / phone (medium) / low = off
@@ -132,12 +136,12 @@ const canvas = $('game');
 // [perf2] BANKSY "hd sharp and fast": MSAA on every tier except an explicit LOW pick (phones were aliased at 1.0x); phones start at
 // 1.5x on 2x+ screens (was 1.25, often stepped to 1.0 = blurry on a 3x phone), desktop 2x cap. Adaptive steps down only on slow FPS.
 const DPR = window.devicePixelRatio || 1, LOW_PICK = gfxPick === 'low';
-const PR_WANTED = PHONE_MODE ? phonePixelCap(DPR) : Math.min(CONSOLE ? 1.25 : isMobile ? 1.5 : 2, ULTRA ? Math.min(2, Math.max(DPR, 1.5)) : quality === 'low' ? Math.min(DPR, LOW_PICK ? 1.25 : DPR >= 2 ? 1.5 : 1.25) : Math.min(DPR, 2)); // [sharp] AUTO on iPhone / low-mem: up to 2×, native textures; MSAA off at high DPR
+const PR_WANTED = compact ? phonePixelCap(DPR, 1.25) : PHONE_MODE ? phonePixelCap(DPR) : Math.min(CONSOLE ? 1.25 : isMobile ? 1.5 : 2, ULTRA ? Math.min(2, Math.max(DPR, 1.5)) : quality === 'low' ? Math.min(DPR, LOW_PICK ? 1.25 : DPR >= 2 ? 1.5 : 1.25) : Math.min(DPR, 2)); // [sharp] AUTO on iPhone / low-mem: up to 2×, native textures; MSAA off at high DPR
 // Bound framebuffer memory before the island's first shader/geometry upload, not 12 seconds later.
 const PR0 = renderPixelRatio(innerWidth, innerHeight, PR_WANTED, ULTRA);
 const HI_DPR = PR0 >= 1.5; // [sharp] at high-DPI, drop MSAA (FXAA optional via ?fxaa=1; default is none, which stays sharper)
 // HIGH renders into its own multisampled scene target: a second MSAA canvas is unused.
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !(quality === 'high' && !isMobile) && !LOW_PICK && !HI_DPR, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !compact && !(quality === 'high' && !isMobile) && !LOW_PICK && !HI_DPR, powerPreference: 'high-performance' });
 renderer.setPixelRatio(PR0); // [ultra] supersamples 1x screens
 // [perf2] three.js reads every shader's info log after compiling (forces a synchronous wait per program: ~4.8 s of a 15 s desktop
 // harbor entry). Off in production; ?shaderdebug=1 turns the checks back on.
@@ -241,10 +245,14 @@ if (HIGH) {
 const ocean = createOcean(FXQ); ocean.mesh.renderOrder = 2; scene.add(ocean.mesh); // after ships' water masks (see ships.js)
 const wakes = createWakes(FXQ, ocean.uniforms.uWaves); scene.add(wakes.mesh); // [aaa water] after the ocean
 const sky = createSky(); scene.add(sky.mesh);
-const rain = createRain(PHONE_MODE ? 2400 : quality === 'low' ? 1800 : ULTRA ? 9000 : 5000); scene.add(rain.mesh);
+const rain = createRain(compact ? 900 : PHONE_MODE ? 2400 : quality === 'low' ? 1800 : ULTRA ? 9000 : 5000); scene.add(rain.mesh);
 const fx = new FX(scene, FXQ);
 const bolt = createBolt(); scene.add(bolt.mesh);
 const islands = createIslands(quality); scene.add(islands.group);
+const updateWildlife = seaLife(scene, islands, waveHeight, FXQ, (x,z,size,distance) => {
+  ocean.addSplash(x,z,Math.min(5,size*0.7),game.t);
+  sfx.splash(Math.min(0.34,size*0.055)*(1-distance/85));
+});
 // [Raul] PUMPFUN PIRATES island in the PvP queue harbor (preview): loaded on first harbor visit, shown + solid only while you
 // sail the harbor (never solo / Waves / the arena). The harbor zone also clears the old rocks (and the old lighthouse stack)
 // inside r 470 for open water and frames the edge with a few curated islets. ?harborIsland=0 = the original harbor.
@@ -1506,7 +1514,7 @@ function camScale(ud) { return Math.max(1, Math.pow(ud.shipScale || 1, 0.8), 0.8
 // [mobile] adaptive resolution: on phones / low quality, if a busy scene averages under ~40 fps for 2 s of
 // play, step the render pixel ratio down (1.25 -> 1.12 -> 1.0). Down only, so it never oscillates.
 const _adapt = adaptPlan(PR0, { minFps: 50 }); // [sharp] every device adapts; dips only below ~50 fps, then climbs back after a few smooth seconds. Floor 1.25 (no 1× / 0.85 blur).
-const ADAPT = { on: true, steps: _adapt.steps, min: 50, upFps: _adapt.upFps, upWindows: _adapt.upWindows, upWaitMs: _adapt.upWaitMs, t0: 0, n: 0, slow: 0, fast: 0, warm: 0, downAt: 0 };
+const ADAPT = { on: true, steps: compact ? [PR0, 1, 0.875].filter((v,i,a) => v <= PR0 && a.indexOf(v) === i) : _adapt.steps, min: compact ? 29 : 50, upFps: _adapt.upFps, upWindows: _adapt.upWindows, upWaitMs: _adapt.upWaitMs, t0: 0, n: 0, slow: 0, fast: 0, warm: 0, downAt: 0 };
 // [mobile-perf-2] phones: island pieces lost in the fog are not drawn. FogExp2 is >99.5 % fog colour past 2.3 / density (~550 m), so a
 // static island mesh whose whole bounding sphere sits beyond that is invisible anyway: skip it (draw calls + triangles), no visual change.
 // Only the static island art (terrain chunks, trees / palms / rocks / nature, docks, shops, hill street, coast kit), never a LOD's own
@@ -1741,6 +1749,7 @@ function frame() {
   sky.mesh.position.copy(camera.position);
   harborIslandTick(t);
   islands.update(t, camera.position, game.storm || 0);
+  updateWildlife(t, oc, game.state === "playing");
   if (HIGH) { sun.target.position.set(oc.x, 0, oc.z); sun.position.copy(sun.target.position).add(SUN_OFF); } // [Emerly] oc = ship, or the walker on foot
   rain.uniforms.uCam.value.copy(camera.position);
 

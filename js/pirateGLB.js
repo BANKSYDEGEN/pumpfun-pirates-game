@@ -167,10 +167,43 @@ function v7Material(src, p, low, tint) {
           else if (r7 < 1.5) diffuseColor.rgb *= 0.75; }   // lip shadow
       }
     `);
+    if (!low) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+      float contour = pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.0);
+      outgoingLight += contour * (1.0-lidK7) * diffuseColor.rgb * vec3(0.16,0.145,0.12);
+      #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'v7-tint-v5face'; return m;
+  m.customProgramCacheKey = () => 'v7-tint-v5face' + (low ? '' : '-contour'); return m;
 }
 let _grad = null;
+// Finish the fitted item after dye, glow, rig and cape hooks have been installed.
+// Bind-space fibres follow the animated cloth. Filter below pixel size to avoid shimmer.
+export function finishGear(mat, slot = '') {
+  if (!mat?.isMeshToonMaterial) return mat;
+  const metal = /hook|gold|ring|chain|crown|jewel|necklace|ear|buckle|metal|steel|silver/i.test(slot);
+  const leather = /boot|belt|patch|leather|tricorn|shoe/i.test(slot);
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  const finish = metal ? 'metal' : leather ? 'leather' : 'cloth';
+  mat.onBeforeCompile = function (s,r) {
+    prev.call(this,s,r);
+    if (finish === 'cloth') {
+      s.vertexShader = 'varying vec3 vWeave;\n' + s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n vWeave = position;');
+      s.fragmentShader = 'varying vec3 vWeave;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
+        vec2 thread = (vWeave.xy+vWeave.z*vec2(.7,-.4))*370.0;
+        float filterK = 1.0-smoothstep(.55,2.7,max(fwidth(thread.x),fwidth(thread.y)));
+        outgoingLight *= 1.0+.052*sin(thread.x)*sin(thread.y)*filterK;
+        #include <opaque_fragment>`);
+    }
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+      float finishEdge = 1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0);
+      float shine = clamp(dot(normal,normalize(vec3(-.48,.68,.57)+normalize(vViewPosition))),0.0,1.0);
+      outgoingLight += diffuseColor.rgb * finishEdge*finishEdge * ${metal?'0.27':leather?'0.13':'0.09'};
+      ${metal ? 'outgoingLight += vec3(.46,.42,.32)*pow(shine,48.0);' : leather ? 'outgoingLight += vec3(.078,.065,.049)*pow(shine,16.0);' : ''}
+      #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => key+'|gear-'+finish;
+  return mat;
+}
 export function gradient() {
   if (_grad) return _grad;
   _grad = new THREE.DataTexture(new Uint8Array([90, 90, 90, 255, 170, 170, 170, 255, 235, 235, 235, 255, 255, 255, 255, 255]), 4, 1);

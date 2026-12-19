@@ -91,7 +91,7 @@ export function detailize(tex, kind, { flipX = false } = {}) {
   }
   g.globalCompositeOperation = 'source-over';
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = tex.colorSpace; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.repeat.copy(tex.repeat); t.offset.copy(tex.offset); t.anisotropy = tex.anisotropy || 4;
+  t.colorSpace = tex.colorSpace; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.repeat.copy(tex.repeat); t.offset.copy(tex.offset); t.anisotropy = Math.max(tex.anisotropy || 1, KIT.lo ? 2 : 8);
   per.set(key, t); return t;
 }
 // the matching baked normal map, wrapped / mirrored like the colour map it goes with
@@ -108,7 +108,7 @@ export function normalFor(kind, like = null) {
 export function dressMaterial(m, kind, { strength = 0.55 } = {}) {
   if (!KIT.ready || !m) return m;
   if (m.map) m.map = detailize(m.map, kind);
-  const n = normalFor(kind, m.map); if (n) { m.normalMap = n; m.normalScale = new THREE.Vector2(strength, strength); }
+  const n = normalFor(kind, m.map); if (n) { m.normalMap = n; m.normalScale = new THREE.Vector2().setScalar(strength*(KIT.lo ? 1 : kind === "sail" ? 1.10 : 1.24)); }
   m.needsUpdate = true; return m;
 }
 // a vertex-coloured twin of a toon material for kit meshes (their AO lives in COLOR_0); same map + tint, so skins,

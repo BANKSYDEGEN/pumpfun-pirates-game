@@ -30,6 +30,12 @@ export function M(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, s = 1) {
 export class Kit {
   constructor({ outlineK = 0.09 } = {}) { this.b = new Map(); this.out = []; this.stack = [new THREE.Matrix4()]; this.outlineK = outlineK; this.tag = null; this.pn = 0; this.pieces = []; } // [build-mode] tag = the selectable item the next add()s belong to (null: each add is its own piece)
   // run fn with every add() placed inside parent matrix m
+  // Decorative layers must not renumber saved Build Mode selections.
+  detail(key, fn) {
+    const { tag, pn } = this;
+    this.tag = tag || key;
+    try { fn(); } finally { this.tag = tag; this.pn = pn; }
+  }
   at(m, fn) { this.stack.push(this.stack[this.stack.length - 1].clone().multiply(m)); fn(); this.stack.pop(); }
   // geo: any BufferGeometry (consumed). color: hex | (localPos, i) => hex. opts: bucket, m (Matrix4), outline, sway (fn localPos -> 0..1)
   add(geo, color, { bucket = 'toon', m = null, outline = true, sway = null, mat = null } = {}) {

@@ -23,13 +23,15 @@ const MMICONS_LEGACY = typeof location !== 'undefined' && /[?&]mmicons=0(?:&|$)/
 const POI = { shop: ['$', '#ffc93c', '#161616', 'SHOP'], squadhall: ['S', '#9b5cff', '#fff', 'SQUAD HALL'], waves: ['W', '#3fc6c9', '#161616', 'STORM HUNT BOARD'], arena: ['A', '#fa0d0d', '#fff', 'ARENA BOARD'],
   spyglass: ['◎', '#e8e2d4', '#161616', 'SPYGLASS'], tavern: ['⚑', '#8a5a2b', '#fff', 'TAVERN'], bounties: ['!', '#e8e2d4', '#161616', 'BOUNTIES'],
   shop_clothes: ['👕', '#d8322f', '#fff', 'CLOTHES SHOP'], shop_ships: ['⛵', '#2a6df4', '#fff', 'SHIP SKINS'], token_AHOY: ['$', '#22c55e', '#161616', 'TOKENS'],
-  cave: ['☠', '#e8e2d4', '#161616', 'SKULL CAVE'],
+  cave: ['', '#161616', '#ffffff', 'SKULL CAVE'],
   fort_flag: ['⚑', '#ffcd00', '#161616', 'DAILY FLAG'], fort_spyglass: ['◎', '#e8e2d4', '#161616', 'CASTLE SPYGLASS'], // [minimap-icons] castle flag + fort spyglass
   route_board: ['!', '#e8e2d4', '#161616', 'NOTICE BOARD'], // [hide-notice] only in interact when &noticeboard=1
   pot: ['🦀', '#e07a2a', '#161616', 'CRAB POT'], crate: ['📦', '#c9a66b', '#161616', 'SMUGGLER CRATES'] }; // [crab-crates-beach] + [smuggler-start-cannonhill] money-maker spots
 const POI_HIDE = new Set(['wish_fountain', 'cottage_well']); // wishing fountain + cottage well stay off the map (hidden feature)
 const LH_S = (t) => ['✦', '#ffe08a', '#7a3b00', t]; // lighthouses: map + radar
 const FPOI = { skullpeak: 'SKULL PEAK', falls: 'WATERFALL', gallows: 'GALLOWS RIDGE', bridge: "HANGMAN'S BRIDGE", lighthouse: 'LIGHTHOUSE', sandbar_lh: 'SANDBAR LIGHT', gate: 'TOWN GATE', cove: "SMUGGLERS' COVE" };
+const skullPin = typeof Image === 'undefined' ? null : new Image();
+if (skullPin) skullPin.src = 'assets/skull_transparent.png';
 const GEO_POI = new Set(['skullpeak','falls','gallows','bridge','gate','cove','fort_flag','fort_spyglass']); // [map-streets] typography only — never icon these
 
 const MAPZOOM_ON = typeof location === 'undefined' || !/[?&]mapzoom=0(?:&|$)/.test(location.search); // [map-zoom] BANKSY 2:43 PM; &mapzoom=0 = old tap-anywhere-to-close, no zoom/pan
@@ -547,7 +549,8 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       }
       // non-geo leftover POIs (boards etc.): small badge, text only when zoomed
       c.fillStyle = p.s[1]; c.strokeStyle = '#161616'; c.lineWidth = 1.5 * dpr; c.beginPath(); c.arc(a, b, sz * 0.85, 0, 7); c.fill(); c.stroke();
-      c.font = `bold ${Math.round(sz)}px system-ui, sans-serif`; c.textAlign = 'center'; c.fillStyle = p.s[2]; c.fillText(p.s[0], a, b + 0.5);
+      c.font = `bold ${Math.round(sz)}px system-ui, sans-serif`; c.textAlign = 'center'; c.fillStyle = p.s[2]; if (p.id === 'cave' && skullPin?.naturalWidth) c.drawImage(skullPin,a-sz*.59,b-sz*.59,sz*1.18,sz*1.18);
+      else c.fillText(p.s[0], a, b + 0.5);
       pushBox([a - sz, b - sz, a + sz, b + sz]);
       if (showShopText) inkLabel(p.s[3], a + sz + 3, b, 11 * dpr, '#fff', 'left');
     }
