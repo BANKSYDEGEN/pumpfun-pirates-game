@@ -364,24 +364,112 @@ export function buildBirds(low, uTime) {
       }`, fragmentShader: LIT_FRAG });
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.name = 'island_birds'; return m;
 }
-// crabs scuttling sideways on the beach (High only)
-export function buildCrabs(spots, uTime) {
-  const parts = [[new THREE.SphereGeometry(0.42, 8, 5).scale(1.25, 0.5, 1), 0xff5a2a, 0], [new THREE.SphereGeometry(0.17, 6, 4).translate(0.55, 0.05, 0.38), 0xff6b38, 0], [new THREE.SphereGeometry(0.17, 6, 4).translate(-0.55, 0.05, 0.38), 0xff6b38, 0],
-    [new THREE.SphereGeometry(0.06, 4, 3).translate(0.13, 0.26, 0.3), 0x111111, 0], [new THREE.SphereGeometry(0.06, 4, 3).translate(-0.13, 0.26, 0.3), 0x111111, 0]];
-  for (const side of [-1,1]) {
-    for (const p of [-1,1]) parts.push([new THREE.ConeGeometry(.073,.25,6).rotateX(Math.PI/2).rotateY(p*.28).translate(side*.55+p*.075,.08,.55),0xffb05b,5]);
-    parts.push([new THREE.SphereGeometry(.024,5,3).translate(side*.13,.28,.351),0xffffff,0]);
+// One shared indexed crab silhouette. Curved articulated legs and pincers
+// have overlapping root joints and painted shell shading, not a box per leg.
+let crabModel;
+export function crabSilhouette() {
+  if (crabModel) return crabModel;
+  const pos=[], col=[], index=[], joints=[], flex=[];
+  const pigment=new THREE.Color(), blend=new THREE.Color();
+  const add=(x,y,z,a,k,w)=>{
+    pos.push(x,y,z);col.push(a.r,a.g,a.b);joints.push(k);flex.push(w);
+    return joints.length-1;
+  };
+  const bridge=(start,rings,n)=>{
+    for(let r=0;r<rings-1;r++)for(let j=0;j<n;j++){
+      const a=start+r*n+j,b=start+r*n+(j+1)%n,c=a+n,d=b+n;
+      index.push(a,b,c,b,d,c);
+    }
+  };
+  const shell=[
+    [-.108,.028,.020,0x4e3329],[-.083,.39,.302,0x714b3b],
+    [.027,.49,.353,0x693d2d],[.127,.404,.294,0x80543e],
+    [.177,.309,.222,0x8f6347],
+    [.199,.033,.025,0x95694c]
+  ];
+  const shellSides=12;
+  for(let r=0;r<shell.length;r++)for(let i=0;i<shellSides;i++){
+    const [y,w,d,color]=shell[r],t=i*Math.PI*2/shellSides,cs=Math.cos(t),sn=Math.sin(t);
+    const z=-d*sn-.035, cheek=1+.075*Math.cos(3*t)-.036*Math.cos(7*t), shoulder=.94+.10*sn;
+    pigment.setHex(color).multiplyScalar(.82+.25*hash(i,r,44)+.12*Math.cos(t*3+r*.9));
+    add(w*cs*cheek*shoulder,y+.008*Math.sin(t*4)*Math.abs(cs),z,pigment,0,0);
   }
-  for (let k = 0; k < 4; k++) for (const sx of [-1, 1]) parts.push([new THREE.BoxGeometry(0.42, 0.06, 0.06).translate(sx * 0.62, -0.1, -0.26 + k * 0.16).rotateZ(sx * -0.4), 0xd9441f, 1 + k]);
-  const base = merged(parts), n = spots.length;
-  const g = instGeo(base, n, [['aP', 3, (i) => [spots[i].x, spots[i].y, spots[i].z]], ['aA', 1, (i) => spots[i].a], ['aPh', 1, (i) => hash(i, 7, 13) * 6.28]]);
+  bridge(0,shell.length,shellSides);
+  // Cap both poles so the top cannot leak pale sky through its tiny last ring.
+  const top=add(0,.200,-.035,pigment.setHex(0x896147),0,0),bottom=add(0,-.109,-.035,pigment.setHex(0x4e3329),0,0);
+  for(let i=0;i<shellSides;i++){
+    const j=(i+1)%shellSides,b=(shell.length-1)*shellSides;
+    index.push(b+i,b+j,top,j,i,bottom);
+  }
+  // Smooth continuous tapered polygon tube. Its first ring is buried inside
+  // the shell or palm. Ring shapes make narrow leg joints and flattened claws.
+  const p=new THREE.Vector3(),v=new THREE.Vector3(),u=new THREE.Vector3(),w=new THREE.Vector3(),up=new THREE.Vector3(0,1,0),zAxis=new THREE.Vector3(0,0,1);
+  const tube=(knots,n,hexA,hexB,joint,flat=1)=>{
+    const start=joints.length;
+    for(let r=0;r<knots.length;r++){
+      const [x,y,z,radius,f]=knots[r],a=knots[Math.max(0,r-1)],b=knots[Math.min(r+1,knots.length-1)];
+      v.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]).normalize();
+      u.crossVectors(v,Math.abs(v.y)>.82?zAxis:up).normalize();w.crossVectors(v,u);
+      for(let i=0;i<n;i++){
+        const t=i*Math.PI*2/n;
+        p.set(x,y,z).addScaledVector(u,Math.cos(t)*radius).addScaledVector(w,Math.sin(t)*radius*flat);
+        pigment.setHex(hexA).lerp(blend.setHex(hexB),r/(knots.length-1)).multiplyScalar(.88+.20*hash(i,r,joint+4));
+        add(p.x,p.y,p.z,pigment,joint,f);
+      }
+    }
+    bridge(start,knots.length,n);
+  };
+  for(const s of [-1,1]){
+    for(let k=0;k<4;k++){
+      const z=-.29+k*.15, side=.75+k*.025-Math.abs(k-1.7)*.025;
+      const tip=.78+k*.022-Math.abs(k-1.7)*.019, fan=(k-1.6)*.10;
+      tube([[s*.334,-.047,z,.056,0],[s*.49,.023,z+fan*.34,.047,.09],
+        [s*(side-.027),-.013,z+fan,.031,.52],
+        [s*(tip+.022),-.117,z+fan+.044,.004,1]],
+        4,k%2?0x79503a:0x6c4534,0x4d352a,1+k,.86);
+    }
+    const f=s>0?1:.95;
+    const arm=(arr)=>arr.map(([x,y,z,r,w])=>[x*s*f,y,z,r,w]);
+    // Merge arm, wrist and palm into one smooth chain. Silhouette cues
+    // come from the broad palm and the two separate swept claw profiles.
+    tube(arm([[.319,.007,.152,.062,0],[.442,.058,.266,.071,.23],
+      [.469,.084,.390,.052,.59],[.535,.087,.474,.111,.91],
+      [.540,.091,.550,.082,1]]),5,0x744736,0x884633,5,.74);
+    tube(arm([[.591,.075,.514,.056,1],[.625,.075,.568,.049,1],[.603,.074,.625,.033,1],
+      [.563,.073,.668,.006,1]]),4,0x945342,0x4e3127,5,.72);
+    tube(arm([[.489,.079,.503,.049,1],[.468,.078,.555,.044,1],[.478,.076,.599,.028,1],
+      [.517,.076,.635,.003,1]]),4,0x7e4a3a,0x4d2d24,5,.70);
+    tube([[s*.157,.074,.217,.026,0],[s*.182,.153,.258,.020,0],
+      [s*.194,.185,.280,.024,0]],4,0x6e4835,0x472f26,0);
+    tube([[s*.194,.169,.266,.022,0],[s*.197,.188,.288,.027,0],
+      [s*.200,.205,.304,.007,0]],5,0x252421,0x151310,0,.93);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setIndex(index);
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  g.setAttribute('aK',new THREE.Float32BufferAttribute(joints,1));
+  g.setAttribute('aFlex',new THREE.Float32BufferAttribute(flex,1));
+  g.computeVertexNormals();
+  return (crabModel=g);
+}
+// Beach dressing only. The same polished mesh works on either graphics tier;
+// callers retain their existing population/LOD gates and locations.
+export function buildCrabs(spots, uTime) {
+  const base=crabSilhouette(),n=spots.length;
+  const g=instGeo(base,n,[['aP',3,(i)=>[spots[i].x,spots[i].y,spots[i].z]],['aA',1,(i)=>spots[i].a],
+    ['aPh',1,(i)=>hash(i,7,13)*6.28],['aTint',3,(i)=>{
+      const t=hash(i,48,73), d=hash(i,49,73);
+      return [.83+.19*t+.11*d,.83+.24*t,.85+.19*t-.04*d];
+    }]]);
+  g.setIndex(base.index);
   const mat = new THREE.ShaderMaterial({ fog: true, uniforms: { ...FOG_U(), uTime },
-    vertexShader: `uniform float uTime; attribute vec3 aP; attribute float aA, aPh, aK; attribute vec3 color; varying vec3 vC; varying vec3 vN;
+    vertexShader: `uniform float uTime; attribute vec3 aP, aTint; attribute float aA, aPh, aK, aFlex; attribute vec3 color; varying vec3 vC; varying vec3 vN;
       #include <common>
       #include <fog_pars_vertex>
-      void main(){ vC = color; vec3 p = position; float t = uTime * 0.6 + aPh; float go = sin(t) * 0.5 + 0.5; go = smoothstep(0.15, 0.85, go);
+      void main(){ vC = color * aTint; vec3 p = position; float t = uTime * 0.6 + aPh; float go = sin(t) * 0.5 + 0.5; go = smoothstep(0.15, 0.85, go);
         float s = (go - 0.5) * 4.0 + sin(t * 0.37) * 1.5; float moving = abs(cos(t)) > 0.3 ? 1.0 : 0.0;
-        if (p.z>0.32 && abs(p.x)>.34) p.y += .07*sin(t*2.7+sign(p.x)); else if (aK > 0.5) p.y += abs(sin(uTime * 22.0 + aK * 2.1)) * 0.07 * moving;
+        if (aK > 4.5) p.y += .07*sin(t*2.7+sign(p.x))*aFlex; else if (aK > 0.5) p.y += abs(sin(uTime * 22.0 + aK * 2.1)) * 0.07 * moving*aFlex;
         vec3 f = vec3(sin(aA), 0.0, cos(aA)), rt = vec3(f.z, 0.0, -f.x);
         vec3 wp = aP + rt * s + rt * p.x + vec3(0.0, p.y + 0.12, 0.0) + f * p.z; vN = rt * normal.x + vec3(0.0, normal.y, 0.0) + f * normal.z;
         vec4 mvPosition = modelViewMatrix * vec4(wp, 1.0); gl_Position = projectionMatrix * mvPosition;
