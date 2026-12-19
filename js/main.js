@@ -271,6 +271,7 @@ const fx = new FX(scene, FXQ);
 const bolt = createBolt(); scene.add(bolt.mesh);
 const islands = createIslands(quality); scene.add(islands.group);
 const dolphinView = new THREE.Vector3();
+const wildlifeView={submerged:false,camera:camera.position,shoreFish:null,shoreCount:0,shoreGround:null};
 const updateWildlife = seaLife(scene, islands, waveHeight, FXQ, (x,z,size,distance) => {
   ocean.addSplash(x,z,Math.min(5,size*0.7),game.t);
   sfx.splash(Math.min(0.34,size*0.055)*(1-distance/85));
@@ -1858,7 +1859,12 @@ function frame() {
   }
   ocean.clearDolphin();
   dolphinView.set(0,0,-1).applyQuaternion(camera.quaternion);
-  updateWildlife(t, oc, game.state === "playing");
+  const underView=dock?.getUnderwaterView?.();
+  wildlifeView.submerged=underView?.kind==='sea'&&underView.depth>.085;
+  wildlifeView.shoreFish=ocean.uniforms.uFish?.value||null;
+  wildlifeView.shoreCount=ocean.uniforms.uFishCount?.value||0; // before real-pod optical submissions
+  wildlifeView.shoreGround=dock?.world?.ground||null;
+  updateWildlife(t, oc, game.state === "playing", wildlifeView);
   if (HIGH) { sun.target.position.set(oc.x, 0, oc.z); sun.position.copy(sun.target.position).add(SUN_OFF); } // [Emerly] oc = ship, or the walker on foot
   rain.uniforms.uCam.value.copy(camera.position);
   const separateRoom=!!dock?.indoorWeatherBlocked;
@@ -1888,7 +1894,7 @@ function frame() {
   if (isMobile || quality === 'low') fogCull(); // [mobile-perf-2]
   // Harbor is fully hidden behind the opaque cover until its mooring tick.
   if (!glLost && dockCover?.style.display !== 'flex') {
-    underwaterLook.draw(dock?.getUnderwaterView?.(), camera, dt, drawGameFrame);
+    underwaterLook.draw(underView, camera, dt, drawGameFrame);
     underwaterLook.warm(dock?.getUnderwaterWarmup?.(), camera);
     graphicsLastFrame = performance.now(); graphicsFrameSeen = true;
     const state = dock?.inHull ? 'hull' : dock?.onFoot ? 'ashore' : 'ship';

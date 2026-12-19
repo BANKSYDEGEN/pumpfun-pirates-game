@@ -130,7 +130,7 @@ export function dolphinOrbitDeep(land, x, z, radius, length) {
 }
 
 export function seaLife(scene, islands, wave, tier, splash, swimmer = null, dolphinOptics = null) {
-  const low=tier==='low', ultra=tier==='ultra', clock={value:0};
+  const low=tier==='low', ultra=tier==='ultra', clock={value:0}, immersed={value:0};
   const dummy=new T.Object3D();
   const groups=[], water={slope:0,grid:0};
   let nextSound=0;
@@ -151,20 +151,28 @@ export function seaLife(scene, islands, wave, tier, splash, swimmer = null, dolp
     }
     mat.onBeforeCompile=s=>{
       s.uniforms.swimTime=clock;
+      s.uniforms.marineImmersed=immersed;
+      // Retain normal fog in every above-water pass; in the sea the moving
+      // silhouettes fall off into the same hue without vanishing at arm's length.
+      s.fragmentShader='uniform float marineImmersed;\n'+s.fragmentShader.replace('#include <fog_fragment>',
+        T.ShaderChunk.fog_fragment.replace(/\bfogDensity\b/g,'(fogDensity * (1.0 - .31 * marineImmersed))'));
       s.vertexShader='uniform float swimTime;\n'+s.vertexShader.replace('#include <begin_vertex>',
         `#include <begin_vertex>
         float tail = smoothstep(0.0,0.54,-position.z);
         transformed.${axis} += tail*0.115*sin(swimTime*${(speed/length*4+1).toFixed(2)}+position.z*6.0+float(gl_InstanceID)*2.4);`);
     };
-    mat.customProgramCacheKey=()=> 'swim_'+kind;
+    mat.customProgramCacheKey=()=> 'swim_immersible_'+kind;
     const mesh=new T.InstancedMesh(g,mat,count);
     mesh.name='sea_'+kind; mesh.frustumCulled=false; mesh.visible=false;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);
     groups.push({mesh,kind,count,length,radius,speed,period,phase:groups.length*1.71,
       footprint,bodyTop,wasUp:false,clear:false,check:-1});
   }
-  return function update(t,focus,active){
+  return function update(t,focus,active,view=null){
     seaWildlifeEnvelope(tier,water);
+    const eye=active&&view?.submerged ? view.camera : null;
+    immersed.value=eye?1:0;
+    clock.value=t;
     for(const pod of groups){
       const {mesh,kind,count,length,radius,speed,period,phase,footprint,bodyTop}=pod;
       if(!active){mesh.visible=false;pod.check=-1;pod.wasUp=false;continue;}
@@ -190,15 +198,28 @@ export function seaLife(scene, islands, wave, tier, splash, swimmer = null, dolp
         if(changed || zoneChanged || !pod.clear)pod.wasUp=false;
       }
       mesh.visible=false;
-      if(!pod.clear){mesh.count=0;continue;}
-      clock.value=t;
       let used=0;
-      for(let i=0;i<count;i++){
+      // The Ultra shore shelf school already animated as opacity from above.
+      // Reserve slots in the same fish mesh for those exact poses below, not
+      // a second pod or another draw. Protect nose/tail against abrupt terrain.
+      if(eye&&kind==='fish'&&view.shoreGround){
+        const n=Math.min(count,view.shoreCount??0);
+        for(let i=0;i<n;i++){
+          const f=view.shoreFish?.[i];if(!f)break;
+          const dx=Math.sin(f.w)*.37,dz=Math.cos(f.w)*.37;
+          const bed=Math.max(view.shoreGround(f.x,f.z),view.shoreGround(f.x+dx,f.z+dz),view.shoreGround(f.x-dx,f.z-dz));
+          if(!Number.isFinite(bed)||f.y-bed<.19||(f.x-eye.x)**2+(f.y-eye.y)**2+(f.z-eye.z)**2<.25**2)continue;
+          dummy.position.set(f.x,f.y,f.z);dummy.rotation.set(0,f.w,0);dummy.scale.setScalar(.83);dummy.updateMatrix();
+          mesh.setMatrixAt(used++,dummy.matrix);
+        }
+      }
+      if(!pod.clear&&!used){mesh.count=0;continue;}
+      for(let i=0;pod.clear&&i<count&&used<count;i++){
         const a=phase+t*speed/radius+i*(kind==='fish'?.074:.21);
         const r=radius+Math.sin(7*i+phase)*(kind==='fish'?2:4);
         const x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r;
         const dist=Math.hypot(focus.x-x,focus.z-z);
-        if(dist<length*.6+3)continue;
+        if(!eye&&dist<length*.6+3)continue;
         const u=(t/period+phase+i*.082)*2*Math.PI;
         const roll=.045*Math.sin(a), swimPitch=.105*Math.sin(u);
         const scale=length*(1-.065*(i%3));
@@ -220,6 +241,9 @@ export function seaLife(scene, islands, wave, tier, splash, swimmer = null, dolp
           pod.wasUp=surfaced;
         }
         const y=wave(x,z,t)+lift;
+        // A deck camera can hide close crossings; a swimming eye should not.
+        // Only the tiny physical volume around the submerged camera is culled.
+        if(eye&&(x-eye.x)**2+(y-eye.y)**2+(z-eye.z)**2<(.25+scale*.17)**2)continue;
         if(swimmer && kind==='fish' && i<6 && dist<48)swimmer(x,y,z,-a);
         // Only the same rendered, fully swimming member may appear through water.
         if(dolphinOptics && dolphin && !(i===0 && pod.breach) && lift<-.35 && lift>-4.7 && dist<52)
