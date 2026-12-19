@@ -1,4 +1,5 @@
 // Verified roofed Harbor interiors only. Existing room footprints are not collision edits.
+import { PLAZA_WEATHER_HALLS } from '../island/plazaTown.js';
 import { t2w } from '../island/coast.js';
 import { CASINO_ON,CASINO_HALL,CASINO_WING,CASINO_Y } from '../island/casinoData.js';
 import { MAIN_ST_SHOPS, RENTABLE_SHOPS } from '../island/hillShops.js';
@@ -16,6 +17,8 @@ export function createHarborShelter({footToHarbor,camRooms,hillPlaces,hall}){
      const [x,z]=footToHarbor(r.x,r.z),[xx,zz]=footToHarbor(r.x+r.ux,r.z+r.uz);
      return {...r,x,z,ux:xx-x,uz:zz-z,y0:r.y0-.12};
    });
+   for(const r of PLAZA_WEATHER_HALLS)
+     rooms.push(townWeatherRoom(r.id,r,r.y0-.12,r.ceil,footToHarbor));
    if(CASINO_ON){
      const ceil=CASINO_Y+CASINO_HALL.ceil;
      for(const [id,r] of [['casino',CASINO_HALL.inner],['casino_wing',CASINO_WING.inner]])

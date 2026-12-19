@@ -129,6 +129,19 @@ export const CARTS = [[-30, -22.5], [40, -22]], TAVERN_TABLES = [];   // [v248] 
 // (v240: an open shed on the old Token Exchange + tavern-table spot, lx 64.25 lz -25.6; that spot has the tavern tables back)
 export const FISH_MARKET = { lx: 73.2, lz: FACADE_LZ - ROW_D / 2, w: 32.6, d: ROW_D, promptLz: -35.5 };   // [v248] BANKSY 7:57 PM 'fill the gap': lx 56.9-89.5, from the MARKETPLACE (hall_e ends 56, plinth 56.3) to the v247 far end; absorbs the gap + the plaza tavern house (decor, #9)
 export const FISH_HALL = true;   // foot.js: no harbor tower
+// Weather only: share the ground-floor ceiling dimensions with the hall meshes.
+const PLAZA_HALL_WALL = 0.5;
+const MARKET_GROUND = 4.9, FISH_GROUND = 4.6;
+const PLAZA_CEILING_OFFSET = 0.06, PLAZA_CEILING_THICKNESS = 0.1;
+const hallWeather = (id, lx, w, d, ground) => ({
+  id, lx0: lx-w/2+PLAZA_HALL_WALL, lx1: lx+w/2-PLAZA_HALL_WALL,
+  lz0: FACADE_LZ-d+PLAZA_HALL_WALL, lz1: FACADE_LZ-PLAZA_HALL_WALL,
+  y0: STREET_Y, ceil: STREET_Y+ground-PLAZA_CEILING_OFFSET-PLAZA_CEILING_THICKNESS/2,
+});
+export const PLAZA_WEATHER_HALLS = [
+  ...HALLS.filter(h => h.market).map(h => hallWeather('marketplace', h.lx, h.w, ROW_D, MARKET_GROUND)),
+  hallWeather('fishmarket', FISH_MARKET.lx, FISH_MARKET.w, FISH_MARKET.d, FISH_GROUND),
+];
 export const MARKET_DOOR = { lx: 47, lz: FACADE_LZ - 5.5 };   // [v248] the TRADE prompt inside the hall, mid-floor (walk in)   // [v240] the MARKETPLACE prompt at the hall_e entrance
 export const PLAZA_PALM_ON = !(typeof location !== 'undefined' && /[?&]plazapalm=0(&|$)/.test(location.search));   // [Emerly] &plazapalm=0 = the old blockout palms
 export const PALM_SPOTS = [];   // [Emerly] [x, y, z, yaw, variant] world, filled by buildPlazaV2
@@ -323,12 +336,12 @@ export function buildPlazaV2(h) {
   // the ceiling) with trading stalls inside: rug-draped counters down both side walls, a long back counter with chests, cloth bolts, pots
   // and gold, hanging rugs + lanterns. The TRADE prompt is on the floor in the middle (MARKET_DOOR), not on the doorstep.
   function marketInside(hl) {
-    const w = hl.w, d = ROW_D, hw = w / 2, hd = d / 2, t = 0.5, G = 4.9, DOOR = 3.4, pier = hw - DOOR / 2, px = DOOR / 2 + pier / 2, col = 0xa99f90, RUGS = [0x9b2335, 0x1f6f8b, 0x6a4fb3, 0xc98a1b];
+    const w = hl.w, d = ROW_D, hw = w / 2, hd = d / 2, t = PLAZA_HALL_WALL, G = MARKET_GROUND, DOOR = 3.4, pier = hw - DOOR / 2, px = DOOR / 2 + pier / 2, col = 0xa99f90, RUGS = [0x9b2335, 0x1f6f8b, 0x6a4fb3, 0xc98a1b];
     at(hl.lx, cz, 0, () => {
       W(k, box(w - 0.4, 0.06, d - 0.4), 0xb9b2a6, TRIM, M(0, 0.03, 0));                                                     // flagstone floor
       W(k, box(w + 0.6, 0.7, t + 0.6), QUOIN, TRIM, M(0, 0.15, -hd + t / 2)); for (const sx of [-1, 1]) { W(k, box(t + 0.6, 0.7, d + 0.6), QUOIN, TRIM, M(sx * (hw - t / 2), 0.15, 0)); W(k, box(pier + 0.3, 0.7, t + 0.6), QUOIN, TRIM, M(sx * px, 0.15, hd - t / 2)); }
       W(k, box(w, G - 0.5, t), col, MASON, M(0, 0.5 + (G - 0.5) / 2, -hd + t / 2)); for (const sx of [-1, 1]) { W(k, box(t, G - 0.5, d), col, MASON, M(sx * (hw - t / 2), 0.5 + (G - 0.5) / 2, 0)); W(k, box(pier, G - 0.5, t), col, MASON, M(sx * px, 0.5 + (G - 0.5) / 2, hd - t / 2)); }
-      W(k, box(DOOR, G - 4.0, t), col, MASON, M(0, 4.0 + (G - 4.0) / 2, hd - t / 2)); W(k, box(w - 0.6, 0.1, d - 0.6), C.WOOD_D, TIMBER, M(0, G - 0.06, 0), false);   // over the door + the timber ceiling
+      W(k, box(DOOR, G - 4.0, t), col, MASON, M(0, 4.0 + (G - 4.0) / 2, hd - t / 2)); W(k, box(w - 0.6, PLAZA_CEILING_THICKNESS, d - 0.6), C.WOOD_D, TIMBER, M(0, G - PLAZA_CEILING_OFFSET, 0), false);   // over the door + the timber ceiling
       // side stalls: rug-draped counters with goods, a hanging rug behind each
       for (const sx of [-1, 1]) for (const zz of [-2.6, 1.4]) { const x = sx * (hw - t - 1.0), r = RUGS[(zz > 0 ? 1 : 0) + (sx > 0 ? 2 : 0)];
         W(k, box(1.3, 0.9, 3.0), C.WOOD, TIMBER, M(x, 0.45, zz)); W(k, box(1.5, 0.1, 3.2), r, CLOTH, M(x, 0.95, zz), false);
@@ -387,7 +400,7 @@ export function buildPlazaV2(h) {
   // FISH MARKET board upstairs + a hanging bracket sign; inside: the fish counter on crushed ice along the back, a brass scale, price
   // slates, a back bench with nets, iced crates by the walls. The SELL FISH prompt is on the shop floor (walk in, then sell).
   function fishHall() {
-    const F0 = FISH_MARKET, w = F0.w, d = ROW_D, hw = w / 2, hd = d / 2, G = 4.6, fh = 3.5, top = G + fh, col = 0xbcc2ba, DOOR = 4.4, t = 0.5;
+    const F0 = FISH_MARKET, w = F0.w, d = ROW_D, hw = w / 2, hd = d / 2, G = FISH_GROUND, fh = 3.5, top = G + fh, col = 0xbcc2ba, DOOR = 4.4, t = PLAZA_HALL_WALL;
     const BLUE = 0x1d7fb8, WHITE = 0xf2efe6, ICE = [0xdff1fa, 0xc6e4f2, 0xf4fbff], BRASS = 0xc9a03a, FISHC = [0xb8c4cc, 0x6f8fa8, 0xe8795a, 0xe8b13a, 0xd8433a, 0x7f9f5a, 0x9aa9b4];
     const pier = (hw - DOOR / 2), px = DOOR / 2 + pier / 2, CL = Math.min(w - 6, 26), CH = CL / 2;
     const pitch = 0.55, half = hd + 0.8, slab = half / Math.cos(pitch), rise = Math.tan(pitch) * half;
@@ -404,7 +417,7 @@ export function buildPlazaV2(h) {
         for (const sx of [-1, 1]) for (let wx0 = DOOR / 2 + 2.4; wx0 < hw - 1.4; wx0 += 4.2) { const wx = sx * wx0; fishWindow(wx, 2.2, hd, 2.35, 1.65, (sx < 0) !== (wx0 < 7), true); W(k, box(2.9, 0.32, 0.3), QUOIN, TRIM, M(wx, 3.2, hd + 0.1), false); W(k, box(2.8, 0.18, 0.4), QUOIN, TRIM, M(wx, 1.3, hd + 0.15), false); }   // shop windows
         W(k, box(w + 0.36, 0.3, d + 0.36), QUOIN, TRIM, M(0, G, 0), false);                                                    // string course
       });
-      W(k, box(w, fh, d), col, MASON, M(0, G + fh / 2, 0)); W(k, box(w - 0.6, 0.1, d - 0.6), C.WOOD_D, TIMBER, M(0, G - 0.06, 0), false);   // upper storey (its underside = the shop ceiling, timber)
+      W(k, box(w, fh, d), col, MASON, M(0, G + fh / 2, 0)); W(k, box(w - 0.6, PLAZA_CEILING_THICKNESS, d - 0.6), C.WOOD_D, TIMBER, M(0, G - PLAZA_CEILING_OFFSET, 0), false);   // upper storey (its underside = the shop ceiling, timber)
       exterior(() => {
         for (const sx of [-1, 1]) for (let q = 0; q < (low ? 2 : 6); q++) W(k, box(0.8, low ? 3.8 : 0.9, 0.8), QUOIN, TRIM, M(sx * (hw - 0.3), low ? 1.9 + q * 4 : 0.55 + q * 1.3, hd - 0.3), false);   // quoins
         for (const sx of [-1, 1]) for (let wx0 = 5.4; wx0 < hw - 1.0; wx0 += 3.4) { const wx = sx * wx0; fishWindow(wx, G + 1.9, hd, 1.1, 1.6, (sx > 0) === (wx0 < 8), false); W(k, box(1.6, 0.32, 0.3), QUOIN, TRIM, M(wx, G + 2.85, hd + 0.1), false);
