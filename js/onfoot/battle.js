@@ -455,7 +455,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   }
   function setStance(s, auto = false) {
     if (!STANCES_ON) return false; s = s | 0; if (s < 0 || s > 2 || me.down > 0) return false;
-    if (s && (inHouse?.() || posed?.())) return false; // [bed-desk] no drawing a weapon in bed / at the desk
+    if (s && (inHouse?.() || posed?.() || walker.w.freeSwimming)) return false; // [bed-desk] no drawing a weapon in bed / at the desk
     if (me.arena === Z_PIT && s === 2) { if (!auto) say(duelLabel(walker.w.x, walker.w.z) + '<small>swords only here</small>', 1200); s = 1; }
     // [t1729u] Safe Zone: weapons stay holstered (arena pads exempt)
     if (s !== 0 && isleSafe._isleSafe && !me.arena) {
@@ -515,7 +515,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function attack() {
     if (ADM.frozen) return false; // [admin-menu] frozen by the owner (server-checked)
     if (!me.zone || me.down > 0 || me.cool > 0 || !walker.active) return false;
-    if (posed?.()) return false; // [bed-desk] no swings from the bed / desk
+    if (posed?.() || walker.w.freeSwimming) return false; // no attacks while seated or submerged from the bed / desk
     const W = walker.w;
     // [backpack-pvp] Island Safe Zones + 3s exit grace block PvP (Coliseum battle pads stay fightable when outside sanctuaries)
     me.pvpOk = !SAFEZONES_ON || canFightOnFoot(isleSafe, ...layout.harborToFoot(W.x, W.z), performance.now() / 1000, { inHouse: !!inHouse?.() }); // walker = harbor frame, zones = foot frame

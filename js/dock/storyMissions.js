@@ -706,7 +706,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       if (c.fx && c.p) fxTick(c);
       const want = foot && d < 6.5 ? Math.atan2(W.x - c.x, W.z - c.z) : c.rest; let dd = want - c.yaw; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); c.yaw += dd * Math.min(1, dt * 2.6); c.g.rotation.y = c.yaw; }
     // the beacon
-    caskTick();
+    if (!W.freeSwimming) caskTick();
     { const S = step(); if (S?.s?.limit && st.ch.since && !cardOpen && !mgBusy && (Date.now() - st.ch.since) / 1000 > S.s.limit) restartStep('out of time'); else if (S?.s?.limit) { const left = Math.ceil(S.s.limit - (Date.now() - st.ch.since) / 1000); if (left !== st.ch._tl) { st.ch._tl = left; hudSig = ''; } } }
     const gNext = on ? nextGiver() : null;
     if (gNext?.pos) { gSpot.x = gNext.pos.x; gSpot.z = gNext.pos.z; }
@@ -735,7 +735,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       drawSignalBoard(foot && sp?.gallery && Math.hypot(W.x - sp.x, W.z - sp.z) < 32 ? sp : null);
       const gv = !!sp && !st.fight && !sp.gallery && Math.hypot(W.x - (sp?.x || 0), W.z - (sp?.z || 0)) < 25; glint.visible = gv; if (gv) { glint.position.set(sp.x, world.ground(sp.x, sp.z), sp.z); const k = 0.45 + 0.25 * Math.sin(performance.now() / 260); glint.userData.sp.scale.set(k, k, 1); } }
     { const S = step(); if (S && foot && !st.fight && !st.ch.hint && !st.ch.hinted && hintReady(st.ch.since, Date.now())) { st.ch.hinted = true; save(); hudSig = ''; toast(`🧭 STUCK?<br><small>open your objective for a map hint (${HINT_AFTER_S} s on this clue)</small>`, 3200); } }
-    if (on) questTick(foot);
+    if (on && !W.freeSwimming) questTick(foot);
     drawWreckBuoy(foot && !!step()?.s.gallery, W, now());
     hud(on, foot, T);
   }

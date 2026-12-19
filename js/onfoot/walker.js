@@ -1,3 +1,4 @@
+import { createFreeSwim } from './freeSwim.js';
 import { PILLY_ENABLED } from '../features.js';
 // [Emerly] PUMPFUN PIRATES on-foot controller: third-person pirate on the harbor world (layout walk API).
 // PC: WASD / arrows move (camera-relative), Shift runs, drag the mouse to look (same left-drag as the ship camera), wheel zooms.
@@ -14,10 +15,10 @@ export const JUMP = { h: 1.1, g: 32, swimY: -0.7 };
 export const jumpArc = (t) => { const v = Math.sqrt(2 * JUMP.g * JUMP.h), y = v * t - JUMP.g * t * t / 2; return y > 0 ? y : 0; }; // height t s after take-off (peers)
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 
-export function createWalker({ camera, canvas, world, pirate, touch, low = false }) {
+export function createWalker({ camera, canvas, world, pirate, touch, low = false, canExplore }) {
   let fx = null;
   const w = { body: newBody(), x: 0, z: 0, y: 0, yaw: 0, speed: 0, camYaw: 0, pitch: 0.28, dist: WALK.camD[1], keys: {}, joy: { x: 0, y: 0, on: false }, active: false, drags: new Map(), look: 0, jh: 0, vy: 0, air: false, jumps: 0, landT: -9, jumpQ: false, falls: 0, swim: false, wade: 0, pose: null };
-  const cam = new THREE.Vector3(), tgt = new THREE.Vector3();
+  const cam = new THREE.Vector3(), tgt = new THREE.Vector3(), drift = { x: 0, z: 0 }, freeSwim = createFreeSwim({ w,world,camera,low,swimSpeed:PHYS.swim[0],canExplore });
   // [v102] sprint camera push: a few degrees of extra FOV while running, eased in / out. main.js owns camera.fov (resize), so we only
   // ever add / remove our own offset (fovSet = the value we last wrote; a different value means main.js just resized).
   let fovAdd = 0, fovSet = 0;
@@ -43,8 +44,8 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   canvas.addEventListener('wheel', (e) => { if (!w.active) return; w.dist = Math.min(WALK.camD[2], Math.max(WALK.camD[0], w.dist * (e.deltaY > 0 ? 1.1 : 0.9))); }, { passive: true });
   addEventListener('blur', () => { for (const k in w.keys) w.keys[k] = false; });
 
-  function enter(x, z, yaw) { Object.assign(w, { x, z, yaw, camYaw: yaw, speed: 0, active: true, pitch: 0.28, jh: 0, vy: 0, air: false, jumpQ: false }); placeBody(w.body, world, x, z); w.y = w.body.y; for (const k in w.keys) w.keys[k] = false; w.drags.clear(); pirate.object.visible = true; pirate.object.rotation.order = 'YXZ'; pirate.object.rotation.set(0, yaw, 0); place(); snapCam(); }
-  function exit() { fovReset(); w.active = false; pirate.object.visible = false; w.drags.clear(); w.joy.on = false; w.joy.x = w.joy.y = 0; }
+  function enter(x, z, yaw) { freeSwim.reset(); Object.assign(w, { x, z, yaw, camYaw: yaw, speed: 0, active: true, pitch: 0.28, jh: 0, vy: 0, air: false, jumpQ: false }); placeBody(w.body, world, x, z); w.y = w.body.y; for (const k in w.keys) w.keys[k] = false; w.drags.clear(); pirate.object.visible = true; pirate.object.rotation.order = 'YXZ'; pirate.object.rotation.set(0, yaw, 0); place(); snapCam(); }
+  function exit() { freeSwim.reset(); fovReset(); w.active = false; pirate.object.visible = false; w.drags.clear(); w.joy.on = false; w.joy.x = w.joy.y = 0; }
   function place() { w.pose = poseBody(pirate.object, w.body, w.x, w.z, w.yaw, w.speed, performance.now() / 1000);
     // squash + stretch: crouch into the take-off, stretch in the air, squash on landing (scale only: the v4 clips keep running)
     const tl = performance.now() / 1000 - w.landT, sq = tl < 0.18 ? 1 - 0.14 * Math.sin(tl / 0.18 * Math.PI) : 1, st = w.air ? 1 + 0.06 * Math.min(1, Math.abs(w.vy) / 6) : 1;
@@ -68,7 +69,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     }
     camera.lookAt(tgt);
   }
-  function snapCam() { camera.position.copy(camPos(cam)); lookFromOrbit(); }
+  function snapCam() { if (freeSwim.active) { freeSwim.view(); return; } camera.position.copy(camPos(cam)); lookFromOrbit(); }
   function followCam(dt, speed) {
     const blend = Math.min(1, dt * speed);
     camPos(cam);
@@ -91,6 +92,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   }
   function update(dt) {
     if (!w.active) return;
+    if (freeSwim.active && (w.rest || w.ride || w.camHook)) freeSwim.reset();
     if (w.rest) { // [bed-desk] lying in a bunk / seated at a desk (js/dock/bedDesk.js owns the body + reads the keys / stick / jump to get up): no walking, jumping or falling
       const B = w.body; w.speed = 0; w.vy = 0; w.air = false; B.y = w.y; B.vy = 0; B.air = false; B.swim = false; B.hop = false; B.climb = 0;
       pirate.object.userData.air = false; w.pose = w.rest; pirate.update(dt, 0, w.rest); fovPush(dt, 0);
@@ -105,13 +107,28 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
         if (w.camHook) { w.camHook(dt); return; } // [zipline-shoot] musket ADS / over-the-shoulder while on the cable
         followCam(dt, 6); return; }
       /* r === 'drop': keep going into normal air / fall with zipVx */ }
-    if (w.adminHook && w.adminHook(dt, { place, camPos, cam, tgt, pirate, camera, fovPush })) return; // [admin-menu] js/adminMenu.js: NOCLIP fly / server FREEZE own this frame
+    if (w.adminHook && w.adminHook(dt, { place, camPos, cam, tgt, pirate, camera, fovPush })) { freeSwim.reset(); return; } // [admin-menu] js/adminMenu.js: NOCLIP fly / server FREEZE own this frame
+    if (freeSwim.active) {
+      const r=freeSwim.swimStep(dt), B=w.body;
+      if(r==='surface'){
+        placeBody(B,world,w.x,w.z,w.y); w.y=B.y;w.speed=0;w.swim=B.swim;w.wade=B.wade;
+        place(); pirate.update(dt,0,w.pose); fovPush(dt,0);
+        snapCam();return; // don't interpolate a near-surface camera through a shore wall
+      }
+      B.y=w.y;B.vy=0;B.swim=true;B.air=false;B.hop=false;B.climb=0;B.dip=0;B.dipV=0;
+      w.swim=true;w.air=false;w.vy=0;w.wade=0;
+      place();pirate.update(dt,w.speed,w.pose);fovPush(dt,0);freeSwim.view();return;
+    }
     const K = w.keys; let f = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0), s = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0);
     let mag = Math.min(1, Math.hypot(f, s)), run = held('sprint', K);
     if (w.joy.on && Math.hypot(w.joy.x, w.joy.y) > 0.12) { f = -w.joy.y; s = w.joy.x; mag = Math.min(1, Math.hypot(f, s)); run = mag > 0.88; }
     { const B0 = w.body, on = SWIM_SURGE.on && B0.swim; if (on && held('jump', K)) w.surge = Math.max(w.surge || 0, 0.3); w.surge = Math.max(0, (w.surge || 0) - dt);   // [Emerly] swim surge (held jump on keys keeps it)
       const tk = on && w.surge > 0 ? SWIM_SURGE.kOf(run && !w.moveK) : 1; /* [v348] exact old jump-swim speeds */ w.sk = (w.sk || 1) + (tk - (w.sk || 1)) * Math.min(1, dt * (tk > (w.sk || 1) ? 5 : 2.5)); SWIM_SURGE.live = B0.swim ? w.sk : 1; }
     if (w.moveK) run = false; // [Timothy tps] aiming down the sights (js/onfoot/tps.js): no sprint
+    // The stream is world velocity, not input or facing. Both drifting and
+    // resisting it still go through the same walk collision/substep path.
+    drift.x = drift.z = 0;
+    if (w.body.swim && !w.body.air && !w.body.climb && w.zipVx == null) world.current?.(w.x,w.z,w.y,drift);
     let want = 0;
     if (mag > 0.01) {
       const n = Math.hypot(f, s), fx = Math.sin(w.camYaw), fz = Math.cos(w.camYaw), dx = (fx * f - fz * s) / n, dz = (fz * f + fx * s) / n;
@@ -121,10 +138,13 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       if (climbing(w.body)) want = Math.min(want, PHYS.climbV); // [Raul swim-anim] shuffle forward during the 0.6 s pull-up out of the water
       const yawT = Math.atan2(dx, dz); let dy = yawT - w.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); w.yaw += dy * Math.min(1, dt * 12);
       w.speed += (want - w.speed) * Math.min(1, dt * 10);
-      const got = step(dx * w.speed * dt, dz * w.speed * dt); if (got < 0.3) w.speed *= 0.5;
+      const got = step((dx * w.speed + drift.x) * dt, (dz * w.speed + drift.z) * dt); if (got < 0.3) w.speed *= 0.5;
       // the camera drifts behind you while you walk (not while you are dragging / just dragged it)
       if (!w.drags.size && performance.now() - w.look > 1200) { let c = w.yaw - w.camYaw; c = Math.atan2(Math.sin(c), Math.cos(c)); w.camYaw += c * Math.min(1, dt * 1.4 * mag); }
-    } else w.speed += (0 - w.speed) * Math.min(1, dt * 12);
+    } else {
+      w.speed += (0 - w.speed) * Math.min(1, dt * 12);
+      if (drift.x || drift.z) step(drift.x * dt, drift.z * dt);
+    }
     if (w.faceYaw !== undefined && w.faceYaw !== null) w.yaw = w.faceYaw; // [Timothy tps] aiming / just fired: face the crosshair
     // [Raul] vertical: exact ground on slopes (no smoothing lag), eased steps, gravity off ledges + jumps, swim at the surface
     if (w.jumpQ) { w.jumpQ = false; jump(); }
@@ -139,5 +159,5 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     if (w.camHook) { w.camHook(dt); return; } // [Timothy tps] the musket's over-the-shoulder camera (js/onfoot/tps.js)
     followCam(dt, 10);
   }
-  return { w, world, enter, exit, update, onKey, snapCam, jump: () => { w.jumpQ = true; }, get active() { return w.active; } };
+  return { w, world, freeSwim, enter, exit, update, onKey, snapCam, jump: () => { w.jumpQ = true; }, get active() { return w.active; } };
 }

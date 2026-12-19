@@ -1,0 +1,122 @@
+// Local exploration, not the salvage ride: no claims, damage, breath clock or changes to water levels.
+import { FOOT_SWIM } from '../island/coast.js';
+const MIN_DEPTH=1.96, EYE_UNDER=1.82, BED_GAP=.14, MAX_DEPTH=22;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const toward=(v,target,delta)=>v+clamp(target-v,-delta,delta);
+const key=(k,a,b)=>Number(!!(k[a]||k[b]));
+export const FREE_SWIM_ON=!(typeof location!=='undefined'&&/[?&]freeswim=0(?:&|$)/.test(location.search));
+export function createFreeSwim({ w, world, camera, low, swimSpeed, canExplore = () => true }) {
+  const a={water:0,bed:0}, trial={water:0,bed:0}, path={water:0,bed:0}, current={x:0,z:0};
+  let depth=0,target=0,surfacing=false;
+  function reset() {
+    w.freeSwimming=false;depth=0;target=0;surfacing=false;
+  }
+  function waterCell(x,z,out) {
+    const water=world.water?.(x,z);
+    if(!Number.isFinite(water))return false;
+    const bed=world.ground(x,z);
+    if(!Number.isFinite(bed))return false;
+    out.water=water;out.bed=bed;return true;
+  }
+  function canEnter() {
+    if(!FREE_SWIM_ON||!canExplore(w.x,w.z)||!w.active||!w.body.swim||w.air||w.body.climb||w.ride||w.rest||w.freeSwimming||w.carryK||w.camHook)return false;
+    world.layer?.(w.y);
+    try { return waterCell(w.x,w.z,a)&&a.water-a.bed>=MIN_DEPTH&&!world.blocked(w.x,w.z); }
+    finally{world.layer?.(null);}
+  }
+  function enter() {
+    if(!canEnter())return false;
+    depth=clamp(a.water-w.y,FOOT_SWIM.float,Math.min(MAX_DEPTH,a.water-a.bed-BED_GAP));
+    target=2.65;surfacing=false;w.freeSwimming=true;w.jumpQ=false;w.surge=0;w.sk=1;
+    return true;
+  }
+  function rise() {
+    if(!w.freeSwimming)return false;
+    surfacing=true;target=FOOT_SWIM.float;return true;
+  }
+  function diveDeeper() {
+    if(!w.freeSwimming||!canExplore(w.x,w.z))return false;
+    surfacing=false;target=Math.min(MAX_DEPTH,Math.max(EYE_UNDER,depth)+1.65);return true;
+  }
+  function swimStep(dt) {
+    if(!w.freeSwimming)return false;
+    dt=clamp(dt,0,.12);
+    world.layer?.(w.y);
+    try {
+      if(!waterCell(w.x,w.z,a)||a.water-a.bed<MIN_DEPTH||world.blocked(w.x,w.z)){
+        reset();return 'surface'; // shore edits / low swell / teleports recover through the usual walker
+      }
+      const allowed=canExplore(w.x,w.z);
+      if(w.jumpQ||!allowed){w.jumpQ=false;rise();}
+      const K=w.keys,J=w.joy;
+      const joy=J?.on&&Math.hypot(J.x,J.y)>.12;
+      const f=joy?-J.y:key(K,'KeyW','ArrowUp')-key(K,'KeyS','ArrowDown');
+      const s=joy?J.x:key(K,'KeyD','ArrowRight')-key(K,'KeyA','ArrowLeft');
+      const mag=Math.hypot(f,s),cx=Math.sin(w.camYaw),cz=Math.cos(w.camYaw);
+      w.speed=toward(w.speed,mag>.09?Math.min(1,mag)*swimSpeed:0,dt*9);
+      const move=mag>.09&&w.speed>.02;
+      const tx=move?(cx*f-cz*s)/mag:0,tz=move?(cz*f+cx*s)/mag:0;
+      current.x=current.z=0;
+      if (allowed&&world.current) {
+        world.current(w.x,w.z,w.y,current);
+        world.layer?.(w.y);
+      }
+      // Existing river current is an environmental drift, not added stroke speed; sweep the
+      // combined motion through the same depth/bed/collider checks, even while treading.
+      const dx=allowed?(tx*w.speed+current.x)*dt:0,dz=allowed?(tz*w.speed+current.z)*dt:0;
+      const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.2)),sx=dx/n,sz=dz/n;
+      if(Math.abs(dx)+Math.abs(dz)>.0001){
+        let moves=0;
+        const tryMove=(x,z)=>{
+          if(!canExplore(x,z)||!waterCell(x,z,trial)||Math.abs(trial.water-a.water)>.42||trial.water-trial.bed<MIN_DEPTH||
+             trial.bed+BED_GAP>w.y+.15||world.blocked(x,z))return false;
+          w.x=x;w.z=z;a.water=trial.water;a.bed=trial.bed;return true;
+        };
+        for(let i=0;i<n;i++){
+          if(tryMove(w.x+sx,w.z+sz)
+            ||(Math.abs(sx)>.0001&&tryMove(w.x+sx,w.z))
+            ||(Math.abs(sz)>.0001&&tryMove(w.x,w.z+sz)))moves++;
+          else break;
+        }
+        if(move) {
+          const yaw=Math.atan2(tx,tz);
+          w.yaw+=Math.atan2(Math.sin(yaw-w.yaw),Math.cos(yaw-w.yaw))*Math.min(1,dt*12);
+          if(!moves)w.speed*=.55;
+        }
+      }
+      const bottom=a.water-a.bed-BED_GAP,maxDepth=Math.min(bottom,MAX_DEPTH);
+      depth=toward(depth,clamp(target,surfacing?FOOT_SWIM.float:EYE_UNDER,maxDepth),(surfacing?3.4:2.45)*dt);
+      depth=Math.min(maxDepth,depth);
+      w.y=Math.max(a.bed+BED_GAP,a.water-depth);w.body.surf=a.water;
+      if(surfacing&&depth<=FOOT_SWIM.float+.018){ reset();return 'surface'; }
+      return 'swim';
+    } finally {world.layer?.(null);}
+  }
+  function view() {
+    if(!w.freeSwimming||!camera)return;
+    world.layer?.(w.y);
+    try {
+      if(!waterCell(w.x,w.z,a))return;
+      // Keep the complete camera segment inside water, clear of the bed and existing solid props.
+      // Shorten the boom at walls / banks rather than lifting the lens above them.
+      const ax=w.x,az=w.z, eye=clamp(w.y+.89,a.bed+.26,a.water-.17);
+      const heading=w.camYaw, dx=Math.sin(heading),dz=Math.cos(heading), n=low?8:12;
+      const pitch=clamp(w.pitch,-.5,.85), len=clamp(w.dist*.37,1.55,3.1);
+      let bx=ax,bz=az,cy=eye,seen=0;
+      for(let i=1;i<=n;i++){
+        const r=len*i/n, x=ax-dx*r,z=az-dz*r,y=eye+Math.sin(pitch)*r*.60;
+        if(!canExplore(x,z)||!waterCell(x,z,path)||world.blocked(x,z)||y<path.bed+.20||y>path.water-.13)break;
+        bx=x;bz=z;cy=y;seen=i;
+      }
+      camera.position.set(bx,cy,bz);
+      if(seen)camera.lookAt(ax,eye,az);
+      else camera.lookAt(ax+dx*.9,eye+clamp(-Math.sin(pitch)*.52,-.5,.5),az+dz*.9);
+    } finally{world.layer?.(null);}
+  }
+  function prompts() {
+    if (!w.freeSwimming) return null;
+    return {a:{label:surfacing?'SURFACING…':'SURFACE',key:'E',primary:true,fn:rise},
+      b:canExplore(w.x,w.z)?{label:'DIVE DEEPER',key:'Q',fn:diveDeeper}:null};
+  }
+  return {canEnter,enter,rise,diveDeeper,reset,swimStep,view,prompts,get active(){return !!w.freeSwimming;},get depth(){return depth;},get rising(){return surfacing;}};
+}

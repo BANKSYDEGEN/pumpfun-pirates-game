@@ -9,6 +9,7 @@ import { Kit, M, outlineMaterial } from '../island/kit.js';
 import { loadTownKit, loadNatureKit } from '../island/townkit.js';
 import { freezeStatic } from '../opt.js'; // [Emerly perf-v304]
 import { upgradeRiver, mouthSink, mouthSea } from '../island/riverWater.js';
+import { createRiverCurrent } from '../island/riverCurrent.js';
 import { lighthouseWalk } from './lighthouseClimb.js';
 import { CAM_ROOMS } from '../island/plazaTown.js'; // [clothes-aaa] indoor camera boxes (walk-in shops) // [clean-water] AAA river/lagoon/falls (&riverfx=0 = old)
 
@@ -113,6 +114,23 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     if (k === 'sea') return FM.FOOT_SWIM.seaY + waveHeight(x, z, uTime?.value || 0);
     if (k === 'river' && (W.mouth || mouthSea(W.h) > 0)) return Math.max(mouthSink(s, W.h), FM.FOOT_SWIM.seaY + waveHeight(x, z, uTime?.value || 0));
     return s; }
+  const riverCurrent = createRiverCurrent(FM.MAP_PATHS().river, FM.LAKE, FM.FOOT_SWIM.depth);
+  function current(x, z, feetY, out) {
+    out.x = out.z = 0;
+    if (!foot.waterAt || deckAt(x,z) !== null || lighthouse?.surface(x,z,feetY)) return out;
+    const [fx,fz]=toF(x,z), s=foot.waterAt(fx,fz), tag=FM.WATER_KIND;
+    if (s === null || tag?.k !== 'river' || tag.mouth) return out;
+    // Resolve deck/bridge height at the swimmer's layer without affecting later probes.
+    let bottom;
+    foot.setLayer?.(feetY);
+    try { bottom=foot.groundAt(fx,fz); } finally { foot.setLayer?.(lhLayer); }
+    riverCurrent(fx,fz,s-bottom,out);
+    // The existing rigid rotation maps a foot-space direction back to Harbor space.
+    const dx=out.x,dz=out.z;
+    out.x=(b[0]-a[0])*dx+(b[1]-a[1])*dz;
+    out.z=(c[0]-a[0])*dx+(c[1]-a[1])*dz;
+    return out;
+  }
   function stand(x, z) { const g = ground(x, z), s = water(x, z); return s !== null && s - g > FM.FOOT_SWIM.depth ? s - FM.FOOT_SWIM.float : g; }
   function blocked(x, z, px, pz) {
     if (FM.ADMIN_COL?.nocs.length && FM.nocAt(...toF(x, z))) return false; // [v346] owner PASS ZONE: the harbor decks' step rule too
@@ -151,7 +169,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // foot.js interact points (Squad Hall, digs, treasure cave) in harbor coords
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
   const stats = { ms: Math.round(performance.now() - t0), footBuildMs: FM.BUILD_MS, foot: foot.stats };
-  return { root, foot, footGroup, atlas, ground, water, stand, blocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay };
+  return { root, foot, footGroup, atlas, ground, water, current, stand, blocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay };
 }
 
 // ship colliders -> props.js harbor zone sets (clustered, so each ship only scans the circles near it)

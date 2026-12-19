@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v716'; // Lobby, flagship, harbor terrain and synced local weather waves
+const VERSION = 'pfp-v717'; // Directed river current and controllable free swimming
 // prev: const VERSION = 'pfp-v701'; // Plaza–Cannon Hill–lighthouse route and walk-in cameras
 // prev: const VERSION = 'pfp-v700'; // Gallows Hinterland patrols and landmark/interior polish
 // prev: const VERSION = 'pfp-v699'; // Shared Ultra ocean and ship timber finish
@@ -114,6 +114,7 @@ const SHELL = [
   "./js/onfoot/combatFeedback.js", "./js/captainChart.js", "./js/dock/ambientLocation.js",
   "./js/island/hillDoorDress.js",
   "./js/island/harborTerrainLook.js",
+  "./js/island/riverCurrent.js", "./js/onfoot/freeSwim.js",
   "./js/island/areas/jungleRun.js",
   "./js/island/moneyMakers/dive.js", "./js/island/moneyMakers/index.js", "./js/island/moneyMakers/ui.js",
   "./js/island/coast.js", // [Emerly] main.js + pvp.js import the coast flag (pure data)

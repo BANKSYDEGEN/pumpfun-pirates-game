@@ -287,7 +287,7 @@ export function createMoneyMakers(ctx) {
       drops.set(key, { o, x: +mc[1], z: +mc[2], tier: mc[3] ? 'cutthroat' : 'standard', run: String(mc[4]), until: performance.now() + 10000, peer: m.i }); } else ex.until = performance.now() + 10000; }
     else if (ex) { root.remove(ex.o); drops.delete(key); } }
   function tickDrops() { const now = performance.now(), w = W(); for (const [k, d] of drops) { if (now > d.until) { root.remove(d.o); drops.delete(k); continue; } d.o.rotation.y += 0.01;
-      if (!carry && walkerOn() && Math.hypot(w.x - d.x, w.z - d.z) < C.CRATE.pickR) { root.remove(d.o); drops.delete(k); if (d.peer) taken.add(d.run);
+      if (!carry && !w.freeSwimming && walkerOn() && Math.hypot(w.x - d.x, w.z - d.z) < C.CRATE.pickR) { root.remove(d.o); drops.delete(k); if (d.peer) taken.add(d.run);
         const from = d.mine ? (d.route ? ROUTES.find(r => r.id === d.route) : null) : null; const route = from || ROUTES.find(r => r.tier === d.tier && r.from === (d.x > 700 ? 'cove' : 'wharf')) || ROUTES[0];
         takeCrate(route, { run: d.mine ? d.run : rid('loot'), pvpM: d.pvpM || 0 }); say(`📦 LOOTED A CONTRABAND CRATE<small>deliver to the ${SITES.buyers[route.to].name}</small>`); } } }
 

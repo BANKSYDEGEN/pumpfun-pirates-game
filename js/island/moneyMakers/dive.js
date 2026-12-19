@@ -73,7 +73,7 @@ export function createSalvageDive({ walker, world, pirate, camera, marker, ui, t
   }
   const leave = () => ascent(false, 'SURFACED · NO SALVAGE');
   function start(d) {
-    if (st || pending || !w.active || w.ride || w.rest || !d || !beats[d.kind] || Math.hypot(w.x-d.x,w.z-d.z) > 3.45) return false;
+    if (st || pending || !w.active || w.ride || w.rest || w.freeSwimming || !d || !beats[d.kind] || Math.hypot(w.x-d.x,w.z-d.z) > 3.45) return false;
     const surface = world.water(w.x,w.z), water = world.water(d.x,d.z), bottom = world.ground(d.x,d.z);
     if (!Number.isFinite(surface) || !Number.isFinite(water) || !Number.isFinite(bottom) || surface-world.ground(w.x,w.z) < 1.45 || water-bottom < 2.5) {
       toast('SWIM OUT TO THE BUOY FIRST'); return false;
