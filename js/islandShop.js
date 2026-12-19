@@ -31,8 +31,17 @@ function renderPetStore() {
   card.insertAdjacentHTML('beforeend', `<b class="ishop-name">PARROT</b><span class="ishop-badge">${fmtGold(it.price)}</span>`);
   const buy = document.createElement('button'); buy.type = 'button'; buy.className = 'ishop-act big';
   buy.textContent = `BUY PARROT · ${fmtGold(it.price)}`;
-  buy.disabled = !state.owner && state.gold < it.price;
-  buy.onclick = () => confirmBuy(x); card.appendChild(buy);
+  buy.disabled = !state || (!state.owner && state.gold < it.price);
+  buy.onclick = () => { if (state) confirmBuy(x); }; card.appendChild(buy);
+  if (!state) {
+    const note = document.createElement('small'); note.className = 'muted'; note.setAttribute('role', 'status');
+    note.textContent = petFailed ? 'Could not load your Booty balance.' : 'Checking your Booty balance…';
+    card.appendChild(note);
+    if (petFailed) {
+      const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'ishop-act ghost';
+      retry.textContent = 'RETRY'; retry.onclick = () => loadPetBalance(); card.appendChild(retry);
+    }
+  }
   grid.append(card); // [t2348u] Pilly is free for everyone: the counter only sells the parrot
 }
 // [Emerly musket-upgrades + gunacc]
@@ -78,7 +87,24 @@ export function mockProvider(seed = {}) {
 }
 
 let provider = null, state = null, open = false, view = { vendor: 'shop', tab: 'skins', slot: 'hat', sel: null }, root = null, skinMod = null;
-export const setShopProvider = (p) => { provider = p; state = null; };
+let shopVisit = 0, petFailed = false, petBalance = null;
+export const setShopProvider = (p) => {
+  provider = p; state = null; shopVisit++; petBalance = null;
+  if (open && view.vendor === 'pets') { petFailed = false; render(); loadPetBalance(); }
+};
+function loadPetBalance() {
+  if (petBalance || !open || view.vendor !== 'pets') return;
+  const ticket = shopVisit, src = provider, retry = petFailed;
+  petFailed = false;
+  if (retry) render();
+  const task = Promise.resolve().then(() => src?.load()).catch(() => null).then(st => {
+    if (!open || ticket !== shopVisit || view.vendor !== 'pets' || src !== provider) return;
+    // Catalog art and price are local. Only an actual provider balance enables Buy.
+    state = st && typeof st.gold === 'number' && Number.isFinite(st.gold) && st.gold >= 0 ? st : null;
+    petFailed = !state; render();
+  }).finally(() => { if (petBalance === task) petBalance = null; });
+  petBalance = task;
+}
 export const getShopProvider = () => provider; // [dock-skin] the berth skin picker equips through the same provider
 export const isShopOpen = () => open;
 // [Timothy] the Solo / Squads split for DIAMOND: the provider's state.modes if it has one, else js/shopGoals.js (the server's
@@ -210,7 +236,7 @@ function render() {
   root.dataset.vendor = view.vendor; root.dataset.tab = view.tab;
   root.style.setProperty('--ishop-awning', V.awning || 'transparent'); root.classList.toggle('stall', !!V.awning);
   $('.ishop-title b', root).textContent = view.title || V.name; $('.ishop-title small', root).textContent = V.sub;
-  $('.ishop-purse', root).innerHTML = `<i class="coin"></i>${state.owner ? 'OWNER · ' : ''}${fmtGold(state.gold)}`;
+  $('.ishop-purse', root).innerHTML = `<i class="coin"></i>${state ? (state.owner ? 'OWNER · ' : '') + fmtGold(state.gold) : '—'}`;
   for (const sel of ['.ishop-bsts', '.ishop-detail', '.ishop-actbar', '.ishop-foot']) $(sel, root).hidden = false;
   if (V.pets) return renderPetStore();
   // [Timothy] V.upgrades adds an UPGRADES tab (opens the ship upgrades panel); no vendor sets it now: SHIP SKINS and the UPGRADE SHOP are separate
@@ -401,6 +427,7 @@ function toast(t) { const el = document.createElement('div'); el.className = 'is
 export async function openShop(opts = {}) {
   if (PILLY_ENABLED && opts.vendor === 'pets') window.PFP_PILLY?.refresh();
   if (ON_PORTAL || !provider) return false; // crypto-free portal builds: no Battle Royale, no shared gold, so no shop
+  if (opts.vendor === 'pets' && open && view.vendor === 'pets') return true;
   if (!root) build();
   const v = VENDORS[opts.vendor] ? opts.vendor : 'shop', V = VENDORS[v];
   const sTab = tabForSlot(V, opts.slot);   // [V6 store] a boots / pants link opens the SHOES & PANTS tab
@@ -413,16 +440,27 @@ export async function openShop(opts = {}) {
   if (!tab) tab = V.tabs.includes(lastTab) ? lastTab : V.tabs[0];
   const slot0 = (V.slots && V.slots.length) ? V.slots[0] : null;
   view = { vendor: v, tab, slot: sTab || (V.slots.includes(opts.slot) ? opts.slot : slot0), sel: opts.item || null, title: typeof opts.title === 'string' ? opts.title : null };
+  const visit = ++shopVisit;
+  if (V.pets) {
+    state = null; petFailed = false; petBalance = null;
+    open = true; root.classList.remove('hidden'); document.documentElement.classList.add('shop-open'); render();
+    $('.ishop-x', root)?.focus({ preventScroll: true });
+    try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: true, vendor: v } })); } catch {}
+    loadPetBalance();
+    return true;
+  }
   if (!skinMod) try { const [a, b, c] = await Promise.all([import('./skins.js'), import('./pvpSkins.js'), import('./skinPreview.js')]); skinMod = { skinSwatch: a.skinSwatch, pvpSkin: b.pvpSkin, previewCards: c.previewCards }; } catch { skinMod = null; }
-  state = await provider.load(); if (!state) return false; // offline: the caller shows a toast
+  if (visit !== shopVisit) return false;
+  const loaded = await provider.load(); if (visit !== shopVisit || !loaded) return false; // offline: the caller shows a toast
+  state = loaded;
   open = true; root.classList.remove('hidden'); document.documentElement.classList.add('shop-open'); render();
   try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: true, vendor: v } })); } catch {}
   return true;
 }
 export function closeShop() {
-  if (!open) return; releaseParrotPreviews(root); open = false; root.classList.add('hidden'); hideConfirm(); document.documentElement.classList.remove('shop-open');
+  if (!open) return; shopVisit++; petBalance = null; releaseParrotPreviews(root); open = false; root.classList.add('hidden'); hideConfirm(); document.documentElement.classList.remove('shop-open');
   if (view.vendor === 'crew') releaseGearPreviews();
-  try { import('./skinPreview.js').then(m => m.pausePreviews?.()); } catch {}
+  if (skinMod) try { import('./skinPreview.js').then(m => m.pausePreviews?.()); } catch {}
   try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: false } })); } catch {}
 }
 
@@ -438,7 +476,12 @@ function entry() {
 window.PFP_SHOP = { openShop, closeShop, isShopOpen, setShopProvider, mockProvider };
 window.PFP_ISLAND_SHOP = { openShop, closeShop, isShopOpen, setShopProvider, mockProvider }; // [Timothy] js/shop.js also sets window.PFP_SHOP (upgrade shop); whichever loads last wins, so tests use this one
 if (!ON_PORTAL) { window.openShop = openShop; window.closeShop = closeShop; window.isShopOpen = isShopOpen; }
-export const refreshShop = () => { if (open && provider) provider.load().then(st => { if (st && open) { state = st; render(); } }); };
+export const refreshShop = () => {
+  if (!open || !provider) return;
+  if (view.vendor === 'pets') { loadPetBalance(); return; }
+  const visit = shopVisit;
+  provider.load().then(st => { if (st && open && visit === shopVisit) { state = st; render(); } });
+};
 
 // Use the original island CREW ROOM panel, including its fonts, colours and previews.
 let hullCrewGeneration = 0;
