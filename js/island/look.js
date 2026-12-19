@@ -146,7 +146,67 @@ vec2 isTri(int L, vec3 p, vec3 w) { float s = 1.0 / uScale[L]; float l = float(L
 }
 // [nature kit] cut-out cards (aMat 14): the Blender card sheet (palm fronds, leaf clusters, fern, vine) through aCardUv
 const CARD_VDECL = '\nattribute vec2 aCardUv; varying vec2 vCUv;\n', CARD_FDECL = '\nuniform sampler2D uCards; varying vec2 vCUv;\n';
-function fragColor(low, cards = false, road = null, cinematic = false) {
+// Desktop experiment. Use the native ocean step and current snapped origin to
+// reconstruct the same triangle at the shoreline, including past crest samples.
+const SHORE_SWASH_FRAG = `
+varying vec3 vSwashWorld;
+uniform float uSwashStep, uSwashClock, uSwashStorm;
+uniform vec3 uSwashOrigin;
+uniform mat3 uSwashCove;
+uniform vec4 uSwashWaves[4], uSwashC[4], uSwashS[4], uSwashLast[4];
+vec4 swashHistory(vec2 world) {
+  vec2 cell=(world-uSwashOrigin.xz)/uSwashStep, f=fract(cell);
+  float hi=step(1.0,f.x+f.y), dir=1.0-2.0*hi;
+  vec2 origin=(floor(cell)+vec2(hi))*uSwashStep+uSwashOrigin.xz;
+  vec2 e=mix(f,1.0-f,hi);
+  vec4 h=vec4(0.0);
+  for(int i=0;i<4;i++){
+    vec4 w=uSwashWaves[i], c=uSwashC[i], s=uSwashS[i], l=uSwashLast[i];
+    float phase=w.w*dot(w.xy,origin)-sqrt(9.8*w.w)*uSwashClock;
+    float sn=sin(phase), cs=cos(phase), C=1.0-e.x-e.y+dot(e,c.xy), S=dir*dot(e,s.xy);
+    float im=sn*C+cs*S, re=cs*C-sn*S;
+    h+=w.z*vec4(im,im*c.z+re*s.z,im*c.w+re*s.w,im*l.x+re*l.y);
+  }
+  return h;
+}
+`;
+const SHORE_SWASH_COLOR = `
+      vec2 cove=(uSwashCove*vec3(vSwashWorld.xz,1.0)).xy;
+      float reach=(1.0-smoothstep(39.0,88.0,distance(cameraPosition,vSwashWorld)))
+        *(1.0-smoothstep(2.67,3.05,vSwashWorld.y))
+        *smoothstep(.47,.79,normalize(vON).y)
+        *smoothstep(1.90,2.15,dot(cove,cove));
+      if(reach>.003) {
+        vec4 h=swashHistory(vSwashWorld.xz);
+        vec2 pS=vOP.xz;
+        float advance=smoothstep(-.015,.43,h.x-h.y);
+        float pastAdvance=smoothstep(-.015,.45,h.y-h.z);
+        float tideBreak=.074*sin(pS.y*.21+pS.x*.063)+.035*sin(pS.y*.44-pS.x*.13);
+        float rush=(.22+.37*advance+.16*uSwashStorm)*(1.0+.21*sin(.085*pS.y+.053*pS.x));
+        float currentLip=h.x+rush+tideBreak;
+        // Attenuate older reaches instead of resetting the dark sand to dry
+        // wherever the geometric ocean surface has already withdrawn.
+        float ghost=max(h.y+.13+.32*pastAdvance, max(h.z+.08,h.w-.19));
+        float dampTop=clamp(max(currentLip-.06,ghost),h.x,h.x+1.15);
+        float emerged=smoothstep(-.11,.09,vSwashWorld.y-h.x);
+        float retained=(1.0-smoothstep(-.06,.21,vSwashWorld.y-dampTop))*emerged;
+        float swashActive=reach*shoreSand;
+        float damp=retained*swashActive;
+        diffuseColor.rgb*=mix(vec3(1.0),vec3(.52,.575,.595),damp);
+        d.y=mix(d.y,.50,damp*.64);
+        // A continuous broken leading lip advances with the wave. A much
+        // thinner lattice follows the retreat and fades into the dark film.
+        float irregular=.51+.23*sin(pS.y*.73-pS.x*.31+.52*sin(pS.x*.21))
+          +.15*sin(pS.x*1.39+pS.y*.58+uSwashClock*.29);
+        float edge=(1.0-smoothstep(.025,.18,abs(vSwashWorld.y-currentLip)))
+          *(.20+.80*smoothstep(.15,.72,irregular)) * mix(.42,1.,advance);
+        float trail=retained*(1.0-smoothstep(.17,.66,abs(vSwashWorld.y-h.x-.22)))
+          *smoothstep(.46,.86,irregular)*mix(.37,.12,advance);
+        float aerated=swashActive*emerged*clamp(edge*.74+trail*.50,0.0,.78);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.80,.79),aerated);
+      }
+`;
+function fragColor(low, cards = false, road = null, cinematic = false, swash = null) {
   return `
 float isH = 0.0; int isM = int(vMat + 0.5);
 if (isM > 0) {
@@ -244,6 +304,7 @@ if (isM > 0) {
       // Only material detail: wet pack loses its sharp wind ripple relief.
       diffuseColor.rgb*=mix(vec3(1.0),mix(drySand,wetSand,seep*.92),shoreSand);
       d.y=mix(d.y,.50,seep*shoreSand*.56);
+      ${swash ? SHORE_SWASH_COLOR : ''}
       float deposited=smoothstep(.36,.68,L[3].x*.43+L[4].y*.57) *
         smoothstep(.16,.51,field+stone*.44);
       // Silt mottles and glints only where existing material signals grit.
@@ -398,7 +459,24 @@ const FRAG_RIM = `
 if (isM != 1 && isM != 13) { float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); outgoingLight += vec3(1.0, 0.86, 0.66) * rim * 0.22 * diffuseColor.rgb; }
 `;
 // patch a MeshToonMaterial with the island surface (and optional palm sway)
-export function islandSurface(mat, { low, uTime = null, sway = false, cards = null, road = null }) {
+// One setup allocation on explicit opt-in. Time, origin and wave amplitude remain live references.
+export function beachSwashUniforms(ocean, coast, toHarbor) {
+  const step = ocean.mesh?.userData.step, waves = ocean.uniforms?.uWaves, clock = ocean.uniforms?.uTime;
+  if (!(step > 0) || !clock || !ocean.uniforms?.uStorm || waves?.value.length !== 4 || !coast?.SWIM_COVE) return null;
+  const phase = (w, dt) => Math.sqrt(9.8*w.w)*dt;
+  const trig = fn => waves.value.map(w => new THREE.Vector4(
+    fn(step*w.w*w.x), fn(step*w.w*w.y), fn(phase(w,.36)), fn(phase(w,.96))));
+  const C=coast.SWIM_COVE, xyz=(x,z)=>toHarbor(...coast.t2w(x,z));
+  const a=xyz(C.lx,C.lz), b=xyz(C.lx+1,C.lz), c=xyz(C.lx,C.lz+1);
+  const ux=(b[0]-a[0])/C.ax, uz=(b[1]-a[1])/C.ax, vx=(c[0]-a[0])/C.az, vz=(c[1]-a[1])/C.az;
+  const blockCove = new THREE.Matrix3().set(ux,uz,-ux*a[0]-uz*a[1],vx,vz,-vx*a[0]-vz*a[1],0,0,1);
+  return { uSwashStep:{value:step}, uSwashClock:clock, uSwashStorm:ocean.uniforms.uStorm,
+    uSwashOrigin:{value:ocean.mesh.position}, uSwashWaves:waves, uSwashC:{value:trig(Math.cos)}, uSwashS:{value:trig(Math.sin)},
+    uSwashLast:{value:waves.value.map(w=>new THREE.Vector4(Math.cos(phase(w,1.87)),Math.sin(phase(w,1.87)),0,0))},
+    uSwashCove:{value:blockCove} };
+}
+export function islandSurface(mat, { low, uTime = null, sway = false, cards = null, road = null, swashPilot = null }) {
+  const swash = !low && HARBOR_SURFACE_ON && swashPilot;
   const tex = detailTexture(low);
   const cinematic = !low && gfxFlags.ultra;
   mat.gradientMap = softRamp();
@@ -410,14 +488,15 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
     }
     s.uniforms.uDetail = { value: tex }; s.uniforms.uScale = { value: SCALE }; s.uniforms.uBump = { value: BUMP }; Object.assign(s.uniforms, LIB_U); if (cards) s.uniforms.uCards = { value: cards };
     if (sway) s.uniforms.uTime = uTime;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VERT_DECL + (cards ? CARD_VDECL : '') + (sway ? SWAY_DECL : ''))
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY + (cards ? 'vCUv = aCardUv;\n' : '') + (sway ? SWAY_BODY : ''));
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + fragDecl(low) + (cards ? CARD_FDECL : ''))
-      .replace('#include <color_fragment>', '#include <color_fragment>\n' + fragColor(low, !!cards, road, cinematic))
+    if (swash) Object.assign(s.uniforms,swash);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VERT_DECL + (cards ? CARD_VDECL : '') + (sway ? SWAY_DECL : '') + (swash ? '\nvarying vec3 vSwashWorld;\n' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY + (cards ? 'vCUv = aCardUv;\n' : '') + (sway ? SWAY_BODY : '') + (swash ? 'vSwashWorld = (modelMatrix * vec4(position, 1.0)).xyz;\n' : ''));
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + fragDecl(low) + (cards ? CARD_FDECL : '') + (swash ? SHORE_SWASH_FRAG : ''))
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + fragColor(low, !!cards, road, cinematic, swash))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (low ? '' : FRAG_BUMP))
       .replace('#include <opaque_fragment>', (low || cinematic ? '' : FRAG_RIM) + '#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => `isl_surf_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}`;
+  mat.customProgramCacheKey = () => `isl_surf_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}${swash ? '_beachswash' : ''}`;
   return mat;
 }
 // instanced grass with wind sway (tip-weighted, per-instance phase)

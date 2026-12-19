@@ -2272,7 +2272,7 @@ function digChest(MATS, OUT, low, d) {
 }
 
 // ---------- assemble ----------
-export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, renderer, kit = null, nat = null, decorHulls = true }) { // [Emerly] decorHulls
+export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, renderer, kit = null, nat = null, decorHulls = true, shoreTerrain = null }) { // [Emerly] decorHulls
   const root = new THREE.Group(); root.name = 'foot'; scene.add(root);
   const F = [];                                                  // torch / lamp / fire flame spots
   const NCX = Math.ceil(NX / CH), NCZ = Math.ceil(NZ / CH), chunks = [];
@@ -2280,7 +2280,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const cx = X0 + (ci * CH + Math.min(CH, NX - ci * CH) / 2) * G, cz = Z0 + (cj * CH + Math.min(CH, NZ - cj * CH) / 2) * G;
     let land = false; for (let j = cj * CH; j <= Math.min(NZ, cj * CH + CH) && !land; j += 4) for (let i = ci * CH; i <= Math.min(NX, ci * CH + CH); i += 4) if (Hg[IDX(i, j)] > -8) { land = true; break; }
     if (!land) continue;
-    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), MATS.toon); mesh.receiveShadow = !low; mesh.name = `chunk_${ci}_${cj}`; mesh.visible = false;
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), shoreTerrain || MATS.toon); mesh.receiveShadow = !low; mesh.name = `chunk_${ci}_${cj}`; mesh.visible = false;
     const [tlx0, tlz0] = worldToTown(X0 + ci * CH * G, Z0 + cj * CH * G), [tlx1, tlz1] = worldToTown(X0 + Math.min(NX, ci * CH + CH) * G, Z0 + Math.min(NZ, cj * CH + CH) * G);
     const urban = Math.max(tlx0, tlx1) >= PAVE_TOWN_BB.lx0 && Math.min(tlx0, tlx1) <= PAVE_TOWN_BB.lx1 && Math.max(tlz0, tlz1) >= PAVE_TOWN_BB.lz0 && Math.min(tlz0, tlz1) <= PAVE_TOWN_BB.lz1; // [ground-lowres] keep town chunks on the 4 m LOD (LOW would otherwise use 8 m even at the camera)
     chunks.push({ ci, cj, cx, cz, mesh, geos: {}, lod: -1, urban }); root.add(mesh);
