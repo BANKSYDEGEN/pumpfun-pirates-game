@@ -1,3 +1,4 @@
+import {privateRoomWeather} from '../weatherRoofs.js';
 import { setCasinoFootProbe } from '../island/casinoLazy.js';
 import { createAmbientLocation } from './ambientLocation.js';
 import { JUNGLE_CHEST_ID, JUNGLE_LOCK_NOTE, jungleRun } from '../island/areas/jungleRun.js';
@@ -1001,6 +1002,10 @@ export async function createDock(ctx) {
     layout, world, zone, docking, walker, fnet, NO_TARGET, plaza, battery, battle, crewFight, toast: (m, ms) => toast(m, ms), // [v347] shore <-> sea combat toasts (pvp.js)
     get lootBags() { return lootBags; }, safeZone: { inside: (x, z) => insideSafeZoneH(x, z), zoneAt: (x, z) => zoneAtH(x, z), coliseum: (x, z) => isInsideColiseumH(x, z), hud: isleSafeHud },
     getUnderwaterView, getUnderwaterWarmup,
+    // Private interiors replace the outdoor scene. Shops and the live casino stay in the
+    // Harbor scene and are masked by their bounded roof prisms instead.
+    get indoorWeatherBlocked(){return privateRoomWeather(on,houses,shipHull);},
+    weatherShelter:camera=>on?world.weatherShelter(camera):null,
     get on() { return on; }, get onFoot() { return onFoot; }, get canoeing() { return canoe?.mode === 'canoe'; }, get inHull() { return !!shipHull?.inHull; }, get posed() { return restPosed(); }, standUp, shipHull, canoe, pet: petF, pirate, goAshoreAt,
     ship, camera: cameraHook,
     ambience: () => ambientListener({on,onFoot,inHull:!!shipHull?.inHull,inHouse:!!houses?.inHouse,canoeing:canoe?.mode==='canoe',w:walker.w}),

@@ -393,7 +393,14 @@ export const BUILD_MS = Math.round(performance.now() - t0);
 let Hb = null, CHUNKS = null; const DELTA = new Map(), PAINTM = new Map(); // [build-mode] PAINTM: cell -> [splat layer, 0..1]
 // [build-mode] a deleted built-in piece takes its walk decks + colliders with it (those whose centre sits inside its footprint); restore = back on
 export function pieceBlockers(box, off) { const hit = (x, z) => x >= box.min.x - 0.3 && x <= box.max.x + 0.3 && z >= box.min.z - 0.3 && z <= box.max.z + 0.3; let n = 0;
-  for (const d of AREA_DECKS) if (hit(d.x, d.z) && d.y >= box.min.y - 1 && d.y <= box.max.y + 1) { d.off = off; n++; }
+  for (const d of AREA_DECKS) if (hit(d.x, d.z) && d.y >= box.min.y - 1 && d.y <= box.max.y + 1) {
+    // The fountain and its flush inlay overlap the center but neither supports the plaza.
+    // Only the structural slab (or the combined structural bake containing it) owns this deck.
+    if (d.id === 'rb_plaza' && !(box.min.x <= d.x - d.hw + .05 && box.max.x >= d.x + d.hw - .05
+        && box.min.z <= d.z - d.hl + .05 && box.max.z >= d.z + d.hl - .05
+        && box.min.y <= d.y - .4 && box.max.y >= d.y - .05)) continue;
+    d.off = off; n++;
+  }
   for (const o of [...CIRC, ...BOXES]) if (hit(o.x, o.z)) { o.off = off; n++; } return n; }
 function rebuild(dirty) { if (CHUNKS) for (const c of CHUNKS) if (dirty.has(c.ci + ',' + c.cj)) { for (const g of Object.values(c.geos)) if (g !== c.mesh.geometry) g.dispose(); const old = c.mesh.geometry; c.geos = {}; if (c.lod >= 0) { c.geos[c.lod] = chunkGeo(c.ci, c.cj, c.lod); c.mesh.geometry = c.geos[c.lod]; old.dispose(); } } }
 let KERB_HOOK = null;   // [stairs2] createFoot: re-lay the kerbs after a terrain edit (debounced)

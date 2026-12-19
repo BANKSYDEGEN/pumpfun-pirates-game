@@ -1,3 +1,4 @@
+import {makeRoofUniforms,roofGLSL} from './weatherRoofs.js';
 import * as THREE from 'three';
 
 // Shared wave field: identical math on CPU (ship buoyancy) and GPU (ocean mesh).
@@ -842,11 +843,11 @@ export function createRain(count) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
-  const uniforms = { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uBox: { value: box }, uFlash: { value: 0 }, uAlpha: { value: 0.28 } };
+  const uniforms = { ...makeRoofUniforms(), uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uBox: { value: box }, uFlash: { value: 0 }, uAlpha: { value: 0.28 } };
   const mat = new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
     vertexShader: `
-      uniform float uTime; uniform vec3 uCam; uniform vec3 uBox; attribute float aEnd; varying float vA;
+      uniform float uTime; uniform vec3 uCam; uniform vec3 uBox; attribute float aEnd; varying float vA; varying vec3 vRainP;
       void main(){
         float drop = fract(position.x*4.23 + position.z*1.87);
         float gust = sin(uTime*0.84);
@@ -855,10 +856,12 @@ export function createRain(count) {
         p = mod(p - uCam + uBox * 0.5, uBox) + uCam - uBox * 0.5;
         p.x += gust*2.6;
         p -= (vel+vec3(2.18*cos(uTime*0.84),0.,0.))*(0.018+0.021*drop)*aEnd;
-        vA = aEnd;
+        vA = aEnd; vRainP = p;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
-    fragmentShader: `uniform float uFlash; uniform float uAlpha; varying float vA; void main(){ gl_FragColor = vec4(vec3(0.7,0.78,0.85) + uFlash, uAlpha * (1.0 - vA * 0.6)); }`,
+    fragmentShader: `uniform float uFlash; uniform float uAlpha; varying float vA; varying vec3 vRainP;
+      ${roofGLSL}
+      void main(){ if(uRoofCount>0&&underRoof(vRainP))discard; gl_FragColor = vec4(vec3(0.7,0.78,0.85) + uFlash, uAlpha * (1.0 - vA * 0.6)); }`,
   });
   const lines = new THREE.LineSegments(geo, mat);
   lines.frustumCulled = false;
@@ -871,20 +874,23 @@ export function createSnow(count) {
   const seeds = new Float32Array(count * 3);
   for (let i = 0; i < seeds.length; i++) seeds[i] = Math.random();
   geo.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
-  const uniforms = { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() } };
+  const uniforms = { ...makeRoofUniforms(), uTime: { value: 0 }, uCam: { value: new THREE.Vector3() } };
   const mesh = new THREE.Points(geo, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
     vertexShader: `
       uniform float uTime;
       uniform vec3 uCam;
       varying float alpha;
+      ${roofGLSL}
       void main(){
         vec3 span = vec3(44.,26.,44.);
         float seed = position.z * 63.;
         vec3 p = position * span;
         p += vec3(0.52*uTime + sin(uTime+seed), -(1.1+position.x)*uTime, 0.55*cos(seed+uTime*0.8));
         p = mod(p-uCam+span*0.5,span)-span*0.5;
-        vec4 mv = viewMatrix * vec4(p+uCam,1.);
+        vec3 wp=p+uCam;
+        if(uRoofCount>0&&underRoof(wp)){alpha=0.;gl_PointSize=1.;gl_Position=vec4(2.,2.,2.,1.);return;}
+        vec4 mv = viewMatrix * vec4(wp,1.);
         float d = length(p);
         alpha = smoothstep(0.6,2.,d)*(1.-smoothstep(13.,22.,d))*(1.-smoothstep(10.,13.,abs(p.y)));
         gl_PointSize = clamp((22.+position.y*28.)/max(1.,d),1.,8.);

@@ -15,13 +15,34 @@ import { updateFlyingParrot } from './parrotFlight.js';
 import { devHook } from './env.js'; // [security L] console/test hook: local dev servers only
 import * as THREE from 'three';
 import { pirateFigure } from './pirates.js';
-import { pirateBodyLod } from './pirateGLB.js';
+import { pirateLookRevision } from './pirateGLB.js';
+import { gfxFlags } from './phoneMode.js';
+import { v8CoatAsset, v8DeckAsset } from './pirateItems.js';
 import { applyGear, normalizeGear, raulItemOf } from './pirateGear.js';
 
 const LOW = (() => { try { return /quality=low/.test(location.search) || matchMedia('(pointer: coarse)').matches; } catch { return false; } })();
 // [v6-store-clothes] <slot>_<id>.png = male V6, <slot>_<id>_f.png = female V6 (tools: /tmp bake on the live V6 bodies)
 const PNG = (slot, id) => new URL(`../assets/pirates/thumbs/${slot}_${id}.png`, import.meta.url).href;
 export const thumbFallback = PNG;
+const fallbackOf = (slot, id, o) => o.png
+  ? new URL(`../assets/pirates/thumbs/${o.png}.png`, import.meta.url).href
+  : slot === 'outfit' && id === 'shirt' && (o.body | 0) === 1
+    ? PNG('r2/outfit', 'shirt_f') // baked once with the real V7 Low garment, not the legacy V6 sash
+    : PNG(slot, (o.body | 0) && slot !== 'beard' ? id + '_f' : id);
+const phoneAsset = () => typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+  (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches));
+const lodOf = (o) => o.lod || (gfxFlags.previewQuality === 'low' || (!gfxFlags.previewQuality && LOW) ? 'lo' : 'hi');
+function assetKey(slot, id, o) {
+  if (slot === 'map') return 'map';
+  const lod = lodOf(o), v8 = pirateLookRevision({ lod, phone: phoneAsset(), query: typeof location !== 'undefined' ? location.search : '' }) === 8;
+  const p = { lod, v8, female: (o.body | 0) === 1 };
+  const activated = { ...(o.wear || {}), [slot]: id };
+  const assets = ['outfit', 'pants', 'boots'].map((slot) => {
+    const rid = raulItemOf(slot, activated[slot], o);
+    return v8CoatAsset(p, rid, lod === 'lo') || v8DeckAsset(p, rid, lod === 'lo') || '';
+  });
+  return `v${v8 ? 8 : 7}-${lod}:${assets.join(',')}`;
+}
 // framing per slot (pirate space: y up, +z = the pirate's front, +x = his left; height 1.75 m)
 //   c = look-at point, d = camera direction, r = half the shown height
 const FRAME = {   // measured from the skinned item bounds in the idle pose (big-head v4: head ~1.2-1.75 m, hands ~0.55 m)
@@ -42,39 +63,45 @@ const FRAME = {   // measured from the skinned item bounds in the idle pose (big
   // [Raul items redo 2] the ground pets stand by the captain's left foot (js/petRig.js anchors x 1.25 for the 1.75 m mannequin)
   'parrot:pet_cat': { c: [0.47, 0.2, 0.05], d: [0.75, 0.22, 1], r: 0.27 }, 'parrot:pet_cat_black': { c: [0.47, 0.2, 0.05], d: [0.75, 0.22, 1], r: 0.27 }, 'parrot:pet_monkey': { c: [0.56, 0.36, 0.05], d: [0.45, -0.05, 1], r: 0.46 },
   'parrot:pet_chimp': { c: [0.64, 0.4, 0.05], d: [0.45, -0.05, 1], r: 0.5 }, 'parrot:pet_gorilla': { c: [0.85, 0.5, 0.05], d: [0.75, 0.22, 1], r: 0.62 }, 'parrot:pet_gorilla_white': { c: [0.85, 0.5, 0.05], d: [0.75, 0.22, 1], r: 0.62 }, 'parrot:pet_tiger': { c: [0.62, 0.46, 0.05], d: [0.6, 0.0, 1], r: 0.64 },
+  'boots:boots_classic_v8': { c: [0, .132, .055], d: [.66, .24, .94], r: .205 },
   'hat:crown_imperial': { c: [0, 1.82, 0.05], d: [0.3, 0.22, 1], r: 0.5 },
   'hat:mask_luchador': { c: [0, 1.4, 0.05], d: [0.3, 0.12, 1], r: 0.36 },   // [Raul wrestler] the full-head mask: brow skull to the open chin   // [v143] the tall Imperial Crown (cross ~2.2 m) with the face under it
 };
 // the frame for this slot, mirrored to the pirate's LEFT (+x) for a left hook / peg
-function frameOf(slot, o, id) { if (o?.frame === 'full') return FRAME.full; const F = FRAME[slot + ':' + id] || FRAME[slot] || FRAME.outfit, side = slot === 'hook' ? o.hookSide : slot === 'leg' ? o.legSide : 'R';
+function frameOf(slot, o, id) { if (o?.frame === 'full') return FRAME.full; const fitId = slot === 'boots' && id === 'boots_classic' && fig?.userData?.v4?.v8 ? id + '_v8' : id; const F = FRAME[slot + ':' + fitId] || FRAME[slot] || FRAME.outfit, side = slot === 'hook' ? o.hookSide : slot === 'leg' ? o.legSide : 'R';
   return side === 'L' ? { c: [-F.c[0], F.c[1], F.c[2]], d: [-F.d[0], F.d[1], F.d[2]], r: F.r } : F; }
-const lookOf = (slot, o) => slot === 'map' ? '' : [slot === 'outfit' ? (o.skin || 'classic') : '', slot === 'hat' ? (o.hatColor | 0) : '', slot === 'hook' ? (o.hookSide === 'L' ? 'L' : 'R') : '',
+const lookOf = (slot, o) => slot === 'map' ? '' : [slot === 'outfit' || o.wear?.outfit ? (o.skin || 'classic') + ':' + (o.outfitColor | 0) : '', slot === 'hat' ? (o.hatColor | 0) : '', slot === 'hook' ? (o.hookSide === 'L' ? 'L' : 'R') : '',
   slot === 'leg' ? (o.legSide === 'L' ? 'L' : 'R') : '', o.skinColor | 0, o.hairColor | 0, o.body | 0, o.eyeColor | 0, slot === 'cape' ? (o.capeColor | 0) : '', slot === 'pants' ? (o.pantsColor | 0) : '', slot === 'boots' ? (o.bootsColor | 0) : '', o.wear ? JSON.stringify(o.wear) + (o.skin || '') : ''].join('|');   // [Timothy] wear = other items worn under it (the Crew Shop's uniform)
-const keyOf = (slot, id, o) => `${slot}:${id}|${lookOf(slot, o)}|${o.w || TW}x${o.h || TH}|${o.lod || ''}|${o.frame || ''}`;
+const keyOf = (slot, id, o) => `${slot}:${id}|${lookOf(slot, o)}|${o.w || TW}x${o.h || TH}|${assetKey(slot, id, o)}|${o.frame || ''}`;
 const TW = 200, TH = 102;   // the shop card swatch is 150 x 76 (css .ishop-sw), drawn at ~1.33x
 const cache = new Map();   // key -> dataURL
 let previewGeneration = 0, dressing = 0;
-let R = null, scene = null, cam = null, fig = null, figP = null, scroll = null, idleT = 0;
+let R = null, scene = null, cam = null, fig = null, figP = null, figLod = null, scroll = null, idleT = 0;
 const queue = []; let pumping = false;
 export const thumbStats = { renders: 0, ms: [], dressMs: [], drawMs: [], firstReadyMs: 0 };
 
-function setup(lod) {
-  if (R) return figP;
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  R = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: !LOW, preserveDrawingBuffer: true, powerPreference: 'low-power' });
-  R.setPixelRatio(1); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.15; R.setClearColor(0x000000, 0);
-  scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xfff4e0, 0x3a4a5a, 1.7));
-  const key = new THREE.DirectionalLight(0xffffff, 2.3); key.position.set(2, 4, 3); scene.add(key);
-  const rim = new THREE.DirectionalLight(0xbfd8ff, 0.9); rim.position.set(-2, 2, -3); scene.add(rim);
-  cam = new THREE.PerspectiveCamera(28, 1, 0.05, 20);
+function setup(lod, body) {
+  if (!R) {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    R = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: !LOW && gfxFlags.previewQuality !== 'low', preserveDrawingBuffer: true, powerPreference: 'low-power' });
+    R.setPixelRatio(1); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.15; R.setClearColor(0x000000, 0);
+    scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xfff4e0, 0x3a4a5a, 1.7));
+    const key = new THREE.DirectionalLight(0xffffff, 2.3); key.position.set(2, 4, 3); scene.add(key);
+    const rim = new THREE.DirectionalLight(0xbfd8ff, 0.9); rim.position.set(-2, 2, -3); scene.add(rim);
+    cam = new THREE.PerspectiveCamera(28, 1, 0.05, 20);
+  }
+  if (figP && figLod === lod) return figP;
+  // Crew and desktop item details share this renderer, not the first mannequin's LOD.
+  if (fig) { fig.removeFromParent(); fig.userData.dispose?.(); }
+  figLod = lod;
   const t0 = performance.now();
-  figP = new Promise((res) => { fig = pirateFigure({ bodyFromGear: true, look: { skin: 0, hair: 0 }, low: (lod || pirateBodyLod({ low: false })) === 'lo', /* [crew holes] BANKSY "shop mannequins have holes": ONE figure, so phones get the High body too (the Low one shredded the beard / hair and poked skin through tops) */ height: 1.75, clip: 'idle', onReady: (p) => { thumbStats.firstReadyMs = Math.round(performance.now() - t0); res(p); } }); scene.add(fig); });
+  figP = new Promise((res) => { fig = pirateFigure({ bodyFromGear: true, female: (body | 0) === 1, look: { skin: 0, hair: 0 }, low: lod === 'lo', height: 1.75, clip: 'idle', onReady: (p) => { thumbStats.firstReadyMs = Math.round(performance.now() - t0); res(p); } }); scene.add(fig); });
   return figP;
 }
 const IDLE_MS = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 3000 : 15000; // [shop-exit-crash] phones: free this 2nd GL context sooner (iOS drops the game's own context under memory pressure)
-function release(force = false) { if (!R || (!force && performance.now() - idleT < IDLE_MS) || queue.length || LIVE.size || dressing) return;
-  try { fig?.userData.dispose?.(); } catch {} R.dispose(); R.forceContextLoss?.(); R = scene = cam = fig = figP = null; }
+function release(force = false) { if (!R || (!force && performance.now() - idleT < IDLE_MS) || queue.length || LIVE.size || dressing || pumping) return;
+  try { fig?.userData.dispose?.(); } catch {} R.dispose(); R.forceContextLoss?.(); R = scene = cam = fig = figP = figLod = null; }
 setInterval(release, IDLE_MS === 3000 ? 1500 : 5000);
 
 // a little treasure map scroll (parchment with a dotted path and a red X between two wooden rolls)
@@ -95,17 +122,18 @@ function mapScroll() {
   grp.rotation.set(-0.5, 0.25, 0.08); return (scroll = grp);
 }
 
-const dressKey = (slot, id, o) => `${slot}:${id}|${lookOf(slot, o)}`;
+const dressKey = (slot, id, o) => `${slot}:${id}|${lookOf(slot, o)}|${assetKey(slot,id,o)}`;
 async function dressFor(slot, id, o) {
   dressing++; try {
+  await setup(lodOf(o), o.body);
   // [v280 crew holes] mannequin is a V6 body: classic pants cover the lo underwear hem gap unless this card IS the pants/boots (or &crewholes=0).
   const cover = (typeof location === 'undefined' || !/[?&]crewholes=0(?:&|$)/.test(location.search)) && slot !== 'pants' && slot !== 'boots' && !o.wear?.pants;
-  await applyGear(fig, normalizeGear({ ...(o.wear || {}), [slot]: id, hatColor: o.hatColor | 0, hookSide: o.hookSide, legSide: o.legSide, skinColor: o.skinColor | 0, hairColor: o.hairColor | 0, body: o.body | 0, eyeColor: o.eyeColor | 0, capeColor: o.capeColor | 0, pantsColor: o.pantsColor | 0, bootsColor: o.bootsColor | 0, ...(cover ? { pants: 'classic_pants' } : null) }), slot === 'outfit' || o.wear?.outfit ? { skin: o.skin || 'classic' } : null);
+  await applyGear(fig, normalizeGear({ ...(o.wear || {}), [slot]: id, hatColor: o.hatColor | 0, hookSide: o.hookSide, legSide: o.legSide, skinColor: o.skinColor | 0, hairColor: o.hairColor | 0, body: o.body | 0, eyeColor: o.eyeColor | 0, outfitColor: o.outfitColor | 0, capeColor: o.capeColor | 0, pantsColor: o.pantsColor | 0, bootsColor: o.bootsColor | 0, ...(cover ? { pants: 'classic_pants' } : null) }), slot === 'outfit' || o.wear?.outfit ? { skin: o.skin || 'classic' } : null);
   fig.userData.thumbKey = dressKey(slot, id, o);
   } finally { dressing--; }
 }
 async function renderOne(slot, id, o) {
-  const p = await setup(o.lod); const w = Math.min(1024, o.w || TW), h = Math.min(1024, o.h || TH); const t0 = performance.now();
+  const p = await setup(lodOf(o), o.body); const w = Math.min(1024, o.w || TW), h = Math.min(1024, o.h || TH); const t0 = performance.now();
   const isMap = slot === 'map';
   if (isMap) { fig.visible = false; const s = mapScroll(); if (!s.parent) scene.add(s); s.visible = true; cam.position.set(0, 0.25, 1.9); cam.lookAt(0, 0, 0); }
   else {
@@ -125,6 +153,7 @@ async function renderOne(slot, id, o) {
 function pump() {
   if (pumping) return; pumping = true;
   const step = async () => {
+    if (dressing) { requestAnimationFrame(step); return; }
     const job = queue.shift(); if (!job) { pumping = false; return; }
     try { job.res(await renderOne(job.slot, job.id, job.o)); } catch (e) { console.warn('[gear thumbs]', e); job.res(null); }
     requestAnimationFrame(step);   // one render per frame: never a hitch
@@ -136,43 +165,46 @@ const SHIP_SLOTS = new Set(['flag', 'figure']);   // [Raul shop items 2] ship it
 // own context = iOS kills the tab). They show the pre-baked PNGs only. ?livethumbs=1 forces the live renders back on.
 const PHONE_PNG_ONLY = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !(typeof location !== 'undefined' && /[?&]livethumbs=1(?:&|$)/.test(location.search));
 export function gearThumb(slot, id, opts = {}) {
+  opts = { ...opts, lod: lodOf(opts) };
   previewGeneration++;
   if (SHIP_SLOTS.has(slot) || PHONE_PNG_ONLY) return Promise.resolve(null);
   const k = keyOf(slot, id, opts);
-  if (cache.has(k)) { if (opts.priority) { const i = queue.findIndex((j) => j.k === k); if (i > 0) queue.unshift(...queue.splice(i, 1)); } return cache.get(k); }   // [Timothy] the detail pane jumps the card queue
-  const pr = new Promise((res) => { const job = { k, slot, id, o: opts, res }; if (opts.priority) queue.unshift(job); else queue.push(job); pump(); }).then((u) => { if (!u) cache.delete(k); return u; });
+  if (cache.has(k)) { if (opts.priority) { const i = queue.findIndex((j) => j.k === k); if (i > 0) queue.unshift(...queue.splice(i, 1)); } return Promise.resolve(cache.get(k)); }   // [Timothy] the detail pane jumps the card queue
+  const pr = new Promise((res) => { const job = { k, slot, id, o: opts, res }; if (opts.priority) queue.unshift(job); else queue.push(job); pump(); }).then((u) => { if (!u) cache.delete(k); else cache.set(k, u); return u; });
   cache.set(k, pr); return pr;
 }
 export const gearThumbCached = (slot, id, opts = {}) => { const v = cache.get(keyOf(slot, id, opts)); return v && typeof v.then !== 'function' ? v : null; };
 export function gearThumbEl(slot, id, opts = {}) {
   const img = new Image(); img.className = 'gear-thumb'; img.alt = ''; img.decoding = 'async'; img.draggable = false;
   const rid = raulItemOf(slot, id, opts), icon = rid && new URL(`../assets/pirates/items/icons/${rid}.png`, import.meta.url).href;   // Raul's 256 px icon (the chosen side)
-  img.src = opts.png ? new URL(`../assets/pirates/thumbs/${opts.png}.png`, import.meta.url).href : (opts.body | 0) && slot !== 'beard' ? PNG(slot, id + '_f') : PNG(slot, id); img.onerror = () => { if (icon && img.src !== icon) { img.src = icon; return; } img.onerror = null; img.style.visibility = 'hidden'; };
+  img.src = fallbackOf(slot,id,opts); img.onerror = () => { if (icon && img.src !== icon) { img.src = icon; return; } img.onerror = null; img.style.visibility = 'hidden'; };
   gearThumb(slot, id, opts).then((u) => { if (u) { img.onerror = null; img.style.visibility = ''; img.src = u; img.classList.add('real'); } });
   return img;
 }
 // live turning preview (the detail pane): draws the shared renderer into el's own 2D canvas ~24 fps while el is on the page
 const LIVE = new Set();
 export function gearLive(el, slot, id, opts = {}) {
+  opts = { ...opts, lod: lodOf(opts) };
   previewGeneration++;
   const cv = el.tagName === 'CANVAS' ? el : el.appendChild(document.createElement('canvas')); const w = Math.min(1024, opts.w || (LOW ? 240 : 320)), h = Math.min(1024, opts.h || Math.round(w * 76 / 150));
   cv.width = w; cv.height = h; cv.className = cv.className || 'gear-live'; const ctx = cv.getContext('2d');
   let on = true, last = 0, a = 0, ready = false, redress = false; const me = { stop }, dk = dressKey(slot, id, opts);
   if (SHIP_SLOTS.has(slot)) { const im = new Image(); im.onload = () => ctx.drawImage(im, 0, 0, w, h); im.src = PNG(slot, id); return () => {}; }
-  if (PHONE_PNG_ONLY) { const im = new Image(); im.onload = () => { ctx.clearRect(0, 0, w, h); const k = Math.min(w / im.width, h / im.height); ctx.drawImage(im, (w - im.width * k) / 2, (h - im.height * k) / 2, im.width * k, im.height * k); }; im.src = opts.png ? new URL(`../assets/pirates/thumbs/${opts.png}.png`, import.meta.url).href : (opts.body | 0) && slot !== 'beard' ? PNG(slot, id + '_f') : PNG(slot, id); return () => {}; }   // [v368] phones: the baked PNG, no live turn   // [Raul shop items 2]
+  if (PHONE_PNG_ONLY) { const im = new Image(); im.onload = () => { ctx.clearRect(0, 0, w, h); const k = Math.min(w / im.width, h / im.height); ctx.drawImage(im, (w - im.width * k) / 2, (h - im.height * k) / 2, im.width * k, im.height * k); }; im.src = fallbackOf(slot,id,opts); return () => {}; }   // [v368] phones: the baked PNG, no live turn   // [Raul shop items 2]
   LIVE.add(me);
   // [Timothy] the pane is never empty: the pre-baked PNG at once, then this item's real still (rendered FIRST, ahead of the cards),
   // then the slow turn once the card queue has drained (the shared figure is re-dressed for the cards until then)
   let turned = false; const still = new Image(); still.decoding = 'async';
   still.onload = () => { if (on && !turned) { ctx.clearRect(0, 0, w, h); ctx.drawImage(still, 0, 0, w, h); } };
-  if (slot !== 'map') still.src = opts.png ? new URL(`../assets/pirates/thumbs/${opts.png}.png`, import.meta.url).href : PNG(slot, id);
+  if (slot !== 'map') still.src = fallbackOf(slot,id,opts);
   (async () => { const u = await gearThumb(slot, id, { ...opts, priority: true }); if (u && on && !turned) still.src = u; ready = true; })();   // dresses + caches the still first
   function frame(t) {
     if (!on) return; if (!cv.isConnected && t > 2000 && last) return stop();
-    requestAnimationFrame(frame); if (!ready || t - last < 1000 / (LOW ? 20 : 30) || !R || cv.offsetParent === null || document.hidden) return; last = t;
+    requestAnimationFrame(frame); if (!ready || t - last < 1000 / (LOW ? 20 : 30) || pumping || dressing || cv.offsetParent === null || document.hidden) return; last = t;
+    if (slot === 'map' && !R) return;
     if (slot === 'map') { const s = mapScroll(); s.rotation.y = 0.25 + Math.sin(t / 900) * 0.35; fig.visible = false; s.visible = true; cam.position.set(0, 0.25, 1.9); cam.lookAt(0, 0, 0); }
     else {
-      if (fig.userData.thumbKey !== dk) { if (!queue.length && !redress) { redress = true; dressFor(slot, id, opts).finally(() => { redress = false; }); } return; }   // stills first
+      if (fig?.userData.thumbKey !== dk) { if (!queue.length && !redress) { redress = true; dressFor(slot, id, opts).finally(() => { redress = false; }); } return; }   // stills first
       if (scroll) scroll.visible = false; fig.visible = true; a += 0.03; fig.rotation.y = Math.sin(a) * 0.7;
       const F = frameOf(slot, opts, id), d = new THREE.Vector3(...F.d).normalize(), dist = F.r / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
       cam.position.set(F.c[0], F.c[1], F.c[2]).addScaledVector(d, dist); cam.lookAt(F.c[0], F.c[1], F.c[2]);

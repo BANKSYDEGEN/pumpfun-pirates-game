@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v740'; // Connected island routes, grounded bridge paving and Cottage Green
+const VERSION = 'pfp-v741'; // Keep Fountain Plaza solid, shelter weather and match shop previews
 // prev: const VERSION = 'pfp-v701'; // Plaza–Cannon Hill–lighthouse route and walk-in cameras
 // prev: const VERSION = 'pfp-v700'; // Gallows Hinterland patrols and landmark/interior polish
 // prev: const VERSION = 'pfp-v699'; // Shared Ultra ocean and ship timber finish
@@ -164,7 +164,7 @@ const SHELL = [
   "./js/dock/parkPose.js",
   "./js/dock/layout.js",
   "./js/dock/safe.js",
-  "./js/dock/world.js",
+  "./js/dock/world.js", "./js/dock/weatherShelter.js",
   "./js/dock/plaza.js",
   "./js/dock/storyMissions.js", // [story-missions] chapter 1 contacts + missions (local only)
   "./js/dock/questHub.js", "./js/dock/idolShards.js", "./js/island/shardSpawns.js", // [story-missions] quest hub rules, daily map shards
@@ -177,7 +177,7 @@ const SHELL = [
   "./js/accountUi.js", // [v106] player accounts
   "./js/easyAccount.js", // [easy-account] PROFILE name + save-progress nudge
   "./js/onfoot/net.js",
-  "./js/onfoot/pirate.js",
+  "./js/onfoot/pirate.js", "./js/onfoot/groundContact.js",
   "./js/onfoot/walker.js",
   "./js/onfoot/physics.js", // [v154] Raul: falling + swimming
   "./js/onfoot/swimPose.js", // [Raul swim-anim] tread / crawl / pull-up poses (physics.js, pirate.js)
@@ -245,7 +245,7 @@ const SHELL = [
   "./js/staticMerge.js", // [perf4] merge static same-material meshes
   "./js/crew.js",
   "./js/emotes.js",
-  "./js/ocean.js",
+  "./js/ocean.js", "./js/weatherRoofs.js",
   "./js/skyCycle.js",
   "./js/fx.js",
   "./js/wake.js",

@@ -1,0 +1,39 @@
+// Verified roofed Harbor interiors only. Existing room footprints are not collision edits.
+import { t2w } from '../island/coast.js';
+import { CASINO_ON,CASINO_HALL,CASINO_WING,CASINO_Y } from '../island/casinoData.js';
+import { MAIN_ST_SHOPS, RENTABLE_SHOPS } from '../island/hillShops.js';
+import { makeRoofSelection, nearbyRoofs } from '../weatherRoofs.js';
+export function townWeatherRoom(id,r,y0,ceil,footToHarbor){
+ const lx=(r.lx0+r.lx1)*.5,lz=(r.lz0+r.lz1)*.5;
+ const [x,z]=footToHarbor(...t2w(lx,lz)),[ex,ez]=footToHarbor(...t2w(lx+1,lz));
+ return {id,x,z,ux:ex-x,uz:ez-z,hw:(r.lx1-r.lx0)*.5,hd:(r.lz1-r.lz0)*.5,y0,ceil};
+}
+export function createHarborShelter({footToHarbor,camRooms,hillPlaces,hall}){
+ let revision='',rooms=[];
+ const selection=makeRoofSelection();
+ const refresh=()=>{
+   rooms=camRooms.map(r=>{
+     const [x,z]=footToHarbor(r.x,r.z),[xx,zz]=footToHarbor(r.x+r.ux,r.z+r.uz);
+     return {...r,x,z,ux:xx-x,uz:zz-z,y0:r.y0-.12};
+   });
+   if(CASINO_ON){
+     const ceil=CASINO_Y+CASINO_HALL.ceil;
+     for(const [id,r] of [['casino',CASINO_HALL.inner],['casino_wing',CASINO_WING.inner]])
+       rooms.push(townWeatherRoom(id,r,CASINO_Y-.12,ceil,footToHarbor));
+   }
+   const present=new Set(hillPlaces.map(p=>p.key));
+   // Skips fallback façades with no walk-in room. These IDs are the actual loaded lot geometry.
+   for(const m of [...MAIN_ST_SHOPS,...RENTABLE_SHOPS]){
+     if(!present.has(m.lot))continue;
+     const r=m.interior,f=r.floorY,a=Math.min(f.atLz0,f.atLz1)-.15,b=Math.max(f.atLz0,f.atLz1)+3.4;
+     rooms.push(townWeatherRoom(m.id,r,a,b,footToHarbor));
+   }
+   const h=hall();
+   if(h&&present.has(h.lot))rooms.push(townWeatherRoom(h.id,h.interior,h.doorY-1.55,h.doorY+6.4,footToHarbor));
+ };
+ return camera=>{
+   const key=camRooms.length+':'+hillPlaces.length;
+   if(key!==revision){revision=key;refresh();}
+   return nearbyRoofs(camera,rooms,selection);
+ };
+}

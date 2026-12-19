@@ -8,6 +8,7 @@ import { toon } from '../toon.js';
 
 export { PIRATE_GLB } from '../pirateGLB.js'; // [v100] Raul's Blender pirates v4 (js/pirates.js); the procedural deckhand below is the fallback while it loads
 import { pirateFigure } from '../pirates.js';
+import { makeGroundContact } from './groundContact.js';
 import { playLocomotion } from './locomotion.js';
 import { swimPose } from './swimPose.js'; // [Raul swim-anim] tread / crawl / pull-up / surface kick
 import { emotePose, startEmote } from './emotePose.js'; // [Raul emotes] quick-chat body motions on land
@@ -64,7 +65,7 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   const legL = add(g.leg, hips, new THREE.Vector3(-0.12, -0.16, 0)), legR = add(g.leg, hips, new THREE.Vector3(0.12, -0.16, 0));
   armL.rotation.z = 0.12; armR.rotation.z = -0.12;
   // [v100] Raul's v4 GLB body: swaps in when loaded (hides the placeholder), clips idle / walk / run by speed
-  let v4 = null; const fig = pirateFigure({ look, low, height: 1.75, gear, local, bodyFromGear, onReady: (p) => { v4 = p; hips.visible = false; } }); root.add(fig);
+  let v4 = null, groundContact = null, groundedRig = null; const fig = pirateFigure({ look, low, height: 1.75, gear, local, bodyFromGear, onReady: (p) => { v4 = p; hips.visible = false; } }); root.add(fig);
   let ph = 0, blend = 0, t = 0;
   function update(dt, speed = 0, state = 'idle') {
     if (root.userData.canoeSeat) { state = 'canoe'; speed = 0; }
@@ -88,5 +89,11 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
     body.rotation.x = 0.08 * blend + 0.14 * run; body.rotation.y = -sw * 0.08 * blend;
     body.scale.set(1, 1 + breathe * 1.5, 1);
   }
-  return { object: root, update, height: 1.75, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { fig.userData.dispose?.(); root.removeFromParent(); } };
+  function groundFrame(world, w) {
+    if (!v4 || (!world && !groundContact)) return;
+    groundContact ||= makeGroundContact();
+    if (groundedRig !== v4) { groundedRig = v4; v4.addPost('localGroundContact', groundContact.update, 3); }
+    groundContact.sample(world, w);
+  }
+  return { object: root, update, groundFrame, height: 1.75, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { fig.userData.dispose?.(); root.removeFromParent(); } };
 }

@@ -1,3 +1,4 @@
+import {writeRoofs} from './weatherRoofs.js';
 import { createUnderwaterLook } from './dock/underwaterLook.js';
 import { BUILD_VERSION } from './buildVersion.js';
 import { seaLife } from "./seaLife.js";
@@ -112,6 +113,7 @@ document.documentElement.classList.toggle('pfp-phone-mode', !!PHONE_MODE);
 const compact = isMobile && (ctxSafe || (PHONE_MODE && compactIOS(navigator.userAgent)));
 gfxFlags.compact = compact;
 gfxFlags.ultra = ULTRA;
+gfxFlags.previewQuality = quality; // shop cards match the resolved player item LOD
 gfxFlags.phoneMode = !!PHONE_MODE;
 gfxFlags.nativeTex = (PHONE_MODE && !compact) || quality !== 'low'; // [sharp] native kit / lib textures on phone AUTO
 gfxFlags.lodBias = PHONE_MODE || (isMobile && ctxSafe) ? 1.2 : 1; // [sharp] far areas load a bit later / drop sooner on phone AUTO
@@ -1749,7 +1751,7 @@ function frame() {
     ocean.uniforms.uStorm.value = sky.uniforms.uStorm.value = wakes.uniforms.uStorm.value = sm;
     // rain OFF in fair weather (was always streaking at alpha 0.28 — caused Harbor grey rain)
     rain.uniforms.uAlpha.value = skySt.rainAlpha;
-    rain.mesh.visible = !game.snow && skySt.rainAlpha > 0.02;
+    // Room/roof visibility is resolved after the frame places the camera.
     // sky dome live state
     sky.uniforms.uSunDir.value.set(skySt.sunDir.x, skySt.sunDir.y, skySt.sunDir.z);
     sky.uniforms.uMoonDir.value.set(skySt.moonDir.x, skySt.moonDir.y, skySt.moonDir.z);
@@ -1827,16 +1829,25 @@ function frame() {
   updateWildlife(t, oc, game.state === "playing");
   if (HIGH) { sun.target.position.set(oc.x, 0, oc.z); sun.position.copy(sun.target.position).add(SUN_OFF); } // [Emerly] oc = ship, or the walker on foot
   rain.uniforms.uCam.value.copy(camera.position);
-  if (game.snow && !snow) {
+  const separateRoom=!!dock?.indoorWeatherBlocked;
+  rain.mesh.visible=!separateRoom&&!game.snow&&rain.uniforms.uAlpha.value>.02;
+  if (game.snow && !separateRoom && !snow) {
     snow = createSnow(compact ? 400 : PHONE_MODE || quality === 'low' ? 800 : ULTRA ? 4800 : 2400);
     scene.add(snow.mesh);
   }
   if (snow) {
-    snow.mesh.visible = !!game.snow;
+    snow.mesh.visible = !!game.snow&&!separateRoom;
     snow.uniforms.uCam.value.copy(camera.position);
     snow.uniforms.uTime.value = t;
   }
 
+  // Nothing to check outdoors in fair weather. Each particle batch gets at most four nearby
+  // roof envelopes, retaining outdoor flakes visible through windows in shared rooms.
+  if(rain.mesh.visible||snow?.mesh.visible){
+    const cover=dock?.weatherShelter?.(camera.position);
+    if(rain.mesh.visible)writeRoofs(rain.uniforms,cover);
+    if(snow?.mesh.visible)writeRoofs(snow.uniforms,cover);
+  }
   if (game.state !== 'title') { updateBars(); updateEscortBars(); try { drawRadar(); } catch (e) { if (!drawRadar.warned) { drawRadar.warned = true; console.warn('[radar] minimap draw failed (rendering continues)', e); } } updateFireButtons(); emoteTick(); }   // [village-opt] a minimap error must never stop the frame (it froze the game with the v3 village)
   updateAmbient({ speed: player.speed, sail: player.anchor ? 0 : player.sail, playing: game.state === 'playing' && player.alive, hpFrac: player.hp / player.maxHp, roll: player.roll || 0, location: dock?.ambience, dt }); // sea / wind / creaks / low-hp + local Harbor mix
   { const cm = player.mesh.userData.captainMesh; if (cm) cm.visible = !dock?.onFoot && !dock?.canoeing && !dock?.inHull; } // [Emerly sail-around]/[v333] hide captain while paddling / in hull
