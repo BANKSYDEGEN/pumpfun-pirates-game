@@ -29,6 +29,7 @@ export function berthSignPost(b) { const [p, q] = b.signBollards || b.bollards |
   const k = 2 / dl; return { x: p[0] + dx * k, z: p[1] + dz * k, y: (b.ashore.y ?? 0) + BERTH_SIGN.y, nx, nz }; }   // signBollards[0] = lz 19 -> the plaque's lz 17
 export function createBerthSigns({ scene, berths, low }) {
   const posts = new Map(berths.map(b => [b.id, berthSignPost(b)]));
+  const occupied = new Uint8Array(berths.length); // reused, in layout order
   const S = BERTH_SIGN, signs = new Map(), geo = new THREE.PlaneGeometry(S.w - 0.08, S.h - 0.08), boardGeo = new THREE.BoxGeometry(S.t, S.h, S.w), wood = new THREE.MeshLambertMaterial({ color: 0x3b2414 }); let acc = 0.5; // paint labels on the first harbor tick, then only poll at 2 Hz
   const fit = (g, t, fs, w, min) => { for (; fs > min; fs -= 2) { g.font = `900 ${fs}px Georgia,'Times New Roman',serif`; if (g.measureText(t).width <= w) break; } };
   function draw(sg, id, name) {
@@ -52,9 +53,15 @@ export function createBerthSigns({ scene, berths, low }) {
   }
   function drop(id) { const sg = signs.get(id); if (!sg) return; sg.m.removeFromParent(); sg.mat.dispose(); sg.tex.dispose(); signs.delete(id); }
   // who(b) -> captain name or '' (open berth); every jetty berth keeps its one sign
-  function tick(dt, who) { acc += dt; if (acc < 0.5) return; acc = 0;
-    for (const b of berths) { const raw = who(b) || ''; let sg = signs.get(b.id); if (!sg) { sg = make(b); if (!sg) continue; signs.set(b.id, sg); }
-      if (sg.raw === raw) continue; sg.raw = raw; const name = raw ? clean(raw) : ''; if (sg.name !== name) draw(sg, berthLabel(b), name); } }
+  function tick(dt, who, onOccupancy) { acc += dt; if (acc < 0.5) return; acc = 0;
+    for (let i = 0; i < berths.length; i++) {
+      const b = berths[i], raw = who(b) || '';
+      occupied[i] = raw ? 1 : 0;
+      let sg = signs.get(b.id); if (!sg) { sg = make(b); if (!sg) continue; signs.set(b.id, sg); }
+      if (sg.raw === raw) continue; sg.raw = raw; const name = raw ? clean(raw) : ''; if (sg.name !== name) draw(sg, berthLabel(b), name);
+    }
+    onOccupancy?.(occupied);
+  }
   function clear() { for (const id of [...signs.keys()]) drop(id); }
   return { tick, clear, clean, post: b => posts.get(b.id) || null };
 }

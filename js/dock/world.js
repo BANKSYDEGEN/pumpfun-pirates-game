@@ -52,6 +52,43 @@ function skullCameraFraction(ax, ay, az, bx, by, bz) {
   }
   return Math.max(0,t);
 }
+// White guide marks at the ends of a moored hull. Keep the original kit
+// geometry, transforms and material, but don't draw a hull guide in an open
+// slip. One packed instance batch for every occupied berth (none when empty).
+export function createBerthEnds(root, berths, mats, outlines) {
+  if (!berths.length) return { sync() {}, clear() {} };
+  const kit = new Kit();
+  kit.add(new THREE.BoxGeometry(0.14, 0.05, 2.2), 0xffffff, { m: M(), mat: 0, outline: false });
+  const source = kit.build(mats, outlines).children[0];
+  const mesh = new THREE.InstancedMesh(source.geometry, source.material, berths.length * 2);
+  mesh.name = 'harbor-berth-slot-ends'; mesh.count = 0; mesh.visible = false;
+  mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  root.add(mesh);
+  const transforms = berths.map(b => {
+    const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+    return [-1, 1].map(s => M(b.x + fx * s * b.len / 2, 0.35, b.z + fz * s * b.len / 2, b.yaw + Math.PI / 2));
+  });
+  const previous = new Uint8Array(berths.length);
+  function clear() {
+    mesh.count = 0; mesh.visible = false; previous.fill(0);
+  }
+  function sync(occupied) {
+    let changed = false;
+    for (let i = 0; i < berths.length; i++) {
+      if (occupied[i] !== previous[i]) { previous[i] = occupied[i]; changed = true; }
+    }
+    if (!changed) return;
+    let n = 0;
+    for (let i = 0; i < berths.length; i++) if (previous[i]) {
+      const [bow, stern] = transforms[i];
+      mesh.setMatrixAt(n++, bow); mesh.setMatrixAt(n++, stern);
+    }
+    mesh.count = n; mesh.visible = n > 0;
+    if (n) mesh.instanceMatrix.needsUpdate = true;
+  }
+  return { sync, clear };
+}
+
 export async function buildWorld({ layout, scene, quality, ocean, renderer, uTime }) {
   const mobileDev = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
   const LOW = quality === 'low' || mobileDev, FM = layout.FM;
@@ -91,15 +128,16 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // same NaN guard for foot.js's own foliage materials (trees / ferns carry a few zero normals): fix those geometries once
   foot.root.traverse(o => { const n = o.isMesh && o.material !== MATS.toon && o.material !== MATS.sway && o.geometry?.attributes?.normal; if (!n) return; let fixed = 0;
     for (let i = 0; i < n.count; i++) if (!(Math.abs(n.getX(i)) + Math.abs(n.getY(i)) + Math.abs(n.getZ(i)) > 1e-6)) { n.setXYZ(i, 0, 1, 0); fixed++; } if (fixed) n.needsUpdate = true; });
-  // ---- berth markers: a gold plate where you step ashore + white slot ends on the water (the piers themselves are Raul's coast art) ----
+  // ---- berth hardware: gold step-ashore plates + fixed iron bollards ----
   const k = new Kit();
-  for (const b of layout.berths) { const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+  for (const b of layout.berths) {
     k.add(new THREE.BoxGeometry(1.0, 0.05, 1.0), GOLD, { m: M(b.ashore.x, (b.ashore.y ?? layout.deckY) + 0.03, b.ashore.z, b.yaw), mat: 0, outline: false });
     for (const [bx, bz] of b.bollards || []) { const y = b.ashore.y ?? layout.deckY; // [v117] iron mooring bollards (bow + stern line)
       k.add(new THREE.CylinderGeometry(0.26, 0.32, 0.62, 8), 0x2b2b30, { m: M(bx, y + 0.31, bz, 0), mat: 0 });
       k.add(new THREE.CylinderGeometry(0.4, 0.4, 0.12, 8), 0x3a3a40, { m: M(bx, y + 0.66, bz, 0), mat: 0 }); }
-    for (const s of [-1, 1]) k.add(new THREE.BoxGeometry(0.14, 0.05, 2.2), 0xffffff, { m: M(b.x + fx * s * b.len / 2, 0.35, b.z + fz * s * b.len / 2, b.yaw + Math.PI / 2), mat: 0, outline: false }); }
+  }
   const quay = k.build(MATS, OUT); quay.name = 'onfoot_berths'; root.add(quay);
+  const berthEnds = createBerthEnds(root, layout.berths, MATS, OUT);
   // [Emerly perf-v304] freeze the foot island root (named 'foot' by createFoot) + static berth markers; never the whole scene
   if (foot?.root) freezeStatic(foot.root);
   freezeStatic(quay);
@@ -218,7 +256,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
   const weatherShelter=createHarborShelter({footToHarbor:layout.footToHarbor,camRooms:CAM_ROOMS,hillPlaces:HILL_PLACES,hall:squadHall});
   const stats = { ms: Math.round(performance.now() - t0), footBuildMs: FM.BUILD_MS, foot: foot.stats };
-  return { root, foot, footGroup, atlas, weatherShelter, ground, water, current, stand, blocked, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay };
+  return { root, foot, footGroup, atlas, weatherShelter, ground, water, current, stand, blocked, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, berthEnds };
 }
 
 // ship colliders -> props.js harbor zone sets (clustered, so each ship only scans the circles near it)
