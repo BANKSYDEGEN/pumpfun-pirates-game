@@ -399,6 +399,34 @@ export function v8SideLockStep(current, neighbours, smooth) {
   }
   return output;
 }
+// The fitted lock and its painted edge share triangles on the same mesh.
+// Keep the original skin edge fixed without stretching hair triangles across it.
+const v8FrontLockFit = typeof location === 'undefined' || new URLSearchParams(location.search).get('pirateFrontLock') !== '0';
+function limitV8FrontLock(g, P, T, rep, nb, cur, zb) {
+  const all = hairAdjAll(g, P), hair = TINTS.indexOf('hair'), skin = new Uint8Array(P.count);
+  const outward = i => P.getY(i) >= .70 && P.getY(i) <= 1.02 && P.getZ(i) > .013 && Math.abs(P.getX(i)) > .085;
+  const distance = (a,b) => Math.hypot(P.getX(a)-P.getX(b),P.getY(a)-P.getY(b),P.getZ(a)-P.getZ(b));
+  for (let i = 0; i < P.count; i++) if (Math.round(T.getX(i)) !== hair) skin[rep[i]] = 1;
+  const capByVertex = new Map();
+  for (const [i,v] of cur) {
+    if (!outward(i) || zb[i] || !v) continue;
+    let cap = skin[i] ? 0 : v;
+    for (const q of all.get(i) || []) if (skin[q]) cap = Math.min(cap, distance(i,q) * .6);
+    capByVertex.set(i,cap);
+  }
+  for (let it = 0; it < 5; it++) {
+    for (const [i,v] of capByVertex) {
+      let cap = v;
+      for (const q of nb.get(i) || []) {
+        if (capByVertex.has(q)) cap = Math.min(cap,capByVertex.get(q)+distance(i,q)*.6);
+        else if (!zb[q]) cap = Math.min(cap,(cur.get(q)||0)+distance(i,q)*.6);
+      }
+      capByVertex.set(i,cap);
+    }
+  }
+  for (const [i,v] of capByVertex) cur.set(i,v);
+}
+
 export function hairPush(p, o, g, P, T) {   // -> Float32Array(n * 3) of displacements, or null
   const K = HAIR_FIX, gar = ['outfit', 'cape', 'base'].map((s) => p.items[s]?.obj?.geometry).filter(Boolean); if (!K.push || !gar.length || !T) return null;
   const cape = p.v8 && !!p.items.cape?.obj;
@@ -437,6 +465,7 @@ export function hairPush(p, o, g, P, T) {   // -> Float32Array(n * 3) of displac
     for (let it = 0; it < K.dilate; it++) { const nx = new Map(); for (const i of ids) { let m = cur.get(i); for (const q of nb.get(i)) m = Math.max(m, cur.get(q)); nx.set(i, m); } for (const [i, v] of nx) cur.set(i, v); }
     for (let it = 0; it < K.smooth; it++) { const nx = new Map(); for (const i of ids) { let sum = cur.get(i), c = 1; for (const q of nb.get(i)) { sum += cur.get(q); c++; } nx.set(i, sum / c); } for (const [i, v] of nx) cur.set(i, v); }
   }
+  if (v8FrontLockFit && p.female && p.v8 && p.lod === 'hi') limitV8FrontLock(g, P, T, rep, nb, cur, zb);
   const braidClearance = p.v8 ? (y) => sampleBraidClearance(bd,y) : (y) => bd[bin(y)];
   const out = new Float32Array(n * 3); out.bd = bd; out.bm = bm; out.zb = zb; out.d0 = d;
   // everything that is part of the braid mesh but not hair-tinted (its painted inner strands / shading) rides along: a few rings out from the braid hair verts, behind her
@@ -559,6 +588,29 @@ function clothMat(m, hex, low, cream) {
       ? '#if defined( USE_COLOR )\n  diffuseColor.rgb *= mix(uCream, vec3(vColor), sampledDiffuseColor.a);\n#endif\n  diffuseColor.a = opacity;'
       : '#include <color_fragment>') + '\n  if (!gl_FrontFacing) diffuseColor.rgb = uBack;'); };
   m.customProgramCacheKey = () => 'cloth5' + (two ? '2' : '1'); return m;
+}
+// The female striped tee's RGB atlas has unbaked black texels at its
+// shoulders. Its alpha is the stripe-dye mask, NOT transparency; repair
+// only the missing RGB in the cloth shader and keep the original alpha.
+const TEE_ATLAS_OFF = typeof location !== 'undefined' && /[?&]teeAtlas=0(&|$)/.test(location.search);
+function repairFemaleStripeBake(m, low) {
+  if (TEE_ATLAS_OFF || !m.map) return;
+  const apply=m.onBeforeCompile, key=m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile=(sh,renderer)=>{
+    apply.call(m,sh,renderer);
+    const dye='diffuseColor.rgb *= mix(uCream, vec3(vColor), sampledDiffuseColor.a);';
+    if(!sh.fragmentShader.includes(dye))return;
+    // The RGB bake is neutral grayscale; preserved edges/stripe colors
+    // come from the original alpha channel via the unchanged line below.
+    const fill='diffuseColor.rgb = mix(vec3(.76), diffuseColor.rgb, teeBaked);\n  ';
+    sh.fragmentShader=sh.fragmentShader.replace(dye,fill+dye)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n  float teeBaked = smoothstep(.023, .245, max(sampledDiffuseColor.r,max(sampledDiffuseColor.g,sampledDiffuseColor.b)));');
+    if(!low && m.normalMap){
+      sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>',
+        'vec3 teeCleanNormal = normal;\n  #include <normal_fragment_maps>\n  normal = normalize(mix(teeCleanNormal, normal, teeBaked));');
+    }
+  };
+  m.customProgramCacheKey=()=>key()+'|female-tee-atlas-v1';
 }
 function itemMaterial0(src, low) {
   if (low) return new THREE.MeshBasicMaterial({ name: 'item_lo', map: src.map || null, vertexColors: true });
@@ -1182,6 +1234,10 @@ const V8_COAT_R1 = Object.freeze({
   female: 'assets/pirates/items/v8_coat_r1/cloth_coat_female_hi.glb',
 });
 export function v8CoatAsset(p, id, low) {
+  // Reuse this established export so worn and shop caches both track
+  // the Captain's Coat silhouette without a cross-version named import.
+  if (id === 'suit' && p.v8 === true && !p.forCrew && (p.lod === 'hi' || p.lod === 'lo'))
+    return `assets/pirates/items/v8_officer_cut_r2/suit_${p.female ? 'female' : 'male'}_${p.lod}.glb`;
   return id === 'cloth_coat' && p.v8 === true && p.lod === 'hi' && !low && !p.forCrew
     ? V8_COAT_R1[p.female ? 'female' : 'male'] : null;
 }
@@ -1214,16 +1270,144 @@ export function v8OfficerAsset(p, id, low) {
     return `assets/pirates/items/v8_officer_r1/boots_gold_${sex}_hi.glb`;
   return null;
 }
+// Reshape the three store shirt silhouettes in their existing bind space.
+// UVs, skin weights/indices, masks and texture/LOD routes remain authored.
+const SHIRT_FITS = Object.freeze({
+  shirt:       { drape:.105, side:.053, chest:.086, sleeve:.36 },
+  cloth_tshirt:{ drape:.052, side:.088, chest:.068, sleeve:.19 },
+  cloth_tank:  { drape:.062, side:.045, chest:.048, sleeve:0 },
+});
+const SHIRT_FIT_OFF = typeof location !== 'undefined' && /[?&]shirtFit=0(&|$)/.test(location.search);
+const shirtFitsByGeo=new WeakMap();
+function reshapeStoreShirt(geo, source, id, female) {
+  const f=SHIRT_FITS[id], P=geo.attributes.position, N=geo.attributes.normal;
+  if(!f || SHIRT_FIT_OFF || !P?.count || !N || P.isInterleavedBufferAttribute || N.isInterleavedBufferAttribute || P.normalized || N.normalized) return;
+  const cached=shirtFitsByGeo.get(source);
+  if(cached && cached.id===id && cached.female===female){P.array.set(cached.p);N.array.set(cached.n);geo.computeBoundingSphere();return;}
+  const soft=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+  let lo=Infinity,hi=-Infinity,cz0=Infinity,cz1=-Infinity;
+  const arms=[{max:0,s:[0,0,0],e:[0,0,0]},{max:0,s:[0,0,0],e:[0,0,0]}];
+  for(let i=0;i<P.count;i++){
+    const x=P.getX(i),y=P.getY(i),z=P.getZ(i);
+    if(Math.abs(x)<.18){lo=Math.min(lo,y);hi=Math.max(hi,y);if(Math.abs(x)<.11){cz0=Math.min(cz0,z);cz1=Math.max(cz1,z);}}
+    const a=arms[+(x>=0)];a.max=Math.max(a.max,Math.abs(x));
+  }
+  if(!(hi-lo>.12 && hi-lo<.48 && lo>.43 && hi<1.04 && cz1>cz0 && cz1-cz0<.44))return;
+  const cz=(cz0+cz1)/2;
+  if(f.sleeve)for(let i=0;i<P.count;i++){
+    const x=P.getX(i),y=P.getY(i),z=P.getZ(i),a=arms[+(x>=0)],m=Math.abs(x);
+    const q=m>.18&&m<.18+(a.max-.18)*.48 ? a.s : m>.18+(a.max-.18)*.60 ? a.e : null;
+    if(q){q[0]+=y;q[1]+=z;q[2]++;}
+  }
+  for(const a of arms){
+    for(const q of [a.s,a.e]){const n=q[2];q[0]=n?q[0]/n:hi-.09;q[1]=n?q[1]/n:cz;}
+  }
+  const nativeTee=id==='cloth_tshirt' && !female && lo>.575 && hi<.86 && Math.max(arms[0].max,arms[1].max)<.286;
+  const q0=[0,0,0],q1=[0,0,0],q2=[0,0,0],q3=[0,0,0];
+  function shape(x,y,z,q){
+    const ax=Math.abs(x),t=(y-lo)/(hi-lo),az=z-cz;
+    const inset=nativeTee ? soft(.045,.16,t)*(1-soft(.45,.68,t))*(1-soft(.105,.155,ax))
+      : soft(.055,.18,t)*(1-soft(.62,.81,t))*(1-soft(.14,.207,ax));
+    // Linen keeps a gathered lower body and rounder forearms. The tee has
+    // straighter side seams and a slight chest/shoulder break. The sleeveless
+    // tank keeps its fitted silhouette and the whole armhole/strap untouched.
+    const hem=Math.sin(Math.PI*soft(.07,.46,t));
+    const band=soft(.29,.49,t)*(1-soft(.62,.79,t));
+    const fold=f.drape*hem*(id==='shirt'?.63+.37*Math.cos(x*64+t*5):.86+.14*Math.cos(x*35-t*5));
+    const chest=f.chest*band;
+    const front=soft(-.012,.046,az);
+    let ox=x*(1+(f.side+fold*.75)*inset),oy=y,oz=z+az*(fold+chest)*inset*(front+(1-front)*(female?.25:.47));
+    if(f.sleeve && ax>.18 && !nativeTee){
+      const a=arms[+(x>=0)],u=(ax-.18)/Math.max(.028,a.max-.18),start=id==='shirt'?.08:.09,end=id==='shirt'?.94:.81;
+      const bulb=f.sleeve*soft(start,.37,u)*(1-soft(.58,end,u));
+      const p=Math.max(0,Math.min(1,(u-.19)/.59)),cy=a.s[0]+(a.e[0]-a.s[0])*p,sz=a.s[1]+(a.e[1]-a.s[1])*p;
+      oy+=Math.max(-.06,Math.min(.06,y-cy))*bulb;
+      oz+=Math.max(-.055,Math.min(.055,z-sz))*bulb;
+    }
+    q[0]=ox;q[1]=oy;q[2]=oz;
+  }
+  for(let i=0;i<P.count;i++){
+    const x=P.getX(i),y=P.getY(i),z=P.getZ(i);shape(x,y,z,q0);
+    if(Math.abs(q0[0]-x)+Math.abs(q0[1]-y)+Math.abs(q0[2]-z)<5e-7)continue;
+    P.setXYZ(i,...q0);
+    // Transform the authored normal by the local Jacobian, rather than
+    // rebuilding normals across UV splits or changing smoothing groups.
+    const e=.0002;shape(x+e,y,z,q1);shape(x,y+e,z,q2);shape(x,y,z+e,q3);
+    const a=q1[0]-q0[0],b=q1[1]-q0[1],c=q1[2]-q0[2],d=q2[0]-q0[0],u=q2[1]-q0[1],f0=q2[2]-q0[2],g=q3[0]-q0[0],h=q3[1]-q0[1],j=q3[2]-q0[2];
+    const nx=N.getX(i),ny=N.getY(i),nz=N.getZ(i);
+    const U=nx*(u*j-f0*h)+ny*(h*c-j*b)+nz*(b*f0-c*u);
+    const V=nx*(f0*g-d*j)+ny*(j*a-g*c)+nz*(c*d-a*f0);
+    const W=nx*(d*h-u*g)+ny*(g*b-h*a)+nz*(a*u-b*d);
+    const mag=Math.hypot(U,V,W);
+    if(mag>1e-14)N.setXYZ(i,U/mag,V/mag,W/mag);
+  }
+
+  // Some older shirts contain very thin trim triangles and split UVs.
+  // Attenuate locally on those original faces instead of turning their
+  // winding over or letting two copies of a seam move apart.
+  const srcP=source.attributes.position.array, srcN=source.attributes.normal.array;
+  const index=geo.index?.array, moved=P.array, normals=N.array;
+  if(index?.length){
+    let blend=null,touched=null,full=null,group=null;
+    function collect(){
+      let count=0;
+      for(let t=0;t<index.length;t+=3){
+        const a=3*index[t],b=3*index[t+1],c=3*index[t+2];
+        const bx=srcP[b]-srcP[a],by=srcP[b+1]-srcP[a+1],bz=srcP[b+2]-srcP[a+2];
+        const cx=srcP[c]-srcP[a],cy=srcP[c+1]-srcP[a+1],cz=srcP[c+2]-srcP[a+2];
+        const nx=by*cz-bz*cy,ny=bz*cx-bx*cz,nz=bx*cy-by*cx,n2=nx*nx+ny*ny+nz*nz;
+        // Ignore the exporter's microscopic, near-degenerate seam slivers.
+        if(n2<4e-10)continue;
+        const ux=moved[b]-moved[a],uy=moved[b+1]-moved[a+1],uz=moved[b+2]-moved[a+2];
+        const vx=moved[c]-moved[a],vy=moved[c+1]-moved[a+1],vz=moved[c+2]-moved[a+2];
+        const dot=nx*(uy*vz-uz*vy)+ny*(uz*vx-ux*vz)+nz*(ux*vy-uy*vx);
+        if(dot>.07*n2)continue;
+        if(!touched)touched=new Uint8Array(P.count);
+        touched[index[t]]=touched[index[t+1]]=touched[index[t+2]]=1;count++;
+      }
+      return count;
+    }
+    for(let pass=0;pass<13;pass++){
+      if(!collect())break;
+      if(!blend){
+        full=moved.slice();blend=new Float32Array(P.count).fill(1);
+        group=new Uint32Array(P.count);const offsets=new Map();
+        for(let i=0;i<P.count;i++){
+          const k=3*i,key=srcP[k]+','+srcP[k+1]+','+srcP[k+2];
+          if(!offsets.has(key))offsets.set(key,i);
+          group[i]=offsets.get(key);
+        }
+      }
+      if(pass===12){moved.set(srcP);normals.set(srcN);break;}
+      const marked=new Uint8Array(P.count);
+      for(let i=0;i<P.count;i++)if(touched[i])marked[group[i]]=1;
+      for(let i=0;i<P.count;i++)if(marked[group[i]])blend[i]=pass>8?0:blend[i]*.52;
+      touched.fill(0);
+      for(let i=0;i<P.count;i++)if(blend[i]<1)for(let j=3*i;j<3*i+3;j++)moved[j]=srcP[j]+blend[i]*(full[j]-srcP[j]);
+    }
+    if(blend)for(let i=0;i<P.count;i++)if(blend[i]<1){
+      const k=3*i,u=blend[i];
+      if(u===0){normals[k]=srcN[k];normals[k+1]=srcN[k+1];normals[k+2]=srcN[k+2];continue;}
+      const x=srcN[k]+u*(normals[k]-srcN[k]),y=srcN[k+1]+u*(normals[k+1]-srcN[k+1]),z=srcN[k+2]+u*(normals[k+2]-srcN[k+2]);
+      const n=Math.hypot(x,y,z);if(n>.00001){normals[k]=x/n;normals[k+1]=y/n;normals[k+2]=z/n;}
+    }
+  }
+  shirtFitsByGeo.set(source,{id,female,p:P.array.slice(),n:N.array.slice()});
+  geo.computeBoundingSphere();
+}
 async function buildV5(p, def, opts, low, body, skel, names) {
   if (def.meshy) { const o = await meshyScene(def.meshy, def.id); o.name = 'item_' + def.id; o.position.fromArray(PET_RIG[def.id].anchor); body.parent.add(o); if (o.userData.layer) p.addPost?.('items', itemsPost, 2); return { obj: o }; }   // [v360] beside your foot (bind space)
   const base = p.female ? 'female' : 'male', sourceURL = def.v5[base][p.lod];
   const url = p.forCrew && p.v7 ? CREW_ITEM_LODS[sourceURL] || sourceURL : sourceURL;
   const finishURL = v8CoatAsset(p, def.id, low) || v8DeckAsset(p, def.id, low) || v8ClassicPantsAsset(p, def.id) || v8OfficerAsset(p, def.id, low);
   const { geo: g0, mat } = finishURL
-    ? await v5Geometry(finishURL, names).catch(() => v5Geometry(url, names))
+    ? await v5Geometry(finishURL, names).catch(() => def.id === 'suit' && p.v8 === true && !p.forCrew
+      ? v5Geometry(v8OfficerAsset(p, def.id, low) || url, names).catch(() => v5Geometry(url, names))
+      : v5Geometry(url, names))
     : await v5Geometry(url, names);
   const dy = typeof def.v5dy === 'object' ? def.v5dy[base] || 0 : def.v5dy || 0;   // [v144] per body (the female helmet sits 1.5 cm higher)
   const geo = g0.clone(); if (def.crownFit || dy) geo.setAttribute('position', geo.attributes.position.clone());
+  if (SHIRT_FITS[def.id]) reshapeStoreShirt(geo, g0, def.id, p.female);
   if (p.v7 && !p.female && !p.forCrew && body.userData.sourceLocked && def.boots && def.id !== 'sandals' && fitV7MaleSole(geo.attributes.position)) {
     // Skinned pose/peg index, authored dye/UVs, and upper shaft are unchanged.
     geo.computeVertexNormals();
@@ -1237,6 +1421,7 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   if (def.paint && p.lod === 'lo') paintLo(geo);
   const bt = def.backTint || 'shirt', hex = def.v5cloth ? opts.colors?.[bt] ?? def.tint?.[bt] : null;   // [Raul coats v5] coats: the inside in the coat colour   // [Raul clothes v5] single-layer cloth: both sides drawn, the inside in the cloth colour (shaded)
   const m = new THREE.SkinnedMesh(geo, def.v5cloth && !def.base ? clothMat(itemMaterial(mat || {}, low, true), hex, low, def.cream) : def.keyed && def.cream ? clothMat(itemMaterial(mat || {}, low, true), opts.colors?.[1] || '#c8302c', low, def.cream) : itemMaterial(mat || {}, low, (def.slot !== 'outfit' || !!def.v5cloth) && !/^(hook|peg)_/.test(def.id) && !def.single)); m.name = 'item_' + def.id; m.frustumCulled = false;   // [Timothy] hooks + pegs single-sided: their black ink outline shell drew over the whole item when double-sided (black hook / peg)
+  if (p.female && def.id === 'cloth_tshirt') repairFemaleStripeBake(m.material, low);
   if (def.pants && m.material.map) { m.material = m.material.clone(); m.material.map = cleanPantsTex(m.material.map); }
   else if (p.female && p.v7 && def.slot === 'outfit' && !def.keyed && !def.recolor && def.id !== 'cloth_tshirt' && m.material.map) { m.material = m.material.clone(); m.material.map = cleanPantsTex(m.material.map, false); }   // [clothes v627] her tops: unbaked black texel holes filled   // [clothes v626] no red sash, no black texel holes
   recolorItem(m, def, opts.colors);

@@ -388,6 +388,56 @@ function hairRim(g, rings = 2) {
   for (let i = 0; i < n; i++) if (tw[wid[i]] === iH && Math.round(T.getX(i)) === -1) { T.setX(i, iH); C.setXYZ(i, hc[0], hc[1], hc[2]); }
   T.needsUpdate = true; C.needsUpdate = true;
 }
+const femaleV8HairGeo = new WeakMap();
+export function softenFemaleV8HairNormals(position, normal, tint) {
+  if (!position || !normal || !tint || position.count !== normal.count || position.count !== tint.count) return null;
+  const groups = new Map();
+  for (let i = 0; i < position.count; i++) {
+    if (Math.round(tint.getX(i)) !== TINTS.indexOf('hair')) continue;
+    const key = [position.getX(i), position.getY(i), position.getZ(i)].map(v => Math.round(v * 20000)).join(',');
+    const ids = groups.get(key);
+    if (ids) ids.push(i); else groups.set(key, [i]);
+  }
+  const mean = new THREE.Vector3(), mixed = new THREE.Vector3();
+  let result = null;
+  for (const ids of groups.values()) {
+    if (ids.length < 2) continue;
+    const ns = ids.map(i => new THREE.Vector3().fromBufferAttribute(normal, i).normalize());
+    let agree = 1;
+    for (let a = 0; a < ns.length; a++) for (let b = a + 1; b < ns.length; b++) agree = Math.min(agree, ns[a].dot(ns[b]));
+    // Leave deep seams, opposing faces and essentially continuous ones alone.
+    if (agree < .743 || agree > .9986) continue;
+    mean.set(0, 0, 0);
+    for (const n of ns) mean.add(n);
+    if (mean.lengthSq() < 1e-4) continue;
+    mean.normalize();
+    result ||= normal.clone();
+    for (let j = 0; j < ns.length; j++) {
+      mixed.copy(ns[j]).lerp(mean, .64).normalize();
+      result.setXYZ(ids[j], mixed.x, mixed.y, mixed.z);
+    }
+  }
+  return result;
+}
+const v8HairRefine = typeof location === 'undefined' || new URLSearchParams(location.search).get('pirateHair') !== '0';
+function femaleV8HairGeometry(src) {
+  if (femaleV8HairGeo.has(src)) return femaleV8HairGeo.get(src);
+  const { position, normal, _tint } = src.attributes;
+  const softened = softenFemaleV8HairNormals(position, normal, _tint);
+  if (!softened) { femaleV8HairGeo.set(src, src); return src; }
+  const geometry = new THREE.BufferGeometry();
+  geometry.name = src.name;
+  geometry.setIndex(src.index);
+  for (const [name, attr] of Object.entries(src.attributes)) geometry.setAttribute(name, name === 'normal' ? softened : attr);
+  geometry.morphAttributes = src.morphAttributes;
+  geometry.morphTargetsRelative = src.morphTargetsRelative;
+  geometry.boundingBox = src.boundingBox; geometry.boundingSphere = src.boundingSphere;
+  geometry.groups = src.groups; geometry.drawRange = src.drawRange;
+  geometry.userData = { ...src.userData };
+  femaleV8HairGeo.set(src, geometry);
+  return geometry;
+}
+
 export class PirateGLB {
   // opts: { female, lod: 'hi'|'lo', colors }
   static async create(opts = {}) { const p = new PirateGLB(opts); await p.ready; return p; }
@@ -412,7 +462,11 @@ export class PirateGLB {
     this.v6 = false; scene.traverse((o) => { if (o.userData?.v6) this.v6 = true; });   // [V6] (no hair rim, glossy material)
     scene.traverse((o) => {
       if (!o.isMesh) return;
-      if (this.v7 && o.userData.v7) { o.material = v7Material(o.material, this, low, o.userData.v7tint); return; }
+      if (this.v7 && o.userData.v7) {
+        if (v8HairRefine && this.v8 && this.female && !low && o.isSkinnedMesh) o.geometry = femaleV8HairGeometry(o.geometry);
+        o.material = v7Material(o.material, this, low, o.userData.v7tint);
+        return;
+      }
       o.material = Array.isArray(o.material) ? o.material.map((m) => toonize(m, colors, low, this.v6)) : toonize(o.material, colors, low, this.v6);
       for (const m of [o.material].flat()) { if (m.userData?.decal) this.decals.push(m); else if (m.userData?.tint) this.tinted.push(m); }
     });
