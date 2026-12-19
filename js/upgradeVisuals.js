@@ -18,7 +18,7 @@ import { addLookout, dressCrew } from './crew.js'; // [v84] spy tower lookout ·
 import { toon, glowMat, outlineFor, woodTexture, metalTexture, goldTexture } from './toon.js';
 import { UPGRADES, BASE_SHIP } from './upgrades.js';
 import { equippedSkin, skinBuildOpts, skinMaterialFx } from './skins.js';
-import { kitOn, geo as kitGeo, dressMaterial, aoTwin } from './shipKit.js'; // [Timothy] Blender ship art kit (visual only)
+import { KIT, kitOn, geo as kitGeo, dressMaterial, aoTwin } from './shipKit.js'; // [Timothy] Blender ship art kit (visual only)
 import { runPartsOverride } from '../assets/ships/pvp/partsOverride.js'; // [Raul] PvP skin parts-override API
 
 // ---------- trait definitions (level 0..6, CANNONS 0..8) ----------
@@ -608,6 +608,215 @@ const normLevels = (levels = {}) => Object.fromEntries(TRAIT_IDS.map(id => [id, 
 const shipKey = (lv, skin, q, shadows, pvp) => `${TRAIT_IDS.map(id => lv[id]).join('')}|${skin.id}|${q}|${shadows ? 1 : 0}${pvp ? '|pvp' : ''}`; // [pvp skins] PvP builds add skin parts
 let BASE_RIG = 0, lastOpts = {}; const _streamMats = [];
 
+
+// Classic / hull-0 only. All forms here are paint or exterior fittings,
+// never new decks, collision, trait parts, muzzle sockets, or moveables.
+const WORKING_SLOOP = typeof location === 'undefined' || !/[?&]workingSloop=0(?:&|$)/.test(location.search);
+const SLOOP_GEOMETRY = new Map();
+let sloopWood, sloopHardware;
+
+function sloopBuilder(hexes) {
+  const p=[],n=[],c=[],uv=[],palette=hexes.map(v=>new THREE.Color(v)),shade=new THREE.Color();
+  function add(g,tone,grain=.04){
+    if(g.index){const a=g;g=g.toNonIndexed();a.dispose();}
+    if(!g.attributes.normal)g.computeVertexNormals();
+    const P=g.attributes.position,N=g.attributes.normal;
+    for(let i=0;i<P.count;i++){
+      const x=P.getX(i),y=P.getY(i),z=P.getZ(i);
+      const s=1+grain*(.64*Math.sin(9.62*y+7.8*z)+.36*Math.sin(x*26-z*4.9));
+      shade.copy(palette[tone]).multiplyScalar(s);
+      p.push(x,y,z);n.push(N.getX(i),N.getY(i),N.getZ(i));c.push(shade.r,shade.g,shade.b);uv.push(.20*z,.34*y);
+    }
+    g.dispose();
+  }
+  function patch(fn, rows, cols, tone){
+    const P=[],I=[];
+    for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++)P.push(...fn(i/rows,j/cols));
+    for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){const a=i*(cols+1)+j,b=a+cols+1;I.push(a,b,a+1,b,b+1,a+1);}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setIndex(I);
+    add(g,tone,.11);
+  }
+  function line(points,r,tone,segments=9,sides=5){
+    const curve=new THREE.CatmullRomCurve3(points.map(v=>new THREE.Vector3(...v)));
+    add(new THREE.TubeGeometry(curve,segments,r,sides),tone,.10);
+  }
+  function stud(point,scale,tone){
+    const g=new THREE.IcosahedronGeometry(1,0);
+    g.scale(...scale);g.translate(...point);add(g,tone,.08);
+  }
+  function barrel(center,radius,height,phase){
+    const points=[[.04,-.5],[.52,-.49],[.92,-.36],[1,-.10],[.94,.23],[.72,.43],[.34,.50]]
+      .map(([s,y])=>new THREE.Vector2(s*radius,y*height));
+    const g=new THREE.LatheGeometry(points,9);
+    g.rotateZ(phase);g.translate(...center);add(g,2,.23);
+    // The fluted hemp sleeve has four explicit wrapping strands, one draw
+    // with the straps and weathered iron, no transparent cloth/rope sheets.
+    for(let k=0;k<4;k++){
+      const theta0=k*Math.PI/2, pts=[];
+      for(let i=0;i<=11;i++){
+        const t=i/11,y=(t-.46)*height*.97, a=theta0+t*Math.PI*2.25;
+        const rr=radius*(.56+.44*Math.sin(t*Math.PI)**.64);
+        const X=rr*Math.cos(a),Y=y;
+        pts.push([center[0]+X*Math.cos(phase)-Y*Math.sin(phase),center[1]+X*Math.sin(phase)+Y*Math.cos(phase),center[2]+rr*Math.sin(a)]);
+      }
+      line(pts,.023,3,13,4);
+    }
+  }
+  function build(){
+    const g=new THREE.BufferGeometry();
+    for(const [name,values,size] of [['position',p,3],['normal',n,3],['color',c,3],['uv',uv,2]])
+      g.setAttribute(name,new THREE.Float32BufferAttribute(values,size));
+    g.computeBoundingSphere();return g;
+  }
+  return {add,patch,line,stud,barrel,build};
+}
+
+function sloopForms(ud){
+  const {shape,zAt}=ud.layout, {Q,tB}=ud.art;
+  const bowl=sloopBuilder([0x2f2b26,0x5a4733,0x66583b,0x4e6a66,0x726653,0x402c24]);
+  const fix=sloopBuilder([0x263134,0x626363,0x65503a,0x8e7651,0x8a806b]);
+  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mix=(a,b,t)=>a+(b-a)*t;
+  const samples=(a,b,n,f)=>Array.from({length:n+1},(_,i)=>f(mix(a,b,i/n)));
+  const hullX=(t,Y)=>{
+    const top=shape.top(t),k=shape.keel(t), w=shape.halfW(t),d=top-Y;
+    const u=clamp(Math.pow(Math.max(0,d)/Math.max(.01,top-k),1/1.1),0,1);
+    const x=w*Math.pow(Math.sqrt(Math.max(0,1-u*u)),.42)*(1-.08*(1-u)**3);
+    return d>=0?x:Math.max(.08,x+.06*d);
+  };
+  const side=(s,t,y,extra=0)=>[s*(hullX(t,y)+extra),y,zAt(t)];
+  for (const s of [-1,1]){
+    // Forged lower wale is a proper relief strip with a raised, burnished
+    // centre and feathered ends, completely below production gun openings.
+    for(const [t0,t1,d,H,m] of [[.035,.972,1.29,.35,0],[.07,.93,1.80,.21,5]]){
+      const y=t=>shape.top(t)-d*(1-.11*Math.cos(Math.PI*(t-.1)));
+      bowl.patch((u,v)=>{
+        const t=mix(t0,t1,u), taper=Math.sin(Math.PI*u)**.56;
+        return side(s,t,y(t)+(v-.5)*H*taper,.029+.146*taper*Math.sin(Math.PI*v)**.36);
+      },30,4,m);
+      const line=samples(t0,t1,19,t=>{
+        const f=Math.sin(Math.PI*(t-t0)/(t1-t0))**.56;
+        return side(s,t,y(t)+H*f*.32,.033+.134*f);
+      });
+      fix.line(line,.027,m===0?1:0,24,5);
+      for(const t of [.16,.24,.33,.44,.56,.68,.79,.88]){
+        const f=Math.sin(Math.PI*(t-t0)/(t1-t0))**.56;
+        if(!Number.isFinite(f))continue;
+        fix.stud(side(s,t,y(t),.034+.149*f),[.026,.034,.033],1);
+      }
+    }
+    // Laminate scarf joints and matte desaturated sea-green stems echo a
+    // working sloop rather than the carved gold gallery of the flagship.
+    const bx=t=>shape.top(t)-.47+.17*Math.cos((t-.80)*Math.PI/.21);
+    bowl.patch((u,v)=>{
+      const t=mix(.793,.997,u), taper=Math.sin(Math.PI*u)**.66;
+      return side(s,t,bx(t)+(v-.5)*.46*taper,.025+.185*taper*Math.sin(Math.PI*v));
+    },19,4,3);
+    const stem=samples(.801,.989,13,t=>{
+      const f=(t-.801)/.188;
+      return side(s,t,bx(t)+.155*Math.sin(Math.PI*f),.036+.15*Math.sin(Math.PI*f));
+    });
+    bowl.line(stem,.038,2,18,5);
+    for(const t of [.85,.875,.9,.927]){
+      const y=bx(t);
+      for(const d of [-.091,.092])fix.stud(side(s,t,y+d,.147),[.03,.036,.032],0);
+    }
+    // Short sister timbers and weathered rivet straps flank the exterior
+    // side between bow and transom; they don't cover gun lids or gangways.
+    for(const t of [.07,.172,.751,.882]){
+      const y=shape.top(t)-.67, run=t<.20 ? .37 : .31;
+      bowl.patch((u,v)=>{
+        const tt=t+(u-.5)*.026;
+        return side(s,tt,y+(v-.5)*run,.036+.10*Math.sin(Math.PI*u)*Math.sin(Math.PI*v));
+      },5,4,1);
+      for(const dy of [-.07,.07])fix.stud(side(s,t,y+dy,.126),[.026,.032,.036],1);
+    }
+    // Two rope fenders over the hull, not loose island rocks, on either
+    // side of the cannon row. Tops do not protrude onto the walk deck.
+    for(const [t,r,h] of [[.192,.20,.65],[.746,.18,.55]]){
+      const top=shape.top(t), y=top-.73;
+      const pt=side(s,t,y,r*.71);
+      fix.barrel(pt,r,h,s*.145);
+      const rt=t+.004;
+      const p2=side(s,rt,y+h*.43,.132),p3=side(s,rt,top+.15,.036);
+      fix.line([p2,[mix(p2[0],p3[0],.48)+s*.036,mix(p2[1],p3[1],.48),p2[2]+.035],p3],.024,3,9,5);
+    }
+
+    // Quarterdeck repair scarfs and thin iron graving pieces, flat on the
+    // actual Q plane; height is millimetres, not an obstacle.
+    for(let i=0;i<3;i++){
+      const a=.043+i*.017, b=Math.min(tB-.036,a+.091+(i===1?.028:0));
+      if(b<=a)continue;
+      bowl.patch((u,v)=>{
+        const t=mix(a,b,u), y=Q+.009+i*.001;
+        const x=(Math.max(.1,hullX(t,y)-.36)-i*.135+(v-.5)*.101);
+        return [s*x,y,zAt(t)];
+      },12,1,i===1?4:1);
+      for(const tt of [a+.005,b-.006]){
+        const y=Q+.013,x=Math.max(.1,hullX(tt,y)-.36)-i*.135;
+        fix.stud([s*x,y,zAt(tt)],[.031,.006,.032],0);
+      }
+    }
+  }
+  return [bowl.build(),fix.build()];
+}
+
+const SLOOP_PIGMENT={
+  hull: {code: 'vec3(0.65, 0.82, 0.88)', chalk:'vec3(0.16, 0.19, 0.18)', dredge:'.18'},
+  upper:{code: 'vec3(0.61, 0.76, 0.80)', chalk:'vec3(0.15, 0.22, 0.23)', dredge:'.21'},
+  deck: {code: 'vec3(0.66, 0.76, 0.79)', chalk:'vec3(0.31, 0.31, 0.27)', dredge:'.14'}
+};
+function sloopPatina(source,role){
+  const m=source.clone(), grain=SLOOP_PIGMENT[role], old=source.onBeforeCompile;
+  const key=source.customProgramCacheKey?.() || 'toon';
+  m.onBeforeCompile=(s,r)=>{
+    old?.call(m,s,r);
+    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 sloopLocal;')
+      .replace('#include <project_vertex>','sloopLocal = transformed;\n#include <project_vertex>');
+    // Original authored albedo, UVs, normal maps and brand paint remain
+    // legible. Pigment only affects exactly-tied timber materials.
+    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 sloopLocal;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        vec3 sl = sloopLocal;
+        float wearSl = 0.60 + 0.40*sin(sl.z*1.27+sin(sl.y*2.5-sl.x*0.8));
+        float saltSl = smoothstep(0.27,0.8,wearSl) * (0.74+0.26*sin(sl.z*8.3+sl.x*2.1));
+        vec3 timberSl = diffuseColor.rgb * ${grain.code};
+        float valueSl = dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+        vec3 limeSl = valueSl > .015 ? ${grain.chalk} * sqrt(valueSl) : vec3(0.0);
+        diffuseColor.rgb = mix(timberSl, timberSl * .91 + limeSl, saltSl * ${grain.dredge});`);
+  };
+  m.customProgramCacheKey=()=>key+'|classic-sloop-'+role;
+  return m;
+}
+
+function classicSloopArt(ship,lv,opts,skin){
+  const ud=ship.userData, K=ud.kitMats, L=ud.layout;
+  if(!WORKING_SLOOP || opts.quality==='low' || KIT.lo || skin?.id!=='classic' || lv.hull!==0 ||
+     !ud.art || !K || !L?.shape || !L.zAt || !Number.isFinite(ud.art.Q))return;
+  const key=[ud.len,ud.beam,ud.depth,L.stretch,ud.art.Q,ud.art.tB].join('|');
+  let meshes=SLOOP_GEOMETRY.get(key);
+  if(!meshes){meshes=sloopForms(ud);if(SLOOP_GEOMETRY.size<12)SLOOP_GEOMETRY.set(key,meshes);}
+  // Clones are shared only inside this ship and disposed when it is removed.
+  // This cannot color any Golden, enemy, upgraded hull, or remote stock kit.
+  const mats=new Map();
+  ship.traverse(o=>{
+    const m=o.material;
+    if(!o.isMesh||!m?.isMeshToonMaterial||!m.map||o.userData.waterMask)return;
+    const role=m.map===K.hull?.map?'hull':m.map===K.upper?.map?'upper':m.map===K.deck?.map?'deck':null;
+    if(!role)return;
+    if(!mats.has(m))mats.set(m,sloopPatina(m,role));
+    o.material=mats.get(m);
+  });
+  const mats2=[sloopWood ||= toon(0xffffff,null,{vertexColors:true,side:THREE.DoubleSide}),
+    sloopHardware ||= toon(0xffffff,null,{vertexColors:true,side:THREE.DoubleSide})];
+  const names=['classic-sloop-wales','classic-sloop-work-fittings'];
+  meshes.forEach((g,i)=>{
+    const m=new THREE.Mesh(g,mats2[i]);m.name=names[i];
+    if(SLOOP_GEOMETRY.get(key)===meshes)m.userData.sharedGeo=true;
+    if(i===0 && mats.size)m.userData.dispose=()=>{for(const v of mats.values())v.dispose();};
+    ud.body.add(m);
+  });
+}
+
 function buildCompiled(lv, opts, skin) {
   LO = opts.quality === 'low'; PV = !!opts.pvp; // [v95] PV: Battle Royale gun rows
   mats(skin);
@@ -680,6 +889,7 @@ function buildCompiled(lv, opts, skin) {
   const fx = skinMaterialFx(skin);
   if (fx) ship.traverse(o => { if ((o.isMesh || o.isLineSegments) && !o.userData.waterMask) o.material = fx(o.material); });
   ship.userData.skinId = skin?.id || 'classic'; // per-ship skin hooks (e.g. diamondTick) key off this
+  classicSloopArt(ship, lv, opts, skin);
   if (opts.pvp || skin?.wavesLooks) runPartsOverride(ship, skin, { quality: opts.quality, levels: lv }); // [pvp skins] PvP builds + the Waves skins that share an upgraded look (js/skinLooks.js); CLASSIC never changes
   // whole-ship scale from the overall upgrade count; hitbox / wake / camera read these
   const s = extraScale(lv);

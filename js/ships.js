@@ -869,7 +869,7 @@ export function buildShip(opts) {
   if (SCHEME_OUTFIT[scheme]) dressCrew(body, opts.outfit || SCHEME_OUTFIT[scheme]); // [v97] enemy crews in enemy colours
   ship.userData.buildOpts = opts; ship.userData.gunGap = Math.min(0.07, 0.5 / Math.max(1, cannonsPerSide));
   if (ship.userData.crew?.uGap) ship.userData.crew.uGap.value = ship.userData.gunGap;
-  ship.userData.jibPts = jibPts; ship.userData.figure = figInfo; ship.userData.kitMats = ART ? { lid: K.lid, band2: K.band2, upper: K.upper, gold: K.gold, winArt: K.winArt } : null; ship.userData.anchors = anchors; ship.userData.hullDress = hullDress; ship.userData.hullLegacy = hullLegacy; ship.userData.art = art;
+  ship.userData.jibPts = jibPts; ship.userData.figure = figInfo; ship.userData.kitMats = ART ? { lid: K.lid, band2: K.band2, upper: K.upper, gold: K.gold, winArt: K.winArt, hull: K.hull, deck: K.deck } : null; ship.userData.anchors = anchors; ship.userData.hullDress = hullDress; ship.userData.hullLegacy = hullLegacy; ship.userData.art = art;
   { const root = new THREE.Group(); root.name = 'crew-anchors'; const n = {}; // empties, one per anchor (named role_side_index), for tools / later GLB crews
     for (const a of anchors) { const o = new THREE.Object3D(); o.name = [a.role, a.side, a.index].filter(v => v !== undefined).join('_'); o.position.copy(a.pos); o.rotation.y = a.facing; o.userData.anchor = a; root.add(o); a.node = o; }
     body.add(root); }
