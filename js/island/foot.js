@@ -1,4 +1,5 @@
 import { coastalShrub, shoreWildflowers, coastCanopy, coastRidgeBudget } from './coastalBotany.js';
+import { skullRelief, caveStone } from './skullCaveArt.js';
 import { COAST_TONES, HARBOR_SURFACE_ON, harborSurfaceBlend } from './harborTerrainLook.js';
 // [Raul] PUMPFUN PIRATES on-foot island (PHASE 1 BLOCKOUT, layout review only). Loaded with island.html?foot=1 (dynamic
 // import: the harbor / ship view never downloads or renders it). Two scales: from the ships you see the compact dock-town
@@ -829,6 +830,7 @@ const grassOK = (x, z) => { const fx = Math.round((x - X0) / G), fz = Math.round
   if (grottoFloorAt(x, z, h)) return 0;
   if (RB_ON && x > -440 && x < -405 && z > -130 && z < -60 && areaDeckAt(x, z) !== null) return 0;   // [v220] no grass tufts through the fountain plaza / Climb paving
   if (COTTAGES_ON && cottagePadAt(x, z)) return 0; // [post/cottages] no grass through cottage floors / porches / aprons / well pad
+  if (Math.abs(x-SKULL.x)<6.65 && z>SKULL.z-5.5 && z<SKULL.z+12.6) return 0; // Skull Peak room only, not the surrounding approach
   const [lx, lz] = worldToTown(x, z); if (Math.hypot(lx, lz) < 100) return 0; if (PV.hillClear && PV.hillClear(lx, lz)) return 0; if (PV.villageClear && PV.villageClear(lx, lz)) return 0; if (PV.casinoClear && PV.casinoClear(lx, lz)) return 0; if (COASTM && BT.pave(lx, lz) > 0.2) return 0; if (COASTM && CO.coveQ(lx, lz) < 1.3) return 0; return 1; };
 
 // [v122] the six dig sites (server lib.ts MAP_SPOTS dig1..dig6; a treasure map names one of them, the legendary one the cave)
@@ -1577,31 +1579,53 @@ export function buildInland(A, low, F) {
     for (const [x, z] of [[ax, az], [bx, bz]]) for (const s of [-1, 1]) { const px = x + cs * s * 1.9, pz = z - sn * s * 1.9, py = H(px, pz);
       W(k, cyl(0.24, 0.3, 3.2, 7), WOOD_D, 2, M(px, py + 1.2, pz)); for (let r = 0; r < 3; r++) W(k, cyl(0.31, 0.31, 0.12, 7), 0xc9a36b, 12, M(px, py + 1.8 + r * 0.22, pz), false); addCirc(px, pz, 0.35);
       torchPost(k, F, px + cs * s * 0.9, py, pz - sn * s * 0.9); } } }
-  // Skull Peak: a giant skull carved in the peak's north face, gold-glowing eye caves, an enterable treasure cave through the jaw
+  // Skull Peak: weathered limestone relief, recessed sockets and the original walk-in jaw
   { const S0 = SKULL, y = S0.y, p = poi('skullpeak', 'Skull Peak: treasure cave (walk in)', S0.x, S0.z - 6, { clear: 45 });
     const R = Math.PI, toW = (lx, lz) => [S0.x + Math.cos(R) * lx + Math.sin(R) * lz, S0.z - Math.sin(R) * lx + Math.cos(R) * lz];
     KPG = 'skull';
-    if (NP) { np('skull', NM(S0.x, y, S0.z, R));
+    if (NP) {
       for (let i = 0; i < 6; i++) { const [sx, sz] = toW(-16 + i * 6.4, -18 - hash(i, 9) * 8); np('spire0', NM(sx, y - 2, sz, i * 1.3, 6 + hash(i, 7) * 3, 7 + hash(i, 8) * 4)); }
       for (let i = 0; i < 10; i++) { const a = i * 0.63, [rx, rz] = toW(Math.cos(a) * 24, -4 + Math.sin(a) * 20); natRock(rx, rz, 2.2 + hash(i, 5) * 2.4, 60 + i, 0.4, i % 3 ? 'rock' : 'cliff'); } }
     k.at(M(S0.x, y, S0.z, R), () => {
-      const bone = (px, py) => (py > 14 ? 0xd9cfbd : 0xb9ad98);
-      if (NP) { for (const sx of [-1, 1]) k.add(new THREE.SphereGeometry(2.4, 12, 8), GOLD, { bucket: 'glow', m: M(sx * 5.4, 15.2, 7.6, 0, 0, 0, [1, 1.1, 0.4]), outline: false }); } else {
-      W(k, jitter(new THREE.IcosahedronGeometry(14, 2), 0.05, 2), bone, 3, M(0, 18, -5, 0, 0, 0, [1.15, 1.0, 0.95]), false);
-      for (const sx of [-1, 1]) { W(k, jitter(new THREE.IcosahedronGeometry(5.5, 1), 0.08, sx + 3), bone, 3, M(sx * 7.8, 5.5, 3, 0, 0, 0, [1, 1.3, 1.1]), false);   // cheekbones / jaw hinge
-        W(k, new THREE.SphereGeometry(4.0, 14, 10), 0x15100a, 0, M(sx * 5.2, 17, 7.6, 0, 0, 0, [1, 1.15, 0.45]), false);
-        k.add(new THREE.SphereGeometry(2.6, 12, 8), GOLD, { bucket: 'glow', m: M(sx * 5.2, 16.6, 8.9, 0, 0, 0, [1, 1.1, 0.25]), outline: false }); }
-      W(k, new THREE.ConeGeometry(1.8, 3.6, 3), 0x15100a, 0, M(0, 11.6, 9.3, 0, Math.PI), false);
-      for (let i = -3; i <= 3; i++) W(k, box(1.3, 2.0, 1.4), 0xebe3d2, 3, M(i * 1.45 + (i > 0 ? 0.6 : i < 0 ? -0.6 : 0) * 0, 7.2, 6.4), false); // upper teeth over the cave mouth
-      W(k, box(16, 2.4, 3.5), bone, 3, M(0, 9.0, 5.0), false); }
-      // the cave (inward-facing shell): floor, walls, ceiling; gold hoard, chests, torches
-      const room = (w, h, d, mx, my, mz, ry) => { const g = new THREE.PlaneGeometry(w, h); W(k, g, 0x6a5643, 3, M(mx, my, mz, ry), false); };
-      room(13, 7, 0, 0, 3.5, -12.5, 0); room(18, 7, 0, -6.5, 3.5, -3.5, Math.PI / 2); room(18, 7, 0, 6.5, 3.5, -3.5, -Math.PI / 2);
-      { const g = new THREE.PlaneGeometry(13, 18); g.rotateX(Math.PI / 2); W(k, g, 0x4f4032, 3, M(0, 7, -3.5), false); }
-      for (const sx of [-1, 1]) room(3.5, 7, 0, sx * 4.75, 3.5, 5.4, Math.PI); room(6, 1.5, 0, 0, 6.25, 5.4, Math.PI);
-      { const g = new THREE.PlaneGeometry(13, 18); g.rotateX(-Math.PI / 2); W(k, g, 0xa08a64, 0, M(0, 0.08, -3.5), false); }
-      for (let i = 0; i < 9; i++) { const gx = -4 + (i % 3) * 4 + hash(i, 1), gz = -10 + Math.floor(i / 3) * 3.2; k.add(new THREE.ConeGeometry(1.2 + hash(i, 2), 1.0 + hash(i, 3) * 0.6, 10), GOLD, { m: M(gx, 0.45, gz), outline: false, mat: 0 });
-        if (i % 2 === 0) k.add(new THREE.SphereGeometry(0.5, 8, 6), 0xffe9a0, { bucket: 'glow', m: M(gx, 1.0, gz), outline: false }); }
+      const indexed = skullRelief(low), face = indexed.toNonIndexed(); indexed.dispose();
+      const tint = new THREE.Color(), colors = face.attributes.color;
+      W(k, face, (_, i) => tint.fromBufferAttribute(colors, i).getHex(), 3, null, false);
+      // The jaw is still the original six-metre doorway. Broken limestone
+      // teeth sit above it; the walkable path and blocker rectangles stay put.
+      for (let i = -3; i <= 3; i++) {
+        const h = [1.28, 1.73, 1.41, 1.83, 1.48, 1.62, 1.16][i+3];
+        W(k, jitter(box(1.04+(i&1)*.18,h,1.38), .09,i+6), i&1 ? 0x958b7d : 0xada194, 3,
+          M(i*1.39+(i===1?.14:0),7.65-h*.46,5.95+(i&1)*.25, i*.058,0,i*.033),false);
+      }
+      for (const sx of [-1,1]) {
+        W(k,jitter(new THREE.IcosahedronGeometry(5.0,1),.11,sx+4),0x918675,3,
+          M(sx*8.1,3.2,1.6,0,sx*.12,sx*.25,[.98,1.36,1.03]),false);
+        W(k,jitter(new THREE.IcosahedronGeometry(3.9,1),.08,sx+6),0x858174,3,
+          M(sx*10.4,6.9,-1.0,0,sx*.14,sx*.35,[1.19,1.43,1.14]),false);
+      }
+      // Read as a cave, not a boxed room. Deform only the scenery faces,
+      // leave the floor, side extents, portal clearances and altar reach intact.
+      const room = (w,h,mx,my,mz,ry,seed=0) => W(k,caveStone(w,h,{low,seed}),
+        p => p.y < -1.0 ? 0x534b41 : p.y > 1.6 ? 0x6e6456 : 0x62594d,3,M(mx,my,mz,ry),false);
+      room(13,7,0,3.5,-12.5,0,9);
+      room(18,7,-6.5,3.5,-3.5,Math.PI/2,2); room(18,7,6.5,3.5,-3.5,-Math.PI/2,4);
+      { const g = caveStone(13,18,{low,seed:7}); g.rotateX(Math.PI/2); W(k,g,0x544b40,3,M(0,7,-3.5),false); }
+      for (const sx of [-1,1]) for (let i=0;i<(low?3:5);i++) {
+        const z=3.0-i*3.2+(sx<0?.55:0),h=1.08+hash(i,sx+4)*1.3;
+        W(k,jitter(new THREE.ConeGeometry(.41+hash(i,7)*.39,h,6),.12,i+8),
+          i&1?0x706558:0x7d7060,3,M(sx*(4.8+hash(i,3)*.79),6.98-h*.48,z,sx*.22,Math.PI,sx*.16),false);
+      }
+      for (const sx of [-1,1]) room(3.5,7,sx*4.75,3.5,5.4,Math.PI,sx+5);
+      room(6,1.5,0,6.25,5.4,Math.PI,11);
+      { const g = caveStone(13,18,{low,horizontal:true,seed:5}); g.rotateX(-Math.PI/2);
+        W(k,g,p=>Math.abs(p.x)<2.1?0x877664:0x716455,3,M(0,0.08,-3.5),false); }
+      for (let i = 0; i < 9; i++) { const gx = -4 + (i % 3) * 4 + hash(i, 1), gz = -10 + Math.floor(i / 3) * 3.2; k.add(jitter(new THREE.SphereGeometry(1.0 + hash(i,2)*.55,9,5),.11,i+8), i&1 ? 0xbb893d : 0xac7b36,
+          { m: M(gx, .15, gz, i*.9,0,0,[1.15,.22,.85]), outline: false, mat: 0 });
+        for(let j=0;j<(low?3:7);j++){
+          const a=j*2.4+i*.77, rr=.45+hash(j, 8)*.94;
+          W(k,cyl(.15,.15,.035,6),j&1?0xca9c4d:0xa88443,0,
+            M(gx+Math.cos(a)*rr,.25+(1.38-rr)*.12,gz+Math.sin(a)*rr,a,j*.07,j*.04),false);
+        } }
       for (const sx of [-1, 1]) { k.at(M(sx * 4.2, 0, -11, sx * -0.4), () => { W(k, box(2.2, 1.3, 1.4), WOOD, 2, M(0, 0.65, 0)); W(k, box(2.25, 0.18, 1.45), GOLD, 0, M(0, 1.0, 0), false); W(k, box(2.2, 0.25, 1.4), WOOD_D, 2, M(0, 1.55, -0.55, 0, -1.0), false); k.add(new THREE.SphereGeometry(0.7, 10, 6, 0, 6.29, 0, Math.PI / 2), 0xffd75a, { bucket: 'glow', m: M(0, 1.2, 0, 0, 0, 0, [1.2, 0.5, 0.75]), outline: false }); }); }
       // Crystal seams frame the treasure room, leaving the approach to the altar clear.
       if (!low) k.detail('skull_crystals', () => {

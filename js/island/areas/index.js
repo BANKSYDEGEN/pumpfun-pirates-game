@@ -43,6 +43,20 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
     const d = performance.now() - t; s.genMs += d; stats.maxStepMs = Math.max(stats.maxStepMs || 0, Math.round(d));
     if (r.done) { s.gen = null; finish(s, r.value, performance.now(), s.genMs); } }
   function dispose(s) { s.b.onDispose?.(); for (const g of [s.b.near, s.b.far].filter(Boolean)) { root.remove(g); g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } s.b = null; stats.disposed++; }
+  const lagoon=S.find(s=>s.a.id==='lagoon');
+  const fallbackFalls=['foot_waterfall_fx','foot_plunge_fx','foot_waterfall','foot_waterfall_mist'];
+  let suspended=null;
+  function chooseFalls(){
+    const b=lagoon?.b;
+    const scenic=!!(b?.art&&(b.near.visible||b.far?.visible));
+    if(scenic&&!suspended){
+      suspended=fallbackFalls.map(name=>root.getObjectByName(name)).filter(o=>o?.visible);
+      for(const o of suspended)o.visible=false;
+    }else if(!scenic&&suspended){
+      for(const o of suspended)o.visible=true;
+      suspended=null;
+    }
+  }
   function update(cam, t, all = false) {
     let built = 0; // [lag-fix] at most ONE new area per frame (was: every area in range at once = a 1.2 s freeze going back aboard)
     for (const s of S) { s.d = dRect(cam.x, cam.z, s.a.rect);
@@ -62,7 +76,10 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
       if (!all && s.d > DROP_R) { dispose(s); continue; }
       const near = !all && s.d < NEAR_R, show = all || s.d < showR;
       if (s.b.near) s.b.near.visible = show && (near || !s.b.far); if (s.b.far) s.b.far.visible = show && !near;
-      if (near && s.b.tick) s.b.tick(t, cam); } }
+      if (near && s.b.tick) s.b.tick(t, cam);
+    }
+    chooseFalls();
+  }
   const owner = (q) => S.find(s => s.a.id === q.area);
   return { update, stats,
     activate(q, t, api) { const s = owner(q); return s ? s.a.activate(q, t, api, s.b) : null; },

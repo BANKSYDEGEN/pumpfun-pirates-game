@@ -223,13 +223,30 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     return h;
   }
 
-  function station(x, z, gy, h, yaw, { wide = false } = {}) {
-    const t = new THREE.Group(); t.position.set(x, gy, z); t.rotation.y = yaw;
+  // All paint-on-deck cues stay within the already-authored rectangles. Static
+  // merge combines them with the iron/brass station meshes; no collision entries.
+  function stationMark(g,x,z,y,dir,mat,scale=1) {
+    const w=.175*scale,l=.81*scale;
+    for(const side of [-1,1]){
+      const mark=new THREE.Mesh(new THREE.BoxGeometry(w,.014,l),mat);
+      mark.position.set(x+side*.22*scale,y,z);mark.rotation.y=-dir*side*.81;g.add(mark);
+    }
+  }
+
+  function station(x, z, gy, h, yaw, { wide = false, summit=false } = {}) {
+    const t = new THREE.Group(); t.name=summit?'zip_station_summit':'zip_station_landing';t.position.set(x, gy, z); t.rotation.y = yaw;
     const span = wide ? 3 : 2;
     for (let i = -span; i <= span; i++) {
       const pl = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.12, wide ? 4.4 : 3.6), plank); pl.position.set(i * 0.78, 0.18, 0); t.add(pl);
     }
     const tw = wide ? 5.2 : 4.4, tl = wide ? 2.25 : 1.85;
+    for(const dz of [-1.23,-.52])stationMark(t,0,dz,.247,1,brass);
+    for(const side of [-1,1]){
+      const strip=new THREE.Mesh(new THREE.BoxGeometry(.1,.018,wide?3.56:2.95),iron);
+      strip.position.set(side*(wide?2.1:1.58),.25,0);t.add(strip);
+      const foot=new THREE.Mesh(new THREE.BoxGeometry(.38,.31,.32),iron);
+      foot.position.set(side*1.55,.36,0);t.add(foot);
+    }
     const trim = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.16, 0.22), dark); trim.position.set(0, 0.28, tl); t.add(trim);
     const trimB = trim.clone(); trimB.position.z = -tl; t.add(trimB);
     for (const [px, pz] of [[-1.5, -1.2], [1.5, -1.2], [-1.5, 1.1], [1.5, 1.1], [0, -1.5], [0, 1.3], ...(wide ? [[-2.2, 0], [2.2, 0]] : [])]) {
@@ -277,13 +294,14 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
   /** Cantilevered timber balcony off the NE turret — flush y=42, gantry outside the red cone roof. */
   function turretStation(CT, zipA, hGantry) {
     const t = new THREE.Group();
-    t.position.set(CT.x, CT.y, CT.z); t.rotation.y = zipA; // local +Z = outward along cable
+    t.name='zip_station_castle';t.position.set(CT.x, CT.y, CT.z); t.rotation.y = zipA; // local +Z = outward along cable
     // planks from r≈1.6 (inside rim) out to r≈4.9
     for (let i = 0; i < 5; i++) {
       const z0 = 1.7 + i * 0.72;
       const pl = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.12, 0.7), plank);
       pl.position.set(0, 0.06, z0); t.add(pl);
     }
+    for(const dz of [2.25,3.1])stationMark(t,0,dz,.129,1,brass);
     // side guardrails + box colliders via decks below
     for (const sx of [-1.45, 1.45]) {
       for (let i = 0; i < 4; i++) {
@@ -318,11 +336,16 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
   function summitPad(ax, az, bx, bz, gy) {
     const mx = (ax + bx) / 2, mz = (az + bz) / 2;
     const yaw = Math.atan2(bx - ax, bz - az);
-    const t = new THREE.Group(); t.position.set(mx, gy, mz); t.rotation.y = yaw;
+    const t = new THREE.Group(); t.name='zip_station_connector';t.position.set(mx, gy, mz); t.rotation.y = yaw;
     const len = Math.hypot(bx - ax, bz - az);
     for (let i = -2; i <= 2; i++) {
       const pl = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.1, Math.max(len - 2, 8)), plank);
       pl.position.set(i * 0.9, 0.08, 0); t.add(pl);
+    }
+    for(const dir of [-1,1]){
+      stationMark(t,0,dir*Math.min(len*.29,3.2),.137,dir,brass,.86);
+      const band=new THREE.Mesh(new THREE.BoxGeometry(3.85,.02,.17),iron);
+      band.position.set(0,.143,dir*Math.min(len*.37,4));t.add(band);
     }
     for (const [px, pz] of [[-1.8, -len * 0.35], [1.8, -len * 0.35], [-1.8, len * 0.35], [1.8, len * 0.35], [0, 0]]) {
       const wx = mx + Math.sin(yaw) * pz + Math.cos(yaw) * px, wz = mz + Math.cos(yaw) * pz - Math.sin(yaw) * px;
@@ -351,7 +374,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
       const [tx, tz] = toH(CT.x, CT.z);
       // zipA is atan2(dz,dx) in foot xz; harbor yaw for +Z-forward stations uses atan2(dx,dz) via yawAB already
       turretStation({ x: tx, z: tz, y: CT.y, gantryR: CT.gantryR }, yawAB, Z.hA);
-      station(bx, bz, Z.gB, Z.hB, yawAB + Math.PI, { wide: true });
+      station(bx, bz, Z.gB, Z.hB, yawAB + Math.PI, { wide: true, summit:true });
       if (layout.decks) {
         const ox = Math.cos(Z.zipA), oz = Math.sin(Z.zipA);
         const [cx, cz] = toH(CT.x + ox * 3.2, CT.z + oz * 3.2);
@@ -361,7 +384,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
         );
       }
     } else {
-      station(ax, az, Z.gA, Z.hA, yawAB, { wide: true });
+      station(ax, az, Z.gA, Z.hA, yawAB, { wide: true, summit:true });
       station(bx, bz, Z.gB, Z.hB, yawAB + Math.PI);
       if (layout.decks) {
         layout.decks.push(

@@ -107,12 +107,14 @@ const ULTRA = gfxPick === 'ultra' && !isMobile;
 const quality = ULTRA ? 'high' : (gfxPick === 'low' || gfxPick === 'high') ? gfxPick : autoQ;
 const PHONE_MODE = phoneModeAuto && !gfxPick; // AUTO only; a valid manual quality override wins
 document.documentElement.classList.toggle('pfp-phone-mode', !!PHONE_MODE);
-const compact = PHONE_MODE && compactIOS(navigator.userAgent);
+// Recovery must never make older phones *heavier* than the AUTO preset that just
+// lost its context. The session-only fallback also uses the compact budget.
+const compact = isMobile && (ctxSafe || (PHONE_MODE && compactIOS(navigator.userAgent)));
 gfxFlags.compact = compact;
 gfxFlags.ultra = ULTRA;
 gfxFlags.phoneMode = !!PHONE_MODE;
 gfxFlags.nativeTex = (PHONE_MODE && !compact) || quality !== 'low'; // [sharp] native kit / lib textures on phone AUTO
-gfxFlags.lodBias = PHONE_MODE ? 1.2 : 1; // [sharp] far areas load a bit later / drop sooner on phone AUTO
+gfxFlags.lodBias = PHONE_MODE || (isMobile && ctxSafe) ? 1.2 : 1; // [sharp] far areas load a bit later / drop sooner on phone AUTO
 const FXQ = ULTRA ? 'ultra' : (PHONE_MODE ? 'low' : quality); // cheaper water / wakes on phone AUTO; textures stay native
 setCrewQuality(quality, isMobile); setAudioQuality({ phone: isMobile, lite: gfxPick === 'low' }); // [v101] crew voice caps (phone 3, LOW 2) // [Raul] crew budget: high / phone (medium) / low = off
 setShipDetail(quality === 'low'); // [v97] LOW / phones: lighter cannon + carriage geometry
@@ -267,20 +269,38 @@ const HARBOR_ISLETS = [[3, 492, -96, 0.6, 0.9], [6, -118, 488, 2.1, 0.85], [0, -
 const harborIsle = { obj: null, loading: false, on: false };
 // [Emerly] docking + on foot (js/dock/*, js/onfoot/*): the layout-driven waterfront on Raul's coast (js/island/coast.js), replaces Dock Town. ?dock=0 = off
 const DOCK_ON = HARBOR_ISLAND_ON && COAST_ON && new URLSearchParams(location.search).get('dock') !== '0'; // gated on Raul's coast flag (on by default; ?coast=0 = old harbor)
-let dock = null, dockLoading = false;
-function dockLoad() { if (dock || dockLoading) return; dockLoading = true;
+let dock = null, dockLoading = false, dockFailed = false;
+function dockLoad() { if (dock || dockLoading || dockFailed) return; dockLoading = true;
   import('./dock/index.js').then(m => m.createDock({ scene, camera, controls, renderer, ocean, islands, game, quality, canvas, islets: HARBOR_ISLETS.filter(i => i[1] < 200), getPlayer: () => player, pvp: () => pvp, sfx, fx, waveHeight, /* [v314] the canoe rides the real swell */ /* [Timothy] battery muzzle / smoke / splash */
     openWaves: () => openWavesEntry(), camReset: () => { resetCamera(); lastTarget.set(player.x, player.y + 4 * camScale(player.mesh.userData) + 2.2 * ((player.mesh.userData.frameK || 1) - 1), player.z); } }))
     .then(d => { dock = d; }).catch(e => { dockFailed = true; console.warn('[dock] failed', e); }).finally(() => { dockLoading = false; }); }
 // [v157] BANKSY "Start them at dock": while the harbor world is still loading, a dark cover hides the sea spawn (under the name card),
 // so the first ship frame you see is already moored at your berth (js/dock/index.js spawnNow)
-let dockFailed = false, dockCover = null;
+let dockCover = null, dockCoverStatus = null, dockRetry = null, dockRetryShown = false;
 function dockCoverTick() {
-  const want = DOCK_ON && !dockFailed && game.mode === 'pvp' && !!pvp && pvp.active && pvp.where === 'harbor' && !pvp.spectating && game.state !== 'title' && !dock?.on;
+  const want = DOCK_ON && game.mode === 'pvp' && !!pvp && pvp.active && pvp.where === 'harbor' && !pvp.spectating && game.state !== 'title' && !dock?.on;
   if (want && !dockCover) { dockCover = document.createElement('div'); dockCover.id = 'dk-cover';
     dockCover.style.cssText = 'position:fixed;inset:0;z-index:29;background:radial-gradient(circle at 50% 40%,#10202c,#05080c);pointer-events:none;display:flex;align-items:flex-end;justify-content:center;padding-bottom:12vh;color:#f5c542;font:700 18px/1.2 system-ui,sans-serif;letter-spacing:.12em';
-    dockCover.textContent = 'ROWING INTO THE HARBOR…'; const en = document.getElementById('pvp-entry'); if (en?.parentNode) en.parentNode.insertBefore(dockCover, en); else document.body.appendChild(dockCover); } // under the name card (same stacking context, z 29 < 30)
-  if (dockCover) dockCover.style.display = want ? 'flex' : 'none';
+    dockCover.style.flexDirection = 'column'; dockCover.style.alignItems = 'center'; dockCover.style.justifyContent = 'flex-end'; dockCover.style.gap = '12px';
+    dockCoverStatus = document.createElement('span'); dockCoverStatus.textContent = 'ROWING INTO THE HARBOR…'; dockCoverStatus.setAttribute('role', 'status');
+    dockRetry = document.createElement('button'); dockRetry.type = 'button'; dockRetry.textContent = 'RELOAD & TRY AGAIN'; dockRetry.hidden = true;
+    dockRetry.style.cssText = 'padding:10px 16px;border-radius:8px;border:1px solid currentColor;background:#271b12;color:#ffe18a;font:inherit';
+    // Browsers remember a failed module dependency in this document. A new document
+    // retries the whole module graph and never reuses a half-initialized dock.
+    dockRetry.onclick = () => { if (dockRetry.disabled) return; dockRetry.disabled = true; cancelJoin(); location.reload(); };
+    dockCover.append(dockCoverStatus, dockRetry);
+    const en = document.getElementById('pvp-entry'); if (en?.parentNode) en.parentNode.insertBefore(dockCover, en); else document.body.appendChild(dockCover); } // under the name card (same stacking context, z 29 < 30)
+  if (dockCover) {
+    dockCover.style.display = want ? 'flex' : 'none';
+    const failed = want && dockFailed;
+    if (failed !== dockRetryShown) {
+      dockRetryShown = failed; dockCover.style.pointerEvents = failed ? 'auto' : 'none';
+      dockCover.style.zIndex = failed ? '31' : '29'; // an actionable error must not sit behind the name card
+      dockCoverStatus.textContent = failed ? 'THE HARBOR DID NOT LOAD' : 'ROWING INTO THE HARBOR…';
+      dockRetry.hidden = !failed;
+      if (failed) dockRetry.focus({ preventScroll: true });
+    }
+  }
   // [spawn-snap] BANKSY 4:18 PM "Why do they spawn at sea then jump to dock": while this cover is up you still sit at the sea spawn,
   // so js/pvp.js holds your harbor state until the dock has moored you (peers never see the sea spawn). &spawnsnap=0 = old.
   if (SPAWN_SNAP) document.documentElement.classList.toggle('pfp-spawn-pending', want);

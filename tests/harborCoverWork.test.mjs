@@ -31,3 +31,44 @@ test('new launch builds the base ship only once and keeps profile-specific upgra
   assert.match(start, /\+\+_swapTok; dropStrayLocalShips\(player\.mesh\);/);
   assert.match(start, /resetShop\(\)[\s\S]+pvp\.applyProfile\(\)/);
 });
+
+test('Harbor import failure keeps the sea hidden and offers one explicit reload', () => {
+  const src = main.slice(main.indexOf('let dock = null, dockLoading'), main.indexOf('function harborIslandTick'));
+  assert.match(src, /if \(dock \|\| dockLoading \|\| dockFailed\) return/);
+  const start = src.indexOf('let dockCover'), end = src.indexOf('const SPAWN_SNAP', start);
+  const attached = [];
+  const pending = new Set();
+  const el = tag => ({ tag, style: {}, children: [], append(...args) { this.children.push(...args); }, setAttribute() {}, focus() { this.focused = true; } });
+  let reloaded = 0, cancelled = 0;
+  const ctx = {
+    DOCK_ON: true, dock: null, dockFailed: false, game: { mode: 'pvp', state: 'playing' }, pvp: { active: true, where: 'harbor' },
+    SPAWN_SNAP: true, cancelJoin() { cancelled++; }, location: { reload() { reloaded++; } },
+    document: { getElementById: () => null, createElement: el, body: { appendChild: e => attached.push(e) },
+      documentElement: { classList: { toggle: (s, on) => on ? pending.add(s) : pending.delete(s) } } },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(src.slice(start,end),ctx);
+  ctx.dockCoverTick();
+  const cover = attached[0], [status,retry] = cover.children;
+  assert.equal(cover.style.display, 'flex');
+  assert.equal(retry.hidden, true);
+  ctx.dockFailed = true; ctx.dockCoverTick();
+  assert.equal(cover.style.display, 'flex');
+  assert.equal(cover.style.pointerEvents, 'auto');
+  assert.equal(status.textContent, 'THE HARBOR DID NOT LOAD');
+  assert.equal(retry.hidden, false); assert.equal(retry.focused, true);
+  assert.ok(pending.has('pfp-spawn-pending'));
+  retry.onclick(); retry.onclick();
+  assert.equal(reloaded, 1);
+  assert.equal(cancelled, 1);
+  ctx.dockFailed = false; ctx.dock = { on: true }; ctx.dockCoverTick();
+  assert.equal(cover.style.display, 'none'); assert.equal(retry.hidden, true);
+  assert.ok(!pending.has('pfp-spawn-pending'));
+});
+
+test('context loss recovery keeps the compact mobile rendering budget without writing the graphics preference', () => {
+  assert.match(main, /const compact = isMobile && \(ctxSafe \|\| \(PHONE_MODE && compactIOS\(navigator\.userAgent\)\)\)/);
+  assert.match(main, /gfxFlags\.lodBias = PHONE_MODE \|\| \(isMobile && ctxSafe\) \? 1\.2 : 1/);
+  const handler = main.slice(main.indexOf('function graphicsRecovery()'), main.indexOf('// Keep numeric-only'));
+  assert.doesNotMatch(handler, /localStorage|GFX_KEY/);
+});
