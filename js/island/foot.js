@@ -33,6 +33,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { TREE_STYLE, trunkSize, trunkOverlaps, firstTrunkHit, removeTreesIn } from './treeCollision.js';
 import { buildLighthouse, tickLighthouse } from '../lighthouseKit.js';
+import { RBB_ON } from './areas/hillRound.js';
+import { inPlateauHub, retirePlateauTrace } from './plateauHub.js';
 import { addGallowsLookout, gallowsGrade, gallowsSurface, gallowsTrailZ } from './gallowsLookout.js';
 import { RIVER_FX, riverMouthAt, riverSurfaceY } from './riverWater.js';
 import { GROTTO } from './areas/lagoon.js';
@@ -180,7 +182,7 @@ stamp(TRAILS.A, 14, TRg); stamp(TRAILS.B, 14, TRg); stamp(STREETP, 30, STg);
 // clearance still use the whole loop (TRg); only the PAINT uses TRp. &roundabout=0 = the old paint exactly.
 // [stairs2] + the Pirates' Climb stretch (the old trail line from the plaza rim down to the stair foot, x -432..-413.6, z -123.2..-96.4): the
 // curved stairs replace it, so its dirt / cobble paint + kerbs go too (no stray old path beside the new flight; walk + heights unchanged)
-const A_DEAD = (p) => RB_ON && ((p[0] > -411 && p[0] < -298 && p[1] > -96 && p[1] < -56) || (p[0] >= -298 && p[0] < -276.5 && p[1] > -68 && p[1] < -56) ||   // [v220] + the old drop off the plateau cliff beside the bridge landing (x -298 .. -276.5): the landing path joins trail A east of it
+const A_DEAD = (p) => RB_ON && ((RBB_ON && retirePlateauTrace(p[0],p[1])) || (p[0] > -411 && p[0] < -298 && p[1] > -96 && p[1] < -56) || (p[0] >= -298 && p[0] < -276.5 && p[1] > -68 && p[1] < -56) ||   // [v220] + the old drop off the plateau cliff beside the bridge landing (x -298 .. -276.5): the landing path joins trail A east of it
    (p[0] > -432 && p[0] < -413.6 && p[1] > -123.2 && p[1] < -96.4));
 const TRAIL_A_PAINT = (() => { const out = [], A = TRAILS.A; let cur = []; for (const p of A) { if (A_DEAD(p)) { if (cur.length > 1) out.push(cur); cur = []; } else cur.push(p); } if (cur.length > 1) out.push(cur); return out; })();
 const DEAD_A = []; { let cur = []; for (const p of TRAILS.A) { if (A_DEAD(p)) cur.push(p); else if (cur.length) { DEAD_A.push(cur); cur = []; } } if (cur.length > 1) DEAD_A.push(cur); }
@@ -196,7 +198,7 @@ const PAVE_DIGS = activeDigs().map(d => [d.x, d.z]);
 // cuttings' near-vertical walls (stretched, read as a climbable stone terrace). Paving is the walk surface only: none past ~35 deg (grade 0.7),
 // so cutting walls, slot walls and scarps keep the rock / cliff paint and read as cliff.
 const PAVE_FLAT = (g) => 1 - sm(0.55, 0.75, g);
-function paveAt(q, x, z, d = PVg[q]) { if (d > PAVE.out) return 0; let w = 1 - sm(PAVE.full, PAVE.out, d);
+function paveAt(q, x, z, d = PVg[q]) { if (d > PAVE.out) return 0; let w = 1 - (RB_ON && RBB_ON && inPlateauHub(x,z) ? sm(1.7,2.75,d) : sm(PAVE.full,PAVE.out,d));
   for (const [dx, dz] of PAVE_DIGS) w *= sm(6, 9, Math.hypot(x - dx, z - dz));
   if (COASTM) { const [lx, lz] = CO.w2t(x, z); if (BA.near(lx, lz)) return 0; w *= sm(CO.SWIM_COVE.bank + 0.1, CO.SWIM_COVE.bank + 0.5, CO.coveQ(lx, lz)); }
   // Gallows Climb uses worn gravel/stone instead of blanket town cobbles.
@@ -579,6 +581,12 @@ const coastDark=C(COAST_TONES.rockDark), coastSun=C(COAST_TONES.rockSun);
 const coastTint=new THREE.Color();
 function chunkIsUrban(ci, cj) { const [a, b] = worldToTown(X0 + ci * CH * G, Z0 + cj * CH * G), [c, d] = worldToTown(X0 + Math.min(NX, ci * CH + CH) * G, Z0 + Math.min(NZ, cj * CH + CH) * G);
   return Math.max(a, c) >= PAVE_TOWN_BB.lx0 && Math.min(a, c) <= PAVE_TOWN_BB.lx1 && Math.max(b, d) >= PAVE_TOWN_BB.lz0 && Math.min(b, d) <= PAVE_TOWN_BB.lz1; }
+// The trail grade on the waterfall's NW shoulder crosses a row of 25m+ scarps.
+// At 8m the visual mesh can skip an entire crest, exaggerating the sawtooth and
+// even leaving a ward lantern above the drawn ground. Resolve only this natural
+// strip down to 2m, using the SAME height as the walker and the existing mesh.
+const FALLS_LIP = { x0:-292, x1:-244, z0:-228, z1:-184 };
+const FALLS_LIP_ON = COASTM && QS.get('roundedlip') !== '0';
 export function chunkGeo(ci, cj, step) {
   // [ground-lowres] town chunks at the 4 m LOD (step 1) also drop a 2 m midpoint so a triangle cannot
   // span a shared wall / the hillside and poke through the lower floor. Every vertex is then clamped
@@ -617,6 +625,15 @@ export function chunkGeo(ci, cj, step) {
   };
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const [i, j] = at(a, b); appendVertex(i, j); }
   const refineGrotto = fine === 2 && j0 <= GROTTO_REAR_J && j1 >= GROTTO_REAR_J && i0 <= GROTTO_MAX_I && i1 >= GROTTO_MIN_I;
+  const lipHere = FALLS_LIP_ON && X0+i0*G < FALLS_LIP.x1 && X0+i1*G > FALLS_LIP.x0
+    && Z0+j0*G < FALLS_LIP.z1 && Z0+j1*G > FALLS_LIP.z0;
+  const lipN = !lipHere ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  const inLip = (a, b) => {
+    if (!lipN || a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return false;
+    const x = X0 + (i0 + a * fine) * G, z = Z0 + (j0 + b * fine) * G;
+    return x >= FALLS_LIP.x0 && x < FALLS_LIP.x1 && z >= FALLS_LIP.z0 && z < FALLS_LIP.z1;
+  };
+  const lipSide = lipN + 1, lipVerts = lipN ? new Uint32Array(lipSide * lipSide) : null;
   for (let b = 0; b < nz - 1; b++) for (let a = 0; a < nx - 1; a++) {
     const p = b * nx + a;
     if (refineGrotto && j0 + 2*b === GROTTO_REAR_J - 1 && i0 + 2*a >= GROTTO_MIN_I && i0 + 2*a <= GROTTO_MAX_I) {
@@ -630,6 +647,29 @@ export function chunkGeo(ci, cj, step) {
       const m3 = appendVertex(i + 2, j + 1, sharedRight ? undefined : middle(qa, qc));
       const m4 = appendVertex(i + 1, j + 1);
       idx.push(p,m2,m0,m0,m2,m4, m0,m4,qa,qa,m4,m3, m2,qb,m4,m4,qb,m1, m4,m1,m3,m3,m1,qc);
+    } else if (lipN && inLip(a, b)) {
+      const [i, j] = at(a, b), [ii, jj] = at(a + 1, b + 1);
+      const n = lipN, side = lipSide;
+      const top = inLip(a, b-1), bottom = inLip(a, b+1), left = inLip(a-1, b), right = inLip(a+1, b);
+      const lerpY = (q, r, u) => pos[q*3+1] * (1-u) + pos[r*3+1] * u;
+      for (let v=0; v<=n; v++) for (let u=0; u<=n; u++) {
+        let id, y;
+        if ((u===0 || u===n) && (v===0 || v===n)) id=p+(u===n?1:0)+(v===n?nx:0);
+        else {
+          // A straight edge next to an ordinary tile/chunk matches it exactly,
+          // so neither a quality switch nor a chunk boundary introduces a seam.
+          if (v===0 && !top) y=lerpY(p,p+1,u/n);
+          else if (v===n && !bottom) y=lerpY(p+nx,p+nx+1,u/n);
+          else if (u===0 && !left) y=lerpY(p,p+nx,v/n);
+          else if (u===n && !right) y=lerpY(p+1,p+nx+1,v/n);
+          id=appendVertex(i+(ii-i)*u/n,j+(jj-j)*v/n,y);
+        }
+        lipVerts[v*side+u]=id;
+      }
+      for (let v=0; v<n; v++) for (let u=0; u<n; u++) {
+        const k=v*side+u, q=lipVerts[k], r=lipVerts[k+1], s=lipVerts[k+side], t=lipVerts[k+side+1];
+        idx.push(q,s,r,r,s,t);
+      }
     } else idx.push(p, p + nx, p + 1, p + 1, p + nx, p + nx + 1);
   }
   const cp = (arr, p, n) => arr.push(...arr.slice(p * n, p * n + n));
@@ -1096,6 +1136,7 @@ function buildKerbs(MATS, OUT, low) {
     for (let i = 1; i < P.length; i++) { const [ax, az] = P[i - 1], [bx, bz] = P[i], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < 0.3) continue;
       const nx = dz / L, nz = -dx / L, mx = (ax + bx) / 2, mz = (az + bz) / 2;
       for (const sd of [-1, 1]) { const x0 = ax + nx * off * sd, z0 = az + nz * off * sd, x1 = bx + nx * off * sd, z1 = bz + nz * off * sd, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, Ls = Math.hypot(x1 - x0, z1 - z0);
+        if (RB_ON && RBB_ON && (inPlateauHub(mx,mz)||inPlateauHub(cx,cz))) { no('plateau fork'); continue; }
         if (gallowsSurface(mx,mz)[0] > .52) { no('gallows gravel'); continue; }
         if (Ls < 0.4 || !ok(cx, cz, mx, mz)) continue; const y0 = H(x0, z0), y1 = H(x1, z1), yc = H(cx, cz); if (Math.abs(y1 - y0) > Ls * 1.0 || Math.abs(yc - (y0 + y1) / 2) > 0.5) { no('steep'); continue; }
         if (RB_ON && cx > -295 && cx < -255 && cz > -80 && cz < -52 && PAVED_PATHS.some(Q => Q !== path && dSeg(Q, cx, cz) < off - 0.4)) { no('trail'); continue; }   // [v220] the high bridge's plateau landing path: trail A's kerb doesn't run across it (area paths aren't in TRP_G)

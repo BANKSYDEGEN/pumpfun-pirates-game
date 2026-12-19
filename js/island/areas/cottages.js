@@ -5,7 +5,7 @@
 // slab clutter. Wishing well sits on the inner grass green, well clear of every path.
 // Kill switch: &cottages=0.
 import * as THREE from 'three';
-import { Kit, M, box, cyl, ball, hash, W, C } from './common.js';
+import { Kit, M, box, cyl, hash, W, C } from './common.js';
 
 export const COTTAGES_ON = !(typeof location !== 'undefined' && /[?&]cottages=0(&|$)/.test(location.search));
 
@@ -243,29 +243,107 @@ function buildGarden(k, tint, shut) {
 const BUILDERS = { balcony: buildBalcony, dormer: buildDormer, gabled: buildGabled, garden: buildGarden };
 export const COL_SIZES = { balcony: [9.8, 8.8], dormer: [9.2, 8.2], gabled: [9.6, 9.0], garden: [8.0, 7.0] };
 
-// Trail-A-matching lantern (torchPost style: dark wood post + iron cap + glow)
+// Shared near/far village materials and furniture silhouettes. No new
+// collision or terrain paint; the setts are fitted to the current ground mesh.
+const COURT_STONE = [0x938578, 0x9e8e7d, 0xa69583, 0xb0a18f];
+const WELL_ROOF = 0xb8472a;
+const LAMPS = [
+  [-385.48, -149.55], [-373.59, -141.25], [-373.01, -128.64], [-387.68, -122.53],
+  [-405.06, -121.98],
+];
+const WELCOME_WALK = [[-412.4,-119.1],[-407.6,-118.98],[-402,-118.73],[-399.5,-118.59],[-397.8,-118.52]];
+const GREEN_WALKS = [
+  [[-391.5,-130.9],[-391.9,-127.1],[-393.0,-124.4],[-394.2,-121.1]],
+  [[-389.0,-136.55],[-385,-137.25],[-381.5,-137.2],[-376.5,-136.5],[-371.4,-137.5]],
+];
+function setts(k, H, route, closed, lowDetail, far, entry = false) {
+  const curve = new THREE.CatmullRomCurve3(route.map(([x,z]) => new THREE.Vector3(x,0,z)), closed, 'centripetal');
+  const n = Math.max(4, Math.ceil(curve.getLength() / (far ? 2.2 : lowDetail ? 1.35 : .68)));
+  const width = closed ? .77 : .76;
+  function sample(t, w, rise) {
+    const v = curve.getPointAt((t + 1) % 1), d = curve.getTangentAt((t + 1) % 1);
+    const x = v.x + d.z*w, z = v.z - d.x*w;
+    return [x,H(x,z)+rise,z];
+  }
+  function quad(a,b,c,d,col) {
+    // y sampled per corner; forbid floating stones across a new terrain edit.
+    if (Math.max(a[1],b[1],c[1],d[1])-Math.min(a[1],b[1],c[1],d[1])>.48) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute([...a,...b,...c,...a,...c,...d],3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,1,0,1,1,0,0,1,1,0,1],2));
+    g.computeVertexNormals();
+    if (g.attributes.normal.getY(0)<=0) { g.setIndex([0,2,1,3,5,4]);g.computeVertexNormals(); }
+    W(k,g,col,M(0,0,0),false);
+  }
+  for(let i=0;i<n;i++) {
+    // Last sample ends very slightly before 1 (non-closed there must not wrap).
+    const t0=(i+(far?.002:.025))/n,t1=(i+(far?.998:.975))/n, a=hash(i,closed?11:17), edge=width*(.89+.1*a);
+    const taper = entry ? .65 + .35 * Math.sin(Math.PI*(i+.5)/n) : 1;
+    const cuts = lowDetail && !entry ? [-edge,edge] : [-edge*taper,-.28+a*.14,.26+a*.1,edge*taper];
+    for(let j=1;j<cuts.length;j++) {
+      const l=cuts[j-1]+.010,h=cuts[j]-.010, lift=far?.075:.065;
+      quad(sample(t0,l,lift),sample(t1,l,lift),sample(t1,h,lift),sample(t0,h,lift),COURT_STONE[Math.floor(hash(i,j)*COURT_STONE.length)]);
+    }
+  }
+}
+function greenCourt(k,H,far,low = far) {
+  const ring = Array.from({length:12},(_,i) => {
+    const a=i/12*Math.PI*2;
+    return [WELL.x+Math.cos(a)*3.0,WELL.z+Math.sin(a)*3.0];
+  });
+  setts(k,H,ring,true,low,far);
+  for(const walk of GREEN_WALKS)setts(k,H,walk,false,low,far);
+  if(!far)setts(k,H,WELCOME_WALK,false,true,false,true);
+}
 function lanternPost(k, x, y, z) {
-  W(k, cyl(0.1, 0.14, 2.6, 6), C.WOOD_D, M(x, y + 1.3, z));
-  W(k, cyl(0.28, 0.18, 0.38, 8), C.IRON, M(x, y + 2.7, z), false);
-  glow(k, x, y + 2.65, z, 0.2);
+  // Same roadside positions/light bucket, with limestone foot, capped timber
+  // and paned hanging lamp. No actual point lights or shadows added.
+  W(k,box(.34,.28,.34),C.STONE_D,M(x,y+.115,z),false);
+  W(k,box(.15,2.15,.15),C.WOOD_D,M(x,y+1.18,z),false);
+  W(k,box(.4,.10,.39),C.IRON,M(x,y+2.26,z),false);
+  W(k,cyl(.025,.24,.16,4),C.IRON,M(x,y+2.68,z,Math.PI/4),false);
+  k.add(box(.26,.28,.26),0xffd69a,{bucket:'glow',m:M(x,y+2.45,z),outline:false});
+  for(const a of [-.145,.145])for(const b of [-.145,.145])
+    W(k,box(.037,.37,.037),C.IRON,M(x+a,y+2.45,z+b),false);
 }
-function bush(k, x, z, H, r = 0.55) {
-  const y = H(x, z);
-  W(k, ball(r, 7, 5), hash(x | 0, z | 0) > 0.5 ? 0x3c9a3e : 0x2f8a3a, M(x, y + r * 0.7, z, 0, 0, 0, [1, 0.75, 1]), false);
+function porchBed(k, x, z, H, ry, seed, low) {
+  const y=H(x,z);
+  k.at(M(x,y,z,ry),() => {
+    W(k,box(1.14,.35,.54),C.STONE_D,M(0,.11,0),false);
+    W(k,box(1.23,.07,.61),COURT_STONE[3],M(0,.305,0),false);
+    for(let i=0;i<(low?3:5);i++) {
+      const a=hash(seed,i), dx=(i/((low?3:5)-1)-.5)*.88, v=.14+a*.08;
+      W(k,new THREE.IcosahedronGeometry(v,0),i%2?0x556746:0x6c8855,M(dx,.34+v*.65,0,0,0,0,[1,.68,.92]),false);
+      if(i%2===0)W(k,new THREE.IcosahedronGeometry(.07,0),seed%2?0xe4b87e:0xbb7a68,M(dx,.54,0),false);
+    }
+  });
 }
-function well(k, x, z, H) {
-  const y = H(x, z);
-  // circular flat stone rim/pad on the grass (y = H + 0.04) — well sits on pad, NOT on cobbles
-  W(k, cyl(2.15, 2.15, 0.1, 14), C.STONE, M(x, y + 0.04, z), false);
-  W(k, cyl(1.95, 1.95, 0.06, 14), C.STONE_D, M(x, y + 0.1, z), false);
-  W(k, cyl(1.05, 1.15, 1.1, 10), C.STONE, M(x, y + 0.65, z));
-  W(k, cyl(1.2, 1.2, 0.22, 10), C.STONE_D, M(x, y + 1.25, z), false);
-  W(k, cyl(0.7, 0.7, 0.08, 8), 0x1a3040, M(x, y + 1.05, z), false);
-  for (const s of [-1, 1]) W(k, box(0.14, 1.6, 0.14), C.WOOD_D, M(x + s * 0.95, y + 2.0, z));
-  W(k, box(2.2, 0.12, 1.4), C.WOOD, M(x, y + 2.85, z, 0, 0.15));
-  W(k, box(2.35, 0.08, 0.12), C.WOOD_D, M(x, y + 2.95, z), false);
-  W(k, cyl(0.05, 0.05, 1.5, 5), C.IRON, M(x, y + 2.1, z, 0, 0, Math.PI / 2), false);
-  W(k, cyl(0.12, 0.12, 0.35, 6), C.WOOD_L, M(x + 0.55, y + 1.95, z), false);
+function well(k, x, z, H, far = false) {
+  const y=H(x,z), n=16;
+  if(far) {
+    W(k,cyl(1.20,1.22,1.24,8),C.STONE,M(x,y+.58,z),false);
+  } else {
+    const skirt=new THREE.CylinderGeometry(1.15,1.22,1.15,n,1,true);
+    W(k,skirt,C.STONE,M(x,y+.54,z),false);
+    W(k,new THREE.CylinderGeometry(.83,.78,.95,n,1,true).scale(-1,1,1),C.STONE_D,M(x,y+.65,z),false);
+    W(k,new THREE.RingGeometry(.82,1.22,n),COURT_STONE[3],M(x,y+1.24,z,0,-Math.PI/2),false);
+    W(k,new THREE.CylinderGeometry(1.22,1.22,.14,n,1,true),C.STONE_D,M(x,y+1.17,z),false);
+    W(k,cyl(.82,.82,.035,n),0x294f5b,M(x,y+1.04,z),false);
+  }
+  // Keep the existing water/splash position and supporting beams; small
+  // campanile-style shingled cover makes the Well Green landmark read at distance.
+  for(const side of [-1,1]) {
+    W(k,box(.15,1.67,.15),C.WOOD_D,M(x+side*.95,y+2.01,z),false);
+    W(k,box(2.85,.16,.95),WELL_ROOF,M(x,y+2.99,z+side*.427,0,side*.50),false);
+    if(!far) W(k,box(2.92,.1,.12),C.WOOD_D,M(x,y+2.76,z+side*.84),false);
+    if(!far)W(k,box(.095,.7,.09),C.WOOD_L,M(x+side*.70,y+2.53,z,0,0,side*.68),false);
+  }
+  if(!far) W(k,box(2.92,.14,.14),0x7b452f,M(x,y+3.23,z),false);
+  if(!far) {
+    W(k,cyl(.048,.048,1.83,6),C.IRON,M(x,y+2.16,z,0,0,Math.PI/2),false);
+    W(k,cyl(.04,.04,.63,5),C.WOOD_L,M(x,y+1.84,z),false);
+    W(k,cyl(.18,.15,.21,7),C.WOOD_D,M(x,y+1.43,z),false);
+  }
 }
 function bench(k, x, z, H, yaw) {
   // yaw = facing direction (backrest at local -Z); pass atan2 toward the well
@@ -295,10 +373,10 @@ function laneWayfinding(k, near, x, y, z) {
       ctx.fillStyle = '#30414c'; ctx.fillRect(0, oy, 256, 96);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 25px Georgia, serif';
       ctx.fillStyle = '#f3dfac';
-      ctx.fillText(side === 0 ? '← FOUNTAIN PLAZA' : 'FOUNTAIN PLAZA →', 128, oy + 25, 241);
+      ctx.fillText(side === 0 ? '← PLAZA / RANGE' : 'PLAZA / RANGE →', 128, oy + 25, 241);
       ctx.fillStyle = '#cdb983'; ctx.fillRect(19, oy + 47, 218, 1);
       ctx.fillStyle = '#fff2c9';
-      ctx.fillText(side === 0 ? 'COTTAGE LANE →' : '← COTTAGE LANE', 128, oy + 73, 241);
+      ctx.fillText(side === 0 ? 'WELL GREEN →' : '← WELL GREEN', 128, oy + 73, 241);
     }
     const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
     laneWayfindingMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide, toneMapped: false });
@@ -437,10 +515,8 @@ function buildCottagesFar({ MATS, OUT, H }) {
       }
     });
   }
-  const wy=H(WELL.x,WELL.z);
-  W(kf,cyl(1.1,1.1,1.2,8),C.STONE,M(WELL.x,wy+.6,WELL.z),false);
-  for(const side of [-1,1])W(kf,box(.14,1.60,.14),C.WOOD_D,M(WELL.x+side*.95,wy+2,WELL.z),false);
-  W(kf,box(2.2,.12,1.4),C.WOOD,M(WELL.x,wy+2.85,WELL.z,0,.15),false);
+  greenCourt(kf,H,true);
+  well(kf,WELL.x,WELL.z,H,true);
   const g=kf.build(MATS,OUT);
   g.traverse(o=>{if(o.isMesh){o.matrixAutoUpdate=false;o.updateMatrix();}});
   far.add(g);return far;
@@ -500,11 +576,12 @@ const area = {
       const bx = c.x + Math.sin(c.ry) * (c.frontZ - 0.8);
       const bz = c.z + Math.cos(c.ry) * (c.frontZ - 0.8);
       const px = Math.cos(c.ry), pz = -Math.sin(c.ry);
-      bush(k, bx + px * 2.4, bz + pz * 2.4, H, 0.5);
-      bush(k, bx - px * 2.4, bz - pz * 2.4, H, 0.45);
+      porchBed(k,bx+px*2.4,bz+pz*2.4,H,c.ry,c.tint,low);
+      porchBed(k,bx-px*2.4,bz-pz*2.4,H,c.ry,c.tint+1,low);
     }
 
     // Wishing well on the INNER grass green — never on the cobbles
+    greenCourt(k,H,false,low);
     well(k, WELL.x, WELL.z, H);
     // Two benches facing the well (backrest away from well)
     {
@@ -519,14 +596,7 @@ const area = {
     }
 
     // Street lanterns along the INNER kerb of cottage_lane (3.3 m off centerline, never in the path)
-    const lanterns = [
-      [-385.48, -149.55],
-      [-373.59, -141.25],
-      [-373.01, -128.64],
-      [-387.68, -122.53],
-      [HILL_LANE_MARKER.x, HILL_LANE_MARKER.z],
-    ];
-    for (const [x, z] of lanterns) lanternPost(k, x, H(x, z), z);
+    for (const [x, z] of LAMPS) lanternPost(k, x, H(x, z), z);
     const { x: laneX, z: laneZ } = HILL_LANE_MARKER;
     laneWayfinding(k, near, laneX, H(laneX, laneZ), laneZ);
 

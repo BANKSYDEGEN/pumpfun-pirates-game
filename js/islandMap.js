@@ -173,6 +173,12 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       const p4 = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([a, b]) => px(...FM.townToWorld(a, b)));
       g.fillStyle = '#e7d7b8'; g.strokeStyle = '#161616'; g.lineWidth = 1.2; g.beginPath(); p4.forEach(([a, b], i) => i ? g.lineTo(a, b) : g.moveTo(a, b)); g.closePath(); g.fill(); }
     const BR = FM.BRIDGE; if (BR && BR.L) { line([[BR.ax, BR.az], [BR.bx, BR.bz]], 6 * s + 2, '#161616'); line([[BR.ax, BR.az], [BR.bx, BR.bz]], 4 * s + 1, '#c48a50'); }
+    // The high bridge is a separately registered raised deck. Draw its
+    // actual plank endpoints, not the retired dirt trace below it.
+    for(const b of FM.HIGH_BRIDGES || []) if(b.L>100){
+      const p=[[b.ax,b.az],[b.bx,b.bz]];
+      line(p,6*s+2,'#161616'); line(p,4*s+1,'#c48a50');
+    }
     // fit circle for the radar: the land's bounding box, padded
     const cx = (lx0 + lx1) / 2, cz = (lz0 + lz1) / 2; LB = { cx, cz, r: Math.max(lx1 - lx0, lz1 - lz0) / 2 * 1.04 + 20 };
     // Full-map ocean framing follows the playable sailing disc, not the terrain raster's crop.

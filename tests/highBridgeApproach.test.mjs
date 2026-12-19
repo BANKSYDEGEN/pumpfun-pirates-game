@@ -12,10 +12,15 @@ test('the paved high-bridge approach stays level enough to walk both ways', () =
       addHighBridge: b => { bridge = b; },
       addDeck: d => AREA_DECKS.push({ ...d, c: Math.cos(d.yaw), s: Math.sin(d.yaw) }),
     });
-    const path = MAP_PATHS().areas.find(p => p.id === 'rb_plateau_path');
-    assert.ok(path.pave);
-    assert.deepEqual(path.pts.at(-1), [-205, -63], 'the trail still reaches Gill dock');
-    const pts = [[bridge.bx, bridge.bz], ...path.pts];
+    const paths = MAP_PATHS().areas, path = paths.find(p => p.id === 'rb_plateau_path'), fish = paths.find(p => p.id === 'fish_approach');
+    const falls = paths.find(p => p.id === 'wf_hill_trail'), skull = paths.find(p => p.id === 'skull_public_approach');
+    assert.ok(path.pave && fish.pave);
+    assert.deepEqual(path.pts.at(-1), fish.pts[0], 'the bridge path joins a single paved fishing lane');
+    assert.deepEqual(fish.pts.at(-1), [-205, -62.5], 'the shared lane still reaches Gill dock');
+    assert.deepEqual(falls.pts[0], [-266, -60]);
+    assert.deepEqual(skull.pts.at(-1), [90,180]);
+    assert.equal(skull.pave,false);
+    const pts = [[bridge.bx, bridge.bz], ...path.pts, ...fish.pts.slice(1)];
     let last = areaDeckAt(...pts[0]);
     assert.ok(Number.isFinite(last), 'the landing begins on its actual deck');
     for (let k = 1; k < pts.length; k++) {

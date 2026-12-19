@@ -27,6 +27,7 @@ import { softRamp } from '../look.js';
 import { libMaterial } from '../libTex.js';
 import { createFountainSolid, createFountainWater, createCourtPaving } from './fountainCourt.js';
 import { pfpFlagMaterial } from './fort.js';
+import { HUB_PAVED } from "../plateauHub.js";
 
 // the Blender fountain (tools/roundabout_blender/rb_fountain_blender.py -> assets/island/rb_fountain.glb desktop LOD0, rb_fountain_low.glb phones
 // LOD1: one mesh, one draw call, library stone): OFF by default for the layout pass, &rbglb=1 = try it; a failed load = the kit fountain (same heights, same collider).
@@ -282,6 +283,14 @@ export function moundRings(H) { if (MOUND) return MOUND; MOUND = []; if (!RBB_ON
   for (const m of MOUND) { const n = Math.hypot(m.nx, m.nz) || 1; m.nx /= n; m.nz /= n; m.g = Math.min(H(m.x, m.z), H(m.x + m.nx * 1.5, m.z + m.nz * 1.5)) - 0.4; }
   return MOUND; }
 
+// The plateau flags are the skin of the registered walk deck, not steps.
+const EAST_RAMP = { start: 7.2, length: 8, half: 2.8, landEnd: 7.4 };
+function eastRamp(H) {
+  const ux=Math.sin(HB.yaw), uz=Math.cos(HB.yaw), {start,length}=EAST_RAMP;
+  const end=start+length, y0=HB.yb, y1=H(HB.bx+ux*end,HB.bz+uz*end)+.03;
+  return {ux,uz,start,end,y0,y1,slope:(y1-y0)/length};
+}
+
 export default {
   id: 'hill_round', name: 'Fountain plaza + Pirates\' Climb stairs + high rope bridge', rect: [-440, -278, -128, -60],
   // [v220] BANKSY 3:57 PM "fix the trail on that end of rope bridge to the next rope bridge": the plateau landing -> trail A is a real paved trail
@@ -290,7 +299,7 @@ export default {
   terrain: { pads: [], cuts: [], paths: RBB_ON ? [
     // Keep the paving on the straight landing ramp until its far lip. Turning earlier
     // sent players off its side onto ground 1.2 m below, blocking the return climb.
-    { id: 'rb_plateau_path', grade: false, hw: 3.4, pts: [[-280.6, -71.9], [-277, -71.5], [-273, -71.1], [-270, -68.8], [-269, -64.8], [-266, -59.8], [-260, -58.6], [-245, -59.5], [-230, -60.8], [-216, -62.0], [-205, -63]], pave: true }, /* [v328] flush to east landing lip → Trail A → Gill dock */
+    { id:'rb_plateau_path', grade:false, hw:2.65, pts:HUB_PAVED, pave:true },
     // [clean-water] natural worn trail: plateau NW ridge → west/north shoulder of FALLS_CLIFF → summit ziplines (ZERO props)
     { id: 'wf_hill_trail', pave: false, maxGrade: 0.48, hw: 4.2, pts: [
       [-266, -60], [-268, -76], [-274, -95], [-280, -115], [-285, -135], [-284, -160], [-280, -180],
@@ -311,10 +320,10 @@ export default {
     // fell through. Solid addDeck covers the tiles; graded ramp eases onto rb_plateau_path; lantern
     // newels get corner circs ONLY (bridge mouth + 9 m front stay open).
     if (RBB_ON) { const ux = Math.sin(HB.yaw), uz = Math.cos(HB.yaw), c0 = Math.cos(HB.yaw), s0 = Math.sin(HB.yaw);
-      const d0 = -0.4, d1 = 7.4, mid = (d0 + d1) / 2;
+      const d0 = -0.4, d1 = EAST_RAMP.landEnd, mid = (d0 + d1) / 2;
       h.addDeck({ id: 'rb_hb_east_land', x: HB.bx + ux * mid, z: HB.bz + uz * mid, hw: 5.2, hl: (d1 - d0) / 2, yaw: HB.yaw, y: HB.yb });
-      const rd0 = 7.2, rLen = 8.0, rMid = rd0 + rLen / 2, ex = HB.bx + ux * (rd0 + rLen), ez = HB.bz + uz * (rd0 + rLen);
-      h.addDeck({ id: 'rb_hb_east_ramp', x: HB.bx + ux * rMid, z: HB.bz + uz * rMid, hw: 2.8, hl: rLen / 2, yaw: HB.yaw, y: HB.yb, y1: H(ex, ez) + 0.03 });
+      const ramp = eastRamp(H), rMid = (ramp.start + ramp.end) / 2;
+      h.addDeck({ id: 'rb_hb_east_ramp', x: HB.bx + ux * rMid, z: HB.bz + uz * rMid, hw: EAST_RAMP.half, hl: EAST_RAMP.length / 2, yaw: HB.yaw, y: ramp.y0, y1: ramp.y1 });
       for (const s of [-1, 1]) { const x = HB.bx + ux * 7 + c0 * s * 5.1, z = HB.bz + uz * 7 - s0 * s * 5.1; h.addCirc(x, z, 0.45); }
       h.poi('high_bridge_e_path', 'High rope bridge: plateau path', HB.bx + ux * 10, HB.bz + uz * 10, { clear: 7 }); }
     // the plaza + the stairs (walk decks)
@@ -588,10 +597,21 @@ export default {
             if (hh > 0.45) { W(k, box(0.7, hh, 1.35), 0xb9b2a6, M(x, g + hh / 2, z, HB.yaw), false); for (let r = 1.5; r < hh - 0.4; r += 1.5) W(k, box(0.76, 0.1, 1.4), 0x8a837a, M(x, HB.yb - r, z, HB.yaw), false); } }
           for (const s of [-1, 1]) { const x = HB.bx + ux * 0.4 + c0 * s * 5.15, z = HB.bz + uz * 0.4 - s0 * s * 5.15, g = gmin(x, z, 1.4) - 0.25, hh = HB.yb - g;
             if (hh > 0.45) W(k, box(1.35, hh, 0.7), 0xb0a99c, M(x, g + hh / 2, z, HB.yaw), false); }
-          // dressed-stone ramp steps from landing lip onto the plateau path
-          for (let i = 0; i < 6; i++) { const d = 7.4 + i * 1.3, t = (i + 0.5) / 6, y = HB.yb + (H(HB.bx + ux * (7.4 + 8), HB.bz + uz * (7.4 + 8)) + 0.03 - HB.yb) * t;
-            for (let o = -2.4; o <= 2.41; o += 1.2) { const x = HB.bx + ux * d + c0 * o, z = HB.bz + uz * d - s0 * o; W(k, box(1.12, 0.1, 1.2), (i + Math.round(o)) % 2 ? 0xc8bda7 : 0xb3a993, M(x, y - 0.05, z, HB.yaw), false); }
-            for (const s of [-1, 1]) { const x = HB.bx + ux * d + c0 * s * 2.9, z = HB.bz + uz * d - s0 * s * 2.9; W(k, box(0.28, 0.18, 1.2), 0x8a837a, M(x, y + 0.02, z, HB.yaw), false); } }
+          // Flush stone strips use the same slope, lane and endpoint as the
+          // Walker. No standalone flags or tall kerbs outside deck support.
+          const ramp=eastRamp(H), count=6, start=EAST_RAMP.landEnd;
+          const span=(ramp.end-start)/count, wide=2*EAST_RAMP.half/5;
+          const stamp=box(wide,.13,span), P=stamp.attributes.position;
+          for(let v=0;v<P.count;v++)P.setY(v,P.getY(v)+ramp.slope*P.getZ(v));
+          stamp.computeVertexNormals();
+          for(let i=0;i<count;i++){
+            const d=start+(i+.5)*span, y=ramp.y0+(d-ramp.start)*ramp.slope-.065;
+            for(let j=0;j<5;j++){
+              const o=(j-2)*wide, x=HB.bx+ux*d+c0*o, z=HB.bz+uz*d-s0*o;
+              W(k,stamp.clone(),(i+j)%2?0xc8bda7:0xb3a993,M(x,y,z,HB.yaw),false);
+            }
+          }
+          stamp.dispose();
           // lantern newels at outer corners ONLY (o=±5.1) — mouth + front stay clear (no belvedere / trail sign)
           for (const s of [-1, 1]) { const x = HB.bx + ux * 7 + c0 * s * 5.1, z = HB.bz + uz * 7 - s0 * s * 5.1, g = HB.yb;
             W(k, box(0.9, 1.6, 0.9), 0xb9b2a6, M(x, g + 0.8, z)); W(k, box(1.06, 0.14, 1.06), 0xd2c9b6, M(x, g + 1.67, z), false);
