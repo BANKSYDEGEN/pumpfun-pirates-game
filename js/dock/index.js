@@ -1,3 +1,4 @@
+import { setCasinoFootProbe } from '../island/casinoLazy.js';
 import { createAmbientLocation } from './ambientLocation.js';
 import { JUNGLE_CHEST_ID, JUNGLE_LOCK_NOTE, jungleRun } from '../island/areas/jungleRun.js';
 import { warmBuildingGPU } from './gpuWarmup.js';
@@ -1116,5 +1117,11 @@ export async function createDock(ctx) {
   }
   if(FOOT_WARM){await warmAshore('cover',layout.berths.slice(0,1)).catch(()=>{});   // one pose uploads nearly all of it; your own berth is warmed once you moor
     let lastB=null;setInterval(()=>{const b=docking.mode==='docked'?docking.berth:null;if(b&&b!==lastB){lastB=b;if(!warmedBerths.has(b.id))warmAshore('moor',[b]).catch(()=>{});}},500);}   // right after the join / respawn moor (the harbor is still settling in), not later mid-play
+  setCasinoFootProbe(() => {
+    const W=walker.w;
+    if (!on || !onFoot || !W.active || shipHull?.inHull || houses?.inHouse || zip?.riding || globalThis.__pfpTutOpen) return null;
+    const [x,z]=layout.harborToFoot(W.x,W.z);
+    return [x,z,W.y];
+  });
   return api;
 }

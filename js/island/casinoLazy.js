@@ -5,10 +5,26 @@
 // ?caslazy=0 = the old behaviour (everything built with the hall).
 import * as THREE from 'three';
 import { w2t } from './coast.js';
-import { CASINO_HALL, CASINO_WING } from './casinoData.js';
+import { CASINO_HALL, CASINO_WING, CASINO_Y } from './casinoData.js';
 
 export const CASINO_LAZY_ON = !(typeof location !== 'undefined' && /[?&]caslazy=0(&|$)/.test(location.search));
 const IN_M = 3.0, OUT_M = 9.0, PAUSE_MS = 20000;
+// Harbor supplies feet in island coordinates. A camera around the corner,
+// tutorial flyover, or rooftop cannot start interior-only mobile work.
+let footProbe = null;
+export const setCasinoFootProbe = probe => { footProbe = probe; };
+export function casinoFootInside() {
+  if (!footProbe) return null; // legacy standalone preview has no Harbor walker
+  const p=footProbe();
+  // Both authored decks share CASINO_Y. Keep natural steps and the table
+  // thresholds while ignoring the roof, upper walls and positions under the hall.
+  if (!p || p.length<3 || !p.every(Number.isFinite) || Math.abs(p[2]-CASINO_Y)>1.6) return false;
+  const [lx,lz]=w2t(p[0],p[1]);
+  return inRect(CASINO_HALL.inner,lx,lz,0) ||
+    inRect(CASINO_WING.inner,lx,lz,0) ||
+    // The existing opening between the hall and wing spans this half-metre gap.
+    (lx>CASINO_HALL.inner.lx1 && lx<CASINO_WING.inner.lx0 && Math.abs(lz-CASINO_HALL.lz)<2.2);
+}
 const inRect = (r, lx, lz, m) => lx >= r.lx0 - m && lx <= r.lx1 + m && lz >= r.lz0 - m && lz <= r.lz1 + m;
 export function casinoZone(x, z, inside) {
   const [lx, lz] = w2t(x, z), m = inside ? OUT_M : IN_M;   // hysteresis: a wider margin to count as "left"
@@ -25,19 +41,19 @@ export function lazyCasinoTables(K, hall) {
   const S = { inside: false, built: false, building: false, jobs: [], leftAt: 0, paused: false, builtCount: 0, mods: null };
   hall.userData.lazyCasino = S; LAZY = S;
   const setVisible = (on) => { S.mods?.W?.setLiveTablesVisible(on); S.mods?.T?.setTables3dVisible(on); S.paused = !on; };
-  const runOne = () => { const j = S.jobs.shift(); if (!j) { S.building = false; S.built = true; return; } try { j(); S.builtCount++; } catch (e) { console.warn('[casino] lazy table', e); } if (!S.jobs.length) { S.building = false; S.built = true; } else schedule(); };
-  const schedule = () => { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(runOne, 0)); else setTimeout(runOne, 16); };
+  const runOne = (forced = false) => { S.scheduled = false; if (!forced && K.low && !S.inside) return; const j = S.jobs.shift(); if (!j) { S.building = false; S.built = true; return; } try { j(); S.builtCount++; } catch (e) { console.warn('[casino] lazy table', e); } if (!S.jobs.length) { S.building = false; S.built = true; } else if (!forced) schedule(); };
+  const schedule = () => { if (S.scheduled) return; S.scheduled = true; if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(() => runOne(), 0)); else setTimeout(() => runOne(), 16); };
   // [v667] the modules are loaded on demand (an async import), so a table opened right after walking in found NO table yet and fell back to the flat 2D panel.
   // makeJobs() / drain() now run as soon as the modules are there, and ensure() hands back a promise the table UIs wait on.
   const loadMods = () => (S.modsP ||= Promise.all([import('./liveWheel.js'), import('./table3d.js')]).then(([W, T]) => { S.mods = { W, T }; return S.mods; }));
   const makeJobs = () => { if (S.jobsMade || !S.mods) return; S.jobsMade = true; S.jobs = [...S.mods.W.liveWheelJobs(K), ...S.mods.T.tables3dJobs(K)]; };
   const start = () => {
-    if (S.building || S.built) { if (S.paused) setVisible(true); return; }
+    if (S.building || S.built) { if (S.building && S.jobs.length) schedule(); if (S.paused) setVisible(true); return; }
     S.building = true;
     loadMods().then(() => { makeJobs(); schedule(); })
       .catch(e => { console.warn('[casino] lazy tables: modules failed to load, tables stay 2D', e); S.building = false; S.modsP = null; });
   };
-  const drain = () => { makeJobs(); while (S.jobs.length) runOne(); if (S.paused) setVisible(true); S.built = true; S.building = false; return true; };
+  const drain = () => { makeJobs(); while (S.jobs.length) runOne(true); if (S.paused) setVisible(true); S.built = true; S.building = false; return true; };
   S.ensure = () => { S.inside = true; if (S.mods) { try { return Promise.resolve(drain()); } catch (e) { console.warn('[casino] lazy tables: build failed', e); return Promise.resolve(false); } }
     S.building = true; return loadMods().then(() => drain()).catch(e => { console.warn('[casino] lazy tables: modules failed to load, tables stay 2D', e); S.building = false; S.modsP = null; return false; }); };
   const viewing = () => { try { return (S.mods?.W?.liveTables?.() || []).some(T => T.view) || (S.mods?.T?.tables3d?.() || []).some(T => T.view); } catch { return false; } };   // [v668] never hide a table someone is playing at
@@ -51,7 +67,8 @@ export function lazyCasinoTables(K, hall) {
     // was opened every live table was hidden (the plain kit felt showed, the chips vanished and the wheel stopped being drawn).
     if (!S.box) { try { S.box = new THREE.Box3().setFromObject(hall); } catch { S.box = null; } }
     const p = cam.position, m = S.inside ? OUT_M : IN_M, B = S.box, inBox = !!B && !B.isEmpty() && p.x >= B.min.x - m && p.x <= B.max.x + m && p.z >= B.min.z - m && p.z <= B.max.z + m;
-    const inside = inBox || casinoZone(p.x, p.z, S.inside) || viewing();
+    const feet = K.low ? casinoFootInside() : null;
+    const inside = (feet ?? (inBox || casinoZone(p.x, p.z, S.inside))) || viewing();
     if (inside) { S.leftAt = 0; if (!S.inside || S.paused) { S.inside = true; start(); } }
     else if (S.inside) { S.inside = false; S.leftAt = now; }
     else if (S.leftAt && !S.paused && S.built && now - S.leftAt > PAUSE_MS && !viewing()) setVisible(false);

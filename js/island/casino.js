@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { buildFelts, loadFeltFont } from './casinoFelt.js';
-import { lazyCasinoTables, CASINO_LAZY_ON } from './casinoLazy.js';   // [v659] the working 3D tables are built only when the player enters the casino
+import { casinoFootInside, lazyCasinoTables, CASINO_LAZY_ON } from './casinoLazy.js';   // [v659] the working 3D tables are built only when the player enters the casino
 import { stripDecorChips, stripDecorRegions, DECOR_REGIONS } from './decorChips.js';
 const TABLE3D_ON = !(typeof location !== 'undefined' && /[?&]table3d=0(?![^&])/.test(location.search));   // [v659] same flag as table3d.js, without loading that module at world load   // [Emerly casino3d] blackjack / dice / slots play on the real tables
 import { softRamp } from './look.js';
@@ -281,17 +281,71 @@ export function v7Dealers(g, list, low = false) {
   const dl = new THREE.LOD(); dl.name = 'casino_dealers_lod'; const near = new THREE.Group(); dl.addLevel(near, 0); dl.addLevel(new THREE.Group(), low ? 60 : 90); g.add(dl); // [t2010u/t2011u] dressed through the game's own pirate builder: every dealer + the bartender wear the SAME casino suit
   // [t2012u/t2013u] mixed skin tones, hair + eye colours (1-based SKIN / HAIR / EYE_SWATCHES in js/pirateGear.js, natural range only)
   const LOOKS = [[3, 2, 1], [8, 1, 4], [5, 4, 3], [9, 1, 1], [2, 6, 4], [7, 3, 2], [4, 5, 3], [6, 1, 6], [1, 7, 5], [8, 8, 1]];
-  // [perf v464] built the first time the camera comes within that range (their V7 bodies + casino suit GLBs were ~2 MB on every harbor enter)
-  let started = false; const upd = dl.update.bind(dl); dl.update = (cam) => { upd(cam); if (!started && dl.getCurrentLevel() === 0) { started = true; build(); } };
-  const build = () => Promise.all([import('../pirates.js'), import('../pirateGear.js')]).then(([{ pirateFigure }, { setBodyLook }]) => list.forEach(([bx, by, bz, a, kind], i) => {
-    const [skinColor, hairColor, eyeColor] = LOOKS[i % LOOKS.length];
-    const fig = pirateFigure({ low: true, v8Display: !low, height: 1.78, female: kind !== 1 && i % 2 === 1, clip: 'idle', gear: { outfit: 'suit', pants: 'classic_pants', boots: 'shoes_buckle' } /* [t2020u] pants + shoes */,
-      onReady: (p) => { try { setBodyLook(p, { skinColor, hairColor, eyeColor }); } catch (e) { console.warn('[casino] dealer look', e); } } });
-    const w = new THREE.Group(); w.name = 'casino_dealer_v7'; w.add(fig);
+  // Desktop behavior is unchanged. On Low, wait for the on-foot pirate
+  // to enter, then render only the four nearest non-interactive dealers.
+  // Don't wake ten skinned avatars and their gear from the pavement.
+  let started = false, mods=null, pending=null, last=-Infinity;
+  const residents=new Map(), pool=[[],[]], parking=new THREE.Group();
+  parking.name='casino_dealers_parked'; parking.visible=false; dl.add(parking);
+  const female=([,,,,kind],i) => kind!==1 && i%2===1;
+  const origin=new THREE.Vector3(), inverse=new THREE.Vector3();
+  function load() {
+    return (pending ||= Promise.all([import('../pirates.js'), import('../pirateGear.js')])
+      .then(m => (mods=m)).catch(e => { console.warn('[casino] V7 dealers', e); pending=null; return null; }));
+  }
+  const upd=dl.update.bind(dl);
+  dl.update = cam => {
+    upd(cam);
+    if (!low || casinoFootInside() === null) {
+      if (!started && dl.getCurrentLevel()===0) { started=true; load().then(m => { if(m)list.forEach((row,i)=>spawn(row,i,m)); }); }
+      return;
+    }
+    const inside=casinoFootInside() && dl.getCurrentLevel()===0;
+    near.visible=inside;
+    const now=performance.now();
+    if(now-last<200) return;
+    last=now;
+    if(!inside){ const far=residents.keys().next().value; if(far!==undefined) unload(far); return; }
+    if(!mods){load();return;}
+    cam.getWorldPosition(origin); near.worldToLocal(inverse.copy(origin));
+    const slots=[0,0], keep=[];
+    for(const {i} of list.map(([x,y],i)=>({i,d:(x-inverse.x)**2+(-y-inverse.z)**2})).sort((a,b)=>a.d-b.d || a.i-b.i)){
+      const sex=+female(list[i],i);
+      if(slots[sex]<2){slots[sex]++;keep.push(i);}
+      if(keep.length===4)break;
+    }
+    const far=[...residents.keys()].find(i=>!keep.includes(i));
+    if(far!==undefined) {unload(far);return;} // teardown and allocation never share a frame
+    const next=keep.find(i=>!residents.has(i));
+    if(next!==undefined){
+      const row=list[next], w=pool[+female(row,next)].pop();
+      if(w){placeDealer(w,row,next);paintDealer(w,w.children[0].userData.v4,mods[1].setBodyLook);}
+      residents.set(next,w||spawn(row,next,mods));
+    }
+  };
+  // Park rather than create/dispose new skeletons on every visit. The parent
+  // stays hidden and in the scene so tickPirates can resume each reused rig.
+  function unload(i) {
+    const w=residents.get(i); if(!w)return;
+    parking.add(w); pool[+female(list[i],i)].push(w); residents.delete(i);
+  }
+  function paintDealer(w,p,setBodyLook) {
+    if(!p)return;
+    const [skinColor,hairColor,eyeColor]=LOOKS[w.userData.dealerLook % LOOKS.length];
+    try { setBodyLook(p,{skinColor,hairColor,eyeColor}); } catch(e) { console.warn('[casino] dealer look',e); }
+  }
+  function spawn(row, i, [{pirateFigure},{setBodyLook}]) {
+    const w=new THREE.Group();w.name='casino_dealer_v7';
+    const fig=pirateFigure({ low:true,v8Display:!low,height:1.78,female:female(row,i),clip:'idle',
+      gear:{outfit:'suit',pants:'classic_pants',boots:'shoes_buckle'},onReady:p=>paintDealer(w,p,setBodyLook) });
+    w.add(fig); placeDealer(w,row,i); return w;
+  }
+  function placeDealer(w,[bx,by,bz,a,kind],i) {
+    w.userData.dealerLook=i;
     w.position.set(bx, bz + (kind === 1 ? 0.42 : 0.03), -by); /* the bartender stands on the duckboard behind the bar */
     w.rotation.y = Math.atan2(Math.sin(a), -Math.cos(a)); near.add(w);
     if (kind !== 1) {   // [v670] BANKSY: a dealer stood INSIDE the roulette table (head through the felt). Step every dealer 0.6 m straight back, behind its table's edge
       const back = new THREE.Vector3(0, 0, -1).transformDirection(w.matrixWorld); w.position.add(w.parent.worldToLocal(w.getWorldPosition(new THREE.Vector3()).addScaledVector(back, 0.6)).sub(w.parent.worldToLocal(w.getWorldPosition(new THREE.Vector3()))));
     }
-  })).catch(e => console.warn('[casino] V7 dealers', e));
+  }
 }
