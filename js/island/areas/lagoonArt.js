@@ -559,13 +559,8 @@ export function buildLagoonArt(ctx) {
   const fx = waterfallFX({ H: waterfallHeight, LAKE, low }); near.add(fx.grp); mats.push(...fx.mats);
   const vf = fx.grp.getObjectByName('lagoon_falls_veil');
   if (vf && far) far.add(distantFallsVeil(vf.geometry, uTime));
-  const shoulder=(tier)=>{
-    const m=new THREE.Mesh(waterfallShoulders(waterfallHeight,LAKE,tier),MATS.toon);
-    m.name=tier&&far?'lagoon_falls_rock_shoulders_low':'lagoon_falls_rock_shoulders';return m;
-  };
-  near.add(shoulder(low));if(far)far.add(shoulder(true));
-  // Plunge-pool dressing uses the existing stone decks and textured shoulders;
-  // no decorative untextured rocks without a walk collider.
+  // Use the underlying cliff at the falls; a separate shoulder ribbon can
+  // project detached stone shelves across the waterfall face at either LOD.
   // fishing: ripples, lantern glow, the gateway sign, notched lily pads + lotus flowers
   const rp = rippleSheet({ DOCK, LAKE, low }); near.add(rp.mesh); mats.push(rp.mat);
   if (lanterns.length) { const lg = lanternGlow(lanterns, low); near.add(lg.pts); mats.push(lg.mat); }

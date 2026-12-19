@@ -2059,6 +2059,10 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const areas = createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight }); // [island-rework] lazy area meshes
   let lastP = new THREE.Vector3(1e9, 0, 0), lastG = new THREE.Vector3(1e9, 0, 0), allDone = false; const GROUP_R = low ? 260 : 900;
   const lightPick = new THREE.Vector3();
+  // An empty chunk has lod=-1; the normal LOD swap guard does not cover its first build.
+  // On Apple touch Low, admit a few nearest cold chunks per render tick.
+  const paceColdChunks = low && typeof navigator !== 'undefined'
+    && (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
   let foliageTerrainRev = TERRAIN.rev;
   function update(cam, t, opts = {}) {
     const all = !!opts.all;
@@ -2069,10 +2073,22 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       lastP.set(1e9, 0, 0); lastG.set(1e9, 0, 0); allDone = false;
     }
     let chunkBuilds = 0; // [dock-lag]
+    let cold = null;
+    if (paceColdChunks && !all) {
+      const nearest = [], maxD2 = (VIEW_R + 160) ** 2, coldLimit = 3;
+      for (const c of chunks) {
+        if (c.lod >= 0) continue;
+        const d2 = (c.cx - cam.x) ** 2 + (c.cz - cam.z) ** 2;
+        if (d2 > maxD2 || (nearest.length === coldLimit && d2 >= nearest[coldLimit-1].d2)) continue;
+        let i=nearest.length; while (i && nearest[i-1].d2>d2) i--;
+        nearest.splice(i,0,{c,d2}); if (nearest.length>coldLimit) nearest.pop();
+      }
+      if (nearest.length) cold = new Set(nearest.map(q=>q.c));
+    }
     for (const c of chunks) { const d = Math.hypot(c.cx - cam.x, c.cz - cam.z) - 160;
       if (!all && d > VIEW_R) { c.mesh.visible = false; continue; }
       let lv = all ? 4 : LODS[0][1]; if (!all) for (const [r, s] of LODS) if (d >= r) lv = s; if (c.urban && lv > 1) lv = 1; // [ground-lowres] paved streets / floors stay on the 4 m grid at every quality
-      if (c.lod !== lv) { if (!c.geos[lv] && c.lod >= 0 && !all && chunkBuilds >= 1) { c.mesh.visible = true; continue; }   // [dock-lag] at most ONE new terrain LOD geometry per frame (camera jump on disembark / boarding); this chunk keeps its current LOD one more frame
+      if (c.lod !== lv) { if (!c.geos[lv] && !all && (c.lod >= 0 ? (chunkBuilds >= 1 || cold) : (cold && !cold.has(c)))) { c.mesh.visible = c.lod >= 0; continue; }   // keep cached terrain visible; cold chunks stay hidden until built
         if (!c.geos[lv]) chunkBuilds++; c.geos[lv] = c.geos[lv] || chunkGeo(c.ci, c.cj, lv); c.mesh.geometry = c.geos[lv]; c.lod = lv; }
       c.mesh.visible = true; }
     if (all) { if (!allDone) { fill(0, 0, true); for (const b of BUCKETS) if (b.kinds.includes('ferns') || b.kinds.includes('rocks')) b.m.count = 0; if (imFlow) imFlow.count = 0; allDone = true; lastP.set(1e9, 0, 0); } }

@@ -43,6 +43,14 @@ export default {
     h.poi('lagoon_grotto', 'Grotto behind the falls', (GROTTO.x0 + GROTTO.x1) / 2, GROTTO.z0 + 4, { clear: 12 });
     h.poi('lagoon_stones', 'Stepping stones', ENTRY[0], ENTRY[1], { clear: 10 });
     h.addCirc(GILL.x, GILL.z, 0.6); h.addCirc(DOCK.x + 3.2, DOCK.z0 + 2.2, 0.7); // Gill + his barrels
+    // The rear and side walls of the grotto vault are solid, but the mouth
+    // behind the curtain is the intended stepping-stone route. Bound the
+    // wall footprints in height so they do not block the hill above.
+    const back = GROTTO.z0 + 0.04, side = 0.35, mouth = GROTTO.z1 - 0.19;
+    const span = { y0: GROTTO.y - 0.15, y1: GROTTO.y + 6.0 };
+    h.addBox((GROTTO.x0 + GROTTO.x1) / 2, back, GROTTO.x1 - GROTTO.x0 - 2 * side + 0.24, 0.24, 0, span);
+    for (const x of [GROTTO.x0 + side, GROTTO.x1 - side])
+      h.addBox(x, (back + mouth) / 2, 0.24, mouth - back + 0.12, 0, span);
     h.addCirc(-206, GROTTO.z0 + 2.2, 0.75);                                    // the grotto chest
     h.INTERACT.push({ id: 'lagoon_fish', area: 'lagoon', x: DOCK.x, z: DOCK.z1 + 1.2, r: 2.6, label: 'E · CAST' });
     h.INTERACT.push({ id: 'lagoon_gill', area: 'lagoon', x: GILL.x, z: GILL.z + 1.4, r: 2.6, label: 'E · GRANDPA GILL' });
