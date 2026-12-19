@@ -4,6 +4,7 @@
 //   "Give them room that can get off and on, also make it so they can change direction while on zip line if want to return"
 // CLIENT ONLY; &zipline=0 = none. Builds TWO lines: waterfall↔skull + castle↔waterfall.
 // [zipline-shoot] BANKSY t491u: aim + shoot mid-ride (one hand on the trolley, free-look ADS, GUN stance).
+import { cableTreeBand } from '../island/treeCollision.js';
 import * as THREE from 'three';
 import { pfpFlagMaterial } from '../island/areas/fort.js';
 import { toon } from '../toon.js';
@@ -188,38 +189,11 @@ export function zipGrip(pirate, on, dt, opts) {
   if (fig.addPost) fig.addPost('zip', zipPost, 2); else if (!fig.post) fig.post = zipPost;
 }
 
-function clearTreesUnder(world, A, B, toH, half = 7.5) {
-  const spots = world?.foot?.spots; if (!spots) return 0;
-  const [ax, az] = toH(...A), [bx, bz] = toH(...B);
-  const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
-  let n = 0;
-  for (const k of ['trees', 'palms']) {
-    const src = spots[k]; if (!src?.length) continue;
-    const keep = [];
-    for (const t of src) {
-      const px = t[0] - ax, pz = t[2] - az, along = px * ux + pz * uz, lat = Math.abs(px * uz - pz * ux);
-      if (along > -6 && along < L + 6 && lat < half) { n++; continue; }
-      keep.push(t);
-    }
-    spots[k] = keep;
-  }
-  return n;
-}
-
-function clearTreesRadius(world, cx, cz, toH, r = 18) {
-  const spots = world?.foot?.spots; if (!spots) return 0;
-  const [hx, hz] = toH(cx, cz);
-  let n = 0;
-  for (const k of ['trees', 'palms']) {
-    const src = spots[k]; if (!src?.length) continue;
-    const keep = [];
-    for (const t of src) {
-      if (Math.hypot(t[0] - hx, t[2] - hz) < r) { n++; continue; }
-      keep.push(t);
-    }
-    spots[k] = keep;
-  }
-  return n;
+// Both cable endpoints below are in the island's foot frame, just like
+// the streamed foliage spots. A clearing removes movement and cover together.
+function clearTreesUnder(world, A, B) { return world.foot?.removeTrees?.(cableTreeBand(A, B)) ?? 0; }
+function clearTreesRadius(world, cx, cz, r = 18) {
+  return world.foot?.removeTrees?.((x, z) => (x - cx)**2 + (z - cz)**2 < r*r) ?? 0;
 }
 
 export function createZipline({ scene, world, layout, walker, pirate = null, crew = null, toast = () => {}, low = false }) {
@@ -370,7 +344,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     const [ax, az] = toH(...Z.A), [bx, bz] = toH(...Z.B);
     const yawAB = Math.atan2(bx - ax, bz - az);
     const P = (t, out = new THREE.Vector3()) => out.set(ax + (bx - ax) * t, Z.y(t), az + (bz - az) * t);
-    clearTreesUnder(world, Z.A, Z.B, toH);
+    clearTreesUnder(world, Z.A, Z.B);
 
     if (Z.id === 'castle_waterfall') {
       const CT = Z.turret;
@@ -440,7 +414,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     const [sx, sz] = toH(...pack.skullLine.A), [cx, cz] = toH(...pack.castleLine.B);
     const gy = Math.min(pack.skullLine.gA, pack.castleLine.gB) + 0.05;
     summitPad(sx, sz, cx, cz, gy);
-    clearTreesRadius(world, (pack.skullLine.A[0] + pack.castleLine.B[0]) / 2, (pack.skullLine.A[1] + pack.castleLine.B[1]) / 2, toH, 18);
+    clearTreesRadius(world, (pack.skullLine.A[0] + pack.castleLine.B[0]) / 2, (pack.skullLine.A[1] + pack.castleLine.B[1]) / 2, 18);
   }
 
   scene.add(g);

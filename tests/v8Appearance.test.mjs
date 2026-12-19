@@ -43,3 +43,11 @@ test('body finish adds no samplers and only uses original skin/hair masks', () =
   assert.deepEqual(shader.uniforms,{});
   assert.match(shader.fragmentShader,/hairAxis8 = vec3\(1\.0, \.23/);
 });
+
+test('male right-arm pump.fun pill is isolated from V8 shading at filtered edges', () => {
+  const src = () => ({fragmentShader:'#include <opaque_fragment>'});
+  const male = applyV8Finish(src(), false).fragmentShader;
+  assert.match(male,/pillZone8 = abs\(vBind7 - vec3\(-\.224,\.773,-\.002\)\)/);
+  assert.match(male,/hairMask8 \*= keepInk8; skinMask8 \*= keepInk8;/);
+  assert.doesNotMatch(applyV8Finish(src(),true).fragmentShader,/pillZone8/);
+});

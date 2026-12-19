@@ -26,9 +26,10 @@ export function crewTargets(attackers = [], defenders = []) {
  * @param o.crewOf(id)   -> crew list ('me' = yours) of { x, z, yaw, speed, p: { object } }
  * @param o.captainOf(id)-> { x, z } | null
  * @param o.inSafe(x, z) -> bool (HARBOR frame)
- * @param o.ground(x, z) -> y   o.THREE / o.scene optional (fx)   o.now() seconds
+ * @param o.ground(x, z) -> y   o.rayTrees(origin, direction, min, max) -> hit t or null
+ * o.THREE / o.scene optional (fx)   o.now() seconds
  */
-export function createCrewFight({ crewOf, captainOf, inSafe = () => false, ground = () => 0, THREE = null, scene = null, sfx = null, now = () => performance.now() / 1000, isSquadMate = () => false } = {}) {
+export function createCrewFight({ crewOf, captainOf, inSafe = () => false, ground = () => 0, rayTrees = null, THREE = null, scene = null, sfx = null, now = () => performance.now() / 1000, isSquadMate = () => false } = {}) {
   const fights = new Map();                 // attackerId -> { mode, target, until, t0 }
   const hp = new WeakMap(), ko = new WeakMap(), cool = new WeakMap();
   const log = [];                           // { t, kind: 'shot' | 'slash', by, i, target, victim }
@@ -92,8 +93,13 @@ export function createCrewFight({ crewOf, captainOf, inSafe = () => false, groun
           if (cdst > CF.lineMax) { const k = Math.min(1, (cdst - CF.lineMax) / cdst); c.x -= cx * k * Math.min(1, dt * 3); c.z -= cz * k * Math.min(1, dt * 3); c.speed = 2; }
           if (cd <= 0 && dist <= CF.range) { cd = CF.gunEvery;
             const yaw = c.yaw, mz = V(c.x + Math.sin(yaw) * 1.05 + Math.cos(yaw) * 0.22, ground(c.x, c.z) + 1.36, c.z + Math.cos(yaw) * 1.05 - Math.sin(yaw) * 0.22), end = V(d.x, ground(d.x, d.z) + 1.1, d.z);
-            tracer(mz, end); puff(mz, 0xffd27a, 0.16, 0.12); puff(mz, 0xe8e2d4, 0.28, 1.0, 0.6); puff(end, 0xfff1b0, 0.14, 0.2);
-            sfx?.cannon?.(0.06); hitCrew(d, CF.gunDmg); log.push({ t, kind: 'shot', by: a, i, target: f.target, victim: d }); }
+            const delta = [end.x-mz.x, end.y-mz.y, end.z-mz.z];
+            const wood = rayTrees?.([mz.x, mz.y, mz.z], delta, 0, 1);
+            const tip = wood == null ? end : V(mz.x+delta[0]*wood, mz.y+delta[1]*wood, mz.z+delta[2]*wood);
+            tracer(mz, tip); puff(mz, 0xffd27a, 0.16, 0.12); puff(mz, 0xe8e2d4, 0.28, 1.0, 0.6);
+            puff(tip, wood == null ? 0xfff1b0 : 0xb89a6a, 0.14, 0.2);
+            sfx?.cannon?.(0.06);
+            if (wood == null) { hitCrew(d, CF.gunDmg); log.push({ t, kind: 'shot', by: a, i, target: f.target, victim: d }); } }
         } else {
           if (dist > CF.reach) { const s = Math.min(dist - CF.reach, CF.rush * dt); c.x += dx / dist * s; c.z += dz / dist * s; c.speed = CF.rush; }
           else { c.speed = 0; if (cd <= 0) { cd = CF.swordEvery; const w = c.p?.object?.userData?._cfW; if (w) w.sword.userData.sw = 1; puff(V((c.x + d.x) / 2, ground(d.x, d.z) + 1.2, (c.z + d.z) / 2), 0xfff1b0, 0.12, 0.18);

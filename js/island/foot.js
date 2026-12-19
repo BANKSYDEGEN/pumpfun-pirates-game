@@ -25,6 +25,7 @@ const COASTM = CO.COAST_ON;
 export { CO }; // ?coast=1: town + berths built into the main island's west coast (js/island/coast.js); no round dock island
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { TREE_STYLE, trunkSize, trunkOverlaps, firstTrunkHit, removeTreesIn } from './treeCollision.js';
 import { buildLighthouse, tickLighthouse } from '../lighthouseKit.js';
 
 // ---------- layout ----------
@@ -738,7 +739,11 @@ function vantage(q, ty, up, d0, d1) { let best = null;
 // ---------- colliders (world): circles + oriented boxes, spatial hash ----------
 const CIRC = [], BOXES = [], CELL = 16, HASH = new Map();
 function hashAdd(o, x, z, r) { for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) { const k = i * 4096 + j; if (!HASH.has(k)) HASH.set(k, []); HASH.get(k).push(o); } }
-function addCirc(x, z, r) { const o = { t: 0, x, z, r }; CIRC.push(o); hashAdd(o, x, z, r); }
+function addCirc(x, z, r, trunk = 0) {
+  const o = { t: 0, x, z, r };
+  if (trunk) o.trunk = trunk;
+  CIRC.push(o); hashAdd(o, x, z, r + (trunk ? 0.45 : 0)); return o;
+}
 function addBox(x, z, w, d, yaw) { const o = { t: 1, x, z, hx: w / 2, hz: d / 2, c: Math.cos(yaw), s: Math.sin(yaw) }; BOXES.push(o); hashAdd(o, x, z, Math.hypot(w, d) / 2); }
 export function collidersOff(test) { let n = 0; for (const o of [...CIRC, ...BOXES]) if (!o.off && test(o)) { o.off = true; n++; } return n; } // [roundabout-bridge] a piece another area replaced: its old colliders off (o.t 0 = circle { x, z, r }, 1 = box { x, z, hx, hz })
 // [island-rework] walkable area decks (fishing dock, stepping stones, temple floors ...): rect { x, z, hw, hl, yaw, y } or disc { x, z, r, y }
@@ -787,7 +792,10 @@ export const MAP_BOXES = () => BOXES; // [v106] building / wall footprints for t
 export function hitCollider(x, z, rad = 0.45) {
   if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; // [v346] BANKSY's PASS ZONE: nothing blocks inside it
   const list = HASH.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL));
-  if (list) for (const o of list) { if (o.off || o.sup) continue; if (o.t === 0) { if (Math.hypot(x - o.x, z - o.z) < o.r + rad) return true; }   // o.sup = removed / moved by the owner (!cdel_ / !cmod_)
+  if (list) for (const o of list) { if (o.off || o.sup) continue; if (o.t === 0) {
+      if (o.trunk ? trunkOverlaps(o, x, z, LAYER, H, rad)
+        : Math.hypot(x - o.x, z - o.z) < o.r + rad) return true;
+    }   // o.sup = removed / moved by the owner (!cdel_ / !cmod_)
     else { const dx = x - o.x, dz = z - o.z, lx = dx * o.c - dz * o.s, lz = dx * o.s + dz * o.c; if (Math.abs(lx) < o.hx + rad && Math.abs(lz) < o.hz + rad) return true; } }
   if (ADMIN_COL.cols.length) for (const c of ADMIN_COL.cols) if (yIn(c, 0) && shapeHit(c, x, z, rad)) return true;   // [v346] owner blockers + moved built-ins
   return false; }
@@ -824,7 +832,7 @@ export function applyAdminColliders(pieces) { const P = pieces || {}, ids = obst
     else if (id.startsWith('!cdel_')) { const ob = id.slice(6); if (v && v.d) dels.add(ob); }
     else if (id.startsWith('!cmod_')) { const c = shapeOf(v, false); if (c) mods.set(id.slice(6), c); } }
   for (const ob of dels) { const o = ids.get(ob); if (o) { o.sup = true; sup.push(o); } }
-  for (const [ob, c] of mods) { if (dels.has(ob) || [...RETIRED_ROCK_OBS].some(k => ob === k || ob.startsWith(k + '_'))) continue; const o = ids.get(ob); if (o) { o.sup = true; sup.push(o); } cols.push({ ...c, id: '!cmod_' + ob, ob }); }
+  for (const [ob, c] of mods) { if (dels.has(ob) || [...RETIRED_ROCK_OBS].some(k => ob === k || ob.startsWith(k + '_'))) continue; const o = ids.get(ob); if (o?.trunk && o.off) continue; if (o) { o.sup = true; sup.push(o); } cols.push({ ...c, id: '!cmod_' + ob, ob }); }
   Object.assign(ADMIN_COL, { cols, nocs, mods, dels, sup, ver: ADMIN_COL.ver + 1 }); return ADMIN_COL; }
 /** built-ins (with their ids + current shapes) within r m of (x, z), for the owner's 👁 SHOW COLLISIONS */
 export function obstaclesNear(x, z, r = 140) { const ids = obstacleIds(), out = [];
@@ -1573,15 +1581,26 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   let top = H(FALLS_CLIFF.x + 6, LAKE.z - LAKE.r - 10); if (!isFinite(top)) top = LAKE.y + 30; const [fall, mist] = waterfall(uTime, Math.max(top, LAKE.y + 20), low); root.add(fall); if (!low) root.add(mist);
   // foliage (instanced, streamed nearest-N around the camera)
   const spots = foliageSpots();
-  // [v105] solid trees + rocks: trunk-sized circles (never bigger than the mesh, so no invisible walls), none on a trail, the
-  // main street, the bridge approaches or a POI clearing (foliageSpots already keeps those clear; this re-checks the jittered spot)
-  if (WALK_RULES.trees) { const B0 = (x, z) => BRIDGE_ENDS.some(([bx, bz]) => Math.hypot(x - bx, z - bz) < 14);
+  // Trees and palms already avoid trails/POIs in foliageSpots. Use each
+  // rendered trunk's own footprint, not a fixed circle disconnected from art.
+  const treeColliders = new Map(), treeStyle = nat ? TREE_STYLE.natural : TREE_STYLE.fallback;
+  if (WALK_RULES.trees) {
+    for (const kind of ['trees', 'palms']) for (const t of spots[kind]) {
+      const [r, height] = trunkSize(kind, t[3], treeStyle);
+      treeColliders.set(t, addCirc(t[0], t[2], r, height));
+    }
+    const B0 = (x, z) => BRIDGE_ENDS.some(([bx, bz]) => Math.hypot(x - bx, z - bz) < 14);
     const okAt = (x, z) => trailDist(x, z) > 5 && gridAt(STg, x, z) > 26 && !B0(x, z);
-    for (const t of spots.trees) if (okAt(t[0], t[2])) addCirc(t[0], t[2], 0.45);
-    for (const t of spots.palms) if (okAt(t[0], t[2])) addCirc(t[0], t[2], 0.32);
     // Also ignore saved admin moves of these retired built-in circles (no invisible blockers).
     for (const t of spots.removedRocks) if (okAt(t[0], t[2])) RETIRED_ROCK_OBS.add(`ob_c_${q36(t[0])}_${q36(t[2])}`);
     for (const t of spots.cliffs) if (okAt(t[0], t[2])) addCirc(t[0], t[2], 0.35 * (3.2 + t[3] * 4.2)); }
+  const colliderBucket = (i, j) => HASH.get(i * 4096 + j);
+  const rayTrees = (o, d, min, max) => WALK_RULES.trees ? firstTrunkHit(o, d, min, max, CELL, colliderBucket, H) : null;
+  const removeTrees = predicate => {
+    const n = removeTreesIn(spots, treeColliders, predicate);
+    if (n) { lastP.set(1e9, 0, 0); allDone = false; }
+    return n;
+  };
   // foliage buckets: [kind(s), geometry, variant (-1 any), r0, r1 (m from the camera), cap, casts shadow]. High: per-variant LOD0 up close,
   // one LOD1 mesh beyond; Low: one LOD1 mesh per kind (4 calls, as before). Procedural fallback (&nature=0): the old blockout shapes.
   let BK;
@@ -1604,7 +1623,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       const m = new THREE.InstancedMesh(geom, fm, list.length); m.name = 'foot_plaza_palm' + v; m.castShadow = !low; m.receiveShadow = !low; if (fm.userData.depth) m.customDepthMaterial = fm.userData.depth;
       list.forEach((t, i) => { const s = 1.05; _q.setFromAxisAngle(_up, t[3]); _s.set(s, s * 1.1, s); _p.set(t[0], t[1] - 0.3, t[2]); _m.compose(_p, _q, _s); m.setMatrixAt(i, _m); });
       m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); root.add(m); } }
-  const SC = nat ? { trees: [0.75, 0.55], palms: [0.85, 0.4], ferns: [0.8, 0.9], rocks: [0.7, 2.4], cliffs: [3.2, 4.2] } : { trees: [0.8, 1.6], palms: [0.85, 0.5], ferns: [0.8, 0.9], rocks: [0.8, 2.8], cliffs: [2.0, 3.0] };
+  const SC = nat ? { ...treeStyle, ferns: [0.8, 0.9], rocks: [0.7, 2.4], cliffs: [3.2, 4.2] } : { ...treeStyle, ferns: [0.8, 0.9], rocks: [0.8, 2.8], cliffs: [2.0, 3.0] };
   const KINDS = ['trees', 'palms', 'ferns', 'rocks', 'cliffs'], RMAX = Object.fromEntries(KINDS.map(k => [k, Math.max(0, ...BUCKETS.filter(b => b.kinds.includes(k)).map(b => b.r1))]));
   const FARTREE = !(typeof location !== 'undefined' && /[?&]fartree=0(&|$)/.test(location.search));
   const FILL_NEAR = {}, FILL_POOL = []; let fillPi = 0; // [dock-lag] scratch for fill()
@@ -1613,7 +1632,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     fillPi = 0;
     for (const b of BUCKETS) b.n = 0;
     for (const k of KINDS) { const R = all ? 5000 : RMAX[k], near = FILL_NEAR[k] || (FILL_NEAR[k] = []); near.length = 0;   // [dock-lag] reused scratch (was a new array + pair arrays per kind per refill)
-      for (const t of spots[k]) { const d = (t[0] - cx) ** 2 + (t[2] - cz) ** 2; if (d < R * R && (all || k !== 'trees' || d > 330)) near.push(FILL_PAIR(Math.sqrt(d), t)); }
+      for (const t of spots[k]) { const d = (t[0] - cx) ** 2 + (t[2] - cz) ** 2; if (d < R * R) near.push(FILL_PAIR(Math.sqrt(d), t)); }
       near.sort((a, b) => a[0] - b[0]);
       const bl = BUCKETS.filter(b => b.kinds.includes(k));
       for (const [d, t] of near) { const v = Math.floor(t[3] * 37) % 3, b = all ? bl[bl.length - 1] : bl.find(b => d >= b.r0 && d < b.r1 && (b.v < 0 || b.v === v) && b.n < b.cap); if (!b || b.n >= b.cap) continue;
@@ -1721,7 +1740,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const q = INTERACT.find(q => q.id === id); if (q) q.used = false; } // [v122] a dug site fills back in: another map can point here
   function activate(q, t) { if (q.id.startsWith('dig')) { const d = digs.find(d => d.id === q.id); if (d && d.t < 0) { d.t = t; q.used = true; } return 'dig'; } return q.id; }
   const stats = { buildMs: BUILD_MS, chunks: chunks.length, trees: spots.trees.length, palms: spots.palms.length, ferns: spots.ferns.length, rocks: spots.rocks.length, torches: F.length, kitPieces: kitN, kitTris, kitTexBytes: kit ? kit.texBytes : 0, kitKtx2: kit ? kit.ktx2 : false, natPieces: natN, natTris, natTexBytes: nat ? nat.texBytes : 0, natKtx2: nat ? nat.ktx2 : false, cliffs: spots.cliffs.length, groups: groups.map(g => g.name), trailA: Math.round(pathLen(TRAILS.A)), trailB: Math.round(pathLen(TRAILS.B)), street: Math.round(Math.abs(STREET.z1 - STREET.z0)), texBytes: 0 }; // [v348] no foot_shallows height texture by default
-  return { areas, root, update, battery, lighthouses: lhs, H, groundAt, waterAt, blocked, whyBlocked, setLayer, spots, nearInteract, activate, rearm, stats, pois: FOOT_POIS, digs, street, inland, IM, flames, lights, groups, areaDeckAt, AREA_DECKS, townToWorld, worldToTown, streetGravel };
+  return { areas, root, update, battery, lighthouses: lhs, H, groundAt, waterAt, blocked, whyBlocked, setLayer, spots, rayTrees, removeTrees, nearInteract, activate, rearm, stats, pois: FOOT_POIS, digs, street, inland, IM, flames, lights, groups, areaDeckAt, AREA_DECKS, townToWorld, worldToTown, streetGravel };
 }
 // ---------- 2D review map (canvas) ----------
 export function drawMap(cv, extraPois = []) {

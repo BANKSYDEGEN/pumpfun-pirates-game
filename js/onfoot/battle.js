@@ -534,7 +534,13 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     let best = S.range, hit = null;
     // [Timothy tps] with the crosshair the ball also has a height: muzzle -> aim point (null = the old flat line, peers' replays, &tps=0)
     const aimD = aim ? Math.max(0.1, Math.hypot(aim[0] - x, aim[2] - z)) : 0, slope = aim ? (aim[1] - mz.y) / aimD : null, vOk = (a, y0, y1) => slope === null || (mz.y + slope * a >= y0 && mz.y + slope * a <= y1);
-    const along = (px, pz, r) => { const dx = px - x, dz = pz - z, a = dx * f.x + dz * f.z; if (a < 0.3 || a > best) return -1; const side = Math.abs(dx * f.z - dz * f.x); return side <= r ? a : -1; };
+    // Tree cover must truncate before pirates, practice targets and PvE.
+    // Query along the same horizontal path as the rest of the hit resolver;
+    // a shot from a high perch or zipline can pass above the lower trunk.
+    const treeOrigin = [x, mz.y, z], treeDir = [f.x, slope ?? 0, f.z];
+    const treeHit = world.rayTrees?.(treeOrigin, treeDir, 0.08, best);
+    if (treeHit != null) { best = treeHit; hit = { kind: 'cover' }; }
+    const along = (px, pz, r) => { const dx = px - x, dz = pz - z, a = dx * f.x + dz * f.z; if (a < 0.3 || a >= best) return -1; const side = Math.abs(dx * f.z - dz * f.x); return side <= r ? a : -1; };
     for (const c of cover) { const a = along(c.x, c.z, c.r); if (a > 0 && vOk(a, -1e9, world.ground(c.x, c.z) + 1.4)) { best = a; hit = { kind: 'cover' }; } }
     for (const t of targets) { if (t.flip > 0.2) continue; const a = along(t.x, t.z, 0.72); if (a > 0 && vOk(a, t.cy - 0.85, t.cy + 0.85)) { best = a; hit = { kind: 'target', t, off: Math.abs((t.x - x) * f.z - (t.z - z) * f.x) }; } }
     if (mine) for (const [id, p] of fnet.peers) { const r = peerR.get(id); if (!canHitPeer(r, p, Z_RANGE, id)) continue; const a = along(p.x, p.z, S.wide); const py = peerFeetY(p); if (a > 0 && vOk(a, py - 0.2, py + 2.1)) { best = a; hit = { kind: 'pirate', id, p, r }; } }
@@ -542,7 +548,11 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     // [v347] t1821u / t1822u: past every pirate / board / cover, the ball flies on over the water at a ship: its CAPTAIN first, else the hull
     if (mine && ships?.test) { const ak = tps?.st?.lastAim?.kind, lim = hit ? best : (aim && ak === 'ground' ? aimD + 2 : SHIP_RANGE);
       const h = ships.test({ x, y: mz.y, z }, f, slope, lim);
-      if (h && h.a > 0.3) { let clear = true; const yAt = (a) => (slope === null ? mz.y - 0.05 : mz.y + slope * a);
+      if (h && h.a > 0.3 && (!hit || h.a < best)) {
+        const fartherTrunk = h.a > S.range ? world.rayTrees?.(treeOrigin, treeDir, S.range, h.a) : null;
+        let clear = fartherTrunk == null;
+        if (!clear && !hit) { best = fartherTrunk; hit = { kind: 'cover' }; }
+        const yAt = (a) => (slope === null ? mz.y - 0.05 : mz.y + slope * a);
         for (let a = 1.5; a < h.a - 1; a += 2) if (yAt(a) < world.ground(x + f.x * a, z + f.z * a) - 0.15) { clear = false; break; } // the hill / quay in the way
         if (clear) { const [, lz] = toTown(x + f.x * h.a, z + f.z * h.a), [, bz] = toTown(x, z); if (zoneAt(x, z) === Z_RANGE && lz < BA.RANGE.lz0 + 1.8 && bz >= BA.RANGE.lz0 + 1.8) clear = false; } // from the range: its back wall
         if (clear) { best = h.a; hit = { kind: h.kind, ship: h }; } } }

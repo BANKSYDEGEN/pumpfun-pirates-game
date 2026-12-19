@@ -87,6 +87,15 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     (b[0]-a[0])/u, (c[0]-a[0])/u, (a[0]-X0+G/2)/u,
     (b[1]-a[1])/v, (c[1]-a[1])/v, (a[1]-Z0+G/2)/v, 0,0,1);
   ocean.bindCoast?.(root, uv, FM, (x, z) => FM.H(...toF(x, z)));
+  // The rigid harbor transform also rotates directions; translations affect
+  // the ray origin only. Returned t is in the same units as the caller's ray.
+  function rayTrees(o, d, min, max) {
+    const [x, z] = toF(o[0], o[2]);
+    return foot.rayTrees([x, o[1], z], [
+      (b[0]-a[0])*d[0] + (c[0]-a[0])*d[2], d[1],
+      (b[1]-a[1])*d[0] + (c[1]-a[1])*d[2],
+    ], min, max);
+  }
   function ground(x, z) { const d = deckAt(x, z), [fx, fz] = toF(x, z), g = foot.groundAt(fx, fz); return d !== null ? Math.max(d, g) : g; }
   // [Raul] still-water surface (null = dry) and where you stand: swimming = feet FOOT_SWIM.float under it, else the ground / deck
   // [v348] t1833u BANKSY "make sure ... don't go under water or fly with Water update, same with swimming": with foot_shallows gone the ONE
@@ -134,7 +143,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // foot.js interact points (Squad Hall, digs, treasure cave) in harbor coords
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
   const stats = { ms: Math.round(performance.now() - t0), footBuildMs: FM.BUILD_MS, foot: foot.stats };
-  return { root, foot, footGroup, atlas, ground, water, stand, blocked, deckAt, camClamp, layer: (y) => foot.setLayer?.(y), /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay };
+  return { root, foot, footGroup, atlas, ground, water, stand, blocked, rayTrees, deckAt, camClamp, layer: (y) => foot.setLayer?.(y), /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay };
 }
 
 // ship colliders -> props.js harbor zone sets (clustered, so each ship only scans the circles near it)

@@ -148,6 +148,14 @@ export function applyV8Finish(shader, female = false) {
   shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       float hairMask8 = smoothstep(.12,.84,mask7.g);
       float skinMask8 = smoothstep(.16,.84,mask7.r) * (1.0-hairMask8) * (1.0-lidK7);
+      ${female ? '' : `
+      // Preserve the original pump.fun capsule even at filtered mask edges.
+      // Bind-space bounds cover the right upper-arm ink, not the other arm.
+      vec3 pillZone8 = abs(vBind7 - vec3(-.224,.773,-.002));
+      vec3 pillSafe8 = 1.0 - smoothstep(vec3(.052,.039,.060),vec3(.075,.059,.080),pillZone8);
+      float keepInk8 = 1.0 - pillSafe8.x*pillSafe8.y*pillSafe8.z;
+      hairMask8 *= keepInk8; skinMask8 *= keepInk8;
+      `}
       // Derivatives fade microdetail when it becomes subpixel. No added
       // samplers, masks, geometry or draw calls, and no moving screen noise.
       vec2 pore8 = (vBind7.xy + vec2(.56,-.37)*vBind7.z)*298.0;

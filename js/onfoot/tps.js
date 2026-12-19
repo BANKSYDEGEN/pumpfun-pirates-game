@@ -135,12 +135,19 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
     const dev = bloom ? spreadReal(st.spread, st.ads) * Math.PI / 180 : 0;
     if (dev > 0) { const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * dev, y0 = Math.atan2(d[0], d[2]), p0 = Math.asin(clamp(d[1], -1, 1)); d = aimDir(y0 + Math.cos(a) * r, p0 + Math.sin(a) * r); }
     let best = TPS.range + 8, kind = null; const A = aimables();
+    const tree = world.rayTrees?.(o, d, 0.5, best);
+    if (tree != null) { best = tree; kind = 'cover'; }
     for (const s of A.spheres) { const t = hit3(o, d, s, s[3]); if (t > 0.5 && t < best) { best = t; kind = s[4]; } }
     for (const c of A.cyls) { const t = rayCyl(o, d, c[0], c[1], c[2], c[3], c[4]); if (t > 0.5 && t < best) { best = t; kind = c[5]; } }
     for (let t = 1; t < best; t += 0.7) { if (o[1] + d[1] * t < world.ground(o[0] + d[0] * t, o[2] + d[2] * t)) { best = Math.max(0.5, t - 0.35); kind = 'ground'; break; } }
     if (!kind && farAimables) { const F = farAimables(); let fb = 1e9, fk = null; // [v347] t1821u: nothing near -> a ship out over the water (captain / hull), unless the hill is in the way
       for (const c of F.cyls) { const t = rayCyl(o, d, c[0], c[1], c[2], c[3], c[4]); if (t > best - 8 && t < fb) { fb = t; fk = c[5]; } }
-      if (fk) { let clear = true; for (let t = best; t < fb; t += 2) if (o[1] + d[1] * t < world.ground(o[0] + d[0] * t, o[2] + d[2] * t) - 0.2) { clear = false; break; } if (clear) { best = fb; kind = fk; } } }
+      if (fk) {
+        const farTree = world.rayTrees?.(o, d, best, fb);
+        const limit = farTree ?? fb;
+        let clear = true; for (let t = best; t < limit; t += 2) if (o[1] + d[1] * t < world.ground(o[0] + d[0] * t, o[2] + d[2] * t) - 0.2) { clear = false; break; }
+        if (clear) { best = limit; kind = farTree == null ? fk : 'cover'; }
+      } }
     return { p: [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best], kind, t: best }; }
   // battle.js shoot(): the yaw your ball flies along (from your feet x, z through the aim point) + the aim point for the tracer
   function shotYaw(x, z) { const a = aimPoint(true); st.lastAim = a; const dx = a.p[0] - x, dz = a.p[2] - z;

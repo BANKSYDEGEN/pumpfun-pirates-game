@@ -272,7 +272,7 @@ export async function createDock(ctx) {
   let lootBags = null; // [backpack-pvp] filled after houses so inHouse can close over it
   const isleSafeHud = { _isleSafe: false, _isleSafeOut: 0, _isleSafeZone: null };
   const isSquadMateDock = (id) => { try { return !!ctx.pvp?.()?.isSquadMate?.(id); } catch { return false; } };
-  const crewFight = createCrewFight({ THREE, scene, sfx: ctx.sfx, ground: (x, z) => world.ground(x, z), inSafe: (x, z) => insideSafeZoneH(x, z),
+  const crewFight = createCrewFight({ THREE, scene, sfx: ctx.sfx, ground: (x, z) => world.ground(x, z), rayTrees: world.rayTrees, inSafe: (x, z) => insideSafeZoneH(x, z),
     isSquadMate: (id) => isSquadMateDock(id),
     ships: { test: (...a) => ctx.pvp?.()?.gunShipTest?.(...a) || null, hit: (...a) => ctx.pvp?.()?.gunShipHit?.(...a) || 0, aim: () => ctx.pvp?.()?.gunAimCyls?.() || [] }, // [v347] t1821u shoot ships from the island
     crewOf: (id) => (id === 'me' ? (onFoot && crewF?.active ? crewF.list.filter((c) => c.p.object.visible || c.fight) : []) : (fnet.peers.get(id)?.crew?.list || [])),

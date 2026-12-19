@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v694'; // Ghost Armada, V8 pirate finish and clothing coverage
+const VERSION = 'pfp-v695'; // Tree cover, clear zipline corridors and precise V8 tattoo preservation
+// prev: const VERSION = 'pfp-v694'; // Ghost Armada, V8 pirate finish and clothing coverage
 // prev: const VERSION = 'pfp-v693'; // Ultra water, shoreline schools and surface materials
 // prev: const VERSION = 'pfp-v692'; // Winter event controls and free holiday hats
 // prev: const VERSION = 'pfp-v691'; // Harbor paths, shops, wildlife, lighting and coastal water
