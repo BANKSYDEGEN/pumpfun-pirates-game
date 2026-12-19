@@ -124,9 +124,9 @@ gfxFlags.previewQuality = isMobile ? 'low' : quality; // shop cards match the re
 gfxFlags.phoneMode = !!PHONE_MODE;
 gfxFlags.nativeTex = !isMobile && quality !== 'low'; // [opt] phones always use _lo KTX2/GLB tier to stay inside WebKit VRAM ceiling
 gfxFlags.lodBias = PHONE_MODE || phoneLow || (isMobile && ctxSafe) ? 1.2 : 1; // [sharp] far areas load a bit later / drop sooner on phone AUTO
-const FXQ = ULTRA ? 'ultra' : (PHONE_MODE ? 'low' : quality); // cheaper water / wakes on phone AUTO; textures stay native
+const FXQ = ULTRA ? 'ultra' : (PHONE_MODE || isMobile ? 'low' : quality); // [opt] phones always use low water / wakes / FX even if HIGH is saved
 setCrewQuality(quality, isMobile); setAudioQuality({ phone: isMobile, lite: gfxPick === 'low' }); // [v101] crew voice caps (phone 3, LOW 2) // [Raul] crew budget: high / phone (medium) / low = off
-setShipDetail(quality === 'low'); // [v97] LOW / phones: lighter cannon + carriage geometry
+setShipDetail(quality === 'low' || isMobile); // [v97][opt] LOW / phones: lighter cannon + carriage geometry
 // [load-speed] BANKSY 4:53 PM "work on loading speed": the crew bodies (~0.85-1.6 MB of pirate GLBs + the bake), the skull flag image and the
 // brand font used to start only AFTER the ship kit + figureheads had finished; they don't depend on each other, so all of them load at once now
 // (same awaits, same order of use: only the downloads overlap).
@@ -261,7 +261,7 @@ const ocean = createOcean(FXQ); ocean.mesh.renderOrder = 2; scene.add(ocean.mesh
 const wakes = createWakes(FXQ, ocean.uniforms.uWaves); scene.add(wakes.mesh); // [aaa water] after the ocean
 const sky = createSky(); scene.add(sky.mesh);
 const underwaterLook = createUnderwaterLook({scene,sky:sky.mesh,ocean:ocean.mesh,hemi,sun,renderer});
-const rain = createRain(compact ? 900 : PHONE_MODE ? 2400 : quality === 'low' ? 1800 : ULTRA ? 9000 : 5000); scene.add(rain.mesh);
+const rain = createRain(compact ? 900 : (PHONE_MODE || isMobile) ? 2000 : quality === 'low' ? 1800 : ULTRA ? 9000 : 5000); scene.add(rain.mesh);
 let snow = null;
 const winterFog = new THREE.Color(0xc5dcec);
 const fx = new FX(scene, FXQ);
@@ -1610,7 +1610,7 @@ const ADAPT = { ..._adapt, steps: renderSteps, t0: 0, n: 0, slow: 0, fast: 0, wa
 const FC = { list: [], t: 0, n: 0, re: /^(chunk_|foot_(trees|palms|rocks|nature|townkit)|dock_|shop_|hill_|plaza_|battery_|island_(toon|outline|glow))/, _s: new THREE.Sphere() };
 function fogCull() {
   const now = performance.now(); if (now - FC.t < 250) return; FC.t = now;
-  if (now - (FC.c || 0) > 3000) { FC.c = now; const L = []; scene.traverse((o) => {
+  if (!FC.c || now - FC.c > 12000) { FC.c = now; const L = []; scene.traverse((o) => {
     // Terrain owns these streamed batches. Their *single-tree* geometry sphere
     // is near the island origin, not where currently visible instances stand.
     const streamedTrunks = o.isInstancedMesh && /^foot_(trees|palms)_/.test(o.name || '');
@@ -1860,7 +1860,7 @@ function frame() {
   const separateRoom=!!dock?.indoorWeatherBlocked;
   rain.mesh.visible=!separateRoom&&!game.snow&&rain.uniforms.uAlpha.value>.02;
   if (game.snow && !separateRoom && !snow) {
-    snow = createSnow(compact ? 400 : PHONE_MODE || quality === 'low' ? 800 : ULTRA ? 4800 : 2400);
+    snow = createSnow(compact ? 400 : PHONE_MODE || isMobile || quality === 'low' ? 800 : ULTRA ? 4800 : 2400);
     scene.add(snow.mesh);
   }
   if (snow) {

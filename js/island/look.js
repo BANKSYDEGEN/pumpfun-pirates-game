@@ -137,7 +137,11 @@ ${LIB_FDECL}
 ${HARBOR_SURFACE_ON ? HARBOR_SURFACE_GLSL : ''}
 varying float vMat; varying vec3 vOP; varying vec3 vON; varying vec4 vW0; varying vec4 vW1;
 vec2 isTri(int L, vec3 p, vec3 w) { float s = 1.0 / uScale[L]; float l = float(L);
-  return texture(uDetail, vec3(p.zy * s, l)).rg * w.x + texture(uDetail, vec3(p.xz * s, l)).rg * w.y + texture(uDetail, vec3(p.xy * s, l)).rg * w.z; }
+  vec2 r = vec2(0.0);
+  if (w.x > 0.01) r += texture(uDetail, vec3(p.zy * s, l)).rg * w.x;
+  if (w.y > 0.01) r += texture(uDetail, vec3(p.xz * s, l)).rg * w.y;
+  if (w.z > 0.01) r += texture(uDetail, vec3(p.xy * s, l)).rg * w.z;
+  return r; }
 `;
 }
 // [nature kit] cut-out cards (aMat 14): the Blender card sheet (palm fronds, leaf clusters, fern, vine) through aCardUv
@@ -179,13 +183,27 @@ if (isM > 0) {
     }
     ` : ''}
 
-    vec2 L[8]; L[0]=isTri(0,qSand,tw); L[1]=L[0]*vec2(.83,.66);
-    vec3 qGrass=vec3(vOP.x*.857-vOP.z*.515,vOP.y,vOP.z*.857+vOP.x*.515);
-    qGrass.xz+=vec2(1.9,-2.3)*sin(qGrass.zx*vec2(.037,.029));
-    L[2]=isTri(1,qGrass,tw);
-    L[3]=isTri(8,vec3(vOP.x+vOP.z*.18,vOP.y,vOP.z-vOP.x*.12),tw);
-    L[4]=isTri(3,qRock,tw); L[5]=isTri(9,qRock,tw); L[6]=isTri(10,vOP,tw);
-    L[7]=isTri(8,vOP*1.27+vec3(11.43,1.64,-2.71),tw);
+    ${road ? `float roadWeight = texture2D(uRoad,(vOP.xz-uRoadUV.xy)*uRoadUV.zw).r * smoothstep(0.81,0.90,normalize(vON).y); bool onRoad = roadWeight > 0.04;` : `bool onRoad = false;`}
+    ${!low && DIVE_GARDEN_ON ? `vec2 reefP = vOP.xz-vec2(-663.,-316.); bool inDive = vOP.y<-.45 && dot(reefP,reefP)<384.0;` : `bool inDive = false;`}
+    bool inSkull = vOP.x>40.0 && vOP.x<153.0 && vOP.z>118.0 && vOP.z<241.0;
+    bool needSand = w[0]>0.02 || w[1]>0.02 || inDive${!low && HARBOR_SURFACE_ON ? ' || shoreSand>0.001' : ''};
+    bool needDirt = w[3]>0.001 || w[7]>0.001 || inSkull || inDive || onRoad${!low && HARBOR_SURFACE_ON ? ' || shoreSand>0.001' : ''};
+    bool needRock = w[4]>0.001 || w[5]>0.001 || inSkull || inDive${!low && HARBOR_SURFACE_ON ? ' || openCoast>0.001' : ''};
+    bool needCliff = w[5]>0.02 || (needRock && harbor>0.001 && (1.0-tw.y)>0.001);
+    bool needCobble = w[6]>0.02 || onRoad;
+    vec2 L[8];
+    L[0]=needSand ? isTri(0,qSand,tw) : vec2(.5); L[1]=L[0]*vec2(.83,.66);
+    L[2]=vec2(.5);
+    if (w[2] > 0.02) {
+      vec3 qGrass=vec3(vOP.x*.857-vOP.z*.515,vOP.y,vOP.z*.857+vOP.x*.515);
+      qGrass.xz+=vec2(1.9,-2.3)*sin(qGrass.zx*vec2(.037,.029));
+      L[2]=isTri(1,qGrass,tw);
+    }
+    L[3]=needDirt ? isTri(8,vec3(vOP.x+vOP.z*.18,vOP.y,vOP.z-vOP.x*.12),tw) : vec2(.5);
+    L[4]=needRock ? isTri(3,qRock,tw) : vec2(.5);
+    L[5]=needCliff ? isTri(9,qRock,tw) : vec2(.5);
+    L[6]=needCobble ? isTri(10,vOP,tw) : vec2(.5);
+    L[7]=vec2(.5); if (w[7] > 0.02) L[7]=isTri(8,vOP*1.27+vec3(11.43,1.64,-2.71),tw);
     L[0].x=mix(L[0].x,.5,harbor*.20);
     L[1].x=mix(L[1].x,L[0].x*.84,harbor*.55);
     L[4]=mix(L[4],L[5],harbor*(1.0-tw.y)*.20);
@@ -247,8 +265,7 @@ if (isM > 0) {
     ${low || !DIVE_GARDEN_ON ? '' : `
     // Dive Garden: bedding stays on the actual terrain, not an overlay floor.
     // Sand ripples and limestone reuse the existing loaded surface samples.
-    vec2 reefP = vOP.xz-vec2(-663.,-316.);
-    if(vOP.y<-.45 && dot(reefP,reefP)<384.0) {
+    if(inDive) {
       vec2 reefLocal=reefP/vec2(13.,18.);
       float reefBlend=1.-smoothstep(.58,1.12,dot(reefLocal,reefLocal));
       float trench=1.-smoothstep(.19,.44,abs(reefLocal.x+.085*sin(reefP.y*.25)));
@@ -268,7 +285,7 @@ if (isM > 0) {
     `}
     // Skull Peak reads as layered natural limestone, not a masonry tile.
     // No extra samples or lookups; all stains live on the terrain itself.
-    if(vOP.x>40.0 && vOP.x<153.0 && vOP.z>118.0 && vOP.z<241.0){
+    if(inSkull){
       vec2 hill=(vOP.xz - vec2(93.0,176.0))/vec2(51.0,61.0);
       float blend=1.0-smoothstep(.55,1.0,dot(hill,hill));
       float rock=smoothstep(.18,.77,vW1.x)*blend;
@@ -296,13 +313,13 @@ if (isM > 0) {
       diffuseColor.rgb=mix(diffuseColor.rgb,dustTint,dust*.72);
     }
     ${road ? `
-    float roadWeight = texture2D(uRoad,(vOP.xz-uRoadUV.xy)*uRoadUV.zw).r;
-    roadWeight *= smoothstep(0.81,0.90,normalize(vON).y);
-    float verge=1.0-abs(2.0*roadWeight-1.0);
-    float shoulder=(L[3].x-.53)*verge*.23;
-    float pave = smoothstep(0.16,0.84,roadWeight + (L[6].y-0.5)*0.22+shoulder);
-    d = mix(d,L[6],pave);
-    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.395,.37,.326) * mix(.83,1.13,L[6].x),pave);
+    if (onRoad) {
+      float verge=1.0-abs(2.0*roadWeight-1.0);
+      float shoulder=(L[3].x-.53)*verge*.23;
+      float pave = smoothstep(0.16,0.84,roadWeight + (L[6].y-0.5)*0.22+shoulder);
+      d = mix(d,L[6],pave);
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.395,.37,.326) * mix(.83,1.13,L[6].x),pave);
+    }
     ` : ''}
     ${low ? '' : `
     vec2 grain = texture(uDetail,vec3(vOP.xz*0.071 + vOP.y*0.023,8.0)).rg;

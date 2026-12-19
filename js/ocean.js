@@ -138,7 +138,7 @@ export function createOcean(quality) {
   const low = quality === 'low', ultra = quality === 'ultra'; // [ultra] bigger, denser sea + sharper sun glints
   const harborClarity = !low && (typeof location === 'undefined' || !/[?&]harborclarity=0(?:&|$)/.test(location.search));
   const size = low ? 700 : ultra ? 1200 : 900;
-  const seg = low ? (gfxFlags.compact ? 104 : 140) : ultra ? 300 : 200;
+  const seg = low ? (gfxFlags.compact ? 104 : 120) : ultra ? 240 : 168;
   const NS = low ? 6 : 10; // lingering splash foam spots
   const skirtRows = low ? (gfxFlags.compact ? 18 : 22) : ultra ? 32 : 28, gridStep = size / seg, gridBand = gridStep * skirtRows;
   const geo = seaGeometry(size, seg, skirtRows); // [v348] t1828u/t1833u: denser skirt so mid-range (past inner ~450 m) stays smooth out past the SAIL arena (~1250 m)
@@ -232,6 +232,8 @@ export function createOcean(quality) {
           if (i >= uHullCount) break;
           vec4 hy = uHullY[i]; if (hy.w <= 0.0) continue;
           vec4 s = uHulls[i]; vec2 dp = wp.xz - s.xy;
+          float rMax = s.w * 0.8 + hy.w + uHullPad * 1.6;
+          if (dot(dp, dp) > rMax * rMax) continue;
           float c = cos(s.z), sn = sin(s.z);
           float lx = dp.x * c - dp.y * sn, lz = dp.x * sn + dp.y * c;
           float hb = hy.w + uHullPad, hl = s.w * 0.5 + uHullPad;
@@ -312,6 +314,10 @@ export function createOcean(quality) {
         vec2 chop = p + (foamSeed - .5) * (.92 * breakUp);
         #ifndef LOW_Q
         float waterFootprint = waterFootprintAt(dFdx(p), dFdy(p));
+        #endif
+        vec2 gN = vec2(0.0);
+        if (rfNear > 0.001 || (uHarbor && dist < 260.0)) {
+        #ifndef LOW_Q
         // Slow world-space interference bends the short ripples into wind lanes.
         // Do not crank the random .8/m storm noise to hide a parallel comb:
         // these long phases move coherently, and vanish with the undersampled bands.
@@ -320,19 +326,20 @@ export function createOcean(quality) {
         vec2 bendAcross = vec2(-bend.y,bend.x);
         vec2 roll = chop + bend*.39;
         vec2 scatter = mix(p,chop,.58) + bendAcross*.29;
-        vec2 gN = rip(roll, wind, 2.6, 0.036, sqrt(9.8 * 2.6)) * waterBand(waterFootprint, 2.6)
-                + rip(roll, wind2, 3.7, 0.025, sqrt(9.8 * 3.7)) * waterBand(waterFootprint, 3.7)
-                + (rip(roll, wind3, 5.3, 0.015, sqrt(9.8 * 5.3)) * waterBand(waterFootprint, 5.3)
-                 + rip(scatter, wind4, 7.9, 0.0090, sqrt(9.8 * 7.9)) * waterBand(waterFootprint, 7.9)) * midSlope
-                + (rip(scatter, wL, 11.0, 0.0050, sqrt(9.8 * 11.0)) * waterBand(waterFootprint, 11.0)
-                 + rip(scatter, wR, 9.3, 0.0057, sqrt(9.8 * 9.3)) * waterBand(waterFootprint, 9.3)
-                 + rip(roll, wind, 14.0, 0.0031, sqrt(9.8 * 14.0)) * waterBand(waterFootprint, 14.0)) * fineSlope;
+        gN = rip(roll, wind, 2.6, 0.036, sqrt(9.8 * 2.6)) * waterBand(waterFootprint, 2.6)
+           + rip(roll, wind2, 3.7, 0.025, sqrt(9.8 * 3.7)) * waterBand(waterFootprint, 3.7)
+           + (rip(roll, wind3, 5.3, 0.015, sqrt(9.8 * 5.3)) * waterBand(waterFootprint, 5.3)
+            + rip(scatter, wind4, 7.9, 0.0090, sqrt(9.8 * 7.9)) * waterBand(waterFootprint, 7.9)) * midSlope
+           + (rip(scatter, wL, 11.0, 0.0050, sqrt(9.8 * 11.0)) * waterBand(waterFootprint, 11.0)
+            + rip(scatter, wR, 9.3, 0.0057, sqrt(9.8 * 9.3)) * waterBand(waterFootprint, 9.3)
+            + rip(roll, wind, 14.0, 0.0031, sqrt(9.8 * 14.0)) * waterBand(waterFootprint, 14.0)) * fineSlope;
         #else
-        vec2 gN = (rip(chop, wind, 2.6, 0.035, sqrt(9.8 * 2.6))
+        gN = (rip(chop, wind, 2.6, 0.035, sqrt(9.8 * 2.6))
                  + rip(chop, wind2, 3.7, 0.025, sqrt(9.8 * 3.7))) * midSlope
                 + (rip(chop, wind3, 5.3, 0.016, sqrt(9.8 * 5.3))
                  + rip(chop, wind4, 7.9, 0.010, sqrt(9.8 * 7.9))) * fineSlope;
         #endif
+        }
         gN *= 1.0 - .10 * breakUp;
         // Reuse the two physical phases in the far normal and the foam.
         // Never multiply world coordinates by a camera-dependent wavenumber.
@@ -382,6 +389,8 @@ export function createOcean(quality) {
         for (int i = 0; i < ${MAX_HULLS}; i++) {
           if (i >= uHullCount) break;
           vec4 s = uHulls[i]; vec2 dp = p - s.xy;
+          float hullR = max(s.w * 1.6 + 2.5, 6.0);
+          if (dot(dp, dp) > hullR * hullR) continue;
           float c = cos(s.z), sn = sin(s.z);
           float lx = dp.x * c - dp.y * sn, lz = dp.x * sn + dp.y * c; // lz forward along the keel
           // The generic collar is intentionally unchanged for ships. An open
@@ -706,9 +715,11 @@ ${low ? `` : `        // Wave faces catch current sky at a glance, but shorter o
         float ft = foamSeed.x * .62 + foamSeed.y * .38;
         #ifdef ULTRA_Q
           ft = mix(.5, ft, waterNoiseWeight(waterFootprint, 1.55));
-          ft = ft * .7 + mix(.5, noise(p * 1.9 - wind * uTime * .22), waterNoiseWeight(waterFootprint, 1.9)) * .3;
+          float ftW = waterNoiseWeight(waterFootprint, 1.9);
+          ft = ft * .7 + (ftW > 0.001 ? mix(.5, noise(p * 1.9 - wind * uTime * .22), ftW) : 0.5) * .3;
         #elif !defined(LOW_Q)
-          ft = mix(.5, ft * 0.7 + noise(p * 1.9 - wind * uTime * 0.22) * 0.3, waterNoiseWeight(waterFootprint, 1.72));
+          float ftW = waterNoiseWeight(waterFootprint, 1.72);
+          ft = ftW > 0.001 ? mix(.5, ft * 0.7 + noise(p * 1.9 - wind * uTime * 0.22) * 0.3, ftW) : 0.5;
         #endif
         cov = clamp(cov * smoothstep(0.2, 1.3, visualH), 0.0, 1.0);
         float foam = smoothstep(1.0 - cov, 1.35 - cov, ft) * 0.8 * smoothstep(0.0, 0.2, cov);${low ? `` : `
@@ -750,9 +761,9 @@ ${low ? `        #ifdef ULTRA_Q
         // Reuse it for coastal bubbles; skip the extra sample in open sea.
         float bubbles = ft;
         #ifdef ULTRA_Q
-        if (depth < 3.2 || foam > .001) bubbles = mix(.5, noise(p*3.2-wind*uTime*.45), waterNoiseWeight(waterFootprint, 3.2));
+        if ((depth < 3.2 || foam > .01) && waterFootprint < 0.32) bubbles = mix(.5, noise(p*3.2-wind*uTime*.45), waterNoiseWeight(waterFootprint, 3.2));
         #else
-        if ((uHarbor && depth < 3.2) || depth < 2.1 || foam > 0.0) bubbles = mix(.5, noise(p*3.2-wind*uTime*.45), waterNoiseWeight(waterFootprint, 3.2));
+        if (((uHarbor && depth < 3.2) || depth < 2.1 || foam > 0.01) && waterFootprint < 0.32) bubbles = mix(.5, noise(p*3.2-wind*uTime*.45), waterNoiseWeight(waterFootprint, 3.2));
         #endif
         float beachWash = 0.0, beachBlend = 0.0;
         if (uHarbor && depth < 3.2) {
