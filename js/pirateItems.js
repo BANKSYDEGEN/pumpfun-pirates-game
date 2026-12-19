@@ -1121,11 +1121,19 @@ export function v8CoatAsset(p, id, low) {
   return id === 'cloth_coat' && p.v8 === true && p.lod === 'hi' && !low && !p.forCrew
     ? V8_COAT_R1[p.female ? 'female' : 'male'] : null;
 }
+// First V8 deck outfit: one complete look, applied to the existing item IDs.
+const V8_DECK_DIR = 'assets/pirates/items/v8_deck_outfit_r1/';
+export function v8DeckAsset(p, id, low) {
+  if (p.v8 !== true || p.lod !== 'hi' || low || p.forCrew) return null;
+  const item = id === 'shirt' ? 'shirt' : id === 'canvas_pants' ? 'canvas_pants'
+    : id === 'boots_classic' ? 'boots_classic' : null;
+  return item ? V8_DECK_DIR + item + (p.female ? '_female_hi.glb' : '_male_hi.glb') : null;
+}
 async function buildV5(p, def, opts, low, body, skel, names) {
   if (def.meshy) { const o = await meshyScene(def.meshy, def.id); o.name = 'item_' + def.id; o.position.fromArray(PET_RIG[def.id].anchor); body.parent.add(o); if (o.userData.layer) p.addPost?.('items', itemsPost, 2); return { obj: o }; }   // [v360] beside your foot (bind space)
   const base = p.female ? 'female' : 'male', sourceURL = def.v5[base][p.lod];
   const url = p.forCrew && p.v7 ? CREW_ITEM_LODS[sourceURL] || sourceURL : sourceURL;
-  const finishURL = v8CoatAsset(p, def.id, low);
+  const finishURL = v8CoatAsset(p, def.id, low) || v8DeckAsset(p, def.id, low);
   const { geo: g0, mat } = finishURL
     ? await v5Geometry(finishURL, names).catch(() => v5Geometry(url, names))
     : await v5Geometry(url, names);

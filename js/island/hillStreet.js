@@ -31,13 +31,39 @@ export const hillClear = (lx, lz) => { for (const r of RECTS) if (lx > r[0] && l
 const FILES = ['hill_street', 'hill_sword_shop', 'hill_musket_shop', 'hill_big_shop'];   // hill_big_shop = the SQUAD HALL (R0, [Timothy v312])
 const LOD_D = 46;                    // desktop: LOD0 -> LOD1 (m)
 
+const ARMORY_ART = {
+  hill_sword_shop: { stem:'hill_sword_shop_ironhall_v1', lot:'R3', door:'door_swords', sign:'sign_swords' },
+  hill_musket_shop: { stem:'hill_musket_shop_armory_v1', lot:'R2', door:'door_muskets', sign:'sign_muskets' },
+};
+// Same existing Hill loading slot, not a title/service-worker preload. Old immutable
+// URLs are deliberately kept: stale/offline/404/invalid new GLB -> original shop.
+export async function loadHillArmoryArt(stem,low,load,legacyOnly=false) {
+  const alt=ARMORY_ART[stem];
+  if(alt && !legacyOnly) {
+    try {
+      const gl=await load(alt.stem);
+      const lot=gl.scene.getObjectByName('hill_'+alt.lot);
+      const meta=lot?.userData;
+      const lods=low?[1]:[0,1];
+      if(!meta || meta.empty !== alt.door || meta.sign !== alt.sign ||
+          !Array.isArray(JSON.parse(meta.colliders)) ||
+          !lot.getObjectByName(alt.door) || !lot.getObjectByName(alt.sign) ||
+          lods.some(i=>!lot.getObjectByName('hill_'+alt.lot+'_LOD'+i)))
+        throw Error('Incomplete Hill Road armory model');
+      return gl;
+    } catch { /* Decode/schema failure also falls back to the original artwork. */ }
+  }
+  return load(stem);
+}
 const SIGN_MERGE = (() => { try { return !/[?&]signmerge=0/.test(location.search); } catch { return true; } })();
 export function loadHill(low) {
   if (!HILL_GLB_ON) return Promise.resolve(null);
   const solid = libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), low); solid.name = 'hill_solid';   // shop floors lie 1 cm over the terrain
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'hill_glow';
   const pick = (m) => /glow/.test(m.name) ? glow : solid, lots = {};
-  const one = (f) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`assets/island/${f}${low ? '_low' : ''}.glb`).then(gl => {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const load = stem => loader.loadAsync(`assets/island/${stem}${low ? '_low' : ''}.glb`);
+  const one = (f) => loadHillArmoryArt(f,low,load,Q?.get('hillarmories')==='0').then(gl => {
     gl.scene.updateMatrixWorld(true); const inv = new THREE.Matrix4(), rel = new THREE.Matrix4();
     gl.scene.traverse(o => { if (!/^hill_[LR]\d+$/.test(o.name) || o.isMesh) return; inv.copy(o.matrixWorld).invert(); const ex = o.userData || {}, lods = []; let sign = null, empty = null;
       for (const c of o.children) { const lv = +(/_LOD(\d)$/.exec(c.name) || [])[1];
