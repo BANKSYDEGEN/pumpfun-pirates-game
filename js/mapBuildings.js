@@ -5,6 +5,7 @@ import { RENTABLE_SHOPS, MAIN_ST_SHOPS, SQUAD_HALL } from './island/hillShops.js
 import { PLAZA_V2, HALLS, HOUSES, FISH_MARKET, FACADE_LZ, ROW_D } from './island/plazaTown.js';
 import { OUTFIT_STORE } from './island/outfitStore.js';
 import { SHIP_STORE } from './island/shipStore.js';
+import { RANGE } from './island/battleAreas.js';
 import { COLISEUM_ON, ellPoint } from './island/coliseum.js';
 import { CASINO_ON, CASINO_HALL, CASINO_WING } from './island/casinoData.js';
 import { FORT } from './island/areas/fort.js';
@@ -61,6 +62,7 @@ export function mapBuildings(FM, interactions = []) {
     const points = Array.from({length:64},(_,i)=>town(ellPoint(i*Math.PI/32)));
     const center = points.reduce((a,p)=>[a[0]+p[0]/64,a[1]+p[1]/64],[0,0]);
     add('coliseum','BLOODSTONE COLOSSEUM','battle',[points],center);
+    add('musket_range','MUSKET PRACTICE RANGE','battle',[rectangle(...mid(RANGE),RANGE.lx1-RANGE.lx0,RANGE.lz1-RANGE.lz0).map(town)],town(RANGE.gate));
   }
   // Current walk-in fort is in foot coordinates (NOT the old coast.FORT prompt).
   add('castle','CROWN CITADEL','castle',[rectangle(FORT.x,FORT.z,FORT.half*2,FORT.half*2),...[-1,1].flatMap(x=>[-1,1].map(z=>ring(FORT.x+x*FORT.half,FORT.z+z*FORT.half,3.6)))],[FORT.x,FORT.z]);

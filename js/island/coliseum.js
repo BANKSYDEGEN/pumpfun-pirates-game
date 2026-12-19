@@ -228,6 +228,65 @@ export function clearAt(lx, lz) {
   return 0;
 }
 
+// Crew blocks are reserved by player slot from the existing lower terraces, not free-standing in walkways.
+// Shared with seated actor placement: positions and yaw are in foot space; y is the actual seat surface.
+const CREW_TERRACE_OFF = 3.36, CREW_SEAT_Y = FOOT.y + 1.78;
+export const COLISEUM_RING = Object.freeze({ lx: ECX, lz: ECZ, rx: 14.8, rz: 41, y: FOOT.y });
+const CREW_BLOCKS = [-138, -156, -101, -171].flatMap(lz => [-1, 1].map(side => {
+  const z = (lz - ECZ) / ERZ;
+  const a = Math.asin(_sgnPow(z, EP / 2)), th = side > 0 ? a : Math.PI - a;
+  const point = ellPoint(th), mid = contourNearest(...point);
+  return { s: mid.s, side };
+}));
+const [RING_X, RING_Z] = CO.t2w(COLISEUM_RING.lx, COLISEUM_RING.lz);
+export const COLISEUM_CREW_SEATS = Object.freeze(CREW_BLOCKS.flatMap(({ s }, slot) =>
+  [-1.26, 0, 1.26].map((offset, crew) => {
+    const t = contourAt(s + offset, CREW_TERRACE_OFF), [x, z] = CO.t2w(t.lx, t.lz);
+    return Object.freeze({ x, y: CREW_SEAT_Y, z, yaw: Math.atan2(RING_X - x, RING_Z - z), slot, crew });
+  })
+));
+
+function buildCrewTerraces({ k, W, box }, stoneLayer) {
+  // Contrasting wood seats and brass end markers sit on the existing first stone step.
+  // Each block fits within the original wall collision and leaves the gates/ring walk untouched.
+  const labels = [];
+  for (const [slot, block] of CREW_BLOCKS.entries()) {
+    const p = contourAt(block.s, CREW_TERRACE_OFF), [x, z] = CO.t2w(p.lx, p.lz), yaw = CO.t2wYaw(p.yaw);
+    const panelColor = slot % 2 ? 0x315a6c : 0x793e32;
+    W(k, box(3.77, 0.52, 0.44), 0x62503e, stoneLayer, M(x, CREW_SEAT_Y - 0.30, z, yaw), false);
+    const [ax, az] = CO.t2w(p.lx + p.nx * 0.20, p.lz + p.nz * 0.20);
+    W(k, box(3.68, 0.36, 0.12), 0x634731, 2, M(ax, CREW_SEAT_Y + 0.13, az, yaw), false);
+    for (const seat of COLISEUM_CREW_SEATS.slice(slot * 3, slot * 3 + 3)) {
+      const c = (slot & 1) ? 0x3b7785 : 0xa54c39;
+      W(k, box(1.14, 0.09, 0.52), c, 0, M(seat.x, seat.y - 0.045, seat.z, yaw), false);
+    }
+    for (const side of [-1, 1]) {
+      const r = contourAt(block.s + side * 1.87, CREW_TERRACE_OFF - 0.005), [rx, rz] = CO.t2w(r.lx, r.lz);
+      W(k, box(0.12, 0.29, 0.46), 0xb39456, 0, M(rx, CREW_SEAT_Y, rz, yaw), false);
+    }
+    const l = contourAt(block.s, CREW_TERRACE_OFF + 0.26), [lx, lz] = CO.t2w(l.lx, l.lz);
+    const towardAisle = Math.atan2(RING_X - lx, RING_Z - lz);
+    W(k, box(0.94, 0.37, 0.055), panelColor, 0, M(lx, CREW_SEAT_Y - 0.22, lz, towardAisle), false);
+    // Eight clearly distinct Roman bay numbers, painted on the aisle-facing panel.
+    const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][slot], nums = [];
+    const stroke = (x0, y0, x1, y1) => {
+      const h = Math.hypot(x1 - x0, y1 - y0), a = (y0 - y1) * .017 / h, b = (x1 - x0) * .017 / h;
+      nums.push(x0+a,y0+b,0,x0-a,y0-b,0,x1-a,y1-b,0,x0+a,y0+b,0,x1-a,y1-b,0,x1+a,y1+b,0);
+    };
+    [...roman].forEach((n, i) => {
+      const x = (i - (roman.length - 1) / 2) * 0.17;
+      if (n === 'I') stroke(x, -0.11, x, 0.11);
+      else { stroke(x - .062, .11, x, -.11); stroke(x, -.11, x + .062, .11); }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(nums, 3));
+    g.computeVertexNormals();
+    const [fx, fz] = [Math.sin(towardAisle) * .035, Math.cos(towardAisle) * .035];
+    labels.push([g, M(lx + fx, CREW_SEAT_Y - 0.22, lz + fz, towardAisle)]);
+  }
+  for (const [g, m] of labels) W(k, g, 0xe4c887, 0, m, false);
+}
+
 export function buildArt(o) {
   if (!COLISEUM_ON) return;
   const { k, W, box, cyl, T, H, addBox, addCirc, torchPost, addDeck, F, C } = o;
@@ -272,17 +331,25 @@ export function buildArt(o) {
     W(k, g, SAND, SA, M(x, y0 + 0.06, z, Y0W), false); }
   for (let i = 0; i < N; i++) { const s = Wseg(baySeg(i, N, KERB - 0.1)); W(k, box(s.span * 1.04, 0.22, 0.5), ST_D, DS, M(s.xm, y0 + 0.1, s.zm, s.yaw), false); }
 
-  // plan colors: musket pad + sword pad
-  { const YEL = 0xbca779, PUR = 0xb5a48b;
-    const [mx, mz] = T(61, -150); W(k, box(27, 0.08, 27), YEL, SA, M(mx, y0 + 0.1, mz, Y0W), false);
-    const [px, pz] = T(61, -101); W(k, new THREE.CylinderGeometry(10.1, 10.1, 0.08, 32), PUR, SA, M(px, y0 + 0.1, pz), false); }
-
   // Worn flag patches
   for (let row = 0; row < 45; row++) for (let col = 0; col < 15; col++) {
     const lx = 43 + col * 3 + (row % 2) * 1.5, lz = -186 + row * 3.0, v = Math.sin(row * 127.1 + col * 311.7) * 43758.5453, h = v - Math.floor(v);
     if (ellF(lx, lz, KERB + 0.8) > 0.94 || h < 0.58) continue;
-    const [x, z] = T(lx, lz); W(k, box(0.8 + h * 1.1, 0.035, 0.6 + h * 0.9), h > 0.8 ? 0xb4a58c : 0xc5b69b, DS, M(x, y0 + 0.18, z, Y0W + h * 0.28), false);
+    const [x, z] = T(lx, lz); W(k, new THREE.PlaneGeometry(0.8 + h * 1.1, 0.6 + h * 0.9).rotateX(-Math.PI / 2), h > 0.8 ? 0xb4a58c : 0xc5b69b, DS, M(x, y0 + 0.1975, z, Y0W + h * 0.28), false);
   }
+
+  // One continuous contest floor; the oval markings are inlays, not a collision boundary.
+  k.detail('coliseum_ring_inlay', () => {
+    const q = COLISEUM_RING, [x, z] = T(q.lx, q.lz);
+    for (const [r0, r1, c] of [[0.953, 0.975, 0x8c654e], [0.99, 1.01, 0xb78c58]]) {
+      const g = new THREE.RingGeometry(r0, r1, 48).rotateX(-Math.PI / 2).scale(q.rx, 1, q.rz);
+      W(k, g, c, 0, M(x, q.y + 0.208, z, Y0W), false);
+    }
+    for (const [lx, lz, yaw] of [[q.lx, q.lz + 34, 0], [q.lx, q.lz - 34, 0], [q.lx - 12, q.lz, Math.PI / 2], [q.lx + 12, q.lz, Math.PI / 2]]) {
+      const [mx, mz] = T(lx, lz), g = new THREE.PlaneGeometry(1.55, 0.54).rotateX(-Math.PI / 2);
+      W(k, g, 0xa27b57, 0, M(mx, q.y + 0.209, mz, CO.t2wYaw(yaw)), false);
+    }
+  });
 
   // continuous cobbled ring walk
   for (let i = 0; i < N; i++) { const s = Wseg(baySeg(i, N, RING)); W(k, box(s.span * 1.06, 0.16, 4.6), COB, CB, M(s.xm, y0 + 0.07, s.zm, s.yaw), false); }
@@ -324,6 +391,8 @@ export function buildArt(o) {
       torchPost?.(k, F, t.xm, y0, t.zm); addCirc(t.xm, t.zm, 0.25);
     }
   }
+
+  k.detail('coliseum_crew_terraces', () => buildCrewTerraces(o, DS));
 
   // [v307] outer shell: exact arc-length remnants around gates (arched if long, solid ashlar if short)
   const totH = F0.tiers * tierH + 2.6;

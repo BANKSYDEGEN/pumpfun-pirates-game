@@ -28,7 +28,7 @@ function nameTag(text) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: true, transparent: true, fog: false })); s.scale.set(2.4, 0.6, 1); s.renderOrder = 8; return s;
 }
-export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCamera = null }) {
+export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCamera = null, crewSeats = null }) {
   const peers = new Map();
   // [dock-lag] BANKSY t3070u "lag when other players are loading in and out": a pirate going back aboard (or stepping off again) used to
   // dispose + rebuild their pirate, gear, name tag, shore crew and pet each time. Now they are PARKED (hidden, kept ~20 s) and reused when they
@@ -113,6 +113,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
         const W = { get x() { return p.x; }, get z() { return p.z; }, get yaw() { return p.yaw; }, get y() { return p.body?.y ?? 0; }, get jumps() { return p.fj | 0; }, get speed() { return p.speed || 0; } };
         p.crew = createFollowers({ scene, world, walker: { w: W }, low, count: CREW_N, gearOf: () => p.crewG, colorsOf: () => ({ skin: p.sk || 'classic' }) }); p.crew.enter(); }
       if (!p.cn) for (const c of p.crew?.list || []) delete c.p.object.userData.canoeSeat;
+      p.crew?.setSeats(!p.cn && p.fy==null ? crewSeats?.(id) || null : null);
       p.crew?.update(dt, camera);
       if (p.cn && p.canoe) for (const [i, c] of (p.crew?.list || []).entries()) {
         if (i >= CANOE_CREW_BENCHES.length) { c.p.object.visible = false; continue; }

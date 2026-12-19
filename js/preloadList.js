@@ -75,6 +75,8 @@ export const HARBOR_MODULES = [
   "js/island/casinoLook.js",
   "js/island/clothesLook.js",
   "js/island/coliseum.js",
+  "js/island/areas/jungleRun.js",
+  "js/onfoot/coliseumSpectators.js",
   "js/island/digSpots.js",
   "js/island/foot.js",
   "js/island/hillShops.js",

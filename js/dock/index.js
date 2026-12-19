@@ -1,3 +1,4 @@
+import { JUNGLE_CHEST_ID, JUNGLE_LOCK_NOTE, jungleRun } from '../island/areas/jungleRun.js';
 import { warmBuildingGPU } from './gpuWarmup.js';
 import { LIB_U } from '../island/libTex.js';
 import { berthLabel } from './berthLabels.js';
@@ -26,6 +27,7 @@ import { createFootNet } from '../onfoot/net.js';
 import { createBerthSigns, berthOccupantRawName } from './berthSigns.js'; // [berth-signs] captain name over each occupied berth
 import { locatePoint } from '../islandGeography.js'; // [map-streets] HUD callout
 import { showEmote } from '../emotes.js'; // [Raul emotes] the 2-tab test channel's bubbles
+import { coliseumSpectators } from '../onfoot/coliseumSpectators.js';
 import { createFollowers } from '../onfoot/followers.js'; // [v106] 3 crew follow you ashore (2 on Low)
 import { createPetFollower } from '../onfoot/pets.js';
 // Disabled Pilly must not even load / parse its renderer module. No peer path creates it.
@@ -145,7 +147,8 @@ export async function createDock(ctx) {
   import('../island/terrainEdit.js').then(m => m.initTerrainEdit({ scene, camera, canvas, footRoot: world.foot.root, walker, touch, toast: (t) => toast(t) })).then(te => { api.terrain = te; }).catch(e => console.warn('[terrain-edit]', e)); // [terrain-edit] everyone: saved deltas; owner: BUILD mode
   // [v102] your equipped pirate gear (js/pvp.js 'pfp-gear'): drawn by window.applyPirateGear (Timothy's gear meshes; a no-op until then)
   // [v105] setLocalGear (js/pirateGear.js) re-dresses the local pirate itself (loadPirate local: true)
-  const fnet = createFootNet({ scene, low: LOW, world, docking, getCamera: () => camera });
+  const stands=coliseumSpectators(layout);
+  const fnet = createFootNet({ scene, low: LOW, world, docking, getCamera: () => camera, crewSeats: stands.seatsFor });
   const signs = createBerthSigns({ scene, berths: layout.berths, low: LOW }), peerNames = new Map();
   const berthNameForSign = b => berthOccupantRawName(b, docking, ctx.pvp()?.name, peerNames); // [berth-signs] peer id -> last synced name
   // [v335] BANKSY t1785u: the 3D street signs are removed (the 8 junction posts are gone)
@@ -279,7 +282,7 @@ export async function createDock(ctx) {
   const crewFight = createCrewFight({ THREE, scene, sfx: ctx.sfx, ground: (x, z) => world.ground(x, z), rayTrees: world.rayTrees, inSafe: (x, z) => insideSafeZoneH(x, z),
     isSquadMate: (id) => isSquadMateDock(id),
     ships: { test: (...a) => ctx.pvp?.()?.gunShipTest?.(...a) || null, hit: (...a) => ctx.pvp?.()?.gunShipHit?.(...a) || 0, aim: () => ctx.pvp?.()?.gunAimCyls?.() || [] }, // [v347] t1821u shoot ships from the island
-    crewOf: (id) => (id === 'me' ? (onFoot && crewF?.active ? crewF.list.filter((c) => c.p.object.visible || c.fight) : []) : (fnet.peers.get(id)?.crew?.list || [])),
+    crewOf: (id) => (id === 'me' ? (onFoot && crewF?.active ? crewF.list.filter((c) => !c.spectating && (c.p.object.visible || c.fight)) : []) : (fnet.peers.get(id)?.crew?.list || []).filter(c=>!c.spectating)),
     captainOf: (id) => (id === 'me' ? (onFoot ? walker.w : null) : (fnet.peers.get(id) || null)) });
   function respawnOnShip() { // [v328] BANKSY t1740u/t1741u open-island KO → aboard your ship (Harbor berth OR offshore anchor)
     try { imap.close(); skinPick.close(); squadHall?.close?.(); houses?.closeStorage?.(); casinoUi?.close?.(); } catch {}
@@ -655,7 +658,7 @@ export async function createDock(ctx) {
   // [island-rework] what an area activity may do to you: a toast, or put you back at a spot (trap runs). Foot-frame coords.
   // [fish2] + your pirate for the fishing dock (js/island/areas/fishing2.js): where you stand / face in the foot frame, turn you, a body pose, its sounds
   const FOOT_YAW = (() => { const a = layout.footToHarbor(0, 0), b = layout.footToHarbor(1, 0); return Math.atan2(-(b[1] - a[1]), b[0] - a[0]); })();
-  const areaFish = { me: () => (onFoot ? { y: walker.w.y, yaw: walker.w.yaw - FOOT_YAW } : null), face(yaw) { if (onFoot && Number.isFinite(yaw)) walker.w.yaw = yaw + FOOT_YAW; },
+  const areaFish = { me: () => (onFoot ? { y: walker.w.y, grounded: !walker.w.air && !walker.w.swim && !walker.w.ride, yaw: walker.w.yaw - FOOT_YAW } : null), face(yaw) { if (onFoot && Number.isFinite(yaw)) walker.w.yaw = yaw + FOOT_YAW; },
     camYaw: () => walker.w.camYaw - FOOT_YAW, emote(e) { if (!onFoot) return; if (e < 0) { const m = pirate.object.userData.emote; if (m) m.live = false; } else pirate.emote?.(e); }, sfx: (k, a) => ctx.sfx?.fish?.(k, a),
     rumble: (w, s, ms) => padRumble(w, s, ms), key: () => (padActive() ? padGlyph('A') : touch ? 'TAP' : 'E') }; // [fish2] the reel bar says the button you use
   const areaApi = { ...areaFish, toast: (m, ms) => toast(m, ms), teleport(fx, fz, yaw) { const [x, z] = layout.footToHarbor(fx, fz), w = walker.w; w.x = x; w.z = z; if (yaw !== undefined) { w.yaw = yaw; w.camYaw = yaw; } w.y = world.ground(x, z); walker.snapCam?.(); },
@@ -677,6 +680,7 @@ export async function createDock(ctx) {
   }
   function interact(q) {
     const pv = ctx.pvp(), t = game.t;
+    if ((q.id === JUNGLE_CHEST_ID || q.src?.id === JUNGLE_CHEST_ID) && !jungleRun.canOpen(t)) { toast(JUNGLE_LOCK_NOTE,3200); return; }
     if (story?.interact(q)) return; // [story-missions] TALK to a contact / the chapter's dig
     if (q.kind === 'idol_shard') { idolShards?.pick(q); return; } // [story-missions] today's map shard -> pfp-find (the server decides)
     if (q.mm) { mm?.interact(q); return; } // [v349 money-makers]
@@ -764,7 +768,7 @@ export async function createDock(ctx) {
     if (specFrom && ctx.pvp()?.where === 'arena') specFrom = null; // [fort-spectate-return] joined a battle: no castle return
     buildingMarker.update(imap.pin, on && !!P()?.alive);
     idolShards?.tick(dt, game.t); story?.tick(dt); // [story-missions] contacts, beacon, objective HUD (hides itself off the harbor)
-    if (!on) { patrol?.clear(); return; }
+    if (!on) { patrol?.clear(); stands.clear(); return; }
     const s = P(), now = game.t; uTime.value = now;
     // [Emerly sail-around] canoe / offshore-anchor tick (owns camera while paddling)
     if (seaPend) stepSeaPend(dt);
@@ -809,7 +813,12 @@ export async function createDock(ctx) {
         const w = walker.w; for (const code in w.keys) w.keys[code] = false;
         w.joy.on = false; w.joy.x = w.joy.y = 0; w.jumpQ = false; w.speed = 0; w.drags.clear();
       } // phone pointer capture / held controller input cannot walk behind the wardrobe
-      if (!zip?.riding && !houses?.inHouse) ladders?.tick(dt); /* [dock-ladders] before the walker: swim into a ladder / JUMP next to it = climb */ walker.update(dt); houses?.tick?.(dt); /* [storage-houses] pin interior floor AFTER walker ground */ crewF?.update(dt, camera); petF?.update(dt, walker.w, { camera, pirateObj: pirate.object, petId: getLocalGear().parrot }); if (pillyF) { if (pillyS?.show) pillyF.update(dt, walker.w, { camera, hide: !!shipHull?.inHull || !!houses?.inHouse }); else if (pillyF.active) pillyF.exit(); }
+      if (!zip?.riding && !houses?.inHouse) ladders?.tick(dt); /* [dock-ladders] before the walker: swim into a ladder / JUMP next to it = climb */ walker.update(dt); houses?.tick?.(dt); /* [storage-houses] pin interior floor AFTER walker ground */ {
+        const mid=myId(), id=(typeof mid==='function'?mid():mid)||'me', W=walker.w;
+        const insideCandidate=harborOn() && W.active && !W.swim && !zip?.riding && !ladders?.climbing;
+        stands.update(id,insideCandidate&&crewF?.active ? W : null,fnet.peers);
+        crewF?.setSeats(stands.seatsFor(id));
+      } crewF?.update(dt, camera); petF?.update(dt, walker.w, { camera, pirateObj: pirate.object, petId: getLocalGear().parrot }); if (pillyF) { if (pillyS?.show) pillyF.update(dt, walker.w, { camera, hide: !!shipHull?.inHull || !!houses?.inHouse }); else if (pillyF.active) pillyF.exit(); }
       world.foot.areas?.onPlayer(layout.harborToFoot(walker.w.x, walker.w.z), game.t, areaApi); // [island-rework] traps / leaving the dock
       const W = walker.w, b = docking.berth;
       let best = null, bd = 1e9;
@@ -877,6 +886,7 @@ export async function createDock(ctx) {
       else if (padActive() && !shipHull?.inHull && (!canoe || canoe.mode === 'sea')) setActs({ label: 'ANCHOR & HULL', key: 'E', pad: 'A', primary: true, fn: () => anchorAnd('hull') }, seaCanoeAct(s)); // [shore-pad] underway on a pad
       else setActs(null, null);
     } else setActs(null, null);
+    if (!onFoot) stands.update('me',null,fnet.peers);
     battle?.tick(dt, onFoot, pirate); // [Timothy] battle areas: weapons, swings / shots, KOs, HUD
     patrol?.tick(dt, onFoot && harborOn());
     mm?.tick(dt, onFoot && !shipHull?.inHull); // [v349 money-makers]
@@ -940,7 +950,7 @@ export async function createDock(ctx) {
     // [Raul emotes] quick-chat on land (js/emotes.js sendEmote / js/pvp.js onEmote): body motion (js/onfoot/emotePose.js) on your pirate, your shore
     // crew answer it (CREW_EMOTE, staggered); returns the pirate to hang the bubble over (null = aboard: the bubble stays on the ship)
     footEmote(e) { if (!on || !onFoot || !pirate.object.visible || restPosed()) return null; pirate.emote(e); // [bed-desk] no jig in bed
-      const ce = CREW_EMOTE[e]; if (ce != null) (crewF?.list || []).forEach((c, i) => { if (c.p.object.visible) c.p.emote(ce, 0.12 + i * 0.1); });
+      const ce = CREW_EMOTE[e]; if (ce != null) (crewF?.list || []).forEach((c, i) => { if (c.p.object.visible && !c.spectating) c.p.emote(ce, 0.12 + i * 0.1); });
       bcLink?.emo?.(e); return pirate.object; },
     peerEmote(id, e) { const p = on ? fnet.peers.get(id) : null; if (!p) return null; p.pirate.emote(e); return p.pirate.object; },   // a harbor pirate walking in YOUR copy
     canFire(s) { if (!on) return true; const ok = zone.canFire(s, game.t);

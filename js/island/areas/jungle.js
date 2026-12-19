@@ -6,6 +6,7 @@
 //   Everything cosmetic / local; chest gold waits on BANKSY (flags.js). Meshes lazy-built + culled by js/island/areas/index.js.
 import * as THREE from 'three';
 import { Kit, M, box, cyl, ball, hash, jitter, W, C, npc, openChest, store, today, instanced, sm } from './common.js';
+import { JUNGLE_RUN, JUNGLE_CHEST_ID, JUNGLE_LOCK_NOTE, jungleRun } from './jungleRun.js';
 import { PENDING } from './flags.js';
 import { JUNGLE_TRAILHEAD as TH } from '../digSpots.js';
 const TEMPLE = { x0: 25, x1: 65, z0: -472, z1: -436, y: 30 };              // pad (cut into the hill on the north side, ramped on the south)
@@ -72,6 +73,10 @@ export default {
     W(k, box(1.8, 7, 1.8), C.STONE, M(cx - 3.6, y + 3.5, TEMPLE.z1 - 1)); W(k, box(1.8, 3.6, 1.8), 0xa9a294, M(cx + 3.6, y + 1.8, TEMPLE.z1 - 1));
     W(k, box(9, 1.4, 1.6), C.STONE_D, M(cx - 0.5, y + 7.6, TEMPLE.z1 - 1, 0, 0, -0.08)); W(k, box(4, 1.2, 1.5), C.STONE_D, M(cx + 6.5, H(cx + 6.5, TEMPLE.z1 + 1.5) + 0.5, TEMPLE.z1 + 1.5, 0.5, 0, 0.2));
     vine(cx - 3.6, y + 7, TEMPLE.z1 - 0.1, 5); vine(cx + 1.5, y + 7.2, TEMPLE.z1 - 0.1, 3.5);
+    // Flush brass threshold bands show the corridor’s safe in-between checkpoints.
+    for (const [i,z] of JUNGLE_RUN.gates.entries()) {
+      W(k, box(2*RUN.hw-.16,.026,.22), i%2 ? 0xaa7937 : 0xc9964b, M(RUN.x,y+.025,z), false);
+    }
     // trap corridor: low walls with dart holes, warning skulls, the log beam frame, the tiles
     for (const s of [-1, 1]) { const x = RUN.x + s * (RUN.hw + 0.6); W(k, box(1.2, 3.2, Math.abs(RUN.z1 - RUN.z0)), St(s + 2), M(x, y + 1.6, (RUN.z0 + RUN.z1) / 2));
       for (let i = 0; i < 4; i++) W(k, box(0.06, 0.18, 0.18), 0x1a1a1a, M(x - s * 0.62, y + 0.8 + i * 0.45, DARTS.z), false);
@@ -155,15 +160,20 @@ export default {
     if (q.id.startsWith('jungle_page_')) { const i = +q.id.slice(12); if ((s.pages || []).includes(i)) return null; const o = store.upd(o => { (o.pages = o.pages || []).push(i); }); b?.refresh();
       const T = ['"Day 3. The trail splits at the old hermit\'s camp. We go north-east."', '"Day 5. The floor bites! Only half the tiles hold. Watch which ones crack."', '"Day 6. We left the gallows hill behind. The temple is close."', '"Day 9. From the high ledge I can see the altar. The treasure is real…"'];
       return `JOURNAL PAGE ${o.pages.length}/${PAGES.length}<br><small>${T[i]}</small>`; }
-    if (q.id === 'jungle_ruin_chest' || HIDDEN.some(c => c.id === q.id)) { if ((s.chests || {})[q.id] === today()) return 'THE CHEST IS EMPTY<br><small>it refills tomorrow</small>';
+    if (q.id === JUNGLE_CHEST_ID || HIDDEN.some(c => c.id === q.id)) { if ((s.chests || {})[q.id] === today()) return 'THE CHEST IS EMPTY<br><small>it refills tomorrow</small>';
+      if (q.id === JUNGLE_CHEST_ID && !jungleRun.canOpen(t)) return JUNGLE_LOCK_NOTE;
       b?.chests[q.id]?.open(t); store.upd(o => { (o.chests = o.chests || {})[q.id] = today(); o.found = (o.found || 0) + 1; });
       window.dispatchEvent?.(new CustomEvent('pfp-ruin', { detail: { spot: q.id } }));   // [ruins] the server rolls a valuable (loot card shows it)
       return `${q.id === 'jungle_ruin_chest' ? 'THE RUIN CHEST!' : 'HIDDEN CHEST!'}<br><small>treasure for the Treasure Trader · it refills tomorrow</small>`; }
     if (q.id === 'skull_idol_altar') { window.dispatchEvent?.(new CustomEvent('pfp-idol')); return null; }   // [ruins] 21 Idol Shards -> Golden Idol (server)
     return null; },
-  onPlayer(p, t, api, b) { const [x, z] = p; if (Math.abs(x - RUN.x) > RUN.hw + 0.4 || z > RUN.z0 || z < RUN.z1 || t - trap.last < 1.2) return;
-    const back = (why) => { trap.last = t; api.teleport(trap.start[0], trap.start[1], Math.PI); api.toast(why + '<br><small>back to the start of the trap run</small>', 1800); };
+  onPlayer(p, t, api, b) {
+    const [x,z] = p, me = api.me?.();
+    jungleRun.tick(me ? {x,z,y:me.y,grounded:me.grounded} : null, t);
+    // Roof explorers do not trigger floor/log/dart physics below them.
+    if (!me || me.y < TEMPLE.y-.6 || me.y > TEMPLE.y+2 || Math.abs(x - RUN.x) > RUN.hw + 0.4 || z > RUN.z0 || z < RUN.z1 || t - trap.last < 1.2) return;
+    const back = (why) => { jungleRun.reset(); trap.last = t; api.teleport(trap.start[0], trap.start[1], Math.PI); api.toast(why + '<br><small>back to the start of the trap run</small>', 1800); };
     const ph = (t % 3.2) / 3.2; if (ph < 0.3 && Math.abs(z - DARTS.z) < 1.1) return back('THWACK! DARTS!');
     const lx = RUN.x + Math.sin(Math.sin(t * 1.6) * 1.05) * 4.0; if (Math.abs(z - LOG.z) < 0.9 && Math.abs(x - lx) < 0.9 && Math.abs(Math.sin(t * 1.6) * 1.05) < 0.6) return back('BONK! THE LOG GOT YOU');
-    TILES.forEach((tz, i) => { if (Math.abs(z - tz) < 1.3 && Math.sign(x - RUN.x) === trap.fake[i]) { const q = b?.tiles.find(q => q.z === tz && q.s === trap.fake[i]); if (q && q.t < 0) q.t = t; back('THE FLOOR GAVE WAY!'); } }); },
+    TILES.forEach((tz, i) => { if (me.grounded && Math.abs(z - tz) < 1.3 && Math.sign(x - RUN.x) === trap.fake[i]) { const q = b?.tiles.find(q => q.z === tz && q.s === trap.fake[i]); if (q && q.t < 0) q.t = t; back('THE FLOOR GAVE WAY!'); } }); },
 };

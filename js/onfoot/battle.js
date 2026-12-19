@@ -28,6 +28,7 @@ import * as THREE from 'three';
 import { SHIP_RANGE } from '../shoreCombat.js'; // [v347] t1821u musket balls reach ships over the water
 import * as CO from '../island/coast.js';
 import * as BA from '../island/battleAreas.js';
+import { MAIN_GATE } from '../island/coliseum.js';
 import { addShopKeepers } from '../island/shopKeepers.js'; // [shop-npcs] V7 shopkeepers behind the weapon counters
 import { swordGeo, musketGeo, swordGlow, SWORD_IDS, SWORD_DEFAULT, MUSKET_IDS, MUSKET_DEFAULT, musketMuzzle, loadWeaponModels, weaponEmpty, applyLegendaryOrnament } from './swords.js';
 import { toon } from '../toon.js';
@@ -111,7 +112,9 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   const H = (lx, lz) => layout.footToHarbor(...CO.t2w(lx, lz));            // town-local -> harbor (scene) x, z
   const toTown = (x, z) => CO.w2t(...layout.harborToFoot(x, z));
   const yawW = (ly) => CO.t2wYaw(ly);
-  const zoneAt = (x, z) => { const [lx, lz] = toTown(x, z); return BA.inPit(lx, lz, 0.3) ? Z_PIT : BA.inRange(lx, lz, 0.3) ? Z_RANGE : (globalThis.PFP_STORY_PIT?.(x, z) ? Z_PIT : 0); };   // [story-missions] + the M3 story pit while its fight runs (js/dock/storyMissions.js; sword pad rules: no PvP damage in the Safe Zone)
+  const duelLabel = (x, z) => BA.COLISEUM_ON && BA.inDuel(...toTown(x, z)) ? '⚔ COLISEUM' : '⚔ SWORD PIT';
+  const rangeLabel = '🎯 MUSKET ' + (BA.COLISEUM_ON ? 'PRACTICE RANGE' : 'RANGE');
+  const zoneAt = (x, z) => { const [lx, lz] = toTown(x, z); return BA.inDuel(lx, lz, 0.3) ? Z_PIT : BA.inRange(lx, lz, 0.3) ? Z_RANGE : (globalThis.PFP_STORY_PIT?.(x, z) ? Z_PIT : 0); };   // [story-missions] + the M3 story pit while its fight runs (js/dock/storyMissions.js; sword pad rules: no PvP damage in the Safe Zone)
   const mat = toon(0xffffff, null, { vertexColors: true, key: 'battle-props' });
   loadWeaponModels(low); // [Raul] v5 sword + musket GLBs (hi / lo) swap into the placeholder geometries when they land
   const outM = new THREE.MeshBasicMaterial({ color: 0x161616, side: THREE.BackSide });
@@ -209,16 +212,16 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   window.openMusketUpgrades = () => window.openWeaponStore('muskupg');
 
   // ---------- signs (one canvas, one material) ----------
-  const SIGNS = [['MUSKET RANGE', '#ffcd77', '#5a3219'], ['SWORD PIT', '#ffcd77', '#5a3219']];
+  const SIGNS = [[BA.COLISEUM_ON ? 'MUSKET PRACTICE RANGE' : 'MUSKET RANGE', '#ffcd77', '#5a3219'], ['SWORD PIT', '#ffcd77', '#5a3219']];
   { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const g = cv.getContext('2d');
     SIGNS.forEach(([t, fg, bg], i) => { const y = i * 128; g.fillStyle = bg; g.fillRect(0, y, 512, 128); g.strokeStyle = '#161616'; g.lineWidth = 10; g.strokeRect(5, y + 5, 502, 118);
-      g.fillStyle = fg; g.font = '86px "Just Another Hand", cursive'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 256, y + 70); });
+      g.fillStyle = fg; g.font = '86px "Just Another Hand", cursive'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 256, y + 70, 465); });
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     const sm = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, side: THREE.DoubleSide });
     const plane = (i, w, h) => { const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - (i + 1 - uv.getY(k)) / 2); return new THREE.Mesh(geo, sm); };
     const put = (m, lx, lz, y, ly) => { const [x, z] = H(lx, lz); m.position.set(x, y, z); m.rotation.y = yawW(ly); root.add(m); };
     const R = BA.RANGE; put(plane(0, 4.6, 1.15), R.gate[0], R.lz1 + 0.22, R.y + 3.45, 0);
-    const [gx, gz] = BA.pitAt(BA.PIT.gateA, BA.PIT.r + 0.42); put(plane(1, 3.4, 0.85), gx, gz, BA.PIT.y + 3.35, BA.PIT.gateA); }
+    if (!BA.COLISEUM_ON) { const [gx, gz] = BA.pitAt(BA.PIT.gateA, BA.PIT.r + 0.42); put(plane(1, 3.4, 0.85), gx, gz, BA.PIT.y + 3.35, BA.PIT.gateA); } }
 
   // ---------- range targets (flip back when hit) + pit dummies (wobble) ----------
   const ringGeo = (() => { const parts = [[0.72, 0xfff1d2], [0.56, 0xd8322f], [0.4, 0xfff1d2], [0.24, 0xd8322f], [0.1, 0x161616]];
@@ -227,13 +230,13 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     gs.push(hang); return mergeAll(gs); })();
   function mergeAll(gs) { const pos = [], col = [], nor = []; for (const g of gs) { g.computeVertexNormals(); pos.push(...g.attributes.position.array); col.push(...g.attributes.color.array); nor.push(...g.attributes.normal.array); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g; }
-  const targets = BA.RANGE.lanes.map((lx, i) => { const [x, z] = H(lx, BA.RANGE.targetLz - 0.2), piv = new THREE.Group(); piv.position.set(x, BA.RANGE.y + 2.4, z); piv.rotation.y = yawW(0); root.add(piv);
+  const targets = BA.RANGE.lanes.map((lx, i) => { const [x, z] = H(lx, BA.RANGE.targetLz - 0.2), piv = new THREE.Group(); piv.position.set(x, BA.RANGE.y + 2.4, z); piv.rotation.y = yawW(0); piv.userData.noFreeze = true; root.add(piv);
     const b = withOutline(ringGeo); b.position.set(0, -1.05, 0.08); piv.add(b); return { i, x, z, piv, flip: 0, t: 0, cx: x, cy: BA.RANGE.y + 1.35, cz: z }; });
-  const dummyGeo = (() => { const S = 0xe6c35a, R = 0x8a5a2b, col = (g, c) => { g = g.toNonIndexed(); g.deleteAttribute('uv'); const cc = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let k = 0; k < n; k++) cc.toArray(a, k * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+  const dummyGeo = BA.DUMMIES.length ? (() => { const S = 0xe6c35a, R = 0x8a5a2b, col = (g, c) => { g = g.toNonIndexed(); g.deleteAttribute('uv'); const cc = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let k = 0; k < n; k++) cc.toArray(a, k * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
     const tr = (g, x, y, z, sx = 1, sy = 1, sz = 1) => { g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
     return mergeAll([col(tr(new THREE.CylinderGeometry(0.34, 0.4, 0.9, 10), 0, 0.55, 0), S), col(tr(new THREE.SphereGeometry(0.3, 10, 8), 0, 1.25, 0), S), col(tr(new THREE.BoxGeometry(1.3, 0.18, 0.18), 0, 0.82, 0), S),
-      col(tr(new THREE.CylinderGeometry(0.36, 0.36, 0.08, 10), 0, 0.3, 0), R), col(tr(new THREE.CylinderGeometry(0.36, 0.36, 0.08, 10), 0, 0.78, 0), R), col(tr(new THREE.BoxGeometry(0.34, 0.08, 0.04), 0, 1.28, 0.28), 0xd8322f)]); })();
-  const dummies = BA.DUMMIES.map(d => { const [x, z] = H(d.lx, d.lz), g = new THREE.Group(); g.position.set(x, BA.PIT.y + 0.9, z); g.rotation.y = yawW(d.ly); root.add(g); const m = withOutline(dummyGeo); g.add(m); return { x, z, g, m, w: 0, wv: 0 }; });
+      col(tr(new THREE.CylinderGeometry(0.36, 0.36, 0.08, 10), 0, 0.3, 0), R), col(tr(new THREE.CylinderGeometry(0.36, 0.36, 0.08, 10), 0, 0.78, 0), R), col(tr(new THREE.BoxGeometry(0.34, 0.08, 0.04), 0, 1.28, 0.28), 0xd8322f)]); })() : null;
+  const dummies = BA.DUMMIES.map(d => { const [x, z] = H(d.lx, d.lz), g = new THREE.Group(); g.position.set(x, BA.PIT.y + 0.9, z); g.rotation.y = yawW(d.ly); g.userData.noFreeze = true; root.add(g); const m = withOutline(dummyGeo); g.add(m); return { x, z, g, m, w: 0, wv: 0 }; });
   // cover (blocks musket balls) in harbor coords
   const cover = BA.COVER.map(([lx, lz, k]) => { const [x, z] = H(lx, lz); return { x, z, r: k === 'hay' ? 1.25 : 0.85 }; });
   // [Timothy tps] the third-person musket camera / crosshair / sights (js/onfoot/tps.js): what the crosshair ray can land on
@@ -445,7 +448,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function setStance(s, auto = false) {
     if (!STANCES_ON) return false; s = s | 0; if (s < 0 || s > 2 || me.down > 0) return false;
     if (s && (inHouse?.() || posed?.())) return false; // [bed-desk] no drawing a weapon in bed / at the desk
-    if (me.arena === Z_PIT && s === 2) { if (!auto) say('⚔ SWORD PIT<small>swords only in the pit</small>', 1200); s = 1; }
+    if (me.arena === Z_PIT && s === 2) { if (!auto) say(duelLabel(walker.w.x, walker.w.z) + '<small>swords only here</small>', 1200); s = 1; }
     // [t1729u] Safe Zone: weapons stay holstered (arena pads exempt)
     if (s !== 0 && isleSafe._isleSafe && !me.arena) {
       if (me.stance !== 0) { me.stance = 0; stanceSig = ''; hudSig = ''; }
@@ -489,7 +492,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   let hudSig = '';
   function drawHud() { const z = me.zone, showH = STANCES_ON ? !!(me.arena || me.down > 0) : !!z; /* [t1724u] one HP bar: the captain card #player-hp; #bt-hud = a tiny arena / KO pill only */ document.documentElement.classList.toggle('bt-on', !!z); if (!showH) { if (hudSig || hud.style.display !== 'none') { hud.style.display = 'none'; hudSig = ''; } return; }
     const reload = z === Z_RANGE && me.cool > 0, teams = me.team || [...peerR.values()].some(r => r.ba[0] === z && r.team), pd = padActive(), sig = [z, me.arena, me.down > 0, me.kos, me.downs, reload ? Math.ceil(me.cool * 2) : 0, me.team, teams, pd && padGlyph('RT'), ...me.score].join('|'); if (sig === hudSig) return; hudSig = sig;
-    hud.style.display = 'block'; hud.querySelector('b').textContent = !STANCES_ON ? (z === Z_PIT ? '⚔ SWORD PIT' : '🎯 MUSKET RANGE') : me.arena === Z_PIT ? '⚔ SWORD PIT' : me.arena === Z_RANGE ? '🎯 MUSKET RANGE' : STANCE_LABEL[z] + (z ? ' DRAWN' : '') + (isleSafe._isleSafe ? ' · 🛡️ SAFE' : ' · ⚔ OPEN PvP');
+    hud.style.display = 'block'; hud.querySelector('b').textContent = !STANCES_ON ? (z === Z_PIT ? duelLabel(walker.w.x, walker.w.z) : rangeLabel) : me.arena === Z_PIT ? duelLabel(walker.w.x, walker.w.z) : me.arena === Z_RANGE ? rangeLabel : STANCE_LABEL[z] + (z ? ' DRAWN' : '') + (isleSafe._isleSafe ? ' · 🛡️ SAFE' : ' · ⚔ OPEN PvP');
     tmBtn.textContent = (me.team ? 'TEAM ' : '') + TEAM[me.team] + (pd ? ' · ' + padGlyph('LB') : touch ? '' : ' · G'); tmBtn.className = 'tm t' + me.team;
     hud.querySelector('.sc').innerHTML = teams ? `<i>RED ${me.score[1]}</i> · <u>BLUE ${me.score[2]}</u>` : '';
     hud.querySelector('small').textContent = me.down > 0 ? 'KNOCKED OUT · back up in a moment' : ''; // [t1724u] no KOs / DOWNS / hint clutter
@@ -535,6 +538,9 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     let best = S.range, hit = null;
     // [Timothy tps] with the crosshair the ball also has a height: muzzle -> aim point (null = the old flat line, peers' replays, &tps=0)
     const aimD = aim ? Math.max(0.1, Math.hypot(aim[0] - x, aim[2] - z)) : 0, slope = aim ? (aim[1] - mz.y) / aimD : null, vOk = (a, y0, y1) => slope === null || (mz.y + slope * a >= y0 && mz.y + slope * a <= y1);
+    const [lx, lz] = toTown(x, z), [tx,tz] = toTown(x + f.x * best, z + f.z * best);
+    const backstop = BA.rangeBackstopDistance(lx, lz, tx, tz, best);
+    if (backstop !== null && vOk(backstop, BA.RANGE.y - 0.6, BA.RANGE.y + 2.7)) { best = backstop; hit = { kind: 'cover' }; }
     // Tree cover must truncate before pirates, practice targets and PvE.
     // Query along the same horizontal path as the rest of the hit resolver;
     // a shot from a high perch or zipline can pass above the lower trunk.
@@ -555,14 +561,12 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
         if (!clear && !hit) { best = fartherTrunk; hit = { kind: 'cover' }; }
         const yAt = (a) => (slope === null ? mz.y - 0.05 : mz.y + slope * a);
         for (let a = 1.5; a < h.a - 1; a += 2) if (yAt(a) < world.ground(x + f.x * a, z + f.z * a) - 0.15) { clear = false; break; } // the hill / quay in the way
-        if (clear) { const [, lz] = toTown(x + f.x * h.a, z + f.z * h.a), [, bz] = toTown(x, z); if (zoneAt(x, z) === Z_RANGE && lz < BA.RANGE.lz0 + 1.8 && bz >= BA.RANGE.lz0 + 1.8) clear = false; } // from the range: its back wall
         if (clear) { best = h.a; hit = { kind: h.kind, ship: h }; } } }
     // Patrol is separate from the mission/horde hook and observes the actual
     // impact limit above (cover, peers, ship), not distant target-range walls.
     const localPatrol = mine && me.pvpOk ? patrol?.() : null;
     localPatrol?.hearShot(x,z);
     const patrolHit = localPatrol?.trace(x,z,f,Math.min(best,S.range),vOk);
-    if (!hit?.ship) { const [lx, lz] = toTown(x + f.x * best, z + f.z * best); if (lz < BA.RANGE.lz0 + 1.8) { const [bx, bz] = toTown(x, z); const t = (bz - (BA.RANGE.lz0 + 1.8)) / Math.max(1e-3, bz - lz); best *= Math.min(1, t); if (!hit) hit = { kind: 'cover' }; } void lx; }
     let worldPveHit = null;
     if (mine && !hit?.ship) {
       try { worldPveHit = globalThis.PFP_PVE?.shot?.(x, z, f, Math.min(best,patrolHit?.a ?? Infinity), S.dmg); } catch {}
@@ -586,6 +590,12 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
 
   // ---------- getting hit (peers' bh) / KO / respawn ----------
   function spawnPoint(zone) { const tm = me.team; // [Emerly] 2v2: RED and BLUE get up on opposite sides (FFA: by the gate)
+    if (zone === Z_PIT && BA.COLISEUM_ON && me.downAt && BA.inDuel(...toTown(...me.downAt))) {
+      const [cx, cz] = BA.ARENA_CENTER;
+      const lx = cx - (tm ? 0 : 12), lz = cz + (tm === 1 ? -26 : tm === 2 ? 26 : 18) + (Math.random() - 0.5) * 2;
+      const [x,z] = H(lx,lz), [tx,tz] = H(cx,cz);
+      return [x,z,Math.atan2(tx-x,tz-z)];
+    }
     if (zone === Z_PIT) { const a = BA.PIT.gateA + (tm ? (tm === 1 ? 1 : -1) * Math.PI / 2 : 0) + (Math.random() - 0.5) * 0.6, [lx, lz] = BA.pitAt(a, BA.PIT.r - 2.2); return [...H(lx, lz), a + Math.PI]; }
     const R = BA.RANGE; if (tm === 2) return [...H(R.lx1 - 5 + (Math.random() - 0.5) * 3, R.lz0 + 5), 0];
     return [...H((tm === 1 ? R.divider + 4 : R.gate[0]) + (Math.random() - 0.5) * 4, R.lz1 - 2.5), Math.PI]; }
@@ -724,7 +734,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (STANCES_ON) { // [backpack-pvp] t1710u stances: arena = where you stand (pit / range), me.zone = what you hold
       me.onFoot = true; if (me.stance && (inHouse?.() || posed?.())) setStance(0, true); // [bed-desk] holster when you lie down / sit
       const ar = me.down > 0 ? me.arena : zoneAt(W.x, W.z);
-      if (ar !== me.arena) { me.arena = ar; if (ar) { readSword(); me.lastZone = ar; setStance(ar === Z_PIT ? 1 : 2, true); say(ar === Z_PIT ? '⚔ SWORD PIT<small>' + (touch ? 'tap SWING' : 'R or click to swing') + ' · no rewards, just glory</small>' : '🎯 MUSKET RANGE<small>' + (touch ? 'aim with the camera, tap FIRE' : 'aim with the camera · R or click to fire') + '</small>', 2200); } }
+      if (ar !== me.arena) { me.arena = ar; if (ar) { readSword(); me.lastZone = ar; setStance(ar === Z_PIT ? 1 : 2, true); say(ar === Z_PIT ? duelLabel(W.x, W.z) + '<small>' + (touch ? 'tap SWING' : 'R or click to swing') + ' · no rewards, just glory</small>' : rangeLabel + '<small>' + (touch ? 'aim with the camera, tap FIRE' : 'aim with the camera · R or click to fire') + '</small>', 2200); } }
       // [t1729u] auto-holster to Unarmed inside Island Safe Zone (arena pads exempt)
       if (isleSafe._isleSafe && !me.arena && me.stance !== 0) setStance(0, true);
       const held = me.down > 0 ? me.zone : me.stance;
@@ -733,7 +743,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       drawStance(walker.active && !inHouse?.());
     } else {
     const z = me.down > 0 ? me.zone : zoneAt(W.x, W.z);
-    if (z !== me.zone) { if (z) { readSword(); me.lastZone = z; if (!me.zone) say(z === Z_PIT ? '⚔ SWORD PIT<small>' + (touch ? 'tap SWING' : 'R or click to swing') + ' · no rewards, just glory</small>' : '🎯 MUSKET RANGE<small>' + (tps ? (touch ? 'drag the right side to aim · hold AIM for sights · tap FIRE' : 'click where you want to shoot · hold RIGHT to zoom') : touch ? 'aim with the camera, tap FIRE' : 'aim with the camera · R or click to fire') + '</small>', 2200); } else leave(); me.zone = z; me.cool = 0; mineR.st.act = null; }
+    if (z !== me.zone) { if (z) { readSword(); me.lastZone = z; if (!me.zone) say(z === Z_PIT ? duelLabel(W.x, W.z) + '<small>' + (touch ? 'tap SWING' : 'R or click to swing') + ' · no rewards, just glory</small>' : rangeLabel + '<small>' + (tps ? (touch ? 'drag the right side to aim · hold AIM for sights · tap FIRE' : 'click where you want to shoot · hold RIGHT to zoom') : touch ? 'aim with the camera, tap FIRE' : 'aim with the camera · R or click to fire') + '</small>', 2200); } else leave(); me.zone = z; me.cool = 0; mineR.st.act = null; }
     }
     // my rig
     const st = mineR.st; st.zone = me.zone; st.w += ((me.zone ? 1 : 0) - st.w) * Math.min(1, dt * 8); st.recoil = Math.max(0, st.recoil - dt * 5);
@@ -780,6 +790,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   // [Emerly] crew followers stay OUT of the arenas: a point inside the pit / range (+1.6 m) -> the spot where follower i waits
   // (just outside the gate, harbor coords); null = free to walk there. js/onfoot/followers.js keepOut.
   function keepOut(x, z, i = 0) { const [lx, lz] = toTown(x, z);
+    if (BA.COLISEUM_ON && BA.inDuel(lx, lz, -1.6)) return H(MAIN_GATE.lx + 3.2, MAIN_GATE.lz + (i - 1) * 1.4);
     if (BA.inPit(lx, lz, -1.6)) { const [a, b] = BA.pitAt(BA.PIT.gateA + (i - 1) * 0.17, BA.PIT.r + 3.4); return H(a, b); }
     if (BA.inRange(lx, lz, -1.6)) { const R = BA.RANGE; return H(R.gate[0] + (i - 1) * 1.8, R.lz1 + 3.4); }
     return null; }

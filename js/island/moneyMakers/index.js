@@ -109,7 +109,7 @@ export function createMoneyMakers(ctx) {
   const peerCr = new Map(); // peer id -> mesh on their back
 
   // ======================= enemies (PvE) =======================
-  const pve = createEnemies({ root, ground: G, blocked: (x, z) => world.blocked(x, z), me: () => ({ x: W().x, z: W().z, alive: walkerOn() && !(battle?.me?.down > 0) && !houses?.inHouse }),
+  const pve = createEnemies({ root, ground: G, insideSafe: ctx.insideSafe, blocked: (x, z) => world.blocked(x, z), me: () => ({ x: W().x, z: W().z, alive: walkerOn() && !(battle?.me?.down > 0) && !houses?.inHouse }),
     hurt: (n, kind) => hurt(n, kind) });
   globalThis.PFP_PVE = { sword: (Wk, f, S) => pve.sword(Wk, f, S), shot: (x, z, f, best, dmg) => pve.shot(x, z, f, best, dmg), list: pve.list };
   const walkerOn = () => !!(ctx.onFoot?.() && W().active);
@@ -135,7 +135,7 @@ export function createMoneyMakers(ctx) {
     for (const c of camps) { const d = Math.hypot(w.x - c.s.x, w.z - c.s.z), al = pve.alive(c.tag).length;
       if (d > 140) { if (al) pve.clear(c.tag); continue; }
       c.t -= dt; if (al < c.n && c.t <= 0 && d > 14) { c.t = al === 0 ? 0 : 7; const a = Math.random() * 6.28, r = Math.random() * c.s.r; const x = c.s.x + Math.cos(a) * r, z = c.s.z + Math.sin(a) * r;
-        if (!world.blocked(x, z) && world.water(x, z) == null) pve.spawn(c.kind, x, z, { home: [c.s.x, c.s.z], leash: c.s.r + 8, tag: c.tag }); } } }
+        if (!world.blocked(x, z) && world.water(x, z) == null && (c.kind !== 'stalker' || !ctx.insideSafe?.(x, z))) pve.spawn(c.kind, x, z, { home: [c.s.x, c.s.z], leash: c.s.r + 8, tag: c.tag }); } } }
 
   // ======================= 1. WANTED board: contracts + bounties =======================
   let board = { wanted: [], duels: [], claims: [] }, boardAt = 0, tab = 'contracts', lastClaimSeen = '';

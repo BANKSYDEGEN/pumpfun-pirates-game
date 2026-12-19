@@ -27,9 +27,8 @@ const LIST_LEGACY = () => [
   ...['shop_pets'].map(id => { const s = STOREFRONTS.find(q => q.id === id); return s ? [id, id, s.name, 'town', s.lx, ROW_LZ] : null; }),
   ['castle', 'castle', 'CROWN CITADEL', 'town', FORT.lx, FORT.lz, true],
   ['battery', 'fort', 'CANNON HEADLAND', 'town', BATTERY.lx, BATTERY.lz, true],
-  ['sword_pit', 'battle', 'SWORD PIT', 'town', PIT.lx, PIT.lz, true],
-  ['musket_range', 'battle', 'MUSKET RANGE', 'town', (RANGE.lx0 + RANGE.lx1) / 2, (RANGE.lz0 + RANGE.lz1) / 2, true],
-  ...(COLISEUM_ON ? [['coliseum', 'fort', 'BLOODSTONE COLOSSEUM', 'town', (FOOT.lx0 + FOOT.lx1) / 2, (FOOT.lz0 + FOOT.lz1) / 2, true]] : []),
+  ...(COLISEUM_ON ? [['coliseum', 'fort', 'BLOODSTONE COLOSSEUM', 'town', (FOOT.lx0 + FOOT.lx1) / 2, (FOOT.lz0 + FOOT.lz1) / 2, true]] : [['sword_pit', 'battle', 'SWORD PIT', 'town', PIT.lx, PIT.lz, true]]),
+  ['musket_range', 'battle', COLISEUM_ON ? 'MUSKET PRACTICE RANGE' : 'MUSKET RANGE', 'town', (RANGE.lx0 + RANGE.lx1) / 2, (RANGE.lz0 + RANGE.lz1) / 2, true],
   ['ruin_steps', 'ruins', 'ANCIENT STEPS', 'foot', 106, -332, true],
   ['jungle_idols', 'idol', 'IDOL GROVE', 'foot', 69, -357, true],
   ['mossbeard', 'camp', "MOSSBEARD'S OUTPOST", 'foot', TH.x - 4.5, TH.z + 9.5, true],
@@ -41,15 +40,15 @@ const LIST = () => [
   [OUTFIT_STORE.id, OUTFIT_STORE.id, OUTFIT_STORE.name, 'town', OUTFIT_STORE.lx, OUTFIT_STORE.lz],
   ['castle', 'castle', 'CROWN CITADEL', 'town', FORT.lx, FORT.lz, true],
   ['battery', 'fort', 'CANNON HEADLAND', 'town', BATTERY.lx, BATTERY.lz, true],
-  ['sword_pit', 'battle', 'SWORD PIT', 'town', PIT.lx, PIT.lz, true],
-  ['musket_range', 'battle', 'MUSKET RANGE', 'town', (RANGE.lx0 + RANGE.lx1) / 2, (RANGE.lz0 + RANGE.lz1) / 2, true],
+  ...(COLISEUM_ON ? [['coliseum', 'fort', 'BLOODSTONE COLOSSEUM', 'town', (FOOT.lx0 + FOOT.lx1) / 2, (FOOT.lz0 + FOOT.lz1) / 2, true]] : [['sword_pit', 'battle', 'SWORD PIT', 'town', PIT.lx, PIT.lz, true]]),
+  ['musket_range', 'battle', COLISEUM_ON ? 'MUSKET PRACTICE RANGE' : 'MUSKET RANGE', 'town', (RANGE.lx0 + RANGE.lx1) / 2, (RANGE.lz0 + RANGE.lz1) / 2, true],
   ['ruin_steps', 'ruins', 'ANCIENT STEPS', 'foot', 106, -332, true],
   ['jungle_idols', 'idol', 'IDOL GROVE', 'foot', 69, -357, true],
   ['mossbeard', 'camp', "MOSSBEARD'S OUTPOST", 'foot', TH.x - 4.5, TH.z + 9.5, true],
   ...(CASINO_ON ? [['casino', 'casino', 'CASINO', 'town', CASINO_HALL.lx, CASINO_HALL.lz]] : []),   // one icon (its four tables register none)
 ].filter(r => Number.isFinite(r[4]) && Number.isFinite(r[5]));
 export function mapLandmarks(FM) {
-  const GEO_IDS = new Set(['castle','battery','sword_pit','musket_range','ruin_steps','jungle_idols','mossbeard','coliseum']);
+  const GEO_IDS = new Set(['castle','battery','sword_pit','ruin_steps','jungle_idols','mossbeard','coliseum']);
   return (MMICONS_LEGACY ? LIST_LEGACY() : LIST()).map(([id, icon, label, fr, x, z, far]) => { const [fx, fz] = fr === 'town' ? FM.townToWorld(x, z) : [x, z]; return { id, icon, label, x: fx, z: fz, far: !!far, geo: GEO_IDS.has(id) }; });
 }
 // docks: one anchor per jetty (berth pairs share a jetty), harbor coords in -> foot

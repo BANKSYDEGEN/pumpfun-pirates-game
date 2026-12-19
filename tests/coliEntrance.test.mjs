@@ -20,29 +20,18 @@ test('south (+lx) end pulled in: shell edge at lx 88, battery gate on it, wall s
   assert.equal(ON.ell.cx+ON.ell.rx,88); assert.ok(Math.abs(ON.battery.lx-88)<0.3,`battery ${ON.battery.lx}`);
   assert.equal(ON.wallSolid,true); assert.deepEqual(ON.batteryHits,[]); assert.equal(ON.exteriorSummary.unexplained,0);
 });
-test('musket range + sword pit: stone walls on the coliseum, fence / ropes when &coliseum=0; benches for spectators',()=>{
-  const b=src('js/island/battleAreas.js'); assert.match(b,/const wall = \(a, b, y, h = 1\.25\) => \{ if \(!COLISEUM_ON\) return fence/); assert.match(b,/stone ring wall under the ropes/); assert.match(b,/spectator benches/);
-  assert.equal(ON.inRange,true);
-});
 test('&coliseum=0 has no fish approach deck or paint',()=>{ const OFF=run('?coast=1&coliseum=0'); assert.equal(OFF.on,false); assert.equal(OFF.fish.length,undefined); });
-// [Timothy v300] BANKSY 5:52 PM "rework the inside of coliseum can make the things fit better inside inner circle"
-test('musket range + sword pit sit wholly inside the inner kerb (1.2 m inset), centred on the arena axis, ring walk clear all round',()=>{
-  const w=ON.wings; assert.ok(w.n>60,`props checked ${w.n}`); assert.deepEqual(w.out,[]); assert.deepEqual(w.ring,[]);
-  assert.equal((ON.range.lx0+ON.range.lx1)/2,ON.ell.cx); assert.equal(ON.pit.lx,ON.ell.cx); assert.equal(ON.pit.y,ON.footY);
-  assert.ok(ON.range.lz1<ON.pit.lz-ON.pit.pad-12,'central concourse between the wings');
-});
-test('wing spawns + gates are clear; floor pads match the wings',()=>{
-  assert.deepEqual(ON.wings.spawnHits,[]); assert.deepEqual(ON.wings.gateHits,[]); assert.ok(ON.wings.spawns>40);
-  const s=src('js/island/coliseum.js'),R=ON.range,P=ON.pit;
-  assert.ok(s.includes(`T(${(R.lx0+R.lx1)/2}, ${(R.lz0+R.lz1)/2}); W(k, box(${R.lx1-R.lx0-1}, 0.08, ${R.lz1-R.lz0-1})`),'yellow pad = RANGE inset 0.5');
-  assert.ok(s.includes(`T(${P.lx}, ${P.lz}); W(k, new THREE.CylinderGeometry(${+(P.r+0.6).toFixed(1)}, ${+(P.r+0.6).toFixed(1)}`),'purple pad = PIT r + 0.6');
+test('the arena uses one marked floor, not separate musket and sword pads',()=>{
+  const s=src('js/island/coliseum.js');
+  assert.match(s,/coliseum_ring_inlay/);
+  assert.doesNotMatch(s,/const YEL =|const PUR =|plan colors: musket pad/);
+  assert.ok(ON.interiorH && ON.interiorH.bumps === 0);
 });
 // [Timothy v305] BANKSY coli-round: rounded-oval ends + vaulted MAIN_GATE vomitorium
-test('rounded oval: tips pulled off Fish Market cliff / castle, p>2, wings still inside kerb, ring walk clear', () => {
+test('rounded oval: tips pulled off Fish Market cliff / castle, p>2, unchanged outer footprint', () => {
   assert.equal(ON.ell.p, 2.7); assert.equal(ON.ell.rx, 27); assert.equal(ON.ell.rz, 64);
   assert.equal(ON.tips.south, -72); assert.equal(ON.tips.north, -200);
   assert.ok(ON.tips.fishClear >= 14, `fish clearance ${ON.tips.fishClear}`);
-  const w = ON.wings; assert.deepEqual(w.out, []); assert.deepEqual(w.ring, []);
 });
 // [v307] BANKSY: south end must not hang off the cliff — outer shell face ground >= FOOT.y - 0.35
 test('south / SE outer shell sits on solid ground (no cliff undercut at off=-1.2)', () => {

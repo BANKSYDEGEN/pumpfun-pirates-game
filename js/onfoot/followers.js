@@ -14,6 +14,7 @@ import { applyGear, getLocalGear, getLocalColors, normalizeGear } from '../pirat
 import { shoreCrewGear, crewWeaponsOf } from '../crewV4.js';
 import { crewGear } from '../crewLoadout.js';
 import { makeTrail, makeMover, followStep } from './followPath.js'; // [Raul items redo 2] the pathing below, shared with the ground pets (js/onfoot/pets.js)
+import { seatCrew, CREW_PER_BENCH } from './coliseumSpectators.js';
 import { trimAccessoryShadows } from '../opt.js'; // [Emerly perf-v304]
 
 const LOOKS = [{ skin: 2, hair: 1 }, { skin: 4, hair: 2, female: true }, { skin: 0, hair: 4 }];
@@ -23,7 +24,8 @@ const DEFLECT = typeof location !== 'undefined' && /[?&]deflect=0/.test(location
 // a target inside one becomes that place's waiting spot for follower i (outside the gate), and they never step across its edge.
 // [remote-crew] count / gearOf / colorsOf: another pirate's shore crew (js/onfoot/net.js): their Crew Shop loadout from the wire, fewer of them
 export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null }) {
-  const n = count ?? (low ? 2 : 3), crew = [];
+  const n = count ?? (low ? 2 : 3), base = [], crew = [];
+  let seats = null;
   const TR = makeTrail(STEP, TRAIL_N), trail = TR.trail; // [x, z] newest first, ~STEP m apart
   // [v109b] the crew wears YOUR resolved clothes colours: your picked clothes colour (outfitColor) or your ship skin's when it's 0 / SHIP,
   // + your hat colour. Always read from pirateGear (getLocalGear + getLocalColors), never from the event detail (the BR profile's copy
@@ -32,12 +34,14 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   // [Timothy] the crew's OWN loadout (Crew Shop, js/crewLoadout.js), not your hat + clothes
   const want = () => { const g = (gearOf ? gearOf() : shoreCrewGear({ ...crewGear(), ...crewWeaponsOf(getLocalGear()) })) || NAKED, c = colorsOf ? colorsOf() : getLocalColors(); return { g, c, k: JSON.stringify([g, c]) }; }; // [v280] shoreCrewGear = crew + classic pants cover
   let cur = want(), gear = cur.g, chkT = 0;
-  for (let i = 0; i < n; i++) {
+  function addCrew(i) {
     // [v128] BANKSY "THE GIRLS too": the Low body (flat unlit skin chunks, jagged hair) right next to you on desktop; Low only on Low quality
     // [v130] BANKSY "no crew walking with me": v128 put that note at the end of this line and commented out applyGear / scene.add
     const p = loadPirate({ look: LOOKS[i], low, outline: false }); applyGear(p.object, gear, cur.c); trimAccessoryShadows(p.object); p.object.visible = false; scene.add(p.object);
-    crew.push({ p, body: newBody(), x: 0, z: 0, y: 0, yaw: 0, speed: 0, jt: 0, idleT: 0, look: 0, stuck: 0 });
+    const c = { p, body: newBody(), x: 0, z: 0, y: 0, yaw: 0, speed: 0, jt: 0, idleT: 0, look: 0, stuck: 0 };
+    crew.push(c); if (i<n) base.push(c);
   }
+  for (let i=0;i<n;i++) addCrew(i);
   // [v112] BANKSY "why are my crew members shirtless": a dress that failed once (gear library / item load error, or a dress started
   // before the pirate GLB arrived and lost) was never retried, because the wanted gear key hadn't changed. Now every check also looks
   // at what each follower ACTUALLY wears and re-dresses the ones that are off (failed = gearKey null, or holding other gear).
@@ -52,12 +56,27 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     redress(); // Keep unchanged gear: forced re-equips cloned GPU meshes on every shore visit. Failed / changed gear still retries.
     const W = walker.w; TR.clear(); lastJumps = W.jumps;
     const bx = -Math.sin(W.yaw), bz = -Math.cos(W.yaw);
-    crew.forEach((c, i) => { // start just behind you (on the gangway / quay), on free ground
+    base.forEach((c, i) => { // start just behind you (on the gangway / quay), on free ground
       let x = W.x + bx * (1.2 + i * 0.9), z = W.z + bz * (1.2 + i * 0.9); if (world.blocked(x, z, W.x, W.z)) { x = W.x; z = W.z; }
       Object.assign(c, { x, z, yaw: W.yaw, speed: 0, jt: 0, idleT: 0, stuck: 0 }); placeBody(c.body, world, x, z, W.y); c.y = c.body.y; c.p.object.visible = true; place(c); }); // [path-fix2] W.y: land on a high bridge with you
     active = true;
   }
-  function exit() { active = false; for (const c of crew) c.p.object.visible = false; }
+  function exit() { active = false; seats=null; for (const c of crew) { c.spectating=false; c.p.object.visible=false; } }
+  function setSeats(next) {
+    if (!active || seats===next) return;
+    const was=seats; seats=next;
+    if (next) { for (let i=crew.length;i<CREW_PER_BENCH;i++) addCrew(i); return; }
+    if (was) {
+      for (const c of crew) {
+        c.spectating=false; c.fight=null; c.pose='idle';
+        c.zip=c.zipVx=c.zipVz=null;
+        c.p.object.rotation.set(0,0,0);
+        delete c.p.object.userData.canoeSeat;
+        c.p.object.visible=false;
+      }
+      enter(); // Clear the old arena breadcrumb path and regroup behind the current exit.
+    }
+  }
   function place(c) { c.pose = poseBody(c.p.object, c.body, c.x, c.z, c.yaw, c.speed, performance.now() / 1000 + c.yaw); }
   const trailAt = (d) => TR.at(d, walker.w.x, walker.w.z);
   const ko = (x, z, i) => { try { return keepOut ? keepOut(x, z, i) : null; } catch { return null; } };
@@ -71,11 +90,12 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   function update(dt, camera) {
     if (!active) return;
     if ((chkT -= dt) <= 0) { chkT = 0.5; redress(); } // ship skin / colour changes (cheap string compare, re-dress only on a change)
+    if (seats) { for (let i=0;i<crew.length;i++) if (seats[i]) seatCrew(crew[i],seats[i],camera,dt); return; }
     const W = walker.w, now = performance.now();
     // breadcrumbs
     TR.push(W.x, W.z);
-    if (W.jumps !== lastJumps) { lastJumps = W.jumps; crew.forEach((c, i) => setTimeout(() => { if (active) jumpBody(c.body, JUMP.h); }, 120 + i * 140)); }
-    crew.forEach((c, i) => {
+    if (W.jumps !== lastJumps) { lastJumps = W.jumps; base.forEach((c, i) => setTimeout(() => { if (active && !seats) jumpBody(c.body, JUMP.h); }, 120 + i * 140)); }
+    base.forEach((c, i) => {
       env.back = BACK[i]; env.side = SIDE[i]; env.i = i;
       if (c.zip) { // [Emerly zipline-v2] riding the cable: zipline.js owns x/y/z + grip; no trail / no 40 m teleport
         const far = camera ? camera.position.distanceToSquared(c.p.object.position) > 4900 : false; c.p.object.visible = !far;
@@ -92,6 +112,6 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
       place(c); if (!far) c.p.update(dt, c.speed, c.pose);
     });
   }
-  function dispose() { active = false; for (const c of crew) { c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; } // [remote-crew] a remote pirate left / went aboard
-  return { enter, exit, update, dispose, get list() { return crew; }, get active() { return active; } };
+  function dispose() { active = false; for (const c of crew) { c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; base.length = 0; seats=null; } // [remote-crew] a remote pirate left / went aboard
+  return { enter, exit, update, dispose, setSeats, get list() { return seats ? crew : base; }, get active() { return active; } };
 }
