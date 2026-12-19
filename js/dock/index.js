@@ -315,7 +315,8 @@ export async function createDock(ctx) {
     return true;
   }
   let patrol = null;
-  const battle = createBattle({ scene, world, layout, walker, fnet, sfx: ctx.sfx, camera, canvas, touch, myId, low: LOW, patrol: () => patrol,
+  let mm = null;
+  const battle = createBattle({ scene, world, layout, walker, fnet, sfx: ctx.sfx, camera, canvas, touch, myId, low: LOW, patrol: () => patrol, prizeFightActive: () => mm?.prizeFightActive?.(),
     lootBags: { dropHaul: (...a) => lootBags?.dropHaul?.(...a) },
     inHouse: () => !!houses?.inHouse,
     posed: () => restPosed(), // [bed-desk] lying in a bunk / seated at a desk: holstered, no attacks
@@ -421,7 +422,7 @@ export async function createDock(ctx) {
     saveGold: () => { try { ctx.pvp?.()?.save?.({ now: true, force: true }); } catch {} },
     inventory: () => inventory, pvp: () => ctx.pvp(), low: LOW, game, ocean, islands, openWardrobe: (from) => openWardrobe(from), // [t408u]
   }); } catch (e) { console.warn('[storage-houses]', e); } // [Emerly storage-houses]
-  let mm = null; const mmReady=import('../island/moneyMakers/index.js').then(m => m.createMoneyMakers({ scene, world, layout, walker, pirate, battle, houses, fnet, game, touch, camera, low: LOW, pvp: () => ctx.pvp(), sfx: ctx.sfx, updateHud: () => ctx.updateHud?.(), toast: (m2, ms, cue) => toast(m2, ms, cue), inventory: () => inventory, insideSafe: (x, z) => insideSafeZoneH(x, z), onFoot: () => on && onFoot })).then(x => { mm = x || null; try { api.mm = mm; } catch {} }).catch(e => console.warn('[money-makers]', e)); // [v349 money-makers] BANKSY t204u: bounties, coliseum, crates, diving / pots / mining, cottage rum
+  const mmReady=import('../island/moneyMakers/index.js').then(m => m.createMoneyMakers({ scene, world, layout, walker, pirate, battle, houses, fnet, game, touch, camera, low: LOW, pvp: () => ctx.pvp(), sfx: ctx.sfx, updateHud: () => ctx.updateHud?.(), toast: (m2, ms, cue) => toast(m2, ms, cue), inventory: () => inventory, insideSafe: (x, z) => insideSafeZoneH(x, z), onFoot: () => on && onFoot })).then(x => { mm = x || null; try { api.mm = mm; } catch {} }).catch(e => console.warn('[money-makers]', e)); // [v349 money-makers] BANKSY t204u: bounties, coliseum, crates, diving / pots / mining, cottage rum
   let shipHull = null; try {
     shipHull = createShipHull({
       scene, world, walker, pirate, crewF, petF, fnet, camera, renderer, game,

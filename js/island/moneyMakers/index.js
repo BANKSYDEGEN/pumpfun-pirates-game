@@ -412,5 +412,5 @@ export function createMoneyMakers(ctx) {
     takeCrate: (id) => takeCrate(ROUTES.find(r => r.id === id)), dropCrate, deliver, startHorde, endHorde, startDive, pryTap, usePot, usePlot, mineAt, interact, sell,
     setBoard(b) { board = { wanted: b.wanted || [], duels: b.duels || [], claims: b.claims || [] }; wanted.userData.setPosters(board.wanted.slice(0, 3)); },
     ff(sec) { for (const t of Object.values(api.st.timers)) t.t0 -= sec * 1000; api.save(); labels(); }, labels };
-  return { interact, tick, diveActions: diver.actions, cancelDive: diver.stop, openBoard, openColiseum, netState, onPeer, root, api, ui, clear: () => tick(0, false) };
+  return { interact, tick, prizeFightActive: () => !!duel.id && duel.status === 'live', diveActions: diver.actions, cancelDive: diver.stop, openBoard, openColiseum, netState, onPeer, root, api, ui, clear: () => tick(0, false) };
 }

@@ -107,7 +107,7 @@ export function initCrewV4({ lod = 'lo' } = {}) { // [crew holes] lod from pirat
     for (const t of tex) if (t) { t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; }
     V4 = { version: 7, ready: false, tpl, tex, hipY, shY, eyeY, generic: [] };
     // One-time cached V7 clothing bakes, never live per-seat skeletons. No ownership or wire data changes.
-    for (const style of GENERIC_CREW_STYLES) { const chunks = await crewGearV4(style); if (chunks) V4.generic.push(chunks); }
+    for (const style of GENERIC_CREW_STYLES) { const chunks = await crewGearV4(style, null, { parallelFit: true }); if (chunks) V4.generic.push(chunks); }
     V4.ready = true; return V4;
   })().catch(e => { console.warn('[crew] v4 pirates failed, keeping the procedural crew', e); return null; });
   return _loading;
@@ -185,14 +185,18 @@ export function crewGearOf(gear) {
 // An empty pants slot means the body's modest underwear, never auto-equipped classic pants.
 export function shoreCrewGear(gear) { return crewGearOf(gear); }
 const _gc = new Map(); let _gearQueue = Promise.resolve();
-export function crewGearV4(gear, colors = null) { // -> Promise<{ m: { idle, cannon }, f: {...} } | null>
+export function crewGearV4(gear, colors = null, { parallelFit = false } = {}) { // -> Promise<{ m: { idle, cannon }, f: {...} } | null>
   const g = crewGearOf(gear); if (!g || !V4) return Promise.resolve(null);
   const key = JSON.stringify([g, colors]); if (_gc.has(key)) return _gc.get(key);
   const pr = _gearQueue.then(async () => {
     const PG = await gearMod(), out = {};
     if (g.carryCrew) { try { await (await import('./onfoot/swords.js')).loadWeaponModels(true); } catch {} }   // [crew-weapons] the real weapon models before the bake
-    for (const sex of ['m', 'f']) {
-      const p = await gearPirate(sex); await PG.applyGear(p, g, colors);
+    const fit = async sex => { const p = await gearPirate(sex); await PG.applyGear(p, g, colors); return p; };
+    // The two bootstrap outfits use separate rigs. Download/fit both at once
+    // but keep their vertex bakes ordered and later loadouts in this same queue.
+    const bootFits = parallelFit ? await Promise.all(['m', 'f'].map(fit)) : null;
+    for (const [i, sex] of ['m', 'f'].entries()) {
+      const p = bootFits ? bootFits[i] : await fit(sex);
       // [Timothy] ONE gear system: Timothy's merged gear mesh + Raul's skinned items (tricorn, crown, pirate shirt, captain's coat; js/pirateItems.js)
       const items = Object.values(p.items || {}).map((it) => it.obj).filter((o) => o?.isSkinnedMesh && o.parent), meshes = [...(p.gearMesh ? [p.gearMesh] : []), ...items];
       const carry = g.carryCrew ? (await import('./carryWeapons.js')).placeCarryNow : null;   // [crew-weapons] the captain's sword + musket, baked rigid

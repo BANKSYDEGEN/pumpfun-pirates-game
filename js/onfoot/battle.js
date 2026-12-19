@@ -48,7 +48,7 @@ import { applyMuskUpg, muskLook, swordLook, applyGunAcc, gunAccOn, gunAcc } from
 import { localWeaponLook, decodeWeaponLook, setObjLook, COMMON_LOOK, wsyncOn } from './weaponLook.js'; // [weapon-sync] rarity + attachments: yours + every peer's ('wl')
 import { decorateSword, decorateMusket, swordTint, musketTint } from './weaponDecor.js'; // [Emerly gunacc] accessories on the held musket // [Emerly musket-upgrades] + [musket-rank] look
 import { weaponStats, RARITY_COLOR, muskTierOf } from '../inventory/catalog.js'; // [inventory v209] rarity stats on the equipped sword / musket (common = the ARENA numbers exactly) // [Timothy tps] Fortnite-style over-the-shoulder musket aim (&tps=0 = off)
-import { canFightOnFoot, tickIsleSafe, graceLeft, SAFE_GRACE_S, SAFEZONES_ON, insideSafeZoneH, isInsideColiseumH } from '../island/safeZones.js'; // [backpack-pvp]
+import { canFightOnFoot, tickIsleSafe, graceLeft, SAFE_GRACE_S, SAFEZONES_ON, insideSafeZoneH, isInsideColiseumH, inColiDirt } from '../island/safeZones.js'; // [backpack-pvp]
 import { zipGrip } from '../dock/zipline.js'; // [zipline-shoot] one-hand trolley grip while GUN is drawn mid-ride
 
 import { STANCES_ON, STANCE_LABEL, STANCE_ICON, stanceForKey, stanceTap, holsterToggle, nextStance, peerReach, openHitOk, footRegenStep } from './stances.js'; // [backpack-pvp] t1710u UNARMED / SWORD / GUN anywhere on foot
@@ -115,7 +115,7 @@ const P_MUSKET = { uR: v3(-0.12, -0.5, 0.86), fR: v3(0.25, 0.12, 0.96), uL: v3(0
 const lerpDir = (a, b, t, out) => out.copy(a).lerp(b, t).normalize();
 const ease = (t) => t * t * (3 - 2 * t);
 
-export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, canvas, touch, myId, myName, low, lootBags = null, inHouse = () => false, posed = () => false, inventory = null, crewFight = null, kd = null, isSquadMate = null, respawnOnShip = null, ships = null, patrol = null }) { // [v347] ships: { test, hit, aim } (pvp.js gunShipTest / gunShipHit / gunAimCyls) // [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
+export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, canvas, touch, myId, myName, low, lootBags = null, inHouse = () => false, posed = () => false, inventory = null, crewFight = null, kd = null, isSquadMate = null, respawnOnShip = null, ships = null, patrol = null, prizeFightActive = () => false }) { // [v347] ships: { test, hit, aim } (pvp.js gunShipTest / gunShipHit / gunAimCyls) // [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
   const H = (lx, lz) => layout.footToHarbor(...CO.t2w(lx, lz));            // town-local -> harbor (scene) x, z
   const toTown = (x, z) => CO.w2t(...layout.harborToFoot(x, z));
   const yawW = (ly) => CO.t2wYaw(ly);
@@ -453,10 +453,21 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (tab) tab.textContent = pd ? padGlyph('X') : weaponKeyLabel(); stanceBar.title = `${pd ? padGlyph('X') : weaponKeyLabel()} · cycle Unarmed → Musket → Sword`; // [v340] keybind label // [t1734u] □ / X while a pad is in use
     stanceBar.disabled = me.down > 0;
   }
+  // Equip rules only. The existing outgoing/incoming hit validators still own
+  // the dirt-vs-sanctuary boundary, teammate checks, reach and exit grace.
+  const swordOnlyArena = (W, ar = me.arena) => ar === Z_PIT &&
+    (!BA.COLISEUM_ON || !BA.inDuel(...toTown(W.x, W.z), 0.3) ||
+     !inColiDirt(...layout.harborToFoot(W.x, W.z)) ||
+     !!globalThis.PFP_STORY_PIT?.(W.x, W.z) || !!prizeFightActive?.());
+  const arenaHint = (W, ar) => ar === Z_RANGE
+    ? rangeLabel + '<small>' + (touch ? 'aim with the camera, tap FIRE' : 'aim with the camera · R or click to fire') + '</small>'
+    : duelLabel(W.x, W.z) + '<small>' + (swordOnlyArena(W, ar)
+      ? (touch ? 'tap SWING' : 'R or click to swing')
+      : (touch ? 'SWITCH weapon · aim and tap FIRE' : keyName(binds('weapon')[0] || 'KeyQ') + ' switches weapon · aim and fire')) + '</small>';
   function setStance(s, auto = false) {
     if (!STANCES_ON) return false; s = s | 0; if (s < 0 || s > 2 || me.down > 0) return false;
     if (s && (inHouse?.() || posed?.() || walker.w.freeSwimming)) return false; // [bed-desk] no drawing a weapon in bed / at the desk
-    if (me.arena === Z_PIT && s === 2) { if (!auto) say(duelLabel(walker.w.x, walker.w.z) + '<small>swords only here</small>', 1200); s = 1; }
+    if (s === Z_RANGE && swordOnlyArena(walker.w)) { if (!auto) say(duelLabel(walker.w.x, walker.w.z) + '<small>swords only here</small>', 1200); s = 1; }
     // [t1729u] Safe Zone: weapons stay holstered (arena pads exempt)
     if (s !== 0 && isleSafe._isleSafe && !me.arena) {
       if (me.stance !== 0) { me.stance = 0; stanceSig = ''; hudSig = ''; }
@@ -517,6 +528,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (!me.zone || me.down > 0 || me.cool > 0 || !walker.active) return false;
     if (posed?.() || walker.w.freeSwimming) return false; // no attacks while seated or submerged from the bed / desk
     const W = walker.w;
+    if (me.zone === Z_RANGE && swordOnlyArena(W, zoneAt(W.x, W.z))) { setStance(Z_PIT, true); return false; }
     // [backpack-pvp] Island Safe Zones + 3s exit grace block PvP (Coliseum battle pads stay fightable when outside sanctuaries)
     me.pvpOk = !SAFEZONES_ON || canFightOnFoot(isleSafe, ...layout.harborToFoot(W.x, W.z), performance.now() / 1000, { inHouse: !!inHouse?.() }); // walker = harbor frame, zones = foot frame
     if (!me.pvpOk) { say('🛡️ SAFE ZONE — no PvP here<small>' + (STANCES_ON ? 'practice swings / shots only · 0 PvP damage' : 'leave to fight') + '</small>', 1400); if (!STANCES_ON) return false; }
@@ -753,7 +765,18 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (STANCES_ON) { // [backpack-pvp] t1710u stances: arena = where you stand (pit / range), me.zone = what you hold
       me.onFoot = true; if (me.stance && (inHouse?.() || posed?.())) setStance(0, true); // [bed-desk] holster when you lie down / sit
       const ar = me.down > 0 ? me.arena : zoneAt(W.x, W.z);
-      if (ar !== me.arena) { me.arena = ar; if (ar) { readSword(); me.lastZone = ar; setStance(ar === Z_PIT ? 1 : 2, true); say(ar === Z_PIT ? duelLabel(W.x, W.z) + '<small>' + (touch ? 'tap SWING' : 'R or click to swing') + ' · no rewards, just glory</small>' : rangeLabel + '<small>' + (touch ? 'aim with the camera, tap FIRE' : 'aim with the camera · R or click to fire') + '</small>', 2200); } }
+      if (ar !== me.arena) {
+        me.arena = ar;
+        if (ar) {
+          readSword(); me.lastZone = ar;
+          const holdMusket = ar === Z_RANGE || (me.stance === Z_RANGE && !swordOnlyArena(W, ar));
+          setStance(holdMusket ? Z_RANGE : Z_PIT, true);
+          say(arenaHint(W, ar), 2200);
+        }
+      }
+      // A stake duel can become live while you are already on the floor.
+      // Switch to sword before the normal stance transition cancels a queued shot.
+      if (me.stance === Z_RANGE && swordOnlyArena(W)) setStance(Z_PIT, true);
       // [t1729u] auto-holster to Unarmed inside Island Safe Zone (arena pads exempt)
       if (isleSafe._isleSafe && !me.arena && me.stance !== 0) setStance(0, true);
       const held = me.down > 0 ? me.zone : me.stance;
