@@ -36,6 +36,16 @@ export function ropeLandingGround(x,z,h) {
   const t=(z-f.join)/(f.topZ-f.join);
   return Math.min(h,LAND_Y+(f.topY-LAND_Y)*t-.25);
 }
+function slopedSlab(width, length, rise) {
+  const g = box(width, .31, length);
+  // Affine shear preserves the 12 box triangles and full horizontal run.
+  // applyMatrix4 also transforms the face normals by inverse transpose.
+  return g.applyMatrix4(new THREE.Matrix4().set(
+    1, 0, 0, 0,
+    0, 1, rise / length, 0,
+    0, 0, 1, 0,
+    0, 0, 0, 1));
+}
 let PS=[],PN=[];
 const prof=(H,z0,z1)=>{
   const n=Math.round(Math.abs(z1-z0)/.5),p=[];
@@ -72,8 +82,24 @@ export default {
         const depth=Math.min(.70,Math.max(.21,y-Math.min(P[i+1]??LAND_Y,P[i-1]??LAND_Y)+.13));
         put(k,box(width,depth,Math.abs(d)-.025),cutStone[i%3],M(RB.x,y-depth*.5,z),'stone_trim');
         if(i%4===0) {
-          const span=Math.min(4,n-i), fz=z+d*(span-1)/2;
-          put(farKit,box(width,.31,Math.abs(d)*span),cutStone[i%3],M(RB.x,y-.16,fz),'stone_trim');
+          const span=Math.min(4,n-i), fz=z+d*(span-1)/2, run=Math.abs(d)*span;
+          const f=landing(fz), dist=Math.abs(fz-f.join);
+          // Only the calibrated deck-facing cut: retain the exact old
+          // shoulders and bridge the final chunk onto its original outer
+          // edge so this proxy introduces no new discontinuity there.
+          // The north shoulder first slab samples its inside tread,
+          // unlike the south slab; hand off one chunk earlier there to
+          // avoid dipping a new edge below the rising cut.
+          const reach=f===LAND_N ? 8 : 10;
+          if (dist < reach) {
+            const zA=fz-run*.5, zB=fz+run*.5;
+            const outsideTop=f===LAND_N && dist>=reach-2 ? P[i+span]-.005 : y-.005;
+            const edge=(u)=>Math.abs(u-f.join)>=reach ? outsideTop : gradeAt(u,f)-.005;
+            const yA=edge(zA), yB=edge(zB);
+            put(farKit,slopedSlab(width,run,yB-yA),cutStone[i%3],M(RB.x,(yA+yB)*.5-.155,fz),'stone_trim');
+          } else {
+            put(farKit,box(width,.31,run),cutStone[i%3],M(RB.x,y-.16,fz),'stone_trim');
+          }
         }
       }
       // Low cheeks outside the walk envelope, with a continuous cap and
