@@ -182,7 +182,7 @@ export function dressBatteryPaving(g) {
 function batteryWithoutBoulders(g, rocks) {
   const { position: p, uv, color: c } = g.attributes;
   const ii = g.index?.array;
-  if (!p || !uv || !c || rocks.length !== 70 || !ii || ![34258, 8712].includes(ii.length / 3)) return null;
+  if (!p || !uv || !c || rocks.length !== 70 || !ii || ![34258, 33070, 8712].includes(ii.length / 3)) return null;
   const caps = rocks.map(([lx,lz,r]) => [lx - 160,lz - 42,r*r*1.55*1.55]);
   const keep = [];
   const rockVertex = i => uv.getX(i) * 16 < 1 && c.getY(i) <= 5*c.getX(i);
@@ -196,6 +196,22 @@ function batteryWithoutBoulders(g, rocks) {
     keep.push(a,b,d);
   }
   return (ii.length-keep.length)/3 === rocks.length*20 ? keep : null;
+}
+// High-near boulder tufts were offset across the slope at each rock's old
+// height. Remove all 99 complete boxes only from the known legacy export.
+function batteryWithoutOrphanTufts(g, indices) {
+  const { uv, color: c } = g.attributes;
+  if (!uv || !c || indices.length !== 32858 * 3) return indices;
+  // Blender's corner shading makes four quantized COLOR_0 variants of 0x3fa645.
+  const palette = new Set([0x0d6510, 0x0a4d0c, 0x0a4f0d, 0x0d6810]);
+  const tuft = i => uv.getX(i) * 16 < 1 && palette.has(
+    (Math.round(c.getX(i)*255)<<16) | (Math.round(c.getY(i)*255)<<8) | Math.round(c.getZ(i)*255));
+  const keep=[];
+  for (let j=0; j<indices.length; j+=3) {
+    const a=indices[j], b=indices[j+1], d=indices[j+2];
+    if (!(tuft(a) && tuft(b) && tuft(d))) keep.push(a,b,d);
+  }
+  return indices.length - keep.length === 99 * 12 * 3 ? keep : indices;
 }
 export function loadBattery(low) {   // [cannon-hill] exported for tests/cannonHillUpgrade.test.mjs
   if (!BATTERY_GLB_ON) return Promise.resolve(null);
@@ -214,9 +230,10 @@ export function loadBattery(low) {   // [cannon-hill] exported for tests/cannonH
     const removed = stripped.length > 0 && stripped.every(Boolean);
     for (let j=0; j<lv.length; j++) {
       const {i,s}=lv[j];
+      const settled = removed && i === 0 ? batteryWithoutOrphanTufts(s, stripped[j]) : stripped[j];
       if (i === 1) dressBatteryPaving(s);
       dressBatteryBoulders(s, rocks); // preserve the current tint on untouched neighboring faces
-      if (removed) s.setIndex(stripped[j]);
+      if (removed) s.setIndex(settled);
     }
     BATTERY_KIT = { low, mat: solid, glow, lods, glows, carriage: merged('gun_carriage'), barrel: merged('gun_barrel'), flag,
       rocks: removed ? [] : rocks, retiredRocks: removed ? rocks : [] };

@@ -336,7 +336,7 @@ def static(lod):
         x, y = P(FOOT['lx0'] + 0.5, s_ * 4.6); b.cyl(0.36, 0.3, 0.9, x, y, RAMP['y0'] - 0.1, STONE_D, n=8); b.sphere(0.3, x, y, RAMP['y0'] + 0.82, STONE, sub=1, s=(1, 1, 0.6))
     # rocky cliff dressing: faceted mossy boulders seated on the terrain round the seaward rim, below the landing and along the ramp's
     # outer foot (never on a walkable surface: outside the deck / ramp / landing / apron rects + 1.5 m)
-    rr = random.Random(3); tr = random.Random(4)   # [collisions] tufts on their own stream: desktop + phone now get the SAME boulders (the colliders match both)
+    rr = random.Random(3)   # Desktop + phone keep the same legacy boulder anchors/collider metadata.
     def walk_clear(lx, lz):
         def rd(R): return math.hypot(max(R['lx0'] - lx, 0, lx - R['lx1']), max(R['lz0'] - lz, 0, lz - R['lz1']))
         return math.hypot(lx - B['lx'], lz - B['lz']) > B['deckR'] + 1.6 and abs(lx - GATE['lx']) + abs(lz) > 9 and rd(RAMP) > 1.6 and rd(LANDING) > 1.6 and rd(FOOT) > 2.0
@@ -349,8 +349,6 @@ def static(lod):
         if not walk_clear(lx, lz): continue
         h = Ht(lx, lz); r = rr.uniform(1.0, 2.6); x, y = P(lx, lz); rock(b, x, y, h - r * 0.25, r, rng, lod)
         if lod == 0: ROCKS.append([round(lx, 2), round(lz, 2), round(r * 0.95, 2)])   # [collisions] battery.js adds a circle per boulder
-        if lod == 0 and tr.random() < 0.45:   # tufts of foliage at the base
-            for k in range(3): b.box(0.12, 0.7, 0.04, x + tr.uniform(-r, r), y + tr.uniform(-r, r), h + 0.1, 0x3fa645, rx=0.6, rz=tr.uniform(0, 6.28), base=True)
     return b
 
 FLAG = (MAST['lx'], MAST['lz']); ROCKS = []
