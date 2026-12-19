@@ -123,7 +123,7 @@ export function closeTopModal() {
     if ($('ctl-ov') && !$('ctl-ov').classList.contains('hidden')) { $('ctl-ov').classList.add('hidden'); return true; }
     if (document.documentElement.classList.contains('isle-map-open')) { try { document.getElementById('isle-map')?.querySelector('.im-x, .imap-x, [data-close]')?.click(); } catch {} document.documentElement.classList.remove('isle-map-open'); return true; }
     if (document.documentElement.classList.contains('dk-board')) { try { document.getElementById('dk-board-x')?.click(); } catch {} return true; }
-    if (document.documentElement.classList.contains('ui-profile')) { try { document.querySelector('#ui-profile .up-x, .profile-x')?.click(); } catch {} document.documentElement.classList.remove('ui-profile'); return true; }
+    if (document.documentElement.classList.contains('ui-profile') && !['acct-login', 'acct-setpw'].some(id => $(id) && !$(id).classList.contains('hidden'))) { try { document.querySelector('#profile #pf-x, #ui-profile .up-x, .profile-x')?.click(); } catch {} document.documentElement.classList.remove('ui-profile'); return true; }
     const shop = $('shop'); if (shop && !shop.classList.contains('hidden') && shop.style.display !== 'none' && shop.offsetParent) { try { shop.querySelector('.close, .x, [data-close]')?.click(); } catch {} shop.classList.add('hidden'); return true; }
     if (document.querySelector('.ishop-ov.on')) { document.querySelector('.ishop-ov.on')?.classList.remove('on'); return true; }
     if (document.querySelector('.gp-modal.on')) { document.querySelector('.gp-modal.on')?.classList.remove('on'); return true; }

@@ -906,7 +906,8 @@ onAudioState((a) => {
   if (t) { const ic = a.muted ? '🔇' : '🔊'; if (t.textContent !== ic) t.textContent = ic; // only on change: swapping the text node mid-press cancels the click in Chrome
     t.classList.toggle('off', a.muted); t.setAttribute('aria-pressed', a.muted ? 'true' : 'false');
     t.setAttribute('aria-label', a.muted ? 'Unmute sound' : 'Mute sound'); t.title = a.muted ? 'Sound OFF (tap to turn on, M)' : 'Sound ON (tap to mute, M)'; }
-  for (const k of ['master', 'sfx', 'music']) { const el = $('vol-' + k); if (el && document.activeElement !== el) el.value = Math.round(a[k] * 100); }
+  for (const k of ['master', 'sfx', 'music']) { const el = $('vol-' + k); if (!el) continue; if (document.activeElement !== el) el.value = Math.round(a[k] * 100);
+    const out = $('vol-' + k + '-value'); if (out) out.value = el.value + '%'; }
 });
 for (const k of ['master', 'sfx', 'music']) { const el = $('vol-' + k); if (el) el.addEventListener('input', () => { const v = el.value / 100; initAudio(); if (muted && v > 0) setMuted(false); setLevel(k, v); }); } // read the value before initAudio(): its state notify re-syncs unfocused sliders (iOS doesn't focus range inputs on touch)
 devHook('PFP_AUDIO', { sfx, setLoadout });
@@ -915,6 +916,14 @@ $('pause-sound').onclick = () => $('btn-sound').click();
 $('pause-camera').onclick = () => { $('btn-cam').click(); if (!$('pause').classList.contains('hidden')) togglePause(); };
 $('pause-fullscreen').onclick = () => $('btn-full').click();
 $('btn-pause').onclick = togglePause; $('btn-resume').onclick = togglePause;
+let settingsFocus = null;
+function setSettingsOpen(open) {
+  const pane = $('pause'); if (!pane || open === !pane.classList.contains('hidden')) return;
+  if (open) settingsFocus = document.activeElement;
+  pane.classList.toggle('hidden', !open);
+  if (open) $('pause-h')?.focus({ preventScroll: true });
+  else { settingsFocus?.focus?.({ preventScroll: true }); settingsFocus = null; }
+}
 initControlsUi();
 // [v76] ⚙ settings: low-key save status + CONNECT WALLET (the same signed flows as the save-progress pop-ups:
 // Battle Royale = the 🏴 menu's wallet button (merges device progress), Waves / home = the Waves save-progress button)
@@ -948,9 +957,9 @@ function togglePause() { // [v71] ⚙ settings: Waves pauses underneath; Battle 
   if ($('pause-sub')) $('pause-sub').textContent = pv ? 'the battle keeps going' : 'game paused';
   setSaveUi();
   { const hb = $('btn-set-harbor'); if (hb) { const ok = pvp?.where === 'arena' && !pvp?.me?.dead; hb.disabled = !ok; hb.title = ok ? '' : 'You are already in the harbor'; } }
-  if (pvp?.spectating && game.state !== 'playing' && game.state !== 'paused') { $('pause').classList.toggle('hidden'); return; }
-  if (game.state === 'playing') { game.state = 'paused'; $('pause').classList.remove('hidden'); { const q = $('btn-quit'); if (q) q.textContent = WAVES_HOME && game.mode !== 'pvp' ? '⚓ RETURN TO HARBOR' : 'MAIN MENU'; } } // [v330] t1753u
-  else if (game.state === 'paused') { game.state = 'playing'; $('pause').classList.add('hidden'); }
+  if (pvp?.spectating && game.state !== 'playing' && game.state !== 'paused') { setSettingsOpen($('pause').classList.contains('hidden')); return; }
+  if (game.state === 'playing') { game.state = 'paused'; setSettingsOpen(true); { const q = $('btn-quit'); if (q) q.textContent = WAVES_HOME && game.mode !== 'pvp' ? '⚓ RETURN TO HARBOR' : 'MAIN MENU'; } } // [v330] t1753u
+  else if (game.state === 'paused') { game.state = 'playing'; setSettingsOpen(false); }
 }
 
 // ---------- HUD ----------

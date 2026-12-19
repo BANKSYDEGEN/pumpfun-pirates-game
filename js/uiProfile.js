@@ -15,15 +15,25 @@ import { isValidSolanaAddress, shortWallet, getSavedWallet, saveWallet } from '.
 import { badgeHtml } from './prestige.js'; // [prestige] the PRESTIGE badge next to your name
 
 const $ = (id) => document.getElementById(id), html = document.documentElement;
-let root = null, pausedByUs = false;
+let root = null, pausedByUs = false, returnFocus = null;
+const focusable = (el) => [...el.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex="0"]')]
+  .filter(n => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden');
+function trapTab(e, el) {
+  if (e.defaultPrevented || e.key !== 'Tab') return;
+  const controls = focusable(el), first = controls[0], last = controls.at(-1);
+  if (!first) { e.preventDefault(); return; }
+  if ((!controls.includes(document.activeElement)) || (e.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+    e.preventDefault(); (e.shiftKey ? last : first).focus();
+  }
+}
 const G = () => window.PFP?.game;
 const isBR = () => G()?.mode === 'pvp' && !!window.PFP?.pvp;
 
 function build() {
-  root = document.createElement('div'); root.id = 'profile'; root.className = 'hidden'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Profile');
+  root = document.createElement('div'); root.id = 'profile'; root.className = 'hidden'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-labelledby', 'pf-title'); root.setAttribute('aria-modal', 'true');
   root.innerHTML = `<div class="pf-card">
-    <button id="pf-x" class="faq-x" type="button" aria-label="Close profile">✕</button>
-    <div class="pf-head"><img id="pf-img" alt=""><div class="pf-who"><b id="pf-name"></b><small id="pf-stats"></small></div></div>
+    <button id="pf-x" class="faq-x profile-x" type="button" aria-label="Close profile">✕</button>
+    <h2 id="pf-title">Captain profile</h2><div class="pf-head"><img id="pf-img" alt=""><div class="pf-who"><b id="pf-name"></b><small id="pf-mode"></small></div></div><dl id="pf-stats" aria-label="Captain stats"></dl>
     <section class="pf-sec pf-crypto" id="pf-label"><h4>SOLANA WALLET <em>(optional)</em></h4>
       <p class="pf-note">Shown with your name on the boards and keys your STORM HUNT scores. Read-only: it never signs anything and gives <b>no boost</b>.</p></section>
     <section class="pf-sec pf-crypto pf-waves" id="pf-save"><h4>SAVE PROGRESS <em>read-only wallet sign-in</em></h4>
@@ -31,7 +41,7 @@ function build() {
     <section class="pf-sec pf-crypto pf-br" id="pf-boost"><h4>LINK WALLET <em>Battle Royale · holder 2× gold</em></h4>
       <p class="pf-note">The signed link saves your Battle Royale progress to the wallet; holders of $SUNK / $AHOY get 2× gold. Only this signed link counts for the boost.</p>
       <button id="pf-link" type="button" class="pvp-btn">LINK WALLET</button><small id="pf-link-state" class="pf-note"></small></section>
-    <section class="pf-sec pf-br" id="pf-brmenu"><button id="pf-brmenu-btn" type="button" class="pvp-btn">NAME · SCOREBOARD · SKINS</button></section><!-- [v112] was in ⚙ settings -->
+    <section class="pf-sec pf-br" id="pf-brmenu"><h4>Battle Royale</h4><button id="pf-brmenu-btn" type="button" class="pvp-btn">NAME · SCOREBOARD · SKINS</button></section><!-- [v112] was in ⚙ settings -->
     <section class="pf-sec" id="pf-acct"></section><!-- [v106] ACCOUNT: set password / log in / change / log out (js/accountUi.js) -->
   </div>`;
   document.body.appendChild(root);
@@ -50,9 +60,11 @@ function build() {
   $('pf-x').onclick = closeProfile;
   root.addEventListener('pointerdown', (e) => { if (e.target === root) closeProfile(); });
   for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
-  root.addEventListener('keydown', (e) => e.stopPropagation()); // typing an address never steers / fires
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && isProfileOpen()) { e.stopPropagation(); e.preventDefault(); closeProfile(); } }, true);
-  if ($('pf-brmenu-btn')) $('pf-brmenu-btn').onclick = () => { if (!isBR()) return; $('pf-x')?.click(); setTimeout(() => window.PFP.pvp.toggleMenu?.(true), 0); }; // [v112] the BR menu (name, scoreboard, skins) left ⚙ settings
+  root.addEventListener('keydown', (e) => { trapTab(e, root); e.stopPropagation(); }); // typing an address never steers / fires
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && isProfileOpen() && !['acct-login', 'acct-setpw'].some(id => $(id) && !$(id).classList.contains('hidden'))) {
+    e.stopImmediatePropagation(); e.preventDefault(); closeProfile();
+  } }, true);
+  if ($('pf-brmenu-btn')) $('pf-brmenu-btn').onclick = () => { if (!isBR()) return; closeProfile(); if ($('pause') && !$('pause').classList.contains('hidden')) $('btn-resume')?.click(); setTimeout(() => window.PFP.pvp.toggleMenu?.(true), 0); }; // [v112] the BR menu (name, scoreboard, skins) left ⚙ settings
   if ($('pf-link')) $('pf-link').onclick = () => { if (!isBR()) return; window.PFP.pvp.renderMenu?.(); $('pvp-wallet')?.click();
     clearInterval(renderBR.t); let n = 0; renderBR.t = setInterval(() => { renderBR(); if (++n > 240 || !isProfileOpen()) clearInterval(renderBR.t); }, 500); };
 }
@@ -63,11 +75,20 @@ function renderBR() {
 }
 export const isProfileOpen = () => !!root && !root.classList.contains('hidden');
 export function openProfile() {
+  if (isProfileOpen()) return;
   if (!root) build();
+  returnFocus = document.activeElement;
   const g = G(); root.classList.toggle('br', isBR()); root.classList.toggle('waves', !isBR());
-  $('pf-img').src = $('captain-img')?.src || ''; $('pf-name').textContent = $('captain-name')?.textContent || '';
-  const st = ['score', 'wave', 'gold', 'sunk'].map(id => [$(id)?.previousElementSibling?.textContent || '', $(id)?.textContent || '']).filter(([, v]) => v !== '');
-  $('pf-stats').textContent = st.map(([l, v]) => `${l} ${v}`.trim()).join(' · ');
+  const photo = $('captain-img')?.getAttribute('src');
+  if (photo) $('pf-img').src = photo; else $('pf-img').removeAttribute('src');
+  $('pf-name').textContent = $('captain-name')?.textContent || 'Captain';
+  $('pf-mode').textContent = isBR() ? 'Battle Royale' : 'Storm Hunt';
+  const stats = isBR() ? [['gold', 'Booty']] : [['score', 'Score'], ['wave', 'Wave'], ['gold', 'Booty'], ['sunk', 'Ships sunk']];
+  $('pf-stats').replaceChildren(...stats.flatMap(([id, label]) => {
+    const value = $(id)?.textContent?.trim(); if (!value) return [];
+    const tile = document.createElement('div'), term = document.createElement('dt'), number = document.createElement('dd');
+    term.textContent = label; number.textContent = value; tile.append(term, number); return [tile];
+  }));
   { const lv = isBR() ? (window.PFP_PRESTIGE?.level?.() | 0) : 0, old = $('pf-prest'); old?.remove(); // [prestige]
     if (lv) { const b = document.createElement('span'); b.id = 'pf-prest'; b.innerHTML = badgeHtml(lv, 22); $('pf-name').after(b); } }
   const a = $('we-addr'); if (a) { a.value = getSavedWallet() || g?.wallet || ''; a.dispatchEvent(new Event('input')); }
@@ -75,11 +96,13 @@ export function openProfile() {
   try { window.PFP_ACCT_UI?.renderProfile($('pf-acct')); } catch (e) { console.warn('[account] profile', e); }
   if (g && g.mode !== 'pvp' && g.state === 'playing') { g.state = 'paused'; pausedByUs = true; } // Waves pauses underneath (like ⚙); Battle Royale keeps going
   root.classList.remove('hidden'); html.classList.add('ui-profile');
+  $('pf-x').focus({ preventScroll: true });
   try { dispatchEvent(new CustomEvent('pfp-profile', { detail: { open: true } })); } catch {}
 }
 export function closeProfile() {
   if (!isProfileOpen()) return; root.classList.add('hidden'); html.classList.remove('ui-profile');
   const g = G(); if (pausedByUs && g && g.state === 'paused' && $('pause')?.classList.contains('hidden')) g.state = 'playing'; pausedByUs = false;
+  if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true }); returnFocus = null;
   try { dispatchEvent(new CustomEvent('pfp-profile', { detail: { open: false } })); } catch {}
 }
 
@@ -106,6 +129,14 @@ addEventListener('pointerup', (e) => {
 addEventListener('pointercancel', () => { down = null; }, { capture: true, passive: true });
 
 // build once the page (main.js, portal.js) has set itself up, so the moved nodes and the portal removals are final
-const boot = () => setTimeout(() => { if (!root) build(); }, 0);
+const boot = () => setTimeout(() => {
+  if (!root) build();
+  $('captain')?.addEventListener('keydown', e => {
+    if (e.target !== $('captain') || (e.key !== 'Enter' && e.code !== 'Space')) return;
+    e.preventDefault(); e.stopPropagation(); if (!e.repeat) openProfile();
+  });
+  $('btn-set-profile')?.addEventListener('click', openProfile);
+  $('pause')?.addEventListener('keydown', e => trapTab(e, $('pause')));
+}, 0);
 if (document.readyState === 'complete') boot(); else addEventListener('load', boot, { once: true });
 devHook('PFP_PROFILE', { openProfile, closeProfile, isProfileOpen });

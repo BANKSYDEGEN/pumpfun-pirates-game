@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pfp-build" content="v704">
+<meta name="pfp-build" content="v705">
 <!-- [security M4] CSP (GitHub Pages cannot send headers). Edit the sha256 if the importmap below changes: tools/csp_hash.py. Relay hosts go in connect-src once hosted. 'unsafe-eval' is only for three.js's Basis/KTX2 transcoder (emscripten embind runs new Function in a blob worker, which inherits this policy); inline scripts stay blocked. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LXzTczxyB2Afi/SYSZAT0K/+/odiHbF9suUf7UfppD0=' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.dexscreener.com https://dd.dexscreener.com https://assets.geckoterminal.com https://coin-images.coingecko.com https://images.pump.fun; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://qhandcjwlkmovjzwzqfk.supabase.co wss://qhandcjwlkmovjzwzqfk.supabase.co https://api.dexscreener.com https://api.geckoterminal.com wss://pumpportal.fun; frame-src https://dexscreener.com; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <script src="js/framebust.js"></script>
@@ -186,7 +186,7 @@
   <div id="hud-tl">
     <img id="hud-logo" src="assets/pumpfun_pirates_wordmark.png" alt="PUMPFUN PIRATES">
     <div class="hud-tl-stack"><!-- [gold-hud] captain + stats share a column so GOLD aligns to the card's left edge -->
-      <div id="captain">
+      <div id="captain" role="button" tabindex="0" aria-label="Open captain profile" aria-haspopup="dialog">
         <img id="captain-img" src="" alt="captain">
         <div class="cap-info">
           <div id="captain-name">CAPT. #000</div>
@@ -392,28 +392,38 @@
     <div class="pvp-sub"><span class="muted">Wear the skin you chose in Harbor · Waves is score-only</span></div><!-- [t1716u] -->
     <div id="we-skins" class="pvp-skins"></div>
     <button id="ws-done" type="button" class="big">DONE</button></div></div>
-<div id="pause" class="overlay hidden">
+<div id="pause" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-h" aria-describedby="pause-sub">
   <div class="panel small">
-    <h1 id="pause-h">SETTINGS</h1>
+    <h1 id="pause-h" tabindex="-1">SETTINGS</h1>
     <div id="pause-sub" class="muted">game paused</div>
-    <div class="controls-help" data-ctl="long">A/D or ←/→ steer · W/S sails · Q/E broadsides · SPACE anchor · C camera · N sound · M island map</div>
-    <div id="pause-quick-btns" class="row">
-      <button id="pause-sound" class="ghost" type="button">🔊 SOUND ON</button>
-      <button id="pause-camera" class="ghost" type="button">🎥 RESET CAMERA</button>
-      <button id="pause-fullscreen" class="ghost" type="button">⛶ FULLSCREEN</button>
-    </div>
-    <button id="btn-ctl-pause" class="ghost" type="button">⌨ KEY BINDINGS / CONTROLS</button>
-    <button id="btn-friends" class="ghost" type="button" data-fr-open hidden>👥 FRIENDS</button><!-- [v356 friends] BANKSY t1851u: shown once the harbor module loads (js/friends.js) -->
-    <button id="btn-set-wskins" class="ghost waves-set hidden" type="button" hidden aria-hidden="true">🏴 SKINS</button><!-- [t1716u] Waves cannot change skins -->
-    <!-- [v112] BANKSY: SKINS · SCOREBOARD · NAME and CONNECT WALLET left settings (name + account: the profile, tap your card top left; Tab still opens the BR menu) -->
-    <div class="vol-box"><!-- [Raul] sound upgrades: volume sliders -->
-      <label><span class="label">MASTER</span><input type="range" id="vol-master" min="0" max="100" step="1" aria-label="Master volume"></label>
-      <label><span class="label">SFX</span><input type="range" id="vol-sfx" min="0" max="100" step="1" aria-label="Sound effects volume"></label>
-      <label><span class="label">MUSIC</span><input type="range" id="vol-music" min="0" max="100" step="1" aria-label="Music volume"></label>
-    </div>
-    <div class="gfx-box" id="gfx-pause"></div>
-    <div class="gfx-box" id="map-style-pause"></div><!-- [v153] MINIMAP STYLE: COLORED (default) / PAPER -->
-    <div class="gfx-box" id="hud-hide-pause"><!-- [gold-hud] Hide HUD --></div>
+    <section class="settings-section" aria-labelledby="settings-quick-title">
+      <h2 id="settings-quick-title">Quick controls</h2>
+      <div id="pause-quick-btns" class="row">
+        <button id="pause-sound" class="ghost" type="button">🔊 SOUND ON</button>
+        <button id="pause-camera" class="ghost" type="button">🎥 RESET CAMERA</button>
+        <button id="pause-fullscreen" class="ghost" type="button">⛶ FULLSCREEN</button>
+      </div>
+      <div class="settings-nav">
+        <button id="btn-ctl-pause" class="ghost" type="button">KEY BINDINGS &amp; CONTROLS</button>
+        <button id="btn-set-profile" class="ghost" type="button" aria-haspopup="dialog">CAPTAIN PROFILE</button>
+        <button id="btn-friends" class="ghost" type="button" data-fr-open hidden>FRIENDS</button>
+      </div>
+      <button id="btn-set-wskins" class="ghost waves-set hidden" type="button" hidden aria-hidden="true">🏴 SKINS</button>
+    </section>
+    <section class="settings-section" aria-labelledby="settings-audio-title">
+      <h2 id="settings-audio-title">Volume &amp; input</h2>
+      <div class="vol-box">
+        <label><span class="label">MASTER</span><input type="range" id="vol-master" min="0" max="100" step="1" aria-label="Master volume"><output id="vol-master-value" for="vol-master" aria-hidden="true"></output></label>
+        <label><span class="label">EFFECTS</span><input type="range" id="vol-sfx" min="0" max="100" step="1" aria-label="Sound effects volume"><output id="vol-sfx-value" for="vol-sfx" aria-hidden="true"></output></label>
+        <label><span class="label">MUSIC</span><input type="range" id="vol-music" min="0" max="100" step="1" aria-label="Music volume"><output id="vol-music-value" for="vol-music" aria-hidden="true"></output></label>
+      </div>
+    </section>
+    <section class="settings-section" aria-labelledby="settings-display-title">
+      <h2 id="settings-display-title">Display &amp; map</h2>
+      <div class="gfx-box" id="gfx-pause"></div>
+      <div class="gfx-box" id="map-style-pause"></div>
+      <div class="gfx-box" id="hud-hide-pause"></div>
+    </section>
     <button id="btn-resume" class="big">RESUME</button>
     <button id="btn-quit" class="ghost">MAIN MENU</button><button id="btn-set-harbor" class="ghost pvp-set pvp-set-inline" type="button" title="Keep your Booty · needs 10 s without combat">⚓ HARBOR</button>
   </div>

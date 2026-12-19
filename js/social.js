@@ -24,9 +24,14 @@ const CSS = `
 #soc-panel .sp-list{overflow-y:auto;flex:1;padding:4px 6px}
 #soc-panel .sp-row{display:flex;flex-direction:column;gap:4px;padding:7px 4px;border-bottom:1px solid #ffffff14}
 #soc-panel .sp-n{display:flex;align-items:center;gap:5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#soc-panel .sp-n.mate{color:#2fd866}#soc-panel .sp-n.fr{color:#ffd76a}#soc-panel .sp-n.mut{opacity:.5;text-decoration:line-through}
+#soc-panel .sp-n.mate{color:#2fd866}#soc-panel .sp-n.fr{color:#ffd76a}#soc-panel .sp-n.mut{color:#c7b9ad}
 #soc-panel .sp-tag{font-size:10px;padding:1px 5px;border-radius:6px;background:#2fd86633;color:#2fd866;flex:none}
 #soc-panel .sp-tag.fr{background:#ffd76a33;color:#ffd76a}
+#soc-panel .sp-tag.muted{background:#8c3e3e55;color:#ffd0c9}
+#soc-panel .sp-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#soc-panel .sp-section{margin:7px 5px 1px;display:flex;align-items:center;justify-content:space-between;color:#d9b878;font:750 10px/1.35 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase}
+#soc-panel .sp-section.sp-squad{color:#83e1a7}
+#soc-panel .sp-b button:focus-visible,#vc-mic:focus-visible{outline:2px solid #f0cf8d;outline-offset:2px}
 #soc-panel .sp-b{display:flex;gap:4px}
 #soc-panel .sp-b button{flex:1;min-height:28px;border-radius:6px;border:1px solid #c9a24a99;background:#1d2b38;color:#fff;font:700 11px system-ui,sans-serif;cursor:pointer;padding:3px 2px}
 #soc-panel .sp-b button:disabled{opacity:.45;cursor:default}
@@ -38,8 +43,10 @@ const CSS = `
 #soc-inv[hidden]{display:none}
 #soc-inv button{min-height:32px;padding:4px 12px;border-radius:7px;border:1px solid #c9a24a;background:#1d2b38;color:#fff;font:700 12px system-ui,sans-serif;cursor:pointer}
 #soc-inv button.go{background:#1f6b3a;border-color:#2fd866}
-#vc-mic{position:fixed;left:calc(10px + var(--safe-l,0px));bottom:calc(150px + var(--safe-b,0px));z-index:40;width:46px;height:46px;border-radius:50%;border:2px solid #2fd866;background:rgba(12,20,28,.85);color:#fff;font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+#vc-mic{position:fixed;left:calc(10px + var(--safe-l,0px));bottom:calc(150px + var(--safe-b,0px));z-index:40;width:62px;height:46px;border-radius:13px;border:1.5px solid #2fd866;background:rgba(12,20,28,.94);color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 #vc-mic[hidden]{display:none}#vc-mic.off{border-color:#e05555;opacity:.8}#vc-mic.talk{box-shadow:0 0 0 4px #2fd86688}
+#vc-mic .vc-k{font:750 9px/1 system-ui,sans-serif;letter-spacing:.09em;color:#dbcaa7}
+#vc-mic .vc-t{font:800 9px/1 system-ui,sans-serif;color:#a0f1b8}#vc-mic.off .vc-t{color:#ffc4ba}
 #vc-mic .vc-n{position:absolute;top:-6px;right:-6px;background:#2fd866;color:#000;border-radius:9px;font:700 10px system-ui;padding:1px 5px}
 @media (max-width:700px){#soc-panel{width:188px;font-size:12px;top:calc(46px + var(--safe-t,0px))}#soc-panel .sp-b button{font-size:10px}}
 `;
@@ -66,7 +73,7 @@ export function createSocial(ctx) {
   function ensurePanel() {
     if (panel || !doc) return; css();
     panel = doc.createElement('div'); panel.id = 'soc-panel'; panel.hidden = true; panel.classList.toggle('fold', fold);
-    panel.innerHTML = `<div class="sp-h"><b>👥 ON THIS SERVER <span class="sp-c"></span></b><button type="button" class="sp-fold" aria-label="Open player list" aria-expanded="false">▾</button></div><div class="sp-list"></div><div class="sp-foot">Tap ⚓ SQUAD to sail together · 🔇 hides their chat &amp; voice</div>`;
+    panel.innerHTML = `<div class="sp-h"><b>👥 ON THIS SERVER <span class="sp-c"></span></b><button type="button" class="sp-fold" aria-label="Open player list" aria-expanded="false" aria-controls="soc-roster">▾</button></div><div class="sp-list" id="soc-roster"></div><div class="sp-foot">Invite pirates to your squad. Muting hides their chat &amp; voice.</div>`;
     doc.body.appendChild(panel); stop(panel);
     const isPhoneMap = () => typeof matchMedia === 'function' && matchMedia('(max-width: 700px)').matches;
     const syncFoldUi = () => {
@@ -90,22 +97,32 @@ export function createSocial(ctx) {
   }
   function draw() {
     if (!panel || panel.hidden) return;
-    const list = players(), my = pv()?.party?.code || '';
-    const s = fold + '|' + my + '|' + list.map((p) => `${p.id}${p.n}${p.mate ? 1 : 0}${isMuted(p.n) ? 1 : 0}${rel(p.n)}${sentAt.has(p.id) ? 1 : 0}`).join(',');
+    const list = players(), my = pv()?.party?.code || '', harbor = pv()?.where === 'harbor' && !!pv()?.room;
+    const s = JSON.stringify([fold, my, harbor, list.map(p => [p.id, p.n, p.mate, isMuted(p.n), rel(p.n), sentAt.has(p.id)])]);
     if (s === sig) return; sig = s;
-    panel.querySelector('.sp-c').textContent = `(${list.length + 1})`;
+    panel.querySelector('.sp-c').textContent = harbor ? `(${list.length + 1})` : '';
     if (fold) return;
     const L = panel.querySelector('.sp-list');
-    if (!list.length) { L.innerHTML = `<div class="sp-empty">${pv()?.where === 'harbor' && pv()?.room ? 'Just you on this server right now.' : 'Set sail to the Harbor to see who is on your server.'}</div>`; return; }
-    L.innerHTML = list.map((p) => {
+    const focused = L.contains(doc.activeElement) ? doc.activeElement.dataset : null, scroll = L.scrollTop;
+    const row = (p) => {
       const r = rel(p.n), mu = isMuted(p.n), fr = r === 'friend';
-      const tag = p.mate ? '<span class="sp-tag">SQUAD</span>' : fr ? '<span class="sp-tag fr">FRIEND</span>' : '';
-      const addTxt = fr ? '✓ FRIEND' : r === 'sent' ? 'SENT' : r === 'incoming' ? '✓ ACCEPT' : '➕ FRIEND';
-      return `<div class="sp-row"><div class="sp-n${p.mate ? ' mate' : fr ? ' fr' : ''}${mu ? ' mut' : ''}">${esc(p.n)} ${tag}</div><div class="sp-b">` +
-        `<button type="button" data-a="mute" data-id="${p.id}" data-n="${esc(p.n)}" class="${mu ? 'on' : ''}">${mu ? '🔇 MUTED' : '🔊 MUTE'}</button>` +
+      const tag = mu ? '<span class="sp-tag muted">MUTED</span>' : fr ? '<span class="sp-tag fr">FRIEND</span>' : '';
+      const addTxt = fr ? '✓ FRIEND' : r === 'sent' ? 'SENT' : r === 'incoming' ? '✓ ACCEPT' : '+ FRIEND';
+      return `<div class="sp-row"><div class="sp-n${p.mate ? ' mate' : fr ? ' fr' : ''}${mu ? ' mut' : ''}"><span class="sp-name">${esc(p.n)}</span>${tag}</div><div class="sp-b">` +
+        `<button type="button" data-a="mute" data-id="${p.id}" data-n="${esc(p.n)}" class="${mu ? 'on' : ''}" aria-label="Mute chat and voice for ${esc(p.n)}" aria-pressed="${mu}">${mu ? 'UNMUTE' : 'MUTE'}</button>` +
         `<button type="button" data-a="add" data-id="${p.id}" data-n="${esc(p.n)}"${fr || r === 'sent' ? ' disabled' : ''}>${addTxt}</button>` +
-        `<button type="button" data-a="sq" data-id="${p.id}" data-n="${esc(p.n)}"${p.mate || sentAt.has(p.id) ? ' disabled' : ''}>${p.mate ? '⚓ IN SQUAD' : sentAt.has(p.id) ? 'INVITED' : '⚓ SQUAD'}</button></div></div>`;
-    }).join('');
+        (p.mate ? '' : `<button type="button" data-a="sq" data-id="${p.id}" data-n="${esc(p.n)}"${sentAt.has(p.id) ? ' disabled' : ''}>${sentAt.has(p.id) ? 'INVITED' : 'INVITE'}</button>`) + '</div></div>';
+    };
+    const section = (name, rows, squad = false) => rows.length ? `<section aria-label="${name}"><h3 class="sp-section${squad ? ' sp-squad' : ''}">${name}<span>${rows.length}</span></h3>${rows.map(row).join('')}</section>` : '';
+    L.innerHTML = list.length ? section('Your squad', list.filter(p => p.mate), true) + section('Other pirates', list.filter(p => !p.mate))
+      : `<div class="sp-empty">${harbor ? 'Just you on this server right now.' : 'Set sail to the Harbor to see who is on your server.'}</div>`;
+    L.scrollTop = scroll;
+    if (focused) {
+      const controls = [...L.querySelectorAll('button[data-a]')];
+      const same = controls.find(b => b.dataset.id === focused.id && b.dataset.a === focused.a && !b.disabled);
+      const peer = controls.find(b => b.dataset.id === focused.id && !b.disabled);
+      (same || peer || panel.querySelector('.sp-fold'))?.focus({ preventScroll: true });
+    }
   }
 
   // ---------- squad invites (harbor room 'soc') ----------
@@ -191,13 +208,21 @@ export function createSocial(ctx) {
       drawMic();
     }
     function applyMutes() { for (const [id, c] of pcs) c.audio.muted = isMuted(mateName(id)); }
+    let micLabel = '';
     function drawMic() {
       if (!doc) return;
       const show = on && !!pv()?.party?.code;
-      if (!mic && show) { css(); mic = doc.createElement('button'); mic.id = 'vc-mic'; mic.type = 'button'; mic.title = 'Squad voice: tap to mute / unmute your mic'; doc.body.appendChild(mic); stop(mic); mic.onclick = (e) => { e.stopPropagation(); setMic(!micOn); }; }
+      if (!mic && show) { css(); mic = doc.createElement('button'); mic.id = 'vc-mic'; mic.type = 'button'; doc.body.appendChild(mic); stop(mic); mic.onclick = (e) => { e.stopPropagation(); setMic(!micOn); }; }
       if (!mic) return; mic.hidden = !show; if (!show) return;
       const live = [...pcs.values()].filter((c) => c.pc.connectionState === 'connected').length;
-      mic.classList.toggle('off', !micOn || !stream); mic.innerHTML = `${micOn && stream ? '🎙' : '🔇'}${live ? `<span class="vc-n">${live}</span>` : ''}`;
+      const sending = micOn && !!stream, label = sending ? 'MIC ON' : asking ? 'WAITING' : micOn ? 'LISTEN' : 'MUTED';
+      const key = label + ':' + live; if (key === micLabel) return; micLabel = key;
+      mic.classList.toggle('off', !sending);
+      mic.setAttribute('aria-pressed', String(sending));
+      mic.setAttribute('aria-busy', String(asking));
+      mic.setAttribute('aria-label', 'Squad microphone');
+      mic.title = `Squad voice · ${label} · ${live} connected · click to ${micOn ? 'mute' : 'unmute'}`;
+      mic.innerHTML = `<span class="vc-k" aria-hidden="true">SQUAD</span><span class="vc-t" aria-hidden="true">${label}</span>${live ? `<span class="vc-n" aria-hidden="true">${live}</span>` : ''}`;
     }
     function setMic(v) { micOn = !!v; ls.set(MIC_KEY, micOn ? '1' : '0'); applyMic(); toast(micOn ? '🎙 Mic on' : '🔇 Mic muted', 1200); }
     function setOn(v) {
@@ -208,7 +233,7 @@ export function createSocial(ctx) {
     let btn = null;
     function drawBtn() {
       if (!btn) return;
-      btn.textContent = `${on ? '🎙' : '🔇'} VOICE ${on ? 'ON' : 'OFF'}`;
+      btn.textContent = `${on ? '🎙' : '🔇'} SQUAD VOICE ${on ? 'ON' : 'OFF'}`;
       btn.setAttribute('aria-pressed', String(on));
       btn.setAttribute('aria-label', `Squad voice chat ${on ? 'on' : 'off'}`);
       btn.title = `Squad voice chat ${on ? 'ON' : 'OFF'} · tap to toggle`;
