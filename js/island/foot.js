@@ -190,7 +190,7 @@ const DEAD_A = []; { let cur = []; for (const p of TRAILS.A) { if (A_DEAD(p)) cu
 // [bridge-path-fix] BANKSY 6:59 PM "make the path stone paved all the way around island": the red (A) + yellow (B) trail loops get the
 // Main Street cobble splat layer (layer 6 + COBBLE colour, the same shader + material: 0 extra geometry / draw calls, no height change).
 // Not paved: near the dig spots (they stay sand / dirt), Raul's swim cove, the battle areas (Timothy's dirt floors), Main Street (already cobbled).
-const PAVE = { full: 2.6, out: 4.0, kerb: 2.8 }; // cobbles full out to 2.6 m, fade by 4 m (just past the kerb stones); kerbs 2.8 m each side of the centre line
+const PAVE = { full: 2.6, out: 4.0 }; // cobble material is unchanged; none of its edges need a stone mesh
 // [ir2] + area paths flagged pave: true (the cells' connecting paths) get the same cobbles + kerbs as the loop
 const PAVED_PATHS = AREA_TERRAIN.paths.filter(p => p.pave).map(p => catmull(p.pts, false, 3));
 const COTTAGE_FORK_PAINT = COTTAGES_ON && RB_ON && RBB_ON ? COTTAGE_FORK_PAVING.map(p => catmull(p,false,1)) : [];
@@ -239,7 +239,6 @@ export function roadMask(low) {
   tex.needsUpdate = true;
   return { tex, uv: new THREE.Vector4(X0-step/2,Z0-step/2,1/(w*step),1/(h*step)) };
 }
-const paveW = (x, z) => paveAt(IDX(Math.round(Math.min(NX, Math.max(0, (x - X0) / G))), Math.round(Math.min(NZ, Math.max(0, (z - Z0) / G)))), x, z);
 const gridBi = (D, x, z) => { const fx = Math.min(NX - 1e-3, Math.max(0, (x - X0) / G)), fz = Math.min(NZ - 1e-3, Math.max(0, (z - Z0) / G)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
   return (D[IDX(i, j)] * (1 - u) + D[IDX(i + 1, j)] * u) * (1 - v) + (D[IDX(i, j + 1)] * (1 - u) + D[IDX(i + 1, j + 1)] * u) * v; };
 stamp(RIVERP, 40, RVg, RVl, (u) => LAKE.y * (1 - u) + (-1.2) * u);                  // river surface: lake level -> sea
@@ -413,9 +412,8 @@ export function pieceBlockers(box, off) { const hit = (x, z) => x >= box.min.x -
     }
     d.off = off; n++;
   }
-  for (const o of [...CIRC, ...BOXES]) if (hit(o.x, o.z)) { o.off = off; n++; } return n; }
+  for (const o of [...CIRC, ...BOXES]) if (!o.retiredCurb && hit(o.x, o.z)) { o.off = off; n++; } return n; }
 function rebuild(dirty) { if (CHUNKS) for (const c of CHUNKS) if (dirty.has(c.ci + ',' + c.cj)) { for (const g of Object.values(c.geos)) if (g !== c.mesh.geometry) g.dispose(); const old = c.mesh.geometry; c.geos = {}; if (c.lod >= 0) { c.geos[c.lod] = chunkGeo(c.ci, c.cj, c.lod); c.mesh.geometry = c.geos[c.lod]; old.dispose(); } } }
-let KERB_HOOK = null;   // [stairs2] createFoot: re-lay the kerbs after a terrain edit (debounced)
 export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
   // Keep the pre-cut reference for saved edits; zero delta uses the new authored floor.
   base(q) { return GROTTO_OLD_HEIGHT.get(q) ?? (Hb ? Hb[q] : Hg[q]); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
@@ -425,7 +423,7 @@ export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
     for (const [q, d] of entries) { const v = Math.abs(d) < 0.005 ? 0 : d; if (v) DELTA.set(q, v); else DELTA.delete(q); Hg[q] = (v ? this.base(q) : Hb[q]) + v;
       const i = q % (NX + 1), j = (q - i) / (NX + 1), ci = Math.floor(i / CH), cj = Math.floor(j / CH);
       dirty.add(ci + ',' + cj); if (i % CH === 0 && ci > 0) dirty.add((ci - 1) + ',' + cj); if (j % CH === 0 && cj > 0) dirty.add(ci + ',' + (cj - 1)); if (i % CH === 0 && j % CH === 0 && ci > 0 && cj > 0) dirty.add((ci - 1) + ',' + (cj - 1)); }
-    rebuild(dirty); KERB_HOOK?.(); return dirty.size; },   // [stairs2] the kerb stones re-seat on the edited ground (they were laid on the unedited ground at startup)
+    rebuild(dirty); return dirty.size; },
   paint(entries) { const dirty = new Set(); this.rev++; for (const [q, v] of entries) { if (v && v[1] > 0.01) PAINTM.set(q, v); else PAINTM.delete(q); const i = q % (NX + 1), j = (q - i) / (NX + 1); dirty.add(Math.floor(i / CH) + ',' + Math.floor(j / CH)); } rebuild(dirty); return dirty.size; },
   paintMap: PAINTM, LAYERS: { grass: 2, sand: 0, dirt: 1, rock: 4, path: 6 },
   replacePaint(obj) { const next = new Map(Object.entries(obj || {}).map(([q, v]) => [+q, [Math.floor((v | 0) / 1000), ((v | 0) % 1000) / 100]])); const ch = [];
@@ -1020,7 +1018,7 @@ function addCirc(x, z, r, trunk = 0) {
   if (trunk) o.trunk = trunk;
   CIRC.push(o); hashAdd(o, x, z, r + (trunk ? 0.45 : 0)); return o;
 }
-function addBox(x, z, w, d, yaw, height) { const o = { t: 1, x, z, hx: w / 2, hz: d / 2, c: Math.cos(yaw), s: Math.sin(yaw), ...height }; BOXES.push(o); hashAdd(o, x, z, Math.hypot(w, d) / 2); }
+function addBox(x, z, w, d, yaw, height) { const o = { t: 1, x, z, hx: w / 2, hz: d / 2, c: Math.cos(yaw), s: Math.sin(yaw), ...height }; BOXES.push(o); if (!o.retiredCurb) hashAdd(o, x, z, Math.hypot(w, d) / 2); }
 export function collidersOff(test) { let n = 0; for (const o of [...CIRC, ...BOXES]) if (!o.off && test(o)) { o.off = true; n++; } return n; } // [roundabout-bridge] a piece another area replaced: its old colliders off (o.t 0 = circle { x, z, r }, 1 = box { x, z, hx, hz })
 // [island-rework] walkable area decks (fishing dock, stepping stones, temple floors ...): rect { x, z, hw, hl, yaw, y } or disc { x, z, r, y }
 export const AREA_DECKS = [];
@@ -1064,7 +1062,7 @@ export function areaDeckAt(x, z) { let y = null; for (const d of decksNear(x, z)
   y = Math.max(y ?? -1e9, yy); } return y; }
 const addDeck = (d) => { AREA_DECKS.push({ ...d, c: Math.cos(d.yaw || 0), s: Math.sin(d.yaw || 0) }); };
 export const MAP_CIRCS = () => CIRC; // [v300] coli_check: wing props inside the kerb
-export const MAP_BOXES = () => BOXES; // [v106] building / wall footprints for the island map
+export const MAP_BOXES = () => BOXES.filter(o=>!o.retiredCurb); // map/editor omit the reserved decorative curb IDs
 export function hitCollider(x, z, rad = 0.45) {
   if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; // [v346] BANKSY's PASS ZONE: nothing blocks inside it
   const list = HASH.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL));
@@ -1109,11 +1107,11 @@ export function applyAdminColliders(pieces) { const P = pieces || {}, ids = obst
     else if (id.startsWith('!cdel_')) { const ob = id.slice(6); if (v && v.d) dels.add(ob); }
     else if (id.startsWith('!cmod_')) { const c = shapeOf(v, false); if (c) mods.set(id.slice(6), c); } }
   for (const ob of dels) { const o = ids.get(ob); if (o) { o.sup = true; sup.push(o); } }
-  for (const [ob, c] of mods) { if (dels.has(ob) || [...RETIRED_ROCK_OBS].some(k => ob === k || ob.startsWith(k + '_'))) continue; const o = ids.get(ob); if (o?.trunk && o.off) continue; if (o) { o.sup = true; sup.push(o); } cols.push({ ...c, id: '!cmod_' + ob, ob }); }
+  for (const [ob, c] of mods) { if (dels.has(ob) || [...RETIRED_ROCK_OBS].some(k => ob === k || ob.startsWith(k + '_'))) continue; const o = ids.get(ob); if (o?.retiredCurb || (o?.trunk && o.off)) continue; if (o) { o.sup = true; sup.push(o); } cols.push({ ...c, id: '!cmod_' + ob, ob }); }
   Object.assign(ADMIN_COL, { cols, nocs, mods, dels, sup, ver: ADMIN_COL.ver + 1 }); return ADMIN_COL; }
 /** built-ins (with their ids + current shapes) within r m of (x, z), for the owner's 👁 SHOW COLLISIONS */
 export function obstaclesNear(x, z, r = 140) { const ids = obstacleIds(), out = [];
-  for (const [id, o] of ids) { const d = Math.hypot(o.x - x, o.z - z); if (d > r + (o.r || Math.hypot(o.hx || 0, o.hz || 0))) continue; out.push({ id, o, off: !!o.off, del: ADMIN_COL.dels.has(id), mod: ADMIN_COL.mods.has(id), shape: obstacleShape(o) }); }
+  for (const [id, o] of ids) { if (o.retiredCurb) continue; const d = Math.hypot(o.x - x, o.z - z); if (d > r + (o.r || Math.hypot(o.hx || 0, o.hz || 0))) continue; out.push({ id, o, off: !!o.off, del: ADMIN_COL.dels.has(id), mod: ADMIN_COL.mods.has(id), shape: obstacleShape(o) }); }
   return out; }
 
 // ---------- buildings + props (look.js material ids: 2 wood, 3 rock, 4 roof, 5 bark, 6 leaf, 7 plaster, 8 dirt, 10 cobble, 11 stone, 12 rope/cloth) ----------
@@ -1182,37 +1180,7 @@ const NM = (x, y, z, ry = 0, s = 1, sy = s) => new THREE.Matrix4().compose(new T
 function barrel(k, m) { if (KP) return kp(k, 'barrel', m); k.at(m, () => { W(k, cyl(0.62, 0.55, 1.5, 12), WOOD_L, 2, M(0, 0.75, 0)); for (const y of [0.3, 1.2]) W(k, cyl(0.66, 0.66, 0.1, 12), IRON, 0, M(0, y, 0), false); }); }
 function crate(k, m, s = 1.3) { if (KP) return kp(k, 'crate', m.clone().multiply(new THREE.Matrix4().makeScale(s / 1.2, s / 1.2, s / 1.2))); k.at(m, () => { W(k, box(s, s, s), WOOD_L, 2, M(0, s / 2, 0)); for (const y of [0.12, s - 0.12]) W(k, box(s + 0.06, 0.18, s + 0.06), WOOD_D, 2, M(0, y, 0), false); W(k, box(s + 0.04, s * 1.25, 0.14), WOOD_D, 2, M(0, s / 2, 0, 0, 0, 0.78), false); }); }
 function sacks(k, m) { if (KP) return kp(k, 'sacks', m); k.at(m, () => { for (let i = 0; i < 3; i++) W(k, jitter(new THREE.SphereGeometry(0.5, 8, 6), 0.1, i).scale(1, 0.75, 0.8), 0xd9c39a, 12, M(i * 0.7 - 0.7, 0.36 + (i === 1 ? 0.5 : 0), i === 1 ? 0 : 0.2)); }); }
-// [bridge-path-fix] BANKSY 7:40 PM "match the Main Street cobblestone exactly ... a low stone kerb on each side": the whole red (A) + yellow (B)
-// loop gets Main Street's kerb stones (route.js buildStreet: 0.42 x 0.3 boxes, 0.05 sunk, alternating STONE_D / 0x9e978a), PAVE.kerb m out
-// each side, following the ground. Gaps where the paving stops (dig spots, the cove, the battle areas), where another trail / ramp / Main
-// Street crosses, on area decks + the rope bridge, in water, on colliders and where the ground is too steep for a stone to sit.
-// Merged per 250 m tile (frustum-culled), no outlines, no colliders (0.25 m high: stepped over like Main Street's), Low: longer stones, no shadows.
-export const KERB_STATS = {}; // laid / skipped-by-reason counts (dev)
-function buildKerbs(MATS, OUT, low) {
-  const tiles = {}, seg = low ? 2.4 : 1.6, off = PAVE.kerb; let n = 0;
-  const R = KERB_STATS; for (const k in R) delete R[k]; const no = (why) => { R[why] = (R[why] || 0) + 1; return false; };
-  const ok = (cx, cz, mx, mz) => (paveW(mx, mz) > 0.5 || no('unpaved')) && (gridBi(TRP_G, cx, cz) > off - 0.9 || no('trail')) && (gridBi(STg, cx, cz) > STREET.half + 2.5 || no('street'))
-    && (waterAt(cx, cz) === null && H(cx, cz) > 0.3 && gridBi(RVg, cx, cz) > 8 || no('water')) /* [path-hotfix] + no kerb stones across a river ford */ && (areaDeckAt(cx, cz) === null && areaDeckAt(mx, mz) === null || no('deck'))
-    && (!(Math.abs(cx - ROPE_BRIDGE.c[0]) < 7 && cz > -108 && cz < -59) || no('bridge')) && (!hitCollider(cx, cz, 0.3) || no('collider'));
-  const dSeg = (P, x, z) => { let d = 1e9; for (let i = 1; i < P.length; i++) { const [ax, az] = P[i - 1], [bx, bz] = P[i], ux = bx - ax, uz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(x - ax - ux * t, z - az - uz * t)); } return d; };
-  for (const path of [...TRAIL_A_PAINT, TRAILS.B, ...PAVED_PATHS]) { const P = [path[0]]; // resample the spline at the stone length
-    for (let i = 1, acc = 0; i < path.length; i++) { const [ax, az] = path[i - 1], [bx, bz] = path[i], L = Math.hypot(bx - ax, bz - az); let t = seg - acc;
-      while (t <= L) { P.push([ax + (bx - ax) * t / L, az + (bz - az) * t / L]); t += seg; } acc = L - (t - seg); }
-    for (let i = 1; i < P.length; i++) { const [ax, az] = P[i - 1], [bx, bz] = P[i], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < 0.3) continue;
-      const nx = dz / L, nz = -dx / L, mx = (ax + bx) / 2, mz = (az + bz) / 2;
-      for (const sd of [-1, 1]) { const x0 = ax + nx * off * sd, z0 = az + nz * off * sd, x1 = bx + nx * off * sd, z1 = bz + nz * off * sd, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, Ls = Math.hypot(x1 - x0, z1 - z0);
-        if (RB_ON && RBB_ON && (inPlateauHub(mx,mz)||inPlateauHub(cx,cz))) { no('plateau fork'); continue; }
-        if (COTTAGE_FORK_PAINT.length && (inCottageFork(mx,mz) || inCottageFork(cx,cz))) { no('cottage fork'); continue; }
-        if (gallowsSurface(mx,mz)[0] > .52) { no('gallows gravel'); continue; }
-        if (Ls < 0.4 || !ok(cx, cz, mx, mz)) continue; const y0 = H(x0, z0), y1 = H(x1, z1), yc = H(cx, cz); if (Math.abs(y1 - y0) > Ls * 1.0 || Math.abs(yc - (y0 + y1) / 2) > 0.5) { no('steep'); continue; }
-        if (RB_ON && cx > -295 && cx < -255 && cz > -80 && cz < -52 && PAVED_PATHS.some(Q => Q !== path && dSeg(Q, cx, cz) < off - 0.4)) { no('trail'); continue; }   // [v220] the high bridge's plateau landing path: trail A's kerb doesn't run across it (area paths aren't in TRP_G)
-        if (RB_ON && ((cx > -295 && cx < -270 && cz > -80 && cz < -55) || (cx > -36 && cx < 18 && cz > -50 && cz < -28))) { const ymk = Math.max((y0 + y1) / 2, yc - 0.08) + 0.05;   // [v220] the high bridge's plateau landing + the north cutting: no stone that would hang off a lip / cutting wall
-          if ([[x0, z0], [x1, z1]].some(([px, pz]) => [-0.21, 0.21].some(o => Math.abs(H(px + nx * o, pz + nz * o) - ymk) > 0.45))) { no('steep'); continue; } } R.laid = (R.laid || 0) + 1;
-        const ym = Math.max((y0 + y1) / 2, yc - 0.08); // over a crest the middle rides up (never buried mid-stone)
-        const key = Math.floor(cx / 250) + '_' + Math.floor(cz / 250), k = tiles[key] = tiles[key] || new Kit();
-        W(k, box(0.42, 0.3, Ls - 0.08), (n++ & 1) ? STONE_D : 0x9e978a, 11, M(cx, ym + 0.05, cz, Math.atan2(x1 - x0, z1 - z0), -Math.atan2(y1 - y0, Ls)), false); } } }
-  return Object.entries(tiles).map(([key, k]) => { const g = k.build(MATS, OUT); g.name = 'foot_kerbs_' + key; g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = !low; } }); return g; });
-}
+export const KERB_STATS = {}; // legacy inspection shape; decorative trail kerbs are not built
 function torchPost(k, F, x, y, z) { if (KP) { kp(k, 'torch', M(x, y, z)); F.push({ x, y: y + 2.75, z }); return; } W(k, cyl(0.1, 0.14, 2.6, 6), WOOD_D, 2, M(x, y + 1.3, z)); W(k, cyl(0.3, 0.18, 0.4, 8), IRON, 0, M(x, y + 2.7, z), false); F.push({ x, y: y + 2.75, z }); }
 function cannon(k, m) { k.at(m, () => { W(k, box(1.2, 0.6, 1.8), WOOD_D, 2, M(0, 0.5, 0)); W(k, cyl(0.3, 0.42, 2.6, 10), IRON, 0, M(0, 1.05, 0.5, 0, Math.PI / 2 - 0.12));
   for (const s of [-1, 1]) for (const zz of [-0.6, 0.6]) W(k, cyl(0.3, 0.3, 0.15, 8), WOOD, 2, M(s * 0.65, 0.3, zz, 0, 0, Math.PI / 2), false); }); }
@@ -1956,11 +1924,6 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const terrainTorches=[];
   const inland = buildInland(atlas.R, low, F, terrainTorches).build(MATS, OUT); inland.name = 'foot_pois'; root.add(inland);
   goldPirateStatue(root, low);   // [ruins t2003u] the Golden Idol on the Skull Cave altar is a gold V7 pirate
-  const kerbG = buildKerbs(MATS, OUT, low); for (const g of kerbG) root.add(g); // [bridge-path-fix] the paved trails' kerbs (after the POIs: their colliders + area decks are in)
-  // [stairs2] the saved terrain edits (BANKSY's, pvp_terrain) load after this: kerbs laid on the unedited ground floated / sank where he levelled
-  // (up to 7.7 m by the bridge head). Every TERRAIN.set now re-lays them on the edited ground (geometry only; the ground itself is untouched)
-  { let tm = 0; KERB_HOOK = () => { clearTimeout(tm); tm = setTimeout(() => { for (const g of kerbG.splice(0)) { root.remove(g); g.traverse(o => o.geometry?.dispose?.()); }
-    for (const g of buildKerbs(MATS, OUT, low)) { root.add(g); kerbG.push(g); } }, 300); }; }
   const fishStreamOn=!!renderer && PV2 && fishMarketStreamEnabled();
   const coast = COASTM ? buildCoast(atlas.R, low, F, decorHulls, fishStreamOn).build(MATS, OUT) : null; if (coast) { coast.name = 'foot_coast'; root.add(coast); }
   const fishStream=coast && fishStreamOn ? createFishMarketStream(coast,low,PV.FISH_MARKET.lx,PV.FISH_MARKET.lz,PV.STREET_Y) : null;

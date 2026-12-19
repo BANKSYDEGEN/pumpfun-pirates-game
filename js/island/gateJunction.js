@@ -33,7 +33,6 @@ function flag(x0, x1, z0, z1, H, lift) {
 
 export function buildGateJunction({ MATS, OUT, low, H: Hb }, LIB) {
   const H = (x, z) => Math.max(Hb(x, z), Htri(x, z));   // never under the drawn ground
-  GATEJX._H = H;
   if (!GATEJX_ON || !RT.ready || !RT.street) return null;
   const k = new Kit(), id = (n) => 20 + LIB.LIB_ID[n], add = (g, c, m, mat, o = false) => k.add(g, c, { m, mat: id(mat), outline: o });
   const P = GATEJX.pad, st = { flags: 0, caps: 0 };
@@ -91,22 +90,11 @@ export function buildGateJunction({ MATS, OUT, low, H: Hb }, LIB) {
 }
 
 // merge the dressing into the area's own toon / outline meshes (same materials -> no extra draw calls); falls back to adding the group
-const inRBp = (x, z) => RB_ON && x > RB2.plaza[0] - 0.8 && x < RB2.plaza[1] + 0.8 && z > RB2.plaza[2] - 0.8 && z < RB2.plaza[3] + 0.8;   // [roundabout-bridge] + Post's edging under the plaza deck
 export function mergeInto(near, grp) {
   if (!near || !grp) return 0; let merged = 0;
   const own = []; near.traverse(o => { if (o.isMesh) own.push(o); });
-  // Post's loose edging stones (route.js: every 2.5 m, 2.75 m either side of the trail) that land on the new flagstone pad: folded away
-  // (degenerate triangles; nothing else is touched) - the pad's rim is the edge now
-  { const P = GATEJX.pad, cs = [], Hs = GATEJX._H; for (let a = 1; a < 60; a += 0.5) { let i = 1; while (i < RT.pts.length - 1 && RT.acc[i] < a) i++; const A = RT.pts[i - 1], B = RT.pts[i], L = RT.acc[i] - RT.acc[i - 1] || 1, t = (a - RT.acc[i - 1]) / L,
-      x = A[0] + (B[0] - A[0]) * t, z = A[1] + (B[1] - A[1]) * t, ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L;
-      for (const sd of [-1, 1]) { const cx = x + uz * 2.75 * sd, cz = z - ux * 2.75 * sd; if ((cx > P.xMin - 0.6 && ((cx - P.x) / P.rx) ** 2 + ((cz - P.z) / P.rz) ** 2 < 1.1) || inRBp(cx, cz)) cs.push([cx, cz]); } }
-    let hid = 0; if (cs.length && Hs) for (const o of own) { const Pa = o.geometry.attributes.position; if (!Pa || o.geometry.index) continue; let ch = false;
-      for (let t = 0; t + 2 < Pa.count; t += 3) { const x = (Pa.getX(t) + Pa.getX(t + 1) + Pa.getX(t + 2)) / 3, y = (Pa.getY(t) + Pa.getY(t + 1) + Pa.getY(t + 2)) / 3, z = (Pa.getZ(t) + Pa.getZ(t + 1) + Pa.getZ(t + 2)) / 3;
-        if (!cs.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 0.72) || y - Hs(x, z) > 0.75 || y - Hs(x, z) < -0.5) continue;
-        if (Math.max(Pa.getY(t), Pa.getY(t + 1), Pa.getY(t + 2)) - Hs(x, z) > 0.8) continue;   // never a tread / wall / post (they rise higher)
-        for (let q = 1; q < 3; q++) Pa.setXYZ(t + q, Pa.getX(t), Pa.getY(t), Pa.getZ(t)); ch = true; hid++; }
-      if (ch) Pa.needsUpdate = true; }
-    GATEJX.hidden = hid; }
+  // The original loose trail edgers are no longer emitted. Don't fold unrelated walk geometry.
+  GATEJX.hidden = 0;
   for (const m of [...grp.children]) { const t = own.find(o => o.name === m.name && o.material === m.material);
     const same = t && Object.keys(t.geometry.attributes).sort().join() === Object.keys(m.geometry.attributes).sort().join();
     if (same) { const g = mergeGeometries([t.geometry, m.geometry], false); if (g) { g.computeBoundingSphere(); t.geometry.dispose(); t.geometry = g; m.geometry.dispose(); merged++; continue; } }

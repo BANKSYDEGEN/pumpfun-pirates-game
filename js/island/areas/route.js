@@ -118,10 +118,11 @@ function buildTrail(part, { MATS, OUT, low, H }) {
     for (const sd of [-1, 1]) { const x = s.x + s.uz * (ROUTE.hw + 0.25) * sd, z = s.z - s.ux * (ROUTE.hw + 0.25) * sd, top = Math.max(...s.prof) + 0.25, bot = Math.min(...s.low) - 0.3; // cheek walls
       W(k, box(0.5, top - bot, s.L + 0.1), C.STONE_D, M(x, (top + bot) / 2, z, s.yaw)); } }
   for (const w of RT.walls) { if (!inPart(part, w.along)) continue; W(k, box(0.7, w.top - w.base, w.L), 0x9e978a, M(w.x, (w.top + w.base) / 2, w.z, w.yaw)); W(k, box(0.9, 0.25, w.L + 0.1), C.STONE_D, M(w.x, w.top + 0.12, w.z, w.yaw), false); }
-  // edging stones every 2.5 m on both sides (skipped on stairs: the cheek walls edge those)
+  // Reserve legacy loose edger IDs, without placing stones beside the trail.
   const onStair = (a) => RT.stairs.some(s => Math.abs(s.along - a) < s.L / 2 + 0.5);
-  for (let a = 1; a < ROUTE.along; a += low ? 3.5 : 2.5) { if (!inPart(part, a) || onStair(a)) continue; const p = at(a);
-    for (const sd of [-1, 1]) { const [x, z] = side(p, 2.75 * sd); W(k, jitter(new THREE.IcosahedronGeometry(0.42, 0), 0.25, a * sd), (Math.round(a) + sd) % 3 ? C.STONE_D : 0x9e978a, M(x, H(x, z) + 0.1, z, a), false); } }
+  for (let a = 1; a < ROUTE.along; a += low ? 3.5 : 2.5) {
+    if (inPart(part, a) && !onStair(a)) k.pn += 2;
+  }
   // lamps: post + bracket + lantern (the flame is a separate instanced mesh: lit / unlit per lamp)
   const lamps = RT.lamps.filter(l => inPart(part, l.along));
   for (const l of lamps) { if (!l.onWall) W(k, box(0.28, 0.5, 0.28), C.STONE_D, M(l.x, l.y + 0.25, l.z)); W(k, cyl(0.09, 0.11, 3.2, 6), C.IRON, M(l.x, l.y + 1.9, l.z), false);
@@ -163,9 +164,13 @@ function buildTrail(part, { MATS, OUT, low, H }) {
 }
 function buildStreet({ MATS, OUT, H }) {
   const k = new Kit(), near = new THREE.Group(); near.name = 'area_route_street'; const s = RT.street, n = Math.floor(s.L / 1.15), gy = (x, z) => H(x, z);
-  for (let j = 0; j < n; j++) for (const sd of [-1, 1]) { const f = (j + 0.5) * s.L / n, x = s.x0 + s.ux * f + s.uz * (s.half + 0.2) * sd, z = s.z0 + s.uz * f - s.ux * (s.half + 0.2) * sd; // kerbs
-    const klx = z + 90, klz = -640 - x; if (klx < 6 && klz < -108 && klz > -123) continue;   // [rum-hill-join] drop only the west (Rum Row) kerb through this mouth, not the rest of Hill Street
-    W(k, box(0.42, 0.3, s.L / n - 0.08), j % 2 ? C.STONE_D : 0x9e978a, M(x, gy(x, z) + 0.05, z, s.yaw), false); }
+  // Reserve the street kerb piece IDs so saved edits on later pieces still resolve.
+  for (let j = 0; j < n; j++) for (const sd of [-1, 1]) {
+    const f = (j + 0.5) * s.L / n, x = s.x0 + s.ux * f + s.uz * (s.half + .2) * sd, z = s.z0 + s.uz * f - s.ux * (s.half + .2) * sd;
+    const klx = z + 90, klz = -640 - x;
+    if (klx < 6 && klz < -108 && klz > -123) continue;
+    k.pn++;
+  }
   { const x = s.x0 + s.ux * 0.8, z = s.z0 + s.uz * 0.8, g = (gy(x + s.ux, z + s.uz) - gy(x - s.ux, z - s.uz)) / 2; // R0 threshold: a darker dressed-stone band where the plaza hands over
     W(k, box(s.half * 2, 0.1, 1.4), 0x8a837a, M(x, gy(x, z) + 0.035, z, s.yaw, -Math.atan(g), 0), false);
     for (const sd of [-1, 1]) { const px = x + s.uz * (s.half + 0.5) * sd, pz = z - s.ux * (s.half + 0.5) * sd, py = gy(px, pz); W(k, box(0.7, 1.1, 0.7), C.STONE, M(px, py + 0.55, pz, s.yaw)); W(k, box(0.85, 0.2, 0.85), C.STONE_D, M(px, py + 1.2, pz, s.yaw), false); } }

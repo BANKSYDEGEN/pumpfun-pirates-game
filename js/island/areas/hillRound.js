@@ -243,6 +243,20 @@ function climbLandingSlabs() {
     { x: (x0 + x1 - .3) / 2, z: (z0 + z1) / 2, hw: (x1 - x0 + .3) / 2, hl: (z1 - z0) / 2, yaw: 0 }];
 }
 const WEST_HW = 7.9;
+// Protect the exposed rim south of the Hill Street ramp. The wall ends
+// short of the legal street mouth; only the existing terrace edge is guarded.
+const WEST_RETURN={x:PX0-.25,z0:PZ0-.25,z1:CZ-WEST_HW-.48};
+const westReturnBase=(H,skirt=0)=>{
+  const w=WEST_RETURN, n=Math.ceil((w.z1-w.z0+.08)/.25);
+  let floor=Y-.18;
+  for (let i=0;i<=n;i++) {
+    const z=w.z0-.04+(w.z1-w.z0+.08)*i/n;
+    for (const dx of [-.33,0,.33]) floor=Math.min(floor,H(w.x+dx,z));
+  }
+  return floor-.20-skirt;
+};
+const climbHeadPier=(side)=>CLIMB.side(0,side*CLIMB.wall);
+
 // parapets / cheek walls (colliders + the low walls you see): polylines just outside the walk edges
 const WALLS = RBB_ON ? [
   [[-430, PZ1 + 0.25], [PX1 + 0.25, PZ1 + 0.25], [PX1 + 0.25, RB2.az + 2.9]],          // plaza N (east of the castle opening x -438..-430) + E down to the bridge
@@ -413,6 +427,17 @@ export default {
     // [wish] the wishing fountain: an E / tap spot on the rim (shown only while the server's 'wish_fountain' flag is on: inventory/ui.js PFP_INV_FLAGS)
     if (WISH_ON) h.INTERACT?.push(WISH_Q = { id: 'wish_fountain', kind: 'wish', area: 'hill_round', x: WISH_AT.rim.x, z: WISH_AT.rim.z, r: WISH_AT.radius + 1.4, label: 'E · TOSS A COIN (100 Booty)', hidden: wishHidden });
     for (const pl of WALLS) for (let i = 1; i < pl.length; i++) { const [ax, az] = pl[i - 1], [bx, bz] = pl[i], L = Math.hypot(bx - ax, bz - az); h.addBox((ax + bx) / 2, (az + bz) / 2, 0.5, L + 0.5, Math.atan2(bx - ax, bz - az)); }
+    if (RBB_ON) {
+      const w=WEST_RETURN;
+      h.addBox(w.x,(w.z0+w.z1)*.5,.5,w.z1-w.z0+.07,0,{y0:westReturnBase(H),y1:Y+.95});
+      // The masonry newels project past the slope-side parapets. Use the
+      // real body width and yaw, not a catch-all blocker in the landing.
+      for (const side of [-1,1]) {
+        const [x,z]=climbHeadPier(side);
+        const y0=Math.min(H(x,z),H(x+.6,z),H(x-.6,z),H(x,z+.6),H(x,z-.6))-.30;
+        h.addBox(x,z,.86,.86,CLIMB.a0,{y0,y1:Y+1.39});
+      }
+    }
     for (const [x, z] of LAMPS) if(!clearCastleDressing(x,z)) h.addCirc(x, z, 0.3);
     for (const p of wallDress(H).pil) h.addBox(p.x, p.z, 0.62, 1.0, p.yaw);   // [v220] the pilasters on the walls' outer faces
     if (RBB_ON && CLIMB.bedEnd) { const b = CLIMB.bedEnd; h.addBox(b.x + 0.25, (b.z0 + b.z1) / 2, 0.5, b.z1 - b.z0 + 0.6, 0); }   // [stairs2] the planted bed's open end: you can't walk into the wedge
@@ -601,7 +626,8 @@ export default {
       const at = (a) => { for (const [A, B, a0, l] of seg) if (a <= a0 + l || B === PP[PP.length - 1]) { const t = Math.min(1, (a - a0) / l); return [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, Math.atan2(B[0] - A[0], B[1] - A[1])]; } };
       for (let a = 0, i = 0; a < tot; a += 1.45, i++) { const [x, z, yw] = at(a), f = a / tot, w = 4.6 - f * 1.2; if (f > 0.7 && hash(i, 11) < (f - 0.7) * 2.5) continue;
         W(k, box(w * (0.9 + hash(i, 2) * 0.1), 0.12, 1.3), i % 2 ? 0xc8bda7 : 0xb3a993, M(x, H(x, z) + 0.04, z, yw + (hash(i, 4) - 0.5) * 0.08), false);
-        if (i % 2 === 0 && f < 0.8) for (const sd of [-1, 1]) { const ex = x + Math.cos(yw) * sd * (w / 2 + 0.4), ez = z - Math.sin(yw) * sd * (w / 2 + 0.4); W(k, jitter(new THREE.IcosahedronGeometry(0.38, 0), 0.25, i * sd), 0x8a837a, M(ex, H(ex, ez) + 0.1, ez, i), false); } } }
+        if (i % 2 === 0 && f < 0.8) k.pn += 2; // removed the loose trim stones, not the flagged landing
+      } }
     yield;
     // the old dead-end: trail A's valley end ran into the 17 m cliff below the plateau (x -297..-281): a rockfall at its foot, the bridge is the way up now
     for (let i = 0; i < 14; i++) { const [x, z, r] = rockfall(i), g = H(x, z);
@@ -652,7 +678,7 @@ export default {
         for (const s of [-1, 1]) { const x = ex + ux * 5.6 + cx * s * 4.9, z = ez + uz * 5.6 + cz * s * 4.9, g = H(x, z); W(k, box(0.9, 1.6, 0.9), 0xb9b2a6, M(x, g + 0.8, z)); W(k, box(1.06, 0.14, 1.06), 0xd2c9b6, M(x, g + 1.67, z), false);
           W(k, box(0.42, 0.52, 0.42), 0x2b2f36, M(x, g + 2.05, z)); W(k, box(0.3, 0.4, 0.44), 0xffd27a, M(x, g + 2.05, z), false); }
         for (let d = 6; d < 42; d += 1.3) { const x0 = ex + ux * d, z0 = ez + uz * d; for (let o = -1.7; o <= 1.71; o += 1.15) { const x = x0 + cx * o, z = z0 + cz * o; W(k, box(1.08, 0.08, 1.2), (Math.round(d) + Math.round(o * 2)) % 3 ? 0xc8bda7 : 0xb3a993, M(x, H(x, z) + 0.03, z, a + (hash(d, o) - 0.5) * 0.08), false); }
-          for (const s of [-1, 1]) { const x = x0 + cx * s * 2.5, z = z0 + cz * s * 2.5; W(k, box(0.3, 0.2, 1.25), 0x8a837a, M(x, H(x, z) + 0.06, z, a), false);
+          for (const s of [-1, 1]) { k.pn++; // legacy decorative curb slot; keep the flagstones, greenery and lamps
             if (Math.round(d / 1.3) % 3 === 0) { const sx = x0 + cx * s * 3.4, sz = z0 + cz * s * 3.4, r = 0.5 + hash(d, s) * 0.3; k.add(jitter(new THREE.IcosahedronGeometry(r, 0), 0.25, d * s), [0x4e8a34, 0x5f9a3a, 0x3f7d2c][Math.round(d) % 3], { m: M(sx, H(sx, sz) + r * 0.6, sz, d), outline: false });
               if (Math.round(d) % 4 === 0) bloomClump(k, sx, H(sx, sz) + r * 1.3 - 0.102, sz, Math.round((d) * 7 + (sx) * 3), 1.00, low); } }
           if (Math.round(d / 1.3) % 8 === 4) { const s = Math.round(d / 1.3) % 16 === 4 ? 1 : -1, x = x0 + cx * s * 3.0, z = z0 + cz * s * 3.0, g = H(x, z); W(k, box(0.5, 0.4, 0.5), 0xb0a99c, M(x, g + 0.2, z)); W(k, cyl(0.06, 0.08, 2.6, 5), C.IRON, M(x, g + 1.6, z)); W(k, box(0.4, 0.5, 0.4), 0x2b2f36, M(x, g + 3.05, z)); W(k, box(0.3, 0.38, 0.44), 0xffd27a, M(x, g + 3.05, z), false); } } }
@@ -704,6 +730,17 @@ export default {
     RB_LAYOUT.push(...LAY); const sk = ks.build(MATS, OUT); sk.name = 'rb_struct_kit'; near.add(sk);
     rbPlazaGLB(low, LAY).then(g => { if (!g || !sk.parent) return; near.remove(sk); near.add(g); RB_STATS.plazaGLB = true; });
     yield;
+    if (RBB_ON) k.detail('plaza_west_return',()=>{
+      // This guard is runtime kit art whether the plaza's structural kit
+      // or a matching Blender bake is active; no double-drawn wall.
+      const w=WEST_RETURN, z=(w.z0+w.z1)*.5, run=w.z1-w.z0;
+      // Coarse rendered terrain between grid rows can sit below H.
+      // Seat the visual footing in those triangles without extending collision.
+      const base=westReturnBase(H,2.65);
+      const top=Y+.90, m=M(w.x,(top+base)*.5,z);
+      W(k,box(.5,top-base,run+.03),COURT_ON?courtPalette.ashlar:0xb9b2a6,m,false);
+      W(k,box(.66,.18,run+.07),COURT_ON?courtPalette.coping:0xd2c9b6,M(w.x,top-.04,z),false);
+    });
     near.add(k.build(MATS, OUT));
     if(COURT_ON){
       // Wayfinding is a flush inlay, not an extra object in the walking lane. It leads to the
@@ -832,7 +869,7 @@ function buildClimb({ SB, W, k, H, gmin, lampAt, low }) {
       SB('cwall', box(0.5, hh, l + 0.03), (i + j) % 3 ? 0xb9b2a6 : 0xb0a99c, M(x, g + hh / 2, z, yaw), (i + j) % 2 === 0);   // (cwall: plain ashlar in the bake, no drip lips stepping under the pitched coping)
       SB('coping', box(0.66, 0.42, l + 0.05), 0xd2c9b6, M(x, (ta + tb) / 2 + 0.06 - 0.21, z, yaw, Math.atan2(ta - tb, l)), false); } }
   // lantern piers flanking the top + the foot of the flight (the lanterns of the old landing), small lanterns on the coping at the thirds
-  const pier = (s, o) => { const [x, z] = C.side(s, o), y = (s <= 0 ? Y : C.walkO(s, o)) + 1.25, g = ground(x, z, 0.6) + 0.1, a = C.yawAt(s);
+  const pier = (s, o) => { const [x, z] = s === 0 ? climbHeadPier(Math.sign(o)) : C.side(s, o), y = (s <= 0 ? Y : C.walkO(s, o)) + 1.25, g = ground(x, z, 0.6) + 0.1, a = C.yawAt(s);
     SB('gpier', box(0.86, y - g, 0.86), 0xb9b2a6, M(x, (y + g) / 2, z, a)); SB('gpier', box(1.02, 0.14, 1.02), 0xd2c9b6, M(x, y + 0.07, z, a), false);
     W(k, cyl(0.05, 0.06, 0.35, 5), C2.IRON, M(x, y + 0.31, z), false); W(k, box(0.42, 0.52, 0.42), 0x2b2f36, M(x, y + 0.74, z, a)); W(k, box(0.3, 0.4, 0.44), 0xffd27a, M(x, y + 0.74, z, a), false); W(k, box(0.44, 0.4, 0.3), 0xffd27a, M(x, y + 0.74, z, a), false);
     W(k, cyl(0.02, 0.33, 0.24, 4), C2.IRON, M(x, y + 1.1, z, a + Math.PI / 4), false); };

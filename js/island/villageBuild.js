@@ -19,6 +19,7 @@ class RecKit {
   constructor(src = null) { this.stack = src ? src.stack : [new THREE.Matrix4()]; this.q = []; this.ao = src ? src.ao : null; }
   at(m, fn) { this.stack.push(this.stack[this.stack.length - 1].clone().multiply(m)); fn(); this.stack.pop(); }
   add(geo, color, opts = {}) { this.q.push([geo, color, opts, this.stack[this.stack.length - 1].clone()]); return geo; }
+  reserve(m) { this.q.push([null, 0, {m}, this.stack[this.stack.length - 1].clone()]); }
 }
 // [village-opt] a BoxGeometry without the faces nobody can see (BoxGeometry face order: +x, -x, +y, -y, +z, -z)
 const LAZY = (make) => ({ lazy: make });   // [village-opt] geometry built at replay time, not on the load path
@@ -145,12 +146,12 @@ export function buildVillage(h, { camRoom, Y0, C, sign }) {
       if (r.name === 'RUM ROW' && r.lx1 > -8 && along && am > -8) continue;   // [rum-hill-join] no village kerbs in the Rum Row / Hill Street mouth
       if (ox > -3 || VILLAGE_ROADS.some(q => q !== r && inRect(q, ox, oz)) || inRect(PLAZA_EXT, ox, oz, .5)) continue;
       if (lotsDoors.some(d => Math.hypot(d.lx - lx, d.lz - lz) < 3.4) || usaStyl.some(q => inRect(q, lx, lz, .2))) continue;
-      const [x, z] = T(lx, lz), y = roadY(r, lx, lz); W(k, box(along ? a1 - a - .04 : .3, .34, along ? .3 : a1 - a - .04), QUOIN, TRIM, M(x, y + .02, z, yaw0), false);
+      const [x,z] = T(lx,lz); k.reserve(M(x,0,z,yaw0)); // keep the replay quadrant and old piece slot without making a curb
       kr.push([side, along, e, a, a1]); }
     // [v4] kerb colliders: one box per unbroken run (not per stone)
     kr.sort((p, q) => p[0] - q[0] || p[3] - q[3]);
     for (let i = 0; i < kr.length;) { let j = i; while (j + 1 < kr.length && kr[j + 1][0] === kr[i][0] && Math.abs(kr[j + 1][3] - kr[j][4]) < .01) j++;
-      const [, al, e, a] = kr[i], a1 = kr[j][4], m = (a + a1) / 2, L = a1 - a; if (L > .5) addBox(...T(al ? m : e, al ? e : m), al ? L : .3, al ? .3 : L, yaw0); i = j + 1; }
+      const [, al, e, a] = kr[i], a1 = kr[j][4], m = (a + a1) / 2, L = a1 - a; if (L > .5) addBox(...T(al ? m : e, al ? e : m), al ? L : .3, al ? .3 : L, yaw0, {off:true, retiredCurb:true}); i = j + 1; }
     kr.length = 0; }
   // ---- buildings ----
   const rot = (f, u, v) => [f.cx + u * Math.cos(f.yaw) + v * Math.sin(f.yaw), f.cz - u * Math.sin(f.yaw) + v * Math.cos(f.yaw)];
@@ -361,7 +362,10 @@ export function buildVillageArt(mats, out, { low = false, slice = 6, sync = fals
   const X = rec.map(cellOf), cx = X.reduce((a, p) => a + p[0], 0) / (X.length || 1), cz = X.reduce((a, p) => a + p[1], 0) / (X.length || 1);
   const cells = [0, 1, 2, 3].map(() => { const q = new Kit(); q.ao = ao; return { k: q, n: 0, x: 0, z: 0 }; });
   const cellIdx = X.map(([x, z]) => (x < cx ? 0 : 1) + (z < cz ? 0 : 2));
-  const replay = (kit, [geo, color, o, mat]) => { kit.stack.length = 1; kit.stack[0] = mat; kit.add(realGeo(geo), color, o); };
+  const replay = (kit, [geo, color, o, mat]) => {
+    if (!geo) { kit.pn++; return; } // preserve the keys of the remaining village art
+    kit.stack.length = 1; kit.stack[0] = mat; kit.add(realGeo(geo), color, o);
+  };
   const finish = (grp, name, x, z) => { grp.name = name; grp.traverse(m => { if (!m.isMesh) return; m.name = name + '_' + (m.userData.outline ? 'outline' : m.userData.bucket);
       if (!m.userData.outline && m.userData.bucket !== 'glow') { m.castShadow = !low; m.receiveShadow = !low; } m.userData.noMerge = true; });
     const lod = new THREE.LOD(); lod.name = name + '_lod'; lod.position.set(x, 0, z); return { grp, lod }; };   // LOD children sit at (-x, -z): world-placed geometry
