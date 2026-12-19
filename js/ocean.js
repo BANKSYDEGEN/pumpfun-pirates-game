@@ -47,7 +47,20 @@ export function createOcean(quality) {
   const seg = low ? 140 : ultra ? 440 : 260;
   const NS = low ? 6 : 10; // lingering splash foam spots
   const geo = seaGeometry(size, seg, low ? 22 : 34); // [v348] t1828u/t1833u: denser skirt so mid-range (past inner ~450 m) stays smooth out past the SAIL arena (~1250 m)
+  // Reuse a 64 KiB noise tile for wind, wakes, reflections and foam.
+  // A filtered sample replaces four trigonometric hashes per noise octave.
+  const samples = new Uint8Array(256*256);
+  let seed = 749;
+  for (let i=0;i<samples.length;i++) {
+    seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+    samples[i] = seed >>> 24;
+  }
+  const noiseMap = new THREE.DataTexture(samples,256,256,THREE.RedFormat);
+  noiseMap.wrapS = noiseMap.wrapT = THREE.RepeatWrapping;
+  noiseMap.magFilter = noiseMap.minFilter = THREE.LinearFilter;
+  noiseMap.needsUpdate = true;
   const uniforms = {
+    uNoise: { value: noiseMap },
     uCoast: { value: null }, uCoastUV: { value: new THREE.Matrix3() }, uHarbor: { value: false },
     uTime: { value: 0 },
     uWaves: { value: W.map(v => new THREE.Vector4(v.dx, v.dz, v.a, v.k)) },
@@ -119,9 +132,11 @@ export function createOcean(quality) {
       uniform vec4 uHulls[${MAX_HULLS}]; uniform int uHullCount; uniform float uHullV[${MAX_HULLS}];
       uniform vec4 uSplash[${NS}];
       varying vec3 vWorld; varying vec3 vNormal; varying float vH; varying float vFogDepth;
-      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
-        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+      uniform sampler2D uNoise;
+      float noise(vec2 p){
+        vec2 f = fract(p);
+        return texture2D(uNoise,(floor(p)+f*f*(3.0-2.0*f)+0.5)/256.0).r;
+      }
       float fbm2(vec2 p){ return noise(p) * 0.62 + noise(p * 2.13 + 7.1) * 0.38; }
       // one small directional ripple: slope (gradient) of a*sin(k*d.p - s*t)
       vec2 rip(vec2 p, vec2 d, float k, float a, float s){ return a * k * cos(k * dot(d, p) - s * uTime) * d; }
@@ -195,6 +210,13 @@ export function createOcean(quality) {
         col *= 0.8 + 0.3 * smoothstep(0.1, 0.8, hh);
         float clarity = clamp(nearC * (1.0 - fres) * 0.6 * smoothstep(0.2, 0.85, hh + 0.2) + halo * 0.85, 0.0, 1.0);
         col = mix(col, clear, clarity * 0.8);
+        // Sunlight transmitted through wave faces and darker wind lanes in open water.
+        float sunlit = smoothstep(-0.04,0.48,uSun.y)*(1.0-st)*(1.0-fres);
+        float band = noise(p*0.027 + wind*uTime*0.045);
+        vec3 waterBody = mix(vec3(0.006,0.070,0.16),vec3(0.006,0.29,0.36),band);
+        col = mix(col, waterBody, sunlit*(0.64-0.36*halo));
+        float through = smoothstep(0.48,0.94,hh+0.19*dot(n.xz,wind));
+        col += vec3(0.025,0.27,0.22)*through*sunlit*(0.34+nearC*0.66);
         vec3 sunH = normalize(vec3(uSun.x, 0.0, uSun.z));
         float sss = pow(max(dot(-V, sunH), 0.0), 2.0) * smoothstep(0.4, 1.8, vH) * (0.4 + 0.6 * nearC);
         col += clear * sss * 0.7 * (1.0 - 0.5 * st);
@@ -208,7 +230,7 @@ export function createOcean(quality) {
         float shelf = (1.0-smoothstep(0.3,11.0,depth))*(1.0-st*0.73);
         vec3 tropical = mix(vec3(0.023,0.41,0.43),vec3(0.32,0.72,0.57),exp(-depth*0.61));
         #ifndef LOW_Q
-        if(shelf>0.01 && dist<120.0){
+        if(shelf>0.01 && dist<100.0 && uSun.y>0.1){
           vec2 q=p*1.9+gN*1.6+wind*uTime*0.31;
           float lattice=abs(sin(q.x+sin(q.y+uTime))+cos(q.y*1.37+uTime*0.7));
           tropical += vec3(0.17,0.21,0.16)*(1.0-smoothstep(0.02,0.17,lattice))*
@@ -273,7 +295,8 @@ export function createOcean(quality) {
         float swash = 1.0-smoothstep(0.16,1.38,depth+0.47*(ft-0.5));
         float wash = smoothstep(0.29,0.74,ft+swash*0.37)*swash;
         #ifndef LOW_Q
-        float bubbles = noise(p*3.2-wind*uTime*0.45);
+        float bubbles = ft;
+        if (swash>0.0 || foam>0.0 || depth<2.1) bubbles = noise(p*3.2-wind*uTime*0.45);
         foam *= mix(0.61,1.0,smoothstep(0.18,0.65,bubbles));
         wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bubbles*0.52;
         #endif
@@ -541,4 +564,39 @@ export function createRain(count) {
   const lines = new THREE.LineSegments(geo, mat);
   lines.frustumCulled = false;
   return { mesh: lines, uniforms };
+}
+
+// World-space flakes wrap around the camera, even when sailing at full speed.
+export function createSnow(count) {
+  const geo = new THREE.BufferGeometry();
+  const seeds = new Float32Array(count * 3);
+  for (let i = 0; i < seeds.length; i++) seeds[i] = Math.random();
+  geo.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
+  const uniforms = { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() } };
+  const mesh = new THREE.Points(geo, new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false,
+    vertexShader: `
+      uniform float uTime;
+      uniform vec3 uCam;
+      varying float alpha;
+      void main(){
+        vec3 span = vec3(44.,26.,44.);
+        float seed = position.z * 63.;
+        vec3 p = position * span;
+        p += vec3(0.52*uTime + sin(uTime+seed), -(1.1+position.x)*uTime, 0.55*cos(seed+uTime*0.8));
+        p = mod(p-uCam+span*0.5,span)-span*0.5;
+        vec4 mv = viewMatrix * vec4(p+uCam,1.);
+        float d = length(p);
+        alpha = smoothstep(0.6,2.,d)*(1.-smoothstep(13.,22.,d))*(1.-smoothstep(10.,13.,abs(p.y)));
+        gl_PointSize = clamp((22.+position.y*28.)/max(1.,d),1.,8.);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      varying float alpha;
+      void main(){
+        gl_FragColor = vec4(0.9,0.96,1.,alpha*(1.-smoothstep(0.13,0.5,length(gl_PointCoord-0.5))));
+      }`
+  }));
+  mesh.frustumCulled = false;
+  return { mesh, uniforms };
 }

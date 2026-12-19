@@ -12,6 +12,9 @@ import { escHtml } from './safe.js';
 
 // ---------------- pure helpers (tests/v346AdminSkyAndCollisions.test.mjs) ----------------
 export const TIME_PRESETS = [['auto', '🔄 AUTO', null], ['sunrise', '🌅 SUNRISE', 0.2604], ['noon', '☀️ NOON', 0.5], ['sunset', '🌇 SUNSET', 0.7396], ['night', '🌌 NIGHT', 0.9167], ['midnight', '🌑 MIDNIGHT', 0]];
+// The shared weather protocol retains 3 decimals. The manual slider only
+// sends whole percentages. Reserve one exact override for winter events.
+const SNOW_PRESET = 0.275;
 export const STORM_PRESETS = [['auto', '🌤 AUTO', null], ['clear', '☀️ CLEAR', 0], ['squall', '🌦 SQUALL', 0.42], ['tempest', '⛈ TEMPEST', 1]];
 export const SKY_CYCLE_MS = 1200 * 1000;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -32,17 +35,18 @@ export function envStep(cur, act, now = Date.now()) { const e = { ...DEFAULT_ENV
   if (act.k === 'slider') return { ...e, mode: e.mode === 'run' ? 'run' : 'hold', phase: sliderToPhase(act.v), t: now };
   if (act.k === 'freeze') { const ph = envPhase(e, now); return e.mode === 'hold' ? { ...e, mode: 'run', phase: ph, t: now } : { ...e, mode: 'hold', phase: ph, t: now }; }
   if (act.k === 'storm') return { ...e, storm: act.v === null || act.v === undefined ? null : clamp(Number(act.v) || 0, 0, 1) };
+  if (act.k === 'stormPreset' && act.id === 'snow') return { ...e, storm: SNOW_PRESET };
   if (act.k === 'stormPreset') { const p = STORM_PRESETS.find(x => x[0] === act.id); return p ? { ...e, storm: p[2] } : e; }
   if (act.k === 'bolt') return { ...e, bolt: (e.bolt | 0) + 1, bt: now };
   return e; }
 /** make this client's sky + weather follow an env (sky = js/skyCycle.js API, game = main.js game) */
 export function applyEnv(env, sky, game) { const e = env || DEFAULT_ENV;
   if (sky) { if (e.mode === 'hold') sky.setPhase(wrap(e.phase)); else if (e.mode === 'run') sky.runFrom(wrap(e.phase), e.t || Date.now()); else sky.clearPhase(); }
-  if (game) { if (e.storm === null || e.storm === undefined) game.stormOverride = null; else { game.stormOverride = clamp(+e.storm, 0, 1); game.storm = game.stormOverride; } }
+  if (game) { game.snow = e.storm === SNOW_PRESET; if (e.storm === null || e.storm === undefined) game.stormOverride = null; else { game.stormOverride = clamp(+e.storm, 0, 1); game.storm = game.stormOverride; } }
   return e; }
 export const freezeLabel = (env) => (env?.mode === 'hold' ? '▶ RUN CLOCK' : '⏸ FREEZE TIME');
 export const timeActive = (env) => { const e = env || DEFAULT_ENV; if (e.mode === 'auto') return 'auto'; const p = TIME_PRESETS.find(x => x[2] !== null && Math.abs(wrap(e.phase) - x[2]) < 0.0015); return e.mode === 'hold' && p ? p[0] : null; };
-export const stormActive = (env) => { const s = env?.storm; if (s === null || s === undefined) return 'auto'; return (STORM_PRESETS.find(x => x[2] !== null && Math.abs(x[2] - s) < 0.006) || [null])[0]; };
+export const stormActive = (env) => { const s = env?.storm; if (s === SNOW_PRESET) return 'snow'; if (s === null || s === undefined) return 'auto'; return (STORM_PRESETS.find(x => x[2] !== null && Math.abs(x[2] - s) < 0.006) || [null])[0]; };
 // ---- collisions ----
 export const COL_DEFAULT = { box: { s: 'box', w: 4, d: 1.2, h: 4 }, cyl: { s: 'cyl', r: 2, h: 4 }, noc: { s: 'box', w: 4, d: 4, h: 6 } };
 export function newColId(kind, now = Date.now(), rnd = Math.random) { return `!${kind === 'noc' ? 'noc' : 'col'}_${now.toString(36)}${Math.floor(rnd() * 1679616).toString(36).padStart(4, '0')}`.slice(0, 29); }
@@ -189,7 +193,7 @@ export function createWorldAdmin(o) {
     <div class="tw"><div class="g3">${TIME_PRESETS.map(p => `<button data-w="time" data-id="${p[0]}">${p[1]}</button>`).join('')}</div>
       <div class="sl"><input type="range" min="0" max="999" step="1" data-wi="time" aria-label="time of day"><span class="badge" data-wb="time">12:00 · SUNNY</span></div>
       <button class="wide" data-w="freeze">⏸ FREEZE TIME</button>
-      <div class="g3">${STORM_PRESETS.map(p => `<button data-w="storm" data-id="${p[0]}">${p[1]}</button>`).join('')}<button class="bolt" data-w="bolt">⚡ LIGHTNING</button><span></span></div>
+      <div class="g3">${STORM_PRESETS.map(p => `<button data-w="storm" data-id="${p[0]}">${p[1]}</button>`).join('')}<button class="bolt" data-w="bolt">⚡ LIGHTNING</button><button data-w="storm" data-id="snow">❄ SNOW</button></div>
       <div class="sl"><input type="range" min="0" max="100" step="1" data-wi="storm" aria-label="storm intensity"><span class="badge" data-wb="storm">STORM AUTO</span></div></div>
 `; }
   function htmlCols() { return `<h4>🧱 COLLISIONS <span class="sv" data-wb="save">💾 SAVED</span></h4>
@@ -206,7 +210,7 @@ export function createWorldAdmin(o) {
     box.querySelectorAll('[data-w="time"]').forEach(b => b.classList.toggle('on', b.dataset.id === ta)); box.querySelectorAll('[data-w="storm"]').forEach(b => b.classList.toggle('on', b.dataset.id === sa));
     const ts = q('[data-wi="time"]'); if (ts && document.activeElement !== ts) ts.value = String(phaseToSlider(ph)); const tb = q('[data-wb="time"]'); if (tb) tb.textContent = phaseBadge(ph) + (e.mode === 'run' ? ' ▶' : e.mode === 'hold' ? ' ⏸' : '');
     const fz = q('[data-w="freeze"]'); if (fz) { fz.textContent = freezeLabel(e); fz.classList.toggle('on', e.mode === 'hold'); }
-    const ss = q('[data-wi="storm"]'), cur = e.storm ?? (game.storm || 0); if (ss && document.activeElement !== ss) ss.value = String(Math.round(cur * 100)); const sb = q('[data-wb="storm"]'); if (sb) sb.textContent = e.storm === null || e.storm === undefined ? `STORM AUTO · ${Math.round(cur * 100)}%` : `STORM ${Math.round(e.storm * 100)}%`;
+    const ss = q('[data-wi="storm"]'), cur = e.storm ?? (game.storm || 0); if (ss && document.activeElement !== ss) ss.value = String(Math.round(cur * 100)); const sb = q('[data-wb="storm"]'); if (sb) sb.textContent = sa === 'snow' ? '❄ WINTER SNOW' : e.storm === null || e.storm === undefined ? `STORM AUTO · ${Math.round(cur * 100)}%` : `STORM ${Math.round(e.storm * 100)}%`;
     const sy = q('[data-w="sync"]'); if (sy) { sy.textContent = st.sync ? '🌐 SYNC ALL: ON' : '📍 LOCAL ONLY'; sy.classList.toggle('on', st.sync); } }
   function paintSave() { const s = q('[data-wb="save"]'); if (!s) return; s.classList.toggle('busy', !!st.saving || !st.saved); s.classList.toggle('err', !!st.err);
     s.textContent = st.err ? `⚠ NOT SAVED · ${st.err}` : st.saving || !st.saved ? '⏳ SAVING…' : '💾 SAVED'; }

@@ -33,7 +33,7 @@ import { equip as raulEquip, unequip as raulUnequip, equipped as raulEquipped, I
 export const GEAR_DEFAULTS = Object.freeze({ hat: 'none', outfit: 'shirtless', eyes: 'plain', parrot: 'none', hook: 'none', leg: 'none', face: 'none', beard: 'none', ears: 'none', teeth: 'none', boots: 'none', cape: 'none', flag: 'none', figure: 'none', pants: 'none' });   // [Raul shop items 2] + beard, earrings, gold teeth, boots, cape (the pirate) + flag, figurehead (your ship: js/shipGear.js)   // [v145] + face paint (own slot: worn with shades)
 // catalog ids that actually show on the pirate (everything else in a slot draws nothing). APPEND-ONLY: the wire code is the index.
 export const GEAR_RENDERS = Object.freeze({
-  hat: ['bandana', 'tricorn', 'bicorne', 'crown', 'crown_imperial', 'helmet_hq', 'mask_luchador'], outfit: ['tank', 'tshirt', 'coat', 'shirt', 'suit', 'singlet'], eyes: ['eyepatch', 'sunglasses', 'laser'],
+  hat: ['bandana', 'tricorn', 'bicorne', 'crown', 'crown_imperial', 'helmet_hq', 'mask_luchador', 'santa_hat', 'elf_hat'], outfit: ['tank', 'tshirt', 'coat', 'shirt', 'suit', 'singlet'], eyes: ['eyepatch', 'sunglasses', 'laser'],
   parrot: ['parrot_green', 'parrot_red', 'parrot_gold', 'parrot_blue', 'parrot_cockatoo', 'parrot_black', 'parrot_diamond', 'pet_monkey', 'pet_cat', 'pet_cat_black', 'pet_chimp', 'pet_gorilla', 'pet_gorilla_white', 'pet_tiger'], hook: ['hook_iron', 'hook_gold'],   // [Raul shop items 2] + shoulder pets (the parrot slot: one shoulder pet)
   leg: ['peg', 'peg_gold', 'peg_kraken', 'peg_ghost'],   // [Raul pegs 2] + the GHOST BONE PEG;   // [Raul shop items 2] + BANKSY's SPECIAL pegs (same side pick: legSide)   // one PEG LEG item; the side is gear.legSide
   face: ['facepaint_retardio'],   // [v145] Raul's Retardio face paint (v5 bodies only)
@@ -265,11 +265,16 @@ export function setCarriedWeapons({ sword = null, musket = null } = {}, src = 'i
 }
 export const storeWeapons = () => ({ ..._carry.prof }); // [rare-equip]
 export const carriedWeapons = () => ({ sword: _carry.sword === 'none' ? null : _carry.sword, musket: _carry.musket === 'none' ? null : _carry.musket });
+// Holiday headwear is a free local look over the profile's bare-head slot.
+const holiday = id => id === 'santa_hat' || id === 'elf_hat';
+export function chooseHat(id) {
+  setLocalGear({ hat: id, holidayChoice: true });
+}
 export function getLocalGear() { const g = localGear0(); g.carrySword = _carry.sword; g.carryMusket = _carry.musket; return g; }
 function localGear0() {
   const c = _mem || (_mem = readSave());
   if (!c || !c.gearV) return normalizeGear(c ? pickLook(c) : null);   // the look (skin / hair / sides) is kept even before any gear
-  return normalizeGear({ hat: c.hat, outfit: c.outfit, eyes: c.eyes ?? c.face, parrot: c.parrot, hook: c.hook, leg: c.leg, face: c.facePaint, ...Object.fromEntries([...EXTRA_SLOTS, 'pants'].map((k) => [k, c[k]])), ...pickLook(c) });
+  return normalizeGear({ hat: c.hat === 'none' && holiday(c.winterHat) ? c.winterHat : c.hat, outfit: c.outfit, eyes: c.eyes ?? c.face, parrot: c.parrot, hook: c.hook, leg: c.leg, face: c.facePaint, ...Object.fromEntries([...EXTRA_SLOTS, 'pants'].map((k) => [k, c[k]])), ...pickLook(c) });
 }
 export const getLocalColors = () => ({ skin: _skin });
 const LOCAL = new Set();   // your own pirates (on-foot + captain at the wheel), re-dressed by setLocalGear / setLocalSkin
@@ -284,10 +289,11 @@ function redressLocal() {
 // after shop_equip / a hat colour pick: { hat, outfit, eyes, parrot, hook, hatColor } (missing keys keep what you wear)
 export function setLocalGear(gear) {
   if (gear && ('sword' in gear || 'musket' in gear)) setCarriedWeapons({ sword: gear.sword, musket: gear.musket }, 'profile');   // [Raul carry] js/pvp.js gearChanged passes the whole profile gear
-  const g = normalizeGear({ ...getLocalGear(), ...(gear || {}) }), c = { ...(readSave() || { v: 1 }) };
-  c.v = 1; c.gearV = 1; c.hat = g.hat; c.outfit = g.outfit; c.eyes = g.eyes; c.face = g.eyes === 'plain' ? 'plain' : g.eyes; c.parrot = g.parrot; c.hook = g.hook; c.leg = g.leg; c.facePaint = g.face; for (const k of [...EXTRA_SLOTS, 'pants']) c[k] = g[k]; Object.assign(c, pickLook(g));
+  const g = normalizeGear({ ...getLocalGear(), ...(gear || {}) }), c = { ...(readSave() || _mem || { v: 1 }) };
+  if (gear?.holidayChoice) c.winterHat = holiday(g.hat) ? g.hat : null;
+  c.v = 1; c.gearV = 1; c.hat = holiday(g.hat) ? 'none' : g.hat; c.outfit = g.outfit; c.eyes = g.eyes; c.face = g.eyes === 'plain' ? 'plain' : g.eyes; c.parrot = g.parrot; c.hook = g.hook; c.leg = g.leg; c.facePaint = g.face; for (const k of [...EXTRA_SLOTS, 'pants']) c[k] = g[k]; Object.assign(c, pickLook(g));
   _mem = c; try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* memory only */ }
-  redressLocal();
+  g.hat = redressLocal().hat;
   try { window.dispatchEvent(new CustomEvent('pfp-gear-local', { detail: g })); window.dispatchEvent(new CustomEvent('pfp-gear', { detail: g })); } catch {}   // 'pfp-gear' = v106 crew / followers re-bake
   return g;
 }
@@ -297,6 +303,7 @@ function fromProfile(gear) {
   if (!gear || typeof gear !== 'object') return;
   setCarriedWeapons({ sword: gear.sword, musket: gear.musket }, 'profile');   // [Raul carry] your WEAPON STORE pick
   const cur = getLocalGear(), g = normalizeGear({ ...gear, ...pickLook(cur) });   // the free look stays on this device
+  if (g.hat === 'none' && holiday(cur.hat)) g.hat = cur.hat;
   if (gearKey(g) === gearKey(cur) && (_mem?.gearV)) return;
   setLocalGear(g);
 }
@@ -748,6 +755,7 @@ function dressClothes(p, gear, colors) {
   const key = gearKey(gear) + '|' + JSON.stringify(colors || {});
   if (p.gearKey === key) return Promise.resolve(p.gearMesh || null);
   try { tankTop(p, null); setBodyLook(p, gear); if (gear.outfit === 'tank') tankTop(p, outfitColors('tank', colors).cloth); } catch (e) { console.warn('[gear] look', e); }   // [v141]
+  winterCap(p, body, gear.hat);
   p.gearKey = key; const ticket = (p.gearTicket = (p.gearTicket || 0) + 1);
   const needLib = ['hat', 'eyes', 'parrot', 'hook'].some((s) => PIECES[`${s}:${gear[s]}`]);
   if (!needLib && !(OUTFITS[gear.outfit] && !(p.v5 && RAUL5['outfit:' + gear.outfit]))) {   // nothing of Timothy's: just Raul's items (or bare)
@@ -782,3 +790,72 @@ export function applyGear(target, gear, colors = null) {
 export function gearOnReady(root, p) { const g = root.userData.gear; return g ? dress(p, g, clothColors(g, root.userData.gearColors)) : null; }
 
 devHook('PFP_GEAR', { applyGear, setBodyLook, EYE_SWATCHES, SKIN_SWATCHES, HAIR_SWATCHES, CLOTH_SWATCHES, setLocalGear, setLocalSkin, getLocalGear, getLocalColors, outfitColors, HAT_SWATCHES, PARROTS, gearRenders, normalizeGear, gearToWire, gearFromWire, GEAR_RENDERS, GEAR_DEFAULTS });
+
+// Fit a single vertex-coloured mesh to the rig in bind space. The brim
+// follows the upper cranium, avoiding beard, ears and trailing braid.
+function winterCap(p, body, id) {
+  if (p.winterCap && p.winterCap.name === id) return;
+  if (p.winterCap) {
+    p.winterCap.removeFromParent();
+    p.winterCap.geometry.dispose();
+    p.winterCap.material.dispose();
+    p.winterCap = null;
+  }
+  if (!holiday(id)) return;
+  const head = body.skeleton.bones.findIndex(b => bn(b.name) === 'head');
+  if (head < 0) return;
+  const { position, skinIndex, skinWeight } = body.geometry.attributes;
+  const box = new THREE.Box3(), v = new THREE.Vector3();
+  const pts = [];
+  for (let i=0; i<position.count; i++) {
+    if (skinIndex.getX(i) !== head || skinWeight.getX(i) < 0.45) continue;
+    pts.push(i);
+    box.expandByPoint(v.fromBufferAttribute(position,i));
+  }
+  if (box.isEmpty()) return;
+  const top = box.max.y, seat = top - (top-box.min.y)*0.24;
+  box.makeEmpty();
+  for (const i of pts) if (position.getY(i) >= seat) box.expandByPoint(v.fromBufferAttribute(position,i));
+  const c = box.getCenter(new THREE.Vector3()), size = box.getSize(v);
+  const rx = size.x*0.56, rz = size.z*0.56, h = Math.max(rx,rz, (top-seat)*1.65);
+  const elf = id === 'elf_hat', n = p.lod === 'lo' ? 16 : 32;
+  const pos=[], rgb=[], ix=[], weights=[], bones=[];
+  const felt = elf ? 0x159254 : 0xce1736, trim = elf ? 0xd21a33 : 0xfff9ed;
+  function lathe(rows, tint) {
+    const color = new THREE.Color(tint), start = pos.length/3;
+    rows.forEach(([y,r,x=0,tilt=0,zig=0],j)=>{
+      for(let i=0;i<n;i++) {
+        const a = Math.PI*2*i/n, u = r*Math.cos(a), pleat = Math.cos(8*a);
+        pos.push(c.x+rx*(x+u*Math.cos(tilt)),seat+h*(y-u*Math.sin(tilt)+zig*pleat),c.z+rz*r*Math.sin(a));
+        const light = 0.93+0.07*pleat;
+        rgb.push(color.r*light,color.g*light,color.b*light);
+        bones.push(head,0,0,0); weights.push(1,0,0,0);
+        if(j) {
+          const k=start+j*n+i, l=start+j*n+(i+1)%n;
+          ix.push(k-n,k,l,l,l-n,k-n);
+        }
+      }
+    });
+  }
+  lathe([[0,1],[0.36,0.98],[0.68,0.82,0.03],[0.96,0.61,0.11,0.2],
+    [1.22,0.4,0.34,0.59],[1.35,0.24,0.67,1.34],[1.28,0.15,0.94,2],[1,0.025,1.18,2.55]],felt);
+  lathe([[0.02,0.88],[-0.03,1.03],[0.05,1.09],[0.22,1.09],[0.3,1.02,0,0,elf?0.13:0],[0.26,0.93,0,0,elf?0.13:0]],trim);
+  if (elf) lathe([[0.02,1.083],[0.066,1.1]],0xffc243);
+  const radius=elf?0.15:0.23;
+  lathe(Array.from({length:9},(_,i)=>{
+    const a=i*Math.PI/8;
+    return [0.91-radius*Math.cos(a),radius*Math.sin(a),1.18];
+  }),elf?0xffbf32:trim);
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(ix);
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+  geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));
+  geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(bones,4));
+  geo.computeVertexNormals();
+  const m = new THREE.SkinnedMesh(geo,new THREE.MeshStandardMaterial({
+    vertexColors:true, roughness:0.84, side:THREE.DoubleSide
+  }));
+  m.name=id; m.userData.isGear=true; m.frustumCulled=false; m.castShadow=p.lod!=='lo';
+  body.parent.add(m); m.bind(body.skeleton,body.bindMatrix); p.winterCap=m;
+}

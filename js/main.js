@@ -10,7 +10,7 @@ import { setAvatar } from './avatar.js';
 import * as THREE from 'three';
 import * as BA from './broadsideAim.js'; // [v347] t1824u broadside aim (no homing)
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createOcean, createSky, createRain, createBolt, waveHeight, FOG_COLOR, STORM_FOG, MAX_HULLS } from './ocean.js';
+import { createOcean, createSky, createRain, createSnow, createBolt, waveHeight, FOG_COLOR, STORM_FOG, MAX_HULLS } from './ocean.js';
 import { evalSkyNow, setPhase as setSkyPhase, clearPhase as clearSkyPhase, skyPhase, phaseName, isStormForced, skyCycle } from './skyCycle.js'; // [v343] day/night sky
 import { createWakes } from './wake.js'; // [aaa water] Kelvin wake trails
 import { initKit } from './shipKit.js'; // [Timothy] Blender ship art kit
@@ -246,6 +246,8 @@ const ocean = createOcean(FXQ); ocean.mesh.renderOrder = 2; scene.add(ocean.mesh
 const wakes = createWakes(FXQ, ocean.uniforms.uWaves); scene.add(wakes.mesh); // [aaa water] after the ocean
 const sky = createSky(); scene.add(sky.mesh);
 const rain = createRain(compact ? 900 : PHONE_MODE ? 2400 : quality === 'low' ? 1800 : ULTRA ? 9000 : 5000); scene.add(rain.mesh);
+let snow = null;
+const winterFog = new THREE.Color(0xc5dcec);
 const fx = new FX(scene, FXQ);
 const bolt = createBolt(); scene.add(bolt.mesh);
 const islands = createIslands(quality); scene.add(islands.group);
@@ -1513,8 +1515,13 @@ let camShipK = 1; // [Raul] upgrade visuals
 function camScale(ud) { return Math.max(1, Math.pow(ud.shipScale || 1, 0.8), 0.8 * (ud.frameK || 1)); }
 // [mobile] adaptive resolution: on phones / low quality, if a busy scene averages under ~40 fps for 2 s of
 // play, step the render pixel ratio down (1.25 -> 1.12 -> 1.0). Down only, so it never oscillates.
-const _adapt = adaptPlan(PR0, { minFps: 50 }); // [sharp] every device adapts; dips only below ~50 fps, then climbs back after a few smooth seconds. Floor 1.25 (no 1× / 0.85 blur).
-const ADAPT = { on: true, steps: compact ? [PR0, 1, 0.875].filter((v,i,a) => v <= PR0 && a.indexOf(v) === i) : _adapt.steps, min: compact ? 29 : 50, upFps: _adapt.upFps, upWindows: _adapt.upWindows, upWaitMs: _adapt.upWaitMs, t0: 0, n: 0, slow: 0, fast: 0, warm: 0, downAt: 0 };
+const _adapt = adaptPlan(PR0, { minFps: 50 });
+// Keep native resolution when smooth. Even 1x screens need a fallback if
+// sustained GPU pressure persists at the bottom of the regular ladder.
+const renderSteps = [PR0, ..._adapt.steps, 1.125, 1, 0.875, 0.75]
+  .filter((v,i,a) => v <= PR0 && a.findIndex(x => Math.abs(x-v)<0.01) === i)
+  .sort((a,b) => b-a);
+const ADAPT = { on: true, steps: renderSteps, min: compact ? 29 : 50, upFps: _adapt.upFps, upWindows: _adapt.upWindows, upWaitMs: _adapt.upWaitMs, t0: 0, n: 0, slow: 0, fast: 0, warm: 0, downAt: 0 };
 // [mobile-perf-2] phones: island pieces lost in the fog are not drawn. FogExp2 is >99.5 % fog colour past 2.3 / density (~550 m), so a
 // static island mesh whose whole bounding sphere sits beyond that is invisible anyway: skip it (draw calls + triangles), no visual change.
 // Only the static island art (terrain chunks, trees / palms / rocks / nature, docks, shops, hill street, coast kit), never a LOD's own
@@ -1523,7 +1530,8 @@ const FC = { list: [], t: 0, n: 0, re: /^(chunk_|foot_(trees|palms|rocks|nature|
 function fogCull() {
   const now = performance.now(); if (now - FC.t < 250) return; FC.t = now;
   if (now - (FC.c || 0) > 3000) { FC.c = now; const L = []; scene.traverse((o) => { if (o.isMesh && FC.re.test(o.name || '') && !o.parent?.isLOD && o.geometry) L.push(o); });
-    for (const o of FC.list) if (o.userData.fogHid && !L.includes(o)) { o.visible = true; o.userData.fogHid = false; } FC.list = L; }
+    const remaining = new Set(L);
+    for (const o of FC.list) if (o.userData.fogHid && !remaining.has(o)) { o.visible = true; o.userData.fogHid = false; } FC.list = L; }
   const d = scene.fog?.density; if (!d) { for (const o of FC.list) if (o.userData.fogHid) { o.visible = true; o.userData.fogHid = false; } return; }
   const far = 2.3 / d, cp = camera.position;
   for (const o of FC.list) { if (!o.visible && !o.userData.fogHid) continue; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
@@ -1533,14 +1541,15 @@ function fogCull() {
 const ADAPT_OFF = /[?&]adapt=0/.test(location.search); // [v330 perf] read once (was a regex every frame)
 function adaptResolution() {
   if (!ADAPT.on || game.state !== 'playing' || document.hidden || ADAPT_OFF) { ADAPT.t0 = 0; ADAPT.warm = 0; return; }
-  const now = performance.now(); if (!ADAPT.warm) ADAPT.warm = now; if (now - ADAPT.warm < 8000) return; // [perf2] loading / shader-compile hitches right after entering never count
+  const now = performance.now(); if (!ADAPT.warm) ADAPT.warm = now; if (now - ADAPT.warm < 4000) return; // [perf2] loading / shader-compile hitches right after entering never count
   if (!ADAPT.t0) { ADAPT.t0 = now; ADAPT.n = 0; return; }
   ADAPT.n++;
   if (now - ADAPT.t0 < 2000) return;
   const fps = ADAPT.n * 1000 / (now - ADAPT.t0); ADAPT.t0 = 0;
-  const next = ADAPT.steps.find(r => r < renderer.getPixelRatio() - 0.01);
-  ADAPT.slow = fps < ADAPT.min ? ADAPT.slow + 1 : 0; ADAPT.fast = fps > ADAPT.upFps ? ADAPT.fast + 1 : 0;
-  if (ADAPT.slow >= 2 && next) { ADAPT.slow = 0; ADAPT.downAt = now; renderer.setPixelRatio(next); onResize(); console.info('[gfx] fps', fps.toFixed(1), '-> pixel ratio', next); return; }
+  const pr = renderer.getPixelRatio();
+  const next = ADAPT.steps.find(r => r < pr - 0.01 && (fps >= 24 || r <= pr*0.8 || r === ADAPT.steps[ADAPT.steps.length-1]));
+  ADAPT.slow = fps < (pr <= 1 ? 29 : ADAPT.min) ? ADAPT.slow + 1 : 0; ADAPT.fast = fps > ADAPT.upFps ? ADAPT.fast + 1 : 0;
+  if (ADAPT.slow >= (fps < 24 ? 1 : 2) && next) { ADAPT.slow = 0; ADAPT.downAt = now; renderer.setPixelRatio(next); onResize(); console.info('[gfx] fps', fps.toFixed(1), '-> pixel ratio', next); return; }
   let up = null; for (let i = ADAPT.steps.length - 1; i >= 0; i--) { const r = ADAPT.steps[i]; if (r > renderer.getPixelRatio() + 0.01 && r <= PR0) { up = r; break; } }
   up ||= renderer.getPixelRatio() < PR0 - 0.01 ? PR0 : null;
   if (up) { const [w, h] = viewSize(); up = renderPixelRatio(w, h, up, ULTRA); }
@@ -1669,6 +1678,7 @@ function frame() {
     const dens = skySt.fogDensity * FOG_K;
     moodColor.setRGB(skySt.fogColor.r, skySt.fogColor.g, skySt.fogColor.b);
     if (sm > 0.01) moodColor.lerp(STORM_FOG, sm * 0.85);
+    if (game.snow) moodColor.lerp(winterFog, 0.18);
     scene.fog.color.copy(moodColor); scene.fog.density = dens;
     // [v344] background tracks zenith (not pale horizon) so any dome edge stays Caribbean blue / night indigo
     scene.background.setRGB(skySt.zenith.r, skySt.zenith.g, skySt.zenith.b);
@@ -1678,7 +1688,7 @@ function frame() {
     ocean.uniforms.uStorm.value = sky.uniforms.uStorm.value = wakes.uniforms.uStorm.value = sm;
     // rain OFF in fair weather (was always streaking at alpha 0.28 — caused Harbor grey rain)
     rain.uniforms.uAlpha.value = skySt.rainAlpha;
-    rain.mesh.visible = skySt.rainAlpha > 0.02;
+    rain.mesh.visible = !game.snow && skySt.rainAlpha > 0.02;
     // sky dome live state
     sky.uniforms.uSunDir.value.set(skySt.sunDir.x, skySt.sunDir.y, skySt.sunDir.z);
     sky.uniforms.uMoonDir.value.set(skySt.moonDir.x, skySt.moonDir.y, skySt.moonDir.z);
@@ -1752,6 +1762,15 @@ function frame() {
   updateWildlife(t, oc, game.state === "playing");
   if (HIGH) { sun.target.position.set(oc.x, 0, oc.z); sun.position.copy(sun.target.position).add(SUN_OFF); } // [Emerly] oc = ship, or the walker on foot
   rain.uniforms.uCam.value.copy(camera.position);
+  if (game.snow && !snow) {
+    snow = createSnow(compact ? 400 : PHONE_MODE || quality === 'low' ? 800 : ULTRA ? 4800 : 2400);
+    scene.add(snow.mesh);
+  }
+  if (snow) {
+    snow.mesh.visible = !!game.snow;
+    snow.uniforms.uCam.value.copy(camera.position);
+    snow.uniforms.uTime.value = t;
+  }
 
   if (game.state !== 'title') { updateBars(); updateEscortBars(); try { drawRadar(); } catch (e) { if (!drawRadar.warned) { drawRadar.warned = true; console.warn('[radar] minimap draw failed (rendering continues)', e); } } updateFireButtons(); emoteTick(); }   // [village-opt] a minimap error must never stop the frame (it froze the game with the v3 village)
   updateAmbient({ speed: player.speed, sail: player.anchor ? 0 : player.sail, playing: game.state === 'playing' && player.alive, hpFrac: player.hp / player.maxHp, roll: player.roll || 0, dt }); // [Raul] sound upgrades: sea / wind / creaks / low-hp
@@ -1892,11 +1911,11 @@ const pvpCtx = { skullImg, scene, game, enemies, balls, loot, fx, sfx, get dock(
   resetCamera, camera, controls, islands, joinBattle: () => { toTitle(); startPvp(); }, toTitle: () => toTitle(), rebuildShip: (lv) => rebuildPlayerShip(lv), rebuildShipSkin: (lv) => rebuildPlayerShipSkin(lv), prebuildSkin: (lv, skin) => prebuildSkin(lv, { ...shipOpts(), skin }, skin), warmShip: (o) => (typeof renderer.compileAsync === 'function' ? compileShipForScene(renderer, o, camera, scene).catch(() => {}) : Promise.resolve()), get shipOpts() { return PLAYER_SHIP; } };
 // [ultra] graphics menu (start page + pause): AUTO / LOW / HIGH / ULTRA (desktop only), saved on this device; a reload applies it
 {
-  const cur = ['low', 'high', 'ultra'].includes(gfxSaved) ? gfxSaved : 'auto';
+  const cur = gfxPick ? gfxPick : 'auto';
   const opts = [['auto', phoneModeAuto ? 'AUTO · PHONE' : 'AUTO'], ['low', 'LOW'], ['high', 'HIGH'], ...(isMobile ? [] : [['ultra', 'ULTRA']])];
   for (const box of [$('gfx-title'), $('gfx-pause')]) {
     if (!box) continue;
-    box.innerHTML = `<span class="label">GRAPHICS</span><span class="gfx-seg" role="radiogroup" aria-label="Graphics quality"></span><small class="gfx-note muted"></small>`;
+    box.innerHTML = `<span class="label">GRAPHICS <small>v692 · ${FXQ.toUpperCase()}</small></span><span class="gfx-seg" role="radiogroup" aria-label="Graphics quality"></span><small class="gfx-note muted"></small>`;
     const seg = box.querySelector('.gfx-seg'), note = box.querySelector('.gfx-note');
     for (const [id, label] of opts) {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.dataset.q = id; b.setAttribute('role', 'radio');

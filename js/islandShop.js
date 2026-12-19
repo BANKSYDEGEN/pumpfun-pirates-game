@@ -14,7 +14,7 @@ import { CREW_LOOK, CREW_DEFAULT, setCrewLoadout, getCrewLoadout, crewGear, crew
 import { goalStats, onGoalStats, goalCardHtml, goalRowsHtml } from './shopGoals.js'; // [Timothy] goal progress (cards, detail, profile)
 import { ON_PORTAL } from './config.js';
 import { gearThumbEl, gearLive, releaseGearPreviews } from './gearThumbs.js'; // [Timothy] real 3D card art (the v4 pirate wearing the item)
-import { getLocalGear, setLocalGear, CAPE_SWATCHES } from './pirateGear.js';
+import { chooseHat, getLocalGear, setLocalGear, CAPE_SWATCHES } from './pirateGear.js';
 import { openGearColorPicker } from './gearColorPicker.js';
 import { boostOf, boostChipHtml, boostChips, boostsFor, currentBoosts, BOOST_STATS, BOOST_MODE, COMBAT_CAP, ARENA_WEAPON_BOOSTS, fmtPct, statPreview } from './boosts.js'; // [Emerly] ITEM SKILL BOOSTS: chips, detail, totals
 
@@ -162,10 +162,14 @@ const MUSK_BANDS = '<span style="color:#c9c9c9">COMMON 1-5</span> · <span style
 export const tabSlots = (V, tab) => tab === 'shoes' ? (V.shoeSlots || []) : tab === 'gear' || tab === 'wardrobe' ? V.slots : [];   // [v6-store-clothes] CHANGING ROOM = the same chips   // [V6 store] the SHOES & PANTS tab's chips
 export const tabForSlot = (V, slot) => V.shoeSlots?.includes(slot) && V.tabs.includes('shoes') ? 'shoes' : null; // [Timothy] WEAPON STORE tabs: one gear slot each
 const displayName = (name) => (view.vendor === 'crew' && typeof name === 'string') ? name.replace(/^CREW /, '') : name;
+const WINTER_HATS = [
+  { slot: 'hat', id: 'santa_hat', label: 'SANTA HAT', price: 0, winter: true },
+  { slot: 'hat', id: 'elf_hat', label: 'ELF HAT', price: 0, winter: true }
+];
 const itemsFor = () => view.tab === 'skins' ? sortShipSkins(SKIN_ITEMS).map(it => ({ kind: 'skin', key: it.id, it, name: it.name }))
   : sortByPrice(TAB_SLOT[view.tab] ? WEAPON_ITEMS.filter(it => it.slot === TAB_SLOT[view.tab]).map(it => ({ kind: 'gear', key: gearKey(it), it, name: it.label }))
-  : [...GEAR_ITEMS, ...CREW_ITEMS].filter(it => it.slot === view.slot && (it.slot !== 'parrot' || (view.tab === 'wardrobe' ? true : it.id === 'parrot_green')) && !(view.vendor === 'clothes' && STORE_HIDDEN.has(gearKey(it)))   /* [V6 store] clothes BOOTS tab = the V6 shoes only */).map(it => ({ kind: 'gear', key: gearKey(it), it, name: it.label })), x => x.it.price); // [v157] cheapest first; [hide-shoes] Clothes Store hides boots · skins: sortShipSkins (prestige at the bottom)
-const eqGear = (slot) => state.equipped.gear?.[slot] ?? (slot === 'sword' ? SWORD_FREE : slot === 'musket' ? MUSKET_FREE : CREW_DEFAULT[slot]); // [Timothy] a state without the crew slots (older server) = the crew uniform
+  : [...GEAR_ITEMS, ...CREW_ITEMS, ...WINTER_HATS].filter(it => it.slot === view.slot && (it.slot !== 'parrot' || (view.tab === 'wardrobe' ? true : it.id === 'parrot_green')) && !(view.vendor === 'clothes' && STORE_HIDDEN.has(gearKey(it)))   /* [V6 store] clothes BOOTS tab = the V6 shoes only */).map(it => ({ kind: 'gear', key: gearKey(it), it, name: it.label })), x => x.it.price); // [v157] cheapest first; [hide-shoes] Clothes Store hides boots · skins: sortShipSkins (prestige at the bottom)
+const eqGear = (slot) => slot === 'hat' && WINTER_HATS.some(it => it.id === getLocalGear().hat) ? getLocalGear().hat : state.equipped.gear?.[slot] ?? (slot === 'sword' ? SWORD_FREE : slot === 'musket' ? MUSKET_FREE : CREW_DEFAULT[slot]); // [Timothy] a state without the crew slots (older server) = the crew uniform
 function statusOf(x) {
   const g = goalProgress(liveGoal(x.it), state.stats);
   if (x.it.slot === 'parrot' && x.it.id === 'parrot_green' && view.tab !== 'wardrobe') return { k: state.owner || state.gold >= x.it.price ? 'buy' : 'poor', owned: false, g: null };
@@ -387,7 +391,10 @@ function confirmBuy(x) {
     hideConfirm(); render(); toast(x.it?.crew ? `Your crew can wear ${x.name} (CREW ROOM)` : `${x.name} is yours`); };
 }
 const hideConfirm = () => $('.ishop-confirm', root).classList.add('hidden');
-async function doEquip(x) { state = await provider.equip(x.kind, x.key); if (x.it?.crew) setCrewLoadout(state.equipped?.gear || {}); render(); }
+async function doEquip(x) {
+  state = await provider.equip(x.kind, x.it?.winter ? 'hat:none' : x.key);
+  if (x.it?.slot === 'hat') chooseHat(x.it.id);
+  if (x.it?.crew) setCrewLoadout(state.equipped?.gear || {}); render(); }
 function toast(t) { const el = document.createElement('div'); el.className = 'ishop-toast'; el.textContent = t; $('.ishop-panel', root).appendChild(el); setTimeout(() => el.remove(), 2200); }
 
 // ---------- API ----------
