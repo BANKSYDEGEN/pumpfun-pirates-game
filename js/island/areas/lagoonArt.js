@@ -27,6 +27,63 @@ const _col = new THREE.Color(), _c2 = new THREE.Color();
 const STRATA = [0xb08e6a, 0x8a7a68, 0xc9a97e, 0x7a6f64, 0xa5876a, 0xd6bb8e, 0x8f7b66, 0xbf9c74].map(h => new THREE.Color(h));
 const MOSS = new THREE.Color(0x5e9a3c), MOSS_D = new THREE.Color(0x3f7a30), WET = new THREE.Color(0x4a4d50);
 
+// Sculpt only the old four-box grotto shell; anchors, floor, stone decks and clearance are external.
+export function grottoRockGeometry(G, low) {
+  const nx = low ? 4 : 8, nz = low ? 2 : 4, ny = low ? 2 : 4;
+  const left = G.x0 + 0.41, right = G.x1 - 0.41, back = G.z0 + 0.14, mouth = G.z1;
+  const pos = [], tint = [], rgb = new THREE.Color(), shade = new THREE.Color();
+  const dark = new THREE.Color(0x41454a), slate = new THREE.Color(0x8e8b7e), seam = new THREE.Color(0xb9b098);
+  const rock = (a,b,c,face) => {
+    const y = ((a[1] + b[1] + c[1]) / 3) - G.y;
+    const xa = (a[0] + b[0] + c[0]) / 3 - left, za = (a[2] + b[2] + c[2]) / 3 - back;
+    const strata = 0.5 + 0.5 * Math.sin((y + xa * 0.14 + za * 0.08) * 3.3);
+    const wet = 1 - sm(0.15, 2.8, y), vein = sm(0.88, 1, strata);
+    rgb.copy(dark).lerp(slate, Math.min(1, face * (0.42 + 0.47 * strata) * (1 - 0.40 * wet)));
+    rgb.lerp(seam, 0.20 * vein * face);
+    for (const p of [a,b,c]) {
+      pos.push(...p);
+      shade.copy(rgb).multiplyScalar(0.94 + sm(0, 4, p[1] - G.y) * 0.06);
+      tint.push(shade.r, shade.g, shade.b);
+    }
+  };
+  const plane = (rows, cols, pt, face, flip = false) => {
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const a = pt(i/cols,j/rows), b = pt((i+1)/cols,j/rows);
+      const c = pt(i/cols,(j+1)/rows), d = pt((i+1)/cols,(j+1)/rows);
+      if (flip) { rock(a,c,b,face); rock(b,c,d,face); }
+      else { rock(a,b,c,face); rock(b,d,c,face); }
+    }
+  };
+  const x = u => left + u * (right - left);
+  const lip = u => G.y + 5.92 + 0.52 * Math.sin(u * Math.PI) + 0.13 * Math.sin(u * Math.PI * 6);
+  const roofY = (u,v) => lip(u) + 0.14 * Math.sin(u * Math.PI * 3) * Math.sin(v * Math.PI);
+  const frontZ = u => mouth - 0.19 + 0.15 * Math.sin(u * Math.PI * 5);
+  const lipTop = u => G.y + 7.3 - 0.18 * Math.sin(u * Math.PI * 3.5);
+  // Roof underside faces into the room; the broken outer lip shades the cave entrance.
+  plane(nz,nx,(u,v) => [x(u),roofY(u,v),back + v * (frontZ(u) - back)],0.57);
+  plane(1,nx,(u,v) => [x(u),lip(u) + v * (lipTop(u) - lip(u)),frontZ(u)],1);
+  plane(1,nx,(u,v) => [x(u),lipTop(u) - 0.18 * (1 - v),back + v * (frontZ(u) - back)],0.94,true);
+  // Layered rock face behind the chest. Keep every projection behind the original back wall face.
+  plane(ny,nx,(u,v) => [x(u),G.y - 0.10 + v * (lip(u) - G.y + 0.20),
+    back - 0.23 * Math.sin(u * Math.PI * 3) ** 2 * Math.sin(v * Math.PI * 3) ** 2],0.77);
+  for (const side of [-1,1]) {
+    plane(ny,nz,(u,v) => [(side < 0 ? left : right) + side * 0.14 * Math.sin(u * Math.PI * 3) ** 2 * Math.sin(v * Math.PI) ** 2,
+      G.y - 0.12 + v * (roofY(side < 0 ? 0 : 1,u) - G.y + 0.26),
+      back + u * (frontZ(side < 0 ? 0 : 1) - back)],0.64,side < 0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.computeVertexNormals();
+  // Kit computes material tags and vertices per face; copy the baked RGB after its merge input is prepared.
+  return { g, tint: new Float32Array(tint) };
+}
+
+export function buildGrottoRock(k, G, low) {
+  const { g, tint } = grottoRockGeometry(G, low);
+  const part = k.add(g, 0xffffff, { mat: 3, outline: false });
+  part.attributes.color.array.set(tint);
+}
+
 // ---------------------------------------------------------------- 1. HILL: strata skin ----------------------------------------------------------------
 // The ground is a 4 m triangle grid (foot.js Htri). The skin samples those exact triangles every `step` m and pushes each vertex out along a
 // SMOOTHED normal by a strata profile (caprock lips every ~2.4 m, noise bulges), weighted by a smoothed steepness, so it is crack-free and
@@ -401,10 +458,10 @@ export { signTexture };
 // ---------------------------------------------------------------- the one hook lagoon.js calls ----------------------------------------------------------------
 // ctx: { MATS, OUT, low, H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, PATH, avoid, lanterns } -> { tick(t) }
 export function buildLagoonArt(ctx) {
-  const { MATS, OUT, low, H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, PATH, lanterns = [] } = ctx; const mats = [], t0 = performance.now(); let dead = false, F = null, skin = null, rev = -1;
+  const { MATS, OUT, low, H, waterfallHeight = H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, PATH, lanterns = [] } = ctx; const mats = [], t0 = performance.now(); let dead = false, F = null, skin = null, rev = -1;
   const px = () => { try { return Math.min(2, window.devicePixelRatio || 1); } catch { return 1; } };
   // The near effect stays intact; distance gets one broad, cheaper veil on the same curtain.
-  const fx = waterfallFX({ H, LAKE, low }); near.add(fx.grp); mats.push(...fx.mats);
+  const fx = waterfallFX({ H: waterfallHeight, LAKE, low }); near.add(fx.grp); mats.push(...fx.mats);
   const vf = fx.grp.getObjectByName('lagoon_falls_veil');
   if (vf && far) far.add(distantFallsVeil(vf.geometry, uTime));
   const rocks = wetRocks({ STONES, LAKE, low }); if (rocks) near.add(rocks);

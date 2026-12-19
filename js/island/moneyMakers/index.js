@@ -1,3 +1,4 @@
+import { createSalvageDive } from './dive.js';
 import { batchShopFront } from './staticBatch.js';
 import { formatGoldAmount } from '../../goldFormat.js';
 import { itemIconHtml } from '../../inventory/itemIcon.js';
@@ -91,9 +92,8 @@ export function createMoneyMakers(ctx) {
   for (const [k, s] of Object.entries(SITES.buyers)) { fitted(s, () => put(P.buyerPost(s.name.toUpperCase(), k === 'fort' ? '#2a4a6a' : k === 'jungle' ? '#2a5a2a' : '#5a2a2a'), s.x, s.z, s.ry, s.y));
     const ringM = put(P.ring(s.door ? 2.4 : C.CRATE.deliverR, 0xffcd77), s.x, s.z, 0, s.y); ringM.position.y += 0.08; const bc = put(P.beacon(), s.door ? s.door.x : s.x, s.door ? s.door.z : s.z, 0, s.door ? s.door.y : null); ringM.visible = bc.visible = false; buyerMk[k] = { ring: ringM, beacon: bc };
     spot('buyer_' + k, 'buyer', s.x, s.z, C.CRATE.deliverR, `${s.name.toUpperCase()} · DELIVER CRATE`, { to: k }); }
-  const diveM = {};
-  for (const d of SITES.dive) { const o = d.kind === 'chest' ? P.wreckChest() : P.clam(); put(o, d.x, d.z, d.x % 3); const bub = P.diveBuoy(); const wy = world.water(d.x, d.z); put(bub, d.x + 1.2, d.z, 0, (wy ?? G(d.x, d.z))); diveM[d.id] = { o, bub };
-    spot('dive_' + d.id, 'dive', d.x, d.z, 3.4, d.kind === 'chest' ? 'DIVE · PRY THE WRECK CHEST' : 'DIVE · PRY THE GIANT CLAM', { d }); }
+  for (const d of SITES.dive) { put(d.kind === 'chest' ? P.wreckChest() : P.clam(), d.x, d.z, d.x % 3); const bub = P.diveBuoy(); const wy = world.water(d.x, d.z); put(bub, d.x + 1.2, d.z, 0, (wy ?? G(d.x, d.z)));
+    spot('dive_' + d.id, 'dive', d.x, d.z, 3.4, d.kind === 'chest' ? 'DIVE · SEARCH THE WRECK' : 'DIVE · SEARCH THE CLAM BED', { d }); }
   const potM = {};
   for (const p of SITES.pots) { const o = put(P.crabPot(), p.x, p.z, 0); const lb = P.label(''); lb.position.y = 1.55; o.add(lb); potM[p.id] = { o, lb }; spot('pot_' + p.id, 'pot', p.x, p.z, 2.4, 'SET CRAB POT', { p }); }
   const mineM = {};
@@ -285,19 +285,21 @@ export function createMoneyMakers(ctx) {
         takeCrate(route, { run: d.mine ? d.run : rid('loot'), pvpM: d.pvpM || 0 }); say(`📦 LOOTED A CONTRABAND CRATE<small>deliver to the ${SITES.buyers[route.to].name}</small>`); } } }
 
   // ======================= 4. DIVING / CRAB POTS / MINING =======================
-  const dive = { on: false, d: null, o2: 100, pry: 0, need: 3 };
-  function startDive(d) {
-    const w = W(), wy = world.water(w.x, w.z); if (!(w.swim || w.body?.swim || (wy != null && wy - G(w.x, w.z) > 1.4 && w.y < wy + 0.4))) { say('🤿 SWIM OUT OVER THE BUBBLES FIRST<small>then dive</small>'); return; }
-    Object.assign(dive, { on: true, d, o2: C.DIVE.o2, pry: 0, need: C.DIVE.pry[d.kind] || 3 }); ui.o2.show(true); ui.o2.set(100, 0, d.kind === 'chest' ? 'PRY THE CHEST' : 'PRY THE CLAM'); say('🤿 HOLD YOUR BREATH!<small>' + (touch ? 'tap PRY' : 'tap E / PRY') + ' fast before your O₂ runs out</small>', 1800);
-  }
-  function pryTap() { if (!dive.on) return; dive.pry = Math.min(1, dive.pry + 0.42 / dive.need); }
-  ui.o2.btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); pryTap(); });
-  async function tickDive(dt) { if (!dive.on) return; dive.o2 -= C.DIVE.drain * dt; dive.pry = Math.max(0, dive.pry - dt * 0.02); ui.o2.set(dive.o2, dive.pry);
-    const w = W(); if (Math.hypot(w.x - dive.d.x, w.z - dive.d.z) > 5) { endDive(); say('🤿 YOU DRIFTED AWAY · SURFACED'); return; }
-    if (dive.pry >= 1) { const d = dive.d; endDive(); const r = await api.call('isl_gather', { src: 'dive', spot: d.id, kind: d.kind });
-      if (r?.ok) { api.onKill('salvage'); say(`🤿 ${itemsTxt(r.items)}<small>in your inventory · sell at the Treasure Trader</small>`, 2600); refreshInv(); } else say(why(r)); return; }
-    if (dive.o2 <= 0) { endDive(); say('🫧 OUT OF BREATH!<small>you kick back up · nothing pried loose</small>', 2200); } }
-  function endDive() { dive.on = false; ui.o2.show(false); }
+  let diveMarker = null;
+  const diveUi = { ...ui.o2, show(on) {
+    if (on && !diveMarker) {
+      diveMarker = new THREE.Mesh(new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({color:0x9fffe0}));
+      diveMarker.name='salvage_glint'; diveMarker.visible=false; root.add(diveMarker);
+    }
+    ui.o2.show(on);
+  } };
+  const diver = createSalvageDive({ walker, world, pirate, camera:ctx.camera, marker: () => diveMarker, ui:diveUi, toast:say,
+    async gather(d) {
+      const r = await api.call('isl_gather', { src: 'dive', spot: d.id, kind: d.kind });
+      if (r?.ok) { api.onKill('salvage'); say(`🤿 ${itemsTxt(r.items)}<small>in your inventory · sell at the Treasure Trader</small>`, 2600); refreshInv(); }
+      else say(why(r));
+    } });
+  const dive = diver.state, startDive = diver.start, pryTap = diver.act;
   // crab pots
   const potKey = (id) => `crab:${id}`;
   async function usePot(p) { const t = api.timers()[potKey(p.id)];
@@ -365,7 +367,7 @@ export function createMoneyMakers(ctx) {
 
   // ======================= interact + tick =======================
   function interact(q) {
-    if (dive.on && q.mm === 'dive') { pryTap(); return; }
+    if (dive.on) return;
     switch (q.mm) {
       case 'board': openBoard(); break;
       case 'coliseum': openColiseum(); break;
@@ -385,12 +387,11 @@ export function createMoneyMakers(ctx) {
     for (const [cid, M] of Object.entries(plotM)) { const t = T[`plot:${cid}`], q = spots.find(s => s.id === 'mm_plot_' + cid); const s = C.plotStage(t?.t0, now); M.o.userData.setStage(Math.max(0, s.stage));
       M.lb.userData.set(!t ? '' : s.ready ? 'READY!' : C.fmtClock(s.left), s.ready ? '#8acb4a' : '#ffcd77'); q.label = !owns(cid) ? '🌱 SPICE PLOT · COTTAGE OWNERS' : !t ? '🌱 PLANT CANE + SPICES' : s.ready ? '🎋 HARVEST' : `🌱 GROWING · ${C.fmtClock(s.left)}`; }
     if (stillMesh && stillCid) { const t = T[`still:${stillCid}`], s = C.stillState(t?.t0, now); stillMesh.userData.fire.visible = s.phase === 'brewing'; stillMesh.userData.bottles.visible = s.phase === 'ready'; }
-    for (const q of spots) if (q.mm === 'dive') q.used = dive.on && q.d !== dive.d;
   }
   function tick(dt, onFoot) {
-    if (!onFoot) { if (wasOn) { wasOn = false; if (carry) dropCrate('aboard'); endDive(); endHorde(false, 'you went aboard'); pve.clear(); ui.setHud(''); } return; }
+    if (!onFoot) { diver.stop(); if (wasOn) { wasOn = false; if (carry) dropCrate('aboard'); endHorde(false, 'you went aboard'); pve.clear(); ui.setHud(''); } return; }
     if (!wasOn) { wasOn = true; api.refresh().then(() => labels()).catch(() => {}); }
-    tickCamps(dt); pve.tick(dt); tickHorde(); tickCrate(dt); tickDrops(); tickDive(dt); swinging = Math.max(0, swinging - dt);
+    tickCamps(dt); pve.tick(dt); tickHorde(); tickCrate(dt); tickDrops(); swinging = Math.max(0, swinging - dt);
     acc += dt; if (acc > 0.5) { acc = 0; labels(); }
     slow += dt; const boardEvery = (duel.id || ui.isOpen) ? ISL_BOARD_OPEN_S : ISL_BOARD_NEAR_S; if (slow > boardEvery) { slow = 0; if (!tabHidden()) { if (duel.id || ui.isOpen) pollDuel(); else if (api.live !== false && Math.hypot(W().x - SITES.wanted.x, W().z - SITES.wanted.z) < 40) pullBoard(false); } }
     const H = carry ? `${C.crateBanner(carry.buyer)}${carry.tier === 'cutthroat' ? `<small>PvP ground ${Math.min(C.CRATE.tiers.cutthroat.pvpMeters, Math.round(carry.pvpM))}/${C.CRATE.tiers.cutthroat.pvpMeters} m · ${Math.round(Math.hypot(W().x - SITES.buyers[carry.to].x, W().z - SITES.buyers[carry.to].z))} m to go</small>` : `<small>${Math.round(Math.hypot(W().x - SITES.buyers[carry.to].x, W().z - SITES.buyers[carry.to].z))} m to go</small>`}`
@@ -404,5 +405,5 @@ export function createMoneyMakers(ctx) {
     takeCrate: (id) => takeCrate(ROUTES.find(r => r.id === id)), dropCrate, deliver, startHorde, endHorde, startDive, pryTap, usePot, usePlot, mineAt, interact, sell,
     setBoard(b) { board = { wanted: b.wanted || [], duels: b.duels || [], claims: b.claims || [] }; wanted.userData.setPosters(board.wanted.slice(0, 3)); },
     ff(sec) { for (const t of Object.values(api.st.timers)) t.t0 -= sec * 1000; api.save(); labels(); }, labels };
-  return { interact, tick, openBoard, openColiseum, netState, onPeer, root, api, ui, clear: () => tick(0, false) };
+  return { interact, tick, diveActions: diver.actions, cancelDive: diver.stop, openBoard, openColiseum, netState, onPeer, root, api, ui, clear: () => tick(0, false) };
 }

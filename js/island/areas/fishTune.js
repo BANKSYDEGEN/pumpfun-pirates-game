@@ -10,3 +10,42 @@ export const fmtKg = (kg) => kg < 1 ? Math.round(kg * 1000) + ' g' : (kg < 10 ? 
 // the length the 3D fish is shown at (m): real lengths, lifted for the little ones and capped for the serpent so they read in the hands
 export const showLen = (cm) => Math.min(2.3, 0.34 + cm / 100 * 0.78);
 
+
+// One logical action for click, tap, keyboard and controller. A second event
+// for the same press cannot spend a strike or reel twice.
+export const PULL_GAP_S = 0.20;
+export function nextReelZone(width, marker, rnd = Math.random) {
+  const min = width / 2, max = 1 - min, clear = min + 0.06;
+  const l = Math.max(0, marker - clear - min), r = Math.max(0, max - marker - clear);
+  const t = rnd() * (l + r);
+  if (l + r <= 0) return marker < 0.5 ? max : min;
+  return t < l ? min + t : max - r + t - l;
+}
+export function makeReelFight(rarity, t, rnd = Math.random) {
+  const tier = TIERS[rarity] || TIERS.common;
+  const p = 0, zc = [0.34, 0.50, 0.66][Math.min(2, Math.floor(3 * rnd()))];
+  return { ...tier, got: 0, need: tier.pulls, miss: 0, p, dir: 1, zc, t0: t, lastPull: -Infinity };
+}
+export function stepReel(f, t, dt) {
+  const travel = (f.dir > 0 ? f.p : 2 - f.p) + f.hz * 2 * Math.max(0, dt);
+  const phase = travel % 2;
+  f.dir = phase < 1 ? 1 : -1;
+  f.p = phase <= 1 ? phase : 2 - phase;
+  if (f.drift) f.zc = Math.min(1 - f.zone / 2, Math.max(f.zone / 2, f.zc + Math.sin(t * 2.3) * dt * 0.35));
+}
+export function reelPull(f, t, rnd = Math.random) {
+  if (t - f.t0 > FIGHT_S) return 'expired';
+  if (t - f.lastPull < PULL_GAP_S) return 'wait';
+  f.lastPull = t;
+  const dist = Math.abs(f.p - f.zc);
+  if (dist > f.zone / 2) return ++f.miss >= STRIKES ? 'snap' : 'miss';
+  if (++f.got >= f.need) return 'land';
+  f.zc = nextReelZone(f.zone, f.p, rnd);
+  return dist <= f.zone * 0.18 ? 'perfect' : 'good';
+}
+// Only the rod station, within the same usable area as its interaction prompt.
+export function atRodStation(me, dock, dockY) {
+  return !!me && me.fishAllowed !== false && Math.abs(me.y - dockY) <= 0.65 &&
+    Math.abs(me.x - dock.x) <= dock.hw + 0.25 && me.z >= dock.z1 - 0.65 &&
+    Math.hypot(me.x - dock.x, me.z - (dock.z1 + 1.2)) <= 2.6;
+}

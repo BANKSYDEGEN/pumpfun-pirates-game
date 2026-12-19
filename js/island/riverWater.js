@@ -467,7 +467,7 @@ export function upgradeRiver(footRoot, { FM, low, uTime, ocean = null }) {
   if (oldFall) { oldFall.visible = false; oldFall.userData.replacedBy = 'curtain'; }
   if (oldMist) { oldMist.visible = false; }
   const curtain = new THREE.Mesh(
-    waterfallGeometry({ H: FM.H, LAKE: FM.LAKE, low }),
+    waterfallGeometry({ H: FM.waterfallHeight || FM.H, LAKE: FM.LAKE, low }),
     waterfallMaterial({ uTime: uTime || { value: 0 }, low }),
   );
   curtain.name = 'foot_waterfall_fx'; curtain.renderOrder = 4; curtain.frustumCulled = false;

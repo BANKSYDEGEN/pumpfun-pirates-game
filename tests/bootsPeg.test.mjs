@@ -3,7 +3,7 @@
 // of the kept boot reaches the peg / knee sleeve, the boot hide rule leaves the peg leg to PEG5. Plus: the fit, the skin, the tri budget.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BOOT_CUT, BOOT5, bootKeep, bootHides } from '../js/bootPeg.js';
+import { BOOT_CUT, BOOT5, bootKeep, bootHides, fitV7MaleSole } from '../js/bootPeg.js';
 const ROOT = new URL('../', import.meta.url);
 function glb(path) {
   const b = readFileSync(new URL(path, ROOT)); const jl = b.readUInt32LE(12); const J = JSON.parse(b.subarray(20, 20 + jl).toString());
@@ -62,4 +62,22 @@ test('boots keep their ids, slot, prices; every boot hides with BOOT5; crews cop
   const cat = readFileSync(new URL('js/shopCatalog.js', ROOT), 'utf8');
   for (const [id, pr] of [['boots_buckle', 350], ['boots_cavalier', 1000], ['boots_gold', 3000], ['sandals', 120], ['boots_classic', 150], ['shoes_buckle', 250], ['boots_sea', 300]]) assert.match(cat, new RegExp(`id: '${id}'[^\\n]*price: ${pr}\\b`), id);
   const crew = readFileSync(new URL('js/crewV4.js', ROOT), 'utf8'); assert.match(crew, /CREW_EXTRA_SLOTS = \[\], CREW_EXTRA_LOW = \[\]/);
+});
+
+test('V7/V8 closed male footwear compresses only the deep sole, preserving cuff and both peg side cuts', () => {
+  const P = new Float32Array([
+      -.11, -.034, -.10, -.13, .007, .05, -.06, .096, .02,
+       .11, -.034, -.10,  .13, .007, .05,  .06, .096, .02,
+  ]);
+  const I = [0, 1, 2, 3, 4, 5], fitted = P.slice();
+  const shimY = a => ({ count: a.length / 3, getY: i => a[i * 3 + 1], setY: (i, y) => a[i * 3 + 1] = y });
+  assert.ok(fitV7MaleSole(shimY(fitted)));
+  for (const i of [1, 10]) assert.ok(Math.abs(fitted[i] + .014) < 1e-7);
+  for (const i of [4, 13]) assert.ok(fitted[i] > P[i] && fitted[i] < .015);
+  for (let i = 0; i < P.length; i++) if (i % 3 !== 1 || P[i] >= .033) assert.equal(fitted[i], P[i]);
+  assert.deepEqual(bootKeep(shim(fitted), I, true, false), bootKeep(shim(P), I, true, false));
+  assert.deepEqual(bootKeep(shim(fitted), I, false, true), bootKeep(shim(P), I, false, true));
+  const shallow = new Float32Array([0, -.01, 0]);
+  assert.equal(fitV7MaleSole(shimY(shallow)), false);
+  assert.match(src, /p\.v7 && !p\.female && !p\.forCrew && body\.userData\.sourceLocked && def\.boots && def\.id !== 'sandals'/);
 });

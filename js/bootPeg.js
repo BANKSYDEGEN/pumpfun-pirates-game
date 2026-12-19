@@ -19,3 +19,19 @@ export function bootHides(r, rX, rY, female, legL, legR) {
   if (rX > 0 ? legL : legR) return false;
   return Math.abs(rX) > 0.002 && Math.abs(rX) < 0.3 && rY < r.y;
 }
+
+// Closed V7 male footwear has a shared sole 3.4 cm below its bind-space ground.
+// Reduce only the exaggerated sole depth, tapering to zero before the ankle so
+// the footbed, pant hems and existing boot/peg cut heights remain aligned.
+export function fitV7MaleSole(P) {
+  const stop = 0.033, floor = -0.014;
+  let bottom = Infinity;
+  for (let i = 0; i < P.count; i++) bottom = Math.min(bottom, P.getY(i));
+  if (!Number.isFinite(bottom) || bottom >= floor) return false;
+  const rise = Math.min(0.022, floor - bottom);
+  for (let i = 0; i < P.count; i++) {
+    const y = P.getY(i);
+    if (y < stop) P.setY(i, y + rise * ((stop - y) / (stop - bottom)) ** 2);
+  }
+  return true;
+}

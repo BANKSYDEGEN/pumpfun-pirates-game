@@ -135,9 +135,10 @@ export function v7MaskImage(key) { v7MaskTexture(key); return _v7MaskImg[key] ||
 function v7FaceMask(fem) { return v7MaskTexture('assets/pirates/v7_' + (fem ? 'female' : 'male') + '_face.webp'); }
 // V8 keeps approved V7 geometry, rig, textures and tint masks. It is a
 // rendering revision, not a new saved body type. Phone/Low keep the exact V7
-// path, and ?pirateLook=v7 is a desktop comparison / downgrade switch.
-export function pirateLookRevision({ lod = 'hi', phone = false, body = null, alternate = false, query = '' } = {}) {
-  if (phone || lod !== 'hi' || alternate || (body != null && body !== 'v7' && body !== 'v8')) return 7;
+// path. Nearby desktop shop displays explicitly opt in on their existing Low
+// geometry; ?pirateLook=v7 remains the desktop comparison / downgrade switch.
+export function pirateLookRevision({ lod = 'hi', phone = false, body = null, alternate = false, v8Display = false, query = '' } = {}) {
+  if (phone || (lod !== 'hi' && !(lod === 'lo' && v8Display)) || alternate || (body != null && body !== 'v7' && body !== 'v8')) return 7;
   const pick = body || new URLSearchParams(query).get('pirateLook');
   return pick === 'v7' ? 7 : 8;
 }
@@ -181,7 +182,7 @@ function v7Material(src, p, low, tint) {
   v7MaskTexture(key);
   // [Emerly V7 female] her Meshy normal map rides along on High (keeps the sculpted hair / cloth relief of the approved render)
   const m = new THREE.MeshLambertMaterial({ name: 'v7body', map: src.map, normalMap: (!low && cfg && src.normalMap) || null, side: THREE.DoubleSide });
-  const v8 = !!p.v8 && !low;
+  const v8 = !!p.v8;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, p._v7Tint, { v7Mask: { value: _v7Masks[key] } });
     s.vertexShader = 'varying vec3 vBind7; varying vec3 vFwd7;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBind7 = position;').replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n vec3 fw7 = vec3(0., 0., 1.);\n #ifdef USE_SKINNING\n fw7 = (skinMatrix * vec4(fw7, 0.)).xyz;\n #endif\n vFwd7 = normalize(normalMatrix * fw7);');
@@ -217,7 +218,7 @@ function v7Material(src, p, low, tint) {
       #include <opaque_fragment>`);
     if (v8) applyV8Finish(s, p.female);
   };
-  m.customProgramCacheKey = () => v8 ? ('v8-look-' + (p.female ? 'f' : 'm')) : 'v7-tint-v5face' + (low ? '' : '-contour'); return m;
+  m.customProgramCacheKey = () => v8 ? ('v8-look-' + (p.female ? 'f' : 'm') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour'); return m;
 }
 let _grad = null;
 // Finish the fitted item after dye, glow, rig and cape hooks have been installed.
@@ -371,12 +372,12 @@ function hairRim(g, rings = 2) {
 export class PirateGLB {
   // opts: { female, lod: 'hi'|'lo', colors }
   static async create(opts = {}) { const p = new PirateGLB(opts); await p.ready; return p; }
-  constructor({ female = false, lod = 'hi', colors = null, v4 = false, body = null, bodyURL = null, maleClipURL = null } = {}) {
+  constructor({ female = false, lod = 'hi', colors = null, v4 = false, body = null, bodyURL = null, maleClipURL = null, v8Display = false } = {}) {
     this.female = female; this.lod = lod; this.maleClipURL = maleClipURL; this.root = new THREE.Group(); this.root.name = 'pirateGLB';
     this.decals = []; this.tinted = []; this.action = null; this.clip = null;
     // body: 'v5' | 'v6' | null (null = __PIRATE_BODY_V5 ? v5 : live PIRATE_GLB). bodyURL is only used for the lightweight V7 ship-crew derivative; normal player selection is unchanged.
     const useV5 = body === 'v5' || (!body && !v4 && !!globalThis.__PIRATE_BODY_V5);
-    this._look = pirateLookRevision({ lod, phone: PHONE_TEX, body, alternate: !!(v4 || useV5 || bodyURL),
+    this._look = pirateLookRevision({ lod, phone: PHONE_TEX, body, v8Display, alternate: !!(v4 || useV5 || bodyURL),
       query: typeof location !== 'undefined' ? location.search : '' });
     this._url = bodyURL || (v4 ? PIRATE_GLB_V4 : useV5 ? PIRATE_GLB_V5 : PIRATE_GLB)[female ? 'female' : 'male'][lod];   // [V6] tools/gear_viewer.html?body=v5: V5 vs V6 review shots
     this.ready = loadPirateGLB(this._url).then((g) => this._init(g, colors));

@@ -82,5 +82,40 @@ export const CASINO_THEME = `
 @media(max-height:540px) and (min-width:560px){
  .cas-box{width:100vw;height:100dvh;border-radius:0;padding:10px 18px;overflow-y:auto;display:block}.cas-head{padding-bottom:9px}.cas-brand{display:flex}.cas-brand b{font-size:20px}.cas-mode.prac{max-width:none}.cas-table-label{margin:7px 0}.cas-felt{padding:12px;min-height:0;display:block;overflow:visible}.cas-gname{margin-bottom:6px}.cas-hand{display:inline-flex;width:48%!important;margin:5px 0;vertical-align:middle}.cas-card{width:58px;height:82px}.cas-cards{min-height:90px}.cas-acts{margin-top:8px}.cas-bets{padding:11px 0}.cas-wheel{width:180px;height:180px}.cas-board{grid-auto-rows:38px}.cas-rl{flex-wrap:nowrap}.cas-receipt{max-width:660px}.cas-reel{width:76px;height:150px}.cas-strip div{height:50px}.cas-reel:after{height:50px}.cas-strip svg{width:40px;height:40px}
 }
+
+/* One editable stake, equal-size denominations, and a compact legend available
+   on touch, keyboard and the 3D companion HUD. No new textures or animation. */
+.cas-bets{display:grid;justify-items:center;width:100%;gap:8px}
+.cas-chips,.cas-stake-edit,.cas-adjust{display:flex;justify-content:center;align-items:center;gap:7px;flex-wrap:wrap}
+.cas-chip{display:grid;place-items:center;font:800 12px/1 system-ui,sans-serif;padding:0;text-shadow:0 1px 3px #000}
+.cas-chip:before{opacity:.55;border-width:4px;pointer-events:none}
+.cas-chip.on{outline:2px solid #ffecb1;outline-offset:1px}
+.cas-betv{display:block;min-width:0;padding:5px 9px}
+.cas-betv input{display:block;width:9ch;margin:auto;border:0;padding:1px 0;background:transparent;color:inherit;text-align:center;font:750 19px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums;user-select:text}
+.cas-betv input:disabled{opacity:.6}
+.cas-stake-range{color:#ddd0ad;font:550 11px/1.3 system-ui,sans-serif;font-variant-numeric:tabular-nums;text-align:center}
+.cas-betv:focus-within,.cas-payguide summary:focus-visible,.cas-lever:focus-visible{outline:2px solid #ffecb1;outline-offset:2px}
+.cas-payline{margin:8px 0 4px;text-align:center;font:650 12px/1.35 system-ui,sans-serif;color:#fff2c5}
+.cas-payguide{width:min(100%,405px);box-sizing:border-box;margin:8px auto 2px;padding:1px 8px 5px;border:1px solid #ab8b54;border-radius:8px;background:#102823;color:#fff1ca;text-align:left;font:600 12px/1.3 system-ui,sans-serif}
+.cas-payguide summary{cursor:pointer;padding:8px 5px;min-height:26px}
+.cas-payguide p{margin:0 5px 5px;color:#e0d7bf;font-size:11px}
+.cas-payguide ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 9px;margin:0;padding:0;list-style:none}
+.cas-payguide li{display:grid;grid-template-columns:21px 1fr auto;gap:5px;align-items:center;border-top:1px solid #a78e5f45;padding:3px 4px}
+.cas-payguide li svg{width:21px;height:21px}
+.cas-payguide li b{font-variant-numeric:tabular-nums;color:#ffe39b}
+.cas-reel.win:after{border:2px solid #6a4608;background:#ffd57444}
+.cas-lever{padding:0;cursor:pointer}
+.cas-lever:disabled{cursor:default;opacity:.55}
+.cas-card b{font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.cas-card.red{color:#971b24}
+.cas-ov.t3d .cas-bets{gap:6px}
+.cas-ov.t3d .cas-betv{display:block!important;background:#10211ff5;border-color:#c9a14a}
+.cas-ov.t3d .cas-adj{display:inline-block!important;min-height:36px;min-width:36px;background:#162724f5;color:#fff2cf;padding:4px 6px}
+.cas-ov.t3d .cas-stake-range,.cas-ov.t3d .cas-payline{display:table;margin:0 auto;background:#10211ff5;border-radius:4px;padding:2px 6px}
+.cas-ov.t3d .cas-payguide{max-height:min(25vh,175px);overflow:auto;overscroll-behavior:contain}
+@media(max-width:600px){
+ .cas-betv input{font-size:16px}.cas-payguide summary{min-height:32px}
+ .cas-ov.t3d .cas-adj{min-height:42px;min-width:42px}
+}
 @media(prefers-reduced-motion:reduce){.cas-ov *{animation:none!important;transition:none!important}.cas-coins{display:none}}
 `;

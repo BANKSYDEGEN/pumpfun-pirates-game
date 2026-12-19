@@ -6,15 +6,22 @@ import { formatGoldAmount, setGoldText } from '../goldFormat.js';
 // (pvp.inv.call('casino_play', ...), js/casino/engine.js createCasinoClient); ?casinoqa=1 or no server casino = the practice table (own purse).
 // Styles are injected once (#cas-css). Esc / x closes; pending results retain their DOM until settled.
 import { CASINO_THEME } from './theme.js';
-import { CHIPS, MIN_BET, MAX_BET, SLOT_SYMBOLS, SLOT_PAYS, SLOT_PAIR, DICE_BETS, WHEEL, REDS, pocketColor, fmtGold, fmtG, readCard, handTotal, SUIT_GLYPH,
+import { CHIPS, MIN_BET, MAX_BET, SLOT_SYMBOLS, SLOT_PAYS, SLOT_PAIR, slotsMult, DICE_BETS, WHEEL, REDS, pocketColor, fmtGold, fmtG, readCard, handTotal, SUIT_GLYPH,
   parseRouletteChoice, rouletteLabel, ROULETTE_PAYS, createCasinoClient } from './engine.js';
 
+// Parsing only; staking still goes through the unchanged casino client.
+export function parseStakeAmount(value, balance) {
+  const raw = String(value).trim();
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(raw)) return null;
+  const amount = Number(raw.replace(/,/g, ''));
+  return Number.isSafeInteger(amount) && amount >= MIN_BET && amount <= Math.min(MAX_BET, Math.floor(balance)) ? amount : null;
+}
 export const CASINO_QA = typeof location !== 'undefined' && new URLSearchParams(location.search || '').get('casinoqa') === '1';
 const TITLES = { blackjack: 'PIRATE BLACKJACK', roulette: 'BUCCANEER ROULETTE', dice: "DEAD MAN'S DICE", slots: 'TREASURE SLOTS' };
 const RULES = { blackjack: 'Blackjack pays 3 to 2 · dealer stands on 17 · double on your first two cards',
   roulette: 'Red / Black · Odd / Even · 1-18 / 19-36 pay 2× · a dozen pays 3× · a single number pays 36×',
   dice: 'Under / over 7: 2× on 6 / 8, 2.2× on 2–5 / 9–12 · seven 4× · doubles 5×',
-  slots: 'Three 7s 25× · chests 15× · crowns 10× · doubloons 8× · rubies 6× · anchors 4× · skulls 3× · two crowns 2× · two doubloons 1.5× · other pairs do not pay · weighted reels' };
+  slots: 'The centre row is the only payline · see the paytable for winning combinations' };
 
 // ---- pirate symbols (inline SVG, no currency marks) ----
 const SVG = (inner, vb = '0 0 64 64') => `<svg viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
@@ -232,7 +239,7 @@ const CSS = `
 const T3D_CSS = '.cas-ov.t3d{background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;pointer-events:none;align-items:flex-end!important;justify-content:center}.cas-ov.t3d .cas-box{pointer-events:auto;height:auto!important;max-height:50dvh!important;width:min(560px,100vw)!important;border-radius:16px 16px 0 0!important}.cas-ov.t3d .cas-table-label,.cas-ov.t3d .cas-receipt-label,.cas-ov.t3d .cas-receipt,.cas-ov.t3d .cas-hist,.cas-ov.t3d .cas-foot,.cas-ov.t3d [data-k=dice],.cas-ov.t3d .cas-cards,.cas-ov.t3d [data-k=reels]{display:none!important}@media (min-aspect-ratio:1/1){.cas-ov.t3d{justify-content:flex-end;align-items:center!important}.cas-ov.t3d .cas-box{width:min(440px,42vw)!important;max-height:94vh!important;border-radius:16px!important;margin-right:12px}}';   // [Emerly casino3d] the panel docks under / beside the real table
 // [v668] BANKSY "no 2d casino": while the 3D table is being set up only a small label shows (never the flat game); in 3D the panel keeps only the controls, totals and result
 // [v669] BANKSY pt2960u/pt2962u: NO panel while playing a 3D table: only small see-through buttons + chips + the result line; the top-left HUD is the only Booty
-const NOPANEL_CSS = ".cas-ov.wait3d .cas-felt button,.cas-ov.wait3d .cas-chip{pointer-events:none!important;opacity:.35!important}" + ".cas-ov.t3d{align-items:flex-end!important;justify-content:center!important}.cas-ov.t3d .cas-box{background:none!important;border:0!important;box-shadow:none!important;outline:0!important;width:min(520px,100vw)!important;max-height:none!important;margin:0!important;padding:0 8px 12px!important;overflow:visible!important;border-radius:0!important}.cas-ov.t3d .cas-box::before,.cas-ov.t3d .cas-box::after{display:none!important}.cas-ov.t3d .cas-brand,.cas-ov.t3d .cas-mode,.cas-ov.t3d .cas-pill,.cas-ov.t3d .cas-ticket,.cas-ov.t3d .cas-adj,.cas-ov.t3d .cas-betv,.cas-ov.t3d .cas-dbets small{display:none!important}.cas-ov.t3d .cas-head{position:fixed;top:10px;right:10px;background:none!important;border:0!important;padding:0!important;margin:0!important;pointer-events:auto}.cas-ov.t3d .cas-hand h4,.cas-ov.t3d .cas-res,.cas-ov.t3d .cas-err,.cas-ov.t3d [data-k=sum]{color:#fff!important;text-shadow:0 1px 3px #000,0 0 6px #000!important;background:none!important}.cas-ov.t3d .cas-btn,.cas-ov.t3d .cas-pick{background:rgba(20,10,4,.45)!important;border:1px solid rgba(255,210,122,.75)!important;color:#ffe2a0!important;box-shadow:none!important;padding:8px 12px!important;min-height:0!important;font-size:13px!important}.cas-ov.t3d .cas-btn.primary{background:rgba(201,161,74,.55)!important;color:#fff!important}.cas-ov.t3d .cas-bets{background:none!important;border:0!important;justify-content:center;gap:6px!important;padding:4px 0!important}.cas-ov.t3d .cas-chip{transform:scale(.8);margin:-4px!important}.cas-pop.hudpop{position:fixed!important;left:92px!important;top:46px!important;right:auto!important;z-index:2147483000!important;pointer-events:none}";
+const NOPANEL_CSS = ".cas-ov.wait3d .cas-felt button,.cas-ov.wait3d .cas-chip{pointer-events:none!important;opacity:.35!important}" + ".cas-ov.t3d{align-items:flex-end!important;justify-content:center!important}.cas-ov.t3d .cas-box{background:none!important;border:0!important;box-shadow:none!important;outline:0!important;width:min(520px,100vw)!important;max-height:none!important;margin:0!important;padding:0 8px 12px!important;overflow:visible!important;border-radius:0!important}.cas-ov.t3d .cas-box::before,.cas-ov.t3d .cas-box::after{display:none!important}.cas-ov.t3d .cas-brand,.cas-ov.t3d .cas-mode,.cas-ov.t3d .cas-pill,.cas-ov.t3d .cas-ticket,.cas-ov.t3d .cas-dbets small{display:none!important}.cas-ov.t3d .cas-head{position:fixed;top:10px;right:10px;background:none!important;border:0!important;padding:0!important;margin:0!important;pointer-events:auto}.cas-ov.t3d .cas-hand h4,.cas-ov.t3d .cas-res,.cas-ov.t3d .cas-err,.cas-ov.t3d [data-k=sum]{color:#fff!important;text-shadow:0 1px 3px #000,0 0 6px #000!important;background:none!important}.cas-ov.t3d .cas-btn,.cas-ov.t3d .cas-pick{background:rgba(20,10,4,.45)!important;border:1px solid rgba(255,210,122,.75)!important;color:#ffe2a0!important;box-shadow:none!important;padding:8px 12px!important;min-height:0!important;font-size:13px!important}.cas-ov.t3d .cas-btn.primary{background:rgba(201,161,74,.55)!important;color:#fff!important}.cas-ov.t3d .cas-bets{background:none!important;border:0!important;justify-content:center;gap:6px!important;padding:4px 0!important}.cas-ov.t3d .cas-chip{transform:scale(.8);margin:-4px!important}.cas-pop.hudpop{position:fixed!important;left:92px!important;top:46px!important;right:auto!important;z-index:2147483000!important;pointer-events:none}";
 const WAIT3D_CSS = ".cas-ov.wait3d{background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;pointer-events:none}.cas-ov.wait3d .cas-box{display:none!important}.cas-ov.wait3d::after{content:'SETTING UP THE TABLE…';position:fixed;left:50%;bottom:18%;transform:translateX(-50%);padding:10px 18px;border-radius:12px;background:rgba(20,8,4,.88);border:1px solid #c9a14a;color:#ffd27a;font:700 14px Georgia,serif;letter-spacing:.08em;pointer-events:none;white-space:nowrap}.cas-ov.t3d .cas-gname,.cas-ov.t3d .cas-slot{display:none!important}.cas-ov.t3d .cas-felt{background:none!important;border:0!important;box-shadow:none!important;min-height:0!important;padding:4px 0!important}.cas-ov.t3d .cas-felt::before,.cas-ov.t3d .cas-felt::after{display:none!important}.cas-ov.t3d .cas-hand{min-height:0!important;margin:2px 0!important}";
 function injectCss() { if (typeof document === 'undefined' || document.getElementById('cas-css')) return; const st = document.createElement('style'); st.id = 'cas-css'; st.textContent = T3D_CSS + CSS + CASINO_THEME + WAIT3D_CSS + NOPANEL_CSS; document.head.appendChild(st); }
 
@@ -325,15 +332,52 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     if (d > 0) return ['YOU WIN +' + fmtGold(d), 'win']; if (d < 0) return [(res.outcome === 'bust' ? 'BUST · ' : 'YOU LOSE −') + fmtGold(-d), 'lose']; return ['PUSH · NO BOOTY LOST', 'push']; }
 
   // ---- bet controls ----
+  const funds = () => Math.min(MAX_BET, Math.max(0, Math.floor(gold())));
+  const adjust = (v, action, cap) => action === 'minus' ? v - 10 : action === 'plus' ? v + 10 : action === 'half' ? Math.floor(v / 2) : action === 'dbl' ? v * 2 : cap;
   function bets(disabled = false) {
-    const b = S.bet[S.game], el = q('bets');
-    el.innerHTML = CHIPS.map((c, i) => `<button class="cas-chip${b === c ? ' on' : ''}" data-c="${c}" aria-label="Bet ${formatGoldAmount(c)} Booty" aria-pressed="${b === c}" style="--c:${['#6b7580', '#1f6b3a', '#1f4e8a', '#1c1c22', '#6a1fa0', '#c0262d'][i]}">${formatGoldAmount(c)} Booty</button>`).join('') +
-      `<button class="cas-adj" data-a="minus" aria-label="Decrease bet by 10 Booty">−</button><button class="cas-adj" data-a="plus" aria-label="Increase bet by 10 Booty">+</button><button class="cas-adj" data-a="half" aria-label="Halve bet">1/2</button><button class="cas-adj" data-a="dbl" aria-label="Double bet">2×</button><button class="cas-adj" data-a="max" aria-label="Maximum affordable bet">MAX</button><div class="cas-betv"><small>YOUR BET</small>${fmtG(b)}</div>`;
-    el.querySelectorAll('button').forEach(x => { x.disabled = disabled || gold() < MIN_BET || (+x.dataset.c > gold()); x.onclick = () => {
-      if (S.busy || (S.game === 'blackjack' && S.bj)) return;
-      const g = Math.max(MIN_BET, gold()), cap = Math.min(MAX_BET, g); let v = S.bet[S.game];
-      if (x.dataset.c) v = v === +x.dataset.c ? v + (+x.dataset.c) : +x.dataset.c; /* [v673] tapping the same chip again adds it, so bets above 25K are possible */ else if (x.dataset.a === 'minus') v -= 10; else if (x.dataset.a === 'plus') v += 10; else if (x.dataset.a === 'half') v = Math.floor(v / 2); else if (x.dataset.a === 'dbl') v = v * 2; else v = cap;
-      S.bet[S.game] = Math.max(MIN_BET, Math.min(cap, v)); play('click'); bets(); }; });
+    const b = S.bet[S.game], el = q('bets'), cap = funds();
+    if (!el.firstElementChild) {
+      el.innerHTML = '<div class="cas-chips" role="group" aria-label="Chip amounts">' +
+        CHIPS.map((c, i) => `<button type="button" class="cas-chip" data-c="${c}" style="--c:${['#526073', '#1f6b3a', '#1f4e8a', '#263147', '#6a1fa0', '#a01c25'][i]}">${formatGoldAmount(c)}</button>`).join('') + '</div>' +
+        '<div class="cas-stake-edit"><label class="cas-betv"><small>BET · BOOTY</small><input data-k="bet-value" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" aria-describedby="cas-stake-range"></label>' +
+        '<div class="cas-adjust" role="group" aria-label="Adjust bet"><button type="button" class="cas-adj" data-a="minus" aria-label="Decrease by 10">−</button><button type="button" class="cas-adj" data-a="plus" aria-label="Increase by 10">+</button><button type="button" class="cas-adj" data-a="half" aria-label="Halve bet">½</button><button type="button" class="cas-adj" data-a="dbl" aria-label="Double bet">2×</button><button type="button" class="cas-adj" data-a="max" aria-label="Maximum affordable bet">MAX</button></div></div>' +
+        '<small class="cas-stake-range" data-k="stake-range" id="cas-stake-range"></small>';
+      const input = q('bet-value', el);
+      input.addEventListener('change', () => {
+        if (input.disabled) return;
+        const n = parseStakeAmount(input.value, funds());
+        if (n === null) {
+          input.setAttribute('aria-invalid', 'true');
+          err(`Enter a whole number from ${fmtG(MIN_BET)} to ${fmtGold(funds())}.`);
+          return;
+        }
+        input.removeAttribute('aria-invalid');
+        S.bet[S.game] = n;
+        err('');
+        bets(); input.value = formatGoldAmount(n);
+      });
+      el.querySelectorAll('button').forEach(x => { x.onclick = () => {
+        if (x.disabled || S.busy || (S.game === 'blackjack' && S.bj)) return;
+        const c = Number(x.dataset.c), v = S.bet[S.game];
+        // Preserve the existing repeat-chip behavior; this still selects a stake, never places a wager.
+        S.bet[S.game] = Math.max(MIN_BET, Math.min(funds(), c ? (v === c ? v + c : c) : adjust(v, x.dataset.a, funds())));
+        input.removeAttribute('aria-invalid'); err(''); play('click'); bets();
+      }; });
+    }
+    const locked = disabled || cap < MIN_BET, input = q('bet-value', el);
+    input.disabled = locked;
+    if ((document.activeElement !== input || locked) && !input.hasAttribute('aria-invalid')) input.value = formatGoldAmount(b);
+    el.querySelectorAll('button').forEach(x => {
+      const c = Number(x.dataset.c);
+      x.disabled = locked || (c > cap);
+      if (c) {
+        const selected = c === b;
+        x.classList.toggle('on', selected);
+        x.setAttribute('aria-pressed', String(selected));
+        x.setAttribute('aria-label', selected && b + c <= cap ? `Add ${formatGoldAmount(c)} Booty to the selected bet` : `Select ${formatGoldAmount(c)} Booty`);
+      }
+    });
+    q('stake-range', el).textContent = cap < MIN_BET ? `Minimum bet: ${fmtGold(MIN_BET)}` : `${fmtG(MIN_BET)}–${fmtGold(cap)} available`;
     ticket();
   }
   function ticket() {
@@ -344,7 +388,12 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
       `${label ? label + ' · ' : ''}Bet ${fmtG(b)} · ${mult ? 'Return ' + fmtG(Math.floor(b * mult)) + (S.game === 'dice' && /under|over/.test(S.dice) ? '–' + fmtG(Math.floor(b * 2.2)) : '') + ' on a win' : S.game === 'slots' ? 'Match the centre payline to win' : 'Beat the dealer without going over 21'}`;
     ov.querySelector('.cas-box').setAttribute('aria-busy', String(S.busy));
   }
-  const betOk = () => { const b = S.bet[S.game]; if (b > gold()) { err('Not enough Booty for that bet: lower it with − or a smaller chip.'); return false; } err(''); return true; };
+  const betOk = () => {
+    const input = q('bet-value');
+    if (input && !input.disabled && input.value !== formatGoldAmount(S.bet[S.game])) {
+      input.dispatchEvent(new Event('change')); // Covers keyboard/controller activation while an edit still has focus.
+    }
+    if (input?.hasAttribute('aria-invalid')) { input.focus(); return false; } const b = S.bet[S.game]; if (b > gold()) { err('Not enough Booty for that bet: enter a lower amount or pick a smaller chip.'); return false; } err(''); return true; };
   async function call(game, body) { let res; const tid = S.t3d?.table?.id || null; if (tid) { body = { ...body, table: tid, name: (() => { try { return pvp()?.name || ''; } catch { return ''; } })() }; S.t3dMod?.markMine(tid); }
     try { res = await client.play(game, body); if (res?.ok && tid) S.t3dMod?.playOn(tid, game, res); } catch { res = { ok: false, error: 'The dealer could not confirm the wager. Check your balance before playing again.' }; } paintGold(0); if (!res.ok) err(res.error ? res.error.toUpperCase() : 'THE TABLE IS CLOSED' + (res.mode ? ' (' + String(res.mode).toUpperCase() + ')' : '')); return res; }
 
@@ -449,26 +498,36 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   // ---- TREASURE SLOTS ----
   const randSym = () => SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)];   // filler symbols on the moving strip (visual only)
   function slView(reels = S.lastReels || ['seven', 'crown', 'chest']) {
-    const f = q('felt'), pays = [...Object.entries(SLOT_PAYS)].map(([s, m]) => `<span>${SYM[s]}${SYM[s]}${SYM[s]}</span><b>${m}×</b>`).join('') + `<span>TWO CROWNS</span><b>${SLOT_PAIR}×</b><span>TWO DOUBLOONS</span><b>1.5×</b>`;
-    f.innerHTML = `<div class="cas-gname">TREASURE SLOTS</div><div class="cas-slot"><div class="cas-cab"><div class="cas-reels" data-k="reels">${reels.map(s => `<div class="cas-reel" role="img" aria-label="${esc(s)}"><div class="cas-strip"><div>${SYM[randSym()]}</div><div>${SYM[s]}</div><div>${SYM[randSym()]}</div></div></div>`).join('')}</div></div>
-      <div class="cas-lever" data-k="lever" title="Pull"></div><div class="cas-pay">${pays}</div></div>
-      <div class="cas-acts"><button class="cas-btn primary" data-a="spin">PULL THE LEVER</button></div><div class="cas-res" role="status" aria-live="polite" data-k="res"></div>`;
-    const sb = f.querySelector('[data-a="spin"]'); sb.disabled = S.busy || gold() < MIN_BET; sb.onclick = slSpin; q('lever', f).onclick = slSpin; bets(S.busy);
+    const f = q('felt'), guideOpen = f.querySelector('.cas-payguide')?.open, label = s => ({ seven: '7', chest: 'Chest', crown: 'Crown', doubloon: 'Doubloon', ruby: 'Ruby', anchor: 'Anchor', skull: 'Skull' })[s] || 'Unknown';
+    const names = reels.map(label), mult = S.lastReels ? slotsMult(reels) : 0;
+    const match = mult > 0 ? reels.find(s => reels.filter(r => r === s).length >= 2) : null;
+    const pays = Object.entries(SLOT_PAYS).map(([s, m]) => `<li>${SYM[s]}<span>3 × ${label(s)}</span><b>${m}×</b></li>`).join('') +
+      `<li>${SYM.crown}<span>2 × Crown</span><b>${SLOT_PAIR}×</b></li><li>${SYM.doubloon}<span>2 × Doubloon</span><b>1.5×</b></li>`;
+    f.innerHTML = `<div class="cas-gname">TREASURE SLOTS</div><div class="cas-slot"><div class="cas-cab"><div class="cas-reels" data-k="reels" role="group" aria-label="Centre payline">${reels.map((s,i) => `<div class="cas-reel${match === s ? ' win' : ''}" role="img" aria-label="${names[i]}"><div class="cas-strip"><div>${SYM[randSym()]}</div><div>${SYM[s]}</div><div>${SYM[randSym()]}</div></div></div>`).join('')}</div></div>
+      <button class="cas-lever" type="button" data-k="lever" aria-label="Spin slots"></button></div>
+      <div class="cas-acts"><button class="cas-btn primary" data-a="spin">SPIN</button></div>
+      <p class="cas-payline" data-k="payline">${S.lastReels ? `Centre line: ${names.join(' · ')}${match ? ' · ' + mult + '× return' : ' · no payout'}` : 'The centre row is the only payline.'}</p>
+      <div class="cas-res" role="status" aria-live="polite" data-k="res"></div>
+      <details class="cas-payguide"${guideOpen ? ' open' : ''}><summary>Paytable</summary><p>Return includes your stake. Reels are weighted.</p><ul>${pays}</ul></details>`;
+    const sb = f.querySelector('[data-a="spin"]'), lv = q('lever', f);
+    sb.disabled = lv.disabled = S.busy || funds() < MIN_BET;
+    sb.onclick = lv.onclick = slSpin;
+    bets(S.busy);
   }
   async function slSpin() {
-    if (S.busy || !betOk()) return; S.busy = true; try { S.t3d?.table?.pullLever?.(); } catch {} const lever = q('lever', q('felt')); lever.classList.add('pull'); setTimeout(() => lever.classList.remove('pull'), 380);
+    if (S.busy || !betOk()) return; const returnFocus = document.activeElement?.matches('.cas-lever, [data-a=spin]'); S.busy = true; try { S.t3d?.table?.pullLever?.(); } catch {} const lever = q('lever', q('felt')); lever.classList.add('pull'); setTimeout(() => lever.classList.remove('pull'), 380);
     q('felt').querySelectorAll('button').forEach(b => { b.disabled = true; }); bets(true);
     result('REELS SPINNING…'); const bet = S.bet.slots; hold(bet); const res = await call('slots', { bet, choice: null });
-    if (!res.ok || !res.reels) { release(); S.busy = false; slView(); return; }
+    if (!res.ok || !res.reels) { release(); S.busy = false; slView(); if (returnFocus && S.open) q('felt').querySelector('[data-a=spin]')?.focus({ preventScroll: true }); return; }
     play('spin'); const reels = [...q('reels', q('felt')).children], cell = reels[0].clientHeight / 3 || 96, N = 22;
     const prev = S.lastReels || ['seven', 'crown', 'chest'];
-    reels.forEach((r, k) => { const strip = r.firstElementChild, syms = [randSym(), prev[k], ...Array.from({ length: N }, randSym), res.reels[k], randSym()], fi = syms.length - 2;   // starts on what is showing, stops with the result on the pay line
+    if (!reducedMotion()) reels.forEach((r, k) => { const strip = r.firstElementChild, syms = [randSym(), prev[k], ...Array.from({ length: N }, randSym), res.reels[k], randSym()], fi = syms.length - 2;   // starts on what is showing, stops with the result on the pay line
       strip.innerHTML = syms.map(s => `<div>${SYM[s]}</div>`).join(''); strip.style.transition = 'none'; strip.style.transform = 'translateY(0)';
       void strip.offsetWidth; strip.style.transition = `transform ${900 + k * 450}ms cubic-bezier(.25,.1,.25,1.08)`; strip.style.transform = `translateY(${-(fi - 1) * cell}px)`; });
-    await sleep(900 + 2 * 450 + 120); await settled();   // [casino2] the 3D reels have stopped (and settled back onto the line)
+    if (!reducedMotion()) await sleep(900 + 2 * 450 + 120); await settled();   // [casino2] the 3D reels have stopped (and settled back onto the line)
     { const dl = res.delta || 0; release(Math.sign(dl)); if (dl > 0) pop('+' + fmtGold(bet + dl), true); }
     S.lastReels = res.reels; S.busy = false; slView(res.reels);
-    if (res.delta > 0) { const R = [...q('reels', q('felt')).children], [a, b, c] = res.reels; R.forEach((r, k) => { if ((k === 0 && (a === b || a === c)) || (k === 1 && (b === a || b === c)) || (k === 2 && (c === a || c === b))) r.classList.add('win'); }); }
+    if (returnFocus && S.open) q('felt').querySelector('[data-a=spin]')?.focus({ preventScroll: true });
     const [t, k] = settleText(res, bet); result(t, k); hist(res.delta || 0, bet); play(k === 'win' ? 'win' : 'lose');
   }
 
@@ -478,6 +537,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   function show(game) {
     if (S.busy) return;
     if (!VIEWS[game]) game = 'blackjack'; clearEffects(); S.game = game;
+    q('bet-value')?.removeAttribute('aria-invalid');
     ov.dataset.game = game; q('emblem').innerHTML = GAME_ICON[game]; q('table-no').textContent = 'BOOTY ONLY';
     q('title').textContent = TITLES[game];
     q('foot').textContent = RULES[game] + ' · Multipliers include your stake; fractional Booty rounded down. In-game Booty only.';
@@ -500,14 +560,14 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     enter3d(game);
   }
   // [Emerly casino3d] E at a blackjack / dice / slots table: the camera goes over the REAL table, the panel docks below it and every
-  // result plays on the 3D table (js/island/table3d.js). A tap on the table = the main button (DEAL / ROLL / SPIN). No table = the pop-up.
+  // result plays on the 3D table (js/island/table3d.js). Only explicit HUD controls submit an action; background taps do not wager.
   function enter3d(game) {
     const id = lastCasinoStation(); if (!tableView || !id || S.t3d || !/^casino_(blackjack|dice|slots)/.test(id)) return;
     // [v667] wait for the (lazy) 3D tables: pressing E right after walking in used to find none and stay on the flat panel
     // [v668] no 2D fallback: keep retrying ("SETTING UP THE TABLE…") for up to 30 s, then close
     const t0 = performance.now();
     const attempt = () => tablesReady().then(() => import('../island/table3d.js')).then(m => { if (!S.open || S.game !== game || S.t3d) return; S.t3dMod = m; const T = m.getTable3d(id);
-      if (T && T.game === game) S.t3d = m.enterTable3dView({ id, tableView, insetBottom: 0.5, onTap: () => { const b = q('felt').querySelector('.cas-btn:not(:disabled):not([hidden])'); b?.click(); } });
+      if (T && T.game === game) S.t3d = m.enterTable3dView({ id, tableView, insetBottom: 0.5 });
       if (S.t3d) { ov.classList.remove('wait3d'); ov.classList.add('t3d'); return; }
       console.warn('[casino] 3D table not ready yet, retrying:', id, T ? 'wrong game ' + T.game : 'not built');
       if (performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); }).catch(e => { console.warn('[casino] 3d table', e); if (S.open && performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); });
@@ -516,16 +576,24 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   function close() { if (!S.open) return; S.open = false; if (H.on) release(); try { S.t3d?.exit(); } catch {} S.t3d = null; ov.classList.remove('t3d'); ov.classList.remove('wait3d'); const lv = S.live; S.live = null; try { lv?.close(); } catch {} clearEffects(); ov.classList.remove('on'); previousFocus?.focus?.({ preventScroll: true }); onClose?.(); }
   function onKey(e) { if (!S.open) return false; const k = e.code || e.key;
     if (e.type === 'keydown') {
+      if (e.target === q('bet-value') && k !== 'Tab' && k !== 'Escape') {
+        if (k === 'Enter' || k === 'NumpadEnter') { e.target.blur(); return true; } // Commit amount only, never spin/deal.
+        return false; // Let native input/IME/paste work, while the caller still blocks game keys.
+      }
+      if (e.target?.matches?.('.cas-payguide summary') && (k === 'Enter' || k === 'Space')) {
+        e.target.parentElement.open = !e.target.parentElement.open;
+        return true;
+      }
       if (e.repeat) return true;
       if (k === 'Tab') {
-        const items = [...ov.querySelectorAll('button:not(:disabled)')].filter(b => b.getClientRects().length);
+        const items = [...ov.querySelectorAll('button:not(:disabled), input:not(:disabled), summary')].filter(b => b.getClientRects().length);
         const i = items.indexOf(document.activeElement); items[(i + (e.shiftKey ? -1 : 1) + items.length) % items.length]?.focus(); e.preventDefault?.(); return true;
       }
       if (k === 'Escape') { close(); return true; }
       if (k === 'Space' || k === 'Enter') { const focused = document.activeElement; const b = ov.contains(focused) && focused.matches('button:not(:disabled)') ? focused : q('felt').querySelector('.cas-btn:not(:disabled):not([hidden])'); b?.click(); return true; }
       if (S.game === 'blackjack') { const m = { KeyH: 'hit', KeyS: 'stand', KeyD: 'double' }[k]; if (m) { q('felt').querySelector(`[data-a="${m}"]:not(:disabled)`)?.click(); return true; } }
     }
-    return true; }   // the casino has the keyboard while it is open (no walking, no E)
-  if (ownKeys) { const h = (e) => { if (!S.open) return; onKey(e); e.stopImmediatePropagation(); e.preventDefault(); }; addEventListener('keydown', h, true); addEventListener('keyup', h, true); }
+    return e.target !== q('bet-value'); }   // the casino has the keyboard while it is open (no walking, no E)
+  if (ownKeys) { const h = (e) => { if (!S.open) return; const used = onKey(e); e.stopImmediatePropagation(); if (used !== false) e.preventDefault(); }; addEventListener('keydown', h, true); addEventListener('keyup', h, true); }
   return { open, close, show, onKey, get isOpen() { return S.open; }, get game() { return S.game; }, client, el: ov, state: S };
 }

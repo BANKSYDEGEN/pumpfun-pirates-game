@@ -32,15 +32,28 @@ export const NECK = { m: 0.86, f: 0.9 };   // bind pose metres: nothing above th
 export const SHRINK = 0.012;   // metres (bind pose) the bare body sits inside the garments it wears
 export const STATUE_TONE = 0xbcae9a;   // pale warm stone: reads against the cream walls, warm under the shop's painted lamps
 let _matUsers = 0; const _geo = {}, _mats = {}, _lookClones = new Map();   // source garment material -> its lit clone (clothes shop)
-export function mannequinMaterial(src = null, key = 'm') {   // one matte stone per sex (it borrows that body's own albedo for value only)
-  if (!_mats[key]) { const m = _mats[key] = new THREE.MeshLambertMaterial({ color: STATUE_TONE, map: src?.map || null, normalMap: src?.normalMap || null, side: THREE.DoubleSide, name: 'mannequin_stone' });
+export function mannequinMaterial(src = null, key = 'm', v8 = false) {   // one matte stone per sex (it borrows that body's own albedo for value only)
+  const style = key + (v8 ? '-v8' : '');
+  if (!_mats[style]) { const m = _mats[style] = new THREE.MeshLambertMaterial({ color: STATUE_TONE, map: src?.map || null, normalMap: src?.normalMap || null, side: THREE.DoubleSide, name: 'mannequin_stone' });
     m.userData.mannequin = true;
     m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
       float lum7 = dot(texture2D(map, vMapUv).rgb, vec3(.2126, .7152, .0722));
       diffuseColor.rgb *= clamp(.6 + .9 * sqrt(lum7) - .25, .5, 1.);   // one colour: the paint only as a soft light / dark value
-    #endif`); };
-    m.customProgramCacheKey = () => 'mannequin_stone'; }
-  return _mats[key];
+    #endif`);
+      if (v8) {
+        // V8 display finish for a plaster casting: sculpt detail stays matte
+        // and neutral, with no actual skin, hair, iris or tattoo colour.
+        s.vertexShader = 'varying vec3 vFormBind8;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFormBind8 = position;');
+        s.fragmentShader = 'varying vec3 vFormBind8;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
+          vec3 cast8 = vFormBind8 * 240.0;
+          float grain8 = sin(cast8.x + cast8.z * .64) * sin(cast8.y - cast8.z * .39);
+          float span8 = max(length(fwidth(cast8.xy)), fwidth(cast8.z));
+          outgoingLight *= 1.0 + (1.0 - smoothstep(.7, 2.5, span8)) * grain8 * .023;
+          #include <opaque_fragment>`);
+      }
+    };
+    m.customProgramCacheKey = () => v8 ? 'mannequin-stone-v8' : 'mannequin_stone'; }
+  return _mats[style];
 }
 async function maskPixels(url) {
   try { const im = await (await import('../pirateGLB.js')).v7MaskImage(url); if (!im) return null;   // [perf v466] the same image the V7 body shader loaded (was a 2nd fetch)
@@ -63,7 +76,7 @@ async function blankBody(p, fem, low) {
   const k = (fem ? 'f' : 'm') + (low ? 'lo' : 'hi');
   if (!_geo[k]) _geo[k] = (async () => { let cfg = null; try { cfg = JSON.parse(body.userData.v7tint || 'null'); } catch {}
     const mask = await maskPixels(cfg?.mask || ('assets/pirates/v7_' + (fem ? 'female' : 'male') + '_tint' + (low ? '_lo' : '') + '.webp')); return blankBodyGeometry(body.geometry, fem, mask); })();
-  const g = await _geo[k]; const mat = mannequinMaterial(body.material, k); body.geometry = g; body.material = mat; body.userData.blank = true;
+  const g = await _geo[k]; const mat = mannequinMaterial(body.material, k, p.v8); body.geometry = g; body.material = mat; body.userData.blank = true;
   return mat;
 }
 export function disposeBlankForms() { for (const k of Object.keys(_geo)) { Promise.resolve(_geo[k]).then(g => g?.dispose?.()); delete _geo[k]; }
@@ -86,14 +99,14 @@ export function addMaleShopDisplays(parent, id, low = false, look = null) {
   const list = MALE_SHOP_DISPLAYS[id]; if (!list) return;
   const lod = new THREE.LOD(); lod.name = 'v7_shop_displays_' + id;
   // [perf v466] hidden past 38 m (phones) / 60 m (desktop, was 120), and only BUILT the first time the camera comes that close (their V7 bodies +
-  // garment GLBs were ~2.6 MB and ~240k triangles on every harbor enter). Blank forms use the Low V7 on every platform (same unmodified asset).
+  // garment GLBs were ~2.6 MB and ~240k triangles on every harbor enter). Display meshes stay on the same Low assets; desktop uses the V8 finish.
   const group = new THREE.Group(); lod.addLevel(group, 0); lod.addLevel(new THREE.Group(), low ? 38 : 60); parent.add(lod);
   const blank = BLANK_FORMS.has(id); if (blank) _matUsers++;
   let ready = null; const start = () => (ready ||= build());
   const upd = lod.update.bind(lod); lod.update = (cam) => { upd(cam); if (!ready && lod.getCurrentLevel() === 0) start(); };
   Object.defineProperty(parent.userData, 'mannequinsReady', { get: start, configurable: true, enumerable: false });   // reading it (tools/v7/game_scenes.js) starts the build
   const build = () => { const r = Promise.all([import('../pirateGLB.js'), import('../pirateGear.js')]).then(([{ PirateGLB }, { applyGear }]) => Promise.all(list.map(async (d, i) => {
-    const p = await PirateGLB.create({ lod: 'lo', female: !!d.female });   // [v7-statue] the players' own asset ([perf v466] Low everywhere)
+    const p = await PirateGLB.create({ lod: 'lo', v8Display: !low, female: !!d.female });
     await applyGear(p, { ...d.gear, body: d.female ? 1 : 0, pants: 'classic_pants', boots: 'boots_classic' });
     if (blank) { const sm = await blankBody(p, !!d.female, true); if (sm && look && !sm.userData.clothesLook) look(sm);
       if (look) p.root.traverse(o => { if (o.isMesh && o.material && !o.userData.blank) o.material = Array.isArray(o.material) ? o.material.map(m => litClone(m, look)) : litClone(o.material, look); }); }

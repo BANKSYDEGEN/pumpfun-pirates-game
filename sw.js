@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v703'; // Coliseum, separate practice range, and Blackwake ruins
+const VERSION = 'pfp-v704'; // Waterfall grotto, salvage, fishing, outfitting and casino controls
 // prev: const VERSION = 'pfp-v701'; // Plaza–Cannon Hill–lighthouse route and walk-in cameras
 // prev: const VERSION = 'pfp-v700'; // Gallows Hinterland patrols and landmark/interior polish
 // prev: const VERSION = 'pfp-v699'; // Shared Ultra ocean and ship timber finish
@@ -112,6 +112,7 @@ const SHELL = [
   "./js/preloadList.js", // [v330 perf] generated harbor module list (main.js imports it)
   "./js/onfoot/coliseumSpectators.js",
   "./js/island/areas/jungleRun.js",
+  "./js/island/moneyMakers/dive.js", "./js/island/moneyMakers/index.js", "./js/island/moneyMakers/ui.js",
   "./js/island/coast.js", // [Emerly] main.js + pvp.js import the coast flag (pure data)
   // [v100] ships v2 kit, v4 pirates, the coast harbor town, docking + on foot
   "./js/captainSlot.js",

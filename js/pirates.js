@@ -22,13 +22,13 @@ export const lookColors = (look = {}) => ({ skin: SKIN[(look.skin || 0) % SKIN.l
 // opts: { look, low, height (m), clip, female, onReady(p), gear ({ hat, outfit, eyes, parrot, hook, hatColor }, see js/pirateGear.js), gearColors ({ skin }), local }
 // [v112] bodyFromGear: this figure is a PLAYER (yours, a remote player's captain / on-foot pirate, the shop thumbs): its body
 // (male / female) = gear.body, the free BODY pick, and applyGear swaps it live (js/pirateGear.js). Crew + followers keep their seat look.
-export function pirateFigure({ look = {}, low = false, height = 1.75, clip = 'idle', female = !!look.female, onReady = null, gear = null, local = false, gearColors = null, bodyFromGear = local } = {}) {
+export function pirateFigure({ look = {}, low = false, height = 1.75, clip = 'idle', female = !!look.female, onReady = null, gear = null, local = false, gearColors = null, bodyFromGear = local, v8Display = false } = {}) {
   const root = new THREE.Group(); root.name = 'pirate-v4'; root.userData.v4 = null;
   if (gear) { root.userData.gear = normalizeGear(gear); root.userData.gearColors = local ? getLocalColors() : gearColors; } if (local) markLocal(root);
   root.userData.bodyFromGear = bodyFromGear;
   let ticket = 0;
   const build = (fem) => { const tk = ++ticket; root.userData.bodyF = fem;
-    return PirateGLB.create({ female: fem, lod: low ? 'lo' : 'hi', colors: bodyFromGear ? null : lookColors(look) }).then((p) => { // [v121] players keep the v5 drawn skin / hair as DEFAULT (picks: setBodyLook)
+    return PirateGLB.create({ female: fem, lod: low ? 'lo' : 'hi', v8Display, colors: bodyFromGear ? null : lookColors(look) }).then((p) => { // [v121] players keep the v5 drawn skin / hair as DEFAULT (picks: setBodyLook)
       if (root.userData.disposed || tk !== ticket) { try { p.dispose?.(); } catch {} return null; }   // a newer pick won
       const box = new THREE.Box3().setFromObject(p.root), h = Math.max(0.01, box.max.y - box.min.y);
       p.root.scale.setScalar(height / h); p.root.position.y = -box.min.y * height / h;

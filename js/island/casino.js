@@ -165,6 +165,71 @@ export function casinoSite({ addBox, addCirc, addDeck, INTERACT, LOTS_MAP }) {
   return true;
 }
 
+// All station labels are tied to the same authored standing point as the
+// interaction. A floor inlay marks where to stand, not a new chair or hitbox.
+const STATION_INLAYS = [
+  ['blackjack', 'BLACKJACK', '♠', '#294033'],
+  ['roulette', 'ROULETTE', '◉', '#48292d'],
+  ['dice', 'DICE', '◆', '#283a46'],
+  ['slots', 'SLOTS', 'Ⅲ', '#483321'],
+];
+export function casinoWayfindingLayout(wing) {
+  return (wing ? [...CASINO_TABLES, ...CASINO_WING_TABLES] : CASINO_TABLES).map(t => ({
+    id: t.id, game: t.game, x: t.e.lz - CASINO_HALL.lz, z: CASINO_HALL.lx - t.e.lx,
+    tableSide: Math.sign(t.at.lz - t.e.lz), width: t.game === 'slots' ? 0.94 : 1.22, depth: 0.54,
+  }));
+}
+function casinoWayfinding(wing, low) {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas'), u = low ? 128 : 256, v = low ? 48 : 64;
+  canvas.width = u; canvas.height = v * (wing ? 5 : 4);
+  const ctx = canvas.getContext?.('2d'); if (!ctx) return null;
+  const faces = [], uv = [];
+  const draw = (i, title, symbol, enamel) => {
+    const y = i * v + 4, b = v - 8, h = u - 8;
+    ctx.fillStyle = '#1e170e'; ctx.fillRect(4, y, h, b);
+    ctx.strokeStyle = '#bd914d'; ctx.lineWidth = Math.max(1, u / 128);
+    ctx.strokeRect(5.5, y + 1.5, h - 3, b - 3);
+    ctx.fillStyle = enamel; ctx.fillRect(9, y + 5, h - 10, b - 10);
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#f9df9d'; ctx.font = 'bold ' + Math.round(v * .40) + 'px Georgia, serif';
+    ctx.fillText(symbol, u * .154, y + b * .52, u * .17);
+    ctx.fillStyle = '#fcf0d0'; ctx.font = 'bold ' + Math.round(u * .101) + 'px Georgia, serif';
+    ctx.fillText(title, u * .58, y + b * .54, u * .68);
+  };
+  const quad = (a, b, c, d, row) => {
+    faces.push(...a, ...b, ...c, ...a, ...c, ...d);
+    const t = 1 - (row * v + 2) / canvas.height, bt = 1 - ((row + 1) * v - 2) / canvas.height;
+    uv.push(0, bt, 1, bt, 1, t, 0, bt, 1, t, 0, t);
+  };
+  STATION_INLAYS.forEach(([, title, symbol, enamel], i) => draw(i, title, symbol, enamel));
+  if (wing) {
+    // Only letters on the existing dark board above the rear arch. Same atlas
+    // and draw call as the inlays; no new standing prop in the arch.
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillStyle = '#f9df9d';
+    ctx.font = 'bold ' + Math.round(v * .64) + 'px Georgia, serif';
+    ctx.fillText('HIGH SEAS ROOM', u / 2, v * 4.53, u * .88);
+    quad([-2.17, 5.27, -6.429], [2.17, 5.27, -6.429], [2.17, 5.72, -6.429], [-2.17, 5.72, -6.429], 4);
+  }
+  for (const m of casinoWayfindingLayout(wing)) {
+    const row = STATION_INLAYS.findIndex(p => p[0] === m.game);
+    const du = m.width / 2 * m.tableSide, dv = m.depth / 2 * m.tableSide;
+    // The hall planks are +.024 and painted lamp pools +.030. Keep the inlay above the
+    // surface without changing stance height and the plate readable from the aisle.
+    const y = 0.034;
+    const a = [m.x - dv, y, m.z - du], b = [m.x - dv, y, m.z + du];
+    const c = [m.x + dv, y, m.z + du], d = [m.x + dv, y, m.z - du];
+    quad(a, b, c, d, row);
+  }
+  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = low ? 2 : 4;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(faces, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const material = new THREE.MeshBasicMaterial({ map, alphaTest: .45, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(geo, material); mesh.name = 'casino_station_wayfinding';
+  return mesh;
+}
+
 // the placed hall (after foot.js buildStreet): desktop one THREE.LOD (LOD0 near, LOD1 far), phones the LOD1 meshes (2 draw calls)
 export function buildCasino() {
   const K = CASINO_KIT; if (!K || !PLACED || !K.lods.length) return null;
@@ -173,6 +238,10 @@ export function buildCasino() {
   if (!K._dressed) { K._dressed = true;   // the table kit, the felts and the light FX ride the near level (desktop LOD0 / phones the only level)
     if (K.kit) { K.lods.forEach((lv, i) => { if (K.kit.kinds && Object.values(K.kit.kinds).some(l => l[i])) lv.add(kitLevel(K, i)); });
       const felts = buildFelts(K.kit.felts, K.placements, { low: K.low, anisotropy: K.low ? 2 : 8 }); if (felts) K.lods[0].add(felts); }
+    if (K.kit && !/[?&]casway=0(&|$)/.test(location.search)) {
+      const inlays = casinoWayfinding(!!K.wing, K.low);
+      if (inlays) K.lods[0].add(inlays);
+    }
     if (!/[?&]casfx=0(&|$)/.test(location.search)) { const fx = casinoFx(K); if (fx) K.lods[0].add(fx); }
     if (!CASINO_LAZY_ON) Promise.all([import('./liveWheel.js'), import('./table3d.js')]).then(([W, T]) => { W.addLiveWheel(K); T.addTables3d(K); });   // ?caslazy=0: built with the hall
   }
@@ -203,7 +272,7 @@ export function v7Dealers(g, list, low = false) {
   let started = false; const upd = dl.update.bind(dl); dl.update = (cam) => { upd(cam); if (!started && dl.getCurrentLevel() === 0) { started = true; build(); } };
   const build = () => Promise.all([import('../pirates.js'), import('../pirateGear.js')]).then(([{ pirateFigure }, { setBodyLook }]) => list.forEach(([bx, by, bz, a, kind], i) => {
     const [skinColor, hairColor, eyeColor] = LOOKS[i % LOOKS.length];
-    const fig = pirateFigure({ low: true, height: 1.78, female: kind !== 1 && i % 2 === 1, clip: 'idle', gear: { outfit: 'suit', pants: 'classic_pants', boots: 'shoes_buckle' } /* [t2020u] pants + shoes */,
+    const fig = pirateFigure({ low: true, v8Display: !low, height: 1.78, female: kind !== 1 && i % 2 === 1, clip: 'idle', gear: { outfit: 'suit', pants: 'classic_pants', boots: 'shoes_buckle' } /* [t2020u] pants + shoes */,
       onReady: (p) => { try { setBodyLook(p, { skinColor, hairColor, eyeColor }); } catch (e) { console.warn('[casino] dealer look', e); } } });
     const w = new THREE.Group(); w.name = 'casino_dealer_v7'; w.add(fig);
     w.position.set(bx, bz + (kind === 1 ? 0.42 : 0.03), -by); /* the bartender stands on the duckboard behind the bar */

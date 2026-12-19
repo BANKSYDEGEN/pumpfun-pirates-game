@@ -391,7 +391,7 @@ export async function createDock(ctx) {
     saveGold: () => { try { ctx.pvp?.()?.save?.({ now: true, force: true }); } catch {} },
     inventory: () => inventory, pvp: () => ctx.pvp(), low: LOW, game, ocean, islands, openWardrobe: (from) => openWardrobe(from), // [t408u]
   }); } catch (e) { console.warn('[storage-houses]', e); } // [Emerly storage-houses]
-  let mm = null; const mmReady=import('../island/moneyMakers/index.js').then(m => m.createMoneyMakers({ scene, world, layout, walker, pirate, battle, houses, fnet, game, touch, low: LOW, pvp: () => ctx.pvp(), sfx: ctx.sfx, updateHud: () => ctx.updateHud?.(), toast: (m2, ms) => toast(m2, ms), inventory: () => inventory, insideSafe: (x, z) => insideSafeZoneH(x, z), onFoot: () => on && onFoot })).then(x => { mm = x || null; try { api.mm = mm; } catch {} }).catch(e => console.warn('[money-makers]', e)); // [v349 money-makers] BANKSY t204u: bounties, coliseum, crates, diving / pots / mining, cottage rum
+  let mm = null; const mmReady=import('../island/moneyMakers/index.js').then(m => m.createMoneyMakers({ scene, world, layout, walker, pirate, battle, houses, fnet, game, touch, camera, low: LOW, pvp: () => ctx.pvp(), sfx: ctx.sfx, updateHud: () => ctx.updateHud?.(), toast: (m2, ms) => toast(m2, ms), inventory: () => inventory, insideSafe: (x, z) => insideSafeZoneH(x, z), onFoot: () => on && onFoot })).then(x => { mm = x || null; try { api.mm = mm; } catch {} }).catch(e => console.warn('[money-makers]', e)); // [v349 money-makers] BANKSY t204u: bounties, coliseum, crates, diving / pots / mining, cottage rum
   let shipHull = null; try {
     shipHull = createShipHull({
       scene, world, walker, pirate, crewF, petF, fnet, camera, renderer, game,
@@ -557,7 +557,7 @@ export async function createDock(ctx) {
       if (!sprintHinted) { sprintHinted = true; toast(touch || padActive() ? 'ASHORE<br><small>push the stick to the edge to sprint</small>' : `ASHORE<br><small>WASD walk · hold ${keyName(binds('sprint')[0])} to sprint</small>`, 2600); } });
   }
   function goAboard(instant = false) {
-    const fin = () => { onFoot = false; pirate.object.userData.emote = null; for (const c of crewF?.list || []) c.p.object.userData.emote = null; lighthouse.clear(); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); // [Raul emotes] no half-played emote next time ashore
+    const fin = () => { onFoot = false; pirate.object.userData.emote = null; for (const c of crewF?.list || []) c.p.object.userData.emote = null; lighthouse.clear(); mm?.cancelDive(); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); // [Raul emotes] no half-played emote next time ashore
       closeBoard(); document.documentElement.classList.remove('pfp-onfoot'); controls.enabled = true; ctx.camReset(); };
     if (instant) fin(); else fadeTo(fin);
   }
@@ -594,7 +594,7 @@ export async function createDock(ctx) {
     if (seaPend.t < ANCHOR_DECEL_S) return;
     const k = seaPend.kind; seaPend = null; s.speed = 0;
     if (k === 'hull') { seaPend = null; enterHull(); }
-    else canoe?.act('launchCanoe', { s, controls, goAshoreAt, goAboard, docking, walkerExit: () => { onFoot = false; lighthouse.clear(); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); document.documentElement.classList.remove('pfp-onfoot'); }, walker });
+    else canoe?.act('launchCanoe', { s, controls, goAshoreAt, goAboard, docking, walkerExit: () => { onFoot = false; lighthouse.clear(); mm?.cancelDive(); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); document.documentElement.classList.remove('pfp-onfoot'); }, walker });
   }
   function enterHull() {
     if (!shipHull || shipHull.inHull || seaPend) return; // [shore-pad] seaPend = the anchor is dropping: one press, one move
@@ -623,7 +623,7 @@ export async function createDock(ctx) {
       // Put player back aboard in the exact state they entered from
       onFoot = false; pirate.object.userData.emote = null;
       for (const c of crewF?.list || []) c.p.object.userData.emote = null;
-      lighthouse.clear(); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit();
+      lighthouse.clear(); mm?.cancelDive(); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit();
       document.documentElement.classList.remove('pfp-onfoot', 'pfp-inhull', 'pfp-inhouse');
       controls.enabled = !opts.keepControlsOff;
       if (s) {
@@ -658,7 +658,8 @@ export async function createDock(ctx) {
   // [island-rework] what an area activity may do to you: a toast, or put you back at a spot (trap runs). Foot-frame coords.
   // [fish2] + your pirate for the fishing dock (js/island/areas/fishing2.js): where you stand / face in the foot frame, turn you, a body pose, its sounds
   const FOOT_YAW = (() => { const a = layout.footToHarbor(0, 0), b = layout.footToHarbor(1, 0); return Math.atan2(-(b[1] - a[1]), b[0] - a[0]); })();
-  const areaFish = { me: () => (onFoot ? { y: walker.w.y, grounded: !walker.w.air && !walker.w.swim && !walker.w.ride, yaw: walker.w.yaw - FOOT_YAW } : null), face(yaw) { if (onFoot && Number.isFinite(yaw)) walker.w.yaw = yaw + FOOT_YAW; },
+  const areaFish = { me: () => (onFoot ? { y: walker.w.y, grounded: !walker.w.air && !walker.w.swim && !walker.w.ride, yaw: walker.w.yaw - FOOT_YAW,
+    fishAllowed: !walker.w.swim && !walker.w.air && !walker.w.ride && !houses?.inHouse && !shipHull?.inHull && !(battle.me.down > 0) } : null), face(yaw) { if (onFoot && Number.isFinite(yaw)) walker.w.yaw = yaw + FOOT_YAW; },
     camYaw: () => walker.w.camYaw - FOOT_YAW, emote(e) { if (!onFoot) return; if (e < 0) { const m = pirate.object.userData.emote; if (m) m.live = false; } else pirate.emote?.(e); }, sfx: (k, a) => ctx.sfx?.fish?.(k, a),
     rumble: (w, s, ms) => padRumble(w, s, ms), key: () => (padActive() ? padGlyph('A') : touch ? 'TAP' : 'E') }; // [fish2] the reel bar says the button you use
   const areaApi = { ...areaFish, toast: (m, ms) => toast(m, ms), teleport(fx, fz, yaw) { const [x, z] = layout.footToHarbor(fx, fz), w = walker.w; w.x = x; w.z = z; if (yaw !== undefined) { w.yaw = yaw; w.camYaw = yaw; } w.y = world.ground(x, z); walker.snapCam?.(); },
@@ -711,7 +712,7 @@ export async function createDock(ctx) {
   const onKeyDown = (e) => {
     if (!on || e.target?.tagName === 'INPUT' || treasure.isOpen || ADM.frozen) return; // [admin-menu] frozen: no E / Q // [v145] the treasure map closes on its own keys (Esc / M)
     if ((document.getElementById('crew-room')?.classList.contains('on') || window.PFP_PETS?.isOpen)) return; // dressing owns gameplay keys
-    if (casinoUi?.isOpen) { casinoUi.onKey(e); e.stopImmediatePropagation(); e.preventDefault(); return; } // [Timothy] the casino table has the keys (Esc closes)
+    if (casinoUi?.isOpen) { const used = casinoUi.onKey(e); e.stopImmediatePropagation(); if (used !== false) e.preventDefault(); return; } // [Timothy] the casino table has the keys (Esc closes)
     if (imap.isOpen && (e.code === 'Escape' || isKey('map', e.code))) { imap.close(); e.stopImmediatePropagation(); e.preventDefault(); return; }
     if (isKey('map', e.code) && !e.repeat && game.state === 'playing' && !document.documentElement.classList.contains('dk-board')) { openIsleMap(); e.stopImmediatePropagation(); e.preventDefault(); return; }
     // The open chart owns focus: do not let the capture-phase walker swallow native key-button Space/Enter.
@@ -828,7 +829,9 @@ export async function createDock(ctx) {
       if (!houses?.inHouse && b && docking.mode === 'docked' && boardReach(W, b, s)) { const wet = !!W.swim; best = { label: 'BOARD SHIP', fn: () => { skinPick.close(); canoe?.clearAll?.(s); goAboard(wet); } };
         if (!wet) skinAct = { label: 'CHANGE SKIN', key: 'Q', fn: () => (skinPick.isOpen ? skinPick.close() : skinPick.open()) }; }
       if (FLAG_DAILY) { try { const h = ctx.pvp?.()?.holder; globalThis.__pfpFlagDailyHolder = h ? { on: !!h.on, claimed: !!h.claimed, checked: !!h.checked } : null; } catch { globalThis.__pfpFlagDailyHolder = null; } } // [castle-flag-daily] fort.label reads this
-      if (zip?.riding) { setActs({ label: 'JUMP / E · DROP OFF', padLabel: 'DROP OFF', key: 'E', primary: true, fn: () => { walker.w.zipDrop = true; } }, { label: 'S / V · TURN BACK', padLabel: 'TURN BACK', key: 'V', pad: 'Y', fn: () => zip.reverse?.() }); }
+      const diveActs = mm?.diveActions?.();
+      if (diveActs) setActs(diveActs.a, diveActs.b);
+      else if (zip?.riding) { setActs({ label: 'JUMP / E · DROP OFF', padLabel: 'DROP OFF', key: 'E', primary: true, fn: () => { walker.w.zipDrop = true; } }, { label: 'S / V · TURN BACK', padLabel: 'TURN BACK', key: 'V', pad: 'Y', fn: () => zip.reverse?.() }); }
       else if (lighthouse.climbing) setActs(null, null);
       else if (ladders?.climbing) setActs(null, null); // [dock-ladders] mid-climb: no prompts (the climb itself never has one)
       else if (shipHull?.inHull) {
@@ -851,7 +854,7 @@ export async function createDock(ctx) {
         if (!best && houses?.on) { const hp = houses.prompts({ onFoot: true, W }); if (hp) best = { label: hp.label, primary: !!hp.primary, key: hp.key || 'E', fn: () => houses.act(hp.tag, { door: hp.door }) }; }
         { const cp = canoe?.prompts({ s, onFoot: true, W, docking });
           if (cp?.a && !best) {
-            const run = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goAboard: (inst) => goAboard(inst), docking, walkerExit: () => { onFoot = false; lighthouse.clear(); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); document.documentElement.classList.remove('pfp-onfoot'); }, walker });
+            const run = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goAboard: (inst) => goAboard(inst), docking, walkerExit: () => { onFoot = false; lighthouse.clear(); mm?.cancelDive(); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); document.documentElement.classList.remove('pfp-onfoot'); }, walker });
             setActs({ label: cp.a.label, key: 'E', primary: true, fn: () => run(cp.a.tag) }, skinAct);
           } else setActs(best ? { ...best, key: 'E', primary: true } : null, skinAct); }
       }
@@ -874,11 +877,11 @@ export async function createDock(ctx) {
         else setActs({ label: '⚓ DOCK', key: 'E', primary: true, fn: () => dockNow(q.berth) }, padActive() ? seaCanoeAct(s) : null);
       } else if (s.anchor && cp?.a) {
         // [v333] BANKSY t1768u: anchored at sea → ENTER HULL / LAUNCH CANOE / WEIGH ANCHOR
-        const run = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goAboard, docking, walkerExit: () => { onFoot = false; lighthouse.clear(); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); document.documentElement.classList.remove('pfp-onfoot'); }, walker });
+        const run = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goAboard, docking, walkerExit: () => { onFoot = false; lighthouse.clear(); mm?.cancelDive(); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); document.documentElement.classList.remove('pfp-onfoot'); }, walker });
         const canoeAct = cp.a.disabled ? cp.a : { label: (cp.a.tag === 'launchCanoe' ? 'LAUNCH CANOE' : cp.a.label), tag: cp.a.tag, key: 'Q', pad: 'Y', padLabel: 'GO TO SHORE · CANOE', primary: false, fn: () => run(cp.a.tag) };
         setActs({ label: 'ENTER HULL', key: 'E', pad: 'A', primary: true, fn: enterHull }, canoeAct, { label: 'WEIGH ANCHOR', key: 'W', pad: 'X', fn: weighAnchor }); // [shore-pad] pad glyph = X (Y is the canoe) [v349] pad Cross / A = ENTER HULL (LAUNCH CANOE stays X / □, WEIGH ANCHOR keeps W)
       } else if (cp?.a) {
-        const run = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goAboard, docking, walkerExit: () => { onFoot = false; lighthouse.clear(); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); document.documentElement.classList.remove('pfp-onfoot'); }, walker });
+        const run = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goAboard, docking, walkerExit: () => { onFoot = false; lighthouse.clear(); mm?.cancelDive(); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); document.documentElement.classList.remove('pfp-onfoot'); }, walker });
         setActs(cp.a.disabled ? cp.a : { label: cp.a.label, key: cp.a.key || 'E', primary: !!cp.a.primary, fn: () => run(cp.a.tag) }, null);
       } else if (s.anchor) {
         setActs({ label: 'ENTER HULL', key: 'E', pad: 'A', primary: true, fn: enterHull }, null, { label: 'WEIGH ANCHOR', key: 'W', pad: 'X', fn: weighAnchor }); // Cross / A enters hull
@@ -986,7 +989,7 @@ export async function createDock(ctx) {
   function goAboardQuiet() {
     if (!onFoot) return;
     onFoot = false;
-    try { lighthouse.clear(); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); } catch {}
+    try { lighthouse.clear(); mm?.cancelDive(); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); } catch {}
     document.documentElement.classList.remove('pfp-onfoot');
     controls.enabled = false;
   }

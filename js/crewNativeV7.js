@@ -14,7 +14,7 @@ const fract=x=>x-Math.floor(x), smooth=(a,b,v)=>{const t=THREE.MathUtils.clamp((
 // Stable free colour choices only. Hair/tattoo/eye SHAPES remain the stock V7 geometry/paint.
 export {crewAppearance};
 const tint=new THREE.Color();
-function writeAppearance(data,offset,seat){const look=crewAppearance(seat.v);for(const [i,list,key]of [[0,SKIN_SWATCHES,'skinColor'],[1,HAIR_SWATCHES,'hairColor'],[2,EYE_SWATCHES,'eyeColor']]){tint.set(list[look[key]-1][1]);data.set([tint.r,tint.g,tint.b,1],offset+i*4);}}
+function writeAppearance(data,offset,seat){const look=crewAppearance(seat.v, seat.cap);for(const [i,list,key]of [[0,SKIN_SWATCHES,'skinColor'],[1,HAIR_SWATCHES,'hairColor'],[2,EYE_SWATCHES,'eyeColor']]){tint.set(list[look[key]-1][1]);data.set([tint.r,tint.g,tint.b,1],offset+i*4);}}
 async function template(female,low,gear,colors){
  const nativeGear=normalizeGear({...gear,skinColor:0,hairColor:0,eyeColor:0,body:female?1:0});const key=JSON.stringify([female,low,nativeGear,colors]);if(templates.has(key))return templates.get(key);
  const progress={phase:'body'}; const promise=(async()=>{const p=await PirateGLB.create({female,lod:low?'lo':'hi'}); // canonical player URLs, no crew derivatives

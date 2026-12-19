@@ -115,13 +115,28 @@ export function initCrewV4({ lod = 'lo' } = {}) { // [crew holes] lod from pirat
 // one seat's pirate: stable look from the seat id v; pose 'idle' | 'cannon'. Same attributes as crew.js pirate(): position, normal, color, aPart (+ uv)
 const _cache = new Map(), _c = new THREE.Color();
 export const crewFemale = (v) => hash(v * 3.17 + 1) < 0.42;
-// Free colours only; source V7 hair/tattoo/eye shapes are never randomized.
-export function crewAppearance(v){return {female:crewFemale(v),skinColor:1+Math.floor(hash(v*5.3+2)*SKIN_SWATCHES.length),hairColor:1+Math.floor(hash(v*7.9+3)*HAIR_SWATCHES.length),eyeColor:1+Math.floor(hash(v*9.1+4)*EYE_SWATCHES.length)};}
-export function crewPirateV4(v, pose = 'idle', { female: fem = null, bare = false, template = null, tag = '' } = {}) {
+// Keep existing seat looks unless the seat rolled a blue/green swatch. Retain
+// one in ten of those rolls, then spread the rest over the other existing options.
+const SKIN_COLOR_ACCENTS = new Set([11, 12]); // Zombie, Deep Sea
+const HAIR_COLOR_ACCENTS = new Set([10, 12]); // Blue, Green
+const BASE_SKIN_IDS = SKIN_SWATCHES.map((_, i) => i + 1).filter(i => !SKIN_COLOR_ACCENTS.has(i));
+const BASE_HAIR_IDS = HAIR_SWATCHES.map((_, i) => i + 1).filter(i => !HAIR_COLOR_ACCENTS.has(i));
+function seatColor(seed, length, accents, base, helm) {
+  const original = 1 + Math.floor(hash(seed) * length);
+  return helm || !accents.has(original) || hash(seed + 103.1) < 0.10
+    ? original : base[Math.floor(hash(seed + 219.7) * base.length)];
+}
+export function crewAppearance(v, helm = false) {
+  return { female: crewFemale(v),
+    skinColor: seatColor(v * 5.3 + 2, SKIN_SWATCHES.length, SKIN_COLOR_ACCENTS, BASE_SKIN_IDS, helm),
+    hairColor: seatColor(v * 7.9 + 3, HAIR_SWATCHES.length, HAIR_COLOR_ACCENTS, BASE_HAIR_IDS, helm),
+    eyeColor: 1 + Math.floor(hash(v * 9.1 + 4) * EYE_SWATCHES.length) };
+}
+export function crewPirateV4(v, pose = 'idle', { female: fem = null, bare = false, template = null, tag = '', helm = false } = {}) {
   if (!bare && fem === null && V4?.generic?.length) { const i = Math.floor(hash(v * 4.37) * V4.generic.length); return crewPirateV4Dressed(v, pose, V4.generic[i], 'v7-generic-' + i); }
-  const key = v + '|' + pose + '|' + fem + '|' + tag; if (_cache.has(key)) return _cache.get(key);
+  const key = v + '|' + pose + '|' + fem + '|' + tag + (helm ? '|helm' : ''); if (_cache.has(key)) return _cache.get(key);
   const female = fem ?? crewFemale(v), T = template || V4.tpl[female ? 'f' : 'm'][pose] || V4.tpl[female ? 'f' : 'm'].idle;
-  const look=crewAppearance(v),skin=_c.set(SKIN_SWATCHES[look.skinColor-1][1]).clone(),hair=_c.set(HAIR_SWATCHES[look.hairColor-1][1]).clone();
+  const look=crewAppearance(v, helm),skin=_c.set(SKIN_SWATCHES[look.skinColor-1][1]).clone(),hair=_c.set(HAIR_SWATCHES[look.hairColor-1][1]).clone();
   const col = T.col.slice(), iS = TINTS.indexOf('skin'), iH = TINTS.indexOf('hair');
   for (let i = 0; i < T.tint.length; i++) { const t = T.tint[i], c = t === iS ? skin : t === iH ? hair : null; if (c) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; } }
   const g = new THREE.BufferGeometry();
@@ -300,7 +315,7 @@ export function crewPirateV4Dressed(v, pose, chunks, tag) {
   }
   g.setAttribute('position', cat(BP, ch.pos, 3)); g.setAttribute('normal', cat(A.normal.array, ch.nrm, 3)); g.setAttribute('color', cat(A.color.array, ch.col, 3));
   g.setAttribute('aPart', cat(A.aPart.array, ch.part, 1)); g.setAttribute('uv', cat(A.uv.array, ch.uv, 2));
-  if (ch.vel?.some?.((x) => x)) { const hair = _c.set(HAIR_SWATCHES[Math.floor(hash(v * 7.9 + 3) * HAIR_SWATCHES.length)][1]), C = g.attributes.color.array, o = A.position.count; // [lowcrash] HAIR (removed 11-08) threw on every crown crew bake -> HAIR_SWATCHES // [v109b] crown velvet = this seat's hair
+  if (ch.vel?.some?.((x) => x)) { const hair = _c.set(HAIR_SWATCHES[crewAppearance(v).hairColor - 1][1]), C = g.attributes.color.array, o = A.position.count; // [lowcrash] HAIR (removed 11-08) threw on every crown crew bake -> HAIR_SWATCHES // [v109b] crown velvet = this seat's hair
     for (let q = 0; q < ch.vel.length; q++) if (ch.vel[q]) { const k = ch.vel[q]; C[(o + q) * 3] = hair.r * k; C[(o + q) * 3 + 1] = hair.g * k; C[(o + q) * 3 + 2] = hair.b * k; } }
   if (_dc.size > 400) _dc.clear(); _dc.set(key, g); return g;
 }

@@ -28,7 +28,7 @@ export function addShopKeepers(parent, list, low = false, name = 'shop_keepers')
   lod.update = (cam) => { upd(cam); if (!started && lod.getCurrentLevel() === 0) { started = true; build(); } };
   const build = () => import('../pirates.js').then(({ pirateFigure }) => import('../pirateGear.js').then(({ setBodyLook }) => list.forEach((d, i) => {
     const L = d.look || KEEPER_LOOKS[(base + i) % KEEPER_LOOKS.length], female = !!d.female;
-    const fig = pirateFigure({ low: true, height: 1.78, female, clip: 'idle', gear: { outfit: L.outfit, hat: L.hat, pants: 'classic_pants', boots: 'boots_classic' },
+    const fig = pirateFigure({ low: true, v8Display: !low, height: 1.78, female, clip: 'idle', gear: { outfit: L.outfit, hat: L.hat, pants: 'classic_pants', boots: 'boots_classic' },
       onReady: (p) => { try { setBodyLook(p, { skinColor: L.skin, hairColor: L.hair, eyeColor: L.eye }); } catch {} if (!low) return; p.root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = false; }); } });
     const w = new THREE.Group(); w.name = 'shop_keeper_v7'; w.add(fig);
     const y = typeof d.y === 'function' ? d.y() : (d.y || 0);   // a function = read the walk surface when first built (the shop floors are in by then)

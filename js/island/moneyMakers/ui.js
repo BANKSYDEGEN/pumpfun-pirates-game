@@ -35,15 +35,28 @@ const CSS = `
 #mm-o2.on{display:block}
 #mm-o2 .bar{height:18px;border-radius:9px;border:2px solid #dff7ff;background:rgba(10,30,50,.6);overflow:hidden;margin:3px 0 6px}#mm-o2 .bar i{display:block;height:100%;background:linear-gradient(90deg,#2a8dff,#7fe0ff);transition:width .08s linear}
 #mm-o2 .pry i{background:linear-gradient(90deg,#c98a2a,#ffd27a)}
-#mm-o2 button{pointer-events:auto;min-height:56px;min-width:180px;font:26px 'Just Another Hand',cursive;border:3px solid #161616;border-radius:14px;background:#ffcd77;color:#161616;touch-action:none}
+#mm-o2{padding:9px 15px;border:1px solid #98c2ce;border-radius:14px;background:linear-gradient(165deg,#173749f2,#081c2af5);box-sizing:border-box;pointer-events:none}
+#mm-o2 .site{font:600 12px/1.25 system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:#a7d8e1}
+#mm-o2 .hint{font:500 13px/1.3 system-ui,sans-serif;margin:4px 0;color:#c6e5eb}
+#mm-o2 .timing{position:relative;height:16px;border-radius:10px;border:1px solid #a7c9d2;margin:7px 0;background:#14252e}
+#mm-o2 .timing .band{position:absolute;inset:1px auto 1px;border:1px solid #a7ffb9;border-radius:8px;background:#227c55}
+#mm-o2 .timing .needle{position:absolute;top:-3px;bottom:-3px;width:4px;border-radius:4px;background:#fff3c6;box-shadow:0 0 8px #ffdb94}
+#mm-o2 .timing[hidden]{display:none}
+#mm-dive-water{display:none;position:fixed;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at 50% 48%,#5cb6c40d 12%,#14445b52 60%,#092b4acc 100%)}
+#mm-dive-water.on{display:block}
 @media (max-width:600px){#mm-card{width:100vw;max-height:calc(100vh - var(--safe-t,0px) - 10px);border-radius:14px 14px 0 0;align-self:flex-end;padding:12px 12px calc(var(--safe-b,0px) + 14px)}#mm-card h2{font-size:34px}.mm-row{font-size:20px}.mm-row .g{font-size:22px}}
 `;
 export function createMMUi({ onClose } = {}) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const modal = document.createElement('div'); modal.id = 'mm-modal'; modal.innerHTML = '<div id="mm-card" role="dialog" aria-modal="true"><button id="mm-x" aria-label="close">✕</button><div id="mm-body"></div></div>'; document.body.appendChild(modal);
   const hud = document.createElement('div'); hud.id = 'mm-hud'; document.body.appendChild(hud);
-  const o2 = document.createElement('div'); o2.id = 'mm-o2'; o2.innerHTML = '<div class="t">O₂</div><div class="bar"><i></i></div><div class="t2">PRYING</div><div class="bar pry"><i></i></div><button>HOLD · PRY</button>'; document.body.appendChild(o2);
-  const body = modal.querySelector('#mm-body');
+  const water = document.createElement('div'); water.id='mm-dive-water'; document.body.appendChild(water);
+  const o2 = document.createElement('div'); o2.id = 'mm-o2'; o2.innerHTML = '<div class="site"></div><div class="t">O₂</div><div class="bar"><i></i></div><div class="t2" aria-live="polite"></div><div class="bar pry"><i></i></div><div class="timing" hidden><b class="band"></b><b class="needle"></b></div><div class="hint"></div>'; document.body.appendChild(o2);
+  const body = modal.querySelector('#mm-body'), air = o2.querySelector('.bar i'), progress = o2.querySelector('.pry i'),
+    oxygen = o2.querySelector('.t'), phase = o2.querySelector('.t2'), site = o2.querySelector('.site'), hint = o2.querySelector('.hint'),
+    timing = o2.querySelector('.timing'), band = o2.querySelector('.band'), needle = o2.querySelector('.needle');
+  const content = (el,v) => { if (el.textContent !== v) el.textContent = v; };
+  const css = (el,k,v) => { if (el.style[k] !== v) el.style[k] = v; };
   let cur = null;
   const close = () => { if (!modal.classList.contains('on')) return; modal.classList.remove('on'); const c = cur; cur = null; try { c?.onClose?.(); onClose?.(); } catch {} };
   modal.querySelector('#mm-x').onclick = (e) => { e.stopPropagation(); close(); };
@@ -55,7 +68,18 @@ export function createMMUi({ onClose } = {}) {
   function setHud(html) { if (html === hudSig) return; hudSig = html; hud.innerHTML = html || ''; hud.classList.toggle('on', !!html); }
   return {
     open, close, draw, setHud, get isOpen() { return modal.classList.contains('on'); }, get view() { return cur; }, modal, body,
-    o2: { el: o2, show(on) { o2.classList.toggle('on', !!on); }, set(o, pry, t2) { o2.querySelector('.bar i').style.width = Math.max(0, Math.min(100, o)) + '%'; o2.querySelector('.pry i').style.width = Math.max(0, Math.min(100, pry * 100)) + '%'; if (t2) o2.querySelector('.t2').textContent = t2; }, btn: o2.querySelector('button') },
+    o2: { el: o2, show(on) { o2.classList.toggle('on', !!on); if (!on) water.classList.remove('on'); },
+      set(o, p, name, d) {
+        if (water.classList.contains('on') !== d.underwater) water.classList.toggle('on',d.underwater);
+        css(air,'width', Math.round(o)+'%'); css(progress,'width', Math.round(p*100)+'%');
+        content(oxygen,'O₂ '+Math.ceil(o)+'%'); content(phase,name); content(site,d.name); content(hint,d.hint);
+        if (timing.hidden === d.timing) timing.hidden = !d.timing;
+        if (d.timing) {
+          css(band,'left', Math.round((d.center-d.width/2)*1000)/10+'%');
+          css(band,'width', Math.round(d.width*1000)/10+'%');
+          css(needle,'left', Math.round(d.cursor*1000)/10+'%');
+        }
+      } },
   };
 }
 export const esc = (s) => String(s ?? '').replace(/[<>&"'`\\]/g, '').slice(0, 24);

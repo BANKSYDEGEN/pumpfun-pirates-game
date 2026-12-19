@@ -32,12 +32,16 @@ const hash = (i) => ((Math.sin(i * 127.1 + 311.7) * 43758.5453) % 1 + 1) % 1;
 // [v101] uv.x < 0 = vertex colour only (procedural parts); >= 0 = a v4 texture slot (js/crewV4.js)
 const noUv = (g) => g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(-1), 2));
 // [v101] a crew seat: Raul's v4 pirate (stable look per seat) once loaded, else the procedural NFT deckhand
-const seat = (v, pose = 'idle') => V4 ? crewPirateV4(v, pose) : pirate(v % 12);
+const seat = (v, pose = 'idle') => V4 ? crewPirateV4(v, pose) : pirate(v % 12, v);
 // one pirate (faces +Z, feet at y=0, ~1.25 tall), parts: 0 body/head, 1/2 legs (hip pivot), 3/4 arms (shoulder pivot)
 const _pc = new Map();
-function pirate(v) {
-  if (_pc.has(v)) return _pc.get(v);
-  const r = (k) => hash(v * 7.31 + k), skin = SKIN[Math.floor(r(1) * 4)], beard = BEARD[Math.floor(r(2) * 4)], hat = HAT[r(3) < 0.7 ? 0 : 1];
+function pirate(v, seatId = null) {
+  const r = (k) => hash(v * 7.31 + k), skin = SKIN[Math.floor(r(1) * 4)];
+  let bi = Math.floor(r(2) * 4);
+  if (seatId !== null && bi === 2 && hash(seatId * 8.19 + 7) >= 0.10) bi = [0, 1, 3][Math.floor(hash(seatId * 5.23 + 11) * 3)];
+  const key = v * BEARD.length + bi;
+  if (_pc.has(key)) return _pc.get(key);
+  const beard = BEARD[bi];
   const ci = Math.floor(r(4) * 4), coat = COAT[ci] || skin, eye = Math.floor(r(5) * 6), hook = r(6) < 0.3;
   const out = [];
   const add = (g, col, part, p = [0, 0, 0], rot = [0, 0, 0], s = [1, 1, 1]) => {
@@ -71,7 +75,7 @@ function pirate(v) {
   else if (eye === 5) add(box(0.3, 0.12, 0.1), C(0x1d1f26), 0, [0, ey, ez - 0.02]);
   else for (const sx of [1, -1]) add(sph(0.03, 5, 4), C(r(8) < 0.5 ? 0x2a6acc : 0x5a3a1a), 0, [sx * 0.07, ey, ez - 0.01]);
   // Free/default crew are bareheaded, including the procedural fallback before bodies load.
-  const g = mergeGeometries(out, false); out.forEach(o => o.dispose()); _pc.set(v, g); return g;
+  const g = mergeGeometries(out, false); out.forEach(o => o.dispose()); _pc.set(key, g); return g;
 }
 
 const VERT = `attribute vec3 color; attribute float aPart; attribute vec3 aOrigin; attribute vec4 aInfo;
@@ -192,7 +196,7 @@ function crewMaterial() {
 let _cap = null;
 function captainGeo() {
   if (_cap) return _cap;
-  const out = [V4 ? crewPirateV4(17, 'idle', { female: false }).clone() : pirate(17).clone()];
+  const out = [V4 ? crewPirateV4(17, 'idle', { female: false, helm: true }).clone() : pirate(17).clone()];
   const add = (g, col, part, p = [0, 0, 0], rot = [0, 0, 0], s = [1, 1, 1]) => {
     g = g.index ? g.toNonIndexed() : g;
     g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(...s)));

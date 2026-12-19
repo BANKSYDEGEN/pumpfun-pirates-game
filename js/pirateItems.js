@@ -19,7 +19,7 @@ import { petPose, newPetState, PET_SIT, PET_KIND_ID } from './petMotion.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { finishGear, v5Fwd, v5Inv, v5Hat, loadPirateGLB, gradient, TINTS } from './pirateGLB.js';
 import { recolorPixels } from './gearRecolor.js';
-import { BOOT_CUT, BOOT5, bootKeep, bootHides } from './bootPeg.js';   // [Raul items redo] boots x peg legs   // [Raul gear colours] helmet + mask hat colours
+import { BOOT_CUT, BOOT5, bootKeep, bootHides, fitV7MaleSole } from './bootPeg.js';   // [Raul items redo] boots x peg legs   // [Raul gear colours] helmet + mask hat colours
 
 const DIR = 'assets/pirates/items/', HY = 1.12;
 export const ITEM_SLOTS = ['head', 'handL', 'handR', 'legL', 'legR', 'outfit', 'shoulder', 'eyes', 'face', 'base', 'beard', 'ears', 'teeth', 'boots', 'cape'];   // [Raul shop items 2] + beard / ears / teeth / boots / cape
@@ -1113,6 +1113,11 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   const { geo: g0, mat } = await v5Geometry(url, names);
   const dy = typeof def.v5dy === 'object' ? def.v5dy[base] || 0 : def.v5dy || 0;   // [v144] per body (the female helmet sits 1.5 cm higher)
   const geo = g0.clone(); if (def.crownFit || dy) geo.setAttribute('position', geo.attributes.position.clone());
+  if (p.v7 && !p.female && !p.forCrew && body.userData.sourceLocked && def.boots && def.id !== 'sandals' && fitV7MaleSole(geo.attributes.position)) {
+    // Skinned pose/peg index, authored dye/UVs, and upper shaft are unchanged.
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+  }
   if (def.slot === 'cape' && !def.authoredCapeSkin) capeFollowLegs(g0, geo, skel, names);
   if (p.female && p.v7 && def.slot === 'outfit' && (def.longCoat || def.id === 'cloth_coat')) skirtFollowLegs(g0, geo, skel, names);   // [clothes v627] her coat skirts follow the thighs
   if (p.female && p.v7 && def.slot === 'outfit' && (def.longCoat || def.id === 'cloth_coat')) clearBody(geo, body);   // [clothes v627] and clear her hips / seat // fitted capes carry shoulder-safe authored weights   // [Raul shop2 fixes] the hem rides the thighs (walk / run / swim / emotes: no legs through it)

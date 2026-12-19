@@ -29,6 +29,7 @@ import { TREE_STYLE, trunkSize, trunkOverlaps, firstTrunkHit, removeTreesIn } fr
 import { buildLighthouse, tickLighthouse } from '../lighthouseKit.js';
 import { addGallowsLookout } from './gallowsLookout.js';
 import { RIVER_FX, riverMouthAt, riverSurfaceY } from './riverWater.js';
+import { GROTTO } from './areas/lagoon.js';
 
 // ---------- layout ----------
 // the dock town (round island) sits off the west coast, harbor face (+z local) to the open sea (west)
@@ -331,6 +332,16 @@ for (const p of AREA_TERRAIN.paths) {
   const i0 = Math.max(0, Math.floor((Math.min(wx0, wx1) - 8 - X0) / G)), i1 = Math.min(NX, Math.ceil((Math.max(wx0, wx1) + 8 - X0) / G));
   const j0 = Math.max(0, Math.floor((Math.min(wz0, wz1) - 8 - Z0) / G)), j1 = Math.min(NZ, Math.ceil((Math.max(wz0, wz1) + 8 - Z0) / G));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = X0 + i * G, z = Z0 + j * G, t = worldToTown(x, z), q = IDX(i, j); Hg[q] = paveCover(t[0], t[1], Hg[q]); } }
+// Grotto's floor was stamped only on interior grid nodes; the first row behind it rose ~40 m
+// inside the chest's last metre. Extend just this existing pad to the immediately adjacent row.
+const GROTTO_REAR_J = Math.floor((GROTTO.z0 - Z0) / G), GROTTO_REAR_Z = Z0 + GROTTO_REAR_J * G;
+const GROTTO_MIN_I = Math.ceil((GROTTO.x0 - X0) / G), GROTTO_MAX_I = Math.floor((GROTTO.x1 - X0) / G);
+const GROTTO_OLD_HEIGHT = new Map();
+const grottoFloorAt = (x, z, h) => h <= GROTTO.y + 1 && x >= GROTTO.x0 && x <= GROTTO.x1 && z >= GROTTO_REAR_Z && z <= GROTTO.z1;
+for (let i = GROTTO_MIN_I; i <= GROTTO_MAX_I; i++) {
+  const q = IDX(i, GROTTO_REAR_J);
+  if (Hg[q] > GROTTO.y) { GROTTO_OLD_HEIGHT.set(q, Hg[q]); Hg[q] = GROTTO.y; }
+}
 // [stairfix] the paint distance: = TRg, except near the dead leg of trail A, where only the live trails / area paths count
 const TRP_G = (() => { if (!DEAD_A.length) return TRg; const DG = new Float32Array(Hg.length).fill(99), OG = new Float32Array(Hg.length).fill(99), T = new Float32Array(TRg); for (const P of DEAD_A) stamp(P, 14, DG);
   for (const P of TRAIL_A_PAINT) stamp(P, 14, OG); stamp(TRAILS.B, 14, OG); for (const p of AREA_TERRAIN.paths) stamp(catmull(p.pts, false, 3), 12, OG);
@@ -351,11 +362,12 @@ export function pieceBlockers(box, off) { const hit = (x, z) => x >= box.min.x -
 function rebuild(dirty) { if (CHUNKS) for (const c of CHUNKS) if (dirty.has(c.ci + ',' + c.cj)) { for (const g of Object.values(c.geos)) if (g !== c.mesh.geometry) g.dispose(); const old = c.mesh.geometry; c.geos = {}; if (c.lod >= 0) { c.geos[c.lod] = chunkGeo(c.ci, c.cj, c.lod); c.mesh.geometry = c.geos[c.lod]; old.dispose(); } } }
 let KERB_HOOK = null;   // [stairs2] createFoot: re-lay the kerbs after a terrain edit (debounced)
 export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
-  base(q) { return Hb ? Hb[q] : Hg[q]; }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
+  // Keep the pre-cut reference for saved edits; zero delta uses the new authored floor.
+  base(q) { return GROTTO_OLD_HEIGHT.get(q) ?? (Hb ? Hb[q] : Hg[q]); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
   // set some cells' deltas (Map / [[q, m]]): rewrites Hg there and rebuilds only the touched chunks (their LOD meshes regenerate lazily)
   rev: 0, // [minimap-themes] bumped by set / paint: the island map + treasure chart re-bake from the edited ground
   set(entries) { if (!Hb) Hb = Hg.slice(); const dirty = new Set(); this.rev++;
-    for (const [q, d] of entries) { const v = Math.abs(d) < 0.005 ? 0 : d; if (v) DELTA.set(q, v); else DELTA.delete(q); Hg[q] = Hb[q] + v;
+    for (const [q, d] of entries) { const v = Math.abs(d) < 0.005 ? 0 : d; if (v) DELTA.set(q, v); else DELTA.delete(q); Hg[q] = (v ? this.base(q) : Hb[q]) + v;
       const i = q % (NX + 1), j = (q - i) / (NX + 1), ci = Math.floor(i / CH), cj = Math.floor(j / CH);
       dirty.add(ci + ',' + cj); if (i % CH === 0 && ci > 0) dirty.add((ci - 1) + ',' + cj); if (j % CH === 0 && cj > 0) dirty.add(ci + ',' + (cj - 1)); if (i % CH === 0 && j % CH === 0 && ci > 0 && cj > 0) dirty.add((ci - 1) + ',' + (cj - 1)); }
     rebuild(dirty); KERB_HOOK?.(); return dirty.size; },   // [stairs2] the kerb stones re-seat on the edited ground (they were laid on the unedited ground at startup)
@@ -370,6 +382,14 @@ export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
 export function H(x, z) {
   const fx = Math.min(NX - 1e-3, Math.max(0, (x - X0) / G)), fz = Math.min(NZ - 1e-3, Math.max(0, (z - Z0) / G)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
   return (Hg[IDX(i, j)] * (1 - u) + Hg[IDX(i + 1, j)] * u) * (1 - v) + (Hg[IDX(i, j + 1)] * (1 - u) + Hg[IDX(i + 1, j + 1)] * u) * v;
+}
+// Waterfalls are an authored visual curtain: preserve its original cliff profile even where
+// the dry rear floor was corrected. Saved edits retain priority in both samplers.
+export function waterfallHeight(x, z) {
+  if (z < GROTTO_REAR_Z - G || z > GROTTO_REAR_Z + G || x < GROTTO.x0 - G || x > GROTTO.x1 + G) return H(x, z);
+  const fx = (x - X0) / G, fz = (z - Z0) / G, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  const at = (ii, jj) => { const q = IDX(ii, jj); return (DELTA.has(q) ? undefined : GROTTO_OLD_HEIGHT.get(q)) ?? Hg[q]; };
+  return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
 }
 // [Raul] water + the swim cove's walkable jetty (foot world). waterAt = the still-water surface over (x, z) or null (dry): the lake,
 // the river ribbon, the sea (CO.FOOT_SWIM.seaY). seaLimit = sea you may not swim in (open water, the dredged berths).
@@ -440,6 +460,7 @@ const SAND = C(0xffe3a1), WETS = C(0xd9b878), SHALLOW = C(0x52d6d0), GRASS = C(0
   DIRT = C(0xc99a5e), COBBLE = C(0xb7a58c), BANK = C(0x8a7a4a), _c = new THREE.Color();
 function colorAt(i, j, out) {
   const q = IDX(i, j), h = Hg[q], x = X0 + i * G, z = Z0 + j * G, sd = SDg[q];
+  if (grottoFloorAt(x, z, h)) return out.copy(ROCK);
   const hx = Hg[IDX(Math.min(NX, i + 1), j)] - Hg[IDX(Math.max(0, i - 1), j)], hz = Hg[IDX(i, Math.min(NZ, j + 1))] - Hg[IDX(i, Math.max(0, j - 1))], slope = Math.hypot(hx, hz) / (2 * G);
   if (h < -0.4) { out.copy(SAND).lerp(SHALLOW, sm(-0.4, -3, h)).lerp(C(0x2a8fb0), sm(-4, -12, h)); return out; }
   const jm = fbm(x * 0.01 + 7, z * 0.01, 3);
@@ -460,7 +481,9 @@ function colorAt(i, j, out) {
 function slopeAt(i, j) { const hx = Hg[IDX(Math.min(NX, i + 1), j)] - Hg[IDX(Math.max(0, i - 1), j)], hz = Hg[IDX(i, Math.min(NZ, j + 1))] - Hg[IDX(i, Math.max(0, j - 1))]; return Math.hypot(hx, hz) / (2 * G); }
 function splatAt(i, j, w) {
   const q = IDX(i, j), h = Hg[q], x = X0 + i * G, z = Z0 + j * G, sl = slopeAt(i, j);
-  w.fill(0); w[2] = 1;
+  w.fill(0);
+  if (grottoFloorAt(x, z, h)) { w[4] = 1; return w; }
+  w[2] = 1;
   const paint = (L, a) => { if (a <= 0.001) return; a = Math.min(1, a); for (let k = 0; k < 8; k++) w[k] *= 1 - a; w[L] += a; };
   const jm = fbm(x * 0.01 + 7, z * 0.01, 3);
   // [clean-water] w[7]->LAYERS[6] leaf-vein grid — keep off steep west hills / river gorge
@@ -503,16 +526,35 @@ export function chunkGeo(ci, cj, step) {
   const fine = (step === 1 && chunkIsUrban(ci, cj)) ? 0.5 : step;
   const i0 = ci * CH, j0 = cj * CH, i1 = Math.min(NX, i0 + CH), j1 = Math.min(NZ, j0 + CH), nx = Math.ceil((i1 - i0) / fine) + 1, nz = Math.ceil((j1 - j0) / fine) + 1;
   const pos = [], col = [], w0 = [], w1 = [], idx = [], at = (a, b) => [Math.min(i1, i0 + a * fine), Math.min(j1, j0 + b * fine)];
-  for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const [i, j] = at(a, b), x = X0 + i * G, z = Z0 + j * G;
+  const appendVertex = (i, j, override) => {
+    const x = X0 + i * G, z = Z0 + j * G, index = pos.length / 3;
     const ii = Math.round(i), jj = Math.round(j);
-    let y = (Math.abs(i - ii) < 1e-9 && Math.abs(j - jj) < 1e-9) ? Hg[IDX(ii, jj)] : H(x, z);
+    let y = override ?? ((Math.abs(i - ii) < 1e-9 && Math.abs(j - jj) < 1e-9) ? Hg[IDX(ii, jj)] : H(x, z));
     { const t = worldToTown(x, z); y = paveCover(t[0], t[1], y); }
     pos.push(x, y, z);
     splatAt(ii, jj, _w8); { const pv = PAINTM.get(IDX(ii, jj)); if (pv) { const a = Math.min(1, pv[1]); for (let k = 0; k < 8; k++) _w8[k] *= 1 - a; _w8[pv[0]] += a; } } w0.push(_w8[0], _w8[1], _w8[2], _w8[3]); w1.push(_w8[4], _w8[5], _w8[6], _w8[7]);
     const mm = 0.9 + 0.2 * fbm(x * 0.017 + 3, z * 0.017, 3), gv = fbm(x * 0.03, z * 0.03 + 5, 2); let r = 0, g = 0, bl = 0;
     for (let k = 0; k < 8; k++) { const c = k === 2 ? GRASS_V[gv > 0.55 ? 1 : gv < 0.42 ? 2 : 0] : SPLAT_C[k]; r += c.r * _w8[k]; g += c.g * _w8[k]; bl += c.b * _w8[k]; }
-    const deep = sm(-0.5, -6, y); col.push(r * mm * (1 - deep * 0.35), g * mm * (1 - deep * 0.15), bl * mm * (1 - deep * 0.05)); }
-  for (let b = 0; b < nz - 1; b++) for (let a = 0; a < nx - 1; a++) { const p = b * nx + a; idx.push(p, p + nx, p + 1, p + 1, p + nx, p + nx + 1); }
+    const deep = sm(-0.5, -6, y); col.push(r * mm * (1 - deep * 0.35), g * mm * (1 - deep * 0.15), bl * mm * (1 - deep * 0.05));
+    return index;
+  };
+  for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const [i, j] = at(a, b); appendVertex(i, j); }
+  const refineGrotto = fine === 2 && j0 <= GROTTO_REAR_J && j1 >= GROTTO_REAR_J && i0 <= GROTTO_MAX_I && i1 >= GROTTO_MIN_I;
+  for (let b = 0; b < nz - 1; b++) for (let a = 0; a < nx - 1; a++) {
+    const p = b * nx + a;
+    if (refineGrotto && j0 + 2*b === GROTTO_REAR_J - 1 && i0 + 2*a >= GROTTO_MIN_I && i0 + 2*a <= GROTTO_MAX_I) {
+      // Low's 8 m mesh skips the corrected row. Subdivide only two tiles here; match unchanged
+      // neighbours with edge midpoints on their straight edges, no extra draw or chunk-wide LOD raise.
+      const i = i0 + 2*a, j = j0 + 2*b, qa = p + 1, qb = p + nx, qc = qb + 1;
+      const middle = (aa, bb) => (pos[aa * 3 + 1] + pos[bb * 3 + 1]) * 0.5;
+      const m0 = appendVertex(i + 1, j, middle(p, qa)), m1 = appendVertex(i + 1, j + 2, middle(qb, qc));
+      const sharedLeft = i - 2 >= GROTTO_MIN_I, sharedRight = i + 2 <= GROTTO_MAX_I;
+      const m2 = appendVertex(i, j + 1, sharedLeft ? undefined : middle(p, qb));
+      const m3 = appendVertex(i + 2, j + 1, sharedRight ? undefined : middle(qa, qc));
+      const m4 = appendVertex(i + 1, j + 1);
+      idx.push(p,m2,m0,m0,m2,m4, m0,m4,qa,qa,m4,m3, m2,qb,m4,m4,qb,m1, m4,m1,m3,m3,m1,qc);
+    } else idx.push(p, p + nx, p + 1, p + 1, p + nx, p + nx + 1);
+  }
   const cp = (arr, p, n) => arr.push(...arr.slice(p * n, p * n + n));
   const surf = idx.length, skirt = []; // skirt verts copy their top vertex normal (double-sided skirt tris cancel to a zero normal -> NaN -> black bloom)
   const edge = (list) => { for (let k = 0; k < list.length - 1; k++) { const p = list[k], r = list[k + 1], n = pos.length / 3; skirt.push(n, p, n + 1, r);
@@ -758,6 +800,7 @@ function grassGeos() {
 }
 const grassOK = (x, z) => { const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
   if (h < 3.2 || TRP_G[q] < 3.2 || STg[q] < STREET.half + 3.5 || slopeAt(fx, fz) > 0.65 || (RVg[q] < 9) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2) return 0;
+  if (grottoFloorAt(x, z, h)) return 0;
   if (RB_ON && x > -440 && x < -405 && z > -130 && z < -60 && areaDeckAt(x, z) !== null) return 0;   // [v220] no grass tufts through the fountain plaza / Climb paving
   if (COTTAGES_ON && cottagePadAt(x, z)) return 0; // [post/cottages] no grass through cottage floors / porches / aprons / well pad
   const [lx, lz] = worldToTown(x, z); if (Math.hypot(lx, lz) < 100) return 0; if (PV.hillClear && PV.hillClear(lx, lz)) return 0; if (PV.villageClear && PV.villageClear(lx, lz)) return 0; if (PV.casinoClear && PV.casinoClear(lx, lz)) return 0; if (COASTM && BT.pave(lx, lz) > 0.2) return 0; if (COASTM && CO.coveQ(lx, lz) < 1.3) return 0; return 1; };
@@ -1651,7 +1694,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   if (SHALLOWS_ON) root.add(shallows(uTime, uWaves, low, heightTexture()));
   const fresh = freshWater(uTime, low); root.add(fresh);
   if (COASTM) root.add(coveWater(uTime, low));                                                     // [Raul] swim cove water
-  let top = H(FALLS_CLIFF.x + 6, LAKE.z - LAKE.r - 10); if (!isFinite(top)) top = LAKE.y + 30; const [fall, mist] = waterfall(uTime, Math.max(top, LAKE.y + 20), low); root.add(fall); if (!low) root.add(mist);
+  let top = waterfallHeight(FALLS_CLIFF.x + 6, LAKE.z - LAKE.r - 10); if (!isFinite(top)) top = LAKE.y + 30; const [fall, mist] = waterfall(uTime, Math.max(top, LAKE.y + 20), low); root.add(fall); if (!low) root.add(mist);
   // foliage (instanced, streamed nearest-N around the camera)
   const spots = foliageSpots();
   // Trees and palms already avoid trails/POIs in foliageSpots. Use each
@@ -1744,7 +1787,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     root.add(buildCrabs(cs, uTime)); }
   // dig sites: mound -> dig -> chest rises + lid opens (local only, no rewards backend)
   const digs = DIGS.map(d => { const c = digChest(MATS, OUT, low); c.grp.position.set(d.x, d.y, d.z); c.cg.position.y = -1.6; root.add(c.grp); return { ...d, ...c, t: -1 }; });
-  const areas = createAreas({ root, MATS, OUT, low, uTime, H }); // [island-rework] lazy area meshes
+  const areas = createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight }); // [island-rework] lazy area meshes
   let lastP = new THREE.Vector3(1e9, 0, 0), lastG = new THREE.Vector3(1e9, 0, 0), allDone = false; const GROUP_R = low ? 260 : 900;
   const lightPick = new THREE.Vector3();
   let foliageTerrainRev = TERRAIN.rev;

@@ -28,11 +28,11 @@ export function registerAreas(h) { for (const a of AREA_MODS) { const L = AREA_L
   a.register({ ...h, addBox: (x, z, w, d, yaw = 0) => { L.boxes.push({ x, z, w, d, yaw }); h.addBox(x, z, w, d, yaw); }, addCirc: (x, z, r) => { L.circs.push({ x, z, r }); h.addCirc(x, z, r); },
     addDeck: (d) => { L.decks.push(d); h.addDeck(d); }, poi: (id, label, x, z, o) => { L.pois.push({ id, label, x, z }); return h.poi(id, label, x, z, o); } });
   for (const q of h.INTERACT.slice(n0)) (AREA_LOG[q.area] = AREA_LOG[q.area] || { boxes: [], circs: [], decks: [], pois: [] }, (AREA_LOG[q.area].interact = AREA_LOG[q.area].interact || []).push(q)); } }
-export function createAreas({ root, MATS, OUT, low, uTime, H }) {
+export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = H }) {
   const bias = Math.max(0.5, Number(gfxFlags.lodBias) || 1); // [sharp] lodBias > 1 loads later / drops sooner (far-off areas stay lazy)
   const LOAD_R = (low ? 240 : 380) / bias, NEAR_R = (low ? 120 : 190) / bias, SHOW_R = (low ? 300 : 560) / bias, DROP_R = LOAD_R + 260;
   const S = AREA_MODS.map(a => ({ a, b: null, d: 1e9 })), stats = { built: 0, buildMs: 0, disposed: 0 };
-  const ctx = { MATS, OUT, low, uTime, H };
+  const ctx = { MATS, OUT, low, uTime, H, waterfallHeight };
   function build(s) { const t0 = performance.now(); finish(s, s.a.build(ctx), t0); }
   function finish(s, b, t0, ms = performance.now() - t0) { const t1 = performance.now(); s.b = b; libAreaBuilt(s.a.id, s.b, ctx); for (const g of [s.b.near, s.b.far].filter(Boolean)) { g.visible = false; root.add(g); }
     ms += performance.now() - t1; stats.built++; stats.buildMs += Math.round(ms); stats[s.a.id] = Math.round(ms) + ' ms'; }
@@ -42,7 +42,7 @@ export function createAreas({ root, MATS, OUT, low, uTime, H }) {
   function stepBuild(s, budget = STEP_MS) { const t = performance.now(); let r; do r = s.gen.next(); while (!r.done && performance.now() - t < budget);
     const d = performance.now() - t; s.genMs += d; stats.maxStepMs = Math.max(stats.maxStepMs || 0, Math.round(d));
     if (r.done) { s.gen = null; finish(s, r.value, performance.now(), s.genMs); } }
-  function dispose(s) { for (const g of [s.b.near, s.b.far].filter(Boolean)) { root.remove(g); g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } s.b = null; stats.disposed++; }
+  function dispose(s) { s.b.onDispose?.(); for (const g of [s.b.near, s.b.far].filter(Boolean)) { root.remove(g); g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } s.b = null; stats.disposed++; }
   function update(cam, t, all = false) {
     let built = 0; // [lag-fix] at most ONE new area per frame (was: every area in range at once = a 1.2 s freeze going back aboard)
     for (const s of S) { s.d = dRect(cam.x, cam.z, s.a.rect);
