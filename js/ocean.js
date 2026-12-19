@@ -91,7 +91,8 @@ export function createOcean(quality) {
   const size = low ? 700 : ultra ? 1200 : 900;
   const seg = low ? 140 : ultra ? 440 : 260;
   const NS = low ? 6 : 10; // lingering splash foam spots
-  const geo = seaGeometry(size, seg, low ? 22 : 34); // [v348] t1828u/t1833u: denser skirt so mid-range (past inner ~450 m) stays smooth out past the SAIL arena (~1250 m)
+  const skirtRows = low ? 22 : 34, gridStep = size / seg, gridBand = gridStep * skirtRows;
+  const geo = seaGeometry(size, seg, skirtRows); // [v348] t1828u/t1833u: denser skirt so mid-range (past inner ~450 m) stays smooth out past the SAIL arena (~1250 m)
   // Reuse a 64 KiB noise tile for wind, wakes, reflections and foam.
   // A filtered sample replaces four trigonometric hashes per noise octave.
   const samples = new Uint8Array(256*256);
@@ -106,6 +107,7 @@ export function createOcean(quality) {
   noiseMap.needsUpdate = true;
   const uniforms = {
     uNoise: { value: noiseMap },
+    uSkirt: { value: new THREE.Vector4(gridStep, size / 2, gridBand, 3 * (SEA_REACH - size / 2 - gridBand) / gridBand) },
     ...(ultra ? {
       uFishCount: { value: 0 },
       uFish: { value: Array.from({ length: MAX_CLEARWATER_FISH }, () => new THREE.Vector4()) },
@@ -133,7 +135,7 @@ export function createOcean(quality) {
     uniforms,
     defines: low ? { LOW_Q: 1 } : ultra ? { ULTRA_Q: 1 } : {},
     vertexShader: /* glsl */`
-      uniform float uTime; uniform vec4 uWaves[4];
+      uniform float uTime; uniform vec4 uWaves[4]; uniform vec4 uSkirt;
       uniform vec4 uHulls[${MAX_HULLS}]; uniform int uHullCount; uniform vec4 uHullY[${MAX_HULLS}]; uniform float uHullPad;
       varying vec3 vWorld; varying vec3 vNormal; varying float vH; varying float vFogDepth;
       void main() {
@@ -145,8 +147,18 @@ export function createOcean(quality) {
         float rFar = length(position.xz);
         float farBig = 1.0 - smoothstep(1350.0, 2600.0, rFar); // 46 m + 27 m swells: full amp across the SAIL arena (~1250 m)
         float farTiny = 1.0 - smoothstep(1250.0, 2200.0, rFar); // 15 m + 9 m ripples: full amp to the arena edge, then fade (keeps |GPU-CPU| < 0.15 m in-play)
+        // Only beyond the playable wave radius: the skirt cells are too wide
+        // to sample full displacement. UV keeps the original, unwarped grid.
+        // Take the same cubic warp derivative as seaGeometry without adding an attribute.
+        vec2 meshSpacing = vec2(uSkirt.x);
+        float skirtFade = smoothstep(1250.0, 1760.0, rFar);
+        if (skirtFade > 0.0) {
+          vec2 ring = clamp((abs(uv-.5)*(2.0*(uSkirt.y+uSkirt.z))-uSkirt.y)/uSkirt.z,0.0,1.0);
+          meshSpacing *= 1.0 + uSkirt.w * ring * ring;
+        }
         for (int i = 0; i < 4; i++) {
           vec2 d = uWaves[i].xy; float a = uWaves[i].z * (i < 2 ? farBig : farTiny); float k = uWaves[i].w;
+          if (skirtFade > 0.0) a *= 1.0 - skirtFade * smoothstep(1.35, 3.14, k * dot(abs(d),meshSpacing));
           float ph = k * dot(d, wp.xz) - sqrt(9.8 * k) * uTime;
           h += a * sin(ph); g += a * k * cos(ph) * d;
         }
@@ -204,7 +216,7 @@ export function createOcean(quality) {
         vec3 V = normalize(cameraPosition - vWorld);
         // --- ripple / macro normals: SAME direction family as the Gerstner swells (uWaves), gerstner phase speed.
         // [far-water] t2443u/t2444u: no opposing scroll at range. Near chop matches pre-change fade (45→230 m);
-        // far macro ONLY kicks in past ~250 m so up-close turquoise stays identical.
+        // At range the long swells are shaded from their world-space phases, not interpolated skirt vertices.
         vec2 wind = normalize(uWaves[0].xy + 1e-5);
         vec2 wind2 = normalize(uWaves[1].xy + 1e-5);
         vec2 wind3 = normalize(uWaves[2].xy + 1e-5);
@@ -212,7 +224,6 @@ export function createOcean(quality) {
         vec2 wL = normalize(vec2(wind.x * 0.94 - wind.y * 0.34, wind.x * 0.34 + wind.y * 0.94));
         vec2 wR = normalize(vec2(wind.x * 0.94 + wind.y * 0.34, -wind.x * 0.34 + wind.y * 0.94));
         float rfNear = 1.0 - smoothstep(45.0, 230.0, dist); // unchanged from pre-far-water
-        float rfFar = smoothstep(250.0, 550.0, dist) * (1.0 - smoothstep(3600.0, 5400.0, dist));
         float farAmt = smoothstep(400.0, 1600.0, dist); // 0 near / 1 far — gates color tweaks
         #ifndef LOW_Q
         float waterFootprint = waterFootprintAt(dFdx(p), dFdy(p));
@@ -231,13 +242,28 @@ export function createOcean(quality) {
                 + rip(p, wind3, 5.3, 0.016, sqrt(9.8 * 5.3))
                 + rip(p, wind4, 7.9, 0.010, sqrt(9.8 * 7.9));
         #endif
-        float kFar = mix(0.95, 0.28, smoothstep(400.0, 2600.0, dist));
-        vec2 gF = rip(p, wind, kFar, 0.034, sqrt(9.8 * kFar))
-                + rip(p, wind2, kFar * 1.35, 0.018, sqrt(9.8 * kFar * 1.35));
-        #ifndef LOW_Q
-          gF += rip(p, wL, kFar * 0.85, 0.012, sqrt(9.8 * kFar * 0.85));
-          gF *= waterBand(waterFootprint, kFar * 1.17);
-        #endif
+        // Reuse the two physical phases in the far normal and the foam.
+        // Never multiply world coordinates by a camera-dependent wavenumber.
+        float ph0 = uWaves[0].w * dot(uWaves[0].xy,p) - sqrt(9.8*uWaves[0].w)*uTime;
+        float ph1 = uWaves[1].w * dot(uWaves[1].xy,p) - sqrt(9.8*uWaves[1].w)*uTime;
+        float h0 = uWaves[0].z * sin(ph0), h1 = uWaves[1].z * sin(ph1);
+        float farFlow = smoothstep(135.0, 360.0, dist);
+        float band0 = 1.0, band1 = 1.0;
+        vec3 baseN = vNormal;
+        if (farFlow > .001) {
+          #ifdef LOW_Q
+          // Avoid screen derivatives on Low; this replaces its two previous far ripple samples.
+          band0 = 1.0 - smoothstep(950.0, 3150.0, dist);
+          band1 = 1.0 - smoothstep(620.0, 2050.0, dist);
+          #else
+          band0 = waterBand(waterFootprint,uWaves[0].w);
+          band1 = waterBand(waterFootprint,uWaves[1].w);
+          #endif
+          vec2 swellSlope = uWaves[0].xy * (cos(ph0)*uWaves[0].w*uWaves[0].z*band0)
+                          + uWaves[1].xy * (cos(ph1)*uWaves[1].w*uWaves[1].z*band1);
+          baseN = mix(vNormal,normalize(vec3(-swellSlope.x,1.0,-swellSlope.y)),farFlow);
+        }
+        float visualH = mix(vH,h0*band0+h1*band1,farFlow);
         #ifdef ULTRA_Q
         float subpixel = smoothstep(.065,.48,waterFootprint);
         gN *= .9;
@@ -247,9 +273,8 @@ export function createOcean(quality) {
                 * (1.0-smoothstep(.030,.11,waterFootprint))*(1.0-smoothstep(9.0,46.0,dist));
         }
         #endif
-        vec2 g = gN * rfNear + gF * rfFar;
-        float rf = max(rfNear, rfFar * 0.7);
-        vec3 n = normalize(vNormal + vec3(-g.x, 0.0, -g.y) * (0.6 + 0.6 * st) * max(rfNear, rfFar));
+        float rf = rfNear;
+        vec3 n = normalize(baseN + vec3(-gN.x, 0.0, -gN.y) * (0.6 + 0.6 * st) * rfNear * rfNear);
         float facing = clamp(dot(n,V),0.0,1.0);
         float fres = pow(1.0 - facing, mix(4.0, 3.6, farAmt)); // near identical; slightly broader only far
         #ifdef ULTRA_Q
@@ -258,7 +283,7 @@ export function createOcean(quality) {
         fres = 0.0204 + 0.9796 * edge2 * edge2 * edge;
         #endif
         float nearC = 1.0 - smoothstep(18.0, mix(170.0, 220.0, farAmt), dist); // near turquoise band unchanged
-        float hh = clamp(vH * 0.32 + 0.45, 0.0, 1.0);
+        float hh = clamp(visualH * 0.32 + 0.45, 0.0, 1.0);
 
         // --- hulls: foam collar, bow wave, and a clear turquoise halo
         float hullFoam = 0.0, halo = 0.0;
@@ -304,7 +329,7 @@ export function createOcean(quality) {
         col = mix(col, waterBody, sunlit*(0.64-0.36*halo));
         float through = smoothstep(0.48,0.94,hh+0.19*dot(n.xz,wind));
         col += vec3(0.025,0.27,0.22)*through*sunlit*(0.34+nearC*0.66);
-        float sss = pow(max(dot(-V, sunH), 0.0), 2.0) * smoothstep(0.4, 1.8, vH) * (0.4 + 0.6 * nearC);
+        float sss = pow(max(dot(-V, sunH), 0.0), 2.0) * smoothstep(0.4, 1.8, visualH) * (0.4 + 0.6 * nearC);
         col += clear * sss * 0.7 * (1.0 - 0.5 * st);
         #endif
         // Bathymetry, not camera distance, controls reef colour and shore break.
@@ -392,6 +417,13 @@ export function createOcean(quality) {
         #endif
         #ifdef ULTRA_Q
         skyMix = clamp(fres * 0.87 + 0.03, 0.0, 0.95);
+        // Keep the sunset warm without letting the red sky tint stamp an
+        // amber border onto each slope. Retain the actual horizon mirror.
+        float warmSky = smoothstep(.14,.62,skyLo.r-skyLo.b);
+        float horizonMirror = smoothstep(.82,.995,fres);
+        float pearl = dot(reflection,vec3(.2126,.7152,.0722));
+        reflection = mix(reflection,vec3(pearl)*vec3(.98,1.,1.06),warmSky*(.60-.27*horizonMirror));
+        skyMix *= 1.0-warmSky*(.55-.43*horizonMirror);
         #endif
         #ifndef LOW_Q
         // Stop the broad reflected sky from whitening every wave flank.
@@ -400,7 +432,13 @@ export function createOcean(quality) {
         #endif
         col=mix(col,reflection,skyMix);
         #ifdef ULTRA_Q
-        col += uSunColor*ultraSunGlint(n,V,uSun,wind,st,max(farAmt,subpixel*.57),band);
+        float glint = ultraSunGlint(n,V,uSun,wind,st,max(farAmt,subpixel*.57),band);
+        // The strongest facets keep a warm highlight; the glint's tails
+        // should not coat the surrounding waves in saturated gold.
+        float warmKey = smoothstep(.14,.58,uSunColor.r-uSunColor.b);
+        float flash = smoothstep(.08,.6,glint);
+        vec3 glintColor = mix(uSunColor,vec3(dot(uSunColor,vec3(.2126,.7152,.0722))),warmKey*.32);
+        col += glintColor * glint * mix(1.,mix(.38,.80,flash),warmKey);
         #else
         // [v343] sun/moon specular path — molten gold at sunrise/sunset, silver at night
         float ndh = max(dot(n, normalize(uSun + V)), 0.0);
@@ -419,13 +457,11 @@ export function createOcean(quality) {
         #endif
 
         // --- crest foam: builds just before a big crest, then dissolves slowly behind it
-        float ph0 = uWaves[0].w * dot(uWaves[0].xy, p) - sqrt(9.8 * uWaves[0].w) * uTime;
-        float ph1 = uWaves[1].w * dot(uWaves[1].xy, p) - sqrt(9.8 * uWaves[1].w) * uTime;
         float tc0 = fract((1.5708 - ph0) / 6.2832), tc1 = fract((1.5708 - ph1) / 6.2832); // 0 at the crest, grows after it passes
         float fn = fbm2(p * 0.11 - wind * uTime * 0.035); // [far-water] foam advects with the swell, not against it
         float thr = 0.85 - 0.35 * st;
-        float cov = max(exp(-tc0 * 2.6), smoothstep(0.93, 1.0, tc0)) * smoothstep(thr, thr + 0.7, vH - uWaves[0].z * sin(ph0) + fn * 0.65)
-                  + max(exp(-tc1 * 3.2), smoothstep(0.93, 1.0, tc1)) * smoothstep(thr + 0.2, thr + 0.9, vH - uWaves[1].z * sin(ph1) + fn * 0.65) * 0.8;
+        float cov = max(exp(-tc0 * 2.6), smoothstep(0.93, 1.0, tc0)) * smoothstep(thr, thr + 0.7, visualH - mix(h0,h0*band0,farFlow) + fn * 0.65)
+                  + max(exp(-tc1 * 3.2), smoothstep(0.93, 1.0, tc1)) * smoothstep(thr + 0.2, thr + 0.9, visualH - mix(h1,h1*band1,farFlow) + fn * 0.65) * 0.8;
         float ft = fbm2(p * 0.8 - wind * uTime * 0.12);
         #ifdef ULTRA_Q
           ft = mix(.5, ft, waterNoiseWeight(waterFootprint, 1.55));
@@ -433,7 +469,7 @@ export function createOcean(quality) {
         #elif !defined(LOW_Q)
           ft = mix(.5, ft * 0.7 + noise(p * 1.9 - wind * uTime * 0.22) * 0.3, waterNoiseWeight(waterFootprint, 1.72));
         #endif
-        cov = clamp(cov * smoothstep(0.2, 1.3, vH), 0.0, 1.0);
+        cov = clamp(cov * smoothstep(0.2, 1.3, visualH), 0.0, 1.0);
         float foam = smoothstep(1.0 - cov, 1.35 - cov, ft) * 0.8 * smoothstep(0.0, 0.2, cov);
         // lingering foam where cannonballs hit the water
         float spl = 0.0;
@@ -474,15 +510,26 @@ export function createOcean(quality) {
         #endif
         col = mix(col, foamCol, clamp(foam, 0.0, 1.0));
         col += uFlash * vec3(0.35, 0.45, 0.55) * (0.35 + fres + foam * 0.6);
-        // [far-water] near fog identical to pre-change (uFogColor); far leans mid/deep turquoise, never black and never pale washout
-        vec3 fogFar = mix(mid, deep, 0.35 + 0.4 * st); // still tropical mid-sea, not near-black navy
+        // Atmosphere still attenuates distant water and the land fog is untouched.
+        // A long carrier, at the primary wave's speed (phase divided in both x and t),
+        // retains low-contrast relief through the haze without bringing back square chop.
+        vec3 fogFar = mix(mid, deep, 0.35 + 0.4 * st);
         vec3 fogSea = mix(uFogColor, fogFar, farAmt * 0.55);
         float fog = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
+        float horizonDistance = length(vWorld.xz - cameraPosition.xz);
+        float hz = smoothstep(2150.0, 5350.0, horizonDistance);
+        if (dist > 490.0 && hz < .999) {
+          float coarse = smoothstep(490.0, 1040.0, dist) * (1.0-hz);
+          #ifndef LOW_Q
+          coarse *= waterBand(waterFootprint, uWaves[0].w / 7.0);
+          #endif
+          fogSea *= 1.0 + cos(ph0/7.0)*coarse*.085*(1.0-.40*st);
+        }
         vec3 seaC = mix(col, fogSea * (1.0 + uFlash * 1.5), fog);
-        // [v348] t1828u: continuous horizon blend — [far-water]: deep-tinted but bright tropical, not pale sky sheet
-        float hz = smoothstep(2600.0, 5400.0, length(vWorld.xz - cameraPosition.xz));
-        vec3 hzCol = mix(mix(mid, deep, 0.55), mix(uSkyHorizon, uFogColor, st), 0.30 + 0.2 * st);
-        gl_FragColor = vec4(mix(seaC, hzCol * (1.0 + uFlash * 1.5), hz * mix(1.0, 0.70, farAmt)), 1.0);
+        // Match createSky's below-horizon blend at the last covered pixels.
+        // Retain a smooth optical gradient, not a flat darker strip against the sky dome.
+        vec3 hzCol = mix(uSkyHorizon,uFogColor,smoothstep(0.0,.15,max(V.y,0.0)));
+        gl_FragColor = vec4(mix(seaC, hzCol, hz), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

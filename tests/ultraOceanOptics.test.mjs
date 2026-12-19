@@ -14,7 +14,9 @@ test('directional Ultra optics stays in the existing water shader and targets no
   const below=src.slice(src.indexOf('export function createOcean'),src.indexOf('export const SKY_R'));
   assert.match(ULTRA_WATER_GLINT,/Compact directional microfacet lobe/);
   assert.match(below,/#ifdef ULTRA_Q\s+\$\{ULTRA_WATER_GLINT\}/);
-  assert.match(below,/#ifdef ULTRA_Q\s+col \+= uSunColor\*ultraSunGlint[^]*?#else[^]*?hzGlint/);
+  assert.match(below,/#ifdef ULTRA_Q\s+float glint = ultraSunGlint[^]*?#else[^]*?hzGlint/);
+  assert.match(below,/#ifdef ULTRA_Q[^]*?float warmSky = smoothstep\(\.14,\.62,skyLo\.r-skyLo\.b\);[^]*?skyMix \*= 1\.0-warmSky[^]*?#endif/);
+  assert.match(below,/glintColor \* glint \* mix\(1\.,mix\(\.38,\.80,flash\),warmKey\)/);
   assert.match(below,/dFdx\(p\).*dFdy\(p\)/);
   assert.match(below,/if \(shelf > \.001\)/);
   assert.match(below,/vec3 stormBody/);
