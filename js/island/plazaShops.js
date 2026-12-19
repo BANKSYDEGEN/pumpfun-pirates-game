@@ -175,6 +175,28 @@ export function dressBatteryPaving(g) {
   if (changed) { c.needsUpdate = true; uv.needsUpdate = true; }
   return changed;
 }
+// Exact baked Battery LODs: 70 closed icosahedra, 20 triangles each. Filter
+// only the untextured faces inside an authored footprint. All other indices
+// and vertex attributes are kept, including pavement, walls and grass tufts.
+// Unknown assets fail closed: the collider is only retired when every LOD matches.
+function batteryWithoutBoulders(g, rocks) {
+  const { position: p, uv, color: c } = g.attributes;
+  const ii = g.index?.array;
+  if (!p || !uv || !c || rocks.length !== 70 || !ii || ![34258, 8712].includes(ii.length / 3)) return null;
+  const caps = rocks.map(([lx,lz,r]) => [lx - 160,lz - 42,r*r*1.55*1.55]);
+  const keep = [];
+  const rockVertex = i => uv.getX(i) * 16 < 1 && c.getY(i) <= 5*c.getX(i);
+  for (let j=0; j < ii.length; j+=3) {
+    const a=ii[j], b=ii[j+1], d=ii[j+2];
+    if (rockVertex(a) && rockVertex(b) && rockVertex(d) &&
+        (p.getY(a)+p.getY(b)+p.getY(d))/3 < 23) {
+      const x=(p.getX(a)+p.getX(b)+p.getX(d))/3, z=(p.getZ(a)+p.getZ(b)+p.getZ(d))/3;
+      if (caps.some(([cx,cz,r2]) => (x-cx)**2+(z-cz)**2 < r2)) continue;
+    }
+    keep.push(a,b,d);
+  }
+  return (ii.length-keep.length)/3 === rocks.length*20 ? keep : null;
+}
 export function loadBattery(low) {   // [cannon-hill] exported for tests/cannonHillUpgrade.test.mjs
   if (!BATTERY_GLB_ON) return Promise.resolve(null);
   return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`assets/island/battery${low ? '_low' : ''}.glb`).then(gl => {
@@ -188,11 +210,16 @@ export function loadBattery(low) {   // [cannon-hill] exported for tests/cannonH
     const lods = lv.map(l => l.s), glows = lv.map(l => l.g);
     let flag = null, rocks = []; try { flag = JSON.parse(root.userData.flag); } catch (e) { /* none */ }
     try { rocks = JSON.parse(root.userData.rocks || '[]'); } catch (e) { /* none */ }   // [collisions] [lx, lz, r] per Blender boulder
-    for (const { i, s } of lv) {
+    const stripped = lods.map(g => batteryWithoutBoulders(g, rocks));
+    const removed = stripped.length > 0 && stripped.every(Boolean);
+    for (let j=0; j<lv.length; j++) {
+      const {i,s}=lv[j];
       if (i === 1) dressBatteryPaving(s);
-      dressBatteryBoulders(s, rocks);
+      dressBatteryBoulders(s, rocks); // preserve the current tint on untouched neighboring faces
+      if (removed) s.setIndex(stripped[j]);
     }
-    BATTERY_KIT = { low, mat: solid, glow, lods, glows, carriage: merged('gun_carriage'), barrel: merged('gun_barrel'), flag, rocks };
+    BATTERY_KIT = { low, mat: solid, glow, lods, glows, carriage: merged('gun_carriage'), barrel: merged('gun_barrel'), flag,
+      rocks: removed ? [] : rocks, retiredRocks: removed ? rocks : [] };
     return BATTERY_KIT; }).catch(e => { console.warn('[battery] Blender models failed, procedural art instead', e); return null; });
 }
 // the static battery art as one LOD (Low: LOD1 only), placed in foot-world by the caller

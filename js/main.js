@@ -92,6 +92,8 @@ const isMobile = !CONSOLE && (matchMedia('(pointer: coarse)').matches || /Androi
 const qp = supportedGraphicsChoice(new URLSearchParams(location.search).get('quality'), isMobile);
 const phoneModeAuto = wantPhoneMode({ ua: navigator.userAgent, deviceMemory: navigator.deviceMemory, isMobile, isConsole: !!CONSOLE, maxTouchPoints: navigator.maxTouchPoints || 0 });
 document.documentElement.classList.toggle('pfp-desktop', !isMobile);
+// Defer speculative title graphics on iOS; on-demand gameplay/ship building stays the same.
+const appleTouchStartup = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1);
 // [ultra] graphics choice (pause menu / start page), persisted: auto | low | high | ultra. ?quality=… still wins for one visit.
 // ULTRA is opt-in only (never auto-picked, not offered on phones) and renders on top of the HIGH tier: quality stays 'high'
 // for every gameplay / ship / hitbox path, the extras below are gated on ULTRA, so LOW and HIGH render exactly as before.
@@ -429,9 +431,9 @@ function rebuildPlayerShipSkin(levels) {
   return mesh;
 }
 // [Raul] pre-compile likely next purchases + warm shaders, only while not actively sailing (title / shop / pause)
-setRenderContext({ renderer, scene, camera, canWork: () => game.state !== 'playing' });
+setRenderContext({ renderer, scene, camera, warmOnSet: !appleTouchStartup, canWork: () => game.state !== 'playing' });
 const prebuildShips = (levels, gold) => prebuildNext(levels, { gold });
-prebuildShips({}, 0); // title screen idle time: first-tier ships ready before the first shop visit
+if (!appleTouchStartup) prebuildShips({}, 0); // title screen idle time: first-tier ships ready before the first shop visit
 const enemies = [], balls = [], loot = [];
 // Presentation scale only; collision does not read the pooled sphere radius.
 const ballGeo = new THREE.SphereGeometry(0.22, 10, 8);
@@ -1951,7 +1953,7 @@ setTimeout(() => harborResumeArm(), 0); // [no-autoreload] BANKSY t3080u "If ref
 // entry files whose ~85 dependencies still waterfalled 5 hops deep on SET SAIL), then the harbor's first-build art for THIS device's tier
 // (town / nature kits, storefronts, docks, battery, material library) one file at a time at low priority while the title is still up.
 // Art is skipped on Save-Data / 2G-3G connections and stops the moment you leave the title (the loaders fetch whatever is left).
-if (DOCK_ON && !/[?&]prefetch=0/.test(location.search)) setTimeout(() => (window.requestIdleCallback || ((f) => setTimeout(f, 1)))(() => {
+if (DOCK_ON && !appleTouchStartup && !/[?&]prefetch=0/.test(location.search)) setTimeout(() => (window.requestIdleCallback || ((f) => setTimeout(f, 1)))(() => {
   const net = navigator.connection || {}, slow = net.saveData || /(^|-)2g$|^3g$/.test(net.effectiveType || '');
   if (slow || document.hidden) return;
   const head = document.head, have = new Set([...document.querySelectorAll('link[rel="modulepreload"]')].map(l => l.href));

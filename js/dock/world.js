@@ -41,7 +41,9 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // [v330 perf] BANKSY "optimized load time": the skull image, brand font, town kit, nature kit and the plaza storefronts (+ docks, battery,
   // material library) used to download one after another (5 serial awaits). They don't depend on each other, so they all start NOW and are
   // awaited in the same order as before (same results, same failure fallbacks: only the downloads overlap). &parworld=0 = the old serial chain.
-  const PAR = !(typeof location !== 'undefined' && /[?&]parworld=0(&|$)/.test(location.search));
+  const appleTouch = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
+  const bootSearch = typeof location === 'undefined' ? '' : location.search;
+  const PAR = !/[?&]parworld=0(&|$)/.test(bootSearch) && (!appleTouch || new URLSearchParams(bootSearch).get('parworld') === '1');
   const NAT_ON = new URLSearchParams(location.search).get('nature') !== '0';
   const skullP = new Promise(res => { const i = new Image(); i.decoding = 'async'; i.onload = () => res(i); i.onerror = () => res(null); i.src = 'assets/skull_transparent.png'; });
   const fontP = Promise.resolve(document.fonts?.load('40px "Just Another Hand"')).catch(() => {});

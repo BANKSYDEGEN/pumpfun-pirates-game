@@ -712,7 +712,7 @@ export function compilePreview(levels = {}, opts = {}) { return buildCompiled(no
 let R = null; // { renderer, scene, camera, canWork }
 const _ready = new Map(); let _queue = [], _pump = 0;
 const MAX_READY = 8, PREBUILD_N = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 2 : 4; // phones: the 2 cheapest affordable next buys
-export function setRenderContext(ctx) { R = ctx; warmUp(); }
+export function setRenderContext(ctx) { R = ctx; if (ctx?.warmOnSet !== false) warmUp(); }
 function warm(obj) { if (!R?.renderer) return; try { if (SKIN_PREWARM && R.renderer.compileAsync) compileShipForScene(R.renderer, obj, R.camera, R.scene).catch(() => {}); else compileShipForScene(R.renderer, obj, R.camera, R.scene, false).catch(() => {}); } catch { /* older three: skipped */ } } // [skin-swap-perf] async (parallel compile) where the GPU has it
 // compile shader programs for every material the trait parts / purchase effect can use (once per skin + quality)
 const _warmed = new Set();

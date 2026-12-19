@@ -225,7 +225,7 @@ function buildBatteryWaymarks({ k, W, T, H, walkY = H, plazaLink = false }) {
 
 // static art + colliders, merged into the coast kit (0 extra draw calls). o = foot.js buildCoast helpers
 export function buildArt(o) {
-  const { k, box, cyl, T, H, addBox, addCirc, torchPost, F, C } = o, yaw0 = CO.t2wYaw(0), B = BATTERY;
+  const { k, box, cyl, T, H, addBox, addCirc, retireRockCirc, torchPost, F, C } = o, yaw0 = CO.t2wYaw(0), B = BATTERY;
   // Ultra-only: same coast batch/materials, no new render passes, colliders or Low geometry.
   if (gfxFlags.ultra && BATTERY_KIT) k.detail('signal_gate_stonework', () => buildSignalGate(o));
   k.detail('brass_battery', () => buildBatteryWaymarks(o));
@@ -236,7 +236,8 @@ export function buildArt(o) {
   for (const c of MAG_COLLIDERS) { const [x, z] = T(...(c.box || c.circ)); if (c.box) addBox(x, z, c.w, c.d, CO.t2wYaw(MAG.a)); else addCirc(x, z, c.r); }
   { const [x, z] = T(...magAt(0, 0)); W(k, box(MAG.w, 3.2, MAG.d), C.STONE, 11, M(x, B.y + 1.6, z, CO.t2wYaw(MAG.a))); }
   for (const s of [-1, 1]) addCirc(...T(FOOT.lx0 + 0.5, s * 4.6), 0.4);
-  if (KB && KB.rocks) for (const [lx, lz, r] of KB.rocks) addCirc(...T(lx, lz), r);   // [collisions] the Blender boulders (were walk-through)
+  if (KB?.rocks) for (const [lx, lz, r] of KB.rocks) addCirc(...T(lx, lz), r);
+  if (KB?.retiredRocks && retireRockCirc) for (const [lx, lz] of KB.retiredRocks) retireRockCirc(...T(lx,lz));
   // a wall piece centred on (lx, lz), long axis along town lx (len) or lz (alongZ), top at y, 7 m deep into the ground
   const wall = (lx, lz, len, top, alongZ = false, th = 0.8, col = C.STONE) => { const [x, z] = T(lx, lz), hgt = 8;
     W(k, box(alongZ ? th : len, hgt, alongZ ? len : th), col, 11, M(x, top - hgt / 2, z, yaw0));

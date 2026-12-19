@@ -141,7 +141,10 @@ export async function createDock(ctx) {
   globalThis.PFP_PVE_LOW = LOW; // [pilly-raiders] enemies.js: the static ~3k-tri Pilly raider on LOW
   const touch = !CONSOLE && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window); // [Emerly gamepad] consoles: no touch stick / JUMP (the pad walks)
   // [v330 perf] start the island art downloads (town + nature kits) before coastLayout imports / builds the island heightmap; world.js awaits the same promises
-  if (!/[?&]parworld=0(&|$)/.test(location.search)) { loadTownKit(LOW, renderer).catch(() => {}); if (new URLSearchParams(location.search).get('nature') !== '0') loadNatureKit(LOW, renderer).catch(() => {}); }
+  const appleTouch = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
+  const bootSearch = typeof location === 'undefined' ? '' : location.search;
+  const PAR = !/[?&]parworld=0(&|$)/.test(bootSearch) && (!appleTouch || new URLSearchParams(bootSearch).get('parworld') === '1');
+  if (PAR) { loadTownKit(LOW, renderer).catch(() => {}); if (new URLSearchParams(location.search).get('nature') !== '0') loadNatureKit(LOW, renderer).catch(() => {}); }
   // [v330 perf] your on-foot pirate (V6 body GLB, ~0.8-1.6 MB) used to start downloading only after the whole island was built: start it now, alongside the island art
   const pirate0 = loadPirate({ look: ctx.look?.() || { skin: 0, hair: 0 }, low: LOW, gear: getLocalGear(), local: true }); pirate0.object.visible = false; scene.add(pirate0.object); // [Timothy] + your shop gear
   const layout = await coastLayout();

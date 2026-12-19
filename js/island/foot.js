@@ -913,7 +913,7 @@ function budgetTreeMaterial(cards) {
   return mat;
 }
 function foliageSpots() {
-  const trees = [], palms = [], ferns = [], rocks = [], cliffs = [];
+  const trees = [], palms = [], ferns = [], rocks = [];
   // POI vistas stay open: a band along the camera -> POI line, widened into a cone in front of the camera (no canopy in the lens)
   const views = FOOT_POIS.filter(p => p.view).map(p => { const dx = p.x - p.view[0], dz = p.z - p.view[2], L = Math.hypot(dx, dz); return { x: p.view[0], z: p.view[2], ux: dx / L, uz: dz / L, L }; });
   const inView = (x, z) => views.some(v => { const ax = x - v.x, az = z - v.z, al = ax * v.ux + az * v.uz, lat = Math.abs(ax * v.uz - az * v.ux);
@@ -927,7 +927,7 @@ function foliageSpots() {
     const clr = COASTM ? BT.clearAt(lx, lz) : 0; if (clr > 1) continue; // [Timothy] battery: ramp + gun deck clear, no trees round the guns
     if (COASTM && (BA.clearAt(lx, lz) || (COLI.COLISEUM_ON && COLI.clearAt(lx, lz)))) continue; // [Timothy]/[Emerly] battle pads + colosseum
     if (COTTAGES_ON && cottageClearAt(x, z)) continue; // [post/cottages] no trees/palms/rocks/cliffs in cottages / porches / well
-    if (sl > 0.95 && TRg[q] > 9) { if (r < 0.2 && !inView(x, z)) cliffs.push([x, h, z, r]); else if (r < 0.3) rocks.push([x, h, z, r]); continue; }
+    if (sl > 0.95 && TRg[q] > 9) { if (r < 0.3) rocks.push([x, h, z, r]); continue; }
     if (clr) continue;
     if (inView(x, z)) { if (r < 0.1 && TRg[q] > 6) ferns.push([x, h, z, r]); continue; }
     if (Math.hypot(x - SKULL.x, z - SKULL.z - 6) < 34) continue;
@@ -939,8 +939,8 @@ function foliageSpots() {
     else if (r < 0.15 + 0.8 * sm(0.36, 0.56, jm)) { trees.push([x, h, z, r]); if (hash(i, j * 2.3) < 0.8) { const fx = x + 3 * (hash(i, 7) - 0.5) * 2, fz = z + 3; const fq = IDX(Math.round(Math.min(NX, Math.max(0, (fx - X0) / G))), Math.round(Math.min(NZ, Math.max(0, (fz - Z0) / G)))); if (!(COTTAGES_ON && cottageClearAt(fx, fz)) && TRg[fq] > 4 && PVg[fq] > 2.5) ferns.push([fx, H(fx, fz), fz, hash(j, 5)]); } }
     else if (r < 0.5) ferns.push([x, h, z, r]);
   }
-  // Retire the hollow moss-boulder family globally, including all streamed LODs.
-  return { trees, palms, ferns, rocks: [], removedRocks: rocks, cliffs };
+  // Detached boulders and cliff props are retired; retain their former positions for stale collision edits.
+  return { trees, palms, ferns, rocks: [], removedRocks: rocks, cliffs: [] };
 }
 // Terrain grass stays on the surface shader. Only small wildflowers use instancing.
 const grassOK = (x, z) => { const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
@@ -1043,6 +1043,7 @@ export function nocAt(x, z) { for (const c of ADMIN_COL.nocs) if (yIn(c, 0.5) &&
 const q36 = (v) => Math.round(v * 10).toString(36);
 let OB = { n: -1, map: new Map() };
 const RETIRED_ROCK_OBS = new Set();
+const retireRockCirc = (x, z) => RETIRED_ROCK_OBS.add(`ob_c_${q36(x)}_${q36(z)}`);
 /** every built-in obstacle by its stable id (o.ox / o.oz = where the island built it) */
 export function obstacleIds() { const all = CIRC.length + BOXES.length; if (OB.n === all) return OB.map; const map = new Map(), fresh = [];
   for (const o of [...CIRC, ...BOXES]) { if (o.ox === undefined) Object.assign(o, { ox: o.x, oz: o.z }); if (o.id) map.set(o.id, o); else fresh.push(o); }
@@ -1132,7 +1133,6 @@ let KP = null, KPG = 'street'; const kp = (k, name, m) => (KP[KPG] = KP[KPG] || 
 // [nature] Blender nature kit placements (static hero pieces: Skull Peak, spires, boulders), merged per group like the town kit
 let NK = null, NP = null; const np = (name, m, lod = 0) => (NP[KPG] = NP[KPG] || []).push([name, lod, m]);
 const NM = (x, y, z, ry = 0, s = 1, sy = s) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(s, sy, s));
-function natRock(x, z, s, seed, sink = 0.3, kind = 'rock') { if (kind === 'rock') return; np(kind + (seed % (kind === 'rock' ? 3 : 2)), NM(x, H(x, z) - s * sink, z, seed * 1.7, s, s * (0.8 + 0.3 * hash(seed, 2)))); }
 function barrel(k, m) { if (KP) return kp(k, 'barrel', m); k.at(m, () => { W(k, cyl(0.62, 0.55, 1.5, 12), WOOD_L, 2, M(0, 0.75, 0)); for (const y of [0.3, 1.2]) W(k, cyl(0.66, 0.66, 0.1, 12), IRON, 0, M(0, y, 0), false); }); }
 function crate(k, m, s = 1.3) { if (KP) return kp(k, 'crate', m.clone().multiply(new THREE.Matrix4().makeScale(s / 1.2, s / 1.2, s / 1.2))); k.at(m, () => { W(k, box(s, s, s), WOOD_L, 2, M(0, s / 2, 0)); for (const y of [0.12, s - 0.12]) W(k, box(s + 0.06, 0.18, s + 0.06), WOOD_D, 2, M(0, y, 0), false); W(k, box(s + 0.04, s * 1.25, 0.14), WOOD_D, 2, M(0, s / 2, 0, 0, 0, 0.78), false); }); }
 function sacks(k, m) { if (KP) return kp(k, 'sacks', m); k.at(m, () => { for (let i = 0; i < 3; i++) W(k, jitter(new THREE.SphereGeometry(0.5, 8, 6), 0.1, i).scale(1, 0.75, 0.8), 0xd9c39a, 12, M(i * 0.7 - 0.7, 0.36 + (i === 1 ? 0.5 : 0), i === 1 ? 0 : 0.2)); }); }
@@ -1463,7 +1463,7 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
     W(k, cyl(0.2, 0.2, 12, 5), WOOD_D, 2, M(0, 25.5, 0), false); if (A.ppflag) { atlasQuad(k, 6, 4, A.ppflag, M(3.05, 29, 0.03)); atlasQuad(k, 6, 4, A.ppflag, M(3.05, 29, -0.03, Math.PI)); }
     for (let i = 0; i < 4; i++) cannon(k, M(-6 + i * 4, 6.1, 13.4, 0)); }, null); if (!FORT_WALKIN) { const [x, z] = T(CO.FORT.lx, CO.FORT.lz); addBox(x, z, 27, 27, yaw0); }
   // battery on the cliff headland: [Timothy] js/island/battery.js (ramp up from the quay, parapets, shot piles, lamps, colliders; the 6 guns are createGuns)
-  BT.buildArt({ k, W, box, cyl, T, H, addBox, addCirc, torchPost, F, C: { STONE, STONE_D, WOOD, WOOD_D, IRON },
+  BT.buildArt({ k, W, box, cyl, T, H, addBox, addCirc, retireRockCirc, torchPost, F, C: { STONE, STONE_D, WOOD, WOOD_D, IRON },
     plazaLink: PV2,
     walkY(x,z) {
       const d = mainMoleDeckAt(x,z);
@@ -1713,7 +1713,7 @@ export function buildInland(A, low, F) {
     KPG = 'skull';
     if (NP) {
       for (let i = 0; i < 6; i++) { const [sx, sz] = toW(-16 + i * 6.4, -18 - hash(i, 9) * 8); np('spire0', NM(sx, y - 2, sz, i * 1.3, 6 + hash(i, 7) * 3, 7 + hash(i, 8) * 4)); }
-      for (let i = 0; i < 10; i++) { const a = i * 0.63, [rx, rz] = toW(Math.cos(a) * 24, -4 + Math.sin(a) * 20); natRock(rx, rz, 2.2 + hash(i, 5) * 2.4, 60 + i, 0.4, i % 3 ? 'rock' : 'cliff'); } }
+    }
     k.at(M(S0.x, y, S0.z, R), () => {
       const indexed = skullRelief(low), face = indexed.toNonIndexed(); indexed.dispose();
       const tint = new THREE.Color(), colors = face.attributes.color;
@@ -1917,7 +1917,6 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   // Trees and palms already avoid trails/POIs in foliageSpots. Use each
   // rendered trunk's own footprint, not a fixed circle disconnected from art.
   const treeColliders = new Map(), treeStyle = nat ? TREE_STYLE.natural : TREE_STYLE.fallback;
-  const solidCliffs = [];
   if (WALK_RULES.trees) {
     for (const kind of ['trees', 'palms']) for (const t of spots[kind]) {
       const [r, height] = trunkSize(kind, t[3], treeStyle);
@@ -1926,16 +1925,8 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const B0 = (x, z) => BRIDGE_ENDS.some(([bx, bz]) => Math.hypot(x - bx, z - bz) < 14);
     const okAt = (x, z) => trailDist(x, z) > 5 && gridAt(STg, x, z) > 26 && !B0(x, z);
     // Also ignore saved admin moves of these retired built-in circles (no invisible blockers).
-    for (const t of spots.removedRocks) if (okAt(t[0], t[2])) RETIRED_ROCK_OBS.add(`ob_c_${q36(t[0])}_${q36(t[2])}`);
-    for (const t of spots.cliffs) if (okAt(t[0], t[2])) {
-      addCirc(t[0], t[2], 0.35 * (3.2 + t[3] * 4.2));
-      solidCliffs.push(t);
-    }
+    for (const t of spots.removedRocks) if (okAt(t[0], t[2])) retireRockCirc(t[0], t[2]);
   }
-  // Only scatter a cliff prop where this same build authored its collision.
-  // Keep the exact existing circle/geometry for real cover; no new blockers
-  // on paths, bridge approaches, or the saved terrain/owner edit registries.
-  spots.cliffs = solidCliffs;
   const colliderBucket = (i, j) => HASH.get(i * 4096 + j);
   const rayTrees = (o, d, min, max) => WALK_RULES.trees ? firstTrunkHit(o, d, min, max, CELL, colliderBucket, H) : null;
   const removeTrees = predicate => {
@@ -1956,7 +1947,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
        [['cliffs'], 'cliff0', -1, 0, 220, 300, 1], [['cliffs'], 'cliff1_far', -1, 220, 620, 600, 0]];
   else { const geo = treeGeos(low); BK = [[['trees'], geo.tree, -1, 0, low ? 210 : 380, low ? 520 : 2400, !low && gfxFlags.ultra], [['palms'], geo.palm, -1, 0, low ? 210 : 380, low ? 200 : 600, !low],
     [['ferns'], geo.fern, -1, 0, low ? 70 : 140, low ? 300 : 2000, 0], [['rocks', 'cliffs'], geo.rock, -1, 0, low ? 160 : 300, low ? 160 : 700, !low]]; }
-  BK = BK.map(([kinds, ...rest]) => [kinds.filter(k => k !== 'rocks'), ...rest]).filter(([kinds]) => kinds.length);
+  BK = BK.map(([kinds, ...rest]) => [kinds.filter(k => k !== 'rocks' && k !== 'cliffs'), ...rest]).filter(([kinds]) => kinds.length);
   const IM = {}, BUCKETS = BK.map(([kinds, g, v, r0, r1, cap, sh], i) => {
     let geom = typeof g === 'string' ? nat.get(g.replace('_far', ''), g.endsWith('_far') || low ? 1 : 0) : g;
     if (kinds[0] === 'ferns' && nat?.cards) geom = coastalShrub(low);
