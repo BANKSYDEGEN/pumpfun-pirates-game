@@ -287,13 +287,13 @@ export function buildCrabs(spots, uTime) {
 // torch flames (High): additive flickering teardrops, HDR so the bloom pass catches them
 export function buildFlames(torches, uTime) {
   const base = new THREE.ConeGeometry(0.26, 1.0, 7, 3, true).translate(0, 0.5, 0).toNonIndexed();
-  const g = instGeo(base, torches.length, [['aP', 3, (i) => [torches[i].x, torches[i].y + 0.1, torches[i].z]], ['aPh', 1, (i) => i * 1.7]]);
+  const g = instGeo(base, torches.length, [['aP', 3, (i) => [torches[i].x, torches[i].y + 0.1, torches[i].z]], ['aPh', 1, (i) => i * 1.7], ['aGain',1,(i)=>torches[i].flameGain??1]]);
   const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime },
-    vertexShader: `uniform float uTime; attribute vec3 aP; attribute float aPh; varying float vY;
-      void main(){ vec3 p = position; vY = p.y; float f = 0.85 + 0.2 * sin(uTime * 13.0 + aPh) + 0.1 * sin(uTime * 23.0 + aPh * 2.0);
+    vertexShader: `uniform float uTime; attribute vec3 aP; attribute float aPh; attribute float aGain; varying float vY; varying float vGain;
+      void main(){ vec3 p = position; vY = p.y; vGain=aGain; float f = 0.85 + 0.2 * sin(uTime * 13.0 + aPh) + 0.1 * sin(uTime * 23.0 + aPh * 2.0);
         p.xz *= (1.0 - p.y * 0.85) * (1.1 + 0.15 * sin(uTime * 9.0 + aPh)); p.y *= f; p.x += sin(uTime * 7.0 + aPh + p.y * 4.0) * 0.08 * p.y;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(aP + p, 1.0); }`,
-    fragmentShader: `varying float vY; void main(){ vec3 c = mix(vec3(3.0, 2.2, 0.8), vec3(2.2, 0.6, 0.1), vY); gl_FragColor = vec4(c * (1.0 - vY * 0.7), 1.0 - vY); }` });
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(aP + p*sqrt(max(aGain,0.0)), 1.0); }`,
+    fragmentShader: `varying float vY; varying float vGain; void main(){ vec3 c = mix(vec3(3.0, 2.2, 0.8), vec3(2.2, 0.6, 0.1), vY); gl_FragColor = vec4(c * (1.0 - vY * 0.7), (1.0 - vY)*vGain); }` });
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 4; m.name = 'island_flames'; return m;
 }
 // fishing nets draped over the pier rails (High): one alpha-tested mesh, canvas net texture

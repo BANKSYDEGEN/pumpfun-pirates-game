@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { Kit, M, box, cyl, hash, jitter, W, C, store } from './common.js';
 import { AREA_GOLD_ON, PENDING } from './flags.js';
 import { JUNGLE_TRAILHEAD as TH } from '../digSpots.js';
-import { SHOW_NOTICE_BOARD } from '../coast.js'; // [hide-notice] &noticeboard=1 restores the Main Street NOTICE BOARD
+import { COAST_ON, SHOW_NOTICE_BOARD } from '../coast.js'; // [hide-notice] &noticeboard=1 restores the Main Street NOTICE BOARD
 // [plaza-bake] the L1 log footbridge at the dry ford below the Pirates' Climb: removed (BANKSY 10:31 PM); &fordbridge=1 = back
 const FORD_BRIDGE = typeof location !== 'undefined' && /[?&]fordbridge=1(&|$)/.test(location.search);
 
@@ -170,7 +170,12 @@ function buildStreet({ MATS, OUT, H }) {
     W(k, box(s.half * 2, 0.1, 1.4), 0x8a837a, M(x, gy(x, z) + 0.035, z, s.yaw, -Math.atan(g), 0), false);
     for (const sd of [-1, 1]) { const px = x + s.uz * (s.half + 0.5) * sd, pz = z - s.ux * (s.half + 0.5) * sd, py = gy(px, pz); W(k, box(0.7, 1.1, 0.7), C.STONE, M(px, py + 0.55, pz, s.yaw)); W(k, box(0.85, 0.2, 0.85), C.STONE_D, M(px, py + 1.2, pz, s.yaw), false); } }
   for (let f = 12; f < s.L - 4; f += 12) { const x = s.x0 + s.ux * f, z = s.z0 + s.uz * f, g = (gy(x + s.ux, z + s.uz) - gy(x - s.ux, z - s.uz)) / 2; // landing bands (flush, tilted to the street)
-    W(k, box(s.half * 2, 0.08, 1.1), 0xd8d0bf, M(x, gy(x, z) + 0.03, z, s.yaw, -Math.atan(g), 0), false); }
+    // These old decorative courses sat above the gravel, producing repeated pale bands across
+    // every approach. Keep the same piece IDs and footprint, but seat them below the pavement.
+    const m = M(x, gy(x,z) + (COAST_ON ? -.065 : .03), z, s.yaw, -Math.atan(g), 0);
+    if (COAST_ON) k.add(box(s.half*2,.08,1.1),0xc9bfae,{m,mat:10,outline:false});
+    else W(k,box(s.half*2,.08,1.1),0xd8d0bf,m,false);
+  }
   for (const b of [...s.benches]) { const y = gy(b.x, b.z); W(k, box(0.6, 0.12, 2.0), C.WOOD, M(b.x, y + 0.5, b.z, s.yaw)); for (const e of [-0.8, 0.8]) W(k, box(0.5, 0.45, 0.16), C.STONE_D, M(b.x + s.ux * e, y + 0.22, b.z + s.uz * e, s.yaw), false); }
   if (s.board) { const b = s.board, y = gy(b.x, b.z); for (const e of [-0.9, 0.9]) W(k, box(0.14, 2.2, 0.14), C.WOOD_D, M(b.x + s.ux * e, y + 1.1, b.z + s.uz * e, s.yaw)); W(k, box(0.12, 1.1, 2.1), C.WOOD, M(b.x, y + 1.6, b.z, s.yaw)); // [hide-notice]
     for (let i = 0; i < 4; i++) W(k, box(0.03, 0.4, 0.34), [0xf4e9c8, C.WHITE, 0xf4e9c8, C.RED][i], M(b.x - s.uz * 0.07 * ((b.s || 1) > 0 ? 1 : -1), y + 1.4 + (i % 2) * 0.45, b.z + s.ux * 0.07 + (i - 1.5) * 0.45, s.yaw), false); }

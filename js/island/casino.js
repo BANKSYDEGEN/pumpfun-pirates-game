@@ -1,3 +1,4 @@
+import { dressHillDoor, HILL_DOOR_ART } from './hillDoorDress.js';
 // [Timothy] THE GOLDEN DOUBLOON CASINO (#47, BANKSY via Emerly): the walk-in pirate casino on Main Street (east row, between the SQUAD HALL #33
 // and the UPGRADE SHOP #5). Model: tools/casino_blender/build_casino.py -> assets/island/casino_hall.glb (desktop: LOD0 + LOD1) and
 // casino_hall_low.glb (phones: LOD1), meshopt, vertex colour toon (solid + glow, the hill street's look + material library).
@@ -231,9 +232,21 @@ function casinoWayfinding(wing, low) {
 }
 
 // the placed hall (after foot.js buildStreet): desktop one THREE.LOD (LOD0 near, LOD1 far), phones the LOD1 meshes (2 draw calls)
-export function buildCasino() {
+export function buildCasino(roadY) {
   const K = CASINO_KIT; if (!K || !PLACED || !K.lods.length) return null;
   const P = casinoPlace(), g = new THREE.Group(); g.name = 'casino_hall'; g.position.set(P.x, P.y, P.z); g.rotation.y = P.yaw;
+  if (HILL_DOOR_ART) {
+    const { arch, w, floorY } = CASINO_HALL;
+    const front = CASINO_HALL.d*.5;
+    const geo = dressHillDoor({ lot:'casino', opening:arch.open, boxWidth:w, kind:'casino' },
+      {small:K.low,sample:(x,z) => {
+        const lx=arch.lx-z, lz=arch.lz+x, wx=-640-lz, wz=-90+lx;
+        const rr=roadY?.(wx,wz);
+        return Number.isFinite(rr)?((floorY-P.y)*(1-Math.min(1,z/.22))+(rr-P.y)*Math.min(1,z/.22)):(floorY-P.y);
+      } });
+    geo.translate(0,0,front);
+    const m = new THREE.Mesh(geo,K.mats.solid); m.name='casino_entry_trim';m.receiveShadow=!K.low;g.add(m);
+  }
   try { casinoLookSetup(K, P); } catch (e) { console.warn('[casino] pass2 look', e); }
   if (!K._dressed) { K._dressed = true;   // the table kit, the felts and the light FX ride the near level (desktop LOD0 / phones the only level)
     if (K.kit) { K.lods.forEach((lv, i) => { if (K.kit.kinds && Object.values(K.kit.kinds).some(l => l[i])) lv.add(kitLevel(K, i)); });

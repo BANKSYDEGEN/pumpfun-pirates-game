@@ -1056,8 +1056,14 @@ function buildStreetGravel(k) {
   // Returns { verts, decks } for diagnostics. Safe: never throws out of createFoot.
   try {
     const S = STREET, Gv = STREET_GRAVEL, hw = Gv.half, step = Gv.step, lz0 = -54, lz1 = S.z1 + 1.5;
-    const pos = [];
-    const pushV = (lx, lz) => { const [x, z] = townToWorld(lx, lz); pos.push(x, streetGravelY(lx, lz), z); };
+    const pos = [], normals=[];
+    const pushV = (lx, lz) => {
+      const [x, z] = townToWorld(lx, lz); pos.push(x, streetGravelY(lx, lz), z);
+      // Lit as one smoothly graded paved street, not as transverse height-grid facets.
+      // Keep actual surface positions and the walk deck; only the shading normal is averaged.
+      const grade=.11*sm(-54,-63,lz)*sm(S.z1+1,S.z1+12,lz), ny=1/Math.hypot(grade,1);
+      normals.push(-grade*ny,ny,0);
+    };
     for (let lz = lz0; lz > lz1; lz -= step) {
       const lzB = Math.max(lz1, lz - step);
       for (let sx = -hw; sx < hw - 1e-6; sx += step) {
@@ -1065,14 +1071,15 @@ function buildStreetGravel(k) {
         const midx = (lx0 + lx1) / 2, midz = (lz + lzB) / 2;
         // only skip the coliseum alley mouth (east of street), never the Main Street corridor itself
         if (COLI.COLISEUM_ON && midx > S.x + S.half && COLI.inMainAlley(midx, midz, 0.4)) continue;
-        pushV(lx0, lz); pushV(lx0, lzB); pushV(lx1, lzB);
-        pushV(lx0, lz); pushV(lx1, lzB); pushV(lx1, lz);
+        // Town rotation preserves winding: front faces must point up over the unchanged terrain.
+        pushV(lx0, lz); pushV(lx1, lzB); pushV(lx0, lzB);
+        pushV(lx0, lz); pushV(lx1, lz); pushV(lx1, lzB);
       }
     }
     if (!pos.length) { console.warn('[v337] street gravel: empty pos'); return { verts: 0, decks: 0 }; }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.computeVertexNormals();
+    g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
     W(k, g, Gv.col, Gv.mat, null, false);
     const path = [], ps = [0];
     for (let lz = lz0, i = 0; lz >= lz1 - 1e-6; lz -= step, i++) {
@@ -1133,7 +1140,7 @@ export function buildStreet(A, low, F) {
   }
   // street dressing: lamps (flame + light), crates / barrels / sacks against the walls
   for (let z = S.z0 - 6; z > S.z1; z -= 16) for (const s of [-1, 1]) { if (s === 1 && COLI.inMainAlley(S.x + S.half - 0.6,z,1)) continue; const [x, wz] = tw(S.x + s * (S.half - 0.6), z), y = H(x, wz);
-    if (KP) kp(k, 'lamp', M(x, y, wz)); else { W(k, cyl(0.09, 0.12, 3.6, 6), IRON, 0, M(x, y + 1.8, wz)); W(k, box(0.5, 0.6, 0.5), IRON, 0, M(x, y + 3.7, wz), false); k.add(new THREE.SphereGeometry(0.2, 6, 4), 0xffd36b, { bucket: 'glow', m: M(x, y + 3.65, wz), outline: false }); } F.push({ x, y: y + 3.95, z: wz, lamp: true }); addCirc(x, wz, 0.3); }
+    if (KP) kp(k, 'lamp', M(x, y, wz)); else { W(k, cyl(0.09, 0.12, 3.6, 6), IRON, 0, M(x, y + 1.8, wz)); W(k, box(0.5, 0.6, 0.5), IRON, 0, M(x, y + 3.7, wz), false); k.add(new THREE.SphereGeometry(0.2, 6, 4), 0xffd36b, { bucket: 'glow', m: M(x, y + 3.65, wz), outline: false }); } F.push({ x, y: y + 3.95, z: wz, lamp: true, flameGain: s>0 ? .55 : .48 }); addCirc(x, wz, 0.3); }
   for (let i = 0; i < (low ? 10 : 22); i++) { const s = i % 2 ? 1 : -1, z = S.z0 - 8 - i * 6.4, [x, wz] = tw(S.x + s * (S.half - 0.2), z), y = H(x, wz), ry = twy(hash(i, 4) * 6);
     if (s === 1 && (COLI.inMainAlley(S.x + S.half - 0.2,z,1) || (PV.hallFront && PV.hallFront(z)))) continue; // [Timothy v312] + the Squad Hall portal kept clear
     if (s === -1 && z < -110 && z > -125) continue; // [rum-hill-join] the 3 kit 'sacks' (and their 0.8 m collider) that sat on the west kerb in the Rum Row mouth; leave the barrel further up the street
@@ -1682,7 +1689,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const battery = coast ? BT.createGuns(root, MATS, OUT, low) : null; // [Timothy] the headland battery's 6 playable guns (4 draw calls)
   if (coast && PLAZA_V2_SIGNS) { const sg = PV.buildPlazaSigns(PLAZA_V2_SIGNS); if (sg) root.add(sg); const sh = PV.buildBerthPreview(); if (sh) root.add(sh); } // [Timothy] v2 sign labels (1 draw call)
   if (coast && PLAZA_V2_SIGNS && PV.buildVillagePools) { const vp = PV.buildVillagePools(); if (vp) root.add(vp); } if (coast && PV.buildVillageArt) { const va = PV.buildVillageArt(MATS, OUT, { low, sync: typeof location !== "undefined" && /[?&]villagesync=1/.test(location.search) }); if (va) { root.add(va.group); va.done.then(g => { globalThis.__villageArt = g.userData.build; }); } }   // [village-opt] village art + near-only interiors, built in time slices after the coast // [post-village v3] painted light pools
-  if (coast && PLAZA_V2_SIGNS) { const ps = PV.buildPlazaShops(); if (ps) root.add(ps); } // [Timothy] Blender storefront models (plazaShops.js; null = blockout shells)
+  if (coast && PLAZA_V2_SIGNS) { const ps = PV.buildPlazaShops((x,z) => streetGravelY(...worldToTown(x,z))); if (ps) root.add(ps); } // [Timothy] Blender storefront models (plazaShops.js; null = blockout shells)
   // kit groups (one merged mesh each, distance-culled): town kit (street, lighthouse, bridge, cove...) + nature kit (skull, rocks)
   const groups = []; let kitN = 0, kitTris = 0, natN = 0, natTris = 0;
   // High: the coast kit group (the waterfront runs ~700 m) is cut into KIT_TILE m tiles so each tile frustum-culls (main + shadow pass)
@@ -1826,7 +1833,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     for (const g of groups) { const bs = g.geometry.boundingSphere, d = Math.hypot(bs.center.x - cam.x, bs.center.z - cam.z) - bs.radius, on = all || d < GROUP_R, far = g.userData.far;
       if (far) { const useFar = all || d > 170; g.visible = on && !useFar; far.visible = on && useFar; } else g.visible = on; }
     if (lights.length) { const near = F.map(f => [(f.x - cam.x) ** 2 + (f.z - cam.z) ** 2, f]).sort((a, b) => a[0] - b[0]);
-      lights.forEach((l, i) => { const f = near[i] && near[i][1]; if (!f || near[i][0] > 90 * 90) { l.intensity = 0; return; } l.position.set(f.x, f.y + 0.6, f.z); l.intensity = (f.fire ? 30 : 18) * (0.85 + 0.15 * Math.sin(t * 13 + i * 1.7) + 0.08 * Math.sin(t * 23 + i)); }); }
+      lights.forEach((l, i) => { const f = near[i] && near[i][1]; if (!f || near[i][0] > 90 * 90) { l.intensity = 0; return; } l.position.set(f.x, f.y + 0.6, f.z); l.intensity = (f.fire ? 30 : 18) * (f.flameGain ?? 1) * (0.85 + 0.15 * Math.sin(t * 13 + i * 1.7) + 0.08 * Math.sin(t * 23 + i)); }); }
     for (const g of lhs) tickLighthouse(g, t, opts.camW || cam, opts.storm || 0);
     areas.update(cam, t, all);
     for (const d of digs) if (d.t >= 0) { const k = Math.min(1, (t - d.t) / 2.2); d.mound.scale.setScalar(Math.max(0.01, 1 - k)); d.cg.position.y = -1.6 + 1.7 * sm(0, 0.7, k); d.lid.rotation.x = -1.6 * sm(0.6, 1, k); d.mound.visible = k < 1; }

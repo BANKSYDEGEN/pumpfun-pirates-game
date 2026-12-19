@@ -1,3 +1,4 @@
+import { dressHillDoor, hillDoorProfile, HILL_DOOR_ART } from './hillDoorDress.js';
 import { VILLAGE_ON } from './village.js';
 import { PET_LOT, PET_STORE } from '../pumpfun/site.js';
 // [Timothy] PUMPFUN PIRATES hill street (Main Street, plaza -> town gate) as Blender-made models (BANKSY 7:35 PM "fix the buildings up the hill
@@ -45,12 +46,34 @@ export function loadHill(low) {
           lods[low ? lv - 1 : lv] = g; continue; }
         if (c.name === ex.sign) { let src = c.isMesh ? c : null; c.traverse(mm => { if (!src && mm.isMesh) src = mm; }); if (src) { sign = new THREE.Mesh(src.geometry, solid); rel.multiplyMatrices(inv, src.matrixWorld).decompose(sign.position, sign.quaternion, sign.scale); sign.name = ex.sign; sign.castShadow = !low; } continue; }
         if (c.name === ex.empty) { empty = new THREE.Object3D(); empty.name = ex.empty; rel.multiplyMatrices(inv, c.matrixWorld).decompose(empty.position, empty.quaternion, empty.scale); } }
+      if (HILL_DOOR_ART && empty) for (const g of lods.filter(Boolean)) g.traverse(mesh => {
+        if (mesh.isMesh && mesh.material === glow) softenDoorLanterns(mesh,empty.position,o.name.slice(5));
+      });
       let colliders = [], span = null; try { colliders = JSON.parse(ex.colliders || '[]'); span = ex.span ? JSON.parse(ex.span) : null; } catch (e) { /* none */ }
       lots[o.name.slice(5)] = { lods: lods.filter(Boolean), sign, empty, colliders, kind: ex.kind || 'rent', merged: ex.merged || null, span }; }); });   // [Raul hill-weapons] merged / span: the R1+R2 MUSKET SHOP
   return Promise.all(FILES.map(one)).then(() => { HILL_KIT = { low, lots, mats: { solid, glow } }; return HILL_KIT; })
     .catch(e => { console.warn('[hill] Blender hill street failed, the colonial houses instead', e); HILL_KIT = null; return null; });
 }
 
+// Neutralize overbright exterior glass ONLY; leave windows, sign paint and interior bulbs alone.
+function softenDoorLanterns(mesh,p,lot) {
+  mesh.updateMatrix();
+  const a=mesh.geometry.getAttribute('color'), v=mesh.geometry.getAttribute('position');
+  if (!a||!v) return;
+  const out=new Float32Array(a.count*a.itemSize), q=new THREE.Vector3();
+  const radius=hillDoorProfile(lot,p)?.opening/2+1.5;
+  // Quantized source points are decoded by the original relative mesh transform.
+  let touched=false;
+  for(let i=0;i<a.count;i++) {
+    q.fromBufferAttribute(v,i).applyMatrix4(mesh.matrix);
+    const hit = q.z>p.z+.10 && q.z<p.z+1.2 && Math.abs(q.x-p.x)<radius && q.y>p.y+1.8 && q.y<p.y+4.5;
+    touched ||= hit;
+    const n=i*a.itemSize;
+    out[n]=a.getX(i)*(hit?.72:1);out[n+1]=a.getY(i)*(hit?.73:1);out[n+2]=a.getZ(i)*(hit?.70:1);
+    if(a.itemSize===4)out[n+3]=a.getW(i);
+  }
+  if(touched) { const geo=mesh.geometry.clone(); geo.setAttribute('color',new THREE.BufferAttribute(out,a.itemSize)); mesh.geometry=geo; }
+}
 // foot.js buildStreet, once per Main Street lot (world coords): true = this lot is the Blender building (colliders added here), false = build the old house
 const LABEL = { sword: 'SWORD SHOP', musket: 'MUSKET SHOP' };
 export function hillLot({ side, n, z, w, d, lx, x, wz, yaw, y, addBox, addCirc, LOTS_MAP }) {
@@ -120,10 +143,10 @@ function floatify(geo) {
   if (geo.attributes.color && geo.attributes.color.itemSize === 4) { const a = geo.attributes.color, f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); } geo.setAttribute('color', new THREE.BufferAttribute(f, 3)); }
   return geo; }
 // the placed street (call after foot.js buildStreet): desktop one THREE.LOD per building; phones all LOD1 buildings merged (2 draw calls)
-export function buildHill() {
+export function buildHill(roadY) {
   const K = HILL_KIT; if (!K || !HILL_PLACES.length) return null;
   const root = new THREE.Group(); root.name = 'hill_street'; let tris = 0;
-  const merge = { solid: [], glow: [] }, signs = [], signObj = [], pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), mm = new THREE.Matrix4();
+  const merge = { solid: [], glow: [] }, entries = [], seenEntries = [], signs = [], signObj = [], pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), mm = new THREE.Matrix4();
   const used = new Set(), owner = new Map();   // [v335] geo -> 'hill_<id>': BUILD MODE moves / deletes each building's vertices (+ its sign) inside the merged meshes
   for (const { key, m, id } of HILL_PLACES) { let L = K.lots[key]; if (!L) continue;
     if (used.has(key)) { const sg = L.sign && L.sign.clone(), em = L.empty && L.empty.clone(); if (sg) sg.name = 'sign_' + (id || key); if (em) em.name = 'door_' + (id || key); L = { ...L, lods: L.lods.map(lv => lv.clone(true)), sign: sg, empty: em }; } used.add(key);   // [Emerly] a second placement of one model (coliseum rent shops)
@@ -135,12 +158,38 @@ export function buildHill() {
       L.lods[0].traverse(o => { if (o.isMesh) tris += o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3; }); }
     if (L.sign && SIGN_MERGE && !K.low) { g.updateMatrix(); L.sign.updateMatrix(); const geo = L.sign.geometry.clone(); for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'color', 'uv'].includes(k)) geo.deleteAttribute(k);
       floatify(geo); geo.applyMatrix4(mm.multiplyMatrices(g.matrix, L.sign.matrix)); signs.push(geo); owner.set(geo, g.name); signObj.push([g, L.sign]); } // [perf3] the sign plates: one mesh, not one draw (+ shadow draw) each
-    else if (L.sign) g.add(L.sign); if (L.empty) g.add(L.empty); }
+    else if (L.sign) g.add(L.sign); if (L.empty) g.add(L.empty);
+    const profile = HILL_DOOR_ART && !id && hillDoorProfile(key,L.empty?.position,L.colliders);
+    if (profile) {
+      const p = L.empty.position, e = m.elements;
+      const floor = (x,z) => {
+        const wx=e[0]*(p.x+x)+e[8]*(p.z+z)+e[12], wz=e[2]*(p.x+x)+e[10]*(p.z+z)+e[14];
+        const doorY = e[13]+p.y+x*profile.slope;
+        const ry = roadY?.(wx,wz);
+        // Smooth the sill from the GLB floor in the first 22 cm, then follow the existing road.
+        const t = Math.min(1,z/.22);
+        return Number.isFinite(ry) ? (doorY*(1-t) + ry*t) - e[13]-p.y : x*profile.slope;
+      };
+      let geo = dressHillDoor(profile,{sample:floor,small:K.low});
+      geo.translate(p.x,p.y,p.z); geo.applyMatrix4(m);
+      const n = geo.index?.count ?? geo.attributes.position.count;
+      if (K.low && merge.solid.length && !merge.solid[0].index) { const a=geo.toNonIndexed(); geo.dispose(); geo=a; }
+      owner.set(geo,g.name);
+      if (K.low) merge.solid.push(geo); else entries.push(geo);
+      seenEntries.push({ lot:key, triangles:n/3 });
+    }
+  }
   const ranges = {}, track = (list, name) => { let a = 0; for (const gg of list) { const n = gg.attributes.position.count, u = owner.get(gg); if (u) (ranges[u] ||= []).push([name, a, n]); a += n; } };
+  if (entries.length) {
+    const geo=mergeGeometries(entries,false);
+    if (geo) { track(entries,'hill_street_entry_trim'); geo.computeBoundingSphere(); const mesh=new THREE.Mesh(geo,K.mats.solid);
+      mesh.name='hill_street_entry_trim'; mesh.receiveShadow=true; root.add(mesh); tris+=geo.index.count/3; }
+    entries.forEach(gg => gg.dispose());
+  }
   if (signs.length) { let geo = null; try { geo = mergeGeometries(signs, false); } catch (e) { geo = null; } if (geo) track(signs, 'hill_signs_merged'); signs.forEach(gg => gg.dispose());
     if (geo) { geo.computeBoundingSphere(); const mesh = new THREE.Mesh(geo, K.mats.solid); mesh.name = 'hill_signs_merged'; mesh.castShadow = true; root.add(mesh); } else signObj.forEach(([gg, sg]) => gg.add(sg)); }
   if (K.low) for (const [k, list] of Object.entries(merge)) { if (!list.length) continue; const geo = mergeGeometries(list, false); if (geo) track(list, 'hill_street_merged_' + k); list.forEach(gg => gg.dispose()); if (!geo) continue; geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, K.mats[k]); mesh.name = 'hill_street_merged_' + k; root.add(mesh); tris += geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3; }
-  root.userData.tris = tris; root.userData.editRanges = ranges; void pos; void q; void sc;
+  root.userData.tris = tris; root.userData.entries = seenEntries; root.userData.editRanges = ranges; void pos; void q; void sc;
   return root;
 }

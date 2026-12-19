@@ -66,6 +66,33 @@ export function dressBatteryBoulders(g, rocks) {
   if (changed) c.needsUpdate = true;
   return changed;
 }
+// At distance Blender drops the individual paver tops, leaving only their dark bedding.
+// Retag the original upward bedding vertices with the shared cobble texture and a
+// representative near-paver color. This stays in the static mesh and its existing draw.
+export function dressBatteryPaving(g) {
+  const { position: p, normal: n, uv, color: c } = g.attributes;
+  if (!p || !n || !uv || !c) return 0;
+  const isColor = (i, r, g, b) => Math.abs(c.getX(i) * 255 - r) < 0.2 &&
+    Math.abs(c.getY(i) * 255 - g) < 0.2 && Math.abs(c.getZ(i) * 255 - b) < 0.2;
+  const tile = (LIB_ID.cobble * 2 + 0.5) / 32;
+  let changed = 0;
+  for (let i = 0; i < p.count; i++) {
+    const ny = n.getY(i);
+    if (ny < 0.90 || Math.floor(uv.getX(i) * 16) !== LIB_ID.stone_trim) continue;
+    // At y21 this signature marks the circular deck and gate landing; at y2.6
+    // the flat approach. The sloping ramp uses a matching two-tone baked palette.
+    const y = p.getY(i), flat = ny > 0.995 &&
+      (Math.abs(y - 21) < 0.022 || Math.abs(y - 2.6) < 0.022) && isColor(i, 41, 35, 28);
+    const ramp = ny >= 0.93 && ny < 0.97 && (isColor(i, 32, 28, 23) || isColor(i, 43, 37, 30));
+    if (!flat && !ramp) continue;
+    const variation = flat ? 0.5 : (c.getX(i) * 255 - 32) / 11;
+    uv.setX(i, tile);
+    c.setXYZ(i, 0.447 + 0.096 * variation, 0.389 + 0.084 * variation, 0.300 + 0.063 * variation);
+    changed++;
+  }
+  if (changed) { c.needsUpdate = true; uv.needsUpdate = true; }
+  return changed;
+}
 export function loadBattery(low) {   // [cannon-hill] exported for tests/cannonHillUpgrade.test.mjs
   if (!BATTERY_GLB_ON) return Promise.resolve(null);
   return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`assets/island/battery${low ? '_low' : ''}.glb`).then(gl => {
@@ -75,11 +102,14 @@ export function loadBattery(low) {   // [cannon-hill] exported for tests/cannonH
     const merged = (name, want = 'solid') => { const node = gl.scene.getObjectByName(name); if (!node) return null; const parts = [];
       node.traverse(mm => { if (mm.isMesh && (/glow/.test(mm.material?.name || '') ? 'glow' : 'solid') === want) { rel.multiplyMatrices(inv, mm.matrixWorld); parts.push(deq(mm.geometry, rel)); } }); if (!parts.length) return null;
       const g = parts.length > 1 ? mergeGeometries(parts, false) : parts[0]; g.computeBoundingSphere(); return g; };
-    const lv = [0, 1].map(i => ({ s: merged('battery_LOD' + i), g: merged('battery_LOD' + i, 'glow') })).filter(l => l.s);
+    const lv = [0, 1].map(i => ({ i, s: merged('battery_LOD' + i), g: merged('battery_LOD' + i, 'glow') })).filter(l => l.s);
     const lods = lv.map(l => l.s), glows = lv.map(l => l.g);
     let flag = null, rocks = []; try { flag = JSON.parse(root.userData.flag); } catch (e) { /* none */ }
     try { rocks = JSON.parse(root.userData.rocks || '[]'); } catch (e) { /* none */ }   // [collisions] [lx, lz, r] per Blender boulder
-    for (const g of lods) dressBatteryBoulders(g, rocks);
+    for (const { i, s } of lv) {
+      if (i === 1) dressBatteryPaving(s);
+      dressBatteryBoulders(s, rocks);
+    }
     BATTERY_KIT = { low, mat: solid, glow, lods, glows, carriage: merged('gun_carriage'), barrel: merged('gun_barrel'), flag, rocks };
     return BATTERY_KIT; }).catch(e => { console.warn('[battery] Blender models failed, procedural art instead', e); return null; });
 }
@@ -187,10 +217,10 @@ export function plazaShopsReady(low, renderer = null) {
 }
 
 // [Timothy] the casino hall rides in the hill street group (null when it did not load / &casino=0)
-function withCasino(hill) { const c = buildCasino(); if (!c) return hill; if (!hill) { const g = new THREE.Group(); g.name = 'hill_street'; g.add(c); return g; } hill.add(c); return hill; }
+function withCasino(hill, roadY) { const c = buildCasino(roadY); if (!c) return hill; if (!hill) { const g = new THREE.Group(); g.name = 'hill_street'; g.add(c); return g; } hill.add(c); return hill; }
 // one THREE.LOD per storefront placed by SHOP_PLACES (call after buildPlazaV2)
-export function buildPlazaShops() {
-  const hill = withCasino(buildHill());   // [Timothy] the hill street buildings (null = the colonial houses) + the casino hall
+export function buildPlazaShops(roadY) {
+  const hill = withCasino(buildHill(roadY), roadY);   // [Timothy] the hill street buildings (null = the colonial houses) + the casino hall
   if ((!SHOPS_KIT || !SHOP_PLACES.length) && !DOCK_PLACES.length && !SHIP_STORE_PLACES.length) return hill;
   const root = new THREE.Group(); root.name = 'plaza_v2_shops'; const d = SHOPS_KIT?.low ? DIST.low : DIST.high; let tris = 0; if (hill) root.add(hill);
   for (const { id, m } of SHOPS_KIT ? SHOP_PLACES : []) { const s = SHOPS_KIT.shops[id]; if (!s) continue;
