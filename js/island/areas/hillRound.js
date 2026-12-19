@@ -76,6 +76,47 @@ function bloomClump(k, x, y, z, seed, s = 1, low = false) {
     const col = FL_PAL[(c0 + (i % 2) * (1 + (seed % 2))) % FL_PAL.length];   // one or two related tints per clump, never a R/Y/G stack
     W(k, FL_PETAL, col, M(bx, y + h + 0.02 * s, bz, a, tilt, 0, [s, s, s]), false); W(k, FL_HEART, 0xe8b23a, M(bx, y + h + 0.05 * s, bz, 0, 0, 0, [s, s, s]), false);
     if (!low || i === 0) W(k, FL_LEAF, i % 2 ? 0x5f9a3a : 0x6fae45, M(bx + Math.cos(a + 1.6) * 0.07 * s, y + h * 0.45, bz + Math.sin(a + 1.6) * 0.07 * s, a, 0, 0.9, [1.4 * s, 0.25 * s, 0.6 * s]), false); } }
+// Two local, camera-facing flames in one draw. The bowl and its occlusion stay solid;
+// the flame is soft-edged and unlit, without extra shadow maps or point lights.
+function stairBraziers(spots) {
+  const xyz = [], uv = [];
+  for (const [x, y, z] of spots) for (const [u, v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]) {
+    xyz.push(x, y, z); uv.push(u, v);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeBoundingSphere(); geo.boundingSphere.radius += 1;
+  const time = { value: 0 };
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uTime: time },
+    vertexShader: `
+      varying vec3 flame;
+      void main() {
+        flame = vec3(uv, position.x);
+        vec4 p = modelViewMatrix * vec4(position, 1.0);
+        p.xy += vec2((uv.x - 0.5) * 0.91, uv.y * 0.96);
+        gl_Position = projectionMatrix * p;
+      }`,
+    fragmentShader: `
+      uniform float uTime; varying vec3 flame;
+      void main() {
+        float h = flame.y, t = uTime * 6.0 + flame.z;
+        float x = flame.x - 0.5 - h * (0.13 * sin(t + h * 7.0) + 0.06 * sin(t * 1.61 - h * 11.0));
+        float tip = 0.69 + 0.10 * sin(t * 0.8) + 0.06 * sin(t * 1.7);
+        float w = 0.34 * pow(max(0.0, 1.0 - h / tip), 0.69);
+        float edge = (1.0 - smoothstep(max(0.0, w - 0.11), w + 0.065, abs(x)));
+        float alpha = edge * smoothstep(0.0, 0.1, h) * (1.0 - smoothstep(tip - 0.17, tip, h));
+        float core = (1.0 - smoothstep(0.01, 0.12, abs(x))) * (1.0 - smoothstep(0.13, 0.61, h));
+        vec3 c = mix(vec3(0.96, 0.22, 0.035), vec3(1.0, 0.92, 0.52), core);
+        if (alpha < 0.012) discard;
+        gl_FragColor = vec4(c, alpha * 0.87);
+        #include <colorspace_fragment>
+      }`
+  });
+  const mesh = new THREE.Mesh(geo, mat); mesh.name = 'castle_stair_brazier_flames';
+  return { mesh, tick(t) { time.value = t; } };
+}
 export const RBB_ON = !(typeof location !== 'undefined' && /[?&]rbblend=0(&|$)/.test(location.search));
 const AXZ = -84;   // foot.js townToWorld(STREET.x, STREET.z1)[1]
 // [v220] BANKSY 3:51-3:57 PM "Fix the steps, fix the side of castle, remove the archways" + "Also remove the clutter on ground around fountain" +
@@ -190,6 +231,11 @@ CLIMB.walkO = (s, o) => CLIMB.walk(s) + CLIMB.roll(Math.max(0, s)) * o;   // wal
   C.bedEnd = C.bed.length ? C.bed[C.bed.length - 1] : null; }
 // [stairs2] the town-side ramp + its two broad steps only span the hill-street mouth (z -92 .. -76, between the fronts of shops #32 rent_12 and
 // #44 rent_22): they used to run the plaza's full 24 m, ~1 m into both shops
+function climbLandingSlabs() {
+  const C = CLIMB, [x, z] = C.land.c, [x0, x1, z0, z1] = C.landRect;
+  return [{ x, z, hw: C.wall + .25, hl: (C.back + .02) / 2, yaw: C.a0 },
+    { x: (x0 + x1 - .3) / 2, z: (z0 + z1) / 2, hw: (x1 - x0 + .3) / 2, hl: (z1 - z0) / 2, yaw: 0 }];
+}
 const WEST_HW = 7.9;
 // parapets / cheek walls (colliders + the low walls you see): polylines just outside the walk edges
 const WALLS = RBB_ON ? [
@@ -335,9 +381,14 @@ export default {
       const path = [], ps = []; for (let s = -C.d / 2; s < C.L + 0.1; s += 0.25) { const q = Math.min(s, C.L); path.push(C.at(q)); ps.push(q); if (q === C.L) break; }
       const xs = path.map(q => q[0]), zs = path.map(q => q[1]), m = C.hw + 0.5;
       h.addDeck({ id: 'rb_climb', path, ps, hw: C.hw, yAt: C.walk, yAtO: C.walkO, bb: [Math.min(...xs) - m, Math.max(...xs) + m, Math.min(...zs) - m, Math.max(...zs) + m], x: C.at(C.L / 2)[0], z: C.at(C.L / 2)[1], y: C.walk(C.L / 2) });
-      const [lx, lz] = C.land.c, T = [Math.sin(C.a0), Math.cos(C.a0)];   // the landing (plaza height) up to half a tread before the first nosing, + the strip to the rim
-      h.addDeck({ id: 'rb_climb_land', x: lx - T[0] * C.d / 2, z: lz - T[1] * C.d / 2, hw: C.hw + 0.05, hl: C.back / 2, yaw: C.a0, y: Y });
-      const [rx0, rx1, rz0, rz1] = C.landRect; h.addDeck({ id: 'rb_climb_rim', x: (rx0 + rx1) / 2, z: (rz0 + rz1) / 2, hw: (rx1 - rx0) / 2, hl: (rz1 - rz0) / 2, yaw: 0, y: Y });
+      // Match both solid landing slabs edge-to-edge, including under the wall corners.
+      // Keep the first half-tread overlap, which prevents a step at the first nosing.
+      for (const [i, slab] of climbLandingSlabs().entries()) {
+        const { x, z, hw, hl, yaw } = slab, c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
+        const hx = c * hw + s * hl, hz = s * hw + c * hl;
+        h.addDeck({ id: i ? 'rb_climb_rim' : 'rb_climb_land', ...slab, hl: hl + (i ? 0 : C.d / 2), y: Y,
+          editFloor: [x - hx, x + hx, z - hz, z + hz] });
+      }
     } else { const last = ST[ST.length - 1]; last.y1 = H(last.x1, last.z1) + 0.03;
       for (const s of ST) h.addDeck({ id: s.id, x: (s.x0 + s.x1) / 2, z: (s.z0 + s.z1) / 2, hw: s.hw, hl: s.L / 2 + 0.06, yaw: s.yaw, y: s.y0, ...(s.flat ? {} : { y1: s.y1 }) }); }
     // Post's steps on that stretch: decks off, treads + cheeks sunk out of sight (his edging stays skipped there: the stair entries remain)
@@ -486,9 +537,14 @@ export default {
         W(k, new THREE.ConeGeometry(0.6, 0.6, 3), COURT_ON ? courtPalette.slate : 0xd8322f, M(bx, g + 3.5, bz - 0.7, 0, 0, Math.PI), false); W(k, new THREE.SphereGeometry(0.12, 8, 6), C.GOLD, M(bx, g + 6.45, bz), false); } }
     yield;
     // castle stair foot: two gate piers with iron braziers, planters, and up the stair a lantern + a red banner on each parapet every 6 m
+    const fireSpots = [];
     for (const [x, z] of GPIERS) { const g = gmin(x, z, 0.5) - 0.2, top = Y + 2.6;
       SB('gpier', box(0.9, top - g, 0.9), 0xb9b2a6, M(x, (top + g) / 2, z)); SB('gpier', box(1.1, 0.16, 1.1), 0xd2c9b6, M(x, top + 0.08, z), false);
-      W(k, cyl(0.42, 0.22, 0.4, 8), C.IRON, M(x, top + 0.36, z), false); W(k, new THREE.ConeGeometry(0.3, 0.7, 6), 0xffa53a, M(x, top + 0.85, z), false); W(k, new THREE.ConeGeometry(0.16, 0.45, 5), 0xffe08a, M(x, top + 0.8, z), false); }
+      W(k, cyl(0.42, 0.22, 0.4, 8), C.IRON, M(x, top + 0.36, z), false);
+      W(k, cyl(0.31, 0.29, 0.011, 8), 0x68381e, M(x, top + 0.568, z), false);
+      k.pn++; // Reserve the retired inner flame piece ID.
+      fireSpots.push([x, top + 0.51, z]); }
+    const braziers = stairBraziers(fireSpots); near.add(braziers.mesh);
     for (const [x, z] of CPLANT) if(!clearCastleDressing(x,z)) planter(x, H(x, z), z, 1.4);
     { const F2 = FORT_FOOT, wy = (z) => Math.max(F2.y0 + (F2.y1 - F2.y0) * (z - F2.z0) / (F2.z1 - F2.z0), H(F2.x, z) + 0.04);
       for (let z = F2.z0 + 6; z < F2.z1 - 1; z += 6) for (const s of [-1, 1]) { const x = F2.x + s * (F2.hw + 0.3), y = wy(z) + 1.0; if(clearCastleDressing(x,z)) continue;
@@ -683,7 +739,7 @@ export default {
       const r = Math.max(0, (t - 0.8) / 1.4); ring.visible = r > 0 && r < 1; ring.position.set(A.coin.x, A.coin.y + 0.02, A.coin.z); ring.scale.setScalar(1 + r * 7); ring.material.opacity = 0.7 * (1 - r);
       return t < 2.2; };
     return { near, far, wish: () => { wishT = 0; }, tick(t) { if (wishT >= 0) { if (wishT === 0) wishT = t; if (!wishAt(t - wishT)) { wishT = -1; coin.visible = ring.visible = false; } }
-      tickFountain(t);
+      tickFountain(t); braziers.tick(t);
       sway.position.set(cs * Math.sin(t * 0.9) * 0.03, Math.sin(t * 1.3) * 0.01, -sn * Math.sin(t * 0.9) * 0.03); } }; // sway: looks only (walk height = foot.js)
   },
   // [wish] E / tap at the rim: the toss itself is pvp.js ('pfp-wish': 100 gold on the server, then the splash + a plain line)
@@ -691,6 +747,35 @@ export default {
   activate(q, t, api, b) { if (q.id !== 'wish_fountain' || typeof window === 'undefined') return null;
     window.dispatchEvent(new CustomEvent('pfp-wish', { detail: { toast: (m, ms) => api?.toast?.(m, ms), splash: () => b?.wish?.() } })); return null; },
 };
+// Low-growing, folded leaves on the stair bed only. Per-vertex tones produce
+// lighter spine/darker edge contrast without a cutout card, texture or new pass.
+function climbLeaves(k,b,z,n,seed) {
+  const pos=[], color=[], palette=[0x334429,0x415331,0x4d6038,0x586843,0x727a49];
+  const base=Math.min(b.z1-.07,Math.max(b.z0+.07,z)), def=new THREE.Color();
+  const vert=(x,y,w,c) => {
+    pos.push(x,y,Math.min(b.z1-.032,Math.max(b.z0+.032,w)));
+    def.set(c);color.push(def.r,def.g,def.b);
+  };
+  for(let i=0;i<n;i++) {
+    const a=seed*1.91+i*2.39996, u=Math.cos(a),v=Math.sin(a), rnd=hash(seed,i+2.3),
+      l=.18+rnd*.14,h=.12+hash(seed+7,i)*.19,w=.044+hash(i,seed+8)*.036;
+    const x=b.x+(hash(seed,2*i)-.5)*.21,y=b.top+.065,zz=base+(hash(3*i,seed)-.5)*.13;
+    const tx=x+u*l,tz=zz+v*l,mx=x+u*l*.56,mz=zz+v*l*.56;
+    const root=[x,y,zz,palette[0]], tip=[tx,y+h*.69,tz,palette[3]],
+      spine=[mx,y+h,mz,palette[rnd>.72?4:3]],
+      left=[mx-v*w,y+h*.77,mz+u*w,palette[1]],right=[mx+v*w,y+h*.79,mz-u*w,palette[2]];
+    for(const [a,c,d] of [[root,left,spine],[root,spine,right],[spine,left,tip],[spine,tip,right]]) {
+      vert(...a);vert(...c);vert(...d);vert(...a);vert(...d);vert(...c);
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.computeVertexNormals();
+  // Kit consumes the geometry; its own vertex-color path gets the same
+  // per-leaf palette without adding another material to the section.
+  k.add(g,(v,i)=>def.setRGB(color[3*i],color[3*i+1],color[3*i+2]),{m:M(0,0,0),mat:0,outline:false});
+}
+
 // [stairs2] the curved Pirates' Climb (RBB_ON): treads, landing, walls + coping along the curve, the planted bed, lantern piers. Structural stone
 // goes through SB (recorded for the Blender bake: rb_plaza_layout.json), soil / plants / lanterns on the plain kit.
 function buildClimb({ SB, W, k, H, gmin, lampAt, low }) {
@@ -701,10 +786,12 @@ function buildClimb({ SB, W, k, H, gmin, lampAt, low }) {
   const wTop = (x, z) => { if (x >= PX0 - 0.6 && x <= PX1 + 0.6 && z >= PZ0 - 0.6) return Y + 0.9; const s = Math.max(0, sNear(x, z)); return C.walkO(s, offOf(x, z, s)) + 0.9; };
   const ground = (x, z, r) => gmin(x, z, r) - 0.4;
   // the landing (plaza height + the border band's 3.5 cm: flush with the paving and kerb you step off) + the strip to the rim
-  { const LY = Y + 0.035, [cx, cz] = C.land.c, hh = Math.max(0.6, LY - Math.min(ground(cx, cz, C.hw), ground(...C.side(-C.back, C.wall), 0.6), ground(...C.side(-C.back, -C.wall), 0.6)));
-    SB('landing', box(C.wall * 2 + 0.5, hh, C.back + 0.02), 0x9f9585, M(cx, LY - hh / 2, cz, C.a0), false);
-    const [rx0, rx1, rz0, rz1] = C.landRect, rh = Math.max(0.6, LY - ground((rx0 + rx1) / 2, (rz0 + rz1) / 2, 2.5));
-    SB('landing', box(rx1 - rx0 + 0.3, rh, rz1 - rz0), 0x9f9585, M((rx0 + rx1) / 2 - 0.15, LY - rh / 2, (rz0 + rz1) / 2), false); }
+  { const LY = Y + 0.035;
+    for (const [i, { x, z, hw, hl, yaw }] of climbLandingSlabs().entries()) {
+      const g = i ? ground(x + 0.15, z, 2.5) : Math.min(ground(x, z, C.hw), ground(...C.side(-C.back, C.wall), 0.6), ground(...C.side(-C.back, -C.wall), 0.6));
+      const h = Math.max(0.6, LY - g);
+      SB('landing', box(2 * hw, h, 2 * hl), 0x9f9585, M(x, LY - h / 2, z, yaw), false);
+    } }
   // the treads: one solid stone block per riser (down to the ground: the flight stands on masonry where the hill falls away) + a dressed cap whose
   // top IS the walk height at the tread centre (CLIMB.walk); blocks run under both walls (no gap at the wall foot) and back under the tread above
   for (let i = 0; i < C.n; i++) { const sc = (i + 0.5) * C.d, top = C.y0 - C.rise * (i + 1), yaw = C.yawAt(sc), [bx, bz] = C.at(sc - C.d / 4);
@@ -732,10 +819,26 @@ function buildClimb({ SB, W, k, H, gmin, lampAt, low }) {
   // the planted bed in the wedge between the plaza's S wall and the Climb's inner wall (a raised bank of soil + shrubs just under the stair's coping)
   for (const b of C.bed) { b.top = Math.min(Y - 0.25, wTop(b.x, b.z0 - 0.3) - 0.14); const g = ground(b.x, (b.z0 + b.z1) / 2, 0.8) + 0.1, hh = Math.max(0.3, b.top - g);
     SB('retain', box(0.52, hh, b.z1 - b.z0 + 0.04), 0xb0a99c, M(b.x, g + hh / 2, (b.z0 + b.z1) / 2), false);
-    W(k, box(0.5, 0.08, b.z1 - b.z0), 0x5a3a22, M(b.x, b.top + 0.03, (b.z0 + b.z1) / 2), false);
-    if (!low || b.i % 2 === 0) for (let q = 0; q < Math.max(1, Math.round((b.z1 - b.z0) / 1.1)); q++) { const z = b.z0 + (q + 0.5) * (b.z1 - b.z0) / Math.max(1, Math.round((b.z1 - b.z0) / 1.1)), r = 0.32 + hash(b.i, q) * 0.25;
-      k.add(jitter(new THREE.IcosahedronGeometry(r, 0), 0.25, b.i * 7 + q), [0x4e8a34, 0x5f9a3a, 0x6fae45, 0x4e8a34][(b.i + q) % 4], { m: M(b.x + (hash(q, b.i) - 0.5) * 0.3, b.top + r * 0.7, z, b.i + q), outline: false });
-      if ((b.i + q) % 5 === 0) bloomClump(k, b.x, b.top + r * 1.3 - 0.096, z + 0.2, Math.round((q) * 7 + (b.x) * 3), 0.94, low); } }
+    k.add(box(0.5,0.08,b.z1-b.z0),[0x463b31,0x4b4034,0x4f4236][b.i%3],{
+      m:M(b.x,b.top+.03,(b.z0+b.z1)/2),mat:0,outline:false}); // matte loam, not the generic timber palette
+    const len=b.z1-b.z0;
+    if(len>=.3&&b.i%(low?3:2)===0) k.detail('climb_bed_foliage',()=>{
+      const clumps=Math.max(1,Math.round(len/(low?1.4:1.13)));
+      for(let q=0;q<clumps;q++) {
+        const z=b.z0+(q+.5)*len/clumps, seed=31*b.i+q*7;
+        // Shade-grown bay/marsh leaves stay lower than the existing coping.
+        climbLeaves(k,b,z,low?4:7,seed);
+      }
+    });
+    // Retired ornamental pieces must not shift selectable stone or lamp IDs.
+    if(!low||b.i%2===0) for(let q=0;q<Math.max(1,Math.round(len/1.1));q++){
+      k.pn++;
+      if((b.i+q)%5===0){
+        const seed=Math.round(q*7+b.x*3), n=low?2:3+(hash(seed,7.3)>.5?1:0);
+        k.pn+=3*n+(low?1:n);
+      }
+    }
+  }
 }
 // [wish] off until the server says the fountain is open (inv_state flags); ?wish=1 = show the spot anyway (tests)
 function wishHidden() { if (typeof window === 'undefined') return true; if (/[?&]wish=1(&|$)/.test(location.search)) return false; return !(window.PFP_INV_FLAGS && window.PFP_INV_FLAGS.wish_fountain); }

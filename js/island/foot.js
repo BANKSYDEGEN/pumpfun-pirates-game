@@ -403,6 +403,13 @@ export function pieceBlockers(box, off) { const hit = (x, z) => x >= box.min.x -
     if (d.id === 'rb_plaza' && !(box.min.x <= d.x - d.hw + .05 && box.max.x >= d.x + d.hw - .05
         && box.min.z <= d.z - d.hl + .05 && box.max.z >= d.z + d.hl - .05
         && box.min.y <= d.y - .4 && box.max.y >= d.y - .05)) continue;
+    if (d.editFloor) {
+      const [x0, x1, z0, z1] = d.editFloor;
+      // Small trim or balustrade pieces can overlap a stair landing's center.
+      // Only a full-depth edit to its actual floor slab can remove its support.
+      if (box.min.x > x0 + .05 || box.max.x < x1 - .05 || box.min.z > z0 + .05
+          || box.max.z < z1 - .05 || box.min.y > d.y - .4 || box.max.y < d.y - .05) continue;
+    }
     d.off = off; n++;
   }
   for (const o of [...CIRC, ...BOXES]) if (hit(o.x, o.z)) { o.off = off; n++; } return n; }

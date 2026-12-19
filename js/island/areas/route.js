@@ -10,7 +10,7 @@
 //            L5 Ruin Steps (pillars + fallen arch) before the trailhead
 // Three modules (street / low / high) so each part is built + culled on its own. Nothing pays gold (flags.js).
 import * as THREE from 'three';
-import { Kit, M, box, cyl, hash, jitter, W, C, store } from './common.js';
+import { Kit, M, box, cyl, hash, jitter, W, C, store, planterSprig } from './common.js';
 import { AREA_GOLD_ON, PENDING } from './flags.js';
 import { JUNGLE_TRAILHEAD as TH } from '../digSpots.js';
 import { COAST_ON, SHOW_NOTICE_BOARD } from '../coast.js'; // [hide-notice] &noticeboard=1 restores the Main Street NOTICE BOARD
@@ -180,7 +180,7 @@ function buildStreet({ MATS, OUT, H }) {
   if (s.board) { const b = s.board, y = gy(b.x, b.z); for (const e of [-0.9, 0.9]) W(k, box(0.14, 2.2, 0.14), C.WOOD_D, M(b.x + s.ux * e, y + 1.1, b.z + s.uz * e, s.yaw)); W(k, box(0.12, 1.1, 2.1), C.WOOD, M(b.x, y + 1.6, b.z, s.yaw)); // [hide-notice]
     for (let i = 0; i < 4; i++) W(k, box(0.03, 0.4, 0.34), [0xf4e9c8, C.WHITE, 0xf4e9c8, C.RED][i], M(b.x - s.uz * 0.07 * ((b.s || 1) > 0 ? 1 : -1), y + 1.4 + (i % 2) * 0.45, b.z + s.ux * 0.07 + (i - 1.5) * 0.45, s.yaw), false); }
   for (const sd of [-1, 1]) { const f = s.L - 3, x = s.x0 + s.ux * f + s.uz * (s.half - 0.9) * sd, z = s.z0 + s.uz * f - s.ux * (s.half - 0.9) * sd, y = gy(x, z); // planters at the gate
-    W(k, box(1.2, 0.6, 1.2), C.STONE_D, M(x, y + 0.3, z, s.yaw)); for (let i = 0; i < 3; i++) W(k, new THREE.IcosahedronGeometry(0.35, 0), [C.RED, 0xffc93c, 0x5f9a3a][i], M(x + (i - 1) * 0.3, y + 0.75, z, i), false); }
+    W(k, box(1.2, 0.6, 1.2), C.STONE_D, M(x, y + 0.3, z, s.yaw)); for (let i = 0; i < 3; i++) planterSprig(k, x + (i - 1) * 0.26, y + 0.6, z + (i === 1 ? 0.13 : -0.1), i + sd * 7, 1.15); }
   near.add(k.build(MATS, OUT)); return { near, far: null };
 }
 

@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Kit, M, box, cyl, hash, jitter, C } from './areas/common.js';
+import { planterSprig } from './areas/common.js';
 import { _route as RT, ROUTE } from './areas/route.js';
 import { RB_ON } from './areas/index.js'; import { RB2 } from './areas/hillRound.js';   // [roundabout-bridge] no flags under the fountain plaza deck
 import { Htri, trailDist } from './foot.js';   // the drawn terrain triangles (this module is loaded lazily, after foot.js)
@@ -74,7 +75,7 @@ export function buildGateJunction({ MATS, OUT, low, H: Hb }, LIB) {
       add(cyl(0.34, 0.3, 0.9, 10), [0xa86a3a, 0x9a5f33, 0xb07440][i], M(0, 0.45, 0), 'timber', true); for (const hy of [0.16, 0.74]) add(cyl(0.355, 0.33, 0.06, 10), 0x2b2f36, M(0, hy, 0), 'iron'); }); });
     { const x = -436.9, z = -77.7, y = H(x, z); add(box(0.8, 0.8, 0.8), 0xc98a4c, M(x, y + 0.4, z, 0.2), 'planks_weathered', true); for (const e of [-1, 1]) add(box(0.84, 0.1, 0.1), 0x6b4527, M(x, y + 0.4 + e * 0.33, z, 0.2), 'timber'); }
     for (const x of [-437.1, -430.9]) { const z = -73.4, y = H(x, z); add(box(1.1, 0.6, 1.1), 0xa9a294, M(x, y + 0.3, z), 'stone_ashlar', true); add(box(1.24, 0.1, 1.24), 0xcfc8bb, M(x, y + 0.64, z), 'stone_trim');
-      add(box(0.9, 0.1, 0.9), 0x5a3a22, M(x, y + 0.66, z), 'timber'); for (let i = 0; i < 5; i++) { const a = i * 1.26; k.add(new THREE.IcosahedronGeometry(0.22 + hash(i, x) * 0.1, 0), [C.RED, 0xffc93c, 0x5f9a3a, 0x4e8a34, 0xf4efe6][i], { m: M(x + Math.cos(a) * 0.28, y + 0.85, z + Math.sin(a) * 0.28, a), outline: false, mat: 0 }); } } }
+      add(box(0.9, 0.1, 0.9), 0x5a3a22, M(x, y + 0.66, z), 'timber'); for (let i = 0; i < 5; i++) { const a = i * 1.26; planterSprig(k, x + Math.cos(a) * 0.23, y + 0.71, z + Math.sin(a) * 0.23, i + Math.floor(-x)); } } }
   // Leave the documented non-colliding moss props out of the gate terrain.
   const pathD = (x, z) => { let d = 1e9; for (let i = 1; i < RT.pts.length && RT.acc[i - 1] < 90; i++) { const [ax, az] = RT.pts[i - 1], [bx, bz] = RT.pts[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); }
     if (x > -437.5 && x < -430.5 && z > -75 && z < -40) d = 0; if (x < -437.5) d = 0; return Math.min(d, trailDist(x, z) + 1.0); };   // + the fort stair corridor, + inside the town

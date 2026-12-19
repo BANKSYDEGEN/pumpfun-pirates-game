@@ -10,6 +10,27 @@ export const hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 4375
 export const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function jitter(g, k, seed) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), n = 1 + k * (Math.sin(x * 3.1 + seed) * Math.cos(z * 2.7 + seed * 1.3) + Math.sin(y * 4.3 + seed * 0.7)) * 0.5; P.setXYZ(i, x * n, y * n, z * n); } g.computeVertexNormals(); return g; }
 export const W = (k, g, c, m, o = true) => k.add(g, c, { m, outline: o });
+// Short, folded groundcover for planters. Four irregular blades, no texture or extra pass.
+export function planterSprig(k, x, y, z, seed, scale = 1) {
+  const pos = [], colors = [], tones = [0x34452e, 0x46563a, 0x526745, 0x657552];
+  for (let i = 0; i < 4; i++) {
+    const a = seed * 0.97 + i * 2.4, u = Math.cos(a), v = Math.sin(a);
+    const l = (0.115 + hash(seed, i) * 0.075) * scale, h = (0.12 + hash(i, seed) * 0.19) * scale;
+    const w = (0.042 + 0.013 * hash(i + 7, seed)) * scale;
+    const root = [0, 0, 0], tip = [u * l, h, v * l],
+      left = [u * l * .57 - v * w, h * .44, v * l * .57 + u * w],
+      right = [u * l * .61 + v * w, h * .5, v * l * .61 - u * w];
+    for (const [vertices, shade] of [[[root,left,tip],1],[[root,tip,right],2]]) {
+      for (const f of [vertices,[vertices[0],vertices[2],vertices[1]]]) {
+        for (const pt of f) { pos.push(...pt); colors.push(tones[(shade + ((i+seed) % 3 === 0 ? 1 : 0))]); }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  k.add(g, (p, i) => colors[i], { m: M(x, y, z), outline: false, mat: 0 });
+}
 export const C = { STONE: 0xb9b2a6, STONE_D: 0x8a837a, MOSS: 0x5f9a3a, VINE: 0x2f8a3a, WOOD: 0xa86a3a, WOOD_D: 0x6b4527, WOOD_L: 0xd9a36b, IRON: 0x2b2f36, GOLD: 0xffc93c, RED: 0xd8322f, SKIN: 0xf1c27d, SKIN_D: 0xc68642, WHITE: 0xf4efe6, BLUE: 0x2a6df4, TEAL: 0x1f9aa3, REED: 0x7fae3a, REED_D: 0x5b7d2a, CLOTH: 0xe9d7b0 };
 
 // a chunky NPC (plaza-pirate proportions, ~1.9 m), facing +z at the origin of the kit frame
