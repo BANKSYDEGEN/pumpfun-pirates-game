@@ -8,7 +8,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { floatify } from './geoFloat.js'; // [asset-diet] t2514u
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toon, glowMat, outlineFor, woodTexture, clothTexture, metalTexture, goldTexture } from './toon.js';
-import { kitOn, geo as kitGeo, dressMaterial, aoTwin } from './shipKit.js'; // [Timothy] Blender ship art kit (visual only)
+import { KIT, kitOn, geo as kitGeo, dressMaterial, dressWoodFinish, aoTwin } from './shipKit.js'; // [Timothy] Blender ship art kit (visual only)
+import { gfxFlags } from './phoneMode.js';
 const MEAN_RGB = new WeakMap(); // [perf2] texture image -> its mean RGBA (flatten)
 
 // shared wind clock for the sail vertex ripple (main loop sets value)
@@ -82,7 +83,8 @@ SCHEMES.runner = { seed: 71, wood: 0x8a6038, band: 0xffcd77, stripe: 0x161616, b
 const _kits = new Map();
 function kit(name, mainSailMap, art = false) {
   art = art && kitOn(); // [Timothy] art: the Blender kit look (player ships); false = the original procedural look
-  const k = name + (mainSailMap ? '+main' : '') + (art ? '+art' : '');
+  const finish = art && gfxFlags.ultra && !KIT.lo;
+  const k = name + (mainSailMap ? '+main' : '') + (art ? '+art' : '') + (finish ? '+finish' : '');
   if (_kits.has(k)) return _kits.get(k);
   const S = SCHEMES[name];
   const body = S.body ?? (art && S.artBody != null ? S.artBody : art ? new THREE.Color(S.wood).lerp(new THREE.Color(0x17110d), 0.6).getHex() : S.wood); // [Timothy v2] every skin on the new hull: dark body, its own bright bands / trim on top // [Timothy v2] the Blender-kit player hull: dark tarred body (classic) under a bright painted gun-port band
@@ -126,6 +128,8 @@ function kit(name, mainSailMap, art = false) {
     dressMaterial(K.hull, 'hull', { strength: 1.1 }); dressMaterial(K.deck, 'deck', { strength: 0.9 }); dressMaterial(K.cabin, 'deck', { strength: 0.8 });
     for (const m of [K.sail, K.sailBack, K.main, K.mainBack]) if (m) dressMaterial(m, 'sail', { strength: 0.8 });
     dressMaterial(K.upper, 'hull', { strength: 0.9 });
+    dressWoodFinish(K.hull, 'hull', finish);
+    for (const m of [K.deck, K.cabin, K.upper]) dressWoodFinish(m, 'timber', finish);
     K.ironK = aoTwin(K.iron, 'iron'); K.woodK = aoTwin(K.cabin, 'wood'); K.goldK = aoTwin(K.gold, 'gold'); K.darkK = aoTwin(K.dark, 'dark');
     K.ropeK = aoTwin(toon(0x8a6a44), 'rope');
     K.ratline = ratlineMat();

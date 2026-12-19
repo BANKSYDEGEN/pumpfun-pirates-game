@@ -149,6 +149,31 @@ export function createOcean(quality) {
       float fbm2(vec2 p){ return noise(p) * 0.62 + noise(p * 2.13 + 7.1) * 0.38; }
       // one small directional ripple: slope (gradient) of a*sin(k*d.p - s*t)
       vec2 rip(vec2 p, vec2 d, float k, float a, float s){ return a * k * cos(k * dot(d, p) - s * uTime) * d; }
+      #ifdef ULTRA_Q
+      // Compact directional microfacet lobe. Gating and limiting its energy
+      // takes the place of the four independent stylized white highlight bands.
+      float ultraSunGlint(vec3 n, vec3 V, vec3 L, vec2 wind, float storm, float range, float gust) {
+        float nv = max(dot(n,V), 0.0), nl = max(dot(n,L), 0.0);
+        if (nl <= 0.0 || nv <= 0.0 || L.y <= -0.08) return 0.0;
+        vec3 H = normalize(L+V);
+        vec3 W = vec3(wind.x,0.0,wind.y);
+        vec3 T = normalize(W - n * dot(W,n));
+        vec3 B = cross(n,T);
+        float rough = mix(0.071,0.27,clamp(storm*0.78+range*0.36+gust*0.22,0.0,1.0));
+        float crossWind = rough * 0.62;
+        vec2 slopes = vec2(dot(H,T)/rough,dot(H,B)/crossWind);
+        float nh = max(dot(n,H),0.0);
+        float hDen = max(dot(slopes,slopes)+nh*nh,0.035);
+        float D = 1.0/(3.14159*rough*crossWind*hDen*hDen);
+        // Schlick Fresnel for water; the visibility term damps grazing spikes.
+        float f = 1.0-clamp(dot(V,H),0.0,1.0), f2 = f*f;
+        float fresnelH = 0.0204+0.9796*f2*f2*f;
+        float k = rough*0.62+0.038;
+        float vis = nl / max(4.0*(nv*(1.0-k)+k)*(nl*(1.0-k)+k),0.06);
+        float e = D*fresnelH*vis;
+        return e/(1.0+e*1.10) * smoothstep(-0.065,0.03,L.y) * (1.0-storm*0.74);
+      }
+      #endif
       void main() {
         vec2 p = vWorld.xz; float dist = vFogDepth; float st = uStorm;
         vec3 V = normalize(cameraPosition - vWorld);
@@ -180,10 +205,16 @@ export function createOcean(quality) {
           gF += rip(p, wL, kFar * 0.85, 0.012, sqrt(9.8 * kFar * 0.85));
         #endif
         #ifdef ULTRA_Q
-        // Cross-wind capillary waves fade out before they alias at distance.
-        vec2 drift = p + gN * 0.21;
-        gN += (rip(drift,wR,23.2,0.0022,15.08) + rip(drift,wL,31.5,0.0013,17.57))
-              * (1.0-smoothstep(9.0,52.0,dist));
+        // Filter fine normals by the world-space area of a pixel, not just
+        // camera range; glancing shots otherwise produce etched silver bands.
+        float waterFootprint = max(length(dFdx(p)),length(dFdy(p)));
+        float subpixel = smoothstep(.065,.48,waterFootprint);
+        gN *= mix(.90,.56,subpixel);
+        if (waterFootprint < .11 && dist < 46.0) {
+          vec2 drift = p + gN * .21;
+          gN += (rip(drift,wR,23.2,0.0016,15.08) + rip(drift,wL,31.5,0.0010,17.57))
+                * (1.0-smoothstep(.030,.11,waterFootprint))*(1.0-smoothstep(9.0,46.0,dist));
+        }
         #endif
         vec2 g = gN * rfNear + gF * rfFar;
         float rf = max(rfNear, rfFar * 0.7);
@@ -227,13 +258,24 @@ export function createOcean(quality) {
         // Sunlight transmitted through wave faces and darker wind lanes in open water.
         float sunlit = smoothstep(-0.04,0.48,uSun.y)*(1.0-st)*(1.0-fres);
         float band = noise(p*0.027 + wind*uTime*0.045);
+        vec3 sunH = normalize(vec3(uSun.x, 0.0, uSun.z));
+        #ifdef ULTRA_Q
+        // Deep water is tinted by suspended water and sky, not turquoise
+        // painted stripes. Light through the thin crest remains subtle.
+        vec3 waterBody = mix(vec3(.018,.067,.094),vec3(.032,.116,.136),band);
+        vec3 stormBody = mix(vec3(.009,.027,.035),vec3(.022,.051,.063),band);
+        col = mix(col,mix(waterBody,stormBody,st),sunlit*.79+st*(1.0-fres)*.48);
+        float align = max(dot(-V,sunH),0.0);
+        float crest = smoothstep(.48,.91,hh + .13*dot(n.xz,wind));
+        col += vec3(.016,.068,.055) * crest * sunlit * align*align * (.35+.65*nearC);
+        #else
         vec3 waterBody = mix(vec3(0.006,0.070,0.16),vec3(0.006,0.29,0.36),band);
         col = mix(col, waterBody, sunlit*(0.64-0.36*halo));
         float through = smoothstep(0.48,0.94,hh+0.19*dot(n.xz,wind));
         col += vec3(0.025,0.27,0.22)*through*sunlit*(0.34+nearC*0.66);
-        vec3 sunH = normalize(vec3(uSun.x, 0.0, uSun.z));
         float sss = pow(max(dot(-V, sunH), 0.0), 2.0) * smoothstep(0.4, 1.8, vH) * (0.4 + 0.6 * nearC);
         col += clear * sss * 0.7 * (1.0 - 0.5 * st);
+        #endif
         // Bathymetry, not camera distance, controls reef colour and shore break.
         float depth = 50.0;
         if(uHarbor){
@@ -242,13 +284,26 @@ export function createOcean(quality) {
             depth = max(0.0,vH+30.0-texture2D(uCoast,uv).r*70.0);
         }
         float shelf = (1.0-smoothstep(0.3,11.0,depth))*(1.0-st*0.73);
-        vec3 tropical = mix(vec3(0.023,0.41,0.43),vec3(0.32,0.72,0.57),exp(-depth*0.61));
         #ifdef ULTRA_Q
-        // Light loses red faster than blue/green as it travels through seawater.
-        vec3 transmission = exp(-vec3(0.53, 0.20, 0.13) * depth * (1.1 + 0.48 * (1.0 - facing)));
-        vec3 sand = mix(vec3(0.53,0.45,0.31), vec3(0.73,0.64,0.48), noise(p * 0.42));
-        tropical = mix(vec3(0.016,0.17,0.205), sand, transmission);
-        #endif
+        if (shelf > .001) {
+          // Fold the moving ripples into the seabed look. Two looks at the
+          // existing noise, only on the shelf: no lattice, atlas or new pass.
+          float waterPath = depth * (1.2 + .52*(1.0-facing));
+          vec3 transmission = exp(-vec3(.49,.25,.19)*waterPath);
+          float bottomGrain = noise(p*.42+gN*.32);
+          vec3 sand = mix(vec3(.35,.29,.19),vec3(.60,.53,.38),bottomGrain);
+          if (uSun.y > .13 && depth < 7.0 && dist < 70.0) {
+            vec2 refractedSand = p*1.7+gN*(1.6+depth*.33)+wind*uTime*.31;
+            float field = noise(refractedSand*vec2(.82,1.16));
+            float caustic = (1.0-smoothstep(.026,.105,abs(field-.48)))*bottomGrain;
+            float falloff = (1.0-smoothstep(1.6,7.0,depth))*(1.0-smoothstep(23.0,70.0,dist));
+            sand *= 1.0 + caustic * falloff * sunlit * .39;
+          }
+          vec3 shallows = mix(vec3(.025,.121,.141),sand,transmission);
+          col = mix(col,shallows,shelf*(1.0-fres)*.91);
+        }
+        #else
+        vec3 tropical = mix(vec3(0.023,0.41,0.43),vec3(0.32,0.72,0.57),exp(-depth*0.61));
         #ifndef LOW_Q
         if(shelf>0.01 && dist<100.0 && uSun.y>0.1){
           vec2 q=p*1.9+gN*1.6+wind*uTime*0.31;
@@ -258,6 +313,7 @@ export function createOcean(quality) {
         }
         #endif
         col=mix(col,tropical,shelf*(1.0-fres)*0.88);
+        #endif
         #ifdef ULTRA_Q
         // Composite the positions of swimming fish into the water transmission,
         // not world overlays. No extra render target, scene pass, or mobile work.
@@ -287,7 +343,11 @@ export function createOcean(quality) {
         }
         #endif
         float d = dot(n, uSun);
+        #ifdef ULTRA_Q
+        float lit = mix(.72,.99,smoothstep(.02,.88,d)) * (1.0-.31*st);
+        #else
         float lit = mix(0.62 + 0.42 * clamp(d, 0.0, 1.0), 0.62 + 0.24 * smoothstep(0.05, 0.12, d) + 0.2 * smoothstep(0.5, 0.56, d), 0.35) * (1.0 - 0.3 * st);
+        #endif
         col *= lit;
         // [v343] sky reflection follows live zenith/horizon (sunrise gold / night indigo / storm)
         // [far-water] near reflection strength unchanged; far gets a bit more Fresnel so it stays wet-looking
@@ -306,6 +366,9 @@ export function createOcean(quality) {
         skyMix = clamp(fres * 0.87 + 0.03, 0.0, 0.95);
         #endif
         col=mix(col,reflection,skyMix);
+        #ifdef ULTRA_Q
+        col += uSunColor*ultraSunGlint(n,V,uSun,wind,st,max(farAmt,subpixel*.57),band);
+        #else
         // [v343] sun/moon specular path — molten gold at sunrise/sunset, silver at night
         float ndh = max(dot(n, normalize(uSun + V)), 0.0);
         float sunward = smoothstep(-0.3, 0.8, dot(-V, sunH));
@@ -316,14 +379,6 @@ export function createOcean(quality) {
         float hzLook = (1.0-smoothstep(0.02,0.42,abs(V.y))) * farAmt;
         float hzGlint = pow(max(dot(-V, sunH), 0.0), 6.0) * hzLook * (0.35 + 0.65 * fres);
         col += uSunColor * (sparkle * mix(0.75, 1.15, hiSun) + pow(ndh, 60.0) * 0.14 * hiSun + path * 0.22 * hiSun + hzGlint * 0.4 * hiSun) * sunward * (1.0 - 0.75 * st);
-        #ifdef ULTRA_Q
-        // Smooth, bounded microfacet glints instead of needle-sharp white specks.
-        float roughness = mix(0.15, 0.35, clamp(st + 0.32 * farAmt, 0.0, 1.0));
-        float alpha2 = roughness * roughness; alpha2 *= alpha2;
-        float denom = 1.0 + (alpha2 - 1.0) * ndh * ndh;
-        float glint = alpha2 / max(0.000006, 3.14159 * denom * denom);
-        col += uSunColor * min(glint * 0.19, 1.4) * sunward * (1.0 - 0.78 * st)
-          * smoothstep(-0.07, 0.10, d);
         #endif
 
         // --- crest foam: builds just before a big crest, then dissolves slowly behind it
@@ -349,6 +404,21 @@ export function createOcean(quality) {
           spl = max(spl, (1.0-smoothstep(R*0.3,R,rr)) * a * a + (1.0-smoothstep(0.0,0.3*s.w,abs(rr-R))) * a * 0.8);
         }
         foam = max(foam, smoothstep(1.0 - spl, 1.25 - spl, ft) * min(spl * 3.0, 1.0));
+        #ifdef ULTRA_Q
+        // The small broken front races up the wet sand; its patchier
+        // remnants linger behind it instead of drawing a parallel white band.
+        float wash = 0.0, bubbles = ft;
+        if (depth < 3.2 || foam > .001) bubbles = noise(p*3.2-wind*uTime*.45);
+        if (depth < 3.2) {
+          float shoreDepth = depth + (fn-.50)*.66 + (bubbles-.50)*.16;
+          float brokenLip = (1.0-smoothstep(.09,.35,abs(shoreDepth-.49))) * smoothstep(.20,.69,ft);
+          float retreat = (1.0-smoothstep(.40,2.35,shoreDepth)) * smoothstep(.38,.69,ft*.62+bubbles*.38);
+          wash = clamp(brokenLip*.59+retreat*.24,0.0,.69);
+        }
+        foam *= smoothstep(.05,.99,bubbles)*.32+.55;
+        foam = max(foam,max(wash,hullFoam*(.57+.43*ft)));
+        vec3 foamCol = mix(vec3(.42,.49,.51),vec3(.78,.83,.82),clamp(d*.72+.48,0.0,1.0))*(1.0-.43*st);
+        #else
         float swash = 1.0-smoothstep(0.16,1.38,depth+0.47*(ft-0.5));
         float wash = smoothstep(0.29,0.74,ft+swash*0.37)*swash;
         #ifndef LOW_Q
@@ -359,6 +429,7 @@ export function createOcean(quality) {
         #endif
         foam = max(foam,max(wash,hullFoam*(0.58+0.42*ft)));
         vec3 foamCol = mix(vec3(0.58, 0.68, 0.72), vec3(0.92, 0.98, 1.0), clamp(d * 0.8 + 0.55, 0.0, 1.0)) * (1.0 - 0.35 * st);
+        #endif
         col = mix(col, foamCol, clamp(foam, 0.0, 1.0));
         col += uFlash * vec3(0.35, 0.45, 0.55) * (0.35 + fres + foam * 0.6);
         // [far-water] near fog identical to pre-change (uFogColor); far leans mid/deep turquoise, never black and never pale washout

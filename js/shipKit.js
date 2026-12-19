@@ -111,6 +111,42 @@ export function dressMaterial(m, kind, { strength = 0.55 } = {}) {
   const n = normalFor(kind, m.map); if (n) { m.normalMap = n; m.normalScale = new THREE.Vector2().setScalar(strength*(KIT.lo ? 1 : kind === "sail" ? 1.10 : 1.24)); }
   m.needsUpdate = true; return m;
 }
+// Pigmented wood stays on the original toon material and its original maps.
+// The desktop finish uses its already-normal-mapped grain for a broad oil sheen,
+// with salt-darkened planking near the hull's waterline, not a shiny metal coat.
+export function dressWoodFinish(m, kind, enabled) {
+  if (!enabled || !m?.isMeshToonMaterial || (kind !== 'hull' && kind !== 'timber')) return m;
+  const hull = kind === 'hull', base = m.onBeforeCompile, oldKey = m.customProgramCacheKey();
+  m.onBeforeCompile = (s, renderer) => {
+    base.call(m, s, renderer);
+    if (hull) {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vShipWoodY;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShipWoodY = position.y;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShipWoodY;');
+    }
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+      #if NUM_DIR_LIGHTS > 0
+        float shipWet = ${hull ? '1.0 - smoothstep(0.07, 0.78, vShipWoodY)' : '0.0'};
+        vec3 shipPaint = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+        outgoingLight -= shipPaint * vec3(0.24, 0.17, 0.13) * shipWet;
+        vec3 shipView = normalize(vViewPosition);
+        vec3 shipHalf = directionalLights[0].direction + shipView;
+        shipHalf *= inversesqrt(max(dot(shipHalf, shipHalf), 0.00001));
+        float shipDot = max(dot(normal, shipHalf), 0.0);
+        float shipH2 = shipDot * shipDot, shipH4 = shipH2 * shipH2, shipH8 = shipH4 * shipH4;
+        float viewEdge = 1.0 - clamp(dot(normal, shipView), 0.0, 1.0);
+        float facing = max(dot(normal, directionalLights[0].direction), 0.0);
+        // Reuse the already shadowed key light contribution; glow effects on
+        // Ghost/Golden/etc. are never treated as specular lighting.
+        float keyLit = clamp(dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722)) * 6.0, 0.0, 1.0);
+        float oil = shipH8 * (0.10 + viewEdge * 0.19) + shipH8*shipH8*shipH8 * shipWet * 0.25;
+        outgoingLight += mix(diffuseColor.rgb, vec3(0.7), 0.24) * oil * facing * keyLit;
+      #endif
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => oldKey + '_ship_' + kind;
+  return m;
+}
 // a vertex-coloured twin of a toon material for kit meshes (their AO lives in COLOR_0); same map + tint, so skins,
 // materialFx and the ghost / golden / diamond looks treat it exactly like the material it copies
 const _vc = new WeakMap();
