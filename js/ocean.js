@@ -134,7 +134,16 @@ export function seaGeometry(size, seg, extra, reach = SEA_REACH) {
   const P = geo.attributes.position; for (let i = 0; i < P.count; i++) P.setXYZ(i, warp(P.getX(i)), 0, warp(P.getZ(i)));
   P.needsUpdate = true; geo.computeBoundingSphere(); geo.userData = { step, inner: hi, reach }; return geo;
 }
-export function createOcean(quality) {
+// Same subdued sky opening for the atmosphere and its reflected silver.
+const TEMPEST_LIGHT = /* glsl */`
+      vec3 tempestAir(vec3 fog) {
+        return mix(vec3(dot(fog,vec3(.2126,.7152,.0722)))*vec3(.89,.99,1.09),vec3(.088,.104,.119),.55);
+      }
+      vec3 tempestHorizon(vec3 nativeHorizon,vec3 fog,float strength) {
+        return mix(nativeHorizon,tempestAir(fog)*1.42,strength*.92);
+      }
+`;
+export function createOcean(quality, stormLook = false) {
   const low = quality === 'low', ultra = quality === 'ultra'; // [ultra] bigger, denser sea + sharper sun glints
   const harborClarity = !low && (typeof location === 'undefined' || !/[?&]harborclarity=0(?:&|$)/.test(location.search));
   const size = low ? 700 : ultra ? 1200 : 900;
@@ -174,6 +183,7 @@ export function createOcean(quality) {
     uTime: { value: 0 },
     uWaves: surfaceWaves,
     uSun: { value: new THREE.Vector3(-0.45, 0.42, 0.78).normalize() },
+    ...(!low && stormLook ? { uTempestLight: { value: new THREE.Vector4(-.52,.35,.79,1.) } } : {}),
     uSunColor: { value: new THREE.Color(1.0, 0.92, 0.78) }, // [v343] live sun/moon tint for specular path
     uSkyZenith: { value: new THREE.Color(0.18, 0.42, 0.78) },
     uSkyHorizon: { value: new THREE.Color(0.72, 0.86, 0.94) },
@@ -195,6 +205,7 @@ export function createOcean(quality) {
     defines: low ? { LOW_Q: 1 } : {
       ...(ultra ? { ULTRA_Q: 1 } : {}),
       ...(harborClarity ? { HARBOR_CLARITY: 1 } : {}),
+      ...(!low && stormLook ? { TEMPEST_FILM: 1 } : {}),
     },
     vertexShader: /* glsl */`
       uniform float uTime; uniform vec4 uWaves[4]; uniform vec4 uSkirt;
@@ -285,6 +296,7 @@ export function createOcean(quality) {
       #ifndef LOW_Q
       ${WATER_FOOTPRINT_FILTER}
       #endif
+      ${!low && stormLook ? 'uniform vec4 uTempestLight;\n' + TEMPEST_LIGHT : ''}
       void main() {
         vec2 p = vWorld.xz; float dist = vFogDepth; float st = uStorm;
         vec3 V = normalize(cameraPosition - vWorld);
@@ -632,6 +644,13 @@ export function createOcean(quality) {
         float lit = mix(0.62 + 0.42 * clamp(d, 0.0, 1.0), 0.62 + 0.24 * smoothstep(0.05, 0.12, d) + 0.2 * smoothstep(0.5, 0.56, d), 0.35) * (1.0 - 0.3 * st);
         #endif
         col *= lit;
+        #ifndef LOW_Q
+        float opticalFootprint = smoothstep(.065,.48,waterFootprint);
+        #endif
+        #ifdef TEMPEST_FILM
+        float stormLens = smoothstep(.43,.79,st) * openSea;
+        if (stormLens < .998) {
+        #endif
         // [v343] sky reflection follows live zenith/horizon (sunrise gold / night indigo / storm)
         // [far-water] near reflection strength unchanged; far gets a bit more Fresnel so it stays wet-looking
         vec3 skyLo = mix(uSkyHorizon, vec3(0.055, 0.085, 0.11), st);
@@ -678,7 +697,6 @@ ${low ? `` : `        // Wave faces catch current sky at a glance, but shorter o
         #ifndef LOW_Q
         // Pixel-resolved sun return on both desktop tiers; toward the
         // horizon broaden the lobe rather than adding a second painted band.
-        float opticalFootprint = smoothstep(.065,.48,waterFootprint);
         // Reflected sun sees a filtered facet instead of repeating every tiny normal
         // wave as a sparkling dot. Roughness carries the unresolvable capillary energy.
         vec3 sunFacet = normalize(mix(n,normalize(baseN),mix(.32,.49,opticalFootprint)));
@@ -705,6 +723,30 @@ ${low ? `` : `        // Wave faces catch current sky at a glance, but shorter o
         float hzGlint = pow(max(dot(-V, sunH), 0.0), 6.0) * hzLook * (0.35 + 0.65 * fres);
         col += uSunColor * (sparkle * mix(0.75, 1.15, hiSun) + pow(ndh, 60.0) * 0.14 * hiSun + path * 0.22 * hiSun + hzGlint * 0.4 * hiSun) * sunward * (1.0 - 0.75 * st);
         #endif
+        #ifdef TEMPEST_FILM
+        }
+        if (stormLens > .002) {
+          // Filter the tiny normals before reflecting an upper-cloud break,
+          // so it resolves as broken silver on rolling faces, not glitter.
+          vec3 opening = uTempestLight.xyz;
+          vec3 filmFacet = normalize(mix(n,baseN,.52+.18*opticalFootprint));
+          vec3 mirror = reflect(-V,filmFacet);
+          float qCloud = max(dot(mirror,opening),0.0);
+          float litFace = smoothstep(.63,.97,qCloud);
+          float exposed = smoothstep(.19,.78,.53+.86*dot(baseN.xz,opening.xz)+.21*(band-.5));
+          float cloudVeil = mix(.81,1.0,smoothstep(.23,.75,band));
+          float shine = litFace * exposed * cloudVeil * (.17+.83*smoothstep(.02,.64,fres));
+          // Secondary reflected sky rather than a second white sun band.
+          // Both contributions rise with real slope and leave troughs dark.
+          vec3 slate = mix(vec3(.011,.018,.024),vec3(.032,.046,.056),
+                           smoothstep(-1.05,1.56,visualH)*(.39+.61*exposed));
+          vec3 silver = vec3(.48,.55,.60) * shine * .63;
+          silver += vec3(.045,.057,.069) * (litFace*.24+fres*.37);
+          float daylight = uTempestLight.w;
+          vec3 wetStorm = (slate+silver)*daylight;
+          col = mix(col,wetStorm,stormLens);
+        }
+        #endif
 
         // --- crest foam: builds just before a big crest, then dissolves slowly behind it
         float tc0 = fract((1.5708 - ph0) / 6.2832), tc1 = fract((1.5708 - ph1) / 6.2832); // 0 at the crest, grows after it passes
@@ -730,6 +772,25 @@ ${low ? `` : `        // Wave faces catch current sky at a glance, but shorter o
         float brokenFront = ridingEdge * smoothstep(.80,1.60,visualH)
           * smoothstep(.36,.69,ft*.74+fn*.26) * waterBand(waterFootprint,uWaves[0].w*4.3);
         foam = mix(foam, max(foam*.75, brokenFront*.72), breakSea);`}
+        #ifdef TEMPEST_FILM
+        if (stormLens > .002) {
+          // A narrow edge on each successful crest, then short-lived flecks
+          // downstream. This replaces the broad storm carpet only offshore;
+          // all impact, hull, wake and shoreline foam is composited afterward.
+          if (visualH > .58) {
+          float f0=min(tc0,1.0-tc0), f1=min(tc1,1.0-tc1);
+          float lip0=1.0-smoothstep(.024,.112,f0+.036*(fn-.5));
+          float lip1=1.0-smoothstep(.019,.093,f1-.030*(fn-.5));
+          float clump=smoothstep(.34,.71,fn*.67+ft*.33);
+          float steam=smoothstep(.013,.062,tc0)*(1.0-smoothstep(.07,.24,tc0));
+          float blade=max(lip0,lip1*.63)*clump*smoothstep(.60,1.53,visualH);
+          float flecks=steam*smoothstep(.46,.81,ft*.67+fn*.33)*smoothstep(.83,1.66,visualH);
+          float seaAA=waterBand(waterFootprint,uWaves[0].w*3.0);
+          float sharpFoam=(blade*.82+flecks*.16)*seaAA;
+          foam=mix(foam,max(foam*.11,sharpFoam),stormLens*.93);
+          } else foam *= mix(1.0,.17,stormLens);
+        }
+        #endif
         // lingering foam where cannonballs hit the water
         float spl = 0.0;
         for (int i = 0; i < ${NS}; i++) {
@@ -810,6 +871,10 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
         foam = max(foam,max(wash,hullFoam*(0.58+0.42*ft)));
         vec3 foamCol = mix(vec3(0.58, 0.68, 0.72), vec3(0.92, 0.98, 1.0), clamp(d * 0.8 + 0.55, 0.0, 1.0)) * (1.0 - 0.35 * st);
         #endif
+        #ifdef TEMPEST_FILM
+        vec3 pale = vec3(.51,.55,.57);
+        foamCol = mix(foamCol,pale,stormLens*.57*(1.0-max(hullFoam,spl)));
+        #endif
         col = mix(col, foamCol, clamp(foam, 0.0, 1.0));
         col += uFlash * vec3(0.35, 0.45, 0.55) * (0.35 + fres + foam * 0.6);
         // Atmosphere still attenuates distant water and the land fog is untouched.
@@ -818,6 +883,13 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
         vec3 fogFar = mix(mid, deep, 0.35 + 0.4 * st);
         vec3 fogSea = mix(uFogColor, fogFar, farAmt * 0.55);
         float fog = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
+        #ifdef TEMPEST_FILM
+        // Keep the foreground seas crisp; gather distant wave faces into the
+        // same air as the cloudy horizon without touching land fog or the seam.
+        float marineHaze = stormLens * smoothstep(68.0,700.0,dist);
+        fogSea = mix(fogSea,tempestAir(uFogColor),marineHaze*.73);
+        fog = max(fog, marineHaze*.65);
+        #endif
         float horizonDistance = length(vWorld.xz - cameraPosition.xz);
         float hz = smoothstep(2150.0, 5350.0, horizonDistance);
         if (dist > 490.0 && hz < .999) {
@@ -830,7 +902,11 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
         vec3 seaC = mix(col, fogSea * (1.0 + uFlash * 1.5), fog);
         // Match createSky's below-horizon blend at the last covered pixels.
         // Retain a smooth optical gradient, not a flat darker strip against the sky dome.
-        vec3 hzCol = mix(uSkyHorizon,uFogColor,smoothstep(0.0,.15,max(V.y,0.0)));
+        vec3 seaHorizon = uSkyHorizon;
+        #ifdef TEMPEST_FILM
+        seaHorizon = tempestHorizon(seaHorizon,uFogColor,smoothstep(.43,.79,st));
+        #endif
+        vec3 hzCol = mix(seaHorizon,uFogColor,smoothstep(0.0,.15,max(V.y,0.0)));
         gl_FragColor = vec4(mix(seaC, hzCol, hz), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -924,7 +1000,7 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
 // [v343] AAA Caribbean sky: sunny day + sunrise/sunset Mie glow + starry night + moon, storm-blended.
 // Procedural FBM clouds + star cells in ONE dome shader (zero textures, zero extra draws). Driven by js/skyCycle.js.
 export const SKY_R = 6500;
-export function createSky() {
+export function createSky(stormLook = false) {
   const geo = new THREE.SphereGeometry(SKY_R, 48, 24); // [v348] 1000 -> 6500 m: well past the sea's horizon skirt (camera.far 9000)
   const uniforms = {
     uTime: { value: 0 }, uFlash: { value: 0 }, uFogColor: { value: FOG_COLOR.clone() },
@@ -936,10 +1012,12 @@ export function createSky() {
     uHorizon: { value: new THREE.Color(0.72, 0.86, 0.94) },
     uSunColor: { value: new THREE.Color(1.0, 0.92, 0.78) },
     uSunVis: { value: 1 }, uMoonVis: { value: 0 }, uStarVis: { value: 0 },
+    ...(stormLook ? {uTempestLight:{value:new THREE.Vector4(-.52,.35,.79,1.)}} : {}),
     uCloudWarm: { value: 0 }, uGolden: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms, side: THREE.BackSide, depthWrite: false, fog: false,
+    defines: stormLook ? { TEMPEST_FILM: 1 } : {},
     vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: /* glsl */`
       uniform float uTime; uniform float uFlash; uniform vec3 uFogColor; uniform vec3 uBolt; uniform float uStorm;
@@ -947,6 +1025,7 @@ export function createSky() {
       uniform vec3 uSunColor; uniform float uSunVis; uniform float uMoonVis; uniform float uStarVis;
       uniform float uCloudWarm; uniform float uGolden;
       varying vec3 vDir;
+      ${stormLook ? 'uniform vec4 uTempestLight;\n' + TEMPEST_LIGHT : ''}
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float hash3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
@@ -1025,6 +1104,25 @@ export function createSky() {
         col = mix(col, mix(vec3(0.74, 0.82, 0.87), vec3(0.92, 0.69, 0.53), uCloudWarm * sunAz), veil);
         float cloudAmt = s1 * air * mix(mix(0.85, 0.14, night), 0.98, uStorm);
         col = mix(col, cloud, cloudAmt);
+        #ifdef TEMPEST_FILM
+        float stormLens = smoothstep(.43,.79,uStorm);
+        if (stormLens > .002 && y > 0.0) {
+          // Reuse the exact existing storm cloud samples. The directional
+          // lighter gap lines up with the water's reflection; no new samples.
+          vec3 opening = uTempestLight.xyz;
+          float width = smoothstep(.70,.98,max(dot(d,opening),0.0));
+          float crack = width * mix(.35,1.0,1.0-core) * (.64+.36*facing);
+          vec3 overcast = mix(vec3(.036,.052,.067),vec3(.123,.143,.158),lightSide*.76+(1.0-core)*.13);
+          vec3 litVent = vec3(.29,.33,.37) * crack;
+          float belt = 1.0-smoothstep(.012,.25,y01);
+          float daylight = uTempestLight.w;
+          vec3 tempest = mix((overcast+litVent)*daylight,tempestAir(uFogColor)+litVent*.52*daylight,belt*.74);
+          // Blend gently at the existing sea/sky join, with no dark line.
+          col = mix(col,tempest,stormLens*smoothstep(.002,.065,y01)*.93);
+          vec3 waterHorizon = tempestHorizon(uHorizon,uFogColor,stormLens);
+          col = mix(col,waterHorizon,(1.0-smoothstep(.002,.080,y01))*stormLens);
+        }
+        #endif
 
         // --- [v345] cubed-sphere 2D cell starfield (multi-pixel heroes — no 3D lattice sub-pixel miss)
         // Twilight's scattered light swamps the stars while the disc is up.
@@ -1092,7 +1190,11 @@ export function createSky() {
         // below horizon: fog/sea color
         if (y < 0.0) {
           float down = smoothstep(0.0, -0.15, y);
-          col = mix(uHorizon, uFogColor, down);
+          vec3 lowerHorizon=uHorizon;
+          #ifdef TEMPEST_FILM
+          lowerHorizon=tempestHorizon(lowerHorizon,uFogColor,stormLens);
+          #endif
+          col = mix(lowerHorizon, uFogColor, down);
         }
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -1102,7 +1204,15 @@ export function createSky() {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.renderOrder = -1;
   mesh.frustumCulled = false;
-  return { mesh, uniforms };
+  function updateTempestLight(t) {
+    if (!stormLook) return;
+    const sun=uniforms.uSunDir.value, h=Math.hypot(sun.x+.0001,sun.z+.0002);
+    const sx=(sun.x+.0001)/Math.max(h,1e-6), sz=(sun.z+.0002)/Math.max(h,1e-6);
+    const cross=.26+.11*Math.sin(t*.048), x=sx-sz*cross, z=sz+sx*cross;
+    const n=Math.hypot(x,.35,z), y=Math.max(0,Math.min(1,(sun.y+.20)/.33));
+    uniforms.uTempestLight.value.set(x/n,.35/n,z/n,.57+.43*y*y*(3-2*y));
+  }
+  return { mesh, uniforms, updateTempestLight };
 }
 
 // Jagged lightning bolt ribbon placed far off when lightning strikes (HDR so it blooms on high).

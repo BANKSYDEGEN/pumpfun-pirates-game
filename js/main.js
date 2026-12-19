@@ -257,9 +257,12 @@ if (HIGH) {
   if (ULTRA) { sun.shadow.mapSize.set(2048, 2048); sc.left = sc.bottom = -64; sc.right = sc.top = 64; sc.far = 260; sun.shadow.radius = 4; sun.shadow.normalBias = 0.03; } // [opt] 2048 shadow map: 4x faster shadow pass + 4x less VRAM
 }
 
-const ocean = createOcean(FXQ); ocean.mesh.renderOrder = 2; scene.add(ocean.mesh); // after ships' water masks (see ships.js)
+const stormLook = FXQ !== 'low' && !isMobile && new URLSearchParams(location.search).get('stormlook') === '1';
+const ocean = createOcean(FXQ, stormLook); ocean.mesh.renderOrder = 2; scene.add(ocean.mesh); // after ships' water masks (see ships.js)
 const wakes = createWakes(FXQ, ocean.uniforms.uWaves); scene.add(wakes.mesh); // [aaa water] after the ocean
-const sky = createSky(); scene.add(sky.mesh);
+const sky = createSky(stormLook);
+if (stormLook) ocean.uniforms.uTempestLight = sky.uniforms.uTempestLight;
+scene.add(sky.mesh);
 const underwaterLook = createUnderwaterLook({scene,sky:sky.mesh,ocean:ocean.mesh,hemi,sun,renderer});
 const rain = createRain(compact ? 900 : (PHONE_MODE || isMobile) ? 2000 : quality === 'low' ? 1800 : ULTRA ? 9000 : 5000); scene.add(rain.mesh);
 let snow = null;
@@ -1827,6 +1830,7 @@ function frame() {
   const oc = dock?.focus() || player; // [Emerly] on foot the sea follows the camera (you can walk a long way inland)
   ocean.mesh.position.set(Math.round(oc.x / step) * step, 0, Math.round(oc.z / step) * step);
   ocean.uniforms.uTime.value = sky.uniforms.uTime.value = rain.uniforms.uTime.value = t;
+  if (stormLook) sky.updateTempestLight(t);
 
   // camera follows the ship, orbit offset preserved
   if (SHOT && window.__pfpShot?.locked) { /* [sharp-shots] keep the scripted camera */ }
