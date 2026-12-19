@@ -600,6 +600,7 @@ export const sfx = {
 
 // ---------- continuous: ambient sea / wind, hull creaks, low-health heartbeat ----------
 let amb = null;
+const LAND_AMB = .2; // on-foot island bed, relative to the open-sea wash
 function startAmbient() {
   live();
   const c = ctx, loop = (f) => { const s = c.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.playbackRate.value = f; return s; };
@@ -649,9 +650,11 @@ export function updateAmbient({ speed = 0, sail = 1, playing = false, hpFrac = 1
   // of scheduling three new ramps per render frame (including on Low / 120 Hz devices).
   if(t-amb.mixAt>=.16||amb.mode!==mode) {
     amb.mode=mode;amb.mixAt=t;
-    const sea = atSea ? 1 : mode==='canoe' ? .73 : mode==='swim' ? .39 : mode==='deck' ? .28 : 0;
+    // Walking on land keeps a soft, low-passed outdoor bed (quieter than the boardwalk). v713 dropped it to 0,
+    // so stepping off the dock / out of the water faded every ambient layer out and walking went silent.
+    const sea = atSea ? 1 : mode==='canoe' ? .73 : mode==='swim' ? .39 : mode==='deck' ? .28 : mode==='land' ? LAND_AMB : 0;
     const outside = mode==='inside'?0:1-shelter;
-    const shoreWind = mode==='deck' ? .13 : mode==='canoe' ? .55 : mode==='swim' ? .14 : 0;
+    const shoreWind = mode==='deck' ? .13 : mode==='canoe' ? .55 : mode==='swim' ? .14 : mode==='land' ? LAND_AMB*.6 : 0;
     const wind = (atSea?(0.018+sp*.05*S.wind)*(.6+sail*.2):.018*shoreWind)*OCEAN_AMB;
     amb.windG.gain.setTargetAtTime(wind*outside*(1-.65*falls),t,.43);
     amb.windBp.frequency.setTargetAtTime(420+sp*380*S.wind,t,.5);

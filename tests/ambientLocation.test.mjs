@@ -78,8 +78,9 @@ test('Low mixes the existing recording smoothly across zones with no new looping
   const [sea]=srcs(), seaGain=sea.next[0].next[0];
   const sway=ctx.nodes.find(n=>n.kind==='gain'&&n.next.includes(seaGain.gain));
   const last=p=>p.events.at(-1);
-  assert.equal(last(g.gain).v,0,'inland no recorded wash');
-  assert.equal(last(sway.gain).v,0,'swell modulation cannot leak through a silenced sea bed');
+  assert.ok(last(g.gain).v>0,'walking on land keeps a soft outdoor bed (no silence while walking)');
+  const landBed=last(g.gain).v, LAND_CHECK=.2;
+  assert.ok(last(sway.gain).v>0&&last(sway.gain).v<=.05*LAND_CHECK,'swell modulation follows the quiet land bed');
   update(2,{mode:'land',fall:.44});
   const mid=last(g.gain);
   update(3,{mode:'land',fall:1});
@@ -100,6 +101,7 @@ test('Low mixes the existing recording smoothly across zones with no new looping
   assert.equal(srcs().length,3,'same two legacy synth buses and one existing recording; no extra loop');
   assert.equal(ctx.nodes.filter(n=>n.kind==='filter').length,baseFilters+1);
   assert.ok(last(g.gain).v>0,'quiet shoreline wash on timber');
+  assert.ok(landBed<last(g.gain).v,'land bed stays quieter than the timber boardwalk');
   assert.equal(requests.filter(u=>u.endsWith('/amb_sea.mp3')).length,1);
   A.setLevel('sfx',0);
   assert.equal(last(g.next[0].gain).v,0,'same SFX level controls ambient bus');
