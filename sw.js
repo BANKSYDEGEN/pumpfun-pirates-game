@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v786'; // Relight Skull Cave and fit its hillside traversal
+const VERSION = 'pfp-v787'; // Open-ocean waves and sky reflections
+// prev: const VERSION = 'pfp-v786'; // Relight Skull Cave and fit its hillside traversal
 // prev: const VERSION = 'pfp-v785'; // Calm lake optics and terrain-following shore foam
 // prev: const VERSION = 'pfp-v784'; // Keep a soft outdoor ambient bed while walking on land (was silent inland since v713)
 // prev: const VERSION = 'pfp-v783'; // Optimize mobile loading/VRAM and PC+mobile FPS

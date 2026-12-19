@@ -578,7 +578,18 @@ export function createOcean(quality) {
             col=mix(col,col*vec3(.19,.41,.54)+vec3(.001,.006,.009),outline*attenuation*.94);
           }
         }
-        float d = dot(n, uSun);
+        float d = dot(n, uSun);${low ? `` : `
+        // Clear wave faces, not clear-to-the-bottom blue. Leave Harbor transparency
+        // and fish silhouettes alone; this is for true deep water beyond the shelf.
+        float openSea = smoothstep(10.0,23.0,depth);
+        float surfaceNear = 1.0-smoothstep(38.0,225.0,dist);
+        float frontLight = smoothstep(-.03,.38,uSun.y);
+        float crestGlass = smoothstep(.48,1.32,visualH)*surfaceNear
+          * (1.0 - .76*st) * (1.0-fres) * frontLight;
+        float troughBody = (1.0-smoothstep(-.94,.31,visualH)) * surfaceNear;
+        vec3 thinWater = vec3(.006,.031,.035) * (0.50+.50*max(0.0,dot(n.xz,wind)));
+        col = col*(1.0-openSea*troughBody*.24) + thinWater*(crestGlass*openSea);
+        col *= 1.0-openSea*farAmt*.12;`}
         #ifdef ULTRA_Q
         float lit = mix(.72,.99,smoothstep(.02,.88,d)) * (1.0-.31*st);
         #else
@@ -620,7 +631,14 @@ ${low ? `        skyMix *= 1.0 - .27*glassShelf*(1.0-smoothstep(.44,.86,fres));`
         float shelfMirror = 1.0-smoothstep(.08,.52,abs(V.y));
         skyMix = mix(skyMix, mix(skyMix*.64, max(skyMix,.70), shelfMirror), glassShelf*.80);`}
         #endif
-        col=mix(col,reflection,skyMix);
+${low ? `` : `        // Wave faces catch current sky at a glance, but shorter oblique path
+        // looking down stays marine blue. No broad horizon/color stripe.
+        float seaGlance = 1.0-smoothstep(.13,.66,abs(V.y));
+        float rollingMirror = seaGlance * surfaceNear * (1.0-.66*st);
+        float mirrorShoulder = (1.0-smoothstep(.11,.52,abs(V.y))) * smoothstep(.19,.7,fres) * surfaceNear;
+        skyMix = mix(skyMix,clamp(skyMix*(1.0-.22*surfaceNear*(1.0-seaGlance)) + mirrorShoulder*(.24-.12*st),0.0,.89),openSea);
+        reflection = mix(reflection,reflection*mix(vec3(.78,.87,.92),vec3(.96,.98,1.0),rollingMirror),openSea*.64);
+`}        col=mix(col,reflection,skyMix);
         #ifdef ULTRA_Q
         float glint = ultraSunGlint(n,V,uSun,wind,st,max(farAmt,subpixel*.57),band);
         // The strongest facets keep a warm highlight; the glint's tails
@@ -660,7 +678,14 @@ ${low ? `        skyMix *= 1.0 - .27*glassShelf*(1.0-smoothstep(.44,.86,fres));`
           ft = mix(.5, ft * 0.7 + noise(p * 1.9 - wind * uTime * 0.22) * 0.3, waterNoiseWeight(waterFootprint, 1.72));
         #endif
         cov = clamp(cov * smoothstep(0.2, 1.3, visualH), 0.0, 1.0);
-        float foam = smoothstep(1.0 - cov, 1.35 - cov, ft) * 0.8 * smoothstep(0.0, 0.2, cov);
+        float foam = smoothstep(1.0 - cov, 1.35 - cov, ft) * 0.8 * smoothstep(0.0, 0.2, cov);${low ? `` : `
+        // Thin patchy crests only where the sea state and an actual near
+        // wave warrant breaking. Existing cannon/boat/shore foam follows below.
+        float breakSea = openSea * smoothstep(.31,.83,st) * (1.0-smoothstep(48.0,155.0,dist));
+        float ridingEdge = 1.0-smoothstep(.027,.165,min(tc0,1.0-tc0));
+        float brokenFront = ridingEdge * smoothstep(.80,1.60,visualH)
+          * smoothstep(.36,.69,ft*.74+fn*.26) * waterBand(waterFootprint,uWaves[0].w*4.3);
+        foam = mix(foam, max(foam*.75, brokenFront*.72), breakSea);`}
         // lingering foam where cannonballs hit the water
         float spl = 0.0;
         for (int i = 0; i < ${NS}; i++) {
