@@ -150,7 +150,8 @@ export async function createDock(ctx) {
   const pirate0 = loadPirate({ look: ctx.look?.() || { skin: 0, hair: 0 }, low: LOW, gear: getLocalGear(), local: true }); pirate0.object.visible = false; scene.add(pirate0.object); // [Timothy] + your shop gear
   const layout = await coastLayout();
   const uTime = { value: 0 };
-  const world = await buildWorld({ layout, scene, quality, ocean, renderer, uTime });
+  const stackSurface = typeof islands?.harborStackSurface === 'function' ? islands.harborStackSurface.bind(islands) : null;
+  const world = await buildWorld({ layout, scene, quality, ocean, renderer, uTime, stackSurface });
   setParrotWorld(world);
   const zone = createSafeZone(layout.safe, layout.graceS);
   const myId = () => ctx.pvp()?.myId || 'me';

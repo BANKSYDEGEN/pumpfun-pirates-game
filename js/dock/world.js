@@ -90,7 +90,34 @@ export function createBerthEnds(root, berths, mats, outlines) {
   return { sync, clear };
 }
 
-export async function buildWorld({ layout, scene, quality, ocean, renderer, uTime }) {
+// Optional Harbor rock tops, in Harbor coordinates. Null means let the stock
+// terrain, deck and lighthouse checks handle the point exactly as before.
+export function createHarborStackWalk(sample, swim, slope, seaAt) {
+  function height(x, z) {
+    if (typeof sample !== 'function' || !Number.isFinite(x) || !Number.isFinite(z)) return null;
+    const y = sample(x, z);
+    return Number.isFinite(y) ? y : null;
+  }
+  function water(x, z) {
+    const y = height(x, z);
+    return y === null ? undefined : y < swim.seaY ? seaAt(x, z) : null;
+  }
+  function blocked(x, z, px, pz) {
+    const y = height(x, z);
+    if (y === null) return null;
+    if (!Number.isFinite(px) || !Number.isFinite(pz)) return false;
+    const from = height(px, pz);
+    if (from === null) return y > swim.seaY + swim.climb;
+    if (y - from <= .02 || (from < swim.seaY - .5 && y <= swim.seaY + swim.climb)) return false;
+    const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz);
+    if (d < 1e-4) return false;
+    const e = Math.max(d, .10), behind = height(x-dx*e/d, z-dz*e/d) ?? from;
+    return (y - behind) / e > slope;
+  }
+  return { height, water, blocked };
+}
+
+export async function buildWorld({ layout, scene, quality, ocean, renderer, uTime, stackSurface = null }) {
   const mobileDev = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
   const LOW = quality === 'low' || mobileDev, FM = layout.FM;
   const t0 = performance.now();
@@ -178,7 +205,9 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       (b[1]-a[1])*d[0] + (c[1]-a[1])*d[2],
     ], min, max);
   }
-  function ground(x, z) { const stair = lighthouse?.surface(x, z, lhLayer); if (stair) return stair.y; const d = deckAt(x, z), [fx, fz] = toF(x, z), g = foot.groundAt(fx, fz);
+  const stacks = createHarborStackWalk(stackSurface, FM.FOOT_SWIM, FM.WALK_RULES?.slope ?? 1.25,
+    (x,z) => FM.FOOT_SWIM.seaY + (SEA_SWELL ? waveHeight(x,z,uTime?.value || 0) : 0));
+  function ground(x, z) { const stack = stacks.height(x, z); if (stack !== null) return stack; const stair = lighthouse?.surface(x, z, lhLayer); if (stair) return stair.y; const d = deckAt(x, z), [fx, fz] = toF(x, z), g = foot.groundAt(fx, fz);
     // Exact drawn timber tops are the local seabed for divers. Never change
     // the ocean wave or its sailing collisions/safe boundaries.
     return Math.max(d ?? -Infinity, g, wrecks?.floor(fx, fz) ?? -Infinity); }
@@ -187,7 +216,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // ocean (js/ocean.js, same waveHeight on CPU + GPU) is the sea you see, so a sea swimmer floats on the LIVE swell at (x, z, t) instead of a
   // flat y = 0.05 (under the crests / over the troughs). The sunk river mouth = the higher of its ribbon and the swell (no step swimming out);
   // the cove, the lagoon and the inland river keep their exact still / river heights. &seaswell=0 = the old flat sea.
-  function water(x, z) { if (lighthouse?.surface(x, z, lhLayer)) return null; if (deckAt(x, z) !== null || !foot.waterAt) return null; const [fx, fz] = toF(x, z), s = foot.waterAt(fx, fz);
+  function water(x, z) { const stack = stacks.water(x, z); if (stack !== undefined) return stack; if (lighthouse?.surface(x, z, lhLayer)) return null; if (deckAt(x, z) !== null || !foot.waterAt) return null; const [fx, fz] = toF(x, z), s = foot.waterAt(fx, fz);
     if (s === null || !SEA_SWELL) return s; const W = FM.WATER_KIND, k = W?.k;
     if (k === 'sea') return FM.FOOT_SWIM.seaY + waveHeight(x, z, uTime?.value || 0);
     if (k === 'river' && (W.mouth || mouthSea(W.h) > 0)) return Math.max(mouthSink(s, W.h), FM.FOOT_SWIM.seaY + waveHeight(x, z, uTime?.value || 0));
@@ -212,6 +241,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   function stand(x, z) { const g = ground(x, z), s = water(x, z); return s !== null && s - g > FM.FOOT_SWIM.depth ? s - FM.FOOT_SWIM.float : g; }
   function blocked(x, z, px, pz) {
     if (FM.ADMIN_COL?.nocs.length && FM.nocAt(...toF(x, z))) return false; // [v346] owner PASS ZONE: the harbor decks' step rule too
+    const stack = stacks.blocked(x, z, px, pz); if (stack !== null) return stack;
     const rail = lighthouse?.blocked(x, z, px, pz, lhLayer); if (rail != null) return rail;
     const d = deckAt(x, z);
     if (d !== null && DECK_COLL && FM.hitCollider?.(...toF(x, z))) return true; // [Timothy collisions] props ON a deck block too (bollards, coils, posts, rails, crates, stalls on the boardwalk / jetties / plaza deck zones were walk-through); ?deckcoll=0 = old
@@ -271,7 +301,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
   const weatherShelter=createHarborShelter({footToHarbor:layout.footToHarbor,camRooms:CAM_ROOMS,hillPlaces:HILL_PLACES,hall:squadHall});
   const stats = { ms: Math.round(performance.now() - t0), footBuildMs: FM.BUILD_MS, foot: foot.stats };
-  return { root, foot, footGroup, atlas, weatherShelter, ground, water, current, stand, blocked, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, berthEnds };
+  return { root, foot, footGroup, atlas, weatherShelter, ground, water, current, stand, blocked, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, berthEnds };
 }
 
 // ship colliders -> props.js harbor zone sets (clustered, so each ship only scans the circles near it)

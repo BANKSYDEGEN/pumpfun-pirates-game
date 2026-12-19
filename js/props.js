@@ -85,6 +85,173 @@ export function chestTime(t) { if (_chest) _chest.userData.beamMat.uniforms.uTim
 export const ISLAND_CELL = 560;
 const DESIGNS = 8, CLEAR_R = 190; // no rocks this close to the world origin (solo start, PvP arena centre)
 const hash2 = (i, j, k = 0) => { const h = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return h - Math.floor(h); };
+// Only the four placements explicitly authored in the Harbor. Repeated arena
+// stacks and both families of lighthouse keep their old geometry and behavior.
+const HARBOR_CLIFFS = Object.freeze({
+  0: { x:-470, z:150,  start:3.82, turn:2.48, height:.57, lee:1, name:'Chalkcomb' },
+  4: { x:70,   z:-490, start:-.42, turn:2.67, height:.80, lee:-1, name:'Split Crown' },
+  6: { x:-118, z:488,  start:1.27, turn:2.38, height:.70, lee:1, name:'Sable Tooth' },
+  7: { x:-360, z:-340, start:-2.08, turn:2.55, height:.63, lee:-1, name:'Amber Bluff' },
+});
+const hSmooth = (a,b,v) => {const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t);};
+function harborCliffGeometry(d, q, circles, low) {
+  const main=circles[0], R=main.r, cap=main.h+2;
+  const pos=[], rgb=[], ind=[], buckets=new Map(), route=[], landingRoute=[];
+  const slate=new THREE.Color([0x857e6c,0x687276,0x6e6d65,0x967e66][[0,4,6,7].indexOf(d)]);
+  const shade=new THREE.Color(0x44484a), pale=new THREE.Color(0xb3a891);
+  const moss=new THREE.Color(0x566047), sand=new THREE.Color(0xb2a58b), wet=new THREE.Color(0x4a5454);
+  const tint=new THREE.Color();
+  function V(x,y,z,c){
+    const i=pos.length/3;pos.push(Math.fround(x),Math.fround(y),Math.fround(z));rgb.push(c.r,c.g,c.b);return i;
+  }
+  function tri(a,b,c){ind.push(a,b,c);}
+  function quad(a,b,c,d){tri(a,b,c);tri(c,b,d);}
+  // These bands are part of the geometry and pigments, not separate UV shells.
+  // No detached moss polygons or imported textures can float over the rim.
+  function shadeAt(a,y,z=0,walk=false) {
+    const k=Math.sin(a*2.15+d*.4)*.5+.5;
+    if(walk) return tint.copy(sand).lerp(slate,.15+.18*k).lerp(wet,.65*(1-hSmooth(1,3.85,y)));
+    const stat=.5+.5*Math.sin(y*.82+Math.sin(a*2.72+z)*.86+d*.77);
+    const seam=.5+.5*Math.sin(y*.24-a*.45+d);
+    const bands=.29+.20*Math.cos(y*.57+.56*Math.sin(a*3+d));
+    tint.copy(slate).lerp(shade,bands+.17*stat+.11*k).lerp(pale,.23*seam);
+    if(y<4.7)tint.lerp(wet,(1-hSmooth(.5,4.7,y))*.72);
+    if(y>cap*.58)tint.lerp(moss,.34*hSmooth(.66,.94,seam*k)*hSmooth(cap*.58,cap*.92,y));
+    return tint;
+  }
+  const sides=low?12:16;
+  const coastBand=[[-3,.985],[.38,.968],[3.78,.868],[4.02,.57]];
+  function rim(a){return .945+.045*Math.sin(a*3+d*.86)+.009*Math.sin(a*7-d);}
+  const base=pos.length/3;
+  for(const [y,r] of coastBand)for(let j=0;j<sides;j++){
+    const a=j/sides*Math.PI*2, k=R*r*rim(a);
+    V(Math.cos(a)*k,y,Math.sin(a)*k,shadeAt(a,y,d,true));
+  }
+  for(let k=0;k<coastBand.length-1;k++)for(let j=0;j<sides;j++){
+    const a=base+k*sides+j,b=base+k*sides+(j+1)%sides;quad(a,b,a+sides,b+sides);
+  }
+  const peak=V(0,4.02,0,sand);
+  for(let j=0;j<sides;j++)tri(base+(coastBand.length-1)*sides+j,base+(coastBand.length-1)*sides+(j+1)%sides,peak);
+
+  const cliffSides=low?8:10;
+  const rings=[[.00,.63],[.17,.82],[.35,.86],[.58,.78],[.81,.65],[1.00,.47]];
+  const start=pos.length/3, top=Math.max(11,cap*q.height);
+  for(let k=0;k<rings.length;k++)for(let j=0;j<cliffSides;j++){
+    const a=2*Math.PI*j/cliffSides, [f,r]=rings[k];
+    const e=.91+.11*Math.sin(a*3.0+d*.7)+.07*Math.cos(a*5.0-f*1.9);
+    // Keep the entire ledge arc and its neighboring ring triangles open;
+    // only grow the windward face into broad, uneven broken-rock shoulders.
+    const mid=q.start+q.lee*q.turn*.5;
+    const routeAngle=Math.abs(Math.atan2(Math.sin(a-mid),Math.cos(a-mid)));
+    const back=hSmooth(q.turn*.5+.39,q.turn*.5+.86,routeAngle);
+    const protectedR=Math.min(r,.553-.11*f);
+    const mass=protectedR+(r-protectedR)*back;
+    const shoulder=R*Math.min(.965,mass*e*(d===0?1.08:d===6?.94:1));
+    const skew=back*(q.lee*f*f*R*.071+Math.sin(d*.8)*f*R*.043);
+    const double=d===4 ? .76+.24*Math.cos(a*2.0+.27) : d===6 ? .82+.16*Math.cos(a-1.5) : d===0 ? .93+.065*Math.cos(a-1.8) : .85+.13*Math.cos(a*2+d);
+    const y=3.63+(top-3.63)*f*(k>3?double:1)+Math.sin(a*2.0+d)*(.12+f*.65);
+    V(Math.cos(a)*shoulder+skew,y,Math.sin(a)*shoulder*(d===0?.84:1),shadeAt(a,y,.2*f));
+  }
+  for(let k=0;k<rings.length-1;k++)for(let j=0;j<cliffSides;j++){
+    const a=start+k*cliffSides+j,b=start+k*cliffSides+(j+1)%cliffSides;quad(a,b,a+cliffSides,b+cliffSides);
+  }
+  const summitY=d===4?top*.79:top*.91, summit=V(q.lee*R*.11,summitY,0,shadeAt(1.75,summitY));
+  for(let j=0;j<cliffSides;j++)tri(start+(rings.length-1)*cliffSides+j,start+(rings.length-1)*cliffSides+(j+1)%cliffSides,summit);
+
+  // A shallow, solid switch ledge follows the outside of the cliff. Neither the
+  // tread nor its rock retaining face extends beyond the old waterline circle.
+  const steps=low?13:15, ramp=pos.length/3, ledgeRise=Math.min(12,Math.max(5.5,R*.37));
+  for(let j=0;j<=steps;j++){
+    const f=j/steps,a=q.start+q.lee*q.turn*f;
+    const rise=hSmooth(.05,.86,f)*ledgeRise, y=3.94+rise;
+    const outer=R*(.86-.014*Math.sin(a*2+d));
+    const inner=R*(.67-.023*hSmooth(.72,.95,f));
+    const xz=r=>[Math.cos(a)*r,Math.sin(a)*r];
+    const [xi,zi]=xz(inner),[xo,zo]=xz(outer);
+    V(xi,y+.015,zi,shadeAt(a,y,0,true));
+    V(xo,y,zo,shadeAt(a,y,0,true));
+    const toe=R*.041;
+    V(xo+Math.cos(a)*toe,-.68,zo+Math.sin(a)*toe,shadeAt(a,.36,d));
+    V(xi,.82,zi,shadeAt(a,.82,d));
+    route.push([(xi+xo)*.5,y+.0075,(zi+zo)*.5]);
+  }
+  for(let j=0;j<steps;j++){
+    const a=ramp+j*4,b=a+4;
+    quad(a,a+1,b,b+1);
+    quad(a+1,a+2,b+1,b+2);
+    quad(a+3,a,b+3,b);
+  }
+  const end=ramp+steps*4;quad(end,end+3,end+1,end+2);
+  quad(ramp,ramp+1,ramp+3,ramp+2);
+  // Chalkcomb sits just beyond the existing global canoe radius. Join its
+  // existing colliding companion skerries into an inward-facing, genuinely
+  // walkable strand. All its vertices stay within the original circle union.
+  if(d===0 && circles[2]){
+    const a=circles[1],b=circles[2], dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz),sx=dx/l,sz=dz/l;
+    const c=route[0], stations=[
+      [b.x+sx*b.r*.95,b.z+sz*b.r*.95,.39,1.1],
+      [b.x+sx*b.r*.51,b.z+sz*b.r*.51,3.49,3.2],
+      [b.x,b.z,3.63,3.6],
+      [(a.x+b.x)*.5,(a.z+b.z)*.5,3.76,2.2],
+      [a.x,a.z,3.86,2.8],
+      [c[0],c[2],3.92,2.3],
+    ];
+    const beach=pos.length/3;
+    for(const [x,z,y,nominal] of stations){
+      let w=nominal;
+      for(let j=0;j<6;j++){
+        const inside=([-1,1]).every(s=>circles.some(f=>(x-sz*w*s-f.x)**2+(z+sx*w*s-f.z)**2<f.r*f.r));
+        if(inside)break;w*=.72;
+      }
+      landingRoute.push([x,y,z]);
+      V(x-sz*w,y,z+sx*w,shadeAt(1,y,0,true));V(x+sz*w,y,z-sx*w,shadeAt(2,y,0,true));
+      V(x-sz*w,-1.55,z+sx*w,shadeAt(1,.25));V(x+sz*w,-1.55,z-sx*w,shadeAt(2,.25));
+    }
+    for(let j=0;j<stations.length-1;j++){const a=beach+j*4,b=a+4;
+      quad(a,a+1,b,b+1);quad(a,a+2,b,b+2);quad(a+1,a+3,b+1,b+3);
+    }
+  }
+  // Old companion circles still have matching submerged, eroded buttresses.
+  // Do not put an unrelated detached cap or tall silhouette in the walkway.
+  for(const [i,c] of circles.slice(1).entries()){
+    if(d===0&&i<2)continue; // two existing body outlines make Chalkcomb's joined strand
+    const outside=Math.hypot(c.x,c.z)>R*1.07, n=low?4:5, k0=pos.length/3;
+    const height=outside?Math.min(c.h+2,8.1+i*1.7):3.38;
+    for(const [y,t] of [[-2.6,.91],[1.16,.88],[height,.43]])for(let j=0;j<n;j++){
+      const a=2*Math.PI*j/n, r=c.r*t*(.92+.07*Math.sin(a*3+d+i));
+      V(c.x+Math.cos(a)*r,y+.11*Math.sin(a+d),c.z+Math.sin(a)*r,shadeAt(a,y,i));
+    }
+    for(let k=0;k<2;k++)for(let j=0;j<n;j++){const a=k0+k*n+j,b=k0+k*n+(j+1)%n;quad(a,b,a+n,b+n);}
+    const mid=V(c.x,height,c.z,shadeAt(0,height));for(let j=0;j<n;j++)tri(k0+2*n+j,k0+2*n+(j+1)%n,mid);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+  geo.setIndex(ind);geo.computeVertexNormals();geo.computeBoundingSphere();
+  // Freeze exact top-triangle queries at construction time: no per-frame ray,
+  // texture read or allocations; a small spatial bucket handles each sample.
+  const cell=(i,j)=>i*1024+j;
+  for(let k=0;k<ind.length;k+=3){
+    const a=ind[k]*3,b=ind[k+1]*3,c=ind[k+2]*3,x=pos[a],z=pos[a+2],bx=pos[b]-x,bz=pos[b+2]-z,cx=pos[c]-x,cz=pos[c+2]-z;
+    const det=bx*cz-bz*cx;if(Math.abs(det)<1e-7)continue;
+    const T=[x,z,pos[a+1],bx,bz,pos[b+1]-pos[a+1],cx,cz,pos[c+1]-pos[a+1],1/det];
+    for(let u=Math.floor(Math.min(x,pos[b],pos[c])*.25);u<=Math.floor(Math.max(x,pos[b],pos[c])*.25);u++)
+      for(let v=Math.floor(Math.min(z,pos[b+2],pos[c+2])*.25);v<=Math.floor(Math.max(z,pos[b+2],pos[c+2])*.25);v++){
+        const key=cell(u,v);let q=buckets.get(key);if(!q)buckets.set(key,q=[]);q.push(T);
+      }
+  }
+  function surface(x,z){
+    const bucket=buckets.get(cell(Math.floor(x*.25),Math.floor(z*.25)));if(!bucket)return null;
+    let highest=-Infinity;
+    for(const a of bucket){
+      const dx=x-a[0],dz=z-a[1],u=(dx*a[7]-dz*a[6])*a[9],v=(dz*a[3]-dx*a[4])*a[9];
+      if(u>=-1e-6&&v>=-1e-6&&u+v<=1.000001)highest=Math.max(highest,a[2]+u*a[5]+v*a[8]);
+    }
+    return Number.isFinite(highest)?highest:null;
+  }
+  return {geo,surface,route,landingRoute};
+}
+
 export function createIslands(quality) {
   const group = new THREE.Group();
   const rockMat = toon(0xffffff, rockTexture({ base: 0x56606a }));
@@ -189,16 +356,33 @@ export function createIslands(quality) {
       live.set(key, { obj, d: c.d, beam: designs[c.d].lighthouse ? obj.getObjectByName('lighthouse') : null });
     }
   }
-  const isletObjs = [];
-  function islet(d, x, z, rot, sc) { // a curated rock islet (non-lighthouse design), world circles from the design
-    const obj = designs[d].isl.clone(); obj.position.set(x, -2, z); obj.rotation.y = rot; obj.scale.setScalar(sc);
+  const isletObjs = [], stackActive = [], cliffCache = new Map();
+  let cliffMat = null;
+  function islet(d, x, z, rot, sc) { // curated coastline or untouched legacy model elsewhere
+    const cfg=HARBOR_CLIFFS[d], enabled=cfg&&cfg.x===x&&cfg.z===z&&
+      !(typeof location!=='undefined'&&new URLSearchParams(location.search).get('harborcliffs')==='0');
+    let fresh=null, obj;
+    if(enabled){
+      fresh=cliffCache.get(d);
+      if(!fresh){
+        fresh=harborCliffGeometry(d,cfg,designs[d].circles,LOWQ);
+        cliffCache.set(d,fresh);
+      }
+      cliffMat ||= toon(0xffffff,null,{vertexColors:true,side:THREE.DoubleSide});
+      obj=new THREE.Mesh(fresh.geo,cliffMat);obj.name='harbor_stack_'+d;
+      obj.userData.climbRoute=fresh.route;obj.userData.landingRoute=fresh.landingRoute;obj.userData.formation=cfg.name;
+      obj.userData.sharedGeo=true;
+    }else obj=designs[d].isl.clone();
+    obj.position.set(x,-2,z);obj.rotation.y=rot;obj.scale.setScalar(sc);
     const c = Math.cos(rot), s = Math.sin(rot), circles = designs[d].circles.map(k => ({ x: x + (k.x * c + k.z * s) * sc, z: z + (-k.x * s + k.z * c) * sc, r: k.r * sc, h: k.h * sc }));
-    return { obj, circles, bound: { x, z, r: Math.max(...circles.map(k => Math.hypot(k.x - x, k.z - z) + k.r)) } };
+    const bound={x,z,r:Math.max(...circles.map(k=>Math.hypot(k.x-x,k.z-z)+k.r))};
+    if(fresh)stackActive.push({ x,z,c,s,sc,w:bound.r, surface:fresh.surface });
+    return { obj, circles, bound };
   }
   // zone: null (solo / arena: the original world) or { clearR, islets: [[design, x, z, rot, scale]...], island: { circles, bound } }
   const isleC = new Set();
   function setHarbor(zn) {
-    for (const o of isletObjs) group.remove(o); isletObjs.length = 0;
+    for (const o of isletObjs) group.remove(o); isletObjs.length = 0; stackActive.length=0;
     for (const [key, o] of live) { group.remove(o.obj); pool[o.d].push(o.obj); live.delete(key); }
     cellInfo.clear(); lastCell = '';
     if (!zn) { zone = null; return; }
@@ -210,6 +394,16 @@ export function createIslands(quality) {
   const shipR = (s) => { const u = s.mesh?.userData; return u ? Math.max(u.beam || 4, (u.hitLen || u.len || 14) * 0.42) : 6; };
   return {
     group, setHarbor, get harborZone() { return zone; },
+    harborStackSurface(x,z){
+      let y=null;
+      for(const q of stackActive){
+        const dx=x-q.x,dz=z-q.z;
+        if(dx*dx+dz*dz>q.w*q.w)continue;
+        const h=q.surface((dx*q.c-dz*q.s)/q.sc,(dx*q.s+dz*q.c)/q.sc);
+        if(h!==null)y=Math.max(y??-Infinity,h*q.sc-2);
+      }
+      return y;
+    },
     update(t, cam, storm = 0) { refresh(cam.x, cam.z); for (const o of live.values()) if (o.beam) tickLighthouse(o.beam, t, cam, storm); },
     // [v108] the rock lighthouses inside a box (world frame): for the island map + radar
     lighthousesIn(x0, x1, z0, z1) { const out = []; for (let ci = Math.floor(x0 / ISLAND_CELL); ci <= Math.floor(x1 / ISLAND_CELL); ci++) for (let cj = Math.floor(z0 / ISLAND_CELL); cj <= Math.floor(z1 / ISLAND_CELL); cj++) { const c = cell(ci, cj); if (c && designs[c.d].lighthouse && c.x >= x0 && c.x <= x1 && c.z >= z0 && c.z <= z1) out.push({ x: c.x, z: c.z }); } return out; },
