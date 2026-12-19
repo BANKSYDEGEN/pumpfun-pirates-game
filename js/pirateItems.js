@@ -1285,11 +1285,11 @@ const SHIRT_FITS = Object.freeze({
 });
 const SHIRT_FIT_OFF = typeof location !== 'undefined' && /[?&]shirtFit=0(&|$)/.test(location.search);
 const shirtFitsByGeo=new WeakMap();
-function reshapeStoreShirt(geo, source, id, female) {
+function reshapeStoreShirt(geo, source, id, female, v8Posterior = false) {
   const f=SHIRT_FITS[id], P=geo.attributes.position, N=geo.attributes.normal;
   if(!f || SHIRT_FIT_OFF || !P?.count || !N || P.isInterleavedBufferAttribute || N.isInterleavedBufferAttribute || P.normalized || N.normalized) return;
   const cached=shirtFitsByGeo.get(source);
-  if(cached && cached.id===id && cached.female===female){P.array.set(cached.p);N.array.set(cached.n);geo.computeBoundingSphere();return;}
+  if(cached && cached.id===id && cached.female===female && cached.v8Posterior===v8Posterior){P.array.set(cached.p);N.array.set(cached.n);geo.computeBoundingSphere();return;}
   const soft=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
   let lo=Infinity,hi=-Infinity,cz0=Infinity,cz1=-Infinity;
   const arms=[{max:0,s:[0,0,0],e:[0,0,0]},{max:0,s:[0,0,0],e:[0,0,0]}];
@@ -1329,6 +1329,14 @@ function reshapeStoreShirt(geo, source, id, female) {
       const p=Math.max(0,Math.min(1,(u-.19)/.59)),cy=a.s[0]+(a.e[0]-a.s[0])*p,sz=a.s[1]+(a.e[1]-a.s[1])*p;
       oy+=Math.max(-.06,Math.min(.06,y-cy))*bulb;
       oz+=Math.max(-.055,Math.min(.055,z-sz))*bulb;
+    }
+    // In her running pose the native forearm sweeps back through the tee's
+    // posterior shoulder. Build local room into the cloth without widening
+    // the collar, hem, or outer cuff. The scarf/ink, Low and V7 fits stay put.
+    if (v8Posterior && female && id === 'cloth_tshirt') {
+      const posterior=soft(.135,.209,ax)*(1-soft(.272,.304,ax))*
+        soft(.725,.764,y)*(1-soft(.865,.905,y))*(1-soft(-.015,.042,z));
+      oz-=.028*posterior;
     }
     q[0]=ox;q[1]=oy;q[2]=oz;
   }
@@ -1398,7 +1406,7 @@ function reshapeStoreShirt(geo, source, id, female) {
       const n=Math.hypot(x,y,z);if(n>.00001){normals[k]=x/n;normals[k+1]=y/n;normals[k+2]=z/n;}
     }
   }
-  shirtFitsByGeo.set(source,{id,female,p:P.array.slice(),n:N.array.slice()});
+  shirtFitsByGeo.set(source,{id,female,v8Posterior,p:P.array.slice(),n:N.array.slice()});
   geo.computeBoundingSphere();
 }
 // Sheathed hardwood shaft and collar on the existing left/right IDs.
@@ -1419,7 +1427,7 @@ async function buildV5(p, def, opts, low, body, skel, names) {
     : await v5Geometry(url, names);
   const dy = typeof def.v5dy === 'object' ? def.v5dy[base] || 0 : def.v5dy || 0;   // [v144] per body (the female helmet sits 1.5 cm higher)
   const geo = g0.clone(); if (def.crownFit || dy) geo.setAttribute('position', geo.attributes.position.clone());
-  if (SHIRT_FITS[def.id]) reshapeStoreShirt(geo, g0, def.id, p.female);
+  if (SHIRT_FITS[def.id]) reshapeStoreShirt(geo, g0, def.id, p.female, p.v8 === true && !p.forCrew && !low);
   if (p.v7 && !p.female && !p.forCrew && body.userData.sourceLocked && def.boots && def.id !== 'sandals' && fitV7MaleSole(geo.attributes.position)) {
     // Skinned pose/peg index, authored dye/UVs, and upper shaft are unchanged.
     geo.computeVertexNormals();

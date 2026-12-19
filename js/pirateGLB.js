@@ -283,7 +283,7 @@ function v7Material(src, p, low, tint) {
     }
     if (v8) applyV8Finish(s, p.female, !!p._plaitFlow);
   };
-  m.customProgramCacheKey = () => v8 ? ('v8-look-directional-' + (p.female ? 'f' : 'm') + (p._plaitFlow ? '-plait-flow1' : '') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour'); return m;
+  m.customProgramCacheKey = () => v8 ? ('v8-look-directional-' + (p.female ? 'f' : 'm') + (p._plaitFlow ? '-plait-flow1' : '') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour') + (p._plaitFlow ? '-plait-flow1' : ''); return m;
 }
 let _grad = null;
 // Finish the fitted item after dye, glow, rig and cape hooks have been installed.
@@ -466,6 +466,8 @@ export function softenFemaleV8HairNormals(position, normal, tint) {
   return result;
 }
 const v8HairRefine = typeof location === 'undefined' || new URLSearchParams(location.search).get('pirateHair') !== '0';
+// Low keeps its V7 shading and textures. Opt-in while physical iPhones are untested.
+const lowPlaitPreview = typeof location !== 'undefined' && new URLSearchParams(location.search).get('pirateHairLow') === '1';
 const v8PlaitFlow = typeof location === 'undefined' || new URLSearchParams(location.search).get('pirateHairFlow') !== '0';
 // One bind-space mask for the known native shell. Weld exact seams and let
 // only proven hair and its coincident UV seam copies follow the rear plait.
@@ -521,10 +523,10 @@ export function stepFemaleV8Plait(flow, dt, clip, footState, dressed) {
   const swing=(.003+.031*flow.energy)*(dressed?.72:1);
   flow.offset.value.set(Math.sin(flow.phase)*swing,.010+(.003+.022*flow.energy)*(.5+.5*Math.cos(flow.phase*2)));
 }
-function femaleV8HairGeometry(src) {
+function femaleV8HairGeometry(src, motionOnly = false) {
   if (femaleV8HairGeo.has(src)) return femaleV8HairGeo.get(src);
   const { position, normal, _tint } = src.attributes;
-  const softened = softenFemaleV8HairNormals(position, normal, _tint);
+  const softened = motionOnly ? null : softenFemaleV8HairNormals(position, normal, _tint);
   const plait = v8PlaitFlow ? femaleV8PlaitMask(src) : null;
   if (!softened && !plait) { femaleV8HairGeo.set(src, src); return src; }
   const geometry = new THREE.BufferGeometry();
@@ -544,7 +546,8 @@ function femaleV8HairGeometry(src) {
 export class PirateGLB {
   // opts: { female, lod: 'hi'|'lo', colors }
   static async create(opts = {}) { const p = new PirateGLB(opts); await p.ready; return p; }
-  constructor({ female = false, lod = 'hi', colors = null, v4 = false, body = null, bodyURL = null, maleClipURL = null, v8Display = false } = {}) {
+  constructor({ female = false, lod = 'hi', colors = null, v4 = false, body = null, bodyURL = null, maleClipURL = null, v8Display = false, lowPlaitLocal = false } = {}) {
+    this._lowPlaitLocal = lowPlaitLocal;
     this.female = female; this.lod = lod; this.maleClipURL = maleClipURL; this.root = new THREE.Group(); this.root.name = 'pirateGLB';
     this.decals = []; this.tinted = []; this.action = null; this.clip = null;
     // body: 'v5' | 'v6' | null (null = __PIRATE_BODY_V5 ? v5 : live PIRATE_GLB). bodyURL is only used for the lightweight V7 ship-crew derivative; normal player selection is unchanged.
@@ -566,8 +569,9 @@ export class PirateGLB {
     scene.traverse((o) => {
       if (!o.isMesh) return;
       if (this.v7 && o.userData.v7) {
-        if (this.v8 && this.female && !low && v8HairRefine && o.isSkinnedMesh) {
-          o.geometry = femaleV8HairGeometry(o.geometry);
+        const lowPlait = low && this._lowPlaitLocal && lowPlaitPreview && v8PlaitFlow && this._url === PIRATE_GLB.female.lo;
+        if (this.female && v8HairRefine && o.isSkinnedMesh && ((this.v8 && !low) || lowPlait)) {
+          o.geometry = femaleV8HairGeometry(o.geometry, low);
           if (o.geometry.hasAttribute('_v8Plait')) this._plaitFlow ||= { phase: 0, energy: 0, offset: { value: new THREE.Vector2(0,.0115) } };
         }
         o.material = v7Material(o.material, this, low, o.userData.v7tint);
