@@ -1848,3 +1848,68 @@ html.isle-map-open #rotate { display: none !important; }
   #profile .pf-card::-webkit-scrollbar-track { background-color: Canvas; }
   #profile .pf-card::-webkit-scrollbar-thumb { background-color: ButtonText; border-color: Canvas; }
 }
+
+/* Mobile home: keep controls in view; the leaderboard rows use the remaining height. */
+@media (max-width: 600px) and (orientation: portrait), (pointer: coarse) and (max-height: 520px) and (orientation: landscape) {
+  #title { padding: calc(8px + var(--safe-t)) calc(8px + var(--safe-r)) calc(8px + var(--safe-b)) calc(8px + var(--safe-l)); scroll-padding-block: 8px; }
+  #title > .title-panel { width: 100%; min-width: 0; max-height: 100%; padding: 8px 10px 10px; align-items: stretch; gap: 6px; }
+  #title .col-a, #title .col-b, #title #home-board, #title .lb-pane { min-width: 0; }
+  #title .col-b, #title #home-board, #title .lb-pane { display: flex; flex-direction: column; min-height: 0; }
+  #title #home-board, #title .lb-pane { flex: 0 1 auto; }
+  #title #home-board { margin: 0; padding: 5px 7px; }
+  #title #home-board .board-title { font-size: 21px; line-height: 1.15; }
+  #title #home-board .board {
+    flex: 0 1 auto; height: auto; min-height: 2.6em;
+    max-height: min(calc(var(--lb-row) * 10), calc(var(--app-h) * .35));
+    overscroll-behavior-y: auto; /* When the title needs to scroll, allow the scroll to continue past the list edge. */
+  }
+  #title .board:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+  #title :is(.lb-modes, .lb-tabs, .pk-tabs) { flex-shrink: 0; }
+  #title :is(.lb-tabs, .pk-tabs) {
+    flex-wrap: wrap; justify-content: center; width: auto; align-self: center;
+    border-radius: 14px; overflow: visible; touch-action: manipulation;
+  }
+  #title :is(.lb-tabs, .pk-tabs) button { padding: 3px 6px; min-height: 28px; }
+  #title .start-row button.big.mode-btn { min-height: 44px; margin: 2px 0; }
+  #title #acct-home { margin-top: 0; }
+  #title #btn-acct-login { min-height: 34px; }
+  #title .spec-row { flex-direction: row; justify-content: center; gap: 3px 5px; margin: 1px 0 2px; }
+  #title .spec-row #btn-spectate { margin: 0; padding: 3px 9px; font-size: 16px; min-height: 36px; }
+  #title .spec-sw { margin: 0; max-width: 100%; }
+  #title .spec-sw button { padding: 3px 7px !important; min-height: 30px; }
+  #title #home-live { flex-basis: 100%; white-space: normal; }
+  #title .token-row.tk2 { gap: 4px; margin: 2px 0 4px; padding-inline: 2px; }
+  #title .gfx-title:not(:empty) { margin: 4px 0 0; flex: 0 0 auto; }
+  #title .gfx-title:empty { display: none; }
+  #loading > .panel.small { width: min(100%, 420px); padding: 12px; }
+  #loading > .panel h1 { font-size: clamp(28px, 9vw, 54px); overflow-wrap: break-word; }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  #title > .title-panel { display: flex; flex-direction: column; }
+  #title .col-a { flex: 0 0 auto; }
+  #title .col-b { flex: 0 1 auto; }
+  #title .col-a > .skull { display: inline-block; width: 28px; margin: 0 5px 0 0; vertical-align: middle; }
+  #title .col-a > .wordmark { display: inline-block; width: clamp(105px, 35vw, 165px); margin: 0; vertical-align: middle; }
+  #title .title-panel > .faq-btn { top: 6px; width: 34px; height: 34px; }
+  #title #btn-faq { left: 6px; }
+  #title #btn-ctl-title { left: 44px; }
+  #title #btn-sound-title { left: auto; right: 6px; }
+}
+@media (pointer: coarse) and (max-height: 520px) and (orientation: landscape) {
+  #title > .title-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #title .col-a > .skull { display: inline-block; width: 28px; margin: 0 5px 0 0; vertical-align: middle; }
+  #title .col-a > .wordmark { display: inline-block; width: 125px; margin: 0; vertical-align: middle; }
+  #title .col-a { padding-top: 28px; }
+  #title .gfx-title:not(:empty) { display: flex; }
+  #title #home-board .board { max-height: calc(var(--lb-row) * 8); }
+  #title .title-panel > .faq-btn { top: 6px; }
+  #title #btn-faq { left: 6px; }
+  #title #btn-ctl-title { left: 38px; }
+  #title #btn-sound-title { left: 70px; right: auto; }
+}
+@media (max-width: 600px) and (orientation: portrait) and (max-height: 460px),
+       (pointer: coarse) and (orientation: landscape) and (max-height: 335px) {
+  /* Zoom/tight landscape: keep everything reachable inside the title, not the document. */
+  #title > .title-panel { max-height: none; }
+  #title #home-board .board { max-height: calc(var(--lb-row) * 4); }
+}

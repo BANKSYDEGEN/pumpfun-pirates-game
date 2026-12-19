@@ -10,6 +10,7 @@ import { FOG_COLOR } from './ocean.js';
 // never show inside a hull.
 export function createWakes(quality, wavesUniform) {
   const low = quality === 'low';
+  const sternDetail = quality === 'high' || quality === 'ultra';
   const SLOTS = low ? 8 : 16;      // player + nearest ships
   const K = low ? 30 : 44;         // samples per trail
   const X = low ? 7 : 9;           // vertices across the ribbon (so it hugs the swell)
@@ -38,7 +39,7 @@ export function createWakes(quality, wavesUniform) {
   };
   const mat = new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-    defines: low ? { LOW_Q: 1 } : {},
+    defines: low ? { LOW_Q: 1 } : sternDetail ? { STERN_DETAIL: 1 } : {},
     vertexShader: /* glsl */`
       uniform float uTime; uniform vec4 uWaves[4];
       attribute vec2 aPos; attribute vec2 aSide; attribute vec4 aInfo; attribute float aLat; // aInfo: birth, speed, path distance, half beam
@@ -85,6 +86,26 @@ export function createWakes(quality, wavesUniform) {
         float foam = clamp(max(coreFoam * fade * 0.9, armF * 0.7) * inten, 0.0, 0.9);
         // aerated, clearer turquoise water around the centre trail
         float tint = exp(-(la * la) / (coreW * coreW * 5.0)) * 0.22 * fade * inten;
+        #ifdef STERN_DETAIL
+          // Stay on the sampled stern path; bow spray is emitted separately by the ship FX.
+          // The turbulence stretches at first, then disperses into the surrounding water.
+          float brisk = smoothstep(0.16, 0.95, sN);
+          float spread = smoothstep(0.0, 3.6, vAge);
+          float halfChurn = max(0.35, vB * (0.52 + 0.38 * brisk) * (1.0 + 0.78 * spread));
+          vec2 pathUV = vec2(vS * 0.62, vLatM * (1.1 - 0.42 * spread));
+          float streak = noise(pathUV + vec2(-vAge * 0.9, vAge * 0.26));
+          float broken = mix(streak, turb, 0.5);
+          float drift = (streak - 0.5) * halfChurn * (0.24 + 0.45 * spread);
+          float xCore = abs(vLatM - drift) / halfChurn;
+          float coverage = 1.0 - smoothstep(0.38, 1.22, xCore);
+          float churning = smoothstep(0.32, 0.76, broken + 0.16 * coverage) * coverage;
+          float head = smoothstep(0.0, 0.27, vAge);
+          float lifeCore = mix(2.35, 5.7, brisk);
+          float settle = 1.0 - smoothstep(0.22, lifeCore, vAge);
+          float churnFoam = churning * head * settle * settle * mix(0.55, 0.9, brisk);
+          foam = clamp(max(churnFoam, armF * 0.61) * inten, 0.0, 0.9);
+          tint = (1.0 - smoothstep(0.48, 1.75, xCore)) * head * settle * (0.20 + 0.08 * brisk) * inten;
+        #endif
         vec3 foamCol = vec3(0.9, 0.97, 1.0) * (1.0 - 0.35 * uStorm), tintCol = vec3(0.4, 0.8, 0.82) * (1.0 - 0.4 * uStorm);
         float a = clamp(foam + tint * (1.0 - foam), 0.0, 1.0);
         vec3 col = (foamCol * foam + tintCol * tint * (1.0 - foam)) / max(a, 1e-3);
