@@ -240,6 +240,7 @@ export function seaLife(scene, islands, wave, tier, splash, swimmer = null, dolp
 export const HARBOR_REEFS = Object.freeze([
   Object.freeze({ id: 'cove_outer_reef', x: -655, z: -353, radius: 8.4, seed: 3817 }),
   Object.freeze({ id: 'north_boardwalk_reef', x: -655, z: -395, radius: 8.7, seed: 5969 }),
+  Object.freeze({ id: 'cove_dive_garden', x: -663, z: -316, radius: 8.5, seed: 6839, garden: true }),
 ]);
 
 // Sample the active terrain chunk's actual triangles rather than the physics
@@ -272,6 +273,12 @@ function reefColonyMesh(q, bed, FM, seaY, low) {
     [0x66442f, 0xae714a, 0xd1a368], // fluted tube sponge
     [0x414b34, 0x748759, 0xaab482], // layered lettuce coral
   ].map(c => c.map(v => new T.Color(v)));
+  const garden = q.garden ? [
+    [0x58483d, 0xb19b70, 0xd8cfa1], // limestone antler
+    [0x513747, 0xb48980, 0xd0ac97], // rose sea fans
+    [0x5b4638, 0xab7554, 0xd5a673], // ochre sponges
+    [0x414f3e, 0x83966d, 0xbdc48f], // broad cup coral
+  ].map(c => c.map(v => new T.Color(v))) : null;
   const W = {}, color = new T.Color();
   // Even the independent Tempest field's worst possible trough is > -3.3 m.
   // Leave a generous 0.45 m environmental margin, including the rocky rim.
@@ -329,9 +336,15 @@ function reefColonyMesh(q, bed, FM, seaY, low) {
   }
   for (let i=0; i < (low ? 17 : 26); i++) {
     const theta = .19 + 2.399963 * i, radius = Math.sqrt((i+.6) / 26) * q.radius;
-    const x=q.x+Math.cos(theta)*radius, z=q.z+Math.sin(theta)*radius*.76;
+    // The garden has two staggered outcrops and a corridor between them.
+    // Each stem is still sampled against the current terrain triangle.
+    const bank = i%2 ? 1 : -1;
+    const x = q.x + (garden ? bank*(3.42+Math.cos(theta)*radius*.43) : Math.cos(theta)*radius);
+    const z = q.z + (garden ? Math.sin(theta)*radius*.94+bank*.77 : Math.sin(theta)*radius*.76);
     const bottom=bed(x,z), nominal=FM.waterAt(x,z,W);
-    const phase=rand()*6.28, design=i%4, size=.65+rand()*.65, tones=palette[design];
+    const phase=rand()*6.28, design=garden?(i+Math.floor(i/4))%4:i%4;
+    const size=(.65+rand()*.65)*(garden?(i%7===0?1.33:.90):1);
+    const tones=(garden||palette)[design];
     if (W.k!=='sea' || !Number.isFinite(nominal) || !Number.isFinite(bottom) || bottom>limit-.25) continue;
     const h = Math.min(size, (limit-bottom)*.83), y=bottom-.07;
     stack.push({x,z,base:bottom,top:Math.min(limit,y+h*1.24),radius:h*.88});
@@ -377,7 +390,8 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
   if (!footRoot || !FM?.waterAt || !FM?.TERRAIN || !FM.CO?.COAST_ON ||
       (typeof location !== 'undefined' && new URLSearchParams(location.search).get('reefs') === '0')) return null;
   const low = quality === 'low', terrain = FM.TERRAIN, seaY = FM.FOOT_SWIM.seaY;
-  const sites = HARBOR_REEFS.map(q => {
+  const gardenOff = typeof location !== 'undefined' && new URLSearchParams(location.search).get('divegarden') === '0';
+  const sites = HARBOR_REEFS.filter(q => !q.garden || !gardenOff).map(q => {
     const ci=Math.floor((q.x-terrain.X0)/(terrain.G*terrain.CH)), cj=Math.floor((q.z-terrain.Z0)/(terrain.G*terrain.CH));
     return { ...q, ci, name: 'chunk_'+ci+'_'+cj };
   });
@@ -421,7 +435,7 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
     if(!reef||!info||!bed){empty();return;}
     // At surface-camera height only the refraction signal is needed;
     // skip real reef draws occluded by the opaque ocean above this height.
-    const underwaterDraw = !optics || cam.y<3.25;
+    const underwaterDraw = (!optics && !q.garden) || cam.y<3.25;
     reef.visible=underwaterDraw;
     const count=low?4:8;
     if(!fish){
@@ -443,11 +457,17 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
     for(let i=0;i<count;i++){
       // Two staggered lanes bank together around the reef, with a breathing
       // collective orbit rather than a line of identical rigid circles.
-      const a = optics
-        ? waveT*.44 - Math.floor(i/2)*.245 + (i%2)*.135 + q.seed*.017 + .047*Math.sin(.94*waveT+i*.74)
-        : waveT*.49+i*.214+q.seed*.017;
-      const r = optics ? 3.75+(i%2)*.64+.32*Math.sin(waveT*.53+i*.81) : 4.2+(i%3)*.54;
-      const x=q.x+Math.cos(a)*r, z=q.z+Math.sin(a)*r*.79;
+      const a = q.garden
+        ? waveT*.31 - Math.floor(i/2)*.155 + (i%2)*.11 + q.seed*.017 + .035*Math.sin(.83*waveT+i*.49)
+        : optics
+          ? waveT*.44 - Math.floor(i/2)*.245 + (i%2)*.135 + q.seed*.017 + .047*Math.sin(.94*waveT+i*.74)
+          : waveT*.49+i*.214+q.seed*.017;
+      const r = q.garden ? 3.58+(i%2)*.58+.18*Math.sin(waveT*.53+i*.61)
+        : optics ? 3.75+(i%2)*.64+.32*Math.sin(waveT*.53+i*.81) : 4.2+(i%3)*.54;
+      const stride = q.garden ? 1.21 : .79;
+      // Low's coarser ocean grid needs the deeper flank of the same route,
+      // especially at a Tempest trough. Slope clearance is still verified below.
+      const x = q.x+Math.cos(a)*r-(q.garden && low ? 2.2 : 0), z = q.z+Math.sin(a)*r*stride;
       const b=bed(x,z), f=FM.waterAt(x,z,W);
       if(W.k!=='sea'||!Number.isFinite(f)||!Number.isFinite(b))continue;
       const [wx,wz]=footToHarbor(x,z), size=(optics ? .57 : .48)+(i%4)*.06;
@@ -466,9 +486,12 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
       for(const stem of info.anchors)if((stem.x-x)**2+(stem.z-z)**2<(stem.radius+size*.64)**2) floor=Math.max(floor,stem.top);
       floor+=.22+size*.14;
       if(top<floor)continue;
-      const y=Math.max(floor,top-(.71+.13*Math.sin(waveT*.8+i)));
-      const heading=Math.atan2(-Math.sin(a),Math.cos(a)*.79);
-      dummy.position.set(x,y,z); dummy.rotation.set(0,heading,0);
+      const schoolDepth = q.garden ? .92 + .20*Math.sin(a*.5+waveT*.24) + (i%2)*.23
+        : .71+.13*Math.sin(waveT*.8+i);
+      const y=Math.max(floor,top-schoolDepth);
+      const heading=Math.atan2(-Math.sin(a),Math.cos(a)*stride);
+      dummy.position.set(x,y,z);
+      dummy.rotation.set(0,heading,q.garden ? .10*Math.cos(a*2.0) : 0);
       dummy.scale.setScalar(size);dummy.updateMatrix();
       fish.setMatrixAt(n,dummy.matrix);
       if (optics) {

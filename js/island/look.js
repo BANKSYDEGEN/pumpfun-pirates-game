@@ -126,6 +126,7 @@ export function softRamp() {
 // metres per texture tile, bump strength, per layer
 const SCALE = [7, 5, 2.4, 4, 3.2, 1.6, 2.2, 3.5, 4, 9, 2.6, 3.2, 1.2], BUMP = [0.9, 0.7, 0.8, 1.4, 1.2, 1.0, 0.5, 0.6, 1.2, 1.6, 1.6, 1.4, 0.6];
 export const NL = SCALE.length; // layer count (13); aMat 13 = on-foot terrain splat (aW0 / aW1 weights)
+const DIVE_GARDEN_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('divegarden') !== '0';
 const VERT_DECL = '\nattribute float aMat; varying float vMat; varying vec3 vOP; varying vec3 vON; attribute vec4 aW0; attribute vec4 aW1; varying vec4 vW0; varying vec4 vW1;\n';
 const VERT_BODY = 'vMat = aMat; vOP = position; vON = normal; vW0 = aW0; vW1 = aW1;\n';
 function fragDecl(low) {
@@ -162,6 +163,22 @@ if (isM > 0) {
     // compact leaf litter rather than the vein pattern made for palm cards.
     vec3 qRock=vec3(vOP.x+.22*vOP.y, vOP.y+vOP.z*.13-vOP.x*.055, vOP.z-vOP.y*.19);
     vec3 qSand=vec3(vOP.x*.932+vOP.z*.36,vOP.y,vOP.z*.932-vOP.x*.36);
+    ${!low && HARBOR_SURFACE_ON ? `
+    // West Harbor land only. 0.05 m is the existing sea datum in
+    // coast.js; wave height, seabed and every terrain vertex stay intact.
+    float openCoast=harbor*(1.0-smoothstep(-625.0,-610.0,vOP.x))*
+      smoothstep(.05,.22,vOP.y)*(1.0-smoothstep(.08,.58,vW1.z));
+    float shoreSand=openCoast*smoothstep(.12,.78,vW0.x+vW0.y)*(1.0-smoothstep(4.3,6.8,vOP.y));
+    if (shoreSand>.001) {
+      vec2 shoreP=vOP.xz+vec2(681.0,231.0);
+      // Displace the existing sand sample, not the terrain. Incommensurate
+      // directions scramble the old 7m tile without a new texture lookup.
+      qSand.xz+=shoreSand*vec2(
+        .72*sin(shoreP.y*.32+shoreP.x*.097)+.33*sin(shoreP.x*.61-shoreP.y*.093),
+        .63*sin(shoreP.x*.28-shoreP.y*.113)+.29*sin(shoreP.y*.53+shoreP.x*.187));
+    }
+    ` : ''}
+
     vec2 L[8]; L[0]=isTri(0,qSand,tw); L[1]=L[0]*vec2(.83,.66);
     vec3 qGrass=vec3(vOP.x*.857-vOP.z*.515,vOP.y,vOP.z*.857+vOP.x*.515);
     qGrass.xz+=vec2(1.9,-2.3)*sin(qGrass.zx*vec2(.037,.029));
@@ -190,13 +207,65 @@ if (isM > 0) {
     diffuseColor.rgb *= mix(vec3(1.),mix(vec3(.75,.70,.61),vec3(1.07,1.03,.96),grit*.76+field*.24),earth*.79);
     float shade=smoothstep(.26,.72,.57*d.x+.43*d.y);
     diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.81,.86,.77),vec3(1.10,1.09,.98),shade*.68+field*.32), green*.87);
-    diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.67,.73,.75),vec3(.93,.96,.92),shade), wet*.93);
+    diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.67,.73,.75),vec3(.93,.96,.92),shade), wet*.93${!low && HARBOR_SURFACE_ON ? '*(1.0-.74*shoreSand)' : ''});
     diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.73,.80,.82),vec3(1.13,1.085,.97),shade),stone*.63);
     if(harbor>.001) {
       float cliff=stone*smoothstep(.27,.72,1.0-tw.y);
       float bedding=sin(vOP.y*.64+vOP.x*.047-vOP.z*.052+(L[4].y-.5)*3.20);
       diffuseColor.rgb*=1.0+harbor*cliff*bedding*.065;
     }
+    ${!low && HARBOR_SURFACE_ON ? `
+    if (shoreSand>.001) {
+      // Irregular wick line above the current surveyed shore; avoid a
+      // paper-straight contour or dark bands on the plaza cobbles.
+      float wrack=.135*sin(vOP.z*.217+vOP.x*.073)+.053*sin(vOP.z*.41-vOP.x*.163);
+      float seep=1.0-smoothstep(.47,1.45,vOP.y+wrack*1.45);
+      float grain=smoothstep(.31,.79,.58*L[0].x+.42*L[0].y);
+      vec3 drySand=mix(vec3(.83,.86,.83),vec3(1.30,1.31,1.28),.48*field+.52*grain);
+      vec3 wetSand=mix(vec3(.49,.51,.50),vec3(.79,.80,.77),.65*grain+.35*field);
+      // Only material detail: wet pack loses its sharp wind ripple relief.
+      diffuseColor.rgb*=mix(vec3(1.0),mix(drySand,wetSand,seep*.92),shoreSand);
+      d.y=mix(d.y,.50,seep*shoreSand*.56);
+      float deposited=smoothstep(.36,.68,L[3].x*.43+L[4].y*.57) *
+        smoothstep(.16,.51,field+stone*.44);
+      // Silt mottles and glints only where existing material signals grit.
+      float gravel=smoothstep(.36,.68,stone+.34*L[0].y)*deposited;
+      diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(.79,.80,.77),vec3(1.12,1.12,1.07),grain),shoreSand*gravel*.62);
+    }
+    float ledgeCoast=openCoast*stone*(1.0-smoothstep(18.0,24.0,vOP.y));
+    if (ledgeCoast>.002) {
+      // Broken, oblique bedding and fine oxide stains, only on existing
+      // stone. No squares, faux boulders, or separate rock geometry.
+      float seam=vOP.y*.74+vOP.z*.109-vOP.x*.071+(L[4].y-.50)*2.4;
+      float stratum=.5+.5*sin(seam);
+      float f=clamp(fwidth(seam)*.42,.02,.20);
+      float seamDust=smoothstep(.48-f,.78+f,stratum);
+      float minerals=.56*seamDust+.44*shade;
+      diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.70,.78,.82),vec3(1.22,1.13,1.00),minerals),ledgeCoast*.72);
+    }
+    ` : ''}
+    ${low || !DIVE_GARDEN_ON ? '' : `
+    // Dive Garden: bedding stays on the actual terrain, not an overlay floor.
+    // Sand ripples and limestone reuse the existing loaded surface samples.
+    vec2 reefP = vOP.xz-vec2(-663.,-316.);
+    if(vOP.y<-.45 && dot(reefP,reefP)<384.0) {
+      vec2 reefLocal=reefP/vec2(13.,18.);
+      float reefBlend=1.-smoothstep(.58,1.12,dot(reefLocal,reefLocal));
+      float trench=1.-smoothstep(.19,.44,abs(reefLocal.x+.085*sin(reefP.y*.25)));
+      float ripplePhase=reefP.y*2.50+reefP.x*.71+.69*sin(reefP.x*.57)+.36*sin(reefP.y*.33);
+      float ripple=sin(ripplePhase);
+      float aa=1.-smoothstep(.45,2.25,fwidth(ripplePhase));
+      float cover=smoothstep(.22,.81,abs(reefLocal.x)+.46*(1.-tw.y)+.24*(L[3].y-.45))*(1.-.82*trench);
+      vec3 sand=mix(vec3(.190,.180,.128),vec3(.365,.333,.241),smoothstep(.16,.84,L[0].x*.77+field*.23));
+      sand*=1.+.18*aa*ripple;
+      float seams=.5+.5*sin(reefP.y*.42+vOP.y*1.07+reefP.x*.25+L[4].y*.94);
+      vec3 lime=mix(vec3(.122,.136,.105),vec3(.326,.333,.256),smoothstep(.18,.89,L[4].x*.61+seams*.39));
+      float lightFall=1.-.46*smoothstep(3.5,12.,-vOP.y);
+      vec3 beds=mix(sand,lime,cover)*mix(vec3(.68,.91,.98),vec3(1.),lightFall)*lightFall;
+      diffuseColor.rgb=mix(diffuseColor.rgb,beds,reefBlend*smoothstep(.45,2.2,-vOP.y)*.91);
+      d=mix(d,mix(vec2(.52+.15*aa*ripple,.43+.12*aa*ripple),L[4],cover),reefBlend*.72);
+    }
+    `}
     // Skull Peak reads as layered natural limestone, not a masonry tile.
     // No extra samples or lookups; all stains live on the terrain itself.
     if(vOP.x>40.0 && vOP.x<153.0 && vOP.z>118.0 && vOP.z<241.0){

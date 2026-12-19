@@ -143,7 +143,7 @@ export function pirateLookRevision({ lod = 'hi', phone = false, body = null, alt
   return pick === 'v7' ? 7 : 8;
 }
 
-export function applyV8Finish(shader, female = false) {
+export function applyV8Finish(shader, female = false, femaleFlow = false) {
   // Keep the paint colours, eye outlines, tattoo and uncovered fabric. The
   // existing mask separates skin and hair from artwork which must not change.
   shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
@@ -165,11 +165,31 @@ export function applyV8Finish(shader, female = false) {
       float skinGrain8 = sin(pore8.x+sin(pore8.y*.57))*sin(pore8.y*.84);
       // Reuse the authored texture/masks but remove the generic bright rim.
       // The finish follows the mesh curl direction and the real sunlight instead.
+      ${femaleFlow ? `
+      // Splitting the comb field by the existing center part keeps the
+      // directional fibre ribbons alongside the actual swept locks.
+      float side8 = sqrt(vBind7.x*vBind7.x + .00001);
+      float down8 = 1.38-vBind7.y;
+      float sweep8 = side8*.79 + down8*(.46+.25*smoothstep(-.21,.15,vBind7.z))
+        + .055*vBind7.z + .015*sin(down8*15.-vBind7.z*7.);
+      // The existing single braid gets shorter, gently oscillating fibres.
+      // These are shading details, not additional hair ribbons or meshes.
+      float plait8 = (1.-smoothstep(.062,.126,side8))*(1.-smoothstep(.83,1.015,vBind7.y))
+        *(1.-smoothstep(-.10,-.05,vBind7.z));
+      float braidComb8 = vBind7.x*.8 - .23*vBind7.z + .010*sin(vBind7.y*67. + side8*13.);
+      float comb8 = mix(sweep8,braidComb8,plait8);
+      float ribbon8 = sin(comb8*138. + .33*sin(down8*20.));
+      float ribbonAA8 = 1.-smoothstep(.50,2.2,fwidth(comb8*138.));
+      float fibre8 = comb8*418. + .42*sin(comb8*108.);
+      float fibreAA8 = 1.-smoothstep(.48,2.6,fwidth(fibre8));
+      float strands8 = .63*ribbon8*ribbonAA8 + .37*sin(fibre8)*fibreAA8;
+      ` : `
       vec3 hairAxis8 = vec3(1.0, ${female ? '.23' : '.48'}, -.35);
       float comb8 = dot(vBind7,hairAxis8) + .0065*sin(vBind7.y*44.0);
       float fibre8 = comb8*385.0;
       float fibreAA8 = 1.0-smoothstep(.58,2.8,fwidth(fibre8));
       float strands8 = sin(fibre8)*fibreAA8;
+      `}
       float sheen8 = 0.0;
       #if NUM_DIR_LIGHTS > 0
         // Gradient cross-step follows a comb iso-line on the currently
@@ -187,10 +207,31 @@ export function applyV8Finish(shader, female = false) {
         float light8 = clamp(dot(reflectedLight.directDiffuse,vec3(.2126,.7152,.0722))*2.7,0.0,1.0);
         sheen8 = broad8*facing8*light8*step(1e-24,flow2);
       #endif
-      outgoingLight *= 1.0 + skinMask8*skinGrain8*skinAA8*.035 + hairMask8*strands8*.026;
+      outgoingLight *= 1.0 + skinMask8*skinGrain8*skinAA8*.035 + hairMask8*strands8*${femaleFlow ? '.091' : '.026'};
+      #if NUM_DIR_LIGHTS > 0
+        // Shape the skin in wider shots as well as close-ups. A soft
+        // terminator response and broad, restrained satin highlight use
+        // the real key light, not the camera-facing outline.
+        float skinFace8 = skinMask8 * (1.0-smoothstep(.06,.43,mask7.b));
+        vec3 skinKey8 = directionalLights[0].direction;
+        float skinNL8 = dot(normal,skinKey8);
+        float skinWrap8 = (1.0-smoothstep(.02,.70,abs(skinNL8-.16))) *
+          smoothstep(-.30,.04,skinNL8);
+        float skinNV8 = clamp(dot(normal,normalize(vViewPosition)),0.0,1.0);
+        float skinHalf8 = max(dot(normal,half8),0.0);
+        float skinSatin8 = skinHalf8*skinHalf8;
+        skinSatin8 *= skinSatin8;
+        skinSatin8 *= skinSatin8;
+        vec3 skinLight8 = directionalLights[0].color;
+        skinLight8 /= max(1.0,max(skinLight8.r,max(skinLight8.g,skinLight8.b)));
+        outgoingLight += skinFace8 * skinLight8 * (
+          diffuseColor.rgb * skinWrap8 * vec3(.128,.097,.071) +
+          (.030 + .032*skinNV8) * skinSatin8 * smoothstep(.03,.43,skinNL8));
+      #endif
+
       // A soft restrained lobe preserves the hair dye instead of adding a
       // second gold/white wash. Eyes, brows, skin finish and ink are not edited.
-      outgoingLight += diffuseColor.rgb*hairMask8*sheen8*(.116+strands8*.023);
+      outgoingLight += diffuseColor.rgb*hairMask8*sheen8*(.116+strands8*${femaleFlow ? '.056' : '.023'});
       #include <opaque_fragment>`);
   return shader;
 }
@@ -235,9 +276,14 @@ function v7Material(src, p, low, tint) {
       float contour = pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.0);
       outgoingLight += contour * (1.0-lidK7) * diffuseColor.rgb * vec3(0.16,0.145,0.12);
       #include <opaque_fragment>`);
-    if (v8) applyV8Finish(s, p.female);
+    if (p._plaitFlow) {
+      s.uniforms.uV8PlaitFlow = p._plaitFlow.offset;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float _v8Plait; uniform vec2 uV8PlaitFlow;')
+        .replace(' vBind7 = position;', ' vBind7 = position; transformed += vec3(uV8PlaitFlow.x,0.,-uV8PlaitFlow.y)*_v8Plait;');
+    }
+    if (v8) applyV8Finish(s, p.female, !!p._plaitFlow);
   };
-  m.customProgramCacheKey = () => v8 ? ('v8-look-directional-' + (p.female ? 'f' : 'm') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour'); return m;
+  m.customProgramCacheKey = () => v8 ? ('v8-look-directional-' + (p.female ? 'f' : 'm') + (p._plaitFlow ? '-plait-flow1' : '') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour'); return m;
 }
 let _grad = null;
 // Finish the fitted item after dye, glow, rig and cape hooks have been installed.
@@ -420,15 +466,72 @@ export function softenFemaleV8HairNormals(position, normal, tint) {
   return result;
 }
 const v8HairRefine = typeof location === 'undefined' || new URLSearchParams(location.search).get('pirateHair') !== '0';
+const v8PlaitFlow = typeof location === 'undefined' || new URLSearchParams(location.search).get('pirateHairFlow') !== '0';
+// One bind-space mask for the known native shell. Weld exact seams and let
+// only proven hair and its coincident UV seam copies follow the rear plait.
+// The neck, crown, face, front locks, rig, indices and rest pose stay put.
+export function femaleV8PlaitMask(src) {
+  const P = src.getAttribute('position'), T = src.getAttribute('_tint'), I = src.getIndex();
+  if (!P || !T || !I || P.count !== 27268 || P.count !== T.count) return null;
+  const hair = TINTS.indexOf('hair'), n = P.count, rep = new Uint32Array(n);
+  const ids = new Map(), w = new Float32Array(n);
+  for (let i=0;i<n;i++) {
+    const x=P.getX(i), y=P.getY(i), z=P.getZ(i);
+    const k=[x,y,z].map(v=>Math.round(v*20000)).join(',');
+    if(!ids.has(k))ids.set(k,i);
+    const a=rep[i]=ids.get(k);
+    if(Math.round(T.getX(i))!==hair || y>.85 || Math.abs(x)>.089 || z>=-.052)continue;
+    const yFall=1-THREE.MathUtils.smoothstep(y,.34,.85);
+    const side=(1-THREE.MathUtils.smoothstep(Math.abs(x),.047,.089))*(1-THREE.MathUtils.smoothstep(z,-.09,-.052));
+    w[a]=Math.max(w[a],yFall*side);
+  }
+  // Actual triangle connectivity pins the boundary, unlike relying on tint
+  // alone. Limit motion growth along adjacent edges so the plait can shift
+  // while no bordering skin/paint triangle stretches into a sliver.
+  const nEdge=[], caps=[];
+  const edge=(a,b)=>{
+    if(a===b || (!w[a]&&!w[b]))return;
+    const len=Math.hypot(P.getX(a)-P.getX(b),P.getY(a)-P.getY(b),P.getZ(a)-P.getZ(b));
+    nEdge.push(a,b);caps.push(len*17);
+  };
+  for(let i=0;i<I.count;i+=3){
+    const a=rep[I.getX(i)], b=rep[I.getX(i+1)], c=rep[I.getX(i+2)];
+    edge(a,b); edge(b,c); edge(c,a);
+  }
+  for(let it=0;it<24;it++){
+    let touched=false;
+    for(let i=0;i<caps.length;i++){
+      const a=nEdge[2*i],b=nEdge[2*i+1], d=caps[i];
+      if(w[a]>w[b]+d+1e-5){w[a]=w[b]+d;touched=true;}
+      else if(w[b]>w[a]+d+1e-5){w[b]=w[a]+d;touched=true;}
+    }
+    if(!touched)break;
+  }
+  const out=new Uint8Array(n);
+  for(let i=0;i<n;i++)out[i]=Math.round(255*w[rep[i]]);
+  return new THREE.BufferAttribute(out,1,true);
+}
+export function stepFemaleV8Plait(flow, dt, clip, footState, dressed) {
+  const cap=Math.max(0,Math.min(.05,Number.isFinite(dt)?dt:0));
+  const wet=/^(swim|tread|climb|hop|canoe)$/.test(footState||'');
+  // Small inertia instead of snapped on/off at walk and run transitions.
+  const demand=wet?0:clip==='run'?1:clip==='walk'?.56:0;
+  flow.energy += (demand-flow.energy)*(1-Math.exp(-cap*7));
+  flow.phase = (flow.phase+cap*(3.5+7*flow.energy))%(Math.PI*2);
+  const swing=(.003+.031*flow.energy)*(dressed?.72:1);
+  flow.offset.value.set(Math.sin(flow.phase)*swing,.010+(.003+.022*flow.energy)*(.5+.5*Math.cos(flow.phase*2)));
+}
 function femaleV8HairGeometry(src) {
   if (femaleV8HairGeo.has(src)) return femaleV8HairGeo.get(src);
   const { position, normal, _tint } = src.attributes;
   const softened = softenFemaleV8HairNormals(position, normal, _tint);
-  if (!softened) { femaleV8HairGeo.set(src, src); return src; }
+  const plait = v8PlaitFlow ? femaleV8PlaitMask(src) : null;
+  if (!softened && !plait) { femaleV8HairGeo.set(src, src); return src; }
   const geometry = new THREE.BufferGeometry();
   geometry.name = src.name;
   geometry.setIndex(src.index);
-  for (const [name, attr] of Object.entries(src.attributes)) geometry.setAttribute(name, name === 'normal' ? softened : attr);
+  for (const [name, attr] of Object.entries(src.attributes)) geometry.setAttribute(name, name === 'normal' && softened ? softened : attr);
+  if (plait) geometry.setAttribute('_v8Plait', plait);
   geometry.morphAttributes = src.morphAttributes;
   geometry.morphTargetsRelative = src.morphTargetsRelative;
   geometry.boundingBox = src.boundingBox; geometry.boundingSphere = src.boundingSphere;
@@ -463,7 +566,10 @@ export class PirateGLB {
     scene.traverse((o) => {
       if (!o.isMesh) return;
       if (this.v7 && o.userData.v7) {
-        if (v8HairRefine && this.v8 && this.female && !low && o.isSkinnedMesh) o.geometry = femaleV8HairGeometry(o.geometry);
+        if (this.v8 && this.female && !low && v8HairRefine && o.isSkinnedMesh) {
+          o.geometry = femaleV8HairGeometry(o.geometry);
+          if (o.geometry.hasAttribute('_v8Plait')) this._plaitFlow ||= { phase: 0, energy: 0, offset: { value: new THREE.Vector2(0,.0115) } };
+        }
         o.material = v7Material(o.material, this, low, o.userData.v7tint);
         return;
       }
@@ -533,6 +639,7 @@ export class PirateGLB {
     u.set(b, m); }
   update(dt) { // [Emerly perf-v304] distance LOD on the mixer (posts still run when near / mid so swim + zipline grips stay live)
     if (this._face) this._faceTick(dt);
+    if (this._plaitFlow) stepFemaleV8Plait(this._plaitFlow, dt, this.clip, this.footState, !!(this.items?.outfit || this.items?.cape));
     const step = OPT_ON ? animStep(this, dt) : dt;
     if (step > 0) { this.mixer?.update(step); for (const k in this.items || {}) this.items[k]?.mixer?.update(step); }
     else if (this._zip?.w > 0 || this._sw?.w > 0) { /* keep procedural grips / swim when layered even if mixer skipped */ }
