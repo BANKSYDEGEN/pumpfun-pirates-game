@@ -29,6 +29,7 @@ import { SHIP_RANGE } from '../shoreCombat.js'; // [v347] t1821u musket balls re
 import * as CO from '../island/coast.js';
 import * as BA from '../island/battleAreas.js';
 import { MAIN_GATE } from '../island/coliseum.js';
+import { ARMORY_KEEPER_STANDS } from '../island/weaponShopFinish.js';
 import { addShopKeepers } from '../island/shopKeepers.js'; // [shop-npcs] V7 shopkeepers behind the weapon counters
 import { swordGeo, musketGeo, swordGlow, SWORD_IDS, SWORD_DEFAULT, MUSKET_IDS, MUSKET_DEFAULT, musketMuzzle, loadWeaponModels, weaponEmpty, applyLegendaryOrnament } from './swords.js';
 import { toon } from '../toon.js';
@@ -181,8 +182,18 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     return { ...r, tab, vendor, slot, q, g, glb: null, door: { lx: dlx, lz: dlz, ly: r.yaw, house: { lx: r.lx, lz: r.lz, w: r.w, d: r.d } } };
   });
   // [shop-npcs] a V7 shopkeeper behind every weapon counter (building-local: the counter's far side, facing the customer)
-  addShopKeepers(root, SH.map((r) => { const [hx, hz] = H(r.lx, r.lz), wy = yawW(r.yaw), c = Math.cos(wy), sn = Math.sin(wy), lx = r.door[0], lz = r.door[1] - 2.4;
-    const x = hx + c * lx + sn * lz, z = hz - sn * lx + c * lz; return { x, z, y: () => world.ground(x, z), yaw: wy }; }), !!low, 'weapon_shop_keepers');
+  const keeperLotPos = new THREE.Vector3();
+  addShopKeepers(root, SH.map((r) => {
+    const stand = ARMORY_KEEPER_STANDS[r.id];
+    const [hx,hz] = H(r.lx,r.lz), wy = yawW(r.yaw), c = Math.cos(wy), sn = Math.sin(wy);
+    const lx = stand?.x ?? r.door[0], lz = stand?.z ?? (r.door[1] - 2.4);
+    const x = hx + c * lx + sn * lz, z = hz - sn * lx + c * lz;
+    const y = () => {
+      const lot = stand && scene.getObjectByName(r.empty)?.parent;
+      return lot ? lot.getWorldPosition(keeperLotPos).y + stand.y : world.ground(x,z);
+    };
+    return { x, z, y, yaw: wy + (stand?.turn || 0), armoryFill: !!stand };
+  }), !!low, 'weapon_shop_keepers');
   // [v250]/[t1714u] door_swords / door_muskets hide the outdoor placeholder once the GLB loads.
   // Counter interact points (fixCounter) stay at the customer side of each physical counter — setShopDoor must NOT clobber them onto the doorway.
   const _dv = new THREE.Vector3(), _dq = new THREE.Quaternion(), _df = new THREE.Vector3();

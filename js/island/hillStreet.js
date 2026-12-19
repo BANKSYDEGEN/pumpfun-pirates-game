@@ -18,6 +18,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { softRamp } from './look.js';
+import { armoryFillMaterial, markArmoryFill } from './weaponShopFinish.js';
 import { libMaterial } from './libTex.js';   // [Timothy] the shared material library (TEXCOORD_0 = layer code)
 import { SQUAD_HALL } from './hillShops.js';  // [Timothy v312] the widened Squad Hall (R0) footprint / door / E · SQUAD HALL point (generated)
 
@@ -73,21 +74,31 @@ function armoryMaterialMetres(mesh) {
 const SIGN_MERGE = (() => { try { return !/[?&]signmerge=0/.test(location.search); } catch { return true; } })();
 export function loadHill(low) {
   if (!HILL_GLB_ON) return Promise.resolve(null);
-  const solid = libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), low); solid.name = 'hill_solid';   // shop floors lie 1 cm over the terrain
+  const solid = libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), low); solid.name = 'hill_solid'; armoryFillMaterial(solid);   // shop floors lie 1 cm over the terrain
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'hill_glow';
   let armorySolid;
+  const makeArmorySolid = () => {
+    const m = solid.clone();
+    // Three clones userData but not its compile hook.
+    delete m.userData.armoryRoomFill;
+    return armoryFillMaterial(libMaterial(m, true));
+  };
   const pick = (m,armory) => /glow/.test(m.name) ? glow :
-    armory ? (armorySolid ||= libMaterial(solid.clone(), true)) : solid, lots = {};
+    armory ? (armorySolid ||= makeArmorySolid()) : solid, lots = {};
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const load = stem => loader.loadAsync(`assets/island/${stem}${low ? '_low' : ''}.glb`);
   const one = (f) => loadHillArmoryArt(f,low,load,Q?.get('hillarmories')==='0').then(gl => {
     gl.scene.updateMatrixWorld(true); const inv = new THREE.Matrix4(), rel = new THREE.Matrix4();
-    gl.scene.traverse(o => { if (!/^hill_[LR]\d+$/.test(o.name) || o.isMesh) return; inv.copy(o.matrixWorld).invert(); const ex = o.userData || {}, lods = []; let sign = null, empty = null;
+    gl.scene.traverse(o => { if (!/^hill_[LR]\d+$/.test(o.name) || o.isMesh) return; inv.copy(o.matrixWorld).invert(); const ex = o.userData || {}, lods = []; let sign = null, empty = null, armoryRoom = null;
+      if ((ex.kind === 'musket' && o.name === 'hill_R2') || (ex.kind === 'sword' && o.name === 'hill_R3')) {
+        try { armoryRoom = JSON.parse(ex.interior); } catch {}
+      }
       for (const c of o.children) { const lv = +(/_LOD(\d)$/.exec(c.name) || [])[1];
         if (!isNaN(lv)) { const g = new THREE.Group(); g.name = c.name;
           c.traverse(mm => { if (!mm.isMesh) return; const mesh = new THREE.Mesh(mm.geometry, pick(mm.material,!low && ex.armoryMaterialMetres)); rel.multiplyMatrices(inv, mm.matrixWorld).decompose(mesh.position, mesh.quaternion, mesh.scale);
             if (!low && ex.armoryMaterialMetres && mesh.material === armorySolid)
               armoryMaterialMetres(mesh);
+            if (armoryRoom && mesh.material !== glow) markArmoryFill(mesh, armoryRoom);
             mesh.name = c.name + '_' + mesh.material.name.replace('hill_', ''); mesh.castShadow = !low && mesh.material !== glow; mesh.receiveShadow = !low && mesh.material !== glow; g.add(mesh); });
           lods[low ? lv - 1 : lv] = g; continue; }
         if (c.name === ex.sign) { let src = c.isMesh ? c : null; c.traverse(mm => { if (!src && mm.isMesh) src = mm; }); if (src) { sign = new THREE.Mesh(src.geometry, solid); rel.multiplyMatrices(inv, src.matrixWorld).decompose(sign.position, sign.quaternion, sign.scale); sign.name = ex.sign; sign.castShadow = !low; } continue; }

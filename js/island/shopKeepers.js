@@ -5,6 +5,7 @@
 // phones) / 60 m (desktop) and BUILDS them only the first time the camera comes that close. No new assets, no precache entries,
 // no colliders (they stand behind the counters, never on a door or an E / tap prompt), no shadows on LOW.
 import * as THREE from 'three';
+import { armoryFillMaterial } from './weaponShopFinish.js';
 export const KEEPER_LOOKS = [
   { outfit: 'shirt', hat: 'tricorn', skin: 3, hair: 2, eye: 1 },
   { outfit: 'coat', hat: 'bicorne', skin: 8, hair: 1, eye: 4 },
@@ -29,7 +30,30 @@ export function addShopKeepers(parent, list, low = false, name = 'shop_keepers')
   const build = () => import('../pirates.js').then(({ pirateFigure }) => import('../pirateGear.js').then(({ setBodyLook }) => list.forEach((d, i) => {
     const L = d.look || KEEPER_LOOKS[(base + i) % KEEPER_LOOKS.length], female = !!d.female;
     const fig = pirateFigure({ low: true, v8Display: !low, height: 1.78, female, clip: 'idle', gear: { outfit: L.outfit, hat: L.hat, pants: 'classic_pants', boots: 'boots_classic' },
-      onReady: (p) => { try { setBodyLook(p, { skinColor: L.skin, hairColor: L.hair, eyeColor: L.eye }); } catch {} if (!low) return; p.root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = false; }); } });
+      onReady: (p, dressed) => {
+        const lit = new WeakMap();
+        const keeperMaterial = (mat) => {
+          if (!mat || mat.userData.armoryRoomFill || !(mat.isMeshLambertMaterial || mat.isMeshToonMaterial || mat.isMeshStandardMaterial)) return mat;
+          let m = lit.get(mat);
+          if (!m) {
+            m = mat.clone();
+            const sourceKey = mat.customProgramCacheKey();
+            m.onBeforeCompile = mat.onBeforeCompile;
+            m.customProgramCacheKey = () => sourceKey;
+            lit.set(mat, armoryFillMaterial(m, true));
+          }
+          return m;
+        };
+        try { setBodyLook(p, { skinColor: L.skin, hairColor: L.hair, eyeColor: L.eye }); } catch {}
+        const finish = () => p.root.traverse((o) => {
+          if (!o.isMesh) return;
+          if (low) o.castShadow = o.receiveShadow = false;
+          if (d.armoryFill) o.material = Array.isArray(o.material) ? o.material.map(keeperMaterial) : keeperMaterial(o.material);
+        });
+        finish();
+        // Hats and jackets finish loading after the base pirate.
+        if (d.armoryFill) Promise.resolve(dressed).then(finish).catch(() => {});
+      } });
     const w = new THREE.Group(); w.name = 'shop_keeper_v7'; w.add(fig);
     const y = typeof d.y === 'function' ? d.y() : (d.y || 0);   // a function = read the walk surface when first built (the shop floors are in by then)
     w.position.set(d.x - pos.x, y - pos.y, d.z - pos.z); w.rotation.y = d.yaw || 0; near.add(w);

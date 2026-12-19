@@ -36,7 +36,7 @@ export function pirateFigure({ look = {}, low = false, height = 1.75, clip = 'id
       const old = root.userData.v4; p.play(old?.clip || clip, { fade: 0 }); root.add(p.root); root.userData.v4 = p; LIVE.add(p);
       if (old) { LIVE.delete(old); disposeFlyingParrot(old); old.root.removeFromParent(); try { old.dispose?.(); } catch {} }   // the old body goes once the new one is in (no blank frame)
       const dressed = gearOnReady(root, p);
-      onReady?.(p);
+      onReady?.(p, dressed);
       return Promise.resolve(dressed).then(() => p);
     }).catch((e) => { console.warn('[pirates] v4 GLB failed, keeping the fallback', e); return null; }); };
   root.userData.setBody = (fem) => (root.userData.bodyF === !!fem ? null : build(!!fem));
