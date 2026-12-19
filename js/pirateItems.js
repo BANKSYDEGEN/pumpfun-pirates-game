@@ -1111,11 +1111,24 @@ function bandFollowsSkin(m, body, band) {
     for (let k = 0; k < 4; k++) { J2.setComponent(i, k, top[k] ? top[k][0] : 0); W2.setComponent(i, k, top[k] ? top[k][1] / sum : 0); } }
   g.setAttribute('skinIndex', J2); g.setAttribute('skinWeight', W2);
 }
+// Desktop V8 coat finish. Immutable alternate asset, requested only for this
+// equipped item; Low/crew/legacy retain their existing GLBs and cache keys.
+const V8_COAT_R1 = Object.freeze({
+  male: 'assets/pirates/items/v8_coat_r1/cloth_coat_male_hi.glb',
+  female: 'assets/pirates/items/v8_coat_r1/cloth_coat_female_hi.glb',
+});
+export function v8CoatAsset(p, id, low) {
+  return id === 'cloth_coat' && p.v8 === true && p.lod === 'hi' && !low && !p.forCrew
+    ? V8_COAT_R1[p.female ? 'female' : 'male'] : null;
+}
 async function buildV5(p, def, opts, low, body, skel, names) {
   if (def.meshy) { const o = await meshyScene(def.meshy, def.id); o.name = 'item_' + def.id; o.position.fromArray(PET_RIG[def.id].anchor); body.parent.add(o); if (o.userData.layer) p.addPost?.('items', itemsPost, 2); return { obj: o }; }   // [v360] beside your foot (bind space)
   const base = p.female ? 'female' : 'male', sourceURL = def.v5[base][p.lod];
   const url = p.forCrew && p.v7 ? CREW_ITEM_LODS[sourceURL] || sourceURL : sourceURL;
-  const { geo: g0, mat } = await v5Geometry(url, names);
+  const finishURL = v8CoatAsset(p, def.id, low);
+  const { geo: g0, mat } = finishURL
+    ? await v5Geometry(finishURL, names).catch(() => v5Geometry(url, names))
+    : await v5Geometry(url, names);
   const dy = typeof def.v5dy === 'object' ? def.v5dy[base] || 0 : def.v5dy || 0;   // [v144] per body (the female helmet sits 1.5 cm higher)
   const geo = g0.clone(); if (def.crownFit || dy) geo.setAttribute('position', geo.attributes.position.clone());
   if (p.v7 && !p.female && !p.forCrew && body.userData.sourceLocked && def.boots && def.id !== 'sandals' && fitV7MaleSole(geo.attributes.position)) {

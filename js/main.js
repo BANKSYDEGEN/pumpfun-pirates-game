@@ -1,3 +1,4 @@
+import { createUnderwaterLook } from './dock/underwaterLook.js';
 import { BUILD_VERSION } from './buildVersion.js';
 import { seaLife } from "./seaLife.js";
 import { formatGoldAmount, setGoldText, heldGold } from './goldFormat.js';
@@ -247,6 +248,7 @@ if (HIGH) {
 const ocean = createOcean(FXQ); ocean.mesh.renderOrder = 2; scene.add(ocean.mesh); // after ships' water masks (see ships.js)
 const wakes = createWakes(FXQ, ocean.uniforms.uWaves); scene.add(wakes.mesh); // [aaa water] after the ocean
 const sky = createSky(); scene.add(sky.mesh);
+const underwaterLook = createUnderwaterLook({scene,sky:sky.mesh,ocean:ocean.mesh,hemi,sun});
 const rain = createRain(compact ? 900 : PHONE_MODE ? 2400 : quality === 'low' ? 1800 : ULTRA ? 9000 : 5000); scene.add(rain.mesh);
 let snow = null;
 const winterFog = new THREE.Color(0xc5dcec);
@@ -1584,6 +1586,9 @@ addEventListener('keydown', (e) => {
 }, true);
 addEventListener('pointerdown', (e) => { if (e.target === canvas || e.target.closest?.('#controls, #dk-joy, #dk-jump, #dk-acts')) gameplayHint.input(game.state); }, true);
 const _camTgt = new THREE.Vector3(), _camD = new THREE.Vector3(), _UP = new THREE.Vector3(0, 1, 0), _hullList = []; // [v330 perf] frame() scratch
+function drawGameFrame() {
+  if (composer) { composer.readBuffer = composer.renderTarget2; composer.writeBuffer = composer.renderTarget1; composer.render(); } else renderer.render(scene, camera);
+}
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   try { pad.tick(dt); } catch (e) { console.warn('[pad]', e); } // [Emerly gamepad] poll the pads first: keys / sticks land before the ship + walker read them this frame
@@ -1805,7 +1810,7 @@ function frame() {
   tickPirates(dt, camera); // [v100] v4 pirate clips (captain steer, on-foot idle / walk / run)
   if (isMobile || quality === 'low') fogCull(); // [mobile-perf-2]
   if (!glLost) {
-    if (composer) { composer.readBuffer = composer.renderTarget2; composer.writeBuffer = composer.renderTarget1; composer.render(); } else renderer.render(scene, camera);
+    underwaterLook.draw(dock?.getUnderwaterView?.(), camera, dt, drawGameFrame);
     graphicsLastFrame = performance.now(); graphicsFrameSeen = true;
     const state = dock?.inHull ? 'hull' : dock?.onFoot ? 'ashore' : 'ship';
     if (state !== graphicsState) { graphicsState = state; graphicsSample(state); }

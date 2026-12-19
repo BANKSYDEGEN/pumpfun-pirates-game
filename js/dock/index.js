@@ -79,9 +79,6 @@ const CSS = `
  pointer-events:none;border:1px solid #7dd3db;border-radius:20px;background:#102b36ea;color:#ddf7f5;
  padding:7px 13px;font:650 12px/1 system-ui,sans-serif;white-space:nowrap;letter-spacing:.065em}
 #dk-free-depth[hidden]{display:none}
-#dk-free-tint{position:fixed;inset:0;z-index:2;pointer-events:none;
- background:radial-gradient(ellipse at 50% 40%,#38aabd0a,#18435525 58%,#072e46a0)}
-#dk-free-tint[hidden]{display:none}
 #dk-acts button{pointer-events:auto;font:26px 'Just Another Hand',cursive;letter-spacing:.05em;line-height:1;padding:10px 20px 7px;border-radius:14px;border:3px solid #ffcd77;background:rgba(22,22,22,.86);color:#ffcd77;cursor:pointer;white-space:nowrap;touch-action:none}
 #dk-acts button.primary{background:#fa0d0d;color:#fff;border-color:#ffcd77}
 #dk-acts button[disabled]{opacity:.75;background:rgba(22,22,22,.86);color:#ddd;border-color:#888}
@@ -349,10 +346,10 @@ export async function createDock(ctx) {
   if (touch) document.documentElement.classList.add('dk-touch');
   const el = (tag, id, html = '') => { const e = document.createElement(tag); e.id = id; e.innerHTML = html; document.body.appendChild(e); return e; };
   const safeTag = el('div', 'dk-safe', '⚓ SAFE HARBOR'), isleSafeTag = el('div', 'dk-islesafe', '🛡️ SAFE ZONE'), acts = el('div', 'dk-acts'), fade = el('div', 'dk-fade'), toastEl = el('div', 'dk-toast');
-  const freeDepth=el('div','dk-free-depth'), freeTint=el('div','dk-free-tint');
-  freeDepth.hidden=freeTint.hidden=true;
+  const freeDepth=el('div','dk-free-depth');
+  freeDepth.hidden=true;
   function showFreeSwim(show,depth=0) {
-    if (freeDepth.hidden===show) freeDepth.hidden=freeTint.hidden=!show;
+    if (freeDepth.hidden===show) freeDepth.hidden=!show;
     if (!show) return;
     const title='UNDERWATER · '+Math.max(0,depth-1.1).toFixed(1)+' m';
     if (freeDepth.textContent!==title) freeDepth.textContent=title;
@@ -982,10 +979,20 @@ export async function createDock(ctx) {
 
   const CREW_EMOTE = { 0: 0, 1: 100, 2: 100, 4: 4, 6: 6, 7: 7 };
   const ambientListener = createAmbientLocation(layout, world);
+  const freshWater=world.footGroup.getObjectByName('foot_freshwater');
+  const viewSample={depth:0,kind:'',freshWater};
+  function getUnderwaterView(){
+    if(!on||!onFoot||houses?.inHouse||shipHull?.inHull||!(walker.freeSwim.active||mm?.diveActions?.()))return null;
+    const {x,y,z}=camera.position,h=world.water(x,z);
+    if(!Number.isFinite(h))return null;
+    viewSample.depth=h-y;viewSample.kind=layout.FM.WATER_KIND.k;
+    return viewSample;
+  }
   const api = {
     get story() { return story; }, get idolShards() { return idolShards; }, // [story-missions]
     layout, world, zone, docking, walker, fnet, NO_TARGET, plaza, battery, battle, crewFight, toast: (m, ms) => toast(m, ms), // [v347] shore <-> sea combat toasts (pvp.js)
     get lootBags() { return lootBags; }, safeZone: { inside: (x, z) => insideSafeZoneH(x, z), zoneAt: (x, z) => zoneAtH(x, z), coliseum: (x, z) => isInsideColiseumH(x, z), hud: isleSafeHud },
+    getUnderwaterView,
     get on() { return on; }, get onFoot() { return onFoot; }, get canoeing() { return canoe?.mode === 'canoe'; }, get inHull() { return !!shipHull?.inHull; }, get posed() { return restPosed(); }, standUp, shipHull, canoe, pet: petF, pirate, goAshoreAt,
     ship, camera: cameraHook,
     ambience: () => ambientListener({on,onFoot,inHull:!!shipHull?.inHull,inHouse:!!houses?.inHouse,canoeing:canoe?.mode==='canoe',w:walker.w}),
