@@ -1,7 +1,7 @@
 // PUMPFUN PIRATES · [easy-account] BANKSY t3081u-t3085u: zero-barrier saving.
 // ENTER GAME never asks for a name or password (js/pvp.js gives a brand-new pirate a unique default name from the pirate list).
 // PROFILE (tap the captain card) gets: CHANGE PIRATE NAME (server uniqueness check + claim), and the ACCOUNT password forms.
-// Guests without a password: a small "NOT SAVED" pill on the captain card + a "Save your progress" callout at the top of PROFILE,
+// Guests without a password: a small "NOT SAVED" pill on the captain card + a "Save your progress" shortcut under PROFILE → ACCOUNT,
 // and ONE small dismissible "Save your progress" pill, only after a milestone (1,000+ Booty, a shop purchase, a finished Storm Hunt
 // or Battle Royale run) and only while in the Harbor / on the island / on an end screen, never on arrival or in a fight.
 import { getSavedName, saveName } from './wallet.js';
@@ -110,14 +110,13 @@ function renderProfileTop(keepMsg = '') {
   const on = guest() && !dismissed() && hasProgress();
   if (!on) co?.remove();
   else {
-    if (!co) { co = document.createElement('div'); co.id = 'pf-savecall'; card.querySelector('.pf-head')?.after(co); }
-    co.innerHTML = '<b>💾 Save your progress</b><span>No password yet: this pirate lives on this device only. Set one to keep it and play on any device.</span><div class="pf-row"><button type="button" class="pvp-btn" id="pf-savecall-go">SET PASSWORD</button><button type="button" class="ghost" id="pf-savecall-x">NOT NOW</button></div>';
+    if (!co) { co = document.createElement('div'); co.id = 'pf-savecall'; (card.querySelector('#pf-acct') || card.querySelector('.pf-head'))?.before(co); }
+    co.innerHTML = '<b>Save on other devices</b><div class="pf-row"><button type="button" class="pvp-btn" id="pf-savecall-go">SET PASSWORD</button><button type="button" class="ghost" id="pf-savecall-x">NOT NOW</button></div>';
     $('pf-savecall-go').onclick = () => openSetPw();
     $('pf-savecall-x').onclick = () => { lsSet(OFF_KEY, '1'); co.remove(); badge(); };
-    co = $('pf-savecall');
   }
   let ns = $('pf-name-sec');
-  const anchor = (on && co) || card.querySelector('.pf-head');
+  const anchor = card.querySelector('#pf-stats') || card.querySelector('.pf-head');
   if (!ns) { ns = document.createElement('section'); ns.className = 'pf-sec'; ns.id = 'pf-name-sec'; anchor?.after(ns); }
   else if (anchor && anchor.nextElementSibling !== ns) anchor.after(ns);
   const cur = getSavedName();

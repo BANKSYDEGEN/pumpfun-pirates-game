@@ -179,14 +179,14 @@ export function profileBoostsHtml(gameMode = window.PFP?.game?.mode) {
     return `<span>${S.icon} ${S.label}</span><span class="pfb-bar${S.combat ? '' : ' gold'}" title="cap ${fmtPct(S.cap)}"><i style="width:${Math.min(100, v / S.cap * 100)}%"></i></span><b class="pfb-v${cap ? ' capped' : ''}">+${fmtPct(v)}<small> / ${fmtPct(S.cap)}</small></b>`; }).join('');
   return `<h4>SKILL BOOSTS <span>${Math.round(b.combat * 100)} / ${Math.round(COMBAT_CAP * 100)}</span> <em>from the gear you wear</em></h4>
     <div class="pfb-rows">${rows}</div>
-    <p class="pf-note">Now: <b>${zl}</b>${f > 0 && f < 1 ? ` (combat boosts ×${f})` : ''} · Battle Royale 50% · SWORD PIT + MUSKET RANGE off · Booty find counts wherever Booty pays · sword / musket hit rate: on foot in battle modes${ARENA_WEAPON_BOOSTS ? '' : ' (off in the arenas for now)'}.</p>`;
+    <p class="pf-note">Now: <b>${zl}</b>${f > 0 && f < 1 ? ` (combat ×${f})` : ''}. Battle Royale halves combat boosts. Booty Find applies wherever Booty pays. Sword and musket boosts apply on foot${ARENA_WEAPON_BOOSTS ? '.' : ', except in practice arenas.'}</p>`;
 }
 let pfOn = false;
 try { if (!ON_PORTAL) addEventListener('pfp-profile', (e) => {
   const card = document.querySelector('#profile .pf-card'); if (!card) return; pfOn = !!e.detail?.open; if (!pfOn) return;
   if (!document.querySelector('link[href$="islandShop.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('../css/islandShop.css', import.meta.url).href; document.head.appendChild(l); }
   let sec = document.getElementById('pf-boosts');
-  if (!sec) { sec = document.createElement('section'); sec.id = 'pf-boosts'; sec.className = 'pf-sec'; (document.getElementById('pf-goals') || document.getElementById('pf-acct') || card.lastElementChild)?.before(sec); }
+  if (!sec) { sec = document.createElement('section'); sec.id = 'pf-boosts'; sec.className = 'pf-sec'; (document.getElementById('pf-private') || document.getElementById('pf-goals') || document.getElementById('pf-acct') || card.lastElementChild)?.before(sec); }
   sec.innerHTML = profileBoostsHtml();
 }); if (!ON_PORTAL) addEventListener('pfp-boosts', () => { const sec = pfOn && document.getElementById('pf-boosts'); if (sec) sec.innerHTML = profileBoostsHtml(); }); } catch {}
 // [parrot levels] the equipped bird's level (parrot_list / inv_state from the server)

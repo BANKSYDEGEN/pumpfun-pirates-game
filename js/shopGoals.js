@@ -101,7 +101,7 @@ try { if (!ON_PORTAL) addEventListener('pfp-profile', (e) => {
   const card = document.querySelector('#profile .pf-card'); if (!card) return;
   if (!e.detail?.open) { pfOff?.(); pfOff = null; return; }
   let sec = document.getElementById('pf-goals');
-  if (!sec) { sec = document.createElement('section'); sec.id = 'pf-goals'; sec.className = 'pf-sec pf-br'; (document.getElementById('pf-acct') || card.lastElementChild)?.before(sec); }
+  if (!sec) { sec = document.createElement('section'); sec.id = 'pf-goals'; sec.className = 'pf-sec pf-br'; (document.getElementById('pf-goal-anchor') || document.getElementById('pf-acct') || card.lastElementChild)?.before(sec); }
   pfOff?.(); pfOff = mountProfileGoals(sec);
 }); } catch {}
 devHook('PFP_SHOP_GOALS', { goalStats, refreshGoalStats, takeServerStats, goalItems, profileGoalsHtml, mountProfileGoals, _resetGoalStats });

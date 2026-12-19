@@ -1789,3 +1789,62 @@ html.isle-map-open #rotate { display: none !important; }
   #pause .settings-section { padding-inline: 7px; }
   #pause .vol-box { grid-template-columns: 1fr; }
 }
+
+/* Profile readability: one surface, clear sections, controls stay above the fold. */
+#profile .pf-card {
+  position: absolute; width: min(460px, calc(100vw - 24px - var(--safe-l, 0px) - var(--safe-r, 0px)));
+  padding: 0 14px 15px; border: 1px solid #755e42; background: #17130f;
+  scrollbar-width: thin; scrollbar-color: #a78960 #221a14;
+  scrollbar-gutter: stable; scroll-padding-block: 100px 16px;
+}
+#profile .pf-card::-webkit-scrollbar { width: 9px; }
+#profile .pf-card::-webkit-scrollbar-track { background-color: #221a14; }
+#profile .pf-card::-webkit-scrollbar-thumb { background-color: #a78960; border: 1px solid #221a14; border-radius: 8px; }
+#profile .pf-card::-webkit-scrollbar-thumb:hover { background-color: #d9b581; }
+#profile .pf-top { position: sticky; z-index: 2; top: 0; margin: 0 -14px; padding: 9px 13px; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid #5f4b34; background: #17130f; }
+#profile .pf-top .faq-x { position: relative; inset: auto; flex: 0 0 44px; padding: 0; }
+#profile .pf-top .pf-head { padding: 0; margin: 0; min-width: 0; }
+#profile .pf-top h2 { margin: 0 0 3px; color: #cfb58f; font-size: 10px; }
+#profile #pf-img { width: 38px; height: 38px; border-width: 1px; flex: 0 0 38px; }
+#profile .pf-who b { font: 750 17px/1.18 system-ui, sans-serif; color: #fff2d6; }
+#profile .pf-who #pf-mode { margin-top: 2px; font-size: 10px; }
+#profile #pf-prest { display: inline-flex; vertical-align: middle; }
+#profile #pf-stats { margin: 7px 0 5px; }
+#profile #pf-stats > div { display: flex; justify-content: space-between; align-items: center; gap: 7px; border: 0; background: #272017; padding: 6px 9px; }
+#profile #pf-stats dd { margin: 0; text-align: right; font-size: 15px; }
+#profile .pf-sec { padding: 9px 0 6px; margin: 0; background: none; border: 0; border-radius: 0; }
+#profile .pf-sec h4 { font: 700 13px/1.35 system-ui, sans-serif; letter-spacing: .04em; }
+#profile .pf-sec h4 em { font: 500 11px/1.2 system-ui, sans-serif; }
+#profile .pf-note { margin-block: 4px 7px; color: #e1d4be; font-size: 12px; }
+#profile #pf-name-msg:empty { display: none; }
+#profile #pf-brmenu { padding-block: 4px 6px; }
+#profile #pf-brmenu-btn { width: 100%; margin: 0; padding: 5px 10px; background: #30251b; border-color: #73583e; color: #f8e3bf; }
+#profile #pf-boosts { border-top: 1px solid #5f4b34; margin-top: 5px; }
+#profile #pf-private { border-top: 1px solid #5f4b34; margin-top: 7px; }
+#profile .pf-group { border-bottom: 1px solid #5f4b34; }
+#profile .pf-disclosure {
+  display: grid; grid-template-columns: minmax(0,1fr) auto 10px; align-items: center; gap: 8px; width: 100%; min-height: 44px;
+  padding: 4px 5px; border: 0; background: transparent; text-align: left; cursor: pointer; color: #ffe9c4; font: 650 13px/1.25 system-ui, sans-serif;
+}
+#profile .pf-disclosure small { color: #d9c3a5; font: 500 11px/1.2 system-ui, sans-serif; }
+#profile .pf-disclosure::after { content: ''; width: 6px; height: 6px; border: solid #ddbb87; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+#profile .pf-disclosure[aria-expanded=true]::after { transform: translateY(1px) rotate(225deg); }
+#profile .pf-disclosure:hover { background: #30241a; }
+#profile .pf-private-body { padding: 0 5px 8px; }
+#profile .pf-private-body[hidden] { display: none; }
+#profile .pf-private-body .pf-sec + .pf-sec { border-top: 1px solid #503d2b; margin-top: 3px; }
+#profile #pf-label { display: flex; flex-direction: column; }
+#profile #pf-label .field { order: -1; }
+#profile #pf-label .field span { color: #ffe9c4; font: 650 12px/1.25 system-ui, sans-serif; }
+#profile #pf-label #we-addr-msg:empty { display: none; }
+#profile #pf-label #we-addr-msg { color: #dac8ad; font: 500 11px/1.2 system-ui, sans-serif; }
+#profile #pf-link, #profile #pf-savecall, #profile .pf-private-body .acct-sec .pvp-btn { margin: 0; }
+#profile #pf-savecall { background: none; border: 0; padding-inline: 0; }
+@media (max-width: 520px) {
+  #profile .pf-card { inset: auto max(8px, var(--safe-r, 0px)) max(8px, var(--safe-b, 0px)) max(8px, var(--safe-l, 0px)); width: auto; max-height: calc(var(--app-h, 100dvh) - 16px - var(--safe-t, 0px) - var(--safe-b, 0px)); }
+}
+@media (forced-colors: active) {
+  #profile .pf-card { scrollbar-color: auto; }
+  #profile .pf-card::-webkit-scrollbar-track { background-color: Canvas; }
+  #profile .pf-card::-webkit-scrollbar-thumb { background-color: ButtonText; border-color: Canvas; }
+}

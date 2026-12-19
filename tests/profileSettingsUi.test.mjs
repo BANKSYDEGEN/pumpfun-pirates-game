@@ -27,3 +27,18 @@ test('captain close path is wired to actual close button without changing wallet
   assert.match(ui, /if \(ON_PORTAL\) root\.querySelectorAll\('\.pf-crypto'\)/);
   assert.match(ui, /returnFocus\?\.isConnected/);
 });
+
+test('profile keeps skill boosts visible while optional account and wallet controls begin collapsed', () => {
+  const ui = read('js/uiProfile.js'), css = read('css/style.css');
+  for (const group of ['account', 'wallet']) {
+    assert.match(ui, new RegExp(`id="pf-${group}-toggle" aria-expanded="false" aria-controls="pf-${group}-panel"`));
+    assert.match(ui, new RegExp(`id="pf-${group}-panel" class="pf-private-body" hidden`));
+  }
+  assert.match(ui, /Public Solana address \(optional\)/);
+  assert.match(ui, /Link wallet to Battle Royale/);
+  assert.match(ui, /\$\('pvp-wallet'\)\?\.click\(\)/);
+  assert.match(read('js/boosts.js'), /getElementById\('pf-private'\)/);
+  assert.match(read('js/shopGoals.js'), /getElementById\('pf-goal-anchor'\)/);
+  assert.match(css, /scrollbar-width:\s*thin;\s*scrollbar-color:\s*#a78960 #221a14/);
+  assert.match(css, /#profile \.pf-top \{ position: sticky/);
+});

@@ -32,24 +32,57 @@ const isBR = () => G()?.mode === 'pvp' && !!window.PFP?.pvp;
 function build() {
   root = document.createElement('div'); root.id = 'profile'; root.className = 'hidden'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-labelledby', 'pf-title'); root.setAttribute('aria-modal', 'true');
   root.innerHTML = `<div class="pf-card">
-    <button id="pf-x" class="faq-x profile-x" type="button" aria-label="Close profile">✕</button>
-    <h2 id="pf-title">Captain profile</h2><div class="pf-head"><img id="pf-img" alt=""><div class="pf-who"><b id="pf-name"></b><small id="pf-mode"></small></div></div><dl id="pf-stats" aria-label="Captain stats"></dl>
-    <section class="pf-sec pf-crypto" id="pf-label"><h4>SOLANA WALLET <em>(optional)</em></h4>
-      <p class="pf-note">Shown with your name on the boards and keys your STORM HUNT scores. Read-only: it never signs anything and gives <b>no boost</b>.</p></section>
-    <section class="pf-sec pf-crypto pf-waves" id="pf-save"><h4>SAVE PROGRESS <em>read-only wallet sign-in</em></h4>
-      <p class="pf-note">Signs a free message (never a transaction) so your STORM HUNT progress follows the wallet.</p></section>
-    <section class="pf-sec pf-crypto pf-br" id="pf-boost"><h4>LINK WALLET <em>Battle Royale · holder 2× gold</em></h4>
-      <p class="pf-note">The signed link saves your Battle Royale progress to the wallet; holders of $SUNK / $AHOY get 2× gold. Only this signed link counts for the boost.</p>
-      <button id="pf-link" type="button" class="pvp-btn">LINK WALLET</button><small id="pf-link-state" class="pf-note"></small></section>
-    <section class="pf-sec pf-br" id="pf-brmenu"><h4>Battle Royale</h4><button id="pf-brmenu-btn" type="button" class="pvp-btn">NAME · SCOREBOARD · SKINS</button></section><!-- [v112] was in ⚙ settings -->
-    <section class="pf-sec" id="pf-acct"></section><!-- [v106] ACCOUNT: set password / log in / change / log out (js/accountUi.js) -->
+    <header class="pf-top">
+      <div class="pf-head"><img id="pf-img" alt=""><div class="pf-who"><h2 id="pf-title">Captain profile</h2><b id="pf-name"></b><small id="pf-mode"></small></div></div>
+      <button id="pf-x" class="faq-x profile-x" type="button" aria-label="Close profile">✕</button>
+    </header>
+    <dl id="pf-stats" aria-label="Captain stats"></dl>
+    <section class="pf-sec pf-br" id="pf-brmenu"><button id="pf-brmenu-btn" type="button" class="pvp-btn">SCOREBOARD &amp; SKINS</button></section>
+    <div id="pf-private" aria-label="Optional profile settings">
+      <section class="pf-group">
+        <button type="button" class="pf-disclosure" id="pf-account-toggle" aria-expanded="false" aria-controls="pf-account-panel">
+          <span>Account &amp; security</span><small id="pf-account-status"></small></button>
+        <div id="pf-account-panel" class="pf-private-body" hidden>
+          <section class="pf-sec" id="pf-acct"></section></div>
+      </section>
+      <section class="pf-group pf-crypto" id="pf-wallet-group">
+        <button type="button" class="pf-disclosure" id="pf-wallet-toggle" aria-expanded="false" aria-controls="pf-wallet-panel">
+          <span>Wallet options</span><small id="pf-wallet-status"></small></button>
+        <div id="pf-wallet-panel" class="pf-private-body" hidden>
+          <section class="pf-sec" id="pf-label"><p class="pf-note">The public address is a leaderboard label. It does not sign or give a boost.</p></section>
+          <section class="pf-sec pf-waves" id="pf-save"><h4>Sign in to save Storm Hunt progress</h4>
+            <p class="pf-note">Signs a message, not a transaction.</p></section>
+          <section class="pf-sec pf-br" id="pf-boost"><h4>Link wallet to Battle Royale</h4>
+            <p class="pf-note">Saves progress with a signed message. Eligible $SUNK / $AHOY holders get 2× Booty.</p>
+            <button id="pf-link" type="button" class="pvp-btn">LINK WALLET</button><small id="pf-link-state" class="pf-note"></small></section>
+        </div>
+      </section>
+    </div>
+    <div id="pf-goal-anchor" hidden></div>
   </div>`;
   document.body.appendChild(root);
   // the moved nodes (home WAVES pop-up -> profile)
   const lab = $('we-addr')?.closest('label'), msg = $('we-addr-msg'), row = document.querySelector('#waves-entry .wallet-row'), note = $('wallet-note');
-  if (lab) $('pf-label').append(lab, msg || ''); if (row) $('pf-save').append(row); if (note) $('pf-save').append(note);
+  if (lab) {
+    const label = lab.querySelector('span'); if (label) label.textContent = 'Public Solana address (optional)';
+    $('pf-label').append(lab, msg || '');
+  } if (row) $('pf-save').append(row); if (note) $('pf-save').append(note);
   if (!lab) $('pf-label').remove(); if (!row) $('pf-save').remove();
   if (ON_PORTAL) root.querySelectorAll('.pf-crypto').forEach(n => n.remove());
+  for (const kind of ['account', 'wallet']) {
+    const button = $('pf-' + kind + '-toggle'), panel = $('pf-' + kind + '-panel');
+    if (!button || !panel) continue;
+    button.addEventListener('click', () => {
+      panel.hidden = !panel.hidden;
+      button.setAttribute('aria-expanded', String(!panel.hidden));
+      paintPrivateStatus();
+    });
+  }
+  addEventListener('pfp-acct', () => { if (isProfileOpen()) paintPrivateStatus(); });
+  const chip = $('wallet-chip');
+  if (chip && typeof MutationObserver === 'function') new MutationObserver(() => {
+    if (isProfileOpen() && !isBR()) paintPrivateStatus();
+  }).observe(chip, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true, characterData: true });
   // the WAVES pop-up points here instead (website only)
   // [v115] BANKSY: mode entry screens ask for a name only; the wallet is added in this profile (no hint line on the entry)
   const a = $('we-addr');
@@ -68,8 +101,15 @@ function build() {
   if ($('pf-link')) $('pf-link').onclick = () => { if (!isBR()) return; window.PFP.pvp.renderMenu?.(); $('pvp-wallet')?.click();
     clearInterval(renderBR.t); let n = 0; renderBR.t = setInterval(() => { renderBR(); if (++n > 240 || !isProfileOpen()) clearInterval(renderBR.t); }, 500); };
 }
+function paintPrivateStatus() {
+  const account = $('pf-account-status'), wallet = $('pf-wallet-status');
+  if (account) account.textContent = window.PFP_ACCT?.info?.() ? 'Signed in' : 'Device save';
+  if (!wallet) return;
+  const linked = isBR() ? window.PFP_PVP_SAVE?.walletSession?.()?.wallet : !$('wallet-chip')?.classList.contains('hidden') && $('wc-addr')?.textContent?.trim();
+  wallet.textContent = linked ? (isBR() ? shortWallet(linked) : linked) : 'Optional';
+}
 function renderBR() {
-  const s = window.PFP_PVP_SAVE?.walletSession?.(), w = s?.wallet;
+  const s = window.PFP_PVP_SAVE?.walletSession?.(), w = s?.wallet; paintPrivateStatus();
   $('pf-link').textContent = w ? 'DISCONNECT' : 'LINK WALLET';
   $('pf-link-state').textContent = w ? `Linked: ${shortWallet(w)}` : window.PFP_ACCT?.info() ? 'Not linked · progress saved to your account' : (document.getElementById('pvp-wallet-state')?.textContent || 'Not linked · progress saved on this device'); // [v106]
 }
@@ -92,15 +132,22 @@ export function openProfile() {
   { const lv = isBR() ? (window.PFP_PRESTIGE?.level?.() | 0) : 0, old = $('pf-prest'); old?.remove(); // [prestige]
     if (lv) { const b = document.createElement('span'); b.id = 'pf-prest'; b.innerHTML = badgeHtml(lv, 22); $('pf-name').after(b); } }
   const a = $('we-addr'); if (a) { a.value = getSavedWallet() || g?.wallet || ''; a.dispatchEvent(new Event('input')); }
+  for (const button of root.querySelectorAll('.pf-disclosure')) {
+    button.setAttribute('aria-expanded', 'false');
+    const panel = $(button.getAttribute('aria-controls')); if (panel) panel.hidden = true;
+  }
+  paintPrivateStatus();
   if (isBR() && $('pf-link')) renderBR();
   try { window.PFP_ACCT_UI?.renderProfile($('pf-acct')); } catch (e) { console.warn('[account] profile', e); }
   if (g && g.mode !== 'pvp' && g.state === 'playing') { g.state = 'paused'; pausedByUs = true; } // Waves pauses underneath (like ⚙); Battle Royale keeps going
   root.classList.remove('hidden'); html.classList.add('ui-profile');
+  root.querySelector('.pf-card').scrollTop = 0;
   $('pf-x').focus({ preventScroll: true });
   try { dispatchEvent(new CustomEvent('pfp-profile', { detail: { open: true } })); } catch {}
 }
 export function closeProfile() {
   if (!isProfileOpen()) return; root.classList.add('hidden'); html.classList.remove('ui-profile');
+  clearInterval(renderBR.t);
   const g = G(); if (pausedByUs && g && g.state === 'paused' && $('pause')?.classList.contains('hidden')) g.state = 'playing'; pausedByUs = false;
   if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true }); returnFocus = null;
   try { dispatchEvent(new CustomEvent('pfp-profile', { detail: { open: false } })); } catch {}
