@@ -358,15 +358,26 @@ export default {
     const Y = F.y, base = Y - 6, signs = [];
     const hi = !low; // desktop gets the full dress; phones skip half the trim
     // stair legs: one masonry block per tread (top = the tread you stand on, down to the lowest ground under it) + parapets
-    const tread = (x, z, w, d, top, yaw = 0) => { const lo = Math.min(H(x - w / 2, z - d / 2), H(x + w / 2, z + d / 2), H(x, z)) - 0.6; art(k,box(w,top-lo,d),FOOT_STONE,M(x,(top+lo)/2,z,yaw),A.ashlar); art(k,box(w+.1,.12,d+.04),SALT_EDGE,M(x,top-.06,z,yaw),A.trim); };
-    { const L = LEG1.z1 - LEG1.z0, n = P1.length; for (let i = 0; i < n; i++) tread(LEG1.x, LEG1.z0 + (i + 0.5) * L / n, LEG1.hw * 2, L / n + 0.02, P1[i]);
+    // One exposed top plane per tread. The masonry keys into the coping
+    // below that plane; only the coping's top is at the registered y.
+    // Keep the lip across the flight, never along it into an adjoining tread.
+    const tread = (x,z,w,d,top,run='landing') => {
+      const bodyTop=top-.079;
+      const lo=Math.min(bodyTop-.04,H(x-w/2,z-d/2)-.6,H(x+w/2,z+d/2)-.6,H(x,z)-.6);
+      art(k,box(w,bodyTop-lo,d),FOOT_STONE,M(x,(bodyTop+lo)/2,z),A.ashlar);
+      // Through the arch the last steps share the flat y=36 yard pad.
+      // Raise only that rendered coping, without moving the walking height.
+      const capTop=run==='x' && top>=Y-1e-6 ? top+.025 : top;
+      art(k,box(w+(run==='z'?.1:0),.12,d+(run==='x'?.1:0)),SALT_EDGE,M(x,capTop-.06,z),A.trim);
+    };
+    { const L = LEG1.z1 - LEG1.z0, n = P1.length; for (let i = 0; i < n; i++) tread(LEG1.x, LEG1.z0 + (i + 0.5) * L / n, LEG1.hw * 2, L / n, P1[i], 'z');
       for (const s of [-1, 1]) for (let i = 3; i < n; i += 2) { const z = LEG1.z0 + (i + 0.5) * L / n, y = P1[i]; W(k, box(0.5, 1.0, L / n * 2 + 0.05), C.STONE_D, M(LEG1.x + s * (LEG1.hw + 0.3), y + 0.5, z), i % 6 === 3); } }
     { const y = P1[P1.length - 1]; tread(LAND.x, LAND.z, LAND.hw * 2, LAND.hw * 2, y); W(k, box(0.5, 1.0, LAND.hw * 2 + 0.6), C.STONE_D, M(LAND.x - LAND.hw - 0.3, y + 0.5, LAND.z)); W(k, box(LAND.hw * 2 + 0.6, 1.0, 0.5), C.STONE_D, M(LAND.x, y + 0.5, LAND.z + LAND.hw + 0.3));
       // a lamp on the landing + a TO THE FORT fingerboard
       if(!COLISEUM_ON) { W(k, cyl(0.1, 0.13, 3.2, 6), C.IRON, M(LAND.x - LAND.hw - 0.3, y + 2.6, LAND.z + LAND.hw + 0.3)); W(k, box(0.5, 0.6, 0.5), 0xffd27a, M(LAND.x - LAND.hw - 0.3, y + 4.3, LAND.z + LAND.hw + 0.3), false); }
       W(k, cyl(0.08, 0.1, 2.4, 5), C.WOOD_D, M(LAND.x + 1.6, y + 1.2, LAND.z - 1.6)); W(k, box(1.6, 0.5, 0.08), C.WOOD, M(LAND.x + 2.3, y + 2.2, LAND.z - 1.6), false);
       if (hi) signs.push([1.45, 0.38, new THREE.Matrix4().compose(new THREE.Vector3(LAND.x + 2.3, y + 2.2, LAND.z - 1.55), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1))]); }
-    { const L = LEG2.x1 - LEG2.x0, n = P2.length; for (let i = 0; i < n; i++) tread(LEG2.x0 + (i + 0.5) * L / n, LEG2.z, L / n + 0.02, LEG2.hw * 2, P2[i]);
+    { const L = LEG2.x1 - LEG2.x0, n = P2.length; for (let i = 0; i < n; i++) tread(LEG2.x0 + (i + 0.5) * L / n, LEG2.z, L / n, LEG2.hw * 2, P2[i], 'x');
       for (const s of [-1, 1]) for (let i = 0; i < n; i += 2) { const x = LEG2.x0 + (i + 0.5) * L / n, y = P2[i]; W(k, box(L / n * 2 + 0.05, 1.0, 0.5), C.STONE_D, M(x, y + 0.5, LEG2.z + s * (LEG2.hw + 0.3)), i % 6 === 0); } }
     // curtain walls: body tops at WT - walkH so the monolithic walk floor sits flush (no z-fight). [fort-upper]
     const walkH = 0.36, WW = F.wall + RAMP, TOWER_CLEAR = 5.0, paraSpan = F.half * 2 - 2 * TOWER_CLEAR;

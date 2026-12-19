@@ -140,7 +140,11 @@ export function layoutMatch(a, b) { if (!a || !b || a.length !== b.length) retur
 function rbPlazaGLB(low, lay) {
   if (!RBB_ON || HILLTOP_KIT || typeof window === 'undefined' || typeof fetch === 'undefined') return Promise.resolve(null);
   if (!RBP) { const solid = libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp() }), low); solid.name = 'rb_plaza_solid';
-    RBP = fetch('assets/island/rb_plaza_layout.json').then(r => r.json()).then(ref => { if (!layoutMatch(ref.pieces, lay)) { console.warn('[hill_round] rb_plaza layout differs from this build: the kit stone stays'); RB_STATS.plazaMismatch = true; return null; }
+    RBP = fetch('assets/island/rb_plaza_layout.json').then(r => r.json()).then(ref => {
+      // Old baked models merge the retired hillside bands into the plaza.
+      // Use the current structural kit rather than restoring those faces.
+      if (ref.pieces?.some(p => p.kind === 'terrace' || p.kind === 'tcap')) return null;
+      if (!layoutMatch(ref.pieces, lay)) { console.warn('[hill_round] rb_plaza layout differs from this build: the kit stone stays'); RB_STATS.plazaMismatch = true; return null; }
       return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`assets/island/rb_plaza${low ? '_low' : ''}.glb`).then(gl => {
         const want = low ? 'rb_plaza_LOD1' : 'rb_plaza_LOD0'; let mesh = null; gl.scene.traverse(o => { if (o.isMesh && (o.name === want || o.parent?.name === want)) mesh = o; });
         if (!mesh) return null; const m = keepNode(mesh, solid, 'rb_plaza_glb'); m.position.set(...RB_ORIGIN); m.children[0].castShadow = !low; m.children[0].receiveShadow = true;
@@ -411,7 +415,6 @@ export default {
     for (const pl of WALLS) for (let i = 1; i < pl.length; i++) { const [ax, az] = pl[i - 1], [bx, bz] = pl[i], L = Math.hypot(bx - ax, bz - az); h.addBox((ax + bx) / 2, (az + bz) / 2, 0.5, L + 0.5, Math.atan2(bx - ax, bz - az)); }
     for (const [x, z] of LAMPS) if(!clearCastleDressing(x,z)) h.addCirc(x, z, 0.3);
     for (const p of wallDress(H).pil) h.addBox(p.x, p.z, 0.62, 1.0, p.yaw);   // [v220] the pilasters on the walls' outer faces
-    for (const t of castleTerraces(H)) h.addBox(t.x, t.z, 0.7, t.L + 0.3, t.yaw);
     if (RBB_ON && CLIMB.bedEnd) { const b = CLIMB.bedEnd; h.addBox(b.x + 0.25, (b.z0 + b.z1) / 2, 0.5, b.z1 - b.z0 + 0.6, 0); }   // [stairs2] the planted bed's open end: you can't walk into the wedge
     for (const b of BENCHES) h.addBox(b.x, b.z, 2.0, 0.7, b.yaw);
     for (const [x, z] of PLANTERS) h.addBox(x, z, 1.6, 1.6, 0);
@@ -501,10 +504,12 @@ export default {
         for (let q = 0; q < 3; q++) { const ax = Math.cos(b.yaw), az = -Math.sin(b.yaw), o = (q - 1) * 0.9 + (hash(q, b.i) - 0.5) * 0.3, x = b.x + ax * o + b.nx * 0.6, z = b.z + az * o + b.nz * 0.6, r = 0.36 + hash(b.i, q + 5) * 0.22;   // shrubs at the foot
           k.add(jitter(new THREE.IcosahedronGeometry(r, 0), 0.25, b.i * 5 + q), [0x4e8a34, 0x5f9a3a, 0x6fae45][(b.i + q) % 3], { m: M(x, H(x, z) + r * 0.55, z, q + b.i), outline: false });
           if ((b.i + q) % 4 === 0) bloomClump(k, x, H(x, z) + r * 1.2 - 0.084, z, Math.round((q) * 7 + (x) * 3), 0.82, low); } }
-      for (const t of castleTerraces(H)) { const hh = t.top - t.g, ax = Math.sin(t.yaw), az = Math.cos(t.yaw), nx = az, nz = -ax, bk = nz > 0 ? 1 : -1;   // the castle-side terraces (bk: uphill = +z)
-        SB('terrace', box(0.6, hh, t.L + 0.06), COURT_ON ? (t.i%3===0 ? 0xa29683 : courtPalette.ashlar) : t.i % 2 ? 0xb0a99c : 0xb9b2a6, M(t.x, t.g + hh / 2, t.z, t.yaw), t.i % 2 === 0); SB('tcap', box(0.78, 0.16, t.L + 0.1), COURT_ON ? courtPalette.coping : 0xd2c9b6, M(t.x, t.top + 0.08, t.z, t.yaw), false);
-        // The south retaining walls are structural: keep their baked stone
-        // and registered colliders, but the cosmetic flower beds are gone.
+      // The two remaining contour strips were laid onto the slope;
+      // neither supports a registered deck or the actual plaza wall.
+      // Retire the bake pieces but keep both kits' saved #p slots stable.
+      for (const t of castleTerraces(H)) {
+        const ax=Math.sin(t.yaw),az=Math.cos(t.yaw),nx=az,nz=-ax,bk=nz>0?1:-1;
+        ks.pn+=2; // retired terrace body + cap, not in the new bake layout
         const bx=t.x+nx*bk*.95,bz=t.z+nz*bk*.95;
         if (clearCastleDressing(bx,bz)) continue;
         k.pn++; // retired soil strip
