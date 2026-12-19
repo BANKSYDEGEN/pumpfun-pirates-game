@@ -23,3 +23,25 @@ export function createSafeZone(shape, graceS = 3) {
   function steer(e, desired) { if (!inside(e.x, e.z, 45)) return desired; return ex ? Math.atan2(ex.x - e.x, ex.z - e.z) : Math.atan2(e.x - centre.x, e.z - centre.z); }
   return { shape, inside, tick, canFire, graceLeft, steer, centre, graceS };
 }
+
+// Cosmetic markers sit exactly on the same Harbor-frame polygon used by
+// canFire/invuln. Dry or obstructed positions are omitted, never moved inward.
+export function dockBoundarySamples(shape, isOpenWater, spacing = 32) {
+  if (shape?.kind !== 'poly' || !(spacing > 0) || !shape.pts?.length) return [];
+  const out = [], pts = shape.pts;
+  for(let i=0;i<pts.length;i++){
+    const [ax,az]=pts[i], [bx,bz]=pts[(i+1)%pts.length], dx=bx-ax, dz=bz-az, len=Math.hypot(dx,dz);
+    if(!(len>.001))continue;
+    const n=Math.ceil(len/spacing);
+    for(let j=0;j<n;j++){
+      const x=ax+dx*j/n, z=az+dz*j/n;
+      if(isOpenWater(x,z))out.push([x,z]);
+    }
+  }
+  return out;
+}
+
+// The pad also reports 'onFoot' while paddling (for movement and the camera).
+// Only actual walkers may reach the on-foot stance controller.
+export const dockWeaponStanceAllowed = (on, onFoot, walkerActive, canoeing) =>
+  !!on && !!onFoot && !!walkerActive && !canoeing;

@@ -5,6 +5,8 @@
 // walkway (trails, town street, battle-area paths, painted PATH): a post that lands on one slides up to 9 m to the nearest clear,
 // dry, level spot, or is dropped.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { dockBoundarySamples } from './safe.js';
 import { SAFEZONES_ON, SAFE_POLY, wardPosts } from '../island/safeZones.js';
 import { TERRAIN, onWalkway } from '../island/foot.js';
 
@@ -91,4 +93,57 @@ export function buildSafeZoneMarks(scene, world, layout) {
       root.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
     },
   };
+}
+
+
+// Blue/ivory floats mark the ship safe-water boundary, separate from the
+// land sanctuary posts. Cosmetic only: never fed to docking/physics.
+export function buildDockBoundaryBuoys(world, layout) {
+  const shape=layout?.safe, samples=dockBoundarySamples(shape,()=>true);
+  if(!world?.root || !samples.length)return { root:null, points:[], tick(){} };
+  const parts=[];
+  const part=(g,y,color)=>{
+    const p=g.index?g.toNonIndexed():g.clone();g.dispose();p.translate(0,y,0);
+    const n=p.attributes.normal,c=new Float32Array(n.count*3),t=new THREE.Color(color);
+    for(let i=0;i<n.count;i++){
+      const l=.74+.26*Math.max(0,n.getX(i)*.38+n.getY(i)*.82+n.getZ(i)*.39);
+      c[i*3]=t.r*l;c[i*3+1]=t.g*l;c[i*3+2]=t.b*l;
+    }
+    p.setAttribute('color',new THREE.BufferAttribute(c,3));parts.push(p);
+  };
+  const drum=(a,b,h,y,c)=>part(new THREE.CylinderGeometry(a,b,h,8),y,c);
+  drum(.91,.62,.71,.06,0x285c85);
+  drum(.82,.91,.23,.53,0xe9eee1);
+  drum(.44,.82,.31,.80,0x366f99);
+  drum(.11,.14,.94,1.31,0x365d83);
+  drum(.28,.32,.21,1.86,0x90ddf2);
+  drum(.07,.31,.19,2.06,0xf5efd4);
+  const g=mergeGeometries(parts);parts.forEach(p=>p.dispose());
+  const material=new THREE.MeshBasicMaterial({vertexColors:true});
+  const root=new THREE.InstancedMesh(g,material,samples.length);root.name='dock_safe_water_buoys';
+  const M=new THREE.Matrix4(),points=[];let last=-Infinity,rev=TERRAIN.rev;
+  const ocean=(x,z)=>world.ground(x,z)<-.62 && Number.isFinite(world.water(x,z)) && layout.FM?.WATER_KIND?.k==='sea';
+  function place(){
+    points.length=0;
+    for(const [x,z] of samples){
+      if(ocean(x,z)&&ocean(x-.9,z)&&ocean(x+.9,z)&&ocean(x,z-.9)&&ocean(x,z+.9))points.push([x,z]);
+    }
+    root.count=points.length;
+    root.visible=root.count>0;
+  }
+  function tick(t,camera) {
+    const rebuild=rev!==TERRAIN.rev;
+    if(rebuild){rev=TERRAIN.rev;place();}
+    if(!rebuild && t>=last && t-last<.085)return;
+    last=t;
+    for(let i=0;i<points.length;i++){
+      const [x,z]=points[i], near=!camera||Math.hypot(camera.x-x,camera.z-z)<320;
+      const y=near?world.water(x,z):0;
+      root.setMatrixAt(i,M.makeTranslation(x,Number.isFinite(y)?y:0,z));
+    }
+    root.instanceMatrix.needsUpdate=true;
+    if(rebuild)root.computeBoundingSphere();
+  }
+  place();tick(0);root.computeBoundingSphere();world.root.add(root);
+  return {root,points,tick};
 }

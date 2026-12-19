@@ -21,7 +21,7 @@ import { coastLayout } from './layout.js';
 import { FLAG_DAILY } from '../config.js'; // [castle-flag-daily]
 import { buildWorld, colliderSets } from './world.js';
 import { loadTownKit, loadNatureKit } from '../island/townkit.js'; // [v330 perf] early kit downloads
-import { createSafeZone } from './safe.js';
+import { createSafeZone, dockWeaponStanceAllowed } from './safe.js';
 import { createDocking } from './docking.js';
 import { createWalker } from '../onfoot/walker.js';
 import { getLocalGear, gearToWire } from '../pirateGear.js';
@@ -65,7 +65,7 @@ import { LAGOON_LADDER, LAGOON_DOCK, lagoonDockY } from '../island/areas/lagoon.
 import { createBattle } from '../onfoot/battle.js'; // [Timothy] battle areas: SWORD PIT + MUSKET RANGE (cosmetic, no rewards)
 import { createLootBags } from './lootBags.js'; // [backpack-pvp] PvP plunder bags
 import { createPillyPatrol } from './pillyPatrol.js';
-import { buildSafeZoneMarks } from './safeZoneMarks.js'; // [backpack-pvp] sanctuary lanterns
+import { buildSafeZoneMarks, buildDockBoundaryBuoys } from './safeZoneMarks.js'; // [backpack-pvp] sanctuary lanterns
 import { tickIsleSafe, graceLeft, SAFEZONES_ON, SAFE_GRACE_S, insideSafeZoneH, zoneAtH, isInsideColiseumH } from '../island/safeZones.js'; // [backpack-pvp]
 import { createCrewFight } from '../onfoot/crewFight.js'; // [backpack-pvp] t1706u crew mirror your attack on THEIR crew
 import { ownerAllSkins, shopCache, accountInfo } from '../pvpSave.js'; // [backpack-pvp] BANKSY unlimited
@@ -458,7 +458,7 @@ export async function createDock(ctx) {
   function restPosed() { return !!(shipHull?.posed || houses?.posed); }
   function standUp(why = 'getup') { let r = false; try { r = !!shipHull?.standUp?.(why) || r; } catch {} try { r = !!houses?.standUp?.(why) || r; } catch {} return r; }
   if (shipHull?.leaveBtn) shipHull.leaveBtn.addEventListener('cq-leave-request', () => { try { leaveHull(); } catch {} });
-  let safeMarks = null; try { safeMarks = buildSafeZoneMarks(scene, world, layout); } catch (e) { console.warn('[safe-marks]', e); }
+  let safeMarks = null, dockBuoys = null; try { safeMarks = buildSafeZoneMarks(scene, world, layout); dockBuoys = buildDockBoundaryBuoys(world, layout); } catch (e) { console.warn('[safe-marks]', e); }
   try {
     lootBags = createLootBags({
       scene, world, walker, toast: (m, ms) => toast(m, ms), sfx: ctx.sfx,
@@ -506,7 +506,7 @@ export async function createDock(ctx) {
       canLeaveHullDoor: () => !!(shipHull?.inHull && actA && !actA.disabled && actA.tag === 'leave' && actA.fn),
       leaveHullDoor: () => { if (game.state === 'playing' && actA?.tag === 'leave') press(actA); },
       zone: () => !!battle?.zone, armed: () => (battle?.stance || 0) > 0, // [t1734u] RT attack outside pit/range when a weapon is drawn
-      cycleWeapon: () => battle?.cycleStance?.(), // [t1734u] Square / X cycles Unarmed → Musket → Sword ([bed-desk] battle.setStance refuses while in bed / at the desk)
+      cycleWeapon: () => dockWeaponStanceAllowed(on, onFoot, walker.active, inCanoe()) && battle?.cycleStance?.(), // [t1734u] Square / X cycles Unarmed → Musket → Sword ([bed-desk] battle.setStance refuses while in bed / at the desk)
       posed: () => restPosed(), standUp: () => standUp('pad'), // [bed-desk] B = GET UP while lying / seated
       tps: () => battle?.tps || null,
       ads: (v) => { const t = battle?.tps; if (t?.st) t.st.adsHeld = !!v && t.on; },
@@ -825,6 +825,7 @@ export async function createDock(ctx) {
     if (r === 'docked') toast('MOORED · SAFE HARBOR');
     if (r === 'free') { s.anchor = false; s.sail = Math.max(1, s.sail); leftAt = now; }
     zone.tick(s, now);
+    dockBuoys?.tick(now,camera.position);
     battery?.tick(dt, walker, onFoot); // [Timothy] aim the gun you stand at, fly the cosmetic balls
     // HUD tag
     const g = zone.graceLeft(s, now);

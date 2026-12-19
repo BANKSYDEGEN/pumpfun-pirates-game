@@ -1793,12 +1793,13 @@ function frame() {
   wind.uTime.value = t; chestTime(t);
   // hull foam collars for the water shader (nearest ships first)
   { const H = ocean.uniforms.uHulls.value; let k = 0;
+    ocean.uniforms.uCanoeHull.value = -1;
     const ships = escorts.list.length ? [...escorts.list, ...enemies] : enemies; // [escorts] foam collars + wakes too
     const list = ships.length < MAX_HULLS ? ships : ships.slice().sort((a, b) => ((a.x - player.x) ** 2 + (a.z - player.z) ** 2) - ((b.x - player.x) ** 2 + (b.z - player.z) ** 2)); // [late waves] up to 15+ ships: foam for the nearest
     const ch = dock?.canoeHull?.(); // [v314] the canoe's own water cap: always right after the player (its slot is reserved)
     _hullList.length = 0; _hullList.push(player); for (const s of list) _hullList.push(s); // [v330 perf] one reused array, not a fresh spread every frame
     for (const s of _hullList) { if (k >= MAX_HULLS - (ch && k > 0 ? 1 : 0)) break; if (s.sinking > 3) continue; ocean.uniforms.uHullV.value[k] = s.speed; hullCap(s, ocean.uniforms.uHullY.value[k]); H[k++].set(s.x, s.z, s.yaw, s.mesh.userData.len);
-      if (ch && s === player && k < MAX_HULLS) { ocean.uniforms.uHullV.value[k] = ch.speed; ocean.uniforms.uHullY.value[k].set(ch.capY, ch.slopeZ, ch.slopeX, ch.halfBeam); H[k++].set(ch.x, ch.z, ch.yaw, ch.len); } }
+      if (ch && s === player && k < MAX_HULLS) { ocean.uniforms.uCanoeHull.value = k; ocean.uniforms.uHullV.value[k] = ch.speed; ocean.uniforms.uHullY.value[k].set(ch.capY, ch.slopeZ, ch.slopeX, ch.halfBeam); H[k++].set(ch.x, ch.z, ch.yaw, ch.len); } }
     ocean.uniforms.uHullCount.value = k;
     wakes.update(player, list, t); } // [aaa water] wake trails: player first, then the nearest ships
 

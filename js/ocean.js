@@ -173,6 +173,7 @@ export function createOcean(quality) {
     uStorm: { value: 0 },
     uHulls: { value: Array.from({ length: MAX_HULLS }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uHullCount: { value: 0 },
+    uCanoeHull: { value: -1 }, // local canoe slot; does not affect its existing vertex hull cap
     uHullV: { value: new Array(MAX_HULLS).fill(0) },
     // [v84] hull water cap: per hull (lid plane height at the hull centre, slope along the keel, slope across, half-beam; 0 = off)
     uHullY: { value: Array.from({ length: MAX_HULLS }, () => new THREE.Vector4(0, 0, 0, 0)) },
@@ -243,6 +244,7 @@ export function createOcean(quality) {
       uniform float uTime; uniform vec3 uSun; uniform vec3 uSunColor; uniform vec3 uSkyZenith; uniform vec3 uSkyHorizon; uniform vec3 uFogColor; uniform float uFogDensity; uniform float uFlash; uniform float uStorm;
       uniform vec4 uWaves[4];
       uniform vec4 uHulls[${MAX_HULLS}]; uniform int uHullCount; uniform float uHullV[${MAX_HULLS}];
+      uniform int uCanoeHull;
       uniform vec4 uSplash[${NS}];
       varying vec3 vWorld; varying vec3 vNormal; varying float vH; varying float vFogDepth;
       uniform vec4 uDolphin;
@@ -354,6 +356,25 @@ export function createOcean(quality) {
           vec4 s = uHulls[i]; vec2 dp = p - s.xy;
           float c = cos(s.z), sn = sin(s.z);
           float lx = dp.x * c - dp.y * sn, lz = dp.x * sn + dp.y * c; // lz forward along the keel
+          // The generic collar is intentionally unchanged for ships. An open
+          // paddle canoe instead leaves two short, broken strokes downstream.
+          if (i == uCanoeHull) {
+            float speed=abs(uHullV[i]);
+            float stern = -lz*sign(uHullV[i]);
+            float tail = stern-1.65;
+            float reach = 2.0 + min(speed*.48,3.3);
+            if (speed > .35 && tail > 0.0 && tail < reach && abs(lx) < 1.7) {
+              float spread=.37+tail*.20;
+              float width=.082+.017*tail;
+              float arms=1.0-smoothstep(width*.25,width+.105,abs(abs(lx)-spread));
+              float grain=noise(vec2(lz*1.25 - sign(uHullV[i])*uTime*1.3,lx*2.2)+s.xy*.057);
+              float gaps=smoothstep(.30,.58,grain);
+              float life=smoothstep(0.0,.61,tail)*(1.0-smoothstep(reach*.35,reach,tail));
+              float drive=smoothstep(.35,3.7,speed);
+              hullFoam=max(hullFoam,arms*gaps*life*drive*.59);
+            }
+            continue;
+          }
           float L = s.w * 0.52, B = s.w * 0.17 + 0.6;
           float e = length(vec2(lx / B, lz / L));
           if (e > 3.0) continue;
