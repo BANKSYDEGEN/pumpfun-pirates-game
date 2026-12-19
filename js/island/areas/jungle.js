@@ -9,6 +9,7 @@ import { Kit, M, box, cyl, ball, hash, jitter, W, C, npc, openChest, store, toda
 import { JUNGLE_RUN, JUNGLE_CHEST_ID, JUNGLE_LOCK_NOTE, jungleRun } from './jungleRun.js';
 import { PENDING } from './flags.js';
 import { JUNGLE_TRAILHEAD as TH } from '../digSpots.js';
+import { GALLOWS_STEPS as STEPS, GALLOWS_SPUR } from '../gallowsLookout.js';
 const TEMPLE = { x0: 25, x1: 65, z0: -472, z1: -436, y: 30 };              // pad (cut into the hill on the north side, ramped on the south)
 const RUN = { x: 45, z0: -441, z1: -463, hw: 2.1 };                          // the trap corridor (north = -z)
 const DARTS = { z: -446 }, LOG = { z: -452 }, TILES = [-457, -460];          // trap rows
@@ -23,10 +24,7 @@ const SHARDS = [[24, -423.5], [58, -440], [30, -466], [52, -466.5], [95, -335], 
 const PAGES = [[17, -413], [70, -455], [120, -342], [44, -482]];
 const HIDDEN = [{ id: 'j_moss', x: 61.5, z: -469, label: 'BEHIND THE MOSS CURTAIN' }, { id: 'j_idol', x: 18, z: -436, label: 'UNDER THE TOPPLED IDOL' }, { id: 'j_ledge', x: 45, z: -479, label: 'THE HIGH LEDGE' }];
 const IDOL_HEAD = { x: 16, z: -440 };
-// [ir2 D2] RUIN STEPS up + down GALLOWS HILL (trail A): the hill's flanks are 1.1-1.4:1 (the walk test's 302 'stuck' + BANKSY's 'the gallows
-// hills path doesn't work'); two straight cuts (grade ~0.6) carry trail A up from the west (25 m) and down to the east (31 m), stone step
-// bands laid in the paved floor. [ax, az, ay, bx, bz, by] foot frame, trail A's own line.
-const STEPS = [[69, -357.2, 25.4, 106, -332.4, 52], [158, -306.4, 30.6, 124, -322.2, 52]];
+// Ruin Steps keep their original gate anchors and cover; gallowsLookout owns the graded approach.
 const IDOLS = [[72.6, -362.2, -0.62], [65.4, -352.2, 2.52]]; // the two moss-grown idol heads guarding the foot of the west steps (concept D2)
 const FIRE = { x: TH.x - 4.5, z: TH.z + 9.5 };
 const trap = { start: [RUN.x, RUN.z0 + 1.2], last: -1, fake: [] };
@@ -36,7 +34,7 @@ const dayHash = () => { const d = today(); let h = 0; for (const c of d) h = (h 
 
 export default {
   id: 'jungle_ruins', name: 'Jungle Trail & Ruins', rect: [0, 260, -490, -215],
-  terrain: { pads: [[TEMPLE.x0, TEMPLE.x1, TEMPLE.z0, TEMPLE.z1, TEMPLE.y, 7]], paths: [{ id: 'jungle_trail', pts: PATH, pave: true }], cuts: STEPS.map(c => [...c, 3.4, 10]) },
+  terrain: { pads: [[TEMPLE.x0, TEMPLE.x1, TEMPLE.z0, TEMPLE.z1, TEMPLE.y, 7]], paths: [{ id: 'jungle_trail', pts: PATH, pave: true }, { id: 'gallows_signal_path', pts: GALLOWS_SPUR, grade: false }] },
   register(h) {
     const { H } = h;
     h.poi('jungle_trailhead', 'Jungle trailhead', TH.x, TH.z, { clear: 9 });
@@ -96,12 +94,30 @@ export default {
       W(k, box(3.6, 0.15, 2.6), 0x6f9a3a, M(hx, hy + 2.0, hz + 0.9, 0, 0.5)); W(k, box(1.6, 0.8, 0.9), C.WOOD, M(hx, hy + 0.4, hz + 0.6)); W(k, box(1.2, 0.04, 0.7), C.CLOTH, M(hx, hy + 0.82, hz + 0.6), false); }
     { const sx = TH.x - 1, sz = TH.z - 3.2, sy = H(sx, sz); W(k, box(0.18, 2.4, 0.18), C.WOOD_D, M(sx, sy + 1.2, sz)); W(k, box(1.8, 0.45, 0.1), C.WOOD_L, M(sx + 0.6, sy + 2.0, sz, -Math.atan2(TH.heading.dz, TH.heading.dx)));
       W(k, cyl(0, 0.3, 0.5, 3), C.WOOD_L, M(sx + 1.6, sy + 2.0, sz, 0, 0, -Math.PI / 2), false); }
-    // [ir2 D2] ruin step bands on the gallows hill cuts (flush, tilted to the grade) + a broken stone gateway at each foot
+    // Old through-paving on the flank is replaced by isolated worn header
+    // stones and broken local ashlar. Same ruins and their original blockers.
     for (const [ax, az, , bx, bz] of STEPS) { const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, yaw = Math.atan2(ux, uz);
-      for (let f = 2; f < L - 1; f += 1.6) { const x = ax + ux * f, z = az + uz * f, g = (H(x + ux, z + uz) - H(x - ux, z - uz)) / 2;
-        W(k, box(5.2, 0.12, 0.5), f % 3.2 < 1.6 ? 0x8a837a : 0x9e978a, M(x, H(x, z) + 0.04, z, yaw, -Math.atan(g), 0), false); }
-      for (const sd of [-1, 1]) { const x = ax + ux * 1 + uz * 3.6 * sd, z = az + uz * 1 - ux * 3.6 * sd, yy = H(x, z), hh = sd > 0 ? 4.2 : 2.6;
-        W(k, box(1.3, hh, 1.3), C.STONE, M(x, yy + hh / 2, z, yaw)); vine(x, yy + hh, z + 0.7, hh * 0.7); } }
+      for (let f = 2; f < L - 1; f += low ? 3.8 : 2.8) {
+        for(const sign of [-1,1]){
+          const x=ax+ux*f+uz*sign*(1.05+hash(f,sign)*.16),z=az+uz*f-ux*sign*(1.05+hash(f,sign)*.16);
+          const g=(H(x+ux,z+uz)-H(x-ux,z-uz))*.5;
+          W(k,box(1.77+hash(f,sign)*.46,.135,.38+hash(f,2)*.23),sign>0?0x9a9386:0xa4a292,M(x,H(x,z)+.021,z,yaw+(hash(f,3)-.5)*.12,-Math.atan(g)),false);
+        }
+      }
+      for (const sd of [-1, 1]) { const x = ax + ux + uz * 3.6 * sd, z = az + uz - ux * 3.6 * sd, yy = H(x, z), hh = sd > 0 ? 4.2 : 2.6;
+        const ash=(g,c,m)=>k.add(g,c,{m,mat:21,outline:false});
+        ash(box(1.32,.34,1.38),0x817b72,M(x,yy+.02,z,yaw));
+        const courses=Math.ceil(hh/.78),step=hh/courses;
+        for(let i=0;i<courses;i++){
+          const jag=(i%3)*.025;
+          ash(box(1.27-jag,step-.012,1.28-jag),[0x9c968a,0x8c897f,0xa7a396][(i+sd+3)%3],M(x+(hash(i,sd)-.5)*.055,yy+(i+.5)*step,z,yaw+(i%2-.5)*.04));
+        }
+        ash(box(1.36,.21,1.38),0xb3ad9e,M(x,yy+hh-.04,z,yaw,.075));
+        for(let j=0;j<(low?2:4);j++){
+          const g=box(.17,.32,.08),m=M(x+.43+Math.sin(j*1.7)*.18,yy+hh-.25-j*.46,z+.66,yaw);
+          k.add(g,[0x606d48,0x727e55][j%2],{m,mat:6,outline:false});
+        } }
+    }
     // idol heads at the foot of the west steps (moss caps, dark eyes)
     for (const [x, z, r] of IDOLS) { const yy = H(x, z); k.at(M(x, yy, z, r), () => { W(k, box(2.2, 2.8, 2), 0xa39c8e, M(0, 1.4, 0)); W(k, box(2.3, 0.5, 2.1), C.MOSS, M(0, 2.9, 0), false);
       for (const s2 of [-1, 1]) W(k, box(0.5, 0.35, 0.1), 0x2a2622, M(s2 * 0.5, 1.9, 1.02), false); W(k, box(1.2, 0.25, 0.1), 0x2a2622, M(0, 0.9, 1.02), false); W(k, box(2.4, 0.4, 0.5), 0x8a837a, M(0, 2.2, 1.1), false); }); }

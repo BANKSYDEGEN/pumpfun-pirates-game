@@ -32,7 +32,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { TREE_STYLE, trunkSize, trunkOverlaps, firstTrunkHit, removeTreesIn } from './treeCollision.js';
 import { buildLighthouse, tickLighthouse } from '../lighthouseKit.js';
-import { addGallowsLookout } from './gallowsLookout.js';
+import { addGallowsLookout, gallowsGrade, gallowsSurface, gallowsTrailZ } from './gallowsLookout.js';
 import { RIVER_FX, riverMouthAt, riverSurfaceY } from './riverWater.js';
 import { GROTTO } from './areas/lagoon.js';
 
@@ -121,6 +121,7 @@ if (RB_ON) { const ax = 15, az = -46, bx = -32, bz = -31.6, L = Math.hypot(bx - 
   // now runs out along the cutting floor to the head of the steps, then straight down them
   const Q = [[9.9, -44.35], [14.6, -44.2], [16, -45.2], [16, -50.5]], near = (x, z) => { let b = null; for (let i = 1; i < Q.length; i++) { const [ax2, az2] = Q[i - 1], [bx2, bz2] = Q[i], dx = bx2 - ax2, dz = bz2 - az2, t = Math.max(0, Math.min(1, ((x - ax2) * dx + (z - az2) * dz) / (dx * dx + dz * dz))), px = ax2 + dx * t, pz = az2 + dz * t, d = Math.hypot(x - px, z - pz); if (!b || d < b[2]) b = [px, pz, d]; } return b; };
   for (const p of TRAILS.A) if (p[0] > 9.8 && p[0] < 16.5 && p[1] > -50.6 && p[1] < -43.2) { const [px, pz] = near(p[0], p[1]); const c = Math.hypot(px - 16, pz + 45.2) < 2.85 ? [16, -45.2] : [px, pz]; p[0] = c[0]; p[1] = c[1]; } }   // (the spline point nearest the turn sits ON the turn: the 3 m chords don't cut it)
+for (const p of TRAILS.A) p[1]=gallowsTrailZ(p[0],p[1]);
 const RIVERP = catmull(RIVER, false, 4), RIVER_LEN = pathLen(RIVERP);
 const STREETP = [townToWorld(STREET.x, STREET.z0), GATE];
 
@@ -197,7 +198,9 @@ const PAVE_FLAT = (g) => 1 - sm(0.55, 0.75, g);
 function paveAt(q, x, z, d = PVg[q]) { if (d > PAVE.out) return 0; let w = 1 - sm(PAVE.full, PAVE.out, d);
   for (const [dx, dz] of PAVE_DIGS) w *= sm(6, 9, Math.hypot(x - dx, z - dz));
   if (COASTM) { const [lx, lz] = CO.w2t(x, z); if (BA.near(lx, lz)) return 0; w *= sm(CO.SWIM_COVE.bank + 0.1, CO.SWIM_COVE.bank + 0.5, CO.coveQ(lx, lz)); }
-  return w; }
+  // Gallows Climb uses worn gravel/stone instead of blanket town cobbles.
+  const [track] = gallowsSurface(x, z);
+  return w * (1 - track * .93); }
 // A narrow road can disappear between two 8 m terrain samples. Rasterize the
 // existing splines independently of mesh LOD. Dig sites and unpaved zones still win.
 export function roadMask(low) {
@@ -350,6 +353,12 @@ for (const p of AREA_TERRAIN.paths) {
   const i0 = Math.max(0, Math.floor((Math.min(wx0, wx1) - 8 - X0) / G)), i1 = Math.min(NX, Math.ceil((Math.max(wx0, wx1) + 8 - X0) / G));
   const j0 = Math.max(0, Math.floor((Math.min(wz0, wz1) - 8 - Z0) / G)), j1 = Math.min(NZ, Math.ceil((Math.max(wz0, wz1) + 8 - Z0) / G));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = X0 + i * G, z = Z0 + j * G, t = worldToTown(x, z), q = IDX(i, j); Hg[q] = paveCover(t[0], t[1], Hg[q]); } }
+// Gallows grades are applied before saved terrain edits, inside two approach envelopes.
+// This is well clear of the hostile patrol's basin and does not stamp the ruin stage.
+for (let j=Math.max(0,Math.floor((-397-Z0)/G));j<=Math.min(NZ,Math.ceil((-274-Z0)/G));j++)
+  for(let i=Math.max(0,Math.floor((25-X0)/G));i<=Math.min(NX,Math.ceil((203-X0)/G));i++){
+    const q=IDX(i,j); Hg[q]=gallowsGrade(X0+i*G,Z0+j*G,Hg[q]);
+  }
 // Grotto's floor was stamped only on interior grid nodes; the first row behind it rose ~40 m
 // inside the chest's last metre. Extend just this existing pad to the immediately adjacent row.
 const GROTTO_REAR_J = Math.floor((GROTTO.z0 - Z0) / G), GROTTO_REAR_Z = Z0 + GROTTO_REAR_J * G;
@@ -474,6 +483,7 @@ export function onWalkway(x, z, pad = 1.5) {
 
 // ---------- terrain colours ----------
 const C = (h) => new THREE.Color(h);
+const GALLOWS_GRAVEL = C(0x928673), GALLOWS_SCREE = C(0x777c70);
 const SAND = C(0xffe3a1), WETS = C(0xd9b878), SHALLOW = C(0x52d6d0), GRASS = C(0x6fcf4a), JUNGLE = C(0x2a8a38), JUNGLE2 = C(0x1f7432), ROCK = C(0x8a8f99), ROCK2 = C(0x6d6a72),
   DIRT = C(0xc99a5e), COBBLE = C(0xb7a58c), BANK = C(0x8a7a4a), _c = new THREE.Color();
 function colorAt(i, j, out) {
@@ -488,6 +498,7 @@ function colorAt(i, j, out) {
   if (RVg[q] < 12 && h < RVl[q] + 2) out.lerp(BANK, 0.6);
   out.lerp(ROCK, sm(0.4, 0.7, slope) * (1 - sm(10, 22, TRP_G[q]))); // [path-hotfix] trail cuttings / bridge slots: grey cliff rock (matches splat layer 5 there)
   out.lerp(DIRT, (1 - sm(2.4, 4.4, TRP_G[q])) * (1 - sm(0.75, 1.05, slope))); out.lerp(COBBLE, paveAt(q, x, z) * PAVE_FLAT(slope)); // [path-hotfix] cutting / slot walls keep the rock colour
+  { const [track, bank] = gallowsSurface(x,z,slope); if (track>0 || bank>0) out.lerp(GALLOWS_SCREE,bank*.83).lerp(GALLOWS_GRAVEL,track*.88); }
   out.lerp(COBBLE, 1 - sm(STREET.half - 0.5, STREET.half + 1, STg[q]));
   if (COASTM) out.lerp(COBBLE, BT.pave(...worldToTown(x, z))); // [Timothy] battery ramp + gun deck
   if (COASTM && COLI.COLISEUM_ON) out.lerp(COBBLE, COLI.pave(...worldToTown(x, z))); // [Timothy v294] coliseum fish-market approach
@@ -528,6 +539,9 @@ function splatAt(i, j, w) {
   } else {
     paint(5, Math.max(sm(1.05, 1.5, sl), sm(0.4, 0.7, sl) * (1 - sm(10, 22, TRP_G[q]))));
   }
+  // Organic cracked rock on these exposed banks, never the tan masonry atlas.
+  { const [track, bank] = gallowsSurface(x,z,sl);
+    paint(4,bank*.99); paint(3,track*.94); }
   if (COASTM && FORT_WALKIN) paint(4, fortRidgeRock(x,z,h,sl));
   paint(6, paveAt(q, x, z) * PAVE_FLAT(sl)); // [bridge-path-fix] paved trails: Main Street's cobble layer on the walkable floor only
   paint(6, 1 - sm(STREET.half + 1.6, STREET.half + 3.2, STg[q])); // cobbles run right up to the house fronts
@@ -1064,6 +1078,7 @@ function buildKerbs(MATS, OUT, low) {
     for (let i = 1; i < P.length; i++) { const [ax, az] = P[i - 1], [bx, bz] = P[i], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < 0.3) continue;
       const nx = dz / L, nz = -dx / L, mx = (ax + bx) / 2, mz = (az + bz) / 2;
       for (const sd of [-1, 1]) { const x0 = ax + nx * off * sd, z0 = az + nz * off * sd, x1 = bx + nx * off * sd, z1 = bz + nz * off * sd, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, Ls = Math.hypot(x1 - x0, z1 - z0);
+        if (gallowsSurface(mx,mz)[0] > .52) { no('gallows gravel'); continue; }
         if (Ls < 0.4 || !ok(cx, cz, mx, mz)) continue; const y0 = H(x0, z0), y1 = H(x1, z1), yc = H(cx, cz); if (Math.abs(y1 - y0) > Ls * 1.0 || Math.abs(yc - (y0 + y1) / 2) > 0.5) { no('steep'); continue; }
         if (RB_ON && cx > -295 && cx < -255 && cz > -80 && cz < -52 && PAVED_PATHS.some(Q => Q !== path && dSeg(Q, cx, cz) < off - 0.4)) { no('trail'); continue; }   // [v220] the high bridge's plateau landing path: trail A's kerb doesn't run across it (area paths aren't in TRP_G)
         if (RB_ON && ((cx > -295 && cx < -270 && cz > -80 && cz < -55) || (cx > -36 && cx < 18 && cz > -50 && cz < -28))) { const ymk = Math.max((y0 + y1) / 2, yc - 0.08) + 0.05;   // [v220] the high bridge's plateau landing + the north cutting: no stone that would hang off a lip / cutting wall

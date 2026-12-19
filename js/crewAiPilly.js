@@ -388,14 +388,23 @@ function raiderFit(T) {
   return (T.raider = { sb, sh: Math.max(1e-3, ss.y), lb, lh: Math.max(1e-3, ls.y), hand: lb.min.clone().add(frac.multiply(ls)), side: Math.sign(bp.x - (sb.min.x + sb.max.x) / 2) || -1, bone: !!bone });
 }
 const _hand = new THREE.Vector3();
-export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET } = {}) {
+// Measured inside the hand cap of the packed Pilly asset, beyond the arm_R
+// shoulder pivot. Body points below are converted into bone-local bind space.
+const PATROL_HAND_R = new THREE.Vector3(-.458,.444,.043);
+const PATROL_HAND_LIFT = new THREE.Vector3(0,0,1), PATROL_HAND_FORWARD = new THREE.Vector3(0,1,0);
+export const PILLY_PATROL_PROP_SCALE = .66;
+export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET, armed = false } = {}) {
   const T = await template(), F = raiderFit(T), g = new THREE.Group(); g.name = 'pilly-raider';
   // socket (body-aligned, metres) -> grip (a little out from the arm, a little forward) -> chop (the swing pivot) -> the cutlass
   const socket = new THREE.Group(); socket.name = 'pilly-raider-sword-socket';
   const grip = new THREE.Group(); grip.position.set(F.side * 0.05, -0.02, 0.09); socket.add(grip);
   const chop = new THREE.Group(); grip.add(chop); const sw = swordMesh(0.86); sw.rotation.x = 0.35; chop.add(sw);
-  let mixer = null, actions = {}, cur = '', body = null;
-  if (low) {
+  let mixer = null, actions = {}, cur = '', body = null, fit = null;
+  // The patrol already caps mobile to one marksman. Only that armed actor
+  // uses the existing 8.6k-triangle native rig on Low so its grip can move;
+  // the unarmed patrol, horde, and ship presets keep their prior budgets.
+  const staticBody = low && !armed;
+  if (staticBody) {
     const k = height / F.lh, L = T.raiderLiteLow, m = new THREE.Mesh(L.geo, L.mat); m.name = 'pilly-raider-lite'; m.scale.setScalar(k); m.position.y = -F.lb.min.y * k; m.castShadow = m.receiveShadow = false; g.add(m); body = m;
     socket.position.set(F.hand.x * k, (F.hand.y - F.lb.min.y) * k, F.hand.z * k); g.add(socket); body.userData.y0 = m.position.y;
   } else {
@@ -404,13 +413,28 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET 
     mixer = new THREE.AnimationMixer(root); for (const n of ['Idle', 'Walk', 'Run']) if (T.clips[n]) actions[n] = mixer.clipAction(T.clips[n]);
     // the socket follows the arm bone's POSITION every frame (body-aligned, metres): the clips' bone rotation / scale never bend or shrink the sword
     g.add(socket); if (bone) { g.userData.armBone = bone; } else socket.position.set(0, height * 0.42, 0);
+    if (armed && bone) {
+      const { musketGeo, weaponEmpty } = await import('./onfoot/swords.js');
+      const prop = new THREE.Mesh(musketGeo(), SWORD_G.musket ||= new THREE.MeshLambertMaterial({ vertexColors:true }));
+      prop.name = 'pilly-patrol-musket'; prop.scale.setScalar(PILLY_PATROL_PROP_SCALE); prop.castShadow = prop.receiveShadow = false;
+      const hand = new THREE.Group(); hand.name = 'pilly-patrol-right-hand'; g.add(hand,prop);
+      T.root.updateMatrixWorld(true);
+      const bind = T.root.getObjectByName('arm_R').worldToLocal(T.root.localToWorld(PATROL_HAND_R.clone()));
+      fit={ hand, prop, bind, weaponEmpty, bone, base:new THREE.Quaternion(), pose:new THREE.Quaternion(),
+        lift:new THREE.Quaternion(), forward:new THREE.Quaternion(), point:new THREE.Vector3(),
+        fallback:new THREE.Vector3(0,-.014,.365) };
+      fit.base.copy(bone.quaternion);
+    }
 
   }
   g.userData.pillyRaider = true;
   const play = (n) => { if (!mixer || cur === n || !actions[n]) return; const a = actions[n], b = actions[cur]; a.reset().fadeIn(0.18).play(); b?.fadeOut(0.18); cur = n; };
   // st: { moving, chase, swing (0..0.45 s left of a swing), dt, t, still }
   function update(st) {
-    if (mixer) { play(st.moving ? (st.chase ? 'Run' : 'Walk') : 'Idle'); mixer.update(st.dt || 0);
+    if (mixer) {
+      if(fit) fit.bone.quaternion.copy(fit.base);
+      play(st.moving ? (st.chase ? 'Run' : 'Walk') : 'Idle'); mixer.update(st.dt || 0);
+      if(fit) fit.base.copy(fit.bone.quaternion);
       const bone = g.userData.armBone; if (bone) { g.updateWorldMatrix(true, false); body.updateMatrixWorld(true); bone.getWorldPosition(_hand); g.worldToLocal(_hand); socket.position.copy(_hand); } }
     else if (body) { const t = st.t || 0; body.position.y = body.userData.y0 + (st.moving ? Math.abs(Math.sin(t * 9)) * 0.07 : Math.sin(t * 2.2) * 0.012); body.rotation.z = st.moving ? Math.sin(t * 9) * 0.06 : 0; }
     // the chop: raised (-1.5) -> down through the target (+0.9) over the 0.45 s swing; guard stance otherwise
@@ -418,5 +442,24 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET 
     chop.rotation.x = s >= 0 ? (s < 0.35 ? -0.4 - s / 0.35 * 1.1 : -1.5 + (s - 0.35) / 0.65 * 2.4) : -0.25 + (st.still ? 0.05 * Math.sin((st.t || 0) * 2.3) : 0);
     chop.rotation.z = s >= 0 ? -0.35 : -0.15;
   }
-  return { root: g, update, socket, sword: sw, low, tris: low ? T.raiderLiteLow.tris : T.triangles, dispose: () => { mixer?.stopAllAction(); mixer?.uncacheRoot?.(body); } };
+  // Applied after locomotion each frame. No simulation or hit origin is
+  // sampled from this pose; the existing enemy attack decides when to play it.
+  function setWeaponPose({ mode='carry', progress=0, pitch=0 } = {}) {
+    if(!fit)return;
+    const { hand,prop,bind,weaponEmpty,bone,base,pose,lift,forward,point,fallback }=fit;
+    const p=THREE.MathUtils.clamp(progress,0,1), aim=mode==='aim', fire=mode==='fire', reload=mode==='reload', melee=mode==='melee';
+    const recoil=fire ? Math.sin(p*Math.PI)*(1-p*.38) : 0;
+    const raise=aim||fire ? (aim ? .92+.14*p : 1.06+recoil*.22) : reload ? .37+.33*Math.sin(p*Math.PI) : .08;
+    const across=aim||fire ? .82 : reload ? .56 : .17;
+    pose.copy(base);
+    if(!melee) pose.premultiply(forward.setFromAxisAngle(PATROL_HAND_FORWARD,across)).premultiply(lift.setFromAxisAngle(PATROL_HAND_LIFT,-raise));
+    bone.quaternion.copy(pose);
+    bone.localToWorld(point.copy(bind)); g.worldToLocal(point); hand.position.copy(point);
+    prop.rotation.set(aim||fire ? Math.max(-.28,Math.min(.28,pitch))-.31*recoil : reload ? .42+.50*Math.sin(p*Math.PI) : .42, reload ? -.44*Math.sin(p*Math.PI) : 0, aim||fire ? 0 : -.10);
+    const grip=weaponEmpty('musket','rusty','grip_r') || fallback;
+    prop.position.copy(hand.position).sub(point.copy(grip).multiplyScalar(PILLY_PATROL_PROP_SCALE).applyQuaternion(prop.quaternion));
+    prop.visible=!melee; sw.visible=melee;
+  }
+  if(fit) setWeaponPose();
+  return { root: g, update, socket, sword: sw, low, tris: staticBody ? T.raiderLiteLow.tris : T.triangles, ...(fit?{setWeaponPose,musket:fit.prop}:{}), dispose: () => { mixer?.stopAllAction(); mixer?.uncacheRoot?.(body); } };
 }

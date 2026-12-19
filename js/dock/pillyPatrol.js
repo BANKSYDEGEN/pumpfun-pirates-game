@@ -51,13 +51,13 @@ export function createPillyPatrol({ world, layout, actor, hurt, say, shot, low =
     const dy=((p.y??world.ground(p.x,p.z))+1.15-y)/d;
     e.aim={dx,dz,dy,at:now+PATROL_SHOT.aim};
     e.fireAfter=now+PATROL_SHOT.aim+PATROL_SHOT.cooldown;
-    if (!e.musket) {
+    if (!e.pilly?.setWeaponPose && !e.musket) {
       gunMat ||= new THREE.MeshLambertMaterial({vertexColors:true});
       e.musket=new THREE.Mesh(musketGeo(),gunMat);
       e.musket.name='patrol-musket'; e.musket.scale.setScalar(.70); e.o.add(e.musket);
     }
-    e.musket.position.set(0.06,1.25,0); e.musket.rotation.x=-Math.atan(dy);
-    e.musket.visible=true;
+    if (e.musket) { e.musket.position.set(0.06,1.25,0); e.musket.rotation.x=-Math.atan(dy); e.musket.visible=!e.pilly?.setWeaponPose; }
+    e.visualPitch=-Math.atan(dy);
     if (e.pilly?.sword) e.pilly.sword.visible=false;
     say?.('PILLY TAKING AIM · MOVE OR TAKE COVER',1200);
   }
@@ -90,7 +90,7 @@ export function createPillyPatrol({ world, layout, actor, hurt, say, shot, low =
         else if (now>=e.aim.at) { const aim=e.aim; e.aim=null; fireMusket(e,p,aim); }
       }
       const readying=!!e.aim || e.flashUntil>now;
-      if (e.musket) e.musket.visible=readying;
+      if (e.musket) e.musket.visible=readying && !e.pilly?.setWeaponPose;
       if (e.pilly?.sword) e.pilly.sword.visible=!readying;
       if (readying) return { x:e.x, z:e.z, chase:false, hold:true };
       if (e.wind > 0) {
@@ -141,6 +141,17 @@ export function createPillyPatrol({ world, layout, actor, hurt, say, shot, low =
       }
     }
     if (pve.list.length) pve.tick(Math.min(.05,dt),now);
+    for(const e of pve.list) {
+      if(e.dead || !e.pilly?.setWeaponPose) continue;
+      const until=(e.flashUntil || 0)-now;
+      const pose=e.aim ? {mode:'aim',progress:1-(e.aim.at-now)/PATROL_SHOT.aim}
+        : until>0 ? {mode:'fire',progress:1-until/.17}
+        : until>-.78 && e.flashUntil ? {mode:'reload',progress:-until/.78}
+        : {mode:'carry'};
+      if(e.wind>0 || e.swing>0)pose.mode='melee';
+      pose.pitch=e.visualPitch||0;
+      e.pilly.setWeaponPose(pose);
+    }
   }
   function hearShot(x,z) {
     const p=actor();
@@ -174,5 +185,11 @@ export function createPillyPatrol({ world, layout, actor, hurt, say, shot, low =
     }
     return any;
   }
-  return { tick, clear, hearShot, trace, hit, sword };
+  function visibleMarkers() {
+    const p=actor();
+    if(!openActor(p))return [];
+    return pve.list.filter(e=>!e.dead && e.hp>0 && e.pilly?.root && distance(p,e.x,e.z)<=29 && see(e,p))
+      .map(e=>({x:e.x,z:e.z}));
+  }
+  return { tick, clear, hearShot, trace, hit, sword, visibleMarkers };
 }

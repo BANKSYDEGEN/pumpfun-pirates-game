@@ -187,6 +187,19 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     // [minimap-themes] AI ships: red with a dark edge; the Commodore: a gold crown badge (reads on every theme)
     for (const e of st.ai || []) { const [a, b] = T(e.x, e.z); if (out(a, b)) continue; if (e.boss) { drawShopIcon(ctx, SHOP_ICONS.commodore, a, b, Math.max(7, sz * 0.72)); continue; }
       ctx.fillStyle = '#fa0d0d'; ctx.strokeStyle = th.ink === '#e6f2ff' ? '#06264f' : '#161616'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(a, b, sz * 0.4, 0, 7); ctx.fill(); ctx.stroke(); }
+    // Hostile local Pilly: same live projection and rim clip as AI ships,
+    // but a two-tone capsule instead of a ship dot. Only drawLocal supplies it.
+    for (const p of st.pillyBlips || []) {
+      const [x,z]=T(p.x,p.z);if(out(x,z))continue;
+      const h=Math.max(5.4,sz*.63),r=h*.54,w=h*.51;
+      ctx.save();ctx.translate(x,z);ctx.rotate(-.62);
+      ctx.beginPath();ctx.moveTo(-w,-r);ctx.lineTo(w,-r);
+      ctx.quadraticCurveTo(w+r,-r,w+r,0);ctx.quadraticCurveTo(w+r,r,w,r);ctx.lineTo(-w,r);
+      ctx.quadraticCurveTo(-w-r,r,-w-r,0);ctx.quadraticCurveTo(-w-r,-r,-w,-r);ctx.closePath();
+      ctx.fillStyle='#c34834';ctx.fill();
+      ctx.save();ctx.clip();ctx.fillStyle='#ffe6b3';ctx.fillRect(-2*h,-r,2*h,2*r);ctx.restore();
+      ctx.lineWidth=1.25;ctx.strokeStyle='#211618';ctx.stroke();ctx.restore();
+    }
     for (const c2 of st.crew || []) { const [a, b] = T(c2.x, c2.z); if (out(a, b)) continue; const r = Math.max(3.2, sz * 0.32); // [v340] BANKSY t1802u: crew = GREEN diamonds (was cyan)
       ctx.fillStyle = '#2fd866'; ctx.strokeStyle = '#082412'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(a, b - r); ctx.lineTo(a + r, b); ctx.lineTo(a, b + r); ctx.lineTo(a - r, b); ctx.closePath(); ctx.fill(); ctx.stroke(); }
     for (const p of st.peers || []) { const [a, b] = T(p.x, p.z); if (out(a, b)) continue; const r = Math.max(4, sz * 0.46); // [v340] squad GREEN, other players BLACK + cream rim

@@ -1,3 +1,53 @@
+// Trail A's existing D2 Gates stay in place. Softer profiled shoulders
+// connect the same summit to the two valley ends (east extends past the
+// previous steep step at x158). Heights are Foot-world, not saved paint.
+export const GALLOWS_STEPS = [[69,-357.2,25.4,106,-332.4,52],[158,-306.4,30.6,124,-322.2,52]];
+export const GALLOWS_TRAILS = [
+  [[54.59,-368.22,25.4],[64.9,-360.9,24.9],[72.8,-354.5,27.5],[85.0,-346.0,36],[94,-341.2,42.3],[98.4,-340.25,45.5],[102.7,-336.7,48.9],[106.2,-332.4,50.7],[112.7,-328.5,51.8]],
+  [[176.46,-297.27,15.84],[170.5,-300.2,17.35],[161.0,-304.9,23.7],[151.0,-309.4,31.2],[141.8,-313.9,38.6],[135.1,-317.9,43.75],[131.4,-321.0,46.25],[127.6,-321.9,48.9],[124.2,-322.3,51.25],[118.0,-324.8,51.8]],
+];
+const ROAD = [...GALLOWS_TRAILS[0], ...GALLOWS_TRAILS[1].slice().reverse()];
+// Keep every original Trail A sample index; shift only the Gallows segment
+// laterally to match the visible grade and actually clear its ruined columns.
+export function gallowsTrailZ(x,z){
+  if(x<ROAD[0][0]||x>ROAD.at(-1)[0]||z> -285||z< -375) return z;
+  for(let i=1;i<ROAD.length;i++)if(x<=ROAD[i][0]){
+    const [a,b]=ROAD[i-1],[c,d]=ROAD[i];
+    return b+(d-b)*(x-a)/(c-a);
+  }
+  return z;
+}
+export const GALLOWS_SPUR = [[115.85,-326.45],[117.91,-323.88],[119.2,-320.55],[119.2,-316.50]];
+const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+const inGallows=(x,z)=>x>25&&x<203&&z>-397&&z<-274;
+function closest(x,z,P) {
+  let distance=Infinity, height=0, along=0,total=0;
+  for(let i=1;i<P.length;i++){
+    const [ax,az,ay=0]=P[i-1],[bx,bz,by=0]=P[i],dx=bx-ax,dz=bz-az,l=Math.hypot(dx,dz);
+    const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(l*l))),d=Math.hypot(x-ax-dx*t,z-az-dz*t);
+    if(d<distance){distance=d;height=ay+(by-ay)*t;along=total+l*t;}
+    total+=l;
+  }
+  return { distance,height,along,total };
+}
+export function gallowsGrade(x,z,h) {
+  if(!inGallows(x,z)) return h;
+  for(const P of GALLOWS_TRAILS){
+    const o=closest(x,z,P),w=(1-smooth(3.65,14.5,o.distance))*smooth(0,6,o.along)*smooth(0,6,o.total-o.along);
+    // Sculpt a low sloped verge beside the path, not a cut projected up a wall.
+    const shoulder=smooth(3.7,12,o.distance)*1.12;
+    h+= (o.height+shoulder-h)*w;
+  }
+  return h;
+}
+const NO_GALLOWS_SURFACE=Object.freeze([0,0]);
+export function gallowsSurface(x,z,sl=0) {
+  if(!inGallows(x,z))return NO_GALLOWS_SURFACE;
+  const a=closest(x,z,GALLOWS_TRAILS[0]).distance,b=closest(x,z,GALLOWS_TRAILS[1]).distance,
+    s=closest(x,z,GALLOWS_SPUR).distance;
+  const d=Math.min(a,b), track=Math.max((1-smooth(2.1,4.7,d))*.88,(1-smooth(1.28,2.85,s))*.9);
+  return [track,(1-smooth(15,32,d))*smooth(.25,.70,sl)];
+}
 // Blackwake's old signal post on the dry southeast shoulder of Gallows Hill.
 // Independent of mission POIs: the searchable lantern, cache and cipher stay at the gallows.
 export const GALLOWS_LOOKOUT = Object.freeze({ x: 119.2, stairIn: -316.5, stairOut: -312.3, end: -307.1, half: 2.5, stairHalf: 1.35 });
@@ -20,11 +70,15 @@ export function addGallowsLookout({ H, addBox, addDeck, W, box, cyl, M, k, low }
   }
   // The walls are backing/rail, not an invisible collision volume over the walkable floor.
   const mid = (stairOut + end) / 2, depth = end - stairOut;
-  block(x, base + 0.58, mid, 2 * half, top - (base - 0.52) - 0.2, depth, shadow);
-  block(x, top - 0.14, mid, 2 * half, 0.28, depth, trim);
+  block(x, base + 0.58, mid, 2 * half, top - (base - 0.52) - 0.2, depth, shadow, 3);
+  block(x, top - 0.14, mid, 2 * half, 0.28, depth, stone, 3);
+  // Three flush direction bands lead through the landing into the sightline.
+  // Keep them below a boot sole; the physical platform remains one deck.
+  for(let i=0;i<3;i++)block(x,top+.009,stairOut+.58+i*.65,1.8+.32*i,.022,.23,i===1?shadow:trim,3);
+  block(x,top+.78,end-.18,2*half-.12,.14,.46,trim,3);
   for (const s of [-1, 1]) {
     const sx = x + s * (half - 0.16), tx = x + s * (stairHalf + 0.12);
-    block(sx, top + 0.38, mid, 0.32, 0.76, depth, stone);
+    block(sx, top + 0.38, mid, 0.32, 0.76, depth, s>0?stone:moss, 3);
     addBox(sx, mid, 0.34, depth, 0);
     block(sx, top + 0.82, end - 0.65, 0.48, 0.18, 1.3, trim);
     for (const [z, y] of [[stairIn + 0.35, prof[0]], [stairOut - 0.25, top]]) {

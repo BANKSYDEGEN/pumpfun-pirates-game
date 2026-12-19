@@ -4,7 +4,7 @@ import { register } from 'node:module';
 import * as THREE from '../vendor/three-0.165.0/build/three.module.min.js';
 register('./helpers/threeLoader.mjs', import.meta.url);
 const F = await import('../js/island/foot.js');
-const { addGallowsLookout, GALLOWS_LOOKOUT: site } = await import('../js/island/gallowsLookout.js');
+const { addGallowsLookout, GALLOWS_LOOKOUT: site, GALLOWS_SPUR, GALLOWS_TRAILS, gallowsGrade, gallowsSurface } = await import('../js/island/gallowsLookout.js');
 const { zipLines } = await import('../js/dock/zipline.js');
 const { PATROL_SITE } = await import('../js/dock/pillyPatrol.js');
 const { x, stairIn, stairOut, end, half, stairHalf } = site;
@@ -35,7 +35,9 @@ test('existing trail centerlines, clue areas, cables and patrol clear the added 
   const box = [x - half, x + half, stairIn, end];
   const distance = ([a,b]) => Math.hypot(Math.max(box[0]-a,0,a-box[1]),Math.max(box[2]-b,0,b-box[3]));
   const {A,B,areas} = F.MAP_PATHS();
-  for (const p of [...A,...B,...areas.flatMap(a => a.pts)]) assert.ok(distance(p) > 3.4, p);
+  for (const p of [...A,...B,...areas.filter(a=>a.id!=='gallows_signal_path').flatMap(a => a.pts)]) assert.ok(distance(p) > 3.4, p);
+  assert.ok(distance(GALLOWS_SPUR.at(-1))<.01);
+  assert.deepEqual(areas.find(p=>p.id==='gallows_signal_path').pts.at(-1),GALLOWS_SPUR.at(-1));
   const clue = F.FOOT_POIS.find(p => p.id === 'gallows');
   assert.deepEqual([clue.x,clue.z],[110,-320]);
   for (const p of [[clue.x,clue.z],[110.5,-327],[95,-335],[140,-312],[120,-342]]) assert.ok(distance(p)>6,p);
@@ -61,4 +63,23 @@ test('merged, unlit ruin is bounded to under 450 Low / 600 High triangles and fe
     assert.ok(tris>300 && tris<(low?450:600), tris);
     for(let z=stairIn+.2;z<=end-.2;z+=.25) assert.ok(ground(x,z)>=F.Htri(x,z));
   }
+});
+
+test('authored west and east routes have no hard grade break and the patrol basin is untouched',()=>{
+  for (const P of GALLOWS_TRAILS) for(let i=1;i<P.length;i++){
+    const [ax,az]=P[i-1], [bx,bz]=P[i], n=Math.ceil(Math.hypot(bx-ax,bz-az)*4);
+    let y=F.Htri(ax,az);
+    for(let j=1;j<=n;j++){
+      const x=ax+(bx-ax)*j/n,z=az+(bz-az)*j/n,h=F.Htri(x,z);
+      assert.ok(Math.abs(h-y)/(Math.hypot(bx-ax,bz-az)/n)<.95,[x,z,h,y]);
+      assert.equal(F.waterAt(x,z),null);
+      y=h;
+    }
+  }
+  for(const p of [PATROL_SITE.home,...PATROL_SITE.stops,[12,-150],[105,-430],[110,-320]]) {
+    assert.equal(gallowsGrade(...p,39),39,p);
+    if(p[0]!==110)assert.deepEqual(gallowsSurface(...p,1),[0,0],p);
+  }
+  const [track,bank]=gallowsSurface(147,-312,.95);
+  assert.ok(track>.7&&bank>.85);
 });

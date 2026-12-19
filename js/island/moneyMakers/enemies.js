@@ -17,7 +17,7 @@ const pillyLoad = () => (pillyMod ||= import('../../crewAiPilly.js'));
 const isLow = (ctx) => ctx.low ?? globalThis.PFP_PVE_LOW ?? (typeof location !== 'undefined' && /[?&]quality=low\b/.test(location.search || ''));
 function dressPilly(e, ctx) {
   e.pilly = { pending: true };
-  pillyLoad().then(m => m.makePillyRaider({ low: !!isLow(ctx) })).then(P => {
+  pillyLoad().then(m => m.makePillyRaider({ low: !!isLow(ctx), armed: e.tag === 'local_patrol' && e.marksman === true })).then(P => {
     if (!e.o.parent) { P.dispose?.(); return; }   // already gone
     e.o.traverse(o => { if (o.isMesh && o !== e.bar && !o.isSprite) o.visible = false; });   // the bone body stays as the (hidden) rig the AI animates
     e.o.add(P.root); e.pilly = P; e.o.userData.pilly = P;
