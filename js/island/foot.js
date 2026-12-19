@@ -1407,6 +1407,24 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
       slab(m.lx - R.hw, m.lx + R.hw, R.lzFlat, R.lzEnd, 0.27, () => m.y, STONE, 11);
       at(m.lx, m.lz1, 0, () => W(k, cyl(m.tipR, m.tipR + 0.6, 7.6, CO.MOLE_CAP_SEGMENTS),
         p => p.y < -3 ? 0x77766e : 0x9c9688, 11, M(0, CO.MOLE_CAP_Y - 3.8, 0)), 0);
+      k.detail('mole_rescue_ladders', () => {
+        for (const L of CO.MOLE_LADDERS) {
+          at(...L.rung, 0, () => {
+            const s = L.out[0], y = L.yTop, bottom = CO.FOOT_SWIM.seaY - 1.18, tip = y + 0.60;
+            for (const z of [-0.61, 0.61]) {
+              W(k, box(0.101, tip - bottom, 0.105), 0x77664a, 0, M(0, (tip + bottom) / 2, z), false);
+              W(k, box(0.61, 0.09, 0.106), 0xb8a173, 0, M(-s * 0.305, tip - 0.025, z), false);
+              W(k, box(0.105, 0.58, 0.104), 0x8b7956, 0, M(-s * 0.61, y + 0.28, z), false);
+              for (const h of [bottom + 0.58, y - 0.38]) {
+                W(k, box(0.66, 0.09, 0.094), 0x73654c, 0, M(-s * 0.33, h, z), false);
+                W(k, box(0.052, 0.20, 0.18), 0x6f624a, 0, M(-s * 0.53, h, z), false);
+              }
+            }
+            for (let i = 0; i < 10; i++)
+              W(k, box(0.097, 0.084, 1.22), 0xb09a6a, 0, M(0, bottom + 0.13 + i * 0.355, 0), false);
+          }, 0);
+        }
+      });
       k.detail('mole_keeper_forecourt', () => {
         const top = CO.MOLE_KEEPER.y, rim = CO.moleKeeperOutline().map(q=>T(...q)), ctr = T(CO.MOLE_KEEPER.lx,CO.MOLE_KEEPER.lz);
         const pos = [], vert = (p,y)=>pos.push(p[0],y,p[1]), tri=(a,ay,b,by,c,cy)=>{vert(a,ay);vert(b,by);vert(c,cy);};

@@ -36,6 +36,13 @@ export const MOLE = { lx: 108, lz0: 0, lz1: 118, w: 8, tipR: 9, y: 2.4 };
 // The main tower is the banded causeway light, not the separate offshore/sandbar lights.
 export const MOLE_JOIN = { lx0: QUAY.lx1, lx1: 118, lz0: 0, lz1: 8, hillY: QUAY.y };
 export const MOLE_RUN = { hw: MOLE.w / 2 + 0.2, lzFlat: 16, lzEnd: MOLE.lz1 - 6 };
+// Two recovery stations, between lanterns and clear of the keeper's siding.
+// Keep the swim targets and the visible hardware on the very same anchors.
+export const MOLE_LADDERS = [45, 87].flatMap(lz => [-1, 1].map(s => ({
+  id: `mole_${lz}_${s < 0 ? 'w' : 'e'}`, kind: 'mole', frame: 'town',
+  rung: [MOLE.lx + s * (MOLE_RUN.hw + 0.23), lz], out: [s, 0],
+  land: [MOLE.lx + s * (MOLE_RUN.hw - 1.65), lz], yTop: MOLE.y,
+})));
 const clamp01 = x => Math.max(0, Math.min(1, x));
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t*t*(3-2*t); };
 export const moleJoinY = (lx, boardY) => boardY + (MOLE_JOIN.hillY - boardY) * clamp01((lx - MOLE_JOIN.lx0) / (MOLE.lx - MOLE_JOIN.lx0));

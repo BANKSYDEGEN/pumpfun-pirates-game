@@ -7,6 +7,7 @@
 // ONE catalogue (ladderCatalog) of every ladder drawn in the game, same numbers as the art:
 //   - plaza v2 jetties J1..J5 (tools/plaza_blender/docks_blender.py): 2 at the outer end + 2 on the sides near the root  = 20
 //   - the boardwalk sea face between the jetties (docks_blender.py boardwalk chunk loop, one per chunk clear of a root)  =  7
+//   - the stone Lighthouse Causeway (two matching ladders on each side, v2 harbor only)
 //   - the SWIM COVE jetty swim ladder (js/island/foot.js buildSwimCove)                                                    =  1
 //   - Grandpa Gill's fishing dock on the Freshwater Lagoon (js/island/areas/lagoon.js)                                    =  1
 //   (the old v103 T-head piers P3 / P4 kept west of the berth fan have no ladder art: nothing to climb there)
@@ -73,6 +74,7 @@ export function ladderCatalog({ PV = null, CO = null, lagoon = null, plazaV2 = t
     const props = boardwalkProps(PV), lzL = PV.BOARDWALK.lz1 - 1.5;   // lz 6.5: inside the sea rail (lz 7.7..7.9) and the bollard row (7.1)
     for (const x of boardwalkLadderX(PV)) add({ id: `bw_${Math.round(x)}`, kind: 'boardwalk', frame: 'town', rung: [x, PV.BOARDWALK.lz1 + 0.2], out: [0, 1], land: [nudgeClear(x, lzL, props), lzL], yTop: +PV.bwY(x).toFixed(3) });
   }
+  if (plazaV2) for (const L of CO?.MOLE_LADDERS || []) add(L);
   if (CO?.SWIM_COVE) { const J = CO.SWIM_COVE.jetty;
     add({ id: 'cove_jetty', kind: 'cove', frame: 'town', rung: [J.lx1 + 2, J.lz - J.hw - 0.12], out: [0, -1], land: [J.lx1 + 2, J.lz], yTop: J.y }); }
   if (lagoon) add({ id: 'lagoon_dock', kind: 'lagoon', frame: 'foot', rung: [lagoon.x, lagoon.z], out: lagoon.out || [1, 0], land: [lagoon.dock ? lagoon.dock.x : lagoon.x - 2, lagoon.z], yTop: lagoon.y ?? null });
