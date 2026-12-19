@@ -111,7 +111,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   function water(x, z) { if (lighthouse?.deck(x, z, lhLayer)) return null; if (deckAt(x, z) !== null || !foot.waterAt) return null; const [fx, fz] = toF(x, z), s = foot.waterAt(fx, fz);
     if (s === null || !SEA_SWELL) return s; const W = FM.WATER_KIND, k = W?.k;
     if (k === 'sea') return FM.FOOT_SWIM.seaY + waveHeight(x, z, uTime?.value || 0);
-    if (k === 'river' && mouthSea(W.h) > 0) return Math.max(mouthSink(s, W.h), FM.FOOT_SWIM.seaY + waveHeight(x, z, uTime?.value || 0));
+    if (k === 'river' && (W.mouth || mouthSea(W.h) > 0)) return Math.max(mouthSink(s, W.h), FM.FOOT_SWIM.seaY + waveHeight(x, z, uTime?.value || 0));
     return s; }
   function stand(x, z) { const g = ground(x, z), s = water(x, z); return s !== null && s - g > FM.FOOT_SWIM.depth ? s - FM.FOOT_SWIM.float : g; }
   function blocked(x, z, px, pz) {

@@ -16,6 +16,8 @@ globalThis.performance = globalThis.performance || { now: () => Date.now() };
 const FM = await import('../js/island/foot.js');
 const RW = await import('../js/island/riverWater.js');
 const THREE = await import('three');
+const { createOcean, ULTRA_WATER_GLINT } = await import('../js/ocean.js');
+const { gfxFlags } = await import('../js/phoneMode.js');
 const src = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
 test('&riverfx=0 kill switch cleanly preserves fallback', () => {
@@ -127,7 +129,11 @@ test('continuous walkable grade: Bridge→Fishing < 0.45, Plateau→Ziplines < 0
   const hill = areas.find(p => p.id === 'wf_hill_trail');
   assert.ok(fish?.pts?.length > 5, 'fish path');
   assert.ok(hill?.pts?.length > 10, 'hill path');
-  const mf = walkMax(fish.pts), mh = walkMax(hill.pts);
+  // The route switches from the raised bridge apron to terrain. Test raw grade
+  // only downstream; highBridgeApproach.test covers the actual deck handoff.
+  const terrain = fish.id === 'rb_plateau_path' ? fish.pts.filter(([x]) => x >= -268) : fish.pts;
+  assert.ok(terrain.length > 5, 'approach reaches continuous terrain');
+  const mf = walkMax(terrain), mh = walkMax(hill.pts);
   assert.ok(mf < 0.45, `bridge→fishing maxStep ${mf}`);
   assert.ok(mh < 0.55, `plateau→ziplines maxStep ${mh}`);
   // Ends near targets
@@ -153,4 +159,35 @@ test('ZERO falls.glb / added rock mounds / trail lanterns / bridge signs', () =>
   assert.match(lg, /const DOCK = \{ x: -205, z0: -63, z1: -97/);
   assert.match(lg, /const GILL = \{ x: -199\.5, z: -61\.5 \}/);
   assert.match(lg, /const GROTTO = \{ x0: -214, x1: -198, z0: -199, z1: -188, y: 21\.0 \}/);
+});
+
+test('inland Ultra shares the exact ocean glint and live lights, not ocean waves', () => {
+  const ocean = createOcean('ultra'), args = { uTime: { value: 1 }, ocean: ocean.uniforms, LAKE: FM.LAKE };
+  const high = RW.riverMaterial({ ...args, low: false, ultra: false });
+  const prior = gfxFlags.ultra;
+  gfxFlags.ultra = true; // the game's active desktop quality flow sets this
+  const ultra = RW.riverMaterial({ ...args, low: false });
+  const low = RW.riverMaterial({ ...args, low: true });
+  try {
+    assert.deepEqual(low.defines, {LOW_Q: 1});
+    assert.deepEqual(high.defines, {});
+    assert.deepEqual(ultra.defines, {ULTRA_Q: 1});
+    assert.ok(ultra.fragmentShader.includes(ULTRA_WATER_GLINT));
+    assert.ok(ocean.mesh.material.fragmentShader.includes(ULTRA_WATER_GLINT));
+    for (const key of ['uSunColor', 'uSkyZenith', 'uSkyHorizon']) {
+      assert.equal(ultra.uniforms[key], ocean.uniforms[key]);
+      assert.equal(low.uniforms[key], undefined);
+      assert.equal(high.uniforms[key], undefined);
+    }
+    for (const key of ['uSun', 'uStorm', 'uFlash']) assert.equal(ultra.uniforms[key], ocean.uniforms[key]);
+    assert.equal(ultra.uniforms.uTime, args.uTime);
+    assert.equal(ultra.uniforms.uWaves, undefined);
+    assert.equal(ultra.vertexShader, high.vertexShader, 'the same existing local-surface motion');
+    assert.doesNotMatch(ultra.fragmentShader, /sampler2D|samplerCube/);
+  } finally {
+    gfxFlags.ultra = prior;
+    for (const m of [low, high, ultra, ocean.mesh.material]) m.dispose();
+    ocean.mesh.geometry.dispose();
+    ocean.uniforms.uNoise.value.dispose();
+  }
 });

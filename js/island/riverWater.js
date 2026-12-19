@@ -2,6 +2,8 @@
 // flat falls plane with depth-coloured, sun/storm-lit water that covers the carved bed, meets the lake
 // without a stripe, and crashes into a real plunge boil. &riverfx=0 = keep the old foot.js meshes.
 import * as THREE from 'three';
+import { ULTRA_WATER_GLINT } from '../ocean.js';
+import { gfxFlags } from '../phoneMode.js';
 
 export const RIVER_FX = typeof location === 'undefined' || new URLSearchParams(location.search).get('riverfx') !== '0';
 
@@ -14,11 +16,24 @@ export function mouthSink(y, h) { const sea = mouthSea(h); return sea > 0 ? Math
 
 const LAKE_FALLS = (LAKE) => ({ x: LAKE.x - 1, z: LAKE.z - LAKE.r + 4.8 }); // ≈ (-206, -183.2)
 
+// The existing rendered surface profile, shared by the mesh and on-foot swim queries.
+const MOUTH = 100;
+export const riverMouthAt = (s, length) => s > length - MOUTH;
+const clamp01 = x => Math.min(1, Math.max(0, x));
+export function riverSurfaceY(s, length, lakeRadius, lakeY) {
+  const u = s / length;
+  const riverY = lakeY * (1 - u) - 1.2 * u + 0.2;
+  // Keep the outlet level with the lagoon disc and then ease down to the river grade.
+  const t = clamp01((lakeRadius - 62.5) / 35), blend = t * t * (3 - 2 * t);
+  const y = (lakeY + 0.05) * (1 - blend) + riverY * blend;
+  const mt = clamp01((s - (length - MOUTH)) / MOUTH), ease = mt * mt * (3 - 2 * mt);
+  return mt > 0 ? Math.min(y + 0.3, ease * -0.35 + (1 - ease) * y) : y;
+}
+
 // Dense Catmull-Rom strip (≈120 × 8) + polar lagoon disc. River half-width 11.5 m covers the ~20 m bed.
 export function riverGeometry({ H, LAKE, RIVERP, low, w = 11.5, discR = LAKE.r + 3.5 }) {
   const NA = low ? 4 : 8, pos = [], flow = [], dir = [], dep = [], idx = [];
   let L = 0; for (let i = 1; i < RIVERP.length; i++) L += Math.hypot(RIVERP[i][0] - RIVERP[i - 1][0], RIVERP[i][1] - RIVERP[i - 1][1]);
-  const surf = (s) => LAKE.y * (1 - s / L) - 1.2 * (s / L) + 0.2;
   // Resample denser along the polyline so curves stay silky (~120 rows on desktop)
   const step = low ? 6 : Math.max(3.2, L / 120);
   const dens = [];
@@ -30,29 +45,21 @@ export function riverGeometry({ H, LAKE, RIVERP, low, w = 11.5, discR = LAKE.r +
   // Start slightly inside the lake rim (r ~ 50 m) so the strip meets the disc at lake height
   const startR = Math.min(50, LAKE.r - 8);
   let i0 = 0; while (i0 + 1 < dens.length && Math.hypot(dens[i0 + 1][0] - LAKE.x, dens[i0 + 1][1] - LAKE.z) < startR) i0++;
-  let s = 0; for (let i = 0; i < i0; i++) s += Math.hypot(dens[i + 1][0] - dens[i][0], dens[i + 1][1] - dens[i][1]);
   // Map s onto the original RIVERP length for the surface curve
   const sAlong = (i) => { let ss = 0; for (let k = 1; k <= i; k++) ss += Math.hypot(dens[k][0] - dens[k - 1][0], dens[k][1] - dens[k - 1][1]); return ss; };
-  const MOUTH = 100;
-  const sRim = sAlong(i0), rimLift = Math.max(0, LAKE.y + 0.05 - surf(sRim * (L / Math.max(1e-3, sAlong(dens.length - 1)))));
   const scaleS = L / Math.max(1e-3, sAlong(dens.length - 1));
   const n = dens.length;
   for (let i = i0; i < n; i++) {
     const sRaw = sAlong(i) * scaleS;
     const a = dens[Math.max(0, i - 1)], b = dens[Math.min(n - 1, i + 1)], tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const tx = (b[0] - a[0]) / tl, tz = (b[1] - a[1]) / tl, nx = -tz, nz = tx;
-    const mt = Math.min(1, Math.max(0, (sRaw - (L - MOUTH)) / MOUTH));
-    const yLake = LAKE.y + 0.05;
+    const isMouth = riverMouthAt(sRaw, L);
     const rC = Math.hypot(dens[i][0] - LAKE.x, dens[i][1] - LAKE.z);
-    // Seamless lake→river: hold lake elevation until past disc edge (r=58), ease over the next ~30 m
-    const tOut = Math.min(1, Math.max(0, (rC - 62.5) / 35));
-    const blend = tOut * tOut * (3 - 2 * tOut);
-    const y0 = yLake * (1 - blend) + surf(sRaw) * blend;
-    const e = mt * mt * (3 - 2 * mt), y = mt > 0 ? Math.min(y0 + 0.3, e * -0.35 + (1 - e) * y0) : y0;
+    const y = riverSurfaceY(sRaw, L, rC, LAKE.y);
     for (let k = 0; k <= NA; k++) {
       const c = -1 + 2 * k / NA, x = dens[i][0] + nx * c * w, z = dens[i][1] + nz * c * w;
       const h = H(x, z); // [v348] t1829u/t1830u: the mouth over the sea floor
-      const yv = mt > 0 ? mouthSink(y, h) : y;   // sinks under the ocean's troughs: no flat river tongue on the sea
+      const yv = isMouth ? mouthSink(y, h) : y;   // sinks under the ocean's troughs: no flat river tongue on the sea
       pos.push(x, yv, z); flow.push(sRaw, c, 0); dir.push(tx, tz);
       dep.push(isFinite(h) ? Math.max(0, yv - h) : 3);
     }
@@ -98,11 +105,12 @@ export function riverGeometry({ H, LAKE, RIVERP, low, w = 11.5, discR = LAKE.r +
   return g;
 }
 
-export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r }) {
+export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r, ultra = gfxFlags.ultra }) {
   const sun = ocean?.uSun || { value: new THREE.Vector3(-0.45, 0.42, 0.78).normalize() };
   const falls = LAKE_FALLS(LAKE);
+  const ultraWater = !low && ultra;
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, fog: true, defines: low ? { LOW_Q: 1 } : {},
+    transparent: true, depthWrite: false, fog: true, defines: low ? { LOW_Q: 1 } : ultraWater ? { ULTRA_Q: 1 } : {},
     uniforms: {
       ...THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
         uFalls: { value: new THREE.Vector2(falls.x, falls.z) },
@@ -111,11 +119,19 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r }
         uMouth: { value: new THREE.Vector2(1e6, 100) },
         uLakeC: { value: new THREE.Vector2(LAKE.x, LAKE.z) },
       }]),
+      ...(ultraWater ? {
+        uSunColor: ocean?.uSunColor || { value: new THREE.Color(1.0, 0.92, 0.78) },
+        uSkyZenith: ocean?.uSkyZenith || { value: new THREE.Color(0.18, 0.42, 0.78) },
+        uSkyHorizon: ocean?.uSkyHorizon || { value: new THREE.Color(0.72, 0.86, 0.94) },
+      } : {}),
       uTime, uSun: sun, uStorm: ocean?.uStorm || { value: 0 }, uFlash: ocean?.uFlash || { value: 0 },
     },
     vertexShader: /* glsl */`attribute vec3 aFlow; attribute vec2 aDir; attribute float aDepth;
       varying vec3 vF; varying vec2 vDir; varying float vD; varying vec3 vW; varying vec3 vL;
       uniform float uTime; uniform vec2 uFalls; uniform float uLakeR;
+      #ifdef ULTRA_Q
+        varying vec2 vWorldX; // foot mesh uses a yaw-rotated frame in Harbor
+      #endif
       #include <fog_pars_vertex>
       void main(){
         vF = aFlow; vDir = aDir; vD = aDepth; vL = position;
@@ -126,6 +142,9 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r }
           float ring2 = sin(rf * 1.15 - uTime * 3.6) * exp(-rf * 0.14) * 0.045;
           p.y += (ring + ring2) * smoothstep(26.0, 0.0, rf);
         }
+        #ifdef ULTRA_Q
+          vWorldX = normalize(modelMatrix[0].xz);
+        #endif
         vec4 wp = modelMatrix * vec4(p, 1.0); vW = wp.xyz; vL = p;
         vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -135,6 +154,14 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r }
       varying vec3 vF; varying vec2 vDir; varying float vD; varying vec3 vW; varying vec3 vL;
       #include <common>
       #include <fog_pars_fragment>
+      #ifdef ULTRA_Q
+        varying vec2 vWorldX;
+        uniform vec3 uSunColor; uniform vec3 uSkyZenith; uniform vec3 uSkyHorizon;
+        ${ULTRA_WATER_GLINT}
+        vec2 waterWorldXZ(vec2 local) {
+          return vWorldX * local.x + vec2(-vWorldX.y, vWorldX.x) * local.y;
+        }
+      #endif
       float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hsh(i), hsh(i + vec2(1, 0)), f.x), mix(hsh(i + vec2(0, 1)), hsh(i + vec2(1, 1)), f.x), f.y); }
@@ -155,7 +182,15 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r }
         #ifndef LOW_Q
           g += rip(p, rot(fd, 0.25), 6.6, 0.009, 7.4 * sp) + rip(p, rot(fd, -0.3), 9.2, 0.0055, 8.8 * sp);
           vec2 q = p * 0.68 - fd * uTime * 1.35 * sp; float e = 0.35, n0 = vn(q);
-          g += vec2(vn(q + vec2(e, 0.0)) - n0, vn(q + vec2(0.0, e)) - n0) / e * 0.048;
+          vec2 chop = vec2(vn(q + vec2(e, 0.0)) - n0, vn(q + vec2(0.0, e)) - n0) / e;
+          #ifdef ULTRA_Q
+            // The lake isn't an outwards stripe field. Small irregular normals
+            // dominate away from the falls/outlet, using the same three noise samples.
+            float calm = lake * (1.0 - outBlend);
+            g = g * mix(0.79, 0.28, calm) + chop * mix(0.070, 0.090, calm);
+          #else
+            g += chop * 0.048;
+          #endif
         #endif
         // Plunge rings add chop on the lagoon near the falls
         float pr = length(p - uFalls);
@@ -163,8 +198,17 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r }
           float ang = atan(p.y - uFalls.y, p.x - uFalls.x);
           g += normalize(p - uFalls + 1e-4) * (0.04 * sin(pr * 0.7 - uTime * 2.6 + ang * 2.0) * exp(-pr * 0.09));
         }
-        vec3 nl = normalize(vec3(-g.x, 1.0, -g.y) * vec3(0.9 + 0.55 * st, 1.0, 0.9 + 0.55 * st) * vec3(rf, 1.0, rf) + vec3(0.0, 0.0001, 0.0));
-        vec3 n = normalize(nl); // water mesh is axis-aligned in world (no modelMatrix in frag)
+        #ifdef ULTRA_Q
+          // Derivatives broaden glints rather than aliasing across distant small ripples.
+          vec2 px = fwidth(p);
+          float subpixel = smoothstep(0.10, 0.9, max(px.x, px.y));
+          g *= mix(1.0, 0.56, subpixel);
+          vec2 slope = waterWorldXZ(g) * mix(1.0, 0.72, calm) * (0.9 + 0.55 * st) * rf;
+          vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+        #else
+          vec3 nl = normalize(vec3(-g.x, 1.0, -g.y) * vec3(0.9 + 0.55 * st, 1.0, 0.9 + 0.55 * st) * vec3(rf, 1.0, rf) + vec3(0.0, 0.0001, 0.0));
+          vec3 n = normalize(nl);
+        #endif
         float facing = max(dot(n, V), 0.0), fres = pow(1.0 - facing, 4.0);
         // Beer-Lambert depth: crystal shallow banks -> rich emerald/sapphire channel (all < 0.78)
         vec3 shallow = mix(vec3(0.15, 0.52, 0.48), vec3(0.08, 0.28, 0.26), st);
@@ -174,6 +218,16 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r }
         vec3 col = mix(mix(shallow, mid, dm), deep, dd);
         float lit = (0.70 + 0.40 * clamp(dot(n, uSun), 0.0, 1.0)) * (1.0 - 0.30 * st);
         col *= lit;
+        #ifdef ULTRA_Q
+          vec3 skyLow = mix(uSkyHorizon, vec3(0.055, 0.085, 0.11), st);
+          vec3 skyHigh = mix(uSkyZenith, vec3(0.11, 0.14, 0.19), st);
+          vec3 reflectSky = mix(skyLow, skyHigh, smoothstep(0.0, 0.75, reflect(-V, n).y));
+          // Preserve the local palette beneath reflected light, especially along the shore.
+          col = mix(col, reflectSky, 0.025 + fres * 0.58);
+          float speedRough = mix(0.38, 0.09, lake * (1.0 - outBlend));
+          vec2 localWind = normalize(mix(fd, vec2(0.92, 0.39), lake * (1.0 - outBlend) * 0.85) + 1e-4);
+          col += uSunColor * ultraSunGlint(n, V, uSun, waterWorldXZ(localWind), st, max(1.0 - rf, subpixel * 0.62), speedRough) * 0.67;
+        #else
         vec3 sky = mix(mix(vec3(0.12, 0.19, 0.24), vec3(0.22, 0.30, 0.37), clamp(reflect(-V, n).y * 2.0, 0.0, 1.0)), vec3(0.07, 0.10, 0.13), st);
         col = mix(col, sky, 0.04 + fres * 0.40);
         float ndh = max(dot(n, normalize(uSun + V)), 0.0);
@@ -181,8 +235,17 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r }
         #ifndef LOW_Q
           col += vec3(1.0, 0.9, 0.75) * smoothstep(0.6, 0.95, pow(ndh, 700.0)) * 0.30 * rf * rf * (1.0 - 0.9 * st);
         #endif
+        #endif
         float fn = vn(p * 0.55 - fd * uTime * 0.9 * sp) * 0.6 + vn(p * 1.7 - fd * uTime * 1.8 * sp) * 0.4;
-        float bank = smoothstep(0.55, 0.0, d + (fn - 0.5) * 0.5) * smoothstep(0.25, 0.6, fn + 0.15);
+        #ifdef ULTRA_Q
+          // The same advected detail that breaks the foam also varies the lit shallows.
+          float edgeBreak = (fn - 0.5) * 0.72;
+          float bank = (1.0 - smoothstep(0.07, 0.43, d + edgeBreak)) * smoothstep(0.40, 0.76, fn);
+          float shallowLight = smoothstep(0.14, 0.73, d) * (1.0 - smoothstep(1.0, 3.8, d));
+          col += vec3(0.030, 0.043, 0.029) * shallowLight * fn * rf * (1.0 - st * 0.82);
+        #else
+          float bank = smoothstep(0.55, 0.0, d + (fn - 0.5) * 0.5) * smoothstep(0.25, 0.6, fn + 0.15);
+        #endif
         // Aerated plunge boil (r 0..8.5) -> broken frothy wakes (8.5..22), never rigid circles
         float boil = 0.0, wake = 0.0;
         if (lake > 0.5) {

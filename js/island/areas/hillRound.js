@@ -285,7 +285,9 @@ export default {
   // (the loop's cobble splat + kerb stones, 4.6 m: paint only, no height change) instead of loose flags thinning out + rocks; it meets trail A
   // east of the old cliff drop (foot.js A_DEAD now leaves that unpainted), and trail A runs on along the cutting floor to D3's rope bridge
   terrain: { pads: [], cuts: [], paths: RBB_ON ? [
-    { id: 'rb_plateau_path', grade: false, hw: 3.4, pts: [[-280.6, -71.9], [-278.0, -70.4], [-275.5, -66.2], [-271.5, -62.6], [-266, -59.8], [-260, -58.6], [-245, -59.5], [-230, -60.8], [-216, -62.0], [-205, -63]], pave: true }, /* [v328] flush to east landing lip → Trail A → Gill dock */
+    // Keep the paving on the straight landing ramp until its far lip. Turning earlier
+    // sent players off its side onto ground 1.2 m below, blocking the return climb.
+    { id: 'rb_plateau_path', grade: false, hw: 3.4, pts: [[-280.6, -71.9], [-277, -71.5], [-273, -71.1], [-270, -68.8], [-269, -64.8], [-266, -59.8], [-260, -58.6], [-245, -59.5], [-230, -60.8], [-216, -62.0], [-205, -63]], pave: true }, /* [v328] flush to east landing lip → Trail A → Gill dock */
     // [clean-water] natural worn trail: plateau NW ridge → west/north shoulder of FALLS_CLIFF → summit ziplines (ZERO props)
     { id: 'wf_hill_trail', pave: false, maxGrade: 0.48, hw: 4.2, pts: [
       [-266, -60], [-268, -76], [-274, -95], [-280, -115], [-285, -135], [-284, -160], [-280, -180],

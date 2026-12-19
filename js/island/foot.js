@@ -27,6 +27,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { TREE_STYLE, trunkSize, trunkOverlaps, firstTrunkHit, removeTreesIn } from './treeCollision.js';
 import { buildLighthouse, tickLighthouse } from '../lighthouseKit.js';
+import { addGallowsLookout } from './gallowsLookout.js';
+import { RIVER_FX, riverMouthAt, riverSurfaceY } from './riverWater.js';
 
 // ---------- layout ----------
 // the dock town (round island) sits off the west coast, harbor face (+z local) to the open sea (west)
@@ -100,7 +102,7 @@ if (RB_ON) { const ax = 15, az = -46, bx = -32, bz = -31.6, L = Math.hypot(bx - 
   // now runs out along the cutting floor to the head of the steps, then straight down them
   const Q = [[9.9, -44.35], [14.6, -44.2], [16, -45.2], [16, -50.5]], near = (x, z) => { let b = null; for (let i = 1; i < Q.length; i++) { const [ax2, az2] = Q[i - 1], [bx2, bz2] = Q[i], dx = bx2 - ax2, dz = bz2 - az2, t = Math.max(0, Math.min(1, ((x - ax2) * dx + (z - az2) * dz) / (dx * dx + dz * dz))), px = ax2 + dx * t, pz = az2 + dz * t, d = Math.hypot(x - px, z - pz); if (!b || d < b[2]) b = [px, pz, d]; } return b; };
   for (const p of TRAILS.A) if (p[0] > 9.8 && p[0] < 16.5 && p[1] > -50.6 && p[1] < -43.2) { const [px, pz] = near(p[0], p[1]); const c = Math.hypot(px - 16, pz + 45.2) < 2.85 ? [16, -45.2] : [px, pz]; p[0] = c[0]; p[1] = c[1]; } }   // (the spline point nearest the turn sits ON the turn: the 3 m chords don't cut it)
-const RIVERP = catmull(RIVER, false, 4);
+const RIVERP = catmull(RIVER, false, 4), RIVER_LEN = pathLen(RIVERP);
 const STREETP = [townToWorld(STREET.x, STREET.z0), GATE];
 
 // ---------- the heightmap ----------
@@ -374,7 +376,7 @@ export function H(x, z) {
 export const FOOT_SWIM = CO.FOOT_SWIM;
 // [v348] t1833u: WATER_KIND.k = which water the last waterAt() hit ('cove' | 'lake' | 'river' | 'sea' | null), WATER_KIND.h = the ground there.
 // The harbor (js/dock/world.js) turns 'sea' (and the sunk river mouth) into the LIVE ocean swell; the still waters keep their exact heights.
-export const WATER_KIND = { k: null, h: 0 };
+export const WATER_KIND = { k: null, h: 0, mouth: false };
 const MOLE_BOARD_Y = PV.bwY(CO.MOLE_JOIN.lx0);
 const [MOLE_WX0, MOLE_WZ0] = CO.t2w(CO.MOLE_JOIN.lx0, CO.MOLE.lz1 + CO.MOLE.tipR);
 const [MOLE_WX1, MOLE_WZ1] = CO.t2w(Math.max(CO.MOLE_JOIN.lx1, CO.MOLE.lx + CO.MOLE.tipR), CO.MOLE_JOIN.lz0);
@@ -382,12 +384,24 @@ export function mainMoleDeckAt(x, z) {
   if (!PV2 || x > MOLE_WX1 + 0.001 || x < MOLE_WX0 - 0.001 || z < MOLE_WZ0 - 0.001 || z > MOLE_WZ1 + 0.001) return null;
   return CO.moleWalkY(...CO.w2t(x, z), MOLE_BOARD_Y);
 }
-export function waterAt(x, z) { const h = H(x, z), W = WATER_KIND; W.h = h; W.k = null;
+export function waterAt(x, z) { const h = H(x, z), W = WATER_KIND; W.h = h; W.k = null; W.mouth = false;
   if (mainMoleDeckAt(x, z) !== null) return null;
   if (COASTM) { const [lx, lz] = worldToTown(x, z); if (CO.coveQ(lx, lz) < 1.02) { if (h < CO.SWIM_COVE.y) { W.k = 'cove'; return CO.SWIM_COVE.y; } return null; } }   // the swim cove
-  if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2.5) { if (h < LAKE.y + 0.05) { W.k = 'lake'; return LAKE.y + 0.05; } return null; }
-  const q = IDX(Math.round(Math.min(NX, Math.max(0, (x - X0) / G))), Math.round(Math.min(NZ, Math.max(0, (z - Z0) / G))));
-  if (RVg[q] < 10.5 && h < RVl[q] + 0.2 && RVl[q] > FOOT_SWIM.seaY) { W.k = 'river'; return RVl[q] + 0.2; }
+  const lakeR = Math.hypot(x - LAKE.x, z - LAKE.z);
+  if (lakeR < LAKE.r + 2.5) { if (h < LAKE.y + 0.05) { W.k = 'lake'; return LAKE.y + 0.05; } return null; }
+  if (RIVER_FX) {
+    // RVl is the unblended, linear station profile used to carve the bed, not the surface.
+    // Read it continuously, recover path distance, and follow the same curve as the rendered ribbon.
+    if (gridBi(RVg, x, z) < 10.5) {
+      const raw = gridBi(RVl, x, z);
+      const station = RIVER_LEN * (LAKE.y - raw) / (LAKE.y + 1.2);
+      const y = riverSurfaceY(station, RIVER_LEN, lakeR, LAKE.y);
+      if (raw > FOOT_SWIM.seaY && h < y) { W.k = 'river'; W.mouth = riverMouthAt(station, RIVER_LEN); return y; }
+    }
+  } else { // The old unblended debug ribbon still uses its matching legacy query.
+    const q = IDX(Math.round(Math.min(NX, Math.max(0, (x - X0) / G))), Math.round(Math.min(NZ, Math.max(0, (z - Z0) / G))));
+    if (RVg[q] < 10.5 && h < RVl[q] + 0.2 && RVl[q] > FOOT_SWIM.seaY) { W.k = 'river'; return RVl[q] + 0.2; }
+  }
   if (h < FOOT_SWIM.seaY) { W.k = 'sea'; return FOOT_SWIM.seaY; } return null; }
 const SAIL_ALL_FOOT = !(typeof location !== 'undefined' && /[?&]sailall=0(?:&|$)/.test(location.search || '')); // [Emerly sail-around]
 function seaLimit(x, z, h, surf) { if (surf !== FOOT_SWIM.seaY) return false;
@@ -1560,6 +1574,7 @@ export function buildInland(A, low, F) {
   poi('gate', 'Town gate (trailhead A + B)', GATE[0], GATE[1]);
   registerAreas({ H, poi, addCirc, addBox, addDeck, addHighBridge: (b) => HIGH_BRIDGES.push(b), AREA_DECKS, collidersOff, INTERACT, TRAILS, GATE, STREET, townToWorld }); // [island-rework] eager part of each area (POIs keep the foliage clear)
   for (const [id, ty, up, d0, d1] of [['skullpeak', 14, 2.2, 45, 120], ['gallows', 4, 1.7, 45, 120], ['falls', LAKE.y + 12 - H(-206, -186), 1.7, 60, 150]]) { const q = FOOT_POIS.find(p => p.id === id); q.view = vantage(q, q.y + ty, up, d0, d1); q.ty = q.y + ty; }
+  addGallowsLookout({ H, addBox, addDeck, W, box, cyl, M, k, low });
   return k;
 }
 // one dig site's interactive chest (separate small mesh group so it can animate)

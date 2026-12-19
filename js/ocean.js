@@ -20,7 +20,35 @@ export function waveHeight(x, z, t) {
 }
 
 export const FOG_COLOR = new THREE.Color(0x24414d);
-export const STORM_FOG = new THREE.Color(0x121f27); // [aaa water] late-wave mood target (waves 6 -> 12+)
+export const STORM_FOG = new THREE.Color(0x121f27); // Shared by the ocean and inland water. The surfaces supply their own wind/current
+// direction and normals; this function is light response only, not wave motion.
+export const ULTRA_WATER_GLINT = /* glsl */`
+      // Compact directional microfacet lobe. Gating and limiting its energy
+      // takes the place of the four independent stylized white highlight bands.
+      float ultraSunGlint(vec3 n, vec3 V, vec3 L, vec2 wind, float storm, float range, float gust) {
+        float nv = max(dot(n,V), 0.0), nl = max(dot(n,L), 0.0);
+        if (nl <= 0.0 || nv <= 0.0 || L.y <= -0.08) return 0.0;
+        vec3 H = normalize(L+V);
+        vec3 W = vec3(wind.x,0.0,wind.y);
+        vec3 T = normalize(W - n * dot(W,n));
+        vec3 B = cross(n,T);
+        float rough = mix(0.071,0.27,clamp(storm*0.78+range*0.36+gust*0.22,0.0,1.0));
+        float crossWind = rough * 0.62;
+        vec2 slopes = vec2(dot(H,T)/rough,dot(H,B)/crossWind);
+        float nh = max(dot(n,H),0.0);
+        float hDen = max(dot(slopes,slopes)+nh*nh,0.035);
+        float D = 1.0/(3.14159*rough*crossWind*hDen*hDen);
+        // Schlick Fresnel for water; the visibility term damps grazing spikes.
+        float f = 1.0-clamp(dot(V,H),0.0,1.0), f2 = f*f;
+        float fresnelH = 0.0204+0.9796*f2*f2*f;
+        float k = rough*0.62+0.038;
+        float vis = nl / max(4.0*(nv*(1.0-k)+k)*(nl*(1.0-k)+k),0.06);
+        float e = D*fresnelH*vis;
+        return e/(1.0+e*1.10) * smoothstep(-0.065,0.03,L.y) * (1.0-storm*0.74);
+      }
+`;
+
+// [aaa water] late-wave mood target (waves 6 -> 12+)
 export const MAX_HULLS = 12;
 const MAX_CLEARWATER_FISH = 6;
 
@@ -150,29 +178,7 @@ export function createOcean(quality) {
       // one small directional ripple: slope (gradient) of a*sin(k*d.p - s*t)
       vec2 rip(vec2 p, vec2 d, float k, float a, float s){ return a * k * cos(k * dot(d, p) - s * uTime) * d; }
       #ifdef ULTRA_Q
-      // Compact directional microfacet lobe. Gating and limiting its energy
-      // takes the place of the four independent stylized white highlight bands.
-      float ultraSunGlint(vec3 n, vec3 V, vec3 L, vec2 wind, float storm, float range, float gust) {
-        float nv = max(dot(n,V), 0.0), nl = max(dot(n,L), 0.0);
-        if (nl <= 0.0 || nv <= 0.0 || L.y <= -0.08) return 0.0;
-        vec3 H = normalize(L+V);
-        vec3 W = vec3(wind.x,0.0,wind.y);
-        vec3 T = normalize(W - n * dot(W,n));
-        vec3 B = cross(n,T);
-        float rough = mix(0.071,0.27,clamp(storm*0.78+range*0.36+gust*0.22,0.0,1.0));
-        float crossWind = rough * 0.62;
-        vec2 slopes = vec2(dot(H,T)/rough,dot(H,B)/crossWind);
-        float nh = max(dot(n,H),0.0);
-        float hDen = max(dot(slopes,slopes)+nh*nh,0.035);
-        float D = 1.0/(3.14159*rough*crossWind*hDen*hDen);
-        // Schlick Fresnel for water; the visibility term damps grazing spikes.
-        float f = 1.0-clamp(dot(V,H),0.0,1.0), f2 = f*f;
-        float fresnelH = 0.0204+0.9796*f2*f2*f;
-        float k = rough*0.62+0.038;
-        float vis = nl / max(4.0*(nv*(1.0-k)+k)*(nl*(1.0-k)+k),0.06);
-        float e = D*fresnelH*vis;
-        return e/(1.0+e*1.10) * smoothstep(-0.065,0.03,L.y) * (1.0-storm*0.74);
-      }
+      ${ULTRA_WATER_GLINT}
       #endif
       void main() {
         vec2 p = vWorld.xz; float dist = vFogDepth; float st = uStorm;
