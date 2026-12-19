@@ -53,7 +53,10 @@ async function loadTownKit0(low, renderer = null) {
   const gl = await loadKit('town_kit', low, renderer), url = gl.userData.url; gl.scene.updateMatrixWorld(true);
   const geos = {}, geos1 = {}; let map = null, normalMap = null;
   gl.scene.traverse(o => { if (!o.isMesh) return; const nm = o.name.replace(/_LOD[01]$/, ''), lod = /_LOD1$/.test(o.name) ? 1 : 0;
-    if (lod === (low ? 1 : 0)) geos[nm] = toFloat(o.geometry, o.matrixWorld); if (lod === 1) geos1[nm] = geos1[nm] || toFloat(o.geometry, o.matrixWorld);
+    const primary = lod === (low ? 1 : 0) ? toFloat(o.geometry, o.matrixWorld) : null;
+    if (primary) geos[nm] = primary;
+    // On Low both selectors use the same LOD1 data. Placements clone the template before transforming it.
+    if (lod === 1) geos1[nm] = geos1[nm] || primary || toFloat(o.geometry, o.matrixWorld);
     map = map || o.material.map; normalMap = normalMap || o.material.normalMap; });
   if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = low ? 4 : 8; } // [v330 perf] phones 2 -> 4: crisper trim at grazing angles (~free)
   const mat = new THREE.MeshToonMaterial({ map, normalMap: low ? null : normalMap, vertexColors: true, gradientMap: softRamp() });

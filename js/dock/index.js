@@ -593,7 +593,8 @@ export async function createDock(ctx) {
     try { if (FOOT_WARM && b?.ashore && !warmedBerths.has(b.id) && !onFoot) { prerenderView(ashorePose(b), b); warmedBerths.add(b.id); } } catch {}
     fadeTo(() => { onFoot = true; controls.enabled = false; document.documentElement.classList.add('pfp-onfoot');
       walker.enter(b.ashore.x, b.ashore.z, b.out ? Math.atan2(-b.out.x, -b.out.z) : b.yaw + Math.PI); // face inland
-      crewF?.enter(); petF?.enter(walker.w);
+      const paceCrew = LOW && (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
+      crewF?.enter(paceCrew); petF?.enter(walker.w);
       if (!sprintHinted) { sprintHinted = true; toast(touch || padActive() ? 'ASHORE<br><small>push the stick to the edge to sprint</small>' : `ASHORE<br><small>WASD walk · hold ${keyName(binds('sprint')[0])} to sprint</small>`, 2600); } });
   }
   function goAboard(instant = false) {
