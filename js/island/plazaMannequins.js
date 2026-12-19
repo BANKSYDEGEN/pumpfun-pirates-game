@@ -127,13 +127,21 @@ export function addMaleShopDisplays(parent, id, low = false, look = null) {
   // garment GLBs were ~2.6 MB and ~240k triangles on every harbor enter). Display meshes stay on the same Low assets; desktop uses the V8 finish.
   const group = new THREE.Group(); lod.addLevel(group, 0); lod.addLevel(new THREE.Group(), low ? 38 : 60); parent.add(lod);
   const blank = BLANK_FORMS.has(id); if (blank) _matUsers++;
-  let ready = null; const start = () => (ready ||= build());
+  const paced = low && id === 'shop_clothes';
+  const afterPaint = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  let ready = null, gone = false; const start = () => (ready ||= build());
   const upd = lod.update.bind(lod); lod.update = (cam) => { upd(cam); if (!ready && lod.getCurrentLevel() === 0) start(); };
   Object.defineProperty(parent.userData, 'mannequinsReady', { get: start, configurable: true, enumerable: false });   // reading it (tools/v7/game_scenes.js) starts the build
-  const build = () => { const r = Promise.all([import('../pirateGLB.js'), import('../pirateGear.js')]).then(([{ PirateGLB }, { applyGear }]) => Promise.all(list.map(async (d, i) => {
+  const build = () => { const r = Promise.all([import('../pirateGLB.js'), import('../pirateGear.js')]).then(async ([{ PirateGLB }, { applyGear }]) => {
+    const make = async (d, i) => {
     const p = await PirateGLB.create({ lod: 'lo', v8Display: !low, female: !!d.female });
+    if (paced && gone) { p.dispose?.(); return null; }
+    try {
     await applyGear(p, { ...d.gear, body: d.female ? 1 : 0, pants: 'classic_pants', boots: 'boots_classic' });
-    if (blank) { const sm = await blankBody(p, !!d.female, true); if (sm && look && !sm.userData.clothesLook) look(sm);
+    if (paced && gone) { p.dispose?.(); return null; }
+    if (blank) { const sm = await blankBody(p, !!d.female, true);
+      if (paced && gone) { p.dispose?.(); return null; }
+      if (sm && look && !sm.userData.clothesLook) look(sm);
       if (look) {
         const linen = p.v8 && d.female && d.gear.outfit === 'shirt' ? p.items.outfit?.obj : null;
         p.root.traverse(o => {
@@ -149,9 +157,21 @@ export function addMaleShopDisplays(parent, id, low = false, look = null) {
     if (!fit) p.root.scale.setScalar(d.height ? 1.3 : (d.scale ?? 1.3));   // [clothes-aaa] y .2 = the clothes shop's display plinths
     p.root.traverse(o => { if (o.isMesh) { o.castShadow = !low; o.frustumCulled = false; } });
     group.add(p.root); cullStaticShopFigure(p.root); return p;
-  })));
+    } catch (e) { if (paced) p.dispose?.(); throw e; }
+    };
+    if (!paced) return Promise.all(list.map(make));
+    // Keep the fitted figures but avoid cloning and dressing all four in the same entry burst.
+    const built = [];
+    for (let i = 0; i < list.length; i++) {
+      await afterPaint();
+      if (gone) break;
+      try { const p = await make(list[i], i); if (p) built.push(p); }
+      catch (e) { console.warn('[V7 mannequins] mobile display failed', e); }
+    }
+    return built;
+  });
   r.catch(e => console.warn('[V7 mannequins] load failed', e)); return r; };
-  lod.addEventListener('removed', () => { if (!ready) { if (blank && --_matUsers <= 0) { _matUsers = 0; disposeBlankForms(); } return; } ready.then(ps => { for (const p of ps) { try { p.dispose?.(); } catch {} } }).catch(() => {});
+  lod.addEventListener('removed', () => { gone = true; if (!ready) { if (blank && --_matUsers <= 0) { _matUsers = 0; disposeBlankForms(); } return; } ready.then(ps => { for (const p of ps) { try { p.dispose?.(); } catch {} } }).catch(() => {});
     if (blank && --_matUsers <= 0) { _matUsers = 0; disposeBlankForms(); } });
 }
 

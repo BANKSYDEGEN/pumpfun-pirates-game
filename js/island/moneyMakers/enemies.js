@@ -17,7 +17,7 @@ const pillyLoad = () => (pillyMod ||= import('../../crewAiPilly.js'));
 const isLow = (ctx) => ctx.low ?? globalThis.PFP_PVE_LOW ?? (typeof location !== 'undefined' && /[?&]quality=low\b/.test(location.search || ''));
 function dressPilly(e, ctx) {
   e.pilly = { pending: true };
-  pillyLoad().then(m => m.makePillyRaider({ low: !!isLow(ctx), armed: e.tag === 'local_patrol' && e.marksman === true })).then(P => {
+  pillyLoad().then(m => m.makePillyRaider({ low: !!isLow(ctx), horde: e.tag === 'horde', armed: e.tag === 'local_patrol' && e.marksman === true })).then(P => {
     if (!e.o.parent) { P.dispose?.(); return; }   // already gone
     e.o.traverse(o => { if (o.isMesh && o !== e.bar && !o.isSprite) o.visible = false; });   // the bone body stays as the (hidden) rig the AI animates
     e.o.add(P.root); e.pilly = P; e.o.userData.pilly = P;
@@ -87,17 +87,41 @@ export function createEnemies(ctx) {
     }
     return e.kind !== 'stalker' || (scoutOpen(x, z) && scoutOpen(e.x, e.z));
   };
+  // Ready Horde Pilly use the fitted torso footprint. Pending/disabled/fallback
+  // assets and all other encounters keep the legacy targeting rules.
+  const pillyRadius = (e) => e.tag === 'horde' && e.pilly?.hordeRadius > 0 ? e.pilly.hordeRadius * (e.K.scale || 1) : 0;
+  // Exact distance from the center of that footprint to the sword sector:
+  // radial edge if the center is outside the arc, otherwise its curved edge.
+  const swordDisk = (dx, dz, f, reach, arc, r) => {
+    const d = Math.hypot(dx,dz);
+    if (d <= r) return true;
+    if (d > reach + r) return false;
+    const forward = dx*f.x + dz*f.z, side = Math.abs(dx*f.z - dz*f.x);
+    if (forward >= d*Math.cos(arc)) return true;
+    const along = Math.max(0, Math.min(reach, forward*Math.cos(arc) + side*Math.sin(arc)));
+    return d*d - along*(2*(forward*Math.cos(arc) + side*Math.sin(arc))-along) <= r*r;
+  };
   // sword arc from the walker (battle.js swordHit): W position, f forward, S { reach, arc, dmg }
   function sword(W, f, S) {
-    let any = false; for (const e of list) { if (e.dead || !canHit(e, W.x, W.z)) continue; const dx = e.x - W.x, dz = e.z - W.z, d = Math.hypot(dx, dz); if (d > (S.reach || 2.2) + 0.7 * (e.K.scale || 1)) continue;
+    let any = false; for (const e of list) { if (e.dead || !canHit(e, W.x, W.z)) continue; const dx = e.x - W.x, dz = e.z - W.z, r = pillyRadius(e);
+      if (r) { if (swordDisk(dx,dz,f,S.reach || 2.2,S.arc || 1.2,r)) { damage(e,S.dmg || 25,'sword'); any = true; } continue; }
+      const d = Math.hypot(dx, dz); if (d > (S.reach || 2.2) + 0.7 * (e.K.scale || 1)) continue;
       const ang = d < 0.05 && e.kind === 'stalker' ? 0 : Math.acos(Math.max(-1, Math.min(1, (dx * f.x + dz * f.z) / Math.max(0.01, d)))); if (ang > (S.arc || 1.2) + 0.15) continue; damage(e, S.dmg || 25, 'sword'); any = true; }
     return any;
   }
   // a musket ball along f from (x, z), first enemy within `best` metres: damage it, return { a } (its distance) or null
   function shot(x, z, f, best, dmg) {
-    let hit = null, ha = best; for (const e of list) { if (e.dead || !canHit(e, x, z)) continue; const dx = e.x - x, dz = e.z - z, a = dx * f.x + dz * f.z; if (a < 0.3 || a > ha) continue;
+    let hit = null, ha = best; for (const e of list) { if (e.dead || !canHit(e, x, z)) continue; const dx = e.x - x, dz = e.z - z, a = dx * f.x + dz * f.z, r = pillyRadius(e);
+      if (r) {
+        const side = dx*f.z - dz*f.x, chord = r*r - side*side;
+        if (chord < 0) continue;
+        const half = Math.sqrt(chord), entry = Math.max(0.3, a - half);
+        if (a + half >= 0.3 && entry <= ha) { ha = entry; hit = e; }
+        continue;
+      }
+      if (a < 0.3 || a > ha) continue;
       if (Math.abs(dx * f.z - dz * f.x) <= 0.55 * (e.K.scale || 1)) { ha = a; hit = e; } }
-    if (!hit) return null; damage(hit, dmg || 34, 'musket'); return { a: ha, x: hit.x, z: hit.z, y: ctx.ground(hit.x, hit.z) + 1.2 };
+    if (!hit) return null; damage(hit, dmg || 34, 'musket'); return { a: ha, x: pillyRadius(hit) ? x + ha*f.x : hit.x, z: pillyRadius(hit) ? z + ha*f.z : hit.z, y: ctx.ground(hit.x, hit.z) + 1.2 };
   }
   function tick(dt, t) {
     const me = ctx.me(); let near = false;

@@ -107,12 +107,14 @@ const preference = qp ?? supportedGraphicsChoice(gfxSaved, isMobile);
 const gfxPick = ctxSafe ? 'low' : preference === 'auto' ? null : preference;
 const autoQ = QUALITY !== 'auto' ? QUALITY : (phoneModeAuto || isMobile || (navigator.hardwareConcurrency || 8) <= 4 || (CONSOLE && !/Xbox Series/i.test(navigator.userAgent)) ? 'low' : 'high'); // [Emerly gamepad] Xbox One / PlayStation browsers: LOW (Series X|S: HIGH) // [phone-mode] iPhone / low-mem AUTO = low
 const ULTRA = gfxPick === 'ultra' && !isMobile;
-const quality = ULTRA ? 'high' : (gfxPick === 'low' || gfxPick === 'high') ? gfxPick : autoQ;
-const PHONE_MODE = phoneModeAuto && !gfxPick; // AUTO only; a valid manual quality override wins
+// Opt-in, in this tab only: use the existing older-iPhone Auto budget without saving a setting.
+const appleCompactOptIn = appleTouchStartup && !gfxPick && new URLSearchParams(location.search).get('ioscompact') === '1';
+const quality = appleCompactOptIn ? 'low' : ULTRA ? 'high' : (gfxPick === 'low' || gfxPick === 'high') ? gfxPick : autoQ;
+const PHONE_MODE = (phoneModeAuto || appleCompactOptIn) && !gfxPick; // AUTO only; a valid manual quality override wins
 document.documentElement.classList.toggle('pfp-phone-mode', !!PHONE_MODE);
 // Recovery must never make older phones *heavier* than the AUTO preset that just
 // lost its context. The session-only fallback also uses the compact budget.
-const compact = isMobile && (ctxSafe || (PHONE_MODE && compactIOS(navigator.userAgent)));
+const compact = appleCompactOptIn || (isMobile && (ctxSafe || (PHONE_MODE && compactIOS(navigator.userAgent))));
 gfxFlags.compact = compact;
 gfxFlags.ultra = ULTRA;
 gfxFlags.previewQuality = quality; // shop cards match the resolved player item LOD
