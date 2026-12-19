@@ -228,6 +228,9 @@ export function buildFortFar({ MATS, OUT }) {
     }
     post.dispose();
     block(F.keep.half * 2, F.keep.h + 1.4, F.keep.half * 2, dressedStone, F.keep.x, Y + (F.keep.h - 0.6) / 2, F.keep.z);
+    { const x=F.keep.x+F.keep.half-.2,z=F.keep.z-F.keep.half+.2;
+      W(kf,new THREE.CylinderGeometry(1.70,.42,1.78,6,1,true),dressedStone,M(x,Y+F.keep.h-2.13,z),false);
+    }
     openTower(F.keep.x + F.keep.half - 0.2, F.keep.z - F.keep.half + 0.2, 1.6, 1.7,
       Y + F.keep.h - 1.25, Y + F.keep.h + 5.25, 1.9, 2.4, Y + F.keep.h + 7.0);
     const stairRun = LEG1.z1 - LEG1.z0, stairRise = LEG1.y1 - Y20;
@@ -417,30 +420,38 @@ export default {
     // [fort-upper] BANKSY: ENTIRE upper level = ONE seamless castle STONE ShapeGeometry (added AFTER Kit merge — Kit merge NaNs Shape/Extrude).
     // Outer contour = 26×26 curtain with r=3.7 arcs at all 4 corner towers; inner hole = courtyard notched south around NSTAIR landing.
     // Support slabs (outline OFF, non-overlapping) sit under the seamless top so phones/low still read thickness.
-    const walkSpan = F.half * 2 - 2 * TOWER_CLEAR;
-    const sf = (x, z, w, d) => { W(k, box(w, walkH, d), C.STONE, M(x, WT - walkH / 2, z), false); };
-    sf(F.x, F.z + (F.half - WW / 2), walkSpan, WW); // N
-    sf(F.x, F.z - (F.half - WW / 2), walkSpan, WW); // S
-    sf(F.x + (F.half - WW / 2), F.z, WW, walkSpan); // E
-    sf(F.x - (F.half - WW / 2), F.z, WW, walkSpan); // W continuous over gate
+    // These slabs have to overlap the round decks, not stop at the
+    // parapet's 5 m opening. Stagger the soffit elevations where caps overlap.
+    const walkSpan = F.half * 2 - 2 * 1.40;
+    const sf = (x, z, w, d, h=walkH) => { W(k, box(w, h, d), C.STONE, M(x, WT - h / 2, z), false); };
+    sf(F.x, F.z + (F.half - WW / 2), walkSpan, WW, walkH+.012); // N
+    sf(F.x, F.z - (F.half - WW / 2), walkSpan, WW, walkH+.012); // S
+    sf(F.x + (F.half - WW / 2), F.z, WW, walkSpan, walkH+.024); // E
+    sf(F.x - (F.half - WW / 2), F.z, WW, walkSpan, walkH+.024); // W continuous over gate
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) W(k, cyl(3.55, 3.55, walkH, 20), C.STONE, M(F.x + sx * F.half, WT - walkH / 2, F.z + sz * F.half), false);
     // [fort-upper] landing notch ONLY (NSTAIR x=-416..-404 stays open to sky — no stone ceiling over the stair)
     const hx0 = X0 + WW, hx1 = X1 - WW, hz0 = Z0 + WW, hz1 = Z1 - WW;
     const sx0 = -404.05, sx1 = -399.1, szS = NSTAIR.z - NSTAIR.hw - 0.25;
     sf((sx0 + sx1) / 2, (szS + hz1) / 2, sx1 - sx0, hz1 - szS); // landing support under the notch only
-    let walkTopGeo = null;
-    { const TR = 3.7, sh = new THREE.Shape();
-      sh.moveTo(X0 + TR, Z1); sh.lineTo(X1 - TR, Z1); sh.absarc(X1, Z1, TR, Math.PI / 2, 0, true);
-      sh.lineTo(X1, Z0 + TR); sh.absarc(X1, Z0, TR, 0, -Math.PI / 2, true);
-      sh.lineTo(X0 + TR, Z0); sh.absarc(X0, Z0, TR, -Math.PI / 2, Math.PI, true);
-      sh.lineTo(X0, Z1 - TR); sh.absarc(X0, Z1, TR, Math.PI, Math.PI / 2, true);
-      const hole = new THREE.Path();
-      hole.moveTo(hx0, hz0); hole.lineTo(hx0, hz1); hole.lineTo(sx0, hz1); hole.lineTo(sx0, szS);
-      hole.lineTo(sx1, szS); hole.lineTo(sx1, hz1); hole.lineTo(hx1, hz1); hole.lineTo(hx1, hz0); hole.lineTo(hx0, hz0);
-      sh.holes.push(hole);
-      walkTopGeo = new THREE.ShapeGeometry(sh, 48);
-      walkTopGeo.rotateX(Math.PI / 2); walkTopGeo.translate(0, WT + 0.02, 0);
-    }
+    // Outer loop is the union of the square and four bastion circles.
+    // Between tangent points each castle corner traverses the OUTER 270°.
+    const TR = 3.62, sh = new THREE.Shape();
+    sh.moveTo(X0+TR,Z1); sh.lineTo(X1-TR,Z1); sh.absarc(X1,Z1,TR,Math.PI,-Math.PI/2,true);
+    sh.lineTo(X1,Z0+TR); sh.absarc(X1,Z0,TR,Math.PI/2,-Math.PI,true);
+    sh.lineTo(X0+TR,Z0); sh.absarc(X0,Z0,TR,0,-Math.PI*1.5,true);
+    sh.lineTo(X0,Z1-TR); sh.absarc(X0,Z1,TR,-Math.PI/2,-Math.PI*2,true);
+    sh.closePath();
+    const hole = new THREE.Path();
+    hole.moveTo(hx0,hz0); hole.lineTo(hx0,hz1); hole.lineTo(sx0,hz1); hole.lineTo(sx0,szS);
+    hole.lineTo(sx1,szS); hole.lineTo(sx1,hz1); hole.lineTo(hx1,hz1); hole.lineTo(hx1,hz0); hole.closePath();
+    sh.holes.push(hole);
+    const walkTopGeo = new THREE.ShapeGeometry(sh,low?12:18);
+    // Shape's +Z faces rotate downward when its XY coordinates map onto XZ.
+    // Reverse triangle winding so an above-floor view sees the stone.
+    walkTopGeo.rotateX(Math.PI/2); walkTopGeo.translate(0,WT+.02,0);
+    const wi=walkTopGeo.index;
+    for(let i=0;i<wi.count;i+=3){const a=wi.getX(i);wi.setX(i,wi.getX(i+1));wi.setX(i+1,a);}
+    walkTopGeo.computeVertexNormals();
     // inner stone kerb (0.42 m) along courtyard edge of all 4 walls + landing drop-off — NEVER across wall-walk / towers / NSTAIR
     const kerb = (x, z, w, d) => { W(k, box(w, 0.42, d), C.STONE_D, M(x, WT + 0.16, z), false); W(k, box(w + 0.04, 0.07, d + 0.04), TRIM, M(x, WT + 0.40, z), false); };
     const ki = F.half - WW, kx0 = X0 + WW + 0.15, kx1 = X1 - WW - 0.15, kz0 = Z0 + WW + 0.15, kz1 = Z1 - WW - 0.15;
@@ -676,6 +687,15 @@ export default {
       if (hi) { W(k, box(0.06, 2.2, 1.1), C.RED, M(K.x + 0.2, Y + 4.5, K.z + K.half - 0.5), false); W(k, box(0.06, 2.2, 1.1), 0x1a1a1a, M(K.x + 0.2, Y + 4.5, K.z - K.half + 0.5), false); }
       // corner lookout turret on the SE keep corner (reads as the concept's round keep)
       { const tx = K.x + K.half - 0.2, tz = K.z - K.half + 0.2, r = 1.55;
+        // The turret overhang is carried by stepped masonry seated into
+        // the solid corner of the keep, not by a post on the walkable route.
+        k.detail('fort_keep_turret_corbel',()=>{
+          for(const [rad,lower,bot,top,col] of [[.68,.46,kt-3.0,kt-2.43,FOOT_STONE],
+            [1.09,.68,kt-2.43,kt-1.86,KEEP_WARM],[1.54,1.09,kt-1.86,kt-1.30,KEEP_WARM],
+            [1.658,1.54,kt-1.30,kt-1.23,SALT_EDGE]]){
+            art(k,cyl(rad,lower,top-bot,12),col,M(tx,(top+bot)/2,tz),A.ashlar);
+          }
+        });
         W(k, cyl(r, r + 0.1, 6.5, 12), C.STONE, M(tx, kt + 2.0, tz)); for (const yy of [kt + 0.3, kt + 3.2, kt + 5.0]) W(k, cyl(r + 0.12, r + 0.12, 0.22, 12), yy > kt + 4 ? TRIM : GOLD_D, M(tx, yy, tz), false);
         if (hi) for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.5; W(k, box(0.4, 0.9, 0.14), 0x1b1d22, M(tx + Math.cos(a) * (r + 0.02), kt + 2.4, tz + Math.sin(a) * (r + 0.02), -a), false); }
         for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; W(k, box(0.55, 0.75, 0.4), C.STONE_D, M(tx + Math.cos(a) * (r - 0.05), kt + 5.55, tz + Math.sin(a) * (r - 0.05), -a), false); }
@@ -711,9 +731,15 @@ export default {
       W(k, cyl(0.08, 0.08, 0.25, 6), C.IRON, M(x, WT + 1.15, z), false); W(k, cyl(0.09, 0.14, 1.35, 8), C.GOLD, M(x, WT + 1.45, z - 0.35, 0, Math.PI / 2 - 0.28), false);
       W(k, cyl(0.16, 0.16, 0.12, 8), GOLD_D, M(x, WT + 1.55, z - 0.95, 0, Math.PI / 2 - 0.28), false); }
     near.add(k.build(MATS, OUT));
-    if (walkTopGeo) { // seamless top — separate mesh so Kit merge cannot NaN the ShapeGeometry
-      const m = new THREE.MeshLambertMaterial({ color: 0x988d7c });
-      const mesh = new THREE.Mesh(walkTopGeo, m); mesh.name = 'fort_walk_floor'; near.add(mesh);
+    { // Keep the triangulated walk top separate from Kit merge, with the same
+      // textured ashlar attributes as the stone support slabs beneath it.
+      const g=walkTopGeo.toNonIndexed(); walkTopGeo.dispose();
+      const n=g.attributes.position.count, c=new THREE.Color(C.STONE), rgb=new Float32Array(n*3);
+      for(let i=0;i<n;i++)c.toArray(rgb,i*3);
+      g.setAttribute('color',new THREE.BufferAttribute(rgb,3));
+      g.setAttribute('aMat',new THREE.BufferAttribute(new Float32Array(n).fill(A.ashlar),1));
+      const m=MATS?.toon||new THREE.MeshLambertMaterial({vertexColors:true});
+      const mesh=new THREE.Mesh(g,m);mesh.name='fort_walk_floor';near.add(mesh);
     }
     // sign boards (shared HILLTOP FORT / WAR ROOM canvas) — 0 on phones for the landing fingerboard already gated by hi
     if (typeof document !== 'undefined' && signs.length) {

@@ -612,6 +612,11 @@ export function chunkGeo(ci, cj, step) {
   // with paveCover (same cut as the height grid).
   const urban=chunkIsUrban(ci,cj), fine=step===1 && urban ? .5 : step;
   const i0 = ci * CH, j0 = cj * CH, i1 = Math.min(NX, i0 + CH), j1 = Math.min(NZ, j0 + CH), nx = Math.ceil((i1 - i0) / fine) + 1, nz = Math.ceil((j1 - j0) / fine) + 1;
+  // The steep north Lagoon boundary needs one height profile on both chunks.
+  // These endpoints lie on every 4/8/16/32m grid in this chunk.
+  const lagoonSeamTop=COASTM&&Z0+j0*G===-180, lagoonSeamBottom=COASTM&&Z0+j1*G===-180;
+  const lagoonSeam=(x,z)=>COASTM&&z===-180&&x>=-300&&x<-108;
+  const seam4=lagoonSeamTop||lagoonSeamBottom ? new Map() : null;
   const pos = [], col = [], w0 = [], w1 = [], idx = [], at = (a, b) => [Math.min(i1, i0 + a * fine), Math.min(j1, j0 + b * fine)];
   const appendVertex = (i, j, override) => {
     const x = X0 + i * G, z = Z0 + j * G, index = pos.length / 3;
@@ -619,6 +624,7 @@ export function chunkGeo(ci, cj, step) {
     let y = override ?? ((Math.abs(i - ii) < 1e-9 && Math.abs(j - jj) < 1e-9) ? Hg[IDX(ii, jj)] : H(x, z));
     { const t = worldToTown(x, z); y = paveCover(t[0], t[1], y); }
     pos.push(x, y, z);
+    if(seam4 && lagoonSeam(x,z) && ((x+300)%G)===0)seam4.set(x,index);
     splatAt(ii, jj, _w8);
     const pv = PAINTM.get(IDX(ii,jj));
     if(pv){const a=Math.min(1,pv[1]);for(let k=0;k<8;k++)_w8[k]*=1-a;_w8[pv[0]]+=a;}
@@ -688,8 +694,8 @@ export function chunkGeo(ci, cj, step) {
         else {
           // A straight edge next to an ordinary tile/chunk matches it exactly,
           // so neither a quality switch nor a chunk boundary introduces a seam.
-          if (v===0 && !top) y=lerpY(p,p+1,u/n);
-          else if (v===n && !bottom) y=lerpY(p+nx,p+nx+1,u/n);
+          if (v===0 && !top && !lagoonSeam(X0+i*G,Z0+j*G)) y=lerpY(p,p+1,u/n);
+          else if (v===n && !bottom && !lagoonSeam(X0+i*G,Z0+jj*G)) y=lerpY(p+nx,p+nx+1,u/n);
           else if (u===0 && !left) y=lerpY(p,p+nx,v/n);
           else if (u===n && !right) y=lerpY(p+1,p+nx+1,v/n);
           id=appendVertex(i+(ii-i)*u/n,j+(jj-j)*v/n,y);
@@ -700,7 +706,22 @@ export function chunkGeo(ci, cj, step) {
         const k=v*side+u, q=lipVerts[k], r=lipVerts[k+1], s=lipVerts[k+side], t=lipVerts[k+side+1];
         idx.push(q,s,r,r,s,t);
       }
-    } else idx.push(p, p + nx, p + 1, p + 1, p + nx, p + nx + 1);
+    } else {
+      const top=lagoonSeamTop && b===0, bottom=lagoonSeamBottom && b===nz-2;
+      if (fine>1 && (top||bottom) && lagoonSeam(X0+(i0+a*fine)*G,-180)) {
+        const [i,j]=at(a,b), [ii,jj]=at(a+1,b+1);
+        // Fan only the boundary row's triangles to the shared 4m edge, leaving
+        // the valid interior coarse grid, frustum grouping and skirts elsewhere.
+        const start=p+(bottom?nx:0), end=start+1;
+        let last=start;
+        for(let u=1;u<=ii-i;u++){
+          const next=u===ii-i?end:appendVertex(i+u,bottom?jj:j);
+          if(top)idx.push(last,p+nx,next);else idx.push(p,last,next);
+          last=next;
+        }
+        if(top)idx.push(end,p+nx,p+nx+1);else idx.push(p,end,p+1);
+      } else idx.push(p,p+nx,p+1,p+1,p+nx,p+nx+1);
+    }
   }
   const cp = (arr, p, n) => arr.push(...arr.slice(p * n, p * n + n));
   const surf = idx.length, skirt = []; // skirt verts copy their top vertex normal (double-sided skirt tris cancel to a zero normal -> NaN -> black bloom)
@@ -708,7 +729,20 @@ export function chunkGeo(ci, cj, step) {
     pos.push(pos[p * 3], pos[p * 3 + 1] - 6, pos[p * 3 + 2], pos[r * 3], pos[r * 3 + 1] - 6, pos[r * 3 + 2]); cp(col, p, 3); cp(col, r, 3); cp(w0, p, 4); cp(w0, r, 4); cp(w1, p, 4); cp(w1, r, 4);
     idx.push(p, r, n, r, n + 1, n, p, n, r, r, n, n + 1); } };
   const row = (b) => Array.from({ length: nx }, (_, a) => b * nx + a), colm = (a) => Array.from({ length: nz }, (_, b) => b * nx + a);
-  edge(row(0)); edge(row(nz - 1)); edge(colm(0)); edge(colm(nx - 1));
+  const skirtRow = (b, stitch) => {
+    const coarse=row(b);
+    if(!stitch||fine<=1)return coarse;
+    const result=[];
+    for(const id of coarse){
+      const x=pos[id*3];result.push(id);
+      if(!lagoonSeam(x,-180))continue;
+      for(let dx=G;dx<fine*G;dx+=G){
+        const mid=seam4.get(x+dx);if(mid!==undefined)result.push(mid);
+      }
+    }
+    return result;
+  };
+  edge(skirtRow(0,lagoonSeamTop));edge(skirtRow(nz-1,lagoonSeamBottom));edge(colm(0));edge(colm(nx-1));
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('aMat', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(13), 1)); // look.js on-foot splat
   g.setAttribute('aW0', new THREE.Float32BufferAttribute(w0, 4)); g.setAttribute('aW1', new THREE.Float32BufferAttribute(w1, 4));

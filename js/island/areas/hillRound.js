@@ -68,6 +68,8 @@ function rbFountainGLB(low) {
 // (merged per material = no extra draw calls); phones get 2 blooms + 1 leaf per clump (~50 tris), desktop 3-4 blooms (~110 tris).
 const FL_PAL = [0xf2a7c3, 0xe98aa8, 0xb99ae0, 0xf6ecd0, 0xf3c6a5, 0xf08a6e, 0xf5d97a, 0xfbf7ee, 0xc9b3f0];
 const FL_PETAL = new THREE.CylinderGeometry(0.12, 0.035, 0.05, 5), FL_HEART = new THREE.OctahedronGeometry(0.035, 0), FL_LEAF = new THREE.OctahedronGeometry(0.1, 0);
+// A retired flower clump keeps its old per-piece IDs without mesh allocation.
+const bloomSlots=(seed,low)=>low ? 7 : 4*(3+(hash(seed,7.3)>.5?1:0));
 function bloomClump(k, x, y, z, seed, s = 1, low = false) {
   const n = low ? 2 : 3 + (hash(seed, 7.3) > 0.5 ? 1 : 0), c0 = Math.floor(hash(seed, 1.7) * FL_PAL.length);
   for (let i = 0; i < n; i++) { const a = seed * 2.1 + i * 2.4, r = (0.06 + 0.1 * hash(seed, i)) * s, h = (0.22 + 0.2 * hash(i, seed + 3)) * s;
@@ -410,7 +412,6 @@ export default {
     for (const [x, z] of LAMPS) if(!clearCastleDressing(x,z)) h.addCirc(x, z, 0.3);
     for (const p of wallDress(H).pil) h.addBox(p.x, p.z, 0.62, 1.0, p.yaw);   // [v220] the pilasters on the walls' outer faces
     for (const t of castleTerraces(H)) h.addBox(t.x, t.z, 0.7, t.L + 0.3, t.yaw);
-    for (const t of moundRings(H)) if(!clearColiStair(t.x,t.z) && !moundSkip(t.x,t.z)) h.addBox(t.x, t.z, 0.8, t.L + 0.3, t.yaw);   // [hilltop] the mound's ring walls   // [v220] the castle-side terrace walls
     if (RBB_ON && CLIMB.bedEnd) { const b = CLIMB.bedEnd; h.addBox(b.x + 0.25, (b.z0 + b.z1) / 2, 0.5, b.z1 - b.z0 + 0.6, 0); }   // [stairs2] the planted bed's open end: you can't walk into the wedge
     for (const b of BENCHES) h.addBox(b.x, b.z, 2.0, 0.7, b.yaw);
     for (const [x, z] of PLANTERS) h.addBox(x, z, 1.6, 1.6, 0);
@@ -502,13 +503,22 @@ export default {
           if ((b.i + q) % 4 === 0) bloomClump(k, x, H(x, z) + r * 1.2 - 0.084, z, Math.round((q) * 7 + (x) * 3), 0.82, low); } }
       for (const t of castleTerraces(H)) { const hh = t.top - t.g, ax = Math.sin(t.yaw), az = Math.cos(t.yaw), nx = az, nz = -ax, bk = nz > 0 ? 1 : -1;   // the castle-side terraces (bk: uphill = +z)
         SB('terrace', box(0.6, hh, t.L + 0.06), COURT_ON ? (t.i%3===0 ? 0xa29683 : courtPalette.ashlar) : t.i % 2 ? 0xb0a99c : 0xb9b2a6, M(t.x, t.g + hh / 2, t.z, t.yaw), t.i % 2 === 0); SB('tcap', box(0.78, 0.16, t.L + 0.1), COURT_ON ? courtPalette.coping : 0xd2c9b6, M(t.x, t.top + 0.08, t.z, t.yaw), false);
-        const bx = t.x + nx * bk * 0.95, bz = t.z + nz * bk * 0.95; if(clearCastleDressing(bx,bz)) continue; W(k, box(1.3, 0.3, t.L + 0.05), 0x5a3a22, M(bx, t.top - 0.12, bz, t.yaw), false);   // the bed's soil, just under the coping
-        if (!low || t.i % 2 === 0) for (let q = 0; q < 2; q++) { const o = (q - 0.5) * t.L * 0.5, x = bx + ax * o, z = bz + az * o, r = 0.42 + hash(t.i, q) * 0.3;
-          k.add(jitter(new THREE.IcosahedronGeometry(r, 0), 0.25, t.i * 3 + q), [0x4e8a34, 0x5f9a3a, 0x6fae45][(t.i + q) % 3], { m: M(x, t.top + r * 0.5, z, t.i + q), outline: false });
-          if ((t.i + q) % 3 === 0) bloomClump(k, x + 0.2, t.top + r * 1.05 - 0.102, z, Math.round((q + t.i) * 7 + (x + 0.2) * 3), 1.00, low); }
-        if (t.i % 3 === 1) for (let q = 0; q < 4; q++) k.add(jitter(new THREE.IcosahedronGeometry(0.26, 0), 0.3, t.i * 7 + q), [0x3f7d2c, 0x4e8a34][q % 2], { m: M(t.x - nx * bk * 0.36 + ax * (hash(q, t.i) - 0.5) * t.L * 0.7, t.top - 0.15 - q * 0.33, t.z - nz * bk * 0.36 + az * (hash(q, t.i) - 0.5) * t.L * 0.7, t.yaw, 0, 0, [0.45, 1.2, 1.4]), outline: false }); }   // ivy over the edge
-      { const fz = -57 - 0.85; for (let x = -419, i = 0; x < -396; x += 2.6, i++) { if (low && i % 2) continue; const drop = 1.6 + hash(i, 41) * 2.4;   // ivy curtains down the fort's south wall (outer face z ~ -57.8)
-          for (let q = 0; q < 5; q++) k.add(jitter(new THREE.IcosahedronGeometry(0.34 - q * 0.04, 0), 0.3, i * 11 + q), [0x3f7d2c, 0x4e8a34, 0x5f9a3a][(i + q) % 3], { m: M(x + (hash(i, q) - 0.5) * 1.2, 41.6 - q * drop / 4, fz, 0, 0, 0, [1.4, 1.2, 0.45]), outline: false }); } }
+        // The south retaining walls are structural: keep their baked stone
+        // and registered colliders, but the cosmetic flower beds are gone.
+        const bx=t.x+nx*bk*.95,bz=t.z+nz*bk*.95;
+        if (clearCastleDressing(bx,bz)) continue;
+        k.pn++; // retired soil strip
+        if (!low || t.i%2===0) for (let q=0;q<2;q++) {
+          k.pn++; // retired shrub
+          if ((t.i+q)%3===0) {
+            const o=(q-.5)*t.L*.5, x=bx+ax*o;
+            k.pn+=bloomSlots(Math.round((q+t.i)*7+(x+.2)*3),low);
+          }
+        }
+        if (t.i%3===1) k.pn+=4; // retired trailing ivy
+      }
+      // Retire the old ivy curtains without shifting later Build Mode IDs.
+      for (let x=-419,i=0;x<-396;x+=2.6,i++) if (!low || i%2===0) k.pn+=5;
       // the castle approach: a dressed-flag runner across the paving from the fountain court to the fort stair (flush with the border band)
       { const ex = -434, ez = PZ1 - 0.9, L0 = Math.hypot(ex - CX, ez - CZ), ux = (ex - CX) / L0, uz = (ez - CZ) / L0, yaw = Math.atan2(ux, uz), ax = Math.cos(yaw), az = -Math.sin(yaw), s0 = RB2.r + 0.45;
         const n = Math.max(2, Math.floor((L0 - s0) / 0.55)); for (let i = 0; i < n; i++) { const sc = s0 + (i + 0.5) * (L0 - s0) / n; for (let j = -1; j <= 1; j++) { const o = j * 1.1 + (i % 2 ? 0.28 : -0.28) * (j === 0 ? 0 : 1), x = CX + ux * sc + ax * o, z = CZ + uz * sc + az * o;
@@ -599,15 +609,23 @@ export default {
     if (SIGNS.length) { sign(...SIGNS[0], [[Math.PI / 2, 0xd9a36b]]); sign(...SIGNS[1], [[Math.PI / 2, 0xc98a4c], [Math.PI, 0xe7c08d]]); }
     yield;
     if (RBB_ON) {   // [hilltop] the whole hill top
-      for (const t of moundRings(H)) { if(clearColiStair(t.x,t.z)) continue; const hh = t.top - t.g, ox = t.nx * 0.2, oz = t.nz * 0.2;
-        W(k, box(0.9, hh, t.L + 0.08), COURT_ON ? (t.i%3===0?0xa29683:courtPalette.ashlar) : t.i % 2 ? 0xb0a99c : 0xbab3a5, M(t.x + ox, t.g + hh / 2, t.z + oz, t.yaw), t.i % 3 === 0);
-        W(k, box(1.1, 0.2, t.L + 0.14), COURT_ON?courtPalette.coping:0xd2c9b6, M(t.x + ox, t.top + 0.1, t.z + oz, t.yaw), false);
-        for (let r = 1.3; r < hh - 0.4; r += 1.3) W(k, box(0.96, 0.1, t.L + 0.1), COURT_ON?courtPalette.shade:0x8a837a, M(t.x + ox, t.top - r, t.z + oz, t.yaw), false);
-        const bx = t.x - t.nx * 1.0, bz = t.z - t.nz * 1.0; if(clearCastleDressing(bx,bz)) continue; W(k, box(1.4, 0.3, t.L + 0.05), 0x4e7a2e, M(bx, t.top - 0.05, bz, t.yaw), false);
-        if (!low || t.i % 2 === 0) { const r = 0.45 + hash(t.i, 7) * 0.35; k.add(jitter(new THREE.IcosahedronGeometry(r, 0), 0.25, t.i), [0x4e8a34, 0x5f9a3a, 0x3f7d2c][t.i % 3], { m: M(bx, t.top + r * 0.5, bz, t.i), outline: false });
-          if (t.i % 3 === 0) bloomClump(k, bx + 0.3, t.top + r * 1.1 - 0.108, bz, Math.round((t.i) * 7 + (bx + 0.3) * 3), 1.06, low); }
-        if (t.i % 4 === 1) for (let q = 0; q < 3; q++) k.add(jitter(new THREE.IcosahedronGeometry(0.3, 0), 0.3, t.i * 3 + q), 0x3f7d2c, { m: M(t.x + t.nx * 0.7, t.top - 0.3 - q * 0.45, t.z + t.nz * 0.7, t.yaw, 0, 0, [0.5, 1.2, 1.4]), outline: false });
-        if (t.i % 6 === 0) { const lx = t.x + t.nx * 0.75, lz = t.z + t.nz * 0.75; W(k, box(0.34, 0.44, 0.34), 0x2b2f36, M(lx, t.top - 0.9, lz, t.yaw)); W(k, box(0.26, 0.34, 0.36), 0xffd27a, M(lx, t.top - 0.9, lz, t.yaw), false); } }
+      // The ring planters were scenic props laid on terrain, not a
+      // walk deck. Retire their editor slots without emitting geometry or
+      // leaving ghost collision; the fort wall, stairs and apron stay.
+      for (const t of moundRings(H)) {
+        if (clearColiStair(t.x,t.z)) continue;
+        k.pn+=2; // masonry body + coping
+        for (let r=1.3;r<t.top-t.g-.4;r+=1.3) k.pn++;
+        const bx=t.x-t.nx,bz=t.z-t.nz;
+        if (clearCastleDressing(bx,bz)) continue;
+        k.pn++; // planted strip
+        if (!low || t.i%2===0) {
+          k.pn++;
+          if (t.i%3===0) k.pn+=bloomSlots(Math.round(t.i*7+(bx+.3)*3),low);
+        }
+        if (t.i%4===1) k.pn+=3;
+        if (t.i%6===0) k.pn+=2;
+      }
       // tall pennants on the four fort towers + gatehouse: the silhouette reads from the street
       for (const [x, z, c] of [[-421, -57, 0xd8322f], [-395, -57, 0x111111], [-421, -31, 0x111111], [-395, -31, 0xd8322f]]) { W(k, cyl(0.06, 0.07, 5, 5), 0x5e3b20, M(x, 49.5 + 2.5, z), false); { const fm = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.7), pfpFlagMaterial()); fm.position.set(x, 53.1, z + 1.3); fm.rotation.y = Math.PI / 2; near.add(fm); } /* [hilltop] Pumpfun Pirates flags */ W(k, new THREE.SphereGeometry(0.18, 6, 4), C.GOLD, M(x, 54.6, z), false); }
       // the castle approach: hedge + flower borders down both sides of the fort stair (outside its parapets) and topiary at the foot
