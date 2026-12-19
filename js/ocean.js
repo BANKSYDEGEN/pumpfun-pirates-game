@@ -114,6 +114,7 @@ export const WATER_FOOTPRINT_FILTER = /* glsl */`
 // [aaa water] late-wave mood target (waves 6 -> 12+)
 export const MAX_HULLS = 12;
 const MAX_CLEARWATER_FISH = 6;
+const MAX_REEF_FISH = 8;
 
 // [aaa water] Stylized storm sea, polished: see-through turquoise near the camera / hulls / thin crests fading to
 // deep navy far out (fresnel + distance), subtle toon banding, small ripples layered on the big swell (normal-map style),
@@ -135,6 +136,7 @@ export function seaGeometry(size, seg, extra, reach = SEA_REACH) {
 }
 export function createOcean(quality) {
   const low = quality === 'low', ultra = quality === 'ultra'; // [ultra] bigger, denser sea + sharper sun glints
+  const harborClarity = !low && (typeof location === 'undefined' || !/[?&]harborclarity=0(?:&|$)/.test(location.search));
   const size = low ? 700 : ultra ? 1200 : 900;
   const seg = low ? (gfxFlags.compact ? 104 : 140) : ultra ? 300 : 200;
   const NS = low ? 6 : 10; // lingering splash foam spots
@@ -158,6 +160,13 @@ export function createOcean(quality) {
     ...(ultra ? {
       uFishCount: { value: 0 },
       uFish: { value: Array.from({ length: MAX_CLEARWATER_FISH }, () => new THREE.Vector4()) },
+    } : {}),
+    ...(harborClarity ? {
+      uReefCount: { value: 0 },
+      uReefCenter: { value: new THREE.Vector4() },
+      uReefDepthSpan: { value: 0 },
+      uReefFish: { value: Array.from({ length: MAX_REEF_FISH }, () => new THREE.Vector4()) },
+      uReefBearing: { value: Array.from({ length: MAX_REEF_FISH }, () => new THREE.Vector4()) },
     } : {}),
     uDolphin: { value: new THREE.Vector4() }, // actual rendered dolphin XYZ + uniform body scale (0 means inactive)
     uDolphinDir: { value: new THREE.Vector2(0,1) },
@@ -183,7 +192,10 @@ export function createOcean(quality) {
   };
   const mat = new THREE.ShaderMaterial({
     uniforms,
-    defines: low ? { LOW_Q: 1 } : ultra ? { ULTRA_Q: 1 } : {},
+    defines: low ? { LOW_Q: 1 } : {
+      ...(ultra ? { ULTRA_Q: 1 } : {}),
+      ...(harborClarity ? { HARBOR_CLARITY: 1 } : {}),
+    },
     vertexShader: /* glsl */`
       uniform float uTime; uniform vec4 uWaves[4]; uniform vec4 uSkirt;
       uniform vec4 uHulls[${MAX_HULLS}]; uniform int uHullCount; uniform vec4 uHullY[${MAX_HULLS}]; uniform float uHullPad;
@@ -241,6 +253,13 @@ export function createOcean(quality) {
       #ifdef ULTRA_Q
       uniform int uFishCount;
       uniform vec4 uFish[${MAX_CLEARWATER_FISH}]; // world XYZ, heading
+      #endif
+      #ifdef HARBOR_CLARITY
+      uniform int uReefCount;
+      uniform vec4 uReefCenter; // live centroid XYZ and horizontal envelope
+      uniform float uReefDepthSpan;
+      uniform vec4 uReefFish[${MAX_REEF_FISH}];
+      uniform vec4 uReefBearing[${MAX_REEF_FISH}]; // forward XZ, inverse size, tail sway
       #endif
       uniform float uTime; uniform vec3 uSun; uniform vec3 uSunColor; uniform vec3 uSkyZenith; uniform vec3 uSkyHorizon; uniform vec3 uFogColor; uniform float uFogDensity; uniform float uFlash; uniform float uStorm;
       uniform vec4 uWaves[4];
@@ -429,13 +448,24 @@ export function createOcean(quality) {
         float shelfClarity = (1.0-smoothstep(16.0,76.0,dist)) *
           (1.0-smoothstep(.24,.76,st)) * (1.0-smoothstep(5.4,10.0,depth));
 
+        #ifdef HARBOR_CLARITY
+        float glassShelf = shelfClarity * (1.0-smoothstep(2.7,7.2,depth));
+        #endif
         #ifndef LOW_Q
         float depthFootprint = max(abs(dFdx(depth)), abs(dFdy(depth)));
         if (shelf > .001) {
           // The existing height field measures water column, not a painted beach radius.
           // Pull through warm seabed colour at the shore; attenuate progressively into open water.
           float waterPath = depth * (1.04 + .72*(1.0-facing)) * (1.0-.18*shelfClarity);
-          vec3 transmission = exp(-vec3(.32,.146,.125)*waterPath);
+          vec3 extinction = vec3(.32,.146,.125);
+          #ifdef HARBOR_CLARITY
+          // Fresnel is still evaluated normally. Reduce suspended pigment in
+          // the near, genuinely shallow layer, then give the deeper shelf its
+          // original absorption back; no ocean-wide color or surface change.
+
+          extinction = mix(extinction,vec3(.205,.080,.072),glassShelf);
+          #endif
+          vec3 transmission = exp(-extinction*waterPath);
           vec2 sandUV = p + gN * (.62 + depth*.18);
           float bottomGrain = mix(.5, noise(sandUV*vec2(.46,.31)), waterNoiseWeight(waterFootprint, .46));
           vec3 sand = mix(vec3(.26,.20,.12),vec3(.65,.56,.36),smoothstep(.10,.90,bottomGrain));
@@ -482,6 +512,45 @@ export function createOcean(quality) {
           }
           float visibility = swimmers * (1.0 - smoothstep(24.0,45.0,dist)) * (1.0 - st * 0.65);
           col = mix(col, col * vec3(0.49,0.63,0.68) + vec3(0.002,0.010,0.012), visibility);
+        }
+        #endif
+        #ifdef HARBOR_CLARITY
+        // The rendered reef fish can't show through an opaque water surface.
+        // Refract the SAME world pose into the transmitted light; the real
+        // reflection, glare and foam layers still composite above them.
+        vec2 reefDelta = p - uReefCenter.xz;
+        float reefGate = uReefCenter.w + 7.5;
+        if (uHarbor && uReefCount > 0 && dot(reefDelta,reefDelta) < reefGate*reefGate &&
+            depth > .24 && depth < 10.5 && dist < 47.0 && V.y > .14 && st < .97) {
+          vec3 reefRay = refract(-V,normalize(vec3(vNormal.x*.36,1.0,vNormal.z*.36)),.7502);
+          vec2 rayPerM = reefRay.xz / max(.38,-reefRay.y);
+          float approxDepth = vWorld.y-uReefCenter.y;
+          vec2 localRefracted = reefDelta + rayPerM*approxDepth;
+          // Triangle-inequality envelope around every projected fish. Most
+          // coastal fragments never enter the individual silhouette loop.
+          float capture = uReefCenter.w + uReefDepthSpan*length(rayPerM);
+          float reefShade = 0.0;
+          if (dot(localRefracted,localRefracted) < capture*capture) for (int i=0;i<${MAX_REEF_FISH};++i) {
+            if (i>=uReefCount) break;
+            vec4 fish = uReefFish[i];
+            float below = vWorld.y-fish.y;
+            if (below < .10 || below > min(depth-.065,4.0)) continue;
+            float travel = below / max(.38,-reefRay.y);
+            vec2 at = p + rayPerM * below - fish.xz;
+            if (dot(at,at) > .34) continue;
+            vec4 bearing = uReefBearing[i];
+            vec2 q = vec2(dot(at,vec2(bearing.y,-bearing.x)),dot(at,bearing.xy))*bearing.z;
+            float edge = clamp(waterFootprint*bearing.z*1.333,.035,.19);
+            vec2 belly = (q-vec2(0.0,.09))*vec2(7.8125,2.5);
+            vec2 fluke = (q-vec2(bearing.w,-.41))*vec2(13.8889,6.5359);
+            float body = 1.0-smoothstep(.64-1.43*edge,1.04+2.15*edge,dot(belly,belly));
+            float tail = 1.0-smoothstep(.63-1.43*edge,1.06+2.15*edge,dot(fluke,fluke));
+            float opacity = max(body,tail*.76)/(1.0+.173*travel+.016*travel*travel);
+            reefShade = max(reefShade,opacity);
+          }
+          float contrast = reefShade*smoothstep(.14,.40,V.y)*(1.0-smoothstep(29.0,47.0,dist))
+                         *(1.0-smoothstep(.44,.97,st));
+          col = mix(col,col*vec3(.19,.35,.44)+vec3(.001,.006,.009),contrast*.96);
         }
         #endif
         // Refraction proxy for at most one real, near dolphin. This changes
@@ -543,6 +612,10 @@ export function createOcean(quality) {
         // Stop the broad reflected sky from whitening every wave flank.
         // Truly grazing water still mirrors the horizon; direct sun glints are separate.
         skyMix *= .61 + .39*smoothstep(.62,.995,fres);
+        #endif
+        #ifdef HARBOR_CLARITY
+        // Preserve a mirrored horizon without masking the near bottom.
+        skyMix *= 1.0 - .27*glassShelf*(1.0-smoothstep(.44,.86,fres));
         #endif
         col=mix(col,reflection,skyMix);
         #ifdef ULTRA_Q
@@ -659,6 +732,8 @@ export function createOcean(quality) {
   let sx = Infinity, sz = Infinity, nextScan = -1, school = null;
   function updateShoreSwimmers(t, focus) {
     if (!ultra || !shoreDepth || !coastVisible()) { school = null; nextScan = -1; return; }
+    // Never layer the old approximation on top of a real reef shoal.
+    if (uniforms.uReefCount?.value > 0) return;
     const cx = Math.round(focus.x / 12) * 12, cz = Math.round(focus.z / 12) * 12;
     if (cx !== sx || cz !== sz || t >= nextScan || t < nextScan - 2) {
       sx = cx; sz = cz; nextScan = t + 1;
@@ -696,6 +771,25 @@ export function createOcean(quality) {
       uniforms.uCoast.value = fm.heightTexture();
     };
   }
+  function setReefSchool(poses, count, x = 0, z = 0) {
+    if (!harborClarity) return;
+    const n = Math.min(count|0,MAX_REEF_FISH);
+    uniforms.uReefCount.value = n;
+    if (!n) return;
+    let X=0,Y=0,Z=0, rad2=0, span=0;
+    for(let i=0;i<n;i++){const p=i*5;X+=poses[p];Y+=poses[p+1];Z+=poses[p+2];}
+    X/=n;Y/=n;Z/=n;
+    for (let i=0;i<n;i++) {
+      const p=i*5;
+      uniforms.uReefFish.value[i].set(poses[p],poses[p+1],poses[p+2],poses[p+3]);
+      rad2=Math.max(rad2,(poses[p]-X)**2+(poses[p+2]-Z)**2);
+      span=Math.max(span,Math.abs(poses[p+1]-Y));
+      const yaw=poses[p+3], sway=Math.sin(uniforms.uTime.value*8+i*1.9-2.48)*.115;
+      uniforms.uReefBearing.value[i].set(Math.sin(yaw),Math.cos(yaw),1/poses[p+4],sway);
+    }
+    uniforms.uReefCenter.value.set(X,Y,Z,Math.sqrt(rad2)+.58);
+    uniforms.uReefDepthSpan.value=span;
+  }
   function addSwimmer(x, y, z, heading) {
     if (!ultra || uniforms.uFishCount.value >= MAX_CLEARWATER_FISH) return;
     uniforms.uFish.value[uniforms.uFishCount.value++].set(x, y, z, heading);
@@ -709,7 +803,7 @@ export function createOcean(quality) {
     uniforms.uDolphin.value.set(x,y,z,scale);
     uniforms.uDolphinDir.value.set(Math.sin(heading),Math.cos(heading));
   }
-  return { mesh, uniforms, addSplash, clearSplashes, bindCoast, addSwimmer, clearSwimmers, updateShoreSwimmers, addDolphin, clearDolphin };
+  return { mesh, uniforms, addSplash, clearSplashes, bindCoast, addSwimmer, clearSwimmers, updateShoreSwimmers, addDolphin, clearDolphin, ...(harborClarity ? { setReefSchool } : {}) };
 }
 
 // [v343] AAA Caribbean sky: sunny day + sunrise/sunset Mie glow + starry night + moon, storm-blended.

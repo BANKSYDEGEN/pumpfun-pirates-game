@@ -373,7 +373,7 @@ function reefColonyMesh(q, bed, FM, seaY, low) {
   return { g, anchors: stack };
 }
 
-export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHeight, clock }) {
+export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHeight, clock, setReefSchool }) {
   if (!footRoot || !FM?.waterAt || !FM?.TERRAIN || !FM.CO?.COAST_ON ||
       (typeof location !== 'undefined' && new URLSearchParams(location.search).get('reefs') === '0')) return null;
   const low = quality === 'low', terrain = FM.TERRAIN, seaY = FM.FOOT_SWIM.seaY;
@@ -383,7 +383,18 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
   });
   let use = null, chunkGeom = null, last = -Infinity, bed = null, reef = null, fish = null, info = null, rev = -1;
   const W = {}, water = {slope:0,grid:0}, dummy = new T.Object3D(), fishClock={value:0.0};
-  function empty() { if (reef) reef.visible=false; if (fish) fish.visible=false; }
+  const optics = !low && typeof setReefSchool === 'function';
+  const data = optics ? new Float32Array(8*5) : null;
+  const edge = optics ? [[.64,0],[-.64,0],[0,.64],[0,-.64]] : null;
+  let rotationY=0;
+  if (optics) {
+    const [x,z]=footToHarbor(0,0), [ex,ez]=footToHarbor(1,0);
+    rotationY=Math.atan2(z-ez,ex-x);
+  }
+  function empty() {
+    if (reef) reef.visible=false; if (fish) fish.visible=false;
+    if (optics) setReefSchool(null,0);
+  }
   return function update(cam, t) {
     if (!cam || !Number.isFinite(t) || (t>=last && t-last<1/30)) return;
     last=t;
@@ -393,7 +404,7 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
       // Tight default range and brief hysteresis keep a single buffered site.
       if(d<nearest && (s===use || d<31**2)){nearest=d;q=s;}
     }
-    if(!q || cam.y>3.5 || cam.y<-15){empty();return;}
+    if(!q || cam.y>(optics?20:3.5) || cam.y<-15){empty();return;}
     const chunk=footRoot.getObjectByName(q.name), g=chunk?.geometry;
     if (!chunk?.visible || !g?.attributes.position) {empty();return;}
     if(q!==use || g!==chunkGeom || rev!==terrain.rev){
@@ -408,7 +419,10 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
       reef.userData.site=q.id; reef.userData.anchors=info.anchors;
     }
     if(!reef||!info||!bed){empty();return;}
-    reef.visible=true;
+    // At surface-camera height only the refraction signal is needed;
+    // skip real reef draws occluded by the opaque ocean above this height.
+    const underwaterDraw = !optics || cam.y<3.25;
+    reef.visible=underwaterDraw;
     const count=low?4:8;
     if(!fish){
       fish=new T.InstancedMesh(animal('fish', true),
@@ -427,22 +441,47 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
     fishClock.value=waveT;seaWildlifeEnvelope(quality,water);
     let n=0;
     for(let i=0;i<count;i++){
-      const a=waveT*.49+i*.214+q.seed*.017, r=4.2+(i%3)*.54;
+      // Two staggered lanes bank together around the reef, with a breathing
+      // collective orbit rather than a line of identical rigid circles.
+      const a = optics
+        ? waveT*.44 - Math.floor(i/2)*.245 + (i%2)*.135 + q.seed*.017 + .047*Math.sin(.94*waveT+i*.74)
+        : waveT*.49+i*.214+q.seed*.017;
+      const r = optics ? 3.75+(i%2)*.64+.32*Math.sin(waveT*.53+i*.81) : 4.2+(i%3)*.54;
       const x=q.x+Math.cos(a)*r, z=q.z+Math.sin(a)*r*.79;
       const b=bed(x,z), f=FM.waterAt(x,z,W);
       if(W.k!=='sea'||!Number.isFinite(f)||!Number.isFinite(b))continue;
-      const [wx,wz]=footToHarbor(x,z), size=.48+(i%4)*.06;
+      const [wx,wz]=footToHarbor(x,z), size=(optics ? .57 : .48)+(i%4)*.06;
       const top=seaY+waveHeight(wx,wz,waveT)-water.grid-water.slope*size*.64-.23-size*.19;
       let floor=Math.max(b,W.h);
+      if (optics) {
+        let valid=true;
+        for(const [dx,dz] of edge) {
+          const X=x+dx*size,Z=z+dz*size,Y=bed(X,Z);
+          const wet=FM.waterAt(X,Z,W);
+          if (!Number.isFinite(wet) || W.k!=='sea' || !Number.isFinite(Y)) {valid=false;break;}
+          floor=Math.max(floor,Y,W.h);
+        }
+        if (!valid) continue;
+      }
       for(const stem of info.anchors)if((stem.x-x)**2+(stem.z-z)**2<(stem.radius+size*.64)**2) floor=Math.max(floor,stem.top);
       floor+=.22+size*.14;
       if(top<floor)continue;
       const y=Math.max(floor,top-(.71+.13*Math.sin(waveT*.8+i)));
-      dummy.position.set(x,y,z); dummy.rotation.set(0,Math.atan2(-Math.sin(a),Math.cos(a)*.79),0);
+      const heading=Math.atan2(-Math.sin(a),Math.cos(a)*.79);
+      dummy.position.set(x,y,z); dummy.rotation.set(0,heading,0);
       dummy.scale.setScalar(size);dummy.updateMatrix();
-      fish.setMatrixAt(n++,dummy.matrix);
+      fish.setMatrixAt(n,dummy.matrix);
+      if (optics) {
+        data[n*5]=wx;data[n*5+1]=y;data[n*5+2]=wz;
+        data[n*5+3]=heading+rotationY;data[n*5+4]=size;
+      }
+      n++;
     }
-    fish.count=n;fish.visible=n>0;
+    fish.count=n;fish.visible=n>0&&underwaterDraw;
     if(n)fish.instanceMatrix.needsUpdate=true;
+    if (optics) {
+      const [hx,hz]=footToHarbor(q.x,q.z);
+      setReefSchool(data,n,hx,hz);
+    }
   };
 }
