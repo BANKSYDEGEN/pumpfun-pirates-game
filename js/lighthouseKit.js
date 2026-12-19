@@ -8,21 +8,57 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon } from './toon.js';
+import { gfxFlags } from './phoneMode.js';
 
 const C = { white: 0xefe8d8, red: 0xc23a2e, stone: 0x9c958a, stoneD: 0x7d776e, stoneL: 0xb3ab9e, iron: 0x2a2b30, wood: 0x6e4a2c, woodD: 0x4f331e,
   roof: 0x8e2f24, glassF: 0x1d2733, gold: 0xd9a53a, sand: 0xd8c08a, grass: 0x5f8f3e, grassD: 0x48722f, rope: 0xc9a36b, rock: 0x6d6f73, rockD: 0x3c3f44 };
 const rngOf = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const M = (x, y, z, ry = 0, sx = 1, sy = 1, sz = 1, rx = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(sx, sy, sz));
-let _body = null, _glassMat = null, _lensMat = null, _beamMat = null, _haloMat = null, _beamGeo = null;
+let _body = null, _ultraBody = null, _glassMat = null, _lensMat = null, _beamMat = null, _haloMat = null, _beamGeo = null;
 const bodyMat = () => (_body = _body || toon(0xffffff, null, { vertexColors: true }));
 
-class Parts { constructor() { this.list = []; }
+// Shade real-weathered masonry on the existing merged mesh. Object-space
+// coordinates keep mortar, mineral stains and salt-bloom fixed to the tower.
+function ultraBodyMat() {
+  if (_ultraBody) return _ultraBody;
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.89, metalness: 0 });
+  mat.customProgramCacheKey = () => 'lighthouse-weathered-v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>',
+      '#include <common>\nattribute float lhSurface; varying vec4 vLhWall;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLhWall = vec4(position, lhSurface);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>',
+      '#include <common>\nvarying vec4 vLhWall;').replace('#include <color_fragment>', `#include <color_fragment>
+      if (vLhWall.w > 0.5) {
+        vec3 p = vLhWall.xyz;
+        float fade = 1.0 - smoothstep(35.0, 135.0, length(vViewPosition));
+        float angle = atan(p.z, p.x) * 0.15915494;
+        float cy = p.y * 2.08;
+        float cx = angle * 32.0 + 0.5 * mod(floor(cy), 2.0);
+        // Filter in object space so the cylindrical wrap never creates a seam.
+        float aa = clamp(3.0 * length(fwidth(p)), 0.018, 0.16);
+        vec2 joint = abs(fract(vec2(cx, cy)) - 0.5);
+        float mortar = smoothstep(0.45 - aa, 0.49, max(joint.x, joint.y));
+        float rock = step(1.5, vLhWall.w);
+        float streak = 0.5 + 0.5 * sin(angle * 175.9292 + sin(angle * 69.115 + p.y * 0.35));
+        float salt = smoothstep(0.50, 0.93, streak) * (1.0 - smoothstep(1.5, 11.0, p.y));
+        vec3 wear = mix(vec3(0.72, 0.76, 0.79), vec3(1.07, 1.055, 1.03), 0.42 + salt * 0.46);
+        float grout = mix(0.15, 0.32, rock) * mortar;
+        diffuseColor.rgb *= mix(vec3(1.0), wear * (1.0 - grout), fade);
+      }`);
+  };
+  return (_ultraBody = mat);
+}
+
+class Parts { constructor(ultra) { this.list = []; this.ultra = ultra; }
   add(geo, color, m, opt = {}) { let g = geo.index ? geo.toNonIndexed() : geo.clone(); geo.dispose?.(); g.applyMatrix4(m); g.deleteAttribute('uv'); if (opt.flat || !g.attributes.normal) g.computeVertexNormals();
     const n = g.attributes.position.count, col = new Float32Array(n * 3), c = new THREE.Color(color), P = g.attributes.position;
     for (let i = 0; i < n; i++) { let k = 1; if (opt.wet !== undefined) { const y = P.getY(i); k = y < opt.wet + 0.4 ? 0.55 : y < opt.wet + 1.6 ? 0.55 + 0.45 * (y - opt.wet - 0.4) / 1.2 : 1; }
       if (opt.jit) k *= 1 - opt.jit + opt.jit * 2 * ((Math.sin(i * 12.9898 + n) * 43758.5453) % 1 + 1) % 1;
       col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k; }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); this.list.push(g); }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    if (this.ultra) g.setAttribute('lhSurface', new THREE.BufferAttribute(new Float32Array(n).fill(opt.lhSurface ?? 0), 1));
+    this.list.push(g); }
   build() { const g = mergeGeometries(this.list, false); this.list.forEach(x => x.dispose()); g.computeBoundingSphere(); return g; } }
 
 const cyl = (r0, r1, h, s, open = false) => new THREE.CylinderGeometry(r1, r0, h, s, 1, open); // (bottom r0, top r1)
@@ -33,7 +69,7 @@ function jagged(r, h, seed, det) { const g = new THREE.IcosahedronGeometry(1, de
 
 // site: { height (tower m), style: 'bands'|'stone', base: 'rock'|'apron'|'none', baseR, wet (local y of the sea), hut, clutter, low, seed, light }
 export function buildLighthouse(o = {}) {
-  const low = !!o.low, Ht = o.height || 18, R0 = 0.16 * Ht + 0.2, R1 = R0 * 0.66, seg = low ? 12 : 20, rr = rngOf(o.seed || 7), P = new Parts();
+  const low = !!o.low, ultra = !low && gfxFlags.ultra, Ht = o.height || 18, R0 = 0.16 * Ht + 0.2, R1 = R0 * 0.66, seg = low ? 12 : 20, rr = rngOf(o.seed || 7), P = new Parts(ultra);
   const stone = o.style === 'stone', A = o.yaw || 0; // A: the door / hut side
   // ---- base ----
   if (o.base === 'rock') { const rb = o.baseR || R0 + 6, hb = o.baseH || 7;
@@ -53,7 +89,7 @@ export function buildLighthouse(o = {}) {
   // ---- tower: bands (or stone courses) + iron trim rings ----
   const yb = y0 + 1.7, NB = stone ? Math.round(Ht / 1.6) : 6, rAt = (y) => R0 + (R1 - R0) * (y / Ht);
   for (let b = 0; b < NB; b++) { const a = b / NB * Ht, h = Ht / NB, col = stone ? (b % 3 === 1 ? C.stoneD : rr() > 0.5 ? C.stone : C.stoneL) : (b % 2 ? C.red : C.white);
-    P.add(cyl(rAt(a), rAt(a + h), h, seg, true), col, M(0, yb + a + h / 2, 0), stone ? { jit: 0.05 } : {}); }
+    P.add(cyl(rAt(a), rAt(a + h), h, seg, true), col, M(0, yb + a + h / 2, 0), stone ? { jit: 0.05, lhSurface: 2 } : { lhSurface: 1 }); }
   P.add(new THREE.CircleGeometry(R0, seg).rotateX(-Math.PI / 2), C.stoneD, M(0, yb + 0.01, 0));
   const rings = stone ? [0.33, 0.66] : [1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6]; if (low) rings.length = Math.min(rings.length, 2);
   for (const f of rings) { const y = f * Ht; P.add(cyl(rAt(y) + 0.1, rAt(y) + 0.1, 0.18, seg, true), C.iron, M(0, yb + y, 0)); }
@@ -102,7 +138,7 @@ export function buildLighthouse(o = {}) {
       P.add(new THREE.TorusGeometry(0.38, 0.12, 5, 12).rotateX(Math.PI / 2), C.rope, M(cx - Math.cos(ca + 1.2) * 1.2, y0 + 0.34, cz + Math.sin(ca + 1.2) * 1.2)); }
     const [lx, , lz] = dir(A + 0.35, R0 + 0.9, 0); P.add(cyl(0.05, 0.05, 2.2, 4), C.iron, M(lx, y0 + 1.1, lz)); P.add(box(0.35, 0.45, 0.35), C.gold, M(lx, y0 + 2.35, lz)); }
   const g = new THREE.Group(); g.name = 'lighthouse';
-  const body = new THREE.Mesh(P.build(), bodyMat()); body.name = 'lh_body'; body.castShadow = body.receiveShadow = !low; g.add(body);
+  const body = new THREE.Mesh(P.build(), ultra ? ultraBodyMat() : bodyMat()); body.name = 'lh_body'; body.castShadow = body.receiveShadow = !low; g.add(body);
   const lensY = yl + hw + hg * 0.5;
   if (!low) { _glassMat = _glassMat || new THREE.MeshBasicMaterial({ color: 0xbfe3ff, transparent: true, opacity: 0.18, depthWrite: false, fog: false });
     const glass = new THREE.Mesh(cyl(RL - 0.03, RL - 0.03, hg, seg, true), _glassMat); glass.position.y = yl + hw + hg / 2; glass.renderOrder = 3; g.add(glass); }

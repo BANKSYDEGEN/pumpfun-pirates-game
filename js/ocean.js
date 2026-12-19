@@ -22,6 +22,7 @@ export function waveHeight(x, z, t) {
 export const FOG_COLOR = new THREE.Color(0x24414d);
 export const STORM_FOG = new THREE.Color(0x121f27); // [aaa water] late-wave mood target (waves 6 -> 12+)
 export const MAX_HULLS = 12;
+const MAX_CLEARWATER_FISH = 6;
 
 // [aaa water] Stylized storm sea, polished: see-through turquoise near the camera / hulls / thin crests fading to
 // deep navy far out (fresnel + distance), subtle toon banding, small ripples layered on the big swell (normal-map style),
@@ -61,6 +62,10 @@ export function createOcean(quality) {
   noiseMap.needsUpdate = true;
   const uniforms = {
     uNoise: { value: noiseMap },
+    ...(ultra ? {
+      uFishCount: { value: 0 },
+      uFish: { value: Array.from({ length: MAX_CLEARWATER_FISH }, () => new THREE.Vector4()) },
+    } : {}),
     uCoast: { value: null }, uCoastUV: { value: new THREE.Matrix3() }, uHarbor: { value: false },
     uTime: { value: 0 },
     uWaves: { value: W.map(v => new THREE.Vector4(v.dx, v.dz, v.a, v.k)) },
@@ -127,6 +132,10 @@ export function createOcean(quality) {
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D uCoast; uniform mat3 uCoastUV; uniform bool uHarbor;
+      #ifdef ULTRA_Q
+      uniform int uFishCount;
+      uniform vec4 uFish[${MAX_CLEARWATER_FISH}]; // world XYZ, heading
+      #endif
       uniform float uTime; uniform vec3 uSun; uniform vec3 uSunColor; uniform vec3 uSkyZenith; uniform vec3 uSkyHorizon; uniform vec3 uFogColor; uniform float uFogDensity; uniform float uFlash; uniform float uStorm;
       uniform vec4 uWaves[4];
       uniform vec4 uHulls[${MAX_HULLS}]; uniform int uHullCount; uniform float uHullV[${MAX_HULLS}];
@@ -181,6 +190,11 @@ export function createOcean(quality) {
         vec3 n = normalize(vNormal + vec3(-g.x, 0.0, -g.y) * (0.6 + 0.6 * st) * max(rfNear, rfFar));
         float facing = clamp(dot(n,V),0.0,1.0);
         float fres = pow(1.0 - facing, mix(4.0, 3.6, farAmt)); // near identical; slightly broader only far
+        #ifdef ULTRA_Q
+        float edge = 1.0 - facing;
+        float edge2 = edge * edge;
+        fres = 0.0204 + 0.9796 * edge2 * edge2 * edge;
+        #endif
         float nearC = 1.0 - smoothstep(18.0, mix(170.0, 220.0, farAmt), dist); // near turquoise band unchanged
         float hh = clamp(vH * 0.32 + 0.45, 0.0, 1.0);
 
@@ -229,6 +243,12 @@ export function createOcean(quality) {
         }
         float shelf = (1.0-smoothstep(0.3,11.0,depth))*(1.0-st*0.73);
         vec3 tropical = mix(vec3(0.023,0.41,0.43),vec3(0.32,0.72,0.57),exp(-depth*0.61));
+        #ifdef ULTRA_Q
+        // Light loses red faster than blue/green as it travels through seawater.
+        vec3 transmission = exp(-vec3(0.53, 0.20, 0.13) * depth * (1.1 + 0.48 * (1.0 - facing)));
+        vec3 sand = mix(vec3(0.53,0.45,0.31), vec3(0.73,0.64,0.48), noise(p * 0.42));
+        tropical = mix(vec3(0.016,0.17,0.205), sand, transmission);
+        #endif
         #ifndef LOW_Q
         if(shelf>0.01 && dist<100.0 && uSun.y>0.1){
           vec2 q=p*1.9+gN*1.6+wind*uTime*0.31;
@@ -238,6 +258,34 @@ export function createOcean(quality) {
         }
         #endif
         col=mix(col,tropical,shelf*(1.0-fres)*0.88);
+        #ifdef ULTRA_Q
+        // Composite the positions of swimming fish into the water transmission,
+        // not world overlays. No extra render target, scene pass, or mobile work.
+        if (uFishCount > 0 && dist < 45.0 && V.y > 0.16) {
+          vec3 through = refract(-V, n, 0.7502);
+          float swimmers = 0.0;
+          for (int i = 0; i < ${MAX_CLEARWATER_FISH}; ++i) {
+            if (i >= uFishCount) break;
+            vec4 fish = uFish[i];
+            float below = vWorld.y - fish.y;
+            if (below < 0.02 || below > min(depth, 3.0)) continue;
+            float travel = below / max(0.18, -through.y);
+            vec2 delta = p + through.xz * travel - fish.xz;
+            if (dot(delta, delta) > 0.42) continue;
+            vec2 forward = vec2(sin(fish.w), cos(fish.w));
+            vec2 body = vec2(dot(delta, vec2(forward.y, -forward.x)), dot(delta, forward));
+            float wiggle = sin(uTime * 10.0 + float(i) * 2.4) * 0.055;
+            float shape = length(body / vec2(0.095, 0.34));
+            float bodyMask = 1.0 - smoothstep(0.72, 1.05, shape);
+            float tailWidth = mix(0.045, 0.115, smoothstep(0.26, 0.45, -body.y));
+            float tail = smoothstep(0.23, 0.33, -body.y) * (1.0 - smoothstep(0.43, 0.49, -body.y))
+              * (1.0 - smoothstep(tailWidth * 0.68, tailWidth, abs(body.x - wiggle)));
+            swimmers = max(swimmers, max(bodyMask, tail) * exp(-0.30 * travel));
+          }
+          float visibility = swimmers * (1.0 - smoothstep(24.0,45.0,dist)) * (1.0 - st * 0.65);
+          col = mix(col, col * vec3(0.49,0.63,0.68) + vec3(0.002,0.010,0.012), visibility);
+        }
+        #endif
         float d = dot(n, uSun);
         float lit = mix(0.62 + 0.42 * clamp(d, 0.0, 1.0), 0.62 + 0.24 * smoothstep(0.05, 0.12, d) + 0.2 * smoothstep(0.5, 0.56, d), 0.35) * (1.0 - 0.3 * st);
         col *= lit;
@@ -254,6 +302,9 @@ export function createOcean(quality) {
         float cloud = smoothstep(0.44,0.79,fbm2(skyUV));
         reflection = mix(reflection,skyLo*1.12,cloud*0.38*r);
         #endif
+        #ifdef ULTRA_Q
+        skyMix = clamp(fres * 0.87 + 0.03, 0.0, 0.95);
+        #endif
         col=mix(col,reflection,skyMix);
         // [v343] sun/moon specular path — molten gold at sunrise/sunset, silver at night
         float ndh = max(dot(n, normalize(uSun + V)), 0.0);
@@ -266,7 +317,13 @@ export function createOcean(quality) {
         float hzGlint = pow(max(dot(-V, sunH), 0.0), 6.0) * hzLook * (0.35 + 0.65 * fres);
         col += uSunColor * (sparkle * mix(0.75, 1.15, hiSun) + pow(ndh, 60.0) * 0.14 * hiSun + path * 0.22 * hiSun + hzGlint * 0.4 * hiSun) * sunward * (1.0 - 0.75 * st);
         #ifdef ULTRA_Q
-        col += uSunColor * (pow(ndh, 2400.0) * mix(1.0, 1.6, hiSun) + pow(ndh, 220.0) * 0.07 * hiSun) * sunward * (1.0 - 0.75 * st);
+        // Smooth, bounded microfacet glints instead of needle-sharp white specks.
+        float roughness = mix(0.15, 0.35, clamp(st + 0.32 * farAmt, 0.0, 1.0));
+        float alpha2 = roughness * roughness; alpha2 *= alpha2;
+        float denom = 1.0 + (alpha2 - 1.0) * ndh * ndh;
+        float glint = alpha2 / max(0.000006, 3.14159 * denom * denom);
+        col += uSunColor * min(glint * 0.19, 1.4) * sunward * (1.0 - 0.78 * st)
+          * smoothstep(-0.07, 0.10, d);
         #endif
 
         // --- crest foam: builds just before a big crest, then dissolves slowly behind it
@@ -324,7 +381,37 @@ export function createOcean(quality) {
   // foam patch where a cannonball lands (ring of NS slots, no allocation)
   function addSplash(x, z, size, t) { uniforms.uSplash.value[si].set(x, z, t, size); si = (si + 1) % NS; }
   function clearSplashes() { for (const v of uniforms.uSplash.value) v.z = -1e4; }
-  function bindCoast(root, uv, fm) {
+  let shoreDepth = null, coastVisible = null;
+  let sx = Infinity, sz = Infinity, nextScan = -1, school = null;
+  function updateShoreSwimmers(t, focus) {
+    if (!ultra || !shoreDepth || !coastVisible()) { school = null; nextScan = -1; return; }
+    const cx = Math.round(focus.x / 12) * 12, cz = Math.round(focus.z / 12) * 12;
+    if (cx !== sx || cz !== sz || t >= nextScan || t < nextScan - 2) {
+      sx = cx; sz = cz; nextScan = t + 1;
+      const valid = school && Math.hypot(school[0] - focus.x, school[1] - focus.z) < 27
+        && shoreDepth(school[0], school[1]) < -2 && shoreDepth(school[0], school[1]) > -8;
+      if (!valid) {
+        school = null;
+        let best = Infinity;
+        for (let dz = -24; dz <= 24; dz += 8) for (let dx = -24; dx <= 24; dx += 8) {
+          const x = cx + dx, z = cz + dz, score = (focus.x - x) ** 2 + (focus.z - z) ** 2;
+          if (score < 36 || score >= best || score > 28 ** 2) continue;
+          const floor = shoreDepth(x, z);
+          if (floor > -8 && floor < -2) { school = [x, z]; best = score; }
+        }
+      }
+    }
+    if (!school) return;
+    for (let i = 0; i < MAX_CLEARWATER_FISH; ++i) {
+      const angle = t * 0.42 + i * 0.23;
+      const radius = 3.2 + (i % 3) * 0.55;
+      const x = school[0] + Math.cos(angle) * radius, z = school[1] + Math.sin(angle) * radius;
+      const y = waveHeight(x, z, t) - 0.82 - (i % 3) * 0.23 + Math.sin(t * 0.9 + i) * 0.15;
+      if (y - shoreDepth(x, z) > 0.38) addSwimmer(x, y, z, -angle);
+    }
+  }
+  function bindCoast(root, uv, fm, groundAt = null) {
+    if (ultra) { shoreDepth = groundAt; coastVisible = () => root.visible; }
     uniforms.uCoastUV.value.copy(uv);
     let revision = -1;
     mesh.onBeforeRender = () => {
@@ -335,7 +422,12 @@ export function createOcean(quality) {
       uniforms.uCoast.value = fm.heightTexture();
     };
   }
-  return { mesh, uniforms, addSplash, clearSplashes, bindCoast };
+  function addSwimmer(x, y, z, heading) {
+    if (!ultra || uniforms.uFishCount.value >= MAX_CLEARWATER_FISH) return;
+    uniforms.uFish.value[uniforms.uFishCount.value++].set(x, y, z, heading);
+  }
+  function clearSwimmers() { if (ultra) uniforms.uFishCount.value = 0; }
+  return { mesh, uniforms, addSplash, clearSplashes, bindCoast, addSwimmer, clearSwimmers, updateShoreSwimmers };
 }
 
 // [v343] AAA Caribbean sky: sunny day + sunrise/sunset Mie glow + starry night + moon, storm-blended.

@@ -52,3 +52,18 @@ export function adaptPlan(pr0, { minFps = 50 } = {}) {
     windowMs: 2000,
   };
 }
+
+// Older phones trade a little resolution for responsiveness much sooner.
+// Require several sustained recovery windows before reclaiming scale.
+export function compactAdaptPlan(pr0) {
+  const cap = Math.max(0.1, Number(pr0) || 1);
+  return {
+    ...adaptPlan(cap, { minFps: 29 }),
+    steps: [cap, 1, 0.875].filter((v, i, a) => v <= cap && a.indexOf(v) === i),
+    warmMs: 3500,
+    windowMs: 1500,
+    upFps: 36,
+    upWindows: 4,
+    upWaitMs: 8500,
+  };
+}

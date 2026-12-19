@@ -37,7 +37,7 @@ import { isValidSolanaAddress, shortWallet, getSavedWallet, saveWallet, getSaved
 import { WALLET_VERIFY_ENABLED, WALLET_SAVE_ENABLED, ON_PORTAL, PVP_ENABLED } from './config.js'; // [wallet verify] off = walletVerify.js is never loaded
 import { requestJoin, cancelJoin } from './joinQueue.js'; // [join-queue] title-screen world cap (same SEAS ARE CROWDED card)
 import { QUALITY, WORLD_AFK_S } from './config.js';
-import { compactIOS, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.js'; // [phone-mode] t2514u: AUTO stays sharp; cheaper FX + adaptive res
+import { compactIOS, compactAdaptPlan, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.js'; // [phone-mode] t2514u: AUTO stays sharp; cheaper FX + adaptive res
 import { createWorldAfk, inMenuOrShop, showWorldAfkNote, clearWorldAfkNote, AFK_NOTE } from './worldAfk.js'; // [scale-afk] t2512u
 import { ownerAllSkins, shopCache } from './pvpSave.js';
 import './tokenChip.js'; // title screen $SUNK CA chip + socials
@@ -254,7 +254,7 @@ const islands = createIslands(quality); scene.add(islands.group);
 const updateWildlife = seaLife(scene, islands, waveHeight, FXQ, (x,z,size,distance) => {
   ocean.addSplash(x,z,Math.min(5,size*0.7),game.t);
   sfx.splash(Math.min(0.34,size*0.055)*(1-distance/85));
-});
+}, ULTRA ? ocean.addSwimmer : null);
 // [Raul] PUMPFUN PIRATES island in the PvP queue harbor (preview): loaded on first harbor visit, shown + solid only while you
 // sail the harbor (never solo / Waves / the arena). The harbor zone also clears the old rocks (and the old lighthouse stack)
 // inside r 470 for open water and frames the edge with a few curated islets. ?harborIsland=0 = the original harbor.
@@ -1389,16 +1389,33 @@ function startGame(mode = null) {
   maybeShowTutorial(); // [tutorial] how-to-play card, game paused until closed
 }
 // [pvp] PVP (BETA) button: load the PvP module + save, then sail straight into a room
+let pvpModulePromise = null, pvpJoinPending = false;
+function loadPvpModule() {
+  if (!pvpModulePromise) {
+    pvpModulePromise = import('./pvp.js').catch(error => { pvpModulePromise = null; throw error; });
+  }
+  return pvpModulePromise;
+}
 async function startPvp(watch = false) { // [pvp] watch = SPECTATE (receive-only, no ship)
-  // [join-queue] if the world is at cap, the existing SEAS ARE CROWDED card holds us on the title; we enter automatically when a slot opens.
-  const admitted = await requestJoin({ spectate: watch, enter: (w) => startPvpEnter(w) });
-  if (admitted !== 'enter') return;
-  await startPvpEnter(watch);
+  if (pvpJoinPending) return;
+  pvpJoinPending = true;
+  const b = $(watch ? 'btn-spectate' : 'btn-pvp');
+  b?.setAttribute('aria-busy', 'true');
+  try {
+    // Start fetching code on the user's click and overlap it with admission;
+    // world/account initialization still waits for the existing join gate.
+    if (!pvp) loadPvpModule().catch(() => {});
+    const admitted = await requestJoin({ spectate: watch, enter: (w) => startPvpEnter(w) });
+    if (admitted === 'enter') await startPvpEnter(watch);
+  } finally {
+    pvpJoinPending = false;
+    b?.removeAttribute('aria-busy');
+  }
 }
 async function startPvpEnter(watch = false) {
   const b = $(watch ? 'btn-spectate' : 'btn-pvp'); if (b?.disabled) return; const label = b ? b.innerHTML : ''; if (b) { b.disabled = true; b.textContent = 'LOADING…'; }
   try {
-    if (!pvp) { const m = await import('./pvp.js'); pvp = m.createPvp(pvpCtx); }
+    if (!pvp) { const m = await loadPvpModule(); pvp = m.createPvp(pvpCtx); }
     await pvp.prepare(); pvp.spectate(watch);
     startGame('pvp');
   } catch (e) { console.warn('[pvp] could not start', e); banner('PVP UNAVAILABLE', 'try again in a moment'); }
@@ -1515,13 +1532,12 @@ let camShipK = 1; // [Raul] upgrade visuals
 function camScale(ud) { return Math.max(1, Math.pow(ud.shipScale || 1, 0.8), 0.8 * (ud.frameK || 1)); }
 // [mobile] adaptive resolution: on phones / low quality, if a busy scene averages under ~40 fps for 2 s of
 // play, step the render pixel ratio down (1.25 -> 1.12 -> 1.0). Down only, so it never oscillates.
-const _adapt = adaptPlan(PR0, { minFps: 50 });
-// Keep native resolution when smooth. Even 1x screens need a fallback if
-// sustained GPU pressure persists at the bottom of the regular ladder.
+const _adapt = compact ? compactAdaptPlan(PR0) : { ...adaptPlan(PR0, { minFps: 50 }), warmMs: 4000 };
+// Keep v692's fallback ladder on all screens, including compact iOS.
 const renderSteps = [PR0, ..._adapt.steps, 1.125, 1, 0.875, 0.75]
   .filter((v,i,a) => v <= PR0 && a.findIndex(x => Math.abs(x-v)<0.01) === i)
   .sort((a,b) => b-a);
-const ADAPT = { on: true, steps: renderSteps, min: compact ? 29 : 50, upFps: _adapt.upFps, upWindows: _adapt.upWindows, upWaitMs: _adapt.upWaitMs, t0: 0, n: 0, slow: 0, fast: 0, warm: 0, downAt: 0 };
+const ADAPT = { ..._adapt, steps: renderSteps, t0: 0, n: 0, slow: 0, fast: 0, warm: 0, downAt: 0 };
 // [mobile-perf-2] phones: island pieces lost in the fog are not drawn. FogExp2 is >99.5 % fog colour past 2.3 / density (~550 m), so a
 // static island mesh whose whole bounding sphere sits beyond that is invisible anyway: skip it (draw calls + triangles), no visual change.
 // Only the static island art (terrain chunks, trees / palms / rocks / nature, docks, shops, hill street, coast kit), never a LOD's own
@@ -1540,16 +1556,16 @@ function fogCull() {
 }
 const ADAPT_OFF = /[?&]adapt=0/.test(location.search); // [v330 perf] read once (was a regex every frame)
 function adaptResolution() {
-  if (!ADAPT.on || game.state !== 'playing' || document.hidden || ADAPT_OFF) { ADAPT.t0 = 0; ADAPT.warm = 0; return; }
-  const now = performance.now(); if (!ADAPT.warm) ADAPT.warm = now; if (now - ADAPT.warm < 4000) return; // [perf2] loading / shader-compile hitches right after entering never count
+  if (!ADAPT.on || game.state !== 'playing' || document.hidden || ADAPT_OFF) { ADAPT.t0 = 0; ADAPT.warm = 0; ADAPT.slow = 0; ADAPT.fast = 0; return; }
+  const now = performance.now(); if (!ADAPT.warm) ADAPT.warm = now; if (now - ADAPT.warm < ADAPT.warmMs) return; // [perf2] loading / shader-compile hitches right after entering never count
   if (!ADAPT.t0) { ADAPT.t0 = now; ADAPT.n = 0; return; }
   ADAPT.n++;
-  if (now - ADAPT.t0 < 2000) return;
+  if (now - ADAPT.t0 < ADAPT.windowMs) return;
   const fps = ADAPT.n * 1000 / (now - ADAPT.t0); ADAPT.t0 = 0;
   const pr = renderer.getPixelRatio();
   const next = ADAPT.steps.find(r => r < pr - 0.01 && (fps >= 24 || r <= pr*0.8 || r === ADAPT.steps[ADAPT.steps.length-1]));
   ADAPT.slow = fps < (pr <= 1 ? 29 : ADAPT.min) ? ADAPT.slow + 1 : 0; ADAPT.fast = fps > ADAPT.upFps ? ADAPT.fast + 1 : 0;
-  if (ADAPT.slow >= (fps < 24 ? 1 : 2) && next) { ADAPT.slow = 0; ADAPT.downAt = now; renderer.setPixelRatio(next); onResize(); console.info('[gfx] fps', fps.toFixed(1), '-> pixel ratio', next); return; }
+  if (ADAPT.slow >= (fps < 24 ? 1 : ADAPT.downWindows) && next) { ADAPT.slow = 0; ADAPT.downAt = now; renderer.setPixelRatio(next); onResize(); console.info('[gfx] fps', fps.toFixed(1), '-> pixel ratio', next); return; }
   let up = null; for (let i = ADAPT.steps.length - 1; i >= 0; i--) { const r = ADAPT.steps[i]; if (r > renderer.getPixelRatio() + 0.01 && r <= PR0) { up = r; break; } }
   up ||= renderer.getPixelRatio() < PR0 - 0.01 ? PR0 : null;
   if (up) { const [w, h] = viewSize(); up = renderPixelRatio(w, h, up, ULTRA); }
@@ -1759,6 +1775,10 @@ function frame() {
   sky.mesh.position.copy(camera.position);
   harborIslandTick(t);
   islands.update(t, camera.position, game.storm || 0);
+  if (ULTRA) {
+    ocean.clearSwimmers();
+    if (game.state === "playing") ocean.updateShoreSwimmers(t, oc);
+  }
   updateWildlife(t, oc, game.state === "playing");
   if (HIGH) { sun.target.position.set(oc.x, 0, oc.z); sun.position.copy(sun.target.position).add(SUN_OFF); } // [Emerly] oc = ship, or the walker on foot
   rain.uniforms.uCam.value.copy(camera.position);

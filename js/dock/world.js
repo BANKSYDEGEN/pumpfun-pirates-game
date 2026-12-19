@@ -86,7 +86,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const uv = new THREE.Matrix3().set(
     (b[0]-a[0])/u, (c[0]-a[0])/u, (a[0]-X0+G/2)/u,
     (b[1]-a[1])/v, (c[1]-a[1])/v, (a[1]-Z0+G/2)/v, 0,0,1);
-  ocean.bindCoast?.(root, uv, FM);
+  ocean.bindCoast?.(root, uv, FM, (x, z) => FM.H(...toF(x, z)));
   function ground(x, z) { const d = deckAt(x, z), [fx, fz] = toF(x, z), g = foot.groundAt(fx, fz); return d !== null ? Math.max(d, g) : g; }
   // [Raul] still-water surface (null = dry) and where you stand: swimming = feet FOOT_SWIM.float under it, else the ground / deck
   // [v348] t1833u BANKSY "make sure ... don't go under water or fly with Water update, same with swimming": with foot_shallows gone the ONE

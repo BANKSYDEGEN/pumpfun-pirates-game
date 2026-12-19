@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v692'; // Winter event controls and free holiday hats
+const VERSION = 'pfp-v693'; // Ultra water, shoreline schools and surface materials
+// prev: const VERSION = 'pfp-v692'; // Winter event controls and free holiday hats
 // prev: const VERSION = 'pfp-v691'; // Harbor paths, shops, wildlife, lighting and coastal water
 // prev: const VERSION = 'pfp-v690'; // [v690] top-left Missions box shrink toggle: a gold ▾ at the right of the box shrinks it to a one-line 📜 MISSIONS ▸ pill; tap the pill to expand; remembered in localStorage pfp_missions_shrunk_v1; tapping the open box still opens the mission menu [BANKSY t3087u t3088u]
 // prev: const VERSION = 'pfp-v689'; // [v689] easy accounts: ENTER GAME goes straight into the Harbor with no name card; new pirates get a unique default name from the pirate list (server name_check + rename); harbor tutorial step: open PROFILE to pick your name + set a password; PROFILE: CHANGE PIRATE NAME + CHANGE PASSWORD form always shown; guests get a NOT SAVED pill, a PROFILE save callout and one dismissible Save your progress pill after a milestone [BANKSY t3081u t3082u t3083u t3084u t3085u]

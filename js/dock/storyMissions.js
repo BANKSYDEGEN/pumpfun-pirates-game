@@ -12,7 +12,7 @@
 // Pay: every finished mission / board quest = 1,000 REAL Booty from the server (js/dock/questPay.js -> pvp isl_quest, live edge v99) + 1 idol
 // shard through pfp-find -> inv_find (2 a day). Progress: localStorage 'pfp_story_v1' (this device).
 import { HUB_ON, hubState } from './questHub.js';
-import { CHAPTERS, MISSIONS, nextMission, currentStep, advance, chapterLog, hintReady, HINT_AFTER_S, NPCS, stepOk, firstStep } from './chapters.js';
+import { CHAPTERS, MISSIONS, nextMission, currentStep, advance, chapterLog, hintReady, HINT_AFTER_S, NPCS, stepOk, firstStep, missionTravelHint } from './chapters.js';
 import { createQuestPay, newReqId, payMessage, QUEST_BOOTY } from './questPay.js';
 import { flushSave } from '../casino/engine.js';
 import * as THREE from 'three';
@@ -67,7 +67,8 @@ const CSS = `
   background:rgba(22,22,22,.86);border:1.5px solid #ffcd77;border-radius:12px;padding:4px 11px 5px 10px;color:#fff;font-family:'Just Another Hand',cursive;
   box-shadow:0 3px 12px rgba(0,0,0,.35);line-height:1.02;-webkit-tap-highlight-color:transparent;transition:opacity .25s}
 #story-obj.on{display:block}
-#story-obj .so-h{font-size:15px;letter-spacing:.06em;color:#ffcd77;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#story-obj .so-h{display:block;width:100%;background:none;border:0;padding:0;text-align:left;font:inherit;cursor:pointer;font-size:15px;letter-spacing:.06em;color:#ffcd77;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#story-obj button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #story-obj .so-o{font-size:20px;letter-spacing:.02em;margin-top:1px}
 #story-obj .so-o b{color:#ffcd3c;font-weight:400}#story-obj .so-o i{font-style:normal;color:#fff;background:#7b1515;border-radius:6px;padding:0 5px;margin-left:3px}
 #story-obj .so-d{color:#ffcd77;font-size:16px;margin-left:4px;white-space:nowrap}
@@ -274,7 +275,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
 
   // ---------------- UI: objective HUD, briefing card, banners ----------------
   const css = document.createElement('style'); css.textContent = CSS; document.head.appendChild(css);
-  const obj = document.createElement('div'); obj.id = 'story-obj'; obj.setAttribute('role', 'status'); obj.innerHTML = '<div class="so-h"></div><div class="so-o"></div><button type="button" class="so-min" aria-label="Shrink missions" aria-expanded="true" title="Shrink missions">▾</button><div class="so-pill">📜 MISSIONS <span class="so-px">▸</span></div>'; document.body.appendChild(obj);
+  const obj = document.createElement('div'); obj.id = 'story-obj'; obj.setAttribute('role', 'status'); obj.innerHTML = '<button type="button" class="so-h" title="Open mission log"></button><div class="so-o"></div><button type="button" class="so-min" aria-label="Shrink missions" aria-expanded="true" title="Shrink missions">▾</button><div class="so-pill">📜 MISSIONS <span class="so-px">▸</span></div>'; document.body.appendChild(obj);
   // [shrink-missions] BANKSY t3087u/t3088u: shrink the top-left mission box to a one-line MISSIONS ▸ pill; remembered in localStorage
   const SHRINK_KEY = 'pfp_missions_shrunk_v1', minBtn = obj.querySelector('.so-min');
   let shrunk = false; try { shrunk = localStorage.getItem(SHRINK_KEY) === '1'; } catch {}
@@ -491,12 +492,14 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       if (s.type === 'game') { playGame(); return true; }
       if (s.say) { openCard({ who: s.npc || S.m.giver, remote: true, kicker: `${chLabel(S.m)} · MISSION ${S.m.i + 1}`, title: S.m.title, quote: s.say, ok: 'AYE', onOk: () => stepDone() }); return true; }
       setTimeout(() => { const T = step(); if (T && T.s === s) stepDone(); }, 1600); return false; }
-    if (q?.kind === 'story_step') { if (cardOpen) return true; const sp = stepSpot();
-      if (sp?.pick) { st.ch.carry = true; st.ch.drop = null; save(); hudSig = ''; toast(`📜 PICKED UP · ${esc(S.s.item)}`, 1800); }
+    if (q?.kind === 'story_step') { if (cardOpen) return true; const sp = stepSpot(), W = walker.w;
+      // The displayed interaction can still be from the previous frame/step.
+      if (!sp || Math.hypot(W.x - sp.x, W.z - sp.z) >= sp.r) return true;
+      if (sp.pick) { st.ch.carry = true; st.ch.drop = null; save(); hudSig = ''; toast(`📜 PICKED UP · ${esc(S.s.item)}`, 1800); }
       else if (sp?.game) playGame();
       else if (sp?.part != null) { st.ch.got = [...new Set([...(st.ch.got || []), sp.part])]; save(); hudSig = ''; const P = S.s.parts, left = Math.max(0, (S.s.need || P.length) - st.ch.got.length);
-        toast(`🔎 FOUND · ${esc(P[sp.part].find || 'A PIECE')}${left ? `<br><small>${left} more to find</small>` : ''}`, 2000); if (!left) setTimeout(() => stepDone(), 1200); }
-      else if (sp) { toast(`🔎 FOUND · ${esc(S.s.find || 'IT')}`, 2000); setTimeout(() => stepDone(), 1200); }
+        toast(`🔎 FOUND · ${esc(P[sp.part].find || 'A PIECE')}${left ? `<br><small>${left} more to find</small>` : ''}`, 2000); if (!left) stepDone(); }
+      else if (sp) { toast(`🔎 FOUND · ${esc(S.s.find || 'IT')}`, 2000); stepDone(); }
       return true; }
     if (q?.kind === 'story_quest') { if (!cardOpen) questDone(); return true; }
     return false;
@@ -670,15 +673,17 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     const m = mode(), show = on && !!m && !cardOpen && !topLayer() && !document.documentElement.classList.contains('hud-hide');
     if (!show) { if (obj.classList.contains('on')) obj.classList.remove('on'); return; }
     const W = walker.w;
-    const d = T && foot ? Math.round(Math.hypot(W.x - T.x, W.z - T.z)) : null;
-    const sig = [m, st.ch.cur, st.ch.s, st.ch.ret, st.ch.close, (st.ch.got || []).length, st.ch.wave | 0, st.ch._tl | 0, st.ch.kills, st.ch.wager, st.ch.carry, st.ch.hint, st.ch.hinted, st.fight, st.lq.cur, st.cave.phase, st.cave.msg, d === null ? '' : d > 99 ? Math.round(d / 10) : d].join('|');
+    const raw = T && foot ? Math.round(Math.hypot(W.x - T.x, W.z - T.z)) : null;
+    const d = raw > 99 ? Math.round(raw / 10) * 10 : raw;
+    const travel = missionTravelHint(m === 'ch' ? step()?.s.type : null, foot, st.ch.carry);
+    const sig = [m, st.ch.cur, st.ch.s, st.ch.ret, st.ch.close, (st.ch.got || []).length, st.ch.wave | 0, st.ch._tl | 0, st.ch.kills, st.ch.wager, st.ch.carry, st.ch.hint, st.ch.hinted, st.fight, st.lq.cur, st.cave.phase, st.cave.msg, travel, d ?? ''].join('|');
     if (sig !== hudSig) { hudSig = sig; let h = '', o = '';
       if (m === 'ch') { const S = step(); h = `MISSION ${S.m.i + 1} · ${S.m.title}`; o = objLine(); }
       else if (m === 'ret') { h = 'QUEST'; o = returnLine(); }
       else if (m === 'lq') { const q = curQuest(); h = `QUEST · ${q.place.toUpperCase()}`; o = q.objective; }
       else { h = 'THE GOLDEN IDOL · SKULL CAVE'; o = st.cave.phase === 'altar' ? `Use the <b>Idol Altar</b> at the back of the cave` : `Take your <b>${IDOL_NEED} idol shards</b> to the <b>Skull Cave</b>`; if (st.cave.msg) o += ` <span class="so-d">· ${esc(st.cave.msg)}</span>`; }
       obj.querySelector('.so-h').textContent = h;
-      obj.querySelector('.so-o').innerHTML = `${o}${d !== null && d > 4 && !st.fight ? `<span class="so-d">· ${d} m</span>` : ''}${!foot ? '<span class="so-d">· go ashore</span>' : ''}`; }
+      obj.querySelector('.so-o').innerHTML = `${o}${d !== null && d > 4 && !st.fight ? `<span class="so-d">· ${d} m</span>` : ''}${travel ? `<span class="so-d">· ${travel}</span>` : ''}`; }
     // sit right under the top-left HUD stack (captain card + INVENTORY / ⚙ row), whatever its height on this screen
     const tl = document.getElementById('hud-inv-row') || document.getElementById('hud-tl'); const r = tl?.getBoundingClientRect?.();
     const top = r && r.bottom > 0 ? Math.round(r.bottom + 8) : 100, left = r && r.width ? Math.round(r.left) : 8;

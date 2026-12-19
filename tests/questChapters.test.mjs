@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { NPCS, stepOk, firstStep, CHAPTERS, MISSIONS, STEP_TYPES, nextMission, currentStep, advance, chapterLog, hintReady, HINT_AFTER_S, BANNED_WORDS, storyText } from '../js/dock/chapters.js';
+import { NPCS, stepOk, firstStep, CHAPTERS, MISSIONS, STEP_TYPES, nextMission, currentStep, advance, chapterLog, hintReady, HINT_AFTER_S, BANNED_WORDS, storyText, missionTravelHint } from '../js/dock/chapters.js';
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
 test('chapter 1: 6 missions, every step a known type with a clue (no plain go-here), ends on a hook into chapter 2', () => {
@@ -124,4 +124,25 @@ test('chapter 6 pays off chapter 4 choices (key + ally, both values) and ends on
   const games = CHAPTERS.filter(c => !c.soon && c.n >= 3).map(c => c.missions.flatMap(m => m.steps.filter(s => s.type === 'game').map(s => s.game)));
   for (const g of games) assert.ok(g.length >= 1, 'mini-games in every new chapter');
   assert.ok(!JSON.stringify(CHAPTERS).match(/"(reward|grant|item_id)"/), 'no item grants in data');
+});
+
+
+test('mission tracker gives the right travel cue for land, sea and a cask in hand', () => {
+  for (const type of ['sink', 'seagold', 'boss', 'cask']) {
+    assert.equal(missionTravelHint(type, true, true), 'board your ship');
+    assert.equal(missionTravelHint(type, false, true), '');
+  }
+  for (const type of ['search', 'deliver', 'talk', 'cask', null]) {
+    assert.equal(missionTravelHint(type, true), '');
+    assert.equal(missionTravelHint(type, false), 'go ashore');
+  }
+});
+
+test('world clue prompts recheck their range and advance exactly when the last piece is found', () => {
+  const src = read('js/dock/storyMissions.js');
+  const interact = src.slice(src.indexOf("if (q?.kind === 'story_step')"), src.indexOf("if (q?.kind === 'story_quest')"));
+  assert.match(interact, /Math\.hypot\(W\.x - sp\.x, W\.z - sp\.z\) >= sp\.r/);
+  assert.match(interact, /if \(!left\) stepDone\(\)/);
+  assert.match(interact, /else if \(sp\) \{[^\n]*stepDone\(\)/);
+  assert.doesNotMatch(interact, /setTimeout/);
 });

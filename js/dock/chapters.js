@@ -404,6 +404,11 @@ export const missionIndex = (id) => MISSIONS.findIndex(m => m.id === id);
 // p = progress { done: [mission ids], cur: mission id | null, s: step index }
 export function nextMission(p = {}) { const done = new Set(p.done || []); return MISSIONS.find(m => !done.has(m.id)) || null; }
 export function currentStep(p = {}) { const m = MISSIONS.find(x => x.id === p.cur); if (!m) return null; const s = m.steps[p.s | 0]; return s ? { m, s, i: p.s | 0 } : null; }
+// Keep the tracker from sending a captain ashore during a naval objective.
+export function missionTravelHint(type, foot, carrying = false) {
+  const sea = type === 'sink' || type === 'seagold' || type === 'boss' || (type === 'cask' && carrying);
+  return sea ? (foot ? 'board your ship' : '') : (foot ? '' : 'go ashore');
+}
 // advance after a step completes: { p, missionDone, chapterDone }
 export function advance(p = {}) { const m = MISSIONS.find(x => x.id === p.cur); if (!m) return { p, missionDone: false, chapterDone: false };
   const s = firstStep(m, p, (p.s | 0) + 1); if (s < m.steps.length) return { p: { ...p, s }, missionDone: false, chapterDone: false };

@@ -1,3 +1,4 @@
+import { gfxFlags } from '../phoneMode.js';
 // [Raul] PUMPFUN PIRATES island "look" pass (BANKSY: legit-game quality, cohesive with the toon ships + pirates).
 // - Surface detail: 8 tiling hand-painted-style layers generated once at load into ONE RG8 DataArrayTexture (13 layers) (R = albedo
 //   detail, G = height), mipmapped. No downloads, no asset files. High 512 px (~5.6 MB GPU), Low 256 px (~1.4 MB).
@@ -96,7 +97,7 @@ vec2 isTri(int L, vec3 p, vec3 w) { float s = 1.0 / uScale[L]; float l = float(L
 }
 // [nature kit] cut-out cards (aMat 14): the Blender card sheet (palm fronds, leaf clusters, fern, vine) through aCardUv
 const CARD_VDECL = '\nattribute vec2 aCardUv; varying vec2 vCUv;\n', CARD_FDECL = '\nuniform sampler2D uCards; varying vec2 vCUv;\n';
-function fragColor(low, cards = false, road = null) {
+function fragColor(low, cards = false, road = null, cinematic = false) {
   return `
 float isH = 0.0; int isM = int(vMat + 0.5);
 if (isM > 0) {
@@ -149,6 +150,18 @@ if (isM > 0) {
     float patina = texture(uDetail,vec3((vOP.xz+vOP.y*vec2(0.52,0.39))*0.19,8.0)).r;
     diffuseColor.rgb *= mix(vec3(0.70,0.76,0.79),vec3(1.12,1.06,0.95),smoothstep(0.22,0.78,patina));
   }`}
+  ${cinematic ? `
+  // Broad variation breaks up repeated rock, sand and timber tiles on Ultra.
+  // Flooded sand is darker than dry sand without changing any collision or geometry.
+  if (isM == 1 || isM == 13 || isM == 3 || isM == 7 || isM == 4 || isM >= 21) {
+    float macro = texture(uDetail, vec3(vOP.xz * 0.0104 + vOP.y * vec2(0.017,0.009),8.0)).r;
+    diffuseColor.rgb *= mix(vec3(0.76,0.81,0.83), vec3(1.10,1.055,0.98), smoothstep(0.16,0.83,macro));
+    if (isM == 13) {
+      float damp = smoothstep(0.08,0.63,vW0.y);
+      diffuseColor.rgb *= mix(vec3(1.0),vec3(0.66,0.73,0.77),damp);
+    }
+  }
+  ` : ''}
   diffuseColor.rgb *= 0.7 + 0.6 * d.x; isH = d.y;
 }
 `;
@@ -167,6 +180,7 @@ const FRAG_RIM = `
 // patch a MeshToonMaterial with the island surface (and optional palm sway)
 export function islandSurface(mat, { low, uTime = null, sway = false, cards = null, road = null }) {
   const tex = detailTexture(low);
+  const cinematic = !low && gfxFlags.ultra;
   mat.gradientMap = softRamp();
   mat.onBeforeCompile = (s) => {
     if (road) {
@@ -179,11 +193,11 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VERT_DECL + (cards ? CARD_VDECL : '') + (sway ? SWAY_DECL : ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY + (cards ? 'vCUv = aCardUv;\n' : '') + (sway ? SWAY_BODY : ''));
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + fragDecl(low) + (cards ? CARD_FDECL : ''))
-      .replace('#include <color_fragment>', '#include <color_fragment>\n' + fragColor(low, !!cards, road))
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + fragColor(low, !!cards, road, cinematic))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (low ? '' : FRAG_BUMP))
-      .replace('#include <opaque_fragment>', (low ? '' : FRAG_RIM) + '#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', (low || cinematic ? '' : FRAG_RIM) + '#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => `isl_surf_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}`;
+  mat.customProgramCacheKey = () => `isl_surf_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}`;
   return mat;
 }
 // instanced grass with wind sway (tip-weighted, per-instance phase)

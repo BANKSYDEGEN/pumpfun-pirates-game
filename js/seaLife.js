@@ -45,7 +45,7 @@ function animal(kind, low) {
   return g;
 }
 
-export function seaLife(scene, islands, wave, tier, splash) {
+export function seaLife(scene, islands, wave, tier, splash, swimmer = null) {
   const low=tier==='low', ultra=tier==='ultra', clock={value:0};
   const dummy=new T.Object3D();
   const groups=[];
@@ -103,6 +103,10 @@ export function seaLife(scene, islands, wave, tier, splash) {
           splash(x,z,length,dist);nextSound=t+1.3;
         }
         pod.wasUp[i]=+surfaced;
+        if (swimmer && kind === 'fish' && i < 6 && lift < -0.08 && dist < 48) {
+          // Same path, pose and wave height as the surface school.
+          swimmer(x, wave(x,z,t) + lift, z, -a);
+        }
         if(lift < -length*.48 || dist < length*.6+3)continue;
         dummy.position.set(x,wave(x,z,t)+lift,z);
         dummy.rotation.set(jump?(2*k-1)*.76:Math.sin(u*2*Math.PI)*.16,-a,.06*Math.sin(a),'YXZ');
