@@ -9,7 +9,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon } from './toon.js';
 import { gfxFlags } from './phoneMode.js';
-import { lighthouseGallery, spiralSection } from './dock/lighthouseClimb.js';
+import * as CLIMB from './dock/lighthouseClimb.js';
+const { lighthouseGallery, spiralSection } = CLIMB;
 
 const C = { white: 0xefe8d8, red: 0xc23a2e, stone: 0x9c958a, stoneD: 0x7d776e, stoneL: 0xb3ab9e, iron: 0x2a2b30, wood: 0x6e4a2c, woodD: 0x4f331e,
   roof: 0x8e2f24, glassF: 0x1d2733, gold: 0xd9a53a, sand: 0xd8c08a, grass: 0x5f8f3e, grassD: 0x48722f, rope: 0xc9a36b, rock: 0x6d6f73, rockD: 0x3c3f44 };
@@ -79,10 +80,20 @@ export function buildLighthouse(o = {}) {
       P.add(jagged(s, s * 1.3, i + 40, 1), C.rock, M(Math.cos(a) * d, (o.wet ?? -3) + s * 0.2, Math.sin(a) * d, rr() * 6), { flat: true, wet: o.wet ?? -3, jit: 0.1 }); }
     for (let i = 0; i < (low ? 4 : 10); i++) { const a = rr() * 6.28, d = R0 + 1.6 + rr() * (rb - R0 - 2.6); // grass tufts on the ledge (inside the edge: no overhang)
       P.add(new THREE.ConeGeometry(0.5 + rr() * 0.5, 0.8 + rr() * 0.6, 5), i % 2 ? C.grass : C.grassD, M(Math.cos(a) * d, 0.3, Math.sin(a) * d, rr() * 6), { flat: true }); } }
+  const sandWalk=o.sandWalk&&typeof CLIMB.shoreStepY==='function';
   if (o.base === 'apron') { const ra = o.baseR || R0 + 4;
     P.add(cyl(ra + 0.4, ra, 0.9, 10), C.stoneD, M(0, 0.45, 0), { flat: true, jit: 0.06 }); P.add(cyl(ra - 0.2, ra - 0.4, 0.35, 10), C.stone, M(0, 1.05, 0), { flat: true, jit: 0.06 });
-    for (let i = 0; i < (low ? 5 : 10); i++) { const a = i / (low ? 5 : 10) * 6.28 + rr() * 0.4, s = 0.6 + rr() * 0.9; P.add(jagged(s, s, i + 70, 1), C.rock, M(Math.cos(a) * (ra + 0.6), 0.1, Math.sin(a) * (ra + 0.6), rr() * 6), { flat: true, wet: 0.2, jit: 0.1 }); }
-    for (let i = 0; i < (low ? 6 : 16); i++) { const a = rr() * 6.28, d = ra + 1.4 + rr() * 3; P.add(new THREE.ConeGeometry(0.25 + rr() * 0.25, 0.9 + rr() * 0.8, 4), i % 3 ? C.grass : C.grassD, M(Math.cos(a) * d, 0.35, Math.sin(a) * d, rr() * 6, 1, 1, 1, (rr() - 0.5) * 0.4), { flat: true }); } }
+    for (let i = 0; i < (low ? 5 : 10); i++) {
+      const a=i/(low?5:10)*6.28+rr()*.4,s=.6+rr()*.9,spin=rr()*6;
+      if(sandWalk)continue; // loose apron gravel was a nonphysical obstruction over the new ramp/first stair
+      P.add(jagged(s,s,i+70,1),C.rock,M(Math.cos(a)*(ra+.6),.1,Math.sin(a)*(ra+.6),spin),{flat:true,wet:.2,jit:.1});
+    }
+    for (let i = 0; i < (low ? 6 : 16); i++) {
+      const a=rr()*6.28,d=ra+1.4+rr()*3,rad=.25+rr()*.25,h=.9+rr()*.8,spin=rr()*6,tilt=(rr()-.5)*.4;
+      const along=Math.cos(a+A)*d,across=Math.sin(a+A)*d;
+      if(sandWalk&&along>R0+2.85&&along<R0+6.55&&Math.abs(across)<.96+rad)continue;
+      P.add(new THREE.ConeGeometry(rad,h,4),i%3?C.grass:C.grassD,M(Math.cos(a)*d,.35,Math.sin(a)*d,spin,1,1,1,tilt),{flat:true});
+    } }
   const y0 = o.base === 'apron' ? 1.2 : 0;
   // ---- plinth (two stone courses) ----
   P.add(cyl(R0 + 1.3, R0 + 1.1, 1.0, 8), C.stoneD, M(0, y0 + 0.5, 0, Math.PI / 8), { flat: true, jit: 0.05 });
@@ -106,7 +117,16 @@ export function buildLighthouse(o = {}) {
     P.add(box(0.25, 1.1, 0.7), C.glassF, M(x, yb + y, z, a)); P.add(box(0.4, 0.14, 0.9), C.stoneL, M(x + Math.cos(a) * 0.08, yb + y - 0.62, z - Math.sin(a) * 0.08, a)); }
   // ---- gallery: corbels, deck, rail ----
   const yg = yb + Ht, Rg = R1 + 1.05;
-  const gallery = o.climbable ? lighthouseGallery(Ht, A) : null;
+  const gallery = sandWalk ? lighthouseGallery(Ht,A,{rise:y0,entryY:o.sandWalk.entryY}) : o.climbable ? lighthouseGallery(Ht, A) : null;
+  if(gallery?.approach){
+    const d=gallery.approach;
+    for(const [r0,r1] of [[d.r0,d.flat],[d.flat,d.r1]]){
+      const mid=(r0+r1)*.5,g=box(r1-r0,.32,d.half*2),p=g.attributes.position;
+      for(let i=0;i<p.count;i++)p.setY(i,p.getY(i)-.16+CLIMB.shoreStepY(d,mid+p.getX(i)));
+      g.computeVertexNormals();
+      P.add(g,C.stone,M(...dir(A,mid,0),A),{flat:true});
+    }
+  }
   const atGap = a => gallery && Math.abs(Math.atan2(Math.sin(a - A), Math.cos(a - A))) < gallery.gap + 0.02;
   if (gallery) {
     const treads=[], risers=[], iron=[];
@@ -122,9 +142,11 @@ export function buildLighthouse(o = {}) {
     }
     const rails=low?32:48;
     for(const side of [-1,1]) for(let i=0;i<rails;i++){
-      const a=i/rails,b=(i+1)/rails, ay=gallery.floor*a+1.03, by=gallery.floor*b+1.03;
+      // The outside handrail starts just beyond the dry ramp's side edge.
+      const lead=sandWalk&&side===1&&i===0;
+      const a=lead?.0127:i/rails,b=(i+1)/rails, ay=gallery.floor*a+1.03, by=gallery.floor*b+1.03;
       quad(pos(a,side,ay),pos(b,side,by),pos(a,side,ay+.145),pos(b,side,by+.145),iron,true);
-      if(i%4===0){
+      if(i%4===0&&!lead){
         const q=spiralSection(gallery,a), x=pos(a,side,q.y+.53);
         P.add(box(.115,1.06,.115),C.iron,M(...x,q.a));
       }
@@ -140,7 +162,7 @@ export function buildLighthouse(o = {}) {
     for(let i=1;i<=11;i++){
       const q=spiralSection(gallery,i/12), shell=gallery.bodyR*(1-.34*i/12);
       const outer=q.r+q.half-0.1, inner=shell-0.14, length=outer-inner;
-      P.add(box(length,.15,.17),C.iron,M(...dir(q.a,(inner+outer)/2,q.y-.17),q.a));
+      P.add(box(length,.15,.17),C.iron,M(...dir(q.a,(inner+outer)/2,q.y-(sandWalk?.27:.17)),q.a));
     }
     const add=(p,c)=>{const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));geo.computeVertexNormals();P.add(geo,c,M(0,0,0));};
     // Seaward stair surfaces: broad warm-gray treads and contrasting dark
@@ -195,7 +217,7 @@ export function buildLighthouse(o = {}) {
   const lensY = yl + hw + hg * 0.5;
   if (!low) { _glassMat = _glassMat || new THREE.MeshBasicMaterial({ color: 0xbfe3ff, transparent: true, opacity: 0.18, depthWrite: false, fog: false });
     const glass = new THREE.Mesh(cyl(RL - 0.03, RL - 0.03, hg, seg, true), _glassMat); glass.position.y = yl + hw + hg / 2; glass.renderOrder = 3; g.add(glass); }
-  const light = lighthouseLight({ lensR: RL * 0.55, lensH: hg * 0.7, light: o.light, low, detailed: !!gallery }); light.position.y = lensY; g.add(light);
+  const light = lighthouseLight({ lensR: RL * 0.55, lensH: hg * 0.7, light: o.light, low, detailed: !!gallery && !sandWalk }); light.position.y = lensY; g.add(light);
   if (gallery) g.userData.gallery = gallery;
   g.userData.lensY = lensY; g.userData.top = yv + 1.6; g.userData.R = Math.max(R0 + 1.3, o.base === 'rock' ? (o.baseR || R0 + 6) : o.base === 'apron' ? (o.baseR || R0 + 4) + 1 : 0);
   return g;

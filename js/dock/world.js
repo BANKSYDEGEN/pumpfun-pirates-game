@@ -14,7 +14,7 @@ import { loadTownKit, loadNatureKit } from '../island/townkit.js';
 import { freezeStatic } from '../opt.js'; // [Emerly perf-v304]
 import { upgradeRiver, mouthSink, mouthSea } from '../island/riverWater.js';
 import { createRiverCurrent } from '../island/riverCurrent.js';
-import { lighthouseWalk } from './lighthouseClimb.js';
+import * as LH_CLIMB from './lighthouseClimb.js';
 import { fortCameraFraction } from '../island/areas/fort.js';
 import { CAM_ROOMS } from '../island/plazaTown.js'; // [clothes-aaa] indoor camera boxes (walk-in shops) // [clean-water] AAA river/lagoon/falls (&riverfx=0 = old)
 
@@ -158,7 +158,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const toF = layout.harborToFoot;
   const tower = foot.lighthouses?.find(g => g.userData.gallery);
   tower?.updateWorldMatrix(true, false);
-  const lighthouse = lighthouseWalk(tower);
+  const lighthouse = LH_CLIMB.lighthouseWalks?.(foot.lighthouses) ?? LH_CLIMB.lighthouseWalk(tower);
   let lhLayer = null;
   function layer(y) { lhLayer = y; foot.setLayer?.(y); }
   // Affine world -> height texel centres. The harbor frame rotates the island.

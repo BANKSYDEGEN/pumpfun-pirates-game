@@ -2006,7 +2006,11 @@ export function buildInland(A, low, F, terrainTorches = null) {
     LIGHTHOUSES.length = 0; LIGHTHOUSES.push({ id: 'lighthouse', x: p.x, y: p.y, z: p.z, opts: { height: 20, style: 'bands', base: 'none', hut: false, yaw: doorYaw, seed: 3, light: true, climbable: COASTM && PV2 } });
     if (COASTM) { const [sx, sz] = CO.t2w(CO.ISLET.lx, CO.ISLET.lz), sy = H(sx, sz), [qx, qz] = CO.t2w(CO.ISLET.lx, CO.ISLET.lz - 40); // sandbar: a short tower on a stone apron, door facing the docks
       poi('sandbar_lh', 'Sandbar lighthouse', sx, sz); addCirc(sx, sz, 5.2);
-      LIGHTHOUSES.push({ id: 'sandbar_lh', x: sx, y: sy - 0.15, z: sz, opts: { height: 14, style: 'stone', base: 'apron', baseR: 4.6, hut: false, yaw: Math.atan2(-(qz - sz), qx - sx), seed: 5 } }); }
+      const yaw=Math.atan2(-(qz-sz),qx-sx), y=sy-.15, entryR=.16*14+.2+3.40+2.45;
+      const entryY=H(sx+Math.cos(yaw)*entryR,sz-Math.sin(yaw)*entryR)+.035-y;
+      const sandWalk=!(typeof location!=='undefined'&&/[?&]sandbarStairs=0(?:&|$)/.test(location.search));
+      LIGHTHOUSES.push({ id: 'sandbar_lh', x: sx, y, z: sz, opts: { height: 14, style: 'stone', base: 'apron', baseR: 4.6, hut: false, yaw, seed: 5,
+        ...(sandWalk?{sandWalk:{entryY}}:{}) } }); }
     addCirc(p.x, p.z, COASTM && PV2 ? 4.7 : 7.4);
     colonial(k, F, p.x + 11, COASTM && PV2 ? CO.MOLE_KEEPER.y : H(p.x + 11, p.z + 6), p.z + 6, -1.2, 6, 5, 1, 5, low); addBox(p.x + 11, p.z + 6, 6.6, 5.6, -1.2);
   }
