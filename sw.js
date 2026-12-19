@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v731'; // Keep heavy casino interiors off Hill Street on Low
+const VERSION = 'pfp-v732'; // Refine the Blender Musket Shop materials
 // prev: const VERSION = 'pfp-v701'; // Plaza–Cannon Hill–lighthouse route and walk-in cameras
 // prev: const VERSION = 'pfp-v700'; // Gallows Hinterland patrols and landmark/interior polish
 // prev: const VERSION = 'pfp-v699'; // Shared Ultra ocean and ship timber finish

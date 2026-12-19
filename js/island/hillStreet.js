@@ -33,15 +33,15 @@ const LOD_D = 46;                    // desktop: LOD0 -> LOD1 (m)
 
 const ARMORY_ART = {
   hill_sword_shop: { stem:'hill_sword_shop_ironhall_v1', lot:'R3', door:'door_swords', sign:'sign_swords' },
-  hill_musket_shop: { stem:'hill_musket_shop_armory_v1', lot:'R2', door:'door_muskets', sign:'sign_muskets' },
+  hill_musket_shop: { stem:'hill_musket_shop_armory_v2', prior:'hill_musket_shop_armory_v1', lot:'R2', door:'door_muskets', sign:'sign_muskets' },
 };
 // Same existing Hill loading slot, not a title/service-worker preload. Old immutable
 // URLs are deliberately kept: stale/offline/404/invalid new GLB -> original shop.
 export async function loadHillArmoryArt(stem,low,load,legacyOnly=false) {
   const alt=ARMORY_ART[stem];
-  if(alt && !legacyOnly) {
+  if(alt && !legacyOnly) for (const src of [alt.stem, alt.prior].filter(Boolean)) {
     try {
-      const gl=await load(alt.stem);
+      const gl=await load(src);
       const lot=gl.scene.getObjectByName('hill_'+alt.lot);
       const meta=lot?.userData;
       const lods=low?[1]:[0,1];
@@ -55,12 +55,29 @@ export async function loadHillArmoryArt(stem,low,load,legacyOnly=false) {
   }
   return load(stem);
 }
+// The High GLB keeps packed Int16 positions. Bake its node scale before
+// the existing triplanar library reads local position (Low already merges).
+function armoryMaterialMetres(mesh) {
+  const a = mesh.geometry.getAttribute('position'), sx = mesh.scale.x, sy = mesh.scale.y, sz = mesh.scale.z;
+  if (!a || a.normalized || sx !== 1/2048 || sy !== sx || sz !== sx) return;
+  const positions = new Float32Array(a.count * 3);
+  for (let i=0,j=0; i<a.count; ++i) {
+    positions[j++] = a.getX(i) * sx;
+    positions[j++] = a.getY(i) * sy;
+    positions[j++] = a.getZ(i) * sz;
+  }
+  mesh.geometry.setAttribute('position', new THREE.BufferAttribute(positions,3));
+  mesh.geometry.boundingBox = mesh.geometry.boundingSphere = null;
+  mesh.scale.setScalar(1);
+}
 const SIGN_MERGE = (() => { try { return !/[?&]signmerge=0/.test(location.search); } catch { return true; } })();
 export function loadHill(low) {
   if (!HILL_GLB_ON) return Promise.resolve(null);
   const solid = libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), low); solid.name = 'hill_solid';   // shop floors lie 1 cm over the terrain
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'hill_glow';
-  const pick = (m) => /glow/.test(m.name) ? glow : solid, lots = {};
+  let armorySolid;
+  const pick = (m,armory) => /glow/.test(m.name) ? glow :
+    armory ? (armorySolid ||= libMaterial(solid.clone(), true)) : solid, lots = {};
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const load = stem => loader.loadAsync(`assets/island/${stem}${low ? '_low' : ''}.glb`);
   const one = (f) => loadHillArmoryArt(f,low,load,Q?.get('hillarmories')==='0').then(gl => {
@@ -68,8 +85,10 @@ export function loadHill(low) {
     gl.scene.traverse(o => { if (!/^hill_[LR]\d+$/.test(o.name) || o.isMesh) return; inv.copy(o.matrixWorld).invert(); const ex = o.userData || {}, lods = []; let sign = null, empty = null;
       for (const c of o.children) { const lv = +(/_LOD(\d)$/.exec(c.name) || [])[1];
         if (!isNaN(lv)) { const g = new THREE.Group(); g.name = c.name;
-          c.traverse(mm => { if (!mm.isMesh) return; const mesh = new THREE.Mesh(mm.geometry, pick(mm.material)); rel.multiplyMatrices(inv, mm.matrixWorld).decompose(mesh.position, mesh.quaternion, mesh.scale);
-            mesh.name = c.name + '_' + mesh.material.name.replace('hill_', ''); mesh.castShadow = !low && mesh.material === solid; mesh.receiveShadow = !low && mesh.material === solid; g.add(mesh); });
+          c.traverse(mm => { if (!mm.isMesh) return; const mesh = new THREE.Mesh(mm.geometry, pick(mm.material,!low && ex.armoryMaterialMetres)); rel.multiplyMatrices(inv, mm.matrixWorld).decompose(mesh.position, mesh.quaternion, mesh.scale);
+            if (!low && ex.armoryMaterialMetres && mesh.material === armorySolid)
+              armoryMaterialMetres(mesh);
+            mesh.name = c.name + '_' + mesh.material.name.replace('hill_', ''); mesh.castShadow = !low && mesh.material !== glow; mesh.receiveShadow = !low && mesh.material !== glow; g.add(mesh); });
           lods[low ? lv - 1 : lv] = g; continue; }
         if (c.name === ex.sign) { let src = c.isMesh ? c : null; c.traverse(mm => { if (!src && mm.isMesh) src = mm; }); if (src) { sign = new THREE.Mesh(src.geometry, solid); rel.multiplyMatrices(inv, src.matrixWorld).decompose(sign.position, sign.quaternion, sign.scale); sign.name = ex.sign; sign.castShadow = !low; } continue; }
         if (c.name === ex.empty) { empty = new THREE.Object3D(); empty.name = ex.empty; rel.multiplyMatrices(inv, c.matrixWorld).decompose(empty.position, empty.quaternion, empty.scale); } }
