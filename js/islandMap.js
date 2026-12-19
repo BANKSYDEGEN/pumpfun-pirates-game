@@ -49,8 +49,15 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     revision:() => (FM.TERRAIN?.rev || 0) + ':' + (FM.ADMIN_COL?.ver || 0) });
   let chartChoice = 0;
   const chartAt = st => chart?.current(waypoint.current, st?.me || st?.ship);
-  // [backpack-pvp] t1727u: ONE smooth vector Safe Zone polygon (BANKSY pink+blue outline). Drawn ONLY on
-  // Full Island Map (M) + on-foot drawLocal — NEVER on the at-sea ship radar `draw()` / dock.radarZones.
+  // Shape + contrast identify the ward even with no color or emoji fonts.
+  function drawWardShield(ctx, x, y, size) {
+    ctx.beginPath(); ctx.moveTo(x - size * .50, y - size * .47);
+    ctx.lineTo(x + size * .50, y - size * .47); ctx.lineTo(x + size * .42, y + size * .13);
+    ctx.lineTo(x, y + size * .50); ctx.lineTo(x - size * .42, y + size * .13); ctx.closePath();
+    ctx.fillStyle = '#f4f6e6'; ctx.fill();
+  }
+  // The real sanctuary polygon, on the full island map and walking radar only.
+  // It is not a combat availability indicator (e.g. exit grace or cottages).
   function drawSafeOverlay(ctx, T, o = {}) {
     if (!SAFEZONES_ON || !SAFE_POLY?.length) return false;
     const paper = !!o.paper;
@@ -58,12 +65,12 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     ctx.beginPath();
     SAFE_POLY.forEach(([fx, fz], i) => { const [a, b] = T(...toH(fx, fz)); i ? ctx.lineTo(a, b) : ctx.moveTo(a, b); });
     ctx.closePath();
-    ctx.fillStyle = paper ? 'rgba(28, 185, 105, 0.18)' : 'rgba(46, 232, 138, 0.16)';
+    ctx.fillStyle = paper ? 'rgba(61, 111, 172, 0.18)' : 'rgba(94, 178, 246, 0.17)';
     ctx.fill();
-    // crisp double-stroke emerald border (dark outer halo + bright inner)
+    // navy and ice double-stroke: an edge with contrast on either map style
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(6, 40, 24, 0.85)'; ctx.lineWidth = Math.max(3.5, (o.lw || 2.4) * 1.7); ctx.stroke();
-    ctx.strokeStyle = '#2ee88a'; ctx.lineWidth = o.lw || 2.4; ctx.stroke();
+    ctx.strokeStyle = '#14273f'; ctx.lineWidth = Math.max(3.5, (o.lw || 2.4) * 1.7); ctx.stroke();
+    ctx.strokeStyle = '#acf2ff'; ctx.lineWidth = o.lw || 2.4; ctx.stroke();
     ctx.restore();
     return true;
   }
@@ -71,11 +78,14 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     if (!SAFEZONES_ON) return;
     drawSafeOverlay(ctx, T, { paper: !!o.paper, lw: (o.small ? 1.8 : 2.6) * dpr });
     if (o.labels === false) return;
-    // at most ONE clean 🛡️ SAFE ZONE badge (Harbor Plaza) — never 3 stamps, never a Coliseum PvP-on stamp
-    ctx.save(); ctx.font = `bold ${Math.round((o.small ? 9 : 11) * dpr)}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3 * dpr;
+    // Keep a single badge over Harbor Plaza; all other POI labels stay unchanged.
+    ctx.save(); const fs = (o.small ? 9 : 11) * dpr;
+    ctx.font = `bold ${Math.round(fs)}px system-ui,sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     const plaza = mapSafeZoneRings().find((z) => z.id === 'harbor_plaza') || { x: -620, z: -130 };
-    const [a, b] = T(...toH(plaza.x, plaza.z));
-    ctx.strokeStyle = '#06140d'; ctx.strokeText('🛡️ SAFE ZONE', a, b); ctx.fillStyle = '#b7ffd8'; ctx.fillText('🛡️ SAFE ZONE', a, b);
+    const [a, b] = T(...toH(plaza.x, plaza.z)), t = 'SAFE ZONE', tw = ctx.measureText(t).width + 2.35 * fs;
+    ctx.fillStyle = '#14273f'; ctx.fillRect(a - tw / 2, b - .82 * fs, tw, 1.64 * fs);
+    drawWardShield(ctx, a - tw / 2 + .9 * fs, b, .85 * fs);
+    ctx.fillText(t, a - tw / 2 + 1.65 * fs, b + .5);
     ctx.restore();
   }
   function safeCanvas() { return null; } // legacy no-op (vector path replaced the grid bake)
@@ -278,7 +288,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     ctx.save(); ctx.translate(R, R); ctx.rotate(rot); ctx.scale(k, k); ctx.translate(-mx, -mz); ctx.imageSmoothingEnabled = true;
     if (SH) ctx.drawImage(SH.cv, SH.x0, SH.z0, SH.w / SH.k, SH.h / SH.k); else ctx.drawImage(base(th), B.x0, B.z0, N * mpp, NZ * mpp); ctx.restore();
     publicLayer(ctx,T,th,k); buildingLayer(ctx, T, th); buildingBadges(ctx, T, th);
-    const szHere = SAFEZONES_ON && insideSafeZone(mx, mz); drawSafeZoneRings(ctx, T, k, 1, { labels: false }); // [backpack-pvp] t1710u the glowing Safe Zone border, turning with you
+    const szHere = SAFEZONES_ON && insideSafeZone(mx, mz); drawSafeZoneRings(ctx, T, k, 1, { labels: false }); // [backpack-pvp] t1710u the sanctuary boundary, turning with you
     if (th.burn) { const gr = ctx.createRadialGradient(R, R, R * 0.55, R, R, R); gr.addColorStop(0, 'rgba(90,45,12,0)'); gr.addColorStop(0.75, 'rgba(110,60,20,.28)'); gr.addColorStop(1, 'rgba(60,28,8,.75)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, W); } // [minimap-themes] TREASURE MAP: burnt parchment edge
     const sz = Math.max(6, W / 13), ir = Math.max(7, W / 15);
     const icons = [];
@@ -295,11 +305,15 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     { const r = R - W / 14, ax = R + r * s, ay = R - r * c; // north (-z) after the rotation
       ctx.fillStyle = th.nBg; ctx.beginPath(); ctx.arc(ax, ay, W / 15, 0, 7); ctx.fill();
       ctx.fillStyle = th.nFg; ctx.font = `bold ${Math.round(W / 11)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('N', ax, ay + 1); }
-    if (SAFEZONES_ON) { const t = szHere ? '🛡️ SAFE' : '⚔️ PVP', fs = Math.max(9, Math.round(W / 13)); // [backpack-pvp] t1710u rim pill
-      ctx.font = `bold ${fs}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const tw = ctx.measureText(t).width + fs, py = W - fs * 0.95;
-      ctx.fillStyle = szHere ? 'rgba(6,40,24,.92)' : 'rgba(60,10,10,.92)'; ctx.strokeStyle = szHere ? '#2ee88a' : '#ff5a4a'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(R - tw / 2, py - fs * 0.7, tw, fs * 1.4, fs * 0.7) : ctx.rect(R - tw / 2, py - fs * 0.7, tw, fs * 1.4); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = szHere ? '#b7ffd8' : '#ffd0c8'; ctx.fillText(t, R, py + 1); }
+    if (SAFEZONES_ON) {
+      const t = szHere ? 'SAFE' : 'OUTSIDE', fs = Math.max(9, Math.round(W / 13));
+      ctx.font = `bold ${fs}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(t).width + fs * (szHere ? 2.05 : 1.1), py = W - fs * .95;
+      ctx.fillStyle = szHere ? '#14273f' : '#292721'; ctx.strokeStyle = szHere ? '#acf2ff' : '#d1c6ae'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(R - tw / 2, py - fs * .7, tw, fs * 1.4, fs * .7) : ctx.rect(R - tw / 2, py - fs * .7, tw, fs * 1.4); ctx.fill(); ctx.stroke();
+      if (szHere) drawWardShield(ctx, R - tw / 2 + .78 * fs, py, .76 * fs);
+      ctx.fillStyle = '#f4f6e6'; ctx.fillText(t, R + (szHere ? .40 * fs : 0), py + 1);
+    }
     return true;
   }
   // [story-missions] a GTA-style contact blip (gold disc + the contact's letter; ring pulses when they have your next job) and the objective pin
@@ -375,7 +389,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     el.innerHTML = `<div class="im-head"><div class="im-title"><small>EXPLORE THE HARBOR</small><b>CAPTAIN’S CHART</b></div><div class="im-status"><span class="im-loc" id="im-you-loc"></span><span class="im-cur" id="im-cur-loc"></span></div><span class="im-hint">${hint}</span>` +
       (MAPZOOM_ON ? '<div class="im-zoom" role="group" aria-label="Map zoom"><button type="button" class="im-zbtn" data-z="out" aria-label="Zoom out">−</button><button type="button" class="im-zbtn" data-z="in" aria-label="Zoom in">+</button><button type="button" class="im-zbtn" data-z="reset" aria-label="Recentre"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="display:block;margin:auto" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>' : '') +
       `<button class="im-x" aria-label="Close">✕</button></div><details class="im-building-key" open><summary aria-label="Toggle building key"><span class="im-key-toggle" aria-hidden="true">≡</span><span class="im-key-heading"><small>PLACES & LANDMARKS</small><strong>Places &amp; Routes</strong></span><span class="im-building-count"></span></summary><div class="im-pin-status"><span class="im-pin-label" role="status" aria-live="polite">Choose a place to pin it privately.</span><span class="im-chart-route" style="display:block;color:#f6daa4;font:12px/1.32 system-ui"></span><button type="button" class="im-pin-clear" disabled>Clear pin</button></div><div class="im-buildings" aria-label="Building key"></div></details><canvas role="img" aria-label="Island chart. Drag to pan; scroll or pinch to zoom."></canvas>` +
-      '<details class="im-key"><summary class="im-legend-toggle">Legend</summary><span class="im-legend-item"><i style="background:#fff"></i>you </span><span class="im-legend-item"><i style="background:#ffcd77"></i>your ship </span><span class="im-legend-item"><i class="im-k-other" style="background:#0d0d10;box-shadow:0 0 0 2px #f5efe0,0 0 0 3px #161616"></i>other pirates </span><span class="im-legend-item"><i class="im-k-squad" style="background:#2fd866;box-shadow:0 0 0 2px #fff,0 0 0 3px #161616"></i>squad </span><span class="im-legend-item"><i class="im-k-crew" style="background:#2fd866;transform:rotate(45deg);border-radius:1px;box-shadow:0 0 0 1px #082412"></i>crew </span><span class="im-legend-item"><i style="background:#ffcd00"></i>Commodore </span><span class="im-legend-item"><i class="im-k-ai" style="background:#fa0d0d;box-shadow:0 0 0 1px #161616"></i>AI ships </span><span class="im-legend-item"><b style="color:#ff3b3b">✕</b> treasure </span><span class="im-legend-item"><i class="im-tr" style="background:#fa0d0d"></i>crimson trail </span><span class="im-legend-item"><i class="im-tr" style="background:#ffc93c"></i>doubloon trail </span><span class="im-legend-item"><i class="im-st"></i>steep (no way up) </span><span class="im-legend-item"><i style="background:rgba(46,232,138,.45);border:1.5px solid #2ee88a"></i>safe zone</span>' +
+      '<details class="im-key"><summary class="im-legend-toggle">Legend</summary><span class="im-legend-item"><i style="background:#fff"></i>you </span><span class="im-legend-item"><i style="background:#ffcd77"></i>your ship </span><span class="im-legend-item"><i class="im-k-other" style="background:#0d0d10;box-shadow:0 0 0 2px #f5efe0,0 0 0 3px #161616"></i>other pirates </span><span class="im-legend-item"><i class="im-k-squad" style="background:#2fd866;box-shadow:0 0 0 2px #fff,0 0 0 3px #161616"></i>squad </span><span class="im-legend-item"><i class="im-k-crew" style="background:#2fd866;transform:rotate(45deg);border-radius:1px;box-shadow:0 0 0 1px #082412"></i>crew </span><span class="im-legend-item"><i style="background:#ffcd00"></i>Commodore </span><span class="im-legend-item"><i class="im-k-ai" style="background:#fa0d0d;box-shadow:0 0 0 1px #161616"></i>AI ships </span><span class="im-legend-item"><b style="color:#ff3b3b">✕</b> treasure </span><span class="im-legend-item"><i class="im-tr" style="background:#fa0d0d"></i>crimson trail </span><span class="im-legend-item"><i class="im-tr" style="background:#ffc93c"></i>doubloon trail </span><span class="im-legend-item"><i class="im-st"></i>steep (no way up) </span><span class="im-legend-item"><i style="background:rgba(94,178,246,.35);border:1.5px solid #14273f"></i>safe zone</span>' +
       (MAPZOOM_ON ? '<span class="im-padhint" hidden>L-stick pan · LT/RT zoom · D-pad choose stop · X pin/clear · A recentre · B close</span>' : '') + '</details>';
     document.body.appendChild(el); fc = el.querySelector('canvas'); locEl = el.querySelector('#im-you-loc'); curEl = el.querySelector('#im-cur-loc'); if (innerWidth <= 900) el.querySelector('.im-building-key').open = false; const legend = el.querySelector('.im-key'); if (legend && 'open' in legend) legend.open = innerWidth > 700; updateBuildingKey();
     el.querySelector('.im-pin-clear').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')e.stopPropagation();});

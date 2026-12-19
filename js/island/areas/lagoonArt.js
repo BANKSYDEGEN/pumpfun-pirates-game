@@ -3,7 +3,7 @@
 //   1. hill: a layered rock-strata skin over the steep crater walls + Waterfall Hill (follows the exact terrain triangles, eased out to a
 //      mossy rim where the slope softens, skipped on trails / stairs / decks), ledge slabs along the contours, ferns + shrubs + vines
 //   2. waterfall: a fast white veil + two side cascades over the existing curtain, plunge splash rings, droplet spray, rolling mist,
-//      a faint rainbow, light shafts (High only) and wet glossy boulders round the pool
+//      a faint rainbow and light shafts (High only)
 //   3. path: a timber gateway with a hanging GILL'S LAGOON sign over the dock root, flower borders + lanterns along the cobbles
 //   4. fishing: lanterns on the dock rails, an end-of-dock tackle station (rods, bait bucket, tackle box, stool, net, life ring),
 //      water ripples round the posts, notched lily pads with lotus flowers
@@ -419,27 +419,7 @@ export function waterfallFX({ H, LAKE, low, uTime }) {
         a *= 0.55 + 0.45 * sin(uTime * 0.4 + vUv.x * 6.0); gl_FragColor = vec4(vec3(1.0, 0.95, 0.78) * a * 0.045, 1.0); }` }); mats.push(shM);
     for (let i = 0; i < 3; i++) for (const yaw of [0, Math.PI / 2]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(4 + i * 1.5, 30), shM);
       s.position.set(FALLS.x - 6 + i * 6, LAKE.y + 13, FALLS.z + 9 + i * 2); s.rotation.set(0, yaw + 0.3, 0.32); s.rotateX(-0.28); s.renderOrder = 9; s.name = 'lagoon_shaft'; grp.add(s); } }
-  // (h) wet glossy boulders round the plunge pool (clear of the stepping stones corridor)
   return { grp, mats };
-}
-export function wetRocks({ STONES, LAKE, low }) {
-  const k = []; const pal = [0x5d646b, 0x6b7177, 0x51585f];
-  const geo = [], N = low ? 9 : 18;
-  for (let i = 0; i < N * 3 && geo.length < N; i++) {
-    const side = i % 2 ? 1 : -1, a = Math.PI * (0.5 + side * (0.12 + hash(i, 31) * 0.38)), r = 6 + hash(i, 32) * 9;
-    const x = FALLS.x + Math.cos(a) * r * 1.15, z = FALLS.z - 2 + Math.abs(Math.sin(a)) * r * 0.55, s = 0.8 + hash(i, 33) * 1.4;
-    if (Math.abs(x - FALLS.x) < 4.2 || STONES.some(st => Math.hypot(x - st.x, z - st.z) < st.r + s + 0.6)) continue;
-    const g = jitter(new THREE.IcosahedronGeometry(s, 1), 0.2, i); g.scale(1.2, 0.7, 1); g.translate(x, LAKE.y + s * 0.18, z);
-    const n = g.attributes.position.count, cA = new Float32Array(n * 3); g.computeVertexNormals(); const Nn = g.attributes.normal;
-    for (let v = 0; v < n; v++) { _col.set(pal[i % 3]); if (Nn.getY(v) > 0.6 && hash(v, i) > 0.25) _col.set(0x5f9a40); cA.set([_col.r, _col.g, _col.b], v * 3); }
-    g.setAttribute('color', new THREE.BufferAttribute(cA, 3)); geo.push(g.index ? g.toNonIndexed() : g);
-  }
-  if (!geo.length) return null;
-  const merged = new THREE.BufferGeometry(); let tot = 0; for (const g of geo) tot += g.attributes.position.count;
-  const pp = new Float32Array(tot * 3), cc = new Float32Array(tot * 3); let o = 0; for (const g of geo) { pp.set(g.attributes.position.array, o * 3); cc.set(g.attributes.color.array, o * 3); o += g.attributes.position.count; }
-  merged.setAttribute('position', new THREE.BufferAttribute(pp, 3)); merged.setAttribute('color', new THREE.BufferAttribute(cc, 3)); merged.computeVertexNormals();
-  const m = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16, metalness: 0.08, flatShading: true }));
-  m.name = 'lagoon_wet_rocks'; ART_STATS.wetRocks = geo.length; return m;
 }
 
 // ---------------------------------------------------------------- 3 + 4. PATH + FISHING ----------------------------------------------------------------
@@ -532,7 +512,7 @@ export { signTexture };
 // ---------------------------------------------------------------- the one hook lagoon.js calls ----------------------------------------------------------------
 // ctx: { MATS, OUT, low, H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, PATH, avoid, lanterns } -> { tick(t) }
 export function buildLagoonArt(ctx) {
-  const { MATS, OUT, low, H, waterfallHeight = H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, PATH, lanterns = [] } = ctx; const mats = [], t0 = performance.now(); let dead = false, F = null, skin = null, rev = -1;
+  const { MATS, OUT, low, H, waterfallHeight = H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, PATH, lanterns = [], dockHasSign = false } = ctx; const mats = [], t0 = performance.now(); let dead = false, F = null, skin = null, rev = -1;
   const px = () => { try { return Math.min(2, window.devicePixelRatio || 1); } catch { return 1; } };
   // The near effect stays intact; distance gets one broad, cheaper veil on the same curtain.
   const fx = waterfallFX({ H: waterfallHeight, LAKE, low }); near.add(fx.grp); mats.push(...fx.mats);
@@ -543,11 +523,12 @@ export function buildLagoonArt(ctx) {
     m.name=tier&&far?'lagoon_falls_rock_shoulders_low':'lagoon_falls_rock_shoulders';return m;
   };
   near.add(shoulder(low));if(far)far.add(shoulder(true));
-  const rocks = wetRocks({ STONES, LAKE, low }); if (rocks) near.add(rocks);
+  // Plunge-pool dressing uses the existing stone decks and textured shoulders;
+  // no decorative untextured rocks without a walk collider.
   // fishing: ripples, lantern glow, the gateway sign, notched lily pads + lotus flowers
   const rp = rippleSheet({ DOCK, LAKE, low }); near.add(rp.mesh); mats.push(rp.mat);
   if (lanterns.length) { const lg = lanternGlow(lanterns, low); near.add(lg.pts); mats.push(lg.mat); }
-  const tex = signTexture(); { const gz = DOCK.z0 - 0.35, mat = tex ? new THREE.MeshLambertMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ color: 0x7a4a26 });
+  if(!dockHasSign){ const tex = signTexture(); const gz = DOCK.z0 - 0.35, mat = tex ? new THREE.MeshLambertMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ color: 0x7a4a26 });
     const wood = new THREE.MeshLambertMaterial({ color: 0x6b4527 }); const sg = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.72, 0.1), [wood, wood, wood, wood, mat, mat]); sg.position.set(DOCK.x, DOCK_Y + 2.72, gz); sg.name = 'lagoon_gate_sign';
     near.add(sg); }
   { const pads = [], lotus = []; const _q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), castX = DOCK.x, castZ = DOCK.z1 - 7;

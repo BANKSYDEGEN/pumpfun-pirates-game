@@ -1,11 +1,11 @@
-// [backpack-pvp] Emerald-gold ward lanterns along the OUTER edge of the unified Island Safe Zone (BANKSY t1727u outline),
-// each on a soft emerald ground disc. Never inside / on the Coliseum (safeZones.wardPosts skips it). Instanced: 4 draw calls total.
+// Navy sanctuary beacons; ordinary warm street lamps are separate world props.
+// Four opaque instanced batches; beacon glass is self-lit without casting lights.
 // Posts are authored in FOOT coords and placed in the scene's HARBOR frame (layout.footToHarbor); posts over water are skipped.
 // [v371] BANKSY t1971u/t1972u: lanterns RE-SEAT on the ground whenever Build Mode changes it (TERRAIN.rev), and never stand on a
 // walkway (trails, town street, battle-area paths, painted PATH): a post that lands on one slides up to 9 m to the nearest clear,
 // dry, level spot, or is dropped.
 import * as THREE from 'three';
-import { SAFEZONES_ON, wardPosts } from '../island/safeZones.js';
+import { SAFEZONES_ON, SAFE_POLY, wardPosts } from '../island/safeZones.js';
 import { TERRAIN, onWalkway } from '../island/foot.js';
 
 export function buildSafeZoneMarks(scene, world, layout) {
@@ -14,35 +14,70 @@ export function buildSafeZoneMarks(scene, world, layout) {
   const SRC = wardPosts(14), MAX = SRC.length;
   const root = new THREE.Group(); root.name = 'isle_safe_marks';
   const mk = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, MAX)); m.count = 0; m.frustumCulled = false; root.add(m); return m; };
-  const post = mk(new THREE.CylinderGeometry(0.08, 0.11, 1.7, 6), new THREE.MeshStandardMaterial({ color: 0x2a1a0c, roughness: 0.9 }));
-  const lamp = mk(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 1.1, roughness: 0.4 }));
-  const cap = mk(new THREE.ConeGeometry(0.25, 0.22, 6), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8, roughness: 0.35 }));
-  const disc = mk(new THREE.CircleGeometry(0.9, 18), new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Qd = new THREE.Quaternion(), QF = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), S1 = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3();
+  const navy = new THREE.MeshStandardMaterial({ color: 0x28405c, roughness: 0.78 });
+  const post = mk(new THREE.CylinderGeometry(0.085, 0.14, 2.06, 6), navy);
+  const lamp = mk(new THREE.CylinderGeometry(0.19, 0.12, 0.31, 6),
+    new THREE.MeshBasicMaterial({ color: 0xacf2ff }));
+  // A four-sided marker, not a billboard: the ivory shield still reads when
+  // approached along the border rather than across it.
+  const board = mk(new THREE.BoxGeometry(0.57, 0.64, 0.57), navy);
+  const shield = new THREE.Shape();
+  shield.moveTo(-0.19, 0.225); shield.lineTo(0.19, 0.225); shield.lineTo(0.155, -0.068);
+  shield.lineTo(0, -0.22); shield.lineTo(-0.155, -0.068); shield.closePath();
+  const face = new THREE.ShapeGeometry(shield).translate(0, 0, 0.288).toNonIndexed();
+  const verts = [];
+  for (let i = 0; i < 4; i++) {
+    const v = face.clone().rotateY(i * Math.PI / 2);
+    verts.push(...v.getAttribute('position').array); v.dispose();
+  }
+  face.dispose();
+  const motifs = new THREE.BufferGeometry();
+  motifs.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  const emblem = mk(motifs, new THREE.MeshBasicMaterial({ color: 0xf4f6e6 }));
+  const batches = [post, lamp, board, emblem];
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Qb = new THREE.Quaternion(),
+    S1 = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  // Orient signs across the boundary at their original perimeter sample; a
+  // sign can move to clear a walkway/steep bank without changing the actual line.
+  const bearings = SRC.map(([x, z]) => {
+    let d = Infinity, yaw = 0;
+    for (let i = 0; i < SAFE_POLY.length; i++) {
+      const [ax, az] = SAFE_POLY[i], [bx, bz] = SAFE_POLY[(i + 1) % SAFE_POLY.length];
+      const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+      if (!l2) continue;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+      const ex = x - ax - t * dx, ez = z - az - t * dz, d2 = ex * ex + ez * ez;
+      if (d2 >= d) continue;
+      d = d2;
+      const [ha, hz] = toH(ax, az), [hb, hw] = toH(bx, bz);
+      yaw = Math.atan2(hz - hw, hb - ha);
+    }
+    return yaw;
+  });
   const gy = (fx, fz) => { const [x, z] = toH(fx, fz); const y = world?.ground?.(x, z); return Number.isFinite(y) ? y : null; };
   const dry = (fx, fz) => !(H && H(fx, fz) < 1.2);
   const ok = (fx, fz) => { if (!dry(fx, fz) || onWalkway(fx, fz)) return false; const y = gy(fx, fz); if (y == null) return false;
     const s = Math.max(Math.abs((gy(fx + 0.9, fz) ?? y) - (gy(fx - 0.9, fz) ?? y)), Math.abs((gy(fx, fz + 0.9) ?? y) - (gy(fx, fz - 0.9) ?? y))) / 1.8; return s < 0.6; }; // no posts on steep banks
   const posts = [];
   function place() {
-    posts.length = 0; const used = [];
-    for (const [fx0, fz0] of SRC) {
+    posts.length = 0; const used = [], yaws = [];
+    for (let j = 0; j < SRC.length; j++) {
+      const [fx0, fz0] = SRC[j];
       let best = ok(fx0, fz0) ? [fx0, fz0] : null;
       for (let r = 2; !best && r <= 9; r += 1.5) for (let k = 0; k < 12 && !best; k++) { const a = k / 12 * Math.PI * 2, fx = fx0 + Math.cos(a) * r, fz = fz0 + Math.sin(a) * r; if (ok(fx, fz)) best = [fx, fz]; }
       if (!best || used.some(([ux, uz]) => Math.hypot(ux - best[0], uz - best[1]) < 6)) continue; used.push(best);
       const [x, z] = toH(best[0], best[1]), y = gy(best[0], best[1]);
-      const dx = (world.ground(x + 0.6, z) ?? y) - (world.ground(x - 0.6, z) ?? y), dz = (world.ground(x, z + 0.6) ?? y) - (world.ground(x, z - 0.6) ?? y);
-      posts.push([x, y, z, -dx / 1.2, -dz / 1.2]);
+      posts.push([x, y, z]); yaws.push(bearings[j]);
     }
-    const n = posts.length; for (const m of [post, lamp, cap, disc]) m.count = n;
-    posts.forEach(([x, y, z, nx, nz], i) => {
-      post.setMatrixAt(i, M.compose(P.set(x, y + 0.8, z), Q, S1));   // sunk 5 cm into the ground: no floating foot on a bump
-      lamp.setMatrixAt(i, M.compose(P.set(x, y + 1.73, z), Q, S1));
-      cap.setMatrixAt(i, M.compose(P.set(x, y + 1.95, z), Q, S1));
-      Qd.setFromUnitVectors(UP, N.set(nx, 1, nz).normalize()).multiply(QF);   // the glow disc lies ON the slope, not through it
-      disc.setMatrixAt(i, M.compose(P.set(x, y + 0.06, z), Qd, S1));
+    for (const m of batches) m.count = posts.length;
+    posts.forEach(([x, y, z], i) => {
+      post.setMatrixAt(i, M.compose(P.set(x, y + 0.98, z), Q, S1));
+      lamp.setMatrixAt(i, M.compose(P.set(x, y + 1.88, z), Q, S1));
+      Qb.setFromAxisAngle(UP, yaws[i]);
+      board.setMatrixAt(i, M.compose(P.set(x, y + 1.38, z), Qb, S1));
+      emblem.setMatrixAt(i, M.compose(P.set(x, y + 1.38, z), Qb, S1));
     });
-    for (const m of [post, lamp, cap, disc]) m.instanceMatrix.needsUpdate = true;
+    for (const m of batches) m.instanceMatrix.needsUpdate = true;
   }
   place();
   let rev = TERRAIN.rev, due = 0;

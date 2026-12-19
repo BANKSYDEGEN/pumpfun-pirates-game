@@ -1852,6 +1852,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   // Trees and palms already avoid trails/POIs in foliageSpots. Use each
   // rendered trunk's own footprint, not a fixed circle disconnected from art.
   const treeColliders = new Map(), treeStyle = nat ? TREE_STYLE.natural : TREE_STYLE.fallback;
+  const solidCliffs = [];
   if (WALK_RULES.trees) {
     for (const kind of ['trees', 'palms']) for (const t of spots[kind]) {
       const [r, height] = trunkSize(kind, t[3], treeStyle);
@@ -1861,7 +1862,15 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const okAt = (x, z) => trailDist(x, z) > 5 && gridAt(STg, x, z) > 26 && !B0(x, z);
     // Also ignore saved admin moves of these retired built-in circles (no invisible blockers).
     for (const t of spots.removedRocks) if (okAt(t[0], t[2])) RETIRED_ROCK_OBS.add(`ob_c_${q36(t[0])}_${q36(t[2])}`);
-    for (const t of spots.cliffs) if (okAt(t[0], t[2])) addCirc(t[0], t[2], 0.35 * (3.2 + t[3] * 4.2)); }
+    for (const t of spots.cliffs) if (okAt(t[0], t[2])) {
+      addCirc(t[0], t[2], 0.35 * (3.2 + t[3] * 4.2));
+      solidCliffs.push(t);
+    }
+  }
+  // Only scatter a cliff prop where this same build authored its collision.
+  // Keep the exact existing circle/geometry for real cover; no new blockers
+  // on paths, bridge approaches, or the saved terrain/owner edit registries.
+  spots.cliffs = solidCliffs;
   const colliderBucket = (i, j) => HASH.get(i * 4096 + j);
   const rayTrees = (o, d, min, max) => WALK_RULES.trees ? firstTrunkHit(o, d, min, max, CELL, colliderBucket, H) : null;
   const removeTrees = predicate => {
