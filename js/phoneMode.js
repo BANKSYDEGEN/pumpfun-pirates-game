@@ -18,6 +18,12 @@ export function wantPhoneMode({
   return !!(iphone || (isMobile && ipad) || lowMem);
 }
 
+// Shared links and restored preferences may come from another device.
+// Ignore unsupported values instead of accidentally skipping phone AUTO.
+export function supportedGraphicsChoice(value, mobile = false) {
+  return value === 'auto' || value === 'low' || value === 'high' || (value === 'ultra' && !mobile) ? value : null;
+}
+
 // High-DPI cap: keep Retina sharpness (up to 2×). Never the old 1× framebuffer.
 export function phonePixelCap(dpr = 1, max = 2) {
   const d = Math.max(0.1, Number(dpr) || 1);

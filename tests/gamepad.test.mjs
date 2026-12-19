@@ -237,3 +237,40 @@ test('[pad-parity2] quest log on LB, zipline V key (Q stays weapon), casino/stor
   assert.match(d, /e\.code === 'KeyV' && onFoot && zip\?\.riding/); assert.match(d, /key: 'V', pad: 'Y'/); assert.match(d, /questLog: \(\) => story\?\.menu/);
   assert.ok(!/W\.keys\.KeyQ/.test(z), 'Q no longer turns the zipline rider round'); assert.match(sm, /btn-quest-log/); assert.match(sm, /menu: \(\) => missionMenu\(\)/);
 });
+
+test('self-driven story minigames release movement and consume held exit input', async () => {
+  await withDriver(async ({ G, D, drv, plug, mk }) => {
+    const movement = [], prompts = [];
+    let mini = false;
+    D.document.getElementById = (id) => mini && id === 'pfp-mini' ? { id } : null;
+    G.registerPadDock({
+      onFoot: () => true,
+      prompts: () => [false, false, true],
+      move: (...v) => movement.push(v),
+      press: (i) => prompts.push(i),
+    });
+    const frame = (press=[], axes=[0,0,0,0]) => { plug(mk({press, axes})); drv.tick(); };
+    frame([], [1,0,0,0]);
+    assert.deepEqual(movement.at(-1), [1,0,true]);
+
+    mini = true; D.cls.add('mg-on');
+    frame([BTN.A], [1,0,0,0]);
+    assert.equal(drv.mode, 'mini');
+    assert.deepEqual(movement.at(-1), [0,0,false]);
+    D.sent.length = 0; movement.length = 0;
+    frame([BTN.B, BTN.Y]);
+    assert.deepEqual(prompts, []);
+    assert.deepEqual(D.sent, []);
+    assert.deepEqual(movement, []);
+
+    mini = false; D.cls.delete('mg-on');
+    frame([BTN.Y], [1,0,0,0]);
+    assert.equal(drv.mode, 'mini', 'held input cannot act on the underlying harbor');
+    assert.deepEqual(prompts, []);
+    frame();
+    assert.equal(drv.mode, 'foot');
+    frame([BTN.Y], [-1,0,0,0]);
+    assert.deepEqual(prompts, [2]);
+    assert.deepEqual(movement.at(-1), [-1,0,true]);
+  });
+});

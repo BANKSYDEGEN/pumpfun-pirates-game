@@ -427,9 +427,17 @@ export function initGamepad(opts = {}) {
     let woke = false; if (anyInput(s)) { if (!active || brand !== s.brand) { woke = !active; setActive(true, s.brand); } lastIdx = s.index; }
     if (woke && (s.b[BTN.A] || s.b[BTN.B] || s.b[BTN.X] || s.b[BTN.Y])) { prev = s; return; } // [pad-shore] the press that wakes the pad is only a wake-up: it used to click the focused ✕ of an open menu, and at sea it would have anchored + entered the hull
     if (!active) { if (lastMode) { leaveGame(); clearFocusRing(); lastMode = ''; } prev = s; return; } // a key / click / touch took over: let go of everything
+    // Story minigames poll these buttons directly. Do not click their DOM
+    // controls a second time or let a held exit/submit move the pirate.
+    const mini = doc.classList.contains('mg-on') && document.getElementById('pfp-mini');
+    if (mini || (lastMode === 'mini' && anyInput(s))) {
+      if (lastMode !== 'mini') { leaveGame(); clearFocusRing(); hintOff(); lastMode = 'mini'; }
+      prev = s;
+      return;
+    }
     // which mode: re-read the page every 120 ms (getComputedStyle / rects), at once on any button change
     let m = lastMode; if (!m || lastPadT === now || now - modeT > 120) { m = mode(); modeT = now; }
-    if (m !== lastMode) { if (lastMode && lastMode !== 'ui') leaveGame(); if (m !== 'ui') { clearFocusRing(); if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur(); } lastMode = m; }
+    if (m !== lastMode) { if (lastMode && lastMode !== 'ui' && lastMode !== 'mini') leaveGame(); if (m !== 'ui') { clearFocusRing(); if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur(); } lastMode = m; }
     if (m === 'ui') uiFrame(s, p, now); else { hintOff(); gameFrame(m, s, p, dt, now); }
     prev = s;
   }

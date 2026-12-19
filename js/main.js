@@ -37,7 +37,7 @@ import { isValidSolanaAddress, shortWallet, getSavedWallet, saveWallet, getSaved
 import { WALLET_VERIFY_ENABLED, WALLET_SAVE_ENABLED, ON_PORTAL, PVP_ENABLED } from './config.js'; // [wallet verify] off = walletVerify.js is never loaded
 import { requestJoin, cancelJoin } from './joinQueue.js'; // [join-queue] title-screen world cap (same SEAS ARE CROWDED card)
 import { QUALITY, WORLD_AFK_S } from './config.js';
-import { compactIOS, compactAdaptPlan, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.js'; // [phone-mode] t2514u: AUTO stays sharp; cheaper FX + adaptive res
+import { supportedGraphicsChoice, compactIOS, compactAdaptPlan, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.js'; // [phone-mode] t2514u: AUTO stays sharp; cheaper FX + adaptive res
 import { createWorldAfk, inMenuOrShop, showWorldAfkNote, clearWorldAfkNote, AFK_NOTE } from './worldAfk.js'; // [scale-afk] t2512u
 import { ownerAllSkins, shopCache } from './pvpSave.js';
 import './tokenChip.js'; // title screen $SUNK CA chip + socials
@@ -85,8 +85,8 @@ const CAPTAINS = [1, 10, 11, 12, 13, 15, 16, 33, 74, 100, 106, 172, 224, 250, 25
 const ENEMY_NAMES = ['RUG PULLER', 'JEETER', 'PAPER HANDS', 'DUMPER', 'BAG DUMPER', 'FUD SPREADER', 'EXIT LIQUIDITY', 'SNIPER BOT', 'DEV SOLD'];
 
 // ---------- quality ----------
-const qp = new URLSearchParams(location.search).get('quality');
 const isMobile = !CONSOLE && (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)); // [Emerly gamepad] a console (its browser may report a coarse pointer) is never a phone: no touch sticks, the TV layout
+const qp = supportedGraphicsChoice(new URLSearchParams(location.search).get('quality'), isMobile);
 const phoneModeAuto = wantPhoneMode({ ua: navigator.userAgent, deviceMemory: navigator.deviceMemory, isMobile, isConsole: !!CONSOLE, maxTouchPoints: navigator.maxTouchPoints || 0 });
 document.documentElement.classList.toggle('pfp-desktop', !isMobile);
 // [ultra] graphics choice (pause menu / start page), persisted: auto | low | high | ultra. ?quality=… still wins for one visit.
@@ -98,11 +98,12 @@ const gfxSaved = (() => { try { return localStorage.getItem(GFX_KEY); } catch { 
 // player's saved choice. Only the reload right after a loss (same tab, within 5 min) renders LOW once; the saved setting is untouched.
 try { localStorage.removeItem('pfp_ctx_last_loss'); } catch {}
 const ctxSafe = (() => { try { const r = JSON.parse(sessionStorage.getItem('pfp_ctx_recovery') || 'null'); return !!(r && r.n >= 1 && Date.now() - r.ts < 300000); } catch { return false; } })();
-const gfxPick = ctxSafe ? 'low' : ['low', 'high', 'ultra'].includes(qp) ? qp : (['low', 'high', 'ultra'].includes(gfxSaved) ? gfxSaved : null);
+const preference = qp ?? supportedGraphicsChoice(gfxSaved, isMobile);
+const gfxPick = ctxSafe ? 'low' : preference === 'auto' ? null : preference;
 const autoQ = QUALITY !== 'auto' ? QUALITY : (phoneModeAuto || isMobile || (navigator.hardwareConcurrency || 8) <= 4 || (CONSOLE && !/Xbox Series/i.test(navigator.userAgent)) ? 'low' : 'high'); // [Emerly gamepad] Xbox One / PlayStation browsers: LOW (Series X|S: HIGH) // [phone-mode] iPhone / low-mem AUTO = low
 const ULTRA = gfxPick === 'ultra' && !isMobile;
 const quality = ULTRA ? 'high' : (gfxPick === 'low' || gfxPick === 'high') ? gfxPick : autoQ;
-const PHONE_MODE = phoneModeAuto && !gfxPick && !qp; // AUTO only; a saved or ?quality= override wins
+const PHONE_MODE = phoneModeAuto && !gfxPick; // AUTO only; a valid manual quality override wins
 document.documentElement.classList.toggle('pfp-phone-mode', !!PHONE_MODE);
 const compact = PHONE_MODE && compactIOS(navigator.userAgent);
 gfxFlags.compact = compact;

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from '../js/phoneMode.js';
+import { supportedGraphicsChoice, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from '../js/phoneMode.js';
 
 const src = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
@@ -36,7 +36,9 @@ test('adaptPlan is universal: steps down from the device cap, floor 1.25, recove
 test('AUTO on a phone-mode device stays sharp; HIGH / LOW / ?quality= still override', () => {
   const main = src('js/main.js');
   assert.match(main, /wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags/);
-  assert.match(main, /const PHONE_MODE = phoneModeAuto && !gfxPick && !qp/);
+  assert.match(main, /const PHONE_MODE = phoneModeAuto && !gfxPick;/);
+  assert.match(main, /const preference = qp \?\? supportedGraphicsChoice\(gfxSaved, isMobile\)/);
+  assert.match(main, /preference === 'auto' \? null : preference/);
   assert.match(main, /PHONE_MODE \? phonePixelCap\(DPR\)/);
   assert.match(main, /gfxFlags\.nativeTex/);
   assert.match(main, /adaptPlan\(PR0/);
@@ -47,4 +49,15 @@ test('AUTO on a phone-mode device stays sharp; HIGH / LOW / ?quality= still over
   assert.match(main, /\['low', 'LOW'\], \['high', 'HIGH'\]/);
   // no longer pins 1× or treats AUTO phone as an explicit LOW pick
   assert.doesNotMatch(main, /LOW_PICK = gfxPick === 'low' \|\| PHONE_MODE/);
+});
+
+test('unsupported link choices cannot disable compact budget or select an unavailable radio', () => {
+  assert.equal(supportedGraphicsChoice('ultra', true), null);
+  assert.equal(supportedGraphicsChoice('ultra', false), 'ultra');
+  assert.equal(supportedGraphicsChoice('invalid', true), null);
+  assert.equal(supportedGraphicsChoice(null, true), null);
+  for (const choice of ['auto', 'low', 'high']) {
+    assert.equal(supportedGraphicsChoice(choice, true), choice);
+    assert.equal(supportedGraphicsChoice(choice, false), choice);
+  }
 });

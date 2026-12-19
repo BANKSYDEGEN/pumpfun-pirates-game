@@ -106,7 +106,7 @@ export function playCipherWheel(o, maxFails) {
   const status = item(panel,'p','',''); status.setAttribute('role','status'); status.setAttribute('aria-atomic','true');
   const actions = item(panel,'div','','cw-actions');
   const button = (parent, name, click) => { const b = item(parent,'button',name); b.type = 'button'; b.addEventListener('click',click); return b; };
-  let cursor = 0, finished = false, raf = 0, pad = {};
+  let cursor = 0, finished = false, raf = 0, pad = readWheelPad();
   const notches = model.slots.map((_, i) => button(ring,'',() => {
     model.select(i); describeSlot(); paint();
   }));
@@ -180,21 +180,27 @@ export function playCipherWheel(o, maxFails) {
     if (Object.hasOwn(codes, e.code)) { e.preventDefault(); if (!e.repeat) codes[e.code](); }
   }
   const ku = (e) => e.stopPropagation();
+  function readWheelPad() {
+    let gp;
+    try { gp = Array.from(navigator.getGamepads?.() || []).find(p => p?.connected); } catch { return null; }
+    if (!gp) return null;
+    const b = i => !!gp.buttons[i]?.pressed;
+    return { l:b(14)||gp.axes[0]<-.6, r:b(15)||gp.axes[0]>.6, u:b(12)||gp.axes[1]<-.6, d:b(13)||gp.axes[1]>.6, a:b(0), quit:b(1), submit:b(3), skip:b(2) };
+  }
   function poll() {
     if (finished) return;
-    const gp = Array.from(navigator.getGamepads?.() || []).find(p => p?.connected);
-    if (gp) {
-      const b = i => !!gp.buttons[i]?.pressed;
-      const now = { l:b(14)||gp.axes[0]<-.6, r:b(15)||gp.axes[0]>.6, u:b(12)||gp.axes[1]<-.6, d:b(13)||gp.axes[1]>.6, a:b(0), quit:b(1), submit:b(3), skip:b(2) };
-      const edge = k => now[k] && !pad[k];
+    const now = readWheelPad();
+    if (now) {
+      // Prime held buttons at open/reconnect so opening with A never fills a notch.
+      const edge = k => pad && now[k] && !pad[k];
       if (edge('quit')) { finish('quit'); return; }
       if (edge('skip') && !skip.hidden) { finish('skip'); return; }
       if (edge('l')) shiftSymbol(-1); if (edge('r')) shiftSymbol(1);
       if (edge('u')) shiftSlot(-1); if (edge('d')) shiftSlot(1);
       if (edge('a')) pick();
       if (edge('submit')) submit();
-      pad = now;
-    } else pad = {};
+    }
+    pad = now;
     if (!finished) raf = requestAnimationFrame(poll);
   }
   let resolve;
