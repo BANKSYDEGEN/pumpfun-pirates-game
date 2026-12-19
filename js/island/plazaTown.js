@@ -150,7 +150,7 @@ export const PLAZA = {
     { id: 'main_street', lx: 6, lz: -56, y: Y_QUAY, dir: 'inland', w: 14, note: 'js/island/foot.js STREET (lots from lz -68)' },
     { id: 'boardwalk_west', lx: -176, lz: 2, y: Y_DECK, dir: 'west', w: 8, note: 'coast.js BOARDWALK + the v103 piers P3/P4' },
     { id: 'shore_west', lx: -176, lz: -7, y: Y_DECK, dir: 'west', w: 14, note: 'raised shore strip behind the boardwalk (plazaGround)' },
-    { id: 'mole_east', lx: BOARDWALK.lx1, lz: (BOARDWALK.lz0 + BOARDWALK.lz1) / 2, y: BOARDWALK.yE, dir: 'east', w: 8, note: 'Raised stone junction to the causeway lighthouse, spyglass and Cannon Hill ramp' },
+    { id: 'mole_east', lx: BOARDWALK.lx1, lz: (BOARDWALK.lz0 + BOARDWALK.lz1) / 2, y: BOARDWALK.yE, dir: 'east', w: 8, note: 'Raised stone junction to the causeway lighthouse and Cannon Hill ramp' },
     { id: 'headland_east', lx: 100, lz: -30, y: Y_QUAY, dir: 'east', w: 40, note: 'tower + cliff battery' },
   ],
   ship: SHIP, boardwalk: BOARDWALK, jetty: JETTY, jetties: JETTIES, berths: BERTHS, approach: APPROACH,

@@ -1,7 +1,7 @@
 // [lagoon-rework] BANKSY: "keep same shape, make hill look better and make waterfall cooler, make path nicer, make fishing nicer."
 // Gill's Lagoon dressing, all COSMETIC (no colliders, decks, walk heights or interact points move: lagoon.js register() is untouched):
 //   1. hill: a layered rock-strata skin over the steep crater walls + Waterfall Hill (follows the exact terrain triangles, eased out to a
-//      mossy rim where the slope softens, skipped on trails / stairs / decks), ledge slabs along the contours, petal flowers + vines
+//      mossy rim where the slope softens, skipped on trails / stairs / decks), petal flowers + vines
 //   2. waterfall: a fast white veil + two side cascades over the existing curtain, plunge splash rings, droplet spray, rolling mist,
 //      a faint rainbow and light shafts (High only)
 //   3. path: a timber gateway with a hanging GILL'S LAGOON sign over the dock root, flower borders + lanterns along the cobbles
@@ -142,25 +142,21 @@ export function strataSkin({ F, H, LAKE, low, GROTTO }) {
 function skinMesh(g, MATS) { g.setAttribute('aMat', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(3), 1));
   const m = new THREE.Mesh(g, MATS.toon); m.name = 'lagoon_strata'; m.receiveShadow = true; return m; }
 
-// ledge slabs + hanging vines + hill plants (instanced), placed off the skin's own samples so nothing floats
+// Hanging vines and hillside flowers (instanced); the continuous rock face is separate.
 function hillDressing({ S, F, H, LAKE, low, MATS, OUT }) {
-  const slabs = [], vines = [], flowers = [], rocks = [];
+  const vines = [], flowers = [];
   const pick = (seed, keep) => { for (let k = 0; k < keep.n; k++) { const i = Math.floor(hash(k, seed) * (S.nx - 2)) + 1, j = Math.floor(hash(seed, k * 1.37 + 0.5) * (S.nz - 2)) + 1; keep.fn(i, j, k); } };
   const _q = new THREE.Quaternion(), _e = new THREE.Euler(), mk = (x, y, z, yaw, tilt, s) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _q.setFromEuler(_e.set(tilt[0], yaw, tilt[1], 'YXZ')).clone(), new THREE.Vector3(...s));
   const clearOf = (x, z, pad) => !(F.onWalkway?.(x, z, pad)) && (F.trailDist ? F.trailDist(x, z) > 3.4 + pad : true) && rectD(x, z, NOTCH) > 3 && (!F.areaDeckAt || F.areaDeckAt(x, z) == null);
-  // strata ledge slabs: long flat stones lying along the contour on steep skin
-  pick(41, { n: low ? 700 : 2600, fn: (i, j) => { if (slabs.length >= (low ? 70 : 240)) return; const q = j * S.nx + i; if (!(S.W[q] > 0.75)) return;
-    const x = S.P[q * 3], y = S.P[q * 3 + 1], z = S.P[q * 3 + 2], gx = H(x + 2, z) - H(x - 2, z), gz = H(x, z + 2) - H(x, z - 2); if (!clearOf(x, z, 1.5) || y < LAKE.y + 0.5) return;
-    const yaw = Math.atan2(gx, gz) + Math.PI / 2, s = 0.7 + hash(i, j) * 0.9; slabs.push(mk(x, y - 0.12, z, yaw, [(hash(j, i) - 0.5) * 0.12, (hash(i + 3, j) - 0.5) * 0.12], [2.6 * s, 0.55 + hash(i, 7) * 0.3, 1.1 * s])); } });
   // vines: hang off the steep walls (more round the falls, where it is wet)
   pick(57, { n: low ? 500 : 2200, fn: (i, j) => { if (vines.length >= (low ? 30 : 120)) return; const q = j * S.nx + i; if (!(S.W[q] > 0.6)) return;
     const x = S.P[q * 3], y = S.P[q * 3 + 1], z = S.P[q * 3 + 2]; if (y < LAKE.y + 4 || !clearOf(x, z, 1)) return; const nearF = Math.hypot(x - FALLS.x, z - FALLS.z) < 45; if (!nearF && hash(i, j) > 0.35) return;
     const gx = H(x + 2, z) - H(x - 2, z), gz = H(x, z + 2) - H(x, z - 2), gl = Math.hypot(gx, gz) || 1, s = 0.8 + hash(j, i) * 1.2;
     vines.push(mk(x - gx / gl * 0.25, y, z - gz / gl * 0.25, Math.atan2(gx, gz), [0, 0], [1, s, 1])); } });
-  // Retain the original small flower/rock distribution, but the legacy
+  // Retain the original small flower distribution, but the legacy
   // counts for stiff cone fans and spheres are accounting only, not meshes.
   let retiredFans=0, retiredBlobs=0;
-  const want = low ? { f: 70, b: 60, fl: 50, r: 20 } : { f: 260, b: 200, fl: 180, r: 70 };
+  const want = low ? { f: 70, b: 60, fl: 50 } : { f: 260, b: 200, fl: 180 };
   for (let k = 0; k < (low ? 1400 : 5200); k++) {
     const x = -296 + hash(k, 91) * 182, z = -288 + hash(k, 92) * 222, y = H(x, z), d = Math.hypot(x - LAKE.x, z - LAKE.z); if (d < LAKE.r + 1 || y < LAKE.y + 1.2) continue;
     const s = Math.hypot(H(x + 1.5, z) - H(x - 1.5, z), H(x, z + 1.5) - H(x, z - 1.5)) / 3; if (s > 1.05 || s < 0.12) continue; if (!clearOf(x, z, 1.2)) continue;
@@ -168,16 +164,13 @@ function hillDressing({ S, F, H, LAKE, low, MATS, OUT }) {
     if (r < 0.34 && retiredFans < want.f) retiredFans++;
     else if (r < 0.62 && retiredBlobs < want.b) retiredBlobs++;
     else if (r < 0.9 && flowers.length < want.fl) flowers.push(mk(x, y - 0.05, z, yaw, [0, 0], [sc, sc, sc]));
-    else if (rocks.length < want.r) rocks.push(mk(x, y - 0.35 * sc, z, yaw, [(hash(k, 96) - 0.5) * 0.3, 0], [sc * 1.3, sc * 0.8, sc]));
   }
   const grp = new THREE.Group(); grp.name = 'lagoon_hill_dressing';
-  grp.add(instanced(MATS, OUT, (q) => { W(q, jitter(new THREE.BoxGeometry(1, 1, 1, 3, 1, 2), 0.12, 3), (p) => p.y > 0.3 ? 0x6f9a44 : 0xa38d72, M(0, 0, 0), false); }, slabs, 'lagoon_slabs'));
   grp.add(instanced(MATS, OUT, (q) => { for (let j = 0; j < 3; j++) W(q, box(0.12, 3.2 - j * 0.7, 0.05), j % 2 ? C.VINE : 0x3f9a3a, M((j - 1) * 0.35, -(3.2 - j * 0.7) / 2, 0.02 * j), false);
     for (let j = 0; j < 5; j++) W(q, ball(0.22, 5, 3), 0x4caa44, M((hash(j, 1) - 0.5) * 0.8, -0.4 - j * 0.55, 0.05, 0, 0, 0, [1, 0.6, 0.5]), false); }, vines, 'lagoon_vines'));
   grp.add(instanced(MATS, OUT, (q) => { for (let j = 0; j < 5; j++) { const a = j * 1.3, r = 0.2 + j * 0.06; W(q, cyl(0.015, 0.02, 0.5, 3), 0x4a8a34, M(Math.cos(a) * r, 0.25, Math.sin(a) * r), false);
     W(q, ball(0.09, 5, 3), [0xffe066, 0xffffff, 0xff8ad8, 0xb98cff, 0xff6b4a][j], M(Math.cos(a) * r, 0.52, Math.sin(a) * r), false); } }, flowers, 'lagoon_flowers'));
-  grp.add(instanced(MATS, OUT, (q) => { W(q, jitter(new THREE.IcosahedronGeometry(0.8, 1), 0.18, 5), (p) => p.y > 0.35 ? 0x6a9a3e : 0x9c9284, M(0, 0, 0)); }, rocks, 'lagoon_rocks'));
-  ART_STATS.slabs = slabs.length; ART_STATS.vines = vines.length; ART_STATS.plants = flowers.length; ART_STATS.rocks = rocks.length;
+  ART_STATS.vines = vines.length; ART_STATS.plants = flowers.length;
   return grp;
 }
 

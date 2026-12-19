@@ -1,1 +1,1 @@
-export const BUILD_VERSION = 'v743';
+export const BUILD_VERSION = 'v744';

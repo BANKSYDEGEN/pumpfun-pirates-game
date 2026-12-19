@@ -671,10 +671,8 @@ export function buildIsland({ low, atlas, decor = [], kitP = null, foot = false 
   tower(kit, A, low, kitP); seating(kit, low); skullPeak(kit, low); cliffs(kit, low); tokenExchange(kit, A, low);
   SPOTS.houses.forEach(([x, z, yaw, v]) => house(kit, x, z, yaw, v, low)); poiProps(kit, A, low); shackSpots().forEach((q, i) => shack(kit, q, i, low));
   PALMS.filter((_, i) => !low || i % 3 !== 2).forEach(([x, z, h, l, yaw], i) => palm(kit, x, z, h, l, yaw, 31 + i, low));
-  const rr = rng(5), rocks = [];
-  for (let deg = 40; deg <= 320; deg += 17) { const a = deg * Math.PI / 180, e = edgeR(Math.atan2(Math.cos(a), Math.sin(a))) + 3 + rr() * 6, x = Math.sin(a) * e, z = Math.cos(a) * e; if (!nearPier(x, z, 12)) rocks.push([x, z, (Math.abs(deg - 180) < 100 ? 1.6 : 1.0) + rr() * 1.6]); }
-  rocks.push([-46, -20, 2.2], [-34, -24, 1.4], [52, -14, 1.6], [38, 4, 1.2]);
-  rocks.forEach(([x, z, sc], i) => { if (foot && Math.abs(x - 6) < 14 && z < -50) return; rock(kit, x, z, sc, 71 + i, low); }); // on foot the main street runs out over that shore
+  // No scattered coast boulders in the old island preview: these were
+  // decoration only and never part of islandColliders().
   const J = SPOTS.jungle, bushes = [[-14, 6, 1.3], [16, 6, 1.2], [-36, 24, 1.3], [-50, 10, 1.4], [-8, -42, 1.2], [26, -30, 1.3], [-56, -26, 1.4], [8, 52, 0.9], [-8, 52, 0.9]];
   for (let i = 0; i < (low ? 8 : 16); i++) { const a = i * 2.1, rr2 = 3 + (i % 5) * 3, x = J.x + Math.cos(a) * rr2, z = J.z + Math.sin(a) * rr2; if (Math.hypot(x - 36, z + 16) > 4) bushes.push([x, z, 1.2 + (i % 3) * 0.5]); }
   bushes.forEach(([x, z, sc], i) => bush(kit, x, z, sc, 91 + i));

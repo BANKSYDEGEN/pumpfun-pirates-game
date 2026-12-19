@@ -1364,8 +1364,11 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
         slab(m.lx - R.hw, m.lx + R.hw, J.lz1,R.lzFlat,0.27,(_x,z) => CO.moleRunY(z),STONE,11);
         // Low coping stones and flush cream inlays read as one route without adding a barrier.
         for (const side of [-1, 1]) {
-          const x = m.lx + side * (R.hw - 0.32);
-          slab(x - 0.20, x + 0.20, R.lzFlat, m.lz1 - 10, 0.16, () => m.y + 0.035, 0xd0c2a5, 11);
+          const x = m.lx + side * (R.hw - 0.30);
+          slab(x - 0.17, x + 0.17, J.lz1, R.lzFlat, 0.12, (_x,z) => CO.moleRunY(z) + 0.026, 0xa69982, 11);
+          slab(x - 0.17, x + 0.17, R.lzFlat, m.lz1 - 8.9, 0.12, () => m.y + 0.026, 0xa69982, 11);
+          const lip = m.lx + side * 1.15;
+          slab(lip - 0.09, lip + 0.09, m.lz1 - 8.8, m.lz1 - 5.55, 0.07, () => CO.MOLE_CAP_Y + 0.018, 0xa69982, 11);
         }
         slab(J.lx0, m.lx - R.hw, 7.6, J.lz1, 0.13, x => CO.moleJoinY(x, MOLE_BOARD_Y) + 0.035, 0xd0c2a5, 11);
         slab(m.lx + R.hw, J.lx1, 7.6, J.lz1, 0.13, () => J.hillY + 0.035, 0xd0c2a5, 11);
@@ -1374,7 +1377,14 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
       at(m.lx, (m.lz0 + m.lz1) / 2, 0, () => { W(k, box(m.w, 7.6, m.lz1 - m.lz0), STONE_D, 11, M(0, m.y - 3.7, 0)); W(k, box(m.w + 0.4, 0.4, m.lz1 - m.lz0), STONE, 11, M(0, m.y + 0.1, 0), false); }, 0);
       at(m.lx, m.lz1, 0, () => W(k, cyl(m.tipR, m.tipR + 0.6, 7.6, 18), STONE_D, 11, M(0, m.y - 3.7, 0)), 0);
     }
-    for (let lz = 10; lz < m.lz1 - 8; lz += 14) { const [x, z] = T(m.lx, lz); if (KP) kp(k, 'lamp', M(x, m.y + 0.2, z)); F.push({ x, y: m.y + 4.2, z, lamp: true }); } }
+    for (let lz = 10, i = 0; lz < m.lz1 - 8; lz += 14, i++) {
+      // Seat lamps on alternating verge stones, leaving the full walking
+      // line and the keeper's turnout open. Keep their existing count/glow.
+      const side = lz >= CO.MOLE_KEEPER.lz - 6 ? -1 : (i % 2 ? 1 : -1);
+      const [x, z] = T(m.lx + (PV2 ? side * (CO.MOLE_RUN.hw - .76) : 0), lz);
+      const y = PV2 ? CO.moleRunY(lz) : m.y + .2;
+      if (KP) kp(k, 'lamp', M(x, y, z)); F.push({ x, y: y + 4, z, lamp: true });
+    } }
   // boardwalk on stilts along the beach + the four T-head piers (8 berths)
   { const B = CO.BOARDWALK, lx1 = PV2 ? PV.DOCK.deckEnd : B.lx1; deck((B.lx0 + lx1) / 2, (B.lz0 + B.lz1) / 2, lx1 - B.lx0, B.lz1 - B.lz0); } // [Timothy] v2: the last 9 m are the dock ramp
   for (const p of CO.PIERS) { if (PV2 && !PV.keepOldPier(p.lx)) continue; stem(p.lx, p.lz0, p.head0); deck(p.lx, (p.head0 + p.head1) / 2, p.half * 2, p.head1 - p.head0);
@@ -1435,8 +1445,9 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
   at(P.tower.lx, P.tower.lz, 0, () => { W(k, box(9, 24, 9), STONE, 11, M(0, 12, 0)); W(k, box(10, 1, 10), STONE_D, 11, M(0, 24.3, 0), false); W(k, new THREE.ConeGeometry(7.4, 7, 4), ROOFS[1], 4, M(0, 28.3, 0, Math.PI / 4));
     for (const y of [8, 15, 20]) W(k, box(1.4, 2.2, 0.3), 0x2b3d4a, 0, M(0, y, 4.6), false); }, Y0); { const [x, z] = T(P.tower.lx, P.tower.lz); addBox(x, z, 9.4, 9.4, yaw0); } }
   if (!PV2) for (const lx of [-50, -20, 10, 40, 70]) { const [x, z] = T(lx, -3); torchPost(k, F, x, Y0, z); } // [Timothy] v2 lights its own jetty roots
-  // spectate spyglass on the mole deck (CO.SPYGLASS, walkable; the interact point is the same spot)
-  at(CO.SPYGLASS.lx, CO.SPYGLASS.lz, 0, () => { W(k, cyl(0.12, 0.16, 1.4, 6), IRON, 0, M(0, 0.7, 0)); W(k, cyl(0.12, 0.2, 1.6, 8), GOLD, 0, M(0, 1.55, 0.3, 0, Math.PI / 2 - 0.2), false); }, CO.SPYGLASS.y);
+  // Former fixed mole spyglass retired; its old kit index slots must not
+  // shift downstream named/numbered Build Mode pieces.
+  k.pn += 2;
   // fort at the top of Main Street: keep, curtain wall, 4 round towers, pirate flag
   // [island-rework] FORT_WALKIN: js/island/areas/fort.js builds the walk-in fort (gate stair, courtyard, keep war room, ramparts) instead
   if (!FORT_WALKIN) at(CO.FORT.lx, CO.FORT.lz, 0, () => { W(k, box(26, 7, 26), STONE, 11, M(0, 2.5, 0)); W(k, box(14, 18, 14), STONE_D, 11, M(0, 10.5, 0));
@@ -1460,7 +1471,7 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
   return k;
 }
 // [Raul] SWIM COVE art (merged into the coast kit: 0 extra draw calls): jetty on posts + 4 steps up to a diving tower with rails and
-// a board, a swim ladder, a red / white buoy line on a rope at the chest-deep line, boulders on the dune. Walk data: coveDeckAt.
+// a board, a swim ladder, a red / white buoy line on a rope at the chest-deep line. Walk data: coveDeckAt.
 function buildSwimCove(k, at, low) {
   const C = CO.SWIM_COVE, J = C.jetty, TW = J.tower, PLANK = 0xc99566, L = J.lx0 - J.lx1, PB = C.bottom - 0.3;
   at(J.lx0 - L / 2, J.lz, 0, () => { W(k, box(L, 0.22, J.hw * 2), PLANK, 2, M(0, J.y - 0.11, 0));                                   // walkway
@@ -1477,9 +1488,7 @@ function buildSwimCove(k, at, low) {
   const B = C.buoys, pts = []; for (let i = 0; i < B.n; i++) { const u = i / (B.n - 1); pts.push([B.lx - Math.sin(u * Math.PI) * 3, B.lz0 + (B.lz1 - B.lz0) * u]); }
   pts.forEach(([lx, lz], i) => { at(lx, lz, 0, () => W(k, new THREE.SphereGeometry(0.38, low ? 8 : 12, low ? 6 : 8), i % 2 ? 0xffffff : 0xe0302a, 12, M(0, C.y + 0.08, 0, 0, 0, 0, [1, 0.85, 1])), 0);
     if (i) { const [ax, az] = pts[i - 1], dl = Math.hypot(lx - ax, lz - az); at((lx + ax) / 2, (lz + az) / 2, 0, () => W(k, cyl(0.035, 0.035, dl, 4), 0xe8d9a8, 12, M(0, C.y + 0.12, 0, Math.atan2(lx - ax, lz - az), Math.PI / 2), false), 0); } });
-  // boulders round the rim (shelter + a low jump-off rock on the north side)
-  [[-224, -70.5, 2.2], [-262, -71, 1.8], [-206, -62, 1.9], [-236, -25, 1.6], [-268, -26.5, 1.4], [-209, -33, 2.0]].forEach(([lx, lz, sc], i) => at(lx, lz, 0, () =>
-    W(k, jitter(new THREE.IcosahedronGeometry(1, 1), 0.22, 40 + i), (px, py) => (py > 0.2 ? 0xa8a095 : 0x7f786f), 3, M(0, sc * 0.2, 0, i, 0.3, 0.2, [sc * 1.2, sc * 0.8, sc]))));
+
 }
 // [Raul] SWIM COVE water: one calm, clear ellipse at CO.SWIM_COVE.y (sandy tint in the shallows, deeper blue, slow caustics, a soft
 // lip at the shore); per-vertex depth from the terrain. 1 draw call, ~250 (phone) / ~650 tris
@@ -1550,7 +1559,7 @@ export function drawCoastMap(cv) {
         g.fillStyle = id === 'shop' ? '#ffc93c' : id === 'stall_red' ? '#ff3b3b' : '#3b82f6'; g.strokeStyle = '#111'; g.lineWidth = 2; g.beginPath(); g.arc(a, b, 6, 0, 7); g.fill(); g.stroke(); }
       for (const q of CO.PLAZA_POIS) { const [a, b] = L(q.lx, q.lz); g.fillStyle = '#fff'; g.strokeStyle = '#111'; g.lineWidth = 2; g.beginPath(); g.arc(a, b, 5, 0, 7); g.fill(); g.stroke(); }
       TL('STORM HUNT + ARENA boards', -10, -12, -40, 70, 13); TL('Token exchange', CO.PLAZA_POIS[2].lx, CO.PLAZA_POIS[2].lz, 30, 90, 13); TL('Harbor market', -36, -32, -60, 30, 13);
-      TL('Spectate spyglass + lighthouse', CO.MOLE.lx, CO.MOLE.lz1, 40, -10, 13); TL('Stone harbor tower', 86, -44, 50, 40, 13); TL('Step ashore (P1)', -90, 42, -20, -40, 13, '#67e8f9');
+      TL('Causeway lighthouse', CO.MOLE.lx, CO.MOLE.lz1, 40, -10, 13); TL('Stone harbor tower', 86, -44, 50, 40, 13); TL('Step ashore (P1)', -90, 42, -20, -40, 13, '#67e8f9');
       TL('Cliff headland: FORT BATTERY (6 guns)', CO.HEADLAND.lx, CO.HEADLAND.lz, 30, 30, 13); TL('FORT (top of Main Street)', CO.FORT.lx, CO.FORT.lz, -20, 70, 13);
       TL('STONE QUAY + PLAZA', 20, -40, -80, 150, 14, '#fde68a'); TL('Wooden piers on stilts, shacks, rowboats', -180, 0, -10, 110, 13); TL('Sandbar islet', CO.ISLET.lx, CO.ISLET.lz, -10, -40, 13);
       TL('Main Street climbs to the gate (Trails A + B start here)', STREET.x, STREET.z1, -10, -115, 13, '#e7d7b8');
@@ -1625,8 +1634,6 @@ export const DIGS = [];
 const jagCone = (r, h, seg, seed) => { const g = new THREE.ConeGeometry(r, h, seg, 5), P = g.attributes.position;
   for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), t = 0.5 - y / h, k = 1 + 0.3 * t * Math.sin(x * 0.9 + seed) * Math.sin(z * 1.1 + seed * 2) + 0.12 * t * Math.sin(y * 0.8 + seed); P.setXYZ(i, x * k, y, z * k); }
   g.computeVertexNormals(); return g; };
-// Retired hollow boulders: includes fixed lighthouse, dig-site and pool-rim placements.
-function boulder() {}
 // [ruins t2003u] BANKSY: "make it a golden v7 pirate". The real V7 male body, frozen in his idle pose, cast in polished gold, on the altar
 function goldPirateStatue(root, low) {
   if (typeof document === 'undefined') return;
@@ -1658,7 +1665,7 @@ export function buildInland(A, low, F) {
       LIGHTHOUSES.push({ id: 'sandbar_lh', x: sx, y: sy - 0.15, z: sz, opts: { height: 14, style: 'stone', base: 'apron', baseR: 4.6, hut: false, yaw: Math.atan2(-(qz - sz), qx - sx), seed: 5 } }); }
     addCirc(p.x, p.z, COASTM && PV2 ? 4.7 : 7.4);
     colonial(k, F, p.x + 11, COASTM && PV2 ? CO.MOLE_KEEPER.y : H(p.x + 11, p.z + 6), p.z + 6, -1.2, 6, 5, 1, 5, low); addBox(p.x + 11, p.z + 6, 6.6, 5.6, -1.2);
-    for (let i = 0; i < 7; i++) boulder(k, p.x - 10 + hash(i, 3) * 6, p.z - 6 + i * 3, 1.4 + hash(i, 4) * 1.6, i); }
+  }
   // rope bridge over the gorge: jittered planks, rope rails + hangers, side netting, anchor posts with rope wraps
   { const c = ROPE_BRIDGE.c, deckY = H(c[0], c[1]) + 24, out = (dz) => { let z = c[1]; while (H(c[0], z) < deckY && Math.abs(z - c[1]) < 90) z += dz; return [c[0], z]; };
     const [ax, az] = ROPE_BRIDGE.a || out(-1), [bx, bz] = ROPE_BRIDGE.b || out(1), L = Math.hypot(bx - ax, bz - az)  /* [island-rework] pinned to the live ends (v156: z -103 / -64) so the D3 approach cuts can't move them */, yaw = Math.atan2(bx - ax, bz - az), sag = Math.min(3.5, L * 0.05);
@@ -1797,11 +1804,10 @@ export function buildInland(A, low, F) {
       else { const wl = 7, g2 = box(wl, hh, 1.4); const P = g2.attributes.position; for (let v = 0; v < P.count; v++) if (P.getY(v) > 0) P.setY(v, P.getY(v) - hash(Math.round(P.getX(v) * 3), i) * hh * 0.5);
         W(k, g2, STONE, 11, M(x, yy + hh / 2 - 0.4, z, a)); if (hh > 5) W(k, box(1.6, 2.6, 1.6), 0x2a2a2a, 0, M(x, yy + 1.2, z, a), false); addBox(x, z, wl, 1.6, a); } }
     for (const s of [-1, 1]) torchPost(k, F, g.x + s * 5.5, y, g.z + 4.5); }
-  // waterfall pool: boulders round the lagoon edge under the falls
+  // Waterfall landmark (the decorative pool boulders are retired).
   KPG = 'falls';
   { const fx = FALLS_CLIFF.x + 6, fz = LAKE.z - LAKE.r + 2; poi('falls', 'Waterfall + lagoon', fx, fz, { clear: 30 });
-    for (let i = 0; i < 10; i++) { const a = Math.PI * 1.1 + i * 0.13, x = LAKE.x + Math.cos(a) * (LAKE.r + 2), z = LAKE.z + Math.sin(a) * (LAKE.r + 2); boulder(k, x, z, 1.6 + hash(i, 2) * 2.2, i + 20); }
-    for (const s of [-1, 1]) boulder(k, fx + s * 7, fz - 3, 3.2, 40 + s); }
+  }
   KPG = 'digs';
   // beach dig sites: buried chests (interactive, js/island/main.js); static dressing here
   for (const [x0, z0, n] of DIG_HINTS) { const [x, z] = beachNear(x0, z0), y = H(x, z); poi('dig' + n, 'Dig site ' + n, x, z);
@@ -1812,7 +1818,7 @@ export function buildInland(A, low, F) {
         W(k, box(L + 0.12, 0.1, 0.62), RED, 0, M(x + cx * rm, (ya + yb) / 2 + 0.1, z + cz * rm, r, 0, Math.atan2(yb - ya, L)), false); } }
     W(k, cyl(0.06, 0.06, 1.8, 5), WOOD_D, 2, M(x - 2.6, y + 0.8, z - 1.6, 0, 0.3, 0.2), false); W(k, box(0.5, 0.6, 0.06), IRON, 0, M(x - 2.9, y + 0.15, z - 1.75, 0, 0.3, 0.2), false);
     W(k, cyl(0.05, 0.05, 2.4, 4), WOOD_D, 2, M(x + 1.5, y + 1.2, z - 2.5), false); W(k, box(0.9, 0.6, 0.04), RED, 12, M(x + 1.95, y + 2.1, z - 2.5), false);
-    for (let i = 0; i < 4; i++) boulder(k, x + Math.cos(i * 1.7) * 7, z + Math.sin(i * 1.7) * 7, 0.6 + hash(i, n) * 0.7, i + n * 10); }
+  }
   KPG = 'trail';
   // trail torches every ~45 m (flames + lights)
   for (const path of Object.values(TRAILS)) { let acc = 0; for (let i = 1; i < path.length; i++) { acc += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); if (acc > 45) { acc = 0;

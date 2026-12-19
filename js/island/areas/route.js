@@ -144,7 +144,7 @@ function buildTrail(part, { MATS, OUT, low, H }) {
     for (const [u, v] of [[-2.3, -2.1], [2.3, -2.1], [-2.3, 2.1], [2.3, 2.1]]) { const x = o.x + o.oz * u + o.ox * v, z = o.z - o.ox * u + o.oz * v, g = H(x, z); W(k, box(0.6, Math.max(0.6, o.y - g + 0.8), 0.6), C.STONE_D, M(x, (o.y + g - 0.8) / 2, z)); }
     W(k, box(5.2, 0.14, 0.14), C.WOOD_D, M(o.x + o.ox * 2.3, o.y + 1.0, o.z + o.oz * 2.3, o.yaw), false); for (const sd of [-1, 1]) W(k, box(0.14, 0.14, 4.6), C.WOOD_D, M(o.x + o.oz * 2.55 * sd, o.y + 1.0, o.z - o.ox * 2.55 * sd, o.yaw), false);
     for (let j = -2; j <= 2; j++) W(k, box(0.12, 1.0, 0.12), C.WOOD_D, M(o.x + o.ox * 2.3 + o.oz * j * 1.25, o.y + 0.5, o.z + o.oz * 2.3 - o.ox * j * 1.25), false);
-    W(k, cyl(0.07, 0.09, 0.9, 5), C.GOLD, M(o.x + o.ox * 1.9, o.y + 1.2, o.z + o.oz * 1.9, o.yaw, Math.PI / 2 - 0.25, 0), false); // a fixed spyglass on the rail
+    k.pn++; // retired fixed Lagoon Overlook scope, keep later editor piece keys
     k.tag = null;
   } else {
     const r = RT.lm.rv; W(k, box(2.6, 0.45, 0.8), C.STONE, M(r.x, r.y + 0.45, r.z, r.yaw + Math.PI / 2)); for (const sd of [-1, 1]) W(k, box(0.5, 0.45, 0.7), C.STONE_D, M(r.x + Math.cos(r.yaw) * 1.0 * sd, r.y + 0.22, r.z - Math.sin(r.yaw) * 1.0 * sd, r.yaw + Math.PI / 2), false);

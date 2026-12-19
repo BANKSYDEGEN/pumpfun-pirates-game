@@ -37,7 +37,7 @@ function route(points) {
 
 test('Plaza connects to the main tower landing in both directions, with a wide unobstructed causeway', () => {
   for (const lx of [106, 108, 109.5]) {
-    // The climb/mission landing is beyond the spyglass, just outside the existing tower collider.
+    // The climb/mission landing is just outside the existing tower collider.
     const pts = [[94,2],[lx,2],[lx,102],[108,109.9]];
     route(pts);
     route(pts.slice().reverse());
@@ -47,6 +47,15 @@ test('Plaza connects to the main tower landing in both directions, with a wide u
   assert.deepEqual([L.x,L.z], CO.t2w(CO.MOLE.lx, CO.MOLE.lz1));
   assert.ok(Math.abs(L.y-CO.MOLE_CAP_Y) < 1e-6);
   assert.equal(F.hitCollider(L.x,L.z), true, 'tower body remains solid');
+});
+
+test('the only fixed world spectate scope is at the castle', async () => {
+  const l=await coastLayout();
+  assert.equal(l.interact.some(q=>q.id==='spyglass'||q.kind==='spyglass'),false);
+  assert.equal(CO.PLAZA_POIS.some(p=>p.id==='spectate'),false);
+  const { AREA_LOG } = await import('../js/island/areas/index.js');
+  const view=AREA_LOG.hilltop_fort?.interact?.find(q=>q.id==='fort_spyglass');
+  assert.ok(view && view.r===2.6);
 });
 
 test('Cannon Hill joins the same Plaza junction by the existing ramp and can walk back to the lighthouse', () => {

@@ -123,11 +123,18 @@ export function buildLighthouse(o = {}) {
     const rails=low?32:48;
     for(const side of [-1,1]) for(let i=0;i<rails;i++){
       const a=i/rails,b=(i+1)/rails, ay=gallery.floor*a+1.03, by=gallery.floor*b+1.03;
-      quad(pos(a,side,ay),pos(b,side,by),pos(a,side,ay+.095),pos(b,side,by+.095),iron,true);
+      quad(pos(a,side,ay),pos(b,side,by),pos(a,side,ay+.145),pos(b,side,by+.145),iron,true);
       if(i%4===0){
         const q=spiralSection(gallery,a), x=pos(a,side,q.y+.53);
-        P.add(box(.085,1.06,.085),C.iron,M(...x,q.a));
+        P.add(box(.115,1.06,.115),C.iron,M(...x,q.a));
       }
+    }
+    // Continuous structural stringers below the tread edges. Keep them
+    // outside the character's walk surface; no new mesh or material pass.
+    const stringerSpans=24;
+    for(const side of [-1,1]) for(let i=0;i<stringerSpans;i++){
+      const a=i/stringerSpans,b=(i+1)/stringerSpans, ay=gallery.floor*a-.09, by=gallery.floor*b-.09;
+      quad(pos(a,side,ay),pos(b,side,by),pos(a,side,ay-.18),pos(b,side,by-.18),iron,true);
     }
     // Iron brackets tie the visible stair back into the masonry; none intrude into the walking envelope.
     for(let i=1;i<=11;i++){
@@ -136,7 +143,12 @@ export function buildLighthouse(o = {}) {
       P.add(box(length,.15,.17),C.iron,M(...dir(q.a,(inner+outer)/2,q.y-.17),q.a));
     }
     const add=(p,c)=>{const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));geo.computeVertexNormals();P.add(geo,c,M(0,0,0));};
-    add(treads,0xb8ada0);add(risers,0x797168);add(iron,C.iron);
+    // Seaward stair surfaces: broad warm-gray treads and contrasting dark
+    // risers keep individual steps legible under either sky, in the same mesh.
+    add(treads,0xb1a38d);add(risers,0x5f5c56);add(iron,0x404b50);
+  }
+  if (gallery) for (const a of [A-gallery.gap, A+gallery.gap]) {
+    P.add(box(.12,1.04,.12),0x404b50,M(...dir(a,Rg-.10,yg+.68),a));
   }
   if(!low) {
     P.add(cyl(Rg+.03,Rg+.03,.095,seg,true),C.gold,M(0,yg+.055,0));

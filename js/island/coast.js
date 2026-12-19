@@ -82,8 +82,7 @@ export function moleShore(lx, lz, h) {
   const sand = MOLE.y - 3.7 * smooth(3.1, 8.4, d) - 5.3 * smooth(8.4, 17.5, d);
   return sand + (h - sand) * smooth(15, MOLE_SHORE.r, r);
 }
-// spectate spyglass: ON the mole deck 14 m short of the tip (the main lighthouse and its apron occupy the tip), so a pirate can
-// walk up to it. Single source of truth for the spyglass art (js/island/foot.js) and the interact point (js/dock/layout.js).
+// Retired mole lookout's historical anchor; no active prop, map pin, or interaction.
 export const SPYGLASS = { lx: MOLE.lx, lz: MOLE.lz1 - MOLE.tipR - 5, y: MOLE.y, r: 3.4 };
 export const HEADLAND = { lx: 160, lz: 36, r: 36, top: 21 };                       // rocky cliff + fort battery
 export const FORT = { lx: 46, lz: -232, r: 15, top: 36 };                          // keep + towers at the top of Main Street
@@ -108,7 +107,7 @@ const _coliBoards = !(typeof location !== 'undefined' && /[?&]coliseum=0(&|$)/.t
 export const PLAZA_POIS = [                                                        // town-local
   { id: 'waves', label: 'STORM HUNT board', lx: _coliBoards ? -2.6 : -10, lz: _coliBoards ? -36 : -12, yaw: _coliBoards ? Math.PI / 2 : 0 }, { id: 'arena', label: 'ARENA board', lx: _coliBoards ? 13.4 : 22, lz: _coliBoards ? -36 : -12, yaw: _coliBoards ? -Math.PI / 2 : 0 },
   { id: 'exchange', label: 'Token exchange', lx: 62, lz: -30 }, { id: 'market', label: 'Harbor market', lx: -36, lz: -32 },
-  { id: 'spectate', label: 'Spectate spyglass', lx: SPYGLASS.lx, lz: SPYGLASS.lz }, { id: 'tower', label: 'Harbor tower', lx: 86, lz: -44 },
+  { id: 'tower', label: 'Harbor tower', lx: 86, lz: -44 },
   { id: 'arrive', label: 'Step ashore (P1 head)', lx: -90, lz: 42 },
 ];
 export const boardApproach = (q, distance = 2.6) => ({ lx: q.lx + Math.sin(q.yaw) * distance, lz: q.lz + Math.cos(q.yaw) * distance });

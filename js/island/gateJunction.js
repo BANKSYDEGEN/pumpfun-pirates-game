@@ -6,7 +6,7 @@
 //   - a flagstone junction pad (running-bond flags, conforming to the ground) from the gate arch to the fort stair foot and the steps' head
 //   - dressed steps: a worn sandstone cap on every tread + a coping on both cheek walls (the first 45 m of the climb), lamps on the head copings
 //   - a carved signpost over Post's (thicker post, stone collar, finial, pointed arms with a carved border) - same spot, same collider
-//   - barrels / crate against the north gate tower, planters at the fort stair foot, mossy boulders + grass along the knoll's foot
+//   - barrels / crate against the north gate tower, planters at the fort stair foot
 //   Materials = the shared library (libTex.js), picked per piece. &gatejx=0 = off.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -35,7 +35,7 @@ export function buildGateJunction({ MATS, OUT, low, H: Hb }, LIB) {
   GATEJX._H = H;
   if (!GATEJX_ON || !RT.ready || !RT.street) return null;
   const k = new Kit(), id = (n) => 20 + LIB.LIB_ID[n], add = (g, c, m, mat, o = false) => k.add(g, c, { m, mat: id(mat), outline: o });
-  const P = GATEJX.pad, st = { flags: 0, caps: 0, rocks: 0 };
+  const P = GATEJX.pad, st = { flags: 0, caps: 0 };
   const inRB = (x, z) => RB_ON && x > RB2.plaza[0] - 0.3 && x < RB2.plaza[1] + 0.3 && z > RB2.plaza[2] - 0.3 && z < RB2.plaza[3] + 0.3;
   const inPad = (x, z, s = 1) => x > P.xMin && ((x - P.x) / (P.rx * s)) ** 2 + ((z - P.z) / (P.rz * s)) ** 2 < 1 && !inRB(x, z);
   // ---- the flagstone pad: running-bond courses across the junction (x strips), irregular rim
@@ -75,14 +75,9 @@ export function buildGateJunction({ MATS, OUT, low, H: Hb }, LIB) {
     { const x = -436.9, z = -77.7, y = H(x, z); add(box(0.8, 0.8, 0.8), 0xc98a4c, M(x, y + 0.4, z, 0.2), 'planks_weathered', true); for (const e of [-1, 1]) add(box(0.84, 0.1, 0.1), 0x6b4527, M(x, y + 0.4 + e * 0.33, z, 0.2), 'timber'); }
     for (const x of [-437.1, -430.9]) { const z = -73.4, y = H(x, z); add(box(1.1, 0.6, 1.1), 0xa9a294, M(x, y + 0.3, z), 'stone_ashlar', true); add(box(1.24, 0.1, 1.24), 0xcfc8bb, M(x, y + 0.64, z), 'stone_trim');
       add(box(0.9, 0.1, 0.9), 0x5a3a22, M(x, y + 0.66, z), 'timber'); for (let i = 0; i < 5; i++) { const a = i * 1.26; k.add(new THREE.IcosahedronGeometry(0.22 + hash(i, x) * 0.1, 0), [C.RED, 0xffc93c, 0x5f9a3a, 0x4e8a34, 0xf4efe6][i], { m: M(x + Math.cos(a) * 0.28, y + 0.85, z + Math.sin(a) * 0.28, a), outline: false, mat: 0 }); } } }
-  // ---- the knoll's foot: mossy boulders where the ground turns steep (never on a path)
+  // Leave the documented non-colliding moss props out of the gate terrain.
   const pathD = (x, z) => { let d = 1e9; for (let i = 1; i < RT.pts.length && RT.acc[i - 1] < 90; i++) { const [ax, az] = RT.pts[i - 1], [bx, bz] = RT.pts[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); }
     if (x > -437.5 && x < -430.5 && z > -75 && z < -40) d = 0; if (x < -437.5) d = 0; return Math.min(d, trailDist(x, z) + 1.0); };   // + the fort stair corridor, + inside the town
-  const slope = (x, z) => Math.hypot(H(x + 0.5, z) - H(x - 0.5, z), H(x, z + 0.5) - H(x, z - 0.5)), y0 = H(P.x, P.z);
-  for (let x = -432; x <= -408; x += 1.6) for (let z = -80; z <= -56; z += 1.6) { const jx = x + (hash(x, z) - 0.5), jz = z + (hash(z, x) - 0.5), y = H(jx, jz);
-    if (st.rocks >= (low ? 16 : 30) || slope(jx, jz) < 0.28 || slope(jx, jz) > 0.8 || y - y0 < -1.2 || y - y0 > 1.8 || pathD(jx, jz) < 3.4 || hash(jx * 1.7, jz) > 0.62) continue;
-    const r = 0.5 + hash(jz, jx * 2.3) * 0.75; add(jitter(new THREE.IcosahedronGeometry(r, 0), 0.22, jx + jz), tint(0x9e978a, 0.08, jx * jz), M(jx, y + r * 0.1, jz, jx, 0, 0, [1.3, 0.75, 1.15]), 'stone_trim', true);
-    k.add(jitter(new THREE.IcosahedronGeometry(r * 0.8, 0), 0.25, jz), tint(0x5f9a3a, 0.08, jx), { m: M(jx - 0.05, y + r * 0.45, jz + 0.04, jz, 0, 0, [1.3, 0.4, 1.15]), outline: false, mat: 0 }); st.rocks++; }
   // the knoll face: a dressed-stone skin over the steep ground (8 cm proud of the drawn terrain), mossy where it eases into the grass, so the
   // rock-to-grass seam becomes moss on stone; one triplanar library layer (stone_ashlar) across it, ground-hugging like the terrain itself
   { const S = 0.75, pos = [], col = [], cA = new THREE.Color(0xc4bcae), cM = new THREE.Color(0x5f8a3a), cG = new THREE.Color(0x6fb84a), cc = new THREE.Color(), sl = (x, z) => Math.hypot(H(x + 0.6, z) - H(x - 0.6, z), H(x, z + 0.6) - H(x, z - 0.6)) / 1.2;
