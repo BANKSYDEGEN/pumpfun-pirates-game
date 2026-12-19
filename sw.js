@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v798'; // Beachside boardwalk, stilt huts, Swim Cove and plaza approach
+const VERSION = 'pfp-v799'; // Keep hidden Pumpfun HQ trim behind exterior stone
 // prev: const VERSION = 'pfp-v793'; // Smoother desktop wave glint and real shallow bathymetry
 // prev: const VERSION = 'pfp-v787'; // Open-ocean waves and sky reflections
 // prev: const VERSION = 'pfp-v786'; // Relight Skull Cave and fit its hillside traversal

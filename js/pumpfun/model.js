@@ -67,7 +67,14 @@ export function hqParts() {
   const IX0=X0+.6, IX1=X1-1.0, IZ0=Z0+.6, IZ1=Z1-.6;
   for(const [x,z,w,d] of [[IX0+.06,CZ,.12,IZ1-IZ0],[CX,IZ0+.06,IX1-IX0,.12]]) { B(x,Y+.75,z,w,1.5,d,mahog,true); B(x,Y+1.55,z,w+.06,.1,d+.06,gold,true); B(x,Y+.08,z,w+.08,.16,d+.08,'#2a160d',true); }
   for(const [z0,z1] of [[IZ0,hz0],[hz1,IZ1]]) { const z=(z0+z1)/2,d=z1-z0; B(IX1-.06,Y+.75,z,.12,1.5,d,mahog,true); B(IX1-.06,Y+1.55,z,.18,.1,d,gold,true); }
-  for(const x of [-27.25,-9.75]) { B(x+(x<-18?-.3:.3),Y+.75,IZ1-.06,10.9,1.5,.12,mahog,true); B(x+(x<-18?-.3:.3),Y+1.55,IZ1-.06,10.9,.1,.18,gold,true); }
+  for(const x of [-27.25,-9.75]) {
+    const mid=x+(x<-18?-.3:.3);
+    // The hidden ends used to touch X0/X1 exactly: the interior brass and timber
+    // then shared the exterior end-wall depth. Lap into the inner face only.
+    const l=Math.max(mid-5.45,IX0-.025), r=Math.min(mid+5.45,IX1+.025);
+    B((l+r)/2,Y+.75,IZ1-.06,r-l,1.5,.12,mahog,true);
+    B((l+r)/2,Y+1.55,IZ1-.06,r-l,.1,.18,gold,true);
+  }
   B(CX,CEIL+.18,CZ,IX1-IX0,.35,IZ1-IZ0,wood); // timber ceiling
   for(let z=IZ1-2.2;z>IZ0+1;z-=4.2){ B(CX,CEIL-.35,z,IX1-IX0,.8,.6,wood); B(CX,CEIL-.77,z,IX1-IX0,.06,.65,gold,true);
     for(const s of [-1,1]) { B(CX+s*(IX1-IX0)/2-s*.25,CEIL-1.0,z,.5,.8,.5,darkStone,true); B(CX+s*((IX1-IX0)/2-.9),CEIL-1.3,z,.22,2.0,.22,wood,true,{rz:s*.75}); } }
