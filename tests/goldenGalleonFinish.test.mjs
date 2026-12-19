@@ -23,3 +23,15 @@ test('satin planks keep the mapped grain and do not inherit glitter or hot spots
   assert.match(src,/o\.isPointLight\) o\.intensity \*= 0\.4/);
   assert.match(src,/o\.userData\.waterMask/);
 });
+
+test('full kit reserves the gild shader for its original ornament map and leaves lower tiers alone', () => {
+  const src=readFileSync(new URL('../assets/ships/pvp/golden.js',import.meta.url),'utf8');
+  const art=src.slice(src.indexOf('function dressFlagship'),src.indexOf('let _lac ='));
+  assert.match(src,/flagship = art && !low && !KIT\.lo/);
+  assert.match(src,/if \(flagship && !crew\) n = dressFlagship/);
+  assert.match(art,/m\.map === K\.gold\.map[^]*?finish:'trim'/);
+  assert.match(art,/n\.onBeforeCompile = m\.onBeforeCompile; n\.customProgramCacheKey = m\.customProgramCacheKey/);
+  assert.match(art,/n\.emissive\.set\(0x000000\)/);
+  assert.match(art,/isMeshBasicMaterial[^]*?\.98\/Math\.max/);
+  assert.doesNotMatch(art,/new THREE\.(Mesh|Texture|PointLight)|\.position|\.geometry|\.anchors/);
+});

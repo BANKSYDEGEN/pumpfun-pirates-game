@@ -11,7 +11,7 @@ import { setAvatar } from './avatar.js';
 import * as THREE from 'three';
 import * as BA from './broadsideAim.js'; // [v347] t1824u broadside aim (no homing)
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createOcean, createSky, createRain, createSnow, createBolt, waveHeight, FOG_COLOR, STORM_FOG, MAX_HULLS } from './ocean.js';
+import { createOcean, createSky, createRain, createSnow, createBolt, waveHeight, stepSeaWeather, FOG_COLOR, STORM_FOG, MAX_HULLS } from './ocean.js';
 import { evalSkyNow, setPhase as setSkyPhase, clearPhase as clearSkyPhase, skyPhase, phaseName, isStormForced, skyCycle } from './skyCycle.js'; // [v343] day/night sky
 import { createWakes } from './wake.js'; // [aaa water] Kelvin wake trails
 import { initKit } from './shipKit.js'; // [Timothy] Blender ship art kit
@@ -1370,6 +1370,7 @@ function startGame(mode = null) {
   if (mode !== 'pvp') wavesStart(game.runId); // [v103] server notes the run start (for the score payout)
   // [daily] hidden from the UI: every run is a normal run
   game.mode = mode === 'pvp' ? 'pvp' : null; game.seed = null; game.lootRng = null; game.dropRng = null; // [pvp] PvP is its own mode
+  if (game.mode === 'pvp') stepSeaWeather(0, null); // before allocation, spawning, buoyancy or joining a room
   initAudio(); setMusic(true); // [Raul] sound upgrades: shanty loop (Music slider in pause menu)
   clearWorld();
   scene.remove(player.mesh); disposeShip(player.mesh); player = makePlayer();
@@ -1592,6 +1593,10 @@ function frame() {
   const running = game.state === 'playing' || game.state === 'over' || game.state === 'title' || (game.mode === 'pvp' && (game.state === 'shop' || game.state === 'paused')); // [pvp] the shared sea never pauses
   if (running) game.t += dt;
   const t = game.t;
+  // Resolve the same existing weather before simulation samples the sea, not
+  // after buoyancy/cannon impact. Keep network rooms and daily seeds unaltered.
+  const targetStorm = isStormForced() ?? (game.state !== 'title' && game.mode !== 'pvp' ? 1 : 0);
+  stepSeaWeather(running ? dt : 0, game.mode === 'pvp' || game.mode === 'daily' ? null : game.stormOverride ?? targetStorm);
 
   if (dock?.on && (dock.onFoot || document.documentElement.classList.contains('pfp-foothp'))) syncHpBar(); // [t1724u] on-foot HP every frame + snap back to the ship on boarding
   if (running) {
@@ -1688,13 +1693,8 @@ function frame() {
   const fl = game.flash > 0 ? game.flash * (0.6 + 0.4 * Math.sin(game.flash * 40)) : 0;
   ocean.uniforms.uFlash.value = sky.uniforms.uFlash.value = rain.uniforms.uFlash.value = wakes.uniforms.uFlash.value = fl;
   // [v343] BANKSY t1812u–t1814u: shared-clock sunny day / sunrise / sunset / starry night; storm blends in from wave 6+ (Storm Hunt)
-  { // Harbor / title / early waves: storm → 0 (true fair weather). Late Storm Hunt waves raise storm mood.
-    const stormForced = isStormForced();
-    let target = 0;
-    if (stormForced != null) target = stormForced;
-    else if (game.state !== 'title' && game.mode !== 'pvp') target = 1; // [v484] BANKSY t2241u: Storm Hunt is always storming (was ramping in from wave 6)
-    // PvP Harbor stays fair (wave is pinned ~3 for AI strength only — never drives storm rain)
-    game.storm = game.stormOverride ?? (game.storm || 0) + (target - (game.storm || 0)) * (1 - Math.exp(-dt * 0.6));
+  { // Harbor / title: fair weather. Storm Hunt stays stormy unless explicitly overridden.
+    game.storm = game.stormOverride ?? (game.storm || 0) + (targetStorm - (game.storm || 0)) * (1 - Math.exp(-dt * 0.6));
     const sm = game.storm;
     const skySt = evalSkyNow(sm);
     const dens = skySt.fogDensity * FOG_K;

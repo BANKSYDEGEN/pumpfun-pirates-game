@@ -1,3 +1,4 @@
+import { HARBOR_SURFACE_ON, HARBOR_SURFACE_GLSL } from './harborTerrainLook.js';
 import { gfxFlags } from '../phoneMode.js';
 // [Raul] PUMPFUN PIRATES island "look" pass (BANKSY: legit-game quality, cohesive with the toon ships + pirates).
 // - Surface detail: 8 tiling hand-painted-style layers generated once at load into ONE RG8 DataArrayTexture (13 layers) (R = albedo
@@ -90,6 +91,7 @@ function fragDecl(low) {
 uniform sampler2DArray uDetail; uniform float uScale[13]; uniform float uBump[13];
 const int LIB_PL[12] = int[12](11, 11, 11, 7, 10, 2, 2, 2, 4, 3, 12, 12); // library layer -> procedural fallback (&plazatex=0 / not loaded)
 ${LIB_FDECL}
+${HARBOR_SURFACE_ON ? HARBOR_SURFACE_GLSL : ''}
 varying float vMat; varying vec3 vOP; varying vec3 vON; varying vec4 vW0; varying vec4 vW1;
 vec2 isTri(int L, vec3 p, vec3 w) { float s = 1.0 / uScale[L]; float l = float(L);
   return texture(uDetail, vec3(p.zy * s, l)).rg * w.x + texture(uDetail, vec3(p.xz * s, l)).rg * w.y + texture(uDetail, vec3(p.xy * s, l)).rg * w.z; }
@@ -113,15 +115,32 @@ if (isM > 0) {
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.92, 1.0, 0.86), w * (1.0 - d.x) * 0.6);
   } else if (isM == 13) { // [foot] 8-way splat: sand, wet, grass, dirt | rock, cliff, cobble, jungle floor (colour comes from the vertex)
     float w[8]; w[0] = vW0.x; w[1] = vW0.y; w[2] = vW0.z; w[3] = vW0.w; w[4] = vW1.x; w[5] = vW1.y; w[6] = vW1.z; w[7] = vW1.w;
+    float harbor = ${HARBOR_SURFACE_ON ? 'harborPaint(vOP)' : '0.0'};
     vec2 L[8]; L[0] = isTri(0, vOP, tw); L[1] = L[0] * vec2(0.85, 0.6); L[2] = isTri(1, vOP, tw); L[3] = isTri(8, vOP, tw);
     L[4] = isTri(3, vOP, tw); L[5] = isTri(9, vOP, tw); L[6] = isTri(10, vOP, tw); L[7] = isTri(6, vOP * 0.7, tw);
+    // Measure strata and weathered sand with the texels already read for the terrain splat.
+    // Keep the crest from switching to a different repeated tile at every blend boundary.
+    L[0].x=mix(L[0].x,0.5,harbor*0.3);
+    L[1].x=mix(L[1].x,L[0].x*0.84,harbor*0.55);
+    L[4]=mix(L[4],L[5],harbor*(1.0-tw.y)*0.23);
+    L[6].x=mix(L[6].x,0.5,harbor*0.24);
+    float blendWidth=0.25+harbor*0.08;
     float mx = 0.0; for (int i = 0; i < 8; i++) { w[i] = w[i] > 0.02 ? w[i] + L[i].y * 0.5 : 0.0; mx = max(mx, w[i]); }
-    vec2 acc = vec2(0.0); float ws = 0.0; for (int i = 0; i < 8; i++) { float k = max(w[i] - (mx - 0.25), 0.0); acc += L[i] * k; ws += k; }
+    vec2 acc = vec2(0.0); float ws = 0.0; for (int i = 0; i < 8; i++) { float k = max(w[i] - (mx - blendWidth), 0.0); acc += L[i] * k; ws += k; }
     d = acc / max(ws, 1e-4);
     // Warm stone, cool undergrowth and a darker intertidal band.
     float green = vW0.z + vW1.w;
     diffuseColor.rgb *= mix(vec3(1.0), vec3(0.70,0.86,1.06), green);
-    diffuseColor.rgb *= 1.0 - 0.23*vW0.y;
+    diffuseColor.rgb *= 1.0 - (0.23 + 0.075*harbor)*vW0.y;
+    // Coastal grass is warm in open exposure, subdued rather than fluorescent in the shade.
+    diffuseColor.rgb *= mix(vec3(1.0),vec3(.94,.91,.86),harbor*green*.65);
+    // Centimetre detail comes from the same crack maps; this broad, slightly tilted
+    // bedding color reads only on exposed faces rather than striping lawns or paving.
+    if (harbor > 0.001) {
+      float cliff = clamp(vW1.x+vW1.y,0.0,1.0) * smoothstep(.27,.72,1.0-tw.y);
+      float bedding = sin(vOP.y*.77 + vOP.x*.058 - vOP.z*.039 + (L[4].y-.5)*.76);
+      diffuseColor.rgb *= mix(vec3(1.0),mix(vec3(.83,.84,.83),vec3(1.12,1.09,1.045),bedding*.5+.5),harbor*cliff*.77);
+    }
     ${road ? `
     float roadWeight = texture2D(uRoad,(vOP.xz-uRoadUV.xy)*uRoadUV.zw).r;
     roadWeight *= smoothstep(0.81,0.90,normalize(vON).y);
@@ -138,7 +157,12 @@ if (isM > 0) {
   }${cards ? ` else if (isM == 14) { vec4 cc = texture2D(uCards, vCUv); if (cc.a < 0.5) discard; diffuseColor.rgb *= cc.rgb * 1.35; d = vec2(0.5, dot(cc.rgb, vec3(0.3, 0.6, 0.1)) * 1.4); }` : ''}
   else if (isM >= 21 || (uLibOn > 0.5 && (isM == 4 || isM == 7 || isM == 10 || isM == 11))) { // [Timothy] material library layer (libTex.js)
     int li = isM >= 21 ? min(isM - 21, 11) : (isM == 4 ? 8 : isM == 7 ? 3 : isM == 10 ? 4 : 0);
-    if (uLibOn > 0.5) { vec4 lt = libTri(li, vOP, vON, 0.0); diffuseColor.rgb *= lt.rgb * 2.0; d = vec2(0.5, lt.a); } else d = isTri(LIB_PL[li], vOP, tw);
+    if (uLibOn > 0.5) {
+      vec4 lt = libTri(li, vOP, vON, 0.0);
+      // The plaza and road use the same cobble library. Keep relief, soften the stamped-looking joints.
+      float paver = ${HARBOR_SURFACE_ON ? '(isM == 10 ? harborPaint(vOP) : 0.0)' : '0.0'};
+      diffuseColor.rgb *= mix(lt.rgb*2.0,vec3(1.0),paver*.21); d = vec2(0.5,mix(lt.a,.5,paver*.16));
+    } else d = isTri(LIB_PL[li], vOP, tw);
   }
   else d = isTri(min(isM, 12), vOP, tw);
   ${low ? '' : `
@@ -197,7 +221,7 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (low ? '' : FRAG_BUMP))
       .replace('#include <opaque_fragment>', (low || cinematic ? '' : FRAG_RIM) + '#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => `isl_surf_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}`;
+  mat.customProgramCacheKey = () => `isl_surf_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}`;
   return mat;
 }
 // instanced grass with wind sway (tip-weighted, per-instance phase)

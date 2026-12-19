@@ -1,3 +1,4 @@
+import { COAST_TONES, HARBOR_SURFACE_ON, harborSurfaceBlend } from './harborTerrainLook.js';
 // [Raul] PUMPFUN PIRATES on-foot island (PHASE 1 BLOCKOUT, layout review only). Loaded with island.html?foot=1 (dynamic
 // import: the harbor / ship view never downloads or renders it). Two scales: from the ships you see the compact dock-town
 // island (6 piers, 18 berths, arena untouched); step off and the dock town is the tip of a headland on a massive jungle
@@ -517,6 +518,9 @@ export function safeNormals(g) { const a = g.attributes.normal; if (!a) return g
   a.needsUpdate = true; return g; }
 const _w8 = new Float32Array(8);
 const SPLAT_C = [0xf2d9a0, 0xb8975f, 0x7cc94e, 0xb98b55, 0x939089, 0x9a8c7b, 0xb3a690, 0x4a8a34].map(h => new THREE.Color(h)), GRASS_V = [0x72b457, 0x98c961, 0x488c42].map(h => new THREE.Color(h));
+const coastPalette=COAST_TONES.palette.map(C), coastGrass=COAST_TONES.grass.map(C);
+const coastDark=C(COAST_TONES.rockDark), coastSun=C(COAST_TONES.rockSun);
+const coastTint=new THREE.Color();
 function chunkIsUrban(ci, cj) { const [a, b] = worldToTown(X0 + ci * CH * G, Z0 + cj * CH * G), [c, d] = worldToTown(X0 + Math.min(NX, ci * CH + CH) * G, Z0 + Math.min(NZ, cj * CH + CH) * G);
   return Math.max(a, c) >= PAVE_TOWN_BB.lx0 && Math.min(a, c) <= PAVE_TOWN_BB.lx1 && Math.max(b, d) >= PAVE_TOWN_BB.lz0 && Math.min(b, d) <= PAVE_TOWN_BB.lz1; }
 export function chunkGeo(ci, cj, step) {
@@ -532,9 +536,23 @@ export function chunkGeo(ci, cj, step) {
     let y = override ?? ((Math.abs(i - ii) < 1e-9 && Math.abs(j - jj) < 1e-9) ? Hg[IDX(ii, jj)] : H(x, z));
     { const t = worldToTown(x, z); y = paveCover(t[0], t[1], y); }
     pos.push(x, y, z);
-    splatAt(ii, jj, _w8); { const pv = PAINTM.get(IDX(ii, jj)); if (pv) { const a = Math.min(1, pv[1]); for (let k = 0; k < 8; k++) _w8[k] *= 1 - a; _w8[pv[0]] += a; } } w0.push(_w8[0], _w8[1], _w8[2], _w8[3]); w1.push(_w8[4], _w8[5], _w8[6], _w8[7]);
-    const mm = 0.9 + 0.2 * fbm(x * 0.017 + 3, z * 0.017, 3), gv = fbm(x * 0.03, z * 0.03 + 5, 2); let r = 0, g = 0, bl = 0;
-    for (let k = 0; k < 8; k++) { const c = k === 2 ? GRASS_V[gv > 0.55 ? 1 : gv < 0.42 ? 2 : 0] : SPLAT_C[k]; r += c.r * _w8[k]; g += c.g * _w8[k]; bl += c.b * _w8[k]; }
+    splatAt(ii, jj, _w8);
+    const pv = PAINTM.get(IDX(ii,jj));
+    if(pv){const a=Math.min(1,pv[1]);for(let k=0;k<8;k++)_w8[k]*=1-a;_w8[pv[0]]+=a;}
+    w0.push(_w8[0], _w8[1], _w8[2], _w8[3]); w1.push(_w8[4], _w8[5], _w8[6], _w8[7]);
+    const mm = 0.9 + 0.2 * fbm(x * 0.017 + 3, z * 0.017, 3), gv = fbm(x * 0.03, z * 0.03 + 5, 2);
+    const coast=COASTM&&HARBOR_SURFACE_ON?harborSurfaceBlend(x,z)*(1-(pv?.[1]||0)):0;
+    let r=0,g=0,bl=0;
+    for(let k=0;k<8;k++){
+      const c=k===2?GRASS_V[gv>.55?1:gv<.42?2:0]:SPLAT_C[k], w=_w8[k];
+      if(coast>0&&w>0){
+        // Reuse the already evaluated world noise, fade dry/sheltered color without new maps.
+        const n=k===2?coastTint.copy(coastGrass[gv<.51?0:1]).lerp(coastGrass[gv<.51?1:2],
+          gv<.51?sm(.31,.51,gv):sm(.51,.79,gv))
+          :k===4?coastTint.copy(coastDark).lerp(coastSun,sm(.31,.78,gv)):coastPalette[k];
+        r+=(c.r+(n.r-c.r)*coast)*w;g+=(c.g+(n.g-c.g)*coast)*w;bl+=(c.b+(n.b-c.b)*coast)*w;
+      }else {r+=c.r*w;g+=c.g*w;bl+=c.b*w;}
+    }
     const deep = sm(-0.5, -6, y); col.push(r * mm * (1 - deep * 0.35), g * mm * (1 - deep * 0.15), bl * mm * (1 - deep * 0.05));
     return index;
   };

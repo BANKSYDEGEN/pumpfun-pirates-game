@@ -135,18 +135,42 @@ function geos(ud, low) {
   const out = { hull, gold: merge(gold), lac: merge(lac), win: merge(win) };
   _geo.set(key, out); return out;
 }
+// The loaded galleon kit already separates cast gilded ornaments, printed
+// sails, rope, timber, and iron into material groups; gild just the ornaments.
+// Split by the original kit map, not material identity: skinMaterialFx clones
+// those materials before the override runs (but shares their texture maps).
+function dressFlagship(m, K, F) {
+  if (m.isMeshToonMaterial) {
+    const key = m.customProgramCacheKey?.() || '';
+    if (K.gold?.map && m.map === K.gold.map)
+      return goldify(m, F, { k:.42, lumK:1.25, finish:'trim' });
+    const n = m.clone();
+    n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey;
+    // Retain the texture, raked AO, normal map and animated sail hooks. Ink,
+    // seams, and the red hem stay in the existing cloth instead of being gilded.
+    n.emissive.set(0x000000); n.emissiveIntensity = 0;
+    if (key.startsWith('sail')) n.color.multiply(new THREE.Color(0xfff2d7));
+    return n;
+  }
+  if (m.isMeshBasicMaterial && m.side !== THREE.BackSide && Math.max(m.color.r,m.color.g,m.color.b)>1.0) {
+    // Only the luminous lens/glass surface, not the light emitter or its controller.
+    const n = m.clone(); n.color.multiplyScalar(.98/Math.max(n.color.r,n.color.g,n.color.b)); return n;
+  }
+  return m; // Original dark rope/outline, not a luminous outline of each spar.
+}
+
 let _lac = null, _lacUltra = null, _win = null;
 export function goldenPartsOverride(ship, ctx) {
   const low = ctx.quality === 'low', ultra = !low && gfxFlags.ultra && !KIT.lo, G = geos(ctx.ud, low), F = fxOf(ship);
   F.uPhase = { value: hash(ship.id) };
   const art = !!ctx.ud.art; // [Timothy v2] new hull: keep it (and its castles / stern gallery), gild it, lacquer the accents
   if (!art) { ctx.hide(ctx.base.hull); ctx.hide(ctx.base.hullOutline); }
-  // Keep the gilded ship and classic finish on other tiers. On Ultra only, split satin planks from polished fittings.
-  // sails become cream-gold cloth with a softer sheen; outlines go dark amber. Red lacquer + windows are added after.
-  const done = new Map(), crewMaterials = ultra ? new Map() : done, sw = (m, crew = false) => {
+  const flagship = art && !low && !KIT.lo, K = ctx.ud.kitMats || {};
+  const done = new Map(), crewMaterials = ultra || flagship ? new Map() : done, sw = (m, crew = false) => {
     const cache = crew ? crewMaterials : done;
     if (cache.has(m)) return cache.get(m); if (m.userData.pvpGold) return m; let n = m;
-    if (m.side === THREE.BackSide && m.isMeshBasicMaterial) { n = m.clone(); n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey; n.color.set(0x3a2200); }
+    if (flagship && !crew) n = dressFlagship(m,K,F);
+    else if (m.side === THREE.BackSide && m.isMeshBasicMaterial) { n = m.clone(); n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey; n.color.set(0x3a2200); }
     else if (m.isMeshToonMaterial) { const sourceKey = m.customProgramCacheKey?.() || '', sail = sourceKey.startsWith('sail');
       const finish = ultra && !crew ? goldenFinishMode(ctx.quality, true, KIT.lo, sourceKey, sail) : 'legacy';
       n = sail ? goldify(m, F, { k: 0.55, tint: [1.0, 1.02, 0.92], lumK: 1.3, sail: true, finish }) : goldify(m, F, { finish }); }
@@ -155,7 +179,7 @@ export function goldenPartsOverride(ship, ctx) {
   ship.traverse(o => {
     if (!(o.isMesh || o.isLineSegments) || o.userData.waterMask || !o.material) return;
     let crew = false;
-    if (ultra) for (let q = o; q && q !== ship; q = q.parent) {
+    if (ultra || flagship) for (let q = o; q && q !== ship; q = q.parent) {
       if (q.userData.crewMesh || (q.isLOD && q.children[0]?.userData.crewMesh)) { crew = true; break; }
     }
     o.material = sw(o.material, crew);
@@ -163,10 +187,10 @@ export function goldenPartsOverride(ship, ctx) {
   const makeLacquer = (modern) => { const m = toon(0xe8141c, null); m.emissive = new THREE.Color(0x3a0002); m.emissiveIntensity = 0.3;
     return injectShine(m, modern ? ULTRA_LACQUER : LACQUER, {}, modern ? 'pvp-lacquer-ultra' : 'pvp-lacquer'); };
   const lacquer = ultra ? (_lacUltra ||= makeLacquer(true)) : (_lac ||= makeLacquer(false));
-  if (art) { // glossy red lacquer on the gun-port lids, the gun-port band and the stern frieze (by their kit colour), gold everywhere else
+  if (art && !flagship) { // glossy red lacquer on the gun-port lids, the gun-port band and the stern frieze (by their kit colour), gold everywhere else
     const K = ctx.ud.kitMats || {}, red = new Set([K.lid, K.band2].filter(Boolean).map(m => done.get(m) || m));
     ship.traverse(o => { if (o.isMesh && red.has(o.material)) o.material = lacquer; });
-  } else {
+  } else if (!art) {
   meshOf(G.hull, sw(ctx.base.hull?.material || toon(0xb8862e)), ctx, { outline: 0.05 });
   const gold = goldify(toon(0xffffff, null), F, { k: 1.1, lumK: 1, finish: ultra ? 'trim' : 'legacy' });
   meshOf(G.gold, gold, ctx, { outline: low ? 0 : 0.04 });

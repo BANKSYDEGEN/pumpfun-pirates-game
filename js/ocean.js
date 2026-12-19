@@ -13,6 +13,37 @@ const W = WAVES.map(([x, z, a, l]) => {
   return { dx: x / n, dz: z / n, a, k, w: Math.sqrt(9.8 * k) };
 });
 
+// Same phases/wavelengths in every sea state. Fair water has a gentle swell,
+// the existing squall setting mostly adds short chop, and tempest lifts the
+// 46/27 m bands more than the fine bands (especially important on Low grids).
+const FAIR_AMP = [0.82, 0.73, 0.58, 0.67];
+const SQUALL_AMP = [0.94, 1.02, 1.19, 1.04];
+const TEMPEST_AMP = [1.24, 1.21, 1.15, 1.06];
+const SQUALL = .42;
+const surfaceWaves = { value: W.map(v => new THREE.Vector4(v.dx, v.dz, v.a, v.k)) };
+let waveWeather = null;
+export function stepSeaWeather(dt, storm) {
+  // null = networked/legacy sea, including all ranked shared Harbor/Arena play.
+  // Multiplayer clients currently have local wave clocks and receive LOCAL
+  // weather as well as syncable sky; keep their buoyancy and hit surface exact.
+  if (storm == null) {
+    if (waveWeather == null) return;
+    waveWeather = null;
+    for (let i = 0; i < W.length; i++) surfaceWaves.value[i].z = W[i].a = WAVES[i][2];
+    return;
+  }
+  const target = Math.max(0, Math.min(1, Number(storm) || 0));
+  const previous = waveWeather;
+  waveWeather ??= 0;
+  waveWeather += (target - waveWeather) * (1 - Math.exp(-Math.max(0, Math.min(.1, dt)) * .75));
+  if (Math.abs(target - waveWeather) < 1e-5) waveWeather = target;
+  if (waveWeather === previous) return;
+  const lower = waveWeather < SQUALL, a = lower ? FAIR_AMP : SQUALL_AMP, b = lower ? SQUALL_AMP : TEMPEST_AMP;
+  let k = lower ? waveWeather / SQUALL : (waveWeather - SQUALL) / (1 - SQUALL);
+  k *= k * (3 - 2 * k);
+  for (let i = 0; i < W.length; i++) surfaceWaves.value[i].z = W[i].a = WAVES[i][2] * (a[i] + (b[i] - a[i]) * k);
+}
+
 export function waveHeight(x, z, t) {
   let h = 0;
   for (const v of W) h += v.a * Math.sin(v.k * (v.dx * x + v.dz * z) - v.w * t);
@@ -114,7 +145,7 @@ export function createOcean(quality) {
     } : {}),
     uCoast: { value: null }, uCoastUV: { value: new THREE.Matrix3() }, uHarbor: { value: false },
     uTime: { value: 0 },
-    uWaves: { value: W.map(v => new THREE.Vector4(v.dx, v.dz, v.a, v.k)) },
+    uWaves: surfaceWaves,
     uSun: { value: new THREE.Vector3(-0.45, 0.42, 0.78).normalize() },
     uSunColor: { value: new THREE.Color(1.0, 0.92, 0.78) }, // [v343] live sun/moon tint for specular path
     uSkyZenith: { value: new THREE.Color(0.18, 0.42, 0.78) },
