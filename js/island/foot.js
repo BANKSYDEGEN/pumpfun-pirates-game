@@ -1,4 +1,4 @@
-import { coastalShrub, shoreWildflowers, coastCanopy, bakeTreeTiles, collectTreeTiles, TREE_TILE, COVER_TREE_RADIUS } from './coastalBotany.js';
+import { coastalShrub, shoreWildflowers, coastCanopy, shadeTreeLod, bakeTreeTiles, collectTreeTiles, TREE_TILE, COVER_TREE_RADIUS } from './coastalBotany.js';
 import { skullRelief, caveStone } from './skullCaveArt.js';
 import { COAST_TONES, HARBOR_SURFACE_ON, harborSurfaceBlend } from './harborTerrainLook.js';
 // [Raul] PUMPFUN PIRATES on-foot island (PHASE 1 BLOCKOUT, layout review only). Loaded with island.html?foot=1 (dynamic
@@ -583,7 +583,7 @@ export function chunkGeo(ci, cj, step) {
   // [ground-lowres] town chunks at the 4 m LOD (step 1) also drop a 2 m midpoint so a triangle cannot
   // span a shared wall / the hillside and poke through the lower floor. Every vertex is then clamped
   // with paveCover (same cut as the height grid).
-  const fine = (step === 1 && chunkIsUrban(ci, cj)) ? 0.5 : step;
+  const urban=chunkIsUrban(ci,cj), fine=step===1 && urban ? .5 : step;
   const i0 = ci * CH, j0 = cj * CH, i1 = Math.min(NX, i0 + CH), j1 = Math.min(NZ, j0 + CH), nx = Math.ceil((i1 - i0) / fine) + 1, nz = Math.ceil((j1 - j0) / fine) + 1;
   const pos = [], col = [], w0 = [], w1 = [], idx = [], at = (a, b) => [Math.min(i1, i0 + a * fine), Math.min(j1, j0 + b * fine)];
   const appendVertex = (i, j, override) => {
@@ -643,6 +643,26 @@ export function chunkGeo(ci, cj, step) {
   g.setAttribute('aMat', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(13), 1)); // look.js on-foot splat
   g.setAttribute('aW0', new THREE.Float32BufferAttribute(w0, 4)); g.setAttribute('aW1', new THREE.Float32BufferAttribute(w1, 4));
   g.setIndex(idx.slice(0, surf)); g.computeVertexNormals(); const N = g.attributes.normal.array;
+  // A rock scarp can cross a chunk or an LOD boundary. Its coincident
+  // vertices must share the same normal, regardless of which faces are in
+  // this mesh. Use the same full-grid gradient at each natural chunk edge
+  // and feather the first inner row; positions/indices/skirt stay intact.
+  if (!urban) {
+    const unify = (a,b,w) => {
+      const [i,j]=at(a,b), il=Math.max(0,i-1), ir=Math.min(NX,i+1);
+      const jb=Math.max(0,j-1), jt=Math.min(NZ,j+1);
+      const gx=(Hg[IDX(il,j)]-Hg[IDX(ir,j)])/((ir-il)*G);
+      const gz=(Hg[IDX(i,jb)]-Hg[IDX(i,jt)])/((jt-jb)*G);
+      const scale=w/Math.hypot(gx,1,gz), off=(b*nx+a)*3, own=1-w;
+      N[off]=N[off]*own+gx*scale;N[off+1]=N[off+1]*own+scale;N[off+2]=N[off+2]*own+gz*scale;
+    };
+    for(let a=0;a<nx;a++) { unify(a,0,1);if(nz>1)unify(a,nz-1,1); }
+    for(let b=1;b<nz-1;b++) { unify(0,b,1);if(nx>1)unify(nx-1,b,1); }
+    if(nx>3&&nz>3) {
+      for(let a=1;a<nx-1;a++) { unify(a,1,.48);unify(a,nz-2,.48); }
+      for(let b=2;b<nz-2;b++) { unify(1,b,.48);unify(nx-2,b,.48); }
+    }
+  }
   for (let k = 0; k < skirt.length; k += 2) { const d = skirt[k] * 3, sr = skirt[k + 1] * 3; N[d] = N[sr]; N[d + 1] = N[sr + 1]; N[d + 2] = N[sr + 2]; }
   g.setIndex(idx); safeNormals(g); g.computeBoundingSphere(); return g;
 }
@@ -1866,9 +1886,10 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const IM = {}, BUCKETS = BK.map(([kinds, g, v, r0, r1, cap, sh], i) => {
     let geom = typeof g === 'string' ? nat.get(g.replace('_far', ''), g.endsWith('_far') || low ? 1 : 0) : g;
     if (kinds[0] === 'ferns' && nat?.cards) geom = coastalShrub(low);
-    else if (nat && kinds[0] === 'trees') geom = coastCanopy(geom);
-    if (geom) safeNormals(geom);
     const cheapTree = kinds[0] === 'trees' && (low || r0 > 0 || (!nat && !gfxFlags.ultra));
+    if (nat && kinds[0] === 'trees') geom = coastCanopy(geom, cheapTree);
+    else if (cheapTree) shadeTreeLod(geom);
+    if (geom) safeNormals(geom);
     const m = new THREE.InstancedMesh(geom, cheapTree ? treeCheap : fm, cap);
     m.count = 0; m.frustumCulled = false; m.castShadow = !cheapTree && !low && !!sh; m.receiveShadow = !cheapTree && !low;
     m.name = 'foot_' + kinds[0] + '_' + (typeof g === 'string' ? g : i);

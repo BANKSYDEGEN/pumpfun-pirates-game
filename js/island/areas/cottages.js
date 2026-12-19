@@ -21,6 +21,20 @@ const PLASTER = [0xfbf1dc, 0xf3d6a4, 0xe8c9a0, 0xf0e6d0]; // cream / ivory / san
 const SHUTTER = [0x2a6df4, 0x1f8a5a, 0x2b8fa3, 0xc0392b]; // blue / green / teal / red
 const FH = 3.4;
 const PLANKS = 0xc28a55; // weathered porch deck (libTex planks_weathered)
+// Dimensions and eave heights are architectural, not collision box sizes.
+const MASS = {
+  balcony: { w:9, d:8, ground:FH, loft:FH, wx:.25, dz:.12, chim:[.28,.45,-.18] },
+  dormer:  { w:8.5, d:7.5, ground:FH*1.15, loft:FH*.7, wx:.15, dz:.08, chim:[-.25,.35,-.20], awning:[3.2,.16,1.9,3.25,.9,.22] },
+  gabled:  { w:8.8, d:8.2, ground:FH, loft:FH, wx:.22, dz:.10, chim:[.30,.50,-.15], awning:[4.3,.18,2.5,3.35,1.2,.20] },
+  garden:  { w:7.4, d:6.4, ground:FH, loft:.7, wx:.18, dz:.08, chim:[.28,.40,-.15], awning:[3,.14,1.75,2.85,.9,.18] },
+};
+const upperBase = shape => .55 + shape.ground;
+const eaves = shape => upperBase(shape) + shape.loft;
+function cottageAwning(k,shape,roof,outline=true) {
+  const [w,h,d,y,z,pitch]=shape.awning;
+  W(k,box(w,h,d),roof,M(0,y,shape.d/2+z,0,pitch),outline);
+}
+
 
 // ---- ONE continuous cobblestone crescent (joins live TRAIL_A at both ends) ----
 // Ends are exact TRAIL_A spline points so cobbles + kerbs merge with zero grass gap.
@@ -85,9 +99,9 @@ function gables(k, w, d, top, rise, wall) {
     W(k, g, wall, M(sx * (w / 2 + 0.25), top, 0, sx > 0 ? 0 : Math.PI), false);
   }
 }
-function pitchedRoof(k, w, d, top, roof, roof2) {
+function pitchedRoof(k, w, d, top, roof, roof2, outline = true) {
   const pitch = 0.6, half = d / 2 + 0.9, slab = half / Math.cos(pitch), rise = Math.tan(pitch) * half;
-  for (const s of [-1, 1]) W(k, box(w + 1.4, 0.28, slab), roof, M(0, top + rise / 2, s * half / 2, 0, s * pitch));
+  for (const s of [-1, 1]) W(k, box(w + 1.4, 0.28, slab), roof, M(0, top + rise / 2, s * half / 2, 0, s * pitch), outline);
   W(k, cyl(0.24, 0.24, w + 1.4, 6), roof2, M(0, top + rise + 0.04, 0, 0, 0, Math.PI / 2), false); // ridge beam
   return { pitch, half, rise };
 }
@@ -105,7 +119,7 @@ function plinth(k, w, d) {
 // ---- 1. Balcony cottage: 2-story stone & cream plaster, full-width timber balcony, blue shutters ----
 function buildBalcony(k, tint, shut) {
   const wall = PLASTER[tint % PLASTER.length], sh = SHUTTER[shut], roof = ROOFS[tint % 4];
-  const w = 9.0, d = 8.0;
+  const shape = MASS.balcony, { w, d } = shape;
   plinth(k, w, d);
   W(k, box(w, FH, d), C.STONE, M(0, 0.55 + FH / 2, 0));
   W(k, box(w + 0.12, 0.22, d + 0.12), C.WOOD_D, M(0, 0.55 + FH - 0.05, 0), false);
@@ -113,10 +127,10 @@ function buildBalcony(k, tint, shut) {
   // stone corner quoins
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 0; i < 5; i++)
     W(k, box(0.5, 0.5, 0.5), i % 2 ? C.STONE : C.STONE_D, M(sx * (w / 2 + 0.02), 0.7 + i * 0.65, sz * (d / 2 + 0.02)), false);
-  const top = 0.55 + 2 * FH;
+  const top = eaves(shape);
   const { rise } = pitchedRoof(k, w, d, top, roof, ROOFS[(tint + 1) % 4]);
   gables(k, w, d, top, rise, wall);
-  chimney(k, w * 0.28, top + rise * 0.45, -d * 0.18);
+  chimney(k, w * shape.chim[0], top + rise * shape.chim[1], d * shape.chim[2]);
   door(k, 0, 1.7, d / 2);
   win(k, -2.8, 2.45, d / 2, sh, true); win(k, 2.8, 2.45, d / 2, sh, true);
   // full-width timber front balcony
@@ -134,10 +148,16 @@ function buildBalcony(k, tint, shut) {
   }
 }
 
+function dormerShell(k, d, top, wall, roof, outline = true) {
+  W(k, box(2.2, 1.5, 1.5), wall, M(0, top + 0.15, d / 2 - 0.4), outline);
+  W(k, box(2.5, 0.18, 1.7), roof, M(0, top + 1.15, d / 2 + 0.15, 0, 0.35), outline);
+  W(k, box(2.5, 0.18, 1.5), roof, M(0, top + 1.15, d / 2 - 0.85, 0, -0.35), outline);
+}
+
 // ---- 2. Dormer cottage: cozy 1.5-story Tudor half-timber, pitched porch roof, green shutters ----
 function buildDormer(k, tint, shut) {
   const wall = PLASTER[tint % PLASTER.length], sh = SHUTTER[shut], roof = ROOFS[tint % 4];
-  const w = 8.5, d = 7.5;
+  const shape = MASS.dormer, { w, d } = shape;
   plinth(k, w, d);
   W(k, box(w, FH * 1.15, d), C.STONE, M(0, 0.55 + FH * 0.575, 0));
   W(k, box(w + 0.12, 0.22, d + 0.12), C.WOOD_D, M(0, 0.55 + FH * 1.15 - 0.05, 0), false);
@@ -149,31 +169,29 @@ function buildDormer(k, tint, shut) {
   W(k, box(w + 0.15, 0.16, 0.1), C.WOOD_D, M(0, fy + 0.08, d / 2 + 0.08), false);
   W(k, box(w + 0.15, 0.16, 0.1), C.WOOD_D, M(0, fy + ah - 0.08, d / 2 + 0.08), false);
   for (const s of [-1, 1]) W(k, box(0.14, ah * 0.95, 0.08), C.WOOD_D, M(s * w * 0.22, fy + ah / 2, d / 2 + 0.09, 0, 0, s * 0.5), false);
-  const top = fy + ah;
+  const top = eaves(shape);
   const { rise } = pitchedRoof(k, w, d, top, roof, ROOFS[(tint + 1) % 4]);
   gables(k, w, d, top, rise, wall);
   // clean single front dormer (no intersecting boxes)
-  W(k, box(2.2, 1.5, 1.5), wall, M(0, top + 0.15, d / 2 - 0.4));
-  W(k, box(2.5, 0.18, 1.7), roof, M(0, top + 1.15, d / 2 + 0.15, 0, 0.35));
-  W(k, box(2.5, 0.18, 1.5), roof, M(0, top + 1.15, d / 2 - 0.85, 0, -0.35));
+  dormerShell(k, d, top, wall, roof);
   // dormer window (no free shutters overhanging)
   W(k, box(1.1, 1.15, 0.12), C.WOOD_D, M(0, top + 0.35, d / 2 + 0.4), false);
   k.add(box(0.85, 0.9, 0.06), 0xffcf6b, { bucket: 'glow', m: M(0, top + 0.35, d / 2 + 0.48), outline: false });
   W(k, box(0.06, 0.9, 0.04), C.WOOD_D, M(0, top + 0.35, d / 2 + 0.52), false);
   W(k, box(0.85, 0.06, 0.04), C.WOOD_D, M(0, top + 0.35, d / 2 + 0.52), false);
-  chimney(k, -w * 0.25, top + rise * 0.35, -d * 0.2);
+  chimney(k, w * shape.chim[0], top + rise * shape.chim[1], d * shape.chim[2]);
   door(k, 0, 1.7, d / 2);
   // pitched timber porch roof on two posts over the front door
   for (const sx of [-1.15, 1.15]) W(k, cyl(0.1, 0.12, 2.4, 6), C.WOOD_D, M(sx, 1.75, d / 2 + 1.35));
   W(k, box(3.0, 0.14, 1.7), PLANKS, M(0, 3.05, d / 2 + 0.85));
-  W(k, box(3.2, 0.16, 1.9), roof, M(0, 3.25, d / 2 + 0.9, 0, 0.22));
+  cottageAwning(k, shape, roof);
   win(k, -2.55, 2.4, d / 2, sh, true); win(k, 2.55, 2.4, d / 2, sh, true);
 }
 
 // ---- 3. Gabled cottage: handsome 2-story with covered front porch, russet roof, teal shutters ----
 function buildGabled(k, tint, shut) {
   const wall = PLASTER[tint % PLASTER.length], sh = SHUTTER[shut], roof = ROOFS[tint % 4];
-  const w = 8.8, d = 8.2;
+  const shape = MASS.gabled, { w, d } = shape;
   plinth(k, w, d);
   W(k, box(w, FH, d), C.STONE, M(0, 0.55 + FH / 2, 0));
   W(k, box(w + 0.12, 0.22, d + 0.12), C.WOOD_D, M(0, 0.55 + FH - 0.05, 0), false);
@@ -183,15 +201,15 @@ function buildGabled(k, tint, shut) {
   W(k, box(w + 0.22, 0.16, 0.1), C.WOOD_D, M(0, 0.55 + 2 * FH - 0.1, d / 2 + 0.08), false);
   for (const sx of [-w / 2 + 0.15, 0, w / 2 - 0.15])
     W(k, box(0.16, FH - 0.15, 0.1), C.WOOD_D, M(sx, 0.55 + FH + FH / 2, d / 2 + 0.08), false);
-  const top = 0.55 + 2 * FH;
+  const top = eaves(shape);
   const { rise } = pitchedRoof(k, w, d, top, roof, ROOFS[(tint + 1) % 4]);
   gables(k, w, d, top, rise, wall);
-  chimney(k, w * 0.3, top + rise * 0.5, -d * 0.15);
+  chimney(k, w * shape.chim[0], top + rise * shape.chim[1], d * shape.chim[2]);
   door(k, 0, 1.7, d / 2);
   // neat covered front porch
   W(k, box(4.0, 0.16, 2.2), PLANKS, M(0, 0.65, d / 2 + 1.1));
   for (const sx of [-1.6, 1.6]) W(k, cyl(0.11, 0.13, 2.55, 6), C.WOOD_D, M(sx, 0.65 + 1.25, d / 2 + 2.0));
-  W(k, box(4.3, 0.18, 2.5), roof, M(0, 3.35, d / 2 + 1.2, 0, 0.2));
+  cottageAwning(k, shape, roof);
   // porch side rails
   for (const sx of [-1, 1]) {
     W(k, box(0.08, 0.7, 1.6), C.WOOD_D, M(sx * 1.9, 1.05, d / 2 + 1.2), false);
@@ -204,21 +222,21 @@ function buildGabled(k, tint, shut) {
 // ---- 4. Garden cottage: charming 1-story stone+plaster, covered stoop, chimney ----
 function buildGarden(k, tint, shut) {
   const wall = PLASTER[tint % PLASTER.length], sh = SHUTTER[shut], roof = ROOFS[tint % 4];
-  const w = 7.4, d = 6.4;
+  const shape = MASS.garden, { w, d } = shape;
   plinth(k, w, d);
   W(k, box(w, FH, d), C.STONE, M(0, 0.55 + FH / 2, 0));
   W(k, box(w + 0.12, 0.22, d + 0.12), C.WOOD_D, M(0, 0.55 + FH - 0.05, 0), false);
   // short plaster loft band under the eaves
   W(k, box(w + 0.18, 0.7, d + 0.08), wall, M(0, 0.55 + FH + 0.3, 0));
-  const top = 0.55 + FH + 0.7;
+  const top = eaves(shape);
   const { rise } = pitchedRoof(k, w, d, top, roof, ROOFS[(tint + 1) % 4]);
   gables(k, w, d, top, rise, wall);
-  chimney(k, w * 0.28, top + rise * 0.4, -d * 0.15);
+  chimney(k, w * shape.chim[0], top + rise * shape.chim[1], d * shape.chim[2]);
   door(k, 0, 1.7, d / 2);
   // covered front stoop
   W(k, box(2.8, 0.14, 1.55), PLANKS, M(0, 0.62, d / 2 + 0.85));
   for (const sx of [-1.1, 1.1]) W(k, cyl(0.09, 0.1, 2.15, 5), C.WOOD_D, M(sx, 1.65, d / 2 + 1.4));
-  W(k, box(3.0, 0.14, 1.75), roof, M(0, 2.85, d / 2 + 0.9, 0, 0.18));
+  cottageAwning(k, shape, roof);
   win(k, -2.2, 2.35, d / 2, sh, true); win(k, 2.2, 2.35, d / 2, sh, true);
 }
 
@@ -369,6 +387,64 @@ export function indoorOrPadAt(x, z) {
   return false;
 }
 
+/** The far tier uses the same shell proportions, roof pitch and colors. Small
+ * lights/details become opaque paint in the existing merged far draw. */
+function buildCottagesFar({ MATS, OUT, H }) {
+  const kf = new Kit(), far = new THREE.Group(); far.name = 'area_cottages_far';
+  const flat = (k,w,h,x,y,z,color) => W(k,new THREE.PlaneGeometry(w,h),color,M(x,y,z),false);
+  for (const c of COTTAGES) {
+    const shape = MASS[c.kind], {w,d,chim} = shape;
+    const y = H(c.x,c.z), wall = PLASTER[c.tint % PLASTER.length], roof = ROOFS[c.tint % 4], shutter = SHUTTER[c.shut];
+    const top = eaves(shape),fz = d/2;
+    foundationSkirt(kf,c,H);
+    kf.at(M(c.x,y,c.z,c.ry), () => {
+      W(kf,box(w+.55,.35,d+.55),C.STONE,M(0,.40,0),false);
+      W(kf,box(w,shape.ground,d),C.STONE,M(0,.55+shape.ground/2,0),false);
+      W(kf,box(w+shape.wx,shape.loft,d+shape.dz),wall,M(0,upperBase(shape)+shape.loft/2,0),false);
+      const {rise}=pitchedRoof(kf,w,d,top,roof,ROOFS[(c.tint+1)%4],false);
+      gables(kf,w,d,top,rise,wall);
+      const [cx,cy,cz] = [w*chim[0], top+rise*chim[1], d*chim[2]];
+      W(kf,box(.9,2.5,.9),C.STONE,M(cx,cy+1.25,cz),false);
+      W(kf,box(1.15,.25,1.15),C.STONE_D,M(cx,cy+2.6,cz),false);
+      W(kf,box(.29,.35,.29),C.STONE_D,M(cx,cy+2.9,cz),false);
+      flat(kf,w+.13,.22,0,upperBase(shape)-.05,fz+.12,C.WOOD_D);
+      flat(kf,1.35,2.45,0,1.7,fz+.22,0x6e4325);
+      function windowAt(x,y,z=fz+.13) {
+        flat(kf,1.22,1.54,x,y,z,C.WOOD_D);
+        flat(kf,.89,1.20,x,y,z+.01,0xce9a52);
+        for(const dx of [-.86,.86])flat(kf,.55,1.48,x+dx,y,z,shutter);
+      }
+      if(c.kind==='dormer'){
+        dormerShell(kf,d,top,wall,roof,false);
+        windowAt(0,top+.35,fz+.48);
+      }
+      const lower=c.kind==='balcony'?2.8:c.kind==='dormer'?2.55:c.kind==='gabled'?2.7:2.2;
+      const lowerY=c.kind==='garden'?2.35:c.kind==='dormer'?2.4:2.45;
+      for(const sx of [-1,1])windowAt(sx*lower,lowerY);
+      if(c.kind==='balcony'||c.kind==='gabled'){
+        const u=c.kind==='balcony'?2.5:2.4, uy=c.kind==='balcony'?upperBase(shape)+1.85:2.45+FH;
+        for(const sx of [-1,0,1])windowAt(sx*u,uy);
+      }
+      if(shape.awning) {
+        cottageAwning(kf,shape,roof,false);
+        const px=c.kind==='gabled'?1.6:c.kind==='garden'?1.1:1.15;
+        const pz=c.kind==='gabled'?2:c.kind==='garden'?1.4:1.35;
+        for(const sx of [-1,1]) W(kf,box(.18,2.35,.17),C.WOOD_D,M(sx*px,1.82,fz+pz),false);
+      } else {
+        const by=upperBase(shape);
+        W(kf,box(w-.6,.16,1.4),PLANKS,M(0,by+.08,fz+.7),false);
+        W(kf,box(w-.6,.10,.10),C.WOOD_D,M(0,by+1.1,fz+1.3),false);
+      }
+    });
+  }
+  const wy=H(WELL.x,WELL.z);
+  W(kf,cyl(1.1,1.1,1.2,8),C.STONE,M(WELL.x,wy+.6,WELL.z),false);
+  for(const side of [-1,1])W(kf,box(.14,1.60,.14),C.WOOD_D,M(WELL.x+side*.95,wy+2,WELL.z),false);
+  W(kf,box(2.2,.12,1.4),C.WOOD,M(WELL.x,wy+2.85,WELL.z,0,.15),false);
+  const g=kf.build(MATS,OUT);
+  g.traverse(o=>{if(o.isMesh){o.matrixAutoUpdate=false;o.updateMatrix();}});
+  far.add(g);return far;
+}
 // [wish] same kill / reveal rules as the plaza fountain (hillRound.js)
 export const WISH_ON = !(typeof location !== 'undefined' && /[?&]wish=0(&|$)/.test(location.search));
 function wishHidden() {
@@ -406,13 +482,14 @@ const area = {
     // [wish] E / tap at the well rim (same flag as plaza fountain). r=2.8 reaches a player outside the 1.5 m well collider.
     if (WISH_ON) h.INTERACT?.push({ id: 'cottage_well', kind: 'wish', area: 'cottages', x: WELL_RIM.x, z: WELL_RIM.z, r: 2.8, label: 'E · TOSS A COIN (100 Booty)', hidden: wishHidden });
   },
-  build({ MATS, OUT, low, H }) {
+  buildFar: COTTAGES_ON ? buildCottagesFar : null,
+  build({ MATS, OUT, low, H, farPreview }) {
     if (!COTTAGES_ON) {
       const empty = new THREE.Group(); empty.name = 'area_cottages_off';
       return { near: empty, far: null };
     }
-    const k = new Kit(), near = new THREE.Group(), far = new THREE.Group();
-    near.name = 'area_cottages'; far.name = 'area_cottages_far';
+    const k = new Kit(), near = new THREE.Group(), far = farPreview || buildCottagesFar({ MATS, OUT, H });
+    near.name = 'area_cottages';
 
     for (const c of COTTAGES) {
       foundationSkirt(k, c, H);
@@ -456,19 +533,6 @@ const area = {
     const g = k.build(MATS, OUT);
     g.traverse(o => { if (o.isMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } });
     near.add(g);
-
-    // Cheap far impostors
-    const kf = new Kit();
-    for (const c of COTTAGES) {
-      const y = H(c.x, c.z), [bw, bd] = COL_SIZES[c.kind] || [8, 7];
-      const h = c.kind === 'garden' ? 5.2 : 7.2;
-      W(kf, box(bw * 0.9, h, bd * 0.9), PLASTER[c.tint % PLASTER.length], M(c.x, y + h / 2, c.z, c.ry), false);
-      W(kf, box(bw, 0.35, bd * 0.55), ROOFS[c.tint % 4], M(c.x, y + h + 0.4, c.z, c.ry), false);
-    }
-    W(kf, cyl(1.1, 1.1, 1.2, 8), C.STONE, M(WELL.x, H(WELL.x, WELL.z) + 0.6, WELL.z), false);
-    const fg = kf.build(MATS, OUT);
-    fg.traverse(o => { if (o.isMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } });
-    far.add(fg);
 
     // [wish] gold coin flips from the rim into the well water, then a white ripple (identical feel to plaza fountain)
     const waterY = H(WELL.x, WELL.z) + 1.06;

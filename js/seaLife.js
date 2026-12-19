@@ -45,6 +45,19 @@ function animal(kind, low) {
   return g;
 }
 
+// Currents/pitch change the body silhouette, not the pod's circle. Cover
+// the whole circle (including the largest per-animal radius and nose/tail)
+// before letting any dolphin start a leap. The extra grid cell covers the
+// gap between shelf samples. No new geometry or per-animal shore queries.
+export function dolphinOrbitDeep(land, x, z, radius, length) {
+  const edge=radius+4+length*.64+4, step=4, n=Math.ceil(edge/step);
+  for(let dz=-n;dz<=n;dz++)for(let dx=-n;dx<=n;dx++){
+    if(dx*dx+dz*dz>(n+.5)**2)continue;
+    if(land(x+dx*step,z+dz*step))return false;
+  }
+  return true;
+}
+
 export function seaLife(scene, islands, wave, tier, splash, swimmer = null) {
   const low=tier==='low', ultra=tier==='ultra', clock={value:0};
   const dummy=new T.Object3D();
@@ -78,13 +91,20 @@ export function seaLife(scene, islands, wave, tier, splash, swimmer = null) {
       const ix=Math.round(focus.x/span-phase), iz=Math.round(focus.z/span+phase);
       const cx=(ix+phase)*span, cz=(iz-phase)*span;
       const changed=ix!==pod.ix || iz!==pod.iz;
-      if(changed || t>=pod.check || t<pod.check-1){
-        pod.clear=islands.isFree(cx,cz,radius+length+5);
+      const dolphin=kind==='dolphin';
+      const zone=dolphin ? islands.harborZone : null;
+      const zoneChanged=dolphin && zone!==pod.zone;
+      if(changed || zoneChanged || t>=pod.check || t<pod.check-1){
+        const previous=pod.clear;
+        const shelf=zone?.wildlifeLand || zone?.land;
+        pod.clear=islands.isFree(cx,cz,radius+length+5) &&
+          (!dolphin || !shelf || dolphinOrbitDeep(shelf,cx,cz,radius,length));
         pod.check=t+.75;pod.ix=ix;pod.iz=iz;
-        if(changed)pod.wasUp.fill(0);
+        if(dolphin)pod.zone=zone;
+        if(changed || zoneChanged || (dolphin && previous!==pod.clear))pod.wasUp.fill(0);
       }
       mesh.visible=false;
-      if(!pod.clear)continue;
+      if(!pod.clear){if(dolphin)mesh.count=0;continue;}
       clock.value=t;
       let used=0;
       for(let i=0;i<count;i++){

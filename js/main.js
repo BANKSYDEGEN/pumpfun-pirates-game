@@ -315,7 +315,7 @@ function harborIslandTick(t) {
       .catch(e => console.warn('[island] harbor island failed', e)).finally(() => { harborIsle.loading = false; });
   }
   const o = harborIsle.obj, on = want && !!o;
-  if (on !== harborIsle.on) { harborIsle.on = on; if (o) o.setVisible(on); islands.setHarbor(on ? { clearR: 470, islets: HARBOR_ISLETS, island: { circles: o.circles, bound: o.bound, avoidDisc: o.bound } } : null); }
+  if (on !== harborIsle.on) { harborIsle.on = on; if (o) o.setVisible(on); islands.setHarbor(on ? { clearR: 470, islets: HARBOR_ISLETS, island: { circles: o.circles, bound: o.bound, avoidDisc: o.bound }, wildlifeLand: o.wildlifeLand } : null); }
   if (on) o.update(t, camera.position);
 }
 

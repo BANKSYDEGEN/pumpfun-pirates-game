@@ -86,6 +86,7 @@ export async function createHarborIsland({ quality, ocean }) {
   }
   return {
     group: isle, circles, bound, lighthouseWorld: W(LH.x, LH.z), texMB,
+    wildlifeLand(wx,wz) { const x=wx-HARBOR_ISLAND.x,z=wz-HARBOR_ISLAND.z; return groundY(x*cs-z*sn,x*sn+z*cs)>-6; },
     get lod() { return lod; },
     setVisible(v) { on = v; isle.visible = v; },
     update(t, cam) {

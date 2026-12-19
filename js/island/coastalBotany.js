@@ -83,11 +83,12 @@ export function shoreWildflowers(){
   }
   return b.mesh();
 }
-const shaped=new WeakMap();
+const shaped=new WeakMap(), shapedLod=new WeakMap();
 /** Preserve trunk vertices, UV cards, broad makes of each crown and geometry
  * count; give leaf rows clustered shades instead of a single green slab. */
-export function coastCanopy(source){
-  if(shaped.has(source))return shaped.get(source);
+export function coastCanopy(source,lod=false){
+  const cache=lod?shapedLod:shaped;
+  if(cache.has(source))return cache.get(source);
   if(!source?.attributes.aMat || !source.attributes.color)return source;
   const g=source.clone(),pos=g.attributes.position, c=g.attributes.color, mat=g.attributes.aMat;
   for(let v=0;v<c.count;v++){
@@ -99,7 +100,24 @@ export function coastCanopy(source){
     c.setXYZ(v,c.getX(v)*warm*(.86+.29*patch),
       c.getY(v)*(.73+.22*sun+.12*patch),c.getZ(v)*(.74+.14*sun+.17*patch));
   }
-  shaped.set(source,g);return g;
+  if(lod)shadeTreeLod(g);
+  cache.set(source,g);return g;
+}
+// Medium and budget broadleaves use baked leaf masses, not the shadowed
+// textured crown. Match its forest-green albedo without tinting foliage
+// siblings or adding per-pixel work to the Low renderer.
+export function shadeTreeLod(geometry){
+  const c=geometry?.attributes.color, m=geometry?.attributes.aMat;
+  if(!c||!m)return;
+  for(let i=0;i<c.count;i++){
+    const layer=m.getX(i);
+    if(layer===6||layer===14){
+      c.setXYZ(i,c.getX(i)*.48,c.getY(i)*.37,c.getZ(i)*.26);
+    }else if(layer===5){
+      c.setXYZ(i,c.getX(i)*.83,c.getY(i)*.77,c.getZ(i)*.72);
+    }
+  }
+  c.needsUpdate=true;
 }
 // Stable visual anchors, chosen once from the terrain's real collision-backed tree spots.
 export const TREE_TILE = Object.freeze({

@@ -205,7 +205,7 @@ export function createIslands(quality) {
     const sets = (zn.islets || []).map(([d, x, z, rot, sc]) => { const i = islet(d, x, z, rot, sc || 1); isletObjs.push(i.obj); group.add(i.obj); return i; });
     isleC.clear(); if (zn.island) for (const S of [].concat(zn.island)) for (const k of S.circles || []) isleC.add(k); // [v347] the walkable harbor island's coarse circles
     if (zn.island) sets.push(...[].concat(zn.island)); // [Emerly] one set or a list of clustered sets (dock layout colliders)
-    zone = { clearR: zn.clearR || 0, sets, land: zn.land || null };
+    zone = { clearR: zn.clearR || 0, sets, land: zn.land || null, wildlifeLand: zn.wildlifeLand || null };
   }
   const shipR = (s) => { const u = s.mesh?.userData; return u ? Math.max(u.beam || 4, (u.hitLen || u.len || 14) * 0.42) : 6; };
   return {
