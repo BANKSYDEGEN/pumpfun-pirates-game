@@ -35,7 +35,7 @@ export function buildGateJunction({ MATS, OUT, low, H: Hb }, LIB) {
   GATEJX._H = H;
   if (!GATEJX_ON || !RT.ready || !RT.street) return null;
   const k = new Kit(), id = (n) => 20 + LIB.LIB_ID[n], add = (g, c, m, mat, o = false) => k.add(g, c, { m, mat: id(mat), outline: o });
-  const P = GATEJX.pad, st = { flags: 0, caps: 0, rocks: 0, tufts: 0 };
+  const P = GATEJX.pad, st = { flags: 0, caps: 0, rocks: 0 };
   const inRB = (x, z) => RB_ON && x > RB2.plaza[0] - 0.3 && x < RB2.plaza[1] + 0.3 && z > RB2.plaza[2] - 0.3 && z < RB2.plaza[3] + 0.3;
   const inPad = (x, z, s = 1) => x > P.xMin && ((x - P.x) / (P.rx * s)) ** 2 + ((z - P.z) / (P.rz * s)) ** 2 < 1 && !inRB(x, z);
   // ---- the flagstone pad: running-bond courses across the junction (x strips), irregular rim
@@ -75,7 +75,7 @@ export function buildGateJunction({ MATS, OUT, low, H: Hb }, LIB) {
     { const x = -436.9, z = -77.7, y = H(x, z); add(box(0.8, 0.8, 0.8), 0xc98a4c, M(x, y + 0.4, z, 0.2), 'planks_weathered', true); for (const e of [-1, 1]) add(box(0.84, 0.1, 0.1), 0x6b4527, M(x, y + 0.4 + e * 0.33, z, 0.2), 'timber'); }
     for (const x of [-437.1, -430.9]) { const z = -73.4, y = H(x, z); add(box(1.1, 0.6, 1.1), 0xa9a294, M(x, y + 0.3, z), 'stone_ashlar', true); add(box(1.24, 0.1, 1.24), 0xcfc8bb, M(x, y + 0.64, z), 'stone_trim');
       add(box(0.9, 0.1, 0.9), 0x5a3a22, M(x, y + 0.66, z), 'timber'); for (let i = 0; i < 5; i++) { const a = i * 1.26; k.add(new THREE.IcosahedronGeometry(0.22 + hash(i, x) * 0.1, 0), [C.RED, 0xffc93c, 0x5f9a3a, 0x4e8a34, 0xf4efe6][i], { m: M(x + Math.cos(a) * 0.28, y + 0.85, z + Math.sin(a) * 0.28, a), outline: false, mat: 0 }); } } }
-  // ---- the knoll's foot: mossy boulders where the ground turns steep (never on a path), grass tufts round the pad rim
+  // ---- the knoll's foot: mossy boulders where the ground turns steep (never on a path)
   const pathD = (x, z) => { let d = 1e9; for (let i = 1; i < RT.pts.length && RT.acc[i - 1] < 90; i++) { const [ax, az] = RT.pts[i - 1], [bx, bz] = RT.pts[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); }
     if (x > -437.5 && x < -430.5 && z > -75 && z < -40) d = 0; if (x < -437.5) d = 0; return Math.min(d, trailDist(x, z) + 1.0); };   // + the fort stair corridor, + inside the town
   const slope = (x, z) => Math.hypot(H(x + 0.5, z) - H(x - 0.5, z), H(x, z + 0.5) - H(x, z - 0.5)), y0 = H(P.x, P.z);
@@ -91,12 +91,6 @@ export function buildGateJunction({ MATS, OUT, low, H: Hb }, LIB) {
       vtx(x, z); vtx(x, z + S); vtx(x + S, z + S); vtx(x, z); vtx(x + S, z + S); vtx(x + S, z); }
     if (pos.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const C3 = col;
       k.add(g, (p, i) => (Math.round(C3[i * 3] * 255) << 16) | (Math.round(C3[i * 3 + 1] * 255) << 8) | Math.round(C3[i * 3 + 2] * 255), { mat: id('stone_ashlar'), outline: false }); st.skin = pos.length / 9; } }
-  const tuft = (x, z, seed) => { const y = H(x, z); for (let b = 0; b < 5; b++) { const a = b * 1.256 + seed, h = 0.32 + hash(seed, b) * 0.28;
-    k.add(new THREE.ConeGeometry(0.045, h, 3), [0x5f9a3a, 0x6fae45, 0x4e8a34][b % 3], { m: M(x + Math.cos(a) * 0.1, y + h / 2 - 0.03, z + Math.sin(a) * 0.1, a, Math.cos(a) * 0.35, Math.sin(a) * 0.35), outline: false, mat: 0 }); } st.tufts++; };
-  for (let i = 0, n = low ? 26 : 64; i < n; i++) { const a = (i / n) * Math.PI * 2 + hash(i, 5) * 0.2, s = 1.06 + hash(i, 9) * 0.3, x = P.x + Math.cos(a) * P.rx * s, z = P.z + Math.sin(a) * P.rz * s;
-    if (x < P.xMin + 0.4 || pathD(x, z) < 2.8) continue; tuft(x, z, i); }
-  for (let x = -432; x <= -410; x += 2.2) for (let z = -80; z <= -56; z += 2.2) { const jx = x + hash(x, z * 1.3) * 1.4, jz = z + hash(z, x * 1.1) * 1.4; if (low && hash(jx, jz) > 0.5) continue;
-    if (slope(jx, jz) > 0.3 && pathD(jx, jz) > 3.0 && H(jx, jz) - y0 < 4 && hash(jz, jx) < 0.5) tuft(jx, jz, jx); }
   GATEJX.stats = st; return k.build(MATS, OUT);
 }
 

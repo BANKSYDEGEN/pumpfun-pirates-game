@@ -22,7 +22,7 @@ import { createIslands } from '../props.js';
 import { PVP_ARENA_R, ISLAND_TOKENS } from '../config.js';
 import { copyText } from '../tokenChip.js';
 import { isBase58 } from '../safe.js'; // [security] the DexScreener pair id goes into an iframe URL: base58 only
-import { SPOTS, TOWER_H, TAVERN_S, HARBOR_ISLAND, PIER, PIER_ANGLES, pierUV, pierDecks, groundY, footY, canWalk, buildIsland, buildFarIsland, buildChest, buildPlants, buildPalmGrove, buildFx, lagoon, tokenSlots, ISLAND_POIS, makeAtlas, shoreFoam, islandColliders, BERTHS, harborWalls, walkable, scaleMarkers } from './art.js';
+import { SPOTS, TOWER_H, TAVERN_S, HARBOR_ISLAND, PIER, PIER_ANGLES, pierUV, pierDecks, groundY, footY, canWalk, buildIsland, buildFarIsland, buildChest, buildPalmGrove, buildFx, lagoon, tokenSlots, ISLAND_POIS, makeAtlas, shoreFoam, islandColliders, BERTHS, harborWalls, walkable, scaleMarkers } from './art.js';
 import { Kit, M } from './kit.js';
 import { outlineMaterial, SWAY_DECL, SWAY_BODY } from './kit.js';
 import { bakeShip } from './bake.js';
@@ -131,13 +131,12 @@ const near = buildIsland({ low: LOW, atlas, decor, kitP, foot: FOOT }).build(MAT
 if (KIT) { const km = kitMesh(KIT, kitP, 'island_townkit'); if (km) near.add(km); }
 near.traverse(o => { if (o.isMesh && !o.userData.outline && o.userData.bucket !== 'glow') { o.castShadow = !LOW; o.receiveShadow = !LOW; } });
 const far = buildFarIsland().build({ toon: MATS.toon }, OUT); far.name = 'island_far'; far.visible = false;
-const plants = buildPlants(LOW, MATS.toon); plants.receiveShadow = !LOW;
 const foam = shoreFoam(uTime, LOW, ocean.uniforms.uWaves);
 const lagoonMesh = lagoon(uTime, ocean.uniforms.uWaves, LOW);                   // turquoise shallows + pier foam (1 call)
 const grove = buildPalmGrove(LOW, MATS.toon); grove.castShadow = !LOW;          // instanced palms (1 call)
 const fx = buildFx(uTime, LOW); if (LP) fx.material.uniforms.uSmoke.value.set(LP.smoke); // gulls + smoke (1 call)
 const setFxPx = () => { fx.material.uniforms.uPx.value = renderer.getDrawingBufferSize(new THREE.Vector2()).y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)); }; setFxPx();
-isle.add(near, far, foam, plants, lagoonMesh, grove, fx);
+isle.add(near, far, foam, lagoonMesh, grove, fx);
 if (COASTM) isle.visible = false; // the round Dock Town island is not part of the coast layout (kept only as the town frame)
 // on-foot island (blockout): chunked heightmap terrain, streamed jungle, main street + inland POIs
 if (FOOT) await FM.PV?.plazaShopsReady?.(LOW, renderer); // [Timothy] Blender storefront models (plaza v2) + the shared material library (KTX2 needs the renderer)
@@ -185,7 +184,7 @@ function setLod(d) {
   if (want === lod && setLod.done) return; lod = want; setLod.done = true;
   near.visible = chest.visible = lod !== 'far'; far.visible = lod === 'far';
   for (const o of outlines) o.visible = lod === 'near';
-  if (sparks) sparks.visible = lod === 'near'; foam.visible = lod !== 'far'; plants.visible = lod === 'near'; lagoonMesh.visible = grove.visible = lod !== 'far';
+  if (sparks) sparks.visible = lod === 'near'; foam.visible = lod !== 'far'; lagoonMesh.visible = grove.visible = lod !== 'far';
   near.traverse(o => { if (o.isMesh && !o.userData.outline && o.userData.bucket !== 'glow') o.castShadow = !LOW && lod === 'near'; });
 }
 

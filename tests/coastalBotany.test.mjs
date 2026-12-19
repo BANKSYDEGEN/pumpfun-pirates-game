@@ -21,12 +21,12 @@ test('wildflower cluster uses no more triangles than even one native flower',()=
  assert.equal(a.position.count/3,38);
  assert.ok(a.position.array.every(Number.isFinite)&&a.normal.array.every(Number.isFinite));
 });
-test('tree crown tone never edits geometry, trunks, coverage or native atlas attributes',()=>{
+test('distant tree tone leaves geometry, coverage and atlas attributes unchanged',()=>{
  const g=coastalShrub(false),m=g.attributes.aMat;
  assert.ok(g.attributes.aCardUv.array.every(x=>x>0&&x<1));
- m.setX(1,5);m.setX(2,14);
- const before=Array.from(g.attributes.color.array),h=coastCanopy(g);
- assert.equal(coastCanopy(g),h);
+ m.setX(1,7);m.setX(2,14);
+ const before=Array.from(g.attributes.color.array),h=coastCanopy(g,true);
+ assert.equal(coastCanopy(g,true),h);
  assert.deepEqual(Array.from(g.attributes.color.array),before);
  assert.notDeepEqual(Array.from(h.attributes.color.array),before);
  assert.deepEqual(Array.from(h.attributes.color.array.slice(3,6)),before.slice(3,6));

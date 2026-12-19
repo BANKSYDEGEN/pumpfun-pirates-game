@@ -84,8 +84,39 @@ export function shoreWildflowers(){
   return b.mesh();
 }
 const shaped=new WeakMap(), shapedLod=new WeakMap();
-/** Preserve trunk vertices, UV cards, broad makes of each crown and geometry
- * count; give leaf rows clustered shades instead of a single green slab. */
+// The native detailed variant had long, thin buttress tips but the solid
+// trunk is inside .79 m at the base. Only tuck those authored outer tips.
+export function softenBroadleafBark(g, detail) {
+  if (!detail) return;
+  const p=g.attributes.position, m=g.attributes.aMat, n=g.attributes.normal;
+  if (!p||!m||!n) return;
+  const tips=new Set();
+  for(let i=0;i<p.count;i++){
+    if(m.getX(i)!==5)continue;
+    m.setX(i,15); // broadleaf bark, not the shared palm-ring material
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),r=Math.hypot(x,z);
+    if(y>-.12||r<=.88)continue;
+    const t=(.88+(r-.88)*.31)/r;
+    p.setXYZ(i,x*t,y-.07,z*t);
+    tips.add(i);
+  }
+  m.needsUpdate=true;
+  if(!tips.size)return;
+  // Restore the original normals wherever a changed root face did not
+  // touch the vertex, so canopy shading and the trunk above stay identical.
+  const old=n.array.slice(), touch=new Set(), idx=g.index;
+  const at=i=>idx?idx.getX(i):i;
+  for(let i=0;i<(idx?.count??p.count);i+=3){
+    const a=at(i),b=at(i+1),c=at(i+2);
+    if(tips.has(a)||tips.has(b)||tips.has(c)){touch.add(a);touch.add(b);touch.add(c);}
+  }
+  g.computeVertexNormals();
+  for(let i=0;i<n.count;i++)if(!touch.has(i))n.setXYZ(i,old[i*3],old[i*3+1],old[i*3+2]);
+  p.needsUpdate=n.needsUpdate=true;
+  g.computeBoundingBox(); g.computeBoundingSphere();
+}
+/** Preserve the trunk proper, UV cards and crown silhouette/count. */
+
 export function coastCanopy(source,lod=false){
   const cache=lod?shapedLod:shaped;
   if(cache.has(source))return cache.get(source);
@@ -101,6 +132,7 @@ export function coastCanopy(source,lod=false){
       c.getY(v)*(.73+.22*sun+.12*patch),c.getZ(v)*(.74+.14*sun+.17*patch));
   }
   if(lod)shadeTreeLod(g);
+  else softenBroadleafBark(g,true);
   cache.set(source,g);return g;
 }
 // Medium and budget broadleaves use baked leaf masses, not the shadowed

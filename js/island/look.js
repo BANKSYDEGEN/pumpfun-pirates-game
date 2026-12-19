@@ -219,6 +219,17 @@ if (isM > 0) {
     d.y = mix(d.y,.51,clamp(green*.82+stone*.26+earth*.32,0.,.88));
     `}
   }${cards ? ` else if (isM == 14) { vec4 cc = texture2D(uCards, vCUv); if (cc.a < 0.5) discard; diffuseColor.rgb *= cc.rgb * 1.35; d = vec2(0.5, dot(cc.rgb, vec3(0.3, 0.6, 0.1)) * 1.4); }` : ''}
+  else if (isM == 15) { // broadleaf bark: existing grain layer, running up the trunk
+    vec3 p = vOP;
+    // The timber layer has grain along U. On the two trunk sides map the
+    // height to U, with a shallow lean and unsynchronised projection.
+    vec2 dx = texture(uDetail,vec3(p.y*.19+p.z*.11,p.z*.92+p.y*.035,2.)).rg;
+    vec2 dz = texture(uDetail,vec3(p.y*.18-p.x*.07,p.x*.86-p.y*.032+.37,2.)).rg;
+    vec2 dy = texture(uDetail,vec3(p.x*.27+p.z*.08,p.z*.55+p.x*.23,8.)).rg;
+    vec2 bark = dx*tw.x + dy*tw.y + dz*tw.z;
+    d = vec2(mix(.5,bark.x,.62),mix(.5,bark.y,.34));
+    diffuseColor.rgb *= vec3(1.16,1.07,1.00);
+  }
   else if (isM >= 21 || (uLibOn > 0.5 && (isM == 4 || isM == 7 || isM == 10 || isM == 11))) { // [Timothy] material library layer (libTex.js)
     int li = isM >= 21 ? min(isM - 21, 11) : (isM == 4 ? 8 : isM == 7 ? 3 : isM == 10 ? 4 : 0);
     if (uLibOn > 0.5) {
@@ -264,7 +275,7 @@ const FRAG_BUMP = `
 if (isM > 0) { // bump from the height layer (screen-space derivatives), no tangents needed
   vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
   float hx = dFdx(isH), hy = dFdy(isH); vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
-  vec3 grad = sign(det) * (hx * r1 + hy * r2) * uBump[isM == 1 || isM == 13 ? 0 : min(isM, 12)] * (isM == 14 ? 0.5 : 1.0);
+  vec3 grad = sign(det) * (hx * r1 + hy * r2) * (isM == 15 ? 0.40 : uBump[isM == 1 || isM == 13 ? 0 : min(isM, 12)]) * (isM == 14 ? 0.5 : 1.0);
   normal = normalize(abs(det) * normal - grad);
 }
 `;

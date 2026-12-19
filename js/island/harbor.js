@@ -4,7 +4,7 @@
 // the lighthouse). The harbor lighthouse (formerly on a props.js sea stack) now stands on the island's back headland.
 import * as THREE from 'three';
 import { toon } from '../toon.js';
-import { HARBOR_ISLAND, PIER, PIER_ANGLES, pierUV, BERTHS, groundY, buildIsland, buildFarIsland, buildChest, buildPlants, buildFlowers, makeAtlas, shoreFoam, islandColliders, harborWalls, SPOTS, TORCHES, CRAB_SPOTS } from './art.js';
+import { HARBOR_ISLAND, PIER, PIER_ANGLES, pierUV, BERTHS, groundY, buildIsland, buildFarIsland, buildChest, buildFlowers, makeAtlas, shoreFoam, islandColliders, harborWalls, SPOTS, TORCHES, CRAB_SPOTS } from './art.js';
 import { islandSurface, grassMaterial, detailTexture, buildBirds, buildCrabs, buildFlames, buildNets } from './look.js';
 import { M, outlineMaterial } from './kit.js';
 
@@ -31,11 +31,10 @@ export async function createHarborIsland({ quality, ocean }) {
   const DECOR = LOW ? ['P1R', 'P3L'] : ['P1R', 'P2L', 'P3R', 'P4L', 'P4R'];
   const nearKit = buildIsland({ low: LOW, atlas, decor: DECOR.map((id, i) => [BERTH[id].x, BERTH[id].z, BERTH[id].yaw, i]) });
   const far = buildFarIsland().build({ toon: MATS.toon }, OUT); far.visible = false;
-  const plants = buildPlants(LOW, grassMaterial(toon(0xffffff, null, { vertexColors: true }), uTime)); plants.receiveShadow = !LOW;
   const foam = shoreFoam(uTime, LOW, ocean.uniforms.uWaves);
   const chest = new THREE.Group(), c0 = SPOTS.chest; chest.position.set(c0.x, groundY(c0.x, c0.z) + 1.15, c0.z); chest.rotation.y = -0.9;
   chest.add(buildChest(LOW, atlas).build(MATS, OUT));
-  isle.add(far, plants, foam, chest);
+  isle.add(far, foam, chest);
 
   // ---- the harbor lighthouse, moved here from its sea stack: back headland (local -z, faces the open sea) ----
   let lz = -40; for (let z = -40; z >= -75; z -= 1) { if (groundY(0, z) >= 1.6) lz = z; else break; }
@@ -81,7 +80,7 @@ export async function createHarborIsland({ quality, ocean }) {
     near.visible = chest.visible = lod !== 'far'; far.visible = lod === 'far';
     near.traverse(o => { if (o.userData.outline) o.visible = lod === 'near'; });
     chest.traverse(o => { if (o.userData.outline) o.visible = lod === 'near'; });
-    plants.visible = lod === 'near'; foam.visible = lod !== 'far'; for (const e of extras) e.visible = lod === 'near' || (e === birds && lod === 'mid');
+    foam.visible = lod !== 'far'; for (const e of extras) e.visible = lod === 'near' || (e === birds && lod === 'mid');
     near.traverse(o => { if (o.isMesh && !o.userData.outline && o.userData.bucket !== 'glow') o.castShadow = !LOW && lod === 'near'; });
   }
   return {

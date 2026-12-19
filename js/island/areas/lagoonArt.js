@@ -1,7 +1,7 @@
 // [lagoon-rework] BANKSY: "keep same shape, make hill look better and make waterfall cooler, make path nicer, make fishing nicer."
 // Gill's Lagoon dressing, all COSMETIC (no colliders, decks, walk heights or interact points move: lagoon.js register() is untouched):
 //   1. hill: a layered rock-strata skin over the steep crater walls + Waterfall Hill (follows the exact terrain triangles, eased out to a
-//      mossy rim where the slope softens, skipped on trails / stairs / decks), ledge slabs along the contours, ferns + shrubs + vines
+//      mossy rim where the slope softens, skipped on trails / stairs / decks), ledge slabs along the contours, petal flowers + vines
 //   2. waterfall: a fast white veil + two side cascades over the existing curtain, plunge splash rings, droplet spray, rolling mist,
 //      a faint rainbow and light shafts (High only)
 //   3. path: a timber gateway with a hanging GILL'S LAGOON sign over the dock root, flower borders + lanterns along the cobbles
@@ -144,7 +144,7 @@ function skinMesh(g, MATS) { g.setAttribute('aMat', new THREE.Float32BufferAttri
 
 // ledge slabs + hanging vines + hill plants (instanced), placed off the skin's own samples so nothing floats
 function hillDressing({ S, F, H, LAKE, low, MATS, OUT }) {
-  const slabs = [], vines = [], ferns = [], bushes = [], flowers = [], rocks = [];
+  const slabs = [], vines = [], flowers = [], rocks = [];
   const pick = (seed, keep) => { for (let k = 0; k < keep.n; k++) { const i = Math.floor(hash(k, seed) * (S.nx - 2)) + 1, j = Math.floor(hash(seed, k * 1.37 + 0.5) * (S.nz - 2)) + 1; keep.fn(i, j, k); } };
   const _q = new THREE.Quaternion(), _e = new THREE.Euler(), mk = (x, y, z, yaw, tilt, s) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _q.setFromEuler(_e.set(tilt[0], yaw, tilt[1], 'YXZ')).clone(), new THREE.Vector3(...s));
   const clearOf = (x, z, pad) => !(F.onWalkway?.(x, z, pad)) && (F.trailDist ? F.trailDist(x, z) > 3.4 + pad : true) && rectD(x, z, NOTCH) > 3 && (!F.areaDeckAt || F.areaDeckAt(x, z) == null);
@@ -157,14 +157,16 @@ function hillDressing({ S, F, H, LAKE, low, MATS, OUT }) {
     const x = S.P[q * 3], y = S.P[q * 3 + 1], z = S.P[q * 3 + 2]; if (y < LAKE.y + 4 || !clearOf(x, z, 1)) return; const nearF = Math.hypot(x - FALLS.x, z - FALLS.z) < 45; if (!nearF && hash(i, j) > 0.35) return;
     const gx = H(x + 2, z) - H(x - 2, z), gz = H(x, z + 2) - H(x, z - 2), gl = Math.hypot(gx, gz) || 1, s = 0.8 + hash(j, i) * 1.2;
     vines.push(mk(x - gx / gl * 0.25, y, z - gz / gl * 0.25, Math.atan2(gx, gz), [0, 0], [1, s, 1])); } });
-  // plants on the gentler hill flanks: ferns, round shrubs, flower clumps, small mossy rocks (sunk 0.15 m)
+  // Retain the original small flower/rock distribution, but the legacy
+  // counts for stiff cone fans and spheres are accounting only, not meshes.
+  let retiredFans=0, retiredBlobs=0;
   const want = low ? { f: 70, b: 60, fl: 50, r: 20 } : { f: 260, b: 200, fl: 180, r: 70 };
   for (let k = 0; k < (low ? 1400 : 5200); k++) {
     const x = -296 + hash(k, 91) * 182, z = -288 + hash(k, 92) * 222, y = H(x, z), d = Math.hypot(x - LAKE.x, z - LAKE.z); if (d < LAKE.r + 1 || y < LAKE.y + 1.2) continue;
     const s = Math.hypot(H(x + 1.5, z) - H(x - 1.5, z), H(x, z + 1.5) - H(x, z - 1.5)) / 3; if (s > 1.05 || s < 0.12) continue; if (!clearOf(x, z, 1.2)) continue;
     const r = hash(k, 93), sc = 0.7 + hash(k, 94) * 0.8, yaw = hash(k, 95) * 6.28;
-    if (r < 0.34 && ferns.length < want.f) ferns.push(mk(x, y - 0.1, z, yaw, [0, 0], [sc, sc, sc]));
-    else if (r < 0.62 && bushes.length < want.b) bushes.push(mk(x, y - 0.2, z, yaw, [0, 0], [sc, sc * 0.85, sc]));
+    if (r < 0.34 && retiredFans < want.f) retiredFans++;
+    else if (r < 0.62 && retiredBlobs < want.b) retiredBlobs++;
     else if (r < 0.9 && flowers.length < want.fl) flowers.push(mk(x, y - 0.05, z, yaw, [0, 0], [sc, sc, sc]));
     else if (rocks.length < want.r) rocks.push(mk(x, y - 0.35 * sc, z, yaw, [(hash(k, 96) - 0.5) * 0.3, 0], [sc * 1.3, sc * 0.8, sc]));
   }
@@ -172,12 +174,10 @@ function hillDressing({ S, F, H, LAKE, low, MATS, OUT }) {
   grp.add(instanced(MATS, OUT, (q) => { W(q, jitter(new THREE.BoxGeometry(1, 1, 1, 3, 1, 2), 0.12, 3), (p) => p.y > 0.3 ? 0x6f9a44 : 0xa38d72, M(0, 0, 0), false); }, slabs, 'lagoon_slabs'));
   grp.add(instanced(MATS, OUT, (q) => { for (let j = 0; j < 3; j++) W(q, box(0.12, 3.2 - j * 0.7, 0.05), j % 2 ? C.VINE : 0x3f9a3a, M((j - 1) * 0.35, -(3.2 - j * 0.7) / 2, 0.02 * j), false);
     for (let j = 0; j < 5; j++) W(q, ball(0.22, 5, 3), 0x4caa44, M((hash(j, 1) - 0.5) * 0.8, -0.4 - j * 0.55, 0.05, 0, 0, 0, [1, 0.6, 0.5]), false); }, vines, 'lagoon_vines'));
-  grp.add(instanced(MATS, OUT, (q) => { for (let j = 0; j < 7; j++) { const a = j / 7 * Math.PI * 2; W(q, cyl(0.0, 0.16, 1.1, 3), j % 2 ? 0x3f9a3a : 0x5cb84a, M(Math.cos(a) * 0.35, 0.4, Math.sin(a) * 0.35, -a, 0, 0.9, [1, 1, 0.25]), false); } }, ferns, 'lagoon_ferns'));
-  grp.add(instanced(MATS, OUT, (q) => { W(q, ball(0.7, 7, 5), 0x3f8f3a, M(0, 0.5, 0)); W(q, ball(0.5, 6, 4), 0x56a845, M(0.45, 0.45, 0.2)); W(q, ball(0.45, 6, 4), 0x2f7a34, M(-0.4, 0.4, -0.2)); }, bushes, 'lagoon_bushes'));
   grp.add(instanced(MATS, OUT, (q) => { for (let j = 0; j < 5; j++) { const a = j * 1.3, r = 0.2 + j * 0.06; W(q, cyl(0.015, 0.02, 0.5, 3), 0x4a8a34, M(Math.cos(a) * r, 0.25, Math.sin(a) * r), false);
     W(q, ball(0.09, 5, 3), [0xffe066, 0xffffff, 0xff8ad8, 0xb98cff, 0xff6b4a][j], M(Math.cos(a) * r, 0.52, Math.sin(a) * r), false); } }, flowers, 'lagoon_flowers'));
   grp.add(instanced(MATS, OUT, (q) => { W(q, jitter(new THREE.IcosahedronGeometry(0.8, 1), 0.18, 5), (p) => p.y > 0.35 ? 0x6a9a3e : 0x9c9284, M(0, 0, 0)); }, rocks, 'lagoon_rocks'));
-  ART_STATS.slabs = slabs.length; ART_STATS.vines = vines.length; ART_STATS.plants = ferns.length + bushes.length + flowers.length; ART_STATS.rocks = rocks.length;
+  ART_STATS.slabs = slabs.length; ART_STATS.vines = vines.length; ART_STATS.plants = flowers.length; ART_STATS.rocks = rocks.length;
   return grp;
 }
 
@@ -460,16 +460,6 @@ export function dockDressing({ k, DOCK, DOCK_Y, LAKE, H }) {
   for (const [dx, dz, c] of [[-4.5, -6, 0xd8322f], [4.8, -12, 0xffc93c], [-5.2, -20, 0xf4efe6]]) W(k, ball(0.3, 8, 5), c, M(X + dx, LAKE.y + 0.12, zc + dz));
   return lanterns;
 }
-export function pathDressing({ k, H, low, pts, F, DOCK }) {
-  // flower borders + low shrubs just outside the kerbs of the lagoon approach (both sides), easing off at the dock root
-  const out = { flowers: [], shrubs: [] }; const _q = new THREE.Quaternion();
-  const L = []; for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], d = Math.hypot(bx - ax, bz - az); for (let s = 0; s < d; s += low ? 2.4 : 1.3) L.push([ax + (bx - ax) * s / d, az + (bz - az) * s / d, (bx - ax) / d, (bz - az) / d]); }
-  L.forEach(([x, z, tx, tz], i) => { for (const side of [-1, 1]) { const off = 4.3 + hash(i, side + 5) * 1.2, px = x - tz * off * side, pz = z + tx * off * side, y = H(px, pz);
-    if (Math.hypot(px - DOCK.x, pz - DOCK.z0) < 6 || !isFinite(y) || y < 20.6) continue; if (F?.areaDeckAt && F.areaDeckAt(px, pz) != null) continue;
-    const r = hash(i, side + 9), s = 0.75 + hash(i, side + 11) * 0.5; const m = new THREE.Matrix4().compose(new THREE.Vector3(px, y - 0.05, pz), _q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r * 6.28).clone(), new THREE.Vector3(s, s, s));
-    (r < 0.72 ? out.flowers : out.shrubs).push(m); } });
-  return out;
-}
 // water ripples round the dock posts + slow rings drifting through the pads (one quad over the dock)
 export function rippleSheet({ DOCK, LAKE, low }) {
   const zc = (DOCK.z0 + DOCK.z1) / 2, L = Math.abs(DOCK.z1 - DOCK.z0) + 18, posts = [];
@@ -510,9 +500,9 @@ export function lanternGlow(list, low) {
 export { signTexture };
 
 // ---------------------------------------------------------------- the one hook lagoon.js calls ----------------------------------------------------------------
-// ctx: { MATS, OUT, low, H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, PATH, avoid, lanterns } -> { tick(t) }
+// ctx: { MATS, OUT, low, H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, avoid, lanterns } -> { tick(t) }
 export function buildLagoonArt(ctx) {
-  const { MATS, OUT, low, H, waterfallHeight = H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, PATH, lanterns = [], dockHasSign = false } = ctx; const mats = [], t0 = performance.now(); let dead = false, F = null, skin = null, rev = -1;
+  const { MATS, OUT, low, H, waterfallHeight = H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, lanterns = [], dockHasSign = false } = ctx; const mats = [], t0 = performance.now(); let dead = false, F = null, skin = null, rev = -1;
   const px = () => { try { return Math.min(2, window.devicePixelRatio || 1); } catch { return 1; } };
   // The near effect stays intact; distance gets one broad, cheaper veil on the same curtain.
   const fx = waterfallFX({ H: waterfallHeight, LAKE, low }); near.add(fx.grp); mats.push(...fx.mats);
@@ -542,12 +532,6 @@ export function buildLagoonArt(ctx) {
     near.add(instanced(MATS, OUT, (q) => { for (let j = 0; j < 7; j++) { const a = j / 7 * 6.28; W(q, cyl(0, 0.09, 0.28, 3), j % 2 ? 0xffd0ea : 0xffffff, M(Math.cos(a) * 0.1, 0.11, Math.sin(a) * 0.1, -a, 0, 0.6, [1, 1, 0.35]), false); }
       W(q, ball(0.06, 6, 4), 0xffd23a, M(0, 0.12, 0), false); }, lotus, 'lagoon_lotus'));
     ART_STATS.pads = pads.length; ART_STATS.lotus = lotus.length; }
-  // path borders (flowers + shrubs, instanced)
-  const buildPath = () => { const d = pathDressing({ k: null, H, low, pts: PATH, F, DOCK });
-    near.add(instanced(MATS, OUT, (q) => { for (let j = 0; j < 6; j++) { const a = j * 1.05, r = 0.15 + (j % 3) * 0.12; W(q, cyl(0.015, 0.02, 0.45, 3), 0x4a8a34, M(Math.cos(a) * r, 0.22, Math.sin(a) * r), false);
-      W(q, ball(0.1, 5, 3), [0xffe066, 0xff8ad8, 0xffffff, 0xff6b4a, 0xb98cff, 0xffe066][j], M(Math.cos(a) * r, 0.47, Math.sin(a) * r), false); } W(q, ball(0.32, 6, 4), 0x4f9a3c, M(0, 0.08, 0, 0, 0, 0, [1.4, 0.5, 1.4]), false); }, d.flowers, 'lagoon_path_flowers'));
-    near.add(instanced(MATS, OUT, (q) => { W(q, ball(0.34, 7, 5), 0x3f8f3a, M(0, 0.22, 0)); W(q, ball(0.26, 6, 4), 0x5cae48, M(0.26, 0.2, 0.12)); W(q, ball(0.22, 6, 4), 0x2f7a34, M(-0.22, 0.16, -0.12)); for (let j = 0; j < 3; j++) W(q, ball(0.06, 4, 3), 0xff6b8a, M(Math.cos(j * 2.1) * 0.28, 0.42, Math.sin(j * 2.1) * 0.28), false); }, d.shrubs, 'lagoon_path_shrubs'));
-    ART_STATS.pathFlowers = d.flowers.length + d.shrubs.length; };
   // the hill skin + dressing need foot.js (trails / decks / exact triangles): already loaded in the game, so this resolves next tick
   const buildHill = () => { if (dead || !F) return; const ts = performance.now();
     if (skin) { for (const g of [near, far]) for (const o of [...g.children]) if (o.userData.lagoonHill) { g.remove(o); o.traverse(c => { if (c.isMesh && c.name !== 'lagoon_strata_far') c.geometry?.dispose(); }); } }
@@ -555,7 +539,7 @@ export function buildLagoonArt(ctx) {
     if (far) { const m2 = new THREE.Mesh(S.g, MATS.toon); m2.name = 'lagoon_strata_far'; m2.userData.lagoonHill = true; far.add(m2); }
     const dr = hillDressing({ S, F, H: F.H || H, LAKE, low, MATS, OUT }); dr.userData.lagoonHill = true; near.add(dr); skin = S; rev = F.TERRAIN ? F.TERRAIN.rev : 0;
     ART_STATS.hillMs = Math.round(performance.now() - ts); };
-  try { import('../foot.js').then(m => { F = m; buildPath(); buildHill(); }).catch(e => { console.warn('[lagoon-art] hill', e); try { buildPath(); } catch { } }); } catch (e) { console.warn('[lagoon-art]', e); }
+  try { import('../foot.js').then(m => { F = m; buildHill(); }).catch(e => { console.warn('[lagoon-art] hill', e); }); } catch (e) { console.warn('[lagoon-art]', e); }
   ART_STATS.buildMs = Math.round(performance.now() - t0);
   let tEdit = 0;
   return { stats: ART_STATS, dispose() { dead = true; },

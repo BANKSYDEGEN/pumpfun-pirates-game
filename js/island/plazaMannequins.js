@@ -8,8 +8,8 @@
 import * as THREE from 'three';
 export const MALE_SHOP_DISPLAYS = {
   ship_store: [
-    { x: -5.5, z: -4.5, y: 0, scale: 2, yaw: 0, gear: { outfit: 'shirt', hat: 'none' } },   // [ship-aaa] behind the hall's counters (lz -39.6)
-    { x: 6, z: -4.5, y: 0, scale: 2, yaw: 0, gear: { outfit: 'suit', hat: 'none' } },
+    { x: -5.5, z: -4.5, y: 0, height: 1.78, yaw: 0, gear: { outfit: 'shirt', hat: 'none' } },   // [ship-aaa] behind the hall's counters (lz -39.6)
+    { x: 6, z: -4.5, y: 0, height: 1.78, yaw: 0, gear: { outfit: 'suit', hat: 'none' } },
   ],
   // [clothes-aaa] the walk-in clothes shop (building frame: x across, z = toward the street, front wall z = +6, back wall z = -12);
   // [outfit-store] the building is Clothes + Accessories now (centre lx -44): the CLOTHING area is the left half (x -9.5 .. -0.5),
@@ -32,9 +32,9 @@ export const NECK = { m: 0.86, f: 0.9 };   // bind pose metres: nothing above th
 export const SHRINK = 0.012;   // metres (bind pose) the bare body sits inside the garments it wears
 export const STATUE_TONE = 0xbcae9a;   // pale warm stone: reads against the cream walls, warm under the shop's painted lamps
 let _matUsers = 0; const _geo = {}, _mats = {}, _lookClones = new Map();   // source garment material -> its lit clone (clothes shop)
-export function mannequinMaterial(src = null, key = 'm', v8 = false) {   // one matte stone per sex (it borrows that body's own albedo for value only)
+export function mannequinMaterial(src = null, key = 'm', v8 = false, cache = true) {   // one matte stone per sex (it borrows that body's own albedo for value only)
   const style = key + (v8 ? '-v8' : '');
-  if (!_mats[style]) { const m = _mats[style] = new THREE.MeshLambertMaterial({ color: STATUE_TONE, map: src?.map || null, normalMap: src?.normalMap || null, side: THREE.DoubleSide, name: 'mannequin_stone' });
+  if (!cache || !_mats[style]) { const m = new THREE.MeshLambertMaterial({ color: STATUE_TONE, map: src?.map || null, normalMap: src?.normalMap || null, side: THREE.DoubleSide, name: 'mannequin_stone' });
     m.userData.mannequin = true;
     m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
       float lum7 = dot(texture2D(map, vMapUv).rgb, vec3(.2126, .7152, .0722));
@@ -52,7 +52,8 @@ export function mannequinMaterial(src = null, key = 'm', v8 = false) {   // one 
           #include <opaque_fragment>`);
       }
     };
-    m.customProgramCacheKey = () => v8 ? 'mannequin-stone-v8' : 'mannequin_stone'; }
+    m.customProgramCacheKey = () => v8 ? 'mannequin-stone-v8' : 'mannequin_stone';
+    if (!cache) return m; _mats[style] = m; }
   return _mats[style];
 }
 async function maskPixels(url) {
@@ -95,6 +96,19 @@ export function cullStaticShopFigure(root) {
  root.traverse(o=>{if(!o.isMesh)return;if(o.isSkinnedMesh)o.computeBoundingSphere();else if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
   const b=o.isSkinnedMesh?o.boundingSphere:o.geometry.boundingSphere;o.frustumCulled=!!b&&Number.isFinite(b.radius)&&b.radius>0;if(o.isSkinnedMesh&&o.frustumCulled)b.radius+=.001;});
 }
+// Figures in stores use the same 1.78m floor-to-crown scale as neighboring
+// keepers. Measure the parsed body in the display pose, not an authored GLB
+// unit multiplier (which previously made these two merchants enormous).
+export function fitStoreMerchant(root, y, height) {
+  root.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(root, true);
+  const span = bounds.max.y - bounds.min.y;
+  if (!Number.isFinite(span) || span <= 0.01) return false;
+  const scale = height / span;
+  root.scale.setScalar(scale);
+  root.position.y = y - bounds.min.y * scale;
+  return true;
+}
 export function addMaleShopDisplays(parent, id, low = false, look = null) {
   const list = MALE_SHOP_DISPLAYS[id]; if (!list) return;
   const lod = new THREE.LOD(); lod.name = 'v7_shop_displays_' + id;
@@ -110,8 +124,11 @@ export function addMaleShopDisplays(parent, id, low = false, look = null) {
     await applyGear(p, { ...d.gear, body: d.female ? 1 : 0, pants: 'classic_pants', boots: 'boots_classic' });
     if (blank) { const sm = await blankBody(p, !!d.female, true); if (sm && look && !sm.userData.clothesLook) look(sm);
       if (look) p.root.traverse(o => { if (o.isMesh && o.material && !o.userData.blank) o.material = Array.isArray(o.material) ? o.material.map(m => litClone(m, look)) : litClone(o.material, look); }); }
-    p.mixer.setTime(.35); p.root.name = 'v7_mannequin_' + id + '_' + i;
-    p.root.position.set(d.x, d.y ?? .718, d.z); p.root.rotation.y = d.yaw; p.root.scale.setScalar(d.scale ?? 1.3);   // [clothes-aaa] y .2 = the clothes shop's display plinths
+    p.mixer.setTime(.35);
+    const fit = d.height && fitStoreMerchant(p.root, d.y, d.height);
+    p.root.name = 'v7_mannequin_' + id + '_' + i;
+    p.root.position.set(d.x, fit ? p.root.position.y : (d.y ?? .718), d.z); p.root.rotation.y = d.yaw;
+    if (!fit) p.root.scale.setScalar(d.height ? 1.3 : (d.scale ?? 1.3));   // [clothes-aaa] y .2 = the clothes shop's display plinths
     p.root.traverse(o => { if (o.isMesh) { o.castShadow = !low; o.frustumCulled = false; } });
     group.add(p.root); cullStaticShopFigure(p.root); return p;
   })));
@@ -119,3 +136,162 @@ export function addMaleShopDisplays(parent, id, low = false, look = null) {
   lod.addEventListener('removed', () => { if (!ready) { if (blank && --_matUsers <= 0) { _matUsers = 0; disposeBlankForms(); } return; } ready.then(ps => { for (const p of ps) { try { p.dispose?.(); } catch {} } }).catch(() => {});
     if (blank && --_matUsers <= 0) { _matUsers = 0; disposeBlankForms(); } });
 }
+
+// Physical display sockets relative to the Clothes & Accessories building.
+// LOD0 has four wall casts and the hat stand; LOD1 already omits two wall
+// casts; distant LOD2 has no interior. Real masks, hats, racks and plinths
+// remain in the original shop GLB (we only drop its plaster triangles).
+const SHELF_ROWS = [
+  { x: .944, y: 1.915, z: 3.60, female: false, yaw: Math.PI/2, height:.438 },
+  { x: .932, y: 1.915, z: 2.55, female: true, yaw: Math.PI/2, height:.438 },
+  { x: .944, y: 1.915, z: 1.50, female: false, yaw: Math.PI/2, height:.438 },
+  { x: .932, y: 1.915, z: .45, female: true, yaw: Math.PI/2, height:.438 },
+];
+const HAT_STAND = { x:8.65,y:1.345,z:-9.965,female:false,yaw:-.22,height:.755,rear:true };
+export const accessoryHeadSlots = (lod) => lod === 0 ? [...SHELF_ROWS, HAT_STAND] :
+  lod === 1 ? [...SHELF_ROWS.slice(0,2),HAT_STAND] : [];
+export function accessoryPlasterIndex(geo, matrix, slots) {
+  const p=geo.attributes.position, c=geo.attributes.color, src=geo.index;
+  if (!p || !c || !src || !slots.length) return null;
+  const loc=new Int8Array(p.count).fill(-1), links=new Int32Array(p.count).fill(-1);
+  const v=new THREE.Vector3(), weld=new Map();
+  const find=(a)=>{while(links[a]!==a){links[a]=links[links[a]];a=links[a];}return a;};
+  const join=(a,b)=>{const u=find(a),v=find(b);if(u!==v)links[v]=u;};
+  for(let i=0;i<p.count;i++){
+    v.fromBufferAttribute(p,i).applyMatrix4(matrix);
+    const id=slots.findIndex(d=>d.rear ? v.x>8.38&&v.x<8.92&&v.y>1.36&&v.y<2.03&&v.z>-10.17&&v.z<-9.73
+      : v.x>.72&&v.x<1.07&&v.y>1.92&&v.y<2.36&&Math.abs(v.z-d.z)<.185);
+    if(id<0)continue;
+    loc[i]=id;links[i]=i;
+    const key=[Math.round(v.x*1e4),Math.round(v.y*1e4),Math.round(v.z*1e4)].join(',');
+    const other=weld.get(key);if(other==null)weld.set(key,i);else join(other,i);
+  }
+  // The old flat-shaded casts have duplicated vertices and multiple darker
+  // face colors. Match whole, isolated connected components, anchored by the
+  // source plaster pigment. Components extending outside the known boxes stay.
+  for(let i=0;i<src.count;i+=3){
+    const a=src.getX(i),b=src.getX(i+1),d=src.getX(i+2);
+    if(loc[a]>=0&&loc[a]===loc[b]&&loc[a]===loc[d]){join(a,b);join(a,d);}
+  }
+  const plaster=new Set(), clipped=new Set();
+  for(let i=0;i<p.count;i++){
+    if(loc[i]<0)continue;
+    if(Math.abs(c.getX(i)-.659)<.012&&Math.abs(c.getY(i)-.612)<.012&&Math.abs(c.getZ(i)-.533)<.012)plaster.add(find(i));
+  }
+  const index=[], removed=new Uint16Array(slots.length);
+  for(let i=0;i<src.count;i+=3){
+    const a=src.getX(i),b=src.getX(i+1),d=src.getX(i+2);
+    if(loc[a]!==loc[b]||loc[a]!==loc[d])for(const k of [a,b,d])if(loc[k]>=0)clipped.add(find(k));
+  }
+  for(let i=0;i<src.count;i+=3){
+    const a=src.getX(i),b=src.getX(i+1),d=src.getX(i+2),tag=loc[a];
+    if(tag>=0&&tag===loc[b]&&tag===loc[d]&&plaster.has(find(a))&&!clipped.has(find(a)))removed[tag]++;
+    else index.push(a,b,d);
+  }
+  // Guard against changed Blender files accidentally hiding the wrong prop.
+  if(removed.some((n,i)=>n<5||n>(slots[i].rear?240:100)))return null;
+  return { index, removed };
+}
+
+// A single static neutral-pose head per sex shared by all sockets in a LOD.
+// Cut the existing sculpt at the neck (both bind-pose cut planes are above
+// the lifted shoulders/hands); copy only position, normal and UV. Weld
+// identical full vertex records only, preserving all original UV chart seams.
+export function castShopHead(src, female) {
+  const {position:p, normal:n, uv}=src.attributes;
+  if(!p||!n||!uv)return null;
+  const cut=female ? .878 : .818, pts=[],nr=[],tex=[],ix=[], cache=new Map(), rim=[];
+  const data=(i)=>[p.getX(i),p.getY(i),p.getZ(i), n.getX(i),n.getY(i),n.getZ(i), uv.getX(i),uv.getY(i)];
+  function emit(v){
+    const [x,y,z,nx,ny,nz,u,w]=v;
+    const key=[x,y,z,nx,ny,nz,u,w].map(x=>Math.round(x*1e6)).join(',');
+    let i=cache.get(key);if(i!=null)return i;
+    i=pts.length/3;cache.set(key,i);pts.push(x,y-cut,z);const len=Math.hypot(nx,ny,nz)||1;nr.push(nx/len,ny/len,nz/len);tex.push(u,w);return i;
+  }
+  const triangle=(a,b,c)=>{if(a!==b&&a!==c&&b!==c)ix.push(a,b,c);};
+  const get=src.index?(i)=>src.index.getX(i):(i)=>i;
+  for(let i=0,N=src.index?.count??p.count;i<N;i+=3){
+    const a=get(i),b=get(i+1),c=get(i+2);
+    if(Math.max(p.getY(a),p.getY(b),p.getY(c))<cut)continue;
+    const src=[data(a),data(b),data(c)], out=[];
+    for(let k=0;k<3;k++){
+      const a=src[k], b=src[(k+1)%3], inA=a[1]>=cut, inB=b[1]>=cut;
+      if(inA)out.push(a);
+      if(inA!==inB){const t=(cut-a[1])/(b[1]-a[1]), v=a.map((x,j)=>x+(b[j]-x)*t);v[1]=cut;rim.push(v);out.push(v);}
+    }
+    if(out.length>=3){const a=emit(out[0]);for(let k=1;k+1<out.length;k++)triangle(a,emit(out[k]),emit(out[k+1]));}
+  }
+  if(!ix.length)return null;
+  // A hidden underside cap keeps the cut from becoming a see-through cavity.
+  if(rim.length>=3){
+    const loX=Math.min(...rim.map(v=>v[0])),hiX=Math.max(...rim.map(v=>v[0]));
+    const loZ=Math.min(...rim.map(v=>v[2])),hiZ=Math.max(...rim.map(v=>v[2]));
+    const center=pts.length/3, x=(loX+hiX)/2,z=(loZ+hiZ)/2, N=20;
+    pts.push(x,0,z);nr.push(0,-1,0);tex.push(rim[0][6],rim[0][7]);
+    for(let i=0;i<N;i++){const a=2*Math.PI*i/N;pts.push(x+Math.cos(a)*(hiX-loX)*.495,-.0002,z+Math.sin(a)*(hiZ-loZ)*.495);nr.push(0,-1,0);tex.push(rim[0][6],rim[0][7]);}
+    for(let i=0;i<N;i++)ix.push(center,center+i+1,center+(i+1)%N+1);
+  }
+  const g=new THREE.BufferGeometry().setIndex(ix);
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(nr,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(tex,2));
+  g.computeBoundingBox();g.computeBoundingSphere();return g;
+}
+
+export function addAccessoryShopHeads(lod, low, look = null) {
+  if (!lod || !lod.levels?.length) return;
+  let pending=null, gone=false;
+  const casts=[], replacements=[], upd=lod.update.bind(lod);
+  const start=()=>pending||=(async()=>{
+    const {loadPirateGLB,PIRATE_GLB,pirateLookRevision}=await import('../pirateGLB.js');
+    // Phone: use the existing decimated sculpt from the precached crew
+    // assets, not runtime vertex clustering, which tears some atlas seams.
+    // Only read it here: no vessel rig, body selection or wardrobe is changed.
+    const glbs=await Promise.all(['male','female'].map(s=>loadPirateGLB(low
+      ? `assets/pirates/pirate_${s}_v7_crew.glb` : PIRATE_GLB[s].lo)));
+    if(gone)return;
+    const v8=pirateLookRevision({lod:'lo',phone:low,v8Display:!low,query:typeof location==='undefined'?'':location.search})===8;
+    for(const [k,gl] of glbs.entries()){
+      let body=null;gl.scene.traverse(o=>{if(o.isSkinnedMesh&&o.geometry.attributes._tint)body=o;});
+      if(!body)throw new Error('No pirate sculpt');
+      const geo=castShopHead(body.geometry,k===1);
+      if(!geo)throw new Error('No head cast');
+      const material=mannequinMaterial(body.material,k?'f':'m',v8,false);if(look)look(material);
+      casts.push({geo,material});
+    }
+    for(const {object:level} of lod.levels){
+      const number=+(/_LOD(\d)$/.exec(level.name)||[])[1], slots=accessoryHeadSlots(number);
+      if(!slots.length)continue;
+      const solid=level.children.find(o=>o.isMesh&&o.name.endsWith('_solid'));
+      if(!solid)continue;solid.updateMatrix();
+      const cut=accessoryPlasterIndex(solid.geometry,solid.matrix,slots);
+      if(!cut)continue;
+      // Share the original packed vertices instead of cloning the room's buffers.
+      const old=solid.geometry, geo=new THREE.BufferGeometry();
+      for(const [name,attribute] of Object.entries(old.attributes))geo.setAttribute(name,attribute);
+      geo.setIndex(cut.index);geo.boundingBox=old.boundingBox;geo.boundingSphere=old.boundingSphere;
+      solid.geometry=geo;replacements.push({solid,old,geo});
+      for(const [k,{geo,material}] of casts.entries()){
+        const row=slots.filter(d=>+d.female===k);if(!row.length)continue;
+        const mesh=new THREE.InstancedMesh(geo,material,row.length), mark=new THREE.Object3D();
+        mesh.name='accessory_pirate_head_'+(k?'female':'male');mesh.userData.lookRevision=v8?8:7;
+        mesh.castShadow=!low;mesh.receiveShadow=!low;
+        row.forEach((d,i)=>{mark.position.set(d.x,d.y,d.z);mark.rotation.y=d.yaw;
+          mark.scale.setScalar(d.height/geo.boundingBox.max.y);mark.updateMatrix();mesh.setMatrixAt(i,mark.matrix);});
+        mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();level.add(mesh);
+      }
+    }
+  })().catch(e=>console.warn('[accessory heads]',e));
+  lod.update=(camera)=>{
+    upd(camera);
+    if(!pending&&lod.getCurrentLevel()===0&&camera.getWorldPosition(_headCamera).distanceTo(lod.getWorldPosition(_headShop))<(low?20:25))start();
+  };
+  Object.defineProperty(lod.userData,'accessoryHeadsReady',{get:start,configurable:true});
+  lod.addEventListener('removed',()=>{
+    gone=true;
+    for(const {solid,old,geo} of replacements){solid.geometry=old;geo.dispose();}
+    for(const {object:level} of lod.levels)for(const mesh of [...level.children])if(mesh.name.startsWith('accessory_pirate_head_')){mesh.removeFromParent();mesh.dispose();}
+    for(const {geo,material} of casts){geo.dispose();material.dispose();}
+  });
+}
+const _headCamera=new THREE.Vector3(), _headShop=new THREE.Vector3();

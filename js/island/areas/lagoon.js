@@ -2,7 +2,7 @@
 //   - fishing dock on the south shore: cast, wait for the bite, REEL IN in the window; 8 species -> fish journal (cosmetic, local)
 //   - Grandpa Gill (NPC) at the dock: your journal + biggest catch; the fish market (gold) waits on BANKSY (flags.js)
 //   - stepping stones round the west rim, through the waterfall into a hidden grotto: once-a-day chest + the first River Pearl
-//   - River Pearls (6): one in the grotto, five rare catches. Reeds + lily pads instanced; dock / grotto / NPC lazy-built (index.js)
+//   - River Pearls (6): one in the grotto, five rare catches. Lily pads instanced; dock / grotto / NPC lazy-built (index.js)
 import * as THREE from 'three';
 import { Kit, M, box, cyl, ball, hash, jitter, W, C, npc, openChest, store, today, instanced, sm } from './common.js';
 import { AREA_GOLD_ON, PENDING } from './flags.js';
@@ -68,7 +68,11 @@ export default {
     { const x = DOCK.x - 3.4, z = DOCK.z1 + 6, y = LAKE.y; W(k, box(1.4, 0.5, 3.6), C.WOOD, M(x, y + 0.1, z)); W(k, box(1.1, 0.1, 3.2), C.WOOD_D, M(x, y + 0.32, z), false); W(k, box(1.4, 0.12, 0.3), C.WOOD_L, M(x, y + 0.45, z), false);
       W(k, cyl(0.22, 0.7, 0.5, 4), C.WOOD, M(x, y + 0.1, z - 2.0, Math.PI / 4, -Math.PI / 2), false); }
     // Grandpa Gill: straw hat, white beard, rod
-    k.at(M(GILL.x, H(GILL.x, GILL.z), GILL.z, Math.PI * 0.15), () => { npc(k, { shirt: 0x3a7ab8, pants: 0x4a3a2a, beard: C.WHITE, hat: 'straw', prop: 'rod' }); W(k, box(0.6, 0.45, 0.6), C.WOOD, M(-0.9, 0.22, -0.4)); });
+    k.at(M(GILL.x, H(GILL.x, GILL.z), GILL.z, Math.PI * 0.15), () => {
+      if (!GILL_DOCK_ON) npc(k, { shirt: 0x3a7ab8, pants: 0x4a3a2a, beard: C.WHITE, hat: 'straw', prop: 'rod' });
+      else k.pn += 17; // reserve the retired map figure's original Kit piece IDs, never emit its meshes
+      W(k, box(0.6, 0.45, 0.6), C.WOOD, M(-0.9, 0.22, -0.4));
+    });
     };
     if(GILL_DOCK_ON)k.visualSection('gill_legacy_dock',legacy);else legacy();
     const dk=new Kit();const design=GILL_DOCK_ON?gillTimber(dk,{DOCK,DOCK_Y,GILL,H,LAKE,low}):null;
@@ -98,13 +102,10 @@ export default {
     }
     // chest (animated lid) in the grotto; opened today -> open
     const ch = openChest(MATS, OUT, { c: 0x3a6a8a, band: C.GOLD }); ch.grp.position.set(-206, GROTTO.y, GROTTO.z0 + 2.2); near.add(ch.grp); if ((store.get().chests || {}).lagoon_grotto === today()) ch.open(-10);
-    // reeds round the rim + lily pads on the water (instanced, near set only)
-    const reeds = [], pads = []; const avoid = (x, z) => Math.hypot(x - DOCK.x, z - DOCK.z0) < 7 || Math.hypot(x - ENTRY[0], z - ENTRY[1]) < 6 || STONES.some(s => Math.hypot(x - s.x, z - s.z) < 2.6);
-    for (let i = 0; i < (low ? 110 : 260); i++) { const a = hash(i, 11) * Math.PI * 2, r = LAKE.r - 4 + hash(i, 12) * 7, x = LAKE.x + Math.cos(a) * r, z = LAKE.z + Math.sin(a) * r, y = H(x, z);
-      if (y > LAKE.y + 3.5 || y < LAKE.y - 1.35 || Math.hypot(x - (LAKE.x + 53), z - (LAKE.z + 21)) < 25 || avoid(x, z)) continue; const s = 0.7 + hash(i, 13) * 0.8; reeds.push(new THREE.Matrix4().compose(new THREE.Vector3(x, Math.max(y, LAKE.y - 0.3), z), new THREE.Quaternion().setFromEuler(new THREE.Euler((hash(i, 14) - 0.5) * 0.3, a, (hash(i, 15) - 0.5) * 0.3)), new THREE.Vector3(s, s, s))); }
+    // Lily pads on the water (instanced, near set only)
+    const pads = []; const avoid = (x, z) => Math.hypot(x - DOCK.x, z - DOCK.z0) < 7 || Math.hypot(x - ENTRY[0], z - ENTRY[1]) < 6 || STONES.some(s => Math.hypot(x - s.x, z - s.z) < 2.6);
     for (let i = 0; i < (low ? 24 : 48); i++) { const a = hash(i, 21) * Math.PI * 2, r = 12 + hash(i, 22) * 34, x = LAKE.x + Math.cos(a) * r, z = LAKE.z + Math.sin(a) * r; if (avoid(x, z) || (Math.abs(x - DOCK.x) < 5 && z > DOCK.z1 - 10)) continue;
       const s = 0.7 + hash(i, 23) * 0.7; pads.push(new THREE.Matrix4().compose(new THREE.Vector3(x, LAKE.y + 0.06, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a * 3), new THREE.Vector3(s, 1, s))); }
-    near.add(instanced(MATS, OUT, (q) => { for (let j = 0; j < 4; j++) W(q, cyl(0.03, 0.06, 1.8 + j * 0.25, 4), j % 2 ? C.REED : C.REED_D, M((j - 1.5) * 0.15, 0.9 + j * 0.12, (j % 2) * 0.1, 0, (j - 1.5) * 0.1), false); W(q, cyl(0.07, 0.07, 0.35, 5), 0x6b4527, M(0.15, 2.2, 0), false); }, reeds, 'lagoon_reeds'));
     if (!LAGOON_ART) near.add(instanced(MATS, OUT, (q) => { W(q, cyl(0.6, 0.6, 0.04, 8, 1), 0x3f9a3a, M(0, 0, 0), false); W(q, cyl(0.12, 0.12, 0.06, 6), 0xff9ad0, M(0.25, 0.04, 0.1), false); }, pads, 'lagoon_pads')); // [lagoon-rework] notched pads + lotus in lagoonArt.js
     // the bobber (shown while fishing)
     const bob = new THREE.Group(); { const kb = new Kit(); W(kb, ball(0.16, 8, 5), C.RED, M(0, 0.1, 0), false); W(kb, ball(0.15, 8, 5), C.WHITE, M(0, -0.04, 0), false); W(kb, cyl(0.02, 0.02, 0.3, 3), C.IRON, M(0, 0.32, 0), false); bob.add(kb.build(MATS, OUT)); }

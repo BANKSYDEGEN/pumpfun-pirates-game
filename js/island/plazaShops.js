@@ -6,7 +6,7 @@
 // footprints, counters, interact points and walk surfaces are unchanged. Extra prop colliders ride in the GLB (node extras).
 // &shopsglb=0 = the procedural blockout shells (also the fallback if the GLB fails to load).
 import * as THREE from 'three';
-import { addMaleShopDisplays } from './plazaMannequins.js';
+import { addMaleShopDisplays, addAccessoryShopHeads } from './plazaMannequins.js';
 import { addShopKeepers } from './shopKeepers.js';   // [shop-npcs] V7 keepers behind the Clothes + Accessories counters
 import { clothesSurface, clothesLookSetup, shipSurface, shipLookSetup } from './clothesLook.js';   // [clothes-aaa] the walk-in clothes shop's painted light
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -313,6 +313,7 @@ export function buildPlazaShops(roadY) {
     if (id === 'ship_store') shipLookSetup(lod);   // [ship-aaa] its keepers ride in SHIP_STORE_PLACES (below)
     else { addMaleShopDisplays(lod, id, SHOPS_KIT.low, look); if (look) clothesLookSetup(lod); }
     // [shop-npcs] building frame (front wall z +6, back wall z -12, counters at Blender y 9.2 = z -9.2): one keeper behind each area's counter
+    if (id === 'shop_clothes') addAccessoryShopHeads(lod, SHOPS_KIT.low, look);
     if (id === 'shop_clothes') addShopKeepers(lod, [{ x: -5, y: 0, z: -10.6, yaw: 0 }, { x: 5, y: 0, z: -10.6, yaw: 0 }], SHOPS_KIT.low, 'outfit_store_keepers');
     root.add(lod); }
   if (DOCKS_KIT) { const dd = DOCKS_KIT.low ? [0] : [0, 70];

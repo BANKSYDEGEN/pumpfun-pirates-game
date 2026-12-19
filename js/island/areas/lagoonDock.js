@@ -98,9 +98,13 @@ export function gillSign(p){
 export function gillyPirate({near,low,H,GILL,MATS,OUT}){
  const home=new T.Group();home.name='gilly_pirate';home.position.set(GILL.x,H(GILL.x,GILL.z),GILL.z);home.rotation.y=-.44;near.add(home);
  const k=new Kit();npc(k,{shirt:teal,pants:0x514238,beard:0xddd5c5,hat:'straw',prop:'rod'});
- const fallback=k.build(MATS,OUT);fallback.name='gilly_fallback';fallback.traverse(o=>{if(o.userData.outline)o.visible=false;});home.add(fallback);
+ const fallback=k.build(MATS,OUT);fallback.name='gilly_fallback';
+ // Production's periodic static batching must not lift this waiting model out
+ // of its switchable group while the native pirate is being loaded.
+ fallback.traverse(o=>{o.userData.noMerge=true;if(o.userData.outline)o.visible=false;});
+ fallback.scale.setScalar(1.88/2.33);home.add(fallback);
+ const native=new T.Group();native.name='gilly_native';native.visible=false;home.add(native);
  let fig,dead=false,started=false;
- const hide=()=>{if(dead)return;fallback.visible=false;fig.visible=true;};
  function tick(camera){
    if(started||dead||!camera)return;
    if(home.position.distanceToSquared(camera)>(low?37:62)**2)return;
@@ -113,21 +117,45 @@ export function gillyPirate({near,low,H,GILL,MATS,OUT}){
        if(dead)return;setBodyLook(p,gear);
        try{await gearOnReady({userData:{gear}},p);}catch{return;}
        if(dead)return;
-       // The idle pirate uses a predictable 1.78 m art height. Anchor the brim just
-       // above its crown rather than trusting quantized skinned-mesh bounds.
-       const hat=strawHat();hat.name='gilly_straw_hat';hat.position.set(0,1.73,.018);hat.rotation.z=-.07;home.add(hat);
-       let hand=null;
-       p.scene.traverse(o=>{if(o.isBone&&/^(hand|forearm)[_.-]?r$/i.test(o.name))hand=o;});
+       // Measure the skinned, dressed idle pose. Bind bounds can include
+       // quantized geometry at a very different scale than the visible pirate.
+       p.mixer.update(0);native.updateWorldMatrix(true,false);native.updateMatrixWorld(true);
+       const bbox=new T.Box3().setFromObject(p.scene,true);
+       const h=bbox.max.y-bbox.min.y;
+       if(!Number.isFinite(h)||h<.02||!Number.isFinite(bbox.min.y))return;
+       const scale=1.78/h;
+       fig.scale.setScalar(scale);fig.position.y=(home.position.y-bbox.min.y)*scale;
+       const hat=strawHat();hat.name='gilly_straw_hat';hat.position.set(0,1.76,.018);hat.rotation.z=-.07;native.add(hat);
+       let hand=null,forearm=null;
+       p.scene.traverse(o=>{
+         if(o.isBone&&/^hand[_.-]?r$/i.test(o.name))hand=o;
+         else if(o.isBone&&/^forearm[_.-]?r$/i.test(o.name))forearm=o;
+       });
+       hand ||= forearm;
        if(hand){
          const rod=new T.Mesh(new T.CylinderGeometry(.009,.019,1.55,5),new T.MeshLambertMaterial({color:0x795039}));
-         rod.name='gilly_held_rod';rod.position.set(.12,.19,.07);rod.rotation.set(.58,0,-.28);hand.add(rod);
+         rod.name='gilly_held_rod';
+         // Exported hand bones can be authored in centimetres or another rig
+         // scale. Convert the rod's metre-sized geometry and grip offset.
+         const rig=hand.getWorldScale(new T.Vector3());
+         if(Math.min(rig.x,rig.y,rig.z)>1e-5){
+           rod.scale.set(1/rig.x,1/rig.y,1/rig.z);
+           rod.position.set(.018/rig.x,.012/rig.y,.015/rig.z);
+           rod.rotation.set(.58,0,-.28);hand.add(rod);
+         }else{rod.geometry.dispose();rod.material.dispose();}
        }
-       p.root.traverse(o=>{if(o.isMesh)o.castShadow=false;});hide();
+       p.root.traverse(o=>{if(o.isMesh)o.castShadow=false;});
+       // Body, hat and prop become visible together, with only one actor.
+       fallback.visible=false;native.visible=true;
      }});
-     fig.visible=false;home.add(fig);
+     native.add(fig);
    }).catch(()=>{});
  }
- return {tick,dispose(){dead=true;fig?.userData.dispose?.();}};
+ return {tick,dispose(){
+   if(dead)return;dead=true;
+   for(const name of ['gilly_straw_hat','gilly_held_rod'])native.getObjectByName(name)?.traverse(o=>{if(o.isMesh)o.material.dispose();});
+   fig?.userData.dispose?.();
+ }};
 }
 function strawHat(){
  const g=new T.Group(),mat=new T.MeshLambertMaterial({color:0xb29256});

@@ -659,25 +659,6 @@ const PALMS = (() => {
   for (const [x, z] of [[-52, -22], [-30, -26], [-54, -4]]) out.push([x, z, 9 + r() * 2, 1.0, Math.atan2(x, z)]); // hill flanks
   return out;
 })();
-// instanced ground foliage (grass tufts + ferns): ONE InstancedMesh (1 draw call), near LOD only
-export function buildPlants(low, mat) {
-  const parts = [];
-  for (let i = 0; i < 5; i++) { const g = new THREE.ConeGeometry(0.16, 1.1 + (i % 2) * 0.4, 3); g.translate(0, 0.5, 0); g.rotateZ((i - 2) * 0.28); g.rotateY(i * 1.3); parts.push(g.toNonIndexed()); }
-  const pos = [], col = []; const c1 = C(0x2fbf4a), c2 = C(0x9cf06a);
-  for (const g of parts) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); const c = c1.clone().lerp(c2, Math.min(1, P.getY(i) / 1.4)); col.push(c.r, c.g, c.b); } g.dispose(); }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
-  const N = low ? 450 : 900, r = rng(99), mats = [], mm = new THREE.Matrix4(), J = SPOTS.jungle;
-  for (let tries = 0; mats.length < N && tries < N * 12; tries++) {
-    const jungle = tries % 3 === 0, a = r() * Math.PI * 2, rr = jungle ? Math.sqrt(r()) * J.r * 1.15 : Math.sqrt(r()) * 62;
-    const x = jungle ? J.x + Math.cos(a) * rr : Math.cos(a) * rr, z = jungle ? J.z + Math.sin(a) * rr : Math.sin(a) * rr, y = groundY(x, z);
-    if (y < 2.7 || Math.hypot(x, z) > edgeR(Math.atan2(z, x)) - 6 || pathDist(x, z) < 3 || Math.hypot(x - SPOTS.plaza.x, z - SPOTS.plaza.z) < SPOTS.plaza.r + 2 || nearAny(x, z, KEEP_OUT(), 8)) continue;
-    const sc = (jungle ? 1.3 + r() * 1.3 : 0.6 + r() * 0.7);
-    mats.push(mm.clone().compose(new THREE.Vector3(x, y - 0.1, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r() * 6.28, 0)), new THREE.Vector3(sc, sc * (0.8 + r() * 0.5), sc)));
-  }
-  const im = new THREE.InstancedMesh(geo, mat, mats.length); mats.forEach((m, i) => im.setMatrixAt(i, m)); im.instanceMatrix.needsUpdate = true; im.name = 'island_plants';
-  im.computeBoundingSphere(); return im;
-}
-
 // ---------- build the whole island ----------
 // decor: [[x, z, yaw, variant]...] moored toy galleons merged in (0 extra draw calls)
 export function buildIsland({ low, atlas, decor = [], kitP = null, foot = false }) {
