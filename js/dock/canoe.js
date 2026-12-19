@@ -347,7 +347,22 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     for (const r of [3, 6, 9]) for (let a = 0; a < 12; a++) { const ang = a / 12 * Math.PI * 2; if (H(x + Math.sin(ang) * r, z + Math.cos(ang) * r) > -0.2) return true; }
     return false;
   }
-  const walkable = (x, z) => H(x, z) > 0.65 && !(world?.blocked?.(x, z));
+  const stackEntryY=(FM.FOOT_SWIM?.seaY??.05)+(FM.FOOT_SWIM?.climb??1.6)+.30;
+  const walkable = (x, z) => {
+    const rock=stackAt(x,z), onStack=Number.isFinite(rock);
+    if(onStack && rock>stackEntryY)return false; // step onto the shelf, never canoe up to the crown
+    return (onStack?rock:FM.H(...toFoot(x,z)) )>.65 && !world?.blocked?.(x,z);
+  };
+  function clearStackLanding(x,z,px,pz) {
+    const y=stackAt(px,pz);
+    if(!Number.isFinite(y))return true; // untouched for regular beaches and berths
+    const dx=px-x,dz=pz-z,steps=Math.ceil(Math.hypot(dx,dz)/.30);
+    for(let i=1;i<steps;i++){
+      const f=i/steps;
+      if(H(x+dx*f,z+dz*f)>y+.20)return false;
+    }
+    return true;
+  }
   // dry walkable ground near (x, z): straight ahead first, then 8 directions (nearest-to-heading preferred), out to maxR
   function findDry(x, z, yaw, maxR = 18) {
     const seen = new Set(), list = [];
@@ -356,7 +371,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     let best = null, bs = 1e9;
     for (const a of list) { const key = Math.round(wrapA(a) * 100); if (seen.has(key)) continue; seen.add(key);
       for (let r = 1; r <= maxR; r += 1) { const px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
-        if (walkable(px, pz)) { const score = r + Math.abs(wrapA(a - yaw)) * 2.5; if (score < bs) { bs = score; best = { x: px, z: pz, yaw: a, r }; } break; } }
+        if (walkable(px, pz) && clearStackLanding(x,z,px,pz)) { const score = r + Math.abs(wrapA(a - yaw)) * 2.5; if (score < bs) { bs = score; best = { x: px, z: pz, yaw: a, r }; } break; } }
       if (best && Math.abs(wrapA(a - yaw)) < 1e-3) break; // straight ahead is dry: take it
     }
     return best;
