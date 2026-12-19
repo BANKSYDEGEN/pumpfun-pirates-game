@@ -315,36 +315,30 @@ export function createOcean(quality) {
             depth = max(0.0,vH+30.0-texture2D(uCoast,uv).r*70.0);
         }
         float shelf = (1.0-smoothstep(0.3,11.0,depth))*(1.0-st*0.73);
-        #ifdef ULTRA_Q
+        #ifndef LOW_Q
         float depthFootprint = max(abs(dFdx(depth)), abs(dFdy(depth)));
         if (shelf > .001) {
-          // Fold the moving ripples into the seabed look. Two looks at the
-          // existing noise, only on the shelf: no lattice, atlas or new pass.
-          float waterPath = depth * (1.17 + .49*(1.0-facing));
-          vec3 transmission = exp(-vec3(.47,.239,.182)*waterPath);
-          float bottomGrain = mix(.5, noise(p*.42+gN*.32), waterNoiseWeight(waterFootprint, .42));
-          vec3 sand = mix(vec3(.35,.29,.19),vec3(.60,.53,.38),bottomGrain);
+          // The existing height field measures water column, not a painted beach radius.
+          // Pull through warm seabed colour at the shore; attenuate progressively into open water.
+          float waterPath = depth * (1.04 + .72*(1.0-facing));
+          vec3 transmission = exp(-vec3(.32,.146,.125)*waterPath);
+          vec2 sandUV = p + gN * (.62 + depth*.18);
+          float bottomGrain = mix(.5, noise(sandUV*vec2(.46,.31)), waterNoiseWeight(waterFootprint, .46));
+          vec3 sand = mix(vec3(.26,.20,.12),vec3(.65,.56,.36),smoothstep(.10,.90,bottomGrain));
           if (uSun.y > .13 && depth < 7.0 && dist < 70.0) {
-            vec2 refractedSand = p*1.7+gN*(1.6+depth*.33)+wind*uTime*.31;
+            vec2 refractedSand = sandUV*1.7+gN*(.98+depth*.15)+wind*uTime*.31;
             float field = noise(refractedSand*vec2(.82,1.16));
-            float caustic = (1.0-smoothstep(.026,.105,abs(field-.48)))*bottomGrain
+            float caustic = (1.0-smoothstep(.030,.12,abs(field-.48)))*bottomGrain
                             * waterNoiseWeight(waterFootprint, 2.8);
             float falloff = (1.0-smoothstep(1.6,7.0,depth))*(1.0-smoothstep(23.0,70.0,dist));
             sand *= 1.0 + caustic * falloff * sunlit * .39;
           }
-          vec3 shallows = mix(vec3(.025,.121,.141),sand,transmission);
-          col = mix(col,shallows,shelf*(1.0-fres)*.91);
+          vec3 volume = vec3(.016,.136,.153);
+          vec3 shallows = mix(volume,sand,transmission);
+          col = mix(col,shallows,shelf*(1.0-fres)*.96);
         }
         #else
         vec3 tropical = mix(vec3(0.023,0.41,0.43),vec3(0.32,0.72,0.57),exp(-depth*0.61));
-        #ifndef LOW_Q
-        if(shelf>0.01 && dist<100.0 && uSun.y>0.1){
-          vec2 q=p*1.9+gN*1.6+wind*uTime*0.31;
-          float lattice=abs(sin(q.x+sin(q.y+uTime))+cos(q.y*1.37+uTime*0.7));
-          tropical += vec3(0.17,0.21,0.16)*(1.0-smoothstep(0.02,0.17,lattice))*
-            (1.0-smoothstep(32.0,120.0,dist))*smoothstep(0.1,0.6,uSun.y);
-        }
-        #endif
         col=mix(col,tropical,shelf*(1.0-fres)*0.88);
         #endif
         #ifdef ULTRA_Q
@@ -398,6 +392,11 @@ export function createOcean(quality) {
         #endif
         #ifdef ULTRA_Q
         skyMix = clamp(fres * 0.87 + 0.03, 0.0, 0.95);
+        #endif
+        #ifndef LOW_Q
+        // Stop the broad reflected sky from whitening every wave flank.
+        // Truly grazing water still mirrors the horizon; direct sun glints are separate.
+        skyMix *= .61 + .39*smoothstep(.62,.995,fres);
         #endif
         col=mix(col,reflection,skyMix);
         #ifdef ULTRA_Q

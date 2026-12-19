@@ -401,12 +401,17 @@ export function v8SideLockStep(current, neighbours, smooth) {
 }
 export function hairPush(p, o, g, P, T) {   // -> Float32Array(n * 3) of displacements, or null
   const K = HAIR_FIX, gar = ['outfit', 'cape', 'base'].map((s) => p.items[s]?.obj?.geometry).filter(Boolean); if (!K.push || !gar.length || !T) return null;
-  const R = K.reach, cs = 0.05, grid = new Map(), key = (x, y, z) => x + ',' + y + ',' + z, tris = [];
+  const cape = p.v8 && !!p.items.cape?.obj;
+  const cs = 0.05, grid = new Map(), key = (x, y, z) => x + ',' + y + ',' + z, tris = [];
   for (const G of gar) { const Q = G.attributes.position, I = G.index, cnt = I ? I.count : Q.count; for (let t = 0; t < cnt; t += 3) { const ia = I ? I.getX(t) : t, ib = I ? I.getX(t + 1) : t + 1, ic = I ? I.getX(t + 2) : t + 2, id = tris.length;
     const ax = Q.getX(ia), ay = Q.getY(ia), az = Q.getZ(ia), bx = Q.getX(ib), by = Q.getY(ib), bz = Q.getZ(ib), cx = Q.getX(ic), cy = Q.getY(ic), cz = Q.getZ(ic); tris.push([ax, ay, az, bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az]);
     for (let x = Math.floor(Math.min(ax, bx, cx) / cs); x <= Math.floor(Math.max(ax, bx, cx) / cs); x++) for (let y = Math.floor(Math.min(ay, by, cy) / cs); y <= Math.floor(Math.max(ay, by, cy) / cs); y++) for (let z = Math.floor(Math.min(az, bz, cz) / cs); z <= Math.floor(Math.max(az, bz, cz) / cs); z++) { const k = key(x, y, z); let L = grid.get(k); if (!L) grid.set(k, (L = [])); L.push(id); } } }
   const n = P.count, hair = TINTS.indexOf('hair'), d = new Float32Array(n), zb = new Uint8Array(n), dir = new Float32Array(n * 2), { rep, nb } = hairAdj(g, P, T); let any = 0;
   for (let i = 0; i < n; i++) { if (Math.round(T.getX(i)) !== hair || P.getY(i) > K.maxY) continue; const px = P.getX(i), py = P.getY(i), pz = P.getZ(i), br = Math.abs(px) < K.braidX && pz < -0.05; zb[i] = br ? 1 : 0; const l = Math.hypot(px, pz) || 1, dx = br ? 0 : px / l, dz = br ? -1 : pz / l; dir[i * 2] = dx; dir[i * 2 + 1] = dz;
+    // The V8 braid and cape follow different bones, and the cape also lifts 7 cm in
+    // water. Reserve room at fitting time for the center plait only; the nape,
+    // loose side locks, cape geometry and legacy/Low fitting retain their profiles.
+    const capeBraid = cape && br, R = capeBraid ? K.reach + 0.10 : K.reach;
     let best = 0; const seen = new Set();
     for (let s = 0; s <= R + 1e-6; s += cs * 0.5) { const qx = px + dx * s, qz = pz + dz * s, cx = Math.floor(qx / cs), cy = Math.floor(py / cs), cz = Math.floor(qz / cs);
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const L = grid.get(key(cx + a, cy, cz + b)); if (!L) continue; for (const id of L) { if (seen.has(id)) continue; seen.add(id); const q = tris[id];
@@ -414,7 +419,7 @@ export function hairPush(p, o, g, P, T) {   // -> Float32Array(n * 3) of displac
         const px1 = (0) * e2z - dz * e2y, py1 = dz * e2x - dx * e2z, pz1 = dx * e2y - 0 * e2x, det = e1x * px1 + e1y * py1 + e1z * pz1; if (Math.abs(det) < 1e-12) continue; const iv = 1 / det, tx = px - q[0], ty = py - q[1], tz = pz - q[2];
         const u = (tx * px1 + ty * py1 + tz * pz1) * iv; if (u < 0 || u > 1) continue; const qx1 = ty * e1z - tz * e1y, qy1 = tz * e1x - tx * e1z, qz1 = tx * e1y - ty * e1x, v = (dx * qx1 + 0 * qy1 + dz * qz1) * iv; if (v < 0 || u + v > 1) continue;
         const t = (e2x * qx1 + e2y * qy1 + e2z * qz1) * iv; if (t > 0 && t < R && t > best) best = t; } } }
-    if (best > 0) { d[i] = best + K.margin + K.hemExtra * (1 - _ss(0.46, 0.64, py)); any = 1; } }   // + a skirt-swing allowance below the waist (the hem rides the thighs in walk / run / swim)
+    if (best > 0) { d[i] = best + K.margin + (capeBraid ? (CAPE_LIFT + 0.015) * (1 - _ss(0.73, 0.99, py)) : 0) + K.hemExtra * (1 - _ss(0.46, 0.64, py)); any = 1; } }   // + a skirt-swing allowance below the waist (the hem rides the thighs in walk / run / swim)
   if (!any) return null;
   // the braid moves as one rigid slice per height (its front and back verts get the same push, so its thickness / shape stay exactly the art)
   const NB = 140, bin = (y) => Math.max(0, Math.min(NB - 1, Math.round(y / 0.015))), bm = new Float32Array(NB);
