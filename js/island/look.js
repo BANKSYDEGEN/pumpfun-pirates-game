@@ -25,27 +25,49 @@ function vor(u, v, P, s) { const x = u * P, y = v * P, ci = Math.floor(x), cj = 
   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const i = ci + di, j = cj + dj, mi = ((i % P) + P) % P, mj = ((j % P) + P) % P, px = i + 0.15 + 0.7 * hash(mi, mj, s), py = j + 0.15 + 0.7 * hash(mj, mi, s + 1), d = Math.hypot(x - px, y - py);
     if (d < f1) { f2 = f1; f1 = d; id = hash(mi, mj, s + 2); } else if (d < f2) f2 = d; }
   return { f1, f2, id }; }
+// Bilinearly interpolated, tileable terrain noise. Power-of-two periods
+// avoid the positive-modulo loops of the generic prop atlas baker.
+function groundNoise(x,y,period,seed) {
+  const i=Math.floor(x),j=Math.floor(y),m=period-1;
+  const tx=x-i,ty=y-j,u=tx*tx*(3-2*tx),v=ty*ty*(3-2*ty);
+  const a=hash(i&m,j&m,seed),b=hash((i+1)&m,j&m,seed);
+  const c=hash(i&m,(j+1)&m,seed),d=hash((i+1)&m,(j+1)&m,seed);
+  return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
+}
 const sat = (v) => Math.max(0, Math.min(1, v)), smooth = (a, b, x) => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const LAYERS = [
   (u,v) => {
-    // Shallow ripple trains come and go, with finer grain between them.
-    const patch=fbm(u*4,v*4,4,1), warp=fbm((u+v)*8,v*8,8,2);
-    const crest=.5+.5*Math.sin((v*8+u*2+warp*.78)*Math.PI*2);
-    const e=smooth(.29,.66,patch), g=hash((u*509)|0,(v*503)|0,3);
-    const lip=smooth(.34,.86,crest);
-    return [.45+.18*patch+e*(.32*lip-.13)+.14*(g-.5), .41+.27*lip*e+.15*patch+.052*(g-.5)];
+    // Wind leaves intermittent shallow ripples and small shell/silt flecks.
+    // Underlying tonal patches are wider than the ripple lanes, no squares.
+    const patch=.72*groundNoise(u*4,v*4,4,1)+.28*groundNoise(u*16,v*16,16,2);
+    const drift=.71*groundNoise((u+v)*8,v*8,8,3)+.29*groundNoise(u*16,v*16,16,4);
+    const crest=.5+.5*Math.sin((v*8+u*2+drift*1.52)*Math.PI*2);
+    const e=smooth(.43,.70,patch), g=hash((u*509)|0,(v*503)|0,3);
+    const lip=smooth(.48,.91,crest), shell=smooth(.94,.998,g);
+    return [.44+.18*patch+e*(.29*lip-.08)+.21*(g-.5)+.034*shell,
+            .40+.15*patch+.19*lip*e+.085*(g-.5)];
   }, // sand
   (u,v) => {
-    // Tussocks in all orientations rather than stretched uniform blades.
-    const c=fbm(u*7,v*7,7,4);
-    const blade=vnoise((u+v)*56,(v-u)*56,56,5), grain=vnoise(u*94,v*94,94,6);
-    const thatch=smooth(.31,.68,c);
-    return [.30+.40*thatch+.22*(blade-.5)+.15*smooth(.53,.88,grain), .32+.38*thatch+.22*(blade-.5)+.05*grain];
+    // Soft, irregular thatch with two crossing directions of blade flecks.
+    // No cell borders: clumps and blades are continuous and tile seamlessly.
+    const wind=groundNoise(u*8,v*8,8,4)-.5;
+    const tuft=smooth(.22,.78,groundNoise((u+v)*8+wind,.8*wind+(v-u)*8,8,5));
+    const a=groundNoise((u+v)*64+wind*1.5,v*16,16,6);
+    const b=groundNoise((u-v)*96,(u+v)*32+wind,32,54);
+    const fleck=smooth(.53,.87,a*.56+b*.44), shade=.42+.19*tuft+.24*fleck;
+    return [shade,.42+.17*tuft+.16*fleck];
   }, // grass / thatch
   (u, v) => { const w = fbm(u * 2, v * 8, 2, 7, 3); const gr = 0.5 + 0.5 * Math.sin((v * 22 + w * 3.0) * Math.PI * 2); const k = smooth(0.08, 0.0, Math.hypot(((u * 3) % 1) - 0.5, (((v * 2) + 0.3) % 1) - 0.5) - 0.05);
     return [0.5 + 0.3 * gr - 0.35 * k + 0.12 * (vnoise(u * 128, v * 4, 128, 8) - 0.5), 0.45 + 0.35 * gr - 0.4 * k]; },                          // wood grain + knots
-  (u, v) => { const f = fbm(u * 5, v * 5, 5, 9, 5); const cr = smooth(0.04, 0.0, Math.abs(fbm(u * 3, v * 3, 3, 10) - 0.5));
-    return [0.35 + 0.55 * f - 0.4 * cr, 0.2 + 0.7 * f - 0.5 * cr]; },                                                                              // rock + cracks
+  (u,v) => {
+    // Natural rock has uneven patches of weathered minerals, not dark
+    // contour lines around every hump (which tiled into connected loops).
+    const body=.72*groundNoise(u*8,v*8,8,9)+.28*groundNoise((u-v)*16,(u+v)*16,16,11);
+    const oxide=groundNoise((u+v)*16,(v-u)*16,16,10);
+    const chips=groundNoise((u-v)*32,(u+v)*32,32,55);
+    return [.35+.24*body+.15*oxide+.18*(chips-.5),
+            .39+.26*body+.11*oxide+.116*(chips-.5)];
+  }, // natural rock
   (u, v) => { const rows = 8, y = v * rows, row = Math.floor(y), x = u * rows * 0.75 + (row % 2) * 0.5, fx = x - Math.floor(x), fy = y - row;
     const sh = Math.sqrt(sat(1 - Math.pow(Math.abs(fx - 0.5) * 2, 2))) * smooth(0, 0.25, fy) * (1 - fy * 0.4);
     return [0.4 + 0.5 * sh + 0.1 * vnoise(u * 32, v * 32, 32, 11), 0.15 + 0.8 * sh]; },                                                            // scalloped roof tiles
@@ -58,11 +80,16 @@ const LAYERS = [
   // [foot] on-foot island layers
   (u, v) => { const f = fbm(u * 4, v * 4, 4, 21); const c = vor(u, v, 10, 22), peb = smooth(0.32, 0.18, c.f1) * (c.id > 0.55 ? 1 : 0);
     return [0.45 + 0.35 * f + 0.3 * peb, 0.3 + 0.3 * f + 0.45 * peb]; },                                                                          // 8 dirt trail + pebbles
-  (u, v) => { const y = v * 5 + 0.45 * (fbm(u * 3, v * 3, 3, 23) - 0.5), row = Math.floor(y), fy = y - row, nb = 2 + (((row % 5) + 5) % 5 === 2 ? 1 : 2) % 3,
-      x = u * nb + hash(((row % 5) + 5) % 5, 0, 30) * 7 + 0.25 * (fbm(u * 2, v * 6, 2, 31) - 0.5), bi = ((Math.floor(x) % nb) + nb) % nb, fx = x - Math.floor(x), tone = hash(bi, ((row % 5) + 5) % 5, 32);
-    const e = Math.min(fx * 2.2 / nb * 5, (1 - fx) * 2.2 / nb * 5, fy, 1 - fy), crack = smooth(0.06, 0.0, e), bev = smooth(0.0, 0.22, e), grain = fbm(u * 16, v * 16, 16, 24);
-    const vfr = smooth(0.02, 0.0, Math.abs(fbm(u * 4, v * 1, 4, 33) - 0.5)) * 0.8, top = smooth(0.78, 0.97, fy), under = smooth(0.2, 0.0, fy);
-    return [0.48 + 0.22 * tone + 0.16 * (grain - 0.5) - 0.38 * Math.max(crack, vfr) + 0.14 * top - 0.2 * under, 0.25 + 0.55 * bev + 0.15 * grain - 0.4 * Math.max(crack, vfr) + 0.1 * top]; }, // 9 fractured cliff rock: broken strata blocks, cracks, lit ledges
+  (u,v) => {
+    // Exposed slope and gorge layers: erosion / mineral streaks dissolve
+    // into each other instead of horizontal mortar and rectangular blocks.
+    const warp=groundNoise(u*4,v*4,4,31);
+    const body=.69*warp+.31*groundNoise(u*8,v*8,8,23);
+    const bedding=groundNoise((u+v)*16+warp*1.9,(v-u)*16+body*1.3,16,24);
+    const sediment=groundNoise((u+v)*32,(v-u)*32,32,32);
+    return [.33+.25*body+.22*bedding+.20*(sediment-.5),
+            .34+.27*body+.20*bedding+.13*(sediment-.5)];
+  }, // fractured natural cliff, not masonry
   (u,v) => {
     // Uneven stone setts with eroded joints instead of black outlines.
     const grit=vnoise(u*72,v*72,72,53);
@@ -136,7 +163,10 @@ if (isM > 0) {
     vec3 qRock=vec3(vOP.x+.22*vOP.y, vOP.y+vOP.z*.13-vOP.x*.055, vOP.z-vOP.y*.19);
     vec3 qSand=vec3(vOP.x*.932+vOP.z*.36,vOP.y,vOP.z*.932-vOP.x*.36);
     vec2 L[8]; L[0]=isTri(0,qSand,tw); L[1]=L[0]*vec2(.83,.66);
-    L[2]=isTri(1,vOP,tw); L[3]=isTri(8,vOP,tw);
+    vec3 qGrass=vec3(vOP.x*.857-vOP.z*.515,vOP.y,vOP.z*.857+vOP.x*.515);
+    qGrass.xz+=vec2(1.9,-2.3)*sin(qGrass.zx*vec2(.037,.029));
+    L[2]=isTri(1,qGrass,tw);
+    L[3]=isTri(8,vec3(vOP.x+vOP.z*.18,vOP.y,vOP.z-vOP.x*.12),tw);
     L[4]=isTri(3,qRock,tw); L[5]=isTri(9,qRock,tw); L[6]=isTri(10,vOP,tw);
     L[7]=isTri(8,vOP*1.27+vec3(11.43,1.64,-2.71),tw);
     // Gorge-fill cliff only: blend down the obviously tiled contour lines
@@ -157,10 +187,17 @@ if (isM > 0) {
     // Read existing albedo and height as soil stains, damp tideline and
     // mineral faces instead of flat, sharply separated colour bands.
     float green=clamp(vW0.z+vW1.w,0.0,1.0);
+    // A low-frequency continuous field survives texture mips on both
+    // tiers without taxing the atlas or creating tiled fields in the distance.
+    float field=.5+.22*sin(vOP.x*.116-vOP.z*.069+.6*sin(vOP.z*.042))
+                  +.20*sin(vOP.z*.121+vOP.x*.073+.7*sin(vOP.x*.036));
     float wet=clamp(vW0.y,0.0,1.0);
     float stone=clamp(vW1.x+vW1.y,0.0,1.0);
+    float earth=clamp(vW0.w+vW1.w*.70,0.0,1.0);
+    float grit=smoothstep(.31,.86,.65*L[3].x+.35*L[3].y);
+    diffuseColor.rgb *= mix(vec3(1.),mix(vec3(.75,.70,.61),vec3(1.07,1.03,.96),grit*.76+field*.24),earth*.79);
     float shade=smoothstep(.26,.72,.57*d.x+.43*d.y);
-    diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.70,.79,.75),vec3(1.12,1.09,.92),shade), green*.87);
+    diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.81,.86,.77),vec3(1.10,1.09,.98),shade*.68+field*.32), green*.87);
     diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.67,.73,.75),vec3(.93,.96,.92),shade), wet*.93);
     diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.73,.80,.82),vec3(1.13,1.085,.97),shade),stone*.63);
     if(harbor>.001) {
@@ -171,7 +208,9 @@ if (isM > 0) {
     ${road ? `
     float roadWeight = texture2D(uRoad,(vOP.xz-uRoadUV.xy)*uRoadUV.zw).r;
     roadWeight *= smoothstep(0.81,0.90,normalize(vON).y);
-    float pave = smoothstep(0.16,0.84,roadWeight + (L[6].y-0.5)*0.22);
+    float verge=1.0-abs(2.0*roadWeight-1.0);
+    float shoulder=(L[3].x-.53)*verge*.23;
+    float pave = smoothstep(0.16,0.84,roadWeight + (L[6].y-0.5)*0.22+shoulder);
     d = mix(d,L[6],pave);
     diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.395,.37,.326) * mix(.83,1.13,L[6].x),pave);
     ` : ''}
@@ -183,6 +222,9 @@ if (isM > 0) {
     diffuseColor.rgb *= mix(vec3(.81,.86,.89),vec3(1.15,1.10,1.01),dryPatch);
     diffuseColor.rgb *= mix(.85,1.10,smoothstep(.20,.76,d.y));
     d.y += (grain.y-.5)*.18;
+    // High height derivatives exaggerated near grass into square-ish
+    // shadow stamps. Keep their albedo detail and subdue only this relief.
+    d.y = mix(d.y,.51,clamp(green*.82+stone*.26+earth*.32,0.,.88));
     `}
   }${cards ? ` else if (isM == 14) { vec4 cc = texture2D(uCards, vCUv); if (cc.a < 0.5) discard; diffuseColor.rgb *= cc.rgb * 1.35; d = vec2(0.5, dot(cc.rgb, vec3(0.3, 0.6, 0.1)) * 1.4); }` : ''}
   else if (isM >= 21 || (uLibOn > 0.5 && (isM == 4 || isM == 7 || isM == 10 || isM == 11))) { // [Timothy] material library layer (libTex.js)
