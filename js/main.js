@@ -1583,7 +1583,12 @@ const ADAPT = { ..._adapt, steps: renderSteps, t0: 0, n: 0, slow: 0, fast: 0, wa
 const FC = { list: [], t: 0, n: 0, re: /^(chunk_|foot_(trees|palms|rocks|nature|townkit)|dock_|shop_|hill_|plaza_|battery_|island_(toon|outline|glow))/, _s: new THREE.Sphere() };
 function fogCull() {
   const now = performance.now(); if (now - FC.t < 250) return; FC.t = now;
-  if (now - (FC.c || 0) > 3000) { FC.c = now; const L = []; scene.traverse((o) => { if (o.isMesh && FC.re.test(o.name || '') && !o.parent?.isLOD && o.geometry) L.push(o); });
+  if (now - (FC.c || 0) > 3000) { FC.c = now; const L = []; scene.traverse((o) => {
+    // Terrain owns these streamed batches. Their *single-tree* geometry sphere
+    // is near the island origin, not where currently visible instances stand.
+    const streamedTrunks = o.isInstancedMesh && /^foot_(trees|palms)_/.test(o.name || '');
+    if (o.isMesh && !streamedTrunks && FC.re.test(o.name || '') && !o.parent?.isLOD && o.geometry) L.push(o);
+  });
     const remaining = new Set(L);
     for (const o of FC.list) if (o.userData.fogHid && !remaining.has(o)) { o.visible = true; o.userData.fogHid = false; } FC.list = L; }
   const d = scene.fog?.density; if (!d) { for (const o of FC.list) if (o.userData.fogHid) { o.visible = true; o.userData.fogHid = false; } return; }

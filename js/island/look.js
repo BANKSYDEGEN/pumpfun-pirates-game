@@ -139,6 +139,14 @@ if (isM > 0) {
     L[2]=isTri(1,vOP,tw); L[3]=isTri(8,vOP,tw);
     L[4]=isTri(3,qRock,tw); L[5]=isTri(9,qRock,tw); L[6]=isTri(10,vOP,tw);
     L[7]=isTri(8,vOP*1.27+vec3(11.43,1.64,-2.71),tw);
+    // Gorge-fill cliff only: blend down the obviously tiled contour lines
+    // with the same existing fine loam sample; keep mineral grain and avoid
+    // another texture fetch at either quality tier.
+    float d3=smoothstep(-49.,-34.,vOP.x)*(1.-smoothstep(53.,69.,vOP.x))
+      *smoothstep(-168.,-157.,vOP.z)*(1.-smoothstep(-32.,-15.,vOP.z));
+    float d3Cliff=d3*(1.-smoothstep(.45,.80,normalize(vON).y));
+    L[4]=mix(L[4],vec2(.36+.39*L[3].x,.34+.22*L[3].y),d3Cliff*.92);
+
     L[0].x=mix(L[0].x,.5,harbor*.20);
     L[1].x=mix(L[1].x,L[0].x*.84,harbor*.55);
     L[4]=mix(L[4],L[5],harbor*(1.0-tw.y)*.20);

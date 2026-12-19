@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import { coastalShrub, shoreWildflowers, coastCanopy, coastRidgeBudget } from '../js/island/coastalBotany.js';
+import { coastalShrub, shoreWildflowers, coastCanopy } from '../js/island/coastalBotany.js';
 
 test('both understory forms stay in native visual footprint and native per-batch triangle budget',()=>{
  for(const low of [false,true]){
@@ -31,10 +31,4 @@ test('tree crown tone never edits geometry, trunks, coverage or native atlas att
  assert.notDeepEqual(Array.from(h.attributes.color.array),before);
  assert.deepEqual(Array.from(h.attributes.color.array.slice(3,6)),before.slice(3,6));
  for(const k of ['position','normal','aMat','aSway','aCardUv'])assert.deepEqual(h.attributes[k].array,g.attributes[k].array);
-});
-test('elevated Low silhouette reuses at most 30 existing proxies, and High keeps exact original distance policy',()=>{
- assert.deepEqual(coastRidgeBudget(false,0),{cap:0,reach:330,split:475,stride:8});
- assert.deepEqual(coastRidgeBudget(false,1),{cap:36,reach:620,split:475,stride:8});
- assert.deepEqual(coastRidgeBudget(true,0),{cap:0,reach:210,split:365,stride:12});
- assert.deepEqual(coastRidgeBudget(true,1),{cap:15,reach:520,split:365,stride:12});
 });

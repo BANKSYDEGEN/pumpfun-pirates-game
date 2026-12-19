@@ -1,4 +1,4 @@
-import { coastalShrub, shoreWildflowers, coastCanopy, coastRidgeBudget } from './coastalBotany.js';
+import { coastalShrub, shoreWildflowers, coastCanopy, bakeTreeTiles, collectTreeTiles, TREE_TILE, COVER_TREE_RADIUS } from './coastalBotany.js';
 import { skullRelief, caveStone } from './skullCaveArt.js';
 import { COAST_TONES, HARBOR_SURFACE_ON, harborSurfaceBlend } from './harborTerrainLook.js';
 // [Raul] PUMPFUN PIRATES on-foot island (PHASE 1 BLOCKOUT, layout review only). Loaded with island.html?foot=1 (dynamic
@@ -97,6 +97,19 @@ function catmull(pts, closed, step = 3) {
   if (closed) out.push(out[0]); else out.push(pts[n - 1]); return out; }
 const pathLen = (p) => { let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return L; };
 export const TRAILS = { A: catmull(TRAIL_A, true), B: catmull(TRAIL_B, true) };
+// D3 south: the Catmull-Rom connector looped onto its cutting wall between
+// these exact junction nodes. Walk the existing carved floor instead; keep
+// the same sample count and both junctions for consumers of trail indices.
+{
+  const a = TRAILS.A.findIndex(([x,z]) => x === 44 && z === -149);
+  const b = TRAILS.A.findIndex(([x,z]) => x === 17 && z === -150);
+  for (let i=a+1; a>=0 && i<b; i++) {
+    const t=(i-a)/(b-a), x=44-27*t, rampZ=-150.6+(x-17)*2/29;
+    const joint=sm(0,.15,t)*(1-sm(.82,1,t));
+    TRAILS.A[i][0]=x;
+    TRAILS.A[i][1]=(-149-t)*(1-joint)+rampZ*joint;
+  }
+}
 // [v220] BANKSY 3:57 PM "fix the trail on that end of rope bridge to the next rope bridge": between the north rope-bridge cutting's ends (RAMPS
 // [15, -46] -> [-32, -31.6], an 8 m floor through the ridge) trail A's spline bowed 3-4 m off the floor onto both cutting walls (two 5 m humps
 // in the walk + the paint / kerbs up the rock). With the roundabout on, those trail points sit on the cutting's centre line (eased in / out over
@@ -484,6 +497,14 @@ function colorAt(i, j, out) {
 
 // ---------- terrain splat weights (8 layers: sand, wet, grass, dirt | rock, cliff, cobble, jungle floor) ----------
 function slopeAt(i, j) { const hx = Hg[IDX(Math.min(NX, i + 1), j)] - Hg[IDX(Math.max(0, i - 1), j)], hz = Hg[IDX(i, Math.min(NZ, j + 1))] - Hg[IDX(i, Math.max(0, j - 1))]; return Math.hypot(hx, hz) / (2 * G); }
+// Both stair cuts and their feeders are exposed gorge rock, not giant
+// courses of masonry. Keep this paint correction within the D3 site.
+function ropeApproachStone(x,z) {
+  const sd=Math.min(
+    segD(x,z,49,-148,17,-150)[0], segD(x,z,16,-152,16,-101)[0],
+    segD(x,z,16,-65,16,-45)[0], segD(x,z,16,-45,-34,-31)[0]);
+  return 1-sm(10,18,sd);
+}
 function splatAt(i, j, w) {
   const q = IDX(i, j), h = Hg[q], x = X0 + i * G, z = Z0 + j * G, sl = slopeAt(i, j);
   w.fill(0);
@@ -512,6 +533,12 @@ function splatAt(i, j, w) {
   paint(6, 1 - sm(STREET.half + 1.6, STREET.half + 3.2, STg[q])); // cobbles run right up to the house fronts
   if (COASTM) paint(6, BT.pave(...worldToTown(x, z))); // [Timothy] battery ramp + gun deck
   if (COASTM && COLI.COLISEUM_ON) paint(6, COLI.pave(...worldToTown(x, z))); // [Timothy v294] coliseum fish-market approach
+  if (x >= -54 && x <= 70 && z >= -172 && z <= -10) {
+    const approach=ropeApproachStone(x,z);
+    const bank=approach*sm(.60,1.16,sl);
+    const moved=(w[5]+w[6]*bank)*approach;
+    w[4]+=moved; w[5]*=1-approach; w[6]*=1-bank*approach;
+  }
   const sk = Math.hypot(x - SKULL.x, z - (SKULL.z + 8)); if (sk < 24) paint(4, 1 - sm(14, 24, sk));
   return w;
 }
@@ -1844,31 +1871,57 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const FARTREE = !(typeof location !== 'undefined' && /[?&]fartree=0(&|$)/.test(location.search));
   const FILL_NEAR = {}, FILL_POOL = []; let fillPi = 0; // [dock-lag] scratch for fill()
   const FILL_PAIR = (d, t) => { let q = FILL_POOL[fillPi]; if (!q) q = FILL_POOL[fillPi] = [0, null]; fillPi++; q[0] = d; q[1] = t; return q; };
-  // The elevated Harbor camera sees past the ordinary walking/ship tree radius.
-  // Reuse the no-shadow far mesh, only on authored ridge trees, with a separate budget.
-  function fill(cx, cz, all = false, cy = 0) {
-    const lx = cx - TOWN.x, lz = cz - TOWN.z;
-    const ridge = !all && FARTREE && !!nat && COASTM
-      ? Math.min(sm(42, 78, cy), sm(-310, -265, lx), 1 - sm(185, 235, lx),
-        sm(-65, -20, lz), 1 - sm(235, 285, lz)) : 0;
-    const { cap: ridgeCap, reach: ridgeReach, split, stride } = coastRidgeBudget(low, ridge);
-    let ridgeNear = 0, ridgeFar = 0;
+  const TILE_RULES = low ? TREE_TILE.low : TREE_TILE.high;
+  const FAR_BUCKET = BUCKETS.filter(b => b.kinds.includes('trees')).slice(-1)[0];
+  const CHUNK_BY_ID = new Map(chunks.map(c => [c.ci * NCZ + c.cj, c]));
+  const chunkForTree = (x,z) => CHUNK_BY_ID.get(Math.floor((x-X0)/(CH*G))*NCZ+Math.floor((z-Z0)/(CH*G)));
+  let tileSource=null, forestTiles=null;
+  function putFoliage(b,k,t,scale=1) {
+    const s = (SC[k][0] + t[3] * SC[k][1]) * scale;
+    const tall = k === 'cliffs' ? 1.0 + t[3] * 0.6 : k === 'trees' ? 0.9 + t[3] * 0.3 : 0.9 + t[3] * 0.4;
+    _q.setFromAxisAngle(_up, t[3] * 40); _s.set(s, s * tall, s);
+    _p.set(t[0], H(t[0], t[2]) - (k === 'rocks' ? 0.45 * s : k === 'cliffs' ? 0.9 * s : 0.3), t[2]);
+    _m.compose(_p, _q, _s); b.m.setMatrixAt(b.n++, _m);
+  }
+  function fill(cx, cz, all = false) {
+    // Re-bake only when legacy cable/route removal replaces the tree array.
+    // The minimap, cover and Walker continue to consume the same unchanged spots.
+    if (!all && FARTREE && nat && tileSource !== spots.trees) {
+      tileSource = spots.trees;
+      forestTiles = bakeTreeTiles(tileSource,TILE_RULES,chunkForTree);
+    }
+    const outer = !all && forestTiles ? collectTreeTiles(forestTiles,TILE_RULES,cx,cz) : [];
+    const held = !all && forestTiles ? forestTiles.stable : null;
     fillPi = 0;
     for (const b of BUCKETS) b.n = 0;
-    for (const k of KINDS) { const R = all ? 5000 : k === 'trees' && ridgeCap ? ridgeReach : RMAX[k], near = FILL_NEAR[k] || (FILL_NEAR[k] = []); near.length = 0;   // [dock-lag] reused scratch (was a new array + pair arrays per kind per refill)
-      for (const t of spots[k]) { const d = (t[0] - cx) ** 2 + (t[2] - cz) ** 2;
-        // Skip sparse outer-band rejects before allocating/sorting the candidates.
-        if (d < R * R && (k !== 'trees' || !ridgeCap || d < treeReach * treeReach || Math.floor(t[3] * 9973) % stride === 0)) near.push(FILL_PAIR(Math.sqrt(d), t)); }
-      near.sort((a, b) => a[0] - b[0]);
+    for (const k of KINDS) {
+      const R = all ? 5000 : RMAX[k], near = FILL_NEAR[k] || (FILL_NEAR[k] = []); near.length = 0;
+      for (const t of spots[k]) {
+        const d = (t[0] - cx) ** 2 + (t[2] - cz) ** 2;
+        if (d < R * R) near.push(FILL_PAIR(Math.sqrt(d), t));
+      }
+      near.sort((a,b) => a[0] - b[0]);
       const bl = BUCKETS.filter(b => b.kinds.includes(k));
-      for (const [d, t] of near) { const outer = k === 'trees' && ridgeCap > 0 && d >= treeReach, innerBand = d < split;
-        if (outer && (innerBand ? ridgeNear : ridgeFar) >= ridgeCap) continue;
-        const v = Math.floor(t[3] * 37) % 3, b = all || outer ? bl[bl.length - 1] : bl.find(b => d >= b.r0 && d < b.r1 && (b.v < 0 || b.v === v) && b.n < b.cap); if (!b || b.n >= b.cap) continue;
-        if (outer) { if (innerBand) ridgeNear++; else ridgeFar++; }
-        const thin = FARTREE && !all && k === 'trees' && d > 165; if (thin && Math.floor(t[3] * 9973) % 2) continue;   // [perf6] &fartree=0: past 165 m every other tree (the kept ones 20% bigger), the far tree mesh was 115k tris
-        const s = (SC[k][0] + t[3] * SC[k][1]) * (thin ? 1.2 : 1), tall = k === 'cliffs' ? 1.0 + t[3] * 0.6 : k === 'trees' ? 0.9 + t[3] * 0.3 : 0.9 + t[3] * 0.4;
-        _q.setFromAxisAngle(_up, t[3] * 40); _s.set(s, s * tall, s); _p.set(t[0], H(t[0], t[2]) - (k === 'rocks' ? 0.45 * s : k === 'cliffs' ? 0.9 * s : 0.3), t[2]); _m.compose(_p, _q, _s); b.m.setMatrixAt(b.n++, _m); } }
-    for (const b of BUCKETS) { b.m.count = b.n; b.m.instanceMatrix.needsUpdate = true; } }
+      for (const [d,t] of near) {
+        const v=Math.floor(t[3]*37)%3;
+        const b=all ? bl[bl.length - 1] : bl.find(b => d >= b.r0 && d < b.r1 && (b.v < 0 || b.v === v) && b.n < b.cap);
+        if (!b || b.n >= b.cap) continue;
+        // Within the complete on-foot combat/camera buffer, normal trunks have
+        // priority. Distant anchors fill the same batch, never replace close cover.
+        if (b === FAR_BUCKET && d > COVER_TREE_RADIUS && b.n + outer.length >= b.cap) continue;
+        const anchor = held?.has(t);
+        const thin = FARTREE && !all && k === 'trees' && d > 165 && !anchor;
+        if (thin && Math.floor(t[3] * 9973) % 2) continue;
+        putFoliage(b,k,t,thin ? 1.2 : 1);
+      }
+      if (k === 'trees') for (const t of outer) {
+        if (FAR_BUCKET.n >= FAR_BUCKET.cap) break;
+        // Same native no-shadow LOD and 1x trunk scale on both sides of the handoff.
+        putFoliage(FAR_BUCKET,k,t);
+      }
+    }
+    for (const b of BUCKETS) { b.m.count = b.n; b.m.instanceMatrix.needsUpdate = true; }
+  }
   // grass + flowers (instanced, a ring round the camera)
   const gg = grassGeos(), gMat = grassMaterial(new THREE.MeshToonMaterial({ vertexColors: true, side: THREE.DoubleSide }), uTime);
   const GCAP = low ? 1400 : 9000, FCAP = low ? 0 : 900, GR = low ? 30 : 55;
@@ -1915,7 +1968,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       c.mesh.visible = true; }
     if (all) { if (!allDone) { fill(0, 0, true); for (const b of BUCKETS) if (b.kinds.includes('ferns') || b.kinds.includes('rocks')) b.m.count = 0; imGrass.count = imFlow.count = 0; allDone = true; lastP.set(1e9, 0, 0); } }
     else { allDone = false;
-      if (cam.distanceTo(lastP) > 6) { fill(cam.x, cam.z, false, cam.y); lastP.copy(cam); }
+      if (cam.distanceTo(lastP) > 6) { fill(cam.x, cam.z); lastP.copy(cam); }
       if (cam.distanceTo(lastG) > 4) { fillGrass(cam.x, cam.z); lastG.copy(cam); } }
     for (const b of BUCKETS) b.m.visible = b.m.count > 0; imGrass.visible = imGrass.count > 0; imFlow.visible = imFlow.count > 0; // an empty InstancedMesh still costs a call (+1 per shadow pass)
     for (const g of groups) { const bs = g.geometry.boundingSphere, d = Math.hypot(bs.center.x - cam.x, bs.center.z - cam.z) - bs.radius, on = all || d < GROUP_R, far = g.userData.far;
