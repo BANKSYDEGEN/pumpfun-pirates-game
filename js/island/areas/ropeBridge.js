@@ -15,10 +15,37 @@ export const RB = { x: 16, zS: -103, zN: -64, s0: -104, s1: -150, n0: -63, n1: -
 // can't climb that, which is why the bridge felt unreachable). Cut each slot to a straight grade from the deck end (y 35.24) to where it
 // meets the old slot floor, and lay the steps on that line: deck end -> steps -> slot -> trail A with no lip.
 const DECK_Y = 35.24, CUT_S = [RB.x, -104, DECK_Y + 0.06, RB.x, -114, 41.6], CUT_N = [RB.x, -63, DECK_Y + 0.06, RB.x, -53, 40.6]; // start >= the deck y: foot.js finds the deck ends where the ground reaches it, so they stay put
-const cutY = (c, z) => { const t = (z - c[1]) / (c[4] - c[1]); return t < 0 || t > 1 ? null : c[2] + (c[5] - c[2]) * t + 0.06; };
-let PS = [], PN = [];
-const prof = (H, z0, z1) => { const n = Math.round(Math.abs(z1 - z0) / 0.5), p = []; for (let k = 0; k < n; k++) { const z = z0 + (z1 - z0) * (k + 0.5) / n;
-  const y = H(RB.x, z), c = z > CUT_S[1] && z < RB.zS + 5 ? CUT_S[2] + 0.06 : z < CUT_N[1] && z > RB.zN - 5 ? CUT_N[2] + 0.06 : cutY(CUT_S, z) ?? cutY(CUT_N, z); p.push(c ?? y + 0.05); } return p; };
+// The deck-facing 12 m on each side uses one grade for visible treads,
+// physical walking and the underlying slot. Upper endpoints meet the
+// original terrain about 2 m beyond the old cut's abrupt join.
+const LAND_Y=DECK_Y+.12;
+const LAND_S={join:RB.s0,topZ:-116,topY:42.16};
+const LAND_N={join:RB.n0,topZ:-51,topY:43.40};
+const landing = (z) => z < -82 ? LAND_S : LAND_N;
+function gradeAt(z,f) {
+  const t=(z-f.join)/(f.topZ-f.join);
+  return LAND_Y+(f.topY-LAND_Y)*Math.max(0,Math.min(1,t));
+}
+export function ropeLandingGround(x,z,h) {
+  // Include only the three grid columns that actually interpolate beneath
+  // the stairs at the real low-tier vertex spacing; never raise the river.
+  if (Math.abs(x-RB.x)>4.05 || !((z>=-116&&z<=-100)||(z>=-68&&z<=-48))) return h;
+  const f=landing(z);
+  // Extend the same line through the adjoining grid row under the apron;
+  // clamping the line there lets bilinear terrain bulge through tread one.
+  const t=(z-f.join)/(f.topZ-f.join);
+  return Math.min(h,LAND_Y+(f.topY-LAND_Y)*t-.25);
+}
+let PS=[],PN=[];
+const prof=(H,z0,z1)=>{
+  const n=Math.round(Math.abs(z1-z0)/.5),p=[];
+  for(let k=0;k<n;k++){
+    const z=z0+(z1-z0)*(k+.5)/n, f=landing(z);
+    const t=(z-f.join)/(f.topZ-f.join);
+    p.push(t>=0 && t<=1 ? gradeAt(z,f) : H(RB.x,z)+.05);
+  }
+  return p;
+};
 export default {
   id: 'rope_bridge', name: 'Rope Bridge approaches', rect: [6, 26, -152, -18],
   terrain: { pads: [], cuts: [[...CUT_S.slice(0, 3), ...CUT_S.slice(3), 2.6].map((v, i) => i === 2 || i === 5 ? v + 0.45 : v), [...CUT_N, 2.6].map((v, i) => i === 2 || i === 5 ? v + 0.45 : v)], paths: [{ id: 'rope_bridge_s', pts: [[RB.x, RB.s0], [RB.x, (RB.s0 + RB.s1) / 2], [RB.x, RB.s1]] }, { id: 'rope_bridge_n', pts: [[RB.x, RB.n0], [RB.x, (RB.n0 + RB.n1) / 2], [RB.x, RB.n1]] }] },
@@ -41,7 +68,8 @@ export default {
       // Preserve the authored collision profile exactly. Slabs have an
       // unbroken running surface and deeper faces where the grade rises.
       for(let i=0;i<n;i++){
-        const z=z0+(i+.5)*d, y=P[i], depth=Math.min(.52,Math.max(.18,Math.abs(y-(P[i+1]??y))+.08));
+        const z=z0+(i+.5)*d, y=P[i];
+        const depth=Math.min(.70,Math.max(.21,y-Math.min(P[i+1]??LAND_Y,P[i-1]??LAND_Y)+.13));
         put(k,box(width,depth,Math.abs(d)-.025),cutStone[i%3],M(RB.x,y-depth*.5,z),'stone_trim');
         if(i%4===0) {
           const span=Math.min(4,n-i), fz=z+d*(span-1)/2;
@@ -78,6 +106,12 @@ export default {
       }
     };
     steps(RB.s1,RB.s0,PS); steps(RB.n0,RB.n1,PN);
+    // Existing 1m deck collision apron now has matching visible planking.
+    // Keep the exact end posts clear (lanes narrower than the bridge kit).
+    for(const z of [(RB.zS+RB.s0)*.5,(RB.zN+RB.n0)*.5]){
+      put(k,box(2.69,.20,1.07),0xac8a64,M(RB.x,DECK_Y-.063,z),'planks_weathered');
+      put(farKit,box(2.69,.20,1.07),0xac8a64,M(RB.x,DECK_Y-.063,z),'planks_weathered');
+    }
     // Existing sign locations and colliders, recognizable silhouettes and
     // raised directional marks without a font, texture or interaction.
     for(const [x,z,a] of [[RB.x-3.4,RB.s1+1.5,.30],[RB.x+3.4,-57,Math.PI+.30]]){

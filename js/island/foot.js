@@ -18,6 +18,7 @@ import { activeDigs } from './digSpots.js';
 import { AREA_TERRAIN, registerAreas, createAreas, FORT_WALKIN, RB_ON } from './areas/index.js'; // [island-rework] the six rework areas (lazy-built, per-area culling) // [island-rework] dig spots: one shared registry (baked coords; server lists generated from it)
 import * as PV from './plazaTown.js'; // [Timothy] ?plaza=2 harbor town blockout (off by default)
 import { fortRidgeRock } from './areas/fort.js';
+import { ropeLandingGround } from './areas/ropeBridge.js';
 import { fishMarketStreamEnabled, createFishMarketStream } from './plazaShops.js';
 import { paveCover, PAVE_TOWN_BB } from './paveCover.js'; // [ground-lowres] cut terrain under every street / floor so LOW 8 m LOD cannot poke through
 import * as BT from './battery.js'; // [Timothy] headland battery: ramp, gun deck, playable guns
@@ -345,6 +346,12 @@ for (const p of AREA_TERRAIN.paths) {
         const w = 1 - sm(3.2, 5, d); Hg[q] = Hg[q] * (1 - w) + zy * w;
       }
   }
+}
+// D3 approach treads use the same grade after generic path stamps: those
+// stamps had filled the lower slot back up through the stairs.
+for (let x=12;x<=20;x+=4) for(let z=-116;z<=-48;z+=4){
+  const q=IDX((x-X0)/G,(z-Z0)/G);
+  Hg[q]=ropeLandingGround(x,z,Hg[q]);
 }
 // [ground-lowres] later stamps (area pads / path grades) can raise cells we already cut. Re-apply the paved
 // cut over the town bbox so every street and floor vertex stays under its slab, including the 4 m corners
@@ -856,16 +863,7 @@ function foliageSpots() {
   // Retire the hollow moss-boulder family globally, including all streamed LODs.
   return { trees, palms, ferns, rocks: [], removedRocks: rocks, cliffs };
 }
-// grass tufts + flowers near the camera (deterministic per 1.7 m cell, rebuilt as you move)
-function grassGeos() {
-  const blades = [], c1 = new THREE.Color(0x4f9a36), c2 = new THREE.Color(0xa6dc62);
-  for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2 + hash(k, 1), r = 0.12 + hash(k, 2) * 0.22, h = 0.55 + hash(k, 3) * 0.6, bx = Math.cos(a) * r, bz = Math.sin(a) * r, lean = 0.25;
-    const tx = bx + Math.cos(a) * lean, tz = bz + Math.sin(a) * lean, px = -Math.sin(a) * 0.07, pz = Math.cos(a) * 0.07;
-    blades.push([bx - px, 0, bz - pz, bx + px, 0, bz + pz, tx, h, tz]); }
-  const pos = [], col = []; for (const b of blades) { pos.push(...b); for (const t of [0, 0, 1]) { const c = c1.clone().lerp(c2, t); col.push(c.r, c.g, c.b); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-  return { grass: g, flower: shoreWildflowers() };
-}
+// Terrain grass stays on the surface shader. Only small wildflowers use instancing.
 const grassOK = (x, z) => { const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
   if (h < 3.2 || TRP_G[q] < 3.2 || STg[q] < STREET.half + 3.5 || slopeAt(fx, fz) > 0.65 || (RVg[q] < 9) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2) return 0;
   if (grottoFloorAt(x, z, h)) return 0;
@@ -1937,18 +1935,28 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     }
     for (const b of BUCKETS) { b.m.count = b.n; b.m.instanceMatrix.needsUpdate = true; }
   }
-  // grass + flowers (instanced, a ring round the camera)
-  const gg = grassGeos(), gMat = grassMaterial(new THREE.MeshToonMaterial({ vertexColors: true, side: THREE.DoubleSide }), uTime);
-  const GCAP = low ? 1400 : 9000, FCAP = low ? 0 : 900, GR = low ? 30 : 55;
-  const imGrass = new THREE.InstancedMesh(gg.grass, gMat, GCAP); imGrass.count = 0; imGrass.frustumCulled = false; imGrass.name = 'foot_grass'; root.add(imGrass);
-  const imFlow = new THREE.InstancedMesh(gg.flower, gMat, FCAP); imFlow.count = 0; imFlow.frustumCulled = false; imFlow.name = 'foot_flowers'; if (FCAP) root.add(imFlow); // Low: no flowers (1 call)
+  // Keep the original High wildflowers; the tall triangular grass layer is gone.
+  const FCAP = 900, GR = 55;
+  const imFlow = low ? null : new THREE.InstancedMesh(shoreWildflowers(),
+    grassMaterial(new THREE.MeshToonMaterial({ vertexColors: true, side: THREE.DoubleSide }), uTime), FCAP);
+  if (imFlow) { imFlow.count = 0; imFlow.frustumCulled = false; imFlow.name = 'foot_flowers'; root.add(imFlow); }
   const FLC = [0xeed8d1, 0xebd79f, 0xfffae5, 0xe2d2ef, 0xffdbc4].map(h => new THREE.Color(h));
-  function fillGrass(cx, cz) { let n = 0, nf = 0; const C = 1.7, i0 = Math.floor((cx - GR) / C), i1 = Math.floor((cx + GR) / C), j0 = Math.floor((cz - GR) / C), j1 = Math.floor((cz + GR) / C);
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = (i + hash(i, j)) * C, z = (j + hash(j, i)) * C, d = Math.hypot(x - cx, z - cz); if (d > GR) continue;
-      const r = hash(i * 1.3, j * 0.7); if (!grassOK(x, z)) continue; if (r > 0.75 - 0.4 * fbm(x * 0.03, z * 0.03, 2)) continue;   // [dock-lag] paved docks / town reject first: same tufts, no noise on cells that can never grow grass
-      const s = 0.7 + hash(i, j * 3) * 0.7; _q.setFromAxisAngle(_up, r * 40); _s.set(s, s, s); _p.set(x, H(x, z) - 0.05, z); _m.compose(_p, _q, _s);
-      if (r < 0.04 && nf < FCAP) { imFlow.setMatrixAt(nf, _m); imFlow.setColorAt(nf, FLC[Math.floor(hash(Math.floor(i/6), Math.floor(j/6))*FLC.length)]); nf++; } else if (n < GCAP) imGrass.setMatrixAt(n++, _m); }
-    imGrass.count = n; imFlow.count = nf; imGrass.instanceMatrix.needsUpdate = true; imFlow.instanceMatrix.needsUpdate = true; if (imFlow.instanceColor) imFlow.instanceColor.needsUpdate = true; }
+  function fillFlowers(cx, cz) {
+    let n = 0; const C = 1.7, i0 = Math.floor((cx - GR) / C), i1 = Math.floor((cx + GR) / C),
+      j0 = Math.floor((cz - GR) / C), j1 = Math.floor((cz + GR) / C);
+    for (let j = j0; j <= j1 && n < FCAP; j++) for (let i = i0; i <= i1 && n < FCAP; i++) {
+      const r = hash(i * 1.3, j * 0.7); if (r >= 0.04) continue;
+      const x = (i + hash(i, j)) * C, z = (j + hash(j, i)) * C;
+      if (Math.hypot(x - cx, z - cz) > GR || !grassOK(x, z) || r > 0.75 - 0.4 * fbm(x * 0.03, z * 0.03, 2)) continue;
+      const s = 0.7 + hash(i, j * 3) * 0.7;
+      _q.setFromAxisAngle(_up, r * 40); _s.set(s, s, s); _p.set(x, H(x, z) - 0.05, z); _m.compose(_p, _q, _s);
+      imFlow.setMatrixAt(n, _m);
+      imFlow.setColorAt(n, FLC[Math.floor(hash(Math.floor(i / 6), Math.floor(j / 6)) * FLC.length)]);
+      n++;
+    }
+    imFlow.count = n; imFlow.instanceMatrix.needsUpdate = true;
+    if (imFlow.instanceColor) imFlow.instanceColor.needsUpdate = true;
+  }
   // flames + flickering point lights (High: the nearest few torches get a real light)
   const flames = buildFlames(F, uTime); root.add(flames);
   // [v108] lighthouses (shared kit): one merged body + lens / glass / beam / flare each; High: the island one adds ONE point light
@@ -1981,11 +1989,11 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       if (c.lod !== lv) { if (!c.geos[lv] && c.lod >= 0 && !all && chunkBuilds >= 1) { c.mesh.visible = true; continue; }   // [dock-lag] at most ONE new terrain LOD geometry per frame (camera jump on disembark / boarding); this chunk keeps its current LOD one more frame
         if (!c.geos[lv]) chunkBuilds++; c.geos[lv] = c.geos[lv] || chunkGeo(c.ci, c.cj, lv); c.mesh.geometry = c.geos[lv]; c.lod = lv; }
       c.mesh.visible = true; }
-    if (all) { if (!allDone) { fill(0, 0, true); for (const b of BUCKETS) if (b.kinds.includes('ferns') || b.kinds.includes('rocks')) b.m.count = 0; imGrass.count = imFlow.count = 0; allDone = true; lastP.set(1e9, 0, 0); } }
+    if (all) { if (!allDone) { fill(0, 0, true); for (const b of BUCKETS) if (b.kinds.includes('ferns') || b.kinds.includes('rocks')) b.m.count = 0; if (imFlow) imFlow.count = 0; allDone = true; lastP.set(1e9, 0, 0); } }
     else { allDone = false;
       if (cam.distanceTo(lastP) > 6) { fill(cam.x, cam.z); lastP.copy(cam); }
-      if (cam.distanceTo(lastG) > 4) { fillGrass(cam.x, cam.z); lastG.copy(cam); } }
-    for (const b of BUCKETS) b.m.visible = b.m.count > 0; imGrass.visible = imGrass.count > 0; imFlow.visible = imFlow.count > 0; // an empty InstancedMesh still costs a call (+1 per shadow pass)
+      if (imFlow && cam.distanceTo(lastG) > 4) { fillFlowers(cam.x, cam.z); lastG.copy(cam); } }
+    for (const b of BUCKETS) b.m.visible = b.m.count > 0; if (imFlow) imFlow.visible = imFlow.count > 0; // an empty InstancedMesh still costs a call (+1 per shadow pass)
     for (const g of groups) { const bs = g.geometry.boundingSphere, d = Math.hypot(bs.center.x - cam.x, bs.center.z - cam.z) - bs.radius, on = all || d < GROUP_R, far = g.userData.far;
       if (far) { const useFar = all || d > 170; g.visible = on && !useFar; far.visible = on && useFar; } else g.visible = on; }
     if (lights.length) { const near = F.map(f => [(f.x - cam.x) ** 2 + (f.z - cam.z) ** 2, f]).sort((a, b) => a[0] - b[0]);
