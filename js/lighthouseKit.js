@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon } from './toon.js';
 import { gfxFlags } from './phoneMode.js';
-import { lighthouseGallery } from './dock/lighthouseClimb.js';
+import { lighthouseGallery, spiralSection } from './dock/lighthouseClimb.js';
 
 const C = { white: 0xefe8d8, red: 0xc23a2e, stone: 0x9c958a, stoneD: 0x7d776e, stoneL: 0xb3ab9e, iron: 0x2a2b30, wood: 0x6e4a2c, woodD: 0x4f331e,
   roof: 0x8e2f24, glassF: 0x1d2733, gold: 0xd9a53a, sand: 0xd8c08a, grass: 0x5f8f3e, grassD: 0x48722f, rope: 0xc9a36b, rock: 0x6d6f73, rockD: 0x3c3f44 };
@@ -109,18 +109,34 @@ export function buildLighthouse(o = {}) {
   const gallery = o.climbable ? lighthouseGallery(Ht, A) : null;
   const atGap = a => gallery && Math.abs(Math.atan2(Math.sin(a - A), Math.cos(a - A))) < gallery.gap + 0.02;
   if (gallery) {
-    // Sea-facing silhouette remains intact: the ladder and its opening face the causeway.
-    const yTop = gallery.floor + 0.97, yBase = y0 + 0.15, dx = gallery.baseRail - gallery.topRail, dy = yTop - yBase;
-    for (const side of [-1, 1]) {
-      const [x, , z] = dir(A, (gallery.baseRail + gallery.topRail) / 2, 0);
-      P.add(box(0.13, Math.hypot(dx, dy), 0.12), C.iron, M(x + side * Math.sin(A) * 0.48, (yBase+yTop)/2, z + side * Math.cos(A) * 0.48, A, 1, 1, 1, 0, Math.atan2(dx,dy)));
-      const [ex, , ez] = dir(A, gallery.railR, 0);
-      P.add(box(0.14,1.07,0.14), C.iron, M(ex + side * Math.sin(A) * 0.65, yg+0.68, ez + side * Math.cos(A) * 0.65));
+    const treads=[], risers=[], iron=[];
+    const pos=(p,side,h) => { const q=spiralSection(gallery,p); return dir(q.a,q.r+side*q.half,h); };
+    const quad=(a,b,c,d,dst,back=false) => {
+      dst.push(...a,...b,...c,...b,...d,...c);
+      if(back)dst.push(...a,...c,...b,...b,...c,...d);
+    };
+    for(let i=0;i<gallery.steps;i++){
+      const a=i/gallery.steps,b=(i+1)/gallery.steps,y=spiralSection(gallery,a).tread, next=spiralSection(gallery,b).tread;
+      quad(pos(a,-1,y),pos(b,-1,y),pos(a,1,y),pos(b,1,y),treads,true);
+      quad(pos(b,-1,y),pos(b,1,y),pos(b,-1,next),pos(b,1,next),risers,true);
     }
-    for (let y = yBase + 0.23; y < yTop; y += 0.36) {
-      const r = gallery.baseRail - dx * (y - yBase) / dy;
-      P.add(box(0.10,0.085,1.05), C.gold, M(...dir(A,r,y), A));
+    const rails=low?32:48;
+    for(const side of [-1,1]) for(let i=0;i<rails;i++){
+      const a=i/rails,b=(i+1)/rails, ay=gallery.floor*a+1.03, by=gallery.floor*b+1.03;
+      quad(pos(a,side,ay),pos(b,side,by),pos(a,side,ay+.095),pos(b,side,by+.095),iron,true);
+      if(i%4===0){
+        const q=spiralSection(gallery,a), x=pos(a,side,q.y+.53);
+        P.add(box(.085,1.06,.085),C.iron,M(...x,q.a));
+      }
     }
+    // Iron brackets tie the visible stair back into the masonry; none intrude into the walking envelope.
+    for(let i=1;i<=11;i++){
+      const q=spiralSection(gallery,i/12), shell=gallery.bodyR*(1-.34*i/12);
+      const outer=q.r+q.half-0.1, inner=shell-0.14, length=outer-inner;
+      P.add(box(length,.15,.17),C.iron,M(...dir(q.a,(inner+outer)/2,q.y-.17),q.a));
+    }
+    const add=(p,c)=>{const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));geo.computeVertexNormals();P.add(geo,c,M(0,0,0));};
+    add(treads,0xb8ada0);add(risers,0x797168);add(iron,C.iron);
   }
   if(!low) {
     P.add(cyl(Rg+.03,Rg+.03,.095,seg,true),C.gold,M(0,yg+.055,0));

@@ -1199,6 +1199,18 @@ export function buildCoast(A, low, F, decorHulls = true) { // [Emerly] decorHull
       slab(m.lx - R.hw, m.lx + R.hw, R.lzFlat, R.lzEnd, 0.27, () => m.y, STONE, 11);
       at(m.lx, m.lz1, 0, () => W(k, cyl(m.tipR, m.tipR + 0.6, 7.6, CO.MOLE_CAP_SEGMENTS),
         p => p.y < -3 ? 0x77766e : 0x9c9688, 11, M(0, CO.MOLE_CAP_Y - 3.8, 0)), 0);
+      k.detail('mole_keeper_forecourt', () => {
+        const top = CO.MOLE_KEEPER.y, rim = CO.moleKeeperOutline().map(q=>T(...q)), ctr = T(CO.MOLE_KEEPER.lx,CO.MOLE_KEEPER.lz);
+        const pos = [], vert = (p,y)=>pos.push(p[0],y,p[1]), tri=(a,ay,b,by,c,cy)=>{vert(a,ay);vert(b,by);vert(c,cy);};
+        for (let i=0;i<rim.length;i++) {
+          const a=rim[i],b=rim[(i+1)%rim.length],bottom=top-7.6;
+          tri(ctr,top,b,top,a,top);
+          tri(a,top,b,top,a,bottom);tri(b,top,b,bottom,a,bottom);
+        }
+        const g=new THREE.BufferGeometry();
+        g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
+        W(k,g,p=>p.y<0.5?STONE_D:STONE,11,M(),false);
+      });
       k.detail('mole_plaza_stone_junction', () => {
         for (const [a,b] of [[J.lx0,m.lx],[m.lx,J.lx1]]) slab(a,b,J.lz0,J.lz1,5.4, x => CO.moleJoinY(x,MOLE_BOARD_Y), STONE, 11);
         slab(m.lx - R.hw, m.lx + R.hw, J.lz1,R.lzFlat,0.27,(_x,z) => CO.moleRunY(z),STONE,11);
@@ -1468,15 +1480,16 @@ export function buildInland(A, low, F) {
   const k = new Kit(); k.ao = (x, y, z) => 0.6 + 0.4 * sm(0, 2.6, y - H(x, z));
   // lighthouse: dressed-stone base, banded tower with stone trim rings, gallery + rail, lantern room, keeper's hut
   KPG = 'lighthouse';
-  { const p = poi('lighthouse', 'Lighthouse', ...(COASTM ? CO.t2w(CO.MOLE.lx, CO.MOLE.lz1) : [-556, -236])), y = p.y - 0.3;
+  { const p = poi('lighthouse', 'Lighthouse', ...(COASTM ? CO.t2w(CO.MOLE.lx, CO.MOLE.lz1) : [-556, -236]));
     // [v108] the shared lighthouse kit (island / rock / sandbar): tower + working light, door facing back along the mole
+    if (COASTM && PV2) p.y = CO.MOLE_CAP_Y; // flush to the authored flat stone cap, never rewrite saved seabed edits
     const [bx, bz] = COASTM ? CO.t2w(CO.MOLE.lx, CO.MOLE.lz0) : [p.x + 10, p.z], doorYaw = Math.atan2(-(bz - p.z), bx - p.x);
-    LIGHTHOUSES.length = 0; LIGHTHOUSES.push({ id: 'lighthouse', x: p.x, y: y + 0.3, z: p.z, opts: { height: 20, style: 'bands', base: 'none', hut: false, yaw: doorYaw, seed: 3, light: true, climbable: true } });
+    LIGHTHOUSES.length = 0; LIGHTHOUSES.push({ id: 'lighthouse', x: p.x, y: p.y, z: p.z, opts: { height: 20, style: 'bands', base: 'none', hut: false, yaw: doorYaw, seed: 3, light: true, climbable: COASTM && PV2 } });
     if (COASTM) { const [sx, sz] = CO.t2w(CO.ISLET.lx, CO.ISLET.lz), sy = H(sx, sz), [qx, qz] = CO.t2w(CO.ISLET.lx, CO.ISLET.lz - 40); // sandbar: a short tower on a stone apron, door facing the docks
       poi('sandbar_lh', 'Sandbar lighthouse', sx, sz); addCirc(sx, sz, 5.2);
       LIGHTHOUSES.push({ id: 'sandbar_lh', x: sx, y: sy - 0.15, z: sz, opts: { height: 14, style: 'stone', base: 'apron', baseR: 4.6, hut: false, yaw: Math.atan2(-(qz - sz), qx - sx), seed: 5 } }); }
-    addCirc(p.x, p.z, 7.4);
-    colonial(k, F, p.x + 11, H(p.x + 11, p.z + 6), p.z + 6, -1.2, 6, 5, 1, 5, low); addBox(p.x + 11, p.z + 6, 6.6, 5.6, -1.2);
+    addCirc(p.x, p.z, COASTM && PV2 ? 4.7 : 7.4);
+    colonial(k, F, p.x + 11, COASTM && PV2 ? CO.MOLE_KEEPER.y : H(p.x + 11, p.z + 6), p.z + 6, -1.2, 6, 5, 1, 5, low); addBox(p.x + 11, p.z + 6, 6.6, 5.6, -1.2);
     for (let i = 0; i < 7; i++) boulder(k, p.x - 10 + hash(i, 3) * 6, p.z - 6 + i * 3, 1.4 + hash(i, 4) * 1.6, i); }
   // rope bridge over the gorge: jittered planks, rope rails + hangers, side netting, anchor posts with rope wraps
   { const c = ROPE_BRIDGE.c, deckY = H(c[0], c[1]) + 24, out = (dz) => { let z = c[1]; while (H(c[0], z) < deckY && Math.abs(z - c[1]) < 90) z += dz; return [c[0], z]; };

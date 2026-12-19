@@ -44,6 +44,17 @@ export const moleRunY = lz => MOLE_JOIN.hillY + (MOLE.y - MOLE_JOIN.hillY) * cla
 // Match the 32-sided visible cap exactly, including its slightly inset chord edges.
 export const MOLE_CAP_SEGMENTS = 32;
 export const MOLE_CAP_Y = MOLE.y + 0.018;
+// The keeper's cottage keeps its original x/z. A small chamfered masonry turnout
+// ties its footprint into the causeway instead of sitting directly on the seabed.
+export const MOLE_KEEPER = { lx: MOLE.lx + 6, lz: MOLE.lz1 - 11, hw: 5.1, hl: 5.6, bevel: 0.9, y: MOLE.y + 0.012 };
+export function moleKeeperOutline() {
+  const { lx, lz, hw, hl, bevel: b } = MOLE_KEEPER;
+  return [[-hw+b,-hl],[hw-b,-hl],[hw,-hl+b],[hw,hl-b],[hw-b,hl],[-hw+b,hl],[-hw,hl-b],[-hw,-hl+b]].map(([x,z])=>[lx+x,lz+z]);
+}
+function onMoleKeeper(lx,lz) {
+  const k=MOLE_KEEPER,x=Math.abs(lx-k.lx),z=Math.abs(lz-k.lz),eps=1e-6;
+  return x<=k.hw+eps && z<=k.hl+eps && x+z<=k.hw+k.hl-k.bevel+eps;
+}
 const capInradius = MOLE.tipR * Math.cos(Math.PI / MOLE_CAP_SEGMENTS);
 function onMoleCap(lx, lz) {
   const x = lx - MOLE.lx, z = lz - MOLE.lz1, r = Math.hypot(x, z);
@@ -55,8 +66,10 @@ function onMoleCap(lx, lz) {
 export function moleWalkY(lx, lz, boardY) {
   const eps = 1e-6; // floating-point round trips at mesh seams
   if (lz >= MOLE_JOIN.lz0 - eps && lz <= MOLE_JOIN.lz1 + eps && lx >= MOLE_JOIN.lx0 - eps && lx <= MOLE_JOIN.lx1 + eps) return moleJoinY(lx, boardY);
+  if (onMoleCap(lx, lz)) return MOLE_CAP_Y;
+  if (onMoleKeeper(lx, lz)) return MOLE_KEEPER.y;
   if (lz >= MOLE_JOIN.lz1 - eps && lz <= MOLE_RUN.lzEnd + eps && Math.abs(lx - MOLE.lx) <= MOLE_RUN.hw + eps) return moleRunY(lz);
-  return onMoleCap(lx, lz) ? MOLE_CAP_Y : null;
+  return null;
 }
 export const MOLE_SHORE = { r: 24 };
 // Baked seabed only. A tight, buried pad keeps the tower origin at its old y, then a gently

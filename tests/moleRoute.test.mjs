@@ -45,7 +45,7 @@ test('Plaza connects to the main tower landing in both directions, with a wide u
   assert.equal(deck(CO.MOLE.lx, CO.MOLE.lz1), CO.MOLE_CAP_Y);
   const L = F.LIGHTHOUSES.find(l => l.id === 'lighthouse');
   assert.deepEqual([L.x,L.z], CO.t2w(CO.MOLE.lx, CO.MOLE.lz1));
-  assert.ok(Math.abs(L.y-2.4) < 1e-6);
+  assert.ok(Math.abs(L.y-CO.MOLE_CAP_Y) < 1e-6);
   assert.equal(F.hitCollider(L.x,L.z), true, 'tower body remains solid');
 });
 
@@ -97,4 +97,21 @@ test('saved terrain and paint remain additive and round-trip unchanged in the af
   T.replace({});
   T.replacePaint({});
   assert.ok(Math.abs(F.H(...world)-base) < 1e-6);
+});
+
+test('chamfered keeper forecourt is dry and flat at the unchanged door approach without cutting off the sea', () => {
+  const K=CO.MOLE_KEEPER;
+  const pts=[[108,101],[109,111.75],[113.3,111.75],[116.65,110.2]];
+  route(pts);
+  route(pts.slice().reverse());
+  for(const lx of [110,112,114,116,118]) for(const lz of [102.4,105,108,110.5]) {
+    const y=deck(lx,lz);
+    assert.ok(Math.abs(y-K.y)<=.018,'flat, dry keeper apron');
+  }
+  for(const [lx,lz] of [[K.lx+K.hw+1,K.lz-K.hl-1],[K.lx+K.hw+1,K.lz],[K.lx+K.hw+1,K.lz+K.hl+1]]) {
+    const pos=CO.t2w(lx,lz);
+    assert.equal(deck(lx,lz),null,'outside side remains open water');
+    assert.ok(F.waterAt(...pos)!=null && F.H(...pos)<0);
+    assert.equal(F.hitCollider(...pos),false);
+  }
 });
