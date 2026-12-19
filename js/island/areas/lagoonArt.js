@@ -201,16 +201,10 @@ function skinMesh(g, MATS) { g.setAttribute('aMat', new THREE.Float32BufferAttri
   const m = new THREE.Mesh(g, MATS.toon); m.name = 'lagoon_strata'; m.receiveShadow = true; return m; }
 
 // Hanging vines and hillside flowers (instanced); the continuous rock face is separate.
-function hillDressing({ S, F, H, LAKE, low, MATS, OUT }) {
-  const vines = [], flowers = [];
-  const pick = (seed, keep) => { for (let k = 0; k < keep.n; k++) { const i = Math.floor(hash(k, seed) * (S.nx - 2)) + 1, j = Math.floor(hash(seed, k * 1.37 + 0.5) * (S.nz - 2)) + 1; keep.fn(i, j, k); } };
+function hillDressing({ F, H, LAKE, low, MATS, OUT }) {
+  const flowers = [];
   const _q = new THREE.Quaternion(), _e = new THREE.Euler(), mk = (x, y, z, yaw, tilt, s) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _q.setFromEuler(_e.set(tilt[0], yaw, tilt[1], 'YXZ')).clone(), new THREE.Vector3(...s));
   const clearOf = (x, z, pad) => !(F.onWalkway?.(x, z, pad)) && (F.trailDist ? F.trailDist(x, z) > 3.4 + pad : true) && rectD(x, z, NOTCH) > 3 && (!F.areaDeckAt || F.areaDeckAt(x, z) == null);
-  // vines: hang off the steep walls (more round the falls, where it is wet)
-  pick(57, { n: low ? 500 : 2200, fn: (i, j) => { if (vines.length >= (low ? 30 : 120)) return; const q = j * S.nx + i; if (!(S.W[q] > 0.6)) return;
-    const x = S.P[q * 3], y = S.P[q * 3 + 1], z = S.P[q * 3 + 2]; if (y < LAKE.y + 4 || !clearOf(x, z, 1)) return; const nearF = Math.hypot(x - FALLS.x, z - FALLS.z) < 45; if (!nearF && hash(i, j) > 0.35) return;
-    const gx = H(x + 2, z) - H(x - 2, z), gz = H(x, z + 2) - H(x, z - 2), gl = Math.hypot(gx, gz) || 1, s = 0.8 + hash(j, i) * 1.2;
-    vines.push(mk(x - gx / gl * 0.25, y, z - gz / gl * 0.25, Math.atan2(gx, gz), [0, 0], [1, s, 1])); } });
   // Retain the original small flower distribution, but the legacy
   // counts for stiff cone fans and spheres are accounting only, not meshes.
   let retiredFans=0, retiredBlobs=0;
@@ -224,11 +218,9 @@ function hillDressing({ S, F, H, LAKE, low, MATS, OUT }) {
     else if (r < 0.9 && flowers.length < want.fl) flowers.push(mk(x, y - 0.05, z, yaw, [0, 0], [sc, sc, sc]));
   }
   const grp = new THREE.Group(); grp.name = 'lagoon_hill_dressing';
-  grp.add(instanced(MATS, OUT, (q) => { for (let j = 0; j < 3; j++) W(q, box(0.12, 3.2 - j * 0.7, 0.05), j % 2 ? C.VINE : 0x3f9a3a, M((j - 1) * 0.35, -(3.2 - j * 0.7) / 2, 0.02 * j), false);
-    for (let j = 0; j < 5; j++) W(q, ball(0.22, 5, 3), 0x4caa44, M((hash(j, 1) - 0.5) * 0.8, -0.4 - j * 0.55, 0.05, 0, 0, 0, [1, 0.6, 0.5]), false); }, vines, 'lagoon_vines'));
   grp.add(instanced(MATS, OUT, (q) => { for (let j = 0; j < 5; j++) { const a = j * 1.3, r = 0.2 + j * 0.06; W(q, cyl(0.015, 0.02, 0.5, 3), 0x4a8a34, M(Math.cos(a) * r, 0.25, Math.sin(a) * r), false);
     W(q, ball(0.09, 5, 3), [0xffe066, 0xffffff, 0xff8ad8, 0xb98cff, 0xff6b4a][j], M(Math.cos(a) * r, 0.52, Math.sin(a) * r), false); } }, flowers, 'lagoon_flowers'));
-  ART_STATS.vines = vines.length; ART_STATS.plants = flowers.length;
+  ART_STATS.vines = 0; ART_STATS.plants = flowers.length;
   return grp;
 }
 
@@ -553,7 +545,7 @@ export { signTexture };
 // ---------------------------------------------------------------- the one hook lagoon.js calls ----------------------------------------------------------------
 // ctx: { MATS, OUT, low, H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, avoid, lanterns } -> { tick(t) }
 export function buildLagoonArt(ctx) {
-  const { MATS, OUT, low, H, waterfallHeight = H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, lanterns = [], dockHasSign = false } = ctx; const mats = [], t0 = performance.now(); let dead = false, F = null, skin = null, rev = -1;
+  const { MATS, OUT, low, H, waterfallHeight = H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, lanterns = [], dockHasSign = false } = ctx; const mats = [], t0 = performance.now(); let dead = false, F = null, dressing = null, rev = -1;
   const px = () => { try { return Math.min(2, window.devicePixelRatio || 1); } catch { return 1; } };
   // The near effect stays intact; distance gets one broad, cheaper veil on the same curtain.
   const fx = waterfallFX({ H: waterfallHeight, LAKE, low }); near.add(fx.grp); mats.push(...fx.mats);
@@ -578,26 +570,18 @@ export function buildLagoonArt(ctx) {
     near.add(instanced(MATS, OUT, (q) => { for (let j = 0; j < 7; j++) { const a = j / 7 * 6.28; W(q, cyl(0, 0.09, 0.28, 3), j % 2 ? 0xffd0ea : 0xffffff, M(Math.cos(a) * 0.1, 0.11, Math.sin(a) * 0.1, -a, 0, 0.6, [1, 1, 0.35]), false); }
       W(q, ball(0.06, 6, 4), 0xffd23a, M(0, 0.12, 0), false); }, lotus, 'lagoon_lotus'));
     ART_STATS.pads = pads.length; ART_STATS.lotus = lotus.length; }
-  // the hill skin + dressing need foot.js (trails / decks / exact triangles): already loaded in the game, so this resolves next tick
+  // Primary terrain is already rendered. The detached strata overlay could
+  // disagree with the streamed terrain LOD and leave floating ledges.
   const buildHill = () => { if (dead || !F) return; const ts = performance.now();
-    if (skin) { for (const g of [near, far]) for (const o of [...g.children]) if (o.userData.lagoonHill) { g.remove(o); o.traverse(c => { if (c.isMesh && (c.name !== 'lagoon_strata_far' || c.geometry !== skin.g)) c.geometry?.dispose(); }); } }
-    const S = strataSkin({ F, H: F.H || H, LAKE, low, GROTTO, far:!!far&&!low }); const m = skinMesh(S.g, MATS); m.userData.lagoonHill = true; near.add(m);
-    if (far) {
-      let farGeo = S.g;
-      if (S.farIndices && S.farIndices.length < S.g.index.count) {
-        farGeo=new THREE.BufferGeometry();
-        for(const [key,a]of Object.entries(S.g.attributes))farGeo.setAttribute(key,a);
-        farGeo.boundingSphere=S.g.boundingSphere;
-        farGeo.setIndex(S.farIndices); S.farIndices=null;
-      }
-      const m2 = new THREE.Mesh(farGeo, MATS.toon); m2.name = 'lagoon_strata_far'; m2.userData.lagoonHill = true; far.add(m2);
-    }
-    const dr = hillDressing({ S, F, H: F.H || H, LAKE, low, MATS, OUT }); dr.userData.lagoonHill = true; near.add(dr); skin = S; rev = F.TERRAIN ? F.TERRAIN.rev : 0;
+    if (dressing) { near.remove(dressing); dressing.traverse(c => { if (c.isMesh) c.geometry?.dispose(); }); }
+    dressing = hillDressing({ F, H: F.H || H, LAKE, low, MATS, OUT }); near.add(dressing);
+    ART_STATS.skinTris = ART_STATS.farSkinTris = 0;
+    rev = F.TERRAIN ? F.TERRAIN.rev : 0;
     ART_STATS.hillMs = Math.round(performance.now() - ts); };
   try { import('../foot.js').then(m => { F = m; buildHill(); }).catch(e => { console.warn('[lagoon-art] hill', e); }); } catch (e) { console.warn('[lagoon-art]', e); }
   ART_STATS.buildMs = Math.round(performance.now() - t0);
   let tEdit = 0;
   return { stats: ART_STATS, dispose() { dead = true; },
     tick(t) { const p = px(); for (const m of mats) { m.uniforms.uTime.value = t; if (m.uniforms.uPx) m.uniforms.uPx.value = p; }
-      if (F?.TERRAIN && skin && F.TERRAIN.rev !== rev) { if (!tEdit) tEdit = t + 2.5; else if (t > tEdit) { tEdit = 0; rev = F.TERRAIN.rev; buildHill(); } } } };
+      if (F?.TERRAIN && dressing && F.TERRAIN.rev !== rev) { if (!tEdit) tEdit = t + 2.5; else if (t > tEdit) { tEdit = 0; rev = F.TERRAIN.rev; buildHill(); } } } };
 }
