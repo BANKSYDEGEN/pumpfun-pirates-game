@@ -11,6 +11,7 @@ import { freezeStatic } from '../opt.js'; // [Emerly perf-v304]
 import { upgradeRiver, mouthSink, mouthSea } from '../island/riverWater.js';
 import { createRiverCurrent } from '../island/riverCurrent.js';
 import { lighthouseWalk } from './lighthouseClimb.js';
+import { fortCameraFraction } from '../island/areas/fort.js';
 import { CAM_ROOMS } from '../island/plazaTown.js'; // [clothes-aaa] indoor camera boxes (walk-in shops) // [clean-water] AAA river/lagoon/falls (&riverfx=0 = old)
 
 const GOLD = 0xffc93c;
@@ -158,8 +159,12 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // boom fraction is the same in both).
   function camClamp(out, hx, hy, hz) {
     lighthouse?.camera(out, hx, hy, hz);
-    if (!CAM_ROOMS.length) return out;
     const [fx, fz] = toF(hx, hz);
+    if (fx > -415 && fx < -395 && fz > -52 && fz < -33 && hy > 37 && hy < 46.5) {
+      const [tx, tz] = toF(out.x, out.z), f = fortCameraFraction(fx, hy, fz, tx, out.y, tz);
+      if (f < 1) out.set(hx + (out.x-hx)*f, hy + (out.y-hy)*f, hz + (out.z-hz)*f);
+    }
+    if (!CAM_ROOMS.length) return out;
     for (const R of CAM_ROOMS) {
       const dx = fx - R.x, dz = fz - R.z, rr = R.hw + R.hd; if (dx > rr || dx < -rr || dz > rr || dz < -rr) continue;   // [v5] AABB reject (runs per frame)
       const a = dx * R.ux + dz * R.uz, b = dx * R.vx + dz * R.vz;

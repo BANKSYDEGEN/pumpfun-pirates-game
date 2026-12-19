@@ -21,13 +21,72 @@ import * as THREE from 'three';
 import { Kit, M, box, cyl, ball, hash, sm, W, C, store, today } from './common.js';
 import { AREA_GOLD_ON, PENDING } from './flags.js';
 import { FLAG_DAILY, HOLDER_DAILY_GOLD } from '../../config.js';
+// Hilltop Fort keep gallery: one layout for art, floor, guards and the local orbit camera.
+// Coordinates in the Foot frame. Upstairs shares the north stair's existing y=42 landing.
+export const UPPER = Object.freeze({
+  y: 42, x0: -409.60, x1: -399.60, z0: -49, z1: -39, wall: .80,
+  nx0: -403.95, nx1: -400.95, ez0: -45.60, ez1: -42.40,
+  hx0: -406.40, hx1: -402.80, hz0: -46.02, hz1: -42.02,
+  linkN: -36.18, linkE: -398.02, top: 45.40,
+});
+const U = UPPER;
+export const galleryFloor = [
+  ['west', U.x0+U.wall,U.hx0, U.z0+U.wall,U.z1-U.wall],
+  ['east', U.hx1,U.x1-U.wall, U.z0+U.wall,U.z1-U.wall],
+  ['south', U.hx0,U.hx1, U.z0+U.wall,U.hz0],
+  ['north', U.hx0,U.hx1, U.hz1,U.z1-U.wall],
+  ['north_walk', U.nx0,U.nx1, U.z1-U.wall-.13,U.linkN],
+  ['east_walk', U.x1-U.wall-.13,U.linkE, U.ez0,U.ez1],
+];
+export const galleryRails = [
+  [U.hx0,U.hx1,U.hz0-.12,U.hz0+.12], [U.hx0,U.hx1,U.hz1-.12,U.hz1+.12],
+  [U.hx0-.12,U.hx0+.12,U.hz0,U.hz1], [U.hx1-.12,U.hx1+.12,U.hz0,U.hz1],
+  [U.nx0-.12,U.nx0+.12,U.z1,U.linkN], [U.nx1-.12,U.nx1+.12,U.z1,U.linkN],
+  [U.x1,U.linkE,U.ez0-.12,U.ez0+.12], [U.x1,U.linkE,U.ez1-.12,U.ez1+.12],
+];
+// Masonry of the two upper door walls: the floor below is solid, with an open upper lintel.
+export const galleryWalls = [
+  [U.x0,U.nx0,U.z1-U.wall,U.z1,35, U.top], [U.nx1,U.x1,U.z1-U.wall,U.z1,35,U.top],
+  [U.nx0,U.nx1,U.z1-U.wall,U.z1,35,U.y-.32],
+  [U.nx0,U.nx1,U.z1-U.wall,U.z1,U.top-.22,U.top],
+  [U.x1-U.wall,U.x1,U.z0,U.ez0,35,U.top], [U.x1-U.wall,U.x1,U.ez1,U.z1,35,U.top],
+  [U.x1-U.wall,U.x1,U.ez0,U.ez1,35,U.y-.32],
+  [U.x1-U.wall,U.x1,U.ez0,U.ez1,U.top-.22,U.top],
+];
+const cameraSolids = [
+  ...galleryWalls,
+  [U.x0,U.x1,U.z0,U.z0+U.wall,35,U.top],
+  [U.x0,U.x0+U.wall,U.z0,-45.3,35,U.top], [U.x0,U.x0+U.wall,-42.7,U.z1,35,U.top],
+  [U.x0,U.x0+U.wall,-45.3,-42.7,39.98,U.top],
+  ...galleryFloor.map(([,a,b,c,d])=>[a,b,c,d,U.y-.32,U.y]),
+  ...galleryRails.map(([a,b,c,d])=>[a,b,c,d,U.y,U.y+1.02]),
+];
+const CAM_PAD=.11;
+// Only around the Fort. Clip the boom against actual wall/lintel/floor/rail
+// volumes; upper and lower doors/lightwell remain open to the camera.
+export function fortCameraFraction(x,y,z, bx,by,bz) {
+  if(x<U.x0-5||x>U.x1+4||z<U.z0-2||z>U.z1+5||y<37||y>46.5) return 1;
+  const dx=bx-x,dy=by-y,dz=bz-z,L=Math.hypot(dx,dy,dz); if(L<.12)return 1;
+  let nearest=1;
+  for(const [a,b,c,d,e,f] of cameraSolids){
+    let lo=0,hi=nearest;
+    for(const [o,v,m,n] of [[x,dx,a,b],[y,dy,e,f],[z,dz,c,d]]){
+      if(Math.abs(v)<1e-8){if(o<m-CAM_PAD||o>n+CAM_PAD){hi=-1;break;}continue;}
+      const t0=(m-CAM_PAD-o)/v,t1=(n+CAM_PAD-o)/v;
+      lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));if(lo>hi)break;
+    }
+    if(lo>1e-5&&lo<=hi)nearest=lo;
+  }
+  return nearest===1?1:Math.max(.02,nearest-.06/L);
+}
 
 export const FORT_WALKIN = true;
 export const FORT = { x: -408, z: -44, y: 36, half: 13, wall: 1.6, wallTop: 42, gateHW: 2.0, keep: { x: -404.6, z: -44, half: 5, wall: 0.8, h: 9, doorHW: 1.3 } }; // [fort-upper] keep nudged west so east wall-walk clears SE turret
 const F = FORT, X0 = F.x - F.half, X1 = F.x + F.half, Z0 = F.z - F.half, Z1 = F.z + F.half, WT = F.wallTop;
 const LEG1 = { x: -434, z0: COLISEUM_ON ? -64 : -72, z1: -46.5, hw: 2.0, y1: 31 }, LAND = { x: -434, z: -44, hw: 2.5 }, LEG2 = { z: -44, x0: -431.5, x1: X0 + 2.5, hw: F.gateHW }; // runs on through the gate arch onto the yard (covers the cut edge)
 const RAMP = 1.5;                                                              // [fort-upper] WW = wall+RAMP = 3.1 m generous walkway
-const NSTAIR = { z: Z1 - (F.wall + RAMP) - 1.1 - 0.05, x0: -416, x1: -404, hw: 1.1 }; // [fort-upper] z=-35.25 alongside hz1=-34.1; top tread reaches WT
+const NSTAIR = { z: Z1 - (F.wall + RAMP) - 1.1 - 0.05, x0: -416, x1: -404, hw: 1.1, treads: 32 };
+const stairTop = i => F.y + (WT - F.y) * (i + 1) / NSTAIR.treads; // [fort-upper] z=-35.25 alongside hz1=-34.1; top tread reaches WT
 const SPY = { x: X1 + 0.3, z: Z1 + 0.3 }, TABLE = { x: F.keep.x, z: F.keep.z }, MAST = { x: F.x - 6, z: F.z - 6 }; // [fort-upper] spyglass centred on NE bastion
 const GOLD_D = 0xd9a020, TRIM = 0xcfc8bb, ROOF = 0x9a3a2a, ROOF_D = 0x7a2a1a, RED_B = 0x9b2335, PARCH = 0xe8d6a8;
 // Original authored Breakwater Fort family: ashlar, salt-pale coping, weathered
@@ -236,7 +295,7 @@ export default {
       }
     }
     // the north-wall stair (yard -> wall-walk)
-    h.addDeck({ id: 'fort_rampart_stair', x: (NSTAIR.x0 + NSTAIR.x1) / 2, z: NSTAIR.z, hw: NSTAIR.hw, hl: (NSTAIR.x1 - NSTAIR.x0) / 2, yaw: Math.PI / 2, y: F.y, prof: Array.from({ length: 28 }, (_, k) => F.y + (WT - F.y) * (k + 1) / 28), ya: F.y, yb: WT });
+    h.addDeck({ id: 'fort_rampart_stair', x: (NSTAIR.x0 + NSTAIR.x1) / 2, z: NSTAIR.z, hw: NSTAIR.hw, hl: (NSTAIR.x1 - NSTAIR.x0) / 2, yaw: Math.PI / 2, y: F.y, prof: Array.from({ length: NSTAIR.treads }, (_, k) => stairTop(k)), ya: F.y, yb: WT });
     // [hilltop] BANKSY 10:11 PM "steps up to the spyglass must connect": the rampart stair ended in mid-air at x -404 (a 6 m drop to the yard
     // beyond the top tread, the wall-walk only reachable by a sideways step through the cheek wall); a level landing runs on at the top into the
     // north wall-walk, which leads east to the NE tower (the spyglass): one continuous walk
@@ -254,11 +313,25 @@ export default {
       // blocked the north-hug lane (z≈-34.4) — Attachment 1 stuck ~2-3 treads from the top when hugging the north wall.
       // NSTAIR sits fully in the courtyard south of fort_wall_n; no north fall-off collider needed.
       h.addBox(cx, NSTAIR.z - (NSTAIR.hw + 0.35), len, 0.4, 0); }
-    // the keep: its walls are decks at the keep top (door gap on the west face); roofless war room inside
+    // Keep wall caps, protected lower War Room, and layered gallery above it.
     const K = F.keep, kw = K.wall, kt = F.y + K.h;
-    h.addDeck({ id: 'fort_keep_n', x: K.x, z: K.z + K.half - kw / 2, hw: K.half, hl: kw / 2, yaw: 0, y: kt });
+    const rectDeck = (id,a,b,c,d,y,minLayer) => h.addDeck({ id, x:(a+b)/2, z:(c+d)/2, hw:(b-a)/2, hl:(d-c)/2, yaw:0, y, minLayer });
+    // The two new thresholds must not inherit the old keep-wall-top collision floor.
+    rectDeck('fort_keep_n',U.x0,U.nx0,U.z1-kw,U.z1,kt);
+    rectDeck('fort_keep_n_east',U.nx1,U.x1,U.z1-kw,U.z1,kt);
+    rectDeck('fort_keep_e',U.x1-kw,U.x1,U.z0,U.ez0,kt);
+    rectDeck('fort_keep_e_north',U.x1-kw,U.x1,U.ez1,U.z1,kt);
+    for(const [id,a,b,c,d] of galleryFloor) rectDeck('fort_upper_'+id,a,b,c,d,U.y,U.y-.55);
+    const band = (a,b,c,d,y0,y1) => h.addBox((a+b)/2,(c+d)/2,b-a,d-c,0,{y0,y1});
+    for(const [a,b,c,d] of galleryRails)band(a,b,c,d,U.y+.03,U.y+1.02);
+    band(U.nx0,U.nx1,U.z1-kw,U.z1,F.y-1,U.y-.31);
+    band(U.x1-kw,U.x1,U.ez0,U.ez1,F.y-1,U.y-.31);
+    // Two short plinth/guard runs prevent leaving the landing where there is
+    // no floor; the new north gallery mouth itself remains completely open.
+    const landEdge = NSTAIR.z-NSTAIR.hw-.1;
+    band(-404.05,U.nx0,landEdge-.12,landEdge+.12,WT,WT+1.02);
+    band(U.nx1,-399.1,landEdge-.12,landEdge+.12,WT,WT+1.02);
     h.addDeck({ id: 'fort_keep_s', x: K.x, z: K.z - K.half + kw / 2, hw: K.half, hl: kw / 2, yaw: 0, y: kt });
-    h.addDeck({ id: 'fort_keep_e', x: K.x + K.half - kw / 2, z: K.z, hw: kw / 2, hl: K.half, yaw: 0, y: kt });
     const kg = (K.half * 2 - K.doorHW * 2) / 2; for (const s of [-1, 1]) h.addDeck({ id: 'fort_keep_w' + s, x: K.x - K.half + kw / 2, z: K.z + s * (K.doorHW + kg / 2), hw: kw / 2, hl: kg / 2, yaw: 0, y: kt });
     // props: well, table, mast, dummy, crates, cannons (on the south wall-walk, outer side)
     h.addCirc(F.x - 4, F.z + 6, 1.5); h.addCirc(TABLE.x, TABLE.z, 1.4); h.addCirc(MAST.x, MAST.z, 0.4); h.addCirc(F.x - 9, F.z - 8, 0.5);
@@ -375,11 +448,11 @@ export default {
     { const g0 = sx0 - 0.1, g1 = sx1 + 0.1;
       kerb((kx0 + g0) / 2, kz1, Math.max(0.5, g0 - kx0), 0.32);
       kerb((g1 + kx1) / 2, kz1, Math.max(0.5, kx1 - g1), 0.32);
-      kerb((sx0 + sx1) / 2, szS + 0.16, sx1 - sx0, 0.32); // south edge of landing drop-off
+      for(const [a,b] of [[sx0,U.nx0],[U.nx1,sx1]]) if (b-a>.2) kerb((a+b)/2,szS+.16,b-a,.32); // gallery threshold opens in the old landing guard
       kerb(sx1 - 0.16, (szS + kz1) / 2, 0.32, Math.max(0.5, kz1 - szS)); // east edge of landing
     }
     kerb(F.x, kz0, kx1 - kx0, 0.32); // south
-    kerb(kx1, F.z, 0.32, kz1 - kz0); // east
+    for(const [a,b] of [[kz0,U.ez0],[U.ez1,kz1]])kerb(kx1,(a+b)/2,.32,b-a); // east bridge mouth
     kerb(kx0, F.z, 0.32, kz1 - kz0); // west (continuous over gate — inner face)
     // corner towers: round body + outer-arc crenels/canopy posts only (inner ~150° into wall-walks stays open). [fort-upper]
     // [v309] NE in-game [+1,-1] opens merlon embrasure toward waterfall zipline; nudge canopy posts clear of the gap
@@ -486,10 +559,23 @@ export default {
     // raised circular flag base (concept: centre of courtyard)
     W(k, cyl(2.2, 2.4, 0.35, 16), C.STONE_D, M(MAST.x, Y + 0.18, MAST.z)); W(k, cyl(1.7, 1.7, 0.12, 16), TRIM, M(MAST.x, Y + 0.4, MAST.z), false);
     for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; W(k, box(0.35, 0.28, 0.5), C.STONE, M(MAST.x + Math.cos(a) * 2.15, Y + 0.2, MAST.z + Math.sin(a) * 2.15, -a), false); }
-    // the north-wall stair (with cheek walls + lamp at the top)
-    { const n = 28, L = NSTAIR.x1 - NSTAIR.x0; for (let i = 0; i < n; i++) { const top = Y + (WT - Y) * (i + 1) / n; W(k, box(L / n + 0.02, top - Y + 0.1, NSTAIR.hw * 2), C.STONE, M(NSTAIR.x0 + (i + 0.5) * L / n, (top + Y - 0.1) / 2, NSTAIR.z), false); }
-      for (const s of [-1, 1]) for (let i = 0; i < n; i += (hi ? 2 : 3)) { if (s > 0 && i > n - 9) continue; const top = Y + (WT - Y) * (i + 1) / n; W(k, box(L / n * 2 + 0.04, 0.85, 0.35), C.STONE_D, M(NSTAIR.x0 + (i + 0.5) * L / n, top + 0.4, NSTAIR.z + s * (NSTAIR.hw + 0.2)), false); }
-      W(k, cyl(0.08, 0.1, 2.6, 5), C.IRON, M(NSTAIR.x0 + 0.4, Y + 1.3, NSTAIR.z - NSTAIR.hw - 0.4)); W(k, box(0.4, 0.5, 0.4), 0xffd27a, M(NSTAIR.x0 + 0.4, Y + 2.7, NSTAIR.z - NSTAIR.hw - 0.4), false);
+    // Readable open stone flight: 32 even saltstone noses, an uninterrupted
+    // center aisle, and an oak handrail kept off both passage mouths.
+    { const n=NSTAIR.treads,L=NSTAIR.x1-NSTAIR.x0,p=L/n;
+      for(let i=0;i<n;i++){
+        const x=NSTAIR.x0+(i+.5)*p,top=stairTop(i);
+        art(k,box(p+.012,top-Y+.1,NSTAIR.hw*2),QUAY_TILE[i%4],M(x,(top+Y-.1)/2,NSTAIR.z),A.trim);
+        art(k,box(.105,.065,NSTAIR.hw*2+.045),SALT_EDGE,M(x-p/2+.042,top-.031,NSTAIR.z),A.trim);
+      }
+      const railZ=NSTAIR.z-NSTAIR.hw-.34, a=NSTAIR.x0+4.5,b=NSTAIR.x1-2,ya=Y+6*(a-NSTAIR.x0)/L+.94,yb=Y+6*(b-NSTAIR.x0)/L+.94;
+      art(k,box(Math.hypot(b-a,yb-ya),.13,.19),OAK,M((a+b)/2,(ya+yb)/2,railZ,0,0,Math.atan2(yb-ya,b-a)),A.wood);
+      for(let i=0;i<4;i++){
+        const x=a+(b-a)*i/3,top=Y+6*(x-NSTAIR.x0)/L;
+        art(k,box(.17,.96,.22),FOOT_STONE,M(x,top+.45,railZ),A.ashlar);
+        art(k,box(.24,.084,.29),COPPER,M(x,top+.91,railZ),A.iron);
+      }
+      W(k,cyl(.08,.1,2.6,5),C.IRON,M(NSTAIR.x0+.4,Y+1.3,NSTAIR.z-NSTAIR.hw-.55));
+      W(k,box(.4,.5,.4),0xffd27a,M(NSTAIR.x0+.4,Y+2.7,NSTAIR.z-NSTAIR.hw-.55),false);
       // [fort-upper] landing under-masonry: south face + east face only (NO west wall — stairs come up at sx0)
       { const z0 = szS + 0.25, z1 = hz1, lx = (sx0 + sx1) / 2, lw = sx1 - sx0, lz = (z0 + z1) / 2, ld = Math.max(0.8, z1 - z0);
         W(k, box(lw, WT - Y - 0.15, 0.7), C.STONE_D, M(lx, (WT + Y) / 2 - 0.05, z0), false); // south face
@@ -497,8 +583,32 @@ export default {
     }
     // the keep: taller dress, quoins, windows, WAR ROOM door, beams, map table, corner lookout turret (concept round tower)
     { const K = F.keep, kw = K.wall, kt = Y + K.h, kg = (K.half * 2 - K.doorHW * 2) / 2;
-      W(k, box(K.half * 2, K.h + 1.4, kw), C.STONE_D, M(K.x, Y + (K.h - 0.6) / 2, K.z + K.half - kw / 2)); W(k, box(K.half * 2, K.h + 1.4, kw), C.STONE_D, M(K.x, Y + (K.h - 0.6) / 2, K.z - K.half + kw / 2));
-      W(k, box(kw, K.h + 1.4, K.half * 2), C.STONE_D, M(K.x + K.half - kw / 2, Y + (K.h - 0.6) / 2, K.z));
+      const solid = (a,b,c,d,bot,top,col,mat=A.ashlar) => art(k,box(b-a,top-bot,d-c),col,M((a+b)/2,(top+bot)/2,(c+d)/2),mat);
+      for(const [a,b,c,d,bot,top] of galleryWalls)solid(a,b,c,d,bot,top,KEEP_WARM);
+      W(k, box(K.half * 2, K.h + 1.4, kw), C.STONE_D, M(K.x, Y + (K.h - 0.6) / 2, K.z - K.half + kw / 2));
+      k.detail('fort_keep_upper_gallery',()=>{
+        for(const [id,a,b,c,d] of galleryFloor){
+          solid(a,b,c,d,WT-.32,WT,id.endsWith('walk')?QUAY_INLAY:OAK,id.endsWith('walk')?A.trim:A.wood);
+          if(!id.endsWith('walk'))for(let i=0;i<Math.ceil((b-a)/.53);i++){
+            const x=a+.25+i*.53;if(x<b-.11)art(k,box(.038,.013,d-c-.08),FOOT_STONE,M(x,WT+.005,(c+d)/2),A.wood);
+          }
+        }
+        for(const [a,b,c,d] of galleryRails){
+          solid(a,b,c,d,WT,WT+.24,FOOT_STONE); solid(a-.025,b+.025,c-.025,d+.025,WT+.94,WT+1.04,SALT_EDGE,A.trim);
+          const n=Math.max(2,Math.floor(Math.max(b-a,d-c)/.63));
+          for(let i=0;i<n;i++){
+            const u=(i+.5)/n,x=b-a>d-c?a+(b-a)*u:(a+b)/2,z=b-a>d-c?(c+d)/2:c+(d-c)*u;
+            art(k,box(.106,.73,.106),COPPER,M(x,WT+.59,z),A.iron);
+          }
+        }
+        for(const x of [U.nx0-.13,U.nx1+.13]){
+          art(k,box(.26,3.14,.25),SALT_EDGE,M(x,WT+1.57,U.z1+.025),A.trim);
+          art(k,box(.23,.46,.18),OAK,M(x+.31,WT+2.24,U.z1+.13),A.wood);
+        }
+        for(const z of [U.ez0-.13,U.ez1+.13])art(k,box(.25,3.14,.26),SALT_EDGE,M(U.x1+.027,WT+1.57,z),A.trim);
+        art(k,box(U.nx1-U.nx0+.54,.21,.33),SALT_EDGE,M((U.nx0+U.nx1)/2,WT+3.21,U.z1+.035),A.trim);
+        art(k,box(.33,.21,U.ez1-U.ez0+.54),SALT_EDGE,M(U.x1+.035,WT+3.21,(U.ez0+U.ez1)/2),A.trim);
+      });
       for (const s of [-1, 1]) W(k, box(kw, K.h + 1.4, kg), C.STONE_D, M(K.x - K.half + kw / 2, Y + (K.h - 0.6) / 2, K.z + s * (K.doorHW + kg / 2)));
       // [v276] raise door clear to ~4.0 m (was 2.6) so war-room camera / headroom at the table isn't soffit-clipped
       W(k, box(kw + 0.15, K.h - 4.0, K.doorHW * 2 + 0.4), C.STONE_D, M(K.x - K.half + kw / 2, Y + 4.0 + (K.h - 4.0) / 2, K.z)); // over the door
@@ -509,12 +619,12 @@ export default {
       // west face leaves the door gap open (a full-span west strip sat at Y+2.2 across the doorway = the low lintel).
       for (const yy of [Y + 5.0, kt - 0.4]) { // [v276] drop Y+2.2 belt (sat at door-head height)
         const col = yy > kt - 1 ? GOLD_D : C.STONE, t = 0.22;
-        W(k, box(K.half * 2 + 0.2, 0.2, t), col, M(K.x, yy, K.z + K.half + 0.02), false);
+        for(const [a,b] of [[U.x0,U.nx0],[U.nx1,U.x1]]) W(k,box(b-a,.2,t),col,M((a+b)/2,yy,U.z1+.02),false);
         W(k, box(K.half * 2 + 0.2, 0.2, t), col, M(K.x, yy, K.z - K.half - 0.02), false);
-        W(k, box(t, 0.2, K.half * 2 + 0.2), col, M(K.x + K.half + 0.02, yy, K.z), false);
+        for(const [a,b] of [[U.z0,U.ez0],[U.ez1,U.z1]]) W(k,box(t,.2,b-a),col,M(U.x1+.02,yy,(a+b)/2),false);
         for (const s of [-1, 1]) W(k, box(t, 0.2, kg), col, M(K.x - K.half - 0.02, yy, K.z + s * (K.doorHW + kg / 2)), false); }
       // windows (N/S/E)
-      if (hi) for (const [dx, dz, yaw] of [[0, K.half + 0.05, 0], [0, -K.half - 0.05, 0], [K.half + 0.05, 0, Math.PI / 2]]) for (const yy of [Y + 3.4, Y + 6.2]) {
+      if (hi) for (const [dx, dz, yaw] of [[0, K.half + 0.05, 0], [0, -K.half - 0.05, 0], [K.half + 0.05, 0, Math.PI / 2]]) for (const yy of [Y + 3.4, Y + 6.2]) { if (dx>0&&yy>WT)continue;
         W(k, box(dx ? 0.18 : 0.7, 1.15, dz ? 0.18 : 0.7), 0x1b1d22, M(K.x + dx, yy, K.z + dz, yaw), false); W(k, box(dx ? 0.22 : 0.85, 0.12, dz ? 0.22 : 0.85), TRIM, M(K.x + dx, yy + 0.65, K.z + dz, yaw), false); }
       // door frame (open) + studded leaves parked inside
       // [hilltop] BANKSY 10:11 PM "the door has been closed": the frame was one solid 3.3 m board across the doorway; now two jambs + a lintel, the doorway open
@@ -525,7 +635,7 @@ export default {
       W(k, box(0.12, 0.7, 2.6), C.WOOD_D, M(K.x - K.half - 0.2, Y + 5.0, K.z)); W(k, box(0.14, 0.1, 2.7), C.GOLD, M(K.x - K.half - 0.18, Y + 5.4, K.z), false);
       signs.push([2.4, 0.5, new THREE.Matrix4().compose(new THREE.Vector3(K.x - K.half - 0.28, Y + 5.0, K.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2), new THREE.Vector3(1, 1, 1)), 'war']);
       // roof beams + merlons on the keep top
-      for (let i = 0; i < 4; i++) W(k, box(K.half * 2 - 1, 0.35, 0.35), C.WOOD_D, M(K.x, kt - 0.6, K.z - K.half + 1.6 + i * 2.3), false);
+      // The former fake crossbeams cut the new passage at head height; the open lightwell keeps the roofline unchanged.
       for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { W(k, box(0.85, 0.95, 0.85), C.STONE, M(K.x + s * (K.half - 0.4), kt + 1.0, K.z - K.half + 0.8 + i * 2.8), false); W(k, box(0.95, 0.14, 0.95), TRIM, M(K.x + s * (K.half - 0.4), kt + 1.55, K.z - K.half + 0.8 + i * 2.8), false); }
       // floor planks inside the war room
       W(k, box(K.half * 2 - 1.6, 0.08, K.half * 2 - 1.6), C.WOOD, M(K.x, Y + 0.06, K.z), false);

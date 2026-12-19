@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import fort, { FORT, buildFortFar } from '../js/island/areas/fort.js';
+import fort, { FORT, UPPER, fortCameraFraction, buildFortFar } from '../js/island/areas/fort.js';
 
 const H=()=>20;
 function contract(){
@@ -37,7 +37,9 @@ for(const low of [false,true])test(`authored castle dresses the entire route and
  const rays=[
   {p:[-427,38,-44],d:[1,0,0],len:8},
   {p:[-412,38,-44],d:[1,0,0],len:5.4},
-  {p:[-407.1,39.2,-47.8],d:[0,1,0],len:13},
+  {p:[-404.60,39.2,-45.6],d:[0,1,0],len:13}, // the lightwell leaves true open sky above the War Room
+  {p:[-402.6,43.5,-35.4],d:[0,0,-1],len:4.9}, // upper north arch into the keep
+  {p:[-402.2,43.5,-44.0],d:[1,0,0],len:5}, // east return proper head clearance,
  ];
  b.near.updateMatrixWorld(true);
  for(const {p,d,len} of rays){
@@ -47,4 +49,18 @@ for(const low of [false,true])test(`authored castle dresses the entire route and
  const farMesh=[];far.traverse(o=>{if(o.isMesh)farMesh.push(o);});
  assert.equal(farMesh.length,1);
  assert.ok(farMesh[0].geometry.attributes.position.count/3<=340);
+});
+
+test('upper keep is a Layer-aware loop, not an invisible override of the War Room',()=>{
+ const c=contract(), d=c.decks.filter(o=>o.id.startsWith('fort_upper_'));
+ assert.equal(d.length,6);
+ assert.ok(d.every(o=>o.y===42 && o.minLayer>41&&o.minLayer<42));
+ const guard=c.props.filter(o=>o[5]?.y0===42.03);
+ assert.equal(guard.length,8);
+ assert.equal(c.decks.find(o=>o.id==='fort_rampart_stair').prof.length,32);
+ assert.ok(c.decks.find(o=>o.id==='fort_rampart_stair').prof[0]-36<.2);
+ assert.ok(!d.some(o=>Math.abs(FORT.keep.x-o.x)<o.hw&&Math.abs(FORT.keep.z-o.z)<o.hl),'lightwell above table');
+ assert.ok(fortCameraFraction(-404.6,37.5,-44,-404.6,45,-50)<.9,'lower orbit respects roof/wall');
+ assert.equal(fortCameraFraction(-402.6,43.5,-35.4,-402.6,43.5,-40.3),1,'north doorway does not pinch orbit');
+ assert.ok(fortCameraFraction(-404.6,43.5,-41,-404.6,42.4,-44)<.7,'lightwell rail bounds close orbit');
 });

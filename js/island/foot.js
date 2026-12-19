@@ -857,7 +857,7 @@ function addCirc(x, z, r, trunk = 0) {
   if (trunk) o.trunk = trunk;
   CIRC.push(o); hashAdd(o, x, z, r + (trunk ? 0.45 : 0)); return o;
 }
-function addBox(x, z, w, d, yaw) { const o = { t: 1, x, z, hx: w / 2, hz: d / 2, c: Math.cos(yaw), s: Math.sin(yaw) }; BOXES.push(o); hashAdd(o, x, z, Math.hypot(w, d) / 2); }
+function addBox(x, z, w, d, yaw, height) { const o = { t: 1, x, z, hx: w / 2, hz: d / 2, c: Math.cos(yaw), s: Math.sin(yaw), ...height }; BOXES.push(o); hashAdd(o, x, z, Math.hypot(w, d) / 2); }
 export function collidersOff(test) { let n = 0; for (const o of [...CIRC, ...BOXES]) if (!o.off && test(o)) { o.off = true; n++; } return n; } // [roundabout-bridge] a piece another area replaced: its old colliders off (o.t 0 = circle { x, z, r }, 1 = box { x, z, hx, hz })
 // [island-rework] walkable area decks (fishing dock, stepping stones, temple floors ...): rect { x, z, hw, hl, yaw, y } or disc { x, z, r, y }
 export const AREA_DECKS = [];
@@ -886,7 +886,7 @@ function decksNear(x, z) { if (!DG.on) return AREA_DECKS;
     AREA_DECKS.forEach((d) => { const b = deckBounds(d); for (let i = Math.floor(b[0] / C); i <= Math.floor(b[1] / C); i++) for (let j = Math.floor(b[2] / C); j <= Math.floor(b[3] / C); j++) { const k = i * 100003 + j; let L = DG.map.get(k); if (!L) DG.map.set(k, L = []); L.push(d); } }); }
   return DG.map.get(Math.floor(x / DG.cell) * 100003 + Math.floor(z / DG.cell)) || NO_DECKS; }
 const NO_DECKS = [];
-export function areaDeckAt(x, z) { let y = null; for (const d of decksNear(x, z)) { if (d.off) continue; const dx = x - d.x, dz = z - d.z;
+export function areaDeckAt(x, z) { let y = null; for (const d of decksNear(x, z)) { if (d.off || (d.minLayer !== undefined && (LAYER === null || LAYER < d.minLayer))) continue; const dx = x - d.x, dz = z - d.z;
   if (d.path) { const v = pathDeckY(d, x, z); if (v !== null) y = Math.max(y ?? -1e9, v); continue; }
   if (d.r) { if (dx * dx + dz * dz <= d.r * d.r) y = Math.max(y ?? -1e9, d.y); continue; }
   const l = dx * d.s + dz * d.c; if (Math.abs(dx * d.c - dz * d.s) > d.hw || Math.abs(l) > d.hl) continue;
@@ -905,7 +905,7 @@ export const MAP_BOXES = () => BOXES; // [v106] building / wall footprints for t
 export function hitCollider(x, z, rad = 0.45) {
   if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; // [v346] BANKSY's PASS ZONE: nothing blocks inside it
   const list = HASH.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL));
-  if (list) for (const o of list) { if (o.off || o.sup) continue; if (o.t === 0) {
+  if (list) for (const o of list) { if (o.off || o.sup || (o.y0 !== undefined && !yIn(o, 0, LAYER ?? H(x, z)))) continue; if (o.t === 0) {
       if (o.trunk ? trunkOverlaps(o, x, z, LAYER, H, rad)
         : Math.hypot(x - o.x, z - o.z) < o.r + rad) return true;
     }   // o.sup = removed / moved by the owner (!cdel_ / !cmod_)
@@ -917,7 +917,7 @@ export function hitCollider(x, z, rad = 0.45) {
 // '!cdel_<ob id>' a built-in removed. Built-ins get a stable id from their kind + ORIGINAL position (0.1 m): ob_<c|b>_<x36>_<z36>[_n].
 // y range: LAYER = the body's feet (walker / followers / physics set it); no layer (map tools, the ship) = the whole column.
 export const ADMIN_COL = { cols: [], nocs: [], mods: new Map(), dels: new Set(), sup: [], ver: 0 };
-const yIn = (c, pad) => LAYER === null || c.y0 === undefined || (LAYER < c.y1 + pad && LAYER + 1.8 > c.y0 - pad);
+const yIn = (c, pad, layer = LAYER) => layer === null || c.y0 === undefined || (layer < c.y1 + pad && layer + 1.8 > c.y0 - pad);
 export function shapeHit(c, x, z, rad = 0) { const dx = x - c.x, dz = z - c.z;
   if (c.s === 'cyl') return dx * dx + dz * dz < (c.r + rad) * (c.r + rad);
   const co = Math.cos(c.yaw || 0), sn = Math.sin(c.yaw || 0), lx = dx * co - dz * sn, lz = dx * sn + dz * co; return Math.abs(lx) < c.w / 2 + rad && Math.abs(lz) < c.d / 2 + rad; }
