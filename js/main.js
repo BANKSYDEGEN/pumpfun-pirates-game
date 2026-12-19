@@ -248,7 +248,7 @@ if (HIGH) {
 const ocean = createOcean(FXQ); ocean.mesh.renderOrder = 2; scene.add(ocean.mesh); // after ships' water masks (see ships.js)
 const wakes = createWakes(FXQ, ocean.uniforms.uWaves); scene.add(wakes.mesh); // [aaa water] after the ocean
 const sky = createSky(); scene.add(sky.mesh);
-const underwaterLook = createUnderwaterLook({scene,sky:sky.mesh,ocean:ocean.mesh,hemi,sun});
+const underwaterLook = createUnderwaterLook({scene,sky:sky.mesh,ocean:ocean.mesh,hemi,sun,renderer});
 const rain = createRain(compact ? 900 : PHONE_MODE ? 2400 : quality === 'low' ? 1800 : ULTRA ? 9000 : 5000); scene.add(rain.mesh);
 let snow = null;
 const winterFog = new THREE.Color(0xc5dcec);
@@ -1383,7 +1383,9 @@ function startGame(mode = null) {
   initAudio(); setMusic(true); // [Raul] sound upgrades: shanty loop (Music slider in pause menu)
   clearWorld();
   scene.remove(player.mesh); disposeShip(player.mesh); player = makePlayer();
-  rebuildPlayerShip({}); // [t1716u] wear Harbor skin (+ captain/ship gear) even if just swapped in plaza before Waves
+  // makePlayer already builds the same base skin/loadout. Keep swap invalidation
+  // and stray cleanup without instantiating and disposing an identical hull.
+  ++_swapTok; dropStrayLocalShips(player.mesh);
   Object.assign(game, { escortSunk: 0, storm: 0, state: 'playing', score: 0, gold: 0, wave: 0, sunk: 0, saved: false, startTime: performance.now(), waveTimer: 1.2, clearAck: false });
   game.captain = CAPTAINS[Math.floor(Math.random() * CAPTAINS.length)];
   setAvatar($('captain-img'), `assets/captains/${game.captain}.jpg`); // [v78] falls back to the skull if it fails to load
@@ -1816,8 +1818,10 @@ function frame() {
   { crewGearT -= dt; if (crewGearT <= 0) { crewGearT = 0.5; syncCrewGear(player.mesh, crewGear(), localGearColors(), getLocalGear()); } } // [Timothy] the crew's OWN loadout (Crew Shop), not your clothes (was getLocalGear(), v106); colours = your ship skin; [Raul shop2 fixes] + your beard / earrings / teeth / boots / cape
   tickPirates(dt, camera); // [v100] v4 pirate clips (captain steer, on-foot idle / walk / run)
   if (isMobile || quality === 'low') fogCull(); // [mobile-perf-2]
-  if (!glLost) {
+  // Harbor is fully hidden behind the opaque cover until its mooring tick.
+  if (!glLost && dockCover?.style.display !== 'flex') {
     underwaterLook.draw(dock?.getUnderwaterView?.(), camera, dt, drawGameFrame);
+    underwaterLook.warm(dock?.getUnderwaterWarmup?.(), camera);
     graphicsLastFrame = performance.now(); graphicsFrameSeen = true;
     const state = dock?.inHull ? 'hull' : dock?.onFoot ? 'ashore' : 'ship';
     if (state !== graphicsState) { graphicsState = state; graphicsSample(state); }

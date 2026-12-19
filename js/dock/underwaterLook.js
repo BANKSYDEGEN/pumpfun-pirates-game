@@ -1,11 +1,12 @@
-import { Color, ShaderMaterial, BackSide } from 'three';
+import { Color, ShaderMaterial, BackSide, Mesh } from 'three';
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const blend=(a,b,t)=>a+(b-a)*t;
-export function createUnderwaterLook({scene,sky,ocean,hemi,sun}) {
+export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer}) {
   const originalFog=new Color(), originalHemi=new Color(),originalGround=new Color(),originalSun=new Color();
   const base=new Color(), mixed=new Color(), seaColor=new Color(0x307d93), lakeColor=new Color(0x427d72), riverColor=new Color(0x416f62);
   const deep=new Color(0x0c344c), light=new Color(0x84cbd2), bounced=new Color(0x245354), coolSun=new Color(0x51b1c4);
   const under=new WeakMap();
+  let warming=new WeakSet(), ready=new WeakSet();
   let immersed=false,amount=0,lastX=0,lastZ=0,lastKind='';
   function underside(mesh,sea){
     let m=under.get(mesh.material);
@@ -28,16 +29,42 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun}) {
       }`});
     under.set(src,m);return m;
   }
+  function warm(sample,camera){
+    if(!renderer?.compileAsync||!sample||typeof requestIdleCallback!=='function')return;
+    const sea=sample.kind==='sea', mesh=sea?ocean:sample.freshWater;
+    if(!mesh||sample.kind==='cove')return;
+    const src=mesh.material;
+    if(warming.has(src)||ready.has(src))return;
+    warming.add(src);
+    const readyForContext=ready, pendingForContext=warming;
+    const submit=deadline=>{
+      if(readyForContext!==ready)return;
+      if(globalThis.document?.hidden||renderer.getContext().isContextLost()){warming.delete(src);return;}
+      if(!renderer.extensions.has('KHR_parallel_shader_compile')&&deadline.timeRemaining()<10){
+        warming.delete(src);return; // never force a synchronous compile on the dive/render frame
+      }
+      const stub=new Mesh(mesh.geometry,underside(mesh,sea));
+      try{
+        renderer.compileAsync(stub,camera,scene).then(()=>{readyForContext.add(src);},()=>pendingForContext.delete(src));
+      }catch{warming.delete(src);}
+    };
+    requestIdleCallback(submit);
+  }
+  function resetPrograms(){warming=new WeakSet();ready=new WeakSet();}
+  renderer?.domElement?.addEventListener('webglcontextrestored',resetPrograms);
   function draw(sample, camera, dt, frame) {
     const p=camera.position;
-    if (!sample || !Number.isFinite(sample.depth) || sample.depth<=-.04 || !scene.fog?.isFogExp2) {
+    if (!sample || !Number.isFinite(sample.depth) || sample.depth<=0 || !scene.fog?.isFogExp2) {
       immersed=false;amount=0;lastKind='';return frame();
     }
     if(sample.kind!==lastKind||Math.hypot(p.x-lastX,p.z-lastZ)>9){immersed=false;amount=0;}
     lastKind=sample.kind;lastX=p.x;lastZ=p.z;
-    immersed=sample.depth>(immersed ? .07 : .23);
-    const desired=immersed?clamp((sample.depth+.08)/.45,.48,1):0;
-    amount=blend(amount,desired,1-Math.exp(-clamp(dt,0,.12)*(immersed?22:17)));
+    immersed=sample.depth>(immersed ? .035 : .09);
+    // The free-swim eye starts 0.17 m below water. Apply a first-frame low-opacity optical layer
+    // rather than leaving dry pink sky visible during the next few descent frames.
+    const desired=immersed?clamp((sample.depth+.14)/.43,.37,1):0;
+    amount=blend(amount,desired,1-Math.exp(-clamp(dt,0,.12)*(immersed?25:14)));
+    if(immersed)amount=Math.max(amount,Math.min(desired,.31));
     if(amount<.06&&!immersed)return frame();
     const fog=scene.fog,density=fog.density,oldBg=scene.background,skyVisible=sky.visible;
     const D=clamp(sample.depth/11,0,.92);
@@ -56,7 +83,7 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun}) {
     const water=salt?ocean:sample.freshWater;
     const prev=water?.material;
     try{
-      if(prev&&sample.kind!=='cove'){
+      if(prev&&sample.kind!=='cove'&&(!renderer||ready.has(prev))){
         const m=underside(water,salt);
         m.uniforms.uUnderTint.value.copy(base);m.uniforms.uUnderClarity.value=amount;m.uniforms.uCamDepth.value=sample.depth;
         water.material=m;
@@ -69,5 +96,5 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun}) {
       hemi.intensity=a;sun.intensity=b;
     }
   }
-  return {draw};
+  return {draw,warm};
 }

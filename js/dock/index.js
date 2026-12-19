@@ -980,7 +980,13 @@ export async function createDock(ctx) {
   const CREW_EMOTE = { 0: 0, 1: 100, 2: 100, 4: 4, 6: 6, 7: 7 };
   const ambientListener = createAmbientLocation(layout, world);
   const freshWater=world.footGroup.getObjectByName('foot_freshwater');
-  const viewSample={depth:0,kind:'',freshWater};
+  const viewSample={depth:0,kind:'',freshWater}, warmSample={kind:'',freshWater};
+  function getUnderwaterWarmup(){
+    if(!on||!onFoot||houses?.inHouse||shipHull?.inHull||!walker.w.body.swim)return null;
+    if(!Number.isFinite(world.water(walker.w.x,walker.w.z)))return null;
+    warmSample.kind=layout.FM.WATER_KIND.k;
+    return warmSample;
+  }
   function getUnderwaterView(){
     if(!on||!onFoot||houses?.inHouse||shipHull?.inHull||!(walker.freeSwim.active||mm?.diveActions?.()))return null;
     const {x,y,z}=camera.position,h=world.water(x,z);
@@ -992,7 +998,7 @@ export async function createDock(ctx) {
     get story() { return story; }, get idolShards() { return idolShards; }, // [story-missions]
     layout, world, zone, docking, walker, fnet, NO_TARGET, plaza, battery, battle, crewFight, toast: (m, ms) => toast(m, ms), // [v347] shore <-> sea combat toasts (pvp.js)
     get lootBags() { return lootBags; }, safeZone: { inside: (x, z) => insideSafeZoneH(x, z), zoneAt: (x, z) => zoneAtH(x, z), coliseum: (x, z) => isInsideColiseumH(x, z), hud: isleSafeHud },
-    getUnderwaterView,
+    getUnderwaterView, getUnderwaterWarmup,
     get on() { return on; }, get onFoot() { return onFoot; }, get canoeing() { return canoe?.mode === 'canoe'; }, get inHull() { return !!shipHull?.inHull; }, get posed() { return restPosed(); }, standUp, shipHull, canoe, pet: petF, pirate, goAshoreAt,
     ship, camera: cameraHook,
     ambience: () => ambientListener({on,onFoot,inHull:!!shipHull?.inHull,inHouse:!!houses?.inHouse,canoeing:canoe?.mode==='canoe',w:walker.w}),
