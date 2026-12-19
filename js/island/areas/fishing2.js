@@ -75,9 +75,9 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal })
   const rings = [0, 1, 2].map(() => { const r = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.42, 24), ringMat()); r.rotation.x = -Math.PI / 2; r.userData.t = -9; near.add(r); return r; });
   const dropGeo = new THREE.SphereGeometry(0.06, 5, 3), dropMat = new THREE.MeshBasicMaterial({ color: 0xe8f6ff }), drops = [];
   for (let i = 0; i < 14; i++) { const d = new THREE.Mesh(dropGeo, dropMat); d.visible = false; d.userData = { v: new THREE.Vector3(), life: 0 }; near.add(d); drops.push(d); }
-  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x0b1a22, transparent: true, opacity: 0.32, depthWrite: false });
+  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x0b1a22, transparent: true, opacity: 0.50, depthWrite: false });
   const shadows = [0, 1, 2, 3, 4].map((i) => { const s = new THREE.Mesh(new THREE.CircleGeometry(0.5, 10), shadowMat); s.rotation.x = -Math.PI / 2; s.scale.set(0.5 + hash(i, 1) * 0.6, 1.1 + hash(i, 2), 1);
-    s.userData = { a: hash(i, 3) * 6.28, r: 3 + hash(i, 4) * 6, w: (0.15 + hash(i, 5) * 0.2) * (i % 2 ? 1 : -1) }; s.position.y = lakeY + 0.03; near.add(s); return s; });
+    s.userData = { a: hash(i, 3) * 6.28, r: 3 + hash(i, 4) * 6, w: (0.15 + hash(i, 5) * 0.2) * (i % 2 ? 1 : -1) }; s.position.y = lakeY - 0.24; s.renderOrder = 2; near.add(s); return s; });
   const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 7, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
   glow.visible = false; near.add(glow);
   const halo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.85, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));

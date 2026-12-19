@@ -51,6 +51,20 @@ export function waveHeight(x, z, t) {
   return h;
 }
 
+// Conservative error on the uniformly spaced ocean triangles around wildlife.
+// Linear interpolation can lose at most .25 * cell^2 * maxCurvature;
+// add the maximum horizontal wave slope for the animal's footprint separately.
+export function seaWildlifeEnvelope(tier, out) {
+  const cell = tier === 'low' ? 5 : tier === 'ultra' ? 1200 / 440 : 900 / 260;
+  let slope = 0, curvature = 0;
+  for (const v of W) {
+    slope += v.a * v.k;
+    curvature += v.a * v.k * v.k;
+  }
+  out.slope = slope;
+  out.grid = .25 * cell * cell * curvature;
+}
+
 export const FOG_COLOR = new THREE.Color(0x24414d);
 export const STORM_FOG = new THREE.Color(0x121f27); // Shared by the ocean and inland water. The surfaces supply their own wind/current
 // direction and normals; this function is light response only, not wave motion.
@@ -598,7 +612,7 @@ export function createOcean(quality) {
       const angle = t * 0.42 + i * 0.23;
       const radius = 3.2 + (i % 3) * 0.55;
       const x = school[0] + Math.cos(angle) * radius, z = school[1] + Math.sin(angle) * radius;
-      const y = waveHeight(x, z, t) - 0.82 - (i % 3) * 0.23 + Math.sin(t * 0.9 + i) * 0.15;
+      const y = waveHeight(x, z, t) - 1.12 - (i % 3) * 0.23 + Math.sin(t * 0.9 + i) * 0.15;
       if (y - shoreDepth(x, z) > 0.38) addSwimmer(x, y, z, -angle);
     }
   }
