@@ -211,8 +211,10 @@ function paveAt(q, x, z, d = PVg[q]) { if (d > PAVE.out) return 0; let w = 1 - (
   return w * (1 - track * .93); }
 // A narrow road can disappear between two 8 m terrain samples. Rasterize the
 // existing splines independently of mesh LOD. Dig sites and unpaved zones still win.
+const _roadMaskCache = {};
 export function roadMask(low) {
-  const step = low ? 2 : gfxFlags.ultra ? 0.5 : 1;
+  const step = low ? (gfxFlags.compact ? 4 : 2) : 1;
+  if (_roadMaskCache[step]) return _roadMaskCache[step];
   const w = NX * G / step + 1, h = NZ * G / step + 1;
   const data = new Uint8Array(w * h);
   for (const path of [...TRAIL_A_PAINT, TRAILS.B, ...PAVED_PATHS, ...COTTAGE_FORK_PAINT]) {
@@ -237,7 +239,7 @@ export function roadMask(low) {
   const tex = new THREE.DataTexture(data,w,h,THREE.RedFormat);
   tex.magFilter = tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
-  return { tex, uv: new THREE.Vector4(X0-step/2,Z0-step/2,1/(w*step),1/(h*step)) };
+  return (_roadMaskCache[step] = { tex, uv: new THREE.Vector4(X0-step/2,Z0-step/2,1/(w*step),1/(h*step)) });
 }
 const gridBi = (D, x, z) => { const fx = Math.min(NX - 1e-3, Math.max(0, (x - X0) / G)), fz = Math.min(NZ - 1e-3, Math.max(0, (z - Z0) / G)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
   return (D[IDX(i, j)] * (1 - u) + D[IDX(i + 1, j)] * u) * (1 - v) + (D[IDX(i, j + 1)] * (1 - u) + D[IDX(i + 1, j + 1)] * u) * v; };
@@ -1660,7 +1662,8 @@ const jagCone = (r, h, seg, seed) => { const g = new THREE.ConeGeometry(r, h, se
 function goldPirateStatue(root, low) {
   if (typeof document === 'undefined') return;
   const S0 = SKULL, R = Math.PI, lx = 0, lz = -11.95, x = S0.x + Math.cos(R) * lx + Math.sin(R) * lz, z = S0.z - Math.sin(R) * lx + Math.cos(R) * lz;
-  import('../pirateGLB.js').then(({ loadPirateGLB }) => loadPirateGLB('assets/pirates/pirate_male_v7_lo.glb')).then((gl) => {
+  const url = low ? 'assets/pirates/pirate_male_v7_crew.glb' : 'assets/pirates/pirate_male_v7_lo.glb';
+  import('../pirateGLB.js').then(({ loadPirateGLB }) => loadPirateGLB(url)).then((gl) => {
     const scn = SkeletonUtils.clone(gl.scene), gold = new THREE.MeshStandardMaterial({ color: 0xffc24a, metalness: 1, roughness: 0.28, emissive: 0x4a2c00, emissiveIntensity: 0.55 });
     const clip = (gl.animations || []).find(a => a.name === 'idle') || gl.animations?.[0];
     if (clip) { const mx = new THREE.AnimationMixer(scn); mx.clipAction(clip).play(); mx.update(0.6); }
@@ -1923,7 +1926,8 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     if (typeof console !== 'undefined') console.info('[v337] street gravel', gInfo); }
   const terrainTorches=[];
   const inland = buildInland(atlas.R, low, F, terrainTorches).build(MATS, OUT); inland.name = 'foot_pois'; root.add(inland);
-  goldPirateStatue(root, low);   // [ruins t2003u] the Golden Idol on the Skull Cave altar is a gold V7 pirate
+  let goldStatueStarted = false;
+  if (!low) { goldStatueStarted = true; goldPirateStatue(root, low); } // [opt] on mobile/low, lazy-load when approaching Skull Cave
   const fishStreamOn=!!renderer && PV2 && fishMarketStreamEnabled();
   const coast = COASTM ? buildCoast(atlas.R, low, F, decorHulls, fishStreamOn).build(MATS, OUT) : null; if (coast) { coast.name = 'foot_coast'; root.add(coast); }
   const fishStream=coast && fishStreamOn ? createFishMarketStream(coast,low,PV.FISH_MARKET.lx,PV.FISH_MARKET.lz,PV.STREET_Y) : null;
@@ -2015,7 +2019,8 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const FILL_NEAR = {}, FILL_POOL = []; let fillPi = 0; // [dock-lag] scratch for fill()
   const FILL_PAIR = (d, t) => { let q = FILL_POOL[fillPi]; if (!q) q = FILL_POOL[fillPi] = [0, null]; fillPi++; q[0] = d; q[1] = t; return q; };
   const TILE_RULES = low ? TREE_TILE.low : TREE_TILE.high;
-  const FAR_BUCKET = BUCKETS.filter(b => b.kinds.includes('trees')).slice(-1)[0];
+  const BUCKETS_BY_KIND = Object.fromEntries(KINDS.map(k => [k, BUCKETS.filter(b => b.kinds.includes(k))]));
+  const FAR_BUCKET = BUCKETS_BY_KIND.trees[BUCKETS_BY_KIND.trees.length - 1];
   const CHUNK_BY_ID = new Map(chunks.map(c => [c.ci * NCZ + c.cj, c]));
   const chunkForTree = (x,z) => CHUNK_BY_ID.get(Math.floor((x-X0)/(CH*G))*NCZ+Math.floor((z-Z0)/(CH*G)));
   let tileSource=null, forestTiles=null;
@@ -2044,7 +2049,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
         if (d < R * R) near.push(FILL_PAIR(Math.sqrt(d), t));
       }
       near.sort((a,b) => a[0] - b[0]);
-      const bl = BUCKETS.filter(b => b.kinds.includes(k));
+      const bl = BUCKETS_BY_KIND[k];
       for (const [d,t] of near) {
         const v=Math.floor(t[3]*37)%3;
         const b=all ? bl[bl.length - 1] : bl.find(b => d >= b.r0 && d < b.r1 && (b.v < 0 || b.v === v) && b.n < b.cap);
@@ -2150,7 +2155,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   // An empty chunk has lod=-1; the normal LOD swap guard does not cover its first build.
   // On Apple touch Low, admit a few nearest cold chunks per render tick.
   const paceColdChunks = low && typeof navigator !== 'undefined'
-    && (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
+    && (gfxFlags.compact || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
   let foliageTerrainRev = TERRAIN.rev;
   function update(cam, t, opts = {}) {
     const all = !!opts.all;
@@ -2163,7 +2168,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     let chunkBuilds = 0; // [dock-lag]
     let cold = null;
     if (paceColdChunks && !all) {
-      const nearest = [], maxD2 = (VIEW_R + 160) ** 2, coldLimit = 3;
+      const nearest = [], maxD2 = (VIEW_R + 160) ** 2, coldLimit = gfxFlags.compact ? 2 : 3;
       for (const c of chunks) {
         if (c.lod >= 0) continue;
         const d2 = (c.cx - cam.x) ** 2 + (c.cz - cam.z) ** 2;
@@ -2186,9 +2191,31 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     for (const b of BUCKETS) b.m.visible = b.m.count > 0; if (imFlow) imFlow.visible = imFlow.count > 0; // an empty InstancedMesh still costs a call (+1 per shadow pass)
     for (const g of groups) { const bs = g.geometry.boundingSphere, d = Math.hypot(bs.center.x - cam.x, bs.center.z - cam.z) - bs.radius, on = all || d < GROUP_R, far = g.userData.far;
       if (far) { const useFar = all || d > 170; g.visible = on && !useFar; far.visible = on && useFar; } else g.visible = on; }
-    seatTrailTorches();
-    if (lights.length) { const near = F.map(f => [(f.x - cam.x) ** 2 + (f.z - cam.z) ** 2, f]).sort((a, b) => a[0] - b[0]);
-      lights.forEach((l, i) => { const f = near[i] && near[i][1]; if (!f || near[i][0] > 90 * 90) { l.intensity = 0; return; } l.position.set(f.x, f.y + 0.6, f.z); l.intensity = (f.fire ? 30 : 18) * (f.flameGain ?? 1) * (0.85 + 0.15 * Math.sin(t * 13 + i * 1.7) + 0.08 * Math.sin(t * 23 + i)); }); }
+    if (!goldStatueStarted && ((cam.x - SKULL.x) ** 2 + (cam.z - SKULL.z) ** 2 < 140 * 140 || all)) { goldStatueStarted = true; goldPirateStatue(root, low); }
+    if (terrainTorches.length) seatTrailTorches();
+    if (lights.length) {
+      const K = lights.length, maxD2 = 90 * 90;
+      if (!lightPick._n || cam.distanceToSquared(lightPick) > 0.25) {
+        lightPick.copy(cam); lightPick._n = true;
+        const bestD = lightPick._d || (lightPick._d = new Float64Array(K));
+        const bestF = lightPick._f || (lightPick._f = new Array(K));
+        bestD.fill(maxD2); bestF.fill(null);
+        for (let fi = 0; fi < F.length; fi++) {
+          const f = F[fi], d2 = (f.x - cam.x) ** 2 + (f.z - cam.z) ** 2;
+          if (d2 >= bestD[K - 1]) continue;
+          let pos = K - 1;
+          while (pos > 0 && d2 < bestD[pos - 1]) { bestD[pos] = bestD[pos - 1]; bestF[pos] = bestF[pos - 1]; pos--; }
+          bestD[pos] = d2; bestF[pos] = f;
+        }
+      }
+      const bestF = lightPick._f;
+      for (let i = 0; i < K; i++) {
+        const l = lights[i], f = bestF[i];
+        if (!f) { l.intensity = 0; continue; }
+        l.position.set(f.x, f.y + 0.6, f.z);
+        l.intensity = (f.fire ? 30 : 18) * (f.flameGain ?? 1) * (0.85 + 0.15 * Math.sin(t * 13 + i * 1.7) + 0.08 * Math.sin(t * 23 + i));
+      }
+    }
     for (const g of lhs) tickLighthouse(g, t, opts.camW || cam, opts.storm || 0);
     areas.update(cam, t, all);
     for (const d of digs) if (d.t >= 0) { const k = Math.min(1, (t - d.t) / 2.2); d.mound.scale.setScalar(Math.max(0.01, 1 - k)); d.cg.position.y = -1.6 + 1.7 * sm(0, 0.7, k); d.lid.rotation.x = -1.6 * sm(0.6, 1, k); d.mound.visible = k < 1; }

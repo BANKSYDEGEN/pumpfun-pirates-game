@@ -53,7 +53,8 @@ function skullCameraFraction(ax, ay, az, bx, by, bz) {
   return Math.max(0,t);
 }
 export async function buildWorld({ layout, scene, quality, ocean, renderer, uTime }) {
-  const LOW = quality === 'low', FM = layout.FM;
+  const mobileDev = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
+  const LOW = quality === 'low' || mobileDev, FM = layout.FM;
   const t0 = performance.now();
   // ---- the main island, placed by the layout frame (foot world -> harbor world) ----
   const root = new THREE.Group(); root.name = 'onfoot_world'; scene.add(root);

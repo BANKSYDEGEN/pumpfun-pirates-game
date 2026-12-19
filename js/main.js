@@ -116,12 +116,13 @@ const PHONE_MODE = (phoneModeAuto || appleAuto) && !gfxPick; // AUTO only; a val
 document.documentElement.classList.toggle('pfp-phone-mode', !!PHONE_MODE);
 // Recovery must never make older phones *heavier* than the AUTO preset that just
 // lost its context. The session-only fallback also uses the compact budget.
-const compact = appleAuto || phoneLow || (isMobile && ctxSafe);
+const lowMemPhone = isMobile && navigator.deviceMemory != null && Number(navigator.deviceMemory) > 0 && Number(navigator.deviceMemory) <= 4;
+const compact = appleAuto || phoneLow || (isMobile && ctxSafe) || (lowMemPhone && !gfxPick);
 gfxFlags.compact = compact;
 gfxFlags.ultra = ULTRA;
-gfxFlags.previewQuality = quality; // shop cards match the resolved player item LOD
+gfxFlags.previewQuality = isMobile ? 'low' : quality; // shop cards match the resolved player item LOD
 gfxFlags.phoneMode = !!PHONE_MODE;
-gfxFlags.nativeTex = (PHONE_MODE && !compact) || quality !== 'low'; // [sharp] native kit / lib textures on phone AUTO
+gfxFlags.nativeTex = !isMobile && quality !== 'low'; // [opt] phones always use _lo KTX2/GLB tier to stay inside WebKit VRAM ceiling
 gfxFlags.lodBias = PHONE_MODE || phoneLow || (isMobile && ctxSafe) ? 1.2 : 1; // [sharp] far areas load a bit later / drop sooner on phone AUTO
 const FXQ = ULTRA ? 'ultra' : (PHONE_MODE ? 'low' : quality); // cheaper water / wakes on phone AUTO; textures stay native
 setCrewQuality(quality, isMobile); setAudioQuality({ phone: isMobile, lite: gfxPick === 'low' }); // [v101] crew voice caps (phone 3, LOW 2) // [Raul] crew budget: high / phone (medium) / low = off
@@ -149,7 +150,8 @@ const canvas = $('game');
 // [perf2] BANKSY "hd sharp and fast": MSAA on every tier except an explicit LOW pick (phones were aliased at 1.0x); phones start at
 // 1.5x on 2x+ screens (was 1.25, often stepped to 1.0 = blurry on a 3x phone), desktop 2x cap. Adaptive steps down only on slow FPS.
 const DPR = window.devicePixelRatio || 1, LOW_PICK = gfxPick === 'low';
-const PR_WANTED = compact ? phonePixelCap(DPR, 1.25) : PHONE_MODE ? phonePixelCap(DPR) : Math.min(CONSOLE ? 1.25 : isMobile ? 1.5 : 2, ULTRA ? Math.min(2, Math.max(DPR, 1.5)) : quality === 'low' ? Math.min(DPR, LOW_PICK ? 1.25 : DPR >= 2 ? 1.5 : 1.25) : Math.min(DPR, 2)); // [sharp] AUTO on iPhone / low-mem: up to 2×, native textures; MSAA off at high DPR
+const compactCap = (navigator.deviceMemory != null && Number(navigator.deviceMemory) <= 2) ? 1 : 1.25;
+const PR_WANTED = compact ? phonePixelCap(DPR, compactCap) : PHONE_MODE ? Math.min(1.5, phonePixelCap(DPR)) : Math.min(CONSOLE ? 1.25 : isMobile ? 1.5 : 2, ULTRA ? Math.min(2, Math.max(DPR, 1.5)) : quality === 'low' ? Math.min(DPR, LOW_PICK ? 1.25 : DPR >= 2 ? 1.5 : 1.25) : Math.min(DPR, 2)); // [opt] cap phone DPR at 1.25-1.5x (1x on <=2GB) so 3x Retina phones never OOM
 // Bound framebuffer memory before the island's first shader/geometry upload, not 12 seconds later.
 const PR0 = renderPixelRatio(innerWidth, innerHeight, PR_WANTED, ULTRA);
 const HI_DPR = PR0 >= 1.5; // [sharp] at high-DPI, drop MSAA (FXAA optional via ?fxaa=1; default is none, which stays sharper)
@@ -252,7 +254,7 @@ if (HIGH) {
   sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
   const sc = sun.shadow.camera; sc.left = sc.bottom = -38; sc.right = sc.top = 38; sc.near = 10; sc.far = ULTRA ? 260 : 180; // [sharp] slightly tighter shadow distance on HIGH (ULTRA still 260 below)
   sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3;
-  if (ULTRA) { sun.shadow.mapSize.set(4096, 4096); sc.left = sc.bottom = -64; sc.right = sc.top = 64; sc.far = 260; sun.shadow.radius = 5; sun.shadow.normalBias = 0.03; } // [ultra]
+  if (ULTRA) { sun.shadow.mapSize.set(2048, 2048); sc.left = sc.bottom = -64; sc.right = sc.top = 64; sc.far = 260; sun.shadow.radius = 4; sun.shadow.normalBias = 0.03; } // [opt] 2048 shadow map: 4x faster shadow pass + 4x less VRAM
 }
 
 const ocean = createOcean(FXQ); ocean.mesh.renderOrder = 2; scene.add(ocean.mesh); // after ships' water masks (see ships.js)
@@ -354,7 +356,9 @@ if (HIGH) {
     composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; float f(float x){ return (x > -1.0 && x < 60000.0) ? clamp(x, 0.0, 64.0) : 0.0; } void main(){ vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(f(c.r), f(c.g), f(c.b), (c.a >= 0.0 && c.a <= 1.0) ? c.a : 1.0); }' }));
-    const bloom = ULTRA ? new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.6, 0.45, 0.9) : new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.4, 0.95);
+    const bloom = ULTRA ? new UnrealBloomPass(new THREE.Vector2(Math.max(1, innerWidth >> 1), Math.max(1, innerHeight >> 1)), 0.6, 0.45, 0.9) : new UnrealBloomPass(new THREE.Vector2(Math.max(1, innerWidth >> 1), Math.max(1, innerHeight >> 1)), 0.5, 0.4, 0.95);
+    const _bloomResize = bloom.setSize.bind(bloom);
+    bloom.setSize = (w, h) => _bloomResize(Math.max(1, Math.round(w * 0.5)), Math.max(1, Math.round(h * 0.5)));
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
     const vignette = new ShaderPass({
@@ -1633,7 +1637,7 @@ addEventListener('keydown', (e) => {
   if (['left', 'right', 'sailUp', 'sailDown', 'firePort', 'fireStar', 'anchor', 'jump', 'sprint', 'weapon'].some(a => isKey(a, e.code)) || ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) gameplayHint.input(game.state);
 }, true);
 addEventListener('pointerdown', (e) => { if (e.target === canvas || e.target.closest?.('#controls, #dk-joy, #dk-jump, #dk-acts')) gameplayHint.input(game.state); }, true);
-const _camTgt = new THREE.Vector3(), _camD = new THREE.Vector3(), _UP = new THREE.Vector3(0, 1, 0), _hullList = []; // [v330 perf] frame() scratch
+const _camTgt = new THREE.Vector3(), _camD = new THREE.Vector3(), _UP = new THREE.Vector3(0, 1, 0), _smokePos = new THREE.Vector3(), _hullList = []; // [v330 perf] frame() scratch
 function drawGameFrame() {
   if (composer) { composer.readBuffer = composer.renderTarget2; composer.writeBuffer = composer.renderTarget1; composer.render(); } else renderer.render(scene, camera);
 }
@@ -1641,7 +1645,7 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   try { pad.tick(dt); } catch (e) { console.warn('[pad]', e); } // [Emerly gamepad] poll the pads first: keys / sticks land before the ship + walker read them this frame
   gameplayHint.update(game.state);
-  if (!window.__pfpPlayable && game.state === 'playing') { window.__pfpPlayable = true; dispatchEvent(new Event('pfp-playable'));  { let n = 0; const iv = setInterval(() => { window.__pfpKitMerged = (window.__pfpKitMerged || 0) + mergeIslandKits(scene); if (HIGH) window.__pfpCastTrim = (window.__pfpCastTrim || 0) + trimSmallCasters(scene); if (OPT_ON) window.__pfpFrozen = (window.__pfpFrozen || 0) + freezeStaticWorlds(scene); if (++n >= 45) clearInterval(iv); }, 4000); } } // [perf4] the on-foot world is built on harbor entry: merge whenever its kit meshes appear // [perf3] deferred loads (music) start now
+  if (!window.__pfpPlayable && game.state === 'playing') { window.__pfpPlayable = true; dispatchEvent(new Event('pfp-playable')); { const delays = [2000, 5000, 10000, 18000, 30000]; let idx = 0, idle = 0; const runOpt = () => { const m = mergeIslandKits(scene), c = HIGH ? trimSmallCasters(scene) : 0, f = OPT_ON ? freezeStaticWorlds(scene) : 0; window.__pfpKitMerged = (window.__pfpKitMerged || 0) + m; if (HIGH) window.__pfpCastTrim = (window.__pfpCastTrim || 0) + c; if (OPT_ON) window.__pfpFrozen = (window.__pfpFrozen || 0) + f; idle = (m + c + f === 0) ? idle + 1 : 0; if (++idx < delays.length && !(dock && idle >= 2)) setTimeout(runOpt, delays[idx]); }; setTimeout(runOpt, delays[0]); } } // [opt] decaying merge/trim/freeze passes (no 3-minute 4s stutter loop)
   adaptResolution();
   const running = game.state === 'playing' || game.state === 'over' || game.state === 'title' || (game.mode === 'pvp' && (game.state === 'shop' || game.state === 'paused')); // [pvp] the shared sea never pauses
   if (running) game.t += dt;
@@ -1661,7 +1665,7 @@ function frame() {
       const cdWas = player.cd.port + player.cd.star; // [Raul] sound upgrades: reload-ready ratchet (GUN CREW)
       for (const sd of ['port', 'star']) { const was = player.cd[sd]; player.cd[sd] = Math.max(0, was - dt); if (was > 0 && player.cd[sd] === 0 && cdWas > 0) sfx.reloadReady(); }
       updatePlayerRepair(dt); // [repair] game time only: pause / shop / tutorial don't count
-      if (player.hp < player.maxHp * 0.4 && Math.random() < 0.15) fx.smoke(new THREE.Vector3(player.x + rnd(-2, 2), player.y + 3, player.z + rnd(-3, 3)), player.hp < player.maxHp * 0.25);
+      if (player.hp < player.maxHp * 0.4 && Math.random() < 0.15) fx.smoke(_smokePos.set(player.x + rnd(-2, 2), player.y + 3, player.z + rnd(-3, 3)), player.hp < player.maxHp * 0.25);
       // waves
       if (game.mode !== 'pvp' && !enemies.some(e => e.alive)) { // [pvp] no waves
         if (!game.clearAck) {

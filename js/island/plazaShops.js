@@ -221,7 +221,7 @@ export function loadBattery(low) {   // [cannon-hill] exported for tests/cannonH
     const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'battery_glow';   // [cannon-hill] braziers / lanterns
     const merged = (name, want = 'solid') => { const node = gl.scene.getObjectByName(name); if (!node) return null; const parts = [];
       node.traverse(mm => { if (mm.isMesh && (/glow/.test(mm.material?.name || '') ? 'glow' : 'solid') === want) { rel.multiplyMatrices(inv, mm.matrixWorld); parts.push(deq(mm.geometry, rel)); } }); if (!parts.length) return null;
-      const g = parts.length > 1 ? mergeGeometries(parts, false) : parts[0]; g.computeBoundingSphere(); return g; };
+      const g = parts.length > 1 ? mergeGeometries(parts, false) : parts[0]; if (parts.length > 1) parts.forEach(p => p.dispose()); g.computeBoundingSphere(); return g; };
     const lv = [0, 1].map(i => ({ i, s: merged('battery_LOD' + i), g: merged('battery_LOD' + i, 'glow') })).filter(l => l.s);
     const lods = lv.map(l => l.s), glows = lv.map(l => l.g);
     let flag = null, rocks = []; try { flag = JSON.parse(root.userData.flag); } catch (e) { /* none */ }

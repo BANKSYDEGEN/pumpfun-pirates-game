@@ -43,12 +43,12 @@ export function mergeInto(host, meshes, keyOf = () => '', opts = {}) {
 // island kit meshes (Kit.build: island_toon / island_outline / island_glow / island_atlas): per top-level scene child + 200 m cell
 const KIT_RE = /^island_(toon|outline|glow|atlas)$/;
 export function mergeIslandKits(scene) {
-  pruneProxies(); if (!KIT_MERGE) return 0; scene.updateMatrixWorld(true); let saved = 0;
+  pruneProxies(); if (!KIT_MERGE) return 0; let saved = 0, updated = false;
   for (const top of scene.children) {
-    const L = []; let ok = true;
-    top.traverse(o => { if (o.isLOD || o.userData?.isShip) ok = false; });
-    top.traverse(o => { if (!o.isMesh || !KIT_RE.test(o.name)) return; for (let p = o.parent; p && p !== top; p = p.parent) { if (p.isLOD || !p.visible || p.userData?.isShip) return; } L.push(o); });
-    void ok; if (!L.length) continue;
+    const L = [];
+    top.traverse(o => { if (!o.isMesh || !KIT_RE.test(o.name) || o.userData?.merged) return; for (let p = o.parent; p && p !== top; p = p.parent) { if (p.isLOD || !p.visible || p.userData?.isShip) return; } L.push(o); });
+    if (L.length < 2) continue;
+    if (!updated) { scene.updateMatrixWorld(true); updated = true; }
     const cell = (o) => { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); _c.copy(o.geometry.boundingSphere.center).applyMatrix4(o.matrixWorld); return Math.floor(_c.x / 200) + ',' + Math.floor(_c.z / 200); };
     // host = the nearest area_* group (the areas show / hide their near + far sets by distance), else the top-level world
     const hostOf = (o) => { for (let p = o.parent; p && p !== top; p = p.parent) if (/^area_/.test(p.name)) return p; return top; }, byHost = new Map();

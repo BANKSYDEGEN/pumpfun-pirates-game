@@ -104,7 +104,7 @@ const LAYERS = [
 ];
 const _tex = {};
 export function detailTexture(low) {
-  const S = low ? 256 : 512; if (_tex[S]) return _tex[S];
+  const S = low ? (gfxFlags.compact ? 128 : 256) : 512; if (_tex[S]) return _tex[S];
   const N = LAYERS.length, data = new Uint8Array(S * S * N * 2);
   for (let l = 0; l < N; l++) { const f = LAYERS[l], off = l * S * S * 2;
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const [a, h] = f(x / S, y / S), i = off + (y * S + x) * 2; data[i] = 255 * sat(a); data[i + 1] = 255 * sat(h); } }

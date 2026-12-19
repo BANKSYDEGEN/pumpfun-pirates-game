@@ -1,5 +1,6 @@
 import {makeRoofUniforms,roofGLSL} from './weatherRoofs.js';
 import * as THREE from 'three';
+import { gfxFlags } from './phoneMode.js';
 
 // Shared wave field: identical math on CPU (ship buoyancy) and GPU (ocean mesh).
 // [dirX, dirZ, amplitude, wavelength]
@@ -55,7 +56,7 @@ export function waveHeight(x, z, t) {
 // Linear interpolation can lose at most .25 * cell^2 * maxCurvature;
 // add the maximum horizontal wave slope for the animal's footprint separately.
 export function seaWildlifeEnvelope(tier, out) {
-  const cell = tier === 'low' ? 5 : tier === 'ultra' ? 1200 / 440 : 900 / 260;
+  const cell = tier === 'low' ? (gfxFlags.compact ? 700 / 104 : 5) : tier === 'ultra' ? 1200 / 300 : 900 / 200;
   let slope = 0, curvature = 0;
   for (const v of W) {
     slope += v.a * v.k;
@@ -135,9 +136,9 @@ export function seaGeometry(size, seg, extra, reach = SEA_REACH) {
 export function createOcean(quality) {
   const low = quality === 'low', ultra = quality === 'ultra'; // [ultra] bigger, denser sea + sharper sun glints
   const size = low ? 700 : ultra ? 1200 : 900;
-  const seg = low ? 140 : ultra ? 440 : 260;
+  const seg = low ? (gfxFlags.compact ? 104 : 140) : ultra ? 300 : 200;
   const NS = low ? 6 : 10; // lingering splash foam spots
-  const skirtRows = low ? 22 : 34, gridStep = size / seg, gridBand = gridStep * skirtRows;
+  const skirtRows = low ? (gfxFlags.compact ? 18 : 22) : ultra ? 32 : 28, gridStep = size / seg, gridBand = gridStep * skirtRows;
   const geo = seaGeometry(size, seg, skirtRows); // [v348] t1828u/t1833u: denser skirt so mid-range (past inner ~450 m) stays smooth out past the SAIL arena (~1250 m)
   // Reuse a 64 KiB noise tile for wind, wakes, reflections and foam.
   // A filtered sample replaces four trigonometric hashes per noise octave.

@@ -137,7 +137,8 @@ html.pfp-pad.pfp-onfoot #dk-acts, html.pfp-pad.dk-moored #dk-acts, html.pfp-cons
 
 export async function createDock(ctx) {
   const { scene, camera, controls, renderer, ocean, islands, game, quality, canvas } = ctx;
-  const LOW = quality === 'low', $ = (id) => document.getElementById(id);
+  const mobileDev = !CONSOLE && (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
+  const LOW = quality === 'low' || mobileDev, $ = (id) => document.getElementById(id);
   globalThis.PFP_PVE_LOW = LOW; // [pilly-raiders] enemies.js: the static ~3k-tri Pilly raider on LOW
   const touch = !CONSOLE && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window); // [Emerly gamepad] consoles: no touch stick / JUMP (the pad walks)
   // [v330 perf] start the island art downloads (town + nature kits) before coastLayout imports / builds the island heightmap; world.js awaits the same promises
