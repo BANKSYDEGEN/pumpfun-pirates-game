@@ -615,7 +615,10 @@ export function createOcean(quality) {
         #endif
         #ifdef HARBOR_CLARITY
         // Preserve a mirrored horizon without masking the near bottom.
-        skyMix *= 1.0 - .27*glassShelf*(1.0-smoothstep(.44,.86,fres));
+${low ? `        skyMix *= 1.0 - .27*glassShelf*(1.0-smoothstep(.44,.86,fres));` : `        // The same shelf can reveal sand looking down and mirror the sky looking along it.
+        // Use the mean view angle; small slope changes must not flash the whole lake/harbor.
+        float shelfMirror = 1.0-smoothstep(.08,.52,abs(V.y));
+        skyMix = mix(skyMix, mix(skyMix*.64, max(skyMix,.70), shelfMirror), glassShelf*.80);`}
         #endif
         col=mix(col,reflection,skyMix);
         #ifdef ULTRA_Q
@@ -667,7 +670,7 @@ export function createOcean(quality) {
           spl = max(spl, (1.0-smoothstep(R*0.3,R,rr)) * a * a + (1.0-smoothstep(0.0,0.3*s.w,abs(rr-R))) * a * 0.8);
         }
         foam = max(foam, smoothstep(1.0 - spl, 1.25 - spl, ft) * min(spl * 3.0, 1.0));
-        #ifdef ULTRA_Q
+${low ? `        #ifdef ULTRA_Q
         // The small broken front races up the wet sand; its patchier
         // remnants linger behind it instead of drawing a parallel white band.
         float wash = 0.0, bubbles = ft;
@@ -684,13 +687,56 @@ export function createOcean(quality) {
         foam = max(foam,max(wash,hullFoam*(.57+.43*ft)));
         vec3 foamCol = mix(vec3(.42,.49,.51),vec3(.78,.83,.82),clamp(d*.72+.48,0.0,1.0))*(1.0-.43*st);
         #else
-        float swash = 1.0-smoothstep(0.16,1.38,depth+0.47*(ft-0.5));
+` : `        #ifndef LOW_Q
+        // This noise was already sampled by the foam of each desktop tier.
+        // Reuse it for coastal bubbles; skip the extra sample in open sea.
+        float bubbles = ft;
+        #ifdef ULTRA_Q
+        if (depth < 3.2 || foam > .001) bubbles = mix(.5, noise(p*3.2-wind*uTime*.45), waterNoiseWeight(waterFootprint, 3.2));
+        #else
+        if ((uHarbor && depth < 3.2) || depth < 2.1 || foam > 0.0) bubbles = mix(.5, noise(p*3.2-wind*uTime*.45), waterNoiseWeight(waterFootprint, 3.2));
+        #endif
+        float beachWash = 0.0, beachBlend = 0.0;
+        if (uHarbor && depth < 3.2) {
+          float energy = smoothstep(.12,.92,st);
+          float broken = smoothstep(.29,.72,ft*.72+bubbles*.28);
+          float edgeAA = min(.29,depthFootprint*.64);
+          float crestPush = 1.0-smoothstep(.22,.90,tc0);
+          float face = depth + (fn-.5)*(.30+.24*energy);
+          float lip = (1.0-smoothstep(.035,.18+.11*energy+edgeAA,abs(face-mix(.19,.40,energy))))
+                     * smoothstep(.025,.15,depth) * (.22/(.22+edgeAA));
+          float tail = (1.0-smoothstep(.19,mix(.63,1.68,energy),face)) * smoothstep(.42,.80,bubbles*.63+ft*.37);
+          // Follow wave depth over the real seabed; ocean foam and boat wakes stay separate.
+          beachWash = broken*lip*mix(.17,.82,energy)*mix(.36,1.0,crestPush)
+                    + tail*mix(.05,.34,energy)*mix(1.0,.44,crestPush);
+          beachBlend = 1.0-smoothstep(2.45,3.20,depth);
+        }
+        #endif
+        #ifdef ULTRA_Q
+        // The small broken front races up the wet sand; its patchier
+        // remnants linger behind it instead of drawing a parallel white band.
+        float wash = 0.0;
+        if (depth < 3.2) {
+          float shoreDepth = depth + (fn-.50)*.66 + (bubbles-.50)*.16;
+          float edgeAA = min(.36, .68*depthFootprint);
+          float brokenLip = (1.0-smoothstep(.09,.35+edgeAA,abs(shoreDepth-.49)))
+                            * smoothstep(.20,.69,ft) * (.26/(.26+edgeAA));
+          float retreat = (1.0-smoothstep(.40,2.35,shoreDepth)) * smoothstep(.38,.69,ft*.62+bubbles*.38);
+          wash = clamp(brokenLip*.59+retreat*.24,0.0,.69);
+        }
+        foam *= smoothstep(.05,.99,bubbles)*.32+.55;
+        wash = mix(wash,beachWash,beachBlend);
+        foam = max(foam,max(wash,hullFoam*(.57+.43*ft)));
+        vec3 foamCol = mix(vec3(.42,.49,.51),vec3(.78,.83,.82),clamp(d*.72+.48,0.0,1.0))*(1.0-.43*st);
+        #else
+`}        float swash = 1.0-smoothstep(0.16,1.38,depth+0.47*(ft-0.5));
         float wash = smoothstep(0.29,0.74,ft+swash*0.37)*swash;
         #ifndef LOW_Q
-        float bubbles = ft;
+${low ? `        float bubbles = ft;
         if (swash>0.0 || foam>0.0 || depth<2.1) bubbles = mix(.5, noise(p*3.2-wind*uTime*0.45), waterNoiseWeight(waterFootprint, 3.2));
-        foam *= mix(0.61,1.0,smoothstep(0.18,0.65,bubbles));
-        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bubbles*0.52;
+` : ``}        foam *= mix(0.61,1.0,smoothstep(0.18,0.65,bubbles));
+${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bubbles*0.52;` : `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bubbles*0.52;
+        wash = mix(wash,beachWash,beachBlend);`}
         #endif
         foam = max(foam,max(wash,hullFoam*(0.58+0.42*ft)));
         vec3 foamCol = mix(vec3(0.58, 0.68, 0.72), vec3(0.92, 0.98, 1.0), clamp(d * 0.8 + 0.55, 0.0, 1.0)) * (1.0 - 0.35 * st);

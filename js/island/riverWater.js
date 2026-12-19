@@ -120,7 +120,7 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r, 
         uMouth: { value: new THREE.Vector2(1e6, 100) },
         uLakeC: { value: new THREE.Vector2(LAKE.x, LAKE.z) },
       }]),
-      ...(ultraWater ? {
+      ...(!low ? {
         uSunColor: ocean?.uSunColor || { value: new THREE.Color(1.0, 0.92, 0.78) },
         uSkyZenith: ocean?.uSkyZenith || { value: new THREE.Color(0.18, 0.42, 0.78) },
         uSkyHorizon: ocean?.uSkyHorizon || { value: new THREE.Color(0.72, 0.86, 0.94) },
@@ -157,14 +157,15 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r, 
       #include <fog_pars_fragment>
       #ifdef ULTRA_Q
         varying vec2 vWorldX;
-        uniform vec3 uSunColor; uniform vec3 uSkyZenith; uniform vec3 uSkyHorizon;
+${low ? `        uniform vec3 uSunColor; uniform vec3 uSkyZenith; uniform vec3 uSkyHorizon;` : `        uniform vec3 uSunColor;`}
         ${ULTRA_WATER_GLINT}
         vec2 waterWorldXZ(vec2 local) {
           return vWorldX * local.x + vec2(-vWorldX.y, vWorldX.x) * local.y;
         }
       #endif
       #ifndef LOW_Q
-        ${WATER_FOOTPRINT_FILTER}
+${low ? `        ${WATER_FOOTPRINT_FILTER}` : `        uniform vec3 uSkyZenith; uniform vec3 uSkyHorizon;
+        ${WATER_FOOTPRINT_FILTER}`}
       #endif
       float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -202,7 +203,8 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r, 
             float calm = lake * (1.0 - outBlend);
             g = g * mix(0.79, 0.28, calm) + chop * mix(0.070, 0.090, calm) * waterNoiseWeight(footprint, 1.5);
           #else
-            g += chop * 0.048 * waterNoiseWeight(footprint, 1.5);
+  ${low ? `          g += chop * 0.048 * waterNoiseWeight(footprint, 1.5);` : `          float calm = lake * (1.0 - outBlend);
+          g = g * mix(1.0,.37,calm) + chop * mix(.048,.073,calm) * waterNoiseWeight(footprint,1.5);`}
           #endif
         #endif
         // Plunge rings add chop on the lagoon near the falls
@@ -229,18 +231,31 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r, 
         vec3 col = mix(mix(shallow, mid, dm), deep, dd);
         float lit = (0.70 + 0.40 * clamp(dot(n, uSun), 0.0, 1.0)) * (1.0 - 0.30 * st);
         col *= lit;
-        #ifdef ULTRA_Q
+${low ? `        #ifdef ULTRA_Q
           vec3 skyLow = mix(uSkyHorizon, vec3(0.055, 0.085, 0.11), st);
           vec3 skyHigh = mix(uSkyZenith, vec3(0.11, 0.14, 0.19), st);
           vec3 reflectSky = mix(skyLow, skyHigh, smoothstep(0.0, 0.75, reflect(-V, n).y));
           // Preserve the local palette beneath reflected light, especially along the shore.
           col = mix(col, reflectSky, 0.025 + fres * 0.58);
-          float speedRough = mix(0.38, 0.09, lake * (1.0 - outBlend));
+` : `        #ifndef LOW_Q
+          // Transmission from above and a reflection only at grazing angles.
+          // This is live sky reflection, not a second scene render or baked buildings.
+          vec3 skyLow = mix(uSkyHorizon, vec3(.055,.085,.11), st);
+          vec3 skyHigh = mix(uSkyZenith, vec3(.11,.14,.19), st);
+          vec3 reflectedSky = mix(skyLow,skyHigh,smoothstep(0.0,.75,reflect(-V,n).y));
+          float grazing = 1.0 - smoothstep(.07,.59,abs(V.y));
+          float opticalMirror = mix(.025 + fres*.38, .025 + grazing*.68, calm*(1.0-st*.37));
+          col = mix(col,reflectedSky,opticalMirror);
+        #endif
+        #ifdef ULTRA_Q
+`}          float speedRough = mix(0.38, 0.09, lake * (1.0 - outBlend));
           vec2 localWind = normalize(mix(fd, vec2(0.92, 0.39), lake * (1.0 - outBlend) * 0.85) + 1e-4);
           col += uSunColor * ultraSunGlint(n, V, uSun, waterWorldXZ(localWind), st, max(1.0 - rf, subpixel * 0.62), speedRough) * 0.67;
         #else
         vec3 sky = mix(mix(vec3(0.12, 0.19, 0.24), vec3(0.22, 0.30, 0.37), clamp(reflect(-V, n).y * 2.0, 0.0, 1.0)), vec3(0.07, 0.10, 0.13), st);
+${low ? `        col = mix(col, sky, 0.04 + fres * 0.40);` : `        #ifdef LOW_Q
         col = mix(col, sky, 0.04 + fres * 0.40);
+        #endif`}
         float ndh = max(dot(n, normalize(uSun + V)), 0.0);
         col += vec3(1.0, 0.88, 0.70) * (pow(ndh, 90.0) * 0.11 * rf) * (1.0 - 0.85 * st);
         #ifndef LOW_Q
@@ -274,16 +289,25 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r, 
                * smoothstep(0.35, 0.8, churn + 0.15 * sin(pr * 0.9 - uTime * 2.4 + angN * 6.0));
         }
         float streak = (1.0 - lake) * smoothstep(uDiscR, uDiscR + 16.0, rLake) * smoothstep(0.62, 0.9, vn(vec2(vF.x * 0.12 - uTime * 1.6, vF.y * 5.0)) * vn(vec2(vF.x * 0.05 - uTime * 0.7, vF.y * 2.0 + 3.0)) * 1.6) * 0.32 * rf;
-        float foam = clamp(bank * 0.72 + boil * 0.85 + wake * 0.55 + streak, 0.0, 1.0);
+${low ? `        float foam = clamp(bank * 0.72 + boil * 0.85 + wake * 0.55 + streak, 0.0, 1.0);` : `        #ifndef LOW_Q
+        // Calm coves leave a shoreline, not a white ring; river/boil stay aerated.
+        bank *= 1.0 - calm*.73;
+        #endif
+        float foam = clamp(bank * 0.72 + boil * 0.85 + wake * 0.55 + streak, 0.0, 1.0);`}
         vec3 foamCol = vec3(0.58, 0.66, 0.68) * (0.85 + 0.2 * clamp(dot(n, uSun), 0.0, 1.0)) * (1.0 - 0.35 * st);
         col = mix(col, foamCol, foam);
         col += uFlash * vec3(0.22, 0.30, 0.38) * (0.28 + fres + foam * 0.45);
         col = min(col, vec3(0.78));
         // Shallow banks show the bed (alpha ~0.28); deep channel ~0.92
         float a = mix(0.42, 0.93, smoothstep(0.04, 2.0, d));
-        #ifdef ULTRA_Q
+${low ? `        #ifdef ULTRA_Q
           a -= .067 * (1.0 - smoothstep(.35, 1.75, d)) * (1.0 - st*.76);
-        #endif
+        #endif` : `        #ifndef LOW_Q
+          float nearBed = (1.0 - smoothstep(.55, 3.3, d));
+          float downward = smoothstep(.24,.73,V.y);
+          a -= nearBed*downward*mix(.095,.30,calm)*(1.0-st*.76);
+          a = mix(a,max(a,.87),opticalMirror*.77);
+        #endif`}
         a = max(a, foam * 0.82) * smoothstep(-0.12, 0.10, vD);
         a *= 1.0 - (1.0 - lake) * smoothstep(uMouth.x - uMouth.y * 0.75, uMouth.x - 4.0, vF.x);
         gl_FragColor = vec4(col, a);
