@@ -1395,11 +1395,16 @@ function reshapeStoreShirt(geo, source, id, female) {
   shirtFitsByGeo.set(source,{id,female,p:P.array.slice(),n:N.array.slice()});
   geo.computeBoundingSphere();
 }
+// Sheathed hardwood shaft and collar on the existing left/right IDs.
+function v8MarinerPeg(p,id) {
+  if (p.v8 !== true || p.forCrew || !/^peg_[lr]$/.test(id) || (p.lod !== 'hi' && p.lod !== 'lo')) return null;
+  return `assets/pirates/items/v8_mariner_peg_r1/${id}_${p.female ? 'female' : 'male'}_${p.lod}.glb`;
+}
 async function buildV5(p, def, opts, low, body, skel, names) {
   if (def.meshy) { const o = await meshyScene(def.meshy, def.id); o.name = 'item_' + def.id; o.position.fromArray(PET_RIG[def.id].anchor); body.parent.add(o); if (o.userData.layer) p.addPost?.('items', itemsPost, 2); return { obj: o }; }   // [v360] beside your foot (bind space)
   const base = p.female ? 'female' : 'male', sourceURL = def.v5[base][p.lod];
   const url = p.forCrew && p.v7 ? CREW_ITEM_LODS[sourceURL] || sourceURL : sourceURL;
-  const finishURL = v8CoatAsset(p, def.id, low) || v8DeckAsset(p, def.id, low) || v8ClassicPantsAsset(p, def.id) || v8OfficerAsset(p, def.id, low);
+  const finishURL = v8CoatAsset(p, def.id, low) || v8DeckAsset(p, def.id, low) || v8ClassicPantsAsset(p, def.id) || v8OfficerAsset(p, def.id, low) || v8MarinerPeg(p, def.id);
   const { geo: g0, mat } = finishURL
     ? await v5Geometry(finishURL, names).catch(() => def.id === 'suit' && p.v8 === true && !p.forCrew
       ? v5Geometry(v8OfficerAsset(p, def.id, low) || url, names).catch(() => v5Geometry(url, names))
