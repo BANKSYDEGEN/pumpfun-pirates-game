@@ -1124,7 +1124,12 @@ export function v8CoatAsset(p, id, low) {
 // First V8 deck outfit: one complete look, applied to the existing item IDs.
 const V8_DECK_DIR = 'assets/pirates/items/v8_deck_outfit_r1/';
 export function v8DeckAsset(p, id, low) {
-  if (p.v8 !== true || p.lod !== 'hi' || low || p.forCrew) return null;
+  if (p.v8 !== true || p.forCrew) return null;
+  // Opted-in desktop V8 merchants and mannequin casts use the lean rig.
+  // Show the same tailored shirt there without replacing the Low/V7 file.
+  if (id === 'shirt' && p.lod === 'lo' && low)
+    return V8_DECK_DIR + (p.female ? 'shirt_female_lo.glb' : 'shirt_male_lo.glb');
+  if (p.lod !== 'hi' || low) return null;
   const item = id === 'shirt' ? 'shirt' : id === 'canvas_pants' ? 'canvas_pants'
     : id === 'boots_classic' ? 'boots_classic' : null;
   return item ? V8_DECK_DIR + item + (p.female ? '_female_hi.glb' : '_male_hi.glb') : null;
