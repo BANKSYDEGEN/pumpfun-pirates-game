@@ -81,6 +81,41 @@ function animal(kind, low) {
   return g;
 }
 
+// Reuse the ocean fish silhouette for inland wildlife, without starting a sea pod.
+export function freshwaterFishMesh(clock, count) {
+  const g = animal('fish', true);
+  const mat = new T.MeshBasicMaterial({
+    vertexColors: true, side: T.DoubleSide, transparent: true, depthWrite: false,
+    depthTest: true, forceSinglePass: true,
+  });
+  mat.onBeforeCompile = s => {
+    s.uniforms.freshSwimTime = clock;
+    s.vertexShader = 'uniform float freshSwimTime;\nvarying vec3 freshView;\n'
+      + s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        + 'transformed.x += smoothstep(0.0, 0.54, -position.z) * 0.115'
+        + ' * sin(freshSwimTime * 7.0 + position.z * 6.0 + float(gl_InstanceID) * 2.4);')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nfreshView = -mvPosition.xyz;');
+    // This is the fish's transmitted mesh color, not another water effect.
+    // Depth testing still occludes the real geometry against ground and props.
+    // Dampen color at grazing angle and distance; keep backlighting legible.
+    s.fragmentShader = 'varying vec3 freshView;\n' + s.fragmentShader.replace('#include <opaque_fragment>',
+      'float freshUp = dot(normalize(freshView), (viewMatrix * vec4(0.0,1.0,0.0,0.0)).xyz);\n'
+      + 'float freshAbove = mix(0.20, 0.46, smoothstep(0.075, 0.60, freshUp)) * smoothstep(-0.02, 0.11, freshUp);\n'
+      + 'float freshBelow = 0.63 * (1.0-smoothstep(-0.22,-0.02,freshUp));\n'
+      + 'diffuseColor.a *= (freshAbove + freshBelow) * (1.0-smoothstep(18.0, 47.0, length(freshView)));\n'
+      + '#include <opaque_fragment>');
+  };
+  mat.customProgramCacheKey = () => 'freshwater_fish';
+  const mesh = new T.InstancedMesh(g, mat, count);
+  mesh.name = 'foot_freshwater_fish';
+  mesh.renderOrder = 3.1; // local water=3, waterfall=4; transparent water does not write depth
+  mesh.frustumCulled = false; // collection is already gated spatially, and instances move
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  mesh.count = 0;
+  return mesh;
+}
+
 // Currents/pitch change the body silhouette, not the pod's circle. Cover
 // the whole circle (including the largest per-animal radius and nose/tail)
 // to keep the pod over deep water, even during a breach. The extra grid cell covers the

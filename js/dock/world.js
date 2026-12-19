@@ -62,7 +62,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const NAT = KIT && NAT_ON ? await (PAR ? natP : loadNatureKit(LOW, renderer).catch(e => { console.warn('[onfoot] nature kit failed', e); return null; })) : null;
   await (PAR ? shopsP : FM.PV?.plazaShopsReady?.(LOW, renderer)); // [Timothy] (+ the material library) Blender storefront models (plaza v2) before the plaza is built; resolves null on failure
   const foot = FM.createFoot({ scene: footGroup, isle: null, MATS, OUT, low: LOW, atlas, uTime, uWaves: ocean.uniforms.uWaves, renderer, kit: KIT, nat: NAT, decorHulls: false }); // live berths: no toy hulls parked in them
-  upgradeRiver(foot.root, { FM, low: LOW, uTime, ocean: ocean.uniforms }); // [clean-water] depth-coloured river + lagoon + waterfall plunge (&riverfx=0 = old)
+  const freshwater = upgradeRiver(foot.root, { FM, low: LOW, uTime, ocean: ocean.uniforms }); // [clean-water] depth-coloured river + lagoon + waterfall plunge (&riverfx=0 = old)
   if (layout.shopInteract) for (const q of layout.shopInteract()) if (!layout.interact.some(o => o.id === q.id)) layout.interact.push(q);
   // same NaN guard for foot.js's own foliage materials (trees / ferns carry a few zero normals): fix those geometries once
   foot.root.traverse(o => { const n = o.isMesh && o.material !== MATS.toon && o.material !== MATS.sway && o.geometry?.attributes?.normal; if (!n) return; let fixed = 0;
@@ -183,7 +183,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       return out; }
     return out; }
   const _cf = new THREE.Vector3();
-  function update(cam, t, storm = 0, viewCamera = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); }
+  function update(cam, t, storm = 0, viewCamera = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); freshwater?.userData.updateFreshwaterFish?.(_cf, t); }
   // foot.js interact points (Squad Hall, digs, treasure cave) in harbor coords
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
   const weatherShelter=createHarborShelter({footToHarbor:layout.footToHarbor,camRooms:CAM_ROOMS,hillPlaces:HILL_PLACES,hall:squadHall});

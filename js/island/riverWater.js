@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { ULTRA_WATER_GLINT, WATER_FOOTPRINT_FILTER } from '../ocean.js';
 import { gfxFlags } from '../phoneMode.js';
+import * as SeaLife from '../seaLife.js';
 
 export const RIVER_FX = typeof location === 'undefined' || new URLSearchParams(location.search).get('riverfx') !== '0';
 
@@ -457,6 +458,102 @@ export function lakeDiscR(old, LAKE) {
   return r > 1 ? r : LAKE.r + 3.5;
 }
 
+// Fixed shoals, not camera-relative spawners. River loops run two flood lanes
+// of the real centerline, turning continuously from a faster downstream pass
+// to a slower return. These are cosmetic only; never touch fishing state.
+export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
+  if (!FM.waterAt || !makeMesh) return null;
+  const { LAKE } = FM;
+  const path = new THREE.CatmullRomCurve3(RIVERP.map(([x, z]) => new THREE.Vector3(x, 0, z)));
+  path.arcLengthDivisions = 400;
+  const len = path.getLength();
+  if (!Number.isFinite(len) || len < 50) return null;
+  const at = new THREE.Vector3(), before = new THREE.Vector3(), after = new THREE.Vector3();
+  function riverXZ(station, cross, out) {
+    path.getPointAt(clamp01(station / len), out);
+    path.getPointAt(clamp01((station - .6) / len), before);
+    path.getPointAt(clamp01((station + .6) / len), after);
+    const dx = after.x - before.x, dz = after.z - before.z, l = Math.hypot(dx, dz) || 1;
+    out.x -= dz / l * cross; out.z += dx / l * cross;
+    return out;
+  }
+  const schools = [-2.90, -1.70, -.59, .92, 2.16].map((a, i) => ({
+    k: 'lake', x: LAKE.x + Math.cos(a) * (LAKE.r - 10),
+    z: LAKE.z + Math.sin(a) * (LAKE.r - 10), a, i,
+  }));
+  // Gill's south pier lies on x = -205, z = -63..-97. Keep a shoal
+  // just east of it, between the working pier and the shallows.
+  schools.push({ k: 'lake', x: LAKE.x + 11, z: LAKE.z + 43, a: Math.PI * .5, i: schools.length });
+  for (const f of [.14, .23, .32, .41, .50, .59, .68, .77, .85]) {
+    const s = f * len;
+    // The inland schools do not cross into the sea or the fading mouth strip.
+    if (s + 17 >= len - MOUTH) continue;
+    riverXZ(s, 0, at); schools.push({ k: 'river', x: at.x, z: at.z, s, i: schools.length });
+  }
+  const clock = { value: 0 }, W = {}, nFish = low ? 3 : 5;
+  const maxSchools = low ? 1 : 2, maxDist = low ? 33 : 61;
+  const candidates = [], p = new THREE.Vector3(), ahead = new THREE.Vector3();
+  const dummy = new THREE.Object3D();
+  let fish = null, last = -Infinity;
+  function pose(q, i, t, dst) {
+    const u = t * (q.k === 'lake' ? .35 : .215) + q.i * 1.77 - i * .175;
+    if (q.k === 'river') {
+      const a = u + .24 * Math.sin(u); // positive ds/dt is downstream
+      return riverXZ(q.s + 13 * Math.sin(a), (2.15 + .15 * i) * Math.cos(a) + .28 * Math.sin(i * 2.7), dst);
+    }
+    const r = 4.3 + .41 * i, ax = Math.cos(q.a), az = Math.sin(q.a);
+    const along = r * Math.cos(u), across = (2.8 + .2 * i) * Math.sin(u);
+    return dst.set(q.x - az * along + ax * across, 0, q.z + ax * along + az * across);
+  }
+  // Conservative horizontal shell (about 0.47 m at max size) includes the
+  // animated tail. Require a shared vertical corridor across it in real water.
+  const samples = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [.71,.71], [-.71,.71], [-.71,-.71], [.71,-.71]];
+  function safeY(q, i, t, x, z, scale) {
+    let top = Infinity, bottom = -Infinity;
+    for (const [a,b] of samples) {
+      const sx = x + a * scale * .64, sz = z + b * scale * .64;
+      // Use shore padding so the shoreline fragment discard and coarse
+      // mobile triangulation never reveal the tail on land.
+      const y = FM.waterAt(sx, sz, W);
+      if (!Number.isFinite(y) || W.k !== q.k || W.mouth || !Number.isFinite(W.h)) return null;
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, W.h);
+    }
+    const depth = .37 + .055 * i + .055 * Math.sin(t * .87 + q.i + i);
+    const y = top - depth;
+    return y > bottom + .32 ? y : null;
+  }
+  return function update(focus, t) {
+    if (!focus || !Number.isFinite(t) || (t >= last && t - last < 1 / 30)) return;
+    last = t; clock.value = t;
+    candidates.length = 0;
+    for (const q of schools) {
+      const ds = (focus.x - q.x) ** 2 + (focus.z - q.z) ** 2;
+      if (ds <= maxDist ** 2) candidates.push({ q, ds });
+    }
+    if (candidates.length === 0) { if (fish) fish.count = 0; return; }
+    candidates.sort((a, b) => a.ds - b.ds || a.q.i - b.q.i);
+    let n = 0;
+    for (let j = 0; j < Math.min(maxSchools, candidates.length); j++) {
+      const { q } = candidates[j];
+      for (let i = 0; i < nFish; i++) {
+        const scale = .59 + .17 * (.5 + .5 * Math.sin(q.i * 3.93 + i * 2.71));
+        pose(q, i, t, p);
+        const y = safeY(q, i, t, p.x, p.z, scale);
+        if (y === null || Math.abs(focus.y - y) > maxDist * .8) continue;
+        pose(q, i, t + .06, ahead);
+        dummy.position.set(p.x, y, p.z);
+        dummy.rotation.set(0, Math.atan2(ahead.x - p.x, ahead.z - p.z), 0);
+        dummy.scale.setScalar(scale);
+        dummy.updateMatrix();
+        if (!fish) { fish = makeMesh(clock, nFish * maxSchools); parent.add(fish); }
+        fish.setMatrixAt(n++, dummy.matrix);
+      }
+    }
+    if (fish) { fish.count = n; if (n) fish.instanceMatrix.needsUpdate = true; }
+  };
+}
+
 export function upgradeRiver(footRoot, { FM, low, uTime, ocean = null }) {
   if (!RIVER_FX || !footRoot || !FM?.MAP_PATHS || !FM.LAKE || !FM.H) return null;
   let old = null, oldFall = null, oldMist = null;
@@ -495,5 +592,17 @@ export function upgradeRiver(footRoot, { FM, low, uTime, ocean = null }) {
   const plunge = plungeFX({ uTime: uTime || { value: 0 }, LAKE: FM.LAKE, low });
   parent.add(plunge);
   mesh.userData.curtain = curtain; mesh.userData.plunge = plunge;
+  if (typeof SeaLife.freshwaterFishMesh === 'function' && FM.waterAt
+      && (typeof location === 'undefined' || !/[?&]freshfish=0(?:&|$)/.test(location.search))) {
+    // Do not initialize the path or touch GPU resources while loading at sea.
+    let tick = null;
+    mesh.userData.updateFreshwaterFish = (focus, t) => {
+      if (!tick && (Math.hypot(focus.x - FM.LAKE.x, focus.z - FM.LAKE.z) < FM.LAKE.r + 65
+          || RIVERP.some(([x, z]) => (focus.x - x) ** 2 + (focus.z - z) ** 2 < 65 ** 2))) {
+        tick = freshwaterShoals({ FM, RIVERP, low, parent: mesh, makeMesh: SeaLife.freshwaterFishMesh });
+      }
+      tick?.(focus, t);
+    };
+  }
   return mesh;
 }
