@@ -508,6 +508,12 @@ function glowMat(m) {
 }
 // Existing prosthetic fits are kept intact. Their authored vertex colours
 // separate cuff, metal, bone and Ghost inlay without a texture or extra pass.
+// Same visible hook choice and skeleton, new desktop cut with the native
+// wrist retained. Low V7, crews and special hook variants keep their fits.
+function v8MarinerHook(p,id) {
+  if (p.v8 !== true || p.forCrew || !/^hook_[lr]$/.test(id) || (p.lod !== 'hi' && p.lod !== 'lo')) return null;
+  return `assets/pirates/items/v8_mariner_hook_r1/${id}_${p.female ? 'female' : 'male'}_${p.lod}.glb`;
+}
 export function prostheticStyle(p, id) {
   if (p.v8 !== true || p.forCrew) return '';
   return /^hook_[lr]$/.test(id) ? 'hook' : /^peg_ghost_[lr]$/.test(id) ? 'ghost'
@@ -1405,8 +1411,9 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   const base = p.female ? 'female' : 'male', sourceURL = def.v5[base][p.lod];
   const url = p.forCrew && p.v7 ? CREW_ITEM_LODS[sourceURL] || sourceURL : sourceURL;
   const finishURL = v8CoatAsset(p, def.id, low) || v8DeckAsset(p, def.id, low) || v8ClassicPantsAsset(p, def.id) || v8OfficerAsset(p, def.id, low) || v8MarinerPeg(p, def.id);
-  const { geo: g0, mat } = finishURL
-    ? await v5Geometry(finishURL, names).catch(() => def.id === 'suit' && p.v8 === true && !p.forCrew
+  const artURL = finishURL || v8MarinerHook(p, def.id);
+  const { geo: g0, mat } = artURL
+    ? await v5Geometry(artURL, names).catch(() => def.id === 'suit' && p.v8 === true && !p.forCrew
       ? v5Geometry(v8OfficerAsset(p, def.id, low) || url, names).catch(() => v5Geometry(url, names))
       : v5Geometry(url, names))
     : await v5Geometry(url, names);
