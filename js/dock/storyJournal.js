@@ -14,6 +14,10 @@ export function journalClues(missions, progress = {}, accepts = () => true, limi
       const step = mission.steps[i];
       if (!step.clue?.text || !accepts(step, progress)) continue;
       notes.push({mission:mission.title, title:step.clue.title || 'Clue', text:step.clue.text, active:on && i === through});
+      const finding = step.finding, place = finding && progress.flags?.[finding.flag];
+      if (place === 'gallery' || place === 'shore') {
+        notes.push({mission:mission.title, title:finding.title, text:finding[place], active:false});
+      }
     }
   }
   return notes.slice(-Math.max(1, limit | 0)).reverse();

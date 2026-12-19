@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v711'; // Swimming splash transitions and softer cannon smoke
+const VERSION = 'pfp-v712'; // Cannon Hill paths, lighthouse mission and crew reactions
 // prev: const VERSION = 'pfp-v701'; // Plaza–Cannon Hill–lighthouse route and walk-in cameras
 // prev: const VERSION = 'pfp-v700'; // Gallows Hinterland patrols and landmark/interior polish
 // prev: const VERSION = 'pfp-v699'; // Shared Ultra ocean and ship timber finish
@@ -106,7 +106,7 @@ const SHELL = [
   "./css/style.css",
   "./css/islandShop.css",
   "./css/account.css",
-  "./js/main.js",
+  "./js/main.js", "./js/buildVersion.js",
   "./js/seaLife.js",
   "./js/island/gallowsLookout.js",
   "./js/preloadList.js", // [v330 perf] generated harbor module list (main.js imports it)

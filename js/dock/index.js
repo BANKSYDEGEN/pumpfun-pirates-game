@@ -28,7 +28,7 @@ import { createBerthSigns, berthOccupantRawName } from './berthSigns.js'; // [be
 import { locatePoint } from '../islandGeography.js'; // [map-streets] HUD callout
 import { showEmote } from '../emotes.js'; // [Raul emotes] the 2-tab test channel's bubbles
 import { coliseumSpectators } from '../onfoot/coliseumSpectators.js';
-import { createFollowers } from '../onfoot/followers.js'; // [v106] 3 crew follow you ashore (2 on Low)
+import { createFollowers, createCrewChatter, appendCrewCaption } from '../onfoot/followers.js'; // [v106] 3 crew follow you ashore (2 on Low)
 import { createPetFollower } from '../onfoot/pets.js';
 // Disabled Pilly must not even load / parse its renderer module. No peer path creates it.
 const { createPilly, createPillyState } = PILLY_ENABLED ? await import('../onfoot/pilly.js') : {};
@@ -93,6 +93,8 @@ html.dk-touch.pfp-onfoot #dk-acts,html.dk-touch.pfp-canoe #dk-acts{left:auto;rig
 html.dk-touch.pfp-onfoot #dk-acts button,html.dk-touch.pfp-canoe #dk-acts button{font-size:24px;padding:14px 18px 10px}
 html.dk-touch.pfp-onfoot #dk-acts,html.dk-touch.pfp-canoe #dk-acts{max-width:calc(100vw - var(--safe-l,0px) - var(--safe-r,0px) - 24px)} html.dk-touch.pfp-onfoot #dk-acts button,html.dk-touch.pfp-canoe #dk-acts button{white-space:normal;text-align:center;max-width:100%} /* [v166] long shop labels wrap instead of running under the stick */
 #dk-fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:30;transition:opacity .28s}
+#dk-crew-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#dk-toast .crew-line{display:block;max-width: min(32ch,82vw);margin:.45rem auto 0;padding:.35rem .55rem;border-radius:.28rem;background:#151819f2;color:#fff2d4;font:600 clamp(.78rem,2.9vw,.95rem)/1.32 system-ui,sans-serif;text-shadow:none;overflow-wrap:break-word}
 #dk-toast{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:70;pointer-events:none;font:30px 'Just Another Hand',cursive;color:#fff;text-shadow:0 2px 4px #000;opacity:0;transition:opacity .3s;text-align:center}
 @media (max-height:480px){#dk-acts{bottom:calc(var(--safe-b,0px) + 104px)} #dk-acts button{font-size:22px;padding:8px 14px 5px} #dk-safe{top:calc(var(--safe-t,0px) + 46px);font-size:18px}}
 @media (max-width:600px){#dk-acts{bottom:calc(var(--safe-b,0px) + 200px);flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 16px)} /* [v340] 3 aboard buttons wrap instead of running off a 390px screen */ #dk-safe{top:calc(var(--safe-t,0px) + 112px);font-size:18px}}
@@ -379,7 +381,18 @@ export async function createDock(ctx) {
   if (touch) { addEventListener('resize', () => requestAnimationFrame(placeActs)); setInterval(placeActs, 600); } // controls come and go (battle areas, chat)
   const press = (s) => { if (s && !s.disabled) s.fn(); };
   for (const [btn, get] of [[bA, () => actA], [bB, () => actB], [bC, () => actC]]) btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(get()); });
-  let toastT = 0; function toast(t, ms = 1600) { toastEl.innerHTML = t; toastEl.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => { toastEl.style.opacity = 0; }, ms); }
+  const chatter = createCrewChatter(), crewStatus = el('div', 'dk-crew-status');
+  crewStatus.setAttribute('role', 'status'); crewStatus.setAttribute('aria-live', 'polite'); crewStatus.setAttribute('aria-atomic', 'true');
+  let toastT = 0;
+  function toast(t, ms = 1600, cue = null) {
+    toastEl.innerHTML = t;
+    const note = cue && harborOn() && onFoot && crewF?.active && !anyModalOpen?.() && !document.hidden &&
+      !battle?.me?.down && chatter(cue, { crew: crewF.list, captain: walker.w, now: performance.now() });
+    appendCrewCaption(toastEl, crewStatus, note);
+    if (note) ms = Math.max(ms, 3600);
+    toastEl.style.opacity = 1; clearTimeout(toastT);
+    toastT = setTimeout(() => { toastEl.style.opacity = 0; crewStatus.textContent = ''; }, ms);
+  }
   const fadeTo = (fn) => { fade.style.opacity = 1; setTimeout(() => { fn(); setTimeout(() => { fade.style.opacity = 0; }, 60); }, 280); };
   let houses = null; try { houses = createHouses({
     scene, world, layout, walker, pirate, crewF, petF, fnet, camera, renderer,
@@ -389,7 +402,7 @@ export async function createDock(ctx) {
     saveGold: () => { try { ctx.pvp?.()?.save?.({ now: true, force: true }); } catch {} },
     inventory: () => inventory, pvp: () => ctx.pvp(), low: LOW, game, ocean, islands, openWardrobe: (from) => openWardrobe(from), // [t408u]
   }); } catch (e) { console.warn('[storage-houses]', e); } // [Emerly storage-houses]
-  let mm = null; const mmReady=import('../island/moneyMakers/index.js').then(m => m.createMoneyMakers({ scene, world, layout, walker, pirate, battle, houses, fnet, game, touch, camera, low: LOW, pvp: () => ctx.pvp(), sfx: ctx.sfx, updateHud: () => ctx.updateHud?.(), toast: (m2, ms) => toast(m2, ms), inventory: () => inventory, insideSafe: (x, z) => insideSafeZoneH(x, z), onFoot: () => on && onFoot })).then(x => { mm = x || null; try { api.mm = mm; } catch {} }).catch(e => console.warn('[money-makers]', e)); // [v349 money-makers] BANKSY t204u: bounties, coliseum, crates, diving / pots / mining, cottage rum
+  let mm = null; const mmReady=import('../island/moneyMakers/index.js').then(m => m.createMoneyMakers({ scene, world, layout, walker, pirate, battle, houses, fnet, game, touch, camera, low: LOW, pvp: () => ctx.pvp(), sfx: ctx.sfx, updateHud: () => ctx.updateHud?.(), toast: (m2, ms, cue) => toast(m2, ms, cue), inventory: () => inventory, insideSafe: (x, z) => insideSafeZoneH(x, z), onFoot: () => on && onFoot })).then(x => { mm = x || null; try { api.mm = mm; } catch {} }).catch(e => console.warn('[money-makers]', e)); // [v349 money-makers] BANKSY t204u: bounties, coliseum, crates, diving / pots / mining, cottage rum
   let shipHull = null; try {
     shipHull = createShipHull({
       scene, world, walker, pirate, crewF, petF, fnet, camera, renderer, game,

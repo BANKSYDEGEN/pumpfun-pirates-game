@@ -1,3 +1,4 @@
+import { t2w } from './coast.js';
 import { dressHillDoor, hillDoorProfile, HILL_DOOR_ART } from './hillDoorDress.js';
 import { VILLAGE_ON } from './village.js';
 import { PET_LOT, PET_STORE } from '../pumpfun/site.js';
@@ -178,6 +179,21 @@ export function buildHill(roadY) {
       if (K.low) merge.solid.push(geo); else entries.push(geo);
       seenEntries.push({ lot:key, triangles:n/3 });
     }
+  }
+  if (HILL_DOOR_ART && PET_REWORK_HILL && typeof roadY === 'function') {
+    const S=PET_STORE, [wx,wz]=t2w(S.x1,S.door.lz);
+    // This belongs to Hill Street paving, not the separately built / loaded Pet Store.
+    // Match its flat sill first, then fade out to the existing cross-sloped sidewalk.
+    let geo=dressHillDoor({lot:'pet',opening:S.door.w,boxWidth:S.door.w,kind:'pet'},
+      {small:K.low,sample:(x,z)=>{
+        const t=Math.min(1,z/.25), y=roadY(wx+x,wz+z);
+        return Number.isFinite(y)?(y-S.floor)*t:0;
+      }});
+    geo.translate(wx,S.floor,wz);
+    const tris=geo.index.count/3;
+    if(K.low&&merge.solid.length&&!merge.solid[0].index){const a=geo.toNonIndexed();geo.dispose();geo=a;}
+    if(K.low)merge.solid.push(geo);else entries.push(geo);
+    seenEntries.push({lot:'pet',triangles:tris});
   }
   const ranges = {}, track = (list, name) => { let a = 0; for (const gg of list) { const n = gg.attributes.position.count, u = owner.get(gg); if (u) (ranges[u] ||= []).push([name, a, n]); a += n; } };
   if (entries.length) {

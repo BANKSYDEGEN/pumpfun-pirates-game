@@ -1,3 +1,4 @@
+import { BUILD_VERSION } from './buildVersion.js';
 import { seaLife } from "./seaLife.js";
 import { formatGoldAmount, setGoldText, heldGold } from './goldFormat.js';
 import { renderPixelRatio, sceneSamples } from './graphicsBudget.js';
@@ -1937,7 +1938,7 @@ const pvpCtx = { skullImg, scene, game, enemies, balls, loot, fx, sfx, get dock(
 // [ultra] graphics menu (start page + pause): AUTO / LOW / HIGH / ULTRA (desktop only), saved on this device; a reload applies it
 {
   const cur = gfxPick ? gfxPick : 'auto';
-  const rawBuild = document.querySelector('meta[name="pfp-build"]')?.content || '';
+  const rawBuild = BUILD_VERSION;
   const buildLabel = /^v\d+$/.test(rawBuild) ? rawBuild + ' · ' : '';
   const opts = [['auto', phoneModeAuto ? 'AUTO · PHONE' : 'AUTO'], ['low', 'LOW'], ['high', 'HIGH'], ...(isMobile ? [] : [['ultra', 'ULTRA']])];
   for (const box of [$('gfx-title'), $('gfx-pause')]) {

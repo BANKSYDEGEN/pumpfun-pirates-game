@@ -12,6 +12,7 @@
 // Pay: every finished mission / board quest = 1,000 REAL Booty from the server (js/dock/questPay.js -> pvp isl_quest, live edge v99) + 1 idol
 // shard through pfp-find -> inv_find (2 a day). Progress: localStorage 'pfp_story_v1' (this device).
 import { journalClues } from './storyJournal.js';
+import { MOLE, t2w } from '../island/coast.js';
 import { HUB_ON, hubState } from './questHub.js';
 import { CHAPTERS, MISSIONS, nextMission, currentStep, advance, chapterLog, hintReady, HINT_AFTER_S, NPCS, stepOk, firstStep, missionTravelHint } from './chapters.js';
 import { createQuestPay, newReqId, payMessage, QUEST_BOOTY } from './questPay.js';
@@ -140,6 +141,44 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   const st = load();
   const root = new THREE.Group(); root.name = 'story_missions'; scene.add(root);
   const _v = new THREE.Vector3();
+  // Mission-only wreck buoy, no collider/loot. Keep the existing lighthouse beam
+  // and real weather alone; the red lantern stays identifiable in fog and daylight.
+  let wreckBuoy = null, signalBoard = null;
+  const wreckPos = layout?.footToHarbor?.(...t2w(MOLE.lx + 18, MOLE.lz1 + 54));
+  function drawWreckBuoy(show, W, seconds) {
+    const lit = show && wreckPos && Math.hypot(W.x - wreckPos[0], W.z - wreckPos[1]) < 106;
+    if (!lit) { if (wreckBuoy) wreckBuoy.visible = false; return; }
+    const y = world.water?.(...wreckPos);
+    if (y == null) { if (wreckBuoy) wreckBuoy.visible = false; return; }
+    if (!wreckBuoy) {
+      wreckBuoy = new THREE.Group(); wreckBuoy.name = 'armada_wreck_buoy'; root.add(wreckBuoy);
+      const buoy = new THREE.Mesh(new THREE.CylinderGeometry(.51, .7, .7, 8), new THREE.MeshLambertMaterial({ color: 0xa32e24 }));
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(.06, .08, 2.15, 6), new THREE.MeshLambertMaterial({ color: 0x66412b }));
+      const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(.52), new THREE.MeshBasicMaterial({ color: 0xff6945, fog: false, toneMapped: false }));
+      buoy.position.y = .22; pole.position.y = 1.25; lamp.position.y = 2.45;
+      wreckBuoy.add(buoy, pole, lamp);
+    }
+    wreckBuoy.position.set(wreckPos[0], y, wreckPos[1]);
+    wreckBuoy.rotation.z = 0.09 * Math.sin(seconds * 1.8);
+    wreckBuoy.visible = true;
+  }
+  function drawSignalBoard(sp) {
+    if (!sp?.gallery) { if (signalBoard) signalBoard.visible = false; return; }
+    if (!signalBoard) {
+      // A shallow plate mounted inward of the landing, never a new obstruction.
+      signalBoard = new THREE.Group(); signalBoard.name = 'armada_signal_board'; root.add(signalBoard);
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(.88, .56, .14), new THREE.MeshLambertMaterial({ color: 0x6c462c }));
+      const order = new THREE.Mesh(new THREE.PlaneGeometry(.65, .43), new THREE.MeshLambertMaterial({ color: 0xdfc597 }));
+      const seal = new THREE.Mesh(new THREE.CircleGeometry(.067, 8), new THREE.MeshBasicMaterial({ color: 0x9b211e }));
+      order.position.z = .073; seal.position.set(.19, -.12, .075);
+      signalBoard.add(plate, order, seal);
+      const b = world.lighthouse.base, dx = b.x - sp.x, dz = b.z - sp.z, n = Math.hypot(dx, dz) || 1;
+      signalBoard.position.set(sp.x - .75 * dx / n, sp.y + 1.15, sp.z - .75 * dz / n);
+      signalBoard.rotation.y = Math.atan2(dx, dz);
+    }
+    signalBoard.visible = true;
+  }
+  const onGallery = W => world.lighthouse?.surface(W.x, W.z, W.y)?.kind === 'gallery';
 
   // ---------------- contacts ----------------
   const LOD_FAR = low ? 70 : 95;
@@ -345,9 +384,12 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function journalHtml() {
     const notes = journalClues(MISSIONS, st.ch, stepOk);
     if (!notes.length) return '';
-    return `<details class="sc-journal"><summary>CAPTAIN'S JOURNAL · ${notes.length} clue${notes.length === 1 ? '' : 's'}</summary>
+    return `<details class="sc-journal"><summary tabindex="0">CAPTAIN'S JOURNAL · ${notes.length} clue${notes.length === 1 ? '' : 's'}</summary>
       <ol>${notes.map(n => `<li><small>${esc(n.mission)}${n.active ? ' · CURRENT' : ''}</small><strong>${esc(n.title)}</strong><br>${n.text}</li>`).join('')}</ol></details>`;
   }
+  const stepClue = s => s.gallery && !world.lighthouse?.top ? {
+    ...s.clue, text: 'Follow the stone causeway to the striped lighthouse. Read the keeper’s tide copy at the foot of the tower. The red marker on it shows the wreckers’ drop.'
+  } : s.clue;
   function noteOf(cl) { return cl ? { kind: cl.kind, title: cl.title, text: cl.text } : null; }
   function hintAlt() { const S = step(); if (!S || st.ch.hint || !hintReady(st.ch.since, Date.now()) || st.fight) return null;
     if (!stepTarget(true) && S.s.tip) return { label: 'GET A HINT', on: () => { st.ch.hinted = true; save(); hudSig = ''; toast(`🧭 ${esc(S.s.tip)}`, 4200); } }; // [ch2] sea steps: no fixed spot, a spoken tip
@@ -360,7 +402,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     save(); hudSig = ''; pulse();
     setTimeout(() => showClue(), first ? 2100 : 900); }
   function showClue() { const S = step(); if (!S) return; if (cardOpen) return setTimeout(showClue, 500); const { m, s } = S;
-    const base = { who: s.clue?.who || m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1} · ${s.clue?.kind === 'riddle' ? 'RIDDLE' : s.clue?.kind === 'map' ? 'MAP PIECE' : s.type === 'choice' ? 'YOUR CALL' : 'CLUE'}`, title: m.title, note: noteOf(s.clue), objective: s.obj, ok: 'GOT IT' };
+    const base = { who: s.clue?.who || m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1} · ${s.clue?.kind === 'riddle' ? 'RIDDLE' : s.clue?.kind === 'map' ? 'MAP PIECE' : s.type === 'choice' ? 'YOUR CALL' : 'CLUE'}`, title: m.title, note: noteOf(stepClue(s)), objective: objLine(), ok: 'GOT IT' };
     if (s.type === 'choice') { const [A, B] = s.options || []; return openCard({ ...base, ok: A?.label || 'AYE', alt: B ? { label: B.label, on: () => choose(B) } : null, onOk: () => choose(A) }); }
     if (s.type === 'game' && !s.at) return openCard({ ...base, ok: 'PLAY', no: 'LATER', onOk: () => playGame(), onNo: () => {} });
     openCard(base); }
@@ -508,10 +550,16 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     if (q?.kind === 'story_step') { if (cardOpen) return true; const sp = stepSpot(), W = walker.w;
       // The displayed interaction can still be from the previous frame/step.
       if (!sp || Math.hypot(W.x - sp.x, W.z - sp.z) >= sp.r) return true;
+      if (sp.gallery && (!onFoot() || !onGallery(W))) return true;
       if (sp.pick) { st.ch.carry = true; st.ch.drop = null; save(); hudSig = ''; toast(`📜 PICKED UP · ${esc(S.s.item)}`, 1800); }
       else if (sp?.game) playGame();
       else if (sp?.part != null) { st.ch.got = [...new Set([...(st.ch.got || []), sp.part])]; save(); hudSig = ''; const P = S.s.parts, left = Math.max(0, (S.s.need || P.length) - st.ch.got.length);
         toast(`🔎 FOUND · ${esc(P[sp.part].find || 'A PIECE')}${left ? `<br><small>${left} more to find</small>` : ''}`, 2000); if (!left) stepDone(); }
+      else if (sp && S.s.finding) {
+        st.ch.flags = { ...(st.ch.flags || {}), [S.s.finding.flag]: sp.gallery ? 'gallery' : 'shore' };
+        toast(`🔎 FOUND · ${esc(S.s.find)}<br><small>Wreck marker noted in your journal.</small>`, 2200);
+        stepDone();
+      }
       else if (sp) { toast(`🔎 FOUND · ${esc(S.s.find || 'IT')}`, 2000); stepDone(); }
       return true; }
     if (q?.kind === 'story_quest') { if (!cardOpen) questDone(); return true; }
@@ -520,13 +568,17 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   // the hidden object / dropped item E spot (one shared prompt, moved to the active step)
   function stepSpot() { const S = step(); if (!S) return null;
     if (S.s.type === 'deliver' && !st.ch.carry && st.ch.drop) return { x: st.ch.drop.x, z: st.ch.drop.z, r: 2.4, pick: true, label: `PICK UP · ${S.s.item}` };
-    if (S.s.type === 'search') { const a = anchorOf(S.s.at); return a ? { x: a.x + (S.s.off?.[0] || 0), z: a.z + (S.s.off?.[1] || 0), r: S.s.r || 2.4, label: S.s.label || 'SEARCH' } : null; }
+    if (S.s.type === 'search' && S.s.gallery && world.lighthouse?.top) {
+      const { x, y, z } = world.lighthouse.top;
+      return { x, y, z, r: 7, label: 'READ · KEEPER’S SIGNAL TABLE', gallery: true };
+    }
+    if (S.s.type === 'search') { const a = anchorOf(S.s.at); return a ? { x: a.x + (S.s.off?.[0] || 0), z: a.z + (S.s.off?.[1] || 0), r: S.s.gallery ? 9.5 : (S.s.r || 2.4), label: S.s.label || 'SEARCH' } : null; }
     if (S.s.type === 'game' && S.s.at && isSpotAnchor(S.s.at)) { const a = anchorOf(S.s.at); return a ? { x: a.x + (S.s.off?.[0] || 0), z: a.z + (S.s.off?.[1] || 0), r: S.s.r || 2.6, label: S.s.label || 'TRY IT', game: true } : null; }
     if (S.s.type === 'frags') { const W = walker.w, got = new Set(st.ch.got || []); let best = null, bd = 1e9;
       (S.s.parts || []).forEach((p, i) => { if (got.has(i)) return; const a = anchorOf(p.at); if (!a) return; const x = a.x + (p.off?.[0] || 0), z = a.z + (p.off?.[1] || 0), d = Math.hypot(W.x - x, W.z - z); if (d < bd) { bd = d; best = { x, z, r: p.r || 2.4, label: p.label || 'SEARCH', part: i }; } });
       return best; }
     return null; }
-  const sSpot = { id: 'story_step', kind: 'story_step', x: 0, z: 0, r: 2.4, mapHidden: true, used: false, src: { hidden: () => !stepSpot() || !!cardOpen || st.fight }, get label() { return stepSpot()?.label || ''; } };
+  const sSpot = { id: 'story_step', kind: 'story_step', x: 0, z: 0, r: 2.4, mapHidden: true, used: false, src: { hidden: () => { const sp = stepSpot(); return !sp || !!cardOpen || st.fight || (sp.gallery && !onGallery(walker.w)); } }, get label() { return stepSpot()?.label || ''; } };
   world.footInteract.push(sSpot);
   const gSpot = { id: 'story_giver', kind: 'story_giver', x: 0, z: 0, r: 2.7, mapHidden: true, used: false,
     src: { hidden: () => { const g = nextGiver(); return !g || !!cardOpen || !!g.virtual === false; } },
@@ -548,7 +600,11 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function stepTarget(force = false) { const S = step(); if (!S) return null; const s = S.s;
     if (st.fight) return { x: PIT.x, z: PIT.z, r: 8, kind: 'fight' };
     if (!force && !st.ch.hint) return null;
-    const sp = stepSpot(); if (sp) return { x: sp.x, z: sp.z, r: 2.5, kind: 'quest', name: sp.label };
+    const sp = stepSpot();
+    if (sp?.gallery && world.lighthouse?.base) {
+      const p = world.lighthouse.base; return { x: p.x, z: p.z, r: 2.5, kind: 'quest', name: 'LIGHTHOUSE STAIRS' };
+    }
+    if (sp) return { x: sp.x, z: sp.z, r: 2.5, kind: 'quest', name: sp.label };
     if (s.type === 'use' || s.type === 'game') { const a = anchorOf(s.at); if (a) return { x: a.x, z: a.z, r: 3, kind: 'quest', name: s.obj }; }
     if (s.type === 'cask') { if (!st.ch.carry) return C[s.from] ? { x: C[s.from].x, z: C[s.from].z, r: 2, kind: 'contact', id: s.from } : null;
       const L = lighthouse(s.to); return L ? { x: L.x, z: L.z, r: 6, kind: 'quest', name: 'THE KEEPER\'S LAMP' } : null; }
@@ -582,7 +638,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function hubCard() { const hs = hubState({ mission: missionOn(), quest: !!curQuest(), cave: !!st.cave.on });
     if (hs === 'cancel') { const base = { who: 'redcoat', alt: hintAlt(), no: null, dismiss: true, okKey: false, ok: 'CANCEL QUEST', log: logHtml() + journalHtml() };
       const S = step();
-      if (S) return { ...base, who: S.m.giver, kicker: `${chLabel(S.m)} · MISSION ${S.m.i + 1}`, title: S.m.title, quote: 'You\'re on a job, matey. Here\'s your clue again.', note: noteOf(S.s.clue), objective: objLine(), onOk: () => cancelMission() };
+      if (S) return { ...base, who: S.m.giver, kicker: `${chLabel(S.m)} · MISSION ${S.m.i + 1}`, title: S.m.title, quote: 'You\'re on a job, matey. Here\'s your clue again.', note: noteOf(stepClue(S.s)), objective: objLine(), onOk: () => cancelMission() };
       if (curQuest()) { const q = curQuest(); return { ...base, alt: null, kicker: questKicker(q), title: q.title, quote: 'You\'re on a job, matey. Finish it, or call it off.', objective: q.objective, reward: rewardLine(), onOk: () => cancelQuest() }; }
       return { ...base, alt: null, kicker: 'QUEST · SKULL CAVE', title: 'THE GOLDEN IDOL', quote: 'Ned\'s idol job comes first. The altar\'s at the back of the Skull Cave.', objective: `Use the <b>Idol Altar</b> in the <b>Skull Cave</b> (${IDOL_NEED} shards)${st.cave.msg ? ' · ' + esc(st.cave.msg) : ''}`, onOk: () => cancelCave() }; }
     const g = nextGiver();
@@ -676,9 +732,11 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     if ((hudAcc += dt) < 0.25) return; hudAcc = 0;
     { const q = curQuest(); if (q) { const p = qPos(q); qSpot.x = p.x; qSpot.z = p.z; } }
     { const sp = on ? stepSpot() : null; if (sp) { sSpot.x = sp.x; sSpot.z = sp.z; sSpot.r = sp.r; }
-      const gv = !!sp && !st.fight && Math.hypot(W.x - (sp?.x || 0), W.z - (sp?.z || 0)) < 25; glint.visible = gv; if (gv) { glint.position.set(sp.x, world.ground(sp.x, sp.z), sp.z); const k = 0.45 + 0.25 * Math.sin(performance.now() / 260); glint.userData.sp.scale.set(k, k, 1); } }
+      drawSignalBoard(foot && sp?.gallery && Math.hypot(W.x - sp.x, W.z - sp.z) < 32 ? sp : null);
+      const gv = !!sp && !st.fight && !sp.gallery && Math.hypot(W.x - (sp?.x || 0), W.z - (sp?.z || 0)) < 25; glint.visible = gv; if (gv) { glint.position.set(sp.x, world.ground(sp.x, sp.z), sp.z); const k = 0.45 + 0.25 * Math.sin(performance.now() / 260); glint.userData.sp.scale.set(k, k, 1); } }
     { const S = step(); if (S && foot && !st.fight && !st.ch.hint && !st.ch.hinted && hintReady(st.ch.since, Date.now())) { st.ch.hinted = true; save(); hudSig = ''; toast(`🧭 STUCK?<br><small>open your objective for a map hint (${HINT_AFTER_S} s on this clue)</small>`, 3200); } }
     if (on) questTick(foot);
+    drawWreckBuoy(foot && !!step()?.s.gallery, W, now());
     hud(on, foot, T);
   }
   function hud(on, foot, T) {
@@ -688,7 +746,9 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     const W = walker.w;
     const raw = T && foot ? Math.round(Math.hypot(W.x - T.x, W.z - T.z)) : null;
     const d = raw > 99 ? Math.round(raw / 10) * 10 : raw;
-    const travel = missionTravelHint(m === 'ch' ? step()?.s.type : null, foot, st.ch.carry);
+    const galleryJob = m === 'ch' && step()?.s.gallery && world.lighthouse?.top;
+    const travel = galleryJob && foot ? (onGallery(W) ? 'Read the keeper’s signal table' : 'Follow the outside stairs') :
+      missionTravelHint(m === 'ch' ? step()?.s.type : null, foot, st.ch.carry);
     const sig = [m, st.ch.cur, st.ch.s, st.ch.ret, st.ch.close, (st.ch.got || []).length, st.ch.wave | 0, st.ch._tl | 0, st.ch.kills, st.ch.wager, st.ch.carry, st.ch.hint, st.ch.hinted, st.fight, st.lq.cur, st.cave.phase, st.cave.msg, travel, d ?? ''].join('|');
     if (sig !== hudSig) { hudSig = sig; let h = '', o = '';
       if (m === 'ch') { const S = step(); h = `MISSION ${S.m.i + 1} · ${S.m.title}`; o = objLine(); }
@@ -704,7 +764,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     obj.classList.add('on');
   }
 
-  function objLine() { const S = step(); if (!S) return ''; const s = S.s; let o = s.obj;
+  function objLine() { const S = step(); if (!S) return ''; const s = S.s; let o = s.gallery && !world.lighthouse?.top ? 'Read <b>the keeper’s orders</b> at the foot of the light' : s.obj;
     if (s.type === 'wager') o += ` <i>${fmtB(st.ch.wager)}/${fmtB(s.need)}</i>`;
     if (s.type === 'fight' && st.fight) o = `Beat the <b>Blackwake raiders</b> in the pit <i>${st.ch.kills | 0}/${s.n || NEED}</i>`;
     if ((s.type === 'sink' || s.type === 'seagold') && (s.n || 1) > 1) o += ` <i>${st.ch.kills | 0}/${s.n}</i>`;

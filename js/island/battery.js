@@ -18,6 +18,18 @@ export const BATTERY = { lx: 160, lz: 42, ring: 15, y: 21, deckR: 22, paveR: 20 
 export const RAMP = { lx0: 122, lx1: 174, lz0: -4, lz1: 4, y0: 2.6, y1: 21 };   // rises along +lx (west -> east), grade 0.35
 export const FOOT = { lx0: 110, lx1: 122, lz0: -4, lz1: 4 };                    // flat paved apron at the ramp foot (RAMP.y0), off the quay's east end
 export const LANDING = { lx0: 174, lx1: 186, lz0: -4, lz1: 20 };                // flat at BATTERY.y, joins the gun deck
+const DECK_JOIN = [[180,8],[176,22],[169,30],[165,36]];
+const DECK_JOIN_HW = 1.65;
+function deckJoinDistance(lx,lz) {
+  if (lx < 162 || lx > 184 || lz < 12 || lz > 39) return Infinity;
+  let d = Infinity;
+  for (let i=1;i<DECK_JOIN.length;i++) {
+    const [ax,az]=DECK_JOIN[i-1],[bx,bz]=DECK_JOIN[i],dx=bx-ax,dz=bz-az;
+    const t=Math.max(0,Math.min(1,((lx-ax)*dx+(lz-az)*dz)/(dx*dx+dz*dz)));
+    d=Math.min(d,Math.hypot(lx-ax-t*dx,lz-az-t*dz));
+  }
+  return Math.max(0,d-DECK_JOIN_HW);
+}
 export const GUNS = Array.from({ length: 6 }, (_, i) => { const a = -0.75 + i * 0.3, B = BATTERY;
   return { i, a, lx: B.lx + Math.sin(a) * B.ring, lz: B.lz + Math.cos(a) * B.ring, slx: B.lx + Math.sin(a) * (B.ring - 3.1), slz: B.lz + Math.cos(a) * (B.ring - 3.1) }; });
 // [cannon-hill] BANKSY "upgrade cannon hill, make the flag real pumpfun pirate flag" (= tools/plaza_blender/battery_blender.py MAST / GATE / MAG):
@@ -48,7 +60,7 @@ export function ground(lx, lz, h) {
 // cobble paint weight (foot.js colorAt / splatAt): ramp, landing, gun deck
 export function pave(lx, lz) {
   if (!near(lx, lz)) return 0;
-  const d = Math.min(rectD(lx, lz, RAMP), rectD(lx, lz, FOOT), rectD(lx, lz, LANDING), Math.max(0, Math.hypot(lx - BATTERY.lx, lz - BATTERY.lz) - BATTERY.paveR));
+  const d = Math.min(rectD(lx, lz, RAMP), rectD(lx, lz, FOOT), rectD(lx, lz, LANDING), deckJoinDistance(lx,lz), Math.max(0, Math.hypot(lx - BATTERY.lx, lz - BATTERY.lz) - BATTERY.paveR));
   return 1 - sm(0.5, 2.5, d);
 }
 // foliage (foot.js foliageSpots): 2 = nothing at all (path + deck), 1 = no trees / palms / ferns (cliff rocks on the faces stay)
@@ -125,56 +137,88 @@ function buildSignalGate({ k, W, box, T }) {
   }
 }
 
-// Town-local, on the existing apron, legal ramp and landing. This only adds flush wayfinding,
-// never new grade, barriers, cover, station anchors or a second path across the plaza.
-export const BATTERY_GUIDE = [[FOOT.lx0, 0], [RAMP.lx0, 0], [LANDING.lx0, 0], [180, 8], [176, 22], [169, 30], [165, 36]];
-function buildBatteryWaymarks({ k, W, T, H }) {
-  const points = [], add = (a, b, c) => {
+// Routes are laid over the authored walk surfaces, not new ramps or colliders.
+// Shared Plaza fork: uphill to the gun deck, out along the mole to the lighthouse.
+export const BATTERY_PLAZA_LINK = [[94,2.6],[100,2.6],[104,2.6],[107.8,2.4],[110,0]];
+export const BATTERY_LIGHTHOUSE_LINK = [[107.8,2.4],[108,6.3],[108,12],[108,24]];
+export const BATTERY_GUIDE = [[FOOT.lx0, 0], [RAMP.lx0, 0], [LANDING.lx0, 0], ...DECK_JOIN];
+export const BATTERY_CONCOURSE_R = 8.0;
+export function batteryConcourse(a, r = BATTERY_CONCOURSE_R) {
+  return [BATTERY.lx + Math.sin(a) * r, BATTERY.lz + Math.cos(a) * r];
+}
+function buildBatteryWaymarks({ k, W, T, H, walkY = H, plazaLink = false }) {
+  const pts = [];
+  const tri = (a, b, c, lift = 0.038) => {
     const dy = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
     for (const q of dy >= 0 ? [a, b, c] : [a, c, b]) {
-      const [x, z] = T(q[0], q[1]); points.push(x, H(x, z) + 0.031, z);
+      const [x, z] = T(q[0], q[1]); pts.push(x, walkY(x, z) + lift, z);
     }
   };
-  const quad = (a, b, c, d) => { add(a, b, c); add(a, c, d); };
+  const quad = (a, b, c, d, lift) => { tri(a, b, c, lift); tri(a, c, d, lift); };
   const flush = (color, mat = 0) => {
+    if (!pts.length) return;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-    points.length = 0;
-    g.computeVertexNormals();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    pts.length = 0; g.computeVertexNormals();
     W(k, g, color, mat, M(), false);
   };
-  // Paired cut-stone lanes: the outside kerbs never enter the gate piers or cannon pads.
-  const strokes = [];
-  for (let i = 1; i < BATTERY_GUIDE.length; i++) {
-    const [x0, z0] = BATTERY_GUIDE[i - 1], [x1, z1] = BATTERY_GUIDE[i];
-    const len = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(len / 3.0);
-    const dx = (x1 - x0) / len, dz = (z1 - z0) / len;
-    for (let j = 0; j < n; j++) {
-      const a = j * len / n + 0.12, b = (j + 1) * len / n - 0.12;
-      for (const s of [-1, 1]) {
-        const pt = (u, v) => [x0 + dx * u - dz * s * v, z0 + dz * u + dx * s * v];
-        quad(pt(a, 1.1), pt(a, 1.43), pt(b, 1.43), pt(b, 1.1));
+  const traces = [];
+  const lane = (path, width = 1.16) => {
+    for (let i = 1; i < path.length; i++) {
+      const [x0,z0] = path[i-1], [x1,z1] = path[i];
+      const len = Math.hypot(x1-x0,z1-z0), n = Math.ceil(len / 2.85);
+      const dx = (x1-x0)/len, dz = (z1-z0)/len;
+      for (let j = 0; j < n; j++) {
+        const a = j*len/n + 0.09, b = (j+1)*len/n - 0.09;
+        for (const s of [-1,1]) {
+          const pt = (u,v) => [x0+dx*u-dz*s*v,z0+dz*u+dx*s*v];
+          quad(pt(a,width),pt(a,width+.36),pt(b,width+.36),pt(b,width));
+        }
+        if (j % 3 === 1) traces.push([x0+dx*(a+b)*.5,z0+dz*(a+b)*.5,dx,dz]);
       }
-      if (j % 3 === 1) strokes.push([x0 + dx * (a + b) * 0.5, z0 + dz * (a + b) * 0.5, dx, dz]);
     }
-  }
-  flush(0xc8a77d, 11);
-  const tick = (x, z, dx, dz, len, wid) => {
-    const p = (a, b) => [x + dx * a - dz * b, z + dz * a + dx * b];
-    quad(p(-len, -wid), p(len, -wid), p(len, wid), p(-len, wid));
   };
-  for (const [x, z, dx, dz] of strokes) tick(x, z, dx, dz, 0.31, 0.075);
-  // One muster ring, not six oversized rings; short radial dividers identify the individual firing stations.
-  for (let i = 0; i < 24; i++) {
-    const a = i * Math.PI / 12, b = (i + 1) * Math.PI / 12;
-    const p = (a, r) => [MAST.lx + Math.cos(a) * r, MAST.lz + Math.sin(a) * r];
-    quad(p(a, 4.4), p(a, 4.55), p(b, 4.55), p(b, 4.4));
+  // Span the original grassy break between the Blender landing and circular deck.
+  // The two halves share a centre line and closely sample the same walk surface.
+  const shoulders = DECK_JOIN.map(([x,z],i) => {
+    const [ax,az]=DECK_JOIN[Math.max(0,i-1)], [bx,bz]=DECK_JOIN[Math.min(i+1,DECK_JOIN.length-1)];
+    const l=Math.hypot(bx-ax,bz-az);
+    return [(az-bz)/l*DECK_JOIN_HW,(bx-ax)/l*DECK_JOIN_HW];
+  });
+  for(let i=1;i<DECK_JOIN.length;i++){
+    const a=DECK_JOIN[i-1],b=DECK_JOIN[i],u=shoulders[i-1],v=shoulders[i],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2.6);
+    const sample=(t,k)=>[a[0]+(b[0]-a[0])*t+k*(u[0]+(v[0]-u[0])*t),a[1]+(b[1]-a[1])*t+k*(u[1]+(v[1]-u[1])*t)];
+    for(let j=0;j<n;j++)for(const k of [-1,0])quad(sample(j/n,k),sample(j/n,k+1),sample((j+1)/n,k+1),sample((j+1)/n,k),.025);
   }
-  for (const gun of GUNS) {
-    const dx = Math.sin(gun.a), dz = Math.cos(gun.a);
-    tick(gun.slx - dx * 0.91, gun.slz - dz * 0.91, dx, dz, 0.14, 0.82);
-    tick(gun.slx + dz * 0.77, gun.slz - dx * 0.77, dx, dz, 0.69, 0.075);
-    tick(gun.slx - dz * 0.77, gun.slz + dx * 0.77, dx, dz, 0.69, 0.075);
+  flush(0xc5b69d,11);
+  if (plazaLink) {
+    lane(BATTERY_PLAZA_LINK, .82);
+    lane(BATTERY_LIGHTHOUSE_LINK, .82);
+  }
+  lane(BATTERY_GUIDE);
+  // One continuous stone promenade around the signal mast, with six spokes terminating
+  // at the existing stand points, not across carriage or powder-magazine footprints.
+  for (let i=0;i<32;i++) {
+    const a=i*Math.PI/16,b=(i+1)*Math.PI/16;
+    quad(batteryConcourse(a,7.35),batteryConcourse(a,8.65),batteryConcourse(b,8.65),batteryConcourse(b,7.35));
+  }
+  flush(0xc6ac83, 11);
+  for(const gun of GUNS){
+    const dx=Math.sin(gun.a),dz=Math.cos(gun.a);
+    const p=(r,k)=>[BATTERY.lx+dx*r-dz*k,BATTERY.lz+dz*r+dx*k];
+    quad(p(8.69,-.38),p(8.69,.38),p(11.0,.38),p(11.0,-.38));
+  }
+  flush(0xb99c74, 11);
+  const tick=(x,z,dx,dz,len,wid)=>{
+    const p=(a,b)=>[x+dx*a-dz*b,z+dz*a+dx*b];
+    quad(p(-len,-wid),p(len,-wid),p(len,wid),p(-len,wid),0.045);
+  };
+  for(const [x,z,dx,dz] of traces)tick(x,z,dx,dz,.31,.075);
+  for(const gun of GUNS){
+    const dx=Math.sin(gun.a),dz=Math.cos(gun.a);
+    tick(gun.slx-dx*.91,gun.slz-dz*.91,dx,dz,.14,.78);
+    tick(gun.slx+dz*.72,gun.slz-dx*.72,dx,dz,.45,.075);
+    tick(gun.slx-dz*.72,gun.slz+dx*.72,dx,dz,.45,.075);
   }
   flush(0xd4ab68);
 }

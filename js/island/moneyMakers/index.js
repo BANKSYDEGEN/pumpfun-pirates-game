@@ -61,6 +61,13 @@ export const ROUTES = [
 const plotSpot = (c, door) => { // behind the cottage: centre - (door - centre) direction, 2.4 m past its back wall
   const dx = door.x - c.x, dz = door.z - c.z, d = Math.hypot(dx, dz) || 1, back = d + 2.6; return { x: c.x - dx / d * back, z: c.z - dz / d * back, ry: Math.atan2(dx, dz) }; };
 
+// Only real item awards in the active game/practice session cause chatter.
+export function awardedCrewCue(kind, result) {
+  if (!result?.ok || result.retry || !result.items ||
+      !Object.values(result.items).some(q => Number.isFinite(q) && q > 0)) return null;
+  return kind === 'dive' || kind === 'pots' ? kind : null;
+}
+
 export function createMoneyMakers(ctx) {
   const { scene, world, layout, walker, pirate, battle, houses, fnet, game, toast, sfx, touch } = ctx;
   if (!C.MM_ON) return null;
@@ -71,7 +78,7 @@ export function createMoneyMakers(ctx) {
   const put = (o, x, z, ry = 0, y = null) => { o.position.set(x, y ?? G(x, z), z); o.rotation.y = ry; root.add(o); if(o.isGroup) batchShopFront(o); return o; };
   const myName = () => { try { return ctx.pvp?.()?.name || 'PIRATE'; } catch { return 'PIRATE'; } };
   const W = () => walker.w;
-  const say = (m, ms = 2200) => toast?.(m, ms);
+  const say = (m, ms = 2200, cue = null) => toast?.(m, ms, cue);
   const spots = [];   // interact points (world.footInteract): { id, kind: 'mm', mm, x, z, r, label, used }
   const spot = (id, mm, x, z, r, label, extra = {}) => { const q = { id: 'mm_' + id, kind: 'mm', mm, x, z, r, label, used: false, ...extra }; spots.push(q); world.footInteract.push(q); return q; };
 
@@ -296,7 +303,7 @@ export function createMoneyMakers(ctx) {
   const diver = createSalvageDive({ walker, world, pirate, camera:ctx.camera, marker: () => diveMarker, ui:diveUi, toast:say,
     async gather(d) {
       const r = await api.call('isl_gather', { src: 'dive', spot: d.id, kind: d.kind });
-      if (r?.ok) { api.onKill('salvage'); say(`🤿 ${itemsTxt(r.items)}<small>in your inventory · sell at the Treasure Trader</small>`, 2600); refreshInv(); }
+      if (r?.ok) { api.onKill('salvage'); say(`🤿 ${itemsTxt(r.items)}<small>in your inventory · sell at the Treasure Trader</small>`, 2600, awardedCrewCue('dive', r)); refreshInv(); }
       else say(why(r));
     } });
   const dive = diver.state, startDive = diver.start, pryTap = diver.act;
@@ -305,7 +312,7 @@ export function createMoneyMakers(ctx) {
   async function usePot(p) { const t = api.timers()[potKey(p.id)];
     if (!t) { const r = await api.call('isl_timer_start', { kind: 'crab', slot: p.id }); if (r?.ok) { if (!r.practice) api.st.timers[potKey(p.id)] = { t0: Date.parse(r.started_at) || Date.now(), meta: {} }; api.save(); say(`🦀 POT SET<small>haul it in ${C.fmtClock(C.CRAB.fillS)}</small>`); } else say(why(r)); return; }
     const s = C.potState(t.t0, Date.now()); if (!s.full) { say(`🦀 SOAKING · ${C.fmtClock(s.left)}`); return; }
-    const r = await api.call('isl_timer_finish', { kind: 'crab', slot: p.id }); if (r?.ok) { if (!r.practice) delete api.st.timers[potKey(p.id)]; api.save(); api.onKill('salvage'); say(`🦀 HAULED ${itemsTxt(r.items)}<small>sell at the Fish Market</small>`, 2600); refreshInv(); } else say(why(r)); }
+    const r = await api.call('isl_timer_finish', { kind: 'crab', slot: p.id }); if (r?.ok) { if (!r.practice) delete api.st.timers[potKey(p.id)]; api.save(); api.onKill('salvage'); say(`🦀 HAULED ${itemsTxt(r.items)}<small>sell at the Fish Market</small>`, 2600, awardedCrewCue('pots', r)); refreshInv(); } else say(why(r)); }
   // mining
   let swinging = 0;
   async function mineAt(m) { if (swinging > 0) return; swinging = C.MINE.swingS; try { pirate.emote?.(4); } catch {} try { sfx?.hit?.(0.6); } catch {}

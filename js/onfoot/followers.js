@@ -18,6 +18,46 @@ import { seatCrew, CREW_PER_BENCH } from './coliseumSpectators.js';
 import { trimAccessoryShadows } from '../opt.js'; // [Emerly perf-v304]
 
 const LOOKS = [{ skin: 2, hair: 1 }, { skin: 4, hair: 2, female: true }, { skin: 0, hair: 4 }];
+// Personality belongs to the existing local follower slot, not their outfit,
+// quality preset, display name, or network/saved state.
+const CREW_VOICES = Object.freeze([
+  { name: 'Rook', dive: ['Glad you made it back up, Captain.', 'Easy breaths, Captain.'], pots: ['Mind the claws, Captain.', 'That haul was worth the wait.'] },
+  { name: 'Tamsin', dive: ['Let that haul dry out before we stow it.', 'Good haul. We can sort it ashore.'], pots: ['Good haul. Let’s get it to market.', 'That’ll make a fine market haul.'] },
+  { name: 'Flint', dive: ['You went down for salvage and brought back half the sea.', 'The sea can keep the water. We’ll keep the haul.'], pots: ['They’re invited to supper. They won’t like why.', 'That pot pulled its weight.'] },
+]);
+const VOICE_GAP_MS = 22000, CUE_GAP_MS = 36000, SPEAKER_RANGE2 = 64;
+
+export function createCrewChatter() {
+  let last = -Infinity, nextSlot = 0;
+  const lastCue = { dive: -Infinity, pots: -Infinity }, utterances = CREW_VOICES.map(() => ({ dive: 0, pots: 0 }));
+  return (cue, { crew, captain, now }) => {
+    if ((cue !== 'dive' && cue !== 'pots') || !captain || !Number.isFinite(now) ||
+        now - last < VOICE_GAP_MS || now - lastCue[cue] < CUE_GAP_MS) return null;
+    for (let k = 0; k < CREW_VOICES.length; k++) {
+      const i = (nextSlot + k) % CREW_VOICES.length, c = crew?.[i];
+      if (!c?.p?.object?.visible || c.spectating || c.fight || c.zip || c.body?.air) continue;
+      const dx = c.x - captain.x, dz = c.z - captain.z, dy = c.y - captain.y;
+      if (!(dx * dx + dz * dz + dy * dy <= SPEAKER_RANGE2)) continue;
+      const speaker = CREW_VOICES[i], options = speaker[cue];
+      const text = options[utterances[i][cue]++ % options.length];
+      nextSlot = (i + 1) % CREW_VOICES.length; last = lastCue[cue] = now;
+      return { speaker: speaker.name, text };
+    }
+    return null;
+  };
+}
+
+// Reuse the existing reward toast; only crew dialogue reaches the polite
+// live region, and the visible line never receives pointer/focus input.
+export function appendCrewCaption(toast, status, note) {
+  if (!note) { if (status.textContent) status.textContent = ''; return; }
+  const doc = toast.ownerDocument, line = doc.createElement('small'), name = doc.createElement('b');
+  line.className = 'crew-line'; line.setAttribute('aria-hidden', 'true');
+  name.textContent = note.speaker + ': ';
+  line.append(name, note.text); toast.appendChild(line);
+  status.textContent = note.speaker + ': ' + note.text;
+}
+
 const BACK = [2.4, 4.0, 5.6], SIDE = [-1.1, 1.1, 0], STEP = 0.8, TRAIL_N = 64;
 const DEFLECT = typeof location !== 'undefined' && /[?&]deflect=0/.test(location.search) ? null : [0.6, -0.6, 1.2, -1.2];   // [Timothy collisions] ?deflect=0 = old
 // [Emerly] keepOut(x, z, i) -> null | [x, z]: places the crew must not walk into (the SWORD PIT / MUSKET RANGE, js/onfoot/battle.js);
