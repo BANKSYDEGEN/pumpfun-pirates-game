@@ -9,4 +9,6 @@ export function renderPixelRatio(width, height, wanted = 1, ultra = false) {
   const pixels = ultra ? PIXEL_BUDGET.ultra : PIXEL_BUDGET.standard;
   return Math.min(ratio, 2, Math.sqrt(pixels / (w * h)));
 }
-export const sceneSamples = (ultra = false) => ultra ? 4 : 2;
+// Ultra already filters all edges with SMAA. Running 4× MSAA in the same
+// half-float post-processing chain duplicates sampling and resolve bandwidth.
+export const sceneSamples = (ultra = false) => ultra ? 0 : 2;

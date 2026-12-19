@@ -304,8 +304,8 @@ if (HIGH) {
       import('three/addons/postprocessing/UnrealBloomPass.js'), import('three/addons/postprocessing/ShaderPass.js'),
       import('three/addons/postprocessing/OutputPass.js'), import('three/addons/shaders/FXAAShader.js'),
     ]);
-    // [ultra] 4x MSAA half-float target, stronger bloom so Diamond / Golden / Flaming glow, SMAA, subtle grade
-    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: (HI_DPR && !ULTRA) ? 0 : sceneSamples(ULTRA) })); // [sharp] no MSAA at high DPR on HIGH (FXAA only if ?fxaa=1); 4x reserved for ULTRA
+    // Ultra preserves HDR, bloom and SMAA; do not resolve a multisampled target between fullscreen passes.
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: (HI_DPR && !ULTRA) ? 0 : sceneSamples(ULTRA) })); // On High only, 2x MSAA replaces SMAA unless high DPR already provides extra samples.
     // Only the scene target needs MSAA/depth. Fullscreen post passes need neither.
     // Pin read/write roles at frame start (none of these passes has temporal history).
     composer.renderTarget1.samples = 0; composer.renderTarget1.depthBuffer = false;
@@ -320,17 +320,12 @@ if (HIGH) {
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
     const vignette = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, uStrength: { value: 0.42 } },
+      uniforms: { tDiffuse: { value: null }, uStrength: { value: 0.42 }, uGrade: { value: ULTRA } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform sampler2D tDiffuse; uniform float uStrength; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 d = vUv - 0.5; float v = smoothstep(0.85, 0.25, length(d * vec2(1.0, 0.9))); c.rgb *= mix(1.0 - uStrength, 1.0, v); gl_FragColor = c; }',
+      fragmentShader: 'uniform sampler2D tDiffuse; uniform float uStrength; uniform bool uGrade; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 d = vUv - 0.5; float v = 1.0 - smoothstep(0.25, 0.85, length(d * vec2(1.0, 0.9))); c.rgb *= mix(1.0 - uStrength, 1.0, v); if (uGrade) { float l = dot(c.rgb, vec3(0.299,0.587,0.114)); c.rgb = mix(vec3(l), c.rgb, 1.07); c.rgb = (c.rgb - 0.5) * 1.04 + 0.5; c.rgb += mix(vec3(-0.004,0.0,0.012), vec3(0.012,0.006,-0.006), smoothstep(0.2,0.8,l)); c.rgb = clamp(c.rgb,0.0,1.0); } gl_FragColor = c; }',
     });
     composer.addPass(vignette);
     if (ULTRA) {
-      composer.addPass(new ShaderPass({ // gentle grade: a touch more saturation + contrast, warm highlights / cool shadows (keeps the toon look)
-        uniforms: { tDiffuse: { value: null } },
-        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-        fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); float l = dot(c.rgb, vec3(0.299,0.587,0.114)); c.rgb = mix(vec3(l), c.rgb, 1.07); c.rgb = (c.rgb - 0.5) * 1.04 + 0.5; c.rgb += mix(vec3(-0.004,0.0,0.012), vec3(0.012,0.006,-0.006), smoothstep(0.2,0.8,l)); gl_FragColor = vec4(clamp(c.rgb,0.0,1.0), c.a); }',
-      }));
       const { SMAAPass } = await import('three/addons/postprocessing/SMAAPass.js');
       composer.addPass(new SMAAPass(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio()));
       composer.userData = { fxaa: null, bloom };
@@ -1932,14 +1927,16 @@ const pvpCtx = { skullImg, scene, game, enemies, balls, loot, fx, sfx, get dock(
 // [ultra] graphics menu (start page + pause): AUTO / LOW / HIGH / ULTRA (desktop only), saved on this device; a reload applies it
 {
   const cur = gfxPick ? gfxPick : 'auto';
+  const rawBuild = document.querySelector('meta[name="pfp-build"]')?.content || '';
+  const buildLabel = /^v\d+$/.test(rawBuild) ? rawBuild + ' · ' : '';
   const opts = [['auto', phoneModeAuto ? 'AUTO · PHONE' : 'AUTO'], ['low', 'LOW'], ['high', 'HIGH'], ...(isMobile ? [] : [['ultra', 'ULTRA']])];
   for (const box of [$('gfx-title'), $('gfx-pause')]) {
     if (!box) continue;
-    box.innerHTML = `<span class="label">GRAPHICS <small>v692 · ${FXQ.toUpperCase()}</small></span><span class="gfx-seg" role="radiogroup" aria-label="Graphics quality"></span><small class="gfx-note muted"></small>`;
+    box.innerHTML = `<span class="label">GRAPHICS <small>${buildLabel}${FXQ.toUpperCase()}</small></span><span class="gfx-seg" role="radiogroup" aria-label="Graphics quality"></span><small class="gfx-note muted"></small>`;
     const seg = box.querySelector('.gfx-seg'), note = box.querySelector('.gfx-note');
     for (const [id, label] of opts) {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.dataset.q = id; b.setAttribute('role', 'radio');
-      b.title = id === 'ultra' ? 'ULTRA: for strong desktop GPUs (bloom, MSAA + SMAA, 4K shadows, sharper water, more particles)' : id === 'auto' ? (phoneModeAuto ? 'AUTO · PHONE: sharp (up to 2×). Cheaper shadows / water / draw distance; resolution dips only if FPS drops below 50. You can still pick HIGH or LOW.' : `AUTO (now ${autoQ.toUpperCase()}; resolution stays maxed and only dips if FPS drops below 50)`) : id.toUpperCase();
+      b.title = id === 'ultra' ? 'ULTRA: for strong desktop GPUs (bloom, SMAA, 4K shadows, sharper water, more particles)' : id === 'auto' ? (phoneModeAuto ? 'AUTO · PHONE: sharp (up to 2×). Cheaper shadows / water / draw distance; resolution dips only if FPS drops below 50. You can still pick HIGH or LOW.' : `AUTO (now ${autoQ.toUpperCase()}; resolution stays maxed and only dips if FPS drops below 50)`) : id.toUpperCase();
       b.classList.toggle('on', id === cur); b.setAttribute('aria-checked', id === cur);
       b.onclick = () => {
         try { id === 'auto' ? localStorage.removeItem(GFX_KEY) : localStorage.setItem(GFX_KEY, id); } catch {}

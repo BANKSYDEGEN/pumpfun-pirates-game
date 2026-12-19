@@ -672,6 +672,25 @@ function foliageMat(low, uTime, cards = null) {
   m.customProgramCacheKey = () => 'foot_foliage_' + (low ? 'l' : 'h') + (cards ? 'c' : '');
   return m;
 }
+// Distant / Low broadleaves keep the baked tint and real cutout cards but
+// don't need per-pixel bark triplanar sampling, wind, or a shadow pass.
+function budgetTreeMaterial(cards) {
+  const mat = toon(0xffffff, null, { vertexColors: true, side: cards ? THREE.DoubleSide : THREE.FrontSide });
+  if (cards) mat.onBeforeCompile = (s) => {
+    s.uniforms.uTreeCards = { value: cards };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aMat; attribute vec2 aCardUv; varying vec3 vTreeCard;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTreeCard = vec3(aCardUv, aMat);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uTreeCards; varying vec3 vTreeCard;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if (vTreeCard.z > 13.5 && vTreeCard.z < 14.5) {
+          vec4 card = texture2D(uTreeCards, vTreeCard.xy);
+          if (card.a < 0.5) discard;
+          diffuseColor.rgb *= card.rgb * 1.35;
+        }`);
+  };
+  mat.customProgramCacheKey = () => cards ? 'tree_budget_cards' : 'tree_budget';
+  return mat;
+}
 function foliageSpots() {
   const trees = [], palms = [], ferns = [], rocks = [], cliffs = [];
   // POI vistas stay open: a band along the camera -> POI line, widened into a cone in front of the camera (no canopy in the lens)
@@ -1603,20 +1622,26 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   };
   // foliage buckets: [kind(s), geometry, variant (-1 any), r0, r1 (m from the camera), cap, casts shadow]. High: per-variant LOD0 up close,
   // one LOD1 mesh beyond; Low: one LOD1 mesh per kind (4 calls, as before). Procedural fallback (&nature=0): the old blockout shapes.
+  const treeDetail = low ? 0 : gfxFlags.ultra ? 50 : 32;
+  const treeReach = low ? 210 : 330;
+  const treeCheap = budgetTreeMaterial(nat?.cards);
   let BK;
-  if (nat) BK = low ? [[['trees'], 'tree0', -1, 0, 210, 520, 0], [['palms'], 'palm1', -1, 0, 210, 200, 0], [['ferns'], 'fern', -1, 0, 70, 300, 0], [['rocks', 'cliffs'], 'cliff0', -1, 0, 300, 360, 0]]
-    : [[['trees'], 'tree0', 0, 0, 75, 160, 1], [['trees'], 'tree1', 1, 0, 75, 160, 1], [['trees'], 'tree2', 2, 0, 75, 160, 1], [['trees'], 'tree2_far', -1, 75, 330, 1700, 0],
+  if (nat) BK = low ? [[['trees'], 'tree0', -1, 0, treeReach, 520, 0], [['palms'], 'palm1', -1, 0, 210, 200, 0], [['ferns'], 'fern', -1, 0, 70, 300, 0], [['rocks', 'cliffs'], 'cliff0', -1, 0, 300, 360, 0]]
+    : [[['trees'], 'tree0', 0, 0, treeDetail, 160, 1], [['trees'], 'tree1', 1, 0, treeDetail, 160, 1], [['trees'], 'tree2', 2, 0, treeDetail, 160, 1], [['trees'], 'tree2_far', -1, treeDetail, treeReach, 1700, 0],
        [['palms'], 'palm0', 0, 0, 70, 90, 1], [['palms'], 'palm1', 1, 0, 70, 90, 1], [['palms'], 'palm2', 2, 0, 70, 90, 1], [['palms'], 'palm1_far', -1, 70, 360, 600, 0],
        [['ferns'], 'fern', -1, 0, 120, 1600, 0], [['rocks'], 'rock0', -1, 0, 110, 400, 1], [['rocks'], 'rock1_far', -1, 110, 320, 500, 0],
        [['cliffs'], 'cliff0', -1, 0, 220, 300, 1], [['cliffs'], 'cliff1_far', -1, 220, 620, 600, 0]];
-  else { const geo = treeGeos(low); BK = [[['trees'], geo.tree, -1, 0, low ? 210 : 380, low ? 520 : 2400, !low], [['palms'], geo.palm, -1, 0, low ? 210 : 380, low ? 200 : 600, !low],
+  else { const geo = treeGeos(low); BK = [[['trees'], geo.tree, -1, 0, low ? 210 : 380, low ? 520 : 2400, !low && gfxFlags.ultra], [['palms'], geo.palm, -1, 0, low ? 210 : 380, low ? 200 : 600, !low],
     [['ferns'], geo.fern, -1, 0, low ? 70 : 140, low ? 300 : 2000, 0], [['rocks', 'cliffs'], geo.rock, -1, 0, low ? 160 : 300, low ? 160 : 700, !low]]; }
   BK = BK.map(([kinds, ...rest]) => [kinds.filter(k => k !== 'rocks'), ...rest]).filter(([kinds]) => kinds.length);
   const IM = {}, BUCKETS = BK.map(([kinds, g, v, r0, r1, cap, sh], i) => {
     const geom = typeof g === 'string' ? nat.get(g.replace('_far', ''), g.endsWith('_far') || low ? 1 : 0) : g;
     if (geom) safeNormals(geom);
-    const m = new THREE.InstancedMesh(geom, fm, cap); m.count = 0; m.frustumCulled = false; m.castShadow = !low && !!sh; m.receiveShadow = !low; m.name = 'foot_' + kinds[0] + '_' + (typeof g === 'string' ? g : i);
-    if (fm.userData.depth) m.customDepthMaterial = fm.userData.depth; root.add(m); IM[m.name] = m; return { kinds, v, r0, r1, cap, m, n: 0 }; });
+    const cheapTree = kinds[0] === 'trees' && (low || r0 > 0 || (!nat && !gfxFlags.ultra));
+    const m = new THREE.InstancedMesh(geom, cheapTree ? treeCheap : fm, cap);
+    m.count = 0; m.frustumCulled = false; m.castShadow = !cheapTree && !low && !!sh; m.receiveShadow = !cheapTree && !low;
+    m.name = 'foot_' + kinds[0] + '_' + (typeof g === 'string' ? g : i);
+    if (!cheapTree && fm.userData.depth) m.customDepthMaterial = fm.userData.depth; root.add(m); IM[m.name] = m; return { kinds, v, r0, r1, cap, m, n: 0 }; });
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
   if (PV.PALM_SPOTS && PV.PALM_SPOTS.length) { const pv = nat ? [0, 1, 2].map(v => low ? nat.get('palm1', 1) : nat.get('palm' + v, 0)) : null, fb = pv && pv.every(Boolean) ? null : treeGeos(low).palm;   // [Emerly] the plaza palms: the nature kit palms (rope bridge ones)
     for (const v of [0, 1, 2]) { const list = PV.PALM_SPOTS.filter(t => t[4] === v), geom = fb || pv[v]; if (!list.length || !geom) continue; safeNormals(geom);

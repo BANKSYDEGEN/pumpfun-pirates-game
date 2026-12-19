@@ -968,8 +968,11 @@ export async function createDock(ctx) {
     goAshoreQuiet, goAboardQuiet,
   });
   harborExtras(on || viewing); // [v330] t1754u: the scene-level island pieces start hidden until the harbor world switches on
-  // Before main.js drops ROWING INTO THE HARBOR: no warm-up work in ship()/walker ticks.
-  if(!/[?&]gpuwarm=0(?:&|$)/.test(location.search))try{
+  // Enter the Harbor before optional shader warmups. HQ renders lazily when
+  // approached; neither its boards nor remote building materials should gate play.
+  // Keep the old eager behavior available for controlled profiling.
+  const warmQs = new URLSearchParams(location.search);
+  if(warmQs.get('gpuwarm') === '1')try{
     await mmReady;
     const hqWarm=(navigator.deviceMemory&&navigator.deviceMemory<=2)?{skipped:'low-memory'}:await pumpfun.prepare(renderer,scene);
     const buildings=await warmBuildingGPU({renderer,scene,camera,roots:[world.root.getObjectByName('foot_coast'),world.root.getObjectByName('plaza_v2_shops'),world.root.getObjectByName('mm_money_makers')],textures:[LIB_U.uLib.value]});
@@ -981,7 +984,7 @@ export async function createDock(ctx) {
   // walker's own camera maths) into a 1x1 scissored corner of the canvas, with the real scene, lights, fog + tone mapping (identical
   // program keys); the next real frame overwrites that pixel. Under the harbor loading cover, then again once you moor at a berth.
   // Never on foot / in the hull / canoe. ?footwarm=0 = off; PFP.dock.footWarm = the report (programs + uploads before / after).
-  const FOOT_WARM=!/[?&]footwarm=0(?:&|$)/.test(location.search), warmedBerths=new Set(), vp0=new THREE.Vector4(), sc0=new THREE.Vector4(), wcam=camera.clone();
+  const FOOT_WARM=warmQs.get('footwarm') === '1', warmedBerths=new Set(), vp0=new THREE.Vector4(), sc0=new THREE.Vector4(), wcam=camera.clone();
   function ashorePose(b){const x=b.ashore.x,z=b.ashore.z,yaw=b.out?Math.atan2(-b.out.x,-b.out.z):b.yaw+Math.PI,y=world.ground(x,z),d=walker.w.dist||6,pt=0.28,cp=Math.cos(pt);
     wcam.copy(camera);wcam.position.set(x-Math.sin(yaw)*d*cp,y+1.7+Math.sin(pt)*d,z-Math.cos(yaw)*d*cp);wcam.lookAt(x,y+1.5,z);wcam.updateMatrixWorld(true);return wcam;}
   // [dock-lag] BANKSY "lag when getting off the ship": the v662 prerender never drew YOUR walking pirate, the shore crew or your pet (all hidden until

@@ -15,5 +15,5 @@ test('HIGH is capped at 2× and by the QHD pixel budget before first island uplo
 test('ULTRA is still explicit and has its own bounded budget', () => {
   assert.equal(renderPixelRatio(1280,720,2,true),2);
   assert.equal(renderPixelRatio(3840,2160,2,true),1);
-  assert.equal(sceneSamples(),2); assert.equal(sceneSamples(true),4);
+  assert.equal(sceneSamples(),2); assert.equal(sceneSamples(true),0);
 });

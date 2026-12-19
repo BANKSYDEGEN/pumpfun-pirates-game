@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v695'; // Tree cover, clear zipline corridors and precise V8 tattoo preservation
+const VERSION = 'pfp-v696'; // Faster Harbor entry and foliage budget
+// prev: const VERSION = 'pfp-v695'; // Tree cover, clear zipline corridors and precise V8 tattoo preservation
 // prev: const VERSION = 'pfp-v694'; // Ghost Armada, V8 pirate finish and clothing coverage
 // prev: const VERSION = 'pfp-v693'; // Ultra water, shoreline schools and surface materials
 // prev: const VERSION = 'pfp-v692'; // Winter event controls and free holiday hats
@@ -512,9 +513,15 @@ self.addEventListener('install', (e) => {
     let shellFail = null;
     await pool(SHELL, POOL, async (u) => { try { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw 0; await c.put(u, r); } catch { shellFail = u; } });
     if (shellFail) throw new Error('shell ' + shellFail); // same contract as cache.addAll: a broken shell never installs
-    await pool(VENDOR_FILES, POOL, (u) => c.add(u)); // best effort
     // [v176] load fix: carry the art over from the previous version's cache HERE (install), not in activate (activating holds every page fetch).
     const oldCaches = await Promise.all((await caches.keys()).filter(k => k !== VERSION).map(k => caches.open(k)));
+    await pool(VENDOR_FILES, POOL, async (u) => {
+      // URL includes the Three.js version. Never carry over changed app modules.
+      if (/^\.\/vendor\/three-[\d.]+\//.test(u)) {
+        for (const oc of oldCaches) { const hit = await oc.match(u); if (hit) { await c.put(u, hit); return; } }
+      }
+      await c.add(u);
+    });
     const phone = isPhone();
     if (oldCaches.length) await pool(ASSETS.filter(u => !(phone && heavy(u))), POOL, async (u) => {
       if (await c.match(u)) return;
