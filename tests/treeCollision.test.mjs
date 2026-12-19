@@ -89,7 +89,7 @@ test('cosmetic crew volleys do not damage a crew target through indexed wood', (
 test('live player rays cap targets, PvE, and ship reach; restored forest retains instance caps', () => {
   const source=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
   const battle=source('js/onfoot/battle.js'), foot=source('js/island/foot.js'), tps=source('js/onfoot/tps.js'), zip=source('js/dock/zipline.js');
-  assert.match(battle,/treeHit = world\.rayTrees[\s\S]*best = treeHit; hit = \{ kind: 'cover' \}[\s\S]*PFP_PVE\?\.shot\?\.\(x, z, f, best, S\.dmg\)/);
+  assert.match(battle,/treeHit = world\.rayTrees[\s\S]*best = treeHit; hit = \{ kind: 'cover' \}[\s\S]*PFP_PVE\?\.shot\?\.\(x, z, f, Math\.min\(best,patrolHit\?\.a \?\? Infinity\), S\.dmg\)/);
   assert.match(battle,/fartherTrunk = h\.a > S\.range \? world\.rayTrees/);
   assert.match(tps,/const tree = world\.rayTrees[\s\S]*best = tree; kind = 'cover'/);
   assert.match(foot,/d < R \* R\) near\.push[\s\S]*b\.n < b\.cap/);

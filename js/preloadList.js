@@ -18,6 +18,7 @@ export const HARBOR_MODULES = [
   "js/dock/ladders.js",
   "js/dock/layout.js",
   "js/dock/lootBags.js",
+  "js/dock/pillyPatrol.js",
   "js/dock/parkPose.js",
   "js/dock/parrotCage.js",
   "js/dock/plaza.js",

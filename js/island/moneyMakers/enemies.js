@@ -18,7 +18,7 @@ const isLow = (ctx) => ctx.low ?? globalThis.PFP_PVE_LOW ?? (typeof location !==
 function dressPilly(e, ctx) {
   e.pilly = { pending: true };
   pillyLoad().then(m => m.makePillyRaider({ low: !!isLow(ctx) })).then(P => {
-    if (!e.o.parent) return;   // already gone
+    if (!e.o.parent) { P.dispose?.(); return; }   // already gone
     e.o.traverse(o => { if (o.isMesh && o !== e.bar && !o.isSprite) o.visible = false; });   // the bone body stays as the (hidden) rig the AI animates
     e.o.add(P.root); e.pilly = P; e.o.userData.pilly = P;
   }).catch(err => { e.pilly = null; console.warn('[pilly-raiders] fallback to the bone raider', err); });
@@ -83,7 +83,7 @@ export function createEnemies(ctx) {
     e.bar.visible = true; g.fillStyle = '#161616'; g.fillRect(0, 0, 128, 22); g.fillStyle = e.kind === 'captain' ? '#c2185b' : '#d8322f'; g.fillRect(3, 3, 122 * Math.max(0, e.hp) / e.max, 16); e.bar.material.map.needsUpdate = true; }
   function damage(e, n, from) {
     if (!e || e.dead) return false; e.hp -= n; e.hitT = 0.18; drawBar(e);
-    if (e.hp <= 0) { e.dead = 1.6; e.hp = 0; e.bar.visible = false; try { dispatchEvent(new CustomEvent('pfp-pve-kill', { detail: { kind: e.kind, tag: e.tag, id: e.id, x: e.x, z: e.z, from } })); } catch {} }
+    if (e.hp <= 0) { e.dead = 1.6; e.hp = 0; e.bar.visible = false; if (ctx.emitKills !== false) try { dispatchEvent(new CustomEvent('pfp-pve-kill', { detail: { kind: e.kind, tag: e.tag, id: e.id, x: e.x, z: e.z, from } })); } catch {} }
     return true;
   }
   function remove(e) { try { e.pilly?.dispose?.(); } catch {} root.remove(e.o); const i = list.indexOf(e); if (i >= 0) list.splice(i, 1); }
@@ -107,20 +107,25 @@ export function createEnemies(ctx) {
       const o = e.o, K = e.K;
       if (e.dead) { e.dead -= dt; o.rotation.x = Math.min(1.45, o.rotation.x + dt * 3); o.position.y -= dt * 0.25; if (e.dead <= 0) remove(e); continue; }
       e.cool = Math.max(0, e.cool - dt); e.hitT = Math.max(0, e.hitT - dt);
-      let tx = e.hx, tz = e.hz, chase = false;
-      if (me && me.alive) { const dm = Math.hypot(me.x - e.x, me.z - e.z), dh = Math.hypot(me.x - e.hx, me.z - e.hz);
+      let tx = e.hx, tz = e.hz, chase = false, hold = false;
+      if (ctx.directive) {
+        ({ x: tx, z: tz, chase, hold = false } = ctx.directive(e, me, dt, t));
+        near ||= chase;
+      } else if (me && me.alive) { const dm = Math.hypot(me.x - e.x, me.z - e.z), dh = Math.hypot(me.x - e.hx, me.z - e.hz);
         if (dm < e.aggro && dh < e.leash + 6) { tx = me.x; tz = me.z; chase = true; near = true; } }
       const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz);
       let moving = false;
       if (chase && d <= K.reach) { // swing
-        e.yaw = Math.atan2(dx, dz); if (e.cool <= 0 && e.hitT <= 0) { e.cool = K.cool; e.swing = 0.45; ctx.hurt?.(K.dmg, e.kind, e); } }
+        if (d > 0.001) e.yaw = Math.atan2(dx, dz);
+        if (e.cool <= 0 && e.hitT <= 0) { e.cool = K.cool; e.swing = 0.45; if (ctx.windup) ctx.windup(e); else ctx.hurt?.(K.dmg, e.kind, e); } }
       else if (d > (chase ? K.reach * 0.8 : 0.8)) {
         const sp = (chase ? K.speed : K.speed * 0.45) * dt, nx = e.x + dx / d * sp, nz = e.z + dz / d * sp;
-        if (!ctx.blocked?.(nx, nz)) { e.x = nx; e.z = nz; moving = true; } else if (!ctx.blocked?.(nx, e.z)) { e.x = nx; moving = true; } else if (!ctx.blocked?.(e.x, nz)) { e.z = nz; moving = true; }
+        if (!ctx.blocked?.(nx, nz, e)) { e.x = nx; e.z = nz; moving = true; } else if (!ctx.blocked?.(nx, e.z, e)) { e.x = nx; moving = true; } else if (!ctx.blocked?.(e.x, nz, e)) { e.z = nz; moving = true; }
         e.yaw += Math.atan2(Math.sin(Math.atan2(dx, dz) - e.yaw), Math.cos(Math.atan2(dx, dz) - e.yaw)) * Math.min(1, dt * 8);
       }
       // separate from the others (no stacking)
-      for (const q of list) if (q !== e && !q.dead) { const sx = e.x - q.x, sz = e.z - q.z, sd = Math.hypot(sx, sz); if (sd > 0.01 && sd < 0.9) { e.x += sx / sd * (0.9 - sd) * 0.5; e.z += sz / sd * (0.9 - sd) * 0.5; } }
+      if (!hold) for (const q of list) if (q !== e && !q.dead) { const sx = e.x - q.x, sz = e.z - q.z, sd = Math.hypot(sx, sz); if (sd > 0.01 && sd < 0.9) { const n = (0.9 - sd) * 0.5 / sd, nx = e.x + sx * n, nz = e.z + sz * n;
+        if (!ctx.directive || !ctx.blocked?.(nx, nz, e)) { e.x = nx; e.z = nz; } } }
       e.walk += (moving ? dt * (chase ? 9 : 5) : 0); e.swing = Math.max(0, e.swing - dt);
       o.position.set(e.x, ctx.ground(e.x, e.z), e.z); o.rotation.y = e.yaw;
       const U = o.userData, sw = Math.sin(e.walk) * (moving ? 0.6 : 0);

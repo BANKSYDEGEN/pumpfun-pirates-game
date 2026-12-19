@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'; // [asset-diet] t2514u
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { gfxFlags } from '../phoneMode.js';
 import { createCrewRoomDisplay } from '../crew.js';
 import { syncCrewGear } from '../crewGear.js';
 import { crewGear } from '../crewLoadout.js';
@@ -607,6 +608,34 @@ function qBulkheadShape(hole) {
   return geo;
 }
 
+// An eight-point navigator's rose with flush ring and ticks, all batched with
+// the existing brass frames. Sited in the clear floor between rug and gallery.
+export function quartersCompassInlay() {
+  const x = 0, z = -3.53;
+  const place = (geo) => geo.rotateX(-Math.PI / 2).translate(x, QFLOOR + 0.012, z);
+  const pieces = [place(new THREE.RingGeometry(0.785, 0.81, 36)), place(new THREE.RingGeometry(0.694, 0.707, 36))];
+  const polar = (r, a) => [r * Math.cos(a), r * Math.sin(a)];
+  const polygon = (points) => {
+    const shape = new THREE.Shape();
+    shape.moveTo(...points[0]);
+    for (const point of points.slice(1)) shape.lineTo(...point);
+    shape.closePath();
+    return place(new THREE.ShapeGeometry(shape));
+  };
+  for (let n = 0; n < 8; n++) {
+    const a = n * Math.PI / 4, long = n % 2 === 0;
+    pieces.push(polygon([polar(0.13, a - 0.21), polar(long ? 0.662 : 0.497, a),
+      polar(0.13, a + 0.21), polar(0.295, a + 0.12)]));
+  }
+  for (let n = 0; n < 24; n++) {
+    const a = n * Math.PI / 12, d = n % 3 === 0 ? 0.015 : 0.009;
+    pieces.push(polygon([polar(0.737, a - d), polar(0.775, a - d),
+      polar(0.775, a + d), polar(0.737, a + d)]));
+  }
+  pieces.push(place(new THREE.CircleGeometry(0.076, 16)));
+  return pieces;
+}
+
 /**
  * Walk-in Ship Hull Captain's Quarters (cottage_id 'ship_quarters').
  * Seamless curved tumblehome hull + cambered deck-head shell + stern wake panorama,
@@ -696,8 +725,17 @@ export function buildCaptainsQuartersRoom({ tier = 'captain', cottageId = SHIP_Q
       f.translate(s * 0.55, 0.54, 0.05); f.applyMatrix4(banM); frameGeos.push(f);
     }
   }
-  add(mergeGeometries(frameGeos.map((q) => (q.index ? q.toNonIndexed() : q)), false), M.gold, 'qs_frames');
-  for (const q of frameGeos) q.dispose();
+  if (!low && gfxFlags.ultra) {
+    frameGeos.push(...quartersCompassInlay());
+    // A pair of worn runner strips mark the companionway threshold; no step.
+    for (const x of [-0.42, 0.42]) {
+      frameGeos.push(new THREE.BoxGeometry(0.44, 0.014, 0.2)
+        .translate(x, F + 0.01, D / 2 - 0.86));
+    }
+  }
+  const nonIndexedFrames = frameGeos.map((q) => (q.index ? q.toNonIndexed() : q));
+  add(mergeGeometries(nonIndexedFrames, false), M.gold, 'qs_frames');
+  for (const q of new Set([...frameGeos, ...nonIndexedFrames])) q.dispose();
 
   const pads = [
     [0, -0.65, 5.3, 3.9, 0.22], [0, 3.15, 2.0, 2.9, 0.18],

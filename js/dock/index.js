@@ -57,6 +57,7 @@ import { createLadders, LADDERS_ON } from './ladders.js'; // [dock-ladders] swim
 import { LAGOON_LADDER, LAGOON_DOCK, lagoonDockY } from '../island/areas/lagoon.js';
 import { createBattle } from '../onfoot/battle.js'; // [Timothy] battle areas: SWORD PIT + MUSKET RANGE (cosmetic, no rewards)
 import { createLootBags } from './lootBags.js'; // [backpack-pvp] PvP plunder bags
+import { createPillyPatrol } from './pillyPatrol.js';
 import { buildSafeZoneMarks } from './safeZoneMarks.js'; // [backpack-pvp] sanctuary lanterns
 import { tickIsleSafe, graceLeft, SAFEZONES_ON, SAFE_GRACE_S, insideSafeZoneH, zoneAtH, isInsideColiseumH } from '../island/safeZones.js'; // [backpack-pvp]
 import { createCrewFight } from '../onfoot/crewFight.js'; // [backpack-pvp] t1706u crew mirror your attack on THEIR crew
@@ -296,7 +297,8 @@ export async function createDock(ctx) {
     toast(docking.mode === 'docked' ? '⚓ RESPAWNED ON YOUR SHIP · HARBOR' : '⚓ RESPAWNED ON YOUR ANCHORED SHIP', 2200);
     return true;
   }
-  const battle = createBattle({ scene, world, layout, walker, fnet, sfx: ctx.sfx, camera, canvas, touch, myId, low: LOW,
+  let patrol = null;
+  const battle = createBattle({ scene, world, layout, walker, fnet, sfx: ctx.sfx, camera, canvas, touch, myId, low: LOW, patrol: () => patrol,
     lootBags: { dropHaul: (...a) => lootBags?.dropHaul?.(...a) },
     inHouse: () => !!houses?.inHouse,
     posed: () => restPosed(), // [bed-desk] lying in a bunk / seated at a desk: holstered, no attacks
@@ -306,6 +308,17 @@ export async function createDock(ctx) {
     respawnOnShip: () => respawnOnShip(),
   }); // [Timothy] + [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
   const harborOn = () => on && inHarbor() && game.state === 'playing' && !shipHull?.inHull && !houses?.inHouse;
+  patrol = createPillyPatrol({ world, layout, low: LOW || touch, say: toast,
+    actor: () => {
+      const w=walker.w;
+      if (!harborOn() || !onFoot || !w.active || w.swim || zip?.riding || ladders?.climbing ||
+          battle.me.down > 0 || battle.me.guard > 0 || ADM.god || ADM.frozen ||
+          graceLeft(isleSafeHud,game.t,SAFE_GRACE_S)>0) return null;
+      return {x:w.x, y:w.y, z:w.z, alive:true};
+    },
+    hurt: (n) => battle.takePatrolHit(n),
+    shot: (...coords) => battle.patrolShotFx(...coords),
+  });
   let idolShards = null; try { idolShards = createIdolShards({ scene, world, layout, toast: (m, ms) => toast(m, ms), low: LOW, isOn: harborOn, onFoot: () => onFoot, avoid: STORY_QUESTS.filter(q => q.fx !== undefined).map(q => [q.fx, q.fz]) }); } catch (e) { console.warn('[shards]', e); } // [story-missions] not part of the story flag
   let story = null; try { story = createStory({ scene, camera, world, layout, walker, pirate, battle, treasure, inventory: () => inventory, shards: () => idolShards, pvp: () => ctx.pvp(), toast: (m, ms) => toast(m, ms), sfx: ctx.sfx, low: LOW, now: () => game.t, ship: () => ctx.getPlayer?.(), isOn: () => on && inHarbor() && game.state === 'playing' && !shipHull?.inHull && !houses?.inHouse, onFoot: () => onFoot }); } catch (e) { console.warn('[story]', e); } // [story-missions] contacts + chapter 1 (local only)
   const sets = colliderSets(layout.shipCircles);
@@ -748,7 +761,7 @@ export async function createDock(ctx) {
     if (specFrom && ctx.pvp()?.where === 'arena') specFrom = null; // [fort-spectate-return] joined a battle: no castle return
     buildingMarker.update(imap.pin, on && !!P()?.alive);
     idolShards?.tick(dt, game.t); story?.tick(dt); // [story-missions] contacts, beacon, objective HUD (hides itself off the harbor)
-    if (!on) return;
+    if (!on) { patrol?.clear(); return; }
     const s = P(), now = game.t; uTime.value = now;
     // [Emerly sail-around] canoe / offshore-anchor tick (owns camera while paddling)
     if (seaPend) stepSeaPend(dt);
@@ -859,6 +872,7 @@ export async function createDock(ctx) {
       else setActs(null, null);
     } else setActs(null, null);
     battle?.tick(dt, onFoot, pirate); // [Timothy] battle areas: weapons, swings / shots, KOs, HUD
+    patrol?.tick(dt, onFoot && harborOn());
     mm?.tick(dt, onFoot && !shipHull?.inHull); // [v349 money-makers]
     if (onFoot) lootBags?.tick?.(dt, { walker: walker.w }); // [backpack-pvp]
     fnet.tick(dt);

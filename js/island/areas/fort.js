@@ -160,7 +160,7 @@ export default {
   },
   build({ MATS, OUT, low, H }) {
     const k = new Kit(), near = new THREE.Group(), far = new THREE.Group(); near.name = 'area_fort'; far.name = 'area_fort_far';
-    const Y = F.y, wh = WT - Y + 1.2, base = Y - 6, signs = [];
+    const Y = F.y, base = Y - 6, signs = [];
     const hi = !low; // desktop gets the full dress; phones skip half the trim
     // stair legs: one masonry block per tread (top = the tread you stand on, down to the lowest ground under it) + parapets
     const tread = (x, z, w, d, top, yaw = 0) => { const lo = Math.min(H(x - w / 2, z - d / 2), H(x + w / 2, z + d / 2), H(x, z)) - 0.6; W(k, box(w, top - lo, d), C.STONE, M(x, (top + lo) / 2, z, yaw), false); W(k, box(w + 0.1, 0.12, d + 0.04), TRIM, M(x, top - 0.06, z, yaw), false); };
@@ -422,14 +422,36 @@ export default {
     const flag = new THREE.Group(); { const fm = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.85), pfpFlagMaterial()); fm.position.set(1.45, 0, 0); fm.name = 'fort_pfp_flag'; flag.add(fm); }   // [hilltop] the Pumpfun Pirates flag
     flag.name = 'fort_flag_live'; flag.userData.live = true; /* [flagfix] opt.js freezeStatic froze this group's matrix (v304), so the raise never showed */ flag.position.set(MAST.x, Y + 3.4, MAST.z); near.add(flag);
     const up = () => fortFlagIsUp(); let fy = up() ? 11.5 : 3.4, fyT = fy; flag.position.y = Y + fy;
-    // far impostor: walls with a west gate notch, towers + cones, keep + turret, the stair — still reads as a fort
-    const kf = new Kit();
-    W(kf, box(F.half * 2, wh + 6, F.half * 2 - 1.5), C.STONE, M(F.x + 0.4, (WT + 1.2 + base) / 2, F.z), false); // slight east bias so the gate face reads open from the west
-    for (const s of [-1, 1]) W(kf, box(3.0, wh + 8, 2.6), C.STONE_D, M(X0 - 1.9, (WT + 3 + base) / 2, F.z + s * (F.gateHW + 1.55)), false);
-    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { W(kf, cyl(3.4, 3.8, WT - base, 8), C.STONE, M(F.x + sx * F.half, (WT + base) / 2, F.z + sz * F.half), false); W(kf, new THREE.ConeGeometry(3.9, 3.4, 8), ROOF, M(F.x + sx * F.half, WT + 5.3, F.z + sz * F.half), false); }
-    W(kf, box(F.keep.half * 2, F.keep.h + 1.4, F.keep.half * 2), C.STONE_D, M(F.keep.x, Y + (F.keep.h - 0.6) / 2, F.keep.z), false);
-    W(kf, cyl(1.6, 1.7, 6.5, 8), C.STONE, M(F.keep.x + F.keep.half, Y + F.keep.h + 2.0, F.keep.z - F.keep.half), false); W(kf, new THREE.ConeGeometry(1.9, 2.4, 8), ROOF, M(F.keep.x + F.keep.half, Y + F.keep.h + 7.0, F.keep.z - F.keep.half), false);
-    W(kf, box(LEG1.hw * 2, 6, LEG1.z1 - LEG1.z0), C.STONE, M(LEG1.x, (Y20 + LEG1.y1) / 2 - 2, (LEG1.z0 + LEG1.z1) / 2), false); far.add(kf.build(MATS, OUT));
+    // One merged distant silhouette: keep the courtyard open and show the west gate through the ramparts.
+    // Buried cylinder caps and roof undersides trade for recognizable battlements at the original triangle budget.
+    const kf = new Kit(), mid = (WT + 1.2 + base) / 2;
+    const block = (w, h, d, c, x, y, z, yaw = 0, pitch = 0) =>
+      W(kf, box(w, h, d), c, M(x, y, z, yaw, pitch), false);
+    const tall = WT + 1.2 - base;
+    const dressedStone = p => p.y > 0 ? C.STONE : C.STONE_D;
+    for (const z of [Z0, Z1]) block(F.half * 2, tall, F.wall, dressedStone, F.x, mid, z);
+    block(F.wall, tall, F.half * 2, dressedStone, X1, mid, F.z);
+    for (const s of [-1, 1]) {
+      block(F.wall, tall, F.half - F.gateHW, dressedStone, X0, mid, F.z + s * (F.half + F.gateHW) / 2);
+      block(3.0, WT + 5.2 - base, 2.8, dressedStone, X0 - 1.9, (WT + 5.2 + base) / 2, F.z + s * (F.gateHW + 1.55));
+    }
+    block(2.8, WT + 1.2 - (Y + 3.7), F.gateHW * 2 + 0.02, dressedStone, X0 - 0.4, (WT + 1.2 + Y + 3.7) / 2, F.z);
+    // A few broad crenels mark both outer walls and the gatehouse at distance.
+    for (const z of [Z0, Z1]) for (const x of [F.x - 5, F.x + 5]) block(1.8, 0.85, F.wall, C.STONE, x, WT + 1.6, z);
+    block(F.wall, 0.85, 1.8, C.STONE, X1, WT + 1.6, F.z);
+    const openTower = (x, z, rt, rb, bottom, top, roofR, roofH, roofY) => {
+      W(kf, new THREE.CylinderGeometry(rt, rb, top - bottom, 8, 1, true), dressedStone, M(x, (top + bottom) / 2, z), false);
+      W(kf, new THREE.ConeGeometry(roofR, roofH, 8, 1, true), p => p.y > 0 ? ROOF : ROOF_D, M(x, roofY, z), false);
+    };
+    for (const sx of [-1, 1]) for (const sz of [-1, 1])
+      openTower(F.x + sx * F.half, F.z + sz * F.half, 3.4, 3.8, base, WT, 3.95, 3.4, WT + 5.3);
+    block(F.keep.half * 2, F.keep.h + 1.4, F.keep.half * 2, dressedStone, F.keep.x, Y + (F.keep.h - 0.6) / 2, F.keep.z);
+    openTower(F.keep.x + F.keep.half - 0.2, F.keep.z - F.keep.half + 0.2, 1.6, 1.7,
+      Y + F.keep.h - 1.25, Y + F.keep.h + 5.25, 1.9, 2.4, Y + F.keep.h + 7.0);
+    const stairRun = LEG1.z1 - LEG1.z0, stairRise = LEG1.y1 - Y20;
+    block(LEG1.hw * 2, 2, Math.hypot(stairRun, stairRise), C.STONE_D, LEG1.x,
+      (Y20 + LEG1.y1) / 2 - 1, (LEG1.z0 + LEG1.z1) / 2, 0, -Math.atan2(stairRise, stairRun));
+    far.add(kf.build(MATS, OUT));
     return { near, far, flag, raise() { fyT = 11.5; }, lower() { fy = fyT = 3.4; flag.position.y = Y + fy; }, snapUp() { fy = fyT = 11.5; flag.position.y = Y + fy; }, tick(t) { if (fortFlagIsUp()) fyT = 11.5; /* [castle-flag-daily] claimed today → climb / stay up */ const dt = 1 / 60; if (Math.abs(fyT - fy) > 0.01) { fy += Math.sign(fyT - fy) * Math.min(Math.abs(fyT - fy), 3 * dt); flag.position.y = Y + fy; } flag.rotation.y = Math.sin(t * 1.3) * 0.15; } };
   },
   label(q) {

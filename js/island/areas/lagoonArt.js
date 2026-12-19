@@ -151,6 +151,56 @@ function veilMaterial(uTime, { speed = 1, white = 1, alpha = 1 } = {}) {
         #include <fog_fragment>
       }` });
 }
+// Sample the original curtain rather than solving terrain twice. This preserves the lip and plunge
+// positions and replaces subpixel lace with broad streams that don't flicker in the distant view.
+export function distantFallsVeil(nearGeometry, uTime = { value: 0 }) {
+  const P = nearGeometry.attributes.position, U = nearGeometry.attributes.uv;
+  let nearWidth = 1;
+  while (nearWidth < U.count && U.getY(nearWidth) === 1) nearWidth++;
+  const nearHeight = P.count / nearWidth;
+  const nx = 8, ny = 16, pos = [], uv = [], idx = [];
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+    const k = Math.round(j * (nearHeight - 1) / ny) * nearWidth + Math.round(i * (nearWidth - 1) / nx);
+    pos.push(P.getX(k), P.getY(k), P.getZ(k)); uv.push(i / nx, 1 - j / ny);
+    if (j < ny && i < nx) { const a = j * (nx + 1) + i, b = a + nx + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
+    vertexShader: `varying vec2 vUv;
+      #include <fog_pars_vertex>
+      void main() {
+        vUv = uv; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `uniform float uTime; varying vec2 vUv;
+      #include <fog_pars_fragment>
+      void main() {
+        float u = vUv.x, v = vUv.y;
+        float edge = smoothstep(0.03, 0.17, u) * (1.0 - smoothstep(0.83, 0.97, u));
+        float strand = 0.5 + 0.5 * sin(u * 24.0 + sin(u * 9.0 + v * 3.5) * 0.8);
+        float pulse = 0.5 + 0.5 * sin(v * 20.0 + uTime * 5.2 + u * 5.6);
+        float plunge = 1.0 - smoothstep(0.03, 0.31, v);
+        float foam = max(0.18 + 0.51 * strand + 0.16 * pulse, plunge * 0.85);
+        vec3 col = mix(vec3(0.15, 0.44, 0.52), vec3(0.93, 0.98, 1.0), foam);
+        gl_FragColor = vec4(col, edge * smoothstep(0.0, 0.045, v) * (0.63 + 0.28 * foam));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+  });
+  // Streaming updates near-only animation hooks; use the world clock for the far veil.
+  m.uniforms.uTime = uTime;
+  g.addEventListener('dispose', () => m.dispose());
+  const mesh = new THREE.Mesh(g, m);
+  mesh.renderOrder = 5; mesh.frustumCulled = false; mesh.name = 'lagoon_falls_veil_far';
+  return mesh;
+}
 // a ribbon that hugs the cliff face between x0..x1 from the lip (first ground above yTop - 1) down to the pool, sampled off H
 function faceRibbon(H, x0, x1, zFrom, zTo, yBot, nx, ny, push = 0.35, yCap = 1e9) {
   const pos = [], uv = [], idx = [];
@@ -349,13 +399,14 @@ export function lanternGlow(list, low) {
 export { signTexture };
 
 // ---------------------------------------------------------------- the one hook lagoon.js calls ----------------------------------------------------------------
-// ctx: { MATS, OUT, low, H, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, PATH, avoid, lanterns } -> { tick(t) }
+// ctx: { MATS, OUT, low, H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, PATH, avoid, lanterns } -> { tick(t) }
 export function buildLagoonArt(ctx) {
-  const { MATS, OUT, low, H, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, PATH, lanterns = [] } = ctx; const mats = [], t0 = performance.now(); let dead = false, F = null, skin = null, rev = -1;
+  const { MATS, OUT, low, H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, PATH, lanterns = [] } = ctx; const mats = [], t0 = performance.now(); let dead = false, F = null, skin = null, rev = -1;
   const px = () => { try { return Math.min(2, window.devicePixelRatio || 1); } catch { return 1; } };
-  // waterfall layers (near) + the veil also in the far set so the falls read from across the island
+  // The near effect stays intact; distance gets one broad, cheaper veil on the same curtain.
   const fx = waterfallFX({ H, LAKE, low }); near.add(fx.grp); mats.push(...fx.mats);
-  const vf = fx.grp.getObjectByName('lagoon_falls_veil'); if (vf && far) { const v2 = new THREE.Mesh(vf.geometry, vf.material); v2.renderOrder = 5; v2.frustumCulled = false; v2.name = 'lagoon_falls_veil_far'; far.add(v2); }
+  const vf = fx.grp.getObjectByName('lagoon_falls_veil');
+  if (vf && far) far.add(distantFallsVeil(vf.geometry, uTime));
   const rocks = wetRocks({ STONES, LAKE, low }); if (rocks) near.add(rocks);
   // fishing: ripples, lantern glow, the gateway sign, notched lily pads + lotus flowers
   const rp = rippleSheet({ DOCK, LAKE, low }); near.add(rp.mesh); mats.push(rp.mat);

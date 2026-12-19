@@ -5,6 +5,7 @@ import { formatGoldAmount } from '../goldFormat.js';
 // 4 doorsteps (Build Mode markers + future Post doors) so post/cottages merges cleanly.
 import { getSort, setSort, nextSort, sortByRarity, SORT_LABEL } from '../inventory/raritySort.js'; // [rarity-sort]
 import * as THREE from 'three';
+import { gfxFlags } from '../phoneMode.js';
 import { itemInfo, RARITY_COLOR } from '../inventory/catalog.js';
 import { invApi } from '../pvpSave.js';
 import { escHtml } from '../safe.js';
@@ -793,6 +794,53 @@ function makeGableGeo(W, D, H, PEAK, side) {
   return geo;
 }
 
+/** Rounded, sewn cloth for the existing bunk. Keeps each prior box's envelope, UVs,
+ * material and draw; this is built locally only when an Ultra cottage is entered. */
+export function cottageLinenGeometry(w, h, d, profile) {
+  const lowDetail = profile === 'trim';
+  const geometry = new THREE.BoxGeometry(w, h, d, lowDetail ? 8 : 10, 2, lowDetail ? 4 : 6);
+  const pos = geometry.getAttribute('position');
+  const radii = [w * .5, h * .5, d * .5];
+  const bevel = Math.min(...radii) * .88;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const xx = x / radii[0], yy = y / radii[1], zz = z / radii[2];
+    const clamp = (v, a) => Math.max(-a, Math.min(a, v));
+    const cx = clamp(x, radii[0] - bevel), cy = clamp(y, radii[1] - bevel), cz = clamp(z, radii[2] - bevel);
+    const dx = x - cx, dy = y - cy, dz = z - cz;
+    const inv = bevel / Math.hypot(dx, dy, dz);
+    // Keep folds inside the authored asset bounds; the rest pose and collider don't change.
+    const interior = Math.max(0, (1 - xx * xx) * (1 - zz * zz));
+    let press = 0;
+    if (profile === 'quilt') {
+      const roll = .5 + .5 * Math.sin(zz * 9.4 + xx * 2.6 + Math.sin(xx * 5) * .34);
+      const stitched = Math.pow(Math.abs(Math.cos(xx * 6.3)), 10);
+      press = interior * (.08 + .37 * roll + .12 * stitched);
+    } else if (profile === 'pillow') {
+      press = .32 * (1 - interior) + .1 * interior * Math.exp(-((xx * 2.6 - zz * .5) ** 2 + zz * zz));
+    } else if (profile === 'fold') {
+      press = interior * (.15 + .25 * Math.cos(zz * 4.9 + xx) ** 2);
+    }
+    pos.setXYZ(i, cx + dx * inv, cy + dy * inv - h * .44 * press * Math.max(0, yy), cz + dz * inv);
+  }
+  geometry.computeVertexNormals();
+  // Box UV islands split vertices at panel boundaries. Average the coincident
+  // normals without welding those UVs and introducing texture seams.
+  const normals = geometry.getAttribute('normal'), groups = new Map();
+  for (let i = 0; i < pos.count; i++) {
+    const k = [pos.getX(i), pos.getY(i), pos.getZ(i)].map(n => Math.round(n * 1e6)).join(',');
+    const sum = groups.get(k) || { x:0, y:0, z:0, ids:[] };
+    sum.x += normals.getX(i); sum.y += normals.getY(i); sum.z += normals.getZ(i);
+    sum.ids.push(i); groups.set(k, sum);
+  }
+  for (const n of groups.values()) {
+    const len = Math.hypot(n.x,n.y,n.z) || 1;
+    for (const i of n.ids) normals.setXYZ(i,n.x/len,n.y/len,n.z/len);
+  }
+  geometry.computeBoundingBox();
+  return geometry;
+}
+
 /** AAA studio-quality pirate-captain cabin (PBR + vaulted open roof + cinematic lights).
  *  Keeps MeshLambertMaterial / matL helpers for Node regex tests + fallback exteriors. */
 export function buildInteriorRoom({ tier = 'cozy', cottageId = null, low = false } = {}) {
@@ -804,6 +852,8 @@ export function buildInteriorRoom({ tier = 'cozy', cottageId = null, low = false
   const PEAK = 6.85;
   const accentHex = COTTAGE_ACCENT[cottageId] || COTTAGE_ACCENT.balcony;
   const segs = low ? 6 : 12;
+  const detailedLinen = !low && gfxFlags.ultra;
+  const linen = (w, h, d, profile) => detailedLinen ? cottageLinenGeometry(w, h, d, profile) : new THREE.BoxGeometry(w, h, d);
 
   const floorMap = _shipKit.deck_d || texOakFloor();
   const floorN = _shipKit.deck_n || texOakFloorN();
@@ -1145,13 +1195,13 @@ export function buildInteriorRoom({ tier = 'cozy', cottageId = null, low = false
   }
   add(new THREE.BoxGeometry(2.4, 0.55, 0.12), woodD, bx, 1.15, bz - 0.7);
   add(new THREE.BoxGeometry(2.4, 0.35, 0.1), woodD, bx, 1.0, bz + 0.7);
-  add(new THREE.BoxGeometry(2.35, 0.18, 1.25), sheet, bx, 0.74, bz);
-  add(new THREE.BoxGeometry(1.35, 0.16, 1.2), blanket, bx + 0.4, 0.9, bz);
-  add(new THREE.BoxGeometry(1.3, 0.05, 0.12), blanketTrim, bx + 0.4, 0.99, bz - 0.55);
+  add(linen(2.35, 0.18, 1.25, 'sheet'), sheet, bx, 0.74, bz);
+  add(linen(1.35, 0.16, 1.2, 'quilt'), blanket, bx + 0.4, 0.9, bz);
+  add(linen(1.3, 0.05, 0.12, 'trim'), blanketTrim, bx + 0.4, 0.99, bz - 0.55);
   // rumpled fold suggestion
-  add(new THREE.BoxGeometry(0.9, 0.08, 0.35), blanket, bx + 0.55, 0.98, bz + 0.25, 0.2);
-  add(new THREE.BoxGeometry(0.55, 0.24, 0.45), pillow, bx - 0.85, 0.98, bz);
-  add(new THREE.BoxGeometry(0.45, 0.2, 0.38), pillow, bx - 0.55, 0.95, bz + 0.15);
+  add(linen(0.9, 0.08, 0.35, 'fold'), blanket, bx + 0.55, 0.98, bz + 0.25, 0.2);
+  add(linen(0.55, 0.24, 0.45, 'pillow'), pillow, bx - 0.85, 0.98, bz);
+  add(linen(0.45, 0.2, 0.38, 'pillow'), pillow, bx - 0.55, 0.95, bz + 0.15);
   add(new THREE.BoxGeometry(0.7, 0.04, 1.5), matL(accentHex, 'hs-runner'), bx + 1.55, 0.16, bz);
   add(new THREE.BoxGeometry(0.55, 0.55, 0.45), woodD, bx + 1.55, 0.4, bz - 0.15);
   add(new THREE.CylinderGeometry(0.08, 0.1, 0.22, 8), brass, bx + 1.55, 0.8, bz - 0.15);

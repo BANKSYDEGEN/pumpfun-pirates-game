@@ -1,0 +1,50 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+import * as THREE from '../vendor/three-0.165.0/build/three.module.min.js';
+
+register('./helpers/threeLoader.mjs', import.meta.url);
+const { default: fort, FORT } = await import('../js/island/areas/fort.js');
+const { distantFallsVeil } = await import('../js/island/areas/lagoonArt.js');
+const { waterfallGeometry } = await import('../js/island/riverWater.js');
+
+test('fort far LOD keeps the original one-draw budget and an open west gate and court', () => {
+  const H = () => 20;
+  fort.register({ H, addBox() {}, addCirc() {}, addDeck() {}, poi() {}, INTERACT: [] });
+  const { far } = fort.build({ MATS: { toon: new THREE.MeshBasicMaterial() }, OUT: {}, low: true, H });
+  const meshes = [];
+  far.traverse(o => { if (o.isMesh) meshes.push(o); });
+  assert.equal(meshes.length, 1);
+  assert.ok(meshes[0].geometry.attributes.position.count / 3 <= 340);
+  const { x, z, half, y } = FORT;
+  const riverToGate = new THREE.Raycaster(new THREE.Vector3(x - half - 6, y + 1.7, z), new THREE.Vector3(1, 0, 0), 0, 10);
+  assert.equal(riverToGate.intersectObjects(meshes).length, 0);
+  const besideGate = new THREE.Raycaster(new THREE.Vector3(x - half - 6, y + 1.7, z + 3.5), new THREE.Vector3(1, 0, 0), 0, 10);
+  assert.ok(besideGate.intersectObjects(meshes).length > 0);
+  const court = new THREE.Raycaster(new THREE.Vector3(x - 7, y + 24, z), new THREE.Vector3(0, -1, 0), 0, 24);
+  assert.equal(court.intersectObjects(meshes).length, 0);
+});
+
+test('distant waterfall preserves the sampled curtain and animation at 256 triangles in both tiers', () => {
+  const LAKE = { x: -205, z: -130, r: 58, y: 20 };
+  const time = { value: 2.5 };
+  for (const low of [true, false]) {
+    const g = waterfallGeometry({ H: (x, z) => 50 + Math.sin(x * 0.1 + z * 0.2), LAKE, low });
+    const near = g.attributes.position, uv = g.attributes.uv;
+    const veil = distantFallsVeil(g, time), pos = veil.geometry.attributes.position;
+    assert.equal(veil.geometry.index.count / 3, 256);
+    assert.equal(veil.material.uniforms.uTime, time);
+    assert.equal(veil.material.fog, true);
+    assert.equal(veil.material.depthWrite, false);
+    for (const i of [0, 4, 8, 72, 148, 152]) {
+      const width = low ? 17 : 33, height = low ? 33 : 65;
+      const k = (i % 9) * (width - 1) / 8 + Math.floor(i / 9) * (height - 1) / 16 * width;
+      assert.deepEqual([pos.getX(i), pos.getY(i), pos.getZ(i)], [near.getX(k), near.getY(k), near.getZ(k)]);
+      assert.deepEqual([veil.geometry.attributes.uv.getX(i), veil.geometry.attributes.uv.getY(i)], [uv.getX(k), uv.getY(k)]);
+    }
+    let disposed = 0;
+    veil.material.addEventListener('dispose', () => disposed++);
+    veil.geometry.dispose();
+    assert.equal(disposed, 1);
+  }
+});

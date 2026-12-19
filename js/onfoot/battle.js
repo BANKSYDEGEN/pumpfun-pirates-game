@@ -107,7 +107,7 @@ const P_MUSKET = { uR: v3(-0.12, -0.5, 0.86), fR: v3(0.25, 0.12, 0.96), uL: v3(0
 const lerpDir = (a, b, t, out) => out.copy(a).lerp(b, t).normalize();
 const ease = (t) => t * t * (3 - 2 * t);
 
-export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, canvas, touch, myId, myName, low, lootBags = null, inHouse = () => false, posed = () => false, inventory = null, crewFight = null, kd = null, isSquadMate = null, respawnOnShip = null, ships = null }) { // [v347] ships: { test, hit, aim } (pvp.js gunShipTest / gunShipHit / gunAimCyls) // [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
+export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, canvas, touch, myId, myName, low, lootBags = null, inHouse = () => false, posed = () => false, inventory = null, crewFight = null, kd = null, isSquadMate = null, respawnOnShip = null, ships = null, patrol = null }) { // [v347] ships: { test, hit, aim } (pvp.js gunShipTest / gunShipHit / gunAimCyls) // [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
   const H = (lx, lz) => layout.footToHarbor(...CO.t2w(lx, lz));            // town-local -> harbor (scene) x, z
   const toTown = (x, z) => CO.w2t(...layout.harborToFoot(x, z));
   const yawW = (ly) => CO.t2wYaw(ly);
@@ -524,6 +524,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     for (const d of dummies) { const dx = d.x - W.x, dz = d.z - W.z, dd = Math.hypot(dx, dz); if (dd > S.reach + 0.6) continue; const ang = Math.acos(Math.max(-1, Math.min(1, (dx * f.x + dz * f.z) / Math.max(0.01, dd)))); if (ang > S.arc) continue;
       d.wv += 6 * (((dx * f.z - dz * f.x) > 0) ? 1 : -1); any = true; spark(d.x, BA.PIT.y + 1.6, d.z); }
     try { if (globalThis.PFP_PVE?.sword?.(W, f, S)) any = true; } catch {} // [v349 money-makers] skeletons / stalkers
+    if (me.pvpOk && patrol?.()?.sword(W, f, S)) any = true;
     if (any) sfx?.hit?.(0.8);
   }
   function spark(x, y, z) { const p = new THREE.Vector3(x, y, z); for (let i = 0; i < 6; i++) puff(p, 0xfff1b0, 0.25, 0.25, new THREE.Vector3((Math.random() - 0.5) * 5, Math.random() * 4, (Math.random() - 0.5) * 5), true); puff(p, 0xffffff, 0.8, 0.12, new THREE.Vector3(), true); }
@@ -556,8 +557,20 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
         for (let a = 1.5; a < h.a - 1; a += 2) if (yAt(a) < world.ground(x + f.x * a, z + f.z * a) - 0.15) { clear = false; break; } // the hill / quay in the way
         if (clear) { const [, lz] = toTown(x + f.x * h.a, z + f.z * h.a), [, bz] = toTown(x, z); if (zoneAt(x, z) === Z_RANGE && lz < BA.RANGE.lz0 + 1.8 && bz >= BA.RANGE.lz0 + 1.8) clear = false; } // from the range: its back wall
         if (clear) { best = h.a; hit = { kind: h.kind, ship: h }; } } }
+    // Patrol is separate from the mission/horde hook and observes the actual
+    // impact limit above (cover, peers, ship), not distant target-range walls.
+    const localPatrol = mine && me.pvpOk ? patrol?.() : null;
+    localPatrol?.hearShot(x,z);
+    const patrolHit = localPatrol?.trace(x,z,f,Math.min(best,S.range),vOk);
     if (!hit?.ship) { const [lx, lz] = toTown(x + f.x * best, z + f.z * best); if (lz < BA.RANGE.lz0 + 1.8) { const [bx, bz] = toTown(x, z); const t = (bz - (BA.RANGE.lz0 + 1.8)) / Math.max(1e-3, bz - lz); best *= Math.min(1, t); if (!hit) hit = { kind: 'cover' }; } void lx; }
-    if (mine && !hit?.ship) { try { const pv = globalThis.PFP_PVE?.shot?.(x, z, f, best, S.dmg); if (pv) { best = pv.a; hit = { kind: 'pve' }; sfx?.hit?.(0.6); } } catch {} } // [v349 money-makers] skeletons / stalkers
+    let worldPveHit = null;
+    if (mine && !hit?.ship) {
+      try { worldPveHit = globalThis.PFP_PVE?.shot?.(x, z, f, Math.min(best,patrolHit?.a ?? Infinity), S.dmg); } catch {}
+    }
+    if (worldPveHit || patrolHit) {
+      if (!worldPveHit) localPatrol.hit(patrolHit,S.dmg);
+      best=(worldPveHit || patrolHit).a; hit={kind:'pve'}; sfx?.hit?.(.6);
+    }
     const end = new THREE.Vector3(x + f.x * best, slope === null ? mz.y - 0.05 : mz.y + slope * best, z + f.z * best);
     tracer(mz, end); puff(mz.clone().addScaledVector(f, 0.1), 0xffd27a, 0.9, 0.09, new THREE.Vector3(), true);
     for (let i = 0; i < 4; i++) puff(mz.clone().addScaledVector(f, 0.3 + i * 0.25), 0xe8e2d4, 0.55 + i * 0.12, 1.2, new THREE.Vector3(f.x * 0.8, 0.5, f.z * 0.8));
@@ -605,6 +618,26 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
         });
       } catch {}
     }
+  }
+  // Reuse the existing short-lived offline combat visuals. No peer event.
+  function patrolShotFx(x,y,z,tx,ty,tz) {
+    const a=new THREE.Vector3(x,y,z), b=new THREE.Vector3(tx,ty,tz);
+    if (a.distanceToSquared(b)>.01) tracer(a,b);
+    puff(a,0xffd27a,.52,.09,new THREE.Vector3(),true);
+    puff(a,0xe8e2d4,.42,.72,new THREE.Vector3((tx-x)*.1,.27,(tz-z)*.1));
+    sfx?.cannon?.(Math.min(.25,vol(a)*.25));
+  }
+  // Ambient raiders can rout you, but never run the multiplayer KO/loot path.
+  function takePatrolHit(n) {
+    const W=walker.w;
+    if (ADM.god || !me.onFoot || me.down || me.guard>0 || inHouse?.() || !victimOpen(W)) return;
+    me.hp=Math.max(0,me.hp-n); me.lastHitT=t; me.repT=0; me.repairing=false;
+    sfx?.playerHit?.(.55);
+    if (me.hp>0) return;
+    me.hp=ARENA.hp; me.guard=3;
+    const [x,z,yaw]=harborRespawn();
+    W.x=x; W.z=z; W.y=world.ground(x,z); W.yaw=W.camYaw=yaw; walker.snapCam?.();
+    say('THE PILLY PATROL DROVE YOU BACK<small>Harbor safe zone · no items or Booty lost</small>',2200);
   }
   function nearRespawn() { // [v370] a dry, open spot 7-18 m from the KO, facing it, on the far side from whoever dropped you
     const [dx, dz] = me.downAt || []; if (!Number.isFinite(dx) || !Number.isFinite(dz)) return null;
@@ -755,5 +788,5 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function preview(obj, zone, id, act = null) { const R = { ...rig(obj), obj }; if (!hookBody(R)) return null; R.st.zone = zone; R.st.w = 1; R.st.act = act;
     dress(R, zone, zone === Z_PIT ? id : SWORD_DEFAULT, zone === Z_RANGE ? id : MUSKET_DEFAULT); return R; }
   return { hpState: () => ({ hp: me.hp, maxHp: ARENA.hp, repairing: !!me.repairing, onFoot: !!me.onFoot, down: me.down > 0 }), // [t1724u] main.js drives the captain-card #player-hp from this on foot
-    muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, tick, onPeer, netState, clear, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
+    muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, tick, onPeer, netState, clear, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, takePatrolHit, patrolShotFx, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
 }
