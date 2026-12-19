@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v797'; // Treasure Trader frontage and Hill Street approach
+const VERSION = 'pfp-v798'; // Beachside boardwalk, stilt huts, Swim Cove and plaza approach
 // prev: const VERSION = 'pfp-v793'; // Smoother desktop wave glint and real shallow bathymetry
 // prev: const VERSION = 'pfp-v787'; // Open-ocean waves and sky reflections
 // prev: const VERSION = 'pfp-v786'; // Relight Skull Cave and fit its hillside traversal
@@ -196,7 +196,7 @@ const SHELL = [
   "./js/island/battleAreas.js",
   "./js/island/art.js",
   "./js/island/bake.js",
-  "./js/island/foot.js", "./js/island/plateauHub.js", "./js/island/skullApproach.js", "./js/island/coastalBotany.js", "./js/island/skullCaveArt.js",
+  "./js/island/foot.js", "./js/island/westBeachLanding.js", "./js/island/plateauHub.js", "./js/island/skullApproach.js", "./js/island/coastalBotany.js", "./js/island/skullCaveArt.js",
   "./js/island/riverWater.js", // [clean-water] AAA river + lagoon + waterfall plunge (&riverfx=0)
   "./js/island/digSpots.js", // [v149] dig-spot registry (foot.js + dock/treasure.js import it)
   "./js/island/digSpotArt.js",

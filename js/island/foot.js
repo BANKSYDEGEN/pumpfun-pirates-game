@@ -2,6 +2,7 @@ import { coastalShrub, shoreWildflowers, coastCanopy, shadeTreeLod, bakeTreeTile
 import * as CAVE_ART from './skullCaveArt.js';
 import { SKULL_FOOTPATH } from './skullApproach.js';
 import { COAST_TONES, HARBOR_SURFACE_ON, harborSurfaceBlend } from './harborTerrainLook.js';
+import { westLandingGeometry } from './westBeachLanding.js';
 // [Raul] PUMPFUN PIRATES on-foot island (PHASE 1 BLOCKOUT, layout review only). Loaded with island.html?foot=1 (dynamic
 // import: the harbor / ship view never downloads or renders it). Two scales: from the ships you see the compact dock-town
 // island (6 piers, 18 berths, arena untouched); step off and the dock town is the tip of a headland on a massive jungle
@@ -740,6 +741,10 @@ export function chunkGeo(ci, cj, step) {
   const overlaps = r => X0+i0*G < r.x1 && X0+i1*G > r.x0 && Z0+j0*G < r.z1 && Z0+j1*G > r.z0;
   const lips = [];
   if (FALLS_LIP_ON && overlaps(FALLS_LIP)) lips.push(FALLS_LIP);
+  // Beachside west landing: only the native 8m LOD skips the last dry coastal row.
+  // Existing H stays authoritative; stitched subtiles keep the sand shoulder under the deck.
+  const westLandingLip={x0:-652,x1:-620,z0:-276,z1:-244};
+  if (COASTM && PV2 && fine===2 && overlaps(westLandingLip)) lips.push(westLandingLip);
   const skullTrace = overlaps(skullLip) ? AREA_TERRAIN.paths.find(p=>p.id === 'skull_public_approach').pts : null;
   const lipN = !lips.length && !skullTrace ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
   const inLip = (a, b) => {
@@ -1429,19 +1434,159 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
   const k = new Kit(); k.ao = (x, y, z) => 0.6 + 0.4 * sm(0, 2.6, y - H(x, z));
   const T = (lx, lz) => CO.t2w(lx, lz), Y0 = CO.QUAY.y, PY = CO.BOARDWALK.y, yaw0 = CO.t2wYaw(0);
   const at = (lx, lz, ly, fn, y = null) => { const [x, z] = T(lx, lz); k.at(M(x, y === null ? H(x, z) : y, z, CO.t2wYaw(ly)), fn); };
+  // The old coast has permanent deck collision; this branch only redraws the
+  // beach segment. Noncoastal decks and the v2 harbor deck never enter it.
+  const beachBuild = typeof location==='undefined'||!/[?&]boardwalkArt=0(?:&|$)/.test(location.search);
+  const brOak=[0xa2937c,0x9b8b73,0xa99a82,0x938368,0xa38f75,0xad9b80];
+  const brBeam=0x5f5140,brFace=0x786449,brDark=0x463d34;
+  // Existing island material-array indices; fallback is the same stock wood.
+  const brTimber=26,brPlanks=27,brPiling=28;
+  const boardSurface=(w,d,y,alongX)=>{
+    const A=alongX?w:d,B=alongX?d:w, n=Math.max(1,Math.ceil(A/(low?.83:.58)));
+    const pos=[],hex=[];
+    const put=(u,v,c)=>{pos.push(alongX?u:v,y,alongX?v:u);hex.push(c);};
+    const quad=(u0,u1,v0,v1,c)=>{
+      for(const [u,v] of (alongX?[[u0,v0],[u0,v1],[u1,v0],[u1,v0],[u0,v1],[u1,v1]]:[[u0,v0],[u1,v0],[u0,v1],[u1,v0],[u1,v1],[u0,v1]]))
+        put(u,v,c);
+    };
+    for(let i=0;i<n;i++){
+      const a=(i/n-.5)*A,b=((i+1)/n-.5)*A, e=i===0?0:.013, E=i===n-1?0:.013;
+      const s=B>5?(hash(i,22)-.5)*B*.61:null;
+      if(s===null||low)quad(a+e,b-E,-B/2,B/2,brOak[(i*7)%6]);
+      else {
+        quad(a+e,b-E,-B/2,s-.012,brOak[(i*7)%6]);
+        quad(a+e,b-E,s+.012,B/2,brOak[(i*11+2)%6]);
+      }
+    }
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
+    W(k,g,(_p,i)=>hex[i],brPlanks,M(),false);
+  };
+  const dockPile=(llx,llz,px,pz,top,r)=> {
+    const bottom=Math.min(top-.35,H(...T(llx+px,llz+pz))-.32);
+    W(k,cyl(r,r*1.21,top-bottom,6),p=>p.y+(top+bottom)/2<.80?brDark:brBeam,brPiling,M(px,(top+bottom)/2,pz),false);
+  };
   const deck = (lx, lz, w, d) => { const [x, z] = T(lx, lz); k.at(M(x, 0, z, yaw0), () => { // planks (kit modules) + stilts, local x = lx, z = lz
+    if(beachBuild){
+      if(!KP)k.pn++; // reserve the fallback slab's saved slot
+      k.pn+=(Math.floor(w/5)+1)*2;
+      k.detail('beach_deck_'+lx+'_'+lz,()=>{
+        W(k,box(w,.27,d),brDark,2,M(0,PY+.007,0),false);
+        boardSurface(w,d,PY+.15,true);
+        for(const s of [-1,1]){
+          W(k,box(w,.22,.12),brFace,2,M(0,PY-.135,s*(d/2-.042)),false);
+          W(k,box(.16,.29,d),brBeam,2,M(s*(w/2-.062),PY-.141,0),false);
+        }
+        const n=Math.floor(w/5);
+        for(let i=0;i<=n;i++){
+          const px=-w/2+.3+i*(w-.6)/Math.max(1,n);
+          for(const s of [-1,1])dockPile(lx,lz,px,s*(d/2-.3),PY-.16,.24);
+          if(!low||i%2===0)W(k,box(.22,.20,d-.16),brBeam,2,M(px,PY-.326,0),false);
+        }
+      });
+      return;
+    }
     if (KP) { const nx = Math.max(1, Math.round(w / 6)), nz = Math.max(1, Math.round(d / 4)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) kp(k, 'pierHead', M(-w / 2 + (i + 0.5) * w / nx, PY, -d / 2 + (j + 0.5) * d / nz, 0, 0, 0, [w / nx / 6, 1, d / nz / 4])); }
     else W(k, box(w, 0.3, d), WOOD_L, 2, M(0, PY, 0));
     for (let i = 0; i <= Math.floor(w / 5); i++) for (const sz of [-d / 2 + 0.3, d / 2 - 0.3]) W(k, cyl(0.25, 0.3, 7, 6), WOOD_D, 2, M(-w / 2 + 0.3 + i * (w - 0.6) / Math.max(1, Math.floor(w / 5)), PY - 3.5, sz), false); }); };
   const stem = (lx, lz0, lz1) => { const [x, z] = T(lx, lz0); k.at(M(x, 0, z, yaw0), () => { const L = lz1 - lz0, n = Math.ceil(L / 6);
-    if (KP) for (let i = 0; i < n; i++) kp(k, 'pierStem', M(0, PY, (i + 0.5) * L / n, 0, 0, 0, [1, 1, L / n / 6])); else W(k, box(5, 0.3, L), WOOD_L, 2, M(0, PY, L / 2));
-    for (let zz = 3; zz < L; zz += 6) for (const sx of [-2.6, 2.6]) W(k, cyl(0.28, 0.32, 8, 6), WOOD_D, 2, M(sx, PY - 4, zz), false);
+    if(beachBuild){
+      if(!KP)k.pn++;
+      for(let zz=3;zz<L;zz+=6)k.pn+=2;
+      k.detail('beach_stem_'+lx,()=>{
+        k.at(M(0,0,L/2),()=>{
+          W(k,box(5,.27,L),brDark,2,M(0,PY+.007,0),false);
+          boardSurface(5,L,PY+.15,false);
+        });
+        for(const s of [-1,1])W(k,box(.16,.26,L),brFace,2,M(s*2.44,PY-.12,L/2),false);
+        for(let zz=3;zz<L;zz+=6){
+          W(k,box(5.22,.19,.25),brBeam,2,M(0,PY-.32,zz),false);
+          for(const s of [-1,1])dockPile(lx,lz0,s*2.57,zz,PY-.20,.26);
+        }
+      });
+    } else {
+      if (KP) for (let i = 0; i < n; i++) kp(k, 'pierStem', M(0, PY, (i + 0.5) * L / n, 0, 0, 0, [1, 1, L / n / 6])); else W(k, box(5, 0.3, L), WOOD_L, 2, M(0, PY, L / 2));
+      for (let zz = 3; zz < L; zz += 6) for (const sx of [-2.6, 2.6]) W(k, cyl(0.28, 0.32, 8, 6), WOOD_D, 2, M(sx, PY - 4, zz), false);
+    }
     for (const sx of [-2.4, 2.4]) { W(k, box(0.12, 0.12, L - 1), 0xe7c08d, 12, M(sx, PY + 1.0, L / 2), false); for (let zz = 1; zz < L; zz += 4) W(k, cyl(0.08, 0.1, 1.1, 5), WOOD_D, 2, M(sx, PY + 0.55, zz), false); } }); };
   const hull = (lx, lz, len, c, sails = true) => at(lx, lz, Math.PI / 2, () => { // toy ship blockout (decor at the berths)
     W(k, box(len * 0.22, 2.2, len * 0.78), c, 2, M(0, 0.6, -len * 0.05)); W(k, new THREE.ConeGeometry(len * 0.12, len * 0.24, 4), c, 2, M(0, 0.6, len * 0.43, Math.PI / 4, Math.PI / 2), false);
     W(k, box(len * 0.2, 0.2, len * 0.75), WOOD_L, 2, M(0, 1.75, -len * 0.05), false);
     if (sails) for (const [mz, mh] of [[len * 0.15, len * 0.75], [-len * 0.2, len * 0.6]]) { W(k, cyl(0.2, 0.25, mh, 6), WOOD_D, 2, M(0, mh / 2, mz), false); W(k, box(len * 0.34, mh * 0.42, 0.15), CREAM, 12, M(0, mh * 0.6, mz + 0.4), false); } }, 0);
   const shack = (lx, lz, ly, w, d, stilt, c) => at(lx, lz, ly, () => { // wooden shack (on stilts at the waterline)
+    if(beachBuild){
+      k.pn+=9; // four old piles, deck, cabin walls, door and two roof slabs
+      k.detail('beach_hut_'+lx,()=>{
+        const b=stilt, half=w/2, nose=d/2, ac=Math.cos(ly),as=Math.sin(ly);
+        const yAt=(x,z)=>H(...T(lx+ac*x+as*z,lz-as*x+ac*z));
+        const dk=(g,p,m,mat=brTimber)=>W(k,g,p,mat,m,false);
+        const trim=0x574a38, eave=0x806b4e, teal=0x385554;
+        const swatches=[0xb19a78,0x9b8e73,0xa68869,0x968b73],
+          index=(Math.floor(-lx/25)+3)%4, wall=swatches[index],
+          roof=[0x655149,0x58605b,0x78564a,0x745447][index];
+        const roofTint=roof;
+        const pitch=.55,top=b+3.10,rise=Math.tan(pitch)*(nose+.31),cabin0=b+.10;
+        const hx=half-.3,hz=nose-.3;
+        for(const s of [-1,1])for(const t of [-1,1]){
+          const x=s*hx,z=t*hz,bed=Math.min(b-.41,yAt(x,z)-.25),len=b-bed;
+          dk(cyl(.19,.24,len,6),p=>p.y+(b+bed)/2<.80?brDark:brBeam,M(x,(b+bed)/2,z),brPiling);
+          dk(box(.42,.18,.43),eave,M(x,b-.15,z));
+        }
+        for(const s of [-1,1]){
+          dk(box(w+.8,.24,.19),trim,M(0,b-.20,s*hz));
+          dk(box(.19,.24,d+.82),trim,M(s*hx,b-.23,0));
+          // Thin load braces high under each porch; none intrude on the apron.
+          if(!low||s<0)for(const t of [-1,1]){
+            const base=Math.min(.71,Math.max(.28,b-.2-yAt(s*hx,t*hz)));
+            dk(box(.13,.99,.13),brBeam,M(s*(hx-.29),b-.27-base*.39,t*hz,0,0,s*.61));
+          }
+        }
+        dk(box(w+1.6,.24,d+1.6),brDark,M(0,b+.004,0));
+        boardSurface(w+1.6,d+1.6,b+.125,true);
+        dk(box(w,3,d),p=>p.y<-.51?wall:swatches[(index+2)%4],M(0,b+1.60,0),brPlanks);
+        for(const s of [-1,1])for(const t of [-1,1])dk(box(.16,3.12,.16),eave,M(s*(half-.023),b+1.62,t*(nose-.023)));
+        for(const s of [-1,1]){
+          dk(box(w+.10,.12,.10),eave,M(0,b+.22,s*(nose+.032)));
+          const r=new THREE.BufferGeometry(),p=[];
+          // Close both end gables; the roof ridge runs from side to side.
+          // Window-facing sides are flat vertical clapboard; the actual gables face x.
+          const x=s*(half+.005), ridge=top+rise;
+          p.push(x,top,nose+.31,x,top,-nose-.31,x,ridge,0);
+          if(s<0){const a=p.splice(3,3);p.push(...a);}
+          r.setAttribute('position',new THREE.Float32BufferAttribute(p,3));r.computeVertexNormals();
+          dk(r,wall,M());
+        }
+        const doorZ=nose+.065,doorH=1.92;
+        dk(box(1.02,doorH,.105),brDark,M(0,cabin0+doorH/2,doorZ));
+        dk(box(.83,doorH-.13,.036),index===1?teal:trim,M(0,cabin0+doorH/2,doorZ+.068));
+        for(const s of [-1,1])dk(box(.088,2.03,.12),eave,M(s*.543,cabin0+1.015,doorZ+.07));
+        dk(box(1.18,.105,.12),eave,M(0,cabin0+2.02,doorZ+.07));
+        dk(box(.89,.069,.043),brBeam,M(0,cabin0+.57,doorZ+.096));
+        dk(box(.064,.095,.074),0xa38760,M(.30,cabin0+1.07,doorZ+.112),0);
+        const shutter=(x,z,ry)=>{
+          k.at(M(x,cabin0+1.62,z,ry),()=>{
+            dk(box(1.12,.91,.088),trim,M());
+            dk(box(.87,.67,.047),0xa8895c,M(0,.02,.059),0);
+            for(const s of [-1,1]){
+              dk(box(.29,.77,.058),index%2?teal:brFace,M(s*.59,.007,.085));
+              dk(box(.075,.76,.075),eave,M(s*.451,0,.091));
+            }
+            dk(box(.095,.69,.07),trim,M(0,.02,.096));
+            dk(box(1.11,.10,.17),eave,M(0,-.410,.070));
+          });
+        };
+        shutter(Math.min(w*.29,1.88),nose+.058,0);
+        if(!low)shutter(-half-.043,-.45,-Math.PI/2);
+        for(const s of [-1,1]){
+          const run=nose+.31,sl=run/Math.cos(pitch);
+          dk(box(w+1.20,.17,sl+.12),roofTint,M(0,top+rise*.5,s*run*.5,0,s*pitch),4);
+          dk(box(w+1.25,.151,.16),trim,M(0,top-.005,s*(run+.061)));
+          if(!low)for(const u of [.55,.84])
+            dk(box(w+1.12,.043,.055),roofTint,M(0,top+rise*(1-u)+.098,s*run*u,0,s*pitch),4);
+        }
+        dk(box(w+1.28,.13,.21),trim,M(0,top+rise+.095,0));
+      });
+      return;
+    }
     const b = stilt; for (const sx of [-w / 2 + 0.3, w / 2 - 0.3]) for (const sz of [-d / 2 + 0.3, d / 2 - 0.3]) W(k, cyl(0.2, 0.24, b + 3, 5), WOOD_D, 2, M(sx, b / 2 - 1.5, sz), false);
     W(k, box(w + 1.6, 0.25, d + 1.6), WOOD_L, 2, M(0, b, 0)); W(k, box(w, 3.0, d), c, 2, M(0, b + 1.6, 0));
     W(k, box(1.0, 1.9, 0.1), WOOD_D, 2, M(0, b + 1.05, d / 2 + 0.05), false);
@@ -1472,7 +1617,7 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
       at(m.lx, m.lz1, 0, () => W(k, cyl(m.tipR, m.tipR + 0.6, 7.6, CO.MOLE_CAP_SEGMENTS),
         p => p.y < -3 ? 0x77766e : 0x9c9688, 11, M(0, CO.MOLE_CAP_Y - 3.8, 0)), 0);
       k.detail('mole_rescue_ladders', () => {
-        for (const L of CO.MOLE_LADDERS) {
+        for (const L of CO.MOLE_LADDERS || []) {
           at(...L.rung, 0, () => {
             const s = L.out[0], y = L.yTop, bottom = CO.FOOT_SWIM.seaY - 1.18, tip = y + 0.60;
             for (const z of [-0.61, 0.61]) {
@@ -1537,6 +1682,11 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
     stem(p.lx - 30, 4, 22); at(p.lx - 26, 16, 0, () => { W(k, box(2.2, 0.8, 5.5), WOOD, 2, M(0, 0.2, 0)); W(k, box(1.8, 0.15, 5.0), WOOD_L, 2, M(0, 0.62, 0), false); }, 0); }
   // decor ships on 7 berths (the 8th, P4R, gets a real baked game ship in main.js)
   if (!PV2) CO.COAST_BERTHS.forEach((b, i) => { if (decorHulls && b.id !== 'P4') hull(b.lx, b.lz, 20, [0x6b4527, 0x3d2a1c, 0x7b3b20, 0x2c3e50][i % 4], i % 3 !== 2); });
+  if (PV2) {
+    const landing=westLandingGeometry(CO.t2w,Htri,PV.bwY);
+    W(k,landing.stone,0xaca08b,10,M(0,0,0),false);
+    W(k,landing.timber,WOOD_L,2,M(0,0,0),false);
+  }
   // shacks on stilts at the waterline + on the beach behind the boardwalk, barrels / crates / nets between them
   for (let i = 0; i < 9; i++) { const lx = -70 - i * 26 - hash(i, 2) * 6, onW = i % 3 === 1; if (PV2 && lx > PV.BOARDWALK.lx0 - 14 && lx < PV.BOARDWALK.lx1) continue; shack(lx, onW ? 12 : -8 - hash(i, 5) * 8, onW ? Math.PI / 2 : 0, 5 + hash(i, 1) * 2, 4.5 + hash(i, 3) * 1.5, onW ? PY : H(...T(lx, -8)) + 1.6, [0xa86a3a, 0x8a5a2b, 0xb98a5a, 0x7a5232][i % 4]);
     if (PV2 && lx + 12 > PV.DOCK.deckEnd) continue; const [x, z] = T(lx + 9, -1); barrel(k, M(x, PY + 0.16, z)); const [x2, z2] = T(lx + 11, 1.5); crate(k, M(x2, PY + 0.16, z2, i)); }
@@ -1632,8 +1782,7 @@ function buildSwimCove(k, at, low) {
     if (i) { const [ax, az] = pts[i - 1], dl = Math.hypot(lx - ax, lz - az); at((lx + ax) / 2, (lz + az) / 2, 0, () => W(k, cyl(0.035, 0.035, dl, 4), 0xe8d9a8, 12, M(0, C.y + 0.12, 0, Math.atan2(lx - ax, lz - az), Math.PI / 2), false), 0); } });
 
 }
-// [Raul] SWIM COVE water: one calm, clear ellipse at CO.SWIM_COVE.y (sandy tint in the shallows, deeper blue, slow caustics, a soft
-// lip at the shore); per-vertex depth from the terrain. 1 draw call, ~250 (phone) / ~650 tris
+// Swim Cove: still water over the real carved bed; visual optics only. Same surface, one draw on each tier.
 function coveWater(uTime, low) {
   const C = CO.SWIM_COVE, NR = low ? 6 : 10, NS = low ? 24 : 40, pos = [], dep = [], idx = [];
   pos.push(...(([x, z]) => [x, C.y + 0.03, z])(CO.t2w(C.lx, C.lz))); dep.push(C.y - H(...CO.t2w(C.lx, C.lz)), 0);
@@ -1641,22 +1790,77 @@ function coveWater(uTime, low) {
   for (let s = 0; s < NS; s++) idx.push(0, 1 + (s + 1) % NS, 1 + s);
   for (let r = 1; r < NR; r++) for (let s = 0; s < NS; s++) { const a = 1 + (r - 1) * NS + s, b = 1 + (r - 1) * NS + (s + 1) % NS, c = a + NS, d = b + NS; idx.push(a, b, d, a, d, c); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aD', new THREE.Float32BufferAttribute(dep, 2)); g.setIndex(idx);
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: true, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: true, defines: low ? {} : { COVE_OPTICS: 1 }, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
     vertexShader: `attribute vec2 aD; varying vec2 vD; varying vec3 vP;
+      #ifdef COVE_OPTICS
+      varying vec3 vWorld;
+      #endif
       #include <fog_pars_vertex>
       void main(){ vD = aD; vP = position; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
+      #ifdef COVE_OPTICS
+      vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+      #endif
       }`,
     fragmentShader: `uniform float uTime; varying vec2 vD; varying vec3 vP;
+      #ifdef COVE_OPTICS
+      varying vec3 vWorld;
+      #endif
       #include <common>
       #include <fog_pars_fragment>
       void main(){ float d = max(vD.x, 0.0);
+        #ifdef COVE_OPTICS
+        // Keep the bed itself in the scene. Absorption filters its color,
+        // while the reflected layer grows only at oblique viewing angles.
+        vec2 p = vP.xz;
+        float t = uTime;
+        float px = max(length(dFdx(p)), length(dFdy(p)));
+        float warp = .56*sin(dot(p,vec2(.071,.095))-t*.14);
+        float p0 = dot(p,vec2(.81,.37))+warp-t*.38;
+        float p1 = dot(p,vec2(-.45,1.10))-.77*warp+t*.27;
+        float p2 = dot(p,vec2(1.70,-.82))+warp*.61-t*.52;
+        vec2 slope = vec2(.81,.37)*(.032*cos(p0)) + vec2(-.45,1.10)*(.019*cos(p1));
+        slope += vec2(1.70,-.82)*(.006*cos(p2))*(1.0-smoothstep(.28,1.0,px));
+        vec3 N = normalize(vec3(-slope.x,1.,-slope.y));
+        vec3 V = normalize(cameraPosition-vWorld);
+        float nv = clamp(dot(N,V),0.,1.);
+        float air = max(.12,max(V.y,0.));
+        float edge = 1.-nv, e2=edge*edge;
+        float ref = (.0204+.9796*e2*e2*edge)*.78;
+        float path = d * (1.0 + .37*(1.0-air));
+        float absorb = 1.-exp(-path*.43);
+        vec3 pigment = mix(vec3(.086,.301,.291),vec3(.026,.194,.238),smoothstep(.16,2.15,d));
+        // Non-parallel, warped light filaments; use a wider falloff only
+        // where the bed and projected footprint can actually resolve them.
+        float b0 = sin(dot(p,vec2(.633,.492))+warp+t*.31);
+        float b1 = sin(dot(p,vec2(-.456,.887))+b0*.86-t*.231);
+        float b2 = sin(dot(p,vec2(.924,-.225))+b1*.81+t*.195);
+        float web = 1.0-smoothstep(.028,.172,abs(b0*.57+b1*.30+b2*.27));
+        float sunOnBed = smoothstep(.05,.29,d)*(1.0-smoothstep(.55,2.36,d))
+                       * (1.0-smoothstep(.24,.82,px)) * (1.0-ref);
+        vec3 skyRay = reflect(-V,N);
+        // Soft reflected daylight breaks into small uneven streaks, not white foam.
+        float flash = pow(max(dot(skyRay,normalize(vec3(.37,.29,-.88))),0.0),24.0);
+        vec3 reflected = mix(vec3(.453,.635,.716),vec3(.228,.420,.544),
+                             smoothstep(.025,.80,max(skyRay.y,0.)));
+        reflected += vec3(.147,.147,.126)*flash;
+        #ifdef USE_FOG
+        reflected = mix(reflected, fogColor, .16);
+        #endif
+        float bodyA=absorb*(1.0-ref);
+        float alpha=bodyA+ref;
+        vec3 c = (pigment*bodyA+reflected*ref)/max(.025,alpha);
+        c += vec3(.070,.092,.065)*web*sunOnBed;
+        float rim=1.0-smoothstep(.987,1.020,vD.y);
+        gl_FragColor=vec4(c,alpha*rim);
+        #else
         vec3 col = mix(vec3(0.42, 0.86, 0.84), vec3(0.08, 0.5, 0.74), smoothstep(0.1, 2.2, d));
         float caus = pow(abs(sin(vP.x * 0.6 + uTime * 0.5 + sin(vP.z * 0.35)) * sin(vP.z * 0.5 - uTime * 0.45 + sin(vP.x * 0.3))), 6.0);
         col += caus * 0.22 * smoothstep(2.6, 0.2, d);
         float lip = smoothstep(0.12, 0.0, d) * 0.35 + smoothstep(0.97, 1.02, vD.y) * 0.2;
         col = mix(col, vec3(1.0), lip); float a = mix(0.3, 0.88, smoothstep(0.05, 1.8, d)); a = max(a, lip);
         gl_FragColor = vec4(col, a * (1.0 - smoothstep(0.99, 1.02, vD.y) * 0.5));
+        #endif
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
