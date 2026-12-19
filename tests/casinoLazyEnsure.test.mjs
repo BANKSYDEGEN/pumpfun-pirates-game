@@ -6,7 +6,7 @@ const src = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 test('ensureCasinoTables hands back a promise and builds even when the modules are not loaded yet', () => {
   const L = src('js/island/casinoLazy.js');
   assert.match(L, /export function ensureCasinoTables\(\) \{ try \{ return LAZY\?\.ensure\(\) \|\| Promise\.resolve\(false\)/);
-  assert.match(L, /const loadMods = /); assert.match(L, /const drain = /); assert.match(L, /S\.ensure = \(\) => \{ S\.inside = true; if \(S\.mods\)/);
+  assert.match(L, /const loadMods = /); assert.match(L, /const drain = /); assert.match(L, /S\.ensure = \(\) => \{ S\.inside = true; if \(S\.mods && !prefetchDecor\)/);
   assert.match(L, /__ensureCasinoTablesAsync/);
 });
 test('the table UIs wait for the tables before looking one up (blackjack / dice / slots and live roulette)', () => {

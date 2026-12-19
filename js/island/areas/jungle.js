@@ -6,7 +6,7 @@
 //   Everything cosmetic / local; chest gold waits on BANKSY (flags.js). Meshes lazy-built + culled by js/island/areas/index.js.
 import * as THREE from 'three';
 import { Kit, M, box, cyl, ball, hash, jitter, W, C, npc, openChest, store, today, instanced, sm } from './common.js';
-import { JUNGLE_RUN, JUNGLE_CHEST_ID, JUNGLE_LOCK_NOTE, jungleRun } from './jungleRun.js';
+import { JUNGLE_RUN, JUNGLE_CHEST_ID, JUNGLE_LOCK_NOTE, jungleRun, touchesBrittleSlab } from './jungleRun.js';
 import { PENDING } from './flags.js';
 import { JUNGLE_TRAILHEAD as TH } from '../digSpots.js';
 import { GALLOWS_STEPS as STEPS, GALLOWS_SPUR } from '../gallowsLookout.js';
@@ -136,7 +136,25 @@ export default {
     const kl = new Kit(); W(kl, cyl(0.45, 0.45, RUN.hw * 2 - 0.4, 8), C.WOOD, M(0, -4.0, 0, 0, 0, Math.PI / 2)); for (const s of [-1, 1]) W(kl, cyl(0.05, 0.05, 4, 3), 0x8a6a3a, M(s * 0.9, -2.0, 0), false);
     const logG = new THREE.Group(); logG.add(kl.build(MATS, OUT)); logG.position.set(RUN.x, y + 5.8, LOG.z); near.add(logG);
     const kd = new Kit(); for (let i = 0; i < 4; i++) W(kd, box(0.6, 0.05, 0.05), 0x2b2f36, M(0, 0.8 + i * 0.45, 0), false); const dartG = new THREE.Group(); dartG.add(kd.build(MATS, OUT)); dartG.visible = false; near.add(dartG);
-    const tiles = []; for (const tz of TILES) for (const s of [-1, 1]) { const kt = new Kit(); W(kt, box(RUN.hw - 0.1, 0.3, 2.8), 0xb7ad97, M(0, -0.15, 0)); const g = new THREE.Group(); g.add(kt.build(MATS, OUT)); g.position.set(RUN.x + s * RUN.hw / 2, y, tz); near.add(g); tiles.push({ g, z: tz, s, t: -1 }); }
+    const badSide=TILES.map((_,i)=>((dayHash()>>i)&1)?1:-1), tiles=[];
+    for(const [i,tz] of TILES.entries())for(const side of [-1,1]){
+      const brittle=side===badSide[i],kt=new Kit();
+      W(kt,box(RUN.hw-.1,.3,2.8),brittle?0x948574:0xb7ad97,M(0,-.15,0));
+      if(brittle){
+        // Solid slabs have no grooves. The crooked open seam is cut into
+        // the same moving tile group, so it reads and collapses as one piece.
+        const crack=[[-.9,.87],[-.34,.28],[.16,.09],[.29,-.43],[.87,-1.17]];
+        for(let j=1;j<crack.length;j++){
+          const [x,z]=crack[j-1],[u,v]=crack[j],dx=u-x,dz=v-z;
+          W(kt,box(.075,.012,Math.hypot(dx,dz)+.045),0x4a3e37,M((x+u)/2,.008,(z+v)/2,Math.atan2(dx,dz)),false);
+        }
+        W(kt,box(.062,.012,.61),0x59483e,M(-.055,.008,.42,.64),false);
+      }
+      const g=new THREE.Group();g.name=brittle?'jungle_brittle_slab':'jungle_solid_slab';
+      g.add(kt.build(MATS,OUT));g.position.set(RUN.x+side*RUN.hw/2,y,tz);
+      near.add(g);tiles.push({g,z:tz,s:side,t:-1});
+    }
+
     const chests = {}; const rc = openChest(MATS, OUT, { c: 0x8a6a3a, band: C.GOLD, s: 1.1 }); rc.grp.position.set(ALTAR.x, y + 1.4, ALTAR.z - 1.6); near.add(rc.grp); chests.jungle_ruin_chest = rc;
     for (const c of HIDDEN) { const ch = openChest(MATS, OUT, { c: 0x6b4527, band: 0xb0b0b0, s: 0.8 }); ch.grp.position.set(c.x, H(c.x, c.z) + (c.id === 'j_ledge' ? 0 : 0), c.z); near.add(ch.grp); chests[c.id] = ch; }
     const sv = store.get(); for (const [id, ch] of Object.entries(chests)) if ((sv.chests || {})[id] === today()) ch.open(-10);
@@ -156,7 +174,7 @@ export default {
         const ph = (t % 3.2) / 3.2; dartG.visible = ph < 0.3; if (dartG.visible) dartG.position.set(RUN.x - RUN.hw + ph / 0.3 * RUN.hw * 2, y, DARTS.z);
         for (const q of tiles) { if (q.t >= 0) { const u = t - q.t; q.g.position.y = y - Math.max(0, u - 0.25) ** 2 * 6; if (u > 3) { q.t = -1; q.g.position.y = y; } } }
         const sh = shards.children[0]; if (sh) shards.children.forEach(im => { im.rotation.y = 0; }); } };
-    trap.fake = TILES.map((_, i) => ((dayHash() >> i) & 1) ? 1 : -1);
+    trap.fake = badSide;
     return B;
   },
   label(q) { const s = store.get();
@@ -168,13 +186,13 @@ export default {
     if (q.id === 'jungle_mossbeard') { const n = (s.pages || []).length, sh = shardsToday(s).length;
       if (!s.quest_exp) store.upd(o => { o.quest_exp = 'started'; });
       const line = n >= PAGES.length ? '"You found them all! The last page marks a dig site by the temple. A map will turn up when the jungle dig opens."' : n ? `"${n} of ${PAGES.length} pages. Keep going, they lost the rest deeper in."` : '"An expedition went up to the temple and never came back. Find their 4 journal pages!"';
-      return `OLD MOSSBEARD · THE LOST EXPEDITION<br><small>${line}<br>journal pages ${n}/${PAGES.length} · ${SHARDS_ON ? `idol shards today ${sh}/${SHARDS.length}` : 'idol shards turn up in 5 new places around the island every day'} · bring 21 to the altar in the Skull Cave<br>the temple trap run is straight ahead · mind the floor</small>`; }
+      return `OLD MOSSBEARD · THE LOST EXPEDITION<br><small>${line}<br>journal pages ${n}/${PAGES.length} · ${SHARDS_ON ? `idol shards today ${sh}/${SHARDS.length}` : 'idol shards turn up in 5 new places around the island every day'} · bring 21 to the altar in the Skull Cave<br>the temple trap run is straight ahead · cracked stones crumble, move from solid stone to solid stone</small>`; }
     if (SHARDS_ON && q.id.startsWith('jungle_shard_')) { const i = +q.id.slice(13); if (shardsToday(s).includes(i)) return null;   // [ruins] daily respawn; 21 -> Golden Idol at the Skull Cave
       const o = store.upd(o => { if (o.shardDay !== today()) { o.shardDay = today(); o.shardsToday = []; } o.shardsToday.push(i); (o.shards = o.shards || []).includes(i) || o.shards.push(i); }); b?.refresh();
       window.dispatchEvent?.(new CustomEvent('pfp-find', { detail: { item: 'val:idol_shard', spot: q.id } }));   // the server puts it in the bag (once per spot per day)
       return `IDOL SHARD · ${o.shardsToday.length}/${SHARDS.length} TODAY<br><small>21 shards make a Golden Idol at the altar in the Skull Cave · they come back tomorrow</small>`; }
     if (q.id.startsWith('jungle_page_')) { const i = +q.id.slice(12); if ((s.pages || []).includes(i)) return null; const o = store.upd(o => { (o.pages = o.pages || []).push(i); }); b?.refresh();
-      const T = ['"Day 3. The trail splits at the old hermit\'s camp. We go north-east."', '"Day 5. The floor bites! Only half the tiles hold. Watch which ones crack."', '"Day 6. We left the gallows hill behind. The temple is close."', '"Day 9. From the high ledge I can see the altar. The treasure is real…"'];
+      const T = ['"Day 3. The trail splits at the old hermit\'s camp. We go north-east."', '"Day 5. The floor bites! The unbroken stones hold. Stay off the ones with a dark split."', '"Day 6. We left the gallows hill behind. The temple is close."', '"Day 9. From the high ledge I can see the altar. The treasure is real…"'];
       return `JOURNAL PAGE ${o.pages.length}/${PAGES.length}<br><small>${T[i]}</small>`; }
     if (q.id === JUNGLE_CHEST_ID || HIDDEN.some(c => c.id === q.id)) { if ((s.chests || {})[q.id] === today()) return 'THE CHEST IS EMPTY<br><small>it refills tomorrow</small>';
       if (q.id === JUNGLE_CHEST_ID && !jungleRun.canOpen(t)) return JUNGLE_LOCK_NOTE;
@@ -191,5 +209,5 @@ export default {
     const back = (why) => { jungleRun.reset(); trap.last = t; api.teleport(trap.start[0], trap.start[1], Math.PI); api.toast(why + '<br><small>back to the start of the trap run</small>', 1800); };
     const ph = (t % 3.2) / 3.2; if (ph < 0.3 && Math.abs(z - DARTS.z) < 1.1) return back('THWACK! DARTS!');
     const lx = RUN.x + Math.sin(Math.sin(t * 1.6) * 1.05) * 4.0; if (Math.abs(z - LOG.z) < 0.9 && Math.abs(x - lx) < 0.9 && Math.abs(Math.sin(t * 1.6) * 1.05) < 0.6) return back('BONK! THE LOG GOT YOU');
-    TILES.forEach((tz, i) => { if (me.grounded && Math.abs(z - tz) < 1.3 && Math.sign(x - RUN.x) === trap.fake[i]) { const q = b?.tiles.find(q => q.z === tz && q.s === trap.fake[i]); if (q && q.t < 0) q.t = t; back('THE FLOOR GAVE WAY!'); } }); },
+    TILES.forEach((tz, i) => { if (me.grounded && Math.abs(z - tz) < 1.3 && touchesBrittleSlab(x-RUN.x,trap.fake[i])) { const q = b?.tiles.find(q => q.z === tz && q.s === trap.fake[i]); if (q && q.t < 0) q.t = t; back('THE FLOOR GAVE WAY!'); } }); },
 };

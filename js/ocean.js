@@ -158,6 +158,8 @@ export function createOcean(quality) {
       uFishCount: { value: 0 },
       uFish: { value: Array.from({ length: MAX_CLEARWATER_FISH }, () => new THREE.Vector4()) },
     } : {}),
+    uDolphin: { value: new THREE.Vector4() }, // actual rendered dolphin XYZ + uniform body scale (0 means inactive)
+    uDolphinDir: { value: new THREE.Vector2(0,1) },
     uCoast: { value: null }, uCoastUV: { value: new THREE.Matrix3() }, uHarbor: { value: false },
     uTime: { value: 0 },
     uWaves: surfaceWaves,
@@ -243,6 +245,8 @@ export function createOcean(quality) {
       uniform vec4 uHulls[${MAX_HULLS}]; uniform int uHullCount; uniform float uHullV[${MAX_HULLS}];
       uniform vec4 uSplash[${NS}];
       varying vec3 vWorld; varying vec3 vNormal; varying float vH; varying float vFogDepth;
+      uniform vec4 uDolphin;
+      uniform vec2 uDolphinDir;
       uniform sampler2D uNoise;
       float noise(vec2 p){
         vec2 f = fract(p);
@@ -277,21 +281,29 @@ export function createOcean(quality) {
         float washMip = smoothstep(3.5,18.0,dist);
         float midSlope = mix(1.0,.64,washMip);
         float fineSlope = mix(1.0,.34,washMip);
+        // Reuse the exact two foam noise reads to gently bend storm micro-
+        // ripples. A small irregular phase breaks the uniform diagonal comb
+        // without touching the macro swell, mean direction, or foam pattern.
+        vec2 foamUV = p * .8 - wind * uTime * .12;
+        vec2 foamSeed = vec2(noise(foamUV),noise(foamUV * 2.13 + 7.1));
+        float breakUp = smoothstep(.29,.77,st) * (1.0-smoothstep(68.0,190.0,dist));
+        vec2 chop = p + (foamSeed - .5) * (.92 * breakUp);
         #ifndef LOW_Q
         float waterFootprint = waterFootprintAt(dFdx(p), dFdy(p));
-        vec2 gN = (rip(p, wind, 2.6, 0.035, sqrt(9.8 * 2.6))
-                 + rip(p, wind2, 3.7, 0.025, sqrt(9.8 * 3.7))) * waterBand(waterFootprint, 3.7)
-                + (rip(p, wind3, 5.3, 0.016, sqrt(9.8 * 5.3))
-                 + rip(p, wind4, 7.9, 0.010, sqrt(9.8 * 7.9))) * midSlope * waterBand(waterFootprint, 7.0)
-                + (rip(p, wL, 11.0, 0.007, sqrt(9.8 * 11.0))
-                 + rip(p, wR, 9.3, 0.008, sqrt(9.8 * 9.3))
-                 + rip(p, wind, 14.0, 0.0045, sqrt(9.8 * 14.0))) * fineSlope * waterBand(waterFootprint, 12.0);
+        vec2 gN = (rip(chop, wind, 2.6, 0.035, sqrt(9.8 * 2.6))
+                 + rip(chop, wind2, 3.7, 0.025, sqrt(9.8 * 3.7))) * waterBand(waterFootprint, 3.7)
+                + (rip(chop, wind3, 5.3, 0.016, sqrt(9.8 * 5.3))
+                 + rip(chop, wind4, 7.9, 0.010, sqrt(9.8 * 7.9))) * midSlope * waterBand(waterFootprint, 7.0)
+                + (rip(chop, wL, 11.0, 0.007, sqrt(9.8 * 11.0))
+                 + rip(chop, wR, 9.3, 0.008, sqrt(9.8 * 9.3))
+                 + rip(chop, wind, 14.0, 0.0045, sqrt(9.8 * 14.0))) * fineSlope * waterBand(waterFootprint, 12.0);
         #else
-        vec2 gN = (rip(p, wind, 2.6, 0.035, sqrt(9.8 * 2.6))
-                 + rip(p, wind2, 3.7, 0.025, sqrt(9.8 * 3.7))) * midSlope
-                + (rip(p, wind3, 5.3, 0.016, sqrt(9.8 * 5.3))
-                 + rip(p, wind4, 7.9, 0.010, sqrt(9.8 * 7.9))) * fineSlope;
+        vec2 gN = (rip(chop, wind, 2.6, 0.035, sqrt(9.8 * 2.6))
+                 + rip(chop, wind2, 3.7, 0.025, sqrt(9.8 * 3.7))) * midSlope
+                + (rip(chop, wind3, 5.3, 0.016, sqrt(9.8 * 5.3))
+                 + rip(chop, wind4, 7.9, 0.010, sqrt(9.8 * 7.9))) * fineSlope;
         #endif
+        gN *= 1.0 - .10 * breakUp;
         // Reuse the two physical phases in the far normal and the foam.
         // Never multiply world coordinates by a camera-dependent wavenumber.
         float ph0 = uWaves[0].w * dot(uWaves[0].xy,p) - sqrt(9.8*uWaves[0].w)*uTime;
@@ -390,12 +402,17 @@ export function createOcean(quality) {
             depth = max(0.0,vH+30.0-texture2D(uCoast,uv).r*70.0);
         }
         float shelf = (1.0-smoothstep(0.3,11.0,depth))*(1.0-st*0.73);
+        // Reveal more of genuinely shallow nearby water, not miles of sea
+        // through rain, and retain reflection at grazing angles.
+        float shelfClarity = (1.0-smoothstep(16.0,76.0,dist)) *
+          (1.0-smoothstep(.24,.76,st)) * (1.0-smoothstep(5.4,10.0,depth));
+
         #ifndef LOW_Q
         float depthFootprint = max(abs(dFdx(depth)), abs(dFdy(depth)));
         if (shelf > .001) {
           // The existing height field measures water column, not a painted beach radius.
           // Pull through warm seabed colour at the shore; attenuate progressively into open water.
-          float waterPath = depth * (1.04 + .72*(1.0-facing));
+          float waterPath = depth * (1.04 + .72*(1.0-facing)) * (1.0-.18*shelfClarity);
           vec3 transmission = exp(-vec3(.32,.146,.125)*waterPath);
           vec2 sandUV = p + gN * (.62 + depth*.18);
           float bottomGrain = mix(.5, noise(sandUV*vec2(.46,.31)), waterNoiseWeight(waterFootprint, .46));
@@ -413,7 +430,7 @@ export function createOcean(quality) {
           col = mix(col,shallows,shelf*(1.0-fres)*.96);
         }
         #else
-        vec3 tropical = mix(vec3(0.023,0.41,0.43),vec3(0.32,0.72,0.57),exp(-depth*0.61));
+        vec3 tropical = mix(vec3(0.023,0.41,0.43),vec3(0.32,0.72,0.57),exp(-depth*(0.61-.073*shelfClarity)));
         col=mix(col,tropical,shelf*(1.0-fres)*0.88);
         #endif
         #ifdef ULTRA_Q
@@ -445,6 +462,31 @@ export function createOcean(quality) {
           col = mix(col, col * vec3(0.49,0.63,0.68) + vec3(0.002,0.010,0.012), visibility);
         }
         #endif
+        // Refraction proxy for at most one real, near dolphin. This changes
+        // transmitted light only; the normal opaque reflection/foam and
+        // the underwater instance mesh are untouched. No new buffer or pass.
+        if (uDolphin.w > 0.0 && dist < 38.0 && V.y > 0.17 && st < .94) {
+          vec2 off = p-uDolphin.xz;
+          float depthToBody=vWorld.y-uDolphin.y;
+          if (dot(off,off) < 42.25 && depthToBody > .15 && depthToBody < min(depth,4.9)) {
+            // Refraction with the large wave slope, not the high-frequency glints.
+            vec3 through = refract(-V,normalize(vec3(vNormal.x*.33,1.0,vNormal.z*.33)),.7502);
+            float travel=depthToBody/max(.32,-through.y);
+            vec2 at=off+through.xz*travel;
+            vec2 uv=vec2(dot(at,vec2(uDolphinDir.y,-uDolphinDir.x)),dot(at,uDolphinDir))/uDolphin.w;
+            // Broaden at the chest, taper to rostrum and tail fluke. Those landmarks
+            // use the same body lengths and heading as the instanced model.
+            float belly = 1.0-smoothstep(.77,1.12,length((uv-vec2(0.0,.025))/vec2(.094,.36)));
+            float peduncle = 1.0-smoothstep(.75,1.12,length((uv-vec2(0.0,-.33))/vec2(.042,.135)));
+            float beak = 1.0-smoothstep(.76,1.13,length((uv-vec2(0.0,.37))/vec2(.033,.139)));
+            float fluke = 1.0-smoothstep(.68,1.12,length(vec2(uv.x,(uv.y+.47+abs(uv.x)*.23)*1.2)/vec2(.205,.065)));
+            float flippers=1.0-smoothstep(.68,1.15,length(vec2(abs(uv.x)-.10,uv.y-.13+abs(uv.x)*.60)/vec2(.11,.062)));
+            float outline=max(max(belly,peduncle),max(beak,max(fluke,flippers*.9)));
+            float attenuation=exp(-.185*travel)*(1.0-smoothstep(20.0,38.0,dist));
+            attenuation*=smoothstep(.17,.43,V.y)*(1.0-smoothstep(.39,.94,st))*smoothstep(.15,.64,depthToBody);
+            col=mix(col,col*vec3(.19,.41,.54)+vec3(.001,.006,.009),outline*attenuation*.94);
+          }
+        }
         float d = dot(n, uSun);
         #ifdef ULTRA_Q
         float lit = mix(.72,.99,smoothstep(.02,.88,d)) * (1.0-.31*st);
@@ -512,7 +554,7 @@ export function createOcean(quality) {
         float thr = 0.85 - 0.35 * st;
         float cov = max(exp(-tc0 * 2.6), smoothstep(0.93, 1.0, tc0)) * smoothstep(thr, thr + 0.7, visualH - mix(h0,h0*band0,farFlow) + fn * 0.65)
                   + max(exp(-tc1 * 3.2), smoothstep(0.93, 1.0, tc1)) * smoothstep(thr + 0.2, thr + 0.9, visualH - mix(h1,h1*band1,farFlow) + fn * 0.65) * 0.8;
-        float ft = fbm2(p * 0.8 - wind * uTime * 0.12);
+        float ft = foamSeed.x * .62 + foamSeed.y * .38;
         #ifdef ULTRA_Q
           ft = mix(.5, ft, waterNoiseWeight(waterFootprint, 1.55));
           ft = ft * .7 + mix(.5, noise(p * 1.9 - wind * uTime * .22), waterNoiseWeight(waterFootprint, 1.9)) * .3;
@@ -637,7 +679,15 @@ export function createOcean(quality) {
     uniforms.uFish.value[uniforms.uFishCount.value++].set(x, y, z, heading);
   }
   function clearSwimmers() { if (ultra) uniforms.uFishCount.value = 0; }
-  return { mesh, uniforms, addSplash, clearSplashes, bindCoast, addSwimmer, clearSwimmers, updateShoreSwimmers };
+  let dolphinScore=Infinity;
+  function clearDolphin() { dolphinScore=Infinity; uniforms.uDolphin.value.w=0; }
+  function addDolphin(x,y,z,heading,scale,score) {
+    if(!Number.isFinite(score) || score>=dolphinScore || scale<=0)return;
+    dolphinScore=score;
+    uniforms.uDolphin.value.set(x,y,z,scale);
+    uniforms.uDolphinDir.value.set(Math.sin(heading),Math.cos(heading));
+  }
+  return { mesh, uniforms, addSplash, clearSplashes, bindCoast, addSwimmer, clearSwimmers, updateShoreSwimmers, addDolphin, clearDolphin };
 }
 
 // [v343] AAA Caribbean sky: sunny day + sunrise/sunset Mie glow + starry night + moon, storm-blended.

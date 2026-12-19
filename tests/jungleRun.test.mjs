@@ -47,3 +47,15 @@ test('the real Temple Jungle terrain supports the doorway and every checkpoint',
     assert.ok(Math.abs(H(JUNGLE_RUN.x,z)-JUNGLE_RUN.y)<.1,'unwalkable checkpoint at '+z);
   assert.equal(r.canOpen(traverse(r,z=>p(z,H(JUNGLE_RUN.x,z)))),true);
 });
+
+test('thin center seam overlaps every daily brittle slab while the intact lane remains safe', async () => {
+  const {touchesBrittleSlab}=await import('../js/island/areas/jungleRun.js');
+  for (const side of [-1,1]) {
+    assert.equal(touchesBrittleSlab(0,side),true);
+    assert.equal(touchesBrittleSlab(-side*.08,side),true);
+    assert.equal(touchesBrittleSlab(side,side),true);
+    assert.equal(touchesBrittleSlab(-side,side),false);
+  }
+  assert.equal(touchesBrittleSlab(0,undefined),false);
+  assert.equal(touchesBrittleSlab(NaN,1),false);
+});

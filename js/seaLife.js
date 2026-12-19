@@ -94,7 +94,7 @@ export function dolphinOrbitDeep(land, x, z, radius, length) {
   return true;
 }
 
-export function seaLife(scene, islands, wave, tier, splash, swimmer = null) {
+export function seaLife(scene, islands, wave, tier, splash, swimmer = null, dolphinOptics = null) {
   const low=tier==='low', ultra=tier==='ultra', clock={value:0};
   const dummy=new T.Object3D();
   const groups=[], water={slope:0,grid:0};
@@ -186,6 +186,9 @@ export function seaLife(scene, islands, wave, tier, splash, swimmer = null) {
         }
         const y=wave(x,z,t)+lift;
         if(swimmer && kind==='fish' && i<6 && dist<48)swimmer(x,y,z,-a);
+        // Only the same rendered, fully swimming member may appear through water.
+        if(dolphinOptics && dolphin && !(i===0 && pod.breach) && lift<-.35 && lift>-4.7 && dist<52)
+          dolphinOptics(x,y,z,-a,scale);
         dummy.position.set(x,y,z);
         dummy.rotation.set(pitch,-a,roll,'YXZ');
         dummy.scale.setScalar(scale);dummy.updateMatrix();

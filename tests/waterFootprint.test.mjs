@@ -21,6 +21,15 @@ test('water and inland share the non-Low band filter without new textures or dra
   } finally { inland.dispose(); sea.mesh.material.dispose(); sea.mesh.geometry.dispose(); sea.uniforms.uNoise.value.dispose(); }
 });
 
+test('storm detail bends only the visual ripples using the same two foam taps',()=>{
+  const sea=createOcean('low'),shader=sea.mesh.material.fragmentShader;
+  try{
+    assert.match(shader,/vec2 chop = p \+ \(foamSeed - \.5\) \* \(\.92 \* breakUp\)/);
+    assert.match(shader,/float ft = foamSeed.x \* \.62 \+ foamSeed.y \* \.38/);
+    assert.match(shader,/float ph0 = uWaves\[0\]\.w \* dot\(uWaves\[0\]\.xy,p\)/);
+    assert.doesNotMatch(sea.mesh.material.vertexShader,/chop|foamSeed/);
+  }finally{sea.mesh.material.dispose();sea.mesh.geometry.dispose();sea.uniforms.uNoise.value.dispose();}
+});
 test('the new AA path does not modify ocean physics, river vertex motion or device floors',()=>{
   const low=createOcean('low'), high=createOcean('high'), ultra=createOcean('ultra');
   const args={uTime:{value:0},LAKE:{x:-205,z:-130,y:21,r:58}};

@@ -13,15 +13,15 @@ const IN_M = 3.0, OUT_M = 9.0, PAUSE_MS = 20000;
 // tutorial flyover, or rooftop cannot start interior-only mobile work.
 let footProbe = null;
 export const setCasinoFootProbe = probe => { footProbe = probe; };
-export function casinoFootInside() {
+export function casinoFootInside(margin = 0) {
   if (!footProbe) return null; // legacy standalone preview has no Harbor walker
   const p=footProbe();
   // Both authored decks share CASINO_Y. Keep natural steps and the table
   // thresholds while ignoring the roof, upper walls and positions under the hall.
   if (!p || p.length<3 || !p.every(Number.isFinite) || Math.abs(p[2]-CASINO_Y)>1.6) return false;
   const [lx,lz]=w2t(p[0],p[1]);
-  return inRect(CASINO_HALL.inner,lx,lz,0) ||
-    inRect(CASINO_WING.inner,lx,lz,0) ||
+  return inRect(CASINO_HALL.inner,lx,lz,margin) ||
+    inRect(CASINO_WING.inner,lx,lz,margin) ||
     // The existing opening between the hall and wing spans this half-metre gap.
     (lx>CASINO_HALL.inner.lx1 && lx<CASINO_WING.inner.lx0 && Math.abs(lz-CASINO_HALL.lz)<2.2);
 }
@@ -37,7 +37,7 @@ export function ensureCasinoTables() { try { return LAZY?.ensure() || Promise.re
 export const lazyCasinoState = () => LAZY && { inside: LAZY.inside, built: LAZY.built, building: LAZY.building, paused: LAZY.paused, builtCount: LAZY.builtCount, queued: LAZY.jobs.length };
 
 if (typeof globalThis !== 'undefined') { globalThis.__ensureCasinoTables = ensureCasinoTables; globalThis.__ensureCasinoTablesAsync = ensureCasinoTables; }
-export function lazyCasinoTables(K, hall) {
+export function lazyCasinoTables(K, hall, prefetchDecor) {
   const S = { inside: false, built: false, building: false, jobs: [], leftAt: 0, paused: false, builtCount: 0, mods: null };
   hall.userData.lazyCasino = S; LAZY = S;
   const setVisible = (on) => { S.mods?.W?.setLiveTablesVisible(on); S.mods?.T?.setTables3dVisible(on); S.paused = !on; };
@@ -46,16 +46,19 @@ export function lazyCasinoTables(K, hall) {
   // [v667] the modules are loaded on demand (an async import), so a table opened right after walking in found NO table yet and fell back to the flat 2D panel.
   // makeJobs() / drain() now run as soon as the modules are there, and ensure() hands back a promise the table UIs wait on.
   const loadMods = () => (S.modsP ||= Promise.all([import('./liveWheel.js'), import('./table3d.js')]).then(([W, T]) => { S.mods = { W, T }; return S.mods; }));
+  // Roulette derives its surface from K.kit.felts. Never build a partial
+  // job list while the phone is still waiting for its static table kit.
+  const tableAssets = () => prefetchDecor ? Promise.all([prefetchDecor(), loadMods()]) : loadMods();
   const makeJobs = () => { if (S.jobsMade || !S.mods) return; S.jobsMade = true; S.jobs = [...S.mods.W.liveWheelJobs(K), ...S.mods.T.tables3dJobs(K)]; };
   const start = () => {
     if (S.building || S.built) { if (S.building && S.jobs.length) schedule(); if (S.paused) setVisible(true); return; }
     S.building = true;
-    loadMods().then(() => { makeJobs(); schedule(); })
+    tableAssets().then(() => { makeJobs(); schedule(); })
       .catch(e => { console.warn('[casino] lazy tables: modules failed to load, tables stay 2D', e); S.building = false; S.modsP = null; });
   };
   const drain = () => { makeJobs(); while (S.jobs.length) runOne(true); if (S.paused) setVisible(true); S.built = true; S.building = false; return true; };
-  S.ensure = () => { S.inside = true; if (S.mods) { try { return Promise.resolve(drain()); } catch (e) { console.warn('[casino] lazy tables: build failed', e); return Promise.resolve(false); } }
-    S.building = true; return loadMods().then(() => drain()).catch(e => { console.warn('[casino] lazy tables: modules failed to load, tables stay 2D', e); S.building = false; S.modsP = null; return false; }); };
+  S.ensure = () => { S.inside = true; if (S.mods && !prefetchDecor) { try { return Promise.resolve(drain()); } catch (e) { console.warn('[casino] lazy tables: build failed', e); return Promise.resolve(false); } }
+    S.building = true; return tableAssets().then(() => drain()).catch(e => { console.warn('[casino] lazy tables: modules failed to load, tables stay 2D', e); S.building = false; S.modsP = null; return false; }); };
   const viewing = () => { try { return (S.mods?.W?.liveTables?.() || []).some(T => T.view) || (S.mods?.T?.tables3d?.() || []).some(T => T.view); } catch { return false; } };   // [v668] never hide a table someone is playing at
   const hook = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.001, 0, 0, 0, 0.001, 0], 3)), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
   hook.name = 'casino_lazy_hook'; hook.frustumCulled = false;
@@ -69,6 +72,10 @@ export function lazyCasinoTables(K, hall) {
     const p = cam.position, m = S.inside ? OUT_M : IN_M, B = S.box, inBox = !!B && !B.isEmpty() && p.x >= B.min.x - m && p.x <= B.max.x + m && p.z >= B.min.z - m && p.z <= B.max.z + m;
     const feet = K.low ? casinoFootInside() : null;
     const inside = (feet ?? (inBox || casinoZone(p.x, p.z, S.inside))) || viewing();
+    // Skip the cold-boot font, geometry and CanvasTexture allocations on phones.
+    // Start static dressing while the real walker approaches the playable entrance.
+    // Standalone previews don't supply feet, so retain their camera fallback.
+    if (prefetchDecor && !K.decorReady && (inside || (feet !== null && casinoFootInside(8)))) prefetchDecor();
     if (inside) { S.leftAt = 0; if (!S.inside || S.paused) { S.inside = true; start(); } }
     else if (S.inside) { S.inside = false; S.leftAt = now; }
     else if (S.leftAt && !S.paused && S.built && now - S.leftAt > PAUSE_MS && !viewing()) setVisible(false);

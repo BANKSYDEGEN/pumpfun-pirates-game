@@ -7,6 +7,12 @@ export const JUNGLE_RUN = Object.freeze({
 export const JUNGLE_CHEST_ID = 'jungle_ruin_chest';
 export const JUNGLE_LOCK_NOTE = 'THE RUIN CHEST IS SEALED<br><small>Enter at the trap corridor and pass each brass band before returning to the chest.</small>';
 
+// The player capsule overlaps at least one slab on either side of this
+// narrow seam. Airborne traversal is handled separately and still works.
+export function touchesBrittleSlab(offset, side) {
+  return Number.isFinite(offset) && (side === 1 || side === -1) && offset * side >= -.13;
+}
+
 export function createJungleRun(spec = JUNGLE_RUN) {
   let stage = -1, last = -Infinity, previous = null;
   const good = (p) => p && [p.x,p.y,p.z].every(Number.isFinite);

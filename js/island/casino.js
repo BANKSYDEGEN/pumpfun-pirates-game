@@ -36,10 +36,12 @@ export function loadCasinoReady(low) {
   const tsolid = casinoSurface(bakeLit(libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp() }), low), 0.5)); tsolid.name = 'casino_tables_solid';   // the table kit: brighter self-lit bake (the lamp pools)
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'casino_glow';
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), q = typeof location !== 'undefined' ? location.search : '';
-  const kitP = /[?&]castables=0(&|$)/.test(q) ? Promise.resolve(null)
+  const dressDuringBoot = !low || !CASINO_LAZY_ON;
+  const loadKit = () => /[?&]castables=0(&|$)/.test(q) ? Promise.resolve(null)
     : loader.loadAsync(`assets/island/casino_tables${low ? '_low' : ''}.glb`).catch(e => { console.warn('[casino] the table kit failed to load', e); return null; });
-  const fontP = loadFeltFont();
-  _p = Promise.all([loader.loadAsync(`assets/island/casino_hall${low ? '_low' : ''}.glb`), kitP, fontP]).then(([gl, kt]) => {
+  const hallP = loader.loadAsync(`assets/island/casino_hall${low ? '_low' : ''}.glb`);
+  const decorP = () => Promise.all([loadKit(), loadFeltFont()]).then(([kt]) => kt ? tableKit(kt, low, tsolid, glow) : null);
+  _p = Promise.all([hallP, dressDuringBoot ? decorP() : null]).then(([gl, kit]) => {
     gl.scene.updateMatrixWorld(true); let root = null; gl.scene.traverse(o => { if (o.name === 'casino_hall' && !o.isMesh) root = o; });
     if (!root) throw new Error('no casino_hall node');
     const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), rel = new THREE.Matrix4(), lods = [], ex = root.userData || {};
@@ -51,7 +53,7 @@ export function loadCasinoReady(low) {
       lods[low ? lv - 1 : lv] = g; }
     const J = (s, d) => { try { return JSON.parse(s || d); } catch { return JSON.parse(d); } };
     CASINO_KIT = { low, lods: lods.filter(Boolean), colliders: J(ex.colliders, '[]'), tables: J(ex.tables, '{}'), footprint: J(ex.footprint, '{}'), wing: J(ex.wing, 'null'), dealers: J(ex.dealers, '[]'), mats: { solid, glow },
-      placements: J(ex.kit, '[]'), pools: J(ex.pools, '[]'), halos: J(ex.halos, '[]'), lamps: J(ex.lamps, '[]'), kit: kt ? tableKit(kt, low, tsolid, glow) : null };
+      placements: J(ex.kit, '[]'), pools: J(ex.pools, '[]'), halos: J(ex.halos, '[]'), lamps: J(ex.lamps, '[]'), kit, ...(dressDuringBoot ? {} : { loadDecor: decorP }) };
     return CASINO_KIT;
   }).catch(e => { console.warn('[casino] the casino model failed to load (no casino this session)', e); CASINO_KIT = null; return null; });
   return _p;
@@ -248,17 +250,26 @@ export function buildCasino(roadY) {
     const m = new THREE.Mesh(geo,K.mats.solid); m.name='casino_entry_trim';m.receiveShadow=!K.low;g.add(m);
   }
   try { casinoLookSetup(K, P); } catch (e) { console.warn('[casino] pass2 look', e); }
-  if (!K._dressed) { K._dressed = true;   // the table kit, the felts and the light FX ride the near level (desktop LOD0 / phones the only level)
-    if (K.kit) { K.lods.forEach((lv, i) => { if (K.kit.kinds && Object.values(K.kit.kinds).some(l => l[i])) lv.add(kitLevel(K, i)); });
-      const felts = buildFelts(K.kit.felts, K.placements, { low: K.low, anisotropy: K.low ? 2 : 8 }); if (felts) K.lods[0].add(felts); }
-    if (K.kit && !/[?&]casway=0(&|$)/.test(location.search)) {
-      const inlays = casinoWayfinding(!!K.wing, K.low);
-      if (inlays) K.lods[0].add(inlays);
+  const dressInterior = () => {
+    if (K._dressed) return;
+    K._dressed = true;   // The static table kit, felts, wayfinding and lamps share the original near level.
+    if (K.kit) {
+      K.lods.forEach((lv, i) => { if (K.kit.kinds && Object.values(K.kit.kinds).some(l => l[i])) lv.add(kitLevel(K, i)); });
+      const felts = buildFelts(K.kit.felts, K.placements, { low: K.low, anisotropy: K.low ? 2 : 8 });
+      if (felts) K.lods[0].add(felts);
+      if (!/[?&]casway=0(&|$)/.test(location.search)) {
+        const inlays = casinoWayfinding(!!K.wing, K.low);
+        if (inlays) K.lods[0].add(inlays);
+      }
     }
     if (!/[?&]casfx=0(&|$)/.test(location.search)) { const fx = casinoFx(K); if (fx) K.lods[0].add(fx); }
-    if (!CASINO_LAZY_ON) Promise.all([import('./liveWheel.js'), import('./table3d.js')]).then(([W, T]) => { W.addLiveWheel(K); T.addTables3d(K); });   // ?caslazy=0: built with the hall
-  }
-  if (CASINO_LAZY_ON) lazyCasinoTables(K, g);   // [v659]
+    if (!CASINO_LAZY_ON) Promise.all([import('./liveWheel.js'), import('./table3d.js')]).then(([W, T]) => { W.addLiveWheel(K); T.addTables3d(K); });
+  };
+  const prefetchDecor = K.loadDecor ? () => (K.decorReady ||= K.loadDecor().then(kit => {
+      K.kit = kit; dressInterior();
+    }).catch(e => console.warn('[casino] static decor', e))) : null;
+  if (!prefetchDecor) dressInterior();
+  if (CASINO_LAZY_ON) lazyCasinoTables(K, g, prefetchDecor);
   if (K.low) g.add(K.lods[0]);
   else { const lod = new THREE.LOD(); lod.name = 'casino_lod'; K.lods.forEach((lv, i) => lod.addLevel(lv, i ? LOD_D : 0)); g.add(lod); }
   // warm chandelier light (desktop only, a fixed count so shaders never recompile): [AAA] the grand chandelier + down the wing, hung under the
