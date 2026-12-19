@@ -258,6 +258,49 @@ function bench(k, x, z, H, yaw) {
     for (const s of [-1, 1]) W(k, box(0.12, 0.45, 0.45), C.WOOD_D, M(s * 0.65, 0.22, 0), false);
   });
 }
+// The existing uphill lantern marks the villa lane immediately after the
+// Pirates' Climb junction. Dress it on the verge, not across the walking route.
+export const HILL_LANE_MARKER = Object.freeze({ x: -405.06, z: -121.98, w: 2.22, d: 0.16 });
+let laneWayfindingMat = null;
+function laneWayfinding(k, near, x, y, z) {
+  const stone = 0xb9b2a6, slate = 0x34495a, trim = 0xb5a37a;
+  W(k, box(0.55, 0.48, 0.54), stone, M(x, y + 0.13, z), false);
+  W(k, box(0.68, 0.12, 0.65), C.STONE_D, M(x, y + 0.4, z), false);
+  W(k, box(HILL_LANE_MARKER.w, 0.86, HILL_LANE_MARKER.d), slate, M(x, y + 1.86, z), false);
+  for (const off of [-0.43, 0.43]) W(k, box(2.25, 0.055, 0.19), trim, M(x, y + 1.86 + off, z), false);
+  if (typeof document === 'undefined') return;
+  if (!laneWayfindingMat) {
+    const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 192;
+    const ctx = canvas.getContext('2d'); if (!ctx) return;
+    for (let side = 0; side < 2; side++) {
+      const oy = side * 96;
+      ctx.fillStyle = '#30414c'; ctx.fillRect(0, oy, 256, 96);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 25px Georgia, serif';
+      ctx.fillStyle = '#f3dfac';
+      ctx.fillText(side === 0 ? '← FOUNTAIN PLAZA' : 'FOUNTAIN PLAZA →', 128, oy + 25, 241);
+      ctx.fillStyle = '#cdb983'; ctx.fillRect(19, oy + 47, 218, 1);
+      ctx.fillStyle = '#fff2c9';
+      ctx.fillText(side === 0 ? 'COTTAGE LANE →' : '← COTTAGE LANE', 128, oy + 73, 241);
+    }
+    const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
+    laneWayfindingMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide, toneMapped: false });
+  }
+  // One small near-only draw for both readable faces; the slate board stays on
+  // the merged stone/timber batches even when a text canvas is unavailable.
+  const geo = new THREE.BufferGeometry(), w = 1.08, h = 0.39, d = 0.083;
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([
+    -w,-h,d, w,-h,d, w,h,d, -w,h,d,
+    w,-h,-d, -w,-h,-d, -w,h,-d, w,h,-d,
+  ], 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute([
+    0,0.503, 1,0.503, 1,0.997, 0,0.997,
+    0,0.003, 1,0.003, 1,0.497, 0,0.497,
+  ], 2));
+  geo.setIndex([0,1,2, 0,2,3, 4,5,6, 4,6,7]); geo.computeBoundingSphere();
+  const label = new THREE.Mesh(geo, laneWayfindingMat);
+  label.name = 'cottage_lane_wayfinding'; label.position.set(x, y + 1.86, z);
+  label.updateMatrix(); label.matrixAutoUpdate = false; near.add(label);
+}
 function flowerBarrel(k, x, z, H) {
   const y = H(x, z);
   W(k, cyl(0.38, 0.42, 0.7, 8), C.WOOD, M(x, y + 0.35, z));
@@ -404,9 +447,11 @@ const area = {
       [-373.59, -141.25],
       [-373.01, -128.64],
       [-387.68, -122.53],
-      [-405.06, -121.98],
+      [HILL_LANE_MARKER.x, HILL_LANE_MARKER.z],
     ];
     for (const [x, z] of lanterns) lanternPost(k, x, H(x, z), z);
+    const { x: laneX, z: laneZ } = HILL_LANE_MARKER;
+    laneWayfinding(k, near, laneX, H(laneX, laneZ), laneZ);
 
     const g = k.build(MATS, OUT);
     g.traverse(o => { if (o.isMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } });

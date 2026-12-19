@@ -30,6 +30,66 @@ const RAMP = 1.5;                                                              /
 const NSTAIR = { z: Z1 - (F.wall + RAMP) - 1.1 - 0.05, x0: -416, x1: -404, hw: 1.1 }; // [fort-upper] z=-35.25 alongside hz1=-34.1; top tread reaches WT
 const SPY = { x: X1 + 0.3, z: Z1 + 0.3 }, TABLE = { x: F.keep.x, z: F.keep.z }, MAST = { x: F.x - 6, z: F.z - 6 }; // [fort-upper] spyglass centred on NE bastion
 const GOLD_D = 0xd9a020, TRIM = 0xcfc8bb, ROOF = 0x9a3a2a, ROOF_D = 0x7a2a1a, RED_B = 0x9b2335, PARCH = 0xe8d6a8;
+// Original authored Breakwater Fort family: ashlar, salt-pale coping, weathered
+// blue slate, dark oak and muted copper. Shapes use the existing island atlas/batch.
+const KEEP_WARM = 0xaa9c88, FOOT_STONE = 0x716b62, SALT_EDGE = 0xc7bba6;
+const QUAY_TILE = [0x918b7e,0xa99d87,0x9d9484,0xb2a590], QUAY_INLAY = 0xd2c3a4;
+const SLATE = 0x48606a, SLATE_D = 0x293f4a, COPPER = 0xa67b50, OAK = 0x504034, OX = 0x6c3039;
+const A = { ashlar:21, trim:22, cobble:25, wood:26, slate:29, iron:30, cloth:32 };
+const art = (k,g,c,m,layer,outline=false) => k.add(g,c,{m,mat:layer,outline});
+function triangles(tris) {
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(tris.flat(2),3)); g.computeVertexNormals();return g;
+}
+function pavilion(r,h,n,coarse=false) {
+  // A shallow flared eave and a steep inner crown; no underside across the open
+  // lookout, and no change to the original lowest roof/tip or zipline envelopes.
+  const rings=coarse?[[r,-h/2],[r*.28,h*.21]]:[[r*.92,-h/2],[r,-h*.46],[r*.58,-h*.16],[r*.25,h*.22]];
+  const at=(q,a)=>[q[0]*Math.cos(a),q[1],q[0]*Math.sin(a)];
+  const out=[];
+  for(let i=0;i<n;i++){
+    const a=i*2*Math.PI/n,b=(i+1)*2*Math.PI/n;
+    for(let j=0;j<rings.length-1;j++){
+      const p=at(rings[j],a), q=at(rings[j+1],a), r0=at(rings[j],b), s0=at(rings[j+1],b);
+      out.push([p,q,r0],[r0,q,s0]);
+    }
+    out.push([at(rings.at(-1),a),[0,h/2,0],at(rings.at(-1),b)]);
+  }
+  return triangles(out);
+}
+const roofTone=(p,i)=> p.y<-.9?SLATE_D : ((Math.floor(i/9)&1)?SLATE:0x536975);
+function compass(k,x,y,z,r,layer=A.trim) {
+  // Compass rose is visual only; spokes lie below an existing walk-height lip,
+  // never represent navigation inputs or change the map-table interaction.
+  const out1=[],out2=[];
+  for(let i=0;i<8;i++) {
+    const a=i*Math.PI/4,c=Math.cos(a),s=Math.sin(a),length=(i%2?.59:.94)*r;
+    const tip=[x+c*length,y,z+s*length],mid=[x+c*r*.32,y,z+s*r*.32];
+    out1.push([[x,y,z],[mid[0]-s*r*.12,y,mid[2]+c*r*.12],tip]);
+    out2.push([[x,y,z],tip,[mid[0]+s*r*.12,y,mid[2]-c*r*.12]]);
+  }
+  art(k,triangles(out1),QUAY_INLAY,M(),layer);
+  art(k,triangles(out2),0x50616a,M(),layer);
+}
+function pavingRing(k,x,y,z,inner,outer,n) {
+  for(let i=0;i<n;i++){
+    const a=2*Math.PI*(i+.018)/n,b=2*Math.PI*(i+.982)/n;
+    const p=(t,r)=>[x+Math.cos(t)*r,y,z+Math.sin(t)*r];
+    art(k,triangles([[p(a,inner),p(b,inner),p(a,outer)],[p(a,outer),p(b,inner),p(b,outer)]]),QUAY_TILE[i%4],M(),A.trim);
+  }
+}
+function cutArch(k,x,depth,cz,cy,r,tall,thick,n) {
+  // Dressed wedge trims face west (-X). The inner profile never goes below the
+  // old gate lintel or appears in the lower keep door; preserving usable clearance.
+  for(let i=0;i<n;i++){
+    const u=Math.PI*(i+.035)/n,v=Math.PI*(i+.965)/n;
+    const pt=(d,R,a)=>[x+d,cy+Math.sin(a)*R*tall,cz+Math.cos(a)*R];
+    const a=pt(0,r,u),b=pt(0,r,v),c=pt(0,r+thick,v),d=pt(0,r+thick,u);
+    const b0=pt(depth,r,v),a0=pt(depth,r,u),c0=pt(depth,r+thick,v),d0=pt(depth,r+thick,u);
+    const g=triangles([[a,d,b],[b,d,c],[a,b,a0],[a0,b,b0],[d,d0,c],[c,d0,c0]]);
+    art(k,g,i===Math.floor(n/2)?QUAY_INLAY:i%3?SALT_EDGE:KEEP_WARM,M(),A.trim);
+  }
+}
 let P1 = [], P2 = [], Y20 = 20;
 const stepProf = (H, ax, az, bx, bz, y0, y1, n) => { const p = []; for (let k = 0; k < n; k++) { const u = (k + 0.5) / n; p.push(Math.max(y0 + (y1 - y0) * (k + 1) / n, H(ax + (bx - ax) * u, az + (bz - az) * u) + 0.04)); }
   for (let k = 1; k < n; k++) p[k] = Math.max(p[k], p[k - 1]); return p; };
@@ -82,7 +142,7 @@ export function buildFortFar({ MATS, OUT }) {
       W(kf,g,c,M(x,y,z,yaw,pitch),false);
     };
     const tall = WT + 1.2 - base;
-    const dressedStone = p => p.y > 0 ? C.STONE : C.STONE_D;
+    const dressedStone = p => p.y > 0 ? KEEP_WARM : FOOT_STONE;
     for (const z of [Z0, Z1]) block(F.half * 2, tall, F.wall, dressedStone, F.x, mid, z);
     block(F.wall, tall, F.half * 2, dressedStone, X1, mid, F.z);
     for (const s of [-1, 1]) {
@@ -90,13 +150,8 @@ export function buildFortFar({ MATS, OUT }) {
       block(3.0, WT + 5.2 - base, 2.8, dressedStone, X0 - 1.9, (WT + 5.2 + base) / 2, F.z + s * (F.gateHW + 1.55));
     }
     block(2.8, WT + 1.2 - (Y + 3.7), F.gateHW * 2 + 0.02, dressedStone, X0 - 0.4, (WT + 1.2 + Y + 3.7) / 2, F.z, 0, 0, true);
-    // Use open-ended prisms for the roof supports: four vertical faces, no hidden caps.
-    // The old far mesh left a 3.6 m hole under each canopy; the four open lookout levels
-    // now keep the near silhouette without enclosing the towers or spanning the zipline gap.
-    const post = new THREE.BoxGeometry(.32, 3.65, .32);
-    post.clearGroups();
-    const sideIndex=[]; for(const face of [0,1,4,5]) for(let i=0;i<6;i++) sideIndex.push(post.index.getX(face*6+i));
-    post.setIndex(sideIndex);
+    // Three-sided posts retain the open lookout profile and keep the one-draw far budget.
+    const post = new THREE.CylinderGeometry(.20,.20,3.65,3,1,true);
     const canopy = (x,z,sx,sz) => {
       const inward=Math.atan2(-sz,-sx), zip=ZIP_ON && sx===1 && sz===-1;
       const keepClear=a=>Math.abs(Math.atan2(Math.sin(a-ZIP_A_NE),Math.cos(a-ZIP_A_NE)))>.57;
@@ -105,7 +160,7 @@ export function buildFortFar({ MATS, OUT }) {
     };
     const openTower = (x, z, rt, rb, bottom, top, roofR, roofH, roofY) => {
       W(kf, new THREE.CylinderGeometry(rt, rb, top - bottom, 6, 1, true), dressedStone, M(x, (top + bottom) / 2, z), false);
-      W(kf, new THREE.ConeGeometry(roofR, roofH, 8, 1, true), p => p.y > 0 ? ROOF : ROOF_D, M(x, roofY, z), false);
+      art(kf,pavilion(roofR,roofH,4,true),roofTone,M(x,roofY,z),A.slate);
     };
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       const x=F.x+sx*F.half,z=F.z+sz*F.half;
@@ -227,7 +282,7 @@ export default {
     const Y = F.y, base = Y - 6, signs = [];
     const hi = !low; // desktop gets the full dress; phones skip half the trim
     // stair legs: one masonry block per tread (top = the tread you stand on, down to the lowest ground under it) + parapets
-    const tread = (x, z, w, d, top, yaw = 0) => { const lo = Math.min(H(x - w / 2, z - d / 2), H(x + w / 2, z + d / 2), H(x, z)) - 0.6; W(k, box(w, top - lo, d), C.STONE, M(x, (top + lo) / 2, z, yaw), false); W(k, box(w + 0.1, 0.12, d + 0.04), TRIM, M(x, top - 0.06, z, yaw), false); };
+    const tread = (x, z, w, d, top, yaw = 0) => { const lo = Math.min(H(x - w / 2, z - d / 2), H(x + w / 2, z + d / 2), H(x, z)) - 0.6; art(k,box(w,top-lo,d),FOOT_STONE,M(x,(top+lo)/2,z,yaw),A.ashlar); art(k,box(w+.1,.12,d+.04),SALT_EDGE,M(x,top-.06,z,yaw),A.trim); };
     { const L = LEG1.z1 - LEG1.z0, n = P1.length; for (let i = 0; i < n; i++) tread(LEG1.x, LEG1.z0 + (i + 0.5) * L / n, LEG1.hw * 2, L / n + 0.02, P1[i]);
       for (const s of [-1, 1]) for (let i = 3; i < n; i += 2) { const z = LEG1.z0 + (i + 0.5) * L / n, y = P1[i]; W(k, box(0.5, 1.0, L / n * 2 + 0.05), C.STONE_D, M(LEG1.x + s * (LEG1.hw + 0.3), y + 0.5, z), i % 6 === 3); } }
     { const y = P1[P1.length - 1]; tread(LAND.x, LAND.z, LAND.hw * 2, LAND.hw * 2, y); W(k, box(0.5, 1.0, LAND.hw * 2 + 0.6), C.STONE_D, M(LAND.x - LAND.hw - 0.3, y + 0.5, LAND.z)); W(k, box(LAND.hw * 2 + 0.6, 1.0, 0.5), C.STONE_D, M(LAND.x, y + 0.5, LAND.z + LAND.hw + 0.3));
@@ -239,10 +294,29 @@ export default {
       for (const s of [-1, 1]) for (let i = 0; i < n; i += 2) { const x = LEG2.x0 + (i + 0.5) * L / n, y = P2[i]; W(k, box(L / n * 2 + 0.05, 1.0, 0.5), C.STONE_D, M(x, y + 0.5, LEG2.z + s * (LEG2.hw + 0.3)), i % 6 === 0); } }
     // curtain walls: body tops at WT - walkH so the monolithic walk floor sits flush (no z-fight). [fort-upper]
     const walkH = 0.36, WW = F.wall + RAMP, TOWER_CLEAR = 5.0, paraSpan = F.half * 2 - 2 * TOWER_CLEAR;
-    const wall = (x, z, w, d) => { W(k, box(w, ((WT - walkH) - base), d), C.STONE, M(x, ((WT - walkH) + base) / 2, z)); };
+    const wall = (x,z,w,d)=>{art(k,box(w,WT-walkH-base,d),p=>p.y<-.9?FOOT_STONE:KEEP_WARM,M(x,(WT-walkH+base)/2,z),A.ashlar,true);};
     const wd = F.wall, gs = (F.half * 2 - F.gateHW * 2) / 2;
     wall(F.x, Z1 - wd / 2, F.half * 2, wd); wall(F.x, Z0 + wd / 2, F.half * 2, wd); wall(X1 - wd / 2, F.z, wd, F.half * 2);
     for (const s of [-1, 1]) wall(X0 + wd / 2, F.z + s * (F.gateHW + gs / 2), wd, gs);
+    // Original fitted wall panels on all four sides: molded base and coping,
+    // outward-facing pilasters stop before tower mouths and the two gate jambs.
+    k.detail('fort_curtain_facings',()=>{
+      const panel=(x,z,span,yaw)=>{
+        const xf=(u,v)=>[x+Math.cos(yaw)*u+Math.sin(yaw)*v,z-Math.sin(yaw)*u+Math.cos(yaw)*v];
+        for(const [y,h,d,c,tag] of [[Y-.1,1.36,.25,FOOT_STONE,A.ashlar],[Y+.65,.22,.36,SALT_EDGE,A.trim],
+          [WT-.98,.23,.31,SALT_EDGE,A.trim],[WT-.59,.19,.27,FOOT_STONE,A.trim]]){
+          const [px,pz]=xf(0,d/2);
+          art(k,box(span,h,d),c,M(px,y,pz,yaw),tag);
+        }
+        for(const pitch of (hi?[-.33,-.16,.16,.33]:[-.26,.26])){
+          const [px,pz]=xf(span*pitch,.15);
+          art(k,box(.44,4.78,.29),KEEP_WARM,M(px,Y+3.07,pz,yaw),A.trim);
+          art(k,box(.65,.19,.39),SALT_EDGE,M(px,Y+5.53,pz,yaw),A.trim);
+        }
+      };
+      panel(F.x,Z0,17,Math.PI);panel(F.x,Z1,17,0);panel(X1,F.z,17,Math.PI/2);
+      for(const side of [-1,1])panel(X0,F.z+side*6.72,7.9,-Math.PI/2);
+    });
     // bridging slab across the west gate at walk height (arch below stays open; soffit ~40.7)
     W(k, box(wd, walkH + 0.55, F.gateHW * 2 + 0.5), C.STONE, M(X0 + wd / 2, WT - walkH / 2 - 0.1, F.z), false);
     // outer parapet + merlons stop short of all 4 corner towers
@@ -325,11 +399,12 @@ export default {
         }
         W(k, cyl(0.16, 0.18, 3.6, 6), C.STONE_D, M(x + Math.cos(a) * 3.15, WT + 1.8, z + Math.sin(a) * 3.15), false);
       }
-      W(k, new THREE.ConeGeometry(3.95, 3.4, 12), ROOF, M(x, WT + 5.3, z)); W(k, new THREE.ConeGeometry(3.6, 0.5, 12), ROOF_D, M(x, WT + 3.7, z), false);
+      art(k,pavilion(3.95,3.4,hi?12:8),roofTone,M(x,WT+5.3,z),A.slate,true);
+      art(k,cyl(3.77,3.87,.19,hi?12:8),SLATE_D,M(x,WT+3.63,z),A.slate);
       if (hi) k.detail('roof_'+x+'_'+z, () => {
                 for (let j=0;j<3;j++) {
-          const radius = 3.95-(0.65+j*0.88)*3.95/3.4;
-          W(k,cyl(radius-0.09,radius+0.14,0.16,12),j===2 ? GOLD_D : ROOF_D,M(x,WT+4.25+j*0.88,z),false);
+          const radius = [3.41,2.37,1.13][j];
+          art(k,cyl(radius-.05,radius+.09,.11,12),j===2?COPPER:SLATE_D,M(x,WT+4.25+j*.80,z),j===2?A.iron:A.slate);
         }
               });
       W(k, ball(0.28, 8, 6), C.GOLD, M(x, WT + 7.15, z), false); W(k, cyl(0.04, 0.04, 0.9, 4), C.IRON, M(x, WT + 7.6, z), false); W(k, box(0.04, 0.45, 0.7), RED_B, M(x, WT + 7.9, z + 0.3), false); }
@@ -374,6 +449,14 @@ export default {
     // HILLTOP FORT board on outer west face (flush under parapet — never onto the wall-walk)
     W(k, box(0.14, 1.1, 4.4), C.WOOD_D, M(X0 - 0.35, WT - 0.55, F.z)); W(k, box(0.16, 0.12, 4.55), C.GOLD, M(X0 - 0.33, WT + 0.05, F.z), false); W(k, box(0.16, 0.12, 4.55), C.GOLD, M(X0 - 0.33, WT - 1.15, F.z), false);
     signs.push([4.15, 0.85, new THREE.Matrix4().compose(new THREE.Vector3(X0 - 0.42, WT - 0.55, F.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2), new THREE.Vector3(1, 1, 1))]);
+    k.detail('fort_gate_voussoirs',()=>{
+      cutArch(k,X0-.28,.19,F.z,40.58,2.16,.61,.32,hi?15:9);
+      for(const s of [-1,1]){
+        art(k,box(.27,4.24,.35),SALT_EDGE,M(X0-1.06,Y+2.39,F.z+s*2.38),A.trim);
+        art(k,box(.37,.28,.49),KEEP_WARM,M(X0-1.06,Y+.24,F.z+s*2.38),A.ashlar);
+        art(k,box(.45,.22,.51),SALT_EDGE,M(X0-1.06,40.48,F.z+s*2.38),A.trim);
+      }
+    });
     // wooden gate leaves (concept B3): plank doors with iron straps + studs, swung open into the yard
     for (const s of [-1, 1]) { const z = F.z + s * (F.gateHW + 0.08);
       W(k, box(2.15, 4.6, 0.2), C.WOOD_D, M(X0 + 2.85, Y + 2.3, z)); for (const yy of [0.7, 2.3, 3.9]) W(k, box(2.2, 0.18, 0.26), C.IRON, M(X0 + 2.85, Y + yy, z), false);
@@ -382,7 +465,24 @@ export default {
     // yard floor: packed earth + ring of flagstones + inner cobble ring around the mast
     W(k, box(F.half * 2 - 2 * wd, 0.1, F.half * 2 - 2 * wd), 0xb3a58c, M(F.x, Y + 0.03, F.z), false);
     const nFlag = hi ? 48 : 24; for (let i = 0; i < nFlag; i++) { const a = hash(i, 3) * 20 - 10, b = hash(i, 4) * 20 - 10; if (Math.hypot(a, b) < 3.2) continue;
-      W(k, box(1.15 + hash(i, 5) * 0.4, 0.06, 0.85 + hash(i, 6) * 0.35), i % 3 ? 0xa89c86 : 0xc4b9a4, M(F.x + a, Y + 0.09, F.z + b, hash(i, 7)), false); }
+      W(k, box(1.15 + hash(i, 5) * 0.4, 0.06, 0.85 + hash(i, 6) * 0.35), i % 3 ? 0xa89c86 : 0xc4b9a4, M(F.x + a, Y + 0.028, F.z + b, hash(i, 7)), false); }
+    k.detail('fort_processional_court',()=>{
+      const laneZ=F.z,lx0=X0+1.62,lx1=F.keep.x-F.keep.half-.02;
+      const pts=hi?12:7;
+      for(let j=0;j<pts;j++){
+        const left=lx0+(lx1-lx0)*j/pts,right=lx0+(lx1-lx0)*(j+1)/pts;
+        art(k,box(right-left-.024,.035,2.64),QUAY_TILE[j%4],M((left+right)/2,Y+.101,laneZ),A.cobble);
+      }
+      for(const side of [-1,1])
+        art(k,box(lx1-lx0,.045,.22),QUAY_INLAY,M((lx0+lx1)/2,Y+.104,laneZ+side*1.40),A.trim);
+      pavingRing(k,MAST.x,Y+.113,MAST.z,2.37,3.15,hi?28:14);
+      pavingRing(k,MAST.x,Y+.114,MAST.z,3.15,3.29,hi?28:14);
+      // A dry dressed drain beside the service yard, not a trench or a collider.
+      for(const s of [-1,1])for(let i=0;i<(hi?10:5);i++){
+        const n=hi?10:5;
+        art(k,box(9.1/n-.022,.033,.43),QUAY_TILE[(i+s+4)%4],M(F.x-1.5+i*(9.1/n),Y+.102,F.z+s*9.2),A.trim);
+      }
+    });
     // raised circular flag base (concept: centre of courtyard)
     W(k, cyl(2.2, 2.4, 0.35, 16), C.STONE_D, M(MAST.x, Y + 0.18, MAST.z)); W(k, cyl(1.7, 1.7, 0.12, 16), TRIM, M(MAST.x, Y + 0.4, MAST.z), false);
     for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; W(k, box(0.35, 0.28, 0.5), C.STONE, M(MAST.x + Math.cos(a) * 2.15, Y + 0.2, MAST.z + Math.sin(a) * 2.15, -a), false); }
@@ -434,6 +534,33 @@ export default {
       W(k, box(2.35, 0.03, 1.5), PARCH, M(TABLE.x, Y + 1.14, TABLE.z), false); W(k, box(0.45, 0.04, 0.07), C.RED, M(TABLE.x + 0.45, Y + 1.17, TABLE.z + 0.25, 0.7), false); W(k, box(0.07, 0.04, 0.45), C.RED, M(TABLE.x + 0.45, Y + 1.17, TABLE.z + 0.25, 0.7), false);
       W(k, cyl(0.16, 0.16, 0.05, 10), C.GOLD, M(TABLE.x - 0.7, Y + 1.16, TABLE.z - 0.35), false); W(k, cyl(0.06, 0.08, 0.12, 8), C.IRON, M(TABLE.x + 0.9, Y + 1.18, TABLE.z - 0.45), false); W(k, cyl(0.03, 0.03, 0.18, 5), C.WHITE, M(TABLE.x + 0.9, Y + 1.32, TABLE.z - 0.45), false); W(k, ball(0.05, 6, 4), 0xffd27a, M(TABLE.x + 0.9, Y + 1.42, TABLE.z - 0.45), false);
       W(k, box(0.55, 1.25, 0.45), C.WOOD_D, M(K.x + 2.8, Y + 0.62, K.z + 3.2)); W(k, box(0.75, 0.08, 0.55), PARCH, M(K.x + 2.8, Y + 1.3, K.z + 3.2, 0, 0.3), false);
+      k.detail('fort_war_room_chart_suite',()=>{
+        const tx=TABLE.x,tz=TABLE.z,y=Y+1.107;
+        art(k,box(2.62,.065,1.59),OAK,M(tx,y-.045,tz),A.wood);
+        for(const s of [-1,1]){
+          art(k,box(.14,.34,1.41),COPPER,M(tx+s*1.24,Y+.90,tz),A.iron);
+          art(k,box(2.54,.042,.053),COPPER,M(tx,y+.015,tz+s*.76),A.iron);
+        }
+        art(k,box(1.60,.047,1.02),0xc4b38c,M(tx-.07,y+.049,tz),0);
+        const contours=[[[-.65,-.3],[-.33,-.42],[.07,-.26],[.20,-.05],[.09,.26],[-.28,.36],[-.57,.12]],
+                        [[.30,.1],[.55,.09],[.67,.22],[.48,.41],[.25,.35]]];
+        for(const poly of contours)for(let i=0;i<poly.length;i++){
+          const a=poly[i],b=poly[(i+1)%poly.length],dx=b[0]-a[0],dz=b[1]-a[1];
+          art(k,box(Math.hypot(dx,dz),.009,.016),0x57727b,M(tx+(a[0]+b[0])/2,y+.081,tz+(a[1]+b[1])/2,-Math.atan2(dz,dx)),0);
+        }
+        compass(k,tx+.47,y+.083,tz-.24,.17,0);
+        // Fabric charts recessed into the existing walls and end joinery, not new room furniture colliders.
+        for(const s of [-1,1]){
+          const z=K.z+s*(K.half-kw-.035);
+          art(k,box(3.0,1.70,.084),OX,M(K.x+.92,Y+2.53,z),A.cloth);
+          art(k,box(3.18,.105,.12),COPPER,M(K.x+.92,Y+3.41,z),A.iron);
+          art(k,box(3.12,.074,.12),SALT_EDGE,M(K.x+.92,Y+1.69,z),A.trim);
+        }
+        art(k,box(.16,1.72,3.87),OAK,M(K.x+K.half-kw-.10,Y+1.25,K.z),A.wood);
+        for(const z of [-1.38,0,1.38])
+          art(k,box(.18,.12,.89),COPPER,M(K.x+K.half-kw-.21,Y+1.52,K.z+z),A.iron);
+        compass(k,K.x-2.83,Y+.105,K.z,.67,A.trim);
+      });
       // wall banners inside + lanterns
       for (const [dx, dz] of [[-3.6, 3.4], [-3.6, -3.4], [3.4, 3.4], [3.4, -3.4]]) { W(k, cyl(0.05, 0.05, 1.5, 4), C.IRON, M(K.x + dx, Y + 2.5, K.z + dz), false); W(k, box(0.32, 0.42, 0.32), 0xffd27a, M(K.x + dx, Y + 3.35, K.z + dz), false); }
       if (hi) { W(k, box(0.06, 2.2, 1.1), C.RED, M(K.x + 0.2, Y + 4.5, K.z + K.half - 0.5), false); W(k, box(0.06, 2.2, 1.1), 0x1a1a1a, M(K.x + 0.2, Y + 4.5, K.z - K.half + 0.5), false); }
@@ -442,7 +569,7 @@ export default {
         W(k, cyl(r, r + 0.1, 6.5, 12), C.STONE, M(tx, kt + 2.0, tz)); for (const yy of [kt + 0.3, kt + 3.2, kt + 5.0]) W(k, cyl(r + 0.12, r + 0.12, 0.22, 12), yy > kt + 4 ? TRIM : GOLD_D, M(tx, yy, tz), false);
         if (hi) for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.5; W(k, box(0.4, 0.9, 0.14), 0x1b1d22, M(tx + Math.cos(a) * (r + 0.02), kt + 2.4, tz + Math.sin(a) * (r + 0.02), -a), false); }
         for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; W(k, box(0.55, 0.75, 0.4), C.STONE_D, M(tx + Math.cos(a) * (r - 0.05), kt + 5.55, tz + Math.sin(a) * (r - 0.05), -a), false); }
-        W(k, new THREE.ConeGeometry(r + 0.35, 2.4, 12), ROOF, M(tx, kt + 7.0, tz)); W(k, ball(0.2, 8, 6), C.GOLD, M(tx, kt + 8.3, tz), false); } }
+        art(k,pavilion(r+.35,2.4,hi?12:8),roofTone,M(tx,kt+7,tz),A.slate,true); W(k, ball(0.2, 8, 6), C.GOLD, M(tx, kt + 8.3, tz), false); } }
     // yard props: the well, crates + barrels, the training dummy + weapon rack, torch posts
     { const x = F.x - 4, z = F.z + 6; W(k, cyl(1.35, 1.45, 1.0, 12), C.STONE, M(x, Y + 0.5, z)); W(k, cyl(1.05, 1.05, 0.12, 12), 0x2b5d6a, M(x, Y + 0.92, z), false);
       for (const s of [-1, 1]) W(k, box(0.18, 2.3, 0.18), C.WOOD_D, M(x + s * 1.15, Y + 1.65, z), false); W(k, box(2.7, 0.18, 0.22), C.WOOD_D, M(x, Y + 2.8, z), false);
@@ -455,6 +582,15 @@ export default {
     for (const [x, z] of [[KDoorX(), F.z - 3.2], [KDoorX(), F.z + 3.2], [X0 + 4.5, F.z - 3.5], [X0 + 4.5, F.z + 3.5]]) {
       W(k, cyl(0.1, 0.12, 2.8, 5), C.WOOD_D, M(x, Y + 1.4, z)); W(k, box(0.35, 0.45, 0.35), 0xffd27a, M(x, Y + 2.95, z), false); W(k, box(0.42, 0.08, 0.42), C.IRON, M(x, Y + 3.2, z), false); }
     function KDoorX() { return F.keep.x - F.keep.half - 1.6; }
+    k.detail('fort_bastion_coping',()=>{
+      for(const [x,z,yaw] of [[F.x,Z1-1.28,0],[F.x,Z0+1.31,0],[X1-1.4,F.z,Math.PI/2]]){
+        // Flush navigation stripe with coping ends; the rampart landing and zipline remain open.
+        for(let i=0;i<(hi?14:7);i++){
+          const n=hi?14:7,a=-7+(i+.5)*14/n;
+          art(k,box(14/n-.035,.018,.24),QUAY_TILE[i%4],M(x+a*Math.cos(yaw),WT+.032,z-a*Math.sin(yaw),yaw),A.trim);
+        }
+      }
+    });
     // the 4 cannons on the south wall-walk, pointing out over the bay (carriages + iron barrels + balls)
     for (let i = 0; i < 4; i++) { const x = F.x - 6 + i * 4, z = Z0 + 0.55; // [fort-upper] outer rim; walk clear inward
       W(k, box(1.15, 0.55, 1.55), C.WOOD_D, M(x, WT + 0.28, z)); for (const s of [-1, 1]) W(k, cyl(0.22, 0.22, 0.18, 8), C.WOOD, M(x + s * 0.55, WT + 0.22, z + 0.35, 0, Math.PI / 2), false);
@@ -466,7 +602,7 @@ export default {
       W(k, cyl(0.16, 0.16, 0.12, 8), GOLD_D, M(x, WT + 1.55, z - 0.95, 0, Math.PI / 2 - 0.28), false); }
     near.add(k.build(MATS, OUT));
     if (walkTopGeo) { // seamless top — separate mesh so Kit merge cannot NaN the ShapeGeometry
-      const m = new THREE.MeshLambertMaterial({ color: C.STONE });
+      const m = new THREE.MeshLambertMaterial({ color: 0x988d7c });
       const mesh = new THREE.Mesh(walkTopGeo, m); mesh.name = 'fort_walk_floor'; near.add(mesh);
     }
     // sign boards (shared HILLTOP FORT / WAR ROOM canvas) — 0 on phones for the landing fingerboard already gated by hi

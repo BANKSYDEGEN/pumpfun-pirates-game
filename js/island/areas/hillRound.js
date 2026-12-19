@@ -25,6 +25,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { softRamp } from '../look.js';
 import { libMaterial } from '../libTex.js';
+import { createFountainSolid, createFountainWater, createCourtPaving } from './fountainCourt.js';
 import { pfpFlagMaterial } from './fort.js';
 
 // the Blender fountain (tools/roundabout_blender/rb_fountain_blender.py -> assets/island/rb_fountain.glb desktop LOD0, rb_fountain_low.glb phones
@@ -82,6 +83,8 @@ const AXZ = -84;   // foot.js townToWorld(STREET.x, STREET.z1)[1]
 // planters or signposts on it; the perimeter lamps stay). &rbarch=1 = the arches back (towers, lintels, gate); &rbblend=0 = v214 exactly.
 export const ARCH_OFF = RBB_ON && !(typeof location !== 'undefined' && /[?&]rbarch=1(&|$)/.test(location.search));
 const CLEAN = RBB_ON;
+const COURT_ON = RBB_ON && !(typeof location !== 'undefined' && /[?&](?:rbglb|court)=0(?:&|$)/.test(location.search));
+const courtPalette={ashlar:0xaa9c88,shade:0x716b62,coping:0xc7bba6,slate:0x48606a,copper:0xa67b50,light:0xe9b777};
 export const RB_LAYOUT = [];   // the last build's structural pieces { kind, w, h, d, c, e (world Matrix4) } (tools/roundabout_blender/node/export_layout.mjs)
 // the Blender plaza (rb_plaza.glb desktop / rb_plaza_low.glb phones, world coords about RB_ORIGIN): only used when its baked layout matches this
 // build's (same pieces, positions within 2 cm, heights within 0.6 m: a live terrain edit under a wall = the kit stays, no gaps)
@@ -383,11 +386,11 @@ export default {
     for (const [x0, x1, z0, z1] of [[PX0, PX1, PZ0, PZ0 + 0.9], [PX0, PX1, PZ1 - 0.9, PZ1], [PX0, PX0 + 0.9, PZ0, PZ1], [PX1 - 0.9, PX1, PZ0, PZ1]])
       SB('border', box(x1 - x0, 0.06, z1 - z0), 0xd2c9b6, M((x0 + x1) / 2, Y + 0.005, (z0 + z1) / 2), false);
     yield;
-    W(ks, new THREE.CylinderGeometry(RB2.r, RB2.r, 0.05, 48), 0xc8bda7, M(CX, Y + 0.01, CZ), false);
-    for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2; W(ks, box(0.06, 0.06, RB2.r - FOUNTAIN.basinR - 0.3), 0x8f8676, M(CX + Math.sin(a) * (RB2.r + FOUNTAIN.basinR) / 2, Y + 0.02, CZ + Math.cos(a) * (RB2.r + FOUNTAIN.basinR) / 2, a), false); }
-    for (let i = 0; i < 48; i++) { const a = (i + 0.5) / 48 * Math.PI * 2; W(ks, box(0.42, 0.14, 1.28), 0x8a837a, M(CX + Math.sin(a) * (RB2.r + 0.2), Y + 0.07, CZ + Math.cos(a) * (RB2.r + 0.2), a + Math.PI / 2), false); }
+    W(ks, new THREE.CylinderGeometry(RB2.r, RB2.r, 0.05, 48), 0xc8bda7, M(CX, Y + (COURT_ON ? -.07 : .01), CZ), false);
+    for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2; W(ks, box(0.06, 0.06, RB2.r - FOUNTAIN.basinR - 0.3), 0x8f8676, M(CX + Math.sin(a) * (RB2.r + FOUNTAIN.basinR) / 2, Y + (COURT_ON ? -.07 : .02), CZ + Math.cos(a) * (RB2.r + FOUNTAIN.basinR) / 2, a), false); }
+    for (let i = 0; i < 48; i++) { const a = (i + 0.5) / 48 * Math.PI * 2; W(ks, box(0.42, 0.14, 1.28), 0x8a837a, M(CX + Math.sin(a) * (RB2.r + 0.2), Y + (COURT_ON ? -.1 : .07), CZ + Math.cos(a) * (RB2.r + 0.2), a + Math.PI / 2), false); }
     yield;
-    const kfo = new Kit();   // the stone fountain on its own kit: swapped for the Blender model (rb_fountain.glb) once that has loaded
+    const kfo = new Kit(); if(!COURT_ON){   // the stone fountain on its own kit: swapped for the Blender model (rb_fountain.glb) once that has loaded
     // ---- the fountain: a broad octagonal basin with a thick rim, a carved pedestal, two bowls, a gilded finial
     W(kfo, new THREE.CylinderGeometry(BR0, BR0 + 0.25, 0.7, 8), 0xb9b2a6, M(CX, Y + 0.35, CZ, Math.PI / 8));
     W(kfo, new THREE.CylinderGeometry(BR0 + 0.15, BR0 + 0.15, 0.16, 8), 0xd2c9b6, M(CX, Y + 0.76, CZ, Math.PI / 8), false);
@@ -397,10 +400,11 @@ export default {
     W(kfo, cyl(0.32, 0.45, 1.3, 8), 0xb0a99c, M(CX, Y + 4.0, CZ)); W(kfo, cyl(1.1, 0.35, 0.36, 10), 0xb9b2a6, M(CX, Y + 4.75, CZ)); W(kfo, cyl(1.15, 1.15, 0.08, 10), 0xd2c9b6, M(CX, Y + 4.95, CZ), false);
     W(kfo, cyl(0.14, 0.22, 0.6, 8), 0x8a837a, M(CX, Y + 5.25, CZ)); W(kfo, new THREE.SphereGeometry(0.28, 10, 8), C.GOLD, M(CX, Y + 5.7, CZ), false);
     for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2; W(kfo, box(0.36, 0.42, 0.5), 0xb0a99c, M(CX + Math.sin(a) * 0.62, Y + 2.55, CZ + Math.cos(a) * 0.62, a)); }   // spout heads
+    }
     yield;
     // ---- lamps (iron post on a stone plinth), benches, planters with flowers
     const lamp = (x, y, z) => { if(clearCastleDressing(x,z)) return; W(k, box(0.55, 0.45, 0.55), 0xb0a99c, M(x, y + 0.22, z)); W(k, cyl(0.08, 0.11, 3.4, 6), C.IRON, M(x, y + 2.1, z)); W(k, box(0.5, 0.6, 0.5), 0x2b2f36, M(x, y + 3.95, z));
-      W(k, box(0.38, 0.46, 0.52), 0xffd27a, M(x, y + 3.95, z), false); W(k, box(0.52, 0.46, 0.38), 0xffd27a, M(x, y + 3.95, z), false); W(k, cyl(0.02, 0.42, 0.3, 4), C.IRON, M(x, y + 4.4, z, Math.PI / 4), false); };
+      W(k, box(0.38, 0.46, 0.52), COURT_ON ? courtPalette.light : 0xffd27a, M(x, y + 3.95, z), false); W(k, box(0.52, 0.46, 0.38), COURT_ON ? courtPalette.light : 0xffd27a, M(x, y + 3.95, z), false); W(k, cyl(0.02, 0.42, 0.3, 4), C.IRON, M(x, y + 4.4, z, Math.PI / 4), false); };
     for (const [x, z] of LAMPS) lamp(x, Y, z);
     for (const b of BENCHES) { const cs = Math.cos(b.yaw), sn = Math.sin(b.yaw); W(k, box(2.0, 0.12, 0.6), 0xd9a36b, M(b.x, Y + 0.48, b.z, b.yaw + Math.PI / 2)); W(k, box(2.0, 0.5, 0.1), 0xa86a3a, M(b.x + sn * 0.3, Y + 0.8, b.z + cs * 0.3, b.yaw + Math.PI / 2), false);
       for (const s of [-0.8, 0.8]) W(k, box(0.5, 0.45, 0.14), 0x8a837a, M(b.x + cs * s, Y + 0.22, b.z - sn * s, b.yaw + Math.PI / 2), false); }
@@ -437,7 +441,7 @@ export default {
           k.add(jitter(new THREE.IcosahedronGeometry(r, 0), 0.25, b.i * 5 + q), [0x4e8a34, 0x5f9a3a, 0x6fae45][(b.i + q) % 3], { m: M(x, H(x, z) + r * 0.55, z, q + b.i), outline: false });
           if ((b.i + q) % 4 === 0) bloomClump(k, x, H(x, z) + r * 1.2 - 0.084, z, Math.round((q) * 7 + (x) * 3), 0.82, low); } }
       for (const t of castleTerraces(H)) { const hh = t.top - t.g, ax = Math.sin(t.yaw), az = Math.cos(t.yaw), nx = az, nz = -ax, bk = nz > 0 ? 1 : -1;   // the castle-side terraces (bk: uphill = +z)
-        SB('terrace', box(0.6, hh, t.L + 0.06), t.i % 2 ? 0xb0a99c : 0xb9b2a6, M(t.x, t.g + hh / 2, t.z, t.yaw), t.i % 2 === 0); SB('tcap', box(0.78, 0.16, t.L + 0.1), 0xd2c9b6, M(t.x, t.top + 0.08, t.z, t.yaw), false);
+        SB('terrace', box(0.6, hh, t.L + 0.06), COURT_ON ? (t.i%3===0 ? 0xa29683 : courtPalette.ashlar) : t.i % 2 ? 0xb0a99c : 0xb9b2a6, M(t.x, t.g + hh / 2, t.z, t.yaw), t.i % 2 === 0); SB('tcap', box(0.78, 0.16, t.L + 0.1), COURT_ON ? courtPalette.coping : 0xd2c9b6, M(t.x, t.top + 0.08, t.z, t.yaw), false);
         const bx = t.x + nx * bk * 0.95, bz = t.z + nz * bk * 0.95; if(clearCastleDressing(bx,bz)) continue; W(k, box(1.3, 0.3, t.L + 0.05), 0x5a3a22, M(bx, t.top - 0.12, bz, t.yaw), false);   // the bed's soil, just under the coping
         if (!low || t.i % 2 === 0) for (let q = 0; q < 2; q++) { const o = (q - 0.5) * t.L * 0.5, x = bx + ax * o, z = bz + az * o, r = 0.42 + hash(t.i, q) * 0.3;
           k.add(jitter(new THREE.IcosahedronGeometry(r, 0), 0.25, t.i * 3 + q), [0x4e8a34, 0x5f9a3a, 0x6fae45][(t.i + q) % 3], { m: M(x, t.top + r * 0.5, z, t.i + q), outline: false });
@@ -469,8 +473,8 @@ export default {
       for (let i = 0, n = 6; i < n; i++) SB('apron', box(x1 - x0 - 0.2, 0.06, (z1 - z0) / n - 0.06), i % 2 ? 0xc8bda7 : 0xb3a993, M(cx, Y + 0.03 + 0.1 * (i + 0.5) / n, z0 + (z1 - z0) * (i + 0.5) / n), false);
       lamp(x1 + 0.6, H(x1 + 0.6, z0 + 0.8), z0 + 0.8);
       for (const bx of [-437.4, -430.6]) { const bz = -69.8, g = H(bx, bz); W(k, box(0.6, 0.4, 0.6), 0xb0a99c, M(bx, g + 0.2, bz)); W(k, cyl(0.07, 0.09, 6.2, 6), C.IRON, M(bx, g + 3.3, bz));
-        W(k, box(0.06, 0.06, 1.3), C.IRON, M(bx, g + 6.2, bz - 0.65), false); W(k, box(0.08, 2.4, 1.2), 0xd8322f, M(bx, g + 4.9, bz - 0.7), false); W(k, box(0.09, 0.5, 0.5), C.GOLD, M(bx, g + 5.2, bz - 0.7), false);
-        W(k, new THREE.ConeGeometry(0.6, 0.6, 3), 0xd8322f, M(bx, g + 3.5, bz - 0.7, 0, 0, Math.PI), false); W(k, new THREE.SphereGeometry(0.12, 8, 6), C.GOLD, M(bx, g + 6.45, bz), false); } }
+        W(k, box(0.06, 0.06, 1.3), C.IRON, M(bx, g + 6.2, bz - 0.65), false); W(k, box(0.08, 2.4, 1.2), COURT_ON ? courtPalette.slate : 0xd8322f, M(bx, g + 4.9, bz - 0.7), false); W(k, box(0.09, 0.5, 0.5), C.GOLD, M(bx, g + 5.2, bz - 0.7), false);
+        W(k, new THREE.ConeGeometry(0.6, 0.6, 3), COURT_ON ? courtPalette.slate : 0xd8322f, M(bx, g + 3.5, bz - 0.7, 0, 0, Math.PI), false); W(k, new THREE.SphereGeometry(0.12, 8, 6), C.GOLD, M(bx, g + 6.45, bz), false); } }
     yield;
     // castle stair foot: two gate piers with iron braziers, planters, and up the stair a lantern + a red banner on each parapet every 6 m
     for (const [x, z] of GPIERS) { const g = gmin(x, z, 0.5) - 0.2, top = Y + 2.6;
@@ -531,9 +535,9 @@ export default {
     yield;
     if (RBB_ON) {   // [hilltop] the whole hill top
       for (const t of moundRings(H)) { if(clearColiStair(t.x,t.z)) continue; const hh = t.top - t.g, ox = t.nx * 0.2, oz = t.nz * 0.2;
-        W(k, box(0.9, hh, t.L + 0.08), t.i % 2 ? 0xb0a99c : 0xbab3a5, M(t.x + ox, t.g + hh / 2, t.z + oz, t.yaw), t.i % 3 === 0);
-        W(k, box(1.1, 0.2, t.L + 0.14), 0xd2c9b6, M(t.x + ox, t.top + 0.1, t.z + oz, t.yaw), false);
-        for (let r = 1.3; r < hh - 0.4; r += 1.3) W(k, box(0.96, 0.1, t.L + 0.1), 0x8a837a, M(t.x + ox, t.top - r, t.z + oz, t.yaw), false);
+        W(k, box(0.9, hh, t.L + 0.08), COURT_ON ? (t.i%3===0?0xa29683:courtPalette.ashlar) : t.i % 2 ? 0xb0a99c : 0xbab3a5, M(t.x + ox, t.g + hh / 2, t.z + oz, t.yaw), t.i % 3 === 0);
+        W(k, box(1.1, 0.2, t.L + 0.14), COURT_ON?courtPalette.coping:0xd2c9b6, M(t.x + ox, t.top + 0.1, t.z + oz, t.yaw), false);
+        for (let r = 1.3; r < hh - 0.4; r += 1.3) W(k, box(0.96, 0.1, t.L + 0.1), COURT_ON?courtPalette.shade:0x8a837a, M(t.x + ox, t.top - r, t.z + oz, t.yaw), false);
         const bx = t.x - t.nx * 1.0, bz = t.z - t.nz * 1.0; if(clearCastleDressing(bx,bz)) continue; W(k, box(1.4, 0.3, t.L + 0.05), 0x4e7a2e, M(bx, t.top - 0.05, bz, t.yaw), false);
         if (!low || t.i % 2 === 0) { const r = 0.45 + hash(t.i, 7) * 0.35; k.add(jitter(new THREE.IcosahedronGeometry(r, 0), 0.25, t.i), [0x4e8a34, 0x5f9a3a, 0x3f7d2c][t.i % 3], { m: M(bx, t.top + r * 0.5, bz, t.i), outline: false });
           if (t.i % 3 === 0) bloomClump(k, bx + 0.3, t.top + r * 1.1 - 0.108, bz, Math.round((t.i) * 7 + (bx + 0.3) * 3), 1.06, low); }
@@ -596,12 +600,34 @@ export default {
       }
     }
     yield;
-    const fk = kfo.build(MATS, OUT); fk.name = 'rb_fountain_kit'; near.add(fk); rbFountainGLB(low).then(g => { if (!g || !fk.parent) return; const pp = fk.parent; pp.remove(fk); g.position.set(CX, Y, CZ); pp.add(g); RB_STATS.fountainGLB = true; });
+    let fk=null;
+    if(!COURT_ON){fk=kfo.build(MATS,OUT);fk.name='rb_fountain_kit';near.add(fk);rbFountainGLB(low).then(g=>{if(!g||!fk.parent)return;const pp=fk.parent;pp.remove(fk);g.position.set(CX,Y,CZ);pp.add(g);RB_STATS.fountainGLB=true;});}
     RB_LAYOUT.push(...LAY); const sk = ks.build(MATS, OUT); sk.name = 'rb_struct_kit'; near.add(sk);
     rbPlazaGLB(low, LAY).then(g => { if (!g || !sk.parent) return; near.remove(sk); near.add(g); RB_STATS.plazaGLB = true; });
     yield;
-    near.add(k.build(MATS, OUT)); const deck = bk.build(MATS, OUT); const sway = new THREE.Group(); sway.add(deck); near.add(sway);
+    near.add(k.build(MATS, OUT));
+    if(COURT_ON){
+      // Wayfinding is a flush inlay, not an extra object in the walking lane. It leads to the
+      // first nosing, and is visible on the return through the existing Climb opening.
+      const stepInk=new Kit(), n=low?4:7;
+      for(let i=0;i<n;i++){
+        const s=-3.35+(i+.5)*3.35/n,[x,z]=CLIMB.at(s);
+        const a=CLIMB.yawAt(s);
+        for(const o of [-1.55,1.55])W(stepInk,box(.13,.012,3.35/n-.034),courtPalette.slate,M(x+Math.cos(a)*o,Y+.043,z-Math.sin(a)*o,a),false);
+      }
+      for(const side of [-1,1])W(stepInk,box(.13,.012,1.62),courtPalette.slate,M(-431+side*1.23,Y+.043,-96.88),false);
+      const stairGuide=stepInk.build(MATS,OUT);stairGuide.name='rb_climb_flush_guide';near.add(stairGuide);
+    }
+    const deck = bk.build(MATS, OUT); const sway = new THREE.Group(); sway.add(deck); near.add(sway);
     yield;
+    let tickFountain;
+    if(COURT_ON){
+      const art=createFountainSolid(low),water=createFountainWater(low);
+      const fsg=new THREE.Group();fsg.name='rb_fountain_scale';fsg.position.set(CX*(1-FS),Y*(1-FS),CZ*(1-FS));fsg.scale.setScalar(FS);
+      art.position.set(CX,Y,CZ);water.root.position.copy(art.position);fsg.add(art,water.root);near.add(fsg);
+      near.add(createCourtPaving({cx:CX,cz:CZ,y:Y,rect:RB2.plaza,low}));
+      tickFountain=water.tick;
+    }else{
     // fountain water: basin, two bowls, falling sheets from the bowls, 4 spout arcs + the top jet (animated, cheap: no textures)
     const wm = new THREE.MeshBasicMaterial({ color: 0x3f9fd6, transparent: true, opacity: 0.8, depthWrite: false }), jm = new THREE.MeshBasicMaterial({ color: 0xcdeeff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
     const pool = new THREE.Mesh(new THREE.CylinderGeometry(BR0 - 0.15, BR0 - 0.15, 0.04, 8), wm); pool.position.set(CX, Y + 0.62, CZ); pool.rotation.y = Math.PI / 8;
@@ -614,12 +640,19 @@ export default {
     const spout = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.1, 6, 1, true), jm); spout.position.set(0, 6.3, 0); jets.add(spout);
     const fsg = new THREE.Group(); fsg.name = 'rb_fountain_scale'; fsg.position.set(CX * (1 - FS), Y * (1 - FS), CZ * (1 - FS)); fsg.scale.setScalar(FS); fsg.add(pool, b1, b2, jets); near.add(fsg);
     near.remove(fk); fsg.add(fk);
+    tickFountain=t=>{jets.rotation.y=t*.5;spout.scale.y=1+Math.sin(t*7)*.12;pool.scale.setScalar(1+Math.sin(t*3)*.004);};
+    }
     yield;
     // far: the plaza slab, the fountain block, the bridge as one deck strip + piers
-    const kf = new Kit(); W(kf, box(PX1 - PX0, 0.6, PZ1 - PZ0), 0xc8bda7, M(CX, Y - 0.3, (PZ0 + PZ1) / 2), false); W(kf, cyl(FOUNTAIN.basinR, FOUNTAIN.basinR, 1, 8), 0xb9b2a6, M(CX, Y + 0.5, CZ), false);
+    const kf = new Kit(); W(kf, box(PX1 - PX0, 0.6, PZ1 - PZ0), 0xc8bda7, M((PX0+PX1)/2, Y - 0.3, (PZ0 + PZ1) / 2), false); if(!COURT_ON)W(kf, cyl(FOUNTAIN.basinR, FOUNTAIN.basinR, 1, 8), 0xb9b2a6, M(CX, Y + 0.5, CZ), false);
     for (let i = 0; i < 12; i++) { const t = (i + 0.5) / 12, [x, z] = along(t); W(kf, box(5.2, 0.3, HB.L / 12 + 0.1), 0xa86a3a, M(x, HB.yAt(t) - 0.15, z, HB.yaw), false); }
     for (const t of HB.piers) { const [x, z] = along(t), top = HB.yAt(t), g = H(x, z); W(kf, box(6, top - g, 4), 0xb9b2a6, M(x, (top + g) / 2, z, HB.yaw), false); }
     far.add(kf.build(MATS, OUT));
+    if(COURT_ON){
+      const silhouette=createFountainSolid(true,true),surface=createFountainWater(true,true).root;
+      for(const m of [silhouette,surface]){m.position.set(CX,Y,CZ);m.scale.setScalar(FS);far.add(m);}
+      far.add(createCourtPaving({cx:CX,cz:CZ,y:Y,rect:RB2.plaza,low:true,far:true}));
+    }
     yield;
     // [wish] the coin: a little gold disc flips from the rim into the basin, then a ring ripples out (looks only)
     const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.018, 12), new THREE.MeshStandardMaterial({ color: 0xffcd3c, metalness: 0.8, roughness: 0.3 }));
@@ -630,7 +663,7 @@ export default {
       const r = Math.max(0, (t - 0.8) / 1.4); ring.visible = r > 0 && r < 1; ring.position.set(A.coin.x, A.coin.y + 0.02, A.coin.z); ring.scale.setScalar(1 + r * 7); ring.material.opacity = 0.7 * (1 - r);
       return t < 2.2; };
     return { near, far, wish: () => { wishT = 0; }, tick(t) { if (wishT >= 0) { if (wishT === 0) wishT = t; if (!wishAt(t - wishT)) { wishT = -1; coin.visible = ring.visible = false; } }
-      jets.rotation.y = t * 0.5; spout.scale.y = 1 + Math.sin(t * 7) * 0.12; pool.scale.setScalar(1 + Math.sin(t * 3) * 0.004);
+      tickFountain(t);
       sway.position.set(cs * Math.sin(t * 0.9) * 0.03, Math.sin(t * 1.3) * 0.01, -sn * Math.sin(t * 0.9) * 0.03); } }; // sway: looks only (walk height = foot.js)
   },
   // [wish] E / tap at the rim: the toss itself is pvp.js ('pfp-wish': 100 gold on the server, then the splash + a plain line)
