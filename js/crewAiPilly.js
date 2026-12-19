@@ -65,7 +65,7 @@ function template() {
 // 1-2 nearest skinned ships shows Pilly too, as ONE static InstancedMesh per ship (rest pose baked once, vertex colours,
 // one shared Lambert material, no skinning / mixers / textures / shadows). Same seats + move() as the skinned crew.
 let LITE_MAT = null;
-function bakeLite(root, cells = 0) {
+function bakeLite(root, cells = 0, bound = true) {
   const pos = [], nrm = [], col = [], idx = [];
   // cells > 0: vertex-clustering decimation (one O(n) pass, per material so eyes/mouth survive) for LOW / phones
   const box = new THREE.Box3().setFromObject(root), cell = cells ? Math.max(1e-4, (box.max.y - box.min.y) / cells) : 0, map = new Map();
@@ -78,7 +78,12 @@ function bakeLite(root, cells = 0) {
     nm.getNormalMatrix(o.matrixWorld); mi++;
     const remap = new Array(P.count);
     for (let i = 0; i < P.count; i++) {
-      v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+      // The packed GLB's raw position accessor is in quantized bind coordinates.
+      // getVertexPosition applies the skin's bind transform (including dequantization)
+      // before we copy into a mesh that will never run the skinning shader.
+      if (bound && o.isSkinnedMesh) o.getVertexPosition(i, v);
+      else v.fromBufferAttribute(P, i);
+      v.applyMatrix4(o.matrixWorld);
       if (cell) {
         const key = mi + ':' + Math.round(v.x / cell) + ',' + Math.round(v.y / cell) + ',' + Math.round(v.z / cell);
         const hit = map.get(key);
@@ -103,6 +108,7 @@ function bakeLite(root, cells = 0) {
   return { geo, mat: LITE_MAT || (LITE_MAT = new THREE.MeshLambertMaterial({ vertexColors: true })), tris: idx.length / 3 };
 }
 
+export { bakeLite as bakeAiPillyRestPose };
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 function updateLite(state, t) {
   const far = state.far, T = state.T, u = state.mesh.material.uniforms;
@@ -377,7 +383,8 @@ function raiderFit(T) {
   const sb = new THREE.Box3().setFromObject(root, true); let bone = null; root.traverse(o => { if (o.isBone && o.name === 'arm_R') bone = o; });
   const bp = bone ? new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld) : sb.getCenter(new THREE.Vector3());
   const ss = sb.getSize(new THREE.Vector3()), frac = bp.clone().sub(sb.min).divide(ss);
-  const lg = T.liteLow.geo; if (!lg.boundingBox) lg.computeBoundingBox(); const lb = lg.boundingBox.clone(), ls = lb.getSize(new THREE.Vector3());
+  // Preserve the independent land-raider asset's existing bake and fit exactly.
+  const lg = (T.raiderLiteLow ??= bakeLite(root, 16, false)).geo; if (!lg.boundingBox) lg.computeBoundingBox(); const lb = lg.boundingBox.clone(), ls = lb.getSize(new THREE.Vector3());
   return (T.raider = { sb, sh: Math.max(1e-3, ss.y), lb, lh: Math.max(1e-3, ls.y), hand: lb.min.clone().add(frac.multiply(ls)), side: Math.sign(bp.x - (sb.min.x + sb.max.x) / 2) || -1, bone: !!bone });
 }
 const _hand = new THREE.Vector3();
@@ -389,7 +396,7 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET 
   const chop = new THREE.Group(); grip.add(chop); const sw = swordMesh(0.86); sw.rotation.x = 0.35; chop.add(sw);
   let mixer = null, actions = {}, cur = '', body = null;
   if (low) {
-    const k = height / F.lh, L = T.liteLow, m = new THREE.Mesh(L.geo, L.mat); m.name = 'pilly-raider-lite'; m.scale.setScalar(k); m.position.y = -F.lb.min.y * k; m.castShadow = m.receiveShadow = false; g.add(m); body = m;
+    const k = height / F.lh, L = T.raiderLiteLow, m = new THREE.Mesh(L.geo, L.mat); m.name = 'pilly-raider-lite'; m.scale.setScalar(k); m.position.y = -F.lb.min.y * k; m.castShadow = m.receiveShadow = false; g.add(m); body = m;
     socket.position.set(F.hand.x * k, (F.hand.y - F.lb.min.y) * k, F.hand.z * k); g.add(socket); body.userData.y0 = m.position.y;
   } else {
     const k = height / F.sh, root = cloneRig(T.root); root.name = 'pilly-raider-rig'; root.scale.setScalar(k); root.position.y = -F.sb.min.y * k; g.add(root); body = root; body.userData.y0 = root.position.y;
@@ -411,5 +418,5 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET 
     chop.rotation.x = s >= 0 ? (s < 0.35 ? -0.4 - s / 0.35 * 1.1 : -1.5 + (s - 0.35) / 0.65 * 2.4) : -0.25 + (st.still ? 0.05 * Math.sin((st.t || 0) * 2.3) : 0);
     chop.rotation.z = s >= 0 ? -0.35 : -0.15;
   }
-  return { root: g, update, socket, sword: sw, low, tris: low ? T.liteLow.tris : T.triangles, dispose: () => { mixer?.stopAllAction(); mixer?.uncacheRoot?.(body); } };
+  return { root: g, update, socket, sword: sw, low, tris: low ? T.raiderLiteLow.tris : T.triangles, dispose: () => { mixer?.stopAllAction(); mixer?.uncacheRoot?.(body); } };
 }

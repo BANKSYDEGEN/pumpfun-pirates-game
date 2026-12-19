@@ -62,3 +62,72 @@ test('macaw surface stays joined across UV seams after mobile decimation',()=>{
  assert.equal(mesh.material.side,THREE.DoubleSide);assert.equal(mesh.material.transparent,false);assert.equal(mesh.material.alphaTest,0);
  bird.userData.dispose();
 });
+
+test('owner pace/turn stay leashed and glide/bank/pitch are bounded with real articulated model',async()=>{
+ const p={root:new THREE.Group()}; p.root.add(new THREE.Mesh(new THREE.BoxGeometry(.5,1.75,.3)));
+ await syncFlyingParrot(p,'parrot_blue',async id=>instantiateFlightParrot(gltf,id));
+ const b=p._flight; b.phase=1.7; b.seed=127; b.initialized=false;
+ let pairs=0,groundProbes=0,maxStep=0,minHeading=0,maxHeading=0,near=0;
+ setParrotWorld({ground:()=>{groundProbes++;return 0;},blocked:()=>{pairs++;return false;}});
+ let last=b.wpos.clone(); let lastGlide=0,maxGlideDelta=0,deltaTurns=0;
+ for(let i=0;i<900;i++){
+  const dt=i%2===0?1/25:1/70;
+  const heading=i<310?0:i<640?Math.PI/2:Math.PI;
+  const speed=i>100&&i<680?4:0;
+  p.root.rotation.y=heading; p.root.position.x+=Math.sin(heading)*speed*dt; p.root.position.z+=Math.cos(heading)*speed*dt;
+  updateFlyingParrot(p,dt);
+  maxStep=Math.max(maxStep,last.distanceTo(b.wpos));
+  maxGlideDelta=Math.max(maxGlideDelta,Math.abs(b.glide-lastGlide));lastGlide=b.glide;
+  minHeading=Math.min(minHeading,b.heading);maxHeading=Math.max(maxHeading,b.heading);
+  assert.ok(Math.abs(b.bank)<.66&&Math.abs(b.pitch)<.45&&b.wpos.y>=1.09);
+  const d=Math.hypot(b.wpos.x-p.root.position.x,b.wpos.z-p.root.position.z);
+  assert.ok(d<13,'no disengagement during ordinary gait and changes of direction');
+  if(d<6)near++;
+  last.copy(b.wpos);
+ }
+ assert.ok(maxStep<1.5&&maxGlideDelta<.28,'no per-frame velocity or glide snap while following');
+ assert.ok(maxHeading-minHeading>2.5&&near>700);
+ assert.ok(pairs<260&&groundProbes<290,`bounded probes at normal game rate ${pairs}/${groundProbes}`);
+ disposeFlyingParrot(p);setParrotWorld(null);
+});
+
+test('rejected sample clears its movement credit; hull/house hide without work and exit launches again',async()=>{
+ const p={root:new THREE.Group()}; p.root.add(new THREE.Mesh(new THREE.BoxGeometry(.5,1.75,.3)));
+ await syncFlyingParrot(p,'parrot_red',async id=>instantiateFlightParrot(gltf,id));
+ const b=p._flight; b.phase=1.7; b.initialized=false;
+ let probes=0,blockedCalls=0,allow=true;
+ const classes=new Set();
+ globalThis.document={hidden:false,documentElement:{classList:{contains:id=>classes.has(id)}}};
+ try{
+  setParrotWorld({ground:()=>{probes++;return 0;},blocked:()=>{blockedCalls++;return !allow;}});
+  updateFlyingParrot(p,.05); assert.ok(b.bird.visible&&b.launch>0);
+  allow=false; b.avoidIn=0;
+  const before=b.wpos.clone();
+  for(let i=0;i<90;i++)updateFlyingParrot(p,1/60);
+  assert.equal(b.wpos.x,before.x); assert.equal(b.wpos.z,before.z);
+  assert.ok(blockedCalls<=17,'fall back to bounded probes while blocked');
+  allow=true;
+  for(const id of ['pfp-inhull','pfp-inhouse']){
+   const counts=[probes,blockedCalls]; classes.add(id);
+   for(let i=0;i<30;i++)updateFlyingParrot(p,1/30);
+   assert.deepEqual([probes,blockedCalls],counts);
+   assert.equal(b.bird.visible,false);assert.equal(b.initialized,false);
+   classes.delete(id);updateFlyingParrot(p,1/30);assert.ok(b.bird.visible&&b.launch>.7);
+  }
+ }finally{delete globalThis.document;disposeFlyingParrot(p);setParrotWorld(null);}
+});
+
+test('airborne collider is optional and deliberately ignores walker-only restrictions at sea',async()=>{
+ const p={root:new THREE.Group()};
+ p.root.add(new THREE.Mesh(new THREE.BoxGeometry(.5,1.75,.3)));
+ let walked=0,flew=0;
+ try {
+  setParrotWorld({ground:()=>-18,blocked:()=>{walked++;return true;},flightBlocked:(x,z,px,pz,y)=>{flew++;assert.ok([x,z,px,pz,y].every(Number.isFinite));return false;}});
+  await syncFlyingParrot(p,'parrot_red',async id=>instantiateFlightParrot(gltf,id));
+  const b=p._flight, start=b.wpos.clone();
+  for(let i=0;i<360;i++){p.root.position.z+=.14;updateFlyingParrot(p,1/30);}
+  assert.equal(walked,0);assert.ok(flew>85&&flew<=122);
+  assert.ok(b.wpos.distanceTo(start)>35);
+  assert.ok(b.wpos.distanceTo(p.root.position)<11);
+ }finally{disposeFlyingParrot(p);setParrotWorld(null);}
+});

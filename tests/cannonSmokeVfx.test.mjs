@@ -11,7 +11,8 @@ test('cannon ash uses three/five/seven existing points, never a solid ball or an
     const scene=new T.Scene(), fx=new FX(scene,q), before=scene.children.length;
     fx.muzzle(origin,direction);
     assert.equal(fx.soft.n,n);assert.equal(fx.puff.n,0);
-    assert.equal(fx.fire.n,1); assert.equal(fx.glow.n,Math.round(10*fx.q));
+    assert.equal(fx.fire.n,0); assert.equal(fx.glow.n,1+Math.round(10*fx.q));
+    assert.ok(fx.glow.size[0]>=.55 && fx.glow.size[0]<=.73); assert.ok(fx.glow.life[0]<.14);
     assert.equal(scene.children.length,before);
     assert.deepEqual(Object.keys(fx.soft.points.geometry.attributes),['position','aColor','aSize','aAlpha']);
     assert.equal(fx.soft.points.material.depthWrite,false);

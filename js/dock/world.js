@@ -143,6 +143,15 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     if (px === undefined) return foot.blocked(fx, fz);
     const [pfx, pfz] = toF(px, pz); return foot.blocked(fx, fz, pfx, pfz);
   }
+  // A companion can fly over open ocean. Use the existing spatial hash and
+  // terrain, not the walker-only sea/step rules. Two conservative footprint
+  // samples per approved short flight segment; no layer/terrain mutations.
+  function flightBlocked(x, z, px, pz, y) {
+    const [fx, fz] = toF(x, z), [sx, sz] = toF(px, pz);
+    const mx = (fx + sx) * .5, mz = (fz + sz) * .5, clearance = .72;
+    return FM.H(fx, fz) + clearance > y || FM.hitCollider(fx, fz, .40)
+      || FM.H(mx, mz) + clearance > y || FM.hitCollider(mx, mz, .40);
+  }
   // [clothes-aaa] BANKSY t232u "make them walk in stores": while your head is inside a walk-in shop room (plazaTown CAM_ROOMS: the
   // clothes shop), the orbit camera stays inside it: pulled in along the boom to 0.3 m inside the walls and under the ceiling, the way
   // the hull / houses interiors clamp theirs. Called by js/onfoot/walker.js camPos (harbor coords; the foot frame is rigid, so the
@@ -169,7 +178,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // foot.js interact points (Squad Hall, digs, treasure cave) in harbor coords
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
   const stats = { ms: Math.round(performance.now() - t0), footBuildMs: FM.BUILD_MS, foot: foot.stats };
-  return { root, foot, footGroup, atlas, ground, water, current, stand, blocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay };
+  return { root, foot, footGroup, atlas, ground, water, current, stand, blocked, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay };
 }
 
 // ship colliders -> props.js harbor zone sets (clustered, so each ship only scans the circles near it)

@@ -209,8 +209,11 @@ export class FX {
   setScale(s) { this.soft.uniforms.uScale.value = this.glow.uniforms.uScale.value = s; }
   n(c) { return Math.max(1, Math.round(c * this.q)); }
   muzzle(p, dir) {
-    this.fire.emit(p, V(dir.x * 6, 0.5, dir.z * 6), { size: rnd(0.7, 1.0), life: 0.18, color: [3, 2.2, 0.9], drag: 6 });
-    for (let i = 0; i < this.n(10); i++) this.glow.emit(p, V(dir.x * rnd(4, 12) + rnd(-1, 1), rnd(-0.5, 2), dir.z * rnd(4, 12) + rnd(-1, 1)), { color: [1, rnd(0.5, 0.8), 0.2], size: rnd(1, 2.2), life: rnd(0.12, 0.3), drag: 4 });
+    // A compact flash + warm sparks in the existing additive pool. The old
+    // opaque HDR mesh read as a second bright, solid ball in a broadside.
+    this.glow.emitRaw(p.x, p.y, p.z, dir.x * 4.1, .44, dir.z * 4.1,
+      1.42, .77, .30, rnd(.56, .72), rnd(.09, .13), 0, -.95, .86, false, 5);
+    for (let i = 0; i < this.n(10); i++) this.glow.emit(p, V(dir.x * rnd(4, 12) + rnd(-1, 1), rnd(-0.5, 2), dir.z * rnd(4, 12) + rnd(-1, 1)), { color: [1, rnd(0.5, 0.8), 0.2], size: rnd(.24, .59), life: rnd(.10, .25), alpha:.65, drag: 4 });
     // Layer a nearer ash core and a trailing, rising shell using fewer
     // sprites than the old puff+sphere pair (3/5/7 across the three tiers).
     for (let i = 0; i < this.cannonPuffs; i++) {

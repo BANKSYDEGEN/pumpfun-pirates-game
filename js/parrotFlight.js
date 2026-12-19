@@ -7,15 +7,25 @@ export const PARROT_COLORS = { parrot_green: '#3fd16a', parrot_red: '#e8231d', p
 export const isFlyingParrot = id => Object.hasOwn(PARROT_COLORS, id);
 // Chest/body, wing coverts, dark flight tips, crown: tuned independently for light and dark birds.
 const FLIGHT_PALETTES = {
- parrot_green: ['#42ad45','#2583bc','#123e76','#b43527'],
- parrot_blue: ['#edb83f','#238cdb','#143b83','#2874b2'],
- parrot_red: ['#e84630','#edbc3a','#215ba4','#cf3026'],
- parrot_cockatoo: ['#f2e9d4','#dfdcca','#969b9b','#f7d475'],
- parrot_black: ['#555c69','#46515e','#202a38','#697689'],
- parrot_gold: ['#efbe45','#dba03d','#865431','#ffe18a'],
- parrot_diamond: ['#c3e8eb','#a5cfe0','#527f9f','#e5fbf8']
+ parrot_green: ['#68c940','#36945d','#1b4c74','#c75836','#afd659',.38],
+ parrot_blue: ['#f3b63b','#419edd','#153b82','#299a87','#69d5ed',.65],
+ parrot_red: ['#dc3829','#bd281e','#174f91','#dc2c25','#f3c343',.73],
+ parrot_cockatoo: ['#f5eee3','#e8e4dd','#a3adb6','#fff1d4','#edc752',.35],
+ parrot_black: ['#666974','#394453','#141e2a','#783638','#586c7e',.23],
+ parrot_gold: ['#f5cd5b','#d79529','#7c542c','#ffe29a','#ffe191',.59],
+ parrot_diamond: ['#dbf1f4','#8ccedc','#4979a3','#e3fcff','#bbedef',.84]
 };
-let featherMask = null;
+let featherMask = null, featherMaskReady = null;
+function sharedFeatherMask() {
+  if (!featherMask) {
+    let done;
+    featherMaskReady = new Promise(resolve => { done = resolve; });
+    const url = new URL('../assets/pirates/items/v7/parrot_flight_mask.webp', import.meta.url).href;
+    featherMask = new THREE.TextureLoader().load(url, () => done(), undefined, () => done());
+    featherMask.flipY = false;
+  }
+  return featherMask;
+}
 const deltaRotation = new THREE.Quaternion();
 function rotateBone(bird, name, axis, angle) {
   const bone = bird.userData.flightBones[name], rest = bird.userData.flightRest[name]; if (!bone || !rest) return;
@@ -30,13 +40,13 @@ export function flightPose(t, phase = 0) {
   return { x: Math.cos(a) * r, y: 1.0 + .055 * Math.sin(t * 1.4 + phase), z: Math.sin(a) * r * .74,
     yaw: -a, bank: -.22 - .10 * Math.sin(t * .47 + phase), pitch: .06 * Math.cos(t * 1.4 + phase) };
 }
-export function animateParrot(bird, t, { cage = false, glide: g = null } = {}) {
-  const bones = bird.userData.flightBones;
+export function animateParrot(bird, t, { cage = false, glide: g = null, phase = t * 21, effort = 1 } = {}) {
+  bird.userData.flightBones.body?.scale.setScalar(1);
   const glide = cage ? 0 : g ?? Math.pow(Math.max(0, Math.sin(t * .63)), 8);
-  const flap = Math.sin(t * 21) * (1 - glide * .94) * (cage ? .20 : .65);
+  const flap = Math.sin(phase) * (1 - glide * .91) * (cage ? .20 : .59 * effort);
   for (const s of [-1, 1]) {
     rotateBone(bird, s < 0 ? 'wing_L' : 'wing_R', 'z', s * (flap + .10));
-    rotateBone(bird, s < 0 ? 'tip_L' : 'tip_R', 'z', s * Math.sin(t * 21 - .65) * (1-glide) * (cage ? .10 : .25));
+    rotateBone(bird, s < 0 ? 'tip_L' : 'tip_R', 'z', s * Math.sin(phase - .65) * (1-glide) * (cage ? .10 : .22 * effort));
   }
   rotateBone(bird, 'tail', 'x', .08 + .10 * Math.sin(t * 2.4));
   rotateBone(bird, 'head', 'y', .13 * Math.sin(t * 1.3));
@@ -78,7 +88,7 @@ export function colorParrot(bird, id) {
   bird.traverse(o => {
     if (o.userData.flightTint) {
       const U=o.userData.flightTint, pair=FLIGHT_PALETTES[id] || FLIGHT_PALETTES.parrot_green;
-      U.parrotBlue.value.set(pair[1]); U.parrotYellow.value.set(pair[0]); U.parrotTips.value.set(pair[2]); U.parrotCrown.value.set(pair[3]); U.parrotTintOn.value = 1;
+      U.parrotBlue.value.set(pair[1]); U.parrotYellow.value.set(pair[0]); U.parrotTips.value.set(pair[2]); U.parrotCrown.value.set(pair[3]); U.parrotBar.value.set(pair[4]); U.parrotBarAt.value = pair[5]; U.parrotTintOn.value = 1;
       return;
     }
     const a = o.geometry?.attributes.color, base = o.userData.flightColors; if (!a || !base) return;
@@ -91,7 +101,11 @@ export function colorParrot(bird, id) {
   });
 }
 export async function createFlightParrot(id = 'parrot_green') {
-  return instantiateFlightParrot(await loadPirateGLB(PARROT_MODEL), id);
+  const bird = instantiateFlightParrot(await loadPirateGLB(PARROT_MODEL), id);
+  // Preserve swatches from the first visible frame, rather than briefly
+  // rendering every fresh bird in the underlying blue/yellow paint.
+  if (featherMaskReady) await featherMaskReady;
+  return bird;
 }
 export function instantiateFlightParrot(gltf, id = 'parrot_green') {
   const bird = clone(gltf.scene), bones = {};
@@ -102,14 +116,13 @@ export function instantiateFlightParrot(gltf, id = 'parrot_green') {
     const source = Array.isArray(o.material) ? o.material[0] : o.material;
     o.material = new THREE.MeshLambertMaterial({ map: source.map || null, vertexColors: !source.map && !!o.geometry.attributes.color, side: THREE.DoubleSide });
     if (source.map) {
-      if (!featherMask) { featherMask = new THREE.TextureLoader().load(new URL('../assets/pirates/items/v7/parrot_flight_mask.webp', import.meta.url).href); featherMask.flipY = false; }
-      const U = { parrotMask: { value: featherMask }, parrotBlue: { value: new THREE.Color() }, parrotYellow: { value: new THREE.Color() }, parrotTips: { value: new THREE.Color() }, parrotCrown: { value: new THREE.Color() }, parrotTintOn: { value: 1 } };
+      const U = { parrotMask: { value: sharedFeatherMask() }, parrotBlue: { value: new THREE.Color() }, parrotYellow: { value: new THREE.Color() }, parrotTips: { value: new THREE.Color() }, parrotCrown: { value: new THREE.Color() }, parrotBar: { value: new THREE.Color() }, parrotBarAt: { value: .5 }, parrotTintOn: { value: 1 } };
       o.userData.flightTint = U;
       o.material.onBeforeCompile = shader => {
         Object.assign(shader.uniforms, U);
         shader.vertexShader = 'varying vec3 vParrotRest;\n' + shader.vertexShader;
         shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vParrotRest = position;');
-        shader.fragmentShader = 'varying vec3 vParrotRest; uniform sampler2D parrotMask; uniform vec3 parrotBlue, parrotYellow, parrotTips, parrotCrown; uniform float parrotTintOn;\n' + shader.fragmentShader;
+        shader.fragmentShader = 'varying vec3 vParrotRest; uniform sampler2D parrotMask; uniform vec3 parrotBlue, parrotYellow, parrotTips, parrotCrown, parrotBar; uniform float parrotTintOn, parrotBarAt;\n' + shader.fragmentShader;
         shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
           vec3 featherRegion = texture2D(parrotMask, vMapUv).rgb * parrotTintOn;
           // Keep texture micro-detail; mask softness blends regions instead of painting flat blocks.
@@ -117,8 +130,15 @@ export function instantiateFlightParrot(gltf, id = 'parrot_green') {
           float featherLight = dot(original, vec3(.2126,.7152,.0722));
           float saturation = (max(max(original.r,original.g),original.b)-min(min(original.r,original.g),original.b))/max(.001,max(max(original.r,original.g),original.b));
           featherRegion *= smoothstep(.22,.48,saturation); // face, eyes, beak and feet stay natural
-          float tips = smoothstep(.20,.48,abs(vParrotRest.x)) + smoothstep(.12,.40,-vParrotRest.z);
-          vec3 featherTone = mix(parrotBlue,parrotTips,clamp(tips,0.,1.));
+          // Keep the texture and soft painted masks. A band of coverts follows the
+          // skinned wings in bind space; each palette has its own placement and contrast.
+          float crossWing = abs(vParrotRest.x) + .26 * vParrotRest.z + .055 * vParrotRest.y;
+          float outerWing = smoothstep(.43,.91,crossWing);
+          float tail = smoothstep(.27,.60,-vParrotRest.y) * (1.-smoothstep(.28,.55,abs(vParrotRest.x)));
+          vec3 featherTone = mix(parrotBlue,parrotTips,max(outerWing,tail));
+          float band = 1.-smoothstep(.045,.13,abs(crossWing-parrotBarAt));
+          band *= smoothstep(.19,.33,abs(vParrotRest.x));
+          featherTone = mix(featherTone,parrotBar,band*.86);
           vec3 target = featherTone * featherRegion.r + parrotYellow * featherRegion.g + parrotCrown * featherRegion.b;
           float coverage = min(1.,dot(featherRegion,vec3(1.)));
           float referenceLight = max(.035, dot(featherRegion,vec3(.12,.50,.11)) / max(.001,coverage));
@@ -126,7 +146,7 @@ export function instantiateFlightParrot(gltf, id = 'parrot_green') {
           diffuseColor.rgb = mix(original,target/max(.001,dot(featherRegion,vec3(1.))) * detail,coverage);
 `);
       };
-      o.material.customProgramCacheKey = () => 'macaw-feather-soft-palette-v2';
+      o.material.customProgramCacheKey = () => 'macaw-feather-coverts-v3';
     }
     o.castShadow = false; o.frustumCulled = false;
     const a = o.geometry.attributes.color; if (!a) return; const base = new Float32Array(a.count * 3);
@@ -166,11 +186,8 @@ export function syncFlyingParrot(p, id, create = createFlightParrot) {
 }
 const projected = new THREE.Vector3(), _me = new THREE.Vector3(), _fwd = new THREE.Vector3(), _to = new THREE.Vector3(), _want = new THREE.Vector3(), _nx = new THREE.Vector3();
 const _pq = new THREE.Quaternion(), _bq = new THREE.Quaternion(), _e = new THREE.Euler();
-// [t2089u] Independent companion flight (like a crew member, not an orbit). World-space wander AI around the pirate:
-// picks its own targets 6-15 m out (ahead / sides / above), curves to them with banked turns, mixes glides, swoops, wide loops and
-// short airborne hover-and-look beats; leash 20 m = flies back fast; > 60 m (fast travel, sailing) = snaps back. Ground + wall checks
-// via world.ground / world.blocked (one probe every 0.1 s). Never lands on or touches the pirate. Each client runs it from a per-bird
-// seed (remote birds behave the same way; their exact path is local, nothing is synced).
+// Cosmetic world-space flight: owner's pace and heading lead the path; idle
+// birds explore nearby. The short movement probe never mutates player motion.
 export const PARROT_AI = { near: 1.5, far: 4, leash: 7, snap: 60, cruise: 6.5, sprint: 15, minUp: 1.6, maxUp: 3.2, clear: 1.2, turn: 2.4 };
 const rnd = b => (b.seed = (b.seed * 16807) % 2147483647) / 2147483647;
 function ground(x, z, fallback) { try { const g = world?.ground?.(x, z); return Number.isFinite(g) ? g : fallback; } catch { return fallback; } }
@@ -183,61 +200,140 @@ function pickGoal(b, me, yaw) {
   b.goal.set(me.x + Math.sin(ang) * dist, 0, me.z + Math.cos(ang) * dist);
   const gy = Math.max(ground(b.goal.x, b.goal.z, me.y), me.y - 3);
   b.goal.y = gy + A.minUp + rnd(b) * (b.mode === 'swoop' ? 1 : A.maxUp - A.minUp);
-  b.loopC = b.goal.clone(); b.loopDir = rnd(b) < .5 ? -1 : 1; b.loopA = Math.atan2(b.wpos.x - b.goal.x, b.wpos.z - b.goal.z);
+  b.loopC.copy(b.goal); b.loopDir = rnd(b) < .5 ? -1 : 1; b.loopA = Math.atan2(b.wpos.x - b.goal.x, b.wpos.z - b.goal.z);
   if (b.mode === 'hover') b.goal.copy(b.wpos);
+}
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const ease = (dt, rate) => 1 - Math.exp(-dt * rate);
+const angleBetween = (a,b) => Math.atan2(Math.sin(a-b), Math.cos(a-b));
+function blocked(x,z,px,pz,y) {
+  try { return !!(world?.flightBlocked || world?.blocked)?.(x,z,px,pz,y); } catch { return true; }
 }
 export function updateFlyingParrot(p, dt, camera = null, preview = false) {
   const b = p._flight; if (!b) return;
-  if (typeof document !== 'undefined' && document.hidden && !preview) return;
-  // [t2085u] inside the ship hull your parrot sits in the cage (js/dock/parrotCage.js), never flying; equip state untouched
-  if (!preview && typeof document !== 'undefined' && document.documentElement?.classList?.contains('pfp-inhull')) { b.bird.visible = false; b.initialized = false; return; }
-  const A = PARROT_AI; dt = Math.min(.05, Math.max(0, dt)); b.t += dt;
+  if (typeof document !== 'undefined' && !preview) {
+    if (document.hidden) return;
+    // The ship's authored cage still owns the perched model. Neither companion
+    // flies through the hull or a walk-in house; exiting restarts its launch.
+    const cls = document.documentElement?.classList;
+    if (cls?.contains('pfp-inhull') || cls?.contains('pfp-inhouse')) {
+      b.bird.visible = false; b.initialized = false; return;
+    }
+  }
+  const A = PARROT_AI; dt = clamp(Number.isFinite(dt) ? dt : 0,0,.05); b.t += dt;
   p.root.updateWorldMatrix(true, false); p.root.getWorldPosition(_me);
-  _fwd.set(0, 0, 1).transformDirection(p.root.matrixWorld); const yaw = Math.atan2(_fwd.x, _fwd.z);
-  if (!b.wpos) { b.wpos = new THREE.Vector3(); b.vel = new THREE.Vector3(); b.goal = new THREE.Vector3(); b.seed = 1 + Math.floor(b.phase * 1e6) % 2147483646; b.bank = 0; b.glide = 0; }
-  if (!b.initialized || b.wpos.distanceToSquared(_me) > A.snap * A.snap) { // spawn / snap beside the pirate's shoulder height + a little out
-    b.wpos.set(_me.x + Math.sin(yaw + 1.2) * 2.5, _me.y + b.h * p.root.getWorldScale(_nx).y * 1.4 + 1, _me.z + Math.cos(yaw + 1.2) * 2.5); b.vel.set(0, 0, 0); b.initialized = true; pickGoal(b, _me, yaw);
+  _fwd.set(0,0,1).transformDirection(p.root.matrixWorld); const yaw = Math.atan2(_fwd.x,_fwd.z);
+  if (!b.wpos) {
+    b.wpos = new THREE.Vector3(); b.vel = new THREE.Vector3(); b.goal = new THREE.Vector3();
+    b.loopC = new THREE.Vector3(); b.lastOwner = new THREE.Vector3(); b.ownerV = new THREE.Vector3();
+    b.approvedV = new THREE.Vector3(); b.seed = 1 + Math.floor(b.phase * 1e6) % 2147483646;
   }
-  const far = Math.hypot(b.wpos.x - _me.x, b.wpos.z - _me.z), behind = far > A.leash;
-  b.modeT -= dt; if (b.modeT <= 0 || (b.mode !== 'hover' && b.mode !== 'loop' && b.wpos.distanceToSquared(b.goal) < 2.2) || behind) pickGoal(b, _me, yaw);
-  if (behind) { b.mode = 'catch'; b.goal.set(_me.x + Math.sin(yaw) * A.near, _me.y + 2.5, _me.z + Math.cos(yaw) * A.near); }
-  let speed = behind ? A.sprint : A.cruise;
-  if (b.mode === 'loop') { b.loopA += b.loopDir * dt * .9; _want.set(b.loopC.x + Math.sin(b.loopA) * 6, b.loopC.y + 1.2 * Math.sin(b.loopA * 2), b.loopC.z + Math.cos(b.loopA) * 6); }
-  else if (b.mode === 'swoop') { _want.copy(b.goal); _want.y += Math.sin(Math.min(1, b.modeT / 4) * Math.PI) * -1.2; speed *= 1.2; }
-  else _want.copy(b.goal);
-  _to.subVectors(_want, b.wpos); const d = _to.length();
-  if (b.mode === 'hover') { _to.set(Math.sin(b.t * 1.7) * .4, Math.sin(b.t * 2.3) * .25, Math.cos(b.t * 1.3) * .4); speed = .8; }
-  else _to.multiplyScalar(1 / Math.max(.001, d)).multiplyScalar(speed * Math.min(1, d / 3 + .35));
-  b.vel.lerp(_to, 1 - Math.exp(-dt * A.turn)); // smooth curved paths: velocity eases toward the steering vector
-  _nx.copy(b.wpos).addScaledVector(b.vel, dt);
-  // keep clear of the pirate (never lands on / touches them)
-  const dx = _nx.x - _me.x, dz = _nx.z - _me.z, dh = Math.hypot(dx, dz), top = _me.y + 2.2;
-  if (dh < A.clear && _nx.y < top + .6) { const k = (A.clear - dh) / Math.max(.001, dh); _nx.x += dx * k; _nx.z += dz * k; _nx.y = Math.max(_nx.y, top + .6); }
-  b.avoidIn = (b.avoidIn || 0) - dt;
-  if (!preview && b.avoidIn <= 0) { b.avoidIn = .1;
-    b.gy = ground(_nx.x, _nx.z, Math.min(_me.y, b.gy ?? _me.y));
-    if (world?.blocked) { let hit = false; try { hit = world.blocked(_nx.x + b.vel.x * .4, _nx.z + b.vel.z * .4, b.wpos.x, b.wpos.z); } catch {} if (hit) { b.vel.multiplyScalar(-.3); b.vel.y = Math.abs(b.vel.y) + 1.5; if (!behind) pickGoal(b, _me, yaw); } }
+  if (!b.initialized || (b.wasPreview && !preview) || b.wpos.distanceToSquared(_me) > A.snap*A.snap) {
+    const out = yaw + 1.25, dx = Math.sin(out)*1.85, dz = Math.cos(out)*1.85;
+    const y = _me.y + clamp(b.h * p.root.getWorldScale(_nx).y * 1.45, 2.38, 3.05);
+    const obstructed = !preview && blocked(_me.x+dx,_me.z+dz,_me.x,_me.z,y);
+    b.wpos.set(_me.x+(obstructed ? 0 : dx), y+(obstructed ? .52 : 0), _me.z+(obstructed ? 0 : dz));
+    b.vel.set(0,0,0); b.approvedV.set(0,0,0); b.ownerV.set(0,0,0); b.lastOwner.copy(_me);
+    b.heading = out; b.bank = b.pitch = b.glide = b.flapPhase = b.avoidIn = b.avoidT = 0;
+    b.avoidSide = b.seed % 2 ? 1 : -1; b.launch = .85; b.catchup = false; b.initialized = true;
+    b.gy = b.wpos.y - 1.1;
+    pickGoal(b,_me,yaw);
   }
-  _nx.y = Math.max(_nx.y, (b.gy ?? _me.y - 5) + 1.1);
-  b.wpos.copy(_nx);
-  // pose: heading from velocity, bank into turns, pitch with climb / dive; glide while descending or cruising straight
-  const hs = Math.hypot(b.vel.x, b.vel.z), heading = hs > .3 ? Math.atan2(b.vel.x, b.vel.z) : (b.heading ?? yaw);
-  let dyaw = heading - (b.heading ?? heading); dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw)); b.heading = heading;
-  b.bank += (Math.max(-.7, Math.min(.7, -dyaw / Math.max(dt, .001) * .25)) - b.bank) * Math.min(1, dt * 4);
-  const pitch = Math.max(-.5, Math.min(.4, -Math.atan2(b.vel.y, Math.max(.5, hs)) * .8));
-  b.glide += ((b.vel.y < -.4 || (b.mode === 'cruise' && Math.abs(dyaw) < .002 && hs > 4)) ? 1 : 0) - b.glide;
-  b.glide = Math.max(0, Math.min(1, b.glide));
-  // into the pirate's local frame (the bird stays parented to the pirate root for disposal)
-  const parent = b.bird.parent || p.root; parent.updateWorldMatrix(true, false);
+  b.wasPreview = preview;
+  if (dt > 0) {
+    _to.subVectors(_me,b.lastOwner).multiplyScalar(1/dt); _to.y=0; _to.clampLength(0,A.sprint);
+    b.ownerV.lerp(_to,ease(dt,5));
+  }
+  b.lastOwner.copy(_me);
+  const ownerSpeed = Math.hypot(b.ownerV.x,b.ownerV.z);
+  const far = Math.hypot(b.wpos.x-_me.x,b.wpos.z-_me.z);
+  const catchup = far > A.leash || (b.catchup && far > A.leash-1.65);
+  b.modeT -= dt; b.launch = Math.max(0,b.launch-dt); b.avoidT = Math.max(0,b.avoidT-dt);
+  if (!catchup && (b.catchup || b.modeT <= 0 || (b.mode !== 'hover' && b.mode !== 'loop' && b.wpos.distanceToSquared(b.goal) < .95))) pickGoal(b,_me,yaw);
+  b.catchup = catchup;
+  let speed = A.cruise;
+  if (b.launch > 0) {
+    const out = yaw + 1.04;
+    _want.set(_me.x + Math.sin(out)*3.8,_me.y+3.85,_me.z + Math.cos(out)*3.8);
+    speed = 4.7 + ownerSpeed*.4;
+  } else if (catchup || ownerSpeed > 1.15) {
+    // Lead the pace of a walking owner; use velocity rather than a twitchy
+    // facing angle during a sudden camera or walking turn.
+    const course = ownerSpeed > .75 ? Math.atan2(b.ownerV.x,b.ownerV.z) : yaw;
+    const angle = course + b.avoidSide*(catchup ? .65 : 1.05);
+    _want.set(_me.x+Math.sin(angle)*2.3+b.ownerV.x*.43,_me.y+2.8,
+      _me.z+Math.cos(angle)*2.3+b.ownerV.z*.43);
+    speed = Math.min(A.sprint, A.cruise+ownerSpeed*.65+(catchup ? 3.2 : 0));
+  } else if (b.mode === 'loop') {
+    b.loopA += b.loopDir * dt * .92;
+    _want.set(b.loopC.x + Math.sin(b.loopA)*3.6,b.loopC.y + .55*Math.sin(b.loopA*2),b.loopC.z + Math.cos(b.loopA)*3.6);
+  } else if (b.mode === 'swoop') {
+    _want.copy(b.goal); _want.y -= Math.sin(clamp(b.modeT/4,0,1)*Math.PI)*.72; speed *= 1.12;
+  } else _want.copy(b.goal);
+  if (b.avoidT > 0) {
+    const a = b.heading + b.avoidSide*1.03;
+    _want.set(b.wpos.x+Math.sin(a)*2.1,b.wpos.y+.64,b.wpos.z+Math.cos(a)*2.1);
+    speed = 3.3;
+  }
+  _to.subVectors(_want,b.wpos);
+  const d = _to.length();
+  _to.multiplyScalar(Math.min(speed,d*1.55)/Math.max(.001,d));
+  if (!catchup && b.launch===0 && b.avoidT===0 && ownerSpeed<1.15 && b.mode==='hover') {
+    _to.x += Math.sin(b.t*2)*.25; _to.z += Math.cos(b.t*1.7)*.25; _to.y += Math.sin(b.t*3)*.32;
+  }
+  const dx = b.wpos.x-_me.x, dz = b.wpos.z-_me.z, dh = Math.hypot(dx,dz);
+  if (dh < A.clear+1.06 && b.wpos.y < _me.y+3.25) {
+    // Move out and up, not through the head. At the center prioritize climb.
+    const repel = clamp((A.clear+1.06-dh)*2.3,0,4);
+    _to.x += dx/Math.max(.01,dh)*repel; _to.z += dz/Math.max(.01,dh)*repel;
+    _to.y = Math.max(_to.y,repel*.85);
+  }
+  _to.y = clamp(_to.y,-2.5,3.75); _to.clampLength(0,A.sprint);
+  b.vel.lerp(_to,ease(dt,A.turn));
+  if (preview || b.avoidIn <= 1e-6) {
+    const step = .1, nx=b.wpos.x+b.vel.x*step, nz=b.wpos.z+b.vel.z*step;
+    b.avoidIn = step;
+    if (!preview) {
+      const hit = blocked(nx,nz,b.wpos.x,b.wpos.z,b.wpos.y);
+      // Never integrate the velocity for a rejected step, even on the frame
+      // detecting it. Only traverse the last approved vector for this interval.
+      if (hit) {
+        b.approvedV.set(0,0,0); b.vel.x *= .30; b.vel.z *= .30;
+        b.vel.y = Math.max(.8,b.vel.y);
+        if (b.avoidT <= .15) { b.avoidSide *= -1; b.avoidT = .64; }
+      } else {
+        b.approvedV.set(b.vel.x,0,b.vel.z);
+        b.gy = ground(nx,nz,Math.min(_me.y,b.gy));
+      }
+    } else b.approvedV.set(b.vel.x,0,b.vel.z);
+  }
+  const h = Math.hypot(b.approvedV.x,b.approvedV.z);
+  const travel = Math.min(dt,b.avoidIn);
+  b.wpos.addScaledVector(b.approvedV,travel); b.avoidIn -= travel;
+  b.wpos.y = Math.max(b.wpos.y + b.vel.y*dt,(b.gy ?? _me.y-1)+1.1,_me.y+.80);
+  if (Math.hypot(b.wpos.x-_me.x,b.wpos.z-_me.z)<A.clear) {
+    b.wpos.y = Math.max(b.wpos.y,_me.y+clamp(b.h*1.65,2.8,3.8));
+  }
+  const desiredYaw = h > .20 ? Math.atan2(b.approvedV.x,b.approvedV.z) : (ownerSpeed<.6 && b.mode==='hover' ? Math.atan2(-dx,-dz) : b.heading);
+  const turn = clamp(angleBetween(desiredYaw,b.heading)*ease(dt,5.2),-dt*2.85,dt*2.85);
+  b.heading += turn;
+  b.bank += (clamp(-turn/Math.max(dt,.001)*.42,-.65,.65) - b.bank)*ease(dt,6.2);
+  const pitch = clamp(-Math.atan2(b.vel.y,Math.max(.85,h))*.62,-.44,.36);
+  b.pitch += (pitch-b.pitch)*ease(dt,6);
+  const steady = (b.vel.y < -.48 || (Math.abs(turn)<dt*.35 && h>3.25)) && !b.launch && !b.avoidT && b.mode!=='hover';
+  b.glide += ((steady ? 1:0)-b.glide)*ease(dt,steady ? 2.2:4.8);
+  b.flapPhase = (b.flapPhase + dt*(18+5*clamp(b.vel.y/3.2,0,1)+3*clamp(.8-h,0,1))) % (Math.PI*2);
+  const parent = b.bird.parent || p.root; parent.updateWorldMatrix(true,false);
   b.position.copy(b.wpos); parent.worldToLocal(b.position);
-  if (camera && !preview) { // camera near-field bubble (first-person) + offscreen = no skinning work (the AI above keeps running)
-    if (b.wpos.distanceToSquared(camera.position) < .42) { b.bird.visible = false; return; }
+  if (camera && !preview) {
+    if (b.wpos.distanceToSquared(camera.position)<.42) { b.bird.visible=false; return; }
     projected.copy(b.wpos).project(camera);
-    if (projected.z > 1 || projected.z < -1 || Math.abs(projected.x) > 1.15 || Math.abs(projected.y) > 1.15) { b.bird.visible = false; return; }
+    if (projected.z>1 || projected.z<-1 || Math.abs(projected.x)>1.15 || Math.abs(projected.y)>1.15) { b.bird.visible=false; return; }
   }
-  b.bird.visible = true; b.bird.position.copy(b.position); b.target.copy(b.position);
-  _bq.setFromEuler(_e.set(pitch, heading, b.bank, 'YXZ')); parent.getWorldQuaternion(_pq).invert(); b.bird.quaternion.copy(_pq.multiply(_bq));
-  animateParrot(b.bird, b.t, { glide: b.mode === 'hover' ? 0 : b.glide * .85 });
+  b.bird.visible=true; b.bird.position.copy(b.position); b.target.copy(b.position);
+  _bq.setFromEuler(_e.set(b.pitch,b.heading,b.bank,'YXZ')); parent.getWorldQuaternion(_pq).invert();
+  b.bird.quaternion.copy(_pq.multiply(_bq));
+  animateParrot(b.bird,b.t,{glide:b.glide*.89,phase:b.flapPhase,effort:.91+.19*b.launch/.85});
 }
 
 export function parrotPreviewEl(id) {

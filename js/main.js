@@ -405,8 +405,9 @@ setRenderContext({ renderer, scene, camera, canWork: () => game.state !== 'playi
 const prebuildShips = (levels, gold) => prebuildNext(levels, { gold });
 prebuildShips({}, 0); // title screen idle time: first-tier ships ready before the first shop visit
 const enemies = [], balls = [], loot = [];
-const ballGeo = new THREE.SphereGeometry(0.45, 10, 8);
-const ballMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4, metalness: 0.6 });
+// Presentation scale only; collision does not read the pooled sphere radius.
+const ballGeo = new THREE.SphereGeometry(0.22, 10, 8);
+const ballMat = new THREE.MeshStandardMaterial({ color: 0x211e1b, roughness: 0.78, metalness: 0.18 });
 const ballPool = []; // [escorts] pooled cannonballs: meshes stay in the scene, hidden when idle
 function getBall() { const m = ballPool.pop() || (() => { const b = new THREE.Mesh(ballGeo, ballMat); scene.add(b); return b; })(); m.visible = false; return m; }
 function freeBall(m) { m.visible = false; ballPool.push(m); }
@@ -796,7 +797,13 @@ function launchBall(b) {
   if (!live(m) && b.owner?.mesh) { const L = gunList(b.owner, b.side || 'port'); if (L.length) m = L[(b.gi | 0) % L.length]; } // ship rebuilt (skin / upgrade) mid-ripple: use the new barrel
   // [v348] t1827u: the LIVE barrel tip: this frame's moveShip / floatShip / remote interpolation already ran (updateBalls is after them),
   // and the ship's world matrix is refreshed before the read (three.js only does that at render time otherwise)
-  if (m?.parent && b.owner?.mesh?.parent) { b.owner.mesh.updateMatrixWorld(true); m.getWorldPosition(_mp); b.mesh.position.copy(_mp); }
+  let flashAt = b.mesh.position;
+  if (m?.parent && b.owner?.mesh?.parent) {
+    b.owner.mesh.updateMatrixWorld(true); m.getWorldPosition(_mp); b.mesh.position.copy(_mp);
+    // The visual flash belongs to the current barrel, not the projectile's
+    // independent clearance step. Old/unsocketed launches keep their fallback.
+    if (live(m)) flashAt = _mp;
+  }
   // [v652] t2896u screenshot: balls hanging on the deck / rails / by the crew. Put the ball just OUTSIDE the hull on the fired side
   // (at least the hull half-beam + 0.9 m out from the centreline, never inboard of its barrel tip) and make sure its horizontal
   // velocity leaves that side (a stale / inward velocity is turned straight out of the gunports, same speed + elevation).
@@ -806,7 +813,7 @@ function launchBall(b) {
   // Player heat-seek curves via steerHoriz in updateBalls (true path = drawn). No b.ex / b.tp dual-path fake.
   b.tp = null; b.ex = null; b.ft = 0;
   window.PFP_BALL_TAP?.(b);
-  if (b.owner?.mesh) fx.muzzle(b.mesh.position, sideDir(b.owner, b.side || 'port'));
+  if (b.owner?.mesh) fx.muzzle(flashAt, sideDir(b.owner, b.side || 'port'));
 }
 function updateBalls(dt) {
   for (let i = balls.length - 1; i >= 0; i--) {
