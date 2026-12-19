@@ -21,7 +21,9 @@ import { ISLAND_GOODS, islKey, islPrice, ISL_SHOP_NAMES } from '../../inventory/
 import { RENTABLE_SHOPS as HILL_RENTABLE } from '../hillShops.js';
 import { VILLAGE_RENTABLE } from '../village.js';   // [post-village v3] the village rentals use the same rent-shop data path
 const RENTABLE_SHOPS = [...HILL_RENTABLE, ...VILLAGE_RENTABLE];
-import { t2w, t2wYaw, toHarbor } from '../coast.js';
+import { COAST_ON,t2w,t2wYaw,toHarbor,w2t } from '../coast.js';
+import { COLISEUM_ON,ARENA_CENTER,inDuel } from '../battleAreas.js';
+import { FOOT } from '../coliseum.js';
 import { ISL_BOARD_NEAR_S, ISL_BOARD_OPEN_S, tabHidden } from '../../pollScale.js'; // [scale] Fix 2: quieter wanted-board pulls
 // [v372] BANKSY t1973u "move each stand into an empty rental shop": the counter stands move off the plaza / wharf / concourse into empty
 // hill-street rent shops (rent_1 = the Treasure Trader, so never that one). Each stand sits against the shop's back wall facing the door,
@@ -68,6 +70,68 @@ export function awardedCrewCue(kind, result) {
   return kind === 'dive' || kind === 'pots' ? kind : null;
 }
 
+// The Horde is a local encounter. Use the existing sand PvP footprint,
+// not a separate permission radius or the safe surrounding concourse.
+export function createHordeArena(layout, world, full=COLISEUM_ON&&COAST_ON) {
+  const toH=(lx,lz)=>layout.footToHarbor(...t2w(lx,lz));
+  const centre=full?toH(...ARENA_CENTER):[SITES.horde.x,SITES.horde.z];
+  const legal=(x,z,y)=>{
+    if(!full)return Math.hypot(x-centre[0],z-centre[1])<=SITES.horde.r+9;
+    if(Number.isFinite(y)&&Math.abs(y-FOOT.y)>2.35)return false; // no roof/tiers projected onto sand
+    return inDuel(...w2t(...layout.harborToFoot(x,z)));
+  };
+  function edge(a) {
+    if(!full)return [centre[0]+Math.cos(a)*SITES.horde.r,centre[1]+Math.sin(a)*SITES.horde.r];
+    const ux=Math.cos(a),uz=Math.sin(a),[x,z]=ARENA_CENTER;
+    let low=0,high=Math.hypot(FOOT.lx1-FOOT.lx0,FOOT.lz1-FOOT.lz0);
+    for(let k=0;k<19;k++){
+      const mid=(low+high)*.5;
+      if(inDuel(x+ux*mid,z+uz*mid))low=mid;else high=mid;
+    }
+    return toH(x+ux*low,z+uz*low);
+  }
+  function start() {
+    const [hx,hz]=centre;
+    if(!full)return [hx,hz+3];
+    for(const [dx,dz] of [[0,0],[5,0],[-5,0],[0,5],[0,-5]]) {
+      const x=hx+dx,z=hz+dz;
+      if(legal(x,z,world.ground(x,z))&&!world.blocked(x,z)&&world.water(x,z)===null)return [x,z];
+    }
+    return null;
+  }
+  function spawn(a, used) {
+    for(const turn of [0,.12,-.12,.29,-.29,.55,-.55,.97,-.97,1.57,-1.57,Math.PI]){
+      const [bx,bz]=edge(a+turn),[cx,cz]=centre;
+      for(const r of [.79,.67,.56,.44]){
+        const x=cx+(bx-cx)*r,z=cz+(bz-cz)*r;
+        if(legal(x,z,world.ground(x,z))&&!world.blocked(x,z)&&world.water(x,z)===null&&used.every(([u,v])=>Math.hypot(x-u,z-v)>2.1))return [x,z];
+      }
+    }
+    return null;
+  }
+  function boundary() {
+    const n=full?96:48,vertices=[],colors=[],[cx,cz]=centre, c=new THREE.Color(0xff6338);
+    const attrs=(p,depth,alpha)=>{
+      const r=Math.hypot(p[0]-cx,p[1]-cz);
+      const d=depth/Math.max(1,r),x=p[0]+(cx-p[0])*d,z=p[1]+(cz-p[1])*d;
+      vertices.push(x,(full?FOOT.y+.255:world.ground(x,z)+.065),z);
+      colors.push(c.r,c.g,c.b,alpha);
+    };
+    for(let i=0;i<n;i++){
+      const a=edge(i*2*Math.PI/n),b=edge((i+1)*2*Math.PI/n);
+      for(const [o,oa,p,pa] of [[.015,0,.13,.97],[.13,.97,.36,.93],[.36,.93,.84,0]]){
+        attrs(a,o,oa);attrs(b,o,oa);attrs(a,p,pa);
+        attrs(b,o,oa);attrs(b,p,pa);attrs(a,p,pa);
+      }
+    }
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    g.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));
+    const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,toneMapped:false,side:THREE.DoubleSide}));
+    m.name='horde_arena_glow';m.visible=false;return m;
+  }
+  return {full,centre,legal,edge,start,spawn,boundary};
+}
+
 export function createMoneyMakers(ctx) {
   const { scene, world, layout, walker, pirate, battle, houses, fnet, game, toast, sfx, touch } = ctx;
   if (!C.MM_ON) return null;
@@ -92,7 +156,8 @@ export function createMoneyMakers(ctx) {
   const fitted = (S, make) => (S.door && doorBoard(S)) || make();
   const wanted = fitted(SITES.wanted, () => put(P.wantedBoard(), SITES.wanted.x, SITES.wanted.z, SITES.wanted.ry, SITES.wanted.y)); spot('wanted', 'board', fx(SITES.wanted, 1.6), fz(SITES.wanted, 1.6), 3.0, 'WANTED BOARD · CONTRACTS + BOUNTIES');
   const fm = fitted(SITES.fight, () => put(P.fightMaster(), SITES.fight.x, SITES.fight.z, SITES.fight.ry, SITES.fight.y)); spot('fight', 'coliseum', fx(SITES.fight, 1.6), fz(SITES.fight, 1.6), 3.0, 'FIGHT MASTER · PRIZE FIGHTS · BETS · HORDE');
-  const hordeRing = put(P.ring(SITES.horde.r, 0xb3121a), SITES.horde.x, SITES.horde.z); hordeRing.position.y += 0.06; hordeRing.visible = false;
+  const hordeArena=createHordeArena(layout,world);
+  const hordeRing=hordeArena.boundary(); root.add(hordeRing);
   fitted(SITES.rum, () => put(P.rumStall(), SITES.rum.x, SITES.rum.z, SITES.rum.ry, SITES.rum.y)); spot('rum', 'rum', fx(SITES.rum, 1.4), fz(SITES.rum, 1.4), 3.0, 'HARBOR RUM EXPORT STALL · SELL RUM');
   for (const [k, s] of Object.entries(SITES.crates)) { put(P.crateStack(k === 'cove' ? "COVE CONTRABAND" : 'CANNON HILL CONTRABAND'), s.x, s.z, s.ry); spot('crate_' + k, 'crate', s.x, s.z, 3.2, `SMUGGLER CRATES · ${s.name.toUpperCase()}`, { from: k }); }
   const buyerMk = {};
@@ -116,7 +181,7 @@ export function createMoneyMakers(ctx) {
   const peerCr = new Map(); // peer id -> mesh on their back
 
   // ======================= enemies (PvE) =======================
-  const pve = createEnemies({ root, ground: G, insideSafe: ctx.insideSafe, blocked: (x, z) => world.blocked(x, z), me: () => ({ x: W().x, z: W().z, alive: walkerOn() && !(battle?.me?.down > 0) && !houses?.inHouse }),
+  const pve = createEnemies({ root, ground: G, insideSafe: ctx.insideSafe, blocked: (x, z) => world.blocked(x, z), hordeFloor: hordeArena.full ? hordeArena.legal : null, me: () => ({ x: W().x, z: W().z, y: W().y, alive: walkerOn() && !(battle?.me?.down > 0) && !houses?.inHouse }),
     hurt: (n, kind) => hurt(n, kind) });
   globalThis.PFP_PVE = { sword: (Wk, f, S) => pve.sword(Wk, f, S), shot: (x, z, f, best, dmg) => pve.shot(x, z, f, best, dmg), list: pve.list };
   const walkerOn = () => !!(ctx.onFoot?.() && W().active);
@@ -198,7 +263,7 @@ export function createMoneyMakers(ctx) {
         const runsLeft = Math.max(0, C.HORDE.runsPerDay - (api.st.hordeRuns | 0));
         h += C.HORDE.waves.map((w, i) => `<div class="mm-row"><div class="ic">${w.cap ? '☠️' : '💀'}</div><div class="tx">WAVE ${i + 1} · ${w.n} Pilly gladiators${w.cap ? ' + a Cursed Captain' : ''}</div><div class="g">${gfmt(C.HORDE.gold[i])}</div></div>`).join('')
           + `<div class="mm-row"><div class="ic">🏆</div><div class="tx">CHAMPION · clear all 5<small>${gfmt(C.hordeRunGold())} a full run · ${C.HORDE.runsPerDay} paid runs a day</small></div><div class="g">+${gfmt(C.HORDE.champion)}</div></div>
-          <div class="mm-inline"><button class="mm-btn red" data-a="horde" ${horde.on || runsLeft <= 0 ? 'disabled' : ''}>${horde.on ? 'HORDE IN PROGRESS' : runsLeft > 0 ? 'STRIKE THE GONG · START' : 'COME BACK TOMORROW'}</button><span class="mm-note">${runsLeft} run${runsLeft === 1 ? '' : 's'} left today · stay inside the red ring</span></div>`;
+          <div class="mm-inline"><button class="mm-btn red" data-a="horde" ${horde.on || runsLeft <= 0 ? 'disabled' : ''}>${horde.on ? 'HORDE IN PROGRESS' : runsLeft > 0 ? 'STRIKE THE GONG · START' : 'COME BACK TOMORROW'}</button><span class="mm-note">${runsLeft} run${runsLeft === 1 ? '' : 's'} left today · stay inside the glowing sand boundary</span></div>`;
       }
       return h; },
       act: async (a, b, body) => {
@@ -233,21 +298,35 @@ export function createMoneyMakers(ctx) {
   function startHorde() {
     if (horde.on) return; const now = performance.now() / 1000; if (now < horde.cool) { say(`THE GONG IS STILL RINGING · ${Math.ceil(horde.cool - now)}s`); return; }
     if ((api.st.hordeRuns | 0) >= C.HORDE.runsPerDay) { say('THE HORDE IS SPENT FOR TODAY'); return; }
+    const start=hordeArena.start(); if(!start){say('THE ARENA FLOOR IS BLOCKED');return;}
     Object.assign(horde, { on: true, run: rid('horde'), wave: 0, next: now + 3, kills: 0, paid: 0 }); hordeRing.visible = true;
     api.st.hordeRuns = (api.st.hordeRuns | 0) + 1; api.save(); fm.userData.gong.rotation.z = 0.4; try { sfx?.cannon?.(0.25); } catch {}
-    const w = W(), x = SITES.horde.x, z = SITES.horde.z + 3; w.x = x; w.z = z; w.y = G(x, z); walker.snapCam?.(); if (battle?.setStance && !(battle.stance > 0)) try { battle.setStance(1, true); } catch {}
-    say('🔔 THE PILLY HORDE RISES<small>5 waves · stay inside the red ring</small>', 2600);
+    const w = W(), [x,z] = start; w.x = x; w.z = z; w.y = G(x, z); walker.snapCam?.(); if (battle?.setStance && !(battle.stance > 0)) try { battle.setStance(1, true); } catch {}
+    say('🔔 THE PILLY HORDE RISES<small>5 waves · stay within the glowing sand boundary</small>', 2600);
   }
-  function spawnWave(n) { const w = C.HORDE.waves[n - 1]; for (let i = 0; i < w.n; i++) { const a = (i / w.n) * 6.28 + Math.random() * 0.4, r = SITES.horde.r - 1; pve.spawn('gladiator', SITES.horde.x + Math.cos(a) * r, SITES.horde.z + Math.sin(a) * r, { tag: 'horde', hp: w.hp, home: [SITES.horde.x, SITES.horde.z], leash: 30, aggro: 40 }); }
-    if (w.cap) pve.spawn('captain', SITES.horde.x, SITES.horde.z - SITES.horde.r + 1.2, { tag: 'horde', hp: C.HORDE.captainHp, home: [SITES.horde.x, SITES.horde.z], leash: 30, aggro: 40 }); }
+  function spawnWave(n) {
+    const w=C.HORDE.waves[n-1], used=[], ratio=Math.random()*Math.PI*2, home=hordeArena.centre;
+    const slots=Array.from({length:w.n},(_,i)=>['gladiator',w.hp,ratio+i*2*Math.PI/w.n]);
+    if(w.cap)slots.push(['captain',C.HORDE.captainHp,ratio+Math.PI/w.n]);
+    // Prepare every position before spawning; the award path must never
+    // treat a missing or partially spawned wave as a clear.
+    for(const [kind,,a] of slots){
+      const legacy=kind==='captain'?[home[0],home[1]-SITES.horde.r+1.2]:[home[0]+Math.cos(a)*(SITES.horde.r-1),home[1]+Math.sin(a)*(SITES.horde.r-1)];
+      const p=hordeArena.full?hordeArena.spawn(a,used):legacy;
+      if(!p)return false;used.push(p);
+    }
+    slots.forEach(([kind,hp],i)=>pve.spawn(kind,...used[i],{tag:'horde',hp,home,leash:hordeArena.full?67:30,aggro:hordeArena.full?125:40}));
+    return true;
+  }
   async function payWave(n) { const r = await api.call('isl_horde', { run: horde.run, wave: n }); if (r?.ok) { const g = r.delta | 0; horde.paid += g; say(`💀 WAVE ${n} CLEARED · +${gfmt(g)}${n === 5 ? '<small>🏆 HORDE CHAMPION!</small>' : `<small>wave ${n + 1} in 12s</small>`}`, 2600); } else say(`WAVE ${n} CLEARED<small>${why(r)}</small>`); }
   function endHorde(won, msg) { if (!horde.on) return; horde.on = false; hordeRing.visible = false; pve.clear('horde'); horde.cool = performance.now() / 1000 + (C.MM_FAST ? 5 : C.HORDE.cooldownS); fm.userData.gong.rotation.z = 0;
     if (!won) say(`☠ HORDE OVER · ${msg}<small>you kept ${gfmt(horde.paid)}</small>`, 2800); }
   function tickHorde() { if (!horde.on) return; const now = performance.now() / 1000, w = W();
-    if (Math.hypot(w.x - SITES.horde.x, w.z - SITES.horde.z) > SITES.horde.r + 9) { endHorde(false, 'you left the ring'); return; }
+    hordeRing.material.opacity=.91+.09*Math.sin(now*1.9);
+    if (!hordeArena.legal(w.x,w.z,w.y)) { endHorde(false, 'you left the arena floor'); return; }
     const al = pve.alive('horde').length;
-    if (horde.wave > 0 && al === 0 && horde.next === 0) { const n = horde.wave; payWave(n); if (n >= 5) { horde.on = false; endHorde(true); return; } horde.next = now + 12.5; }
-    if (horde.next && now >= horde.next) { horde.next = 0; horde.wave++; spawnWave(horde.wave); say(`💀 WAVE ${horde.wave}/5${C.HORDE.waves[horde.wave - 1].cap ? '<small>a CURSED CAPTAIN leads them</small>' : ''}`, 1600); }
+    if (horde.wave > 0 && al === 0 && horde.next === 0) { const n = horde.wave; payWave(n); if (n >= 5) { endHorde(true); return; } horde.next = now + 12.5; }
+    if (horde.next && now >= horde.next) { horde.next = 0; horde.wave++; if(!spawnWave(horde.wave)){endHorde(false,'the arena floor is blocked');return;} say(`💀 WAVE ${horde.wave}/5${C.HORDE.waves[horde.wave - 1].cap ? '<small>a CURSED CAPTAIN leads them</small>' : ''}`, 1600); }
   }
 
   // ======================= 3. SMUGGLER CRATE RUNS =======================

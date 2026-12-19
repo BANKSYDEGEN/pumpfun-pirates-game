@@ -79,7 +79,14 @@ export function createEnemies(ctx) {
   const alive = (tag = null) => list.filter(e => !e.dead && (tag === null || e.tag === tag));
   // These guards apply only to the jungle encounter, not scripted arena or story fights.
   const scoutOpen = (x, z) => !ctx.insideSafe?.(x, z);
-  const canHit = (e, x, z) => e.kind !== 'stalker' || (scoutOpen(x, z) && scoutOpen(e.x, e.z));
+  const hordeHasFloor=(e)=>e.tag==='horde'&&!!ctx.hordeFloor;
+  const canHit = (e, x, z) => {
+    if(hordeHasFloor(e)){
+      const m=ctx.me?.();
+      if(!m?.alive || !ctx.hordeFloor(m.x,m.z,m.y) || !ctx.hordeFloor(x,z,m.y) || !ctx.hordeFloor(e.x,e.z))return false;
+    }
+    return e.kind !== 'stalker' || (scoutOpen(x, z) && scoutOpen(e.x, e.z));
+  };
   // sword arc from the walker (battle.js swordHit): W position, f forward, S { reach, arc, dmg }
   function sword(W, f, S) {
     let any = false; for (const e of list) { if (e.dead || !canHit(e, W.x, W.z)) continue; const dx = e.x - W.x, dz = e.z - W.z, d = Math.hypot(dx, dz); if (d > (S.reach || 2.2) + 0.7 * (e.K.scale || 1)) continue;
@@ -94,7 +101,7 @@ export function createEnemies(ctx) {
   }
   function tick(dt, t) {
     const me = ctx.me(); let near = false;
-    const blocked = (x, z, e) => (e.kind === 'stalker' && !scoutOpen(x, z)) || ctx.blocked?.(x, z, e);
+    const blocked = (x, z, e) => (hordeHasFloor(e) && !ctx.hordeFloor(x,z)) || (e.kind === 'stalker' && !scoutOpen(x, z)) || ctx.blocked?.(x, z, e);
     for (const e of [...list]) {
       const o = e.o, K = e.K;
       if (e.dead) { e.dead -= dt; o.rotation.x = Math.min(1.45, o.rotation.x + dt * 3); o.position.y -= dt * 0.25; if (e.dead <= 0) remove(e); continue; }
@@ -117,7 +124,7 @@ export function createEnemies(ctx) {
       }
       // separate from the others (no stacking)
       if (!hold) for (const q of list) if (q !== e && !q.dead) { const sx = e.x - q.x, sz = e.z - q.z, sd = Math.hypot(sx, sz); if (sd > 0.01 && sd < 0.9) { const n = (0.9 - sd) * 0.5 / sd, nx = e.x + sx * n, nz = e.z + sz * n;
-        if ((!ctx.directive && e.kind !== 'stalker') || !blocked(nx, nz, e)) { e.x = nx; e.z = nz; } } }
+        if ((!ctx.directive && e.kind !== 'stalker' && !hordeHasFloor(e)) || !blocked(nx, nz, e)) { e.x = nx; e.z = nz; } } }
       e.walk += (moving ? dt * (chase ? 9 : 5) : 0); e.swing = Math.max(0, e.swing - dt);
       o.position.set(e.x, ctx.ground(e.x, e.z), e.z); o.rotation.y = e.yaw;
       const U = o.userData, sw = Math.sin(e.walk) * (moving ? 0.6 : 0);

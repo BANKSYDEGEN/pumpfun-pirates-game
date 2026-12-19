@@ -7,11 +7,10 @@ import './helpers/threeRegister.mjs';
 import * as THREE from 'three';
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
-test('horde kinds are dressed as Pilly: raider + captain + gladiator, lazy import, ?pillyraiders=0 = bones, stalkers untouched', () => {
+test('horde raiders, captains and gladiators use lazy Pilly dressing; Blackwake Scouts can share the humanoid rig', () => {
   const E = read('js/island/moneyMakers/enemies.js');
-  assert.match(E, /\(kind === 'raider' \|\| kind === 'captain' \|\| kind === 'gladiator'\) && PILLY_RAIDERS/);
+  assert.match(E, /\(kind === 'stalker' \|\| kind === 'raider' \|\| kind === 'captain' \|\| kind === 'gladiator'\) && PILLY_RAIDERS/);
   assert.match(E, /import\('\.\.\/\.\.\/crewAiPilly\.js'\)/); assert.ok(!/^import[^\n]*crewAiPilly/m.test(E), 'no static Pilly import');
-  assert.ok(!/kind === 'stalker'\) && PILLY_RAIDERS|stalker' \|\|/.test(E.match(/if \(\(kind[^\n]*/)[0]), 'jungle stalkers stay stalkers');
   assert.match(E, /PILLY_RAIDERS = !\(/);
 });
 
@@ -33,7 +32,7 @@ test('runtime: a gladiator gets the Pilly body (bone rig hidden), dies and is re
   const root = new THREE.Group();
   const pve = createEnemies({ root, ground: () => 0, me: () => ({ x: 0, z: 0, alive: true }), hurt: () => {} });
   const g = pve.spawn('gladiator', 3, 0, { tag: 'horde' }), s = pve.spawn('stalker', -3, 0, { tag: 'stalkers' });
-  assert.ok(g.pilly, 'gladiator is dressed as Pilly'); assert.equal(s.pilly, undefined, 'stalker is not');
+  assert.ok(g.pilly, 'gladiator is dressed as Pilly'); assert.ok(s.pilly, 'Blackwake Scout uses the existing humanoid dressing');
   // let the lazy Pilly import settle (node cannot fetch the GLB over http: the bone body then stays, as the documented fallback)
   for (let i = 0; i < 40 && g.pilly?.pending; i++) await new Promise(r => setTimeout(r, 50));
   const P = g.o.userData.pilly;

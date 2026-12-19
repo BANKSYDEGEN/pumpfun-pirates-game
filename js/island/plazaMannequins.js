@@ -31,7 +31,7 @@ export const BLANK_FORMS = new Set(['shop_clothes']);
 export const NECK = { m: 0.86, f: 0.9 };   // bind pose metres: nothing above this moves
 export const SHRINK = 0.012;   // metres (bind pose) the bare body sits inside the garments it wears
 export const STATUE_TONE = 0xbcae9a;   // pale warm stone: reads against the cream walls, warm under the shop's painted lamps
-let _matUsers = 0; const _geo = {}, _mats = {}, _lookClones = new Map();   // source garment material -> its lit clone (clothes shop)
+let _matUsers = 0; const _geo = {}, _mats = {}, _lookClones = new Map(), _linenClones = new Map();   // source garment material -> its lit clone (clothes shop)
 export function mannequinMaterial(src = null, key = 'm', v8 = false, cache = true) {   // one matte stone per sex (it borrows that body's own albedo for value only)
   const style = key + (v8 ? '-v8' : '');
   if (!cache || !_mats[style]) { const m = new THREE.MeshLambertMaterial({ color: STATUE_TONE, map: src?.map || null, normalMap: src?.normalMap || null, side: THREE.DoubleSide, name: 'mannequin_stone' });
@@ -82,12 +82,23 @@ async function blankBody(p, fem, low) {
 }
 export function disposeBlankForms() { for (const k of Object.keys(_geo)) { Promise.resolve(_geo[k]).then(g => g?.dispose?.()); delete _geo[k]; }
   for (const k of Object.keys(_mats)) { _mats[k].dispose(); delete _mats[k]; }   // the borrowed albedo stays: it belongs to the shared V7 asset
-  for (const m of _lookClones.values()) m.dispose(); _lookClones.clear(); }
+  for (const cache of [_lookClones, _linenClones]) { for (const m of cache.values()) m.dispose(); cache.clear(); } }
 // the garments on a blank form: one lit clone per source material (shared by every form wearing it; the player's own materials untouched)
-function litClone(src, look) {
-  if (!src || src.userData?.mannequin) return src; let c = _lookClones.get(src);
-  if (!c) { c = src.clone(); c.onBeforeCompile = src.onBeforeCompile; if (src.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey) c.customProgramCacheKey = src.customProgramCacheKey;
-    c.userData = { ...src.userData }; delete c.userData.clothesLook; look(c); _lookClones.set(src, c); }
+function litClone(src, look, linen = false) {
+  if (!src || src.userData?.mannequin) return src;
+  const cache = linen && src.isMeshBasicMaterial ? _linenClones : _lookClones;
+  let c = cache.get(src);
+  if (!c) {
+    // Only the women's linen window display: lean geometry is retained,
+    // but cloth responds to light instead of flattening to an unlit white box.
+    c = cache === _linenClones ? new THREE.MeshLambertMaterial({
+      name: 'display_linen', map: src.map, vertexColors: src.vertexColors,
+      color: src.color.clone().multiplyScalar(.76), side: src.side,
+      alphaTest: src.alphaTest, transparent: src.transparent, opacity: src.opacity,
+      depthWrite: src.depthWrite, toneMapped: src.toneMapped, fog: src.fog,
+    }) : src.clone();
+    c.onBeforeCompile = src.onBeforeCompile; if (src.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey) c.customProgramCacheKey = src.customProgramCacheKey;
+    c.userData = { ...src.userData }; delete c.userData.clothesLook; look(c); cache.set(src, c); }
   return c;
 }
 // These display poses are frozen at .35 s: compute exact posed bounds once, not every frame.
@@ -123,7 +134,14 @@ export function addMaleShopDisplays(parent, id, low = false, look = null) {
     const p = await PirateGLB.create({ lod: 'lo', v8Display: !low, female: !!d.female });
     await applyGear(p, { ...d.gear, body: d.female ? 1 : 0, pants: 'classic_pants', boots: 'boots_classic' });
     if (blank) { const sm = await blankBody(p, !!d.female, true); if (sm && look && !sm.userData.clothesLook) look(sm);
-      if (look) p.root.traverse(o => { if (o.isMesh && o.material && !o.userData.blank) o.material = Array.isArray(o.material) ? o.material.map(m => litClone(m, look)) : litClone(o.material, look); }); }
+      if (look) {
+        const linen = p.v8 && d.female && d.gear.outfit === 'shirt' ? p.items.outfit?.obj : null;
+        p.root.traverse(o => {
+          if (!o.isMesh || !o.material || o.userData.blank) return;
+          const finish = m => litClone(m, look, o === linen);
+          o.material = Array.isArray(o.material) ? o.material.map(finish) : finish(o.material);
+        });
+      } }
     p.mixer.setTime(.35);
     const fit = d.height && fitStoreMerchant(p.root, d.y, d.height);
     p.root.name = 'v7_mannequin_' + id + '_' + i;

@@ -1204,11 +1204,21 @@ export function v8ClassicPantsAsset(p, id) {
   if (id !== 'classic_pants' || p.v8 !== true || p.forCrew || (p.lod !== 'hi' && p.lod !== 'lo')) return null;
   return `assets/pirates/items/v8_classic_pants_r1/classic_pants_${p.female ? 'female' : 'male'}_${p.lod}.glb`;
 }
+// Native V8 officer outfit (existing Captain's Coat and Gold-Toe IDs).
+// The lean coat pair is only for opted-in desktop V8 displays.
+export function v8OfficerAsset(p, id, low) {
+  if (p.v8 !== true || p.forCrew || (p.lod !== 'hi' && p.lod !== 'lo')) return null;
+  const sex = p.female ? 'female' : 'male';
+  if (id === 'suit') return `assets/pirates/items/v8_officer_r1/suit_${sex}_${p.lod}.glb`;
+  if (id === 'boots_gold' && !low && p.lod === 'hi')
+    return `assets/pirates/items/v8_officer_r1/boots_gold_${sex}_hi.glb`;
+  return null;
+}
 async function buildV5(p, def, opts, low, body, skel, names) {
   if (def.meshy) { const o = await meshyScene(def.meshy, def.id); o.name = 'item_' + def.id; o.position.fromArray(PET_RIG[def.id].anchor); body.parent.add(o); if (o.userData.layer) p.addPost?.('items', itemsPost, 2); return { obj: o }; }   // [v360] beside your foot (bind space)
   const base = p.female ? 'female' : 'male', sourceURL = def.v5[base][p.lod];
   const url = p.forCrew && p.v7 ? CREW_ITEM_LODS[sourceURL] || sourceURL : sourceURL;
-  const finishURL = v8CoatAsset(p, def.id, low) || v8DeckAsset(p, def.id, low) || v8ClassicPantsAsset(p, def.id);
+  const finishURL = v8CoatAsset(p, def.id, low) || v8DeckAsset(p, def.id, low) || v8ClassicPantsAsset(p, def.id) || v8OfficerAsset(p, def.id, low);
   const { geo: g0, mat } = finishURL
     ? await v5Geometry(finishURL, names).catch(() => v5Geometry(url, names))
     : await v5Geometry(url, names);
