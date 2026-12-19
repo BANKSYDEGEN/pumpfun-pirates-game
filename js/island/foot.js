@@ -15,6 +15,7 @@ import * as CO from './coast.js';
 import { activeDigs } from './digSpots.js';
 import { AREA_TERRAIN, registerAreas, createAreas, FORT_WALKIN, RB_ON } from './areas/index.js'; // [island-rework] the six rework areas (lazy-built, per-area culling) // [island-rework] dig spots: one shared registry (baked coords; server lists generated from it)
 import * as PV from './plazaTown.js'; // [Timothy] ?plaza=2 harbor town blockout (off by default)
+import { fortRidgeRock } from './areas/fort.js';
 import { paveCover, PAVE_TOWN_BB } from './paveCover.js'; // [ground-lowres] cut terrain under every street / floor so LOW 8 m LOD cannot poke through
 import * as BT from './battery.js'; // [Timothy] headland battery: ramp, gun deck, playable guns
 import * as BA from './battleAreas.js'; // [Timothy] battle areas: MUSKET RANGE + SWORD PIT (pads, paths, art)
@@ -503,6 +504,7 @@ function splatAt(i, j, w) {
   } else {
     paint(5, Math.max(sm(1.05, 1.5, sl), sm(0.4, 0.7, sl) * (1 - sm(10, 22, TRP_G[q]))));
   }
+  if (COASTM && FORT_WALKIN) paint(4, fortRidgeRock(x,z,h,sl));
   paint(6, paveAt(q, x, z) * PAVE_FLAT(sl)); // [bridge-path-fix] paved trails: Main Street's cobble layer on the walkable floor only
   paint(6, 1 - sm(STREET.half + 1.6, STREET.half + 3.2, STg[q])); // cobbles run right up to the house fronts
   if (COASTM) paint(6, BT.pave(...worldToTown(x, z))); // [Timothy] battery ramp + gun deck
@@ -1797,14 +1799,25 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const FARTREE = !(typeof location !== 'undefined' && /[?&]fartree=0(&|$)/.test(location.search));
   const FILL_NEAR = {}, FILL_POOL = []; let fillPi = 0; // [dock-lag] scratch for fill()
   const FILL_PAIR = (d, t) => { let q = FILL_POOL[fillPi]; if (!q) q = FILL_POOL[fillPi] = [0, null]; fillPi++; q[0] = d; q[1] = t; return q; };
-  function fill(cx, cz, all = false) {
+  // The elevated Harbor camera sees past the ordinary walking/ship tree radius.
+  // Reuse the no-shadow far mesh, only on authored ridge trees, with a separate budget.
+  function fill(cx, cz, all = false, cy = 0) {
+    const lx = cx - TOWN.x, lz = cz - TOWN.z;
+    const ridge = !all && FARTREE && !low && !!nat && COASTM
+      ? Math.min(sm(42, 78, cy), sm(-310, -265, lx), 1 - sm(185, 235, lx),
+        sm(-65, -20, lz), 1 - sm(235, 285, lz)) : 0;
+    const ridgeCap = Math.floor(36 * ridge), ridgeReach = 330 + 290 * ridge;
+    let ridgeNear = 0, ridgeFar = 0;
     fillPi = 0;
     for (const b of BUCKETS) b.n = 0;
-    for (const k of KINDS) { const R = all ? 5000 : RMAX[k], near = FILL_NEAR[k] || (FILL_NEAR[k] = []); near.length = 0;   // [dock-lag] reused scratch (was a new array + pair arrays per kind per refill)
+    for (const k of KINDS) { const R = all ? 5000 : k === 'trees' && ridgeCap ? ridgeReach : RMAX[k], near = FILL_NEAR[k] || (FILL_NEAR[k] = []); near.length = 0;   // [dock-lag] reused scratch (was a new array + pair arrays per kind per refill)
       for (const t of spots[k]) { const d = (t[0] - cx) ** 2 + (t[2] - cz) ** 2; if (d < R * R) near.push(FILL_PAIR(Math.sqrt(d), t)); }
       near.sort((a, b) => a[0] - b[0]);
       const bl = BUCKETS.filter(b => b.kinds.includes(k));
-      for (const [d, t] of near) { const v = Math.floor(t[3] * 37) % 3, b = all ? bl[bl.length - 1] : bl.find(b => d >= b.r0 && d < b.r1 && (b.v < 0 || b.v === v) && b.n < b.cap); if (!b || b.n >= b.cap) continue;
+      for (const [d, t] of near) { const outer = k === 'trees' && ridgeCap > 0 && d >= treeReach, innerBand = d < 475;
+        if (outer && (Math.floor(t[3] * 9973) % 8 || (innerBand ? ridgeNear : ridgeFar) >= ridgeCap)) continue;
+        const v = Math.floor(t[3] * 37) % 3, b = all || outer ? bl[bl.length - 1] : bl.find(b => d >= b.r0 && d < b.r1 && (b.v < 0 || b.v === v) && b.n < b.cap); if (!b || b.n >= b.cap) continue;
+        if (outer) { if (innerBand) ridgeNear++; else ridgeFar++; }
         const thin = FARTREE && !all && k === 'trees' && d > 165; if (thin && Math.floor(t[3] * 9973) % 2) continue;   // [perf6] &fartree=0: past 165 m every other tree (the kept ones 20% bigger), the far tree mesh was 115k tris
         const s = (SC[k][0] + t[3] * SC[k][1]) * (thin ? 1.2 : 1), tall = k === 'cliffs' ? 1.0 + t[3] * 0.6 : k === 'trees' ? 0.9 + t[3] * 0.3 : 0.9 + t[3] * 0.4;
         _q.setFromAxisAngle(_up, t[3] * 40); _s.set(s, s * tall, s); _p.set(t[0], H(t[0], t[2]) - (k === 'rocks' ? 0.45 * s : k === 'cliffs' ? 0.9 * s : 0.3), t[2]); _m.compose(_p, _q, _s); b.m.setMatrixAt(b.n++, _m); } }
@@ -1854,7 +1867,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       c.mesh.visible = true; }
     if (all) { if (!allDone) { fill(0, 0, true); for (const b of BUCKETS) if (b.kinds.includes('ferns') || b.kinds.includes('rocks')) b.m.count = 0; imGrass.count = imFlow.count = 0; allDone = true; lastP.set(1e9, 0, 0); } }
     else { allDone = false;
-      if (cam.distanceTo(lastP) > 6) { fill(cam.x, cam.z); lastP.copy(cam); }
+      if (cam.distanceTo(lastP) > 6) { fill(cam.x, cam.z, false, cam.y); lastP.copy(cam); }
       if (cam.distanceTo(lastG) > 4) { fillGrass(cam.x, cam.z); lastG.copy(cam); } }
     for (const b of BUCKETS) b.m.visible = b.m.count > 0; imGrass.visible = imGrass.count > 0; imFlow.visible = imFlow.count > 0; // an empty InstancedMesh still costs a call (+1 per shadow pass)
     for (const g of groups) { const bs = g.geometry.boundingSphere, d = Math.hypot(bs.center.x - cam.x, bs.center.z - cam.z) - bs.radius, on = all || d < GROUP_R, far = g.userData.far;

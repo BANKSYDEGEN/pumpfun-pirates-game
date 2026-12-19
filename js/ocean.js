@@ -661,19 +661,28 @@ export function createSky() {
         float mMix = pow(y01, 0.35);
         vec3 col = mix(uHorizon, uMid, clamp(1.0 - hMix * 0.85, 0.0, 1.0));
         col = mix(col, uZenith, mMix * (1.0 - hMix * 0.2));
-        // opposite-horizon belt-of-Venus pastel during golden hour
+        // Preserve the lowest atmosphere exactly at the sea join. Above it,
+        // separate a small bright solar sector from the cool opposite sky.
         vec3 flatD = normalize(vec3(d.x, 0.001, d.z));
         vec3 sunFlat = normalize(vec3(uSunDir.x, 0.001, uSunDir.z));
         float sunAz = max(dot(flatD, sunFlat), 0.0);
         float antiAz = max(dot(flatD, -sunFlat), 0.0);
-        float horizonBand = exp(-max(y, 0.0) * 10.0);
-        col += uSunColor * vec3(1.0, 0.55, 0.25) * pow(sunAz, 3.0) * horizonBand * uGolden * 0.85 * uSunVis;
-        col += vec3(0.55, 0.35, 0.55) * pow(antiAz, 2.0) * horizonBand * uGolden * 0.35;
+        float horizonBand = exp(-y01 * 10.0);
+        float graded = smoothstep(0.025, 0.125, y);
+        vec3 oldGlow = uSunColor * vec3(1.0, 0.55, 0.25) * pow(sunAz, 3.0) * horizonBand * uGolden * 0.85 * uSunVis
+                     + vec3(0.55, 0.35, 0.55) * pow(antiAz, 2.0) * horizonBand * uGolden * 0.35;
+        vec3 newGlow = vec3(0.76, 0.43, 0.24) * pow(sunAz, 6.0) * exp(-y01 * 8.0) * uGolden * 0.63 * uSunVis
+                     + vec3(0.21, 0.20, 0.29) * pow(antiAz, 4.0) * horizonBand * uGolden * 0.21;
+        col += mix(oldGlow, newGlow, graded);
+        float luminance = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        vec3 duskAir = luminance * vec3(0.83, 0.97, 1.08);
+        col = mix(col, duskAir, graded * uGolden * (0.22 + 0.20 * (1.0 - sunAz)));
 
-        // --- sun disc + Mie corona
+        // --- sun disc + Mie corona, bright close to the sun instead of a broad rim
         float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
         float disc = smoothstep(0.9994, 0.99985, sunDot);
-        float corona = pow(sunDot, 48.0) * 0.40 + pow(sunDot, 12.0) * 0.12 + pow(sunDot, 4.0) * 0.04; // [v392] BANKSY 'lower the sun glare': tighter, dimmer halo (was 32/8/2.5 @ .55/.25/.12 x1.45)
+        float oldCorona = pow(sunDot, 48.0) * 0.40 + pow(sunDot, 12.0) * 0.12 + pow(sunDot, 4.0) * 0.04;
+        float corona = mix(oldCorona, pow(sunDot, 59.0) * 0.37 + pow(sunDot, 18.0) * 0.078, graded);
         col += uSunColor * (disc * 3.0 + corona * 0.9) * uSunVis * (1.0 - uStorm * 0.85);
 
         // --- moon disc + soft lunar halo
@@ -682,38 +691,45 @@ export function createSky() {
         float moonHalo = pow(moonDot, 48.0) * 0.40 + pow(moonDot, 12.0) * 0.08; // [v393] BANKSY 'do same with moon glare': tighter, dimmer halo (was 28/5 @ .65/.22)
         col += vec3(0.85, 0.90, 1.0) * (moonDisc * 2.4 + moonHalo * 0.8) * uMoonVis * (1.0 - uStorm);
 
-        // --- fair-weather cumulus (SPARSE) / storm overcast — never grey-out sunny Caribbean sky
-        vec2 uv = d.xz / (abs(d.y) + 0.22) * 1.2 + vec2(uTime * 0.014, uTime * 0.007);
-        float c = fbm(uv) + 0.12 * fbm(uv * 2.5 - uTime * 0.035);
-        c += 0.22 * uStorm;
-        float m = smoothstep(0.02, 0.35, y); // keep horizon clearer
-        // higher threshold = fewer clouds in fair weather; storm drops threshold for heavy cover
-        float cover = mix(0.68, 0.28, uStorm);
-        float s1 = smoothstep(cover, cover + 0.06, c);
-        float s2 = smoothstep(cover + 0.10, cover + 0.16, c);
-        float s3 = smoothstep(cover + 0.20, cover + 0.26, c);
-        // fair-weather day clouds (white) vs night moonlit indigo — never wash the starfield grey
-        vec3 dayDark = vec3(0.62, 0.68, 0.78), dayMid = vec3(0.88, 0.91, 0.95), dayLite = vec3(1.0, 1.0, 1.0);
-        vec3 nightDark = vec3(0.03, 0.05, 0.11), nightMid = vec3(0.06, 0.09, 0.18), nightLite = vec3(0.11, 0.16, 0.28);
+        // Two perspective decks. Four density octaves for the clustered
+        // cumulus, two coarse samples toward the sun for self-shadow, two
+        // elongated high-cloud samples. No textures, ray march or extra pass.
+        vec2 uv = d.xz / (y01 + 0.20) * 2.65 + vec2(19.7, 7.1) - vec2(0.012, 0.0055) * uTime;
+        float mass = noise(uv) * 0.53 + noise(uv * 2.03 + 4.1) * 0.27;
+        float c = mass + noise(uv * 4.1 + 11.8) * 0.127 + noise(uv * 8.13 - 3.7) * 0.073;
+        float cover = mix(0.565, 0.36, uStorm);
+        float s1 = smoothstep(cover - 0.023, cover + 0.084, c);
+        float core = smoothstep(cover + 0.04, cover + 0.24, c);
+
+        vec2 ray = uSunDir.xz * (0.19 + y01 * 0.25) + vec2(0.037, -0.018);
+        float ahead = noise(uv + ray) * 0.53 + noise((uv + ray) * 2.03 + 4.1) * 0.27;
+        float facing = smoothstep(-0.025, 0.119, mass - ahead + 0.02);
+        float night = clamp(uStarVis, 0.0, 1.0);
         float dayW = clamp(uSunVis, 0.0, 1.0);
-        vec3 fairDark = mix(nightDark, dayDark, dayW);
-        vec3 fairMid  = mix(nightMid, dayMid, dayW);
-        vec3 fairLite = mix(nightLite, dayLite, dayW);
-        vec3 cDark = mix(fairDark, vec3(0.06, 0.08, 0.11), uStorm);
-        vec3 cMid  = mix(fairMid,  vec3(0.13, 0.17, 0.22), uStorm);
-        vec3 cLite = mix(fairLite, vec3(0.24, 0.30, 0.37), uStorm);
-        float rim = pow(max(dot(normalize(vec3(d.x, 0.15, d.z)), normalize(uSunDir)), 0.0), 2.0);
-        cLite = mix(cLite, mix(uSunColor, vec3(1.0, 0.55, 0.3), uCloudWarm), rim * uSunVis * (0.35 + 0.55 * uCloudWarm));
-        vec3 cloud = mix(cDark, cMid, s2);
-        cloud = mix(cloud, cLite, s3);
-        cloud += uSunColor * vec3(1.0, 0.5, 0.25) * uCloudWarm * (s1 - s2 * 0.4) * 0.9;
-        // [v345] night: ~18% cloud cover so 82%+ is crystal starry indigo; storm: solid overcast
-        float fairAmt = mix(0.55, 0.12, clamp(uStarVis, 0.0, 1.0));
-        float cloudAmt = s1 * m * mix(fairAmt, 0.96, uStorm);
+        vec3 shadow = mix(vec3(0.038, 0.061, 0.112), vec3(0.27, 0.35, 0.45), dayW);
+        vec3 lit = mix(vec3(0.15, 0.22, 0.33), vec3(0.96, 0.94, 0.88), dayW);
+        shadow = mix(shadow, vec3(0.055, 0.073, 0.10), uStorm * 0.90);
+        lit = mix(lit, vec3(0.26, 0.32, 0.39), uStorm * 0.86);
+        float lightSide = clamp(facing * 0.70 + (1.0 - core) * 0.21 + 0.10, 0.0, 1.0);
+        vec3 cloud = mix(shadow, lit, lightSide);
+        float rimLight = facing * (1.0 - core) * pow(sunAz, 2.0) * dayW * uCloudWarm * (1.0 - uStorm);
+        cloud = mix(cloud, vec3(0.94, 0.63, 0.45), rimLight * 0.42);
+
+        // High thin bands flatten toward the horizon and drift at a distinct
+        // rate. Atmosphere eats their contrast long before the sea edge.
+        vec2 highUV = vec2(d.x * 0.86 + d.z * 0.5, d.z * 0.86 - d.x * 0.5) / (y01 + 0.18);
+        highUV = highUV * vec2(1.8, 5.4) + vec2(36.1, -27.0) + vec2(-0.004, 0.002) * uTime;
+        float ribbons = 0.73 * noise(highUV) + 0.27 * noise(highUV * 2.17 + 8.5);
+        float air = smoothstep(0.027, 0.116, y);
+        float veil = smoothstep(0.56, 0.81, ribbons) * air * dayW * (1.0 - uStorm) * 0.23;
+        col = mix(col, mix(vec3(0.74, 0.82, 0.87), vec3(0.92, 0.69, 0.53), uCloudWarm * sunAz), veil);
+        float cloudAmt = s1 * air * mix(mix(0.85, 0.14, night), 0.98, uStorm);
         col = mix(col, cloud, cloudAmt);
 
         // --- [v345] cubed-sphere 2D cell starfield (multi-pixel heroes — no 3D lattice sub-pixel miss)
-        float starGate = uStarVis * (1.0 - cloudAmt * 0.95) * smoothstep(0.01, 0.09, y01);
+        // Twilight's scattered light swamps the stars while the disc is up.
+        float twilight = 1.0 - smoothstep(-0.19, 0.010, uSunDir.y);
+        float starGate = uStarVis * twilight * (1.0 - cloudAmt * 0.95) * smoothstep(0.01, 0.09, y01);
         if (starGate > 0.001) {
           // cube-map face UV from largest abs axis (uniform density, zero pole pinch)
           vec3 ad = abs(d);

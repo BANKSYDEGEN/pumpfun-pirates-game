@@ -4,7 +4,9 @@ import { register } from 'node:module';
 import * as THREE from '../vendor/three-0.165.0/build/three.module.min.js';
 
 register('./helpers/threeLoader.mjs', import.meta.url);
-const { default: fort, FORT } = await import('../js/island/areas/fort.js');
+const { default: fort, FORT, fortRidgeRock } = await import('../js/island/areas/fort.js');
+const { AREA_MODS, createAreas } = await import('../js/island/areas/index.js');
+const { gfxFlags } = await import('../js/phoneMode.js');
 const { distantFallsVeil } = await import('../js/island/areas/lagoonArt.js');
 const { waterfallGeometry } = await import('../js/island/riverWater.js');
 
@@ -47,4 +49,39 @@ test('distant waterfall preserves the sampled curtain and animation at 256 trian
     veil.geometry.dispose();
     assert.equal(disposed, 1);
   }
+});
+
+test('Low preloads only an existing-budget fort silhouette for the Harbor, then reuses it', () => {
+  const previous=AREA_MODS.splice(0,AREA_MODS.length,fort), oldBias=gfxFlags.lodBias;
+  gfxFlags.lodBias=1.2;
+  try {
+    const root=new THREE.Group(), H=()=>20;
+    fort.register({ H, addBox() {}, addCirc() {}, addDeck() {}, poi() {}, INTERACT: [] });
+    const stream=createAreas({ root, MATS:{ toon:new THREE.MeshBasicMaterial() }, OUT:{}, low:true, H, uTime:{value:3} });
+    const x0=fort.rect[0];
+    stream.update({x:x0-278,z:FORT.z},0);
+    const proxy=root.getObjectByName('area_fort_far');
+    assert.ok(proxy?.visible);
+    assert.deepEqual(stream.loaded,[]);
+    assert.equal(root.getObjectByName('area_fort'),undefined);
+    stream.update({x:x0-305,z:FORT.z},0);
+    assert.equal(proxy.visible,false);
+    stream.update({x:x0-170,z:FORT.z},0);
+    assert.deepEqual(stream.loaded,['hilltop_fort']);
+    assert.equal(root.getObjectByName('area_fort_far'),proxy);
+    assert.equal(root.children.filter(o=>o.name==='area_fort_far').length,1);
+    stream.update({x:x0-92,z:FORT.z},0);
+    assert.ok(root.getObjectByName('area_fort')?.visible);
+    assert.equal(proxy.visible,false);
+    stream.update({x:x0-520,z:FORT.z},0);
+    assert.equal(root.getObjectByName('area_fort_far'),undefined);
+  } finally {AREA_MODS.splice(0,AREA_MODS.length,...previous);gfxFlags.lodBias=oldBias;}
+});
+
+test('rock footing is a slope-only localized visual layer, not courtyard, street or coast paint', () => {
+  assert.equal(fortRidgeRock(FORT.x,FORT.z,FORT.y,1),0);
+  assert.equal(fortRidgeRock(FORT.x-20,FORT.z,28,0),0);
+  assert.ok(fortRidgeRock(FORT.x-20,FORT.z,28,.7)>.7);
+  assert.equal(fortRidgeRock(FORT.x-32,FORT.z,27,.9),0);
+  assert.equal(fortRidgeRock(FORT.x-20,FORT.z+31,0,1),0);
 });

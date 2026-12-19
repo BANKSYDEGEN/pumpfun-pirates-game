@@ -31,10 +31,10 @@ export function registerAreas(h) { for (const a of AREA_MODS) { const L = AREA_L
 export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = H }) {
   const bias = Math.max(0.5, Number(gfxFlags.lodBias) || 1); // [sharp] lodBias > 1 loads later / drops sooner (far-off areas stay lazy)
   const LOAD_R = (low ? 240 : 380) / bias, NEAR_R = (low ? 120 : 190) / bias, SHOW_R = (low ? 300 : 560) / bias, DROP_R = LOAD_R + 260;
-  const S = AREA_MODS.map(a => ({ a, b: null, d: 1e9 })), stats = { built: 0, buildMs: 0, disposed: 0 };
+  const S = AREA_MODS.map(a => ({ a, b: null, preview: null, d: 1e9 })), stats = { built: 0, buildMs: 0, disposed: 0 };
   const ctx = { MATS, OUT, low, uTime, H, waterfallHeight };
-  function build(s) { const t0 = performance.now(); finish(s, s.a.build(ctx), t0); }
-  function finish(s, b, t0, ms = performance.now() - t0) { const t1 = performance.now(); s.b = b; libAreaBuilt(s.a.id, s.b, ctx); for (const g of [s.b.near, s.b.far].filter(Boolean)) { g.visible = false; root.add(g); }
+  function build(s) { const t0 = performance.now(); finish(s, s.a.build(s.preview ? { ...ctx, farPreview: s.preview } : ctx), t0); }
+  function finish(s, b, t0, ms = performance.now() - t0) { const t1 = performance.now(); s.b = b; libAreaBuilt(s.a.id, s.preview && s.preview === b.far ? { near: b.near } : b, ctx); s.preview = null; for (const g of [s.b.near, s.b.far].filter(Boolean)) { g.visible = false; root.add(g); }
     ms += performance.now() - t1; stats.built++; stats.buildMs += Math.round(ms); stats[s.a.id] = Math.round(ms) + ' ms'; }
   // [lag-fix] an area with buildSteps (a generator: js/island/areas/hillRound.js) builds over several frames, ~STEP_MS of steps per frame
   const STEP_MS = 10;
@@ -46,10 +46,21 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
   function update(cam, t, all = false) {
     let built = 0; // [lag-fix] at most ONE new area per frame (was: every area in range at once = a 1.2 s freeze going back aboard)
     for (const s of S) { s.d = dRect(cam.x, cam.z, s.a.rect);
+      const showR = Math.max(SHOW_R, s.a.farShowFloor || 0);
       if (s.gen) { if (all) stepBuild(s, Infinity); else if (s.d > DROP_R) s.gen = null; else if (!built++) stepBuild(s); }
-      else if (!s.b && (all || (s.d < LOAD_R && !built++))) (all ? build(s) : startBuild(s)); if (!s.b) continue;
+      else if (!s.b && (all || (s.d < LOAD_R && !built++))) (all ? build(s) : startBuild(s));
+      if (!s.b && s.a.buildFar && s.d < showR && !s.preview) {
+        s.preview = s.a.buildFar(ctx); libAreaBuilt(s.a.id, { far: s.preview }, ctx); root.add(s.preview);
+      }
+      if (!s.b && s.preview) {
+        s.preview.visible = s.d < showR;
+        if (s.d > DROP_R) {
+          root.remove(s.preview); s.preview.traverse(o=>{if(o.isMesh)o.geometry.dispose();}); s.preview=null;
+        }
+      }
+      if (!s.b) continue;
       if (!all && s.d > DROP_R) { dispose(s); continue; }
-      const near = !all && s.d < NEAR_R, show = all || s.d < SHOW_R;
+      const near = !all && s.d < NEAR_R, show = all || s.d < showR;
       if (s.b.near) s.b.near.visible = show && (near || !s.b.far); if (s.b.far) s.b.far.visible = show && !near;
       if (near && s.b.tick) s.b.tick(t, cam); } }
   const owner = (q) => S.find(s => s.a.id === q.area);
