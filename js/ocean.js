@@ -18,8 +18,8 @@ const W = WAVES.map(([x, z, a, l]) => {
 // the existing squall setting mostly adds short chop, and tempest lifts the
 // 46/27 m bands more than the fine bands (especially important on Low grids).
 const FAIR_AMP = [0.82, 0.73, 0.58, 0.67];
-const SQUALL_AMP = [0.94, 1.02, 1.19, 1.04];
-const TEMPEST_AMP = [1.24, 1.21, 1.15, 1.06];
+const SQUALL_AMP = [1.04, 1.16, 1.37, 1.12];
+const TEMPEST_AMP = [1.58, 1.49, 1.42, 1.17];
 const SQUALL = .42;
 const surfaceWaves = { value: W.map(v => new THREE.Vector4(v.dx, v.dz, v.a, v.k)) };
 let waveWeather = null;
@@ -271,22 +271,26 @@ export function createOcean(quality) {
         vec2 wR = normalize(vec2(wind.x * 0.94 + wind.y * 0.34, -wind.x * 0.34 + wind.y * 0.94));
         float rfNear = 1.0 - smoothstep(45.0, 230.0, dist); // unchanged from pre-far-water
         float farAmt = smoothstep(400.0, 1600.0, dist); // 0 near / 1 far — gates color tweaks
+        // Keep macro waves and useful close ripples. Reduce the energy of
+        // the fine slope bands at player/camera distance, not at a different
+        // rate every time adaptive resolution changes.
+        float washMip = smoothstep(3.5,18.0,dist);
+        float midSlope = mix(1.0,.64,washMip);
+        float fineSlope = mix(1.0,.34,washMip);
         #ifndef LOW_Q
         float waterFootprint = waterFootprintAt(dFdx(p), dFdy(p));
-        // At grazing angles, the 9–14 rad/m chop was still almost full-strength
-        // past Nyquist; it alternated between neighbouring pixels in the glint.
         vec2 gN = (rip(p, wind, 2.6, 0.035, sqrt(9.8 * 2.6))
                  + rip(p, wind2, 3.7, 0.025, sqrt(9.8 * 3.7))) * waterBand(waterFootprint, 3.7)
                 + (rip(p, wind3, 5.3, 0.016, sqrt(9.8 * 5.3))
-                 + rip(p, wind4, 7.9, 0.010, sqrt(9.8 * 7.9))) * waterBand(waterFootprint, 7.0)
+                 + rip(p, wind4, 7.9, 0.010, sqrt(9.8 * 7.9))) * midSlope * waterBand(waterFootprint, 7.0)
                 + (rip(p, wL, 11.0, 0.007, sqrt(9.8 * 11.0))
                  + rip(p, wR, 9.3, 0.008, sqrt(9.8 * 9.3))
-                 + rip(p, wind, 14.0, 0.0045, sqrt(9.8 * 14.0))) * waterBand(waterFootprint, 12.0);
+                 + rip(p, wind, 14.0, 0.0045, sqrt(9.8 * 14.0))) * fineSlope * waterBand(waterFootprint, 12.0);
         #else
-        vec2 gN = rip(p, wind, 2.6, 0.035, sqrt(9.8 * 2.6))
-                + rip(p, wind2, 3.7, 0.025, sqrt(9.8 * 3.7))
-                + rip(p, wind3, 5.3, 0.016, sqrt(9.8 * 5.3))
-                + rip(p, wind4, 7.9, 0.010, sqrt(9.8 * 7.9));
+        vec2 gN = (rip(p, wind, 2.6, 0.035, sqrt(9.8 * 2.6))
+                 + rip(p, wind2, 3.7, 0.025, sqrt(9.8 * 3.7))) * midSlope
+                + (rip(p, wind3, 5.3, 0.016, sqrt(9.8 * 5.3))
+                 + rip(p, wind4, 7.9, 0.010, sqrt(9.8 * 7.9))) * fineSlope;
         #endif
         // Reuse the two physical phases in the far normal and the foam.
         // Never multiply world coordinates by a camera-dependent wavenumber.
@@ -489,7 +493,7 @@ export function createOcean(quality) {
         // [v343] sun/moon specular path — molten gold at sunrise/sunset, silver at night
         float ndh = max(dot(n, normalize(uSun + V)), 0.0);
         float sunward = smoothstep(-0.3, 0.8, dot(-V, sunH));
-        float sparkle = smoothstep(0.55, 0.95, pow(ndh, 900.0)) * rf * rf * rf;
+        float sparkle = smoothstep(0.55, 0.95, pow(ndh, 900.0)) * rf * rf * rf * midSlope;
         #ifndef LOW_Q
           // Legacy High sparkle is narrower than a single grazing pixel.
           sparkle *= waterBand(waterFootprint, 9.0);

@@ -15,6 +15,8 @@ test('water and inland share the non-Low band filter without new textures or dra
     assert.ok(inland.fragmentShader.indexOf('waterFootprintAt(dFdx(p), dFdy(p))') < inland.fragmentShader.indexOf('rLake > uDiscR) discard'));
     assert.equal(sea.uniforms.uNoise.value.image.data.length,65536);
     assert.doesNotMatch(WATER_FOOTPRINT_FILTER,/texture|discard|uTime\s*=/);
+    assert.match(sea.mesh.material.fragmentShader,/float washMip = smoothstep\(3\.5,18\.0,dist\)/);
+    assert.match(sea.mesh.material.fragmentShader,/fineSlope \* waterBand\(waterFootprint, 12\.0\)/);
     assert.equal(sea.mesh.isMesh,true); assert.equal(sea.mesh.children.length,0);
   } finally { inland.dispose(); sea.mesh.material.dispose(); sea.mesh.geometry.dispose(); sea.uniforms.uNoise.value.dispose(); }
 });

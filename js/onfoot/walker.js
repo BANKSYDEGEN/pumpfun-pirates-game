@@ -154,7 +154,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       if (!w.body.air || Math.hypot(w.zipVx, w.zipVz) < 0.5) w.zipVx = w.zipVz = null; }
     const B = w.body; stepBody(B, world, w.x, w.z, dt, w.speed); w.y = B.y; w.air = B.air; w.vy = B.vy; w.swim = B.swim; w.wade = B.wade; w.jh = 0;
     if (B.ev === 'land' || B.ev === 'splash') { w.landT = B.landT; w.falls += B.impact > 9 ? 1 : 0; }
-    fx ||= waterFX(pirate.object.parent, low); bodyFX(fx, B, w.x, w.z, w.speed, dt); if (fx) fx.update();
+    fx ||= waterFX(pirate.object.parent, low); bodyFX(fx, B, w.x, w.z, w.speed, dt, world.water); if (fx) fx.update();
     place(); pirate.groundFrame?.(world, w); pirate.update(dt, w.speed, w.pose);
     fovPush(dt, Math.min(1, Math.max(0, (w.speed - WALK.walk) / (WALK.run - WALK.walk)))); w.running = w.speed > WALK.walk + 0.5;
     if (w.camHook) { w.camHook(dt); return; } // [Timothy tps] the musket's over-the-shoulder camera (js/onfoot/tps.js)
