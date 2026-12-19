@@ -58,7 +58,26 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
         if (g - pg > 1.2 && g + 0.3 > hy + (out.y - hy) * t) { cut = Math.max(0.1, t - 1 / N - 0.3 / w.dist); break; } pg = g; }
       if (cut < 1) out.set(hx + (out.x - hx) * cut, hy + (out.y - hy) * cut, hz + (out.z - hz) * cut); }
     const gy = world.ground(out.x, out.z), ws = world.water ? world.water(out.x, out.z) : null, lo = Math.max(gy, ws === null ? -1e9 : ws + 0.3); if (out.y < lo + 0.8) out.y = lo + 0.8; world.camClamp?.(out, w.x, w.y + 1.5, w.z); /* [clothes-aaa] walk-in shop rooms keep the camera inside */ world.layer?.(null); return out; }
-  function snapCam() { camera.position.copy(camPos(cam)); tgt.set(w.x, w.y + 1.5, w.z); camera.lookAt(tgt); }
+  function lookFromOrbit() {
+    tgt.set(w.x, w.y + 1.5, w.z);
+    // In the last few centimetres of a doorway, pinning the boom can
+    // make the camera and pivot coincide. Preserve the requested look.
+    if (camera.position.distanceToSquared(tgt) < 0.0025) {
+      const cp = Math.cos(w.pitch);
+      tgt.set(camera.position.x + Math.sin(w.camYaw) * cp, camera.position.y - Math.sin(w.pitch), camera.position.z + Math.cos(w.camYaw) * cp);
+    }
+    camera.lookAt(tgt);
+  }
+  function snapCam() { camera.position.copy(camPos(cam)); lookFromOrbit(); }
+  function followCam(dt, speed) {
+    const blend = Math.min(1, dt * speed);
+    camPos(cam);
+    camera.position.lerp(cam, blend);
+    // A safe destination isn't enough when the previous frame was outdoors.
+    // Recheck the displayed pose after easing; inside one room this is a no-op.
+    if (blend < 1) world.camClamp?.(camera.position, w.x, w.y + 1.5, w.z);
+    lookFromOrbit();
+  }
   const DEFLECT = typeof location !== 'undefined' && /[?&]deflect=0/.test(location.search) ? null : [0.6, -0.6, 1.2, -1.2];   // ?deflect=0 = the old axis-only slide
   function step(dx, dz) { // move with sliding + a few sub-steps so a fast run never tunnels through a wall
     const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3)); let moved = 0; world.layer?.(w.y); // [path-fix2] high bridges: you are at w.y // [v103] ≤0.3 m sub-steps (< the 0.45 m body radius) at the faster sprint
@@ -80,11 +99,11 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       if (r === 'done') { placeBody(B, world, w.x, w.z, w.y); w.y = B.y; w.air = false; w.vy = 0; w.speed = 0; place(); pirate.update(dt, 0, w.pose); fovPush(dt, 0);
         if (w.faceYaw != null) w.yaw = w.faceYaw; // [zipline-shoot] keep aim facing through dismount
         if (w.camHook) { w.camHook(dt); return; } // [zipline-shoot] ADS camera survives the landing frame
-        camPos(cam); camera.position.lerp(cam, Math.min(1, dt * 6)); tgt.set(w.x, w.y + 1.5, w.z); camera.lookAt(tgt); return; }
+        followCam(dt, 6); return; }
       if (r !== 'drop') { B.y = w.y; B.vy = 0; B.air = false; B.swim = false; B.hop = false; B.climb = 0; w.air = false; w.vy = 0; w.speed = 0; place(); if (w.ridePose) w.pose = w.ridePose; pirate.update(dt, 0, w.pose); /* [dock-ladders] w.ridePose = 'ladder' while climbing (js/onfoot/swimPose.js) */ fovPush(dt, 0);
         if (w.faceYaw != null) w.yaw = w.faceYaw; // [zipline-shoot] face the crosshair while sliding
         if (w.camHook) { w.camHook(dt); return; } // [zipline-shoot] musket ADS / over-the-shoulder while on the cable
-        camPos(cam); camera.position.lerp(cam, Math.min(1, dt * 6)); tgt.set(w.x, w.y + 1.5, w.z); camera.lookAt(tgt); return; }
+        followCam(dt, 6); return; }
       /* r === 'drop': keep going into normal air / fall with zipVx */ }
     if (w.adminHook && w.adminHook(dt, { place, camPos, cam, tgt, pirate, camera, fovPush })) return; // [admin-menu] js/adminMenu.js: NOCLIP fly / server FREEZE own this frame
     const K = w.keys; let f = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0), s = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0);
@@ -118,7 +137,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     place(); pirate.update(dt, w.speed, w.pose);
     fovPush(dt, Math.min(1, Math.max(0, (w.speed - WALK.walk) / (WALK.run - WALK.walk)))); w.running = w.speed > WALK.walk + 0.5;
     if (w.camHook) { w.camHook(dt); return; } // [Timothy tps] the musket's over-the-shoulder camera (js/onfoot/tps.js)
-    camPos(cam); camera.position.lerp(cam, Math.min(1, dt * 10)); tgt.set(w.x, w.y + 1.5, w.z); camera.lookAt(tgt);
+    followCam(dt, 10);
   }
   return { w, world, enter, exit, update, onKey, snapCam, jump: () => { w.jumpQ = true; }, get active() { return w.active; } };
 }

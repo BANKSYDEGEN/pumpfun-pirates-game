@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v700'; // Gallows Hinterland patrols and landmark/interior polish
+const VERSION = 'pfp-v701'; // Plaza–Cannon Hill–lighthouse route and walk-in cameras
+// prev: const VERSION = 'pfp-v700'; // Gallows Hinterland patrols and landmark/interior polish
 // prev: const VERSION = 'pfp-v699'; // Shared Ultra ocean and ship timber finish
 // prev: const VERSION = 'pfp-v698'; // Compact mobile presets and exclusive controller minigame input
 // prev: const VERSION = 'pfp-v697'; // Waterfront, marketplace, Cannon Hill and rain hiss removal
@@ -133,7 +134,7 @@ const SHELL = [
   "./js/lighthouseKit.js", // [v108] shared lighthouse kit
   "./assets/tokens/sunk.png", "./assets/tokens/pump.png", "./assets/tokens/ahoy.png", "./assets/tokens/hq.png", "./assets/tokens/retardio.png", // [v108] token billboard logos ([v144] + $HQ / $RETARDIO)
   "./js/onfoot/followers.js", // [v107] 3 crew follow you ashore
-  "./js/dock/index.js", "./js/dock/pillyPatrol.js", "./js/dock/ladders.js", "./js/hullReach.js",
+  "./js/dock/index.js", "./js/dock/pillyPatrol.js", "./js/dock/lighthouseClimb.js", "./js/dock/ladders.js", "./js/hullReach.js",
   "./js/dock/houses.js",
   "./js/dock/shipHull.js",
   "./js/dock/parrotCage.js",

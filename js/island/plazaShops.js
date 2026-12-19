@@ -39,6 +39,33 @@ function deq(src, m) {   // quantized glTF attributes -> float geometry in the p
     for (let i = 0; i < a.count; i++) { out[i * n] = a.getX(i); out[i * n + 1] = a.getY(i); if (n > 2) out[i * n + 2] = a.getZ(i); } g.setAttribute(k, new THREE.BufferAttribute(out, n)); }
   if (src.index) g.setIndex(Array.from(src.index.array)); g.applyMatrix4(m); return g;
 }
+// Existing untextured Blender boulders are tagged by their baked collision footprints.
+// Paint sediment and a cool, damp base into the original colors once; no asset, shader or vertex count changes.
+export function dressBatteryBoulders(g, rocks) {
+  const { position: p, normal: n, uv, color: c } = g.attributes;
+  if (!p || !n || !uv || !c || !rocks?.length) return 0;
+  const caps = rocks.map(([lx, lz, r]) => [lx - 160, lz - 42, r * r * 1.38]);
+  const col = new THREE.Color(), src = new THREE.Color(), dry = new THREE.Color(0x948775), damp = new THREE.Color(0x42484b);
+  let changed = 0;
+  for (let i = 0; i < p.count; i++) {
+    // Library layer 0 and below deck level excludes textured gate/wall surfaces and all gun art.
+    if (uv.getX(i) * 16 >= 1 || p.getY(i) >= 20.8) continue;
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    let w = 0;
+    for (const [cx, cz, r2] of caps) {
+      const dx = x - cx, dz = z - cz, u = (dx * dx + dz * dz) / r2;
+      if (u < 1) w = Math.max(w, 1 - u * u);
+    }
+    if (w === 0) continue;
+    const beds = 0.5 + 0.5 * Math.sin(5.7 * (y + x * 0.12 + z * 0.18) + 0.5 * Math.sin(x * 0.8));
+    const ridge = 0.22 * Math.max(0, n.getY(i));
+    col.copy(damp).lerp(dry, 0.3 + 0.48 * beds + ridge);
+    col.lerp(src.setRGB(c.getX(i), c.getY(i), c.getZ(i)), 1 - w * 0.80);
+    c.setXYZ(i, col.r, col.g, col.b); changed++;
+  }
+  if (changed) c.needsUpdate = true;
+  return changed;
+}
 export function loadBattery(low) {   // [cannon-hill] exported for tests/cannonHillUpgrade.test.mjs
   if (!BATTERY_GLB_ON) return Promise.resolve(null);
   return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`assets/island/battery${low ? '_low' : ''}.glb`).then(gl => {
@@ -52,6 +79,7 @@ export function loadBattery(low) {   // [cannon-hill] exported for tests/cannonH
     const lods = lv.map(l => l.s), glows = lv.map(l => l.g);
     let flag = null, rocks = []; try { flag = JSON.parse(root.userData.flag); } catch (e) { /* none */ }
     try { rocks = JSON.parse(root.userData.rocks || '[]'); } catch (e) { /* none */ }   // [collisions] [lx, lz, r] per Blender boulder
+    for (const g of lods) dressBatteryBoulders(g, rocks);
     BATTERY_KIT = { low, mat: solid, glow, lods, glows, carriage: merged('gun_carriage'), barrel: merged('gun_barrel'), flag, rocks };
     return BATTERY_KIT; }).catch(e => { console.warn('[battery] Blender models failed, procedural art instead', e); return null; });
 }

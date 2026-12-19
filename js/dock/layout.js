@@ -59,6 +59,10 @@ export async function coastLayout() {
     for (let lx = p.lx - p.half + 2; lx <= p.lx + p.half - 2; lx += 4) ring(lx, (p.head0 + p.head1) / 2, 2.6);
     for (let lz = 4; lz <= 22; lz += 4) ring(p.lx - 30, lz, 3); }
   { const m = CO.MOLE; for (let lz = m.lz0; lz <= m.lz1; lz += 5) ring(m.lx, lz, m.w / 2 + 0.5, m.y + 3); ring(m.lx, m.lz1, m.tipR, m.y + 3); }
+  if (PVH) { // Cover the new junction's sea face, behind the existing berth exits.
+    const J = CO.MOLE_JOIN;
+    for (let lx = J.lx0 + 2; lx <= J.lx1 - 1; lx += 3) ring(lx, J.lz1 - 2.25, 2.25, J.hillY + 3);
+  }
   if (CO.ISLET) ring(CO.ISLET.lx, CO.ISLET.lz, 5.8, 20); // [v108] the sandbar lighthouse (tower + stone apron): ships bump it, cannonballs stop on it
   const SAMPLE = 8, land = (x, z) => FM.H(...harborToFoot(x, z)) > -0.8;
   for (let x = -480; x <= 560; x += SAMPLE) for (let z = -480; z <= 480; z += SAMPLE) {

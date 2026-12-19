@@ -125,24 +125,66 @@ function buildSignalGate({ k, W, box, T }) {
   }
 }
 
+// Town-local, on the existing apron, legal ramp and landing. This only adds flush wayfinding,
+// never new grade, barriers, cover, station anchors or a second path across the plaza.
+export const BATTERY_GUIDE = [[FOOT.lx0, 0], [RAMP.lx0, 0], [LANDING.lx0, 0], [180, 8], [176, 22], [169, 30], [165, 36]];
+function buildBatteryWaymarks({ k, W, T, H }) {
+  const points = [], add = (a, b, c) => {
+    const dy = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
+    for (const q of dy >= 0 ? [a, b, c] : [a, c, b]) {
+      const [x, z] = T(q[0], q[1]); points.push(x, H(x, z) + 0.031, z);
+    }
+  };
+  const quad = (a, b, c, d) => { add(a, b, c); add(a, c, d); };
+  const flush = (color, mat = 0) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    points.length = 0;
+    g.computeVertexNormals();
+    W(k, g, color, mat, M(), false);
+  };
+  // Paired cut-stone lanes: the outside kerbs never enter the gate piers or cannon pads.
+  const strokes = [];
+  for (let i = 1; i < BATTERY_GUIDE.length; i++) {
+    const [x0, z0] = BATTERY_GUIDE[i - 1], [x1, z1] = BATTERY_GUIDE[i];
+    const len = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(len / 3.0);
+    const dx = (x1 - x0) / len, dz = (z1 - z0) / len;
+    for (let j = 0; j < n; j++) {
+      const a = j * len / n + 0.12, b = (j + 1) * len / n - 0.12;
+      for (const s of [-1, 1]) {
+        const pt = (u, v) => [x0 + dx * u - dz * s * v, z0 + dz * u + dx * s * v];
+        quad(pt(a, 1.1), pt(a, 1.43), pt(b, 1.43), pt(b, 1.1));
+      }
+      if (j % 3 === 1) strokes.push([x0 + dx * (a + b) * 0.5, z0 + dz * (a + b) * 0.5, dx, dz]);
+    }
+  }
+  flush(0xc8a77d, 11);
+  const tick = (x, z, dx, dz, len, wid) => {
+    const p = (a, b) => [x + dx * a - dz * b, z + dz * a + dx * b];
+    quad(p(-len, -wid), p(len, -wid), p(len, wid), p(-len, wid));
+  };
+  for (const [x, z, dx, dz] of strokes) tick(x, z, dx, dz, 0.31, 0.075);
+  // One muster ring, not six oversized rings; short radial dividers identify the individual firing stations.
+  for (let i = 0; i < 24; i++) {
+    const a = i * Math.PI / 12, b = (i + 1) * Math.PI / 12;
+    const p = (a, r) => [MAST.lx + Math.cos(a) * r, MAST.lz + Math.sin(a) * r];
+    quad(p(a, 4.4), p(a, 4.55), p(b, 4.55), p(b, 4.4));
+  }
+  for (const gun of GUNS) {
+    const dx = Math.sin(gun.a), dz = Math.cos(gun.a);
+    tick(gun.slx - dx * 0.91, gun.slz - dz * 0.91, dx, dz, 0.14, 0.82);
+    tick(gun.slx + dz * 0.77, gun.slz - dx * 0.77, dx, dz, 0.69, 0.075);
+    tick(gun.slx - dz * 0.77, gun.slz + dx * 0.77, dx, dz, 0.69, 0.075);
+  }
+  flush(0xd4ab68);
+}
+
 // static art + colliders, merged into the coast kit (0 extra draw calls). o = foot.js buildCoast helpers
 export function buildArt(o) {
   const { k, box, cyl, T, H, addBox, addCirc, torchPost, F, C } = o, yaw0 = CO.t2wYaw(0), B = BATTERY;
   // Ultra-only: same coast batch/materials, no new render passes, colliders or Low geometry.
   if (gfxFlags.ultra && BATTERY_KIT) k.detail('signal_gate_stonework', () => buildSignalGate(o));
-  // Recessed brass arcs and radial range ticks share the existing coast batch.
-  // Nothing above ankle height or inside a firing arc needs a new collider.
-  k.detail('brass_battery', () => {
-    for (const gun of GUNS) {
-      const [x,z] = T(gun.lx,gun.lz);
-      const yaw = CO.t2wYaw(gun.a);
-      o.W(k,new THREE.RingGeometry(1.58,1.68,32).rotateX(-Math.PI/2),0xbb934b,0,M(x,B.y+.047,z),false);
-      for (const side of [-1,1]) {
-        const [ax,az]=T(gun.slx+Math.cos(gun.a)*side*.68,gun.slz-Math.sin(gun.a)*side*.68);
-        o.W(k,box(.12,.045,1.25),0xe7c67c,0,M(ax,B.y+.055,az,yaw),false);
-      }
-    }
-  });
+  k.detail('brass_battery', () => buildBatteryWaymarks(o));
   const KB = BATTERY_KIT, W = KB ? () => {} : o.W;   // [Timothy] Blender art loaded: draw nothing procedural, keep every collider + the lamps
   { const [x, z] = T(MAST.lx, MAST.lz); addCirc(x, z, MAST.r); W(k, cyl(1.6, 1.7, 0.9, 8), C.STONE_D, 11, M(x, B.y + 0.45, z)); }   // [cannon-hill] signal-mast plinth (mast + flag: createGuns)
   // [cannon-hill] gatehouse piers (on the ramp parapet lines) + powder magazine, its props strip and chart table; ramp-foot bollards

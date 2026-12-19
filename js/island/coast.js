@@ -33,7 +33,43 @@ const berthAt = (id, lx, lz, yaw, extra) => { const [x, z] = t2w(lx, lz), [hx, h
 export const COAST_BERTHS = [...PIERS.map(p => berthAt('P' + (p.k + 1), p.lx, PIER_BERTH_LZ, Math.PI / 2, { pier: p.k + 1 })),
   ...QUAY_BERTHS_LX.map((lx, i) => berthAt('Q' + (i + 1), lx, QUAY_BERTH_LZ, -Math.PI / 2, { quay: true, ashoreLz: -2.6, outLen: 18 }))];
 export const MOLE = { lx: 108, lz0: 0, lz1: 118, w: 8, tipR: 9, y: 2.4 };
-// spectate spyglass: ON the mole deck 14 m short of the tip (the lighthouse base + its r 7.4 collider fill the tip), so a pirate can
+// The main tower is the banded causeway light, not the separate offshore/sandbar lights.
+export const MOLE_JOIN = { lx0: QUAY.lx1, lx1: 118, lz0: 0, lz1: 8, hillY: QUAY.y };
+export const MOLE_RUN = { hw: MOLE.w / 2 + 0.2, lzFlat: 16, lzEnd: MOLE.lz1 - 6 };
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t*t*(3-2*t); };
+export const moleJoinY = (lx, boardY) => boardY + (MOLE_JOIN.hillY - boardY) * clamp01((lx - MOLE_JOIN.lx0) / (MOLE.lx - MOLE_JOIN.lx0));
+export const moleRunY = lz => MOLE_JOIN.hillY + (MOLE.y - MOLE_JOIN.hillY) * clamp01((lz - MOLE_JOIN.lz1) / (MOLE_RUN.lzFlat - MOLE_JOIN.lz1));
+
+// Match the 32-sided visible cap exactly, including its slightly inset chord edges.
+export const MOLE_CAP_SEGMENTS = 32;
+export const MOLE_CAP_Y = MOLE.y + 0.018;
+const capInradius = MOLE.tipR * Math.cos(Math.PI / MOLE_CAP_SEGMENTS);
+function onMoleCap(lx, lz) {
+  const x = lx - MOLE.lx, z = lz - MOLE.lz1, r = Math.hypot(x, z);
+  if (r <= capInradius) return true;
+  if (r > MOLE.tipR) return false;
+  const angle = Math.atan2(x, z), side = 2 * Math.PI / MOLE_CAP_SEGMENTS;
+  return r * Math.cos(angle - (Math.floor(angle / side) + 0.5) * side) <= capInradius;
+}
+export function moleWalkY(lx, lz, boardY) {
+  const eps = 1e-6; // floating-point round trips at mesh seams
+  if (lz >= MOLE_JOIN.lz0 - eps && lz <= MOLE_JOIN.lz1 + eps && lx >= MOLE_JOIN.lx0 - eps && lx <= MOLE_JOIN.lx1 + eps) return moleJoinY(lx, boardY);
+  if (lz >= MOLE_JOIN.lz1 - eps && lz <= MOLE_RUN.lzEnd + eps && Math.abs(lx - MOLE.lx) <= MOLE_RUN.hw + eps) return moleRunY(lz);
+  return onMoleCap(lx, lz) ? MOLE_CAP_Y : null;
+}
+export const MOLE_SHORE = { r: 24 };
+// Baked seabed only. A tight, buried pad keeps the tower origin at its old y, then a gently
+// asymmetric underwater sand toe merges into the deeper harbor. Never stamp a square elevated
+// sand platform into an entire grid cell under the circular masonry cap.
+export function moleShore(lx, lz, h) {
+  const x = lx - MOLE.lx, z = lz - MOLE.lz1, r = Math.hypot(x, z);
+  if (r >= MOLE_SHORE.r) return h;
+  const d = Math.hypot(x * 0.98, z * (z < 0 ? 0.96 : 1.08));
+  const sand = MOLE.y - 3.7 * smooth(3.1, 8.4, d) - 5.3 * smooth(8.4, 17.5, d);
+  return sand + (h - sand) * smooth(15, MOLE_SHORE.r, r);
+}
+// spectate spyglass: ON the mole deck 14 m short of the tip (the main lighthouse and its apron occupy the tip), so a pirate can
 // walk up to it. Single source of truth for the spyglass art (js/island/foot.js) and the interact point (js/dock/layout.js).
 export const SPYGLASS = { lx: MOLE.lx, lz: MOLE.lz1 - MOLE.tipR - 5, y: MOLE.y, r: 3.4 };
 export const HEADLAND = { lx: 160, lz: 36, r: 36, top: 21 };                       // rocky cliff + fort battery

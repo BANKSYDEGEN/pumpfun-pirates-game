@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon } from './toon.js';
 import { gfxFlags } from './phoneMode.js';
+import { lighthouseGallery } from './dock/lighthouseClimb.js';
 
 const C = { white: 0xefe8d8, red: 0xc23a2e, stone: 0x9c958a, stoneD: 0x7d776e, stoneL: 0xb3ab9e, iron: 0x2a2b30, wood: 0x6e4a2c, woodD: 0x4f331e,
   roof: 0x8e2f24, glassF: 0x1d2733, gold: 0xd9a53a, sand: 0xd8c08a, grass: 0x5f8f3e, grassD: 0x48722f, rope: 0xc9a36b, rock: 0x6d6f73, rockD: 0x3c3f44 };
@@ -105,18 +106,42 @@ export function buildLighthouse(o = {}) {
     P.add(box(0.25, 1.1, 0.7), C.glassF, M(x, yb + y, z, a)); P.add(box(0.4, 0.14, 0.9), C.stoneL, M(x + Math.cos(a) * 0.08, yb + y - 0.62, z - Math.sin(a) * 0.08, a)); }
   // ---- gallery: corbels, deck, rail ----
   const yg = yb + Ht, Rg = R1 + 1.05;
+  const gallery = o.climbable ? lighthouseGallery(Ht, A) : null;
+  const atGap = a => gallery && Math.abs(Math.atan2(Math.sin(a - A), Math.cos(a - A))) < gallery.gap + 0.02;
+  if (gallery) {
+    // Sea-facing silhouette remains intact: the ladder and its opening face the causeway.
+    const yTop = gallery.floor + 0.97, yBase = y0 + 0.15, dx = gallery.baseRail - gallery.topRail, dy = yTop - yBase;
+    for (const side of [-1, 1]) {
+      const [x, , z] = dir(A, (gallery.baseRail + gallery.topRail) / 2, 0);
+      P.add(box(0.13, Math.hypot(dx, dy), 0.12), C.iron, M(x + side * Math.sin(A) * 0.48, (yBase+yTop)/2, z + side * Math.cos(A) * 0.48, A, 1, 1, 1, 0, Math.atan2(dx,dy)));
+      const [ex, , ez] = dir(A, gallery.railR, 0);
+      P.add(box(0.14,1.07,0.14), C.iron, M(ex + side * Math.sin(A) * 0.65, yg+0.68, ez + side * Math.cos(A) * 0.65));
+    }
+    for (let y = yBase + 0.23; y < yTop; y += 0.36) {
+      const r = gallery.baseRail - dx * (y - yBase) / dy;
+      P.add(box(0.10,0.085,1.05), C.gold, M(...dir(A,r,y), A));
+    }
+  }
   if(!low) {
     P.add(cyl(Rg+.03,Rg+.03,.095,seg,true),C.gold,M(0,yg+.055,0));
     for(let j=0;j<12;j++){
       const angle=j*Math.PI/6;
+      if (atGap(angle)) continue;
       P.add(box(.14,.22,.14),C.gold,M(...dir(angle,Rg-.1,yg+1.23),angle));
     }
   }
   const NC = low ? 8 : 16; for (let i = 0; i < NC; i++) { const a = i / NC * 6.283; P.add(box(0.9, 0.7, 0.35), C.stoneL, M(Math.cos(a) * (R1 + 0.35), yg - 0.4, -Math.sin(a) * (R1 + 0.35), a, 1, 1, 1, 0, -0.35)); }
   P.add(cyl(Rg, Rg, 0.32, seg), C.iron, M(0, yg, 0));
-  const NP = low ? 10 : 20; for (let i = 0; i < NP; i++) { const a = i / NP * 6.283; P.add(box(0.08, 1.05, 0.08), C.iron, M(Math.cos(a) * (Rg - 0.1), yg + 0.68, -Math.sin(a) * (Rg - 0.1))); }
-  P.add(new THREE.TorusGeometry(Rg - 0.1, 0.06, 4, seg * 2).rotateX(Math.PI / 2), C.iron, M(0, yg + 1.2, 0));
-  if (!low) P.add(new THREE.TorusGeometry(Rg - 0.1, 0.035, 4, seg * 2).rotateX(Math.PI / 2), C.iron, M(0, yg + 0.7, 0));
+  const NP = low ? 10 : 20; for (let i = 0; i < NP; i++) { const a = i / NP * 6.283; if (atGap(a)) continue; P.add(box(0.08, 1.05, 0.08), C.iron, M(Math.cos(a) * (Rg - 0.1), yg + 0.68, -Math.sin(a) * (Rg - 0.1))); }
+  const rail = (tube,y) => {
+    if (!gallery) {
+      P.add(new THREE.TorusGeometry(Rg - 0.1, tube, 4, seg * 2).rotateX(Math.PI / 2), C.iron, M(0, y, 0));
+      return;
+    }
+    P.add(new THREE.TorusGeometry(Rg - 0.1, tube, 4, seg * 2, Math.PI * 2 - 2 * gallery.gap).rotateX(-Math.PI / 2),
+      C.iron, M(0, y, 0, A + gallery.gap));
+  };
+  rail(0.06, yg + 1.2); if (!low) rail(0.035, yg + 0.7);
   // ---- lantern room: iron base wall, mullions, top ring; dome, vent ball, weathervane ----
   const RL = R1 * 0.82, yl = yg + 0.16, hw = 0.7, hg = 2.3;
   P.add(cyl(RL, RL, hw, seg), C.red, M(0, yl + hw / 2, 0));
@@ -142,7 +167,8 @@ export function buildLighthouse(o = {}) {
   const lensY = yl + hw + hg * 0.5;
   if (!low) { _glassMat = _glassMat || new THREE.MeshBasicMaterial({ color: 0xbfe3ff, transparent: true, opacity: 0.18, depthWrite: false, fog: false });
     const glass = new THREE.Mesh(cyl(RL - 0.03, RL - 0.03, hg, seg, true), _glassMat); glass.position.y = yl + hw + hg / 2; glass.renderOrder = 3; g.add(glass); }
-  const light = lighthouseLight({ lensR: RL * 0.55, lensH: hg * 0.7, light: o.light, low }); light.position.y = lensY; g.add(light);
+  const light = lighthouseLight({ lensR: RL * 0.55, lensH: hg * 0.7, light: o.light, low, detailed: !!gallery }); light.position.y = lensY; g.add(light);
+  if (gallery) g.userData.gallery = gallery;
   g.userData.lensY = lensY; g.userData.top = yv + 1.6; g.userData.R = Math.max(R0 + 1.3, o.base === 'rock' ? (o.baseR || R0 + 6) : o.base === 'apron' ? (o.baseR || R0 + 4) + 1 : 0);
   return g;
 }
@@ -167,11 +193,23 @@ function haloMat() { if (_haloMat) return _haloMat;
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return (_haloMat = new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0.6 })); }
 export function lighthouseLight(o = {}) {
-  const g = new THREE.Group(); g.name = 'lh_light'; const rot = new THREE.Group(); rot.name = 'lh_rot'; g.add(rot);
+  const g = new THREE.Group(); g.name = 'lh_light'; const rot = new THREE.Group(); rot.name = 'lh_rot'; rot.userData.noFreeze = true; g.add(rot);
   _lensMat = _lensMat || new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.84, 0.5).multiplyScalar(1.35), fog: false, toneMapped: false });
-  const lens = new THREE.Mesh(new THREE.CylinderGeometry(o.lensR || 0.9, o.lensR || 0.9, o.lensH || 1.6, 8), _lensMat); lens.name = 'lh_lens'; rot.add(lens);
+  const r = o.lensR || 0.9, h = o.lensH || 1.6;
+  let lens;
+  if (o.detailed) {
+    const P = new Parts(false);
+    P.add(cyl(r * .70, r * .70, h, 8), 0x927044, M(0,0,0));
+    for (const sign of [-1, 1]) {
+      P.add(cyl(r * .85, r * .85, .20, 12).rotateZ(Math.PI / 2), 0x90703b, M(sign * r * .66,0,0));
+      P.add(cyl(r * .69, r * .69, .065, 10).rotateZ(Math.PI / 2), 0xfff1bf, M(sign * r * .79,0,0));
+    }
+    const mat = new THREE.MeshBasicMaterial({ color: 0xfff0cf, vertexColors: true, fog: false, toneMapped: false });
+    lens = new THREE.Mesh(P.build(), mat);
+  } else lens = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 8), _lensMat);
+  lens.name = 'lh_lens'; rot.add(lens);
   const beam = new THREE.Mesh(beamGeo(), beamMat()); beam.name = 'lh_beam'; beam.renderOrder = 4; beam.frustumCulled = false; rot.add(beam);
-  const halo = new THREE.Sprite(haloMat()); halo.name = 'lh_halo'; const hs = 4.5 * (o.lensR || 0.9) / 0.9 + 3; halo.scale.setScalar(hs); halo.userData.hs = hs; halo.renderOrder = 5; g.add(halo);
+  const halo = new THREE.Sprite(haloMat()); halo.name = 'lh_halo'; halo.userData.noFreeze = true; const hs = 4.5 * (o.lensR || 0.9) / 0.9 + 3; halo.scale.setScalar(hs); halo.userData.hs = hs; halo.renderOrder = 5; g.add(halo);
   if (o.light && !o.low) { const L = new THREE.PointLight(0xffc670, 14, 60, 1.6); g.add(L); }
   return g;
 }

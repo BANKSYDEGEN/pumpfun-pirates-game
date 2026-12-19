@@ -127,6 +127,9 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
       if (world.ground(x, z) + 0.25 > y || (t > 0.2 && world.blocked(x, z, px, pz))) { cut = Math.max(0.12, t - 1.5 / N); break; } }
     const c = [hx + (want[0] - hx) * cut, hy + (want[1] - hy) * cut, hz + (want[2] - hz) * cut];
     if (!st.camOk) { camera.position.set(...c); st.camOk = true; } else camera.position.lerp({ x: c[0], y: c[1], z: c[2] }, Math.min(1, dt * 22));
+    // Touch and controller share this hook, not the walker's orbit camera.
+    // Clamp the displayed pose before setting the crosshair ray direction.
+    world.camClamp?.(camera.position, hx, hy, hz);
     const d = aimDir(w.camYaw, p); camera.lookAt(camera.position.x + d[0], camera.position.y + d[1], camera.position.z + d[2]);
     const z = adsZoomAt(st.ads, gunAccLive()); if (Math.abs(camera.zoom - z) > 1e-4) { camera.zoom = z; camera.updateProjectionMatrix(); } } // [v351] phone + controller: same scope zoom as PC
   // ---------- aiming ----------

@@ -9,6 +9,7 @@ import { Kit, M, outlineMaterial } from '../island/kit.js';
 import { loadTownKit, loadNatureKit } from '../island/townkit.js';
 import { freezeStatic } from '../opt.js'; // [Emerly perf-v304]
 import { upgradeRiver, mouthSink, mouthSea } from '../island/riverWater.js';
+import { lighthouseWalk } from './lighthouseClimb.js';
 import { CAM_ROOMS } from '../island/plazaTown.js'; // [clothes-aaa] indoor camera boxes (walk-in shops) // [clean-water] AAA river/lagoon/falls (&riverfx=0 = old)
 
 const GOLD = 0xffc93c;
@@ -79,6 +80,11 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   function deckAt(x, z) { let y = null; for (const d of decks) { const dx = x - d.x, dz = z - d.z, along = dx * d.s + dz * d.c, across = dx * d.c - dz * d.s;
     if (Math.abs(along) <= d.hl && Math.abs(across) <= d.hw - 0.35) y = Math.max(y ?? -1e9, d.y); } return y; }
   const toF = layout.harborToFoot;
+  const tower = foot.lighthouses?.find(g => g.userData.gallery);
+  tower?.updateWorldMatrix(true, false);
+  const lighthouse = lighthouseWalk(tower);
+  let lhLayer = null;
+  function layer(y) { lhLayer = y; foot.setLayer?.(y); }
   // Affine world -> height texel centres. The harbor frame rotates the island.
   const { X0, Z0, G, NX, NZ } = FM.TERRAIN;
   const a = toF(0,0), b = toF(1,0), c = toF(0,1);
@@ -96,13 +102,13 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       (b[1]-a[1])*d[0] + (c[1]-a[1])*d[2],
     ], min, max);
   }
-  function ground(x, z) { const d = deckAt(x, z), [fx, fz] = toF(x, z), g = foot.groundAt(fx, fz); return d !== null ? Math.max(d, g) : g; }
+  function ground(x, z) { if (lighthouse?.deck(x, z, lhLayer)) return lighthouse.top.y; const d = deckAt(x, z), [fx, fz] = toF(x, z), g = foot.groundAt(fx, fz); return d !== null ? Math.max(d, g) : g; }
   // [Raul] still-water surface (null = dry) and where you stand: swimming = feet FOOT_SWIM.float under it, else the ground / deck
   // [v348] t1833u BANKSY "make sure ... don't go under water or fly with Water update, same with swimming": with foot_shallows gone the ONE
   // ocean (js/ocean.js, same waveHeight on CPU + GPU) is the sea you see, so a sea swimmer floats on the LIVE swell at (x, z, t) instead of a
   // flat y = 0.05 (under the crests / over the troughs). The sunk river mouth = the higher of its ribbon and the swell (no step swimming out);
   // the cove, the lagoon and the inland river keep their exact still / river heights. &seaswell=0 = the old flat sea.
-  function water(x, z) { if (deckAt(x, z) !== null || !foot.waterAt) return null; const [fx, fz] = toF(x, z), s = foot.waterAt(fx, fz);
+  function water(x, z) { if (lighthouse?.deck(x, z, lhLayer)) return null; if (deckAt(x, z) !== null || !foot.waterAt) return null; const [fx, fz] = toF(x, z), s = foot.waterAt(fx, fz);
     if (s === null || !SEA_SWELL) return s; const W = FM.WATER_KIND, k = W?.k;
     if (k === 'sea') return FM.FOOT_SWIM.seaY + waveHeight(x, z, uTime?.value || 0);
     if (k === 'river' && mouthSea(W.h) > 0) return Math.max(mouthSink(s, W.h), FM.FOOT_SWIM.seaY + waveHeight(x, z, uTime?.value || 0));
@@ -110,6 +116,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   function stand(x, z) { const g = ground(x, z), s = water(x, z); return s !== null && s - g > FM.FOOT_SWIM.depth ? s - FM.FOOT_SWIM.float : g; }
   function blocked(x, z, px, pz) {
     if (FM.ADMIN_COL?.nocs.length && FM.nocAt(...toF(x, z))) return false; // [v346] owner PASS ZONE: the harbor decks' step rule too
+    const rail = lighthouse?.blocked(x, z, px, pz, lhLayer); if (rail != null) return rail;
     const d = deckAt(x, z);
     if (d !== null && DECK_COLL && FM.hitCollider?.(...toF(x, z))) return true; // [Timothy collisions] props ON a deck block too (bollards, coils, posts, rails, crates, stalls on the boardwalk / jetties / plaza deck zones were walk-through); ?deckcoll=0 = old
     if (d !== null) { if (px === undefined) return false; const from = stand(px, pz); return d - from > 2.4; } // up a step / stairs ([Raul] from the water: where you float)
@@ -123,6 +130,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // the hull / houses interiors clamp theirs. Called by js/onfoot/walker.js camPos (harbor coords; the foot frame is rigid, so the
   // boom fraction is the same in both).
   function camClamp(out, hx, hy, hz) {
+    lighthouse?.camera(out, hx, hy, hz);
     if (!CAM_ROOMS.length) return out;
     const [fx, fz] = toF(hx, hz);
     for (const R of CAM_ROOMS) {
@@ -143,7 +151,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // foot.js interact points (Squad Hall, digs, treasure cave) in harbor coords
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
   const stats = { ms: Math.round(performance.now() - t0), footBuildMs: FM.BUILD_MS, foot: foot.stats };
-  return { root, foot, footGroup, atlas, ground, water, stand, blocked, rayTrees, deckAt, camClamp, layer: (y) => foot.setLayer?.(y), /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay };
+  return { root, foot, footGroup, atlas, ground, water, stand, blocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay };
 }
 
 // ship colliders -> props.js harbor zone sets (clustered, so each ship only scans the circles near it)

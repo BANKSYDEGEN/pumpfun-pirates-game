@@ -237,7 +237,7 @@ for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
     if (lz <= 0.5) h = h * (1 - e) + CO.QUAY.y * e;
     if (PV2) h = PV.plazaGround(lx, lz, h);   // [Timothy] v2 dock corner apron
     if (lz > 0.5 && lx > -320 && lx < 132 && sd > 0) h = Math.min(h, -3.5 - Math.min(lz, 60) * 0.12);   // dredged harbor: berths + quay stay deep
-    if ((Math.abs(lx - CO.MOLE.lx) < CO.MOLE.w / 2 + 1 && lz > -2 && lz < CO.MOLE.lz1) || Math.hypot(lx - CO.MOLE.lx, lz - CO.MOLE.lz1) < CO.MOLE.tipR) h = CO.MOLE.y;
+    if (!PV2 && ((Math.abs(lx - CO.MOLE.lx) < CO.MOLE.w / 2 + 1 && lz > -2 && lz < CO.MOLE.lz1) || Math.hypot(lx - CO.MOLE.lx, lz - CO.MOLE.lz1) < CO.MOLE.tipR)) h = CO.MOLE.y;
     const hd = Math.hypot(lx - CO.HEADLAND.lx, lz - CO.HEADLAND.lz); if (sd < 0) h = Math.max(h, CO.HEADLAND.top * (1 - sm(CO.HEADLAND.r * 0.6, CO.HEADLAND.r * 1.5, hd)) * sm(-2, 6, -sd));
     const fd = Math.hypot(lx - CO.FORT.lx, lz - CO.FORT.lz); if (fd < CO.FORT.r * 2.8) h = Math.max(h, CO.FORT.top * (1 - sm(CO.FORT.r, CO.FORT.r * 2.8, fd)));
     h = BT.ground(lx, lz, h); // [Timothy] battery ramp + gun deck
@@ -246,7 +246,8 @@ for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
     if (PV.VILLAGE_ON && PV.villageGround) h = PV.villageGround(lx, lz, h, PV.STREET_Y); // [post-village] lot floors + plaza extension
     if (PV.hallGround) h = PV.hallGround(lx, lz, h); // [Timothy v312] the widened Squad Hall's ground stays on the street grade (js/island/hillStreet.js)
     if (PV.casinoGround) h = PV.casinoGround(lx, lz, h); // [Timothy] THE GOLDEN DOUBLOON CASINO: the hall's ground = the street level (js/island/casinoData.js)
-    h = paveCover(lx, lz, h); // [ground-lowres] last: lower any leftover hillside under streets, plazas and building floors
+    h = paveCover(lx, lz, h); // [ground-lowres] lower any leftover hillside under streets, plazas and building floors
+    if (PV2) h = CO.moleShore(lx, lz, h);
   }
   const sk = Math.hypot(x - SKULL.x, z - (SKULL.z + 8)); if (sk < 32) h = h + (SKULL.y - h) * (1 - sm(19, 32, sk));
   Hg[q] = h;
@@ -374,7 +375,15 @@ export const FOOT_SWIM = CO.FOOT_SWIM;
 // [v348] t1833u: WATER_KIND.k = which water the last waterAt() hit ('cove' | 'lake' | 'river' | 'sea' | null), WATER_KIND.h = the ground there.
 // The harbor (js/dock/world.js) turns 'sea' (and the sunk river mouth) into the LIVE ocean swell; the still waters keep their exact heights.
 export const WATER_KIND = { k: null, h: 0 };
+const MOLE_BOARD_Y = PV.bwY(CO.MOLE_JOIN.lx0);
+const [MOLE_WX0, MOLE_WZ0] = CO.t2w(CO.MOLE_JOIN.lx0, CO.MOLE.lz1 + CO.MOLE.tipR);
+const [MOLE_WX1, MOLE_WZ1] = CO.t2w(Math.max(CO.MOLE_JOIN.lx1, CO.MOLE.lx + CO.MOLE.tipR), CO.MOLE_JOIN.lz0);
+export function mainMoleDeckAt(x, z) {
+  if (!PV2 || x > MOLE_WX1 + 0.001 || x < MOLE_WX0 - 0.001 || z < MOLE_WZ0 - 0.001 || z > MOLE_WZ1 + 0.001) return null;
+  return CO.moleWalkY(...CO.w2t(x, z), MOLE_BOARD_Y);
+}
 export function waterAt(x, z) { const h = H(x, z), W = WATER_KIND; W.h = h; W.k = null;
+  if (mainMoleDeckAt(x, z) !== null) return null;
   if (COASTM) { const [lx, lz] = worldToTown(x, z); if (CO.coveQ(lx, lz) < 1.02) { if (h < CO.SWIM_COVE.y) { W.k = 'cove'; return CO.SWIM_COVE.y; } return null; } }   // the swim cove
   if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2.5) { if (h < LAKE.y + 0.05) { W.k = 'lake'; return LAKE.y + 0.05; } return null; }
   const q = IDX(Math.round(Math.min(NX, Math.max(0, (x - X0) / G))), Math.round(Math.min(NZ, Math.max(0, (z - Z0) / G))));
@@ -1116,8 +1125,38 @@ export function buildCoast(A, low, F, decorHulls = true) { // [Emerly] decorHull
     for (let lx = CO.QUAY.lx0 + 6; lx < CO.QUAY.lx1 - 4; lx += 12) { if (PV2) continue; // [Timothy] v2: the quay edge is the boardwalk (bollards on its sea rail)
       const [x, z] = T(lx, -0.6); if (KP) kp(k, 'bollard', M(x, Y0 + 0.2, z)); } }
   // stone mole out to the lighthouse (the lighthouse itself = the inland lighthouse POI, moved onto the mole tip)
-  { const m = CO.MOLE; at(m.lx, (m.lz0 + m.lz1) / 2, 0, () => { W(k, box(m.w, 7.6, m.lz1 - m.lz0), STONE_D, 11, M(0, m.y - 3.7, 0)); W(k, box(m.w + 0.4, 0.4, m.lz1 - m.lz0), STONE, 11, M(0, m.y + 0.1, 0), false); }, 0);
-    at(m.lx, m.lz1, 0, () => W(k, cyl(m.tipR, m.tipR + 0.6, 7.6, 18), STONE_D, 11, M(0, m.y - 3.7, 0)), 0);
+  { const m = CO.MOLE;
+    if (PV2) {
+      const J = CO.MOLE_JOIN, R = CO.MOLE_RUN;
+      // A stone slab graded directly from the boardwalk to the existing battery apron.
+      // Shear a box rather than rotate it, so its end faces meet flush in plan.
+      const slab = (x0, x1, z0, z1, thickness, height, color, material, outline = false) => {
+        const w = x1 - x0, d = z1 - z0, lx = (x0 + x1) / 2, lz = (z0 + z1) / 2;
+        const g = box(w, thickness, d), p = g.getAttribute('position');
+        for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) - thickness * 0.5 + height(lx + p.getX(i), lz + p.getZ(i)));
+        g.computeVertexNormals();
+        at(lx, lz, 0, () => W(k, g, color, material, M(), outline), 0);
+      };
+      // Keep the original three coast item slots. Added detailing uses stable named items.
+      slab(m.lx - m.w / 2, m.lx + m.w / 2, J.lz1, m.lz1, 7.6, (_x, z) => CO.moleRunY(z) - 0.26, STONE_D, 11, true);
+      slab(m.lx - R.hw, m.lx + R.hw, R.lzFlat, R.lzEnd, 0.27, () => m.y, STONE, 11);
+      at(m.lx, m.lz1, 0, () => W(k, cyl(m.tipR, m.tipR + 0.6, 7.6, CO.MOLE_CAP_SEGMENTS),
+        p => p.y < -3 ? 0x77766e : 0x9c9688, 11, M(0, CO.MOLE_CAP_Y - 3.8, 0)), 0);
+      k.detail('mole_plaza_stone_junction', () => {
+        for (const [a,b] of [[J.lx0,m.lx],[m.lx,J.lx1]]) slab(a,b,J.lz0,J.lz1,5.4, x => CO.moleJoinY(x,MOLE_BOARD_Y), STONE, 11);
+        slab(m.lx - R.hw, m.lx + R.hw, J.lz1,R.lzFlat,0.27,(_x,z) => CO.moleRunY(z),STONE,11);
+        // Low coping stones and flush cream inlays read as one route without adding a barrier.
+        for (const side of [-1, 1]) {
+          const x = m.lx + side * (R.hw - 0.32);
+          slab(x - 0.20, x + 0.20, R.lzFlat, m.lz1 - 10, 0.16, () => m.y + 0.035, 0xd0c2a5, 11);
+        }
+        slab(J.lx0, m.lx - R.hw, 7.6, J.lz1, 0.13, x => CO.moleJoinY(x, MOLE_BOARD_Y) + 0.035, 0xd0c2a5, 11);
+        slab(m.lx + R.hw, J.lx1, 7.6, J.lz1, 0.13, () => J.hillY + 0.035, 0xd0c2a5, 11);
+      });
+    } else {
+      at(m.lx, (m.lz0 + m.lz1) / 2, 0, () => { W(k, box(m.w, 7.6, m.lz1 - m.lz0), STONE_D, 11, M(0, m.y - 3.7, 0)); W(k, box(m.w + 0.4, 0.4, m.lz1 - m.lz0), STONE, 11, M(0, m.y + 0.1, 0), false); }, 0);
+      at(m.lx, m.lz1, 0, () => W(k, cyl(m.tipR, m.tipR + 0.6, 7.6, 18), STONE_D, 11, M(0, m.y - 3.7, 0)), 0);
+    }
     for (let lz = 10; lz < m.lz1 - 8; lz += 14) { const [x, z] = T(m.lx, lz); if (KP) kp(k, 'lamp', M(x, m.y + 0.2, z)); F.push({ x, y: m.y + 4.2, z, lamp: true }); } }
   // boardwalk on stilts along the beach + the four T-head piers (8 berths)
   { const B = CO.BOARDWALK, lx1 = PV2 ? PV.DOCK.deckEnd : B.lx1; deck((B.lx0 + lx1) / 2, (B.lz0 + B.lz1) / 2, lx1 - B.lx0, B.lz1 - B.lz0); } // [Timothy] v2: the last 9 m are the dock ramp
@@ -1375,7 +1414,7 @@ export function buildInland(A, low, F) {
   { const p = poi('lighthouse', 'Lighthouse', ...(COASTM ? CO.t2w(CO.MOLE.lx, CO.MOLE.lz1) : [-556, -236])), y = p.y - 0.3;
     // [v108] the shared lighthouse kit (island / rock / sandbar): tower + working light, door facing back along the mole
     const [bx, bz] = COASTM ? CO.t2w(CO.MOLE.lx, CO.MOLE.lz0) : [p.x + 10, p.z], doorYaw = Math.atan2(-(bz - p.z), bx - p.x);
-    LIGHTHOUSES.length = 0; LIGHTHOUSES.push({ id: 'lighthouse', x: p.x, y: y + 0.3, z: p.z, opts: { height: 20, style: 'bands', base: 'none', hut: false, yaw: doorYaw, seed: 3, light: true } });
+    LIGHTHOUSES.length = 0; LIGHTHOUSES.push({ id: 'lighthouse', x: p.x, y: y + 0.3, z: p.z, opts: { height: 20, style: 'bands', base: 'none', hut: false, yaw: doorYaw, seed: 3, light: true, climbable: true } });
     if (COASTM) { const [sx, sz] = CO.t2w(CO.ISLET.lx, CO.ISLET.lz), sy = H(sx, sz), [qx, qz] = CO.t2w(CO.ISLET.lx, CO.ISLET.lz - 40); // sandbar: a short tower on a stone apron, door facing the docks
       poi('sandbar_lh', 'Sandbar lighthouse', sx, sz); addCirc(sx, sz, 5.2);
       LIGHTHOUSES.push({ id: 'sandbar_lh', x: sx, y: sy - 0.15, z: sz, opts: { height: 14, style: 'stone', base: 'apron', baseR: 4.6, hut: false, yaw: Math.atan2(-(qz - sz), qx - sx), seed: 5 } }); }
@@ -1730,6 +1769,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   function moundAt(x, z, h) { for (const d of digs) { if (!d.mound.visible) continue; const s = d.mound.scale.x, r = Math.hypot(x - d.x, z - d.z) / (1.9 * s); if (r < 1) h = Math.max(h, d.y - 0.1 + 0.855 * s * Math.sqrt(1 - r * r)); } return h; }
   const VROAD = !!(COASTM && PV.VILLAGE_ON && PV.villageRoadY);   // [village-opt] false in production (village paused)
   function groundAt(x, z) { const hb = highBridgeAt(x, z); if (hb) return hb.y + 0.12; const b = bridgeAt(x, z); if (b) return b.y + 0.12; const ad = AREA_DECKS.length ? areaDeckAt(x, z) : null; if (ad !== null) return ad; // [island-rework] area decks (docks, stairs, ramps, ramparts) ARE the floor
+    const mole = mainMoleDeckAt(x, z); if (mole !== null) return mole;
     const h0 = H(x, z), w = COASTM ? BA.onPath(...CO.w2t(x, z)) : 0; // [Emerly] battle-area paths: walk on the drawn triangles
     let h = moundAt(x, z, w > 0 ? h0 + (Htri(x, z) - h0) * w : h0); const c = coveDeckAt(x, z); if (c !== null && c > h) h = c;
     if (VROAD) { const t = CO.w2t(x, z), ry = PV.villageRoadY(t[0], t[1]); if (ry !== null && ry > h) h = ry; }   // [village-opt] stand ON the graded village roads (QA flag only)
@@ -1749,6 +1789,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const toS = surf !== null && surf - to > FOOT_SWIM.depth ? surf - FOOT_SWIM.float : to, rise = toS - fromS;
     if (rise <= 0.02) return false;                                                                  // level / down: walk on, or drop off the edge (gravity)
     if (fs !== null && fs - fromG > 0.5 && toS <= fs + FOOT_SWIM.climb) return false;              // climbing out of the water
+    if (mainMoleDeckAt(x, z) !== null || mainMoleDeckAt(fx, fz) !== null) return rise > FOOT_SWIM.step;
     const cd = coveDeckAt(x, z); if (cd !== null && cd >= h) return rise > FOOT_SWIM.step;          // onto the cove jetty: steps only
     if (AREA_DECKS.length) { if (areaDeckAt(x, z) !== null) return rise > DECK_STEP;                  // [island-rework] onto / along an area deck: steps only
       if (areaDeckAt(fx, fz) !== null && rise <= DECK_STEP) return false; }                         // deck -> ground
