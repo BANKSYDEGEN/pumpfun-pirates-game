@@ -705,6 +705,13 @@ export async function createDock(ctx) {
     camYaw: () => walker.w.camYaw - FOOT_YAW, emote(e) { if (!onFoot) return; if (e < 0) { const m = pirate.object.userData.emote; if (m) m.live = false; } else pirate.emote?.(e); }, sfx: (k, a) => ctx.sfx?.fish?.(k, a),
     rumble: (w, s, ms) => padRumble(w, s, ms), key: () => (padActive() ? padGlyph('A') : touch ? 'TAP' : 'E') }; // [fish2] the reel bar says the button you use
   const areaApi = { ...areaFish, toast: (m, ms) => toast(m, ms), teleport(fx, fz, yaw) { const [x, z] = layout.footToHarbor(fx, fz), w = walker.w; w.x = x; w.z = z; if (yaw !== undefined) { w.yaw = yaw; w.camYaw = yaw; } w.y = world.ground(x, z); walker.snapCam?.(); },
+    findReceiptIdentity:()=>ctx.pvp?.()?.myId??null,
+    async claimGrottoPearl() {
+      const inv = ctx.pvp?.()?.inv; if(!inv?.call)return null;
+      const r = await inv.call('inv_find',{item:'val:river_pearl',spot:'lagoon_p_grotto'});
+      if(r?.ok)try{inventory?.refresh?.()?.catch?.(()=>{});}catch{}
+      return r;
+    },
     // [castle-flag-daily] fort mast claims holder daily gold (server holder_claim unchanged)
     holder: () => { const h = ctx.pvp?.()?.holder; return h ? { on: !!h.on, claimed: !!h.claimed, checked: !!h.checked } : null; },
     claimDaily: () => { const pv = ctx.pvp?.(); if (!pv?.claimHolderGold) return Promise.reject(new Error('pvp offline')); return pv.claimHolderGold({ fromFlag: true, quiet: true }); } };
@@ -894,7 +901,7 @@ export async function createDock(ctx) {
       else if (houses?.inHouse) { const hp = houses.prompts({ onFoot: true, W }); const a = hp?.a || (hp && { label: hp.label, key: hp.key || 'E', primary: !!hp.primary, tag: hp.tag }); const b = hp?.b || null; setActs(a ? { label: a.label, key: a.key || 'E', primary: !!a.primary, fn: () => houses.act(a.tag, { door: hp.door }) } : null, b ? { label: b.label, key: b.key || 'Q', primary: !!b.primary, fn: () => houses.act(b.tag) } : null); skinPick.close(); }
       else {
         if (!best) { const mb = moveBerthNear(W); if (mb) best = { label: `MOVE SHIP HERE · ${berthLabel(mb)}`, pad: 'A', fn: () => moveShipTo(mb) }; }   // [berth-move]
-        if (!best) for (const q of [...layout.interact, ...world.footInteract, ...(zip?.spots || [])]) { if (q.used || q.src?.hidden?.()) continue; /* [wish] a spot that is switched off */ const d = Math.hypot(q.x - W.x, q.z - W.z); if (d < (q.r || 3) && d < bd) { bd = d; best = { label: (q.src?.area && world.foot.areas?.label(q.src)) || story?.label(q) || treasure.label(q) || q.label, fn: () => interact(q) }; } }
+        if (!best) for (const q of [...layout.interact, ...world.footInteract, ...(zip?.spots || [])]) { if (q.used || q.src?.hidden?.() || (q.src?.id==='lagoon_grotto' && Number.isFinite(q.src.yReach) && Math.abs(W.y-q.src.y)>q.src.yReach)) continue; /* [wish] a spot that is switched off */ const d = Math.hypot(q.x - W.x, q.z - W.z); if (d < (q.r || 3) && d < bd) { bd = d; best = { label: (q.src?.area && world.foot.areas?.label(q.src)) || story?.label(q) || treasure.label(q) || q.label, fn: () => interact(q) }; } }
         if (!best && lootBags?.on) { const lp = lootBags.prompts({ onFoot: true, W }); if (lp) best = { label: lp.label, primary: true, key: 'E', fn: () => lootBags.act() }; }
         if (!best && houses?.on) { const hp = houses.prompts({ onFoot: true, W }); if (hp) best = { label: hp.label, primary: !!hp.primary, key: hp.key || 'E', fn: () => houses.act(hp.tag, { door: hp.door }) }; }
         // Quest Buoys, boat boarding and doors keep the primary prompt where present.

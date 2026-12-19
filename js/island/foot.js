@@ -252,7 +252,12 @@ for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
   const rd = RVg[q]; if (rd < 40 && sd < 6) { const lvl = RVl[q]; h = Math.min(h, lvl - 2.2 + Math.max(0, rd - 5) * 0.5 + Math.max(0, rd - 11) * 2.6); }   // steep gorge walls
   // lake basin with a raised rim, so the lagoon holds water at LAKE.y
   const ld = Math.hypot(x - LAKE.x, z - LAKE.z);
-  if (ld < LAKE.r) h = Math.min(h, LAKE.y - 1.2 - 5 * Math.sqrt(1 - ld / LAKE.r));
+  if (ld < LAKE.r) {
+    h = Math.min(h, LAKE.y - 1.2 - 5 * Math.sqrt(1 - ld / LAKE.r));
+    // Deepen only the submerged basin. The 16 m rim and outlet keep their
+    // existing floor, while the central shelf tapers smoothly into the bank.
+    h -= 7 * (1 - sm(13, LAKE.r - 16, ld));
+  }
   // [clean-water] widen river outflow throat: rim used to pinch at rd>9 while the channel is w≈10..11
   else if (ld < LAKE.r + 45) { const rim = sm(11, 18, rd); if (rim > 0.001) h = Math.max(h, (LAKE.y + 1.4 + (ld - LAKE.r) * 0.12) * rim + h * (1 - rim)); }
   // trails: ease the ground towards a smoothed level (walkable switchbacks come with the art pass)

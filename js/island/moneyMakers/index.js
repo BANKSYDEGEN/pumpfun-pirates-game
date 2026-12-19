@@ -164,7 +164,10 @@ export function createMoneyMakers(ctx) {
   for (const [k, s] of Object.entries(SITES.buyers)) { fitted(s, () => put(P.buyerPost(s.name.toUpperCase(), k === 'fort' ? '#2a4a6a' : k === 'jungle' ? '#2a5a2a' : '#5a2a2a'), s.x, s.z, s.ry, s.y));
     const ringM = put(P.ring(s.door ? 2.4 : C.CRATE.deliverR, 0xffcd77), s.x, s.z, 0, s.y); ringM.position.y += 0.08; const bc = put(P.beacon(), s.door ? s.door.x : s.x, s.door ? s.door.z : s.z, 0, s.door ? s.door.y : null); ringM.visible = bc.visible = false; buyerMk[k] = { ring: ringM, beacon: bc };
     spot('buyer_' + k, 'buyer', s.x, s.z, C.CRATE.deliverR, `${s.name.toUpperCase()} · DELIVER CRATE`, { to: k }); }
-  for (const d of SITES.dive) { put(d.kind === 'chest' ? P.wreckChest() : P.clam(), d.x, d.z, d.x % 3); const bub = P.diveBuoy(); const wy = world.water(d.x, d.z); put(bub, d.x + 1.2, d.z, 0, (wy ?? G(d.x, d.z)));
+  // Deep lagoon free-swim exploration replaces its two timed stations.
+  // Preserve offshore wreck minigame props, prompts, rules and receipts.
+  for (const d of SITES.dive) { if (d.id === 'lagoon_a' || d.id === 'lagoon_b') continue;
+    put(d.kind === 'chest' ? P.wreckChest() : P.clam(), d.x, d.z, d.x % 3); const bub = P.diveBuoy(); const wy = world.water(d.x, d.z); put(bub, d.x + 1.2, d.z, 0, (wy ?? G(d.x, d.z)));
     spot('dive_' + d.id, 'dive', d.x, d.z, 3.4, d.kind === 'chest' ? 'DIVE · SEARCH THE WRECK' : 'DIVE · SEARCH THE CLAM BED', { d }); }
   const potM = {};
   for (const p of SITES.pots) { const o = put(P.crabPot(), p.x, p.z, 0); const lb = P.label(''); lb.position.y = 1.55; o.add(lb); potM[p.id] = { o, lb }; spot('pot_' + p.id, 'pot', p.x, p.z, 2.4, 'SET CRAB POT', { p }); }
