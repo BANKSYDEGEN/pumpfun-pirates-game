@@ -234,3 +234,215 @@ export function seaLife(scene, islands, wave, tier, splash, swimmer = null, dolp
     }
   };
 }
+
+// Two coastal sites offshore from the NW boardwalk / Coral Swim Cove.
+// Coordinates are island/foot metres; do not reuse these in ocean world space.
+export const HARBOR_REEFS = Object.freeze([
+  Object.freeze({ id: 'cove_outer_reef', x: -655, z: -353, radius: 8.4, seed: 3817 }),
+  Object.freeze({ id: 'north_boardwalk_reef', x: -655, z: -395, radius: 8.7, seed: 5969 }),
+]);
+
+// Sample the active terrain chunk's actual triangles rather than the physics
+// sampler's bilinear height. Both sites are on regular, untrimmed grid cells.
+// A cold/missing mesh is not a valid sample and never grows floating coral.
+function reefBed(geometry, terrain, ci) {
+  const p = geometry?.attributes.position;
+  if (!p || p.count < 4) return null;
+  const x0 = p.getX(0), z0 = p.getZ(0), step = p.getX(1) - x0;
+  const rows = Math.round((Math.min(terrain.NX, (ci + 1) * terrain.CH) * terrain.G + terrain.X0 - x0) / step) + 1;
+  if (!(step > 0) || rows < 2 || p.getZ(rows) - z0 !== step) return null;
+  return (x, z) => {
+    const fx = (x - x0) / step, fz = (z - z0) / step;
+    const i = Math.floor(fx), j = Math.floor(fz), a = j * rows + i, b = a + rows;
+    if (i < 0 || i >= rows - 1 || j < 0 || b + 1 >= p.count ||
+        p.getX(a) !== x0 + i * step || p.getZ(a) !== z0 + j * step ||
+        p.getZ(b) - p.getZ(a) !== step) return NaN;
+    const u = fx - i, v = fz - j;
+    return u + v <= 1 ? p.getY(a) * (1 - u - v) + p.getY(a + 1) * u + p.getY(b) * v
+      : p.getY(b + 1) * (u + v - 1) + p.getY(a + 1) * (1 - v) + p.getY(b) * (1 - u);
+  };
+}
+
+function reefColonyMesh(q, bed, FM, seaY, low) {
+  let state = q.seed;
+  const rand = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const pos = [], colors = [], idx = [], palette = [
+    [0x594a34, 0xb7aa70, 0xdad3a9], // antler coral, shaded base and pale growing tips
+    [0x48394e, 0x926b83, 0xb0908c], // folded sea fan
+    [0x66442f, 0xae714a, 0xd1a368], // fluted tube sponge
+    [0x414b34, 0x748759, 0xaab482], // layered lettuce coral
+  ].map(c => c.map(v => new T.Color(v)));
+  const W = {}, color = new T.Color();
+  // Even the independent Tempest field's worst possible trough is > -3.3 m.
+  // Leave a generous 0.45 m environmental margin, including the rocky rim.
+  const limit = seaY - 3.78;
+  function tri(a, b, c) { idx.push(a,b,c); }
+  const vec = (x, y, z) => new T.Vector3(x, y, z);
+  const stack = [];
+  function vertex(v, c0, c1, shade, grain = 1) {
+    const k = pos.length / 3;
+    pos.push(v.x, Math.min(v.y, limit), v.z);
+    color.copy(c0).lerp(c1, shade).multiplyScalar(grain);
+    colors.push(color.r,color.g,color.b); return k;
+  }
+  function axis(a, b, r0, r1, tones, end = .78, hollow = false) {
+    const sides = low ? 5 : 7;
+    const dir = b.clone().sub(a).normalize();
+    const r = vec(0,0,1).cross(dir).normalize(), k = dir.clone().cross(r);
+    const bend = r.clone().multiplyScalar(r0 * .38), rings = hollow ? 4 : 2;
+    const bottom = pos.length / 3;
+    for (let layer = 0; layer < rings; layer++) for (let j = 0; j < sides; j++) {
+      const theta = j * 2 * Math.PI / sides, lip = layer === rings-1;
+      const R0 = hollow ? [r0, r0*.87, r1, r1*.61][layer] : (layer === 0 ? r0 : r1);
+      const R = R0 * (1+.13*Math.sin(theta*3 + layer*.75));
+      const d = r.clone().multiplyScalar(Math.cos(theta) * R).addScaledVector(k, Math.sin(theta) * R);
+      const p = layer===0 ? a.clone() : hollow&&layer===1 ? a.clone().lerp(b,.49).add(bend) : b.clone();
+      p.add(d);
+      if (hollow && lip) p.addScaledVector(dir, -.052 - r1*.46);
+      else if (layer) p.y += Math.sin(theta*2.2)*R*.23;
+      const wear=.77+.22*Math.sin(theta+layer*.19)**2, inside=hollow&&lip;
+      vertex(p,tones[inside||!layer?0:1],tones[inside?0:2],inside?.02:!layer?.12:hollow&&layer===1?.18:end,wear);
+    }
+    for(let layer=0;layer<rings-1;layer++)for(let j=0;j<sides;j++){
+      const i=bottom+layer*sides+j,n=bottom+layer*sides+(j+1)%sides;
+      tri(i,n,i+sides);tri(n,n+sides,i+sides);
+    }
+    const cap=bottom+(rings-1)*sides;
+    for(let j=1;j<sides-1;j++)tri(cap,cap+j,cap+j+1);
+  }
+  function plate(center, width, phase, tones, fan) {
+    const sides = low ? 9 : 15, n = pos.length / 3, rings = fan || low ? [.55,1] : [.42,.69,1];
+    vertex(center,tones[0],tones[1],.18);
+    for(const radial of rings)for(let i=0;i<=sides;i++){
+      const a=fan?((i/sides)-.5)*2.72:phase+i*Math.PI*2/sides;
+      const edge=1+.15*Math.cos(i*2.4)+.07*Math.sin(i*4.2), l=width*radial*edge;
+      const furl=.075*width*Math.cos(i*2.22+radial*3)*radial;
+      const p=fan
+        ? vec(center.x+Math.cos(phase)*Math.sin(a)*l-Math.sin(phase)*furl,center.y+Math.cos(a)*l,center.z+Math.sin(phase)*Math.sin(a)*l+Math.cos(phase)*furl)
+        : vec(center.x+Math.cos(a)*l,center.y+width*(.12*Math.cos(a)+.21*radial**2*Math.sin(i*2.16+.7)+.12*Math.sin(radial*3.9)),center.z+Math.sin(a)*l);
+      vertex(p,tones[radial<.48?0:1],tones[2],radial*(.55+.26*Math.cos(i*2.53)),.68+.27*Math.sin(i*1.9+radial)**2);
+    }
+    for(let i=0;i<sides;i++)tri(n,n+1+i,n+2+i);
+    for(let k=0;k<rings.length-1;k++)for(let i=0;i<sides;i++){
+      const a=n+1+k*(sides+1)+i,b=a+sides+1;tri(a,b,a+1);tri(b,b+1,a+1);
+    }
+  }
+  for (let i=0; i < (low ? 17 : 26); i++) {
+    const theta = .19 + 2.399963 * i, radius = Math.sqrt((i+.6) / 26) * q.radius;
+    const x=q.x+Math.cos(theta)*radius, z=q.z+Math.sin(theta)*radius*.76;
+    const bottom=bed(x,z), nominal=FM.waterAt(x,z,W);
+    const phase=rand()*6.28, design=i%4, size=.65+rand()*.65, tones=palette[design];
+    if (W.k!=='sea' || !Number.isFinite(nominal) || !Number.isFinite(bottom) || bottom>limit-.25) continue;
+    const h = Math.min(size, (limit-bottom)*.83), y=bottom-.07;
+    stack.push({x,z,base:bottom,top:Math.min(limit,y+h*1.24),radius:h*.88});
+    if (design===0) {
+      const trunk=vec(x+.075,y+h*.54,z-.09), root=vec(x,y,z);
+      axis(root,trunk,h*.11,h*.058,tones,.38);
+      for(let branch = 0; branch < (low ? 3 : 4); branch++){
+        const a=phase+branch*2.15, dx=Math.cos(a), dz=Math.sin(a);
+        const fork=root.clone().lerp(trunk,.30+branch*.18);
+        const tip=vec(x+dx*h*.52-dz*h*.12,y+h*(.68+rand()*.18),z+dz*h*.54+dx*h*.15);
+        const joint=vec(x+dx*h*.29+dz*h*.07,y+h*(.43+branch*.029),z+dz*h*.31-dx*h*.10);
+        axis(fork,joint,h*.068,h*.046,tones,.36);
+        axis(joint,tip,h*.05,h*.023,tones,.62);
+        axis(tip,vec(tip.x-dz*h*.18,tip.y+h*.17,tip.z+dx*h*.17),h*.024,h*.013,tones,1);
+        if(!low&&branch%2===0)axis(joint,vec(joint.x+dz*h*.15,joint.y+h*.34,joint.z-dx*h*.18),h*.029,h*.011,tones,.93);
+      }
+    } else if (design===1) {
+      const a=vec(x,y,z), b=vec(x,y+h*.49,z);
+      axis(a,b,h*.079,h*.033,tones,.24);
+      plate(b,h*.62,phase,tones,true);
+      if(!low)plate(vec(x-.13*h,y+h*.33,z+.11*h),h*.39,phase+.43,tones,true);
+    } else if (design===2) {
+      for(let n=0;n<(low?3:5);n++){
+        const a=phase+n*2.24, r=n===0?0:.24*h, Y=h*(.55+.37*rand());
+        axis(vec(x+Math.cos(a)*r,y,z+Math.sin(a)*r),
+          vec(x+Math.cos(a)*(r+h*.12),y+Y,z+Math.sin(a)*(r+h*.12)),h*.102,h*.132,tones,.70,true);
+      }
+    } else {
+      axis(vec(x,y,z),vec(x,y+h*.55,z),h*.109,h*.04,tones,.25);
+      for(let n=0;n<3;n++)plate(vec(x+Math.cos(phase+n)*h*.17,y+h*(.25+n*.17),z+Math.sin(phase+n)*h*.17),
+        h*(.57+.10*n),phase+n*1.4,tones,false);
+    }
+  }
+  if (!idx.length) return null;
+  const g = new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setIndex(idx);g.computeBoundingSphere();
+  return { g, anchors: stack };
+}
+
+export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHeight, clock }) {
+  if (!footRoot || !FM?.waterAt || !FM?.TERRAIN || !FM.CO?.COAST_ON ||
+      (typeof location !== 'undefined' && new URLSearchParams(location.search).get('reefs') === '0')) return null;
+  const low = quality === 'low', terrain = FM.TERRAIN, seaY = FM.FOOT_SWIM.seaY;
+  const sites = HARBOR_REEFS.map(q => {
+    const ci=Math.floor((q.x-terrain.X0)/(terrain.G*terrain.CH)), cj=Math.floor((q.z-terrain.Z0)/(terrain.G*terrain.CH));
+    return { ...q, ci, name: 'chunk_'+ci+'_'+cj };
+  });
+  let use = null, chunkGeom = null, last = -Infinity, bed = null, reef = null, fish = null, info = null, rev = -1;
+  const W = {}, water = {slope:0,grid:0}, dummy = new T.Object3D(), fishClock={value:0.0};
+  function empty() { if (reef) reef.visible=false; if (fish) fish.visible=false; }
+  return function update(cam, t) {
+    if (!cam || !Number.isFinite(t) || (t>=last && t-last<1/30)) return;
+    last=t;
+    let nearest = (use ? 37 : 31) ** 2, q = null;
+    for(const s of sites){
+      const d=(s.x-cam.x)**2+(s.z-cam.z)**2;
+      // Tight default range and brief hysteresis keep a single buffered site.
+      if(d<nearest && (s===use || d<31**2)){nearest=d;q=s;}
+    }
+    if(!q || cam.y>3.5 || cam.y<-15){empty();return;}
+    const chunk=footRoot.getObjectByName(q.name), g=chunk?.geometry;
+    if (!chunk?.visible || !g?.attributes.position) {empty();return;}
+    if(q!==use || g!==chunkGeom || rev!==terrain.rev){
+      use=q;chunkGeom=g;rev=terrain.rev;bed=reefBed(g,terrain,q.ci);
+      if(reef){reef.geometry.dispose();reef.visible=false;}
+      info=bed ? reefColonyMesh(q,bed,FM,seaY,low) : null;
+      if(!info){empty();return;}
+      if(!reef){
+        reef=new T.Mesh(info.g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));
+        reef.name='foot_coral_reef';footRoot.add(reef);
+      }else reef.geometry=info.g;
+      reef.userData.site=q.id; reef.userData.anchors=info.anchors;
+    }
+    if(!reef||!info||!bed){empty();return;}
+    reef.visible=true;
+    const count=low?4:8;
+    if(!fish){
+      fish=new T.InstancedMesh(animal('fish', true),
+        new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),count);
+      const m=fish.material;
+      m.onBeforeCompile = s => {
+        s.uniforms.reefSwimTime=fishClock;
+        s.vertexShader='uniform float reefSwimTime;\n'+s.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\ntransformed.x += .115*smoothstep(0.0,.54,-position.z)*sin(8.0*reefSwimTime + position.z*6.0 + float(gl_InstanceID)*1.9);');
+      };
+      m.customProgramCacheKey=()=> 'reef_fish';
+      fish.name='foot_coral_reef_fish';fish.frustumCulled=false;
+      fish.instanceMatrix.setUsage(T.DynamicDrawUsage);footRoot.add(fish);
+    }
+    const waveT=clock?.value ?? t;
+    fishClock.value=waveT;seaWildlifeEnvelope(quality,water);
+    let n=0;
+    for(let i=0;i<count;i++){
+      const a=waveT*.49+i*.214+q.seed*.017, r=4.2+(i%3)*.54;
+      const x=q.x+Math.cos(a)*r, z=q.z+Math.sin(a)*r*.79;
+      const b=bed(x,z), f=FM.waterAt(x,z,W);
+      if(W.k!=='sea'||!Number.isFinite(f)||!Number.isFinite(b))continue;
+      const [wx,wz]=footToHarbor(x,z), size=.48+(i%4)*.06;
+      const top=seaY+waveHeight(wx,wz,waveT)-water.grid-water.slope*size*.64-.23-size*.19;
+      let floor=Math.max(b,W.h);
+      for(const stem of info.anchors)if((stem.x-x)**2+(stem.z-z)**2<(stem.radius+size*.64)**2) floor=Math.max(floor,stem.top);
+      floor+=.22+size*.14;
+      if(top<floor)continue;
+      const y=Math.max(floor,top-(.71+.13*Math.sin(waveT*.8+i)));
+      dummy.position.set(x,y,z); dummy.rotation.set(0,Math.atan2(-Math.sin(a),Math.cos(a)*.79),0);
+      dummy.scale.setScalar(size);dummy.updateMatrix();
+      fish.setMatrixAt(n++,dummy.matrix);
+    }
+    fish.count=n;fish.visible=n>0;
+    if(n)fish.instanceMatrix.needsUpdate=true;
+  };
+}
