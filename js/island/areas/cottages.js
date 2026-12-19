@@ -247,16 +247,20 @@ export const COL_SIZES = { balcony: [9.8, 8.8], dormer: [9.2, 8.2], gabled: [9.6
 // collision or terrain paint; the setts are fitted to the current ground mesh.
 const COURT_STONE = [0x938578, 0x9e8e7d, 0xa69583, 0xb0a18f];
 const WELL_ROOF = 0xb8472a;
-const LAMPS = [
-  [-385.48, -149.55], [-373.59, -141.25], [-373.01, -128.64], [-387.68, -122.53],
-  [-405.06, -121.98],
+const LAMPS = [[-385.48,-149.55],[-373.59,-141.25],[-373.01,-128.64],[-387.68,-122.53]];
+// Walkways already exist here. These are only material-stamp centerlines at
+// the shared stair/Trail A/village/range mouth; no decks or grade overrides.
+export const COTTAGE_FORK_PAVING = [
+  [[-413.49,-123.34],[-411.8,-126.4],[-409.1,-127.0],[-407.5,-125.0],[-408.54,-118.85],[-400.75,-118.69]],
+  [[-411.8,-126.4],[-410.0,-129.0],[-405.2,-136.1]],
+  [[-408.4,-126.4],[-411.0,-129.0],[-414.1,-129.0]],
 ];
-const WELCOME_WALK = [[-412.4,-119.1],[-407.6,-118.98],[-402,-118.73],[-399.5,-118.59],[-397.8,-118.52]];
+export const inCottageFork = (x,z) => COTTAGES_ON && x > -420.0 && x < -399.0 && z > -133.5 && z < -114.4;
 const GREEN_WALKS = [
   [[-391.5,-130.9],[-391.9,-127.1],[-393.0,-124.4],[-394.2,-121.1]],
   [[-389.0,-136.55],[-385,-137.25],[-381.5,-137.2],[-376.5,-136.5],[-371.4,-137.5]],
 ];
-function setts(k, H, route, closed, lowDetail, far, entry = false) {
+function setts(k, H, route, closed, lowDetail, far) {
   const curve = new THREE.CatmullRomCurve3(route.map(([x,z]) => new THREE.Vector3(x,0,z)), closed, 'centripetal');
   const n = Math.max(4, Math.ceil(curve.getLength() / (far ? 2.2 : lowDetail ? 1.35 : .68)));
   const width = closed ? .77 : .76;
@@ -278,8 +282,7 @@ function setts(k, H, route, closed, lowDetail, far, entry = false) {
   for(let i=0;i<n;i++) {
     // Last sample ends very slightly before 1 (non-closed there must not wrap).
     const t0=(i+(far?.002:.025))/n,t1=(i+(far?.998:.975))/n, a=hash(i,closed?11:17), edge=width*(.89+.1*a);
-    const taper = entry ? .65 + .35 * Math.sin(Math.PI*(i+.5)/n) : 1;
-    const cuts = lowDetail && !entry ? [-edge,edge] : [-edge*taper,-.28+a*.14,.26+a*.1,edge*taper];
+    const cuts = lowDetail ? [-edge,edge] : [-edge,-.28+a*.14,.26+a*.1,edge];
     for(let j=1;j<cuts.length;j++) {
       const l=cuts[j-1]+.010,h=cuts[j]-.010, lift=far?.075:.065;
       quad(sample(t0,l,lift),sample(t1,l,lift),sample(t1,h,lift),sample(t0,h,lift),COURT_STONE[Math.floor(hash(i,j)*COURT_STONE.length)]);
@@ -293,7 +296,6 @@ function greenCourt(k,H,far,low = far) {
   });
   setts(k,H,ring,true,low,far);
   for(const walk of GREEN_WALKS)setts(k,H,walk,false,low,far);
-  if(!far)setts(k,H,WELCOME_WALK,false,true,false,true);
 }
 function lanternPost(k, x, y, z) {
   // Same roadside positions/light bucket, with limestone foot, capped timber
@@ -356,7 +358,7 @@ function bench(k, x, z, H, yaw) {
 }
 // The existing uphill lantern marks the villa lane immediately after the
 // Pirates' Climb junction. Dress it on the verge, not across the walking route.
-export const HILL_LANE_MARKER = Object.freeze({ x: -405.06, z: -121.98, w: 2.22, d: 0.16 });
+export const HILL_LANE_MARKER = Object.freeze({ x: -404.2, z: -114.2, w: 2.22, d: 0.16 });
 let laneWayfindingMat = null;
 function laneWayfinding(k, near, x, y, z) {
   const stone = 0xb9b2a6, slate = 0x34495a, trim = 0xb5a37a;
@@ -598,6 +600,7 @@ const area = {
     // Street lanterns along the INNER kerb of cottage_lane (3.3 m off centerline, never in the path)
     for (const [x, z] of LAMPS) lanternPost(k, x, H(x, z), z);
     const { x: laneX, z: laneZ } = HILL_LANE_MARKER;
+    lanternPost(k, laneX, H(laneX,laneZ), laneZ);
     laneWayfinding(k, near, laneX, H(laneX, laneZ), laneZ);
 
     const g = k.build(MATS, OUT);

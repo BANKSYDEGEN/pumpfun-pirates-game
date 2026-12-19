@@ -24,7 +24,7 @@ import { paveCover, PAVE_TOWN_BB } from './paveCover.js'; // [ground-lowres] cut
 import * as BT from './battery.js'; // [Timothy] headland battery: ramp, gun deck, playable guns
 import * as BA from './battleAreas.js'; // [Timothy] battle areas: MUSKET RANGE + SWORD PIT (pads, paths, art)
 import * as COLI from './coliseum.js'; // [Emerly] intact colosseum (&coliseum=0 = off)
-import { clearAt as cottageClearAt, indoorOrPadAt as cottagePadAt, COTTAGES_ON } from './areas/cottages.js'; // [post/cottages] no trees/grass in cottages / well
+import { clearAt as cottageClearAt, indoorOrPadAt as cottagePadAt, COTTAGES_ON, COTTAGE_FORK_PAVING, inCottageFork } from './areas/cottages.js'; // [post/cottages] no trees/grass in cottages / well
 const PV2 = COAST_ON_PV2();
 function COAST_ON_PV2() { return PV.PLAZA_V2 && CO.COAST_ON; }
 const COASTM = CO.COAST_ON;
@@ -192,7 +192,8 @@ const DEAD_A = []; { let cur = []; for (const p of TRAILS.A) { if (A_DEAD(p)) cu
 const PAVE = { full: 2.6, out: 4.0, kerb: 2.8 }; // cobbles full out to 2.6 m, fade by 4 m (just past the kerb stones); kerbs 2.8 m each side of the centre line
 // [ir2] + area paths flagged pave: true (the cells' connecting paths) get the same cobbles + kerbs as the loop
 const PAVED_PATHS = AREA_TERRAIN.paths.filter(p => p.pave).map(p => catmull(p.pts, false, 3));
-const PVg = new Float32Array(Hg.length).fill(99); for (const P of TRAIL_A_PAINT) stamp(P, 8, PVg); stamp(TRAILS.B, 8, PVg); for (const P of PAVED_PATHS) stamp(P, 8, PVg);
+const COTTAGE_FORK_PAINT = COTTAGES_ON && RB_ON && RBB_ON ? COTTAGE_FORK_PAVING.map(p => catmull(p,false,1)) : [];
+const PVg = new Float32Array(Hg.length).fill(99); for (const P of TRAIL_A_PAINT) stamp(P, 8, PVg); stamp(TRAILS.B, 8, PVg); for (const P of [...PAVED_PATHS,...COTTAGE_FORK_PAINT]) stamp(P, 8, PVg);
 const PAVE_DIGS = activeDigs().map(d => [d.x, d.z]);
 // [path-hotfix] BANKSY 9:48-9:50 PM (live v175) 'how do i get up here' / 'and this before bridge': the cobbles wrapped up the bridge
 // cuttings' near-vertical walls (stretched, read as a climbable stone terrace). Paving is the walk surface only: none past ~35 deg (grade 0.7),
@@ -200,7 +201,10 @@ const PAVE_DIGS = activeDigs().map(d => [d.x, d.z]);
 const PAVE_FLAT = (g) => 1 - sm(0.55, 0.75, g);
 function paveAt(q, x, z, d = PVg[q]) { if (d > PAVE.out) return 0; let w = 1 - (RB_ON && RBB_ON && inPlateauHub(x,z) ? sm(1.7,2.75,d) : sm(PAVE.full,PAVE.out,d));
   for (const [dx, dz] of PAVE_DIGS) w *= sm(6, 9, Math.hypot(x - dx, z - dz));
-  if (COASTM) { const [lx, lz] = CO.w2t(x, z); if (BA.near(lx, lz)) return 0; w *= sm(CO.SWIM_COVE.bank + 0.1, CO.SWIM_COVE.bank + 0.5, CO.coveQ(lx, lz)); }
+  if (COASTM) { const [lx, lz] = CO.w2t(x, z); // The range's coarse reach box includes the whole village fork. Only
+    // the marked throat may share its paving; firing floors are still dirt.
+    if (BA.near(lx, lz) && (!COTTAGE_FORK_PAINT.length || !inCottageFork(x,z) || BA.inRange(lx,lz))) return 0;
+    w *= sm(CO.SWIM_COVE.bank + 0.1, CO.SWIM_COVE.bank + 0.5, CO.coveQ(lx, lz)); }
   // Gallows Climb uses worn gravel/stone instead of blanket town cobbles.
   const [track] = gallowsSurface(x, z);
   return w * (1 - track * .93); }
@@ -210,7 +214,7 @@ export function roadMask(low) {
   const step = low ? 2 : gfxFlags.ultra ? 0.5 : 1;
   const w = NX * G / step + 1, h = NZ * G / step + 1;
   const data = new Uint8Array(w * h);
-  for (const path of [...TRAIL_A_PAINT, TRAILS.B, ...PAVED_PATHS]) {
+  for (const path of [...TRAIL_A_PAINT, TRAILS.B, ...PAVED_PATHS, ...COTTAGE_FORK_PAINT]) {
     for (let k = 1; k < path.length; k++) {
       const [a,b] = path[k-1], [c,d] = path[k];
       if (a === c && b === d) continue;
@@ -1144,6 +1148,7 @@ function buildKerbs(MATS, OUT, low) {
       const nx = dz / L, nz = -dx / L, mx = (ax + bx) / 2, mz = (az + bz) / 2;
       for (const sd of [-1, 1]) { const x0 = ax + nx * off * sd, z0 = az + nz * off * sd, x1 = bx + nx * off * sd, z1 = bz + nz * off * sd, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, Ls = Math.hypot(x1 - x0, z1 - z0);
         if (RB_ON && RBB_ON && (inPlateauHub(mx,mz)||inPlateauHub(cx,cz))) { no('plateau fork'); continue; }
+        if (COTTAGE_FORK_PAINT.length && (inCottageFork(mx,mz) || inCottageFork(cx,cz))) { no('cottage fork'); continue; }
         if (gallowsSurface(mx,mz)[0] > .52) { no('gallows gravel'); continue; }
         if (Ls < 0.4 || !ok(cx, cz, mx, mz)) continue; const y0 = H(x0, z0), y1 = H(x1, z1), yc = H(cx, cz); if (Math.abs(y1 - y0) > Ls * 1.0 || Math.abs(yc - (y0 + y1) / 2) > 0.5) { no('steep'); continue; }
         if (RB_ON && cx > -295 && cx < -255 && cz > -80 && cz < -52 && PAVED_PATHS.some(Q => Q !== path && dSeg(Q, cx, cz) < off - 0.4)) { no('trail'); continue; }   // [v220] the high bridge's plateau landing path: trail A's kerb doesn't run across it (area paths aren't in TRP_G)
