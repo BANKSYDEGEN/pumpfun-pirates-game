@@ -277,7 +277,7 @@ export function createOcean(quality) {
       float fbm2(vec2 p){ return noise(p) * 0.62 + noise(p * 2.13 + 7.1) * 0.38; }
       // one small directional ripple: slope (gradient) of a*sin(k*d.p - s*t)
       vec2 rip(vec2 p, vec2 d, float k, float a, float s){ return a * k * cos(k * dot(d, p) - s * uTime) * d; }
-      #ifdef ULTRA_Q
+      #ifndef LOW_Q
       ${ULTRA_WATER_GLINT}
       #endif
       #ifndef LOW_Q
@@ -312,13 +312,21 @@ export function createOcean(quality) {
         vec2 chop = p + (foamSeed - .5) * (.92 * breakUp);
         #ifndef LOW_Q
         float waterFootprint = waterFootprintAt(dFdx(p), dFdy(p));
-        vec2 gN = (rip(chop, wind, 2.6, 0.035, sqrt(9.8 * 2.6))
-                 + rip(chop, wind2, 3.7, 0.025, sqrt(9.8 * 3.7))) * waterBand(waterFootprint, 3.7)
-                + (rip(chop, wind3, 5.3, 0.016, sqrt(9.8 * 5.3))
-                 + rip(chop, wind4, 7.9, 0.010, sqrt(9.8 * 7.9))) * midSlope * waterBand(waterFootprint, 7.0)
-                + (rip(chop, wL, 11.0, 0.007, sqrt(9.8 * 11.0))
-                 + rip(chop, wR, 9.3, 0.008, sqrt(9.8 * 9.3))
-                 + rip(chop, wind, 14.0, 0.0045, sqrt(9.8 * 14.0))) * fineSlope * waterBand(waterFootprint, 12.0);
+        // Slow world-space interference bends the short ripples into wind lanes.
+        // Do not crank the random .8/m storm noise to hide a parallel comb:
+        // these long phases move coherently, and vanish with the undersampled bands.
+        vec2 bend = vec2(sin(dot(p,wind2)*.042-uTime*.25),
+                         sin(dot(p,wind3)*.057-uTime*.32));
+        vec2 bendAcross = vec2(-bend.y,bend.x);
+        vec2 roll = chop + bend*.39;
+        vec2 scatter = mix(p,chop,.58) + bendAcross*.29;
+        vec2 gN = rip(roll, wind, 2.6, 0.036, sqrt(9.8 * 2.6)) * waterBand(waterFootprint, 2.6)
+                + rip(roll, wind2, 3.7, 0.025, sqrt(9.8 * 3.7)) * waterBand(waterFootprint, 3.7)
+                + (rip(roll, wind3, 5.3, 0.015, sqrt(9.8 * 5.3)) * waterBand(waterFootprint, 5.3)
+                 + rip(scatter, wind4, 7.9, 0.0090, sqrt(9.8 * 7.9)) * waterBand(waterFootprint, 7.9)) * midSlope
+                + (rip(scatter, wL, 11.0, 0.0050, sqrt(9.8 * 11.0)) * waterBand(waterFootprint, 11.0)
+                 + rip(scatter, wR, 9.3, 0.0057, sqrt(9.8 * 9.3)) * waterBand(waterFootprint, 9.3)
+                 + rip(roll, wind, 14.0, 0.0031, sqrt(9.8 * 14.0)) * waterBand(waterFootprint, 14.0)) * fineSlope;
         #else
         vec2 gN = (rip(chop, wind, 2.6, 0.035, sqrt(9.8 * 2.6))
                  + rip(chop, wind2, 3.7, 0.025, sqrt(9.8 * 3.7))) * midSlope
@@ -361,7 +369,7 @@ export function createOcean(quality) {
         vec3 n = normalize(baseN + vec3(-gN.x, 0.0, -gN.y) * (0.6 + 0.6 * st) * rfNear * rfNear);
         float facing = clamp(dot(n,V),0.0,1.0);
         float fres = pow(1.0 - facing, mix(4.0, 3.6, farAmt)); // near identical; slightly broader only far
-        #ifdef ULTRA_Q
+        #ifndef LOW_Q
         float edge = 1.0 - facing;
         float edge2 = edge * edge;
         fres = 0.0204 + 0.9796 * edge2 * edge2 * edge;
@@ -457,6 +465,26 @@ export function createOcean(quality) {
           // The existing height field measures water column, not a painted beach radius.
           // Pull through warm seabed colour at the shore; attenuate progressively into open water.
           float waterPath = depth * (1.04 + .72*(1.0-facing)) * (1.0-.18*shelfClarity);
+          vec2 sandUV = p + gN * (.62 + depth*.18);
+          float bentWeight = shelfClarity * smoothstep(.14,.54,V.y) *
+            smoothstep(.28,1.0,depth) * (1.0-smoothstep(6.4,9.8,depth));
+          if (bentWeight > .012) {
+            // Trace a stable refracted direction (geometric slope + largest
+            // ripples only) into the *same* terrain-height field. One guarded
+            // correction captures shoals/slopes; no scene capture or new maps.
+            vec3 bedN = normalize(baseN - vec3(gN.x,0.,gN.y)*.33);
+            vec3 bedRay = refract(-V,bedN,.7502);
+            float down = max(.56,-bedRay.y);
+            vec2 scout = bedRay.xz * min(depth / down,8.5);
+            vec2 uvBed = (uCoastUV*vec3(p + scout,1.0)).xy;
+            if (all(greaterThanEqual(uvBed,vec2(0.0))) && all(lessThanEqual(uvBed,vec2(1.0)))) {
+              float bedDepth = max(.1,vH+30.0-texture2D(uCoast,uvBed).r*70.0);
+              bedDepth = clamp(bedDepth,depth*.58,depth*1.58);
+              float correctedPath = mix(depth,bedDepth,.68) / down;
+              sandUV = mix(sandUV,p + bedRay.xz * min(correctedPath,9.0),bentWeight);
+              waterPath = mix(waterPath,correctedPath*(1.0-.18*shelfClarity),bentWeight);
+            }
+          }
           vec3 extinction = vec3(.32,.146,.125);
           #ifdef HARBOR_CLARITY
           // Fresnel is still evaluated normally. Reduce suspended pigment in
@@ -466,7 +494,6 @@ export function createOcean(quality) {
           extinction = mix(extinction,vec3(.205,.080,.072),glassShelf);
           #endif
           vec3 transmission = exp(-extinction*waterPath);
-          vec2 sandUV = p + gN * (.62 + depth*.18);
           float bottomGrain = mix(.5, noise(sandUV*vec2(.46,.31)), waterNoiseWeight(waterFootprint, .46));
           vec3 sand = mix(vec3(.26,.20,.12),vec3(.65,.56,.36),smoothstep(.10,.90,bottomGrain));
           if (uSun.y > .13 && depth < 7.0 && dist < 70.0) {
@@ -639,14 +666,20 @@ ${low ? `` : `        // Wave faces catch current sky at a glance, but shorter o
         skyMix = mix(skyMix,clamp(skyMix*(1.0-.22*surfaceNear*(1.0-seaGlance)) + mirrorShoulder*(.24-.12*st),0.0,.89),openSea);
         reflection = mix(reflection,reflection*mix(vec3(.78,.87,.92),vec3(.96,.98,1.0),rollingMirror),openSea*.64);
 `}        col=mix(col,reflection,skyMix);
-        #ifdef ULTRA_Q
-        float glint = ultraSunGlint(n,V,uSun,wind,st,max(farAmt,subpixel*.57),band);
+        #ifndef LOW_Q
+        // Pixel-resolved sun return on both desktop tiers; toward the
+        // horizon broaden the lobe rather than adding a second painted band.
+        float opticalFootprint = smoothstep(.065,.48,waterFootprint);
+        // Reflected sun sees a filtered facet instead of repeating every tiny normal
+        // wave as a sparkling dot. Roughness carries the unresolvable capillary energy.
+        vec3 sunFacet = normalize(mix(n,normalize(baseN),mix(.32,.49,opticalFootprint)));
+        float glint = ultraSunGlint(sunFacet,V,uSun,wind,st,max(farAmt,.18+opticalFootprint*.57),band);
         // The strongest facets keep a warm highlight; the glint's tails
         // should not coat the surrounding waves in saturated gold.
         float warmKey = smoothstep(.14,.58,uSunColor.r-uSunColor.b);
         float flash = smoothstep(.08,.6,glint);
         vec3 glintColor = mix(uSunColor,vec3(dot(uSunColor,vec3(.2126,.7152,.0722))),warmKey*.32);
-        col += glintColor * glint * mix(1.,mix(.38,.80,flash),warmKey);
+        col += glintColor * glint * .84 * mix(1.,mix(.38,.80,flash),warmKey);
         #else
         // [v343] sun/moon specular path — molten gold at sunrise/sunset, silver at night
         float ndh = max(dot(n, normalize(uSun + V)), 0.0);
