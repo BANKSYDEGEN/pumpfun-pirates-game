@@ -39,6 +39,8 @@ const { createPilly, createPillyState } = PILLY_ENABLED ? await import('../onfoo
 import { binds, keyName, isKey, anyModalOpen } from '../keybinds.js';
 import { createIslandMap } from '../islandMap.js';
 import { createTreasure } from './treasure.js';
+import { createDigVisual } from './digVisual.js';
+import { carryHand } from '../carryRules.js';
 import { createIdolShards } from './idolShards.js'; // [story-missions] daily map shards: 50 spawn points, 5 a day (BANKSY t399u/t400u; ?shards=0 = off)
 import { createStory, QUESTS as STORY_QUESTS } from './storyMissions.js'; // [story-missions] GTA-style contact missions (chapter 1; ?story=0 = off) // [v122] treasure maps: MAPS list, radar dig area, server digs
 import { createInventory } from '../inventory/ui.js'; // [inventory] the INVENTORY grid + plaza shop panels (migration 036)
@@ -214,7 +216,9 @@ export async function createDock(ctx) {
   }
   // [v145] calm() = the treasure-map reveal may play now (never mid-fight); getPos() = you on foot, else your ship (harbor coords)
   let inventory = null; // [inventory] (made right after the treasure maps: it opens them)
-  const treasure = createTreasure({ inventory: () => inventory, world, layout, toast: (...a) => toast(...a), pvp: () => ctx.pvp(), isOn: () => on && inHarbor(), calm: () => calm(), sfx: ctx.sfx, low: LOW || touch,
+  const digVisual = createDigVisual({ parent: world.root, pirate, ground: world.ground, low: LOW || touch,
+    toolHand: () => carryHand(getLocalGear()) });
+  const treasure = createTreasure({ onDigVisual: digVisual.start, inventory: () => inventory, world, layout, toast: (...a) => toast(...a), pvp: () => ctx.pvp(), isOn: () => on && inHarbor(), calm: () => calm(), sfx: ctx.sfx, low: LOW || touch,
     getPos: () => { if (onFoot) { const W = walker.w; return { x: W.x, z: W.z, yaw: W.yaw, foot: true }; } const s = P(); return s ? { x: s.x, z: s.z, yaw: s.yaw, foot: false } : null; } });
   try { inventory = createInventory({ manualDrop: () => lootBags, pvp: () => ctx.pvp(), toast: (...a) => toast(...a), treasure, nearbyPlayers: () => (on ? [...fnet.peers.values()].map(p => p.name).filter(Boolean) : []) }); /* [give-dropdown] your harbor copy's pirates first in the GIVE picker */ } catch (e) { console.warn('[inventory]', e); } // [inventory]
   let casinoUi = null; // [Timothy] THE GOLDEN DOUBLOON CASINO table UI (created on the first E at a table, openCasino below)
@@ -546,7 +550,7 @@ export async function createDock(ctx) {
   function setOn(v) {
     if (v === on) return; on = v; world.root.visible = v;
     setZone(v || viewing);
-    if (!v) { imap.clearPin(); buildingMarker.clear(); casinoUi?.close?.(); canoe?.clearAll?.(P()); shipHull?.clear?.(); houses?.clear?.(); lootBags?.clear?.(); isleSafeTag.style.display = 'none'; skinPick.close(); imap.close(); radarEl?.classList.remove('isle-tap'); if (onFoot) goAboard(true); docking.release(); fnet.clear(); signs.clear(); peerNames.clear(); safeTag.style.display = 'none'; setActs(null, null); closeBoard(); squadHall?.close?.(); battery?.clear(); battle?.clear(); }
+    if (!v) { digVisual.clear(); imap.clearPin(); buildingMarker.clear(); casinoUi?.close?.(); canoe?.clearAll?.(P()); shipHull?.clear?.(); houses?.clear?.(); lootBags?.clear?.(); isleSafeTag.style.display = 'none'; skinPick.close(); imap.close(); radarEl?.classList.remove('isle-tap'); if (onFoot) goAboard(true); docking.release(); fnet.clear(); signs.clear(); peerNames.clear(); safeTag.style.display = 'none'; setActs(null, null); closeBoard(); squadHall?.close?.(); battery?.clear(); battle?.clear(); }
     syncDockHud();
     harborExtras(v || viewing); // [v330] t1754u
   }
@@ -931,6 +935,9 @@ export async function createDock(ctx) {
     } else setActs(null, null);
     if (!onFoot) stands.update('me',null,fnet.peers);
     battle?.tick(dt, onFoot, pirate); // [Timothy] battle areas: weapons, swings / shots, KOs, HUD
+    digVisual.tick(game.t, walker.w, onFoot && game.state === 'playing' && !!s?.alive && !shipHull?.inHull &&
+      !houses?.inHouse && !zip?.riding && !ladders?.climbing && !walker.freeSwim.active &&
+      !battle?.me?.down && !battle?.stance && !battle?.rig?.st?.w && !pirate.object.userData.emote);
     patrol?.tick(dt, onFoot && harborOn());
     mm?.tick(dt, onFoot && !shipHull?.inHull); // [v349 money-makers]
     if (onFoot) lootBags?.tick?.(dt, { walker: walker.w }); // [backpack-pvp]

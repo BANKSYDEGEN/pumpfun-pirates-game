@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v747'; // Natural shoreline crab geometry without new draws
+const VERSION = 'pfp-v748'; // Natural dig sites, weathered markers and shovel animation
 // prev: const VERSION = 'pfp-v701'; // Plaza–Cannon Hill–lighthouse route and walk-in cameras
 // prev: const VERSION = 'pfp-v700'; // Gallows Hinterland patrols and landmark/interior polish
 // prev: const VERSION = 'pfp-v699'; // Shared Ultra ocean and ship timber finish
@@ -169,6 +169,7 @@ const SHELL = [
   "./js/dock/storyMissions.js", // [story-missions] chapter 1 contacts + missions (local only)
   "./js/dock/questHub.js", "./js/dock/idolShards.js", "./js/island/shardSpawns.js", // [story-missions] quest hub rules, daily map shards
   "./js/dock/treasure.js", // [v145] treasure maps + the parchment chart / drop reveal
+  "./js/dock/digVisual.js",
   "./js/inventory/catalog.js", "./js/inventory/ui.js", "./js/inventory/shopSpots.js", "./js/island/areas/invShops.js", "./js/island/areas/bldNums.js", "./assets/island/plaza_shops.json", "./assets/island/building_numbers.json", // [inventory] + [v212] stalls in the plaza, building numbers
   "./js/dock/treasureMap.js",
   "./js/dock/chestReveal.js",
@@ -191,6 +192,7 @@ const SHELL = [
   "./js/island/foot.js", "./js/island/plateauHub.js", "./js/island/skullApproach.js", "./js/island/coastalBotany.js", "./js/island/skullCaveArt.js",
   "./js/island/riverWater.js", // [clean-water] AAA river + lagoon + waterfall plunge (&riverfx=0)
   "./js/island/digSpots.js", // [v149] dig-spot registry (foot.js + dock/treasure.js import it)
+  "./js/island/digSpotArt.js",
   "./js/island/areas/index.js", "./js/island/areas/common.js", "./js/island/areas/flags.js", "./js/island/areas/lagoon.js", "./js/island/areas/lagoonDock.js", "./js/island/areas/lagoonArt.js", "./js/island/areas/fishing2.js", "./js/island/areas/fishTune.js", "./js/island/areas/jungle.js", "./js/island/areas/route.js", "./js/island/areas/ropeBridge.js", "./js/island/areas/fort.js", "./js/island/areas/hillRound.js", "./js/island/areas/fountainCourt.js", "./js/island/areas/cottages.js", // [v150] island rework areas (lagoon v150, jungle v151)
   "./js/island/plazaTown.js", // [Timothy] ?plaza=2 harbor town blockout (foot.js imports it)
   "./js/island/battery.js", // [Timothy] headland battery: ramp, gun deck, guns (foot.js imports it)

@@ -38,7 +38,7 @@ const CSS = `
 #hud-tl #tm-btn{position:static;align-self:flex-start;margin:4px 0 0;flex:none}
 @media (max-height:520px),(max-width:600px){#hud-tl #tm-btn{font-size:16px;padding:2px 10px 1px;border-radius:999px;border-width:1.5px}}
 `;
-export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => true, getPos = () => null, sfx = null, low = false, inventory = () => null }) { // [inventory] inventory() = the INVENTORY grid (js/inventory/ui.js)
+export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => true, getPos = () => null, sfx = null, low = false, inventory = () => null, onDigVisual = null }) { // [inventory] inventory() = the INVENTORY grid (js/inventory/ui.js)
   const spots = new Map(world.footInteract.filter(q => q.kind === 'dig' || q.id === 'cave').map(q => [q.id, q]));
   // [island-rework] every id the server accepts must have its X here (tools/check_digspots.py checks the positions too)
   { const miss = validIds().filter(id => !spots.has(id)); if (miss.length) console.warn('[treasure] dig spots missing on this island:', miss.join(', ')); }
@@ -65,7 +65,7 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
     const chips = maps.length > 1 || !maps.length ? maps.map(m => { const [tn, tc] = TIER[m.tier] || TIER.common;
       return `<button type="button" class="tm-chip${sel && sel.id === m.id ? ' sel' : ''}" data-id="${m.id}"><span style="color:${tc}">✕ ${tn}</span><small>${spotName(m.spot)} · ${SRC[m.source] || 'found'}</small></button>`; }).join('') : '';
     const p = getPos(), rec = recent.length ? ` · last finds ${recent.slice(0, 3).map(r => `<b>+${formatGoldAmount(r.gold | 0)}</b>${r.loot && r.loot.item && !r.loot.dup ? ` + ${chestItemInfo(r.loot.item, r.loot.crew).label}${r.loot.crew ? ' (crew)' : ''}` : ''}`).join(' ')}` : '';
-    const hint = !sel ? 'NO MAPS YET · sink the COMMODORE + win battle kills' : (p && p.foot ? `follow the dotted trail to the red <b>X</b> · ${padActive() ? `press ${padGlyph('A')} ·` : 'ontouchstart' in window ? 'tap' : 'press E ·'} DIG on the spot` : 'moor at the harbor, go ashore + follow the trail to the red <b>X</b>') + rec;
+    const hint = !sel ? 'NO MAPS YET · sink the COMMODORE + win battle kills' : (p && p.foot ? `follow the dotted trail to the red <b>X</b> marker · ${padActive() ? `press ${padGlyph('A')} ·` : 'ontouchstart' in window ? 'tap' : 'press E ·'} DIG on the spot` : 'moor at the harbor, go ashore + follow the trail to the red <b>X</b> marker') + rec;
     const one = maps.length === 1 ? `<span style="color:${(TIER[sel.tier] || TIER.common)[1]}">${(TIER[sel.tier] || TIER.common)[0]}</span> · ${spotName(sel.spot)} · ` : '';
     tmap.setUi(chips, one + hint);
   }
@@ -98,15 +98,20 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
   const soon = (ms = 6000) => { lastAt = Math.min(lastAt, performance.now() - 90000 + ms); }; // ask the server again in ~ms (after a boss sinks)
   const mapFor = (id) => (sel && sel.spot === id) ? sel : maps.find(m => m.spot === id);
   const label = (q) => mapFor(q.id) ? (q.id === 'cave' ? 'DIG FOR THE LEGENDARY CHEST' : 'DIG · TREASURE MAP') : null;
+  function activateDig(q, t) {
+    const fresh = !q.used && !q.src?.used;
+    world.activate(q, t);
+    if (fresh) try { onDigVisual?.(q, t); } catch (e) { console.warn('[dig visual]', e); }
+  }
   async function dig(q, t) { // true = handled (else the caller falls back to its old prompt)
-    const pv = pvp(); if (!pv?.maps) { if (q.kind === 'dig') world.activate(q, t); return true; }
+    const pv = pvp(); if (!pv?.maps) { if (q.kind === 'dig') activateDig(q, t); return true; }
     const m = mapFor(q.id);
     if (!m) { if (q.id === 'cave') return false;
       toast(maps.length ? 'NO MAP FOR THIS SITE<br><small>your map points somewhere else · tap INVENTORY</small>' : 'NO TREASURE MAP<br><small>maps drop from Commodore kills + battle kills</small>', 2400); return true; }
     if (busy) return true; busy = true; toast('DIGGING…', 1400);
     try { const r = await pv.maps.dig(m.id, q.id);
       if (r && r.ok) {
-        if (q.kind === 'dig') { world.activate(q, t); q.used = true; setTimeout(() => world.rearm(q), 9000); }
+        if (q.kind === 'dig') { activateDig(q, t); q.used = true; setTimeout(() => world.rearm(q), 9000); }
         maps = maps.filter(x => x.id !== m.id); recent = [{ tier: r.tier, gold: r.gold }, ...recent]; if (sel && sel.id === m.id) sel = maps[0] || null;
         recent[0].loot = r.loot || null; renderUi();
         if (r.loot && r.loot.item) chest.show(r); // [v152] the chest held an item: its card (for you / your crew / already yours)

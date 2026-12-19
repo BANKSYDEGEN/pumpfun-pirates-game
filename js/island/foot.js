@@ -15,6 +15,7 @@ import { toon } from '../toon.js';
 import { kitMesh, pickHouse, HOUSE_VARIANTS } from './townkit.js';
 import * as CO from './coast.js';
 import { activeDigs } from './digSpots.js';
+import { dressDigSpot, digMound } from './digSpotArt.js';
 import { AREA_TERRAIN, registerAreas, createAreas, FORT_WALKIN, RB_ON } from './areas/index.js'; // [island-rework] the six rework areas (lazy-built, per-area culling) // [island-rework] dig spots: one shared registry (baked coords; server lists generated from it)
 import * as PV from './plazaTown.js'; // [Timothy] ?plaza=2 harbor town blockout (off by default)
 import { fortRidgeRock } from './areas/fort.js';
@@ -1819,12 +1820,9 @@ export function buildInland(A, low, F) {
   // beach dig sites: buried chests (interactive, js/island/main.js); static dressing here
   for (const [x0, z0, n] of DIG_HINTS) { const [x, z] = beachNear(x0, z0), y = H(x, z); poi('dig' + n, 'Dig site ' + n, x, z);
     DIGS.push({ id: 'dig' + n, x, z, y }); INTERACT.push({ id: 'dig' + n, x, z, r: 3, label: 'E · DIG' });
-    // [v145] the painted X sits ON the dig spot (it was drawn 3.5 m / 2.5 m off it, 4.3 m away = outside the 3 m DIG prompt): centred on the mound, arms long enough to show round it
-    for (const r of [0.6, -0.6, 0.6 + Math.PI, -0.6 + Math.PI]) { const cx = Math.cos(r), cz = -Math.sin(r); // 4 arms, each laid on the sloping sand in 2 pieces
-      for (const [r0, r1] of [[0, 1.7], [1.7, 3.4]]) { const ya = H(x + cx * r0, z + cz * r0), yb = H(x + cx * r1, z + cz * r1), rm = (r0 + r1) / 2, L = r1 - r0;
-        W(k, box(L + 0.12, 0.1, 0.62), RED, 0, M(x + cx * rm, (ya + yb) / 2 + 0.1, z + cz * rm, r, 0, Math.atan2(yb - ya, L)), false); } }
-    W(k, cyl(0.06, 0.06, 1.8, 5), WOOD_D, 2, M(x - 2.6, y + 0.8, z - 1.6, 0, 0.3, 0.2), false); W(k, box(0.5, 0.6, 0.06), IRON, 0, M(x - 2.9, y + 0.15, z - 1.75, 0, 0.3, 0.2), false);
-    W(k, cyl(0.05, 0.05, 2.4, 4), WOOD_D, 2, M(x + 1.5, y + 1.2, z - 2.5), false); W(k, box(0.9, 0.6, 0.04), RED, 12, M(x + 1.95, y + 2.1, z - 2.5), false);
+    const ix=Math.round(Math.max(0,Math.min(NX,(x-X0)/G))), iz=Math.round(Math.max(0,Math.min(NZ,(z-Z0)/G)));
+    const base=colorAt(ix,iz,new THREE.Color());
+    dressDigSpot(k,H,base,x,z,n);
   }
   KPG = 'trail';
   // trail torches every ~45 m (flames + lights)
@@ -1837,9 +1835,10 @@ export function buildInland(A, low, F) {
   return k;
 }
 // one dig site's interactive chest (separate small mesh group so it can animate)
-function digChest(MATS, OUT, low) {
+function digChest(MATS, OUT, low, d) {
   const mk = () => { const q = new Kit(); if (low) { const add = q.add.bind(q); q.add = (g, c, o = {}) => add(g, c, { ...o, outline: false }); } return q; }, k = mk(); // Low: no outline shells (fewer calls)
-  W(k, new THREE.SphereGeometry(1.9, 12, 6, 0, 6.29, 0, Math.PI / 2), 0xe8cf95, 0, M(0, -0.1, 0, 0, 0, 0, [1, 0.45, 1]));
+  const ix=Math.round(Math.max(0,Math.min(NX,(d.x-X0)/G))), iz=Math.round(Math.max(0,Math.min(NZ,(d.z-Z0)/G)));
+  digMound(k,M(0, -.1, 0, 0, 0, 0, [1,.45,1]), {...d,n:Number(d.id.slice(3))},colorAt(ix,iz,new THREE.Color()));
   const mound = k.build(MATS, OUT);
   const c = mk(); W(c, box(1.7, 1.0, 1.1), WOOD, 2, M(0, 0.5, 0)); for (const sx of [-0.7, 0.7]) W(c, box(0.12, 1.04, 1.14), IRON, 0, M(sx, 0.5, 0), false);
   c.add(new THREE.SphereGeometry(0.6, 10, 6, 0, 6.29, 0, Math.PI / 2), 0xffd75a, { bucket: 'glow', m: M(0, 0.95, 0, 0, 0, 0, [1.25, 0.45, 0.8]), outline: false });
@@ -2065,7 +2064,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   if (!low) { const cs = []; for (let j = 2; j < NZ; j += 3) for (let i = 2; i < NX; i += 3) { const q = IDX(i, j), h = Hg[q]; if (h > 0.6 && h < 1.6 && hash(i, j) < 0.05 && cs.length < 120) cs.push({ x: X0 + i * G, y: h, z: Z0 + j * G, a: hash(j, i) * 6.28 }); }
     root.add(buildCrabs(cs, uTime)); }
   // dig sites: mound -> dig -> chest rises + lid opens (local only, no rewards backend)
-  const digs = DIGS.map(d => { const c = digChest(MATS, OUT, low); c.grp.position.set(d.x, d.y, d.z); c.cg.position.y = -1.6; root.add(c.grp); return { ...d, ...c, t: -1 }; });
+  const digs = DIGS.map(d => { const c = digChest(MATS, OUT, low, d); c.grp.position.set(d.x, d.y, d.z); c.cg.position.y = -1.6; root.add(c.grp); return { ...d, ...c, t: -1 }; });
   const areas = createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight }); // [island-rework] lazy area meshes
   let lastP = new THREE.Vector3(1e9, 0, 0), lastG = new THREE.Vector3(1e9, 0, 0), allDone = false; const GROUP_R = low ? 260 : 900;
   const lightPick = new THREE.Vector3();
