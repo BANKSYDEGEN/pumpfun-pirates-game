@@ -230,6 +230,10 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   function camClamp(out, hx, hy, hz) {
     lighthouse?.camera(out, hx, hy, hz);
     const [fx, fz] = toF(hx, hz);
+    if(FM.skullTunnelCam){
+      const [tx,tz]=toF(out.x,out.z),t=FM.skullTunnelCam(fx,hy,fz,tx,out.y,tz);
+      if(t!==null){if(t<1)out.set(hx+(out.x-hx)*t,hy+(out.y-hy)*t,hz+(out.z-hz)*t);return out;}
+    }
     const skull = FM.SKULL;
     if (skull && Math.abs(fx-skull.x)<=6.5 && Math.abs(fz-skull.z)<=12.5 && hy>=skull.y && hy<=skull.y+7) {
       const [tx, tz] = toF(out.x, out.z);

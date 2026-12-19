@@ -177,6 +177,27 @@ function coveH(lx, lz, h) { const C = CO.SWIM_COVE, q = CO.coveQ(lx, lz); if (q 
   if (q < 1) return C.y - (0.7 + (C.y - C.bottom - 0.7) * sm(-30, 8, dx)) * (1 - sm(0.7, 1, q));
   const sand = 1 - sm(-20, 0, dx), rim = C.y + 0.6 * sm(1, 1.06 + 0.24 * sand, q), t = sm(1.18, C.bank, q); return rim * (1 - t) + h * t; }
 export const SKULL = { x: PEAK.x, z: PEAK.z - 62 }; SKULL.y = rawH(SKULL.x, SKULL.z, coastSD(SKULL.x, SKULL.z)); // treasure-cave floor pad
+const SKULL_TUNNELS=typeof CAVE_ART.skullTunnelBuild==='function'&&typeof CAVE_ART.skullTunnelBank==='function'&&
+  !(typeof location!=='undefined'&&/[?&]skullTunnels=0(&|$)/.test(location.search));
+const skullLocal=(x,z)=>[SKULL.x-x,SKULL.z-z];
+const skullClose=(x,z)=>x>74&&x<106&&z>182.3&&z<234;
+function skullTunnelGround(x,z,y){
+  if(!SKULL_TUNNELS||!Number.isFinite(y)||!skullClose(x,z))return null;
+  const [a,b]=skullLocal(x,z);
+  const localY=y-SKULL.y;
+  if(a>-6.52&&a<6.52&&b>-12.50&&b<5.55&&localY>=-.45&&localY<2.4)
+    return CAVE_ART.skullTunnelLayer(a,localY,b)?SKULL.y+CAVE_ART.skullTunnelFloor(b):SKULL.y;
+  return CAVE_ART.skullTunnelLayer(a,localY,b)?SKULL.y+CAVE_ART.skullTunnelFloor(b):null;
+}
+function skullTunnelBlock(x,z,px,pz,y){
+  if(!SKULL_TUNNELS||!Number.isFinite(y)||(!skullClose(x,z)&&!skullClose(px,pz)))return null;
+  const [a,b]=skullLocal(x,z),[c,e]=skullLocal(px,pz);
+  return CAVE_ART.skullTunnelMove(a,y-SKULL.y,b,c,e);
+}
+export function skullTunnelCam(fx,hy,fz,tx,ty,tz){
+  if(!SKULL_TUNNELS||!skullClose(fx,fz))return null;
+  return CAVE_ART.skullTunnelCamera(SKULL.x-fx,hy-SKULL.y,SKULL.z-fz,SKULL.x-tx,ty-SKULL.y,SKULL.z-tz);
+}
 const t0 = performance.now();
 stamp(TRAILS.A, 14, TRg); stamp(TRAILS.B, 14, TRg); stamp(STREETP, 30, STg);
 // [stairfix] BANKSY 1:37 PM: trail A's closing leg (the old dip path from the waterfalls plateau back to the gate, x -411..-298) is the stretch the
@@ -289,6 +310,10 @@ for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
     if (PV2) h = CO.moleShore(lx, lz, h);
   }
   const sk = Math.hypot(x - SKULL.x, z - (SKULL.z + 8)); if (sk < 32) h = h + (SKULL.y - h) * (1 - sm(19, 32, sk));
+  if(SKULL_TUNNELS&&Math.abs(x-SKULL.x)<23&&z>SKULL.z-2.25&&z<SKULL.z+35){
+    const bank=CAVE_ART.skullTunnelBank(SKULL.x-x,SKULL.z-z);
+    if(bank>0)h=Math.max(h,SKULL.y+bank);
+  }
   Hg[q] = h;
 }
 // [v105] rope bridge approaches: the gorge walls ran up past the deck ends (a 4:1 wall = no way on or off). Carve a 5 m ramp cut
@@ -706,6 +731,19 @@ export function chunkGeo(ci, cj, step) {
     return false;
   };
   const lipSide = lipN + 1, lipVerts = lipN ? new Uint32Array(lipSide * lipSide) : null;
+  // Refine only the few native tiles touching the back of the stone jaw.
+  const jawRefine=(a,b)=>{
+    if(!SKULL_TUNNELS||fine>2||a<0||b<0||a>=nx-1||b>=nz-1)return false;
+    const [i,j]=at(a,b),x=X0+i*G,z=Z0+j*G,d=fine*G;
+    return x<97.50&&x+d>82.5&&z<195.50&&z+d>181.5;
+  };
+  const underJaw=(a,b,c)=>{
+    const x=SKULL.x-(pos[a*3]+pos[b*3]+pos[c*3])/3;
+    const z=SKULL.z-(pos[a*3+2]+pos[b*3+2]+pos[c*3+2])/3;
+    if(Math.abs(x)>=7.16||z<=-6.8||z>=5.9)return false;
+    const A=pos[a*3+1]-SKULL.y,B=pos[b*3+1]-SKULL.y,C=pos[c*3+1]-SKULL.y;
+    return Math.max(A,B,C)>.13&&Math.min(A,B,C)<7.76;
+  };
   for (let b = 0; b < nz - 1; b++) for (let a = 0; a < nx - 1; a++) {
     const p = b * nx + a;
     if (refineGrotto && j0 + 2*b === GROTTO_REAR_J - 1 && i0 + 2*a >= GROTTO_MIN_I && i0 + 2*a <= GROTTO_MAX_I) {
@@ -719,10 +757,12 @@ export function chunkGeo(ci, cj, step) {
       const m3 = appendVertex(i + 2, j + 1, sharedRight ? undefined : middle(qa, qc));
       const m4 = appendVertex(i + 1, j + 1);
       idx.push(p,m2,m0,m0,m2,m4, m0,m4,qa,qa,m4,m3, m2,qb,m4,m4,qb,m1, m4,m1,m3,m3,m1,qc);
-    } else if (lipN && inLip(a, b)) {
+    } else if (jawRefine(a,b) || lipN && inLip(a,b)) {
+      const jaw=jawRefine(a,b),n=jaw?fine*4:lipN,side=n+1;
+      const vertices=jaw?new Uint32Array(side*side):lipVerts;
       const [i, j] = at(a, b), [ii, jj] = at(a + 1, b + 1);
-      const n = lipN, side = lipSide;
-      const top = inLip(a, b-1), bottom = inLip(a, b+1), left = inLip(a-1, b), right = inLip(a+1, b);
+      const top=jaw?jawRefine(a,b-1):inLip(a,b-1),bottom=jaw?jawRefine(a,b+1):inLip(a,b+1);
+      const left=jaw?jawRefine(a-1,b):inLip(a-1,b),right=jaw?jawRefine(a+1,b):inLip(a+1,b);
       const lerpY = (q, r, u) => pos[q*3+1] * (1-u) + pos[r*3+1] * u;
       for (let v=0; v<=n; v++) for (let u=0; u<=n; u++) {
         let id, y;
@@ -736,11 +776,12 @@ export function chunkGeo(ci, cj, step) {
           else if (u===n && !right) y=lerpY(p+1,p+nx+1,v/n);
           id=appendVertex(i+(ii-i)*u/n,j+(jj-j)*v/n,y);
         }
-        lipVerts[v*side+u]=id;
+        vertices[v*side+u]=id;
       }
       for (let v=0; v<n; v++) for (let u=0; u<n; u++) {
-        const k=v*side+u, q=lipVerts[k], r=lipVerts[k+1], s=lipVerts[k+side], t=lipVerts[k+side+1];
-        idx.push(q,s,r,r,s,t);
+        const k=v*side+u, q=vertices[k], r=vertices[k+1], s=vertices[k+side], t=vertices[k+side+1];
+        if(!jaw||!underJaw(q,s,r))idx.push(q,s,r);
+        if(!jaw||!underJaw(r,s,t))idx.push(r,s,t);
       }
     } else {
       const top=lagoonSeamTop && b===0, bottom=lagoonSeamBottom && b===nz-2;
@@ -1839,7 +1880,7 @@ export function buildInland(A, low, F, terrainTorches = null) {
       const layeredWall=layerCave ? p=>CAVE_ART.caveStoneContact(cavePigment(p),p) : cavePigment;
       const layeredFloor=layerCave ? p=>CAVE_ART.caveStoneContact(caveFloorPigment(p),floorLocal.set(p.x,p.y+.08,p.z-3.5),true) : caveFloorPigment;
       k.detail('skull_cave_limestone', () => {
-        for (const {g,mid,inside} of caveEnvelope(low,layerCave)) W(k,g,inside?litCave(g,layeredWall):cavePigment,mid,null,false);
+        for (const {g,mid,inside} of caveEnvelope(low,layerCave,SKULL_TUNNELS)) W(k,g,inside?litCave(g,layeredWall):cavePigment,mid,null,false);
         const floor = caveStone(13,18,{low,horizontal:true,seed:5});
         floor.rotateX(-Math.PI/2); litW(floor,layeredFloor,layerCave&&!low?3:0,M(0,.08,-3.5));
         // Quartz/calcite crystals are embedded near the wall, not cones on pedestals.
@@ -1856,7 +1897,7 @@ export function buildInland(A, low, F, terrainTorches = null) {
         // Two stranded strongboxes and small metallic spills replace the nine
         // bright domes. All dressing remains clear of the main altar aisle.
         for(const sx of [-1,1]){
-          const chest=M(sx*4.2,0,-10.7,sx*-.23);
+          const chest=M(sx<0&&SKULL_TUNNELS?-5.08:sx*4.2,0,sx<0&&SKULL_TUNNELS?-8.15:-10.7,sx*-.23);
           k.at(chest,()=>{
             litW(box(1.62,.62,.84),0x6b4b34,2,M(0,.35,0),chest);
             litW(box(1.7,.13,.9),0x594332,2,M(0,.91,-.29,0,-.77),chest);
@@ -1869,6 +1910,22 @@ export function buildInland(A, low, F, terrainTorches = null) {
             litW(cyl(.045+.026*hash(i,4),.065,.018,low?5:7),i%5===0?0xe1bd76:i%2?0xb7985d:0xa28b66,0,
               M(gx,.158+hash(i,19)*.015,gz,a,.045*Math.sin(a),.035*Math.cos(a)));
           }
+        }
+      });
+      if(SKULL_TUNNELS)k.detail('skull_real_tunnel',()=>{
+        const oldAO=k.ao;
+        const localAO=(x,y,z)=>.78+.22*sm(0,1.9,y-SKULL.y-CAVE_ART.skullTunnelFloor(SKULL.z-z));
+        try {
+          for(const {g,kind} of CAVE_ART.skullTunnelBuild(low)){
+            k.ao=kind==='cap'?oldAO:localAO;
+            W(k,g,p=>CAVE_ART.skullTunnelPigment(p,kind),kind==='cap'||!low?3:0,null,false);
+          }
+        } finally { k.ao=oldAO; }
+        for(const [x,z] of CAVE_ART.SKULL_TUNNEL_LAMPS){
+          const y=CAVE_ART.skullTunnelFloor(z);
+          W(k,cyl(.19,.28,.22,7),0x4e514c,3,M(x,y+.1,z),false);
+          W(k,cyl(.055,.09,1.84,7),0x3b3430,0,M(x,y+1.01,z),false);
+          W(k,cyl(.22,.09,.17,7),0x8a6242,0,M(x,y+1.98,z),false);
         }
       });
       // Preserve the downstream Build Mode numbering of the old cave props.
@@ -1896,13 +1953,25 @@ export function buildInland(A, low, F, terrainTorches = null) {
     });
     for (const [lx, lz, sx] of [[-4, -6, 1], [4, -6, -1], [2.6, -11.8, 1]])   /* [ruins] back torch moved off the idol altar */ { const [x, z] = toW(lx, lz); F.push({ x, y: y + 2.4, z, cave: true, flameGain: .58 }); k.detail('skull_cave_braziers', () => { W(k, cyl(.21,.32,.29,7), 0x605c51, 0, M(x, y + .25, z), false); W(k, cyl(.07,.13,2.18,7), 0x453d34, 0, M(x, y + 1.22, z), false); }); W(k, cyl(.31,.14,.21,8), 0x594834, 0, M(x, y + 2.35, z), false); }
     for (const [cx, cz, w, d] of [[-11.5, -2.5, 9, 22], [11.5, -2.5, 9, 22], [0, -19, 32, 12], [-5, 6.2, 4, 2.2], [5, 6.2, 4, 2.2]]) { const [x, z] = toW(cx, cz);
-      addBox(x,z,w,d,R,cz===-19?{off:true,retiredSkullRear:true}:undefined);
+      addBox(x,z,w,d,R,cz===-19?{off:true,retiredSkullRear:true}:SKULL_TUNNELS?{y0:y-.2,y1:y+7.79}:undefined);
     }
     // Follow the actual back wall, not the former spires' broad strip.
     // The back of the hill is free while the room remains closed.
-    { const [x,z]=toW(0,-13.15);addBox(x,z,14.12,1.32,R,{y0:y-.20,y1:y+7.79}); }
+    { const [x,z]=toW(0,-13.15);
+      addBox(x,z,14.12,1.32,R,{y0:y-.20,y1:y+7.79,...(SKULL_TUNNELS?{off:true,retiredSkullRear:true}:{})});
+      if(SKULL_TUNNELS){
+        for(const [a,b] of [[-7.06,-5.72],[-2.48,7.06]]){
+          const [x,z]=toW((a+b)/2,-12.84);
+          addBox(x,z,b-a,.68,R,{y0:y-.18,y1:y+7.78});
+        }
+        for(const [a,b] of CAVE_ART.SKULL_TUNNEL_LAMPS){
+          const [x,z]=toW(a,b);
+          F.push({x,y:y+CAVE_ART.skullTunnelFloor(b)+1.98,z,cave:true,flameGain:.39});
+        }
+      }
+    }
     const [ex, ez] = toW(0, 8); INTERACT.push({ id: 'cave', x: ex, z: ez, r: 4, label: 'TREASURE CAVE · walk in', info: true });
-    { const [ax, az] = toW(0, -11.75); addBox(ax, az, 2.6, 1.3, R); const [qx, qz] = toW(0, -10.4); INTERACT.push({ id: 'skull_idol_altar', area: 'jungle_ruins', x: qx, z: qz, r: 2.2, label: 'E · IDOL ALTAR · 21 SHARDS' }); }   // [ruins] 21 Idol Shards -> Golden Idol
+    { const [ax, az] = toW(0, -11.75); addBox(ax, az, 2.6, 1.3, R,SKULL_TUNNELS?{y0:y-.2,y1:y+2.4}:undefined); const [qx, qz] = toW(0, -10.4); INTERACT.push({ id: 'skull_idol_altar', area: 'jungle_ruins', x: qx, z: qz, r: 2.2, label: 'E · IDOL ALTAR · 21 SHARDS' }); }   // [ruins] 21 Idol Shards -> Golden Idol
   }
   KPG = 'cove';
   // smugglers' cove: plank-built wreck on its side, broken masts, torn sail, a jetty with nets, crates, a campfire
@@ -2304,7 +2373,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   // [Raul] dig mounds are walked ON (the beach one outside the plaza sank your feet 0.7 m into it): the mound's dome (r 1.9, 0.855 tall at d.y - 0.1, shrinks as it's dug)
   function moundAt(x, z, h) { for (const d of digs) { if (!d.mound.visible) continue; const s = d.mound.scale.x, r = Math.hypot(x - d.x, z - d.z) / (1.9 * s); if (r < 1) h = Math.max(h, d.y - 0.1 + 0.855 * s * Math.sqrt(1 - r * r)); } return h; }
   const VROAD = !!(COASTM && PV.VILLAGE_ON && PV.villageRoadY);   // [village-opt] false in production (village paused)
-  function groundAt(x, z) { const hb = highBridgeAt(x, z); if (hb) return hb.y + 0.12; const b = bridgeAt(x, z); if (b) return b.y + 0.12; const ad = AREA_DECKS.length ? areaDeckAt(x, z) : null; if (ad !== null) return ad; // [island-rework] area decks (docks, stairs, ramps, ramparts) ARE the floor
+  function groundAt(x, z) { const cave=skullTunnelGround(x,z,LAYER);if(cave!==null)return cave;const hb = highBridgeAt(x, z); if (hb) return hb.y + 0.12; const b = bridgeAt(x, z); if (b) return b.y + 0.12; const ad = AREA_DECKS.length ? areaDeckAt(x, z) : null; if (ad !== null) return ad; // [island-rework] area decks (docks, stairs, ramps, ramparts) ARE the floor
     const mole = mainMoleDeckAt(x, z); if (mole !== null) return mole;
     const h0 = H(x, z), w = COASTM ? BA.onPath(...CO.w2t(x, z)) : 0; // [Emerly] battle-area paths: walk on the drawn triangles
     let h = moundAt(x, z, w > 0 ? h0 + (Htri(x, z) - h0) * w : h0); const c = coveDeckAt(x, z); if (c !== null && c > h) h = c;
@@ -2314,7 +2383,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   // [Raul] foot physics (BANKSY "fall off cliffs" + "float / swim"): you may now walk OFF any ledge (js/onfoot/physics.js drops you
   // with gravity) and into water (deeper than chest height = swim at the surface). Uphill keeps the v105 grade limit; out of the
   // water you can pull yourself up onto anything up to FOOT_SWIM.climb above the surface (shore rocks, the lake rim, low jetties).
-  function blocked(x, z, fx, fz) { if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; /* [v346] owner PASS ZONE carves every check (props, rails, slopes, sea limit) */ const hb = highBridgeAt(x, z); if (hb) return !hb.inside; const b = bridgeAt(x, z); if (b) return !b.inside;          // on the deck: rails bound you
+  function blocked(x, z, fx, fz) { if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; /* [v346] owner PASS ZONE carves every check (props, rails, slopes, sea limit) */ const under=skullTunnelBlock(x,z,fx,fz,LAYER);if(under!==null)return under||hitCollider(x,z); const hb = highBridgeAt(x, z); if (hb) return !hb.inside; const b = bridgeAt(x, z); if (b) return !b.inside;          // on the deck: rails bound you
     if (hitCollider(x, z)) return true; const h = H(x, z);
     const i = Math.round((x - X0) / G), j = Math.round((z - Z0) / G); if (i < 1 || j < 1 || i >= NX || j >= NZ) return true;
     const surf = waterAt(x, z); if (surf !== null && seaLimit(x, z, h, surf)) return true;       // open sea / the berths stay off limits
@@ -2332,7 +2401,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     if (coveDeckAt(fx, fz) !== null && rise <= FOOT_SWIM.step) return false;                       // jetty -> sand
     const ux = (x - fx) / d, uz = (z - fz) / d, e = Math.max(d, 0.1), g = (to - groundAt(x - ux * e, z - uz * e)) / e;   // [ground-lowres] grade of the WALK surface (decks / roads / floors), not the raw 4 m terrain which can still interpolate a shared-wall hill through a lower room
     return g > WALK_RULES.slope; }
-  function whyBlocked(x, z, fx, fz) { if (ADMIN_COL.nocs.length && nocAt(x, z)) return ''; const hb = highBridgeAt(x, z); if (hb) return hb.inside ? '' : 'rail'; const b = bridgeAt(x, z); if (b) return b.inside ? '' : 'rail';  // [v105] dev: reachability report
+  function whyBlocked(x, z, fx, fz) { if (ADMIN_COL.nocs.length && nocAt(x, z)) return ''; const underground=skullTunnelBlock(x,z,fx,fz,LAYER);if(underground!==null)return underground||hitCollider(x,z)?'cave rock':''; const hb = highBridgeAt(x, z); if (hb) return hb.inside ? '' : 'rail'; const b = bridgeAt(x, z); if (b) return b.inside ? '' : 'rail';  // [v105] dev: reachability report
     if (hitCollider(x, z)) return 'prop'; const h = H(x, z);
     if (AREA_DECKS.length && areaDeckAt(x, z) !== null) return blocked(x, z, fx, fz) ? 'deck step' : '';
     const i = Math.round((x - X0) / G), j = Math.round((z - Z0) / G); if (i < 1 || j < 1 || i >= NX || j >= NZ) return 'edge';

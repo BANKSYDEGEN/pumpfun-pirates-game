@@ -26,11 +26,29 @@ float nsCaustic(vec3 p){ float a = nsN(p + vec3(uNT * 0.35, 0.0, -uNT * 0.25)), 
   return c; }
 void shipFx(inout vec3 base, inout vec3 emit, vec3 P, vec3 W, vec3 N, vec3 Nf, vec3 Rw, float fres, float lum, vec2 uv){
   vec3 aqua = vec3(0.35, 0.95, 1.0);
+#ifndef NS_LOW
+  if (NS_ROLE == 3.0) {
+    // Compact warm glint on the raised bronze; seawater-green oxidation in recesses.
+    float patina = smoothstep(.31,.74,nsF(P * .32)) * (1.0-smoothstep(.32,.83,lum));
+    vec3 bronze = mix(base * vec3(.52,.32,.17),vec3(.060,.122,.108),patina*.73);
+    emit += nsEnv(Rw,vec3(.53,.33,.15)) * (.16+.34*fres) * (1.0-.63*patina);
+    base = bronze; return;
+  }
+#endif
   if (NS_ROLE == 3.0) { emit += base * base * nsEnv(Rw, vec3(1.0, 0.82, 0.45)) * 0.85 + vec3(1.0, 0.85, 0.5) * fres * 0.4 + aqua * nsCaustic(P * 0.9) * 0.25; base *= 0.5; return; }
   if (NS_ROLE == 6.0 || NS_ROLE == 4.0) { emit += aqua * nsCaustic(P * 0.6) * 0.15; return; }
   float ca = nsCaustic(vec3(P.z * 0.45, P.y * 0.7, P.x * 0.3) * (NS_ROLE == 2.0 ? 1.6 : 1.0));
   float flow = nsF(P * 0.25 + vec3(0.0, 0.0, -uNT * 0.3));
   if (NS_ROLE == 2.0) {                                                                          // sea-glass sails
+#ifndef NS_LOW
+    // Preserve the painted crest, using continuous glass thickness rather than opaque floor-quantized patches.
+    float thickness = smoothstep(.17,.84,.57*flow+.43*lum);
+    vec3 glass = mix(vec3(.033,.19,.24),vec3(.12,.57,.56),thickness);
+    base *= mix(vec3(.25,.56,.63),vec3(.77,.98,1.0),thickness);
+    base = mix(base,glass,.20*lum);
+    emit += aqua * (ca * .38 + .025) + vec3(.45,.84,.82) * fres * .30;
+    return;
+#endif
     float facet = nsH2(vec2(floor(uv.x * 5.0 + floor(uv.y * 4.0) * 0.5), floor(uv.y * 4.0)));
     base = mix(base, mix(vec3(0.12, 0.55, 0.78), vec3(0.45, 0.9, 1.0), facet * 0.6 + flow * 0.4), 0.7);
     emit += aqua * (ca * 0.9 + 0.12) + vec3(0.7, 1.0, 1.0) * fres * 0.4; return; }
@@ -79,7 +97,7 @@ const _ringMat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
 });
 function geos(ud, q) {
-  const low = q === 'low', F = frame(ud), P = new Parts(), GOLD = 0xffc23a, CORAL = [0xff5aa0, 0xc04ad8, 0xff8a6a];
+  const low = q === 'low', F = frame(ud), P = new Parts(), GOLD = low ? 0xffc23a : 0xb48a51, CORAL = low ? [0xff5aa0, 0xc04ad8, 0xff8a6a] : [0xc96c78, 0x88637d, 0xd39976];
   const [fx, fy, fz] = F.fig.p;
   // the trident: rises from the bow at ~33 degrees, gem collar, crossbar, three barbed prongs (side prongs flare out)
   const V3 = (v) => new THREE.Vector3(...v), dir = V3([0, 0.55, 0.83]).normalize(), up = V3([0, 0.83, -0.55]).normalize();
@@ -100,7 +118,7 @@ function geos(ud, q) {
   // coral clusters on the bow + stern rails, pearls along the rails
   const reef = (t, sx, n, k) => { const z = F.zAt(t), y = F.railY(t) - 0.2, x = sx * F.halfW(t) * 0.95;
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.28, h = (0.8 + hash(i + t * 9) * 0.9) * k;
-      P.add(new THREE.ConeGeometry(0.16 * k, h, 5), { p: [x + Math.cos(a) * 0.35 * k, y + h / 2, z + Math.sin(a) * 0.35 * k], r: [Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5], color: CORAL[i % 3], fx: i % 3 === 1 ? 2 : 0 }); } };
+      P.add(new THREE.ConeGeometry(0.16 * k, h, 5), { p: [x + Math.cos(a) * 0.35 * k, y + h / 2, z + Math.sin(a) * 0.35 * k], r: [Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5], color: CORAL[i % 3], fx: low && i % 3 === 1 ? 2 : 0 }); } };
   P.mirror(sx => { reef(0.84, sx, low ? 4 : 7, 1.1); reef(0.2, sx, low ? 3 : 6, 1.0); if (!low) reef(0.52, sx, 4, 0.8); });
   const NP = low ? 4 : 7;
   for (let i = 0; i < NP; i++) { const t = 0.28 + i / (NP - 1) * 0.46; P.mirror(sx => P.add(new THREE.SphereGeometry(0.24, low ? 6 : 10, low ? 4 : 7), { p: [sx * F.halfW(t) * 1.04, F.railY(t) + 0.22, F.zAt(t)], color: 0xf4f8ff, fx: 1 })); }

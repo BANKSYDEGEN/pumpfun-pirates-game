@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v795'; // Three coastal shipwrecks
+const VERSION = 'pfp-v796'; // Skull Peak tunnels and distinct prestige ship finishes
 // prev: const VERSION = 'pfp-v793'; // Smoother desktop wave glint and real shallow bathymetry
 // prev: const VERSION = 'pfp-v787'; // Open-ocean waves and sky reflections
 // prev: const VERSION = 'pfp-v786'; // Relight Skull Cave and fit its hillside traversal

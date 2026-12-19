@@ -97,7 +97,165 @@ export function caveStone(w,h,{horizontal=false,seed=0,low=false}={}) {
 /* Continuous limestone envelope: three inner/outer galleries and the cap use
  * opposite winding. Portal geometry is physically open (no alpha or DoubleSide).
  */
-export function caveEnvelope(low, strata=false) {
+
+/* Skull Peak: the old treasure hall opens to a real dry, layered cave.
+ * The perimeter and solid pillar footprint are shared by physics and mesh. */
+const T_MOUTH=[-5.72,-2.48], T_Z=-12.46, T_SLOPE=.29;
+const T_RING=[[-5.72,T_Z],[-2.48,T_Z],[-2.43,-15.6],[-1.42,-18.1],[1.42,-20.55],[5.5,-21.48],[7.66,-24.2],[9.15,-28.3],[9.62,-33.8],[8.54,-39.55],[4.6,-43.2],[-1.75,-44.05],[-6.58,-42.3],[-8.87,-39.3],[-9.4,-33.15],[-12.4,-31.48],[-14.05,-29.7],[-14.52,-27.05],[-13.12,-24.35],[-10.7,-22.07],[-7.38,-20.33],[-5.95,-18.49],[-5.9,-15.2]];
+const T_PILLAR=[[-4.32,-23.96],[-.78,-23.5],[2.25,-24.75],[2.94,-28.47],[1.9,-31.9],[-1.81,-32.9],[-4.97,-30.4],[-5.24,-27.26]];
+export const SKULL_TUNNEL_LAMPS=[[-5.48,-17.6],[-5.55,-26.63],[7.9,-26.46],[6.87,-39.17]];
+export const skullTunnelFloor=z=>Math.min(0,(z-T_Z)*T_SLOPE);
+const tunEdgeData=rows=>rows.map(([x,z],i)=>{const [a,b]=rows[(i+1)%rows.length];return [x,z,a-x,b-z];});
+const T_OUT=tunEdgeData(T_RING), T_IN=tunEdgeData(T_PILLAR);
+function tCross(x,z,list){
+  let parity=false;
+  for(const [a,b,d,e] of list)if((b>z)!==(b+e>z)&&x<a+(z-b)*d/e)parity=!parity;
+  return parity;
+}
+function tEdgeDist(x,z,list,skip=false){
+  let s=Infinity;
+  for(let i=Number(skip);i<list.length;i++){
+    const [a,b,d,e]=list[i],u=Math.max(0,Math.min(1,((x-a)*d+(z-b)*e)/(d*d+e*e)));
+    const dx=x-a-d*u,dz=z-b-e*u;s=Math.min(s,dx*dx+dz*dz);
+  }
+  return Math.sqrt(s);
+}
+export function skullTunnelInside(x,z,pad=0){
+  if(x< -14.54||x>9.64||z< -44.08||z>T_Z+1e-5)return false;
+  return tCross(x,z,T_OUT)&&!tCross(x,z,T_IN)&&
+    (!pad||(tEdgeDist(x,z,T_OUT,true)>=pad&&tEdgeDist(x,z,T_IN)>=pad));
+}
+export function skullTunnelMouth(x,z,pad=0){
+  return z>=T_Z-.03&&z<=-10.8&&x>=T_MOUTH[0]+pad&&x<=T_MOUTH[1]-pad;
+}
+// Reuse the exact walk height and test the same ring for the player's wall
+// margin. Rock and pillar remain solid, but the hill above remains normal.
+export function skullTunnelLayer(x,y,z,pad=0){
+  const f=skullTunnelFloor(z);
+  return Number.isFinite(y)&&y>=f-1.18&&y<=f+1.58&&skullTunnelInside(x,z,pad);
+}
+export function skullTunnelMove(x,y,z,fx,fz){
+  const start=Number.isFinite(fx)&&Number.isFinite(fz);
+  const a=start&&skullTunnelLayer(fx,y,fz);
+  const b=skullTunnelLayer(x,y,z);
+  if(a){
+    if(skullTunnelMouth(x,z,.42))return false;
+    return !skullTunnelLayer(x,y,z,.42);
+  }
+  if(b) {
+    if(!start)return !skullTunnelLayer(x,y,z,.42);
+    return !(skullTunnelMouth(fx,fz,.36)&&skullTunnelLayer(x,y,z,.42));
+  }
+  return null;
+}
+export function skullTunnelBank(x,z){
+  // Measured native terrain is the flat treasure pad through z=-23.
+  // Restore one soft spur behind the carved face, across the cave roofs,
+  // blending onto native Skull Peak wherever the rising slope overtakes it.
+  if(Math.abs(x)>23||z>2.25||z< -35)return 0;
+  const ease=(a,b,v)=>{const u=Math.max(0,Math.min(1,(v-a)/(b-a)));return u*u*(3-2*u);};
+  const crest=x+.08*Math.min(0,z+11)+.27*Math.sin(.25*z);
+  const across=1-ease(9.25,21.5+.7*Math.sin(.32*z),Math.abs(crest));
+  const face=1-ease(-5.5,2.25,z);
+  const rear=ease(-35,-19,z);
+  const y=9.74+.22*Math.cos(.42*x+.25*z)+.09*Math.sin(.81*x-.49*z);
+  return y*across*face*rear;
+}
+export function skullTunnelCamera(ax,ay,az,bx,by,bz){
+  const f=skullTunnelFloor(az);
+  const desc=ay>=f-.12&&ay<=f+3.32&&skullTunnelInside(ax,az);
+  const join=skullTunnelMouth(ax,az,.12)&&ay>=0&&ay<=3.30;
+  if(!desc&&!join)return null;
+  const dx=bx-ax,dy=by-ay,dz=bz-az,L=Math.hypot(dx,dy,dz),n=Math.max(1,Math.min(80,Math.ceil(L/.17)));
+  let keep=0;
+  for(let i=1;i<=n;i++){
+    const t=i/n,x=ax+dx*t,y=ay+dy*t,z=az+dz*t;
+    let good;
+    if(skullTunnelInside(x,z,.18)){
+      const fl=skullTunnelFloor(z);
+      good=y>=fl+.28&&y<=fl+3.35&&(z>-20.62||y<-.12);
+    }else good= x> -6.17&&x<6.17&&z>T_Z-.025&&z<5.10&&y>.28&&y<6.58&&
+      (z>-12.21||skullTunnelMouth(x,z,.18)&&y<3.38);
+    if(!good)break;
+    keep=t;
+  }
+  return keep;
+}
+function tMesh(pos,ix){
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setIndex(ix);g.computeVertexNormals();
+  return g;
+}
+function tDeck(kind,low){
+  const shape=new THREE.Shape(T_RING.map(([x,z])=>new THREE.Vector2(x,-z)));
+  shape.holes.push(new THREE.Path(T_PILLAR.map(([x,z])=>new THREE.Vector2(x,-z))));
+  const original=new THREE.ShapeGeometry(shape), p=original.getAttribute('position'), I=original.index.array;
+  const vertices=[], indices=[];
+  const add=(x,z)=>{
+    const d=Math.min(tEdgeDist(x,z,T_OUT),tEdgeDist(x,z,T_IN));
+    const vault=3.62+Math.min(1.55,d*.45)*( .72+.28*Math.sin(.45*x+.31*z)**2 );
+    vertices.push(x,skullTunnelFloor(z)+(kind===0?.025:kind===1?vault:vault+.42),z);
+    return vertices.length/3-1;
+  };
+  for(let i=0;i<p.count;i++)add(p.getX(i),-p.getY(i));
+  for(let i=0;i<I.length;i+=3){
+    const a=I[i],b=I[i+1],c=I[i+2];
+    if(kind===0){indices.push(a,b,c);continue;}
+    const d=add((p.getX(a)+p.getX(b)+p.getX(c))/3,-(p.getY(a)+p.getY(b)+p.getY(c))/3);
+    if(kind===1)indices.push(b,a,d,c,b,d,a,c,d);
+    else indices.push(a,b,d,b,c,d,c,a,d);
+  }
+  original.dispose();return tMesh(vertices,indices);
+}
+export function skullTunnelBuild(low){
+  const parts=[{g:tDeck(0,low),kind:'floor'},{g:tDeck(1,low),kind:'vault'},{g:tDeck(2,low),kind:'cap'}];
+  // Panel sides face the actual walk volumes. The exposed top of the
+  // daylight connector is closed in the opposite direction as stone.
+  for(const [loop,outer] of [[T_OUT,true],[T_IN,false]]){
+    for(let i=Number(outer);i<loop.length;i++){
+      const [ax,az,dx,dz]=loop[i],L=Math.hypot(dx,dz),nx=-dz/L,nz=dx/L;
+      const mid=[ax+.5*dx,az+.5*dz],flipped=!skullTunnelInside(mid[0]+nx*.07,mid[1]+nz*.07);
+      const seg=Math.max(1,Math.ceil(L/(low?2.7:1.8))), rows=low?3:5,px=[],ix=[];
+      for(let j=0;j<=rows;j++)for(let k=0;k<=seg;k++){
+        const v=j/rows,u=k/seg,x=ax+u*dx,z=az+u*dz;
+        const recess=.19*Math.sin(Math.PI*u)*Math.sin(Math.PI*v)*(.53+.47*Math.cos(v*17+i*.73+u*2.8));
+        const side=flipped?1:-1;
+        px.push(x+nx*side*recess,skullTunnelFloor(z)+3.62*v,z+nz*side*recess);
+        if(j&&k){
+          const d=j*(seg+1)+k,a=d-seg-2;
+          if(flipped)ix.push(a,d,a+1,a,d-1,d); else ix.push(a,a+1,d,a,d,d-1);
+        }
+      }
+      parts.push({g:tMesh(px,ix),kind:outer?'wall':'pillar'});
+      if(outer&&Math.max(az,az+dz)>-22.3){
+        const ox=flipped?nx:-nx,oz=flipped?nz:-nz;
+        const X=ax+dx,Z=az+dz,y=skullTunnelFloor(az),Y=skullTunnelFloor(Z);
+        const p=[ax,y,az,X,Y,Z,ax+ox*.12,y+4.04,az+oz*.12,X+ox*.12,Y+4.04,Z+oz*.12];
+        parts.push({g:tMesh(p,flipped?[0,1,2,1,3,2]:[0,2,1,1,2,3]),kind:'cap'});
+      }
+    }
+  }
+  return parts;
+}
+const tStone=new THREE.Color();
+export function skullTunnelPigment(p,kind){
+  const {x,y,z}=p;
+  if(kind==='cap')return cavePigment(p);
+  const course=Math.sin(y*8.7+.46*x-.41*z+.41*Math.sin(x*.91+z*.4));
+  const salt=Math.sin(x*2.35+y*3.81+z*1.08)*Math.sin(z*.68-x*.40);
+  let warmth=0;
+  for(const [lx,lz] of SKULL_TUNNEL_LAMPS){
+    const a=(lx-x)**2+(lz-z)**2+(skullTunnelFloor(lz)+2.15-y)**2;
+    warmth+=1.15/(1+.145*a);
+  }
+  const deep=kind==='vault'?.69:kind==='floor'?.94:kind==='pillar'?.83:.89;
+  const grain=.89+.11*course+.095*salt;
+  tStone.setHex(kind==='floor'?0x716b59:kind==='pillar'?0x69787b:0x707773);
+  tStone.setRGB(tStone.r*deep*grain*(.87+1.24*warmth),tStone.g*deep*grain*(.96+.69*warmth),tStone.b*deep*grain*(1.04+.36*warmth));
+  return tStone.getHex();
+}
+
+export function caveEnvelope(low, strata=false, tunnels=false) {
   const pieces=[];
   const shape=(u,v)=>Math.sin(u*5.8+v*3.1)*.18+Math.sin(u*12.7-v*3.0)*.10;
   const edge=(u,v)=>Math.sin(Math.PI*u)*Math.sin(Math.PI*v);
@@ -129,8 +287,19 @@ export function caveEnvelope(low, strata=false) {
     panel(uN,vN,(u,v)=>[side*(x0+(strata?mix(.44+shape(u,v),course(u,v),.40):.44+shape(u,v))*edge(u,v)),7*v,mix(zb,z0,u)],side===-1,rock,true);
     panel(uN,vN,(u,v)=>[side*(x0+.52+(.65+shape(u,v))*edge(u,v)),7.75*v,mix(zb-.52,z0+.62,u)],side!==-1);
   }
+  if(tunnels){
+    // Two parallel faces with an open rock heading left of the old altar.
+    for(const inside of [true,false]){
+      const ext=inside?x0:x0+.52, H=inside?7:7.75, Z=inside?zb:zb-.52;
+      const [A,B]=T_MOUTH;
+      for(const [l,r] of [[-ext,A],[B,ext]])
+        panel(low?5:8,vN,(u,v)=>[mix(l,r,u),H*v,Z-(inside?.27:.42)*edge(u,v)],!inside,inside?rock:0,inside);
+      panel(low?4:6,low?2:4,(u,v)=>[mix(A,B,u),mix(3.62,H,v),Z],!inside,inside?rock:0,inside);
+    }
+  }else{
   panel(uN,vN,(u,v)=>[mix(-x0,x0,u),7*v,zb-(strata?mix(.45+shape(u,v),course(u,v),.40):.45+shape(u,v))*edge(u,v)],false,rock,true);
   panel(uN,vN,(u,v)=>[mix(-x0-.52,x0+.52,u),7.75*v,zb-.52-(.55+shape(u,v))*edge(u,v)],true);
+  }
   panel(uN,vN,(u,v)=>[mix(-x0,x0,u),7+(strata?course(v,u)*1.43:.39+shape(u,v))*edge(u,v),mix(zb,z0,v)],false,rock,true);
   // Solid sloped cap, visible to cameras above the cave. Ridge rises toward
   // the mountain in the middle while the four outer edges seal exactly.

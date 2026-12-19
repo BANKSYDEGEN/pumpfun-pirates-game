@@ -46,23 +46,90 @@ void shipFx(inout vec3 base, inout vec3 emit, vec3 P, vec3 W, vec3 N, vec3 Nf, v
 }`;
 const S = { id: 'leviathan', glsl: GLSL };
 
+// Sweep a single closed head from the neck through the carved cheeks and
+// muzzle. The wet scale material now flows over one continuous brow/skull,
+// rather than breaking at the intersections of the old cone primitives.
+function carveFigurehead(rings, n) {
+  const pos = [], idx = [];
+  for (const [z, w, floor, crown, brow = 0] of rings) {
+    for (let j = 0; j < n; j++) {
+      const a = j * Math.PI * 2 / n, x = Math.cos(a), v = Math.sin(a);
+      const arc = Math.sign(v) * Math.pow(Math.abs(v), 0.68);
+      const shoulder = brow * Math.exp(-((v - 0.54) ** 2) * 24);
+      pos.push(w * Math.sign(x) * Math.pow(Math.abs(x), 0.80), (floor + crown) / 2 + (crown - floor) * arc / 2 + shoulder, z);
+    }
+  }
+  for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < n; j++) {
+    const a = i * n + j, b = i * n + (j + 1) % n;
+    idx.push(a, b, a + n, b, b + n, a + n);
+  }
+  for (const i of [0, rings.length - 1]) {
+    const [z, , floor, crown] = rings[i], c = pos.length / 3, o = i * n;
+    pos.push(0, (floor + crown) / 2, z);
+    for (let j = 0; j < n; j++) {
+      const a = o + j, b = o + (j + 1) % n;
+      if (i === 0) idx.push(c, b, a); else idx.push(c, a, b);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function geos(ud, q) {
   const low = q === 'low', F = frame(ud), P = new Parts(), HIDE = 0x1a5a52, BONE = 0xe8dcb0, EYE = 0xb8fff0;
   const [fx, fy, fz] = F.fig.p, hz = fz + 1.6, hy = fy + 0.9;
   const HS = 1.45; // head scale
   // monster head on the bow: skull + brow + upper / lower jaw, fangs, horns, eye sockets, side fins (built round its own origin, then scaled)
   const Pm = P; { const P = new Parts(); const hy0 = hy, hz0 = hz; { const hy = 0, hz = 0;
-  P.add(new THREE.IcosahedronGeometry(1.7, low ? 0 : 1), { p: [0, hy + 0.9, hz - 0.6], s: [1.15, 0.95, 1.35], color: HIDE, fx: 3 });
-  P.add(new THREE.ConeGeometry(1.25, 2.8, low ? 6 : 8, 1), { p: [0, hy + 0.55, hz + 1.3], r: [Math.PI / 2 - 0.12, 0, 0], s: [1.25, 1, 0.6], color: HIDE, fx: 3 }); // snout / upper jaw
-  P.add(new THREE.ConeGeometry(1.0, 2.5, low ? 6 : 8, 1), { p: [0, hy - 0.75, hz + 0.95], r: [Math.PI / 2 + 0.32, 0, 0], s: [1.15, 1, 0.5], color: 0x103a35, fx: 3 }); // lower jaw, open
-  P.add(new THREE.SphereGeometry(0.95, 8, 6), { p: [0, hy - 0.05, hz + 1.0], s: [1.0, 0.55, 1.2], color: 0x3a0a10, fx: 0 }); // the maw
+  if (low) {
+    P.add(new THREE.IcosahedronGeometry(1.7, 0), { p: [0, hy + 0.9, hz - 0.6], s: [1.15, 0.95, 1.35], color: HIDE, fx: 3 });
+    P.add(new THREE.ConeGeometry(1.25, 2.8, 6, 1), { p: [0, hy + 0.55, hz + 1.3], r: [Math.PI / 2 - 0.12, 0, 0], s: [1.25, 1, 0.6], color: HIDE, fx: 3 });
+    P.add(new THREE.ConeGeometry(1.0, 2.5, 6, 1), { p: [0, hy - 0.75, hz + 0.95], r: [Math.PI / 2 + 0.32, 0, 0], s: [1.15, 1, 0.5], color: 0x103a35, fx: 3 });
+  } else {
+    // z, half-width, lower lip, crown, swept brow. Leave room around the eyes
+    // and above the lower rail for the existing glowing eyes and paired fangs.
+    P.add(carveFigurehead([
+      [-2.52, 0.46, 0.10, 1.44], [-1.99, 1.30, -0.25, 2.06],
+      [-1.16, 1.79, -0.36, 2.47], [-0.36, 1.77, -0.21, 2.31, 0.18],
+      [0.26, 1.35, 0.01, 1.82, 0.25], [0.72, 1.08, 0.23, 1.25, 0.21],
+      [1.39, 0.95, 0.28, 0.96], [2.09, 0.73, 0.29, 0.76],
+      [2.48, 0.49, 0.25, 0.68], [2.64, 0.26, 0.24, 0.56],
+    ], 12), { color: HIDE, fx: 3 });
+    P.add(carveFigurehead([
+      [-0.82, 0.58, -0.98, -0.27], [-0.02, 1.16, -1.19, -0.32],
+      [0.88, 0.94, -1.14, -0.35], [1.66, 0.75, -1.02, -0.38],
+      [2.18, 0.55, -0.85, -0.43], [2.38, 0.28, -0.72, -0.47],
+    ], 8), { color: 0x103a35, fx: 3 });
+  }
+  if (low) P.add(new THREE.SphereGeometry(0.95, 8, 6), { p: [0, hy - 0.05, hz + 1.0], s: [1.0, 0.55, 1.2], color: 0x3a0a10, fx: 0 }); // the maw
+  else P.add(new THREE.SphereGeometry(0.88, 8, 6), { p: [0, -0.10, 0.59], s: [0.83, 0.57, 1.15], color: 0x260d12, fx: 0 }); // dark throat behind the teeth
   const teeth = low ? 6 : 10;
-  for (let i = 0; i < teeth; i++) { const a = (i / (teeth - 1) - 0.5) * 2.2, x = Math.sin(a) * 1.05, z = hz + 0.55 + Math.cos(a) * 1.0;
-    P.add(new THREE.ConeGeometry(0.12, 0.6 + (i % 2) * 0.25, 4), { p: [x, hy + 0.1, z], r: [Math.PI, 0, 0], color: BONE, fx: 0 });
-    P.add(new THREE.ConeGeometry(0.1, 0.45, 4), { p: [x * 0.85, hy - 0.5, z - 0.15], color: BONE, fx: 0 }); }
+  for (let i = 0; i < teeth; i++) {
+    const a = (i / (teeth - 1) - 0.5) * 2.2;
+    if (low) {
+      const x = Math.sin(a) * 1.05, z = hz + 0.55 + Math.cos(a) * 1.0;
+      P.add(new THREE.ConeGeometry(0.12, 0.6 + (i % 2) * 0.25, 4), { p: [x, hy + 0.1, z], r: [Math.PI, 0, 0], color: BONE, fx: 0 });
+      P.add(new THREE.ConeGeometry(0.1, 0.45, 4), { p: [x * 0.85, hy - 0.5, z - 0.15], color: BONE, fx: 0 });
+    } else {
+      const k = i % 5, s = i < 5 ? -1 : 1, z = 0.84 + k * 0.34;
+      const x = s * (1.01 - k * (0.049 + k * 0.01)), fang = k === 1 ? 0.67 : 0.40 + k % 2 * 0.08;
+      P.add(new THREE.ConeGeometry(k === 1 ? 0.115 : 0.086, fang, 4), { p: [x, 0.41 - fang / 2, z], r: [Math.PI + 0.13, 0, -s * 0.16], color: BONE, fx: 0 });
+      P.add(new THREE.ConeGeometry(0.074, 0.37, 4), { p: [x * 0.81, -0.42, z - 0.08], r: [-0.12, 0, -s * 0.10], color: BONE, fx: 0 });
+    }
+  }
   P.mirror(sx => {
-    P.add(new THREE.SphereGeometry(0.32, 8, 6), { p: [sx * 0.95, hy + 1.05, hz + 0.55], color: EYE, fx: 2 });                         // eyes
-    P.add(new THREE.ConeGeometry(0.42, 1.0, 5), { p: [sx * 0.95, hy + 1.45, hz + 0.45], r: [0.3, 0, sx * 0.9], s: [1, 1, 0.5], color: HIDE, fx: 3 }); // brow ridge
+    if (low) P.add(new THREE.SphereGeometry(0.32, 8, 6), { p: [sx * 0.95, hy + 1.05, hz + 0.55], color: EYE, fx: 2 });
+    else {
+      // The mint eye sits back in a dark socket, with a narrow dark pupil.
+      P.add(new THREE.SphereGeometry(0.24, 8, 4), { p: [sx * 1.025, 1.085, 0.66], s: [0.67, 0.88, 1.42], color: 0x10342f, fx: 0 });
+      P.add(new THREE.SphereGeometry(0.16, 8, 4), { p: [sx * 1.135, 1.085, 0.694], s: [0.55, 0.8, 1.12], color: 0x79cdb6, fx: 2 });
+      P.add(new THREE.SphereGeometry(0.09, 6, 3), { p: [sx * 1.204, 1.085, 0.728], s: [0.30, 1.18, 0.39], color: 0x071b1d, fx: 0 });
+      P.add(new THREE.SphereGeometry(0.083, 6, 3), { p: [sx * 0.375, 0.64, 2.39], r: [0.25, 0, sx * -0.34], s: [0.73, 0.50, 1.66], color: 0x102f2b, fx: 0 });
+    }
+    if (low) P.add(new THREE.ConeGeometry(0.42, 1.0, 5), { p: [sx * 0.95, hy + 1.45, hz + 0.45], r: [0.3, 0, sx * 0.9], s: [1, 1, 0.5], color: HIDE, fx: 3 }); // existing mobile brow
     P.add(new THREE.ConeGeometry(0.32, 2.4, 6), { p: [sx * 0.9, hy + 2.3, hz - 0.9], r: [-0.75, 0, -sx * 0.35], color: BONE, fx: 0 });  // horns
     P.add(new THREE.ConeGeometry(0.24, 1.4, 5), { p: [sx * 0.55, hy + 2.0, hz - 1.6], r: [-0.95, 0, -sx * 0.2], color: BONE, fx: 0 });
     P.add(new THREE.ConeGeometry(0.9, 2.2, 4), { p: [sx * 1.85, hy + 0.2, hz - 1.4], r: [0.2, 0, -sx * 1.9], s: [1, 1, 0.25], color: HIDE, fx: 3, sway: 0.25, ph: sx }); // side fins
@@ -82,7 +149,10 @@ function geos(ud, q) {
   P.mirror(sx => P.add(new THREE.ConeGeometry(1.2, 2.6, 4), { p: [sx * 0.9, 0.7, tz - 3.3], r: [0.9, 0, sx * 0.5], s: [1, 1, 0.18], color: 0x1f6a60, fx: 3, sway: 0.9, ph: 0.5 }));
   // glows: eye glow, bio-light motes rising from the sea round the hull
   const G = [];
-  for (const sx of [1, -1]) G.push([sx * 0.95 * HS, hy + 1.05 * HS, hz + 0.6 * HS, 2.2, 0x7affe0, 3, 0.3 + sx * 0.1], [sx * 0.95 * HS, hy + 1.05 * HS, hz + 0.85 * HS, 0.9, 0xeafff8, 4, 0.6]);
+  for (const sx of [1, -1]) {
+    if (low) G.push([sx * 0.95 * HS, hy + 1.05 * HS, hz + 0.6 * HS, 2.2, 0x7affe0, 3, 0.3 + sx * 0.1], [sx * 0.95 * HS, hy + 1.05 * HS, hz + 0.85 * HS, 0.9, 0xeafff8, 4, 0.6]);
+    else G.push([sx * 1.18 * HS, hy + 1.085 * HS, hz + 0.7 * HS, 0.38, 0x67c4ad, 3, 0.3 + sx * 0.1], [sx * 1.22 * HS, hy + 1.13 * HS, hz + 0.70 * HS, 0.12, 0xb9e5d7, 4, 0.6]);
+  }
   const nb = low ? 8 : 18;
   for (let i = 0; i < nb; i++) { const t = hash(i + 40), sx = i % 2 ? 1 : -1; G.push([sx * (F.halfW(t) + 0.6 + hash(i) * 2.5), -0.2 + hash(i + 5) * 2, F.zAt(t), 0.35 + hash(i + 8) * 0.3, i % 3 ? 0x5affd8 : 0xa0fff0, 2, hash(i + 13)]); }
   return { parts: P.build(), glow: G };
