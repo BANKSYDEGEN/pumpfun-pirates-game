@@ -386,6 +386,165 @@ function reefColonyMesh(q, bed, FM, seaY, low) {
   return { g, anchors: stack };
 }
 
+// Static seafloor discoveries, not the offshore timed salvage wrecks.
+// Coordinates are in foot-world metres and deliberately miss the reef gardens/berths.
+export const COASTAL_WRECKS = Object.freeze([
+  Object.freeze({ id:'cove_schooner_wreck', x:-693, z:-396, yaw:2.0, seed:117, type:0 }),
+  Object.freeze({ id:'outer_harbor_cutter_wreck', x:-671, z:-267, yaw:0, seed:493, type:1 }),
+  Object.freeze({ id:'battery_south_cargo_wreck', x:-724, z:121, yaw:1.22, seed:829, type:2 }),
+]);
+
+function buildCoastalWreck(q, bed, FM, low) {
+  const pos=[], colors=[], ids=[], heightCells=new Map();
+  const C=Math.cos(q.yaw), S=Math.sin(q.yaw), waterTag={}, color=new T.Color();
+  const woods = (q.type===0 ? [0x38362f,0x555347,0x65574b,0x4e5d55]
+    : q.type===1 ? [0x3b342d,0x665039,0x75614c,0x4d5c55]
+    : [0x443932,0x675340,0x786755,0x59645a]).map(c=>new T.Color(c));
+  const iron=new T.Color(0x3b4139), sediment=new T.Color(0x706e58);
+  const zScale=q.type===1?.82:1, width=q.type===2?1.00:q.type===1?.78:.91;
+  const limit=FM.FOOT_SWIM.seaY-3.8;
+  let seed=q.seed;
+  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const cell=(i,j)=>i*64+j;
+  function V(lx,h,lz,fill,wear) {
+    const x=q.x+lx*C+lz*S, z=q.z-lx*S+lz*C, floor=bed(x,z), water=FM.waterAt(x,z,waterTag);
+    if(!Number.isFinite(floor)||!Number.isFinite(water)||waterTag.k!=='sea'||floor>limit-.16)return -1;
+    const y=Math.min(floor+h,limit),i=pos.length/3;
+    pos.push(Math.fround(x),Math.fround(y),Math.fround(z));
+    color.copy(fill).lerp(sediment,Math.max(0,.13-h*.15)).multiplyScalar(wear);
+    colors.push(color.r,color.g,color.b);return i;
+  }
+  function face(i,j,k) {
+    if(i<0||j<0||k<0)return;
+    ids.push(i,j,k);
+    // Use the very same upper triangles for free-swim/foot bounds. Vertical
+    // faces or gaps contribute no floor; interiors are not filled by a box.
+    const a=i*3,b=j*3,c=k*3, x=pos[a],z=pos[a+2], bx=pos[b]-x,bz=pos[b+2]-z,cx=pos[c]-x,cz=pos[c+2]-z;
+    const det=bx*cz-bz*cx;
+    if(Math.abs(det)<1e-5)return;
+    const row=[x,z,pos[a+1],bx,bz,pos[b+1]-pos[a+1],cx,cz,pos[c+1]-pos[a+1],1/det];
+    for(let l=Math.floor(.5*(Math.min(x,pos[b],pos[c])-q.x));l<=Math.floor(.5*(Math.max(x,pos[b],pos[c])-q.x));l++)
+      for(let m=Math.floor(.5*(Math.min(z,pos[b+2],pos[c+2])-q.z));m<=Math.floor(.5*(Math.max(z,pos[b+2],pos[c+2])-q.z));m++){
+        const key=cell(l,m);let bucket=heightCells.get(key);if(!bucket)heightCells.set(key,bucket=[]);bucket.push(row);
+      }
+  }
+  function panel(points,fill,dim=1) {
+    const n=points.map((p,i)=>V(...p,fill,dim*(.88+(i%3)*.065+rand()*.07)));
+    if(n.some(i=>i<0))return;
+    face(n[0],n[1],n[2]);face(n[0],n[2],n[3]);
+  }
+  function timber(a,b,span,fill,thick=.12) {
+    const dx=b[0]-a[0], dz=b[2]-a[2], L=Math.hypot(dx,dz)||1;
+    const x=-dz/L*span, z=dx/L*span;
+    const A=[a[0]+x,a[1],a[2]+z], B=[b[0]+x,b[1],b[2]+z];
+    const C=[b[0]-x,b[1],b[2]-z], D=[a[0]-x,a[1],a[2]-z];
+    const down=p=>[p[0],p[1]-thick,p[2]];
+    panel([A,B,C,D],fill);
+    panel([D,C,down(C),down(D)],fill,.70);
+    panel([B,A,down(A),down(B)],fill,.79);
+    panel([A,D,down(D),down(A)],fill,.91);
+    panel([C,B,down(B),down(C)],fill,.79);
+  }
+  const stations=[[-6.25,.50,1.08],[-4.7,1.53,1.43],[-2.80,2.10,1.54],[-.75,2.21,1.57],[1.44,2.16,1.46],[3.66,1.69,1.31],[5.23,.93,1.29],[6.63,.19,1.35]];
+  const timberAt=(k,s,h)=>{const row=stations[k];return [row[1]*width*s*(.49+.51*h),.095+(row[2]+s*.17)*h,row[0]*zScale];};
+  // Rib cage and bow stem read as a hull even where sides have broken away.
+  for(let k=0;k<stations.length-1;k++){
+    const a=stations[k][0]*zScale,b=stations[k+1][0]*zScale;
+    timber([0,.19,a],[0,.21,b],.115,woods[0],.26);
+  }
+  for(let j=0;j<stations.length;j++){
+    if(low&&j===2)continue;
+    for(const side of [-1,1]){
+      const mid=timberAt(j,side,.42);
+      timber([0,.23,mid[2]],mid,low?.075:.093,woods[j%3],.16);
+      if(!(j===4&&side<0))timber(mid,timberAt(j,side,1.),low?.077:.1,woods[j%3],.135);
+    }
+  }
+  const breaks=q.type===0?[new Set([1,2,5]),new Set([0,3,4])]:q.type===1
+    ? [new Set([1,4,5]),new Set([0,1,5])]:[new Set([0,3,5]),new Set([0,2,3])];
+  for(let j=0;j<stations.length-1;j++)for(const s of [-1,1]){
+    const absent=breaks[s>0?1:0].has(j);
+    for(let k=0;k<(low?2:3);k++){
+      if(absent&&k>0)continue;
+      const levels=low?[.19,.54,.96]:[.17,.43,.68,.96], h0=levels[k], h1=levels[k+1]-.042;
+      const p=timberAt(j,s,h0),q0=timberAt(j+1,s,h0+.015),r=timberAt(j+1,s,h1),t=timberAt(j,s,h1-.016);
+      if(absent){q0[2] -= .26; r[2] -= .45; r[1] -= .06;}
+      panel([p,q0,r,t],woods[(j+k)%woods.length],.87+.13*rand());
+      if(!low&&k===2){const ap=timberAt(j,s,1),bp=timberAt(j+1,s,1);timber(ap,bp,.072,woods[0],.10);}
+    }
+  }
+  // Fallen beams and a half deck; there is intentionally no high, intact mast.
+  const deckN=low?4:7;
+  for(let j=0;j<deckN;j++){
+    const z=-4.70+j*.39, width=.8+j*.14;
+    timber([-width,.54+.14*j, z*zScale],[width-.19-(j%3)*.15,.50+.14*j,(z+.085*(j%2))*zScale],.162,woods[(j+1)%4],.105);
+  }
+  timber([-.32,.38,-1.52],[1.28,.33,2.74],.132,woods[2],.22); // snapped mast
+  timber([-.6,.32,.9],[-1.69,.29,2.3],.09,woods[1],.14);
+  timber([.26,.52,-2.95],[.53,.49,-2.21],.075,iron,.16); // strap bound to remaining timber
+  if(!low){
+    timber([-.7,.26,3.65],[-1.62,.29,5.44],.087,woods[3],.12);
+    timber([1.01,.26,2.8],[2.87,.30,2.18],.087,woods[3],.12);
+    timber([-.31,.26,-2.31],[-1.82,.27,-2.88],.073,woods[1],.12);
+  }
+  if(!ids.length)return null;
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geo.setIndex(ids);geo.computeVertexNormals();geo.computeBoundingSphere();
+  function floor(x,z){
+    const near=heightCells.get(cell(Math.floor((x-q.x)*.5),Math.floor((z-q.z)*.5)));
+    if(!near)return -Infinity;
+    let y=-Infinity;
+    for(const a of near){
+      const dx=x-a[0],dz=z-a[1],i=(dx*a[7]-dz*a[6])*a[9],j=(dz*a[3]-dx*a[4])*a[9];
+      if(i>=-1e-6&&j>=-1e-6&&i+j<=1.000001)y=Math.max(y,a[2]+i*a[5]+j*a[8]);
+    }
+    return y;
+  }
+  return {geo,floor};
+}
+
+export function createCoastalWrecks({footRoot,FM,quality}){
+  if(!footRoot||!FM?.waterAt||!FM?.TERRAIN||!FM.CO?.COAST_ON||
+     (typeof location!=='undefined'&&new URLSearchParams(location.search).get('coastalwrecks')==='0'))return null;
+  const terrain=FM.TERRAIN,low=quality==='low', sites=COASTAL_WRECKS.map(q=>{
+    const i=Math.floor((q.x-terrain.X0)/(terrain.G*terrain.CH)),j=Math.floor((q.z-terrain.Z0)/(terrain.G*terrain.CH));
+    return {...q,i,name:'chunk_'+i+'_'+j};
+  });
+  let active=null, last=-Infinity, mesh=null, built=null, cached=null,geometry=null,revision=-1;
+  function update(cam,t){
+    if(!cam||!Number.isFinite(t)||(t>=last&&t-last<.065))return;
+    last=t;
+    let near=null,d2=Infinity;
+    if(cam.y<=24&&cam.y>-30)for(const q of sites){
+      const d=(q.x-cam.x)**2+(q.z-cam.z)**2;
+      if(d<d2&&d<(q===active?34:28)**2){near=q;d2=d;}
+    }
+    if(!near){active=null;if(mesh)mesh.visible=false;return;}
+    const chunk=footRoot.getObjectByName(near.name), g=chunk?.geometry;
+    if(!chunk?.visible||!g?.attributes.position){active=null;if(mesh)mesh.visible=false;return;}
+    if(!built||cached!==near||geometry!==g||revision!==terrain.rev){
+      const bed=reefBed(g,terrain,near.i);
+      const next=bed?buildCoastalWreck(near,bed,FM,low):null;
+      if(!next){active=null;if(mesh)mesh.visible=false;return;}
+      if(!mesh){
+        mesh=new T.Mesh(next.geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+        mesh.name='coastal_sunken_wreck';footRoot.add(mesh);
+      }else{mesh.geometry.dispose();mesh.geometry=next.geo;}
+      mesh.userData.site=near.id;
+      built=next;cached=near;geometry=g;revision=terrain.rev;
+    }
+    active=near;
+    mesh.visible=cam.y<1.35;
+  }
+  function floor(x,z){
+    if(!active||!built||(x-active.x)**2+(z-active.z)**2>55)return -Infinity;
+    return built.floor(x,z);
+  }
+  return {update,floor};
+}
+
 export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHeight, clock, setReefSchool }) {
   if (!footRoot || !FM?.waterAt || !FM?.TERRAIN || !FM.CO?.COAST_ON ||
       (typeof location !== 'undefined' && new URLSearchParams(location.search).get('reefs') === '0')) return null;

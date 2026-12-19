@@ -123,6 +123,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   await (PAR ? shopsP : FM.PV?.plazaShopsReady?.(LOW, renderer)); // [Timothy] (+ the material library) Blender storefront models (plaza v2) before the plaza is built; resolves null on failure
   const foot = FM.createFoot({ scene: footGroup, isle: null, MATS, OUT, low: LOW, atlas, uTime, uWaves: ocean.uniforms.uWaves, renderer, kit: KIT, nat: NAT, decorHulls: false }); // live berths: no toy hulls parked in them
   const reefTick = SeaLife.createHarborReefs?.({ footRoot: foot.root, FM, quality: LOW ? 'low' : quality, footToHarbor: layout.footToHarbor, waveHeight, clock: uTime, setReefSchool: ocean.setReefSchool });
+  const wrecks = SeaLife.createCoastalWrecks?.({ footRoot: foot.root, FM, quality: LOW ? 'low' : quality });
   const freshwater = upgradeRiver(foot.root, { FM, low: LOW, uTime, ocean: ocean.uniforms }); // [clean-water] depth-coloured river + lagoon + waterfall plunge (&riverfx=0 = old)
   if (layout.shopInteract) for (const q of layout.shopInteract()) if (!layout.interact.some(o => o.id === q.id)) layout.interact.push(q);
   // same NaN guard for foot.js's own foliage materials (trees / ferns carry a few zero normals): fix those geometries once
@@ -170,7 +171,10 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       (b[1]-a[1])*d[0] + (c[1]-a[1])*d[2],
     ], min, max);
   }
-  function ground(x, z) { const stair = lighthouse?.surface(x, z, lhLayer); if (stair) return stair.y; const d = deckAt(x, z), [fx, fz] = toF(x, z), g = foot.groundAt(fx, fz); return d !== null ? Math.max(d, g) : g; }
+  function ground(x, z) { const stair = lighthouse?.surface(x, z, lhLayer); if (stair) return stair.y; const d = deckAt(x, z), [fx, fz] = toF(x, z), g = foot.groundAt(fx, fz);
+    // Exact drawn timber tops are the local seabed for divers. Never change
+    // the ocean wave or its sailing collisions/safe boundaries.
+    return Math.max(d ?? -Infinity, g, wrecks?.floor(fx, fz) ?? -Infinity); }
   // [Raul] still-water surface (null = dry) and where you stand: swimming = feet FOOT_SWIM.float under it, else the ground / deck
   // [v348] t1833u BANKSY "make sure ... don't go under water or fly with Water update, same with swimming": with foot_shallows gone the ONE
   // ocean (js/ocean.js, same waveHeight on CPU + GPU) is the sea you see, so a sea swimmer floats on the LIVE swell at (x, z, t) instead of a
@@ -251,7 +255,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       return out; }
     return out; }
   const _cf = new THREE.Vector3();
-  function update(cam, t, storm = 0, viewCamera = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); }
+  function update(cam, t, storm = 0, viewCamera = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); wrecks?.update(_cf, t); }
   // foot.js interact points (Squad Hall, digs, treasure cave) in harbor coords
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
   const weatherShelter=createHarborShelter({footToHarbor:layout.footToHarbor,camRooms:CAM_ROOMS,hillPlaces:HILL_PLACES,hall:squadHall});
