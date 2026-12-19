@@ -477,6 +477,70 @@ function glowMat(m) {
   m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#if defined( USE_COLOR )\n  if (distance(vColor.rgb, vec3(0.0409, 1.0, 0.3325)) < 0.06) totalEmissiveRadiance += vColor.rgb * 0.6;\n#endif'); };
   m.customProgramCacheKey = () => 'glow5'; return m;
 }
+// Existing prosthetic fits are kept intact. Their authored vertex colours
+// separate cuff, metal, bone and Ghost inlay without a texture or extra pass.
+export function prostheticStyle(p, id) {
+  if (p.v8 !== true || p.forCrew) return '';
+  return /^hook_[lr]$/.test(id) ? 'hook' : /^peg_ghost_[lr]$/.test(id) ? 'ghost'
+    : /^peg_[lr]$/.test(id) ? 'oak' : '';
+}
+export function finishProsthetic(m, kind, low) {
+  const prev=m.onBeforeCompile, key=m.customProgramCacheKey();
+  m.onBeforeCompile=(s,r)=>{
+    prev.call(m,s,r);
+    if (!low && kind !== 'hook') {
+      s.vertexShader='varying vec3 vProstheticBind;\n'+s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvProstheticBind=position;');
+      s.fragmentShader='varying vec3 vProstheticBind;\n'+s.fragmentShader;
+    }
+    const tint=kind==='ghost'? `
+      float phantom = smoothstep(.32,.76,vColor.g) * (1.0-smoothstep(.12,.25,vColor.r));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.090,.283,.181),phantom);
+      float ferrule=(1.0-phantom)*(1.0-smoothstep(.032,.16,dot(vColor.rgb,vec3(.30,.59,.11))));
+      diffuseColor.rgb += ferrule*vec3(.025,.027,.027);
+      float iron=0.33*ferrule;
+    ` : kind==='oak'? `
+      float warm = smoothstep(.018,.075,vColor.r-vColor.b);
+      float ferrule = (1.0-warm)*smoothstep(.05,.16,vColor.b);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.05,1.13,1.24)+vec3(.021,.011,.004),warm);
+      float iron = ferrule*.6;
+    `: `
+      float chroma=max(vColor.r,max(vColor.g,vColor.b))-min(vColor.r,min(vColor.g,vColor.b));
+      float steel=smoothstep(.24,.41,vColor.b)*(1.0-smoothstep(.15,.27,chroma));
+      float brass=smoothstep(.31,.43,vColor.r)*(1.0-smoothstep(.28,.49,vColor.b/max(vColor.r,.1)));
+      float iron=max(steel,brass);
+      diffuseColor.rgb *= mix(vec3(1.02,1.02,1.01),vec3(.91,.94,1.0),steel);
+    `;
+    s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      ${tint}
+      ${!low&&kind!=='hook'?`
+        // Bind-space longitudinal grain; suppress it when smaller than a pixel.
+        vec3 q=vProstheticBind;
+        float phase=(q.x*.69+q.z*.83)*272.0+sin(q.y*35.0+q.z*91.0)*.92;
+        float anti=1.0-smoothstep(.48,2.6,fwidth(phase));
+        float streak=sin(phase)*sin(phase*.47+q.y*22.0);
+        diffuseColor.rgb*=1.0+streak*anti*${kind==='oak'?'.14':'.095'}*(1.0-iron);
+      `:''}
+    `);
+    if(!low)s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>', `
+      #if NUM_DIR_LIGHTS > 0
+        vec3 view=normalize(vViewPosition), k=directionalLights[0].direction;
+        vec3 halfProsthetic=normalize(k+view+vec3(.00001));
+        float c=max(dot(halfProsthetic,normal),0.0);
+        float narrow=c*c; narrow*=narrow;narrow*=narrow;
+        float keyAmount=clamp(dot(reflectedLight.directDiffuse,vec3(.2126,.7152,.0722))*5.0,0.0,1.0);
+        vec3 shine=mix(vec3(.19,.22,.26),vec3(.24,.19,.12),smoothstep(.02,.18,diffuseColor.r-diffuseColor.b));
+        outgoingLight += shine*narrow*narrow*max(dot(normal,k),0.0)*keyAmount*iron;
+      #endif
+      ${kind==='ghost'?'outgoingLight += phantom*vec3(.011,.044,.027);':''}
+      #include <opaque_fragment>
+    `);
+  };
+  m.customProgramCacheKey=()=>key+'_v8_prosthetic_'+kind+(low?'_lo':'');
+  return m;
+}
+
 function itemMaterial(src, low, two = false) { const m = itemMaterial0(src, low); if (two) m.side = THREE.DoubleSide; return m; }   // [v124] v5 hats / eyewear / hooks: solid from inside too (tops have their own lining)
 // [v139] BANKSY "black bits on the male phone shoulder line": the warped coat folds a few cloth triangles over at the shoulder / collar,
 // so their inside (dark lining texels) faced out as black shards. Inside faces of the male tops now draw in the cloth colour, shaded.
@@ -1166,11 +1230,13 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   if (def.pants && m.material.map) { m.material = m.material.clone(); m.material.map = cleanPantsTex(m.material.map); }
   else if (p.female && p.v7 && def.slot === 'outfit' && !def.keyed && !def.recolor && def.id !== 'cloth_tshirt' && m.material.map) { m.material = m.material.clone(); m.material.map = cleanPantsTex(m.material.map, false); }   // [clothes v627] her tops: unbaked black texel holes filled   // [clothes v626] no red sash, no black texel holes
   recolorItem(m, def, opts.colors);
-  if (def.glow && !low) glowMat(m.material);   // [Raul pegs 2]
+  const prosthetic = prostheticStyle(p,def.id);
+  if (prosthetic) finishProsthetic(m.material,prosthetic,low);
+  else if (def.glow && !low) glowMat(m.material);   // [Raul pegs 2]
   if (PET_IDLE[def.id] || def.slot === 'cape') { itemLayer(m, g0, def); p.addPost?.('items', itemsPost, 2); }   // [Raul shop2 fixes] pet idle + the cape's swim lift
   if (def.decal) Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });   // [Raul shop items 2] the grin sticker wins over the lips / beard under it
   if (def.paint) { m.material = m.material.clone(); Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }); if (m.material.map) m.material.alphaTest = 0.5; }   // [v145] the paint wins over the skin under it (phone bodies poked through the 4 mm shell)
-  if (!low && !def.decal && !def.paint && !PET_IDLE[def.id]) finishGear(m.material,(def.pants ? 'pants' : def.slot)+' '+def.id);
+  if (!prosthetic && !low && !def.decal && !def.paint && !PET_IDLE[def.id]) finishGear(m.material,(def.pants ? 'pants' : def.slot)+' '+def.id);
   body.parent.add(m); m.bind(skel, body.bindMatrix);
   if (dy) { const P = geo.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) + dy); P.needsUpdate = true; geo.computeBoundingSphere(); }
   // [clothes v626] BANKSY "space between the hook and arm": the V7 male hook cuff sat ~3 cm past his forearm stub. Rigid re-seat along the

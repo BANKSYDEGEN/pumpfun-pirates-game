@@ -184,7 +184,11 @@ const _bc = new THREE.Color();
 // the ramp's shadow step (170 / 255). Blackbeard (not keyed) = the BLACK hair swatch, baked in tools/blender/beards/build_beards.py.
 export const BEARD_SHADOW = 170 / 255;
 export function beardCols(p, g) {
-  _bc.set(hairHexOf(p, g)); const k1 = '#' + _bc.getHexString(); _bc.multiplyScalar(BEARD_SHADOW); return { 1: k1, 2: '#' + _bc.getHexString() };
+  // Native V8's baked sculpt is painted on its atlas, not in the (white)
+  // vertex hair colour. Match keyed accessories to that stock hair colour, or
+  // the user's exact hair swatch; keep legacy, crew and non-keyed beards alike.
+  _bc.set(p?.v7 && p.v8 && !p.forCrew ? crownHairHex(p, g) : hairHexOf(p, g));
+  const k1 = '#' + _bc.getHexString(); _bc.multiplyScalar(BEARD_SHADOW); return { 1: k1, 2: '#' + _bc.getHexString() };
 }
 const rv = (v, g) => (typeof v === 'function' ? v(g) : v);
 // clothes: which body skin they cover (bind pose, three space: y up, +z front; belt top y 0.49, wrist |x| 0.555)
@@ -621,9 +625,9 @@ function buildGearGeometry(p, body, gear, lib, colors) {
 }
 
 // Raul's items for this gear: equip what changed, unequip what is gone (his equip is async; a newer dress wins)
-function goldHook(obj) {   // the gold hook = Raul's hook with its steel turned gold (his GLB has fixed colours, so recolour a copy)
+function goldHook(obj, satin = false) {   // the gold hook = Raul's hook with its steel turned gold (his GLB has fixed colours, so recolour a copy)
   obj.traverse((o) => { if (!o.isMesh || o.userData.gold) return; const c = o.geometry.attributes.color; if (!c) return;
-    const g = o.geometry.clone(), cc = c.clone(), gold = new THREE.Color('#e3a21c');
+    const g = o.geometry.clone(), cc = c.clone(), gold = new THREE.Color(satin ? '#b98e55' : '#e3a21c');
     for (let i = 0; i < cc.count; i++) { const r = cc.getX(i), gg = cc.getY(i), b = cc.getZ(i), mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
       if (mx > 0.25 && mx - mn < 0.12) { const l = Math.min(1.15, (r + gg + b) / 3 / 0.6); cc.setXYZ(i, gold.r * l, gold.g * l, gold.b * l); } }
     g.setAttribute('color', cc); o.geometry = g; o.userData.gold = true; });
@@ -638,7 +642,7 @@ function syncRaul(p, gear, colors, ticket) {
     const r = want[rs], id = r && rv(r[1], gear), cols = r && r[2] ? r[2](gear, colors, p) : null, k = r ? id + JSON.stringify(cols) + (r[3]?.gold ? 'g' : '') : '';
     if ((p.raulKeys[rs] || '') === k) continue; p.raulKeys[rs] = k;
     if (!r) { try { raulUnequip(p, rs); } catch (e) { console.warn('[gear]', e); } continue; }
-    jobs.push(raulEquip(p, id, { colors: cols || undefined }).then((obj) => { if (obj && r[3]?.gold) goldHook(obj); })
+    jobs.push(raulEquip(p, id, { colors: cols || undefined }).then((obj) => { if (obj && r[3]?.gold) goldHook(obj, p.v8 === true && !p.forCrew); })
       .catch((e) => { console.warn('[gear] item failed', id, e); p.raulKeys[rs] = ''; }));
   }
   return Promise.all(jobs);
@@ -655,8 +659,8 @@ export function hairHexOf(p, g) {
 
 // [v643] BANKSY t2875u: the gold crown's inside on men was not hair colour (a white velvet cap). V7 hair colour is not in COLOR_0
 // (those verts are white; the painted / NFT hair is in the body map, and a picked swatch is p._v7Tint.v7Hair). Sample the live
-// hair so the cap follows the picker and locked NFT hair. Do not change the hair itself. Beards keep hairHexOf (white * their
-// baked gold texture is the default look). Imperial velvet stays its own purple.
+// hair so the cap follows the picker and locked NFT hair. Do not change the hair itself. Native V8 keyed beards reuse
+// the sampled tint; legacy keeps its pre-existing vertex/baked colour route. Imperial velvet stays its own purple.
 const _crownHairHex = new WeakMap();
 function sampleLiveHairHex(p) {
   if (!p?.v7) return null;
@@ -791,6 +795,31 @@ export function gearOnReady(root, p) { const g = root.userData.gear; return g ? 
 
 devHook('PFP_GEAR', { applyGear, setBodyLook, EYE_SWATCHES, SKIN_SWATCHES, HAIR_SWATCHES, CLOTH_SWATCHES, setLocalGear, setLocalSkin, getLocalGear, getLocalColors, outfitColors, HAT_SWATCHES, PARROTS, gearRenders, normalizeGear, gearToWire, gearFromWire, GEAR_RENDERS, GEAR_DEFAULTS });
 
+// One shared, non-downloaded atlas. Felt upper half and plush lower half
+// are sampled only for the desktop V8 Santa cap; preview/game use the same mesh.
+let santaWeaveTexture;
+function santaWeave() {
+  if(santaWeaveTexture)return santaWeaveTexture;
+  const w=64,h=128,px=new Uint8Array(w*h*4);
+  const noise=(x,y)=>{
+    let n=Math.imul(x+11,374761393)+Math.imul(y+19,668265263);
+    n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>24)/255;
+  };
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const furl=y>=64, py=y%64;
+    const knit=Math.sin((x+2.1*Math.sin(py*.2945))*Math.PI*.5)*Math.cos(py*Math.PI*.5);
+    // Round staggered curls instead of tiny black grain or shiny plastic.
+    const cellX=(x+(Math.floor(py/8)%2)*4)%8-3.5,cellY=py%8-3.5;
+    const pile=.5+.5*Math.cos(Math.hypot(cellX,cellY)*1.04);
+    const d=furl? .76+.14*pile+.07*noise(x,py) : .85+.094*knit+.05*noise(x,py);
+    const i=(y*w+x)*4; px[i]=px[i+1]=px[i+2]=Math.round(255*d);px[i+3]=255;
+  }
+  const t=new THREE.DataTexture(px,w,h,THREE.RGBAFormat);
+  t.wrapS=THREE.RepeatWrapping; t.magFilter=THREE.LinearFilter;
+  t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;
+  return (santaWeaveTexture=t);
+}
+
 // Fit a single vertex-coloured mesh to the rig in bind space. The brim
 // follows the upper cranium, avoiding beard, ears and trailing braid.
 function winterCap(p, body, id) {
@@ -819,15 +848,26 @@ function winterCap(p, body, id) {
   const c = box.getCenter(new THREE.Vector3()), size = box.getSize(v);
   const rx = size.x*0.56, rz = size.z*0.56, h = Math.max(rx,rz, (top-seat)*1.65);
   const elf = id === 'elf_hat', n = p.lod === 'lo' ? 16 : 32;
-  const pos=[], rgb=[], ix=[], weights=[], bones=[];
-  const felt = elf ? 0x159254 : 0xce1736, trim = elf ? 0xd21a33 : 0xfff9ed;
-  function lathe(rows, tint) {
+  const santa=!elf, textile=santa && p.v8 && p.lod==='hi';
+  const pos=[], rgb=[], ix=[], weights=[], bones=[], uv=[];
+  const felt = elf ? 0x159254 : 0xd12641, trim = elf ? 0xd21a33 : 0xfff4df;
+  function lathe(rows, tint, mode='cap') {
     const color = new THREE.Color(tint), start = pos.length/3;
     rows.forEach(([y,r,x=0,tilt=0,zig=0],j)=>{
       for(let i=0;i<n;i++) {
-        const a = Math.PI*2*i/n, u = r*Math.cos(a), pleat = Math.cos(8*a);
-        pos.push(c.x+rx*(x+u*Math.cos(tilt)),seat+h*(y-u*Math.sin(tilt)+zig*pleat),c.z+rz*r*Math.sin(a));
-        const light = 0.93+0.07*pleat;
+        const a = Math.PI*2*i/n, pleat = Math.cos(8*a);
+        const ripple=santa ? (.55*pleat+.45*Math.sin(5*a+j*.72)) : 0;
+        const body=santa && mode==='cap', wool=santa && mode!=='cap';
+        const rr=r*(1+(body ? .026 : wool ? .061 : 0)*ripple), u=rr*Math.cos(a);
+        const lifted=y+(body ? .018 : wool ? .026 : 0)*ripple;
+        pos.push(c.x+rx*(x+u*Math.cos(tilt)),seat+h*(lifted-u*Math.sin(tilt)+zig*pleat),c.z+rz*rr*Math.sin(a));
+        const light = santa ? (body ? .95+.075*ripple-.075*Math.sin(j*.89)**6 : .95+.07*ripple) : .93+.07*pleat;
+        // Projected object axes keep the atlas continuous around the lathe
+        // without duplicating the closing vertex or changing index topology.
+        if(textile){
+          const q=u+.37*rr*Math.sin(a), v=j/(rows.length-1);
+          uv.push(.5+.52*q+.18*v, mode==='cap' ? .043+.41*v : .551+.40*v);
+        }
         rgb.push(color.r*light,color.g*light,color.b*light);
         bones.push(head,0,0,0); weights.push(1,0,0,0);
         if(j) {
@@ -837,24 +877,30 @@ function winterCap(p, body, id) {
       }
     });
   }
-  lathe([[0,1],[0.36,0.98],[0.68,0.82,0.03],[0.96,0.61,0.11,0.2],
+  lathe(santa ? [[.015,.99],[.34,.99],[.64,.83,.025],[.93,.61,.12,.21],
+    [1.17,.416,.34,.52],[1.34,.269,.67,1.08],[1.28,.16,.94,1.97],[1.04,.032,1.18,2.55]]
+    : [[0,1],[0.36,0.98],[0.68,0.82,0.03],[0.96,0.61,0.11,0.2],
     [1.22,0.4,0.34,0.59],[1.35,0.24,0.67,1.34],[1.28,0.15,0.94,2],[1,0.025,1.18,2.55]],felt);
-  lathe([[0.02,0.88],[-0.03,1.03],[0.05,1.09],[0.22,1.09],[0.3,1.02,0,0,elf?0.13:0],[0.26,0.93,0,0,elf?0.13:0]],trim);
+  lathe(santa ? [[.035,.88],[-.03,1.008],[.048,1.105],[.204,1.108],[.302,1.025],[.254,.947]]
+    : [[0.02,0.88],[-0.03,1.03],[0.05,1.09],[0.22,1.09],[0.3,1.02,0,0,0.13],[0.26,0.93,0,0,0.13]],trim,'fur');
   if (elf) lathe([[0.02,1.083],[0.066,1.1]],0xffc243);
   const radius=elf?0.15:0.23;
   lathe(Array.from({length:9},(_,i)=>{
     const a=i*Math.PI/8;
-    return [0.91-radius*Math.cos(a),radius*Math.sin(a),1.18];
-  }),elf?0xffbf32:trim);
+    return santa ? [.91-radius*Math.cos(a)*1.04,radius*Math.sin(a)*(1+.10*Math.sin(i*2.09)),1.18+.034*Math.sin(a*2)]
+      : [0.91-radius*Math.cos(a),radius*Math.sin(a),1.18];
+  }),elf?0xffbf32:trim,'pom');
   const geo = new THREE.BufferGeometry();
   geo.setIndex(ix);
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+  if(textile)geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));
   geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(bones,4));
   geo.computeVertexNormals();
   const m = new THREE.SkinnedMesh(geo,new THREE.MeshStandardMaterial({
-    vertexColors:true, roughness:0.84, side:THREE.DoubleSide
+    vertexColors:true, roughness:santa ? .95 : .84, side:THREE.DoubleSide,
+    ...(textile ? {map:santaWeave(),bumpMap:santaWeave(),bumpScale:.012} : null)
   }));
   m.name=id; m.userData.isGear=true; m.frustumCulled=false; m.castShadow=p.lod!=='lo';
   body.parent.add(m); m.bind(body.skeleton,body.bindMatrix); p.winterCap=m;
