@@ -344,6 +344,18 @@ function attachFlagship(ctx) {
   if(moor && rig)ctx.hide(rig);
 }
 
+// The broad gilded planks are an authored Golden-only wood tone, not a glow
+// pass. Preserve the source grain, AO, waterline varnish and normal maps.
+// Match the exact hull map after skinMaterialFx clones the native material.
+function dressGoldenBroadHull(m) {
+  const n = m.clone();
+  n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey;
+  n.color.multiply(new THREE.Color(0xfffae8));
+  n.emissive.set(0x966719); n.emissiveIntensity = .075;
+  n.userData.galleonBroadGold = true;
+  return n;
+}
+
 // The loaded galleon kit already separates cast gilded ornaments, printed
 // sails, rope, timber, and iron into material groups; gild just the ornaments.
 // Split by the original kit map, not material identity: skinMaterialFx clones
@@ -359,10 +371,9 @@ function dressFlagship(m, K, F) {
     // seams, and the red hem stay in the existing cloth instead of being gilded.
     n.emissive.set(0x000000); n.emissiveIntensity = 0;
     if (key.startsWith('sail')) n.color.multiply(new THREE.Color(0xfff2d7));
-    else if (SHOWCASE_ON && K.hullMap && m.map === K.hullMap) n.color.multiply(new THREE.Color(0xd39e71));
-    else if (SHOWCASE_ON && K.upper?.map && m.map === K.upper.map) n.color.multiply(new THREE.Color(0xcb9190));
-    // Gold and iron keep their own maps; the two exact wood buckets above
-    // retain plank grain, normals, and existing paint in darker warm tones.
+    else if (SHOWCASE_ON && K.upper?.map && m.map === K.upper.map) n.color.multiply(new THREE.Color(0xe1bc80));
+    // Gold and iron keep their own maps. The upper galleries use a slightly
+    // darker amber wash, with the original crimson banding and dark trim.
     return n;
   }
   if (m.isMeshBasicMaterial && m.side !== THREE.BackSide && Math.max(m.color.r,m.color.g,m.color.b)>1.0) {
@@ -379,11 +390,12 @@ export function goldenPartsOverride(ship, ctx) {
   F.uPhase = { value: hash(ship.id) };
   const art = !!ctx.ud.art; // [Timothy v2] new hull: keep it (and its castles / stern gallery), gild it, lacquer the accents
   if (!art) { ctx.hide(ctx.base.hull); ctx.hide(ctx.base.hullOutline); }
-  const flagship = art && !low && !KIT.lo, K = { ...ctx.ud.kitMats, hullMap: ctx.base.hull?.material?.map };
+  const flagship = art && !low && !KIT.lo, K = { ...ctx.ud.kitMats, hullMap: ctx.ud.kitMats?.hull?.map || ctx.base.hull?.material?.map };
   const done = new Map(), crewMaterials = ultra || flagship ? new Map() : done, sw = (m, crew = false) => {
     const cache = crew ? crewMaterials : done;
     if (cache.has(m)) return cache.get(m); if (m.userData.pvpGold) return m; let n = m;
-    if (flagship && !crew) n = dressFlagship(m,K,F);
+    if (art && !crew && m.isMeshToonMaterial && K.hullMap && m.map === K.hullMap) n = dressGoldenBroadHull(m);
+    else if (flagship && !crew) n = dressFlagship(m,K,F);
     else if (m.side === THREE.BackSide && m.isMeshBasicMaterial) { n = m.clone(); n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey; n.color.set(0x3a2200); }
     else if (m.isMeshToonMaterial) { const sourceKey = m.customProgramCacheKey?.() || '', sail = sourceKey.startsWith('sail');
       const finish = ultra && !crew ? goldenFinishMode(ctx.quality, true, KIT.lo, sourceKey, sail) : 'legacy';

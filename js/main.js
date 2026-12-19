@@ -738,7 +738,16 @@ function moveShip(s, dt, targetSpeed, turnInput) {
     const len = s.mesh.userData.len, n = Math.sin(s.yaw), c = Math.cos(s.yaw), bx = s.x + n * len * 0.5, bz = s.z + c * len * 0.5;
     const sub = waveHeight(bx, bz, game.t) - (s.y + 0.3);
     s.sprayAcc = (s.sprayAcc || 0) + (sN * sN * 22 + Math.max(0, sub) * sN * 30) * fx.q * (s === player ? 1 : 0.5) * dt;
-    while (s.sprayAcc >= 1) { s.sprayAcc -= 1; fx.bowSpray(bx, s.y + 0.7, bz, n, c, sN, sub > 0.2); }
+    if (fx.bowDetail && s.sprayAcc >= 1) {
+      // Place the spray at the water touching the stem, not at the hull's mean height.
+      // A crest on one bow throws the stronger sheet on that side.
+      const d = Math.min(1.4, (s.mesh.userData.beam || len * 0.3) * 0.30);
+      const on = waveHeight(bx + c * d, bz - n * d, game.t), off = waveHeight(bx - c * d, bz + n * d, game.t);
+      const contact = s.y + 0.38 + sub, across = clamp((on - off) * 1.45, -1, 1);
+      while (s.sprayAcc >= 1) { s.sprayAcc -= 1; fx.bowSpray(bx, contact, bz, n, c, sN, sub > 0.2, across); }
+    } else {
+      while (s.sprayAcc >= 1) { s.sprayAcc -= 1; fx.bowSpray(bx, s.y + 0.7, bz, n, c, sN, sub > 0.2); }
+    }
   }
 }
 

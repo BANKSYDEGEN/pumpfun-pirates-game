@@ -198,6 +198,7 @@ export class FX {
     this.cannonPuffs = quality === 'low' ? 3 : quality === 'ultra' ? 7 : 5;
     scene.add(this.soft.points, this.glow.points);
     this.q = quality === 'low' ? 0.5 : quality === 'ultra' ? 1.6 : 1;
+    this.bowDetail = quality === 'high' || quality === 'ultra';
     const low = quality === 'low';
     this.puff = new Puffs(low ? 120 : 320, new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonRamp() }));
     const fireMat = new THREE.MeshBasicMaterial({ color: 0xffffff }); fireMat.color.setScalar(1);
@@ -235,7 +236,32 @@ export class FX {
     for (let i = 0; i < this.n(10); i++) { const a = R() * 6.28; this.soft.emitRaw(x, y, z, Math.cos(a) * 2.5, 0, Math.sin(a) * 2.5, 0.85, 0.9, 0.92, 1 + R(), 1.5 + R(), 0, 0, 0.6, true, 1.2); } // floating foam
   }
   // [aaa water] bow spray: droplets thrown off both sides of the bow + a little mist; stronger with speed and when the bow plunges
-  bowSpray(x, y, z, fx, fz, sN, plunge) {
+  bowSpray(x, y, z, fx, fz, sN, plunge, across) {
+    if (this.bowDetail && across !== undefined) {
+      // Keep the same three particles (plus the existing optional mist) and
+      // random draws per burst; separate low sheet, flying droplets and haze.
+      const R = Math.random, side = R() < 0.5 + across * 0.26 ? 1 : -1;
+      const px = fz * side, pz = -fx * side, speed = Math.min(sN, 1.75);
+      const bias = 1 + 0.20 * across * side, k = 0.65 + speed;
+      for (let i = 0; i < 3; i++) {
+        const a = R(), b = R(), c = R(), impact = plunge ? R() : 0, size = R(), time = R();
+        const sheet = i === 0, wing = i === 1;
+        const out = ((sheet ? 3.6 : wing ? 4.4 : 2.5) + a * 1.4) * k * bias;
+        const fw = ((sheet ? 2.4 : wing ? 3.4 : 2.3) + b * 1.45) * k;
+        const up = (sheet ? 0.65 + c * 0.62 : (wing ? 1.8 : 2.8) + c * 1.45) * k
+          + (plunge ? (sheet ? 0.42 : 1.2 + impact * 1.45) * bias : 0);
+        const offset = sheet ? .22 : wing ? .34 : .12;
+        this.soft.emitRaw(x + px * offset, y + (sheet ? 0.01 : 0.08), z + pz * offset,
+          px * out + fx * fw, up, pz * out + fz * fw, sheet ? 0.80 : 0.90, 0.94, 0.98,
+          (sheet ? 0.62 + size * 0.21 : 0.27 + size * 0.24) * (0.8 + speed * 0.42),
+          (sheet ? 0.24 : wing ? 0.43 : 0.48) + time * 0.23, sheet ? 6.5 : 14,
+          sheet ? 0.55 : 0.08, sheet ? 0.53 : 0.81, false, sheet ? 0.74 : 0.46);
+      }
+      if (R() < 0.35 + 0.4 * sN) this.soft.emitRaw(x + px * .48, y + 0.14, z + pz * .48,
+        px * 2.3 * bias + fx * 2, 1.05, pz * 2.3 * bias + fz * 2, 0.79, 0.88, 0.93,
+        0.88 + R() * 0.73, 0.49 + R() * 0.42, 0.3, 1.42, 0.15, false, 1.65);
+      return;
+    }
     const R = Math.random, side = R() < 0.5 ? 1 : -1, px = fz * side, pz = -fx * side, k = 0.6 + sN;
     for (let i = 0; i < 3; i++) {
       const out = (2 + R() * 3) * k, fw = (1.5 + R() * 2) * k, up = (2.5 + R() * 3) * k + (plunge ? 2.5 + R() * 2 : 0);

@@ -65,15 +65,37 @@ const FRAG_BODY = `#include <emissivemap_fragment>
            + prG * smoothstep(0.3, 0.75, fres) * 0.45 * step(0.01, uDiaFacet)
            + pr * edge * 1.1;
   totalEmissiveRadiance = totalEmissiveRadiance * 0.5 + add * uDiaK + vec3(1.0) * (sunH * 4.0 + tw * core * 2.5) * uDiaK; }`;
-function addShine(n, base, k, facet = 1) {
+// The near and distant desktop hull use the same cut-crystal finish. Large
+// facets read as one volume; color separation is reserved for grazed edges.
+const ELITE_COLOR = `#include <color_fragment>
+{ vec3 face = normalize(cross(dFdx(vDiaW), dFdy(vDiaW)));
+  float faceUp = smoothstep(-0.33, 0.72, face.y);
+  vec3 facetBody = mix(vec3(0.019, 0.060, 0.136), vec3(0.30, 0.58, 0.76), faceUp);
+  diffuseColor.rgb = facetBody; }`;
+const ELITE_BODY = `#include <emissivemap_fragment>
+{ vec3 N = normalize(normal);
+  vec3 V = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+  float rim = 1.0 - clamp(dot(N, V), 0.0, 1.0);
+  rim *= rim; rim *= rim;
+  vec3 R = (vec4(reflect(-V, N), 0.0) * viewMatrix).xyz;
+  float sky = smoothstep(-0.29, 0.63, R.y);
+  float refractBand = 1.0 - smoothstep(0.016, 0.15, abs(R.y - 0.085));
+  float hot = max(dot(R, vec3(0.437, 0.762, 0.478)), 0.0);
+  float glint = pow(hot, 56.0);
+  float split = smoothstep(-0.34, 0.30, R.x + R.z * 0.31);
+  vec3 hue = mix(vec3(0.18, 0.37, 0.78), vec3(0.32, 0.72, 0.79), split);
+  vec3 bounce = mix(vec3(0.014, 0.041, 0.088), vec3(0.19, 0.31, 0.43), sky);
+  totalEmissiveRadiance = totalEmissiveRadiance * 0.18 +
+    (bounce + hue * (0.34 * refractBand + 0.29 * rim) + vec3(0.85, 0.94, 1.0) * glint * 0.56) * uDiaK; }`;
+function addShine(n, base, k, facet = 1, elite = false) {
   const prev = base.onBeforeCompile, prevKey = base.customProgramCacheKey?.() || 'toon';
   n.onBeforeCompile = (s, r) => {
     prev?.call(n, s, r);
     s.uniforms.uDiaT = wind.uTime; s.uniforms.uDiaK = { value: k }; s.uniforms.uDiaFacet = { value: facet };
     s.vertexShader = s.vertexShader.replace('#include <common>', VERT_HEAD).replace('#include <worldpos_vertex>', VERT_BODY);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', FRAG_HEAD).replace('#include <color_fragment>', FRAG_COLOR).replace('#include <emissivemap_fragment>', FRAG_BODY);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', FRAG_HEAD).replace('#include <color_fragment>', elite ? ELITE_COLOR : FRAG_COLOR).replace('#include <emissivemap_fragment>', elite ? ELITE_BODY : FRAG_BODY);
   };
-  n.customProgramCacheKey = () => prevKey + '|diamond';
+  n.customProgramCacheKey = () => prevKey + (elite ? '|diamond-optical-hull' : '|diamond');
   return n;
 }
 // prismatic outlines: the toon silhouette line cycles cyan / magenta / yellow along the ship
@@ -93,10 +115,10 @@ function prismOutline(m) {
   n.customProgramCacheKey = () => 'outline|diamond';
   return n;
 }
-function crystal(color, k, extra = {}) {
+function crystal(color, k, extra = {}, elite = false) {
   const m = toon(color, null, extra); m.flatShading = true; // (not a toon ctor param in r165, but the shader honours it)
   m.emissive = new THREE.Color(0x0a1040); m.emissiveIntensity = 0.4;
-  return addShine(m, m.clone(), k);
+  return addShine(m, m.clone(), k, 1, elite);
 }
 const MAT = {}; // built once
 const mats = () => MAT.shell ? MAT : Object.assign(MAT, {
@@ -106,6 +128,13 @@ const mats = () => MAT.shell ? MAT : Object.assign(MAT, {
   line: prismOutline(outlineMat(0.08, 0x0a1040)),
   edges: new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95 }),
 });
+
+let desktopShell;
+function diamondHullMaterial(low, shell) {
+  if (low) return shell;
+  return desktopShell ??= crystal(0xffffff, 1, { side: shell.side, polygonOffset: shell.polygonOffset,
+    polygonOffsetFactor: shell.polygonOffsetFactor, polygonOffsetUnits: shell.polygonOffsetUnits }, true);
+}
 
 const _fx = new Map();
 // (material) => material: gem-colours every base material + adds the shine. Never touches the water lid.
@@ -370,12 +399,13 @@ function flagGem(ctx) {
 // ---------- the override (see ./partsOverride.js for ctx) ----------
 export function diamondPartsOverride(ship, ctx) {
   const M = mats(), G = diamondGeos(ctx.ud);
+  const hullMaterial = diamondHullMaterial(ctx.quality === 'low', M.shell);
   if (ctx.ud.art) { // [Timothy v2] new hull: it keeps its galleon shape in crystal; the trim (gold on other skins) is ice crystal via materialFx
-    if (ctx.base.hull) ctx.base.hull.material = M.shell;
+    if (ctx.base.hull) ctx.base.hull.material = hullMaterial;
     ctx.add(glints(ctx.ud, G, ctx.quality));
   } else {
   ctx.hide(ctx.base.hull); ctx.hide(ctx.base.hullOutline);           // base round hull out, gem hull in
-  const shell = new THREE.Mesh(G.shell, M.shell); shell.userData.sharedGeo = true;
+  const shell = new THREE.Mesh(G.shell, hullMaterial); shell.userData.sharedGeo = true;
   const line = outlineFor(shell, 0.08); line.material = M.line; line.userData.sharedGeo = false; // own smoothed copy
   const gem = new THREE.Mesh(G.gem, M.gem); gem.userData.sharedGeo = true;
   ctx.add(shell); ctx.add(line); ctx.add(gem); ctx.add(glints(ctx.ud, G, ctx.quality));
