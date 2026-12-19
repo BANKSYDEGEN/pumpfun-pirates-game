@@ -301,6 +301,109 @@ function loadDocks(low) {
 
 // Legacy LOD2 ship-store timber impostors are not doors in the walk-in hall.
 // Remove only the three known baked boxes; fresh Blender exports omit them.
+// Bay art stays in LOD2 and in the existing solid draw. The shell still has
+// exactly the stock facade openings; only its recessed appearance changes.
+function finishShipFarHall(g, toShop) {
+  const keys = ['position','normal','color','uv'];
+  if (g.index?.count !== 780*3 || g.groups.length || Object.keys(g.attributes).length !== keys.length ||
+      keys.some((k,i) => !g.attributes[k]?.array || g.attributes[k].itemSize !== (i===3?2:3) || !g.attributes[k].normalized)) return;
+  const v=[], n=[], c=[], ix=[];
+  const shade = new THREE.Color();
+  const quad=(a,b,d,e,col)=>{
+    const k=v.length/3;
+    const ax=b[0]-a[0], ay=b[1]-a[1], az=b[2]-a[2], bx=e[0]-a[0], by=e[1]-a[1], bz=e[2]-a[2];
+    const nx=ay*bz-az*by, ny=az*bx-ax*bz, nz=ax*by-ay*bx, m=Math.hypot(nx,ny,nz);
+    shade.setHex(col);
+    for(const p of [a,b,d,e]) {v.push(...p);n.push(nx/m,ny/m,nz/m);c.push(shade.r,shade.g,shade.b);}
+    ix.push(k,k+1,k+2,k,k+2,k+3);
+  };
+  const front=(a,b,y0,y1,z,col)=>quad([a,y0,z],[b,y0,z],[b,y1,z],[a,y1,z],col);
+  const floor=(a,b,z0,z1,y,col)=>quad([a,y,z1],[b,y,z1],[b,y,z0],[a,y,z0],col);
+  const side=(x,z0,z1,y0,y1,col)=>quad([x,y0,z0],[x,y0,z1],[x,y1,z1],[x,y1,z0],col);
+  const box=(a,b,z0,z1,y0,y1,wood,top)=>{
+    front(a,b,y0,y1,z1,wood);floor(a,b,z0,z1,y1,top);
+    side(a,z0,z1,y0,y1,wood);side(b,z1,z0,y0,y1,wood);
+  };
+  // Pale stone is outside only. Paint inset planes against the inside back
+  // and side walls, not at the mouths of the 5 m arches.
+  front(-10.47,10.47,0,8.48,-5.44,0x173938);
+  front(-10.47,10.47,0,1.18,-5.40,0x4a2c25);
+  front(-10.47,10.47,1.18,1.25,-5.38,0x866137);
+  side(-10.44,5.48,-5.46,0,8.48,0x224541);
+  side(10.44,-5.46,5.48,0,8.48,0x214044);
+  floor(-10.45,-.6,-5.46,5.49,.03,0x513926);
+  floor(-.6,.6,-5.46,5.49,.03,0x302827);
+  floor(.6,10.45,-5.46,5.49,.03,0x7f593a);
+  floor(-1.08,1.08,-3.,5.34,.04,0x263347);
+  for(const x of [-5.5,6]){
+    box(x-3.1,x+3.1,-4.05,-3.15,.035,1.02,0x603822,0x7d5230);
+    box(x-3.2,x+3.2,-4.12,-3.08,1.02,1.12,0x9a6a41,0xa37a4c);
+    front(x-2.95,x+2.95,.13,.21,-3.12,0x9d7140);
+    front(x-2.98,x+2.98,1.2,2.56,-5.36,0x392a24);
+    for(const h of [1.32,1.96,2.58]) floor(x-3.05,x+3.05,-5.37,-4.97,h,0x97663e);
+    for(const [u,h] of [[-1.9,1.32],[.6,1.32],[1.64,1.96],[-.55,1.96]])
+      box(x+u-.24,x+u+.24,-5.30,-4.99,h,h+.30,0x75513a,0xa28152);
+  }
+  // Centered tabletop galleon reads as a display, not a closed middle door.
+  box(-.69,1.19,-4.74,-3.77,.04,.25,0x533a28,0x89613d);
+  const sail=(a,b,y0,y1,z,col)=>quad([a,y0,z],[b,y0,z],[b-.12,y1,z-.10],[a+.12,y1,z-.10],col);
+  sail(-.43,.12,.48,1.12,-4.14,0xc2a577);
+  sail(.24,.87,.51,1.27,-4.16,0xd4bb8b);
+  front(-.49,.91,.30,.48,-4.05,0x392820);
+  // Keep the name board and balcony rhythm readable at the phone switch.
+  for(let t=0;t<=20;t++) front(-10.33+t*1.03,-10.27+t*1.03,5.91,6.89,7.22,0x7b5535);
+  const gold=0xba944e;
+  for(const y of [4.38,5.08]) front(-4.99,4.99,y,y+.055,6.188,gold);
+  for(const x of [-4.98,4.92]) front(x,x+.065,4.38,5.14,6.188,gold);
+  const glyph={S:'tr tl ml mr br bl',H:'tl bl N ml mr N tr br',I:'tl tr N tB bB N bl br',P:'bl tl tr mr ml',T:'tl tr tB bB',O:'bl tl tr br bl',R:'bl tl tr mr ml br',E:'tr tl bl br N ml mr'};
+  const coords={tl:[0,1],tr:[1,1],ml:[0,.5],mr:[1,.5],bl:[0,0],br:[1,0],tB:[.5,1],bB:[.5,0]};
+  let x=-3.95;
+  for(const ch of 'SHIP STORE'){
+    let prev=null;
+    for(const key of (glyph[ch]||'').split(' ')){
+      if(!coords[key]){prev=null;continue;}
+      const q=coords[key], p=[x+q[0]*.67,4.52+q[1]*.45];
+      if(prev){
+        const dx=p[0]-prev[0],dy=p[1]-prev[1],L=Math.hypot(dx,dy),s=.028;
+        const nx=-dy/L*s,ny=dx/L*s,z=6.19;
+        quad([prev[0]-nx,prev[1]-ny,z],[p[0]-nx,p[1]-ny,z],[p[0]+nx,p[1]+ny,z],[prev[0]+nx,prev[1]+ny,z],0xd7b471);
+      }
+      prev=p;
+    }
+    x+=ch===' '? .45 : .88;
+  }
+  const toMesh=toShop.clone().invert(), norm=new THREE.Matrix3().getNormalMatrix(toMesh);
+  const cnt=g.attributes.position.count, add=v.length/3;
+  if(cnt+add>65535)return;
+  const t=new THREE.Vector3(), all={};
+  for(const name of keys){
+    const old=g.attributes[name], k=old.itemSize, a=new old.array.constructor((cnt+add)*k);
+    // glTF may expose RGB in a padded/interleaved accessor. Keep the exact
+    // packed values of the old shell without copying the stride padding.
+    if (old.isInterleavedBufferAttribute) {
+      const {array,stride}=old.data;
+      for (let i=0;i<cnt;i++) for(let j=0;j<k;j++) a[i*k+j]=array[i*stride+old.offset+j];
+    } else {
+      a.set(old.array.subarray(0,cnt*k));
+    }
+    const out=new THREE.BufferAttribute(a,k,true); all[name]=out;
+    for(let i=0;i<add;i++){
+      const q=3*i;
+      if(name==='position') t.fromArray(v,q).applyMatrix4(toMesh);
+      else if(name==='normal') t.fromArray(n,q).applyNormalMatrix(norm);
+      else if(name==='color') t.fromArray(c,q);
+      else continue; // UV 0 = untextured vertex colors for just the new art.
+      if (Math.max(Math.abs(t.x),Math.abs(t.y),Math.abs(t.z))>1.0001) return;
+      out.setXYZ(cnt+i,t.x,t.y,t.z);
+    }
+  }
+  const index=new Uint16Array(g.index.count+ix.length);
+  index.set(g.index.array); for(let i=0;i<ix.length;i++)index[g.index.count+i]=ix[i]+cnt;
+  for(const name of keys)g.setAttribute(name,all[name]);
+  g.setIndex(new THREE.BufferAttribute(index,1));
+  g.boundingBox=null; g.boundingSphere=null;
+}
+
 function stripShipDoorImpostors(geometry, toShop) {
   const index = geometry.getIndex(), position = geometry.getAttribute('position');
   if (!position || index?.count !== 816 * 3) return;
@@ -355,7 +458,10 @@ export function plazaShopsReady(low, renderer = null) {
       for (const c of o.children) { const lv = +(/_LOD(\d)$/.exec(c.name) || [])[1]; if (isNaN(lv)) continue;
         const g = new THREE.Group(); g.name = c.name;
         c.traverse(mm => { if (!mm.isMesh) return; const mesh = new THREE.Mesh(mm.geometry, pick(mm.material, o.name)); rel.multiplyMatrices(inv, mm.matrixWorld);
-          if (o.name === 'ship_store' && lv === 2 && mm.material.name === 'plaza_solid') stripShipDoorImpostors(mm.geometry, rel);
+          if (o.name === 'ship_store' && lv === 2 && mm.material.name === 'plaza_solid') {
+            stripShipDoorImpostors(mm.geometry, rel);
+            finishShipFarHall(mm.geometry, rel);
+          }
           rel.decompose(mesh.position, mesh.quaternion, mesh.scale); mesh.name = c.name + '_' + mesh.material.name.replace('plaza_shops_', '');
           mesh.castShadow = !low && (mesh.material === solid || mesh.material === clothesSolid || mesh.material === shipSolid); mesh.receiveShadow = !low && (mesh.material === solid || mesh.material === clothesSolid || mesh.material === shipSolid); if (mesh.material === glass) mesh.renderOrder = 2; g.add(mesh); });
         lods[low ? lv - 1 : lv] = g; }
