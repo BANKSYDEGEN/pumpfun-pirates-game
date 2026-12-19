@@ -37,6 +37,7 @@ import { pitSwordOn, pitWeaponId } from '../carryRules.js'; // [Emerly pitsword]
 import { carriedWeapons } from '../pirateGear.js';
 import { isKey, binds, keyName, anyModalOpen } from '../keybinds.js'; // [v339] weapon key (Q) replaces Tab for stance cycle // [Emerly pitsword] inventory USE AS PRIMARY
 import { swordHand, mirrorTwist, handAxis } from './swordHand.js';
+import { createCombatFeedback, rifleFeedback, meleeFeedback, isConfirmedFeedback } from './combatFeedback.js';
 import { v7SwordPose, makeV7SwordApply } from './v7Sword.js'; // [v7 sword fight] BANKSY t452u / t453u: V7 male + female guard / wind-up / strike / follow-through / recovery
 import { isNetId } from '../safe.js';
 import { ADM } from '../adminState.js'; // [admin-menu] GOD MODE / FREEZE
@@ -83,6 +84,12 @@ html.dk-touch.bt-on #bt-atk{display:block}
 #bt-flash{position:fixed;inset:0;pointer-events:none;z-index:7;background:radial-gradient(transparent 55%,rgba(216,50,47,.55));opacity:0;transition:opacity .35s}
 #bt-msg{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%);z-index:9;pointer-events:none;font:40px 'Just Another Hand',cursive;color:#fff;text-shadow:0 3px 6px #000;opacity:0;transition:opacity .25s;text-align:center;white-space:nowrap}
 #bt-msg small{display:block;font-size:22px;color:#ffcd77}
+#bt-impact{position:fixed;left:50%;top:calc(50% + 42px);transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:6px;max-width:90vw;padding:5px 9px;border:1px solid #93efd096;border-radius:7px;background:#122721ed;color:#c9ffe8;font:800 10px/1.25 system-ui,sans-serif;letter-spacing:.08em;pointer-events:none;white-space:nowrap}
+#bt-impact[hidden]{display:none}
+#bt-impact[data-cue="cover"]{border-color:#ceb780a0;background:#302815ed;color:#ffe7a9}
+#bt-impact[data-cue="miss"],#bt-impact[data-cue="contact"]{border-color:#8ca4ac80;background:#17262ded;color:#e0edf1}
+html.isle-map-open #bt-impact,html.hud-hide #bt-impact,html.shop-open #bt-impact{visibility:hidden}
+@media (orientation:landscape) and (max-height:520px){#bt-impact{top:calc(50% + 30px)}}
 @media (max-width:600px){#bt-hud{top:calc(var(--safe-t,0px) + 112px)}}
 /* [t1730u] compact circular weapon switch directly ABOVE #btn-emote (💬) — cycles Unarmed→Musket→Sword */
 #bt-stance{position:fixed;right:calc(18px + var(--safe-r, 0px));bottom:calc(84px + var(--safe-b, 0px));width:52px;height:52px;border-radius:50%;z-index:18;display:none;align-items:center;justify-content:center;padding:0;margin:0;border:2px solid var(--gold, #f5c542);background:rgba(10,10,10,0.72);color:#fff;box-shadow:0 3px 0 #000;cursor:pointer;touch-action:manipulation;font-size:24px;line-height:1}
@@ -425,6 +432,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
   const el = (tag, id, html = '') => { const e = document.createElement(tag); e.id = id; e.innerHTML = html; document.body.appendChild(e); return e; };
   const hud = el('div', 'bt-hud', '<b></b><button type="button" class="tm"></button><span class="sc"></span><small></small>'), atk = el('button', 'bt-atk', 'SWING'), flash = el('div', 'bt-flash'), msg = el('div', 'bt-msg');
+  const feedback = createCombatFeedback(document);
   const stanceBar = el('button', 'bt-stance', '<span class="bt-ico">🤚</span><span class="bt-tab"></span><span class="bt-safe">🛡️</span><span class="bt-lv"></span>');
   const weaponKeyLabel = () => keyName(binds('weapon')[0] || 'KeyQ'); // [v340] the real weapon key (Q by default), never a stale "TAB"
   stanceBar.type = 'button'; stanceBar.title = `${weaponKeyLabel()} · cycle Unarmed → Musket → Sword`;
@@ -520,15 +528,16 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   const canHitPeer = (r, p, need, id) => !!r && !r.ba[6] && r.guard <= 0 && !isMate(id, r) && (STANCES_ON ? (me.pvpOk && victimOpen(p)) : r.ba[0] === need);
   function addDmg(id, life, n) { const d = dealt.get(id); if (!d || d.life !== life) dealt.set(id, { life, n }); else d.n += n; }
   function swordHit() { // my blade at its hit frame: every pirate + dummy in the arc
-    const W = walker.w, f = fwd(W.yaw, _v), S = myW('sword'); let any = false;
+    const W = walker.w, f = fwd(W.yaw, _v), S = myW('sword'); let localHit = false, peerContact = false;
     for (const [id, p] of fnet.peers) { const r = peerR.get(id); if (!canHitPeer(r, p, Z_PIT, id)) continue; const dx = p.x - W.x, dz = p.z - W.z, d = Math.hypot(dx, dz);
       if (d > S.reach + 0.45 || d < 0.01) continue; const ang = Math.acos(Math.max(-1, Math.min(1, (dx * f.x + dz * f.z) / d))); if (ang > S.arc) continue;
-      addDmg(id, r.ba[2], S.dmg); r.hpShown = Math.max(0, (r.hpShown ?? r.ba[1]) - S.dmg); any = true; spark(p.x, world.ground(p.x, p.z) + 1.1, p.z); try { crewFight?.engage('me', 'sword', id); } catch {} } // [backpack-pvp] your blade on a pirate: your crew rush THEIR crew
+      addDmg(id, r.ba[2], S.dmg); r.hpShown = Math.max(0, (r.hpShown ?? r.ba[1]) - S.dmg); peerContact = true; spark(p.x, world.ground(p.x, p.z) + 1.1, p.z); try { crewFight?.engage('me', 'sword', id); } catch {} } // [backpack-pvp] your blade on a pirate: your crew rush THEIR crew
     for (const d of dummies) { const dx = d.x - W.x, dz = d.z - W.z, dd = Math.hypot(dx, dz); if (dd > S.reach + 0.6) continue; const ang = Math.acos(Math.max(-1, Math.min(1, (dx * f.x + dz * f.z) / Math.max(0.01, dd)))); if (ang > S.arc) continue;
-      d.wv += 6 * (((dx * f.z - dz * f.x) > 0) ? 1 : -1); any = true; spark(d.x, BA.PIT.y + 1.6, d.z); }
-    try { if (globalThis.PFP_PVE?.sword?.(W, f, S)) any = true; } catch {} // [v349 money-makers] skeletons / stalkers
-    if (me.pvpOk && patrol?.()?.sword(W, f, S)) any = true;
-    if (any) sfx?.hit?.(0.8);
+      d.wv += 6 * (((dx * f.z - dz * f.x) > 0) ? 1 : -1); localHit = true; spark(d.x, BA.PIT.y + 1.6, d.z); }
+    try { if (globalThis.PFP_PVE?.sword?.(W, f, S)) localHit = true; } catch {} // [v349 money-makers] skeletons / stalkers
+    if (me.pvpOk && patrol?.()?.sword(W, f, S)) localHit = true;
+    if (localHit || peerContact) sfx?.hit?.(0.8);
+    feedback.show(meleeFeedback({ localHit, peerContact }));
   }
   function spark(x, y, z) { const p = new THREE.Vector3(x, y, z); for (let i = 0; i < 6; i++) puff(p, 0xfff1b0, 0.25, 0.25, new THREE.Vector3((Math.random() - 0.5) * 5, Math.random() * 4, (Math.random() - 0.5) * 5), true); puff(p, 0xffffff, 0.8, 0.12, new THREE.Vector3(), true); }
   // a musket ball (yours or a peer's replay): first thing along the line = a pirate (yours only), a target board, cover, or 60 m
@@ -540,7 +549,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const aimD = aim ? Math.max(0.1, Math.hypot(aim[0] - x, aim[2] - z)) : 0, slope = aim ? (aim[1] - mz.y) / aimD : null, vOk = (a, y0, y1) => slope === null || (mz.y + slope * a >= y0 && mz.y + slope * a <= y1);
     const [lx, lz] = toTown(x, z), [tx,tz] = toTown(x + f.x * best, z + f.z * best);
     const backstop = BA.rangeBackstopDistance(lx, lz, tx, tz, best);
-    if (backstop !== null && vOk(backstop, BA.RANGE.y - 0.6, BA.RANGE.y + 2.7)) { best = backstop; hit = { kind: 'cover' }; }
+    if (backstop !== null && vOk(backstop, BA.RANGE.y - 0.6, BA.RANGE.y + 2.7)) { best = backstop; hit = { kind: 'cover', backstop: true }; }
     // Tree cover must truncate before pirates, practice targets and PvE.
     // Query along the same horizontal path as the rest of the hit resolver;
     // a shot from a high perch or zipline can pass above the lower trunk.
@@ -567,9 +576,9 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const localPatrol = mine && me.pvpOk ? patrol?.() : null;
     localPatrol?.hearShot(x,z);
     const patrolHit = localPatrol?.trace(x,z,f,Math.min(best,S.range),vOk);
-    let worldPveHit = null;
+    let worldPveHit = null, localCheckOk = true;
     if (mine && !hit?.ship) {
-      try { worldPveHit = globalThis.PFP_PVE?.shot?.(x, z, f, Math.min(best,patrolHit?.a ?? Infinity), S.dmg); } catch {}
+      try { worldPveHit = globalThis.PFP_PVE?.shot?.(x, z, f, Math.min(best,patrolHit?.a ?? Infinity), S.dmg); } catch { localCheckOk = false; }
     }
     if (worldPveHit || patrolHit) {
       if (!worldPveHit) localPatrol.hit(patrolHit,S.dmg);
@@ -579,13 +588,23 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     tracer(mz, end); puff(mz.clone().addScaledVector(f, 0.1), 0xffd27a, 0.9, 0.09, new THREE.Vector3(), true);
     for (let i = 0; i < 4; i++) puff(mz.clone().addScaledVector(f, 0.3 + i * 0.25), 0xe8e2d4, 0.55 + i * 0.12, 1.2, new THREE.Vector3(f.x * 0.8, 0.5, f.z * 0.8));
     sfx?.cannon?.(Math.min(0.35, vol(mz) * 0.35)); R.st.recoil = S.recoil ?? 1; // [gunacc] stock = less kick
-    if (hit?.kind === 'target') { hit.t.flip = 1.4; hit.t.t = 2.2; if (mine) say(hit.off < 0.18 ? 'BULLSEYE!' : hit.off < 0.42 ? 'NICE SHOT' : 'HIT', 900); spark(end.x, end.y, end.z); }
+    let shipDamage = 0;
+    if (hit?.kind === 'target') { hit.t.flip = 1.4; hit.t.t = 2.2; spark(end.x, end.y, end.z); }
     else if (hit?.kind === 'pirate') { const dm = S.dmg + (S.bayonet && best <= S.bayonet.reach ? S.bayonet.dmg : 0); /* [gunacc] bayonet point-blank */ addDmg(hit.id, hit.r.ba[2], dm); hit.r.hpShown = Math.max(0, (hit.r.hpShown ?? hit.r.ba[1]) - dm); spark(end.x, end.y, end.z); sfx?.hit?.(0.6); try { crewFight?.engage('me', 'gun', hit.id); } catch {} } // [backpack-pvp] you shot a pirate: your crew volley THEIR crew
-    else if (hit?.ship) { const dm = me.pvpOk === false ? 0 : ships.hit(hit.ship, end, S.dmg); spark(end.x, end.y, end.z); // [v347] practice shots out of a Safe Zone: 0 damage
+    else if (hit?.ship) { shipDamage = me.pvpOk === false ? 0 : ships.hit(hit.ship, end, S.dmg); spark(end.x, end.y, end.z); // [v347] practice shots out of a Safe Zone: 0 damage
       if (hit.kind === 'captain') { for (let i = 0; i < 5; i++) puff(end, 0xb3121a, 0.3, 0.35, new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 2.5, (Math.random() - 0.5) * 3)); sfx?.hit?.(0.6); }
-      else puff(end, 0x8a6a44, 0.6, 0.5, new THREE.Vector3(0, 0.6, 0)); if (mine && dm) say(hit.kind === 'captain' ? `🎯 CAPTAIN HIT! -${dm}` : `⚓ SHIP HIT -${dm}`, 800); }
+      else puff(end, 0x8a6a44, 0.6, 0.5, new THREE.Vector3(0, 0.6, 0)); }
     else puff(end, 0xb89a6a, 0.7, 0.6);
-    if (mine) tps?.onShot(hit); // [Timothy tps] hit marker + sound, recoil kick, bloom
+    if (mine) {
+      const s = hit?.ship?.s;
+      // Only our simulated AI hull updates synchronously; a host's bot or another player's ship does not.
+      const localShip = !!hit?.ship?.bot && s?.net?.kind === 'bot' && !s.remote;
+      const practiceOnly = localCheckOk && !fnet.peers.size && BA.inRange(lx, lz);
+      const outcome = rifleFeedback(hit, { damage: shipDamage, localShip, practiceOnly });
+      feedback.show(outcome);
+      // A null call still applies existing recoil and bloom without a false reticle confirmation.
+      tps?.onShot(isConfirmedFeedback(outcome) ? hit : null);
+    }
   }
 
   // ---------- getting hit (peers' bh) / KO / respawn ----------
@@ -770,7 +789,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       dress(r, s.zone, r.swordId || SWORD_DEFAULT, r.musketId || MUSKET_DEFAULT, r.team || 0); knock(r, r.ba[6] ? 1 : 0); hpBar(r); }
     drawHud();
   }
-  function leave() { tps?.off(); me.zone = 0; me.stance = 0; me.arena = 0; me.onFoot = false; me.downArena = 0; me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; me.fireAt = -1; me.score = [0, 0, 0]; if (walker?.w) walker.w.zipAim = false; if (mineR) { mineR.st.act = null; mineR.st.zone = 0; knock(mineR, 0); if (mineR.fig) { mineR.fig.visible = true; const zp = zipState(mineR); if (zp) zp.free = null; } } drawHud(); }
+  function leave() { feedback.clear(); tps?.off(); me.zone = 0; me.stance = 0; me.arena = 0; me.onFoot = false; me.downArena = 0; me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; me.fireAt = -1; me.score = [0, 0, 0]; if (walker?.w) walker.w.zipAim = false; if (mineR) { mineR.st.act = null; mineR.st.zone = 0; knock(mineR, 0); if (mineR.fig) { mineR.fig.visible = true; const zp = zipState(mineR); if (zp) zp.free = null; } } drawHud(); }
   function netState() {
     const cw = crewFight?.wire?.('me') || { cm: 0, ct: '' }; // [backpack-pvp] cm 1 gun | 2 sword, ct = the pirate whose crew yours fights
     if (STANCES_ON ? !me.onFoot : !me.zone) return { ba: 0, cm: cw.cm, ct: cw.ct }; // [backpack-pvp] stances: ba rides whenever you are on foot (ba[0] = held: 0 unarmed)

@@ -1,3 +1,4 @@
+import { createAmbientLocation } from './ambientLocation.js';
 import { JUNGLE_CHEST_ID, JUNGLE_LOCK_NOTE, jungleRun } from '../island/areas/jungleRun.js';
 import { warmBuildingGPU } from './gpuWarmup.js';
 import { LIB_U } from '../island/libTex.js';
@@ -173,7 +174,7 @@ export async function createDock(ctx) {
     const crew = onFoot && crewF?.active ? crewF.list.map(c => ({ x: c.x, z: c.z })) : []; // [minimap-themes] your crew on the radar
     const demo = typeof window !== 'undefined' && typeof window.PFP_MAP_DEMO === 'function' && onFoot ? window.PFP_MAP_DEMO({ x: W.x, z: W.z }) : null; // dev: icon shots (tools)
     if (demo) { peers.push(...(demo.peers || []).map(q => ({ ...q, squad: !!q.squad }))); crew.push(...(demo.crew || [])); }
-    return { ...st, peers, crew, ai: [...(st.ai || []), ...(demo?.ai || [])], me: onFoot ? { x: W.x, z: W.z, yaw: W.yaw, foot: true } : null, dig: treasure.target() || (typeof window !== 'undefined' && window.PFP_MAP_TARGET) || st.dig || null, mission: story?.target() || null, contacts: story?.blips() || null, questStart: story?.questStart?.() || null, shards: idolShards?.mapList() || null }; // [story-missions] gold route + contact blips
+    return { ...st, peers, crew, ai: [...(st.ai || []), ...(demo?.ai || [])], me: onFoot ? { x: W.x, z: W.z, y: W.y, yaw: W.yaw, foot: true, chartWalk: !W.ride && !W.body.swim } : null, dig: treasure.target() || (typeof window !== 'undefined' && window.PFP_MAP_TARGET) || st.dig || null, mission: story?.target() || null, contacts: story?.blips() || null, questStart: story?.questStart?.() || null, shards: idolShards?.mapList() || null }; // [story-missions] gold route + contact blips
   }
   const openIsleMap = () => { if (on && game.state === 'playing' && !treasure.isOpen) imap.open(() => minimapState(mapSt)); };
   const radarEl = document.getElementById('radar');
@@ -949,12 +950,14 @@ export async function createDock(ctx) {
     if (r && r.moved !== undefined) { if (r.moved) { dockNow(r.moved); toast(`BERTH TAKEN · MOVING TO ${berthLabel(r.moved)}`); } else { docking.release(); toast('NO FREE BERTH'); } } }
 
   const CREW_EMOTE = { 0: 0, 1: 100, 2: 100, 4: 4, 6: 6, 7: 7 };
+  const ambientListener = createAmbientLocation(layout, world);
   const api = {
     get story() { return story; }, get idolShards() { return idolShards; }, // [story-missions]
     layout, world, zone, docking, walker, fnet, NO_TARGET, plaza, battery, battle, crewFight, toast: (m, ms) => toast(m, ms), // [v347] shore <-> sea combat toasts (pvp.js)
     get lootBags() { return lootBags; }, safeZone: { inside: (x, z) => insideSafeZoneH(x, z), zoneAt: (x, z) => zoneAtH(x, z), coliseum: (x, z) => isInsideColiseumH(x, z), hud: isleSafeHud },
     get on() { return on; }, get onFoot() { return onFoot; }, get canoeing() { return canoe?.mode === 'canoe'; }, get inHull() { return !!shipHull?.inHull; }, get posed() { return restPosed(); }, standUp, shipHull, canoe, pet: petF, pirate, goAshoreAt,
     ship, camera: cameraHook,
+    ambience: () => ambientListener({on,onFoot,inHull:!!shipHull?.inHull,inHouse:!!houses?.inHouse,canoeing:canoe?.mode==='canoe',w:walker.w}),
     focus: () => (on && onFoot ? walker.w : on && canoe?.mode === 'canoe' ? { x: canoe.state.cx, z: canoe.state.cz } : null), followers: crewF, // [v314] the sea follows the canoe
     canoeHull: () => (on ? canoe?.hullCap?.() : null),
     // [Raul emotes] the crew's answer: copy Arr! / Attack! / Yo ho ho!, bow on GG, nod + look on the points (Follow me! / Boss incoming!); none on Need help! / Retreat!

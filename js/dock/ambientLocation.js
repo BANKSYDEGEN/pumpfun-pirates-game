@@ -1,0 +1,51 @@
+// Harbor listener classification, kept off the main-load path. Uses existing physical bounds,
+// not the camera direction or stale ship position, so no outdoor noise when aboard below deck.
+import { w2t } from '../island/coast.js';
+import { SQUAD_HALL } from '../island/hillShops.js';
+
+const hall = SQUAD_HALL.interior;
+const ramp = (v, span) => { const t = Math.max(0,Math.min(1,v/span)); return t*t*(3-2*t); };
+const SEA = Object.freeze({ mode:'sea', fall:0, shelter:0, timber:false });
+const SHELTER = Object.freeze({ mode:'inside', fall:0, shelter:1, timber:false });
+const CANOE = Object.freeze({ mode:'canoe', fall:0, shelter:0, timber:false });
+const SWIM = Object.freeze({ mode:'swim', fall:0, shelter:0, timber:false });
+const timberIds = /^(?:bw2_\d+|boardwalk|jetty_|stem\d|head\d)/;
+
+export function createAmbientLocation(layout, world) {
+  const deck = layout.CO ? layout.decks.filter(d=>timberIds.test(d.id)).map(d=>({...d,c:Math.cos(d.yaw),s:Math.sin(d.yaw)})) : [];
+  const falls = world.foot?.pois?.find(p=>p.id==='falls') ?? null;
+  const result = { mode:'land', fall:0, shelter:0, timber:false };
+  return function listener({on, onFoot, inHull, inHouse, canoeing, w} = {}) {
+    if (!on) return SEA;
+    if (inHull || inHouse) return SHELTER;
+    if (canoeing) return CANOE;
+    if (!onFoot || !w?.active || !layout.harborToFoot) return SEA;
+    const [x,z] = layout.harborToFoot(w.x,w.z), [lx,lz] = w2t(x,z);
+    const actualHall = layout.CO && layout.FM?.PV?.squadHall?.();
+    if (actualHall && Number.isFinite(w.y) && w.y >= 4.0 && w.y <= 8.65) {
+      // The west edge is the opening into the war room. Blend just inside instead of muting
+      // on the whole lot (which includes the roof and street apron).
+      const depth = Math.min(lx-hall.lx0,hall.lx1-lx,lz-hall.lz0,hall.lz1-lz);
+      if (depth > 0) {
+        result.mode='land';result.shelter=ramp(depth,1.75);result.fall=0;result.timber=false;
+        return result;
+      }
+    }
+    if (w.swim && !falls) return SWIM;
+    result.mode=w.swim?'swim':'land';result.shelter=0;
+    if (falls) {
+      const distance=Math.hypot(x-falls.x,z-falls.z);
+      // The standing height varies between the plunge pool and the upper viewing path.
+      // Taper outside the fall's valley; don't let it bleed across the whole lake.
+      const y=Number.isFinite(w.y)?w.y:20, rise=Math.max(0,18-y,y-56);
+      result.fall=ramp(57-Math.hypot(distance,rise),37);
+    } else result.fall=0;
+    const onWood=!w.swim&&!w.ride&&!w.air&&lz>=-2.5&&lz<=66&&w.y>1.9&&w.y<3.9&&deck.some(d=>{
+      const rx=w.x-d.x,rz=w.z-d.z;
+      return Math.abs(rx*d.s+rz*d.c)<=d.hl&&Math.abs(rx*d.c-rz*d.s)<=d.hw-.35&&Math.abs(w.y-d.y)<.55;
+    });
+    if(onWood) result.mode='deck';
+    result.timber=onWood&&w.speed>.85;
+    return result;
+  };
+}

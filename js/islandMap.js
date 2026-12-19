@@ -1,3 +1,4 @@
+import { createCaptainChart, chartRouteLabel, drawChartRoute } from './captainChart.js';
 import { createBuildingWaypoint, buildingPinButton, waypointOutsideView, drawBuildingPin } from './mapWaypoint.js';
 // [Emerly v106] PUMPFUN PIRATES · ISLAND MAP (BANKSY: "add the full island map to mini map").
 //   - ONE pre-rendered texture of the whole island, baked a few rows a frame the first time you enter the harbor (no hitch):
@@ -43,6 +44,10 @@ export function mapOverlayViewport(width, height, left = 0, right = 0) {
 export function createIslandMap({ world, layout, low, islands = null, paperSheet = null }) { // paperSheet() = the MAPS parchment chart (js/dock/treasureMap.js sheet())
   const waypoint = createBuildingWaypoint(); let revealPin = false;
   const FM = layout.FM, toF = layout.harborToFoot, toH = layout.footToHarbor;
+  const chart = createCaptainChart({ world, townToFoot:FM.townToWorld, footToHarbor:toH, enabled:!!FM.CO?.COAST_ON,
+    revision:() => (FM.TERRAIN?.rev || 0) + ':' + (FM.ADMIN_COL?.ver || 0) });
+  let chartChoice = 0;
+  const chartAt = st => chart?.current(waypoint.current, st?.me || st?.ship);
   // [backpack-pvp] t1727u: ONE smooth vector Safe Zone polygon (BANKSY pink+blue outline). Drawn ONLY on
   // Full Island Map (M) + on-foot drawLocal — NEVER on the at-sea ship radar `draw()` / dock.radarZones.
   function drawSafeOverlay(ctx, T, o = {}) {
@@ -78,7 +83,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
   let buildings = [], zoomPOIs = [], FB = null, buildingStamp = '';
   const footProject = T => (x, z) => T(...toH(x, z));
   const buildingLayer = (ctx, T, th, dpr = 1) => drawBuildingFootprints(ctx, buildings, footProject(T), { theme: th, dpr });
-  const buildingBadges = (ctx, T, th, dpr = 1) => drawBuildingEmblems(ctx, buildings.filter(b => !(P || []).some(p => p.id === b.id && p.icon)), footProject(T), { theme: th, maxRadius: 9*dpr, minRadius: 3*dpr });
+  const buildingBadges = (ctx, T, th, dpr = 1) => drawBuildingEmblems(ctx, buildings.filter(b => !b.chart && !(P || []).some(p => p.id === b.id && p.icon)), footProject(T), { theme: th, maxRadius: 9*dpr, minRadius: 3*dpr });
   let lx0 = 1e9, lx1 = -1e9, lz0 = 1e9, lz1 = -1e9;
   const pois = () => { // [minimap-icons] one icon per id; interact/foot first (real walk-up spots), then FOOT_POIS / landmarks / docks. &mmicons=0 skips the id dedupe.
     const raw = [...layout.interact, ...(world.footInteract || [])].filter(q => !q.mapHidden && !POI_HIDE.has(q.id) && (POI[q.id] || POI[q.kind] || POI[q.mm] || shopIcon(q))).map(q => { const [fx, fz] = toF(q.x, q.z), ic = shopIcon(q); // [v153] shops: a badge per shop id
@@ -100,7 +105,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     if (!force && stamp === buildingStamp) return;
     buildingStamp = stamp;
     const interactions = [...layout.interact, ...(world.footInteract || [])].map(q => { const [fx,fz] = toF(q.x,q.z), [lx,lz] = FM.worldToTown(fx,fz); return {...q,lx,lz}; });
-    buildings = mapBuildings(FM, interactions); const old=waypoint.current; if(old){ const b=buildings.find(b=>b.id===old.id); b?waypoint.select(b):waypoint.clear(); } P = pois(); updateBuildingKey();
+    buildings = [...chart.pins.map(b=>({...b,icon:SHOP_ICONS[b.icon] || SHOP_ICONS.fort})),...mapBuildings(FM, interactions)]; const old=waypoint.current; if(old){ const b=buildings.find(b=>b.id===old.id); b?waypoint.select(b):waypoint.clear(); } P = pois(); updateBuildingKey();
   }
   // [v108] the offshore rock lighthouse(s) (props.js grid rocks) inside the mapped box
   const rockLights = () => { if (!islands?.lighthousesIn) return []; const [hx0, hz0] = toH(B.x0, B.z0), [hx1, hz1] = toH(B.x1, B.z1);
@@ -264,6 +269,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     for (const p of P || []) { const [a, b] = T(...toH(p.x, p.z)); if (Math.hypot(a - R, b - R) > R - 4) continue; if (p.icon) { icons.push([p.icon, a, b]); continue; }
       { const d = sz * 0.36, lite = th.badge === 'line' ? '#0b3772' : '#fff7e3'; ctx.save(); ctx.translate(a, b); ctx.rotate(Math.PI / 4); ctx.fillStyle = lite; ctx.strokeStyle = th.badge === 'line' ? '#e6f2ff' : '#161616'; ctx.lineWidth = 1.4; ctx.fillRect(-d, -d, 2 * d, 2 * d); ctx.strokeRect(-d, -d, 2 * d, 2 * d); ctx.fillStyle = p.s[1]; ctx.fillRect(-d * 0.45, -d * 0.45, d * 0.9, d * 0.9); ctx.restore(); } } // [minimap-themes] BANKSY 11:57: no plain colour dots: a small outlined landmark diamond
     icons.sort((u, v) => u[2] - v[2]); for (const [ic, a, b] of icons) drawShopIcon(ctx, ic, a, b, ir, th.badge); // lower on screen drawn last (on top)
+    drawChartRoute(ctx, chartAt(st), T, .85);
     if (st.dig) digPointer(ctx, T, R, st, W, th); // trail from you + an edge pin when the X is off the radar
     else if (st.mission) digPointer(ctx, T, R, { dig: st.mission }, W, { ...(th && th !== true ? th : {}), badge: th === true ? 'paper' : th?.badge, x: '#ffcd3c' }); // [story-missions] the same trail in mission gold
     const fix = (o) => o && { ...o, yaw: Math.PI - (Math.PI - o.yaw + rot) }; // markers() turns arrows by (PI - yaw) in screen space: add the map rotation
@@ -350,11 +356,11 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     const hint = MAPZOOM_ON
       ? 'scroll / pinch zoom · drag to pan · dbl-click reset · M · Esc'
       : 'tap anywhere · M · Esc to close';
-    el.innerHTML = `<div class="im-head"><div class="im-title"><small>EXPLORE THE HARBOR</small><b>ISLAND MAP</b></div><div class="im-status"><span class="im-loc" id="im-you-loc"></span><span class="im-cur" id="im-cur-loc"></span></div><span class="im-hint">${hint}</span>` +
+    el.innerHTML = `<div class="im-head"><div class="im-title"><small>EXPLORE THE HARBOR</small><b>CAPTAIN’S CHART</b></div><div class="im-status"><span class="im-loc" id="im-you-loc"></span><span class="im-cur" id="im-cur-loc"></span></div><span class="im-hint">${hint}</span>` +
       (MAPZOOM_ON ? '<div class="im-zoom" role="group" aria-label="Map zoom"><button type="button" class="im-zbtn" data-z="out" aria-label="Zoom out">−</button><button type="button" class="im-zbtn" data-z="in" aria-label="Zoom in">+</button><button type="button" class="im-zbtn" data-z="reset" aria-label="Recentre"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="display:block;margin:auto" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>' : '') +
-      `<button class="im-x" aria-label="Close">✕</button></div><details class="im-building-key" open><summary aria-label="Toggle building key"><span class="im-key-toggle" aria-hidden="true">≡</span><span class="im-key-heading"><small>PLACES & LANDMARKS</small><strong>Buildings</strong></span><span class="im-building-count"></span></summary><div class="im-pin-status"><span class="im-pin-label" role="status" aria-live="polite">Choose a building to place a private pin.</span><button type="button" class="im-pin-clear" disabled>Clear pin</button></div><div class="im-buildings" aria-label="Building key"></div></details><canvas role="img" aria-label="Island chart. Drag to pan; scroll or pinch to zoom."></canvas>` +
+      `<button class="im-x" aria-label="Close">✕</button></div><details class="im-building-key" open><summary aria-label="Toggle building key"><span class="im-key-toggle" aria-hidden="true">≡</span><span class="im-key-heading"><small>PLACES & LANDMARKS</small><strong>Places &amp; Routes</strong></span><span class="im-building-count"></span></summary><div class="im-pin-status"><span class="im-pin-label" role="status" aria-live="polite">Choose a place to pin it privately.</span><span class="im-chart-route" style="display:block;color:#f6daa4;font:12px/1.32 system-ui"></span><button type="button" class="im-pin-clear" disabled>Clear pin</button></div><div class="im-buildings" aria-label="Building key"></div></details><canvas role="img" aria-label="Island chart. Drag to pan; scroll or pinch to zoom."></canvas>` +
       '<details class="im-key"><summary class="im-legend-toggle">Legend</summary><span class="im-legend-item"><i style="background:#fff"></i>you </span><span class="im-legend-item"><i style="background:#ffcd77"></i>your ship </span><span class="im-legend-item"><i class="im-k-other" style="background:#0d0d10;box-shadow:0 0 0 2px #f5efe0,0 0 0 3px #161616"></i>other pirates </span><span class="im-legend-item"><i class="im-k-squad" style="background:#2fd866;box-shadow:0 0 0 2px #fff,0 0 0 3px #161616"></i>squad </span><span class="im-legend-item"><i class="im-k-crew" style="background:#2fd866;transform:rotate(45deg);border-radius:1px;box-shadow:0 0 0 1px #082412"></i>crew </span><span class="im-legend-item"><i style="background:#ffcd00"></i>Commodore </span><span class="im-legend-item"><i class="im-k-ai" style="background:#fa0d0d;box-shadow:0 0 0 1px #161616"></i>AI ships </span><span class="im-legend-item"><b style="color:#ff3b3b">✕</b> treasure </span><span class="im-legend-item"><i class="im-tr" style="background:#fa0d0d"></i>crimson trail </span><span class="im-legend-item"><i class="im-tr" style="background:#ffc93c"></i>doubloon trail </span><span class="im-legend-item"><i class="im-st"></i>steep (no way up) </span><span class="im-legend-item"><i style="background:rgba(46,232,138,.45);border:1.5px solid #2ee88a"></i>safe zone</span>' +
-      (MAPZOOM_ON ? '<span class="im-padhint" hidden>L-stick pan · LT/RT zoom · Y recentre · B close</span>' : '') + '</details>';
+      (MAPZOOM_ON ? '<span class="im-padhint" hidden>L-stick pan · LT/RT zoom · D-pad choose stop · X pin/clear · A recentre · B close</span>' : '') + '</details>';
     document.body.appendChild(el); fc = el.querySelector('canvas'); locEl = el.querySelector('#im-you-loc'); curEl = el.querySelector('#im-cur-loc'); if (innerWidth <= 900) el.querySelector('.im-building-key').open = false; const legend = el.querySelector('.im-key'); if (legend && 'open' in legend) legend.open = innerWidth > 700; updateBuildingKey();
     el.querySelector('.im-pin-clear').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')e.stopPropagation();});
     el.querySelector('.im-pin-clear').addEventListener('click', e=>{e.stopPropagation();clearPin();});
@@ -369,7 +375,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     key.replaceChildren();
     const groups = new Map();
     for (const b of buildings) {
-      const group = /^(rent_|musket_shop|sword_shop|squad_hall)/.test(b.id) ? 'Hill Street' : /^casino/.test(b.id) ? 'The Golden Doubloon' : /^(castle|coliseum)/.test(b.id) ? 'Citadel & Colosseum' : /^cottage_/.test(b.id) ? 'Cottage Village' : /^village_/.test(b.id) ? 'Rum Row Village' : /magazine|lighthouse|sandbar|keeper/.test(b.id) ? 'Coast & Headland' : 'Harbor Waterfront';
+      const group = b.chart ? 'Charted Landmarks' : /^(rent_|musket_shop|sword_shop|squad_hall)/.test(b.id) ? 'Hill Street' : /^casino/.test(b.id) ? 'The Golden Doubloon' : /^(castle|coliseum)/.test(b.id) ? 'Citadel & Colosseum' : /^cottage_/.test(b.id) ? 'Cottage Village' : /^village_/.test(b.id) ? 'Rum Row Village' : /magazine|lighthouse|sandbar|keeper/.test(b.id) ? 'Coast & Headland' : 'Harbor Waterfront';
       if (!groups.has(group)) groups.set(group,[]); groups.get(group).push(b);
     }
     for (const [name, places] of groups) {
@@ -391,11 +397,37 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     const pin=waypoint.current;
     for(const button of el?.querySelectorAll('button[data-building]') || [])button.setAttribute('aria-pressed',String(button.dataset.building===pin?.id));
     const label=el?.querySelector('.im-pin-label'),clear=el?.querySelector('.im-pin-clear');
-    if(label)label.textContent=pin?'PRIVATE PIN · '+pin.name+' · Only you':'Choose a building to place a private pin.';
+    if(label)label.textContent=pin?'PRIVATE PIN · '+pin.name+' · Only you':'Choose a place to pin it privately.';
+    syncChartStatus(pin ? chartAt(getSt?.()) : null);
     if(clear)clear.disabled=!pin;
+  }
+  function syncChartStatus(route) {
+    const label = el?.querySelector('.im-chart-route');
+    if (!label) return;
+    const text = route ? chartRouteLabel(route) : '';
+    if(label.textContent!==text)label.textContent=text;
+  }
+  function chartChoose(dir) {
+    if(!open || !chart.pins.length)return;
+    const q = chart.pins[chartChoice];
+    // First movement brings the controller into the list without changing the pin.
+    const first = document.activeElement?.dataset?.building !== q.id;
+    if(!first)chartChoice = (chartChoice + dir + chart.pins.length) % chart.pins.length;
+    const item=el?.querySelector(`button[data-building="${chart.pins[chartChoice].id}"]`);
+    const accordion=el?.querySelector('.im-building-key'), group=item?.closest('details');
+    if(accordion)accordion.open = true;
+    if(group)group.open = true;
+    item?.focus({preventScroll:true});item?.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  function chartPinChoice() {
+    if(!open || !chart.pins.length)return;
+    const q=chart.pins[chartChoice];
+    if(waypoint.current?.id===q.id)clearPin();
+    else selectBuildingPin(q.id);
   }
   function selectBuildingPin(id) {
     const building=buildings.find(b=>b.id===id);if(!waypoint.select(building))return false;
+    const choice=chart.pins.findIndex(p=>p.id===id);if(choice>=0)chartChoice=choice;
     revealPin=true;vx=vz=0;syncPinUi();return true;
   }
   function clearPin(){waypoint.clear();revealPin=false;syncPinUi();}
@@ -580,7 +612,9 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       inkLabel(st.name, a, b, px, col, 'center', ang);
     }
     drawSafeZoneRings(c, T, k, dpr, { paper: th === THEMES.paper || th?.badge === 'paper' }); // [backpack-pvp] t1727u vector sanctuary
-    const st = getSt ? getSt() : {}; markers(c, T, k, st, 11 * dpr, null, th);
+    const st = getSt ? getSt() : {}, route = chartAt(st);
+    drawChartRoute(c, route, T, dpr); syncChartStatus(route);
+    markers(c, T, k, st, 11 * dpr, null, th);
     // scale bar (metres): length tracks zoom
     const barM = z >= 2.5 ? 25 : z >= 1.5 ? 50 : 100;
     c.strokeStyle = '#fff'; c.lineWidth = 3 * dpr; c.beginPath(); c.moveTo(14 * dpr, Hc - 14 * dpr); c.lineTo(14 * dpr + barM * k, Hc - 14 * dpr); c.stroke();
@@ -623,5 +657,5 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     c.textAlign='left'; c.fillStyle='#ffe0a0'; c.fillText('N ↑ · island & sea · harbor coordinates',14*dpr,22*dpr);
     return true;
   }
-  return { selectBuildingPin, clearPin, get pin(){return waypoint.current;}, drawAdminChart, draw, drawLocal, drawSafeOverlay, safeCanvas, zoomAt: (f, x, y) => zoomAt(f, x, y), bakeRows, open: openMap, close, toggle: (fn) => open ? close() : openMap(fn), padTick, resetView, zoomIn: () => zoomAt(1.25), zoomOut: () => zoomAt(1 / 1.25), locate: locatePoint, get isOpen() { return open; }, get ready() { return done; }, get pois() { return P || []; }, get zoom() { return z; } };
+  return { selectBuildingPin, clearPin, chartChoose, chartPinChoice, get pin(){return waypoint.current;}, drawAdminChart, draw, drawLocal, drawSafeOverlay, safeCanvas, zoomAt: (f, x, y) => zoomAt(f, x, y), bakeRows, open: openMap, close, toggle: (fn) => open ? close() : openMap(fn), padTick, resetView, zoomIn: () => zoomAt(1.25), zoomOut: () => zoomAt(1 / 1.25), locate: locatePoint, get isOpen() { return open; }, get ready() { return done; }, get pois() { return P || []; }, get zoom() { return z; } };
 }

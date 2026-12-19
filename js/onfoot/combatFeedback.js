@@ -1,0 +1,54 @@
+// Presentation only. Peer contact is a local trace, not a target's damage receipt.
+const COPY = Object.freeze({
+  bullseye: { label: 'BULLSEYE', symbol: '◎', cue: 'hit' },
+  target: { label: 'TARGET HIT', symbol: '✓', cue: 'hit' },
+  hit: { label: 'HIT', symbol: '✓', cue: 'hit' },
+  ship: { label: 'HULL HIT', symbol: '✓', cue: 'hit' },
+  captain: { label: 'CAPTAIN HIT', symbol: '✓', cue: 'hit' },
+  contact: { label: 'LOCAL CONTACT', symbol: '◇', cue: 'contact' },
+  cover: { label: 'BLOCKED BY COVER', symbol: '▥', cue: 'cover' },
+  backstop: { label: 'BACKSTOP', symbol: '▥', cue: 'cover' },
+  miss: { label: 'MISS', symbol: '○', cue: 'miss' },
+});
+export const isConfirmedFeedback = key => COPY[key]?.cue === 'hit';
+
+export function rifleFeedback(hit, { damage = 0, localShip = false, practiceOnly = false } = {}) {
+  if (!hit) return practiceOnly ? 'miss' : null;
+  if (hit.kind === 'cover') return hit.backstop ? 'backstop' : 'cover';
+  if (hit.kind === 'target') return hit.off < 0.18 ? 'bullseye' : 'target';
+  if (hit.kind === 'pve') return 'hit';
+  if (hit.kind === 'pirate') return 'contact';
+  if (hit.kind === 'captain' || hit.kind === 'ship') {
+    if (!(damage > 0)) return null; // protected/unknown: do not advertise damage or mislabel as a miss
+    return localShip ? hit.kind : 'contact';
+  }
+  return null;
+}
+
+export function meleeFeedback({ localHit, peerContact }) {
+  return localHit ? 'hit' : peerContact ? 'contact' : null;
+}
+
+export function createCombatFeedback(doc, { schedule = setTimeout, cancel = clearTimeout } = {}) {
+  let view, icon, label, timer;
+  function clear() {
+    if (timer !== undefined) cancel(timer);
+    timer = undefined;
+    if (view) { view.hidden = true; label.textContent = ''; }
+  }
+  function show(key) {
+    clear();
+    const copy = Object.hasOwn(COPY, key) ? COPY[key] : null;
+    if (!copy) return;
+    if (!view) {
+      view = doc.createElement('div'); view.id = 'bt-impact';
+      icon = doc.createElement('span'); icon.setAttribute('aria-hidden', 'true');
+      label = doc.createElement('span'); label.setAttribute('role', 'status'); label.setAttribute('aria-atomic', 'true');
+      view.append(icon, label); doc.body.append(view);
+    }
+    view.dataset.cue = copy.cue;
+    icon.textContent = copy.symbol; view.hidden = false; label.textContent = copy.label;
+    timer = schedule(clear, copy.cue === 'contact' ? 650 : 850);
+  }
+  return { show, clear };
+}

@@ -618,27 +618,65 @@ function startAmbient() {
   // heartbeat bus for low health
   const hb = c.createGain(); hb.gain.value = 0; hb.connect(sfxBus);
   [sea, wind, swell, gust].forEach(s => s.start());
-  amb = { seaG, windG, windBp, hb, nextCreak: 0, nextFlap: 0, nextBeat: 0, low: false };
+  amb = { seaG, swellG, windG, windBp, hb, nextCreak: 0, nextFlap: 0, nextBeat: 0, low: false, timberSince: null, nextTimber: 0, mixAt: -Infinity, locationAt:-Infinity, locatedBy:null, here:null, mode: null };
 }
 // call every frame: speed (m/s), sail 0..3, playing (bool), hpFrac 0..1, roll (rad)
-export function updateAmbient({ speed = 0, sail = 1, playing = false, hpFrac = 1, roll = 0, dt = 0.016 } = {}) {
+export function updateAmbient({ speed = 0, sail = 1, playing = false, hpFrac = 1, roll = 0, location } = {}) {
   if (!amb || !ctx || ctx.state !== 'running') return;
   live();
   const t = ctx.currentTime, S = profile.sails, H = profile.hull;
-  const sp = Math.min(1, Math.abs(speed) / 18);
-  amb.windG.gain.setTargetAtTime((0.018 + sp * 0.05 * S.wind) * (0.6 + sail * 0.2) * OCEAN_AMB, t, 0.4);
-  amb.windBp.frequency.setTargetAtTime(420 + sp * 380 * S.wind, t, 0.5);
-  if (!amb.rec && bufs.amb_sea) { // v102: recorded sea (water lapping on the hull + open-sea wash), gapless loop; synth sea stays under it
-    const s = ctx.createBufferSource(); s.buffer = bufs.amb_sea; s.loop = true; const ab = bufs.amb_sea, AL = 12, al = Math.max(0, Math.min(0.06, ab.duration - AL)); if (ab.duration >= AL) { s.loopStart = al; s.loopEnd = al + AL; } /* 12 s master: skip mp3 padding */ const g = ctx.createGain(); g.gain.value = 0.0001;
-    s.connect(g).connect(ambBus); s.start(t, Math.random() * bufs.amb_sea.duration); amb.rec = s; amb.recG = g;
+  if (typeof location === 'function') {
+    if (location!==amb.locatedBy || t-amb.locationAt>=.125) {
+      amb.here=location();amb.locatedBy=location;amb.locationAt=t;
+    }
+    location=amb.here;
+  } else { amb.locatedBy=null; amb.here=null; }
+  const mode = location?.mode || 'sea', atSea = mode==='sea';
+  const falls = Math.max(0,Math.min(1,location?.fall||0)), shelter = Math.max(0,Math.min(1,location?.shelter||0));
+  const sp = atSea?Math.min(1,Math.abs(speed)/18):0;
+  if (!amb.rec && bufs.amb_sea && !muted) {
+    // Use the existing 12 s surf/lapping loop for both harbor wash and waterfall presence.
+    // Re-EQ that one source near the falls; never stack a second continuous source or hiss.
+    const s = ctx.createBufferSource(); s.buffer = bufs.amb_sea; s.loop = true;
+    const ab=bufs.amb_sea, lead=Math.max(0,Math.min(.06,ab.duration-12));
+    if(ab.duration>=12){s.loopStart=lead;s.loopEnd=lead+12;}
+    const f=ctx.createBiquadFilter();f.type='lowpass';f.Q.value=.62;f.frequency.value=18500;
+    const g=ctx.createGain();g.gain.value=0;
+    s.connect(f).connect(g).connect(ambBus);s.start(t,lead+Math.random()*Math.min(12,ab.duration-lead));
+    amb.rec=s;amb.recG=g;amb.recLP=f;amb.mixAt=-Infinity;
   }
-  amb.seaG.gain.setTargetAtTime((0.07 + sp * 0.05) * (amb.rec ? 0.4 : 1) * OCEAN_AMB, t, 0.6);
-  if (amb.rec) amb.recG.gain.setTargetAtTime((0.07 + sp * 0.05) * LVL.amb * OCEAN_AMB, t, 0.6);
-  if (!playing) { amb.low = false; return; }
-  // hull creaks: more when rolling, deeper with HULL tiers
-  if (t > amb.nextCreak) { amb.nextCreak = t + 2.5 + Math.random() * 4 - Math.min(2, Math.abs(roll) * 8); if (voice(0, 1)) creak(t, H.creak, 0.8 + Math.abs(roll) * 4); }
-  // sail flaps (SAILS tiers 1-3)
-  if (S.flap && sail > 0 && t > amb.nextFlap) { amb.nextFlap = t + 1.6 + Math.random() * 2.5 / S.flap; if (voice(0, 0.4)) noise({ t, dur: 0.18, f0: 300, f1: 1800, vol: 0.06 * S.flap * (0.5 + sp), type: 'bandpass', q: 0.9, a: 0.02 }); }
+  // AudioParam ramps run on the audio clock; sample the location a few times a second instead
+  // of scheduling three new ramps per render frame (including on Low / 120 Hz devices).
+  if(t-amb.mixAt>=.16||amb.mode!==mode) {
+    amb.mode=mode;amb.mixAt=t;
+    const sea = atSea ? 1 : mode==='canoe' ? .73 : mode==='swim' ? .39 : mode==='deck' ? .28 : 0;
+    const outside = mode==='inside'?0:1-shelter;
+    const shoreWind = mode==='deck' ? .13 : mode==='canoe' ? .55 : mode==='swim' ? .14 : 0;
+    const wind = (atSea?(0.018+sp*.05*S.wind)*(.6+sail*.2):.018*shoreWind)*OCEAN_AMB;
+    amb.windG.gain.setTargetAtTime(wind*outside*(1-.65*falls),t,.43);
+    amb.windBp.frequency.setTargetAtTime(420+sp*380*S.wind,t,.5);
+    // Without the recording, keep inland falls silent rather than revive a white-noise bed.
+    const seaFactor = sea*OCEAN_AMB*outside*(1-falls);
+    amb.seaG.gain.setTargetAtTime((.07+sp*.05)*(amb.rec ? .4 : 1)*seaFactor,t,.55);
+    amb.swellG.gain.setTargetAtTime(.05*seaFactor,t,.55); // gate its LFO as well as its carrier
+    if(amb.rec){
+      const wash=(.07+sp*.05)*LVL.amb*sea*(1-falls)+.055*LVL.amb*falls;
+      amb.recG.gain.setTargetAtTime(wash*outside*OCEAN_AMB,t,.56);
+      amb.recLP.frequency.setTargetAtTime(atSea?18500:Math.max(640,6200-4500*falls-3300*shelter),t,.47);
+    }
+  }
+  if (!playing) { amb.low = false; amb.timberSince = null; return; }
+  // Existing wood creak: on ships as before; a quiet, rare creak only while actually crossing
+  // a wooden harbor deck on desktop. No distinct authorized rope source, so don't fake one.
+  if (atSea && t>amb.nextCreak) { amb.nextCreak=t+2.5+Math.random()*4-Math.min(2,Math.abs(roll)*8);
+    if(voice(0,1))creak(t,H.creak,.8+Math.abs(roll)*4); }
+  const timber=mode==='deck'&&location?.timber&&!audioQ.phone&&!audioQ.lite&&shelter<.1&&!muted&&settings.sfx>0;
+  if(!timber) amb.timberSince=null;
+  else if(amb.timberSince===null) amb.timberSince=t;
+  else if(t-amb.timberSince>1.4&&t>amb.nextTimber){amb.nextTimber=t+11+Math.random()*7;
+    if(voice(0,1))creak(t,.88,.24);}
+  if(atSea&&S.flap&&sail>0&&t>amb.nextFlap){amb.nextFlap=t+1.6+Math.random()*2.5/S.flap;
+    if(voice(0,.4))noise({t,dur:.18,f0:300,f1:1800,vol:.06*S.flap*(.5+sp),type:'bandpass',q:.9,a:.02});}
   // low health heartbeat + warning under 30 %
   const low = playing && hpFrac > 0 && hpFrac < 0.3;
   if (low && t > amb.nextBeat) {

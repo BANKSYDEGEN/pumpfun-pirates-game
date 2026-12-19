@@ -66,7 +66,7 @@ export const MAP = {
   spec: { [BTN.A]: 'specFollow', [BTN.X]: 'specLeader', [BTN.Y]: 'specOverview', [BTN.B]: 'specHud', [BTN.LB]: 'specPrev', [BTN.RB]: 'specNext', [BTN.VIEW]: 'specBoard', [BTN.START]: 'pause' },
   ui: { [BTN.A]: 'click', [BTN.B]: 'back', [BTN.START]: 'back', [BTN.LB]: 'tabPrev', [BTN.RB]: 'tabNext', [BTN.Y]: 'click2', [BTN.X]: 'click3' },
   // [map-zoom] BANKSY 2:44 PM: while the ISLAND MAP is open — sticks pan/zoom, A recentre, B close (no sea fire / no menu focus fight)
-  map: { [BTN.B]: 'mapClose', [BTN.START]: 'mapClose', [BTN.A]: 'mapRecentre', [BTN.LB]: 'mapZoomOut', [BTN.RB]: 'mapZoomIn' },
+  map: { [BTN.B]: 'mapClose', [BTN.START]: 'mapClose', [BTN.A]: 'mapRecentre', [BTN.X]: 'mapChartPin', [BTN.UP]: 'mapChartPrev', [BTN.DOWN]: 'mapChartNext', [BTN.LB]: 'mapZoomOut', [BTN.RB]: 'mapZoomIn' },
 };
 // Map owns a separate button; Triangle never falls through to a map toggle.
 export function padAction(mode, button, snapshot = {}, ctx = {}) {
@@ -85,7 +85,7 @@ export const MAP_HELP = {
   foot: [['LEFT STICK', 'walk (push all the way = sprint, or hold L3)'], ['RIGHT STICK', 'look / aim'], ['A', 'the prompt (shop, door, fountain, dig, fish…) · else jump'], ['X', 'change weapon (Unarmed → Musket → Sword) · 2nd prompt when one is up (not on the zipline)'], ['Y', 'leave hull (at cabin door) · TURN BACK on the zipline · 3rd prompt'], ['LB', 'quest log / hint (while a quest is on, outside battle areas)'], ['D-PAD ◀', 'change weapon (always)'], ['D-PAD ▶', '2nd prompt (same as X)'],
     ['RT', 'swing sword / fire musket'], ['LT', 'aim down the sights (musket range)'], ['RB / R3', 'swap shoulder (musket)'], ['LB', 'team FFA / RED / BLUE (in an area)'], ['B / D-PAD ▼', 'inventory'], ['D-PAD ▲', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
   ui: [['D-PAD / LEFT STICK', 'move'], ['A', 'select / press'], ['B / MENU', 'back / close (every menu)'], ['LB / RB', 'switch tabs'], ['RIGHT STICK', 'scroll'], ['◀ ▶ on a slider', 'change it']],
-  map: [['LEFT STICK', 'pan the island map'], ['RIGHT STICK / LT·RT', 'zoom out / in'], ['LB / RB', 'zoom out / in (tap)'], ['A', 'recentre (fit whole island)'], ['B', 'close map']],
+  map: [['LEFT STICK', 'pan the island map'], ['RIGHT STICK / LT·RT', 'zoom out / in'], ['LB / RB', 'zoom out / in (tap)'], ['A', 'recentre (fit whole island)'], ['D-PAD ↑ / ↓', 'choose a charted landmark'], ['X', 'pin / clear the selected landmark'], ['B', 'close map']],
 };
 // the one-line hint (title, pause, the HUD) while a pad is in use
 export function padLine(short = false, b = brand) { const g = (k) => glyphFor(b, k);
@@ -311,6 +311,8 @@ export function initGamepad(opts = {}) {
     if (n === 'mapRecentre') { if (down) D?.islandMap?.resetView?.(); return; }
     if (n === 'mapZoomIn') { if (down) D?.islandMap?.zoomIn?.(); return; }
     if (n === 'mapZoomOut') { if (down) D?.islandMap?.zoomOut?.(); return; }
+    if (n === 'mapChartPrev' || n === 'mapChartNext') { if (down) D?.islandMap?.chartChoose?.(n === 'mapChartPrev' ? -1 : 1); return; }
+    if (n === 'mapChartPin') { if (down) D?.islandMap?.chartPinChoice?.(); return; }
     const code = keyFor(n, opts.binds);
     if (hold) { if (down) { held.set(n, code); key(code, true); } else { key(code, false); held.delete(n); } return; }
     if (down) { tap(code); if (n === 'fireStar' || n === 'firePort' || n === 'attack') rumble(n === 'attack' ? 0.3 : 0.45, n === 'attack' ? 0.1 : 0.3, 90); }
