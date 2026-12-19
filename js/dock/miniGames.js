@@ -3,11 +3,12 @@
 // here). They pay NOTHING: win = the quest step is done (the mission's server payout is the only reward). 3 fails = a SKIP button (penalty:
 // +1:00 on the chapter clock, done by the caller). The overlay is role=dialog (js/gamepad.js treats it as the top layer, so the pad stops
 // steering the game) and its pads are plain divs with cursor:default (not focusables: the pad nav leaves them to us).
+import { playCipherWheel } from './cipherWheel.js';
 export const GAMES = {
   lockpick: { title: 'PICK THE LOCK', help: 'Press <b>A</b> / <b>Space</b> / tap when the pin is in the bright notch' },
   rope:     { title: 'TIE THE KNOT', help: 'Repeat the arrows in order before the rope slips' },
   cannon:   { title: 'CANNON PRACTICE', help: 'Fire (<b>A</b>) when the sight is on the target · 3 hits from 5 shots' },
-  cipher:   { title: 'THE CIPHER WHEEL', help: 'Turn the wheel (<b>◀ ▶</b>) and lock (<b>A</b>) each symbol in the order the clue gave you' },
+  cipher:   { title: 'THE CIPHER WHEEL' },
   cups:     { title: 'FIND THE PEARL', help: 'Watch the cup with the pearl, then pick it (<b>◀ ▶</b>, <b>A</b>)' },
   dice:     { title: 'HIGH OR LOW', help: 'Will the next die roll <b>higher</b> (▲) or <b>lower</b> (▼)? Call a streak right in a row' },
   reel:     { title: 'REEL IT IN', help: 'Hold <b>A</b> to reel. Keep the line in the green or it snaps' },
@@ -50,15 +51,6 @@ function makeGame(kind, o) {
       draw(g, W, H) { g.font = `bold ${Math.round(H * 0.16)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; const sw = W / (n + 1);
         seq.forEach((a, j) => { g.fillStyle = j < k ? '#6fbf73' : j === k ? '#ffcd3c' : '#e8e0d0'; g.fillText(ARR[a], sw * (j + 1), H * 0.45); });
         g.fillStyle = '#c9a66b'; g.fillRect(W * 0.1, H * 0.78, W * 0.8 * Math.max(0, 1 - t / per), 10); } };
-  }
-  if (kind === 'cipher') {
-    const SYM = o.symbols || ['☠', '⚓', '☾', '✦', '⚔', '♆'], ans = (o.answer || SYM.slice(0, 3)).map(s => SYM.indexOf(s)); let cur = 0, got = [];
-    return { status: () => `locked ${got.length}/${ans.length}`, step(dt, i) { if (i.l) cur = (cur + SYM.length - 1) % SYM.length; if (i.r) cur = (cur + 1) % SYM.length;
-        if (!i.a) return null; if (cur !== ans[got.length]) return 'fail'; got.push(cur); return got.length >= ans.length ? 'win' : null; },
-      draw(g, W, H) { const cx = W / 2, cy = H * 0.52, R = H * 0.34; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#c9a66b'; g.beginPath(); g.arc(cx, cy, R + 22, 0, 7); g.fill(); g.fillStyle = '#5a3219'; g.beginPath(); g.arc(cx, cy, R - 22, 0, 7); g.fill();
-        SYM.forEach((s, j) => { const a = (j - cur) / SYM.length * Math.PI * 2 - Math.PI / 2; g.font = `${Math.round(H * (j === cur ? 0.13 : 0.09))}px serif`; g.fillStyle = j === cur ? '#7a1010' : '#3a2210'; g.fillText(s, cx + Math.cos(a) * R, cy + Math.sin(a) * R); });
-        g.fillStyle = '#ffcd3c'; g.beginPath(); g.moveTo(cx - 10, cy - R - 34); g.lineTo(cx + 10, cy - R - 34); g.lineTo(cx, cy - R - 22); g.fill();
-        g.font = `${Math.round(H * 0.1)}px serif`; g.fillStyle = '#ffd98a'; g.fillText(got.map(j => SYM[j]).join(' ') || '·', cx, cy); } };
   }
   if (kind === 'cups') {
     let pos = [0, 1, 2], ball = Math.floor(Math.random() * 3), ph = 'show', t = 0, swaps = 4 + d * 3, sw = null, sel = 1, dur = 0.55 - d * 0.1;
@@ -111,6 +103,7 @@ function makeGame(kind, o) {
 // play one: resolves 'win' | 'skip' | 'quit'. o = { diff, title, kicker, symbols, answer, onFail(n) }
 export function playMiniGame(kind, o = {}) {
   if (typeof document === 'undefined' || !GAMES[kind]) return Promise.resolve('win');
+  if (kind === 'cipher') return playCipherWheel(o, MAX_FAILS);
   if (!document.getElementById('pfp-mini-css')) { const st = document.createElement('style'); st.id = 'pfp-mini-css'; st.textContent = CSS; document.head.appendChild(st); }
   document.getElementById('pfp-mini')?.remove();
   const G = GAMES[kind], el = document.createElement('div'); el.id = 'pfp-mini'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');

@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { sharedBodyClips } from './onfoot/retarget.js';
 import { locomotionClip } from './onfoot/locomotion.js';
+import { gfxFlags } from './phoneMode.js';
 import { OPT_ON, animStep } from './opt.js'; // [Emerly perf-v304] &opt=0 = full-rate mixers
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -132,12 +133,47 @@ export function v7MaskTexture(key) { if (!_v7Masks[key]) { let ok, bad; _v7MaskI
   const t = new THREE.TextureLoader().load(new URL('../' + key, import.meta.url).href, (tx) => { if (TEX_CAP === 1024 && V7_CAP < 2048) { try { const c = capImage(tx.image, V7_CAP); if (c !== tx.image) { tx.image = c; tx.needsUpdate = true; } } catch (e) { console.warn('[pirate] mask cap', e); } } ok(tx.image); }, undefined, bad); /* [disembark-ios] phones: 1024 px masks */ t.flipY = false; _v7Masks[key] = t; } return _v7Masks[key]; }
 export function v7MaskImage(key) { v7MaskTexture(key); return _v7MaskImg[key] || Promise.resolve(_v7Masks[key]?.image || null); }
 function v7FaceMask(fem) { return v7MaskTexture('assets/pirates/v7_' + (fem ? 'female' : 'male') + '_face.webp'); }
+// V8 keeps approved V7 geometry, rig, textures and tint masks. It is a
+// rendering revision, not a new saved body type. Phone/Low keep the exact V7
+// path, and ?pirateLook=v7 is a desktop comparison / downgrade switch.
+export function pirateLookRevision({ lod = 'hi', phone = false, body = null, alternate = false, query = '' } = {}) {
+  if (phone || lod !== 'hi' || alternate || (body != null && body !== 'v7' && body !== 'v8')) return 7;
+  const pick = body || new URLSearchParams(query).get('pirateLook');
+  return pick === 'v7' ? 7 : 8;
+}
+
+export function applyV8Finish(shader, female = false) {
+  // Keep the paint colours, eye outlines, tattoo and uncovered fabric. The
+  // existing mask separates skin and hair from artwork which must not change.
+  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float hairMask8 = smoothstep(.12,.84,mask7.g);
+      float skinMask8 = smoothstep(.16,.84,mask7.r) * (1.0-hairMask8) * (1.0-lidK7);
+      // Derivatives fade microdetail when it becomes subpixel. No added
+      // samplers, masks, geometry or draw calls, and no moving screen noise.
+      vec2 pore8 = (vBind7.xy + vec2(.56,-.37)*vBind7.z)*298.0;
+      vec2 poreAA8 = fwidth(pore8);
+      float skinAA8 = 1.0 - smoothstep(.54,2.4,max(poreAA8.x,poreAA8.y));
+      float skinGrain8 = sin(pore8.x+sin(pore8.y*.57))*sin(pore8.y*.84);
+      float edge8 = 1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0);
+      vec3 hairAxis8 = vec3(1.0, ${female ? '.23' : '.48'}, -.35);
+      float fibre8 = dot(vBind7,hairAxis8)*420.0 + 2.0*sin(vBind7.y*62.0);
+      float fibreAA8 = 1.0 - smoothstep(.58,2.8,fwidth(fibre8));
+      float strands8 = sin(fibre8)*fibreAA8;
+      float hairLight8 = clamp(dot(reflectedLight.directDiffuse,vec3(.2126,.7152,.0722))*2.7,0.0,1.0);
+      // Hair reads as shaped strands, rather than being broadly brightened.
+      outgoingLight *= 1.0 + skinMask8*skinGrain8*skinAA8*.035 + hairMask8*strands8*.057;
+      outgoingLight += diffuseColor.rgb*hairMask8*hairLight8*edge8*edge8*(.105+strands8*.035);
+      #include <opaque_fragment>`);
+  return shader;
+}
+
 function v7Material(src, p, low, tint) {
   let cfg = null; try { cfg = typeof tint === 'string' ? JSON.parse(tint) : tint || null; } catch {}   // [Emerly V7 female] per-body mask
   const key = cfg?.mask || ('assets/pirates/v7_male_tint' + (low ? '_lo' : '') + '.webp');
   v7MaskTexture(key);
   // [Emerly V7 female] her Meshy normal map rides along on High (keeps the sculpted hair / cloth relief of the approved render)
   const m = new THREE.MeshLambertMaterial({ name: 'v7body', map: src.map, normalMap: (!low && cfg && src.normalMap) || null, side: THREE.DoubleSide });
+  const v8 = !!p.v8 && !low;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, p._v7Tint, { v7Mask: { value: _v7Masks[key] } });
     s.vertexShader = 'varying vec3 vBind7; varying vec3 vFwd7;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBind7 = position;').replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n vec3 fw7 = vec3(0., 0., 1.);\n #ifdef USE_SKINNING\n fw7 = (skinMatrix * vec4(fw7, 0.)).xyz;\n #endif\n vFwd7 = normalize(normalMatrix * fw7);');
@@ -171,8 +207,9 @@ function v7Material(src, p, low, tint) {
       float contour = pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.0);
       outgoingLight += contour * (1.0-lidK7) * diffuseColor.rgb * vec3(0.16,0.145,0.12);
       #include <opaque_fragment>`);
+    if (v8) applyV8Finish(s, p.female);
   };
-  m.customProgramCacheKey = () => 'v7-tint-v5face' + (low ? '' : '-contour'); return m;
+  m.customProgramCacheKey = () => v8 ? ('v8-look-' + (p.female ? 'f' : 'm')) : 'v7-tint-v5face' + (low ? '' : '-contour'); return m;
 }
 let _grad = null;
 // Finish the fitted item after dye, glow, rig and cape hooks have been installed.
@@ -183,12 +220,28 @@ export function finishGear(mat, slot = '') {
   const leather = /boot|belt|patch|leather|tricorn|shoe/i.test(slot);
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   const finish = metal ? 'metal' : leather ? 'leather' : 'cloth';
+  // Only Ultra apparel gets the two-scale directional fabric treatment;
+  // baseline High, phone materials and accessories keep the existing pass.
+  const woven = gfxFlags.ultra && finish === 'cloth' && /^(outfit|pants|cape)(?:\s|$)/i.test(slot);
   mat.onBeforeCompile = function (s,r) {
     prev.call(this,s,r);
     if (finish === 'cloth') {
       s.vertexShader = 'varying vec3 vWeave;\n' + s.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\n vWeave = position;');
-      s.fragmentShader = 'varying vec3 vWeave;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
+      s.fragmentShader = 'varying vec3 vWeave;\n' + s.fragmentShader.replace('#include <opaque_fragment>', woven ? `
+        // Object-space warp and weft stay attached when the garment bends.
+        vec2 thread = (vWeave.xy + vWeave.z * vec2(.70,-.40)) * 405.0;
+        vec2 txAA = fwidth(thread);
+        float filterK = 1.0 - smoothstep(.45,2.6,max(txAA.x,txAA.y));
+        float warp = sin(thread.x + .27*sin(thread.y*.5));
+        float weft = sin(thread.y - .27*sin(thread.x*.5));
+        float interlace = warp*weft;
+        float yarn = sin(thread.x*.18 + thread.y*.07)*sin(thread.y*.14);
+        float yarnAA = 1.0 - smoothstep(.35,1.0,max(txAA.x,txAA.y)*.25);
+        float grazing = 1.0-clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+        outgoingLight *= 1.0 + .065*interlace*filterK + .027*yarn*yarnAA;
+        outgoingLight += diffuseColor.rgb * grazing*grazing*grazing * (.036+.020*warp*filterK);
+        #include <opaque_fragment>` : `
         vec2 thread = (vWeave.xy+vWeave.z*vec2(.7,-.4))*370.0;
         float filterK = 1.0-smoothstep(.55,2.7,max(fwidth(thread.x),fwidth(thread.y)));
         outgoingLight *= 1.0+.052*sin(thread.x)*sin(thread.y)*filterK;
@@ -201,7 +254,7 @@ export function finishGear(mat, slot = '') {
       ${metal ? 'outgoingLight += vec3(.46,.42,.32)*pow(shine,48.0);' : leather ? 'outgoingLight += vec3(.078,.065,.049)*pow(shine,16.0);' : ''}
       #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => key+'|gear-'+finish;
+  mat.customProgramCacheKey = () => key+'|gear-'+finish+(woven ? '-woven-v2' : '');
   return mat;
 }
 export function gradient() {
@@ -315,12 +368,15 @@ export class PirateGLB {
     this.decals = []; this.tinted = []; this.action = null; this.clip = null;
     // body: 'v5' | 'v6' | null (null = __PIRATE_BODY_V5 ? v5 : live PIRATE_GLB). bodyURL is only used for the lightweight V7 ship-crew derivative; normal player selection is unchanged.
     const useV5 = body === 'v5' || (!body && !v4 && !!globalThis.__PIRATE_BODY_V5);
+    this._look = pirateLookRevision({ lod, phone: PHONE_TEX, body, alternate: !!(v4 || useV5 || bodyURL),
+      query: typeof location !== 'undefined' ? location.search : '' });
     this._url = bodyURL || (v4 ? PIRATE_GLB_V4 : useV5 ? PIRATE_GLB_V5 : PIRATE_GLB)[female ? 'female' : 'male'][lod];   // [V6] tools/gear_viewer.html?body=v5: V5 vs V6 review shots
     this.ready = loadPirateGLB(this._url).then((g) => this._init(g, colors));
   }
   async _init(gltf, colors) {
     const scene = SkeletonUtils.clone(gltf.scene); const low = this.lod === 'lo';
     this.v7 = false; scene.traverse(o => { if (o.userData?.v7) this.v7 = true; });
+    this.v8 = this.v7 && this._look === 8;
     this._v7Tint = { v7Skin: { value: new THREE.Color() }, v7Hair: { value: new THREE.Color() }, v7Iris: { value: new THREE.Color() }, v7On: { value: new THREE.Vector3() } };
     if (this.v7) { const F = V7_FACE[this.female ? 'female' : 'male']; Object.assign(this._v7Tint, { v7EyeL: { value: new THREE.Vector3(...F.eyeL) }, v7EyeR: { value: new THREE.Vector3(...F.eyeR) }, v7Mouth: { value: new THREE.Vector3(...F.mouth) },
       v7Lid: { value: new THREE.Color(F.lid) }, v7FaceS: { value: new THREE.Vector4(F.eyeS[0], F.eyeS[1], F.mouthW, 0) }, v7Face: { value: new THREE.Vector2() }, v7FaceM: { value: v7FaceMask(this.female) } });

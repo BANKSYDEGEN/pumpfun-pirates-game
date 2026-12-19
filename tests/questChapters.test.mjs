@@ -115,12 +115,12 @@ test('mini-games: lazy, pay nothing, skippable after 3 fails, pad + touch + keys
   assert.match(S, /import\('\.\/miniGames\.js'\)/); assert.ok(!/^import .*miniGames/m.test(S), 'lazy only');
   const SW = read('sw.js'); assert.ok(!/miniGames/.test(SW.split('\n').filter(l => !l.startsWith('//') && !/VERSION/.test(l)).join('\n')), 'not precached');
 });
-test('chapter 6 pays off chapter 4 choices (key + ally, both values) and ends on a Ch7 coming-soon hook', () => {
+test('chapter 6 pays off chapter 4 choices (key + ally, both values) and hands off to playable Chapter 7', () => {
   const c6 = CHAPTERS.find(c => c.id === 'ch6'), whens = c6.missions.flatMap(m => m.steps.map(s => s.when).filter(Boolean));
   for (const w of ['key=blade', 'key=dice', 'ally=redcoat', 'ally=alone']) assert.ok(whens.includes(w), w);
   const c4 = CHAPTERS.find(c => c.id === 'ch4'), flags = c4.missions.flatMap(m => m.steps.filter(s => s.type === 'choice').map(s => s.flag)); assert.deepEqual(flags.sort(), ['ally', 'key']);
   const f = c6.missions.at(-1).steps.find(s => s.type === 'fight'); assert.equal(f.waves.length, 3); assert.ok(f.boss?.hp > 200);
-  assert.ok(CHAPTERS.find(c => c.id === 'ch7')?.soon); assert.match(c6.end.banner, /CHAPTER 7/);
+  assert.ok(!CHAPTERS.find(c => c.id === 'ch7')?.soon); assert.match(c6.end.banner, /CHAPTER 7/);
   const games = CHAPTERS.filter(c => !c.soon && c.n >= 3).map(c => c.missions.flatMap(m => m.steps.filter(s => s.type === 'game').map(s => s.game)));
   for (const g of games) assert.ok(g.length >= 1, 'mini-games in every new chapter');
   assert.ok(!JSON.stringify(CHAPTERS).match(/"(reward|grant|item_id)"/), 'no item grants in data');
@@ -145,4 +145,52 @@ test('world clue prompts recheck their range and advance exactly when the last p
   assert.match(interact, /if \(!left\) stepDone\(\)/);
   assert.match(interact, /else if \(sp\) \{[^\n]*stepDone\(\)/);
   assert.doesNotMatch(interact, /setTimeout/);
+});
+
+
+test('Ghost Armada unlocks after existing missions and each route has its own tasks and payoff', () => {
+  const chapter = CHAPTERS.find(c => c.id === 'ch7');
+  const previous = MISSIONS.filter(m => m.chapterN < 7).map(m => m.id);
+  assert.equal(previous.at(-1), 'ch6_m6');
+  assert.equal(nextMission({ done: previous }).id, 'ch7_m1');
+
+  const [, routes, ledger, finale] = chapter.missions;
+  assert.equal(routes.steps[0].flag, 'armada_route');
+  assert.deepEqual(routes.steps[0].options.map(o => o.value), ['tide', 'trail']);
+  for (const [route, approach, landmark, endGame] of [
+    ['tide', 'reel', 'poi:cove', 'canoe'],
+    ['trail', 'rope', 'poi:gallows', 'cipher'],
+  ]) {
+    const flags = { armada_route: route };
+    let p = { cur: routes.id, s: 0, done: [], flags };
+    p = advance(p).p;
+    assert.equal(currentStep(p).s.game, approach);
+    p = advance(p).p;
+    assert.equal(currentStep(p).s.at, landmark);
+    p = advance(p).p;
+    assert.equal(currentStep(p).s.type, 'deliver');
+    assert.ok(advance(p).missionDone);
+    assert.equal(finale.steps[firstStep(finale, { flags })].game, endGame);
+    p = { cur: finale.id, s: firstStep(finale, { flags }), done: [], flags };
+    p = advance(p).p;
+    assert.equal(currentStep(p).s.type, 'search');
+    p = advance(p).p;
+    assert.equal(currentStep(p).s.type, 'deliver');
+    assert.ok(advance(p).chapterDone);
+  }
+  assert.ok(ledger.steps.some(s => s.game === 'lockpick'));
+  assert.ok(CHAPTERS.find(c => c.id === 'ch8').soon);
+});
+
+test('Ghost Armada symbol wheels carry readable clues and valid combinations', () => {
+  const chapter = CHAPTERS.find(c => c.id === 'ch7');
+  const wheels = chapter.missions.flatMap(m => m.steps).filter(s => s.game === 'cipher');
+  assert.equal(wheels.length, 2);
+  for (const { clue, symbols, answer } of wheels) {
+    assert.equal(answer.length, 4);
+    assert.ok(answer.every(symbol => symbols.includes(symbol)));
+    assert.match(clue.text, /sun/i);
+    assert.match(clue.text, /moon/i);
+  }
+  assert.deepEqual(wheels[0].answer, wheels[1].answer.toReversed());
 });

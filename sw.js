@@ -1,6 +1,7 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v693'; // Ultra water, shoreline schools and surface materials
+const VERSION = 'pfp-v694'; // Ghost Armada, V8 pirate finish and clothing coverage
+// prev: const VERSION = 'pfp-v693'; // Ultra water, shoreline schools and surface materials
 // prev: const VERSION = 'pfp-v692'; // Winter event controls and free holiday hats
 // prev: const VERSION = 'pfp-v691'; // Harbor paths, shops, wildlife, lighting and coastal water
 // prev: const VERSION = 'pfp-v690'; // [v690] top-left Missions box shrink toggle: a gold ▾ at the right of the box shrinks it to a one-line 📜 MISSIONS ▸ pill; tap the pill to expand; remembered in localStorage pfp_missions_shrunk_v1; tapping the open box still opens the mission menu [BANKSY t3087u t3088u]

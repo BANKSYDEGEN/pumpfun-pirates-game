@@ -11,6 +11,7 @@
 //   a small collider, a nameplate, and a TALK prompt through the dock's own prompt list (world.footInteract, like the money-makers).
 // Pay: every finished mission / board quest = 1,000 REAL Booty from the server (js/dock/questPay.js -> pvp isl_quest, live edge v99) + 1 idol
 // shard through pfp-find -> inv_find (2 a day). Progress: localStorage 'pfp_story_v1' (this device).
+import { journalClues } from './storyJournal.js';
 import { HUB_ON, hubState } from './questHub.js';
 import { CHAPTERS, MISSIONS, nextMission, currentStep, advance, chapterLog, hintReady, HINT_AFTER_S, NPCS, stepOk, firstStep, missionTravelHint } from './chapters.js';
 import { createQuestPay, newReqId, payMessage, QUEST_BOOTY } from './questPay.js';
@@ -126,6 +127,10 @@ html.story-talk #seas-crowded-chip,html.story-talk #rotate-hint{visibility:hidde
 #story-card .sc-note .nk{display:block;font-size:16px;letter-spacing:.1em;color:#7b1515;margin-bottom:2px}
 #story-card .sc-note b{color:#7b1515;font-weight:400}
 #story-card .sc-log{margin:6px 0 2px;border-top:2px solid #b8935a;padding-top:4px;font-size:18px;color:#3a1c08}
+#story-card .sc-journal{margin:8px 0;color:#3a1c08;border:1px solid #b8935a;border-radius:6px;padding:5px 8px}
+#story-card .sc-journal summary{cursor:pointer;font-size:18px;color:#652e13}
+#story-card .sc-journal ol{max-height:24vh;overflow:auto;margin:6px 0;padding:0 10px 0 22px}
+#story-card .sc-journal li{margin:0 0 8px}#story-card .sc-journal small{display:block}
 #story-card .sc-log div{display:flex;gap:6px;align-items:baseline;line-height:1.1}#story-card .sc-log .soon{opacity:.62}#story-card .sc-log small{font-size:15px;color:#6b4a24}
 @media (max-width:600px){#story-card .sc-note{font-size:19px;padding:8px 10px}#story-card .sc-log{font-size:15px}}
 `;
@@ -316,6 +321,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   }
   function closeCard(ok) { const o = cardOpen; if (!o) return; cardOpen = null; document.documentElement.classList.remove('story-talk'); card.classList.remove('on'); card.innerHTML = ''; releaseCam(); if (ok === 'x') return; if (ok === 'alt') return setTimeout(() => o._alt?.on?.(), 60); (ok ? o.onOk : o.onNo)?.(); }
   addEventListener('keydown', (e) => { if (!cardOpen) return;
+    if (e.target?.closest?.('#story-card summary') && (e.code === 'Enter' || e.code === 'Space')) return;
     if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') { closeCard(cardOpen.okKey === false ? 'x' : true); e.preventDefault(); e.stopImmediatePropagation(); }
     else if (e.code === 'Escape' || e.code === 'Backspace') { closeCard(cardOpen.dismiss ? 'x' : !cardOpen.no); e.preventDefault(); e.stopImmediatePropagation(); }
     else if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
@@ -336,6 +342,12 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   const pay = createQuestPay({ pvp: () => pvp?.(), flush: () => flushSave(() => pvp?.()) });
   setTimeout(() => { if (pay.pending().length) pay.resume().catch(() => {}); }, 15000);   // a payout whose reply never came: same reqId again (never paid twice)
   function logHtml() { return `<div class="sc-log">${chapterLog(st.ch).map(c => `<div class="${c.state === 'soon' ? 'soon' : ''}">${c.state === 'done' ? '✔' : c.state === 'soon' ? '🔒' : '📜'} CH ${c.n} · ${esc(c.title)} <small>${c.state === 'soon' ? 'Coming soon · ' + esc(c.teaser) : `${c.doneN}/${c.total} missions`}</small></div>`).join('')}</div>`; }
+  function journalHtml() {
+    const notes = journalClues(MISSIONS, st.ch, stepOk);
+    if (!notes.length) return '';
+    return `<details class="sc-journal"><summary>CAPTAIN'S JOURNAL · ${notes.length} clue${notes.length === 1 ? '' : 's'}</summary>
+      <ol>${notes.map(n => `<li><small>${esc(n.mission)}${n.active ? ' · CURRENT' : ''}</small><strong>${esc(n.title)}</strong><br>${n.text}</li>`).join('')}</ol></details>`;
+  }
   function noteOf(cl) { return cl ? { kind: cl.kind, title: cl.title, text: cl.text } : null; }
   function hintAlt() { const S = step(); if (!S || st.ch.hint || !hintReady(st.ch.since, Date.now()) || st.fight) return null;
     if (!stepTarget(true) && S.s.tip) return { label: 'GET A HINT', on: () => { st.ch.hinted = true; save(); hudSig = ''; toast(`🧭 ${esc(S.s.tip)}`, 4200); } }; // [ch2] sea steps: no fixed spot, a spoken tip
@@ -359,10 +371,11 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function playGame() { const S = step(); if (!S || S.s.type !== 'game' || mgBusy || cardOpen) return; mgBusy = true; freeze();
     import('./miniGames.js').then(M => M.playMiniGame(S.s.game, { ...S.s, kicker: `${chLabel(S.m)} · MISSION ${S.m.i + 1}`, title: S.s.title, onFail: (n) => { st.ch.mg = n; } }))
       .then((r) => { mgBusy = false; const T = step(); if (!T || T.m.id !== S.m.id || T.i !== S.i) return;
-        if (r === 'win') { banner('WELL DONE', esc(S.s.title || 'mini-game cleared'), 1600); setTimeout(() => stepDone(), 900); }
-        else if (r === 'skip') { st.ch.t0 = (st.ch.t0 || Date.now()) - 60000; st.skips = (st.skips | 0) + 1; save(); banner('SKIPPED', '+1:00 on the chapter clock', 1600, true); setTimeout(() => stepDone(), 900); }
+        if (r === 'win') { banner('WELL DONE', esc(S.s.title || 'mini-game cleared'), 1600); stepDone(); }
+        else if (r === 'skip') { st.ch.t0 = (st.ch.t0 || Date.now()) - 60000; st.skips = (st.skips | 0) + 1; save(); banner('SKIPPED', '+1:00 on the chapter clock', 1600, true); stepDone(); }
         else toast('🎲 COME BACK WHEN YOU\'RE READY<br><small>' + (S.s.at ? 'press E at the same spot' : 'tap your objective to play') + '</small>', 2200); })
-      .catch((e) => { mgBusy = false; console.warn('[story] mini-game', e); stepDone(); }); }
+      .catch((e) => { mgBusy = false; console.warn('[story] mini-game', e);
+        toast('MINIGAME COULD NOT LOAD<br><small>your objective is unchanged; try again</small>', 2900); }); }
   // ---- [ch3+] anchors: [x, z] · 'poi:<id>' (island POIs) · an id regex (an existing E spot), harbor frame ----
   const ancCache = new Map();
   function anchorOf(at) { if (!at) return null; if (Array.isArray(at) && typeof at[0] === 'string') { for (const a of at) { const r = anchorOf(a); if (r) return r; } return null; } if (Array.isArray(at)) return { x: at[0], z: at[1] }; if (ancCache.has(at)) return ancCache.get(at); let r = null;
@@ -567,7 +580,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   // remote (objective tap / phone menu) = the same card without the camera swing. The ✕ / ESC just closes; on the CANCEL card E / Enter only closes too.
   // The chapter log (read-only; future chapters "Coming soon") rides on these cards: never a locked button.
   function hubCard() { const hs = hubState({ mission: missionOn(), quest: !!curQuest(), cave: !!st.cave.on });
-    if (hs === 'cancel') { const base = { who: 'redcoat', alt: hintAlt(), no: null, dismiss: true, okKey: false, ok: 'CANCEL QUEST', log: logHtml() };
+    if (hs === 'cancel') { const base = { who: 'redcoat', alt: hintAlt(), no: null, dismiss: true, okKey: false, ok: 'CANCEL QUEST', log: logHtml() + journalHtml() };
       const S = step();
       if (S) return { ...base, who: S.m.giver, kicker: `${chLabel(S.m)} · MISSION ${S.m.i + 1}`, title: S.m.title, quote: 'You\'re on a job, matey. Here\'s your clue again.', note: noteOf(S.s.clue), objective: objLine(), onOk: () => cancelMission() };
       if (curQuest()) { const q = curQuest(); return { ...base, alt: null, kicker: questKicker(q), title: q.title, quote: 'You\'re on a job, matey. Finish it, or call it off.', objective: q.objective, reward: rewardLine(), onOk: () => cancelQuest() }; }
@@ -575,8 +588,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     const g = nextGiver();
     if (g) return { who: g.id, remote: true, alt: null, no: null, dismiss: true, kicker: 'QUEST', title: g.close ? 'CHAPTER COMPLETE' : (g.mission?.title || 'NEXT QUEST'),
       quote: g.close ? 'Come and see me when you can, matey.' : 'Come and find me when you\'re ready for the next job.',
-      objective: returnLine(), log: logHtml(), ok: 'AYE' };
-    const q = nextQuest(); if (!q) return { who: 'redcoat', alt: null, kicker: 'QUESTS', quote: 'That\'s the whole tale so far, matey. The next chapter comes in with the tide.', log: logHtml(), ok: 'AYE' };
+      objective: returnLine(), log: logHtml() + journalHtml(), ok: 'AYE' };
+    const q = nextQuest(); if (!q) return { who: 'redcoat', alt: null, kicker: 'QUESTS', quote: 'That\'s the whole tale so far, matey. The next chapter comes in with the tide.', log: logHtml() + journalHtml(), ok: 'AYE' };
     return { who: 'redcoat', alt: null, no: null, dismiss: true, kicker: questKicker(q), title: q.title, quote: q.briefing, objective: q.objective, reward: rewardLine(), ok: 'START QUEST', onOk: () => startQuest(q) }; }
   function startQuest(q) { if (anyActive()) return; st.lq.cur = q.id; save(); hudSig = ''; pulse(); banner('QUEST', esc(q.place.toUpperCase()), 2000); }
   function cancelCave() { st.cave.on = false; st.cave.off = true; st.cave.msg = ''; save(); hudSig = ''; banner('QUEST CANCELLED', 'THE GOLDEN IDOL · Neon Ned can start it again', 2000, true); }
