@@ -97,11 +97,19 @@ export function caveStone(w,h,{horizontal=false,seed=0,low=false}={}) {
 /* Continuous limestone envelope: three inner/outer galleries and the cap use
  * opposite winding. Portal geometry is physically open (no alpha or DoubleSide).
  */
-export function caveEnvelope(low) {
+export function caveEnvelope(low, strata=false) {
   const pieces=[];
   const shape=(u,v)=>Math.sin(u*5.8+v*3.1)*.18+Math.sin(u*12.7-v*3.0)*.10;
   const edge=(u,v)=>Math.sin(Math.PI*u)*Math.sin(Math.PI*v);
-  function panel(sizeU,sizeV,point,flip=false,mid=0) {
+  // Broad sediment shelves, eroded before the final rock cap. All offsets
+  // recede beyond the established clear planes and vanish at shared edges.
+  const course=(u,v)=>{
+    const phase=55*v+1.36*Math.sin(u*4.7)+.49*Math.sin(u*13.5);
+    const bedding=.16*Math.cos(phase)+.055*Math.cos(2.07*phase+.3);
+    return .47+bedding+.17*shape(u,v)+.07*Math.cos(u*17-v*13);
+  };
+  const rock=strata&&!low?3:0;
+  function panel(sizeU,sizeV,point,flip=false,mid=0,inside=false) {
     const p=[],ix=[];
     for(let j=0;j<=sizeV;j++)for(let i=0;i<=sizeU;i++){
       p.push(...point(i/sizeU,j/sizeV));
@@ -112,18 +120,18 @@ export function caveEnvelope(low) {
     }
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex(ix);g.computeVertexNormals();
-    pieces.push({g,mid});
+    pieces.push({g,mid,inside});
   }
   const uN=low?10:17, vN=low?6:11, x0=6.5, zb=-12.5, z0=5.4;
   // Inner geometry varies only toward its solid side. No face protrudes
   // into the nominal 13 m x 18 m x 7 m chamber.
   for(const side of [-1,1]){
-    panel(uN,vN,(u,v)=>[side*(x0+(.44+shape(u,v))*edge(u,v)),7*v,mix(zb,z0,u)],side===-1);
+    panel(uN,vN,(u,v)=>[side*(x0+(strata?mix(.44+shape(u,v),course(u,v),.40):.44+shape(u,v))*edge(u,v)),7*v,mix(zb,z0,u)],side===-1,rock,true);
     panel(uN,vN,(u,v)=>[side*(x0+.52+(.65+shape(u,v))*edge(u,v)),7.75*v,mix(zb-.52,z0+.62,u)],side!==-1);
   }
-  panel(uN,vN,(u,v)=>[mix(-x0,x0,u),7*v,zb-(.45+shape(u,v))*edge(u,v)]);
+  panel(uN,vN,(u,v)=>[mix(-x0,x0,u),7*v,zb-(strata?mix(.45+shape(u,v),course(u,v),.40):.45+shape(u,v))*edge(u,v)],false,rock,true);
   panel(uN,vN,(u,v)=>[mix(-x0-.52,x0+.52,u),7.75*v,zb-.52-(.55+shape(u,v))*edge(u,v)],true);
-  panel(uN,vN,(u,v)=>[mix(-x0,x0,u),7+(.39+shape(u,v))*edge(u,v),mix(zb,z0,v)]);
+  panel(uN,vN,(u,v)=>[mix(-x0,x0,u),7+(strata?course(v,u)*1.43:.39+shape(u,v))*edge(u,v),mix(zb,z0,v)],false,rock,true);
   // Solid sloped cap, visible to cameras above the cave. Ridge rises toward
   // the mountain in the middle while the four outer edges seal exactly.
   panel(uN,vN,(u,v)=>[mix(-x0-.52,x0+.52,u),7.75+(1.86+shape(u,v))*edge(u,v),mix(zb-.52,z0+.62,v)],true);
@@ -149,12 +157,76 @@ export function caveEnvelope(low) {
     const t=walk(u),[px,py]=profile(t),[x,y]=outline(t,front);
     const r=mix(z0,z0+.62,Number(front));
     return [mix(px,x,v),mix(py,y,v),r+(front?1:-1)*(.17+shape(u,v)*.4)*edge(u,v)];
-  },!front);
+  },!front,front?0:rock,!front);
   panel(total,low?2:4,(u,v)=>{
     const [x,y]=profile(walk(u));
     return [x+Math.sign(x)*.12*edge(u,v),y+.08*edge(u,v),mix(z0,z0+.62,v)];
-  });
+  },false,rock,true);
   return pieces;
+}
+
+
+// Cave-only analytical light bake. The stock color buffer is the receiver:
+// no scene lights, shadow maps, materials, textures or GPU attributes are added.
+const flameCenters=[[-4,2.6,-6],[4,2.6,-6],[2.6,2.6,-11.8]];
+const caveBase=new THREE.Color(), caveOriginal=new THREE.Color();
+export function caveBouncedColor(base,p,n){
+  const {x,y,z}=p;
+  // Cool sky spills through the real aperture. Its off-axis footprint grows
+  // and softens into the gallery, while the wall behind the brow occludes it.
+  const penetration=Math.max(0,5.68-z), shift=-.55+.24*penetration;
+  const angular=(x-shift)/(.94+.205*penetration);
+  const floorSight=(1-smooth(2.55,6.60,y))*(1-smooth(5.48,6.05,z));
+  const faceSky=.26+.74*Math.max(0,(n.x*-.22+n.y*.63+n.z*.70));
+  const skylight=(1-smooth(1.6,13.6,penetration))*Math.exp(-.50*angular*angular)*floorSight*faceSky;
+  // Existing flame bulbs are the sources. Wide soft pools approximate the
+  // first wall/floor return; smaller directional hits face the source.
+  let warmth=0, scatter=0;
+  for(const [tx,ty,tz] of flameCenters){
+    const dx=tx-x,dy=ty-y,dz=tz-z,r2=dx*dx+dy*dy+dz*dz;
+    const r=Math.sqrt(r2+.20), diff=Math.max(0,(dx*n.x+dy*n.y+dz*n.z)/r);
+    const fall=1-smooth(4.15,8.20,r);
+    warmth+=(.30+.70*diff)*(.94*fall/(1+.215*r2));
+    scatter+=.24*fall/(1+.065*r2);
+  }
+  const darkWall=smooth(4.6,7,Math.abs(x)), darkVault=smooth(3.8,7.2,y);
+  const occlusion=.14*darkWall+.13*darkVault+.10*darkWall*(1-smooth(.1,1.32,y));
+  const ambient=.72-occlusion;
+  const r=caveBase.setHex(base).r,g=caveBase.g,b=caveBase.b;
+  const shade=.92+scatter*.20;
+  caveBase.setRGB(
+    Math.min(1,r*(ambient+warmth*1.21+skylight*.47)*shade + warmth*.056),
+    Math.min(1,g*(ambient+warmth*.73+skylight*.73)*shade + warmth*.018),
+    Math.min(1,b*(ambient+warmth*.29+skylight*1.16)*shade + skylight*.040)
+  );
+  // Prevent leaked tint on the outside threshold. Solid exterior shell
+  // faces never enter the bake, even where they adjoin one of these points.
+  const blend=1-smooth(5.38,6.02,z);
+  return caveBase.lerp(caveOriginal.setHex(base),1-blend).getHex();
+}
+
+const chalk=new THREE.Color(), weatheredAsh=new THREE.Color(0x627071), erodedBand=new THREE.Color(0xa6977e);
+const caveContactMinerals=[[-6.3,2.3],[6.3,-.6],[-6.3,-4.8],[6.3,-6.9],[-6.3,-9.7],[6.3,-10.6],[-4.2,-10.7],[4.2,-10.7]];
+export function caveStoneContact(base,p,floor=false){
+  const {x,y,z}=p;
+  chalk.setHex(base);
+  if(floor){
+    let occlusion=0;
+    for(const [cx,cz] of caveContactMinerals){
+      const dx=x-cx,dz=z-cz;
+      occlusion=Math.max(occlusion,1-smooth(.12,3.25,dx*dx+dz*dz));
+    }
+    const edge=smooth(4.6,6.55,Math.abs(x));
+    chalk.lerp(weatheredAsh,(.08+.13*edge)*(.2+.8*occlusion));
+    chalk.multiplyScalar(1-.20*occlusion-.10*edge);
+    return chalk.getHex();
+  }
+  const dip=Math.sin(y*8.3+z*.49+.42*Math.sin(x*.9)+.27*Math.sin(z*1.57));
+  const set=smooth(.63,.98,dip), joint=1-smooth(-.98,-.53,dip);
+  const salts=smooth(.1,.78,wave(x+z*.29,y+z*.24));
+  chalk.lerp(erodedBand,.14*set*(.52+.48*salts)).lerp(weatheredAsh,.12*joint);
+  chalk.multiplyScalar(.91+.12*set-.11*joint);
+  return chalk.getHex();
 }
 
 const lime = new THREE.Color(), wet = new THREE.Color(0x52656a), vein = new THREE.Color(0x8d8171);

@@ -1,5 +1,6 @@
 import { coastalShrub, shoreWildflowers, coastCanopy, shadeTreeLod, bakeTreeTiles, collectTreeTiles, TREE_TILE, COVER_TREE_RADIUS } from './coastalBotany.js';
 import * as CAVE_ART from './skullCaveArt.js';
+import { SKULL_FOOTPATH } from './skullApproach.js';
 import { COAST_TONES, HARBOR_SURFACE_ON, harborSurfaceBlend } from './harborTerrainLook.js';
 // [Raul] PUMPFUN PIRATES on-foot island (PHASE 1 BLOCKOUT, layout review only). Loaded with island.html?foot=1 (dynamic
 // import: the harbor / ship view never downloads or renders it). Two scales: from the ships you see the compact dock-town
@@ -414,7 +415,7 @@ export function pieceBlockers(box, off) { const hit = (x, z) => x >= box.min.x -
     }
     d.off = off; n++;
   }
-  for (const o of [...CIRC, ...BOXES]) if (!o.retiredCurb && hit(o.x, o.z)) { o.off = off; n++; } return n; }
+  for (const o of [...CIRC, ...BOXES]) if (!o.retiredCurb && !o.retiredSkullRear && hit(o.x, o.z)) { o.off = off; n++; } return n; }
 function rebuild(dirty) { if (CHUNKS) for (const c of CHUNKS) if (dirty.has(c.ci + ',' + c.cj)) { for (const g of Object.values(c.geos)) if (g !== c.mesh.geometry) g.dispose(); const old = c.mesh.geometry; c.geos = {}; if (c.lod >= 0) { c.geos[c.lod] = chunkGeo(c.ci, c.cj, c.lod); c.mesh.geometry = c.geos[c.lod]; old.dispose(); } } }
 export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
   // Keep the pre-cut reference for saved edits; zero delta uses the new authored floor.
@@ -581,8 +582,37 @@ function splatAt(i, j, w) {
     const moved=(w[5]+w[6]*bank)*approach;
     w[4]+=moved; w[5]*=1-approach; w[6]*=1-bank*approach;
   }
-  const sk = Math.hypot(x - SKULL.x, z - (SKULL.z + 8)); if (sk < 24) paint(4, 1 - sm(14, 24, sk));
   return w;
+}
+// Paint the single, existing hill surface. The different anchors make the
+// pale exposed buttresses taper irregularly into the vegetated flanks.
+function dressSkullTerrain(x,z,sl,w) {
+  if (x<40||x>153||z<118||z>241) return;
+  const ux=(x-93)/51, uz=(z-176)/61;
+  const zone=1-sm(.55,1,ux*ux+uz*uz);
+  if(!zone)return;
+  const exposed=sm(.19,.74,sl);
+  const seam=.54+.23*Math.sin(x*.23+z*.15)+.21*Math.sin(z*.21-x*.085);
+  const nearMouth=1-sm(8,30,Math.hypot(x-90,z-183));
+  const limestone=zone*Math.max(exposed*(.46+.44*seam),nearMouth*.89)*(1-w[6]);
+  const clay=w[5]*zone;
+  w[5]-=clay;w[4]+=clay;
+  for(let i=2;i<=7;i+=5){
+    const altered=w[i]*limestone;
+    w[i]-=altered;w[4]+=altered;
+  }
+  // Use the same switchback centerline, tessellation and walking floor.
+  // Only brighten/repack the tread; no guard or invisible path surface.
+  if(x>85&&x<127&&z>138&&z<185&&w[6]<.68){
+    const P=SKULL_FOOTPATH.pts;
+    let distance=Infinity;
+    for(let i=1;i<P.length;i++)distance=Math.min(distance,segD(x,z,...P[i-1],...P[i])[0]);
+    const worn=(1-sm(1.35,3.8,distance))*.88*(1-w[6]);
+    if(worn>0){
+      for(let i=0;i<8;i++)w[i]*=1-worn;
+      w[3]+=worn;
+    }
+  }
 }
 // ---------- chunked terrain (5 x 5 chunks, LOD steps 4 / 8 / 16 m, skirts hide LOD cracks) ----------
 const CH = 80; // cells per chunk side (320 m)
@@ -626,6 +656,7 @@ export function chunkGeo(ci, cj, step) {
     pos.push(x, y, z);
     if(seam4 && lagoonSeam(x,z) && ((x+300)%G)===0)seam4.set(x,index);
     splatAt(ii, jj, _w8);
+    if(x>=40&&x<=153&&z>=118&&z<=241)dressSkullTerrain(x,z,slopeAt(ii,jj),_w8);
     const pv = PAINTM.get(IDX(ii,jj));
     if(pv){const a=Math.min(1,pv[1]);for(let k=0;k<8;k++)_w8[k]*=1-a;_w8[pv[0]]+=a;}
     w0.push(_w8[0], _w8[1], _w8[2], _w8[3]); w1.push(_w8[4], _w8[5], _w8[6], _w8[7]);
@@ -1020,7 +1051,7 @@ function addCirc(x, z, r, trunk = 0) {
   if (trunk) o.trunk = trunk;
   CIRC.push(o); hashAdd(o, x, z, r + (trunk ? 0.45 : 0)); return o;
 }
-function addBox(x, z, w, d, yaw, height) { const o = { t: 1, x, z, hx: w / 2, hz: d / 2, c: Math.cos(yaw), s: Math.sin(yaw), ...height }; BOXES.push(o); if (!o.retiredCurb) hashAdd(o, x, z, Math.hypot(w, d) / 2); }
+function addBox(x, z, w, d, yaw, height) { const o = { t: 1, x, z, hx: w / 2, hz: d / 2, c: Math.cos(yaw), s: Math.sin(yaw), ...height }; BOXES.push(o); if (!o.retiredCurb && !o.retiredSkullRear) hashAdd(o, x, z, Math.hypot(w, d) / 2); }
 export function collidersOff(test) { let n = 0; for (const o of [...CIRC, ...BOXES]) if (!o.off && test(o)) { o.off = true; n++; } return n; } // [roundabout-bridge] a piece another area replaced: its old colliders off (o.t 0 = circle { x, z, r }, 1 = box { x, z, hx, hz })
 // [island-rework] walkable area decks (fishing dock, stepping stones, temple floors ...): rect { x, z, hw, hl, yaw, y } or disc { x, z, r, y }
 export const AREA_DECKS = [];
@@ -1064,7 +1095,7 @@ export function areaDeckAt(x, z) { let y = null; for (const d of decksNear(x, z)
   y = Math.max(y ?? -1e9, yy); } return y; }
 const addDeck = (d) => { AREA_DECKS.push({ ...d, c: Math.cos(d.yaw || 0), s: Math.sin(d.yaw || 0) }); };
 export const MAP_CIRCS = () => CIRC; // [v300] coli_check: wing props inside the kerb
-export const MAP_BOXES = () => BOXES.filter(o=>!o.retiredCurb); // map/editor omit the reserved decorative curb IDs
+export const MAP_BOXES = () => BOXES.filter(o=>!o.retiredCurb&&!o.retiredSkullRear); // omit retired built-in obstacle IDs
 export function hitCollider(x, z, rad = 0.45) {
   if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; // [v346] BANKSY's PASS ZONE: nothing blocks inside it
   const list = HASH.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL));
@@ -1109,11 +1140,11 @@ export function applyAdminColliders(pieces) { const P = pieces || {}, ids = obst
     else if (id.startsWith('!cdel_')) { const ob = id.slice(6); if (v && v.d) dels.add(ob); }
     else if (id.startsWith('!cmod_')) { const c = shapeOf(v, false); if (c) mods.set(id.slice(6), c); } }
   for (const ob of dels) { const o = ids.get(ob); if (o) { o.sup = true; sup.push(o); } }
-  for (const [ob, c] of mods) { if (dels.has(ob) || [...RETIRED_ROCK_OBS].some(k => ob === k || ob.startsWith(k + '_'))) continue; const o = ids.get(ob); if (o?.retiredCurb || (o?.trunk && o.off)) continue; if (o) { o.sup = true; sup.push(o); } cols.push({ ...c, id: '!cmod_' + ob, ob }); }
+  for (const [ob, c] of mods) { if (dels.has(ob) || [...RETIRED_ROCK_OBS].some(k => ob === k || ob.startsWith(k + '_'))) continue; const o = ids.get(ob); if (o?.retiredCurb || o?.retiredSkullRear || (o?.trunk && o.off)) continue; if (o) { o.sup = true; sup.push(o); } cols.push({ ...c, id: '!cmod_' + ob, ob }); }
   Object.assign(ADMIN_COL, { cols, nocs, mods, dels, sup, ver: ADMIN_COL.ver + 1 }); return ADMIN_COL; }
 /** built-ins (with their ids + current shapes) within r m of (x, z), for the owner's 👁 SHOW COLLISIONS */
 export function obstaclesNear(x, z, r = 140) { const ids = obstacleIds(), out = [];
-  for (const [id, o] of ids) { if (o.retiredCurb) continue; const d = Math.hypot(o.x - x, o.z - z); if (d > r + (o.r || Math.hypot(o.hx || 0, o.hz || 0))) continue; out.push({ id, o, off: !!o.off, del: ADMIN_COL.dels.has(id), mod: ADMIN_COL.mods.has(id), shape: obstacleShape(o) }); }
+  for (const [id, o] of ids) { if (o.retiredCurb || o.retiredSkullRear) continue; const d = Math.hypot(o.x - x, o.z - z); if (d > r + (o.r || Math.hypot(o.hx || 0, o.hz || 0))) continue; out.push({ id, o, off: !!o.off, del: ADMIN_COL.dels.has(id), mod: ADMIN_COL.mods.has(id), shape: obstacleShape(o) }); }
   return out; }
 
 // ---------- buildings + props (look.js material ids: 2 wood, 3 rock, 4 roof, 5 bark, 6 leaf, 7 plaster, 8 dirt, 10 cobble, 11 stone, 12 rope/cloth) ----------
@@ -1655,9 +1686,6 @@ export function highBridgeAt(x, z, ly = LAYER) { if (ly === null || !HIGH_BRIDGE
     if (along < -0.6 || along > B.L + 0.6 || Math.abs(across) > B.half + 0.6) continue; const y = B.yAt(along / B.L); if (ly < y - 2) continue;
     return { y, inside: Math.abs(across) <= B.half }; } return null; }
 export const DIGS = [];
-const jagCone = (r, h, seg, seed) => { const g = new THREE.ConeGeometry(r, h, seg, 5), P = g.attributes.position;
-  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), t = 0.5 - y / h, k = 1 + 0.3 * t * Math.sin(x * 0.9 + seed) * Math.sin(z * 1.1 + seed * 2) + 0.12 * t * Math.sin(y * 0.8 + seed); P.setXYZ(i, x * k, y, z * k); }
-  g.computeVertexNormals(); return g; };
 // [ruins t2003u] BANKSY: "make it a golden v7 pirate". The real V7 male body, frozen in his idle pose, cast in polished gold, on the altar
 function goldPirateStatue(root, low) {
   if (typeof document === 'undefined') return;
@@ -1728,9 +1756,7 @@ export function buildInland(A, low, F, terrainTorches = null) {
   { const S0 = SKULL, y = S0.y, p = poi('skullpeak', 'Skull Peak: treasure cave (walk in)', S0.x, S0.z - 6, { clear: 45 });
     const R = Math.PI, toW = (lx, lz) => [S0.x + Math.cos(R) * lx + Math.sin(R) * lz, S0.z - Math.sin(R) * lx + Math.cos(R) * lz];
     KPG = 'skull';
-    if (NP) {
-      for (let i = 0; i < 6; i++) { const [sx, sz] = toW(-16 + i * 6.4, -18 - hash(i, 9) * 8); np('spire0', NM(sx, y - 2, sz, i * 1.3, 6 + hash(i, 7) * 3, 7 + hash(i, 8) * 4)); }
-    }
+    // The old ornamental cliff spires had no matching physical bodies.
     k.at(M(S0.x, y, S0.z, R), () => {
       const indexed = skullRelief(low), face = indexed.toNonIndexed(); indexed.dispose();
       const tint = new THREE.Color(), colors = face.attributes.color;
@@ -1768,35 +1794,57 @@ export function buildInland(A, low, F, terrainTorches = null) {
           M(sx*10.4,6.9,-1.0,0,sx*.14,sx*.35,[1.19,1.43,1.14]),sx);
       }
       if (caveArtReady) {
+      const bakeCave=typeof CAVE_ART.caveBouncedColor==='function' &&
+        !(typeof location!=='undefined' && /[?&]caveLight=0(&|$)/.test(location.search));
+      const litPos=new THREE.Vector3(), litNrm=new THREE.Vector3();
+      const litCave=(g,base,m=null,parent=null)=>{
+        if(!bakeCave)return base;
+        const tm=parent?(m?parent.clone().multiply(m):parent):m;
+        const normalMatrix=tm?new THREE.Matrix3().getNormalMatrix(tm):null;
+        const gn=g.attributes.normal, gi=g.index;
+        return (p,i)=>{
+          litPos.copy(p);if(tm)litPos.applyMatrix4(tm);
+          litNrm.fromBufferAttribute(gn,gi?gi.getX(i):i);
+          if(normalMatrix)litNrm.applyNormalMatrix(normalMatrix);
+          return CAVE_ART.caveBouncedColor(typeof base==='function'?base(p,i):base,litPos,litNrm);
+        };
+      };
+      const litW=(g,c,mat,m,parent=null)=>W(k,g,litCave(g,c,m,parent),mat,m,false);
+      const layerCave=typeof CAVE_ART.caveStoneContact==='function' &&
+        !(typeof location!=='undefined' && /[?&]caveStrata=0(&|$)/.test(location.search));
+      const floorLocal=new THREE.Vector3();
+      const layeredWall=layerCave ? p=>CAVE_ART.caveStoneContact(cavePigment(p),p) : cavePigment;
+      const layeredFloor=layerCave ? p=>CAVE_ART.caveStoneContact(caveFloorPigment(p),floorLocal.set(p.x,p.y+.08,p.z-3.5),true) : caveFloorPigment;
       k.detail('skull_cave_limestone', () => {
-        for (const {g,mid} of caveEnvelope(low)) W(k,g,cavePigment,mid,null,false);
+        for (const {g,mid,inside} of caveEnvelope(low,layerCave)) W(k,g,inside?litCave(g,layeredWall):cavePigment,mid,null,false);
         const floor = caveStone(13,18,{low,horizontal:true,seed:5});
-        floor.rotateX(-Math.PI/2); W(k,floor,caveFloorPigment,0,M(0,.08,-3.5),false);
+        floor.rotateX(-Math.PI/2); litW(floor,layeredFloor,layerCave&&!low?3:0,M(0,.08,-3.5));
         // Quartz/calcite crystals are embedded near the wall, not cones on pedestals.
         for (const [si,sx,z] of [[0,-1,2.3],[1,1,-.6],[2,-1,-4.8],[3,1,-6.9],[4,-1,-9.7],[5,1,-10.6]]) {
           const x=sx*6.3;
-          W(k,jitter(new THREE.IcosahedronGeometry(.77,0),.12,si),0x555d59,0,M(x,.15,z,si,0,0,[.8,.58,1.45]),false);
+          litW(jitter(new THREE.IcosahedronGeometry(.77,0),.12,si),0x555d59,0,M(x,.15,z,si,0,0,[.8,.58,1.45]));
           for(let j=0;j<(low?3:6);j++){
             const a=j*2.4+si*.7,h=.29+hash(j,si+12)*.72;
             const q=new THREE.CylinderGeometry(.065+.016*(j%2),.12+.022*(j%2),h,5);
-            W(k,q,p=>p.y>.17?(j%2?0xadc8b6:0x9bcfc4):0x54736f,0,
-              M(x-sx*(.15+hash(j,8)*.37),.14+h*.32,z+Math.sin(a)*.55,a,Math.cos(a)*.36,sx*.44),false);
+            litW(q,p=>p.y>.17?(j%2?0xadc8b6:0x9bcfc4):0x54736f,0,
+              M(x-sx*(.15+hash(j,8)*.37),.14+h*.32,z+Math.sin(a)*.55,a,Math.cos(a)*.36,sx*.44));
           }
         }
         // Two stranded strongboxes and small metallic spills replace the nine
         // bright domes. All dressing remains clear of the main altar aisle.
         for(const sx of [-1,1]){
-          k.at(M(sx*4.2,0,-10.7,sx*-.23),()=>{
-            W(k,box(1.62,.62,.84),0x6b4b34,2,M(0,.35,0),false);
-            W(k,box(1.7,.13,.9),0x594332,2,M(0,.91,-.29,0,-.77),false);
-            for(const ex of [-.6,.6])W(k,box(.08,.63,.91),0x4f4840,0,M(ex,.35,0),false);
-            W(k,box(.16,.2,.04),0x8f7653,0,M(0,.45,.43),false);
+          const chest=M(sx*4.2,0,-10.7,sx*-.23);
+          k.at(chest,()=>{
+            litW(box(1.62,.62,.84),0x6b4b34,2,M(0,.35,0),chest);
+            litW(box(1.7,.13,.9),0x594332,2,M(0,.91,-.29,0,-.77),chest);
+            for(const ex of [-.6,.6])litW(box(.08,.63,.91),0x4f4840,0,M(ex,.35,0),chest);
+            litW(box(.16,.2,.04),0x8f7653,0,M(0,.45,.43),chest);
           });
           for(let i=0;i<(low?11:22);i++){
             const a=i*2.399963+sx*.8,r=.24+Math.sqrt(i+1)*.245;
             const gx=sx*3.9+Math.cos(a)*r,gz=-9.45+Math.sin(a)*r*.63;
-            W(k,cyl(.045+.026*hash(i,4),.065,.018,low?5:7),i%5===0?0xe1bd76:i%2?0xb7985d:0xa28b66,0,
-              M(gx,.158+hash(i,19)*.015,gz,a,.045*Math.sin(a),.035*Math.cos(a)),false);
+            litW(cyl(.045+.026*hash(i,4),.065,.018,low?5:7),i%5===0?0xe1bd76:i%2?0xb7985d:0xa28b66,0,
+              M(gx,.158+hash(i,19)*.015,gz,a,.045*Math.sin(a),.035*Math.cos(a)));
           }
         }
       });
@@ -1821,10 +1869,15 @@ export function buildInland(A, low, F, terrainTorches = null) {
         W(k, box(0.9, 1.5, 0.12), 0x3a2e22, 0, M(0, 2.0, -0.42), false);   // the dark idol-shaped niche
         // [ruins t2003u] the idol is now a golden V7 pirate statue (goldPirateStatue, loaded after the kit)
         for (let i = 0; i < 21; i++) k.add(new THREE.OctahedronGeometry(0.07, 0), i % 3 ? 0xd9a531 : 0xffcf4a, { m: M(-0.95 + (i % 7) * 0.32, 1.27, 0.12 + Math.floor(i / 7) * 0.16), outline: false, mat: 0 }); });
-      if (!NP) for (let i = 0; i < 6; i++) W(k, jagCone(6 + hash(i, 7) * 4, 22 + hash(i, 8) * 16, low ? 5 : 7, i), (px, py) => (py > 0 ? 0x9a8f80 : 0x7a6f62), 3, M(-16 + i * 6.4, 10, -18 - hash(i, 9) * 8, i), false);
+      if (!NP) k.pn += 6; // reserve the retired fallback landmark piece IDs
     });
     for (const [lx, lz, sx] of [[-4, -6, 1], [4, -6, -1], [2.6, -11.8, 1]])   /* [ruins] back torch moved off the idol altar */ { const [x, z] = toW(lx, lz); F.push({ x, y: y + 2.4, z, cave: true, flameGain: .58 }); k.detail('skull_cave_braziers', () => { W(k, cyl(.21,.32,.29,7), 0x605c51, 0, M(x, y + .25, z), false); W(k, cyl(.07,.13,2.18,7), 0x453d34, 0, M(x, y + 1.22, z), false); }); W(k, cyl(.31,.14,.21,8), 0x594834, 0, M(x, y + 2.35, z), false); }
-    for (const [cx, cz, w, d] of [[-11.5, -2.5, 9, 22], [11.5, -2.5, 9, 22], [0, -19, 32, 12], [-5, 6.2, 4, 2.2], [5, 6.2, 4, 2.2]]) { const [x, z] = toW(cx, cz); addBox(x, z, w, d, R); }
+    for (const [cx, cz, w, d] of [[-11.5, -2.5, 9, 22], [11.5, -2.5, 9, 22], [0, -19, 32, 12], [-5, 6.2, 4, 2.2], [5, 6.2, 4, 2.2]]) { const [x, z] = toW(cx, cz);
+      addBox(x,z,w,d,R,cz===-19?{off:true,retiredSkullRear:true}:undefined);
+    }
+    // Follow the actual back wall, not the former spires' broad strip.
+    // The back of the hill is free while the room remains closed.
+    { const [x,z]=toW(0,-13.15);addBox(x,z,14.12,1.32,R,{y0:y-.20,y1:y+7.79}); }
     const [ex, ez] = toW(0, 8); INTERACT.push({ id: 'cave', x: ex, z: ez, r: 4, label: 'TREASURE CAVE · walk in', info: true });
     { const [ax, az] = toW(0, -11.75); addBox(ax, az, 2.6, 1.3, R); const [qx, qz] = toW(0, -10.4); INTERACT.push({ id: 'skull_idol_altar', area: 'jungle_ruins', x: qx, z: qz, r: 2.2, label: 'E · IDOL ALTAR · 21 SHARDS' }); }   // [ruins] 21 Idol Shards -> Golden Idol
   }

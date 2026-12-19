@@ -197,6 +197,35 @@ if (isM > 0) {
       float bedding=sin(vOP.y*.64+vOP.x*.047-vOP.z*.052+(L[4].y-.5)*3.20);
       diffuseColor.rgb*=1.0+harbor*cliff*bedding*.065;
     }
+    // Skull Peak reads as layered natural limestone, not a masonry tile.
+    // No extra samples or lookups; all stains live on the terrain itself.
+    if(vOP.x>40.0 && vOP.x<153.0 && vOP.z>118.0 && vOP.z<241.0){
+      vec2 hill=(vOP.xz - vec2(93.0,176.0))/vec2(51.0,61.0);
+      float blend=1.0-smoothstep(.55,1.0,dot(hill,hill));
+      float rock=smoothstep(.18,.77,vW1.x)*blend;
+      float dust=smoothstep(.19,.79,vW0.w)*blend;
+      vec2 p=vOP.xz-vec2(90.,185.);
+      float kink=.31*sin(p.x*.17+p.y*.18)+.18*sin(p.y*.37-p.x*.12);
+      float stratum=vOP.y*.71+p.x*.063+p.y*.16+kink;
+      float ledge=fract(stratum);
+      float feather=clamp(fwidth(stratum)*.5,.018,.15);
+      float joint=1.0-smoothstep(.04,.07+feather,ledge);
+      float lip=smoothstep(.08,.18,ledge)*(1.-smoothstep(.22,.40,ledge));
+      float seamContinuity=.38+.62*smoothstep(.17,.83,.5+.36*sin(p.x*.23+p.y*.18+vOP.y*.17+kink));
+      float seep=smoothstep(.58,.96,.52+.30*sin(p.x*.31-p.y*.23+kink)+.17*sin(p.y*.65+p.x*.08));
+      float vein=smoothstep(.70,.92,.54+.33*sin(stratum*.38+.6*sin(p.x*.17)));
+      float coarse=smoothstep(.20,.80,L[4].x*.68+L[4].y*.32);
+      vec3 chalk=mix(vec3(.195,.189,.157),vec3(.447,.419,.355),coarse*.68+vein*.30);
+      chalk=mix(chalk, chalk*vec3(.60,.70,.61),seep*.44);
+      chalk*=1.0-seamContinuity*(.22*joint-.085*lip);
+      ${low?'':`
+      float flake=fract(p.x*.41-p.y*.29+vOP.y*.16+.32*L[4].y);
+      chalk*=1.-.17*(1.-smoothstep(.016,.05+fwidth(flake),flake))*(.5+.5*seep);
+      `}
+      diffuseColor.rgb=mix(diffuseColor.rgb,chalk,rock*.88);
+      vec3 dustTint=mix(vec3(.205,.173,.126),vec3(.383,.315,.228),grit*.74+field*.24);
+      diffuseColor.rgb=mix(diffuseColor.rgb,dustTint,dust*.72);
+    }
     ${road ? `
     float roadWeight = texture2D(uRoad,(vOP.xz-uRoadUV.xy)*uRoadUV.zw).r;
     roadWeight *= smoothstep(0.81,0.90,normalize(vON).y);
