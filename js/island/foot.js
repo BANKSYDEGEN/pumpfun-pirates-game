@@ -29,7 +29,7 @@ import { paveCover, PAVE_TOWN_BB } from './paveCover.js'; // [ground-lowres] cut
 import * as BT from './battery.js'; // [Timothy] headland battery: ramp, gun deck, playable guns
 import * as BA from './battleAreas.js'; // [Timothy] battle areas: MUSKET RANGE + SWORD PIT (pads, paths, art)
 import * as COLI from './coliseum.js'; // [Emerly] intact colosseum (&coliseum=0 = off)
-import { clearAt as cottageClearAt, indoorOrPadAt as cottagePadAt, COTTAGES_ON, COTTAGE_FORK_PAVING, inCottageFork } from './areas/cottages.js'; // [post/cottages] no trees/grass in cottages / well
+import { clearAt as cottageClearAt, indoorOrPadAt as cottagePadAt, COTTAGES_ON, COTTAGE_FORK_PAVING, COTTAGE_WALKS, inCottageFork } from './areas/cottages.js'; // [post/cottages] no trees/grass in cottages / well
 const PV2 = COAST_ON_PV2();
 function COAST_ON_PV2() { return PV.PLAZA_V2 && CO.COAST_ON; }
 const COASTM = CO.COAST_ON;
@@ -165,13 +165,13 @@ const G = 4, X0 = COASTM ? -940 : -820, Z0 = -820, NX = COASTM ? 410 : 380, NZ =
 const IDX = (i, j) => j * (NX + 1) + i;
 const Hg = new Float32Array((NX + 1) * (NZ + 1)), SDg = new Float32Array(Hg.length);
 const TRg = new Float32Array(Hg.length).fill(99), RVg = new Float32Array(Hg.length).fill(99), RVl = new Float32Array(Hg.length), STg = new Float32Array(Hg.length).fill(99);
-function stamp(path, R, D, L = null, lv = null) {
+function stamp(path, R, D, L = null, lv = null, inset = 0) {
   let s = 0; const Ltot = L ? pathLen(path) : 1;
   for (let k = 0; k < path.length - 1; k++) { const [ax, az] = path[k], [bx, bz] = path[k + 1], sl = Math.hypot(bx - ax, bz - az);
     const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - R - X0) / G)), i1 = Math.min(NX, Math.ceil((Math.max(ax, bx) + R - X0) / G));
     const j0 = Math.max(0, Math.floor((Math.min(az, bz) - R - Z0) / G)), j1 = Math.min(NZ, Math.ceil((Math.max(az, bz) + R - Z0) / G));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const [d, t] = segD(X0 + i * G, Z0 + j * G, ax, az, bx, bz); const q = IDX(i, j);
-      if (d < D[q]) { D[q] = d; if (L) L[q] = lv((s + t * sl) / Ltot); } }
+      if (d + inset < D[q]) { D[q] = d + inset; if (L) L[q] = lv((s + t * sl) / Ltot); } }
     s += sl; }
 }
 // [Raul] SWIM COVE (BANKSY): carve CO.SWIM_COVE into the west beach: pool floor (shallow west -> deep east), a low sand / rock rim
@@ -248,6 +248,9 @@ const PAVE = { full: 2.6, out: 4.0 }; // cobble material is unchanged; none of i
 const PAVED_PATHS = AREA_TERRAIN.paths.filter(p => p.pave).map(p => catmull(p.pts, false, 3));
 const COTTAGE_FORK_PAINT = COTTAGES_ON && RB_ON && RBB_ON ? COTTAGE_FORK_PAVING.map(p => catmull(p,false,1)) : [];
 const PVg = new Float32Array(Hg.length).fill(99); for (const P of TRAIL_A_PAINT) stamp(P, 8, PVg); stamp(TRAILS.B, 8, PVg); for (const P of [...PAVED_PATHS,...COTTAGE_FORK_PAINT]) stamp(P, 8, PVg);
+// Paint only. Do not grade the green or feed these short walks to the trail editor.
+const COURT_PAINT = COTTAGE_WALKS.map(({pts,inset}) => ({ path: catmull(pts,false,1), inset }));
+for (const {path,inset} of COURT_PAINT) stamp(path, 8, PVg, null, null, Math.min(inset,.6));
 const PAVE_DIGS = activeDigs().map(d => [d.x, d.z]);
 // [path-hotfix] BANKSY 9:48-9:50 PM (live v175) 'how do i get up here' / 'and this before bridge': the cobbles wrapped up the bridge
 // cuttings' near-vertical walls (stretched, read as a climbable stone terrace). Paving is the walk surface only: none past ~35 deg (grade 0.7),
@@ -270,25 +273,30 @@ export function roadMask(low) {
   if (_roadMaskCache[step]) return _roadMaskCache[step];
   const w = NX * G / step + 1, h = NZ * G / step + 1;
   const data = new Uint8Array(w * h);
-  for (const path of [...TRAIL_A_PAINT, TRAILS.B, ...PAVED_PATHS, ...COTTAGE_FORK_PAINT]) {
+  function paintLine(path, inset=0) {
+    const reach = PAVE.out-inset;
     for (let k = 1; k < path.length; k++) {
       const [a,b] = path[k-1], [c,d] = path[k];
       if (a === c && b === d) continue;
-      const left = Math.max(0, Math.ceil((Math.min(a,c)-4-X0)/step));
-      const top = Math.max(0, Math.ceil((Math.min(b,d)-4-Z0)/step));
-      const right = Math.min(w-1, (Math.max(a,c)+4-X0)/step);
-      const bottom = Math.min(h-1, (Math.max(b,d)+4-Z0)/step);
+      const left = Math.max(0, Math.ceil((Math.min(a,c)-reach-X0)/step));
+      const top = Math.max(0, Math.ceil((Math.min(b,d)-reach-Z0)/step));
+      const right = Math.min(w-1, (Math.max(a,c)+reach-X0)/step);
+      const bottom = Math.min(h-1, (Math.max(b,d)+reach-Z0)/step);
       for (let j=top; j<=bottom; j++) for (let i=left; i<=right; i++) {
         const n = j*w+i;
         if (data[n] === 255) continue;
         const x = X0+i*step, z = Z0+j*step;
-        const dist = segD(x,z,a,b,c,d)[0];
+        const dist = segD(x,z,a,b,c,d)[0] + inset;
         if (dist >= PAVE.out) continue;
         const q = IDX(Math.round(i*step/G), Math.round(j*step/G));
         data[n] = Math.max(data[n], Math.round(255*paveAt(q,x,z,dist)));
       }
     }
   }
+  for (const path of [...TRAIL_A_PAINT, TRAILS.B, ...PAVED_PATHS, ...COTTAGE_FORK_PAINT]) paintLine(path);
+  // A texel spans four metres on compact phones. Keep narrow paths
+  // connected even where their centres fall halfway between texels.
+  for (const {path,inset} of COURT_PAINT) paintLine(path,step===4 ? Math.min(inset,.60) : inset);
   const tex = new THREE.DataTexture(data,w,h,THREE.RedFormat);
   tex.magFilter = tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
@@ -1246,7 +1254,7 @@ export function applyAdminColliders(pieces) { const P = pieces || {}, ids = obst
     else if (id.startsWith('!cdel_')) { const ob = id.slice(6); if (v && v.d) dels.add(ob); }
     else if (id.startsWith('!cmod_')) { const c = shapeOf(v, false); if (c) mods.set(id.slice(6), c); } }
   for (const ob of dels) { const o = ids.get(ob); if (o) { o.sup = true; sup.push(o); } }
-  for (const [ob, c] of mods) { if (dels.has(ob) || [...RETIRED_ROCK_OBS].some(k => ob === k || ob.startsWith(k + '_'))) continue; const o = ids.get(ob); if (o?.retiredCurb || o?.retiredSkullRear || (o?.trunk && o.off)) continue; if (o) { o.sup = true; sup.push(o); } cols.push({ ...c, id: '!cmod_' + ob, ob }); }
+  for (const [ob, c] of mods) { if (dels.has(ob) || COLI.retiredStairBoxId(ob) || [...RETIRED_ROCK_OBS].some(k => ob === k || ob.startsWith(k + '_'))) continue; const o = ids.get(ob); if (o?.retiredCurb || o?.retiredSkullRear || (o?.trunk && o.off)) continue; if (o) { o.sup = true; sup.push(o); } cols.push({ ...c, id: '!cmod_' + ob, ob }); }
   Object.assign(ADMIN_COL, { cols, nocs, mods, dels, sup, ver: ADMIN_COL.ver + 1 }); return ADMIN_COL; }
 /** built-ins (with their ids + current shapes) within r m of (x, z), for the owner's 👁 SHOW COLLISIONS */
 export function obstaclesNear(x, z, r = 140) { const ids = obstacleIds(), out = [];
@@ -1791,7 +1799,7 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
   });
   buildSwimCove(k, at, low);                                                                       // [Raul] SWIM COVE (BANKSY)
   BA.buildArt({ k, W, box, cyl, T, H, addBox, addCirc, torchPost, barrel, crate, F, C: { STONE, STONE_D, WOOD, WOOD_D, IRON } }); // [Timothy] battle areas: range + pit (static art, colliders)
-  COLI.buildArt({ rentLot: PV.rentLot, squadOverlap: (a, b, c, d) => !!(PV.squadOverlap?.(a, b, c, d) || PV.casinoOverlap?.(a, b, c, d)), /* [Timothy] + the casino */ k, W, box, cyl, T, H, addBox, addCirc, addDeck, torchPost, barrel, crate, F, C: { STONE, STONE_D, WOOD, WOOD_D, IRON } }); // [Emerly] intact colosseum shell + gates + stores
+  COLI.buildArt({ low, rentLot: PV.rentLot, squadOverlap: (a, b, c, d) => !!(PV.squadOverlap?.(a, b, c, d) || PV.casinoOverlap?.(a, b, c, d)), /* [Timothy] + the casino */ k, W, box, cyl, T, H, addBox, addCirc, addDeck, torchPost, barrel, crate, F, C: { STONE, STONE_D, WOOD, WOOD_D, IRON } }); // [Emerly] intact colosseum shell + gates + stores
   return k;
 }
 // [Raul] SWIM COVE art (merged into the coast kit: 0 extra draw calls): jetty on posts + 4 steps up to a diving tower with rails and

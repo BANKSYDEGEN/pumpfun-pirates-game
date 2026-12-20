@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v865'; // Adaptive performance and distant skull LOD.
+const VERSION = 'pfp-v866'; // Crown Stair, accessories and cottage district.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -151,6 +151,7 @@ const SHELL = [
   "./js/petRig.js", "./js/petMotion.js", "./js/onfoot/pets.js", "./js/features.js", "./js/graphicsBudget.js", "./js/onfoot/followPath.js", // [v198] Raul: ground pets that follow you (rig + gait), parrot flight
   "./js/carryWeapons.js", "./js/carryRules.js", // [v202] Raul: the carried sword + back musket
   "./js/pirateItems.js", // [Raul] pirate items (crown, tricorn, hooks, peg legs, shirt, suit) behind js/pirateGear.js
+  "./js/capeEmbroidery.js", "./js/capeFit.js", "./js/eyewearFit.js", "./js/faceFit.js", "./js/headwearFit.js", "./js/limbFit.js",
   "./js/pirateTailoring.js", "./js/trouserFit.js",
   "./js/crewV4.js", // V7 shared ship crew templates
   "./js/crewNativeV7.js",
@@ -234,6 +235,7 @@ const SHELL = [
   "./js/island/riverWater.js", // [clean-water] AAA river + lagoon + waterfall plunge (&riverfx=0)
   "./js/island/digSpots.js", // [v149] dig-spot registry (foot.js + dock/treasure.js import it)
   "./js/island/digSpotArt.js",
+  "./js/island/crownStair.js", "./js/island/areas/cottageWalks.js", "./js/island/areas/cottageArchitecture.js", "./js/island/areas/cottageJoinery.js", "./js/island/areas/cottageBatch.js", "./js/island/areas/cottageWell.js", "./js/island/areas/cottagePlanting.js", "./js/island/areas/cottageCourt.js",
   "./js/island/areas/index.js", "./js/island/areas/common.js", "./js/island/areas/flags.js", "./js/island/areas/lagoon.js", "./js/island/areas/lagoonDock.js", "./js/island/areas/lagoonArt.js", "./js/island/areas/fishing2.js", "./js/island/areas/fishTune.js", "./js/island/areas/jungle.js", "./js/island/areas/route.js", "./js/island/areas/ropeBridge.js", "./js/island/areas/fort.js", "./js/island/areas/hillRound.js", "./js/island/areas/fountainCourt.js", "./js/island/areas/cottages.js", // [v150] island rework areas (lagoon v150, jungle v151)
   "./js/island/plazaTown.js", // [Timothy] ?plaza=2 harbor town blockout (foot.js imports it)
   "./js/island/battery.js", // [Timothy] headland battery: ramp, gun deck, guns (foot.js imports it)

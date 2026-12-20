@@ -1,10 +1,11 @@
-// [post/cottages] Charming red-roofed village at BANKSY's Build Mode LOCATION MARKERS
-// (+mw2osffcajh8 / +mw2oslf9ghm9). Those stock houses are suppressed in terrainEdit while
-// COTTAGES_ON; this area builds 4 bespoke cottages along ONE continuous cobblestone
-// cottage_lane (pave:true → foot.js splat + buildKerbs, same as Trail A). NO path-ribbon box slabs
-// slab clutter. Wishing well sits on the inner grass green, well clear of every path.
-// Kill switch: &cottages=0.
+// Four owner-linked houses on Lantern Lane. The public court, the stair
+// landing and private garden walks are paint only. ?cottageCourt=0 restores
+// the former art and Build Mode numbering. ?cottages=0 disables this cell.
 import * as THREE from 'three';
+import { buildHouse } from './cottageArchitecture.js';
+import { palms } from './cottagePlanting.js';
+import { dressCourt } from './cottageCourt.js';
+import { courtOn, walksFor, walkClearance, seats, lamps } from './cottageWalks.js';
 import { Kit, M, box, cyl, hash, W, C } from './common.js';
 
 export const COTTAGES_ON = !(typeof location !== 'undefined' && /[?&]cottages=0(&|$)/.test(location.search));
@@ -110,6 +111,9 @@ export const COTTAGES = [
   // 4 NE: 1-story garden cottage, red shutters
   { id: 'garden',  kind: 'garden',  x: -388.99, z: -111.15, ry: -3.0321, tint: 3, frontZ: 4.85, shut: 3 },
 ];
+
+export const COTTAGE_WALKS = COTTAGES_ON && courtOn ? walksFor(COTTAGES, WELL) : [];
+const onWalk = walkClearance(COTTAGE_WALKS);
 
 function glow(k, x, y, z, r = 0.18) {
   k.add(new THREE.SphereGeometry(r, 6, 4), 0xffd36b, { bucket: 'glow', m: M(x, y, z), outline: false });
@@ -321,7 +325,10 @@ export const COTTAGE_FORK_PAVING = [
 // still excluded by foot.js; this only seats the visible road through the fork.
 export const inCottageFork = (x,z) => COTTAGES_ON &&
   ((x > -420 && x < -399 && z > -133.5 && z < -114.4) ||
-   (x >= -399 && x <= -396 && z > -121 && z < -115));
+   (x >= -399 && x <= -396 && z > -121 && z < -115) ||
+   // Range broad phase used to erase the surviving Trail A below the stairs.
+   // foot.paveAt still excludes the exact live firing range.
+   (courtOn && x > -413 && x < -393 && z >= -154 && z < -129));
 const GREEN_WALKS = [
   [[-391.5,-130.9],[-391.9,-127.1],[-393.0,-124.4],[-394.2,-121.1]],
   [[-389.0,-136.55],[-385,-137.25],[-381.5,-137.2],[-376.5,-136.5],[-371.4,-137.5]],
@@ -507,12 +514,15 @@ function foundationSkirt(k, c, H) {
 // Oriented AABB in cottage local space: walls + 3.5 m margin (porch / apron / eaves).
 export function clearAt(x, z) {
   if (!COTTAGES_ON) return false;
+  if (courtOn && x>-401 && x<-347 && z>-160 && z<-103 && palms.some(([a,b])=>(a-x)**2+(b-z)**2<15)) return true;
+  if (courtOn && onWalk(x,z,1.0)) return true;
   if (Math.hypot(x - WELL.x, z - WELL.z) < 4.0) return true;
   for (const c of COTTAGES) {
     const [bw, bd] = COL_SIZES[c.kind] || [8, 7];
     const dx = x - c.x, dz = z - c.z;
     const lx = dx * Math.cos(c.ry) - dz * Math.sin(c.ry);
     const lz = dx * Math.sin(c.ry) + dz * Math.cos(c.ry);
+    if (courtOn && Math.abs(lx)<3 && Math.abs(lz+c.frontZ+3.95)<2.25) return true;
     // Extra +Z margin covers the front porch + stone apron beyond the footprint
     const mx = bw / 2 + 3.5, mzBack = bd / 2 + 3.5, mzFront = Math.max(bd / 2, c.frontZ || 4.5) + 3.5;
     if (Math.abs(lx) <= mx && lz >= -mzBack && lz <= mzFront) return true;
@@ -522,12 +532,14 @@ export function clearAt(x, z) {
 // Tighter pad check for grass tufts (floors / porch / apron / well rim) — no blades through stone.
 export function indoorOrPadAt(x, z) {
   if (!COTTAGES_ON) return false;
+  if (courtOn && onWalk(x,z,0)) return true;
   if (Math.hypot(x - WELL.x, z - WELL.z) < 2.2) return true; // well stone rim pad
   for (const c of COTTAGES) {
     const [bw, bd] = COL_SIZES[c.kind] || [8, 7];
     const dx = x - c.x, dz = z - c.z;
     const lx = dx * Math.cos(c.ry) - dz * Math.sin(c.ry);
     const lz = dx * Math.sin(c.ry) + dz * Math.cos(c.ry);
+    if (courtOn && Math.abs(lx)<3 && Math.abs(lz+c.frontZ+3.95)<2.25) return true;
     const mx = bw / 2 + 0.6, mzBack = bd / 2 + 0.6, mzFront = Math.max(bd / 2, c.frontZ || 4.5) + 1.8;
     if (Math.abs(lx) <= mx && lz >= -mzBack && lz <= mzFront) return true;
   }
@@ -539,53 +551,58 @@ export function indoorOrPadAt(x, z) {
 function buildCottagesFar({ MATS, OUT, H }) {
   const kf = new Kit(), far = new THREE.Group(); far.name = 'area_cottages_far';
   const flat = (k,w,h,x,y,z,color) => W(k,new THREE.PlaneGeometry(w,h),color,M(x,y,z),false);
-  for (const c of COTTAGES) {
-    const shape = MASS[c.kind], {w,d,chim} = shape;
-    const y = H(c.x,c.z), wall = PLASTER[c.tint % PLASTER.length], roof = ROOFS[c.tint % 4], shutter = SHUTTER[c.shut];
-    const top = eaves(shape),fz = d/2;
-    foundationSkirt(kf,c,H);
-    kf.at(M(c.x,y,c.z,c.ry), () => {
-      W(kf,box(w+.55,.35,d+.55),C.STONE,M(0,.40,0),false);
-      W(kf,box(w,shape.ground,d),C.STONE,M(0,.55+shape.ground/2,0),false);
-      W(kf,box(w+shape.wx,shape.loft,d+shape.dz),wall,M(0,upperBase(shape)+shape.loft/2,0),false);
-      const {rise}=pitchedRoof(kf,w,d,top,roof,ROOFS[(c.tint+1)%4],false);
-      gables(kf,w,d,top,rise,wall);
-      const [cx,cy,cz] = [w*chim[0], top+rise*chim[1], d*chim[2]];
-      W(kf,box(.9,2.5,.9),C.STONE,M(cx,cy+1.25,cz),false);
-      W(kf,box(1.15,.25,1.15),C.STONE_D,M(cx,cy+2.6,cz),false);
-      W(kf,box(.29,.35,.29),C.STONE_D,M(cx,cy+2.9,cz),false);
-      flat(kf,w+.13,.22,0,upperBase(shape)-.05,fz+.12,C.WOOD_D);
-      flat(kf,1.35,2.45,0,1.7,fz+.22,ENTRY_WOOD[c.tint]);
-      function windowAt(x,y,z=fz+.13) {
-        flat(kf,1.22,1.54,x,y,z,C.WOOD_D);
-        flat(kf,.89,1.20,x,y,z+.01,0xce9a52);
-        for(const dx of [-.86,.86])flat(kf,.55,1.48,x+dx,y,z,shutter);
-      }
-      if(c.kind==='dormer'){
-        dormerShell(kf,d,top,wall,roof,false);
-        windowAt(0,top+.35,fz+.48);
-      }
-      const lower=c.kind==='balcony'?2.8:c.kind==='dormer'?2.55:c.kind==='gabled'?2.7:2.2;
-      const lowerY=c.kind==='garden'?2.35:c.kind==='dormer'?2.4:2.45;
-      for(const sx of [-1,1])windowAt(sx*lower,lowerY);
-      if(c.kind==='balcony'||c.kind==='gabled'){
-        const u=c.kind==='balcony'?2.5:2.4, uy=c.kind==='balcony'?upperBase(shape)+1.85:2.45+FH;
-        for(const sx of [-1,0,1])windowAt(sx*u,uy);
-      }
-      if(shape.awning) {
-        cottageAwning(kf,shape,roof,false);
-        const px=c.kind==='gabled'?1.6:c.kind==='garden'?1.1:1.15;
-        const pz=c.kind==='gabled'?2:c.kind==='garden'?1.4:1.35;
-        for(const sx of [-1,1]) W(kf,box(.18,2.35,.17),C.WOOD_D,M(sx*px,1.82,fz+pz),false);
-      } else {
-        const by=upperBase(shape);
-        W(kf,box(w-.6,.16,1.4),PLANKS,M(0,by+.08,fz+.7),false);
-        W(kf,box(w-.6,.10,.10),C.WOOD_D,M(0,by+1.1,fz+1.3),false);
-      }
-    });
+  if (courtOn) {
+    for (const c of COTTAGES) drain(buildHouse(kf,c,MASS[c.kind],H,'far'));
+    drain(dressCourt(kf,H,WELL,'far'));
+  } else {
+    for (const c of COTTAGES) {
+      const shape = MASS[c.kind], {w,d,chim} = shape;
+      const y = H(c.x,c.z), wall = PLASTER[c.tint % PLASTER.length], roof = ROOFS[c.tint % 4], shutter = SHUTTER[c.shut];
+      const top = eaves(shape),fz = d/2;
+      foundationSkirt(kf,c,H);
+      kf.at(M(c.x,y,c.z,c.ry), () => {
+        W(kf,box(w+.55,.35,d+.55),C.STONE,M(0,.40,0),false);
+        W(kf,box(w,shape.ground,d),C.STONE,M(0,.55+shape.ground/2,0),false);
+        W(kf,box(w+shape.wx,shape.loft,d+shape.dz),wall,M(0,upperBase(shape)+shape.loft/2,0),false);
+        const {rise}=pitchedRoof(kf,w,d,top,roof,ROOFS[(c.tint+1)%4],false);
+        gables(kf,w,d,top,rise,wall);
+        const [cx,cy,cz] = [w*chim[0], top+rise*chim[1], d*chim[2]];
+        W(kf,box(.9,2.5,.9),C.STONE,M(cx,cy+1.25,cz),false);
+        W(kf,box(1.15,.25,1.15),C.STONE_D,M(cx,cy+2.6,cz),false);
+        W(kf,box(.29,.35,.29),C.STONE_D,M(cx,cy+2.9,cz),false);
+        flat(kf,w+.13,.22,0,upperBase(shape)-.05,fz+.12,C.WOOD_D);
+        flat(kf,1.35,2.45,0,1.7,fz+.22,ENTRY_WOOD[c.tint]);
+        function windowAt(x,y,z=fz+.13) {
+          flat(kf,1.22,1.54,x,y,z,C.WOOD_D);
+          flat(kf,.89,1.20,x,y,z+.01,0xce9a52);
+          for(const dx of [-.86,.86])flat(kf,.55,1.48,x+dx,y,z,shutter);
+        }
+        if(c.kind==='dormer'){
+          dormerShell(kf,d,top,wall,roof,false);
+          windowAt(0,top+.35,fz+.48);
+        }
+        const lower=c.kind==='balcony'?2.8:c.kind==='dormer'?2.55:c.kind==='gabled'?2.7:2.2;
+        const lowerY=c.kind==='garden'?2.35:c.kind==='dormer'?2.4:2.45;
+        for(const sx of [-1,1])windowAt(sx*lower,lowerY);
+        if(c.kind==='balcony'||c.kind==='gabled'){
+          const u=c.kind==='balcony'?2.5:2.4, uy=c.kind==='balcony'?upperBase(shape)+1.85:2.45+FH;
+          for(const sx of [-1,0,1])windowAt(sx*u,uy);
+        }
+        if(shape.awning) {
+          cottageAwning(kf,shape,roof,false);
+          const px=c.kind==='gabled'?1.6:c.kind==='garden'?1.1:1.15;
+          const pz=c.kind==='gabled'?2:c.kind==='garden'?1.4:1.35;
+          for(const sx of [-1,1]) W(kf,box(.18,2.35,.17),C.WOOD_D,M(sx*px,1.82,fz+pz),false);
+        } else {
+          const by=upperBase(shape);
+          W(kf,box(w-.6,.16,1.4),PLANKS,M(0,by+.08,fz+.7),false);
+          W(kf,box(w-.6,.10,.10),C.WOOD_D,M(0,by+1.1,fz+1.3),false);
+        }
+      });
+    }
+    greenCourt(kf,H,true);
+    well(kf,WELL.x,WELL.z,H,true);
   }
-  greenCourt(kf,H,true);
-  well(kf,WELL.x,WELL.z,H,true);
   const g=kf.build(MATS,OUT);
   g.traverse(o=>{if(o.isMesh){o.matrixAutoUpdate=false;o.updateMatrix();}});
   far.add(g);return far;
@@ -601,41 +618,8 @@ function wishHidden() {
 export const WELL_RIM = { x: WELL.x + 1.45, z: WELL.z + 0.85 };
 
 
-const area = {
-  id: 'cottages',
-  name: 'Cottage Neighborhood',
-  rect: [-425, -345, -175, -100],
-  terrain: {
-    pads: [],
-    // ONE clean pave:true lane — foot.js paints Main Street cobbles + buildKerbs places ±2.8 m kerbs.
-    // Do NOT also draw path-ribbon slabs on top (that was the jagged grey clutter).
-    paths: COTTAGES_ON ? [{ id: 'cottage_lane', pts: LANE, pave: true }] : [],
-    cuts: [],
-  },
-  register(h) {
-    if (!COTTAGES_ON) return;
-    // Single POI (map draws one label): clear 38 m covers all 4 outer-arc cottages + well + lane
-    h.poi('cottage_green', 'Cottage neighborhood', -380, -135, { clear: 38 });
-    for (const c of COTTAGES) {
-      const [bw, bd] = COL_SIZES[c.kind] || [8, 7];
-      h.addBox(c.x, c.z, bw, bd, c.ry);
-    }
-    h.addCirc(WELL.x, WELL.z, 1.5);
-    // bench colliders on the green
-    h.addCirc(WELL.x - 3.2, WELL.z + 2.0, 0.55);
-    h.addCirc(WELL.x + 3.0, WELL.z - 1.8, 0.55);
-    // [wish] E / tap at the well rim (same flag as plaza fountain). r=2.8 reaches a player outside the 1.5 m well collider.
-    if (WISH_ON) h.INTERACT?.push({ id: 'cottage_well', kind: 'wish', area: 'cottages', x: WELL_RIM.x, z: WELL_RIM.z, r: 2.8, label: 'E · TOSS A COIN (100 Booty)', hidden: wishHidden });
-  },
-  buildFar: COTTAGES_ON ? buildCottagesFar : null,
-  build({ MATS, OUT, low, H, farPreview }) {
-    if (!COTTAGES_ON) {
-      const empty = new THREE.Group(); empty.name = 'area_cottages_off';
-      return { near: empty, far: null };
-    }
-    const k = new Kit(), near = new THREE.Group(), far = farPreview || buildCottagesFar({ MATS, OUT, H });
-    near.name = 'area_cottages';
-
+// Keep the previous Build Mode piece order available with ?cottageCourt=0.
+function buildLegacy(k,H,low) {
     for (const c of COTTAGES) {
       foundationSkirt(k, c, H);
       const y = H(c.x, c.z), build = BUILDERS[c.kind];
@@ -666,9 +650,74 @@ const area = {
 
     // Street lanterns along the INNER kerb of cottage_lane (3.3 m off centerline, never in the path)
     for (const [x, z] of LAMPS) lanternPost(k,x,H(x,z),z,H);
+}
+
+function drain(steps) {
+  let r=steps.next();
+  while (!r.done) r=steps.next();
+  return r.value;
+}
+
+const area = {
+  id: 'cottages',
+  name: 'Cottage Neighborhood',
+  rect: [-425, -345, -175, -100],
+  // Keep the new full architectural mesh local to the neighborhood. Distance
+  // uses the rectangle, so every house and path retain detail inside the court.
+  ...(courtOn ? { loadRadius: [110,145], nearRadius: [64,86] } : {}),
+  terrain: {
+    pads: [],
+    // Only the original lane grades the terrain. Side paths are paint only.
+    // Do NOT also draw path-ribbon slabs on top (that was the jagged grey clutter).
+    paths: COTTAGES_ON ? [{ id: 'cottage_lane', pts: LANE, pave: true }] : [],
+    cuts: [],
+  },
+  register(h) {
+    if (!COTTAGES_ON) return;
+    // Single POI (map draws one label): clear 38 m covers all 4 outer-arc cottages + well + lane
+    h.poi('cottage_green', 'Cottage neighborhood', -380, -135, { clear: 38 });
+    for (const c of COTTAGES) {
+      const [bw, bd] = COL_SIZES[c.kind] || [8, 7];
+      h.addBox(c.x, c.z, bw, bd, c.ry);
+    }
+    h.addCirc(WELL.x, WELL.z, 1.5);
+    // bench colliders on the green
+    if (courtOn) { for (const [x,z] of seats) h.addCirc(x,z,.55); }
+    else {
+      h.addCirc(WELL.x - 3.2, WELL.z + 2.0, 0.55);
+      h.addCirc(WELL.x + 3.0, WELL.z - 1.8, 0.55);
+    }
+    if (courtOn) for(const [x,z] of palms) h.addCirc(x,z,.29);
+    // [wish] E / tap at the well rim (same flag as plaza fountain). r=2.8 reaches a player outside the 1.5 m well collider.
+    if (WISH_ON) h.INTERACT?.push({ id: 'cottage_well', kind: 'wish', area: 'cottages', x: WELL_RIM.x, z: WELL_RIM.z, r: 2.8, label: 'E · TOSS A COIN (100 Booty)', hidden: wishHidden });
+  },
+  buildFar: COTTAGES_ON ? buildCottagesFar : null,
+  build(ctx) { return drain(area.buildSteps(ctx)); },
+  *buildSteps({ MATS, OUT, low, H, farPreview }) {
+    if (!COTTAGES_ON) {
+      const empty = new THREE.Group(); empty.name = 'area_cottages_off';
+      return { near: empty, far: null };
+    }
+    const k = new Kit(), near = new THREE.Group(), far = farPreview || buildCottagesFar({ MATS, OUT, H });
+    near.name = 'area_cottages';
+    if (courtOn) {
+      const tier=low?'low':'near';
+      for (const c of COTTAGES) {
+        yield* buildHouse(k,c,MASS[c.kind],H,tier);
+        yield;
+      }
+      yield* dressCourt(k,H,WELL,tier);
+      for (const [x,z] of lamps) k.detail('court-lamp-'+x,()=>lanternPost(k,x,H(x,z),z,H));
+      yield;
+    } else buildLegacy(k,H,low);
+
     const { x: laneX, z: laneZ } = HILL_LANE_MARKER;
-    lanternPost(k,laneX,H(laneX,laneZ),laneZ,H);
-    laneWayfinding(k, near, laneX, H(laneX, laneZ), laneZ);
+    const marker=()=>{
+      lanternPost(k,laneX,H(laneX,laneZ),laneZ,H);
+      laneWayfinding(k, near, laneX, H(laneX, laneZ), laneZ);
+    };
+    if (courtOn) k.detail('court-wayfinding',marker);
+    else marker();
 
     const g = k.build(MATS, OUT);
     g.traverse(o => { if (o.isMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } });

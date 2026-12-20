@@ -1,3 +1,5 @@
+import { eyeGeometry } from './eyewearFit.js';
+import { fitHeadwear } from './headwearFit.js';
 import { syncFlyingParrot, isFlyingParrot } from './parrotFlight.js';
 // [Timothy] PUMPFUN PIRATES island-shop GEAR on Raul's v4 pirates (hats, clothes, eyewear, parrots, hooks; ids = js/shopCatalog.js).
 //
@@ -559,6 +561,15 @@ function buildGearGeometry(p, body, gear, lib, colors) {
   const toBody = new THREE.Matrix4().copy(body.matrixWorld).invert().multiply(p.scene.matrixWorld), nm3 = new THREE.Matrix3().getNormalMatrix(toBody), v = new THREE.Vector3(), c = new THREE.Color();
   for (const slot of ['hat', 'eyes', 'parrot', 'hook']) {
     const pc = PIECES[`${slot}:${gear[slot]}`]; if (!pc || (p.v5 && RAUL5[`${slot}:${gear[slot]}`])) continue;
+    if (p.v7 && slot === 'eyes' && gear.eyes === 'sunglasses') {
+      const geo = eyeGeometry(p, 'eyes_sunglasses', body);
+      if (geo) {
+        const a = geo.attributes;
+        chunks.push({ pos: a.position.array, nrm: a.normal.array, col: a.color.array, uv: a.uv.array,
+          si: a.skinIndex.array, sw: a.skinWeight.array, index: geo.index.array });
+        continue;
+      }
+    }
     if (slot === 'parrot' && p.v7 && lib?._mp?.[gear.parrot]) { const M = lib._mp[gear.parrot], n = M.pos.length / 3, bi = boneIx(pc[1]), pal = PARROTS[gear.parrot], tc = new THREE.Color(pal[1]);
       const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) pos[i * 3 + k] = V7_SEAT[k] + M.pos[i * 3 + k] * V7_PARROT_S;
@@ -765,8 +776,12 @@ function dressClothes(p, gear, colors) {
   try { tankTop(p, null); setBodyLook(p, gear); if (gear.outfit === 'tank') tankTop(p, outfitColors('tank', colors).cloth); } catch (e) { console.warn('[gear] look', e); }   // [v141]
   winterCap(p, body, gear.hat);
   p.gearKey = key; const ticket = (p.gearTicket = (p.gearTicket || 0) + 1);
-  const needLib = ['hat', 'eyes', 'parrot', 'hook'].some((s) => PIECES[`${s}:${gear[s]}`]);
-  if (!needLib && !(OUTFITS[gear.outfit] && !(p.v5 && RAUL5['outfit:' + gear.outfit]))) {   // nothing of Timothy's: just Raul's items (or bare)
+  const shades = p.v7 && gear.eyes === 'sunglasses' && !!eyeGeometry(p, 'eyes_sunglasses', body);
+  const needLib = ['hat', 'eyes', 'parrot', 'hook'].some((s) => {
+    const key = `${s}:${gear[s]}`;
+    return PIECES[key] && !(p.v5 && RAUL5[key]) && !(shades && s === 'eyes');
+  });
+  if (!shades && !needLib && !(OUTFITS[gear.outfit] && !(p.v5 && RAUL5['outfit:' + gear.outfit]))) {   // nothing of Timothy's: just Raul's items (or bare)
     if (p.gearMesh) { p.gearMesh.removeFromParent(); p.gearMesh.geometry.dispose(); if (p.gearMesh.userData.bird) p.gearMesh.material.dispose(); p.gearMesh = null; }
     return syncRaul(p, gear, colors, ticket).then(() => null);
   }
@@ -908,4 +923,5 @@ function winterCap(p, body, id) {
   }));
   m.name=id; m.userData.isGear=true; m.frustumCulled=false; m.castShadow=p.lod!=='lo';
   body.parent.add(m); m.bind(body.skeleton,body.bindMatrix); p.winterCap=m;
+  if (p.v7) fitHeadwear(p, id, m, body);
 }

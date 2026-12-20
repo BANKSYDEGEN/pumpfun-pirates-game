@@ -1,6 +1,7 @@
 // [Timothy v308] BANKSY coli-cliff: south tip lz1=-72 off Fish Market cliff + shell-protect stamp + foundation skirt;
 // [v305] rounded-oval / superellipse (p=2.7); MAIN_GATE = vaulted Roman vomitorium gallery. Kill switch: &coliseum=0.
 import * as THREE from 'three';
+import { buildCrownStair, crownPlan } from './crownStair.js';
 import { M } from './kit.js';
 import * as CO from './coast.js';
 import { FACADE_LZ, ROW_D, STREET_Y, SLAB, PLAZA_V2 } from './plazaTown.js';
@@ -111,22 +112,33 @@ export const MAIN_GATE = (() => {
 export const CASTLE_GATE = (() => { const c = contourNearest(41, -185); return { lx: +c.lx.toFixed(2), lz: +c.lz.toFixed(2), w: 7, n: [c.nx, c.nz] }; })();
 export const CASTLE_JOIN = { lx: 12, lz: -206, y: 20.1 };
 export const CASTLE_RAMP_HW = 2.4;
-const CP = [[CASTLE_GATE.lx, CASTLE_GATE.lz], [36, -190], [32, -195], [28, -200], [26, -204], [22, -206], [CASTLE_JOIN.lx, CASTLE_JOIN.lz]];
-const rounded = [CP[0]];
-for (let i = 1; i < CP.length - 1; i++) {
-  const a = CP[i - 1], b = CP[i], c = CP[i + 1], la = Math.hypot(a[0] - b[0], a[1] - b[1]), lc = Math.hypot(c[0] - b[0], c[1] - b[1]);
-  const r = Math.min(4, la / 3, lc / 3), u = b.map((v, j) => v + (a[j] - v) * r / la), v = b.map((x, j) => x + (c[j] - x) * r / lc);
-  rounded.push(u); for (let j = 1; j <= 12; j++) { const t = j / 12; rounded.push(u.map((x, k) => (1 - t) ** 2 * x + 2 * (1 - t) * t * b[k] + t * t * v[k])); }
-}
-rounded.push(CP.at(-1));
-const PS = [0]; for (let i = 1; i < rounded.length; i++) PS.push(PS[i - 1] + Math.hypot(rounded[i][0] - rounded[i - 1][0], rounded[i][1] - rounded[i - 1][1]));
-export const CASTLE_STAIR = { path: rounded, ps: PS, length: PS.at(-1) };
+export const CASTLE_STAIR = crownPlan(CASTLE_GATE, CASTLE_JOIN, FOOT.y, CASTLE_RAMP_HW);
+// These exact v865 cheek obstacle IDs were retired with the old stair.
+// Ignore orphaned owner moves rather than respawning invisible old walls.
+const RETIRED_STAIR_BOX_IDS = new Set([
+  'ob_b_-3d8_-gw', 'ob_b_-3dc_-gu', 'ob_b_-3di_-gr', 'ob_b_-3dn_-go',
+  'ob_b_-3dr_-gm', 'ob_b_-3dw_-gj', 'ob_b_-3dw_-i8', 'ob_b_-3e0_-gg',
+  'ob_b_-3e0_-i6', 'ob_b_-3e5_-gc', 'ob_b_-3e6_-i3', 'ob_b_-3ea_-g8',
+  'ob_b_-3ed_-hz', 'ob_b_-3ef_-g4', 'ob_b_-3ek_-g0', 'ob_b_-3ek_-hw',
+  'ob_b_-3ep_-fw', 'ob_b_-3eq_-hr', 'ob_b_-3eu_-fs', 'ob_b_-3ex_-hn',
+  'ob_b_-3ez_-fo', 'ob_b_-3f2_-hi', 'ob_b_-3f4_-fk', 'ob_b_-3f7_-he',
+  'ob_b_-3f9_-fg', 'ob_b_-3fc_-ha', 'ob_b_-3fe_-fc', 'ob_b_-3fi_-h6',
+  'ob_b_-3fj_-f8', 'ob_b_-3fn_-h2', 'ob_b_-3fo_-f3', 'ob_b_-3fs_-gy',
+  'ob_b_-3ft_-ez', 'ob_b_-3fx_-gu', 'ob_b_-3fz_-ev', 'ob_b_-3g2_-gq',
+  'ob_b_-3g4_-er', 'ob_b_-3g7_-gm', 'ob_b_-3g9_-en', 'ob_b_-3gc_-gi',
+  'ob_b_-3gd_-ej', 'ob_b_-3gh_-ge', 'ob_b_-3gi_-ef', 'ob_b_-3gm_-ga',
+  'ob_b_-3gn_-eb', 'ob_b_-3gr_-g6', 'ob_b_-3gs_-e7', 'ob_b_-3gw_-g2',
+  'ob_b_-3gx_-e3', 'ob_b_-3h1_-dz', 'ob_b_-3h1_-fx', 'ob_b_-3h6_-du',
+  'ob_b_-3h7_-ft', 'ob_b_-3hb_-dq', 'ob_b_-3hc_-fp', 'ob_b_-3hg_-dm',
+  'ob_b_-3hh_-fl', 'ob_b_-3hl_-di', 'ob_b_-3hm_-fg', 'ob_b_-3hq_-dd',
+  'ob_b_-3hr_-fc', 'ob_b_-3hw_-f8', 'ob_b_-3i1_-f3', 'ob_b_-3i6_-ez',
+  'ob_b_-3ib_-ev', 'ob_b_-3ig_-eq', 'ob_b_-3il_-em', 'ob_b_-3ip_-ei',
+]);
+export const retiredStairBoxId = id => COLISEUM_ON && RETIRED_STAIR_BOX_IDS.has(id);
+const {path: rounded, ps: PS} = CASTLE_STAIR;
 export function castleAt(s) { s = Math.max(0, Math.min(CASTLE_STAIR.length, s)); let i = 1; while (i < PS.length - 1 && PS[i] < s) i++;
   const t = (s - PS[i - 1]) / (PS[i] - PS[i - 1]); return rounded[i - 1].map((v, j) => v + (rounded[i][j] - v) * t); }
-export function castleY(s) {
-  const L = CASTLE_STAIR.length;
-  return FOOT.y + (CASTLE_JOIN.y - FOOT.y) * Math.max(0, Math.min(1, (s - 3) / (L - 19)));
-}
+export const castleY = CASTLE_STAIR.yAt;
 export function castleSample(lx, lz) { let d = Infinity, s = 0; for (let i = 1; i < rounded.length; i++) {
   const a = rounded[i - 1], b = rounded[i], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((lx - a[0]) * dx + (lz - a[1]) * dz) / (dx * dx + dz * dz)));
   const dd = Math.hypot(lx - a[0] - dx * t, lz - a[1] - dz * t); if (dd < d) { d = dd; s = PS[i - 1] + (PS[i] - PS[i - 1]) * t; }
@@ -182,7 +194,7 @@ export const NEW_STORES = [
 export const COLI_STORES_ON = typeof location !== 'undefined' && /[?&]colirent=1(&|$)/.test(location.search || '');
 export const BOARD_POIS = CO.PLAZA_POIS.filter(q => q.id === 'waves' || q.id === 'arena');
 
-export const near = (lx, lz) => COLISEUM_ON && (nearFish(lx, lz) || (lx > FOOT.lx0 - 12 && lx < FOOT.lx1 + 8 && lz > FOOT.lz0 - 12 && lz < FOOT.lz1 + 8) || inMainAlley(lx, lz, 3) || castleSample(lx, lz).d < CASTLE_RAMP_HW + 2);
+export const near = (lx, lz) => COLISEUM_ON && (nearFish(lx, lz) || (lx > FOOT.lx0 - 12 && lx < FOOT.lx1 + 8 && lz > FOOT.lz0 - 12 && lz < FOOT.lz1 + 8) || inMainAlley(lx, lz, 3) || castleSample(lx, lz).d < CASTLE_RAMP_HW + 3.2);
 
 export function inFoot(lx, lz, pad = 0) { return ellInside(lx, lz, pad); }
 
@@ -213,7 +225,15 @@ export function stamp(lx, lz, h) {
   }
   // Gate ramps after plaza/fish so they win cleanly in their openings.
   if (dg < 2) { const w = 1 - sm(0, 2, dg); h = h * (1 - w) + mainY(lx, lz) * w; }
-  if (rd < CASTLE_RAMP_HW + 1.2) { const w = 1 - sm(CASTLE_RAMP_HW, CASTLE_RAMP_HW + 1.2, rd); h = h * (1 - w) + ramp.y * w; }
+  // Leave room for the slope of each four-metre terrain cell under the
+  // steps, keeping the arena floor level and the apron with its own deck.
+  if (rd < CASTLE_RAMP_HW + 3.2 && ramp.s < CASTLE_STAIR.crest + 4) {
+    const w = 1 - sm(CASTLE_RAMP_HW + 1.25, CASTLE_RAMP_HW + 3.2, rd);
+    // The two uphill grid vertices of the level threshold also
+    // support part of the first flight. Keep both at the gate datum.
+    const bed = FOOT.y + Math.max(0,ramp.y-FOOT.y-1.12) * sm(6.45,9,ramp.s);
+    h += (bed - h) * w;
+  }
   return { h, d: Math.min(d, dg, rd, fd + 4) };
 }
 
@@ -705,22 +725,10 @@ export function buildArt(o) {
     }
   }
 
-  // Back-coliseum to fountain plaza stair
-  { const L = CASTLE_STAIR.length, n = Math.ceil((CASTLE_JOIN.y - y0) / 0.17), step = (L - 19) / n;
-    const path = CASTLE_STAIR.path.map(p => T(...p)), xs = path.map(p => p[0]), zs = path.map(p => p[1]), hw = CASTLE_RAMP_HW;
-    addDeck?.({ id: 'coli_castle', path, ps: CASTLE_STAIR.ps, hw, yAt: castleY, bb: [Math.min(...xs) - hw, Math.max(...xs) + hw, Math.min(...zs) - hw, Math.max(...zs) + hw] });
-    const slab = (a, b, ya, yb) => { const [ax, az] = T(...castleAt(a)), [bx, bz] = T(...castleAt(b)), len = Math.hypot(bx - ax, bz - az), yaw = Math.atan2(-(bz - az), bx - ax), y = (ya + yb) / 2;
-      const geom = box(len + 0.05, 0.34, hw * 2), pos = geom.attributes.position;
-      for (let i = 0; i < pos.count; i++) pos.setY(i, pos.getY(i) + pos.getX(i) * (yb - ya) / len); geom.computeVertexNormals();
-      W(k, geom, ST_L, DS, M((ax + bx) / 2, y - 0.17, (az + bz) / 2, yaw), false);
-    };
-    slab(0, 3, y0, y0); slab(L - 16, L, CASTLE_JOIN.y, CASTLE_JOIN.y);
-    for (let i = 0; i < n; i++) { const a = 3 + i * step, b = a + step; slab(a, b, castleY((a + b) / 2), castleY((a + b) / 2)); }
-    for (let a = 0; a < L - 16; a += 0.65) { const b = Math.min(L - 16, a + 0.65), [ax, az] = T(...castleAt(a)), [bx, bz] = T(...castleAt(b)), len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len, y = castleY((a + b) / 2), yaw = Math.atan2(-dz, dx);
-      for (const sd of [-1, 1]) { const x = (ax + bx) / 2 - dz * sd * (hw + 0.3), z = (az + bz) / 2 + dx * sd * (hw + 0.3);
-        W(k, box(len + 0.05, 1.15, 0.45), ST_D, DS, M(x, y + 0.45, z, yaw), false); addBox(x, z, len + 0.03, 0.45, yaw); }
-    }
-  }
+  // Keep all later Build Mode piece keys stable. The retired approach
+  // consumed two landings, 65 treads and 34 pairs of cheek segments.
+  k.detail('coli_castle_stair', () => buildCrownStair(o, CASTLE_STAIR));
+  k.pn += 2 + 65 + 2 * 34;
 
   for (const s of COLI_STORES_ON ? NEW_STORES : []) {
     if (o.squadOverlap && o.squadOverlap(s.lx - s.d / 2, s.lx + s.d / 2, s.lz - s.w / 2, s.lz + s.w / 2)) continue;   // [Timothy v312] #46 vs the widened Squad Hall

@@ -1,3 +1,9 @@
+import { finishCape } from './capeEmbroidery.js';
+import { eyeGeometry } from './eyewearFit.js';
+import { fitFace } from './faceFit.js';
+import { fitHeadwear } from './headwearFit.js';
+import { fitLimbs } from './limbFit.js';
+import { fitCape } from './capeFit.js';
 import { tailoredTop } from './pirateTailoring.js';
 import { tailorTrousers, trouserBootFit, seatBootBuckles } from './trouserFit.js';
 import { CREW_ITEM_LODS } from './crewItemLods.js';
@@ -255,6 +261,8 @@ function applyHide(p) {
   const baseItem = p.v5 ? p.items.base : null;
   const onePiece = p.items.outfit?.nativeCut && p.items.outfit.id === 'cloth_singlet';
   if (baseItem?.nativeCut) baseItem.obj.visible = !onePiece;
+  const cape = p.items.cape;
+  if (cape?.obj?.userData.capeFit !== undefined) fitCape(p, cape.id, cape.obj, p.atlasMeshes[0]);
   const bIt = onePiece && baseItem?.nativeCut ? null : baseItem;
   const layers = Object.values(p.items).filter(it => it !== baseItem || bIt);
   const rules = layers.flatMap(it => [...((p.v5 && it.v5hide ? it.v5hide : it.hide) || []), ...(it.extraHide || [])]);
@@ -874,6 +882,59 @@ async function build(p, def, opts) {
   // (one per pirate, Low material). Ship crews (crewV4 sets p.forCrew) still bake the light Low file.
   const base = p.female ? 'female' : 'male', low = p.lod === 'lo', url = def.files[base][low && def.slot === 'outfit' && !p.forCrew ? 'hi' : p.lod];
   const body = p.atlasMeshes[0], skel = body.skeleton, names = skel.bones.map((b) => b.name);
+  if (p.v7 && !p.forCrew && def.slot === 'cape' &&
+      ['spine','thighL','thighR'].every(b => names.some(name => name.replace(/[^a-zA-Z0-9]/g,'') === b))) {
+    const m = new THREE.SkinnedMesh(new THREE.BufferGeometry(), itemMaterial({}, low, true));
+    m.name = 'item_' + def.id;
+    m.frustumCulled = false;
+    m.userData.capePalette = opts.colors;
+    fitCape(p, def.id, m, body);
+    itemLayer(m, m.geometry, def);
+    p.addPost?.('items', itemsPost, 2);
+    if (!low) finishGear(m.material, 'cape ' + def.id);
+    finishCape(m.material, def.id, low);
+    m.castShadow = !low && body.castShadow;
+    m.receiveShadow = !low && body.receiveShadow;
+    body.parent.add(m);
+    m.bind(skel, body.bindMatrix);
+    return { obj: m };
+  }
+  if (p.v7 && def.slot === 'eyes' && (def.id === 'eyes_vr' || def.id === 'eyes_eyepatch')) {
+    const geo = eyeGeometry(p, def.id, body);
+    if (geo) {
+      const m = new THREE.SkinnedMesh(geo, itemMaterial({}, low, true));
+      m.name = 'item_' + def.id;
+      m.frustumCulled = false;
+      if (!low) finishGear(m.material, 'eyes ' + def.id);
+      body.parent.add(m);
+      m.bind(skel, body.bindMatrix);
+      return { obj: m };
+    }
+  }
+  if (p.v7 && !p.forCrew && /^peg(?:_gold|_ghost|_kraken)?_[lr]$/.test(def.id)) {
+    // The turned socket and stem are cut on the shin. Skip the old GLB
+    // entirely on supported rigs, including the lightweight phone rig.
+    const mat = itemMaterial({}, low);
+    const m = new THREE.SkinnedMesh(new THREE.BufferGeometry(), mat);
+    const cuts = fitLimbs(p, def.id, m, body);
+    if (cuts) {
+      const style = prostheticStyle(p, def.id);
+      if (style) finishProsthetic(mat, style, low);
+      else if (!low) {
+        if (def.glow) glowMat(mat);
+        finishGear(mat, def.slot + ' ' + def.id);
+      }
+      m.name = 'item_' + def.id;
+      m.frustumCulled = false;
+      m.castShadow = !low && body.castShadow;
+      m.receiveShadow = !low && body.receiveShadow;
+      body.parent.add(m);
+      m.bind(skel, body.bindMatrix);
+      return { obj: m, v5hide: cuts };
+    }
+    m.geometry.dispose();
+    mat.dispose();
+  }
   // Cut on the player rig before touching the old texture/mesh loaders.
   // Crew baking and older bodies continue to use their authored atlases.
   if (p.v7 && !p.forCrew && (def.slot === 'outfit' || def.pants)) {
@@ -1204,7 +1265,7 @@ const PET_GLSL = `{ vec3 q = transformed - uLyB; float part = floor(uv.x + 0.5),
     transformed = q + uLyB; }`;
 const LAYER_GLSL = {
   PET: PET_GLSL,
-  CAPE: `{ float w = smoothstep(uLyB.y, uLyB.y - 0.18, transformed.y) * uLyT; transformed.z -= w; transformed.x *= 1.0 + 0.6 * w; }`,
+  CAPE: `{ float w = (1.0 - smoothstep(uLyB.y - 0.18, uLyB.y, transformed.y)) * (1.0 - smoothstep(-0.08, -0.015, position.z)) * uLyT; transformed.z -= w; transformed.x *= 1.0 + 0.6 * w; }`,
 };
 function itemLayer(m, g0, def, B0 = null, Z = null) {   // B0: a free pet copy (its own origin) instead of the bind-space anchor
   const pet = def.slot !== 'cape', kind = pet ? 'PET' : 'CAPE', bb = g0.boundingBox || (g0.computeBoundingBox(), g0.boundingBox), R = pet ? PET_RIG[def.id] : null;
@@ -2162,7 +2223,7 @@ async function buildV5(p, def, opts, low, body, skel, names) {
     tailorOfficerCoat(geo, g0, p.female, names);
   if (def.keyed) keyColors(geo, opts.colors, low); else if (opts.colors && !def.base) retint(geo, opts.colors);
   if (def.pants) dropPantsSash(geo, g0, mat?.map);   // [clothes v626] BANKSY t2825u "all the pants don't need that red ribbon": the hip sash tails (accent-tinted) go
-  if (def.paint && p.lod === 'lo') paintLo(geo);
+  if (def.paint && p.lod === 'lo' && !(p.v7 && mat?.map)) paintLo(geo);
   const bt = def.backTint || 'shirt', hex = def.v5cloth ? opts.colors?.[bt] ?? def.tint?.[bt] : null;   // [Raul coats v5] coats: the inside in the coat colour   // [Raul clothes v5] single-layer cloth: both sides drawn, the inside in the cloth colour (shaded)
   const m = new THREE.SkinnedMesh(geo, def.v5cloth && !def.base ? clothMat(itemMaterial(mat || {}, low, true), hex, low, def.cream) : def.keyed && def.cream ? clothMat(itemMaterial(mat || {}, low, true), opts.colors?.[1] || '#c8302c', low, def.cream) : itemMaterial(mat || {}, low, (def.slot !== 'outfit' || !!def.v5cloth) && !/^(hook|peg)_/.test(def.id) && !def.single)); m.name = 'item_' + def.id; m.frustumCulled = false;   // [Timothy] hooks + pegs single-sided: their black ink outline shell drew over the whole item when double-sided (black hook / peg)
   if (p.female && def.id === 'cloth_tshirt') repairFemaleStripeBake(m.material, low);
@@ -2182,8 +2243,8 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   if (dy) { const P = geo.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) + dy); P.needsUpdate = true; geo.computeBoundingSphere(); }
   // [clothes v626] BANKSY "space between the hook and arm": the V7 male hook cuff sat ~3 cm past his forearm stub. Rigid re-seat along the
   // forearm (bind x) toward the elbow so the stub ends inside the cuff (cut s 0.31); rigid forearm weights, so it holds in every pose. Female: flush already.
-  if (/^hook_[lr]$/.test(def.id) && p.v7 && !p.female) { const sx = def.id === 'hook_l' ? 1 : -1, P = geo.attributes.position = geo.attributes.position.clone(); for (let i = 0; i < P.count; i++) P.setX(i, P.getX(i) - sx * V7M_HOOK_SHIFT); P.needsUpdate = true; geo.computeBoundingSphere(); }
-  const hookFit = nativeHookHide(p,def.id);
+  if (/^hook_[lr]$/.test(def.id) && p.v7 && p.forCrew && !p.female) { const sx = def.id === 'hook_l' ? 1 : -1, P = geo.attributes.position = geo.attributes.position.clone(); for (let i = 0; i < P.count; i++) P.setX(i, P.getX(i) - sx * V7M_HOOK_SHIFT); P.needsUpdate = true; geo.computeBoundingSphere(); }
+  const hookFit = p.forCrew && nativeHookHide(p,def.id);
   if (hookFit) nativeHookSurface(geo,def.id,low,p);
   const decal = def.skull ? skullDecal(geo, skel, body, low, def.skullOpt || {}) : null;
   const v5hide = hookFit || (def.crownFit ? fitCrown(geo, p) : null);
@@ -2343,6 +2404,9 @@ function crownHairAttach(p, geo, name) {
   holder.add(mesh); return holder;
 }
 function crownHairPad(p, crown) {
+  // The V7 female scalp is already closed and fills the fitted band.
+  // Its older flat annulus draws above the hair between the gold points.
+  if (p.v7 && p.female) return null;
   if (!p.female) return null;   // his skull-top hair already fills the opened cap
   const body = p.atlasMeshes?.[0], skel = body?.skeleton, P = crown.geometry.attributes.position, C = crown.geometry.attributes.color, T = crown.geometry.attributes._tint; if (!body || !skel || !P) return null;
   const acc = (i) => T && Math.round(T.getX(i)) === 3, dark = (i) => C && (C.getX(i) + C.getY(i) + C.getZ(i) < 0.2);
@@ -2490,11 +2554,15 @@ function crownHairCap(p, crown) {
 function crownHairlinePad(p, crown) { return crownHairCap(p, crown); }
 
 function drop(it) {
-  if (it.obj?.userData.nativeHookWrist) it.obj.geometry.dispose();
-  if (it.nativeCut) {
+  const owned = it.obj?.userData;
+  if (owned?.nativeHookWrist || owned?.fittedLimb || owned?.fittedHeadwear || owned?.fittedFace) {
+    it.obj.geometry.dispose();
+    it.decal?.geometry?.dispose();
+  }
+  if (it.nativeCut || it.obj?.userData.capeFit !== undefined) {
     const geo = it.obj.geometry;
     // The dyed colour belongs to this top, the rest lives in the pattern cache.
-    if (!geo.userData.sharedTop) {
+    if (!geo.userData.sharedTop && it.obj.userData.capeFit === undefined) {
       if (geo.userData.basePos) geo.setAttribute('position',geo.userData.basePos);
     } else {
       for (const name of Object.keys(geo.attributes)) if (name !== 'color') geo.deleteAttribute(name);
@@ -2502,7 +2570,14 @@ function drop(it) {
     }
     geo.dispose();
   }
+  it.hairPad?.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
   for (const ob of [it.obj, it.decal, it.hairPad]) { if (!ob) continue; ob.parent?.remove(ob); ob.traverse((o) => { if (o.isMesh) { if (!o.userData.keepMat) o.material.dispose(); } }); } it.mixer?.stopAllAction(); }
+// These head-bound pieces have no clothing masks or hair displacement.
+// Changing them must not rebuild the body, braid, pants and boot indices.
+function updateCoverage(p, slot) {
+  if (p.v7 && ['eyes','ears','teeth','beard'].includes(slot)) return;
+  applyHide(p);
+}
 export async function equip(p, id, opts = {}) {
   const def = ITEM_BY_ID[id]; if (!def) throw new Error('unknown item ' + id);
   p._eqTok ||= {};
@@ -2511,17 +2586,25 @@ export async function equip(p, id, opts = {}) {
   if (p._eqTok[def.slot] !== tok) return null;
   p.items ||= {};
   const it = await build(p, def, opts);
+  if (p._eqTok[def.slot] !== tok) { drop(it); return null; }   // a newer selection won while loading
   if (p.v7 && p.female && def.id === 'crown') it.obj?.traverse?.((o) => { if (o.isMesh && o.geometry?.attributes.position) { o.geometry = o.geometry.clone(); v7GrowHat(o.geometry, p); } });   // [v362] BANKSY t1920u: her hair poked out the crown's sides
+  if (p.v7 && def.slot === 'head') fitHeadwear(p, id, it.obj, p.atlasMeshes[0], it.decal);
   if (def.id === 'crown') openGoldCrown(p, it);
-  if (p._eqTok[def.slot] !== tok) { drop(it); return null; }   // a newer equip / unequip on this slot won
+  if (p.v7 && !p.forCrew && !it.obj?.userData.fittedLimb && /^(hand|leg)/.test(def.slot)) {
+    const cuts = fitLimbs(p, id, it.obj, p.atlasMeshes[0]);
+    if (cuts) it.v5hide = cuts;
+  }
+  if (p.v7 && ['ears', 'teeth', 'beard'].includes(def.slot)) fitFace(p, id, it.obj, p.atlasMeshes[0]);
   if (p.items[def.slot]) drop(p.items[def.slot]);
-  p.items[def.slot] = { id, hide: def.hide, paint: def.paint, ...it, v5hide: def.v5 ? (it.v5hide || def.v5hide) : null }; applyHide(p); return it.obj;
+  p.items[def.slot] = { id, hide: def.hide, paint: def.paint, ...it, v5hide: def.v5 ? (it.v5hide || def.v5hide) : null };
+  updateCoverage(p, def.slot);
+  return it.obj;
 }
 export function unequip(p, slotOrId) {
   const slot = ITEM_SLOTS.includes(slotOrId) ? slotOrId : ITEM_BY_ID[slotOrId]?.slot; if (!slot) return;
   if (p._eqTok) delete p._eqTok[slot];
   if (!p.items?.[slot]) return;
-  drop(p.items[slot]); delete p.items[slot]; applyHide(p);
+  drop(p.items[slot]); delete p.items[slot]; updateCoverage(p, slot);
 }
 export const equipped = (p) => Object.fromEntries(Object.entries(p.items || {}).map(([s, it]) => [s, it.id]));
 export const equipAll = (p, ids, opts) => Promise.all(ids.map((id) => equip(p, id, opts)));

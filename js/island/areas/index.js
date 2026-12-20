@@ -39,7 +39,20 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
     ms += performance.now() - t1; stats.built++; stats.buildMs += Math.round(ms); stats[s.a.id] = Math.round(ms) + ' ms'; }
   // [lag-fix] an area with buildSteps (a generator: js/island/areas/hillRound.js) builds over several frames, ~STEP_MS of steps per frame
   const STEP_MS = 10;
-  function startBuild(s) { if (!s.a.buildSteps) { build(s); return; } s.gen = s.a.buildSteps(ctx); s.genMs = 0; stepBuild(s); }
+  function addPreview(s) {
+    s.preview = s.a.buildFar(ctx);
+    libAreaBuilt(s.a.id, { far: s.preview }, ctx);
+    root.add(s.preview);
+  }
+  function startBuild(s) {
+    if (!s.a.buildSteps) { build(s); return; }
+    // A first approach can start inside LOAD_R. Reserve one cold proxy before
+    // advancing a generator, or the normal visibility pass can create a second.
+    if (s.a.buildFar && !s.preview) addPreview(s);
+    s.gen = s.a.buildSteps(s.preview ? { ...ctx, farPreview: s.preview } : ctx);
+    s.genMs = 0;
+    stepBuild(s);
+  }
   function stepBuild(s, budget = STEP_MS) { const t = performance.now(); let r; do r = s.gen.next(); while (!r.done && performance.now() - t < budget);
     const d = performance.now() - t; s.genMs += d; stats.maxStepMs = Math.max(stats.maxStepMs || 0, Math.round(d));
     if (r.done) { s.gen = null; finish(s, r.value, performance.now(), s.genMs); } }
@@ -73,10 +86,12 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
     let built = 0; // [lag-fix] at most ONE new area per frame (was: every area in range at once = a 1.2 s freeze going back aboard)
     for (const s of S) { s.d = dRect(cam.x, cam.z, s.a.rect);
       const showR = Math.max(SHOW_R, s.a.farShowFloor || 0);
+      const loadR = Math.min(LOAD_R,(s.a.loadRadius?.[low?0:1] ?? Infinity)/bias);
+      const nearR = Math.min(NEAR_R,(s.a.nearRadius?.[low?0:1] ?? Infinity)/bias);
       if (s.gen) { if (all) stepBuild(s, Infinity); else if (s.d > DROP_R) s.gen = null; else if (!built++) stepBuild(s); }
-      else if (!s.b && (all || (s.d < LOAD_R && !built++))) (all ? build(s) : startBuild(s));
+      else if (!s.b && (all || (s.d < loadR && !built++))) (all ? build(s) : startBuild(s));
       if (!s.b && s.a.buildFar && s.d < showR && !s.preview) {
-        s.preview = s.a.buildFar(ctx); libAreaBuilt(s.a.id, { far: s.preview }, ctx); root.add(s.preview);
+        addPreview(s);
       }
       if (!s.b && s.preview) {
         s.preview.visible = s.d < showR;
@@ -86,7 +101,7 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
       }
       if (!s.b) continue;
       if (!all && s.d > DROP_R) { dispose(s); continue; }
-      const near = !all && s.d < NEAR_R, show = all || s.d < showR;
+      const near = !all && s.d < nearR, show = all || s.d < showR;
       if (s.b.near) s.b.near.visible = show && (near || !s.b.far); if (s.b.far) s.b.far.visible = show && !near;
       if (near && s.b.tick) s.b.tick(t, cam);
     }
