@@ -1322,6 +1322,14 @@ function tailorOfficerCoat(geo, source, female, names) {
     dx+=(-.093*skirt*side + .105*skirt*tip*notch)*x;
     if(z<0) dz-=z*.10*skirt*(1-tip*.58);  // draw in the bag without flattening the vent
     else dz-=z*(S ? .057 : .105)*skirt*_ss(.047,.132,z); // shorter sweeping front tails, distinct from the vest
+    if (S) {
+      // Refit the high dorsal cloth below the braid, not the riding panels.
+      // Tuck only spare material behind the seat envelope.
+      const dorsal = _ss(.558,.629,y)*(1-_ss(.733,.824,y))
+        *(1-_ss(.124,.251,ax))*(1-_ss(.12,.42,arm));
+      const spare = _ss(.162,.225,-z);
+      dz += .067*dorsal*spare;
+    }
     const waist=_ss(S ? .51 : .48,S ? .604 : .552,y)*(1-_ss(S ? .647 : .597,S ? .732 : .673,y))*(1-_ss(.158,.260,ax));
     const frontWaist=_ss(.055,.11,z);
     dx-=x*(S ? .110 : .140)*waist*(1-.70*frontWaist);
@@ -1695,6 +1703,204 @@ function reshapeStoreShirt(geo, source, id, female, v8Posterior = false) {
   shirtFitsByGeo.set(source,{id,female,v8Posterior,p:P.array.slice(),n:N.array.slice()});
   geo.computeBoundingSphere();
 }
+const linenRefits = new WeakMap();
+function refitV8Linen(geo, source, body, female, names) {
+  const count=geo.attributes.position?.count;
+  if(count!==(female?5681:8442)||!geo.attributes._tint||!geo.index)return false;
+  const cached=linenRefits.get(source);
+  if(cached){
+    for(const [name,a] of Object.entries(cached.attributes))geo.setAttribute(name,a);
+    geo.setIndex(cached.index); geo.computeBoundingSphere();
+    return true;
+  }
+  const B=body.geometry.userData.basePos||body.geometry.attributes.position;
+  const J=body.geometry.attributes.skinIndex,W=body.geometry.attributes.skinWeight,T=body.geometry.attributes._tint;
+  if(!B||!J||!W||!T)return false;
+  const ident=n=>names.findIndex(b=>b.replace(/[^a-z]/gi,'').toLowerCase()===n);
+  const spine=ident('spine'),root=ident('root'),L=[ident('upperarml'),ident('forearml')],R=[ident('upperarmr'),ident('forearmr')];
+  if([spine,root,...L,...R].some(i=>i<0))return false;
+  const TAU=2*Math.PI, A=36, Y=32, STEP=.016, HEAD=female?.898:.814, HEM=female?.584:.551;
+  const samples=Array.from({length:Y},()=>new Float32Array(A)), armPoints=[[],[]], hair=TINTS.indexOf('hair');
+  const yIndex=y=>Math.max(0,Math.min(Y-1,Math.round((y-.47)/STEP)));
+  const angle=(a,b)=>Math.round((Math.atan2(b,a)+Math.PI)*A/TAU)%A;
+  const wrap=i=>((i%A)+A)%A;
+  const cy=x=>female?.835-.253*Math.max(0,x-.146):.773-.185*Math.max(0,x-.19);
+  const cz=()=>female?-.010:.006;
+  for(let i=0;i<B.count;i++){
+    const x=B.getX(i),y=B.getY(i),z=B.getZ(i),ax=Math.abs(x);
+    if(y<.47||y>HEAD+.04||Math.round(T.getX(i))===hair)continue;
+    const side=x>=0?0:1, a=side?R:L;
+    let s=0,u=0,f=0;
+    for(let k=0;k<4;k++){
+      const j=J.getComponent(i,k),w=W.getComponent(i,k);
+      if(j===spine||j===root)s+=w;
+      else if(j===a[0])u+=w;
+      else if(j===a[1])f+=w;
+    }
+    if(u+f>.65&&ax>.112&&ax<.54)armPoints[side].push([ax,y-cy(ax),z-cz(),f/(u+f)]);
+    if(s<.66||ax>(female?.223:.247))continue;
+    const r=Math.hypot(x,z),v=angle(x,z), yi=yIndex(y);
+    for(let j=-1;j<=1;j++)if(yi+j>=0&&yi+j<Y)for(let k=-1;k<=1;k++){
+      const row=samples[yi+j],a=wrap(v+k);
+      row[a]=Math.max(row[a],r);
+    }
+  }
+  const nativeR=(y,a)=>{
+    const e=Math.max(0,Math.min(Y-1,(y-.47)/STEP)), j=Math.floor(e), yFrac=e-j;
+    const z=(a+Math.PI)*A/TAU, v=Math.floor(z), aFrac=z-v;
+    const D=Math.cos(a), F=Math.sin(a), mid=y>.79?.113:.151;
+    const envelope=Math.hypot(D*mid,F*(female?.140:.135));
+    const probe=(dy,da)=>{
+      let sum=0,ws=0;
+      for(let k=-1;k<=1;k++)for(let q=-1;q<=1;q++){
+        const raw=samples[Math.max(0,Math.min(Y-1,dy+k))][wrap(da+q)], weight=(2-Math.abs(k))*(2-Math.abs(q));
+        sum+=(raw||envelope)*weight;ws+=weight;
+      }
+      return Math.max((samples[Math.max(0,Math.min(Y-1,dy))][wrap(da)]||0)-.009,sum/ws);
+    };
+    const r0=probe(j,v)*(1-aFrac)+probe(j,v+1)*aFrac;
+    const r1=probe(j+1,v)*(1-aFrac)+probe(j+1,v+1)*aFrac;
+    return r0*(1-yFrac)+r1*yFrac;
+  };
+  const P=[],N=[],C=[],tint=[],SI=[],SW=[],UV=[],panels=[],IND=[];
+  const template=geo.attributes.color;
+  const oColor=template&&template.count?[template.getX(0),template.getY(0),template.getZ(0),1]:[.9,.87,.77,1];
+  const add=(x,y,z,nx,ny,nz,j,w,v,tag=7,c=oColor)=>{
+    const id=P.length/3;P.push(x,y,z);
+    const n=Math.hypot(nx,ny,nz)||1;N.push(nx/n,ny/n,nz/n);
+    C.push(...c);tint.push(tag);SI.push(...j);SW.push(...w);
+    UV.push(.5,.5);panels.push(...v);
+    return id;
+  };
+  const rows=[];
+  for(let k=0;k<=20;k++){
+    const t=k/20, top=_ss(.70,1,t),low=1-_ss(0,.22,t);
+    const row=[];
+    for(let j=0;j<=A;j++){
+      const a=TAU*j/A, X=Math.cos(a),Z=Math.sin(a),ax=Math.abs(X),front=_ss(.14,.92,Z);
+      const frontV=front*(.53+.47*(1-_ss(0,.59,ax)));
+      const cutY=HEAD-(female?.083:.062)*frontV;
+      const y=HEM+(cutY-HEM)*t + (female?.035:.036)*low*front*(1-_ss(.0,.70,ax));
+      const bodyR=nativeR(y,a), collarR=Math.hypot(X*(female?.088:.101),Z*(female?.103:.112));
+      const seam=.010+ .007*low + .006*Math.sin(2*a+.5)*Math.sin(t*Math.PI)**2;
+      const r=(bodyR+.024+seam)*(1-top) + (collarR+.008*Math.sin(Math.PI*top)) * top;
+      const split=front*(1-_ss(.04,.19,ax))*_ss(.47,.92,t);
+      let z=Z*r+.011*split;
+      if(female&&z<0) {
+        const channel=(1-_ss(.055,.117,Math.abs(X*r)));
+        const safe=.101-.033*_ss(.64,.79,y) + .013*top;
+        z+=Math.max(0,-z-safe)*channel;
+      }
+      const yoke=front*_ss(.67,.92,t)*(1-_ss(.17,.66,ax));
+      const frontCrease=Z>0?.008*Math.sin(t*5.5)*ax:0;
+      const x=X*(r+frontCrease);
+      const rW=(1-t)*.52, rootW=.32*rW+(.39*low);
+      row.push(add(x,y,z,X,.24*top-.06*low,Z,[spine,root,0,0],[1-rootW,rootW,0,0],[split*.57,yoke*.65,0,low*.38]));
+    }
+    rows.push(row);
+  }
+  for(let k=0;k<20;k++)for(let j=0;j<A;j++){
+    const a=rows[k][j],b=rows[k][j+1],c=rows[k+1][j],d=rows[k+1][j+1];
+    IND.push(a,c,b,b,c,d);
+  }
+  const center=A/4;
+  const cord=[.16,.084,.035,1], piping=[.095,.047,.026,1];
+  const point=(k,j)=>{const i=rows[k][j],p=i*3;return [P[p],P[p+1],P[p+2],SW[i*4+1]];};
+  const welt=(a,b,width,color)=>{
+    const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;
+    const nx=-dy*width/len,ny=dx*width/len;
+    const push=(q,sg)=>add(q[0]+nx*sg,q[1]+ny*sg,q[2]+.006,0,0,1,[spine,root,0,0],
+      [1-q[3],q[3],0,0],[0,0,0,0],-1,color);
+    const A=push(a,1), B=push(a,-1), C=push(b,1), D=push(b,-1);
+    IND.push(A,B,C,B,D,C);
+  };
+  for(let k=12;k<18;k++)for(const s of [-1,1])welt(point(k,center+s),point(k+1,center+s),.0040,piping);
+  for(let k=13;k<=17;k+=2){
+    welt(point(k,center-1),point(k+1,center+1),.0045,cord);
+    welt(point(k,center+1),point(k+1,center-1),.0039,cord);
+  }
+  const H=28;
+  for(let side=0;side<2;side++){
+    const sign=side?-1:1, [upper,fore]=side?R:L, srcArm=armPoints[side], ring=[];
+    const start=female?.098:.138, stop=female?.386:.407, elbow=female?.260:.324;
+    for(let k=0;k<=14;k++){
+      const t=Math.min(1,k/13),x=start+(stop-start)*t-(k===14?.010:0);
+      let avg=0,su=0;
+      for(const p of srcArm){
+        const s=1-_ss(.010,.053,Math.abs(p[0]-x));
+        avg+=p[3]*s;su+=s;
+      }
+      const arc=_ss(elbow-.047,elbow+.077,x);
+      const foreW=su>0?.66*avg/su+.34*arc:arc;
+      const spineW=.89*(1-_ss(.05,.44,t));
+      const avgR=[];
+      for(let j=0;j<H;j++){
+        const a=TAU*j/H,C=Math.cos(a),D=Math.sin(a);
+        let r=0;
+        for(const p of srcArm){
+          if(Math.abs(p[0]-x)>.034)continue;
+          const rr=Math.hypot(p[1],p[2]);if(rr===0||(p[1]*C+p[2]*D)/rr<.87)continue;
+          r=Math.max(r,rr);
+        }
+        avgR.push(r||(female?.049:.055));
+      }
+      const row=[];
+      for(let j=0;j<=H;j++){
+        const a=TAU*j/H,C=Math.cos(a),D=Math.sin(a),q=j%H;
+        const samples=avgR[q]*.36+(avgR[(q+1)%H]+avgR[(q+H-1)%H])*.22+(avgR[(q+2)%H]+avgR[(q+H-2)%H])*.10;
+        const shoulder=(female?.022:.026)*(1-_ss(.08,.46,t));
+        const cuff = k===11?.004:k===12?.010:k===13?.009:0;
+        const rad=Math.max(samples,avgR[q]-.008)+.018+shoulder+cuff-(k===14?.014:0);
+        const x0=sign*x,y0=cy(x)+C*rad,z0=cz()+D*rad;
+        row.push(add(x0,y0,z0,sign*(.24*C+(k>=13?.22:0)),C,D,[upper,fore,spine,0],[(1-spineW)*(1-foreW),(1-spineW)*foreW,spineW,0],[k<=1?.54:0,k===12?.84:0,k>=11?1:0,1]));
+      }
+      ring.push(row);
+    }
+    for(let k=0;k<14;k++)for(let j=0;j<H;j++){
+      const a=ring[k][j],b=ring[k][j+1],c=ring[k+1][j],d=ring[k+1][j+1];
+      if(sign>0)IND.push(a,b,c,b,d,c);else IND.push(a,c,b,b,c,d);
+    }
+  }
+  const attributes={
+    position:new THREE.Float32BufferAttribute(P,3),normal:new THREE.Float32BufferAttribute(N,3),
+    color:new THREE.Float32BufferAttribute(C,4),uv:new THREE.Float32BufferAttribute(UV,2),
+    _tint:new THREE.Float32BufferAttribute(tint,1),
+    skinIndex:new THREE.Uint16BufferAttribute(SI,4),skinWeight:new THREE.Float32BufferAttribute(SW,4),
+    _linenPanels:new THREE.Float32BufferAttribute(panels,4),
+  };
+  const index=new THREE.Uint16BufferAttribute(IND,1);
+  for(const [name,a] of Object.entries(attributes))geo.setAttribute(name,a);
+  geo.setIndex(index);
+  linenRefits.set(source,{attributes,index});
+  geo.computeBoundingSphere();
+  return true;
+}
+function finishV8Linen(mat) {
+  const prev=mat.onBeforeCompile,key=mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile=(s,r)=>{
+    prev.call(mat,s,r);
+    s.vertexShader='attribute vec4 _linenPanels; varying vec4 vLinenPanel; varying vec3 vLinenBind;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vLinenPanel = _linenPanels; vLinenBind = position;');
+    s.fragmentShader='varying vec4 vLinenPanel; varying vec3 vLinenBind;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+      vec3 linenBase = diffuseColor.rgb;
+      #include <map_fragment>
+      #ifdef USE_MAP
+      sampledDiffuseColor.a = 1.0;
+      #endif
+      diffuseColor.rgb = linenBase * .86;`).replace('#include <normal_fragment_maps>',`
+      vec3 linenMeshNormal = normal;
+      #include <normal_fragment_maps>
+      normal = linenMeshNormal;`).replace('#include <opaque_fragment>',`
+      float seams = vLinenPanel.x*.38 + vLinenPanel.z*.33 + min(.45,vLinenPanel.w)*.085;
+      vec2 linen = vec2(vLinenBind.y + .27*vLinenBind.z, vLinenBind.x + .42*vLinenBind.z);
+      float wide = sin(dot(linen,vec2(18.,-61.))) * sin(dot(linen,vec2(46.,17.)));
+      float linenAA = 1.-smoothstep(.075,.19,max(fwidth(linen.x),fwidth(linen.y)));
+      outgoingLight *= 1.0 - seams + .036*wide*linenAA;
+      outgoingLight += diffuseColor.rgb*(.24*vLinenPanel.y + .062*vLinenPanel.z);
+      #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey=()=>key()+'|linen-deckhand-cut2';
+}
+
 // Sheathed hardwood shaft and collar on the existing left/right IDs.
 function v8MarinerPeg(p,id) {
   if (p.v8 !== true || p.forCrew || !/^peg_[lr]$/.test(id) || (p.lod !== 'hi' && p.lod !== 'lo')) return null;
@@ -1714,6 +1920,8 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   const dy = typeof def.v5dy === 'object' ? def.v5dy[base] || 0 : def.v5dy || 0;   // [v144] per body (the female helmet sits 1.5 cm higher)
   const geo = g0.clone(); if (def.crownFit || dy) geo.setAttribute('position', geo.attributes.position.clone());
   if (SHIRT_FITS[def.id]) reshapeStoreShirt(geo, g0, def.id, p.female, p.v8 === true && !p.forCrew && !low);
+  const linen = p.v8 && !p.forCrew && !low && p.lod === 'hi' && def.id === 'shirt' && _v5geo.get(artURL)?.geo === g0 &&
+    refitV8Linen(geo,g0,body,p.female,names);
   if (p.v7 && !p.female && !p.forCrew && body.userData.sourceLocked && def.boots && def.id !== 'sandals' && fitV7MaleSole(geo.attributes.position)) {
     // Skinned pose/peg index, authored dye/UVs, and upper shaft are unchanged.
     geo.computeVertexNormals();
@@ -1743,6 +1951,7 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   if (def.paint) { m.material = m.material.clone(); Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }); if (m.material.map) m.material.alphaTest = 0.5; }   // [v145] the paint wins over the skin under it (phone bodies poked through the 4 mm shell)
   if (!prosthetic && !low && !def.decal && !def.paint && !PET_IDLE[def.id]) finishGear(m.material,(def.pants ? 'pants' : def.slot)+' '+def.id);
   if (tailored) finishOfficerTailoring(m.material);
+  if (linen) finishV8Linen(m.material);
   body.parent.add(m); m.bind(skel, body.bindMatrix);
   if (dy) { const P = geo.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) + dy); P.needsUpdate = true; geo.computeBoundingSphere(); }
   // [clothes v626] BANKSY "space between the hook and arm": the V7 male hook cuff sat ~3 cm past his forearm stub. Rigid re-seat along the
