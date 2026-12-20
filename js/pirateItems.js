@@ -473,7 +473,65 @@ export function hairPush(p, o, g, P, T) {   // -> Float32Array(n * 3) of displac
   for (let i = 0; i < n; i++) { if (zb[i]) { out[i * 3 + 2] = -braidClearance(P.getY(i)); continue; } const w = keepM[i];
     if (w && Math.round(T.getX(i)) !== hair) { out[i * 3 + 2] = -braidClearance(P.getY(i)); continue; }
     const v = cur.get(rep[i]); if (!v || Math.round(T.getX(i)) !== hair) continue; if (dir[i * 2] === 0 && dir[i * 2 + 1] === 0) { const l = Math.hypot(P.getX(i), P.getZ(i)) || 1; dir[i * 2] = P.getX(i) / l; dir[i * 2 + 1] = P.getZ(i) / l; } out[i * 3] = dir[i * 2] * v; out[i * 3 + 2] = dir[i * 2 + 1] * v; }
+  if (cape && p.female && p.lod === 'hi' && !p.forCrew && n === 27268) {
+    // Follow the connected plait from its tip. Tint alone misses the painted
+    // inside faces and can leave them stretching back into the coat.
+    let strand = g.userData.capePlait;
+    if (!strand) {
+      strand = new Uint8Array(n);
+      let tip = -1;
+      const inBand = (i) => P.getY(i) <= .95 && Math.abs(P.getX(i)) < .14 && P.getZ(i) < -.078;
+      for (let i = 0; i < n; i++) {
+        if (inBand(i) && Math.round(T.getX(i)) === hair && (tip < 0 || P.getY(i) < P.getY(tip))) tip = rep[i];
+      }
+      if (tip >= 0) {
+        const all = hairAdjAll(g, P), pending = [tip];
+        strand[tip] = 1;
+        for (let k = 0; k < pending.length; k++) {
+          for (const j of all.get(pending[k]) || []) {
+            if (!strand[j] && inBand(j)) { strand[j] = 1; pending.push(j); }
+          }
+        }
+      }
+      g.userData.capePlait = strand;
+    }
+    for (let i = 0; i < n; i++) {
+      if (!strand[rep[i]]) continue;
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+      const atRoot = _ss(.74, .88, y);
+      const side = (1 - _ss(.065, .133, Math.abs(x))) * (1 - _ss(-.12, -.078, z));
+      const w = 1 - atRoot * (1 - side);
+      const d = (.102 + .208 * (1 - _ss(.54, .82, y))) * (1 - _ss(.78, .947, y));
+      out[i*3] *= 1 - w;
+      out[i*3+2] = out[i*3+2] * (1 - w) - d * w;
+    }
+  }
   return out;
+}
+// One bind-space fit for the connected plait's painted, inner and hair-tinted
+// faces. Avoid the old mix of thigh and spine weights in the lifted braid.
+function wearCapePlait(o, g, cape) {
+  const data = g.userData;
+  let fit = data.capePlaitSkin;
+  if (!fit && cape && data.capePlait) {
+    const J0 = g.attributes.skinIndex, W0 = g.attributes.skinWeight, P = data.basePos;
+    const names = o.skeleton.bones.map((b) => b.name.replace(/[^A-Za-z0-9]/g, '').toLowerCase());
+    const r = names.indexOf('root'), s = names.indexOf('spine'), h = names.indexOf('head');
+    if (!J0 || !W0 || r < 0 || s < 0 || h < 0) return;
+    const J = J0.clone(), W = W0.clone(), tint = g.attributes._tint;
+    const { rep } = hairAdj(g, P, tint), B = data.capePlait;
+    for (let i = 0; i < P.count; i++) {
+      const y = P.getY(i);
+      if (!B[rep[i]] || y > .84) continue; // nape retains its original head attachment
+      const wh = _ss(.74, .86, y), wr = (1 - wh) * (1 - _ss(.4, .6, y));
+      J.setXYZW(i, h, r, s, 0);
+      W.setXYZW(i, wh, wr, 1 - wh - wr, 0);
+    }
+    fit = data.capePlaitSkin = { J, W, J0, W0 };
+  }
+  if (!fit) return;
+  const J = cape ? fit.J : fit.J0, W = cape ? fit.W : fit.W0;
+  if (g.attributes.skinIndex !== J) { g.setAttribute('skinIndex', J); g.setAttribute('skinWeight', W); }
 }
 function flattenHair(p) {   // [v124] hair under the worn hat (v5 only)
   if (p.v7 && !p.female && p.atlasMeshes?.some(o => o.userData.sourceLocked)) return; // [v381] locked source: fit the gear, never squash / tuck / shrink him
@@ -485,6 +543,7 @@ function flattenHair(p) {   // [v124] hair under the worn hat (v5 only)
     if (p.female && p.v7) braidReskin(o, g);   // [clothes v638]
     const U = g.userData.under, D = PT && g.attributes.normal ? paintBack(g.userData.basePos, g.attributes.normal, g.attributes._tint, PT.obj.geometry) : null;
     const HP = p.female && p.v7 ? hairPush(p, o, g, g.userData.basePos, g.attributes._tint) : null;   // [clothes v638]
+    if (p.female && p.v8 && p.lod === 'hi' && !p.forCrew) wearCapePlait(o, g, !!p.items?.cape?.obj);
     if (!F && !S && !U && !D && !HP) { if (g.attributes.position !== g.userData.basePos) g.setAttribute('position', g.userData.basePos); continue; }
     const B = g.userData.basePos, P = B.clone(), T = g.attributes._tint;
     if (U) for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) + U[i * 3], P.getY(i) + U[i * 3 + 1], P.getZ(i) + U[i * 3 + 2]);

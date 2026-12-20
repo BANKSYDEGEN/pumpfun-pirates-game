@@ -154,6 +154,9 @@ const subs = new Set();
 let active = false, brand = 'xbox', connected = 0;
 export const padActive = () => active;
 export const padConnected = () => connected > 0;
+// Sail hold still emits its existing game keys, but generated repeats are not new player activity.
+const autoRepeatKeys = new WeakSet();
+export const isPadAutoRepeat = event => autoRepeatKeys.has(event);
 export const padGlyph = (b) => glyphFor(brand, b);
 export const onPadMode = (f) => { subs.add(f); return () => subs.delete(f); };
 // prompt key label: the pad button while a pad is in use, else the keyboard key (slot 0 = the main prompt (A), 1 = the second one (X))
@@ -251,7 +254,7 @@ function tabStep(root, d) {
 function scrollLayer(root, dy) { let el = ring || root; while (el && el !== document.body) { const cs = getComputedStyle(el); if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 2) { el.scrollTop += dy; return; } el = el.parentElement; } root.scrollTop += dy; }
 
 // ---------- the driver ----------
-// opts: { game() -> { state, mode }, controls (OrbitControls), camera, binds(id) -> codes, spectating() -> bool }
+// opts: { game() -> { state, mode }, controls (OrbitControls), camera, binds(id) -> codes, spectating() -> bool, onActivity() }
 export function initGamepad(opts = {}) {
   if (!PAD_ENABLED || typeof window === 'undefined') return { tick() {}, on: false };
   const doc = document.documentElement;
@@ -272,8 +275,13 @@ export function initGamepad(opts = {}) {
   addEventListener('keydown', human, true); addEventListener('pointerdown', human, true); addEventListener('touchstart', human, { capture: true, passive: true });
   if (!CONSOLE) { let mx = null; addEventListener('mousemove', (e) => { if (!e.isTrusted) return; if (mx && Math.hypot(e.screenX - mx[0], e.screenY - mx[1]) > 40) human(e); mx = [e.screenX, e.screenY]; }, { passive: true }); }
   const target = () => { const a = document.activeElement; return a && a !== document.body && a.tagName !== 'CANVAS' && !a.closest?.('#hud') ? a : document.body; };
-  function key(code, down) { if (!code) return; const t = down ? target() : document.body; t.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code === 'Escape' ? 'Escape' : code === 'Tab' ? 'Tab' : code === 'Space' ? ' ' : code.replace(/^Key/, '').toLowerCase(), bubbles: true, cancelable: true })); }
-  const tap = (code) => { key(code, true); key(code, false); };
+  function key(code, down, repeated = false) {
+    if (!code) return; const t = down ? target() : document.body;
+    const event = new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code === 'Escape' ? 'Escape' : code === 'Tab' ? 'Tab' : code === 'Space' ? ' ' : code.replace(/^Key/, '').toLowerCase(), bubbles: true, cancelable: true });
+    if (down && repeated) autoRepeatKeys.add(event);
+    t.dispatchEvent(event);
+  }
+  const tap = (code, repeated = false) => { key(code, true, repeated); key(code, false); };
   function releaseAll() { for (const [, c] of held) if (c) key(c, false); held.clear(); btnHeld.clear(); const D = padHooks.dock; D?.move?.(0, 0, false); D?.ads?.(false); }
   const rumble = (w = 0.25, s = 0.15, ms = 60) => { if (!PAD.rumble || !prefRumble()) return; try { const gp = pickPad(pads(), lastIdx); const va = gp?.vibrationActuator; va?.playEffect?.(va.type || 'dual-rumble', { duration: ms, weakMagnitude: w, strongMagnitude: s }); } catch {} };
   _rumble = rumble; // [fish2]
@@ -318,6 +326,18 @@ export function initGamepad(opts = {}) {
     if (down) { tap(code); if (n === 'fireStar' || n === 'firePort' || n === 'attack') rumble(n === 'attack' ? 0.3 : 0.45, n === 'attack' ? 0.1 : 0.3, 90); }
   }
   let sprint = false, steer = 0, lastMode = '', modeT = -1e9;
+  let lastStickT = -Infinity, lx = 0, ly = 0, rx = 0, ry = 0;
+  function stickActivity(s, now) {
+    // Snapshots have already been deadzoned. Retain the last meaningful sample
+    // so slow turns add up, but drift and indefinitely held directions do not.
+    if (now - lastStickT < 180) return;
+    let used = false;
+    if (Math.hypot(s.lx, s.ly) < .06) { lx = ly = 0; }
+    else if (Math.hypot(s.lx, s.ly) >= .16 && Math.hypot(s.lx - lx, s.ly - ly) >= .12) { lx = s.lx; ly = s.ly; used = true; }
+    if (Math.hypot(s.rx, s.ry) < .06) { rx = ry = 0; }
+    else if (Math.hypot(s.rx, s.ry) >= .16 && Math.hypot(s.rx - rx, s.ry - ry) >= .12) { rx = s.rx; ry = s.ry; used = true; }
+    if (used) { lastStickT = now; opts.onActivity?.(); }
+  }
 
   function uiFrame(s, p, now) {
     const root = topLayer() || document.getElementById('title') || document.body; let list = null; // the focus list only when it is needed (big shop grids: elementFromPoint per card)
@@ -385,10 +405,14 @@ export function initGamepad(opts = {}) {
     if (y) activate(y); }, 60); }
 
   function gameFrame(m, s, p, dt, now) {
-    const map = MAP[m], ctx = context();
+    const ctx = context(), gameplay = m === 'foot' || m === 'sea';
+    if (gameplay && opts.onActivity) stickActivity(s, now);
     for (let i = 0; i < Math.max(18, s.b.length); i++) {
       const a = padAction(m, +i, s, ctx); if (!a) continue;
-      if (s.b[i] && !p.b[i]) { const r = resolve(a, ctx); if (r) { doAction(r, true, m); if (r.startsWith('+')) btnHeld.set(i, r); } }
+      if (s.b[i] && !p.b[i]) { const r = resolve(a, ctx); if (r) {
+        if (gameplay) opts.onActivity?.();
+        doAction(r, true, m); if (r.startsWith('+')) btnHeld.set(i, r);
+      } }
       else if (!s.b[i] && p.b[i]) { const r = btnHeld.get(i); if (r) { btnHeld.delete(i); doAction(r, false, m); } }
     }
     const D = padHooks.dock;
@@ -396,8 +420,8 @@ export function initGamepad(opts = {}) {
       // steering: the stick = the steer keys (digital helm, same turn rate as A / D); the D-pad is a held key above
       const hy = steer ? 0.22 : 0.35, want = s.lx < -hy ? -1 : s.lx > hy ? 1 : 0; // [pad-parity] hysteresis: a stick resting near the threshold no longer flutters the helm
       if (want !== steer) { if (steer) key(keyFor(steer < 0 ? 'left' : 'right', opts.binds), false); if (want) key(keyFor(want < 0 ? 'left' : 'right', opts.binds), true); steer = want; }
-      if (rep('sail-up', s.ly < -0.7, now)) tap(keyFor('sailUp', opts.binds));
-      if (rep('sail-dn', s.ly > 0.7, now)) tap(keyFor('sailDown', opts.binds));
+      if (rep('sail-up', s.ly < -0.7, now)) tap(keyFor('sailUp', opts.binds), true);
+      if (rep('sail-dn', s.ly > 0.7, now)) tap(keyFor('sailDown', opts.binds), true);
       if (s.rx || s.ry) orbit(curve(s.rx) * PAD.orbit[0] * dt, curve(s.ry) * PAD.orbit[1] * dt);
     } else if (m === 'foot') {
       let mx = s.lx, my = s.ly; const mg = Math.hypot(mx, my); if (sprint && mg > 0.2) { mx /= mg; my /= mg; }
@@ -425,6 +449,8 @@ export function initGamepad(opts = {}) {
     if (!hasApi || (!connected && !prev)) { if (!connected && hasApi && ++tick.n % 60 === 0) recount(); return; } // some browsers only list a pad after its first press: re-check now and then
     const gp = pickPad(pads(), lastIdx); if (!gp) { if (prev) { leaveGame(); prev = null; } return; }
     const s = readPad(gp), now = performance.now(), p = prev && prev.index === s.index ? prev : { b: [], lx: 0, ly: 0, rx: 0, ry: 0 };
+    // Pairing/reconnecting with an already-held or drifting stick is not input.
+    if (!prev || prev.index !== s.index || prev.id !== s.id) { lx = s.lx; ly = s.ly; rx = s.rx; ry = s.ry; }
     if (s.b.some((v, i) => v !== !!p.b[i])) lastPadT = now;
     let woke = false; if (anyInput(s)) { if (!active || brand !== s.brand) { woke = !active; setActive(true, s.brand); } lastIdx = s.index; }
     if (woke && (s.b[BTN.A] || s.b[BTN.B] || s.b[BTN.X] || s.b[BTN.Y])) { prev = s; return; } // [pad-shore] the press that wakes the pad is only a wake-up: it used to click the focused ✕ of an open menu, and at sea it would have anchored + entered the hull

@@ -350,23 +350,53 @@ function finishShipFarHall(g, toShop) {
   sail(-.43,.12,.48,1.12,-4.14,0xc2a577);
   sail(.24,.87,.51,1.27,-4.16,0xd4bb8b);
   front(-.49,.91,.30,.48,-4.05,0x392820);
-  // Keep the name board and balcony rhythm readable at the phone switch.
-  for(let t=0;t<=20;t++) front(-10.33+t*1.03,-10.27+t*1.03,5.91,6.89,7.22,0x7b5535);
-  const gold=0xba944e;
-  for(const y of [4.38,5.08]) front(-4.99,4.99,y,y+.055,6.188,gold);
-  for(const x of [-4.98,4.92]) front(x,x+.065,4.38,5.14,6.188,gold);
-  const glyph={S:'tr tl ml mr br bl',H:'tl bl N ml mr N tr br',I:'tl tr N tB bB N bl br',P:'bl tl tr mr ml',T:'tl tr tB bB',O:'bl tl tr br bl',R:'bl tl tr mr ml br',E:'tr tl bl br N ml mr'};
+  // Keep the warm wood frames and balcony profile at the phone switch, in
+  // the same solid primitive. No thin overlays coplanar with the baked shell.
+  const timber = 0x805138, edge = 0xa16c42, ironwood = 0x573826;
+  for (const x of [-9.1667, -5.5, -1.8333, 1.8333, 5.5, 9.1667]) {
+    for (const [y0, y1] of [[5.91,8.40],[10.10,11.70]]) {
+      front(x-.72,x-.57,y0,y1,6.077,timber);
+      front(x+.57,x+.72,y0,y1,6.077,timber);
+      front(x-.72,x+.72,y1,y1+.13,6.077,edge);
+      front(x-.75,x+.75,y0-.09,y0,6.125,ironwood);
+    }
+  }
+  // Duplicate only the near model's readable silhouette, not its 27k-triangle
+  // interior. The original far rail and deck still supply their horizontal faces.
+  for(let t=0;t<=20;t++) {
+    const x=-10.24+t*1.024;
+    front(x-.047,x+.047,5.92,6.90,7.275,timber);
+  }
+  for(const x of [-10.28,-5.14,0,5.14,10.28])
+    box(x-.069,x+.069,7.19,7.32,5.87,6.96,ironwood,edge);
+  for(const x of [-10.286,10.286]) {
+    const inward=x<0;
+    side(x,...(inward?[6.01,7.19]:[7.19,6.01]),6.84,6.96,timber);
+    for(const z of [6.12,6.43,6.74,7.05])
+      side(x,...(inward?[z,z+.085]:[z+.085,z]),5.91,6.87,timber);
+  }
+  front(-10.30,10.30,5.63,5.77,7.313,edge);
+
+  // At ~38m in Low, the original 5.6 cm line is sub-pixel on a phone.
+  // Draw heavy, compact letters at the front of the board (not on its face),
+  // so the store label keeps a stable readable silhouette through the swap.
+  const gold=0xd2a561, board=6.177;
+  front(-4.99,4.99,4.37,5.13,board,0x182539);
+  for (const y of [4.37,5.075]) front(-4.99,4.99,y,y+.055,6.207,gold);
+  for (const x of [-4.99,4.91]) front(x,x+.080,4.37,5.13,6.207,gold);
+  const glyph={S:'tr tl ml mr br bl',H:'tl bl N ml mr N tr br',I:'tl tr N tB bB N bl br',P:'bl tl tr mr ml',T:'tl tr N tB bB',O:'bl tl tr br bl',R:'bl tl tr mr ml br',E:'tr tl bl br N ml mr'};
   const coords={tl:[0,1],tr:[1,1],ml:[0,.5],mr:[1,.5],bl:[0,0],br:[1,0],tB:[.5,1],bB:[.5,0]};
-  let x=-3.95;
+  let x=-3.98;
   for(const ch of 'SHIP STORE'){
     let prev=null;
     for(const key of (glyph[ch]||'').split(' ')){
       if(!coords[key]){prev=null;continue;}
-      const q=coords[key], p=[x+q[0]*.67,4.52+q[1]*.45];
+      const q=coords[key], p=[x+q[0]*.66,4.493+q[1]*.507];
       if(prev){
-        const dx=p[0]-prev[0],dy=p[1]-prev[1],L=Math.hypot(dx,dy),s=.028;
-        const nx=-dy/L*s,ny=dx/L*s,z=6.19;
-        quad([prev[0]-nx,prev[1]-ny,z],[p[0]-nx,p[1]-ny,z],[p[0]+nx,p[1]+ny,z],[prev[0]+nx,prev[1]+ny,z],0xd7b471);
+        const dx=p[0]-prev[0],dy=p[1]-prev[1],L=Math.hypot(dx,dy),s=.062;
+        const nx=-dy/L*s,ny=dx/L*s,ux=dx/L*s,uy=dy/L*s,z=6.227;
+        quad([prev[0]-ux-nx,prev[1]-uy-ny,z],[p[0]+ux-nx,p[1]+uy-ny,z],
+          [p[0]+ux+nx,p[1]+uy+ny,z],[prev[0]-ux+nx,prev[1]-uy+ny,z],0xf9d78d);
       }
       prev=p;
     }
@@ -402,6 +432,30 @@ function finishShipFarHall(g, toShop) {
   for(const name of keys)g.setAttribute(name,all[name]);
   g.setIndex(new THREE.BufferAttribute(index,1));
   g.boundingBox=null; g.boundingSphere=null;
+}
+
+// The two baked close levels put the gold lettering in the board's front
+// plane. Lift just those mapped gold vertices by 2.8 cm to end the depth tie.
+// Limit scanning to the sign runs in the known LOD exports; no new buffers.
+function liftShipStoreLettering(g, toShop, lv) {
+  const spec = lv === 0 ? [97460, 165012, 40864, 43220, 2064] : [27189, 39703, 10650, 11118, 703];
+  const [tris, verts, start, end, expected] = spec;
+  const idx = g.getIndex(), p = g.getAttribute('position'), c = g.getAttribute('color'), uv = g.getAttribute('uv');
+  if (idx?.count !== tris * 3 || p?.count !== verts || !c || !uv) return;
+  const letters = new Set(), v = new THREE.Vector3();
+  for (let i = start * 3; i < (end + 1) * 3; i++) {
+    const j = idx.getX(i);
+    if (letters.has(j) || c.getX(j)<.72 || c.getY(j)<.35 || c.getZ(j)>.1 || Math.abs(uv.getX(j)-.016)>.002) continue;
+    v.fromBufferAttribute(p,j).applyMatrix4(toShop);
+    if (Math.abs(v.x)<1.39 && v.y>4.48 && v.y<5.03 && Math.abs(v.z-6.14)<.003) letters.add(j);
+  }
+  if (letters.size !== expected) return;
+  const inv = toShop.clone().invert();
+  for (const j of letters) {
+    v.fromBufferAttribute(p,j).applyMatrix4(toShop);v.z+=.028;v.applyMatrix4(inv);
+    p.setXYZ(j,v.x,v.y,v.z);
+  }
+  p.needsUpdate = true;
 }
 
 function stripShipDoorImpostors(geometry, toShop) {
@@ -458,9 +512,11 @@ export function plazaShopsReady(low, renderer = null) {
       for (const c of o.children) { const lv = +(/_LOD(\d)$/.exec(c.name) || [])[1]; if (isNaN(lv)) continue;
         const g = new THREE.Group(); g.name = c.name;
         c.traverse(mm => { if (!mm.isMesh) return; const mesh = new THREE.Mesh(mm.geometry, pick(mm.material, o.name)); rel.multiplyMatrices(inv, mm.matrixWorld);
-          if (o.name === 'ship_store' && lv === 2 && mm.material.name === 'plaza_solid') {
-            stripShipDoorImpostors(mm.geometry, rel);
-            finishShipFarHall(mm.geometry, rel);
+          if (o.name === 'ship_store' && mm.material.name === 'plaza_solid') {
+            if (lv === 2) {
+              stripShipDoorImpostors(mm.geometry, rel);
+              finishShipFarHall(mm.geometry, rel);
+            } else if (lv < 2) liftShipStoreLettering(mm.geometry, rel, lv);
           }
           rel.decompose(mesh.position, mesh.quaternion, mesh.scale); mesh.name = c.name + '_' + mesh.material.name.replace('plaza_shops_', '');
           mesh.castShadow = !low && (mesh.material === solid || mesh.material === clothesSolid || mesh.material === shipSolid); mesh.receiveShadow = !low && (mesh.material === solid || mesh.material === clothesSolid || mesh.material === shipSolid); if (mesh.material === glass) mesh.renderOrder = 2; g.add(mesh); });

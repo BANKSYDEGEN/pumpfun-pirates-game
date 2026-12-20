@@ -52,7 +52,7 @@ const prepareShare = (stats) => loadShare().then(m => m.prepareShare(stats));
 const shareScore = (stats, opts) => loadShare().then(m => m.shareScore(stats, opts));
 import { isKey, held as heldKey, installMouseBinds, binds, keyName, anyModalOpen, installModalKeyIsolation } from './keybinds.js'; // [keybinds] desktop rebindable keys (+ mouse buttons)
 import { initControlsUi, openControls } from './controlsUi.js';
-import { initGamepad, CONSOLE } from './gamepad.js'; // [Emerly gamepad] controllers (Gamepad API) + console browsers (Xbox Edge / PlayStation); &pad=0 = off
+import { initGamepad, CONSOLE, isPadAutoRepeat } from './gamepad.js'; // [Emerly gamepad] controllers (Gamepad API) + console browsers (Xbox Edge / PlayStation); &pad=0 = off
 import { equippedSkin, ownsSkin, equipSkin, getSkin, skinSwatch } from './skins.js';
 import { pvpSkin, shipTick } from './pvpSkins.js'; // [t1716u] Harbor skins (Flaming/Diamond/Kraken/…) in Waves + Daily
 import { previewCards } from './skinPreview.js'; // [v75] real renders in the skins pickers
@@ -1007,7 +1007,7 @@ function setSaveUi() {
 const _bsp = $('btn-set-pvpmenu'); if (_bsp) _bsp.onclick = () => { togglePause(); if (!$('pause').classList.contains('hidden')) $('pause').classList.add('hidden'); pvp?.toggleMenu(true); };
 const _bsh = $('btn-set-harbor'); if (_bsh) _bsh.onclick = () => { if (_bsh.disabled) return; togglePause(); $('pause').classList.add('hidden'); $('pvp-menu-return')?.click(); };
 installModalKeyIsolation(); installMouseBinds({ canvas, inGame: () => game.state === 'playing' || !!pvp?.spectating });
-const pad = initGamepad({ game: () => game, controls, camera, binds, spectating: () => !!pvp?.spectating }); // [Emerly gamepad] js/gamepad.js
+const pad = initGamepad({ game: () => game, controls, camera, binds, spectating: () => !!pvp?.spectating, onActivity: () => worldAfk.touch() }); // [Emerly gamepad] js/gamepad.js
 { const b = $('btn-ctl-title'); if (b) b.onclick = () => openControls(); }
 { const b = $('btn-ctl-pause'); if (b) b.onclick = () => openControls(); }
 $('btn-quit').onclick = () => { $('pause').classList.add('hidden'); if (WAVES_HOME && game.mode !== 'pvp') { wavesBank(); return returnToHarbor(); } toTitle(); }; // [v330] t1753u: quitting Storm Hunt banks 10% of the score so far and sails home
@@ -1515,7 +1515,9 @@ const worldAfk = createWorldAfk({
   inUi: () => game.state !== 'playing' || inMenuOrShop(),
   onKick: () => { toTitle(); showWorldAfkNote(AFK_NOTE); },
 });
-for (const ev of ['pointerdown', 'keydown', 'touchstart', 'mousedown', 'wheel', 'gamepadconnected']) addEventListener(ev, () => worldAfk.touch(), { passive: true });
+for (const ev of ['pointerdown', 'keydown', 'touchstart', 'mousedown', 'wheel']) addEventListener(ev, e => {
+  if (!isPadAutoRepeat(e)) worldAfk.touch();
+}, { passive: true });
 setInterval(() => worldAfk.tick(), 1000);
 addEventListener('visibilitychange', () => { if (!document.hidden) worldAfk.tick(); });
 

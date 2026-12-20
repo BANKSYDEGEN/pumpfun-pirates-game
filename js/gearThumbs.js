@@ -24,11 +24,25 @@ const LOW = (() => { try { return /quality=low/.test(location.search) || matchMe
 // [v6-store-clothes] <slot>_<id>.png = male V6, <slot>_<id>_f.png = female V6 (tools: /tmp bake on the live V6 bodies)
 const PNG = (slot, id) => new URL(`../assets/pirates/thumbs/${slot}_${id}.png`, import.meta.url).href;
 export const thumbFallback = PNG;
-const fallbackOf = (slot, id, o) => o.png
+const legacyFallbackOf = (slot, id, o) => o.png
   ? new URL(`../assets/pirates/thumbs/${o.png}.png`, import.meta.url).href
   : slot === 'outfit' && id === 'shirt' && (o.body | 0) === 1
     ? PNG('r2/outfit', 'shirt_f') // baked once with the real V7 Low garment, not the legacy V6 sash
     : PNG(slot, (o.body | 0) && slot !== 'beard' ? id + '_f' : id);
+const refittedShirt = id => id === 'shirt' || id === 'tshirt' || id === 'tank';
+const fallbackOf = (slot, id, o) => !o.png && slot === 'outfit' && refittedShirt(id)
+  ? PNG('refit807/outfit', id + ((o.body | 0) === 1 ? '_f' : ''))
+  : legacyFallbackOf(slot, id, o);
+function loadBakedThumb(img,slot,id,o,fallback = null) {
+  const preferred = fallbackOf(slot,id,o), legacy = legacyFallbackOf(slot,id,o);
+  const sources = [...new Set([preferred,legacy,fallback].filter(Boolean))];
+  let i = 0;
+  img.onerror = () => {
+    if (++i < sources.length) { img.src = sources[i]; return; }
+    img.onerror = null; img.style.visibility = 'hidden';
+  };
+  img.src = sources[i];
+}
 const phoneAsset = () => typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
   (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches));
 const lodOf = (o) => o.lod || (gfxFlags.previewQuality === 'low' || (!gfxFlags.previewQuality && LOW) ? 'lo' : 'hi');
@@ -177,7 +191,7 @@ export const gearThumbCached = (slot, id, opts = {}) => { const v = cache.get(ke
 export function gearThumbEl(slot, id, opts = {}) {
   const img = new Image(); img.className = 'gear-thumb'; img.alt = ''; img.decoding = 'async'; img.draggable = false;
   const rid = raulItemOf(slot, id, opts), icon = rid && new URL(`../assets/pirates/items/icons/${rid}.png`, import.meta.url).href;   // Raul's 256 px icon (the chosen side)
-  img.src = fallbackOf(slot,id,opts); img.onerror = () => { if (icon && img.src !== icon) { img.src = icon; return; } img.onerror = null; img.style.visibility = 'hidden'; };
+  loadBakedThumb(img,slot,id,opts,icon);
   gearThumb(slot, id, opts).then((u) => { if (u) { img.onerror = null; img.style.visibility = ''; img.src = u; img.classList.add('real'); } });
   return img;
 }
@@ -190,14 +204,14 @@ export function gearLive(el, slot, id, opts = {}) {
   cv.width = w; cv.height = h; cv.className = cv.className || 'gear-live'; const ctx = cv.getContext('2d');
   let on = true, last = 0, a = 0, ready = false, redress = false; const me = { stop }, dk = dressKey(slot, id, opts);
   if (SHIP_SLOTS.has(slot)) { const im = new Image(); im.onload = () => ctx.drawImage(im, 0, 0, w, h); im.src = PNG(slot, id); return () => {}; }
-  if (PHONE_PNG_ONLY) { const im = new Image(); im.onload = () => { ctx.clearRect(0, 0, w, h); const k = Math.min(w / im.width, h / im.height); ctx.drawImage(im, (w - im.width * k) / 2, (h - im.height * k) / 2, im.width * k, im.height * k); }; im.src = fallbackOf(slot,id,opts); return () => {}; }   // [v368] phones: the baked PNG, no live turn   // [Raul shop items 2]
+  if (PHONE_PNG_ONLY) { const im = new Image(); im.onload = () => { ctx.clearRect(0, 0, w, h); const k = Math.min(w / im.width, h / im.height); ctx.drawImage(im, (w - im.width * k) / 2, (h - im.height * k) / 2, im.width * k, im.height * k); }; loadBakedThumb(im,slot,id,opts); return () => {}; }   // [v368] phones: the baked PNG, no live turn   // [Raul shop items 2]
   LIVE.add(me);
   // [Timothy] the pane is never empty: the pre-baked PNG at once, then this item's real still (rendered FIRST, ahead of the cards),
   // then the slow turn once the card queue has drained (the shared figure is re-dressed for the cards until then)
   let turned = false; const still = new Image(); still.decoding = 'async';
   still.onload = () => { if (on && !turned) { ctx.clearRect(0, 0, w, h); ctx.drawImage(still, 0, 0, w, h); } };
-  if (slot !== 'map') still.src = fallbackOf(slot,id,opts);
-  (async () => { const u = await gearThumb(slot, id, { ...opts, priority: true }); if (u && on && !turned) still.src = u; ready = true; })();   // dresses + caches the still first
+  if (slot !== 'map') loadBakedThumb(still,slot,id,opts);
+  (async () => { const u = await gearThumb(slot, id, { ...opts, priority: true }); if (u && on && !turned) { still.onerror = null; still.src = u; } ready = true; })();   // dresses + caches the still first
   function frame(t) {
     if (!on) return; if (!cv.isConnected && t > 2000 && last) return stop();
     requestAnimationFrame(frame); if (!ready || t - last < 1000 / (LOW ? 20 : 30) || pumping || dressing || cv.offsetParent === null || document.hidden) return; last = t;

@@ -258,6 +258,16 @@ export default {
     h.addDeck({ id: 'fort_stair_2', x: (LEG2.x0 + LEG2.x1) / 2, z: LEG2.z, hw: LEG2.hw, hl: L2 / 2, yaw: Math.PI / 2, y: P2[0], prof: P2, ya: LEG1.y1, yb: F.y });
     // stair parapets (colliders): leg 1 both sides, the landing's west + north edges, leg 2 both sides
     h.addBox(LEG1.x - LEG1.hw - 0.3, (LEG1.z0 + 3 + LEG1.z1) / 2, 0.5, L1 - 3, 0); h.addBox(LEG1.x + LEG1.hw + 0.3, (LEG1.z0 + 3 + LEG1.z1) / 2, 0.5, L1 - 3, 0);
+    // The visible cheeks start at tread 3, ahead of the older continuous
+    // guards. Cover only their missing lower sections with the real footprint
+    // and height, leaving the open bottom approach and old collider IDs alone.
+    { const d = L1 / P1.length;
+      for (let i = 3; i < P1.length; i += 2) {
+        const z = LEG1.z0 + (i + 0.5) * d;
+        if (z - d - 0.025 >= LEG1.z0 + 3) break;
+        for (const side of [-1,1]) h.addBox(LEG1.x + side * (LEG1.hw + 0.3), z, 0.5, 2 * d + 0.05, 0, { y0:P1[i], y1:P1[i] + 1 });
+      }
+    }
     h.addBox(LAND.x - LAND.hw - 0.3, LAND.z, 0.5, LAND.hw * 2 + 0.6, 0); h.addBox(LAND.x, LAND.z + LAND.hw + 0.3, LAND.hw * 2 + 0.6, 0.5, 0);
     for (const s of [-1, 1]) h.addBox((LEG2.x0 + X0) / 2, LEG2.z + s * (LEG2.hw + 0.3), X0 - LEG2.x0, 0.5, 0);
     // [fort-upper/v304] N/E/S wall-walk decks at WT; WEST split around the gate so y=36 LEG2 entry stays open.
