@@ -23,7 +23,7 @@ export function hullRestSpots() {
     bed: {
       kind: 'bed', label: REST_LABEL.bed, x: 3.05, z: 2.65, r: 1.75,
       bounds: { x0: 3.91, x1: 5.24, z0: 1.4, z1: 3.9, top: 0.9 },            // the mattress (linen) inside the berth frame
-      pose: { x: 4.55, y: 1.05, z: 2.85, yaw: 0 },                          // feet anchor: head on the aft (-Z) pillows, feet forward
+      pose: { x: 4.55, y: 1.03, z: 3.18, yaw: 0 },                          // V7 feet anchor: head rests on aft pillow, within mattress
       stand: { x: 3.05, z: 2.65, yaw: -HALF_PI },
       cam: { yaw: HALF_PI + 0.55, pitch: 0.42, dist: 2.7 },
     },
@@ -37,8 +37,8 @@ export function hullRestSpots() {
       ],
       cam: { pitch: 0.36, dist: 2.9, side: 0.75 },
     },
-    // [t408u] clothes sea chest under the aft starboard porthole (shipHull.js builds it: qs_wardrobe); opens the WARDROBE changing room
-    wardrobe: { kind: 'wardrobe', label: REST_LABEL.wardrobe, x: 4.0, z: -3.65, r: 1.4, prop: { x: 5.0, z: -3.65, w: 0.62, d: 1.15, ry: -HALF_PI } },
+    // Clothes chest at the former port-side navigator bureau; opens the same wardrobe.
+    wardrobe: { kind: 'wardrobe', label: REST_LABEL.wardrobe, x: -3.95, z: -2.95, r: 1.4, prop: { x: -5.0, z: -2.95, w: 0.62, d: 1.15, ry: HALF_PI } },
   };
 }
 /** Cottage cabin (js/dock/houses.js buildInteriorRoom, floor top 0.14): SW alcove bunk (pillows at -X) + East chart / dining table + 2 chairs. */
@@ -48,9 +48,9 @@ export function cabinRestSpots(W, D) {
     bed: {
       kind: 'bed', label: REST_LABEL.bed, x: bx + 0.3, z: bz - 1.2, r: 1.7,
       bounds: { x0: bx - 1.175, x1: bx + 1.175, z0: bz - 0.625, z1: bz + 0.625, top: 0.92 },
-      pose: { x: bx + 0.3, y: 1.1, z: bz, yaw: HALF_PI },                   // feet anchor: head on the -X pillows, feet toward +X
+      pose: { x: bx + 0.67, y: 1.16, z: bz, yaw: HALF_PI },                   // quilt is higher than ship berth; head on -X pillow
       stand: { x: bx + 0.3, z: bz - 1.25, yaw: Math.PI },
-      cam: { yaw: 0.62, pitch: 0.45, dist: 2.7 },
+      cam: { yaw: -0.40, pitch: 0.45, dist: 2.7 }, // look from the open aisle, never from the exterior wall,
     },
     desk: {
       kind: 'desk', label: REST_LABEL.desk, x: tx - 0.15, z: tz, r: 1.95,
@@ -88,8 +88,8 @@ export function restTransform(kind, spot, seat = null) {
   if (kind === REST_LIE) { const p = spot.pose; return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, tilt: -HALF_PI }; }
   const s = seat || spot.seats[0]; return { x: s.x, y: s.y, z: s.z, yaw: s.yaw, tilt: 0 };
 }
-/** Where the head ends up for a lying pose (room-local, chibi V4/V6 body: ~1.1 m from the feet to the crown along the bed). */
-export function lieHead(spot, len = 1.1) { const p = spot.pose; return { x: p.x - Math.sin(p.yaw) * len, z: p.z - Math.cos(p.yaw) * len }; }
+/** Where the head ends up for a lying pose (room-local, chibi V4/V6 body: ~1.45 m from the feet toward the head along the bed). */
+export function lieHead(spot, len = 1.45) { const p = spot.pose; return { x: p.x - Math.sin(p.yaw) * len, z: p.z - Math.cos(p.yaw) * len }; }
 
 /**
  * One rest controller per room. walker = js/onfoot/walker.js, pirate = loadPirate() object holder.

@@ -16,8 +16,8 @@ const HULL_W = 11.6, HULL_D = 11.0;
 const HULL_COLS = [
   { x: 0, z: -HULL_D / 2 + 0.45, w: 8.6, d: 0.85 }, { x: 2.75, z: -1.7, w: 1.35, d: 2.35 }, { x: 2.75, z: -3.28, w: 0.75, d: 0.65 },
   { x: 1.77, z: -1.55, w: 0.55, d: 0.55 }, { x: 3.73, z: -1.95, w: 0.55, d: 0.55 }, { x: HULL_W / 2 - 1.25, z: 2.65, w: 1.55, d: 2.85 },
-  { x: HULL_W / 2 - 0.8, z: 0.95, w: 0.6, d: 0.65 }, { x: -HULL_W / 2 + 1.25, z: -0.55, w: 1.1, d: 1.7 }, { x: -4.85, z: -2.95, w: 1.02, d: 1.52 },
-  { x: -4.36, z: -4.13, w: 0.68, d: 0.68 }, { x: -HULL_W / 2 + 0.75, z: 3.25, w: 1.3, d: 1.9 }, { x: -4.55, z: HULL_D / 2 - 0.3, w: 1.85, d: 0.6 },
+  { x: HULL_W / 2 - 0.8, z: 0.95, w: 0.6, d: 0.65 },
+  { x: -HULL_W / 2 + 0.75, z: 1.2, w: 1.3, d: 1.75 }, { x: -4.55, z: HULL_D / 2 - 0.3, w: 1.85, d: 0.6 },
   { x: 2.85, z: HULL_D / 2 - 0.3, w: 1.72, d: 0.56 },
 ];
 const cabinCols = (W, D) => [
@@ -150,8 +150,8 @@ test('controls are locked while posed: the real walker does not move, jump or fa
 });
 
 test('weapons, attacks, emotes and the pad are wired to the pose', () => {
-  assert.match(BATTLE, /posed = \(\) => false/); assert.match(BATTLE, /if \(s && \(inHouse\?\.\(\) \|\| posed\?\.\(\)\)\) return false;/);
-  assert.match(BATTLE, /if \(posed\?\.\(\)\) return false; \/\/ \[bed-desk\] no swings/); assert.match(BATTLE, /me\.stance && \(inHouse\?\.\(\) \|\| posed\?\.\(\)\)\) setStance\(0, true\)/);
+  assert.match(BATTLE, /posed = \(\) => false/); assert.match(BATTLE, /if \(s && \(inHouse\?\.\(\) \|\| posed\?\.\(\) \|\| walker\.w\.freeSwimming\)\) return false;/);
+  assert.match(BATTLE, /if \(posed\?\.\(\) \|\| walker\.w\.freeSwimming\) return false;/); assert.match(BATTLE, /me\.stance && \(inHouse\?\.\(\) \|\| posed\?\.\(\)\)\) setStance\(0, true\)/);
   assert.match(DOCK, /posed: \(\) => restPosed\(\)/); assert.match(DOCK, /standUp\('hit'\)/); assert.match(DOCK, /!pirate\.object\.visible \|\| restPosed\(\)\) return null;/);
   assert.match(DOCK, /standUp: \(\) => standUp\('pad'\)/); assert.match(PAD, /if \(D\?\.posed\?\.\(\)\) D\.standUp\?\.\(\)/);
   assert.match(WALKER, /if \(w\.rest\) \{/); assert.deepEqual([...REST_POSES], ['lie', 'sit']);
@@ -194,7 +194,7 @@ test('CHANGE CLOTHES opens the existing island shop CHANGING ROOM (owned clothes
   for (const slot of VENDORS.accessories.slots) assert.ok(V.slots.includes(slot), 'wardrobe also keeps owned accessories ' + slot);
   assert.match(DOCK, /function openWardrobe\(/); assert.match(DOCK, /window\.openShop\(\{ vendor: 'wardrobe', tab: 'wardrobe', from \}\)/);
   assert.equal((DOCK.match(/openWardrobe: \(from\) => openWardrobe\(from\)/g) || []).length, 2, 'passed to both the hull and the cabins');
-  assert.match(HULL, /if \(tag === 'wardrobe'\) \{ try \{ openWardrobe\?\.\('hull'\)/); assert.match(HOUSES, /if \(tag === 'wardrobe'\) \{ closeStorage\(\); try \{ openWardrobe\?\.\('cabin'\)/);
+  assert.match(HULL, /if \(tag === 'wardrobe'\) \{ if \(prompts\(\)\?\.a\?\.tag !== tag\) return false; try \{ openWardrobe\?\.\('hull'\)/); assert.match(HOUSES, /if \(tag === 'wardrobe'\) \{ closeStorage\(\); try \{ openWardrobe\?\.\('cabin'\)/);
   // PC (E), phone (the act button) and controller (A) all go through the same setActs prompt → act(tag) path as the bed / desk
   assert.match(read('js/dock/bedDesk.js'), /for \(const tag of \['bed', 'desk', 'wardrobe'\]\)/);
 });

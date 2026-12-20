@@ -58,11 +58,11 @@ function ladder(S, R, dir, k) { // k 0..1 over the ladder ride: 0..0.72 up the r
   for (const [s, q] of [['L', b], ['R', a]]) { const r = 0.5 + 0.5 * q;   // the opposite foot steps up as a hand reaches
     leg(S, R, s, -(0.2 + 0.9 * r) * lo - (s === 'L' ? 1.2 : 0.3) * step, (0.25 + 1.15 * r) * lo + (s === 'L' ? 1.3 : 0.4) * step, 0.04); } }
 // [bed-desk] js/dock/bedDesk.js: the body is laid flat (lie) or set on the chair (sit) by the room; these are the limbs over it
-function lie(S, R, dir, t) { // on the back in the bunk: upper body propped on the pillow (chibi head clear of it), hands folded on the belly, slow breaths
-  const br = Math.sin(t * 1.5) * 0.02;
-  eul(S, R, 'root', 0, 0, 0); eul(S, R, 'spine', 0.34 + br, 0, 0); eul(S, R, 'head', 0.3, 0.1, 0);
-  arm(S, R, dir, 'L', 0.3, -0.7, 0.62, 1.45); arm(S, R, dir, 'R', 0.3, -0.72, 0.6, 1.4);
-  leg(S, R, 'L', 0.0, 0.05, 0.05); leg(S, R, 'R', -0.04, 0.12, 0.03); }
+function lie(S, R, dir, t) { // recline against the mattress; slight head support, arms relaxed beside the torso
+  const br = Math.sin(t * 1.5) * 0.01;
+  eul(S, R, 'root', 0, 0, 0); eul(S, R, 'spine', 0.12 + br, 0, 0); eul(S, R, 'head', 0.12, 0.03, 0);
+  arm(S, R, dir, 'L', 0.14, -1, 0.12, 0.28); arm(S, R, dir, 'R', 0.14, -1, 0.12, 0.28);
+  leg(S, R, 'L', 0.0, 0.0, 0.03); leg(S, R, 'R', 0.0, 0.03, 0.03); }
 function sit(S, R, dir, t) { // on the chair facing the desk: thighs level, shins down, a little lean in, both hands resting on the desk top
   const br = Math.sin(t * 1.8) * 0.012;
   eul(S, R, 'root', 0, 0, 0); eul(S, R, 'spine', 0.12 + br, 0, 0); eul(S, R, 'head', 0.16, Math.sin(t * 0.4) * 0.08, 0);
@@ -80,7 +80,9 @@ function hop(S, R, dir, k) { // k 0..1 over the surface kick
 export function swimPose(p, state, dt, speed = 0, k = 0) {
   const r = rig(p); if (!r) return false; const sw = p._sw || (p._sw = { w: 0, ph: 0, t: Math.random() * 9, st: null, S: Object.fromEntries(BONES.map((n) => [n, new THREE.Quaternion()])) });
   const on = state === 'swim' || state === 'tread' || state === 'climb' || state === 'hop' || state === 'ladder' || state === 'lie' || state === 'sit' || state === 'canoe'; // [bed-desk] + lie / sit
-  sw.w = Math.min(1, Math.max(0, sw.w + (on ? 1 : -1) * dt / (state === 'climb' || sw.st === 'climb' || state === 'ladder' || sw.st === 'ladder' ? 0.12 : 0.22)));
+  // Bed entry/get-up teleports the root between horizontal and vertical.
+  // On either edge, do not leave a standing body in the reclined limb pose.
+  sw.w = state === 'lie' ? 1 : sw.st === 'lie' && !on ? 0 : Math.min(1, Math.max(0, sw.w + (on ? 1 : -1) * dt / (state === 'climb' || sw.st === 'climb' || state === 'ladder' || sw.st === 'ladder' ? 0.12 : 0.22)));
   if (on) { sw.st = state; sw.kk = k; } sw.t += dt;
   if (sw.st === 'swim') sw.ph += dt * TAU * Math.max(0.35, speed) / SWIM_STRIDE; else sw.ph += dt * 2; // keep turning slowly so the next stroke starts mid-cycle
   if (p.addPost) p.addPost('swim', postPose, 0); else if (!p.post) p.post = postPose; // [Raul emotes] shared post hook (PirateGLB.addPost)

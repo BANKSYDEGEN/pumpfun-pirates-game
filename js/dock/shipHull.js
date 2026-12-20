@@ -861,7 +861,7 @@ export function buildCaptainsQuartersRoom({ tier = 'captain', cottageId = SHIP_Q
     [0, -0.65, 5.3, 3.9, 0.22], [0, 3.15, 2.0, 2.9, 0.18],
     [2.75, -1.7, 1.85, 2.95, 0.52], [2.75, -3.3, 0.9, 0.9, 0.38], [1.77, -1.55, 0.75, 0.75, 0.36], [3.73, -1.95, 0.75, 0.75, 0.36],
     [4.5, 2.65, 1.9, 3.1, 0.55], [5.0, 0.95, 0.85, 0.85, 0.42],
-    [-4.45, -0.55, 1.65, 2.15, 0.56], [-4.85, -2.95, 1.25, 1.75, 0.52], [-4.36, -4.13, 0.95, 0.95, 0.38],
+    [-5.0, -2.95, 0.84, 1.43, 0.44],
     [-4.55, 5.15, 2.2, 0.9, 0.5], [-5.0, 3.25, 1.5, 2.3, 0.5], [2.85, 5.15, 1.9, 0.85, 0.5],
     [0, -5.0, 9.2, 1.2, 0.5], [0, 5.15, 2.0, 0.9, 0.35],
     [-W / 2 + 0.25, 0, 0.7, D, 0.35], [W / 2 - 0.25, 0, 0.7, D, 0.35],
@@ -925,7 +925,7 @@ export function buildCaptainsQuartersRoom({ tier = 'captain', cottageId = SHIP_Q
   door.position.set(0, F, D / 2 - 0.12); door.rotation.y = Math.PI;
   { const stand = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.1, 0.12), M.mahogany); stand.position.y = 1.05; stand.name = 'qs_door_stand'; door.add(stand); }
   g.add(door);
-  // [bed-desk t408u] clothes sea chest under the aft starboard porthole: E · CHANGE CLOTHES (the WARDROBE changing room)
+  // Clothes chest replaces the port-side navigator bureau: E · CHANGE CLOTHES.
   {
     const wp = hullRestSpots().wardrobe.prop, wr = new THREE.Group(); wr.name = 'qs_wardrobe';
     wr.position.set(wp.x, F, wp.z); wr.rotation.y = wp.ry;
@@ -953,13 +953,11 @@ export function buildCaptainsQuartersRoom({ tier = 'captain', cottageId = SHIP_Q
     { x: 3.73, z: -1.95, w: 0.55, d: 0.55 },
     { x: W / 2 - 1.25, z: 2.65, w: 1.55, d: 2.85 },
     { x: W / 2 - 0.8, z: 0.95, w: 0.6, d: 0.65 },
-    { x: -4.85, z: -2.95, w: 1.02, d: 1.52 },
-    { x: -4.36, z: -4.13, w: 0.68, d: 0.68 },
     { x: -W / 2 + 0.75, z: 1.2, w: 1.3, d: 1.75 },  // rum cargo (moved aft for the parrot alcove)
     { x: -W / 2 + 0.3, z: CAGE_SPOT.z, w: 0.5, d: 2.0 }, // parrot alcove pilasters (the cage itself: parrotCage.js)
     { x: -4.55, z: D / 2 - 0.3, w: 1.85, d: 0.6 },
     { x: 2.85, z: D / 2 - 0.3, w: 1.72, d: 0.56 },
-    { x: 5.0, z: -3.65, w: 0.62, d: 1.15 }, // [bed-desk t408u] clothes sea chest
+    hullRestSpots().wardrobe.prop, // same footprint as the newly placed clothes chest
   ];
   const spots = {
     exit: { x: 0, z: D / 2 - 1.35, r: 2.5, kind: 'ship_exit', label: 'LEAVE HULL' },
@@ -1034,7 +1032,6 @@ function attachQuartersKits(g) {
 
   put('chart_table_kit', 2.75, F, -1.7, 0);
   put('berth_kit', W / 2 - 0.52, F, 2.65, -Math.PI / 2);
-  put('navigator_bureau_kit', -5.28, F, -2.95, Math.PI / 2);
   put('armory_bookcase_kit', -3.75, F, D / 2 - 0.04, Math.PI);
   put('rum_cargo_kit', -W / 2 + 0.12, F, 1.35, Math.PI / 2); // [parrot alcove] moved aft along the port wall, beside the sea chest
   put('parrot_alcove_kit', -W / 2, F, CAGE_SPOT.z, Math.PI / 2); // built-in brass birdcage niche, right of the door (bird: parrotCage.js at CAGE_SPOT)
@@ -1590,7 +1587,7 @@ export function createShipHull({
       return rest.begin(tag, sp, w.x - roomOrigin.x, w.z - roomOrigin.z);
     }
     if (tag === 'getup') return rest.end('getup');
-    if (tag === 'wardrobe') { try { openWardrobe?.('hull'); } catch {} return true; } // [t408u] CHANGE CLOTHES
+    if (tag === 'wardrobe') { if (prompts()?.a?.tag !== tag) return false; try { openWardrobe?.('hull'); } catch {} return true; } // [t408u] CHANGE CLOTHES
     return false;
   }
 
