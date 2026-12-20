@@ -52,7 +52,7 @@ function build() {
     </header>
     <dl id="pf-stats" aria-label="Captain stats"></dl>
     ${!ON_PORTAL ? `<section class="pf-xp" id="pf-account-xp" aria-labelledby="pf-account-xp-title">
-      <div class="pf-xp-head"><h3 id="pf-account-xp-title">Account progression</h3></div>
+      <div class="pf-xp-head"><h3 id="pf-account-xp-title">Account progression</h3><span data-prestige hidden></span></div>
       <div class="pf-xp-score"><strong data-level>Level —</strong><small data-total></small></div>
       <progress class="pf-progress" aria-label="Account XP toward next level" max="100" value="0" hidden></progress>
       <div class="pf-xp-detail" data-detail role="status">Checking account XP…</div>

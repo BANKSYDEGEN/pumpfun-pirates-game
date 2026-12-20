@@ -192,6 +192,7 @@ export async function mapDig(map, spot, profile) {
   try { const j = await api('map_dig', { ...(s ? { token: s.token } : { dk: deviceKey() }), map: String(map), spot: String(spot), mirror: true });
     if (ac) acctBoughtFor(-(j.gold | 0));
     if (j && j.loot && j.loot.item && !j.loot.dup && shop.gear) shop.gear = normalizeGearOwned([...shop.gear, String(j.loot.item)]); // [v152] chest item = owned now (server-granted)
+    if (j && j.ok !== false && !j.error) signalProgressRefresh();
     return j; }
   catch (e) { if (ac) acctUnhold(); return { ok: false, error: e.message, status: e.status }; } }
 export async function shopBuy(item, profile) {
@@ -365,7 +366,7 @@ export function saveProfile(profile, { now = false, keepalive = false } = {}) {
 const DK_KEY = 'pfp_pvp_dk_v1';
 function deviceKey() {
   let k = ls.get(DK_KEY);
-  if (!k || !/^[A-Za-z0-9_-]{24,64}$/.test(k)) { const a = new Uint8Array(24); crypto.getRandomValues(a); k = b64(a).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); ls.set(DK_KEY, k); }
+  if (!k || !/^[A-Za-z0-9_-]{24,64}$/.test(k)) { const a = new Uint8Array(24); crypto.getRandomValues(a); k = b64(a).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); ls.set(DK_KEY, k); signalProgressIdentityChange(); }
   return k;
 }
 let claimAuth = null;
@@ -373,7 +374,7 @@ let claimAuth = null;
 export function claimKill({ side, room, k, v, life, name, keepalive = false }) {
   if (!PVP_FN_URL) return Promise.resolve(null);
   if (!claimAuth) { const s = session(); claimAuth = s ? { token: s.token } : { dk: deviceKey() }; }
-  return api('kill', { ...claimAuth, side, room, k, v, l: life | 0, name }, { keepalive }).then(j => j.result).catch(e => { console.warn('[pvp] kill claim', e.message); return null; });
+  return api('kill', { ...claimAuth, side, room, k, v, l: life | 0, name }, { keepalive }).then(j => { if (j.result === 'recorded') signalProgressRefresh(); return j.result; }).catch(e => { console.warn('[pvp] kill claim', e.message); return null; });
 }
 // [security M1 + H2] Realtime ticket for one channel (arena / harbor copy / party): proves the lobby seat; the server notes it for the
 // kill board and returns { jwt } for a private channel when that is switched on. Any failure = null (the caller joins publicly).
@@ -570,7 +571,11 @@ function invalidateProgress() {
 }
 function signalProgressIdentityChange() {
   invalidateProgress();
-  dispatchEvent(new Event('pfp-xp-identity'));
+  try { dispatchEvent(new Event('pfp-xp-identity')); } catch {}
+}
+function signalProgressRefresh() {
+  invalidateProgress();
+  try { dispatchEvent(new Event('pfp-xp-refresh')); } catch {}
 }
 addEventListener('pfp-acct', signalProgressIdentityChange);
 addEventListener('storage', e => {

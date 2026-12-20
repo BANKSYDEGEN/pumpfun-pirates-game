@@ -13,12 +13,13 @@ export function accountLevel(p) {
 export function progression(p) {
   const level = accountLevel(p);
   if (level === null || !xp(p.lifetimeXp)) return null;
+  const prestige = Number.isSafeInteger(p.prestige) && p.prestige > 0 ? p.prestige : 0;
   const max = level === floor.length && p.nextLevelXp === null;
-  if (max) return { level, lifetime: p.lifetimeXp, max, value: 1, goal: 1, left: 0 };
+  if (max) return { level, lifetime: p.lifetimeXp, prestige, max, value: 1, goal: 1, left: 0 };
   const start = floor[level - 1], end = floor[level];
   // Never draw a guessed fraction if the server is on a different XP curve.
   const valid = p.nextLevelXp === end && xp(p.cycleXp) && p.cycleXp >= start && p.cycleXp < end;
-  return { level, lifetime: p.lifetimeXp, max: false, goal: valid ? end - start : 0,
+  return { level, lifetime: p.lifetimeXp, prestige, max: false, goal: valid ? end - start : 0,
     value: valid ? p.cycleXp - start : 0, left: valid ? end - p.cycleXp : null };
 }
 
@@ -51,20 +52,28 @@ async function refreshCaptainBadge(badge) {
   const p = await readPlayerProgress();
   if (requests.get(badge) === ticket && badge.isConnected) paintBadge(badge, accountLevel(p));
 }
-export async function refreshProfileProgress(section) {
+export async function refreshProfileProgress(section, { silent = false } = {}) {
   if (!section) return;
   const ticket = {};
   requests.set(section, ticket);
   const heading = section.querySelector('[data-level]'), total = section.querySelector('[data-total]');
+  const prestigeBadge = section.querySelector('[data-prestige]');
   const bar = section.querySelector('progress'), detail = section.querySelector('[data-detail]');
-  heading.textContent = 'Level —'; total.textContent = ''; bar.hidden = true;
-  detail.textContent = 'Checking account XP…';
+  if (!silent) {
+    heading.textContent = 'Level —'; total.textContent = ''; bar.hidden = true;
+    if (prestigeBadge) { prestigeBadge.hidden = true; prestigeBadge.textContent = ''; }
+    detail.textContent = 'Checking account XP…';
+  }
   const p = await readPlayerProgress();
   if (requests.get(section) !== ticket || !section.isConnected) return;
   const level = accountLevel(p), m = progression(p);
   heading.textContent = level === null ? 'Level —' : 'Level ' + level;
   total.textContent = m ? fmt.format(m.lifetime) + ' total XP' : '';
-  if (!m) { detail.textContent = 'Account XP isn’t available yet.'; return; }
+  if (prestigeBadge) {
+    prestigeBadge.hidden = !(m && m.prestige > 0);
+    prestigeBadge.textContent = m && m.prestige > 0 ? 'PRESTIGE ' + m.prestige : '';
+  }
+  if (!m) { bar.hidden = true; detail.textContent = 'Account XP isn’t available yet.'; return; }
   bar.hidden = !m.goal;
   if (m.goal) {
     bar.max = m.goal; bar.value = m.value;
@@ -73,9 +82,17 @@ export async function refreshProfileProgress(section) {
   detail.textContent = m.max ? 'Maximum level reached' : m.left === null ? 'Next-level progress unavailable'
     : fmt.format(m.left) + ' XP to Level ' + (m.level + 1);
 }
-addEventListener('pfp-xp-identity', () => {
-  const badge = document.querySelector('#captain-name .cn-level');
-  if (badge) { paintBadge(badge, null); void refreshCaptainBadge(badge); }
-  const profile = document.querySelector('#profile:not(.hidden) #pf-account-xp');
-  if (profile) void refreshProfileProgress(profile);
-});
+if (typeof addEventListener === 'function') {
+  addEventListener('pfp-xp-identity', () => {
+    const badge = typeof document !== 'undefined' && document.querySelector('#captain-name .cn-level');
+    if (badge) { paintBadge(badge, null); void refreshCaptainBadge(badge); }
+    const profile = typeof document !== 'undefined' && document.querySelector('#profile:not(.hidden) #pf-account-xp');
+    if (profile) void refreshProfileProgress(profile);
+  });
+  addEventListener('pfp-xp-refresh', () => {
+    const badge = typeof document !== 'undefined' && document.querySelector('#captain-name .cn-level');
+    if (badge) void refreshCaptainBadge(badge);
+    const profile = typeof document !== 'undefined' && document.querySelector('#profile:not(.hidden) #pf-account-xp');
+    if (profile) void refreshProfileProgress(profile, { silent: true });
+  });
+}
