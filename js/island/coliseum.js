@@ -218,6 +218,14 @@ export function stamp(lx, lz, h) {
 }
 
 export function clearAt(lx, lz) {
+  if (COLISEUM_ON) {
+    // Keep the usable width of the Cannon Hill gate clear beyond the shell's
+    // generic foliage cutoff. Terrain, generated trees beside the opening,
+    // and the wall/arch collider footprints retain their original shapes.
+    const g = BATTERY_GATE, x = lx - g.lx, z = lz - g.lz;
+    const ahead = x * g.n[0] + z * g.n[1], across = x * g.n[1] - z * g.n[0];
+    if (ahead >= 0 && ahead <= 8.25 && Math.abs(across) <= g.w / 2) return 1;
+  }
   if (!near(lx, lz)) return 0;
   if (inMainAlley(lx, lz, 2) || castleSample(lx, lz).d < CASTLE_RAMP_HW + 2 || ellOutD(lx, lz) < 6) return 1;
   if (nearFish(lx, lz) && fishSample(lx, lz).d < FISH_HW + 8) return 1;

@@ -24,6 +24,7 @@ const TOOLS = [
   { id: 'paint', label: 'PAINT', ico: '🖌️', tip: 'paint the ground: pick grass, sand, dirt, rock or paved path' },
   { id: 'build', label: 'BUILD', ico: '🏗️', tip: 'pick a piece · tap to place · walls / paths: DRAG a line · floor / roof: DRAG an area (2 m snap) · Q / E turn · SELECT drags, turns or deletes' },
   { id: 'dockPatch', label: 'DOCK PATCH', ico: '⚓', tip: 'Stand on the intact dock, then sample its height' },
+  { id: 'floorCheck', label: 'FLOOR CHECK', ico: '◎', tip: 'Tap a visible surface to check its actual support. Read-only.' },
   { id: 'rooms', label: 'ROOMS', ico: '🏠', tip: 'pick a room preset · drag a rectangle to size it · or type a room and tap ✨ DESCRIBE (it builds where you point)' },
   { id: 'grow', label: 'GROW', ico: '↔️', tip: 'grab a wall of a built room and drag it out / in: floor, roof and side walls re-tile to fit' },
   { id: 'select', label: 'SELECT', ico: '👆', tip: 'tap a Blender building / piece (shift / MULTI = add) · DRAG / arrows move · Q / E yaw · BUILDINGS panel: XYZ · yaw/pitch/roll · scale · hide · copy · reset · colliders follow' }, // [build-mode-buildings] numeric BUILDINGS panel
@@ -38,7 +39,7 @@ const UNIT = /^(plaza_(shop|dock)_|hill_(?!street|signs_merged|lod_)|battery_ble
 const HIST = 'pfp_tedit_hist';
 const SIZES = { S: 3, M: 8, L: 16, XL: 30 };
 const MATS = [['grass', '🌿', 'GRASS', '#6fcf4a'], ['sand', '🏖️', 'SAND', '#f2d9a0'], ['dirt', '🟤', 'DIRT', '#b8975f'], ['rock', '🪨', 'ROCK', '#939089'], ['path', '🧱', 'PATH', '#b3a690']];
-export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker, touch, authoredDeckAt = null, harborToFoot = null, toast = () => {} }) {
+export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker, touch, authoredDeckAt = null, harborToFoot = null, floorProbe = null, toast = () => {} }) {
   // 1) everyone: cached deltas now, the server's when they answer
   // built-in pieces: every Kit / nature item under the foot island, by a stable id (build path + item key)
   const REG = new Map(), PIECES = new Map(), live = { on: false }; // id -> item ; id -> override
@@ -144,12 +145,13 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     }
   }
   reseatPlaced(); setInterval(reseatPlaced, 200);
+  const checkFloorAllowed = owner && !!floorProbe;
   // [build-mode-buildings] ?buildshot=1 forces owner UI for local screenshot harness only
   if (!owner && typeof location !== 'undefined' && /[?&](?:buildshot|shot)=1(?:&|$)/.test(location.search)) owner = true;
   if (!owner) return { owner: false };
   // 2) the owner's build mode
   const ui = Object.assign({ tool: 'level', size: 8, str: 0.5, mat: 'path', prop: 0, rot: 0, grid: true, rwColor: 'red', rwR: 0, rwShow: true }, (() => { try { return JSON.parse(localStorage.getItem(LS_UI) || '{}'); } catch { return {}; } })());
-  if (!TOOLS.some(t => t.id === ui.tool)) ui.tool = 'level'; // [v183] a saved SELECT tool falls back to LEVEL while it is hidden
+  if ((!checkFloorAllowed && ui.tool === 'floorCheck') || !TOOLS.some(t => t.id === ui.tool)) ui.tool = 'level'; // [v183] a saved SELECT tool falls back to LEVEL while it is hidden
   const keepUi = () => { try { localStorage.setItem(LS_UI, JSON.stringify(ui)); } catch {} };
   let on = false, target = null, sampling = false, stroke = null, saveT = 0, ptr = null, pinch = null, multi = false; const sel = new Set();
   // ONE shared history for every tool (BANKSY: 'Add undo button'): cells strokes + piece changes, 60 steps, kept for the session (sessionStorage)
@@ -185,6 +187,8 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   #te-bar .tip { text-align: center; font-size: 20px; margin-top: 4px; color: #fff3c4; text-shadow: 0 2px 0 #000; }
   #te-bar .big { width: 70px; height: 70px; font-size: 16px; border-color: #fff3c4; } #te-bar .big .i { font-size: 28px; } #te-bar .sm[disabled] { opacity: .4; }
   #te-bar .paintrow { display: none; } #te-bar.paint-on .paintrow { display: flex; } #te-bar .sw { width: 56px; height: 56px; font-size: 14px; } #te-bar .sw .i { font-size: 22px; } #te-bar .sw.sel { box-shadow: 0 0 16px 5px rgba(255,205,119,.85), 0 4px 0 #000; border-color: #fff; }
+  #te-bar.floor-check-on .brush, #te-bar.floor-check-on .undo, #te-bar.floor-check-on .redo { display:none; }
+  #te-bar .floor-check-result { max-width:700px; margin:6px auto; color:#fff3c4; font-size:15px; text-align:center; }
   #te-bar.dock-patch-on .brush { display:none; }
   #te-bar .catrow { display: none; } #te-bar.build-on .catrow { display: flex; } #te-bar.build-on .brush { display: none; } #te-bar .cat { width: 62px; height: 62px; font-size: 14px; } #te-bar .cat .i { font-size: 26px; } #te-bar .cat.sel { box-shadow: 0 0 16px 5px rgba(255,205,119,.85), 0 4px 0 #000; border-color: #fff; background: radial-gradient(circle at 35% 30%, #fa0d0d, #6a0505 75%); color: #fff; }
   #te-bar .selrow { display: none; } #te-bar.sel-on .selrow { display: flex; } #te-bar.sel-on .brush { display: none; }
@@ -222,13 +226,14 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   const ov = document.createElement('div'); ov.id = 'te-ov'; document.body.appendChild(ov);
   const bar = document.createElement('div'); bar.id = 'te-bar'; document.body.appendChild(bar);
   const r = (cls, ico, label, title = '') => `<button class="te-r ${cls}" title="${title}"><span class="i">${ico}</span>${label}</button>`;
-  bar.innerHTML = `<div class="row">${TOOLS.map(t => r('tool" data-t="' + t.id, t.ico, t.label, t.tip)).join('')}
+  bar.innerHTML = `<div class="row">${TOOLS.filter(t => checkFloorAllowed || t.id !== "floorCheck").map(t => r('tool" data-t="' + t.id, t.ico, t.label, t.tip)).join('')}
     ${r('sm pick', '🎯', 'PICK', 'LEVEL: sample a height (then tap the ground)')}</div>
     <div class="row paintrow" style="margin-top:6px">${MATS.map(([id, ico, lb, c]) => `<button class="te-r sw" data-p="${id}" title="${lb}" style="background:radial-gradient(circle at 35% 30%, ${c}, #161616 85%)"><span class="i">${ico}</span>${lb}</button>`).join('')}</div>
     <div class="row catrow" style="margin-top:6px">${PROP_CAT.map((c, i) => `<button class="te-r cat" data-c="${i}" title="${c.label}"><span class="i">${c.ico}</span>${c.label}</button>`).join('')}${r('sm prot" data-q="1', '⟲', 'TURN', 'Q')}${r('sm prot" data-q="-1', '⟳', 'TURN', 'E')}${r('sm snap', '#️⃣', 'GRID', 'GRID 1 m + 15° / FREE')}</div>
     <div class="row" id="te-dock-patch" hidden style="margin-top:6px">
       <button class="te-r sm dock-sample">SAMPLE DECK</button><button class="te-r sm dock-turn">ROTATE</button><button class="te-r sm dock-apply" disabled>APPLY PATCH</button><button class="te-r sm dock-cancel">CANCEL</button>
     </div>
+    <div class="floor-check-result" hidden role="status" aria-live="polite"></div>
     <div class="row roomrow" style="margin-top:6px">${Object.entries(RG.PRESETS).map(([id, P]) => `<button class="te-r cat" data-room="${id}" title="${P.label}"><span class="i">${P.ico}</span>${P.label}</button>`).join('')}
       <input class="rw-note room-txt" type="text" maxlength="200" placeholder="describe a room: small rum cellar with barrels and a lantern…" autocomplete="off" spellcheck="false">${r('sm roomgo', '✨', 'DESCRIBE', 'build the described room where you point')}</div>
     <div class="row reworkrow" style="margin-top:6px">${RW_COLORS.map(([id, hex, lb]) => `<button class="te-r rwc" data-rwc="${id}" title="${lb} flag" style="background:${hex}">${lb}</button>`).join('')}
@@ -349,13 +354,21 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   const $ = (q) => bar.querySelector(q), tip = $('.tip');
   let dockAnchor = null, dockPending = null, dockHover = null, dockYaw = 0;
   const dockType = PROP_CAT.findIndex(p => p.id === 'dock');
+  let floorResult = '';
+  function paintFloorCheck() {
+    const active = ui.tool === 'floorCheck';
+    bar.classList.toggle('floor-check-on', active);
+    const el = $('.floor-check-result');
+    el.hidden = !active || !floorResult;
+    if (active && el.textContent !== floorResult) el.textContent = floorResult;
+  }
   const paintDrag=()=>{ $('.cancel-preview').hidden=!bdrag; };
   const paint = () => { bar.classList.toggle('sel-on', ui.tool === 'select'); bar.classList.toggle('build-on', ui.tool === 'build'); bar.classList.toggle('rooms-on', ui.tool === 'rooms'); bar.classList.toggle('grow-on', ui.tool === 'grow'); bar.querySelectorAll('[data-room]').forEach(b => b.classList.toggle('sel', b.dataset.room === ui.room)); bar.querySelectorAll('.cat').forEach(b => b.classList.toggle('sel', +b.dataset.c === ui.prop)); const sn = $('.snap'); sn.lastChild.textContent = ui.grid ? 'GRID' : 'FREE'; sn.classList.toggle('sel', ui.grid); bar.classList.toggle('paint-on', ui.tool === 'paint'); bar.querySelectorAll('.sw').forEach(b => b.classList.toggle('sel', b.dataset.p === ui.mat)); $('.undo').disabled = !undo.length; $('.redo').disabled = !redo.length; $('.multi').classList.toggle('sel', multi); bar.querySelectorAll('.tool').forEach(b => b.classList.toggle('sel', b.dataset.t === ui.tool));
     bar.querySelectorAll('.pre[data-s]').forEach(b => b.classList.toggle('sel', SIZES[b.dataset.s] === ui.size)); $('.sz').value = ui.size; $('.szv').textContent = ui.size + ' m'; $('.st').value = ui.str;
     bar.classList.toggle('rw-on', ui.tool === 'rework'); bar.querySelectorAll('.rwc').forEach(b => b.classList.toggle('sel', b.dataset.rwc === (rwCur()?.color || ui.rwColor)));
     const rr = rwCur() ? rwCur().r : ui.rwR; bar.querySelectorAll('.rwp').forEach(b => b.classList.toggle('sel', +b.dataset.rwr === rr)); $('.rwr').value = rr; $('.rwv').textContent = rr ? rr + ' m' : 'PIN';
     $('.rwn').textContent = '🚩 ' + rwIds().length; const sh = $('.rwshow'); sh.lastChild.textContent = ui.rwShow ? 'IN-GAME ON' : 'IN-GAME OFF'; sh.classList.toggle('sel', !!ui.rwShow); $('.rwdel').disabled = !rwCur(); $('.rwnew').classList.toggle('sel', !selReworkId);
-    const t = TOOLS.find(t => t.id === ui.tool); tip.textContent = sampling ? 'tap the ground to pick the LEVEL height' : (t.tip + (ui.tool === 'level' ? ` · target ${target == null ? 'your feet' : target.toFixed(2) + ' m'}` : '')); keepUi(); fillBxf(); paintDock(); };
+    const t = TOOLS.find(t => t.id === ui.tool); tip.textContent = sampling ? 'tap the ground to pick the LEVEL height' : (t.tip + (ui.tool === 'level' ? ` · target ${target == null ? 'your feet' : target.toFixed(2) + ' m'}` : '')); keepUi(); fillBxf(); paintDock(); paintFloorCheck(); };
   const setSize = (v) => { ui.size = Math.max(1, Math.min(40, Math.round(v * 2) / 2)); paint(); };
   bar.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return;
     if(b.classList.contains('cancel-preview')){cancelBuildDrag();return;}
@@ -363,7 +376,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     if (b.classList.contains('dock-turn')) { turnDock(1); return; }
     if (b.classList.contains('dock-apply')) { applyDock(); return; }
     if (b.classList.contains('dock-cancel')) { clearDock(); return; }
-    if(b.dataset.t){cancelBuildDrag(false);clearDock(false);}
+    if(b.dataset.t){cancelBuildDrag(false);clearDock(false);floorResult='';}
     if (b.dataset.room) ui.room = b.dataset.room; else if (b.classList.contains('roomgo')) describeHere();
     else if (b.dataset.c) ui.prop = +b.dataset.c; else if (b.dataset.q) turn(+b.dataset.q); else if (b.classList.contains('snap')) ui.grid = !ui.grid; else if (b.dataset.p) ui.mat = b.dataset.p; else if (b.dataset.t) { ui.tool = b.dataset.t; sampling = false; } else if (b.dataset.s) setSize(SIZES[b.dataset.s]);
     else if (b.classList.contains('sdn')) ui.str = Math.max(0.1, +(ui.str - 0.1).toFixed(1)); else if (b.classList.contains('sup')) ui.str = Math.min(1, +(ui.str + 0.1).toFixed(1));
@@ -394,7 +407,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
       new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); sync();
       sb.addEventListener('click', () => { if (!document.documentElement.classList.contains('pfp-onfoot')) { toast('GO ASHORE FIRST, THEN OPEN BUILD MODE'); return; }
         if (!document.getElementById('pause').classList.contains('hidden')) res?.click(); document.getElementById('pause').classList.add('hidden'); setOn(true); }); } }
-  function setOn(v) { if(!v){cancelBuildDrag(false);clearDock(false);} on = v; live.on = v; if (v) scan(); rwDraw(); document.documentElement.classList.toggle('pfp-tedit', v); ring.visible = grid.visible = false; if (ghost) ghost.visible = false; if (!v) { sel.clear(); drawSel(); rest.style.display = 'none'; flush(); if (colOn) setCols(false); } paint(); }
+  function setOn(v) { if(!v){cancelBuildDrag(false);clearDock(false);floorResult='';} on = v; live.on = v; if (v) scan(); rwDraw(); document.documentElement.classList.toggle('pfp-tedit', v); ring.visible = grid.visible = false; if (ghost) ghost.visible = false; if (!v) { sel.clear(); drawSel(); rest.style.display = 'none'; if (ui.tool !== 'floorCheck' || saveT) flush(); if (colOn) setCols(false); } paint(); }
   // ring + height grid preview (in the foot island's frame: footRoot's parent)
   const frame = footRoot.parent || footRoot, N = 64, GN = 9;
   const ring = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)), new THREE.LineBasicMaterial({ color: 0xffcd77, depthTest: false, transparent: true }));
@@ -404,6 +417,44 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   function buildRay(cx, cy) { const R = canvas.getBoundingClientRect(); ndc.set(((cx - R.left) / R.width) * 2 - 1, -((cy - R.top) / R.height) * 2 + 1); ray.setFromCamera(ndc, camera);
     frame.updateWorldMatrix(true, false); inv.copy(frame.matrixWorld).invert(); const o = ray.ray.origin.clone().applyMatrix4(inv), d = ray.ray.direction.clone().transformDirection(inv);
     return { o, d }; }
+  const floorRay = new THREE.Raycaster();
+  const _floorInst = new THREE.Matrix4(), _floorWorld = new THREE.Matrix4(), _floorNormal = new THREE.Matrix3();
+  function inspectFloor(cx, cy) {
+    if (!checkFloorAllowed || !floorProbe?.root) { floorResult = 'Floor information is unavailable here.'; paintFloorCheck(); return; }
+    buildRay(cx,cy); floorRay.ray.copy(ray.ray); floorRay.far = 150;
+    const list=[];
+    floorProbe.root.traverseVisible(m => {
+      if (!m.isMesh || !m.material || m === ring || m === grid) return;
+      const tags = /outline|water|foam|wave|sky|sea_?surface|shadow|debug|preview|hitbox/i;
+      for (let n=m; n && n!==floorProbe.root; n=n.parent) {
+        if (tags.test(n.name) || n===ghost || n===pgRoot || n===rwRoot || n===rwGhost) return;
+      }
+      list.push(m);
+    });
+    const hit = floorRay.intersectObjects(list,false).find(h => {
+      const mat = Array.isArray(h.object.material) ? h.object.material[h.face?.materialIndex] : h.object.material;
+      return h.face && mat?.visible && (mat.opacity ?? 1) >= 0.7 && !mat.wireframe;
+    });
+    if (!hit) { floorResult = 'No solid surface targeted. Aim at a visible floor, deck or patch of ground.'; paintFloorCheck(); return; }
+    const {x,y,z}=hit.point; const deck = floorProbe.deckAt(x,z), ground = floorProbe.ground(x,z);
+    const water = floorProbe.water(x,z), stand = floorProbe.stand(x,z);
+    const wet = Number.isFinite(water) && water-ground > floorProbe.swimDepth;
+    _floorWorld.copy(hit.object.matrixWorld);
+    if (hit.object.isInstancedMesh && hit.instanceId !== undefined) {
+      hit.object.getMatrixAt(hit.instanceId,_floorInst); _floorWorld.multiply(_floorInst);
+    }
+    const up = hit.face.normal.clone().applyNormalMatrix(_floorNormal.getNormalMatrix(_floorWorld)).y;
+    const fmt = v => `${v.toFixed(2)} m`;
+    let label;
+    if (up < .58) label = 'Steep face / wall, not a floor. Aim at the top surface.';
+    else if (wet && y <= water+.12) label = 'Underwater bottom. This point is for swimming, not walking.';
+    else if (wet || y-stand > .3) label = 'No support at the visible height. A player can drop here.';
+    else if (stand-y > .3) label = 'Another walking layer is above this visible surface.';
+    else if (floorProbe.blocked(x,z)) label = 'Floor height matches, but a collision blocks this point.';
+    else label = 'Walkable support matches at this point.';
+    floorResult = `${label} Visible ${fmt(y)} · ${wet ? 'swim feet' : 'walk surface'} ${fmt(stand)}${Number.isFinite(deck) ? ' · registered dock '+fmt(deck) : ''}`;
+    paintFloorCheck();
+  }
   function pick(cx, cy) { const { o, d } = buildRay(cx, cy);
     let t = 0, prev = null; for (let k = 0; k < 400; k++) { const p = o.clone().addScaledVector(d, t), h = H(p.x, p.z); if (p.y <= h) { if (!prev) return null; let a = t - 1.5, b = t; for (let m = 0; m < 8; m++) { const c = (a + b) / 2, q = o.clone().addScaledVector(d, c); if (q.y <= H(q.x, q.z)) b = c; else a = c; } const q = o.clone().addScaledVector(d, b); return { x: q.x, z: q.z, y: H(q.x, q.z) }; } prev = p; t += 1.5; if (t > 600) break; } return null; }
   function drawRing() { if (!hit) { ring.visible = grid.visible = false; return; } const P = ring.geometry.attributes.position, s = ui.size;
@@ -620,7 +671,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     return false; }
   function bdragMove(e) { if (!bdrag) return; const h = pick(e.clientX, e.clientY); if (!h) return; hit = h; bdrag.b = P2(h); bdragUpdate(); }
   function queueSave() { clearTimeout(saveT); saveT = setTimeout(flush, 1500); }
-  async function flush() { clearTimeout(saveT);
+  async function flush() { clearTimeout(saveT); saveT = 0;
     // A previous save timer can fall inside a new live preview. Only serialize committed transforms.
     if (bdrag?.kind==='move'||bdrag?.kind==='stretch'){queueSave();return;}
     const cells = T.dump(), pieces = dumpPieces(), paintD = T.dumpPaint(); try { localStorage.setItem(LS, JSON.stringify({ rev, cells, pieces, paint: paintD })); } catch {}
@@ -629,7 +680,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   const pts = new Map();
   ov.addEventListener('pointerdown', (e) => { ov.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pts.size === 2) { if (ui.tool === 'dockPatch') {clearDock();return;} cancelBuildDrag(false); endStroke(); const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: ui.size, r: rwCur()?.r ?? ui.rwR }; return; }
-    ptr = [e.clientX, e.clientY]; if (ui.tool === 'dockPatch') {aimDock(...ptr,true);return;} if (bdragDown(e)) {paintDrag();return;} if (ui.tool === 'select') { pickPiece(e.clientX, e.clientY, multi || e.shiftKey); return; } if (ui.tool === 'rework') { rwClick(e.clientX, e.clientY, e.shiftKey); return; } hit = pick(e.clientX, e.clientY); if (!hit) return;
+    ptr = [e.clientX, e.clientY]; if (ui.tool === 'floorCheck') {inspectFloor(...ptr);return;} if (ui.tool === 'dockPatch') {aimDock(...ptr,true);return;} if (bdragDown(e)) {paintDrag();return;} if (ui.tool === 'select') { pickPiece(e.clientX, e.clientY, multi || e.shiftKey); return; } if (ui.tool === 'rework') { rwClick(e.clientX, e.clientY, e.shiftKey); return; } hit = pick(e.clientX, e.clientY); if (!hit) return;
     if (sampling) { target = hit.y; sampling = false; paint(); toast(`LEVEL HEIGHT ${target.toFixed(2)} m`); return; }
     const W = walker.w; stroke = { y: hit.y, feet: Number.isFinite(W?.y) ? W.y : hit.y, old: new Map(), oldP: new Map() }; });
   ov.addEventListener('pointermove', (e) => { if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -640,7 +691,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', (e)=>{cancelBuildDrag(false);clearDock();up(e);});
   addEventListener('blur',()=>{cancelBuildDrag(false);clearDock();});
   ov.addEventListener('wheel', (e) => { e.preventDefault(); if (ui.tool === 'rework') { const c = rwCur()?.r ?? ui.rwR; rwSetR(c + (e.deltaY > 0 ? -1 : 1) * Math.max(1, Math.round(c * 0.1)), false); rwCommitSoon(); return; } setSize(ui.size * (e.deltaY > 0 ? 0.9 : 1.1)); }, { passive: false });
-  addEventListener('keydown', (e) => { if (!on || colOn || e.target?.closest?.('input, textarea, select')) return; if (ui.tool === 'rework' && (e.key === '[' || e.key === ']')) { rwSetR((rwCur()?.r ?? ui.rwR) + (e.key === ']' ? 5 : -5), false); rwCommitSoon(); return; } if (ui.tool === 'rework' && (e.key === 'Delete' || e.key === 'Backspace')) { rwDelete(); return; } if (e.key === '[') setSize(ui.size - 1); else if (e.key === ']') setSize(ui.size + 1); else if (e.key === 'Escape') setOn(false); else if ((ui.tool === 'build' || ui.tool === 'dockPatch') && (e.key === 'q' || e.key === 'Q')) { if(ui.tool==='dockPatch')turnDock(1); else turn(1); } else if ((ui.tool === 'build' || ui.tool === 'dockPatch') && (e.key === 'e' || e.key === 'E')) { if(ui.tool==='dockPatch')turnDock(-1); else turn(-1); } else if (ui.tool === 'select' && (e.key === 'q' || e.key === 'Q' || e.key === 'e' || e.key === 'E')) editSel({ ry: (e.key.toLowerCase() === 'q' ? 1 : -1) * Math.PI / 12 }); else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && (e.key === 'z' || e.key === 'Z')))) { e.preventDefault(); doRedo(); } else if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); doUndo(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.tool === 'select') delSel(); });
+  addEventListener('keydown', (e) => { if (!on || colOn || ui.tool === 'floorCheck' || e.target?.closest?.('input, textarea, select')) return; if (ui.tool === 'rework' && (e.key === '[' || e.key === ']')) { rwSetR((rwCur()?.r ?? ui.rwR) + (e.key === ']' ? 5 : -5), false); rwCommitSoon(); return; } if (ui.tool === 'rework' && (e.key === 'Delete' || e.key === 'Backspace')) { rwDelete(); return; } if (e.key === '[') setSize(ui.size - 1); else if (e.key === ']') setSize(ui.size + 1); else if (e.key === 'Escape') setOn(false); else if ((ui.tool === 'build' || ui.tool === 'dockPatch') && (e.key === 'q' || e.key === 'Q')) { if(ui.tool==='dockPatch')turnDock(1); else turn(1); } else if ((ui.tool === 'build' || ui.tool === 'dockPatch') && (e.key === 'e' || e.key === 'E')) { if(ui.tool==='dockPatch')turnDock(-1); else turn(-1); } else if (ui.tool === 'select' && (e.key === 'q' || e.key === 'Q' || e.key === 'e' || e.key === 'E')) editSel({ ry: (e.key.toLowerCase() === 'q' ? 1 : -1) * Math.PI / 12 }); else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && (e.key === 'z' || e.key === 'Z')))) { e.preventDefault(); doRedo(); } else if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); doUndo(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.tool === 'select') delSel(); });
 
   // ===== [v335] 🚩 REWORK FLAGS (owner only: terrain_get strips '!rw_*' for everyone else; zero colliders) =====
   // PIECES '!rw_<ts36><rand>' = { rework: 1, num, x, y, z (foot frame), lx, lz (town-local, coast.js w2t), r (0..160 m), note, part, partId, at, color }
@@ -713,7 +764,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   rwDraw();
   let last = performance.now(), lastPick = 0;
   function tick() { requestAnimationFrame(tick); rwTick(); if (!on) return; const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (ui.tool === 'dockPatch') { ring.visible = grid.visible = false; if (ghost) ghost.visible = false; return; }
+    if (ui.tool === 'floorCheck' || ui.tool === 'dockPatch') { ring.visible = grid.visible = false; if (ghost) ghost.visible = false; return; }
     if (ptr && now - lastPick > (touch ? 60 : 30)) { lastPick = now; const h = pick(ptr[0], ptr[1]); if (h) hit = h; }
     if (ui.tool === 'rework') { ring.visible = grid.visible = false; if (ghost) ghost.visible = false; if (ptr && now - rwHoverT > 120) { rwHoverT = now; rwHover = rwTarget(ptr[0], ptr[1]); } rwGhostDraw(); return; } rwGhost.visible = false;
     if (ui.tool === 'select') { ring.visible = grid.visible = false; const id = chip.dataset.id, it = id && REG.get(id); if (it && chip.style.display === 'block') { const ov = it.placed ? {} : PIECES.get(id) || {}, c = it.box.getCenter(new THREE.Vector3()); c.x += ov.dx || 0; c.z += ov.dz || 0; c.y = it.box.max.y + (ov.dy || 0); frame.localToWorld(c); c.project(camera); chip.style.left = ((c.x + 1) / 2 * innerWidth) + 'px'; chip.style.top = ((1 - c.y) / 2 * innerHeight) + 'px'; } return; }

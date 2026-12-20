@@ -32,6 +32,37 @@ const fishRequests = new Map();
 export function fishMarketStreamEnabled() {
   return Q?.get('fishmarketglb') !== '0' && !globalThis.navigator?.connection?.saveData;
 }
+// Both authored LODs use the same two inset masonry gables. Their old
+// 6 m run follows the footprint, not this roof's 6.9 m pitched overhang,
+// leaving a daylight slit under each rake. Their original normals also
+// face inwards. Fit and turn these six one-use vertices out toward the eaves;
+// the roof covering, buffer sizes, and triangle count stay unchanged.
+function fitFishMarketGables(g) {
+  const p=g.getAttribute('position'), uv=g.getAttribute('uv'), n=g.getAttribute('normal'), ix=g.index;
+  if(!n||!ix)return false;
+  const around=(a,b)=>Math.abs(a-b)<.0005;
+  const matched=[];
+  for(let i=0;i<ix.count;i+=3){
+    const a=ix.getX(i), x=p.getX(a);
+    if(!around(Math.abs(x),16.325))continue;
+    const ids=[a,ix.getX(i+1),ix.getX(i+2)], side=Math.sign(x);
+    if(!ids.every(j=>around(p.getX(j),x) &&
+      Math.floor(uv.getX(j)*16)===2 && n.getX(j)*side<-.999))continue;
+    const ridge=ids.find(j=>around(p.getY(j),12.13)&&around(p.getZ(j),0));
+    const foot=ids.filter(j=>around(p.getY(j),8.08)&&around(Math.abs(p.getZ(j)),6));
+    if(ridge!==undefined && foot.length===2 && p.getZ(foot[0])*p.getZ(foot[1])<0)
+      matched.push({side,ridge,foot,i,ids});
+  }
+  if(matched.length!==2 || matched[0].side===matched[1].side)return false;
+  for(const {side,ridge,foot,i,ids} of matched){
+    p.setY(ridge,12.35);
+    for(const j of ids)n.setXYZ(j,side,0,0);
+    ix.setX(i+1,ids[2]); ix.setX(i+2,ids[1]);
+    for(const j of foot)p.setZ(j,Math.sign(p.getZ(j))*6.92);
+  }
+  p.needsUpdate=true; n.needsUpdate=true; ix.needsUpdate=true;
+  return true;
+}
 function fishModel(tier) {
   if (!fishRequests.has(tier)) {
     const {name,tris}=FISH_MODELS[tier];
@@ -53,7 +84,7 @@ function fishModel(tier) {
       if(meshes.length!==1||(g?.index?.count??g?.attributes.position.count)!==tris*3 ||
           !g.getAttribute('uv') || !g.getAttribute('color') ||
           String(extras.aperture_m)!=='-2.2,2.2,0,3.6' ||
-          String(extras.sign_anchor_m)!=='0,6.35,6.24') {
+          String(extras.sign_anchor_m)!=='0,6.35,6.24' || !fitFishMarketGables(g)) {
         for(const o of meshes){o.geometry.dispose(); o.material.dispose();}
         throw Error('unexpected Fish Market geometry');
       }

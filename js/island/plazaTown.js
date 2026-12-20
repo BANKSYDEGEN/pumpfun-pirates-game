@@ -440,8 +440,14 @@ export function buildPlazaV2(h) {
         W(k, box(w + 0.2, 0.3, 0.3), C.WOOD_D, TIMBER, M(0, top - 0.2, hd + 0.25), false);                                    // eave beam
         for (const s of [-1, 1]) W(k, box(w + 1.0, 0.32, slab), 0xad5e47, 4, M(0, top + rise / 2, s * half / 2, 0, s * pitch));
         W(k, cyl(0.26, 0.26, w + 1.1, 6), 0x904737, 4, M(0, top + rise + 0.05, 0, 0, 0, Math.PI / 2), false);
-        const gable = new THREE.BufferGeometry(); gable.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -hd, 0, 0, hd, 0, rise - 0.15, 0], 3)); gable.computeVertexNormals();
-        for (const sx of [-1, 1]) { const g = gable.clone(); if (sx < 0) g.scale(-1, 1, 1); W(k, g, col, MASON, M(sx * (hw + 0.01), top, 0, sx > 0 ? 0 : Math.PI), false); }
+        // The fallback gables follow the actual pitched slabs, not the
+        // narrower wall box. Give each end its outward winding so a cold
+        // load also seals the roof before the optional GLB takes over.
+        for (const sx of [-1, 1]) {
+          const g = new THREE.BufferGeometry(), z = -sx * (half + .02);
+          g.setAttribute('position', new THREE.Float32BufferAttribute([0,-.02,-z, 0,-.02,z, 0,rise-.10,0],3));
+          g.computeVertexNormals(); W(k,g,col,MASON,M(sx*(hw+.01),top,0),false);
+        }
       });
       W(k, box(1.0, 2.6, 1.0), QUOIN, TRIM, M(w * 0.3, top + rise * 0.6 + 1.0, -d * 0.2));                                  // chimney
       exterior(() => {
