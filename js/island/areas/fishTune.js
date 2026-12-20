@@ -49,3 +49,35 @@ export function atRodStation(me, dock, dockY) {
     Math.abs(me.x - dock.x) <= dock.hw + 0.25 && me.z >= dock.z1 - 0.65 &&
     Math.hypot(me.x - dock.x, me.z - (dock.z1 + 1.2)) <= 2.6;
 }
+
+// Camera yaw is in the dock's foot frame (+Z is shoreward). Keep the
+// reticle in the legal water lane even when the camera faces the shore.
+export function rodCastPoint(dock, yaw) {
+  const angle = Number.isFinite(yaw) ? Math.atan2(Math.sin(yaw), -Math.cos(yaw)) : 0;
+  const aim = Math.abs(angle) <= Math.PI / 2 ? Math.max(-0.55, Math.min(0.55, angle)) : 0;
+  const distance = 8.25;
+  return { x: dock.x + Math.sin(aim) * distance, z: dock.z1 - Math.cos(aim) * distance };
+}
+
+export const CATCH_UNCONFIRMED = 'CATCH NOT CONFIRMED<br><small>check your inventory and connection before trying again</small>';
+
+// The presentation and local journal must never invent an online catch.
+export function confirmedFish(reply, known) {
+  if (reply?.ok !== true || typeof reply.item !== 'string' || !reply.item.startsWith('fish:') ||
+      !Number.isInteger(reply.cm) || reply.cm <= 0) return null;
+  const id = reply.item.slice(5);
+  return Object.hasOwn(known, id) ? { id, cm: reply.cm, bag: true } : null;
+}
+
+export function requestFishing(action, body = {}) {
+  return new Promise(resolve => {
+    let done = false;
+    const timeout = setTimeout(() => finish(null), 5000);
+    const finish = value => {
+      if (done) return;
+      done = true; clearTimeout(timeout); resolve(value);
+    };
+    try { window.dispatchEvent(new CustomEvent('pfp-fish', { detail: { action, body, done: finish } })); }
+    catch { finish(null); }
+  });
+}

@@ -16,7 +16,7 @@ import { Kit, M, cyl, ball, W, C, hash } from './common.js';
 import { FISH as CAT, RARITY_COLOR } from '../../inventory/catalog.js';
 
 export const FISH2 = (() => { try { return new URLSearchParams(location.search).get('fish2') !== '0'; } catch { return false; } })();
-import { TIERS, STRIKES, FIGHT_S, BITE_S, fishKg, fmtKg, showLen, makeReelFight, stepReel, reelPull, atRodStation } from './fishTune.js'; // the numbers (node-tested)
+import { TIERS, STRIKES, FIGHT_S, BITE_S, fishKg, fmtKg, showLen, makeReelFight, stepReel, reelPull, atRodStation, rodCastPoint, confirmedFish, requestFishing, CATCH_UNCONFIRMED } from './fishTune.js'; // the numbers (node-tested)
 export { TIERS, fishKg, showLen };
 
 // Each catch uses its swimming model. Lighter catches struggle faster and
@@ -47,6 +47,13 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal, l
   bob.visible = false; near.add(bob);
   const ringMat = () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
   const rings = [0, 1, 2].map(() => { const r = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.42, 24), ringMat()); r.rotation.x = -Math.PI / 2; r.userData.t = -9; near.add(r); return r; });
+  // Reuse the splash ring model; one extra draw only while the local
+  // player is eligible to aim from the station.
+  const aimMark = new THREE.Mesh(rings[0].geometry, new THREE.MeshBasicMaterial({
+    color: 0xd9ffea, opacity: 0.82, transparent: true, depthWrite: false
+  }));
+  aimMark.name = 'fishing-cast-target'; aimMark.rotation.x = -Math.PI / 2;
+  aimMark.scale.setScalar(1.45); aimMark.visible = false; near.add(aimMark);
   const dropGeo = new THREE.SphereGeometry(0.06, 5, 3), dropMat = new THREE.MeshBasicMaterial({ color: 0xe8f6ff }), drops = [];
   for (let i = 0; i < 14; i++) { const d = new THREE.Mesh(dropGeo, dropMat); d.visible = false; d.userData = { v: new THREE.Vector3(), life: 0 }; near.add(d); drops.push(d); }
   const shadowMat = new THREE.MeshBasicMaterial({ color: 0x0b1a22, transparent: true, opacity: 0.50, depthWrite: false });
@@ -82,14 +89,24 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal, l
     tip.copy(ROD_TIP); rod.localToWorld(tip); near.worldToLocal(tip); }
   const ui = makeUI();
   const present = () => atRodStation(st.me, dock, dockY) && (!st.api?.me || (st.api.me()?.fishAllowed ?? false));
+  function showAim() {
+    const show = st.mode === 'idle' && present();
+    aimMark.visible = show;
+    if (show) {
+      const p = rodCastPoint(dock, st.api?.camYaw?.());
+      aimMark.position.set(p.x, lakeY + 0.09, p.z);
+    }
+  }
   // Check both the stage and the cast identity: returning to the same stage
   // on a new cast never validates a late answer from the earlier cast.
-  const current = (token, mode) => token === st.token && mode === st.mode && present();
+  const current = (token, mode) => token === st.token && mode === st.mode && present() &&
+    st.scope === st.api?.findReceiptIdentity?.();
   function leave() {
+    aimMark.visible = false;
     if (st.mode !== 'idle') { st.api?.emote?.(-1); reset(); ui.card(null); }
   }
   // ---------- per frame ----------
-  function tick(t, dt) { st.t = t; if (st.mode !== 'idle' && !present()) leave(); const me = st.me;
+  function tick(t, dt) { st.t = t; if (st.mode !== 'idle' && (!present() || st.scope !== st.api?.findReceiptIdentity?.())) leave(); const me = st.me;
     for (const s of shadows) {
       // Only the bite indicator needs a proxy before the server reveals a catch.
       s.visible = s === st.nibFish && (st.mode === 'nibble' || st.mode === 'bite');
@@ -102,7 +119,7 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal, l
       u.a += u.w * dt; s.position.x = dock.x + Math.cos(u.a) * u.r; s.position.z = dock.z1 - 8 + Math.sin(u.a) * u.r * 0.7; s.rotation.z = -u.a - (u.w > 0 ? 0 : Math.PI); }
     for (const r of rings) { const a = t - r.userData.t; if (a > 1.4 || a < 0) { r.material.opacity = 0; continue; } r.scale.setScalar(1 + a * 2.6 * (r.userData.big || 1)); r.material.opacity = 0.75 * (1 - a / 1.4); }
     for (const d of drops) { const u = d.userData; if (u.life <= 0) continue; u.life -= dt; u.v.y -= 9.8 * dt; d.position.addScaledVector(u.v, dt); if (u.life <= 0 || d.position.y < lakeY) { u.life = 0; d.visible = false; } }
-    if (st.mode === 'idle') { rodPivot.visible = line.visible = bob.visible = false; return; }
+    if (st.mode === 'idle') { showAim(); rodPivot.visible = line.visible = bob.visible = false; return; }
     if (me) placeRod(); rodPivot.visible = !!me && st.mode !== 'show'; line.visible = rodPivot.visible && st.mode !== 'cast0';
     const u = t - st.t0;
     if (st.mode === 'cast') { const k = Math.min(1, u / 0.75); bob.visible = true; bob.position.set(tip.x + (tgt.x - tip.x) * k, tip.y + (tgt.y - tip.y) * k + Math.sin(k * Math.PI) * 2.2, tip.z + (tgt.z - tip.z) * k);
@@ -135,8 +152,12 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal, l
     return null;
   }
   function cast(t) { const me = st.me; if (!me) return null;
-    const a = (Math.random() - 0.5) * 1.1, r = 6.5 + Math.random() * 3.5; tgt.set(dock.x + Math.sin(a) * r, lakeY + 0.05, dock.z1 - Math.cos(a) * r);
+    // Lock to exactly the mark we rendered, even if the camera moves
+    // between the last animation tick and this input.
+    const p = aimMark.visible ? aimMark.position : rodCastPoint(dock, st.api?.camYaw?.());
+    tgt.set(p.x, lakeY + 0.05, p.z); aimMark.visible = false;
     st.api?.face?.(Math.atan2(tgt.x - me.x, tgt.z - me.z)); st.api?.emote?.(102); sfx('cast');
+    st.scope = st.api?.findReceiptIdentity?.();
     st.token++; st.mode = 'cast'; st.t0 = t; st.tn = t + 1.6 + Math.random() * 2.4; st.tb = st.tn + 1.4 + Math.random() * 2.2; st.plip = []; st.missed = 0; st.catchR = null; st.ticket = null; st.tier = 'common'; ui.card(null);
     return null; }
   function hook(t) {
@@ -148,13 +169,16 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal, l
       st.fight = makeReelFight(st.tier, st.t); st.mode = 'fight';
       ui.fight(st.fight, st.tier);
     };
-    if (reelOn !== false) call('inv_fish_bite', {}).then((r) => {
+    if (reelOn !== false) requestFishing('inv_fish_bite').then((r) => {
       if (!current(token, 'hook')) return;
-      if (r?.ok && r.ticket) {
+      if (r?.ok === true && typeof r.ticket === 'string' && r.ticket && Object.hasOwn(TIERS, r.rarity)) {
         reelOn = true; st.ticket = r.ticket; st.ticketAt = performance.now(); go(r.rarity);
+      } else if (r?.status === 409 && r.error === 'reel closed') {
+        // The documented legacy pathway is only selected on an explicit
+        // server response; a timeout, denial or rate limit is not a fallback.
+        reelOn = false; go('common');
       } else {
-        if (r?.error !== 'slow down') reelOn = false;
-        go('common');
+        reset(); ui.toast(r?.error === 'slow down' ? 'GIVE IT A MOMENT BEFORE CASTING AGAIN' : CATCH_UNCONFIRMED);
       }
     });
     else setTimeout(() => go('common'), 350);
@@ -189,10 +213,10 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal, l
     st.landTimer = setTimeout(() => {
       st.landTimer = null;
       if (!current(token, 'land')) return;
-      (ticket ? call('inv_fish_land', { ticket }) : call('inv_fish', {})).then((r) => {
+      (ticket ? requestFishing('inv_fish_land', { ticket }) : requestFishing('inv_fish')).then((r) => {
         if (!current(token, 'land')) return;
-        if (r?.ok && /^fish:/.test(r.item) && LOOK[r.item.slice(5)]) st.catchR = { id: r.item.slice(5), cm: r.cm | 0, bag: true };
-        else st.catchR = { ...journal.localRoll(), bag: false, why: r?.error };
+        st.catchR = confirmedFish(r, LOOK);
+        if (!st.catchR) { reset(); ui.toast(CATCH_UNCONFIRMED); }
       });
     }, wait);
   }
@@ -200,6 +224,7 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal, l
   function reset() {
     st.token++; clearTimeout(st.landTimer); st.landTimer = null;
     st.mode = 'idle'; st.fight = null; st.ticket = null; st.catchR = null; st.fish = null; st.showCard = false;
+    aimMark.visible = false;
     ui.fight(null); ui.flash(null); rodPivot.visible = line.visible = bob.visible = false;
     for (const m of Object.values(models)) m.visible = false;
     glow.visible = halo.visible = false;
@@ -225,8 +250,6 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal, l
     if (u > 3.6) { reset(); } }
   // ---------- server calls (js/inventory/ui.js 'pfp-fish' bridge -> pvp.inv.call); offline / no bridge = null ----------
   let reelOn = null;
-  function call(action, body) { return new Promise((res) => { let done = false; const timeout = setTimeout(() => fin(null), 5000); const fin = (r) => { if (!done) { done = true; clearTimeout(timeout); res(r); } };
-    try { window.dispatchEvent(new CustomEvent('pfp-fish', { detail: { action, body, done: fin } })); } catch { fin(null); } }); }
   // ---------- the HUD: the reel bar + the catch card (DOM, built on first use) ----------
   function makeUI() { let bar = null, card = null, fl = null; const doc = typeof document !== 'undefined' ? document : null;
     const css = () => { if (!doc || doc.getElementById('fs2-css')) return; const s = doc.createElement('style'); s.id = 'fs2-css'; s.textContent = `
@@ -261,7 +284,7 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal, l
         const rc = RARITY_COLOR[c.rarity] || '#ccc', price = CAT[c.id]?.fish | 0; card.style.setProperty('--rc', rc);
         card.innerHTML = `<div class="rr">${c.rarity.toUpperCase()}</div><img alt="" src="${new URL('../../../assets/items/fish_' + c.id + '.webp', import.meta.url).href}"><div class="nm">${c.name.toUpperCase()}</div>
           <div class="ms">${c.cm} cm · ${fmtKg(c.kg)}</div>${c.isNew ? '<div class="tg">NEW IN YOUR FISH JOURNAL!</div>' : c.rec ? '<div class="tg">A NEW RECORD!</div>' : ''}
-          <small>${c.bag ? `in your bag · the Fish Stand pays ${formatGoldAmount(price)} Booty` : 'not saved to your bag · check your connection'} · journal ${c.n}/${c.of}${c.pearl ? '<br>…and a RIVER PEARL!' : ''}</small>`;
+          <small>in your bag · the Fish Stand pays ${formatGoldAmount(price)} Booty · journal ${c.n}/${c.of}${c.pearl ? '<br>…and a RIVER PEARL!' : ''}</small>`;
         card.classList.add('on'); card._t = setTimeout(() => card.classList.remove('on'), 4600); },
       flash(txt) { if (!doc) return; if (!txt) { if (fl) { clearTimeout(fl._t); fl.classList.remove('on'); } return; } css(); if (!fl) { fl = doc.createElement('div'); fl.id = 'fs2-fl'; doc.body.appendChild(fl); } fl.textContent = txt; fl.classList.add('on'); clearTimeout(fl._t); fl._t = setTimeout(() => fl.classList.remove('on'), 650); },
       toast(m) { st.api?.toast?.(m, 2600); },
@@ -284,6 +307,7 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal, l
         m.dispose();
       }
       st.me = st.api = null;
+      aimMark.removeFromParent(); aimMark.material.dispose();
       ui.dispose(); lineGeo.dispose(); line.material.dispose();
     },
   };

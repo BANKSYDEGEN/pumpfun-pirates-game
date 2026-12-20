@@ -9,6 +9,7 @@ import { AREA_GOLD_ON, PENDING } from './flags.js';
 import { LAGOON_ART, buildLagoonArt, buildGrottoRock, dockDressing } from './lagoonArt.js'; // [lagoon-rework] hill strata, cooler falls, path + dock dressing (&lagoonart=0 = off)
 import { GILL_DOCK_ON, gillTimber, gillSign, gillyPirate } from './lagoonDock.js';
 import { FISH2, createFishing2 } from './fishing2.js'; // [fish2] the new cast / bite / reel fight / catch show (&fish2=0 = the old prompt)
+import { confirmedFish, requestFishing, CATCH_UNCONFIRMED } from './fishTune.js';
 const LAKE = { x: -205, z: -130, r: 58, y: 20 };                          // = foot.js LAKE (the area reads it, never edits it)
 const DOCK = { x: -205, z0: -63, z1: -97, hw: 1.6 };                       // south shore, out over the water (north = -z)
 const GILL = { x: -199.5, z: -61.5 };
@@ -44,7 +45,7 @@ async function claimGrottoPearl(api, b, t){
 }
 
 let STONES = [], DOCK_Y = 21.6, GROTTO_STONE_Y = 20.7;
-const st = { mode: 'idle', t0: 0, tb: 0, bob: null };                       // fishing state (one rod: yours)
+const st = { mode: 'idle', t0: 0, tb: 0, token: 0, bob: null };                       // fishing state (one rod: yours)
 
 export default {
   id: 'lagoon', name: 'Freshwater Lagoon', rect: [-295, -115, -265, -55],
@@ -149,18 +150,18 @@ export default {
     const kf = new Kit(); if(design)gillTimber(kf,{DOCK,DOCK_Y,GILL,H,LAKE,low:true,far:true});else W(kf, box(DOCK.hw * 2, 0.3, L), C.WOOD, M(DOCK.x, DOCK_Y - 0.15, zc), false); STONES.forEach((s, i) => { if (i % 2 === 0) W(kf, cyl(s.r, s.r, 0.8, 5), C.STONE, M(s.x, s.y - 0.4, s.z), false); });
     W(kf, box(GROTTO.x1 - GROTTO.x0, 7, 1.2), 0x3a3631, M((GROTTO.x0 + GROTTO.x1) / 2, GROTTO.y + 3.4, GROTTO.z0 - 0.4), false); far.add(kf.build(MATS, OUT));
     let art = null; if (LAGOON_ART) try { art = buildLagoonArt({ MATS, OUT, low, H, waterfallHeight, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, lanterns, dockHasSign:!!design, PATH: this.terrain.paths[0].pts }); } catch (e) { console.warn('[lagoon-art]', e); } // [lagoon-rework]
-    return { near, far, chest: ch, art, fishing: fs2, onDispose() { gilly?.dispose();fs2?.dispose(); }, tick(t, cam) { gilly?.tick(cam);ch.tick(t); art?.tick(t); if (fs2) { fs2.tick(t, Math.min(0.1, Math.max(0, t - (lastFishFrame ?? t)))); lastFishFrame = t; } else fishTick(t); } };
+    return { near, far, chest: ch, art, fishing: fs2, onDispose() { st.token++; st.mode = 'idle'; gilly?.dispose();fs2?.dispose(); }, tick(t, cam) { gilly?.tick(cam);ch.tick(t); art?.tick(t); if (fs2) { fs2.tick(t, Math.min(0.1, Math.max(0, t - (lastFishFrame ?? t)))); lastFishFrame = t; } else fishTick(t); } };
   },
-  label(q, b) { if (q.id === 'lagoon_fish' && FISH2) return b?.fishing?.label() || 'GETTING THE ROD…'; if (q.id === 'lagoon_fish') return st.mode === 'bite' ? 'REEL IN!' : st.mode === 'wait' ? 'WAIT FOR THE BITE…' : 'CAST YOUR LINE'; if (q.id === 'lagoon_grotto') return grottoInFlight?'CHECKING THE CHEST…':grottoOpened()?'GROTTO CHEST · OPENED TODAY':'OPEN THE GROTTO CHEST'; return null; },
+  label(q, b) { if (q.id === 'lagoon_fish' && FISH2) return b?.fishing?.label() || 'GETTING THE ROD…'; if (q.id === 'lagoon_fish') return st.mode === 'bite' ? 'REEL IN!' : st.mode === 'wait' ? 'WAIT FOR THE BITE…' : st.mode === 'land' ? 'LANDING IT…' : 'CAST YOUR LINE'; if (q.id === 'lagoon_grotto') return grottoInFlight?'CHECKING THE CHEST…':grottoOpened()?'GROTTO CHEST · OPENED TODAY':'OPEN THE GROTTO CHEST'; return null; },
   activate(q, t, api, b) {
-    if (q.id === 'lagoon_fish') return FISH2 ? (b?.fishing?.press(t) ?? null) : fish(t);
+    if (q.id === 'lagoon_fish') return FISH2 ? (b?.fishing?.press(t) ?? null) : fish(t, api);
     if (q.id === 'lagoon_gill') { const s = store.get(), j = s.fish || {}, n = Object.keys(j).length, big = Object.entries(j).sort((a, b) => b[1].cm - a[1].cm)[0], pearls = (s.pearls || []).length;
       return `GRANDPA GILL<br><small>"${n ? 'Not bad, young pirate!' : 'Grab the rod at the end of my dock, cast, and REEL IN when the float dips!'}"<br>FISH JOURNAL ${n}/${FISH.length} · RIVER PEARLS ${pearls}/${PEARLS.length}${big ? `<br>biggest: ${FISH.find(f => f[0] === big[0])[1]} ${big[1].cm} cm` : ''}<br>${AREA_GOLD_ON ? '' : 'the fish market opens soon'}</small>`; }
     if (q.id === 'lagoon_grotto') return claimGrottoPearl(api,b,t);
     return null;
   },
   onPlayer(p, t, api, b) { if (FISH2) { const me = api?.me?.(); b?.fishing?.player(me ? { ...me, x: p[0], z: p[1] } : null, api); return; }
-    if (st.mode !== 'idle' && Math.hypot(p[0] - DOCK.x, p[1] - DOCK.z1) > 6) { st.mode = 'idle'; if (st.bob) st.bob.visible = false; } },
+    if (st.mode !== 'idle' && Math.hypot(p[0] - DOCK.x, p[1] - DOCK.z1) > 6) { st.token++; st.mode = 'idle'; if (st.bob) st.bob.visible = false; } },
 };
 let _now = 0;
 function fishTick(t) { _now = t; const b = st.bob; if (!b) return;
@@ -170,24 +171,31 @@ function fishTick(t) { _now = t; const b = st.bob; if (!b) return;
   if (st.mode === 'wait' && t >= st.tb) st.mode = 'bite';
   if (st.mode === 'bite' && t > st.tb + 1.9) { st.mode = 'wait'; st.tb = t + 2 + hash(t, 4) * 4; st.miss = (st.miss || 0) + 1; }
   st.ring.material.opacity = st.mode === 'bite' ? 0.8 * (1 - ((t * 2) % 1)) : 0; st.ring.scale.setScalar(st.mode === 'bite' ? 1 + ((t * 2) % 1) * 2.5 : 1); }
-function fish(t) {
+function fish(t, api) {
+  if (st.mode === 'land') return null;
   if (st.mode === 'idle') { st.mode = 'wait'; st.t0 = t; st.tb = t + 2.5 + Math.random() * 3.5; st.miss = 0; return 'SPLASH!<br><small>watch the float · REEL IN when it dips</small>'; }
   if (st.mode === 'wait') { if (t - st.t0 < 0.8) return null; st.mode = 'idle'; return (st.miss ? 'IT GOT AWAY' : 'TOO EARLY') + '<br><small>wait for the float to dip, then reel in</small>'; }
-  // a bite: roll the catch (cosmetic: the fish journal)
-  st.mode = 'idle'; let r = Math.random() * FISH.reduce((a, f) => a + f[2], 0), f = FISH[0]; for (const x of FISH) { r -= x[2]; if (r <= 0) { f = x; break; } }
-  const cm = Math.round(f[3][0] + Math.random() ** 1.6 * (f[3][1] - f[3][0])); let isNew = false, rec = false, pearl = null;
-  store.upd(o => { o.fish = o.fish || {}; const e = o.fish[f[0]]; isNew = !e; rec = !!e && cm > e.cm; if (!e || cm > e.cm) o.fish[f[0]] = { cm, at: today() }; o.caught = (o.caught || 0) + 1;
-    o.pearls = o.pearls || []; if (Math.random() < 0.04) { const p = PEARLS.slice(1).find(id => !o.pearls.includes(id)); if (p) { o.pearls.push(p); pearl = p; } } }); window.dispatchEvent?.(new CustomEvent('pfp-catch')); if (pearl) window.dispatchEvent?.(new CustomEvent('pfp-find', { detail: { item: 'val:river_pearl', spot: 'lagoon_' + pearl } })); // [inventory] the SERVER rolls the fish that goes in your bag
-  const s = store.get(); return `${f[2] <= 3 ? 'WHOA! ' : ''}${f[1].toUpperCase()} · ${cm} cm<br><small>${isNew ? 'NEW in your fish journal · ' : rec ? 'a new record! · ' : ''}journal ${Object.keys(s.fish).length}/${FISH.length}${pearl ? '<br>…and a RIVER PEARL! ' + s.pearls.length + '/' + PEARLS.length : ''}</small>`;
+  // Old prompt, same server-authoritative catch as the current rod.
+  st.mode = 'land';
+  const token = ++st.token, scope = api?.findReceiptIdentity?.();
+  return requestFishing('inv_fish').then(reply => {
+    if (st.mode !== 'land' || token !== st.token) return null;
+    st.mode = 'idle';
+    if (scope !== api?.findReceiptIdentity?.() || (api?.me && !api.me()?.fishAllowed)) return null;
+    const catchR = confirmedFish(reply, OLD_FISH_NAMES);
+    if (!catchR) return CATCH_UNCONFIRMED;
+    const j = JOURNAL.add(catchR);
+    return `${OLD_FISH_NAMES[catchR.id].toUpperCase()} · ${catchR.cm} cm<br><small>in your bag · ${j.isNew ? 'NEW in your fish journal · ' : j.rec ? 'a new record! · ' : ''}journal ${j.n}/${j.of}${j.pearl ? '<br>…and a RIVER PEARL!' : ''}</small>`;
+  });
 }
-// [fish2] the fish journal (local, cosmetic) for a SERVER-rolled catch, + the old 4 % river pearl; localRoll = offline only (not in the bag)
+const OLD_FISH_NAMES = Object.fromEntries(FISH.map(([id,name]) => [id,name]));
+// Unchanged cosmetic journal/pearl progression, but only on a confirmed catch.
 const JOURNAL = {
   add(c) { let isNew = false, rec = false, pearl = null; store.upd(o => { o.fish = o.fish || {}; const e = o.fish[c.id]; isNew = !e; rec = !!e && c.cm > e.cm; if (!e || c.cm > e.cm) o.fish[c.id] = { cm: c.cm, at: today() }; o.caught = (o.caught || 0) + 1;
       o.pearls = o.pearls || []; if (Math.random() < 0.04) { const p = PEARLS.slice(1).find(id => !o.pearls.includes(id)); if (p) { o.pearls.push(p); pearl = p; } } });
     if (pearl) window.dispatchEvent?.(new CustomEvent('pfp-find', { detail: { item: 'val:river_pearl', spot: 'lagoon_' + pearl } }));
     const s = store.get(); return { isNew, rec, pearl, n: Object.keys(s.fish || {}).length, of: FISH.length }; },
-  localRoll() { let r = Math.random() * FISH.reduce((a, f) => a + f[2], 0), f = FISH[0]; for (const x of FISH) { r -= x[2]; if (r <= 0) { f = x; break; } }
-    return { id: f[0], cm: Math.round(f[3][0] + Math.random() ** 1.6 * (f[3][1] - f[3][0])) }; },
+
 };
 export const _fishState = st; // tests
 export const _fish2 = () => fs2; // tests / shots
