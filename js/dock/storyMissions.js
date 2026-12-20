@@ -137,7 +137,7 @@ html.story-talk #seas-crowded-chip,html.story-talk #rotate-hint{visibility:hidde
 @media (max-width:600px){#story-card .sc-note{font-size:19px;padding:8px 10px}#story-card .sc-log{font-size:15px}}
 `;
 
-export function createStory({ scene, camera = null, world, layout, walker, pirate, battle, toast, inventory = () => null, shards = () => null, pvp = () => null, sfx = null, low = false, now = () => performance.now() / 1000, ship = () => null, isOn = () => true, onFoot = () => true, treasure = null }) {
+export function createStory({ scene, camera = null, world, layout, walker, pirate, battle, toast, inventory = () => null, shards = () => null, pvp = () => null, sfx = null, low = false, now = () => performance.now() / 1000, ship = () => null, isOn = () => true, onFoot = () => true, treasure = null, isWinter = () => false }) {
   if (!STORY_ON) return null;
   const st = load();
   const root = new THREE.Group(); root.name = 'story_missions'; scene.add(root);
@@ -184,6 +184,12 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
 
   // ---------------- contacts ----------------
   const LOD_FAR = low ? 70 : 95;
+  // Redcoat keeps his existing coat, identity, talk anchor and animation.
+  // Dress only this native figure; the weather switch never edits player gear.
+  let redcoatWinter, redcoatDress;
+  function redcoatWardrobe(c, winter) {
+    return { ...c.gear, ...c.look, hat: winter ? 'santa_hat' : c.gear.hat };
+  }
   for (const c of CONTACTS) {
     const g = new THREE.Group(); g.name = 'story_contact_' + c.id; const y = world.ground(c.x, c.z); g.position.set(c.x, y, c.z);
     c.rest = Math.atan2(c.face[0], c.face[1]); c.yaw = c.rest; g.rotation.y = c.rest; c.y = y; c.g = g; root.add(g);
@@ -196,8 +202,11 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     world.footInteract.push(c.q);
   }
   function build(c) {
-    return Promise.all([import('../pirates.js'), import('../pirateGear.js')]).then(([{ pirateFigure }, { setBodyLook }]) => {
-      const fig = pirateFigure({ low, height: 1.8, female: false, clip: 'idle', gear: { ...c.gear },
+    return Promise.all([import('../pirates.js'), import('../pirateGear.js')]).then(([{ pirateFigure }, { setBodyLook, applyGear }]) => {
+      const redcoat = c.id === 'redcoat';
+      if (redcoat) { redcoatWinter = !!isWinter(); redcoatDress = applyGear; }
+      const gear = redcoat && redcoatWinter ? redcoatWardrobe(c, true) : { ...c.gear };
+      const fig = pirateFigure({ low, height: 1.8, female: false, clip: 'idle', gear,
         onReady: (p) => { c.p = p; try { setBodyLook(p, c.look); } catch (e) { console.warn('[story] look', e); } } });
       fig.name = 'story_contact_v7'; c.near.add(fig); c.fig = fig;
     }).catch(e => console.warn('[story] contact', c.id, e));
@@ -719,6 +728,11 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     if (on && !wasOn && !st.greeted && foot) { st.greeted = true; save(); setTimeout(() => toast('📜 NEW CONTACT<br><small>CAP\'N REDCOAT is waiting on Harbor Plaza · look for the <b style="color:#ffcd3c">R</b> on your map</small>', 3600), 2600); }
     wasOn = on && foot;
     camTick(dt);
+    const winter = !!isWinter();
+    if (redcoatDress && redcoatWinter !== winter) {
+      redcoatWinter = winter;
+      redcoatDress(C.redcoat.fig, redcoatWardrobe(C.redcoat, winter));
+    }
     // contacts: face you when you're close, nameplate when near
     for (const c of CONTACTS) { const d = Math.hypot(W.x - c.x, W.z - c.z);
       c.plate.visible = foot && d < 22 && !!c.fig && !(camera && camera.position.distanceToSquared(_v.set(c.x, c.y + 2.42, c.z)) < 6.25); if (c.plate.visible) c.plate.material.opacity = Math.min(1, (22 - d) / 5);

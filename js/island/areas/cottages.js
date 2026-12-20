@@ -309,7 +309,7 @@ export const COL_SIZES = { balcony: [9.8, 8.8], dormer: [9.2, 8.2], gabled: [9.6
 // collision or terrain paint; the setts are fitted to the current ground mesh.
 const COURT_STONE = [0x938578, 0x9e8e7d, 0xa69583, 0xb0a18f];
 const WELL_ROOF = 0xb8472a;
-const LAMPS = [[-385.48,-149.55],[-373.59,-141.25],[-373.01,-128.64],[-387.68,-122.53]];
+const LAMPS = [[-385.88,-149.15],[-373.99,-140.85],[-373.81,-128.64],[-387.68,-122.53]];
 // Walkways already exist here. These are only material-stamp centerlines at
 // the shared stair/Trail A/village/range mouth; no decks or grade overrides.
 export const COTTAGE_FORK_PAVING = [
@@ -363,10 +363,11 @@ function greenCourt(k,H,far,low = far) {
   setts(k,H,ring,true,low,far);
   for(const walk of GREEN_WALKS)setts(k,H,walk,false,low,far);
 }
-function lanternPost(k, x, y, z) {
+function lanternPost(k, x, y, z, H) {
   // Same roadside positions/light bucket, with limestone foot, capped timber
   // and paned hanging lamp. No actual point lights or shadows added.
-  W(k,box(.34,.28,.34),C.STONE_D,M(x,y+.115,z),false);
+  const floor=Math.min(y-.025,H(x-.17,z-.17),H(x-.17,z+.17),H(x+.17,z-.17),H(x+.17,z+.17))-.05, top=y+.255;
+  W(k,box(.34,top-floor,.34),C.STONE_D,M(x,(floor+top)*.5,z),false);
   W(k,box(.15,2.15,.15),C.WOOD_D,M(x,y+1.18,z),false);
   W(k,box(.4,.10,.39),C.IRON,M(x,y+2.26,z),false);
   W(k,cyl(.025,.24,.16,4),C.IRON,M(x,y+2.68,z,Math.PI/4),false);
@@ -664,9 +665,9 @@ const area = {
     }
 
     // Street lanterns along the INNER kerb of cottage_lane (3.3 m off centerline, never in the path)
-    for (const [x, z] of LAMPS) lanternPost(k, x, H(x, z), z);
+    for (const [x, z] of LAMPS) lanternPost(k,x,H(x,z),z,H);
     const { x: laneX, z: laneZ } = HILL_LANE_MARKER;
-    lanternPost(k, laneX, H(laneX,laneZ), laneZ);
+    lanternPost(k,laneX,H(laneX,laneZ),laneZ,H);
     laneWayfinding(k, near, laneX, H(laneX, laneZ), laneZ);
 
     const g = k.build(MATS, OUT);

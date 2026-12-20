@@ -136,7 +136,11 @@ function buildTrail(part, { MATS, OUT, low, H }) {
     forkHead = mergeGeometries(pieces); pieces.forEach(g => g.dispose());
   }
   for (const l of lamps) {
-    if (!l.onWall) W(k, box(.28,.5,.28), C.STONE_D, M(l.x,l.y+.25,l.z));
+    if (!l.onWall) {
+      const y0=l.k===1 ? Math.min(l.y,H(l.x-.14,l.z-.14),H(l.x-.14,l.z+.14),H(l.x+.14,l.z-.14),H(l.x+.14,l.z+.14))-.06 : l.y;
+      const y1=l.y+.5;
+      W(k,box(.28,y1-y0,.28),C.STONE_D,M(l.x,(y0+y1)*.5,l.z));
+    }
     // The original shaft also reached through the flame. End it under the new cage.
     W(k,cyl(.09,.11,l.k===1 ? 2.55 : 3.2,6),C.IRON,M(l.x,l.y+(l.k===1 ? 1.575 : 1.9),l.z),false);
     W(k, box(.7,.08,.08), C.IRON, M(l.x,l.y+3.4,l.z,l.yaw+Math.PI/2), false);

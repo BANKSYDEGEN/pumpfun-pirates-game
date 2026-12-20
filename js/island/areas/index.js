@@ -26,7 +26,7 @@ const dRect = (x, z, r) => Math.hypot(Math.max(r[0] - x, 0, x - r[1]), Math.max(
 // (docs/island_rework/handoff/<area>.md + <area>.placements.json) so the rebuild keeps every walk height + collider in place
 export const AREA_LOG = {};
 export function registerAreas(h) { for (const a of AREA_MODS) { const L = AREA_LOG[a.id] = { boxes: [], circs: [], decks: [], pois: [] }, n0 = h.INTERACT.length;
-  a.register({ ...h, addBox: (x, z, w, d, yaw = 0, height) => { L.boxes.push({ x, z, w, d, yaw, ...height }); h.addBox(x, z, w, d, yaw, height); }, addCirc: (x, z, r) => { L.circs.push({ x, z, r }); h.addCirc(x, z, r); },
+  a.register({ ...h, addBox: (x, z, w, d, yaw = 0, height) => { L.boxes.push({ x, z, w, d, yaw, ...height }); h.addBox(x, z, w, d, yaw, height); }, addCirc: (x, z, r) => { L.circs.push({ x, z, r }); return h.addCirc(x, z, r); },
     addDeck: (d) => { L.decks.push(d); h.addDeck(d); }, poi: (id, label, x, z, o) => { L.pois.push({ id, label, x, z }); return h.poi(id, label, x, z, o); } });
   for (const q of h.INTERACT.slice(n0)) (AREA_LOG[q.area] = AREA_LOG[q.area] || { boxes: [], circs: [], decks: [], pois: [] }, (AREA_LOG[q.area].interact = AREA_LOG[q.area].interact || []).push(q)); } }
 export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = H }) {

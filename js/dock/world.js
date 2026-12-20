@@ -1,3 +1,4 @@
+import { attachHarborHolidayTree, HARBOR_HOLIDAY_SITE } from '../island/harborHolidayTree.js';
 import { createHarborShelter } from './weatherShelter.js';
 import {HILL_PLACES,squadHall} from '../island/hillStreet.js';
 // [Emerly] PUMPFUN PIRATES: builds the walkable harbor world for a layout (js/dock/layout.js) inside the GAME scene:
@@ -117,7 +118,7 @@ export function createHarborStackWalk(sample, swim, slope, seaAt) {
   return { height, water, blocked };
 }
 
-export async function buildWorld({ layout, scene, quality, ocean, renderer, uTime, stackSurface = null }) {
+export async function buildWorld({ layout, scene, quality, ocean, renderer, uTime, stackSurface = null, isWinter = null }) {
   const mobileDev = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
   const LOW = quality === 'low' || mobileDev, FM = layout.FM;
   const t0 = performance.now();
@@ -308,7 +309,14 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       return out; }
     return out; }
   const _cf = new THREE.Vector3();
-  function update(cam, t, storm = 0, viewCamera = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); wrecks?.update(_cf, t); }
+  let winterTree=null;
+  if(isWinter && FM.PLAZA_SHOPS_ON && FM.PLAZA_SHOPS_ON!==FM.PLAZA_SHOPS && layout.CO?.COAST_ON){
+    const {lx,lz}=HARBOR_HOLIDAY_SITE;
+    const [x,z]=layout.CO.t2w(lx,lz), [hx,hz]=layout.footToHarbor(x,z);
+    winterTree=attachHarborHolidayTree({parent:foot.root,x,z,yaw:layout.CO.t2wYaw(0),low:LOW,
+      groundY:()=>ground(hx,hz),isWinter});
+  }
+  function update(cam, t, storm = 0, viewCamera = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); wrecks?.update(_cf, t); winterTree?.(_cf,t); }
   // foot.js interact points (Squad Hall, digs, treasure cave) in harbor coords
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
   const weatherShelter=createHarborShelter({footToHarbor:layout.footToHarbor,camRooms:CAM_ROOMS,hillPlaces:HILL_PLACES,hall:squadHall});

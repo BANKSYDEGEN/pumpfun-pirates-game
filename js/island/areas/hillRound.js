@@ -419,7 +419,15 @@ export default {
     { const l = (RT.lamps || []).find(q => q.k === 0); if (l && l.x > PX0 && l.x < PX1 && l.z > PZ0 && l.z < PZ1) { l.y = Y; l.onWall = false; RB_STATS.lamps.push(0); } }   // lamp 0 now stands on the plaza
     if (RBB_ON) { const l = (RT.lamps || []).find(q => q.k === 1), C = CLIMB, [px, pz] = C.side(C.L, -C.wall);   // [stairs2] lamp 1 stood 0.7 m from the Climb's inner foot pier: 1.4 m on down the trail
       if (l && Math.hypot(l.x - px, l.z - pz) < 1.3) { const ox = l.x, oz = l.z, ux = Math.sin(l.yaw), uz = Math.cos(l.yaw); collidersOff?.((o) => o.t === 0 && Math.abs(o.x - ox) < 1e-6 && Math.abs(o.z - oz) < 1e-6);
-        l.x += ux * 1.4; l.z += uz * 1.4; if (!l.onWall) l.y = H(l.x, l.z); h.addCirc(l.x, l.z, 0.3); const it = h.INTERACT.find(q => q.id === 'route_lamp_1'); if (it) { it.x += ux * 1.4; it.z += uz * 1.4; } RB_STATS.lamps.push(1); } }
+        // Keep the Lamplighter post, prompt and collider together on the
+        // dry east verge; the old position closed the fork's inside lane.
+        const oldX = l.x + ux * 1.4, oldZ = l.z + uz * 1.4;
+        l.x = -404.28; l.z = -122.72; l.y = H(l.x,l.z); l.onWall = false;
+        const ob = h.addCirc(l.x,l.z,.3);
+        if (ob) Object.assign(ob,{ox:oldX,oz:oldZ}); // retain the active built-in obstacle ID
+        const it = h.INTERACT.find(q => q.id === 'route_lamp_1');
+        if (it) { it.x = l.x - 1.75; it.z = l.z - .45; }
+        RB_STATS.lamps.push(1); } }
     { const sg = RT.lm?.sign; if (sg && sg.x > PX0 && sg.x < PX1 && sg.z > PZ0 && sg.z < PZ1) { const ox = sg.x, oz = sg.z;   // the TOWN / FORT / JUNGLE post: off the fountain, to the head of the stairs
       collidersOff?.((o) => o.t === 0 && Math.abs(o.x - ox) < 1e-6 && Math.abs(o.z - oz) < 1e-6); Object.assign(sg, CLEAN ? (() => { const s = CLIMB.L - 1.2, [x, z] = CLIMB.side(s, CLIMB.wall + 0.9); return { x, z, y: H(x, z), yaw: CLIMB.yawAt(s) + Math.PI }; })() /* [v220] off the plaza paving: at the foot of the Climb where the trail goes on */ : RBB_ON ? { x: CLIMB.rimW - 1.6, z: PZ0 + 0.75, y: Y, yaw: CLIMB.a0 } /* [stairs2] beside the Climb's opening, not in it */ : { x: -433.2, z: -99.35, y: Y, yaw: CL.yaw } /* [stairfix] (main 714474c) against the new S parapet */); h.addCirc(sg.x, sg.z, 0.25); RB_STATS.sign = [ox, oz]; } }
     // colliders: fountain, parapets / cheek walls, lamps, benches, planters, bridge towers, piers
@@ -689,8 +697,15 @@ export default {
             }
           });
         };
-        for (const s of [-1, 1]) { const x = ex + ux * 5.6 + cx * s * 4.9, z = ez + uz * 5.6 + cz * s * 4.9, g = H(x, z);
-          W(k, box(0.9, 1.6, 0.9), 0xb9b2a6, M(x, g + 0.8, z)); W(k, box(1.06, 0.14, 1.06), 0xd2c9b6, M(x, g + 1.67, z), false);
+        // Seat the bottom below the lowest corner, not at the centre of
+        // the sloping mesh. Keep cap/lantern height and editor slots.
+        const pedestal=(x,z,w,g,top)=>{
+          const half=w*.5, floor=Math.min(g,H(x-half,z-half),H(x-half,z+half),H(x+half,z-half),H(x+half,z+half))-.075;
+          W(k,box(w,top-floor,w),0xb9b2a6,M(x,(top+floor)*.5,z));
+        };
+        for (const [x,z] of [[-404.05,-127.13],[-414.7,-132.7]]) {
+          const g=H(x,z);
+          pedestal(x,z,.9,g,g+1.6); W(k,box(1.06,.14,1.06),0xd2c9b6,M(x,g+1.67,z),false);
           lantern(x,g+2.05,z); }
         for (let d = 6; d < 42; d += 1.3) { const x0 = ex + ux * d, z0 = ez + uz * d;
           for (let o = -1.7; o <= 1.71; o += 1.15) k.pn++;
@@ -701,8 +716,12 @@ export default {
             if(Math.round(d)%4===0)k.pn+=bloomSlots(seed,low);
             k.detail('climb_verge_leaves',()=>climbVerge(k,H,x,z,seed,low));
           }
-          if (Math.round(d / 1.3) % 8 === 4) { const s = Math.round(d / 1.3) % 16 === 4 ? 1 : -1, x = x0 + cx * s * 3.0, z = z0 + cz * s * 3.0, g = H(x, z);
-            W(k, box(0.5, 0.4, 0.5), 0xb0a99c, M(x, g + 0.2, z)); W(k, cyl(0.06, 0.08, 2.6, 5), 0x635742, M(x, g + 1.6, z));
+          if (Math.round(d / 1.3) % 8 === 4) {
+            const station=Math.round(d/1.3), side=station%16===4 ? 1 : -1;
+            // The final old ribbon standard cut across Trail A. Other
+            // standards already sit on verges, so keep their anchors.
+            const [x,z]=station===28 ? [-390.42,-151.07] : [x0+cx*side*3,z0+cz*side*3],g=H(x,z);
+            pedestal(x,z,.5,g,g+.4); W(k,cyl(.06,.08,2.6,5),0x635742,M(x,g+1.6,z));
             lantern(x,g+3.05,z); }
         }
       }
