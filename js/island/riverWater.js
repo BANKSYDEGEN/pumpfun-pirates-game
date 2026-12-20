@@ -298,16 +298,33 @@ ${low ? `        float foam = clamp(bank * 0.72 + boil * 0.85 + wake * 0.55 + st
         col = mix(col, foamCol, foam);
         col += uFlash * vec3(0.22, 0.30, 0.38) * (0.28 + fres + foam * 0.45);
         col = min(col, vec3(0.78));
-        // Shallow banks show the bed (alpha ~0.28); deep channel ~0.92
-        float a = mix(0.42, 0.93, smoothstep(0.04, 2.0, d));
-${low ? `        #ifdef ULTRA_Q
-          a -= .067 * (1.0 - smoothstep(.35, 1.75, d)) * (1.0 - st*.76);
-        #endif` : `        #ifndef LOW_Q
-          float nearBed = (1.0 - smoothstep(.55, 3.3, d));
+        // Animated sunlight caustics on shallow lakebed & riverbed (dual-layer on PC, single-pass on mobile)
+        float freshSun = smoothstep(0.06, 0.42, uSun.y) * (1.0 - st * 0.78) * rf;
+        float cFade = smoothstep(0.04, 0.45, d) * (1.0 - smoothstep(1.8, 5.2, d)) * freshSun;
+        if (cFade > 0.004) {
+          vec2 c1 = p * 1.15 - fd * uTime * 0.72 * sp + g * 2.2;
+          float n1 = vn(c1);
+          float r1 = 1.0 - smoothstep(0.025, 0.16, abs(n1 - 0.49));
+          #ifndef LOW_Q
+            vec2 c2 = p * 1.58 + rot(fd, 1.2) * uTime * 0.54 * sp - g * 1.6;
+            float n2 = vn(c2);
+            float r2 = 1.0 - smoothstep(0.025, 0.16, abs(n2 - 0.51));
+            float web = (r1 * 0.62 + r2 * 0.54 + r1 * r2 * 0.75) * waterNoiseWeight(footprint, 2.2);
+            col += vec3(0.14, 0.34, 0.30) * web * cFade * (1.0 - fres * 0.85) * 0.68;
+          #else
+            col += vec3(0.12, 0.28, 0.26) * r1 * cFade * (1.0 - fres * 0.85) * 0.48;
+          #endif
+        }
+        // Crystal-clear see-through emerald/turquoise depth transparency (see riverbed, lakebed, rocks & fish)
+        float downView = smoothstep(0.18, 0.76, V.y);
+        float a = mix(0.24, 0.86, smoothstep(0.05, 3.0, d));
+${low ? `        a -= (1.0 - smoothstep(0.35, 2.6, d)) * downView * 0.14 * (1.0 - st * 0.72);` : `        #ifndef LOW_Q
+          float nearBed = (1.0 - smoothstep(.45, 4.4, d));
           float downward = smoothstep(.24,.73,V.y);
-          a -= nearBed*downward*mix(.095,.30,calm)*(1.0-st*.76);
-          a = mix(a,max(a,.87),opticalMirror*.77);
+          a -= nearBed * downward * mix(.16, .34, calm) * (1.0 - st * .74);
+          a = mix(a, max(a, .86), opticalMirror * .76);
         #endif`}
+        a = clamp(a, 0.14, 0.96);
         a = max(a, foam * 0.82) * smoothstep(-0.12, 0.10, vD);
         a *= 1.0 - (1.0 - lake) * smoothstep(uMouth.x - uMouth.y * 0.75, uMouth.x - 4.0, vF.x);
         gl_FragColor = vec4(col, a);
@@ -514,8 +531,8 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     if (s + 17 >= len - MOUTH) continue;
     riverXZ(s, 0, at); schools.push({ k: 'river', x: at.x, z: at.z, s, i: schools.length });
   }
-  const clock = { value: 0 }, eyeDepth = { value: 0 }, W = {}, nFish = low ? 3 : 5;
-  const maxSchools = low ? 1 : 2, maxDist = low ? 33 : 61;
+  const clock = { value: 0 }, eyeDepth = { value: 0 }, W = {}, nFish = low ? 4 : 7;
+  const maxSchools = low ? 2 : 4, maxDist = low ? 38 : 68;
   const candidates = [], p = new THREE.Vector3(), ahead = new THREE.Vector3();
   const dummy = new THREE.Object3D();
   let fish = null, last = -Infinity;

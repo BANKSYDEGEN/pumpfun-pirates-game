@@ -264,7 +264,7 @@ const wakes = createWakes(FXQ, ocean.uniforms.uWaves); scene.add(wakes.mesh); //
 const sky = createSky(stormLook);
 if (stormLook) ocean.uniforms.uTempestLight = sky.uniforms.uTempestLight;
 scene.add(sky.mesh);
-const underwaterLook = createUnderwaterLook({scene,sky:sky.mesh,ocean:ocean.mesh,hemi,sun,renderer});
+const underwaterLook = createUnderwaterLook({scene,sky:sky.mesh,ocean:ocean.mesh,hemi,sun,renderer,quality:FXQ});
 const rain = createRain(compact ? 900 : (PHONE_MODE || isMobile) ? 2000 : quality === 'low' ? 1800 : ULTRA ? 9000 : 5000); scene.add(rain.mesh);
 let snow = null;
 const winterFog = new THREE.Color(0xc5dcec);

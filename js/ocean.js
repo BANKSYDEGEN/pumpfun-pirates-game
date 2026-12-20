@@ -20,7 +20,7 @@ const W = WAVES.map(([x, z, a, l]) => {
 // 46/27 m bands more than the fine bands (especially important on Low grids).
 const FAIR_AMP = [0.82, 0.73, 0.58, 0.67];
 const SQUALL_AMP = [1.04, 1.16, 1.37, 1.12];
-const TEMPEST_AMP = [1.58, 1.49, 1.42, 1.17];
+const TEMPEST_AMP = [1.60, 1.50, 1.41, 1.16];
 const SQUALL = .42;
 const surfaceWaves = { value: W.map(v => new THREE.Vector4(v.dx, v.dz, v.a, v.k)) };
 let waveWeather = null;
@@ -450,21 +450,22 @@ export function createOcean(quality, stormLook = false) {
         float band = noise(p*0.027 + wind*uTime*0.045);
         vec3 sunH = normalize(vec3(uSun.x, 0.0, uSun.z));
         #ifdef ULTRA_Q
-        // Deep water is tinted by suspended water and sky, not turquoise
-        // painted stripes. Light through the thin crest remains subtle.
+        // Deep water body + glowing backlit emerald/turquoise wave-crest subsurface scattering (SSS)
         vec3 waterBody = mix(vec3(.018,.067,.094),vec3(.032,.116,.136),band);
         vec3 stormBody = mix(vec3(.009,.027,.035),vec3(.022,.051,.063),band);
         col = mix(col,mix(waterBody,stormBody,st),sunlit*.79+st*(1.0-fres)*.48);
         float align = max(dot(-V,sunH),0.0);
-        float crest = smoothstep(.48,.91,hh + .13*dot(n.xz,wind));
-        col += vec3(.016,.068,.055) * crest * sunlit * align*align * (.35+.65*nearC);
+        float crest = smoothstep(.42,.90,hh + .16*dot(n.xz,wind));
+        float crestPeak = smoothstep(.28, 1.55, visualH);
+        float sssGlow = crest * (0.28 + 0.72 * align * align) + crestPeak * pow(align, 2.2) * 0.85;
+        col += vec3(.038,.29,.25) * sssGlow * sunlit * (.38 + .62*nearC) * (1.0 - .35*st);
         #else
         vec3 waterBody = mix(vec3(0.006,0.070,0.16),vec3(0.006,0.29,0.36),band);
         col = mix(col, waterBody, sunlit*(0.64-0.36*halo));
-        float through = smoothstep(0.48,0.94,hh+0.19*dot(n.xz,wind));
-        col += vec3(0.025,0.27,0.22)*through*sunlit*(0.34+nearC*0.66);
-        float sss = pow(max(dot(-V, sunH), 0.0), 2.0) * smoothstep(0.4, 1.8, visualH) * (0.4 + 0.6 * nearC);
-        col += clear * sss * 0.7 * (1.0 - 0.5 * st);
+        float through = smoothstep(0.44,0.92,hh+0.19*dot(n.xz,wind));
+        col += vec3(0.032,0.31,0.26)*through*sunlit*(0.36+nearC*0.64);
+        float sss = pow(max(dot(-V, sunH), 0.0), 2.0) * smoothstep(0.32, 1.65, visualH) * (0.42 + 0.58 * nearC);
+        col += vec3(0.04,0.38,0.34) * sss * 0.85 * (1.0 - 0.42 * st);
         #endif
         // Bathymetry, not camera distance, controls reef colour, see-through clarity, and shore break.
         float depth = 50.0;
@@ -916,6 +917,20 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
         #ifdef TEMPEST_FILM
         vec3 pale = vec3(.51,.55,.57);
         foamCol = mix(foamCol,pale,stormLens*.57*(1.0-max(hullFoam,spl)));
+        #endif
+        // Storm wind-driven foam streaks + clinging foam where swells meet shallow rocks/pilings
+        if (st > 0.12) {
+          float windLane = noise(vec2(dot(p, wind) * 0.09 - uTime * 0.42, dot(p, vec2(-wind.y, wind.x)) * 0.48));
+          float stormStreak = smoothstep(0.58, 0.88, windLane) * smoothstep(0.12, 0.85, st) * smoothstep(-0.1, 1.2, visualH) * (1.0 - farAmt * 0.65);
+          foam = max(foam, stormStreak * 0.58);
+        }
+        #ifndef LOW_Q
+        if (hasCoast && depth < 2.2) {
+          float rockSteep = smoothstep(0.10, 0.42, depthFootprint);
+          float rockCollar = (1.0 - smoothstep(0.05, 1.75, depth + (fn - 0.5) * 0.45)) * rockSteep * smoothstep(0.28, 0.72, ft);
+          float surfLace = (1.0 - smoothstep(0.12, 2.1, depth)) * smoothstep(0.45, 0.84, sin(depth * 3.1 - uTime * 1.9 + fn * 3.4)) * (0.35 + 0.65 * ft) * (0.45 + 0.55 * st);
+          foam = max(foam, clamp(rockCollar * 0.78 + surfLace * 0.52, 0.0, 0.92));
+        }
         #endif
         col = mix(col, foamCol, clamp(foam, 0.0, 1.0));
         col += uFlash * vec3(0.35, 0.45, 0.55) * (0.35 + fres + foam * 0.6);

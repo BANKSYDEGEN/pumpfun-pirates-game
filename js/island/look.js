@@ -533,6 +533,15 @@ const SEABED_CAUSTICS_LIGHT = `
     }
   }
 #endif
+  if (isM == 13 && vOP.y > -0.20 && vOP.y < 1.55 && vON.y > 0.35) {
+    // Darkened, glossy wet shoreline sand band washed by incoming surf
+    float wetBand = (1.0 - smoothstep(0.15, 1.45, vOP.y)) * smoothstep(-0.20, 0.05, vOP.y) * smoothstep(0.12, 0.72, vW0.x + vW0.y);
+    if (wetBand > 0.005) {
+      vec3 Vw = normalize(vViewPosition);
+      float wetF = pow(1.0 - max(dot(normalize(normal), Vw), 0.0), 3.0);
+      outgoingLight = outgoingLight * mix(1.0, 0.68, wetBand) + vec3(0.26, 0.34, 0.38) * wetF * wetBand * 0.55;
+    }
+  }
 `;
 export function islandSurface(mat, { low, uTime = null, sway = false, cards = null, road = null, swashPilot = null, plazaLamps = null }) {
   const swash = !low && HARBOR_SURFACE_ON && swashPilot;

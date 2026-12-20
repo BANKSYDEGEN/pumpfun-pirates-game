@@ -65,7 +65,7 @@ export function createWakes(quality, wavesUniform) {
       void main() {
         float sN = clamp(vSpd / 13.0, 0.0, 1.4);
         float inten = smoothstep(0.0, 0.22, sN) * (0.62 + 0.38 * smoothstep(0.25, 1.0, sN)) + 0.3 * clamp((sN - 0.9) / 0.5, 0.0, 1.0); // stopped -> none, slow -> faint, fast -> white
-        float life = 3.2 + 4.3 * smoothstep(0.2, 1.15, sN);                                    // faster -> longer
+        float life = 4.2 + 5.2 * smoothstep(0.18, 1.15, sN);                                   // faster -> richer, longer trail
         float fade = clamp(1.0 - vAge / life, 0.0, 1.0); fade *= fade;
         float fadeArm = pow(clamp(1.0 - vAge / (life * 1.15), 0.0, 1.0), 1.5);
         float la = abs(vLatM);
@@ -100,11 +100,12 @@ export function createWakes(quality, wavesUniform) {
           float coverage = 1.0 - smoothstep(0.38, 1.22, xCore);
           float churning = smoothstep(0.32, 0.76, broken + 0.16 * coverage) * coverage;
           float head = smoothstep(0.0, 0.27, vAge);
-          float lifeCore = mix(2.35, 5.7, brisk);
-          float settle = 1.0 - smoothstep(0.22, lifeCore, vAge);
-          float churnFoam = churning * head * settle * settle * mix(0.55, 0.9, brisk);
-          foam = clamp(max(churnFoam, armF * 0.61) * inten, 0.0, 0.9);
-          tint = (1.0 - smoothstep(0.48, 1.75, xCore)) * head * settle * (0.20 + 0.08 * brisk) * inten;
+          float lifeCore = mix(3.1, 7.2, brisk);
+          float settle = 1.0 - smoothstep(0.20, lifeCore, vAge);
+          float bubbleWash = smoothstep(0.30, 0.78, noise(pathUV * 2.2 - vec2(vAge * 1.4, 0.0))) * (1.0 - smoothstep(0.0, 1.9, vAge)) * coverage;
+          float churnFoam = (churning * 0.92 + bubbleWash * 0.42) * head * settle * settle * mix(0.62, 0.96, brisk);
+          foam = clamp(max(churnFoam, armF * 0.76) * inten, 0.0, 0.95);
+          tint = (1.0 - smoothstep(0.44, 1.95, xCore)) * head * settle * (0.26 + 0.12 * brisk) * inten;
         #endif
         vec3 foamCol = vec3(0.9, 0.97, 1.0) * (1.0 - 0.35 * uStorm), tintCol = vec3(0.4, 0.8, 0.82) * (1.0 - 0.4 * uStorm);
         float a = clamp(foam + tint * (1.0 - foam), 0.0, 1.0);

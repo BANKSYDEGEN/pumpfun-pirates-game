@@ -1863,7 +1863,7 @@ function coveWater(uTime, low) {
         float caus = pow(abs(sin(vP.x * 0.6 + uTime * 0.5 + sin(vP.z * 0.35)) * sin(vP.z * 0.5 - uTime * 0.45 + sin(vP.x * 0.3))), 6.0);
         col += caus * 0.22 * smoothstep(2.6, 0.2, d);
         float lip = smoothstep(0.12, 0.0, d) * 0.35 + smoothstep(0.97, 1.02, vD.y) * 0.2;
-        col = mix(col, vec3(1.0), lip); float a = mix(0.3, 0.88, smoothstep(0.05, 1.8, d)); a = max(a, lip);
+        col = mix(col, vec3(1.0), lip); float a = mix(0.20, 0.80, smoothstep(0.06, 2.2, d)); a = max(a, lip);
         gl_FragColor = vec4(col, a * (1.0 - smoothstep(0.99, 1.02, vD.y) * 0.5));
         #endif
         #include <tonemapping_fragment>

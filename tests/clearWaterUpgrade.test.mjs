@@ -102,3 +102,76 @@ test('createCoastalMarineLife tiers instance counts safely for mobile vs PC High
     if (shadows) assert.equal(shadows.visible, false);
   }
 });
+
+
+import { createUnderwaterLook } from '../js/dock/underwaterLook.js';
+import { createWakes } from '../js/wake.js';
+
+test('ocean Phase 2 includes backlit crest SSS, storm foam streaks, clinging rock foam, and wet shoreline sand', () => {
+  const high = createOcean('high'), ultra = createOcean('ultra');
+  try {
+    assert.ok(ultra.mesh.material.fragmentShader.includes('float sssGlow = crest'));
+    assert.ok(high.mesh.material.fragmentShader.includes('float stormStreak = smoothstep'));
+    assert.ok(high.mesh.material.fragmentShader.includes('float rockCollar ='));
+    const lookSrc = fs.readFileSync(new URL('../js/island/look.js', import.meta.url), 'utf8');
+    assert.ok(lookSrc.includes('float wetBand = (1.0 - smoothstep(0.15, 1.45, vOP.y))'));
+  } finally {
+    cleanOcean(high); cleanOcean(ultra);
+  }
+});
+
+test('ship wakes have richer bubbling stern wash and longer trail life with zero extra buffers', () => {
+  const w = createWakes('high', { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] });
+  try {
+    assert.ok(w.mesh.material.fragmentShader.includes('float bubbleWash ='));
+    assert.ok(w.mesh.material.fragmentShader.includes('float life = 4.2 + 5.2'));
+  } finally {
+    w.mesh.geometry.dispose(); w.mesh.material.dispose();
+  }
+});
+
+test('underwater atmosphere adds PC god rays, tiered particles, and surfacing lens droplets timer', () => {
+  const makeScene = () => {
+    const sc = new THREE.Scene();
+    sc.fog = new THREE.FogExp2(0x24414d, 0.004);
+    sc.background = new THREE.Color(0x88bbee);
+    return sc;
+  };
+  const cam = { position: new THREE.Vector3(0, -2, 0) };
+  const sky = { visible: true };
+  const ocean = { material: new THREE.ShaderMaterial() };
+  const hemi = { color: new THREE.Color(1, 1, 1), groundColor: new THREE.Color(0.3, 0.3, 0.3), intensity: 1 };
+  const sun = { color: new THREE.Color(1, 1, 1), intensity: 1 };
+
+  const scHigh = makeScene();
+  const uHigh = createUnderwaterLook({ scene: scHigh, sky, ocean, hemi, sun, renderer: null, quality: 'high' });
+  const fxHigh = scHigh.getObjectByName('underwater_atmosphere');
+  assert.ok(fxHigh);
+  assert.ok(fxHigh.getObjectByName('underwater_god_rays'));
+  assert.ok(fxHigh.getObjectByName('underwater_particles'));
+
+  // Mobile/low skips god rays but keeps lightweight particles
+  const scLow = makeScene();
+  createUnderwaterLook({ scene: scLow, sky, ocean, hemi, sun, renderer: null, quality: 'low' });
+  const fxLow = scLow.getObjectByName('underwater_atmosphere');
+  assert.ok(fxLow);
+  assert.equal(fxLow.getObjectByName('underwater_god_rays'), undefined);
+  assert.ok(fxLow.getObjectByName('underwater_particles'));
+
+  // Submerge then surface -> triggers ~2.2s lens droplet timer
+  uHigh.draw({ kind: 'sea', depth: 2.0 }, cam, 0.05, () => {});
+  assert.equal(uHigh.getDropletRemaining(), 0);
+  uHigh.draw({ kind: 'sea', depth: 0 }, cam, 0.05, () => {});
+  assert.ok(uHigh.getDropletRemaining() > 2.0 && uHigh.getDropletRemaining() <= 2.2);
+  uHigh.draw(null, cam, 0.1, () => {});
+  assert.ok(uHigh.getDropletRemaining() < 2.15);
+  assert.equal(fxHigh.visible, false);
+});
+
+test('lakes, lagoon, and river water have clear depth transparency, dual-layer caustics, and fuller fish shoals', () => {
+  const rwSrc = fs.readFileSync(new URL('../js/island/riverWater.js', import.meta.url), 'utf8');
+  assert.ok(rwSrc.includes('Animated sunlight caustics on shallow lakebed & riverbed'));
+  assert.ok(rwSrc.includes('float a = mix(0.24, 0.86, smoothstep(0.05, 3.0, d));'));
+  assert.ok(rwSrc.includes('nFish = low ? 4 : 7'));
+  assert.ok(rwSrc.includes('maxSchools = low ? 2 : 4'));
+});
