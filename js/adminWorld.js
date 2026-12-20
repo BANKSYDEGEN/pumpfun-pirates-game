@@ -261,10 +261,10 @@ export function createWorldAdmin(o) {
   // ---- the panel ----
   let box = null;
   function html() { return `<h4>☀️ TIME & WEATHER <button data-w="sync" class="sync">🌐 SYNC ALL: ON</button></h4>
-    <div class="tw"><div class="g3">${TIME_PRESETS.map(p => `<button data-w="time" data-id="${p[0]}">${p[1]}</button>`).join('')}</div>
+    <div class="tw"><p class="weather-scope" data-wb="scope"></p><div class="season"><button class="bolt" data-w="bolt">⚡ LIGHTNING</button><button data-w="storm" data-id="snow">❄ WINTER SNOW</button></div><div class="g3">${TIME_PRESETS.map(p => `<button data-w="time" data-id="${p[0]}">${p[1]}</button>`).join('')}</div>
       <div class="sl"><input type="range" min="0" max="999" step="1" data-wi="time" aria-label="time of day"><span class="badge" data-wb="time">12:00 · SUNNY</span></div>
       <button class="wide" data-w="freeze">⏸ FREEZE TIME</button>
-      <div class="g3">${STORM_PRESETS.map(p => `<button data-w="storm" data-id="${p[0]}">${p[1]}</button>`).join('')}<button class="bolt" data-w="bolt">⚡ LIGHTNING</button><button data-w="storm" data-id="snow">❄ SNOW</button></div>
+      <div class="g3">${STORM_PRESETS.map(p => `<button data-w="storm" data-id="${p[0]}">${p[1]}</button>`).join('')}</div>
       <div class="sl"><input type="range" min="0" max="100" step="1" data-wi="storm" aria-label="storm intensity"><span class="badge" data-wb="storm">STORM AUTO</span></div></div>
 `; }
   function htmlCols() { return `<h4>🧱 COLLISIONS <span class="sv" data-wb="save">💾 SAVED</span></h4>
@@ -283,7 +283,11 @@ export function createWorldAdmin(o) {
     const ts = q('[data-wi="time"]'); if (ts && document.activeElement !== ts) ts.value = String(phaseToSlider(ph)); const tb = q('[data-wb="time"]'); if (tb) tb.textContent = phaseBadge(ph) + (e.mode === 'run' ? ' ▶' : e.mode === 'hold' ? ' ⏸' : '');
     const fz = q('[data-w="freeze"]'); if (fz) { fz.textContent = freezeLabel(e); fz.classList.toggle('on', e.mode === 'hold'); }
     const ss = q('[data-wi="storm"]'), cur = e.storm ?? (game.storm || 0); if (ss && document.activeElement !== ss) ss.value = String(Math.round(cur * 100)); const sb = q('[data-wb="storm"]'); if (sb) sb.textContent = sa === 'snow' ? '❄ WINTER SNOW' : e.storm === null || e.storm === undefined ? `STORM AUTO · ${Math.round(cur * 100)}%` : `STORM ${Math.round(e.storm * 100)}%`;
-    const sy = q('[data-w="sync"]'); if (sy) { sy.textContent = st.sync ? '🌐 SYNC ALL: ON' : '📍 LOCAL ONLY'; sy.classList.toggle('on', st.sync); } }
+    const sy = q('[data-w="sync"]'); if (sy) { sy.textContent = st.sync ? '🌐 SYNC ALL: ON' : '📍 LOCAL ONLY'; sy.classList.toggle('on', st.sync); sy.setAttribute('aria-pressed',String(st.sync)); }
+    const scope=q('[data-wb="scope"]'), text=st.sync ? 'Changes are shared with players.' : 'Preview on this device only.';
+    if(scope&&scope.textContent!==text)scope.textContent=text;
+    const snow=q('[data-w="storm"][data-id="snow"]');if(snow)snow.setAttribute('aria-pressed',String(sa==='snow'));
+  }
   function paintSave() { const s = q('[data-wb="save"]'); if (!s) return; s.classList.toggle('busy', !!st.saving || !st.saved); s.classList.toggle('err', !!st.err);
     s.textContent = st.err ? `⚠ NOT SAVED · ${st.err}` : st.saving || !st.saved ? '⏳ SAVING…' : '💾 SAVED'; }
   function kindOf(s) { if (!s) return null; if (s.kind === 'ob') return st.world['!cdel_' + s.id] ? 'del' : st.world['!cmod_' + s.id] ? 'mod' : 'ob'; return s.kind; }

@@ -113,6 +113,32 @@ const CSS = `
 #pfp-admin .give .full{grid-column:1 / -1}
 #pfp-admin .give .row{grid-column:1 / -1;display:flex;gap:4px}
 #pfp-admin .give .row button{flex:1}
+#pfp-admin{box-sizing:border-box;width:min(434px,calc(100vw - 28px));max-height:calc(100vh - 82px - var(--safe-t,0px) - var(--safe-b,0px));max-height:calc(100dvh - 82px - var(--safe-t,0px) - var(--safe-b,0px))}
+#pfp-admin .hd{flex:none;padding:10px 12px;background:linear-gradient(110deg,#30240e,#171410)}
+#pfp-admin .hd b{font:700 17px Georgia,serif}
+#pfp-admin .hd button{width:36px;height:34px}
+#pfp-admin .bd{min-height:0;padding:10px 12px 14px;overscroll-behavior:contain;touch-action:pan-y}
+#pfp-admin .adm-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;flex:none;background:#12110f;padding:6px 9px;border-bottom:1px solid #d9a93c40}
+#pfp-admin.min .adm-tabs,#pfp-admin [hidden]{display:none!important}
+#pfp-admin .adm-tabs button{border:1px solid transparent;border-radius:8px;padding:7px 1px;background:none;color:#deceaa;font:600 12px system-ui;cursor:pointer;min-height:36px}
+#pfp-admin .adm-tabs button[aria-selected="true"]{background:#31270f;border-color:#d9a93c88;color:#ffe498}
+#pfp-admin button:focus-visible,#pfp-admin input:focus-visible,#pfp-admin select:focus-visible{outline:2px solid #9de1e7;outline-offset:2px}
+#pfp-admin .adm-note{margin:8px 0 3px;padding:8px 10px;border-left:2px solid #d9a93c77;background:#2a231a;color:#e1d0ac;font:12px/1.4 system-ui}
+#pfp-admin .tw .season{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0 8px}
+#pfp-admin .tw .weather-scope{color:#addce2;font-size:12px;line-height:1.4;margin:0 0 6px}
+#pfp-admin .tw .badge,#pfp-admin .tw .sl input{min-width:0}
+#pfp-admin .pl .n,#pfp-admin .pl .m{overflow-wrap:anywhere}
+@media(max-width:600px),(pointer:coarse){
+  #pfp-admin{left:max(8px,var(--safe-l,0px))!important;right:max(8px,var(--safe-r,0px))!important;top:calc(var(--safe-t,0px) + 8px)!important;width:auto;max-height:calc(100vh - 16px - var(--safe-t,0px) - var(--safe-b,0px));max-height:calc(100dvh - 16px - var(--safe-t,0px) - var(--safe-b,0px))}
+  #pfp-admin .hd{cursor:default}
+  #pfp-admin button,#pfp-admin .hd button,#pfp-admin h4 button{min-height:44px}
+  #pfp-admin .hd button{width:44px}
+  #pfp-admin .bd .tw button{white-space:normal;overflow-wrap:anywhere;font-size:12px}
+  #pfp-admin .tw .sl input{min-height:36px}
+  #pfp-admin .pl{grid-template-columns:1fr}
+  #pfp-admin .pl .bt button{flex:1}
+  #pfp-admin .give input,#pfp-admin .give select{font-size:16px;min-height:44px}
+}
 #pfp-esp{position:fixed;inset:0;pointer-events:none;z-index:85;display:none}
 #pfp-esp.on{display:block}
 #pfp-esp .t{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;font:600 12px system-ui,sans-serif;color:#fff;background:rgba(10,10,14,.72);border:1px solid #ffd36b;border-radius:8px;padding:2px 7px;text-shadow:0 1px 2px #000}
@@ -135,7 +161,7 @@ export function initAdminMenu(ctx) {
   const mockOn = !IS_PROD_HOST && localUnlock;
   const myNet = () => { const v = pvp()?.myId; const id = typeof v === 'function' ? v() : v; return isNetId(id) ? id : null; };
   const send = (ev, m) => { try { pvp()?.room?.send(ev, m, { now: true }); return true; } catch { return false; } };
-  const st = { owner: false, open: false, esp: false, roster: [], server: [], pocket: null, pocketFor: null, pendingTp: null, lastCheck: -Infinity, lastBeat: 0, lastMine: 0, filter: '', sel: '' };
+  const st = { owner: false, open: false, tab: 'world', esp: false, roster: [], server: [], pocket: null, pocketFor: null, pendingTp: null, lastCheck: -Infinity, lastBeat: 0, lastMine: 0, filter: '', sel: '' };
 
   // ---- server calls (owner actions are 403 server-side for everyone else). Local ?banksy=1 tests fall back to an in-memory mock. ----
   const mock = { pockets: new Map(), frozen: new Map(), mine: [], world: {} };
@@ -278,36 +304,91 @@ export function initAdminMenu(ctx) {
     // ⚙ SETTINGS > 👑 ADMIN MENU (t1702u: nothing on the HUD)
     const pz = document.querySelector('#pause .panel'), res = document.getElementById('btn-resume');
     if (pz && !document.getElementById('btn-set-admin')) { setBtn = document.createElement('button'); setBtn.id = 'btn-set-admin'; setBtn.type = 'button'; setBtn.className = 'ghost'; setBtn.textContent = '👑 ADMIN MENU';
-      setBtn.title = "captain's console (F8)"; pz.insertBefore(setBtn, res || null);
+      setBtn.title = "captain's console (F8)"; setBtn.setAttribute('aria-controls','pfp-admin'); setBtn.setAttribute('aria-expanded','false'); pz.insertBefore(setBtn, res || null);
       setBtn.addEventListener('click', () => { const pause = document.getElementById('pause'); if (pause && !pause.classList.contains('hidden')) { res?.click(); pause.classList.add('hidden'); } setOpen(true); }); }
-    addEventListener('keydown', (e) => { if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'SELECT') return;
+    addEventListener('keydown', (e) => { if (st.open && e.key==='Escape' && panel?.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); setOpen(false); return; }
+      if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'SELECT') return;
       if (e.code === 'F8') { e.preventDefault(); setOpen(!st.open); return; }
       if (st.open && e.code === 'KeyV' && !e.repeat) { setPower('noclip', !ADM.noclip); } }, true);
     st.how = how;
   }
+  const mobilePanel = () => matchMedia('(max-width:600px),(pointer:coarse)').matches;
+  const tabScroll = new Map();
+  function switchTab(id, focus=false) {
+    const selected=panel?.querySelector('[role="tab"][data-tab="'+id+'"]');
+    if(!selected)return;
+    const pane=panel.querySelector('.bd');
+    tabScroll.set(st.tab,pane.scrollTop);st.tab=id;
+    panel.querySelectorAll('[data-page]').forEach(e=>{e.hidden=e.dataset.page!==id;});
+    panel.querySelectorAll('[role="tab"]').forEach(b=>{
+      const on=b===selected;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;
+    });
+    if(focus)selected.focus({preventScroll:true});
+    pane.scrollTop=tabScroll.get(id)||0;
+  }
   function build() {
     if (panel) return;
-    panel = mk('div', 'pfp-admin', `<div class="hd"><b>👑 BANKSY ADMIN</b><button data-a="min" title="collapse">–</button><button data-a="x" title="close (F8)">✕</button></div>
-      <div class="bd"><button class="act" data-a="portal" style="width:100%;margin-bottom:8px">⚓ ADMIN PORTAL · LIVE MAP & STATS</button><div class="pw">
-        <button data-p="noclip">🕊️ NOCLIP</button><button data-p="god">⚡ GOD MODE</button>
+    panel = mk('div', 'pfp-admin', `<div class="hd"><b>👑 BANKSY ADMIN</b><button data-a="min" aria-label="Collapse menu" aria-expanded="true">–</button><button data-a="x" aria-label="Close admin menu" title="F8">✕</button></div>
+      <div class="adm-tabs" role="tablist" aria-label="Admin tools">
+        <button type="button" id="adm-tab-world" data-a="tab" data-tab="world" role="tab" aria-controls="adm-world">World</button>
+        <button type="button" id="adm-tab-powers" data-a="tab" data-tab="powers" role="tab" aria-controls="adm-powers">Powers</button>
+        <button type="button" id="adm-tab-players" data-a="tab" data-tab="players" role="tab" aria-controls="adm-players">Players</button>
+        <button type="button" id="adm-tab-items" data-a="tab" data-tab="items" role="tab" aria-controls="adm-items">Items</button>
+      </div>
+      <div class="bd">
+        <section id="adm-world" data-page="world" role="tabpanel" aria-labelledby="adm-tab-world">
+          <div class="wa"></div>
+          <p class="adm-note"><b>Collision tools:</b> go ashore, then open Settings → Build Mode → Collisions.</p>
+        </section>
+        <section id="adm-powers" data-page="powers" role="tabpanel" aria-labelledby="adm-tab-powers" hidden>
+          <div class="pw">
+            <button data-p="noclip">🕊️ NOCLIP</button><button data-p="god">⚡ GOD MODE</button>
         <button data-p="invisible">👻 INVISIBLE</button><button data-p="esp">👁️ 3D ESP</button></div>
         <div class="spd">FLY SPEED ${SPEEDS.map(v => `<button data-s="${v}">${v}×</button>`).join('')}</div>
         <div class="pills"></div>
-        <div class="wa"></div>
-        <h4>LIVE PLAYERS <button data-a="ref">↻ REFRESH</button></h4><div class="ros"></div>
-        <div class="pk" hidden></div>
-        <h4>🧰 ITEM SPAWNER · into MY inventory</h4><div class="sp"></div></div></div>`);
+        </section>
+        <section id="adm-players" data-page="players" role="tabpanel" aria-labelledby="adm-tab-players" hidden>
+          <h4>LIVE PLAYERS <button data-a="ref">↻ REFRESH</button></h4><div class="ros"></div><div class="pk" hidden></div>
+          <button class="act" data-a="portal" style="width:100%;margin-top:8px">⚓ ADMIN PORTAL · LIVE MAP & STATS</button>
+        </section>
+        <section id="adm-items" data-page="items" role="tabpanel" aria-labelledby="adm-tab-items" hidden>
+          <h4>🧰 ITEM SPAWNER · MY INVENTORY</h4><div class="sp"></div>
+        </section>
+      </div>`);
+    panel.setAttribute('role','region'); panel.setAttribute('aria-label','In-game admin menu');
+    switchTab(st.tab);
+    panel.querySelector('.adm-tabs').addEventListener('keydown', e=>{
+      const tabs=[...e.currentTarget.querySelectorAll('[role="tab"]')], i=tabs.indexOf(e.target);
+      if(i<0)return;
+      const next=e.key==='ArrowRight'?(i+1)%tabs.length:e.key==='ArrowLeft'?(i+tabs.length-1)%tabs.length:e.key==='Home'?0:e.key==='End'?tabs.length-1:null;
+      if(next!==null){e.preventDefault();e.stopPropagation();switchTab(tabs[next].dataset.tab,true);}
+    });
     esp = mk('div', 'pfp-esp'); WA.mount(panel.querySelector('.wa'));
     panel.addEventListener('click', onClick); panel.addEventListener('input', onInput); panel.addEventListener('change', onInput);
     // drag by the header
     const hd = panel.querySelector('.hd'); let drag = null;
-    hd.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; const r = panel.getBoundingClientRect(); drag = { dx: e.clientX - r.left, dy: e.clientY - r.top }; hd.setPointerCapture(e.pointerId); });
-    hd.addEventListener('pointermove', (e) => { if (!drag) return; panel.style.left = Math.max(0, Math.min(innerWidth - 80, e.clientX - drag.dx)) + 'px'; panel.style.top = Math.max(0, Math.min(innerHeight - 40, e.clientY - drag.dy)) + 'px'; panel.style.right = 'auto'; });
-    hd.addEventListener('pointerup', () => { drag = null; });
+    hd.addEventListener('pointerdown', (e) => { if (mobilePanel() || e.target.closest('button') || e.button!==0) return; const r = panel.getBoundingClientRect(); drag = { dx: e.clientX - r.left, dy: e.clientY - r.top }; hd.setPointerCapture(e.pointerId); });
+    hd.addEventListener('pointermove', (e) => { if (!drag) return; panel.style.left = Math.max(0, Math.min(innerWidth - panel.offsetWidth, e.clientX - drag.dx)) + 'px'; panel.style.top = Math.max(0, Math.min(innerHeight - panel.offsetHeight, e.clientY - drag.dy)) + 'px'; panel.style.right = 'auto'; });
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])hd.addEventListener(type,()=>{drag=null;});
+    addEventListener('resize',()=>{panel.style.left=panel.style.top=panel.style.right='';drag=null;});
     ['keydown', 'keyup'].forEach(t => panel.addEventListener(t, (e) => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') e.stopPropagation(); }));
     paint();
   }
-  function setOpen(v) { if (!st.owner) return; build(); st.open = v; panel.classList.toggle('on', v); if (v) { refreshServer(); paint(); } }
+  let returnFocus=null;
+  function setOpen(v) {
+    if(!st.owner)return;
+    build();
+    if(v&&!st.open)returnFocus=document.activeElement;
+    st.open=v;panel.classList.toggle('on',v);setBtn?.setAttribute('aria-expanded',String(v));
+    if(v){
+      refreshServer();paint();
+      const tab=panel.classList.contains('min')?panel.querySelector('[data-a="min"]'):panel.querySelector('[role="tab"][aria-selected="true"]');
+      tab?.focus({preventScroll:true});
+    }else if(panel.contains(document.activeElement)){
+      if(returnFocus?.isConnected && returnFocus.getClientRects().length)returnFocus.focus({preventScroll:true});
+      else document.activeElement?.blur?.();
+    }
+  }
   function setPower(k, v) {
     if (!st.owner) return;
     if (k === 'esp') { st.esp = v; esp?.classList.toggle('on', v); paint(); return; }
@@ -383,7 +464,19 @@ export function initAdminMenu(ctx) {
   async function onClick(e) {
     if (e.target.closest('[data-a="portal"]') && st.owner) {
       setOpen(false);
-      import('./adminPortal.js').then(m => m.openAdminPortal({ call: (a, b) => invApi(a, b), chart: () => dock()?.islandMap, self: () => { const w = whereNow(); return w ? { net: myNet(), name: pvp()?.name || 'BANKSY', ...w } : null; } })).catch(() => toast('Portal could not load; try refreshing.'));
+      const back = async () => {
+        if(!st.owner)return;
+        if(!mockOn){
+          const r=await call('admin_status');
+          if(!r?.ok || r.owner!==true)return;
+        }
+        setOpen(true);panel?.querySelector('[data-a="portal"]')?.focus({preventScroll:true});
+      };
+      import('./adminPortal.js').then(m => m.openAdminPortal({
+        call: (a, b) => invApi(a, b), chart: () => dock()?.islandMap,
+        self: () => { const w = whereNow(); return w ? { net: myNet(), name: pvp()?.name || 'BANKSY', ...w } : null; },
+        onClose: back,
+      })).catch(() => {back();toast('Portal could not load; try refreshing.');});
       return;
     }
     const b = e.target.closest('button'); if (!b) return;
@@ -392,7 +485,12 @@ export function initAdminMenu(ctx) {
     if (b.dataset.s) { ADM.noclipMul = +b.dataset.s; return paint(); }
     const a = b.dataset.a, row = b.closest('.pl'), net = row?.dataset.net, p = net ? st.roster.find(r => r.net === net) : null;
     if (a === 'x') return setOpen(false);
-    if (a === 'min') { panel.classList.toggle('min'); return; }
+    if (a === 'tab') return switchTab(b.dataset.tab);
+    if (a === 'min') {
+      const min=panel.classList.toggle('min');
+      b.setAttribute('aria-expanded',String(!min));b.setAttribute('aria-label',min?'Expand menu':'Collapse menu');
+      b.textContent=min?'+':'–';return;
+    }
     if (a === 'ref') return refreshServer();
     if (a === 'tp' && p) return jumpTo(p);
     if (a === 'fz' && p) return freeze(p, !p.frozen);
@@ -486,7 +584,7 @@ export function initAdminMenu(ctx) {
         if (ADM.god) { const s = player(); if (s && s.alive) s.hp = s.maxHp; }
         if (ADM.invisible && now - look > 500) { look = now; ghostAll(true); }
         if (st.pendingTp) { const t = liveRoster().find(r => r.net === st.pendingTp.net); if (t) { const p = st.pendingTp; st.pendingTp = null; jumpTo({ ...t, here: true }); } else if (now > st.pendingTp.until) st.pendingTp = null; }
-        drawEsp(); if (st.open && now - paintT > 1000) { paintT = now; const ae = document.activeElement; if (!panel.contains(ae) || ae.tagName === 'BUTTON') paintRoster(); }
+        drawEsp(); if (st.open && st.tab==='players' && now - paintT > 1000) { paintT = now; const ae = document.activeElement; if (!panel.contains(ae) || ae.tagName === 'BUTTON') paintRoster(); }
       }
       if (now - (frame._ice || 0) > 400) { frame._ice = now; tintFrozenPeers(); }
       WA.frame(now);

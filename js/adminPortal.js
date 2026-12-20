@@ -20,9 +20,16 @@ export function sessionLabel(p, now = Date.now()) {
   const m = Math.floor((now - at) / 60000);
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
 }
-export function filterPlayers(players, query, area) {
-  return players.filter(p => (!area || areaOf(p) === area) && `${p.name} ${p.room} ${areaOf(p)}`.toLowerCase().includes(query.toLowerCase()));
+const roomOf = p => String(p.room || '');
+export function filterPlayers(players, query, area, room = '') {
+  const terms = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return players.filter(p => (!area || areaOf(p) === area) && (!room || roomOf(p) === room)
+    && terms.every(q => `${p.name || 'Pirate'} ${roomOf(p)} ${areaOf(p)}`.toLowerCase().includes(q)));
 }
+// Mirrors the native island chart's known outdoor Harbor coordinate frame.
+export const chartable = p => /^Harbor/.test(roomOf(p)) && !['hull','cottage'].includes(p.mode)
+  && Number.isFinite(p.x) && Number.isFinite(p.z);
+const sessionKey = p => typeof p.net === 'string' && p.net ? p.net : null;
 const CSS = `
 #pfp-admin-portal{position:fixed;inset:0;z-index:240;background:radial-gradient(ellipse at 25% 0,#173b42,#0a1218 65%);color:#ecdfbe;font:14px system-ui,sans-serif;display:none;overflow:auto;overscroll-behavior:contain;color-scheme:dark;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #pfp-admin-portal.on{display:block}#pfp-admin-portal *{box-sizing:border-box}#pfp-admin-portal .ap-wrap{max-width:1600px;margin:auto;padding:20px}
@@ -55,6 +62,21 @@ const CSS = `
 @media(max-width:800px){#pfp-admin-portal .ap-roster-panel{order:-1}#pfp-admin-portal .ap-head-shell{margin:-12px -12px 14px;padding:8px 12px 4px}}
 @media(max-width:480px){#pfp-admin-portal .ap-head-shell .ap-brand{flex:1 0 100%}#pfp-admin-portal .ap-head-shell header{row-gap:4px}}
 @media(max-height:440px) and (orientation:landscape){#pfp-admin-portal .ap-head-shell{position:relative}}
+#pfp-admin-portal .ap-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 14px}
+#pfp-admin-portal .ap-overview div{padding:9px 12px;border:1px solid #b9965044;border-radius:8px;background:#10242c;display:grid;gap:3px;color:#b8cdca;font-size:11px}
+#pfp-admin-portal .ap-overview b{color:#f7d58d;font:650 20px/1.1 system-ui,sans-serif}
+#pfp-admin-portal .ap-tools{display:grid;grid-template-columns:minmax(120px,1.25fr) minmax(80px,.75fr) minmax(105px,1fr);align-items:end}
+#pfp-admin-portal .ap-find,#pfp-admin-portal .ap-chart-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;color:#c8ddd6}
+#pfp-admin-portal .ap-chart-toolbar{border-bottom:1px solid #ffffff12;min-height:52px}
+#pfp-admin-portal .ap-chart-toolbar p{margin:0;overflow-wrap:anywhere}
+#pfp-admin-portal button[aria-disabled=true],#pfp-admin-portal button:disabled{opacity:.56;cursor:default}
+#pfp-admin-portal [data-map-row]{margin-top:5px;min-height:44px;padding:4px 8px}
+#pfp-admin-portal .ap-player[data-selected=true]{background:#153739;border-radius:6px;padding-inline:8px}
+#pfp-admin-portal .ap-player:not([data-selected=true]){padding-inline:8px}
+#pfp-admin-portal .ap-player small+small{margin-top:4px}
+#pfp-admin-portal .ap-find button,#pfp-admin-portal .ap-chart-toolbar button{min-height:44px;white-space:nowrap}
+#pfp-admin-portal .ap-find [data-results]{font-size:12px}
+@media(max-width:450px){#pfp-admin-portal .ap-overview{grid-template-columns:repeat(2,minmax(0,1fr))}#pfp-admin-portal .ap-tools{grid-template-columns:repeat(2,minmax(0,1fr))}#pfp-admin-portal .ap-tools label:first-child{grid-column:1/-1}#pfp-admin-portal .ap-find,#pfp-admin-portal .ap-chart-toolbar{padding-inline:9px}}
 @media(max-width:800px){#pfp-admin-portal .ap-wrap{padding:12px}#pfp-admin-portal .ap-grid{grid-template-columns:1fr}#pfp-admin-portal .ap-chart{height:320px}#pfp-admin-portal .ap-roster{max-height:320px}#pfp-admin-portal .ap-cards{grid-template-columns:repeat(2,minmax(0,1fr))}#pfp-admin-portal .ap-tops{grid-template-columns:1fr}#pfp-admin-portal header{gap:8px}#pfp-admin-portal header button{padding:8px}#pfp-admin-portal .ap-card{padding:12px}#pfp-admin-portal .ap-card b{font-size:23px}}
 `;
 const card = (label, value, note) => `<div class="ap-card"><span>${esc(label)}</span><b>${fmt(value)}</b><small>${esc(note)}</small></div>`;
@@ -71,7 +93,7 @@ export function statsMarkup(s) {
   ].map(v => card(...v)).join('');
 }
 let active = null;
-export async function openAdminPortal({ call, chart, self = () => null }) {
+export async function openAdminPortal({ call, chart, self = () => null, onClose = null }) {
   if (active) { active.focus(); return; }
   // Recheck owner on EVERY open. No local URL bypass or cached boolean unlocks data.
   const auth = await call('admin_status').catch(() => null);
@@ -88,25 +110,35 @@ export async function openAdminPortal({ call, chart, self = () => null }) {
     <nav class="ap-nav" aria-label="Portal sections"><a href="#ap-live">Live fleet</a><a href="#ap-analytics">Analytics</a><a href="#ap-notes">Data notes</a></nav></div>
     <div id="ap-live" class="ap-section-heading" tabindex="-1"><h2>Live fleet</h2><small>Updates every 5 seconds</small></div>
     <div class="ap-status"><span data-status role="status">Connecting to the fleet…</span><span data-live-age aria-hidden="true"></span></div>
-    <div class="ap-grid"><section><h2>Island & sea chart</h2><canvas class="ap-chart" role="img" aria-label="Live player positions on the island and sea map"></canvas><p class="ap-note">Mint dots match roster numbers. All Harbor copies share this chart. Arena and indoor positions are listed, not plotted. Positions may lag by up to 15 seconds. Offline sessions expire after 45 seconds.</p></section>
-    <section class="ap-roster-panel"><h2 data-count>Live pirates</h2><div class="ap-tools"><label>Search players<input data-search type="search" placeholder="Pirate or room" autocomplete="off"></label><label>Area<select data-area><option value="">All areas</option>${['Island','Harbor','Sea','Arena','Hull','House'].map(a=>`<option>${a}</option>`).join('')}</select></label></div><div class="ap-roster" role="region" aria-label="Live pirate roster" tabindex="0"></div><p class="ap-note">Devices and session times are player-reported when available. Booty is server-saved; level is not tracked.</p></section></div>
+    <div class="ap-overview" aria-label="Latest fleet snapshot"><div>Unique pirates<b data-summary="pirates">—</b></div><div>Live sessions<b data-summary="sessions">—</b></div><div>Harbor copies<b data-summary="harbors">—</b></div><div>Mappable sessions<b data-summary="mapped">—</b></div></div>
+    <div class="ap-grid"><section id="ap-chart-panel" tabindex="-1"><h2>Island & sea chart</h2><div class="ap-chart-toolbar"><p data-chart-state>Waiting for live positions.</p><button type="button" data-chart-clear hidden>Show filtered</button></div><canvas class="ap-chart" role="img" aria-label="Live player positions on the island and sea map"></canvas><p class="ap-note">Mint dots match roster numbers. All Harbor copies share this chart. Arena and indoor positions are listed, not plotted. Positions may lag by up to 15 seconds. Offline sessions expire after 45 seconds.</p></section>
+    <section class="ap-roster-panel"><h2 data-count>Live pirates</h2><div class="ap-tools"><label>Search players<input data-search type="search" placeholder="Pirate or room" autocomplete="off"></label><label>Area<select data-area><option value="">All areas</option>${['Island','Harbor','Sea','Arena','Hull','House'].map(a=>`<option>${a}</option>`).join('')}</select></label><label>Harbor copy<select data-room><option value="">All rooms</option></select></label></div>
+    <div class="ap-find"><span data-results aria-live="polite"></span><button type="button" data-clear-filters disabled>Clear filters</button></div>
+    <div class="ap-roster" role="region" aria-label="Live pirate roster" tabindex="0"></div><p class="ap-note">Use Show on chart to isolate a session. Indoor or Arena sessions have no outdoor marker. Devices, session times and positions are reported by the client. Booty is server-saved; level is not tracked.</p></section></div>
     <div id="ap-analytics" class="ap-section-heading" tabindex="-1"><h2>Analytics</h2><small>Updates every minute</small></div>
     <div class="ap-status" data-stats-status role="status">Loading analytics…</div><div class="ap-cards">${statsMarkup(null)}</div>
     <div class="ap-tops"><section><h2>Top purchases · 30 days</h2><div data-top="purchases"></div></section><section><h2>Most held items · current</h2><div data-top="held"></div></section></div>
     <div id="ap-notes" class="ap-section-heading" tabindex="-1"><h2>Data notes</h2></div>
     <div class="ap-unsupported">Last-seen counts use each linked identity's latest profile or leaderboard timestamp, not a historical session log. New saves are first profile creations, not necessarily new players. Booty excludes unsynced device balances. Casino payouts are not recorded, so wins, losses and house profit are unavailable. Historical peak concurrency, retention and item-use frequency are not tracked. Most held does not mean most used.</div>`;
   root.append(wrap); document.body.append(root); active = root;
+  let selected = null, shown = [], roomSig = '';
   let timer, closed = false, roster = [], liveAt = 0, statsAt = 0, liveOK = false, liveBusy = false, statsBusy = false, stats = null;
   const $ = q => root.querySelector(q), canvas = $('.ap-chart');
-  const close = () => { if (closed) return; closed = true; window.removeEventListener('resize', paintLive); clearInterval(timer); root.remove(); active = null; previousFocus?.focus?.(); };
-  $('[data-close]').onclick = close;
-  root.querySelectorAll('.ap-nav a').forEach(link => link.addEventListener('click', e => {
-    e.preventDefault();
-    const target = $(link.getAttribute('href'));
+  const close = (intentional = false) => {
+    if (closed) return; closed = true;
+    window.removeEventListener('resize',paintLive); clearInterval(timer);
+    root.remove(); active=null; previousFocus?.focus?.();
+    if (intentional) onClose?.();
+  };
+  $('[data-close]').onclick = () => close(true);
+  function jump(target) {
     const header = $('.ap-head-shell');
     const offset = getComputedStyle(header).position === 'sticky' ? header.offsetHeight + 8 : 8;
     target.focus({ preventScroll: true });
     root.scrollTop += target.getBoundingClientRect().top - root.getBoundingClientRect().top - offset;
+  }
+  root.querySelectorAll('.ap-nav a').forEach(link => link.addEventListener('click', e => {
+    e.preventDefault(); jump($(link.getAttribute('href')));
   }));
   function status(el, value, tone) {
     if (el.textContent !== value) el.textContent = value;
@@ -124,17 +156,56 @@ export async function openAdminPortal({ call, chart, self = () => null }) {
   function paintLive() {
     const stale = shownStale = paintLiveStatus();
     const list = liveAt && !stale ? roster : [];
-    const unique = new Set(list.map(p => p.pid || p.net));
-    $('[data-count]').textContent = `Live pirates · ${fmt(unique.size)} · ${fmt(list.length)} sessions`;
-    const filtered = filterPlayers(list, $('[data-search]').value, $('[data-area]').value);
+    const hasSnapshot = !!liveAt && !stale;
+    const unique = new Set(list.map(p => p.pid || p.net).filter(Boolean));
+    const rooms = [...new Set(list.map(roomOf).filter(x=>/^Harbor/.test(x)))].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
+    const bits = {pirates:unique.size,sessions:list.length,harbors:rooms.length,mapped:list.filter(chartable).length};
+    for (const [key,num] of Object.entries(bits)) {
+      const el = $(`[data-summary="${key}"]`), value=fmt(hasSnapshot ? num : null);
+      if (el.textContent !== value) el.textContent=value;
+    }
+    const input = $('[data-search]'), area = $('[data-area]'), room = $('[data-room]');
+    const sig=JSON.stringify(rooms), prior=room.value;
+    if (hasSnapshot && sig!==roomSig) {
+      roomSig=sig;
+      room.replaceChildren(new Option('All rooms',''),...rooms.map(n=>new Option(n,n)));
+      if (prior && !rooms.includes(prior)) room.append(new Option(prior+' (not live)',prior));
+      room.value=prior;
+    }
+    const filtered = shown = filterPlayers(list,input.value,area.value,room.value);
+    const focused = selected && filtered.find(p=>sessionKey(p)===selected && chartable(p));
+    if (hasSnapshot && !focused) selected=null;
+    const source = focused ? [focused] : filtered.filter(chartable);
     const rosterEl = $('.ap-roster'), scroll = rosterEl.scrollTop;
-    rosterEl.innerHTML = filtered.length ? filtered.map(p => `<div class="ap-player"><div><b>${p.label}. ${esc(p.name || 'PIRATE')}</b><small>${esc(areaOf(p))} · ${esc(p.room || 'Room unknown')}<br>${esc(p.device || 'Device unknown')} · session ${esc(sessionLabel(p))}</small></div><div class="ap-gold">${p.gold == null ? 'Booty unknown' : formatGoldAmount(p.gold) + ' Booty'}<small>${Number.isFinite(p.x) && Number.isFinite(p.z) ? `${Math.round(p.x)}, ${Math.round(p.z)}` : 'Position unknown'}</small></div></div>`).join('') : `<p class="ap-note">${!liveAt ? 'No live snapshot yet.' : stale ? 'Waiting for fresh live data.' : list.length ? 'No pirates match those filters.' : 'No live pirates in the latest snapshot.'}</p>`;
+    const focusedButton = document.activeElement?.closest('[data-map-row]');
+    const focusedSession = focusedButton && focusedButton._apSession;
+    $('[data-clear-filters]').disabled = !input.value && !area.value && !room.value;
+    $('[data-chart-clear]').hidden = !focused;
+    const result=hasSnapshot ? `Showing ${fmt(filtered.length)} of ${fmt(list.length)} sessions` : '';
+    if ($('[data-results]').textContent!==result) $('[data-results]').textContent=result;
+    rosterEl.innerHTML = filtered.length ? filtered.map((p,i) => {
+      const canMap=chartable(p), key=sessionKey(p), picked=!!key && key===selected && canMap;
+      return `<div class="ap-player" data-selected="${picked}"><div><b>${p.label}. ${esc(p.name || 'PIRATE')}</b><small>${esc(areaOf(p))} · ${esc(p.room || 'Room unknown')}<br>${esc(p.device || 'Device unknown')} · session ${esc(sessionLabel(p))}</small>${canMap&&key?`<button type="button" data-map-row="${i}" aria-pressed="${picked}">${picked?'On chart':'Show on chart'}</button>`:''}</div><div class="ap-gold">${p.gold==null?'Booty unknown':formatGoldAmount(p.gold)+' Booty'}<small>${canMap?`${Math.round(p.x)}, ${Math.round(p.z)}`:'No outdoor position'}</small></div></div>`;
+    }).join('') : `<p class="ap-note">${!liveAt ? 'No live snapshot yet.' : stale ? 'Waiting for fresh live data.' : list.length ? 'No pirates match those filters. Use Clear filters to see all sessions.' : 'No live pirates in the latest snapshot.'}</p>`;
     rosterEl.scrollTop = scroll;
+    rosterEl.querySelectorAll('[data-map-row]').forEach(b=>{
+      const p=shown[Number(b.dataset.mapRow)];
+      b._apSession=sessionKey(p);
+      if (focusedSession && b._apSession===focusedSession) b.focus({preventScroll:true});
+    });
+    const pointStatus=$('[data-chart-state]'), mapped=source.length;
+    pointStatus.textContent = !hasSnapshot ? 'Waiting for live positions.' : focused ? `Tracking ${focused.label}. ${focused.name || 'Pirate'} · ${roomOf(focused)}`
+      : `${fmt(mapped)} outdoor marker${mapped===1?'':'s'} in this view`;
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
     canvas.width = Math.max(1, Math.round(canvas.clientWidth*dpr)); canvas.height = Math.max(1, Math.round(canvas.clientHeight*dpr));
     const map = chart?.();
-    if (map?.drawAdminChart) map.drawAdminChart(canvas, filtered);
-    else { const c = canvas.getContext('2d'); c.fillStyle='#123541'; c.fillRect(0,0,canvas.width,canvas.height); c.fillStyle='#ffe0a0'; c.font=`${16*dpr}px system-ui`; c.fillText('Enter Harbor to load the island chart.',16*dpr,35*dpr); }
+    if (map?.drawAdminChart) {
+      if (map.drawAdminChart(canvas,source) === false) pointStatus.textContent='Loading the island & sea chart…';
+    } else {
+      pointStatus.textContent='Enter Harbor to load the island & sea chart.';
+      const c=canvas.getContext('2d'); c.fillStyle='#123541';c.fillRect(0,0,canvas.width,canvas.height);
+      c.fillStyle='#b8cdca';c.font=`${14*dpr}px system-ui`;c.fillText('Chart not loaded',16*dpr,32*dpr);
+    }
   }
   async function loadLive() {
     if (closed || liveBusy || document.hidden) return; liveBusy = true; refreshState();
@@ -166,7 +237,17 @@ export async function openAdminPortal({ call, chart, self = () => null }) {
       }
     } catch { if (!closed) status($('[data-stats-status]'), stats ? 'Analytics connection interrupted. Showing the last snapshot.' : 'Analytics unavailable. Check your connection and try Refresh.', 'warn'); } finally { statsBusy = false; if (!closed) refreshState(); }
   }
-  $('[data-search]').oninput = paintLive; $('[data-area]').onchange = paintLive;
+  $('[data-search]').oninput = paintLive; $('[data-area]').onchange = paintLive; $('[data-room]').onchange = paintLive;
+  $('[data-clear-filters]').onclick = () => {
+    $('[data-search]').value=$('[data-area]').value=$('[data-room]').value='';
+    selected=null; paintLive(); $('[data-search]').focus({preventScroll:true});
+  };
+  $('[data-chart-clear]').onclick = () => { selected=null; paintLive(); $('#ap-chart-panel').focus({preventScroll:true}); };
+  $('.ap-roster').addEventListener('click',e=>{
+    const b=e.target.closest('[data-map-row]'), p=b && shown[Number(b.dataset.mapRow)];
+    if (!p || !chartable(p) || !sessionKey(p)) return;
+    selected=sessionKey(p); paintLive(); jump($('#ap-chart-panel'));
+  });
   function refreshState() {
     const button = $('[data-refresh]');
     // Focus stays on the button while both requests are already in flight.
@@ -181,8 +262,8 @@ export async function openAdminPortal({ call, chart, self = () => null }) {
   };
   // Capture before gameplay; keep keyboard focus inside the dialog.
   root.addEventListener('keydown', e => {
-    if (e.code === 'Escape') { e.preventDefault(); close(); }
-    if (e.code === 'Tab') { const all=[...root.querySelectorAll('button,a[href],input,select,[tabindex="0"]')]; const i=all.indexOf(document.activeElement); if (e.shiftKey && (i===0 || document.activeElement===root)) { e.preventDefault(); all.at(-1)?.focus(); } else if (!e.shiftKey && i===all.length-1) { e.preventDefault(); all[0]?.focus(); } }
+    if (e.code === 'Escape') { e.preventDefault(); close(true); }
+    if (e.code === 'Tab') { const all=[...root.querySelectorAll('button,a[href],input,select,[tabindex="0"]')].filter(el=>!el.disabled&&!el.hidden&&el.getClientRects().length); const i=all.indexOf(document.activeElement); if (e.shiftKey && (i===0 || document.activeElement===root)) { e.preventDefault(); all.at(-1)?.focus(); } else if (!e.shiftKey && i===all.length-1) { e.preventDefault(); all[0]?.focus(); } }
     e.stopPropagation();
   });
   root.addEventListener('keyup', e=>e.stopPropagation());
