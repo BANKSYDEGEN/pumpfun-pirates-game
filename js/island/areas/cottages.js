@@ -18,7 +18,50 @@ export const LIVE_MARKERS = [
 // Colonial palette — plaster chromaticities stay distinct from stone so libTex rules don't collide.
 const ROOFS = [0xc8552e, 0xb8472a, 0xd2693a, 0xa94428];
 const PLASTER = [0xfbf1dc, 0xf3d6a4, 0xe8c9a0, 0xf0e6d0]; // cream / ivory / sand / warm ivory
-const SHUTTER = [0x2a6df4, 0x1f8a5a, 0x2b8fa3, 0xc0392b]; // blue / green / teal / red
+const SHUTTER = [0x3b6078, 0x566a50, 0x3b6a64, 0x8c5145]; // slate, sage, sea green, brick red
+const ENTRY_WOOD = [0x795137, 0x664733, 0x7a5740, 0x895f40];
+const ENTRY_TRIM = [0x978875, 0xa09279, 0x89877c, 0xa99582];
+const brass = 0xa58a51, iron = 0x423c34;
+const shade = (hex,k) => {
+  const c = n => Math.round(Math.min(255,(hex >> n & 255)*k));
+  return (c(16)<<16)|(c(8)<<8)|c(0);
+};
+const face = (k,w,h,x,y,z,color,mat=0) => k.add(new THREE.PlaneGeometry(w,h),color,{m:M(x,y,z),outline:false,mat});
+// These surface details ride the original editable piece. Never renumber the authored
+// geometry (terrain overrides reference those stable p### piece IDs).
+const surface = (k,fn) => k.detail('p'+(k.pn-1),fn);
+
+function shutter(k,x,y,z,yaw,color) {
+  W(k,box(.55,1.5,.06),shade(color,.77),M(x,y,z,yaw),false);
+  surface(k,()=>k.at(M(x,y,z,yaw),()=>{
+    face(k,.44,1.35,0,0,.033,color,2);
+    for(let i=0;i<5;i++)face(k,.42,.032,0,-.52+i*.26,.036,shade(color,i%2?.63:.68));
+    for(const sy of [-1,1])face(k,.47,.065,0,sy*.58,.039,shade(color,1.18),2);
+    for(const sy of [-1,1])face(k,.09,.048,-Math.sign(yaw)*.19,sy*.54,.041,iron);
+  }));
+}
+
+// Three folded leaf shapes in place of the old glossy balls. One small merged
+// piece per sprig; unchanged edit IDs [flower box, three plants] and no textures.
+function windowSprig(k,x,y,z,i,large=false) {
+  const pos=[], tones=[], size=large?1.18:1;
+  for (let leaf=0;leaf<4;leaf++) {
+    const a=i*1.6+leaf*2.27, u=Math.cos(a), v=Math.sin(a);
+    const h=(.11+(leaf%3)*.034)*size, w=.055*size;
+    const base=[0,-.065,0], top=[u*.17*size,h,v*.17*size];
+    const ridge=[top[0]*.58,h*.58,top[2]*.58];
+    const l=[ridge[0]-v*w,ridge[1]-.013,ridge[2]+u*w];
+    const r=[ridge[0]+v*w,ridge[1]-.013,ridge[2]-u*w];
+    for (const [verts,hex] of [[[base,l,top],0x405239],[[base,top,r],0x68805a]]) {
+      for (const pts of [verts,[verts[0],verts[2],verts[1]]]) for(const point of pts){
+        pos.push(...point);tones.push(hex);
+      }
+    }
+  }
+  const g=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.computeVertexNormals();
+  k.add(g,(_,v)=>tones[v],{m:M(x,y,z),outline:false,mat:0});
+}
 const FH = 3.4;
 const PLANKS = 0xc28a55; // weathered porch deck (libTex planks_weathered)
 // Dimensions and eave heights are architectural, not collision box sizes.
@@ -77,16 +120,34 @@ function win(k, x, y, z, sh, lit = true) {
   W(k, box(0.07, 1.3, 0.05), C.WOOD_D, M(x, y, z + 0.15), false); // muntin |
   W(k, box(0.95, 0.07, 0.05), C.WOOD_D, M(x, y, z + 0.15), false); // muntin —
   W(k, box(1.5, 0.12, 0.35), C.STONE_D, M(x, y - 0.9, z + 0.18), false); // sill → stone_trim
-  for (const s of [-1, 1]) W(k, box(0.55, 1.5, 0.06), sh, M(x + s * 0.92, y, z + 0.3, s * 0.45), false);
+  for (const s of [-1, 1]) shutter(k,x+s*.92,y,z+.3,s*.45,sh);
   // window flowerbox (attached under sill — not free-floating yard clutter)
-  W(k, box(1.15, 0.22, 0.32), C.WOOD, M(x, y - 1.15, z + 0.4), false);
-  for (let p = 0; p < 3; p++) k.add(new THREE.IcosahedronGeometry(0.11, 0), [0xff4f6d, 0xffd43b, 0xffffff][p], { m: M(x - 0.28 + p * 0.28, y - 0.95, z + 0.4), outline: false, mat: 0 });
+  W(k,box(1.15,.22,.32),C.WOOD_D,M(x,y-1.15,z+.4),false);
+  surface(k,()=>face(k,1.11,.051,x,y-1.075,z+.562,C.WOOD_L,2));
+  for(let i=0;i<3;i++)windowSprig(k,x-.34+i*.34,y-1.00,z+.40,i);
 }
-function door(k, x, y, z) {
-  W(k, box(1.85, 2.9, 0.28), C.STONE_D, M(x, y + 0.25, z + 0.05), false);
-  W(k, box(1.35, 2.45, 0.14), 0x6e4325, M(x, y, z + 0.14), false);
-  W(k, box(0.1, 0.1, 0.1), C.GOLD, M(x + 0.42, y - 0.05, z + 0.24), false);
-  W(k, box(1.95, 0.22, 0.85), C.STONE_D, M(x, y - 1.35, z + 0.4), false); // doorstep
+function door(k, x, y, z, tint) {
+  const wood=ENTRY_WOOD[tint], stone=ENTRY_TRIM[tint];
+  W(k,box(1.85,2.9,.28),stone,M(x,y+.25,z+.05),false);
+  surface(k,()=>{
+    for(const sx of [-1,1])for(let i=0;i<5;i++){
+      face(k,.213,.306,x+sx*.808,y-.83+i*.47,z+.192,shade(stone, i%2?1.05:.88),3);
+    }
+    face(k,1.77,.185,x,y+1.36,z+.194,shade(stone,1.15),3);
+    face(k,.28,.238,x,y+1.36,z+.198,shade(stone,1.23),3);
+  });
+  W(k,box(1.35,2.45,.14),wood,M(x,y,z+.14),false);
+  surface(k,()=>{
+    for(let i=0;i<5;i++){
+      const bx=x+(i-2)*.267;
+      face(k,.259,2.42,bx,y,z+.212,shade(wood,[.84,1.03,.94,1.12,.89][i]),2);
+    }
+    for(const sy of [-1,1])face(k,1.29,.11,x,y+sy*.69,z+.217,shade(wood,.70),2);
+    for(const sy of [-1,1])face(k,.43,.075,x-.36,y+sy*.67,z+.221,iron);
+  });
+  W(k,box(.10,.10,.10),brass,M(x+.42,y-.05,z+.24),false);
+  W(k,box(1.95,.22,.85),stone,M(x,y-1.35,z+.4),false); // same doorstep bounds
+  surface(k,()=>face(k,1.91,.057,x,y-1.27,z+.827,shade(stone,1.17),3));
   W(k, box(0.08, 0.45, 0.25), C.IRON, M(x + 1.15, y + 1.2, z + 0.28), false);
   glow(k, x + 1.15, y + 1.05, z + 0.42, 0.16);
 }
@@ -131,20 +192,21 @@ function buildBalcony(k, tint, shut) {
   const { rise } = pitchedRoof(k, w, d, top, roof, ROOFS[(tint + 1) % 4]);
   gables(k, w, d, top, rise, wall);
   chimney(k, w * shape.chim[0], top + rise * shape.chim[1], d * shape.chim[2]);
-  door(k, 0, 1.7, d / 2);
+  door(k, 0, 1.7, d / 2, tint);
   win(k, -2.8, 2.45, d / 2, sh, true); win(k, 2.8, 2.45, d / 2, sh, true);
   // full-width timber front balcony
   const by = 0.55 + FH;
   W(k, box(w - 0.6, 0.16, 1.4), PLANKS, M(0, by + 0.08, d / 2 + 0.7));
   W(k, box(w - 0.6, 0.1, 0.1), C.WOOD_D, M(0, by + 1.1, d / 2 + 1.3), false);
-  for (let b = -(w - 0.8) / 2; b <= (w - 0.8) / 2 + 0.01; b += 0.38)
-    W(k, cyl(0.035, 0.04, 0.95, 5), C.WOOD_L, M(b, by + 0.6, d / 2 + 1.3), false);
-  for (const sx of [-1, 0, 1]) W(k, box(0.14, 0.8, 0.14), C.WOOD_D, M(sx * (w / 2 - 0.6), by - 0.2, d / 2 + 0.5, 0, 0.65), false);
+  for (let b = -(w - .8)/2, i=0;b <= (w - .8)/2 + .01;b += .38,i++)
+    W(k,box(i%7===0?.105:.062,.95,.075),i%7===0?C.WOOD_D:0x95704e,M(b,by+.6,d/2+1.3),false);
+  for (const sx of [-1,0,1])W(k,box(.15,.8,.18),C.WOOD_D,M(sx*(w/2-.6),by-.2,d/2+.5,0,.65),false);
   win(k, -2.5, by + 1.85, d / 2, sh, true); win(k, 0, by + 1.85, d / 2, sh, true); win(k, 2.5, by + 1.85, d / 2, sh, true);
   // balcony flower boxes
   for (const sx of [-2.4, 0, 2.4]) {
-    W(k, box(1.05, 0.24, 0.32), C.WOOD, M(sx, by + 0.3, d / 2 + 1.2), false);
-    for (let p = 0; p < 3; p++) k.add(new THREE.IcosahedronGeometry(0.12, 0), [0xff4f6d, 0xffd43b, 0xffffff][p], { m: M(sx - 0.28 + p * 0.28, by + 0.5, d / 2 + 1.2), outline: false, mat: 0 });
+    W(k,box(1.05,.24,.32),C.WOOD_D,M(sx,by+.30,d/2+1.2),false);
+    surface(k,()=>face(k,1.03,.054,sx,by+.389,d/2+1.362,C.WOOD_L,2));
+    for(let i=0;i<3;i++)windowSprig(k,sx-.32+i*.32,by+.49,d/2+1.2,i,true);
   }
 }
 
@@ -180,7 +242,7 @@ function buildDormer(k, tint, shut) {
   W(k, box(0.06, 0.9, 0.04), C.WOOD_D, M(0, top + 0.35, d / 2 + 0.52), false);
   W(k, box(0.85, 0.06, 0.04), C.WOOD_D, M(0, top + 0.35, d / 2 + 0.52), false);
   chimney(k, w * shape.chim[0], top + rise * shape.chim[1], d * shape.chim[2]);
-  door(k, 0, 1.7, d / 2);
+  door(k, 0, 1.7, d / 2, tint);
   // pitched timber porch roof on two posts over the front door
   for (const sx of [-1.15, 1.15]) W(k, cyl(0.1, 0.12, 2.4, 6), C.WOOD_D, M(sx, 1.75, d / 2 + 1.35));
   W(k, box(3.0, 0.14, 1.7), PLANKS, M(0, 3.05, d / 2 + 0.85));
@@ -205,7 +267,7 @@ function buildGabled(k, tint, shut) {
   const { rise } = pitchedRoof(k, w, d, top, roof, ROOFS[(tint + 1) % 4]);
   gables(k, w, d, top, rise, wall);
   chimney(k, w * shape.chim[0], top + rise * shape.chim[1], d * shape.chim[2]);
-  door(k, 0, 1.7, d / 2);
+  door(k, 0, 1.7, d / 2, tint);
   // neat covered front porch
   W(k, box(4.0, 0.16, 2.2), PLANKS, M(0, 0.65, d / 2 + 1.1));
   for (const sx of [-1.6, 1.6]) W(k, cyl(0.11, 0.13, 2.55, 6), C.WOOD_D, M(sx, 0.65 + 1.25, d / 2 + 2.0));
@@ -232,7 +294,7 @@ function buildGarden(k, tint, shut) {
   const { rise } = pitchedRoof(k, w, d, top, roof, ROOFS[(tint + 1) % 4]);
   gables(k, w, d, top, rise, wall);
   chimney(k, w * shape.chim[0], top + rise * shape.chim[1], d * shape.chim[2]);
-  door(k, 0, 1.7, d / 2);
+  door(k, 0, 1.7, d / 2, tint);
   // covered front stoop
   W(k, box(2.8, 0.14, 1.55), PLANKS, M(0, 0.62, d / 2 + 0.85));
   for (const sx of [-1.1, 1.1]) W(k, cyl(0.09, 0.1, 2.15, 5), C.WOOD_D, M(sx, 1.65, d / 2 + 1.4));
@@ -255,7 +317,11 @@ export const COTTAGE_FORK_PAVING = [
   [[-411.8,-126.4],[-410.0,-129.0],[-405.2,-136.1]],
   [[-408.4,-126.4],[-411.0,-129.0],[-414.1,-129.0]],
 ];
-export const inCottageFork = (x,z) => COTTAGES_ON && x > -420.0 && x < -399.0 && z > -133.5 && z < -114.4;
+// Narrow overlap with the cottage lane at the east end. The range itself is
+// still excluded by foot.js; this only seats the visible road through the fork.
+export const inCottageFork = (x,z) => COTTAGES_ON &&
+  ((x > -420 && x < -399 && z > -133.5 && z < -114.4) ||
+   (x >= -399 && x <= -396 && z > -121 && z < -115));
 const GREEN_WALKS = [
   [[-391.5,-130.9],[-391.9,-127.1],[-393.0,-124.4],[-394.2,-121.1]],
   [[-389.0,-136.55],[-385,-137.25],[-381.5,-137.2],[-376.5,-136.5],[-371.4,-137.5]],
@@ -488,7 +554,7 @@ function buildCottagesFar({ MATS, OUT, H }) {
       W(kf,box(1.15,.25,1.15),C.STONE_D,M(cx,cy+2.6,cz),false);
       W(kf,box(.29,.35,.29),C.STONE_D,M(cx,cy+2.9,cz),false);
       flat(kf,w+.13,.22,0,upperBase(shape)-.05,fz+.12,C.WOOD_D);
-      flat(kf,1.35,2.45,0,1.7,fz+.22,0x6e4325);
+      flat(kf,1.35,2.45,0,1.7,fz+.22,ENTRY_WOOD[c.tint]);
       function windowAt(x,y,z=fz+.13) {
         flat(kf,1.22,1.54,x,y,z,C.WOOD_D);
         flat(kf,.89,1.20,x,y,z+.01,0xce9a52);

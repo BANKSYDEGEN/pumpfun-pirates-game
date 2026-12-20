@@ -1617,13 +1617,25 @@ export function createHouses({
     for (const d of doors) {
       const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 64;
       const g = canvas.getContext('2d');
-      g.fillStyle = 'rgba(26,16,8,0.88)'; g.beginPath(); g.roundRect?.(16, 8, 224, 48, 12); g.fill?.();
-      g.strokeStyle = '#ffcd77'; g.lineWidth = 4; g.stroke();
-      g.fillStyle = '#ffcd77'; g.font = '28px "Just Another Hand", cursive'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('🏠 ' + (d.name || 'COTTAGE').toUpperCase(), 128, 34);
+      const name = (d.name || 'COTTAGE').toUpperCase();
+      // Keep the original four porch plaques. A system face is ready before
+      // canvas rasterization; don't burn a fallback font or emoji into the sign.
+      g.fillStyle='#291f16'; g.fillRect(3,7,250,50);
+      g.strokeStyle='#bf9c66'; g.lineWidth=2; g.strokeRect(4,8,248,48);
+      g.strokeStyle='#58452f'; g.lineWidth=1; g.strokeRect(8,12,240,40);
+      g.fillStyle='#b18d5d';
+      for(const x of [15,241]) { g.beginPath(); g.arc(x,32,2.2,0,Math.PI*2); g.fill(); }
+      let size = 23;
+      do { g.font = 'bold ' + size-- + 'px system-ui, sans-serif'; } while (g.measureText(name).width > 212 && size > 14);
+      g.fillStyle='#fff1cb'; g.textAlign='center'; g.textBaseline='middle';
+      g.fillText(name,128,32,212);
       const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
       const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true, fog: false }));
-      spr.scale.set(2.8, 0.7, 1); spr.position.set(d.x, (world.ground?.(d.x, d.z) || 2) + 2.4, d.z);
+      // Behind the interaction point so the prompt doesn't cover the name,
+      // below the eaves and above a pirate standing on the stoop.
+      const [px,pz]=layout.footToHarbor(d.fx+Math.sin(d.fyaw)*.33,d.fz+Math.cos(d.fyaw)*.33);
+      spr.scale.set(3.15,.70,1);
+      spr.position.set(px,(world.ground?.(d.x,d.z) ?? 2)+2.62,pz);
       spr.userData.doorId = d.id; plaques.add(spr);
     }
   }

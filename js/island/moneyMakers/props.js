@@ -23,9 +23,9 @@ export function signTex(lines, { w = 512, h = 256, bg = '#f1e2bd', fg = '#3a1c08
 }
 const plane = (w, h, tex) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
 // a floating label sprite (timers over pots / plots / stills); .set(text) redraws only when it changes
-export function label(text = '', { w = 256, h = 64, sx = 1.6 } = {}) {
+export function label(text = '', { w = 256, h = 64, sx = 1.6, occluded = false } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(sx, sx * h / w, 1); s.renderOrder = 8;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: occluded, depthWrite: !occluded, transparent: true })); s.scale.set(sx, sx * h / w, 1); s.renderOrder = 8;
   let cur = null; s.userData.set = (txt, col = '#ffcd77') => { if (txt === cur) return; cur = txt; const g = c.getContext('2d'); g.clearRect(0, 0, w, h); if (!txt) { t.needsUpdate = true; return; }
     g.fillStyle = 'rgba(22,22,22,.82)'; const r = 14; g.beginPath(); if (g.roundRect) g.roundRect(2, 2, w - 4, h - 4, r); else g.rect(2, 2, w - 4, h - 4); g.fill(); g.lineWidth = 3; g.strokeStyle = col; g.stroke();
     g.fillStyle = col; g.font = `${Math.floor(h * 0.62)}px Just Another Hand, cursive`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, w / 2, h / 2 + 2); t.needsUpdate = true; };
@@ -133,14 +133,36 @@ export function pickaxe() {
 export function spicePlot() {
   const g = new THREE.Group(); g.name = 'mm_spice_plot';
   g.add(at(box(2.6, 0.18, 1.8, 0x5a3d22), 0, 0.09, 0)); for (const [x, z, w, d] of [[0, 0.95, 2.8, 0.12], [0, -0.95, 2.8, 0.12], [1.35, 0, 0.12, 1.9], [-1.35, 0, 0.12, 1.9]]) g.add(at(box(w, 0.32, d, WOODD), x, 0.16, z));
-  for (let i = 0; i < 3; i++) g.add(at(box(2.3, 0.07, 0.26, 0x3f2a16), 0, 0.2, -0.55 + i * 0.55));
+  // Low, separate beds: empty soil, sown rows, leaf shoots, then cane and ripe spice.
+  for (let i = 0; i < 3; i++) g.add(at(box(2.3, 0.09, 0.29, 0x413026), 0, 0.203, -0.55 + i * 0.55));
   const st = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
-  for (let i = 0; i < 9; i++) { const x = -0.85 + (i % 3) * 0.85, z = -0.55 + Math.floor(i / 3) * 0.55;
-    st[0].add(at(ball(0.05, 0x8a6a3a, {}, 5), x, 0.25, z));
-    const sp = cyl(0.015, 0.02, 0.32, 0x5fae3a, 4); st[1].add(at(sp, x, 0.38, z)); st[1].add(at(ball(0.08, 0x6cc04a, {}, 6), x, 0.55, z));
-    const cane = cyl(0.04, 0.05, 1.25, 0x9cc25a, 6); st[2].add(at(cane, x - 0.12, 0.82, z)); st[2].add(at(box(0.5, 0.03, 0.12, 0x4f9a32), x - 0.12, 1.2, z));
-    st[2].add(at(ball(0.11, i % 2 ? 0xd8322f : 0xf2a33a, {}, 6), x + 0.18, 0.42, z + 0.05)); }
-  st.forEach((s, i) => { batchShopFront(s); s.userData.batchDynamic = true; s.visible = i === 0; g.add(s); });
+  const leaf = (len, width, color) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([
+      0,0,0, len*.42,len*.36,-width*.5, len*.42,len*.43,0,
+      len*.42,len*.36,width*.5, len,len*.13,0
+    ],3));
+    geo.setIndex([0,1,2, 0,2,3, 1,4,2, 2,4,3]); geo.computeVertexNormals();
+    return new THREE.Mesh(geo, mat(color, { side: THREE.DoubleSide }));
+  };
+  for (let i = 0; i < 9; i++) {
+    const x = -.85 + (i % 3) * .85, z = -.55 + Math.floor(i / 3) * .55, turn = i * 1.61;
+    st[0].add(at(box(.075,.025,.043,0xb2925e),x,.26,z,turn));
+    st[1].add(at(leaf(.24,.105,0x698044),x,.252,z,turn), at(leaf(.19,.083,0x81954c),x,.252,z,turn+2.5));
+    if (i % 3 !== 2) {
+      const h = .78 + (i % 4) * .12;
+      st[2].add(at(cyl(.019,.038,h,0x86955d,5),x,.249+h/2,z));
+      for (let j=0;j<3;j++) {
+        const bend = j===2 ? .34 : .46;
+        st[2].add(at(leaf(bend,.10,j===1 ? 0x607c3c : 0x788b4a),x,.35+h*(j+1)*.21,z,turn+j*2.43));
+      }
+    } else {
+      const sprig=at(cyl(.013,.025,.29,0x617147,4),x,.39,z);
+      st[2].add(sprig,at(leaf(.21,.14,0x596e42),x,.34,z,turn),at(leaf(.22,.12,0x6a8047),x,.34,z,turn+Math.PI));
+      for(let j=0;j<3;j++) st[2].add(at(ball(.043,j===1?0xb97642:0x9d4834,{},4),x+(j-1)*.074,.49+(j%2)*.052,z+j*.025));
+    }
+  }
+  st.forEach((s, i) => { batchShopFront(s); s.userData.batchDynamic = true; s.visible = false; g.add(s); });
   const sign = plane(0.9, 0.36, signTex(['SPICE PLOT'], { w: 240, h: 96 })); g.add(at(box(0.07, 0.95, 0.07, WOODD), -1.5, 0.47, 0.95)); g.add(at(sign, -1.5, 0.95, 0.99));
   g.userData.setStage = (n) => st.forEach((s, i) => { s.visible = i === n; }); return g;
 }

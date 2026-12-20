@@ -317,6 +317,14 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     if (mode === 'bag' && splitAsk) { a.innerHTML = `<div class="t">SPLIT ${s.info.name} · how many of ${slotN}?</div><input class="sp" type="number" min="1" max="${slotN - 1}" value="${Math.max(1, slotN >> 1)}" aria-label="split amount"><button data-a="splitgo">SPLIT · PICK A SLOT</button><button data-a="cancelmove">CANCEL</button>`;
       bind(a, { splitgo: () => { const k = Math.max(1, Math.min(slotN - 1, +(a.querySelector('.sp').value || 1) | 0)); splitAsk = false; if (splitTo >= 0) { moveSlot(selI, splitTo, k); splitTo = -1; render(); return; } moveFrom = selI; moveAmt = k; render(); }, cancelmove: () => { splitAsk = false; splitTo = -1; render(); } }); a.querySelector('.sp')?.focus(); return; }
     if (mode === 'bag') { let note = ''; // [v350 t1839u] keep weapon buttons on one compact row; notes trail after GIVE
+      // The still and vendors read the server backpack; the house-store RPC
+      // does not admit isl: keys. This is only a hint, not a transfer action.
+      if (isIsl(s) && (s.info.src === 'plot' || s.info.src === 'still')) {
+        const use = s.info.src === 'plot'
+          ? 'Bring 2 Island Cane and 1 Island Spices to your cottage still, or sell extras at the Treasure Trader.'
+          : 'Sell at the Harbor Rum Export Stall or the Treasure Trader.';
+        note += `<small class="iv-note">Keep this in your backpack for now. Cottage and ship chests don’t accept it. ${use}</small>`;
+      }
       h += `<button data-a="move">MOVE ⇄</button>${slotN > 1 && !single(s.key) ? '<button data-a="split">SPLIT</button>' : ''}`;
       if (ACC_ON && s.info.kind === 'gunacc') { h += `<button data-a="fit">FIT ${GUN_ACC.find(x => x.slot === s.info.acc)?.label || ''} ON MUSKET</button>`; note += `<small class="iv-note">${GUN_ACC.find(x => x.slot === s.info.acc)?.fx || ''}</small>`; }
       if (LV_ON() && s.info.kind === 'weapon' && s.info.slot === 'musket' && s.info.level) { const L = lvUi(s.info); h += L.btn; // [musket-levels]

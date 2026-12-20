@@ -26,6 +26,15 @@ const CSS = `
 .mm-chip{display:inline-block;padding:2px 10px;border-radius:999px;border:2px solid #5a3219;background:#e8d3a3;font-size:19px;margin:2px}
 .mm-note{font-size:19px;color:#6b4a24;margin:6px 2px}
 .mm-prac{background:#25302a;color:#cdeac0;border-radius:10px;padding:6px 10px;font-size:19px;margin:4px 0 8px}
+/* The rum workflow stacks actions below inventory facts on narrow screens. */
+.mm-rum-path{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));list-style:none;margin:8px 0;padding:0;gap:4px;font:600 12px/1.3 system-ui,sans-serif;color:#674322}
+.mm-rum-path li{background:#e4cb99;border-radius:6px;text-align:center;padding:6px 2px}
+.mm-rum-path [aria-current=step]{color:#fef2cd;background:#6c271b}
+.mm-rum-feedback{padding:6px 9px;background:#e9d1a4;color:#493318;border-radius:7px;font:600 14px/1.25 system-ui,sans-serif}
+.mm-rum-stock{flex-wrap:wrap}.mm-rum-stock .tx{flex-basis:calc(100% - 52px)}
+.mm-rum-actions{width:100%;display:flex;flex-wrap:wrap;gap:6px}
+.mm-rum-actions .mm-btn{flex:1 1 auto;max-width:100%;white-space:normal}
+@media(max-width:480px){.mm-rum .mm-row{flex-wrap:wrap}.mm-rum .mm-row .tx{flex-basis:calc(100% - 50px)}.mm-rum .mm-row>.mm-btn{width:100%}}
 .mm-vs{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:24px}.mm-vs .r{color:#b3121a}.mm-vs .b{color:#1d4f9a}
 #mm-hud{position:fixed;left:50%;top:calc(var(--safe-t,0px) + 64px);transform:translateX(-50%);z-index:9;display:none;max-width:min(92vw,560px);text-align:center;pointer-events:none;
   font:24px/1.05 'Just Another Hand',cursive;color:#ffcd77;background:rgba(22,22,22,.82);border:2px solid #ffcd77;border-radius:12px;padding:6px 14px 3px;text-shadow:0 1px 2px #000}

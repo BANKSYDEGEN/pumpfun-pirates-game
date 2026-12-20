@@ -671,17 +671,41 @@ export default {
       W(k, seatPlazaInlay(new THREE.CylinderGeometry(14, 14, 0.02, 56), M(CX, Y + 0.005, CZ)), 0xc8bda7, M(), false); // shared stone -> cobble library layer, not untagged flat tan
       for (let i = 0; i < 64; i++) { const a = (i + 0.5) / 64 * Math.PI * 2; W(k, seatPlazaInlay(box(0.5, 0.03, 1.45), M(CX + Math.sin(a) * 14.1, Y + 0.01, CZ + Math.cos(a) * 14.1, a + Math.PI / 2)), 0x8a837a, M(), false); }
       for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; W(k, seatPlazaInlay(box(0.22, 0.01, 2.3), M(CX + Math.sin(a) * 12.75, Y + 0.03, CZ + Math.cos(a) * 12.75, a)), 0x8a837a, M(), false); }
-      // the path down (S): a paved trail-head apron at the Climb's foot (9 x 7 m flags on the ground), then 36 m of kerbed flag trail at trail
-      // width with lantern posts + shrub borders: a real trail exit (paint-level: no height change, the walk stays the terrain)
+      // The Climb already joins the cottage fork's terrain cobbles. The old
+      // straight flag-box ribbon cut across the real bend and sat above it.
+      // Keep its old editor slots, masonry newels, and lamp anchors.
       { const [ex, ez] = CLIMB.at(CLIMB.L), a = CLIMB.yawAt(CLIMB.L), ux = Math.sin(a), uz = Math.cos(a), cx = Math.cos(a), cz = -Math.sin(a);
-        for (let d = -1; d < 6; d += 1.2) for (let o = -4.2; o <= 4.21; o += 1.2) { const x = ex + ux * d + cx * o, z = ez + uz * d + cz * o; W(k, box(1.12, 0.1, 1.12), (Math.round(d * 5 + o * 3) % 3) ? 0xc8bda7 : 0xb3a993, M(x, H(x, z) + 0.04, z, a), false); }
-        for (const s of [-1, 1]) { const x = ex + ux * 5.6 + cx * s * 4.9, z = ez + uz * 5.6 + cz * s * 4.9, g = H(x, z); W(k, box(0.9, 1.6, 0.9), 0xb9b2a6, M(x, g + 0.8, z)); W(k, box(1.06, 0.14, 1.06), 0xd2c9b6, M(x, g + 1.67, z), false);
-          W(k, box(0.42, 0.52, 0.42), 0x2b2f36, M(x, g + 2.05, z)); W(k, box(0.3, 0.4, 0.44), 0xffd27a, M(x, g + 2.05, z), false); }
-        for (let d = 6; d < 42; d += 1.3) { const x0 = ex + ux * d, z0 = ez + uz * d; for (let o = -1.7; o <= 1.71; o += 1.15) { const x = x0 + cx * o, z = z0 + cz * o; W(k, box(1.08, 0.08, 1.2), (Math.round(d) + Math.round(o * 2)) % 3 ? 0xc8bda7 : 0xb3a993, M(x, H(x, z) + 0.03, z, a + (hash(d, o) - 0.5) * 0.08), false); }
-          for (const s of [-1, 1]) { k.pn++; // legacy decorative curb slot; keep the flagstones, greenery and lamps
-            if (Math.round(d / 1.3) % 3 === 0) { const sx = x0 + cx * s * 3.4, sz = z0 + cz * s * 3.4, r = 0.5 + hash(d, s) * 0.3; k.add(jitter(new THREE.IcosahedronGeometry(r, 0), 0.25, d * s), [0x4e8a34, 0x5f9a3a, 0x3f7d2c][Math.round(d) % 3], { m: M(sx, H(sx, sz) + r * 0.6, sz, d), outline: false });
-              if (Math.round(d) % 4 === 0) bloomClump(k, sx, H(sx, sz) + r * 1.3 - 0.102, sz, Math.round((d) * 7 + (sx) * 3), 1.00, low); } }
-          if (Math.round(d / 1.3) % 8 === 4) { const s = Math.round(d / 1.3) % 16 === 4 ? 1 : -1, x = x0 + cx * s * 3.0, z = z0 + cz * s * 3.0, g = H(x, z); W(k, box(0.5, 0.4, 0.5), 0xb0a99c, M(x, g + 0.2, z)); W(k, cyl(0.06, 0.08, 2.6, 5), C.IRON, M(x, g + 1.6, z)); W(k, box(0.4, 0.5, 0.4), 0x2b2f36, M(x, g + 3.05, z)); W(k, box(0.3, 0.38, 0.44), 0xffd27a, M(x, g + 3.05, z), false); } } }
+        for (let d = -1; d < 6; d += 1.2) for (let o = -4.2; o <= 4.21; o += 1.2) k.pn++;
+        const lantern=(x,y,z)=>{
+          // Warm panes inside bronze-framed lanterns: no billboards, flare or dynamic lights.
+          const yaw=a+Math.PI/4;
+          W(k,cyl(.072,.23,.155,4),0x564d3e,M(x,y+.22,z,yaw),false);
+          k.add(box(.245,.30,.245),0xc29a59,{bucket:'glow',m:M(x,y,z,yaw),outline:false});
+          k.detail('climb_lantern_frame',()=>{
+            W(k,box(.32,.065,.32),0x5b5142,M(x,y-.17,z,yaw),false);
+            for(const p of [-1,1])for(const q of [-1,1]){
+              const bx=(Math.cos(yaw)*p+Math.sin(yaw)*q)*.133,bz=(Math.cos(yaw)*q-Math.sin(yaw)*p)*.133;
+              W(k,box(.034,.34,.034),0x534638,M(x+bx,y,z+bz,yaw),false);
+            }
+          });
+        };
+        for (const s of [-1, 1]) { const x = ex + ux * 5.6 + cx * s * 4.9, z = ez + uz * 5.6 + cz * s * 4.9, g = H(x, z);
+          W(k, box(0.9, 1.6, 0.9), 0xb9b2a6, M(x, g + 0.8, z)); W(k, box(1.06, 0.14, 1.06), 0xd2c9b6, M(x, g + 1.67, z), false);
+          lantern(x,g+2.05,z); }
+        for (let d = 6; d < 42; d += 1.3) { const x0 = ex + ux * d, z0 = ez + uz * d;
+          for (let o = -1.7; o <= 1.71; o += 1.15) k.pn++;
+          for (const s of [-1,1]) { k.pn++; // original curb slot
+            if (Math.round(d / 1.3) % 3 !== 0) continue;
+            k.pn++; // original shrub slot
+            const x=x0+cx*s*3.4,z=z0+cz*s*3.4,seed=Math.round(d*7+x*3);
+            if(Math.round(d)%4===0)k.pn+=bloomSlots(seed,low);
+            k.detail('climb_verge_leaves',()=>climbVerge(k,H,x,z,seed,low));
+          }
+          if (Math.round(d / 1.3) % 8 === 4) { const s = Math.round(d / 1.3) % 16 === 4 ? 1 : -1, x = x0 + cx * s * 3.0, z = z0 + cz * s * 3.0, g = H(x, z);
+            W(k, box(0.5, 0.4, 0.5), 0xb0a99c, M(x, g + 0.2, z)); W(k, cyl(0.06, 0.08, 2.6, 5), 0x635742, M(x, g + 1.6, z));
+            lantern(x,g+3.05,z); }
+        }
+      }
       // the bridge (E): a suspension-rope look: tall timber masts at each end + each pier (both sides), main cables sagging between them and
       // hangers down to the hand rail; a broad paved landing at the plateau end (10 x 7 m) with lantern newels; heavier pier caps + cutwaters
       { const c0 = cs0(), s0 = sn0(), stations = [0, ...HB.piers, 1], top = (t) => (t === 0 ? Y : t === 1 ? HB.yb : HB.yAt(t)) + 6.2, off = HB.half + 0.55;
@@ -836,6 +860,27 @@ function climbLeaves(k,b,z,n,seed) {
   k.add(g,(v,i)=>def.setRGB(color[3*i],color[3*i+1],color[3*i+2]),{m:M(0,0,0),mat:0,outline:false});
 }
 
+// Folded sage/coastal grass leaves; each fan is seated at the local terrain,
+// lower than a pirate's boot. No extra materials or alpha cards.
+function climbVerge(k,H,x,z,seed,low) {
+  const xyz=[],colors=[], n=low?4:7, shades=[0x596943,0x647953,0x45563b,0x7c865c];
+  const col=new THREE.Color();
+  for(let i=0;i<n;i++) {
+    const angle=(i*2.39996+hash(seed,i)*.7), ux=Math.cos(angle), uz=Math.sin(angle);
+    const f=.05+hash(i,seed+7)*.24,bx=x+ux*f,bz=z+uz*f,y=H(bx,bz)-.01;
+    const reach=.16+hash(i+2,seed)*.29, height=.14+hash(seed-1,i)*.23, hw=.033+hash(seed+2,i)*.025;
+    const a=[bx,y,bz], l=[bx+ux*reach*.52-uz*hw,y+height*.77,bz+uz*reach*.52+ux*hw],
+      r=[bx+ux*reach*.52+uz*hw,y+height*.77,bz+uz*reach*.52-ux*hw],m=[bx+ux*reach*.5,y+height,bz+uz*reach*.5],
+      t=[bx+ux*reach,y+height*.73,bz+uz*reach];
+    col.setHex(shades[(i+Math.abs(seed))%shades.length]);
+    for (const v of [a,l,m,a,m,r,m,l,t,m,t,r]) {
+      xyz.push(...v);colors.push(col.r,col.g,col.b);
+    }
+  }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));g.computeVertexNormals();
+  const shade=new THREE.Color();
+  k.add(g,(_v,i)=>shade.setRGB(colors[3*i],colors[3*i+1],colors[3*i+2]),{mat:0,outline:false});
+}
 // [stairs2] the curved Pirates' Climb (RBB_ON): treads, landing, walls + coping along the curve, the planted bed, lantern piers. Structural stone
 // goes through SB (recorded for the Blender bake: rb_plaza_layout.json), soil / plants / lanterns on the plain kit.
 function buildClimb({ SB, W, k, H, gmin, lampAt, low }) {
