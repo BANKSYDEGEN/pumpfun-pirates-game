@@ -163,6 +163,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     wreckBuoy.rotation.z = 0.09 * Math.sin(seconds * 1.8);
     wreckBuoy.visible = true;
   }
+  const causewayLight = world.lighthouse?.byId?.('lighthouse') ?? null;
   function drawSignalBoard(sp) {
     if (!sp?.gallery) { if (signalBoard) signalBoard.visible = false; return; }
     if (!signalBoard) {
@@ -173,13 +174,13 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       const seal = new THREE.Mesh(new THREE.CircleGeometry(.067, 8), new THREE.MeshBasicMaterial({ color: 0x9b211e }));
       order.position.z = .073; seal.position.set(.19, -.12, .075);
       signalBoard.add(plate, order, seal);
-      const b = world.lighthouse.base, dx = b.x - sp.x, dz = b.z - sp.z, n = Math.hypot(dx, dz) || 1;
+      const b = causewayLight.base, dx = b.x - sp.x, dz = b.z - sp.z, n = Math.hypot(dx, dz) || 1;
       signalBoard.position.set(sp.x - .75 * dx / n, sp.y + 1.15, sp.z - .75 * dz / n);
       signalBoard.rotation.y = Math.atan2(dx, dz);
     }
     signalBoard.visible = true;
   }
-  const onGallery = W => world.lighthouse?.surface(W.x, W.z, W.y)?.kind === 'gallery';
+  const onGallery = W => causewayLight?.surface(W.x, W.z, W.y)?.kind === 'gallery';
 
   // ---------------- contacts ----------------
   const LOD_FAR = low ? 70 : 95;
@@ -385,10 +386,12 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function journalHtml() {
     const notes = journalClues(MISSIONS, st.ch, stepOk);
     if (!notes.length) return '';
+    const active = step()?.s;
+    const shoreClue = active?.gallery && !causewayLight?.top ? stepClue(active)?.text : null;
     return `<details class="sc-journal"><summary tabindex="0">CAPTAIN'S JOURNAL · ${notes.length} clue${notes.length === 1 ? '' : 's'}</summary>
-      <ol>${notes.map(n => `<li><small>${esc(n.mission)}${n.active ? ' · CURRENT' : ''}</small><strong>${esc(n.title)}</strong><br>${n.text}</li>`).join('')}</ol></details>`;
+      <ol>${notes.map(n => `<li><small>${esc(n.mission)}${n.active ? ' · CURRENT' : ''}</small><strong>${esc(n.title)}</strong><br>${n.active && shoreClue ? shoreClue : n.text}</li>`).join('')}</ol></details>`;
   }
-  const stepClue = s => s.gallery && !world.lighthouse?.top ? {
+  const stepClue = s => s.gallery && !causewayLight?.top ? {
     ...s.clue, text: 'Follow the stone causeway to the striped lighthouse. Read the keeper’s tide copy at the foot of the tower. The red marker on it shows the wreckers’ drop.'
   } : s.clue;
   function noteOf(cl) { return cl ? { kind: cl.kind, title: cl.title, text: cl.text } : null; }
@@ -571,8 +574,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   // the hidden object / dropped item E spot (one shared prompt, moved to the active step)
   function stepSpot() { const S = step(); if (!S) return null;
     if (S.s.type === 'deliver' && !st.ch.carry && st.ch.drop) return { x: st.ch.drop.x, z: st.ch.drop.z, r: 2.4, pick: true, label: `PICK UP · ${S.s.item}` };
-    if (S.s.type === 'search' && S.s.gallery && world.lighthouse?.top) {
-      const { x, y, z } = world.lighthouse.top;
+    if (S.s.type === 'search' && S.s.gallery && causewayLight?.top) {
+      const { x, y, z } = causewayLight.top;
       return { x, y, z, r: 7, label: 'READ · KEEPER’S SIGNAL TABLE', gallery: true };
     }
     if (S.s.type === 'search') { const a = anchorOf(S.s.at); return a ? { x: a.x + (S.s.off?.[0] || 0), z: a.z + (S.s.off?.[1] || 0), r: S.s.gallery ? 9.5 : (S.s.r || 2.4), label: S.s.label || 'SEARCH' } : null; }
@@ -604,8 +607,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     if (st.fight) return { x: PIT.x, z: PIT.z, r: 8, kind: 'fight' };
     if (!force && !st.ch.hint) return null;
     const sp = stepSpot();
-    if (sp?.gallery && world.lighthouse?.base) {
-      const p = world.lighthouse.base; return { x: p.x, z: p.z, r: 2.5, kind: 'quest', name: 'LIGHTHOUSE STAIRS' };
+    if (sp?.gallery && causewayLight?.base) {
+      const p = causewayLight.base; return { x: p.x, z: p.z, r: 2.5, kind: 'quest', name: 'CAUSEWAY LIGHT STAIRS' };
     }
     if (sp) return { x: sp.x, z: sp.z, r: 2.5, kind: 'quest', name: sp.label };
     if (s.type === 'use' || s.type === 'game') { const a = anchorOf(s.at); if (a) return { x: a.x, z: a.z, r: 3, kind: 'quest', name: s.obj }; }
@@ -749,8 +752,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     const W = walker.w;
     const raw = T && foot ? Math.round(Math.hypot(W.x - T.x, W.z - T.z)) : null;
     const d = raw > 99 ? Math.round(raw / 10) * 10 : raw;
-    const galleryJob = m === 'ch' && step()?.s.gallery && world.lighthouse?.top;
-    const travel = galleryJob && foot ? (onGallery(W) ? 'Read the keeper’s signal table' : 'Follow the outside stairs') :
+    const galleryJob = m === 'ch' && step()?.s.gallery && causewayLight?.top;
+    const travel = galleryJob && foot ? (onGallery(W) ? 'Read the keeper’s signal table' : 'Follow the Causeway Light’s outside stairs') :
       missionTravelHint(m === 'ch' ? step()?.s.type : null, foot, st.ch.carry);
     const sig = [m, st.ch.cur, st.ch.s, st.ch.ret, st.ch.close, (st.ch.got || []).length, st.ch.wave | 0, st.ch._tl | 0, st.ch.kills, st.ch.wager, st.ch.carry, st.ch.hint, st.ch.hinted, st.fight, st.lq.cur, st.cave.phase, st.cave.msg, travel, d ?? ''].join('|');
     if (sig !== hudSig) { hudSig = sig; let h = '', o = '';
@@ -767,7 +770,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     obj.classList.add('on');
   }
 
-  function objLine() { const S = step(); if (!S) return ''; const s = S.s; let o = s.gallery && !world.lighthouse?.top ? 'Read <b>the keeper’s orders</b> at the foot of the light' : s.obj;
+  function objLine() { const S = step(); if (!S) return ''; const s = S.s; let o = s.gallery && !causewayLight?.top ? 'Read <b>the keeper’s orders</b> at the foot of Causeway Light' : s.obj;
     if (s.type === 'wager') o += ` <i>${fmtB(st.ch.wager)}/${fmtB(s.need)}</i>`;
     if (s.type === 'fight' && st.fight) o = `Beat the <b>Blackwake raiders</b> in the pit <i>${st.ch.kills | 0}/${s.n || NEED}</i>`;
     if ((s.type === 'sink' || s.type === 'seagold') && (s.n || 1) > 1) o += ` <i>${st.ch.kills | 0}/${s.n}</i>`;

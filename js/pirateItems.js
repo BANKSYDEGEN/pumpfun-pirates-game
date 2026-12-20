@@ -1289,6 +1289,27 @@ function shapeV8CaptainSleeve(geo, names) {
   geo.setAttribute('position',P);geo.setAttribute('skinIndex',J);geo.setAttribute('skinWeight',W);
   geo.computeBoundingSphere();
 }
+// The V8 male boot's rear inner calf was narrower than the animated shin.
+// Add clearance in the leather shaft only, tapering to the unchanged cuff,
+// toe, and sole. No body masking or changes to boot dye attributes.
+function fitV8GoldShaft(geo) {
+  const P0 = geo.attributes.position;
+  if (P0?.count !== 1966 || !geo.attributes._bootdye) return;
+  const P = P0.clone();
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    const cx = Math.sign(x) * .09, dx = x - cx, dz = z + .012;
+    const inner = _ss(-.030, .017, dx * -Math.sign(x));
+    const rear = 1 - _ss(-.030, .008, z);
+    const band = _ss(.106, .157, y) * (1 - _ss(.202, .237, y));
+    const r = Math.hypot(dx, dz);
+    if (r < .001 || !inner || !rear || !band) continue;
+    const d = .011 * inner * rear * band / r;
+    P.setXYZ(i, x + d * dx, y, z + d * dz);
+  }
+  geo.setAttribute('position', P);
+  geo.computeBoundingSphere();
+}
 function clearBody(geo, body, C = CLEAR) {
   const P = geo.attributes.position.clone(), N = geo.attributes.normal, B = body.geometry.userData.basePos || body.geometry.attributes.position; if (!N) return 0;
   const cs = C.reach, grid = new Map(), K = (x, y, z) => x + ',' + y + ',' + z;
@@ -1535,6 +1556,7 @@ async function buildV5(p, def, opts, low, body, skel, names) {
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
   }
+  if (!p.female && p.v8 && !p.forCrew && !low && p.lod === 'hi' && def.id === 'boots_gold' && _v5geo.get(artURL)?.geo === g0) fitV8GoldShaft(geo);
   if (def.slot === 'cape' && !def.authoredCapeSkin) capeFollowLegs(g0, geo, skel, names);
   if (p.female && p.v8 && !p.forCrew && !low && def.id === 'suit' && _v5geo.get(artURL)?.geo === g0) shapeV8CaptainSleeve(geo, names);
   if (p.female && p.v7 && def.slot === 'outfit' && (def.longCoat || def.id === 'cloth_coat')) skirtFollowLegs(g0, geo, skel, names);   // [clothes v627] her coat skirts follow the thighs

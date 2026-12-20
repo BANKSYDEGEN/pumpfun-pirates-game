@@ -1,6 +1,7 @@
 import { createSalvageDive } from './dive.js';
 import { batchShopFront } from './staticBatch.js';
 import { formatGoldAmount } from '../../goldFormat.js';
+import { deviceXp } from '../../deviceXp.js';
 import { itemIconHtml } from '../../inventory/itemIcon.js';
 // [v349 money-makers] BANKSY t203u "How else could they make money on island?" -> t204u "Add the first 5". Loaded with a dynamic
 // import() from js/dock/index.js (the harbor preload list stays as it is). Everything here hangs off a few 1-line hooks:
@@ -297,7 +298,7 @@ export function createMoneyMakers(ctx) {
     creditSince = st.last_id || creditSince;
   }
   // ---- the Skeleton Horde ----
-  const horde = { on: false, run: '', wave: 0, next: 0, kills: 0, paid: 0, cool: 0 };
+  const horde = { on: false, run: '', wave: 0, next: 0, kills: 0, paid: 0, cool: 0, xpWave: null };
   function startHorde() {
     if (horde.on) return; const now = performance.now() / 1000; if (now < horde.cool) { say(`THE GONG IS STILL RINGING · ${Math.ceil(horde.cool - now)}s`); return; }
     if ((api.st.hordeRuns | 0) >= C.HORDE.runsPerDay) { say('THE HORDE IS SPENT FOR TODAY'); return; }
@@ -318,17 +319,33 @@ export function createMoneyMakers(ctx) {
       const p=hordeArena.full?hordeArena.spawn(a,used):legacy;
       if(!p)return false;used.push(p);
     }
-    slots.forEach(([kind,hp],i)=>pve.spawn(kind,...used[i],{tag:'horde',hp,home,leash:hordeArena.full?67:30,aggro:hordeArena.full?125:40}));
+    const proof = { expected: slots.length, defeated: 0 };
+    const onDefeat = () => { proof.defeated++; };
+    horde.xpWave = proof;
+    slots.forEach(([kind,hp],i)=>pve.spawn(kind,...used[i],{tag:'horde',hp,home,leash:hordeArena.full?67:30,aggro:hordeArena.full?125:40,onDefeat}));
     return true;
   }
-  async function payWave(n) { const r = await api.call('isl_horde', { run: horde.run, wave: n }); if (r?.ok) { const g = r.delta | 0; horde.paid += g; say(`💀 WAVE ${n} CLEARED · +${gfmt(g)}${n === 5 ? '<small>🏆 HORDE CHAMPION!</small>' : `<small>wave ${n + 1} in 12s</small>`}`, 2600); } else say(`WAVE ${n} CLEARED<small>${why(r)}</small>`); }
-  function endHorde(won, msg) { if (!horde.on) return; horde.on = false; hordeRing.visible = false; pve.clear('horde'); horde.cool = performance.now() / 1000 + (C.MM_FAST ? 5 : C.HORDE.cooldownS); fm.userData.gong.rotation.z = 0;
+  async function payWave(n, fought) {
+    const run = horde.run, r = await api.call('isl_horde', { run, wave: n });
+    if (r?.ok) {
+      const g = r.delta | 0; horde.paid += g;
+      // Keep old payout untouched; only a fresh server receipt after the actual enemies fell earns local XP.
+      const xp = fought && !r.practice && !r.retry && g > 0 ? deviceXp.completeHordeWave(run, n) : 0;
+      say(`💀 WAVE ${n} CLEARED · +${gfmt(g)}${xp ? ` · +${xp} device XP` : ''}${n === 5 ? '<small>🏆 HORDE CHAMPION!</small>' : `<small>wave ${n + 1} in 12s</small>`}`, 2600);
+    } else say(`WAVE ${n} CLEARED<small>${why(r)}</small>`);
+  }
+  function endHorde(won, msg) { if (!horde.on) return; horde.on = false; horde.xpWave = null; hordeRing.visible = false; pve.clear('horde'); horde.cool = performance.now() / 1000 + (C.MM_FAST ? 5 : C.HORDE.cooldownS); fm.userData.gong.rotation.z = 0;
     if (!won) say(`☠ HORDE OVER · ${msg}<small>you kept ${gfmt(horde.paid)}</small>`, 2800); }
   function tickHorde() { if (!horde.on) return; const now = performance.now() / 1000, w = W();
     hordeRing.material.opacity=.91+.09*Math.sin(now*1.9);
     if (!hordeArena.legal(w.x,w.z,w.y)) { endHorde(false, 'you left the arena floor'); return; }
     const al = pve.alive('horde').length;
-    if (horde.wave > 0 && al === 0 && horde.next === 0) { const n = horde.wave; payWave(n); if (n >= 5) { endHorde(true); return; } horde.next = now + 12.5; }
+    if (horde.wave > 0 && al === 0 && horde.next === 0) {
+      const n = horde.wave, proof = horde.xpWave;
+      const fought = walkerOn() && !(battle?.me?.down > 0) && !houses?.inHouse && !!proof && proof.defeated === proof.expected;
+      horde.xpWave = null; payWave(n, fought);
+      if (n >= 5) { endHorde(true); return; } horde.next = now + 12.5;
+    }
     if (horde.next && now >= horde.next) { horde.next = 0; horde.wave++; if(!spawnWave(horde.wave)){endHorde(false,'the arena floor is blocked');return;} say(`💀 WAVE ${horde.wave}/5${C.HORDE.waves[horde.wave - 1].cap ? '<small>a CURSED CAPTAIN leads them</small>' : ''}`, 1600); }
   }
 

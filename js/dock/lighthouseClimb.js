@@ -99,9 +99,14 @@ export function lighthouseWalk(tower) {
 // Groups are spatially disjoint. Preserve the first tower's public
 // debug base/top/point but dispatch all actual queries to nearby towers.
 export function lighthouseWalks(towers){
-  const active=(towers||[]).map(lighthouseWalk).filter(Boolean);
+  const active=[], named=new Map();
+  for(const tower of towers||[]){
+    const walk=lighthouseWalk(tower); if(!walk)continue;
+    active.push(walk);
+    if(tower.name?.startsWith('lighthouse_'))named.set(tower.name.slice('lighthouse_'.length),walk);
+  }
   if(!active.length)return null;
-  return {...active[0],towers:active,
+  return {...active[0],towers:active, byId:id=>named.get(id)??null,
     surface(x,z,y,m){for(const tower of active){const v=tower.surface(x,z,y,m);if(v)return v;}return null;},
     deck(x,z,y){for(const tower of active){if(tower.deck(x,z,y))return true;}return false;},
     blocked(x,z,px,pz,y){for(const tower of active){const v=tower.blocked(x,z,px,pz,y);if(v!==null)return v;}return null;},

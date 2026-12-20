@@ -55,7 +55,7 @@ function build() {
       <div class="pf-xp-score"><strong id="pf-xp-level">Level 1</strong><small id="pf-xp-total"></small></div>
       <progress id="pf-xp-bar" aria-label="Device XP toward next level" max="100" value="0"></progress>
       <div id="pf-xp-detail"></div>
-      <p>Earned from cleared Storm Hunt waves and eligible story missions. Saved in this browser only, shared across its sign-ins, and not synced.</p>
+      <p>From Storm Hunt waves, confirmed Pilly Horde waves, and eligible story missions. Saved in this browser only, shared across its sign-ins, and not synced.</p>
     </section>` : ''}
     <section class="pf-sec pf-br" id="pf-brmenu"><button id="pf-brmenu-btn" type="button" class="pvp-btn">SCOREBOARD &amp; SKINS</button></section>
     <div id="pf-private" aria-label="Optional profile settings">
