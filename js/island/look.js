@@ -504,6 +504,36 @@ float plazaFalloff(vec2 p) {
 `
   };
 }
+// Dual-layer animated sunlight caustics on real 3D submerged terrain (PC High/Ultra only; zero extra texture taps).
+const SEABED_CAUSTICS_DECL = `
+uniform float uCausticTime;
+float seabedCausticWeb(vec2 p, float t) {
+  vec2 a = p * 0.44 + vec2(t * 0.42, -t * 0.28);
+  vec2 b = p * 0.61 + vec2(-t * 0.31, t * 0.38);
+  float w1 = sin(a.x + sin(a.y * 1.17 + t * 0.55)) * sin(a.y + cos(a.x * 1.09 - t * 0.47));
+  float w2 = sin(b.x * 1.13 - cos(b.y * 0.93 - t * 0.51)) * sin(b.y * 0.97 + sin(b.x * 1.21 + t * 0.43));
+  float r1 = pow(clamp(1.0 - abs(w1), 0.0, 1.0), 5.0);
+  float r2 = pow(clamp(1.0 - abs(w2), 0.0, 1.0), 5.0);
+  return clamp(r1 * 0.62 + r2 * 0.54 + r1 * r2 * 0.70, 0.0, 1.4);
+}
+`;
+const SEABED_CAUSTICS_LIGHT = `
+#if NUM_HEMI_LIGHTS > 0
+  if (isM == 13 && vOP.y < 0.35 && vOP.y > -10.5 && vON.y > 0.20) {
+    float subDepth = max(0.0, 0.25 - vOP.y);
+    float day = smoothstep(0.16, 0.56, hemisphereLights[0].skyColor.r);
+    float depthFade = smoothstep(0.0, 0.55, subDepth) * (1.0 - smoothstep(2.6, 10.0, subDepth));
+    float distFade = 1.0 - smoothstep(32.0, 84.0, length(vViewPosition));
+    float upFace = smoothstep(0.20, 0.72, vON.y);
+    float cMask = day * depthFade * distFade * upFace;
+    if (cMask > 0.002) {
+      float web = seabedCausticWeb(vOP.xz, uCausticTime);
+      // Warm sunlit sand lift + turquoise-gold shimmering caustic network on the real seabed
+      outgoingLight += diffuseColor.rgb * (vec3(0.14, 0.22, 0.20) * depthFade * day * distFade * 0.55 + vec3(0.55, 0.88, 0.86) * web * cMask * 0.62);
+    }
+  }
+#endif
+`;
 export function islandSurface(mat, { low, uTime = null, sway = false, cards = null, road = null, swashPilot = null, plazaLamps = null }) {
   const swash = !low && HARBOR_SURFACE_ON && swashPilot;
   const tex = detailTexture(low);
@@ -518,15 +548,16 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
     }
     s.uniforms.uDetail = { value: tex }; s.uniforms.uScale = { value: SCALE }; s.uniforms.uBump = { value: BUMP }; Object.assign(s.uniforms, LIB_U); if (cards) s.uniforms.uCards = { value: cards };
     if (sway) s.uniforms.uTime = uTime;
+    if (!low && uTime) s.uniforms.uCausticTime = uTime;
     if (swash) Object.assign(s.uniforms,swash);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VERT_DECL + (cards ? CARD_VDECL : '') + (sway ? SWAY_DECL : '') + (swash ? '\nvarying vec3 vSwashWorld;\n' : ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY + (cards ? 'vCUv = aCardUv;\n' : '') + (sway ? SWAY_BODY : '') + (swash ? 'vSwashWorld = (modelMatrix * vec4(position, 1.0)).xyz;\n' : ''));
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + fragDecl(low) + (cards ? CARD_FDECL : '') + (swash ? SHORE_SWASH_FRAG : '') + (plaza?.decl || ''))
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + fragDecl(low) + (cards ? CARD_FDECL : '') + (swash ? SHORE_SWASH_FRAG : '') + (plaza?.decl || '') + (!low && uTime ? SEABED_CAUSTICS_DECL : ''))
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + fragColor(low, !!cards, road, cinematic, swash))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (low ? '' : FRAG_BUMP))
-      .replace('#include <opaque_fragment>', (low || cinematic ? '' : FRAG_RIM) + (plaza?.light || '') + '#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', (low || cinematic ? '' : FRAG_RIM) + (plaza?.light || '') + (!low && uTime ? SEABED_CAUSTICS_LIGHT : '') + '#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => `isl_surf_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}${swash ? '_beachswash' : ''}${plaza ? '_quay_lamps' : ''}`;
+  mat.customProgramCacheKey = () => `isl_surf_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}${swash ? '_beachswash' : ''}${plaza ? '_quay_lamps' : ''}${!low && uTime ? '_caustics' : ''}`;
   return mat;
 }
 // instanced grass with wind sway (tip-weighted, per-instance phase)

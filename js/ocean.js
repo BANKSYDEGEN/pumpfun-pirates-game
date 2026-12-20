@@ -201,6 +201,8 @@ export function createOcean(quality, stormLook = false) {
     uSplash: { value: Array.from({ length: NS }, () => new THREE.Vector4(0, 0, -1e4, 1)) },
   };
   const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
     uniforms,
     defines: low ? { LOW_Q: 1 } : {
       ...(ultra ? { ULTRA_Q: 1 } : {}),
@@ -464,21 +466,25 @@ export function createOcean(quality, stormLook = false) {
         float sss = pow(max(dot(-V, sunH), 0.0), 2.0) * smoothstep(0.4, 1.8, visualH) * (0.4 + 0.6 * nearC);
         col += clear * sss * 0.7 * (1.0 - 0.5 * st);
         #endif
-        // Bathymetry, not camera distance, controls reef colour and shore break.
+        // Bathymetry, not camera distance, controls reef colour, see-through clarity, and shore break.
         float depth = 50.0;
+        bool hasCoast = false;
         if(uHarbor){
           vec2 uv = (uCoastUV*vec3(p,1.0)).xy;
-          if(all(greaterThanEqual(uv,vec2(0.0))) && all(lessThanEqual(uv,vec2(1.0))))
+          if(all(greaterThanEqual(uv,vec2(0.0))) && all(lessThanEqual(uv,vec2(1.0)))){
             depth = max(0.0,vH+30.0-texture2D(uCoast,uv).r*70.0);
+            hasCoast = true;
+          }
         }
-        float shelf = (1.0-smoothstep(0.3,11.0,depth))*(1.0-st*0.73);
+        float shelf = (1.0-smoothstep(0.3,11.5,depth))*(1.0-st*0.73);
         // Reveal more of genuinely shallow nearby water, not miles of sea
-        // through rain, and retain reflection at grazing angles.
-        float shelfClarity = (1.0-smoothstep(16.0,76.0,dist)) *
-          (1.0-smoothstep(.24,.76,st)) * (1.0-smoothstep(5.4,10.0,depth));
+        // through rain, and retain mirror sky reflection at grazing angles.
+        float shelfClarity = (1.0-smoothstep(18.0,84.0,dist)) *
+          (1.0-smoothstep(.22,.78,st)) * (1.0-smoothstep(6.2,11.2,depth));
+        float seeThrough = 0.0;
 
         #ifdef HARBOR_CLARITY
-        float glassShelf = shelfClarity * (1.0-smoothstep(2.7,7.2,depth));
+        float glassShelf = shelfClarity * (1.0-smoothstep(3.2,8.5,depth));
         #endif
         #ifndef LOW_Q
         float depthFootprint = max(abs(dFdx(depth)), abs(dFdy(depth)));
@@ -506,31 +512,55 @@ export function createOcean(quality, stormLook = false) {
               waterPath = mix(waterPath,correctedPath*(1.0-.18*shelfClarity),bentWeight);
             }
           }
-          vec3 extinction = vec3(.32,.146,.125);
+          vec3 extinction = vec3(.29,.122,.108);
           #ifdef HARBOR_CLARITY
           // Fresnel is still evaluated normally. Reduce suspended pigment in
           // the near, genuinely shallow layer, then give the deeper shelf its
           // original absorption back; no ocean-wide color or surface change.
-
-          extinction = mix(extinction,vec3(.205,.080,.072),glassShelf);
+          extinction = mix(extinction,vec3(.185,.068,.062),glassShelf);
           #endif
           vec3 transmission = exp(-extinction*waterPath);
           float bottomGrain = mix(.5, noise(sandUV*vec2(.46,.31)), waterNoiseWeight(waterFootprint, .46));
-          vec3 sand = mix(vec3(.26,.20,.12),vec3(.65,.56,.36),smoothstep(.10,.90,bottomGrain));
-          if (uSun.y > .13 && depth < 7.0 && dist < 70.0) {
-            vec2 refractedSand = sandUV*1.7+gN*(.98+depth*.15)+wind*uTime*.31;
-            float field = noise(refractedSand*vec2(.82,1.16));
-            float caustic = (1.0-smoothstep(.030,.12,abs(field-.48)))*bottomGrain
-                            * waterNoiseWeight(waterFootprint, 2.8);
-            float falloff = (1.0-smoothstep(1.6,7.0,depth))*(1.0-smoothstep(23.0,70.0,dist));
-            sand *= 1.0 + caustic * falloff * sunlit * .39;
+          vec3 sand = mix(vec3(.28,.22,.14),vec3(.69,.60,.40),smoothstep(.10,.90,bottomGrain));
+          float causticWeb = 0.0;
+          if (uSun.y > .08 && depth < 9.5 && dist < 80.0) {
+            // Dual-layer counter-drifting ridge caustics with wave-normal refraction shimmer
+            vec2 cUV1 = sandUV*1.48 + gN*(1.05+depth*.16) + wind*uTime*.34;
+            vec2 cUV2 = sandUV*1.92 - gN*(.72+depth*.10) + vec2(-wind.y, wind.x)*uTime*.26;
+            float n1 = noise(cUV1*vec2(.84,1.14));
+            float n2 = noise(cUV2*vec2(1.12,.86));
+            float r1 = 1.0 - smoothstep(.018,.135,abs(n1-.49));
+            float r2 = 1.0 - smoothstep(.020,.145,abs(n2-.51));
+            float falloff = smoothstep(.08,.55,depth) * (1.0-smoothstep(2.4,9.5,depth)) * (1.0-smoothstep(26.0,80.0,dist));
+            causticWeb = (r1*.62 + r2*.52 + r1*r2*.75) * waterNoiseWeight(waterFootprint, 2.4) * falloff * sunlit;
+            sand *= 1.0 + causticWeb * (.48 + .32*bottomGrain);
           }
-          vec3 volume = vec3(.016,.136,.153);
+          // Crystal tropical turquoise volume in shallow-to-mid depths -> rich emerald/cobalt offshore
+          vec3 shallowTint = vec3(.036,.42,.47);
+          vec3 midTint = vec3(.014,.185,.245);
+          vec3 volume = mix(shallowTint, midTint, smoothstep(1.2, 7.5, depth));
           vec3 shallows = mix(volume,sand,transmission);
+          if (hasCoast && depth < 11.2) {
+            // True Beer-Lambert optical see-through to the real 3D seabed, reefs, wrecks, and marine life
+            float clearDepth = exp(-depth * mix(.27, .185, shelfClarity)) * (1.0 - smoothstep(7.8, 11.2, depth));
+            float viewClear = (1.0 - smoothstep(20.0, 86.0, dist)) * (1.0 - smoothstep(.22, .78, st));
+            seeThrough = clamp(clearDepth * viewClear * (1.0 - fres * .92), 0.0, 1.0);
+            // Where real 3D seabed shows through, shift surface scatter toward luminous turquoise + shimmering caustics
+            vec3 clearScatter = volume + vec3(.14,.36,.34) * causticWeb * .55;
+            shallows = mix(shallows, clearScatter, seeThrough * .78);
+          }
           col = mix(col,shallows,shelf*(1.0-fres)*.96);
         }
         #else
-        vec3 tropical = mix(vec3(0.023,0.41,0.43),vec3(0.32,0.72,0.57),exp(-depth*(0.61-.073*shelfClarity)));
+        vec3 tropical = mix(vec3(0.020,0.38,0.44),vec3(0.24,0.74,0.68),exp(-depth*(0.52-.09*shelfClarity)));
+        if (hasCoast && depth < 9.2 && dist < 54.0) {
+          float lowClear = exp(-depth * .29) * (1.0 - smoothstep(5.8, 9.2, depth)) * (1.0 - smoothstep(16.0, 54.0, dist)) * (1.0 - smoothstep(.22, .75, st));
+          seeThrough = clamp(lowClear * (1.0 - fres * .92) * .84, 0.0, 1.0);
+          if (uSun.y > .10 && depth < 6.0) {
+            float cLow = 1.0 - smoothstep(.03, .16, abs(noise(p * 1.15 + wind * uTime * .28) - .5));
+            tropical += vec3(.12, .28, .26) * cLow * sunlit * (1.0 - smoothstep(1.2, 6.0, depth)) * .45;
+          }
+        }
         col=mix(col,tropical,shelf*(1.0-fres)*0.88);
         #endif
         #ifdef ULTRA_Q
@@ -598,7 +628,7 @@ export function createOcean(quality, stormLook = false) {
           }
           float contrast = reefShade*smoothstep(.14,.40,V.y)*(1.0-smoothstep(29.0,47.0,dist))
                          *(1.0-smoothstep(.44,.97,st));
-          col = mix(col,col*vec3(.19,.35,.44)+vec3(.001,.006,.009),contrast*.96);
+          col = mix(col,col*vec3(.19,.35,.44)+vec3(.001,.006,.009),contrast*.96*(1.0-seeThrough*.72));
         }
         #endif
         // Refraction proxy for at most one real, near dolphin. This changes
@@ -694,6 +724,7 @@ ${low ? `` : `        // Wave faces catch current sky at a glance, but shorter o
         skyMix = mix(skyMix,clamp(skyMix*(1.0-.22*surfaceNear*(1.0-seaGlance)) + mirrorShoulder*(.24-.12*st),0.0,.89),openSea);
         reflection = mix(reflection,reflection*mix(vec3(.78,.87,.92),vec3(.96,.98,1.0),rollingMirror),openSea*.64);
 `}        col=mix(col,reflection,skyMix);
+        float sunGlintAlpha = 0.0;
         #ifndef LOW_Q
         // Pixel-resolved sun return on both desktop tiers; toward the
         // horizon broaden the lobe rather than adding a second painted band.
@@ -716,6 +747,7 @@ ${low ? `` : `        // Wave faces catch current sky at a glance, but shorter o
           glintShoulder = mix(1.0,mix(.39,1.0,smoothstep(.12,.62,glint)),shelter);
         }
         col += glintColor * glint * .84 * mix(1.,mix(.38,.80,flash),warmKey) * glintShoulder;
+        sunGlintAlpha = clamp(glint * .58, 0.0, 0.85);
         #else
         // [v343] sun/moon specular path — molten gold at sunrise/sunset, silver at night
         float ndh = max(dot(n, normalize(uSun + V)), 0.0);
@@ -731,6 +763,7 @@ ${low ? `` : `        // Wave faces catch current sky at a glance, but shorter o
         float hzLook = (1.0-smoothstep(0.02,0.42,abs(V.y))) * farAmt;
         float hzGlint = pow(max(dot(-V, sunH), 0.0), 6.0) * hzLook * (0.35 + 0.65 * fres);
         col += uSunColor * (sparkle * mix(0.75, 1.15, hiSun) + pow(ndh, 60.0) * 0.14 * hiSun + path * 0.22 * hiSun + hzGlint * 0.4 * hiSun) * sunward * (1.0 - 0.75 * st);
+        sunGlintAlpha = clamp(sparkle * .55, 0.0, 0.75);
         #endif
         #ifdef TEMPEST_FILM
         }
@@ -916,7 +949,10 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
         seaHorizon = tempestHorizon(seaHorizon,uFogColor,smoothstep(.43,.79,st));
         #endif
         vec3 hzCol = mix(seaHorizon,uFogColor,smoothstep(0.0,.15,max(V.y,0.0)));
-        gl_FragColor = vec4(mix(seaC, hzCol, hz), 1.0);
+        float waterAlpha = clamp(1.0 - seeThrough * .88, 0.10, 1.0);
+        waterAlpha = max(waterAlpha, clamp(foam * .96 + sunGlintAlpha + skyMix * .52 * seeThrough, 0.0, 1.0));
+        waterAlpha = mix(waterAlpha, 1.0, clamp(max(hz, fog * .85), 0.0, 1.0));
+        gl_FragColor = vec4(mix(seaC, hzCol, hz), waterAlpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

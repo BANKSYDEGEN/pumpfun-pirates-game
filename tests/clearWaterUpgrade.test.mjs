@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { createOcean, waveHeight } from '../js/ocean.js';
+import { createCoastalMarineLife } from '../js/seaLife.js';
+
+function cleanOcean(o) {
+  o.mesh.geometry.dispose();
+  o.mesh.material.dispose();
+  o.uniforms.uNoise.value.dispose();
+}
+
+test('ocean material enables Beer-Lambert shallow transparency while keeping depthWrite and zero extra render targets', () => {
+  const low = createOcean('low'), high = createOcean('high'), ultra = createOcean('ultra');
+  try {
+    for (const o of [low, high, ultra]) {
+      assert.equal(o.mesh.material.transparent, true);
+      assert.equal(o.mesh.material.depthWrite, true);
+      const frag = o.mesh.material.fragmentShader;
+      assert.ok(frag.includes('bool hasCoast = false;'));
+      assert.ok(frag.includes('float seeThrough = 0.0;'));
+      assert.ok(frag.includes('float waterAlpha = clamp(1.0 - seeThrough * .88, 0.10, 1.0);'));
+      assert.ok(frag.includes('gl_FragColor = vec4(mix(seaC, hzCol, hz), waterAlpha);'));
+      assert.doesNotMatch(frag, /WebGLRenderTarget|CubeCamera/);
+    }
+    // Dual-layer caustics on PC High/Ultra; single-pass lightweight caustic on Low
+    assert.ok(high.mesh.material.fragmentShader.includes('float causticWeb = 0.0;'));
+    assert.ok(ultra.mesh.material.fragmentShader.includes('vec2 cUV2 = sandUV*1.92'));
+    assert.ok(low.mesh.material.fragmentShader.includes('float cLow = 1.0 - smoothstep'));
+    assert.ok(Number.isFinite(waveHeight(12, -8, 1.5)));
+  } finally {
+    for (const o of [low, high, ultra]) cleanOcean(o);
+  }
+});
+
+test('seabed caustics in js/island/look.js are gated to PC (!low && uTime) with zero extra textures', () => {
+  const lookSrc = fs.readFileSync(new URL('../js/island/look.js', import.meta.url), 'utf8');
+  assert.ok(lookSrc.includes('SEABED_CAUSTICS_DECL'));
+  assert.ok(lookSrc.includes('SEABED_CAUSTICS_LIGHT'));
+  assert.ok(lookSrc.includes('if (!low && uTime) s.uniforms.uCausticTime = uTime;'));
+  assert.ok(lookSrc.includes('isM == 13 && vOP.y < 0.35 && vOP.y > -10.5'));
+});
+
+test('createCoastalMarineLife tiers instance counts safely for mobile vs PC High/Ultra and updates cleanly', () => {
+  const makeFM = () => ({
+    CO: { COAST_ON: true },
+    TERRAIN: { rev: 1 },
+    FOOT_SWIM: { seaY: 0 },
+    waterAt(x, z, out) {
+      out.k = 'sea';
+      out.h = -3.6;
+      return -3.6;
+    },
+  });
+
+  for (const [quality, expectFish, expectRays, expectTurtles, expectShadows] of [
+    ['low', 14, 2, 1, false],
+    ['high', 32, 5, 3, true],
+    ['ultra', 48, 8, 5, true],
+  ]) {
+    const root = new THREE.Group();
+    const tick = createCoastalMarineLife({
+      footRoot: root,
+      FM: makeFM(),
+      quality,
+      footToHarbor: (x, z) => [x, z],
+      waveHeight,
+      clock: { value: 2.5 },
+    });
+    assert.equal(typeof tick, 'function');
+    const fish = root.getObjectByName('coastal_tropical_fish');
+    const rays = root.getObjectByName('coastal_stingrays');
+    const turtles = root.getObjectByName('coastal_sea_turtles');
+    const shadows = root.getObjectByName('coastal_marine_shadows');
+    assert.ok(fish?.isInstancedMesh);
+    assert.ok(rays?.isInstancedMesh);
+    assert.ok(turtles?.isInstancedMesh);
+    assert.equal(fish.instanceMatrix.count, expectFish);
+    assert.equal(rays.instanceMatrix.count, expectRays);
+    assert.equal(turtles.instanceMatrix.count, expectTurtles);
+    assert.equal(Boolean(shadows), expectShadows);
+
+    // Tick at coastal camera position
+    tick({ x: 0, y: 5, z: 0 }, 2.5);
+    assert.equal(fish.visible, true);
+    assert.equal(rays.visible, true);
+    assert.equal(turtles.visible, true);
+    assert.ok(fish.count > 0 && fish.count <= expectFish);
+    assert.ok(rays.count > 0 && rays.count <= expectRays);
+    assert.ok(turtles.count > 0 && turtles.count <= expectTurtles);
+    if (shadows) {
+      assert.equal(shadows.visible, true);
+      assert.ok(shadows.count > 0);
+    }
+
+    // High altitude hides all coastal marine life
+    tick({ x: 0, y: 40, z: 0 }, 3.0);
+    assert.equal(fish.visible, false);
+    assert.equal(rays.visible, false);
+    assert.equal(turtles.visible, false);
+    if (shadows) assert.equal(shadows.visible, false);
+  }
+});
