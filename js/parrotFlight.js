@@ -189,6 +189,33 @@ const _pq = new THREE.Quaternion(), _bq = new THREE.Quaternion(), _e = new THREE
 // Cosmetic world-space flight: owner's pace and heading lead the path; idle
 // birds explore nearby. The short movement probe never mutates player motion.
 export const PARROT_AI = { near: 1.5, far: 4, leash: 7, snap: 60, cruise: 6.5, sprint: 15, minUp: 1.6, maxUp: 3.2, clear: 1.2, turn: 2.4 };
+// Belly and articulation clearance over the actual visible local water.
+const WATER_CLEAR = 1.35;
+const waterHeight = (x,z) => {
+  const y = world?.water?.(x,z);
+  return Number.isFinite(y) ? y : null;
+};
+// Existing terrain/deck heights only; arbitrary crate tops have no shared
+// support representation. Search a few level spots only after a real pause.
+const PERCH_ANGLES = [1.0,-1.0,1.7,-1.7,2.45,-2.45];
+const PERCH_SUPPORT = [[.32,0],[-.32,0],[0,.32],[0,-.32]];
+function safePerch(x,z,y) {
+  if (waterHeight(x,z) !== null || blocked(x,z,x,z,y+.82)) return false;
+  return PERCH_SUPPORT.every(([dx,dz]) => Math.abs(ground(x+dx,z+dz,Infinity)-y)<.12);
+}
+function pickPerch(b,me,yaw) {
+  if (!world?.ground || !world?.water || waterHeight(me.x,me.z) !== null) return null;
+  const y0=ground(me.x,me.z,Infinity);
+  if (Math.abs(y0-me.y)>.65) return null; // not shipboard, jumping, or diving
+  for (const a of PERCH_ANGLES) {
+    const x=me.x+Math.sin(yaw+a)*2.85, z=me.z+Math.cos(yaw+a)*2.85;
+    const y=ground(x,z,Infinity);
+    if (Math.abs(y-y0)<.55 && safePerch(x,z,y) && !blocked(x,z,b.wpos.x,b.wpos.z,Math.max(b.wpos.y,y+1.22))) {
+      return { x,y,z,ownerX:me.x,ownerY:me.y,ownerZ:me.z,stage:'approach',age:0,check:0 };
+    }
+  }
+  return null;
+}
 const rnd = b => (b.seed = (b.seed * 16807) % 2147483647) / 2147483647;
 function ground(x, z, fallback) { try { const g = world?.ground?.(x, z); return Number.isFinite(g) ? g : fallback; } catch { return fallback; } }
 function pickGoal(b, me, yaw) {
@@ -230,13 +257,15 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
   }
   if (!b.initialized || (b.wasPreview && !preview) || b.wpos.distanceToSquared(_me) > A.snap*A.snap) {
     const out = yaw + 1.25, dx = Math.sin(out)*1.85, dz = Math.cos(out)*1.85;
-    const y = _me.y + clamp(b.h * p.root.getWorldScale(_nx).y * 1.45, 2.38, 3.05);
+    let y = _me.y + clamp(b.h * p.root.getWorldScale(_nx).y * 1.45, 2.38, 3.05);
+    b.waterY = preview ? null : waterHeight(_me.x+dx,_me.z+dz);
+    if (b.waterY !== null) y = Math.max(y,b.waterY+WATER_CLEAR);
     const obstructed = !preview && blocked(_me.x+dx,_me.z+dz,_me.x,_me.z,y);
     b.wpos.set(_me.x+(obstructed ? 0 : dx), y+(obstructed ? .52 : 0), _me.z+(obstructed ? 0 : dz));
     b.vel.set(0,0,0); b.approvedV.set(0,0,0); b.ownerV.set(0,0,0); b.lastOwner.copy(_me);
     b.heading = out; b.bank = b.pitch = b.glide = b.flapPhase = b.avoidIn = b.avoidT = 0;
     b.avoidSide = b.seed % 2 ? 1 : -1; b.launch = .85; b.catchup = false; b.initialized = true;
-    b.gy = b.wpos.y - 1.1;
+    b.gy = b.wpos.y - 1.1; b.perch = null; b.idleFor = b.perchRetry = 0;
     pickGoal(b,_me,yaw);
   }
   b.wasPreview = preview;
@@ -246,6 +275,50 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
   }
   b.lastOwner.copy(_me);
   const ownerSpeed = Math.hypot(b.ownerV.x,b.ownerV.z);
+  if (!preview) {
+    b.idleFor = ownerSpeed < .28 ? b.idleFor+dt : 0;
+    b.perchRetry = Math.max(0,b.perchRetry-dt);
+    if (!b.perch && !b.perchRetry && !b.launch && b.idleFor>2.2) {
+      b.perch=pickPerch(b,_me,yaw);
+      b.perchRetry=3.2;
+    }
+    const perch=b.perch;
+    if (perch) {
+      perch.age+=dt; perch.check-=dt;
+      const moved=ownerSpeed>.68 || Math.hypot(_me.x-perch.ownerX,_me.z-perch.ownerZ)>.58
+        || Math.abs(_me.y-perch.ownerY)>.42;
+      let unsafe=false;
+      if (perch.check<=0 && perch.stage!=='takeoff') {
+        perch.check=.32;
+        unsafe=!safePerch(perch.x,perch.z,perch.y) || Math.abs(ground(perch.x,perch.z,Infinity)-perch.y)>.12;
+      }
+      if (perch.stage==='approach' && (moved || unsafe || perch.age>7)) b.perch=null;
+      else if (perch.stage!=='approach') {
+        if (moved || unsafe) perch.stage='takeoff';
+        const above=perch.y+1.18;
+        const contact=perch.y+.317*b.h*p.root.getWorldScale(_nx).y*.672+.012;
+        if (perch.stage==='takeoff') {
+          b.wpos.y=Math.min(above,b.wpos.y+dt*2.8);
+          if (b.wpos.y>=above-1e-5) {
+            b.perch=null; b.gy=perch.y; b.vel.set(0,0,0); b.approvedV.set(0,0,0); b.avoidIn=0;
+            b.launch=.52;
+          }
+        } else if (perch.stage==='settle') {
+          b.wpos.x+=(perch.x-b.wpos.x)*ease(dt,14);
+          b.wpos.z+=(perch.z-b.wpos.z)*ease(dt,14);
+          b.wpos.y=Math.max(contact,b.wpos.y-dt*1.65);
+          if (b.wpos.y<=contact+1e-5) {
+            b.wpos.x=perch.x; b.wpos.z=perch.z; perch.stage='rest';
+          }
+        }
+        b.bank*=1-ease(dt,6); b.pitch*=1-ease(dt,6);
+        b.flapPhase+=dt*20; b.waterY=waterHeight(b.wpos.x,b.wpos.z);
+        if (b.waterY!==null) b.wpos.y=Math.max(b.wpos.y,b.waterY+WATER_CLEAR);
+        presentParrot(p,b,camera,preview,perch.stage==='rest'||b.wpos.y<contact+.28);
+        return;
+      }
+    }
+  }
   const far = Math.hypot(b.wpos.x-_me.x,b.wpos.z-_me.z);
   const catchup = far > A.leash || (b.catchup && far > A.leash-1.65);
   b.modeT -= dt; b.launch = Math.max(0,b.launch-dt); b.avoidT = Math.max(0,b.avoidT-dt);
@@ -275,6 +348,16 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
     _want.set(b.wpos.x+Math.sin(a)*2.1,b.wpos.y+.64,b.wpos.z+Math.cos(a)*2.1);
     speed = 3.3;
   }
+  if (!preview && b.perch?.stage==='approach') {
+    const q=b.perch;
+    _want.set(q.x,q.y+1.17,q.z); speed=3.5;
+    if (Math.hypot(b.wpos.x-q.x,b.wpos.z-q.z)<.20 && b.wpos.y<q.y+1.35
+      && !blocked(q.x,q.z,b.wpos.x,b.wpos.z,q.y+.82)) {
+      q.stage='settle'; b.vel.set(0,0,0); b.approvedV.set(0,0,0);
+    }
+  }
+  // Track the swimmer horizontally, but target the air, not the diver.
+  if (!preview && b.waterY != null) _want.y = Math.max(_want.y,b.waterY+WATER_CLEAR+.55);
   _to.subVectors(_want,b.wpos);
   const d = _to.length();
   _to.multiplyScalar(Math.min(speed,d*1.55)/Math.max(.001,d));
@@ -314,6 +397,12 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
   if (Math.hypot(b.wpos.x-_me.x,b.wpos.z-_me.z)<A.clear) {
     b.wpos.y = Math.max(b.wpos.y,_me.y+clamp(b.h*1.65,2.8,3.8));
   }
+  // Probe the reached point rather than owner altitude or look-ahead.
+  b.waterY = preview ? null : waterHeight(b.wpos.x,b.wpos.z);
+  if (b.waterY !== null && b.wpos.y < b.waterY+WATER_CLEAR) {
+    b.wpos.y = b.waterY+WATER_CLEAR;
+    b.vel.y = Math.max(0,b.vel.y);
+  }
   const desiredYaw = h > .20 ? Math.atan2(b.approvedV.x,b.approvedV.z) : (ownerSpeed<.6 && b.mode==='hover' ? Math.atan2(-dx,-dz) : b.heading);
   const turn = clamp(angleBetween(desiredYaw,b.heading)*ease(dt,5.2),-dt*2.85,dt*2.85);
   b.heading += turn;
@@ -323,6 +412,9 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
   const steady = (b.vel.y < -.48 || (Math.abs(turn)<dt*.35 && h>3.25)) && !b.launch && !b.avoidT && b.mode!=='hover';
   b.glide += ((steady ? 1:0)-b.glide)*ease(dt,steady ? 2.2:4.8);
   b.flapPhase = (b.flapPhase + dt*(18+5*clamp(b.vel.y/3.2,0,1)+3*clamp(.8-h,0,1))) % (Math.PI*2);
+  presentParrot(p,b,camera,preview,false);
+}
+function presentParrot(p,b,camera,preview,rest) {
   const parent = b.bird.parent || p.root; parent.updateWorldMatrix(true,false);
   b.position.copy(b.wpos); parent.worldToLocal(b.position);
   if (camera && !preview) {
@@ -331,9 +423,18 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
     if (projected.z>1 || projected.z<-1 || Math.abs(projected.x)>1.15 || Math.abs(projected.y)>1.15) { b.bird.visible=false; return; }
   }
   b.bird.visible=true; b.bird.position.copy(b.position); b.target.copy(b.position);
-  _bq.setFromEuler(_e.set(b.pitch,b.heading,b.bank,'YXZ')); parent.getWorldQuaternion(_pq).invert();
+  if (rest) {
+    perchParrot(b.bird,b.t,b.phase);
+    // Rest on the existing toes but lift the tail clear of a broad floor;
+    // the higher isolated cage bar intentionally uses its own stock pose.
+    rotateBone(b.bird,'tail','x',1.57);
+    const {flightBones,flightAxes}=b.bird.userData;
+    for(const k of ['wing_L','wing_R'])
+      if (flightBones[k]) flightBones[k].quaternion.premultiply(qa.setFromAxisAngle(flightAxes[k].x,.81));
+  }
+  _bq.setFromEuler(_e.set(rest ? 0 : b.pitch,b.heading,rest ? 0 : b.bank,'YXZ')); parent.getWorldQuaternion(_pq).invert();
   b.bird.quaternion.copy(_pq.multiply(_bq));
-  animateParrot(b.bird,b.t,{glide:b.glide*.89,phase:b.flapPhase,effort:.91+.19*b.launch/.85});
+  if (!rest) animateParrot(b.bird,b.t,{glide:b.glide*.89,phase:b.flapPhase,effort:.91+.19*b.launch/.85});
 }
 
 export function parrotPreviewEl(id) {
