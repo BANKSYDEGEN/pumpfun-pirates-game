@@ -722,6 +722,71 @@ function seaTurtleGeo() {
   ]);
 }
 
+// Fixed swim lanes beside the quay, boardwalk and recovery ladders. Gill's
+// designs are scenery here; fishing and catch rewards remain at the lagoon.
+export const GILL_HARBOR_LANES = Object.freeze([
+  [-150,66,3.2], [-98,66,3.2], [-46,66,3.2], [6,66,3.2], [58,66,3.2],
+  [-255,22,4.0], [-195,22,4.0], [-135,23,4.0], [-78,22,4.0],
+  [-118,40,3.2], [-180,52,3.2], [-7.5,17,3.2], [39.5,19,3.2],
+  [98,45,3.4], [98,87,3.4], [117,87,3.4],
+  [-224,-44,3.0,'cove'],
+]);
+export function createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,timeU}) {
+  if (!FM.CO?.t2w) return null;
+  const lanes = GILL_HARBOR_LANES.map(([lx,lz,r,kind='sea'],i) => {
+    const [x,z]=FM.CO.t2w(lx,lz);
+    return {x,z,r,kind,i};
+  });
+  const maxFish=low?6:10, W={}, dummy=new T.Object3D();
+  let mesh=null;
+  function waterSite(x,z,kind) {
+    const y=FM.waterAt(x,z,W);
+    return W.k===kind&&Number.isFinite(y)&&Number.isFinite(W.h) ? y : null;
+  }
+  return function tick(cam,t,grid) {
+    if(mesh){mesh.count=0;mesh.visible=false;}
+    // The nearest *authored* lane is stable until the next dock section.
+    // Nothing swims toward the camera and there is never more than one draw.
+    let lane=null,best=24*24;
+    for(const q of lanes){
+      const d=(cam.x-q.x)**2+(cam.z-q.z)**2;
+      if(d<best){lane=q;best=d;}
+    }
+    if(!lane||cam.y>18||cam.y< -10)return;
+    const {x:cx,z:cz,r,kind,i:site}=lane;
+    let n=0;
+    for(let i=0;i<maxFish;i++){
+      const a=t*.43+site*.61-i*.23, radius=r+(i%3-1)*.34;
+      const x=cx+Math.cos(a)*radius,z=cz+Math.sin(a)*radius*.69;
+      let surface=waterSite(x,z,kind);
+      if(surface===null)continue;
+      const h=W.h, heading=Math.atan2(-Math.sin(a),Math.cos(a)*.69);
+      if(kind==='sea'){
+        const [wx,wz]=footToHarbor(x,z);
+        surface+=waveHeight(wx,wz,t)-grid;
+      }
+      const y=surface-(kind==='cove'?.64:1.05)-.12*Math.sin(t*1.4+i);
+      if(y<h+.31||Math.abs(cam.y-y)>13)continue;
+      // Check nose and tail, so a saved bank edit cannot put fish in stone.
+      const size=.44+(i%4)*.07, dx=Math.sin(heading)*size*.6, dz=Math.cos(heading)*size*.6;
+      if(waterSite(x+dx,z+dz,kind)===null||y<W.h+.25||
+         waterSite(x-dx,z-dz,kind)===null||y<W.h+.25)continue;
+      if(!mesh){
+        mesh=swimMesh('snapper',low,maxFish,timeU,{balanced:!low});
+        mesh.name='harbor_gill_shoals';
+        footRoot.add(mesh);
+      }
+      dummy.position.set(x,y,z);
+      dummy.rotation.set(.05*Math.sin(t+i),heading,.07*Math.cos(a),'YXZ');
+      dummy.scale.setScalar(size);
+      dummy.updateMatrix();
+      mesh.userData.pose(n,i*1.9,11.5,.77,.13);
+      mesh.setMatrixAt(n++,dummy.matrix);
+    }
+    if(mesh&&n){mesh.count=n;mesh.visible=true;mesh.userData.flush();}
+  };
+}
+
 export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, waveHeight, clock }) {
   if (!footRoot || !FM?.waterAt || !FM?.TERRAIN || !FM.CO?.COAST_ON ||
       (typeof location !== 'undefined' && new URLSearchParams(location.search).get('marinelife') === '0')) return null;
@@ -733,6 +798,7 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
   const schoolCount = low ? 2 : ultra ? 5 : 4;
   const shadowCap = low ? 0 : rayCount + turtleCount + schoolCount * 2;
   const timeU = { value: 0 };
+  const tickGill = createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,timeU});
 
   function makeSwimMat(kind) {
     const m = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
@@ -817,6 +883,10 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
   return function update(cam, t) {
     if (!cam || !Number.isFinite(t) || (t >= lastTick && t - lastTick < 1 / 30)) return;
     lastTick = t;
+    const waveT = clock?.value ?? t;
+    timeU.value = waveT;
+    seaWildlifeEnvelope(quality, water);
+    tickGill?.(cam, waveT, water.grid);
     if (cam.y > 32 || cam.y < -18) { hideAll(); return; }
     const moved2 = (cam.x - lastScanX) ** 2 + (cam.z - lastScanZ) ** 2;
     if (moved2 > 360 || t >= nextScan || t < nextScan - 5) {
@@ -825,9 +895,6 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
     }
     if (anchorCount === 0) { hideAll(); return; }
 
-    const waveT = clock?.value ?? t;
-    timeU.value = waveT;
-    seaWildlifeEnvelope(quality, water);
     let shN = 0;
 
     // 1. Tropical fish schools cruising in organic figure-8 / elliptical ribbons
