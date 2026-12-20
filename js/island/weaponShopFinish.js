@@ -2,9 +2,9 @@ import * as THREE from 'three';
 
 // Hill armories use these exact asset-local, wall/desk-clear standing spots.
 export const ARMORY_KEEPER_STANDS = Object.freeze({
-  musket_shop: { x: 1.658, z: -3.48, y: -.18238, turn: -.29 },
-  musket_upgrades: { x: 2.518, z: -3.48, y: -.27698, turn: .29 },
-  sword_shop: { x: .9, z: -3.48, y: -.074, turn: 0 },
+  musket_shop: { x: -2.47, z: -1.36, y: .2717, turn: .30 },
+  musket_upgrades: { x: 6.48, z: -1.36, y: -.7128, turn: -.33 },
+  sword_shop: { x: 3.78, z: -2.94, y: -.3908, turn: -.47 },
 });
 
 // No light/shadow/draw additions: a vertex marker drives a soft emissive fill
@@ -53,7 +53,7 @@ export function markArmoryFill(mesh, room) {
     // the open threshold where the outside lighting still does most work.
     const rear=THREE.MathUtils.smoothstep(-z,-.6,2.7);
     const door=THREE.MathUtils.smoothstep(z,z1-1.0,z1);
-    data[2*i+1]=-(.60 + .24*rear - .27*door);
+    data[2*i+1]=-(.68 + .26*rear - .35*door);
     changed++;
   }
   if (changed) mesh.geometry.setAttribute('uv',new THREE.BufferAttribute(data,2));
