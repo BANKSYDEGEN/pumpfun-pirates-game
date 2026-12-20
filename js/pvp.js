@@ -1756,6 +1756,7 @@ export function createPvp(K) {
   const boardK = () => rk.got ? rk.kills + unsynced.filter(e => e.side === 'k').length : lifeK();
   const boardD = () => rk.got ? rk.deaths + unsynced.filter(e => e.side === 'v').length : lifeD();
   const lifeK = () => Math.max(profile.stats.kills, rk.kills + kdT.extra.k), lifeD = () => Math.max(profile.stats.deaths, rk.deaths + kdT.extra.d); // [backpack-pvp] + ground fights (never on the BR board)
+  const rankTxt = () => rk.rank ? String(rk.rank) : '—';
   function showRank() { // Keep the rank-based portrait; show the account level next to the name.
     const hn = $('captain-name'); if (!hn || spec.on) return;
     setAvatar($('captain-img'), nftSrc(rk.rank));
