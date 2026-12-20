@@ -36,10 +36,15 @@ uniform float uCaveBaseY;
 float caveUnpack(vec2 v){return dot(floor(v*255.0+.5),vec2(256.0,1.0))*32.0/65535.0-16.0;}
 bool insideCaveWeather(vec3 p){
   if(uCaveEnabled==0)return false;
+  // The packed map encodes heights only in [-16,+16] about the cave.
+  // Almost every harbor fragment is far below it. Reject before the
+  // world-to-map matrix and sampler work; same answer even at the endpoints.
+  float y=p.y-uCaveBaseY;
+  if(y< -16.0||y>16.0)return false;
   vec2 uv=(uCaveUV*vec3(p.xz,1.0)).xy;
   if(any(lessThan(uv,vec2(0.0)))||any(greaterThanEqual(uv,vec2(1.0))))return false;
   vec4 r=texture2D(uCaveMap,uv);
-  float lo=caveUnpack(r.rg),hi=caveUnpack(r.ba),y=p.y-uCaveBaseY;
+  float lo=caveUnpack(r.rg),hi=caveUnpack(r.ba);
   return hi>lo+.01&&y>=lo&&y<=hi;
 }`;
 

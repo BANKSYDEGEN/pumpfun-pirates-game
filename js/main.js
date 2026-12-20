@@ -4,7 +4,7 @@ import { BUILD_VERSION } from './buildVersion.js';
 import { seaLife } from "./seaLife.js";
 import { breachSpray, waterSampler } from './breachSpray.js';
 import { formatGoldAmount, setGoldText, heldGold } from './goldFormat.js';
-import { renderPixelRatio, sceneSamples } from './graphicsBudget.js';
+import { renderPixelRatio, sceneSamples, adaptiveDownThreshold } from './graphicsBudget.js';
 import { createGameplayHint } from './hudDeclutter.js';
 // PUMPFUN PIRATES · Storm Hunt — main game
 import { mergeIslandKits, installShadowProxies, trimSmallCasters } from './staticMerge.js';
@@ -1664,7 +1664,7 @@ function adaptResolution() {
   const fps = ADAPT.n * 1000 / (now - ADAPT.t0); ADAPT.t0 = 0;
   const pr = renderer.getPixelRatio();
   const next = ADAPT.steps.find(r => r < pr - 0.01 && (fps >= 24 || r <= pr*0.8 || r === ADAPT.steps[ADAPT.steps.length-1]));
-  ADAPT.slow = fps < (pr <= 1 ? 29 : ADAPT.min) ? ADAPT.slow + 1 : 0; ADAPT.fast = fps > ADAPT.upFps ? ADAPT.fast + 1 : 0;
+  ADAPT.slow = fps < adaptiveDownThreshold(pr, ADAPT.min, compact) ? ADAPT.slow + 1 : 0; ADAPT.fast = fps > ADAPT.upFps ? ADAPT.fast + 1 : 0;
   if (ADAPT.slow >= (fps < 24 ? 1 : ADAPT.downWindows) && next) { ADAPT.slow = 0; ADAPT.downAt = now; renderer.setPixelRatio(next); onResize(); console.info('[gfx] fps', fps.toFixed(1), '-> pixel ratio', next); return; }
   let up = null; for (let i = ADAPT.steps.length - 1; i >= 0; i--) { const r = ADAPT.steps[i]; if (r > renderer.getPixelRatio() + 0.01 && r <= PR0) { up = r; break; } }
   up ||= renderer.getPixelRatio() < PR0 - 0.01 ? PR0 : null;

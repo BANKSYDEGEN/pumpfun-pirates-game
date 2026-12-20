@@ -80,18 +80,32 @@ export function createSkullGate(low,origin,uTime,rockIndex){
   for(const [o,name] of [[skull,'skull_bone'],[base,'skull_jaw'],[fire,'skull_beacons']]){
     o.name=name;o.userData.noMerge=true;o.receiveShadow=o!==fire;group.add(o);
   }
-  let loading=null;
+  let loading=null, fine=null, wantsFine=false;
+  function showDetail(){
+    skull.visible=!(fine&&wantsFine);
+    if(fine)fine.visible=wantsFine;
+  }
   function detail(){
     if(low)return;
+    wantsFine=true;
+    showDetail();
     return loading??=import('./skullCarvingFine.js').then(({default:source})=>{
-      const next=decodeCarving(source),previous=skull.geometry;
-      skull.geometry=next;previous.dispose();
+      fine=new THREE.Mesh(decodeCarving(source),mat);
+      fine.name='skull_bone_detail';fine.userData.noMerge=true;
+      fine.receiveShadow=true;group.add(fine);
+      // A camera may have departed during the import.
+      showDetail();
     }).catch(e=>console.warn('Skull Peak kept its base mesh',e));
   }
   return {group,detail,update(cam,all,t=uTime.value){
     uTime.value=t;
     const d=(cam.x-origin.x)**2+(cam.z-origin.z)**2;
-    if(!low&&(all||d<180*180))detail();
+    if(!low){
+      // Use the fine carving when approaching; switch back to the exact
+      // coarse collision sculpt after leaving. Hysteresis avoids thrashing.
+      if(all||d<(wantsFine?220:180)**2)detail();
+      else if(wantsFine){wantsFine=false;showDetail();}
+    }
     fire.visible=all||d<95*95;
   }};
 }

@@ -282,7 +282,6 @@ export function buildVillageArt(mats, out, { low = false, slice = 6, sync = fals
   const X = rec.map(cellOf), cx = X.reduce((a, p) => a + p[0], 0) / (X.length || 1), cz = X.reduce((a, p) => a + p[1], 0) / (X.length || 1);
   const cells = [0, 1, 2, 3].map(() => { const q = new Kit(); q.ao = ao; return { k: q, n: 0, x: 0, z: 0 }; });
   const cellIdx = X.map(([x, z]) => (x < cx ? 0 : 1) + (z < cz ? 0 : 2));
-  const tint = new THREE.Color();
   const replay = (kit, [geo, color, o, mat], exteriorSlot) => {
     if (!geo) { kit.pn++; return; } // retired kerb slot
     kit.stack.length = 1; kit.stack[0] = mat;
@@ -300,9 +299,10 @@ export function buildVillageArt(mats, out, { low = false, slice = 6, sync = fals
     const source = realGeo(geo);
     const g = source.toNonIndexed();
     source.dispose();
-    const { color: paint, uv } = g.attributes;
+    const { uv } = g.attributes;
+    const sourceIndex=source.index.array;
     kit.detail(o.house, () => {
-      kit.add(g, (_, i) => tint.fromBufferAttribute(paint, i), { mat: 0, outline: false });
+      kit.add(g, 0, { mat: 0, outline: false, keepPaint: true, sourceIndex });
     });
     const layers = g.attributes.aMat.array;
     for (let i = 0; i < layers.length; i++) {

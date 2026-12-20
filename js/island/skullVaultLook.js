@@ -92,6 +92,9 @@ export function vaultMaterial(low,uTime,origin){
       void lamp(vec3 at,vec3 rgb,float radius){
         vec3 delta=at-p;
         float d2=dot(delta,delta)+.0001;
+        // Outside radius the old attenuation (and both light contributions)
+        // was exactly zero. Skip normalization and specular work there.
+        if(d2>=radius*radius)return;
         vec3 L=delta*inversesqrt(d2);
         float att=max(0.,1.-d2/(radius*radius));
         vec3 power=rgb*att*att/(.85+d2);

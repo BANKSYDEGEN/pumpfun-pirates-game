@@ -12,3 +12,13 @@ export function renderPixelRatio(width, height, wanted = 1, ultra = false) {
 // Ultra already filters all edges with SMAA. Running 4× MSAA in the same
 // half-float post-processing chain duplicates sampling and resolve bandwidth.
 export const sceneSamples = (ultra = false) => ultra ? 0 : 2;
+
+
+// At native desktop resolution, sustained 30–44 FPS used to be ignored.
+// One small step (12.5% per axis) helps GPU-bound scenes without reducing
+// mesh/material/texture quality. Keep compact phone's established thresholds.
+export function adaptiveDownThreshold(ratio, target, compact = false) {
+  if (ratio > 1) return target;
+  if (compact || ratio < .99) return 29;
+  return Math.min(target, 45);
+}

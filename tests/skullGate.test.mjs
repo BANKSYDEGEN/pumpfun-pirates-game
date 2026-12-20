@@ -103,10 +103,19 @@ for(const low of [true,false]){
    check();await gate.detail();check();
    assert.equal(samples[0],samples[1]);
    const [skull,base,fire]=gate.group.children;
-   assert.equal(skull.geometry.index.count/3,low?7200:23000);
+   assert.equal(skull.geometry.index.count/3,7200);
+   const fine=gate.group.getObjectByName('skull_bone_detail');
+   assert.equal(skull.visible,low);
+   if(!low){assert.equal(fine.geometry.index.count/3,23000);assert.equal(fine.visible,true);}
+   const visibleTris=()=>gate.group.children.filter(o=>o.visible).reduce((n,o)=>n+o.geometry.index.count/3,0);
    assert.equal(base.material,skull.material);
+   const nearTriangles=visibleTris();
    gate.update({x:-400,z:40},false);assert.equal(fire.visible,false);
+   assert.equal(skull.visible,true);
+   if(!low){assert.equal(fine.visible,false);assert.ok(nearTriangles-visibleTris()>=15800);}
    gate.update(origin,false);assert.equal(fire.visible,true);
+   assert.equal(visibleTris(),nearTriangles);
+   if(!low){assert.equal(skull.visible,false);assert.equal(fine.visible,true);assert.equal(gate.group.getObjectByName('skull_bone_detail'),fine);}
    for(const g of [base.geometry,fire.geometry]){
      for(const a of Object.values(g.attributes)){
        assert.ok(a.array.every(Number.isFinite));

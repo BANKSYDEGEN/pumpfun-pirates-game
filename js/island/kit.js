@@ -45,19 +45,21 @@ export class Kit {
   }
   at(m, fn) { this.stack.push(this.stack[this.stack.length - 1].clone().multiply(m)); fn(); this.stack.pop(); }
   // geo: any BufferGeometry (consumed). color: hex | (localPos, i) => hex. opts: bucket, m (Matrix4), outline, sway (fn localPos -> 0..1)
-  add(geo, color, { bucket = 'toon', m = null, outline = true, sway = null, mat = null } = {}) {
+  add(geo, color, { bucket = 'toon', m = null, outline = true, sway = null, mat = null, keepPaint = false, sourceIndex = null } = {}) {
     let g = geo.index ? geo.toNonIndexed() : geo;
     if (g !== geo) geo.dispose();
     const P = g.attributes.position, n = P.count;
     // [look] surface material id for js/island/look.js (0 = flat colour): explicit, else from the palette colour
     const mid = mat !== null ? mat : bucket === 'toon' || bucket === 'sway' ? matFor(typeof color === 'function' ? color(_v.fromBufferAttribute(P, 0), 0) : color) : 0;
     if (bucket !== 'atlas') {
-      const col = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        _c.set(typeof color === 'function' ? color(_v.fromBufferAttribute(P, i), i) : color);
-        col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b;
+      if (!keepPaint || !g.attributes.color) {
+        const col = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) {
+          _c.set(typeof color === 'function' ? color(_v.fromBufferAttribute(P, i), i) : color);
+          col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b;
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       }
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       g.deleteAttribute('uv');
     }
     if (bucket === 'sway') {
@@ -70,7 +72,14 @@ export class Kit {
     g.applyMatrix4(mm);
     g.setAttribute('aMat', new THREE.BufferAttribute(new Float32Array(n).fill(mid), 1));
     if (this.ao && mid !== 1 && g.attributes.color) { const C = g.attributes.color; // [look] baked contact AO in the vertex colours
-      for (let i = 0; i < n; i++) { const k = this.ao(P.getX(i), P.getY(i), P.getZ(i)); C.setXYZ(i, C.getX(i) * k, C.getY(i) * k, C.getZ(i) * k); } }
+      // Indexed source triangles reuse vertices. The transformed positions
+      // are identical for those occurrences; sample terrain contact once.
+      const sourceAO=sourceIndex&&sourceIndex.length===n ? new Float64Array(n).fill(NaN) : null;
+      if(sourceAO)for (let i = 0; i < n; i++) {
+        let k=sourceAO[sourceIndex[i]];
+        if(Number.isNaN(k))sourceAO[sourceIndex[i]]=k=this.ao(P.getX(i), P.getY(i), P.getZ(i));
+        C.setXYZ(i, C.getX(i) * k, C.getY(i) * k, C.getZ(i) * k);
+      } else for (let i = 0; i < n; i++) { const k = this.ao(P.getX(i), P.getY(i), P.getZ(i)); C.setXYZ(i, C.getX(i) * k, C.getY(i) * k, C.getZ(i) * k); } }
     const section = this.section;
     const group = section ? bucket + ':' + section : bucket;
     if (!this.b.has(group)) this.b.set(group, []);
