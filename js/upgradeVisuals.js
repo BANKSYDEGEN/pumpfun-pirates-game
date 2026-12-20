@@ -13,12 +13,15 @@ import * as THREE from 'three';
 import { compileShipForScene } from './shipCompile.js'; // [skin-lag]
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { buildShip, disposeShip, CANNON, gunT as shipGunT, stretchFor, triSail, placeCrew, mergedTags } from './ships.js';
+import { buildShip, disposeShip, CANNON, gunT as shipGunT, stretchFor, triSail, sailGeometry, placeCrew, mergedTags } from './ships.js';
 import { addLookout, dressCrew } from './crew.js'; // [v84] spy tower lookout · [v85] crew outfits follow the skin
 import { toon, glowMat, outlineFor, woodTexture, metalTexture, goldTexture } from './toon.js';
 import { UPGRADES, BASE_SHIP } from './upgrades.js';
 import { equippedSkin, skinBuildOpts, skinMaterialFx } from './skins.js';
 import { KIT, kitOn, geo as kitGeo, dressMaterial, aoTwin } from './shipKit.js'; // [Timothy] Blender ship art kit (visual only)
+import { squarePlan, YARD_Z } from './sailPlan.js';
+import { lookoutRoute } from './lookoutRoute.js';
+import { bindShipMotion } from './shipMotion.js';
 import { runPartsOverride } from '../assets/ships/pvp/partsOverride.js'; // [Raul] PvP skin parts-override API
 
 // ---------- trait definitions (level 0..6, CANNONS 0..8) ----------
@@ -75,7 +78,7 @@ const gunCount = (lv) => PV ? DECK_GUNS + (lv.cannons | 0) : TRAITS.cannons[lv.c
 const GUN_GAP = 1.55; // stretch per gun gap (m); each added barrel also gets 0.3 of a gap more (the row starts past the castle ladders and stops where the bow narrows)
 const sideExtra = (lv) => { const C = TRAITS.cannons[lv.cannons || 0]; return C.sternGuns ? 2 : C.bowChaser ? 1 : 0; };
 export const TRAIT_IDS = ['hull', 'armor', 'sails', 'rudder', 'cannons', 'reload', 'range'];
-const WATCH_H = 1.9, WATCH_R = 1.3;
+const WATCH_H = 1.9;
 // [v85] the lookout rail (SPYGLASS II-IV) sits ABOVE the main mast's highest sail (on a short pole off the masthead / topmast),
 // so the chase camera sees the patrolling pirate instead of the topsail. Centre y of the rail drum (floor = +0.25).
 const railCY = (A) => A.mainTop + 0.45;
@@ -132,7 +135,7 @@ const box = (x, y, z, r = 0.05) => new RoundedBoxGeometry(x, y, z, 1, Math.max(0
 const lathe = (pts, segs = 8) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), segs);
 // (barrel profile: ships.js CANNON, the same long gun everywhere)
 const KEG = [[0.001, 0], [0.3, 0], [0.36, 0.25], [0.36, 0.45], [0.3, 0.7], [0.001, 0.7]];
-const SPYGLASS = [[0.001, 0], [0.11, 0], [0.11, 0.45], [0.09, 0.47], [0.09, 0.9], [0.075, 0.92], [0.075, 1.3], [0.06, 1.32], [0.06, 1.55], [0.001, 1.55]];
+const SPYGLASS = [[0.001,0],[0.071,0],[0.071,0.3],[0.085,0.31],[0.085,0.76],[0.104,0.77],[0.104,1.27],[0.127,1.28],[0.127,1.48],[0.143,1.49],[0.143,1.55],[0.001,1.55]];
 const MORTAR = [[0.001, 0], [0.75, 0], [0.75, 0.25], [0.6, 0.35], [0.62, 0.9], [0.72, 1.0], [0.72, 1.12], [0.5, 1.12], [0.48, 0.5], [0.001, 0.5]];
 const _up = new THREE.Vector3(0, 1, 0);
 
@@ -187,12 +190,12 @@ function anchors(ud, lv) {
   const midT = gunT.slice(1).map((t, i) => (t + gunT[i]) / 2);
   const masts = L.mastDefs.map(([tf, hf]) => ({ t: tf, z: zAt(tf), y: deckAt(tf), h: rigLen * 0.98 * hf }));
   const H = TRAITS.hull[lv.hull || 0], S = TRAITS.sails[lv.sails || 0];
-  const roofY = L.cab.y0 + L.cab.h + 0.15;
-  const poop = H.poop ? { w: L.cab.w * 0.74, l: L.cab.l * 0.52, h: 1.3 * depth / 3.1, z: L.cab.z - L.cab.l * 0.21 } : null;
+  const route = ud.captainRoute;
   const foreT0 = 0.85, foreY = (t) => shape.top(t) + 0.32;
   const mainTop = masts[0].y + masts[0].h + (S.top ? masts[0].h * S.top : 0);
-  const zB = ud.art ? zAt(ud.art.tB) : null, runB = ud.art ? (ud.art.Q - deckAt(ud.art.tB)) * 0.55 + 0.1 : 0; // [Raul] stern room break + its ladders
-  return { L, shape, len, rigLen, dz, beam, depth, k: depth / 3.1, zAt, deckAt, sideX, sideYaw, gunT, midT, masts, roofY, poop, foreT0, foreY, hull: H, sails: S, mainTop, zB, runB };
+  const zB = route.door.z, runB = route.reserved[3] - zB;
+  const fourthT = Math.max(0.445, 0.37 + 1.80 / (rigLen * L.stretch));
+  return { L, shape, len, rigLen, dz, beam, depth, k: depth / 3.1, zAt, deckAt, sideX, sideYaw, gunT, midT, masts, fourthT, foreT0, foreY, hull: H, sails: S, mainTop, zB, runB };
 }
 // curved strip that hugs the hull side between drops d0..d1 over stations t0..t1 (outward normals)
 function hullPanel(A, t0, t1, d0, d1, sx, out = 0.06, nt = 6, nd = 3) {
@@ -218,17 +221,16 @@ function lineCurve(A, sx, d, out, t0 = 0.04, t1 = 0.95) {
   const pts = []; for (let i = 0; i <= 20; i++) { const t = t0 + (t1 - t0) * i / 20; pts.push(new THREE.Vector3(sx * (A.sideX(t, d) + out), A.shape.top(t) - d, A.zAt(t))); }
   return new THREE.CatmullRomCurve3(pts);
 }
-function sailGeo(w, h, billow) {
-  const g = new THREE.PlaneGeometry(w, h, 8, 6); g.translate(0, -h / 2, 0);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i) / (w / 2), y = -p.getY(i) / h; p.setZ(i, billow * (1 - x * x) * (0.35 + 0.65 * Math.sin(Math.min(1, y * 1.15) * Math.PI * 0.9))); }
-  g.computeVertexNormals(); return g;
-}
 function sailPair(geo, front, back, furl = true) { const g = new THREE.Group(); g.add(new THREE.Mesh(geo, front), new THREE.Mesh(geo, back)); g.userData.upgSail = furl; return g; }
 function muzzle(Ly, side, p, order) { const m = new THREE.Object3D(); m.position.set(...p); m.userData.upgMuzzle = side; m.userData.order = order; Ly.group.add(m); }
 
 // [Raul] v2 hull deck layout helpers (kept next to the parts they place, so the crew walk-lane obstacles match them)
-function lockerAt(A, sx) { const z = A.zB + 0.36; return { x: sx * 1.75, z, y: A.deckAt(0.38) }; }
+function lockerAt(A, sx) {
+  // Two short banks outside the lower stair rails on the wider hulls.
+  const x = 2.68;
+  if (A.shape.halfW(0.37) * 0.9 < x + 0.52) return null;
+  return { x: sx * x, z: A.zB + 0.42, y: A.deckAt(0.37) };
+}
 // shot rack / linstock spot for gun i: on its gunner's line, half way to the next gun (the last gun: half way back); null = no room
 function rackAt(A, ship, i, sx) { const G = ship?.userData?.gunSlots?.filter(g => g.sx === sx); if (!G?.length) return null;
   const g = G[i], n = G[i + 1] || null, p = G[i - 1] || null; if (!g) return null;
@@ -236,29 +238,100 @@ function rackAt(A, ship, i, sx) { const G = ship?.userData?.gunSlots?.filter(g =
   const atMast = (q) => q && A.masts.some((m, mi) => !(mi === 2 && A.zB != null) && Math.abs(q.inner) - 0.38 < 0.88 && Math.abs(q.z - m.z) < 0.88); // that gunner has to stand beside his gun (where the rack would go)
   if (Math.abs((n || p || { z: z + 2 }).z - g.z) < 1.45 || rackBlocked(A, x, z) || atMast(g) || atMast(n || p)) return null; return { x, z }; }
 // [Raul] the centreline keg line only where the gunners abreast of it still have room behind their breeches (narrow hull 0 with a full row: no magazine)
-const magFits = (A, ship) => { const z = A.zAt(0.445); return (ship?.userData?.gunSlots || []).every(g => Math.abs(g.z - z) > 2.15 || Math.abs(g.inner) - 0.38 >= 0.6); };
+// Keep the middle passage open. Store powder to port only when a whole
+// rack fits behind the gun crews and clear of the mainmast.
+const magazineX = 0.90;
+const magFits = (A, ship) => { const z = A.zAt(A.fourthT); return z - 1.9 > A.zB + A.runB && z + 1.9 < A.masts[0].z - 1.52 && (ship?.userData?.gunSlots || []).every(g => Math.abs(g.z - z) > 2.15 || g.sx < 0 || Math.abs(g.inner) - 0.38 >= magazineX + 0.68); };
 // [Raul] mortar spot: the clearest main-deck t (off the masts + the magazine), sized so its bed stays clear of the gunners behind the
 // breeches either side (it sat at t 0.68 between big-gun breeches, inside the gun crews)
 function mortarAt(A, ship) { const S = ship?.userData?.gunSlots || [], s0 = 1.15 * A.k; let best = null;
   for (let t = 0.54; t <= 0.8; t += 0.01) { const z = A.zAt(t); let s = s0;
     for (const g of S) if (Math.abs(g.z - z) < g.r + 0.95 * s0 + 0.45) s = Math.min(s, (Math.abs(g.inner) - 0.38 - 0.3 - 0.12) / 0.95);
-    const h = 0.95 * s + 0.1, clear = A.masts.every((m, i) => i === 2 || Math.abs(m.z - z) > 0.72 + h + 0.15) && Math.abs(z - A.zAt(0.445)) > 2.0 + h + 0.1;
+    const h = 0.95 * s + 0.1, clear = z - h > A.masts[0].z && A.masts.every((m, i) => i === 2 || Math.abs(m.z - z) > 0.72 + h + 0.15) && Math.abs(z - A.zAt(A.fourthT)) > 2.0 + h + 0.1;
     const sc = (clear ? 0 : -9) + s - Math.abs(t - 0.68) * 0.2; if (!best || sc > best.sc) best = { t, z, y: A.deckAt(t), s, sc }; }
   return best && best.sc > -1 && best.s >= 0.3 * A.k ? best : null; } // null: no room on this deck (small hull + big guns): no mortar
-function rackBlocked(A, cx, z) { if (A.zB == null) return false; // the castle ladders (x 0.6..1.2 off centre) + the shot lockers next to them
+function rackBlocked(A, cx, z) {
+  if (Math.abs(cx) < 0.87 && z < A.masts[0].z) return true;
+  if (A.zB == null) return false; // the castle ladders (x 0.6..1.2 off centre) + the shot lockers next to them
   return Math.abs(cx) - 0.3 < 2.25 && z - 0.3 < A.zB + A.runB; }
 // main-deck boxes [x0, x1, z0, z1] of this build's upgrade parts (body space): the deck walkers keep clear of them
-function deckObstacles(A, lv, ship) {
-  const out = [], C = TRAITS.cannons[lv.cannons || 0], R = TRAITS.reload[lv.reload || 0], S = TRAITS.sails[lv.sails || 0];
+function deckObstacles(A, lv, ship, crewReserve) {
+  const out = [], C = TRAITS.cannons[lv.cannons || 0], R = TRAITS.reload[lv.reload || 0];
   const sq = (x, z, h) => out.push([x - h, x + h, z - h, z + h]);
-  if (R.magazine && magFits(A, ship)) { const z = A.zAt(0.445); out.push([-0.28, 0.28, z - 1.85, z + 1.85]); } // keg line (keg r 0.25, hoops 0.28)
-  if (S.fourthMast) sq(0, A.zAt(0.445), 0.58);
+  if (R.magazine && magFits(A, ship)) { const z = A.zAt(A.fourthT); out.push([magazineX - 0.28, magazineX + 0.28, z - 1.85, z + 1.85]); } // keg line (keg r 0.25, hoops 0.28)
+  out.push(crewReserve);
   if (C.mortar && mortarAt(A, ship)) { const M0 = mortarAt(A, ship), h = 0.95 * M0.s + 0.1; out.push([-h, h, M0.z - h, M0.z + h + 0.45 * M0.s]); }
   if (C.swivels) A.midT.forEach(t => { const w = A.shape.halfW(t) * 0.92, z = A.zAt(t); for (const sx of [1, -1]) out.push([sx * w - 0.4, sx * w + 0.4, z - 0.4, z + 0.4]); }); // rail swivels
   if (R.racks) A.gunT.forEach((t, i) => { for (const sx of [1, -1]) { const P = rackAt(A, ship, i, sx); if (!P) continue;
     if (i % 2 === 0) sq(P.x, P.z, 0.36); if (R.linstocks && !LO && i % 2 === 1) sq(P.x, P.z, 0.2); } });
-  if (R.lockers && A.zB != null) for (const sx of [1, -1]) { const { x, z } = lockerAt(A, sx); out.push([x - 0.5, x + 0.5, z - 0.3, z + 0.3]); }
+  if (R.lockers && lockerAt(A, 1)) for (const sx of [1, -1]) { const { x, z } = lockerAt(A, sx); out.push([x - 0.5, x + 0.5, z - 0.3, z + 0.3]); }
   return out;
+}
+
+// A ratline ladder, tied to the mast at regular intervals, leading to a
+// platform with a straight aft edge. No drum or ring crosses the exit.
+function addMastClimb(Ly, route, T) {
+  const { mast, top, radius, rungZ, floor, count, spacing, opening } = route;
+  const frame = T.gold ? M.gold : M.oak, w = opening / 2;
+  const cap = T.watchtower ? 0.29 : 0.23;
+  const sides = LO ? 12 : 20;
+  // The deck follows the rail arc, with a straight cut at the last rung.
+  const outline = new THREE.Shape();
+  const edge = (x,y,z) => [x,top+y,mast+z];
+  const post = (x,z) => {
+    Ly.span(M.oak,edge(x,0,z),edge(x,0.83,z),0.045);
+    if (!LO) Ly.add(M.gold, sph(0.074),edge(x,0.84,z));
+  };
+  const stop = Math.asin((mast-rungZ)/radius);
+  let prev;
+  for (let i=0; i<=sides; i++) {
+    const a = -stop + (Math.PI+2*stop)*i/sides;
+    const x=radius*Math.cos(a), z=radius*Math.sin(a);
+    if (i) outline.lineTo(x,-z); else outline.moveTo(x,-z);
+    if (prev) {
+      const [u,v]=prev;
+      Ly.span(frame,edge(u,0.83,v),edge(x,0.83,z),0.054);
+      Ly.span(M.gold,edge(u,-0.044,v),edge(x,-0.044,z),0.063);
+    }
+    if (!(i%2)) post(x,z);
+    prev=[x,z];
+  }
+  outline.closePath();
+  const drum = new THREE.ExtrudeGeometry(outline, {depth:cap, bevelEnabled:false});
+  Ly.add(M.plank, drum, [0,top-cap,mast], [-Math.PI/2,0,0]);
+  const rung = new THREE.BoxGeometry(0.90,0.058,0.074);
+  for (let i=1; i<count; i++) {
+    Ly.add(i%5 ? M.oak : M.gold, rung, [0,floor+i*spacing,rungZ]);
+  }
+  for (const s of [-1,1]) {
+    const x = s*0.41;
+    Ly.span(M.dark,[x,floor,rungZ],[x,top-0.12,rungZ],0.048,0.043,5);
+    for (let i=0; i<count; i+=9) {
+      const y=floor+(i+0.44)*spacing;
+      Ly.span(M.iron,[x,y,rungZ],[0,y,mast],0.042,0.042,5);
+    }
+    post(s*w,rungZ-mast);
+    Ly.span(frame,[s*w,top+0.83,rungZ],edge(s*radius*Math.cos(stop),0.83,rungZ-mast),0.054);
+    // Braced cross-trees carry the platform. The aft climbing lane stays
+    // clear of both the braces and the signal beacon.
+    Ly.span(M.oak,[0,top-1.55,mast],[s*radius*0.77,top-cap,mast],0.087);
+    if (T.watchtower) {
+      for (const side of [-1,1]) Ly.span(frame,[s*0.18,top-2.21,mast+side*0.12],
+        [s*0.96,top-cap,mast+side*0.34],0.095);
+    }
+    if (T.lamps) {
+      Ly.add(M.gold,cyl(0.17,0.21,0.12,8),edge(s*radius,0.91,0));
+      Ly.add(M.glow,sph(0.18),edge(s*radius,1.13,0));
+    }
+  }
+  Ly.span(M.oak,[0,top-(T.watchtower ? 3.1 : 1.16),mast],[0,top-cap,mast],0.17,0.12);
+  const {flag} = route;
+  Ly.span(M.oak,[flag.x,top,flag.z],[flag.x,flag.y+0.02,flag.z],0.11,0.073);
+  if (T.watchtower) {
+    Ly.add(M.gold,cyl(0.26,0.34,0.22,10),[flag.x,top+0.84,flag.z]);
+    Ly.add(M.gleam,sph(0.34),[flag.x,top+1.27,flag.z]);
+    Ly.add(M.gold,new THREE.ConeGeometry(0.38,0.41,10),[flag.x,top+1.76,flag.z]);
+  }
 }
 
 // ---------- part sets per trait ----------
@@ -281,14 +354,6 @@ const PARTS = {
         const pts = []; for (let i = 0; i <= 6; i++) { const t = A.foreT0 + i / 6 * 0.12; pts.push(new THREE.Vector3(sx * A.shape.halfW(t) * 0.87, A.foreY(t) + 0.6, A.zAt(t))); }
         Ly.add(T.gold ? M.gold : M.oak, tube(new THREE.CatmullRomCurve3(pts), 12, 0.09, 5));
       }
-    }
-    if (A.poop) { // second stern deck on the cabin roof, glowing stern windows, gold roof
-      const p = A.poop, y0 = A.roofY - 0.15;
-      Ly.add(M.plank, box(p.w, p.h, p.l, 0.18), [0, y0 + p.h / 2, p.z]);
-      Ly.add(M.gold, box(p.w + 0.35, 0.2, p.l + 0.3, 0.07), [0, y0 + p.h + 0.08, p.z]);
-      for (let i = 0; i < 3; i++) { const x = (i - 1) * p.w * 0.3; Ly.add(M.dark, box(0.6, 0.66, 0.08, 0.03), [x, y0 + p.h * 0.55, p.z - p.l / 2 - 0.02]); Ly.add(M.glow, box(0.44, 0.5, 0.06, 0.02), [x, y0 + p.h * 0.55, p.z - p.l / 2 - 0.06]); }
-      for (const sx of [1, -1]) Ly.add(M.oak, cyl(0.06, 0.06, p.l, 5), [sx * p.w / 2, y0 + p.h + 0.6, p.z], [Math.PI / 2, 0, 0]);
-      for (const sx of [1, -1]) for (let i = 0; i <= 3; i++) Ly.add(M.oak, cyl(0.05, 0.05, 0.55, 5), [sx * p.w / 2, y0 + p.h + 0.35, p.z - p.l / 2 + i * p.l / 3]);
     }
     if (T.fenders && !LO) for (const sx of [1, -1]) for (const t of [0.12, 0.24, ...A.midT.filter((_, i) => i % 2 === 0), 0.76, 0.86]) Ly.add(M.oak, tube(sideCurve(A, t, sx, 0.05, 1.6 * k, 0.1), 10, 0.13 * k, 6));
     if (T.gold) for (const sx of [1, -1]) Ly.add(M.gold, tube(lineCurve(A, sx, 0.45 * k, 0.12, 0.08, 0.9), 40, 0.08, 5));
@@ -374,54 +439,96 @@ const PARTS = {
   sails(A, T, Ly, ship) {
     const ud = ship.userData, ref = ud.sails[1] || ud.sails[0], mainRef = ud.sails[0];
     const sf = ref.children[0].material, sb = ref.children[1].material, mf = mainRef.children[0].material, mb = mainRef.children[1].material;
-    const extra = []; // [Timothy v2] LOW: the stage-3 head + studding sails merge into one front/back pair (2 draws, no furl)
-    const addSail = (g, pos, furl) => { if (LO && ud.art) { const c = g.clone(); if (pos) c.translate(...pos); extra.push(c); } else { const q = sailPair(g, sf, sb, furl); if (pos) q.position.set(...pos); Ly.group.add(q); } };
+    // Each added square sail folds into its own yard. On mobile, encode
+    // the folded offsets before batching so all yards still share two draws.
+    const extra = [];
+    const addSail = (g, pos) => {
+      if (LO && ud.art) {
+        if (pos) {
+          const delta = g.attributes.position.clone();
+          for (let i = 0; i < delta.count; i++) delta.setXYZ(i, 0, -delta.getY(i) * 0.84, -delta.getZ(i) * 0.65);
+          g.morphTargetsRelative = true;
+          g.morphAttributes.position = [delta];
+          g.translate(...pos);
+        }
+        extra.push(g);
+      } else {
+        const q = sailPair(g, sf, sb);
+        if (pos) q.position.set(...pos); else q.userData.reef = true;
+        Ly.group.add(q);
+      }
+    };
     const yard = (yw, p) => Ly.add(T.gold ? M.gold : M.oak, lathe([[0.03, -yw / 2], [0.1, 0], [0.03, yw / 2]], 6), p, [0, 0, Math.PI / 2]);
-    if (T.w > 1) A.masts.forEach((m, mi) => { // broader yards so the wider sails hang from wood, not air
-      for (const [yf, wf] of [[0.74, 1.5], [0.98, 1.08]]) { const yw = A.beam * wf * A.L.mastDefs[mi][1] * T.w; yard(yw, [0, m.y + m.h * yf, m.z + 0.22]); }
-    });
+    // The lower yards are already built to their upgraded span in buildShip.
+    const rows = (m, mi) => squarePlan({ height: m.h, beam: A.beam, factor: A.L.mastDefs[mi][1],
+      trim: T, art: !!ud.art, boss: !!ud.buildOpts?.boss });
     if (T.top) A.masts.slice(0, 2).forEach((m, mi) => {
       const ext = m.h * T.top, top = m.y + m.h;
       Ly.add(M.oak, cyl(0.1, 0.16, ext + 0.4, 8), [0, top + ext / 2 - 0.1, m.z]);
       Ly.add(M.gold, torus(0.17, 0.05), [0, top, m.z], [Math.PI / 2, 0, 0]);
-      const yw = A.beam * 1.05 * T.w * (mi ? 0.8 : 1), yy = top + ext * 0.5;
-      yard(yw, [0, yy, m.z + 0.2]);
-      addSail(sailGeo(yw * 0.92, ext * 0.45, 0.6), [0, yy - 0.1, m.z + 0.3], true);
-      if (T.royal) { const rw = yw * 0.7, ry = top + ext * 0.92; yard(rw, [0, ry, m.z + 0.2]); addSail(sailGeo(rw * 0.92, ext * 0.36, 0.45), [0, ry - 0.1, m.z + 0.3], true); }
+      for (const row of rows(m, mi).slice(2)) {
+        const p = [0, m.y + row.y, m.z + YARD_Z];
+        yard(row.width, p);
+        addSail(sailGeometry(row.width * 0.92, row.height, row.billow, [8, 6]), p);
+      }
     });
     // [v103] BANKSY: NO stern spanker. The angled fore-and-aft sail on the mizzen (sail tiers 5-7, every hull / skin / AI ship)
     // blocked the captain's view from the chase camera, so it is no longer built (visual only: hit box, muzzles, stats unchanged).
     if (T.fourthMast) { // extra mast amidships with its own skull course and topsail
-      const t = 0.445, z = A.zAt(t), y = A.deckAt(t), mh = A.rigLen * 0.98 * 0.86;
-      Ly.add(M.oak, cyl(0.16, 0.28, mh + 0.6, 10), [0, y + mh / 2 - 0.3, z]); // [Raul] stepped through the deck
-      Ly.add(M.oak, new THREE.BoxGeometry(1.0, 0.16, 1.0), [0, y + 0.08, z]); Ly.add(M.oak, cyl(0.36, 0.44, 0.34, 10), [0, y + 0.17, z]); // footing
-      for (const f of [0.08, 0.4, 0.66, 1.0]) Ly.add(M.gold, torus(0.27 - f * 0.1, 0.06), [0, y + mh * f, z], [Math.PI / 2, 0, 0]);
-      [[0.72, 1.3, 0.36, mf, mb], [0.96, 0.95, 0.22, sf, sb]].forEach(([yf, wf, hf, f, b]) => {
-        const yw = A.beam * wf * 0.86, yy = y + mh * yf; yard(yw, [0, yy, z + 0.22]);
-        const g = sailPair(sailGeo(yw * 0.92, mh * hf, 1.0), f, b); g.position.set(0, yy - 0.12, z + 0.34); Ly.group.add(g);
+      const t = A.fourthT, z = A.zAt(t), y = A.deckAt(t), mh = A.rigLen * 0.98 * 0.86;
+      // A pair of transverse beams carries the fourth mast above the
+      // centre passage. Keep the heel out of the gun crews' working space.
+      const step = y + 2.88, half = A.shape.halfW(t) - 0.045;
+      for (const dz of [-0.30, 0.30]) {
+        Ly.add(M.oak, box(2*half+0.2,0.25,0.21,0.028), [0,step-0.23,z+dz]);
+        for (const side of [-1,1]) {
+          const x = side*half;
+          Ly.span(M.oak, [x,y+0.36,z+dz], [x,step-0.17,z+dz], 0.114);
+          Ly.span(M.oak, [x,y+1.50,z+dz], [x*0.65,step-0.22,z+dz], 0.10);
+          Ly.add(M.gold, box(0.29,0.30,0.26,0.03), [x,step-0.23,z+dz]);
+        }
+      }
+      Ly.add(M.oak, box(1.1,0.16,1.0,0.04), [0,step-0.08,z]);
+      Ly.add(M.oak, cyl(0.36,0.44,0.34,10), [0,step+0.17,z]);
+      Ly.add(M.oak, cyl(0.16,0.28,mh-2.88,10), [0,(y+mh+step)/2,z]);
+      Ly.add(M.gold, torus(0.31,0.055), [0,step+0.37,z], [Math.PI/2,0,0]);
+      for (const f of [0.4, 0.66, 1.0]) Ly.add(M.gold, torus(0.27 - f * 0.1, 0.06), [0, y + mh * f, z], [Math.PI / 2, 0, 0]);
+      const fourth = squarePlan({ height: mh, beam: A.beam, factor: 0.86, trim: T, fourth: true,
+        forward: A.masts[0].z - z - 1.50 });
+      fourth.forEach((row, k) => {
+        const p = [0, y + row.y, z + YARD_Z];
+        yard(row.width, p);
+        const g = sailPair(sailGeometry(row.width * 0.92, row.height, row.billow), k ? sf : mf, k ? sb : mb);
+        g.position.set(...p);
+        Ly.group.add(g);
       });
     }
     const J = ud.art && ud.jibPts;
     if (J && T.top) { // [Timothy v2] extra (outer) jib on a flying jib-boom, its head on the fore topmast stay
       const V = (a) => new THREE.Vector3(...a), dir = V(J.dir), jbB = V(J.jbB), tip = jbB.clone().addScaledVector(dir, J.bsL * 0.3);
       Ly.span(M.oak, jbB.clone().addScaledVector(dir, -J.bsL * 0.12).toArray(), tip.toArray(), 0.07, 0.05);
-      const fm = A.masts[1], head = V([0, fm.y + fm.h * (1 + T.top * 0.9), fm.z]), top = head.clone().lerp(tip, 0.42);
+      const head = V(J.lead), top = head.clone().lerp(tip, 0.30);
       const foot = jbB.clone().lerp(V(J.j2Top), 0.06);
-      addSail(triSail(top, tip, foot, 0.45, LO ? 5 : 8), null, false);
+      foot.y += 0.16;
+      addSail(triSail(top, tip, foot, 0.45, LO ? 5 : 8), null);
       Ly.span(M.dark, head.toArray(), tip.toArray(), 0.025);
     }
     if (ud.art && T.royal) A.masts.slice(0, 2).forEach((m, mi) => { // [Timothy v2] studding sails out past the course (and topsail) yard ends
-      for (const [yf, wf, hf] of (T.spanker ? [[0.74, 1.5, 0.27], [0.98, 1.08, 0.2]] : [[0.74, 1.5, 0.27]])) {
-        const yw = A.beam * wf * A.L.mastDefs[mi][1] * T.w, sw = yw * 0.2, yy = m.y + m.h * yf, sh = m.h * hf;
+      for (const row of rows(m, mi).slice(0, T.spanker ? 2 : 1)) {
+        const sw = row.width * 0.2, yy = m.y + row.y;
         for (const sx of [1, -1]) {
-          const x = sx * (yw / 2 + sw / 2 - 0.1);
-          Ly.add(M.oak, cyl(0.05, 0.05, sw + 0.5, 6), [sx * (yw / 2 + sw / 2 - 0.2), yy, m.z + 0.24], [0, 0, Math.PI / 2]);
-          addSail(sailGeo(sw, sh, 0.35), [x, yy - 0.06, m.z + 0.32], true);
+          const x = sx * (row.width + sw) * 0.5;
+          Ly.add(M.oak, cyl(0.05, 0.05, sw + 0.30, 6), [x - sx * 0.10, yy, m.z + YARD_Z], [0, 0, Math.PI / 2]);
+          addSail(sailGeometry(sw, row.height * 0.81, 0.35, [8, 6]), [x, yy, m.z + YARD_Z]);
         }
       }
     });
-    if (extra.length) { const g = extra.map(e => { const n = e.index ? e.toNonIndexed() : e; for (const k of Object.keys(n.attributes)) if (!['position', 'uv', 'normal'].includes(k)) n.deleteAttribute(k); return n; }); Ly.group.add(sailPair(mergeGeometries(g, false), sf, sb, false)); }
-    if (T.gold) A.masts.forEach(m => { const top = m.y + m.h * (1 + (T.top || 0)); Ly.add(M.gleam, sph(0.22), [0, top + 0.3, m.z]); });
+    if (extra.length) {
+      const group = sailPair(mergeGeometries(extra, false), sf, sb);
+      group.userData.reef = true;
+      Ly.group.add(group);
+    }
+    if (T.gold) A.masts.forEach((m, i) => { const top = m.y + m.h * (1 + (i < 2 ? T.top || 0 : 0)); Ly.add(M.gleam, sph(0.22), [0, top + 0.3, m.z]); });
   },
   // RUDDER / STERN: oak rudder with iron pintles → bigger + ship's wheel → stern gallery, gold wheel, big stern lanterns
   rudder(A, T, Ly) {
@@ -519,33 +626,37 @@ const PARTS = {
         if (T.gold) Ly.add(M.gold, ring, [v.x - sx * 0.15, v.y, v.z], [0, Math.PI / 2, 0]);
       }
     }
-    if (T.magazine && magFits(A, ship)) { // ring of red-banded powder kegs amidships (around the 4th mast if it's there)
-      const z = A.zAt(0.445), y = A.deckAt(0.445);
-      for (const [dx, dz] of [[0, -1.6], [0, -0.95], [0, 0.95], [0, 1.6]]) { // [Raul] a fore-and-aft line on the centreline (fore and aft of the 4th mast's footing): clear of the gun crews either side
+    if (T.magazine && magFits(A, ship)) {
+      const z = A.zAt(A.fourthT), dx = magazineX;
+      for (const dz of [-1.6,-0.95,0.95,1.6]) {
+        const y = ship.userData.walkInfo.deckY(z+dz);
         Ly.add(M.keg, keg, [dx, y, z + dz], [0, 0, 0], 0.7);
         for (const b of [0.18, 0.56]) Ly.add(T.gold ? M.gold : M.red, torus(0.39 * 0.7 / 1.1, 0.035), [dx, y + b * 0.7, z + dz], [Math.PI / 2, 0, 0]);
       }
-      Ly.add(M.fuse, sph(0.14), [0, y + 0.62, z + 1.6]);
+      Ly.add(M.fuse, sph(0.14), [dx, ship.userData.walkInfo.deckY(z+1.6)+0.62, z+1.6]);
     }
-    if (T.lockers && A.zB != null) for (const sx of [1, -1]) { // [Raul] v2 hull: against the stern room's break bulkhead, beside the ladders (t 0.24 is inside the roofed room now)
+    if (T.lockers && lockerAt(A, 1)) for (const sx of [1, -1]) { // [Raul] v2 hull: against the stern room's break bulkhead, beside the ladders (t 0.24 is inside the roofed room now)
       const { x, z, y } = lockerAt(A, sx);
       Ly.add(T.gold ? M.gold : M.oak, box(0.9, 0.5, 0.55, 0.05), [x, y + 0.25, z]);
       Ly.add(M.iron, box(0.95, 0.08, 0.6, 0.02), [x, y + 0.52, z]);
       for (const dx of [-0.3, 0, 0.3]) Ly.add(M.ball, ball, [x + dx, y + 0.72, z]);
-    } else if (T.lockers) for (const sx of [1, -1]) { // [more levels] shot lockers by the stern castle, lids open, stacked balls
-      const t = 0.24, z = A.zAt(t), y = A.deckAt(t), x = sx * (A.shape.halfW(t) - 1.3);
-      Ly.add(T.gold ? M.gold : M.oak, box(0.9, 0.5, 1.2, 0.05), [x, y + 0.25, z]);
-      Ly.add(M.iron, box(0.95, 0.08, 1.25, 0.02), [x, y + 0.52, z]);
-      for (const dz of [-0.3, 0, 0.3]) Ly.add(M.ball, ball, [x, y + 0.72, z + dz]);
     }
   },
   // SPY TOWER: lookout spyglass → fore crow's nest + jib-boom glass → tall watchtower at the main masthead with a beacon
   range(A, T, Ly, ship) {
-    if (!T.lookout && !ship?.userData?.art) return; // [Timothy v2] new hull: lookout platform at every level
+    const route = ship.userData.lookoutRoute;
     const glass = lathe(SPYGLASS, seg(8, 5));
     const scope = (p, rx, s = 1) => {
       Ly.add(M.gold, glass, p, [rx, 0, 0], s);
-      if (!LO) Ly.add(M.lens, sph(0.075 * s), [p[0], p[1] + Math.cos(rx) * 1.56 * s, p[2] + Math.sin(rx) * 1.56 * s]);
+      // Dark eyecup, recessed blue glass and graduated brass sections.
+      const at = d => [p[0],p[1]+Math.cos(rx)*d*s,p[2]+Math.sin(rx)*d*s];
+      Ly.add(M.iron,cyl(0.095*s,0.10*s,0.04*s,10),at(-0.012),[rx,0,0]);
+      Ly.add(M.lens,cyl(0.061*s,0.061*s,0.012*s,10),at(-0.033),[rx,0,0]);
+      if (!LO) {
+        Ly.add(M.lens,cyl(0.119*s,0.119*s,0.016*s,12),at(1.551),[rx,0,0]);
+        for (const [d,r] of [[0.32,0.094],[0.78,0.116],[1.29,0.137],[1.51,0.151]])
+          Ly.add(M.iron,cyl(r*s,r*s,0.038*s,12),at(d),[rx,0,0]);
+      }
     };
     const nest = (x, y, z, r, h, gold) => {
       Ly.add(M.plank, cyl(r, r * 0.78, h, 14), [x, y, z]);
@@ -553,15 +664,13 @@ const PARTS = {
       const np = LO ? 4 : 8; for (let i = 0; i < np; i++) { const a = i / np * Math.PI * 2; Ly.add(M.oak, cyl(0.05, 0.05, 0.6, 4), [x + Math.cos(a) * r, y + h / 2 + 0.3, z + Math.sin(a) * r]); }
       Ly.add(gold ? M.gold : M.oak, torus(r, 0.06), [x, y + h / 2 + 0.6, z], [Math.PI / 2, 0, 0]);
     };
-    const m0 = A.masts[0], ny = m0.y + m0.h * 0.84;
-    if (T.watchtower) nest(0, ny + 0.1, m0.z, 1.05, 0.5, T.gold); // lookout rail around the main top (the pirate is up the tower)
-    else { const ry = railCY(A); // [v85] above the sails, on a pole stepped into the masthead
-      Ly.add(M.oak, cyl(0.1, 0.15, ry - A.mainTop + 0.5, 8), [0, (ry + A.mainTop - 0.5) / 2, m0.z]);
-      const art = !!ship?.userData?.art, big = art && T.lookout; // [Timothy v2] lvl 0 (new hull): a plain nest; SPYGLASS I+: a wider gilded nest + a brass glass with a glint
-      nest(0, ry, m0.z, art && !T.lookout ? 0.9 : big ? 1.25 : 1.05, 0.5, T.gold || big);
-      if (big && !T.watchtower) { scope([0.85, ry + 0.6, m0.z + 0.35], Math.PI / 2 - 0.1, 0.85); Ly.add(M.glow, sph(0.13), [0.85, ry + 0.74, m0.z + 1.7]); }
-      Ly.add(M.oak, cyl(0.06, 0.08, 1.75, 6), [0, ry + 0.25 + 0.85, m0.z]); } // flag staff: the flag flies above the lookout's head
-    if (T.watchtower) scope([0.1, ny + 0.75, m0.z + 0.6], Math.PI / 2 - 0.12, 1.1); // [v84] below the tower: the lookout pirate holds this glass
+    addMastClimb(Ly, route, T);
+    if (route.scope) {
+      const {x,y,z} = route.scope;
+      Ly.span(M.oak,[x,route.top,z+0.24],[x,y,z+0.24],0.095,0.062);
+      Ly.add(M.gold,cyl(0.135,0.135,0.10),[x,y-0.08,z+0.24]);
+      scope([x,y,z],Math.PI/2-0.075,T.watchtower ? 1.04 : 0.86);
+    }
     if (T.crowsNest) {
       // [v87] the fore crow's nest sits ON the foremast head (above its topsail / topgallant), not inside the topsail
       const f = A.masts[1], fy = foreNestY(A);
@@ -579,16 +688,6 @@ const PARTS = {
       const t = 0.8, y = A.shape.top(t), x = sx * A.shape.halfW(t) * 0.8, z = A.zAt(t);
       Ly.add(M.oak, cyl(0.07, 0.09, 0.9, 5), [x, y + 0.45, z]);
       scope([x, y + 0.9, z - 0.4], Math.PI / 2 - 0.08, 0.8);
-    }
-    if (T.lamps) { const f = A.masts[1]; for (const sx of [1, -1]) { Ly.add(M.gold, cyl(0.16, 0.22, 0.14, 8), [sx * 0.75, m0.y + m0.h * 0.84 + 0.9, m0.z]); Ly.add(M.glow, sph(0.22), [sx * 0.75, m0.y + m0.h * 0.84 + 0.65, m0.z]); Ly.add(M.glow, sph(0.2), [sx * 0.7, foreNestY(A) + 1.2, f.z]); } } // [more levels] signal lamps on both tops
-    if (T.watchtower) { // tall lattice tower on top of the main mast (above any topmasts) with a glowing beacon
-      const y0 = A.mainTop + 0.4, z = m0.z, r = 0.75, hgt = WATCH_H;
-      Ly.add(M.oak, cyl(0.12, 0.16, 0.9, 8), [0, y0 - 0.15, z]); // [v85] mast head runs up into the tower's foot (no floating tower)
-      for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + Math.PI / 4; Ly.span(M.oak, [Math.cos(a) * 0.25, y0, z + Math.sin(a) * 0.25], [Math.cos(a) * r, y0 + hgt, z + Math.sin(a) * r], 0.06); }
-      nest(0, y0 + hgt, z, WATCH_R, 0.55, true); // [v84] wide enough for the lookout pirate who patrols it (js/crew.js addLookout)
-      Ly.add(M.gold, cyl(0.25, 0.35, 0.25, 10), [0, y0 + hgt + 0.95, z]);
-      Ly.add(M.gleam, sph(0.42), [0, y0 + hgt + 1.35, z]);
-      Ly.add(M.gold, new THREE.ConeGeometry(0.4, 0.5, 10), [0, y0 + hgt + 1.95, z]);
     }
   },
 };
@@ -824,8 +923,9 @@ function buildCompiled(lv, opts, skin) {
   const { quality, skin: _s, pvp: _pvp, ...bopts } = opts;
   const nG = gunCount(lv); let nV = nG + sideExtra(lv); const fG = stretchFor(nG, H.len, 1.55, 1.06);
   const fOf = (n) => stretchFor(n + 0.3 * (n - nG), H.len, GUN_GAP, 1.06); // [v97] the waist grows with the gun row (modest at 4, ~2x at 12); [Raul] nV visual barrels a side, fG = the gameplay stretch (hit box)
-  const kitArt = skin?.shipOpts ? null : { ram: !!TRAITS.armor[lv.armor].ram, poopH: H.poop ? 1.3 * H.depth / 3.1 : 0 }; // [Timothy v2] poopH: the helm climbs onto the poop deck // [Timothy] player ships wear the Blender kit (figurehead clears the armour ram); COMMODORE stays the exact boss build until the boss is remodelled too
-  const mk = (f) => buildShip({ len: H.len, beam: H.beam, depth: H.depth, scheme: 'player', cannonsPerSide: nV, bigGun: W.big || 0, masts: 3, stretch: f, hitLen: H.len * (PV ? Math.min(1.1, fG) : 1), kitArt, ...bopts, ...(skinBuildOpts(skin) || {}) });
+  const captainDeck = { fourth: !!S.fourthMast, upperRise: H.poop ? 1.3 * H.depth / 3.1 : 0 };
+  const kitArt = skin?.shipOpts ? null : { ram: !!TRAITS.armor[lv.armor].ram };
+  const mk = (f) => buildShip({ len: H.len, beam: H.beam, depth: H.depth, scheme: 'player', cannonsPerSide: nV, bigGun: W.big || 0, masts: 3, stretch: f, hitLen: H.len * (PV ? Math.min(1.1, fG) : 1), kitArt, captainDeck, sailTrim: S, ...bopts, ...(skinBuildOpts(skin) || {}) });
   const grow = (f) => { let ship = mk(f); // [Raul] rows with the added barrels that run into the narrow bow: a little more waist (visual; the hit box keeps fG)
   for (let k = 0, ff = f; k < 3 && ship.userData.rowFit < 0.4; k++) { ff *= 1.05; const t = mk(ff); // only while it actually frees the bow guns
     if (t.userData.rowFit > ship.userData.rowFit + 0.1) { disposeShip(ship); ship = t; } else { disposeShip(t); break; } }
@@ -834,10 +934,21 @@ function buildCompiled(lv, opts, skin) {
   while (nV > nG && ship.userData.rowFit < 0.3) { disposeShip(ship); nV--; ship = grow(f0); } // never below the gameplay guns (one ball per barrel)
   for (let k = 0, ff = f0; k < 4 && ship.userData.rowFit < 0.3; k++) { ff *= 1.06; disposeShip(ship); ship = mk(ff); } // still no room at the bow: a bit more waist
   const ud = ship.userData, A = anchors(ud, lv);
-  ud.sails.forEach(s => s.children.forEach(c => c.scale.set(S.w, S.h, 1)));
-  if (S.top) ud.layout.flagPole.position.y += A.masts[0].h * S.top;
-  if (TRAITS.range[lv.range].watchtower) ud.layout.flagPole.position.y = A.mainTop + 0.4 + WATCH_H + 2.3;
-  else if (TRAITS.range[lv.range].lookout || ud.art) ud.layout.flagPole.position.y = railCY(A) + 0.25 + 1.55; // [v85] the flag flies from a staff on the raised rail, over the lookout
+  const R = TRAITS.range[lv.range], main = A.masts[0];
+  const top = R.watchtower ? A.mainTop + 0.4 + WATCH_H + 0.275 : railCY(A) + 0.25;
+  const climb = lookoutRoute({ mast: main.z, floor: ud.walkInfo.deckY(main.z-1.02), top, tower: R.watchtower, scope: R.lookout });
+  // Join the two routes at the doorway turning point. Sample actual
+  // planking all the way to the first rung, including stretched hulls.
+  const landing = ud.captainRoute.path.find(p => !p.x && p.z > ud.captainRoute.door.z);
+  const start = climb.path[0], n = Math.ceil((start.z - landing.z) / 0.4);
+  climb.approach = Array.from({length:n+1}, (_,i) => {
+    const z = landing.z + (start.z - landing.z)*i/n;
+    return {x:0,y:ud.walkInfo.deckY(z),z};
+  });
+  ud.lookoutRoute = climb;
+  ud.layout.sailTop = S.top || 0;
+  ud.layout.yardScale = S.w;
+  ud.layout.flagPole.position.copy(climb.flag);
   // merge every trait's parts into one mesh per material (+ outlines), add the animated / functional extras
   const buckets = new Map(), extraMuzzles = [];
   ud.traitBoxes = {};
@@ -864,13 +975,13 @@ function buildCompiled(lv, opts, skin) {
   if (extraMuzzles.some(m => m.userData.order < 100)) { ud.muzzles.port = []; ud.muzzles.star = []; } // [v95] big deck guns: their own tip markers replace buildShip's
   extraMuzzles.sort((a, b) => a.userData.order - b.userData.order).forEach(m => ud.muzzles[m.userData.upgMuzzle].push(m));
   ud.deckGuns = nV; ud.fireGuns = nG; // [Raul] the first nV muzzles a side are the deck row (stern -> bow); a volley fires nG of them spread along it
-  // [v84] SPY TOWER lookout: a pirate with a telescope patrols the highest lookout platform (the main-top rail from SPYGLASS II,
-  // the watchtower from SPYGLASS V). Merged into the crew mesh: no extra draw call, culled with the crew, Low quality too.
-  { const R = TRAITS.range[lv.range];
-    if (R.lookout || ud.art) { const m0 = A.masts[0]; // [Timothy v2] new hull: the lookout platform above the sails at every level (SHIP_RULES)
-      const at = R.watchtower ? { x: 0, y: A.mainTop + 0.4 + WATCH_H + 0.275, z: m0.z } : { x: 0, y: railCY(A) + 0.25, z: m0.z }; // [v85] above the sails
-      addLookout(ship, ud.body, { at, r: R.watchtower ? 0.9 : 0.72, size: R.watchtower ? 1.1 : 0.95 });
-      ud.anchors?.push({ role: 'lookout', index: 0, pos: new THREE.Vector3(at.x, at.y, at.z), facing: 0, radius: R.watchtower ? 0.9 : 0.72, platformR: R.watchtower ? WATCH_R : 1.05 }); } }
+  // The lookout patrols the starboard side, leaving the ladder and
+  // the port-side spyglass clear. Keep the unupgraded bonus-free nest.
+  if (R.lookout || ud.art) {
+    const at = { x: -0.85, y: top, z: main.z + 0.88 };
+    addLookout(ship, ud.body, { at, r: 0.29, size: R.watchtower ? 1.1 : 0.95 });
+    ud.anchors?.push({ role: 'lookout', index: 0, pos: new THREE.Vector3(at.x,at.y,at.z), facing: 0, radius: 0.29, platformR: climb.radius });
+  }
   if (ud.art && TRAIT_IDS.some(id => lv[id] && lv[id] >= TRAITS[id].length - 1)) { // [Timothy v2] any upgrade at MAX: gold-edged crimson swallowtail streamer over the flag
     const fp = ud.layout.flagPole, fw = fp.userData.fw || 6, fh = fp.userData.fh || 4, L0 = fw * 1.5, H0 = Math.max(0.45, fh * 0.16), n = 16;
     const mk = (grow) => { const pos = [], idx = [];
@@ -883,7 +994,11 @@ function buildCompiled(lv, opts, skin) {
     const back = new THREE.Mesh(mk(0.18), gold), front = new THREE.Mesh(mk(0), red); front.position.x = 0.03; back.position.z = 0.06; back.scale.set(1, 1, 1.04);
     if (LO) st.add(front); else st.add(back, front); fp.add(st); ud.maxStreamer = st;
   }
-  placeCrew(ship, deckObstacles(A, lv, ship)); // [Raul] gunners + deck walkers round this build's guns and deck parts (magazine, mortar, 4th mast, racks, lockers)
+  const crewReserve = [-0.51, 0.51, A.zB, A.masts[0].z - 0.4];
+  const deckObstaclesForCrew = deckObstacles(A, lv, ship, crewReserve);
+  // The player uses the actual parts, not the aisle reserved to keep crew out.
+  ud.playerDeckProps = deckObstaclesForCrew.filter(q => q !== crewReserve);
+  placeCrew(ship, deckObstaclesForCrew); // gunners avoid deck parts and the reserved passage
   dressCrew(ud.body, skin?.crewOutfit || skin?.id || 'classic'); // [v85] crew + lookout wear the skin's colours (recolours this ship's crew buffer only)
   // skin material effects (ghost glow / golden gleam) on everything, never on the water lid
   const fx = skinMaterialFx(skin);
@@ -891,6 +1006,7 @@ function buildCompiled(lv, opts, skin) {
   ship.userData.skinId = skin?.id || 'classic'; // per-ship skin hooks (e.g. diamondTick) key off this
   classicSloopArt(ship, lv, opts, skin);
   if (opts.pvp || skin?.wavesLooks) runPartsOverride(ship, skin, { quality: opts.quality, levels: lv }); // [pvp skins] PvP builds + the Waves skins that share an upgraded look (js/skinLooks.js); CLASSIC never changes
+  bindShipMotion(ship);
   // whole-ship scale from the overall upgrade count; hitbox / wake / camera read these
   const s = extraScale(lv);
   ship.scale.setScalar(s);

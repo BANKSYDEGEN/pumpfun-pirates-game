@@ -48,14 +48,15 @@ const SATIN_FRAG = `
   totalEmissiveRadiance = totalEmissiveRadiance * 0.07
     + vec3(0.68, 0.39, 0.14) * (0.034 + hill * 0.095 + softSpec + fres * 0.075) * uGK;`;
 const TRIM_FRAG = `
-  float hill = smoothstep(-0.28, 0.68, Rw.y);
+  float sky = smoothstep(-0.22, 0.57, Rw.y);
   float sun = max(dot(Rw, normalize(vec3(0.45, 0.75, 0.48))), 0.0);
-  float b = fract(dot(vKW, vec3(0.09, 0.06, 0.07)) - uKT * 0.31 - uPhase);
-  float sweep = (1.0 - smoothstep(0.0, 0.034, abs(b - 0.5))) * (0.08 + fres * 0.12);
-  float gleam = pow(sun, 23.0) * 0.24 + pow(sun, 75.0) * 0.32 + sweep;
-  totalEmissiveRadiance = totalEmissiveRadiance * 0.16
-    + (vec3(0.83, 0.54, 0.24) * (0.09 + hill * 0.20 + fres * 0.20)
-      + vec3(1.0, 0.88, 0.64) * gleam) * uTint * uGK;`;
+  float rim = 1.0 - smoothstep(0.01, 0.094, abs(Rw.y - 0.07));
+  float gleam = pow(sun, 28.0) + pow(sun, 160.0) * 3.5 + rim * 0.82;
+  float glint = pow(0.5 + 0.5 * cos(dot(Rw.xz,vec2(9.7,13.1)) + uKT * 1.9 + uPhase * 6.28), 14.0);
+  diffuseColor.rgb *= vec3(0.81, 0.68, 0.47);
+  totalEmissiveRadiance = totalEmissiveRadiance * 0.12
+    + (vec3(1.0, 0.57, 0.093) * (0.22 + sky * 0.76 + fres * 0.72)
+      + vec3(1.0, 0.88, 0.49) * (gleam + glint * (0.32 + fres))) * uTint * uGK;`;
 const CLOTH_FRAG = `
   float env = smoothstep(-0.30, 0.78, Rw.y);
   totalEmissiveRadiance = totalEmissiveRadiance * 0.10
@@ -276,7 +277,12 @@ function buildExterior(ud) {
 
   // Scroll-end brass inlay on the existing flat quarterdeck surface. All
   // runs are edge inlays, not new steps/walls; max height 12 mm.
-  const ta=.023,tb=art.tB-.032,Y=art.Q+.011;
+  const ta=.023,Y=art.Q+.011;
+  // Stop the scrollwork on solid deck before the two open stairwells.
+  let tb=art.tB-.032;
+  if (ud.captainRoute) {
+    while(tb>ta && zAt(tb)>ud.captainRoute.lower.toZ-0.17)tb-=.005;
+  }
   if(tb>ta+.045)for(const s of [-1,1]){
     const w=t=>Math.max(.10,xOn(t,art.Q)-.30);
     for(const [gap,tone] of [[0,0],[.15,2]]){
@@ -321,8 +327,8 @@ function artisanToon(){return toon(0xffffff,null,{side:THREE.DoubleSide,vertexCo
 function attachFlagship(ctx) {
   const {ud}=ctx, {layout:L,art}=ud;
   if(!L?.shape || !L.zAt || !art?.railY || !Number.isFinite(art.Q))return;
-  const rig=ctx.body.children.find(o=>o.isLineSegments&&o.geometry?.attributes.position?.count===L.mastDefs.length*10+6);
-  const key=[ud.baseLen,ud.len,ud.beam,ud.depth,L.stretch,art.tB,art.Q,L.mastDefs.length,!!rig].join('|');
+  const rig=ctx.body.children.find(o=>o.isLineSegments&&o.userData.shipRig);
+  const key=[ud.baseLen,ud.len,ud.beam,ud.depth,L.stretch,art.tB,art.Q,L.mastDefs[0][0],L.mastDefs.length,L.yardScale,L.sailTop,!!rig].join('|');
   let geo=flagshipGeometry.get(key);
   if(!geo){
     geo=buildExterior(ud);
@@ -339,20 +345,54 @@ function attachFlagship(ctx) {
   }
   add(geo.wood,showWood ||= artisanToon(),'golden-wales-gallery');
   add(geo.gilt,showGold ||= injectShine(artisanToon(),TRIM_FRAG.replace(' * uTint * uGK',' * uGK'),
-    {uPhase:{value:.22},uGK:{value:.31}},'galleon-cast-gilt'),'golden-castwork');
+    {uPhase:{value:.22},uGK:{value:.63}},'galleon-cast-gilt'),'golden-castwork');
   const moor=add(geo.rig,showRope ||= artisanToon(),'golden-standing-rig');
   if(moor && rig)ctx.hide(rig);
 }
 
-// The broad gilded planks are an authored Golden-only wood tone, not a glow
-// pass. Preserve the source grain, AO, waterline varnish and normal maps.
-// Match the exact hull map after skinMaterialFx clones the native material.
-function dressGoldenBroadHull(m) {
+// Keep the textured strakes and their shadows in the reflection. The horizon
+// follows the rolled hull normal, while reflected water moves along the strakes.
+const GOLD_PLATE = `
+  vec3 goldR = Rw;
+  float leeward = max(0.0, sign(vPlate.x) * uShipMotion.y);
+  float chop = sin(vPlate.z * 2.1 + uKT * 2.5 + sin(vPlate.y * 9.0 - uKT));
+  float tide = sin(vPlate.y * 5.1 + vPlate.z * 0.63 - uKT * 1.8 + chop * 0.35);
+  float h = goldR.y + chop * 0.019 + tide * (0.036 + uShipMotion.x * 0.038);
+  float horizon = 1.0 - smoothstep(0.012, 0.082, abs(h - 0.065));
+  vec3 sea = mix(vec3(0.25, 0.073, 0.005), vec3(0.87, 0.395, 0.025), smoothstep(-0.1, 0.9, -h + tide * 0.15));
+  vec3 sky = mix(vec3(1.22, 0.83, 0.25), vec3(0.63, 0.255, 0.014), smoothstep(0.09, 0.84, h));
+  vec3 env = mix(sea, sky, smoothstep(0.008, 0.11, h));
+  // Use the scene key direction, including in the inspection and shop lights.
+  #if NUM_DIR_LIGHTS > 0
+    float sun = max(0.0, dot(reflect(-Vv, Nv), directionalLights[0].direction));
+  #else
+    float sun = max(0.0, dot(goldR, normalize(vec3(0.45, 0.75, 0.48))));
+  #endif
+  float pass = cos(vPlate.z * 0.56 + vPlate.y * 1.04 + goldR.x * 1.4 + goldR.z * 1.9 + uKT * 1.18 + uPhase * 6.283);
+  float flash = smoothstep(0.86, 1.0, pass) * (0.23 + 0.19 * uShipMotion.x + 0.21 * leeward);
+  float pin = smoothstep(0.991, 1.0, pass) * (0.45 + 0.39 * tide);
+  float grain = dot(diffuseColor.rgb, vec3(0.32, 0.59, 0.09));
+  float foil = smoothstep(0.017, 0.19, grain) * smoothstep(0.045, 0.29, diffuseColor.g / max(0.02, diffuseColor.r));
+  vec3 gold = env * (0.54 + 0.57 * sqrt(grain)) + vec3(1.0, 0.68, 0.14) * (fres * 0.72 + flash);
+  gold += vec3(1.0, 0.88, 0.54) * (0.74 * horizon + pin + pow(sun, 28.0) * 0.45 + pow(sun, 220.0) * 2.0);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.38, 0.30, 0.17), foil);
+  totalEmissiveRadiance = mix(totalEmissiveRadiance, gold, foil);`;
+
+function dressGoldenBroadHull(m, F) {
   const n = m.clone();
   n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey;
-  n.color.multiply(new THREE.Color(0xfffae8));
-  n.emissive.set(0x966719); n.emissiveIntensity = .075;
+  // Reuse the kit normal map at a polished scale so the sky stays legible.
+  n.normalScale.multiplyScalar(0.46);
   n.userData.galleonBroadGold = true;
+  n.userData.shipMotion = true;
+  injectShine(n, GOLD_PLATE, { uPhase: F.uPhase }, 'gold-plate');
+  const shine = n.onBeforeCompile;
+  n.onBeforeCompile = (s, r) => {
+    shine(s, r);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlate;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlate = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlate; uniform vec2 uShipMotion;');
+  };
   return n;
 }
 
@@ -364,7 +404,7 @@ function dressFlagship(m, K, F) {
   if (m.isMeshToonMaterial) {
     const key = m.customProgramCacheKey?.() || '';
     if (K.gold?.map && m.map === K.gold.map)
-      return goldify(m, F, { k:.42, lumK:1.25, finish:'trim' });
+      return goldify(m, F, { k:.66, lumK:1.25, finish:'trim' });
     const n = m.clone();
     n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey;
     // Retain the texture, raked AO, normal map and animated sail hooks. Ink,
@@ -394,7 +434,9 @@ export function goldenPartsOverride(ship, ctx) {
   const done = new Map(), crewMaterials = ultra || flagship ? new Map() : done, sw = (m, crew = false) => {
     const cache = crew ? crewMaterials : done;
     if (cache.has(m)) return cache.get(m); if (m.userData.pvpGold) return m; let n = m;
-    if (art && !crew && m.isMeshToonMaterial && K.hullMap && m.map === K.hullMap) n = dressGoldenBroadHull(m);
+    if (art && !crew && m.isMeshToonMaterial && m.map && (m.map === K.hullMap || m.map === K.upper?.map)) {
+      n = dressGoldenBroadHull(m, F);
+    }
     else if (flagship && !crew) n = dressFlagship(m,K,F);
     else if (m.side === THREE.BackSide && m.isMeshBasicMaterial) { n = m.clone(); n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey; n.color.set(0x3a2200); }
     else if (m.isMeshToonMaterial) { const sourceKey = m.customProgramCacheKey?.() || '', sail = sourceKey.startsWith('sail');

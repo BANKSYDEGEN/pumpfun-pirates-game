@@ -4,6 +4,7 @@
 //   materialFx(material) + partsOverride()  -> PvP-only material + shape changes (Raul's API, partsOverride.js);
 //                                              gated by opts.pvp in the compiler, so solo ships never change
 //   tick(mesh, { speed, alive, dt, t })     -> per-frame effects for local AND remote ships (see SHIP_TICKS)
+import { stepShipMotion } from './shipMotion.js';
 import { registerSkin, getSkin, SKINS } from './skins.js';
 import { PRESTIGE_GRANT_LV } from './prestige.js'; // [prestige] skins given free at a prestige level
 import './skinLooks.js'; // golden / ghost / blood / midnight looks (shared with Waves)
@@ -31,7 +32,7 @@ applyTierLooks([...SKINS, ...MOBILE_SKINS]);
 // Per-ship tick contract: tick(mesh, { speed (world units/s), alive, dt, t }) runs every frame for every PvP ship
 // (yours and other players'); each is a no-op unless mesh.userData.skinId matches its skin. A new skin file adds its tick here.
 export const SHIP_TICKS = [diamondTick, goldenTick, ghostTick, krakenTick, flamingRedesignTick, tierTick];
-export function shipTick(mesh, o) { for (const f of SHIP_TICKS) { try { f(mesh, o); } catch (e) { SHIP_TICKS.splice(SHIP_TICKS.indexOf(f), 1); console.warn('[pvp skins] tick failed', e); } } }
+export function shipTick(mesh, o) { stepShipMotion(mesh, o); for (const f of SHIP_TICKS) { try { f(mesh, o); } catch (e) { SHIP_TICKS.splice(SHIP_TICKS.indexOf(f), 1); console.warn('[pvp skins] tick failed', e); } } }
 
 export const TIERS = PVP_SKIN_TIERS;
 export const tierOf = (id) => TIERS.find(t => t.id === id) || null;

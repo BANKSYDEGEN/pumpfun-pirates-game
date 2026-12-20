@@ -8,6 +8,18 @@ import { THREE, toon, place, taperTube, injectShine, fxOf, hash, wind, liftRig, 
 export const KRAKEN_KILLS = 600; // change the tier here only
 
 const FLESH = new THREE.Color(0x4a1f6a), CUP = new THREE.Color(0xe0b8ff), HEAD = new THREE.Color(0x3a1656);
+// taperTube indexes a longitudinal edge first, so its front faces look
+// inward. Turn only these tubes out before merging the head and cup meshes.
+function outwardTube(...args) {
+  const tube = taperTube(...args);
+  const index = tube.geo.index.array;
+  for (let i = 0; i < index.length; i += 3) {
+    const second = index[i + 1];
+    index[i + 1] = index[i + 2]; index[i + 2] = second;
+  }
+  tube.geo.computeVertexNormals();
+  return tube;
+}
 function paint(g, c, sway = null) {
   g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
@@ -39,15 +51,23 @@ function geos(ud, low, muzX) {
     const P = [[X0 + 1.6, -2.6, z0 - lean], [X0 + 0.9, -0.9, z0 - lean * 0.6], [X0 + 0.35, top * 0.45, z0 - lean * 0.3], [X0 + 0.15, top + 0.55, z0 - lean * 0.1],
       [W + 1.15, R + 1.15 * c, z0 + lean * 0.1], [W + 1.25, R + 2.0 * c, z0 + lean * 0.3], [W + 2.1, R + 2.35 * c, z0 + lean * 0.45], [W + 2.9, R + 1.7 * c, z0 + lean * 0.55], [W + 2.7, R + 1.0 * c, z0 + lean * 0.5]]
       .map(p => new THREE.Vector3(sx * p[0], p[1], p[2]));
-    const r0 = 0.7, r1 = 0.07, { geo, curve } = taperTube(P, r0, r1, low ? 16 : 28, low ? 5 : 7);
+    const r0 = 0.7, r1 = 0.07, { geo, curve } = outwardTube(P, r0, r1, low ? 16 : 28, low ? 5 : 7);
     { const a = geo.attributes.sway.array; for (let q = 0; q < a.length; q++) a[q] += (i + 1) * 2; } // tentacle id in the integer part (phase), u in [0,1]
     parts.push(paint(geo, FLESH));
     for (let k = 0; k <= 40; k++) { const u = k / 40, p = curve.getPointAt(u); probe.push([p.x, p.y, p.z, r0 + (r1 - r0) * u, (i + 1) * 2 + u]); }
     // suction cups on the underside of the arch (facing the sea / the hull side below them)
     const nc = low ? 5 : 9;
     for (let k = 1; k <= nc; k++) { const u = 0.12 + k / (nc + 1) * 0.7, c = curve.getPointAt(u), r = r0 + (r1 - r0) * u, cr = Math.max(0.07, r * 0.42);
-      const cp = [c.x - sx * r * 0.55, c.y - r * 0.45, c.z];
-      parts.push(paint(place(new THREE.SphereGeometry(cr, 6, 4), cp, [0, 0, sx * Math.PI / 2], [1, 0.45, 1]), CUP, u + (i + 1) * 2));
+      // A flared lip with the dark arm visible through it. Follow the
+      // tangent around the curl so the cups sit on the skin throughout.
+      const tangent = curve.getTangentAt(u);
+      const axis = new THREE.Vector3(-sx * 0.55, -0.67, Math.sign(lean) * 0.88)
+        .projectOnPlane(tangent).normalize();
+      const cp = c.addScaledVector(axis, r * 0.99).toArray();
+      const cup = new THREE.TorusGeometry(cr * 0.69, cr * 0.31, low ? 3 : 4, low ? 6 : 8);
+      cup.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis));
+      cup.translate(...cp);
+      parts.push(paint(cup, CUP, u + (i + 1) * 2));
       probe.push([...cp, cr, (i + 1) * 2 + u]); }
   });
   // the kraken's head surfaces off the port bow (clear of the stem, figurehead, bowsprit and ram): mantle, brow ridge, eyes and
@@ -57,7 +77,7 @@ function geos(ud, low, muzX) {
   probe.push([0, hy + 0.5 * hs, hz, 1.0 * hs, 0], [0, hy + 1.1 * hs, hz - 0.2, 0.8 * hs, 0], [0, hy - 0.1 * hs, hz + 0.1, 0.8 * hs, 0]);
   parts.push(paint(place(new THREE.TorusGeometry(0.62 * hs, 0.14 * hs, 5, 12, Math.PI), [0, hy + 0.35 * hs, hz + 0.55 * hs], [0.2, 0, 0]), HEAD));
   for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.5, pts = []; for (let k = 0; k <= 6; k++) { const u = k / 6; pts.push(new THREE.Vector3(Math.sin(a) * (0.5 + u * 0.4) * hs + Math.sin(u * 5) * 0.15 * Math.sign(a || 1), hy - 0.3 * hs - u * 1.4 * hs + Math.sin(u * 4) * 0.2, hz + 0.4 * hs + Math.cos(a) * u * 0.9 * hs)); }
-    const { geo: tg, curve } = taperTube(pts, 0.26 * hs, 0.05, low ? 8 : 12, 5); { const a = tg.attributes.sway.array; for (let q = 0; q < a.length; q++) a[q] = a[q] * 0.7 + (10 + i) * 2; } // figurehead arms: gentler
+    const { geo: tg, curve } = outwardTube(pts, 0.26 * hs, 0.05, low ? 8 : 12, 5); { const a = tg.attributes.sway.array; for (let q = 0; q < a.length; q++) a[q] = a[q] * 0.7 + (10 + i) * 2; } // figurehead arms: gentler
     for (let k = 0; k <= 12; k++) { const u = k / 12, p = curve.getPointAt(u); probe.push([p.x, p.y, p.z, 0.26 * hs + (0.05 - 0.26 * hs) * u, (10 + i) * 2 + u * 0.7]); }
     parts.push(paint(tg, FLESH)); }
   for (const sx of [1, -1]) eyes.push(place(new THREE.SphereGeometry(0.2 * hs, 8, 6), [sx * 0.45 * hs, hy + 0.3 * hs, hz + 0.88 * hs]));
@@ -75,11 +95,23 @@ const SWAY_V = `#include <begin_vertex>
   { // [v87] organic curl: a wave travels from base to tip, bending more toward the tip, each tentacle on its own phase.
     // sway = tentacle id * 2 + u (u: 0 root .. 1 tip; id 0 = rigid). Sideways motion only pushes AWAY from the hull centreline.
     float id = floor(sway * 0.5), u = sway - id * 2.0;
+    vPulse = vec3(u, id * 1.93 + uKPhase, step(0.5, id) * sign(position.x));
     if (id > 0.5) { float ph = id * 1.93 + uKPhase, w = u * u * (3.0 - 2.0 * u), t = uKT * 1.1;
       float a = sin(t - u * 4.5 + ph), b = cos(t * 0.8 - u * 3.5 + ph * 1.7);
       float amp = (id > 9.5 ? 0.25 : 0.75) * min(uSway, 1.6);
       transformed += vec3(sign(position.x) * abs(b) * 0.35, a * 0.55 + 0.2 * b, b * 0.8 + a * 0.3) * w * amp; } }`;
-const SLIME = `totalEmissiveRadiance += vec3(0.55, 0.25, 0.9) * fres * 0.7 + vec3(0.9, 0.7, 1.0) * pow(max(dot(Rw, normalize(vec3(0.45, 0.75, 0.48))), 0.0), 40.0) * 0.8;`;
+// The same arc coordinate drives a travelling bioluminescent wave on each
+// arm and its suckers, so the flashes stay seated on the swaying geometry.
+const SLIME = `
+  float wave = cos(9.8 * vPulse.x - uKT * 2.74 - vPulse.y);
+  float pulse = smoothstep(0.47, 1.0, wave) * abs(vPulse.z);
+  float pearl = smoothstep(0.33, 0.63, diffuseColor.r);
+  float drive = 0.49 + uShipMotion.x * 0.36 + 0.25 * max(0.0, vPulse.z * uShipMotion.y);
+  float spec = max(dot(Rw, normalize(vec3(0.45, 0.75, 0.48))), 0.0);
+  vec3 tide = mix(vec3(0.44, 0.058, 0.92), vec3(0.17, 0.98, 0.83), pearl);
+  totalEmissiveRadiance += vec3(0.35, 0.11, 0.72) * fres * 0.64
+    + tide * pulse * drive * (0.39 + fres + pearl * 0.84)
+    + vec3(0.74, 0.81, 1.0) * (pow(spec, 19.0) * 0.21 + pow(spec, 130.0) * 1.29);`;
 export function krakenPartsOverride(ship, ctx) {
   const low = ctx.quality === 'low', F = fxOf(ship);
   ship.updateMatrixWorld(true); const v = new THREE.Vector3(); let muzX = 0;
@@ -88,13 +120,28 @@ export function krakenPartsOverride(ship, ctx) {
   F.uSway = { value: 1 }; F.uKPhase = { value: hash(ship.id) * 6.28 };
   // per-ship clone (same program) so each ship sways on its own phase / speed
   const m = toon(0xffffff, null, { vertexColors: true }); m.emissive = new THREE.Color(0x1a0630); m.emissiveIntensity = 0.5;
+  m.userData.shipMotion = true;
   injectShine(m, SLIME, {}, 'pvp-kraken');
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => { prev(s, r); s.uniforms.uSway = F.uSway; s.uniforms.uKPhase = F.uKPhase;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sway; uniform float uSway; uniform float uKPhase; uniform float uKT;').replace('#include <begin_vertex>', SWAY_V);
-    s.uniforms.uKT = s.uniforms.uKT || wind.uTime; };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sway; varying vec3 vPulse; uniform float uSway; uniform float uKPhase; uniform float uKT;').replace('#include <begin_vertex>', SWAY_V);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPulse; uniform vec2 uShipMotion;');
+  };
   const flesh = new THREE.Mesh(G.flesh, m); flesh.userData.sharedGeo = true; ctx.add(flesh);
   const eye = new THREE.MeshBasicMaterial(); eye.color.set(0xd8ff4a).multiplyScalar(2.4);
+  eye.onBeforeCompile = (s) => {
+    s.uniforms.uKTime = wind.uTime;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIris;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIris = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vIris; uniform float uKTime;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 gaze = vIris.xy - vec2(0.13 * sin(uKTime * 0.86), 0.02);
+        float slit = length(gaze * vec2(4.1, 1.41));
+        float blink = smoothstep(0.996, 1.0, cos(uKTime * 1.13));
+        float lid = 1.0 - smoothstep(0.79, 0.99, abs(vIris.y) + blink);
+        diffuseColor.rgb = mix(vec3(0.018, 0.004, 0.043), diffuseColor.rgb, lid * smoothstep(0.72, 1.0, slit));`);
+  };
+  eye.customProgramCacheKey = () => 'kraken-iris';
   const e = new THREE.Mesh(G.eyes, eye); e.userData.sharedGeo = true; ctx.add(e); flesh.userData.kraken = e.userData.kraken = true; ctx.ud.krakenFx = F;
   signatureWake(ship, ctx, { c0: 0xe0a0ff, c1: 0x7a20ff, n: 44, size: 330, rise: 0.3 }); // bioluminescent wake
   liftRig(ctx, { lift: 0.5, sx: 1.1, sy: 1.2, sz: 1.1 });

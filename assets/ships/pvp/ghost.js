@@ -8,10 +8,35 @@ import { THREE, toon, place, merge, meshOf, loftHull, injectShine, fxOf, hash, w
 
 export const GHOST_KILLS = 100; // [prestige] BANKSY (was 1500); the BUY goal itself: js/shopCatalog.js + pvp lib.ts SHOP_ITEMS
 
+// Keep the mist tied to the ship. Ripples peel aft as a turn lifts one flank.
 const SPECTRAL = `
-  float flick = 0.75 + 0.25 * sin(uKT * 5.0 + vKW.z * 0.4) * sin(uKT * 1.7 + vKW.x);
-  float wisp = 0.5 + 0.5 * sin(vKW.y * 3.0 - uKT * 2.0 + sin(vKW.z * 0.7 + uKT) * 2.0);
-  totalEmissiveRadiance += vec3(0.25, 1.0, 0.6) * (fres * 1.4 + wisp * 0.18) * flick * uGK;`;
+  float lift = max(0.0, sign(vGhostP.x) * uShipMotion.y);
+  float drift = vGhostP.z + 0.52 * uKT + vGhostP.y * (0.42 + 0.78 * uShipMotion.x);
+  float curl = sin(1.45 * drift - uKT * 0.45 + sin(vGhostP.y * 2.3 - uKT * 1.7));
+  float surge = sin(drift * 0.82 + 0.51 * curl + uKT);
+  float crest = vGhostP.y - 0.76 - lift * 0.56 - surge * (0.42 + uShipMotion.x * 0.28) - curl * 0.13;
+  float veil = exp(-abs(crest) * 1.7);
+  float thread = 1.0 - smoothstep(0.015, 0.078 + fwidth(crest), abs(crest));
+  float ripple = sin(4.2 * drift + 2.7 * curl - vGhostP.y * 2.0);
+  float sheet = smoothstep(0.42, 1.0, ripple) * (0.15 + 0.85 * veil);
+  float plank = abs(fract(vGhostP.y * 3.2 + vGhostP.z * 0.027) - 0.5);
+  float joint = smoothstep(0.008, 0.065 + fwidth(plank), plank);
+  vec3 depth = mix(vec3(0.015, 0.074, 0.085), vec3(0.025, 0.31, 0.23), veil);
+  diffuseColor.rgb *= 0.58 + joint * 0.28;
+  totalEmissiveRadiance = depth * (0.57 + joint * 0.43)
+    + vec3(0.05, 0.73, 0.69) * (sheet * 0.61 + fres * 0.75)
+    + vec3(0.43, 1.0, 0.51) * thread * (0.41 + 0.32 * sheet + lift * 0.25);`;
+const GHOST_CLOTH = `
+  #ifdef USE_ALPHAMAP
+    vec2 uvGhost = vAlphaMapUv;
+    float foot = 1.0 - smoothstep(0.04, 0.59, uvGhost.y);
+    float wave = sin(uvGhost.y * 9.0 - uKT * 2.1 + uvGhost.x * 5.0);
+    float wisp = sin(uvGhost.x * 34.0 + wave * 1.72 - uKT * 0.83);
+    // The filtered cutout already contains the ripped silhouette.
+    float fringe = 1.0 - smoothstep(0.51, 0.99, texture2D(alphaMap, uvGhost).g);
+    totalEmissiveRadiance += vec3(0.16, 0.92, 0.68) *
+      (foot * (0.21 + 0.42 * smoothstep(0.22, 1.0, wisp)) + 0.78 * fringe + 0.22 * fres);
+  #endif`;
 let _torn = null;
 function tornTex() { // ragged holes + shredded foot (alpha map; white = cloth)
   if (_torn) return _torn;
@@ -28,6 +53,7 @@ function tornSail(m) {
   if (_sail.has(m)) return _sail.get(m);
   const n = m.clone(); n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey;
   n.alphaMap = tornTex(); n.alphaTest = 0.5; n.transparent = true; n.depthWrite = false;
+  injectShine(n, GHOST_CLOTH, {}, 'spectral-cloth');
   _sail.set(m, n); return n;
 }
 const _geo = new Map();
@@ -55,17 +81,25 @@ function geos(ud, low) {
 // waterline mist: soft puffs that rise, swell and stream aft with the ship's own speed (GPU-animated)
 const _mistMat = new THREE.ShaderMaterial({
   uniforms: { uT: wind.uTime, uSpeed: { value: 0 }, uAlive: { value: 1 }, uBox: { value: new THREE.Vector3() } },
-  vertexShader: `attribute vec3 seed; uniform float uT; uniform float uSpeed; uniform float uAlive; uniform vec3 uBox; varying float vA;
+  vertexShader: `attribute vec3 seed; uniform float uT; uniform float uSpeed; uniform float uAlive; uniform vec3 uBox; varying float vA; varying float vPhase;
     void main(){ float life = fract(uT * (0.08 + seed.z * 0.06) + seed.x);
-      float side = seed.y < 0.5 ? -1.0 : 1.0;
+      float side = fract(seed.x * 17.3) < 0.5 ? -1.0 : 1.0;
       vec3 p = vec3(side * uBox.x * (0.45 + life * 0.5), 0.2 + life * 2.2, (seed.y * 2.0 - 1.0) * uBox.y * 0.5 - life * uSpeed * uBox.y * 0.6);
       p.x += sin(uT * 0.7 + seed.x * 20.0) * 0.6;
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
-      vA = sin(life * 3.14159) * 0.32 * uAlive;
+      vPhase = seed.x * 23.0 + uT * 1.3;
+      vA = sin(life * 3.14159) * 0.26 * uAlive;
       gl_PointSize = (3.5 + life * 5.0) * 120.0 / max(1.0, -mv.z) * (1.0 + seed.z);
       gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = pow(max(0.0, 1.0 - d * 2.0), 1.8) * vA; if (a < 0.01) discard;
-      gl_FragColor = vec4(vec3(0.55, 1.0, 0.78) * a, a); }`,
+  fragmentShader: `varying float vA; varying float vPhase;
+    void main(){
+      vec2 p = gl_PointCoord - 0.5;
+      float soft = 1.0 - smoothstep(0.04, 0.5, length(p));
+      float curve = p.y - 0.09 * sin(p.x * 7.1 + vPhase) - 0.035 * sin(p.x * 18.0 - vPhase);
+      float strand = exp(-abs(curve) * 21.0);
+      float a = vA * soft * (0.28 + 0.72 * strand);
+      if (a < 0.006) discard;
+      gl_FragColor = vec4(mix(vec3(0.09, 0.64, 0.67), vec3(0.53, 1.0, 0.65), strand), a); }`,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
 });
 const _mistGeo = new Map();
@@ -84,12 +118,22 @@ export function ghostPartsOverride(ship, ctx) {
   const art = !!ctx.ud.art; // [Timothy v2] new hull: keep its shape, make it spectral (no rib cage over the castles)
   if (!art) { ctx.hide(ctx.base.hull); ctx.hide(ctx.base.hullOutline); }
   _hullMat = _hullMat || (() => { const m = toon(0x3f6e5c, null, { side: THREE.DoubleSide }); // opaque: the sea never shows through the hull
-    m.emissive = new THREE.Color(0x26c070); m.emissiveIntensity = 0.55; return injectShine(m, SPECTRAL, { uGK: { value: 1 } }, 'pvp-ghost'); })();
+    m.userData.shipMotion = true;
+    injectShine(m, SPECTRAL, {}, 'pvp-ghost');
+    const shine = m.onBeforeCompile;
+    m.onBeforeCompile = (s, r) => {
+      shine(s, r);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGhostP;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGhostP = position;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGhostP; uniform vec2 uShipMotion;');
+    };
+    return m;
+  })();
   _ribMat = _ribMat || (() => { const m = toon(0x2a3a32, null); m.emissive = new THREE.Color(0x0f4a2a); m.emissiveIntensity = 0.5; return m; })();
   if (art) { if (ctx.base.hull) ctx.base.hull.material = _hullMat; }
   else { meshOf(G.ribs, _ribMat, ctx, { outline: low ? 0 : 0.04 });
   meshOf(G.hull, _hullMat, ctx, { outline: low ? 0 : 0.05 }); }
-  ship.traverse(o => { if (o.isMesh && o.material?.customProgramCacheKey?.() === 'sail') o.material = tornSail(o.material); });
+  ship.traverse(o => { if (o.isMesh && o.material?.customProgramCacheKey?.()?.startsWith('sail')) o.material = tornSail(o.material); });
   ctx.add(mist(ctx.ud, low, F), ship); // on the ship (level with the water), not the bobbing body
   signatureWake(ship, ctx, { c0: 0xb0ffd8, c1: 0x20ff80, n: 40, size: 360, rise: 2.4 }); // rising will-o'-wisp wake
   liftRig(ctx, { lift: 0.5, sx: 1.08, sy: 1.18, sz: 1.08 });

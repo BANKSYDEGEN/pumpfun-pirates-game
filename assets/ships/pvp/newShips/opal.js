@@ -13,31 +13,51 @@ export const OPAL = {
 };
 const GLSL = `
 void shipFx(inout vec3 base, inout vec3 emit, vec3 P, vec3 W, vec3 N, vec3 Nf, vec3 Rw, float fres, float lum, vec2 uv){
-  const vec3 ivory = vec3(0.86, 0.89, 0.87);
-  if (NS_ROLE == 3.0) {
-    base *= 0.87;
-    emit += base * (0.09 + 0.15 * smoothstep(-0.35, 0.65, Rw.y) + 0.20 * fres);
-    return;
-  }
-  if (NS_ROLE == 2.0) { // keep the fabric, stitching and skull mark, not crystal tiles
-    base *= vec3(0.94, 0.98, 1.0);
-    emit += base * (0.065 + fres * 0.10);
-    return;
-  }
+  const vec3 pearl = vec3(0.91, 0.94, 1.0);
+  const vec3 gold = vec3(1.0, 0.73, 0.40);
+  float gleam = nsSurge(P) * (0.48 + 0.52*nsDrive);
   if (NS_ROLE == 4.0 || NS_ROLE == 6.0) {
-    base *= 0.91;
-    emit += ivory * (0.04 + fres * 0.09);
+    base *= vec3(0.83, 0.90, 0.93);
+    emit += pearl * fres * 0.10; return;
+  }
+  if (NS_ROLE == 3.0 || NS_ROLE == 7.0) {
+    base = mix(base, gold, 0.42) * 0.64;
+    emit += gold * (0.36*nsEnv(Rw, gold) + 0.21*fres + 0.27*gleam); return;
+  }
+
+  // Thin film colours slide with the reflected sky. Growth layers stay fixed in the shell.
+  float layer = 1.48*P.y + 0.17*P.z + 0.47*sin(0.62*P.z + 0.34*P.y);
+#ifndef NS_LOW
+  layer += 0.52*(nsN(P*vec3(0.46, 1.2, 0.43))-0.5);
+#endif
+  float phase = 0.36*layer + 0.34*Rw.y + 0.14*Rw.x + 0.28*fres + 0.068*uNT + 0.12*nsTurn;
+  vec3 fire = nsRainbow(phase);
+  vec3 sheen = vec3(0.17, 0.28, 0.45) + fire*vec3(0.83, 0.72, 0.55);
+  if (NS_ROLE == 5.0) {
+    // A bright core and sharp reflected facets on the imperial stones.
+    vec3 facet = nsRainbow(phase + 0.23*Nf.x + 0.17*Nf.y);
+    base = mix(sheen, facet, 0.58) * 0.52;
+    emit += facet*(0.34 + 0.9*gleam) + pearl*(0.22*fres + 0.43*nsEnv(Rw, sheen)); return;
+  }
+  if (NS_ROLE == 2.0) {
+    // A scallop fan unfurls from the foot of the sail. Leave the centre seal visible.
+    vec2 d = (uv-vec2(0.5,-0.06))*vec2(1.0,0.84);
+    float angle = atan(d.x, d.y);
+    float rib = 0.5 + 0.5*cos(24.0*angle);
+    float rim = length(d) + 0.026*rib;
+    float thread = nsLine(rim-0.80, 0.007) + 0.6*nsLine(rim-0.765, 0.004);
+    float edge = smoothstep(0.17, 0.39, length(uv-0.5));
+    base *= mix(pearl, sheen, (0.21 + 0.39*rib)*edge);
+    base = mix(base, gold, 0.68*thread);
+    emit += sheen*(0.05 + edge*gleam*0.24 + fres*0.18) + gold*thread*(0.24+0.51*gleam);
     return;
   }
-  // Slow, broad growth layers, not flashing screen-space facets. The sheen shifts
-  // only from cool lagoon to rose-lilac; ivory is the dominant facing surface.
-  float band = 0.5 + 0.5 * sin(P.y * 2.15 + P.z * 0.23 + sin(P.z * 0.31) * 0.85);
-  vec3 sheen = mix(vec3(0.25, 0.64, 0.69), vec3(0.66, 0.49, 0.66), band * 0.74);
-  float body = NS_ROLE == 0.0 ? 1.0 : 0.0;
-  float lower = 1.0 - smoothstep(0.45, 3.7, P.y);
-  vec3 shell = mix(ivory, vec3(0.24, 0.51, 0.56), lower * body * 0.85);
-  base = mix(base, shell * (0.76 + 0.24 * lum), 0.36 + body * 0.22);
-  emit += mix(shell, sheen, 0.22 + fres * 0.57) * (0.045 + band * 0.038 + fres * 0.22);
+  float lip = nsLine(fract(layer)-0.5, 0.048);
+  float lower = 1.0 - smoothstep(0.30, 3.1, P.y);
+  vec3 shell = mix(pearl, vec3(0.045,0.32,0.41), lower);
+  shell = mix(shell, sheen, 0.23+0.19*fres+0.18*gleam);
+  base = mix(base, shell*(0.65+0.32*lum), 0.74);
+  emit += sheen*(0.055+0.28*fres+0.17*gleam) + pearl*lip*(0.06+0.37*gleam);
 }`;
 const S = { id: 'opal', glsl: GLSL, finish: { detail: 0.55, shade: 0.65, clip: 0.45 } };
 
@@ -81,6 +101,10 @@ function geos(ud, q) {
   P.add(new THREE.CircleGeometry(0.78, low ? 10 : 16), { p: [0, 5.6, F.zAt(0.0) - 0.47], r: [0, Math.PI, 0], color: OPAL_C, fx: 3 });
   // crown (built at the origin; parented to the flag pole knob)
   const R = 1.25, pts = low ? 6 : 8;
+  // A narrow ferrule clears the swallowtail. Its flared cup seats the
+  // open crown on the flagpole cap even on the extended watchtower.
+  C.rod([0, -0.63, 0], [0, -0.21, 0], 0.12, 0.16, { color: GOLD, fx: 1 });
+  C.rod([0, -0.22, 0], [0, 0.09, 0], 0.17, R, { color: GOLD, fx: 1, radial: pts * 2 });
   C.add(imperialCoronet(R, pts), { color: GOLD, fx: 1 });
   C.add(new THREE.TorusGeometry(R * 1.05, 0.07, 3, pts * 2), { p: [0, 0.22, 0], r: [Math.PI / 2, 0, 0], color: 0xb6844c, fx: 1 });
   for (let i = 0; i < pts; i++) { const a = i / pts * Math.PI * 2, x = Math.cos(a) * R, z = Math.sin(a) * R;
@@ -94,23 +118,26 @@ function geos(ud, q) {
   const ns = low ? 4 : 9;
   for (let i = 0; i < ns; i++) { const t = 0.05 + hash(i) * 0.9, side = i % 2 ? 1 : -1, up = hash(i + 50);
     G.push([side * F.halfW(t) * 1.05, F.top(t) - 2.4 + up * 3.4, F.zAt(t), 0.55 + hash(i + 9) * 0.5, pal[i % 5], 4, hash(i + 3)]); }
+  const mastZ = ud.layout.zAt(ud.layout.mastDefs[0][0]);
   const nm = low ? 0 : 4;
-  for (let i = 0; i < nm; i++) { const a = i / nm * 6.283, r = 6 + hash(i + 20) * 5; G.push([Math.cos(a) * r, 6 + hash(i + 30) * 12, F.zAt(0.57) + Math.sin(a) * r, 0.5 + hash(i + 7) * 0.4, pal[(i + 1) % 5], 1, hash(i + 11)]); }
+  for (let i = 0; i < nm; i++) { const a = i / nm * 6.283, r = 6 + hash(i + 20) * 5; G.push([Math.cos(a) * r, 6 + hash(i + 30) * 12, mastZ + Math.sin(a) * r, 0.5 + hash(i + 7) * 0.4, pal[(i + 1) % 5], 1, hash(i + 11)]); }
   G.push([fx, fy + 1.9, fz + 0.75, 2.4, 0xf0d8ff, 3, 0.2]);
-  return { parts: P.build(), crown: C.build(), glow: G };
+  return { parts: P.build(), crown: C.build(), glow: G, mastZ };
 }
 
 export function opalPartsOverride(ship, ctx) {
-  const q = ctx.quality, G = cached('opal', ctx.ud, q, () => geos(ctx.ud, q));
+  const q = ctx.quality, G = cached('opal|' + ctx.ud.layout.mastDefs[0][0], ctx.ud, q, () => geos(ctx.ud, q));
   dressShip(ship, ctx, S, { outline: 0x223547, glow: 0xe9ddd2, rope: 0xa79d8a });
   const pm = partsMat(S, q);
   addParts(ctx, G.parts, pm, { outline: 0.04 });
   const pole = ctx.base.flagPole;
   if (pole) { const knob = pole.children.find(o => o.isMesh && o.geometry?.type === 'SphereGeometry'), top = knob ? knob.position.y : 4.4;
-    const holder = new THREE.Group(); holder.position.set(0, top - 0.2, 0); holder.scale.setScalar(Math.max(1, ctx.len / 17.5)); ctx.add(holder, pole);
+    const scale = THREE.MathUtils.clamp((ctx.ud.baseLen ?? ctx.len) / 21, 0.84, 1.05);
+    const holder = new THREE.Group(); holder.name = 'opal-coronet';
+    holder.position.y = top + 0.63 * scale; holder.scale.setScalar(scale); ctx.add(holder, pole);
     addParts(ctx, G.crown, pm, { parent: holder, outline: 0.03 });
     glows(ctx, 'opal-crown' + q, [[0, 1.75, 0, 2.2, 0xf4e0ff, 3, 0.5], [0, 2.4, 0, 1.4, 0xffffff, 4, 0.1]], { parent: holder }); }
-  glows(ctx, 'opal' + q + ctx.len.toFixed(1), G.glow, { center: [0, frame(ctx.ud).zAt(0.57)] });
+  glows(ctx, 'opal' + q + ctx.len.toFixed(1) + '|' + G.mastZ, G.glow, { center: [0, G.mastZ] });
   dimLights(ship, 0.4);
   signatureWake(ship, ctx, { c0: 0xffffff, c1: 0xa4cdd3, n: 44, size: 370, rise: 1.4 });
   liftRig(ctx, { lift: 0.6, sx: 1.12, sy: 1.26, sz: 1.12 });

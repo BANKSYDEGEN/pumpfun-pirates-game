@@ -1,14 +1,7 @@
-// [Raul] PvP DIAMOND skin, unlocks at DIAMOND_KILLS (5000) lifetime player kills. PUMPFUN PIRATES PvP.
-// A ship cut from diamond: angular low-poly gem hull, crystal prow gem, crystal shard spikes on the masts,
-// yard tips and gunwales, crystal masts / yards, very shiny facets (fake env reflection + specular + fresnel rim
-// + prismatic rainbow edge flashes + star twinkles) and a light sparkle trail in the wake.
-// Cool ice-blue / white / prism only, nothing warm, so it never reads like the 2500-kill Flaming Ship.
-//
-// Uses the parts-override API in ./partsOverride.js (materialFx + partsOverride). Hitbox is untouched.
-// Phone cost: no post-processing, no textures, no per-frame JS. Draw calls: +3 (crystal shell, gem, shell outline)
-// -2 (base hull + its outline hidden) +1 sparkle trail Points +1 distance flares/aura Points = net +3. Extra tris ~1.1k. Geometry and
-// materials are built once per hull size and cached. Low quality: 14 trail sparkles + 4 flares, high: 40 + 7.
-// Every ship (local or remote) animates on the shared wind clock and its own speed: see diamondTick().
+// Diamond pairs the standard fitted hull with inset gems. The fallback hull
+// keeps its original prow jewel and crystalline silhouette. Both share the
+// prism shaders, star glints, masthead brilliant and sparkle trail.
+import { shellX } from '../../../js/hullDetails.js';
 import * as THREE from 'three';
 import { wind } from '../../../js/ships.js';
 import { toon, outlineFor, outlineMat } from '../../../js/toon.js';
@@ -30,16 +23,38 @@ export const DIAMOND = {
 
 // ---------- gem shading (shared by every diamond material) ----------
 // Facet tones: each flat facet hashes to deep indigo / sapphire / blue-violet / near-white (a cut gem, not frost).
-// Edges: GPU edge detect on the flat normal (fwidth) paints thin cyan / magenta / yellow prism lines on facet rims.
+// Facet rims scatter a cool spectrum from cyan to violet.
 // Plus a hard sun-glint hotspot, a bright fresnel rim, a horizon streak, and 3D star twinkles.
-const VERT_HEAD = '#include <common>\nvarying vec3 vDiaW;';
-const VERT_BODY = '#include <worldpos_vertex>\nvDiaW = (modelMatrix * vec4(transformed, 1.0)).xyz;';
+const VERT_HEAD = '#include <common>\nvarying vec3 vDiaP;';
+const VERT_BODY = '#include <worldpos_vertex>\nvDiaP = position;';
 const FRAG_HEAD = `#include <common>
-varying vec3 vDiaW; uniform float uDiaT; uniform float uDiaK; uniform float uDiaFacet;
+varying vec3 vDiaP; uniform float uDiaT; uniform float uDiaK; uniform float uDiaFacet; uniform vec2 uShipMotion;
 float diaHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-vec3 diaPrism(float h){ h = fract(h); return h < 0.333 ? vec3(0.1, 1.0, 1.0) : (h < 0.666 ? vec3(1.0, 0.15, 0.95) : vec3(1.0, 0.95, 0.1)); }`;
+vec3 diaPrism(float h){
+  return vec3(0.54, 0.57, 0.89) + vec3(0.46, 0.42, 0.11) * cos(h * 6.283 + vec3(1.4, -0.8, 0.0));
+}
+// Subdivide the original broad strakes into kite cuts. The cut stays fixed
+// in object space while the apparent depth and split light track the eye.
+vec3 diamondFire(vec3 N, vec3 V, vec3 R) {
+  vec2 uv = vec2(vDiaP.z * 0.46 + vDiaP.x * 0.18, vDiaP.y * 0.71 + abs(vDiaP.x) * 0.21);
+  vec2 cell = vec2(uv.x + uv.y, uv.x - uv.y);
+  vec3 lines = vec3(cell, cell.x - cell.y);
+  vec3 dist = abs(fract(lines + 0.5) - 0.5) / max(fwidth(lines), vec3(0.0001));
+  float bevel = 1.0 - smoothstep(0.12, 0.95, min(dist.x, min(dist.y, dist.z)));
+  float cut = diaHash(floor(lines) + 0.37);
+  vec3 ray = (vec4(refract(-V, N, 0.414), 0.0) * viewMatrix).xyz;
+  float angle = dot(ray, vec3(2.9, 4.3, 1.2)) + dot(R.xz, vec2(2.2, 1.7));
+  float phase = angle + 6.283 * cut + 0.48 * uv.x + uDiaT * 1.63;
+  float flare = sin(phase);
+  float drive = uShipMotion.x + 0.6 * max(0.0, sign(vDiaP.x) * uShipMotion.y);
+  vec3 spectrum = diaPrism(0.18 * angle + cut + 0.09 * uDiaT);
+  vec3 inner = mix(vec3(0.014, 0.028, 0.13), spectrum * 0.36, 0.5 + 0.5 * flare);
+  float fire = smoothstep(0.91, 1.0, flare) * (0.59 + drive * 0.34);
+  float pin = smoothstep(0.984, 1.0, flare) * (0.23 + drive * 0.27);
+  return inner + spectrum * (fire + bevel * (0.32 + fire)) + vec3(0.90, 0.97, 1.0) * pin;
+}`;
 const FRAG_COLOR = `#include <color_fragment>
-{ vec3 fn = normalize(cross(dFdx(vDiaW), dFdy(vDiaW)));
+{ vec3 fn = normalize(cross(dFdx(vDiaP), dFdy(vDiaP)));
   float fh = diaHash(floor(fn * (uDiaFacet > 0.9 ? 5.0 : 2.5) + 5.0) + 0.37);
   vec3 tone = fh < 0.3 ? vec3(0.02, 0.03, 0.17) : (fh < 0.62 ? vec3(0.05, 0.17, 0.78) : (fh < 0.76 ? vec3(0.24, 0.13, 0.68) : vec3(0.85, 0.93, 1.0)));
   float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
@@ -51,26 +66,26 @@ const FRAG_BODY = `#include <emissivemap_fragment>
   vec3 Rw = normalize((vec4(reflect(-Vv, Nv), 0.0) * viewMatrix).xyz);
   vec3 L = normalize(vec3(0.45, 0.75, 0.48));
   float sunF = pow(max(dot(Rw, L), 0.0), 18.0), sunH = pow(max(dot(Rw, L), 0.0), 220.0);
-  float streak = smoothstep(0.045, 0.0, abs(Rw.y - 0.1));
+  float streak = 1.0 - smoothstep(0.0, 0.045, abs(Rw.y - 0.1));
   // prism lines on facet rims (flat normal changes across an edge, so fwidth(normal) lights a 1-2 px line)
   float edge = clamp(length(fwidth(Nv)) * 6.0, 0.0, 1.0) * step(0.01, uDiaFacet); // never on cloth
-  vec3 pr = diaPrism(dot(vDiaW, vec3(0.11, 0.17, 0.07)) + uDiaT * 0.15);
+  vec3 pr = diaPrism(dot(vDiaP, vec3(0.11, 0.17, 0.07)) + uDiaT * 0.15);
   vec3 prG = diaPrism(dot(Rw, vec3(1.3, 0.9, 1.7)) + uDiaT * 0.2);          // grazing facets flash a prism hue
   // star twinkles in the surface (cheap; the crisp crosses are the glint billboards)
-  vec3 c = vDiaW * 1.15, f = fract(c) - 0.5; float h = diaHash(floor(c));
+  vec3 c = vDiaP * 1.15, f = fract(c) - 0.5; float h = diaHash(floor(c));
   float tw = pow(0.5 + 0.5 * sin(uDiaT * (2.5 + h * 4.0) + h * 60.0), 4.0) * step(0.85, h);
   float core = 1.0 - smoothstep(0.0, 0.12, length(f));
   vec3 add = vec3(0.92, 0.97, 1.0) * (sunF * 0.9 + streak * 0.35)
            + vec3(0.6, 0.9, 1.0) * fres * 1.1
            + prG * smoothstep(0.3, 0.75, fres) * 0.45 * step(0.01, uDiaFacet)
-           + pr * edge * 1.1;
+           + pr * edge * 0.68;
+  if (uDiaFacet > 0.9) add += diamondFire(Nv, Vv, Rw) * 0.61;
   totalEmissiveRadiance = totalEmissiveRadiance * 0.5 + add * uDiaK + vec3(1.0) * (sunH * 4.0 + tw * core * 2.5) * uDiaK; }`;
-// The near and distant desktop hull use the same cut-crystal finish. Large
-// facets read as one volume; color separation is reserved for grazed edges.
+// Both hull qualities share the same optical finish. Reduce stone and particle counts on low.
 const ELITE_COLOR = `#include <color_fragment>
-{ vec3 face = normalize(cross(dFdx(vDiaW), dFdy(vDiaW)));
+{ vec3 face = normalize(cross(dFdx(vDiaP), dFdy(vDiaP)));
   float faceUp = smoothstep(-0.33, 0.72, face.y);
-  vec3 facetBody = mix(vec3(0.019, 0.060, 0.136), vec3(0.30, 0.58, 0.76), faceUp);
+  vec3 facetBody = mix(vec3(0.014, 0.029, 0.119), vec3(0.19, 0.34, 0.63), faceUp);
   diffuseColor.rgb = facetBody; }`;
 const ELITE_BODY = `#include <emissivemap_fragment>
 { vec3 N = normalize(normal);
@@ -84,10 +99,11 @@ const ELITE_BODY = `#include <emissivemap_fragment>
   float glint = pow(hot, 56.0);
   float split = smoothstep(-0.34, 0.30, R.x + R.z * 0.31);
   vec3 hue = mix(vec3(0.18, 0.37, 0.78), vec3(0.32, 0.72, 0.79), split);
-  vec3 bounce = mix(vec3(0.014, 0.041, 0.088), vec3(0.19, 0.31, 0.43), sky);
+  vec3 bounce = mix(vec3(0.014, 0.041, 0.088), vec3(0.12, 0.22, 0.38), sky);
   totalEmissiveRadiance = totalEmissiveRadiance * 0.18 +
-    (bounce + hue * (0.34 * refractBand + 0.29 * rim) + vec3(0.85, 0.94, 1.0) * glint * 0.56) * uDiaK; }`;
+    (diamondFire(N, V, R) + bounce + hue * (0.51 * refractBand + 0.43 * rim) + vec3(0.85, 0.94, 1.0) * glint * 1.45) * uDiaK; }`;
 function addShine(n, base, k, facet = 1, elite = false) {
+  n.userData.shipMotion = true;
   const prev = base.onBeforeCompile, prevKey = base.customProgramCacheKey?.() || 'toon';
   n.onBeforeCompile = (s, r) => {
     prev?.call(n, s, r);
@@ -105,12 +121,12 @@ function prismOutline(m) {
   n.onBeforeCompile = (s, r) => {
     prev?.call(n, s, r);
     s.uniforms.uDiaT = wind.uTime;
-    s.vertexShader = s.vertexShader.replace('#include <common>', VERT_HEAD).replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvDiaW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDiaW; uniform float uDiaT;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', VERT_HEAD).replace('#include <worldpos_vertex>', VERT_BODY);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDiaP; uniform float uDiaT;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        { float h = fract(dot(vDiaW, vec3(0.09, 0.14, 0.06)) + uDiaT * 0.15); float b = fract(h * 3.0);
+        { float h = fract(dot(vDiaP, vec3(0.09, 0.14, 0.06)) + uDiaT * 0.15); float b = fract(h * 3.0);
           vec3 c = h < 0.333 ? vec3(0.1, 1.0, 1.0) : (h < 0.666 ? vec3(1.0, 0.15, 0.95) : vec3(1.0, 0.95, 0.1));
-          diffuseColor.rgb = mix(vec3(0.04, 0.05, 0.25), c, smoothstep(0.05, 0.2, b) * smoothstep(0.98, 0.85, b)); }`);
+          diffuseColor.rgb = mix(vec3(0.04, 0.05, 0.25), c, smoothstep(0.05, 0.2, b) * (1.0 - smoothstep(0.85, 0.98, b))); }`);
   };
   n.customProgramCacheKey = () => 'outline|diamond';
   return n;
@@ -122,19 +138,12 @@ function crystal(color, k, extra = {}, elite = false) {
 }
 const MAT = {}; // built once
 const mats = () => MAT.shell ? MAT : Object.assign(MAT, {
-  shell: crystal(0xffffff, 1.0, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
-  gem: crystal(0xffffff, 1.3),
-  mast: crystal(0xffffff, 0.9),
+  shell: crystal(0xffffff, 1.0, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }, true),
+  gem: crystal(0xffffff, 0.88, {}, true),
+  mast: crystal(0x8cb9f4, 0.52),
   line: prismOutline(outlineMat(0.08, 0x0a1040)),
   edges: new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95 }),
 });
-
-let desktopShell;
-function diamondHullMaterial(low, shell) {
-  if (low) return shell;
-  return desktopShell ??= crystal(0xffffff, 1, { side: shell.side, polygonOffset: shell.polygonOffset,
-    polygonOffsetFactor: shell.polygonOffsetFactor, polygonOffsetUnits: shell.polygonOffsetUnits }, true);
-}
 
 const _fx = new Map();
 // (material) => material: gem-colours every base material + adds the shine. Never touches the water lid.
@@ -144,13 +153,13 @@ export function diamondMaterialFx(m) {
   let n = m;
   if (m.side === THREE.BackSide && m.isMeshBasicMaterial) n = prismOutline(m); // toon outlines go prismatic
   else if (m.isMeshToonMaterial) {
-    const isSail = m.customProgramCacheKey?.() === 'sail';
+    const isSail = m.customProgramCacheKey?.()?.startsWith('sail');
     n = m.clone();
-    n.color.set(isSail ? 0xa8b8ff : 0x9fb4ff);
+    n.color.set(isSail ? 0xa8b8ff : 0x637fd2);
     n.flatShading = !isSail;
     n.emissive = new THREE.Color(0x0a1040); n.emissiveIntensity = 0.4;
     if (isSail) { n.transparent = true; n.opacity = 0.94; }
-    addShine(n, m, isSail ? 0.3 : 0.8, isSail ? 0 : 0.5);
+    addShine(n, m, isSail ? 0.3 : 0.48, isSail ? 0 : 0.5);
   } else if (m.isMeshBasicMaterial) { // lanterns / glows: cold white-blue
     n = m.clone(); n.color.set(0xbff0ff).multiplyScalar(1.3);
   } else if (m.isLineBasicMaterial) { n = m.clone(); n.color.set(0x8fc8ff); } // rigging: silver-blue
@@ -182,11 +191,16 @@ function gemHull(len, beam, depth, shape) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); return strip(g);
 }
 const _geo = new Map();
+// Rigs with the same stretched length can have different mast locations.
+function rigKey(ud) {
+  const { mastDefs, yardScale, sailTop } = ud.layout;
+  return [ud.baseLen, mastDefs, yardScale, sailTop].join('|');
+}
 function diamondGeos(ud) {
   const { len, beam, depth, layout } = ud, { shape, mastDefs, deckDrop, bowY } = layout;
-  const key = [len, beam, depth, mastDefs.length].map(v => v.toFixed(2)).join('|');
+  const key = [len, beam, depth, rigKey(ud)].join('|');
   if (_geo.has(key)) return _geo.get(key);
-  const zAt = (t) => (t - 0.5) * len, deckAt = (t) => shape.top(t) - deckDrop;
+  const zAt = layout.zAt, deckAt = (t) => shape.top(t) - deckDrop;
   const shards = [];
   // gunwale crown: short spikes leaning outward along both rails (inside the beam, so the hitbox read stays honest)
   for (const sx of [1, -1]) for (const t of [0.1, 0.22, 0.36, 0.66, 0.8]) {
@@ -196,14 +210,19 @@ function diamondGeos(ud) {
   // stern crystal cluster
   for (const [x, h, r] of [[0, 3.2, 0], [0.8, 2.2, -0.35], [-0.8, 2.2, 0.35]]) shards.push(strip(place(shard(0.42, h), [x, shape.top(0.04) + 0.2, zAt(0.04)], [0.15, 0, r])));
   // mast crowns + yard-tip shards (masts are crystal via material swap)
-  mastDefs.forEach(([tf, hf]) => {
-    const mz = zAt(tf), my = deckAt(tf), mh = len * 0.98 * hf;
+  mastDefs.forEach(([tf, hf], i) => {
+    const mz = zAt(tf), my = deckAt(tf), mh = (ud.baseLen ?? len) * 0.98 * hf;
     for (const [yf, wf] of [[0.74, 1.5], [0.98, 1.08]]) {
-      const yw = beam * wf * hf, yy = my + mh * yf;
+      const yw = beam * wf * hf * (layout.yardScale || 1), yy = my + mh * yf;
       for (const sx of [1, -1]) shards.push(strip(place(shard(0.2, 1.6, 4), [sx * yw / 2, yy, mz + 0.22], [0, 0, -sx * Math.PI / 2])));
     }
-    shards.push(strip(place(shard(0.2, 1.0, 4), [0, my + mh * 0.5, mz + 0.05], [Math.PI / 2, 0, 0])));
-    if (hf < 1) { const g = new THREE.OctahedronGeometry(1, 0); g.scale(0.55, 1.5, 0.55); shards.push(strip(place(g, [0, my + mh + 1.1, mz]))); } // gem mast heads (main mast keeps the flag)
+    // A fitted crystal band clears the moving belly of each course.
+    shards.push(strip(place(ni(new THREE.TorusGeometry(0.25, 0.045, 4, 8)), [0, my + mh * 0.5, mz], [Math.PI / 2, 0, 0])));
+    if (i > 0) {
+      const top = my + mh * (1 + (i === 1 ? layout.sailTop || 0 : 0));
+      const g = new THREE.OctahedronGeometry(1, 0); g.scale(0.43, 1.12, 0.43);
+      shards.push(strip(place(g, [0, top + 0.97, mz])));
+    }
   });
   // keel fins: two big faceted blades under the waterline sides, gem silhouette when the ship rolls
   for (const sx of [1, -1]) shards.push(strip(place(shard(0.35, depth * 0.9, 3), [sx * shape.halfW(0.5) * 0.7, shape.keel(0.5) * 0.4, zAt(0.5)], [0, 0, sx * (Math.PI - 0.9)])));
@@ -292,13 +311,16 @@ const _flareMat = new THREE.ShaderMaterial({
 });
 const _flareGeo = new Map();
 function flares(ud, quality) {
-  const { len, layout } = ud, { shape, mastDefs, deckDrop, bowY } = layout, zAt = (t) => (t - 0.5) * len, deckAt = (t) => shape.top(t) - deckDrop;
-  const key = len.toFixed(2) + quality;
+  const { len, layout } = ud, { shape, mastDefs, deckDrop, bowY } = layout, zAt = layout.zAt, deckAt = (t) => shape.top(t) - deckDrop;
+  const key = [len, rigKey(ud), !!ud.art, quality].join('|');
   if (!_flareGeo.has(key)) {
     const pts = [[0, shape.top(0.5) + 2, 0, 1, 0, 1]]; // aura: [x,y,z, type, speedSeed, size]
     pts.push([0, bowY + 0.4, zAt(1) + 1.0, 0, 0.3, 1.2]);                         // prow gem
-    mastDefs.forEach(([tf, hf], i) => { const my = deckAt(tf), mh = len * 0.98 * hf; pts.push([0, my + mh + (hf < 1 ? 1.1 : -0.5), zAt(tf), 0, 0.5 + i * 0.2, 1]); });
-    if (quality !== 'low') for (const sx of [1, -1]) { const [tf, hf] = mastDefs[0], mh = len * 0.98 * hf, yw = ud.beam * 1.5 * hf; pts.push([sx * yw / 2, deckAt(tf) + mh * 0.74, zAt(tf), 0, 0.8 + sx * 0.1, 0.8]); }
+    mastDefs.forEach(([tf, hf], i) => {
+      const mh = (ud.baseLen ?? len) * 0.98 * hf, top = deckAt(tf) + mh * (1 + (i < 2 ? layout.sailTop || 0 : 0));
+      pts.push([0, top + (i && !ud.art ? 0.97 : -0.15), zAt(tf), 0, 0.5 + i * 0.2, 1]);
+    });
+    if (quality !== 'low') for (const sx of [1, -1]) { const [tf, hf] = mastDefs[0], mh = (ud.baseLen ?? len) * 0.98 * hf, yw = ud.beam * 1.5 * hf * (layout.yardScale || 1); pts.push([sx * yw / 2, deckAt(tf) + mh * 0.74, zAt(tf) + 0.22, 0, 0.8 + sx * 0.1, 0.8]); }
     if (quality !== 'low') pts.push([0, shape.top(0.04) + 3, zAt(0.04), 0, 0.9, 0.9]); // stern cluster
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flatMap(p => p.slice(0, 3)), 3));
@@ -323,26 +345,40 @@ export function diamondTick(ship, { speed } = {}) {
 
 // ---------- crisp 4-point cross-star glints on facet vertices (one Mesh draw, visible up close + in stills) ----------
 // A Mesh of camera-facing quads (billboarded in the vertex shader), not Points, so shop previews keep them too.
-// Every glint is always lit (55-100%) and twinkles in size, so any still shows them; near-range size is in world
-// units that grow gently with distance (clamped), fixed in the orthographic preview.
+// Stagger the cuts so the brightest rays pop one by one as the camera
+// rounds the ship. Keep the glints attached to their facet, even in port.
 const _glintMat = new THREE.ShaderMaterial({
   uniforms: { uT: wind.uTime },
-  vertexShader: `attribute vec2 corner; attribute vec2 seed; uniform float uT; varying vec2 vUv; varying float vA;
+  vertexShader: `attribute vec2 corner; attribute vec2 seed; uniform float uT;
+    varying vec2 vUv; varying float vA; varying vec3 vHue;
     void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); bool ortho = projectionMatrix[3][3] == 1.0;
-      float d = max(1.0, -mv.z), tw = 0.5 + 0.5 * sin(uT * (1.6 + seed.x * 2.2) + seed.x * 50.0);
-      float s = (ortho ? 1.5 : clamp(0.45 + d * 0.03, 0.5, 2.6)) * seed.y * (0.7 + 0.55 * tw);
-      mv.xy += corner * s; vUv = corner; vA = 0.55 + 0.45 * tw; gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `varying vec2 vUv; varying float vA; void main(){ vec2 u = vUv;
-      float arms = max(0.0, 1.0 - abs(u.y) * 26.0) * pow(max(0.0, 1.0 - abs(u.x)), 1.6) + max(0.0, 1.0 - abs(u.x) * 26.0) * pow(max(0.0, 1.0 - abs(u.y)), 1.6);
-      float diag = (max(0.0, 1.0 - abs(u.x - u.y) * 18.0) + max(0.0, 1.0 - abs(u.x + u.y) * 18.0)) * pow(max(0.0, 1.0 - length(u) * 1.6), 2.0) * 0.45;
-      float core = exp(-dot(u, u) * 60.0);
-      float a = min(1.0, (arms + diag + core * 1.5) * vA); if (a < 0.02) discard;
-      gl_FragColor = vec4(vec3(0.9, 0.97, 1.0) * 2.0 * a, a); }`,
+      float d = max(1.0, -mv.z);
+      vec3 look = normalize(vec3(modelViewMatrix[0].z, modelViewMatrix[1].z, modelViewMatrix[2].z));
+      float phase = uT * (2.3 + seed.x * 1.9) + 47.0 * seed.x + dot(look, vec3(4.8, 3.1, 6.7));
+      float pulse = 0.5 + 0.5 * cos(phase);
+      float peak = pulse * pulse; peak *= peak; peak *= peak;
+      float s = (ortho ? 1.08 : clamp(0.35 + d * 0.027, 0.46, 2.25)) * seed.y * (0.31 + 1.19 * peak);
+      float a = 0.32 * sin(phase * 0.34) + 0.42 * seed.x;
+      vec2 ray = mat2(cos(a), -sin(a), sin(a), cos(a)) * corner;
+      mv.xy += ray * s; vUv = corner; vA = 0.25 + 1.22 * peak;
+      vHue = mix(vec3(0.36, 0.79, 1.0), vec3(0.86, 0.48, 1.0), seed.x);
+      gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying vec2 vUv; varying float vA; varying vec3 vHue;
+    void main(){
+      vec2 p = abs(vUv);
+      float w = clamp(fwidth(vUv.x) * 0.56, 0.014, 0.14);
+      vec2 rays = (1.0 - smoothstep(vec2(0.0), vec2(w + 0.021), p)) * pow(max(vec2(0.0), 1.0 - p.yx), vec2(1.55));
+      float r2 = dot(p,p);
+      float diag = (1.0 - smoothstep(0.0, w + 0.012, abs(p.x - p.y))) * exp(-r2 * 12.0);
+      float core = exp(-r2 * 89.0);
+      float a = (rays.x + rays.y * 0.82 + diag * 0.57 + exp(-r2 * 8.0) * 0.18 + core) * vA;
+      if (a < 0.012) discard;
+      gl_FragColor = vec4(mix(vHue, vec3(1.0), core) * 1.7, min(a, 1.0)); }`,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
 });
 const _glintGeo = new Map();
 function glints(ud, G, quality) {
-  const key = ud.len.toFixed(2) + ud.beam.toFixed(2) + quality;
+  const key = [ud.len, ud.beam, ud.depth, quality, G.stones ? 'hull' : rigKey(ud)].join('|');
   if (!_glintGeo.has(key)) {
     const pick = (geo, minY, n) => {
       const P = geo.attributes.position, N = geo.attributes.normal, seen = new Map();
@@ -353,7 +389,7 @@ function glints(ud, G, quality) {
       return out;
     };
     const low = quality === 'low';
-    const pts = [...pick(G.shell, -0.2, low ? 12 : 34).map(p => [p, 1]), ...pick(G.gem, -99, low ? 4 : 10).map(p => [p, 1.35])];
+    const pts = G.stones || [...pick(G.shell, -0.2, low ? 12 : 34).map(p => [p, 1]), ...pick(G.gem, -99, low ? 4 : 10).map(p => [p, 1.35])];
     const pos = [], cor = [], sd = [], idx = [];
     pts.forEach(([p, sz], i) => {
       const b = i * 4, ph = ((Math.sin(i * 91.7) * 43758.5) % 1 + 1) % 1;
@@ -370,12 +406,52 @@ function glints(ud, G, quality) {
   return m;
 }
 
+// Mount each stone on the fitted side of the current hull. The girdle sinks
+// slightly into the planking and the polished facets meet at a raised ridge.
+// Positions for the glints come straight from those ridges.
+const jewelCache = new Map();
+function hullJewels(ud, low) {
+  const key = [ud.len, ud.beam, ud.depth, low].join('|');
+  if (jewelCache.has(key)) return jewelCache.get(key);
+  const { shape, zAt } = ud.layout, vertices = [], stones = [];
+  const count = low ? 5 : 9;
+  const outline = [[-1, 0.18], [0, -1], [1, 0.18], [0.57, 0.78], [-0.57, 0.78]];
+  for (const side of [1, -1]) for (let i = 0; i < count; i++) {
+    const t = 0.087 + 0.765 * i / (count - 1);
+    const size = (i % 2 ? 0.39 : 0.55) * Math.min(1.16, ud.beam / 6);
+    const slope = (zAt(t + 0.005) - zAt(t - 0.005)) * 100;
+    const centerY = shape.top(t) - 0.98;
+    function point(x, y, relief) {
+      const u = t - side * x * size / slope, py = centerY + y * size;
+      return [side * (shellX(shape, u, shape.top(u) - py) + relief), py, zAt(u)];
+    }
+    const base = outline.map(([x,y]) => point(x, y, -0.06));
+    const edge = outline.map(([x,y]) => point(x, y, 0.17));
+    const table = outline.map(([x,y]) => point(x * 0.53, y * 0.50 + 0.13, 0.32));
+    const apex = point(0, 0.16, 0.40);
+    for (let j = 0; j < edge.length; j++) {
+      const k = (j + 1) % edge.length;
+      vertices.push(...base[j], ...base[k], ...edge[k], ...base[j], ...edge[k], ...edge[j],
+        ...edge[j], ...edge[k], ...table[k], ...edge[j], ...table[k], ...table[j],
+        ...table[j], ...table[k], ...apex);
+    }
+    stones.push([apex, size * 2.72]);
+  }
+  const gem = new THREE.BufferGeometry();
+  gem.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  gem.computeVertexNormals();
+  const result = { gem, stones };
+  jewelCache.set(key, result);
+  return result;
+}
+
 // ---------- flag-pole diamond: classic brilliant cut (crown + pointed pavilion), spins on the shared clock ----------
 let _cutGeo = null, _cutGlint = null;
 function cutGem() {
   if (_cutGeo) return _cutGeo;
   // lathe profile bottom -> top: culet point, girdle, crown slope, table (8 sides = flat facets with the gem shading)
-  const g = new THREE.LatheGeometry([[0, -1.0], [0.95, -0.05], [1.0, 0.05], [0.58, 0.42], [0, 0.42]].map(([x, y]) => new THREE.Vector2(x, y)), 8);
+  // Cut the culet into a slim stepped socket to meet the pole cap.
+  const g = new THREE.LatheGeometry([[0, -1.42], [0.10, -1.42], [0.10, -1.11], [0.19, -1.02], [0.19, -0.81], [0.95, -0.05], [1.0, 0.05], [0.58, 0.42], [0, 0.42]].map(([x, y]) => new THREE.Vector2(x, y)), 8);
   _cutGeo = g.toNonIndexed(); _cutGeo.deleteAttribute('uv'); _cutGeo.computeVertexNormals();
   const q = new THREE.BufferGeometry(), c = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
   q.setAttribute('position', new THREE.Float32BufferAttribute(new Array(4).fill([0.55, 0.3, 0.55]).flat(), 3));
@@ -387,21 +463,24 @@ function flagGem(ctx) {
   const pole = ctx.base.flagPole; if (!pole) return;
   const knob = pole.children.find(o => o.isMesh && o.geometry?.type === 'SphereGeometry');
   const top = knob ? knob.position.y : (pole.children.find(o => o.isMesh)?.position.y || 0) * 2;
-  const s = Math.max(1.2, ctx.len / 17 * 1.4);
-  const holder = new THREE.Group(); holder.position.set(0, top + 0.35 + s * 1.0, 0); holder.scale.setScalar(s); holder.userData.diamondFlagGem = true;
+  const s = THREE.MathUtils.clamp((ctx.ud.baseLen ?? ctx.len) / 16, 1.05, 1.36);
+  const holder = new THREE.Group(); holder.position.set(0, top + 1.42 * s, 0); holder.scale.setScalar(s); holder.userData.diamondFlagGem = true;
   const gem = new THREE.Mesh(cutGem(), mats().gem); gem.userData.sharedGeo = true;
   const ph = Math.random() * 6.28;
   gem.onBeforeRender = () => { gem.rotation.y = wind.uTime.value * 0.8 + ph; }; // cheap, no tick needed (shared clock)
   const gl = new THREE.Mesh(_cutGlint, _glintMat); gl.userData.sharedGeo = true; gl.renderOrder = 3; gl.userData.diamondGlints = true;
-  holder.add(gem, gl); ctx.add(holder, pole); // parented to the flag pole: follows it at every upgrade level
+  gem.add(gl); holder.add(gem); ctx.add(holder, pole); // parented to the flag pole: follows it at every upgrade level
 }
 
 // ---------- the override (see ./partsOverride.js for ctx) ----------
 export function diamondPartsOverride(ship, ctx) {
-  const M = mats(), G = diamondGeos(ctx.ud);
-  const hullMaterial = diamondHullMaterial(ctx.quality === 'low', M.shell);
+  const M = mats(), G = ctx.ud.art ? hullJewels(ctx.ud, ctx.quality === 'low') : diamondGeos(ctx.ud);
+  const hullMaterial = M.shell;
   if (ctx.ud.art) { // [Timothy v2] new hull: it keeps its galleon shape in crystal; the trim (gold on other skins) is ice crystal via materialFx
     if (ctx.base.hull) ctx.base.hull.material = hullMaterial;
+    const stones = new THREE.Mesh(G.gem, M.gem);
+    stones.userData.sharedGeo = true;
+    ctx.add(stones);
     ctx.add(glints(ctx.ud, G, ctx.quality));
   } else {
   ctx.hide(ctx.base.hull); ctx.hide(ctx.base.hullOutline);           // base round hull out, gem hull in

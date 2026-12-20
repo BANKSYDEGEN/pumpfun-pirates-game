@@ -17,67 +17,50 @@ export const SUNKING = {
   swatch: { hull: '#efe4c8', band: '#ffc23a', stripe: '#ffe08a', sail: '#f8efd8', trim: '#ffc23a' },
 };
 const GLSL = `
-vec3 nsMolten(vec3 P, out float pulse){
-  float n = nsF(P * 0.7 + vec3(0.0, -uNT * 0.35, uNT * 0.55));
-  float vein = 1.0 - smoothstep(0.0, 0.06, abs(nsN(P * 1.3 + vec3(uNT * 0.4, 0.0, -uNT * 0.3)) - 0.5));
-  float w = fract(uNT * 0.28 - P.z * 0.035); pulse = smoothstep(0.0, 0.05, w) * (1.0 - smoothstep(0.05, 0.22, w));
-  return mix(vec3(0.95, 0.5, 0.06), vec3(1.0, 0.86, 0.42), n) + vec3(1.0, 0.95, 0.8) * vein * 0.6; }
 void shipFx(inout vec3 base, inout vec3 emit, vec3 P, vec3 W, vec3 N, vec3 Nf, vec3 Rw, float fres, float lum, vec2 uv){
-#ifndef NS_LOW
-  vec3 satin = vec3(.66,.48,.23), burnt = vec3(.25,.12,.038);
-  float grain=nsN(P*vec3(3.5,4.6,7.0));
-  vec3 brass=mix(burnt,satin,smoothstep(.12,.87,grain));
-  if (NS_ROLE == 3.0 || NS_ROLE == 7.0) {
-    base=mix(base*.54,brass,.69);
-    emit+=brass*nsEnv(Rw,vec3(.96,.76,.46))*.27+vec3(.48,.29,.11)*fres*.13;
-    return;
+  const vec3 gold = vec3(1.0,0.49,0.065);
+  const vec3 amber = vec3(0.56,0.16,0.021);
+  const vec3 flare = vec3(1.0,0.82,0.37);
+  float surge = nsSurge(P)*(0.52+0.69*nsDrive);
+  if (NS_ROLE == 4.0 || NS_ROLE == 6.0) {
+    base *= vec3(0.93,0.82,0.67);
+    emit += flare*surge*0.085; return;
   }
-  if (NS_ROLE == 4.0 || NS_ROLE == 6.0) {base*=vec3(.82,.74,.59);return;}
   if (NS_ROLE == 2.0) {
-    vec2 d=(uv-vec2(.5,.52))*vec2(1.,1.13);
-    float r=length(d), angle=atan(d.y,d.x+1.e-5);
-    float loom=1.0-smoothstep(.155,.174,r);
-    float ring=1.0-smoothstep(.005,.012,abs(r-.179));
-    float spokes=smoothstep(.62,.98,cos(angle*12.0))*(1.0-smoothstep(.23,.365,r))*smoothstep(.17,.21,r);
-    float rays=max(spokes,ring);
-    vec3 linen=mix(base*vec3(.97,.93,.81),vec3(.76,.69,.54),.13);
-    float badge=smoothstep(.24,.47,lum);
-    vec3 pigment=mix(vec3(.46,.235,.062),vec3(.68,.45,.18),badge);
-    base=mix(linen,pigment,max(rays*.93,loom*badge*.64));
-    float shimmer=.86+.14*sin(uNT*1.8+P.z*.14);
-    emit+=vec3(.59,.36,.14)*(rays*.21+loom*badge*.11)*shimmer;
+    // Long sabre-shaped rays revolve around a fixed gilt disc. The smaller
+    // rays counter-rotate, opening up into a brighter corona at speed.
+    vec2 d = (uv-vec2(0.5,0.52))*vec2(1.0,1.15);
+    float r = length(d), a = atan(d.y,d.x+0.00001);
+    float t = 0.15*uNT + 0.22*nsTurn;
+    float stroke = cos(12.0*(a-t+0.93*r));
+    float reach = 0.35 + 0.083*nsDrive + 0.023*sin(uNT*2.2);
+    float rays = smoothstep(0.18,0.196,r)*(1.0-smoothstep(reach-0.009,reach+0.009,r+0.23*(1.0-stroke)));
+#ifndef NS_LOW
+    float arc = cos(12.0*(a+0.63*t-0.55*r));
+    rays = max(rays,0.68*smoothstep(0.185,0.20,r)*(1.0-smoothstep(0.276,0.30,r+0.18*(1.0-arc))));
+#endif
+    float disc = (1.0-smoothstep(0.131,0.144,r))*smoothstep(0.38,0.72,lum);
+    float ring = nsLine(r-0.167,0.011);
+    float light = smoothstep(0.26,1.0,cos(a-1.65*uNT));
+    float gild = max(rays,max(disc,ring));
+    base = mix(base*vec3(0.98,0.94,0.87),mix(amber,gold,light),gild);
+    emit += gold*(rays*0.26+disc*0.15)+flare*(ring*(0.58+light)+gild*(0.36*light+0.23*surge));
     return;
   }
-  // Pale hand-painted strakes stay ivory: match only saturated narrow bands to the brass.
-  float gild=smoothstep(.12,.30,base.r-base.b)*smoothstep(.09,.20,base.r-base.g);
-  vec3 ivory=mix(base,vec3(.83,.79,.67),.18)*vec3(.98,.97,.93);
-  base=mix(ivory,brass,gild*.69);
-  emit+=vec3(.27,.17,.065)*fres*gild*.16;
+  // Extract painted gold bands and feed their hot seams into the raised metal.
+  float gild = smoothstep(0.16,0.35,base.r-base.b)*smoothstep(0.055,0.18,base.r-base.g);
+  if (NS_ROLE == 3.0 || NS_ROLE == 7.0) gild = 1.0;
+  if (NS_ROLE == 0.0) gild = max(gild, max(nsLine(P.y-0.81,0.091),nsLine(P.y-1.03,0.034)));
+  vec3 flow = P*vec3(0.31,1.46,0.37)+vec3(nsTurn,-0.15*uNT,0.83*uNT);
+#ifdef NS_LOW
+  float heat = nsN(flow);
 #else
-  float pulse; vec3 molten = nsMolten(P, pulse);
-  vec3 sunL = vec3(1.0, 0.82, 0.45);
-  if (NS_ROLE == 3.0 || NS_ROLE == 7.0) {                                              // molten gold trim, bands, lids
-    base = molten * 0.45; emit += molten * (0.55 + 1.2 * pulse) + molten * nsEnv(Rw, molten) * 0.5 + sunL * fres * 0.6; return; }
-  if (NS_ROLE == 6.0) { base = mix(base, vec3(0.95, 0.9, 0.78), 0.5); emit += sunL * pulse * 0.25; return; }   // pale gilded masts
-  if (NS_ROLE == 4.0) { base = mix(base, vec3(0.98, 0.93, 0.8), 0.45); emit += sunL * pulse * 0.2; return; }
-  if (NS_ROLE == 2.0) {                                                                // ivory sails with a blazing sun
-    vec2 d = (uv - vec2(0.5, 0.52)) * vec2(1.0, 1.15); float r = length(d), an = atan(d.y, d.x) + uNT * 0.25;
-    float throb = 0.85 + 0.15 * sin(uNT * 2.5);
-    float rays = smoothstep(0.55, 1.0, cos(an * 12.0)) * (1.0 - smoothstep(0.2, 0.42 * throb, r)) * step(0.17, r)
-               + smoothstep(0.75, 1.0, cos(an * 12.0 + 3.14159)) * (1.0 - smoothstep(0.2, 0.3, r)) * step(0.17, r) * 0.8;
-    float ring = (1.0 - smoothstep(0.008, 0.02, abs(r - 0.17)));
-    float disc = 1.0 - smoothstep(0.15, 0.165, r);
-    float ivory = step(0.55, lum) * step(abs(base.r - base.b), 0.45);                // the cloth, not the skull badge
-    base = mix(base * vec3(1.0, 0.97, 0.9), molten, clamp(rays + ring, 0.0, 1.0));
-    base = mix(base, molten, disc * ivory * 0.9);
-    emit += molten * (rays * 1.1 + ring * 1.4 + disc * ivory * 0.8) * throb + sunL * 0.08 + sunL * pulse * 0.15; return; }
-  float goldness = smoothstep(0.12, 0.3, base.r - base.b);                             // the hull texture's gold bands -> molten gold
-  if (NS_ROLE == 0.0) goldness = max(goldness, max(smoothstep(0.03, 0.0, abs(P.y - 0.62) - 0.12), smoothstep(0.03, 0.0, abs(P.y - 1.38) - 0.07))); // gold wales
-  if (NS_ROLE == 1.0) goldness = max(goldness, smoothstep(0.03, 0.0, abs(fract(P.y * 0.5) - 0.5) - 0.04) * 0.85); // gilded castle mouldings
-  vec3 ivory = mix(base, vec3(0.97, 0.94, 0.86), 0.55) * (0.8 + 0.3 * lum);             // ivory hull + castles
-  base = mix(ivory, molten * 0.5, goldness); emit += molten * goldness * (0.45 + 1.1 * pulse);
-  emit += sunL * (pulse * 0.45 + fres * 0.35) + vec3(1.0, 0.95, 0.85) * pow(max(dot(Rw, normalize(vec3(0.45, 0.75, 0.48))), 0.0), 26.0) * 0.5;
+  float heat = nsN(flow)+0.19*(nsN(flow*2.3+0.32*uNT)-0.5);
 #endif
+  float vein = 1.0-smoothstep(0.01,0.081,abs(heat-0.53));
+  vec3 metal = mix(amber,gold,smoothstep(0.19,0.82,heat));
+  base = mix(base*vec3(0.99,0.97,0.91),metal*0.69,gild);
+  emit += gild*(gold*nsEnv(Rw,flare)*0.39 + flare*(0.13*fres+0.30*surge+vein*(0.18+surge)));
 }`;
 const S = { id: 'sunking', glsl: GLSL };
 
@@ -101,6 +84,7 @@ function wing(P, at, sx, k, low, back = 1) {
     P.add(new THREE.ConeGeometry(0.32 * k, L, 4), { p: [at[0] + sx * 0.25, at[1] + Math.sin(up) * L * 0.45, at[2] - back * Math.cos(up) * L * 0.45], r: [-back * (Math.PI / 2 - up), 0, 0], s: [0.25, 1, 1], color: low ? (f < 0.5 ? 0xffc23a : 0xffe08a) : (f < 0.5 ? 0xaf7b41 : 0xd5b678), fx: 1 }); }
   P.add(new THREE.SphereGeometry(0.4 * k, 8, 6), { p: [at[0] + sx * 0.25, at[1], at[2]], s: [0.5, 1, 1.3], color: 0xffcd5a, fx: 1 });
 }
+const SUN_HEIGHT = 1.94;
 function geos(ud, q) {
   const low = q === 'low', F = frame(ud), P = new Parts(), SUN = new Parts(), POLE = new Parts();
   const [fx, fy, fz] = F.fig.p;
@@ -113,7 +97,11 @@ function geos(ud, q) {
     P.mirror(sx => { P.add(new THREE.CylinderGeometry(0.16, 0.1, 0.5, 6), { p: [sx * x, y, z], color: 0xffc23a, fx: 1 }); P.add(new THREE.ConeGeometry(0.12, 0.5, 5), { p: [sx * x, y + 0.45, z], color: 0xffe08a, fx: 2 }); }); }
   // sun-face figurehead (turns: its own mesh) + the mast sun
   sun(SUN, 1.05, low ? 12 : 16, low);
-  sun(POLE, 0.8, low ? 10 : 14, low);
+  // The mast sun turns like a vane on its upright pin. The lowest ray
+  // clears the gold-edged pennant, including on fully upgraded rigs.
+  POLE.rod([0, -SUN_HEIGHT, 0], [0, 0, 0], 0.093, 0.056, { color: 0xffcb62, fx: 1 });
+  POLE.rod([0, -0.87, 0], [0, -0.51, 0], 0.095, 0.21, { color: 0xe1a83d, fx: 1 });
+  sun(POLE, 0.56, low ? 10 : 14, low);
   // glows: the figurehead corona + flare stars, rising sun sparks round the hull, warm halos on the urns
   const G = [];
   G.push([0, fy + 1.9, fz + 1.6, low ? 4.6 : 2.45, 0xc87a18, 3, 0.1], [0, fy + 1.9, fz + 1.6, low ? 2.6 : 1.45, 0x8a6a30, 3, 0.5], [0, fy + 1.9, fz + 1.6, low ? 3.4 : 1.82, 0xfff0c0, 4, 0.3]);
@@ -131,8 +119,8 @@ export function sunKingPartsOverride(ship, ctx) {
   if (fig) { fig.position.set(...G.sunAt); fig.onBeforeRender = () => { fig.rotation.x = wind.uTime.value * (q === 'low' ? .35 : .16) + ph; }; }  // the rays turn (shared clock, no allocation)
   const pole = ctx.base.flagPole;
   if (pole) { const knob = pole.children.find(o => o.isMesh && o.geometry?.type === 'SphereGeometry'), top = knob ? knob.position.y : 4.4;
-    const holder = new THREE.Group(); holder.position.set(0, top + 1.6, 0); ctx.add(holder, pole);
-    const ps = addParts(ctx, G.pole, pm, { parent: holder, outline: 0 }); if (ps) ps.onBeforeRender = () => { ps.rotation.y = wind.uTime.value * 0.5 + ph; ps.rotation.x = wind.uTime.value * 0.3; };
+    const holder = new THREE.Group(); holder.name = 'sun-vane'; holder.position.y = top + SUN_HEIGHT; ctx.add(holder, pole);
+    const ps = addParts(ctx, G.pole, pm, { parent: holder, outline: 0 }); if (ps) ps.onBeforeRender = () => { ps.rotation.y = wind.uTime.value * 0.5 + ph; };
     glows(ctx, 'sunking-pole' + q, [[0, 0, 0, q === 'low' ? 4.0 : 2.12, 0xc87a18, 3, 0.6], [0, 0, 0, q === 'low' ? 2.4 : 1.45, 0xfff0c0, 4, 0.2]], { parent: holder }); }
   glows(ctx, 'sunking' + q + ctx.len.toFixed(1), G.glow);
   dimLights(ship, 0.35);

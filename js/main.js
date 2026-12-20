@@ -914,7 +914,7 @@ function updateBalls(dt) {
 // ---------- input ----------
 const keys = {};
 const held = { left: false, right: false };
-const shipLocked = () => !!(dock?.onFoot || dock?.canoeing || dock?.inHull || ADM.frozen); // [admin-menu] + frozen by the owner // [v314]/[v333] canoe / walker / hull own the input
+const shipLocked = () => !!(dock?.onFoot || dock?.deckWalking || dock?.canoeing || dock?.inHull || ADM.frozen); // [admin-menu] + frozen by the owner // [v314]/[v333] canoe / walker / hull own the input
 const seaMapOpen = () => typeof document !== 'undefined' && document.documentElement.classList.contains('isle-map-open'); // [sea-map] full map open at sea: no steer / sail / anchor / fire from the keyboard
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
@@ -1913,7 +1913,7 @@ function frame() {
   }
   if (game.state !== 'title') { updateBars(); updateEscortBars(); try { drawRadar(); } catch (e) { if (!drawRadar.warned) { drawRadar.warned = true; console.warn('[radar] minimap draw failed (rendering continues)', e); } } updateFireButtons(); emoteTick(); }   // [village-opt] a minimap error must never stop the frame (it froze the game with the v3 village)
   updateAmbient({ speed: player.speed, sail: player.anchor ? 0 : player.sail, playing: game.state === 'playing' && player.alive, hpFrac: player.hp / player.maxHp, roll: player.roll || 0, location: dock?.ambience, dt }); // sea / wind / creaks / low-hp + local Harbor mix
-  { const cm = player.mesh.userData.captainMesh; if (cm) cm.visible = !dock?.onFoot && !dock?.canoeing && !dock?.inHull; } // [Emerly sail-around]/[v333] hide captain while paddling / in hull
+  { const cm = player.mesh.userData.captainMesh; if (cm) cm.visible = !dock?.onFoot && !dock?.deckWalking && !dock?.canoeing && !dock?.inHull; } // [Emerly sail-around]/[v333] hide captain while paddling / in hull
   { crewGearT -= dt; if (crewGearT <= 0) { crewGearT = 0.5; syncCrewGear(player.mesh, crewGear(), localGearColors(), getLocalGear()); } } // [Timothy] the crew's OWN loadout (Crew Shop), not your clothes (was getLocalGear(), v106); colours = your ship skin; [Raul shop2 fixes] + your beard / earrings / teeth / boots / cape
   tickPirates(dt, camera); // [v100] v4 pirate clips (captain steer, on-foot idle / walk / run)
   fogCull(); // [opt] skip >99.5% fogged static island meshes on both phone and PC (saves main + shadow draw calls)

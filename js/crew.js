@@ -89,7 +89,7 @@ void main(){
   vec3 p = position, n = normal; float role = aInfo.x, sx = aInfo.y, ph = aInfo.z, span = aInfo.w;
   vec3 o = aOrigin; float yaw, leg = 0.0, arm = 0.0, lean = 0.0, bob = 0.0, look = 0.0, armB = 0.0;
   if (aPart > 5.5) { // [v95] the ship's wheel (6) + its pedestal (7), in the captain's frame: no lean / bob; the wheel turns with the helm
-    if (aPart < 6.5) { float wa = -uSteer * 2.4; vec3 pv = vec3(0.0, 0.95, 0.36); p = pv + rotZ(p - pv, wa); n = rotZ(n, wa); }
+    if (aPart < 6.5) { float wa = -uSteer * 2.4; vec3 pv = vec3(0.0, 0.95, 0.40); p = pv + rotZ(p - pv, wa); n = rotZ(n, wa); }
     p *= uS; vec4 mvPosition = modelViewMatrix * vec4(p + o, 1.0); vC = color; vN = normalize(normalMatrix * n); vV = -mvPosition.xyz; gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
     return;
@@ -209,8 +209,8 @@ function captainGeo() {
   add(box(0.38, 0.34, 0.05), COAT[0], 0, [0, 0.26, -0.13], [0.12, 0, 0]);                       // long coat tails
   for (const sx of [1, -1]) { add(box(0.12, 0.05, 0.14), BELT, 0, [sx * 0.2, 0.76, 0]); add(box(0.04, 0.4, 0.02), BELT, 0, [sx * 0.1, 0.56, 0.125]); } // epaulettes + lapels
   for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + Math.PI / 3; add(box(0.3, 0.05, 0.16), HAT_BRIM[0], 0, [Math.sin(a) * 0.24, 1.13, Math.cos(a) * 0.24], [0.35, a, 0]); } } // tricorn corners, turned up
-  // the wheel: rim + 8 spokes with handles + hub, in the XY plane at z 0.36 (just past the hands)
-  const wy = 0.95, wz = 0.36, R = 0.42;
+  // the wheel: rim + 8 spokes with handles + hub, in the XY plane at z 0.40 (just past the hands)
+  const wy = 0.95, wz = 0.40, R = 0.42;
   add(new THREE.TorusGeometry(R, 0.035, 5, 18), WOOD, 6, [0, wy, wz]);
   for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; add(cyl(0.018, 0.018, R * 2 + 0.24, 4), WOOD, 6, [0, wy, wz], [0, 0, a]); }
   add(cyl(0.07, 0.07, 0.1, 8), BRASS, 6, [0, wy, wz], [Math.PI / 2, 0, 0]);
@@ -223,7 +223,7 @@ export function addCrew(ship, { guns = [], walk = null, boss = false, helm = nul
   if (anchors) { // [Timothy v2] placed from the ship's crew anchors (same spots as before: gunner 0.95 inboard + 0.42 aft of its gun, captain behind the wheel)
     const s0 = boss ? 1.6 : 1.35, cap = anchors.find(a => a.role === 'captain');
     guns = anchors.filter(a => a.role === 'gunner').map(a => { const sx = a.side === 'port' ? 1 : -1; return { x: a.pos.x + sx * 0.95, y: a.pos.y, z: a.pos.z - 0.42, sx, i: a.index }; });
-    helm = cap ? { x: cap.pos.x, y: cap.pos.y, z: cap.pos.z + 0.36 * s0 } : null;
+    helm = cap ? { x: cap.pos.x, y: cap.pos.y, z: cap.pos.z + 0.40 * s0 } : null;
   }
   // [v82] phones + LOW keep a gunner at EVERY cannon (BANKSY). Cheap tier: gunners only (no walkers), the same single
   // merged draw call per ship, no shadows; desktop Medium keeps one gunner per gun pair.
@@ -235,7 +235,7 @@ export function addCrew(ship, { guns = [], walk = null, boss = false, helm = nul
     const L = walk.lanes ? walk.lanes[i] : null; if (walk.lanes && !L) continue; // [Raul] a clear lane per walker (ships.js walkLanes): no walking through walls, masts, guns or gunners
     crew.push(L ? { v: k++, o: [L.x, walk.y, (L.a + L.b) / 2], info: [1, 0, hash(i * 5.1 + 2), L.b - L.a] }
       : { v: k++, o: [(i % 2 ? -0.75 : 0.75), walk.y, walk.z0 + (walk.z1 - walk.z0) * 0.5], info: [1, 0, hash(i * 5.1 + 2), Math.max(1, walk.z1 - walk.z0) * (0.85 - i * 0.12)] }); } }
-  if (helm) crew.push({ v: 17, cap: true, o: [helm.x, helm.y, helm.z - 0.36 * (boss ? 1.6 : 1.35)], info: [3, 0, hash(helm.z * 3.7), 0] }); // [v95] captain at the wheel
+  if (helm) crew.push({ v: 17, cap: true, o: [helm.x, helm.y, helm.z - 0.40 * (boss ? 1.6 : 1.35)], info: [3, 0, hash(helm.z * 3.7), 0] }); // [v95] captain at the wheel
   if (!crew.length) return null;
   for (const c of crew) c.pose = c.info[0] === 0 ? 'cannon' : 'idle';
   const geo = crewGeo(crew, null, '');

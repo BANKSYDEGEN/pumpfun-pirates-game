@@ -16,33 +16,52 @@ export const LEVIATHAN = {
   swatch: { hull: '#123a36', band: '#0a1c1a', stripe: '#3fe0c0', sail: '#1f8a7c', trim: '#6aa898' },
 };
 const GLSL = `
-void nsScales(vec3 P, out float shade, out float spot, out float h){
-  float row = floor(P.y * 2.3 + 0.5 * floor(P.x * 0.0)); float v = fract(P.y * 2.3);
-  float col = P.z * 1.45 + row * 0.5 + (P.x > 0.0 ? 0.0 : 0.25); vec2 f = vec2(fract(col) - 0.5, v);
-  float d = length(vec2(f.x, f.y * 0.85)); shade = smoothstep(0.62, 0.15, d) * 0.8 + 0.2;
-  h = nsH2(vec2(floor(col), row)); spot = h > 0.78 ? smoothstep(0.24, 0.08, length(vec2(f.x, f.y - 0.45))) : 0.0; }
+// An overlapping row covers the shoulders of the row beneath. Derive the
+// highlight and the pearl in each scale from the same curved lip.
+vec3 nsScales(vec2 q){
+  float row = floor(q.y);
+  float x = q.x + 0.5*row;
+  float u = fract(x)-0.5;
+  float under = step(fract(q.y), 1.84*u*u);
+  row -= under; x -= 0.5*under;
+  u = fract(x)-0.5;
+  float v = q.y-row-1.84*u*u;
+  float grain = nsH2(vec2(floor(x),row));
+  float edge = 1.0-smoothstep(0.018,0.14,v);
+  float spot = (1.0-smoothstep(0.055,0.19,length(vec2(1.65*u,v-0.34))))*step(0.66,grain);
+  float shade = (1.0-smoothstep(0.2,1.28,v))*(1.0-1.9*u*u)*(0.63+0.37*grain);
+  return vec3(shade,edge,spot);
+}
 void shipFx(inout vec3 base, inout vec3 emit, vec3 P, vec3 W, vec3 N, vec3 Nf, vec3 Rw, float fres, float lum, vec2 uv){
-  vec3 bio = vec3(0.25, 1.0, 0.85);
-  if (NS_ROLE == 3.0) { emit += base * nsEnv(Rw, vec3(0.3, 0.8, 0.7)) * 0.25 + bio * fres * 0.2; base *= 0.6; return; }  // tarnished bronze trim
-  if (NS_ROLE == 6.0 || NS_ROLE == 4.0) { base *= vec3(0.75, 0.85, 0.82); return; }                                    // dark wet wood
-  if (NS_ROLE == 2.0) {                                                                                                // teal sails, glowing spots
-    vec2 g = uv * vec2(7.0, 6.0); vec2 c = floor(g); float hh = nsH2(c + 3.0); float dd = length(fract(g) - 0.5);
-    float pulse = 0.5 + 0.5 * sin(uNT * 2.2 - (c.y * 0.9 + c.x * 0.3) + hh * 6.28);
-    float sp = hh > 0.62 ? smoothstep(0.22, 0.06, dd) : 0.0;
-    float facet = nsH2(vec2(floor(uv.x * 4.0 + floor(uv.y * 3.0) * 0.5), floor(uv.y * 3.0)));
-    base = mix(base, vec3(0.06, 0.42, 0.38), 0.55) * (0.8 + 0.35 * facet);
-    emit += bio * sp * (0.35 + 1.4 * pulse) + vec3(0.04, 0.3, 0.26) * (0.25 + fres); return; }
-  float shade, spot, h; nsScales(P, shade, spot, h);
-  float rip = sin(P.z * 0.8 - uNT * 2.4 + P.y * 1.3 + nsN(P * 0.4) * 2.0);
-  float pulse = 0.5 + 0.5 * sin(uNT * 2.6 - P.z * 0.55 + h * 6.28);
-  vec3 hide = mix(vec3(0.02, 0.09, 0.09), vec3(0.06, 0.3, 0.27), shade) * (0.75 + 0.5 * lum);
-  if (NS_ROLE == 5.0) { hide = mix(vec3(0.03, 0.2, 0.19), vec3(0.1, 0.48, 0.43), shade) * (0.6 + 0.6 * lum); spot = max(spot, h > 0.55 ? smoothstep(0.3, 0.1, length(vec2(fract(P.z * 1.45 + floor(P.y * 2.3) * 0.5) - 0.5, fract(P.y * 2.3) - 0.45))) : 0.0); }
-  if (NS_ROLE == 1.0) hide = mix(base * vec3(0.55, 0.75, 0.72), hide, 0.45);                                           // castle: wood under the hide
-  if (NS_ROLE == 7.0) hide = vec3(0.02, 0.06, 0.06);
-  base = hide;
-  emit += vec3(0.05, 0.45, 0.4) * smoothstep(0.7, 1.0, rip) * shade * 0.55                                            // ripple through the hide
-        + bio * spot * (0.3 + 1.7 * pulse) + vec3(0.1, 0.55, 0.5) * fres * 0.45
-        + vec3(0.6, 1.0, 0.95) * pow(max(dot(Rw, normalize(vec3(0.45, 0.75, 0.48))), 0.0), 40.0) * shade * 0.6;     // wet gloss
+  const vec3 bio = vec3(0.19, 1.0, 0.74);
+  float surge = nsSurge(P);
+  if (NS_ROLE == 3.0 || NS_ROLE == 7.0) {
+    emit += base*nsEnv(Rw,vec3(0.35,0.72,0.65))*0.34 + bio*(0.17*fres + 0.22*surge);
+    base *= 0.56; return;
+  }
+  if (NS_ROLE == 6.0 || NS_ROLE == 4.0) { base *= vec3(0.66,0.80,0.80); return; }
+  bool sail = NS_ROLE == 2.0;
+  vec2 q = vec2(1.15*P.z + 0.32*abs(P.x), 1.86*P.y + 0.24*sin(0.68*P.z));
+  if (sail) q = vec2(9.0*uv.x, 7.0*uv.y + 5.5*abs(uv.x-0.5));
+  vec3 scales = nsScales(q);
+  // As the plates recede, retain the wave and fade only their subpixel detail.
+  vec2 footprint = fwidth(q);
+  scales = mix(scales, vec3(0.38,0.074,0.011), smoothstep(0.24,0.85,max(footprint.x,footprint.y)));
+  // Luminescence cascades down the sail fins and chases the ship's flanks.
+  float phase = sail ? 0.98*q.y : 0.83*P.z + 1.58*P.y;
+  float ripple = smoothstep(0.12, 0.99, sin(phase + 2.8*uNT + 0.32*nsTurn*P.x));
+  float spark = ripple*(0.42+0.54*nsDrive) + surge*0.81;
+  vec3 hide = mix(vec3(0.006,0.023,0.054), vec3(0.035,0.32,0.26), scales.x);
+  if (sail) {
+    float fin = smoothstep(0.17,0.38,length(uv-0.5));
+    scales.yz *= fin;
+    base = mix(base*vec3(0.66,0.86,0.92), hide, 0.57*fin);
+  } else {
+    base = mix(base*0.43, hide, NS_ROLE == 1.0 ? 0.52 : 0.92);
+    emit += nsEnv(Rw,vec3(0.19,0.55,0.63))*scales.x*0.21;
+  }
+  emit += vec3(0.032,0.43,0.58)*(0.32*fres + scales.x*ripple*0.20)
+        + bio*(scales.y*(0.045+0.26*spark) + scales.z*(0.33+1.25*spark));
 }`;
 const S = { id: 'leviathan', glsl: GLSL };
 
@@ -135,18 +154,32 @@ function geos(ud, q) {
     P.add(new THREE.ConeGeometry(0.9, 2.2, 4), { p: [sx * 1.85, hy + 0.2, hz - 1.4], r: [0.2, 0, -sx * 1.9], s: [1, 1, 0.25], color: HIDE, fx: 3, sway: 0.25, ph: sx }); // side fins
   }); }
     const head = P.build(); head.scale(HS, HS, HS); head.translate(0, hy0, hz0); Pm.list.push(head); }
-  // dorsal spines along the bow deck
-  for (let i = 0; i < (low ? 3 : 5); i++) { const t = 0.9 - i * 0.045; P.add(new THREE.ConeGeometry(0.28, 1.2 - i * 0.12, 4), { p: [0, F.railY(t) + 0.3, F.zAt(t) - 1.5], r: [-0.45, 0, 0], color: BONE, fx: 0 }); }
+  // Socket the dorsal crest into the back of the head. Referencing
+  // rail height here used to leave the spines suspended over the gun crews.
+  const crest = low ? [[-1.57, 1.76], [-0.93, 2.07], [-0.26, 2.07]]
+    : [[-2.20, 1.60], [-1.72, 2.01], [-1.26, 2.31], [-0.76, 2.26], [-0.24, 2.16]];
+  crest.forEach(([z, y], i) => {
+    const base = [0, hy + y * HS, hz + z * HS], length = 1.36 - i * 0.12;
+    P.rod(base, [0, base[1] + length * 0.83, base[2] - length * 0.54], 0.28, 0, { color: BONE, radial: 5 });
+  });
   // tentacles: rise out of the sea beside the hull, arch over the rail, curl at the tip (sway in the vertex shader)
   const tents = low ? [[0.78, 1], [0.32, -1], [0.55, -1], [0.15, 1]] : [[0.8, 1], [0.58, 1], [0.3, 1], [0.12, 1], [0.7, -1], [0.45, -1], [0.22, -1]];
   tents.forEach(([t, sx], i) => { const z = F.zAt(t), w = F.halfW(t) + 0.9, top = F.top(t) + 2.6 + hash(i) * 1.8, dz = (hash(i + 7) - 0.5) * 2.0;
     const pts = [[sx * w, -1.2, z], [sx * (w + 0.9), 0.9, z + dz * 0.3], [sx * (w + 0.6), top - 0.6, z + dz * 0.6], [sx * (w - 0.6), top + 0.3, z + dz], [sx * (w - 1.4), top - 0.4, z + dz * 1.1], [sx * (w - 1.2), top - 1.2, z + dz * 1.2]];
+    // Keep the stern curl clear during a hard turn as well as at rest.
+    // The tip can swing 0.32 * (1 + 1.7) inboard in the wave shader.
+    if (t < 0.4) {
+      const limit = Math.max(F.halfW(t) + 0.38, 3.06);
+      pts[3][0] = sx * Math.max(w - 0.6, limit + 0.64);
+      pts[4][0] = sx * limit;
+      pts[5][0] = sx * (limit + 0.20);
+    }
     const r = 0.5 + hash(i + 3) * 0.15, { geo } = tube(pts, r, 0.06, low ? 10 : 18, low ? 5 : 7);
     P.add(geo, { color: HIDE, fx: 3, sway: 1, ph: i * 1.7 }); });
   // tail fin under the stern (sways)
   const tz = F.zAt(0.0) - 0.4, { geo: tail } = tube([[0, -0.9, tz + 0.8], [0, -0.6, tz - 1.2], [0, 0.2, tz - 2.8]], 0.55, 0.15, low ? 6 : 10, low ? 5 : 7);
-  P.add(tail, { color: HIDE, fx: 3, sway: 0.7, ph: 0.5 });
-  P.mirror(sx => P.add(new THREE.ConeGeometry(1.2, 2.6, 4), { p: [sx * 0.9, 0.7, tz - 3.3], r: [0.9, 0, sx * 0.5], s: [1, 1, 0.18], color: 0x1f6a60, fx: 3, sway: 0.9, ph: 0.5 }));
+  P.add(tail, { color: HIDE, fx: 3, sway: 0.85, ph: 0.5 });
+  P.mirror(sx => P.add(new THREE.ConeGeometry(1.2, 2.6, 4), { p: [sx * 0.9, 0.7, tz - 3.3], r: [0.9, 0, sx * 0.5], s: [1, 1, 0.18], color: 0x1f6a60, fx: 3, sway: 0.85, ph: 0.5 }));
   // glows: eye glow, bio-light motes rising from the sea round the hull
   const G = [];
   for (const sx of [1, -1]) {
@@ -161,7 +194,8 @@ function geos(ud, q) {
 export function leviathanPartsOverride(ship, ctx) {
   const q = ctx.quality, G = cached('leviathan', ctx.ud, q, () => geos(ctx.ud, q));
   dressShip(ship, ctx, S, { outline: 0x02100e, glow: 0x6affd8, rope: 0x2a3a30 });
-  addParts(ctx, G.parts, partsMat(S, q, 0.32), { outline: 0.05 });
+  // A static outline would separate from the animated tentacle tips.
+  addParts(ctx, G.parts, partsMat(S, q, 0.32), { outline: 0 });
   glows(ctx, 'leviathan' + q + ctx.len.toFixed(1), G.glow);
   dimLights(ship, 0.5);
   signatureWake(ship, ctx, { c0: 0x9affe8, c1: 0x0a8a70, n: 60, size: 380, rise: 0.5 });

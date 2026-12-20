@@ -1,6 +1,6 @@
 // [Emerly] POSEIDON'S THRONE (concept: /workspace/prestige-concepts/P10_poseidons_throne.jpg). The sea god's own ship: a hull of living
 // water (deep blue to aqua, with caustic light webs and foam lines that flow along it), sea-glass sails, gold trim, a giant golden trident
-// riding the bowsprit with a glowing sea-gem and crackling lightning, coral and pearls on the rails, a golden throne on the stern castle,
+// riding the bowsprit with a glowing sea-gem and crackling lightning, coral and pearls on the rails, a gold throne relief on the transom,
 // a swirling ring of sea foam round the hull, spray and bubbles, and a white-water wake.
 // HULL ANIMATION (shader, shared clock): two drifting noise fields make moving caustic webs, foam crests run bow -> stern, the sails
 // are glassy water with the same caustics; the trident arcs flicker + jitter in their own vertex shader; the foam ring spirals.
@@ -17,48 +17,60 @@ export const POSEIDON = {
   swatch: { hull: '#124a80', band: '#0a2a4a', stripe: '#ffcd5a', sail: '#5ad0f0', trim: '#ffc23a' },
 };
 const GLSL = `
-float nsCaustic(vec3 p){ float a = nsN(p + vec3(uNT * 0.35, 0.0, -uNT * 0.25)), b = nsN(p * 1.13 + vec3(3.1, -uNT * 0.3, uNT * 0.2));
-  float c = pow(1.0 - clamp(abs(a - b) * 3.0, 0.0, 1.0), 7.0);
+// Project the refracted light through two sliding sheets of water.
+float nsCaustic(vec3 p){
+  float a = nsN(p+vec3(0.35*uNT,0.0,-0.25*uNT));
+  float b = nsN(p*1.13+vec3(3.1,-0.3*uNT,0.2*uNT));
+  float web = 1.0-smoothstep(0.0,0.061,abs(a-b));
 #ifndef NS_LOW
-  float a2 = nsN(p * 2.1 + vec3(-uNT * 0.5, 1.7, uNT * 0.3)), b2 = nsN(p * 2.3 + vec3(7.3, uNT * 0.4, -uNT * 0.35));
-  c = max(c, pow(1.0 - clamp(abs(a2 - b2) * 3.0, 0.0, 1.0), 9.0) * 0.6);
+  float fine = nsN(p*2.1+vec3(-0.5*uNT,1.7,0.3*uNT));
+  web = max(web,0.54*(1.0-smoothstep(0.0,0.032,abs(fine-a))));
 #endif
-  return c; }
+  return web;
+}
 void shipFx(inout vec3 base, inout vec3 emit, vec3 P, vec3 W, vec3 N, vec3 Nf, vec3 Rw, float fres, float lum, vec2 uv){
-  vec3 aqua = vec3(0.35, 0.95, 1.0);
-#ifndef NS_LOW
-  if (NS_ROLE == 3.0) {
-    // Compact warm glint on the raised bronze; seawater-green oxidation in recesses.
-    float patina = smoothstep(.31,.74,nsF(P * .32)) * (1.0-smoothstep(.32,.83,lum));
-    vec3 bronze = mix(base * vec3(.52,.32,.17),vec3(.060,.122,.108),patina*.73);
-    emit += nsEnv(Rw,vec3(.53,.33,.15)) * (.16+.34*fres) * (1.0-.63*patina);
-    base = bronze; return;
+  const vec3 aqua = vec3(0.10,0.86,1.0);
+  const vec3 foam = vec3(0.76,0.99,1.0);
+  const vec3 depths = vec3(0.007,0.041,0.19);
+  float surge = nsSurge(P);
+  if (NS_ROLE == 3.0 || NS_ROLE == 7.0) {
+    float patina = (1.0-smoothstep(0.23,0.75,lum))*nsN(P*0.69);
+    vec3 brass = mix(vec3(0.86,0.47,0.10),vec3(0.034,0.24,0.22),patina);
+    base = mix(base,brass,0.69)*0.64;
+    emit += brass*nsEnv(Rw,foam)*0.42 + aqua*(0.12*fres+0.21*surge); return;
   }
-#endif
-  if (NS_ROLE == 3.0) { emit += base * base * nsEnv(Rw, vec3(1.0, 0.82, 0.45)) * 0.85 + vec3(1.0, 0.85, 0.5) * fres * 0.4 + aqua * nsCaustic(P * 0.9) * 0.25; base *= 0.5; return; }
-  if (NS_ROLE == 6.0 || NS_ROLE == 4.0) { emit += aqua * nsCaustic(P * 0.6) * 0.15; return; }
-  float ca = nsCaustic(vec3(P.z * 0.45, P.y * 0.7, P.x * 0.3) * (NS_ROLE == 2.0 ? 1.6 : 1.0));
-  float flow = nsF(P * 0.25 + vec3(0.0, 0.0, -uNT * 0.3));
-  if (NS_ROLE == 2.0) {                                                                          // sea-glass sails
-#ifndef NS_LOW
-    // Preserve the painted crest, using continuous glass thickness rather than opaque floor-quantized patches.
-    float thickness = smoothstep(.17,.84,.57*flow+.43*lum);
-    vec3 glass = mix(vec3(.033,.19,.24),vec3(.12,.57,.56),thickness);
-    base *= mix(vec3(.25,.56,.63),vec3(.77,.98,1.0),thickness);
-    base = mix(base,glass,.20*lum);
-    emit += aqua * (ca * .38 + .025) + vec3(.45,.84,.82) * fres * .30;
+  if (NS_ROLE == 6.0 || NS_ROLE == 4.0) {
+    emit += aqua*(0.10*fres+0.059*surge); return;
+  }
+  if (NS_ROLE == 2.0) {
+    // The outer current curls around the sail seal. A pair of breaking
+    // crests chase each other in the glass as the ship banks.
+    vec2 d = (uv-0.5)*vec2(1.0,1.15);
+    float r = length(d);
+    float phase = atan(d.y,d.x+0.00001)*2.0+7.5*r-1.56*uNT+0.68*nsTurn;
+    float wave = sin(phase);
+    float current = r-0.389-0.047*wave;
+    float crest = nsLine(current,0.009) + 0.56*nsLine(current+0.042,0.004);
+    float ca = nsCaustic(vec3(uv*5.1+0.37*vec2(wave,cos(phase)),0.13*uNT));
+    float edge = smoothstep(0.17,0.36,r);
+    vec3 glass = mix(vec3(0.16,0.44,0.85),vec3(0.41,1.0,0.93),0.5+0.5*wave);
+    base *= mix(vec3(0.78,0.95,1.0),glass,edge);
+    emit += aqua*ca*(0.095+0.37*edge+0.16*nsDrive) + foam*(crest*(0.30+0.29*wave+0.26*nsDrive)+0.22*fres);
     return;
-#endif
-    float facet = nsH2(vec2(floor(uv.x * 5.0 + floor(uv.y * 4.0) * 0.5), floor(uv.y * 4.0)));
-    base = mix(base, mix(vec3(0.12, 0.55, 0.78), vec3(0.45, 0.9, 1.0), facet * 0.6 + flow * 0.4), 0.7);
-    emit += aqua * (ca * 0.9 + 0.12) + vec3(0.7, 1.0, 1.0) * fres * 0.4; return; }
-  float crest = smoothstep(0.88, 1.0, sin(P.z * 0.75 + uNT * 1.9 + sin(P.y * 2.0 + uNT) * 1.4 + flow * 3.0));
-  vec3 water = mix(vec3(0.02, 0.12, 0.3), vec3(0.05, 0.42, 0.7), clamp(lum * 0.7 + flow * 0.6 - 0.15, 0.0, 1.0));
-  if (NS_ROLE == 1.0) water = mix(base * vec3(0.4, 0.6, 0.9), water, 0.6);
-  if (NS_ROLE == 7.0) water = vec3(0.02, 0.1, 0.25);
-  base = water;
-  emit += aqua * ca * 0.75 + vec3(0.9, 1.0, 1.0) * crest * 0.45 + vec3(0.2, 0.7, 1.0) * fres * 0.6
-        + vec3(1.0) * pow(max(dot(Rw, normalize(vec3(0.45, 0.75, 0.48))), 0.0), 60.0) * 0.9;
+  }
+  // A travelling wave rises on the outside of a turn. Two speeds of ripples
+  // keep the bright leading edge from looking like a straight painted stripe.
+  float roll = 0.16*P.x*nsTurn;
+  float crest = P.y-1.29-roll-(0.38+0.31*nsDrive)*sin(0.74*P.z+1.78*uNT);
+  crest += 0.14*sin(1.64*P.z+2.35*uNT+P.x*0.43);
+  vec3 tide = vec3(0.68*P.z+0.28*uNT,1.08*P.y-roll,0.39*P.x);
+  float ca = nsCaustic(tide);
+  float spray = nsLine(crest+0.114*ca,0.064) + 0.4*nsLine(crest-0.22,0.024);
+  float shallows = 1.0-smoothstep(0.04,1.26,abs(crest));
+  vec3 water = mix(depths,vec3(0.016,0.47,0.58),shallows);
+  base = mix(base,water,NS_ROLE == 1.0 ? 0.41 : 0.77);
+  emit += aqua*(0.22*fres+ca*(0.23+0.38*shallows+0.2*surge))
+        + foam*spray*(0.42+0.24*nsDrive+0.31*surge) + nsEnv(Rw,depths)*0.13;
 }`;
 const S = { id: 'poseidon', glsl: GLSL };
 
@@ -116,20 +128,41 @@ function geos(ud, q) {
     P.rod(at(k ? 3.3 : 3.9, k * (k ? 1.55 : 0) + (k || 1) * 0.55), at(k ? 2.7 : 3.3, k * (k ? 1.55 : 0) + (k || 1) * 0.15), 0.16, 0, { color: GOLD, fx: 1, radial: 4 }); // barb
     tips.push(pt, root); }
   // coral clusters on the bow + stern rails, pearls along the rails
-  const reef = (t, sx, n, k) => { const z = F.zAt(t), y = F.railY(t) - 0.2, x = sx * F.halfW(t) * 0.95;
+  const reef = (t, sx, n, k) => { const z = F.zAt(t), y = F.railY(t) - 0.2, x = sx * (t < 0.37 ? Math.max(2.56, F.halfW(t)) : F.halfW(t) * 0.95);
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.28, h = (0.8 + hash(i + t * 9) * 0.9) * k;
       P.add(new THREE.ConeGeometry(0.16 * k, h, 5), { p: [x + Math.cos(a) * 0.35 * k, y + h / 2, z + Math.sin(a) * 0.35 * k], r: [Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5], color: CORAL[i % 3], fx: low && i % 3 === 1 ? 2 : 0 }); } };
-  P.mirror(sx => { reef(0.84, sx, low ? 4 : 7, 1.1); reef(0.2, sx, low ? 3 : 6, 1.0); if (!low) reef(0.52, sx, 4, 0.8); });
+  P.mirror(sx => { reef(0.84, sx, low ? 4 : 7, 1.1); reef(0.2, sx, low ? 3 : 6, 0.76); if (!low) reef(0.52, sx, 4, 0.8); });
   const NP = low ? 4 : 7;
   for (let i = 0; i < NP; i++) { const t = 0.28 + i / (NP - 1) * 0.46; P.mirror(sx => P.add(new THREE.SphereGeometry(0.24, low ? 6 : 10, low ? 4 : 7), { p: [sx * F.halfW(t) * 1.04, F.railY(t) + 0.22, F.zAt(t)], color: 0xf4f8ff, fx: 1 })); }
-  // golden throne on the stern castle
-  const tz = F.zAt(0.1), ty = F.railY(0.1) - 0.75;
-  P.add(new THREE.BoxGeometry(1.5, 0.35, 1.2), { p: [0, ty + 0.5, tz], color: GOLD, fx: 1 });
-  P.add(new THREE.BoxGeometry(1.5, 0.5, 1.0), { p: [0, ty + 0.15, tz], color: 0x1a6aa8, fx: 3 });
-  P.add(new THREE.BoxGeometry(1.5, 2.4, 0.25), { p: [0, ty + 1.7, tz - 0.55], color: GOLD, fx: 1 });
-  P.mirror(sx => { P.add(new THREE.BoxGeometry(0.22, 0.55, 1.2), { p: [sx * 0.75, ty + 0.95, tz], color: GOLD, fx: 1 }); P.add(new THREE.ConeGeometry(0.15, 0.7, 4), { p: [sx * 0.55, ty + 3.2, tz - 0.55], color: GOLD, fx: 1 }); });
-  P.add(new THREE.ConeGeometry(0.2, 1.0, 4), { p: [0, ty + 3.4, tz - 0.55], color: GOLD, fx: 1 });
-  P.add(new THREE.OctahedronGeometry(0.28, 0), { p: [0, ty + 2.3, tz - 0.4], color: 0x9ff8ff, fx: 2 });
+  // A three-pronged throne carved in relief on the outside of the stern.
+  // Anchor to the actual bulkhead, independent of deck length and helm height.
+  const { cab, zAt } = ud.layout;
+  const back = ud.art ? zAt(0.004) - 0.01 : cab.z - cab.l / 2;
+  const seat = ud.art?.Q ?? cab.y0 + cab.h;
+  const crest = (x, y, depth) => [x, seat + y, back - depth];
+  const gilt = { color: GOLD, fx: 1 };
+  P.mirror(sx => {
+    P.rod(crest(sx * 0.48, 0.08, -0.048), crest(sx * 0.48, 0.08, 0.46), 0.14, 0.095, gilt);
+    P.rod(crest(sx * 0.48, 0.43, -0.048), crest(sx * 0.48, 0.43, 0.4), 0.08, 0.065, gilt);
+  });
+  const outline = new THREE.Shape();
+  outline.moveTo(0, 1.32);
+  outline.quadraticCurveTo(0.26, 0.56, 0.64, 1.03);
+  outline.quadraticCurveTo(0.52, 0.36, 0.92, 0.56);
+  outline.lineTo(0.57, 0.02); outline.lineTo(-0.57, 0.02); outline.lineTo(-0.92, 0.56);
+  outline.quadraticCurveTo(-0.52, 0.36, -0.64, 1.03);
+  outline.quadraticCurveTo(-0.26, 0.56, 0, 1.32);
+  const shell = new THREE.ExtrudeGeometry(outline, { depth: 0.12, curveSegments: low ? 3 : 6,
+    bevelEnabled: true, bevelSegments: 1, bevelSize: 0.025, bevelThickness: 0.033 });
+  P.add(shell.clone(), { p: crest(0, 0, 0.48), ...gilt });
+  P.add(shell, { p: crest(0, 0.095, 0.54), s: [0.8, 0.76, 0.54], color: 0x0e5580, fx: 3 });
+  P.rod(crest(-0.65, 0.08, 0.55), crest(0.65, 0.08, 0.55), 0.094, 0.094, gilt);
+  P.mirror(sx => {
+    P.rod(crest(sx * 0.09, 0.22, 0.59), crest(sx * 0.66, 0.48, 0.59), 0.08, 0.028, gilt);
+    P.add(new THREE.IcosahedronGeometry(0.107, low ? 0 : 1), { p: crest(sx * 0.65, 0.46, 0.6), color: 0xffecd0, fx: 1 });
+  });
+  P.add(new THREE.TorusGeometry(0.249, 0.055, low ? 4 : 6, low ? 10 : 20), { p: crest(0, 0.44, 0.59), ...gilt });
+  P.add(new THREE.OctahedronGeometry(0.242, low ? 0 : 1), { p: crest(0, 0.44, 0.59), color: 0x66edff, fx: 2 });
   // glows: trident gem + prong sparks, spray round the bow, bubbles orbiting the hull
   const G = [], gem = at(-1.5);
   G.push([...gem, 4.5, 0x6af0ff, 3, 0.2], [...gem, 2.2, 0xffffff, 4, 0.6]);
@@ -142,7 +175,7 @@ function geos(ud, q) {
 }
 
 export function poseidonPartsOverride(ship, ctx) {
-  const q = ctx.quality, G = cached('poseidon', ctx.ud, q, () => geos(ctx.ud, q));
+  const q = ctx.quality, G = cached(ctx.ud.art ? 'poseidon' : 'poseidon-cabin', ctx.ud, q, () => geos(ctx.ud, q));
   dressShip(ship, ctx, S, { outline: 0x041a30, glow: 0xbff8ff, rope: 0xc8b070, sail: { transparent: 0.9 } });
   addParts(ctx, G.parts, partsMat(S, q), { outline: 0.04 });
   const a = new THREE.Mesh(G.arcs, _arcMat); a.renderOrder = 4; a.userData.sharedGeo = true; a.userData.nsPart = true; a.frustumCulled = false; ctx.add(a);

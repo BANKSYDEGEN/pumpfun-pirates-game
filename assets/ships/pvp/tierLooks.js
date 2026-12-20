@@ -13,18 +13,14 @@
 // Uses the parts-override API in ./partsOverride.js (materialFx + partsOverride), attached at load by applyTierLooks().
 // Hitbox untouched (runPartsOverride snapshots + restores it; nothing here writes len / beam / depth). Add-ons sit on
 // the hull surface inside the beam, never on muzzles / flag pole / sails.
-// Phone cost: no textures, no post-processing, no per-ship materials (per-ship wake values are pushed into the shared
+// Phone cost: no textures, no post-processing, shared shader programs (per-ship wake values are pushed into the shared
 // material in onBeforeRender with uniformsNeedUpdate). Add-on geometry is merged per skin + hull size and cached
 // (userData.sharedGeo, so disposeShip() never frees a shared buffer). Draw calls per ship: +1..+3 (blood/seagreen/
 // midnight), +2..+5 (coral/storm/admiral, high).
-// LOW quality: shader looks stay (emissive only, cheap), no particles (no wakes, no arcs), no pennants.
+// LOW quality: shader looks stay, no particles (no wakes, no arcs), no pennants.
 // Animation runs on the shared wind.uTime clock; speed-driven wakes read each ship's own speed: see tierTick().
 //
-// Wiring (mirrors DIAMOND / FLAMING; nothing in js/ is changed on this branch):
-//   js/pvpSkins.js:  import { applyTierLooks, tierTick } from '../assets/ships/pvp/tierLooks.js';
-//                    applyTierLooks([...SKINS, ...MOBILE_SKINS]);   // after MOBILE_SKINS are registered
-//                    SHIP_TICKS.push(tierTick);                     // every PvP ship, every frame: tierTick(mesh, { speed })
-//   (runPartsOverride is already PvP-build-only there, so solo-shop CRIMSON / BLACK PEARL look exactly as before.)
+import { shellX } from '../../../js/hullDetails.js';
 import * as THREE from 'three';
 import { wind } from '../../../js/ships.js';
 import { toon, outlineFor, outlineMat } from '../../../js/toon.js';
@@ -54,18 +50,27 @@ function seedOnDraw(ship, o) { // push this ship's seed before each draw of a st
 
 // ---------- shader kit ----------
 const KIT = `float tlHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float tlNoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(tlHash(i), tlHash(i + vec3(1,0,0)), f.x), mix(tlHash(i + vec3(0,1,0)), tlHash(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(tlHash(i + vec3(0,0,1)), tlHash(i + vec3(1,0,1)), f.x), mix(tlHash(i + vec3(0,1,1)), tlHash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+// Keep thin metalwork and lightning from sparkling at a distance.
+float tlLine(float d, float w){
+  float a = max(0.001, 0.65 * fwidth(d));
+  return (1.0 - smoothstep(max(w - a, 0.0), w + a, abs(d))) * min(1.0, w / a);
+}
+// Piecewise-linear displacement keeps corners on the lightning leader.
+float tlJag(float y, float seed){
+  vec3 p = vec3(floor(y), seed, 1.27);
+  return mix(tlHash(p), tlHash(p + vec3(1.0, 0.0, 0.0)), fract(y)) - 0.5;
+}
 float tlFlash(float T, float S){ float t = T * 3.0 + S * 7.0, s = floor(t); return step(0.9, tlHash(vec3(s, 1.7 + S * 13.0, 3.1))) * pow(1.0 - fract(t), 2.0); }`;
 const VERT_HEAD = '#include <common>\nvarying vec3 vTlP; varying vec2 vTlUv;';
 const VERT_BODY = '#include <begin_vertex>\nvTlP = position; vTlUv = uv;';
-const FRAG_HEAD = `#include <common>\nvarying vec3 vTlP; varying vec2 vTlUv; uniform float uTlT; uniform float uTlSeed;\n${KIT}`;
+const FRAG_HEAD = `#include <common>\nvarying vec3 vTlP; varying vec2 vTlUv; uniform float uTlT; uniform float uTlSeed; uniform vec2 uShipMotion;\n${KIT}`;
 const PRE = `#include <emissivemap_fragment>
 { vec3 Nv = normalize(normal); vec3 Vv = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
   float fres = pow(1.0 - clamp(dot(Nv, Vv), 0.0, 1.0), 2.5), T = uTlT; vec2 U = vTlUv; vec3 P = vTlP;
+  float drive = uShipMotion.x, turn = uShipMotion.y;
 `;
 function addLook(n, base, body, key) {
+  n.userData.shipMotion = true;
   const prev = base.onBeforeCompile, prevKey = base.customProgramCacheKey?.() || 'toon';
   n.onBeforeCompile = (s, r) => {
     prev?.call(n, s, r);
@@ -80,37 +85,84 @@ function addLook(n, base, body, key) {
 // ---------- per-skin material looks (hull = every non-sail toon material, sail = sail cloth) ----------
 const LOOK = {
   blood: { outline: 0x2a0606, hullK: 0.9, emissive: 0x140202, glow: 0xff5a2a,
-    hull: `totalEmissiveRadiance += vec3(0.75, 0.08, 0.05) * fres * 0.5;`,
-    sail: `diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 0.35, U.y));
-      totalEmissiveRadiance += vec3(0.9, 0.08, 0.03) * smoothstep(0.05, 0.0, U.y) * 0.9 + vec3(0.6, 0.05, 0.02) * fres * 0.25;` },
+    hull: `float luster = smoothstep(0.83, 1.0, sin(P.z * 0.48 + P.y * 1.1 + T * 1.4 + turn * P.x * 0.28));
+      totalEmissiveRadiance += vec3(0.8, 0.055, 0.028) * fres * 0.48
+        + vec3(1.0, 0.22, 0.055) * luster * (0.06 + 0.07 * drive + 0.24 * fres);`,
+    sail: `float fold = sin(U.x * 17.0 + U.y * 3.0 + turn + 0.7 * sin(T * 2.0 + U.y * 8.0));
+      float scallop = U.y - 0.075 - 0.075 * abs(2.0 * U.x - 1.0);
+      float glint = smoothstep(0.55, 1.0, cos(6.28 * U.x - T * 2.2 + turn));
+      diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 0.33, U.y));
+      totalEmissiveRadiance += vec3(0.95, 0.038, 0.014) * (fres * 0.17
+        + (1.0 - smoothstep(0.0, 0.17, U.y)) * (0.36 + 0.12 * fold + drive * 0.2))
+        + vec3(1.0, 0.42, 0.095) * tlLine(scallop, 0.009) * (0.32 + 0.53 * glint);` },
   seagreen: { outline: 0x06281a, hullK: 0.92, emissive: 0x021208, glow: 0x5cff9a,
-    hull: `totalEmissiveRadiance += vec3(0.2, 0.85, 0.5) * fres * 0.45
-      + vec3(0.15, 0.7, 0.42) * smoothstep(0.985, 1.0, sin(P.z * 0.8 - T * 1.4 + P.y * 2.0)) * 0.3;`,
-    sail: `float s = smoothstep(0.9, 1.0, sin(U.x * 42.0));
-      totalEmissiveRadiance += vec3(0.25, 0.95, 0.5) * (smoothstep(0.05, 0.0, U.y) + smoothstep(0.96, 1.0, U.y) * 0.6 + s * 0.12) * 0.7;` },
+    hull: `float wave = P.z * 0.84 + T * 1.6 + P.x * turn * 0.27;
+      float glint = smoothstep(0.88, 1.0, sin(wave + P.y * 3.4 + 0.65 * sin(P.y * 4.0 - T)));
+      totalEmissiveRadiance += vec3(0.13, 0.8, 0.42) * fres * 0.4
+        + vec3(0.28, 0.96, 0.72) * glint * (0.1 + 0.23 * drive) * (0.6 + 0.4 * sin(wave));`,
+    sail: `float crest = 0.109 + (0.024 + drive * 0.028) * sin(U.x * 12.0 - T * 2.0 + turn)
+        + 0.015 * sin(U.x * 19.0 + T * 1.3);
+      float foam = U.y - crest;
+      float pin = tlLine(fract(U.x * 8.0) - 0.5, 0.04);
+      float light = smoothstep(0.44, 1.0, sin(U.y * 8.0 - T * 2.1 + turn * U.x * 2.0));
+      totalEmissiveRadiance += vec3(0.13, 0.9, 0.48) * (pin * (0.09 + light * 0.19)
+        + 0.42 * (1.0 - smoothstep(-0.13, 0.01, foam)) + smoothstep(0.94, 1.0, U.y) * 0.31)
+        + vec3(0.58, 1.0, 0.84) * tlLine(foam, 0.011) * (0.35 + drive * 0.3);` },
   midnight: { outline: 0x0a1424, hullK: 0.7, emissive: 0x020408, glow: 0x8fd4ff,
-    hull: `totalEmissiveRadiance += vec3(0.55, 0.7, 0.92) * pow(fres, 1.4) * 0.5;`,
-    sail: `vec3 ir = 0.5 + 0.5 * cos(6.2831 * (fres * 1.4 + U.y * 0.3 + T * 0.04 + vec3(0.0, 0.33, 0.67)));
-      totalEmissiveRadiance += ir * (fres * 0.3 + 0.03) + vec3(0.7, 0.8, 0.95) * smoothstep(0.04, 0.0, U.y) * 0.5;` },
+    hull: `float sheen = 0.5 + 0.5 * sin(6.0 * fres + 0.42 * P.z + 0.65 * T + turn * P.x * 0.3);
+      vec3 nacre = mix(vec3(0.44, 0.3, 0.95), vec3(0.29, 0.82, 1.0), sheen);
+      totalEmissiveRadiance += nacre * (fres * 0.42 + sheen * sheen * (0.028 + drive * 0.04));`,
+    sail: `float ripple = sin(U.y * 8.0 - T * 1.4 + turn * (U.x - 0.5) * 3.0);
+      float band = 0.5 + 0.5 * cos(7.2 * fres + U.x * 4.0 + 0.62 * ripple - T * 0.74);
+      vec3 silk = mix(vec3(0.46, 0.29, 0.88), vec3(0.18, 0.68, 1.0), band);
+      float crescent = U.y - 0.064 - 0.63 * (U.x - 0.5) * (U.x - 0.5);
+      totalEmissiveRadiance += silk * (fres * 0.32 + band * band * (0.06 + 0.065 * drive))
+        + vec3(0.68, 0.84, 1.0) * (tlLine(crescent, 0.016 + 0.008 * ripple) * (0.33 + 0.5 * band)
+        + 0.28 * (1.0 - smoothstep(0.012, 0.064, U.y)));` },
   coral: { outline: 0x0c2a26, hullK: 1.0, emissive: 0x081a16, glow: 0xffb08a,
-    hull: `vec3 c = P * 1.7, f = fract(c) - 0.5; float h = tlHash(floor(c));
-      float spot = smoothstep(0.2, 0.06, length(f)) * step(0.82, h), pl = 0.45 + 0.55 * sin(T * (1.4 + h * 2.2) + h * 40.0);
-      totalEmissiveRadiance += vec3(0.2, 1.0, 0.85) * spot * pl * 1.3 + vec3(1.0, 0.5, 0.4) * fres * 0.35;`,
-    sail: `float ca = sin(U.x * 14.0 + T * 1.2 + sin(U.y * 9.0 - T) * 1.6) * sin(U.y * 12.0 - T * 0.9 + sin(U.x * 7.0 + T * 0.7) * 1.6);
-      totalEmissiveRadiance += vec3(1.0, 0.62, 0.52) * smoothstep(0.55, 1.0, ca) * 0.32 + vec3(0.3, 1.0, 0.85) * smoothstep(0.04, 0.0, U.y) * 0.6;` },
+    hull: `vec3 cell = P * 1.45;
+      float h = tlHash(floor(cell));
+      float r = length(fract(cell) - 0.5);
+      float pulse = 0.5 + 0.5 * sin(T * 2.3 + P.z * 0.9 + h * 3.5 + turn * P.x * 0.25);
+      float spot = (1.0 - smoothstep(0.04, 0.3, r)) * step(0.68, h);
+      totalEmissiveRadiance += vec3(0.15, 1.0, 0.78) * spot * (0.2 + pulse + drive * 0.55)
+        + vec3(1.0, 0.4, 0.29) * fres * (0.18 + 0.13 * pulse);`,
+    sail: `vec2 water = U * vec2(20.0, 13.0) + vec2(turn * U.y * 2.4, -T * 0.84);
+      vec2 lens = sin(water + 1.7 * sin(water.yx * 0.63 + vec2(T * 1.42, -T * 0.79)));
+      float caustic = 1.0 - smoothstep(0.0, 0.45, abs(lens.x + lens.y));
+      float foot = 1.0 - smoothstep(0.0, 0.38, U.y);
+      totalEmissiveRadiance += mix(vec3(1.0, 0.45, 0.31), vec3(0.15, 1.0, 0.82), foot)
+        * (caustic * caustic * (0.14 + 0.26 * foot + 0.12 * drive) + 0.42 * foot * foot);` },
   storm: { outline: 0x0c1622, hullK: 0.95, emissive: 0x04080c, glow: 0xbfe8ff, artK: 0.12, artSail: 0x5b82b4, artGlow: 0x2f8fe0,
     hull: `float fl = tlFlash(T, uTlSeed);
-      totalEmissiveRadiance += vec3(0.62, 0.85, 1.0) * (fres * 0.45 + fl * 0.3);`,
-    sail: `float fl = tlFlash(T, uTlSeed), n = tlNoise(vec3(U * vec2(6.0, 4.0), floor(T * 3.0 + uTlSeed * 7.0) * 0.37 + uTlSeed * 19.0));
-      float vein = smoothstep(0.962, 0.995, 1.0 - abs(n * 2.0 - 1.0));
-      totalEmissiveRadiance += vec3(0.6, 0.85, 1.0) * (vein * (0.35 + fl * 2.2) + fl * 0.22);` },
+      float charge = smoothstep(0.8, 1.0, cos(P.z + P.y * 2.1 + T * 2.8 + uTlSeed * 6.28 + turn));
+      totalEmissiveRadiance += vec3(0.53, 0.8, 1.0) * (fres * 0.36 + fl * 0.29)
+        + vec3(0.12, 0.54, 1.0) * charge * (0.08 + drive * 0.16 + fl * 0.63);`,
+    sail: `float fl = tlFlash(T, uTlSeed);
+      float y = 1.0 - U.y;
+      float seed = 1.7 + uTlSeed * 19.0;
+      float bend = 0.14 * tlJag(y * 7.0, seed) + 0.046 * tlJag(y * 23.0, seed + 1.0);
+      float path = abs(U.x - 0.5 - turn * 0.065 * y) - 0.38 + 0.13 * y + bend;
+      float fork = path - (y - 0.44) * 0.55;
+      float leader = tlLine(path, 0.009) + 0.7 * tlLine(fork, 0.006) * smoothstep(0.44, 0.49, y);
+      float run = smoothstep(0.42, 1.0, cos(6.28 * y - T * 4.3 + seed));
+      float aura = 1.0 - smoothstep(0.0, 0.08, abs(path));
+      totalEmissiveRadiance += vec3(0.5, 0.81, 1.0) * (leader * (0.22 + 0.56 * run + fl * 1.7) + fl * 0.13)
+        + vec3(0.1, 0.36, 1.0) * aura * (0.19 + drive * 0.13 + 0.29 * run + fl * 0.6);` },
   admiral: { outline: 0x3a2a08, hullK: 1.0, emissive: 0x0c0802, glow: 0xffe2a8,
-    hull: `float sw = smoothstep(0.92, 1.0, sin(P.z * 0.35 - T * 1.6 + P.y * 0.5));
-      totalEmissiveRadiance += vec3(1.0, 0.82, 0.45) * (sw * 0.3 + fres * 0.18);`,
-    sail: `float e = min(min(U.x, 1.0 - U.x), min(U.y, 1.0 - U.y));
-      float b = smoothstep(0.065, 0.04, e) * (0.75 + 0.25 * sin(U.x * 80.0 + U.y * 80.0));
-      float sw = smoothstep(0.94, 1.0, sin(U.x * 3.0 - T * 1.2 + U.y * 2.0));
-      totalEmissiveRadiance += vec3(1.0, 0.78, 0.35) * (b * 0.95 + sw * 0.18);` },
+    hull: `float sun = sin(P.z * 0.35 + T * 1.48 + P.y * 0.54 + turn * P.x * 0.23);
+      float gleam = 0.19 * smoothstep(0.8, 1.0, sun) + (0.27 + drive * 0.16) * smoothstep(0.988, 1.0, sun);
+      totalEmissiveRadiance += vec3(1.0, 0.71, 0.25) * (gleam + fres * 0.19);`,
+    sail: `vec2 edge = min(U, 1.0 - U);
+      float e = min(edge.x, edge.y);
+      float thread = tlLine(e - 0.046, 0.009) + 0.72 * tlLine(e - 0.106, 0.006);
+      float motif = abs(fract((edge.x < edge.y ? U.y : U.x) * 14.0) - 0.5);
+      float knot = tlLine(motif * 0.07 + abs(e - 0.076) - 0.023, 0.007);
+      float sw = smoothstep(0.73, 1.0, sin(U.x * 4.8 - T * 1.7 + U.y * (2.4 + turn)));
+      float braid = min(1.0, thread + knot);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.64, 0.29, 0.045), braid * 0.9);
+      totalEmissiveRadiance += vec3(1.0, 0.67, 0.18) * braid * (0.37 + sw * (0.75 + drive * 0.32))
+        + vec3(1.0, 0.84, 0.58) * sw * (0.09 + fres * 0.13);` },
 };
 function makeFx(id) {
   const L = LOOK[id], cache = new Map();
@@ -141,19 +193,36 @@ const ni = (g) => g.index ? g.toNonIndexed() : g;
 const place = (g, p, r = [0, 0, 0], s = [1, 1, 1]) => g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(...s)));
 function clean(g) { g = ni(g); for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k); g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; }
 const merge = (list) => { const g = mergeGeometries(list, false); list.forEach(x => x.dispose()); return g; };
-// a strake: short boxes following the hull curve on one side, `dy` below the gunwale
-function strake(out, ud, sx, dy, h = 0.18, t0 = 0.08, t1 = 0.92, n = 10, push = 1.0) {
-  const { shape } = ud.layout, len = ud.len, zAt = ud.layout.zAt || ((t) => (t - 0.5) * len); // [Timothy v2] stretched hulls
-  for (let i = 0; i < n; i++) {
-    const ta = t0 + (t1 - t0) * i / n, tb = t0 + (t1 - t0) * (i + 1) / n, tm = (ta + tb) / 2;
-    const xa = shape.halfW(ta) * push, xb = shape.halfW(tb) * push, za = zAt(ta), zb = zAt(tb);
-    const l = Math.hypot(xb - xa, zb - za) * 1.04, yaw = Math.atan2(xb - xa, zb - za) * sx;
-    out.push(clean(place(new THREE.BoxGeometry(0.1, h, l), [sx * (xa + xb) / 2 + sx * 0.03, shape.top(tm) - dy, (za + zb) / 2], [0, yaw, 0])));
+// Continuous bevelled strip. Follow both breaks in the deck line and bury
+// the roots of the bevel in the hull, including the two tapered ends.
+function strake(out, ud, sx, dy, h = 0.18, t0 = 0.08, t1 = 0.92) {
+  const { shape } = ud.layout, zAt = zAtOf(ud), pos = [], idx = [];
+  const stations = new Set([0.2, 0.85]);
+  for (let i = 0; i <= 20; i++) stations.add(t0 + (t1 - t0) * i / 20);
+  const ts = [...stations].sort((a, b) => a - b);
+  // Cross section from the lower edge to the upper edge.
+  const profile = [[0.5, -0.04], [0.29, 0.09], [-0.29, 0.09], [-0.5, -0.04]];
+  for (let i = 0; i < ts.length; i++) {
+    const t = ts[i], end = i === 0 || i === ts.length - 1;
+    for (const [k, offset] of profile) {
+      const d = dy + k * h * (end ? 0.34 : 1);
+      pos.push(sx * (shellX(shape, t, d) + (end ? -0.04 : offset)), shape.top(t) - d, zAt(t));
+    }
+    if (i) for (let j = 0; j < 3; j++) {
+      const a = (i - 1) * 4 + j, b = a + 4;
+      if (sx > 0) idx.push(a, a + 1, b, b, a + 1, b + 1);
+      else idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
   }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx); out.push(clean(g)); g.dispose();
 }
 const _geo = new Map();
 function cached(id, ud, quality, build) {
-  const key = id + '|' + [ud.len, ud.beam, ud.depth, ud.layout.mastDefs.length].map(v => v.toFixed(2)).join('|') + quality;
+  const { mastDefs, sailTop, yardScale } = ud.layout;
+  const rig = ['storm', 'arcs', 'admiral', 'pen'].includes(id) ? [mastDefs, sailTop, yardScale] : [];
+  const key = [id, ud.len, ud.baseLen, ud.beam, ud.depth, quality, ...rig].join('|');
   if (!_geo.has(key)) _geo.set(key, build());
   return _geo.get(key);
 }
@@ -177,7 +246,7 @@ function meshOf(ctx, geo, m, outlineCol) {
   if (outlineCol != null) { const l = outlineFor(o, 0.04); l.material = line(outlineCol); l.userData.sharedGeo = false; ctx.add(l); }
   return o;
 }
-const zAtOf = (ud) => (t) => (t - 0.5) * ud.len;
+const zAtOf = (ud) => ud.layout.zAt || ((t) => (t - 0.5) * ud.len);
 const deckAtOf = (ud) => (t) => ud.layout.shape.top(t) - ud.layout.deckDrop;
 
 const PARTS = {
@@ -190,11 +259,13 @@ const PARTS = {
     const G = cached('seagreen', ud, '', () => {
       const s = [], ring = [], lens = [];
       for (const sx of [1, -1]) {
-        strake(s, ud, sx, 0.3, 0.16); strake(s, ud, sx, 1.55, 0.2, 0.12, 0.88, 9, 0.93);
+        strake(s, ud, sx, 0.3, 0.16); strake(s, ud, sx, 1.55, 0.2, 0.12, 0.88);
         for (const t of [0.24, 0.36, 0.48, 0.6, 0.72]) {
-          const x = sx * shape.halfW(t) * 0.99 + sx * 0.04, y = shape.top(t) - 1.5, z = zAt(t); // [v87] below the gun line (at -0.9 the glowing ports read as the cannons)
-          ring.push(clean(place(new THREE.TorusGeometry(0.24, 0.06, 5, 10), [x, y, z], [0, Math.PI / 2, 0])));
-          lens.push(clean(place(new THREE.CircleGeometry(0.2, 10), [x + sx * 0.01, y, z], [0, sx * Math.PI / 2, 0])));
+          const x = sx * (shellX(shape, t, 1.5) + 0.095), y = shape.top(t) - 1.5, z = zAt(t); // [v87] below the gun line (at -0.9 the glowing ports read as the cannons)
+          const slope = (shellX(shape, t + 0.01, 1.5) - shellX(shape, t - 0.01, 1.5)) / (zAt(t + 0.01) - zAt(t - 0.01));
+          const rot = [0, sx * (Math.PI / 2 + Math.atan(slope)), 0];
+          ring.push(clean(place(new THREE.TorusGeometry(0.24, 0.06, 5, 10), [x, y, z], rot)));
+          lens.push(clean(place(new THREE.CircleGeometry(0.2, 10), [x + sx * 0.025, y, z], rot)));
         }
       }
       return { s: merge(s), ring: merge(ring), lens: merge(lens) };
@@ -219,11 +290,11 @@ const PARTS = {
       const c = [], sh = [];
       const ts = low ? [0.2, 0.5, 0.8] : [0.14, 0.3, 0.46, 0.62, 0.78, 0.9];
       for (const sx of [1, -1]) ts.forEach((t, i) => {
-        const x = sx * shape.halfW(t) * 0.97, y = shape.top(t) - 1.6 - (i % 2) * 0.45, z = zAt(t);
+        const d = 1.6 + (i % 2) * 0.45, x = sx * shellX(shape, t, d), y = shape.top(t) - d, z = zAt(t);
         for (let k = 0; k < (low ? 3 : 5); k++) { const h = 0.8 + ((i * 7 + k * 3) % 5) * 0.22, a = (k - 2) * 0.42;
           const g = new THREE.ConeGeometry(0.16 + (k % 2) * 0.07, h, 5); g.translate(0, h / 2, 0);
           c.push(clean(place(g, [x + sx * 0.05, y, z + (k - 2) * 0.22], [a * 0.5, 0, -sx * (0.5 + Math.abs(a) * 0.4)]))); }
-        if (i % 2 === 0) sh.push(clean(place(new THREE.SphereGeometry(0.28, 8, 5), [x + sx * 0.08, shape.top(t) - 1.25, z], [0, 0, 0], [0.4, 1, 1.1])));
+        if (i % 2 === 0) sh.push(clean(place(new THREE.SphereGeometry(0.28, 8, 5), [sx * (shellX(shape, t, 1.25) + 0.05), shape.top(t) - 1.25, z], [0, 0, 0], [0.4, 1, 1.1])));
       });
       // bow cluster: rooted on both cheeks of the stem just below the bowsprit, branching forward / out / up
       for (let k = 0; k < (low ? 4 : 7); k++) { const sx = k % 2 ? 1 : -1, t = 0.955 + (k % 3) * 0.012, h = 0.7 + (k % 4) * 0.22;
@@ -238,13 +309,13 @@ const PARTS = {
     const ud = ctx.ud, { mastDefs } = ud.layout, zAt = zAtOf(ud), deckAt = deckAtOf(ud), low = ctx.quality === 'low';
     const G = cached('storm', ud, '', () => {
       const s = [], tip = [], arcs = [];
-      for (const sx of [1, -1]) { strake(s, ud, sx, 0.3, 0.22); strake(s, ud, sx, 1.2, 0.3, 0.15, 0.85, 8, 0.97); }
+      for (const sx of [1, -1]) { strake(s, ud, sx, 0.3, 0.22); strake(s, ud, sx, 1.2, 0.3, 0.15, 0.85); }
       mastDefs.forEach(([tf, hf], i) => { if (i === 0) return; // the main masthead keeps the flag
-        const my = deckAt(tf) + ud.len * 0.98 * hf, z = zAt(tf);
+        const my = deckAt(tf) + (ud.baseLen ?? ud.len) * 0.98 * hf * (1 + (i === 1 ? ud.layout.sailTop || 0 : 0)), z = zAt(tf);
         s.push(clean(place(new THREE.CylinderGeometry(0.04, 0.08, 2.0, 5), [0, my + 1.0, z])));
         tip.push(clean(place(new THREE.SphereGeometry(0.16, 8, 6), [0, my + 2.05, z])));
         arcs.push([0, my + 2.05, z]); });
-      mastDefs.forEach(([tf, hf]) => { const mh = ud.len * 0.98 * hf, yw = ud.beam * 1.5 * hf; for (const sx of [1, -1]) arcs.push([sx * yw / 2, deckAt(tf) + mh * 0.74, zAt(tf) + 0.22]); });
+      mastDefs.forEach(([tf, hf]) => { const mh = (ud.baseLen ?? ud.len) * 0.98 * hf, yw = ud.beam * 1.5 * hf * (ud.layout.yardScale || 1); for (const sx of [1, -1]) arcs.push([sx * yw / 2, deckAt(tf) + mh * 0.74, zAt(tf) + 0.22]); });
       return { s: merge(s), tip: merge(tip), arcs };
     });
     meshOf(ctx, G.s, ud.art ? slateArt() : slate(), null); meshOf(ctx, G.tip, glow(0xbfe8ff, 2.4), null);
@@ -253,17 +324,24 @@ const PARTS = {
   },
   admiral(ship, ctx) {
     const ud = ctx.ud, { shape, mastDefs, bowY } = ud.layout, zAt = zAtOf(ud), deckAt = deckAtOf(ud), low = ctx.quality === 'low';
-    const G = cached('admiral', ud, '', () => {
+    const G = cached('admiral', ud, ctx.quality, () => {
       const g = [], win = [];
-      for (const sx of [1, -1]) { strake(g, ud, sx, 0.26, 0.14); strake(g, ud, sx, 0.62, 0.1); strake(g, ud, sx, 1.7, 0.16, 0.12, 0.88, 9, 0.93); }
+      for (const sx of [1, -1]) { strake(g, ud, sx, 0.26, 0.14); strake(g, ud, sx, 0.62, 0.1); strake(g, ud, sx, 1.7, 0.16, 0.12, 0.88); }
       // gilded figurehead: body, head, swept wings
       const fz = zAt(1) + 0.7;
       g.push(clean(place(new THREE.ConeGeometry(0.5, 2.0, 7), [0, bowY - 0.5, fz], [1.05, 0, 0]))); // [v87] body rooted on the stem, tip under the head (was flipped: the head floated)
       g.push(clean(place(new THREE.SphereGeometry(0.38, 10, 8), [0, bowY + 0.3, fz + 0.75])));
       for (const sx of [1, -1]) g.push(clean(place(new THREE.BoxGeometry(0.08, 0.8, 1.5), [sx * 0.5, bowY - 0.1, fz + 0.1], [-0.4, 0, sx * 0.55])));
       // masthead crowns (not on the flag mast top), stern gallery rail + windows
-      mastDefs.forEach(([tf, hf], i) => { const my = deckAt(tf) + ud.len * 0.98 * hf; if (i) g.push(clean(place(new THREE.TorusGeometry(0.3, 0.07, 5, 10), [0, my - 0.15, zAt(tf)], [Math.PI / 2, 0, 0])));
-        g.push(clean(place(new THREE.TorusGeometry(0.34, 0.06, 5, 12), [0, deckAt(tf) + ud.len * 0.98 * hf * 0.5, zAt(tf)], [Math.PI / 2, 0, 0]))); });
+      mastDefs.forEach(([tf, hf], i) => {
+        const h = (ud.baseLen ?? ud.len) * 0.98 * hf, top = deckAt(tf) + h;
+        if (i) g.push(clean(place(new THREE.TorusGeometry(0.19, 0.065, 5, 10), [0, top - 0.15, zAt(tf)], [Math.PI / 2, 0, 0])));
+        g.push(clean(place(new THREE.TorusGeometry(0.25, 0.055, 5, 12), [0, deckAt(tf) + h * 0.5, zAt(tf)], [Math.PI / 2, 0, 0])));
+      });
+      if (!low) for (const { x, y, z, height } of pennantPins(ud)) {
+        g.push(clean(place(new THREE.CylinderGeometry(0.034, 0.061, height + 0.14, 5), [x, y + height / 2, z])));
+        g.push(clean(place(new THREE.SphereGeometry(0.087, 6, 4), [x, y + height + 0.07, z])));
+      }
       const ts = 0.03, sz = zAt(ts) - 0.08, sy = shape.top(ts);
       g.push(clean(place(new THREE.BoxGeometry(shape.halfW(ts) * 1.8, 0.14, 0.14), [0, sy - 0.2, sz])));
       for (let i = 0; i < 4; i++) win.push(clean(place(new THREE.PlaneGeometry(0.42, 0.5), [(i - 1.5) * shape.halfW(ts) * 0.42, sy - 0.85, sz - 0.02], [0, Math.PI, 0])));
@@ -305,12 +383,21 @@ function swallowtail(L, H, N = 16, notch = 0.68) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aK', new THREE.Float32BufferAttribute(aK, 1)); g.setAttribute('aV', new THREE.Float32BufferAttribute(aV, 1));
   g.setIndex(idx); return g;
 }
+// Fly the two swallowtails from the aftmost yard. A foremast streamer
+// dragged directly through the main course and ladder on short hulls.
+function pennantPins(ud) {
+  const [t, factor] = ud.layout.mastDefs.reduce((a, b) => a[0] < b[0] ? a : b), len = ud.baseLen ?? ud.len;
+  const y = deckAtOf(ud)(t) + len * 0.98 * factor * 0.98;
+  const z = zAtOf(ud)(t) + 0.22, halfYard = ud.beam * 0.54 * factor * (ud.layout.yardScale || 1);
+  return [-1, 1].map(side => ({ x: side * (halfYard - 0.09), y, z, height: 1.07 }));
+}
 function pennants(ud) {
   const g = cached('pen', ud, '', () => {
-    const { mastDefs } = ud.layout, zAt = zAtOf(ud), deckAt = deckAtOf(ud), list = [];
-    mastDefs.forEach(([tf, hf], i) => { if (!i) return; const my = deckAt(tf) + ud.len * 0.98 * hf, L = ud.len * 0.3, H = 1.3;
-      const p = swallowtail(L, H); p.translate(0, my - H / 2 - 0.1, zAt(tf) - 0.15); list.push(p); });
-    return list.length ? mergeGeometries(list, false) : null;
+    const list = pennantPins(ud).map(({ x, y, z, height }) => {
+      const p = swallowtail((ud.baseLen ?? ud.len) * 0.24, height - 0.14);
+      return p.translate(x, y + height / 2, z - 0.026);
+    });
+    return mergeGeometries(list, false);
   });
   const m = new THREE.Mesh(g || new THREE.BufferGeometry(), _penMat); m.frustumCulled = false; m.userData.sharedGeo = !!g; return m;
 }
@@ -324,7 +411,7 @@ const _arcMat = new THREE.ShaderMaterial({
       vec3 p = position + (vec3(h(s + 1.0), h(s + 2.0), h(s + 3.0)) - 0.5) * 0.6;
       vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_PointSize = clamp(220.0 / max(1.0, -mv.z), 3.0, 40.0) * uPR; gl_Position = projectionMatrix * mv; }`,
   fragmentShader: `varying float vA; void main(){ vec2 q = gl_PointCoord - 0.5; float a = (max(0.0, 1.0 - abs(q.x) * 12.0) * max(0.0, 1.0 - abs(q.y) * 2.2)
-      + max(0.0, 1.0 - abs(q.y) * 12.0) * max(0.0, 1.0 - abs(q.x) * 2.2) + smoothstep(0.2, 0.0, length(q))) * vA; if (a < 0.02) discard;
+      + max(0.0, 1.0 - abs(q.y) * 12.0) * max(0.0, 1.0 - abs(q.x) * 2.2) + (1.0 - smoothstep(0.0, 0.2, length(q)))) * vA; if (a < 0.02) discard;
       gl_FragColor = vec4(vec3(0.7, 0.9, 1.0) * a * 1.6, a); }`,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
 });
@@ -351,7 +438,7 @@ const _wakeMat = new THREE.ShaderMaterial({
       gl_PointSize = clamp(sz * (0.5 + 0.5 * seed.z) * (1.0 - life * 0.5) * 260.0 / max(1.0, -mv.z), 1.0, 60.0) * uPR;
       gl_Position = projectionMatrix * mv; }`,
   fragmentShader: `uniform vec4 uCol; varying float vA; void main(){ vec2 q = gl_PointCoord - 0.5; float d = length(q);
-      float a = smoothstep(0.5, 0.0, d) * vA * (uCol.w > 0.5 && uCol.w < 1.5 ? 0.45 : 0.9); if (a < 0.02) discard;
+      float a = (1.0 - smoothstep(0.0, 0.5, d)) * vA * (uCol.w > 0.5 && uCol.w < 1.5 ? 0.45 : 0.9); if (a < 0.02) discard;
       gl_FragColor = vec4(uCol.rgb * a, a); }`,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
 });

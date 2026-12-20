@@ -19,6 +19,15 @@ export { THREE, wind, toon, outlineFor, mergeGeometries };
 
 // ---------- GLSL library (shared by every new ship; tiny value noise, no textures) ----------
 export const NS_LIB = `
+// Bow is +Z. Keep time and drive independent so changing speed never jumps the phase.
+float nsSurge(vec3 p){
+  float phase = fract(0.049*p.z + 0.21*uNT + 0.022*p.x*nsTurn + 0.018*p.y);
+  return smoothstep(0.0, 0.047, phase) * (1.0 - smoothstep(0.047, 0.29, phase));
+}
+float nsLine(float d, float width){
+  float aa = max(0.0001, 0.64*fwidth(d));
+  return (1.0-smoothstep(width-aa, width+aa, abs(d))) * min(1.0, 1.6*width/aa);
+}
 float nsH(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float nsH2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float nsN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -34,7 +43,7 @@ float nsF(vec3 p){
 vec3 nsRainbow(float h){ return 0.5 + 0.5 * cos(6.28318 * (h + vec3(0.0, 0.33, 0.67))); }
 // toon-banded fake environment reflection (sky above, sea below) + sun hotspot: polished metal / gloss
 vec3 nsEnv(vec3 Rw, vec3 tint){ float e = smoothstep(-0.35, 0.65, Rw.y); e = floor(e * 4.0 + 0.5) / 4.0;
-  vec3 env = mix(tint * 0.08, tint * 1.05 + 0.1, e * e); env += vec3(1.0, 0.97, 0.9) * smoothstep(0.05, 0.0, abs(Rw.y - 0.08)) * 0.7;
+  vec3 env = mix(tint * 0.08, tint * 1.05 + 0.1, e * e); env += vec3(1.0, 0.97, 0.9) * (1.0 - smoothstep(0.0, 0.05, abs(Rw.y - 0.08))) * 0.7;
   float sd = max(dot(Rw, normalize(vec3(0.45, 0.75, 0.48))), 0.0); return env + vec3(1.0) * (pow(sd, 24.0) * 0.5 + pow(sd, 240.0) * 3.0); }
 `;
 // roles a ship's shipFx() gets (ROLE constant in the program)
@@ -79,10 +88,23 @@ export function shipMat(src, S, role, quality, extra = {}) {
   n.onBeforeCompile = (s, r) => {
     if (prev && !parts) prev.call(n, s, r);
     s.uniforms.uNT = wind.uTime; if (S.uniforms) Object.assign(s.uniforms, S.uniforms);
-    const head = `#define NS_ROLE ${role}.0\n${low ? '#define NS_LOW\n' : ''}varying vec3 vNP; varying vec3 vNW;${parts ? ' varying float vFx;' : ''}`;
+    // Standalone previews have no vessel controller. Keep them at idle.
+    s.uniforms.uShipMotion ??= { value: new THREE.Vector2() };
+    const head = `#define NS_ROLE ${role}.0
+#define NS_SHIP_MOTION
+uniform vec2 uShipMotion;
+#define nsDrive uShipMotion.x
+#define nsTurn uShipMotion.y
+${low ? '#define NS_LOW\n' : ''}varying vec3 vNP; varying vec3 vNW;${parts ? ' varying float vFx;' : ''}`;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${head}\nuniform float uNT;${parts ? ' attribute float aFx; attribute float aSway; attribute float aPh; uniform float uSwayAmp;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${parts ? `vFx = aFx; { float w = aSway * aSway; transformed += vec3(sin(uNT * 1.3 + aPh), 0.55 * sin(uNT * 0.9 + aPh * 1.7), cos(uNT * 1.1 + aPh * 0.7)) * w * uSwayAmp; }` : ''}\nvNP = transformed;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${parts ? `vFx = aFx;
+  if (aSway > 0.0) {
+    float phase = aPh - 2.3*aSway;
+    vec3 flow = vec3(sin(uNT*1.3 + phase), 0.55*sin(uNT*0.9 + phase), cos(uNT*1.1 + phase));
+    flow += vec3(-1.7*nsTurn, 0.0, -1.25*nsDrive);
+    transformed += flow * aSway*aSway * uSwayAmp;
+  }` : ''}\nvNP = transformed;`)
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvNW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n${head}\nuniform float uNT;\n${(S.uniformDecl || '')}`)
@@ -96,12 +118,13 @@ export function shipMat(src, S, role, quality, extra = {}) {
   nsUv = vMapUv;
   #endif
   ${parts ? `if (vFx > 2.5) shipFx(base, emit, vNP, vNW, N, Nf, Rw, fres, lum, nsUv);
-  else if (vFx > 1.5) emit += base * (1.3 + 0.5 * sin(uNT * 3.0 + vNP.z * 0.7));
+  else if (vFx > 1.5) emit += base * (1.0 + 0.4 * sin(uNT * 3.0 + vNP.z * 0.7) + (0.6 + nsDrive) * nsSurge(vNP));
   else if (vFx > 0.5) { emit += base * base * nsEnv(Rw, base) * 0.75 + base * fres * 0.5; base *= 0.45; }` : 'shipFx(base, emit, vNP, vNW, N, Nf, Rw, fres, lum, nsUv);'}
   nsFinish(base, emit, N, nsUv, ${parts ? 'vFx > 2.5 ? 1.0 : 0.0' : '1.0'});
   diffuseColor.rgb = base; totalEmissiveRadiance = emit; }`);
   };
   n.customProgramCacheKey = () => `${prevKey}|ns-${S.id}-${role}-${quality}`;
+  n.userData.shipMotion = true;
   if (parts) n.userData.nsParts = true;
   _mats.set(key, n); return n;
 }

@@ -1,0 +1,155 @@
+// A ship-local walking surface for Fleet geometry. This is a docked-only
+// client camera/input mode, not an on-shore player or new simulation owner.
+const FOOT=.29, STEP=.52;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const hits=(r,x,z,p=FOOT)=>x>r[0]-p&&x<r[1]+p&&z>r[2]-p&&z<r[3]+p;
+
+export function deckSurfaces(meta) {
+  const r=meta?.captainRoute,w=meta?.walkInfo;
+  if(!r?.lower||!r.path?.[0]||!r.stand||!w?.deckY||!w.half) return null;
+  const lower=r.lower, upper=r.upper, door=r.door, start=r.path[0];
+  const lookout=meta.lookoutRoute?.path?.length===4?meta.lookoutRoute:null;
+  // Worker lanes include virtual aisle and gunner standing space. A boarded
+  // player collides with actual scenery, cannon breeches, and upgraded props.
+  const solid=(w.base||w.obs||[]).filter(q=>q!==r.reserved && !(q[0]===-.53&&q[1]===.53&&q[2]===door.z));
+  solid.push(...(meta.playerDeckProps||[]));
+  if (w.base) for (const g of meta.gunSlots||[]) {
+    const muzzle=g.x+g.sx*1.2, breech=g.inner, half=Math.max(g.r,.32);
+    solid.push([Math.min(muzzle,breech),Math.max(muzzle,breech),g.z-half,g.z+half]);
+  }
+  const sill=door.width*.5-FOOT, aft=r.sternZ+.16, span=r.upperWidth*.5-FOOT;
+  const width=z=>Math.max(0,Math.min(w.half(z)-FOOT,span));
+  function flights(x,z){
+    const out=[];
+    for(const [f,n] of [[lower,'stairs'],[upper,'upperStairs']]){
+      if(!f||z<f.toZ-.035||z>f.fromZ+.065)continue;
+      const sx=n==='stairs'?Math.abs(x):x;
+      if(Math.abs(sx-f.x)>f.width*.5-FOOT)continue;
+      const d=clamp((f.fromZ-z)/(f.fromZ-f.toZ),0,1);
+      out.push({stage:n,y:f.y+(f.top-f.y)*d});
+    }
+    return out;
+  }
+  function layers(x,z){
+    const out=flights(x,z);
+    if(lookout){
+      const z0=z-lookout.mast;
+      const open=Math.abs(x)<lookout.opening*.5+.095&&z0<-.35;
+      if(!open&&Math.hypot(x,z0)<=lookout.radius-FOOT)out.push({stage:'lookout',y:lookout.top});
+    }
+    const cabin=Math.abs(x)<=sill&&z>=start.z-.16&&z<=door.z+.41;
+    if(cabin)out.push({stage:'cabin',y:w.deckY(z)});
+    const deck=z>=door.z+.12&&z<=w.z1-.06&&Math.abs(x)<=w.half(z)-FOOT;
+    if(deck&&!solid.some(q=>hits(q,x,z)))out.push({stage:'deck',y:w.deckY(z)});
+    const qZ0=upper?upper.toZ+.02:aft;
+    if(z>=qZ0&&z<=lower.toZ+.05&&Math.abs(x)<=width(z)) {
+      const hole=upper&&Math.abs(x-upper.x)<=upper.width*.5-FOOT&&z<upper.fromZ-.055&&z>upper.toZ;
+      if(!hole&&(!upper||z>=upper.toZ+.28||x>upper.x-.27)) out.push({stage:'quarter',y:lower.top});
+    }
+    if(upper&&z>=aft&&z<=upper.toZ+.035&&Math.abs(x)<=span)
+      out.push({stage:'helm',y:upper.top});
+    return out.filter(q=>{
+      if(!upper?q.stage!=='quarter':q.stage!=='helm')return true;
+      // Wheel hub and binnacle occupy the raised level, not the cabin below.
+      return !hits([r.helm.x-.18,r.helm.x+.18,r.helm.z-.10,r.helm.z+.11],x,z,.20) &&
+             !hits([r.helm.x+.50,r.helm.x+.85,r.helm.z+.19,r.helm.z+.54],x,z,.20);
+    });
+  }
+  function at(x,z,previous){
+    let best=null,d=Infinity;
+    for(const q of layers(x,z)){
+      const a=Number.isFinite(previous)?Math.abs(q.y-previous):Math.abs(q.y-start.y);
+      if(a<d){d=a;best=q;}
+    }
+    return best;
+  }
+  const helm=(x,y,z)=>Math.hypot(x-r.stand.x,z-r.stand.z)<1.03&&Math.abs(y-r.stand.y)<.36;
+  return {start,helm,at,layers,route:r,lookout};
+}
+
+// Coordinates remain in the native walker world while moored. One affine
+// projection applies scale + yaw + visual hull lift exactly once. Ship
+// replacement or a revoked berth exits this session instead of reusing it.
+export function mountDeckSurface(meta,frame,w){
+  const deck=deckSurfaces(meta);if(!deck)return null;
+  const s=frame.scale??1;
+  if(!(s>0)||![frame.x,frame.y,frame.z,frame.yaw].every(Number.isFinite))return null;
+  const c=Math.cos(frame.yaw),sn=Math.sin(frame.yaw);
+  const local=(x,z)=>{const a=(x-frame.x)/s,b=(z-frame.z)/s;return [a*c-b*sn,a*sn+b*c];};
+  const global=(x,y,z)=>[frame.x+s*(x*c+z*sn),frame.y+y*s,frame.z+s*(-x*sn+z*c)];
+  let layer=null;
+  function sample(x,z){
+    const [a,b]=local(x,z),yy=layer??w()?.y, refs=Number.isFinite(yy)?(yy-frame.y)/s:deck.start.y;
+    return {candidate:deck.at(a,b,refs),ref:refs};
+  }
+  const ground=(x,z)=>{
+    const {candidate,ref}=sample(x,z);return candidate&&Math.abs(candidate.y-ref)<STEP?frame.y+candidate.y*s:frame.y+ref*s;
+  };
+  const blocked=(x,z)=>{
+    const {candidate,ref}=sample(x,z);return !candidate||Math.abs(candidate.y-ref)>STEP;
+  };
+  function camClamp(out,hx,hy,hz){
+    if(!w())return;
+    const [a,b]=local(hx,hz),current=deck.at(a,b,(w().y-frame.y)/s);
+    if(current?.stage!=='cabin'&&current?.stage!=='stairs'&&current?.stage!=='upperStairs')return;
+    let f=1;
+    for(let i=1;i<=12;i++){
+      const t=i/12,x=hx+(out.x-hx)*t,z=hz+(out.z-hz)*t,[lx,lz]=local(x,z);
+      if(!deck.layers(lx,lz).length){f=Math.max(.06,(i-1)/12);break;}
+    }
+    out.set(hx+(out.x-hx)*f,hy+(out.y-hy)*f,hz+(out.z-hz)*f);
+  }
+  function lookoutNear(w){
+    const L=deck.lookout;if(!L||!w||w.ride||w.body.air||w.body.swim)return null;
+    const [x,z]=local(w.x,w.z), y=(w.y-frame.y)/s;
+    const dist=p=>Math.hypot(x-p.x,z-p.z);
+    if(Math.abs(y-L.floor)<.42&&dist(L.path[0])<.84)return 'lookoutUp';
+    if(Math.abs(y-L.top)<.38){
+      if(L.scope&&dist(L.station)<.64)return 'spyglass';
+      if(dist(L.path[2])<.62)return 'lookoutDown';
+    }
+    return null;
+  }
+  function lookoutRide(w,object,down){
+    const L=deck.lookout;
+    if(!L||!w||w.ride||w.body.air||w.body.swim||lookoutNear(w)!==(down?'lookoutDown':'lookoutUp'))return false;
+    const [lx,lz]=local(w.x,w.z), ly=(w.y-frame.y)/s;
+    const [a,b,c0,d]=L.path;
+    const route=down?[{x:lx,y:ly,z:lz},c0,b,a]:[{x:lx,y:ly,z:lz},a,b,c0,d];
+    const verticalStart=2-(!down?1:0);
+    const durations=route.slice(1).map((p,i)=>i===verticalStart?clamp((L.top-L.floor)/1.8,1.25,11):Math.max(.16,Math.hypot(p.x-route[i].x,p.z-route[i].z)/2.3));
+    const T=durations.reduce((a,b)=>a+b,0);
+    const prior=object.userData.swimK;let owned=null,t=0;
+    const clean=()=>{
+      if(owned!==null&&object.userData.swimK===owned){
+        if(prior===undefined)delete object.userData.swimK;
+        else object.userData.swimK=prior;
+      }
+      owned=null;w.ridePose=null;w.pose='idle';
+    };
+    w.jumpQ=false;w.speed=0;w.zipVx=w.zipVz=null;
+    const ride=dt=>{
+      t=Math.min(T,t+clamp(dt,0,.10));
+      let head=t,i=0;
+      while(i<durations.length-1&&head>durations[i])head-=durations[i++];
+      const k=clamp(head/durations[i],0,1), n=route[i], p=route[i+1];
+      if(i===verticalStart){
+        // Shared procedural ladder rig. Repeat actual rung strokes across a long mast.
+        w.ridePose='ladder';const u=down?1-k:k, cycles=Math.max(1,Math.round((L.top-L.floor)/3.1));
+        owned=.72*((u*cycles)%1);object.userData.swimK=owned;
+      }else if(owned!==null)clean();
+      const xyz=global(n.x+(p.x-n.x)*k,n.y+(p.y-n.y)*k,n.z+(p.z-n.z)*k);
+      w.x=xyz[0];w.y=xyz[1];w.z=xyz[2];
+      const dx=p.x-n.x,dz=p.z-n.z;
+      w.yaw=frame.yaw+(Math.hypot(dx,dz)>.02?Math.atan2(dx,dz):0);
+      w.jumpQ=false;
+      if(t<T)return 'active';
+      w.ride=null;clean();return 'done';
+    };
+    w.ride=ride;
+    return ()=>{if(w.ride===ride){w.ride=null;clean();}};
+  }
+  const start=global(deck.start.x,deck.start.y,deck.start.z);
+  return {start,ground,stand:ground,blocked,lookoutNear,lookoutRide,water:()=>null,current:()=>null,surface:()=>null,
+    layer:y=>{layer=y;},camClamp,nearHelm(){const W=w();const[x,z]=local(W.x,W.z);return deck.helm(x,(W.y-frame.y)/s,z);},deck,local,global};
+}

@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v839'; // Add visible fish around the Harbor docks.
+const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
 // prev: const VERSION = 'pfp-v825'; // Optimize phone VRAM/crashes and PC+phone FPS
 // prev: const VERSION = 'pfp-v823'; // Harbor Plaza's winter tree and grounded cottage lanterns
@@ -156,7 +156,7 @@ const SHELL = [
   "./js/lighthouseKit.js", // [v108] shared lighthouse kit
   "./assets/tokens/sunk.png", "./assets/tokens/pump.png", "./assets/tokens/ahoy.png", "./assets/tokens/hq.png", "./assets/tokens/retardio.png", // [v108] token billboard logos ([v144] + $HQ / $RETARDIO)
   "./js/onfoot/followers.js", // [v107] 3 crew follow you ashore
-  "./js/dock/index.js", "./js/dock/pillyPatrol.js", "./js/dock/lighthouseClimb.js", "./js/dock/ladders.js", "./js/hullReach.js",
+  "./js/dock/index.js", "./js/dock/deckWalk.js", "./js/dock/pillyPatrol.js", "./js/dock/lighthouseClimb.js", "./js/dock/ladders.js", "./js/hullReach.js",
   "./js/dock/houses.js",
   "./js/dock/shipHull.js",
   "./js/dock/parrotCage.js",
@@ -267,6 +267,12 @@ const SHELL = [
   "./js/toon.js",
   "./js/props.js",
   "./js/upgradeVisuals.js",
+  "./js/hullDetails.js",
+  "./js/shipMotion.js",
+  "./js/captainDeck.js",
+  "./js/captainRoute.js",
+  "./js/lookoutRoute.js",
+  "./js/sailPlan.js",
   "./js/skins.js",
   "./js/skinPreview.js",
   "./assets/ships/thumbs/manifest.js",
@@ -324,6 +330,7 @@ const SHELL = [
   "./assets/ships/pvp/flaming.js",
   "./assets/ships/pvp/tierLooks.js",
   "./assets/ships/pvp/flamingRedesign.js",
+  "./assets/ships/pvp/flameFlow.js",
   "./js/newShipsTable.js", // [Emerly] the one table: which prestige gives each new hull
   "./js/newShips.js", // [Emerly] the five new hulls (pvpSkins.js + pvp.js import it)
   "./assets/ships/pvp/newShips/kit.js",

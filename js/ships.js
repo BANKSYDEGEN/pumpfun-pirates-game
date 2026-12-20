@@ -3,6 +3,11 @@ import { SHIP_MERGE, mergeShipBody, atlasCandidate, shipAtlas, releaseShadowProx
 import { unmarkLocalIn } from './pirateGear.js'; // [shop-exit-crash] disposeShip drops the old captain from the local-gear list
 // chunky cannons, cabins with glowing windows, crow's nest, lanterns, rippling sails, waving flags.
 import * as THREE from 'three';
+import { squarePlan, sailPoint, YARD_Z } from './sailPlan.js';
+import { captainRoute } from './captainRoute.js';
+import { buildCaptainDeck } from './captainDeck.js';
+import { currentFlow } from './shipMotion.js';
+import { plankSection, hullCarvings, shellX } from './hullDetails.js';
 import { addCrew, dressCrew, addLookout, crewLodOf, setWalkLanes } from './crew.js'; // [Raul] deck crew
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { floatify } from './geoFloat.js'; // [asset-diet] t2514u
@@ -161,6 +166,7 @@ export function sailMaterial(map, side = THREE.FrontSide, edge = 0) {
   const uEdge = { value: edge }; m.userData.uEdge = uEdge;
   m.onBeforeCompile = (s) => {
     s.uniforms.uWindT = wind.uTime; s.uniforms.uEdge = uEdge;
+    s.uniforms.uCanvasMotion = { value: new THREE.Vector2() };
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uEdge;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         #ifdef USE_MAP
@@ -171,11 +177,18 @@ export function sailMaterial(map, side = THREE.FrontSide, edge = 0) {
           float r = (1.0 - smoothstep(0.004, 0.009, abs(q.y - 0.8))) * step(0.04, e);     // reef band near the head
           diffuseColor.rgb = mix(diffuseColor.rgb, rope, clamp(b + r * 0.8, 0.0, 1.0) * uEdge); }
         #endif`);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWindT;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWindT; uniform vec2 uCanvasMotion; attribute float aSheet;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        { float ux = uv.x * 2.0 - 1.0, cx = 1.0 - ux * ux; /* [v112] was pow(negative, 2.0): undefined in GLSL (NaN on many GPUs) */ float hang = 1.0 - uv.y * 0.75;
+        { float ux = uv.x * 2.0 - 1.0, cx = 1.0 - ux * ux; /* [v112] was pow(negative, 2.0): undefined in GLSL (NaN on many GPUs) */ float hang = aSheet * (1.0 - uv.y);
           float ph = uWindT * 2.3 + modelMatrix[3].x * 0.05 + modelMatrix[3].z * 0.05;
-          transformed.z += cx * hang * (sin(uv.y * 4.0 + ph + uv.x * 2.5) * 0.16 + sin(ph * 1.7 + uv.x * 7.0) * 0.05); }`);
+          float drive = uCanvasMotion.x, rudder = uCanvasMotion.y;
+          #ifdef USE_MORPHTARGETS
+            hang *= 1.0 - morphTargetInfluences[0];
+          #endif
+          float fill = cx * hang * (0.27 * drive + 0.09 * ux * rudder);
+          float ripple = sin(uv.y * 4.0 + ph + uv.x * 2.5) * 0.16 + sin(ph * 1.7 + uv.x * 7.0) * 0.05;
+          transformed.z += fill + cx * hang * ripple * (1.0 + 0.32 * drive);
+          transformed.x -= rudder * hang * cx * (0.10 + 0.08 * drive); }`);
   };
   m.customProgramCacheKey = () => 'sail';
   return m;
@@ -260,7 +273,14 @@ const stations = (N, f) => { if (f <= 1.001) return [...Array(N + 1)].map((_, i)
   for (let i = 0; i <= n; i++) out.push(i / n); return out; };
 function hullGeometry(len, beam, depth, zf = (t) => (t - 0.5) * len, f = 1, art = false) {
   const { halfW, top, keel } = hullShape(len, beam, depth);
-  const TS = stations(22, f), N = TS.length - 1, M = 16;
+  const TS = stations(22, f);
+  if (art) {
+    for (const t of [0.2, 0.25, 0.72, 0.85, 0.968, 0.988]) {
+      if (!TS.some(u => Math.abs(u - t) < 0.002)) TS.push(t);
+    }
+    TS.sort((a, b) => a - b);
+  }
+  const N = TS.length - 1, M = art && !LITE ? 48 : 16;
   const pos = [], uv = [], idx = [], sections = [];
   for (let i = 0; i <= N; i++) {
     const t = TS[i], z = zf(t), w = halfW(t), yd = top(t), yk = keel(t);
@@ -273,22 +293,33 @@ function hullGeometry(len, beam, depth, zf = (t) => (t - 0.5) * len, f = 1, art 
     }
     // arc length from each gunwale down to the keel -> V (painted strakes follow the hull)
     const half = M / 2, arc = [0]; for (let j = 1; j <= half; j++) arc.push(arc[j - 1] + Math.hypot(ring[j][0] - ring[j - 1][0], ring[j][1] - ring[j - 1][1]));
-    for (let j = 0; j <= M; j++) {
-      const jj = j <= half ? j : M - j;
-      pos.push(...ring[j]); uv.push(z / 5, arc[jj] / arc[half]);
-    }
-    sections.push(ring);
+    const section = art && !LITE ? plankSection(ring, arc) : {
+      ring, v: ring.map((_, j) => {
+        const v = arc[Math.min(j, M - j)] / arc[half];
+        return art ? 1 - v : v;
+      })
+    };
+    section.ring.forEach((p, j) => { pos.push(...p); uv.push(z / 5, section.v[j]); });
+    sections.push(section.ring);
   }
-  const P = M + 1;
-  for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = i * P + j, b = a + 1, c = a + P, d = c + 1; idx.push(a, c, b, b, c, d); }
-  // stern transom (separate verts so it gets its own flat normal)
-  const base = pos.length / 3, s0 = sections[0];
-  const cy = s0.reduce((a, p) => a + p[1], 0) / s0.length;
-  pos.push(0, cy, s0[0][2]); uv.push(0.5, 0.5);
-  const yTop = s0[0][1], yBot = Math.min(...s0.map(p => p[1])); // [Timothy v2] ART: the transom is painted in the dark body planking (v 0.36..0.76), not the wrapped bands
-  s0.forEach(p => { pos.push(...p); uv.push(p[0] / beam + 0.5, art ? 0.36 + 0.4 * (yTop - p[1]) / Math.max(0.1, yTop - yBot) : p[1] / depth); });
-  for (let j = 0; j < M; j++) idx.push(base, base + 1 + j + 1, base + 1 + j);
-  idx.push(base, base + 1, base + 1 + M); // close the fan across the top (gunwale to gunwale): without it a V-shaped gap in the transom showed water through the stern
+  const P = sections[0].length;
+  for (let i = 0; i < N; i++) for (let j = 0; j < P - 1; j++) { const a = i * P + j, b = a + 1, c = a + P, d = c + 1; idx.push(a, c, b, b, c, d); }
+  // Separate flat end faces. The stem retains finite width, even at t=1.
+  // Use the same projection at every vertex so the transom grain stays straight.
+  for (const i of [0, N]) {
+    const ring = sections[i], base = pos.length / 3;
+    const yTop = ring[0][1], yBot = ring[(P - 1) / 2][1];
+    const emit = ([x, y, z]) => {
+      pos.push(x, y, z);
+      uv.push(x / beam + 0.5, art ? 0.64 - 0.4 * (yTop - y) / (yTop - yBot) : y / depth);
+    };
+    emit([0, (yTop + yBot) / 2, ring[0][2]]);
+    ring.forEach(emit);
+    for (let j = 0; j < P; j++) {
+      const a = base + 1 + j, b = base + 1 + (j + 1) % P;
+      if (i === 0) idx.push(base, a, b); else idx.push(base, b, a);
+    }
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -304,13 +335,17 @@ function bulwarkGeometry(low, high, sx) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(low.flatMap((a) => [a.z / 5, 0.06, a.z / 5, 0.01]), 2)); g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
-function deckGeometry(len, shape, drop, inset = 0.9, wk = null, zf = (t) => (t - 0.5) * len, f = 1) {
+function deckGeometry(len, shape, drop, inset = 0.9, wk = null, zf = (t) => (t - 0.5) * len, f = 1, faceUp = false) {
   const TS = stations(22, f), N = TS.length - 1, pos = [], uv = [], idx = [];
   for (let i = 0; i <= N; i++) {
     const t = TS[i], z = zf(t), w = shape.halfW(t) * (wk ?? (inset >= 1 ? 1.0 : inset * 0.93)), y = shape.top(t) - drop;
     pos.push(w, y, z, -w, y, z); uv.push(z / 4, w / 1.4, z / 4, -w / 1.4);
   }
-  for (let i = 0; i < N; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  for (let i = 0; i < N; i++) {
+    const a = i * 2;
+    if (faceUp) idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    else idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -318,30 +353,35 @@ function deckGeometry(len, shape, drop, inset = 0.9, wk = null, zf = (t) => (t -
   return geo;
 }
 // billowed sail hanging from y=0 (yard) down to -h, curved foot
-function sailGeometry(w, h, billow, seg = [10, 8]) {
+export function sailGeometry(w, h, billow, seg = [10, 8]) {
   const g = new THREE.PlaneGeometry(w, h, seg[0], seg[1]);
-  g.translate(0, -h / 2, 0);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i) / (w / 2), y = -p.getY(i) / h; // y: 0 top .. 1 foot
-    p.setZ(i, billow * (1 - x * x) * (0.35 + 0.65 * Math.sin(Math.min(1, y * 1.15) * Math.PI * 0.9)));
-    p.setY(i, p.getY(i) + (1 - x * x) * h * 0.06 * y); // the foot bellies upward a bit
-    p.setX(i, p.getX(i) * (1 - 0.08 * y));            // slightly narrower at the foot
+  const { position, uv } = g.attributes;
+  // Keep the same attributes on every panel for the mobile sail batch.
+  g.setAttribute('aSheet', new THREE.BufferAttribute(new Float32Array(position.count).fill(1), 1));
+  for (let i = 0; i < position.count; i++) {
+    position.setXYZ(i, ...sailPoint(uv.getX(i) * 2 - 1, 1 - uv.getY(i), w, h, billow));
   }
   g.computeVertexNormals();
   return g;
 }
 // [Timothy v2] bellied triangular head sail (luff a-b on the stay, foot b-c), cloth pushed to port by `belly` metres at the centre
 export function triSail(a, b, c, belly, n = 8) {
-  const pos = [], uv = [], idx = [], P = (i, j) => i * (i + 1) / 2 + j;
+  const pos = [], uv = [], idx = [], reef = [], sheet = [], P = (i, j) => i * (i + 1) / 2 + j;
   for (let i = 0; i <= n; i++) for (let j = 0; j <= i; j++) {
     const u = i / n, v = i ? j / i : 0; // u: head -> foot edge, v: along the foot edge (b..c)
     const p = new THREE.Vector3().copy(a).lerp(new THREE.Vector3().copy(b).lerp(c, v), u);
     const w = Math.sin(Math.PI * u) * Math.sin(Math.PI * Math.min(1, Math.max(0, v))) * 4 * u * (1 - u) + Math.sin(Math.PI * u) * 0.25 * (1 - Math.abs(v - 0.5) * 2);
-    p.x += belly * w; pos.push(p.x, p.y, p.z); uv.push(0.5 + (v - 0.5) * u, 1 - u);
+    p.x += belly * w;
+    sheet.push(4 * v * (1 - v)); // pin the luff to the stay even in a hard turn
+    // Gather the free clew towards the stay instead of lowering the stay.
+    const q = a.clone().lerp(b, u * (1 - v * 0.5));
+    reef.push(...q.sub(p).multiplyScalar(0.90).toArray()); pos.push(p.x, p.y, p.z); uv.push(0.5 + (v - 0.5) * u, 1 - u);
   }
   for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) { idx.push(P(i, j), P(i + 1, j), P(i + 1, j + 1)); if (j < i) idx.push(P(i, j), P(i + 1, j + 1), P(i, j + 1)); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('aSheet', new THREE.Float32BufferAttribute(sheet, 1));
+  g.morphTargetsRelative = true;
+  g.morphAttributes.position = [new THREE.Float32BufferAttribute(reef, 3)];
   g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 // [Timothy] white vertex colours for a primitive that joins a kit (vertex-coloured AO) material
@@ -464,7 +504,7 @@ export function buildShip(opts) {
   const { geo: hullGeo, sections, shape } = hullGeometry(len, beam, depth, ZM.z, stretch, ART);
   parts.add(K.hull, hullGeo);
   const deckDrop = 0.5;
-  parts.add(K.deck, deckGeometry(len, shape, deckDrop, 0.9, null, ZM.z, stretch));
+  parts.add(K.deck, deckGeometry(len, shape, deckDrop, 0.9, null, ZM.z, stretch, true));
   const deckAt = (t) => shape.top(t) - deckDrop;
   const zAt = ZM.z;
   // [Raul] solid deck: a hull-coloured sole 0.16 under the planks (below its own toon outline) reaches the hull walls (closes the waterway gap
@@ -501,19 +541,38 @@ export function buildShip(opts) {
   parts.add(K.mast, cyl(0.12, 0.17, 0.75, 6), [0, bowY - 0.05, zAt(1) - 0.22]);
 
   // stern castle: chunky rounded cabin, gold roof trim, quarterdeck rail, glowing windows
-  const cabT = 0.13, cabZ = zAt(cabT), cabL = len * 0.24, cabW = beam * 0.74, cabH = 1.9 + (boss ? 0.4 : 0);
+  const cabT = 0.13, cabZ = zAt(cabT), cabL = len * 0.24, cabW = beam * 0.74, cabH = 1.9 + (boss && !opts.captainDeck ? 0.4 : 0);
   const deckY = deckAt(0.5);
   const cabY0 = deckAt(cabT) - 0.05;
-  legacy.add(K.cabin, new RoundedBoxGeometry(cabW, cabH, cabL, 3, 0.22), [0, cabY0 + cabH / 2, cabZ]);
-  legacy.add(K.gold, new RoundedBoxGeometry(cabW + 0.4, 0.22, cabL + 0.35, 2, 0.08), [0, cabY0 + cabH + 0.08, cabZ]);
-  const qRail = [];
-  for (let i = 0; i < 4; i++) { const a = i / 4; qRail.push([[cabW / 2, -cabL / 2 + a * cabL], [-cabW / 2, -cabL / 2 + a * cabL]]); }
-  const qp = cyl(0.06, 0.06, 0.55, 5);
-  for (const sx of [1, -1]) {
-    legacy.add(K.mast, cyl(0.06, 0.06, cabL, 5), [sx * cabW / 2, cabY0 + cabH + 0.62, cabZ], [Math.PI / 2, 0, 0]);
-    for (let i = 0; i <= 4; i++) legacy.add(K.mast, qp, [sx * cabW / 2, cabY0 + cabH + 0.36, cabZ - cabL / 2 + i * cabL / 4]);
+  // Use the same piecewise-linear heights as the rendered planks where
+  // the stern sheer changes slope near the rear of the quarters.
+  const deckStations = stations(22, stretch);
+  const floorAt = t => {
+    const i = deckStations.findIndex(v => v >= t);
+    if (i <= 0) return deckAt(t);
+    const a = deckStations[i-1], b = deckStations[i];
+    return deckAt(a) + (deckAt(b)-deckAt(a)) * (zAt(t)-zAt(a)) / (zAt(b)-zAt(a));
+  };
+  const route = (ART || opts.captainDeck) ? captainRoute({
+    zAt, tAt: ZM.t, deckAt: floorAt, beam, roomTop: cabY0 + cabH + 0.15,
+    upperRise: opts.captainDeck?.upperRise || 0, boss
+  }) : null;
+  if (route) {
+    buildCaptainDeck(parts, K, route, { lite: LITE, art: ART, deckY: z => deckAt(ZM.t(z)),
+      wallAt: z => {
+        const t = ZM.t(z);
+        return shellX(shape, t, 0) - 0.06 * Math.max(0, route.lower.top - shape.top(t));
+      } });
+  } else {
+    legacy.add(K.cabin, new RoundedBoxGeometry(cabW, cabH, cabL, 3, 0.22), [0, cabY0 + cabH / 2, cabZ]);
+    legacy.add(K.gold, new RoundedBoxGeometry(cabW + 0.4, 0.22, cabL + 0.35, 2, 0.08), [0, cabY0 + cabH + 0.08, cabZ]);
+    const qp = cyl(0.06, 0.06, 0.55, 5);
+    for (const sx of [1, -1]) {
+      legacy.add(K.mast, cyl(0.06, 0.06, cabL, 5), [sx * cabW / 2, cabY0 + cabH + 0.62, cabZ], [Math.PI / 2, 0, 0]);
+      for (let i = 0; i <= 4; i++) legacy.add(K.mast, qp, [sx * cabW / 2, cabY0 + cabH + 0.36, cabZ - cabL / 2 + i * cabL / 4]);
+    }
+    legacy.add(K.mast, cyl(0.06, 0.06, cabW, 5), [0, cabY0 + cabH + 0.62, cabZ - cabL / 2], [0, 0, Math.PI / 2]);
   }
-  legacy.add(K.mast, cyl(0.06, 0.06, cabW, 5), [0, cabY0 + cabH + 0.62, cabZ - cabL / 2], [0, 0, Math.PI / 2]);
   // stern windows (back face) + side windows, each with a dark frame
   const winG = new THREE.PlaneGeometry(0.5, 0.62), frameG = new RoundedBoxGeometry(0.7, 0.82, 0.08, 1, 0.04);
   const nW = boss ? 4 : 3;
@@ -566,7 +625,7 @@ export function buildShip(opts) {
   const gRow = Math.max(0.4 * cs, 0.305 * 1.1 * cs, 0.305 * bigS); // barrel body half-width: the closest the row packs (big rings may touch, as before)
   // [Raul] the row runs from just ahead of the quarterdeck ladders to where the hull is still wide enough for a gunner behind each
   // breech (port + starboard gunners clear of each other and of the centreline), so no big gun's breech meets its twin at the bow.
-  if (ART) { const zB0 = zAt(cabT + cabL / len), runB = (cabY0 + cabH + 0.15 - deckAt(cabT + cabL / len)) * 0.55 + 0.1, n = cannonsPerSide;
+  if (route) { const zB0 = route.door.z, runB = (cabY0 + cabH + 0.15 - deckAt(cabT + cabL / len)) * 0.55 + 0.1, n = cannonsPerSide;
     const zs = zB0 + runB + 0.42, zOld = zB0 + 1.0 + 0.34 * len * stretch, room = (z) => shape.halfW(ZM.t(z)) - 0.45 - gIn - 0.38;
     let ze = Math.min(zOld, zAt(0.84) - 0.9); while (ze > zs && room(ze) < 0.72) ze -= 0.05;
     ze = Math.min(zOld, Math.max(ze, zs + (n - 1) * (2 * gRow + 0.12))); // never closer than two gun widths
@@ -606,8 +665,7 @@ export function buildShip(opts) {
     const top = shape.top, D = dress, tB = cabT + cabL / len, tF = 0.84, Q = cabY0 + cabH + 0.15;
     const ss = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
     const lerp = (a, b, u) => a + (b - a) * u;
-    const hullX = (t, d) => { const yd = top(t), yk = shape.keel(t), w = shape.halfW(t); const u = Math.min(1, Math.pow(Math.max(0, d) / Math.max(0.01, yd - yk), 1 / 1.1));
-      return w * Math.pow(Math.sqrt(Math.max(0, 1 - u * u)), 0.42) * (1 - 0.08 * Math.pow(1 - u, 3)); };
+    const hullX = (t, d) => shellX(shape, t, d);
     const waist = (t) => top(t) + 0.66, Fc = (t) => top(t) + 0.62;
     const railY = (t) => { let y = waist(t); if (t < tB + 0.04) y = Math.max(y, lerp(Q + 0.95, waist(t), ss(tB - 0.005, tB + 0.035, t)));
       return Math.max(y, lerp(waist(t), Fc(t) + 0.9, ss(tF - 0.035, tF + 0.005, t))); };
@@ -621,12 +679,20 @@ export function buildShip(opts) {
     // castle walls + waist bulwark (open gun ports), both sides, double-sided upper-works paint
     for (const sx of [1, -1]) {
       const pos = [], uv = [], idx = [];
+      const edge = t => {
+        const y0 = top(t) - 0.03, y1 = railY(t), z = zAt(t);
+        pos.push(sx * (hullX(t, 0.03) + 0.005), y0, z, sx * wallX(t, y1), y1, z);
+        uv.push(z / 5, 1 - (y1 - y0) / 3.2, z / 5, 1);
+      };
+      let connected = false;
       for (let i = 0; i < T.length - 1; i++) {
-        const ta = T[i], tb = T[i + 1]; if (inGap((ta + tb) / 2)) continue;
-        const n = pos.length / 3;
-        for (const t of [ta, tb]) { const y0 = top(t) - 0.03, y1 = railY(t), z = zAt(t);
-          pos.push(sx * (hullX(t, 0.03) + 0.005), y0, z, sx * wallX(t, y1), y1, z); uv.push(z / 5, (y1 - y0) / 3.2, z / 5, 0); }
-        if (sx > 0) idx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); else idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+        const ta = T[i], tb = T[i + 1];
+        if (inGap((ta + tb) / 2)) { connected = false; continue; }
+        if (!connected) edge(ta);
+        const n = pos.length / 3 - 2;
+        edge(tb);
+        connected = true;
+        if (sx < 0) idx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); else idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       g.setIndex(idx); g.computeVertexNormals(); D.add(K.upper, g);
@@ -644,43 +710,40 @@ export function buildShip(opts) {
       for (let i = 0; i <= n; i++) { const t = t0 + (t1 - t0) * i / n, y = yf(t), z = zAt(t), w = wallX(t, y) - 0.02; pos.push(w, y, z, -w, y, z); uv.push(z / 4, w / 1.4, z / 4, -w / 1.4); }
       for (let i = 0; i < n; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } // [Raul] faces UP (it faced down: the quarterdeck / forecastle roofs were see-through from above)
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; };
-    D.add(K.deck, floor(0.004, tB, () => Q, 10));
     D.add(K.deck, floor(tF, 0.99, Fc, 10));
     // vertical bulkhead across the ship at t from y0 to y1 (break of the quarterdeck / forecastle, upper transom)
     const bulk = (t, y0, y1, dz = 0) => { const pos = [], uv = [], idx = [], z = zAt(t) + dz, n = 6;
-      for (let j = 0; j <= n; j++) { const y = y0 + (y1 - y0) * j / n, w = Math.max(0.08, Math.min(wallX(t, y), y < top(t) ? hullX(t, top(t) - y) : 99)); pos.push(w, y, z, -w, y, z); uv.push(w / 5, (Q + 0.95 - y) / 3.2, -w / 5, (Q + 0.95 - y) / 3.2); }
+      for (let j = 0; j <= n; j++) { const y = y0 + (y1 - y0) * j / n, w = Math.max(0.08, Math.min(wallX(t, y), y < top(t) ? hullX(t, top(t) - y) : 99)); pos.push(w, y, z, -w, y, z); uv.push(w / 5, 1 - (Q + 0.95 - y) / 3.2, -w / 5, 1 - (Q + 0.95 - y) / 3.2); }
       for (let j = 0; j < n; j++) { const a = j * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; };
-    const z0 = zAt(0.004), zB = zAt(tB), zF = zAt(tF);
-    D.add(K.upper, bulk(tB, deckAt(tB) - 0.05, Q, 0.0));
+    const z0 = zAt(0.004), zF = zAt(tF);
     D.add(K.upper, bulk(tF, deckAt(tF) - 0.05, Fc(tF), 0.0));
     D.add(K.upper, bulk(0.004, Math.min(top(0.004), Q) - 0.05, railY(0.004), -0.01));
     // break rails: gold handrail + balusters across the front of the quarterdeck and the back of the forecastle; companion ladders
     const breakRail = (z, y, w, n, dir) => { D.add(K.gold, cyl(0.07, 0.07, w * 2, 6), [0, y + 0.88, z], [0, 0, Math.PI / 2]);
       const bal = cyl(0.045, 0.06, 0.86, 5); for (let i = 0; i <= n; i++) { const x = -w + i * 2 * w / n; if (Math.abs(x) > 0.55 && Math.abs(x) < 1.25) continue; D.add(K.mast, bal, [x, y + 0.43, z + dir * 0.04]); } };
-    breakRail(zB, Q, wallX(tB, Q) - 0.05, LITE ? 6 : 10, -1); breakRail(zF, Fc(tF), wallX(tF, Fc(tF)) - 0.05, LITE ? 4 : 8, 1);
-    for (const [zz, y0, y1, dir] of [[zB, deckAt(tB), Q, 1], [zF, deckAt(tF), Fc(tF), -1]]) for (const sx of [1, -1]) { // ladders (0.55..1.25 off centre: the gap in the rail)
+    breakRail(zF, Fc(tF), wallX(tF, Fc(tF)) - 0.05, LITE ? 4 : 8, 1);
+    for (const [zz, y0, y1, dir] of [[zF, deckAt(tF), Fc(tF), -1]]) for (const sx of [1, -1]) { // ladders (0.55..1.25 off centre: the gap in the rail)
       const run = (y1 - y0) * 0.55, ang = Math.atan2(run, y1 - y0), L = Math.hypot(run, y1 - y0), x = sx * 0.9;
       for (const dx of [-0.3, 0.3]) D.add(K.mast, new THREE.BoxGeometry(0.08, L, 0.1), [x + dx, (y0 + y1) / 2, zz + dir * run / 2], [dir * ang, 0, 0]);
       for (let k = 1; k < 6; k++) { const f = k / 6; D.add(K.mast, new THREE.BoxGeometry(0.6, 0.06, 0.2), [x, y0 + (y1 - y0) * f, zz + dir * run * (1 - f)]); }
     }
-    // break bulkhead: door + lit windows (seen from the deck / above)
-    D.add(K.dark, new RoundedBoxGeometry(0.9, 1.5, 0.1, 1, 0.04), [0, deckAt(tB) + 0.75, zB + 0.04]);
-    for (const sx of [1, -1]) { D.add(K.gold, new RoundedBoxGeometry(0.72, 0.62, 0.08, 1, 0.03), [sx * 1.75, deckAt(tB) + 1.55, zB + 0.04]); D.add(K.window, new THREE.PlaneGeometry(0.54, 0.44), [sx * 1.75, deckAt(tB) + 1.55, zB + 0.09]); }
     // STERN GALLERY TRANSOM (what the chase camera looks at): two rows of lit windows in gold frames, gold mouldings, corner pilasters
-    const tw = (y) => hullX(0.004, Math.max(0, top(0.004) - y)), frame = new RoundedBoxGeometry(1, 1, 0.1, 1, 0.04), pane = new THREE.PlaneGeometry(1, 1);
-    for (const [yc, h, n, wf] of [[Q - 0.85, 0.7, 5, 0.46], [Q - 1.95, 0.5, 4, 0.38]]) { // warm panes in dark frames: the transom stays dark, the windows pop
-      const W = tw(yc) * 0.8, sp = 2 * W / n;
-      for (let i = 0; i < n; i++) { const x = -W + sp * (i + 0.5), ww = Math.min(sp * 0.6, wf);
-        D.add(K.dark, frame, [x, yc, z0 - 0.04], [0, 0, 0], [ww + 0.16, h + 0.16, 1]);
-        D.add(K.winArt, pane, [x, yc, z0 - 0.1], [0, Math.PI, 0], [ww, h, 1]);
-        D.add(K.dark, new THREE.BoxGeometry(0.05, h, 0.04), [x, yc, z0 - 0.12]); } // mullion
+    const tw = y => hullX(0.004, Math.max(0, top(0.004) - y));
+    const carvings = hullCarvings(K, { zAt, tAt: ZM.t, wallX, top, tw, Q, tB, lite: LITE });
+    for (const [mat, { pos, uv, idx }] of carvings) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      D.add(mat, g);
     }
-    for (const y of [Q - 0.3, Q - 1.45, Q - 2.4]) D.add(K.gold, cyl(0.09, 0.09, tw(y) * 2 * 0.98, 6), [0, y, z0 - 0.06], [0, 0, Math.PI / 2]);
-    for (const sx of [1, -1]) { const pts = []; for (let k = 0; k <= 6; k++) { const y = Q - 2.6 + (railY(0.004) - Q + 2.6) * k / 6; pts.push(new THREE.Vector3(sx * (y > top(0.004) ? wallX(0.004, y) : tw(y)) * 0.99, y, z0 - 0.05)); }
+    for (const y of [Q - 0.3, Q - 1.45, Q - 2.4]) D.add(K.gold, cyl(0.09, 0.09, tw(y) * 2 * 0.98, 6), [0, y, zAt(0) - 0.05], [0, 0, Math.PI / 2]);
+    for (const sx of [1, -1]) { const pts = []; for (let k = 0; k <= 6; k++) { const y = Q - 2.6 + (railY(0.004) - Q + 2.6) * k / 6; pts.push(new THREE.Vector3(sx * (y > top(0.004) ? wallX(0.004, y) : tw(y)) * 0.99, y, zAt(0) - 0.04)); }
       D.add(K.gold, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.13, 6)); }
     if (kg('stern_gold')) { const hh = railY(0.004) - Q - 0.12, sc = [wallX(0.004, Q + 0.5) * 1.7, hh / 0.42, 1.4];
-      D.add(K.goldK, kg('stern_gold'), [0, Q + 0.02, z0 - 0.05], [0, 0, 0], sc); D.add(K.woodK, kg('stern_wood'), [0, Q + 0.02, z0 - 0.05], [0, 0, 0], sc); }
+      D.add(K.goldK, kg('stern_gold'), [0, Q + 0.02, zAt(0) - 0.04], [0, 0, 0], sc); D.add(K.woodK, kg('stern_wood'), [0, Q + 0.02, zAt(0) - 0.04], [0, 0, 0], sc); }
     // big stern lanterns on the taffrail corners (no centre lamp: it would hide the captain at the helm from the chase camera)
     for (const sx of [1, -1]) { const x = sx * wallX(0.004, Q + 0.95) * 0.8, y = railY(0.004);
       D.add(K.iron, cyl(0.06, 0.06, 0.9, 5), [x, y + 0.4, z0 - 0.15]); lantern([x, y + 0.95, z0 - 0.2], 1.05, D); }
@@ -689,43 +752,39 @@ export function buildShip(opts) {
     const lidG = new RoundedBoxGeometry(0.08, 0.66, 0.84, 1, 0.03);
     for (const t of GT) for (const sx of [1, -1]) { const hy = top(t) - 0.14, hx = sx * (hullX(t, 0.14) + 0.12);
       D.add(K.lid, lidG, [hx + sx * 0.33 * 0.77, hy + 0.33 * 0.64, zAt(t)], [0, 0, -sx * 0.87]); }
-    // RAISED HELM: a dais on the quarterdeck (or on the poop deck when the hull upgrade adds one), clear of rails and lamps
-    const poopH = opts.kitArt?.poopH || 0;
-    // the helm sits to STARBOARD of the centreline so the captain's eye line runs past the masts 
-    const hx = -Math.min(1.35, wallX(0.18, Q + 1) - 0.85);
-    const helm = poopH ? { x: hx, y: Q - 0.15 + poopH + 0.2, z: cabZ - cabL * 0.21 + 0.45 } : { x: hx, y: Q + 0.26, z: cabZ + cabL / 2 - 1.05 };
-    if (!poopH) { D.add(K.mast, new RoundedBoxGeometry(1.5, 0.26, 1.9, 1, 0.06), [hx, Q + 0.13, helm.z - 0.25]);
-      D.add(K.gold, new RoundedBoxGeometry(1.6, 0.08, 2.0, 1, 0.03), [hx, Q + 0.19, helm.z - 0.25]);
-      D.add(K.mast, new RoundedBoxGeometry(0.5, 0.13, 0.5, 1, 0.03), [hx, Q + 0.065, helm.z + 0.95]); } // step up onto the dais
-    D.add(K.cabin, new RoundedBoxGeometry(0.36, 0.7, 0.36, 1, 0.05), [helm.x + 0.55, helm.y + 0.35, helm.z + 0.6]); // binnacle with a lit compass (beside the wheel, under the eye line)
-    D.add(K.lantern, new THREE.SphereGeometry(0.12, 8, 6), [helm.x + 0.55, helm.y + 0.78, helm.z + 0.6]);
-    art = { Q, tB, tF, Fc, railY, helm };
+    art = { Q, tB, tF, Fc, railY, helm: route.helm };
   }
   // a few barrels + crates on deck for detail
   const keg = lathe([[0.001, 0], [0.3, 0], [0.36, 0.25], [0.36, 0.45], [0.3, 0.7], [0.001, 0.7]], 10);
+  const stowed = [];
   [[0.25, 0.55, 0.42], [-0.3, 0.7, 0.4], [0.3, 0.78, 0.35]].forEach(([xf, t, s], i) => {
     const y = deckAt(t), z = zAt(t);
+    const x = xf*beam, r = i===2 ? 0.58 : 0.37;
+    if (route && guns.some(g => Math.abs(g.z-z)<gR+r+0.08 && Math.sign(x)===g.sx && Math.abs(x)+r>Math.abs(g.x)-gIn-0.8)) return;
+    stowed.push([x-r,x+r,z-r,z+r]);
     if (i < 2) parts.add(K.cabin, keg, [xf * beam, y, z], [0, i, 0], s * 2.4);
     else parts.add(K.cabin, new RoundedBoxGeometry(0.8, 0.7, 0.8, 2, 0.08), [xf * beam, y + 0.35, z], [0, 0.4, 0]);
   });
 
   // masts, gold bands, yards, crow's nest, sails, rigging
-  const mastDefs = masts >= 3 ? [[0.57, 1.0], [0.79, 0.78], [0.32, 0.72]] : [[0.55, 1.0], [0.8, 0.78]];
+  const mastDefs = masts >= 3 ? [[opts.captainDeck?.fourth ? 0.635 : 0.57, 1.0], [0.79, 0.78], [0.32, 0.72]] : [[0.55, 1.0], [0.8, 0.78]];
   const sails = [], rig = [];
   let flagPole = null, nestAt = null;
   mastDefs.forEach(([tf, hf], mi) => {
     const mz = zAt(tf), my = deckAt(tf), mh = len * 0.98 * hf;
     // [Raul] BANKSY: a mast over the stern room (the mizzen) is stepped ON the quarterdeck roof, not on the main deck inside the room.
     // Its head, yards and sails stay where they were (rig, sails and upgrade layers all key off my / mh).
-    const fy = art && tf < art.tB ? art.Q : my;
-    parts.add(K.mast, cyl(0.17, 0.3, my + mh - fy + 0.6, 10), [0, (fy + my + mh) / 2 - 0.3, mz]); // [Raul] stepped 0.6 through the deck
+    const aboveCabin = route && mz < route.door.z;
+    const fy = aboveCabin ? route.lower.top : my;
+    const tenon = aboveCabin ? 0.12 : 0.6;
+    parts.add(K.mast, cyl(0.17, 0.3, my + mh - fy + tenon, 10), [0, (fy + my + mh - tenon) / 2, mz]);
     // [Raul] mast footing: partner block, collar and four chocks, so every mast is seated on the deck
     parts.add(K.mast, new THREE.BoxGeometry(1.05, 0.16, 1.05), [0, fy + 0.08, mz]);
     parts.add(K.mast, cyl(0.38, 0.46, 0.34, 10), [0, fy + 0.17, mz]);
     for (let q = 0; q < 4; q++) { const a = q * Math.PI / 2 + Math.PI / 4; parts.add(K.mast, new THREE.BoxGeometry(0.16, 0.26, 0.3), [Math.cos(a) * 0.5, fy + 0.21, mz + Math.sin(a) * 0.5], [0, -a, 0]); }
     for (const f of [0.08, 0.4, 0.66]) parts.add(K.gold, new THREE.TorusGeometry(0.29 - f * 0.12 + (ART ? 0.04 : 0), ART ? 0.09 : 0.06, 6, 12), [0, Math.max(my + mh * f, fy + 0.6), mz], [Math.PI / 2, 0, 0]);
     if (ART) { // [Timothy v2] a real TOP at every lower masthead (just over the course yard): platform, gold rim, crosstrees, trestle cheeks
-      const ty = my + mh * 0.74 + 0.34, tw = Math.min(2.4, beam * 0.36 * hf + 0.5), td = tw * 0.66, tz = mz - 0.12;
+      const ty = my + mh * 0.74 + 0.34, tw = Math.min(2.4, beam * 0.36 * hf + 0.5), td = mi === 0 ? 0.70 : tw * 0.66, tz = mi === 0 ? mz + 0.02 : mz - 0.12;
       parts.add(K.cabin, new RoundedBoxGeometry(tw, 0.18, td, 2, 0.06), [0, ty, tz]);
       parts.add(K.gold, new RoundedBoxGeometry(tw + 0.14, 0.1, td + 0.14, 1, 0.04), [0, ty + 0.12, tz]);
       for (const sx of [1, -1]) parts.add(K.mast, new THREE.BoxGeometry(0.14, 0.32, td * 0.9), [sx * 0.3, ty - 0.22, tz]);
@@ -735,7 +794,7 @@ export function buildShip(opts) {
       if (mi === 0) lantern([tw * 0.42, ty + 0.55, tz - td * 0.35], 0.85);
     }
     if (ART && kg('channel_wood')) for (const sx of [1, -1]) { // [Timothy] channel + deadeyes on the hull side, shrouds + ratlines up to the top
-      const tc = tf - 0.012, wc = shape.halfW(tc), yc = shape.top(tc), zc = zAt(tc), r = [0, sx > 0 ? 0 : Math.PI, 0];
+      const tc = tf - 0.012, wc = shape.halfW(tc), yc = aboveCabin ? fy + 0.76 : shape.top(tc), zc = zAt(tc), r = [0, sx > 0 ? 0 : Math.PI, 0];
       for (const [n, m] of [['channel_wood', K.woodK], ['channel_iron', K.ironK], ['channel_dark', K.darkK]]) parts.add(m, kg(n), [sx * wc * 0.99, yc, zc], r, [1, 1, 1.1]);
       const yTop = my + mh * 0.72 - 0.25, base = [[sx * (wc + 0.24), yc + 0.1, zc - 0.48], [sx * (wc + 0.24), yc + 0.1, zc + 0.48]], top = [[sx * 0.24, yTop, mz - 0.18], [sx * 0.24, yTop, mz + 0.12]];
       const rg = new THREE.BufferGeometry();
@@ -743,30 +802,40 @@ export function buildShip(opts) {
       rg.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); rg.setIndex([0, 1, 2, 0, 2, 3]); rg.computeVertexNormals();
       parts.add(K.ratline, rg);
     }
-    const tiers = ART ? [[0.74, 1.5, mi === 2 ? 0.27 : 0.35], [0.98, 1.08, 0.24]] : [[0.74, 1.5, 0.4], [0.98, 1.08, 0.24]]; // [Timothy v2] courses set higher: the captain sees under them to the bow
-    tiers.forEach(([yf, wf, hfS], k) => {
-      const yw = beam * wf * hf * (boss ? 1.08 : 1), sh = mh * hfS, yy = my + mh * yf;
+    const trim = opts.sailTrim || {};
+    const forward = mi === 0 ? zAt(mastDefs[1][0]) - mz - 0.66
+      : mi === 1 ? zAt(0.9) - mz - 0.10
+      : zAt(trim.fourthMast ? 0.445 : mastDefs[0][0]) - mz - (trim.fourthMast ? 0.40 : 1.50);
+    const rows = squarePlan({ height: mh, beam, factor: hf, trim, art: ART, boss, aft: mi === 2,
+      deckRise: aboveCabin ? route.helm.y - my : 0, forward });
+    rows.slice(0, 2).forEach(({ y, width: yw, height: sh, billow }, k) => {
+      const yy = my + y;
       const yk = ART ? 1.6 : 1; // [Timothy v2] chunkier yards that read from the chase camera, gold yardarms
       const yard = lathe([[0.04 * yk, -yw / 2], [0.12 * yk, -yw * 0.3], [0.14 * yk, 0], [0.12 * yk, yw * 0.3], [0.04 * yk, yw / 2]], 6);
-      parts.add(K.mast, yard, [0, yy, mz + 0.22], [0, 0, Math.PI / 2]);
-      if (ART) for (const sx of [1, -1]) parts.add(K.gold, cyl(0.1, 0.1, 0.34, 6), [sx * yw * 0.47, yy, mz + 0.22], [0, 0, Math.PI / 2]);
-      const sg = ART ? sailGeometry(yw * 0.97, sh * 1.04, 2.7 + sh * 0.22, LITE ? [8, 6] : [14, 10]) : sailGeometry(yw * 0.92, sh, 1.0 + sh * 0.07); // [Timothy v2] fuller, deeper-bellied cloth
+      parts.add(K.mast, yard, [0, yy, mz + YARD_Z], [0, 0, Math.PI / 2]);
+      if (ART) for (const sx of [1, -1]) parts.add(K.gold, cyl(0.1, 0.1, 0.34, 6), [sx * yw * 0.47, yy, mz + YARD_Z], [0, 0, Math.PI / 2]);
+      const sg = sailGeometry(yw * (ART ? 0.97 : 0.92), sh, billow, LITE ? [8, 6] : ART ? [14, 10] : [10, 8]);
       const useMain = k === 0 && K.main;
       const sail = new THREE.Group();
       const front = new THREE.Mesh(sg, useMain ? K.main : K.sail), back = new THREE.Mesh(sg, useMain ? K.mainBack : K.sailBack);
       front.castShadow = back.castShadow = shadows;
       sail.add(front, back);
-      sail.position.set(0, yy - 0.12, mz + 0.34);
+      sail.position.set(0, yy, mz + YARD_Z);
       body.add(sail); sails.push(sail);
       // rigging: yard tips down to the gunwale
-      for (const sx of [1, -1]) rig.push([sx * yw / 2, yy, mz + 0.22], [sx * shape.halfW(tf - 0.04) * 0.95, shape.top(tf - 0.04) + 0.1, mz - 1.2]);
+      for (const sx of [1, -1]) rig.push([sx * yw / 2, yy, mz + YARD_Z], [sx * shape.halfW(tf - 0.04) * 0.95, shape.top(tf - 0.04) + 0.1, mz - 1.2]);
     });
-    // stays from the masthead fore and aft
-    rig.push([0, my + mh, mz], [0, bowY + 0.6, zAt(1) + len * 0.12]);
+    // Only the foremast stays run to the bowsprit. The two after masts
+    // lead outboard to their own channels, clear of the climbing lane.
+    if (route && mi !== 1) {
+      const t = tf - 0.012;
+      for (const side of [-1,1]) rig.push([side * 0.13, my + mh, mz],
+        [side * (shape.halfW(t) * 0.99 + (ART ? 0.24 : 0)), aboveCabin ? fy + 0.86 : shape.top(t)+0.1, zAt(t)]);
+    } else if (mi !== 1) rig.push([0, my + mh, mz], [0, bowY + 0.6, zAt(1) + len * 0.12]);
     if (mi === 0) {
       const ny = my + mh * 0.84;
       nestAt = { y: ny, z: mz }; // [v97] the enemy lookout stands in this crow's nest
-      if (!ART) { parts.add(K.cabin, cyl(0.85, 0.62, 0.55, 12), [0, ny, mz]);
+      if (!ART && !route) { parts.add(K.cabin, cyl(0.85, 0.62, 0.55, 12), [0, ny, mz]);
       parts.add(K.gold, new THREE.TorusGeometry(0.86, 0.08, 6, 16), [0, ny + 0.3, mz], [Math.PI / 2, 0, 0]);
       lantern([0.75, ny + 0.75, mz], 0.75); } // [Timothy v2] ART: the top above replaces this drum (it sat inside the topsail)
       flagPole = new THREE.Object3D(); flagPole.position.set(0, my + mh, mz); body.add(flagPole);
@@ -775,16 +844,19 @@ export function buildShip(opts) {
   // bowsprit + jib
   const bsL = len * 0.34;
   parts.add(K.mast, ART ? cyl(0.16, 0.3, bsL, 10) : cyl(0.1, 0.2, bsL, 8), [0, bowY + 0.5 + Math.sin(0.35) * bsL * 0.4, zAt(1) + bsL * 0.32], [Math.PI / 2 - 0.35, 0, 0]);
-  const jg = new THREE.BufferGeometry();
   // [v87] the jib's head hangs on the FOREMAST's forestay, ahead of the fore course's belly (it used to run from the MAIN
   // masthead straight through the middle of the foremast's square sails)
   const foreM = mastDefs.reduce((a, b) => (b[0] > a[0] ? b : a)), fz = zAt(foreM[0]), fy = deckAt(foreM[0]) + len * 0.98 * foreM[1];
   const stZ = zAt(1) + len * 0.12, stY = bowY + 0.6, ju = Math.min(0.6, (len * 0.14 + 0.2) / Math.max(1, stZ - fz));
   const jTop = new THREE.Vector3(0, fy + (stY - fy) * ju, fz + (stZ - fz) * ju);
   const jTip = new THREE.Vector3(0, bowY + 0.6 + Math.sin(0.35) * bsL * 0.8, zAt(1) + bsL * 0.62), jFoot = new THREE.Vector3(0, bowY + 0.5, zAt(0.9));
-  jg.setAttribute('position', new THREE.Float32BufferAttribute([...jTop.toArray(), ...jTip.toArray(), ...jFoot.toArray()], 3));
-  jg.setAttribute('uv', new THREE.Float32BufferAttribute([0.5, 1, 1, 0, 0, 0], 2));
-  jg.computeVertexNormals();
+  // Lead the head stays over a short spar beyond the fore topsail's full
+  // wind envelope. The flying jib and its upgrade share the same fitting.
+  const leadY = fy + len * 0.98 * foreM[1] * (opts.sailTrim?.top || 0) + 0.06;
+  const reach = zAt(0.9) - fz;
+  const lead = [0, leadY, fz + reach];
+  parts.add(K.mast, cyl(0.061, 0.10, reach, 6), [0, leadY, fz + reach / 2], [Math.PI / 2, 0, 0]);
+  parts.add(K.gold, cyl(0.081, 0.081, 0.14, 6), [0, leadY, lead[2] - 0.035], [Math.PI / 2, 0, 0]);
   let jibPts = null;
   const jib = new THREE.Group(); body.add(jib);
   if (ART) { // [Timothy v2] two bellied head sails (jib + flying jib) on a jib-boom, gold bands on the bowsprit
@@ -793,11 +865,18 @@ export function buildShip(opts) {
     const jbA = c0.clone().addScaledVector(dir, bsL * 0.3), jbB = c0.clone().addScaledVector(dir, bsL * 0.95);
     parts.add(K.mast, cyl(0.09, 0.15, jbA.distanceTo(jbB), 8), jbA.clone().lerp(jbB, 0.5).toArray(), [Math.PI / 2 - 0.35, 0, 0]);
     for (const f of [0.1, 0.35]) parts.add(K.gold, new THREE.TorusGeometry(0.27 - f * 0.25, 0.07, 5, 10), c0.clone().addScaledVector(dir, bsL * (f - 0.18)).toArray(), [-0.35, 0, 0]);
-    const j2Top = new THREE.Vector3(0, fy + (stY - fy) * ju * 0.55 + 0.3, fz + (stZ - fz) * ju * 0.55), j2Foot = jTip.clone().lerp(jTop, 0.08);
+    const j2Top = new THREE.Vector3(0, fy + (stY - fy) * ju * 0.55 + 0.3, fz + (stZ - fz) * ju * 0.82), j2Foot = jTip.clone().lerp(jTop, 0.08);
+    j2Foot.y += 0.16; // leave a gap above the inner jib’s stay
     const g2 = triSail(j2Top, jbB, j2Foot, 0.5, LITE ? 5 : 8); jib.add(new THREE.Mesh(g2, K.sail), new THREE.Mesh(g2, K.sailBack));
-    rig.push(j2Top.toArray(), jbB.toArray(), jbB.toArray(), [0, bowY - 0.6, zAt(1) + 0.2]);
-    jibPts = { j2Top: j2Top.toArray(), jbB: jbB.toArray(), dir: dir.toArray(), bsL, fz, fy }; // [Timothy v2] SAILS upgrade hangs an extra jib off these
-  } else jib.add(new THREE.Mesh(jg, K.sail), new THREE.Mesh(jg, K.sailBack));
+    rig.push(lead, j2Top.toArray(), j2Top.toArray(), jTop.toArray(), j2Top.toArray(), jbB.toArray(), jbB.toArray(), [0, bowY - 0.6, zAt(1) + 0.2]);
+    jibPts = { lead, j2Top: j2Top.toArray(), jbB: jbB.toArray(), dir: dir.toArray(), bsL, fz, fy }; // [Timothy v2] SAILS upgrade hangs an extra jib off these
+  } else {
+    rig.push(lead, jTop.toArray());
+    const single = triSail(jTop, jTip, jFoot, 0.28, 4);
+    jib.add(new THREE.Mesh(single, K.sail), new THREE.Mesh(single, K.sailBack));
+  }
+  jib.userData.reef = true;
+  sails.push(jib);
   rig.push(jTop.toArray(), jTip.toArray());
 
   { const ol = new Set([K.hull, K.cabin, K.mast, K.iron, K.gold, ...(ART ? [K.ironK] : [])]);
@@ -812,26 +891,31 @@ export function buildShip(opts) {
   }
   // [Timothy v2] CREW ANCHORS: named stand points the crew is placed from (today's chibi crew = placeholders; new pirate models drop in
   // per anchor later). { role: 'gunner'|'captain'|'deck'|'lookout', index, side, pos: Vector3 (body space, feet), facing: yaw (0 = +Z bow) }
-  const helm = art ? art.helm : { x: 0, y: cabY0 + cabH + 0.15, z: cabZ + cabL / 2 - 0.75 }, capS = boss ? 1.6 : 1.35;
+  const helm = route ? route.helm : { x: 0, y: cabY0 + cabH + 0.15, z: cabZ + cabL / 2 - 0.75 }, capS = boss ? 1.6 : 1.35;
   const anchors = [];
   // [Raul] BANKSY: no pirate inside a cannon. Each gunner stands BEHIND his gun (inboard of the breech: base carriage + cascabel, or the
   // upgrade's big gun when opts.bigGun = its TRAITS.cannons 'big' scale), on the gun's own line, facing outboard. gunSlots = the footprint.
   const gunSlots = guns.map(g => ({ ...g, inner: g.x - g.sx * gIn, r: gR, gx: g.x - g.sx * (gIn + 0.38), gz: g.z }));
   gunSlots.forEach((g) => anchors.push({ role: 'gunner', index: g.i, side: g.sx > 0 ? 'port' : 'star', pos: new THREE.Vector3(g.gx, g.y, g.gz), facing: g.sx * Math.PI / 2, gun: new THREE.Vector3(g.x, g.y, g.z) }));
-  anchors.push({ role: 'captain', index: 0, pos: new THREE.Vector3(helm.x, helm.y, helm.z - 0.36 * capS), facing: 0, wheel: new THREE.Vector3(helm.x, helm.y + 0.95 * capS, helm.z) });
+  anchors.push({ role: 'captain', index: 0, pos: new THREE.Vector3(helm.x, helm.y, helm.z - 0.40 * capS), facing: 0, wheel: new THREE.Vector3(helm.x, helm.y + 0.95 * capS, helm.z) });
   // [Raul] main-deck obstacles (body space boxes [x0, x1, z0, z1]): masts, every gun + its gunner, kegs / crate, castle ladders.
   // The deck walkers' lanes avoid them, the walls and each other; js/upgradeVisuals.js adds its deck parts and re-lanes (relaneCrew).
-  const zB = art ? zAt(art.tB) : cabZ + cabL / 2, zF = art ? zAt(art.tF) : zAt(0.85), obs = [], dob = [];
-  mastDefs.forEach(([tf]) => { if (!(art && tf < art.tB)) dob.push([-0.58, 0.58, zAt(tf) - 0.58, zAt(tf) + 0.58]); }); // footing: 1.05 m partner block + chocks (half 0.53)
-  [[0.25, 0.55, 0.36], [-0.3, 0.7, 0.35], [0.3, 0.78, 0.58]].forEach(([xf, t, r]) => dob.push([xf * beam - r, xf * beam + r, zAt(t) - r, zAt(t) + r]));
-  if (art) for (const sx of [1, -1]) { const runB = (art.Q - deckAt(art.tB)) * 0.55 + 0.1, runF = (art.Fc(art.tF) - deckAt(art.tF)) * 0.55 + 0.1;
-    dob.push([sx * 0.9 - 0.36, sx * 0.9 + 0.36, zB, zB + runB], [sx * 0.9 - 0.36, sx * 0.9 + 0.36, zF - runF, zF]); }
+  const zB = route ? route.door.z : cabZ + cabL / 2, zF = art ? zAt(art.tF) : zAt(0.85), obs = [], dob = [];
+  mastDefs.forEach(([tf]) => { if (!(route && zAt(tf) < zB)) dob.push([-0.58, 0.58, zAt(tf) - 0.58, zAt(tf) + 0.58]); }); // footing: 1.05 m partner block + chocks (half 0.53)
+  dob.push(...stowed);
+  if (route) {
+    dob.push(route.reserved);
+    const main = zAt(mastDefs[0][0]);
+    dob.push([-0.53, 0.53, zB, main - 0.42]);
+  }
+  if (art) for (const sx of [1, -1]) { const runF = (art.Fc(art.tF) - deckAt(art.tF)) * 0.55 + 0.1;
+    dob.push([sx * 0.9 - 0.36, sx * 0.9 + 0.36, zF - runF, zF]); }
   const walkInfo = { z0: zB + 0.4, z1: zF - 0.4, half: (z) => shape.halfW(ZM.t(z)) * 0.9 - 0.12, base: dob, obs: [...dob, ...gunSlots.map(g => { const a = g.x + g.sx * 1.2, b = g.gx - g.sx * 0.32, h = Math.max(g.r, 0.32); return [Math.min(a, b), Math.max(a, b), g.z - h, g.z + h]; })], n: 3, deckY: (z) => deckAt(ZM.t(z)) };
   const lanes = walkLanes(walkInfo);
-  const deckPts = [[0.75, deckAt(0.52), zAt(0.42)], [-0.75, deckAt(0.52), zAt(0.58)], [0.8, deckAt(0.7), zAt(0.7)], [-0.8, deckAt(0.36), zAt(0.36)]];
+  const deckPts = route ? [] : [[0.75, deckAt(0.52), zAt(0.42)], [-0.75, deckAt(0.52), zAt(0.58)], [0.8, deckAt(0.7), zAt(0.7)], [-0.8, deckAt(0.36), zAt(0.36)]];
   lanes.forEach((l, i) => { if (i < 4) deckPts[i] = [l.x, deckAt(ZM.t((l.a + l.b) / 2)), (l.a + l.b) / 2]; }); // [Raul] idle deck spots on clear deck (one sat inside the stern room)
-  // [Raul] quarterdeck spots: just behind the break rail, clear of the mizzen and the helm / poop cabin
-  if (art) deckPts.push([1.6, art.Q, zB - 0.7], [-1.6, art.Q, zB - 0.7], [1.0, art.Fc(0.852), zAt(0.852)], [-1.0, art.Fc(0.852), zAt(0.852)]); // forecastle spots aft of the bow chasers
+  // Keep both stairs and the helm landing clear of idle crew.
+  if (art) deckPts.push([1.0, art.Fc(0.852), zAt(0.852)], [-1.0, art.Fc(0.852), zAt(0.852)]); // forecastle spots aft of the bow chasers
   deckPts.forEach((p, i) => anchors.push({ role: 'deck', index: i, pos: new THREE.Vector3(...p), facing: 0 }));
   const deck = { zA: zAt(STRETCH_T0), zB: zAt(STRETCH_T1), lf: len * stretch, l: len, depth, drop: deckDrop }; // walkers follow the deck sheer (crew.js)
   { const cr = addCrew(ship, { anchors, walk: { z0: zAt(0.3), z1: zAt(0.74), y: deckAt(0.52), lanes, deck }, boss, aiPilly: !!opts.aiPilly }); if (cr) body.add(cr); } // [v95] + captain; AI-only Pilly (opts.aiPilly) — never skin_* player schemes
@@ -845,7 +929,9 @@ export function buildShip(opts) {
 
   // rigging lines
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rig.flat(), 3));
-  body.add(new THREE.LineSegments(rg, K.rope));
+  const standingRig = new THREE.LineSegments(rg, K.rope);
+  standingRig.userData.shipRig = true;
+  body.add(standingRig);
 
   // flag (animated cloth, CPU wave)
   const fw = len * 0.3 * flagScale, fh = fw * 0.66;
@@ -873,6 +959,7 @@ export function buildShip(opts) {
   { const root = new THREE.Group(); root.name = 'crew-anchors'; const n = {}; // empties, one per anchor (named role_side_index), for tools / later GLB crews
     for (const a of anchors) { const o = new THREE.Object3D(); o.name = [a.role, a.side, a.index].filter(v => v !== undefined).join('_'); o.position.copy(a.pos); o.rotation.y = a.facing; o.userData.anchor = a; root.add(o); a.node = o; }
     body.add(root); }
+  if (route) ship.userData.captainRoute = route;
   ship.userData.walkInfo = walkInfo; ship.userData.walkLanes = lanes; ship.userData.deckObs = obs; ship.userData.gunT = GT; ship.userData.rowFit = rowFit; ship.userData.gunSlots = gunSlots; ship.userData.room = art ? { z0: zAt(0), z1: zB, y0: deckAt(art.tB) - 0.1, y1: art.Q } : { z0: zAt(0), z1: cabZ + cabL / 2, y0: cabY0, y1: cabY0 + cabH, w: cabW / 2 }; // [Raul] tests + upgrade layers
   placeCrew(ship); // [Raul] gunners by their guns + walker lanes round everything (upgrade builds re-run it with their deck parts)
   ship.userData.layout = { shape, deckDrop, mastDefs, cab: { z: cabZ, l: cabL, w: cabW, h: cabH, y0: cabY0 }, bowY, bsL, flagPole, zAt, stretch };
@@ -886,16 +973,32 @@ export function buildShip(opts) {
 export function animateShip(ship, t, sailLevel = 1) {
   const { flag, flagBase, sails } = ship.userData;
   const p = flag.geometry.attributes.position;
+  const flow = currentFlow(ship);
+  const drive = flow?.x || 0, cross = flow?.y || 0;
+  const length = flag.geometry.parameters.width;
   for (let i = 0; i < p.count; i++) {
     const z = flagBase[i * 3 + 2], y = flagBase[i * 3 + 1];
     const d = -z; // distance from pole
-    p.setX(i, Math.sin(d * 1.3 - t * 7 + y * 0.4) * 0.2 * d + Math.sin(d * 3 - t * 11) * 0.05 * d);
-    p.setY(i, y - d * d * 0.012 * (1 + Math.sin(t * 3 + d)));
+    const free = d / length;
+    const flutter = Math.sin(d * 1.3 - t * 7 + y * 0.4) + 0.29 * Math.sin(d * 3 - t * 11);
+    const sag = length * free * free * (0.108 - 0.075 * drive);
+    p.setX(i, d * ((0.115 - 0.045 * drive) * flutter + 0.20 * free * cross));
+    p.setY(i, y - sag * (1 + 0.38 * Math.sin(t * 3 + d)));
   }
   p.needsUpdate = true;
   // furl sails up to the yard with sail level (0..1)
   const s = 0.16 + 0.84 * sailLevel;
-  sails.forEach(sl => { sl.scale.y += (s - sl.scale.y) * 0.08; sl.scale.z += ((0.35 + 0.65 * sailLevel) - sl.scale.z) * 0.08; });
+  for (const sl of sails) {
+    if (sl.userData.reef) {
+      for (const mesh of sl.children) {
+        const weights = mesh.morphTargetInfluences;
+        weights[0] += (1 - sailLevel - weights[0]) * 0.08;
+      }
+    } else {
+      sl.scale.y += (s - sl.scale.y) * 0.08;
+      sl.scale.z += ((0.35 + 0.65 * sailLevel) - sl.scale.z) * 0.08;
+    }
+  }
 }
 
 const _flagMats = new Map();
