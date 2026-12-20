@@ -430,6 +430,7 @@ function limitV8FrontLock(g, P, T, rep, nb, cur, zb) {
 export function hairPush(p, o, g, P, T) {   // -> Float32Array(n * 3) of displacements, or null
   const K = HAIR_FIX, gar = ['outfit', 'cape', 'base'].map((s) => p.items[s]?.obj?.geometry).filter(Boolean); if (!K.push || !gar.length || !T) return null;
   const cape = p.v8 && !!p.items.cape?.obj;
+  const coat = !!p.items.outfit?.obj && (p.items.outfit.id === 'suit' || p.items.outfit.id === 'cloth_coat');
   const cs = 0.05, grid = new Map(), key = (x, y, z) => x + ',' + y + ',' + z, tris = [];
   for (const G of gar) { const Q = G.attributes.position, I = G.index, cnt = I ? I.count : Q.count; for (let t = 0; t < cnt; t += 3) { const ia = I ? I.getX(t) : t, ib = I ? I.getX(t + 1) : t + 1, ic = I ? I.getX(t + 2) : t + 2, id = tris.length;
     const ax = Q.getX(ia), ay = Q.getY(ia), az = Q.getZ(ia), bx = Q.getX(ib), by = Q.getY(ib), bz = Q.getZ(ib), cx = Q.getX(ic), cy = Q.getY(ic), cz = Q.getZ(ic); tris.push([ax, ay, az, bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az]);
@@ -473,7 +474,7 @@ export function hairPush(p, o, g, P, T) {   // -> Float32Array(n * 3) of displac
   for (let i = 0; i < n; i++) { if (zb[i]) { out[i * 3 + 2] = -braidClearance(P.getY(i)); continue; } const w = keepM[i];
     if (w && Math.round(T.getX(i)) !== hair) { out[i * 3 + 2] = -braidClearance(P.getY(i)); continue; }
     const v = cur.get(rep[i]); if (!v || Math.round(T.getX(i)) !== hair) continue; if (dir[i * 2] === 0 && dir[i * 2 + 1] === 0) { const l = Math.hypot(P.getX(i), P.getZ(i)) || 1; dir[i * 2] = P.getX(i) / l; dir[i * 2 + 1] = P.getZ(i) / l; } out[i * 3] = dir[i * 2] * v; out[i * 3 + 2] = dir[i * 2 + 1] * v; }
-  if (cape && p.female && p.lod === 'hi' && !p.forCrew && n === 27268) {
+  if (p.v8 && (cape || coat) && p.female && p.lod === 'hi' && !p.forCrew && n === 27268) {
     // Follow the connected plait from its tip. Tint alone misses the painted
     // inside faces and can leave them stretching back into the coat.
     let strand = g.userData.capePlait;
@@ -501,7 +502,9 @@ export function hairPush(p, o, g, P, T) {   // -> Float32Array(n * 3) of displac
       const atRoot = _ss(.74, .88, y);
       const side = (1 - _ss(.065, .133, Math.abs(x))) * (1 - _ss(-.12, -.078, z));
       const w = 1 - atRoot * (1 - side);
-      const d = (.102 + .208 * (1 - _ss(.54, .82, y))) * (1 - _ss(.78, .947, y));
+      const d = cape
+        ? (.102 + .208 * (1 - _ss(.54, .82, y))) * (1 - _ss(.78, .947, y))
+        : (.070 + .070 * (1 - _ss(.57, .75, y))) * (1 - _ss(.70, .91, y)) * (.62 + .38 * _ss(.30, .42, y));
       out[i*3] *= 1 - w;
       out[i*3+2] = out[i*3+2] * (1 - w) - d * w;
     }
@@ -543,7 +546,7 @@ function flattenHair(p) {   // [v124] hair under the worn hat (v5 only)
     if (p.female && p.v7) braidReskin(o, g);   // [clothes v638]
     const U = g.userData.under, D = PT && g.attributes.normal ? paintBack(g.userData.basePos, g.attributes.normal, g.attributes._tint, PT.obj.geometry) : null;
     const HP = p.female && p.v7 ? hairPush(p, o, g, g.userData.basePos, g.attributes._tint) : null;   // [clothes v638]
-    if (p.female && p.v8 && p.lod === 'hi' && !p.forCrew) wearCapePlait(o, g, !!p.items?.cape?.obj);
+    if (p.female && p.v8 && p.lod === 'hi' && !p.forCrew) wearCapePlait(o, g, !!p.items?.cape?.obj || p.items?.outfit?.id === 'suit' || p.items?.outfit?.id === 'cloth_coat');
     if (!F && !S && !U && !D && !HP) { if (g.attributes.position !== g.userData.basePos) g.setAttribute('position', g.userData.basePos); continue; }
     const B = g.userData.basePos, P = B.clone(), T = g.attributes._tint;
     if (U) for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) + U[i * 3], P.getY(i) + U[i * 3 + 1], P.getZ(i) + U[i * 3 + 2]);
@@ -1246,6 +1249,46 @@ const _skirtW = new WeakMap();
 // clearance push: garment verts below yMax that sit inside / within CLEAR of the body (along the garment normal) move out to CLEAR;
 // only the trunk + legs (|x| < 0.24 bind), never arms / hands. Bind space; per-pirate copy of the positions.
 export const CLEAR = { gap: 0.03, yMax: 0.66, reach: 0.07 };
+// This native cut had the sleeve's rear elbow mostly on the upper arm while
+// the same point on the body followed the forearm. Give the fabric its own
+// smooth elbow bend and a shallow rear gusset, keeping cuffs and epaulettes.
+function shapeV8CaptainSleeve(geo, names) {
+  const P0 = geo.attributes.position, J0 = geo.attributes.skinIndex, W0 = geo.attributes.skinWeight;
+  if (!P0 || !J0 || !W0) return;
+  const arm = (a, s) => names.findIndex(n => n.replace(/[^A-Za-z0-9]/g, '').toLowerCase() === a + s);
+  const l = [arm('upperarm','l'), arm('forearm','l')], r = [arm('upperarm','r'), arm('forearm','r')];
+  if ([...l,...r].some(i => i < 0)) return;
+  const P=P0.clone(),J=J0.clone(),W=W0.clone(),weights=new Map();
+  for (let i=0;i<P.count;i++) {
+    const x=P.getX(i),y=P.getY(i),z=P.getZ(i),ax=Math.abs(x), [u,f]=x>=0?l:r;
+    let upper=0,lower=0;
+    for(let k=0;k<4;k++){
+      const j=J0.getComponent(i,k),w=W0.getComponent(i,k);
+      if(j===u)upper+=w; else if(j===f)lower+=w;
+    }
+    const armMix=upper+lower;
+    const band=_ss(.165,.219,ax)*(1-_ss(.341,.396,ax))*_ss(.745,.784,y)*(1-_ss(.865,.902,y))*_ss(.28,.72,armMix);
+    if(band>0){
+      const limbMix=1-(1-band)*(1-band);
+      const target=_ss(.206,.313,ax), adjustment=(target*armMix-lower)*limbMix;
+      if(adjustment>.00001){
+        weights.clear();
+        for(let k=0;k<4;k++) { const j = J0.getComponent(i,k),w=W0.getComponent(i,k); if(w>0) weights.set(j,(weights.get(j)||0)+w); }
+        weights.set(u, Math.max(0,upper-adjustment)); weights.set(f,lower+adjustment);
+        const four=[...weights].sort((a,b)=>b[1]-a[1]).slice(0,4), total=four.reduce((a,b)=>a+b[1],0)||1;
+        for(let k=0;k<4;k++){J.setComponent(i,k,four[k]?.[0]||0);W.setComponent(i,k,(four[k]?.[1]||0)/total);}
+      }
+      const back=1-_ss(-.04,.018,z);
+      P.setXYZ(i,x,y+.014*band*back,z-.029*band*back);
+    }
+    // Tailor the waist, but don't shrink the skirt or collapse its opening.
+    const waist=_ss(.535,.617,y)*(1-_ss(.676,.735,y))*(1-_ss(.185,.247,ax));
+    const front=_ss(.12,.22,z)*_ss(.026,.08,ax);
+    if(waist>0) P.setXYZ(i,P.getX(i)*(1-.055*waist),P.getY(i),P.getZ(i)-.033*waist*front);
+  }
+  geo.setAttribute('position',P);geo.setAttribute('skinIndex',J);geo.setAttribute('skinWeight',W);
+  geo.computeBoundingSphere();
+}
 function clearBody(geo, body, C = CLEAR) {
   const P = geo.attributes.position.clone(), N = geo.attributes.normal, B = body.geometry.userData.basePos || body.geometry.attributes.position; if (!N) return 0;
   const cs = C.reach, grid = new Map(), K = (x, y, z) => x + ',' + y + ',' + z;
@@ -1493,6 +1536,7 @@ async function buildV5(p, def, opts, low, body, skel, names) {
     geo.computeBoundingSphere();
   }
   if (def.slot === 'cape' && !def.authoredCapeSkin) capeFollowLegs(g0, geo, skel, names);
+  if (p.female && p.v8 && !p.forCrew && !low && def.id === 'suit' && _v5geo.get(artURL)?.geo === g0) shapeV8CaptainSleeve(geo, names);
   if (p.female && p.v7 && def.slot === 'outfit' && (def.longCoat || def.id === 'cloth_coat')) skirtFollowLegs(g0, geo, skel, names);   // [clothes v627] her coat skirts follow the thighs
   if (p.female && p.v7 && def.slot === 'outfit' && (def.longCoat || def.id === 'cloth_coat')) clearBody(geo, body);   // [clothes v627] and clear her hips / seat // fitted capes carry shoulder-safe authored weights   // [Raul shop2 fixes] the hem rides the thighs (walk / run / swim / emotes: no legs through it)
   if (def.keyed) keyColors(geo, opts.colors, low); else if (opts.colors && !def.base) retint(geo, opts.colors);

@@ -16,7 +16,10 @@ export function touchesBrittleSlab(offset, side) {
 export function createJungleRun(spec = JUNGLE_RUN) {
   let stage = -1, last = -Infinity, previous = null;
   const good = (p) => p && [p.x,p.y,p.z].every(Number.isFinite);
-  const inRoom = (p) => Math.abs(p.x-spec.x) < 3.0 && p.z <= spec.entry+2.4 && p.z >= spec.altar-2.6 && Math.abs(p.y-spec.y) < .85;
+  // A normal 1.1 m jump between the slabs stays in the run volume.
+  // Only floor contact can advance a band; the roof remains outside.
+  const inRoom = (p) => Math.abs(p.x-spec.x) < 3.0 && p.z <= spec.entry+2.4 && p.z >= spec.altar-2.6
+    && p.y > spec.y-.85 && p.y < spec.y+(p.grounded ? .85 : 1.2);
   const onSlab = (p) => p.grounded && Math.abs(p.y-spec.y) < .65 && Math.abs(p.x-spec.x) <= 2.05;
   function reset() { stage=-1; last=-Infinity; previous=null; }
   function tick(p,t) {

@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v808'; // Four Harbor sea stacks with local canoe landing and ledges
+const VERSION = 'pfp-v809'; // Four Harbor sea stacks with local canoe landing and ledges
 // prev: const VERSION = 'pfp-v793'; // Smoother desktop wave glint and real shallow bathymetry
 // prev: const VERSION = 'pfp-v787'; // Open-ocean waves and sky reflections
 // prev: const VERSION = 'pfp-v786'; // Relight Skull Cave and fit its hillside traversal
@@ -182,6 +182,7 @@ const SHELL = [
   "./js/dock/chestReveal.js",
   "./js/dock/battery.js", // [Timothy] headland battery guns (game side)
   "./js/uiProfile.js",
+  "./js/deviceXp.js", // browser-only player progression
   "./js/accountUi.js", // [v106] player accounts
   "./js/easyAccount.js", // [easy-account] PROFILE name + save-progress nudge
   "./js/onfoot/net.js",

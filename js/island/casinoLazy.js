@@ -72,10 +72,13 @@ export function lazyCasinoTables(K, hall, prefetchDecor) {
     const p = cam.position, m = S.inside ? OUT_M : IN_M, B = S.box, inBox = !!B && !B.isEmpty() && p.x >= B.min.x - m && p.x <= B.max.x + m && p.z >= B.min.z - m && p.z <= B.max.z + m;
     const feet = K.low ? casinoFootInside() : null;
     const inside = (feet ?? (inBox || casinoZone(p.x, p.z, S.inside))) || viewing();
-    // Skip the cold-boot font, geometry and CanvasTexture allocations on phones.
-    // Start static dressing while the real walker approaches the playable entrance.
-    // Standalone previews don't supply feet, so retain their camera fallback.
-    if (prefetchDecor && !K.decorReady && (inside || (feet !== null && casinoFootInside(8)))) prefetchDecor();
+    // Phones outside the hall may transfer only the compact GLB bytes. Only
+    // actual interior feet (or the existing standalone preview camera fallback)
+    // start the decode, font and static decor work.
+    if (prefetchDecor && !K.decorReady) {
+      if (inside) prefetchDecor();
+      else if (feet !== null && casinoFootInside(8)) K.warmDecor?.();
+    }
     if (inside) { S.leftAt = 0; if (!S.inside || S.paused) { S.inside = true; start(); } }
     else if (S.inside) { S.inside = false; S.leftAt = now; }
     else if (S.leftAt && !S.paused && S.built && now - S.leftAt > PAUSE_MS && !viewing()) setVisible(false);

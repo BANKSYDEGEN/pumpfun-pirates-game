@@ -28,7 +28,7 @@ function nameTag(text) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: true, transparent: true, fog: false })); s.scale.set(2.4, 0.6, 1); s.renderOrder = 8; return s;
 }
-export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCamera = null, crewSeats = null }) {
+export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCamera = null, crewSeats = null, spectatorRoster = null }) {
   const peers = new Map();
   // [dock-lag] BANKSY t3070u "lag when other players are loading in and out": a pirate going back aboard (or stepping off again) used to
   // dispose + rebuild their pirate, gear, name tag, shore crew and pet each time. Now they are PARKED (hidden, kept ~20 s) and reused when they
@@ -57,6 +57,8 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
     const moved = docking.onPeer(m.i, typeof m.dk === 'string' ? m.dk : '', m.ds === 1 ? 1 : 0);
     let p = peers.get(m.i);
     const ft = Array.isArray(m.ft) && m.ft.length === 4 && m.ft.every(Number.isFinite) ? m.ft : null;
+    // Coliseum benches use every valid room pose, independent of the walking-model budget below.
+    if (!spawning) spectatorRoster?.observe(m.i, ft, 'ft' in m, m.fy, m.cn);
     if (ft) {
       if (!p && parked.has(m.i)) { p = parked.get(m.i); parked.delete(m.i); p.pirate.object.visible = true; if (p.tag) p.tag.visible = true; p.body = null; p.heard = performance.now(); p.x = p.tx = ft[0]; p.z = p.tz = ft[1]; peers.set(m.i, p); if (p.crew && !p.crew.active) { try { p.crew.enter(); } catch {} } }
       // [dock-lag] a brand-new on-foot pirate (GLB clone + gear + name tag) : at most ONE new spawn per frame; others spawn on the next frames
@@ -80,7 +82,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
     else if (p) p.heard = performance.now();
     return moved;
   }
-  function drop(id) { const qi = spawnQ.findIndex(q => q.i === id); if (qi >= 0) spawnQ.splice(qi, 1); const pk = parked.get(id); if (pk) { parked.delete(id); laterDrop.push(pk); } const p = peers.get(id); if (!p) return; if (p.canoe) { p.canoe.removeFromParent(); p.canoe.traverse(o => o.geometry?.dispose()); } p.pet?.dispose(); p.crew?.dispose(); p.pirate.dispose(); if (p.tag) p.tag.material.map.dispose(); peers.delete(id); }
+  function drop(id) { spectatorRoster?.forget(id); const qi = spawnQ.findIndex(q => q.i === id); if (qi >= 0) spawnQ.splice(qi, 1); const pk = parked.get(id); if (pk) { parked.delete(id); laterDrop.push(pk); } const p = peers.get(id); if (!p) return; if (p.canoe) { p.canoe.removeFromParent(); p.canoe.traverse(o => o.geometry?.dispose()); } p.pet?.dispose(); p.crew?.dispose(); p.pirate.dispose(); if (p.tag) p.tag.material.map.dispose(); peers.delete(id); }
   const fx = waterFX(scene, low);
   function crewCount() { let n = 0; for (const q of peers.values()) if (q.crew) n++; return n; }
   function tick(dt) {

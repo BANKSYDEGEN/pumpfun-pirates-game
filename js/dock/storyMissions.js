@@ -11,6 +11,7 @@
 //   a small collider, a nameplate, and a TALK prompt through the dock's own prompt list (world.footInteract, like the money-makers).
 // Pay: every finished mission / board quest = 1,000 REAL Booty from the server (js/dock/questPay.js -> pvp isl_quest, live edge v99) + 1 idol
 // shard through pfp-find -> inv_find (2 a day). Progress: localStorage 'pfp_story_v1' (this device).
+import { deviceXp } from '../deviceXp.js';
 import { journalClues } from './storyJournal.js';
 import { MOLE, t2w } from '../island/coast.js';
 import { HUB_ON, hubState } from './questHub.js';
@@ -437,10 +438,12 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     const paid = pay.pay(id, reqId);
     return { spot, paid: Promise.race([paid, new Promise(res => setTimeout(() => res({ ok: false, error: 'offline' }), 12000))]) }; }
   const bootyStat = (r) => r?.ok ? `💰 +${fmtB(+r.delta || QUEST_BOOTY)} Booty <b>PAID</b>` : `💰 ${fmtB(QUEST_BOOTY)} Booty <b>NOT PAID</b>`;
-  function missionPassed(m) { const { paid } = payout(m.id), t0 = Date.now(); banner('MISSION PASSED', esc(m.title), 2400);
-    const C1 = CHAPTERS.find(c => c.id === m.chapter);
+  function missionPassed(m) { const { paid } = payout(m.id), t0 = Date.now();
+    const xp = deviceXp.completeStoryMission(m);
+    const xpLine = xp ? `+${xp} device XP` : '';
+    banner('MISSION PASSED', esc(m.title) + (xpLine ? ` · ${xpLine}` : ''), 2400);
     paid.then((r) => setTimeout(() => {
-      const stats = [bootyStat(r)];
+      const stats = [bootyStat(r), ...(xpLine ? [xpLine] : [])];
       const rw = payMessage(r).text;
       openCard({ who: m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: 'MISSION PASSED', quote: m.pass, stats, reward: rw, log: logHtml(), ok: 'NICE',
         onOk: () => readyReturn(m) });

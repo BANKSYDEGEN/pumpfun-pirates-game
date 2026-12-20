@@ -37,8 +37,25 @@ export function loadCasinoReady(low) {
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'casino_glow';
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), q = typeof location !== 'undefined' ? location.search : '';
   const dressDuringBoot = !low || !CASINO_LAZY_ON;
-  const loadKit = () => /[?&]castables=0(&|$)/.test(q) ? Promise.resolve(null)
-    : loader.loadAsync(`assets/island/casino_tables${low ? '_low' : ''}.glb`).catch(e => { console.warn('[casino] the table kit failed to load', e); return null; });
+  const tableKitOn = !/[?&]castables=0(&|$)/.test(q);
+  const tableURL = `assets/island/casino_tables${low ? '_low' : ''}.glb`;
+  let encodedDecor = null;
+  // Exterior approach can transfer bytes, but never starts GLTF/meshopt decode
+  // or the felt font. Reuse the same promise if the walker enters mid-transfer.
+  const warmDecor = () => {
+    if (!tableKitOn) return Promise.resolve(null);
+    return (encodedDecor ||= new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(tableURL).catch(() => null));
+  };
+  const decodeDecor = () => {
+    const pending = warmDecor();
+    return pending.then(bytes => {
+      if (encodedDecor === pending) encodedDecor = null;
+      return bytes ? loader.parseAsync(bytes, THREE.LoaderUtils.extractUrlBase(tableURL)) : loader.loadAsync(tableURL);
+    });
+  };
+  const loadKit = () => !tableKitOn ? Promise.resolve(null) : (
+    dressDuringBoot ? loader.loadAsync(tableURL) : decodeDecor()
+  ).catch(e => { console.warn('[casino] the table kit failed to load', e); return null; });
   const hallP = loader.loadAsync(`assets/island/casino_hall${low ? '_low' : ''}.glb`);
   const decorP = () => Promise.all([loadKit(), loadFeltFont()]).then(([kt]) => kt ? tableKit(kt, low, tsolid, glow) : null);
   _p = Promise.all([hallP, dressDuringBoot ? decorP() : null]).then(([gl, kit]) => {
@@ -53,7 +70,7 @@ export function loadCasinoReady(low) {
       lods[low ? lv - 1 : lv] = g; }
     const J = (s, d) => { try { return JSON.parse(s || d); } catch { return JSON.parse(d); } };
     CASINO_KIT = { low, lods: lods.filter(Boolean), colliders: J(ex.colliders, '[]'), tables: J(ex.tables, '{}'), footprint: J(ex.footprint, '{}'), wing: J(ex.wing, 'null'), dealers: J(ex.dealers, '[]'), mats: { solid, glow },
-      placements: J(ex.kit, '[]'), pools: J(ex.pools, '[]'), halos: J(ex.halos, '[]'), lamps: J(ex.lamps, '[]'), kit, ...(dressDuringBoot ? {} : { loadDecor: decorP }) };
+      placements: J(ex.kit, '[]'), pools: J(ex.pools, '[]'), halos: J(ex.halos, '[]'), lamps: J(ex.lamps, '[]'), kit, ...(dressDuringBoot ? {} : { loadDecor: decorP, warmDecor }) };
     return CASINO_KIT;
   }).catch(e => { console.warn('[casino] the casino model failed to load (no casino this session)', e); CASINO_KIT = null; return null; });
   return _p;

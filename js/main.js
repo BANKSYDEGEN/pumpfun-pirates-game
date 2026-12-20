@@ -76,6 +76,7 @@ import * as ShipCollide from './shipCollide.js'; // [ship-collide] t2435u hull b
 
 import { escHtml } from './safe.js'; // [security H5]
 import { HARBOR_MODULES } from './preloadList.js'; // [v330 perf] harbor module graph (generated)
+import { deviceXp } from './deviceXp.js';
 import { ADM } from './adminState.js'; // [admin-menu] owner GOD / NOCLIP at sea, server FREEZE (js/adminMenu.js)
 import { createEscorts, ESCORT, escortStep } from './escorts.js'; // [escorts] hired ally ships // [Raul] upgrade visuals: player ship compiled from upgrade traits + skin
 
@@ -1686,7 +1687,9 @@ function frame() {
         if (!game.clearAck) {
           game.clearAck = true; game.waveTimer = game.wave === 0 ? 1.2 : WAVE_BREAK; // [wave break] was 4 s
           if (game.wave > 0) for (const l of loot) l.life = Math.max(l.life, WAVE_BREAK + 3); // gold never expires mid-break
-          if (game.wave > 0) { banner('WAVE CLEARED!', `+${50 * game.wave} · hull repaired`); player.hp = Math.min(player.maxHp, player.hp + 25); addScore(50 * game.wave); for (const e of escorts.alive()) e.hp = e.maxHp; /* [escort pickups] escorts patched to full */ updateHud(); }
+          if (game.wave > 0) {
+            const xp = game.mode === null && !SHOT && !ADM.god && !ADM.noclip ? deviceXp.completeStormWave(game.runId, game.wave) : 0;
+            banner('WAVE CLEARED!', `+${50 * game.wave} · hull repaired${xp ? ` · +${xp} device XP` : ''}`); player.hp = Math.min(player.maxHp, player.hp + 25); addScore(50 * game.wave); for (const e of escorts.alive()) e.hp = e.maxHp; /* [escort pickups] escorts patched to full */ updateHud(); }
         }
         game.waveTimer -= dt;
         if (game.wave > 0 && !loot.length && game.waveTimer > 3) game.waveTimer = 3; // all gold collected: skip ahead
