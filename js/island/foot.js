@@ -181,14 +181,17 @@ export const SKULL = { x: PEAK.x, z: PEAK.z - 62 }; SKULL.y = rawH(SKULL.x, SKUL
 const SKULL_TUNNELS=typeof CAVE_ART.skullTunnelBuild==='function'&&typeof CAVE_ART.skullTunnelBank==='function'&&
   !(typeof location!=='undefined'&&/[?&]skullTunnels=0(&|$)/.test(location.search));
 const skullLocal=(x,z)=>[SKULL.x-x,SKULL.z-z];
-const skullClose=(x,z)=>x>74&&x<106&&z>182.3&&z<234;
+const SKULL_EXIT=SKULL_TUNNELS&&CAVE_ART.SKULL_EXIT_ON;
+if(SKULL_EXIT)AREA_TERRAIN.paths.push({id:'skull_east_ledge',pave:false,grade:false,hw:1.6,pts:CAVE_ART.SKULL_EXIT_TRAIL.map(([x,z])=>[SKULL.x-x,SKULL.z-z])});
+
+const skullClose=(x,z)=>x>74&&x<(SKULL_EXIT?118:106)&&z>182.3&&z<234;
 function skullTunnelGround(x,z,y){
   if(!SKULL_TUNNELS||!Number.isFinite(y)||!skullClose(x,z))return null;
   const [a,b]=skullLocal(x,z);
   const localY=y-SKULL.y;
   if(a>-6.52&&a<6.52&&b>-12.50&&b<5.55&&localY>=-.45&&localY<2.4)
-    return CAVE_ART.skullTunnelLayer(a,localY,b)?SKULL.y+CAVE_ART.skullTunnelFloor(b):SKULL.y;
-  return CAVE_ART.skullTunnelLayer(a,localY,b)?SKULL.y+CAVE_ART.skullTunnelFloor(b):null;
+    return CAVE_ART.skullTunnelLayer(a,localY,b)?SKULL.y+(CAVE_ART.skullExitFloor?.(a,b)??CAVE_ART.skullTunnelFloor(b)):SKULL.y;
+  return CAVE_ART.skullTunnelLayer(a,localY,b)?SKULL.y+(CAVE_ART.skullExitFloor?.(a,b)??CAVE_ART.skullTunnelFloor(b)):null;
 }
 function skullTunnelBlock(x,z,px,pz,y){
   if(!SKULL_TUNNELS||!Number.isFinite(y)||(!skullClose(x,z)&&!skullClose(px,pz)))return null;
@@ -763,13 +766,14 @@ export function chunkGeo(ci, cj, step) {
   const jawRefine=(a,b)=>{
     if(!SKULL_TUNNELS||fine>2||a<0||b<0||a>=nx-1||b>=nz-1)return false;
     const [i,j]=at(a,b),x=X0+i*G,z=Z0+j*G,d=fine*G;
-    return x<97.50&&x+d>82.5&&z<195.50&&z+d>181.5;
+    return (x<97.50&&x+d>82.5&&z<195.50&&z+d>181.5) || (SKULL_EXIT&&x<118&&x+d>109.5&&z<219.5&&z+d>211.8);
   };
   const underJaw=(a,b,c)=>{
     const x=SKULL.x-(pos[a*3]+pos[b*3]+pos[c*3])/3;
     const z=SKULL.z-(pos[a*3+2]+pos[b*3+2]+pos[c*3+2])/3;
-    if(Math.abs(x)>=7.16||z<=-6.8||z>=5.9)return false;
     const A=pos[a*3+1]-SKULL.y,B=pos[b*3+1]-SKULL.y,C=pos[c*3+1]-SKULL.y;
+    if(SKULL_EXIT&&CAVE_ART.skullExitCutsTerrain(x,z,Math.min(A,B,C),Math.max(A,B,C)))return true;
+    if(Math.abs(x)>=7.16||z<=-6.8||z>=5.9)return false;
     return Math.max(A,B,C)>.13&&Math.min(A,B,C)<7.76;
   };
   for (let b = 0; b < nz - 1; b++) for (let a = 0; a < nx - 1; a++) {
@@ -2145,7 +2149,7 @@ export function buildInland(A, low, F, terrainTorches = null) {
       });
       if(SKULL_TUNNELS)k.detail('skull_real_tunnel',()=>{
         const oldAO=k.ao;
-        const localAO=(x,y,z)=>.78+.22*sm(0,1.9,y-SKULL.y-CAVE_ART.skullTunnelFloor(SKULL.z-z));
+        const localAO=(x,y,z)=>.78+.22*sm(0,1.9,y-SKULL.y-(CAVE_ART.skullExitFloor?.(SKULL.x-x,SKULL.z-z)??CAVE_ART.skullTunnelFloor(SKULL.z-z)));
         try {
           for(const {g,kind} of CAVE_ART.skullTunnelBuild(low)){
             k.ao=kind==='cap'?oldAO:localAO;
@@ -2153,7 +2157,7 @@ export function buildInland(A, low, F, terrainTorches = null) {
           }
         } finally { k.ao=oldAO; }
         for(const [x,z] of CAVE_ART.SKULL_TUNNEL_LAMPS){
-          const y=CAVE_ART.skullTunnelFloor(z);
+          const y=CAVE_ART.skullExitFloor?.(x,z)??CAVE_ART.skullTunnelFloor(z);
           W(k,cyl(.19,.28,.22,7),0x4e514c,3,M(x,y+.1,z),false);
           W(k,cyl(.055,.09,1.84,7),0x3b3430,0,M(x,y+1.01,z),false);
           W(k,cyl(.22,.09,.17,7),0x8a6242,0,M(x,y+1.98,z),false);
@@ -2197,7 +2201,7 @@ export function buildInland(A, low, F, terrainTorches = null) {
         }
         for(const [a,b] of CAVE_ART.SKULL_TUNNEL_LAMPS){
           const [x,z]=toW(a,b);
-          F.push({x,y:y+CAVE_ART.skullTunnelFloor(b)+1.98,z,cave:true,flameGain:.39});
+          F.push({x,y:y+(CAVE_ART.skullExitFloor?.(a,b)??CAVE_ART.skullTunnelFloor(b))+1.98,z,cave:true,flameGain:.39});
         }
       }
     }

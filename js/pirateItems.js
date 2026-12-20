@@ -344,15 +344,59 @@ function baseTop(p) {
 // to the spine (top blends into the head, hips into the root) and (2) when a garment is worn, hair that sits inside it is pushed OUT along its own radial
 // direction to just outside the garment (per vertex ray, dilated + smoothed so the braid keeps its shape). Bare-backed: no push, the rest pose is the art.
 export const HAIR_FIX = { reskin: 1, push: 1, margin: 0.014, reach: 0.15, maxY: 1.02, dilate: 4, smooth: 5, braidX: 0.09, rings: 3, keepN: 2, hemExtra: 0.05, tailHold: 0.5, topFrom: 0.74, topTo: 0.99, ringX: 0.13, ringZ: -0.085, headFrom: 0.74, headTo: 0.86, rootFrom: 0.4, rootTo: 0.6, tailThigh: 0, tailFrom: 0.3, tailTo: 0.5 };
-function braidReskin(o, g) {   // once per own geometry; clones the skin attributes (the originals are shared between pirates)
+// Some painted faces inside the Low braid are not tagged as hair. Follow
+// the welded plait from its tip, staying inside its rear envelope. This
+// keeps the shell on one fit while leaving the body's skin and head alone.
+const LOW_PLAIT_CACHE = new WeakMap();
+function lowPlaitFit(g, P, T) {
+  if (P.count !== 27268 || !T) return null;
+  const cached = LOW_PLAIT_CACHE.get(P);
+  if (cached) return cached;
+  const {rep}=hairAdj(g,P,T), all=hairAdjAll(g,P), hair=TINTS.indexOf('hair');
+  const group=new Uint8Array(P.count), weights=new Uint8Array(P.count);
+  const near=i=>{
+    const x=Math.abs(P.getX(i)),y=P.getY(i),z=P.getZ(i);
+    const xLimit=.111+.030*_ss(.65,.88,y);
+    const zLimit=-.085-.024*_ss(.42,.61,y)+.025*_ss(.73,.94,y);
+    return y>.267&&y<.935&&x<xLimit&&z<zLimit;
+  };
+  let tip=-1;
+  for(let i=0;i<P.count;i++)if(near(i)&&Math.round(T.getX(i))===hair&&(tip<0||P.getY(i)<P.getY(tip)))tip=rep[i];
+  if(tip>=0){
+    const open=[tip];group[tip]=1;
+    for(let k=0;k<open.length;k++)for(const j of all.get(open[k])||[])if(!group[j]&&near(j)){group[j]=1;open.push(j);}
+    for(let i=0;i<P.count;i++)if(group[rep[i]]){
+      const y=P.getY(i), x=Math.abs(P.getX(i)), z=P.getZ(i);
+      const root=1-_ss(.774,.924,y);
+      const side=(1-_ss(.083,.140,x))*(1-_ss(-.112,-.074,z));
+      const rear=1-_ss(-.138-.015*_ss(.42,.61,y),-.085-.024*_ss(.42,.61,y)+.025*_ss(.73,.94,y),z);
+      weights[i]=Math.round(255*(1-_ss(.87,.934,y))*(root+(1-root)*side)*rear);
+    }
+  }
+  LOW_PLAIT_CACHE.set(P,weights);
+  return weights;
+}
+function braidReskin(o, g, lowFit = false) {   // once per own geometry; clones the skin attributes (the originals are shared between pirates)
   if (g.userData.braidSkin || !HAIR_FIX.reskin) return; g.userData.braidSkin = 1;
   const J0 = g.attributes.skinIndex, W0 = g.attributes.skinWeight, T = g.attributes._tint, P = g.userData.basePos || g.attributes.position; if (!J0 || !W0 || !T) return;
   const bn = o.skeleton.bones.map((b) => b.name.replace(/[^A-Za-z0-9]/g, '').toLowerCase()), ix = (n) => bn.indexOf(n), iS = ix('spine'), iH = ix('head'), iR = ix('root'), iTL = ix('thighl'), iTR = ix('thighr'); if (iS < 0 || iH < 0 || iR < 0 || iTL < 0 || iTR < 0) return;
   const lower = new Set([ix('thighl'), ix('thighr'), iR, iS]), J = J0.clone(), W = W0.clone(), hair = TINTS.indexOf('hair'); let n = 0;
-  const BK = braidKeep(g, P, T);
-  for (let i = 0; i < P.count; i++) { if (!BK[i] && (Math.round(T.getX(i)) !== hair || P.getZ(i) > -0.04)) continue;
-    let b = 0, w = -1; for (let k = 0; k < 4; k++) { const x = W0.getComponent(i, k); if (x > w) { w = x; b = J0.getComponent(i, k); } } if (!lower.has(b)) continue;
+  const BK = braidKeep(g, P, T), LF=lowFit?lowPlaitFit(g,P,T):null, mixWeights=LF?new Map():null;
+  for (let i = 0; i < P.count; i++) { const low=(LF?.[i]||0)/255; if (!low && !BK[i] && (Math.round(T.getX(i)) !== hair || P.getZ(i) > -0.04)) continue;
+    let b = 0, w = -1; for (let k = 0; k < 4; k++) { const x = W0.getComponent(i, k); if (x > w) { w = x; b = J0.getComponent(i, k); } } if (!low && !lower.has(b)) continue;
     const y = P.getY(i), wh = _ss(HAIR_FIX.headFrom, HAIR_FIX.headTo, y), wl = (1 - wh) * (1 - _ss(HAIR_FIX.rootFrom, HAIR_FIX.rootTo, y));
+    if(low){
+      if(low>=.999){J.setXYZW(i,iH,iR,iS,0);W.setXYZW(i,wh,wl,1-wh-wl,0);}
+      else{
+        mixWeights.clear();
+        const add=(b,w)=>{if(w>0)mixWeights.set(b,(mixWeights.get(b)||0)+w);};
+        for(let q=0;q<4;q++)add(J0.getComponent(i,q),(1-low)*W0.getComponent(i,q));
+        add(iH,low*wh);add(iR,low*wl);add(iS,low*(1-wh-wl));
+        const top=[...mixWeights].sort((a,b)=>b[1]-a[1]).slice(0,4), sum=top.reduce((v,p)=>v+p[1],0)||1;
+        for(let q=0;q<4;q++){J.setComponent(i,q,top[q]?.[0]||0);W.setComponent(i,q,(top[q]?.[1]||0)/sum);}
+      }
+      n++;continue;
+    }
     const wt = HAIR_FIX.tailThigh * (1 - _ss(HAIR_FIX.tailFrom, HAIR_FIX.tailTo, y)), k = 1 - wt;   // wt > 0 only low on the braid, where the head weight is 0, so the 4th slot is free for the thighs
     if (wt > 0.001) { J.setXYZW(i, iTR, iR, iS, iTL); W.setXYZW(i, wt / 2, wl * k, (1 - wl) * k, wt / 2); } else { J.setXYZW(i, iH, iR, iS, 0); W.setXYZW(i, wh, wl, 1 - wh - wl, 0); } n++; }
   if (n) { g.setAttribute('skinIndex', J); g.setAttribute('skinWeight', W); }
@@ -474,6 +518,16 @@ export function hairPush(p, o, g, P, T) {   // -> Float32Array(n * 3) of displac
   for (let i = 0; i < n; i++) { if (zb[i]) { out[i * 3 + 2] = -braidClearance(P.getY(i)); continue; } const w = keepM[i];
     if (w && Math.round(T.getX(i)) !== hair) { out[i * 3 + 2] = -braidClearance(P.getY(i)); continue; }
     const v = cur.get(rep[i]); if (!v || Math.round(T.getX(i)) !== hair) continue; if (dir[i * 2] === 0 && dir[i * 2 + 1] === 0) { const l = Math.hypot(P.getX(i), P.getZ(i)) || 1; dir[i * 2] = P.getX(i) / l; dir[i * 2 + 1] = P.getZ(i) / l; } out[i * 3] = dir[i * 2] * v; out[i * 3 + 2] = dir[i * 2 + 1] * v; }
+  // Drive the existing per-height clearance across both sides of the Low
+  // strand, continuously between bins. Do not add a new outward offset.
+  if (p.female && !p.v8 && p.lod === 'lo' && !p.forCrew) {
+    const low=lowPlaitFit(g,P,T);
+    if(low)for(let i=0;i<n;i++)if(low[i]){
+      const w=low[i]/255,y=P.getY(i);
+      out[i*3]*=1-w;
+      out[i*3+2]=out[i*3+2]*(1-w)-w*sampleBraidClearance(bd,y);
+    }
+  }
   if (p.v8 && (cape || coat) && p.female && p.lod === 'hi' && !p.forCrew && n === 27268) {
     // Follow the connected plait from its tip. Tint alone misses the painted
     // inside faces and can leave them stretching back into the coat.
@@ -543,7 +597,7 @@ function flattenHair(p) {   // [v124] hair under the worn hat (v5 only)
   for (const o of p.atlasMeshes || []) {
     const g = ownGeometry(o); g.userData.basePos ||= o.geometry.attributes.position;
     const S = g.userData.shrink;
-    if (p.female && p.v7) braidReskin(o, g);   // [clothes v638]
+    if (p.female && p.v7) braidReskin(o, g, p.lod === 'lo' && !p.v8 && !p.forCrew);   // [clothes v638]
     const U = g.userData.under, D = PT && g.attributes.normal ? paintBack(g.userData.basePos, g.attributes.normal, g.attributes._tint, PT.obj.geometry) : null;
     const HP = p.female && p.v7 ? hairPush(p, o, g, g.userData.basePos, g.attributes._tint) : null;   // [clothes v638]
     if (p.female && p.v8 && p.lod === 'hi' && !p.forCrew) wearCapePlait(o, g, !!p.items?.cape?.obj || p.items?.outfit?.id === 'suit' || p.items?.outfit?.id === 'cloth_coat');

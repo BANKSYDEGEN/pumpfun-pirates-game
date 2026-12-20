@@ -53,6 +53,91 @@ const CABIN_STYLES = [
   { label: 'NAVY', colors: { velvet: 0x284b83, linen: 0xc3d6e6, mahogany: 0x694839, oak_dark: 0x6c6155, rug: 0xb7c2d5 } },
   { label: 'SEA GREEN', colors: { velvet: 0x267259, linen: 0xe2e6ce, mahogany: 0x995c36, oak_dark: 0x876645, rug: 0xc0d0a9 } },
 ];
+
+// This companionway belongs to the cabin pocket, not the outdoor sailing hull.
+const HOLD = Object.freeze({ W: 9.6, D: 10.0, drop: 3.23, x: -2.45, z: 2.60, hw: 0.86, hd: 0.94, footZ: 2.62, landZ: 3.94 });
+const HOLD_FLOOR = QFLOOR - HOLD.drop;
+const HATCH_RADIUS = 1.38;
+const HOLD_COLLIDERS = [
+  { x: -3.84, z: -2.45, w: 1.32, d: 2.38 },
+  { x:  3.76, z: -2.58, w: 1.36, d: 2.55 },
+  { x:  3.94, z:  2.27, w: 1.16, d: 2.10 },
+  { x: HOLD.x, z: 1.97, w: 1.17, d: 0.25 },
+];
+function hatchReach(x,z) {
+  // Enter from between the rails, never sideways through a post.
+  return Math.abs(x-HOLD.x)<.65 && z>HOLD.z+HOLD.hd+.19 && z<HOLD.landZ+.94;
+}
+function hatchOpening(x, z, pad = 0) {
+  return Math.abs(x - HOLD.x) <= HOLD.hw + pad && Math.abs(z - HOLD.z) <= HOLD.hd + pad;
+}
+function withGeometry(geos) {
+  const out = mergeGeometries(geos, false);
+  for (const geo of geos) geo.dispose();
+  return out;
+}
+function cabinDeckPieces(W, D, F) {
+  const x0 = -W / 2 - 0.02, x1 = W / 2 + 0.02, z0 = -D / 2 - 0.02, z1 = D / 2 + 0.02;
+  const a = HOLD.x - HOLD.hw, b = HOLD.x + HOLD.hw, c = HOLD.z - HOLD.hd, d = HOLD.z + HOLD.hd;
+  const rects = [[x0, a, z0, z1], [b, x1, z0, z1], [a, b, z0, c], [a, b, d, z1]];
+  const slabs = rects.map(([l,r,f,e]) => new THREE.BoxGeometry(r-l, 0.12, e-f).translate((l+r)/2, F-.065, (f+e)/2));
+  const boards = rects.map(([l,r,f,e]) => qGrid(1, 1, (u,v) => [l+(r-l)*u, F, f+(e-f)*v],
+    (u,v) => [(z0+.02+(f+(e-f)*v-z0)*D/(D+.04))/2.4, (x0+.02+(l+(r-l)*u-x0)*W/(W+.04))/1.2]));
+  return [withGeometry(boards), withGeometry(slabs)];
+}
+function buildCargoHold(M) {
+  const g = new THREE.Group(), hatch = new THREE.Group();
+  g.name = 'qs_cargo_hold'; hatch.name = 'qs_companionway_guard';
+  const groups = new Map();
+  const box = (parent, mat, x, y, z, w, h, d) => {
+    const key = (parent === hatch ? 'guard:' : 'hold:') + mat;
+    if (!groups.has(key)) groups.set(key, { parent, mat, geos: [] });
+    groups.get(key).geos.push(new THREE.BoxGeometry(w,h,d).translate(x,y,z));
+  };
+  const F = HOLD_FLOOR, U = QFLOOR-.112, wallH=U-F, top=(U+F)/2;
+  const floor = new THREE.Mesh(qGrid(1,1,(u,v)=>[(u-.5)*HOLD.W,F,(v-.5)*HOLD.D],(u,v)=>[(v-.5)*HOLD.D/2.4,(u-.5)*HOLD.W/1.2]), M.deck);
+  floor.name='qs_hold_deck'; g.add(floor);
+  for (const x of [-HOLD.W/2,HOLD.W/2]) box(g,'hull',x,top,0,.16,wallH,HOLD.D+.17);
+  for (const z of [-HOLD.D/2,HOLD.D/2]) box(g,'bulk',0,top,z,HOLD.W+.17,wallH,.16);
+  for (const x of [-4.64,4.64]) for (const z of [-3.85,-1.92,0,1.92,3.85]) {
+    box(g,'oak_dark',x,top,z,.25,wallH,.21);
+    box(g,'oak_dark',x,F+.24,z,.30,.48,.31);
+  }
+  for (const z of [-4.84,4.84]) for (const x of [-3.6,-1.8,0,1.8,3.6]) box(g,'oak_dark',x,top,z,.19,wallH,.23);
+  // Painted hold lamps use the same emissive cabin material, never more lights.
+  for (const [x,z] of [[-4.47,-2.1],[4.47,0.08],[4.47,3.65],[-4.47,3.85]]) {
+    box(g,'iron',x,F+2.13,z,.24,.38,.24); box(g,'flame',x,F+2.16,z,.245,.16,.25);
+    box(g,'brass',x,F+2.31,z,.27,.045,.27);
+  }
+  // Cargo stacks are fixed to the sides and never extend into the walking lane.
+  for (const [j,{x,z,w,d}] of HOLD_COLLIDERS.entries()) {
+    if (j>=3) break;
+    const a=d*.48;
+    for (const dz of [-a*.52,a*.52]) {
+      box(g,'mahogany',x,F+.39,z+dz,w,.78,a);
+      for (const dx of [-w*.37,w*.37]) box(g,'oak_dark',x+dx,F+.8,z+dz,.095,.045,a);
+    }
+    box(g,'mahogany',x,F+1.095,z,w*.82,.62,a*.82);
+    for (const dx of [-w*.33,w*.33]) box(g,'oak_dark',x+dx,F+1.414,z,.07,.045,a*.83);
+  }
+  const X=HOLD.x,Z=HOLD.z,R=HOLD.z-HOLD.hd, A=X-HOLD.hw,B=X+HOLD.hw,N=Z+HOLD.hd;
+  for (const x of [A-.075,B+.075]) {
+    box(hatch,'brass',x,QFLOOR+.022,Z,.14,.045,HOLD.hd*2+.24);
+    for (const z of [R-.06,N+.06]) box(hatch,'oak_dark',x,QFLOOR+.42,z,.11,.84,.11);
+    box(hatch,'oak_dark',x,QFLOOR+.82,Z,.097,.10,HOLD.hd*2+.18);
+  }
+  for (const z of [R-.073,N+.073]) box(hatch,'brass',X,QFLOOR+.022,z,HOLD.hw*2,.045,.14);
+  box(hatch,'oak_dark',X,QFLOOR+.82,R-.06,HOLD.hw*2+.18,.10,.097);
+  // Leave a clear upper-facing approach; the opening itself is ride-only.
+  const rz=1.97,bottom=F+.1,upper=QFLOOR+.84;
+  for (const x of [X-.51,X+.51]) box(g,'oak_dark',x,(bottom+upper)/2,rz,.115,upper-bottom,.12);
+  for (let i=0;i<11;i++) box(g,'brass',X,F+.26+i*.30,rz,.99,.062,.085);
+  for (const { parent, mat, geos } of groups.values()) {
+    const mesh=new THREE.Mesh(withGeometry(geos),M[mat]); mesh.name='qs_hold_'+mat; parent.add(mesh);
+  }
+  return {g,hatch};
+}
+
 function paintCabin(room, style) {
   const mats = room.userData.qMats;
   for (const [k, value] of Object.entries(style.colors)) mats[k].color.setHex(value);
@@ -686,9 +771,9 @@ export function buildCaptainsQuartersRoom({ tier = 'captain', cottageId = SHIP_Q
   };
 
   // --- Seamless hull shell: teak deck, cambered deck-head, tumblehome hull planking, aft + forward bulkheads ---
-  add(qGrid(1, 1, (u, v) => [-W / 2 - 0.02 + u * (W + 0.04), F, -D / 2 - 0.02 + v * (D + 0.04)],
-    (u, v) => [(-D / 2 + v * D) / 2.4, (-W / 2 + u * W) / 1.2]), M.deck, 'qs_deck');
-  add(new THREE.BoxGeometry(W, 0.12, D), M.bulk, 'qs_deck_sub').position.y = F - 0.065;
+  const [boards, slabs] = cabinDeckPieces(W,D,F);
+  add(boards, M.deck, 'qs_deck'); add(slabs, M.bulk, 'qs_deck_sub');
+  const hold = buildCargoHold(M); g.add(hold.g,hold.hatch);
   add(qGrid(24, 1, (u, v) => { const x = -(W / 2 - QTH) - 0.03 + u * (W - 2 * QTH + 0.06); return [x, F + quartersCeil(x), -D / 2 - 0.02 + v * (D + 0.04)]; },
     (u, v) => [(-D / 2 + v * D) / 2.4, (-(W / 2 - QTH) + u * (W - 2 * QTH)) / 1.2]), M.deckhead, 'qs_deckhead');
   add(qGrid(18, 1, (u, v) => { const x = -4.6 + u * 9.2; return [x, F + quartersCeil(x) - 0.015, -D / 2 + 0.25 + v * 3.8]; },
@@ -873,11 +958,12 @@ export function buildCaptainsQuartersRoom({ tier = 'captain', cottageId = SHIP_Q
   const spots = {
     chest: { x: -W / 2 + 2.25, z: -0.55, r: 2.5, kind: 'ship_chest', label: 'OPEN STORAGE' },
     exit: { x: 0, z: D / 2 - 1.35, r: 2.5, kind: 'ship_exit', label: 'LEAVE HULL' },
+    cargo_down: { x: HOLD.x, z: HOLD.landZ, r: HATCH_RADIUS, label: 'CLIMB DOWN · CARGO HOLD' },
   };
   g.userData = {
     W, D, H, PEAK, tier, colliders, spots, chest, door, cottageId, kind: 'ship_quarters', rest: hullRestSpots(), // [bed-desk]
     wallInset: quartersWallInset, qMats: M, sway: [],
-    lights: null, low, _quartersKitAttached: false, disposed: false,
+    lights: null, low, hold: hold.g, _quartersKitAttached: false, disposed: false,
   };
   if (_quartersGlb) attachQuartersKits(g);
   else preloadQuartersGlb()?.then(() => attachQuartersKits(g));
@@ -1053,6 +1139,13 @@ export function createShipHull({
   document.body.appendChild(leaveBtn);
 
   let inHull = false, interior = null, roomOrigin = null, returnCtx = null, busy = false, camHold = false;
+  let lower = false, hatchRide = null;
+  const floorLocal = () => lower ? HOLD_FLOOR : QFLOOR;
+  const stopHatchRide = () => {
+    const w = walker?.w;
+    if (hatchRide && w?.ride === hatchRide) { w.ride = null; w.ridePose = null; w.jumpQ = false; }
+    hatchRide = null; lower = false;
+  };
   let cabinStyle = 0, cabinPicture = 0; // Session-only. Never enters ship/account state or browser storage.
   function restActions(rp) {
     return {
@@ -1072,22 +1165,23 @@ export function createShipHull({
   const inPocket = (x, z) => !!(inHull && interior && roomOrigin
     && Math.abs(x - roomOrigin.x) < 60 && Math.abs(z - roomOrigin.z) < 60);
   const hitFurn = (lx, lz, pad = 0.30) => {
-    for (const c of (interior?.userData?.colliders || [])) {
+    for (const c of (lower ? HOLD_COLLIDERS : interior?.userData?.colliders || [])) {
       if (Math.abs(lx - c.x) <= c.w / 2 + pad && Math.abs(lz - c.z) <= c.d / 2 + pad) return c;
     }
     return null;
   };
   function installPocket() {
     if (!world) return;
-    if (typeof world.ground === 'function') world.ground = (x, z) => (inPocket(x, z) ? roomOrigin.y + QFLOOR : _ground(x, z));
+    if (typeof world.ground === 'function') world.ground = (x, z) => (inPocket(x, z) ? roomOrigin.y + floorLocal() : _ground(x, z));
     if (typeof world.water === 'function') world.water = (x, z) => (inPocket(x, z) ? null : _water(x, z));
-    if (typeof world.stand === 'function') world.stand = (x, z) => (inPocket(x, z) ? roomOrigin.y + QFLOOR : _stand(x, z));
+    if (typeof world.stand === 'function') world.stand = (x, z) => (inPocket(x, z) ? roomOrigin.y + floorLocal() : _stand(x, z));
     if (typeof world.blocked === 'function') {
       world.blocked = (x, z, px, pz) => {
         if (!inPocket(x, z)) return _blocked(x, z, px, pz);
         const lx = x - roomOrigin.x, lz = z - roomOrigin.z;
         const inset = interior.userData.wallInset ? interior.userData.wallInset(1.25) : 0;
-        const halfW = interior.userData.W / 2 - 0.44 - inset, halfD = interior.userData.D / 2 - 0.44;
+        const halfW = lower ? HOLD.W/2-.50 : interior.userData.W/2-.44-inset;
+        const halfD = lower ? HOLD.D/2-.50 : interior.userData.D/2-.44;
         if (Math.abs(lx) > halfW || Math.abs(lz) > halfD) {
           if (px !== undefined && pz !== undefined) {
             const plx = px - roomOrigin.x, plz = pz - roomOrigin.z;
@@ -1095,6 +1189,9 @@ export function createShipHull({
           }
           return true;
         }
+        // Only the authored ladder ride may cross the open hatch. The wide
+        // standing deck stays solid even when jumping toward the ladder.
+        if (!lower && hatchOpening(lx,lz,.22)) return true;
         const hit = hitFurn(lx, lz);
         if (hit && px !== undefined && pz !== undefined) {
           const plx = px - roomOrigin.x, plz = pz - roomOrigin.z;
@@ -1113,7 +1210,13 @@ export function createShipHull({
     if (camHold) return;
     if (!camera || !interior || !roomOrigin || !walker?.w) return;
     const w = walker.w;
-    const f = rest.focus() || { x: w.x, y: w.y, z: w.z, up: 1.68, look: 1.32, dMin: 3.8, dMax: 4.7 }; // [bed-desk] lying / seated: frame the body
+    if (hatchRide) {
+      // Follow inside the shaft, avoiding the opaque deck edge on both transitions.
+      camera.position.set(w.x+.50,w.y+1.47,w.z+.42);
+      camera.lookAt(w.x,w.y+1.05,w.z-.16); camera.updateMatrixWorld?.(true);
+      return;
+    }
+    const f = (!lower && rest.focus()) || { x: w.x, y: w.y, z: w.z, up: 1.68, look: 1.32, dMin: 3.8, dMax: 4.7 }; // [bed-desk] lying / seated: frame the body
     const yaw = Number.isFinite(w.camYaw) ? w.camYaw : w.yaw;
     const pitch = Math.max(-0.45, Math.min(0.65, w.pitch ?? 0.16));
     const dist = Math.min(f.dMax, Math.max(f.dMin, w.dist || 4.25));
@@ -1122,13 +1225,16 @@ export function createShipHull({
     let cy = f.y + f.up + sp * dist;
     let cz = f.z - Math.cos(yaw) * dist * cp;
     const camIn = interior.userData.wallInset ? interior.userData.wallInset(Math.max(0, cy - roomOrigin.y - QFLOOR)) : 0;
-    const camHalfW = interior.userData.W / 2 - 0.28 - camIn, camHalfD = interior.userData.D / 2 - 0.28;
-    const yLo = roomOrigin.y + 0.85, yHi = roomOrigin.y + (interior.userData.PEAK || interior.userData.H || 4.2) - 0.28;
+    const camHalfW = lower ? HOLD.W/2-.30 : interior.userData.W/2-.28-camIn;
+    const camHalfD = lower ? HOLD.D/2-.30 : interior.userData.D/2-.28;
+    const yLo = roomOrigin.y + (lower ? HOLD_FLOOR+.84 : .85);
+    const yHi = roomOrigin.y + (lower ? QFLOOR-.32 : (interior.userData.PEAK || interior.userData.H || 4.2)-.28);
+    if (lower) cy=f.y+1.69+sp*1.5; // keep the hold visible even when the aft wall shortens the boom
     cx = roomOrigin.x + Math.max(-camHalfW, Math.min(camHalfW, cx - roomOrigin.x));
     cz = roomOrigin.z + Math.max(-camHalfD, Math.min(camHalfD, cz - roomOrigin.z));
     cy = Math.max(yLo, Math.min(yHi, cy));
     camera.position.set(cx, cy, cz);
-    camera.lookAt(f.x, f.y + f.look, f.z);
+    camera.lookAt(f.x, f.y + (lower?1.48:f.look), f.z);
     camera.updateMatrixWorld?.(true);
   }
 
@@ -1136,6 +1242,7 @@ export function createShipHull({
   addEventListener('pfp-crew', dressHullCrew);
 
   function placeRoom() {
+    stopHatchRide();
     if (interior) { scene.remove(interior); disposeInterior(interior); interior = null; }
     interior = buildCaptainsQuartersRoom({ low });
     if (cabinStyle) paintCabin(interior, CABIN_STYLES[cabinStyle]);
@@ -1252,6 +1359,7 @@ export function createShipHull({
     const ctx = returnCtx;
     const run = () => {
       try {
+        stopHatchRide();
         try { houses?.closeStorage?.(); } catch {}
         if (interior) { scene.remove(interior); disposeInterior(interior); interior = null; }
         if (QUARTERS_LOW_MEM) releaseQuartersAssets(); else releaseQuartersGpu(); // [v339] phones: back to the Harbor VRAM baseline
@@ -1275,20 +1383,54 @@ export function createShipHull({
     if (inHull) leaveBtn.dispatchEvent(new CustomEvent('cq-leave-request', { bubbles: true }));
   });
 
+  function climbHatch(down) {
+    const w = walker?.w;
+    if (busy || !w?.active || w.ride || w.rest || w.air || w.swim || lower === down ||
+        prompts()?.a?.tag !== (down ? 'cargo_down' : 'cargo_up')) return false;
+    const O=roomOrigin, x0=w.x, z0=w.z, y0=O.y+floorLocal(), y1=O.y+(down?HOLD_FLOOR:QFLOOR);
+    const x=O.x+HOLD.x, shaft=O.z+HOLD.footZ, landing=O.z+HOLD.landZ;
+    const blend=(a,b,u)=>a+(b-a)*(u*u*(3-2*u)); let t=0;
+    w.jumpQ=false; w.speed=0; w.zipVx=w.zipVz=null;
+    w.camYaw=w.yaw=Math.PI; w.ridePose='ladder';
+    w.ride=hatchRide=(dt)=>{
+      t=Math.min(2.35,t+Math.min(Math.max(0,dt),.1));
+      const k=t/2.35;
+      if(k<.24) { const u=k/.24; w.x=blend(x0,x,u);w.z=blend(z0,shaft,u);w.y=y0; }
+      else if(k<.79) { w.x=x;w.z=shaft;w.y=blend(y0,y1,(k-.24)/.55); }
+      else { const u=(k-.79)/.21;w.x=x;w.z=blend(shaft,landing,u);w.y=y1; }
+      w.yaw=Math.PI; w.jumpQ=false;
+      if(k<1) return 'active';
+      lower=down;
+      hatchRide=null; w.ride=null; w.ridePose=null;
+      w.x=x;w.z=landing;w.y=y1;
+      toast(down ? '⚓ LOWER CARGO HOLD' : "⚓ CAPTAIN'S QUARTERS",1500);
+      return 'done';
+    };
+    return true;
+  }
+
   function prompts() {
     // [v350 t1838u] LEAVE HULL only at the cabin exit door — never at the chest and never mid-room
     if (!inHull || !interior || !roomOrigin || !walker?.w) return null;
+    if (hatchRide) return { a: null, b: null };
+    if (lower) {
+      const w=walker.w;
+      const close=hatchReach(w.x-roomOrigin.x,w.z-roomOrigin.z);
+      return { a: close ? { tag:'cargo_up',label:'CLIMB UP · CAPTAIN’S QUARTERS',key:'E',primary:true } : null, b:null };
+    }
     if (rest.posed) return { a: rest.prompt(), b: null }; // [bed-desk] lying / seated: E = GET UP (nothing else)
     const w = walker.w;
     const lx = w.x - roomOrigin.x, lz = w.z - roomOrigin.z;
     const spots = interior.userData.spots || {};
     let best = null, bd = 1e9; // bd = distance / radius, so a big zone (the door, r 2.5) never swallows a small one next to it (bed r 1.75, wardrobe r 1.4)  [shore-pad]
     for (const [tag, sp] of Object.entries(spots)) {
+      if (tag==='cargo_down' && !hatchReach(lx,lz)) continue;
       const r = sp.r || 2.3, d = Math.hypot(lx - sp.x, lz - sp.z) / r;
       if (d < 1 && d < bd) { bd = d; best = { tag, label: sp.label, primary: true, key: 'E' }; }
     }
     { const rp0 = restPrompt(interior.userData.rest, lx, lz), rr = rp0 && interior.userData.rest?.[rp0.tag]?.r; // [shore-pad] bed / desk / wardrobe compete with the same ratio
       if (rp0 && rr && rp0.dist / rr < bd) return restActions(rp0); }
+    if (best?.tag === 'cargo_down') return { a: best, b: null };
     if (best?.tag === 'pilly_companion') return { a: best, b: null };
     if (best?.tag === 'parrot_cage') return { a: best, b: null };
     if (best?.tag?.startsWith('crew_')) return { a: best, b: null };
@@ -1303,6 +1445,8 @@ export function createShipHull({
   }
 
   function act(tag) {
+    if (tag === 'cargo_down' || tag === 'cargo_up') return climbHatch(tag==='cargo_down');
+    if (lower || hatchRide) return false;
     if (tag === 'cabin_style') {
       // Recheck the live spot: a stale prompt cannot recolor from another room or while seated.
       if (prompts()?.b?.tag !== tag) return false;
@@ -1335,13 +1479,20 @@ export function createShipHull({
 
   function tick() {
     if (!inHull || !interior || !walker?.w || !roomOrigin) return;
-    rest.update(); // [bed-desk] walk / stick / jump = get up
     const w = walker.w;
-    const ceilY = roomOrigin.y + (interior.userData.PEAK || interior.userData.H || 4.1) - 1.55;
+    if (hatchRide) {
+      interior.userData.hold.visible=true; // the native walker owns position and animation for the whole climb
+      return;
+    }
+    if (!lower) rest.update(); // [bed-desk] walk / stick / jump = get up
+    interior.userData.hold.visible = lower || Math.hypot(w.x-roomOrigin.x-HOLD.x,w.z-roomOrigin.z-HOLD.z)<5.5;
+    const floorY=roomOrigin.y+floorLocal();
+    const ceilY=roomOrigin.y+(lower?QFLOOR-.14:(interior.userData.PEAK||interior.userData.H||4.1))-1.55;
     if (w.y > ceilY) { w.y = ceilY; if (w.vy > 0) w.vy = 0; if (w.body) { w.body.y = ceilY; if (w.body.vy > 0) w.body.vy = 0; } }
-    if (!w.air && w.y < roomOrigin.y + QFLOOR) { w.y = roomOrigin.y + QFLOOR; if (w.body) w.body.y = w.y; }
+    if (!w.air && w.y < floorY) { w.y=floorY; if (w.body) w.body.y=floorY; }
     const inset = interior.userData.wallInset ? interior.userData.wallInset(1.25) : 0;
-    const halfW = interior.userData.W / 2 - 0.44 - inset, halfD = interior.userData.D / 2 - 0.44;
+    const halfW=lower?HOLD.W/2-.50:interior.userData.W/2-.44-inset;
+    const halfD=lower?HOLD.D/2-.50:interior.userData.D/2-.44;
     w.x = Math.max(roomOrigin.x - halfW, Math.min(roomOrigin.x + halfW, w.x));
     w.z = Math.max(roomOrigin.z - halfD, Math.min(roomOrigin.z + halfD, w.z));
     try {
@@ -1364,6 +1515,7 @@ export function createShipHull({
     closeCrewRoom?.(); closeParrotCage?.();
     if (inHull) {
       rest.end('leave'); // [bed-desk]
+      stopHatchRide();
       try { houses?.closeStorage?.(); } catch {}
       if (interior) { scene.remove(interior); disposeInterior(interior); interior = null; }
       if (QUARTERS_LOW_MEM) releaseQuartersAssets(); else releaseQuartersGpu(); // [v339]
@@ -1382,6 +1534,7 @@ export function createShipHull({
     get returnCtx() { return returnCtx; },
     get interior() { return interior; },
     get roomOrigin() { return roomOrigin; },
+    get belowDeck() { return lower; }, get climbingHold() { return !!hatchRide; },
     get posed() { return rest.posed; }, get restKind() { return rest.kind; }, standUp: (why = 'hit') => rest.end(why), rest, // [bed-desk]
     SHIP_QUARTERS_ID, SHIP_QUARTERS_SLOTS, HULL_COMBAT_LOCK_S,
     enter, leave, prompts, act, tick, clear, leaveBtn,
