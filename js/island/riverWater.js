@@ -324,7 +324,11 @@ ${low ? `        a -= (1.0 - smoothstep(0.35, 2.6, d)) * downView * 0.14 * (1.0 
           a -= nearBed * downward * mix(.16, .34, calm) * (1.0 - st * .74);
           a = mix(a, max(a, .86), opticalMirror * .76);
         #endif`}
-        a = clamp(a, 0.14, 0.96);
+        // Reveal real bed detail and fish looking down into clear fresh water.
+        // At the falls and in storms keep the existing scatter/foam instead.
+        float bedWindow = smoothstep(.35,.80,V.y) * (1.0-smoothstep(4.3,7.8,d)) *
+          (1.0-smoothstep(.24,.77,st)) * (1.0-clamp(boil+wake,0.0,1.0));
+        a = clamp(a - .26 * bedWindow, 0.14, 0.96);
         a = max(a, foam * 0.82) * smoothstep(-0.12, 0.10, vD);
         a *= 1.0 - (1.0 - lake) * smoothstep(uMouth.x - uMouth.y * 0.75, uMouth.x - 4.0, vF.x);
         gl_FragColor = vec4(col, a);

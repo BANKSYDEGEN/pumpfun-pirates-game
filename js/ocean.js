@@ -964,7 +964,12 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
         seaHorizon = tempestHorizon(seaHorizon,uFogColor,smoothstep(.43,.79,st));
         #endif
         vec3 hzCol = mix(seaHorizon,uFogColor,smoothstep(0.0,.15,max(V.y,0.0)));
-        float waterAlpha = clamp(1.0 - seeThrough * .88, 0.10, 1.0);
+        // Looking down into the nearby coastal shelf should show the actual
+        // seabed, not another layer of blue. Keep grazing reflections, storm
+        // opacity, foam and direct glare on their original paths.
+        float shelfWindow = shelfClarity * smoothstep(.30,.78,V.y) *
+          smoothstep(.18,.65,depth) * (1.0-smoothstep(3.8,8.4,depth));
+        float waterAlpha = clamp(1.0 - seeThrough * .88 - .30 * shelfWindow, 0.10, 1.0);
         waterAlpha = max(waterAlpha, clamp(foam * .96 + sunGlintAlpha + skyMix * .52 * seeThrough, 0.0, 1.0));
         waterAlpha = mix(waterAlpha, 1.0, clamp(max(hz, fog * .85), 0.0, 1.0));
         gl_FragColor = vec4(mix(seaC, hzCol, hz), waterAlpha);
