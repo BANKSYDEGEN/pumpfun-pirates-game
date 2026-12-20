@@ -60,11 +60,16 @@ const CABIN_STYLES = [
 const HOLD = Object.freeze({ W: 9.6, D: 10.0, drop: 3.23, x: -2.45, z: 2.60, hw: 0.86, hd: 0.94, footZ: 2.62, landZ: 3.94 });
 const HOLD_FLOOR = QFLOOR - HOLD.drop;
 const HATCH_RADIUS = 1.38;
+// The original ship_quarters storage ID remains the same; only its physical
+// chest and interaction move to the lower cargo hold. Face the open aisle.
+const HOLD_STORAGE = Object.freeze({ x: 0, z: -3.85, w: 1.7, d: 1.1 });
+const HOLD_STORAGE_SPOT = Object.freeze({ x: HOLD_STORAGE.x, z: HOLD_STORAGE.z + 1.1, r: 1.65 });
 const HOLD_COLLIDERS = [
   { x: -3.84, z: -2.45, w: 1.32, d: 2.38 },
   { x:  3.76, z: -2.58, w: 1.36, d: 2.55 },
   { x:  3.94, z:  2.27, w: 1.16, d: 2.10 },
   { x: HOLD.x, z: 1.97, w: 1.17, d: 0.25 },
+  HOLD_STORAGE,
 ];
 function hatchReach(x,z) {
   // Enter from between the rails, never sideways through a post.
@@ -913,9 +918,9 @@ export function buildCaptainsQuartersRoom({ tier = 'captain', cottageId = SHIP_Q
   }
 
   const chest = new THREE.Group(); chest.name = 'cq_chest';
-  chest.position.set(-W / 2 + 1.25, F, -0.55); chest.rotation.y = Math.PI / 2;
+  chest.position.set(HOLD_STORAGE.x, HOLD_FLOOR, HOLD_STORAGE.z);
   { const stand = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 0.9), M.oak_dark); stand.position.y = 0.45; stand.name = 'qs_chest_stand'; chest.add(stand); }
-  g.add(chest);
+  hold.g.add(chest);
   const door = new THREE.Group(); door.name = 'cq_hatch';
   door.position.set(0, F, D / 2 - 0.12); door.rotation.y = Math.PI;
   { const stand = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.1, 0.12), M.mahogany); stand.position.y = 1.05; stand.name = 'qs_door_stand'; door.add(stand); }
@@ -948,7 +953,6 @@ export function buildCaptainsQuartersRoom({ tier = 'captain', cottageId = SHIP_Q
     { x: 3.73, z: -1.95, w: 0.55, d: 0.55 },
     { x: W / 2 - 1.25, z: 2.65, w: 1.55, d: 2.85 },
     { x: W / 2 - 0.8, z: 0.95, w: 0.6, d: 0.65 },
-    { x: -W / 2 + 1.25, z: -0.55, w: 1.1, d: 1.7 },
     { x: -4.85, z: -2.95, w: 1.02, d: 1.52 },
     { x: -4.36, z: -4.13, w: 0.68, d: 0.68 },
     { x: -W / 2 + 0.75, z: 1.2, w: 1.3, d: 1.75 },  // rum cargo (moved aft for the parrot alcove)
@@ -958,7 +962,6 @@ export function buildCaptainsQuartersRoom({ tier = 'captain', cottageId = SHIP_Q
     { x: 5.0, z: -3.65, w: 0.62, d: 1.15 }, // [bed-desk t408u] clothes sea chest
   ];
   const spots = {
-    chest: { x: -W / 2 + 2.25, z: -0.55, r: 2.5, kind: 'ship_chest', label: 'OPEN STORAGE' },
     exit: { x: 0, z: D / 2 - 1.35, r: 2.5, kind: 'ship_exit', label: 'LEAVE HULL' },
     cargo_down: { x: HOLD.x, z: HOLD.landZ, r: HATCH_RADIUS, label: 'CLIMB DOWN · CARGO HOLD' },
   };
@@ -1504,7 +1507,11 @@ export function createShipHull({
     if (lower) {
       const w=walker.w;
       const close=hatchReach(w.x-roomOrigin.x,w.z-roomOrigin.z) || holdApproach(w.x-roomOrigin.x,w.z-roomOrigin.z);
-      return { a: close ? { tag:'cargo_up',label:'CLIMB UP · CAPTAIN’S QUARTERS',key:'E',primary:true } : null, b:null };
+      if (close) return { a: { tag:'cargo_up',label:'CLIMB UP · CAPTAIN’S QUARTERS',key:'E',primary:true }, b:null };
+      const dx = w.x - roomOrigin.x - HOLD_STORAGE_SPOT.x;
+      const dz = w.z - roomOrigin.z - HOLD_STORAGE_SPOT.z;
+      return { a: Math.hypot(dx, dz) < HOLD_STORAGE_SPOT.r
+        ? { tag:'chest',label:'OPEN STORAGE',key:'E',primary:true } : null, b:null };
     }
     if (rest.posed) return { a: rest.prompt(), b: null }; // [bed-desk] lying / seated: E = GET UP (nothing else)
     const w = walker.w;
@@ -1522,7 +1529,6 @@ export function createShipHull({
     if (best?.tag === 'pilly_companion') return { a: best, b: null };
     if (best?.tag === 'parrot_cage') return { a: best, b: null };
     if (best?.tag?.startsWith('crew_')) return { a: best, b: null };
-    if (best?.tag === 'chest') return { a: { label: 'OPEN STORAGE', key: 'E', primary: true, tag: 'chest' }, b: null };
     if (best?.tag === 'exit') return {
       a: { label: 'LEAVE HULL', key: 'E', primary: true, tag: 'leave' },
       b: { label: PICTURE_ACTIONS[cabinPicture], key: 'Q', tag: 'cabin_picture' },
@@ -1534,6 +1540,11 @@ export function createShipHull({
 
   function act(tag) {
     if (tag === 'cargo_down' || tag === 'cargo_up') return prompts()?.a?.tag === tag && climbHatch(tag==='cargo_down');
+    // Revalidate the live floor and distance before opening the original chest.
+    if (tag === 'chest') {
+      if (!lower || hatchRide || prompts()?.a?.tag !== tag) return false;
+      try { houses?.openFor?.(SHIP_QUARTERS_ID); } catch {} return true;
+    }
     if (lower || hatchRide) return false;
     if (tag === 'cabin_style') {
       // Recheck the live spot: a stale prompt cannot recolor from another room or while seated.
@@ -1554,7 +1565,6 @@ export function createShipHull({
     if (tag === 'pilly_companion' && inHull) { window.PFP_PILLY?.open(); return true; }
     if (tag === 'parrot_cage' && inHull) { openParrotCage?.(); return true; }
     if (tag?.startsWith('crew_') && inHull) { openCrewRoom?.(Number(tag.slice(5))); return true; }
-    if (tag === 'chest') { try { houses?.openFor?.(SHIP_QUARTERS_ID); } catch {} return true; }
     if (tag === 'leave') return 'leave';
     if (tag === 'bed' || tag === 'desk') { // [bed-desk]
       const w = walker?.w, sp = interior?.userData?.rest?.[tag]; if (!w || !sp || !roomOrigin) return false;
