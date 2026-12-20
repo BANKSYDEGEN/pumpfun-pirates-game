@@ -872,7 +872,9 @@ export async function createDock(ctx) {
         const w = walker.w; for (const code in w.keys) w.keys[code] = false;
         w.joy.on = false; w.joy.x = w.joy.y = 0; w.jumpQ = false; w.speed = 0; w.drags.clear();
       } // phone pointer capture / held controller input cannot walk behind the wardrobe
-      if (!zip?.riding && !houses?.inHouse && !walker.freeSwim.active) ladders?.tick(dt); /* [dock-ladders] before the walker: swim into a ladder / JUMP next to it = climb */ walker.update(dt); houses?.tick?.(dt); /* [storage-houses] pin interior floor AFTER walker ground */ {
+      if (shipHull?.inHull) shipHull.tickLadder(dt, game.state === 'playing' && !anyModalOpen?.());
+      else if (!zip?.riding && !houses?.inHouse && !walker.freeSwim.active) ladders?.tick(dt); /* [dock-ladders] before the walker: swim into a ladder / JUMP next to it = climb */
+      walker.update(dt); houses?.tick?.(dt); /* [storage-houses] pin interior floor AFTER walker ground */ {
         const mid=myId(), id=(typeof mid==='function'?mid():mid)||'me', W=walker.w;
         const insideCandidate=harborOn() && W.active && !W.swim && !zip?.riding && !ladders?.climbing;
         stands.update(id,insideCandidate ? W : null);

@@ -11,6 +11,8 @@ import { createCrewRoomDisplay } from '../crew.js';
 import { syncCrewGear } from '../crewGear.js';
 import { crewGear } from '../crewLoadout.js';
 import { getLocalColors } from '../pirateGear.js';
+import { moveDir } from './ladders.js';
+import { ADM } from '../adminState.js';
 import { createRest, hullRestSpots, restPrompt } from './bedDesk.js'; // [bed-desk] t405u LIE IN BED (berth) / SIT AT DESK (chart table)
 
 export const HULL_CREW_SPOTS = Object.freeze([{ x: -2.8, y: 0.14, z: -4.15 }]);
@@ -1139,12 +1141,12 @@ export function createShipHull({
   document.body.appendChild(leaveBtn);
 
   let inHull = false, interior = null, roomOrigin = null, returnCtx = null, busy = false, camHold = false;
-  let lower = false, hatchRide = null;
+  let lower = false, hatchRide = null, hatchInShaft = false, hatchCooldown = 0, hatchWait = false, hatchKBefore, hatchKLast;
   const floorLocal = () => lower ? HOLD_FLOOR : QFLOOR;
   const stopHatchRide = () => {
     const w = walker?.w;
-    if (hatchRide && w?.ride === hatchRide) { w.ride = null; w.ridePose = null; w.jumpQ = false; }
-    hatchRide = null; lower = false;
+    if (hatchRide && w?.ride === hatchRide) { w.ride = null; w.jumpQ = false; releaseHatchPose(w); }
+    hatchRide = null; hatchInShaft = false; hatchCooldown = 0; hatchWait = false; lower = false;
   };
   let cabinStyle = 0, cabinPicture = 0; // Session-only. Never enters ship/account state or browser storage.
   function restActions(rp) {
@@ -1210,7 +1212,7 @@ export function createShipHull({
     if (camHold) return;
     if (!camera || !interior || !roomOrigin || !walker?.w) return;
     const w = walker.w;
-    if (hatchRide) {
+    if (hatchRide && hatchInShaft) {
       // Follow inside the shaft, avoiding the opaque deck edge on both transitions.
       camera.position.set(w.x+.50,w.y+1.47,w.z+.42);
       camera.lookAt(w.x,w.y+1.05,w.z-.16); camera.updateMatrixWorld?.(true);
@@ -1383,29 +1385,115 @@ export function createShipHull({
     if (inHull) leaveBtn.dispatchEvent(new CustomEvent('cq-leave-request', { bubbles: true }));
   });
 
-  function climbHatch(down) {
-    const w = walker?.w;
-    if (busy || !w?.active || w.ride || w.rest || w.air || w.swim || lower === down ||
-        prompts()?.a?.tag !== (down ? 'cargo_down' : 'cargo_up')) return false;
-    const O=roomOrigin, x0=w.x, z0=w.z, y0=O.y+floorLocal(), y1=O.y+(down?HOLD_FLOOR:QFLOOR);
+  function holdApproach(x,z) {
+    const dx=Math.abs(x-HOLD.x);
+    if (dx <= 1.18 && z >= 2.42 && z <= 3.82) return 'face';
+    // A player coming from the open hold naturally hits the back of the rungs.
+    // Mount around a stringer rather than passing through the blocked ladder.
+    if (dx <= .86 && z >= 1.12 && z <= 1.55) return 'back';
+    return null;
+  }
+  function usableHatch(w) {
+    if (!inHull || !roomOrigin || busy || !w?.active || w.ride || w.rest || ADM.frozen || ADM.noclip) return false;
+    return !(w.body ? w.body.air || w.body.swim : w.air || w.swim);
+  }
+  function tickLadder(dt, canMount = true) {
+    if (!inHull || !roomOrigin || !canMount) return;
+    const w=walker?.w;
+    hatchCooldown=Math.max(0,hatchCooldown-Math.max(0,dt));
+    if (!usableHatch(w)) return;
+    const dx=w.x-roomOrigin.x-HOLD.x, z=w.z-roomOrigin.z;
+    const move=moveDir(w);
+    if (hatchWait) {
+      if (!move || Math.abs(dx)>1.34 || z>4.31 || z<1.03) hatchWait=false;
+      else return;
+    }
+    if (hatchCooldown>0) return;
+    if (!lower) {
+      // Unlike the dock's water grab, merely walking past a dry hatch must not drop you.
+      if (Math.abs(dx)<.60 && z>HOLD.z+HOLD.hd+.19 && z<=3.84 && move?.[1]<-.58) climbHatch(true,'face');
+      return;
+    }
+    const approach=holdApproach(w.x-roomOrigin.x,z);
+    if (!approach) return;
+    if (approach==='back') {
+      if (w.jumpQ || move?.[1]>.36) climbHatch(false,approach);
+      return;
+    }
+    const dz=HOLD.footZ-z, distance=Math.hypot(dx,dz);
+    const toward=move && distance>0 && (-dx*move[0]+dz*move[1])/distance;
+    if (w.jumpQ || (move && distance<=1.20 && (toward>.25 || distance<.32))) climbHatch(false,approach);
+  }
+
+  function releaseHatchPose(w) {
+    const ud=pirate.object.userData;
+    if (hatchKLast!==undefined && ud.swimK===hatchKLast) {
+      if (hatchKBefore===undefined) delete ud.swimK;
+      else ud.swimK=hatchKBefore;
+    }
+    hatchKLast=hatchKBefore=undefined;
+    w.ridePose=null; w.pose='idle';
+  }
+  function climbHatch(down, approach = null) {
+    const w=walker?.w;
+    if (!usableHatch(w) || lower===down || hatchCooldown>0) return false;
+    const O=roomOrigin, lx=w.x-O.x, lz=w.z-O.z, y0=O.y+floorLocal(), y1=O.y+(down?HOLD_FLOOR:QFLOOR);
+    if (down && !hatchReach(lx,lz)) return false;
+    if (!down && !approach && !hatchReach(lx,lz)) approach=holdApproach(lx,lz);
+    if (!down && !approach && !hatchReach(lx,lz)) return false;
     const x=O.x+HOLD.x, shaft=O.z+HOLD.footZ, landing=O.z+HOLD.landZ;
-    const blend=(a,b,u)=>a+(b-a)*(u*u*(3-2*u)); let t=0;
+    const lift=1.35, exit=.45;
+    const route=[[w.x,w.z]];
+    if (approach==='back') {
+      const side=x+(lx<HOLD.x ? -1.13 : 1.13);
+      // Back contact is just outside the blocker; skirt its lateral padding.
+      route.push([side,w.z],[side,shaft]);
+    }
+    route.push([x,shaft]);
+    const lengths=route.slice(1).map(([x2,z2],i)=>Math.hypot(x2-route[i][0],z2-route[i][1]));
+    const distance=lengths.reduce((a,b)=>a+b,0), approachTime=Math.max(.25,distance/3);
+    const total=approachTime+lift+exit;
+    const bend=(a,b,u)=>a+(b-a)*(u*u*(3-2*u)); let t=0;
     w.jumpQ=false; w.speed=0; w.zipVx=w.zipVz=null;
-    w.camYaw=w.yaw=Math.PI; w.ridePose='ladder';
+    w.ridePose=null; hatchKBefore=pirate.object.userData.swimK; hatchKLast=undefined;
     w.ride=hatchRide=(dt)=>{
-      t=Math.min(2.35,t+Math.min(Math.max(0,dt),.1));
-      const k=t/2.35;
-      if(k<.24) { const u=k/.24; w.x=blend(x0,x,u);w.z=blend(z0,shaft,u);w.y=y0; }
-      else if(k<.79) { w.x=x;w.z=shaft;w.y=blend(y0,y1,(k-.24)/.55); }
-      else { const u=(k-.79)/.21;w.x=x;w.z=blend(shaft,landing,u);w.y=y1; }
-      w.yaw=Math.PI; w.jumpQ=false;
-      if(k<1) return 'active';
+      dt=Math.min(Math.max(0,dt),.1);t=Math.min(total,t+dt);
+      hatchedFrame(t,dt);
+      w.jumpQ=false;
+      if (t<total) return 'active';
       lower=down;
-      hatchRide=null; w.ride=null; w.ridePose=null;
+      hatchRide=null; hatchInShaft=false; hatchCooldown=.8; hatchWait=true;
+      w.ride=null; releaseHatchPose(w);
       w.x=x;w.z=landing;w.y=y1;
       toast(down ? '⚓ LOWER CARGO HOLD' : "⚓ CAPTAIN'S QUARTERS",1500);
       return 'done';
     };
+    function hatchedFrame(t,dt) {
+      const k=(t-approachTime)/lift; let pose=null;
+      hatchInShaft=k>=0 && k<=1 || down && t<approachTime && w.z-O.z <3.4;
+      if (k<0) {
+        let left=distance*Math.min(1,t/approachTime), i=0;
+        while (i<lengths.length-1 && left>lengths[i]) left-=lengths[i++];
+        const u=lengths[i]>1e-6?left/lengths[i]:1, [ax,az]=route[i], [bx,bz]=route[i+1];
+        w.x=ax+(bx-ax)*u;w.z=az+(bz-az)*u;w.y=y0;
+        if (down) w.yaw=Math.PI;
+        else if (lengths[i]>1e-6) w.yaw=Math.atan2(bx-ax,bz-az);
+      } else if (k<1) {
+        w.x=x;w.z=shaft;w.y=bend(y0,y1,k);w.yaw=Math.PI;
+        const yk=(w.y-y0)/(y1-y0);
+        pose=.72*(down?1-yk:yk);
+      } else {
+        const u=Math.min(1,(t-approachTime-lift)/exit);
+        w.x=x;w.z=bend(shaft,landing,u);w.y=y1;w.yaw=down?0:Math.PI;
+      }
+      w.ridePose=pose===null?null:'ladder';
+      if (pose===null) { if (hatchKLast!==undefined) releaseHatchPose(w); }
+      else pirate.object.userData.swimK=hatchKLast=pose;
+      if (!w.drags?.size) {
+        const turn=Math.atan2(Math.sin(w.yaw-w.camYaw),Math.cos(w.yaw-w.camYaw));
+        w.camYaw+=turn*Math.min(1,dt*4.5);
+      }
+    }
     return true;
   }
 
@@ -1415,7 +1503,7 @@ export function createShipHull({
     if (hatchRide) return { a: null, b: null };
     if (lower) {
       const w=walker.w;
-      const close=hatchReach(w.x-roomOrigin.x,w.z-roomOrigin.z);
+      const close=hatchReach(w.x-roomOrigin.x,w.z-roomOrigin.z) || holdApproach(w.x-roomOrigin.x,w.z-roomOrigin.z);
       return { a: close ? { tag:'cargo_up',label:'CLIMB UP · CAPTAIN’S QUARTERS',key:'E',primary:true } : null, b:null };
     }
     if (rest.posed) return { a: rest.prompt(), b: null }; // [bed-desk] lying / seated: E = GET UP (nothing else)
@@ -1445,7 +1533,7 @@ export function createShipHull({
   }
 
   function act(tag) {
-    if (tag === 'cargo_down' || tag === 'cargo_up') return climbHatch(tag==='cargo_down');
+    if (tag === 'cargo_down' || tag === 'cargo_up') return prompts()?.a?.tag === tag && climbHatch(tag==='cargo_down');
     if (lower || hatchRide) return false;
     if (tag === 'cabin_style') {
       // Recheck the live spot: a stale prompt cannot recolor from another room or while seated.
@@ -1534,6 +1622,7 @@ export function createShipHull({
     get returnCtx() { return returnCtx; },
     get interior() { return interior; },
     get roomOrigin() { return roomOrigin; },
+    tickLadder,
     get belowDeck() { return lower; }, get climbingHold() { return !!hatchRide; },
     get posed() { return rest.posed; }, get restKind() { return rest.kind; }, standUp: (why = 'hit') => rest.end(why), rest, // [bed-desk]
     SHIP_QUARTERS_ID, SHIP_QUARTERS_SLOTS, HULL_COMBAT_LOCK_S,
