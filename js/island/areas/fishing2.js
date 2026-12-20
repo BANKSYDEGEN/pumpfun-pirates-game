@@ -1,65 +1,39 @@
 import { formatGoldAmount } from '../../goldFormat.js';
 // [fish2] PUMPFUN PIRATES fishing, round 2 (BANKSY 3:43 PM: "improve the fishing" + "show the fish they catch"). Grandpa Gill's dock (lagoon.js).
 //   cast: the pirate turns to the water and swings the rod, the bobber flies out on a real line (sagging), splash + ripples
-//   wait: fish shadows cruise under the dock; one comes to the float and NIBBLES (little twitches + plips: pressing now spooks it)
+//   wait: fish cruise past the dock; a shadow approaches the float and NIBBLES (little twitches + plips: pressing now spooks it)
 //   bite: the float is yanked under, a splash, a "!" sound, a pulsing ring: press within ~1.6 s to HOOK it
 //   fight: a timing bar (tap the prompt / E / the touch button / a pad's A, all the same press) when the marker is in the green zone;
 //          a miss strains the line, 3 misses = it snaps. Rarer fish: smaller + faster zone, more pulls (server flag fish_reel, see below)
-//   land: THE ACTUAL FISH is reeled up out of the water on the line (a low-poly 3D model per species, sized by its length), the pirate
+//   land: THE ACTUAL FISH is reeled up out of the water on the line (the same rig as the lake, sized by catch length), the pirate
 //         holds it up for the camera, and a catch card shows its picture (assets/items/fish_*.webp), name, rarity, length + weight
 // The SERVER rolls every fish that reaches the bag: with fish_reel OFF (default) the landing calls inv_fish (the same action as before) and
 // shows the fish it returns; with fish_reel ON the bite gets a signed ticket (species rolled at the bite, only the rarity told) and the
 // landing redeems it (inv_fish_land). Off switches: &fish2=0 (the old cast / wait / REEL IN prompt) and the fish_reel flag (server).
 import * as THREE from 'three';
-import { Kit, M, box, cyl, ball, W, C, hash } from './common.js';
+import { swimMesh } from '../../swimRig.js';
+import { Kit, M, cyl, ball, W, C, hash } from './common.js';
 import { FISH as CAT, RARITY_COLOR } from '../../inventory/catalog.js';
 
 export const FISH2 = (() => { try { return new URLSearchParams(location.search).get('fish2') !== '0'; } catch { return false; } })();
 import { TIERS, STRIKES, FIGHT_S, BITE_S, fishKg, fmtKg, showLen, makeReelFight, stepReel, reelPull, atRodStation } from './fishTune.js'; // the numbers (node-tested)
 export { TIERS, fishKg, showLen };
 
-// ---------- the 3D fish (nose +x, 1 unit long, centred; built once per species, ~150-600 tris each) ----------
-const hsl = (h, s, l) => new THREE.Color().setHSL(h, s, l).getHex();
-function eyes(k, x, y, z, r = 0.05) { for (const s of [-1, 1]) { W(k, ball(r, 6, 4), 0xffffff, M(x, y, s * z), false); W(k, ball(r * 0.6, 5, 3), 0x111111, M(x + r * 0.35, y, s * (z + r * 0.45)), false); } }
-function tail(k, x, h, c, len = 0.3, spread = 1) { W(k, cyl(0, h, len, 4), c, M(x - len / 2, 0, 0, 0, 0, -Math.PI / 2, [1 * spread, 1, 0.12])); }
-function fin(k, x, y, h, len, c, lean = 0) { W(k, cyl(0, len / 2, h, 4), c, M(x, y + h / 2, 0, 0, 0, lean, [1, 1, 0.12]), false); }
-function bodyFish(k, { h, w, col, fins, tailH, tailLen = 0.3 }) { W(k, ball(0.5, 12, 8), col, M(0.08, 0, 0, 0, 0, 0, [0.84, h, w])); tail(k, -0.32, tailH, fins, tailLen);
-  for (const side of [-1,1]) {
-    W(k,ball(1,6,4),fins,M(.10,-h*.14,side*w*.45,side*.42,0,.24,[.11,h*.085,.017]),false);
-    W(k,ball(1,6,4),0xbadad4,M(.24,0,side*w*.45,side*.24,0,-.17,[.012,h*.29,.018]),false);
-  }
-}
-function serpent(k, n, col, r0, amp, headC) { // a chain of balls along an S curve (eel / leviathan)
-  for (let i = 0; i < n; i++) { const u = i / (n - 1), x = 0.5 - u, z = Math.sin(u * Math.PI * 2) * amp, r = r0 * (1 - u * 0.65) * (i === 0 ? 1.05 : 1);
-    W(k, ball(r, 8, 6), col, M(x, Math.sin(u * 5) * 0.02, z, 0, 0, 0, [1.25, 1, 0.9]), i === 0); } return headC; }
+// Each catch uses its swimming model. Lighter catches struggle faster and
+// tire sooner on the line. Arguments are species, angular rate and decay.
 export const LOOK = {
-  minnow: (k) => { bodyFish(k, { h: 0.3, w: 0.18, col: (p) => p.y > 0.06 ? 0x6f8496 : p.y < -0.08 ? 0xf2f6f8 : 0xc9d6df, fins: 0xa9bccb, tailH: 0.13 });
-    fin(k, 0.0, 0.1, 0.1, 0.16, 0x8fa3b3, -0.3); eyes(k, 0.36, 0.03, 0.06, 0.04); },
-  perch: (k) => { bodyFish(k, { h: 0.46, w: 0.24, col: (p) => p.y < -0.12 ? 0xf3e8b0 : Math.sin(p.x * 28) > 0.35 ? 0x354419 : 0xc2b23a, fins: 0xff7a2a, tailH: 0.17 });
-    for (let i = 0; i < 4; i++) fin(k, 0.12 - i * 0.09, 0.16, 0.16 - i * 0.02, 0.1, i % 2 ? 0x2e3a14 : 0x6b7a22, -0.25); fin(k, -0.05, -0.2, -0.08, 0.1, 0xff7a2a); eyes(k, 0.37, 0.05, 0.08, 0.05); },
-  snapper: (k) => { bodyFish(k, { h: 0.56, w: 0.24, col: (p) => hsl(((0.55 - p.x) * 1.2 + 1) % 1, 0.85, p.y < -0.15 ? 0.75 : 0.56), fins: 0xff5aa0, tailH: 0.22 });
-    fin(k, 0.05, 0.2, 0.17, 0.32, 0xff8a3a, -0.2); fin(k, -0.02, -0.24, -0.1, 0.16, 0x9a5aff); eyes(k, 0.36, 0.07, 0.09, 0.055); },
-  eel: (k) => { serpent(k, 9, (p) => (Math.sin(p.x * 61) * Math.sin(p.z * 57 + p.y * 40) > 0.35 ? 0x2a1d0c : 0xb4943e), 0.075, 0.07);
-    W(k, cyl(0, 0.05, 0.16, 4), 0x8a6e2a, M(-0.56, 0, 0, 0, 0, -Math.PI / 2, [1, 1, 0.15]), false); eyes(k, 0.55, 0.03, 0.05, 0.028); },
-  pike: (k) => { W(k, ball(0.5, 12, 8), (p) => p.y < -0.06 ? 0xe4ebc4 : (Math.sin(p.x * 40) * Math.sin(p.y * 70) > 0.4 ? 0xc8d87a : 0x55733a), M(0.0, 0, 0, 0, 0, 0, [0.82, 0.2, 0.17]));
-    W(k, cyl(0.0, 0.07, 0.2, 5), 0x4a6632, M(0.48, -0.005, 0, 0, 0, -Math.PI / 2, [1, 1, 0.75]));
-    for (let i = 0; i < 4; i++) W(k, cyl(0, 0.008, 0.03, 3), 0xffffff, M(0.42 + i * 0.03, -0.03, 0.035), false);
-    tail(k, -0.36, 0.12, 0x6d7d30, 0.22); fin(k, -0.22, 0.07, 0.09, 0.12, 0x6d7d30, -0.3); eyes(k, 0.36, 0.035, 0.06, 0.035); },
-  carp: (k) => { bodyFish(k, { h: 0.62, w: 0.3, col: (p) => Math.sin(p.x * 46 + Math.sin(p.y * 46) * 1.5) > 0.6 ? 0xffe27a : p.y < -0.18 ? 0xffe9a8 : 0xffbf2a, fins: 0xff9a18, tailH: 0.24 });
-    fin(k, 0.0, 0.24, 0.16, 0.36, 0xffa424, -0.15); fin(k, -0.04, -0.26, -0.11, 0.18, 0xff9a18);
-    for (const s of [-1, 1]) W(k, cyl(0.007, 0.004, 0.16, 3), 0xb8781a, M(0.47, -0.06, s * 0.05, 0, 0.9, s * 0.4), false); eyes(k, 0.37, 0.06, 0.11, 0.05); },
-  koi: (k) => { bodyFish(k, { h: 0.42, w: 0.24, col: (p) => (Math.sin(p.x * 13 + 1) + Math.cos(p.z * 21 + p.y * 9) > 1.0 ? 0x2a3550 : Math.sin(p.x * 9 - 2) > 0.7 ? 0x7fb2ff : 0xf4f6ff), fins: 0xd8e8ff, tailH: 0.34, tailLen: 0.42 });
-    fin(k, 0.02, 0.17, 0.2, 0.34, 0xd8e8ff, -0.3); for (const s of [-1, 1]) W(k, cyl(0, 0.12, 0.26, 4), 0xe4efff, M(0.12, -0.12, s * 0.13, 0, s * 0.5, -2.2, [1, 1, 0.12]), false); eyes(k, 0.37, 0.04, 0.09, 0.045); },
-  leviathan: (k) => { serpent(k, 11, (p) => p.y > 0.04 ? 0x1f5a6a : 0x5b8a7a, 0.12, 0.09);
-    for (let i = 1; i < 10; i++) { const u = i / 10; W(k, cyl(0, 0.05 * (1 - u * 0.5), 0.14 * (1 - u * 0.5), 4), i % 2 ? 0x7a3ad0 : 0x4a1f8a, M(0.5 - u, 0.1 * (1 - u * 0.65), Math.sin(u * Math.PI * 2) * 0.09, 0, 0, -0.3), false); }
-    W(k, box(0.16, 0.05, 0.14), 0x173f4a, M(0.6, -0.06, 0, 0, 0, -0.25)); for (let i = 0; i < 3; i++) W(k, cyl(0, 0.012, 0.05, 3), 0xffffff, M(0.56 + i * 0.03, -0.035, 0.045), false);
-    for (const s of [-1, 1]) W(k, cyl(0, 0.03, 0.14, 4), 0x9a5aff, M(0.48, 0.1, s * 0.07, 0, 0, 0.9), false);
-    W(k, cyl(0, 0.13, 0.26, 4), 0x4a1f8a, M(-0.62, 0, 0.0, 0, 0, -Math.PI / 2, [1, 1, 0.15]), false);
-    for (const s of [-1, 1]) { W(k, ball(0.035, 6, 4), 0xffe066, M(0.56, 0.05, s * 0.085), false); W(k, ball(0.018, 5, 3), 0x111111, M(0.575, 0.05, s * 0.1), false); } },
+  minnow: (k) => k('minnow', 24, 1.65),
+  perch: (k) => k('perch', 17, 1.18),
+  snapper: (k) => k('snapper', 19, 1.23),
+  eel: (k) => k('eel', 12, .71),
+  pike: (k) => k('pike', 14, .88),
+  carp: (k) => k('carp', 11, .94),
+  koi: (k) => k('koi', 10, 1.1),
+  leviathan: (k) => k('leviathan', 7, .58),
 };
 
 // ---------- the module: lagoon.js owns the dock + Gill and hands this its group, the bobber spot and the lake height ----------
-export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal }) {
+export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal, low = false }) {
   const st = { mode: 'idle', t: 0, t0: 0, tb: 0, nib: [], api: null, me: null, fish: null, catchR: null, tier: 'common', ticket: null, ticketAt: 0, token: 0 };
   const tgt = new THREE.Vector3(), tip = new THREE.Vector3(), V = new THREE.Vector3();
   // rod (in the pirate's hand while fishing), line, bobber, ripples, splash drops, fish shadows
@@ -76,13 +50,28 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal })
   const dropGeo = new THREE.SphereGeometry(0.06, 5, 3), dropMat = new THREE.MeshBasicMaterial({ color: 0xe8f6ff }), drops = [];
   for (let i = 0; i < 14; i++) { const d = new THREE.Mesh(dropGeo, dropMat); d.visible = false; d.userData = { v: new THREE.Vector3(), life: 0 }; near.add(d); drops.push(d); }
   const shadowMat = new THREE.MeshBasicMaterial({ color: 0x0b1a22, transparent: true, opacity: 0.50, depthWrite: false });
-  const shadows = [0, 1, 2, 3, 4].map((i) => { const s = new THREE.Mesh(new THREE.CircleGeometry(0.5, 10), shadowMat); s.rotation.x = -Math.PI / 2; s.scale.set(0.5 + hash(i, 1) * 0.6, 1.1 + hash(i, 2), 1);
+  const shadows = [0, 1, 2, 3, 4].map((i) => { const s = new THREE.Mesh(new THREE.CircleGeometry(0.5, 10), shadowMat); s.rotation.x = -Math.PI / 2; s.scale.set(.14 + hash(i, 1) * .08, .39 + hash(i, 2) * .16, 1); s.visible = false;
     s.userData = { a: hash(i, 3) * 6.28, r: 3 + hash(i, 4) * 6, w: (0.15 + hash(i, 5) * 0.2) * (i % 2 ? 1 : -1) }; s.position.y = lakeY - 0.24; s.renderOrder = 2; near.add(s); return s; });
   const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 7, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
   glow.visible = false; near.add(glow);
   const halo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.85, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
   halo.visible = false; near.add(halo);
-  const models = {}; const model = (id) => { if (!models[id]) { const k = new Kit(); (LOOK[id] || LOOK.minnow)(k); const g = k.build(MATS, OUT), p = new THREE.Group(); p.add(g); p.visible = false; near.add(p); models[id] = p; } return models[id]; };
+  const models = {}, catchClock = { value: 0 };
+  function rigCatch(kind, rate, decay) {
+    const fish = swimMesh(kind, low, 1, catchClock, { landed: true });
+    fish.name = 'catch_' + kind;
+    // Fishing poses use the +X axis while all swimmers face +Z.
+    fish.setMatrixAt(0, new THREE.Matrix4().makeRotationY(Math.PI / 2));
+    fish.userData.struggle = age => {
+      catchClock.value = age;
+      fish.userData.pose(0, 0, rate, .11 + Math.exp(-age * decay), 0);
+      fish.userData.flush();
+    };
+    fish.visible = false;
+    near.add(fish);
+    return fish;
+  }
+  const model = id => (models[id] ??= (LOOK[id] || LOOK.minnow)(rigCatch));
   // ---------- small helpers ----------
   const sfx = (k, a) => st.api?.sfx?.(k, a);
   const ripple = (x, z, big = 1) => { const r = rings.reduce((a, b) => (a.userData.t < b.userData.t ? a : b)); r.userData.t = st.t; r.userData.big = big; r.position.set(x, lakeY + 0.05, z); };
@@ -101,7 +90,15 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal })
   }
   // ---------- per frame ----------
   function tick(t, dt) { st.t = t; if (st.mode !== 'idle' && !present()) leave(); const me = st.me;
-    for (const s of shadows) { const u = s.userData; if (st.mode === 'nibble' || st.mode === 'bite') { if (s === st.nibFish) { s.position.x += (bob.position.x - s.position.x) * Math.min(1, dt * 1.5); s.position.z += (bob.position.z + 0.45 - s.position.z) * Math.min(1, dt * 1.5); continue; } }
+    for (const s of shadows) {
+      // Only the bite indicator needs a proxy before the server reveals a catch.
+      s.visible = s === st.nibFish && (st.mode === 'nibble' || st.mode === 'bite');
+      const u = s.userData;
+      if (s.visible) {
+        s.position.x += (bob.position.x - s.position.x) * Math.min(1, dt * 1.5);
+        s.position.z += (bob.position.z + 0.45 - s.position.z) * Math.min(1, dt * 1.5);
+        continue;
+      }
       u.a += u.w * dt; s.position.x = dock.x + Math.cos(u.a) * u.r; s.position.z = dock.z1 - 8 + Math.sin(u.a) * u.r * 0.7; s.rotation.z = -u.a - (u.w > 0 ? 0 : Math.PI); }
     for (const r of rings) { const a = t - r.userData.t; if (a > 1.4 || a < 0) { r.material.opacity = 0; continue; } r.scale.setScalar(1 + a * 2.6 * (r.userData.big || 1)); r.material.opacity = 0.75 * (1 - a / 1.4); }
     for (const d of drops) { const u = d.userData; if (u.life <= 0) continue; u.life -= dt; u.v.y -= 9.8 * dt; d.position.addScaledVector(u.v, dt); if (u.life <= 0 || d.position.y < lakeY) { u.life = 0; d.visible = false; } }
@@ -210,11 +207,12 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal })
   // ---------- the catch: out of the water on the line -> held up -> the card ----------
   function startShow(t) { const c = st.catchR, info = CAT[c.id] || { rarity: 'common', name: c.id }, len = showLen(c.cm || 20);
     c.rarity = info.rarity; c.name = info.name; c.kg = fishKg(c.id, c.cm || 20); const j = journal.add(c); c.isNew = j.isNew; c.rec = j.rec; c.n = j.n; c.of = j.of; c.pearl = j.pearl;
-    const m = model(c.id); m.visible = true; m.scale.setScalar(len); m.position.copy(bob.position); st.fish = m; st.mode = 'show'; st.t0 = t; st.from = bob.position.clone(); bob.visible = false;
+    const m = model(c.id); m.rotation.set(0, 0, 0); m.userData.struggle(0); m.visible = true; m.scale.setScalar(len); m.position.copy(bob.position); st.fish = m; st.mode = 'show'; st.t0 = t; st.from = bob.position.clone(); bob.visible = false;
     splash(bob.position.x, bob.position.z, 14, 4); sfx('catch', ['common', 'uncommon', 'rare', 'epic', 'legendary'].indexOf(c.rarity));
     const col = new THREE.Color(RARITY_COLOR[c.rarity] || '#ffffff'); glow.material.color.copy(col); halo.material.color.copy(col);
     glow.visible = c.rarity === 'rare' || c.rarity === 'epic' || c.rarity === 'legendary'; glow.position.set(st.from.x, lakeY + 3.4, st.from.z); halo.visible = c.rarity !== 'common'; }
   function showTick(t, dt) { const c = st.catchR, m = st.fish, u = t - st.t0, me = st.me; if (!m) return reset();
+    m.userData.struggle(u);
     glow.material.opacity = glow.visible ? 0.35 * Math.max(0, 1 - u / 2.2) : 0;
     if (u < 0.9) { const k = u / 0.9, e = k * k * (3 - 2 * k); placeRod(); rodPivot.visible = line.visible = true; m.position.set(st.from.x + (tip.x - st.from.x) * e, st.from.y + (tip.y - 0.5 - st.from.y) * e + Math.sin(k * Math.PI) * 1.4, st.from.z + (tip.z - st.from.z) * e);
       m.rotation.set(0, Math.atan2(tip.x - st.from.x, tip.z - st.from.z) - Math.PI / 2, Math.PI / 2 * e + Math.sin(t * 22) * 0.35); V.copy(m.position); V.y += 0.25; setLine(tip, V, 0); halo.visible = false; return; }
@@ -277,6 +275,16 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal })
     label() { return { idle: 'CAST YOUR LINE', cast: 'CASTING…', wait: 'WAIT FOR THE BITE…', nibble: 'STEADY… SOMETHING\'S NIBBLING', bite: 'HOOK IT!', hook: 'HOOKED!', fight: 'REEL IN', land: 'LANDING IT…', show: 'CAST AGAIN' }[st.mode] || 'CAST YOUR LINE'; },
     player(me, api) { st.me = me; st.api = api; if (!present()) leave(); },
     leave,
-    dispose() { leave(); st.me = st.api = null; ui.dispose(); lineGeo.dispose(); line.material.dispose(); },
+    dispose() {
+      leave();
+      for (const m of Object.values(models)) {
+        m.removeFromParent();
+        m.geometry.dispose(); // also releases the spine texture
+        m.material.dispose();
+        m.dispose();
+      }
+      st.me = st.api = null;
+      ui.dispose(); lineGeo.dispose(); line.material.dispose();
+    },
   };
 }

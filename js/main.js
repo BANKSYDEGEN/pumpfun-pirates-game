@@ -2,6 +2,7 @@ import {writeRoofs} from './weatherRoofs.js';
 import { createUnderwaterLook } from './dock/underwaterLook.js';
 import { BUILD_VERSION } from './buildVersion.js';
 import { seaLife } from "./seaLife.js";
+import { breachSpray, waterSampler } from './breachSpray.js';
 import { formatGoldAmount, setGoldText, heldGold } from './goldFormat.js';
 import { renderPixelRatio, sceneSamples } from './graphicsBudget.js';
 import { createGameplayHint } from './hudDeclutter.js';
@@ -271,9 +272,11 @@ const winterFog = new THREE.Color(0xc5dcec);
 const fx = new FX(scene, FXQ);
 const bolt = createBolt(); scene.add(bolt.mesh);
 const islands = createIslands(quality); scene.add(islands.group);
+const wildlifeWater = waterSampler(waveHeight, ocean.mesh.userData.step);
+const spray = breachSpray(scene, FXQ, wildlifeWater);
 const dolphinView = new THREE.Vector3();
 const wildlifeView={submerged:false,camera:camera.position,shoreFish:null,shoreCount:0,shoreGround:null};
-const updateWildlife = seaLife(scene, islands, waveHeight, FXQ, (x,z,size,distance) => {
+const updateWildlife = seaLife(scene, islands, wildlifeWater, FXQ, (x,z,size,distance) => {
   ocean.addSplash(x,z,Math.min(5,size*0.7),game.t);
   sfx.splash(Math.min(0.34,size*0.055)*(1-distance/85));
 }, ULTRA ? ocean.addSwimmer : null, (x,y,z,heading,scale) => {
@@ -281,7 +284,7 @@ const updateWildlife = seaLife(scene, islands, waveHeight, FXQ, (x,z,size,distan
   const d2=dx*dx+dy*dy+dz*dz;
   if(d2>38*38 || dy>-.35 || dx*dolphinView.x+dy*dolphinView.y+dz*dolphinView.z<.65*Math.sqrt(d2))return;
   ocean.addDolphin(x,y,z,heading,scale,d2);
-});
+}, spray.burst, { defer: true, balanced: FXQ === 'high' });
 // [Raul] PUMPFUN PIRATES island in the PvP queue harbor (preview): loaded on first harbor visit, shown + solid only while you
 // sail the harbor (never solo / Waves / the arena). The harbor zone also clears the old rocks (and the old lighthouse stack)
 // inside r 470 for open water and frames the edge with a few curated islets. ?harborIsland=0 = the original harbor.
@@ -1884,6 +1887,7 @@ function frame() {
   wildlifeView.shoreCount=ocean.uniforms.uFishCount?.value||0; // before real-pod optical submissions
   wildlifeView.shoreGround=dock?.world?.ground||null;
   updateWildlife(t, oc, game.state === "playing", wildlifeView);
+  spray.tick(t, game.state === "playing");
   if (HIGH) { sun.target.position.set(oc.x, 0, oc.z); sun.position.copy(sun.target.position).add(SUN_OFF); } // [Emerly] oc = ship, or the walker on foot
   rain.uniforms.uCam.value.copy(camera.position);
   const separateRoom=!!dock?.indoorWeatherBlocked;

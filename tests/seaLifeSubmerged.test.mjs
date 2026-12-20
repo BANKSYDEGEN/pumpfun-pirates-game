@@ -5,7 +5,8 @@ import * as T from '../vendor/three-0.165.0/build/three.module.min.js';
 import { readFileSync } from 'node:fs';
 register('./helpers/threeLoader.mjs',import.meta.url);
 const { seaLife } = await import('../js/seaLife.js');
-const { waveHeight, stepSeaWeather } = await import('../js/ocean.js');
+const { waterSampler } = await import('../js/breachSpray.js');
+const { waveHeight, stepSeaWeather, createOcean } = await import('../js/ocean.js');
 
 const m=new T.Matrix4(), p=new T.Vector3();
 // Near-player, regular ocean grid. Mirror the two actual PlaneGeometry
@@ -19,29 +20,47 @@ function surface(x,z,t,cell){
 }
 
 test('normal swimmers stay submerged at their actual deformed fin, nose and tail vertices on all grids',()=>{
-  for(const [tier,cell] of [['low',5],['high',900/260],['ultra',1200/440]]){
+  for(const tier of ['low','high','ultra']){
+    const ocean=createOcean(tier),cell=ocean.mesh.userData.step;
+    const sample=waterSampler(waveHeight,cell);
+    const palettes=new Map();
     const scene=new T.Scene(), streams=[];
-    const update=seaLife(scene,{isFree:()=>true,harborZone:{wildlifeLand:()=>false}},waveHeight,tier,()=>{},(...x)=>streams.push(x));
+    const update=seaLife(scene,{isFree:()=>true,harborZone:{wildlifeLand:()=>false}},sample,tier,()=>{},(...x)=>streams.push(x));
     for (let i=0;i<220;i++) {
-      // Samples 22s (both mammal breach windows occur later).
+      // Sample all shark and whale variants before the first breach.
       const t=i/10;
       stepSeaWeather(.1,i<70?0:i<140?.42:1);
-      streams.length=0; update(t,{x:27,z:-8},true);
+      streams.length=0; update(t,{x:27+140.6*(i%4),z:-8},true);
       for(const mesh of scene.children){
-        const kind=mesh.name.slice(4), axis=/fish|shark/.test(kind)?'x':'y', speed={fish:5,shark:4,dolphin:8,whale:4.5}[kind],
-          length={fish:.83,shark:4.9,dolphin:3.3,whale:16}[kind], wagRate=+(speed/length*4+1).toFixed(2);
+        const kind=mesh.name.slice(4), axis=/fish|shark/.test(kind)?'x':'y';
+        if(!palettes.has(mesh)){
+          const shader={...T.ShaderLib.phong,uniforms:{}};
+          mesh.material.onBeforeCompile(shader);
+          palettes.set(mesh,shader.uniforms.swimBones.value.image);
+        }
+        const {width,data}=palettes.get(mesh);
+        const fins=mesh.geometry.attributes.fin;
         for(let j=0;j<mesh.count;j++){
           mesh.getMatrixAt(j,m);const verts=mesh.geometry.attributes.position;
           for(let k=0;k<verts.count;k++){
             p.fromBufferAttribute(verts,k);
-            p[axis]+=T.MathUtils.smoothstep(-p.z,0,.54)*.115*Math.sin(t*wagRate+p.z*6+j*2.4);
+            // Mirror the neighboring eight-joint spine transforms and tip motion from the
+            // actual GPU palette instead of assuming a sinusoidal tail.
+            const bone=T.MathUtils.clamp((.16-p.z)/.085,0,6.99999);
+            const base=(j*width+Math.floor(bone))*4, w=bone%1;
+            const c=(1-w)*data[base]+w*data[base+4],s=(1-w)*data[base+1]+w*data[base+5];
+            const old=p[axis], tip=(j*width+8)*4, sign=Math.sign(p.x);
+            p[axis]=old*c+p.z*s+(1-w)*data[base+2]+w*data[base+6];
+            p.z=p.z*c-old*s+(1-w)*data[base+3]+w*data[base+7];
+            p.y+=fins.getX(k)*(data[tip]+sign*data[tip+1]);
             p.applyMatrix4(m);
-            assert.ok(p.y<surface(p.x,p.z,t,cell)-.13,[tier,kind,t,p.toArray()]);
+            if(!(p.y<surface(p.x,p.z,t,cell)-.13))assert.fail([tier,kind,t,p.toArray()].join(' '));
           }
         }
       }
       for(const [x,y,z] of streams)assert.ok(y<surface(x,z,t,cell)-.25);
     }
+    ocean.mesh.geometry.dispose();ocean.mesh.material.dispose();ocean.uniforms.uNoise.value.dispose();
   }
   stepSeaWeather(.1,null);
 });

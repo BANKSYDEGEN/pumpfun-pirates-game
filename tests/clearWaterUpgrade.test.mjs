@@ -20,7 +20,8 @@ test('ocean material enables Beer-Lambert shallow transparency while keeping dep
       const frag = o.mesh.material.fragmentShader;
       assert.ok(frag.includes('bool hasCoast = false;'));
       assert.ok(frag.includes('float seeThrough = 0.0;'));
-      assert.ok(frag.includes('float waterAlpha = clamp(1.0 - seeThrough * .88, 0.10, 1.0);'));
+      assert.ok(frag.includes('float waterAlpha = clamp(1.0 - seeThrough * .88 - .30 * shelfWindow, 0.10, 1.0);'));
+      assert.ok(frag.includes('shelfClarity * smoothstep(.30,.78,V.y)'));
       assert.ok(frag.includes('gl_FragColor = vec4(mix(seaC, hzCol, hz), waterAlpha);'));
       assert.doesNotMatch(frag, /WebGLRenderTarget|CubeCamera/);
     }

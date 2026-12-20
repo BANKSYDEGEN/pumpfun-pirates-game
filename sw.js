@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v836'; // Clearer coastal and fresh water looking down.
+const VERSION = 'pfp-v837'; // Rigged marine life and catchable lagoon species.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
 // prev: const VERSION = 'pfp-v825'; // Optimize phone VRAM/crashes and PC+phone FPS
 // prev: const VERSION = 'pfp-v823'; // Harbor Plaza's winter tree and grounded cottage lanterns
@@ -117,7 +117,7 @@ const SHELL = [
   "./css/islandShop.css",
   "./css/account.css",
   "./js/main.js", "./js/buildVersion.js",
-  "./js/seaLife.js",
+  "./js/seaLife.js", "./js/fishForms.js", "./js/marineForms.js", "./js/whaleForms.js", "./js/swimRig.js", "./js/breachSpray.js",
   "./js/island/gallowsLookout.js",
   "./js/preloadList.js", // [v330 perf] generated harbor module list (main.js imports it)
   "./js/onfoot/coliseumSpectators.js",

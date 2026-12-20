@@ -1,123 +1,15 @@
-// Local ambience only. One indexed school per species. All measurements in
-// body lengths with the nose on +Z. Mammals flex vertically, fish laterally.
+// Local wildlife only. Real swimmers use the same positions for surface
+// transmission, bubbles and spray. Body lengths in metres, nose faces +Z.
 import * as T from 'three';
 import { seaWildlifeEnvelope } from './ocean.js';
+import { swimMesh } from './swimRig.js';
+import { sharkKinds } from './marineForms.js';
 
-// Rings: longitudinal position, width, depth and vertical center in body
-// lengths. Give each species a distinct silhouette without another mesh or
-// spending triangles: compressed fish, shark wedge, dolphin beak, whale brow.
-const SHAPES = {
-  fish: {
-    colors: [0x374f53, 0xb7b9ad, 0x6d7c79], eye: [.048,.026,.30],
-    rings: [[-.46,.008,.014,0],[-.35,.018,.027,0],[-.24,.038,.067,0],[-.12,.063,.111,0],[.02,.073,.137,0],[.15,.072,.130,0],[.25,.060,.104,0],[.31,.044,.073,0],[.38,.029,.052,0],[.45,.019,.023,0],[.50,.006,.009,0]],
-    dorsal: [[0,.09,.15],[0,.19,.05],[0,.07,-.19],[.017,.112,-.02]],
-    pectoral: [[.051,.003,.24],[.15,-.061,.004],[.058,-.034,.11],[.076,-.027,.14]],
-    tail: [.127,.57,.010],
-  },
-  shark: {
-    colors: [0x34424a, 0xb7c0bd, 0x626f71], eye: [.078,.029,.31],
-    rings: [[-.46,.012,.013,0],[-.35,.026,.025,0],[-.22,.054,.042,0],[-.08,.083,.071,0],[.07,.105,.103,0],[.19,.102,.095,-.006],[.29,.087,.071,-.013],[.36,.069,.043,-.019],[.42,.049,.021,-.023],[.47,.027,.012,-.024],[.52,.004,.004,-.024]],
-    dorsal: [[0,.080,.11],[0,.249,-.075],[0,.048,-.179],[.023,.118,-.016]],
-    pectoral: [[.075,-.021,.20],[.288,-.092,-.18],[.072,-.049,.017],[.131,-.048,.06]],
-    tail: [.221,.58,.007],
-  },
-  dolphin: {
-    colors: [0x3a515a, 0xaebdc0, 0x657a81], eye: [.066,.034,.283],
-    rings: [[-.458,.014,.012,0],[-.35,.023,.031,.001],[-.21,.051,.061,-.002],[-.08,.077,.089,.002],[.08,.095,.105,.008],[.20,.091,.102,.014],[.29,.071,.080,.019],[.365,.048,.042,.006],[.40,.034,.016,-.021],[.475,.024,.012,-.021],[.515,.005,.005,-.020]],
-    dorsal: [[0,.075,.111],[0,.183,-.079],[0,.066,-.163],[.019,.097,-.016]],
-    pectoral: [[.056,-.031,.213],[.192,-.106,-.054],[.059,-.045,.079],[.096,-.053,.116]],
-    tail: [.205,.555,.018],
-  },
-  whale: {
-    colors: [0x263541, 0x929fa2, 0x53636b], eye: [.103,-.005,.32],
-    rings: [[-.46,.022,.021,0],[-.35,.034,.040,0],[-.23,.057,.069,-.006],[-.10,.090,.100,-.002],[.03,.133,.143,0],[.17,.147,.145,-.012],[.28,.137,.124,-.015],[.37,.112,.088,-.016],[.43,.086,.058,-.021],[.486,.057,.039,-.020],[.53,.005,.008,-.006]],
-    dorsal: [[0,.087,-.10],[0,.145,-.188],[0,.054,-.268],[.014,.099,-.177]],
-    pectoral: [[.105,-.036,.239],[.315,-.116,-.124],[.096,-.069,.102],[.18,-.079,.089]],
-    tail: [.248,.565,.025],
-  },
-};
-
-function animal(kind, low) {
-  const {colors,eye,rings,dorsal,pectoral,tail}=SHAPES[kind];
-  const whale=kind==='whale',shark=kind==='shark',fish=kind==='fish',mammal=!fish&&!shark;
-  const [back,belly,flank]=colors.map(c=>new T.Color(c)), ink=new T.Color(0x151d21);
-  const pos=[],rgb=[],indices=[],sides=low?8:16;
-  const point=(x,y,z,c)=>{pos.push(x,y,z);rgb.push(c.r,c.g,c.b);};
-  const tone=new T.Color();
-  for(let j=0;j<rings.length;j++){
-    const [z,rx,ry,cy]=rings[j];
-    for(let i=0;i<sides;i++){
-      const a=i*2*Math.PI/sides, y=Math.sin(a), x=Math.cos(a);
-      // Natural countershading instead of solid toy colors or black bands.
-      tone.copy(back).lerp(flank,T.MathUtils.smoothstep(-y,-.87,.20))
-        .lerp(belly,T.MathUtils.smoothstep(-y,.16,.95));
-      const mottling=1+.044*Math.sin(i*1.87+j*2.3)+.032*Math.cos(i*2.4-j*3.7);
-      tone.multiplyScalar(mottling*(fish&&j===7&&Math.abs(y)<.45?.79:1));
-      point(x*rx,y*ry+cy,z,tone);
-      const u=j*sides+i,v=j*sides+(i+1)%sides;
-      if(j)indices.push(u-sides,v-sides,u,u,v-sides,v);
-    }
-  }
-  // Ridge faces pick up ambient shade on the upper/back sides of the fins.
-  function fin(points, inner, edge){
-    const n=pos.length/3;
-    points.forEach((p,i)=>point(...p,i===1||i===2?edge:inner));
-    for(const i of [0,1,3,1,2,3,2,0,3,0,2,1])indices.push(n+i);
-  }
-  const darkFin=back.clone().lerp(ink,.28), tips=flank.clone().lerp(belly,whale?.22:.06);
-  fin(dorsal,back,darkFin);
-  const [spread,tipZ,ridge]=tail;
-  for(const s of [-1,1]){
-    fin(pectoral.map(([x,y,z])=>[s*x,y,z]),flank,tips);
-    if(mammal)fin([[0,0,-.398],[s*spread,0,-tipZ],[0,-.005,-.476],[s*.08,ridge,-.477]],back,darkFin);
-    else fin([[0,0,-.396],[0,s*spread*(shark&&s<0?.64:1),-tipZ],[0,0,-.491],[ridge,s*.047,-.463]],flank,darkFin);
-    const [ex,ey,ez]=eye,x=s*ex,r=fish?.009:whale?.007:.008;
-    fin([[x,ey+r,ez-r],[x,ey+r,ez+r],[x,ey-r,ez],[x+s*.006,ey,ez]],ink,ink);
-  }
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
-  g.setIndex(indices);g.computeVertexNormals();
-  return g;
-}
-
-// Reuse the ocean fish silhouette for inland wildlife, without starting a sea pod.
-export function freshwaterFishMesh(clock, count, eyeDepth = { value: 0 }) {
-  const g = animal('fish', true);
-  const mat = new T.MeshBasicMaterial({
-    vertexColors: true, side: T.DoubleSide, transparent: true, depthWrite: false,
-    depthTest: true, forceSinglePass: true,
-  });
-  mat.onBeforeCompile = s => {
-    s.uniforms.freshSwimTime = clock;
-    s.uniforms.freshEyeDepth = eyeDepth;
-    s.vertexShader = 'uniform float freshSwimTime;\nvarying vec3 freshView;\n'
-      + s.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n'
-        + 'transformed.x += smoothstep(0.0, 0.54, -position.z) * 0.115'
-        + ' * sin(freshSwimTime * 7.0 + position.z * 6.0 + float(gl_InstanceID) * 2.4);')
-        .replace('#include <project_vertex>', '#include <project_vertex>\nfreshView = -mvPosition.xyz;');
-    // This is the fish's transmitted mesh color, not another water effect.
-    // Depth testing still occludes the real geometry against ground and props.
-    // Dampen color at grazing angle and distance; keep backlighting legible.
-    s.fragmentShader = 'uniform float freshEyeDepth;\nvarying vec3 freshView;\n' + s.fragmentShader.replace('#include <opaque_fragment>',
-      'float freshUp = dot(normalize(freshView), (viewMatrix * vec4(0.0,1.0,0.0,0.0)).xyz);\n'
-      + 'float freshAbove = mix(0.20, 0.46, smoothstep(0.075, 0.60, freshUp)) * smoothstep(-0.02, 0.11, freshUp);\n'
-      + 'float freshBelow = 0.63 * (1.0-smoothstep(-0.22,-0.02,freshUp));\n'
-      // At an underwater eye the actual ray to the fish can be horizontal.
-      // Don't let the surface-transmission grazing-angle fade erase the mesh.
-      + 'float freshUnder = smoothstep(.035, .16, freshEyeDepth);\n'
-      + 'float freshAlpha = mix(freshAbove + freshBelow, max(.66, freshAbove + freshBelow), freshUnder);\n'
-      + 'diffuseColor.a *= freshAlpha * (1.0-smoothstep(18.0, 47.0, length(freshView)));\n'
-      + '#include <opaque_fragment>');
-  };
-  mat.customProgramCacheKey = () => 'freshwater_fish';
-  const mesh = new T.InstancedMesh(g, mat, count);
-  mesh.name = 'foot_freshwater_fish';
-  mesh.renderOrder = 3.1; // local water=3, waterfall=4; transparent water does not write depth
-  mesh.frustumCulled = false; // collection is already gated spatially, and instances move
-  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  mesh.count = 0;
+export function freshwaterFishMesh(clock,count,eyeDepth={value:0},kind='fish',low=false) {
+  const mesh=swimMesh(kind,low,count,clock,{eyeDepth,balanced:!low&&kind!=='leviathan'});
+  mesh.name='foot_freshwater_'+kind;
+  mesh.renderOrder=3.1; // after local water, before the waterfall
+  mesh.count=0;
   return mesh;
 }
 
@@ -134,75 +26,120 @@ export function dolphinOrbitDeep(land, x, z, radius, length) {
   return true;
 }
 
-export function seaLife(scene, islands, wave, tier, splash, swimmer = null, dolphinOptics = null) {
-  const low=tier==='low', ultra=tier==='ultra', clock={value:0}, immersed={value:0};
-  const dummy=new T.Object3D();
-  const groups=[], water={slope:0,grid:0};
-  let nextSound=0;
-  // Keep pods in fixed ocean cells so rotating the camera never drags them along.
-  for(const [kind,count,length,radius,speed,period] of [
-    ['fish',low?5:ultra?22:12,.83,11,5,4.5], ['dolphin',low?2:4,3.3,26,8,6],
-    ['shark',low?1:2,4.9,31,4,13], ['whale',1,16,52,4.5,23]]) {
-    const g=animal(kind,low), mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
-    const axis=kind==='fish'||kind==='shark'?'x':'y';
-    // Include the entire animated vertex envelope, not just the pod center.
-    let footprint=0, bodyTop=0;
-    const vertices=g.attributes.position;
-    for(let i=0;i<vertices.count;i++){
-      const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i);
-      const flex=.115*T.MathUtils.smoothstep(-z,0,.54);
-      footprint=Math.max(footprint,Math.hypot(Math.abs(x)+(axis==='x'?flex:0),Math.abs(y)+(axis==='y'?flex:0),z));
-      bodyTop=Math.max(bodyTop,Math.abs(y)+(axis==='y'?flex:0));
-    }
-    mat.onBeforeCompile=s=>{
-      s.uniforms.swimTime=clock;
-      s.uniforms.marineImmersed=immersed;
-      // Retain normal fog in every above-water pass; in the sea the moving
-      // silhouettes fall off into the same hue without vanishing at arm's length.
-      s.fragmentShader='uniform float marineImmersed;\n'+s.fragmentShader.replace('#include <fog_fragment>',
-        T.ShaderChunk.fog_fragment.replace(/\bfogDensity\b/g,'(fogDensity * (1.0 - .31 * marineImmersed))'));
-      s.vertexShader='uniform float swimTime;\n'+s.vertexShader.replace('#include <begin_vertex>',
-        `#include <begin_vertex>
-        float tail = smoothstep(0.0,0.54,-position.z);
-        transformed.${axis} += tail*0.115*sin(swimTime*${(speed/length*4+1).toFixed(2)}+position.z*6.0+float(gl_InstanceID)*2.4);`);
-    };
-    mat.customProgramCacheKey=()=> 'swim_immersible_'+kind;
-    const mesh=new T.InstancedMesh(g,mat,count);
-    mesh.name='sea_'+kind; mesh.frustumCulled=false; mesh.visible=false;
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);
-    groups.push({mesh,kind,count,length,radius,speed,period,phase:groups.length*1.71,
-      footprint,bodyTop,wasUp:false,clear:false,check:-1});
+// Average interval, first peak, ballistic height, tail frequency (rad/s).
+// Spaced peaks plus a small deterministic variation keep the school together
+// and avoid a per-frame dice roll that changes with the frame rate.
+const SWIM = {
+  fish:    [143, 54,     .34,  12.2],
+  dolphin: [68,  27.675,1.62,   5.62],
+  shark:   [227,132,    1.04,   3.28],
+  hammerhead:[281,179,  .52,   3.7],
+  tiger:   [303,146,     .61,   2.8],
+  blacktip:[159, 46,     .88,   5.1],
+  whale:   [105, 89.4,  2.15,   1.64],
+  blueWhale:[257,114,    .14,   1.1],
+  orca:    [173, 72,    2.02,   3.2],
+};
+function peakTime(kind,t) {
+  const [interval,first]=SWIM[kind];
+  const turn=Math.max(0,Math.round((t-first)/interval));
+  return first+turn*interval+Math.sin(turn*7.37)*interval*.063;
+}
+
+// Let the larger surface events finish before another animal jumps. Test
+// the scheduled peaks so the result is independent of update rate and camera.
+const precedence=['dolphin','whale','blueWhale','orca',...sharkKinds,'fish'];
+function separatedPeak(kind,peak) {
+  for(const other of precedence){
+    if(other===kind)break;
+    if(Math.abs(peak-peakTime(other,peak))<(other==='blueWhale'||kind==='blueWhale'?7:4))return false;
+  }
+  return true;
+}
+
+export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptics=null,spray=null,{defer=false,balanced=false}={}) {
+  const low=tier==='low', ultra=tier==='ultra',clock={value:0},immersed={value:0};
+  const dummy=new T.Object3D(),groups=[],water={slope:0,grid:0};
+  let nextSound=0,previous=-Infinity;
+  // Species sharing the same range use a common cell grid. Reserve just
+  // one whale and one or two sharks across all the variants in that cell.
+  for(const [kind,count,length,radius,speed,period,phase,bodyTop] of [
+    ['fish',low?5:ultra?22:12,.83,11,4.1,4.5,0,.22],
+    ['dolphin',low?2:4,3.3,26,8,6,1.71,.21],
+    ['shark',1,4.9,31,4,13,3.42,.225],
+    ['hammerhead',1,3.65,31,3.45,12,3.42,.27],
+    ['tiger',1,4.35,31,3.05,15,3.42,.225],
+    ['blacktip',1,1.85,31,4.6,6,3.42,.22],
+    ['whale',1,16,52,4.5,23,5.13,.21],
+    ['blueWhale',1,24,52,3.4,33,5.13,.20],
+    ['orca',low?2:3,6.5,35,6.4,9,6.84,.34],
+  ]){
+    const sharkIndex=sharkKinds.indexOf(kind);
+    const pod={mesh:null,kind,count,length,radius,speed,period,phase,sharkIndex,
+      bodyTop,wasUp:false,clear:false,check:-1};
+    groups.push(pod);
+    if(!defer) makePod(pod);
+  }
+  function makePod(pod) {
+    const {kind,count,sharkIndex}=pod;
+    const mesh=swimMesh(kind,low,count,clock,{immersed,balanced});
+    mesh.name='sea_'+(sharkIndex>0?'shark_':'')+kind;
+    mesh.visible=false;mesh.count=0;scene.add(mesh);
+    return pod.mesh=mesh;
   }
   return function update(t,focus,active,view=null){
     seaWildlifeEnvelope(tier,water);
     const eye=active&&view?.submerged ? view.camera : null;
-    immersed.value=eye?1:0;
-    clock.value=t;
+    const cut=t<previous||t-previous>.5;
+    if(t<previous)nextSound=0;
+    previous=t;immersed.value=eye?1:0;clock.value=t;
+    let built=false;
     for(const pod of groups){
-      const {mesh,kind,count,length,radius,speed,period,phase,footprint,bodyTop}=pod;
-      if(!active){mesh.visible=false;pod.check=-1;pod.wasUp=false;continue;}
+      const {kind,count,length,radius,speed,period,phase,bodyTop,sharkIndex}=pod;
+      let {mesh}=pod;
+      if(!active){if(mesh){mesh.visible=false;mesh.count=0;}pod.check=-1;pod.wasUp=false;continue;}
       const span=radius*2.6+60;
-      const ix=Math.round(focus.x/span-phase), iz=Math.round(focus.z/span+phase);
-      const cx=(ix+phase)*span, cz=(iz-phase)*span;
-      const changed=ix!==pod.ix || iz!==pod.iz;
-      const dolphin=kind==='dolphin', whale=kind==='whale';
-      const zone=dolphin||whale ? islands.harborZone : null;
-      const zoneChanged=zone!==pod.zone;
-      const interval=dolphin?68:105, window=dolphin?1.35:2.8;
-      const cycle=(t+(dolphin?41:17))%interval;
-      const wantsBreach=(dolphin||whale) && cycle>=0 && cycle<window;
-      if(changed || zoneChanged || wantsBreach!==pod.wantsBreach || t>=pod.check || t<pod.check-1){
-        const shelf=zone?.wildlifeLand || zone?.land;
-        pod.clear=islands.isFree(cx,cz,radius+length+5) &&
-          (!dolphin || !shelf || dolphinOrbitDeep(shelf,cx,cz,radius,length));
-        // At most one mammal breaches per window. At Harbor the sampled
-        // shelf must be clear as well as the normal procedural ocean keepout.
-        pod.breach=wantsBreach && pod.clear &&
-          (dolphin || !shelf || dolphinOrbitDeep(shelf,cx,cz,radius,length));
+      const ix=Math.round(focus.x/span-phase),iz=Math.round(focus.z/span+phase);
+      const cx=(ix+phase)*span,cz=(iz-phase)*span;
+      const fish=kind==='fish',dolphin=kind==='dolphin',whale=kind==='whale';
+      const blue=kind==='blueWhale',orca=kind==='orca';
+      const slot=sharkIndex<0?0:(sharkIndex-ix-iz)&3;
+      if(slot>=(low?1:2)||((whale||blue)&&Boolean((ix+iz)&1)!==blue)){
+        if(mesh){mesh.count=0;mesh.visible=false;}pod.wasUp=false;pod.check=-1;continue;
+      }
+      const zone=islands.harborZone,changed=ix!==pod.ix||iz!==pod.iz||zone!==pod.zone;
+      const peak=peakTime(kind,t),tau=t-peak,half=Math.sqrt(2*SWIM[kind][2]/9.81);
+      const wantsBreach=!slot&&Math.abs(tau)<(blue?9:whale?7:4)&&separatedPeak(kind,peak);
+      if(changed||cut||wantsBreach!==pod.wantsBreach||t>=pod.check){
+        const shelf=zone?.wildlifeLand||zone?.land;
+        pod.clear=islands.isFree(cx,cz,radius+length+5);
+        // The harbor height field is static within a zone. Cache a whole
+        // route test, rather than probing hundreds of points on every frame.
+        if(changed||pod.deep===undefined||pod.shelf!==shelf||(wantsBreach&&!pod.wantsBreach)){
+          pod.shelf=shelf;
+          pod.deep=!shelf||dolphinOrbitDeep(shelf,cx,cz,radius,length);
+        }
+        if(dolphin||zone?.wildlifeLand)pod.clear=pod.clear&&pod.deep;
+        pod.breach=wantsBreach&&pod.clear&&pod.deep;
         pod.wantsBreach=wantsBreach;pod.check=t+.75;pod.ix=ix;pod.iz=iz;pod.zone=zone;
-        if(changed || zoneChanged || !pod.clear)pod.wasUp=false;
+        if(changed||cut||!pod.clear)pod.wasUp=false;
+      }
+      if(!mesh) {
+        // Avoid building every possible fish before the title is playable, and
+        // don't compile an entire pod lineup on a single frame after casting off.
+        if(built||(!pod.clear&&!(eye&&fish&&view.shoreCount&&view.shoreGround)))continue;
+        mesh=makePod(pod);
+        built=true;
       }
       mesh.visible=false;
+      // The underwater shelf can share fish slots across distant anchors.
+      // Otherwise the entire pod fits in a fixed, conservative cell sphere.
+      mesh.frustumCulled=!(eye&&fish);
+      if(changed||!mesh.boundingSphere){
+        mesh.boundingSphere ??= new T.Sphere();
+        mesh.boundingSphere.center.set(cx,0,cz);
+        mesh.boundingSphere.radius=radius+length+12;
+      }
       let used=0;
       // The Ultra shore shelf school already animated as opacity from above.
       // Reserve slots in the same fish mesh for those exact poses below, not
@@ -215,51 +152,76 @@ export function seaLife(scene, islands, wave, tier, splash, swimmer = null, dolp
           const bed=Math.max(view.shoreGround(f.x,f.z),view.shoreGround(f.x+dx,f.z+dz),view.shoreGround(f.x-dx,f.z-dz));
           if(!Number.isFinite(bed)||f.y-bed<.19||(f.x-eye.x)**2+(f.y-eye.y)**2+(f.z-eye.z)**2<.25**2)continue;
           dummy.position.set(f.x,f.y,f.z);dummy.rotation.set(0,f.w,0);dummy.scale.setScalar(.83);dummy.updateMatrix();
-          mesh.setMatrixAt(used++,dummy.matrix);
+          mesh.userData.pose(used,i*2.4,11.2);mesh.setMatrixAt(used++,dummy.matrix);
         }
       }
       if(!pod.clear&&!used){mesh.count=0;continue;}
       for(let i=0;pod.clear&&i<count&&used<count;i++){
-        const a=phase+t*speed/radius+i*(kind==='fish'?.074:.21);
-        const r=radius+Math.sin(7*i+phase)*(kind==='fish'?2:4);
-        const x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r;
-        const dist=Math.hypot(focus.x-x,focus.z-z);
-        if(!eye&&dist<length*.6+3)continue;
+        const seed=phase+i*2.4;
+        const scale=length*(orca&&i===2?.74:1-.065*(i%3));
         const u=(t/period+phase+i*.082)*2*Math.PI;
-        const roll=.045*Math.sin(a), swimPitch=.105*Math.sin(u);
-        const scale=length*(1-.065*(i%3));
-        // Tilt can raise the farthest vertex by sin(pitch)+sin(roll).
-        // Wave variation across the body and grid error cover troughs, too.
-        const clearance=scale*(bodyTop+footprint*(Math.abs(Math.sin(swimPitch))+Math.abs(Math.sin(roll))+water.slope))+water.grid+.18;
-        const glide=(kind==='fish'?.11:dolphin?.38:whale?.96:.55)*(.5+.5*Math.sin(u));
-        let lift=-clearance-glide, pitch=swimPitch;
-        if(i===0 && (dolphin||whale)){
-          if(pod.breach){
-            const k=cycle/window, rise=Math.sin(Math.PI*k)**2;
-            lift=T.MathUtils.lerp(lift,dolphin?1.05:.85,rise);
-            pitch+=Math.sin(2*Math.PI*k)*(dolphin?.42:.22);
+        // Fish draft in loose ranks, sharks patrol separately, dolphins
+        // stagger side by side. Face the derivative of the moving lane.
+        const lane=slot?-8:fish?(i%4-1.5)*.76:Math.sin(7*i+phase)*2.45;
+        const offset=fish?Math.floor(i/4)*.108+.041*(i%4):slot*1.8+i*(dolphin?.21:orca?.27:1.12);
+        const beat=t*(fish?.91:.33)+seed;
+        const a=phase+t*speed/radius+offset+(fish?.055:.023)*Math.sin(beat);
+        const r=radius+lane+(fish?.44:1.25)*Math.sin(u*.37+seed);
+        const dr=(fish?.44:1.25)*.37*2*Math.PI/period*Math.cos(u*.37+seed);
+        const forward=r*(speed/radius+(fish?.055*.91:.023*.33)*Math.cos(beat));
+        const x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r,heading=-a+Math.atan2(dr,forward);
+        const dist=Math.hypot(focus.x-x,focus.z-z);
+        if(!eye&&dist<scale*.6+3){if(!i)pod.wasUp=false;continue;}
+        const rate=SWIM[kind][3]*(1+.058*Math.sin(seed));
+        let roll=.052*Math.sin(a)-.047, pitch=.075*Math.cos(u);
+        const clearance=scale*(bodyTop+.59*(Math.abs(Math.sin(pitch))+Math.abs(Math.sin(roll))+water.slope))+water.grid+.18;
+        const drift=(fish?.16:dolphin?.5:whale?1.8:blue?3.5:1.1)*(.5+.5*Math.sin(u));
+        const depth=clearance+drift;
+        let lift=-depth,effort=(blue?.63:whale?.71:.83)+.17*Math.cos(u*.72);
+        let breaching=false;
+        if(i===0&&pod.breach&&blue){
+          // The long back rolls through the surface while most of the body
+          // remains in the water. Ease in and out over eighteen seconds.
+          const turn=tau*Math.PI/9, surface=(.5+.5*Math.cos(turn))**2;
+          breaching=true;
+          lift=T.MathUtils.lerp(-depth,SWIM[kind][2],surface);
+          pitch=T.MathUtils.lerp(pitch,.18*Math.sin(turn),surface);
+          roll+=.30*surface;
+          effort*=1-.65*surface;
+        }else if(i===0&&pod.breach){
+          // Match velocity at both water crossings. Underwater thrust eases
+          // in from cruising depth, then the body coasts under gravity.
+          const v=9.81*half,edge=Math.abs(tau)-half,ramp=2*depth/v;
+          if(edge<ramp){
+            breaching=true;
+            const blend=T.MathUtils.clamp(1-edge/ramp,0,1);
+            const vy=edge<=0?-9.81*tau:-Math.sign(tau)*v*blend;
+            lift=edge<=0?4.905*(half*half-tau*tau):depth*(blend*blend-1);
+            pitch=T.MathUtils.lerp(pitch,-Math.atan2(vy,forward),Math.sqrt(blend));
+            roll+=blend*(whale?.63:orca?.42:dolphin?.21:.085)*Math.cos(Math.PI*tau/(half*2));
+            effort=edge<0?.19+.83*(tau/half)**2:T.MathUtils.lerp(effort,1.02,blend);
           }
-          const surfaced=pod.breach && lift>0;
-          if(!surfaced && pod.wasUp && pod.breach && t>=nextSound && dist<85){
-            splash?.(x,z,length,dist);nextSound=t+1.3;
-          }
-          pod.wasUp=surfaced;
         }
         const y=wave(x,z,t)+lift;
-        // A deck camera can hide close crossings; a swimming eye should not.
-        // Only the tiny physical volume around the submerged camera is culled.
         if(eye&&(x-eye.x)**2+(y-eye.y)**2+(z-eye.z)**2<(.25+scale*.17)**2)continue;
-        if(swimmer && kind==='fish' && i<6 && dist<48)swimmer(x,y,z,-a);
-        // Only the same rendered, fully swimming member may appear through water.
-        if(dolphinOptics && dolphin && !(i===0 && pod.breach) && lift<-.35 && lift>-4.7 && dist<52)
-          dolphinOptics(x,y,z,-a,scale);
-        dummy.position.set(x,y,z);
-        dummy.rotation.set(pitch,-a,roll,'YXZ');
+        if(i===0){
+          const up=breaching&&lift>0;
+          if(up!==pod.wasUp&&breaching&&!cut&&!changed&&dist<85){
+            spray?.(x,z,heading,blue?4:scale,t,!up);
+            if(!up&&t>=nextSound&&dist<(fish?26:orca?55:85)){splash?.(x,z,blue?4:scale,dist);nextSound=t+1.3;}
+          }
+          pod.wasUp=up;
+        }
+        if(swimmer&&fish&&i<6&&dist<48&&!breaching)swimmer(x,y,z,heading);
+        if(dolphinOptics&&dolphin&&!breaching&&lift<-.35&&lift>-4.7&&dist<52)
+          dolphinOptics(x,y,z,heading,scale);
+        dummy.position.set(x,y,z);dummy.rotation.set(pitch,heading,roll,'YXZ');
         dummy.scale.setScalar(scale);dummy.updateMatrix();
+        mesh.userData.pose(used,seed,rate,effort,fish||sharkIndex>=0?-.23:0);
         mesh.setMatrixAt(used++,dummy.matrix);
       }
       mesh.count=used;mesh.visible=used>0;
-      if(used)mesh.instanceMatrix.needsUpdate=true;
+      if(used)mesh.userData.flush();
     }
   };
 }
@@ -627,15 +589,7 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
     reef.visible=underwaterDraw;
     const count=low?4:8;
     if(!fish){
-      fish=new T.InstancedMesh(animal('fish', true),
-        new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),count);
-      const m=fish.material;
-      m.onBeforeCompile = s => {
-        s.uniforms.reefSwimTime=fishClock;
-        s.vertexShader='uniform float reefSwimTime;\n'+s.vertexShader.replace('#include <begin_vertex>',
-          '#include <begin_vertex>\ntransformed.x += .115*smoothstep(0.0,.54,-position.z)*sin(8.0*reefSwimTime + position.z*6.0 + float(gl_InstanceID)*1.9);');
-      };
-      m.customProgramCacheKey=()=> 'reef_fish';
+      fish=swimMesh('fish',low,count,fishClock);
       fish.name='foot_coral_reef_fish';fish.frustumCulled=false;
       fish.instanceMatrix.setUsage(T.DynamicDrawUsage);footRoot.add(fish);
     }
@@ -681,6 +635,7 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
       dummy.position.set(x,y,z);
       dummy.rotation.set(0,heading,q.garden ? .10*Math.cos(a*2.0) : 0);
       dummy.scale.setScalar(size);dummy.updateMatrix();
+      fish.userData.pose(n,i*1.9,8.3,.83,-.43);
       fish.setMatrixAt(n,dummy.matrix);
       if (optics) {
         data[n*5]=wx;data[n*5+1]=y;data[n*5+2]=wz;
@@ -689,7 +644,7 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
       n++;
     }
     fish.count=n;fish.visible=n>0&&underwaterDraw;
-    if(n)fish.instanceMatrix.needsUpdate=true;
+    if(n)fish.userData.flush();
     if (optics) {
       const [hx,hz]=footToHarbor(q.x,q.z);
       setReefSchool(data,n,hx,hz);
@@ -712,21 +667,6 @@ function buildMarineGeo(tris) {
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
   return g;
-}
-
-function tropicalFishGeo() {
-  // High-contrast golden-turquoise reef fish (+Z forward, +Y dorsal)
-  const N = [0, 0.01, 0.34], D = [0, 0.14, 0.04], V = [0, -0.11, 0.04];
-  const L = [0.068, 0.01, 0.06], R = [-0.068, 0.01, 0.06];
-  const T0 = [0, 0.0, -0.22], T1 = [0, 0.12, -0.40], T2 = [0, -0.11, -0.40];
-  const FIN = [0, 0.21, -0.05];
-  const gold = 0xffcf48, aqua = 0x26d8d0, navy = 0x185c8a, coral = 0xff784f;
-  return buildMarineGeo([
-    [N, D, L, gold], [N, R, D, gold], [N, L, V, aqua], [N, V, R, aqua],
-    [D, T0, L, aqua], [D, R, T0, aqua], [L, T0, V, navy], [R, V, T0, navy],
-    [D, FIN, T0, coral], [D, T0, FIN, coral],
-    [T0, T1, T2, gold], [T0, T2, T1, gold],
-  ]);
 }
 
 function stingrayGeo() {
@@ -799,9 +739,7 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
     m.onBeforeCompile = s => {
       s.uniforms.uMarineTime = timeU;
       let anim = '';
-      if (kind === 'fish') {
-        anim = 'transformed.x += 0.085 * smoothstep(0.05, 0.42, -position.z) * sin(9.5 * uMarineTime + position.z * 7.0 + float(gl_InstanceID) * 1.7);';
-      } else if (kind === 'ray') {
+      if (kind === 'ray') {
         anim = 'float wx = abs(position.x); transformed.y += 0.14 * smoothstep(0.14, 0.68, wx) * sin(3.4 * uMarineTime - wx * 4.2 + float(gl_InstanceID) * 2.1);';
       } else {
         anim = 'float fx = abs(position.x); if (position.z > -0.05 && fx > 0.22) transformed.y += 0.12 * smoothstep(0.22, 0.64, fx) * sin(2.6 * uMarineTime + float(gl_InstanceID) * 2.5);';
@@ -812,7 +750,7 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
     return m;
   }
 
-  const fishMesh = new T.InstancedMesh(tropicalFishGeo(), makeSwimMat('fish'), fishCount);
+  const fishMesh = swimMesh('fish',true,fishCount,timeU);
   fishMesh.name = 'coastal_tropical_fish'; fishMesh.frustumCulled = false; fishMesh.visible = false;
   fishMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
 
@@ -910,7 +848,7 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
         const f = FM.waterAt(x, z, W);
         if (W.k !== 'sea' || !Number.isFinite(f)) continue;
         const [wx, wz] = footToHarbor(x, z);
-        const size = 0.72 + (j % 4) * 0.11;
+        const size = 0.53 + (j % 4) * 0.08;
         const top = seaY + waveHeight(wx, wz, waveT) - water.grid - 0.36;
         const floor = W.h + 0.30;
         if (top <= floor) continue;
@@ -921,6 +859,7 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
         dummy.rotation.set(0.06 * Math.cos(waveT * 1.1 + j), heading, 0.08 * Math.sin(a));
         dummy.scale.setScalar(size);
         dummy.updateMatrix();
+        fishMesh.userData.pose(fN, s * 1.42 + j * 1.7, 9.5, .85, -.37);
         fishMesh.setMatrixAt(fN++, dummy.matrix);
         // Drop a soft seabed shadow under the lead fish of each school
         if (shadowMesh && j < 2 && shN < shadowCap) {
@@ -934,7 +873,7 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
       }
     }
     fishMesh.count = fN; fishMesh.visible = fN > 0;
-    if (fN) fishMesh.instanceMatrix.needsUpdate = true;
+    if (fN) fishMesh.userData.flush();
 
     // 2. Gliding stingrays skimming just above the sunlit sandy seabed
     let rN = 0;

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { ULTRA_WATER_GLINT, WATER_FOOTPRINT_FILTER } from '../ocean.js';
 import { gfxFlags } from '../phoneMode.js';
 import * as SeaLife from '../seaLife.js';
+import { FISH_CM } from '../inventory/catalog.js';
 
 export const RIVER_FX = typeof location === 'undefined' || new URLSearchParams(location.search).get('riverfx') !== '0';
 
@@ -522,83 +523,185 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     out.x -= dz / l * cross; out.z += dx / l * cross;
     return out;
   }
-  const schools = [-2.90, -1.70, -.59, .92, 2.16].map((a, i) => ({
-    k: 'lake', x: LAKE.x + Math.cos(a) * (LAKE.r - 10),
-    z: LAKE.z + Math.sin(a) * (LAKE.r - 10), a, i,
-  }));
-  // Gill's south pier lies on x = -205, z = -63..-97. Keep a shoal
-  // just east of it, between the working pier and the shallows.
-  schools.push({ k: 'lake', x: LAKE.x + 11, z: LAKE.z + 43, a: Math.PI * .5, i: schools.length });
+  const clock = { value: 0 }, eyeDepth = { value: 0 }, W = {}, nFish = low ? 4 : 7;
+  const maxSchools = low ? 2 : 4, maxDist = low ? 38 : 47;
+  // Horizontal radii (m), orbital rate (rad/s), cruising depth (m), tail rate (rad/s).
+  // Stagger species by depth where their routes cross. Only the serpent
+  // ranges over the entire deep central bowl.
+  const gait = {
+    minnow:    [1.9, .84, .36,  .24, 21],
+    perch:     [3.4, 1.5, .23,  .69, 12],
+    snapper:   [4.4, 1.9, .27,  .44, 14],
+    eel:       [4.5, 2.1, .16, 1.97,  7],
+    pike:      [6.0, 2.5, .18, 1.23,  8],
+    carp:      [3.8, 1.6, .15, 1.29,  8],
+    koi:       [4.9, 2.5, .13,  .47,  7],
+    leviathan: [ 17,  13, .09, 3.25,  4],
+  };
+  const schools = [];
+  function school(x, z, rotation, kinds, s = null) {
+    const id = schools.length;
+    const members = kinds.slice(0, nFish).map((kind, i) => {
+      const [cm0, cm1] = FISH_CM[kind], seed = id * 3.93 + i * 2.71;
+      const scale = (cm0 + (cm1 - cm0) * (.65 + .32 * Math.sin(seed))) * .01;
+      const [rx, rz, omega, depth, tail] = gait[kind];
+      return { kind, seed, scale, rx, rz, omega, depth, rate: tail * (1 + .08 * Math.cos(seed)) };
+    });
+    schools.push({ k: s === null ? 'lake' : 'river', x, z, s, id, members,
+      cos: Math.cos(rotation), sin: Math.sin(rotation), ds: 0 });
+  }
+
+  // Coordinates relative to the lagoon centre. Keep the cast lane, pier
+  // pilings, western stepping stones and waterfall out of the swimming paths.
+  const fry = ['snapper', 'snapper', 'minnow', 'minnow', 'minnow', 'minnow', 'minnow'];
+  const weeds = ['pike', 'eel', 'perch', 'perch', 'perch', 'perch', 'perch'];
+  const pool = ['carp', 'eel', 'carp', 'minnow', 'minnow', 'minnow', 'minnow'];
+  const lake = (dx, dz, rotation, kinds) => school(LAKE.x + dx, LAKE.z + dz, rotation, kinds);
+  lake(0, 28, 0, fry);
+  lake(8, 35, 1.3, ['koi', 'carp', 'carp', 'perch', 'perch', 'perch', 'perch']);
+  lake(-9, 31, 1.8, weeds);
+  lake(0, 8, .3, ['leviathan', 'eel', 'snapper', 'snapper', 'perch', 'perch', 'perch']);
+  lake(34, 24, -.8, weeds);
+  lake(36, -9, 1.1, pool);
+  lake(14, -34, .4, fry);
+  lake(-17, -30, -.3, weeds);
+  lake(-38, -7, 1.3, pool);
+  lake(-32, 22, .9, fry);
   for (const f of [.14, .23, .32, .41, .50, .59, .68, .77, .85]) {
     const s = f * len;
-    // The inland schools do not cross into the sea or the fading mouth strip.
     if (s + 17 >= len - MOUTH) continue;
-    riverXZ(s, 0, at); schools.push({ k: 'river', x: at.x, z: at.z, s, i: schools.length });
+    riverXZ(s, 0, at);
+    school(at.x, at.z, 0, Array(nFish).fill('perch'), s);
   }
-  const clock = { value: 0 }, eyeDepth = { value: 0 }, W = {}, nFish = low ? 4 : 7;
-  const maxSchools = low ? 2 : 4, maxDist = low ? 38 : 68;
-  const candidates = [], p = new THREE.Vector3(), ahead = new THREE.Vector3();
-  const dummy = new THREE.Object3D();
-  let fish = null, last = -Infinity;
-  function pose(q, i, t, dst) {
-    const u = t * (q.k === 'lake' ? .35 : .215) + q.i * 1.77 - i * .175;
+
+  // One snapper can skip in front of Gill's pier. Its clock and the point
+  // of impact are independent of camera motion, frame rate and culling.
+  const jumper = schools[0].members[0];
+  const hopTime = t => t % 79 - 79 / 2;
+  function pose(q, fish, i, t, dst) {
     if (q.k === 'river') {
-      const a = u + .24 * Math.sin(u); // positive ds/dt is downstream
-      return riverXZ(q.s + 13 * Math.sin(a), (2.15 + .15 * i) * Math.cos(a) + .28 * Math.sin(i * 2.7), dst);
+      const u = t * .10 + q.id * 1.77 - i * .175;
+      const a = u + .24 * Math.sin(u);
+      riverXZ(q.s + 13 * Math.sin(a), (2.15 + .15 * i) * Math.cos(a) + .28 * Math.sin(i * 2.7), dst);
+      return 0;
     }
-    const r = 4.3 + .41 * i, ax = Math.cos(q.a), az = Math.sin(q.a);
-    const along = r * Math.cos(u), across = (2.8 + .2 * i) * Math.sin(u);
-    return dst.set(q.x - az * along + ax * across, 0, q.z + ax * along + az * across);
+    let u = t * fish.omega + q.id * 1.77 - i * .31;
+    if (fish === jumper) {
+      const h = hopTime(t);
+      u += .34 * h * Math.exp(-h * h);
+    }
+    const direction = q.id % 2 ? -1 : 1;
+    const a = direction * (u + .20 * Math.sin(u * 2 + q.id));
+    const rx = fish.rx + .15 * i, rz = fish.rz + .09 * i;
+    const c = Math.cos(a), s = Math.sin(a);
+    dst.set(q.x + q.cos * rx * c - q.sin * rz * s, 0, q.z + q.sin * rx * c + q.cos * rz * s);
+    // Bank and bend most at tight turns, using curvature in body lengths.
+    const tangent = Math.hypot(rx * s, rz * c);
+    return direction * Math.min(.66, fish.scale * rx * rz / (tangent ** 3));
   }
-  // Conservative horizontal shell (about 0.47 m at max size) includes the
-  // animated tail. Require a shared vertical corridor across it in real water.
+
+  // Check the whole animated body against water classification and terrain.
   const samples = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [.71,.71], [-.71,.71], [-.71,-.71], [.71,-.71]];
-  function safeY(q, i, t, x, z, scale) {
+  function safeSurface(q, x, z, scale, depth) {
     let top = Infinity, bottom = -Infinity;
     for (const [a,b] of samples) {
-      const sx = x + a * scale * .64, sz = z + b * scale * .64;
-      // Use shore padding so the shoreline fragment discard and coarse
-      // mobile triangulation never reveal the tail on land.
-      const y = FM.waterAt(sx, sz, W);
+      const y = FM.waterAt(x + a * scale * .64, z + b * scale * .64, W);
       if (!Number.isFinite(y) || W.k !== q.k || W.mouth || !Number.isFinite(W.h)) return null;
       top = Math.min(top, y);
       bottom = Math.max(bottom, W.h);
     }
-    const depth = .37 + .055 * i + .055 * Math.sin(t * .87 + q.i + i);
-    const y = top - depth;
-    return y > bottom + .32 ? y : null;
+    return top - depth > bottom + .37 * scale + .11 ? top : null;
   }
+
+  const p = new THREE.Vector3(), ahead = new THREE.Vector3(), impact = new THREE.Vector3();
+  const dummy = new THREE.Object3D(), candidates = [], meshes = new Map();
+  let ring = null, last = -Infinity;
+  function ripple(q, fish, t, age, depth) {
+    pose(q, fish, 0, t - age, impact);
+    const surface = safeSurface(q, impact.x, impact.z, fish.scale, depth);
+    if (surface === null) return;
+    if (!ring) {
+      ring = new THREE.Mesh(new THREE.RingGeometry(.90, 1, 24),
+        new THREE.MeshBasicMaterial({ color: 0xc5f8f8, transparent: true, depthWrite: false }));
+      ring.name = 'lagoon_snapper_ripple';
+      ring.rotation.x = -Math.PI / 2;
+      ring.renderOrder = 3.2;
+      parent.add(ring);
+    }
+    ring.visible = true;
+    ring.scale.setScalar(.08 + age * .83);
+    ring.material.opacity = .56 * (1 - age) ** 2;
+    ring.position.set(impact.x, surface + .018, impact.z);
+  }
+
   return function update(focus, t) {
-    if (!focus || !Number.isFinite(t) || (t >= last && t - last < 1 / 30)) return;
+    if (!focus || !Number.isFinite(t) || (t >= last && t - last < 1 / 30 - 1e-6)) return;
     last = t; clock.value = t;
-    const water = FM.waterAt(focus.x, focus.z, W);
-    eyeDepth.value = Number.isFinite(water) && !W.mouth && (W.k === 'lake' || W.k === 'river')
-      ? Math.max(0, water-focus.y) : 0;
+    if (ring) ring.visible = false;
+    for (const m of meshes.values()) { m.count = 0; m.visible = false; }
     candidates.length = 0;
     for (const q of schools) {
-      const ds = (focus.x - q.x) ** 2 + (focus.z - q.z) ** 2;
-      if (ds <= maxDist ** 2) candidates.push({ q, ds });
+      q.ds = (focus.x - q.x) ** 2 + (focus.z - q.z) ** 2;
+      if (q.ds <= maxDist ** 2) candidates.push(q);
     }
-    if (candidates.length === 0) { if (fish) fish.count = 0; return; }
-    candidates.sort((a, b) => a.ds - b.ds || a.q.i - b.q.i);
-    let n = 0;
+    if (!candidates.length) return;
+    const water = FM.waterAt(focus.x, focus.z, W);
+    eyeDepth.value = Number.isFinite(focus.y) && Number.isFinite(water) && !W.mouth && (W.k === 'lake' || W.k === 'river')
+      ? Math.max(0, water - focus.y) : 0;
+    candidates.sort((a, b) => a.ds - b.ds || a.id - b.id);
+    // Budget cold geometry builds as well as draw calls. A teleport to the
+    // pier can bring all eight forms into view on the same frame.
+    let built = false;
     for (let j = 0; j < Math.min(maxSchools, candidates.length); j++) {
-      const { q } = candidates[j];
-      for (let i = 0; i < nFish; i++) {
-        const scale = .59 + .17 * (.5 + .5 * Math.sin(q.i * 3.93 + i * 2.71));
-        pose(q, i, t, p);
-        const y = safeY(q, i, t, p.x, p.z, scale);
-        if (y === null || Math.abs(focus.y - y) > maxDist * .8) continue;
-        pose(q, i, t + .06, ahead);
+      const q = candidates[j];
+      for (let i = 0; i < q.members.length; i++) {
+        const fish = q.members[i], { kind, scale, seed, rate } = fish;
+        let mesh = meshes.get(kind);
+        if (!mesh && built) continue;
+        const turn = pose(q, fish, i, t, p);
+        const dive = t * .87 + seed;
+        const depth = fish.depth + .07 * Math.sin(dive) + i * .021;
+        const top = safeSurface(q, p.x, p.z, scale, depth);
+        if (top === null || Math.abs(focus.y - top + depth) > maxDist * .8) continue;
+        if (!mesh) {
+          mesh = makeMesh(clock, nFish * maxSchools, eyeDepth, kind, low);
+          mesh.count = 0; meshes.set(kind, mesh); parent.add(mesh);
+          built = true;
+        }
+        pose(q, fish, i, t + .04, ahead);
+        const dx = ahead.x - p.x, dz = ahead.z - p.z;
+        const speed = Math.hypot(dx, dz) / .04;
+        let y = top - depth, effort = Math.min(1.15, .58 + speed * .44);
+        const diveSpeed = .07 * .87 * Math.cos(dive);
+        let pitch = Math.atan2(diveSpeed, Math.max(.36, speed));
+        if (fish === jumper) {
+          // Ballistic in air, matching vertical velocity underwater as the
+          // tail accelerates out of the lake and then brakes on re-entry.
+          const h = hopTime(t), edge = .20, v = 9.81 * edge;
+          const fromEdge = Math.abs(h) - edge, ramp = 2 * depth / v;
+          if (fromEdge < ramp) {
+            const slope = Math.max(0, 1 - fromEdge / ramp);
+            y = top + (fromEdge < 0 ? 4.905 * (edge * edge - h * h) : depth * (slope * slope - 1));
+            const vy = fromEdge < 0 ? -9.81 * h : -Math.sign(h) * v * slope - diveSpeed * (1 - slope) ** 2;
+            pitch = THREE.MathUtils.clamp(-Math.atan2(vy, speed), -1.06, 1.06);
+            effort = fromEdge < 0 ? .33 + .85 * (h / edge) ** 2 : THREE.MathUtils.lerp(effort, 1.18, slope);
+          }
+          if (h >= edge && h < edge + 1) ripple(q, fish, t, h - edge, depth);
+        }
         dummy.position.set(p.x, y, p.z);
-        dummy.rotation.set(0, Math.atan2(ahead.x - p.x, ahead.z - p.z), 0);
+        dummy.rotation.set(pitch, Math.atan2(dx, dz), turn * .18, 'YXZ');
         dummy.scale.setScalar(scale);
         dummy.updateMatrix();
-        if (!fish) { fish = makeMesh(clock, nFish * maxSchools, eyeDepth); parent.add(fish); }
-        fish.setMatrixAt(n++, dummy.matrix);
+        mesh.setMatrixAt(mesh.count, dummy.matrix);
+        mesh.userData?.pose?.(mesh.count, seed, rate, effort, turn);
+        mesh.count++;
       }
     }
-    if (fish) { fish.count = n; if (n) fish.instanceMatrix.needsUpdate = true; }
+    for (const m of meshes.values()) if (m.count) {
+      m.visible = true;
+      if (m.userData?.flush) m.userData.flush();
+      else m.instanceMatrix.needsUpdate = true;
+    }
   };
 }
 
