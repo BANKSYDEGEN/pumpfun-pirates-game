@@ -43,10 +43,10 @@ export function buildCaptainDeck(parts, K, route, { body, shadows, lite, art, wa
     }
   }
 
-  const inner = lower.x - lower.width/2, outer = lower.x + lower.width/2;
+  const inner = lower.x - lower.width/2;
   const Q = lower.top, zB = door.z, split = lower.toZ;
-  // Cross-sections of the roof. Only the centre bridge and the two short
-  // outboard strips reach the forward wall. Nothing spans the open stairwells.
+  // Only the centre bridge reaches the forward wall. Leave both stair
+  // wells and their outboard sides open to the lower deck.
   function roof(z0,z1,left,right) {
     const n = Math.ceil((z1-z0) / 0.44);
     const pos = [], tex = [], index = [];
@@ -68,8 +68,6 @@ export function buildCaptainDeck(parts, K, route, { body, shadows, lite, art, wa
   const aft = sternZ - 0.07;
 
   roof(split,zB,()=>-inner,()=>inner);
-  roof(split,zB,()=>outer,w=>Math.max(outer+0.01,w));
-  roof(split,zB,w=>-Math.max(outer+0.01,w),()=>-outer);
   // Visible overhead planking and the full-height passage between the stairs.
   box(plank,0,Q-0.078,(split+zB)/2,2*inner,0.15,zB-split);
   buildQuarters(body, route, { lite, shadows, wallAt, deckY, aft, split });
