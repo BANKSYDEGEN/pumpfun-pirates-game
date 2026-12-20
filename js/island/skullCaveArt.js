@@ -135,7 +135,21 @@ export function makeSkullRockIndex() {
     }
     return head===head?winding>0:top;
   }
-  return {add,top:(x,z,limit)=>height(x,z,limit),contains:(x,y,z)=>height(x,z,-Infinity,y)};
+  // Exact vertical span on the same closed relief/cheek triangles. Two
+  // fixed height probes miss thin overhangs and abrupt edited approaches.
+  function overlaps(x,z,lo,hi) {
+    const bin=bins.get(key(Math.floor(x/cell),Math.floor(z/cell)));
+    if(!bin)return false;
+    for(const t of bin){
+      if(!t[10])continue;
+      const dx=x-t[0],dz=z-t[2],u=dx*t[5]-dz*t[6],v=dz*t[4]-dx*t[3];
+      if(u< -1e-7||v< -1e-7||u+v>1.0000001)continue;
+      const hit=t[1]+u*t[7]+v*t[8];
+      if(hit>lo+1e-5&&hit<hi-1e-5)return true;
+    }
+    return height(x,z,-Infinity,lo+.0001);
+  }
+  return {add,top:(x,z,limit)=>height(x,z,limit),contains:(x,y,z)=>height(x,z,-Infinity,y),overlaps};
 }
 
 // Cover the precise terrain cut around the hall with an opaque, recessed

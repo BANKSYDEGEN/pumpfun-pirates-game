@@ -2641,10 +2641,17 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   function skullRockBlocks(x,z,fx,fz){
     if (!skullRock || !Number.isFinite(LAYER) || !skullClose(x,z)) return false;
     const y=LAYER-SKULL.y,[a,b]=skullLocal(x,z);
-    if (!skullRock.contains(a,y+.55,b) && !skullRock.contains(a,y+1.18,b))return false;
+    const intersects=(u,v)=>{
+      if(!skullRock.overlaps)return skullRock.contains(u,y+.55,v)||skullRock.contains(u,y+1.18,v);
+      // A genuine upper surface inside the existing step limit supports
+      // your feet; it is not an obstruction. Otherwise test the full body
+      // span, including thin rock between the former two sample heights.
+      const floor=Math.max(y,skullRock.top(u,v,y+.48));
+      return skullRock.overlaps(u,v,floor+.035,floor+1.60);
+    };
+    if(!intersects(a,b))return false;
     if(!Number.isFinite(fx)||!Number.isFinite(fz))return true;
-    const [c,d]=skullLocal(fx,fz);
-    return !skullRock.contains(c,y+.55,d)&&!skullRock.contains(c,y+1.18,d);
+    return !intersects(...skullLocal(fx,fz)); // permit recovery if an edit already enclosed the player
   }
   const VROAD = !!(COASTM && PV.VILLAGE_ON && PV.villageRoadY);   // [village-opt] false in production (village paused)
   function groundAt(x, z) { const cave=skullTunnelGround(x,z,LAYER);if(cave!==null)return cave;const hb = highBridgeAt(x, z); if (hb) return hb.y + 0.12; const b = bridgeAt(x, z); if (b) return b.y + 0.12; const ad = AREA_DECKS.length ? areaDeckAt(x, z) : null; if (ad !== null) return ad; // [island-rework] area decks (docks, stairs, ramps, ramparts) ARE the floor
