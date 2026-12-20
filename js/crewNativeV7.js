@@ -22,7 +22,10 @@ async function template(female,low,gear,colors){
   // [crew-weapons-swap] t2446u: pin sword in hand + musket on back before the instanced meshes are captured / cloned
   if(nativeGear.carryCrew===1&&(p.carry?.sword||p.carry?.musket)){try{const{placeCarryNow}=await import('./carryWeapons.js');placeCarryNow(p);}catch(e){console.warn('[crew] native carry place',e);}}
   progress.phase='bounds';p.root.updateMatrixWorld(true);
-  const meshes=[];p.root.traverse(o=>{if(o.isMesh){const path=[];for(let n=o;n!==p.root;n=n.parent)path.unshift(n.parent.children.indexOf(n));const g=new THREE.InstancedBufferGeometry();for(const [n,a]of Object.entries(o.geometry.attributes))g.setAttribute(n,a);g.setIndex(o.geometry.index);for(const group of o.geometry.groups)g.addGroup(group.start,group.count,group.materialIndex);g.setDrawRange(o.geometry.drawRange.start,o.geometry.drawRange.count);g.setAttribute('crewBoneRow',rows);meshes.push({source:o,path,g,bind:o.bindMatrix?.clone()||new THREE.Matrix4(),inverse:o.bindMatrixInverse?.clone()||new THREE.Matrix4(),local:o.matrixWorld.clone()});}});
+  // The optional crown filler reads as a solid bill/halo on a posed deck
+  // crew. Mount only the actual crown over the pirate's own sculpted hair.
+  const crownFill=p.items?.head?.id==='crown'?p.items.head.hairPad:null;
+  const meshes=[];p.root.traverse(o=>{if(o.isMesh&&o!==crownFill&&o.parent!==crownFill){const path=[];for(let n=o;n!==p.root;n=n.parent)path.unshift(n.parent.children.indexOf(n));const g=new THREE.InstancedBufferGeometry();for(const [n,a]of Object.entries(o.geometry.attributes))g.setAttribute(n,a);g.setIndex(o.geometry.index);for(const group of o.geometry.groups)g.addGroup(group.start,group.count,group.materialIndex);g.setDrawRange(o.geometry.drawRange.start,o.geometry.drawRange.count);g.setAttribute('crewBoneRow',rows);meshes.push({source:o,path,g,bind:o.bindMatrix?.clone()||new THREE.Matrix4(),inverse:o.bindMatrixInverse?.clone()||new THREE.Matrix4(),local:o.matrixWorld.clone()});}});
   progress.phase='done';return {p,meshes,k,y0:box.min.y,source:PIRATE_GLB[female?'female':'male'][low?'lo':'hi']};})().catch(e=>{templates.delete(key);throw e;});promise.progress=progress;templates.set(key,promise);return promise;
 }
 // Low player wardrobe is intentionally unlit; only its ship-crew clone
