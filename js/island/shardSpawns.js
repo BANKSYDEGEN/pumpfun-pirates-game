@@ -1,5 +1,7 @@
 // [story-missions] DAILY IDOL SHARD SPAWNS: pure data + the per-day pick (no three.js, unit-tested). Built in the world by js/dock/idolShards.js.
 // BANKSY t399u/t400u (Nov 29): "Leave a few shards on map too to find, but have them change locations" · "Like 50 spawn points but only 5 spawn per day".
+import { insideSafeZone } from './safeZones.js';
+
 const Q = typeof location !== 'undefined' ? location.search : '';
 export const MAP_SHARDS_ON = !/[?&]shards=0(&|$)/.test(Q);
 export const PER_DAY = 5;
@@ -27,13 +29,48 @@ export const SPAWNS = [
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const hashDay = (d) => { let h = 2166136261; for (const c of String(d)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 // avoid = [[fx, fz], ...] (foot frame): no spawn within 15 m of those (the location quests' search spots), so two E prompts never overlap
-export function pickDay(day = today(), n = PER_DAY, spread = 80, avoid = []) {
+function dayOrder(day, avoid) {
   const r = rng(hashDay('pfp-shards:' + day)), idx0 = SPAWNS.map((_, i) => i);
   for (let i = idx0.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [idx0[i], idx0[j]] = [idx0[j], idx0[i]]; }
-  const idx = idx0.filter(i => !avoid.some(([x, z]) => Math.hypot(SPAWNS[i][1] - x, SPAWNS[i][2] - z) < 15));
+  return idx0.filter(i => !avoid.some(([x, z]) => Math.hypot(SPAWNS[i][1] - x, SPAWNS[i][2] - z) < 15));
+}
+const distance = (a, b) => Math.hypot(SPAWNS[a][1] - SPAWNS[b][1], SPAWNS[a][2] - SPAWNS[b][2]);
+function choose(idx, n, spread) {
   for (let s = spread; s >= 0; s -= 20) { const out = [];
-    for (const i of idx) { if (out.length >= n) break; if (out.every(o => Math.hypot(SPAWNS[o][1] - SPAWNS[i][1], SPAWNS[o][2] - SPAWNS[i][2]) >= s)) out.push(i); }
+    for (const i of idx) { if (out.length >= n) break; if (out.every(o => distance(o, i) >= s)) out.push(i); }
     if (out.length >= n) return out; }
   return idx.slice(0, n);
 }
 
+
+
+// Retain the original slot of every legal selection: the server's daily claim
+// keys are slots, not locations. Only replace a protected spot in its own slot.
+export function pickDaySlots(day = today(), n = PER_DAY, spread = 80, avoid = [], harborProtected = () => false) {
+  const order = dayOrder(day, avoid);
+  const legal = new Set(order.filter(i => {
+    const [, x, z] = SPAWNS[i];
+    return !insideSafeZone(x, z) && !harborProtected(x, z);
+  }));
+  const slots = choose(order, n, spread).map(i => legal.has(i) ? i : null);
+  const placed = slots.filter(i => i !== null);
+  for (let slot = 0; slot < slots.length; slot++) {
+    if (slots[slot] !== null) continue;
+    const pool = order.filter(i => legal.has(i) && !placed.includes(i));
+    // Only the distance preference can be relaxed, never the safe-zone check.
+    for (let min = spread; ; min = Math.max(0, min - 20)) {
+      const replacement = pool.find(i => placed.every(j => distance(i, j) >= min));
+      if (replacement !== undefined) {
+        slots[slot] = replacement;
+        placed.push(replacement);
+        break;
+      }
+      if (min === 0) break;
+    }
+  }
+  return slots;
+}
+
+export function pickDay(day = today(), n = PER_DAY, spread = 80, avoid = [], harborProtected = () => false) {
+  return pickDaySlots(day, n, spread, avoid, harborProtected).filter(i => i !== null);
+}

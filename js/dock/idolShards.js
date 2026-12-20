@@ -3,7 +3,7 @@
 // false: their code + coords are kept for a restore). The Golden Idol still needs 21 shards at the Skull Cave altar (IDOL_SHARDS = 21).
 //   SPAWNS: 50 points in FOOT frame, each one beside a real named place (FOOT_POIS / mapLandmarks label), checked in the live game
 //   (walkable, not blocked, not water, flat, clear of village lots, >= 3.2 m clear of every other E prompt's radius: tools probe, Nov 29).
-//   TODAY: 5 of them, picked from the UTC day (the server's day) with a seeded shuffle + an 80 m spread, so they move every day but every
+//   TODAY: up to 5 contested locations, selected from the original pool, picked from the UTC day (the server's day) with a seeded shuffle + an 80 m spread, so they move every day but every
 //   pirate sees the same 5 on the same day. The other 45 are not built, not on the map, not pickable.
 //   PICKUP: the existing pfp-find path ({ item: 'val:idol_shard', spot }) -> js/inventory/ui.js -> inv_find: the SERVER decides what lands in
 //   the bag. The edge (supabase/functions/pvp/inventory.ts SHARD_SPOT_RE) only takes spot ids jungle_shard_0..6, once per id per day, so
@@ -12,12 +12,17 @@
 // Works with ?story=0 too (this is not part of the story module). ?shards=0 = no map shards at all.
 import * as THREE from 'three';
 
-import { MAP_SHARDS_ON, PER_DAY, MAP_SPOT, SPAWNS, pickDay, today } from '../island/shardSpawns.js';
+import { MAP_SHARDS_ON, PER_DAY, MAP_SPOT, SPAWNS, pickDaySlots, today } from '../island/shardSpawns.js';
+import { insideSafeZone } from '../island/safeZones.js';
+import { createSafeZone } from './safe.js';
+
 const KEY = 'pfp_isle_v1';                     // the island store (js/island/areas/common.js); fields: mapShardDay, mapShardsTaken
 
 export function createIdolShards({ scene, world, layout, toast = () => {}, low = false, isOn = () => true, onFoot = () => true, day = today, avoid = [] }) {
   if (!MAP_SHARDS_ON) return null;
   const toH = layout.footToHarbor;
+  const harborZone = layout.safe ? createSafeZone(layout.safe) : null;
+  const harborProtected = (fx, fz) => !!harborZone?.inside(...toH(fx, fz));
   const store = { get() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } },
     upd(fn) { const o = store.get(); fn(o); try { localStorage.setItem(KEY, JSON.stringify(o)); } catch {} return o; } };
   const root = new THREE.Group(); root.name = 'idol_shards_daily'; scene.add(root);
@@ -29,17 +34,19 @@ export function createIdolShards({ scene, world, layout, toast = () => {}, low =
   function build() {
     for (const s of list) { s.mesh.removeFromParent(); const k = world.footInteract.indexOf(s.q); if (k >= 0) world.footInteract.splice(k, 1); }
     curDay = day(); const got = taken();
-    list = pickDay(curDay, PER_DAY, 80, avoid).map((i, slot) => { const [name, fx, fz] = SPAWNS[i], [x, z] = toH(fx, fz), y = world.ground(x, z);
+    list = pickDaySlots(curDay, PER_DAY, 80, avoid, harborProtected).flatMap((i, slot) => {
+      if (i === null) return []; // No eligible replacement: this claim slot stays empty.
+      const [name, fx, fz] = SPAWNS[i], [x, z] = toH(fx, fz), y = world.ground(x, z);
       const g = new THREE.Group(); g.name = 'idol_shard_' + i; g.position.set(x, y, z);
       const m = new THREE.Mesh(geo, mat); m.scale.set(1, 1.6, 1); m.position.y = 1.1; g.add(m);
       if (!low) { const d = new THREE.Mesh(new THREE.CircleGeometry(0.75, 20), glowM); d.rotation.x = -Math.PI / 2; d.position.y = 0.06; g.add(d); }
       root.add(g);
-      const s = { i, slot, name, x, z, y, mesh: g, spot: MAP_SPOT(slot) };
+      const s = { i, slot, name, fx, fz, x, z, y, mesh: g, spot: MAP_SPOT(slot) };
       s.q = { id: 'idol_shard_map_' + slot, kind: 'idol_shard', x, z, r: 1.8, mapHidden: true, used: false, label: 'IDOL SHARD', shard: s, src: { hidden: () => taken().includes(slot) } };
-      world.footInteract.push(s.q); g.visible = !got.includes(slot); return s; });
+      world.footInteract.push(s.q); g.visible = !got.includes(slot); return [s]; });
   }
   build();
-  function pick(q) { const s = q?.shard; if (!s || curDay !== day()) { build(); return false; } if (taken().includes(s.slot)) return false;
+  function pick(q) { const s = q?.shard; if (!s || curDay !== day()) { build(); return false; } if (!list.includes(s) || insideSafeZone(s.fx, s.fz) || harborProtected(s.fx, s.fz) || taken().includes(s.slot)) return false;
     const o = store.upd(o => { if (o.mapShardDay !== curDay) { o.mapShardDay = curDay; o.mapShardsTaken = []; } o.mapShardsTaken.push(s.slot); });
     s.mesh.visible = false;
     window.dispatchEvent?.(new CustomEvent('pfp-find', { detail: { item: 'val:idol_shard', spot: s.spot, map: s.name } }));   // the SERVER puts it in the bag (or not)
