@@ -4,6 +4,8 @@
 //   "Give them room that can get off and on, also make it so they can change direction while on zip line if want to return"
 // CLIENT ONLY; &zipline=0 = none. Builds TWO lines: waterfall↔skull + castle↔waterfall.
 // [zipline-shoot] BANKSY t491u: aim + shoot mid-ride (one hand on the trolley, free-look ADS, GUN stance).
+import { SUMMIT } from '../island/summit.js';
+import { buildLaunch } from '../island/areas/summitDetails.js';
 import { cableTreeBand } from '../island/treeCollision.js';
 import * as THREE from 'three';
 import { pfpFlagMaterial } from '../island/areas/fort.js';
@@ -72,15 +74,9 @@ export function zipLines(FM) {
   const { hill, ha } = waterfallPeak(FM);
   const S = FM.SKULL;
   // Cliff-edge stands (probed): WF castle = W/SW lip facing CASTLE_ZIP; WF skull = N/NE lip facing Skull.
-  // ~27 m apart (boarding radii never overlap); walkable summit ground behind each for landAt('behind').
-  let wfCastle = [-228, -212];
-  let wfSkull = [-200, -219];
-  {
-    const dC = Math.hypot(wfCastle[0] - hill[0], wfCastle[1] - hill[1]);
-    const dS = Math.hypot(wfSkull[0] - hill[0], wfSkull[1] - hill[1]);
-    if (dC > 55 || H(...wfCastle) < ha - 14) wfCastle = [hill[0] - 30, hill[1] + 40];
-    if (dS > 50 || H(...wfSkull) < ha - 12) wfSkull = [hill[0] - 4, hill[1] + 34];
-  }
+  // Fixed surveyed threshold centres. A new peak or an owner sculpt must never detach
+  // a gantry from its graded approach, bridge or landing strip.
+  const wfCastle = [...SUMMIT.castle], wfSkull = [...SUMMIT.skull];
   // [v332] restore 2f4b049 outer-brow Skull stand (~52 m from mouth). v309 rimToward(maxR:55)
   // was snapping onto the inner hump (~22 m) so the cable scraped the stone-path brow.
   let skull = (() => {
@@ -125,7 +121,9 @@ export function zipLines(FM) {
   const CT = CASTLE_ZIP;
   const zipA = Math.atan2(wfCastle[1] - CT.z, wfCastle[0] - CT.x);
   const cLaunch = [CT.x + Math.cos(zipA) * CT.gantryR, CT.z + Math.sin(zipA) * CT.gantryR];
-  let hCast = CT.gantryH, hWfC = ZIP.gantry, sagCw = 0.011;
+  // The deck stands 16 cm above grade. Allow the full 6 cm bob plus a
+  // 2.12 m hang on the downward span above its 2.26 m front threshold.
+  let hCast = CT.gantryH, hWfC = 2.75, sagCw = 0.011;
   {
     const L = Math.hypot(wfCastle[0] - cLaunch[0], wfCastle[1] - cLaunch[1]);
     let sag = L * sagCw, cy = makeCy(CT.y, H(...wfCastle), hCast, hWfC, sag);
@@ -332,33 +330,17 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     g.add(t); return t;
   }
 
-  /** Flat summit boardwalk between the two waterfall stands. */
-  function summitPad(ax, az, bx, bz, gy) {
-    const mx = (ax + bx) / 2, mz = (az + bz) / 2;
-    const yaw = Math.atan2(bx - ax, bz - az);
-    const t = new THREE.Group(); t.name='zip_station_connector';t.position.set(mx, gy, mz); t.rotation.y = yaw;
-    const len = Math.hypot(bx - ax, bz - az);
-    for (let i = -2; i <= 2; i++) {
-      const pl = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.1, Math.max(len - 2, 8)), plank);
-      pl.position.set(i * 0.9, 0.08, 0); t.add(pl);
-    }
-    for(const dir of [-1,1]){
-      stationMark(t,0,dir*Math.min(len*.29,3.2),.137,dir,brass,.86);
-      const band=new THREE.Mesh(new THREE.BoxGeometry(3.85,.02,.17),iron);
-      band.position.set(0,.143,dir*Math.min(len*.37,4));t.add(band);
-    }
-    for (const [px, pz] of [[-1.8, -len * 0.35], [1.8, -len * 0.35], [-1.8, len * 0.35], [1.8, len * 0.35], [0, 0]]) {
-      const wx = mx + Math.sin(yaw) * pz + Math.cos(yaw) * px, wz = mz + Math.cos(yaw) * pz - Math.sin(yaw) * px;
-      const gHere = world.ground ? world.ground(wx, wz) : gy;
-      const lenP = Math.max(0.8, gy + 0.15 - (gHere - 0.6));
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, lenP, 6), dark);
-      post.position.set(px, 0.1 - lenP / 2, pz); t.add(post);
-    }
-    g.add(t);
-    if (layout.decks) layout.decks.push({ id: 'zip_summit_pad', x: mx, z: mz, yaw, hw: 2.4, hl: Math.max(len / 2, 5), y: gy + 0.14 });
-    return t;
+  // Renderer-native LOD: preserve the authored gantry/collision at close
+  // range and submit the inexpensive silhouette only across the lagoon.
+  function summitStation(opts){
+    const lod=new THREE.LOD();lod.name='zip_station_summit_lod';
+    lod.position.set(opts.x,opts.y,opts.z);
+    const local={...opts,x:0,y:0,z:0};
+    const near=buildLaunch(local),far=buildLaunch({...local,low:true,far:true});
+    if(OPT_ON){mergeStaticGroup(near);mergeStaticGroup(far);}
+    lod.addLevel(near,0);lod.addLevel(far,low?48:75,.12);far.visible=false;
+    return lod;
   }
-
   const built = [];
   const spots = [];
   const v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
@@ -374,21 +356,21 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
       const [tx, tz] = toH(CT.x, CT.z);
       // zipA is atan2(dz,dx) in foot xz; harbor yaw for +Z-forward stations uses atan2(dx,dz) via yawAB already
       turretStation({ x: tx, z: tz, y: CT.y, gantryR: CT.gantryR }, yawAB, Z.hA);
-      station(bx, bz, Z.gB, Z.hB, yawAB + Math.PI, { wide: true, summit:true });
+      g.add(summitStation({ x:bx, z:bz, y:Z.gB, h:Z.hB, yaw:yawAB + Math.PI, low, flagMaterial:pfpFlagMaterial() }));
       if (layout.decks) {
         const ox = Math.cos(Z.zipA), oz = Math.sin(Z.zipA);
         const [cx, cz] = toH(CT.x + ox * 3.2, CT.z + oz * 3.2);
         layout.decks.push(
           { id: 'zip_castle_balc', x: cx, z: cz, yaw: yawAB, hw: 1.55, hl: 1.85, y: CT.y + 0.06 },
-          { id: 'zip_castle_wf', x: bx, z: bz, yaw: yawAB + Math.PI, hw: 2.6, hl: 2.8, y: Z.gB + 0.24 },
+          { id: 'zip_castle_wf', x: bx, z: bz, yaw: yawAB + Math.PI, hw: 2.6, hl: 2.26, y: Z.gB + 0.16 },
         );
       }
     } else {
-      station(ax, az, Z.gA, Z.hA, yawAB, { wide: true, summit:true });
+      g.add(summitStation({ x:ax, z:az, y:Z.gA, h:Z.hA, yaw:yawAB, low, skull:true, flagMaterial:pfpFlagMaterial() }));
       station(bx, bz, Z.gB, Z.hB, yawAB + Math.PI);
       if (layout.decks) {
         layout.decks.push(
-          { id: 'zip_' + Z.id + '_A', x: ax, z: az, yaw: yawAB, hw: 2.6, hl: 2.8, y: Z.gA + 0.24 },
+          { id: 'zip_' + Z.id + '_A', x: ax, z: az, yaw: yawAB, hw: 2.6, hl: 2.8, y: Z.gA + 0.16 },
           { id: 'zip_' + Z.id + '_B', x: bx, z: bz, yaw: yawAB + Math.PI, hw: 2.1, hl: 2.4, y: Z.gB + 0.24 },
         );
       }
@@ -432,14 +414,9 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     }
   }
 
-  // summit boardwalk between the two waterfall stands + clear trees on crown
-  {
-    const [sx, sz] = toH(...pack.skullLine.A), [cx, cz] = toH(...pack.castleLine.B);
-    const gy = Math.min(pack.skullLine.gA, pack.castleLine.gB) + 0.05;
-    summitPad(sx, sz, cx, cz, gy);
-    clearTreesRadius(world, (pack.skullLine.A[0] + pack.castleLine.B[0]) / 2, (pack.skullLine.A[1] + pack.castleLine.B[1]) / 2, 18);
-  }
-
+  // The trestle and its walk surface are part of the island, even when the ride is off.
+  clearTreesRadius(world, ...pack.skullLine.A, 7.5);
+  clearTreesRadius(world, ...pack.castleLine.B, 7.5);
   scene.add(g);
   if (OPT_ON) {
     for (const ch of g.children) {

@@ -43,6 +43,7 @@ import { inPlateauHub, retirePlateauTrace } from './plateauHub.js';
 import { addGallowsLookout, gallowsGrade, gallowsSurface, gallowsTrailZ } from './gallowsLookout.js';
 import { RIVER_FX, riverMouthAt, riverSurfaceY } from './riverWater.js';
 import { GROTTO } from './areas/lagoon.js';
+import { SUMMIT, summitPath, summitDistance, summitRect, summitWaterAt, basinHeight, inSummit } from './summit.js';
 
 // ---------- layout ----------
 // the dock town (round island) sits off the west coast, harbor face (+z local) to the open sea (west)
@@ -392,6 +393,7 @@ for (const [ax, az, ay, bx, bz, by, hw, soft = 0] of AREA_TERRAIN.cuts || []) { 
       const [d, t] = segD(X0 + i * G, Z0 + j * G, ax, az, bx, bz); if (d > m) continue; const q = IDX(i, j), yl = ay + (by - ay) * t - 0.45;
       Hg[q] = soft ? Math.min(Hg[q], Hg[q] + (yl - Hg[q]) * (1 - sm(hw, m, d))) : Math.min(Hg[q], yl); } }
 for (const p of AREA_TERRAIN.paths) { const path = catmull(p.pts, false, 3); stamp(path, 12, TRg); }
+stamp(summitPath, 12, TRg);
 // [clean-water] grade area paths to a walkable max rise/run (fishing approach / plateau→ziplines); ZERO added props
 for (const p of AREA_TERRAIN.paths) {
   if (p.grade === false) continue;
@@ -400,7 +402,12 @@ for (const p of AREA_TERRAIN.paths) {
   const ys = path.map(([x, z]) => H(x, z)), ds = [0];
   for (let i = 1; i < path.length; i++) ds.push(ds[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
   const L = ds[ds.length - 1] || 1, y0 = ys[0], y1 = ys[ys.length - 1];
-  const tgt = ds.map((s) => y0 + (y1 - y0) * (s / L));
+  // Finish the climb at the first landing. The boardwalk stays level and
+  // the watercourse under the span is carved separately after this pass.
+  const west=p.id==='wf_hill_trail'?path.findIndex(([x,z])=>x===SUMMIT.castle[0]&&z===SUMMIT.castle[1]):-1;
+  const tgt = ds.map((s) => west>0
+    ? y0+(SUMMIT.landingY-y0)*Math.min(1,s/ds[west])
+    : y0+(y1-y0)*(s/L));
   const accY = new Map(), accW = new Map();
   for (let i = 0; i < path.length - 1; i++) {
     const [ax, az] = path[i], [bx, bz] = path[i + 1], ay = tgt[i], by = tgt[i + 1];
@@ -416,13 +423,11 @@ for (const p of AREA_TERRAIN.paths) {
     }
   }
   for (const [q, w] of accW) { const ww = Math.min(1, w); Hg[q] = Hg[q] * (1 - ww) + (accY.get(q) / w) * ww; }
-  if (p.id === 'wf_hill_trail') for (const [zx, zz] of [[-200, -219], [-228, -212]]) { // [v332] cliff-edge zip stands
-    const zy = H(zx, zz);
-    for (let j = Math.max(0, Math.floor((zz - 5 - Z0) / G)); j <= Math.min(NZ, Math.ceil((zz + 5 - Z0) / G)); j++)
-      for (let ii = Math.max(0, Math.floor((zx - 5 - X0) / G)); ii <= Math.min(NX, Math.ceil((zx + 5 - X0) / G)); ii++) {
-        const x = X0 + ii * G, z = Z0 + j * G, d = Math.hypot(x - zx, z - zz), q = IDX(ii, j); if (d > 5) continue;
-        const w = 1 - sm(3.2, 5, d); Hg[q] = Hg[q] * (1 - w) + zy * w;
-      }
+}
+for (let z=summitRect.z0;z<=summitRect.z1;z+=G) {
+  for (let x=summitRect.x0;x<=summitRect.x1;x+=G) {
+    const q=IDX((x-X0)/G,(z-Z0)/G);
+    Hg[q]=basinHeight(x,z,Hg[q]);
   }
 }
 // D3 approach treads use the same grade after generic path stamps: those
@@ -550,6 +555,8 @@ export function mainMoleDeckAt(x, z) {
   return CO.moleWalkY(...CO.w2t(x, z), MOLE_BOARD_Y);
 }
 export function waterAt(x, z, W = WATER_KIND) { const h = H(x, z); W.h = h; W.k = null; W.mouth = false;
+  const upper=summitWaterAt(x,z,h);
+  if(upper!==null){ W.k='lake'; return upper; }
   if (mainMoleDeckAt(x, z) !== null) return null;
   if (COASTM) { const [lx, lz] = worldToTown(x, z); if (CO.coveQ(lx, lz) < 1.02) { if (h < CO.SWIM_COVE.y) { W.k = 'cove'; return CO.SWIM_COVE.y; } return null; } }   // the swim cove
   const lakeR = Math.hypot(x - LAKE.x, z - LAKE.z);
@@ -616,6 +623,7 @@ function colorAt(i, j, out) {
   if (RVg[q] < 12 && h < RVl[q] + 2) out.lerp(BANK, 0.6);
   out.lerp(ROCK, sm(0.4, 0.7, slope) * (1 - sm(10, 22, TRP_G[q]))); // [path-hotfix] trail cuttings / bridge slots: grey cliff rock (matches splat layer 5 there)
   out.lerp(DIRT, (1 - sm(2.4, 4.4, TRP_G[q])) * (1 - sm(0.75, 1.05, slope))); out.lerp(COBBLE, paveAt(q, x, z) * PAVE_FLAT(slope)); // [path-hotfix] cutting / slot walls keep the rock colour
+  if (inSummit(x,z)) out.lerp(BANK, .92*(1-sm(.2,3.4,summitDistance(x,z))));
   { const [track, bank] = gallowsSurface(x,z,slope); if (track>0 || bank>0) out.lerp(GALLOWS_SCREE,bank*.83).lerp(GALLOWS_GRAVEL,track*.88); }
   out.lerp(COBBLE, 1 - sm(STREET.half - 0.5, STREET.half + 1, STg[q]));
   if (COASTM) out.lerp(COBBLE, BT.pave(...worldToTown(x, z))); // [Timothy] battery ramp + gun deck
@@ -703,6 +711,24 @@ function dressSkullTerrain(x,z,sl,w) {
     }
   }
 }
+// Use the existing ground layers for damp shale, pale quartz sand, and the
+// packed gravel of the walk. Sample the actual vertex instead of rounding
+// back to the 4 m grid at the water's edge. Owner paint applies afterwards.
+function dressSummit(x,z,w) {
+  const d=summitDistance(x,z);
+  const wet=1-sm(-.7,3.3,d);
+  const outcrop=sm(-229,-210,z);
+  const streak=.5+.28*Math.sin(x*.59+z*.37)+.22*Math.sin(z*.57-x*.35);
+  const trail=(1-sm(1.3,4.4,gridBi(TRP_G,x,z)))*(1-wet);
+  const rock=.13+.27*streak+.47*outcrop, sand=(1-outcrop)*.19;
+  const mix=wet+trail*.48;
+  for(let i=0;i<8;i++)w[i]*=1-mix;
+  w[0]+=wet*sand;
+  w[1]+=wet*(1-rock-sand);
+  w[3]+=trail*.36;
+  w[4]+=wet*rock+trail*.12;
+  return wet;
+}
 // ---------- chunked terrain (5 x 5 chunks, LOD steps 4 / 8 / 16 m, skirts hide LOD cracks) ----------
 const CH = 80; // cells per chunk side (320 m)
 // every normal unit length and finite: degenerate / zero / NaN normals fall back to straight up (0,1,0)
@@ -749,6 +775,7 @@ export function chunkGeo(ci, cj, step) {
     pos.push(x, y, z);
     if(seam4 && lagoonSeam(x,z) && ((x+300)%G)===0)seam4.set(x,index);
     splatAt(ii, jj, _w8);
+    const wetBank=inSummit(x,z) ? dressSummit(x,z,_w8) : 0;
     if(x>=40&&x<=153&&z>=118&&z<=241)dressSkullTerrain(x,z,slopeAt(ii,jj),_w8);
     const pv = PAINTM.get(IDX(ii,jj));
     if(pv){const a=Math.min(1,pv[1]);for(let k=0;k<8;k++)_w8[k]*=1-a;_w8[pv[0]]+=a;}
@@ -769,7 +796,9 @@ export function chunkGeo(ci, cj, step) {
         r+=(c.r+(n.r-c.r)*coast)*w;g+=(c.g+(n.g-c.g)*coast)*w;bl+=(c.b+(n.b-c.b)*coast)*w;
       }else {r+=c.r*w;g+=c.g*w;bl+=c.b*w;}
     }
-    const deep = sm(-0.5, -6, y); col.push(r * mm * (1 - deep * 0.35), g * mm * (1 - deep * 0.15), bl * mm * (1 - deep * 0.05));
+    const deep = sm(-0.5, -6, y), wet = wetBank*(1-(pv?.[1]||0));
+    col.push(r * mm * (1 - deep * 0.35 - wet * .35),
+      g * mm * (1 - deep * 0.15 - wet * .16), bl * mm * (1 - deep * 0.05 - wet * .07));
     return index;
   };
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const [i, j] = at(a, b); appendVertex(i, j); }
@@ -779,16 +808,24 @@ export function chunkGeo(ci, cj, step) {
   const skullLip = { x0:76, x1:132, z0:140, z1:192 };
   const overlaps = r => X0+i0*G < r.x1 && X0+i1*G > r.x0 && Z0+j0*G < r.z1 && Z0+j1*G > r.z0;
   const lips = [];
+  // Keep the outlet and the walkable rim on the same 2 m samples on Low
+  // and High. Keep the existing grotto-floor correction below the lip.
+  if (overlaps(summitRect)) lips.push(summitRect);
   if (FALLS_LIP_ON && overlaps(FALLS_LIP)) lips.push(FALLS_LIP);
   // Beachside west landing: only the native 8m LOD skips the last dry coastal row.
   // Existing H stays authoritative; stitched subtiles keep the sand shoulder under the deck.
   const westLandingLip={x0:-652,x1:-620,z0:-276,z1:-244};
   if (COASTM && PV2 && fine===2 && overlaps(westLandingLip)) lips.push(westLandingLip);
   const skullTrace = overlaps(skullLip) ? AREA_TERRAIN.paths.find(p=>p.id === 'skull_public_approach').pts : null;
-  const lipN = !lips.length && !skullTrace ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  // The source is smaller than one 32 m far tile. Preserve its native 4 m
+  // bed at distance so the still-visible water cannot float above a chord.
+  const summitFar=fine>=4 && overlaps(summitRect);
+  const lipN = summitFar ? fine : !lips.length && !skullTrace ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
   const inLip = (a, b) => {
     if (!lipN || a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return false;
     const x = X0 + (i0 + a * fine) * G, z = Z0 + (j0 + b * fine) * G;
+    if(summitFar)return x+fine*G>summitRect.x0 && x<summitRect.x1 &&
+      z+fine*G>summitRect.z0 && z<summitRect.z1;
     if (lips.some(r => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1)) return true;
     if (!skullTrace || x < skullLip.x0 || x >= skullLip.x1 || z < skullLip.z0 || z >= skullLip.z1) return false;
     const half = fine*G/2, margin = Math.SQRT2*half + 6;
@@ -1112,6 +1149,7 @@ function foliageSpots() {
     const x = X0 + i * G + (hash(i, j) - 0.5) * 7, z = Z0 + j * G + (hash(j, i) - 0.5) * 7, h = H(x, z), q = IDX(i, j), r = hash(i * 3.1, j * 1.7);
     if (h < 0.9) continue; const [lx, lz] = worldToTown(x, z); if (Math.hypot(lx, lz) < 110) continue; if (PV.villageClear && PV.villageClear(lx, lz)) continue; // [post-village] if (COASTM && CO.coveQ(lx, lz) < 1.5) continue; // [Raul] swim cove
     if (STg[q] < 26 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 4 || RVg[q] < 13.5 || gridAt(RVg, x, z) < 12.5) continue;
+    if (inSummit(x,z) && summitDistance(x,z)<4) continue;
     const sl = slopeAt(i, j);
     if (FOOT_POIS.some(p => Math.hypot(p.x - x, p.z - z) < (p.clear || 22))) continue;
     const clr = COASTM ? BT.clearAt(lx, lz) : 0; if (clr > 1) continue; // [Timothy] battery: ramp + gun deck clear, no trees round the guns
@@ -1134,6 +1172,7 @@ function foliageSpots() {
 }
 // Terrain grass stays on the surface shader. Only small wildflowers use instancing.
 const grassOK = (x, z) => { const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
+  if (inSummit(x,z) && summitDistance(x,z)<1.5) return 0;
   if (h < 3.2 || TRP_G[q] < 3.2 || STg[q] < STREET.half + 3.5 || slopeAt(fx, fz) > 0.65 || (RVg[q] < 9) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2) return 0;
   if (grottoFloorAt(x, z, h)) return 0;
   if (RB_ON && x > -440 && x < -405 && z > -130 && z < -60 && areaDeckAt(x, z) !== null) return 0;   // [v220] no grass tufts through the fountain plaza / Climb paving
@@ -1983,6 +2022,7 @@ const _mc = new THREE.Color(), _deep = new THREE.Color(0x174f70);
 // gameplay WATER_KIND scratch untouched during map/treasure-sheet bakes.
 const mapWaterResult = {};
 export function mapFreshWaterAt(x,z) {
+  if(inSummit(x,z))return summitWaterAt(x,z,H(x,z))===null?0:1;
   const i=Math.round((x-X0)/G), j=Math.round((z-Z0)/G);
   if(i<0||j<0||i>NX||j>NZ || (RVg[IDX(i,j)]>15 && (x-LAKE.x)**2+(z-LAKE.z)**2>(LAKE.r+2.5)**2))return 0;
   waterAt(x,z,mapWaterResult);
@@ -2001,6 +2041,7 @@ export function mapPixel(x, z, out) {
 }
 export const MAP_PATHS = () => ({ A: TRAILS.A, ASegments: TRAIL_A_PAINT, B: TRAILS.B, roundabout: RB_ON, street: STREETP, ramps: RAMPS.map(r => [[r.ax, r.az], [r.bx, r.bz]]), lake: LAKE, river: RIVERP,
   areas: [...AREA_TERRAIN.paths.map(p => ({ id: p.id, pave: !!p.pave, pts: catmull(p.pts, false, 3) })),
+    {id:'wf_lakeside_walk',pave:false,pts:summitPath},
     ...(COASTM && BA.COLISEUM_ON ? [{ id: 'musket_cottage_path', pave: false, pts: BA.PATHS[0].map(p => CO.t2w(...p)) }] : [])] }); // [minimap-themes] the rework cells' paths (Pirates' Climb, jungle trail, bridge approaches ...)
 // ---------- inland POIs ----------
 export const FOOT_POIS = [];

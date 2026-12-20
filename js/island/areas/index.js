@@ -5,6 +5,7 @@
 // Gold: nothing here pays gold while js/island/areas/flags.js AREA_GOLD_ON is false (PRICES_FOR_BANKSY.md, all pending).
 import { SKULL_FOOTPATH } from '../skullApproach.js';
 import lagoon from './lagoon.js';
+import { summitNature } from './summitDetails.js';
 import jungle from './jungle.js';
 import route from './route.js';
 import ropeBridge from './ropeBridge.js';
@@ -18,7 +19,7 @@ import { libAreaBuilt } from '../libTex.js';   // [Timothy] shared material libr
 import { gfxFlags } from '../../phoneMode.js'; // [sharp] t2514u: tighter far-area load / drop on phone AUTO
 export { FORT_WALKIN };
 export const RB_ON = !(typeof location !== 'undefined' && /[?&]roundabout=0(&|$)/.test(location.search)); // [path-fix2] &roundabout=0 = no roundabout / high bridge: the old gate + dip path exactly
-export const AREA_MODS = [lagoon, jungle, ...route, ropeBridge, fort, invShops, bldNums, cottages, ...(RB_ON ? [hillRound] : []), usa250];
+export const AREA_MODS = [lagoon, summitNature, jungle, ...route, ropeBridge, fort, invShops, bldNums, cottages, ...(RB_ON ? [hillRound] : []), usa250];
 // terrain edits (applied by foot.js to the height grid at load): pads = flat floors [x0, x1, z0, z1, y], paths = trails (painted + kept clear)
 export const AREA_TERRAIN = { pads: AREA_MODS.flatMap(a => a.terrain?.pads || []), paths: [...AREA_MODS.flatMap(a => a.terrain?.paths || []), SKULL_FOOTPATH], cuts: AREA_MODS.flatMap(a => a.terrain?.cuts || []) };
 const dRect = (x, z, r) => Math.hypot(Math.max(r[0] - x, 0, x - r[1]), Math.max(r[2] - z, 0, z - r[3]));
@@ -34,8 +35,12 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
   const LOAD_R = (low ? 240 : 380) / bias, NEAR_R = (low ? 120 : 190) / bias, SHOW_R = (low ? 300 : 560) / bias, DROP_R = LOAD_R + 260;
   const S = AREA_MODS.map(a => ({ a, b: null, preview: null, d: 1e9 })), stats = { built: 0, buildMs: 0, disposed: 0 };
   const ctx = { MATS, OUT, low, uTime, H, waterfallHeight };
-  function build(s) { const t0 = performance.now(); finish(s, s.a.build(s.preview ? { ...ctx, farPreview: s.preview } : ctx), t0); }
-  function finish(s, b, t0, ms = performance.now() - t0) { const t1 = performance.now(); s.b = b; libAreaBuilt(s.a.id, s.preview && s.preview === b.far ? { near: b.near } : b, ctx); s.preview = null; for (const g of [s.b.near, s.b.far].filter(Boolean)) { g.visible = false; root.add(g); }
+  function build(s) {
+    if (s.a.id === "lagoon") ctx.ocean = root.getObjectByName("foot_freshwater_fx")?.material?.uniforms;
+    const t0 = performance.now(); finish(s, s.a.build(s.preview ? { ...ctx, farPreview: s.preview } : ctx), t0); }
+  function finish(s, b, t0, ms = performance.now() - t0) { const t1 = performance.now();
+    if (s.a.id === "waterfall_summit" && !b.far) b.far = s.preview || s.a.buildFar(ctx);
+    s.b = b; libAreaBuilt(s.a.id, s.preview && s.preview === b.far ? { near: b.near } : b, ctx); s.preview = null; for (const g of [s.b.near, s.b.far].filter(Boolean)) { g.visible = false; root.add(g); }
     ms += performance.now() - t1; stats.built++; stats.buildMs += Math.round(ms); stats[s.a.id] = Math.round(ms) + ' ms'; }
   // [lag-fix] an area with buildSteps (a generator: js/island/areas/hillRound.js) builds over several frames, ~STEP_MS of steps per frame
   const STEP_MS = 10;
@@ -85,9 +90,10 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
   function update(cam, t, all = false) {
     let built = 0; // [lag-fix] at most ONE new area per frame (was: every area in range at once = a 1.2 s freeze going back aboard)
     for (const s of S) { s.d = dRect(cam.x, cam.z, s.a.rect);
+      if (s.a.height !== undefined) s.d = Math.hypot(s.d, Math.max(0, Math.abs(cam.y - s.a.height) - 5));
       const showR = Math.max(SHOW_R, s.a.farShowFloor || 0);
-      const loadR = Math.min(LOAD_R,(s.a.loadRadius?.[low?0:1] ?? Infinity)/bias);
-      const nearR = Math.min(NEAR_R,(s.a.nearRadius?.[low?0:1] ?? Infinity)/bias);
+      const loadR = Math.min(LOAD_R,(s.a.loadRadius?.[low?0:1] ?? s.a.detailLoad?.[low?0:1] ?? Infinity)/bias);
+      const nearR = Math.min(NEAR_R,(s.a.nearRadius?.[low?0:1] ?? s.a.detailNear?.[low?0:1] ?? Infinity)/bias);
       if (s.gen) { if (all) stepBuild(s, Infinity); else if (s.d > DROP_R) s.gen = null; else if (!built++) stepBuild(s); }
       else if (!s.b && (all || (s.d < loadR && !built++))) (all ? build(s) : startBuild(s));
       if (!s.b && s.a.buildFar && s.d < showR && !s.preview) {

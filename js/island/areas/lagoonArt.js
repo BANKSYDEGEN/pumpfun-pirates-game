@@ -2,15 +2,16 @@
 // Gill's Lagoon dressing, all COSMETIC (no colliders, decks, walk heights or interact points move: lagoon.js register() is untouched):
 //   1. hill: a layered rock-strata skin over the steep crater walls + Waterfall Hill (follows the exact terrain triangles, eased out to a
 //      mossy rim where the slope softens, skipped on trails / stairs / decks), petal flowers + vines
-//   2. waterfall: a fast white veil + two side cascades over the existing curtain, plunge splash rings, droplet spray, rolling mist,
-//      a faint rainbow and light shafts (High only)
+//   2. waterfall: summit lake, spillway, contoured cascade and spray (cascade.js).
 //   3. path: a timber gateway with a hanging GILL'S LAGOON sign over the dock root, flower borders + lanterns along the cobbles
 //   4. fishing: lanterns on the dock rails, an end-of-dock tackle station (rods, bait bucket, tackle box, stool, net, life ring),
 //      water ripples round the posts, notched lily pads with lotus flowers
-// low (phones / Low graphics) = coarser skin, fewer plants + particles, no light shafts.
+// low (phones / Low graphics) = coarser skin, fewer plants + particles.
 import * as THREE from 'three';
 import { Kit, M, box, cyl, ball, hash, jitter, W, C, instanced, sm } from './common.js';
-import { waterfallGeometry } from '../riverWater.js';
+import { waterfallFX,distantHeadwater } from './cascade.js';
+import { summitDistance, SUMMIT } from '../summit.js';
+export { waterfallFX };
 
 export const LAGOON_ART = typeof location === 'undefined' || !/[?&]lagoonart=0(&|$)/.test(location.search); // &lagoonart=0 = the old lagoon
 export const ART_STATS = {};
@@ -21,8 +22,6 @@ const vn2 = (x, z) => { const ix = Math.floor(x), iz = Math.floor(z), fx = x - i
   const a = hash(ix, iz), b = hash(ix + 1, iz), c = hash(ix, iz + 1), d = hash(ix + 1, iz + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
 const fbm2 = (x, z) => vn2(x, z) * 0.55 + vn2(x * 2.03 + 7.1, z * 2.03 - 3.3) * 0.3 + vn2(x * 4.1 - 2.2, z * 4.1 + 9.4) * 0.15;
 const rectD = (x, z, r) => Math.hypot(Math.max(r[0] - x, 0, x - r[1]), Math.max(r[2] - z, 0, z - r[3]));
-const NOISE_GLSL = `float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsh(i), hsh(i + vec2(1,0)), f.x), mix(hsh(i + vec2(0,1)), hsh(i + vec2(1,1)), f.x), f.y); }`;
 const _col = new THREE.Color(), _c2 = new THREE.Color();
 const STRATA = [0xb08e6a, 0x8a7a68, 0xc9a97e, 0x7a6f64, 0xa5876a, 0xd6bb8e, 0x8f7b66, 0xbf9c74].map(h => new THREE.Color(h));
 const MOSS = new THREE.Color(0x5e9a3c), MOSS_D = new THREE.Color(0x3f7a30), WET = new THREE.Color(0x4a4d50);
@@ -210,7 +209,7 @@ function hillDressing({ F, H, LAKE, low, MATS, OUT }) {
   let retiredFans=0, retiredBlobs=0;
   const want = low ? { f: 70, b: 60, fl: 50 } : { f: 260, b: 200, fl: 180 };
   for (let k = 0; k < (low ? 1400 : 5200); k++) {
-    const x = -296 + hash(k, 91) * 182, z = -288 + hash(k, 92) * 222, y = H(x, z), d = Math.hypot(x - LAKE.x, z - LAKE.z); if (d < LAKE.r + 1 || y < LAKE.y + 1.2) continue;
+    const x = -296 + hash(k, 91) * 182, z = -288 + hash(k, 92) * 222, y = H(x, z), d = Math.hypot(x - LAKE.x, z - LAKE.z); if (d < LAKE.r + 1 || y < LAKE.y + 1.2 || (z <= SUMMIT.lipZ && summitDistance(x,z)<.9)) continue;
     const s = Math.hypot(H(x + 1.5, z) - H(x - 1.5, z), H(x, z + 1.5) - H(x, z - 1.5)) / 3; if (s > 1.05 || s < 0.12) continue; if (!clearOf(x, z, 1.2)) continue;
     const r = hash(k, 93), sc = 0.7 + hash(k, 94) * 0.8, yaw = hash(k, 95) * 6.28;
     if (r < 0.34 && retiredFans < want.f) retiredFans++;
@@ -225,49 +224,6 @@ function hillDressing({ F, H, LAKE, low, MATS, OUT }) {
 }
 
 // ---------------------------------------------------------------- 2. WATERFALL ----------------------------------------------------------------
-function veilMaterial(uTime, { speed = 1, white = 1, alpha = 1, low=false } = {}) {
-  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass:true, fog: true,
-    defines:low?{ LAGOON_LOW:1 }:{},
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uK: { value: new THREE.Vector3(speed, white, alpha) } }]),
-    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV;
-      #include <fog_pars_vertex>
-      void main(){ vUv = uv; vec4 wp = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - wp.xyz);
-        vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: `uniform float uTime; uniform vec3 uK; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
-      #include <common>
-      #include <fog_pars_fragment>
-      ${NOISE_GLSL}
-      void main(){
-        float t = uTime * uK.x, v = vUv.y, fall = 1.0 - v;                     // v: 1 = crest, 0 = plunge
-        float head=smoothstep(.80,1.0,v), tail=1.-smoothstep(.04,.27,v);
-        // Broad high/low-flow channels remain stable. Finer silk stretches down the
-        // curtain, so water reads as descending sheets, not a scrolling white rectangle.
-        float lane=vUv.x + sin(v*4.9+vUv.x*3.)*.021;
-        float y=3.6*sqrt(.075+fall);
-        float sheet=vn(vec2(lane*13.,y*1.4-t*3.));
-        float thread=vn(vec2(lane*31.,y*2.55-t*4.1));
-        float broad=.58+.37*sin(lane*19.+sin(lane*9.)*.69);
-        #ifdef LAGOON_LOW
-          float lace=.5+.5*sin(lane*76.+y*23.-t*17.);
-        #else
-          float lace=vn(vec2(lane*67.,y*7.9-t*6.3));
-        #endif
-        float froth=smoothstep(.41,.83,sheet*.47+thread*.32+broad*.21);
-        float wht=clamp((froth*.82+head*.26+tail*.4 + smoothstep(.59,.91,lace)*thread*.3)*uK.y,0.,1.);
-        vec3 col=mix(vec3(.16,.37,.40),vec3(.95,.99,1.),wht);
-        float fres=1.-abs(dot(normalize(vN),normalize(vV)));
-        col+=vec3(.13,.17,.18)*fres*fres;
-        float edge=smoothstep(.015,.16,lane)*(1.-smoothstep(.84,.985,lane));
-        float a=(.16+.68*wht+.1*thread)*edge*uK.z;
-        a*=smoothstep(0.,.048,v);
-        gl_FragColor=vec4(col,clamp(a,0.,.95));
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        #include <fog_fragment>
-      }` });
-}
 // Sample the original curtain rather than solving terrain twice. This preserves the lip and plunge
 // positions and replaces subpixel lace with broad streams that don't flicker in the distant view.
 export function distantFallsVeil(nearGeometry, uTime = { value: 0 }) {
@@ -362,109 +318,6 @@ export function waterfallShoulders(H, LAKE, low) {
 function pointsMat(uTime, vs, fs, additive = false) {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { uTime: { value: 0 }, uPx: { value: 1 } }, vertexShader: vs, fragmentShader: fs });
 }
-export function waterfallFX({ H, LAKE, low, uTime }) {
-  const grp = new THREE.Group(); grp.name = 'lagoon_falls_fx'; const mats = [];
-  // The gameplay waterfall mesh's old notch only reaches mid-cliff. Extend the
-  // scenic veil to the visible upper watershed, then join the existing plunge.
-  // The waterline, shaft around the grotto, lake, water physics and masks are unchanged.
-  const vg = waterfallGeometry({ H, LAKE, low }), P = vg.attributes.position, U = vg.attributes.uv, cx = -206;
-  const width=low?17:33,ridge=[],face=[];
-  for(let i=0;i<width;i++){
-    const x=cx+(P.getX(i)-cx)*1.041;let y=-Infinity;
-    const row=[];
-    for(let z=-184;z>=-221;z-=.52){
-      const h=H(x,z);row.push(h);
-      if(z<=-204)y=Math.max(y,h);
-    }
-    face[i]=row;ridge[i]=y-1.5;
-  }
-  for(let i=0;i<P.count;i++){
-    const v=1-U.getY(i),u=U.getX(i),j=i%width;
-    const x=cx+(P.getX(i)-cx)*(1.019+.045*v);
-    const y=P.getY(i)+Math.max(0,ridge[j]-P.getY(j))*Math.pow(1-v,1.65);
-    let z=P.getZ(i)+.23+v*.61;
-    if(v<.82){
-      // Sweep from the water toward the hill: first exposed contour, not the
-      // mountain's far face. A narrow face offset prevents upper-sheet clipping.
-      const k=face[j].findIndex(h=>h>=y-.55);
-      const edge=k<0?-216:-184-k*.52;
-      const front=edge+.62+Math.sin(u*Math.PI)*.28;
-      z=front+(z-front)*sm(.26,.8,v);
-      if(y<=28)z=Math.max(z,-184.1);
-    }
-    P.setXYZ(i,x,y,z+Math.sin(u*21.3+v*3.2)*.12);
-  }
-  vg.computeVertexNormals(); const veilM = veilMaterial(uTime, { speed: 1.06, white: 1, alpha: 0.93, low }); mats.push(veilM);
-  const veil = new THREE.Mesh(vg, veilM); veil.name = 'lagoon_falls_veil'; veil.renderOrder = 5; veil.frustumCulled = false; grp.add(veil);
-  // (b) two thinner side cascades spilling over the notch shoulders
-  let crest = -1e9; for (let i = 0; i < P.count; i++) crest = Math.max(crest, P.getY(i));
-  for (const [x0, x1, sd] of [[-219.5, -216.5, 1], [-195.6, -193.2, 2]]) { const r = faceRibbon(H, x0, x1, -184, -206, LAKE.y - 0.4, low ? 4 : 8, low ? 16 : 32, 1.0, crest - 6);
-    if (!(r.yTop > LAKE.y + 6)) continue; const m = veilMaterial(uTime, { speed: 0.85 + sd * 0.08, white: 0.92, alpha: 0.78, low }); mats.push(m);
-    const s = new THREE.Mesh(r.g, m); s.name = 'lagoon_falls_side' + sd; s.renderOrder = 5; s.frustumCulled = false; grp.add(s); }
-  // (c) plunge pool: expanding splash rings + churning foam patches on the water (one disc)
-  const ringM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: true, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
-    vertexShader: `varying vec2 vP;
-      #include <fog_pars_vertex>
-      void main(){ vP = position.xy; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: `uniform float uTime; varying vec2 vP;
-      #include <common>
-      #include <fog_pars_fragment>
-      ${NOISE_GLSL}
-      void main(){ vec2 p = vP; p.y *= 1.25; float d = length(p), a = 0.0;
-        for (int i = 0; i < 5; i++) { float ph = fract(uTime * 0.32 + float(i) * 0.2), r = 3.0 + ph * 13.0; float w = 0.25 + ph * 0.5;
-          float wob = (vn(vec2(atan(p.y, p.x) * 3.0, float(i) * 7.0 + floor(uTime * 0.32 + float(i) * 0.2) * 3.0)) - 0.5) * 1.6;
-          a += smoothstep(w, 0.0, abs(d - r - wob)) * (1.0 - ph) * 0.55; }
-        float churn = smoothstep(0.45, 0.85, vn(p * 0.9 + vec2(uTime * 0.7, -uTime * 1.1))) * (1.0 - smoothstep(2.0, 8.5, d));
-        float boil = (1.0 - smoothstep(0.0, 5.5, d)) * (0.55 + 0.45 * vn(p * 2.3 - uTime * 2.0));
-        a = clamp(a + churn * 0.7 + boil * 0.75, 0.0, 0.92) * (1.0 - smoothstep(12.0, 16.0, d));
-        gl_FragColor = vec4(vec3(0.94, 0.98, 1.0), a);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        #include <fog_fragment>
-      }` }); mats.push(ringM);
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(16, low ? 24 : 48), ringM); disc.rotation.x = -Math.PI / 2; disc.position.set(FALLS.x, LAKE.y + 0.09, FALLS.z + 2.5); disc.renderOrder = 6; disc.name = 'lagoon_falls_rings'; grp.add(disc);
-  // (d) droplet spray: ballistic arcs out of the plunge (points)
-  const NS = low ? 70 : 280, sp = new Float32Array(NS * 3), sd = new Float32Array(NS * 4);
-  for (let i = 0; i < NS; i++) { const a = Math.PI * (0.05 + 0.9 * hash(i, 1)) , r = 1 + hash(i, 2) * 6; sp[i * 3] = FALLS.x + Math.cos(a) * r * (hash(i, 7) < 0.5 ? -1 : 1); sp[i * 3 + 1] = LAKE.y + 0.2; sp[i * 3 + 2] = FALLS.z + Math.sin(a) * r * 0.6;
-    sd[i * 4] = hash(i, 3); sd[i * 4 + 1] = (hash(i, 4) - 0.5) * 3.0; sd[i * 4 + 2] = 2.5 + hash(i, 5) * 2.0; sd[i * 4 + 3] = 1.2 + hash(i, 6) * 2.2; }
-  const sgeo = new THREE.BufferGeometry(); sgeo.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sgeo.setAttribute('aS', new THREE.BufferAttribute(sd, 4));
-  const sprayM = pointsMat(uTime, `attribute vec4 aS; uniform float uTime; uniform float uPx; varying float vA;
-      void main(){ float t = fract(uTime * 0.55 + aS.x) * 1.4; vec3 p = position; p.x += aS.y * t; p.z += (1.2 + aS.y * 0.3) * t; p.y += aS.w * 3.2 * t - 4.9 * t * t;
-        vA = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.9, 1.4, t)) * step(${(LAKE.y + 0.05).toFixed(2)}, p.y);
-        vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_PointSize = aS.z * uPx * (30.0 / max(1.0, -mv.z)); gl_Position = projectionMatrix * mv; }`,
-    `varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(0.95, 0.98, 1.0, smoothstep(0.5, 0.15, d) * vA * 0.85); }`); mats.push(sprayM);
-  const spray = new THREE.Points(sgeo, sprayM); spray.frustumCulled = false; spray.renderOrder = 7; spray.name = 'lagoon_falls_spray'; grp.add(spray);
-  // (e) rolling mist: big soft puffs rising off the pool and drifting out over the lagoon
-  const NM = low ? 26 : 110, mp = new Float32Array(NM * 3), md = new Float32Array(NM * 2);
-  for (let i = 0; i < NM; i++) { mp[i * 3] = FALLS.x + (hash(i, 11) - 0.5) * 16; mp[i * 3 + 1] = LAKE.y; mp[i * 3 + 2] = FALLS.z + hash(i, 12) * 4; md[i * 2] = hash(i, 13); md[i * 2 + 1] = hash(i, 14); }
-  const mgeo = new THREE.BufferGeometry(); mgeo.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mgeo.setAttribute('aS', new THREE.BufferAttribute(md, 2));
-  const mistM = pointsMat(uTime, `attribute vec2 aS; uniform float uTime; uniform float uPx; varying float vA; varying float vR;
-      void main(){ float t = fract(uTime * 0.07 + aS.x); vec3 p = position; p.y += 0.3 + t * (7.0 + aS.y * 9.0); p.z += t * (6.0 + aS.y * 10.0); p.x += sin(t * 6.0 + aS.y * 9.0) * 1.6;
-        vA = sin(t * 3.14159) * (0.16 + aS.y * 0.12); vR = aS.y;
-        vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_PointSize = (90.0 + 160.0 * t + 60.0 * aS.y) * uPx * (12.0 / max(1.0, -mv.z)); gl_Position = projectionMatrix * mv; }`,
-    `${NOISE_GLSL} varying float vA; varying float vR; void main(){ vec2 c = gl_PointCoord - 0.5; float d = length(c); float n = vn(c * 5.0 + vR * 17.0);
-      gl_FragColor = vec4(vec3(0.9, 0.94, 0.96), smoothstep(0.5, 0.05, d) * (0.6 + 0.4 * n) * vA); }`); mats.push(mistM);
-  const mist = new THREE.Points(mgeo, mistM); mist.frustumCulled = false; mist.renderOrder = 8; mist.name = 'lagoon_falls_mist'; grp.add(mist);
-  // (f) a faint rainbow in the spray, facing out over the lagoon (toward the dock)
-  const rbM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime: { value: 0 } },
-    vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float uTime; varying vec2 vP; vec3 hue(float h){ return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
-      void main(){ float r = length(vP), u = (r - 9.0) / 2.4; if (u < 0.0 || u > 1.0) discard; float ang = atan(vP.y, vP.x);
-        float a = sin(u * 3.14159) * smoothstep(0.0, 0.5, ang) * smoothstep(3.14159, 2.64, ang) * smoothstep(-0.5, 3.5, vP.y) * (0.75 + 0.25 * sin(uTime * 0.6));
-        gl_FragColor = vec4(hue(0.8 - u * 0.8) * a * 0.14, 1.0); }` }); mats.push(rbM);
-  const rb = new THREE.Mesh(new THREE.RingGeometry(9, 11.4, low ? 32 : 64, 1, 0, Math.PI), rbM); rb.position.set(FALLS.x + 1, LAKE.y - 1.5, FALLS.z + 7); rb.rotation.y = 0.12; rb.renderOrder = 9; rb.name = 'lagoon_rainbow'; grp.add(rb);
-  // (g) light shafts slanting down onto the pool (High only)
-  if (!low) { const shM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime: { value: 0 } },
-      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform float uTime; varying vec2 vUv; void main(){ float a = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.55, vUv.y) * smoothstep(0.0, 0.3, vUv.x) * smoothstep(1.0, 0.7, vUv.x);
-        a *= 0.55 + 0.45 * sin(uTime * 0.4 + vUv.x * 6.0); gl_FragColor = vec4(vec3(1.0, 0.95, 0.78) * a * 0.045, 1.0); }` }); mats.push(shM);
-    for (let i = 0; i < 3; i++) for (const yaw of [0, Math.PI / 2]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(4 + i * 1.5, 30), shM);
-      s.position.set(FALLS.x - 6 + i * 6, LAKE.y + 13, FALLS.z + 9 + i * 2); s.rotation.set(0, yaw + 0.3, 0.32); s.rotateX(-0.28); s.renderOrder = 9; s.name = 'lagoon_shaft'; grp.add(s); } }
-  return { grp, mats };
-}
-
 // ---------------------------------------------------------------- 3 + 4. PATH + FISHING ----------------------------------------------------------------
 function signTexture() {
   try { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d'); if (!g) return null;
@@ -547,12 +400,10 @@ export { signTexture };
 export function buildLagoonArt(ctx) {
   const { MATS, OUT, low, H, waterfallHeight = H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, lanterns = [], dockHasSign = false } = ctx; const mats = [], t0 = performance.now(); let dead = false, F = null, dressing = null, rev = -1;
   const px = () => { try { return Math.min(2, window.devicePixelRatio || 1); } catch { return 1; } };
-  // The near effect stays intact; distance gets one broad, cheaper veil on the same curtain.
-  const fx = waterfallFX({ H: waterfallHeight, LAKE, low }); near.add(fx.grp); mats.push(...fx.mats);
+  // Match both the lake and the crest at the area streaming boundary.
+  const fx = waterfallFX({ H: waterfallHeight, LAKE, low, uTime, ocean:ctx.ocean, deferStone:true }); near.add(fx.grp); mats.push(...fx.mats);
   const vf = fx.grp.getObjectByName('lagoon_falls_veil');
-  if (vf && far) far.add(distantFallsVeil(vf.geometry, uTime));
-  // Use the underlying cliff at the falls; a separate shoulder ribbon can
-  // project detached stone shelves across the waterfall face at either LOD.
+  if (vf && far) far.add(distantFallsVeil(vf.geometry, uTime), distantHeadwater(H));
   // fishing: ripples, lantern glow, the gateway sign, notched lily pads + lotus flowers
   const rp = rippleSheet({ DOCK, LAKE, low }); near.add(rp.mesh); mats.push(rp.mat);
   if (lanterns.length) { const lg = lanternGlow(lanterns, low); near.add(lg.pts); mats.push(lg.mat); }
@@ -580,8 +431,21 @@ export function buildLagoonArt(ctx) {
     ART_STATS.hillMs = Math.round(performance.now() - ts); };
   try { import('../foot.js').then(m => { F = m; buildHill(); }).catch(e => { console.warn('[lagoon-art] hill', e); }); } catch (e) { console.warn('[lagoon-art]', e); }
   ART_STATS.buildMs = Math.round(performance.now() - t0);
+  // The lazy area normally has no ocean context. Share the river's live
+  // sky, lightning and storm uniforms once both groups have been mounted.
+  let weatherBound=!!ctx.ocean;
+  function bindWeather(){
+    if(weatherBound||!near.parent)return;
+    const river=near.parent.getObjectByName('foot_freshwater_fx')?.material?.uniforms;
+    if(river)for(const mat of fx.mats){
+      for(const key of ['uSun','uSunColor','uStorm','uFlash','uSkyHorizon','uSkyZenith']){
+        if(river[key])mat.uniforms[key]=river[key];
+      }
+    }
+    weatherBound=true;
+  }
   let tEdit = 0;
   return { stats: ART_STATS, dispose() { dead = true; },
-    tick(t) { const p = px(); for (const m of mats) { m.uniforms.uTime.value = t; if (m.uniforms.uPx) m.uniforms.uPx.value = p; }
+    tick(t,cam) { bindWeather(); fx.updateStone(cam); const p = px(); for (const m of mats) { m.uniforms.uTime.value = t; if (m.uniforms.uPx) m.uniforms.uPx.value = p; }
       if (F?.TERRAIN && dressing && F.TERRAIN.rev !== rev) { if (!tEdit) tEdit = t + 2.5; else if (t > tEdit) { tEdit = 0; rev = F.TERRAIN.rev; buildHill(); } } } };
 }

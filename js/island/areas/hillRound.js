@@ -366,12 +366,12 @@ export default {
     // Keep the paving on the straight landing ramp until its far lip. Turning earlier
     // sent players off its side onto ground 1.2 m below, blocking the return climb.
     { id:'rb_plateau_path', grade:false, hw:2.65, pts:HUB_PAVED, pave:true },
-    // [clean-water] natural worn trail: plateau NW ridge → west/north shoulder of FALLS_CLIFF → summit ziplines (ZERO props)
+    // [clean-water] natural worn trail: plateau NW ridge → west/north shoulder of FALLS_CLIFF → summit bridge and zipline approaches
     { id: 'wf_hill_trail', pave: false, maxGrade: 0.48, hw: 4.2, pts: [
       [-266, -60], [-268, -76], [-274, -95], [-280, -115], [-285, -135], [-284, -160], [-280, -180],
       [-277, -190], [-275, -198], [-278, -205], [-274, -210], [-270, -214], [-266, -218],
       [-258, -216], [-248, -214], [-238, -212], [-228, -212],
-      [-220, -214], [-212, -216], [-206, -218], [-200, -219],
+      [-219, -213], [-210, -214], [-201, -215], [-192, -216],
     ]},
   ] : [] },
   register(h) {

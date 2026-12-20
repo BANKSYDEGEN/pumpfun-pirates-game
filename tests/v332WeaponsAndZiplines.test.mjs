@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { H, LAKE, SKULL } from '../js/island/foot.js';
+import { MAP_PATHS, H, LAKE, SKULL } from '../js/island/foot.js';
 import { zipLines, ZIP, CASTLE_ZIP, zipLine } from '../js/dock/zipline.js';
 import { accMeshes, accThumbMesh } from '../js/onfoot/gunAccMesh.js';
 import { swordGeo, musketGeo, applyLegendaryOrnament } from '../js/onfoot/swords.js';
@@ -39,10 +39,12 @@ test('v332: ALL gantries short (<=2.75) with clearance >= 2.6', () => {
   assert.match(z, /position\.y = -0\.40/);
 });
 
-test('v332: wf_hill_trail + foot pads match edge coords', () => {
-  assert.match(src('js/island/areas/hillRound.js'), /\[-228,\s*-212\]/);
-  assert.match(src('js/island/areas/hillRound.js'), /\[-200,\s*-219\]/);
-  assert.match(src('js/island/foot.js'), /\[-200,\s*-219\].*\[-228,\s*-212\]|\[-228,\s*-212\].*\[-200,\s*-219\]/s);
+test('v332: actual graded trail passes both launch coordinates on level terrain', () => {
+  const route = MAP_PATHS().areas.find(p => p.id === 'wf_hill_trail').pts;
+  const i = route.findIndex(([x,z]) => x === Z.castleLine.B[0] && z === Z.castleLine.B[1]);
+  assert.ok(i > 0 && i < route.length-1);
+  assert.deepEqual(route.at(-1), Z.skullLine.A);
+  assert.ok(Math.abs(H(...Z.skullLine.A)-H(...Z.castleLine.B)) < .02);
 });
 
 test('v332: zipLine / zipLines back-compat', () => {
