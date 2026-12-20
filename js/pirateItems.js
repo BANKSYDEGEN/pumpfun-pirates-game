@@ -1289,6 +1289,169 @@ function shapeV8CaptainSleeve(geo, names) {
   geo.setAttribute('position',P);geo.setAttribute('skinIndex',J);geo.setAttribute('skinWeight',W);
   geo.computeBoundingSphere();
 }
+// Recut the existing officer coat in its authored bind space. UV paint,
+// weights, trim topology and dye indices all remain on their original seams.
+// One mesh/draw; Low, crew and V7 keep their original native assets.
+const officerTailorCache = new WeakMap();
+function tailorOfficerCoat(geo, source, female, names) {
+  const B = geo.attributes.position, N = geo.attributes.normal, J = geo.attributes.skinIndex, W = geo.attributes.skinWeight;
+  if (B?.count !== (female ? 15324 : 23339) || !N || !J || !W || !geo.attributes._hem) return false;
+  const P = B.clone(), Normal = N.clone(), cached = officerTailorCache.get(source);
+  if (cached) {
+    geo.setAttribute('position', cached.position);
+    geo.setAttribute('normal', cached.normal);
+    geo.setAttribute('_officerPanel',cached.panel);
+    geo.computeBoundingSphere();
+    return true;
+  }
+  const arms = new Set(names.map((name,i)=>/^(upperarm|forearm)/i.test(name)?i:-1).filter(i=>i>=0));
+  const dye = geo.attributes._tint, panel = new Uint8Array(B.count * 4);
+  const q = [0,0,0], axp = [0,0,0], ayp = [0,0,0], azp = [0,0,0], region = [0,0,0];
+  const S = female;
+  const shape = (x,y,z, arm, innerVest, out, details) => {
+    const ax = Math.abs(x), sign = Math.sign(x);
+    let dx=0,dy=0,dz=0;
+    // Cut the lower apron into closer, separate pointed tails with a rear
+    // riding vent and a swept-open front. Leave the seat the room it needs.
+    const skirt = (1-_ss(S ? .51 : .49, S ? .617 : .599, y))*(1-_ss(.272,.36,ax));
+    const rear = 1-_ss(-.072,.04,z), tip = 1-_ss(S ? .317 : .346,S ? .441 : .48,y);
+    const notch=(1-_ss(.030,.102,ax))*rear;
+    const blade=_ss(.065,.125,ax)*(1-_ss(.192,.247,ax))*rear;
+    const side=_ss(.115,.224,ax);
+    dy+=skirt*tip*(.104*notch-(S ? .045 : .061)*blade+.020*side*(1-rear));
+    dx+=(-.093*skirt*side + .105*skirt*tip*notch)*x;
+    if(z<0) dz-=z*.10*skirt*(1-tip*.58);  // draw in the bag without flattening the vent
+    else dz-=z*(S ? .057 : .105)*skirt*_ss(.047,.132,z); // shorter sweeping front tails, distinct from the vest
+    const waist=_ss(S ? .51 : .48,S ? .604 : .552,y)*(1-_ss(S ? .647 : .597,S ? .732 : .673,y))*(1-_ss(.158,.260,ax));
+    const frontWaist=_ss(.055,.11,z);
+    dx-=x*(S ? .110 : .140)*waist*(1-.70*frontWaist);
+    dz-=(S ? .009 : .016)*waist*_ss(.135,.206,z)*_ss(.041,.094,ax);
+    // Open the jacket over its existing dyed waistcoat. Apply one continuous
+    // displacement across shell, trim and vest so their edges stay seated.
+    const openY=_ss(S ? .595 : .57,S ? .658 : .626,y)*(1-_ss(S ? .848 : .775,S ? .907 : .849,y));
+    const openZ=_ss(S ? .098 : .076,S ? .157 : .117,z);
+    const opening=_ss(.000,.037,ax)*(1-_ss(S ? .076 : .068,S ? .171 : .146,ax))*openY*openZ;
+    dx+=sign*(S ? .032 : .034)*opening;
+    const upperChest=_ss(S ? .681 : .657,S ? .747 : .717,y)*(1-_ss(S ? .788 : .747,S ? .852 : .806,y))*_ss(S ? .061 : .055,S ? .108 : .090,ax)*(1-_ss(S ? .142 : .124,S ? .208 : .176,ax))*openZ;
+    dz-=S ? .032*upperChest*_ss(.108,.150,ax) + .026*innerVest*_ss(.046,.080,ax)*openY : .026*upperChest;
+
+
+    // A narrow fitted forearm grows into a short turned cuff. The female
+    // rear elbow gusset is kept; take bulk primarily off the front/upper side.
+    const sleeve=_ss(.32,.82,arm)*_ss(S ? .167 : .223,S ? .233 : .285,ax);
+    const centreY=(S ? .834 : .766)-(S ? .185 : .18)*Math.max(0,ax-(S ? .14 : .20));
+    const centreZ=S ? .005 : .009;
+    const cuffOuter=_ss(S ? .342 : .365,S ? .389 : .398,ax);
+    const taper=sleeve*(1-.69*cuffOuter);
+    const upper=_ss(-.026,.040,y-centreY);
+    const front=_ss(-.049,.020,z);
+    dx-=sign*sleeve*.012*(1-cuffOuter);
+    dy-=(y-centreY)*taper*((S ? .185 : .31)*upper+.026*(1-upper));
+    dz-=(z-centreZ)*taper*((S ? .145 : .275)*front+.009*(1-front));
+    const cuff=sleeve*_ss(S ? .333 : .351,S ? .376 : .386,ax)*(1-_ss(S ? .417 : .417,S ? .463 : .446,ax));
+    dy-=(y-centreY)*cuff*.054;
+    dz-=(z-centreZ)*cuff*.040;
+
+    // Peaked fronts fold over the chest instead of reading as painted lines.
+    // Both peak angle and return into the waistcoat are modeled in 3D.
+    const u=_ss(S ? .675 : .628,S ? .852 : .799,y);
+    const stripCenter=(S ? .087 : .066)+u*(S ? .029 : .048);
+    const lapY=_ss(S ? .654 : .608,S ? .688 : .651,y)*(1-_ss(S ? .865 : .821,S ? .912 : .869,y));
+    const lapWidth=.052+.029*u;
+    const frontWeight=_ss(S ? .093 : .067,S ? .145 : .117,z);
+    const lap=(1-_ss(lapWidth*.54,lapWidth,Math.abs(ax-stripCenter)))*lapY*frontWeight*(1-_ss(.10,.40,arm));
+    const ridge=(1-_ss(.009,.025,Math.abs(ax-stripCenter+lapWidth*.59)))*lapY*frontWeight*(1-_ss(.10,.40,arm));
+    dx+=sign*.006*lap*u;
+    dz+=(S ? .022 : .029)*lap+.005*ridge;
+    if(details) { details[0]=lap; details[1]=ridge; details[2]=cuff; }
+    out[0]=x+dx;out[1]=y+dy;out[2]=z+dz;
+  };
+  const group = new Uint32Array(B.count), sum = [], count = [], vest = [], vertices = new Map();
+  for (let i=0;i<B.count;i++) {
+    const key=[B.getX(i),B.getY(i),B.getZ(i)].map(v=>Math.round(v*20000)).join(',');
+    let id=vertices.get(key); if(id===undefined){id=vertices.size;vertices.set(key,id);sum[id]=0;count[id]=0;vest[id]=0;}
+    group[i]=id;count[id]++; if(Math.round(dye?.getX(i) ?? -1)===3)vest[id]=1;
+    for(let k=0;k<4;k++)if(arms.has(J.getComponent(i,k)))sum[id]+=W.getComponent(i,k);
+  }
+  for (let i = 0; i < B.count; i++) {
+    const arm=sum[group[i]]/count[group[i]], innerVest=vest[group[i]];
+    const x=B.getX(i),y=B.getY(i),z=B.getZ(i),e=.0008;
+    shape(x,y,z,arm,innerVest,q,region);
+    P.setXYZ(i,...q);
+    // Use the local deformation Jacobian instead of recomputing disconnected
+    // seam normals, which would bring back the old stained/flat facets.
+    shape(x+e,y,z,arm,innerVest,axp);shape(x,y+e,z,arm,innerVest,ayp);shape(x,y,z+e,arm,innerVest,azp);
+    for(let k=0;k<3;k++){axp[k]-=q[k];ayp[k]-=q[k];azp[k]-=q[k];}
+    const nx=N.getX(i),ny=N.getY(i),nz=N.getZ(i);
+    const rx=nx*(ayp[1]*azp[2]-ayp[2]*azp[1])+ny*(azp[1]*axp[2]-azp[2]*axp[1])+nz*(axp[1]*ayp[2]-axp[2]*ayp[1]);
+    const ry=nx*(ayp[2]*azp[0]-ayp[0]*azp[2])+ny*(azp[2]*axp[0]-azp[0]*axp[2])+nz*(axp[2]*ayp[0]-axp[0]*ayp[2]);
+    const rz=nx*(ayp[0]*azp[1]-ayp[1]*azp[0])+ny*(azp[0]*axp[1]-azp[1]*axp[0])+nz*(axp[0]*ayp[1]-axp[1]*ayp[0]);
+    const nL=Math.hypot(rx,ry,rz);
+    if(nL>1e-12)Normal.setXYZ(i,rx/nL,ry/nL,rz/nL);
+    const cloth = Math.round(dye?.getX(i) ?? -1) === 2;
+    panel[i*4]=Math.round(255*region[0]*(cloth?1:.62));
+    panel[i*4+1]=Math.round(255*region[1]*(S||cloth?1:.60));
+    panel[i*4+2]=Math.round(255*region[2]*(cloth?1:0));
+    panel[i*4+3]=cloth?255:0;
+  }
+  // Preserve winding and area on densely folded trims. Back off only the
+  // welded vertices of faces that would invert; neighboring seam copies
+  // follow the same correction rather than opening pinholes.
+  const I=geo.index, base=B.array, dst=P.array, full=dst.slice(), nn=Normal.array;
+  const blend=new Float32Array(vertices.size).fill(1), fix=new Uint8Array(vertices.size);
+  if(I)for(let pass=0;pass<8;pass++){
+    fix.fill(0);let invalid=0;
+    for(let j=0;j<I.count;j+=3){
+      const ia=I.getX(j),ib=I.getX(j+1),ic=I.getX(j+2),a=ia*3,b=ib*3,c=ic*3;
+      const bx=base[b]-base[a],by=base[b+1]-base[a+1],bz=base[b+2]-base[a+2];
+      const cx=base[c]-base[a],cy=base[c+1]-base[a+1],cz=base[c+2]-base[a+2];
+      const nx=by*cz-bz*cy,ny=bz*cx-bx*cz,nz=bx*cy-by*cx, area=nx*nx+ny*ny+nz*nz;
+      if(area<1e-15)continue;
+      const Bx=dst[b]-dst[a],By=dst[b+1]-dst[a+1],Bz=dst[b+2]-dst[a+2];
+      const Cx=dst[c]-dst[a],Cy=dst[c+1]-dst[a+1],Cz=dst[c+2]-dst[a+2];
+      const dot=nx*(By*Cz-Bz*Cy)+ny*(Bz*Cx-Bx*Cz)+nz*(Bx*Cy-By*Cx);
+      if(dot>area*.095)continue;
+      fix[group[ia]]=fix[group[ib]]=fix[group[ic]]=1;invalid++;
+    }
+    if(!invalid)break;
+    for(let i=0;i<blend.length;i++)if(fix[i])blend[i]=pass>=6?0:blend[i]*.58;
+    for(let i=0;i<B.count;i++)if(fix[group[i]])for(let a=i*3,k=a;k<a+3;k++)dst[k]=base[k]+(full[k]-base[k])*blend[group[i]];
+  }
+  for(let i=0;i<B.count;i++){
+    const t=blend[group[i]];
+    if(t===1)continue;
+    const k=i*3,nx=N.getX(i)*(1-t)+nn[k]*t,ny=N.getY(i)*(1-t)+nn[k+1]*t,nz=N.getZ(i)*(1-t)+nn[k+2]*t,n=Math.hypot(nx,ny,nz);
+    if(n>0)Normal.setXYZ(i,nx/n,ny/n,nz/n);
+  }
+  const A = new THREE.BufferAttribute(panel,4,true);
+  geo.setAttribute('position',P);geo.setAttribute('normal',Normal);geo.setAttribute('_officerPanel',A);
+  officerTailorCache.set(source,{position:P,normal:Normal,panel:A});
+  geo.computeBoundingSphere();
+  return true;
+}
+function finishOfficerTailoring(m) {
+  const prev=m.onBeforeCompile, key=m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile=(s,r)=>{
+    prev.call(m,s,r);
+    s.vertexShader='attribute vec4 _officerPanel; varying vec4 vOfficerPanel;\n'+s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOfficerPanel = _officerPanel;');
+    s.fragmentShader='varying vec4 vOfficerPanel;\n'+s.fragmentShader.replace('#include <map_fragment>', `
+      vec3 officerBase = diffuseColor.rgb;
+      #include <map_fragment>
+      #ifdef USE_MAP
+      float panelLuma = dot(sampledDiffuseColor.rgb,vec3(.2126,.7152,.0722));
+      float soften = (1.0-smoothstep(.05,.27,panelLuma)) * smoothstep(.86,1.0,vOfficerPanel.w);
+      diffuseColor.rgb = mix(diffuseColor.rgb,officerBase*max(panelLuma,.17),soften*.76);
+      #endif`).replace('#include <opaque_fragment>', `
+      vec3 tailored = vOfficerPanel.rgb;
+      float fold = tailored.x * .40 + tailored.z * .16;
+      outgoingLight *= 1.0 - fold;
+      float edge = smoothstep(.40,.93,tailored.y);
+      outgoingLight += diffuseColor.rgb * tailored.y * .18 + vec3(.105,.056,.018)*edge;
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey=()=>key()+'|officer-cut-3';
+}
+
 // The V8 male boot's rear inner calf was narrower than the animated shin.
 // Add clearance in the leather shaft only, tapering to the unchanged cuff,
 // toe, and sole. No body masking or changes to boot dye attributes.
@@ -1561,6 +1724,8 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   if (p.female && p.v8 && !p.forCrew && !low && def.id === 'suit' && _v5geo.get(artURL)?.geo === g0) shapeV8CaptainSleeve(geo, names);
   if (p.female && p.v7 && def.slot === 'outfit' && (def.longCoat || def.id === 'cloth_coat')) skirtFollowLegs(g0, geo, skel, names);   // [clothes v627] her coat skirts follow the thighs
   if (p.female && p.v7 && def.slot === 'outfit' && (def.longCoat || def.id === 'cloth_coat')) clearBody(geo, body);   // [clothes v627] and clear her hips / seat // fitted capes carry shoulder-safe authored weights   // [Raul shop2 fixes] the hem rides the thighs (walk / run / swim / emotes: no legs through it)
+  const tailored = p.v8 && !p.forCrew && !low && p.lod === 'hi' && def.id === 'suit' && _v5geo.get(artURL)?.geo === g0 &&
+    tailorOfficerCoat(geo, g0, p.female, names);
   if (def.keyed) keyColors(geo, opts.colors, low); else if (opts.colors && !def.base) retint(geo, opts.colors);
   if (def.pants) dropPantsSash(geo, g0, mat?.map);   // [clothes v626] BANKSY t2825u "all the pants don't need that red ribbon": the hip sash tails (accent-tinted) go
   if (def.paint && p.lod === 'lo') paintLo(geo);
@@ -1577,6 +1742,7 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   if (def.decal) Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });   // [Raul shop items 2] the grin sticker wins over the lips / beard under it
   if (def.paint) { m.material = m.material.clone(); Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }); if (m.material.map) m.material.alphaTest = 0.5; }   // [v145] the paint wins over the skin under it (phone bodies poked through the 4 mm shell)
   if (!prosthetic && !low && !def.decal && !def.paint && !PET_IDLE[def.id]) finishGear(m.material,(def.pants ? 'pants' : def.slot)+' '+def.id);
+  if (tailored) finishOfficerTailoring(m.material);
   body.parent.add(m); m.bind(skel, body.bindMatrix);
   if (dy) { const P = geo.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) + dy); P.needsUpdate = true; geo.computeBoundingSphere(); }
   // [clothes v626] BANKSY "space between the hook and arm": the V7 male hook cuff sat ~3 cm past his forearm stub. Rigid re-seat along the
