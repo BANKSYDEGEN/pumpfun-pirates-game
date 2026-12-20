@@ -221,7 +221,7 @@ Deno.serve(async (req) => {
   const origin = req.headers.get("origin");
   const allowed = allowedOrigin(origin, ALLOWED_ORIGINS);
   const cors = { "Access-Control-Allow-Origin": allowed ?? ALLOWED_ORIGINS[0], "Access-Control-Allow-Headers": "content-type, apikey, authorization, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
-  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+  const json = (status: number, body: unknown, extra?: Record<string, string>) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json", ...(extra || {}) } });
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return json(405, { error: "POST only" });
   let b: Record<string, unknown>;

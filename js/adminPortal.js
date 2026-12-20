@@ -77,6 +77,38 @@ const CSS = `
 #pfp-admin-portal .ap-find button,#pfp-admin-portal .ap-chart-toolbar button{min-height:44px;white-space:nowrap}
 #pfp-admin-portal .ap-find [data-results]{font-size:12px}
 @media(max-width:450px){#pfp-admin-portal .ap-overview{grid-template-columns:repeat(2,minmax(0,1fr))}#pfp-admin-portal .ap-tools{grid-template-columns:repeat(2,minmax(0,1fr))}#pfp-admin-portal .ap-tools label:first-child{grid-column:1/-1}#pfp-admin-portal .ap-find,#pfp-admin-portal .ap-chart-toolbar{padding-inline:9px}}
+#pfp-admin-portal .ap-dir-panel{margin:16px 0}
+#pfp-admin-portal .ap-dir-controls{display:grid;grid-template-columns:minmax(160px,1.5fr) minmax(130px,.9fr) minmax(130px,.9fr) auto auto;gap:8px;padding:12px 16px;align-items:end;border-bottom:1px solid #ffffff12}
+#pfp-admin-portal .ap-dir-controls label{display:grid;gap:4px;font-size:11px;color:#b8cdca;min-width:0}
+#pfp-admin-portal .ap-dir-controls input,#pfp-admin-portal .ap-dir-controls select,#pfp-admin-portal .ap-dir-controls button{min-height:44px;max-width:none}
+#pfp-admin-portal .ap-dir-meta{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;font-size:12px;color:#b8cdca;border-bottom:1px solid #ffffff12}
+#pfp-admin-portal .ap-dir-table-wrap{width:100%;overflow-x:auto}
+#pfp-admin-portal .ap-dir-table{width:100%;border-collapse:collapse;font-size:13px}
+#pfp-admin-portal .ap-dir-table th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#d0ac62;padding:10px 12px;border-bottom:1px solid #b9965044;white-space:nowrap}
+#pfp-admin-portal .ap-dir-table td{padding:10px 12px;border-bottom:1px solid #ffffff10;vertical-align:top;overflow-wrap:anywhere}
+#pfp-admin-portal .ap-dir-table td b{color:#ffe2a1;font-weight:600}
+#pfp-admin-portal .ap-dir-table td small{display:block;font-size:11px;color:#9ab0ad;margin-top:2px}
+#pfp-admin-portal .ap-dir-live{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#194d42;color:#8cf5d4;font-size:10px;letter-spacing:.08em;vertical-align:middle}
+#pfp-admin-portal .ap-dir-cards{display:none;padding:12px;gap:10px}
+#pfp-admin-portal .ap-dir-card{background:#122530;border:1px solid #b9965044;border-radius:10px;padding:12px;min-width:0;overflow-wrap:anywhere}
+#pfp-admin-portal .ap-dir-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid #ffffff12}
+#pfp-admin-portal .ap-dir-card-head b{color:#ffe2a1;font-size:15px;overflow-wrap:anywhere}
+#pfp-admin-portal .ap-dir-dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;margin:0}
+#pfp-admin-portal .ap-dir-dl>div{min-width:0}
+#pfp-admin-portal .ap-dir-dl-wide{grid-column:1/-1}
+#pfp-admin-portal .ap-dir-dl dt{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#9eb5b2;margin-bottom:2px}
+#pfp-admin-portal .ap-dir-dl dd{margin:0;font-size:12px;color:#ecdfbe;overflow-wrap:anywhere}
+#pfp-admin-portal .ap-dir-empty{padding:20px 16px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+#pfp-admin-portal .ap-dir-empty .ap-note{padding:0}
+#pfp-admin-portal .ap-dir-pager{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid #ffffff12}
+#pfp-admin-portal .ap-dir-pager-btns{display:flex;gap:8px}
+@media(max-width:800px){
+  #pfp-admin-portal .ap-dir-controls{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 12px}
+  #pfp-admin-portal .ap-dir-controls label:first-child{grid-column:1/-1}
+  #pfp-admin-portal .ap-dir-table-wrap{display:none}
+  #pfp-admin-portal .ap-dir-cards{display:grid}
+  #pfp-admin-portal .ap-dir-meta,#pfp-admin-portal .ap-dir-pager{padding:10px 12px}
+}
 @media(max-width:800px){#pfp-admin-portal .ap-wrap{padding:12px}#pfp-admin-portal .ap-grid{grid-template-columns:1fr}#pfp-admin-portal .ap-chart{height:320px}#pfp-admin-portal .ap-roster{max-height:320px}#pfp-admin-portal .ap-cards{grid-template-columns:repeat(2,minmax(0,1fr))}#pfp-admin-portal .ap-tops{grid-template-columns:1fr}#pfp-admin-portal header{gap:8px}#pfp-admin-portal header button{padding:8px}#pfp-admin-portal .ap-card{padding:12px}#pfp-admin-portal .ap-card b{font-size:23px}}
 `;
 const card = (label, value, note) => `<div class="ap-card"><span>${esc(label)}</span><b>${fmt(value)}</b><small>${esc(note)}</small></div>`;
@@ -92,6 +124,113 @@ export function statsMarkup(s) {
     ['CASINO STAKES · 30 DAYS', s?.casino_staked_30d, `${fmt(s?.casino_bets_30d)} recorded bets · not net profit`],
   ].map(v => card(...v)).join('');
 }
+
+export const DIRECTORY_SORTS = [
+  ['last_activity', 'Last activity'],
+  ['booty', 'Saved Booty'],
+  ['kills', 'PvP kills'],
+  ['xp', 'Account XP'],
+  ['first_saved', 'First saved'],
+  ['name', 'Name A–Z'],
+];
+export const DIRECTORY_FILTERS = [
+  ['all', 'All retained'],
+  ['online', 'Online now'],
+  ['has_pvp', 'Has PvP'],
+  ['has_xp', 'Has XP'],
+];
+export function formatElapsed(session) {
+  if (!session || session.elapsedSeconds == null) return '—';
+  const s = Number(session.elapsedSeconds);
+  if (!Number.isFinite(s) || s < 0) return '—';
+  const m = Math.floor(s / 60);
+  const label = m < 1 ? '<1m' : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
+  return session.reported ? `${label} (reported)` : label;
+}
+export function formatTimestamp(iso) {
+  if (typeof iso !== 'string' || !iso) return '—';
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return '—';
+  return new Date(t).toLocaleString('en-US', {
+    timeZone: 'America/Indiana/Indianapolis',
+    month: 'short', day: 'numeric', year: 'numeric',
+    hour: 'numeric', minute: '2-digit',
+  });
+}
+export function formatDirectoryStats(stats) {
+  if (!stats || (stats.kills == null && stats.deaths == null)) return '—';
+  const k = fmt(stats.kills ?? 0), d = fmt(stats.deaths ?? 0);
+  const kd = stats.kd == null ? '—' : Number(stats.kd).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  return `${k} / ${d} (${kd})`;
+}
+export function formatDirectoryXp(progress) {
+  if (!progress || progress.lifetimeXp == null || progress.level == null) return '—';
+  return `Lv ${fmt(progress.level)} · ${fmt(progress.lifetimeXp)} XP`;
+}
+export function formatDirectoryBooty(row) {
+  if (!row || row.savedBooty == null) return '—';
+  const main = `${formatGoldAmount(row.savedBooty)} Booty`;
+  if (row.pendingBooty != null && Number(row.pendingBooty) !== 0) {
+    const sign = Number(row.pendingBooty) > 0 ? '+' : '';
+    return `${main} (${sign}${formatGoldAmount(row.pendingBooty)} pending)`;
+  }
+  return main;
+}
+export function directoryCoverageText(coverage) {
+  const xp = coverage?.xp ? 'enabled' : 'unavailable';
+  const playtime = coverage?.lifetimePlaytime ? 'enabled' : 'unavailable';
+  const geo = coverage?.geography ? 'enabled' : 'unavailable';
+  return `Coverage · Account XP: ${xp} · Lifetime playtime: ${playtime} · Country / region: ${geo}`;
+}
+export function directoryTableMarkup(rows) {
+  if (!Array.isArray(rows) || !rows.length) return '';
+  return `<div class="ap-dir-table-wrap"><table class="ap-dir-table"><thead><tr>
+    <th>Player</th><th>First save</th><th>Last activity</th><th>Country / region</th><th>Session / lifetime</th><th>Confirmed PvP</th><th>Account XP</th><th>Saved Booty</th>
+  </tr></thead><tbody>${rows.map(r => `<tr>
+    <td><b>${esc(r.displayName || 'PIRATE')}</b>${r.currentSession ? '<span class="ap-dir-live">LIVE</span>' : ''}</td>
+    <td>${esc(formatTimestamp(r.firstSavedAt))}</td>
+    <td>${esc(formatTimestamp(r.lastRecordedActivityAt))}</td>
+    <td>${esc(r.countryOrRegion || '—')}</td>
+    <td>${esc(formatElapsed(r.currentSession))}<small>Lifetime: —</small></td>
+    <td>${esc(formatDirectoryStats(r.confirmedStats))}</td>
+    <td>${esc(formatDirectoryXp(r.accountProgress))}</td>
+    <td><b>${esc(formatDirectoryBooty(r))}</b><small>${r.balanceAsOf ? `As of ${esc(formatTimestamp(r.balanceAsOf))}` : '—'}</small></td>
+  </tr>`).join('')}</tbody></table></div>`;
+}
+export function directoryCardsMarkup(rows) {
+  if (!Array.isArray(rows) || !rows.length) return '';
+  return `<div class="ap-dir-cards">${rows.map(r => `<article class="ap-dir-card">
+    <div class="ap-dir-card-head"><b>${esc(r.displayName || 'PIRATE')}</b>${r.currentSession ? '<span class="ap-dir-live">LIVE</span>' : ''}</div>
+    <dl class="ap-dir-dl">
+      <div><dt>First save</dt><dd>${esc(formatTimestamp(r.firstSavedAt))}</dd></div>
+      <div><dt>Last activity</dt><dd>${esc(formatTimestamp(r.lastRecordedActivityAt))}</dd></div>
+      <div><dt>Country / region</dt><dd>${esc(r.countryOrRegion || '—')}</dd></div>
+      <div><dt>Session / lifetime</dt><dd>${esc(formatElapsed(r.currentSession))} · Lifetime: —</dd></div>
+      <div><dt>Confirmed PvP</dt><dd>${esc(formatDirectoryStats(r.confirmedStats))}</dd></div>
+      <div><dt>Account XP</dt><dd>${esc(formatDirectoryXp(r.accountProgress))}</dd></div>
+      <div class="ap-dir-dl-wide"><dt>Saved Booty</dt><dd>${esc(formatDirectoryBooty(r))}${r.balanceAsOf ? ` · As of ${esc(formatTimestamp(r.balanceAsOf))}` : ''}</dd></div>
+    </dl>
+  </article>`).join('')}</div>`;
+}
+export function directoryBodyMarkup(state) {
+  if (!state || state.kind === 'idle') {
+    return '<div class="ap-dir-empty"><p class="ap-note">Historical directory loads only on demand — never during live fleet polling.</p><button type="button" data-dir-load>Load player directory</button></div>';
+  }
+  if (state.kind === 'loading') {
+    return '<div class="ap-dir-empty"><p class="ap-note" role="status">Loading retained player directory…</p></div>';
+  }
+  if (state.kind === 'pending') {
+    return '<div class="ap-dir-empty"><p class="ap-note" role="status">Server update pending — the historical player directory RPC is not deployed yet.</p><button type="button" data-dir-retry>↻ Retry</button></div>';
+  }
+  if (state.kind === 'error') {
+    return `<div class="ap-dir-empty"><p class="ap-note" role="status">${esc(state.message || 'Unable to load player directory.')}</p><button type="button" data-dir-retry>↻ Retry</button></div>`;
+  }
+  if (!state.rows?.length) {
+    return '<div class="ap-dir-empty"><p class="ap-note" role="status">No matching retained player profiles.</p></div>';
+  }
+  return directoryTableMarkup(state.rows) + directoryCardsMarkup(state.rows);
+}
+
 let active = null;
 export async function openAdminPortal({ call, chart, self = () => null, onClose = null }) {
   if (active) { active.focus(); return; }
@@ -107,7 +246,7 @@ export async function openAdminPortal({ call, chart, self = () => null, onClose 
   const style = document.createElement('style'); style.textContent = CSS; root.append(style);
   const wrap = document.createElement('div'); wrap.className = 'ap-wrap';
   wrap.innerHTML = `<div class="ap-head-shell"><header><div class="ap-brand"><div class="ap-eyebrow">PUMPFUN PIRATES · OWNER ONLY</div><h1 id="ap-title">Fleet Intelligence</h1></div><button type="button" data-refresh>↻ Refresh</button><button type="button" data-close aria-label="Close admin portal">✕ Close</button></header>
-    <nav class="ap-nav" aria-label="Portal sections"><a href="#ap-live">Live fleet</a><a href="#ap-analytics">Analytics</a><a href="#ap-notes">Data notes</a></nav></div>
+    <nav class="ap-nav" aria-label="Portal sections"><a href="#ap-live">Live fleet</a><a href="#ap-directory" data-dir-nav>Player directory</a><a href="#ap-analytics">Analytics</a><a href="#ap-notes">Data notes</a></nav></div>
     <div id="ap-live" class="ap-section-heading" tabindex="-1"><h2>Live fleet</h2><small>Updates every 5 seconds</small></div>
     <div class="ap-status"><span data-status role="status">Connecting to the fleet…</span><span data-live-age aria-hidden="true"></span></div>
     <div class="ap-overview" aria-label="Latest fleet snapshot"><div>Unique pirates<b data-summary="pirates">—</b></div><div>Live sessions<b data-summary="sessions">—</b></div><div>Harbor copies<b data-summary="harbors">—</b></div><div>Mappable sessions<b data-summary="mapped">—</b></div></div>
@@ -115,6 +254,19 @@ export async function openAdminPortal({ call, chart, self = () => null, onClose 
     <section class="ap-roster-panel"><h2 data-count>Live pirates</h2><div class="ap-tools"><label>Search players<input data-search type="search" placeholder="Pirate or room" autocomplete="off"></label><label>Area<select data-area><option value="">All areas</option>${['Island','Harbor','Sea','Arena','Hull','House'].map(a=>`<option>${a}</option>`).join('')}</select></label><label>Harbor copy<select data-room><option value="">All rooms</option></select></label></div>
     <div class="ap-find"><span data-results aria-live="polite"></span><button type="button" data-clear-filters disabled>Clear filters</button></div>
     <div class="ap-roster" role="region" aria-label="Live pirate roster" tabindex="0"></div><p class="ap-note">Use Show on chart to isolate a session. Indoor or Arena sessions have no outdoor marker. Devices, session times and positions are reported by the client. Booty is server-saved; level is not tracked.</p></section></div>
+    <div id="ap-directory" class="ap-section-heading" tabindex="-1"><h2>Player directory</h2><small>Retained profiles · loads on demand</small></div>
+    <section class="ap-dir-panel" aria-label="Historical player directory">
+      <form class="ap-dir-controls" data-dir-form>
+        <label>Search display name<input data-dir-query type="search" placeholder="Display name only" maxlength="40" autocomplete="off"></label>
+        <label>Sort by<select data-dir-sort>${DIRECTORY_SORTS.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join('')}</select></label>
+        <label>Filter<select data-dir-filter>${DIRECTORY_FILTERS.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join('')}</select></label>
+        <button type="submit" data-dir-submit>Search</button>
+        <button type="button" data-dir-clear disabled>Reset</button>
+      </form>
+      <div class="ap-dir-meta"><span data-dir-coverage>Coverage · Account XP: unavailable · Lifetime playtime: unavailable · Country / region: unavailable</span><span data-dir-snapshot>Not loaded</span></div>
+      <div data-dir-body>${directoryBodyMarkup({ kind: 'idle' })}</div>
+      <div class="ap-dir-pager"><span data-dir-page>Page 1</span><div class="ap-dir-pager-btns"><button type="button" data-dir-prev disabled>← Previous</button><button type="button" data-dir-next disabled>Next →</button></div></div>
+    </section>
     <div id="ap-analytics" class="ap-section-heading" tabindex="-1"><h2>Analytics</h2><small>Updates every minute</small></div>
     <div class="ap-status" data-stats-status role="status">Loading analytics…</div><div class="ap-cards">${statsMarkup(null)}</div>
     <div class="ap-tops"><section><h2>Top purchases · 30 days</h2><div data-top="purchases"></div></section><section><h2>Most held items · current</h2><div data-top="held"></div></section></div>
@@ -137,8 +289,83 @@ export async function openAdminPortal({ call, chart, self = () => null, onClose 
     target.focus({ preventScroll: true });
     root.scrollTop += target.getBoundingClientRect().top - root.getBoundingClientRect().top - offset;
   }
+  let dirState = { kind: 'idle', rows: [], nextCursor: null, coverage: null, asOf: null, message: '' };
+  let dirBusy = false, dirCursors = [null], dirPageIdx = 0;
+  function paintDirectory() {
+    const q = $('[data-dir-query]').value.trim(), s = $('[data-dir-sort]').value, f = $('[data-dir-filter]').value;
+    $('[data-dir-clear]').disabled = dirBusy || (!q && s === 'last_activity' && f === 'all');
+    $('[data-dir-submit]').disabled = dirBusy;
+    $('[data-dir-coverage]').textContent = directoryCoverageText(dirState.coverage);
+    $('[data-dir-snapshot]').textContent = dirState.kind === 'loading' ? 'Loading…'
+      : dirState.asOf ? `Snapshot ${formatTimestamp(dirState.asOf)} · ${fmt(dirState.rows?.length || 0)} shown`
+      : dirState.kind === 'pending' ? 'Server update pending'
+      : dirState.kind === 'error' ? 'Unavailable' : 'Not loaded';
+    $('[data-dir-body]').innerHTML = directoryBodyMarkup(dirState);
+    $('[data-dir-page]').textContent = `Page ${dirPageIdx + 1}`;
+    $('[data-dir-prev]').disabled = dirBusy || dirPageIdx <= 0;
+    $('[data-dir-next]').disabled = dirBusy || !dirState.nextCursor;
+  }
+  async function loadDirectory({ reset = false, pageIndex = null } = {}) {
+    if (closed || dirBusy) return;
+    if (reset) { dirCursors = [null]; dirPageIdx = 0; }
+    else if (pageIndex !== null) { dirPageIdx = Math.max(0, pageIndex); }
+    const cursor = dirCursors[dirPageIdx] ?? undefined;
+    const query = $('[data-dir-query]').value.trim();
+    const sort = $('[data-dir-sort]').value || 'last_activity';
+    const filter = $('[data-dir-filter]').value || 'all';
+    dirBusy = true;
+    dirState = { ...dirState, kind: 'loading', message: '' };
+    paintDirectory();
+    try {
+      const payload = { limit: 40, sort, filter };
+      if (query) payload.query = query;
+      if (cursor) payload.cursor = cursor;
+      const r = await call('admin_player_directory', payload);
+      if (closed) return;
+      if (r?.status === 403) { close(); return; }
+      if (r?.pending === true || r?.status === 503 || r?.error === 'directory_pending') {
+        dirState = { kind: 'pending', rows: [], nextCursor: null, coverage: null, asOf: null, message: '' };
+      } else if (r?.ok && Array.isArray(r.rows)) {
+        dirState = {
+          kind: r.rows.length ? 'ready' : 'empty',
+          rows: r.rows,
+          nextCursor: typeof r.nextCursor === 'string' ? r.nextCursor : null,
+          coverage: r.coverage || null,
+          asOf: r.asOf || null,
+          message: '',
+        };
+        if (dirState.nextCursor) dirCursors[dirPageIdx + 1] = dirState.nextCursor;
+        else dirCursors.length = dirPageIdx + 1;
+      } else {
+        dirState = { kind: 'error', rows: [], nextCursor: null, coverage: dirState.coverage, asOf: null, message: r?.error || 'Unable to load player directory.' };
+      }
+    } catch {
+      if (!closed) dirState = { kind: 'error', rows: [], nextCursor: null, coverage: dirState.coverage, asOf: null, message: 'Directory request failed. Check your connection and retry.' };
+    } finally {
+      dirBusy = false;
+      if (!closed) paintDirectory();
+    }
+  }
+  $('[data-dir-form]').addEventListener('submit', e => { e.preventDefault(); loadDirectory({ reset: true }); });
+  $('[data-dir-sort]').onchange = () => loadDirectory({ reset: true });
+  $('[data-dir-filter]').onchange = () => loadDirectory({ reset: true });
+  $('[data-dir-clear]').onclick = () => {
+    $('[data-dir-query]').value = '';
+    $('[data-dir-sort]').value = 'last_activity';
+    $('[data-dir-filter]').value = 'all';
+    loadDirectory({ reset: true });
+  };
+  $('[data-dir-prev]').onclick = () => { if (dirPageIdx > 0) loadDirectory({ pageIndex: dirPageIdx - 1 }); };
+  $('[data-dir-next]').onclick = () => { if (dirState.nextCursor) loadDirectory({ pageIndex: dirPageIdx + 1 }); };
+  $('[data-dir-body]').addEventListener('click', e => {
+    if (e.target.closest('[data-dir-load]')) loadDirectory({ reset: true });
+    else if (e.target.closest('[data-dir-retry]')) loadDirectory({ pageIndex: dirPageIdx });
+  });
   root.querySelectorAll('.ap-nav a').forEach(link => link.addEventListener('click', e => {
-    e.preventDefault(); jump($(link.getAttribute('href')));
+    e.preventDefault();
+    const href = link.getAttribute('href');
+    jump($(href));
+    if (href === '#ap-directory' && dirState.kind === 'idle') loadDirectory({ reset: true });
   }));
   function status(el, value, tone) {
     if (el.textContent !== value) el.textContent = value;

@@ -1,6 +1,6 @@
 // [admin-menu] PUMPFUN PIRATES · the OWNER's Admin Menu, server half (migration 045). Wired from index.ts (ADMIN_ACTIONS).
 // OWNER ONLY (who.owner = pid === OWNER_MAIN, decided by index.ts whoAmI from the signed session / device key, never the body):
-//   admin_status · admin_players · admin_freeze · admin_pocket_get · admin_pocket_take · admin_pocket_give · admin_pocket_gold  -> 403 for anyone else
+//   admin_status · admin_players · admin_player_directory · admin_freeze · admin_pocket_get · admin_pocket_take · admin_pocket_give · admin_pocket_gold  -> 403 for anyone else
 // ANY PIRATE, about THEMSELVES only:
 //   admin_register_net (their own net id -> their pid, for the owner's roster) · admin_my_state (am I frozen? read from pvp_admin_controls)
 // A Realtime 'adm' poke from the owner's client only makes the target re-ask admin_my_state / its inventory: nothing a peer
@@ -8,23 +8,185 @@
 import { KEY_RE, itemInfo } from "./invCatalog.ts";
 import { terrainMemo } from "./memo.ts"; // [cache-queue] a world write drops the cached public terrain
 import { mergeWorld, worldOf } from "./adminWorld.ts"; // [v346] owner sky / weather + collision edits (pvp_terrain.pieces)
+import { isXpEnabled, levelProgressFromCycleXp, formatKd } from "./xp.ts";
 
-export const ADMIN_ACTIONS = ["admin_stats", "admin_status", "admin_players", "admin_freeze", "admin_pocket_get", "admin_pocket_take", "admin_pocket_give", "admin_pocket_gold", "admin_register_net", "admin_my_state", "admin_world_get", "admin_world_put"] as const;
-export const OWNER_ACTIONS = ["admin_stats", "admin_status", "admin_players", "admin_freeze", "admin_pocket_get", "admin_pocket_take", "admin_pocket_give", "admin_pocket_gold", "admin_world_put"];
+export const ADMIN_ACTIONS = ["admin_stats", "admin_status", "admin_players", "admin_player_directory", "admin_freeze", "admin_pocket_get", "admin_pocket_take", "admin_pocket_give", "admin_pocket_gold", "admin_register_net", "admin_my_state", "admin_world_get", "admin_world_put"] as const;
+export const OWNER_ACTIONS = ["admin_stats", "admin_status", "admin_players", "admin_player_directory", "admin_freeze", "admin_pocket_get", "admin_pocket_take", "admin_pocket_give", "admin_pocket_gold", "admin_world_put"];
 export const PRESENCE_FRESH_S = 45, FREEZE_MAX_S = 3600, FREEZE_DEFAULT_S = 600;
+export const DIRECTORY_DEFAULT_LIMIT = 40, DIRECTORY_MAX_LIMIT = 100, DIRECTORY_CURSOR_TTL_MS = 60 * 60 * 1000;
+export const DIRECTORY_SORTS = ["last_activity", "booty", "kills", "xp", "first_saved", "name"] as const;
+export const DIRECTORY_FILTERS = ["all", "online", "has_pvp", "has_xp"] as const;
 
 type Who = { raw: string; pid: string; wallet: string | null; owner: boolean };
-type Ctx = { db: any; whoAmI: (b: Record<string, unknown>) => Promise<Who | null>; json: (status: number, body: Record<string, unknown>) => Response; now?: () => number };
+type Ctx = {
+  db: any;
+  whoAmI: (b: Record<string, unknown>) => Promise<Who | null>;
+  json: (status: number, body: Record<string, unknown>, extra?: Record<string, string>) => Response;
+  now?: () => number;
+  xpEnabled?: boolean;
+  cursorSecret?: string;
+};
 
 export const NET_ID_RE = /^[a-z0-9]{6,20}$/;
 export const PID_RE = /^(dev:[0-9a-f]{24}|wallet:[1-9A-HJ-NP-Za-km-z]{32,44}|acct:[A-Za-z0-9_-]{6,64})$/;
+const DIR_KEY_RE = /^[0-9a-f]{24}$/;
 const okNet = (v: unknown) => typeof v === "string" && NET_ID_RE.test(v);
 const okPid = (v: unknown) => typeof v === "string" && PID_RE.test(v);
 const okItem = (k: unknown) => typeof k === "string" && (KEY_RE.test(k) || /^map:[0-9a-f-]{36}$/.test(k));
 const qtyOf = (q: unknown, max = 99) => { const n = Math.floor(Number(q)); return Number.isFinite(n) && n >= 1 && n <= max ? n : 0; };
-const cleanName = (n: unknown) => String(n ?? "").replace(/[<>&"'`\\\u0000-\u001f]/g, "").trim().slice(0, 20);
+const cleanName = (n: unknown) => String(n ?? "").replace(/[<>&"'\x60\\\u0000-\u001f]/g, "").trim().slice(0, 20);
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? Math.round(n * 10) / 10 : null; };
 const isGiveable = (k: string) => KEY_RE.test(k) && !k.startsWith("par:") && (!!itemInfo(k) || /^isl:[a-z_]{2,24}$/.test(k)); // [admin-spawn 062] island goods have no server itemInfo; the SQL regex is the gate
+const isoOrNull = (v: unknown): string | null => {
+  if (typeof v !== "string" || !v) return null;
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+};
+
+function dirSecret(override?: string): string {
+  if (typeof override === "string" && override.length >= 8) return override;
+  try {
+    const env = (globalThis as any).Deno?.env;
+    const s = env?.get?.("ADMIN_DIR_SECRET") || env?.get?.("SUPABASE_SERVICE_ROLE_KEY") || env?.get?.("PFP_SESSION_SECRET");
+    if (typeof s === "string" && s.length >= 8) return s;
+  } catch { /* ignore */ }
+  return "pfp-admin-directory-dev-secret";
+}
+
+function toBase64Url(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function fromBase64Url(str: string): Uint8Array | null {
+  if (typeof str !== "string" || !/^[A-Za-z0-9_-]+$/.test(str)) return null;
+  try {
+    const pad = "=".repeat((4 - (str.length % 4)) % 4);
+    const bin = atob(str.replace(/-/g, "+").replace(/_/g, "/") + pad);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+async function hmacBytes(data: Uint8Array, secret: string): Promise<Uint8Array> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, data);
+  return new Uint8Array(sig);
+}
+
+async function deriveKeySalt(secret: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("pfp-dir-salt:" + secret));
+  const bytes = new Uint8Array(digest);
+  let hex = "";
+  for (let i = 0; i < 16; i++) hex += bytes[i].toString(16).padStart(2, "0");
+  return hex;
+}
+
+function constTimeEq(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+type DirectoryCursorPayload = {
+  v: 1;
+  sort: string;
+  filter: string;
+  query: string;
+  asOf: string;
+  val: string | null;
+  key: string;
+};
+
+export async function signDirectoryCursor(payload: DirectoryCursorPayload, secret: string): Promise<string> {
+  const body = new TextEncoder().encode(JSON.stringify(payload));
+  const sig = await hmacBytes(body, secret);
+  return toBase64Url(body) + "." + toBase64Url(sig);
+}
+
+export async function verifyDirectoryCursor(
+  token: string,
+  expected: { sort: string; filter: string; query: string },
+  secret: string,
+  now: number,
+): Promise<{ asOf: string; val: string | null; key: string } | null> {
+  if (typeof token !== "string" || token.length < 16 || token.length > 1024) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const bodyBytes = fromBase64Url(parts[0]);
+  const sigBytes = fromBase64Url(parts[1]);
+  if (!bodyBytes || !sigBytes) return null;
+  const expectedSig = await hmacBytes(bodyBytes, secret);
+  if (!constTimeEq(sigBytes, expectedSig)) return null;
+  let parsed: any;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(bodyBytes));
+  } catch {
+    return null;
+  }
+  if (!parsed || parsed.v !== 1) return null;
+  if (parsed.sort !== expected.sort || parsed.filter !== expected.filter || parsed.query !== expected.query) return null;
+  if (typeof parsed.key !== "string" || !DIR_KEY_RE.test(parsed.key)) return null;
+  if (parsed.val !== null && typeof parsed.val !== "string") return null;
+  const asOf = isoOrNull(parsed.asOf);
+  if (!asOf) return null;
+  const asOfMs = Date.parse(asOf);
+  if (asOfMs > now + 60_000 || now - asOfMs > DIRECTORY_CURSOR_TTL_MS) return null;
+  return { asOf, val: parsed.val, key: parsed.key };
+}
+
+export function sanitizeDirectoryRow(r: any, xpEnabled: boolean) {
+  const key = typeof r?.key === "string" && DIR_KEY_RE.test(r.key) ? r.key : null;
+  if (!key) return null;
+  const kills = Math.max(0, Math.floor(Number(r?.kills) || 0));
+  const deaths = Math.max(0, Math.floor(Number(r?.deaths) || 0));
+  const rawElapsed = r?.currentSessionElapsedSeconds ?? r?.current_session_elapsed_seconds;
+  const elapsed = rawElapsed != null && Number.isFinite(Number(rawElapsed)) && Number(rawElapsed) >= 0
+    ? Math.floor(Number(rawElapsed))
+    : null;
+  const rawLifetimeXp = r?.lifetimeXp ?? r?.lifetime_xp;
+  const rawCycleXp = r?.cycleXp ?? r?.cycle_xp;
+  const accountProgress = xpEnabled && rawLifetimeXp != null && Number.isFinite(Number(rawLifetimeXp))
+    ? {
+        lifetimeXp: Math.max(0, Math.floor(Number(rawLifetimeXp))),
+        level: levelProgressFromCycleXp(Number(rawCycleXp ?? 0)).level,
+      }
+    : null;
+  const rawBooty = r?.savedBooty ?? r?.saved_booty;
+  const savedBooty = rawBooty != null && Number.isFinite(Number(rawBooty))
+    ? Math.max(0, Math.floor(Number(rawBooty)))
+    : null;
+  const rawPending = r?.pendingBooty ?? r?.pending_booty;
+  const pendingBooty = rawPending != null && Number.isFinite(Number(rawPending)) && Math.trunc(Number(rawPending)) !== 0
+    ? Math.trunc(Number(rawPending))
+    : null;
+  return {
+    key,
+    displayName: cleanName(r?.displayName ?? r?.display_name) || "PIRATE",
+    firstSavedAt: isoOrNull(r?.firstSavedAt ?? r?.first_saved_at),
+    lastRecordedActivityAt: isoOrNull(r?.lastRecordedActivityAt ?? r?.last_recorded_activity_at),
+    countryOrRegion: null as string | null,
+    currentSession: elapsed !== null ? { elapsedSeconds: elapsed, reported: true as const } : null,
+    totalPlaySeconds: null as null,
+    confirmedStats: { kills, deaths, kd: formatKd(kills, deaths) },
+    accountProgress,
+    savedBooty,
+    balanceAsOf: isoOrNull(r?.balanceAsOf ?? r?.balance_as_of),
+    ...(pendingBooty !== null ? { pendingBooty } : {}),
+  };
+}
+
+function isRpcMissingError(error: any): boolean {
+  const code = String(error?.code || "");
+  const msg = String(error?.message || error?.details || "");
+  return code === "42883" || code === "PGRST202" || /pvp_admin_player_directory|could not find the function|does not exist/i.test(msg);
+}
 
 // one pirate's pockets: stacked items (all sources), undug maps, equipped weapons, gold (save + waiting pot)
 export async function pocketOf(db: any, pid: string) {
@@ -38,7 +200,7 @@ export async function pocketOf(db: any, pid: string) {
   const stack = new Map<string, { item: string; qty: number }>();
   for (const r of rows || []) { const s = stack.get(r.item) || { item: r.item, qty: 0 }; s.qty += r.qty | 0; stack.set(r.item, s); }
   const items = [...stack.values()].sort((a, b) => a.item.localeCompare(b.item));
-  for (const m of maps || []) items.push({ item: `map:${m.id}`, qty: 1 });
+  for (const m of maps || []) items.push({ item: "map:" + m.id, qty: 1 });
   const gold = (prof?.data?.gold | 0), pending = Number(pot?.gold || 0) | 0;
   return { items, equipped: Object.fromEntries((eq || []).map((e: any) => [e.slot, e.item])), gold, pending };
 }
@@ -56,7 +218,16 @@ export function mergeRoster(presence: any[], harbor: any[], arena: any[], now: n
 }
 
 export async function adminAction(c: Ctx, action: string, b: Record<string, unknown>): Promise<Response> {
+  const res = await adminActionInner(c, action, b);
+  if (action !== "admin_player_directory" || res.headers.get("Cache-Control") === "private, no-store") return res;
+  const h = new Headers(res.headers);
+  h.set("Cache-Control", "private, no-store");
+  return new Response(res.body, { status: res.status, headers: h });
+}
+
+async function adminActionInner(c: Ctx, action: string, b: Record<string, unknown>): Promise<Response> {
   const { db, json } = c; const now = c.now ? c.now() : Date.now();
+  const noStoreJson = (status: number, body: Record<string, unknown>) => json(status, body, { "Cache-Control": "private, no-store" });
   const who = await c.whoAmI(b).catch(() => null);
   if (OWNER_ACTIONS.includes(action) && !who?.owner) return json(403, { error: "Owner only." });
   if (action === "admin_world_get") { // [v346] ANY pirate (no identity needed): the owner's sky / weather + collision edits, read from the SERVER (never from a peer)
@@ -72,6 +243,77 @@ export async function adminAction(c: Ctx, action: string, b: Record<string, unkn
         if (error) return json(503, { ok: false, pending: true, error: "Server update pending" });
         if (!data?.ok) return json(403, { error: "Owner only." });
         return json(200, data);
+      }
+      case "admin_player_directory": {
+        const rawLimit = b.limit === undefined || b.limit === null ? DIRECTORY_DEFAULT_LIMIT : Math.floor(Number(b.limit));
+        const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(DIRECTORY_MAX_LIMIT, rawLimit)) : DIRECTORY_DEFAULT_LIMIT;
+        const sort = b.sort === undefined || b.sort === null || b.sort === "" ? "last_activity" : String(b.sort);
+        if (!(DIRECTORY_SORTS as readonly string[]).includes(sort)) return noStoreJson(400, { error: "bad sort" });
+        const filter = b.filter === undefined || b.filter === null || b.filter === "" ? "all" : String(b.filter);
+        if (!(DIRECTORY_FILTERS as readonly string[]).includes(filter)) return noStoreJson(400, { error: "bad filter" });
+        const query = typeof b.query === "string" ? b.query.trim().slice(0, 40) : "";
+        const secret = dirSecret(c.cursorSecret);
+        let asOf = new Date(now).toISOString();
+        let cursorVal: string | null = null;
+        let cursorKey: string | null = null;
+        if (b.cursor !== undefined && b.cursor !== null && b.cursor !== "") {
+          if (typeof b.cursor !== "string") return noStoreJson(400, { error: "invalid cursor" });
+          const parsed = await verifyDirectoryCursor(b.cursor, { sort, filter, query }, secret, now);
+          if (!parsed) return noStoreJson(400, { error: "invalid cursor" });
+          asOf = parsed.asOf;
+          cursorVal = parsed.val;
+          cursorKey = parsed.key;
+        }
+        const xpEnabled = isXpEnabled(c.xpEnabled);
+        const keySalt = await deriveKeySalt(secret);
+        const { data, error } = await db.rpc("pvp_admin_player_directory", {
+          p_owner: who.pid,
+          p_limit: limit,
+          p_query: query || null,
+          p_sort: sort,
+          p_filter: filter,
+          p_xp_enabled: xpEnabled,
+          p_as_of: asOf,
+          p_cursor_val: cursorVal,
+          p_cursor_key: cursorKey,
+          p_salt: keySalt,
+        });
+        if (error) {
+          if (isRpcMissingError(error)) return noStoreJson(503, { ok: false, pending: true, error: "directory_pending" });
+          throw error;
+        }
+        if (!data?.ok) {
+          if (data?.why === "owner only") return noStoreJson(403, { error: "Owner only." });
+          return noStoreJson(400, { error: data?.why || "directory error" });
+        }
+        const effectiveXp = Boolean(xpEnabled && data.xpEnabled !== false);
+        const rows = (Array.isArray(data.rows) ? data.rows : [])
+          .map((r: any) => sanitizeDirectoryRow(r, effectiveXp))
+          .filter((r: any): r is NonNullable<typeof r> => r !== null);
+        const effectiveAsOf = isoOrNull(data.asOf) || asOf;
+        let nextCursor: string | null = null;
+        if (data.hasMore === true && typeof data.nextCursorKey === "string" && DIR_KEY_RE.test(data.nextCursorKey)) {
+          nextCursor = await signDirectoryCursor({
+            v: 1,
+            sort,
+            filter,
+            query,
+            asOf: effectiveAsOf,
+            val: data.nextCursorVal == null ? null : String(data.nextCursorVal),
+            key: data.nextCursorKey,
+          }, secret);
+        }
+        return noStoreJson(200, {
+          ok: true,
+          asOf: effectiveAsOf,
+          coverage: {
+            xp: effectiveXp,
+            lifetimePlaytime: false,
+            geography: false,
+          },
+          nextCursor,
+          rows,
+        });
       }
       case "admin_status": return json(200, { ok: true, owner: true });
       case "admin_register_net": { // any pirate: THEIR OWN net id (pid from whoAmI)
@@ -159,6 +401,8 @@ export async function adminAction(c: Ctx, action: string, b: Record<string, unkn
     }
   } catch (e: any) {
     console.error("[admin]", action, e?.message || e);
-    return json(500, { error: "admin error" });
+    return action === "admin_player_directory"
+      ? noStoreJson(500, { error: "admin error" })
+      : json(500, { error: "admin error" });
   }
 }
