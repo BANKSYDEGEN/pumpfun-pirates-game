@@ -759,7 +759,10 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     for (const el of tags.children) { const rec = PIECES.get(el.dataset.id); if (!rec) continue; _v.set(rec.x, rec.y + (el.dataset.id === selReworkId ? 4.9 : 4.1), rec.z); frame.localToWorld(_v); _v.project(camera);
       if (_v.z > 1 || _v.x < -1.2 || _v.x > 1.2 || _v.y < -1.2 || _v.y > 1.2) { el.style.display = 'none'; continue; } el.style.display = 'block'; el.style.left = ((_v.x + 1) / 2 * W) + 'px'; el.style.top = ((1 - _v.y) / 2 * Hh) + 'px'; }
     // keep the tags readable: a tag that overlaps one already placed steps up a line
-    const placed = []; for (const el of [...tags.children].filter(e => e.style.display !== 'none').sort((a, b) => parseFloat(b.style.top) - parseFloat(a.style.top))) { let y = parseFloat(el.style.top); const x = parseFloat(el.style.left), w = el.offsetWidth || 200;
+    const visTags = []; for (const el of tags.children) if (el.style.display !== 'none') visTags.push(el);
+    if (!visTags.length) return;
+    visTags.sort((a, b) => parseFloat(b.style.top) - parseFloat(a.style.top));
+    const placed = []; for (const el of visTags) { let y = parseFloat(el.style.top); const x = parseFloat(el.style.left), w = el._rwW || (el._rwW = el.offsetWidth || 200);
       for (let n = 0; n < 12 && placed.some(p => Math.abs(p.y - y) < 22 && Math.abs(p.x - x) < (p.w + w) / 2); n++) y -= 23; el.style.top = y + 'px'; placed.push({ x, y, w }); } }
   rwDraw();
   let last = performance.now(), lastPick = 0;

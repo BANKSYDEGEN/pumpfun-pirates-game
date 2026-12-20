@@ -99,6 +99,7 @@ const TEX_CAP = (() => { try { const m = /[?&]pirtex=(\d+)/.exec(location.search
 // ?pirtex=… still overrides (?pirtex=2048 = the old phone behaviour).
 const PHONE_TEX = (() => { try { return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || matchMedia('(pointer: coarse)').matches; } catch { return false; } })();
 const V7_CAP = PHONE_TEX ? 1024 : 2048;
+const ITEM_CAP = (PHONE_TEX && TEX_CAP === 1024) ? 512 : TEX_CAP;
 function capImage(img, cap) { // canvas copy at <= cap px (RGB art: no alpha to premultiply), shared per source image
   if (!img?.width || Math.max(img.width, img.height) <= cap || typeof document === 'undefined') return img;
   let c = _capped.get(img); if (!c) { const f = cap / Math.max(img.width, img.height); c = document.createElement('canvas'); c.width = Math.round(img.width * f); c.height = Math.round(img.height * f);
@@ -108,12 +109,15 @@ function capImage(img, cap) { // canvas copy at <= cap px (RGB art: no alpha to 
 const _capped = new WeakMap();
 function capTex(gl) {
   if (typeof document === 'undefined') return gl;
+  const bitmaps = typeof ImageBitmap !== 'undefined' ? new Set() : null;
   gl.scene.traverse(o => { for (const m of [].concat(o.material || [])) for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'alphaMap']) {
-    const cap = o.userData?.v7 && TEX_CAP === 1024 ? V7_CAP : TEX_CAP; // [disembark-ios] phones 1024
+    const cap = o.userData?.v7 ? (TEX_CAP === 1024 ? V7_CAP : TEX_CAP) : ITEM_CAP; // [opt] V7 bodies keep 1024/2048; phone item GLBs cap at 512px (4x less VRAM)
     const t = m[k], img = t?.image; if (!img?.width || Math.max(img.width, img.height) <= cap) continue;
     try { let c = _capped.get(img); if (!c) { const f = cap / Math.max(img.width, img.height); c = document.createElement('canvas'); c.width = Math.round(img.width * f); c.height = Math.round(img.height * f);
         const cx = c.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(img, 0, 0, c.width, c.height); _capped.set(img, c); }
-      t.image = c; t.needsUpdate = true; } catch (e) { console.warn('[pirate] texture cap', e); } } });
+      t.image = c; t.needsUpdate = true;
+      if (bitmaps && img instanceof ImageBitmap) bitmaps.add(img); } catch (e) { console.warn('[pirate] texture cap', e); } } });
+  if (bitmaps) for (const bm of bitmaps) { try { bm.close(); } catch {} }
   return gl;
 }
 // [v364 BANKSY t1922u/t1933u] V7 FACE RIG: the Meshy faces are painted into a fragmented texture (no face bones), so blinks + talking

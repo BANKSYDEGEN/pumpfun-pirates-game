@@ -34,7 +34,7 @@ function signTex() {
 let GLOW = null;
 function glowMat() { if (GLOW) return GLOW; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 2, 32, 32, 32);
   r.addColorStop(0, 'rgba(255,214,120,0.95)'); r.addColorStop(0.35, 'rgba(255,170,60,0.45)'); r.addColorStop(1, 'rgba(255,140,40,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (GLOW = new THREE.SpriteMaterial({ map: t, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; GLOW = new THREE.SpriteMaterial({ map: t, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }); GLOW.userData.shared = true; return GLOW; }
 export function buildTreasureTrader({ MATS, OUT, low, H }) {
   const g = new THREE.Group(); g.name = 'treasure_trader'; if (typeof document === 'undefined') return g;
   const k = new Kit(), signs = [], lamps = [];

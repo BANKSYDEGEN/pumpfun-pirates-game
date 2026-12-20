@@ -469,7 +469,8 @@ export function pieceBlockers(box, off) { const hit = (x, z) => x >= box.min.x -
     d.off = off; n++;
   }
   for (const o of [...CIRC, ...BOXES]) if (!o.retiredCurb && !o.retiredSkullRear && hit(o.x, o.z)) { o.off = off; n++; } return n; }
-function rebuild(dirty) { if (CHUNKS) for (const c of CHUNKS) if (dirty.has(c.ci + ',' + c.cj)) { for (const g of Object.values(c.geos)) if (g !== c.mesh.geometry) g.dispose(); const old = c.mesh.geometry; c.geos = {}; if (c.lod >= 0) { c.geos[c.lod] = chunkGeo(c.ci, c.cj, c.lod); c.mesh.geometry = c.geos[c.lod]; old.dispose(); } } }
+const EMPTY_CHUNK_GEO = new THREE.BufferGeometry();
+function rebuild(dirty) { if (CHUNKS) for (const c of CHUNKS) if (dirty.has(c.ci + ',' + c.cj)) { for (const g of Object.values(c.geos)) if (g !== c.mesh.geometry) g.dispose(); const old = c.mesh.geometry; c.geos = {}; if (c.lod >= 0) { c.geos[c.lod] = chunkGeo(c.ci, c.cj, c.lod); c.mesh.geometry = c.geos[c.lod]; if (old && old !== EMPTY_CHUNK_GEO) old.dispose(); } } }
 export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
   // Keep the pre-cut reference for saved edits; zero delta uses the new authored floor.
   base(q) { return GROTTO_OLD_HEIGHT.get(q) ?? (Hb ? Hb[q] : Hg[q]); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
@@ -2288,7 +2289,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const cx = X0 + (ci * CH + Math.min(CH, NX - ci * CH) / 2) * G, cz = Z0 + (cj * CH + Math.min(CH, NZ - cj * CH) / 2) * G;
     let land = false; for (let j = cj * CH; j <= Math.min(NZ, cj * CH + CH) && !land; j += 4) for (let i = ci * CH; i <= Math.min(NX, ci * CH + CH); i += 4) if (Hg[IDX(i, j)] > -8) { land = true; break; }
     if (!land) continue;
-    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), shoreTerrain || MATS.toon); mesh.receiveShadow = !low; mesh.name = `chunk_${ci}_${cj}`; mesh.visible = false;
+    const mesh = new THREE.Mesh(EMPTY_CHUNK_GEO, shoreTerrain || MATS.toon); mesh.receiveShadow = !low; mesh.name = `chunk_${ci}_${cj}`; mesh.visible = false;
     const [tlx0, tlz0] = worldToTown(X0 + ci * CH * G, Z0 + cj * CH * G), [tlx1, tlz1] = worldToTown(X0 + Math.min(NX, ci * CH + CH) * G, Z0 + Math.min(NZ, cj * CH + CH) * G);
     const urban = Math.max(tlx0, tlx1) >= PAVE_TOWN_BB.lx0 && Math.min(tlx0, tlx1) <= PAVE_TOWN_BB.lx1 && Math.max(tlz0, tlz1) >= PAVE_TOWN_BB.lz0 && Math.min(tlz0, tlz1) <= PAVE_TOWN_BB.lz1; // [ground-lowres] keep town chunks on the 4 m LOD (LOW would otherwise use 8 m even at the camera)
     chunks.push({ ci, cj, cx, cz, mesh, geos: {}, lod: -1, urban }); root.add(mesh);
@@ -2558,11 +2559,20 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       }
       if (nearest.length) cold = new Set(nearest.map(q=>q.c));
     }
+    const dropChunkR = VIEW_R + (low ? 90 : 220);
     for (const c of chunks) { const d = Math.hypot(c.cx - cam.x, c.cz - cam.z) - 160;
-      if (!all && d > VIEW_R) { c.mesh.visible = false; continue; }
+      if (!all && d > VIEW_R) {
+        c.mesh.visible = false;
+        if (c.lod >= 0 && d > dropChunkR) {
+          for (const g of Object.values(c.geos)) if (g && g !== EMPTY_CHUNK_GEO) g.dispose();
+          c.geos = {}; c.lod = -1; c.mesh.geometry = EMPTY_CHUNK_GEO;
+        }
+        continue;
+      }
       let lv = all ? 4 : LODS[0][1]; if (!all) for (const [r, s] of LODS) if (d >= r) lv = s; if (c.urban && lv > 1) lv = 1; // [ground-lowres] paved streets / floors stay on the 4 m grid at every quality
       if (c.lod !== lv) { if (!c.geos[lv] && !all && (c.lod >= 0 ? (chunkBuilds >= 1 || cold) : (cold && !cold.has(c)))) { c.mesh.visible = c.lod >= 0; continue; }   // keep cached terrain visible; cold chunks stay hidden until built
-        if (!c.geos[lv]) chunkBuilds++; c.geos[lv] = c.geos[lv] || chunkGeo(c.ci, c.cj, lv); c.mesh.geometry = c.geos[lv]; c.lod = lv; }
+        if (!c.geos[lv]) chunkBuilds++; c.geos[lv] = c.geos[lv] || chunkGeo(c.ci, c.cj, lv); c.mesh.geometry = c.geos[lv]; c.lod = lv;
+        if (low && !all) { for (const k of Object.keys(c.geos)) if (+k !== lv) { c.geos[k]?.dispose?.(); delete c.geos[k]; } } }
       c.mesh.visible = true; }
     if (all) { if (!allDone) { fill(0, 0, true); for (const b of BUCKETS) if (b.kinds.includes('ferns') || b.kinds.includes('rocks')) b.m.count = 0; if (imFlow) imFlow.count = 0; allDone = true; lastP.set(1e9, 0, 0); } }
     else { allDone = false;

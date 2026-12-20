@@ -1071,16 +1071,23 @@ function popup(p, text, cls = '') {
   const el = document.createElement('div'); el.className = `popup ${cls}`; el.textContent = text;
   el.style.left = `${s.x}px`; el.style.top = `${s.y}px`; $('popups').appendChild(el); setTimeout(() => el.remove(), 1400);
 }
+const _barPos = new THREE.Vector3();
 function updateBars() {
   for (const e of enemies) {
     const show = e.alive && game.state !== 'title';
-    if (!show) { e.bar.style.display = 'none'; continue; }
-    const s = screenPos(new THREE.Vector3(e.x, e.y + (e.mesh.userData.hitLen || e.mesh.userData.len) * 1.05, e.z));
+    if (!show) { if (e._barVis !== false) { e.bar.style.display = 'none'; e._barVis = false; } continue; }
     const d = Math.hypot(e.x - player.x, e.z - player.z);
-    if (!s.vis || d > 260) { e.bar.style.display = 'none'; continue; }
-    e.bar.style.display = 'block'; e.bar.style.left = `${s.x}px`; e.bar.style.top = `${s.y}px`;
-    e.bar.style.opacity = clamp(1.4 - d / 220, 0.35, 1);
-    e.fill.style.width = `${(e.hp / e.maxHp) * 100}%`;
+    if (d > 260) { if (e._barVis !== false) { e.bar.style.display = 'none'; e._barVis = false; } continue; }
+    const s = screenPos(_barPos.set(e.x, e.y + (e.mesh.userData.hitLen || e.mesh.userData.len) * 1.05, e.z));
+    if (!s.vis) { if (e._barVis !== false) { e.bar.style.display = 'none'; e._barVis = false; } continue; }
+    if (e._barVis !== true) { e.bar.style.display = 'block'; e._barVis = true; }
+    const lx = Math.round(s.x * 2) * 0.5, ly = Math.round(s.y * 2) * 0.5;
+    if (e._barX !== lx) { e._barX = lx; e.bar.style.left = `${lx}px`; }
+    if (e._barY !== ly) { e._barY = ly; e.bar.style.top = `${ly}px`; }
+    const op = Math.round(clamp(1.4 - d / 220, 0.35, 1) * 50) / 50;
+    if (e._barOp !== op) { e._barOp = op; e.bar.style.opacity = op; }
+    const wp = Math.round((e.hp / e.maxHp) * 200) * 0.5;
+    if (e._barW !== wp) { e._barW = wp; e.fill.style.width = `${wp}%`; }
     e.bar.classList.toggle('flee', e.state === 'flee');
     if (e.repTick > 0) e.repTick -= 1 / 60;
     e.bar.classList.toggle('repairing', !!e.repairing); e.bar.classList.toggle('repair-tick', e.repTick > 0); // [repair] green pulse on the bar only
@@ -1088,15 +1095,22 @@ function updateBars() {
 }
 function updateEscortBars() { // [escorts] green bars over your escorts
   for (const e of escorts.list) {
-    const s = e.alive && game.state !== 'title' ? screenPos(new THREE.Vector3(e.x, e.y + (e.mesh.userData.hitLen || e.mesh.userData.len) * 1.05, e.z)) : null;
-    if (!s || !s.vis) { e.bar.style.display = 'none'; continue; }
-    e.bar.style.display = 'block'; e.bar.style.left = `${s.x}px`; e.bar.style.top = `${s.y}px`;
-    e.fill.style.width = `${(e.hp / e.maxHp) * 100}%`;
+    const s = e.alive && game.state !== 'title' ? screenPos(_barPos.set(e.x, e.y + (e.mesh.userData.hitLen || e.mesh.userData.len) * 1.05, e.z)) : null;
+    if (!s || !s.vis) { if (e._barVis !== false) { e.bar.style.display = 'none'; e._barVis = false; } continue; }
+    if (e._barVis !== true) { e.bar.style.display = 'block'; e._barVis = true; }
+    const lx = Math.round(s.x * 2) * 0.5, ly = Math.round(s.y * 2) * 0.5;
+    if (e._barX !== lx) { e._barX = lx; e.bar.style.left = `${lx}px`; }
+    if (e._barY !== ly) { e._barY = ly; e.bar.style.top = `${ly}px`; }
+    const wp = Math.round((e.hp / e.maxHp) * 200) * 0.5;
+    if (e._barW !== wp) { e._barW = wp; e.fill.style.width = `${wp}%`; }
     e.bar.classList.toggle('low', e.state === 'retreat');
   }
 }
 const radar = $('radar'), rctx = radar.getContext('2d');
+let _radarAt = 0;
+const RADAR_MS = (isMobile || compact) ? 66 : 50; // [opt] 15-20 Hz minimap canvas redraws instead of 60 Hz
 function drawRadar() {
+  const now = performance.now(); if (now - _radarAt < RADAR_MS) return; _radarAt = now;
   const W = radar.width, R = W / 2, range = 260;
   if (dock?.on) { // [v106] in the harbor (at sea + on foot): the whole-island map (js/islandMap.js), north up
     const peers = [], ai = [];
@@ -1617,7 +1631,7 @@ const ADAPT = { ..._adapt, steps: renderSteps, t0: 0, n: 0, slow: 0, fast: 0, wa
 const FC = { list: [], t: 0, n: 0, re: /^(chunk_|foot_(trees|palms|rocks|nature|townkit)|dock_|shop_|hill_|plaza_|battery_|island_(toon|outline|glow))/, _s: new THREE.Sphere() };
 function fogCull() {
   const now = performance.now(); if (now - FC.t < 250) return; FC.t = now;
-  if (!FC.c || now - FC.c > 12000) { FC.c = now; const L = []; scene.traverse((o) => {
+  if (!FC.c || now - FC.c > 20000) { FC.c = now; const L = []; scene.traverse((o) => {
     // Terrain owns these streamed batches. Their *single-tree* geometry sphere
     // is near the island origin, not where currently visible instances stand.
     const streamedTrunks = o.isInstancedMesh && /^foot_(trees|palms)_/.test(o.name || '');
@@ -1896,7 +1910,7 @@ function frame() {
   { const cm = player.mesh.userData.captainMesh; if (cm) cm.visible = !dock?.onFoot && !dock?.canoeing && !dock?.inHull; } // [Emerly sail-around]/[v333] hide captain while paddling / in hull
   { crewGearT -= dt; if (crewGearT <= 0) { crewGearT = 0.5; syncCrewGear(player.mesh, crewGear(), localGearColors(), getLocalGear()); } } // [Timothy] the crew's OWN loadout (Crew Shop), not your clothes (was getLocalGear(), v106); colours = your ship skin; [Raul shop2 fixes] + your beard / earrings / teeth / boots / cape
   tickPirates(dt, camera); // [v100] v4 pirate clips (captain steer, on-foot idle / walk / run)
-  if (isMobile || quality === 'low') fogCull(); // [mobile-perf-2]
+  fogCull(); // [opt] skip >99.5% fogged static island meshes on both phone and PC (saves main + shadow draw calls)
   // Harbor is fully hidden behind the opaque cover until its mooring tick.
   if (!glLost && dockCover?.style.display !== 'flex') {
     underwaterLook.draw(underView, camera, dt, drawGameFrame);

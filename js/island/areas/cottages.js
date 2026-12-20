@@ -448,7 +448,7 @@ function laneWayfinding(k, near, x, y, z) {
       ctx.fillText(side === 0 ? 'WELL GREEN →' : '← WELL GREEN', 128, oy + 73, 241);
     }
     const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
-    laneWayfindingMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide, toneMapped: false });
+    laneWayfindingMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide, toneMapped: false }); laneWayfindingMat.userData.shared = true;
   }
   // One small near-only draw for both readable faces; the slate board stays on
   // the merged stone/timber batches even when a text canvas is unavailable.

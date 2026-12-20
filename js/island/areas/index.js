@@ -43,7 +43,18 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
   function stepBuild(s, budget = STEP_MS) { const t = performance.now(); let r; do r = s.gen.next(); while (!r.done && performance.now() - t < budget);
     const d = performance.now() - t; s.genMs += d; stats.maxStepMs = Math.max(stats.maxStepMs || 0, Math.round(d));
     if (r.done) { s.gen = null; finish(s, r.value, performance.now(), s.genMs); } }
-  function dispose(s) { s.b.onDispose?.(); for (const g of [s.b.near, s.b.far].filter(Boolean)) { root.remove(g); g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } s.b = null; stats.disposed++; }
+  const sharedMats = new Set([MATS?.toon, MATS?.sway, MATS?.glow, MATS?.water, MATS?.foam, MATS?.sand, MATS?.wood, OUT].filter(Boolean));
+  function disposeTree(g) {
+    const mats = new Set();
+    g.traverse(o => {
+      if ((o.isMesh || o.isPoints || o.isLine) && o.geometry) o.geometry.dispose();
+      if (o.isMesh || o.isSprite || o.isPoints || o.isLine) {
+        for (const m of [].concat(o.material || [])) if (m && !sharedMats.has(m) && !m.userData?.shared && m.map?.isCanvasTexture) mats.add(m);
+      }
+    });
+    for (const m of mats) { try { m.map?.dispose?.(); } catch {} try { m.dispose?.(); } catch {} }
+  }
+  function dispose(s) { s.b.onDispose?.(); for (const g of [s.b.near, s.b.far].filter(Boolean)) { root.remove(g); disposeTree(g); } s.b = null; stats.disposed++; }
   const lagoon=S.find(s=>s.a.id==='lagoon');
   const fallbackFalls=['foot_waterfall_fx','foot_plunge_fx','foot_waterfall','foot_waterfall_mist'];
   let suspended=null;
@@ -70,7 +81,7 @@ export function createAreas({ root, MATS, OUT, low, uTime, H, waterfallHeight = 
       if (!s.b && s.preview) {
         s.preview.visible = s.d < showR;
         if (s.d > DROP_R) {
-          root.remove(s.preview); s.preview.traverse(o=>{if(o.isMesh)o.geometry.dispose();}); s.preview=null;
+          root.remove(s.preview); disposeTree(s.preview); s.preview=null;
         }
       }
       if (!s.b) continue;
