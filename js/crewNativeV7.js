@@ -25,10 +25,30 @@ async function template(female,low,gear,colors){
   const meshes=[];p.root.traverse(o=>{if(o.isMesh){const path=[];for(let n=o;n!==p.root;n=n.parent)path.unshift(n.parent.children.indexOf(n));const g=new THREE.InstancedBufferGeometry();for(const [n,a]of Object.entries(o.geometry.attributes))g.setAttribute(n,a);g.setIndex(o.geometry.index);for(const group of o.geometry.groups)g.addGroup(group.start,group.count,group.materialIndex);g.setDrawRange(o.geometry.drawRange.start,o.geometry.drawRange.count);g.setAttribute('crewBoneRow',rows);meshes.push({source:o,path,g,bind:o.bindMatrix?.clone()||new THREE.Matrix4(),inverse:o.bindMatrixInverse?.clone()||new THREE.Matrix4(),local:o.matrixWorld.clone()});}});
   progress.phase='done';return {p,meshes,k,y0:box.min.y,source:PIRATE_GLB[female?'female':'male'][low?'lo':'hi']};})().catch(e=>{templates.delete(key);throw e;});promise.progress=progress;templates.set(key,promise);return promise;
 }
-function nativeMaterial(source,palette,width,height,bind,inverse,skinned=true){
- if(Array.isArray(source))return source.map(m=>nativeMaterial(m,palette,width,height,bind,inverse,skinned));
- const m=source.clone(),compile=source.onBeforeCompile,key=source.customProgramCacheKey.bind(source);if(skinned)m.defines={...m.defines,USE_SKINNING:''};
+// Low player wardrobe is intentionally unlit; only its ship-crew clone
+// uses the same cheap sun and hemisphere terms as the distant crew batch.
+const deckWardrobe = m => m.isMeshBasicMaterial && (m.name === 'item_lo' || m.name === 'pirate_gear_lo');
+function nativeMaterial(source,palette,width,height,bind,inverse,skinned=true,deck=null){
+ if(Array.isArray(source))return source.map(m=>nativeMaterial(m,palette,width,height,bind,inverse,skinned,deck));
+ const m=source.clone(),compile=source.onBeforeCompile,key=source.customProgramCacheKey.bind(source);if(skinned)m.defines={...m.defines,USE_SKINNING:''}; const lightGear=deck && deckWardrobe(source);
  m.onBeforeCompile=(s,r)=>{compile.call(m,s,r);Object.assign(s.uniforms,{bindMatrix:{value:bind},bindMatrixInverse:{value:inverse},crewBones:{value:palette},crewBoneSize:{value:new THREE.Vector2(width,height)}});
+  if(lightGear){
+   for(const k of ['uDeckLight','uDeckKeyDir','uDeckKey','uDeckUp','uDeckSky','uDeckGround'])s.uniforms[k]=deck[k];
+   s.vertexShader='varying vec3 vCrewGearNormal;\n'+s.vertexShader
+     .replace('#if defined ( USE_ENVMAP ) || defined ( USE_SKINNING )','#if 1')
+     .replace('#include <defaultnormal_vertex>','#include <defaultnormal_vertex>\n vCrewGearNormal = normalize(transformedNormal);');
+   s.fragmentShader=`varying vec3 vCrewGearNormal;
+     uniform float uDeckLight;
+     uniform vec3 uDeckKeyDir, uDeckKey, uDeckUp, uDeckSky, uDeckGround;
+     `+s.fragmentShader.replace('#include <opaque_fragment>',`
+      if (uDeckLight > .5) {
+        vec3 deckN = normalize(vCrewGearNormal);
+        if (!gl_FrontFacing) deckN = -deckN;
+        vec3 deckFill = mix(uDeckGround,uDeckSky,dot(deckN,uDeckUp)*.5+.5);
+        outgoingLight *= (deckFill + uDeckKey * max(0.,dot(deckN,uDeckKeyDir))) * .318309886;
+      }
+      #include <opaque_fragment>`);
+  }
   if(source.name==='v7body'){
    const declarations='varying vec3 v7Skin; varying vec3 v7Hair; varying vec3 v7Iris; varying vec3 v7On;\n';
    // Rigid hair pads follow the actor's head via their instance matrix.
@@ -45,7 +65,7 @@ function nativeMaterial(source,palette,width,height,bind,inverse,skinned=true){
   s.vertexShader=s.vertexShader.replace(skinned?'#include <skinning_pars_vertex>':'/* no crew skin */',`uniform mat4 bindMatrix,bindMatrixInverse; uniform sampler2D crewBones; uniform vec2 crewBoneSize; attribute float crewBoneRow;
   mat4 getBoneMatrix(const in float i){float x=i*4.0;float y=(crewBoneRow+.5)/crewBoneSize.y;return mat4(texture2D(crewBones,vec2((x+.5)/crewBoneSize.x,y)),texture2D(crewBones,vec2((x+1.5)/crewBoneSize.x,y)),texture2D(crewBones,vec2((x+2.5)/crewBoneSize.x,y)),texture2D(crewBones,vec2((x+3.5)/crewBoneSize.x,y)));}`)
    .replace('vFwd7 = normalize(normalMatrix * fw7);','vFwd7 = normalize(normalMatrix * mat3(instanceMatrix) * fw7);');};
- m.customProgramCacheKey=()=>key()+'-native-v7-crew-palettes-look2-'+skinned;return m;
+ m.customProgramCacheKey=()=>key()+'-native-v7-crew-palettes-look2-'+skinned+(lightGear?'-deck-light':'');return m;
 }
 function clear(state){state.mesh.visible=true;if(state.props){state.props.geometry.dispose();state.props=null;}for(const b of state.batches){b.palette.dispose();for(const o of b.draws){for(const m of [].concat(o.material))m.dispose();o.dispose();}for(const a of b.actors){a.mixer.stopAllAction();a.mixer.uncacheRoot(a.root);a.skeleton.dispose();}}state.group.clear();state.batches=[];state.ready=false;}
 function cloneRig(root){const saved=[];root.traverse(o=>{saved.push([o,o.userData]);o.userData={};});try{return SkeletonUtils.clone(root);}finally{for(const [o,data]of saved)o.userData=data;}}
@@ -54,7 +74,8 @@ async function populate(state,gear=null,colors=null){const ticket=++state.ticket
  const entries=await Promise.all([...sets.values()].map(async s=>({...s,T:await template(s.female,state.low,s.g,colors)})));if(state.disposed||ticket!==state.ticket)return;clear(state);
  for(const entry of entries){const T=entry.T,actors=entry.seats.map(seat=>{const root=cloneRig(T.p.root),parts=T.meshes.map(part=>part.path.reduce((o,i)=>o.children[i],root)),body=parts.find(o=>o.isSkinnedMesh),mixer=new THREE.AnimationMixer(root);return {seat,root,parts,mixer,skeleton:body.skeleton,motion:{},clip:'',action:null};});
   const width=actors[0].skeleton.bones.length*4+3,height=actors.length,data=new Float32Array(width*height*4),palette=new THREE.DataTexture(data,width,height,THREE.RGBAFormat,THREE.FloatType);palette.needsUpdate=true;for(let i=0;i<actors.length;i++)writeAppearance(data,i*width*4+width*4-12,actors[i].seat);
-  const draws=T.meshes.map(part=>{const mesh=new THREE.InstancedMesh(part.g,nativeMaterial(part.source.material,palette,width,height,part.bind,part.inverse,part.source.isSkinnedMesh),height);mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;mesh.userData.sharedGeo=true;mesh.userData.nativeV7Crew={source:T.source,triangles:(part.g.index?.count||part.g.attributes.position.count)/3,instances:height};mesh.onBeforeRender=(r,s)=>{state.scene=s;register(s);};state.group.add(mesh);return mesh;});
+  const draws=T.meshes.map(part=>{const mesh=new THREE.InstancedMesh(part.g,nativeMaterial(part.source.material,palette,width,height,part.bind,part.inverse,part.source.isSkinnedMesh,state.mesh.material.uniforms),height);mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;mesh.userData.sharedGeo=true;mesh.userData.nativeV7Crew={source:T.source,triangles:(part.g.index?.count||part.g.attributes.position.count)/3,instances:height};const usesDeckLight=[].concat(part.source.material).some(deckWardrobe);
+   mesh.onBeforeRender=(r,s,c)=>{state.scene=s;register(s);if(usesDeckLight)state.mesh.onBeforeRender(r,s,c);};state.group.add(mesh);return mesh;});
   state.batches.push({T,actors,palette,data,draws,stride:width*4});}
  state.appliedGear=gear;state.appliedColors=colors;state.appliedTicket=ticket;state.ready=true;
 }

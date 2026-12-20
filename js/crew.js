@@ -179,7 +179,9 @@ const HELM_LIGHTING = `vec3 helmLighting(vec3 albedo, vec3 N, vec3 V, vec3 L, ve
   return albedo * (0.36 + direct * 0.79) * (1.0 - 0.78 * metal)
        + env * fresnel * (0.57 + 0.53 * metal) + shine * gloss * 2.4;
 }`;
-const FRAG = `uniform vec3 uSunV; varying vec3 vC; varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying float vK;
+const FRAG = `uniform vec3 uSunV;
+uniform float uDeckLight;
+uniform vec3 uDeckKeyDir, uDeckKey, uDeckUp, uDeckSky, uDeckGround; varying vec3 vC; varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying float vK;
 ${HELM_LIGHTING}
 uniform sampler2D tA0; uniform sampler2D tA1; uniform sampler2D tF0; uniform sampler2D tF1; uniform sampler2D tS; uniform sampler2D tE0; uniform sampler2D tE1;
 #include <fog_pars_fragment>
@@ -193,18 +195,48 @@ void main(){ vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; /* [v122] doub
     band = mix(1.0, band, 0.55); }
   vec3 col = base * band * (rim > 0.78 ? 0.25 : 1.0); // inked silhouette edge (bold-outline NFT look) without an outline mesh
   if (vK < -1.5) col = helmLighting(vC, N, normalize(vV), normalize(uSunV), vUv, vK);
+  else if (uDeckLight > 0.5) {
+    // Match the near Lambert crew's irradiance and exposure. Helm hardware
+    // shares this batch but retains its independent art lighting.
+    vec3 fill = mix(uDeckGround, uDeckSky, dot(N, uDeckUp) * 0.5 + 0.5);
+    col = base * (fill + uDeckKey * max(0.0, dot(N, uDeckKeyDir))) * 0.318309886;
+    col *= rim > 0.78 ? 0.25 : 1.0;
+    #ifdef TONE_MAPPING
+      col = toneMapping(col);
+    #endif
+  }
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`;
 const _sun = new THREE.Vector3(0.45, 0.8, 0.35).normalize(), _sv = new THREE.Vector3();
+// Main-world lights are shared by live and spectated ships. Other scenes
+// (such as ship previews) keep their established independent lighting.
+const deckLights = new WeakMap(), deckTarget = new THREE.Vector3();
+export function bindCrewDeckLights(scene, sun, hemi) { deckLights.set(scene, { sun, hemi }); }
+function updateCrewLight(uniforms, scene, camera) {
+  uniforms.uSunV.value.copy(_sv.copy(_sun).transformDirection(camera.matrixWorldInverse));
+  const lights = deckLights.get(scene);
+  uniforms.uDeckLight.value = lights ? 1 : 0;
+  if (!lights) return;
+  const { sun, hemi } = lights;
+  uniforms.uDeckKeyDir.value.setFromMatrixPosition(sun.matrixWorld)
+    .sub(deckTarget.setFromMatrixPosition(sun.target.matrixWorld)).transformDirection(camera.matrixWorldInverse);
+  uniforms.uDeckUp.value.setFromMatrixPosition(hemi.matrixWorld).transformDirection(camera.matrixWorldInverse);
+  uniforms.uDeckKey.value.copy(sun.color).multiplyScalar(sun.visible ? sun.intensity : 0);
+  const intensity = hemi.visible ? hemi.intensity : 0;
+  uniforms.uDeckSky.value.copy(hemi.color).multiplyScalar(intensity);
+  uniforms.uDeckGround.value.copy(hemi.groundColor).multiplyScalar(intensity);
+}
 let _stripe = null; // [v106] same 2 x 2 as js/pirateGear.js: u < .5 = sailor stripes along v, u > .5 = plain (vertex colour)
 function stripeTex() { if (_stripe) return _stripe;
   _stripe = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255, 255, 255, 255, 255, 34, 44, 78, 255, 255, 255, 255, 255]), 2, 2);
   _stripe.magFilter = _stripe.minFilter = THREE.NearestFilter; _stripe.wrapT = THREE.RepeatWrapping; _stripe.colorSpace = THREE.SRGBColorSpace; _stripe.needsUpdate = true; return _stripe; }
 function crewMaterial() {
   const m = new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uNativeCrew: { value: 0 }, uFireP: { value: -99 }, uFireS: { value: -99 }, uHit: { value: -99 }, uHitK: { value: 0 }, uSteer: { value: 0 }, uGap: { value: 0.07 }, uCapOff: { value: 0 }, uDk: { value: new THREE.Vector4(0, 0, 1, 1) }, uDk2: { value: new THREE.Vector4(0, 0, 0, 0) }, uS: { value: 1 }, uSunV: { value: new THREE.Vector3() } }]),
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uNativeCrew: { value: 0 }, uFireP: { value: -99 }, uFireS: { value: -99 }, uHit: { value: -99 }, uHitK: { value: 0 }, uSteer: { value: 0 }, uGap: { value: 0.07 }, uCapOff: { value: 0 }, uDk: { value: new THREE.Vector4(0, 0, 1, 1) }, uDk2: { value: new THREE.Vector4(0, 0, 0, 0) }, uS: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uDeckLight: { value: 0 },
+      uDeckKeyDir: { value: new THREE.Vector3() }, uDeckUp: { value: new THREE.Vector3() },
+      uDeckKey: { value: new THREE.Color() }, uDeckSky: { value: new THREE.Color() }, uDeckGround: { value: new THREE.Color() } }]),
     vertexShader: V4 ? VERT.replaceAll('vec3(0.0, 0.36, 0.0)', `vec3(0.0, ${V4.hipY.toFixed(3)}, 0.0)`).replaceAll('vec3(0.0, 0.72, 0.0)', `vec3(0.0, ${V4.shY.toFixed(3)}, 0.0)`)
       .replaceAll('vec3(0.0, 0.92, 0.25)', `vec3(0.0, ${(V4.eyeY - 0.05).toFixed(3)}, 0.25)`) : VERT, fragmentShader: FRAG, fog: true, side: THREE.DoubleSide,
   });
@@ -325,7 +357,7 @@ export function addCrew(ship, { guns = [], walk = null, boss = false, helm = nul
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 30);
   const mat = crewMaterial(), mesh = new THREE.Mesh(geo, mat); mat.uniforms.uS.value = s;
   if (walk?.deck) { const d = walk.deck; mat.uniforms.uDk.value.set(d.zA, d.zB, d.lf, d.l); mat.uniforms.uDk2.value.set(d.depth, d.drop, 1, 0); } mesh.frustumCulled = true; mesh.userData.crewMesh = true;
-  mesh.onBeforeRender = (r, sc, cam) => { _sv.copy(_sun).transformDirection(cam.matrixWorldInverse); mat.uniforms.uSunV.value.copy(_sv); };
+  mesh.onBeforeRender = (r, sc, cam) => updateCrewLight(mat.uniforms, sc, cam);
   const lod = new THREE.LOD(); lod.addLevel(mesh, 0); lod.addLevel(new THREE.Object3D(), lite || PHONE ? 80 : med ? 55 : 95); lod.userData.seats = crew; lod.userData.v4 = !!V4?.ready; // phones zoom out to ~120: keep your own gunners in view lod.userData.crew = true;
   // AI ships: Pilly pirate SKIN at V7 height (same seats). Player ships keep canonical V7.
   lod.userData.nativeV7 = (aiPilly && AI_PILLY_CREW) ? attachAiPillyCrew(lod,mesh,crew,crewLow()) : attachNativeCrew(lod,mesh,crew,crewLow());
@@ -454,7 +486,7 @@ export function addLookout(ship, body, { at, r = 0.8, size = 0.9, v = 5, aiPilly
   const mat = crewMaterial(), mesh = new THREE.Mesh(g, mat); mat.uniforms.uS.value = 1.35; info[3] = size / 1.35;
   g.attributes.aInfo.array.forEach((_, i, a) => { if (i % 4 === 3) a[i] = info[3]; });
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), Math.max(30, reach)); mesh.userData.crewMesh = true;
-  mesh.onBeforeRender = (rr, sc, cam) => { _sv.copy(_sun).transformDirection(cam.matrixWorldInverse); mat.uniforms.uSunV.value.copy(_sv); };
+  mesh.onBeforeRender = (rr, sc, cam) => updateCrewLight(mat.uniforms, sc, cam);
   lod = new THREE.LOD(); lod.addLevel(mesh, 0); lod.addLevel(new THREE.Object3D(), Q === 'low' || PHONE ? 80 : Q === 'medium' ? 55 : 95); lod.userData.seats = [seatRec]; lod.userData.v4 = !!V4?.ready;
   lod.userData.nativeV7 = (aiPilly && AI_PILLY_CREW) ? attachAiPillyCrew(lod,mesh,[seatRec],crewLow()) : attachNativeCrew(lod,mesh,[seatRec],crewLow()); ship.userData.crew = ship.userData.crew || mat.uniforms; body.add(lod); return lod;
 }

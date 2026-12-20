@@ -31,7 +31,7 @@ import { buildShip, animateShip, makeSkullTexture, makePillTexture, wind, dispos
 import { makeChest, chestTime, createIslands } from './props.js';
 import { toon } from './toon.js'; // [enemy variety] ram spike
 import { FX } from './fx.js';
-import { setCrewQuality, crewFire, crewHit, crewSteer, rebakeCrewV4 } from './crew.js';
+import { bindCrewDeckLights, setCrewQuality, crewFire, crewHit, crewSteer, rebakeCrewV4 } from './crew.js';
 import { initEmotes, emoteTick, clearEmotes } from './emotes.js'; // [v96] quick-chat wheel // [Raul] deck crew · [v87] crew react to hits
 import { ARMORED_ENEMIES as ARMORED } from './soundProfile.js'; // [Raul] damage sounds
 import { initAudio, sfx, setMuted, muted, setLevel, setMusic, updateAmbient, onAudioState, setLoadout, setAudioQuality } from './audio.js'; // [Raul] sound upgrades
@@ -252,6 +252,7 @@ if (SHOT) window.__pfpShot = { camera, renderer, controls, locked: false,
 // storm lighting: cool sky fill, a low warm-silver key from the sunset seam, soft shadows on high
 const hemi = new THREE.HemisphereLight(0x9fc2d4, 0x14262c, 1.9); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffe2c4, 2.1); sun.position.set(-40, 50, 80); scene.add(sun, sun.target);
+bindCrewDeckLights(scene, sun, hemi);
 const SUN_OFF = new THREE.Vector3(-40, 50, 80);
 if (HIGH) {
   sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
