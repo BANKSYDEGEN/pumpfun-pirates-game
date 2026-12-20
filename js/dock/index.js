@@ -165,7 +165,7 @@ export async function createDock(ctx) {
     return where==='harbor'&&!pv.spectating&&SAFEZONES_ON&&insideSafeZoneH(x,z);
   };
   const walker = createWalker({ camera, canvas, world, pirate, touch, low: LOW, canExplore });
-  import('../island/terrainEdit.js').then(m => m.initTerrainEdit({ scene, camera, canvas, footRoot: world.foot.root, walker, touch, toast: (t) => toast(t) })).then(te => { api.terrain = te; }).catch(e => console.warn('[terrain-edit]', e)); // [terrain-edit] everyone: saved deltas; owner: BUILD mode
+  import('../island/terrainEdit.js').then(m => m.initTerrainEdit({ scene, camera, canvas, footRoot: world.foot.root, walker, touch, authoredDeckAt: (x, z) => world.deckAt(...layout.footToHarbor(x, z)), harborToFoot: layout.harborToFoot, toast: (t) => toast(t) })).then(te => { api.terrain = te; }).catch(e => console.warn('[terrain-edit]', e)); // [terrain-edit] everyone: saved deltas; owner: BUILD mode
   // [v102] your equipped pirate gear (js/pvp.js 'pfp-gear'): drawn by window.applyPirateGear (Timothy's gear meshes; a no-op until then)
   // [v105] setLocalGear (js/pirateGear.js) re-dresses the local pirate itself (loadPirate local: true)
   const stands=coliseumSpectators(layout);

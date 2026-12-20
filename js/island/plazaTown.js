@@ -1,5 +1,6 @@
 import { gfxFlags } from '../phoneMode.js';
 import { berthLabel } from '../dock/berthLabels.js';
+import { BOARDWALK as BEACH_BOARDWALK } from './coast.js';
 import { VILLAGE_ON } from './village.js';
 import { hqParts, petShellParts, gableVertices } from '../pumpfun/model.js';
 import { HQ, HQ_WALLS, HQ_OUTWORKS, HQ_TRENCH, TOKEN_BOARD_SPOTS, PET_SHOP, PET_LOT, PET_STORE, PET_WALLS, PET_PROPS, petFloor, HQ_WALK_DECKS } from '../pumpfun/site.js';
@@ -64,6 +65,13 @@ export const SHIP = { hullLen: 44.12, beam: 10.37, yardW: 22.56, aft: 23.96, fwd
 // height, and walk height = visual height (layout.js gets it as short flat decks, < 1.5 cm off the slope).
 export const BOARDWALK = { lx0: -176, lxS: -55, lx1: 100, lz0: 0, lz1: 8, yW: Y_DECK, yE: STREET_Y + 0.02 };
 export const bwY = (lx) => { const B = BOARDWALK; return lx <= B.lx0 ? B.yW : lx >= B.lxS ? B.yE : B.yW + (B.yE - B.yW) * (lx - B.lx0) / (B.lxS - B.lx0); };
+// Flush splayed apron where the two different-width waterfront decks meet.
+const JOIN_X = BOARDWALK.lx0, JOIN_REACH = 6;
+const westJoin = BEACH_BOARDWALK, eastJoin = BOARDWALK;
+export const BOARDWALK_JOIN = Object.freeze([
+  Object.freeze({ a:JOIN_X-JOIN_REACH, b:JOIN_X, minA:westJoin.lz0, minB:westJoin.lz0, maxA:westJoin.lz1, maxB:eastJoin.lz1, side:'water', inner:westJoin.lz1, ya:westJoin.y+.15, yb:eastJoin.yW }),
+  Object.freeze({ a:JOIN_X, b:JOIN_X+JOIN_REACH, minA:westJoin.lz0, minB:eastJoin.lz0, maxA:eastJoin.lz1, maxB:eastJoin.lz1, side:'shore', inner:eastJoin.lz0, ya:eastJoin.yW, yb:bwY(JOIN_X+JOIN_REACH) }),
+]);
 export const JETTY = { w: 12, lz0: BOARDWALK.lz1, lz1: 59, shipOff: 13.75, shipLz: 40 }; // [berth-halfback] t2442u: halfway between pre-bc4faea9 (13/35) and v568 push (14.5/45)
 // Signage stays on the original jetty stations, independently of ship parking.
 export const BERTH_SIGN_LZ = 35 - 18;
@@ -196,6 +204,10 @@ export function harborParts(L, yawW) {
       signBollards: [L(b.ashore.lx, BERTH_SIGN_LZ + 2), L(b.ashore.lx, BERTH_SIGN_LZ + 34)],
       bollards: [L(b.ashore.lx, b.lz - 16), L(b.ashore.lx, b.lz + 16)], out: sea }; });
   const decks = BW_SEGS.map(([a, b, y], i) => { const [x, z] = L((a + b) / 2, (BOARDWALK.lz0 + BOARDWALK.lz1) / 2); return { id: 'bw2_' + i, x, z, yaw: yawW(Math.PI / 2), hl: (b - a) / 2 + 0.05, hw: (BOARDWALK.lz1 - BOARDWALK.lz0) / 2 + 0.5, y }; }); // along = lx (world.js shrinks only the across edges by 0.35)
+  for(const [i,j] of BOARDWALK_JOIN.entries()){
+    const [x,z]=L((j.a+j.b)*.5,0);
+    decks.push({id:'bw_join_'+i,x,z,yaw:yawW(Math.PI/2),hl:(j.b-j.a)*.5,section:j});
+  }
   decks.push(...JETTIES.map(j => { const lz0 = j.lz0 - 1, [x, z] = L(j.lx, (lz0 + JETTY.lz1) / 2); return { id: 'jetty_' + j.id, x, z, yaw: yawW(0), hw: JETTY.w / 2, hl: (JETTY.lz1 - lz0) / 2, y: j.y }; })); // root overlaps the boardwalk by 1 m
   const circles = []; for (const j of JETTIES) for (let lz = 4; lz <= JETTY.lz1; lz += 4) { const [x, z] = L(j.lx, lz); circles.push({ x, z, r: JETTY.w / 2 + 0.2, h: j.y + 2, pier: true }); }
   { const [x, z] = L((SLAB.lx0 + SLAB.lx1) / 2, (SLAB.lz0 + SLAB.lz1) / 2); decks.push({ id: 'plaza_slab', x, z, yaw: yawW(0), hw: (SLAB.lx1 - SLAB.lx0) / 2 + 0.35, hl: (SLAB.lz1 - SLAB.lz0) / 2, y: STREET_Y }); }
@@ -623,6 +635,36 @@ export function buildPlazaV2(h) {
       at((a + b) / 2, B.lz1 - 0.2, 0, () => { W(k, box(Math.hypot(L, ya - yb), 0.14, 0.14), C.WOOD_D, 2, M(0, 0.95, 0, 0, 0, -ang), false);
         for (let x = -L / 2 + 0.3; x <= L / 2; x += 2.5) W(k, cyl(0.07, 0.08, 1.0, 5), C.WOOD_D, 2, M(x, 0.45 + x * Math.tan(-ang), 0), false); }, (ya + yb) / 2);
       for (let x = a + 6; x < b - 3; x += 12) { const [bx, bz] = T(x, B.lz1 - 0.9); W(k, cyl(0.28, 0.34, 0.8, 8), C.IRON, 0, M(bx, bwY(x) + 0.4, bz), false); addCirc(bx, bz, 0.4); } } }
+  // One surface contract feeds both the above walk deck and these matching
+  // splayed oak filler planks. Keep the original sea rail and dock props.
+  for(const j of BOARDWALK_JOIN){
+    const mid=(j.a+j.b)*.5, len=j.b-j.a, count=low?9:12;
+    const geo=(start,end,off)=>{
+      const out=[];
+      const P=(t,edge)=>{
+        const o=j.side==='water'?j.maxA+t*(j.maxB-j.maxA):j.minA+t*(j.minB-j.minA);
+        const z=edge?o:j.inner, y=j.ya+t*(j.yb-j.ya)+off;
+        return [-len*.5+t*len,y,z];
+      };
+      const q=[P(start,false),P(start,true),P(end,false),P(end,true)];
+      // The rim has a vertical face. Keep its opposite winding on each side.
+      const rim=[q[1],q[3],q[1].map((v,i)=>i===1?v-.22:v),q[3].map((v,i)=>i===1?v-.22:v)];
+      const order=j.side==='water'?[0,1,2,2,1,3]:[0,2,1,2,3,1];
+      for(const ix of order)out.push(...q[ix]);
+      if(off<0)for(const ix of [...order].reverse())out.push(...rim[ix]);
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(out,3));
+      g.computeVertexNormals();return g;
+    };
+    const timber=[0xb09773,0xa98d67,0xb49a74,0xb99b70];
+    k.detail('boardwalk_join_'+j.side,()=>at(mid,0,0,()=>{
+      W(k,geo(0,1,-.025),0x5d4731,2,M(),false);
+      for(let i=0;i<count;i++){
+        const a=i/count+(i===0?0:.0014), b=(i+1)/count-(i===count-1?0:.0014);
+        W(k,geo(a,b,0),timber[(i*3)%timber.length],2,M(),false);
+      }
+    },0));
+  }
   for (const j of JETTIES) { const L = JETTY.lz1 - j.lz0;
     if (!DOCKS_KIT) at(j.lx, (j.lz0 + JETTY.lz1) / 2, 0, () => {
       { const n = Math.ceil(L / 6), st = L / n; for (let i = 0; i < n; i++) for (const sx of [-1, 1]) W(k, box(JETTY.w / 2, 0.3, st), C.WOOD_L, 2, M(sx * JETTY.w / 4, j.y - 0.15, -L / 2 + (i + 0.5) * st)); } // 6 x 6 m bays (grain at pier scale) for (let zz = -L / 2 + 2; zz < L / 2; zz += 6) for (const sx of [-JETTY.w / 2 + 0.4, 0, JETTY.w / 2 - 0.4]) W(k, cyl(0.28, 0.32, 8, 6), C.WOOD_D, 2, M(sx, j.y - 4.3, zz), false);

@@ -843,6 +843,28 @@ export function cottageLinenGeometry(w, h, d, profile) {
 
 /** AAA studio-quality pirate-captain cabin (PBR + vaulted open roof + cinematic lights).
  *  Keeps MeshLambertMaterial / matL helpers for Node regex tests + fallback exteriors. */
+// One optional chart, mounted between existing front-wall studs. This uses
+// the already-generated desk chart texture and never changes a room collider.
+function applyCottageChart(room, side) {
+  let chart = room.getObjectByName('hs_decor_chart');
+  if (!side) { if (chart) chart.visible = false; return; }
+  if (!chart) {
+    chart = new THREE.Group();
+    chart.name = 'hs_decor_chart';
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(.96, .70, .046), matL(0x704726, 'hs-decor-frame'));
+    const picture = new THREE.Mesh(new THREE.PlaneGeometry(.865, .605), matLMap(0xdcc49c, texMap(), 'hs-decor-chart'));
+    // Gentle paper lift under the cottage's existing warm practicals.
+    picture.material.emissive.setHex(0x5f4329);
+    picture.material.emissiveIntensity = .58;
+    picture.rotation.y = Math.PI;
+    picture.position.z = -.027;
+    chart.add(frame, picture);
+    room.add(chart);
+  }
+  chart.position.set(side * room.userData.W * 2.5 / 7, 3.14, room.userData.D / 2 - .191);
+  chart.visible = true;
+}
+
 export function buildInteriorRoom({ tier = 'cozy', cottageId = null, low = false } = {}) {
   preloadCabinAssets();
   const g = new THREE.Group(); g.name = 'house_interior';
@@ -1483,6 +1505,9 @@ export function createHouses({
   let drag = null; // { side, item, qty, slot, el, sx, sy, on, gh, shift, alt, btn }
   let lastTap = { t: 0, key: '' };
   let interior = null, roomOrigin = null; // harbor-frame origin of interior pocket
+  // No save, inventory item, or network record. Closing one room keeps its
+  // decoration for this controller session; leaving the mode clears it.
+  const cottageChart = new Map();
   let fallbackExteriors = null; // low-poly cottages when Post's area_cottages is absent
   const plaques = new THREE.Group(); plaques.name = 'house_plaques'; scene.add(plaques);
   const hiddenPeers = new Set();
@@ -1629,6 +1654,8 @@ export function createHouses({
   syncState();
   // BANKSY Dec 7: an accepted prestige removes cottages on the server. Drop the local cottage cache so it cannot put them back.
   addEventListener('pfp-prestige-accepted', () => {
+    cottageChart.clear();
+    if (interior) applyCottageChart(interior, 0);
     const st = lsLoad();
     const keepOwned = {}, keepChests = {};
     if (st.owned?.[SHIP_QUARTERS_ID]) keepOwned[SHIP_QUARTERS_ID] = st.owned[SHIP_QUARTERS_ID];
@@ -1711,6 +1738,7 @@ export function createHouses({
     roomOrigin = { x: ox, y: oy, z: oz };
     interior.position.set(ox, oy, oz);
     scene.add(interior);
+    if (isLandCottage(d.id) && isOwned(d.id)) applyCottageChart(interior, cottageChart.get(d.id));
     try { globalThis.PFP_MM?.houseRoom?.(interior, d); } catch {} // [v349 money-makers] the copper rum still
     return { ox, oy, oz, tier };
   }
@@ -2334,6 +2362,13 @@ export function createHouses({
     return best;
   }
 
+  function canArrangeChart(W) {
+    if (!W || !inHouse || !interior || !roomOrigin || storageOpen || rest.posed ||
+        activeId !== doorHold?.id || !isLandCottage(activeId) || !isOwned(activeId)) return false;
+    const lx = W.x - roomOrigin.x, lz = W.z - roomOrigin.z;
+    return Math.hypot(lx, lz - (interior.userData.D / 2 - 4.35)) < .72 && !world.blocked?.(W.x, W.z);
+  }
+
   function prompts({ onFoot, W }) {
     if (!onFoot || !W) return null;
     if (inHouse && interior && roomOrigin) {
@@ -2356,6 +2391,12 @@ export function createHouses({
       }
       const rp = restPrompt(interior.userData.rest, lx, lz); // [bed-desk] at the bunk / the chart table
       if (rp) { const a = { label: rp.label, key: 'E', primary: true, tag: rp.tag }; return { label: a.label, key: a.key, primary: a.primary, tag: a.tag, a: { ...a }, b: null }; }
+      if (canArrangeChart(W)) {
+        const hung = cottageChart.has(activeId);
+        const a = { label: hung ? 'MOVE CHART' : 'HANG WALL CHART', key: 'E', primary: true, tag: 'cottageChart' };
+        const b = hung ? { label: 'STOW CHART', key: 'Q', tag: 'cottageChartStow' } : null;
+        return { ...a, a, b };
+      }
       return null;
     }
     const d = nearestDoor(W); if (!d) return null;
@@ -2364,6 +2405,23 @@ export function createHouses({
   }
 
   function act(tag, ctx) {
+    if (tag === 'cottageChart' || tag === 'cottageChartStow') {
+      const w = walker?.w;
+      if (!canArrangeChart(w) || prompts({ onFoot: true, W: w })?.tag !== 'cottageChart') return false;
+      const side = cottageChart.get(activeId);
+      if (tag === 'cottageChartStow') {
+        if (!side) return false;
+        cottageChart.delete(activeId);
+        applyCottageChart(interior, 0);
+        toast('CHART STOWED');
+      } else {
+        const next = side === -1 ? 1 : -1;
+        applyCottageChart(interior, next);
+        cottageChart.set(activeId, next);
+        toast(side ? 'WALL CHART MOVED' : 'WALL CHART HUNG · THIS SESSION');
+      }
+      return true;
+    }
     if (tag === 'buy' && ctx?.door) return buyCottage(ctx.door);
     if (tag === 'enter' && ctx?.door) return enterHouse(ctx.door);
     if (tag === 'exit') return exitHouse();
@@ -2487,6 +2545,7 @@ export function createHouses({
   }
 
   function clear() {
+    cottageChart.clear();
     closeStorage();
     rest.end('leave'); // [bed-desk]
     if (inHouse) {

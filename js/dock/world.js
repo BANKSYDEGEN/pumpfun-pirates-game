@@ -187,7 +187,13 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const SEA_SWELL = !(typeof location !== 'undefined' && /[?&]seaswell=0(&|$)/.test(location.search));
   const DECK_COLL = !(typeof location !== 'undefined' && /[?&]deckcoll=0/.test(location.search));
   function deckAt(x, z) { let y = null; for (const d of decks) { const dx = x - d.x, dz = z - d.z, along = dx * d.s + dz * d.c, across = dx * d.c - dz * d.s;
-    if (Math.abs(along) <= d.hl && Math.abs(across) <= d.hw - 0.35) y = Math.max(y ?? -1e9, d.y); } return y; }
+    if(d.section && Math.abs(along)<=d.hl+1e-5){
+      // For a measured splayed floor section, trim only the two outside
+      // edges. The shared center underneath both decks has no dead strip.
+      const j=d.section,t=Math.max(0,Math.min(1,(along+d.hl)/(2*d.hl))), lz=-across;
+      const min=j.minA+t*(j.minB-j.minA), max=j.maxA+t*(j.maxB-j.maxA);
+      if(lz>=min+.35 && lz<=max-.35)y=Math.max(y ?? -1e9,j.ya+t*(j.yb-j.ya));
+    } else if (Math.abs(along) <= d.hl && Math.abs(across) <= d.hw - 0.35) y = Math.max(y ?? -1e9, d.y); } return y; }
   const toF = layout.harborToFoot;
   const tower = foot.lighthouses?.find(g => g.userData.gallery);
   tower?.updateWorldMatrix(true, false);

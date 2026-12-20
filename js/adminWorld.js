@@ -96,7 +96,14 @@ export const WORLD_CSS = `
 #pfp-admin .cl .del{border-color:#ff5b6e;color:#ffb3bd}
 #pfp-admin .cl .rest{margin-top:6px;font-size:11px;color:#bba77a}
 #pfp-admin .cl .rest .r{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 0;border-bottom:1px solid #ffffff0d}
-#pfp-admin .cl .hint{font-size:10px;color:#9c8b66;margin-top:5px}
+#pfp-admin .cl .hint{font-size:11px;color:#cbb88e;margin:5px 0;line-height:1.35}
+#pfp-admin .cl .review{padding:7px;border:1px solid #ff7280;border-radius:8px;margin-top:7px;color:#ffd8dc}
+#pfp-admin .cl .review p{margin:3px 0 7px;line-height:1.3}
+#pfp-admin .cl button:focus-visible{outline:2px solid #ffe08f;outline-offset:2px}
+#pfp-admin .cl button:disabled,#pfp-admin .cl fieldset:disabled{opacity:.62;cursor:default}
+#pfp-admin .cl fieldset{border:0;padding:0;margin:0;min-width:0}
+#pfp-admin .cl .review button,#pfp-admin .cl button[data-w="remove"],#pfp-admin .cl button[data-w="edit"]{white-space:normal;text-overflow:clip;min-height:34px}
+@media (pointer:coarse){#pfp-admin .cl button[data-w="show"],#pfp-admin .cl button[data-w="edit"],#pfp-admin .cl button[data-w="add"],#pfp-admin .cl button[data-w="remove"],#pfp-admin .cl .review button{min-height:44px;white-space:normal;text-overflow:clip}}
 `;
 const C_OB = 0xffb340, C_COL = 0xff3b5c, C_NOC = 0x25e878, C_MOD = 0x3ce8ff, C_DEL = 0x9a8f80;
 const HEX = { ob: '#ffb340', col: '#ff3b5c', noc: '#25e878', mod: '#3ce8ff', del: '#9a8f80' };
@@ -147,8 +154,39 @@ export function createWorldAdmin(o) {
     const g = d.world?.stand ? d.world.stand(hx, hz) : FM.H(x, z); return { x, z, yaw, y: Number.isFinite(g) ? g : 0, hx, hz, fy: w ? w.y : g }; }
   function add(kind) { const me = meFoot(); if (!me) return toast('go ashore / sail into the Harbor first'); const id = newColId(kind), rec = spawnShape(kind === 'cyl' ? 'cyl' : kind, me.x, me.z, me.yaw, me.y);
     put(id, rec); st.sel = { kind: kind === 'noc' ? 'noc' : 'col', id }; if (!st.show) st.show = true; if (!st.edit) st.edit = true; toast(kind === 'noc' ? '🟩 PASS ZONE ADDED · nothing blocks inside it' : kind === 'cyl' ? '🔴 CYLINDER ADDED' : '🔴 BOX WALL ADDED'); paint(); }
-  function remove() { const s = st.sel; if (!s) return; if (s.kind === 'ob') { put('!cmod_' + s.id, null); put('!cdel_' + s.id, { d: 1 }); toast('🗑 BUILT-IN COLLIDER REMOVED · ↩ RESTORE anytime'); }
-    else { put(s.id, null); st.sel = null; toast('🗑 COLLIDER DELETED'); } paint(); }
+  // Custom volumes were permanent on first press. Review the exact selection
+  // before we even enqueue a write; a stale review cannot remove another box.
+  let removal = null;
+  const canEdit = () => isOwner() && st.show && st.edit;
+  const reviewShape = (rec) => JSON.stringify(rec);
+  function cancelRemoval(focus = true) {
+    if (!removal) return false;
+    removal = null; paintSel();
+    if (focus) q('[data-w="remove"]')?.focus({ preventScroll: true });
+    return true;
+  }
+  function remove() {
+    const s = st.sel, rec = selRec();
+    if (!canEdit() || !s || !rec) return false;
+    if (s.kind === 'ob') {
+      if (st.world['!cdel_' + s.id]) return false;
+      put('!cmod_' + s.id, null); put('!cdel_' + s.id, { d: 1 });
+      toast('BUILT-IN COLLIDER REMOVED · RESTORE anytime'); paint(); return true;
+    }
+    if (!s.id.startsWith(s.kind === 'noc' ? '!noc_' : '!col_')) return false;
+    removal = { id: s.id, kind: s.kind, shape: reviewShape(rec) }; paintSel();
+    q('[data-w="cancel-remove"]')?.focus({ preventScroll: true });
+    return true;
+  }
+  function confirmRemoval() {
+    const r = removal, s = st.sel, rec = selRec();
+    if (!r || !canEdit() || !s || !rec || r.id !== s.id || r.kind !== s.kind || r.shape !== reviewShape(rec)) {
+      cancelRemoval(false); return false;
+    }
+    removal = null;
+    put(s.id, null); st.sel = null; toast('CUSTOM COLLISION VOLUME REMOVED'); paint();
+    q('[data-w="edit"]')?.focus({ preventScroll: true }); return true;
+  }
   function restore(ob) { put('!cdel_' + ob, null); toast('↩ COLLIDER RESTORED'); paint(); }
   const removedList = () => Object.keys(st.world).filter(k => k.startsWith('!cdel_')).map(k => k.slice(6));
   // ---- 👁 the 3D debug volumes (foot frame, under the island's footGroup) ----
@@ -184,7 +222,7 @@ export function createWorldAdmin(o) {
     ray.setFromCamera(ndc, camera); plane.constant = -y; if (!ray.ray.intersectPlane(plane, hit)) return null; const p = G.root.parent.worldToLocal(hit.clone()); return { x: p.x, z: p.z }; }
   function onDown(e) { if (!isOwner() || !st.edit || !st.show || e.button > 0) return; if (e.target !== (canvas || document.querySelector('canvas')) &&
       !(e.target?.id === 'te-ov' && document.documentElement.classList.contains('pfp-tedit'))) return;
-    if(drag)return;
+    if (drag || removal) return;
     const p = pickAt(e); if (!p) { if(st.sel){st.sel=null;st.vizDirty=true;paint();}return; }
     e.stopImmediatePropagation(); e.preventDefault();
     try { e.target.setPointerCapture?.(e.pointerId); } catch {}
@@ -205,7 +243,7 @@ export function createWorldAdmin(o) {
     if(d.moved){if(d.before===undefined)delete st.world[d.key];else st.world[d.key]=d.before;applyCols();}
     paint();if(notify&&d.moved)toast('COLLISION MOVE CANCELLED');return true;
   }
-  function leaveCollisionEdit(){cancelDrag(false);st.edit=false;st.sel=null;st.vizDirty=true;paint();}
+  function leaveCollisionEdit(){cancelDrag(false);cancelRemoval(false);st.edit=false;st.sel=null;st.vizDirty=true;paint();}
   function paintDrag(){const b=q('[data-w="cancel-drag"]');if(b)b.hidden=!drag?.moved;}
   function onUp(e) { if (!drag || e.pointerId !== drag.id) return; e.stopImmediatePropagation();
     if(!isOwner()){cancelDrag(false);return;}
@@ -213,9 +251,13 @@ export function createWorldAdmin(o) {
   function onCancel(e){if(drag&&e.pointerId===drag.id){e.stopImmediatePropagation();cancelDrag();}}
   if (typeof addEventListener === 'function') { addEventListener('pointerdown', onDown, true); addEventListener('pointermove', onMove, true); addEventListener('pointerup', onUp, true); addEventListener('pointercancel', onCancel, true);
     addEventListener('blur', () => cancelDrag(false));
-    addEventListener('keydown', (e) => { if (!isOwner() || !st.edit || !st.sel) return; const t = e.target?.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return;
-      if (e.key==='Escape'&&cancelDrag()) {e.preventDefault();e.stopImmediatePropagation();return;}
-      if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); e.stopImmediatePropagation(); cancelDrag(false); remove(); } }, true); }
+    addEventListener('keydown', (e) => {
+      if (!canEdit() || !st.sel || e.target?.closest?.('input, select, textarea, [contenteditable="true"]')) return;
+      if (e.key === 'Escape' && (cancelRemoval() || cancelDrag())) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (e.code === 'Delete' && !e.repeat && !removal && st.sel.kind !== 'ob') {
+        e.preventDefault(); e.stopImmediatePropagation(); cancelDrag(false); remove();
+      }
+    }, true); }
   // ---- the panel ----
   let box = null;
   function html() { return `<h4>☀️ TIME & WEATHER <button data-w="sync" class="sync">🌐 SYNC ALL: ON</button></h4>
@@ -227,9 +269,10 @@ export function createWorldAdmin(o) {
 `; }
   function htmlCols() { return `<h4>🧱 COLLISIONS <span class="sv" data-wb="save">💾 SAVED</span></h4>
     <div class="cl"><div class="g2"><button data-w="show">👁 SHOW COLLISIONS</button><button data-w="edit">✏️ EDIT COLLISIONS</button></div>
-      <div class="g3"><button data-w="add" data-id="box">+ BOX WALL</button><button data-w="add" data-id="cyl">+ CYLINDER</button><button class="add-noc" data-w="add" data-id="noc" title="+ PASS ZONE (UNBLOCK AREA)">+ PASS ZONE</button></div>
+      <div class="hint">Blockers stop sideways movement. They do not create a floor or fix a hole.</div>
+      <div class="g3"><button data-w="add" data-id="box">+ BOX BLOCKER</button><button data-w="add" data-id="cyl">+ ROUND BLOCKER</button><button class="add-noc" data-w="add" data-id="noc" title="+ PASS ZONE (UNBLOCK AREA)">+ PASS ZONE</button></div>
       <button class="cancel-drag" data-w="cancel-drag" hidden>Cancel preview · Esc</button><div class="sel" data-wb="sel" hidden></div><div class="rest" data-wb="rest"></div>
-      <div class="hint">Select a volume, drag to preview, release to save. Esc cancels a drag. Red = solid blocker; green dashed = pass zone; gold outline = selected.</div></div>`; }
+      <div class="hint" data-wb="mode" role="status"></div><div class="hint">Red blocks movement. Green lets players pass. Gold outlines your selection.</div></div>`; }
   function mount(container) { box = container; box.innerHTML = html(); paint(); }
   // [v365 BANKSY t1942u] the 🧱 COLLISIONS tools live in the 🛠️ BUILD menu now (js/island/terrainEdit.js mounts them), not the Admin Menu
   let box2 = null;
@@ -244,18 +287,34 @@ export function createWorldAdmin(o) {
   function paintSave() { const s = q('[data-wb="save"]'); if (!s) return; s.classList.toggle('busy', !!st.saving || !st.saved); s.classList.toggle('err', !!st.err);
     s.textContent = st.err ? `⚠ NOT SAVED · ${st.err}` : st.saving || !st.saved ? '⏳ SAVING…' : '💾 SAVED'; }
   function kindOf(s) { if (!s) return null; if (s.kind === 'ob') return st.world['!cdel_' + s.id] ? 'del' : st.world['!cmod_' + s.id] ? 'mod' : 'ob'; return s.kind; }
-  function paintSel() { const el = q('[data-wb="sel"]'); if (!el) return; const rec = selRec(), k = kindOf(st.sel); el.hidden = !rec; if (!rec) return;
-    const name = { ob: 'BUILT-IN COLLIDER', mod: 'BUILT-IN · MOVED', del: 'BUILT-IN · REMOVED', col: rec.s === 'cyl' ? 'BLOCKER CYLINDER' : 'BLOCKER BOX WALL', noc: 'PASS ZONE (UNBLOCK AREA)' }[k];
+  let selKey = '';
+  function paintSel() { const el = q('[data-wb="sel"]'); if (!el) return; const rec = selRec(), k = kindOf(st.sel), locked = !canEdit();
+    if (removal && (!rec || locked || removal.id !== st.sel?.id || removal.kind !== st.sel?.kind || removal.shape !== reviewShape(rec))) removal = null;
+    el.hidden = !rec; if (!rec) { selKey = ''; el.replaceChildren(); return; }
+    const key = JSON.stringify([st.sel.id, k, rec.s, locked, !!removal]);
+    if (key === selKey && el.firstElementChild) return paintSelVals();
+    selKey = key;
+    const name = { ob: 'BUILT-IN COLLIDER', mod: 'BUILT-IN · MOVED', del: 'BUILT-IN · REMOVED', col: rec.s === 'cyl' ? 'CUSTOM ROUND BLOCKER' : 'CUSTOM BOX BLOCKER', noc: 'CUSTOM PASS ZONE' }[k];
     const yv = k === 'col' || k === 'noc', cyl = rec.s === 'cyl', F = (f, l, v, stp = 0.1) => `<label>${l}<input type="number" step="${stp}" data-wf="${f}" value="${(+v).toFixed(f === 'rot' ? 0 : 2)}"></label>`;
     el.innerHTML = `<div class="t"><i style="background:${HEX[k]}"></i>${escHtml(name)} <small style="color:#c6b68b;font-weight:500;overflow-wrap:anywhere">${escHtml(String(st.sel.id).replace(/^!/, ''))}</small></div>
-      ${k === 'del' ? `<button data-w="restore" data-id="${escHtml(st.sel.id)}" style="width:100%">↩ RESTORE THIS COLLIDER</button>` : `<div class="f">${F('x', 'X', rec.x)}${F('z', 'Z', rec.z)}${yv ? F('y0', 'Y BOTTOM', rec.y0) + F('y1', 'Y TOP', rec.y1) : ''}${cyl ? F('r', 'RADIUS', rec.r) : F('w', 'WIDTH', rec.w) + F('d', 'DEPTH', rec.d) + F('rot', 'ROTATE°', (rec.yaw || 0) * 180 / Math.PI, 5)}</div>
+      ${removal ? `<div class="review" role="group" aria-label="Review removal">
+        <p>Remove this custom volume? Unlike a built-in collision, it cannot be restored here after removal.</p>
+        <div class="g2"><button data-w="cancel-remove">Keep volume</button><button class="del" data-w="confirm-remove">Remove this volume</button></div></div>`
+        : `<fieldset ${locked ? 'disabled' : ''} aria-label="Selected collision settings">${k === 'del' ? `<button data-w="restore" data-id="${escHtml(st.sel.id)}" style="width:100%">↩ RESTORE THIS COLLIDER</button>` : `<div class="f">${F('x', 'X', rec.x)}${F('z', 'Z', rec.z)}${yv ? F('y0', 'Y BOTTOM', rec.y0) + F('y1', 'Y TOP', rec.y1) : ''}${cyl ? F('r', 'RADIUS', rec.r) : F('w', 'WIDTH', rec.w) + F('d', 'DEPTH', rec.d) + F('rot', 'ROTATE°', (rec.yaw || 0) * 180 / Math.PI, 5)}</div>
       <div class="ng"><button data-w="nudge" data-id="-x" title="west 0.5 m">◀</button><button data-w="nudge" data-id="+z" title="south 0.5 m">▼</button><button data-w="nudge" data-id="-z" title="north 0.5 m">▲</button><button data-w="nudge" data-id="+x" title="east 0.5 m">▶</button>${yv ? '<button data-w="nudge" data-id="+y" title="up 0.5 m">⤒</button><button data-w="nudge" data-id="-y" title="down 0.5 m">⤓</button>' : '<span></span><span></span>'}</div>
-      <div class="g2" style="margin-top:5px"><button data-w="tome">📍 MOVE TO ME</button><button class="del" data-w="remove">🗑 REMOVE SELECTED</button></div>`}`; }
+      <div class="g2" style="margin-top:5px"><button data-w="tome">📍 MOVE TO ME</button><button class="del" data-w="remove">${st.sel.kind === 'ob' ? 'Remove built-in' : 'Review removal'}</button></div>`}</fieldset>`}`; }
   function paintSelVals() { const rec = selRec(); if (!rec || !(box || box2)) return; for (const i of [...(box?.querySelectorAll('[data-wf]') || []), ...(box2?.querySelectorAll('[data-wf]') || [])]) { if (document.activeElement === i) continue; const f = i.dataset.wf; const v = f === 'rot' ? (rec.yaw || 0) * 180 / Math.PI : rec[f]; if (v !== undefined) i.value = (+v).toFixed(f === 'rot' ? 0 : 2); } }
   function paintRest() { const el = q('[data-wb="rest"]'); if (!el) return; const L = removedList();
     el.innerHTML = `<button data-w="rest" style="width:100%">↩ RESTORE REMOVED (${L.length})</button>${st.restOpen ? (L.length ? L.map(id => `<div class="r"><span>${escHtml(id)}</span><button data-w="restore" data-id="${escHtml(id)}">↩ RESTORE</button></div>`).join('') : '<div class="r">nothing removed</div>') : ''}`; }
   function paint() { if (!box && !box2) return; paintEnv(); paintSave(); const sh = q('[data-w="show"]'), ed = q('[data-w="edit"]');
-    if (sh) { sh.classList.toggle('on', st.show); sh.title = st.show ? 'collisions shown (tap to hide)' : 'show collision volumes within 140 m'; } if (ed) { ed.classList.toggle('on', st.edit); ed.title = st.edit ? 'editing: click a volume, drag to move' : 'click to select + drag to move'; }
+    if (sh) { sh.classList.toggle('on', st.show); sh.setAttribute('aria-pressed', String(st.show)); sh.textContent = st.show ? 'Hide outlines' : 'Show outlines'; }
+    if (ed) { ed.classList.toggle('on', st.edit); ed.setAttribute('aria-pressed', String(st.edit)); ed.textContent = st.edit ? 'Exit edit mode' : 'Edit volumes'; }
+    const tip = q('[data-wb="mode"]');
+    if (tip) {
+      const msg = st.edit ? (st.sel ? 'Drag to preview, release to save. Esc cancels the preview.' : 'Tap or click a colored volume to inspect it.')
+        : 'View only. Look around without changing volumes. Choose Edit volumes to select or change one.';
+      if (tip.textContent !== msg) tip.textContent = msg;
+    }
     paintSel(); paintRest(); paintDrag(); }
   function click(b) { const w = b.dataset.w, id = b.dataset.id;
     if (w === 'sync') { st.sync = !st.sync; toast(st.sync ? '🌐 SYNC ALL · every pirate sees your sky' : '📍 LOCAL · only your screen'); if (st.sync) setEnv(st.env, true); else paintEnv(); return; }
@@ -264,6 +323,13 @@ export function createWorldAdmin(o) {
     if (w === 'storm') return setEnv(envStep(st.env, { k: 'stormPreset', id }));
     if (w === 'bolt') return bolt();
     if (w === 'cancel-drag') return cancelDrag();
+    if (w === 'cancel-remove') return cancelRemoval();
+    if (w === 'confirm-remove') return confirmRemoval();
+    if (removal) {
+      if (w === 'show' || w === 'edit') cancelRemoval(false); else return;
+    }
+    if (['add','restore'].includes(w) && !isOwner()) return;
+    if (['remove','tome','nudge'].includes(w) && !canEdit()) return;
     if (['show','edit','add','remove','restore','nudge','tome'].includes(w)) cancelDrag(false);
     if (w === 'show') { st.show = !st.show; if (!st.show) st.edit = false; st.vizDirty = true; return paint(); }
     if (w === 'edit') { st.edit = !st.edit; if (st.edit) st.show = true; st.vizDirty = true; return paint(); }
@@ -277,7 +343,7 @@ export function createWorldAdmin(o) {
   function input(el, final) { const k = el.dataset.wi, f = el.dataset.wf;
     if (k === 'time') return setEnv(envStep(st.env, { k: 'slider', v: el.value }));
     if (k === 'storm') return setEnv(envStep(st.env, { k: 'storm', v: (Number(el.value) || 0) / 100 }));
-    if (f) { const rec = selRec(); if (!rec) return; const n = editShape(rec, f, el.value); if (final) setSel(n); else liveSet(n); } }
+    if (f) { if (removal || !canEdit()) return; const rec = selRec(); if (!rec) return; const n = editShape(rec, f, el.value); if (final) setSel(n); else liveSet(n); } }
   // ---- per frame ----
   let lastObCheck = 0, lastViz = 0;
   function frame(now) { const FM = FMod(); if (!FM) return;
@@ -285,5 +351,5 @@ export function createWorldAdmin(o) {
     if (now - st.lastFetch > 60000 && dock()?.on) fetchWorld();
     if (isOwner()) { if (st.show || G.root?.visible) { const me = meFoot(); if (me && (st.vizDirty || !G.at || Math.hypot(me.x - G.at.x, me.z - G.at.z) > 10 || now - lastViz > 1500)) { lastViz = now; rebuildViz(me); } }
       if (box && now - (frame._p || 0) > 500) { frame._p = now; paintEnv(); } } }
-  return { st, cancelDrag, leaveCollisionEdit, fetchWorld, applyWorld, poke, mount, mountCols, paint, click, input, frame, add, remove, restore, setEnv, envStep: (a) => setEnv(envStep(st.env, a)), bolt, selRec, select: (s) => { st.sel = s; st.vizDirty = true; paint(); }, flush: () => Promise.all([flushEnv(), flushCols()]), viz: G, pickAt };
+  return { st, cancelDrag, cancelRemoval, leaveCollisionEdit, fetchWorld, applyWorld, poke, mount, mountCols, paint, click, input, frame, add, remove, restore, setEnv, envStep: (a) => setEnv(envStep(st.env, a)), bolt, selRec, select: (s) => { st.sel = s; st.vizDirty = true; paint(); }, flush: () => Promise.all([flushEnv(), flushCols()]), viz: G, pickAt };
 }

@@ -23,6 +23,7 @@ const TOOLS = [
   { id: 'lower', label: 'LOWER', ico: '⬇️', tip: 'dig the ground down' },
   { id: 'paint', label: 'PAINT', ico: '🖌️', tip: 'paint the ground: pick grass, sand, dirt, rock or paved path' },
   { id: 'build', label: 'BUILD', ico: '🏗️', tip: 'pick a piece · tap to place · walls / paths: DRAG a line · floor / roof: DRAG an area (2 m snap) · Q / E turn · SELECT drags, turns or deletes' },
+  { id: 'dockPatch', label: 'DOCK PATCH', ico: '⚓', tip: 'Stand on the intact dock, then sample its height' },
   { id: 'rooms', label: 'ROOMS', ico: '🏠', tip: 'pick a room preset · drag a rectangle to size it · or type a room and tap ✨ DESCRIBE (it builds where you point)' },
   { id: 'grow', label: 'GROW', ico: '↔️', tip: 'grab a wall of a built room and drag it out / in: floor, roof and side walls re-tile to fit' },
   { id: 'select', label: 'SELECT', ico: '👆', tip: 'tap a Blender building / piece (shift / MULTI = add) · DRAG / arrows move · Q / E yaw · BUILDINGS panel: XYZ · yaw/pitch/roll · scale · hide · copy · reset · colliders follow' }, // [build-mode-buildings] numeric BUILDINGS panel
@@ -37,7 +38,7 @@ const UNIT = /^(plaza_(shop|dock)_|hill_(?!street|signs_merged|lod_)|battery_ble
 const HIST = 'pfp_tedit_hist';
 const SIZES = { S: 3, M: 8, L: 16, XL: 30 };
 const MATS = [['grass', '🌿', 'GRASS', '#6fcf4a'], ['sand', '🏖️', 'SAND', '#f2d9a0'], ['dirt', '🟤', 'DIRT', '#b8975f'], ['rock', '🪨', 'ROCK', '#939089'], ['path', '🧱', 'PATH', '#b3a690']];
-export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker, touch, toast = () => {} }) {
+export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker, touch, authoredDeckAt = null, harborToFoot = null, toast = () => {} }) {
   // 1) everyone: cached deltas now, the server's when they answer
   // built-in pieces: every Kit / nature item under the foot island, by a stable id (build path + item key)
   const REG = new Map(), PIECES = new Map(), live = { on: false }; // id -> item ; id -> override
@@ -184,6 +185,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   #te-bar .tip { text-align: center; font-size: 20px; margin-top: 4px; color: #fff3c4; text-shadow: 0 2px 0 #000; }
   #te-bar .big { width: 70px; height: 70px; font-size: 16px; border-color: #fff3c4; } #te-bar .big .i { font-size: 28px; } #te-bar .sm[disabled] { opacity: .4; }
   #te-bar .paintrow { display: none; } #te-bar.paint-on .paintrow { display: flex; } #te-bar .sw { width: 56px; height: 56px; font-size: 14px; } #te-bar .sw .i { font-size: 22px; } #te-bar .sw.sel { box-shadow: 0 0 16px 5px rgba(255,205,119,.85), 0 4px 0 #000; border-color: #fff; }
+  #te-bar.dock-patch-on .brush { display:none; }
   #te-bar .catrow { display: none; } #te-bar.build-on .catrow { display: flex; } #te-bar.build-on .brush { display: none; } #te-bar .cat { width: 62px; height: 62px; font-size: 14px; } #te-bar .cat .i { font-size: 26px; } #te-bar .cat.sel { box-shadow: 0 0 16px 5px rgba(255,205,119,.85), 0 4px 0 #000; border-color: #fff; background: radial-gradient(circle at 35% 30%, #fa0d0d, #6a0505 75%); color: #fff; }
   #te-bar .selrow { display: none; } #te-bar.sel-on .selrow { display: flex; } #te-bar.sel-on .brush { display: none; }
   #te-chip { position: fixed; z-index: 62; pointer-events: none; font-family: 'Just Another Hand', cursive; font-size: 20px; background: #161616; color: #ffcd77; border: 2px solid #ffcd77; border-radius: 14px; padding: 0 10px; transform: translate(-50%, -130%); display: none; white-space: nowrap; }
@@ -208,6 +210,11 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   #te-bxf .row2 button { flex: 1 1 40%; min-width: 70px; height: 32px; border-radius: 10px; border: 1px solid #d9a93c; background: #2a2114; color: #ffcd77; cursor: pointer; font: 600 11px system-ui; }
   #te-bxf .row2 button.danger { border-color: #fa0d0d; color: #fa0d0d; }
   #te-bxf .row2 button.sel { background: #23d96b33; border-color: #23d96b; color: #23d96b; }
+  #te-bxf button:disabled { opacity: .5; cursor: default; }
+  #te-bxf input[aria-invalid=true] { border-color: #ff6659; }
+  #te-bxf .draft-tools .row2 { margin-top: 0; }
+  #te-bxf .draft-tools { margin-bottom: 6px; }
+  @media(max-width:650px),(max-height:680px) { #te-bxf { box-sizing: border-box; max-height: 36vh; max-height: 36dvh; overflow-y: auto; overscroll-behavior: contain; } #te-bxf .draft-tools { position:sticky; top:-8px; z-index:1; background:#100e0a; padding:4px 0; } }
   #te-bxf .hint { margin-top: 6px; font-size: 10px; color: #b9a87a; line-height: 1.35; }
   @media (max-width: 700px) { #te-bar .tool { width: 60px; height: 60px; font-size: 14px; } #te-bar .tool .i { font-size: 24px; } #te-bar input[type=range] { width: 96px; } #te-bar .row { gap: 6px; } #te-bar .row:first-child, #te-bar.build-on .catrow { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; } #te-bar .row > * { flex-shrink: 0; } #te-bar .cat { width: 54px; height: 54px; font-size: 12px; } #te-bar .cat .i { font-size: 22px; } } /* [build-place] phones: tools + catalog scroll sideways (one row each) */`;
   document.head.appendChild(css);
@@ -219,6 +226,9 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     ${r('sm pick', '🎯', 'PICK', 'LEVEL: sample a height (then tap the ground)')}</div>
     <div class="row paintrow" style="margin-top:6px">${MATS.map(([id, ico, lb, c]) => `<button class="te-r sw" data-p="${id}" title="${lb}" style="background:radial-gradient(circle at 35% 30%, ${c}, #161616 85%)"><span class="i">${ico}</span>${lb}</button>`).join('')}</div>
     <div class="row catrow" style="margin-top:6px">${PROP_CAT.map((c, i) => `<button class="te-r cat" data-c="${i}" title="${c.label}"><span class="i">${c.ico}</span>${c.label}</button>`).join('')}${r('sm prot" data-q="1', '⟲', 'TURN', 'Q')}${r('sm prot" data-q="-1', '⟳', 'TURN', 'E')}${r('sm snap', '#️⃣', 'GRID', 'GRID 1 m + 15° / FREE')}</div>
+    <div class="row" id="te-dock-patch" hidden style="margin-top:6px">
+      <button class="te-r sm dock-sample">SAMPLE DECK</button><button class="te-r sm dock-turn">ROTATE</button><button class="te-r sm dock-apply" disabled>APPLY PATCH</button><button class="te-r sm dock-cancel">CANCEL</button>
+    </div>
     <div class="row roomrow" style="margin-top:6px">${Object.entries(RG.PRESETS).map(([id, P]) => `<button class="te-r cat" data-room="${id}" title="${P.label}"><span class="i">${P.ico}</span>${P.label}</button>`).join('')}
       <input class="rw-note room-txt" type="text" maxlength="200" placeholder="describe a room: small rum cellar with barrels and a lantern…" autocomplete="off" spellcheck="false">${r('sm roomgo', '✨', 'DESCRIBE', 'build the described room where you point')}</div>
     <div class="row reworkrow" style="margin-top:6px">${RW_COLORS.map(([id, hex, lb]) => `<button class="te-r rwc" data-rwc="${id}" title="${lb} flag" style="background:${hex}">${lb}</button>`).join('')}
@@ -233,18 +243,70 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   const chip = document.createElement('div'); chip.id = 'te-chip'; document.body.appendChild(chip); const rest = document.createElement('div'); rest.id = 'te-rest'; document.body.appendChild(rest);
   // [build-mode-buildings] numeric BUILDINGS panel (owner-only; only mounts after owner gate above)
   const bxf = document.createElement('div'); bxf.id = 'te-bxf'; bxf.innerHTML = `<h4>🏛 BUILDINGS</h4><div class="nm" data-bxf="name">—</div>
-    ${[['dx','X m'],['dy','Y m'],['dz','Z m'],['ry','YAW °'],['rx','PITCH °'],['rz','ROLL °'],['sx','SCALE']].map(([k,lb]) => `<div class="g"><b>${lb}</b><input data-bf="${k}" type="number" step="any"><button type="button" data-bs="${k}" title="snap">#</button></div>`).join('')}
-    <div class="row2"><button type="button" data-ba="apply">✔ APPLY</button><button type="button" data-ba="reset">↺ DEFAULT</button>
+    <div class="draft-tools"><div class="row2"><button type="button" data-ba="apply">✔ APPLY</button><button type="button" data-ba="cancel">Cancel draft</button></div>
+    <div class="hint" data-bxf="status" role="status"></div></div>
+    ${[['dx','X m'],['dy','Y m'],['dz','Z m'],['ry','YAW °'],['rx','PITCH °'],['rz','ROLL °'],['sx','SCALE']].map(([k,lb]) => `<div class="g"><b>${lb}</b><input data-bf="${k}" type="number" step="any" aria-label="${lb}"><button type="button" data-bs="${k}" title="Snap ${lb}" aria-label="Snap ${lb}">#</button></div>`).join('')}
+    <div class="row2"><button type="button" data-ba="reset">↺ DEFAULT</button>
     <button type="button" data-ba="copy">📋 COPY</button><button type="button" data-ba="paste">📥 PASTE</button>
-    <button type="button" data-ba="hide" class="danger">👁 HIDE</button><button type="button" data-ba="follow">🧲 COLLISIONS FOLLOW</button></div>
-    <div class="hint">Snapping · numeric · undo (Ctrl+Z) · overrides save with terrain for every pirate. Pitch/roll/Y-scale need the edge sanitizer patch (see docs).</div>`;
+    <button type="button" data-ba="hide" class="danger">👁 HIDE</button><button type="button" data-ba="follow">🧲 COLLISIONS FOLLOW</button></div>`;
   document.body.appendChild(bxf);
   let xfClip = null; const DEG = 180 / Math.PI, RAD = Math.PI / 180;
   const angKeys = new Set(['ry','rx','rz']);
+  const draft = new Map();
+  let draftTarget = '', draftBaseline = '';
+  const draftFields = [...bxf.querySelectorAll('[data-bf]')];
+  const draftStatus = bxf.querySelector('[data-bxf=status]');
+  const draftApply = bxf.querySelector('[data-ba=apply]');
+  const draftCancel = bxf.querySelector('[data-ba=cancel]');
+  function fieldNumber(inp) {
+    const n = inp.valueAsNumber, k = inp.dataset.bf;
+    const limit = angKeys.has(k) ? 401.08 : 200;
+    return Number.isFinite(n) && (k === 'sx' ? n >= .25 && n <= 4 : Math.abs(n) <= limit) ? n : null;
+  }
+  function paintDraft() {
+    const invalid = draftFields.some(inp => draft.has(inp.dataset.bf) && fieldNumber(inp) === null);
+    for (const inp of draftFields) {
+      if (draft.has(inp.dataset.bf) && fieldNumber(inp) === null) inp.setAttribute('aria-invalid', 'true');
+      else inp.removeAttribute('aria-invalid');
+    }
+    draftApply.disabled = invalid || !draft.size;
+    draftCancel.disabled = !draft.size;
+    const msg = invalid ? 'Enter a valid value (position ±200 m, angle ±401°, scale 0.25–4).' : draft.size ? 'Draft only. Apply saves changed fields to the selected buildings; Cancel discards.' : 'Edit offsets from original placement. Changes only apply when you press Apply; Ctrl+Z undoes.';
+    if (draftStatus.textContent !== msg) draftStatus.textContent = msg;
+  }
+  function rememberDraft(inp) {
+    const k = inp.dataset.bf;
+    if (inp.value === inp.defaultValue && !inp.validity.badInput) draft.delete(k);
+    else draft.set(k, inp.value);
+    paintDraft();
+  }
+  function cancelNumeric() {
+    if (!draft.size) return false;
+    draft.clear(); fillBxf();
+    toast('BUILDING DRAFT DISCARDED');
+    return true;
+  }
+  function applyNumeric() {
+    if (!draft.size || draftApply.disabled || !selBuilding()) return;
+    const o = {};
+    for (const inp of draftFields) {
+      const k = inp.dataset.bf; if (!draft.has(k)) continue;
+      const n = fieldNumber(inp); if (n === null) return;
+      if (k === 'sx') o.sx = o.sy = o.sz = n;
+      else o[k] = angKeys.has(k) ? n * RAD : n;
+    }
+    draft.clear(); setSelAbs(o, true);
+  }
   function selBuilding() { const id = [...sel][0]; if (!id) return null; const it = REG.get(id); if (!it?.isObj) return null; return it; }
   function fillBxf() {
     const it = selBuilding(); const show = !!(on && ui.tool === 'select' && it);
-    bxf.classList.toggle('on', show); if (!show) return;
+    bxf.classList.toggle('on', show);
+    if (!show) { draft.clear(); draftTarget = draftBaseline = ''; return; }
+    const ids = [...sel].filter(id => REG.get(id)?.isObj && !REG.get(id).placed);
+    const target = JSON.stringify(ids);
+    const baseline = JSON.stringify(ids.map(id => PIECES.get(id) || null));
+    if (draftTarget !== target || draftBaseline !== baseline) draft.clear();
+    draftTarget = target; draftBaseline = baseline;
     bxf.querySelector('[data-bxf=name]').textContent = it.label + (sel.size > 1 ? ` (+${sel.size - 1})` : '');
     const ov = PIECES.get(it.id) || {};
     for (const inp of bxf.querySelectorAll('[data-bf]')) {
@@ -252,55 +314,56 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
       if (k === 'sx') v = ov.sx ?? ov.sy ?? ov.sz ?? 1;
       else if (angKeys.has(k)) v = (ov[k] || 0) * DEG;
       else v = ov[k] || 0;
-      if (document.activeElement !== inp) inp.value = (+v).toFixed(k === 'sx' ? 3 : 2);
+      if (!draft.has(k)) { inp.defaultValue = (+v).toFixed(k === 'sx' ? 3 : 2); inp.value = inp.defaultValue; }
     }
-    bxf.querySelector('[data-ba=follow]').classList.toggle('sel', colFollow);
+    bxf.querySelector('[data-ba=follow]').classList.toggle('sel', colFollow); paintDraft();
   }
-  function readBxf() {
-    const o = {};
-    for (const inp of bxf.querySelectorAll('[data-bf]')) {
-      const k = inp.dataset.bf; let n = Number(inp.value); if (!Number.isFinite(n)) continue;
-      if (k === 'sx') { o.sx = o.sy = o.sz = n; }
-      else if (angKeys.has(k)) o[k] = n * RAD;
-      else o[k] = n;
-    }
-    return o;
-  }
-  function setSelAbs(abs) {
-    const c = []; for (const id of sel) { const it = REG.get(id); if (!it || it.placed) continue; const b = PIECES.get(id) || null;
+  function setSelAbs(abs, buildingsOnly = false) {
+    const c = []; for (const id of sel) { const it = REG.get(id); if (!it || it.placed || (buildingsOnly && !it.isObj)) continue; const b = PIECES.get(id) || null;
       const a = abs.h ? { h: 1 } : cleanBuildOv({ ...(b && !b.h ? b : {}), ...abs });
+      if (JSON.stringify(a) === JSON.stringify(b)) continue;
       c.push([id, b, a]); setPiece(id, a); }
-    if (!c.length) { toast('SELECT A BUILDING FIRST'); return; }
+    if (!c.length) { fillBxf(); return; }
     push({ k: 'piece', c }); if (abs.h) sel.clear(); drawSel(); fillBxf();
   }
   bxf.addEventListener('pointerdown', (e) => e.stopPropagation());
-  for (const ev of ['keydown','keyup','keypress']) bxf.addEventListener(ev, (e) => { if (e.target.tagName === 'INPUT') e.stopPropagation(); });
+  for (const ev of ['keydown','keyup','keypress']) bxf.addEventListener(ev, (e) => { if (e.target.dataset.bf) { e.stopPropagation(); if (ev === 'keydown' && e.key === 'Enter') { e.preventDefault(); applyNumeric(); } } });
   bxf.addEventListener('click', (e) => {
     const bs = e.target.closest('[data-bs]'); if (bs) { const inp = bxf.querySelector(`[data-bf="${bs.dataset.bs}"]`); if (!inp) return;
       const step = angKeys.has(bs.dataset.bs) ? 15 : (bs.dataset.bs === 'sx' ? 0.1 : (ui.grid ? 1 : 0.5));
-      inp.value = snapVal(Number(inp.value) || 0, step).toFixed(bs.dataset.bs === 'sx' ? 3 : 2); return; }
+      const n = fieldNumber(inp); if (n === null) return;
+      const places = bs.dataset.bs === 'sx' ? 3 : 2;
+      const lim = angKeys.has(bs.dataset.bs) ? 401.08 : 200;
+      inp.value = Math.max(bs.dataset.bs === 'sx' ? .25 : -lim, Math.min(bs.dataset.bs === 'sx' ? 4 : lim, snapVal(n, step))).toFixed(places); rememberDraft(inp); return; }
     const ba = e.target.closest('[data-ba]'); if (!ba) return;
     const a = ba.dataset.ba;
-    if (a === 'apply') setSelAbs(readBxf());
+    if (a === 'apply') applyNumeric();
+    else if (a === 'cancel') cancelNumeric();
     else if (a === 'reset') { const c = []; for (const id of sel) { const it = REG.get(id); if (!it || it.placed) continue; const b = PIECES.get(id) || null; c.push([id, b, null]); setPiece(id, null); } if (!c.length) return toast('SELECT A BUILDING FIRST'); push({ k: 'piece', c }); drawSel(); fillBxf(); toast('RESET TO DEFAULT'); }
     else if (a === 'copy') { const it = selBuilding(); if (!it) return toast('SELECT A BUILDING FIRST'); xfClip = copyTransform(PIECES.get(it.id)); toast('TRANSFORM COPIED'); }
     else if (a === 'paste') { if (!xfClip) return toast('NOTHING COPIED'); setSelAbs({ ...xfClip }); }
     else if (a === 'hide') setSelAbs({ h: 1 });
     else if (a === 'follow') { setColFollow(!colFollow); for (const id of sel) { const it = REG.get(id); if (it?.isObj) applyObj(it); } fillBxf(); toast(colFollow ? 'COLLIDERS FOLLOW BUILDINGS' : 'COLLIDERS STAY PUT'); }
   });
-  bxf.addEventListener('change', (e) => { if (e.target.dataset.bf) setSelAbs(readBxf()); });
+  bxf.addEventListener('input', (e) => { if (e.target.dataset.bf) rememberDraft(e.target); });
   const $ = (q) => bar.querySelector(q), tip = $('.tip');
+  let dockAnchor = null, dockPending = null, dockHover = null, dockYaw = 0;
+  const dockType = PROP_CAT.findIndex(p => p.id === 'dock');
   const paintDrag=()=>{ $('.cancel-preview').hidden=!bdrag; };
   const paint = () => { bar.classList.toggle('sel-on', ui.tool === 'select'); bar.classList.toggle('build-on', ui.tool === 'build'); bar.classList.toggle('rooms-on', ui.tool === 'rooms'); bar.classList.toggle('grow-on', ui.tool === 'grow'); bar.querySelectorAll('[data-room]').forEach(b => b.classList.toggle('sel', b.dataset.room === ui.room)); bar.querySelectorAll('.cat').forEach(b => b.classList.toggle('sel', +b.dataset.c === ui.prop)); const sn = $('.snap'); sn.lastChild.textContent = ui.grid ? 'GRID' : 'FREE'; sn.classList.toggle('sel', ui.grid); bar.classList.toggle('paint-on', ui.tool === 'paint'); bar.querySelectorAll('.sw').forEach(b => b.classList.toggle('sel', b.dataset.p === ui.mat)); $('.undo').disabled = !undo.length; $('.redo').disabled = !redo.length; $('.multi').classList.toggle('sel', multi); bar.querySelectorAll('.tool').forEach(b => b.classList.toggle('sel', b.dataset.t === ui.tool));
     bar.querySelectorAll('.pre[data-s]').forEach(b => b.classList.toggle('sel', SIZES[b.dataset.s] === ui.size)); $('.sz').value = ui.size; $('.szv').textContent = ui.size + ' m'; $('.st').value = ui.str;
     bar.classList.toggle('rw-on', ui.tool === 'rework'); bar.querySelectorAll('.rwc').forEach(b => b.classList.toggle('sel', b.dataset.rwc === (rwCur()?.color || ui.rwColor)));
     const rr = rwCur() ? rwCur().r : ui.rwR; bar.querySelectorAll('.rwp').forEach(b => b.classList.toggle('sel', +b.dataset.rwr === rr)); $('.rwr').value = rr; $('.rwv').textContent = rr ? rr + ' m' : 'PIN';
     $('.rwn').textContent = '🚩 ' + rwIds().length; const sh = $('.rwshow'); sh.lastChild.textContent = ui.rwShow ? 'IN-GAME ON' : 'IN-GAME OFF'; sh.classList.toggle('sel', !!ui.rwShow); $('.rwdel').disabled = !rwCur(); $('.rwnew').classList.toggle('sel', !selReworkId);
-    const t = TOOLS.find(t => t.id === ui.tool); tip.textContent = sampling ? 'tap the ground to pick the LEVEL height' : (t.tip + (ui.tool === 'level' ? ` · target ${target == null ? 'your feet' : target.toFixed(2) + ' m'}` : '')); keepUi(); fillBxf(); };
+    const t = TOOLS.find(t => t.id === ui.tool); tip.textContent = sampling ? 'tap the ground to pick the LEVEL height' : (t.tip + (ui.tool === 'level' ? ` · target ${target == null ? 'your feet' : target.toFixed(2) + ' m'}` : '')); keepUi(); fillBxf(); paintDock(); };
   const setSize = (v) => { ui.size = Math.max(1, Math.min(40, Math.round(v * 2) / 2)); paint(); };
   bar.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return;
     if(b.classList.contains('cancel-preview')){cancelBuildDrag();return;}
-    if(b.dataset.t)cancelBuildDrag(false);
+    if (b.classList.contains('dock-sample')) { sampleDock(); return; }
+    if (b.classList.contains('dock-turn')) { turnDock(1); return; }
+    if (b.classList.contains('dock-apply')) { applyDock(); return; }
+    if (b.classList.contains('dock-cancel')) { clearDock(); return; }
+    if(b.dataset.t){cancelBuildDrag(false);clearDock(false);}
     if (b.dataset.room) ui.room = b.dataset.room; else if (b.classList.contains('roomgo')) describeHere();
     else if (b.dataset.c) ui.prop = +b.dataset.c; else if (b.dataset.q) turn(+b.dataset.q); else if (b.classList.contains('snap')) ui.grid = !ui.grid; else if (b.dataset.p) ui.mat = b.dataset.p; else if (b.dataset.t) { ui.tool = b.dataset.t; sampling = false; } else if (b.dataset.s) setSize(SIZES[b.dataset.s]);
     else if (b.classList.contains('sdn')) ui.str = Math.max(0.1, +(ui.str - 0.1).toFixed(1)); else if (b.classList.contains('sup')) ui.str = Math.min(1, +(ui.str + 0.1).toFixed(1));
@@ -318,28 +381,30 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   #pfp-te-cols{position:fixed;left:10px;top:calc(var(--safe-t,0px) + 64px);z-index:64;width:330px;max-width:calc(100vw - 20px);max-height:calc(100vh - 260px);overflow:auto;display:none;background:rgba(14,12,9,.96);border:2px solid #d9a93c;border-radius:14px;padding:4px 8px 8px;color:#f3e3b5;font:12px system-ui}
   #pfp-te-cols.on{display:block} #pfp-te-cols h4{margin:6px 0 4px;font:600 11px system-ui;letter-spacing:.14em;color:#d9a93c;display:flex;justify-content:space-between;align-items:center}`; document.head.appendChild(c); }).catch(() => {});
   const WA = () => window.PFP_WORLD_ADMIN?.() || null;
-  function setCols(v) { const w = WA(); if(!v)w?.leaveCollisionEdit?.(); if (v && !w) { toast?.('COLLISIONS NEED THE OWNER ADMIN TOOLS (STILL LOADING)'); return; } colOn = !!v; if (colOn && !colP.dataset.m) { w.mountCols(colP); colP.dataset.m = '1'; } colP.classList.toggle('on', colOn); bar.querySelector('.cols')?.classList.toggle('sel', colOn); if (colOn) w.paint(); }
+  function setCols(v) { const w = WA(); if(!v)w?.leaveCollisionEdit?.(); if (v && !w) { toast?.('COLLISIONS NEED THE OWNER ADMIN TOOLS (STILL LOADING)'); return; } colOn = !!v; if (colOn) { cancelBuildDrag(false); clearDock(false); endStroke(); } ov.style.pointerEvents = colOn ? 'none' : ''; if (colOn && !colP.dataset.m) { w.mountCols(colP); colP.dataset.m = '1'; } colP.classList.toggle('on', colOn); bar.querySelector('.cols')?.classList.toggle('sel', colOn); if (colOn) w.paint(); }
   bar.addEventListener('click', (e) => { if (e.target.closest('.cols')) { e.stopImmediatePropagation(); setCols(!colOn); } }, true);
   colP.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b?.dataset.w) WA()?.click(b); });
   for (const ev of ['input', 'change']) colP.addEventListener(ev, (e) => { if (e.target.dataset.wi || e.target.dataset.wf) WA()?.input(e.target, ev === 'change'); });
   for (const ev of ['keydown', 'keyup', 'keypress']) colP.addEventListener(ev, (e) => { if (e.target.tagName === 'INPUT') e.stopPropagation(); });
   colP.addEventListener('pointerdown', (e) => e.stopPropagation());
   btn.addEventListener('click', () => setOn(true));
-  addEventListener('keydown', (e) => { if (on && e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); if (!WA()?.cancelDrag?.()&&!cancelBuildDrag()) setOn(false); } }, true); // [v190] Esc in build mode = EXIT only (not also ⚙ settings)
+  addEventListener('keydown', (e) => { if (on && e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); if (!WA()?.cancelRemoval?.()&&!WA()?.cancelDrag?.()&&!cancelBuildDrag()&&!cancelNumeric()&&!clearDock()) setOn(false); } }, true); // [v190] Esc in build mode = EXIT only (not also ⚙ settings)
   { const pz = document.querySelector('#pause .panel'), res = document.getElementById('btn-resume'); if (pz) { const sb = document.createElement('button'); sb.id = 'btn-set-build'; sb.type = 'button'; sb.className = 'ghost'; sb.textContent = '🛠️ BUILD MODE';
       pz.insertBefore(sb, res || null); const sync = () => { const ok = document.documentElement.classList.contains('pfp-onfoot'); sb.classList.toggle('off', !ok); sb.title = ok ? 'owner build mode (EXIT / Esc to leave)' : 'go ashore first'; };
       new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); sync();
       sb.addEventListener('click', () => { if (!document.documentElement.classList.contains('pfp-onfoot')) { toast('GO ASHORE FIRST, THEN OPEN BUILD MODE'); return; }
         if (!document.getElementById('pause').classList.contains('hidden')) res?.click(); document.getElementById('pause').classList.add('hidden'); setOn(true); }); } }
-  function setOn(v) { if(!v)cancelBuildDrag(false); on = v; live.on = v; if (v) scan(); rwDraw(); document.documentElement.classList.toggle('pfp-tedit', v); ring.visible = grid.visible = false; if (ghost) ghost.visible = false; if (!v) { sel.clear(); drawSel(); rest.style.display = 'none'; flush(); if (colOn) setCols(false); } paint(); }
+  function setOn(v) { if(!v){cancelBuildDrag(false);clearDock(false);} on = v; live.on = v; if (v) scan(); rwDraw(); document.documentElement.classList.toggle('pfp-tedit', v); ring.visible = grid.visible = false; if (ghost) ghost.visible = false; if (!v) { sel.clear(); drawSel(); rest.style.display = 'none'; flush(); if (colOn) setCols(false); } paint(); }
   // ring + height grid preview (in the foot island's frame: footRoot's parent)
   const frame = footRoot.parent || footRoot, N = 64, GN = 9;
   const ring = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)), new THREE.LineBasicMaterial({ color: 0xffcd77, depthTest: false, transparent: true }));
   const grid = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(GN * (GN - 1) * 2 * 2 * 3), 3)), new THREE.LineBasicMaterial({ color: 0xfa0d0d, depthTest: false, transparent: true, opacity: 0.6 }));
   ring.renderOrder = grid.renderOrder = 999; ring.frustumCulled = grid.frustumCulled = false; ring.visible = grid.visible = false; frame.add(ring, grid);
   let hit = null; const ray = new THREE.Raycaster(), inv = new THREE.Matrix4(), ndc = new THREE.Vector2();
-  function pick(cx, cy) { const R = canvas.getBoundingClientRect(); ndc.set(((cx - R.left) / R.width) * 2 - 1, -((cy - R.top) / R.height) * 2 + 1); ray.setFromCamera(ndc, camera);
+  function buildRay(cx, cy) { const R = canvas.getBoundingClientRect(); ndc.set(((cx - R.left) / R.width) * 2 - 1, -((cy - R.top) / R.height) * 2 + 1); ray.setFromCamera(ndc, camera);
     frame.updateWorldMatrix(true, false); inv.copy(frame.matrixWorld).invert(); const o = ray.ray.origin.clone().applyMatrix4(inv), d = ray.ray.direction.clone().transformDirection(inv);
+    return { o, d }; }
+  function pick(cx, cy) { const { o, d } = buildRay(cx, cy);
     let t = 0, prev = null; for (let k = 0; k < 400; k++) { const p = o.clone().addScaledVector(d, t), h = H(p.x, p.z); if (p.y <= h) { if (!prev) return null; let a = t - 1.5, b = t; for (let m = 0; m < 8; m++) { const c = (a + b) / 2, q = o.clone().addScaledVector(d, c); if (q.y <= H(q.x, q.z)) b = c; else a = c; } const q = o.clone().addScaledVector(d, b); return { x: q.x, z: q.z, y: H(q.x, q.z) }; } prev = p; t += 1.5; if (t > 600) break; } return null; }
   function drawRing() { if (!hit) { ring.visible = grid.visible = false; return; } const P = ring.geometry.attributes.position, s = ui.size;
     for (let k = 0; k < N; k++) { const a = k / N * Math.PI * 2, x = hit.x + Math.cos(a) * s, z = hit.z + Math.sin(a) * s; P.setXYZ(k, x, H(x, z) + 0.08, z); } P.needsUpdate = true;
@@ -365,7 +430,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     if (ch.length) T.set(ch); }
   function endStroke() { if (stroke && stroke.old.size) { const n = new Map(); for (const q of stroke.old.keys()) n.set(q, T.delta.get(q) || 0); push({ k: 'cells', o: stroke.old, n }); }
     if (stroke && stroke.oldP.size) { const n = new Map(); for (const q of stroke.oldP.keys()) n.set(q, T.paintMap.get(q) || null); push({ k: 'paint', o: stroke.oldP, n }); } stroke = null; }
-  function doUndo() { if(WA()?.cancelDrag?.()||cancelBuildDrag())return; const e = undo.pop(); if (!e) { toast('NOTHING TO UNDO'); return; } play(e, true); redo.push(e); keepHist(); queueSave(); paint(); }
+  function doUndo() { if(WA()?.cancelDrag?.()||cancelBuildDrag()||clearDock())return; const e = undo.pop(); if (!e) { toast('NOTHING TO UNDO'); return; } play(e, true); redo.push(e); keepHist(); queueSave(); paint(); }
   function doRedo() { if(WA()?.cancelDrag?.()||cancelBuildDrag())return; const e = redo.pop(); if (!e) { toast('NOTHING TO REDO'); return; } play(e, false); undo.push(e); keepHist(); queueSave(); paint(); }
   // SELECT: built-in pieces (Kit items, trees / rocks); locked = gameplay-critical (doors, shops, berths, guns, spawns, big merged buildings)
   const helpers = new Map(), selRay = new THREE.Raycaster();
@@ -433,6 +498,66 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
     for (const [id, a] of move) { const b = PIECES.get(id); if (!b) continue; c.push([id, b, a]); setPiece(id, a); }
     for (const a of add) { const id = newId(); c.push([id, null, a]); setPiece(id, a); }
     if (!c.length) return false; push({ k: 'piece', c }); if (msg) toast(msg); return true; }
+  // Use the existing DOCK piece and its author-validated save format. PLANK FLOOR is decorative.
+  const dockRise = 0.70;
+  function paintDock() {
+    bar.classList.toggle('dock-patch-on', ui.tool === 'dockPatch');
+    $('.dock-turn').disabled = !dockAnchor || !!dockPending;
+    $('#te-dock-patch').hidden = ui.tool !== 'dockPatch';
+    $('#te-dock-patch').style.display = ui.tool === 'dockPatch' ? 'flex' : 'none';
+    $('.dock-apply').disabled = !dockPending;
+    if (ui.tool === 'dockPatch') tip.textContent = dockAnchor
+      ? `6 × 8 m timber · deck height ${dockAnchor.y.toFixed(2)} m · ${dockPending ? 'preview locked: apply or cancel' : 'aim next to the deck, then tap to lock a preview'}`
+      : 'Stand on the intact dock, then sample its height';
+  }
+  function clearDock(repaint = true) {
+    const active = !!dockAnchor || !!dockPending;
+    if (!active) return false;
+    dockAnchor = dockPending = dockHover = null; preview([]); if (repaint) paintDock(); return true;
+  }
+  function sampleDock() {
+    const W = walker.w, F = W?.active && !W.ride && !W.body?.swim && harborToFoot?.(W.x, W.z);
+    const y = F ? authoredDeckAt?.(...F) : null;
+    if (!Number.isFinite(y) || !Number.isFinite(W.y) || Math.abs(W.y-y) > 0.30) { toast('STAND ON AN INTACT DOCK DECK TO SAMPLE IT'); return; }
+    clearDock(false); dockYaw = 0; dockAnchor = { x: F[0], z: F[1], y }; paintDock();
+  }
+  function turnDock(q) {
+    if (!dockAnchor || dockPending) return;
+    dockYaw = (dockYaw + q*Math.PI/12)%(Math.PI*2); if (ptr) aimDock(...ptr);
+  }
+  function dockAtPointer(cx, cy) {
+    if (!dockAnchor || dockType < 0) return null;
+    const { o, d } = buildRay(cx, cy);
+    if (d.y >= -0.01) return null;
+    const u = (dockAnchor.y - o.y) / d.y;
+    if (!(u > 0 && u < 150)) return null;
+    const x = +(o.x + d.x*u).toFixed(2), z = +(o.z + d.z*u).toFixed(2);
+    if (Math.hypot(x-dockAnchor.x,z-dockAnchor.z)>10) return null;
+    const ry = +dockYaw.toFixed(3), c = Math.cos(ry), s = Math.sin(ry);
+    const y = +(dockAnchor.y - dockRise + 0.02).toFixed(2); // small non-coplanar overlap at the join
+    const rec = { t: dockType, x, y, z, ry };
+    let support = false, bad = false;
+    // Test inset footprint and require real overlap with intact deck, not merely a nearby sample.
+    for (const ax of [-2.7, -1.35, 0, 1.35, 2.7]) for (const az of [-3.7, -1.85, 0, 1.85, 3.7]) {
+      const px=x+ax*c+az*s, pz=z+az*c-ax*s, dy=authoredDeckAt(px,pz);
+      if (H(px,pz) > dockAnchor.y + 0.08 || (Number.isFinite(dy) && Math.abs(dy-dockAnchor.y)>0.08)) bad = true;
+      if (Number.isFinite(dy) && Math.abs(dy-dockAnchor.y)<=0.08) support = true;
+    }
+    const stocked = [...PIECES.values()].some(p => p.t === dockType && Math.hypot(p.x-x,p.z-z)<1);
+    return { rec, bad: bad || !support || stocked || Number.isFinite(authoredDeckAt(x,z)) };
+  }
+  function aimDock(cx, cy, lock = false) {
+    if (dockPending) return;
+    dockHover = dockAtPointer(cx,cy);
+    preview(dockHover ? [dockHover.rec] : [], !!dockHover?.bad);
+    if (!lock) return;
+    if (!dockHover || dockHover.bad) { toast(dockAnchor ? 'OVERLAP THE INTACT DECK EDGE WITH THIS PATCH' : 'SAMPLE THE INTACT DECK FIRST'); return; }
+    dockPending = dockHover.rec; paintDock();
+  }
+  function applyDock() {
+    if (ui.tool !== 'dockPatch' || !dockPending) return;
+    if (commit({ add: [dockPending] }, 'DOCK PATCH PLACED · UNDO TO REMOVE')) clearDock();
+  }
   const groundRect = (R) => { let y = -1e9; for (const [x, z] of [[R.x0, R.z0], [R.x1, R.z0], [R.x0, R.z1], [R.x1, R.z1], [(R.x0 + R.x1) / 2, (R.z0 + R.z1) / 2]]) y = Math.max(y, H(x, z)); return +y.toFixed(2); };
   function doorSide(R) { const W = walker.w, cx = (R.x0 + R.x1) / 2, cz = (R.z0 + R.z1) / 2; const px = Number.isFinite(W?.x) ? W.x : cx, pz = Number.isFinite(W?.z) ? W.z : cz - 10; // the side facing you
     const dx = px - cx, dz = pz - cz; return Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 'w' : 'e') : (dz < 0 ? 's' : 'n'); }
@@ -503,19 +628,19 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   // input: one pointer paints (or picks), two pointers pinch the ring; wheel / [ ] resize on desktop
   const pts = new Map();
   ov.addEventListener('pointerdown', (e) => { ov.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pts.size === 2) { cancelBuildDrag(false); endStroke(); const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: ui.size, r: rwCur()?.r ?? ui.rwR }; return; }
-    ptr = [e.clientX, e.clientY]; if (bdragDown(e)) {paintDrag();return;} if (ui.tool === 'select') { pickPiece(e.clientX, e.clientY, multi || e.shiftKey); return; } if (ui.tool === 'rework') { rwClick(e.clientX, e.clientY, e.shiftKey); return; } hit = pick(e.clientX, e.clientY); if (!hit) return;
+    if (pts.size === 2) { if (ui.tool === 'dockPatch') {clearDock();return;} cancelBuildDrag(false); endStroke(); const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: ui.size, r: rwCur()?.r ?? ui.rwR }; return; }
+    ptr = [e.clientX, e.clientY]; if (ui.tool === 'dockPatch') {aimDock(...ptr,true);return;} if (bdragDown(e)) {paintDrag();return;} if (ui.tool === 'select') { pickPiece(e.clientX, e.clientY, multi || e.shiftKey); return; } if (ui.tool === 'rework') { rwClick(e.clientX, e.clientY, e.shiftKey); return; } hit = pick(e.clientX, e.clientY); if (!hit) return;
     if (sampling) { target = hit.y; sampling = false; paint(); toast(`LEVEL HEIGHT ${target.toFixed(2)} m`); return; }
     const W = walker.w; stroke = { y: hit.y, feet: Number.isFinite(W?.y) ? W.y : hit.y, old: new Map(), oldP: new Map() }; });
   ov.addEventListener('pointermove', (e) => { if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pinch && pts.size === 2 && ui.tool === 'rework') { const [a, b] = [...pts.values()]; rwSetR(Math.max(pinch.r, 4) * Math.hypot(a[0] - b[0], a[1] - b[1]) / Math.max(10, pinch.d), false); rwCommitSoon(); return; }
     if (pinch && pts.size === 2) { const [a, b] = [...pts.values()]; setSize(pinch.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / Math.max(10, pinch.d)); return; }
-    ptr = [e.clientX, e.clientY]; if (bdrag && pts.size === 1) bdragMove(e); });
+    ptr = [e.clientX, e.clientY]; if (ui.tool === 'dockPatch') {if (pts.size<2) aimDock(...ptr);return;} if (bdrag && pts.size === 1) bdragMove(e); });
   const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { endStroke(); bdragEnd(); } };
-  ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', (e)=>{cancelBuildDrag(false);up(e);});
-  addEventListener('blur',()=>cancelBuildDrag(false));
+  ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', (e)=>{cancelBuildDrag(false);clearDock();up(e);});
+  addEventListener('blur',()=>{cancelBuildDrag(false);clearDock();});
   ov.addEventListener('wheel', (e) => { e.preventDefault(); if (ui.tool === 'rework') { const c = rwCur()?.r ?? ui.rwR; rwSetR(c + (e.deltaY > 0 ? -1 : 1) * Math.max(1, Math.round(c * 0.1)), false); rwCommitSoon(); return; } setSize(ui.size * (e.deltaY > 0 ? 0.9 : 1.1)); }, { passive: false });
-  addEventListener('keydown', (e) => { if (!on || e.target?.closest?.('input, textarea, select')) return; if (ui.tool === 'rework' && (e.key === '[' || e.key === ']')) { rwSetR((rwCur()?.r ?? ui.rwR) + (e.key === ']' ? 5 : -5), false); rwCommitSoon(); return; } if (ui.tool === 'rework' && (e.key === 'Delete' || e.key === 'Backspace')) { rwDelete(); return; } if (e.key === '[') setSize(ui.size - 1); else if (e.key === ']') setSize(ui.size + 1); else if (e.key === 'Escape') setOn(false); else if (ui.tool === 'build' && (e.key === 'q' || e.key === 'Q')) turn(1); else if (ui.tool === 'build' && (e.key === 'e' || e.key === 'E')) turn(-1); else if (ui.tool === 'select' && (e.key === 'q' || e.key === 'Q' || e.key === 'e' || e.key === 'E')) editSel({ ry: (e.key.toLowerCase() === 'q' ? 1 : -1) * Math.PI / 12 }); else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && (e.key === 'z' || e.key === 'Z')))) { e.preventDefault(); doRedo(); } else if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); doUndo(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.tool === 'select') delSel(); });
+  addEventListener('keydown', (e) => { if (!on || colOn || e.target?.closest?.('input, textarea, select')) return; if (ui.tool === 'rework' && (e.key === '[' || e.key === ']')) { rwSetR((rwCur()?.r ?? ui.rwR) + (e.key === ']' ? 5 : -5), false); rwCommitSoon(); return; } if (ui.tool === 'rework' && (e.key === 'Delete' || e.key === 'Backspace')) { rwDelete(); return; } if (e.key === '[') setSize(ui.size - 1); else if (e.key === ']') setSize(ui.size + 1); else if (e.key === 'Escape') setOn(false); else if ((ui.tool === 'build' || ui.tool === 'dockPatch') && (e.key === 'q' || e.key === 'Q')) { if(ui.tool==='dockPatch')turnDock(1); else turn(1); } else if ((ui.tool === 'build' || ui.tool === 'dockPatch') && (e.key === 'e' || e.key === 'E')) { if(ui.tool==='dockPatch')turnDock(-1); else turn(-1); } else if (ui.tool === 'select' && (e.key === 'q' || e.key === 'Q' || e.key === 'e' || e.key === 'E')) editSel({ ry: (e.key.toLowerCase() === 'q' ? 1 : -1) * Math.PI / 12 }); else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && (e.key === 'z' || e.key === 'Z')))) { e.preventDefault(); doRedo(); } else if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); doUndo(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.tool === 'select') delSel(); });
 
   // ===== [v335] 🚩 REWORK FLAGS (owner only: terrain_get strips '!rw_*' for everyone else; zero colliders) =====
   // PIECES '!rw_<ts36><rand>' = { rework: 1, num, x, y, z (foot frame), lx, lz (town-local, coast.js w2t), r (0..160 m), note, part, partId, at, color }
@@ -588,6 +713,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   rwDraw();
   let last = performance.now(), lastPick = 0;
   function tick() { requestAnimationFrame(tick); rwTick(); if (!on) return; const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (ui.tool === 'dockPatch') { ring.visible = grid.visible = false; if (ghost) ghost.visible = false; return; }
     if (ptr && now - lastPick > (touch ? 60 : 30)) { lastPick = now; const h = pick(ptr[0], ptr[1]); if (h) hit = h; }
     if (ui.tool === 'rework') { ring.visible = grid.visible = false; if (ghost) ghost.visible = false; if (ptr && now - rwHoverT > 120) { rwHoverT = now; rwHover = rwTarget(ptr[0], ptr[1]); } rwGhostDraw(); return; } rwGhost.visible = false;
     if (ui.tool === 'select') { ring.visible = grid.visible = false; const id = chip.dataset.id, it = id && REG.get(id); if (it && chip.style.display === 'block') { const ov = it.placed ? {} : PIECES.get(id) || {}, c = it.box.getCenter(new THREE.Vector3()); c.x += ov.dx || 0; c.z += ov.dz || 0; c.y = it.box.max.y + (ov.dy || 0); frame.localToWorld(c); c.project(camera); chip.style.left = ((c.x + 1) / 2 * innerWidth) + 'px'; chip.style.top = ((1 - c.y) / 2 * innerHeight) + 'px'; } return; }

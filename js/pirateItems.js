@@ -1604,6 +1604,7 @@ export function v8DeckAsset(p, id, low) {
   if (id === 'shirt' && p.lod === 'lo' && low)
     return V8_DECK_DIR + (p.female ? 'shirt_female_lo.glb' : 'shirt_male_lo.glb');
   if (p.lod !== 'hi' || low) return null;
+  if (id === 'boots_classic') return `assets/pirates/items/v8_classic_boots_r3/boots_classic_${p.female ? 'female' : 'male'}_hi.glb`;
   const item = id === 'shirt' ? 'shirt' : id === 'canvas_pants' ? 'canvas_pants'
     : id === 'boots_classic' ? 'boots_classic' : null;
   return item ? V8_DECK_DIR + item + (p.female ? '_female_hi.glb' : '_male_hi.glb') : null;
@@ -1967,7 +1968,9 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   const finishURL = v8CoatAsset(p, def.id, low) || v8DeckAsset(p, def.id, low) || v8ClassicPantsAsset(p, def.id) || v8OfficerAsset(p, def.id, low) || v8MarinerPeg(p, def.id);
   const artURL = finishURL || v8MarinerHook(p, def.id);
   const { geo: g0, mat } = artURL
-    ? await v5Geometry(artURL, names).catch(() => def.id === 'suit' && p.v8 === true && !p.forCrew
+    ? await v5Geometry(artURL, names).catch(() => def.id === 'boots_classic' && artURL.includes('/v8_classic_boots_r3/')
+      ? v5Geometry(V8_DECK_DIR + 'boots_classic_' + base + '_hi.glb', names).catch(() => v5Geometry(url, names))
+      : def.id === 'suit' && p.v8 === true && !p.forCrew
       ? v5Geometry(v8OfficerAsset(p, def.id, low) || url, names).catch(() => v5Geometry(url, names))
       : v5Geometry(url, names))
     : await v5Geometry(url, names);
