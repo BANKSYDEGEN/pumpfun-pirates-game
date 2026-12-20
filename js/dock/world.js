@@ -1,5 +1,7 @@
 import { attachHarborHolidayTree, HARBOR_HOLIDAY_SITE } from '../island/harborHolidayTree.js';
 import { createHarborShelter } from './weatherShelter.js';
+import { createSurfaceShelter } from '../island/surfaceShelter.js';
+import { createOutdoorWeather, surfaceWeatherMaterial } from '../island/surfaceWeather.js';
 import {HILL_PLACES,squadHall} from '../island/hillStreet.js';
 // [Emerly] PUMPFUN PIRATES: builds the walkable harbor world for a layout (js/dock/layout.js) inside the GAME scene:
 // the main island with Raul's coast town (js/island/foot.js coast mode, placed by the layout's frame) plus berth markers. Exposes the walk API in harbor coordinates (ground / blocked / interact).
@@ -122,6 +124,9 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const mobileDev = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
   const LOW = quality === 'low' || mobileDev, FM = layout.FM;
   const t0 = performance.now();
+  const weatherShelter=createHarborShelter({footToHarbor:layout.footToHarbor,camRooms:CAM_ROOMS,hillPlaces:HILL_PLACES,hall:squadHall});
+  const weather=createOutdoorWeather({shelter:createSurfaceShelter(),FM,worldToFoot:layout.harborToFoot});
+  const setSurfaceWeather=(rain,winter,dt)=>weather.step(dt,rain,winter,weatherShelter.rooms);
   // ---- the main island, placed by the layout frame (foot world -> harbor world) ----
   const root = new THREE.Group(); root.name = 'onfoot_world'; scene.add(root);
   const foot0 = layout.footToHarbor(0, 0), footX = layout.footToHarbor(1, 0);
@@ -151,18 +156,41 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const MATS = { toon: islandSurface(toon(0xffffff, null, { vertexColors: true }), { low: LOW, uTime, road: FM.roadMask(LOW), plazaLamps }), sway: islandSurface(toon(0xffffff, null, { vertexColors: true }), { low: LOW, uTime, sway: true }),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), atlas: toon(0xffffff, atlas.tex, { side: THREE.DoubleSide }) };
   for (const m of [MATS.toon, MATS.sway]) nanSafe(m);
+  surfaceWeatherMaterial(MATS.toon,weather,{low:LOW});
   const swashPilot = !LOW && FM.CO?.COAST_ON && new URLSearchParams(bootSearch).get('shorepilot') === '1'
     ? ShoreLook.beachSwashUniforms?.(ocean, FM.CO, layout.footToHarbor) : null;
   const shoreTerrain = swashPilot
     ? islandSurface(toon(0xffffff, null, { vertexColors: true }), { low: false, road: FM.roadMask(false), swashPilot })
     : null;
-  if (shoreTerrain) nanSafe(shoreTerrain);
+  if (shoreTerrain) { nanSafe(shoreTerrain); surfaceWeatherMaterial(shoreTerrain,weather); }
   const OUT = { plain: outlineMaterial(0.09), sway: outlineMaterial(0.09, uTime) };
-  const KIT = PAR ? await kitP : await loadTownKit(LOW, renderer).catch(e => { console.warn('[onfoot] town kit failed', e); return null; });
+  const rawKit = PAR ? await kitP : await loadTownKit(LOW, renderer).catch(e => { console.warn('[onfoot] town kit failed', e); return null; });
+  const KIT = rawKit ? {...rawKit,mat:surfaceWeatherMaterial(rawKit.mat,weather,{low:LOW,copy:true})} : null;
   // [release] Raul's island art M2: the Blender nature kit (palms, jungle trees, ferns, rocks, cliffs, Skull Peak); ?nature=0 = procedural
   const NAT = KIT && NAT_ON ? await (PAR ? natP : loadNatureKit(LOW, renderer).catch(e => { console.warn('[onfoot] nature kit failed', e); return null; })) : null;
   await (PAR ? shopsP : FM.PV?.plazaShopsReady?.(LOW, renderer)); // [Timothy] (+ the material library) Blender storefront models (plaza v2) before the plaza is built; resolves null on failure
   const foot = FM.createFoot({ scene: footGroup, isle: null, MATS, OUT, low: LOW, atlas, uTime, uWaves: ocean.uniforms.uWaves, renderer, kit: KIT, nat: NAT, decorHulls: false, shoreTerrain }); // live berths: no toy hulls parked in them
+  // These Blender batches have their own shaders, separate from the terrain
+  // and procedural Kit. Keep glass, glowing windows, furniture and NPCs on
+  // their original materials; only the named static building/deck skins age.
+  const wxBuildingNames=new Set(['plaza_shops_solid','dock_wood','dock_solid','hill_solid','casino_solid','battery_solid']);
+  const wxMaterials=new WeakMap();
+  function coatBuilding(o,streamed=false){
+    const m=o.material;
+    if(!o.isMesh||o.isSkinnedMesh||!m||(!m.isMeshToonMaterial&&!m.isMeshPhongMaterial)||(!streamed&&!wxBuildingNames.has(m.name)))return;
+    let skin=wxMaterials.get(m);
+    if(!skin){skin=surfaceWeatherMaterial(m,weather,{low:LOW,copy:true});wxMaterials.set(m,skin);wxMaterials.set(skin,skin);}
+    o.material=skin;
+  }
+  foot.root.traverse(o=>coatBuilding(o));
+  const wxMarket=foot.root.getObjectByName('fish_market_streamed_exterior');
+  let wxMarketKids=0;
+  function coatStreamedMarket(){
+    if(wxMarket&&wxMarket.children.length!==wxMarketKids){
+      wxMarketKids=wxMarket.children.length;
+      wxMarket.traverse(o=>coatBuilding(o,true));
+    }
+  }
   const reefTick = SeaLife.createHarborReefs?.({ footRoot: foot.root, FM, quality: LOW ? 'low' : quality, footToHarbor: layout.footToHarbor, waveHeight, clock: uTime, setReefSchool: ocean.setReefSchool });
   const coastalLife = SeaLife.createCoastalMarineLife?.({ footRoot: foot.root, FM, quality: LOW ? 'low' : quality, footToHarbor: layout.footToHarbor, waveHeight, clock: uTime });
   const wrecks = SeaLife.createCoastalWrecks?.({ footRoot: foot.root, FM, quality: LOW ? 'low' : quality });
@@ -317,12 +345,12 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     winterTree=attachHarborHolidayTree({parent:foot.root,x,z,yaw:layout.CO.t2wYaw(0),low:LOW,
       groundY:()=>ground(hx,hz),isWinter});
   }
-  function update(cam, t, storm = 0, viewCamera = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); coastalLife?.(_cf, t); wrecks?.update(_cf, t); winterTree?.(_cf,t); }
+  function update(cam, t, storm = 0, viewCamera = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); coatStreamedMarket(); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); coastalLife?.(_cf, t); wrecks?.update(_cf, t); winterTree?.(_cf,t); }
   // foot.js interact points (Squad Hall, digs, treasure cave) in harbor coords
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
-  const weatherShelter=createHarborShelter({footToHarbor:layout.footToHarbor,camRooms:CAM_ROOMS,hillPlaces:HILL_PLACES,hall:squadHall});
+
   const stats = { ms: Math.round(performance.now() - t0), footBuildMs: FM.BUILD_MS, foot: foot.stats };
-  return { root, foot, footGroup, atlas, weatherShelter, ground, water, current, stand, blocked, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, berthEnds };
+  return { root, foot, footGroup, atlas, weatherShelter, setSurfaceWeather, ground, water, current, stand, blocked, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, berthEnds };
 }
 
 // ship colliders -> props.js harbor zone sets (clustered, so each ship only scans the circles near it)

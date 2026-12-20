@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v832'; // Improve the admin menu and owner portal.
+const VERSION = 'pfp-v833'; // Rain and snow accumulate on outdoor Harbor surfaces.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
 // prev: const VERSION = 'pfp-v825'; // Optimize phone VRAM/crashes and PC+phone FPS
 // prev: const VERSION = 'pfp-v823'; // Harbor Plaza's winter tree and grounded cottage lanterns
@@ -216,6 +216,7 @@ const SHELL = [
   "./js/island/harbor.js",
   "./js/island/kit.js",
   "./js/island/look.js",
+  "./js/island/surfaceWeather.js", "./js/island/surfaceShelter.js",
   "./js/island/townkit.js",
   "./js/config.js",
   "./js/tokenChip.js",

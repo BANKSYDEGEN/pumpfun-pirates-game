@@ -1888,6 +1888,8 @@ function frame() {
   rain.uniforms.uCam.value.copy(camera.position);
   const separateRoom=!!dock?.indoorWeatherBlocked;
   rain.mesh.visible=!separateRoom&&!game.snow&&rain.uniforms.uAlpha.value>.02;
+  // Surface weather remains outdoors when the camera itself enters a room.
+  dock?.setSurfaceWeather?.(rain.uniforms.uAlpha.value,!!game.snow,dt);
   if (game.snow && !separateRoom && !snow) {
     snow = createSnow(compact ? 400 : PHONE_MODE || isMobile || quality === 'low' ? 800 : ULTRA ? 4800 : 2400);
     scene.add(snow.mesh);

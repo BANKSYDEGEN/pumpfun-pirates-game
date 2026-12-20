@@ -34,9 +34,12 @@ export function createHarborShelter({footToHarbor,camRooms,hillPlaces,hall}){
    const h=hall();
    if(h&&present.has(h.lot))rooms.push(townWeatherRoom(h.id,h.interior,h.doorY-1.55,h.doorY+6.4,footToHarbor));
  };
- return camera=>{
+ const all=()=>{
    const key=camRooms.length+':'+hillPlaces.length;
    if(key!==revision){revision=key;refresh();}
-   return nearbyRoofs(camera,rooms,selection);
+   return rooms;
  };
+ const nearby=camera=>nearbyRoofs(camera,all(),selection);
+ nearby.rooms=all;
+ return nearby;
 }

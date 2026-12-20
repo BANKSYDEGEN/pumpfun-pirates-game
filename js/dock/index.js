@@ -1037,6 +1037,7 @@ export async function createDock(ctx) {
     // Harbor scene and are masked by their bounded roof prisms instead.
     get indoorWeatherBlocked(){return privateRoomWeather(on,houses,shipHull);},
     weatherShelter:camera=>on?world.weatherShelter(camera):null,
+    setSurfaceWeather:world.setSurfaceWeather,
     get on() { return on; }, get onFoot() { return onFoot; }, get canoeing() { return canoe?.mode === 'canoe'; }, get inHull() { return !!shipHull?.inHull; }, get posed() { return restPosed(); }, standUp, shipHull, canoe, pet: petF, pirate, goAshoreAt,
     ship, camera: cameraHook,
     ambience: () => ambientListener({on,onFoot,inHull:!!shipHull?.inHull,inHouse:!!houses?.inHouse,canoeing:canoe?.mode==='canoe',w:walker.w}),
