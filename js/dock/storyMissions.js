@@ -308,17 +308,19 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   // ---------------- PvE (the battery fight): the money-makers' enemy kit, our own instance + tag. Raiders = Pilly raiders (enemies.js) ----------------
   const pve = createEnemies({ root, low, ground: (x, z) => world.ground(x, z), blocked: (x, z) => world.blocked(x, z),
     me: () => { const W = walker.w; return { x: W.x, z: W.z, alive: onFoot() && W.active && !(battle?.me?.down > 0) }; }, hurt: (n) => hurt(n) });
-  let pveWrap = null;
-  function wrapPve() { const base = globalThis.PFP_PVE; if (base?.__story) return;
-    pveWrap = { __story: true, base,
-      sword: (W, f, S) => { let a = false; try { a = !!base?.sword?.(W, f, S); } catch {} return pve.sword(W, f, S) || a; },
-      shot: (x, z, f, best, dmg) => { const m = pve.shot(x, z, f, best, dmg); if (m) return m; try { return base?.shot?.(x, z, f, best, dmg) || null; } catch { return null; } },
-      get list() { return [...(base?.list || []), ...pve.list]; } };
-    globalThis.PFP_PVE = pveWrap;
-    // the whole harbor is the Island Safe Zone (weapons auto-holster): while the fight runs, the pit counts as a sword pad (js/onfoot/battle.js
-    // zoneAt hook) so your blade comes out inside the ropes and swings reach the raiders; PvP damage stays off there (Safe Zone rules)
-    globalThis.PFP_STORY_PIT = (x, z) => !!st.fight && Math.hypot(x - PIT.x, z - PIT.z) < PIT.r + 0.4; }
-  function unwrapPve() { if (globalThis.PFP_PVE === pveWrap && pveWrap) globalThis.PFP_PVE = pveWrap.base; pveWrap = null; try { delete globalThis.PFP_STORY_PIT; } catch {} }
+  // A separate local encounter slot: lazy ambient PvE initialization must
+  // never replace the active mission's hit handler or be replaced by it.
+  let storyFight = null;
+  function wrapPve() {
+    const inside = (x, z) => !!st.fight && isOn() && onFoot() && walker.w.active &&
+      Math.hypot(x - PIT.x, z - PIT.z) < PIT.r + 0.4;
+    storyFight = { inside, sword: (W, f, S) => inside(W.x, W.z) && pve.sword(W, f, S) };
+    globalThis.PFP_STORY_FIGHT = storyFight;
+  }
+  function unwrapPve() {
+    if (globalThis.PFP_STORY_FIGHT === storyFight) delete globalThis.PFP_STORY_FIGHT;
+    storyFight = null;
+  }
   function hurt(n) { const me = battle?.me; if (!me || !st.fight || me.down > 0 || (me.guard || 0) > 0) return;
     me.hp = Math.max(0, (me.hp ?? 100) - n); me.lastHitT = performance.now() / 1000; try { sfx?.playerHit?.(0.6); } catch {}
     if (me.hp <= 0) { me.hp = 100; me.guard = 3; fail('THE RAIDERS OVERWHELMED YOU'); } }

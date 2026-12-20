@@ -122,7 +122,15 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   const yawW = (ly) => CO.t2wYaw(ly);
   const duelLabel = (x, z) => BA.COLISEUM_ON && BA.inDuel(...toTown(x, z)) ? '⚔ COLISEUM' : '⚔ SWORD PIT';
   const rangeLabel = '🎯 MUSKET ' + (BA.COLISEUM_ON ? 'PRACTICE RANGE' : 'RANGE');
-  const zoneAt = (x, z) => { const [lx, lz] = toTown(x, z); return BA.inDuel(lx, lz, 0.3) ? Z_PIT : BA.inRange(lx, lz, 0.3) ? Z_RANGE : (globalThis.PFP_STORY_PIT?.(x, z) ? Z_PIT : 0); };   // [story-missions] + the M3 story pit while its fight runs (js/dock/storyMissions.js; sword pad rules: no PvP damage in the Safe Zone)
+  const storyAt = (x, z) => {
+    const fight = globalThis.PFP_STORY_FIGHT;
+    return fight?.inside(x, z) ? fight : null;
+  };
+  const zoneAt = (x, z) => {
+    if (storyAt(x, z)) return Z_PIT;
+    const [lx, lz] = toTown(x, z);
+    return BA.inDuel(lx, lz, 0.3) ? Z_PIT : BA.inRange(lx, lz, 0.3) ? Z_RANGE : 0;
+  };
   const mat = toon(0xffffff, null, { vertexColors: true, key: 'battle-props' });
   loadWeaponModels(low); // [Raul] v5 sword + musket GLBs (hi / lo) swap into the placeholder geometries when they land
   const outM = new THREE.MeshBasicMaterial({ color: 0x161616, side: THREE.BackSide });
@@ -469,8 +477,10 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   const swordOnlyArena = (W, ar = me.arena) => ar === Z_PIT &&
     (!BA.COLISEUM_ON || !BA.inDuel(...toTown(W.x, W.z), 0.3) ||
      !inColiDirt(...layout.harborToFoot(W.x, W.z)) ||
-     !!globalThis.PFP_STORY_PIT?.(W.x, W.z) || !!prizeFightActive?.());
-  const arenaHint = (W, ar) => ar === Z_RANGE
+     !!storyAt(W.x, W.z) || !!prizeFightActive?.());
+  const arenaHint = (W, ar) => storyAt(W.x, W.z)
+    ? '⚔ STORY FIGHT<small>' + (touch ? 'tap SWING' : 'R or click to swing') + ' · raiders only</small>'
+    : ar === Z_RANGE
     ? rangeLabel + '<small>' + (touch ? 'aim with the camera, tap FIRE' : 'aim with the camera · R or click to fire') + '</small>'
     : duelLabel(W.x, W.z) + '<small>' + (swordOnlyArena(W, ar)
       ? (touch ? 'tap SWING' : 'R or click to swing')
@@ -513,18 +523,19 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   atk.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); attack(); });
   // [Emerly] 2v2: the team chip (tap / click; desktop G) cycles FFA -> RED -> BLUE. Your team rides in ba[8]; teammates can't hurt each other.
   const TEAM = ['FFA', 'RED', 'BLUE'];
-  function setTeam(t = (me.team + 1) % 3) { if (me.down > 0) return; me.team = t; hudSig = ''; drawHud(); say(t ? `TEAM ${TEAM[t]}<small>2v2: teammates can't hurt each other</small>` : 'FREE-FOR-ALL<small>every pirate for themselves</small>', 1300); }
+  function setTeam(t = (me.team + 1) % 3) { if (me.down > 0 || storyAt(walker.w.x, walker.w.z)) return; me.team = t; hudSig = ''; drawHud(); say(t ? `TEAM ${TEAM[t]}<small>2v2: teammates can't hurt each other</small>` : 'FREE-FOR-ALL<small>every pirate for themselves</small>', 1300); }
   const tmBtn = hud.querySelector('.tm'); for (const ev of ['pointerdown', 'touchstart', 'mousedown']) tmBtn.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
   tmBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setTeam(); });
   // [v328] Coliseum 2v2 team mate OR Harbor/Island squad mate — NEVER friendly fire
   const isMate = (id, r) => (!!me.team && r?.team === me.team) || !!isSquadMate?.(id);
   const mate = (r) => isMate(null, r); // legacy team-only callers (prefer isMate with id)
   let hudSig = '';
-  function drawHud() { const z = me.zone, showH = STANCES_ON ? !!(me.arena || me.down > 0) : !!z; /* [t1724u] one HP bar: the captain card #player-hp; #bt-hud = a tiny arena / KO pill only */ document.documentElement.classList.toggle('bt-on', !!z); if (!showH) { if (hudSig || hud.style.display !== 'none') { hud.style.display = 'none'; hudSig = ''; } return; }
-    const reload = z === Z_RANGE && me.cool > 0, teams = me.team || [...peerR.values()].some(r => r.ba[0] === z && r.team), pd = padActive(), sig = [z, me.arena, me.down > 0, me.kos, me.downs, reload ? Math.ceil(me.cool * 2) : 0, me.team, teams, pd && padGlyph('RT'), ...me.score].join('|'); if (sig === hudSig) return; hudSig = sig;
-    hud.style.display = 'block'; hud.querySelector('b').textContent = !STANCES_ON ? (z === Z_PIT ? duelLabel(walker.w.x, walker.w.z) : rangeLabel) : me.arena === Z_PIT ? duelLabel(walker.w.x, walker.w.z) : me.arena === Z_RANGE ? rangeLabel : STANCE_LABEL[z] + (z ? ' DRAWN' : '') + (isleSafe._isleSafe ? ' · 🛡️ SAFE' : ' · ⚔ OPEN PvP');
+  function drawHud() { const story = !!storyAt(walker.w.x, walker.w.z), z = me.zone, showH = STANCES_ON ? !!(me.arena || me.down > 0) : !!z; /* [t1724u] one HP bar: the captain card #player-hp; #bt-hud = a tiny arena / KO pill only */ document.documentElement.classList.toggle('bt-on', !!z); if (!showH) { if (hudSig || hud.style.display !== 'none') { hud.style.display = 'none'; hudSig = ''; } return; }
+    const reload = z === Z_RANGE && me.cool > 0, teams = me.team || [...peerR.values()].some(r => r.ba[0] === z && r.team), pd = padActive(), sig = [z, me.arena, story, me.down > 0, me.kos, me.downs, reload ? Math.ceil(me.cool * 2) : 0, me.team, teams, pd && padGlyph('RT'), ...me.score].join('|'); if (sig === hudSig) return; hudSig = sig;
+    hud.style.display = 'block'; hud.querySelector('b').textContent = story ? '⚔ STORY FIGHT · RAIDERS ONLY' : !STANCES_ON ? (z === Z_PIT ? duelLabel(walker.w.x, walker.w.z) : rangeLabel) : me.arena === Z_PIT ? duelLabel(walker.w.x, walker.w.z) : me.arena === Z_RANGE ? rangeLabel : STANCE_LABEL[z] + (z ? ' DRAWN' : '') + (isleSafe._isleSafe ? ' · 🛡️ SAFE' : ' · ⚔ OPEN PvP');
+    tmBtn.hidden = story;
     tmBtn.textContent = (me.team ? 'TEAM ' : '') + TEAM[me.team] + (pd ? ' · ' + padGlyph('LB') : touch ? '' : ' · G'); tmBtn.className = 'tm t' + me.team;
-    hud.querySelector('.sc').innerHTML = teams ? `<i>RED ${me.score[1]}</i> · <u>BLUE ${me.score[2]}</u>` : '';
+    hud.querySelector('.sc').innerHTML = !story && teams ? `<i>RED ${me.score[1]}</i> · <u>BLUE ${me.score[2]}</u>` : '';
     hud.querySelector('small').textContent = me.down > 0 ? 'KNOCKED OUT · back up in a moment' : ''; // [t1724u] no KOs / DOWNS / hint clutter
     atk.textContent = z === Z_PIT ? 'SWING' : reload ? '…' : 'FIRE'; atk.disabled = me.down > 0 || reload; }
   // desktop: R (unbound everywhere; F = fullscreen) or a left click (not a drag) attacks while you are in an area
@@ -539,19 +550,31 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (!me.zone || me.down > 0 || me.cool > 0 || !walker.active) return false;
     if (posed?.() || walker.w.freeSwimming) return false; // no attacks while seated or submerged from the bed / desk
     const W = walker.w;
+    const story = storyAt(W.x, W.z);
     if (me.zone === Z_RANGE && swordOnlyArena(W, zoneAt(W.x, W.z))) { setStance(Z_PIT, true); return false; }
     // [backpack-pvp] Island Safe Zones + 3s exit grace block PvP (Coliseum battle pads stay fightable when outside sanctuaries)
     me.pvpOk = !SAFEZONES_ON || canFightOnFoot(isleSafe, ...layout.harborToFoot(W.x, W.z), performance.now() / 1000, { inHouse: !!inHouse?.() }); // walker = harbor frame, zones = foot frame
-    if (!me.pvpOk) { say('🛡️ SAFE ZONE — no PvP here<small>' + (STANCES_ON ? 'practice swings / shots only · 0 PvP damage' : 'leave to fight') + '</small>', 1400); if (!STANCES_ON) return false; }
-    if (me.zone === Z_PIT) { me.cool = myW('sword').cool; mineR.st.act = { kind: 1, t: 0, hit: false }; me.kind = 1; sfx?.equip?.(); }
+    if (story) me.pvpOk = false;
+    if (!me.pvpOk && !story) { say('🛡️ SAFE ZONE — no PvP here<small>' + (STANCES_ON ? 'practice swings / shots only · 0 PvP damage' : 'leave to fight') + '</small>', 1400); if (!STANCES_ON) return false; }
+    if (me.zone === Z_PIT) { me.cool = myW('sword').cool; mineR.st.act = { kind: 1, t: 0, hit: false, story }; me.kind = 1; sfx?.equip?.(); }
     else { W.yaw = W.camYaw; me.cool = myW('musket').reload; me.fireAt = ARENA.musket.delay; me.kind = 2; }
     me.seq = (me.seq + 1) % 1000; atk.classList.add('hit'); setTimeout(() => atk.classList.remove('hit'), 120); return true;
   }
   const victimOpen = (p) => !SAFEZONES_ON || canFightOnFoot({}, ...layout.harborToFoot(p.x, p.z), 0); // nobody snipes INTO (or out of) a Safe Zone
   const canHitPeer = (r, p, need, id) => !!r && !r.ba[6] && r.guard <= 0 && !isMate(id, r) && (STANCES_ON ? (me.pvpOk && victimOpen(p)) : r.ba[0] === need);
   function addDmg(id, life, n) { const d = dealt.get(id); if (!d || d.life !== life) dealt.set(id, { life, n }); else d.n += n; }
-  function swordHit() { // my blade at its hit frame: every pirate + dummy in the arc
+  function swordHit(attackStory) { // my blade at its hit frame
     const W = walker.w, f = fwd(W.yaw, _v), S = myW('sword'); let localHit = false, peerContact = false;
+    const story = storyAt(W.x, W.z);
+    // Story swings are local NPC-only. A swing does not change targets
+    // if the player steps over the ropes or a new encounter replaces it.
+    if (attackStory || story) {
+      if (!story || attackStory !== story) return;
+      localHit = !!story.sword(W, f, S);
+      if (localHit) sfx?.hit?.(0.8);
+      feedback.show(meleeFeedback({ localHit, peerContact: false }));
+      return;
+    }
     for (const [id, p] of fnet.peers) { const r = peerR.get(id); if (!canHitPeer(r, p, Z_PIT, id)) continue; const dx = p.x - W.x, dz = p.z - W.z, d = Math.hypot(dx, dz);
       if (d > S.reach + 0.45 || d < 0.01) continue; const ang = Math.acos(Math.max(-1, Math.min(1, (dx * f.x + dz * f.z) / d))); if (ang > S.arc) continue;
       addDmg(id, r.ba[2], S.dmg); r.hpShown = Math.max(0, (r.hpShown ?? r.ba[1]) - S.dmg); peerContact = true; spark(p.x, world.ground(p.x, p.z) + 1.1, p.z); try { crewFight?.engage('me', 'sword', id); } catch {} } // [backpack-pvp] your blade on a pirate: your crew rush THEIR crew
@@ -787,7 +810,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       }
       // A stake duel can become live while you are already on the floor.
       // Switch to sword before the normal stance transition cancels a queued shot.
-      if (me.stance === Z_RANGE && swordOnlyArena(W)) setStance(Z_PIT, true);
+      if ((storyAt(W.x, W.z) && me.stance !== Z_PIT) || (me.stance === Z_RANGE && swordOnlyArena(W))) setStance(Z_PIT, true);
       // [t1729u] auto-holster to Unarmed inside Island Safe Zone (arena pads exempt)
       if (isleSafe._isleSafe && !me.arena && me.stance !== 0) setStance(0, true);
       const held = me.down > 0 ? me.zone : me.stance;
@@ -801,7 +824,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     // my rig
     const st = mineR.st; st.zone = me.zone; st.w += ((me.zone ? 1 : 0) - st.w) * Math.min(1, dt * 8); st.recoil = Math.max(0, st.recoil - dt * 5);
     if (me.hp < (st.hp0 ?? me.hp)) st.flinch = 1; st.hp0 = me.hp; st.flinch = Math.max(0, (st.flinch || 0) - dt * 4);   // [v7 sword fight] hit taken: a short lean back (pose only)
-    if (st.act) { const a = st.act; a.t += dt; if (!a.hit && a.t >= ARENA.sword.hitAt) { a.hit = true; swordHit(); } if (a.t >= ARENA.sword.dur) st.act = null; }
+    if (st.act) { const a = st.act; a.t += dt; if (!a.hit && a.t >= ARENA.sword.hitAt) { a.hit = true; swordHit(a.story); } if (a.t >= ARENA.sword.dur) st.act = null; }
     if (me.fireAt >= 0) { me.fireAt -= dt; if (me.fireAt < 0) shoot(mineR, W.x, W.z, W.yaw, true); }
     // [zipline-shoot] one hand on the trolley while GUN is drawn mid-ride; free-look ADS works on the cable
     const onZip = !!W.ride; W.zipAim = onZip && me.zone === Z_RANGE;
