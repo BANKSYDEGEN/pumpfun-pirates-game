@@ -4,7 +4,10 @@
 // +1:00 on the chapter clock, done by the caller). The overlay is role=dialog (js/gamepad.js treats it as the top layer, so the pad stops
 // steering the game) and its pads are plain divs with cursor:default (not focusables: the pad nav leaves them to us).
 import { playCipherWheel } from './cipherWheel.js';
+import { makePilotChart, makeSignals } from './voyageGames.js';
 export const GAMES = {
+  chart:    { title: 'PILOT THE REEF', action: 'Undo', help: 'Visit each buoy in order, then reach the lighthouse. Use arrows or tap an adjacent square. <b>Space</b> undoes a move.' },
+  signals:  { title: 'RELAY THE LIGHTS', action: 'Replay', help: 'Watch the lanterns. When it’s your turn, repeat the sequence with arrows or taps on the lights. <b>Space</b> replays.' },
   lockpick: { title: 'PICK THE LOCK', help: 'Press <b>A</b> / <b>Space</b> / tap when the pin is in the bright notch' },
   rope:     { title: 'TIE THE KNOT', help: 'Repeat the arrows in order before the rope slips' },
   cannon:   { title: 'CANNON PRACTICE', help: 'Fire (<b>A</b>) when the sight is on the target · 3 hits from 5 shots' },
@@ -16,19 +19,37 @@ export const GAMES = {
   hotcold:  { title: 'HOT OR COLD', help: 'Move (<b>◀ ▶ ▲ ▼</b>) and dig (<b>A</b>). The sand tells you how close you are' },
 };
 export const MAX_FAILS = 3;
-const CSS = `#pfp-mini{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(10,6,2,.62);font-family:'Just Another Hand',cursive;touch-action:none;user-select:none}
-#pfp-mini .mg{width:min(560px,96vw);background:#f1e2bd;border:3px solid #5a3219;border-radius:14px;box-shadow:0 0 0 2px #c9a66b,0 10px 40px rgba(0,0,0,.5);padding:10px 12px 12px;color:#3a2210}
-#pfp-mini .mg-k{font-size:17px;letter-spacing:1px;color:#7a1010}#pfp-mini .mg-t{font-size:30px;line-height:1}#pfp-mini .mg-h{font-size:18px;margin:2px 0 6px}
-#pfp-mini canvas{display:block;width:100%;aspect-ratio:16/9;background:#2b4a5a;border-radius:10px;border:2px solid #5a3219}
-#pfp-mini .mg-s{font-size:20px;min-height:24px;margin:6px 0 2px;text-align:center}
-#pfp-mini .mg-r{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px}
-#pfp-mini .mg-b{cursor:default;min-width:58px;min-height:52px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#7a1010;color:#ffd98a;font-size:24px;border:2px solid #3a0a0a;touch-action:none}
-#pfp-mini .mg-b[hidden]{display:none}#pfp-mini .mg-b.a{background:#1f6b2a;min-width:90px}#pfp-mini .mg-b.q{background:#5a3219;font-size:19px}#pfp-mini .mg-b.sk{background:#c9a66b;color:#3a2210;font-size:19px}`;
+const CSS = `#pfp-mini:not(.cipher){position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:#090d17bc;font-family:'Just Another Hand',Georgia,serif;user-select:none}
+#pfp-mini .mg{box-sizing:border-box;width:min(590px,96vw);max-height:96vh;max-height:96dvh;overflow:auto;overscroll-behavior:contain;background:#f1e2bd;border:3px solid #5a3219;border-radius:14px;box-shadow:0 0 0 2px #c9a66b,0 10px 40px #0008;padding:12px 14px 14px;color:#3a2210}
+#pfp-mini .mg-k{font:700 12px/1.3 system-ui,sans-serif;letter-spacing:.07em;color:#7a1010}
+#pfp-mini .mg-t{font-size:clamp(23px,5vw,31px);line-height:1.05;margin:5px 0}
+#pfp-mini .mg-h{font:15px/1.3 system-ui,sans-serif;margin:4px 0 8px}
+#pfp-mini .mg canvas{box-sizing:border-box;display:block;width:100%;height:auto;aspect-ratio:16/9;background:#2b4a5a;border-radius:10px;border:2px solid #5a3219;touch-action:none}
+#pfp-mini .mg-s{font:650 16px/1.3 system-ui,sans-serif;min-height:22px;margin:7px 0 2px;text-align:center}
+#pfp-mini .mg-r{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+#pfp-mini .mg-b{box-sizing:border-box;cursor:pointer;flex:1 0 46px;max-width:100px;min-height:48px;display:flex;align-items:center;justify-content:center;border-radius:9px;background:#7a1010;color:#fff1ca;font:700 21px/1.2 system-ui,sans-serif;border:2px solid #3a0a0a;touch-action:none}
+#pfp-mini .mg-b[hidden]{display:none}
+#pfp-mini .mg-b.a,#pfp-mini .mg-b.q,#pfp-mini .mg-b.sk{padding:3px 6px;flex-basis:80px;font-size:14px;text-align:center}
+#pfp-mini .mg-b.a{background:#205641}#pfp-mini .mg-b.q{background:#5a3219}#pfp-mini .mg-b.sk{background:#e7c786;color:#3a2210}
+#pfp-mini .mg-b:active{filter:brightness(1.5);transform:translateY(1px)}
+@media(max-width:540px){#pfp-mini .mg-r{display:grid;grid-template-columns:repeat(4,1fr)}
+#pfp-mini .mg-b{max-width:none}#pfp-mini .mg-b.a,#pfp-mini .mg-b.q,#pfp-mini .mg-b.sk{padding:2px;font-size:13px}}
+@media(min-aspect-ratio:4/3) and (max-height:530px) and (min-width:550px){
+#pfp-mini .mg{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,39%);column-gap:12px;align-content:center;width:min(1030px,97vw);padding:8px}
+#pfp-mini .mg>*{grid-column:2}
+#pfp-mini .mg canvas{grid-column:1;grid-row:1/6;align-self:center;justify-self:center;max-width:153vh}
+#pfp-mini .mg-r{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+#pfp-mini .mg-k{font-size:11px}#pfp-mini .mg-h{font-size:14px;margin:1px 0;line-height:1.2}
+#pfp-mini .mg-t{font-size:22px;margin:3px 0}#pfp-mini .mg-s{font-size:14px;margin:4px 0 0}
+#pfp-mini .mg-b{min-height:44px}#pfp-mini .mg-b.a,#pfp-mini .mg-b.q,#pfp-mini .mg-b.sk{font-size:12px;padding:2px}
+}`;
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 // each game: { init(d), step(dt, inp) -> 'win' | 'fail' | null, draw(g, W, H), status() }; inp = { a, aHeld, l, r, u, d } (edges, aHeld level)
 function makeGame(kind, o) {
   const d = Math.max(1, Math.min(3, o.diff | 0 || 1));
+  if (kind === 'chart') return makePilotChart(d);
+  if (kind === 'signals') return makeSignals(d);
   if (kind === 'lockpick' || kind === 'cannon') {
     const need = kind === 'cannon' ? 3 : d + 1, shots = 5; let ang = 0, sp = 2.2 + d * 0.7, zone = rnd(0, Math.PI * 2), w = 0.62 - d * 0.1, hits = 0, used = 0, tx = 0.5, tv = 0.18 + d * 0.08, flash = 0;
     return { status: () => kind === 'cannon' ? `hits ${hits}/${need} · shots left ${shots - used}` : `pins ${hits}/${need}`,
@@ -100,42 +121,101 @@ function makeGame(kind, o) {
       g.strokeStyle = '#7a1010'; g.lineWidth = 4; g.strokeRect(ox + cx * s + 2, oy + cz * s + 2, s - 4, s - 4); } };
 }
 
-// play one: resolves 'win' | 'skip' | 'quit'. o = { diff, title, kicker, symbols, answer, onFail(n) }
+// play one: resolves 'win' | 'skip' | 'quit'. Attempts carry across closing and reopening the current step.
 export function playMiniGame(kind, o = {}) {
-  if (typeof document === 'undefined' || !GAMES[kind]) return Promise.resolve('win');
-  if (kind === 'cipher') return playCipherWheel(o, MAX_FAILS);
+  if (typeof document === 'undefined' || !Object.hasOwn(GAMES, kind)) return Promise.resolve('quit');
+  let fails = Math.max(0, Math.min(MAX_FAILS, Math.floor(Number(o.fails) || 0)));
+  if (kind === 'cipher') {
+    return playCipherWheel({ ...o, onFail: n => o.onFail?.(fails + n) }, MAX_FAILS - fails);
+  }
   if (!document.getElementById('pfp-mini-css')) { const st = document.createElement('style'); st.id = 'pfp-mini-css'; st.textContent = CSS; document.head.appendChild(st); }
   document.getElementById('pfp-mini')?.remove();
   const G = GAMES[kind], el = document.createElement('div'); el.id = 'pfp-mini'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
-  const dir = ['rope', 'hotcold'].includes(kind) ? ['l', 'u', 'd', 'r'] : kind === 'dice' ? ['u', 'd'] : ['lockpick', 'cannon', 'reel'].includes(kind) ? [] : ['l', 'r'];
+  el.setAttribute('aria-labelledby', 'mg-title');
+  const dir = ['rope', 'hotcold', 'chart', 'signals'].includes(kind) ? ['l', 'u', 'd', 'r'] : kind === 'dice' ? ['u', 'd'] : ['lockpick', 'cannon', 'reel'].includes(kind) ? [] : ['l', 'r'];
   const GL = { l: '◀', r: '▶', u: '▲', d: '▼' };
-  el.innerHTML = `<div class="mg"><div class="mg-k">${o.kicker || 'MINI-GAME'}</div><div class="mg-t">${o.title || G.title}</div><div class="mg-h">${G.help}</div><canvas width="640" height="360"></canvas>
-    <div class="mg-s"></div><div class="mg-r">${dir.map(k => `<div class="mg-b" data-k="${k}">${GL[k]}</div>`).join('')}${['dice', 'canoe'].includes(kind) ? '' : '<div class="mg-b a" data-k="a">A</div>'}<div class="mg-b q" data-k="b">B · QUIT</div><div class="mg-b sk" data-k="skip" hidden>SKIP</div></div></div>`;
+  el.innerHTML = `<div class="mg"><div class="mg-k">${o.kicker || 'MINI-GAME'}</div><div class="mg-t" id="mg-title">${o.title || G.title}</div><div class="mg-h">${G.help}</div><canvas width="640" height="360"></canvas>
+    <div class="mg-s" role="status"></div><div class="mg-r">${dir.map(k => `<div class="mg-b" data-k="${k}">${GL[k]}</div>`).join('')}
+    ${['dice', 'canoe'].includes(kind) ? '' : `<div class="mg-b a" data-k="a">${G.action ? 'A · ' + G.action : 'A'}</div>`}
+    <div class="mg-b q" data-k="b">B · Quit</div><div class="mg-b sk" data-k="skip" hidden>X · Skip +1:00</div></div></div>`;
   document.body.appendChild(el); document.documentElement.classList.add('mg-on');
   const cv = el.querySelector('canvas'), g = cv.getContext('2d'), sEl = el.querySelector('.mg-s'), skip = el.querySelector('[data-k=skip]');
-  let game = makeGame(kind, o), fails = 0, edge = {}, held = false, last = performance.now(), raf = 0, pad = {}, wait = 0, done = null;
-  const press = (k) => { if (k === 'b') return finish('quit'); if (k === 'skip') return skip.hidden ? null : finish('skip'); edge[k] = true; if (k === 'a') held = true; };
-  const kmap = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', Space: 'a', Enter: 'a', KeyE: 'a', Escape: 'b', Backspace: 'b' };
+  let game = makeGame(kind, o), edge = {}, held = false, last = performance.now(), raf = 0, pad = null, wait = 0, done = false;
+  skip.hidden = fails < MAX_FAILS;
+  const press = (k) => {
+    if (done || !k) return;
+    if (k === 'b') return finish('quit');
+    if (k === 'skip') return skip.hidden ? null : finish('skip');
+    if (wait > 0) return;
+    edge[k] = true;
+    if (k === 'a') held = true;
+  };
+  const kmap = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', Space: 'a', Enter: 'a', KeyE: 'a', Escape: 'b', Backspace: 'b', KeyX: 'skip' };
   const kd = (e) => { const k = kmap[e.code]; e.preventDefault(); e.stopPropagation(); if (k && !e.repeat) press(k); };
   const ku = (e) => { if (kmap[e.code] === 'a') held = false; e.stopPropagation(); };
   addEventListener('keydown', kd, true); addEventListener('keyup', ku, true);
-  el.addEventListener('pointerdown', (e) => { e.stopPropagation(); const b = e.target.closest('.mg-b'); if (b) { e.preventDefault(); press(b.dataset.k); } else if (e.target === cv) press('a'); });
+  el.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('.mg-b');
+    if (b) { e.preventDefault(); press(b.dataset.k); }
+    else if (e.target === cv) {
+      const rect = cv.getBoundingClientRect();
+      press(game.tap ? game.tap((e.clientX - rect.left - cv.clientLeft) * cv.width / cv.clientWidth,
+        (e.clientY - rect.top - cv.clientTop) * cv.height / cv.clientHeight) : 'a');
+    }
+  });
   el.addEventListener('pointerup', () => { held = false; }); el.addEventListener('pointercancel', () => { held = false; });
   let resolve; const out = new Promise(r => { resolve = r; });
-  function finish(r) { if (done) return; done = r; cancelAnimationFrame(raf); removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true); el.remove(); document.documentElement.classList.remove('mg-on'); resolve(r); }
-  function pollPad() { const gp = navigator.getGamepads?.() || []; const p = [...gp].find(x => x && x.connected); if (!p) return; const B = (i) => !!p.buttons[i]?.pressed;
-    const now = { a: B(0), b: B(1), u: B(12) || p.axes[1] < -0.6, d: B(13) || p.axes[1] > 0.6, l: B(14) || p.axes[0] < -0.6, r: B(15) || p.axes[0] > 0.6, x: B(2) };
-    for (const k of ['a', 'b', 'u', 'd', 'l', 'r']) if (now[k] && !pad[k]) press(k); if (now.x && !pad.x && !skip.hidden) press('skip'); held = held && (now.a || !pad.a) ? held : held; if (pad.a && !now.a) held = false; pad = now; }
-  function loop(t) { if (done) return; raf = requestAnimationFrame(loop); const dt = Math.min(0.05, (t - last) / 1000); last = t; pollPad();
+  function finish(r) {
+    if (done && r !== 'win') return;
+    done = true; cancelAnimationFrame(raf);
+    removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true);
+    el.remove(); document.documentElement.classList.remove('mg-on'); resolve(r);
+  }
+  function pollPad() {
+    let p;
+    try { p = Array.from(navigator.getGamepads?.() || []).find(x => x?.connected); }
+    catch { /* Embedded browsers may disable gamepads. Keep touch and keyboard active. */ }
+    if (!p) { pad = null; return; }
+    const B = (i) => !!p.buttons[i]?.pressed;
+    const now = { a: B(0), b: B(1), u: B(12) || p.axes[1] < -0.6, d: B(13) || p.axes[1] > 0.6, l: B(14) || p.axes[0] < -0.6, r: B(15) || p.axes[0] > 0.6, skip: B(2) };
+    // Discard the held button that opened the overlay.
+    if (pad) {
+      for (const k in now) if (now[k] && !pad[k]) press(k);
+      if (pad.a && !now.a) held = false;
+    }
+    pad = now;
+  }
+  function loop(t) {
+    if (done) return;
+    const dt = Math.max(0, Math.min(0.05, (t - last) / 1000)); last = t;
+    pollPad();
+    if (done) return;
     const W = cv.width, H = cv.height; g.clearRect(0, 0, W, H);
-    if (wait > 0) { wait -= dt; edge = {}; if (wait <= 0) game = makeGame(kind, o); }
-    else { const r = game.step(dt, { ...edge, aHeld: held }); edge = {};
-      if (r === 'win') { sEl.textContent = '✔ DONE!'; game.draw(g, W, H); setTimeout(() => finish('win'), 700); done = 'pending'; return; }
-      if (r === 'fail') { fails++; try { o.onFail?.(fails); } catch {} wait = 1.1; sEl.textContent = fails >= MAX_FAILS ? `✖ missed · try again, or SKIP (+1:00 on the chapter clock)${padHas() ? ' · X' : ''}` : `✖ missed · try again (${fails}/${MAX_FAILS})`; if (fails >= MAX_FAILS) skip.hidden = false; } }
-    game.draw(g, W, H); if (wait <= 0) sEl.textContent = game.status(); }
-  const padHas = () => [...(navigator.getGamepads?.() || [])].some(x => x && x.connected);
+    if (wait > 0) {
+      wait -= dt;
+      if (wait <= 0) {
+        if (game.retry) game.retry();
+        else game = makeGame(kind, o);
+      }
+    } else {
+      const r = game.step(dt, { ...edge, aHeld: held }); edge = {};
+      if (r === 'win') {
+        sEl.textContent = '✔ DONE!'; game.draw(g, W, H);
+        done = true; setTimeout(() => finish('win'), 700); return;
+      }
+      if (r === 'fail') {
+        fails++; try { o.onFail?.(fails); } catch {}
+        wait = 1.35;
+        const reason = game.retry ? game.status() : 'Missed';
+        skip.hidden = fails < MAX_FAILS;
+        sEl.textContent = reason + (skip.hidden ? ` · Try again (${fails}/${MAX_FAILS})` : ' · Retry or skip for +1:00');
+      }
+    }
+    game.draw(g, W, H);
+    if (wait <= 0 && sEl.textContent !== game.status()) sEl.textContent = game.status();
+    raf = requestAnimationFrame(loop);
+  }
   raf = requestAnimationFrame(loop);
-  // finish('pending') guard: the win timeout must still resolve
-  const f0 = finish; finish = (r) => { if (done && done !== 'pending') return; done = null; f0(r); };   // eslint-disable-line no-func-assign
   return out;
 }

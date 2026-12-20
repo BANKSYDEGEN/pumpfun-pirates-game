@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v851'; // Lower phone Harbor startup memory pressure.
+const VERSION = 'pfp-v852'; // Story voyages, sailing gates and Beyond the Fog.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -182,6 +182,7 @@ const SHELL = [
   "./js/dock/world.js", "./js/dock/weatherShelter.js",
   "./js/dock/plaza.js",
   "./js/dock/storyMissions.js", // [story-missions] chapter 1 contacts + missions (local only)
+  "./js/dock/chapters.js", "./js/dock/storyCourse.js", "./js/dock/storyJournal.js", "./js/dock/questPay.js",
   "./js/dock/questHub.js", "./js/dock/idolShards.js", "./js/island/shardSpawns.js", // [story-missions] quest hub rules, daily map shards
   "./js/dock/treasure.js", // [v145] treasure maps + the parchment chart / drop reveal
   "./js/dock/digVisual.js",

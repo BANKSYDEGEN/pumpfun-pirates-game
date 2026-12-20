@@ -12,7 +12,7 @@ test('chapter 1: 6 missions, every step a known type with a clue (no plain go-he
     for (const s of m.steps) { assert.ok(STEP_TYPES.includes(s.type), s.type); assert.ok(s.clue?.text?.length > 20, m.id + ' clue'); assert.ok(s.obj, m.id + ' objective');
       assert.ok(!/^(go to|walk to|head to)/i.test(s.obj), 'no plain go-here: ' + s.obj); } }
   const types = c1.missions.flatMap(m => m.steps.map(s => s.type));
-  for (const t of ['dig', 'wager', 'deliver', 'sell', 'fight', 'search']) assert.ok(types.includes(t), t);
+  for (const t of ['dig', 'game', 'choice', 'deliver', 'sell', 'fight', 'search']) assert.ok(types.includes(t), t);
   assert.match(c1.end.quote, /Commodore/); assert.match(c1.end.banner, /CHAPTER 2/);
   assert.ok(new Set(MISSIONS.map(m => m.id)).size === MISSIONS.length, 'unique mission ids');
 });
@@ -25,9 +25,12 @@ test('episodic: future chapters are data with soon: true and show as Coming soon
 test('progress rules: start -> steps -> mission done -> next mission; the last mission closes the chapter', () => {
   let p = { done: [], cur: null, s: 0 }; assert.equal(nextMission(p).id, 'ch1_m1');
   p.cur = 'ch1_m6'; p.s = 0; assert.equal(currentStep(p).s.type, 'search');
-  let r = advance(p); assert.equal(r.missionDone, false); assert.equal(currentStep(r.p).s.type, 'deliver');
+  let r = advance(p); assert.equal(r.missionDone, false); assert.equal(currentStep(r.p).s.game, 'lockpick');
+  r = advance(r.p); assert.equal(r.missionDone, false); assert.equal(currentStep(r.p).s.type, 'deliver');
   r = advance(r.p); assert.equal(r.missionDone, true); assert.equal(r.chapterDone, true); assert.equal(r.p.cur, null);
-  r = advance({ done: [], cur: 'ch1_m1', s: 0 }); assert.equal(r.missionDone, true); assert.equal(r.chapterDone, false); assert.equal(nextMission(r.p).id, 'ch1_m2');
+  r = advance({ done: [], cur: 'ch1_m1', s: 0 }); assert.equal(r.missionDone, false); assert.equal(currentStep(r.p).s.game, 'chart');
+  r = advance(r.p); assert.equal(r.missionDone, false); assert.equal(currentStep(r.p).s.game, 'signals');
+  r = advance(r.p); assert.equal(r.missionDone, true); assert.equal(r.chapterDone, false); assert.equal(nextMission(r.p).id, 'ch1_m2');
 });
 test('the map pin is only an optional hint after ~90 s stuck', () => {
   assert.equal(HINT_AFTER_S, 90); const t = 1e12; assert.equal(hintReady(t, t + 89000), false); assert.equal(hintReady(t, t + 90000), true); assert.equal(hintReady(0, t), false);
@@ -73,7 +76,7 @@ test('chapter 2 (at sea): 4-6 missions, unlocks only after chapter 1, sea hooks 
   const ch1 = CHAPTERS[0].missions.map(m => m.id);
   assert.equal(nextMission({ done: ch1.slice(0, 5) }).id, 'ch1_m6', 'chapter 2 waits for chapter 1');
   assert.equal(nextMission({ done: ch1 }).id, 'ch2_m1');
-  const r = advance({ done: ch1, cur: 'ch1_m6', s: 1 }); assert.equal(r.chapterDone, true);
+  const r = advance({ done: ch1.slice(0,5), cur: 'ch1_m6', s: 2 }); assert.equal(r.chapterDone, true);
   const last = c2.missions.at(-1); const rr = advance({ done: [...ch1, ...c2.missions.slice(0, -1).map(m => m.id)], cur: last.id, s: last.steps.length - 1 }); assert.equal(rr.chapterDone, true);
   assert.equal(chapterLog({ done: ch1 })[1].state, 'next'); assert.equal(chapterLog({ done: ch1, cur: 'ch2_m1' })[1].state, 'current');
 });
@@ -98,7 +101,7 @@ test('every playable chapter: 4-6 missions, clue-led steps, anchors that exist, 
         const ats = [s.at, ...(s.parts || []).map(p => p.at)].filter(a => typeof a === 'string');
         for (const a of ats) { if (a.startsWith('poi:')) assert.ok(KNOWN_POIS.includes(a.slice(4)), a); else { const root = a.replace(/[\^$]/g, '').replace(/_\d+$/, '_'); assert.ok(SRC.includes(root), m.id + ' anchor ' + a); } }
         if (['event', 'choice', 'sink', 'seagold', 'boss'].includes(s.type) || (s.type === 'game' && !s.at)) assert.ok(s.tip || s.type === 'choice' || s.type === 'game', m.id + ' needs a tip (no map pin)');
-        if (s.type === 'game') assert.ok(['lockpick', 'rope', 'cannon', 'cipher', 'cups', 'dice', 'reel', 'canoe', 'hotcold'].includes(s.game), s.game);
+        if (s.type === 'game') assert.ok(['lockpick', 'rope', 'cannon', 'cipher', 'cups', 'dice', 'reel', 'canoe', 'hotcold', 'chart', 'signals'].includes(s.game), s.game);
         if (s.type === 'use' && s.npc) assert.ok(NPCS[s.npc], s.npc); } } }
   // in order: the first mission of each chapter only comes after every mission before it
   for (let i = 1; i < play.length; i++) { const before = play.slice(0, i).flatMap(c => c.missions.map(m => m.id));
@@ -179,7 +182,9 @@ test('Ghost Armada unlocks after existing missions and each route has its own ta
     assert.ok(advance(p).chapterDone);
   }
   assert.ok(ledger.steps.some(s => s.game === 'lockpick'));
-  assert.ok(CHAPTERS.find(c => c.id === 'ch8').soon);
+  assert.ok(!CHAPTERS.find(c => c.id === 'ch8').soon);
+  assert.equal(nextMission({done: [...previous, ...chapter.missions.map(m => m.id)]}).id, 'ch8_m1');
+  assert.ok(CHAPTERS.find(c => c.id === 'ch9').soon);
 });
 
 test('Ghost Armada symbol wheels carry readable clues and valid combinations', () => {

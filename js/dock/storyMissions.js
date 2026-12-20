@@ -10,12 +10,13 @@
 //   No hook on any of them (none of the three NFTs has the hook arm). Lazy-built when the camera first comes near (LOD), idle clip,
 //   a small collider, a nameplate, and a TALK prompt through the dock's own prompt list (world.footInteract, like the money-makers).
 // Pay: every finished mission / board quest = 1,000 REAL Booty from the server (js/dock/questPay.js -> pvp isl_quest, live edge v99) + 1 idol
-// shard through pfp-find -> inv_find (2 a day). Progress: localStorage 'pfp_story_v1' (this device).
+// shard through pfp-find -> inv_find with a per-mission spot. The voyage save is local to this device; the previous campaign snapshot is read-only.
+import { COURSES, courseGate, courseBearing, createStoryCourse } from './storyCourse.js';
 import { deviceXp } from '../deviceXp.js';
 import { journalClues } from './storyJournal.js';
 import { MOLE, t2w } from '../island/coast.js';
 import { HUB_ON, hubState } from './questHub.js';
-import { CHAPTERS, MISSIONS, nextMission, currentStep, advance, chapterLog, hintReady, HINT_AFTER_S, NPCS, stepOk, firstStep, missionTravelHint } from './chapters.js';
+import { CHAPTERS, MISSIONS, nextMission, currentStep, advance, chapterLog, hintReady, HINT_AFTER_S, NPCS, stepOk, firstStep, missionTravelHint, stageLabel, restoreVoyage, createVoyageStorage } from './chapters.js';
 import { createQuestPay, newReqId, payMessage, QUEST_BOOTY } from './questPay.js';
 import { flushSave } from '../casino/engine.js';
 import * as THREE from 'three';
@@ -24,8 +25,7 @@ import { padActive, padGlyph, topLayer } from '../gamepad.js';
 
 const Q = typeof location !== 'undefined' ? location.search : '';
 export const STORY_ON = !/[?&]story=0(&|$)/.test(Q);
-const KEY = 'pfp_story_v1';
-const DIG_ID = 'dig6';                     // the mainland dig site right by the south berths (js/island/digSpots.js; position unchanged)
+const DIG_ID = 'dig6';                     // the town shore dig site by the plaza (js/island/digSpots.js; position unchanged)
 const ARENA = { x: 222, z: 226.5, r: 34 };   // the CANNON HEADLAND battery platform (harbor frame, flat dirt y 21): the ambush + the "don't run off" radius
 const PIT = { x: 222, z: 226.5, r: 6.5 };  // the roped fight pit on the open east half of the platform (clear of the signal mast at 208,220, the magazine and the guns); the battery's own torch post (222,220) stands in its gap, like a gate torch
 const RAIDERS = [[219, 230], [226, 229.5], [224.5, 223.5]];   // inside the pit (y 21)
@@ -135,12 +135,37 @@ html.story-talk #seas-crowded-chip,html.story-talk #rotate-hint{visibility:hidde
 #story-card .sc-journal li{margin:0 0 8px}#story-card .sc-journal small{display:block}
 #story-card .sc-log div{display:flex;gap:6px;align-items:baseline;line-height:1.1}#story-card .sc-log .soon{opacity:.62}#story-card .sc-log small{font-size:15px;color:#6b4a24}
 @media (max-width:600px){#story-card .sc-note{font-size:19px;padding:8px 10px}#story-card .sc-log{font-size:15px}}
+#story-card .sc-in{box-sizing:border-box;max-height:calc(100dvh - var(--safe-b,0px) - var(--safe-t,0px) - 28px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+#story-card .sc-bt{position:sticky;bottom:0;padding-block:5px 2px;background:#eddeb9;z-index:1}
+#story-card .sc-log summary{cursor:pointer;color:#652e13}
+#story-card .sc-log div{flex-wrap:wrap}
+#story-card .sc-bt button:focus-visible,#story-card summary:focus-visible{outline:3px solid #09737a;outline-offset:2px}
+#story-card .sc-bt .sc-cancel{background:transparent;border:0;color:#7b1515;font-size:18px;min-width:0;margin-right:auto}
+#story-card .sc-stage{display:flex;align-items:center;gap:6px;color:#62381c;font:700 12px/1.4 system-ui,sans-serif;letter-spacing:.06em;margin-block:5px}
+#story-card .sc-stage span{height:5px;flex:1;border-radius:4px;background:#5a32192c}
+#story-card .sc-stage span.past{background:#226555}#story-card .sc-stage span.now{background:#9e3418}
+#story-ban{width:min(92vw,800px);white-space:normal}#story-ban .sb-s{line-height:1}
+@media(max-width:480px){#story-card .sc-in{display:block}#story-card .sc-pf{float:left;width:52px;margin-right:10px}#story-card .sc-pf img{width:48px;height:48px}#story-card .sc-nft{display:none}#story-card .sc-n small{display:block}#story-card .sc-t{clear:both;padding-top:6px}#story-card .sc-bt{gap:4px}#story-card .sc-bt button{padding-inline:8px;min-height:44px}#story-card .sc-bt button:not(.sc-cancel){flex:1 1 auto}}
 `;
 
 export function createStory({ scene, camera = null, world, layout, walker, pirate, battle, toast, inventory = () => null, shards = () => null, pvp = () => null, sfx = null, low = false, now = () => performance.now() / 1000, ship = () => null, isOn = () => true, onFoot = () => true, treasure = null, isWinter = () => false }) {
   if (!STORY_ON) return null;
+  const storage = createVoyageStorage();
   const st = load();
+  let revision = 0, clueTimer = 0;
+  // Invalidate old dig animations, choice callbacks and fight timers even if
+  // the player cancels and immediately restarts the same mission.
+  function afterStep(ms, fn) {
+    const id = revision;
+    return setTimeout(() => { if (id === revision) fn(); }, ms);
+  }
+  function invalidateStep() {
+    revision++;
+    clearTimeout(clueTimer);
+    digging = false;
+  }
   const root = new THREE.Group(); root.name = 'story_missions'; scene.add(root);
+  const courseRun = createStoryCourse(THREE, root, (x, z) => world.water?.(x, z));
   const _v = new THREE.Vector3();
   // Mission-only wreck buoy, no collider/loot. Keep the existing lighthouse beam
   // and real weather alone; the red lantern stays identifiable in fog and daylight.
@@ -300,8 +325,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   addEventListener('pfp-pve-kill', (e) => { if (e.detail?.tag !== 'story' || !st.fight) return; const S = currentStep(st.ch); const need = S?.s?.n || NEED;
     st.ch.kills = (st.ch.kills | 0) + 1; st.kos = (st.kos | 0) + 1; save(); hudSig = '';
     const SS = S?.s; if (Array.isArray(SS?.waves)) { if (st.ch.kills < SS.waves[st.ch.wave | 0]) return toast(`⚔️ DOWN · ${st.ch.kills}/${SS.waves[st.ch.wave | 0]}`, 1100);
-      if ((st.ch.wave | 0) < SS.waves.length - 1) { const nw = (st.ch.wave | 0) + 1; return setTimeout(() => { if (st.fight) spawnWave(nw); }, 1400); } st.ch.kills = need; }
-    if (st.ch.kills >= need) { setTimeout(() => { if (!st.fight) return; st.fight = false; unwrapPve(); banner('BATTERY HELD', 'the Blackwake raiders are running', 2400); stepDone(); }, 900); }
+      if ((st.ch.wave | 0) < SS.waves.length - 1) { const nw = (st.ch.wave | 0) + 1; return afterStep(1400, () => { if (st.fight) spawnWave(nw); }); } st.ch.kills = need; }
+    if (st.ch.kills >= need) { afterStep(900, () => { if (!st.fight) return; st.fight = false; unwrapPve(); banner('BATTERY HELD', 'the Blackwake raiders are running', 2400); stepDone(); }); }
     else toast(`⚔️ RAIDER DOWN · ${st.ch.kills}/${need}`, 1200); });
   // [ch3+] phases: waves [n, …] (raiders), the last wave may be a boss (one big-HP Pilly captain). Always the battery pit (known-good ground).
   function fightNeed(s) { return Array.isArray(s?.waves) ? s.waves[st.ch.wave | 0] : s?.n || NEED; }
@@ -316,17 +341,19 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   }
 
   // ---------------- state ----------------
-  function load() { let s = null; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {} s = s && s.v === 1 ? s : { v: 1, retries: 0, kos: 0, greeted: false };
+  function load() { const s = storage.read() || { v: 1, retries: 0, kos: 0, greeted: false };
     const ch = s.ch && typeof s.ch === 'object' ? s.ch : {};   // the Nov 29 step machine (s.step) is retired: its chapter text was rewritten
-    s.ch = { done: Array.isArray(ch.done) ? ch.done.filter(id => MISSIONS.some(m => m.id === id)) : [], cur: MISSIONS.some(m => m.id === ch.cur) ? ch.cur : null, s: ch.s | 0,
-      since: ch.since || 0, hint: !!ch.hint, carry: !!ch.carry, drop: ch.drop || null, wager: ch.wager | 0, kills: 0, t0: ch.t0 || 0, hinted: !!ch.hinted,
-      flags: ch.flags && typeof ch.flags === 'object' ? ch.flags : {}, got: Array.isArray(ch.got) ? ch.got : [], mg: 0,
+    s.ch = restoreVoyage({ voyage: ch.voyage, gates: Math.max(0, ch.gates | 0), done: Array.isArray(ch.done) ? ch.done.filter(id => MISSIONS.some(m => m.id === id)) : [], cur: MISSIONS.some(m => m.id === ch.cur) ? ch.cur : null, s: ch.s | 0,
+      since: ch.since || 0, hint: !!ch.hint, carry: !!ch.carry, drop: ch.drop || null, wager: ch.wager | 0, kills: ch.kills | 0, t0: ch.t0 || 0, hinted: !!ch.hinted,
+      flags: ch.flags && typeof ch.flags === 'object' ? ch.flags : {}, got: Array.isArray(ch.got) ? ch.got : [], mg: ch.mg | 0,
       ret: !!ch.ret, close: CHAPTERS.some(c => c.id === ch.close) ? ch.close : null,
-      prestige: Number.isFinite(+ch.prestige) ? Math.max(0, Math.min(100, +ch.prestige)) : null };
+      prestige: Number.isFinite(+ch.prestige) ? Math.max(0, Math.min(100, +ch.prestige)) : null });
+    const active = currentStep(s.ch)?.s;
+    if (!courseGate(active?.course, s.ch.gates)) s.ch.gates = 0;
     if (s.ch.cur && !currentStep(s.ch)) { s.ch.cur = null; s.ch.s = 0; }
     s.fight = false;   // a fight never resumes half-way: talk to the lookout again
     s.lq = { cur: null, i: 0, day: '', paid: 0, n: 0, ...(s.lq || {}) }; s.cave = { on: false, phase: 'cave', ...(s.cave || {}) }; return s; }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, ch: st.ch, retries: st.retries | 0, kos: st.kos | 0, greeted: !!st.greeted, lq: st.lq, cave: st.cave })); } catch {} }
+  function save(progress = true) { storage.write({ ch: st.ch, retries: st.retries | 0, kos: st.kos | 0, greeted: !!st.greeted, lq: st.lq, cave: st.cave }, progress); }
 
   // ---------------- UI: objective HUD, briefing card, banners ----------------
   const css = document.createElement('style'); css.textContent = CSS; document.head.appendChild(css);
@@ -358,28 +385,30 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   const keyHint = (k) => (padActive() ? padGlyph(k === 'ok' ? 'A' : 'B') : ('ontouchstart' in window ? '' : (k === 'ok' ? 'E' : 'ESC')));
   // card: { who (contact id), kicker, title, quote, objective, ok, no, onOk, onNo, stats, reward }
   function openCard(o) {
+    if (mgBusy) return;
     const c = C[o.who]; cardOpen = o; const alt = o.alt !== undefined ? o.alt : (!o.remote ? startAlt(c) : null); o._alt = alt; document.documentElement.classList.add('story-talk'); const ok = keyHint('ok'), no = keyHint('no');   // o.remote = a message / call (no camera swing)
     card.innerHTML = `<div class="sc-in${o.dismiss ? ' has-x' : ''}" role="dialog" aria-label="${esc(o.title || c.name)}">
       <div class="sc-pf"><img alt="${esc(c.name)}" src="assets/nft/${c.nft}.jpg"><div class="sc-nft">PUMPFUN PIRATE #${c.nft}</div></div>
       <div class="sc-tx"><div class="sc-k">${esc(o.kicker || 'QUEST')}</div><div class="sc-n">${esc(c.name)}<small>${esc(c.role)}</small></div>
-        ${o.title ? `<div class="sc-t">${esc(o.title)}</div>` : ''}${o.quote ? `<div class="sc-q">“${o.quote}”</div>` : ''}${o.note ? `<div class="sc-note${o.note.kind === 'map' ? ' map' : ''}"><span class="nk">${esc(o.note.title || 'CLUE')}</span>${o.note.text}</div>` : ''}
+        ${o.title ? `<div class="sc-t">${esc(o.title)}</div>` : ''}${o.stage || ''}${o.quote ? `<div class="sc-q">“${o.quote}”</div>` : ''}${o.note ? `<div class="sc-note${o.note.kind === 'map' ? ' map' : ''}"><span class="nk">${esc(o.note.title || 'CLUE')}</span>${o.note.text}</div>` : ''}
         ${o.stats ? `<div class="sc-st">${o.stats.map(s => `<span>${s}</span>`).join('')}</div>` : ''}${o.reward ? `<div class="sc-rw">${o.reward}</div>` : ''}
         ${o.objective ? `<div class="sc-ob">🎯 ${o.objective}</div>` : ''}${o.log || ''}
-        ${o.dismiss ? '<button type="button" class="sc-x" data-a="x" aria-label="Close">✕</button>' : ''}<div class="sc-bt">${alt ? `<button type="button" data-a="alt">${esc(alt.label)}</button>` : ''}${o.no ? `<button type="button" data-a="no">${esc(o.no)}${no ? `<kbd>${no}</kbd>` : ''}</button>` : ''}<button type="button" class="primary" data-a="ok" autofocus>${esc(o.ok || 'OK')}${ok && o.okKey !== false ? `<kbd>${ok}</kbd>` : ''}</button></div></div></div>`;
-    card.querySelectorAll('button').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); closeCard(b.dataset.a === 'ok' ? true : b.dataset.a === 'alt' ? 'alt' : b.dataset.a === 'x' ? 'x' : false); }));
+        ${o.dismiss ? '<button type="button" class="sc-x" data-a="x" aria-label="Close">✕</button>' : ''}<div class="sc-bt">${o.cancel ? '<button type="button" class="sc-cancel" data-a="cancel">CANCEL QUEST</button>' : ''}${alt ? `<button type="button" data-a="alt">${esc(alt.label)}</button>` : ''}${o.no ? `<button type="button" data-a="no">${esc(o.no)}${no ? `<kbd>${no}</kbd>` : ''}</button>` : ''}<button type="button" class="primary" data-a="ok" autofocus>${esc(o.ok || 'OK')}${ok && o.okKey !== false ? `<kbd>${ok}</kbd>` : ''}</button></div></div></div>`;
+    card.querySelectorAll('button').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); if (b.dataset.a === 'cancel') { closeCard('x'); o.cancel?.(); return; } closeCard(b.dataset.a === 'ok' ? true : b.dataset.a === 'alt' ? 'alt' : b.dataset.a === 'x' ? 'x' : false); }));
     card.classList.add('on'); freeze(); if (!o.remote) talkCam(c); if (!o.remote) try { c.p?.talk?.(Math.min(6, 1.5 + String(o.quote).length / 40)); } catch {} try { sfx?.coin?.(); } catch {}
   }
-  function closeCard(ok) { const o = cardOpen; if (!o) return; cardOpen = null; document.documentElement.classList.remove('story-talk'); card.classList.remove('on'); card.innerHTML = ''; releaseCam(); if (ok === 'x') return; if (ok === 'alt') return setTimeout(() => o._alt?.on?.(), 60); (ok ? o.onOk : o.onNo)?.(); }
+  function closeCard(ok) { const o = cardOpen; if (!o) return; cardOpen = null; document.documentElement.classList.remove('story-talk'); card.classList.remove('on'); card.innerHTML = ''; releaseCam(); if (ok === 'x') return; if (ok === 'alt') return afterStep(60, () => o._alt?.on?.()); (ok ? o.onOk : o.onNo)?.(); }
   addEventListener('keydown', (e) => { if (!cardOpen) return;
-    if (e.code === 'Enter' || e.code === 'Space') {
-      if (e.target?.closest?.('#story-card summary')) return;
-      // This optional first-clue button owns native Enter/Space when focused.
-      if (firstDig(step()) && cardOpen._alt?.label === 'SHOW ON MAP' &&
-          e.target?.closest?.('#story-card [data-a="alt"]')) return;
-    }
+    if (e.repeat && ['Enter','KeyE','Space','Escape','Backspace'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if ((e.code === 'Enter' || e.code === 'Space') && e.target?.closest?.('#story-card summary, #story-card button')) return;
     if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') { closeCard(cardOpen.okKey === false ? 'x' : true); e.preventDefault(); e.stopImmediatePropagation(); }
     else if (e.code === 'Escape' || e.code === 'Backspace') { closeCard(cardOpen.dismiss ? 'x' : !cardOpen.no); e.preventDefault(); e.stopImmediatePropagation(); }
-    else if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    else if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    else if (e.code !== 'Tab') e.stopPropagation();
+  }, true);
+  // Space on a focused card button must reach the browser before the dock's
+  // game-wide bubble handler can cancel the click or change the anchor.
+  card.addEventListener('keydown', e => e.stopPropagation());
   function freeze() { const w = walker.w; for (const k in w.keys) w.keys[k] = false; w.joy.on = false; w.joy.x = w.joy.y = 0; w.speed = 0; w.drags?.clear?.(); }
   // the GTA two-shot: the camera swings round to a 3/4 over your shoulder onto the contact's face while they talk (restored after)
   function talkCam(c) { const w = walker.w; if (!w.active) return; if (!camHold) camHold = { pitch: w.pitch, dist: w.dist };
@@ -396,7 +425,13 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function mode() { if (missionOn()) return 'ch'; if (st.cave.on) return 'cave'; if (curQuest()) return 'lq'; if (nextGiver()) return 'ret'; return null; }
   const pay = createQuestPay({ pvp: () => pvp?.(), flush: () => flushSave(() => pvp?.()) });
   setTimeout(() => { if (pay.pending().length) pay.resume().catch(() => {}); }, 15000);   // a payout whose reply never came: same reqId again (never paid twice)
-  function logHtml() { return `<div class="sc-log">${chapterLog(st.ch).map(c => `<div class="${c.state === 'soon' ? 'soon' : ''}">${c.state === 'done' ? '✔' : c.state === 'soon' ? '🔒' : '📜'} CH ${c.n} · ${esc(c.title)} <small>${c.state === 'soon' ? 'Coming soon · ' + esc(c.teaser) : `${c.doneN}/${c.total} missions`}</small></div>`).join('')}</div>`; }
+  function logHtml() { return `<details class="sc-log"><summary>CHAPTERS · ${st.ch.done.length}/${MISSIONS.length} MISSIONS</summary>${chapterLog(st.ch).map(c => `<div class="${c.state === 'soon' ? 'soon' : ''}">${c.state === 'done' ? '✔' : c.state === 'soon' ? '🔒' : '📜'} CH ${c.n} · ${esc(c.title)} <small>${c.state === 'soon' ? 'Coming soon · ' + esc(c.teaser) : `${c.doneN}/${c.total} missions`}</small></div>`).join('')}</details>`; }
+  function stageHtml(S) {
+    const title = stageLabel(S, st.ch);
+    const bars = title.includes('/') ? S.m.steps.map((s, i) => stepOk(s, st.ch)
+      ? `<span class="${i < S.i ? 'past' : i === S.i ? 'now' : ''}"></span>` : '').join('') : '';
+    return `<div class="sc-stage">${title}${bars}</div>`;
+  }
   function journalHtml() {
     const notes = journalClues(MISSIONS, st.ch, stepOk);
     if (!notes.length) return '';
@@ -411,36 +446,41 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function noteOf(cl) { return cl ? { kind: cl.kind, title: cl.title, text: cl.text } : null; }
   const firstDig = (S) => S?.m.id === 'ch1_m1' && S.s.type === 'dig' && S.s.spot === DIG_ID;
   function hintAvailable(S) {
-    if (!S || st.ch.hint || st.fight) return false;
+    if (!S || st.ch.hint || st.fight || S.s.type === 'course' || S.s.type === 'choice' || (S.s.type === 'game' && !S.s.at)) return false;
     // First clue: let the player choose help immediately, without spoiling the riddle.
     return firstDig(S) ? !!stepTarget(true) : hintReady(st.ch.since, Date.now());
   }
   function hintAlt() { const S = step(); if (!hintAvailable(S)) return null;
+    if (!stepTarget(true) && !S.s.tip) return null;
     if (!stepTarget(true) && S.s.tip) return { label: 'GET A HINT', on: () => { st.ch.hinted = true; save(); hudSig = ''; toast(`🧭 ${esc(S.s.tip)}`, 4200); } }; // [ch2] sea steps: no fixed spot, a spoken tip
     return { label: 'SHOW ON MAP', on: () => {
       if (step()?.s !== S.s || st.ch.hint) return;
       st.ch.hint = true; save(); hudSig = ''; toast('🧭 HINT ON YOUR MAP<br><small>a gold route now points the way</small>', 2400); } }; }
-  function missionMenu() { if (cardOpen) return; const h = hubCard(); if (h) openCard({ ...h, remote: true }); }
+  function missionMenu() { if (cardOpen || mgBusy) return; clearTimeout(clueTimer); const h = hubCard(); if (h) openCard({ ...h, remote: true }); }
   function missionCard(m, extra = {}) { return { who: m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: m.title, quote: m.brief, reward: rewardLine(), log: logHtml(), ...extra }; }
-  function startMission(m) { if (!m || anyActive()) return; st.ch.cur = m.id; st.ch.s = firstStep(m, st.ch); st.ch.ret = false; st.ch.close = null; if (!st.ch.t0) st.ch.t0 = Date.now(); banner(`MISSION ${m.i + 1}`, esc(m.title), 2000); enterStep(true); }
-  function enterStep(first = false) { const S = step(); if (!S) return; const s = S.s;
-    Object.assign(st.ch, { since: Date.now(), hint: false, hinted: false, wager: 0, kills: 0, drop: null, carry: s.type === 'deliver' || s.type === 'cask', got: [], mg: 0, wave: 0 });
-    save(); hudSig = ''; pulse();
-    setTimeout(() => showClue(), first ? 2100 : 900); }
-  function showClue() { const S = step(); if (!S) return; if (cardOpen) return setTimeout(showClue, 500); const { m, s } = S;
-    const base = { who: s.clue?.who || m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1} · ${s.clue?.kind === 'riddle' ? 'RIDDLE' : s.clue?.kind === 'map' ? 'MAP PIECE' : s.type === 'choice' ? 'YOUR CALL' : 'CLUE'}`, title: m.title, note: noteOf(stepClue(s)), objective: objLine(), alt: firstDig(S) ? hintAlt() : null, ok: 'GOT IT' };
-    if (s.type === 'choice') { const [A, B] = s.options || []; return openCard({ ...base, ok: A?.label || 'AYE', alt: B ? { label: B.label, on: () => choose(B) } : null, onOk: () => choose(A) }); }
+  function startMission(m) { if (!m || anyActive() || st.ch.done.includes(m.id)) return; st.ch.cur = m.id; st.ch.s = firstStep(m, st.ch); st.ch.ret = false; st.ch.close = null; if (!st.ch.t0) st.ch.t0 = Date.now(); banner(`MISSION ${m.i + 1}`, esc(m.title), 2000); enterStep(true); }
+  function enterStep(first = false, progress = true) { const S = step(); if (!S) return; const s = S.s;
+    invalidateStep();
+    Object.assign(st.ch, { gates: 0, since: Date.now(), hint: false, hinted: false, wager: 0, kills: 0, drop: null, carry: s.type === 'deliver' || s.type === 'cask', got: [], mg: 0, wave: 0 });
+    save(progress); hudSig = ''; pulse();
+    clueTimer = afterStep(first ? 2100 : 900, showClue); }
+  function showClue() { const S = step(); if (!S || cardOpen || mgBusy || digging || st.fight) return;
+    clearTimeout(clueTimer);
+    const { m, s } = S;
+    const base = { stage: stageHtml(S), who: s.clue?.who || m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1} · ${s.clue?.kind === 'riddle' ? 'RIDDLE' : s.clue?.kind === 'map' ? 'MAP PIECE' : s.type === 'choice' ? 'YOUR CALL' : 'CLUE'}`, title: m.title, note: noteOf(stepClue(s)), objective: objLine(), alt: firstDig(S) ? hintAlt() : null, ok: 'GOT IT' };
+    if (s.type === 'choice') { const [A, B] = s.options || []; return openCard({ ...base, dismiss: true, ok: A?.label || 'AYE', alt: B ? { label: B.label, on: () => choose(B) } : null, onOk: () => choose(A) }); }
     if (s.type === 'game' && !s.at) return openCard({ ...base, ok: 'PLAY', no: 'LATER', onOk: () => playGame(), onNo: () => {} });
     openCard(base); }
   function choose(o) { const S = step(); if (!S || S.s.type !== 'choice' || !o) return; st.ch.flags = { ...(st.ch.flags || {}), [S.s.flag]: o.value }; save();
     if (o.say) openCard({ who: S.s.clue?.who || S.m.giver, remote: true, kicker: chLabel(S.m), title: o.label, quote: o.say, ok: 'AYE', onOk: () => stepDone() }); else stepDone(); }
   // ---- [minigames] lazy: js/dock/miniGames.js loads the first time a step opens one. No gold here: a win only finishes the step ----
   let mgBusy = false;
-  function playGame() { const S = step(); if (!S || S.s.type !== 'game' || mgBusy || cardOpen) return; mgBusy = true; freeze();
-    import('./miniGames.js').then(M => M.playMiniGame(S.s.game, { ...S.s, kicker: `${chLabel(S.m)} · MISSION ${S.m.i + 1}`, title: S.s.title, onFail: (n) => { st.ch.mg = n; } }))
-      .then((r) => { mgBusy = false; const T = step(); if (!T || T.m.id !== S.m.id || T.i !== S.i) return;
-        if (r === 'win') { banner('WELL DONE', esc(S.s.title || 'mini-game cleared'), 1600); stepDone(); }
-        else if (r === 'skip') { st.ch.t0 = (st.ch.t0 || Date.now()) - 60000; st.skips = (st.skips | 0) + 1; save(); banner('SKIPPED', '+1:00 on the chapter clock', 1600, true); stepDone(); }
+  function playGame() { const S = step(); if (!S || S.s.type !== 'game' || mgBusy || cardOpen) return; const id = revision;
+    clearTimeout(clueTimer); mgBusy = true; freeze();
+    import('./miniGames.js').then(M => revision === id && M.playMiniGame(S.s.game, { ...S.s, fails: st.ch.mg, kicker: `${chLabel(S.m)} · MISSION ${S.m.i + 1}`, title: S.s.title, onFail: (n) => { if (revision === id) { st.ch.mg = n; save(); } } }))
+      .then((r) => { mgBusy = false; const T = step(); if (revision !== id || !T || T.m.id !== S.m.id || T.i !== S.i) return;
+        if (r === 'win') stepDone();
+        else if (r === 'skip') { st.ch.t0 = (st.ch.t0 || Date.now()) - 60000; st.skips = (st.skips | 0) + 1; save(); stepDone(); toast('SKIPPED · +1:00 on the chapter clock', 2200); }
         else toast('🎲 COME BACK WHEN YOU\'RE READY<br><small>' + (S.s.at ? 'press E at the same spot' : 'tap your objective to play') + '</small>', 2200); })
       .catch((e) => { mgBusy = false; console.warn('[story] mini-game', e);
         toast('MINIGAME COULD NOT LOAD<br><small>your objective is unchanged; try again</small>', 2900); }); }
@@ -452,9 +492,23 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     if (r) ancCache.set(at, r); return r; }
   const isSpotAnchor = (at) => Array.isArray(at) || String(at || '').startsWith('poi:');   // a list of strings = fallbacks (first one found)
   const reOf = (at) => { try { return new RegExp(at); } catch { return /^$^/; } };
-  function stepDone() { const r = advance(st.ch); st.ch = { ...st.ch, ...r.p }; save(); hudSig = '';
+  function stepDone() {
+    if (!step()) return;
+    invalidateStep();
+    if (cardOpen) closeCard('x');
+    const r = advance(st.ch); st.ch = r.p;
+    // Commit the chapter handoff before a reward request or a possible reload.
+    if (r.missionDone) {
+      st.ch.ret = true;
+      st.ch.close = r.chapterDone ? r.mission.chapter : null;
+      st.ch.gates = 0;
+      save();
+    }
+    hudSig = '';
     if (r.missionDone) missionPassed(r.mission); else { banner('CLUE SOLVED', esc(step()?.m.title || ''), 1600); enterStep(); } }
-  function cancelMission() { const S = step(); if (!S) return; if (st.fight) { st.fight = false; pve.clear('story'); unwrapPve(); }
+  function cancelMission() { const S = step(); if (!S) return;
+    invalidateStep();
+    for (const s of S.m.steps) if (s.type === 'choice') delete st.ch.flags[s.flag]; if (st.fight) { st.fight = false; pve.clear('story'); unwrapPve(); }
     st.ch.cur = null; st.ch.s = 0; st.ch.carry = false; st.ch.drop = null; st.ch.got = []; save(); hudSig = ''; banner('QUEST CANCELLED', `${esc(S.m.title)} · talk to ${esc(C[S.m.giver]?.name || 'the quest giver')} to start it again`, 2000, true); }
   // ---- the payout (the server's 1,000 + a shard) for one finished mission / board quest ----
   function payout(id) { const spot = questShardSpot(id), reqId = newReqId();
@@ -463,11 +517,15 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     const paid = pay.pay(id, reqId);
     return { spot, paid: Promise.race([paid, new Promise(res => setTimeout(() => res({ ok: false, error: 'offline' }), 12000))]) }; }
   const bootyStat = (r) => r?.ok ? `💰 +${fmtB(+r.delta || QUEST_BOOTY)} Booty <b>PAID</b>` : `💰 ${fmtB(QUEST_BOOTY)} Booty <b>NOT PAID</b>`;
-  function missionPassed(m) { const { paid } = payout(m.id), t0 = Date.now();
+  function missionPassed(m) { const id = revision; const { paid } = payout(m.id), t0 = Date.now();
     const xp = deviceXp.completeStoryMission(m);
     const xpLine = xp ? `+${xp} device XP` : '';
     banner('MISSION PASSED', esc(m.title) + (xpLine ? ` · ${xpLine}` : ''), 2400);
     paid.then((r) => setTimeout(() => {
+      if (revision !== id || cardOpen || mgBusy || anyActive() || !st.ch.ret) {
+        if (!r?.ok) toast(payMessage(r).text, 3500);
+        return;
+      }
       const stats = [bootyStat(r), ...(xpLine ? [xpLine] : [])];
       const rw = payMessage(r).text;
       openCard({ who: m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: 'MISSION PASSED', quote: m.pass, stats, reward: rw, log: logHtml(), ok: 'NICE',
@@ -487,7 +545,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function returnVerb(g) { const last = MISSIONS.find(x => x.id === (st.ch.done || []).at(-1));
     return (st.ch.close || (last && last.giver === g.id)) ? 'Return to' : 'Find'; }
   function returnLine() { const g = nextGiver(); return g ? `${returnVerb(g)} <b>${esc(g.name)}</b>` : ''; }
-  function closeChapter() { const ch = CHAPTERS.find(c => c.id === st.ch.close); st.ch.close = null; st.ch.ret = false; st.ch.t1 = Date.now(); save(); hudSig = '';
+  function closeChapter() { invalidateStep(); const ch = CHAPTERS.find(c => c.id === st.ch.close); st.ch.close = null; st.ch.ret = false; st.ch.t1 = Date.now(); st.ch.t0 = 0; st.kos = 0; st.retries = 0; save(); hudSig = '';
     banner(ch ? `CHAPTER ${ch.n} COMPLETE` : 'CHAPTER COMPLETE', esc(ch?.end?.banner || ''), 4200); }
   function offerStart(g, remote = false) { const nm = g.mission || nextMission(st.ch); if (!nm) return;
     openCard({ ...missionCard(nm), who: nm.giver, remote, alt: null, no: null, dismiss: true, ok: 'START QUEST', onOk: () => startMission(nm) }); }
@@ -499,19 +557,19 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   addEventListener('pfp-casino-wager', (e) => { const S = step(); if (!S || S.s.type !== 'wager') return; const d = e.detail || {};
     if (d.mode !== 'live' && !/[?&]questqa=1\b/.test(Q)) return;   // the server tables only (the practice table costs nothing)
     st.ch.wager = (st.ch.wager | 0) + Math.max(0, d.bet | 0); save(); hudSig = '';
-    if (st.ch.wager >= S.s.need) setTimeout(() => stepDone(), 1200); else toast(`🎲 WAGERED ${fmtB(st.ch.wager)} / ${fmtB(S.s.need)} Booty`, 1400); });
-  addEventListener('pfp-sold', (e) => { const S = step(); if (!S || S.s.type !== 'sell' || (S.s.shop && e.detail?.shop !== S.s.shop)) return; setTimeout(() => stepDone(), 900); });
-  addEventListener('pfp-foot-ko', (e) => { const S = step(); if (!S || S.s.type !== 'deliver' || !st.ch.carry) return; const d = e.detail || {};
+    if (st.ch.wager >= S.s.need) stepDone(); else toast(`🎲 WAGERED ${fmtB(st.ch.wager)} / ${fmtB(S.s.need)} Booty`, 1400); });
+  addEventListener('pfp-sold', (e) => { const S = step(); if (!S || S.s.type !== 'sell' || (S.s.shop && e.detail?.shop !== S.s.shop)) return; stepDone(); });
+  addEventListener('pfp-foot-ko', (e) => { const S = step(); if (!S || S.s.type !== 'deliver' || S.s.noKo || !st.ch.carry) return; const d = e.detail || {};
     st.ch.carry = false; st.ch.drop = { x: +d.x || walker.w.x, z: +d.z || walker.w.z }; save(); hudSig = '';
     banner('YOU DROPPED IT', `${esc(S.s.item || 'the package')} is in the dirt where you fell · go back and pick it up`, 2800, true); });
   // ---- [ch2] at-sea hooks (pvp.js): your AI kills, your sea-gold pickups, your ship lost. Nothing here makes gold or changes the AI. ----
   addEventListener('pfp-ship-sunk', (e) => { const S = step(); if (!S) return; const boss = !!e.detail?.boss;
-    if (S.s.type === 'boss' && boss) { banner('THE BLACK FLAG IS DOWN', 'the Commodore is on the seabed', 2400); return setTimeout(() => stepDone(), 1600); }
+    if (S.s.type === 'boss' && boss) { banner('THE BLACK FLAG IS DOWN', 'the Commodore is on the seabed', 2400); return stepDone(); }
     if (S.s.type !== 'sink') return; st.ch.kills = (st.ch.kills | 0) + 1; save(); hudSig = '';
-    if (st.ch.kills >= (S.s.n || 1)) setTimeout(() => stepDone(), 1400); else toast(`⚓ BLACKWAKE SHIPS SUNK ${st.ch.kills} / ${S.s.n}`, 1600); });
+    if (st.ch.kills >= (S.s.n || 1)) stepDone(); else toast(`⚓ BLACKWAKE SHIPS SUNK ${st.ch.kills} / ${S.s.n}`, 1600); });
   addEventListener('pfp-sea-gold', (e) => { const S = step(); if (!S || S.s.type !== 'seagold' || e.detail?.land) return;
     st.ch.kills = (st.ch.kills | 0) + 1; save(); hudSig = '';
-    if (st.ch.kills >= (S.s.n || 1)) setTimeout(() => stepDone(), 1400); else toast(`💰 CHESTS SCOOPED ${st.ch.kills} / ${S.s.n}`, 1600); });
+    if (st.ch.kills >= (S.s.n || 1)) stepDone(); else toast(`💰 CHESTS SCOOPED ${st.ch.kills} / ${S.s.n}`, 1600); });
   addEventListener('pfp-ship-lost', () => { const S = step(); if (!S || S.s.type !== 'cask' || !st.ch.carry) return; st.ch.carry = false; save(); hudSig = '';
     banner('THE CASK WENT DOWN', `your ship sank with ${esc(String(S.s.item || 'the cask').toLowerCase())} · ${esc(C[S.s.from]?.name || 'the fence')} has another`, 3000, true); });
   // ---- [ch3+] generic feature events (data: step.ev / step.match), one listener per event name used by the chapters ----
@@ -519,17 +577,19 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   for (const ev of EVS) addEventListener(ev, (e) => { const S = step(); if (!S || S.s.type !== 'event' || S.s.ev !== ev) return; const d = e.detail || {};
     for (const [k, v] of Object.entries(S.s.match || {})) if (!reOf(v).test(String(d[k] ?? ''))) return;
     st.ch.kills = (st.ch.kills | 0) + 1; save(); hudSig = ''; const n = S.s.n || 1;
-    if (st.ch.kills >= n) setTimeout(() => stepDone(), 1100); else toast(`📜 ${esc(S.s.count || 'PROGRESS')} ${st.ch.kills} / ${n}`, 1500); });
+    if (st.ch.kills >= n) stepDone(); else toast(`📜 ${esc(S.s.count || 'PROGRESS')} ${st.ch.kills} / ${n}`, 1500); });
   // timed / no-KO steps: fail = the same step again (clue stays, nothing lost)
-  function restartStep(why) { const S = step(); if (!S) return; if (st.fight) { st.fight = false; pve.clear('story'); unwrapPve(); }
-    banner('TRY AGAIN', esc(why), 2200, true); st.retries = (st.retries | 0) + 1; enterStep(); }
-  addEventListener('pfp-foot-ko', () => { const S = step(); if (S?.s?.noKo) setTimeout(() => restartStep('you were knocked down'), 300); });
+  function restartStep(why, progress = true) { const S = step(); if (!S) return; if (cardOpen) closeCard('x'); if (st.fight) { st.fight = false; pve.clear('story'); unwrapPve(); }
+    banner('TRY AGAIN', esc(why), 2200, true); st.retries = (st.retries | 0) + 1;
+    if (Number.isInteger(S.s.retryFrom)) st.ch.s = S.s.retryFrom;
+    enterStep(false, progress); }
+  addEventListener('pfp-foot-ko', () => { const S = step(); if (S?.s?.noKo) restartStep('you were knocked down'); });
   let lhPos = null; // the cask's lighthouse, harbor frame (FM.LIGHTHOUSES are in the island frame)
   function lighthouse(id) { if (lhPos?.id === id) return lhPos; const l = (layout?.FM?.LIGHTHOUSES || []).find(q => q.id === id); if (!l || !layout.footToHarbor) return null;
     const [x, z] = layout.footToHarbor(l.x, l.z); return (lhPos = { id, x, z }); }
   function caskTick() { const S = step(); if (!S || S.s.type !== 'cask' || !st.ch.carry || cardOpen) return; const L = lighthouse(S.s.to); if (!L) return;
     const sh = onFoot() ? walker.w : ship(); if (!sh || !Number.isFinite(sh.x) || sh.alive === false) return;
-    if (Math.hypot(sh.x - L.x, sh.z - L.z) <= (S.s.r || 30)) { st.ch.carry = false; save(); banner('THE KEEPER WAVES', 'the cask is ashore', 2000); setTimeout(() => stepDone(), 1200); } }
+    if (Math.hypot(sh.x - L.x, sh.z - L.z) <= (S.s.r || 30)) { st.ch.carry = false; save(); banner('THE KEEPER WAVES', 'the cask is ashore', 2000); stepDone(); } }
   globalThis.PFP_STORY_BLACKWAKE = () => step()?.s?.type === 'boss'; // pvp.js: the Commodore hoists a black flag (flavour only)
   // ---------------- the script ----------------
   function talk(c) {
@@ -538,7 +598,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     if (S) { const { m, s } = S;
       if ((s.type === 'talk' && s.who === c.id)) return openCard({ who: c.id, kicker: chLabel(m), title: m.title, quote: s.say || m.pass, ok: 'AYE', onOk: () => stepDone() });
       if (s.type === 'deliver' && s.to === c.id) { if (!st.ch.carry) return openCard({ who: c.id, kicker: chLabel(m), quote: `Where's ${esc((s.item || 'it').toLowerCase())}? Go back for it before someone else picks it up.`, objective: 'Pick it back up where you fell', ok: 'AYE' });
-        return openCard({ who: c.id, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: 'DELIVERED', quote: m.last ? 'Let me see that...' : m.pass, ok: 'HAND IT OVER', onOk: () => stepDone() }); }
+        return openCard({ who: c.id, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: 'DELIVERED', quote: s.say || (s.item === 'THE DESERTER' ? 'You made it. Come in and bolt the door.' : 'Let me see that…'), ok: s.item === 'THE DESERTER' ? 'COME IN' : 'HAND IT OVER', onOk: () => stepDone() }); }
       if (s.type === 'cask' && s.from === c.id && !st.ch.carry) return openCard({ who: c.id, kicker: chLabel(m), title: m.title, quote: 'Lost the first one to the fish, eh? Here. Try to keep this one above water.', ok: 'AYE', onOk: () => { st.ch.carry = true; save(); hudSig = ''; } });
       if (s.type === 'fight' && s.who === c.id) return openCard({ who: c.id, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: m.title, quote: s.say || 'Shh. See them? Blackwake raiders, come for the manifest. They\'re over the cliff edge right... now. Blades out, in the pit!', ok: 'FIGHT', onOk: () => startFight() });
     }
@@ -552,18 +612,26 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function dig(q) { if (digging) return; digging = true; toast('DIGGING…', 1400);
     try { if (typeof treasure?.playLocal === 'function') treasure.playLocal(q); else { world.activate(q, now()); q.used = true; setTimeout(() => world.rearm(q), 9000); } } catch (e) { console.warn('[story] dig', e); }
     const W = walker.w; W.yaw = Math.atan2(q.x - W.x, q.z - W.z); freeze();
-    setTimeout(() => { digging = false; toast('📜 SOMETHING IN THE SAND!', 1800); setTimeout(() => stepDone(), 1500); }, 2400); }
-  function fail(why) { if (!st.fight) return; st.fight = false; pve.clear('story'); unwrapPve(); st.retries = (st.retries | 0) + 1; save(); hudSig = '';
+    afterStep(2400, () => { toast('📜 SOMETHING IN THE SAND!', 1800); afterStep(1500, stepDone); }); }
+  function fail(why) { if (!st.fight) return; invalidateStep(); st.fight = false; pve.clear('story'); unwrapPve(); st.retries = (st.retries | 0) + 1; save(); hudSig = '';
     banner('MISSION FAILED', why, 2400, true); const S = step(); const who = S?.s?.who || 'goldie';
-    setTimeout(() => openCard({ who, remote: true, kicker: S ? chLabel(S.m) : 'QUEST', title: 'MISSION FAILED', quote: why === 'YOU LEFT THE BATTERY' ? 'Where\'d you go?! They\'re still up here. Get back to the battery!' : 'They got you! Shake it off, they\'re regrouping. Again?',
-      ok: 'RETRY', no: 'LATER', onOk: () => { const c = C[who], x = c.q.x - 1.2, z = c.q.z; walker.enter(x, z, Math.atan2(ARENA.x - x, ARENA.z - z)); if (battle?.me) battle.me.hp = 100; startFight(); }, onNo: () => {} }), 1500); }
+    afterStep(1500, () => !cardOpen && !st.fight && openCard({ who, remote: true, kicker: S ? chLabel(S.m) : 'QUEST', title: 'MISSION FAILED', quote: why === 'YOU LEFT THE BATTERY' ? 'Where\'d you go?! They\'re still up here. Get back to the battery!' : 'They got you! Shake it off, they\'re regrouping. Again?',
+      ok: 'RETRY', no: 'LATER', onOk: () => { const c = C[who], x = c.q.x - 1.2, z = c.q.z; walker.enter(x, z, Math.atan2(ARENA.x - x, ARENA.z - z)); if (battle?.me) battle.me.hp = 100; startFight(); }, onNo: () => {} })); }
 
   // ---------------- dock hooks ----------------
   const wantsTalk = (c) => { const S = step(); if (S) { const s = S.s; return (s.type === 'talk' && s.who === c.id) || (s.type === 'cask' && s.from === c.id && !st.ch.carry) || (s.type === 'deliver' && s.to === c.id && st.ch.carry) || (s.type === 'fight' && s.who === c.id && !st.fight); }
     if (anyActive()) return false; const g = nextGiver(); return !!g && g.id === c.id; };
   function talkLabel(c) { return `${wantsTalk(c) || questHot(c) ? '❗ ' : ''}TALK · ${c.name}`; }
-  function label(q) { const S = step(); if (S && S.s.type === 'dig' && q?.id === S.s.spot) return S.s.label || 'DIG'; return null; }
+  function label(q) { const S = step();
+    if (S?.s.type === 'game' && S.s.at && !isSpotAnchor(S.s.at) && reOf(S.s.at).test(q?.id)) return S.s.label || S.s.title;
+    if (S?.s.type === 'use' && reOf(S.s.at).test(q?.id)) return S.s.npc ? 'TALK · ' + C[S.s.npc].name : 'INSPECT · ALTAR';
+     if (S && S.s.type === 'dig' && q?.id === S.s.spot) return S.s.label || 'DIG'; return null; }
   function interact(q) {
+    if (mgBusy || cardOpen) return true;
+    if (!onFoot()) return false;
+    // Never use a world prompt captured before boarding, moving or changing jobs.
+    if (q && (q.story || q.kind === 'story_giver' || label(q)) &&
+        !(Math.hypot(walker.w.x - q.x, walker.w.z - q.z) < (q.r || 3))) return true;
     if (q?.story && C[q.story]) { if (!cardOpen && !digging && !st.fight) talk(C[q.story]); return true; }
     const S = step();
     if (S && S.s.type === 'dig' && q?.id === S.s.spot) { dig(q); return true; }
@@ -574,7 +642,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       if (cardOpen) return true; const s = S.s;
       if (s.type === 'game') { playGame(); return true; }
       if (s.say) { openCard({ who: s.npc || S.m.giver, remote: true, kicker: `${chLabel(S.m)} · MISSION ${S.m.i + 1}`, title: S.m.title, quote: s.say, ok: 'AYE', onOk: () => stepDone() }); return true; }
-      setTimeout(() => { const T = step(); if (T && T.s === s) stepDone(); }, 1600); return false; }
+      afterStep(1600, stepDone); return false; }
     if (q?.kind === 'story_step') { if (cardOpen) return true; const sp = stepSpot(), W = walker.w;
       // The displayed interaction can still be from the previous frame/step.
       if (!sp || Math.hypot(W.x - sp.x, W.z - sp.z) >= sp.r) return true;
@@ -626,6 +694,10 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sp.position.y = 0.3; sp.scale.set(0.6, 0.6, 1); glint.add(sp); glint.userData.sp = sp; }
   // where the OPTIONAL hint points (only after "SHOW ON MAP"); the fight always shows the pit
   function stepTarget(force = false) { const S = step(); if (!S) return null; const s = S.s;
+    if (s.type === 'course') {
+      const gate = courseGate(s.course, st.ch.gates);
+      return gate && { ...gate, kind: 'course' };
+    }
     if (st.fight) return { x: PIT.x, z: PIT.z, r: 8, kind: 'fight' };
     if (!force && !st.ch.hint) return null;
     const sp = stepSpot();
@@ -666,7 +738,13 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function hubCard() { const hs = hubState({ mission: missionOn(), quest: !!curQuest(), cave: !!st.cave.on });
     if (hs === 'cancel') { const base = { who: 'redcoat', alt: hintAlt(), no: null, dismiss: true, okKey: false, ok: 'CANCEL QUEST', log: logHtml() + journalHtml() };
       const S = step();
-      if (S) return { ...base, who: S.m.giver, kicker: `${chLabel(S.m)} · MISSION ${S.m.i + 1}`, title: S.m.title, quote: 'You\'re on a job, matey. Here\'s your clue again.', note: noteOf(stepClue(S.s)), objective: objLine(), onOk: () => cancelMission() };
+      if (S) {
+        const portable = S.s.type === 'game' && !S.s.at, choice = S.s.type === 'choice';
+        return { ...base, who: S.s.clue?.who || S.m.giver, kicker: `${chLabel(S.m)} · MISSION ${S.m.i + 1}`,
+          title: S.m.title, stage: stageHtml(S), note: noteOf(stepClue(S.s)), objective: objLine(),
+          ok: portable ? 'PLAY' : choice ? 'CHOOSE ROUTE' : 'CONTINUE', okKey: true, cancel: cancelMission,
+          onOk: portable ? playGame : choice ? showClue : undefined };
+      }
       if (curQuest()) { const q = curQuest(); return { ...base, alt: null, kicker: questKicker(q), title: q.title, quote: 'You\'re on a job, matey. Finish it, or call it off.', objective: q.objective, reward: rewardLine(), onOk: () => cancelQuest() }; }
       return { ...base, alt: null, kicker: 'QUEST · SKULL CAVE', title: 'THE GOLDEN IDOL', quote: 'Ned\'s idol job comes first. The altar\'s at the back of the Skull Cave.', objective: `Use the <b>Idol Altar</b> in the <b>Skull Cave</b> (${IDOL_NEED} shards)${st.cave.msg ? ' · ' + esc(st.cave.msg) : ''}`, onOk: () => cancelCave() }; }
     const g = nextGiver();
@@ -702,13 +780,13 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function questTick(foot) { const W = walker.w, n = invShards();
     if (n === null && foot && !invAsked) { invAsked = true; try { inventory()?.refresh?.()?.catch?.(() => {}); } catch {} }   // one read (inv_state), the same call opening the bag makes
     if (n !== null) {
-      if (n >= IDOL_NEED && !st.cave.on && !st.cave.off && !anyActive() && !cardOpen && foot && Date.now() - (st.cave.okT || 0) > 30000) beginCave(n);   // waits (silently) until no other job is on
-      if (n < IDOL_NEED && st.cave.off) { st.cave.off = false; save(); }
-      if (n < IDOL_NEED && st.cave.on) { st.cave.on = false; save(); hudSig = ''; toast(`SKULL CAVE QUEST PAUSED<br><small>you have ${n}/${IDOL_NEED} idol shards in your bag · it starts again at ${IDOL_NEED}</small>`, 3200); } }
+      if (n >= IDOL_NEED && !st.ch.close && !st.cave.on && !st.cave.off && !anyActive() && !cardOpen && foot && Date.now() - (st.cave.okT || 0) > 30000) beginCave(n, false);   // waits (silently) until no other job is on
+      if (n < IDOL_NEED && st.cave.off) { st.cave.off = false; save(false); }
+      if (n < IDOL_NEED && st.cave.on) { st.cave.on = false; save(false); hudSig = ''; toast(`SKULL CAVE QUEST PAUSED<br><small>you have ${n}/${IDOL_NEED} idol shards in your bag · it starts again at ${IDOL_NEED}</small>`, 3200); } }
     if (st.cave.on && st.cave.phase === 'cave') { const q = caveQ(), a = altarQ(); if ((q && Math.hypot(W.x - q.x, W.z - q.z) < 9) || (a && Math.hypot(W.x - a.x, W.z - a.z) < 8)) { st.cave.phase = 'altar'; save(); hudSig = ''; pulse(); toast('💀 THE SKULL CAVE<br><small>the Idol Altar is at the back of the cave</small>', 2600); } }
     if (!caveCalled && foot && !cardOpen && !anyActive() && st.ch.done.length && nextGiver()) { caveCalled = true; const g = nextGiver();
       setTimeout(() => { if (cardOpen || anyActive() || !nextGiver()) return; toast(`${g.name} HAS THE NEXT QUEST`, 2800); }, 9000); } }
-  function beginCave(n) { st.cave = { on: true, phase: 'cave', t: Date.now(), forged: st.cave.forged | 0 }; save(); hudSig = ''; pulse(); startCave(n); }
+  function beginCave(n, progress = true) { st.cave = { on: true, phase: 'cave', t: Date.now(), forged: st.cave.forged | 0 }; save(progress); hudSig = ''; pulse(); startCave(n); }
   function startCave(n) { banner('NEW QUEST', 'THE GOLDEN IDOL', 2400);
     setTimeout(() => openCard({ who: 'ned', remote: true, kicker: 'QUEST · SKULL CAVE', title: 'THE GOLDEN IDOL', quote: `${n} idol shards? That's enough to make the idol whole. Take them up to the <b>Skull Cave</b> and lay them on the <b>Idol Altar</b> at the back. Don't sell it to anyone but me.`,
       objective: `Use the <b>Idol Altar</b> in the <b>Skull Cave</b> (${IDOL_NEED} shards)`, ok: 'ON MY WAY' }), 2200); }
@@ -725,7 +803,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   let t0 = performance.now(), hudAcc = 0, wasOn = false;
   function tick(dt) {
     const on = !!isOn(), foot = on && onFoot(); const W = walker.w;
-    if (on && !wasOn && !st.greeted && foot) { st.greeted = true; save(); setTimeout(() => toast('📜 NEW CONTACT<br><small>CAP\'N REDCOAT is waiting on Harbor Plaza · look for the <b style="color:#ffcd3c">R</b> on your map</small>', 3600), 2600); }
+    if (on && !wasOn && !st.greeted && foot) { st.greeted = true; save(false); setTimeout(() => toast('📜 NEW CONTACT<br><small>CAP\'N REDCOAT is waiting on Harbor Plaza · look for the <b style="color:#ffcd3c">R</b> on your map</small>', 3600), 2600); }
     wasOn = on && foot;
     camTick(dt);
     const winter = !!isWinter();
@@ -739,8 +817,20 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       if (c.fx && c.p) fxTick(c);
       const want = foot && d < 6.5 ? Math.atan2(W.x - c.x, W.z - c.z) : c.rest; let dd = want - c.yaw; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); c.yaw += dd * Math.min(1, dt * 2.6); c.g.rotation.y = c.yaw; }
     // the beacon
-    if (!W.freeSwimming) caskTick();
-    { const S = step(); if (S?.s?.limit && st.ch.since && !cardOpen && !mgBusy && (Date.now() - st.ch.since) / 1000 > S.s.limit) restartStep('out of time'); else if (S?.s?.limit) { const left = Math.ceil(S.s.limit - (Date.now() - st.ch.since) / 1000); if (left !== st.ch._tl) { st.ch._tl = left; hudSig = ''; } } }
+    if (on && !W.freeSwimming) caskTick();
+    const job = step()?.s;
+    const sailing = on && !foot && !cardOpen && !mgBusy && job?.type === 'course';
+    if (courseRun.tick(sailing ? job.course : null, st.ch.gates, sailing ? ship() : null, dt)) {
+      st.ch.gates++;
+      const next = courseGate(job.course, st.ch.gates);
+      if (!next) stepDone();
+      else {
+        save(); hudSig = '';
+        toast(`⚓ GATE ${st.ch.gates}/${COURSES[job.course].length} · ${esc(next.name)} ahead`, 1600);
+        try { sfx?.coin?.(); } catch {}
+      }
+    }
+    { const S = step(); if (S?.s?.limit && st.ch.since && !cardOpen && !mgBusy && (Date.now() - st.ch.since) / 1000 > S.s.limit) restartStep('out of time', false); else if (S?.s?.limit) { const left = Math.ceil(S.s.limit - (Date.now() - st.ch.since) / 1000); if (left !== st.ch._tl) { st.ch._tl = left; hudSig = ''; } } }
     const gNext = on ? nextGiver() : null;
     if (gNext?.pos) { gSpot.x = gNext.pos.x; gSpot.z = gNext.pos.z; }
     const gy = gNext?.pos ? world.ground(gNext.pos.x, gNext.pos.z) : 0;
@@ -749,7 +839,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     if (gNext && gNext.virtual && gNext.pos) { bang.visible = on; bang.position.set(gNext.pos.x, gy + 2.85, gNext.pos.z); const pulse = 0.85 + 0.12 * Math.sin(performance.now() / 280); bang.scale.set(pulse, pulse, 1); }
     else bang.visible = false;
     const T = on ? target() : null;
-    if (T) { bc.visible = true; const y = (T.kind === 'contact' && C[T.id]?.y != null) ? C[T.id].y : world.ground(T.x, T.z); bc.position.set(T.x, y, T.z);
+    if (T && T.kind !== 'course') { bc.visible = true; const y = (T.kind === 'contact' && C[T.id]?.y != null) ? C[T.id].y : world.ground(T.x, T.z); bc.position.set(T.x, y, T.z);
       const d = Math.hypot(W.x - T.x, W.z - T.z), tt = (performance.now() - t0) / 1000;
       ringM.visible = T.kind !== 'contact' && T.kind !== 'fight'; beam.visible = d > 9; beam.material.opacity = Math.min(1, (d - 9) / 12);
       chev.position.y = (T.kind === 'contact' ? 3.05 : 2.4) + Math.sin(tt * 2.4) * 0.12; chev.rotation.y = tt * 1.5; chev.visible = T.kind === 'contact' ? d > 7 : T.kind !== 'fight'; }
@@ -767,29 +857,32 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     { const sp = on ? stepSpot() : null; if (sp) { sSpot.x = sp.x; sSpot.z = sp.z; sSpot.r = sp.r; }
       drawSignalBoard(foot && sp?.gallery && Math.hypot(W.x - sp.x, W.z - sp.z) < 32 ? sp : null);
       const gv = !!sp && !st.fight && !sp.gallery && Math.hypot(W.x - (sp?.x || 0), W.z - (sp?.z || 0)) < 25; glint.visible = gv; if (gv) { glint.position.set(sp.x, world.ground(sp.x, sp.z), sp.z); const k = 0.45 + 0.25 * Math.sin(performance.now() / 260); glint.userData.sp.scale.set(k, k, 1); } }
-    { const S = step(); if (S && foot && !st.fight && !st.ch.hint && !st.ch.hinted && hintReady(st.ch.since, Date.now())) { st.ch.hinted = true; save(); hudSig = ''; toast(`🧭 STUCK?<br><small>open your objective for a map hint (${HINT_AFTER_S} s on this clue)</small>`, 3200); } }
+    { const S = step(); if (S && foot && !cardOpen && !mgBusy && !st.ch.hinted && hintAvailable(S) && hintReady(st.ch.since, Date.now())) { st.ch.hinted = true; save(false); hudSig = ''; toast(`🧭 STUCK?<br><small>open your objective for a map hint (${HINT_AFTER_S} s on this clue)</small>`, 3200); } }
     if (on && !W.freeSwimming) questTick(foot);
     drawWreckBuoy(foot && !!step()?.s.gallery, W, now());
     hud(on, foot, T);
   }
   function hud(on, foot, T) {
     if (qBtn) { const v = !!on && anyActive(); if (qBtn.hidden === v) qBtn.hidden = !v; }
-    const m = mode(), show = on && !!m && !cardOpen && !topLayer() && !document.documentElement.classList.contains('hud-hide');
+    const m = mode(), show = on && !!m && !cardOpen && !mgBusy && !topLayer() && !document.documentElement.classList.contains('hud-hide');
     if (!show) { if (obj.classList.contains('on')) obj.classList.remove('on'); return; }
     const W = walker.w;
-    const raw = T && foot ? Math.round(Math.hypot(W.x - T.x, W.z - T.z)) : null;
+    const pos = foot ? W : ship();
+    const heading = !foot && T?.kind === 'course' ? courseBearing(T, pos) : '';
+    const raw = T && pos && (foot || heading || step()?.s.type === 'cask') ? Math.round(Math.hypot(pos.x - T.x, pos.z - T.z)) : null;
     const d = raw > 99 ? Math.round(raw / 10) * 10 : raw;
     const galleryJob = m === 'ch' && step()?.s.gallery && causewayLight?.top;
-    const travel = galleryJob && foot ? (onGallery(W) ? 'Read the keeper’s signal table' : 'Follow the Causeway Light’s outside stairs') :
+    const portable = m === 'ch' && (step()?.s.type === 'choice' || (step()?.s.type === 'game' && !step()?.s.at));
+    const travel = portable ? '' : galleryJob && foot ? (onGallery(W) ? 'Read the keeper’s signal table' : 'Follow the Causeway Light’s outside stairs') :
       missionTravelHint(m === 'ch' ? step()?.s.type : null, foot, st.ch.carry);
-    const sig = [m, st.ch.cur, st.ch.s, st.ch.ret, st.ch.close, (st.ch.got || []).length, st.ch.wave | 0, st.ch._tl | 0, st.ch.kills, st.ch.wager, st.ch.carry, st.ch.hint, st.ch.hinted, st.fight, st.lq.cur, st.cave.phase, st.cave.msg, travel, d ?? ''].join('|');
+    const sig = [m, st.ch.cur, st.ch.s, st.ch.ret, st.ch.close, (st.ch.got || []).length, st.ch.wave | 0, st.ch._tl | 0, st.ch.kills, st.ch.wager, st.ch.carry, st.ch.hint, st.ch.hinted, st.fight, st.lq.cur, st.cave.phase, st.cave.msg, st.ch.gates, heading, travel, d ?? ''].join('|');
     if (sig !== hudSig) { hudSig = sig; let h = '', o = '';
-      if (m === 'ch') { const S = step(); h = `MISSION ${S.m.i + 1} · ${S.m.title}`; o = objLine(true); }
+      if (m === 'ch') { const S = step(); h = `${S.m.title} · ${stageLabel(S, st.ch)}`; o = objLine(true); }
       else if (m === 'ret') { h = 'QUEST'; o = returnLine(); }
       else if (m === 'lq') { const q = curQuest(); h = `QUEST · ${q.place.toUpperCase()}`; o = q.objective; }
       else { h = 'THE GOLDEN IDOL · SKULL CAVE'; o = st.cave.phase === 'altar' ? `Use the <b>Idol Altar</b> at the back of the cave` : `Take your <b>${IDOL_NEED} idol shards</b> to the <b>Skull Cave</b>`; if (st.cave.msg) o += ` <span class="so-d">· ${esc(st.cave.msg)}</span>`; }
       obj.querySelector('.so-h').textContent = h;
-      obj.querySelector('.so-o').innerHTML = `${o}${d !== null && d > 4 && !st.fight ? `<span class="so-d">· ${d} m</span>` : ''}${travel ? `<span class="so-d">· ${travel}</span>` : ''}`; }
+      obj.querySelector('.so-o').innerHTML = `${o}${d !== null && d > 4 && !st.fight ? `<span class="so-d">· ${heading ? heading + ' ' : ''}${d} m</span>` : ''}${travel ? `<span class="so-d">· ${travel}</span>` : ''}`; }
     // sit right under the top-left HUD stack (captain card + INVENTORY / ⚙ row), whatever its height on this screen
     const tl = document.getElementById('hud-inv-row') || document.getElementById('hud-tl'); const r = tl?.getBoundingClientRect?.();
     const top = r && r.bottom > 0 ? Math.round(r.bottom + 8) : 100, left = r && r.width ? Math.round(r.left) : 8;
@@ -798,6 +891,12 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   }
 
   function objLine(tracker = false) { const S = step(); if (!S) return ''; const s = S.s; let o = s.gallery && !causewayLight?.top ? 'Read <b>the keeper’s orders</b> at the foot of Causeway Light' : s.obj;
+    if (s.type === 'course') {
+      const gate = courseGate(s.course, st.ch.gates);
+      if (gate) o = `Steer between the buoys · <b>${esc(gate.name)}</b> <i>${st.ch.gates+1}/${COURSES[s.course].length}</i>`;
+    }
+    if (tracker && ((s.type === 'game' && !s.at) || s.type === 'choice'))
+      o += ` <span class="so-d">· tap to ${s.type === 'choice' ? 'choose' : 'play'}</span>`;
     if (s.type === 'wager') o += ` <i>${fmtB(st.ch.wager)}/${fmtB(s.need)}</i>`;
     if (s.type === 'fight' && st.fight) o = `Beat the <b>Blackwake raiders</b> in the pit <i>${st.ch.kills | 0}/${s.n || NEED}</i>`;
     if ((s.type === 'sink' || s.type === 'seagold') && (s.n || 1) > 1) o += ` <i>${st.ch.kills | 0}/${s.n}</i>`;
@@ -817,9 +916,10 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   function applyQuestPrestige(lv, accepted) {
     lv = Math.max(0, Math.min(100, lv | 0));
     const stored = st.ch.prestige;
-    if (stored == null && !accepted) { st.ch.prestige = lv; save(); return; }
+    if (stored == null && !accepted) { st.ch.prestige = lv; save(false); return; }
     if (accepted || lv > (stored ?? -1)) {
       const keep = lv;
+      invalidateStep(); if (cardOpen) closeCard('x');
       st.ch = freshChapter(); st.ch.prestige = keep;
       st.lq = { cur: null, i: 0, day: st.lq?.day || '', paid: 0, n: 0 };
       if (st.fight) { st.fight = false; try { pve.clear('story'); unwrapPve(); } catch {} }
@@ -835,6 +935,6 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       hint: () => { st.ch.hint = true; hudSig = ''; }, stuck: () => { st.ch.since = Date.now() - HINT_AFTER_S * 1000 - 1; hudSig = ''; }, invShards: (n) => { invOverride = n === undefined || n === null ? null : +n; hudSig = ''; return invShards(); },
       log: () => chapterLog(st.ch), menu: () => missionMenu(), hubCard, openCard, closeCard, banner, startFight, talk: (id) => talk(C[id]), pve, pay, active: () => anyActive(), mode: () => mode(),
       nextGiver, offerStart, offerClose, questStart, returnLine,
-      reset: () => { st.fight = false; pve.clear('story'); unwrapPve(); st.ch = { done: [], cur: null, s: 0, since: 0, hint: false, carry: false, drop: null, wager: 0, kills: 0, t0: 0, ret: false, close: null }; save(); hudSig = ''; } } };
+      reset: () => { invalidateStep(); st.fight = false; pve.clear('story'); unwrapPve(); st.ch = { done: [], cur: null, s: 0, since: 0, hint: false, carry: false, drop: null, wager: 0, kills: 0, t0: 0, ret: false, close: null }; save(); hudSig = ''; } } };
   return api;
 }

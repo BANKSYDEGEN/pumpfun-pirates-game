@@ -197,7 +197,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       ctx.strokeStyle = paper ? 'rgba(181,21,13,0.6)' : '#ff3b3b'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.arc(a, b, r * (1 + ph * 0.25), 0, 7); ctx.stroke(); ctx.setLineDash([]);
       ctx.lineCap = 'round'; ctx.strokeStyle = '#161616'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(a - sz * 0.6, b - sz * 0.6); ctx.lineTo(a + sz * 0.6, b + sz * 0.6); ctx.moveTo(a + sz * 0.6, b - sz * 0.6); ctx.lineTo(a - sz * 0.6, b + sz * 0.6); ctx.stroke(); // [v153] dark edge: the X reads on sand + parchment
       ctx.strokeStyle = th.x; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a - sz * 0.6, b - sz * 0.6); ctx.lineTo(a + sz * 0.6, b + sz * 0.6); ctx.moveTo(a + sz * 0.6, b - sz * 0.6); ctx.lineTo(a - sz * 0.6, b + sz * 0.6); ctx.stroke(); ctx.lineCap = 'butt'; }
-    if (st.mission && st.mission.kind !== 'contact' && !st.questStart) { const [a, b] = T(st.mission.x, st.mission.z); if (!out(a, b)) storyPin(ctx, a, b, Math.max(6, sz * 0.7)); }
+    if (st.mission && !st.questStart) { const [a, b] = T(st.mission.x, st.mission.z); if (!out(a, b)) storyPin(ctx, a, b, Math.max(6, sz * 0.7)); }
     for (const q of st.shards || []) { const [a, b] = T(q.x, q.z); if (out(a, b)) continue; shardMark(ctx, a, b, Math.max(5.5, sz * 0.55)); } // [story-missions] today's 5 idol shards only
     for (const l of st.loot || []) { const [a, b] = T(l.x, l.z); if (out(a, b)) continue; ctx.fillStyle = '#ffcd77'; ctx.beginPath(); ctx.arc(a, b, sz * 0.32, 0, 7); ctx.fill(); }
     // [minimap-themes] AI ships: red with a dark edge; the Commodore: a gold crown badge (reads on every theme)

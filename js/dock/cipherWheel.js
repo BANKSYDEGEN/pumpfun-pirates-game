@@ -112,7 +112,7 @@ export function playCipherWheel(o, maxFails) {
   }));
   const marks = model.signs.map((mark, i) => {
     const b = button(palette,'',() => { cursor = i; pick(); });
-    const glyph = item(b,'span',mark,'cw-mark'); glyph.setAttribute('aria-hidden','true');
+    if (label(mark) !== mark) { const glyph = item(b,'span',mark,'cw-mark'); glyph.setAttribute('aria-hidden','true'); }
     item(b,'span',label(mark));
     return b;
   });
