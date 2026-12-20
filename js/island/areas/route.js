@@ -10,6 +10,7 @@
 //            L5 Ruin Steps (pillars + fallen arch) before the trailhead
 // Three modules (street / low / high) so each part is built + culled on its own. Nothing pays gold (flags.js).
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Kit, M, box, cyl, hash, jitter, W, C, store, planterSprig } from './common.js';
 import { AREA_GOLD_ON, PENDING } from './flags.js';
 import { JUNGLE_TRAILHEAD as TH } from '../digSpots.js';
@@ -123,10 +124,25 @@ function buildTrail(part, { MATS, OUT, low, H }) {
   for (let a = 1; a < ROUTE.along; a += low ? 3.5 : 2.5) {
     if (inPart(part, a) && !onStair(a)) k.pn += 2;
   }
-  // lamps: post + bracket + lantern (the flame is a separate instanced mesh: lit / unlit per lamp)
+  // Lamp 1 is the tall quest lamp at the cottage/Climb fork. It must remain
+  // unlit until activated, but its flame was buried inside an opaque head.
+  // Keep the head's original editor slot and body silhouette, with open sides.
   const lamps = RT.lamps.filter(l => inPart(part, l.along));
-  for (const l of lamps) { if (!l.onWall) W(k, box(0.28, 0.5, 0.28), C.STONE_D, M(l.x, l.y + 0.25, l.z)); W(k, cyl(0.09, 0.11, 3.2, 6), C.IRON, M(l.x, l.y + 1.9, l.z), false);
-    W(k, box(0.7, 0.08, 0.08), C.IRON, M(l.x, l.y + 3.4, l.z, l.yaw + Math.PI / 2), false); W(k, box(0.44, 0.5, 0.44), 0x3b2a1a, M(l.x, l.y + 3.1, l.z)); W(k, cyl(0, 0.34, 0.26, 4), C.IRON, M(l.x, l.y + 3.48, l.z, Math.PI / 4), false); }
+  let forkHead = null;
+  if (lamps.some(l => l.k === 1)) {
+    const pieces = [box(.44,.05,.44).translate(0,-.225,0), box(.44,.05,.44).translate(0,.225,0)];
+    for (const x of [-.193,.193]) for (const z of [-.193,.193])
+      pieces.push(box(.054,.40,.054).translate(x,0,z));
+    forkHead = mergeGeometries(pieces); pieces.forEach(g => g.dispose());
+  }
+  for (const l of lamps) {
+    if (!l.onWall) W(k, box(.28,.5,.28), C.STONE_D, M(l.x,l.y+.25,l.z));
+    // The original shaft also reached through the flame. End it under the new cage.
+    W(k,cyl(.09,.11,l.k===1 ? 2.55 : 3.2,6),C.IRON,M(l.x,l.y+(l.k===1 ? 1.575 : 1.9),l.z),false);
+    W(k, box(.7,.08,.08), C.IRON, M(l.x,l.y+3.4,l.z,l.yaw+Math.PI/2), false);
+    W(k, l.k===1 ? forkHead : box(.44,.5,.44), l.k===1 ? 0x796141 : 0x3b2a1a, M(l.x,l.y+3.1,l.z), l.k!==1);
+    W(k, cyl(0,.34,.26,4), C.IRON, M(l.x,l.y+3.48,l.z,Math.PI/4), false);
+  }
   // landmarks
   if (part === 'route_low') {
     const s = RT.lm.sign; W(k, box(0.2, 2.8, 0.2), C.WOOD_D, M(s.x, s.y + 1.4, s.z));
@@ -158,7 +174,15 @@ function buildTrail(part, { MATS, OUT, low, H }) {
   near.add(k.build(MATS, OUT));
   // flames: one small mesh per lamp, toggled by the Lamplighter state (19 tiny meshes at most per part; Low: unlit lamps simply hide it)
   const kf = new Kit(); W(kf, box(0.22, 0.3, 0.22), 0xffd75a, M(0, 0, 0), false); const fl = kf.build(MATS, OUT), flames = {};
-  for (const l of lamps) { const g = fl.clone(); g.position.set(l.x, l.y + 3.12, l.z); near.add(g); flames[l.k] = g; }
+  for (const l of lamps) {
+    let g;
+    if (l.k===1) {
+      const flame=new Kit();
+      flame.add(new THREE.OctahedronGeometry(.144,0).scale(.88,1.28,.88),0xffc076,{bucket:'glow',m:M(0,0,0),outline:false});
+      g=flame.build(MATS,OUT);
+    } else g=fl.clone();
+    g.position.set(l.x,l.y+3.12,l.z); near.add(g); flames[l.k]=g;
+  }
   const refresh = () => { const lit = store.get().lamps || {}; for (const [kk, g] of Object.entries(flames)) g.visible = !!lit[kk]; }; refresh();
   return { near, far: null, flames, refresh };
 }
