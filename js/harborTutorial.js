@@ -1,13 +1,13 @@
 // PUMPFUN PIRATES · first-run harbor cutscene.
 // Camera flies a berth-first path around the island (smooth eased lerps, no hard cuts).
 // The player does not walk or press keys to advance. Next / Skip + auto-advance.
-// Shown once (localStorage pfp_harbor_tut_off, separate from the Storm Hunt card). Reopen from pause or the title "?".
+// Full tour is opt-in from pause or the title "?". A first-dock tip uses the existing seen flag.
 import { FALLBACK } from './inventory/shopSpots.js';
 import { toHarbor, t2w, t2wYaw } from './island/coast.js';
 import {
   HARBOR_TUT_KEY, HARBOR_TUT_CSS, harborTutSteps, mountHarborTutPreview, HARBOR_TUT_IDS, harborTutDevice, harborTutInvHint,
 } from './harborTutorialSteps.js';
-import { onPadMode, padConnected } from './gamepad.js';
+import { onPadMode, padConnected, padGlyph } from './gamepad.js';
 
 export { HARBOR_TUT_KEY, harborTutSteps, mountHarborTutPreview, HARBOR_TUT_IDS, harborTutDevice };
 
@@ -594,7 +594,15 @@ export function maybeShowHarborTutorial() {
   try { if (ctx.game && ctx.game.state !== 'playing') return; } catch {}
   try { if (ctx.pvp?.()?.where && ctx.pvp().where !== 'harbor') return; } catch {}
   try { if (ctx.pvp?.()?.spectating) return; } catch {}
-  showHarborTutorial();
+  // A player can already move at this point. Don't hide GO ASHORE or
+  // interrupt the sea-to-shore transition with a long camera tour.
+  if (ctx.onFoot?.()) { markSeen(); return; } // the existing shore contact cue takes over
+  if (ctx.docking?.mode !== 'docked' || ctx.shipHull?.inHull || !ctx.toast) return;
+  const mode = activeDevice();
+  const verb = mode === 'touch' ? 'Tap' : mode === 'pad' ? 'Press ' + padGlyph('Y') + ' to' : 'Press E to';
+  const guide = ctx.firstContact?.() ? '<br><small>Then find Cap’n Redcoat in Harbor Plaza.</small>' : '';
+  ctx.toast(verb + ' <b>GO ASHORE</b>' + guide, 6200);
+  markSeen();
 }
 
 /** Drive the camera this frame. Returns true when the cutscene owns it (main.js / hull skip their cameras). */
@@ -652,7 +660,9 @@ export function tickHarborTutorialStart() {
   if (ctx.hidden?.() || !ctx.on?.()) { startArmed = false; return; }
   try { if (ctx.game && ctx.game.state !== 'playing') return; } catch {}
   try { if (ctx.pvp?.()?.spectating) return; } catch {}
-  if (!startArmed) { startArmed = true; startAt = performance.now() + 1400; return; }
+  // Wait for a valid berth, then let the normal mooring toast finish first.
+  if (!ctx.onFoot?.() && (ctx.docking?.mode !== 'docked' || ctx.shipHull?.inHull)) { startArmed = false; return; }
+  if (!startArmed) { startArmed = true; startAt = performance.now() + 2200; return; }
   if (performance.now() >= startAt) maybeShowHarborTutorial();
 }
 

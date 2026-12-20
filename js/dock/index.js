@@ -1083,7 +1083,7 @@ export async function createDock(ctx) {
   }
   initHarborTutorial({
     camera, controls, game, world, layout, walker, shipHull, touch, pumpfun, plaza, canoe, docking,
-    inventory: () => inventory,
+    inventory: () => inventory, toast, firstContact: () => story?.questStart?.()?.name === "CAP'N REDCOAT",
     getPlayer: ctx.getPlayer, pvp: ctx.pvp, hidden, on: () => on, onFoot: () => onFoot,
     imap, enterHull: enterHullForTut, leaveHull: leaveHullForTut, goAshoreAt, camReset: ctx.camReset,
     goAshoreQuiet, goAboardQuiet,

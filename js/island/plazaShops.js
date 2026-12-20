@@ -260,25 +260,55 @@ const DOCKS_GLB_ON = !(Q && Q.get('docksglb') === '0');
 // Only the nearby desktop timber gets a physical wet specular response: no
 // overlay, additional texture sample, extra mesh, or added render pass.
 export function dockWoodMaterial(low, near = false, ultra = gfxFlags.ultra) {
-  if (low || !near || !ultra || !LIB_ON) return libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp() }), low);
-  const m = libMaterial(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 26, specular: 0x9b8a73 }), false);
+  const wetSpec = !low && near && ultra && LIB_ON;
+  const m = libMaterial(wetSpec
+    ? new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 26, specular: 0x9b8a73 })
+    : new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp() }), low);
+  if (!LIB_ON) return m;
   const base = m.onBeforeCompile, key = m.customProgramCacheKey;
   m.onBeforeCompile = (s, r) => {
     base.call(m, s, r);
+    // Meshopt stores dock positions in a unit box with a node-side metre
+    // scale. Project from actual metres in the dock axes, including chunk
+    // translation, rather than stretching one texture over an entire jetty.
+    s.vertexShader = s.vertexShader.replace('vLibP = position;', `
+      vec3 dockWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+      vec3 dockX = normalize(modelMatrix[0].xyz);
+      vec3 dockZ = normalize(modelMatrix[2].xyz);
+      vLibP = vec3(dot(dockWorld, dockX), dockWorld.y, dot(dockWorld, dockZ));`);
+    // Sun and salt bleach the broad walk surfaces rather than saturating
+    // them like fresh varnished lumber. Retain the original per-board tones.
+    // This is vertex work; the fragment texture/sample count is unchanged.
+    s.vertexShader = s.vertexShader.replace('vLibC = vec2(floor(c * 0.5), mod(c, 2.0)); }', `
+      vLibC = vec2(floor(c * 0.5), mod(c, 2.0));
+      if (abs(vLibC.x - ${LIB_ID.planks_weathered}.0) < 0.25) {
+        // On the walk surface, longer runs and offset grain break up
+        // repeated knots without bending the lines between boards.
+        if (vLibN.y > 0.8) {
+          if (vLibC.y > 0.5) vLibP.z = vLibP.z * 0.61 + 0.57 * sin(vLibP.x * 0.89);
+          else vLibP.x = vLibP.x * 0.61 + 0.57 * sin(vLibP.z * 0.89);
+        }
+        #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+        float silver = dot(vColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+        vColor.rgb = mix(vColor.rgb, silver * vec3(1.13, 1.02, 0.85), 0.26);
+        #endif
+      }
+    }`);
+    if (!wetSpec) return;
     s.fragmentShader = s.fragmentShader.replace('#include <specularmap_fragment>', `#include <specularmap_fragment>
       float piling = 1.0 - step(0.25, abs(vLibC.x - ${LIB_ID.piling_wet}.0));
       float plank = 1.0 - step(0.25, abs(vLibC.x - ${LIB_ID.planks_weathered}.0));
-      // Decks read as worn satin; damp lower pilings darken through capillary wicking.
-      // A wave-height band is enough for wet wood without an animated second water pass.
+      // The splash-line height is now measured in metres above water.
       float wet = piling * (1.0 - smoothstep(0.28, 1.28, vLibP.y));
       float grain = 0.65 + 0.35 * max(0.0, libH);
       diffuseColor.rgb *= mix(vec3(1.0), vec3(0.53, 0.65, 0.68), wet * 0.75);
       specularStrength *= (0.10 + 0.18 * plank + 0.66 * wet) * grain;
     `);
   };
-  m.customProgramCacheKey = () => key.call(m) + '_dock_salt';
+  m.customProgramCacheKey = () => key.call(m) + (wetSpec ? '_dock_metres_salt' : '_dock_metres');
   return m;
 }
+
 function loadDocks(low) {
   if (!DOCKS_GLB_ON) return Promise.resolve(null);
   return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`assets/island/docks${low ? '_low' : ''}.glb`).then(gl => {

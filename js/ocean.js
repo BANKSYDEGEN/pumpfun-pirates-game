@@ -706,7 +706,16 @@ ${low ? `` : `        // Wave faces catch current sky at a glance, but shorter o
         float warmKey = smoothstep(.14,.58,uSunColor.r-uSunColor.b);
         float flash = smoothstep(.08,.6,glint);
         vec3 glintColor = mix(uSunColor,vec3(dot(uSunColor,vec3(.2126,.7152,.0722))),warmKey*.32);
-        col += glintColor * glint * .84 * mix(1.,mix(.38,.80,flash),warmKey);
+        // In calm Harbor water, preserve a bright sun core without washing
+        // whole nearby wave faces with the soft specular tail. Open water,
+        // the grazing horizon mirror and foam still use their original paths.
+        float glintShoulder = 1.0;
+        if (uHarbor && st < .35 && depth < 28.0 && surfaceNear > 0.0) {
+          float shelter = surfaceNear * (1.0-smoothstep(19.0,28.0,depth))
+                     * (1.0-smoothstep(.06,.35,st));
+          glintShoulder = mix(1.0,mix(.39,1.0,smoothstep(.12,.62,glint)),shelter);
+        }
+        col += glintColor * glint * .84 * mix(1.,mix(.38,.80,flash),warmKey) * glintShoulder;
         #else
         // [v343] sun/moon specular path — molten gold at sunrise/sunset, silver at night
         float ndh = max(dot(n, normalize(uSun + V)), 0.0);
