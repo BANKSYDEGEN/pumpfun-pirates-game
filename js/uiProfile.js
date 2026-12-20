@@ -11,7 +11,6 @@
 // (itch.io / Newgrounds): main.js has already removed the wallet nodes there, and the crypto sections stay hidden.
 import { devHook } from './env.js'; // [security L] console/test hook: local dev servers only
 import { ON_PORTAL } from './config.js';
-import { deviceXp, DEVICE_XP_ENABLED, DEVICE_XP_PREFIX } from './deviceXp.js';
 import { refreshProfileProgress } from './accountProgressHud.js';
 import { isValidSolanaAddress, shortWallet, getSavedWallet, saveWallet } from './wallet.js';
 import { badgeHtml } from './prestige.js'; // [prestige] the PRESTIGE badge next to your name
@@ -31,18 +30,6 @@ function trapTab(e, el) {
 const G = () => window.PFP?.game;
 const isBR = () => G()?.mode === 'pvp' && !!window.PFP?.pvp;
 
-const xpN = new Intl.NumberFormat('en-US');
-function paintDeviceXp() {
-  const level = $('pf-xp-level'); if (!level) return;
-  const p = deviceXp.status(), bar = $('pf-xp-bar'), detail = $('pf-xp-detail');
-  level.textContent = p.available || p.xp ? `Level ${p.level}` : 'Storage unavailable';
-  bar.max = p.nextCost || 1; bar.value = p.nextCost ? p.inLevel : 1;
-  bar.hidden = !p.available && !p.xp;
-  detail.textContent = !p.available ? 'New XP may not save in this browser.'
-    : p.nextCost ? `${xpN.format(p.remaining)} XP to level ${p.level + 1}`
-    : 'Maximum device level reached';
-  $('pf-xp-total').textContent = p.available || p.xp ? `${xpN.format(p.xp)} total XP` : '';
-}
 function build() {
   root = document.createElement('div'); root.id = 'profile'; root.className = 'hidden'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-labelledby', 'pf-title'); root.setAttribute('aria-modal', 'true');
   root.innerHTML = `<div class="pf-card">
@@ -56,13 +43,6 @@ function build() {
       <div class="pf-xp-score"><strong data-level>Level —</strong><small data-total></small></div>
       <progress class="pf-progress" aria-label="Account XP toward next level" max="100" value="0" hidden></progress>
       <div class="pf-xp-detail" data-detail role="status">Checking account XP…</div>
-    </section>` : ''}
-    ${DEVICE_XP_ENABLED ? `<section class="pf-xp" aria-labelledby="pf-xp-title">
-      <div class="pf-xp-head"><h3 id="pf-xp-title">Device progression</h3><span>DEVICE ONLY</span></div>
-      <div class="pf-xp-score"><strong id="pf-xp-level">Level 1</strong><small id="pf-xp-total"></small></div>
-      <progress class="pf-progress" id="pf-xp-bar" aria-label="Device XP toward next level" max="100" value="0"></progress>
-      <div id="pf-xp-detail"></div>
-      <p>From Storm Hunt waves, confirmed Pilly Horde waves, and eligible story missions. Saved in this browser only, shared across its sign-ins, and not synced.</p>
     </section>` : ''}
     <section class="pf-sec pf-br" id="pf-brmenu"><button id="pf-brmenu-btn" type="button" class="pvp-btn">SCOREBOARD &amp; SKINS</button></section>
     <div id="pf-private" aria-label="Optional profile settings">
@@ -88,19 +68,17 @@ function build() {
     <div id="pf-goal-anchor" hidden></div>
   </div>`;
   document.body.appendChild(root);
-  if (!ON_PORTAL || DEVICE_XP_ENABLED) {
+  if (!ON_PORTAL) {
     const style = document.createElement('style');
     style.textContent = `#profile .pf-xp{display:grid;gap:6px;text-align:left;padding:11px 13px;margin:9px 0 4px;border:1px solid #8a6a39;border-radius:12px;background:linear-gradient(132deg,rgba(143,101,42,.25),rgba(19,21,25,.72));color:#fff0d2}
 #profile .pf-xp-head,#profile .pf-xp-score{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap}
 #profile .pf-xp h3{font:600 13px/1.25 system-ui,sans-serif;color:#ffe8b7;margin:0}
 #profile .pf-xp-head>span{font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.08em;background:#49371f;border-radius:4px;padding:3px 5px;color:#ffdc9e}
 #profile .pf-xp-score strong{font:700 24px/1.05 system-ui,sans-serif;color:#fff0ca}
-#profile .pf-xp-score small,#profile .pf-xp p,#pf-xp-detail,#profile .pf-xp-detail{font:400 12px/1.35 system-ui,sans-serif;color:#e3cda3}
-#profile .pf-xp p{margin:0;color:#c8bba7}
+#profile .pf-xp-score small,#profile .pf-xp-detail{font:400 12px/1.35 system-ui,sans-serif;color:#e3cda3}
  #profile .pf-progress{width:100%;height:7px;border:0;border-radius:9px;overflow:hidden;appearance:none;-webkit-appearance:none;background:#3d3427;accent-color:#ffd17a}
 #profile .pf-progress[hidden]{display:none} #profile .pf-progress::-webkit-progress-bar{background:#3d3427} #profile .pf-progress::-webkit-progress-value{background:#ffd17a} #profile .pf-progress::-moz-progress-bar{background:#ffd17a}`;
     document.head.appendChild(style);
-    addEventListener('storage', e => { if (isProfileOpen() && (!e.key || e.key.startsWith(DEVICE_XP_PREFIX))) paintDeviceXp(); });
   }
   // the moved nodes (home WAVES pop-up -> profile)
   const lab = $('we-addr')?.closest('label'), msg = $('we-addr-msg'), row = document.querySelector('#waves-entry .wallet-row'), note = $('wallet-note');
@@ -178,7 +156,6 @@ export function openProfile() {
     const panel = $(button.getAttribute('aria-controls')); if (panel) panel.hidden = true;
   }
   paintPrivateStatus();
-  paintDeviceXp();
   if (isBR() && $('pf-link')) renderBR();
   try { window.PFP_ACCT_UI?.renderProfile($('pf-acct')); } catch (e) { console.warn('[account] profile', e); }
   if (g && g.mode !== 'pvp' && g.state === 'playing') { g.state = 'paused'; pausedByUs = true; } // Waves pauses underneath (like ⚙); Battle Royale keeps going
