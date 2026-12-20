@@ -362,7 +362,12 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   }
   function closeCard(ok) { const o = cardOpen; if (!o) return; cardOpen = null; document.documentElement.classList.remove('story-talk'); card.classList.remove('on'); card.innerHTML = ''; releaseCam(); if (ok === 'x') return; if (ok === 'alt') return setTimeout(() => o._alt?.on?.(), 60); (ok ? o.onOk : o.onNo)?.(); }
   addEventListener('keydown', (e) => { if (!cardOpen) return;
-    if (e.target?.closest?.('#story-card summary') && (e.code === 'Enter' || e.code === 'Space')) return;
+    if (e.code === 'Enter' || e.code === 'Space') {
+      if (e.target?.closest?.('#story-card summary')) return;
+      // This optional first-clue button owns native Enter/Space when focused.
+      if (firstDig(step()) && cardOpen._alt?.label === 'SHOW ON MAP' &&
+          e.target?.closest?.('#story-card [data-a="alt"]')) return;
+    }
     if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') { closeCard(cardOpen.okKey === false ? 'x' : true); e.preventDefault(); e.stopImmediatePropagation(); }
     else if (e.code === 'Escape' || e.code === 'Backspace') { closeCard(cardOpen.dismiss ? 'x' : !cardOpen.no); e.preventDefault(); e.stopImmediatePropagation(); }
     else if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
@@ -395,9 +400,17 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     ...s.clue, text: 'Follow the stone causeway to the striped lighthouse. Read the keeper’s tide copy at the foot of the tower. The red marker on it shows the wreckers’ drop.'
   } : s.clue;
   function noteOf(cl) { return cl ? { kind: cl.kind, title: cl.title, text: cl.text } : null; }
-  function hintAlt() { const S = step(); if (!S || st.ch.hint || !hintReady(st.ch.since, Date.now()) || st.fight) return null;
+  const firstDig = (S) => S?.m.id === 'ch1_m1' && S.s.type === 'dig' && S.s.spot === DIG_ID;
+  function hintAvailable(S) {
+    if (!S || st.ch.hint || st.fight) return false;
+    // First clue: let the player choose help immediately, without spoiling the riddle.
+    return firstDig(S) ? !!stepTarget(true) : hintReady(st.ch.since, Date.now());
+  }
+  function hintAlt() { const S = step(); if (!hintAvailable(S)) return null;
     if (!stepTarget(true) && S.s.tip) return { label: 'GET A HINT', on: () => { st.ch.hinted = true; save(); hudSig = ''; toast(`🧭 ${esc(S.s.tip)}`, 4200); } }; // [ch2] sea steps: no fixed spot, a spoken tip
-    return { label: 'SHOW ON MAP', on: () => { st.ch.hint = true; save(); hudSig = ''; toast('🧭 HINT ON YOUR MAP<br><small>a gold route now points the way</small>', 2400); } }; }
+    return { label: 'SHOW ON MAP', on: () => {
+      if (step()?.s !== S.s || st.ch.hint) return;
+      st.ch.hint = true; save(); hudSig = ''; toast('🧭 HINT ON YOUR MAP<br><small>a gold route now points the way</small>', 2400); } }; }
   function missionMenu() { if (cardOpen) return; const h = hubCard(); if (h) openCard({ ...h, remote: true }); }
   function missionCard(m, extra = {}) { return { who: m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1}`, title: m.title, quote: m.brief, reward: rewardLine(), log: logHtml(), ...extra }; }
   function startMission(m) { if (!m || anyActive()) return; st.ch.cur = m.id; st.ch.s = firstStep(m, st.ch); st.ch.ret = false; st.ch.close = null; if (!st.ch.t0) st.ch.t0 = Date.now(); banner(`MISSION ${m.i + 1}`, esc(m.title), 2000); enterStep(true); }
@@ -406,7 +419,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     save(); hudSig = ''; pulse();
     setTimeout(() => showClue(), first ? 2100 : 900); }
   function showClue() { const S = step(); if (!S) return; if (cardOpen) return setTimeout(showClue, 500); const { m, s } = S;
-    const base = { who: s.clue?.who || m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1} · ${s.clue?.kind === 'riddle' ? 'RIDDLE' : s.clue?.kind === 'map' ? 'MAP PIECE' : s.type === 'choice' ? 'YOUR CALL' : 'CLUE'}`, title: m.title, note: noteOf(stepClue(s)), objective: objLine(), ok: 'GOT IT' };
+    const base = { who: s.clue?.who || m.giver, remote: true, kicker: `${chLabel(m)} · MISSION ${m.i + 1} · ${s.clue?.kind === 'riddle' ? 'RIDDLE' : s.clue?.kind === 'map' ? 'MAP PIECE' : s.type === 'choice' ? 'YOUR CALL' : 'CLUE'}`, title: m.title, note: noteOf(stepClue(s)), objective: objLine(), alt: firstDig(S) ? hintAlt() : null, ok: 'GOT IT' };
     if (s.type === 'choice') { const [A, B] = s.options || []; return openCard({ ...base, ok: A?.label || 'AYE', alt: B ? { label: B.label, on: () => choose(B) } : null, onOk: () => choose(A) }); }
     if (s.type === 'game' && !s.at) return openCard({ ...base, ok: 'PLAY', no: 'LATER', onOk: () => playGame(), onNo: () => {} });
     openCard(base); }
@@ -757,7 +770,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       missionTravelHint(m === 'ch' ? step()?.s.type : null, foot, st.ch.carry);
     const sig = [m, st.ch.cur, st.ch.s, st.ch.ret, st.ch.close, (st.ch.got || []).length, st.ch.wave | 0, st.ch._tl | 0, st.ch.kills, st.ch.wager, st.ch.carry, st.ch.hint, st.ch.hinted, st.fight, st.lq.cur, st.cave.phase, st.cave.msg, travel, d ?? ''].join('|');
     if (sig !== hudSig) { hudSig = sig; let h = '', o = '';
-      if (m === 'ch') { const S = step(); h = `MISSION ${S.m.i + 1} · ${S.m.title}`; o = objLine(); }
+      if (m === 'ch') { const S = step(); h = `MISSION ${S.m.i + 1} · ${S.m.title}`; o = objLine(true); }
       else if (m === 'ret') { h = 'QUEST'; o = returnLine(); }
       else if (m === 'lq') { const q = curQuest(); h = `QUEST · ${q.place.toUpperCase()}`; o = q.objective; }
       else { h = 'THE GOLDEN IDOL · SKULL CAVE'; o = st.cave.phase === 'altar' ? `Use the <b>Idol Altar</b> at the back of the cave` : `Take your <b>${IDOL_NEED} idol shards</b> to the <b>Skull Cave</b>`; if (st.cave.msg) o += ` <span class="so-d">· ${esc(st.cave.msg)}</span>`; }
@@ -770,7 +783,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     obj.classList.add('on');
   }
 
-  function objLine() { const S = step(); if (!S) return ''; const s = S.s; let o = s.gallery && !causewayLight?.top ? 'Read <b>the keeper’s orders</b> at the foot of Causeway Light' : s.obj;
+  function objLine(tracker = false) { const S = step(); if (!S) return ''; const s = S.s; let o = s.gallery && !causewayLight?.top ? 'Read <b>the keeper’s orders</b> at the foot of Causeway Light' : s.obj;
     if (s.type === 'wager') o += ` <i>${fmtB(st.ch.wager)}/${fmtB(s.need)}</i>`;
     if (s.type === 'fight' && st.fight) o = `Beat the <b>Blackwake raiders</b> in the pit <i>${st.ch.kills | 0}/${s.n || NEED}</i>`;
     if ((s.type === 'sink' || s.type === 'seagold') && (s.n || 1) > 1) o += ` <i>${st.ch.kills | 0}/${s.n}</i>`;
@@ -780,7 +793,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     if (st.fight && s.type === 'fight' && Array.isArray(s.waves) && s.waves.length > 1) o = `PHASE ${(st.ch.wave | 0) + 1}/${s.waves.length} · beat the <b>${esc(s.foe || 'Blackwake raiders')}</b> <i>${st.ch.kills | 0}/${fightNeed(s)}</i>`;
     if (s.type === 'cask' && !st.ch.carry) o = `The cask went down with your ship: get another from <b>${esc(C[s.from]?.name || 'the fence')}</b>`;
     if (s.type === 'deliver' && !st.ch.carry) o = `You dropped <b>${esc(String(s.item || 'it').toLowerCase())}</b>: pick it back up where you fell`;
-    if (!st.ch.hint && !st.fight && hintReady(st.ch.since, Date.now())) o += ' <span class="so-d">· tap for a hint</span>';
+    if ((tracker || !firstDig(S)) && hintAvailable(S)) o += ' <span class="so-d">· tap for a hint</span>';
     return o; }
   function pitOn() { const S = step(); if (!S) return false; const s = S.s; return s.type === 'fight' || (s.type === 'search' && Array.isArray(s.at) && Math.hypot(s.at[0] - PIT.x, s.at[1] - PIT.z) < PIT.r + 2); }
   if (pay.pending().length) setTimeout(() => toast('💰 FINISHING AN UNPAID QUEST REWARD…', 2000), 15500);

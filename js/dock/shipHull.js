@@ -46,6 +46,34 @@ export const QUARTERS_KITS = Object.freeze([
 ]);
 
 const QW = 11.6, QD = 11.0, QH = 3.95, QPEAK = 4.35, QTH = 0.55, QFLOOR = 0.14;
+// Recolor only the cabin's per-visit materials. Cloth, wood and brass still share
+// their original textures; fittings, rest poses and collision are not movable.
+const CABIN_STYLES = [
+  { label: 'GARNET', colors: { velvet: 0x9a1626, linen: 0xf3eadb, mahogany: 0x8c4624, oak_dark: 0x765032, rug: 0xffffff } },
+  { label: 'NAVY', colors: { velvet: 0x284b83, linen: 0xc3d6e6, mahogany: 0x694839, oak_dark: 0x6c6155, rug: 0xb7c2d5 } },
+  { label: 'SEA GREEN', colors: { velvet: 0x267259, linen: 0xe2e6ce, mahogany: 0x995c36, oak_dark: 0x876645, rug: 0xc0d0a9 } },
+];
+function paintCabin(room, style) {
+  const mats = room.userData.qMats;
+  for (const [k, value] of Object.entries(style.colors)) mats[k].color.setHex(value);
+}
+// One reversible wall decoration using an existing official in-game portrait.
+// Both mounts are above the free exit approach and have no floor collider.
+const PICTURE_ACTIONS = ['HANG PORTRAIT · PORT', 'MOVE PORTRAIT · STARBOARD', 'STOW PORTRAIT'];
+const PICTURE_LOCATIONS = ['STOWED', 'PORT', 'STARBOARD'];
+function mountCabinPicture(room, slot) {
+  let frame = room.getObjectByName('qs_session_portrait');
+  if (!slot) { if (frame) frame.visible = false; return; }
+  if (!frame) {
+    const M = room.userData.qMats;
+    frame = new THREE.Group(); frame.name = 'qs_session_portrait'; frame.rotation.y = Math.PI;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.77, 0.84, 0.065), M.gold);
+    const print = new THREE.Mesh(new THREE.PlaneGeometry(0.67, 0.74), M.portrait[33]);
+    print.position.z = 0.034; frame.add(back, print); room.add(frame);
+  }
+  frame.position.set(slot === 1 ? -1.63 : 1.62, QFLOOR + 2.65, QD / 2 - 0.082);
+  frame.visible = true;
+}
 /** Tumblehome: how far the hull planking leans in at height y above the deck (0 at deck, 0.55 m at deck-head). */
 export function quartersWallInset(y) { const z = Math.max(0, Math.min(QH, y)); return QTH * (z / QH) * (z / QH); }
 /** Cambered deck-head height above the deck at athwartships x (QH at hull, QPEAK on centreline). */
@@ -1025,6 +1053,13 @@ export function createShipHull({
   document.body.appendChild(leaveBtn);
 
   let inHull = false, interior = null, roomOrigin = null, returnCtx = null, busy = false, camHold = false;
+  let cabinStyle = 0, cabinPicture = 0; // Session-only. Never enters ship/account state or browser storage.
+  function restActions(rp) {
+    return {
+      a: { label: rp.label, key: 'E', primary: true, tag: rp.tag },
+      b: rp.tag === 'desk' ? { label: `CABIN STYLE · ${CABIN_STYLES[cabinStyle].label}`, key: 'Q', tag: 'cabin_style' } : null,
+    };
+  }
   const rest = createRest({ walker, pirate, getOrigin: () => (inHull && interior && roomOrigin ? roomOrigin : null) }); // [bed-desk]
   const hiddenPeers = new Set();
   let _ground, _water, _stand, _blocked;
@@ -1103,6 +1138,8 @@ export function createShipHull({
   function placeRoom() {
     if (interior) { scene.remove(interior); disposeInterior(interior); interior = null; }
     interior = buildCaptainsQuartersRoom({ low });
+    if (cabinStyle) paintCabin(interior, CABIN_STYLES[cabinStyle]);
+    if (cabinPicture) mountCabinPicture(interior, cabinPicture);
     const ox = 3200, oz = 3200, oy = 140;
     roomOrigin = { x: ox, y: oy, z: oz };
     interior.position.set(ox, oy, oz);
@@ -1251,18 +1288,37 @@ export function createShipHull({
       if (d < 1 && d < bd) { bd = d; best = { tag, label: sp.label, primary: true, key: 'E' }; }
     }
     { const rp0 = restPrompt(interior.userData.rest, lx, lz), rr = rp0 && interior.userData.rest?.[rp0.tag]?.r; // [shore-pad] bed / desk / wardrobe compete with the same ratio
-      if (rp0 && rr && rp0.dist / rr < bd) return { a: { label: rp0.label, key: 'E', primary: true, tag: rp0.tag }, b: null }; }
+      if (rp0 && rr && rp0.dist / rr < bd) return restActions(rp0); }
     if (best?.tag === 'pilly_companion') return { a: best, b: null };
     if (best?.tag === 'parrot_cage') return { a: best, b: null };
     if (best?.tag?.startsWith('crew_')) return { a: best, b: null };
     if (best?.tag === 'chest') return { a: { label: 'OPEN STORAGE', key: 'E', primary: true, tag: 'chest' }, b: null };
-    if (best?.tag === 'exit') return { a: { label: 'LEAVE HULL', key: 'E', primary: true, tag: 'leave' }, b: null };
+    if (best?.tag === 'exit') return {
+      a: { label: 'LEAVE HULL', key: 'E', primary: true, tag: 'leave' },
+      b: { label: PICTURE_ACTIONS[cabinPicture], key: 'Q', tag: 'cabin_picture' },
+    };
     const rp = restPrompt(interior.userData.rest, lx, lz); // [bed-desk] at the berth / the chart table
-    if (rp) return { a: { label: rp.label, key: 'E', primary: true, tag: rp.tag }, b: null };
+    if (rp) return restActions(rp);
     return { a: null, b: null };
   }
 
   function act(tag) {
+    if (tag === 'cabin_style') {
+      // Recheck the live spot: a stale prompt cannot recolor from another room or while seated.
+      if (prompts()?.b?.tag !== tag) return false;
+      cabinStyle = (cabinStyle + 1) % CABIN_STYLES.length;
+      const next = CABIN_STYLES[cabinStyle];
+      paintCabin(interior, next);
+      toast(`CABIN STYLE · ${next.label}<small>This session only</small>`, 2000);
+      return true;
+    }
+    if (tag === 'cabin_picture') {
+      if (prompts()?.b?.tag !== tag) return false;
+      cabinPicture = (cabinPicture + 1) % PICTURE_ACTIONS.length;
+      mountCabinPicture(interior, cabinPicture);
+      toast(`PORTRAIT · ${PICTURE_LOCATIONS[cabinPicture]}<small>This session only</small>`, 2000);
+      return true;
+    }
     if (tag === 'pilly_companion' && inHull) { window.PFP_PILLY?.open(); return true; }
     if (tag === 'parrot_cage' && inHull) { openParrotCage?.(); return true; }
     if (tag?.startsWith('crew_') && inHull) { openCrewRoom?.(Number(tag.slice(5))); return true; }

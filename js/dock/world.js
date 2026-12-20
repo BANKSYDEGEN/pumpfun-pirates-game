@@ -16,7 +16,7 @@ import { upgradeRiver, mouthSink, mouthSea } from '../island/riverWater.js';
 import { createRiverCurrent } from '../island/riverCurrent.js';
 import * as LH_CLIMB from './lighthouseClimb.js';
 import { fortCameraFraction } from '../island/areas/fort.js';
-import { CAM_ROOMS } from '../island/plazaTown.js'; // [clothes-aaa] indoor camera boxes (walk-in shops) // [clean-water] AAA river/lagoon/falls (&riverfx=0 = old)
+import { CAM_ROOMS, HQ_PLAZA_CLEAR, LAMPS } from '../island/plazaTown.js'; // [clothes-aaa] indoor camera boxes (walk-in shops) // [clean-water] AAA river/lagoon/falls (&riverfx=0 = old)
 
 const GOLD = 0xffc93c;
 
@@ -141,7 +141,13 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const skull = await skullP;
   await fontP;
   const atlas = makeAtlas(skull);
-  const MATS = { toon: islandSurface(toon(0xffffff, null, { vertexColors: true }), { low: LOW, road: FM.roadMask(LOW) }), sway: islandSurface(toon(0xffffff, null, { vertexColors: true }), { low: LOW, uTime, sway: true }),
+  // The two actual plaza lamps above the first-contact lane, in Foot metres.
+  // Skip legacy plaza and debug lighting so the old real lamps aren't doubled.
+  const plazaLamps = !LOW && FM.PLAZA_SHOPS_ON && FM.PLAZA_SHOPS_ON !== FM.PLAZA_SHOPS &&
+    !/[?&]islandlights=1(?:&|$)/.test(bootSearch) && layout.CO?.t2w
+    ? LAMPS.filter(([lx,lz]) => lx > 0 && lx < 32 && !HQ_PLAZA_CLEAR(lx,lz)).map(([lx,lz]) => layout.CO.t2w(lx,lz))
+    : null;
+  const MATS = { toon: islandSurface(toon(0xffffff, null, { vertexColors: true }), { low: LOW, road: FM.roadMask(LOW), plazaLamps }), sway: islandSurface(toon(0xffffff, null, { vertexColors: true }), { low: LOW, uTime, sway: true }),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), atlas: toon(0xffffff, atlas.tex, { side: THREE.DoubleSide }) };
   for (const m of [MATS.toon, MATS.sway]) nanSafe(m);
   const swashPilot = !LOW && FM.CO?.COAST_ON && new URLSearchParams(bootSearch).get('shorepilot') === '1'

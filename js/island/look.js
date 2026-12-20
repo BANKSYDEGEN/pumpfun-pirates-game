@@ -475,10 +475,40 @@ export function beachSwashUniforms(ocean, coast, toHarbor) {
     uSwashLast:{value:waves.value.map(w=>new THREE.Vector4(Math.cos(phase(w,1.87)),Math.sin(phase(w,1.87)),0,0))},
     uSwashCove:{value:blockCove} };
 }
-export function islandSurface(mat, { low, uTime = null, sway = false, cards = null, road = null, swashPilot = null }) {
+// Reuse the existing sky's hemisphere colour to fade the authored lamp
+// falloff; no light objects, textures or per-frame updates. Only walkable
+// harbor stone near the real plaza lanterns receives the spill.
+function plazaLampFragment(anchors) {
+  const coords = anchors.filter(p => p.length === 2 && p.every(Number.isFinite)).slice(0, 4)
+    .map(([x,z]) => `plazaSpill = max(plazaSpill, plazaFalloff(vOP.xz - vec2(${x.toFixed(3)}, ${z.toFixed(3)})));`).join(' ');
+  if (!coords) return null;
+  return {
+    decl: `
+float plazaFalloff(vec2 p) {
+  float rr=dot(p,p), t=clamp(1.0-rr/88.0,0.0,1.0);
+  return t*t/(1.0+0.085*rr);
+}
+`,
+    light: `
+#if NUM_HEMI_LIGHTS > 0
+  if ((isM == 10 || isM == 25) && abs(vOP.y - 2.73) < 0.14 && vON.y > 0.85 &&
+      vOP.x > -650.0 && vOP.x < -606.0 && vOP.z > -101.0 && vOP.z < -52.0) {
+    float plazaNight = 1.0 - smoothstep(0.17, 0.52, hemisphereLights[0].skyColor.r);
+    if (plazaNight > 0.0) {
+      float plazaSpill = 0.0;
+      ${coords}
+      outgoingLight += diffuseColor.rgb * vec3(1.0,0.70,0.40) * (0.43*plazaNight*plazaSpill);
+    }
+  }
+#endif
+`
+  };
+}
+export function islandSurface(mat, { low, uTime = null, sway = false, cards = null, road = null, swashPilot = null, plazaLamps = null }) {
   const swash = !low && HARBOR_SURFACE_ON && swashPilot;
   const tex = detailTexture(low);
   const cinematic = !low && gfxFlags.ultra;
+  const plaza = !low && plazaLamps ? plazaLampFragment(plazaLamps) : null;
   mat.gradientMap = softRamp();
   mat.onBeforeCompile = (s) => {
     if (road) {
@@ -491,12 +521,12 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
     if (swash) Object.assign(s.uniforms,swash);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VERT_DECL + (cards ? CARD_VDECL : '') + (sway ? SWAY_DECL : '') + (swash ? '\nvarying vec3 vSwashWorld;\n' : ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY + (cards ? 'vCUv = aCardUv;\n' : '') + (sway ? SWAY_BODY : '') + (swash ? 'vSwashWorld = (modelMatrix * vec4(position, 1.0)).xyz;\n' : ''));
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + fragDecl(low) + (cards ? CARD_FDECL : '') + (swash ? SHORE_SWASH_FRAG : ''))
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + fragDecl(low) + (cards ? CARD_FDECL : '') + (swash ? SHORE_SWASH_FRAG : '') + (plaza?.decl || ''))
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + fragColor(low, !!cards, road, cinematic, swash))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (low ? '' : FRAG_BUMP))
-      .replace('#include <opaque_fragment>', (low || cinematic ? '' : FRAG_RIM) + '#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', (low || cinematic ? '' : FRAG_RIM) + (plaza?.light || '') + '#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => `isl_surf_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}${swash ? '_beachswash' : ''}`;
+  mat.customProgramCacheKey = () => `isl_surf_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}${swash ? '_beachswash' : ''}${plaza ? '_quay_lamps' : ''}`;
   return mat;
 }
 // instanced grass with wind sway (tip-weighted, per-instance phase)

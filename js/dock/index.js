@@ -186,6 +186,7 @@ export async function createDock(ctx) {
   let mapSt = {};
   function minimapState(st) {
     const W = walker.w, peers = [...(st.peers || [])];
+    const C = canoe?.mode === 'canoe' ? canoe.state : null;
     for (const p of fnet.peers.values()) { // [v340] on-foot: squadmates green, other players black
       let squad = false; try { const pv = ctx.pvp?.(); squad = !!(pv?.isHbSquadPeer?.(p) || pv?.isHarborSquadMate?.(p) || pv?.isSquadMate?.(p.id)); } catch {}
       peers.push({ x: p.x, z: p.z, foot: true, squad, id: p.id, name: p.name }); // [v678] + name for the minimap nametag
@@ -193,7 +194,7 @@ export async function createDock(ctx) {
     const crew = onFoot && crewF?.active ? crewF.list.map(c => ({ x: c.x, z: c.z })) : []; // [minimap-themes] your crew on the radar
     const demo = typeof window !== 'undefined' && typeof window.PFP_MAP_DEMO === 'function' && onFoot ? window.PFP_MAP_DEMO({ x: W.x, z: W.z }) : null; // dev: icon shots (tools)
     if (demo) { peers.push(...(demo.peers || []).map(q => ({ ...q, squad: !!q.squad }))); crew.push(...(demo.crew || [])); }
-    return { ...st, peers, crew, ai: [...(st.ai || []), ...(demo?.ai || [])], me: onFoot ? { x: W.x, z: W.z, y: W.y, yaw: W.yaw, foot: true, chartWalk: !W.ride && !W.body.swim } : null, dig: treasure.target() || (typeof window !== 'undefined' && window.PFP_MAP_TARGET) || st.dig || null, mission: story?.target() || null, contacts: story?.blips() || null, questStart: story?.questStart?.() || null, shards: idolShards?.mapList() || null }; // [story-missions] gold route + contact blips
+    return { ...st, peers, crew, ai: [...(st.ai || []), ...(demo?.ai || [])], me: onFoot ? { x: W.x, z: W.z, y: W.y, yaw: W.yaw, foot: true, chartWalk: !W.ride && !W.body.swim } : C ? { x: C.cx, z: C.cz, yaw: C.cyaw, foot: false, chartWalk: false } : null, dig: treasure.target() || (typeof window !== 'undefined' && window.PFP_MAP_TARGET) || st.dig || null, mission: story?.target() || null, contacts: story?.blips() || null, questStart: story?.questStart?.() || null, shards: idolShards?.mapList() || null }; // [story-missions] gold route + contact blips
   }
   const openIsleMap = () => { if (on && game.state === 'playing' && !treasure.isOpen) imap.open(() => minimapState(mapSt)); };
   const radarEl = document.getElementById('radar');
@@ -858,7 +859,7 @@ export async function createDock(ctx) {
       } else pill(isleSafeTag, false);
     } else {
       pill(isleSafeTag, false);
-      if (s._safe) pill(safeTag, false); // [v176] BANKSY: no ⚓ SAFE HARBOR pill (it covered the top hint); the zone itself is unchanged
+      if (canoe?.mode === 'canoe' || s._safe) pill(safeTag, false); // The ship grace pill only belongs to the player controlling the ship.
       else if (g > 0) pill(safeTag, true, 'grace', `NO FIRING · ${Math.ceil(g)}`);
       else pill(safeTag, false);
     }
