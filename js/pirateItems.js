@@ -2325,6 +2325,14 @@ function crownHairAttach(p, geo, name) {
   const names = skel.bones.map((b) => b.name.replace(/[^A-Za-z0-9]/g, '').toLowerCase()), iH = names.indexOf('head'); if (iH < 0) return null;
   const mat = body.material.clone(); mat.side = THREE.FrontSide; mat.onBeforeCompile = body.material.onBeforeCompile; mat.customProgramCacheKey = body.material.customProgramCacheKey;
   Object.assign(mat, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  if (p._solidHair) {
+    // Its triangles face down. Also show the lit surface when seen from above.
+    mat.side = THREE.DoubleSide;
+    // The crown pad is entirely hair. Its projected UVs cross unrelated atlas islands.
+    const n = geo.getAttribute('position').count;
+    geo.setAttribute('_hairCover', new THREE.BufferAttribute(new Uint8Array(n).fill(255), 1, true));
+    if (p._plaitFlow) geo.setAttribute('_v8Plait', new THREE.BufferAttribute(new Uint8Array(n), 1, true));
+  }
   const mesh = new THREE.Mesh(geo, mat); mesh.name = name; mesh.frustumCulled = false;
   let holder = skel.bones[iH].children.find((c) => c.name === 'crown_hair_pad');
   if (!holder) {

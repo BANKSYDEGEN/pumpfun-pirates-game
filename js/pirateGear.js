@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { birdFlight, birdTick, newBirdState } from './petMotion.js';   // [Raul items redo 2] parrot flight
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { FEMALE_HAIR_DEFAULT } from './femaleHair.js';
 import { finishGear, TINTS, v5Fwd, v5Inv, v5Hat, loadPirateGLB } from './pirateGLB.js';
 // [v360 BANKSY t1917u] V7 bodies: the Meshy parrots (crowned = gold / diamond, plain = blue), feet on the shoulder at V7_SEAT
 const MESHY_PARROT = { parrot_gold: 'crown', parrot_diamond: 'crown', parrot_blue: 'plain' }, V7_SEAT = [0.25, 0.76, 0.06], V7_PARROT_S = 0.7, _mp = new Map();
@@ -72,7 +73,7 @@ export const EYE_SWATCHES = Object.freeze([
   ['RED', '#d8262c'], ['GOLD', '#f2c230'], ['VIOLET', '#8a4ad8'],
 ]);
 export const HAIR_SWATCHES = Object.freeze([
-  ['BLACK', '#161616'], ['DARK BROWN', '#2b1b12'], ['BROWN', '#4a2c17'], ['CHESTNUT', '#7a4a22'], ['GINGER', '#b5401f'], ['BLOND', '#d9b25a'],
+  ['BLACK', '#161616'], ['DARK BROWN', '#2b1b12'], ['BROWN', '#4a2c17'], ['CHESTNUT', '#7a4a22'], ['GINGER', '#b5401f'], ['BLOND', FEMALE_HAIR_DEFAULT],
   ['PLATINUM', '#ece0bc'], ['GREY', '#8a8a8a'], ['WHITE', '#f2f0ea'], ['BLUE', '#2a6df4'], ['PINK', '#e05aa8'], ['GREEN', '#2f9e4f'], ['PURPLE', '#7b3fbf'],
 ]);
 // CLOTHES COLOUR (BANKSY: "can change clothes colors"): free; 0 = MATCH SHIP SKIN (the default, as before), 1..12 = these. APPEND-ONLY.
@@ -692,6 +693,7 @@ function sampleLiveHairHex(p) {
 export function crownHairHex(p, g) {
   const hr = g?.hairColor > 0 ? HAIR_SWATCHES[g.hairColor - 1]?.[1] : null; if (hr) return hr;
   if (p?._v7Tint?.v7On?.value?.y) return '#' + p._v7Tint.v7Hair.value.getHexString();
+  if (p?._solidHair) return FEMALE_HAIR_DEFAULT;
   return sampleLiveHairHex(p) || (p?.v7 ? (p.female ? '#dba16a' : '#d5a848') : hairHexOf(p, g));
 }
 export const raulItemOf = (slot, id, gear) => { const r = RAUL[`${slot}:${id}`]; return r ? rv(r[1], normalizeGear(gear)) : null; };

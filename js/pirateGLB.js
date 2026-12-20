@@ -6,6 +6,8 @@
 // material (3 draw calls with the face). Low ('pirate_lo_body'): unlit baked-light atlas (2 draw calls with the face).
 // Milestone 1 (starter bases only): shirtless male / wrap-top female, plain pants, basic boots, hair + face. Shop items: js/pirateItems.js.
 import * as THREE from 'three';
+import { femaleHairCover, FEMALE_HAIR_DEFAULT } from './femaleHair.js';
+export { femaleHairCover };
 import { sharedBodyClips } from './onfoot/retarget.js';
 import { locomotionClip } from './onfoot/locomotion.js';
 import { gfxFlags } from './phoneMode.js';
@@ -35,7 +37,7 @@ export const PIRATE_GLB = {
 };
 // [Emerly V7 female] BANKSY t1900u "let meshi do all the work just rig it": the Meshy V7 female mesh / texture / normals / hands / braid
 // UNTOUCHED (uniform scale only); the 13 game bones were moved onto HER joints instead (same names / orientations / clips).
-// Default look = the Meshy paint as-is; her own tint mask ('v7tint' extras) only applies when a player PICKS a skin / hair / eye colour.
+// Female hair has a solid swatch. The original atlas still supplies her face, skin, eyes, cloth and tattoos.
 // Build: tools/v7/build_female.py. V6 = load fallback.
 export const PIRATE_GLB_V5 = {
   male: { hi: 'assets/pirates/pirate_male_v5_hi.glb', lo: 'assets/pirates/pirate_male_v5_lo.glb' },
@@ -267,13 +269,14 @@ export function applyV8Finish(shader, female = false, femaleFlow = false) {
   return shader;
 }
 
+const blondeLinear = new THREE.Color(FEMALE_HAIR_DEFAULT).toArray().join(',');
 function v7Material(src, p, low, tint) {
   let cfg = null; try { cfg = typeof tint === 'string' ? JSON.parse(tint) : tint || null; } catch {}   // [Emerly V7 female] per-body mask
   const key = cfg?.mask || ('assets/pirates/v7_male_tint' + (low ? '_lo' : '') + '.webp');
   v7MaskTexture(key);
   // [Emerly V7 female] her Meshy normal map rides along on High (keeps the sculpted hair / cloth relief of the approved render)
   const m = new THREE.MeshLambertMaterial({ name: 'v7body', map: src.map, normalMap: (!low && cfg && src.normalMap) || null, side: THREE.DoubleSide });
-  const v8 = !!p.v8;
+  const v8 = !!p.v8, solid = !!p._solidHair;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, p._v7Tint, { v7Mask: { value: _v7Masks[key] } });
     s.vertexShader = 'varying vec3 vBind7; varying vec3 vFwd7;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBind7 = position;').replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n vec3 fw7 = vec3(0., 0., 1.);\n #ifdef USE_SKINNING\n fw7 = (skinMatrix * vec4(fw7, 0.)).xyz;\n #endif\n vFwd7 = normalize(normalMatrix * fw7);');
@@ -281,14 +284,29 @@ function v7Material(src, p, low, tint) {
       float lidK7 = 0.0;
       vec3 mask7 = texture2D(v7Mask, vMapUv).rgb;
       vec3 base7 = diffuseColor.rgb;
-      // Relative luminance keeps the painted folds, freckles and carved hair detail.
+      // Preserve the painted folds and freckles outside the new hair region.
       float skin7 = dot(base7, vec3(.2126,.7152,.0722)) / .43;
-      float hair7 = dot(base7, vec3(.2126,.7152,.0722)) / .38;
       diffuseColor.rgb = mix(diffuseColor.rgb, v7Skin * skin7, mask7.r * v7On.r);
-      diffuseColor.rgb = mix(diffuseColor.rgb, v7Hair * hair7, mask7.g * v7On.g);
+      ${solid ? '' : `
+      float hair7 = dot(base7, vec3(.2126,.7152,.0722)) / .38;
+      diffuseColor.rgb = mix(diffuseColor.rgb, v7Hair * hair7, mask7.g * v7On.g);`}
       diffuseColor.rgb = mix(diffuseColor.rgb, v7Iris * max(.16, base7.b / .6), mask7.b * v7On.b);
+      ${solid ? `
+      // One albedo for every lock, independent of skin, texture and mip level.
+      // Only the edge where hair meets skin or leather is antialiased.
+      float cover7 = smoothstep(.30,.54,vHairCover7);
+      // Round the edge at the centre part where long forehead triangles
+      // meet the fringe. Keep the overhanging locks and crown pad intact.
+      float edge7 = (1.0-smoothstep(.064,.094,abs(vBind7.x))) * smoothstep(1.185,1.21,vBind7.y)
+        * smoothstep(.14,.16,vBind7.z) * (1.0-smoothstep(.18,.19,vBind7.z));
+      float line7 = smoothstep(1.225,1.229,vBind7.y + .72*vBind7.x*vBind7.x);
+      cover7 = mix(cover7,line7,edge7);
+      vec3 dye7 = v7On.g > .5 ? v7Hair : vec3(${blondeLinear});
+      diffuseColor.rgb = mix(diffuseColor.rgb, dye7, cover7);
+      mask7.g = 0.0; // disable painted streaks, dark roots and strand gloss
+      mask7.rb *= 1.0 - cover7;` : ''}
     `).replace('#include <color_fragment>', `#include <color_fragment>
-      if (v7Face.x > 0.001 || v7Face.y > 0.001) {
+      if (${solid ? 'cover7 < .5 && ' : ''}(v7Face.x > 0.001 || v7Face.y > 0.001)) {
         vec3 lid7 = mix(v7Lid, v7Skin * (dot(v7Lid, vec3(.2126,.7152,.0722)) / .43), v7On.r);
         vec3 fm7 = texture2D(v7FaceM, vMapUv).rgb;   // the painted eyes (+ their outline), traced per texel
         for (int e = 0; e < 2; e++) { vec3 c7 = e == 0 ? v7EyeL : v7EyeR; vec2 d7 = (vBind7.xy - c7.xy) / (v7FaceS.xy * vec2(1.12, 1.0)); float in7 = e == 0 ? fm7.r : fm7.g;
@@ -303,6 +321,13 @@ function v7Material(src, p, low, tint) {
           else if (r7 < 1.5) diffuseColor.rgb *= 0.75; }   // lip shadow
       }
     `);
+    if (solid) {
+      s.vertexShader = 'attribute float _hairCover; varying float vHairCover7;\n' +
+        s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHairCover7 = _hairCover;');
+      // Use the sculpted normals on hair, keeping the detail map on the rest.
+      s.fragmentShader = 'varying float vHairCover7;\n' + s.fragmentShader.replace('#include <normal_fragment_maps>',
+        '#include <normal_fragment_maps>\n normal = normalize(mix(normal,nonPerturbedNormal,cover7));');
+    }
     if (!low) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
       float contour = pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.0);
       outgoingLight += contour * (1.0-lidK7) * ${v8 ? 'outgoingLight' : 'diffuseColor.rgb'} * vec3(0.16,0.145,0.12);
@@ -332,7 +357,7 @@ function v7Material(src, p, low, tint) {
       applyV8Finish(s, p.female, !!p._plaitFlow);
     }
   };
-  m.customProgramCacheKey = () => v8 ? ('v8-look-iris-' + (p.female ? 'f' : 'm') + (p._plaitFlow ? '-plait-flow2' : '') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour') + (p._plaitFlow ? '-plait-flow2' : ''); return m;
+  m.customProgramCacheKey = () => (solid ? 'solid-hair-' : '') + (v8 ? ('v8-look-iris-' + (p.female ? 'f' : 'm') + (p._plaitFlow ? '-plait-flow2' : '') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour') + (p._plaitFlow ? '-plait-flow2' : '')); return m;
 }
 let _grad = null;
 // The supplied label is "<slot> <asset id>". Matching whole categories keeps
@@ -715,6 +740,14 @@ export class PirateGLB {
         if (this.female && v8HairRefine && o.isSkinnedMesh && this._url === PIRATE_GLB.female[this.lod]) {
           o.geometry = femaleV8HairGeometry(o.geometry, low || !this.v8);
           if (((this.v8 && !low) || lowPlait) && v8PlaitFlow && o.geometry.hasAttribute('_v8Plait')) this._plaitFlow ||= { phase: 0, energy: 0, offset: { value: new THREE.Vector4(0,.0115,0,0) } };
+        }
+        if (this.female && o.isSkinnedMesh &&
+            (this._url === PIRATE_GLB.female[this.lod] || this._url === 'assets/pirates/pirate_female_v7_crew.glb')) {
+          const cover = femaleHairCover(o.geometry);
+          if (cover) {
+            o.geometry.setAttribute('_hairCover', cover);
+            this._solidHair = true;
+          }
         }
         o.material = v7Material(o.material, this, low, o.userData.v7tint);
         return;

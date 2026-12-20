@@ -3,7 +3,7 @@
 // Stable generic outfit/dye variants never grant items or alter the player's saved Crew Shop uniform.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { loadPirateGLB, TINTS } from './pirateGLB.js';
+import { loadPirateGLB, TINTS, femaleHairCover } from './pirateGLB.js';
 import { sharedBodyClips } from './onfoot/retarget.js';
 import { SKIN_SWATCHES, HAIR_SWATCHES, EYE_SWATCHES } from './pirateGear.js';
 import { skullTexture, ITEM_BY_ID } from './pirateItems.js';
@@ -45,6 +45,12 @@ function bake(gltf, clipName, time, slot) {
   let bodyEnd = 0; const main0 = body;
   for (const src of [body, ...extra]) { if (src !== main0 && !bodyEnd) bodyEnd = out.pos.length; // [v121] v5: the painted eyes are their own skinned mesh on the SAME atlas layout -> baked in with the body
   const body = src;
+  // Clothing can move vertices but preserves their order and attributes.
+  // Reuse the original paint after fitting. Bare crew load directly from GLB.
+  const cover = slot === 2 && src === main0
+    ? body.geometry.getAttribute('_hairCover') || femaleHairCover(body.geometry) : null;
+  const index = body.geometry.index, hairTag = TINTS.indexOf('hair');
+  let hairTriangle = false;
   { const g = body.geometry = body.geometry.index ? body.geometry.toNonIndexed() : body.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv,
       Cc = g.attributes.color, T = g.attributes._tint, J = g.attributes.skinIndex, W = g.attributes.skinWeight, bm = body.skeleton.boneMatrices;
     const full = new THREE.Matrix4();
@@ -55,8 +61,20 @@ function bake(gltf, clipName, time, slot) {
         for (let e = 0; e < 16; e++) _m.elements[e] += _t.elements[e] * w; if (w > bw) { bw = w; best = j; } }
       full.copy(body.matrixWorld).multiply(body.bindMatrixInverse).multiply(_m).multiply(body.bindMatrix); _n3.setFromMatrix4(full);
       _n.fromBufferAttribute(N, i).applyMatrix3(_n3).normalize(); out.nrm.push(_n.x, _n.y, _n.z);
-      out.uv.push(U ? U.getX(i) + (src === main0 ? slot : /^v5_tattoo/.test(src.name) ? 6 : slot + 10) : -1, U ? U.getY(i) : -1); // [crew holes] the eyes sample their OWN map (slots 5 / 6 = tE0 / tE1): their uvs are the old albedo layout, not the per-part body atlas (streaked eyes)
-      out.col.push(Cc ? Cc.getX(i) : 1, Cc ? Cc.getY(i) : 1, Cc ? Cc.getZ(i) : 1); out.tint.push(T ? Math.round(T.getX(i)) : -1);
+      // Keep the whole triangle on the same atlas slot. The white sample
+      // used by the crown pad lets the seat's swatch supply all the colour.
+      if (cover && i % 3 === 0) {
+        const v = index ? index.array : null;
+        hairTriangle = cover.getX(v ? v[i] : i) + cover.getX(v ? v[i+1] : i+1) + cover.getX(v ? v[i+2] : i+2) > 1.5;
+      }
+      if (hairTriangle) {
+        out.uv.push(8.75, 0); out.col.push(1, 1, 1); out.tint.push(hairTag);
+      } else {
+        out.uv.push(U ? U.getX(i) + (src === main0 ? slot : /^v5_tattoo/.test(src.name) ? 6 : slot + 10) : -1, U ? U.getY(i) : -1); // [crew holes] the eyes sample their OWN map (slots 5 / 6 = tE0 / tE1): their uvs are the old albedo layout, not the per-part body atlas (streaked eyes)
+        out.col.push(Cc ? Cc.getX(i) : 1, Cc ? Cc.getY(i) : 1, Cc ? Cc.getZ(i) : 1);
+        const tag = T ? Math.round(T.getX(i)) : -1;
+        out.tint.push(cover && tag === hairTag ? -1 : tag);
+      }
       out.part.push(PARTN[bn(body.skeleton.bones[best]?.name)] || 0);
     } } }
   if (bodyEnd) { // [crew holes] the painted eyes sit a hair off the face: at crew scale they z-fought it (torn / streaked eyes). Lift them along their normal

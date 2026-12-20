@@ -31,6 +31,9 @@ function nativeMaterial(source,palette,width,height,bind,inverse,skinned=true){
  m.onBeforeCompile=(s,r)=>{compile.call(m,s,r);Object.assign(s.uniforms,{bindMatrix:{value:bind},bindMatrixInverse:{value:inverse},crewBones:{value:palette},crewBoneSize:{value:new THREE.Vector2(width,height)}});
   if(source.name==='v7body'){
    const declarations='varying vec3 v7Skin; varying vec3 v7Hair; varying vec3 v7Iris; varying vec3 v7On;\n';
+   // Rigid hair pads follow the actor's head via their instance matrix.
+   // They still read the seat's dye even though they use no skinning chunk.
+   if(!skinned)s.vertexShader='uniform sampler2D crewBones; uniform vec2 crewBoneSize; attribute float crewBoneRow;\n'+s.vertexShader;
    for(const name of ['v7Skin','v7Hair','v7Iris','v7On'])s.fragmentShader=s.fragmentShader.replace('uniform vec3 '+name+';','varying vec3 '+name+';');
    s.vertexShader=declarations+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
     float lookY=(crewBoneRow+.5)/crewBoneSize.y;
