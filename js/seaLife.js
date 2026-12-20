@@ -58,9 +58,61 @@ function separatedPeak(kind,peak) {
   return true;
 }
 
+// World-space schools, not camera-relative spawns. Cache a moving 7x7
+// tile window; only the nearest few schools ever consume instance slots.
+const FISH_TILE = 25;
+const SCHOOL_REACH = 8;
+const TAU = 2 * Math.PI;
+function fishHash(x,z,salt) {
+  let h=Math.imul(x,0x1f123bb5)^Math.imul(z,0x5f356495)^Math.imul(salt,0x6c50b47c);
+  h=Math.imul(h^(h>>>16),0x45d9f3b);
+  return ((h^(h>>>16))>>>0)/4294967296;
+}
+export function openOceanSchools(islands,tier) {
+  const slots=tier==='low'?4:tier==='ultra'?8:6;
+  const members=tier==='low'?7:tier==='ultra'?10:9;
+  const cells=new Map(),near=[];
+  let lastZone,lastX=NaN,lastZ=NaN;
+  function select(x,z) {
+    const zone=islands.harborZone;
+    const cx=Math.floor(x/FISH_TILE),cz=Math.floor(z/FISH_TILE);
+    if(zone!==lastZone){cells.clear();lastX=NaN;lastZone=zone;}
+    if(cx!==lastX||cz!==lastZ) {
+      lastX=cx;lastZ=cz;
+      for(const [key,c] of cells)if(Math.abs(c.ix-cx)>3||Math.abs(c.iz-cz)>3)cells.delete(key);
+      const shelf=zone?.wildlifeLand||zone?.land;
+      for(let iz=cz-3;iz<=cz+3;iz++)for(let ix=cx-3;ix<=cx+3;ix++) {
+        const key=ix+','+iz;
+        if(cells.has(key))continue;
+        const sx=(ix+.23+.54*fishHash(ix,iz,1))*FISH_TILE;
+        const sz=(iz+.23+.54*fishHash(ix,iz,2))*FISH_TILE;
+        let clear=islands.isFree(sx,sz,SCHOOL_REACH);
+        if(clear&&shelf) {
+          // Protect the entire swept route, not just its center.
+          for(let dz=-2;clear&&dz<=2;dz++)for(let dx=-2;clear&&dx<=2;dx++)
+            if(shelf(sx+dx*4,sz+dz*4))clear=false;
+        }
+        cells.set(key,{ix,iz,x:sx,z:sz,clear,seed:fishHash(ix,iz,3),
+          yaw:fishHash(ix,iz,4)*TAU,rate:.27+fishHash(ix,iz,5)*.32,
+          depth:.9+fishHash(ix,iz,6)*1.5,dist:0});
+      }
+    }
+    near.length=0;
+    for(const c of cells.values())if(c.clear) {
+      c.dist=(c.x-x)**2+(c.z-z)**2;
+      if(c.dist<49**2)near.push(c);
+    }
+    near.sort((a,b)=>a.dist-b.dist||a.iz-b.iz||a.ix-b.ix);
+    near.length=Math.min(near.length,slots);
+    return near;
+  }
+  return {members,capacity:slots*members,select};
+}
+
 export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptics=null,spray=null,{defer=false,balanced=false}={}) {
   const low=tier==='low', ultra=tier==='ultra',clock={value:0},immersed={value:0};
   const dummy=new T.Object3D(),groups=[],water={slope:0,grid:0};
+  const schools=openOceanSchools(islands,tier);
   let nextSound=0,previous=-Infinity;
   // Species sharing the same range use a common cell grid. Reserve just
   // one whale and one or two sharks across all the variants in that cell.
@@ -83,7 +135,7 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
   }
   function makePod(pod) {
     const {kind,count,sharkIndex}=pod;
-    const mesh=swimMesh(kind,low,count,clock,{immersed,balanced});
+    const mesh=swimMesh(kind,low,count+(kind==='fish'?schools.capacity:0),clock,{immersed,balanced:balanced||kind==='fish'});
     mesh.name='sea_'+(sharkIndex>0?'shark_':'')+kind;
     mesh.visible=false;mesh.count=0;scene.add(mesh);
     return pod.mesh=mesh;
@@ -125,17 +177,18 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
         pod.wantsBreach=wantsBreach;pod.check=t+.75;pod.ix=ix;pod.iz=iz;pod.zone=zone;
         if(changed||cut||!pod.clear)pod.wasUp=false;
       }
+      const shoals=fish?schools.select(focus.x,focus.z):null;
       if(!mesh) {
         // Avoid building every possible fish before the title is playable, and
         // don't compile an entire pod lineup on a single frame after casting off.
-        if(built||(!pod.clear&&!(eye&&fish&&view.shoreCount&&view.shoreGround)))continue;
+        if(built||(!pod.clear&&!shoals?.length&&!(eye&&fish&&view.shoreCount&&view.shoreGround)))continue;
         mesh=makePod(pod);
         built=true;
       }
       mesh.visible=false;
       // The underwater shelf can share fish slots across distant anchors.
       // Otherwise the entire pod fits in a fixed, conservative cell sphere.
-      mesh.frustumCulled=!(eye&&fish);
+      mesh.frustumCulled=!fish;
       if(changed||!mesh.boundingSphere){
         mesh.boundingSphere ??= new T.Sphere();
         mesh.boundingSphere.center.set(cx,0,cz);
@@ -156,7 +209,7 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
           mesh.userData.pose(used,i*2.4,11.2);mesh.setMatrixAt(used++,dummy.matrix);
         }
       }
-      if(!pod.clear&&!used){mesh.count=0;continue;}
+      if(!pod.clear&&!used&&!shoals?.length){mesh.count=0;continue;}
       for(let i=0;pod.clear&&i<count&&used<count;i++){
         const seed=phase+i*2.4;
         const scale=length*(orca&&i===2?.74:1-.065*(i%3));
@@ -220,6 +273,34 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
         dummy.scale.setScalar(scale);dummy.updateMatrix();
         mesh.userData.pose(used,seed,rate,effort,fish||sharkIndex>=0?-.23:0);
         mesh.setMatrixAt(used++,dummy.matrix);
+      }
+      if(shoals)for(const school of shoals) {
+        const cs=Math.cos(school.yaw),sn=Math.sin(school.yaw);
+        const drift=t*school.rate+school.yaw;
+        for(let i=0;i<schools.members;i++) {
+          // Loose staggered ranks bank together on an elliptical ribbon.
+          const a=drift-i*.091+.044*(i%3);
+          const r=4.6+.70*(i%3);
+          const sx=Math.cos(a)*r,sz=Math.sin(a)*r*.67;
+          const x=school.x+sx*cs-sz*sn,z=school.z+sx*sn+sz*cs;
+          const dx=-Math.sin(a)*cs-.67*Math.cos(a)*sn;
+          const dz=-Math.sin(a)*sn+.67*Math.cos(a)*cs;
+          const heading=Math.atan2(dx,dz);
+          const scale=(.69+school.seed*.40)*(1-.06*(i%4));
+          const margin=water.grid+scale*(.32+.59*water.slope);
+          const top=wave(x,z,t)-margin;
+          // The dock wildlife mask admits seabed below -6m. On a deep
+          // trough, compress the school upward rather than through the bed.
+          if(zone?.land&&top< -5.45)continue;
+          const depth=school.depth+.13*(i%3)+.26*(.5+.5*Math.sin(a*2));
+          const y=zone?.land?Math.max(-5.45,top-depth):top-depth;
+          if(eye&&(x-eye.x)**2+(y-eye.y)**2+(z-eye.z)**2<.42**2)continue;
+          if(!eye&&(x-focus.x)**2+(z-focus.z)**2<4.6**2)continue;
+          dummy.position.set(x,y,z);dummy.rotation.set(.052*Math.cos(a*2),heading,-.12,'YXZ');
+          dummy.scale.setScalar(scale);dummy.updateMatrix();
+          mesh.userData.pose(used,school.yaw+i*.87,10.6+school.seed*2.4,.77+school.rate*.39,-.21);
+          mesh.setMatrixAt(used++,dummy.matrix);
+        }
       }
       mesh.count=used;mesh.visible=used>0;
       if(used)mesh.userData.flush();
