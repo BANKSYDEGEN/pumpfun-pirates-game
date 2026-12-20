@@ -23,6 +23,7 @@ import { friendAction, FRIEND_ACTIONS } from "./friends.ts";
 import { petAction, PET_ACTIONS, petLevel, PET_SELL_PER_LV } from "./pets.ts"; // [pets R1] migration 058 // [v356 friends] migration 054: friend requests, list + presence, join
 import { pulseAction } from "./pulse.ts"; // [scale-free] batched fr_list + squad_invites + admin beat + walks
 import { joinGateAction } from "./joinGate.ts"; // [join-queue] title-screen world cap
+import { xpAction, XP_ACTIONS, awardPvpKillXp, awardTreasureMapXp } from "./xp.ts"; // [xp-prestige] account XP + player Prestige (flag-gated)
 import { trustedIp, siwsMessage, siwsFacts, allowedOrigin, SIWS_STATEMENTS, parseTopic, mintJwt, relayTicket, seatNetOk, NET_RE } from "./security.ts"; // [security] SECURITY_FIXES.md // [Timothy] shop goal progress (read-only)
 
 const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGINS") ?? "https://game.pumpfunpirates.com,https://banksydegen.github.io,http://localhost:8787,http://127.0.0.1:8787")
@@ -353,6 +354,7 @@ Deno.serve(async (req) => {
         const name = String(b.name ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 20) || "PIRATE";
         const { data, error } = await db.rpc("pvp_claim_kill", { p_player: player, p_name: name, p_room: room, p_killer_net: k, p_victim_net: v, p_life: life, p_side: b.side });
         if (error) throw error;
+        if (data === "recorded") { try { await awardPvpKillXp({ db }, { room, killerNet: k, victimNet: v, life }); } catch (e) { console.error("xp kill award", e); } }
         if (Math.random() < 0.02) await db.rpc("pvp_kills_gc");
         return json(200, { result: data });
       }
@@ -701,6 +703,7 @@ Deno.serve(async (req) => {
           if (!ie) { if (!iv?.ok) return json(409, { error: iv?.why || "no treasure" });
             const loot = drop && iv.item ? { item: String(iv.item).slice(5), crew: !!iv.crew, dup: !!iv.dup, dup_gold: 0, dup_item: iv.dup_item ?? null, price: drop.price } : null;
             const gun = await gunDropRpc(db, who.pid, "m:" + id, (mr.tier === "rare" || mr.tier === "legendary") ? mr.tier : "common"); // [Emerly musket-rank] parts + accessories (042; off = none)
+            try { await awardTreasureMapXp({ db }, { playerId: who.pid, mapId: id, tier: String(iv.tier || mr.tier || "") }); } catch (e) { console.error("xp map_dig award", e); }
             return json(200, { ok: true, gold: 0, dig_gold: 0, tier: iv.tier, holder, owner: who.owner, items: [...(iv.items || []), ...gun], loot }); }
           if (!/pvp_map_dig_inv|PGRST202|42883/.test(`${ie.code} ${ie.message}`)) throw ie; } // 036 not run yet -> the 035 / 026 dig below, as before
         // [Raul items redo 2] PET SELL BONUS (PROPOSED): a spare item is SOLD for CHEST_DUP_SHARE of its price; the worn pet adds its % (server gear + ownership)
@@ -714,6 +717,7 @@ Deno.serve(async (req) => {
         // [v106] a logged-in device that adds the dig gold to its own save too sends mirror: true (like the Waves payout)
         if (b.mirror === true && !who.wallet && !who.owner) await acctBump(db, who.raw, data.gold | 0);
         const loot = drop && data.item ? { item: String(data.item).slice(5), crew: !!data.crew, dup: !!data.dup, dup_gold: data.dup_gold | 0, price: drop.price, sell: data.dup ? sell : 0 } : null; // item = 'slot:id' (the client's gear key)
+        try { await awardTreasureMapXp({ db }, { playerId: who.pid, mapId: id, tier: String(data.tier || "") }); } catch (e) { console.error("xp map_dig award", e); }
         return json(200, { ok: true, gold: data.gold, dig_gold: data.dig_gold ?? data.gold, base: data.base, tier: data.tier, holder, owner: who.owner, loot });
       }
       default:
@@ -729,6 +733,7 @@ Deno.serve(async (req) => {
         if (ISLAND_ACTIONS.includes(String(b.action) as any)) return await islandAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [v349 money-makers]
         if (FRIEND_ACTIONS.includes(String(b.action) as any)) return await friendAction({ db, whoAmI, json }, String(b.action), b); // [v356 friends]
         if (PET_ACTIONS.includes(String(b.action) as any)) return await petAction({ db, whoAmI, json }, String(b.action), b); // [pets R1]
+        if (XP_ACTIONS.includes(String(b.action) as any)) return await xpAction({ db, whoAmI, json }, String(b.action) as any, b); // [xp-prestige]
         return json(400, { error: "unknown action" });
     }
   } catch (e) { console.error(e); return json(500, { error: "server error" }); }
