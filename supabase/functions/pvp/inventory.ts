@@ -12,8 +12,9 @@ type Ctx = { db: any; whoAmI: (b: Record<string, unknown>) => Promise<Who | null
 // [security H2 2026-11-09] the island's real find spots: 7 idol shards (js/island/areas/jungle.js SHARDS) and 6 river pearls
 // (js/island/areas/lagoon.js PEARLS). Each spot still pays once per day per player (pvp_inv_find / pvp_inv_once).
 export const SHARD_SPOT_RE = /^jungle_shard_[0-6]$/, PEARL_SPOT_RE = /^lagoon_p(_grotto|[1-5])$/;
+export const QUEST_SHARD_RE = /^qst_[a-z0-9_]{2,28}$/; // [quest-shards] BANKSY Dec 7 12:32 PM: no daily cap; once per mission id
 export const findSpotOk = (item: string, spot: string) =>
-  item === "val:idol_shard" ? SHARD_SPOT_RE.test(spot) : item === "val:river_pearl" ? PEARL_SPOT_RE.test(spot) : false;
+  item === "val:idol_shard" ? (SHARD_SPOT_RE.test(spot) || QUEST_SHARD_RE.test(spot)) : item === "val:river_pearl" ? PEARL_SPOT_RE.test(spot) : false;
 
 export const INV_ACTIONS = ["inv_musk_level", "inv_musk_rank", "inv_musk_salvage", "inv_buy_acc", "inv_state", "inv_sell", "inv_gift", "inv_fish", "inv_fish_bite", "inv_fish_land", "inv_find", "inv_ruin_chest", "inv_idol_forge", "inv_equip", "inv_unequip", "inv_pot", "inv_online", "gun_acc_set", "gun_equip", "mkt_browse", "mkt_list", "mkt_buy", "mkt_cancel", ...SQUAD_ACTIONS];
 const okKey = (k: unknown) => typeof k === "string" && (KEY_RE.test(k) || /^map:[0-9a-f-]{36}$/.test(k));

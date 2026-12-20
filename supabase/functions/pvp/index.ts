@@ -11,6 +11,8 @@ import { chestDrop, chestItems, dupItem, WISH, type ChestDrop } from "./chest.ts
 import { inventoryAction, INV_ACTIONS, gunDropRpc } from "./inventory.ts"; // [inventory] migration 036: inventory, NPC shops, gifts, Marketplace
 import { houseAction, HOUSE_ACTIONS } from "./houses.ts"; // [storage-houses] migration 043: buyable cottages + chest storage
 import { casinoAction, CASINO_ACTIONS } from "./casino.ts"; // [v333] pure-gold casino_play (048)
+import { feedAction, FEED_ACTIONS } from "./feed.ts"; // [Emerly casino3d] bystander feed for the 3D tables
+import { rouletteAction, ROULETTE_ACTIONS } from "./roulette.ts"; // [Emerly] LIVE ROULETTE (shared wheel, Booty only)
 import { adminAction, ADMIN_ACTIONS } from "./admin.ts";
 import { describedRoom } from "./roomGen.ts"; // [sims-build] owner "describe a room" -> 2 m kit pieces
 import { isWorldId } from "./adminWorld.ts"; // [v346] owner world overrides: terrain_put keeps the stored ones (only admin_world_put writes them) // [admin-menu] migration 045: the owner Admin Menu (owner-only actions return 403)
@@ -183,7 +185,7 @@ async function devSync(who: { pid: string; owner: boolean }, b: Record<string, u
     }
     await grantV6Legacy(who.pid, row.updated_at); // [V6 store] before the owned check below
     const cur = devProfile(row), rep = cleanProfile(rep0);
-    if (stalePrestige(rep0.prestige, await prestigeOf(who.pid))) rep.levels = { ...cur.levels }; // [prestige] an old snapshot can't undo the reset
+    if (stalePrestige(rep0.prestige, await prestigeOf(who.pid))) { rep.levels = { ...cur.levels }; rep.gold = Math.min(rep.gold, cur.gold); } // [prestige] an old snapshot can't undo the reset or put wiped Booty back
     if (crev < row.shop_rev) rep.gold = Math.max(0, rep.gold - await spendSince(who.pid, crev)); // an older save can't refund a purchase
     const ownS = await ownedSet(who.pid), gfind = boostsFor(rep.gear, ownS, false).goldFind; // [Emerly boosts] PET gold find widens the pace
     const next = stepToward(cur, rep, (Date.now() - Date.parse(row.updated_at)) / 60000, gfind);
@@ -278,7 +280,7 @@ Deno.serve(async (req) => {
         const row = await getRow(wallet); const spid = (await unifiedIdForWallet(wallet)) ?? `wallet:${wallet}`; await grantV6Legacy(spid, (row as any).updated_at); // [V6 store]
         const cur = toProfile(row), next = keepCounters(toProfile(row), cleanProfile(b.profile));
         const pres = await prestigeOf((await whoAmI(b))?.pid ?? `wallet:${wallet}`);
-        if (stalePrestige(cleanProfile(b.profile).prestige, pres)) next.levels = { ...cur.levels }; // [prestige] a pre-prestige save keeps the reset
+        if (stalePrestige(cleanProfile(b.profile).prestige, pres)) { next.levels = { ...cur.levels }; next.gold = Math.min(next.gold, cur.gold); } // [prestige] a pre-prestige save keeps the reset and the wiped Booty
         // [v102] shop: a save from before a purchase (older shop_rev) can't refund it; equipped must be owned
         const crev = Math.max(0, Math.floor(Number(b.rev) || 0)), srev = row.shop_rev ?? 0;
         if (b.rev !== undefined && crev < srev) next.gold = Math.max(0, next.gold - await spendSince(spid, crev));
@@ -560,7 +562,7 @@ Deno.serve(async (req) => {
         if (error) { if (/pvp_prestige/.test(error.message || "")) return json(503, { error: "prestige isn't switched on yet" }); throw error; }
         if (!data?.ok) return json(data?.why === "not maxed" ? 403 : 409, { error: playerError(data?.why, "could not prestige"), prestige: data?.level ?? null, levels: data?.levels ?? null });
         if (!who.owner) await grantPrestigeSkins(who.pid, data.level | 0); // [prestige] P1 GOLDEN / P2 DIAMOND given free (the owner owns everything)
-        return json(200, { ok: true, prestige: data.level | 0, levels: data.levels, owner: who.owner, granted: prestigeSkins(data.level | 0).map((i) => i.slice(5)) });
+        return json(200, { ok: true, prestige: data.level | 0, levels: data.levels, owner: who.owner, granted: prestigeSkins(data.level | 0).map((i) => i.slice(5)), gold: data.gold ?? 0, rev: data.rev ?? null });
       }
       // [v103] WAVES PAYS GOLD FROM SCORE. waves_start: the server notes the run + its start time (one run at a time, max 1 / 10 s).
       // waves_claim: one payout per run id, the score checked against the server-measured run length, per-run + daily caps.
@@ -720,6 +722,8 @@ Deno.serve(async (req) => {
         if (INV_ACTIONS.includes(String(b.action))) return await inventoryAction({ db, whoAmI, boostsOf, json, mapSpots: MAP_SPOTS }, String(b.action), b); // [inventory]
         if (HOUSE_ACTIONS.includes(String(b.action) as any)) return await houseAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [storage-houses]
         if (CASINO_ACTIONS.includes(String(b.action) as any)) return await casinoAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [v333] casino
+        if (FEED_ACTIONS.includes(String(b.action) as any)) return await feedAction({ db, json }, String(b.action), b); // [Emerly casino3d]
+        if (ROULETTE_ACTIONS.includes(String(b.action) as any)) return await rouletteAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [Emerly] LIVE ROULETTE
         if (ADMIN_ACTIONS.includes(String(b.action) as any)) return await adminAction({ db, whoAmI, json }, String(b.action), b); // [admin-menu] who.owner checked inside
         if (LOOT_ACTIONS.includes(String(b.action) as any)) return await lootAction({ db, whoAmI, json }, String(b.action), b); // [backpack-pvp]
         if (ISLAND_ACTIONS.includes(String(b.action) as any)) return await islandAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [v349 money-makers]

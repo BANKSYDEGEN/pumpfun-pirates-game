@@ -5,7 +5,7 @@ export const CASINO_ACTIONS = ["casino_play"] as const;
 export type CasinoAction = (typeof CASINO_ACTIONS)[number];
 
 export const MIN_BET = 10;
-export const MAX_BET = 25000;
+export const MAX_BET = 10000000;   // [v673] BANKSY "take off cap": only the balance limits a bet (DB debit clip is 10M)
 
 const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 const SLOT_SYMS = ["doubloon", "anchor", "skull", "crown", "ruby", "chest", "seven"] as const;
@@ -150,6 +150,7 @@ export async function casinoAction(c: Ctx, action: string, b: Record<string, unk
   if (action !== "casino_play") return c.json(400, { error: "bad action" });
   const who = await c.whoAmI(b); if (!who) return c.json(401, { error: "no identity" });
   const game = String(b.game || "");
+  try { (who as any)._tag = tagOf(b); } catch { /* the feed tag is optional */ }   // [Emerly casino3d]
   if (!["blackjack", "roulette", "dice", "slots"].includes(game)) return c.json(400, { error: "bad game" });
 
   // Guard: refuse any crypto/token wording in payload (defense in depth)
@@ -177,6 +178,10 @@ export async function casinoAction(c: Ctx, action: string, b: Record<string, unk
   }
 }
 
+// [Emerly casino3d] the table + name tag on a stored result, for casino_feed (feed.ts): only known table ids, the name is cleaned
+const cleanName = (s: unknown) => String(s ?? "").replace(/[\u0000-\u001f<>&"\x60\\]/g, "").trim().slice(0, 16) || "PIRATE";
+export const tagOf = (b: Record<string, unknown>) => { const m = /^casino_(blackjack|dice|slots)(_\d{1,2})?$/.exec(String(b?.table ?? "")); return m ? { table: m[0], n: cleanName(b?.name) } : {}; };
+
 type Roll = (bet: number) => { payout: number; outcome?: string; detail: Record<string, unknown>; note: string };
 
 // roulette / dice / slots: debit (or find the original debit) -> roll -> settle once
@@ -192,7 +197,7 @@ export async function oneShot(c: Ctx, who: any, b: Record<string, unknown>, game
   if (!who.wallet && !who.owner && !deb.owner && !deb.retry) await c.acctBump?.(c.db, who.raw, -asked);
   const bet = Math.floor(Number(deb.debited)) || asked;   // the ORIGINAL debit decides the stake
   const r = roll(bet);
-  const body = { ok: true, game, delta: r.payout - bet, payout: r.payout, outcome: r.outcome ?? (r.payout > 0 ? "win" : "lose"), detail: r.detail, state: null };
+  const body = { ok: true, game, delta: r.payout - bet, payout: r.payout, outcome: r.outcome ?? (r.payout > 0 ? "win" : "lose"), detail: r.detail, state: null, ...tagOf(b) };
   const st = await settle(c.db, who.pid, req, game, bet, r.payout, r.note, body);
   if (!st?.ok) { if (st?.why === "settled") return st.stored ? replay(c, who, game, st.stored) : busy(c); return c.json(409, { error: st?.why || "could not" }); }
   if (!who.wallet && !who.owner && !st.owner && r.payout > 0) await c.acctBump?.(c.db, who.raw, r.payout);
@@ -257,7 +262,7 @@ const bjDone = (bet: number, player: number[], dealer: number[], stateId: string
 };
 // settle a finished hand once; a lost race returns the winner's stored reply
 async function bjSettle(c: Ctx, who: any, key: string, bet: number, player: number[], dealer: number[], stateId: string | null, deb: any) {
-  const { o, body } = bjDone(bet, player, dealer, stateId);
+  const { o, body } = bjDone(bet, player, dealer, stateId); Object.assign(body, who?._tag || {});   // [Emerly casino3d] feed tag
   const st = await settle(c.db, who.pid, key, "blackjack", bet, o.payout, o.outcome, body);
   if (!st?.ok) { if (st?.why === "settled") return st.stored ? replay(c, who, "blackjack", st.stored) : busy(c); return c.json(409, { error: st?.why || "could not" }); }
   if (!who.wallet && !who.owner && !st.owner && o.payout > 0) await c.acctBump?.(c.db, who.raw, o.payout);

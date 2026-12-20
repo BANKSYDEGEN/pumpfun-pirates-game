@@ -7,7 +7,9 @@
 // after the dolly (anyone's call settles everyone's chips, so a player who walked off is still paid).
 export const ROULETTE_ACTIONS = ["casino_table_state", "casino_table_bet"] as const;
 const ROUND_MS = 43000, BETS_MS = 20000, SETTLE_AT = 35000, CLOSE_MARGIN = 250;
-const SPOT_CAP = 25000, ROUND_CAP = 100000, MIN_CHIP = 10, MAX_BATCH = 25000, MAX_COMMITS = 8;
+// [nolimit] BANKSY "don't have table limits": the only limit is the player's Booty. Spot / round caps are gone; one request may carry any amount up to the Booty balance (10M cap)
+// (the DB pvp_casino_debit clip is raised to 10M in the same release).
+const MIN_CHIP = 10, MAX_BATCH = 10000000, MAX_COMMITS = 400;
 const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 type Ctx = { db: any; whoAmI: (b: Record<string, unknown>) => Promise<any>; json: (s: number, b: Record<string, unknown>) => Response; acctBump?: (db: any, raw: string, d: number) => Promise<void> };
 
@@ -36,8 +38,8 @@ export function cleanLayout(list: unknown): [string, number][] | null {
   if (!Array.isArray(list) || !list.length || list.length > 160) return null;
   const m = new Map<string, number>();
   for (const it of list) { if (!Array.isArray(it)) return null; const s = it[0], n = Math.floor(Number(it[1]));
-    if (typeof s !== "string" || !SPOTS.has(s) || !Number.isFinite(n) || n < MIN_CHIP || n > SPOT_CAP) return null; m.set(s, (m.get(s) || 0) + n); }
-  const out = [...m]; return out.every(([, a]) => a <= SPOT_CAP) ? out : null;
+    if (typeof s !== "string" || !SPOTS.has(s) || !Number.isFinite(n) || n < MIN_CHIP || n > 10000000) return null; m.set(s, (m.get(s) || 0) + n); }
+  const out = [...m]; return out.length ? out : null;
 }
 const total = (l: [string, number][]) => l.reduce((a, [, n]) => a + n, 0);
 
@@ -118,12 +120,12 @@ export async function rouletteAction(c: Ctx, action: string, b: Record<string, u
       const who = await c.whoAmI(b); if (!who) return c.json(401, { error: "no identity" });
       if (Number(b.round) !== round || t >= BETS_MS - CLOSE_MARGIN) return c.json(409, { error: "No more bets", closed: true, now });
       const lay = cleanLayout(b.bets); if (!lay) return c.json(400, { error: "bad bet" });
-      const sum = total(lay); if (sum < MIN_CHIP || sum > MAX_BATCH) return c.json(400, { error: "bad bet" });
+      const sum = total(lay); if (sum < MIN_CHIP || sum > MAX_BATCH) return c.json(400, { error: "bad bet" });   // [nolimit] up to the 10M balance cap
       const mineNow = (await commitsOf(c.db, round)).filter((r: any) => r.player_id === who.pid);
       if (mineNow.length >= MAX_COMMITS) return c.json(409, { error: "Bet limit reached" });
       const per = new Map<string, number>(); let all = 0;
       for (const r of mineNow) for (const [s, a] of (r.body?.bets ?? [])) { per.set(s, (per.get(s) || 0) + a); all += a; }
-      if (all + sum > ROUND_CAP || lay.some(([s, a]) => (per.get(s) || 0) + a > SPOT_CAP)) return c.json(409, { error: "Bet limit reached" });
+      void per; void all;   // [nolimit] no spot / round caps
       const req = "rb" + round + "x" + hex();
       const { data: deb, error: de } = await c.db.rpc("pvp_casino_debit", { p_player: who.pid, p_bet: sum, p_req: req, p_game: "roulette" });
       if (de) throw de;

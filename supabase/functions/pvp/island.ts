@@ -5,6 +5,7 @@
 //   isl_state { since }                      goods, timers, today's claims, gold that landed for you (duel / bet wins + refunds)
 //   isl_board                                the Wanted list, open + live Coliseum fights (+ ringside pools), the last 90 s of bounty claims
 //   isl_contract { contract, reqId }          daily PvE contract payout (150 / 120 / 250 / 100, once a day each)
+//   isl_quest { quest, reqId }                a finished location quest pays 1000 (farmable: no cap, reqId = one pay per completion; 20261130031500)
 //   isl_bounty_post { target, amount, name, reqId } / isl_bounty_claim { target, name, reqId }
 //   isl_duel_post { stake, name, reqId } / isl_duel_accept { duel, name, reqId } / isl_duel_settle { duel, result: won|lost|cancel }
 //   isl_bet { duel, side: r|b, amount, name, reqId }
@@ -18,11 +19,12 @@ import { ttlMemo, ISLAND_BOARD_TTL_MS } from "./memo.ts"; // [cache-queue]
 import { playerError } from "./lib.ts";
 const islBoardMemo = ttlMemo<any>(ISLAND_BOARD_TTL_MS);
 export const ISLAND_ACTIONS = ["isl_state", "isl_board", "isl_contract", "isl_bounty_post", "isl_bounty_claim", "isl_duel_post", "isl_duel_accept",
-  "isl_duel_settle", "isl_bet", "isl_horde", "isl_crate", "isl_gather", "isl_timer_start", "isl_timer_finish", "isl_sell"] as const;
+  "isl_duel_settle", "isl_bet", "isl_horde", "isl_crate", "isl_gather", "isl_timer_start", "isl_timer_finish", "isl_sell", "isl_quest"] as const;
 export type IslandAction = (typeof ISLAND_ACTIONS)[number];
 
 // = js/island/moneyMakers/config.js + js/inventory/islandGoods.js (tests/v349IslandMoneyMakers.test.mjs keeps them in step)
 export const CONTRACT_GOLD: Record<string, number> = { cave_raiders: 150, jungle_stalkers: 120, cursed_captains: 250, salvage_patrol: 100 };
+export const QUEST_BOOTY = 1000; // = js/dock/storyMissions.js QUEST_REWARD.booty = migration 20261130031500 pvp_isl_quest (the SQL decides)
 export const DUEL_STAKES = [100, 250, 500, 1000];
 export const BET_MIN = 50, BET_MAX = 500, BOUNTY_MIN = 100, BOUNTY_MAX = 5000;
 export const HORDE_GOLD = [60, 90, 120, 160, 220], HORDE_CHAMPION = 300;
@@ -74,6 +76,10 @@ export async function islandAction(c: Ctx, action: string, b: Record<string, unk
       case "isl_contract": {
         const id = String(b.contract || ""); if (!CONTRACT_GOLD[id]) return c.json(400, { error: "bad contract" }); if (!req) return needReq()!;
         return goldReply(c, who, await rpc(c, "pvp_isl_contract", { p_player: pid, p_contract: id, p_req: req }));
+      }
+      case "isl_quest": { // [quest-booty] BANKSY t411u "Let it be farmed": every completion pays, the reqId keeps a retry from paying twice
+        const q = String(b.quest || ""); if (!/^[a-z0-9_]{2,40}$/.test(q)) return c.json(400, { error: "bad quest" }); if (!req) return needReq()!;
+        return goldReply(c, who, await rpc(c, "pvp_isl_quest", { p_player: pid, p_quest: q, p_req: req }));
       }
       case "isl_bounty_post": {
         const amt = intOf(b.amount), target = nameOf(b.target);
