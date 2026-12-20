@@ -13,3 +13,21 @@ export function lookoutRoute({ mast, floor, top, tower, scope }) {
     path: [base, { ...base, y: top }, { x: 0, y: top, z: mast-0.03 }, station]
   };
 }
+
+// The view sits at the eyepiece. The rendered barrel and objective extend
+// up to 1.62 deck metres in front, and the fitted support is closer still.
+// Focus beyond the whole fitting at any heading without hiding the prop
+// from the deck or from other players. Convert the clearance to world units.
+export function focusLookoutSpyglass(camera, scale) {
+  const base = { fov: camera.fov, near: camera.near };
+  const near = Math.max(base.near, 2.5 * scale);
+  applyLookoutProjection(camera, 20, near);
+  return { base, near };
+}
+
+export function applyLookoutProjection(camera, fov, near) {
+  if (camera.fov === fov && camera.near === near) return;
+  camera.fov = fov;
+  camera.near = near;
+  camera.updateProjectionMatrix();
+}

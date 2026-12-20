@@ -122,10 +122,10 @@ export function mountDeckSurface(meta,frame,w){
     const [lx,lz]=local(w.x,w.z), ly=(w.y-frame.y)/s;
     const [a,b,c0,d]=L.path;
     const route=down?[{x:lx,y:ly,z:lz},c0,b,a]:[{x:lx,y:ly,z:lz},a,b,c0,d];
-    const verticalStart=2-(!down?1:0);
+    const verticalStart=down?2:1;
     const durations=route.slice(1).map((p,i)=>i===verticalStart?clamp((L.top-L.floor)/1.8,1.25,11):Math.max(.16,Math.hypot(p.x-route[i].x,p.z-route[i].z)/2.3));
     const T=durations.reduce((a,b)=>a+b,0);
-    const prior=object.userData.swimK;let owned=null,t=0;
+    const prior=object.userData.swimK;let owned=null,t=0,direction=1;
     const clean=()=>{
       if(owned!==null&&object.userData.swimK===owned){
         if(prior===undefined)delete object.userData.swimK;
@@ -135,7 +135,7 @@ export function mountDeckSurface(meta,frame,w){
     };
     w.jumpQ=false;w.speed=0;w.zipVx=w.zipVz=null;
     const ride=dt=>{
-      t=Math.min(T,t+clamp(dt,0,.10));
+      t=clamp(t+direction*clamp(dt,0,.10),0,T);
       let head=t,i=0;
       while(i<durations.length-1&&head>durations[i])head-=durations[i++];
       const k=clamp(head/durations[i],0,1), n=route[i], p=route[i+1];
@@ -149,11 +149,13 @@ export function mountDeckSurface(meta,frame,w){
       const dx=p.x-n.x,dz=p.z-n.z;
       w.yaw=frame.yaw+(Math.hypot(dx,dz)>.02?Math.atan2(dx,dz):0);
       w.jumpQ=false;
-      if(t<T)return 'active';
+      if(direction===1?t<T:t>0)return 'active';
       w.ride=null;clean();return 'done';
     };
     w.ride=ride;
-    return ()=>{if(w.ride===ride){w.ride=null;clean();}};
+    const cancel=()=>{if(w.ride===ride){w.ride=null;clean();}};
+    cancel.reverse=()=>{if(w.ride!==ride)return false;direction=-direction;return true;};
+    return cancel;
   }
   const start=global(deck.start.x,deck.start.y,deck.start.z);
   return {start,ground,stand:ground,blocked,lookoutNear,lookoutRide,water:()=>null,current:()=>null,surface:()=>null,
