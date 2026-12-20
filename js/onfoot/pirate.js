@@ -54,7 +54,7 @@ function geos(look, low) {
 }
 
 // returns { object, update(dt, speed, state), dispose, height }
-export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline = !low, gear = null, local = false, bodyFromGear = local } = {}) {
+export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline = !low, gear = null, local = false, bodyFromGear = local, deferredGear = null } = {}) {
   // Raul's GLB path goes here (load once, clone per pirate, drive its idle / walk / run clips); placeholder below meanwhile
   const g = geos(look, low), m = mat(), root = new THREE.Group(); root.name = 'pirate';
   const hips = new THREE.Group(); hips.position.y = 0.78; root.add(hips);
@@ -65,9 +65,17 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   const legL = add(g.leg, hips, new THREE.Vector3(-0.12, -0.16, 0)), legR = add(g.leg, hips, new THREE.Vector3(0.12, -0.16, 0));
   armL.rotation.z = 0.12; armR.rotation.z = -0.12;
   // [v100] Raul's v4 GLB body: swaps in when loaded (hides the placeholder), clips idle / walk / run by speed
-  let v4 = null, groundContact = null, groundedRig = null; const fig = pirateFigure({ look, low, height: 1.75, gear, local, bodyFromGear, onReady: (p) => { v4 = p; hips.visible = false; } }); root.add(fig);
+  let v4 = null, groundContact = null, groundedRig = null, fig = null, disposed = false;
+  function prepare() {
+    if (fig || disposed) return;
+    fig = pirateFigure({ look, low, height: 1.75, gear: deferredGear ? deferredGear() : gear,
+      local, bodyFromGear, onReady: (p) => { v4 = p; hips.visible = false; } });
+    root.add(fig);
+  }
+  if (!deferredGear) prepare();
   let ph = 0, blend = 0, t = 0;
   function update(dt, speed = 0, state = 'idle') {
+    if (!fig && root.visible) prepare();
     if (root.userData.canoeSeat) { state = 'canoe'; speed = 0; }
     if (v4) { // [Raul] state (js/onfoot/physics.js poseBody): fall = fast run (flailing). [Raul swim-anim] swim / tread / climb / hop = procedural
       // bone poses (js/onfoot/swimPose.js) over the idle clip, blended in and out
@@ -95,5 +103,5 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
     if (groundedRig !== v4) { groundedRig = v4; v4.addPost('localGroundContact', groundContact.update, 3); }
     groundContact.sample(world, w);
   }
-  return { object: root, update, groundFrame, height: 1.75, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { fig.userData.dispose?.(); root.removeFromParent(); } };
+  return { object: root, update, prepare, groundFrame, height: 1.75, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { disposed = true; fig?.userData.dispose?.(); root.removeFromParent(); } };
 }

@@ -135,21 +135,31 @@ function cloneRig(root) {
   finally { for (const [o, data] of saved) o.userData = data; }
 }
 
+function clearNear(state) {
+  for (const a of state.actors) {
+    a.mixer.stopAllAction();
+    a.mixer.uncacheRoot(a.root);
+    a.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); });
+    a.root.removeFromParent();
+  }
+  state.actors = [];
+}
+function createNear(state, T) {
+  if (state.actors.length) return;
+  state.actors = state.seats.map((seat) => {
+    const root = cloneRig(T.root);
+    root.name = 'ai-pilly-crew';
+    const mixer = new THREE.AnimationMixer(root);
+    state.group.add(root);
+    return { seat, root, mixer, clip: '', action: null, motion: {} };
+  });
+}
 function clear(state) {
   state.mesh.visible = true;
   if (state.far) { state.far.removeFromParent(); state.far.dispose(); state.far = null; }
   if (state.props) { state.props.geometry.dispose(); state.props = null; }
-  for (const a of state.actors) {
-    a.mixer.stopAllAction();
-    a.mixer.uncacheRoot(a.root);
-    a.root.traverse((o) => {
-      if (o.isMesh) {
-        for (const m of [].concat(o.material)) m?.dispose?.();
-      }
-    });
-  }
+  clearNear(state);
   state.group.clear();
-  state.actors = [];
   state.ready = false;
 }
 
@@ -161,14 +171,9 @@ async function populate(state) {
   catch (e) { state.error = String(e.stack || e); return; }
   if (state.disposed || ticket !== state.ticket) return;
   clear(state);
-  // Cap near actors hard (LOD already limits ships): keep all seats but share one template.
-  state.actors = state.seats.map((seat) => {
-    const root = cloneRig(T.root);
-    root.name = 'ai-pilly-crew';
-    const mixer = new THREE.AnimationMixer(root);
-    state.group.add(root);
-    return { seat, root, mixer, clip: '', action: null, motion: {} };
-  });
+  // Low preloads the identical instanced Pilly only. One close ship may
+  // need a full animated crew; build that rig when selected instead.
+  if (!state.low) createNear(state, T);
   state.T = T;
   const L = state.low ? T.liteLow : T.lite; // LOW / phones: decimated rest pose
   if (L && state.seats.length) {
@@ -299,9 +304,21 @@ function register(scene) {
     candidates.sort((a, b) => a.distance - b.distance);
     const now = performance.now() / 1000, dt = Math.min(0.05, Math.max(0, now - last));
     last = now;
+    // Keep just one previous Low rig warm to avoid cloning actors repeatedly
+    // while a camera or a ship crosses the near threshold.
+    const next=candidates[0];
+    let warm=null;
+    for(const s of states) {
+      if(!s.low||s.scene!==scene||s===next||!s.actors.length)continue;
+      if(!warm||s.lastNear>warm.lastNear)warm=s;
+    }
+    for(const s of states) {
+      if(s.low&&s.scene===scene&&s!==next&&s!==warm&&s.actors.length)clearNear(s);
+    }
     // Same near-ship budget as canonical V7: 1 on low/phone, 2 otherwise.
     for (let i = 0; i < Math.min(candidates.length, candidates[0]?.low ? 1 : 2); i++) {
       const s = candidates[i];
+      if(s.low){createNear(s,s.T);s.lastNear=now;}
       s.group.visible = true;
       s.mesh.material.uniforms.uNativeCrew.value = 1;
       showProps(s);

@@ -155,8 +155,12 @@ export async function createDock(ctx) {
   const bootSearch = typeof location === 'undefined' ? '' : location.search;
   const PAR = !/[?&]parworld=0(&|$)/.test(bootSearch) && (!appleTouch || new URLSearchParams(bootSearch).get('parworld') === '1');
   if (PAR) { loadTownKit(LOW, renderer).catch(() => {}); if (new URLSearchParams(location.search).get('nature') !== '0') loadNatureKit(LOW, renderer).catch(() => {}); }
-  // [v330 perf] your on-foot pirate (V6 body GLB, ~0.8-1.6 MB) used to start downloading only after the whole island was built: start it now, alongside the island art
-  const pirate0 = loadPirate({ look: ctx.look?.() || { skin: 0, hair: 0 }, low: LOW, gear: getLocalGear(), local: true }); pirate0.object.visible = false; scene.add(pirate0.object); // [Timothy] + your shop gear
+  // Don't decode a second local outfit and rig while a phone is still
+  // loading the harbor and displaying its captain at the helm. Keep the
+  // off-ship controller and light fallback ready; start the dressed rig
+  // on the first deck, shore or hull action using the latest equipped gear.
+  const pirate0 = loadPirate({ look: ctx.look?.() || { skin: 0, hair: 0 }, low: LOW, gear: getLocalGear(),
+    local: true, deferredGear: mobileDev ? getLocalGear : null }); pirate0.object.visible = false; scene.add(pirate0.object);
   const layout = await coastLayout();
   const uTime = { value: 0 };
   const stackSurface = typeof islands?.harborStackSurface === 'function' ? islands.harborStackSurface.bind(islands) : null;
@@ -166,7 +170,7 @@ export async function createDock(ctx) {
   const myId = () => ctx.pvp()?.myId || 'me';
   const skinPick = createSkinPicker({ current: () => ctx.pvp()?.profile?.skins?.equipped || 'classic' }); // [dock-skin]
   const docking = createDocking({ berths: layout.berths, myId }); // [v152] a getter: the room id can arrive later
-  const pirate = pirate0; // [v330 perf] created (and its V6 GLB download started) before the island build, see above
+  const pirate = pirate0;
   // Depth is local-only: ordinary shared foot snapshots carry no swim height.
   const canExplore=(x,z)=>{
     const pv=ctx.pvp?.(),where=pv?.where;
@@ -620,6 +624,7 @@ export async function createDock(ctx) {
     const surface=mountDeckSurface(mesh.userData,frame,()=>walker.w);
     if(!surface)return false;
     deckWalk={surface,frame,deckFrame,mesh,shipX:s.x,shipZ:s.z,berth:docking.berth.id,offset:new THREE.Vector3()};
+    pirate.prepare();
     controls.enabled=false;
     skinPick.close();closeBoard();
     document.documentElement.classList.add('pfp-onfoot','pfp-ondeck');
@@ -670,11 +675,13 @@ export async function createDock(ctx) {
     stopDeckWalk();deckReturn=true;enterHull();
   }
   function goAshoreAt(x, z, yaw) { // [Emerly sail-around] canoe beach landing (any shore / islet)
+    pirate.prepare();
     fadeTo(() => { onFoot = true; controls.enabled = false; document.documentElement.classList.add('pfp-onfoot');
       walker.enter(x, z, yaw ?? 0); crewF?.enter(paceShoreCrew); petF?.enter(walker.w); toast('ASHORE'); });
   }
   function goAshore() {
     if (docking.mode !== 'docked') return; if(deckWalk)stopDeckWalk(); const b = docking.berth;
+    pirate.prepare();
     // [dock-lag] GO ASHORE pressed before this berth's ashore warm ran (the moor check polls every 500 ms): warm now, at the press,
     // so the compiles / uploads land before the fade cuts to the on-foot view instead of on the first on-foot frame.
     try { if (FOOT_WARM && b?.ashore && !warmedBerths.has(b.id) && !onFoot) { prerenderView(ashorePose(b), b); warmedBerths.add(b.id); } } catch {}
@@ -694,6 +701,7 @@ export async function createDock(ctx) {
   function fortReturn() {
     const r = specFrom; specFrom = null; if (!r || r.src !== 'fort' || docking.mode !== 'docked' || onFoot) return false;
     onFoot = true; controls.enabled = false; document.documentElement.classList.add('pfp-onfoot');
+    pirate.prepare();
     walker.enter(r.x, r.z, r.yaw); const w = walker.w; w.camYaw = r.camYaw; if (Number.isFinite(r.pitch)) w.pitch = r.pitch; walker.snapCam?.();
     crewF?.enter(paceShoreCrew); petF?.enter(walker.w); window.__pfpFortReturn = { x: w.x, z: w.z, yaw: w.yaw, camYaw: w.camYaw }; return true;
   }
@@ -736,6 +744,7 @@ export async function createDock(ctx) {
       toast('Hull hatch battened down during combat!', 1800); return;
     }
     const ax = s.x, az = s.z, ayaw = s.yaw;
+    pirate.prepare();
     fadeTo(() => {
       onFoot = true; controls.enabled = false; document.documentElement.classList.add('pfp-onfoot');
       try { walker.enter(s.x, s.z, s.yaw); } catch {}
@@ -774,6 +783,7 @@ export async function createDock(ctx) {
     if (!fromDock && !fromSea) return false;
     if (canoe?.mode === 'canoe' || canoe?.mode === 'beached') return false;
     const ax = s.x, az = s.z, ayaw = s.yaw;
+    pirate.prepare();
     onFoot = true; controls.enabled = false; document.documentElement.classList.add('pfp-onfoot');
     try { walker.enter(s.x, s.z, s.yaw); } catch {}
     crewF?.exit?.(); petF?.exit?.(); pillyF?.exit?.();
