@@ -71,6 +71,9 @@ test('createCoastalMarineLife tiers instance counts safely for mobile vs PC High
     });
     assert.equal(typeof tick, 'function');
     const fish = root.getObjectByName('coastal_tropical_fish');
+    assert.equal(root.getObjectByName('coastal_stingrays'), undefined);
+    assert.equal(root.getObjectByName('coastal_sea_turtles'), undefined);
+    tick({ x: 0, y: 5, z: 0 }, 2.5);
     const rays = root.getObjectByName('coastal_stingrays');
     const turtles = root.getObjectByName('coastal_sea_turtles');
     const shadows = root.getObjectByName('coastal_marine_shadows');
@@ -82,8 +85,6 @@ test('createCoastalMarineLife tiers instance counts safely for mobile vs PC High
     assert.equal(turtles.instanceMatrix.count, expectTurtles);
     assert.equal(Boolean(shadows), expectShadows);
 
-    // Tick at coastal camera position
-    tick({ x: 0, y: 5, z: 0 }, 2.5);
     assert.equal(fish.visible, true);
     assert.equal(rays.visible, true);
     assert.equal(turtles.visible, true);

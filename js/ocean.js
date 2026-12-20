@@ -62,6 +62,7 @@ export function seaWildlifeEnvelope(tier, out) {
     slope += v.a * v.k;
     curvature += v.a * v.k * v.k;
   }
+  out.cell = tier === 'low' ? 700 / (gfxFlags.compact ? 104 : 120) : tier === 'ultra' ? 1200 / 240 : 900 / 168;
   out.slope = slope;
   out.grid = .25 * cell * cell * curvature;
 }

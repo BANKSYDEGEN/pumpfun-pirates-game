@@ -130,6 +130,13 @@ html.dk-touch.pfp-onfoot #dk-acts, html.dk-touch.pfp-canoe #dk-acts { flex-direc
 html #dk-acts button, html.dk-touch.pfp-onfoot #dk-acts button, html.dk-touch.pfp-canoe #dk-acts button { font-size:18px; line-height:1; padding:4px 11px 3px; border:1.5px solid rgba(255,205,119,.65); border-radius:999px; background:rgba(22,22,22,.78); backdrop-filter:blur(6px); }
 html #dk-acts button.primary { background:rgba(92,60,19,.88); color:#ffdf9e; border-color:#ffcd77; }
 html #dk-acts kbd { font-size:13px; padding:1px 6px; margin-right:5px; vertical-align:1px; }
+/* Keep all four berth actions tappable on narrow screens. */
+html.dk-moored #dk-acts.berth-four { left:calc(50% + (var(--safe-l,0px) - var(--safe-r,0px)) / 2); max-width:calc(100vw - var(--safe-l,0px) - var(--safe-r,0px) - 24px); }
+html.dk-touch.dk-moored #dk-acts.berth-four button { min-height:44px; }
+@media (max-width:520px) {
+  html.dk-moored #dk-acts.berth-four { display:grid!important; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  html.dk-moored #dk-acts.berth-four button { padding-inline:7px; white-space:normal; }
+}
 html.pfp-console #dk-acts button { font-size:22px; padding:5px 13px 4px; }
 html.pfp-console #dk-acts kbd { font-size:14px; }
 html.pfp-pad #dk-acts, html.pfp-console #dk-acts { bottom:calc(52px + var(--safe-b,0px)); }
@@ -376,14 +383,19 @@ export async function createDock(ctx) {
     if (freeDepth.textContent!==title) freeDepth.textContent=title;
   }
   const joy = el('div', 'dk-joy', '<i></i>'), jumpB = el('button', 'dk-jump', 'JUMP'), boardX = el('button', 'dk-board-x', '✕ BACK');
-  const bA = document.createElement('button'), bB = document.createElement('button'), bC = document.createElement('button'); acts.append(bA, bB, bC);
-  let actA = null, actB = null, actC = null, uiSig = '';
-  function setActs(a, b, c = null) { // a / b / c: { label, key, fn, primary, disabled, pad } | null  ([v333] 3rd = ENTER HULL / WEIGH ANCHOR · [v349] pad = face btn glyph e.g. 'Y')
-    actA = a; actB = b; actC = c; const pd = padActive(), sig = JSON.stringify([a && [a.label, a.key, a.disabled, a.primary, a.pad], b && [b.label, b.key, b.pad], c && [c.label, c.key, c.pad], pd && padGlyph('A')]); if (sig === uiSig) return; uiSig = sig;
-    acts.style.display = a || b || c ? 'flex' : 'none';
-    for (const [btn, s, i] of [[bA, a, 0], [bB, b, 1], [bC, c, 2]]) {
+  const buttons = Array.from({length:4}, () => document.createElement('button')); acts.append(...buttons);
+  let actA = null, actB = null, actC = null, actD = null, uiSig = '';
+  function setActs(a, b, c = null, d = null) {
+    actA = a; actB = b; actC = c; actD = d;
+    const actions = [a,b,c,d], pd = padActive();
+    const sig = JSON.stringify([actions.map(s => s && [s.label,s.key,s.disabled,s.primary,s.pad,s.padLabel,s.noPadHint]), pd && padGlyph('A')]);
+    if (sig === uiSig) return; uiSig = sig;
+    acts.style.display = actions.some(Boolean) ? 'flex' : 'none';
+    acts.classList.toggle('berth-four', !!d);
+    for (const [i,btn] of buttons.entries()) {
+      const s = actions[i];
       btn.hidden = !s; if (!s) { btn.innerHTML = ''; btn.disabled = false; btn.classList.remove('primary'); continue; } // [v350 t1838u] clear stale LEAVE HULL / OPEN STORAGE text when mid-room
-      const showKbd = (s.key || (pd && s.fn)) && (!touch || pd);
+      const showKbd = !(pd && s.noPadHint) && (s.key || (pd && s.fn)) && (!touch || pd);
       const kbd = !showKbd ? '' : `<kbd>${s.key && !pd ? s.key : promptKey(s.key || 'E', i, s.pad || (s.label === 'ENTER HULL' ? 'A' : null))}</kbd>`; // [v349] ENTER HULL → ✕ / A on pad
       btn.innerHTML = kbd + (pd && s.padLabel ? s.padLabel : s.label); btn.disabled = !!s.disabled; btn.classList.toggle('primary', !!s.primary);
     }
@@ -420,7 +432,7 @@ export async function createDock(ctx) {
   }
   if (touch) { addEventListener('resize', () => requestAnimationFrame(placeActs)); setInterval(placeActs, 600); } // controls come and go (battle areas, chat)
   const press = (s) => { if (s && !s.disabled) s.fn(); };
-  for (const [btn, get] of [[bA, () => actA], [bB, () => actB], [bC, () => actC]]) btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(get()); });
+  for (const [i,btn] of buttons.entries()) btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press([actA,actB,actC,actD][i]); });
   const chatter = createCrewChatter(), crewStatus = el('div', 'dk-crew-status');
   crewStatus.setAttribute('role', 'status'); crewStatus.setAttribute('aria-live', 'polite'); crewStatus.setAttribute('aria-atomic', 'true');
   let toastT = 0;
@@ -503,7 +515,7 @@ export async function createDock(ctx) {
   boardX.onclick = (e) => { e.stopPropagation(); closeBoard(); };
   // [Emerly gamepad] what the pad needs from the dock (js/gamepad.js): the prompts, the walker stick + camera, jump, the musket sights
   { let padJoy = false;
-    onPadMode(() => { uiSig = ''; setActs(actA, actB, actC); if (battle) battle.padHud?.(); });
+    onPadMode(() => { uiSig = ''; setActs(actA, actB, actC, actD); if (battle) battle.padHud?.(); });
     const inCanoe = () => on && canoe?.mode === 'canoe'; // [v314] the canoe paddles on the walker stick + looks on the right stick
     registerPadDock({ on: () => on, onFoot: () => on && (onFoot || !!deckWalk || inCanoe()),
       prompts: () => [!!(actA && !actA.disabled && actA.fn), !!(actB && !actB.disabled && actB.fn && actB.pad !== 'Y'), !!(actC && !actC.disabled && actC.fn)], /* [shore-pad] a Y-only second prompt (LAUNCH CANOE / ANCHOR & CANOE) never answers X: X stays the anchor */ press: (i) => { if (game.state === 'playing' && !seaPend) press(i === 2 ? actC : i ? actB : actA); },
@@ -871,7 +883,8 @@ export async function createDock(ctx) {
       return;
     }
     if (e.code === 'KeyV' && onFoot && zip?.riding) { if (!e.repeat) zip.reverse?.(); used = true; } else // [pad-parity] zipline TURN BACK = V (S / Down still work); Q stays the weapon switch
-    if (e.code === 'KeyQ' && (onFoot || inCanoe || inHull || actB?.tag==='walkDeck') && actB?.key === 'Q') { if (!e.repeat) press(actB); used = true; } else
+    if (e.code === 'KeyQ' && actD?.key === 'Q') { if (!e.repeat) press(actD); used = true; } else
+    if (e.code === 'KeyQ' && (onFoot || inCanoe || inHull) && actB?.key === 'Q') { if (!e.repeat) press(actB); used = true; } else
     if (e.code === 'KeyE') { if (!e.repeat && actA && actA.key === 'E') { press(actA); used = true; } else if (onFoot || inCanoe || inHull) used = true; }
     else if (e.code === 'KeyH' && !e.repeat && ((actC && actC.key === 'H') || (!onFoot && !inCanoe && (docking.mode === 'docked' || (docking.mode === 'sea' && P()?.anchor))))) { if (actC?.key === 'H') press(actC); else enterHull(); used = true; }
     else if ((e.code === 'KeyW' || e.code === 'ArrowUp') && !onFoot && !inCanoe && !inHull && docking.mode === 'docked') { setSail(); used = true; }
@@ -1028,7 +1041,7 @@ export async function createDock(ctx) {
       const mk = (q, k) => (!q ? null : q.disabled ? q : { label: q.label, key: q.key || k, primary: !!q.primary, fn: () => run(q.tag) });
       setActs(mk(cp?.a, 'E'), mk(cp?.b, 'Q'));
     }
-    else if (docking.mode === 'docked') setActs({ label: 'GO ASHORE', key: 'E', pad: 'Y', primary: true, fn: goAshore }, canDeckWalk(s)?{label:'WALK DECK',key:'Q',tag:'walkDeck',fn:startDeckWalk}:{ label: 'SET SAIL', key: 'W', fn: setSail }, { label: 'ENTER HULL', key: 'H', pad: 'A', fn: enterHull }); // at a port berth, Triangle walks directly ashore; no canoe
+    else if (docking.mode === 'docked') setActs({ label: 'GO ASHORE', key: 'E', pad: 'Y', primary: true, fn: goAshore }, { label: 'SET SAIL', key: 'W', pad: 'X', fn: setSail }, { label: 'ENTER HULL', key: 'H', pad: 'A', fn: enterHull }, canDeckWalk(s) ? { label: 'WALK DECK', key: 'Q', noPadHint: true, fn: startDeckWalk } : null); // at a port berth, Triangle walks directly ashore; no canoe
     else if (docking.mode === 'sea' && s.alive && game.state === 'playing') {
       // [v314] BANKSY t1675u: the dock approach ALWAYS wins; the canoe prompt only shows when you anchored with the on-screen ⚓ offshore
       const q = now - leftAt > 5 ? docking.query(s) : null; // no DOCK prompt for 5 s after SET SAIL

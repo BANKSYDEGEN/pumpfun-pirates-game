@@ -4,6 +4,7 @@ import * as T from 'three';
 import { seaWildlifeEnvelope } from './ocean.js';
 import { swimMesh } from './swimRig.js';
 import { sharkKinds } from './marineForms.js';
+import { coastalSwimmers } from './coastalSwim.js';
 
 export function freshwaterFishMesh(clock,count,eyeDepth={value:0},kind='fish',low=false) {
   const mesh=swimMesh(kind,low,count,clock,{eyeDepth,balanced:!low&&kind!=='leviathan'});
@@ -653,75 +654,6 @@ export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHei
 }
 
 // ---------- coastal clear-water marine life (visible through crystal-clear shallows) ----------
-// Low-poly procedural vertex-coloured geometries (zero textures, zero per-frame allocations).
-function buildMarineGeo(tris) {
-  const pos = [], col = [];
-  const c = new T.Color();
-  for (const [a, b, d, hex] of tris) {
-    c.setHex(hex);
-    pos.push(a[0], a[1], a[2], b[0], b[1], b[2], d[0], d[1], d[2]);
-    col.push(c.r, c.g, c.b, c.r, c.g, c.b, c.r, c.g, c.b);
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-  g.computeVertexNormals();
-  return g;
-}
-
-function stingrayGeo() {
-  // Diamond-winged tropical stingray / manta (+Z nose, +/-X wide pectoral wings, -Z whip tail)
-  const N = [0, 0.02, 0.44], C = [0, 0.09, 0.02], B = [0, -0.03, 0.02];
-  const WL = [0.68, 0.0, -0.06], WR = [-0.68, 0.0, -0.06];
-  const ML = [0.36, 0.03, 0.22], MR = [-0.36, 0.03, 0.22];
-  const RL = [0.30, 0.01, -0.32], RR = [-0.30, 0.01, -0.32];
-  const TB = [0, 0.01, -0.34], TT = [0, 0.0, -1.08], TL = [0.028, 0.01, -0.34], TR = [-0.028, 0.01, -0.34];
-  const back = 0x2a5668, wing = 0x3f7b8e, rim = 0x6ba6b4, belly = 0xdce8e6, tail = 0x1e3c4a;
-  return buildMarineGeo([
-    [N, C, ML, back], [N, MR, C, back],
-    [C, WL, ML, wing], [C, MR, WR, wing],
-    [C, RL, WL, rim], [C, WR, RR, rim],
-    [C, TB, RL, back], [C, RR, TB, back],
-    // underside
-    [N, ML, B, belly], [N, B, MR, belly],
-    [B, ML, WL, belly], [B, WR, MR, belly],
-    [B, WL, RL, belly], [B, RR, WR, belly],
-    [B, RL, TB, belly], [B, TB, RR, belly],
-    // slender whip tail
-    [TL, TT, TR, tail], [TR, TT, TL, tail],
-  ]);
-}
-
-function seaTurtleGeo() {
-  // Olive-emerald sea turtle (+Z head, +/-X sweeping front flippers)
-  const C = [0, 0.16, 0.0], F = [0, 0.04, 0.36], A = [0, 0.03, -0.36];
-  const L1 = [0.27, 0.04, 0.16], L2 = [0.25, 0.03, -0.18];
-  const R1 = [-0.27, 0.04, 0.16], R2 = [-0.25, 0.03, -0.18];
-  const B = [0, -0.05, 0.0];
-  // head
-  const H0 = [0, 0.05, 0.56], HL = [0.075, 0.03, 0.38], HR = [-0.075, 0.03, 0.38];
-  // front flippers
-  const FL0 = [0.23, 0.01, 0.22], FL1 = [0.64, -0.02, 0.06], FL2 = [0.34, 0.0, 0.01];
-  const FR0 = [-0.23, 0.01, 0.22], FR1 = [-0.64, -0.02, 0.06], FR2 = [-0.34, 0.0, 0.01];
-  // rear flippers
-  const BL0 = [0.16, 0.0, -0.26], BL1 = [0.32, -0.01, -0.46], BL2 = [0.08, 0.0, -0.36];
-  const BR0 = [-0.16, 0.0, -0.26], BR1 = [-0.32, -0.01, -0.46], BR2 = [-0.08, 0.0, -0.36];
-  const shell = 0x2d6e4c, amber = 0x7a9644, rim = 0x458b5f, skin = 0x628c5c, belly = 0xc8c096;
-  return buildMarineGeo([
-    [C, F, L1, amber], [C, R1, F, amber],
-    [C, L1, L2, shell], [C, R2, R1, shell],
-    [C, L2, A, rim], [C, A, R2, rim],
-    [B, L1, F, belly], [B, F, R1, belly],
-    [B, L2, L1, belly], [B, R1, R2, belly],
-    [B, A, L2, belly], [B, R2, A, belly],
-    [H0, HL, HR, skin], [H0, HR, HL, skin],
-    [FL0, FL1, FL2, skin], [FL0, FL2, FL1, skin],
-    [FR0, FR2, FR1, skin], [FR0, FR1, FR2, skin],
-    [BL0, BL1, BL2, skin], [BL0, BL2, BL1, skin],
-    [BR0, BR2, BR1, skin], [BR0, BR1, BR2, skin],
-  ]);
-}
-
 // Fixed swim lanes beside the quay, boardwalk and recovery ladders. Gill's
 // designs are scenery here; fishing and catch rewards remain at the lagoon.
 export const GILL_HARBOR_LANES = Object.freeze([
@@ -800,33 +732,9 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
   const timeU = { value: 0 };
   const tickGill = createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,timeU});
 
-  function makeSwimMat(kind) {
-    const m = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
-    m.onBeforeCompile = s => {
-      s.uniforms.uMarineTime = timeU;
-      let anim = '';
-      if (kind === 'ray') {
-        anim = 'float wx = abs(position.x); transformed.y += 0.14 * smoothstep(0.14, 0.68, wx) * sin(3.4 * uMarineTime - wx * 4.2 + float(gl_InstanceID) * 2.1);';
-      } else {
-        anim = 'float fx = abs(position.x); if (position.z > -0.05 && fx > 0.22) transformed.y += 0.12 * smoothstep(0.22, 0.64, fx) * sin(2.6 * uMarineTime + float(gl_InstanceID) * 2.5);';
-      }
-      s.vertexShader = 'uniform float uMarineTime;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + anim);
-    };
-    m.customProgramCacheKey = () => 'coastal_marine_' + kind;
-    return m;
-  }
-
   const fishMesh = swimMesh('fish',true,fishCount,timeU);
   fishMesh.name = 'coastal_tropical_fish'; fishMesh.frustumCulled = false; fishMesh.visible = false;
   fishMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-
-  const rayMesh = new T.InstancedMesh(stingrayGeo(), makeSwimMat('ray'), rayCount);
-  rayMesh.name = 'coastal_stingrays'; rayMesh.frustumCulled = false; rayMesh.visible = false;
-  rayMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-
-  const turtleMesh = new T.InstancedMesh(seaTurtleGeo(), makeSwimMat('turtle'), turtleCount);
-  turtleMesh.name = 'coastal_sea_turtles'; turtleMesh.frustumCulled = false; turtleMesh.visible = false;
-  turtleMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
 
   let shadowMesh = null;
   if (shadowCap > 0) {
@@ -839,49 +747,55 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
     shadowMesh.renderOrder = 1;
     footRoot.add(shadowMesh);
   }
-  footRoot.add(fishMesh, rayMesh, turtleMesh);
+  footRoot.add(fishMesh);
 
   // Pre-allocated anchor slots (no per-frame allocations)
   const MAX_ANCHORS = 14;
   const anchorsX = new Float32Array(MAX_ANCHORS);
   const anchorsZ = new Float32Array(MAX_ANCHORS);
-  const anchorsD = new Float32Array(MAX_ANCHORS);
   let anchorCount = 0, lastScanX = Infinity, lastScanZ = Infinity, nextScan = -Infinity, lastTick = -Infinity;
   const W = {}, water = { slope: 0, grid: 0 }, dummy = new T.Object3D();
 
+  seaWildlifeEnvelope(quality, water);
+  const wildlife=coastalSwimmers({ footRoot, FM, footToHarbor, waveHeight, water, low, balanced:!low,
+    rayCount, turtleCount, anchorsX, anchorsZ, shadowMesh });
+
   function hideAll() {
-    fishMesh.visible = false; rayMesh.visible = false; turtleMesh.visible = false;
+    wildlife.hide();
+    fishMesh.visible = false; fishMesh.count = 0;
     if (shadowMesh) shadowMesh.visible = false;
   }
 
+  // Start with the visible shelf, then fill from the perimeter. Cache this
+  // order so a player at the edge of the reef still sees animals up close.
+  const offsets=[],step=9,range=low?36:45;
+  for(let dz=-range;dz<=range;dz+=step)for(let dx=-range;dx<=range;dx+=step){
+    const d=dx*dx+dz*dz;
+    if(d>=36&&d<=range*range)offsets.push({dx,dz,d});
+  }
+  offsets.sort((a,b)=>a.d-b.d);
   function scanAnchors(cx, cz) {
     anchorCount = 0;
-    const step = 9, range = low ? 36 : 45;
-    for (let dz = -range; dz <= range && anchorCount < MAX_ANCHORS; dz += step) {
-      for (let dx = -range; dx <= range && anchorCount < MAX_ANCHORS; dx += step) {
-        const d2 = dx * dx + dz * dz;
-        if (d2 < 36 || d2 > range * range) continue;
-        const x = Math.round((cx + dx) / step) * step;
-        const z = Math.round((cz + dz) / step) * step;
-        const f = FM.waterAt(x, z, W);
-        if (W.k !== 'sea' || !Number.isFinite(f)) continue;
-        const depth = seaY - W.h;
-        if (depth < 1.15 || depth > 8.6) continue;
-        // Keep anchors spaced at least 11m apart so schools & rays spread naturally
-        let tooClose = false;
-        for (let k = 0; k < anchorCount; k++) {
-          const ex = anchorsX[k] - x, ez = anchorsZ[k] - z;
-          if (ex * ex + ez * ez < 121) { tooClose = true; break; }
-        }
-        if (tooClose) continue;
-        anchorsX[anchorCount] = x; anchorsZ[anchorCount] = z; anchorsD[anchorCount] = depth;
-        anchorCount++;
+    for (const {dx,dz} of offsets) {
+      const x = Math.round((cx + dx) / step) * step;
+      const z = Math.round((cz + dz) / step) * step;
+      const f = FM.waterAt(x, z, W);
+      if (W.k !== 'sea' || !Number.isFinite(f)) continue;
+      const depth = seaY - W.h;
+      if (depth < 1.15 || depth > 8.6) continue;
+      let tooClose = false;
+      for (let k = 0; k < anchorCount; k++) {
+        const ex = anchorsX[k] - x, ez = anchorsZ[k] - z;
+        if (ex * ex + ez * ez < 121) { tooClose = true; break; }
       }
+      if (tooClose) continue;
+      anchorsX[anchorCount] = x; anchorsZ[anchorCount] = z;
+      if (++anchorCount === MAX_ANCHORS) break;
     }
   }
 
   return function update(cam, t) {
-    if (!cam || !Number.isFinite(t) || (t >= lastTick && t - lastTick < 1 / 30)) return;
+    if (!cam || !Number.isFinite(t) || (t >= lastTick && t - lastTick < 1 / 30 - 1e-6)) return;
     lastTick = t;
     const waveT = clock?.value ?? t;
     timeU.value = waveT;
@@ -942,76 +856,7 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
     fishMesh.count = fN; fishMesh.visible = fN > 0;
     if (fN) fishMesh.userData.flush();
 
-    // 2. Gliding stingrays skimming just above the sunlit sandy seabed
-    let rN = 0;
-    for (let i = 0; i < rayCount; i++) {
-      const idx = (i * 2 + 1) % anchorCount;
-      const ax = anchorsX[idx], az = anchorsZ[idx];
-      const a = waveT * (0.19 + (i % 3) * 0.04) * (i % 2 ? -1 : 1) + i * 2.15;
-      const rad = 4.6 + (i % 3) * 1.5;
-      const x = ax + Math.cos(a) * rad;
-      const z = az + Math.sin(a) * rad * 0.84;
-      const f = FM.waterAt(x, z, W);
-      if (W.k !== 'sea' || !Number.isFinite(f)) continue;
-      const [wx, wz] = footToHarbor(x, z);
-      const top = seaY + waveHeight(wx, wz, waveT) - water.grid - 0.52;
-      const hover = 0.42 + 0.22 * Math.sin(waveT * 0.55 + i * 1.7);
-      const floor = W.h + hover;
-      if (top <= floor) continue;
-      const y = Math.min(top, floor);
-      const dir = i % 2 ? -1 : 1;
-      const heading = Math.atan2(-Math.sin(a) * dir, Math.cos(a) * 0.84 * dir);
-      const scale = 1.15 + (i % 3) * 0.24;
-      dummy.position.set(x, y, z);
-      dummy.rotation.set(0.05 * Math.sin(waveT * 0.8 + i), heading, 0.14 * dir);
-      dummy.scale.setScalar(scale);
-      dummy.updateMatrix();
-      rayMesh.setMatrixAt(rN++, dummy.matrix);
-      if (shadowMesh && shN < shadowCap) {
-        dummy.position.set(x + 0.15 * hover, W.h + 0.07, z + 0.12 * hover);
-        dummy.rotation.set(0, heading, 0);
-        dummy.scale.set(scale * 1.25, 1, scale * 1.15);
-        dummy.updateMatrix();
-        shadowMesh.setMatrixAt(shN++, dummy.matrix);
-      }
-    }
-    rayMesh.count = rN; rayMesh.visible = rN > 0;
-    if (rN) rayMesh.instanceMatrix.needsUpdate = true;
-
-    // 3. Sea turtles cruising lazily through mid-depth clear shallows
-    let tN = 0;
-    for (let i = 0; i < turtleCount; i++) {
-      const idx = (i * 3 + 2) % anchorCount;
-      const ax = anchorsX[idx], az = anchorsZ[idx];
-      const a = waveT * (0.14 + (i % 2) * 0.03) + i * 2.6;
-      const rad = 5.0 + (i % 2) * 1.8;
-      const x = ax + Math.cos(a) * rad;
-      const z = az + Math.sin(a) * rad * 0.78;
-      const f = FM.waterAt(x, z, W);
-      if (W.k !== 'sea' || !Number.isFinite(f)) continue;
-      const [wx, wz] = footToHarbor(x, z);
-      const top = seaY + waveHeight(wx, wz, waveT) - water.grid - 0.55;
-      const floor = W.h + 0.50;
-      if (top <= floor) continue;
-      const y = Math.max(floor, Math.min(top, floor + (top - floor) * (0.55 + 0.16 * Math.sin(waveT * 0.45 + i))));
-      const heading = Math.atan2(-Math.sin(a), Math.cos(a) * 0.78);
-      const scale = 1.05 + (i % 2) * 0.22;
-      dummy.position.set(x, y, z);
-      dummy.rotation.set(0.08 * Math.cos(waveT * 0.5 + i), heading, 0.06 * Math.sin(a));
-      dummy.scale.setScalar(scale);
-      dummy.updateMatrix();
-      turtleMesh.setMatrixAt(tN++, dummy.matrix);
-      if (shadowMesh && shN < shadowCap) {
-        const hAbove = Math.max(0.3, y - W.h);
-        dummy.position.set(x + 0.14 * hAbove, W.h + 0.07, z + 0.12 * hAbove);
-        dummy.rotation.set(0, heading, 0);
-        dummy.scale.set(scale * 0.95, 1, scale * 1.10);
-        dummy.updateMatrix();
-        shadowMesh.setMatrixAt(shN++, dummy.matrix);
-      }
-    }
-    turtleMesh.count = tN; turtleMesh.visible = tN > 0;
-    if (tN) turtleMesh.instanceMatrix.needsUpdate = true;
+    shN = wildlife.tick(cam, waveT, anchorCount, shN);
 
     if (shadowMesh) {
       shadowMesh.count = shN; shadowMesh.visible = shN > 0;
