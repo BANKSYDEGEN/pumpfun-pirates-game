@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { caveWeatherGLSL, makeCaveWeatherUniforms } from '../weatherRoofs.js';
 
 const unit=v=>Math.min(1,Math.max(0,v));
 const settle=(v,to,dt,rate)=>to+(v-to)*Math.exp(-dt*rate);
@@ -75,10 +76,11 @@ uniform vec2 uWxFilm;
 uniform sampler2D uSurfaceShelter, uWxWater;
 uniform vec4 uSurfaceShelterBounds;
 uniform mat3 uWxWaterUV;
+${caveWeatherGLSL}
 bool wxInBounds(vec2 uv){return all(greaterThan(uv,vec2(0.0)))&&all(lessThan(uv,vec2(1.0)));}
 float wxUnpack(vec2 v){return dot(floor(v*255.0+0.5),vec2(256.0,1.0))/65535.0;}
 float wxExposure(vec3 w){
-  if(w.y<0.23)return 0.0;
+  if(w.y<0.23||insideCaveWeather(w))return 0.0;
   vec2 uv=(w.xz-uSurfaceShelterBounds.xy)*uSurfaceShelterBounds.zw;
   if(wxInBounds(uv)){
     vec4 box=texture2D(uSurfaceShelter,uv);
@@ -141,15 +143,15 @@ export function surfaceWeatherMaterial(mat,weather,{low=false,copy=false}={}){
       .replace('#include <normal_fragment_begin>',COLOR.replace('WX_DETAIL',low?'':DETAIL).replace('WX_INTERIOR',mat.userData.armoryRoomFill?'if(vArmoryRoomFill>.15)exposed=0.0;':''))
       .replace('#include <opaque_fragment>',FILM_LIGHT);
   };
-  out.customProgramCacheKey=()=>cache+'|outdoor_weather_1'+(low?'l':'h');
+  out.customProgramCacheKey=()=>cache+'|outdoor_weather_2'+(low?'l':'h');
   out.needsUpdate=true;
   return out;
 }
 
-export function createOutdoorWeather({shelter,FM,worldToFoot}){
+export function createOutdoorWeather({shelter,FM,worldToFoot,caveWeather=makeCaveWeatherUniforms()}){
   const film={value:new THREE.Vector2()},inland=inlandMask(FM,worldToFoot);
   let cachedRooms=null;
-  return {uniforms:{...shelter.uniforms,...inland.uniforms,uWxFilm:film},step(dt,rain,winter,rooms){
+  return {uniforms:{...shelter.uniforms,...inland.uniforms,...caveWeather,uWxFilm:film},step(dt,rain,winter,rooms){
     const v=film.value;
     if(!winter&&!(rain>.02)&&v.x===0&&v.y===0)return;
     v.set(...weatherFilmStep(v.x,v.y,dt,rain,winter));

@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { hillDoorProfile, dressHillDoor } from '../js/island/hillDoorDress.js';
 import { RENTABLE_SHOPS, MAIN_ST_SHOPS, SQUAD_HALL } from '../js/island/hillShops.js';
 
-const { loadHill, HILL_PLACES, buildHill } = await import('../js/island/hillStreet.js');
+const { loadHill, HILL_PLACES, buildHill, hillLot } = await import('../js/island/hillStreet.js');
 globalThis.ProgressEvent ??= class extends Event { constructor(t,o={}) { super(t);Object.assign(this,o); } };
 THREE.DefaultLoadingManager.setURLModifier(u=>/^assets\//.test(u)?'http://local.test/'+u:u);
 globalThis.fetch = async r=> {
@@ -37,7 +37,8 @@ test('Grade-following sill and wall art stay outside the existing door envelope'
 });
 
 for(const low of [true,false]) test((low?'Low':'High')+' uses every present door, keeps its GLB placement, and owns the trim in the same editor unit',async()=>{
-  await loadHill(low);
+  const K=await loadHill(low);
+  checkHomes(K,low);
   HILL_PLACES.length=0;
   for (const [i,{lot}] of doors.entries()) HILL_PLACES.push({key:lot,m:new THREE.Matrix4().makeTranslation(i*12,4,0)});
   const group=buildHill();
@@ -54,3 +55,59 @@ for(const low of [true,false]) test((low?'Low':'High')+' uses every present door
   assert.ok(group.userData.entries.reduce((n,e)=>n+e.triangles,0) < 6200);
   if(low) assert.equal(group.getObjectByName('hill_street_entry_trim'),undefined,'no separate mobile street trim draw');
 });
+
+// The active rental IDs are still used by the trader, jobs and vendors.
+// Use the original doorway transforms to probe both leaves in every LOD.
+function checkHomes(K,low){
+  const vacant=doors.filter(s=>/^[LR](?:[6-9]|1[0-2])$/.test(s.lot));
+  assert.equal(vacant.length,14);
+  const active=['L0','L1','L2','L3','R5','R0','R2','R3'];
+  for(const key of active){
+    const L=K.lots[key];
+    assert(!L.home,'access removed at '+key);
+    assert(L.empty && L.lods.length>0,key);
+  }
+  const boxes=[],map=[];
+  HILL_PLACES.length=0;
+  function blocked(x,z){
+    return boxes.some(([a,b,w,d,yaw])=>{
+      const u=(x-a)*Math.cos(yaw)-(z-b)*Math.sin(yaw);
+      const v=(x-a)*Math.sin(yaw)+(z-b)*Math.cos(yaw);
+      return Math.abs(u)<w/2+.45 && Math.abs(v)<d/2+.45;
+    });
+  }
+  for(const lot of vacant){
+    const key=lot.lot, L=K.lots[key],p=L.empty.position;
+    assert.equal(L.sign,null,key+' hanging sign');
+    assert.equal(L.lods.length,low?1:2);
+    assert.equal(L.colliders.length,1,key+' filled footprint');
+    const side=key[0]==='L'?-1:1,yaw=-Math.PI/2*side;
+    assert(hillLot({side,n:+key.slice(1),z:lot.lz,w:lot.w,d:lot.d,lx:lot.lx,
+      x:lot.lx,wz:lot.lz,y:lot.doorY-p.y,yaw,addBox:(...a)=>boxes.push(a),
+      addCirc:()=>assert.fail('unneeded prop'),LOTS_MAP:map}));
+    for(const lod of L.lods){
+      assert.equal(lod.children.length,1);
+      const mesh=lod.children[0],g=mesh.geometry;
+      assert(g.index.count/3<(low||lod.name.endsWith('LOD1')?1650:4400),key+' triangle budget');
+      for(const a of Object.values(g.attributes))assert(a.array.every(Number.isFinite));
+      lod.updateMatrixWorld(true);
+      for(const frac of [-.46,-.21,0,.21,.46])for(const y of [.12,1.4,2.31]){
+        const dx=lot.doorW*frac;
+        const ray=new THREE.Raycaster(new THREE.Vector3(p.x+dx,p.y+y+dx*L.profile.slope,p.z+1),
+          new THREE.Vector3(0,0,-1),0,1.04);
+        assert(ray.intersectObject(mesh).length>0,key+' open on '+[frac,y]);
+      }
+    }
+    const x=lot.lx-side*p.z,z=lot.lz+side*p.x;
+    for(let i=-5;i<=5;i++){
+      const lz=z+lot.doorW*i/10;
+      assert(blocked(x,lz),key+' player enters');
+      assert(!blocked(x-side*1.2,lz),key+' blocked approach');
+    }
+    assert(Math.abs(map.at(-1).z-boxes.at(-1)[1])<.002,key+' map and collider alignment');
+  }
+  assert.equal(boxes.length,14);
+  for(let lz=-202;lz<=-129;lz+=.20){
+    for(const x of [-1,0,6,12,13])assert(!blocked(x,lz),'Hill Street paving '+[x,lz]);
+  }
+}

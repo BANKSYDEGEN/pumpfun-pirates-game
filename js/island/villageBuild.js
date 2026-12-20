@@ -1,33 +1,24 @@
-// [post-village] the BANKSY village (data: js/island/village.js). [v3] graded roads (straight profiles, flat across, kerbs like the dock
-// plaza / Main Street gravel), terraced rows wall to wall, a 0.17 m gap between the plank slab and the stone base (no floor flicker),
-// doorways clear (no band / balcony / board / collider in the bay), balconies on upper storeys only and never over the door bay,
-// the Hill Street rent-shop interior (plaster walls + ceiling, plank floor, corner posts, beams, baluster counter, wall shelves, hanging
-// lantern, TO RENT board), FOR RENT hanging boards (the plaza sign atlas), painted light pools (one additive mesh, no lights).
+// Graded streets, sealed townhouses and the walk-in DIN hall at lot 23.
+// The houses share their geometry and texture palette with Hill Street.
 import * as THREE from 'three';
 import { Kit } from './kit.js';
+import { villageHouse, houseGeometry } from './townHouses.js';
 import { HQ } from '../pumpfun/site.js';
 import { VILLAGE_ON, VILLAGE_ROADS, VILLAGE_LOTS, VILLAGE_HALL, USA_HALL, USA_PORTICO, PLAZA_EXT, lotFrame, floorOf, roadY } from './village.js';
 const POOLS = [];   // [x, y, z, r] foot-world, filled by buildVillage, drawn by buildVillagePools
 // [village-opt] the village used to be folded into the ONE coast kit mesh, synchronously inside buildCoast: ~130-200 ms of
 // Kit.add (de-index, vertex colours, terrain AO, outline shells) on the harbor load path, a coast mesh that could never be
 // culled (the village drew whenever any of the waterfront was on screen) and coast piece ids shifted by the village's pieces.
-// Now buildVillage only RECORDS the art (RecKit: the same add() arguments + the parent matrix at that moment); colliders,
-// decks, camera rooms, signs and the ground stay synchronous. buildVillageArt() replays the records later in small time
-// slices into separate kits: 4 quadrant meshes (frustum culled), outline shells hidden past ~220 m, one near-only LOD per
-// rental interior. Same geometry, colours, AO and materials as before (no new shader programs).
+// Register collision and navigation now, then build visible exteriors in four
+// culled batches. Only the public hall needs a near-only interior.
 class RecKit {
   constructor(src = null) { this.stack = src ? src.stack : [new THREE.Matrix4()]; this.q = []; this.ao = src ? src.ao : null; }
   at(m, fn) { this.stack.push(this.stack[this.stack.length - 1].clone().multiply(m)); fn(); this.stack.pop(); }
   add(geo, color, opts = {}) { this.q.push([geo, color, opts, this.stack[this.stack.length - 1].clone()]); return geo; }
   reserve(m) { this.q.push([null, 0, {m}, this.stack[this.stack.length - 1].clone()]); }
 }
-// [village-opt] a BoxGeometry without the faces nobody can see (BoxGeometry face order: +x, -x, +y, -y, +z, -z)
 const LAZY = (make) => ({ lazy: make });   // [village-opt] geometry built at replay time, not on the load path
 const realGeo = (g) => (g && g.lazy ? g.lazy() : g);
-function openBox(w, h, d, drop) { return LAZY(() => openBoxNow(w, h, d, drop)); }
-function openBoxNow(w, h, d, drop) { const g = new THREE.BoxGeometry(w, h, d), I = g.index.array, keep = [];
-  for (let f = 0; f < 6; f++) if (!drop.includes(f)) for (let i = 0; i < 6; i++) keep.push(I[f * 6 + i]);
-  g.setIndex(keep); g.clearGroups(); return g; }
 const EXT = { k: null, ao: null };
 // [usa250] BANKSY t2773u: lot #23 as a white neoclassical (White House style) hall. Same footprint, same 9.5 m hall and 5 x 7 m doors; the
 // village facade (string course, shutters, quoins, red gable) is replaced by: white walls, sandstone water table, corner pilasters, tall
@@ -113,7 +104,7 @@ function usaHall({ k, WI, W, M, box, cyl, w, d, Hh, t, door, du, DH, SD, gY, low
   k.at(M(0, 0, d / 2), () => portico(P.front, 0));
   k.at(M(-w / 2, 0, SD.v, -Math.PI / 2), () => portico(P.side, gY));
 }   // the recorded exterior art (buildVillageArt replays it)
-export function buildVillage(h, { camRoom, Y0, C, sign }) {
+export function buildVillage(h, { camRoom, Y0, C }) {
   if (!VILLAGE_ON) return 0;
   const { W, M, at, addBox, T, low, yaw0 } = h, MASON = 11, TRIM = 22, TIMBER = 26, PLASTER = 24, PLANKS = 27;
   const box = (a, b, c) => LAZY(() => new THREE.BoxGeometry(a, b, c)), cyl = (a, b, c, n = 10) => LAZY(() => new THREE.CylinderGeometry(a, b, c, n));   // same as foot.js box / cyl, deferred
@@ -156,25 +147,41 @@ export function buildVillage(h, { camRoom, Y0, C, sign }) {
   // ---- buildings ----
   const rot = (f, u, v) => [f.cx + u * Math.cos(f.yaw) + v * Math.sin(f.yaw), f.cz - u * Math.sin(f.yaw) + v * Math.cos(f.yaw)];
   const wallBox = (f, u, v, a, b) => { const [lx, lz] = rot(f, u, v), sw = Math.abs(Math.cos(f.yaw)) > .5; addBox(...T(lx, lz), sw ? a : b, sw ? b : a, yaw0); };
-  // [v5 perf] interiors go in their own kits, drawn only near ([village-opt] one LOD per rental, built by buildVillageArt)
-  INTERIORS.length = 0;   // [village-opt] one near-only interior per rental (was 4 clusters: a cluster showed ~6 interiors at once)
+  INTERIORS.length = 0;
   let ki = null; const WI = (g, c, mat, m, o) => { ki.stack.push(k.stack[k.stack.length - 1].clone()); W(ki, g, c, mat, m, o); ki.stack.pop(); };
-  // [village-opt] lantern / sconce glow boxes were ki.add()ed straight onto the interior kit, whose stack lacked the building's
-  // matrix: all 23 rentals' glows landed stacked at the foot-world origin (~540 m away) and the lanterns inside stayed unlit.
+  // Keep the hall lanterns in the same transform as the interior.
   const KA = (g, c, o) => { ki.stack.push(k.stack[k.stack.length - 1].clone()); ki.add(g, c, o); ki.stack.pop(); };
   let n = 0;
   for (const o of VILLAGE_LOTS) {
-    { const [x, z] = T((o.lx0 + o.lx1) / 2, (o.lz0 + o.lz1) / 2); ki = new RecKit(); INTERIORS.push({ k: ki, x, z }); }
-    const usa = !!o.usa, f = lotFrame(o), y = floorOf(o), w = f.w - .1, d = f.d - .1, grand = o.n === 7, Hh = usa ? USA_HALL.h : grand ? VILLAGE_HALL.grand : VILLAGE_HALL.h, t = VILLAGE_HALL.wall;   // [usa250] #23: 9.5 m hall
-    const v = (o.n * 7 + 3) % 6, du = f.du, door = usa ? USA_HALL.doorW : Math.min(4.0, w * .36), dl = du - door / 2, dr = du + door / 2, DH = usa ? USA_HALL.doorH : 4.3;   // [usa250] 5 x 7 m doorways
-    const SD = usa ? USA_HALL.side : null, sv0 = SD ? SD.v - SD.w / 2 : 0, sv1 = SD ? SD.v + SD.w / 2 : 0;   // [usa250] the plaza-side doorway in the south party wall (local -x)
-    const col = grand ? 0xb0453a : (o.fam === 't' ? [0x3f8f88, 0x2f6f6a, 0x4c9a8f][v % 3] : [0xd9b44a, 0xc99a2e, 0xe0c56e][v % 3]);
-    const WM = usa ? PLASTER : MASON, stone = usa ? USA_WHITE : grand ? 0xd9cbb0 : STONES[v], sh = grand ? 0x6b1f1a : (o.fam === 't' ? [0x2f6f6a, 0x1f4f5a, 0x35706a][v % 3] : [0xa77b1e, 0x7a4a1e, 0x8a5a24][v % 3]);
-    const roof = grand ? 0x8e2f26 : ROOFS[(o.n * 5) % ROOFS.length], quoin = usa ? USA_TRIM : [QUOIN, 0x9a8f80, 0x7d756b][o.n % 3], boxes = o.n % 2 === 0, up = Math.max(0, o.fl - 2);
+    const f = lotFrame(o), y = floorOf(o), w = f.w - .1, d = f.d - .1;
     let lo = y; for (const [u, q] of [[-.5, -.5], [.5, -.5], [-.5, .5], [.5, .5], [0, 0], [0, .5], [0, -.5], [-.5, 0], [.5, 0]]) { const [lx, lz] = rot(f, u * w, q * d), [x, z] = T(lx, lz); lo = Math.min(lo, h.H(x, z)); }
-    const ph = Math.max(.4, y - lo + .5), top = Hh + up * 3.5;
+    const ph = Math.max(.4, y - lo + .5);
+    if (!o.usa) {
+      // One exterior and one solid footprint. No interior, deck or room
+      // trigger under a sealed roof. Keep V6's off-centre bay in lot space.
+      const spec = villageHouse(o, ph);
+      at(f.cx, f.cz, f.yaw, () => {
+        k.add(LAZY(() => houseGeometry(spec, low)), 0, { house: 'village_house_' + o.n });
+      }, y);
+      wallBox(f, 0, 0, spec.w, spec.d);
+      if (o.annex) { const [a0, a1, b0, b1] = o.annex, cx = (a0 + a1) / 2, cz = (b0 + b1) / 2, aw = a1 - a0, ad = b1 - b0, hh = top0(o);
+        at(cx, cz, 0, () => { W(k, box(aw, hh + 4.5, ad), STONES[2], MASON, M(0, (hh + 4.5) / 2 - 4.5, 0));   // [v7] down to the cut yard grade
+          for (const s of [-1, 1]) W(k, box(aw + .4, .32, ad / 2 / Math.cos(.5) + .3), ROOFS[(o.n * 5) % ROOFS.length], 4, M(0, hh + Math.tan(.5) * ad / 4, s * ad / 4, 0, s * .5)); }, y);
+        addBox(...T(cx, cz), aw, ad, yaw0); }
+      n++;
+      continue;
+    }
+    // Only the public hall reaches this branch. Preserve its existing room
+    // number so saved edits to its interior still refer to the same pieces.
+    const [x, z] = T(f.cx, f.cz);
+    ki = new RecKit();
+    INTERIORS.push({ k: ki, x, z, index: o.n - 1 });
+    const Hh = USA_HALL.h, t = VILLAGE_HALL.wall, du = f.du, door = USA_HALL.doorW;
+    const dl = du - door / 2, dr = du + door / 2, DH = USA_HALL.doorH;
+    const SD = USA_HALL.side, sv0 = SD.v - SD.w / 2, sv1 = SD.v + SD.w / 2;
+    const WM = PLASTER, stone = USA_WHITE, quoin = USA_TRIM;
     at(f.cx, f.cz, f.yaw, () => {
-      W(k, box(w + .3, ph, d + .3), usa ? USA_SAND : quoin, TRIM, M(0, -.05 - ph / 2, 0));                                   // stone base: top 0.17 m under the slab
+      W(k, box(w + .3, ph, d + .3), USA_SAND, TRIM, M(0, -.05 - ph / 2, 0));                                   // stone base: top 0.17 m under the slab
       W(k, box(w - 2 * t, .2, d - 2 * t), 0xa0703f, PLANKS, M(0, .02, 0));                                   // plank slab (top = floor + 0.12)
       W(k, box(w, Hh, t), stone, WM, M(0, Hh / 2, -d / 2 + t / 2));                                      // back wall
       for (const s of [-1, 1]) { if (SD && s === SD.s) {                                                                  // [usa250] south wall: 5 x 7 m doorway onto the plaza
@@ -192,104 +199,21 @@ export function buildVillage(h, { camRoom, Y0, C, sign }) {
       W(k, box(door, Hh - DH, t), stone, WM, M(du, DH + (Hh - DH) / 2, d / 2 - t / 2));                 // over the doorway
       for (const s of [-1, 1]) W(k, box(.5, DH, .55), quoin, TRIM, M(du + s * (door / 2 + .25), DH / 2, d / 2 + .02), false);   // jambs (outside the bay)
       W(k, box(door + 1.0, .45, .55), quoin, TRIM, M(du, DH + .22, d / 2 + .02), false);                          // lintel
-      // Hill Street rent-shop interior: plaster lining + ceiling, plank floor, corner posts, beams, baluster counter, shelves, lantern, TO RENT
-      const iw = w - 2 * t, id = d - 2 * t, PL = usa ? 0xf3eee3 : 0xe9d2a8, BM = usa ? 0xf7f3ea : 0x4a2c18, BMM = usa ? PLASTER : TIMBER;   // [usa250] white formal hall: cream walls, white coffer beams + pilasters
+      // Cream walls, white coffer beams and pilasters.
+      const iw = w - 2 * t, id = d - 2 * t, PL = 0xf3eee3, BM = 0xf7f3ea, BMM = PLASTER;
       WI( box(iw, Hh - .4, .04), PL, PLASTER, M(0, (Hh - .4) / 2 + .12, -d / 2 + t + .02), false);
       for (const s of [-1, 1]) { if (SD && s === SD.s) { for (const [a, b] of [[-id / 2, sv0], [sv1, id / 2]]) WI(box(.04, Hh - .4, b - a), PL, PLASTER, M(s * (iw / 2 - .02), (Hh - .4) / 2 + .12, (a + b) / 2), false);
           WI(box(.04, Hh - .28 - DH, SD.w), PL, PLASTER, M(s * (iw / 2 - .02), DH + (Hh - .28 - DH) / 2, SD.v), false); }   // [usa250] lining round the side doorway
         else WI( box(.04, Hh - .4, id), PL, PLASTER, M(s * (iw / 2 - .02), (Hh - .4) / 2 + .12, 0), false); }
       WI( box(iw, .12, id), PL, PLASTER, M(0, Hh - .3, 0), false);
       for (let z = -id / 2 + 2.4; z < id / 2 - 1; z += 3.2) WI( box(iw, .4, .4), BM, BMM, M(0, Hh - .55, z), false);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) WI( box(usa ? .6 : .32, Hh - .4, usa ? .6 : .32), BM, BMM, M(sx * (iw / 2 - .2), (Hh - .4) / 2 + .12, sz * (id / 2 - .2)), false);
-      if (!usa) {   // [usa250] #23 has no rent-shop fit-out: js/island/areas/usa250.js furnishes it (lazy, near-only)
-      // [v7] rent-shop fit-out (near-only kit): a storeroom partition with a doorway at ~60 % depth keeps the shop floor ~11-12 m deep;
-      // counter + stocked shelf unit against it, full-height side shelving the whole shop depth, table + rugs forward, barrels, crates
-      // and a hanging lantern pair by the door, dark plank seams, painted sconces
-      const G = [0xb0453a, 0x2f6f6a, 0xd9b44a, 0x6b4226, 0xe6dccb, 0x35556a, 0x8e6a3a], DK = 0x3a2414, cu = Math.max(-iw / 2 + 3, Math.min(iw / 2 - 3, du));
-      const zp = Math.max(-id / 2 + 1.5, id / 2 - Math.min(11.5, id * .62)), pdu = cu > 0 ? -iw / 2 + 1.6 : iw / 2 - 1.6, pdw = 1.6;
-      { const a0 = -iw / 2, a1 = pdu - pdw / 2, b0 = pdu + pdw / 2, b1 = iw / 2;                                                      // partition
-        if (a1 - a0 > .05) WI(box(a1 - a0, Hh - .4, .3), 0xe9d2a8, PLASTER, M((a0 + a1) / 2, (Hh - .4) / 2 + .12, zp), false);
-        if (b1 - b0 > .05) WI(box(b1 - b0, Hh - .4, .3), 0xe9d2a8, PLASTER, M((b0 + b1) / 2, (Hh - .4) / 2 + .12, zp), false);
-        WI(box(pdw, Hh - 2.9, .3), 0xe9d2a8, PLASTER, M(pdu, 2.6 + (Hh - 2.9) / 2, zp), false);
-        WI(box(pdw + .5, .25, .4), DK, TIMBER, M(pdu, 2.6, zp), false); for (const s of [-1, 1]) WI(box(.2, 2.5, .4), DK, TIMBER, M(pdu + s * (pdw / 2 + .1), 1.37, zp), false); }
-      const cw = Math.min(5.2, iw * .55), cz0 = zp + 2.0;
-      WI(box(cw + .2, .16, 1.3), 0xb07a45, TIMBER, M(cu, 1.18, cz0), false); WI(box(cw, 1.0, 1.1), 0x6b4226, TIMBER, M(cu, .6, cz0), false);
-      for (let b = -cw / 2 + .35; b < cw / 2 - .2; b += .7) WI(box(.12, .9, .06), DK, 0, M(cu + b, .6, cz0 + .57), false);
-      WI(box(.6, .34, .45), 0x6b4226, TIMBER, M(cu - cw * .3, 1.43, cz0), false); WI(box(.32, .22, .32), 0xd9b44a, 0, M(cu + cw * .3, 1.37, cz0), false);
-      { const bw = Math.min(cw + 1.2, Math.abs(pdu - cu) * 2 - pdw - .2), bz = zp + .47;                                         // shelf unit on the partition
-        WI(box(bw, 3.4, .6), DK, TIMBER, M(cu, 1.82, bz), false);
-        for (const yy of [.9, 1.75, 2.6]) for (let q = -bw / 2 + .4, j = 0; q < bw / 2 - .3; q += .55, j++) { if ((j + o.n + yy * 4 | 0) % 4 === 0) continue;
-          const hh = .3 + ((j * 5 + o.n) % 3) * .1; WI(openBox(.42, hh, .3, yy < 1.5 ? [5, 3] : [5]), G[(j * 3 + o.n + (yy * 7 | 0)) % G.length], 0, M(cu + q, yy + hh / 2, bz + .38), false); } }
-      { const z0 = zp + .3, z1 = id / 2 - 1.3, L = z1 - z0, sz = (z0 + z1) / 2;                                                    // full-height side shelving
-        for (const s of [-1, 1]) { const ux = s * (iw / 2 - .32);
-          WI(box(.6, Hh - 1.2, L), DK, TIMBER, M(ux, (Hh - 1.2) / 2 + .12, sz), false);
-          for (let yy = .5; yy < Hh - 1.6; yy += .85) for (let q = -L / 2 + .35, j = 0; q < L / 2 - .3; q += .62, j++) { if ((j + o.n + (yy * 5 | 0)) % 4 === 0) continue;
-            const hh = .26 + ((j * 7 + o.n) % 3) * .1; WI(openBox(.36, hh, .44, yy < 1.5 ? [s > 0 ? 0 : 1, 3] : [s > 0 ? 0 : 1]), G[(j + o.n + (yy * 10 | 0)) % G.length], 0, M(ux - s * .4, yy + hh / 2, sz + q), false); } } }
-      { const rz = zp + (id / 2 - zp) * .6, rx = Math.max(-iw / 2 + 2.6, Math.min(iw / 2 - 2.6, du));                               // rugs + display table, forward
-        WI(box(Math.min(iw - 2.6, 4.4), .03, 3.2), [0x8e2f26, 0x2f4f6a, 0x6b3a6a][o.n % 3], 0, M(rx, .135, rz), false);
-        WI(box(Math.min(iw - 3.4, 3.6), .032, 2.4), 0xd9b44a, 0, M(rx, .14, rz), false);
-        WI(box(Math.min(iw - 2.6, 3.4), .03, 1.6), [0x2f4f6a, 0x6b3a6a, 0x8e2f26][o.n % 3], 0, M(cu, .135, cz0 + 1.6), false);
-        WI(box(1.8, .1, 1.0), 0xb07a45, TIMBER, M(rx, .9, rz), false); for (const a of [-1, 1]) for (const c of [-1, 1]) WI(box(.1, .78, .1), DK, 0, M(rx + a * .78, .5, rz + c * .4), false);
-        for (let j = 0; j < 3; j++) WI(box(.38, .24 + j * .06, .32), G[(j + o.n) % G.length], 0, M(rx - .5 + j * .5, .95 + (.24 + j * .06) / 2, rz), false); }
-      { const fz = id / 2 - 1.4;                                                                                                   // barrels + crates by the door
-        for (const s of [-1, 1]) { const ux = s * (iw / 2 - 1.5); if (Math.abs(ux - du) < 2.6) continue;
-          WI(cyl(.42, .42, 1.0, 8), 0x7a4a24, TIMBER, M(ux, .62, fz), false); WI(cyl(.44, .44, .06, 8), 0x2a2a2a, 0, M(ux, .85, fz), false);
-          WI(box(.8, .7, .8), 0xa07a45, TIMBER, M(ux - s * 1.0, .47, fz + .2), false); WI(box(.6, .5, .6), 0x8a6a3a, TIMBER, M(ux - s * 1.0, 1.07, fz + .2, .3), false); } }
-      for (const a of [-1.5, 1.5]) { const lz = id / 2 - 2.6; WI(cyl(.015, .015, 1.0, 4), 0x222222, 0, M(du + a, Hh - .9, lz), false);  // hanging lantern pair by the door
-        WI(box(.36, .06, .36), 0x1d1d1d, 0, M(du + a, Hh - 1.42, lz), false); WI(box(.3, .05, .3), 0x1d1d1d, 0, M(du + a, Hh - 1.9, lz), false);
-        KA(new THREE.BoxGeometry(.22, .42, .22), 0xffc46b, { bucket: 'glow', m: M(du + a, Hh - 1.66, lz), outline: false }); }
-      for (let q = -iw / 2 + 1.0; q < iw / 2 - .5; q += 1.0) WI(openBox(.04, .012, id / 2 - zp - .2, [0, 1, 3, 4, 5]), 0x2a1a0e, 0, M(q, .127, (zp + id / 2) / 2), false);   // dark plank seams
-      for (const s of [-1, 1]) for (const z of [zp + 1.2, id / 2 - 3.5]) { WI(box(.12, .5, .3), 0x2a2a2a, 0, M(s * (iw / 2 - .08), 4.0, z), false);   // painted sconces (above the shelving)
-        KA(new THREE.BoxGeometry(.14, .26, .2), 0xe0a050, { bucket: 'glow', m: M(s * (iw / 2 - .2), 4.05, z), outline: false }); }
-      { const hz = id / 2 - 1.6; for (const a of [-.6, .6]) WI(cyl(.015, .015, .9, 4), 0x222222, 0, M(du + a, Hh - .85, hz), false);   // hanging OPEN board
-        WI(box(1.6, .7, .06), 0x3d2a1c, TIMBER, M(du, Hh - 1.6, hz), false);
-        if (sign) { const [lx, lz] = rot(f, du, hz + .05); sign('village_open', 1.4, .55, lx, y + Hh - 1.6, lz, f.yaw); } }
-      }   // [usa250] end of the rent-shop fit-out
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) WI( box(.6, Hh - .4, .6), BM, BMM, M(sx * (iw / 2 - .2), (Hh - .4) / 2 + .12, sz * (id / 2 - .2)), false);
       for (const z of id > 12 ? [-id * .22, id * .22] : [0]) { WI( cyl(.02, .02, 1.3, 4), 0x222222, 0, M(0, Hh - 1.0, z), false); WI(box(.46, .08, .46), 0x1d1d1d, 0, M(0, Hh - 1.69, z), false); WI(box(.4, .06, .4), 0x1d1d1d, 0, M(0, Hh - 2.2, z), false);
         KA(new THREE.BoxGeometry(.3, .44, .3), 0xffc46b, { bucket: 'glow', m: M(0, Hh - 1.95, z), outline: false });
         const [lx, lz] = rot(f, 0, z), [x, zz] = T(lx, lz); POOLS.push([x, y + .14, zz, Math.min(5.5, iw * .42)]); }
-      if (usa) usaHall({ k, WI, W, M, box, cyl, w, d, Hh, t, iw, id, door, du, DH, SD, gY: Y0 - y, low });   // [usa250] White House hall: portico + pediment on both doors
-      if (!usa) {
-      // facade: stone storey(s) over the tall hall, shuttered windows, window boxes, balconies (upper storeys only, never over the door bay)
-      W(k, box(w + .3, .3, d + .3), col, TRIM, M(0, Hh, 0), false);                                          // family-colour string course (above the door)
-      for (const sx of [-1, 1]) W(k, box(.75, top, .75), quoin, TRIM, M(sx * (w / 2 - .3), top / 2, d / 2 - .3), false);
-      const nw = Math.max(2, Math.floor(w / 3.4)), wins = Array.from({ length: nw }, (_, i) => (i - (nw - 1) / 2) * (w / nw));
-      for (let fI = 0; fI <= up; fI++) {
-        const y0 = fI === 0 ? Hh - 3.2 : Hh + (fI - 1) * 3.5;
-        if (fI > 0) { W(k, box(w, 3.5, d), stone, WM, M(0, y0 + 1.75, 0)); W(k, box(w + .3, .26, d + .3), quoin, TRIM, M(0, y0 + 3.5, 0), false); }
-        for (const wx of wins) { if (fI === 0 && Math.abs(wx - du) < door / 2 + (usa ? 2.2 : .95)) continue;   // [usa250] room for the sign board over the tall door
-          W(k, box(1.1, 1.5, .12), 0x2b3d4a, 0, M(wx, y0 + 1.7, d / 2 + .02), false); W(k, box(1.6, .3, .3), quoin, TRIM, M(wx, y0 + 2.6, d / 2 + .1), false);
-          W(k, box(1.5, .18, .4), quoin, TRIM, M(wx, y0 + .9, d / 2 + .15), false);
-          for (const s of [-1, 1]) W(k, box(.58, 1.5, .08), sh, TIMBER, M(wx + s * .88, y0 + 1.7, d / 2 + .22, s * .45), false);
-          if (boxes && fI > 0) { W(k, box(1.3, .3, .35), 0x5a3a20, TIMBER, M(wx, y0 + .72, d / 2 + .35), false); W(k, box(1.2, .22, .3), 0x3f8f3a, 0, M(wx, y0 + .95, d / 2 + .35), false); } }
-        if (fI >= 1 && fI === up && !low && o.n % 3 !== 0) {   // balcony segments either side of the door bay
-          for (const [a, b] of [[-w / 2 + .4, dl - 1.0], [dr + 1.0, w / 2 - .4]]) { if (b - a < 2.2) continue; const cx = (a + b) / 2, L = b - a;
-            W(k, box(L, .22, 1.3), C.WOOD, TIMBER, M(cx, y0 + .1, d / 2 + .65)); W(k, box(L, .12, .12), col, TIMBER, M(cx, y0 + 1.15, d / 2 + 1.25), false);
-            for (let bb = a; bb <= b + .01; bb += .9) W(k, box(.09, 1.0, .09), C.WOOD_L, TIMBER, M(bb, y0 + .65, d / 2 + 1.25), false);
-            for (const e of [a + .3, b - .3]) W(k, box(.2, .9, .2), C.WOOD_D, TIMBER, M(e, y0 - .3, d / 2 + .55, 0, .75), false); } }
-      }
-      W(k, box(w + .2, .3, .3), C.WOOD_D, TIMBER, M(0, top - .2, d / 2 + .25), false);
-      const pitch = .5, half = d / 2 + .6, slab = half / Math.cos(pitch), rise = Math.tan(pitch) * half;
-      for (const s of [-1, 1]) W(k, box(w + .3, .32, slab), roof, 4, M(0, top + rise / 2, s * half / 2, 0, s * pitch));   // eaves stop at the party walls
-      W(k, cyl(.26, .26, w + .3, 6), roof, 4, M(0, top + rise + .05, 0, 0, 0, Math.PI / 2), false);
-      const gable = new THREE.BufferGeometry(); gable.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -d / 2, 0, 0, d / 2, 0, rise - .15, 0], 3)); gable.computeVertexNormals();
-      for (const sx of [-1, 1]) { const g = gable.clone(); if (sx < 0) g.scale(-1, 1, 1); W(k, g, stone, WM, M(sx * (w / 2 - .02), top, 0, sx > 0 ? 0 : Math.PI), false); }
-      W(k, box(1.0, 2.6, 1.0), quoin, TRIM, M((o.n % 2 ? .3 : -.3) * w, top + rise * .6 + 1.0, -d * .2));
-      if (!usa) {   // [usa250] no FOR RENT board on #23 (its signs are in js/island/areas/usa250.js)
-      // FOR RENT hanging board bracket (beside the door bay, 3.2 m up, clear of the opening)
-      const sx = dr + 1.7 < w / 2 - .6 ? dr + 1.7 : dl - 1.7;   // [v4] bigger, readable board (2.4 x 1.2), well clear of the opening
-      W(k, box(.12, .12, 2.1), 0x2a2a2a, 0, M(sx, 4.25, d / 2 + 1.05), false); W(k, box(.07, .7, .07), 0x2a2a2a, 0, M(sx, 3.95, d / 2 + .15), false);
-      for (const s2 of [-1, 1]) W(k, box(.03, .55, .03), 0x2a2a2a, 0, M(sx + s2 * 1.0, 3.95, d / 2 + 1.35), false);
-      if (sign) { const [lx, lz] = rot(f, sx, d / 2 + 1.35), yy = y + 3.1, ly = f.yaw + Math.PI / 2;
-        sign('village_rent', 2.4, 1.2, lx, yy, lz, ly); sign('village_rent', 2.4, 1.2, lx, yy, lz, ly + Math.PI); }   // [v4] back-wall TO RENT board dropped (perf)
-      }
-      }   // [usa250] end of the village facade (#23 has its own)
+      usaHall({ k, WI, W, M, box, cyl, w, d, Hh, t, iw, id, door, du, DH, SD, gY: Y0 - y, low });   // [usa250] White House hall: portico + pediment on both doors
     }, y);
-    if (o.annex) { const [a0, a1, b0, b1] = o.annex, cx = (a0 + a1) / 2, cz = (b0 + b1) / 2, aw = a1 - a0, ad = b1 - b0, hh = top0(o);
-      at(cx, cz, 0, () => { W(k, box(aw, hh + 4.5, ad), STONES[2], MASON, M(0, (hh + 4.5) / 2 - 4.5, 0));   // [v7] down to the cut yard grade
-        for (const s of [-1, 1]) W(k, box(aw + .4, .32, ad / 2 / Math.cos(.5) + .3), ROOFS[(o.n * 5) % ROOFS.length], 4, M(0, hh + Math.tan(.5) * ad / 4, s * ad / 4, 0, s * .5)); }, y);
-      addBox(...T(cx, cz), aw, ad, yaw0); }
-    // colliders: back, party walls, door piers (never across the bay), counter; floor deck incl. the threshold; camera room
+    // DIN hall perimeter, porticos, front and side doors, deck and camera.
     wallBox(f, 0, -d / 2 + t / 2, w, t); for (const s of [-1, 1]) { if (SD && s === SD.s) { for (const [a, b] of [[-d / 2, sv0], [sv1, d / 2]]) wallBox(f, s * (w / 2 - t / 2), (a + b) / 2, t, b - a); } else wallBox(f, s * (w / 2 - t / 2), 0, t, d); }
     if (SD) { const R = y + .12 - Y0, L = SD.steps * SD.run, x0 = SD.s * (w / 2 + .15), [ax, az] = T(...rot(f, x0, SD.v)), [bx, bz] = T(...rot(f, x0 + SD.s * L, SD.v)), [tx, tz] = T(...rot(f, SD.s * (w / 2 - t / 2 - .05), SD.v));
       for (const e of [-1, 1]) wallBox(f, x0 + SD.s * L / 2, SD.v + e * (SD.w / 2 + .5), L, .4);                                   // [usa250] stair cheek walls (match the art)
@@ -304,10 +228,6 @@ export function buildVillage(h, { camRoom, Y0, C, sign }) {
         h.addDeck?.({ id: 'village_' + o.n + '_portico', x: (px + qx) / 2, z: (pz + qz) / 2, hw: FP.span, hl: FP.out / 2 + .05, yaw: Math.atan2(qx - px, qz - pz), y: y + .12 }); }
       h.addDeck?.({ id: 'village_' + o.n + '_sill', x: (ax + tx) / 2, z: (az + tz) / 2, hw: SD.w / 2 + .25, hl: Math.hypot(ax - tx, az - tz) / 2 + .05, yaw: yawS, y: y + .12 }); }   // the doorway floor through the wall
     { const pl = dl + w / 2, pr = w / 2 - dr; if (pl > .05) wallBox(f, -w / 2 + pl / 2, d / 2 - t / 2, pl, t); if (pr > .05) wallBox(f, w / 2 - pr / 2, d / 2 - t / 2, pr, t); }
-    if (!usa) { const iw = w - 2 * t, id = d - 2 * t, cu = Math.max(-iw / 2 + 3, Math.min(iw / 2 - 3, du)), zp = Math.max(-id / 2 + 1.5, id / 2 - Math.min(11.5, id * .62)), pdu = cu > 0 ? -iw / 2 + 1.6 : iw / 2 - 1.6;
-      wallBox(f, cu, zp + 2.0, Math.min(5.2, iw * .55) + .2, 1.3);                                              // [v7] counter
-      const a1 = pdu - .8, b0 = pdu + .8; if (a1 + iw / 2 > .05) wallBox(f, (a1 - iw / 2) / 2, zp, a1 + iw / 2, .3); if (iw / 2 - b0 > .05) wallBox(f, (b0 + iw / 2) / 2, zp, iw / 2 - b0, .3);   // partition
-      for (const s of [-1, 1]) wallBox(f, s * (iw / 2 - .32), (zp + id / 2 - 1.0) / 2, .6, id / 2 - 1.0 - zp); }   // side shelving
     { const sw = Math.abs(Math.cos(f.yaw)) > .5, [lx, lz] = rot(f, 0, .35), c = T(lx, lz); h.addDeck?.({ id: 'village_' + o.n, x: c[0], z: c[1], hw: (sw ? w : d + .7) / 2 - .3, hl: (sw ? d + .7 : w) / 2 - .3, yaw: yaw0, y: y + .12 }); }
     { const a = rot(f, -w / 2 + t + .2, -d / 2 + t + .2), b = rot(f, w / 2 - t - .2, d / 2 - t - .2);
       camRoom({ id: 'village_' + o.n, lx0: Math.min(a[0], b[0]), lx1: Math.max(a[0], b[0]), lz0: Math.min(a[1], b[1]), lz1: Math.max(a[1], b[1]) }, Hh - .6, y); }
@@ -348,8 +268,8 @@ function top0(o) { return (o.n === 7 ? VILLAGE_HALL.grand : VILLAGE_HALL.h) + Ma
 const INTERIORS = [];
 // [village-opt] replay the recorded village art off the load path: `slice` ms of work per turn of the event loop, then yield.
 // Exterior: 4 quadrant kits (split like the old interior clusters), each its own merged toon / glow mesh + outline shell (LOD:
-// the 9 cm shell is under a third of a pixel past ~220 m, so it is dropped there). Interiors: one LOD per rental, shown within
-// 70 m of that rental's centre. Every mesh is named village_* (main.js mergeIslandKits only re-merges island_* meshes).
+// the 9 cm shell is under a third of a pixel past ~220 m, so it is dropped there). The hall interior appears within 70 m.
+// Every mesh is named village_* (main.js mergeIslandKits only re-merges island_* meshes).
 // Returns { group, done } at once; group fills in as it builds. opts.sync = build everything now (tests / ?villagesync=1).
 export function buildVillageArt(mats, out, { low = false, slice = 6, sync = false, outlineFar = 220, interiorFar = 70 } = {}) {
   if (!VILLAGE_ON || !EXT.k) return null;
@@ -362,22 +282,46 @@ export function buildVillageArt(mats, out, { low = false, slice = 6, sync = fals
   const X = rec.map(cellOf), cx = X.reduce((a, p) => a + p[0], 0) / (X.length || 1), cz = X.reduce((a, p) => a + p[1], 0) / (X.length || 1);
   const cells = [0, 1, 2, 3].map(() => { const q = new Kit(); q.ao = ao; return { k: q, n: 0, x: 0, z: 0 }; });
   const cellIdx = X.map(([x, z]) => (x < cx ? 0 : 1) + (z < cz ? 0 : 2));
-  const replay = (kit, [geo, color, o, mat]) => {
-    if (!geo) { kit.pn++; return; } // preserve the keys of the remaining village art
-    kit.stack.length = 1; kit.stack[0] = mat; kit.add(realGeo(geo), color, o);
+  const tint = new THREE.Color();
+  const replay = (kit, [geo, color, o, mat], exteriorSlot) => {
+    if (!geo) { kit.pn++; return; } // retired kerb slot
+    kit.stack.length = 1; kit.stack[0] = mat;
+    if (!o.house) {
+      // The old exterior's pN slots were per-piece, per-quadrant. Their
+      // ordering changed when each house became a single piece. Keep edits
+      // to retired walls away from the surviving porticos and roads.
+      if (exteriorSlot === undefined) kit.add(realGeo(geo), color, o);
+      else kit.detail('village_exterior_' + exteriorSlot, () => kit.add(realGeo(geo), color, o));
+      return;
+    }
+    // Convert Hill Street's indexed texture-library mesh once, within the
+    // current replay slice. Save the source attributes before Kit replaces
+    // them, so vertex paint still gets the usual terrain AO in Kit.add.
+    const source = realGeo(geo);
+    const g = source.toNonIndexed();
+    source.dispose();
+    const { color: paint, uv } = g.attributes;
+    kit.detail(o.house, () => {
+      kit.add(g, (_, i) => tint.fromBufferAttribute(paint, i), { mat: 0, outline: false });
+    });
+    const layers = g.attributes.aMat.array;
+    for (let i = 0; i < layers.length; i++) {
+      const layer = Math.floor(uv.getX(i) * 16);
+      layers[i] = layer ? 20 + layer : 0;
+    }
   };
   const finish = (grp, name, x, z) => { grp.name = name; grp.traverse(m => { if (!m.isMesh) return; m.name = name + '_' + (m.userData.outline ? 'outline' : m.userData.bucket);
       if (!m.userData.outline && m.userData.bucket !== 'glow') { m.castShadow = !low; m.receiveShadow = !low; } m.userData.noMerge = true; });
     const lod = new THREE.LOD(); lod.name = name + '_lod'; lod.position.set(x, 0, z); return { grp, lod }; };   // LOD children sit at (-x, -z): world-placed geometry
   const steps = [];
-  rec.forEach((r, i) => steps.push(() => { const c = cells[cellIdx[i]]; c.n++; c.x += X[i][0]; c.z += X[i][1]; replay(c.k, r); }));
+  rec.forEach((r, i) => steps.push(() => { const c = cells[cellIdx[i]]; c.n++; c.x += X[i][0]; c.z += X[i][1]; replay(c.k, r, i); }));
   steps.push(() => cells.forEach((c, i) => { if (!c.n) return; const x = c.x / c.n, z = c.z / c.n, { grp, lod } = finish(c.k.build(mats, out), 'village_q' + i, x, z);
     const shell = grp.children.filter(m => m.userData.outline); for (const m of shell) grp.remove(m);   // solid parts: always (frustum culled)
     root.add(grp);
     if (shell.length) { const sg = new THREE.Group(); sg.name = 'village_q' + i + '_shell'; sg.position.set(-x, 0, -z); for (const m of shell) sg.add(m); lod.addLevel(sg, 0); lod.addLevel(new THREE.Object3D(), outlineFar); root.add(lod); } }));
-  rooms.forEach(({ k: rk, x, z }, i) => { const kit = new Kit(); kit.ao = ao;
+  rooms.forEach(({ k: rk, x, z, index }) => { const kit = new Kit(); kit.ao = ao;
     rk.q.forEach(r => steps.push(() => replay(kit, r)));
-    steps.push(() => { const { grp, lod } = finish(kit.build(mats, out), 'village_room' + i, x, z); grp.position.set(-x, 0, -z); lod.addLevel(grp, 0); lod.addLevel(new THREE.Object3D(), interiorFar); root.add(lod); }); });
+    steps.push(() => { const { grp, lod } = finish(kit.build(mats, out), 'village_room' + index, x, z); grp.position.set(-x, 0, -z); lod.addLevel(grp, 0); lod.addLevel(new THREE.Object3D(), interiorFar); root.add(lod); }); });
   const settle = () => { root.updateMatrixWorld(true); root.traverse(o => { o.matrixAutoUpdate = false; }); };   // the foot root is frozen (opt.js freezeStatic)
   const stats = { steps: steps.length, ms: 0, slices: 0 };
   if (sync) { const t = performance.now(); for (const f of steps) f(); settle(); stats.ms = performance.now() - t; root.userData.build = stats; return { group: root, done: Promise.resolve(root) }; }

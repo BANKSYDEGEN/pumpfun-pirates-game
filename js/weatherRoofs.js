@@ -1,12 +1,56 @@
 // Render-only weather exclusion volumes. Shared by rain and snow; no geometry, physics, or changes to weather authority.
-import { Vector4 } from 'three';
+import { Vector4, Matrix3, DataTexture, RGBAFormat, UnsignedByteType, NearestFilter, ClampToEdgeWrapping, NoColorSpace } from 'three';
 export const ROOF_LIMIT=4;
+// Skull Cave is too irregular and high for the town's four roof rectangles.
+// One small immutable map of its authored floor and ceiling protects the
+// particles AND surface film, without shifting those rectangles or town maps.
+export function makeCaveWeatherUniforms(){
+  return {uCaveEnabled:{value:0},uCaveMap:{value:null},uCaveUV:{value:new Matrix3()},uCaveBaseY:{value:0}};
+}
+export function createCaveWeather(FM,worldToFoot){
+  const uniforms=makeCaveWeatherUniforms();
+  if(!FM?.SKULL||!FM.skullWeatherRange||!worldToFoot)return uniforms;
+  const {x,y,z}=FM.SKULL,x0=-27,z0=-45,sx=38,sz=51,w=128,h=170;
+  const bytes=new Uint8Array(w*h*4),enc=v=>Math.max(0,Math.min(65535,Math.round((v+16)*65535/32)));
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const r=FM.skullWeatherRange(x0+(i+.5)*sx/w,z0+(j+.5)*sz/h);
+    if(!r)continue;
+    const k=(j*w+i)*4,lo=enc(r[0]),hi=enc(r[1]);
+    bytes[k]=lo>>8;bytes[k+1]=lo&255;bytes[k+2]=hi>>8;bytes[k+3]=hi&255;
+  }
+  const map=new DataTexture(bytes,w,h,RGBAFormat,UnsignedByteType);
+  map.name='skull_cave_weather';map.colorSpace=NoColorSpace;
+  map.magFilter=map.minFilter=NearestFilter;map.wrapS=map.wrapT=ClampToEdgeWrapping;
+  map.flipY=false;map.generateMipmaps=false;map.needsUpdate=true;
+  const a=worldToFoot(0,0),b=worldToFoot(1,0),c=worldToFoot(0,1);
+  uniforms.uCaveUV.value.set((a[0]-b[0])/sx,(a[0]-c[0])/sx,(x-a[0]-x0)/sx,
+    (a[1]-b[1])/sz,(a[1]-c[1])/sz,(z-a[1]-z0)/sz,0,0,1);
+  uniforms.uCaveMap.value=map;uniforms.uCaveBaseY.value=y;uniforms.uCaveEnabled.value=1;
+  return uniforms;
+}
+export const caveWeatherGLSL=`
+uniform int uCaveEnabled;
+uniform sampler2D uCaveMap;
+uniform mat3 uCaveUV;
+uniform float uCaveBaseY;
+float caveUnpack(vec2 v){return dot(floor(v*255.0+.5),vec2(256.0,1.0))*32.0/65535.0-16.0;}
+bool insideCaveWeather(vec3 p){
+  if(uCaveEnabled==0)return false;
+  vec2 uv=(uCaveUV*vec3(p.xz,1.0)).xy;
+  if(any(lessThan(uv,vec2(0.0)))||any(greaterThanEqual(uv,vec2(1.0))))return false;
+  vec4 r=texture2D(uCaveMap,uv);
+  float lo=caveUnpack(r.rg),hi=caveUnpack(r.ba),y=p.y-uCaveBaseY;
+  return hi>lo+.01&&y>=lo&&y<=hi;
+}`;
+
 export const privateRoomWeather=(harbor,house,hull)=>!!(harbor&&(house?.inHouse||hull?.inHull));
 export const roofGLSL=`
 uniform int uRoofCount;
 uniform vec4 uRoofFrame[${ROOF_LIMIT}];
 uniform vec4 uRoofBound[${ROOF_LIMIT}];
+${caveWeatherGLSL}
 bool underRoof(vec3 p){
+  if(insideCaveWeather(p))return true;
   for(int i=0;i<${ROOF_LIMIT};i++){
     if(i>=uRoofCount)break;
     vec4 b=uRoofBound[i];
@@ -18,7 +62,7 @@ bool underRoof(vec3 p){
   return false;
 }`;
 export function makeRoofUniforms(){
- return {uRoofCount:{value:0},uRoofFrame:{value:Array.from({length:ROOF_LIMIT},()=>new Vector4())},
+ return {...makeCaveWeatherUniforms(),uRoofCount:{value:0},uRoofFrame:{value:Array.from({length:ROOF_LIMIT},()=>new Vector4())},
    uRoofBound:{value:Array.from({length:ROOF_LIMIT},()=>new Vector4())}};
 }
 export function makeRoofSelection(){
@@ -42,6 +86,9 @@ export function nearbyRoofs(ha,rooms,out){
 export function writeRoofs(uniforms,selection){
  const n=selection?.len||0;
  uniforms.uRoofCount.value=n;
+ const cave=selection?.caveWeather;
+ for(const k of ['uCaveEnabled','uCaveMap','uCaveUV','uCaveBaseY'])
+   if(uniforms[k]){if(cave?.[k])uniforms[k].value=cave[k].value;else if(k==='uCaveEnabled')uniforms[k].value=0;}
  for(let i=0;i<n;i++){
   const r=selection.rooms[i];uniforms.uRoofFrame.value[i].set(r.x,r.z,r.ux,r.uz);
   uniforms.uRoofBound.value[i].set(r.hw,r.hd,r.y0,r.ceil);

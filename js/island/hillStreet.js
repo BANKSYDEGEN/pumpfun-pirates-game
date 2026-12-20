@@ -1,5 +1,6 @@
 import { t2w } from './coast.js';
 import { dressHillDoor, hillDoorProfile, HILL_DOOR_ART } from './hillDoorDress.js';
+import { hillHouse, houseGeometry, isHillHouse } from './townHouses.js';
 import { VILLAGE_ON } from './village.js';
 import { PET_LOT, PET_STORE } from '../pumpfun/site.js';
 // [Timothy] PUMPFUN PIRATES hill street (Main Street, plaza -> town gate) as Blender-made models (BANKSY 7:35 PM "fix the buildings up the hill
@@ -11,8 +12,8 @@ import { PET_LOT, PET_STORE } from '../pumpfun/site.js';
 // foot.js buildStreet calls hillLot() once per lot (one guarded line, Raul's file): when the models are loaded the lot gets the Blender building,
 // its own slide-friendly box colliders (walls with the doorway open, counter, the weapon-shop barrels) instead of the solid footprint box, and
 // the colonial house is skipped; otherwise (load failed, ?hillglb=0, ?plaza=1) it returns false and the old house is built as before.
-// Every ground floor is a walkable shop room (floor = the street's walk height); the door empties (door_rent_<n>, door_swords, door_muskets) and
-// blank hanging sign plates (sign_rent_<n>, sign_swords, sign_muskets) are named objects in the scene. Data: js/island/hillShops.js.
+// Empty rental shells are replaced at both distances. Keep the recorded door origins
+// for sill dressing and saved placement. Only staffed shops retain accessible rooms.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -90,6 +91,30 @@ export function loadHill(low) {
   const one = (f) => loadHillArmoryArt(f,low,load,Q?.get('hillarmories')==='0').then(gl => {
     gl.scene.updateMatrixWorld(true); const inv = new THREE.Matrix4(), rel = new THREE.Matrix4();
     gl.scene.traverse(o => { if (!/^hill_[LR]\d+$/.test(o.name) || o.isMesh) return; inv.copy(o.matrixWorld).invert(); const ex = o.userData || {}, lods = []; let sign = null, empty = null, armoryRoom = null;
+      const key=o.name.slice(5);
+      if (ex.kind==='rent' && isHillHouse(key)) {
+        // Rental notices are baked into both detail meshes as well as the
+        // hanging plate. Use only the old doorway transform and footprint.
+        const marker=o.getObjectByName(ex.empty);
+        const old=JSON.parse(ex.colliders||'[]');
+        empty=new THREE.Object3D(); empty.name=ex.empty;
+        rel.multiplyMatrices(inv,marker.matrixWorld).decompose(empty.position,empty.quaternion,empty.scale);
+        const profile=hillDoorProfile(key,empty.position,old);
+        const home=hillHouse(key,empty.position,profile.boxCenter);
+        const lods=(low?[1]:[0,1]).map(level=>{
+          const g=new THREE.Group(); g.name=o.name+'_LOD'+level;
+          const mesh=new THREE.Mesh(houseGeometry(home,level===1),solid);
+          mesh.name=g.name+'_solid';
+          mesh.position.set(home.offset,empty.position.y-home.du*home.slope,0);
+          mesh.castShadow=mesh.receiveShadow=!low;
+          g.add(mesh);return g;
+        });
+        // One filled footprint prevents entry through the doors or party walls.
+        // Keep the old external 30 cm wall allowance without blocking the street.
+        const colliders=[['b',home.offset,0,home.w+.60,home.d+.60]];
+        lots[key]={lods,sign:null,empty,colliders,profile,home,kind:'house',span:null,merged:null};
+        return;
+      }
       if ((ex.kind === 'musket' && o.name === 'hill_R2') || (ex.kind === 'sword' && o.name === 'hill_R3')) {
         try { armoryRoom = JSON.parse(ex.interior); } catch {}
       }
@@ -143,8 +168,9 @@ export function hillLot({ side, n, z, w, d, lx, x, wz, yaw, y, addBox, addCirc, 
   for (const q of L.colliders) { const [cx, cz] = at(q[1], q[2]); if (q[0] === 'c') addCirc(cx, cz, q[3]); else addBox(cx, cz, q[3], q[4], yaw); }
   const lots = Object.keys(HILL_KIT.lots).filter(k => HILL_KIT.lots[k].merged === key).concat(key).sort().join('+');   // 'R1+R2' for the double MUSKET SHOP
   const nm = key === PET_LOT.lot ? 'PET STORE (L4)' : LABEL[L.kind] ? `${LABEL[L.kind]} (${lots})` : null, zz = L.span ? (L.span[0] + L.span[1]) / 2 : z, ww = L.span ? L.span[1] - L.span[0] : w;   // span: town lz range of a widened building
-  LOTS_MAP?.push({ lx, z: zz, w: ww, d, side, label: nm, col: nm ? '#fbbf24' : 'rgba(240,220,190,0.9)', tc: nm ? '#fde68a' : '#fff' });
-  RECTS.push([lx - d / 2 - 0.4, lx + d / 2 + 0.4, zz - ww / 2 - 0.9, zz + ww / 2 + 0.9]);
+  const cz=L.home?z+side*L.home.offset:zz, width=L.home?.w??ww;
+  LOTS_MAP?.push({ lx, z: cz, w: width, d, side, label: nm, col: nm ? '#fbbf24' : 'rgba(240,220,190,0.9)', tc: nm ? '#fde68a' : '#fff' });
+  RECTS.push([lx - d / 2 - 0.4, lx + d / 2 + 0.4, cz - width / 2 - 0.9, cz + width / 2 + 0.9]);
   HILL_PLACES.push({ key, m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, wz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1)) });
   return true;
 }
@@ -216,7 +242,7 @@ export function buildHill(roadY) {
     if (L.sign && SIGN_MERGE && !K.low) { g.updateMatrix(); L.sign.updateMatrix(); const geo = L.sign.geometry.clone(); for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'color', 'uv'].includes(k)) geo.deleteAttribute(k);
       floatify(geo); geo.applyMatrix4(mm.multiplyMatrices(g.matrix, L.sign.matrix)); signs.push(geo); owner.set(geo, g.name); signObj.push([g, L.sign]); } // [perf3] the sign plates: one mesh, not one draw (+ shadow draw) each
     else if (L.sign) g.add(L.sign); if (L.empty) g.add(L.empty);
-    const profile = HILL_DOOR_ART && !id && hillDoorProfile(key,L.empty?.position,L.colliders);
+    const profile = HILL_DOOR_ART && !id && (L.profile || hillDoorProfile(key,L.empty?.position,L.colliders));
     if (profile) {
       const p = L.empty.position, e = m.elements;
       const floor = (x,z) => {

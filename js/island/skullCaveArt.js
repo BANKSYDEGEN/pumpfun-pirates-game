@@ -229,7 +229,7 @@ const E_SOLID=E_RING.filter((_,i)=>i!==E_ROWS.length-1&&i!==E_RING.length-1);
 const E_BOUNDS=[Math.min(...E_RING.map(e=>e[0]))-.001,Math.max(...E_RING.map(e=>e[0]))+.001,
   Math.min(...E_RING.map(e=>e[1]))-.001,Math.max(...E_RING.map(e=>e[1]))+.001];
 const E_TRIS=E_ROWS.slice(1).flatMap(([c,d],i)=>{const [a,b]=E_ROWS[i];return [[a,c,d],[a,d,b]];});
-if(SKULL_EXIT_ON)SKULL_TUNNEL_LAMPS.push([-17.5,-29.83],[-22.9,-29.22]);
+if(SKULL_EXIT_ON)SKULL_TUNNEL_LAMPS.push([-17.5,-29.83],[-22.9,-27.62]);
 const E_OUT=E_ROWS_SRC.at(-1), E_PREV=E_ROWS_SRC.at(-2);
 const eDx=E_OUT[0]-E_PREV[0],eDz=E_OUT[1]-E_PREV[1],eLen=Math.hypot(eDx,eDz),ex=eDx/eLen,ez=eDz/eLen;
 const exitMouth=(x,z,pad=0)=>{

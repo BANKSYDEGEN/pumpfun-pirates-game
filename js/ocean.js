@@ -1336,7 +1336,7 @@ export function createRain(count) {
       }`,
     fragmentShader: `uniform float uFlash; uniform float uAlpha; varying float vA; varying vec3 vRainP;
       ${roofGLSL}
-      void main(){ if(uRoofCount>0&&underRoof(vRainP))discard; gl_FragColor = vec4(vec3(0.7,0.78,0.85) + uFlash, uAlpha * (1.0 - vA * 0.6)); }`,
+      void main(){ if(underRoof(vRainP))discard; gl_FragColor = vec4(vec3(0.7,0.78,0.85) + uFlash, uAlpha * (1.0 - vA * 0.6)); }`,
   });
   const lines = new THREE.LineSegments(geo, mat);
   lines.frustumCulled = false;
@@ -1364,7 +1364,7 @@ export function createSnow(count) {
         p += vec3(0.52*uTime + sin(uTime+seed), -(1.1+position.x)*uTime, 0.55*cos(seed+uTime*0.8));
         p = mod(p-uCam+span*0.5,span)-span*0.5;
         vec3 wp=p+uCam;
-        if(uRoofCount>0&&underRoof(wp)){alpha=0.;gl_PointSize=1.;gl_Position=vec4(2.,2.,2.,1.);return;}
+        if(underRoof(wp)){alpha=0.;gl_PointSize=1.;gl_Position=vec4(2.,2.,2.,1.);return;}
         vec4 mv = viewMatrix * vec4(wp,1.);
         float d = length(p);
         alpha = smoothstep(0.6,2.,d)*(1.-smoothstep(13.,22.,d))*(1.-smoothstep(10.,13.,abs(p.y)));

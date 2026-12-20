@@ -1,3 +1,4 @@
+import { installCottageStill } from '../../dock/cottageView.js';
 import { createSalvageDive } from './dive.js';
 import { batchShopFront } from './staticBatch.js';
 import { formatGoldAmount } from '../../goldFormat.js';
@@ -491,8 +492,12 @@ export function createMoneyMakers(ctx) {
   }
   let stillMesh = null, stillCid = null;
   globalThis.PFP_MM = {
-    houseRoom(room, d) { try { const U = room.userData; const x = U.W / 2 - 1.15, z = U.D / 2 - 1.4; stillMesh = P.copperStill(); stillMesh.scale.setScalar(0.85); stillMesh.position.set(x, 0.02, z); stillMesh.rotation.y = -Math.PI / 2; room.add(stillMesh); stillCid = d?.id || null;
-      U.colliders.push({ x, z, w: 1.5, d: 1.4 }); U.spots.still = { x: x - 1.25, z: z - 0.2, r: 1.7, kind: 'house_still', label: 'COPPER RUM STILL' }; } catch (e) { console.warn('[money-makers] still', e); } },
+    houseRoom(room, d) {
+      try {
+        stillMesh = installCottageStill(room, P.copperStill);
+        stillCid = d?.id || null;
+      } catch (e) { console.warn('[money-makers] still', e); }
+    },
     stillPrompt(cid) { const t = api.timers()[`still:${cid}`], s = C.stillState(t?.t0, Date.now()); return { label: s.phase === 'idle' ? '🥃 COPPER RUM STILL · BREW' : s.phase === 'brewing' ? `🔥 BREWING · ${C.fmtClock(s.left)}` : '🍾 RUM READY · BOTTLE IT', key: 'E', primary: true, tag: 'still' }; },
     stillAct(cid) { if (!owns(cid)) { say('NOT YOUR COTTAGE'); return; } ui.open(stillView(cid)); },
   };

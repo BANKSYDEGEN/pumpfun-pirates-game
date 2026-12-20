@@ -223,7 +223,6 @@ export function signList() {
   S.push({ key: 'market', text: 'MARKETPLACE', col: '#ffcd77', bg: '#5a3219', big: true, skull: true }, { key: 'fishmarket', text: 'FISH MARKET', col: '#ffffff', bg: '#14557d', big: true }); // [v240]
   if (!ON_PORTAL && HALL_BOARDS_ON) { S.push({ key: 'tok_HQ', text: '$HQ', col: '#ffcd77', bg: '#161616', big: true }, { key: 'tok_RETARDIO', text: '$RETARDIO', col: '#ffcd77', bg: '#161616', big: true });
     for (let i = 0; i < TRENDING.n; i++) S.push({ key: 'trend' + i, text: 'TRENDING #' + (i + 1), col: '#7cff6b', bg: '#161616' }); }
-  if (VILLAGE_ON) S.push({ key: 'village_rent', text: 'FOR RENT', col: '#ffcd77', bg: '#3d2a1c', skull: true }, { key: 'village_open', text: 'OPEN · TO RENT', col: '#ffcd77', bg: '#3d2a1c' });   // [post-village v3]
   S.push({ key: 'hall', text: 'HARBOR EXCHANGE HALL', col: '#ffcd77', bg: '#5a3219' }, { key: 'tavern', text: 'THE SUNK TAVERN', col: '#ffcd77', bg: '#5a3219', skull: true });
   for (const b of BERTHS) S.push({ key: 'berth_' + b.id, text: 'BERTH ' + berthLabel(b).slice(1), col: '#fff1d2', bg: '#3d2a1c' });
   return S;
@@ -529,7 +528,7 @@ export function buildPlazaV2(h) {
     for (const [lx,lz,w,d] of PET_WALLS) addBox(...T(lx,lz),w,d,yaw0); for (const [,lx,lz,w,d] of PET_PROPS) addBox(...T(lx,lz),w,d,yaw0);
     camRoom({id:PET_SHOP.id,...I},S.ceil-.4,S.floor); }
   else camRoom({id:PET_SHOP.id,...PET_LOT.interior},4.1,petFloor(PET_LOT.lz));
-  try { const t0 = performance.now(); buildVillage(h, { camRoom, Y0, C, sign }); if (VILLAGE_ON) globalThis.__villageBuildMs = +(performance.now() - t0).toFixed(1); } catch (e) { console.warn('[post-village] build failed', e); }   // [post-village] BANKSY's 23 rentals + roads
+  try { const t0 = performance.now(); buildVillage(h, { camRoom, Y0, C }); if (VILLAGE_ON) globalThis.__villageBuildMs = +(performance.now() - t0).toFixed(1); } catch (e) { console.warn('[post-village] build failed', e); }   // [post-village] townhouses, public hall and roads
   SHIP_STORE_PLACES.length = 0;
   // [ship-aaa] the Blender SHIP STORE hall when it loaded, else Emerly's procedural shell; the keepers stand behind the counters either way
   buildShipStore(h, { stoneHouse, shopWalkInCols, sign, glb: SHOPS_KIT && SHOPS_KIT.shops.ship_store, room: camRoom,

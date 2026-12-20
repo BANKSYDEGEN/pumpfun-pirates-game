@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v863'; // Port wardrobe and ship/cottage bed pose.
+const VERSION = 'pfp-v864'; // Skull Peak, Mariner's Rest, and vacant townhouses.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -208,6 +208,28 @@ const SHELL = [
   "./js/island/battleAreas.js",
   "./js/island/art.js",
   "./js/island/bake.js",
+  "./js/island/skullButtresses.js",
+  "./js/island/skullCarvingCoarse.js",
+  "./js/island/skullCarvingFine.js",
+  "./js/island/skullDentition.js",
+  "./js/island/skullGallery.js",
+  "./js/island/skullGate.js",
+  "./js/island/skullHoard.js",
+  "./js/island/skullReliquary.js",
+  "./js/island/skullRibs.js",
+  "./js/island/skullSconces.js",
+  "./js/island/skullVault.js",
+  "./js/island/skullVaultLook.js",
+  "./js/island/skullWeathering.js",
+  "./js/island/skullWreck.js",
+  "./js/dock/cottageFinishes.js",
+  "./js/dock/cottageHall.js",
+  "./js/dock/cottageHearth.js",
+  "./js/dock/cottageStudy.js",
+  "./js/dock/cottageSuite.js",
+  "./js/dock/cottageView.js",
+  "./js/dock/cottageVista.js",
+  "./js/island/townHouses.js",
   "./js/island/foot.js", "./js/island/westBeachLanding.js", "./js/island/plateauHub.js", "./js/island/skullApproach.js", "./js/island/coastalBotany.js", "./js/island/skullCaveArt.js",
   "./js/island/riverWater.js", // [clean-water] AAA river + lagoon + waterfall plunge (&riverfx=0)
   "./js/island/digSpots.js", // [v149] dig-spot registry (foot.js + dock/treasure.js import it)

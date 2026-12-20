@@ -1,5 +1,6 @@
 import { coastalShrub, shoreWildflowers, coastCanopy, shadeTreeLod, bakeTreeTiles, collectTreeTiles, TREE_TILE, COVER_TREE_RADIUS } from './coastalBotany.js';
 import * as CAVE_ART from './skullCaveArt.js';
+import { createVault, vaultBlocked, vaultCameraLimit } from './skullVault.js';
 import { SKULL_FOOTPATH } from './skullApproach.js';
 import { COAST_TONES, HARBOR_SURFACE_ON, harborSurfaceBlend } from './harborTerrainLook.js';
 import { westLandingGeometry } from './westBeachLanding.js';
@@ -11,6 +12,7 @@ import { westLandingGeometry } from './westBeachLanding.js';
 import { gfxFlags } from '../phoneMode.js';
 import * as THREE from 'three';
 import { Kit, M } from './kit.js';
+import { createSkullGate } from './skullGate.js';
 import { groundY } from './art.js';
 import { buildBirds, buildCrabs, buildFlames, buildNets, grassMaterial, islandSurface } from './look.js';
 import { toon } from '../toon.js';
@@ -180,7 +182,19 @@ function coveH(lx, lz, h) { const C = CO.SWIM_COVE, q = CO.coveQ(lx, lz); if (q 
 export const SKULL = { x: PEAK.x, z: PEAK.z - 62 }; SKULL.y = rawH(SKULL.x, SKULL.z, coastSD(SKULL.x, SKULL.z)); // treasure-cave floor pad
 const SKULL_TUNNELS=typeof CAVE_ART.skullTunnelBuild==='function'&&typeof CAVE_ART.skullTunnelBank==='function'&&
   !(typeof location!=='undefined'&&/[?&]skullTunnels=0(&|$)/.test(location.search));
+// Old material debug switches also restore the original interior.
+const SKULL_VAULT=typeof CAVE_ART.caveEnvelope==='function'&&
+  !(typeof location!=='undefined'&&/[?&](?:skullVault|caveLight|caveStrata)=0(?:&|$)/.test(location.search));
 const skullLocal=(x,z)=>[SKULL.x-x,SKULL.z-z];
+// Local weather roof matches the authored hall and tunnel floors; the
+// mountain and exterior cap above these ceiling heights stay exposed.
+export function skullWeatherRange(x,z){
+  if(Math.abs(x)<6.62&&z>-12.49&&z<5.42)return [-.55,7.02];
+  if(!SKULL_TUNNELS||!CAVE_ART.skullTunnelInside(x,z))return null;
+  const f=CAVE_ART.skullExitFloor?.(x,z)??CAVE_ART.skullTunnelFloor(z);
+  return [f-.55,f+3.48];
+}
+
 const SKULL_EXIT=SKULL_TUNNELS&&CAVE_ART.SKULL_EXIT_ON;
 if(SKULL_EXIT)AREA_TERRAIN.paths.push({id:'skull_east_ledge',pave:false,grade:false,hw:1.6,pts:CAVE_ART.SKULL_EXIT_TRAIL.map(([x,z])=>[SKULL.x-x,SKULL.z-z])});
 
@@ -198,6 +212,12 @@ function skullTunnelGround(x,z,y){
     return CAVE_ART.skullTunnelLayer(a,localY,b)?SKULL.y+(CAVE_ART.skullExitFloor?.(a,b)??CAVE_ART.skullTunnelFloor(b)):SKULL.y;
   return CAVE_ART.skullTunnelLayer(a,localY,b)?SKULL.y+(CAVE_ART.skullExitFloor?.(a,b)??CAVE_ART.skullTunnelFloor(b)):null;
 }
+function skullDressingBlocks(x,z,px,pz,y){
+  if(!SKULL_VAULT||!Number.isFinite(y)||!skullClose(x,z))return false;
+  const hit=(u,v)=>vaultBlocked(SKULL.x-u,y-SKULL.y,SKULL.z-v,SKULL_TUNNELS);
+  // Allow a character loaded into an old save inside new art to walk free.
+  return hit(x,z)&&!(Number.isFinite(px)&&Number.isFinite(pz)&&hit(px,pz));
+}
 function skullTunnelBlock(x,z,px,pz,y){
   if(!SKULL_TUNNELS||!Number.isFinite(y)||(!skullClose(x,z)&&!skullClose(px,pz)))return null;
   const [a,b]=skullLocal(x,z),[c,e]=skullLocal(px,pz);
@@ -205,7 +225,9 @@ function skullTunnelBlock(x,z,px,pz,y){
 }
 export function skullTunnelCam(fx,hy,fz,tx,ty,tz){
   if(!SKULL_TUNNELS||!skullClose(fx,fz))return null;
-  return CAVE_ART.skullTunnelCamera(SKULL.x-fx,hy-SKULL.y,SKULL.z-fz,SKULL.x-tx,ty-SKULL.y,SKULL.z-tz);
+  const ray=[SKULL.x-fx,hy-SKULL.y,SKULL.z-fz,SKULL.x-tx,ty-SKULL.y,SKULL.z-tz];
+  const limit=CAVE_ART.skullTunnelCamera(...ray);
+  return SKULL_VAULT?vaultCameraLimit(...ray,limit):limit;
 }
 const t0 = performance.now();
 stamp(TRAILS.A, 14, TRg); stamp(TRAILS.B, 14, TRg); stamp(STREETP, 30, STg);
@@ -2005,7 +2027,7 @@ function goldPirateStatue(root, low) {
     lod.addLevel(g, 0); lod.addLevel(new THREE.Group(), low ? 70 : 140); root.add(lod);
   }).catch(e => console.warn('[ruins] gold statue', e));
 }
-export function buildInland(A, low, F, terrainTorches = null, skullRock = null) {
+export function buildInland(A, low, F, terrainTorches = null, skullRock = null, vault = null) {
   const k = new Kit(); k.ao = (x, y, z) => 0.6 + 0.4 * sm(0, 2.6, y - H(x, z));
   // lighthouse: dressed-stone base, banded tower with stone trim rings, gallery + rail, lantern room, keeper's hut
   KPG = 'lighthouse';
@@ -2063,11 +2085,16 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null) 
     KPG = 'skull';
     // The old ornamental cliff spires had no matching physical bodies.
     k.at(M(S0.x, y, S0.z, R), () => {
+      const caveArtReady = typeof caveEnvelope === 'function' && typeof cavePigment === 'function' && typeof caveFloorPigment === 'function';
+      const stoneGate=!(typeof location!=='undefined'&&/[?&]skullGate=0(?:&|$)/.test(location.search));
+      if(stoneGate&&caveArtReady&&skullRock){
+        skullRock.gate=createSkullGate(low,SKULL,{value:0},skullRock);
+        k.pn+=12; // Previous face, seven retired teeth and four cheek pieces.
+      }else{
       const indexed = skullRelief(low); skullRock?.add(indexed,true);
       const face = indexed.toNonIndexed(); indexed.dispose();
       const tint = new THREE.Color(), colors = face.attributes.color;
       W(k, face, (_, i) => tint.fromBufferAttribute(colors, i).getHex(), 3, null, false);
-      const caveArtReady = typeof caveEnvelope === 'function' && typeof cavePigment === 'function' && typeof caveFloorPigment === 'function';
       if (caveArtReady) {
       // Seven old tooth pieces are replaced by the continuous stone brow below.
       k.pn += 7;
@@ -2100,6 +2127,7 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null) 
         cheek(jitter(new THREE.IcosahedronGeometry(3.9,1),.08,sx+6),0x858174,
           M(sx*10.4,6.9,-1.0,0,sx*.14,sx*.35,[1.19,1.43,1.14]),sx);
       }
+      }
       if (caveArtReady) {
       const bakeCave=typeof CAVE_ART.caveBouncedColor==='function' &&
         !(typeof location!=='undefined' && /[?&]caveLight=0(&|$)/.test(location.search));
@@ -2124,9 +2152,11 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null) 
       const layeredFloor=layerCave ? p=>CAVE_ART.caveStoneContact(caveFloorPigment(p),floorLocal.set(p.x,p.y+.08,p.z-3.5),true) : caveFloorPigment;
       k.detail('skull_cave_limestone', () => {
         for (const {g,mid,inside} of caveEnvelope(low,layerCave,SKULL_TUNNELS)) {
+          if(vault&&inside){vault.collect(g,'hall');continue;}
           if(!inside)skullRock?.add(g);
           W(k,g,inside?litCave(g,layeredWall):cavePigment,mid,null,false);
         }
+        if(vault)return; // the new flagstone deck and treasure replace this dressing
         const floor = caveStone(13,18,{low,horizontal:true,seed:5});
         floor.rotateX(-Math.PI/2); litW(floor,layeredFloor,layerCave&&!low?3:0,M(0,.08,-3.5));
         // Quartz/calcite crystals are embedded near the wall, not cones on pedestals.
@@ -2163,11 +2193,13 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null) 
         const localAO=(x,y,z)=>.78+.22*sm(0,1.9,y-SKULL.y-(CAVE_ART.skullExitFloor?.(SKULL.x-x,SKULL.z-z)??CAVE_ART.skullTunnelFloor(SKULL.z-z)));
         try {
           for(const {g,kind} of CAVE_ART.skullTunnelBuild(low)){
+            if(vault&&kind!=='cap'){vault.collect(g,kind);continue;}
             k.ao=kind==='cap'?oldAO:localAO;
             if(kind==='cap')skullRock?.add(g);
             W(k,g,p=>CAVE_ART.skullTunnelPigment(p,kind),kind==='cap'||!low?3:0,null,false);
           }
         } finally { k.ao=oldAO; }
+        if(vault)return;
         for(const [x,z] of CAVE_ART.SKULL_TUNNEL_LAMPS){
           const y=CAVE_ART.skullExitFloor?.(x,z)??CAVE_ART.skullTunnelFloor(z);
           W(k,cyl(.19,.28,.22,7),0x4e514c,3,M(x,y+.1,z),false);
@@ -2191,18 +2223,24 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null) 
       k.pn += (low?6:10) + 9*(low?4:8) + 8;
       }
       // [ruins] THE IDOL ALTAR (BANKSY t1996u): a carved stone altar against the back wall, an empty idol outline + 21 shard sockets, a gold glow
-      k.at(M(0, 0, -11.75), () => { W(k, box(2.6, 0.35, 1.3), 0x7d7264, 3, M(0, 0.18, 0)); W(k, box(2.2, 0.75, 1.0), 0x958a7a, 3, M(0, 0.72, 0)); W(k, box(2.5, 0.16, 1.2), 0xa99e8c, 3, M(0, 1.17, 0));
-        for (const sx of [-1, 1]) { W(k, box(0.34, 1.9, 0.34), 0x8a7f70, 3, M(sx * 1.05, 1.2, -0.2)); k.add(new THREE.SphereGeometry(0.16, 8, 6), 0xffb347, { bucket: 'glow', m: M(sx * 1.05, 2.25, -0.2), outline: false }); }
+      const buildAltar=()=>k.at(M(0, 0, -11.75), () => { W(k, box(2.6, 0.35, 1.3), 0x7d7264, 3, M(0, 0.18, 0), !vault); W(k, box(2.2, 0.75, 1.0), 0x958a7a, 3, M(0, 0.72, 0), !vault); W(k, box(2.5, 0.16, 1.2), 0xa99e8c, 3, M(0, 1.17, 0), !vault);
+        for (const sx of [-1, 1]) { W(k, box(0.34, 1.9, 0.34), 0x8a7f70, 3, M(sx * 1.05, 1.2, -0.2), !vault); k.add(new THREE.SphereGeometry(0.16, 8, 6), 0xffb347, { bucket: 'glow', m: M(sx * 1.05, 2.25, -0.2), outline: false }); }
         W(k, box(0.9, 1.5, 0.12), 0x3a2e22, 0, M(0, 2.0, -0.42), false);   // the dark idol-shaped niche
         // [ruins t2003u] the idol is now a golden V7 pirate statue (goldPirateStatue, loaded after the kit)
         for (let i = 0; i < 21; i++) k.add(new THREE.OctahedronGeometry(0.07, 0), i % 3 ? 0xd9a531 : 0xffcf4a, { m: M(-0.95 + (i % 7) * 0.32, 1.27, 0.12 + Math.floor(i / 7) * 0.16), outline: false, mat: 0 }); });
+      if(vault&&k.visualSection){
+        const ao=k.ao;k.ao=null;
+        try{k.visualSection('skull_altar',buildAltar);}finally{k.ao=ao;}
+      }else buildAltar();
       if (!NP) k.pn += 6; // reserve the retired fallback landmark piece IDs
       if(caveArtReady&&SKULL_TUNNELS&&CAVE_ART.skullHallUnderfloor)k.detail('skull_cave_underfloor',()=>{
         W(k,CAVE_ART.skullHallUnderfloor(),caveFloorPigment,0,null,false);
       });
 
     });
-    for (const [lx, lz, sx] of [[-4, -6, 1], [4, -6, -1], [2.6, -11.8, 1]])   /* [ruins] back torch moved off the idol altar */ { const [x, z] = toW(lx, lz); F.push({ x, y: y + 2.4, z, cave: true, flameGain: .58 }); k.detail('skull_cave_braziers', () => { W(k, cyl(.21,.32,.29,7), 0x605c51, 0, M(x, y + .25, z), false); W(k, cyl(.07,.13,2.18,7), 0x453d34, 0, M(x, y + 1.22, z), false); }); W(k, cyl(.31,.14,.21,8), 0x594834, 0, M(x, y + 2.35, z), false); }
+    for (const [lx, lz, sx] of [[-4, -6, 1], [4, -6, -1], [2.6, -11.8, 1]])   /* [ruins] back torch moved off the idol altar */ { const [x, z] = toW(lx, lz); F.push({ x, y: y + 2.4, z, cave: true, flameGain: .58 });
+      if(vault){k.pn++;continue;} // retain the old bowl's piece number
+      k.detail('skull_cave_braziers', () => { W(k, cyl(.21,.32,.29,7), 0x605c51, 0, M(x, y + .25, z), false); W(k, cyl(.07,.13,2.18,7), 0x453d34, 0, M(x, y + 1.22, z), false); }); W(k, cyl(.31,.14,.21,8), 0x594834, 0, M(x, y + 2.35, z), false); }
     for (const [cx, cz, w, d] of [[-11.5, -2.5, 9, 22], [11.5, -2.5, 9, 22], [0, -19, 32, 12], [-5, 6.2, 4, 2.2], [5, 6.2, 4, 2.2]]) { const [x, z] = toW(cx, cz);
       addBox(x,z,w,d,R,cz===-19?{off:true,retiredSkullRear:true}:SKULL_TUNNELS?{y0:y-.2,y1:y+7.79}:undefined);
     }
@@ -2322,7 +2360,9 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     if (typeof console !== 'undefined') console.info('[v337] street gravel', gInfo); }
   const terrainTorches=[];
   const skullRock = CAVE_ART.makeSkullRockIndex?.();
-  const inland = buildInland(atlas.R, low, F, terrainTorches, skullRock).build(MATS, OUT); inland.name = 'foot_pois'; root.add(inland);
+  const vault = SKULL_VAULT ? createVault(low,SKULL_TUNNELS,uTime,SKULL) : null;
+  const inland = buildInland(atlas.R, low, F, terrainTorches, skullRock, vault).build(MATS, OUT); inland.name = 'foot_pois'; root.add(inland);
+  if(vault){vault.finish(inland);root.add(vault.root);}
   let goldStatueStarted = false;
   if (!low) { goldStatueStarted = true; goldPirateStatue(root, low); } // [opt] on mobile/low, lazy-load when approaching Skull Cave
   const fishStreamOn=!!renderer && PV2 && fishMarketStreamEnabled();
@@ -2490,6 +2530,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     if (imFlow.instanceColor) imFlow.instanceColor.needsUpdate = true;
   }
   // flames + flickering point lights (High: the nearest few torches get a real light)
+  if(skullRock?.gate)root.add(skullRock.gate.group);
   const flames = buildFlames(F, uTime); root.add(flames);
   // Keep these cliff-side markers on their actual visible terrain triangles.
   // Bind both toolkit LODs, or the baked procedural body/outline vertex ranges.
@@ -2556,6 +2597,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   let foliageTerrainRev = TERRAIN.rev;
   function update(cam, t, opts = {}) {
     const all = !!opts.all;
+    skullRock?.gate?.update(cam,all,uTime.value);
     if (!all && fishStream && opts.viewCamera) fishStream(cam,opts.viewCamera);
     // Ground edits can arrive after construction, or while the camera stands still.
     if (foliageTerrainRev !== TERRAIN.rev) {
@@ -2597,6 +2639,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     for (const b of BUCKETS) b.m.visible = b.m.count > 0; if (imFlow) imFlow.visible = imFlow.count > 0; // an empty InstancedMesh still costs a call (+1 per shadow pass)
     for (const g of groups) { const bs = g.geometry.boundingSphere, d = Math.hypot(bs.center.x - cam.x, bs.center.z - cam.z) - bs.radius, on = all || d < GROUP_R, far = g.userData.far;
       if (far) { const useFar = all || d > 170; g.visible = on && !useFar; far.visible = on && useFar; } else g.visible = on; }
+    vault?.update(cam,all);
     if (!goldStatueStarted && ((cam.x - SKULL.x) ** 2 + (cam.z - SKULL.z) ** 2 < 140 * 140 || all)) { goldStatueStarted = true; goldPirateStatue(root, low); }
     if (terrainTorches.length) seatTrailTorches();
     if (lights.length) {
@@ -2664,7 +2707,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   // [Raul] foot physics (BANKSY "fall off cliffs" + "float / swim"): you may now walk OFF any ledge (js/onfoot/physics.js drops you
   // with gravity) and into water (deeper than chest height = swim at the surface). Uphill keeps the v105 grade limit; out of the
   // water you can pull yourself up onto anything up to FOOT_SWIM.climb above the surface (shore rocks, the lake rim, low jetties).
-  function blocked(x, z, fx, fz) { if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; /* [v346] owner PASS ZONE carves every check (props, rails, slopes, sea limit) */ const under=skullTunnelBlock(x,z,fx,fz,LAYER);if(under!==null)return under||hitCollider(x,z); if(skullRockBlocks(x,z,fx,fz))return true; const hb = highBridgeAt(x, z); if (hb) return !hb.inside; const b = bridgeAt(x, z); if (b) return !b.inside;          // on the deck: rails bound you
+  function blocked(x, z, fx, fz) { if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; /* [v346] owner PASS ZONE carves every check (props, rails, slopes, sea limit) */ if(skullDressingBlocks(x,z,fx,fz,LAYER))return true; const under=skullTunnelBlock(x,z,fx,fz,LAYER);if(under!==null)return under||hitCollider(x,z); if(skullRockBlocks(x,z,fx,fz))return true; const hb = highBridgeAt(x, z); if (hb) return !hb.inside; const b = bridgeAt(x, z); if (b) return !b.inside;          // on the deck: rails bound you
     if (hitCollider(x, z)) return true; const h = H(x, z);
     const i = Math.round((x - X0) / G), j = Math.round((z - Z0) / G); if (i < 1 || j < 1 || i >= NX || j >= NZ) return true;
     const surf = waterAt(x, z); if (surf !== null && seaLimit(x, z, h, surf)) return true;       // open sea / the berths stay off limits
@@ -2682,7 +2725,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     if (coveDeckAt(fx, fz) !== null && rise <= FOOT_SWIM.step) return false;                       // jetty -> sand
     const ux = (x - fx) / d, uz = (z - fz) / d, e = Math.max(d, 0.1), g = (to - groundAt(x - ux * e, z - uz * e)) / e;   // [ground-lowres] grade of the WALK surface (decks / roads / floors), not the raw 4 m terrain which can still interpolate a shared-wall hill through a lower room
     return g > WALK_RULES.slope; }
-  function whyBlocked(x, z, fx, fz) { if (ADMIN_COL.nocs.length && nocAt(x, z)) return ''; const underground=skullTunnelBlock(x,z,fx,fz,LAYER);if(underground!==null)return underground||hitCollider(x,z)?'cave rock':''; if(skullRockBlocks(x,z,fx,fz))return 'cave rock'; const hb = highBridgeAt(x, z); if (hb) return hb.inside ? '' : 'rail'; const b = bridgeAt(x, z); if (b) return b.inside ? '' : 'rail';  // [v105] dev: reachability report
+  function whyBlocked(x, z, fx, fz) { if (ADMIN_COL.nocs.length && nocAt(x, z)) return ''; if(skullDressingBlocks(x,z,fx,fz,LAYER))return 'skull treasury'; const underground=skullTunnelBlock(x,z,fx,fz,LAYER);if(underground!==null)return underground||hitCollider(x,z)?'cave rock':''; if(skullRockBlocks(x,z,fx,fz))return 'cave rock'; const hb = highBridgeAt(x, z); if (hb) return hb.inside ? '' : 'rail'; const b = bridgeAt(x, z); if (b) return b.inside ? '' : 'rail';  // [v105] dev: reachability report
     if (hitCollider(x, z)) return 'prop'; const h = H(x, z);
     if (AREA_DECKS.length && areaDeckAt(x, z) !== null) return blocked(x, z, fx, fz) ? 'deck step' : '';
     const i = Math.round((x - X0) / G), j = Math.round((z - Z0) / G); if (i < 1 || j < 1 || i >= NX || j >= NZ) return 'edge';

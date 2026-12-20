@@ -1,3 +1,4 @@
+import { createCaveWeather } from '../weatherRoofs.js';
 import { attachHarborHolidayTree, HARBOR_HOLIDAY_SITE } from '../island/harborHolidayTree.js';
 import { createHarborShelter } from './weatherShelter.js';
 import { createSurfaceShelter } from '../island/surfaceShelter.js';
@@ -124,8 +125,11 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const mobileDev = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
   const LOW = quality === 'low' || mobileDev, FM = layout.FM;
   const t0 = performance.now();
-  const weatherShelter=createHarborShelter({footToHarbor:layout.footToHarbor,camRooms:CAM_ROOMS,hillPlaces:HILL_PLACES,hall:squadHall});
-  const weather=createOutdoorWeather({shelter:createSurfaceShelter(),FM,worldToFoot:layout.harborToFoot});
+  const roofShelter=createHarborShelter({footToHarbor:layout.footToHarbor,camRooms:CAM_ROOMS,hillPlaces:HILL_PLACES,hall:squadHall});
+  const caveWeather=createCaveWeather(FM,layout.harborToFoot);
+  const weatherShelter=camera=>{const selection=roofShelter(camera);selection.caveWeather=caveWeather;return selection;};
+  weatherShelter.rooms=roofShelter.rooms;
+  const weather=createOutdoorWeather({shelter:createSurfaceShelter(),FM,worldToFoot:layout.harborToFoot,caveWeather});
   const setSurfaceWeather=(rain,winter,dt)=>weather.step(dt,rain,winter,weatherShelter.rooms);
   // ---- the main island, placed by the layout frame (foot world -> harbor world) ----
   const root = new THREE.Group(); root.name = 'onfoot_world'; scene.add(root);

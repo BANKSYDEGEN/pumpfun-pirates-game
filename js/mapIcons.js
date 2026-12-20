@@ -29,6 +29,11 @@ const poly = (c, pts) => { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineT
 const sabre = (c, w = 0.16) => { c.lineCap = 'round'; c.lineWidth = w; c.beginPath(); c.moveTo(0.04, -0.72); c.quadraticCurveTo(0.14, -0.2, 0, 0.3); c.stroke();
   c.lineWidth = w * 0.9; c.beginPath(); c.moveTo(-0.24, 0.32); c.lineTo(0.24, 0.32); c.stroke(); c.lineWidth = w * 0.8; c.beginPath(); c.moveTo(0, 0.36); c.lineTo(0, 0.64); c.stroke(); };
 const G = {
+  townhouse(c) {
+    poly(c,[[-.72,-.08],[0,-.68],[.72,-.08],[.53,-.08],[.53,.55],[.15,.55],
+      [.15,.04],[-.15,.04],[-.15,.55],[-.53,.55],[-.53,-.08]]);
+    c.fill();
+  },
   shirt(c) { c.beginPath(); c.moveTo(-0.2, -0.56); c.lineTo(-0.62, -0.36); c.lineTo(-0.5, -0.04); c.lineTo(-0.34, -0.12); c.lineTo(-0.34, 0.58); c.lineTo(0.34, 0.58); c.lineTo(0.34, -0.12);
     c.lineTo(0.5, -0.04); c.lineTo(0.62, -0.36); c.lineTo(0.2, -0.56); c.quadraticCurveTo(0, -0.3, -0.2, -0.56); c.closePath(); c.fill(); },
   parrot(c, acc) { c.beginPath(); c.ellipse(-0.04, 0.12, 0.3, 0.42, 0.25, 0, 7); c.fill(); c.beginPath(); c.arc(0.06, -0.36, 0.27, 0, 7); c.fill();
@@ -84,6 +89,7 @@ const G = {
 };
 // id -> [glyph, badge colour, glyph colour (colored), accent, map label]
 export const SHOP_ICONS = {
+  townhouse: ['townhouse', '#58766e', '#fff', '#ead6ac', 'TOWNHOUSE'],
   pumpfun_hq: ['coin', '#1f8a5a', '#fff', '#ffcd77', 'PUMPFUN PIRATES'],
   ship_store: ['ship', '#2a6df4', '#fff', '#ffcd77', 'SHIP STORE'],
   outfit_store: ['shirt', '#d8322f', '#fff', '#ffc93c', 'CLOTHES & ACCESSORIES'],   // [outfit-store] one pin for the joint Clothes + Accessories building

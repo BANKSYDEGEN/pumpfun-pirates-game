@@ -117,7 +117,7 @@ test('White House porticos: four round columns per door, clear of both 5 x 7 m d
 });
 test('White House look: no village shutters / red gable / stone on #23, porticos + colliders in the builder', () => {
   const s = read('js/island/villageBuild.js');
-  assert.match(s, /if \(usa\) usaHall\(/); assert.match(s, /if \(!usa\) \{\n\s+\/\/ facade: stone storey/);
-  assert.match(s, /WM = usa \? PLASTER : MASON/); assert.match(s, /for \(const c of FP\.cols\) wallBox/); assert.match(s, /for \(const c of SP\.cols\) wallBox/); assert.match(s, /_portico'/);
+  assert.match(s, /if \(!o\.usa\) \{[\s\S]*?villageHouse\(o, ph\)[\s\S]*?continue;[\s\S]*?usaHall\(\{ k,/);
+  assert.match(s, /WM = PLASTER, stone = USA_WHITE/); assert.match(s, /for \(const c of FP\.cols\) wallBox/); assert.match(s, /for \(const c of SP\.cols\) wallBox/); assert.match(s, /_portico'/);
   assert.match(read('js/island/areas/usa250.js'), /USA_PORTICO\.sign/);
 });

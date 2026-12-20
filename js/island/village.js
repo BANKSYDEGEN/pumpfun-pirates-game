@@ -79,10 +79,11 @@ export const LOT_FRAMES = VILLAGE_LOTS.map(lotFrame);
 export const LOT_FLOORS = VILLAGE_LOTS.map((o, i) => { const d = LOT_FRAMES[i].door, { r } = roadAt(d.lx, d.lz); return +(roadY(r, d.lx, d.lz) + .03).toFixed(2); });
 const LOT_IDX = new Map(VILLAGE_LOTS.map((o, i) => [o, i]));
 export const floorOf = (o) => LOT_FLOORS[LOT_IDX.get(o)] ?? 3;
-// rental data for the later rental system (ids stable, numbers = BANKSY's sketch)
+// Keep lot IDs and survey coordinates available to existing map consumers.
+// Closed houses do not register furniture, signs or interior rooms.
 export const VILLAGE_RENTALS = (VILLAGE_ON ? VILLAGE_LOTS : []).map((o, i) => o.usa ? null : (() => { const f = LOT_FRAMES[i], y = LOT_FLOORS[i], b = (u, v) => ({ lx: +(f.cx + f.nx * v + (f.nz ? u : 0) * (f.nz ? -f.nz : 1) + (f.nx ? 0 : 0)).toFixed(2), lz: +(f.cz + f.nz * v + (f.nx ? u * f.nx : 0)).toFixed(2) });
-  return Object.freeze({ id: 'village_' + o.n, lot: o.n, name: 'FOR RENT', grand: o.n === 7, door: { ...f.door, y }, facing: o.face, storeys: o.fl,
-    slots: { counter: b(0, -f.d / 2 + 1.6), shelves: [b(-f.w / 2 + 1, 0), b(f.w / 2 - 1, 0)], sign: { ...f.door, y: y + 4.6 } } }); })()).filter(Boolean);   // [usa250] #23 is not for rent
+  return Object.freeze({ id: 'village_' + o.n, lot: o.n, name: 'Townhouse', closed: true, grand: o.n === 7, door: { ...f.door, y }, facing: o.face, storeys: o.fl,
+    slots: { counter: b(0, -f.d / 2 + 1.6), shelves: [b(-f.w / 2 + 1, 0), b(f.w / 2 - 1, 0)], sign: { ...f.door, y: y + 4.6 } } }); })()).filter(Boolean);   // [usa250] #23 remains a walk-in hall
 const inR = (r, lx, lz, m = 0) => lx > r[0] - m && lx < r[1] + m && lz > r[2] - m && lz < r[3] + m;
 const BB = [-147, 1.5, -139, -2];
 // flat tables (no objects touched per query): lots [x0, x1, z0, z1, cut-to] with their margin, annexes, clear rects, roads
@@ -128,10 +129,10 @@ export function villageGround(lx, lz, h, plazaY = STREET_Y) {
   return h;
 }
 
-// [v3] the village rentals in the Hill Street RENTABLE_SHOPS shape (js/island/hillShops.js): same fields, flat floors (slope 0), so anything
-// that reads a hill rent shop (moneyMakers inShop, a rental system) reads these the same way. ALL_RENTABLE = hill + village.
+// Historical Hill Street-compatible metadata. The closed flag distinguishes
+// these addresses from businesses with walk-in ground floors.
 export const VILLAGE_RENTABLE = (VILLAGE_ON ? VILLAGE_LOTS : []).map((o, i) => o.usa ? null : (() => { const f = LOT_FRAMES[i], y = LOT_FLOORS[i], t = VILLAGE_HALL.wall + .3;
   const a = [f.cx - (f.nz ? f.w : f.d) / 2 + t, f.cz - (f.nz ? f.d : f.w) / 2 + t], b = [f.cx + (f.nz ? f.w : f.d) / 2 - t, f.cz + (f.nz ? f.d : f.w) / 2 - t];
   const ly = Math.atan2(f.nx, f.nz);
-  return Object.freeze({ id: 'village_' + o.n, lot: 'V' + o.n, lx: f.cx, lz: f.cz, ly, w: f.w, d: f.d, storeys: o.fl, door: { lx: f.door.lx, lz: f.door.lz }, doorY: y,
-    doorW: f.doorW, facing: ly, interior: { lx0: a[0], lz0: a[1], lx1: b[0], lz1: b[1], floorY: { atLz0: y + .15, atLz1: y + .15 }, slope: 0 }, sign: 'sign_village_' + o.n, empty: 'door_village_' + o.n, village: true }); })()).filter(Boolean);   // [usa250] #23 is not for rent
+  return Object.freeze({ id: 'village_' + o.n, lot: 'V' + o.n, closed: true, lx: f.cx, lz: f.cz, ly, w: f.w, d: f.d, storeys: o.fl, door: { lx: f.door.lx, lz: f.door.lz }, doorY: y,
+    doorW: f.doorW, facing: ly, interior: { lx0: a[0], lz0: a[1], lx1: b[0], lz1: b[1], floorY: { atLz0: y + .15, atLz1: y + .15 }, slope: 0 }, sign: 'sign_village_' + o.n, empty: 'door_village_' + o.n, village: true }); })()).filter(Boolean);   // [usa250] #23 remains a walk-in hall

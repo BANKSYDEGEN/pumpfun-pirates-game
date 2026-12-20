@@ -184,7 +184,16 @@ test('CHANGE CLOTHES: the built hull has the sea chest prop + collider', async (
   const q = buildCaptainsQuartersRoom({ low: true }), p = hullRestSpots().wardrobe.prop;
   assert.ok(q.getObjectByName('qs_wardrobe'), 'sea chest mesh');
   assert.ok(q.userData.colliders.some((c) => c.x === p.x && c.z === p.z && c.w === p.w && c.d === p.d), 'collider matches the spot');
-  assert.match(HOUSES, /'hs_wardrobe'/); assert.match(HOUSES, /\{ x: W \/ 2 - 0\.6, z: D \/ 2 - 1\.35, w: 0\.6, d: 1\.2 \}/);
+  assert.match(HOUSES, /'hs_wardrobe'/);
+  // The bevelled frame projects beyond the original wardrobe body.
+  assert.match(HOUSES, /\{ x: W \/ 2 - \.64, z: D \/ 2 - 1\.35, w: \.7, d: 1\.3, top: 2\.83 \}/);
+  for (const [, W, D] of TIERS) {
+    const { wardrobe: s } = cabinRestSpots(W, D);
+    const frame = { x: W / 2 - .64, z: D / 2 - 1.35, w: .7, d: 1.3 };
+    assert.ok(Math.abs(frame.x-s.prop.x)+s.prop.w/2 <= frame.w/2);
+    assert.ok(Math.abs(frame.z-s.prop.z)+s.prop.d/2 <= frame.d/2);
+    assert.ok(!hitsCollider(s.x,s.z,[frame],.34));
+  }
 });
 
 test('CHANGE CLOTHES opens the existing island shop CHANGING ROOM (owned clothes, nothing to buy)', async () => {

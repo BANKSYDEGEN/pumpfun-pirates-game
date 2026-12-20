@@ -81,3 +81,12 @@ test('real parchment sheet covers offshore boat extremes only on Island Map; tit
  assert.equal(chart.sheet(true),hud);assert.equal(chart.sheet('island'),page);
  texts.length=0;chart.sheet(false);assert.ok(texts.includes('PUMPFUN PIRATES'),'treasure reward retains its own banner');
 });
+
+test('former rental lots have house markers without advertising, active services remain named',()=>{
+  const homes=buildings.filter(b=>b.icon===buildings.find(e=>e.id==='village_1').icon);
+  assert.equal(homes.filter(b=>b.id.startsWith('rent_')).length,14);
+  assert.equal(homes.filter(b=>b.id.startsWith('village_')).length,23);
+  assert(!homes.some(b=>b.id==='village_23'));
+  assert(!buildings.some(b=>/FOR RENT|TO RENT|RENTAL/i.test(b.name)));
+  assert.equal(buildings.find(b=>b.id==='village_7').name,'RUM ROW MANOR #7');
+});
