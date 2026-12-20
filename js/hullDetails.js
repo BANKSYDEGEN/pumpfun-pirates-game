@@ -34,24 +34,19 @@ export function plankSection(ring, arc) {
   return { ring: side, v };
 }
 
-// A continuous run of arched lights around the stern. Each surface maps its
-// own 2D carving onto the transom or the curved, inward leaning castle walls.
-export function hullCarvings(K, { zAt, tAt, wallX, top, tw, Q, tB, lite }) {
+// Relief only. The cabin module owns every window opening and interior frame.
+export function hullCarvings(K, { zAt, wallX, top, lite }) {
   const batches = new Map();
-  // Each column runs from bottom to top. Outward winding flips on the starboard wall.
   function strip(mat, face, columns) {
     if (!batches.has(mat)) batches.set(mat, { pos: [], uv: [], idx: [] });
     const { pos, uv, idx } = batches.get(mat);
     const stride = (columns[0].length - 1) / 2;
     for (let i = 0; i < columns.length; i++) {
-      const col = columns[i], u = col[0];
+      const col = columns[i], t = col[0];
       for (let j = 0; j < stride; j++) {
         const y = col[2*j+1], offset = col[2*j+2], a = pos.length / 3;
-        if (face) {
-          const t = tAt(u);
-          pos.push(face * (wallX(t, y) + offset), y, u);
-        } else pos.push(u, y, zAt(0) - offset);
-        uv.push(u * 0.5, y);
+        pos.push(face * (wallX(t, y) + offset), y, zAt(t));
+        uv.push(zAt(t) * 0.5, y);
         if (i && j) {
           const b = a - stride;
           if (face < 0) idx.push(b-1, a-1, b, b, a-1, a);
@@ -60,37 +55,14 @@ export function hullCarvings(K, { zAt, tAt, wallX, top, tw, Q, tB, lite }) {
       }
     }
   }
-  function light(face, x, y, w, h) {
-    const cols = lite ? [-1, 0, 1] : [-1, -0.78, -0.42, 0, 0.42, 0.78, 1];
-    const bottom = y - h / 2, rise = Math.min(0.19, w * 0.38);
-    const arch = u => y + h / 2 - rise * (1 - Math.sqrt(1 - u*u));
-    strip(K.dark, face, cols.map(u => [x + u * (w/2 + 0.075), bottom - 0.07, 0.061, arch(u) + 0.08, 0.061]));
-    strip(K.winArt, face, cols.map(u => [x + u * w/2, bottom, 0.075, arch(u), 0.075]));
-    strip(K.dark, face, [-1,1].map(s => [x + s * 0.024, bottom, 0.095, arch(0), 0.095]));
-    if (lite) return;
-    const cross = y + h * 0.13;
-    strip(K.dark, face, [-1,1].map(s => [x + s*w/2, cross - 0.022, 0.092, cross + 0.022, 0.092]));
-    strip(K.gold, face, cols.map(u => [x + u * (w/2 + 0.083),
-      arch(u) + 0.01, 0.086, arch(u) + 0.046, 0.124, arch(u) + 0.09, 0.072]));
-    strip(K.gold, face, [-1,1].map(s => [x + s * (w/2 + 0.088),
-      bottom - 0.081, 0.068, bottom - 0.036, 0.132, bottom, 0.089]));
-  }
-  for (const [y, h, n, width] of [[Q - 0.85, 0.7, 5, 0.52], [Q - 1.95, 0.5, 4, 0.46]]) {
-    const spacing = tw(y) * 1.6 / n;
-    for (let i = 0; i < n; i++) light(0, (i - (n - 1)/2) * spacing, y, Math.min(spacing * 0.62, width), h);
-  }
-  // Stay forward of the upgrade galleries and aft of the companion ladders.
-  const start = zAt(0.155), span = zAt(tB - 0.026) - start;
-  const n = Math.min(5, Math.max(3, Math.round(span / 1.02)));
   for (const face of [-1, 1]) {
-    for (let i = 0; i < n; i++) light(face, start + span * (i + 0.5) / n, Q - 0.85, Math.min(0.54, span/n * 0.55), 0.7);
     // Swept, bevelled feather inlays on the two cheeks above the bow wales.
     for (const [a, b, height, sweep, width] of [[0.85, 0.984, 0.74, 0.22, 0.135], [0.875, 0.977, 0.53, 0.16, 0.067]]) {
       const count = lite ? 7 : 14;
       const points = Array.from({length: count+1}, (_, i) => {
         const f = i/count, t = a + (b-a)*f, y = top(t) + height - sweep * Math.sin(1.6 * Math.PI * f);
         const w = width * (0.06 + Math.sin(Math.PI * f) ** 0.7);
-        return [zAt(t), y - w, 0.026, y, 0.028 + w * 0.64, y + w, 0.026];
+        return [t, y - w, 0.026, y, 0.028 + w * 0.64, y + w, 0.026];
       });
       strip(K.gold, face, points);
     }

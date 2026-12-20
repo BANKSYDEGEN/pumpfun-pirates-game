@@ -27,7 +27,7 @@ test('the raised plank lips align with the painted rows and share a centered kee
 
 const K = { dark: {}, gold: {}, winArt: {} };
 for (const lite of [false, true]) {
-  test(`gallery and bow relief stay outside the gun row, face outwards and reuse three materials, lite=${lite}`, () => {
+  test(`forward relief stays clear of the gallery and faces outwards, lite=${lite}`, () => {
     for (const [len, beam, stretch] of [[17, 5.4, 1], [24.5, 9.4, 2.5]]) {
       const start = -(1 + 0.47 * (stretch - 1)) * len / 2;
       const zAt = t => start + len * (t + (stretch - 1) * Math.max(0, Math.min(0.47, t - 0.25)));
@@ -35,7 +35,7 @@ for (const lite of [false, true]) {
         ? 0.25 + (z - zAt(0.25)) / (len * stretch) : 0.72 + (z - zAt(0.72)) / len;
       const top = t => 1.8 + t*t, wallX = (t, y) => beam / 2 * (1 - t*t) - 0.06 * (y - top(t));
       const parts = hullCarvings(K, { zAt, tAt, top, wallX, tw: () => beam * 0.38, Q: 4.3, tB: 0.37, lite });
-      assert.deepEqual(new Set(parts.keys()), new Set(Object.values(K)));
+      assert.deepEqual(new Set(parts.keys()), new Set([K.gold]));
       let triangles = 0;
       for (const { pos, uv, idx } of parts.values()) {
         assert.ok(pos.every(Number.isFinite) && uv.every(Number.isFinite));
@@ -49,7 +49,7 @@ for (const lite of [false, true]) {
           if (z < start) assert.ok(nz < 0);
           else {
             assert.ok(nx * x > 0);
-            assert.ok(tAt(z) < 0.35 || tAt(z) > 0.84);
+            assert.ok(tAt(z) > 0.84);
             assert.ok(Math.abs(x) > wallX(tAt(z), y));
           }
         }

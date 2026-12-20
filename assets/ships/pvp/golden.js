@@ -243,35 +243,14 @@ function buildExterior(ud) {
       const y=bowY(f), p=side(s,f,y,.126);
       gilt.sphere(p,.066,[.65,1.0,1.0],2);
     }
-    // Raked quarter-gallery platform with window wells, not a flat gold box
-    // or floor: everything is outside the original tumblehome/bulwarks.
-    const a=.022,b=Math.min(.22, art.tB-.022), q=art.Q;
+    // Swept moulding and gilt studs on the quarterdeck fascia. The
+    // working side lights and their timber mullions remain open below.
+    const a=.022,b=Math.min(.22,art.tB-.022),q=art.Q;
     if(b>a+.05){
-      const sideB=(t,y,extra)=>side(s,t,y,.045+extra*Math.sin(Math.PI*clamp((t-a)/(b-a),0,1))**.63);
-      const seat=(t)=>q-.95+.12*(1-(t-a)/(b-a));
-      woods.surface((u,v)=>{
-        const t=mix(a,b,u), sr=Math.sin(Math.PI*u)**.66, Y=seat(t)+(v-.5)*1.10*sr;
-        return sideB(t,Y,.11+.16*Math.sin(Math.PI*v)*sr);
-      },24,5,1,.08);
-      for (const j of [-1,1]) {
-        const points=sample(a,b,17,t=>sideB(t,seat(t)+j*.50*(Math.sin(Math.PI*(t-a)/(b-a))**.64),.147));
-        gilt.tube(points,j>0?.045:.036,j>0?1:0,22,5);
-      }
-      for(const f of [.23,.50,.77]){
-        const t=mix(a,b,f), sy=seat(t), aperture=(u,v,level)=>{
-          const t0=t+(u-.5)*(b-a)*.21, y=sy-.37+v*(.60+.16*Math.sin(Math.PI*u));
-          return sideB(t0,y,level);
-        };
-        // Thick bevel/frame around a smoky inset glazing; discrete glass
-        // respects the night lighting (no new emissive or point lights).
-        woods.surface((u,v)=>aperture(u,v,.282),8,1,4,.08);
-        for(const fn of [u=>aperture(u,0,.332),u=>aperture(u,1,.332),
-                          u=>aperture(0,u,.332),u=>aperture(1,u,.332),
-                          u=>aperture(.5,u,.312),u=>aperture(u,.44,.309)]){
-          gilt.tube(sample(0,1,6,fn),.026,1,7,4);
-        }
-        const p=sideB(t,sy-.455,.205);gilt.sphere(p,.067,[.55,1,1],2);
-      }
+      const x=(ud.captainRoute?.room?.half ?? xOn(a,q)-.2)+.393;
+      const ledge=(f,j)=>[s*x,q+.02+j*.062+.08*Math.sin(Math.PI*f),zAt(mix(a,b,f))];
+      for (const j of [-1,1]) gilt.tube(sample(0,1,20,f=>ledge(f,j)),.03,1,22,5);
+      for(let i=0;i<9;i++)gilt.sphere(ledge((i+.5)/9,0),.042,[.7,1,1],2);
     }
   }
 
@@ -426,10 +405,10 @@ function dressFlagship(m, K, F) {
 
 let _lac = null, _lacUltra = null, _win = null;
 export function goldenPartsOverride(ship, ctx) {
-  const low = ctx.quality === 'low', ultra = !low && gfxFlags.ultra && !KIT.lo, G = geos(ctx.ud, low), F = fxOf(ship);
+  const low = ctx.quality === 'low', ultra = !low && gfxFlags.ultra && !KIT.lo, F = fxOf(ship);
   F.uPhase = { value: hash(ship.id) };
   const art = !!ctx.ud.art; // [Timothy v2] new hull: keep it (and its castles / stern gallery), gild it, lacquer the accents
-  if (!art) { ctx.hide(ctx.base.hull); ctx.hide(ctx.base.hullOutline); }
+  if (!art && !ctx.ud.captainRoute) { ctx.hide(ctx.base.hull); ctx.hide(ctx.base.hullOutline); }
   const flagship = art && !low && !KIT.lo, K = { ...ctx.ud.kitMats, hullMap: ctx.ud.kitMats?.hull?.map || ctx.base.hull?.material?.map };
   const done = new Map(), crewMaterials = ultra || flagship ? new Map() : done, sw = (m, crew = false) => {
     const cache = crew ? crewMaterials : done;
@@ -458,7 +437,8 @@ export function goldenPartsOverride(ship, ctx) {
   if (art && !flagship) { // glossy red lacquer on the gun-port lids, the gun-port band and the stern frieze (by their kit colour), gold everywhere else
     const K = ctx.ud.kitMats || {}, red = new Set([K.lid, K.band2].filter(Boolean).map(m => done.get(m) || m));
     ship.traverse(o => { if (o.isMesh && red.has(o.material)) o.material = lacquer; });
-  } else if (!art) {
+  } else if (!art && !ctx.ud.captainRoute) {
+  const G = geos(ctx.ud, low);
   meshOf(G.hull, sw(ctx.base.hull?.material || toon(0xb8862e)), ctx, { outline: 0.05 });
   const gold = goldify(toon(0xffffff, null), F, { k: 1.1, lumK: 1, finish: ultra ? 'trim' : 'legacy' });
   meshOf(G.gold, gold, ctx, { outline: low ? 0 : 0.04 });

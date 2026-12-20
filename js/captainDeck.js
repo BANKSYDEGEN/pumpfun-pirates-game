@@ -1,8 +1,9 @@
 // Build into the ship's existing material batches. The captain's stairways are
 // recessed into the quarterdeck, keeping the gun row and broadside clear.
 import * as THREE from 'three';
+import { buildQuarters } from './captainQuarters.js';
 
-export function buildCaptainDeck(parts, K, route, { lite, art, wallAt, deckY }) {
+export function buildCaptainDeck(parts, K, route, { body, shadows, lite, art, wallAt, deckY }) {
   const { lower, upper, sternZ, door, helm } = route;
   const plank = K.cabin, oak = K.mast, brass = K.gold, lamp = K.winArt || K.window;
   const unit = new THREE.BoxGeometry(1, 1, 1);
@@ -65,31 +66,24 @@ export function buildCaptainDeck(parts, K, route, { lite, art, wallAt, deckY }) 
     parts.add(K.deck,g);
   }
   const aft = sternZ - 0.07;
-  roof(aft,split,w=>-w,w=>w);
+
   roof(split,zB,()=>-inner,()=>inner);
   roof(split,zB,()=>outer,w=>Math.max(outer+0.01,w));
   roof(split,zB,w=>-Math.max(outer+0.01,w),()=>-outer);
   // Visible overhead planking and the full-height passage between the stairs.
   box(plank,0,Q-0.078,(split+zB)/2,2*inner,0.15,zB-split);
-  box(plank,0,Q-0.078,(split+aft)/2,2*wallAt(aft),0.15,split-aft);
+  buildQuarters(body, route, { lite, shadows, wallAt, deckY, aft, split });
   for (const s of [-1,1]) {
     box(plank,s*(inner-0.056),(Q+door.y)/2-0.10,(split+zB)/2,0.11,Q-door.y+0.18,zB-split);
-    // End wall closes the underside of each stair against the cabin.
-    const backY = deckY(split)-0.08;
-    box(plank,s*lower.x,(Q+backY)/2,split,lower.width, Q-backY,0.075);
+    // Interior bulkheads and the solid backs of both stairs are part of the room.
     steps(lower,s);
     box(oak,s*(door.width/2+0.057),(Q+door.y)/2,zB,0.114,Q-door.y,0.17);
     box(brass,s*(door.width/2+0.022),door.y+door.height/2,zB+0.09,0.044,door.height,0.022);
-    // Recessed door leaves are folded back against the jambs.
-    if (!lite) {
-      box(oak,s*0.68,door.y+1.18,zB-0.44,0.05,2.18,0.68);
-      for (const v of [0.48,1.87]) box(brass,s*0.65,door.y+v,zB-0.44,0.025,0.062,0.62);
-    }
     // Perimeter boards for the procedural cabin, which has no kit walls.
     if (!art) {
       const n = 10;
       for (let i=0; i<n; i++) {
-        const a=aft+(zB-aft)*i/n, b=aft+(zB-aft)*(i+1)/n;
+        const a=split+(zB-split)*i/n, b=split+(zB-split)*(i+1)/n;
         const w1=wallAt(a), w2=wallAt(b), base=Math.min(deckY(a),deckY(b))-0.15;
         parts.add(plank,unit,[s*(w1+w2)/2,(Q+base)/2,(a+b)/2],
           [0,s*Math.atan2(w2-w1,b-a),0],[0.09,Q-base,Math.hypot(w2-w1,b-a)+0.02]);
@@ -98,17 +92,10 @@ export function buildCaptainDeck(parts, K, route, { lite, art, wallAt, deckY }) 
       }
     }
   }
-  if (!art) {
-    const base=deckY(aft)-0.18;
-    box(plank,0,(Q+base)/2,aft,2*wallAt(aft),Q-base,0.12);
-  }
   const lintel = door.y + door.height;
   box(oak,0,(Q+lintel)/2,zB,2*inner,Q-lintel,0.18);
   box(brass,0,lintel+0.035,zB+0.11,2*inner,0.07,0.066);
-  // A fanlight and glazed navigation lamps make the doorway easy to spot.
-  const h = Math.min(0.28, (Q-lintel)*0.43);
-  box(K.dark,0,lintel+0.27,zB+0.105,1.14,h+0.085,0.06);
-  for (let i=-2;i<=2;i++) box(lamp,i*0.205,lintel+0.27,zB+0.14,0.165,h,0.025);
+  // Turned frame capitals above the vessel's closed quarters door.
   for (const s of [-1,1]) {
     post(s*0.68,Q,zB);
     box(brass,s*0.68,Q+0.96,zB,0.23,0.09,0.23);
@@ -139,9 +126,9 @@ export function buildCaptainDeck(parts, K, route, { lite, art, wallAt, deckY }) 
     for (const i of [-1,0,1]) {
       const x=i*half*0.61;
       post(x,top,sternZ);
-      box(oak,x,Q+0.68,sternZ-0.02,0.76,0.76,0.065);
-      box(lamp,x,Q+0.68,sternZ-0.06,0.62,0.59,0.035);
-      box(brass,x,Q+0.68,sternZ-0.088,0.043,0.61,0.026);
+      // This is a helm plinth, not a second storey of false windows.
+      box(oak,x,Q+(top-Q)/2,sternZ-0.035,0.115,top-Q,0.09);
+      box(brass,x,top-0.17,sternZ-0.079,0.164,0.085,0.045);
     }
   }
   // Level wheel stand. The game's crew rig supplies the working wheel.

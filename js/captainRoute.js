@@ -24,17 +24,11 @@ export function captainRoute({ zAt, tAt, deckAt, beam, roomTop, upperRise, boss 
   const wheelZ = sternZ + Math.min(2.24, (frontZ - sternZ) * 0.65);
   const helm = point(-Math.min(1.24, beam * 0.174), helmY, wheelZ);
   const stand = point(helm.x, helmY, wheelZ - 0.40 * (boss ? 1.6 : 1.35));
-  const door = { x: 0, y: floor(z), z, width: 1.28, height: 2.34 };
+  const door = { x: 0, y: floor(z), z, width: 1.28, height: 2.34, closed: true };
   const turnZ = z + 0.82;
-  const path = [];
-  // Start inside the quarters, keeping the path on the actual deck sheer.
-  const inside = lower.toZ - 0.56;
-  const samples = Math.ceil((z - inside) / 0.32);
-  for (let i = 0; i <= samples; i++) {
-    const zz = inside + (z - inside) * i / samples;
-    path.push(point(0, floor(zz), zz));
-  }
-  path.push(point(0, floor(turnZ), turnZ), point(x, floor(turnZ), turnZ));
+  // Deck entry and the return from ship_quarters share one landing.
+  // Keep the player's feet and camera outside the closed companionway.
+  const path = [point(0, floor(turnZ), turnZ), point(x, floor(turnZ), turnZ)];
   for (const f of upper ? [lower, upper] : [lower]) {
     path.push(point(x, f.y, f.fromZ), point(x, f.top, f.toZ));
   }

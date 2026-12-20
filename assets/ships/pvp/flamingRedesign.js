@@ -105,7 +105,10 @@ const FLAG = `#ifdef USE_MAP
 #endif`;
 const _artGeo = new Map();
 function artFlames(ud, low) {
-  const { layout, art } = ud, { shape } = layout, zAt = layout.zAt, key = [ud.len, ud.beam, ud.depth].map(v => v.toFixed(2)).join('|') + low;
+  const { layout } = ud, { shape } = layout, zAt = layout.zAt;
+  const art = ud.art || { Q: ud.captainRoute.lower.top,
+    railY: t => t < 0.37 ? ud.captainRoute.lower.top + 0.68 : shape.top(t) + 0.62 };
+  const key = [ud.len, ud.beam, ud.depth, art.Q, +!!ud.art].map(v => v.toFixed(2)).join('|') + low;
   if (_artGeo.has(key)) return _artGeo.get(key);
   const wall = (t, y) => Math.max(0.2, shape.halfW(t) - 0.06 * Math.max(0, y - shape.top(t)));
   const A = [], S = []; let i = 0;
@@ -113,7 +116,7 @@ function artFlames(ud, low) {
   const nR = low ? 18 : 44, nD = low ? 4 : 12, nS = low ? 3 : 5, nB = low ? 3 : 8; // [Timothy v2 fix] a little less overlap on HIGH (bloom washed the hull)
   for (let k = 0; k < nR; k++) { const sx = k % 2 ? 1 : -1, t = 0.12 + (k + hash(k) * 0.8) / nR * 0.82, y = art.railY(t); // rails, waist to castles
     push(sx * (wall(t, y) + 0.12), y - 0.05, zAt(t), 2.2 + hash(k + 2) * 2.4); }
-  for (let k = 0; k < nD; k++) { const t = 0.3 + hash(k + 40) * 0.5, sx = k % 2 ? 1 : -1; // waist deck fires, against the bulwarks (clear of the gangway + helm)
+  for (let k = 0; k < nD; k++) { const t = 0.395 + hash(k + 40) * 0.405, sx = k % 2 ? 1 : -1; // waist deck fires, against the bulwarks (clear of the gangway + helm)
     push(sx * (wall(t, shape.top(t)) - 0.7), shape.top(t) - layout.deckDrop + 0.1, zAt(t), 2.6 + hash(k + 41) * 2.2); }
   for (let k = 0; k < nS; k++) { const t = 0.006 + hash(k + 60) * 0.03, w = wall(t, art.Q); // stern: tall sheets off the taffrail
     push((hash(k + 61) * 2 - 1) * w * 0.8, art.railY(t), zAt(t) + 0.9, 2.4 + hash(k + 62) * 1.8); } // [Timothy v2 fix] fewer, set in from the taffrail: no glowing block over the transom
@@ -124,7 +127,7 @@ function artFlames(ud, low) {
 }
 let _lava = null, _spike = null;
 export function flamingRedesignPartsOverride(ship, ctx) {
-  if (ctx.ud.art) return flamingArt(ship, ctx);
+  if (ctx.ud.art || ctx.ud.captainRoute) return flamingArt(ship, ctx);
   const low = ctx.quality === 'low', G = geos(ctx.ud, low);
   ctx.hide(ctx.base.hull); ctx.hide(ctx.base.hullOutline);
   _lava = _lava || objSpace(toon(0x2a1612, null, { side: THREE.DoubleSide }), 'fz-hull', LAVA('1.6'));

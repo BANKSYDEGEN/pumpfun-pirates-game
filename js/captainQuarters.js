@@ -1,0 +1,292 @@
+// A full-width cabin underneath the helm. Local +Z runs from the windows
+// towards the bow. The three glazed walls are part of the room itself.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildBerth } from './captainBerth.js';
+import { buildChartDesk } from './chartDesk.js';
+import { cabinSurface, finishPiece } from './quartersFinish.js';
+
+export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,aft,split}){
+  const base=deckY(aft), L=split-aft, H=route.lower.top-base;
+  const B=wallAt(split)+.09,W=B-.20;
+  const size=[W,L,H], zero=[0,0,0], unit=new THREE.BoxGeometry(1,1,1);
+  const bins=[[],[]], m=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler();
+  const group=new THREE.Group();
+  group.name='captain-quarters';group.position.set(0,base,aft);body.add(group);
+  const windows=[];
+  const room=route.room={z:aft, floor:base, length:L, half:W, height:H, windows, aisle:1.1};
+  // Bake positions, normals and finish selectors into two indexed batches.
+  function add(key,src,pos=zero,rot=zero,scale=[1,1,1]){
+    const g=src.clone();
+    m.compose(new THREE.Vector3(...pos),q.setFromEuler(e.set(...rot)),new THREE.Vector3(...scale));
+    g.applyMatrix4(m);
+    if(!g.attributes.normal)g.computeVertexNormals();
+    if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,i)=>i));
+    finishPiece(g,key,size);
+    bins[+(key==='glass')].push(g);
+  }
+  function box(key,x,y,z,w,h,d,rotation=zero,bevel=0){
+    if(!lite && bevel>0) add(key,new RoundedBoxGeometry(w,h,d,1,Math.min(bevel,w*.46,h*.46,d*.46)),[x,y,z],rotation);
+    else add(key,unit,[x,y,z],rotation,[w,h,d]);
+  }
+  const kit={box,add,lite};
+  // The floor covers the projecting wings of the gallery as well as the
+  // regular hull planking. The ceiling follows the underside of the helm.
+  box('floor',0,-.052,L/2,2*B+.20,.13,L+.21);
+  box('teak',0,H-.082,L/2,2*B+.19,.145,L+.19);
+  box('floor',0,H-.012,L/2,2*B+.23,.018,L+.21);
+  const beams=Math.max(3,Math.round(L/.89));
+  for(let i=0;i<=beams;i++){
+    const z=.1+(L-.2)*i/beams;
+    box('walnut',0,H-.209,z,2*B,.155,.157);
+    if(!lite)box('teak',0,H-.283,z,2*B,.026,.113);
+  }
+  for(const x of [-.58,.58])box('ebony',x,H-.172,L/2,.087,.062,L);
+  // Join the stair backs to the sides of the cabin and frame the passage.
+  for(const s of [-1,1]){
+    const w=B-.695;
+    box('walnut',s*(.695+w/2),H/2,L,w,H,.114);
+    for(const x of [.747,B-.1]){
+      box('ebony',s*x,H*.5,L-.075,.116,H,.145);
+      box('brass',s*x,2.18,L-.11,.13,.058,.13);
+      box('brass',s*x,.20,L-.11,.13,.058,.13);
+    }
+    if(!lite)for(let i=0;i<3;i++){
+      const x=s*(.875+(i+.5)*(w-.3)/3);
+      box('teak',x,1.1,L-.062,(w-.3)/3-.055,1.87,.034);
+      box('walnut',x,1.1,L-.081,(w-.3)/3-.095,1.76,.024);
+    }
+    box('ebony',s*(.71+w/2),.105,L-.094,w,.18,.12);
+  }
+  const opening=2.32;
+  box('walnut',0,(H+opening)/2,L,1.48,H-opening,.14);
+  box('teak',0,opening+.04,L-.024,1.66,.11,.24);
+  box('brass',0,opening+.12,L-.04,1.74,.032,.22);
+  // Short hanging oil lantern at the inner doorway.
+  const ly=H-.65;
+  add('iron',new THREE.CylinderGeometry(.013,.013,.27,5),[0,ly+.27,L-.24]);
+  for(const side of [-1,1]){
+    add('brass',new THREE.CylinderGeometry(.126,.15,.055,8),[0,ly+side*.147,L-.24]);
+    if(!lite)for(const t of [-1,1])box('iron',side*.085,ly,L-.24+t*.085,.014,.30,.014);
+  }
+  add('candle',new THREE.CylinderGeometry(.094,.108,.255,8),[0,ly,L-.24]);
+
+  function gallery(side,span,count){
+    const angle=side*Math.PI/2, axes=[0,-angle,0];
+    // Local -Z faces out of this wall. Port reads left to right along +Z.
+    const pt=(u,y,d)=>side?[side*(B-d),y,L/2+side*u]:[u,y,d];
+    const slab=(key,u,y,d,w,h,t)=>box(key,...pt(u,y,d),w,h,t,axes);
+    const path=(key,coords,r,seg=8)=>{
+      const vs=coords.map(c=>new THREE.Vector3(...pt(...c)));
+      add(key,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(vs),seg,r,5));
+    };
+    const full=span/2, sill=.89, crown=H-.37, spring=crown-.20;
+    const pitch=(span-.36)/count;
+    // Closed timber spandrels stop at the real openings. There is no wall
+    // or hidden plate behind a single light.
+    slab('walnut',0,(sill-.15)/2,0,span+.15,sill+.15,.185);
+    slab('paint',0,(H+.94+crown)/2,0,span+.13,H+.94-crown,.181);
+    slab('paint',0,.384,-.115,span+.08,.505,.083);
+    slab('teak',0,H-.22,.077,span,.31,.09);
+    slab('walnut',0,H+.44,.081,span,.89,.07);
+    for(const y of [.035,.717,sill-.055,crown+.043,H+.018,H+.865]){
+      slab('walnut',0,y,-.052,span+.22,.12,.217);
+      slab('brass',0,y+.026,-.16,span+.24,.037,.049);
+      if(!lite)slab('teak',0,y-.053,-.153,span+.24,.025,.056);
+    }
+    slab('teak',0,sill-.043,.046,span,.10,.293);
+    slab('brass',0,H+.935,0,span+.13,.055,.242);
+    // Recessed cherry panels inside and a continuous cap below the glass.
+    slab('ebony',0,.104,.106,span,.13,.062);
+    slab('teak',0,.191,.124,span,.034,.072);
+    for(let i=0;i<count;i++){
+      const u=(i-(count-1)/2)*pitch;
+      slab('teak',u,.486,.101,pitch-.057,.518,.041);
+      slab('walnut',u,.49,.122,pitch-.110,.456,.026);
+      if(!lite)slab('ebony',u,.485,.137,pitch-.215,.335,.016);
+    }
+
+    for(let i=0;i<=count;i++){
+      const u=(i-count/2)*pitch;
+      slab('walnut',u,(crown+sill)/2,0,.126,crown-sill+.048,.189);
+      slab('teak',u,(crown+sill)/2,.099,.059,crown-sill,.048);
+      slab('brass',u,(crown+sill)/2,-.107,.044,crown-sill,.055);
+      if(!lite)for(const y of [sill+.036,spring-.028]){
+        slab('brass',u,y,-.10,.133,.058,.09);
+        slab('walnut',u,y+.04,.105,.112,.045,.069);
+      }
+      if(i===count)break;
+      const mid=u+pitch/2, w=pitch-.105, r=w/2;
+      const arch=(f)=>spring+.20*Math.sqrt(Math.max(0,1-f*f));
+      const n=lite?6:12;
+      // Lintel infill follows the exact same ellipse as the architrave.
+      const curve=[],P=[],idx=[];
+      for(let j=0;j<=n;j++){
+        const f=-1+j*2/n,U=mid+f*r,Y=arch(f);
+        curve.push([U,Y,-.098]);
+        for(const d of [-.078,.078])P.push(...pt(U,Y,d),...pt(U,crown+.02,d));
+        if(j){
+          const b=j*4;
+          for(const [a,c] of [[0,1],[2,3],[0,2]])idx.push(b+a-4,b+c-4,b+a,b+a,b+c-4,b+c);
+        }
+      }
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setIndex(idx);
+      add('walnut',g);
+      path('brass',curve,.034,n);
+      if(!lite)path('teak',curve.map(([x,y])=>[x,y,.084]),.046,n);
+      // A single clear pane behind the wood muntins. Side sashes face
+      // sideways and the stern sashes face aft. Both are transparent inwards.
+      add('glass',new THREE.PlaneGeometry(w+.02,crown-sill),pt(mid,(sill+crown)/2,0),axes);
+      for(let j=1;j<3;j++){
+        const f=j*2/3-1;
+        slab('ebony',mid+r*f,(arch(f)+sill)/2,0,.027,arch(f)-sill+.007,.048);
+      }
+      for(let j=1;j<4;j++)slab('ebony',mid,sill+(crown-sill)*j/4,0,w+.025,.029,.056);
+      const [x,y,z]=pt(mid,sill+(crown-sill)*.385,0);
+      windows.push({side,x,y:y+base,z:z+aft,width:w,height:crown-sill});
+      if(!lite){
+        slab('brass',mid,.375,-.162,pitch-.12,.021,.04);
+        for(const s of [-1,1]) {
+          path('gilding',[[mid,.39,-.19],[mid+s*.20*pitch,.52,-.175],[mid+s*.33*pitch,.41,-.189],[mid+s*.23*pitch,.32,-.177],[mid+s*.20*pitch,.395,-.169]],.021,9);
+        }
+        add('brass',new THREE.OctahedronGeometry(.075),pt(mid,.374,-.196),axes,[1,1.4,.59]);
+      }
+    }
+    for(const s of [-1,1]){
+      slab('walnut',s*(full-.08),H/2,0,.24,H+.005,.24);
+      slab('teak',s*(full-.078),H/2,-.119,.156,H+.038,.119);
+      slab('brass',s*(full-.078),H/2,-.18,.038,H+.14,.033);
+      slab('ebony',s*(full-.075),H+.44,.016,.192,.92,.208);
+      // Curved knees below the overhanging sill.
+      if(!lite)path('walnut',[[s*(full-.25),.025,-.043],[s*(full-.25),-.2,.04],[s*(full-.29),-.45,.29],[s*(full-.38),-.63,.33]],.096);
+    }
+    for(let i=0;i<count;i++){
+      const u=(i-(count-1)/2)*pitch;
+      slab('ebony',u,H+.432,-.1,pitch-.037,.598,.067);
+      slab('paint',u,H+.432,-.135,pitch-.104,.49,.023);
+      if(lite)continue;
+      const v=H+.43;
+      // Paired scrolls carved in relief instead of a printed frieze.
+      if(!side && Math.abs(u)<.34)continue;
+      for(const s of [-1,1]){
+        const x=f=>u+s*pitch*f;
+        path('brass',[[u,v-.185,-.158],[x(.06),v-.04,-.192],[x(.26),v+.17,-.198],[x(.36),v+.085,-.176],[x(.285),v+.012,-.175],[x(.235),v+.052,-.182]],.024,11);
+        path('teak',[[x(.075),v-.094,-.167],[x(.145),v-.012,-.176],[x(.27),v-.108,-.197],[x(.37),v-.068,-.18]],.032,7);
+      }
+      add('gilding',new THREE.OctahedronGeometry(.077),pt(u,v+.085,-.178),axes,[.81,1.65,.59]);
+    }
+  }
+  const bays=W>2.63?7:W>1.95?5:3;
+  gallery(0,2*B,bays);
+  for(const s of [-1,1])gallery(s,L,Math.max(3,Math.min(7,Math.round((L-.36)/.92))));
+  // Stern compass rose and swept volutes, on the timber above the real glass.
+  const sy=H+.446;
+  add('ebony',new THREE.CylinderGeometry(.394,.45,.145,24),[0,sy,-.229],[Math.PI/2,0,0]);
+  add('brass',new THREE.TorusGeometry(.371,.031,5,26),[0,sy,-.313]);
+  for(let i=0;i<(lite?8:16);i++){
+    const a=i*Math.PI/(lite?4:8), r=i%2?.20:.354;
+    add(i%2?'teak':'gilding',new THREE.OctahedronGeometry(1),[r*.5*Math.sin(a),sy+r*.5*Math.cos(a),-.324],[0,0,-a],[.044,r*.52,.051]);
+  }
+  add('brass',new THREE.SphereGeometry(.095,10,6),[0,sy,-.351]);
+  // Closed teak companionway between the stairs. It is a portal to the
+  // existing quarters interior, with a landing on the main-deck side.
+  const dz=route.door.z-aft, dy=route.door.y-base, dh=route.door.height;
+  box('ebony',0,dy+dh/2,dz,1.29,dh+.045,.10);
+  for(const s of [-1,1]){
+    const x=s*.314;
+    box('walnut',x,dy+dh/2,dz+.052,.612,dh-.044,.056);
+    for(const [cy,h] of [[.533,.705],[1.604,1.055]]){
+      box('teak',x,dy+cy,dz+.086,.484,h,.061);
+      box('ebony',x,dy+cy,dz+.118,.399,h-.09,.017);
+      box('walnut',x,dy+cy,dz+.131,.361,h-.135,.028);
+    }
+    box('brass',s*.552,dy+dh/2,dz+.094,.011,dh-.135,.018);
+    for(const h of [.18,1.01,2.151]){
+      box('iron',s*.454,dy+h,dz+.147,.34,.061,.022);
+      add('brass',new THREE.CylinderGeometry(.029,.029,.159,8),[s*.61,dy+h,dz+.15]);
+      if(!lite)for(const u of [.342,.49])add('brass',new THREE.SphereGeometry(.019,7,4),[s*u,dy+h,dz+.168]);
+    }
+    box('iron',s*.099,dy+1.082,dz+.145,.086,.241,.038);
+    add('brass',new THREE.SphereGeometry(.036,10,6),[s*.099,dy+1.134,dz+.186]);
+    add('brass',new THREE.TorusGeometry(.062,.013,6,16),[s*.099,dy+1.077,dz+.207]);
+    box('brass',s*.71,dy+.129,dz+.096,.139,.222,.053);
+    box('teak',s*.706,dy+dh-.072,dz+.097,.177,.156,.064);
+  }
+  // Carved fan over a central brass boss. The door has no false lights.
+  for(const [key,w,h,z] of [['walnut',1.45,.445,.115],['teak',1.339,.385,.138],['paint',1.276,.332,.158]]){
+    box(key,0,dy+dh+.306,dz+z,w,h,.04);
+  }
+  for(const s of [-1,1])for(let i=1;i<=4;i++){
+    box('brass',s*(.152+i*.088),dy+dh+.31,dz+.188,.018,.257-.035*i,.013,[0,0,-s*.85]);
+  }
+  add('brass',new THREE.TorusGeometry(.144,.021,6,24),[0,dy+dh+.304,dz+.186]);
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;
+    add('gilding',new THREE.OctahedronGeometry(1),[.068*Math.sin(a),dy+dh+.304+.068*Math.cos(a),dz+.188],[0,0,-a],[.022,.075,.025]);
+  }
+  // Each end curtain gathers into a braided tie below the arch, leaving
+  // the middle of each sash unobstructed. Both faces share the same weave.
+  for(const s of [-1,1]){
+    const folds=lite?8:24,rows=lite?4:12,P=[],I=[],T=[];
+    const sheet=(u,t)=>{
+      const gathered=Math.exp(-((t-.39)**2)/.027);
+      const drape=.19+.22*t*t-.115*gathered+.04*Math.sin(2*Math.PI*t);
+      const wave=Math.sin(7*Math.PI*u+.25*t);
+      return [s*(B-.165-u*drape-.035*wave),.958+t*(H-1.185)+.024*wave*(1-t),
+        .196+.065*wave*(1-.67*gathered)+.071*u*u+.031*Math.sin(7*t)];
+    };
+    for(let j=0;j<=rows;j++)for(let i=0;i<=folds;i++){
+      const u=i/folds,t=j/rows,a=P.length/3,b=a-folds-1;
+      P.push(...sheet(u,t));T.push(u,t);
+      if(i&&j)I.push(b-1,b,a-1,a-1,b,a);
+    }
+    const curtain=new THREE.BufferGeometry();
+    curtain.setAttribute('position',new THREE.Float32BufferAttribute(P,3));
+    curtain.setAttribute('uv',new THREE.Float32BufferAttribute(T,2));
+    curtain.setIndex(I);curtain.computeVertexNormals();
+    add('red',curtain);
+    const cord=(pts,r)=>add('brass',new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(v=>new THREE.Vector3(...v))),lite?5:17,r,5));
+    cord(Array.from({length:12},(_,i)=>sheet(1,i/11)),.013);
+    const y=.958+.39*(H-1.185);
+    cord([[s*(B-.1),y+.08,.154],[s*(B-.237),y,.293],[s*(B-.32),y,.195],[s*(B-.292),y-.05,.282],[s*(B-.289),y-.19,.278]],.019);
+    add('brass',new THREE.CylinderGeometry(.012,.046,.093,7),[s*(B-.287),y-.21,.278]);
+  }
+  // Cabinet-mounted marine clock, enamel face and a brass bezel.
+  if(!lite){
+    const x=(B+.69)/2,z=L-.146;
+    box('ebony',x,1.57,z,.67,.86,.103,zero,.03);
+    for(const [key,r,d] of [['brass',.38,.064],['walnut',.345,.105],['ivory',.295,.116]]){
+      add(key,new THREE.CylinderGeometry(r,r,.049,36),[x,1.57,z-d],[Math.PI/2,0,0]);
+    }
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6;
+      box('ebony',x+Math.sin(a)*.249,1.57+Math.cos(a)*.249,z-.145,.016,.05,.008,[0,0,-a]);
+    }
+    for(const [a,len] of [[-.99,.19],[1.21,.244]]){
+      box('iron',x+Math.sin(a)*len*.42,1.57+Math.cos(a)*len*.42,z-.152,.022,len,.014,[0,0,-a]);
+    }
+    add('brass',new THREE.SphereGeometry(.032,8,6),[x,1.57,z-.17]);
+    // Carved relief above the central compass echoes the stern rail.
+    for(const s of [-1,1]){
+      const crown=[[0,H+.74,-.25],[.43*s,H+.93,-.23],[1.29*s,H+.72,-.19],[s*(B-.63),H+.82,-.18],[s*(B-.10),H+1.08,-.18]];
+      for(const [key,r,dy] of [['ebony',.084,0],['brass',.026,.068]]){
+        const spline=new THREE.CatmullRomCurve3(crown.map(([x,y,z])=>new THREE.Vector3(x,y+dy,z)));
+        add(key,new THREE.TubeGeometry(spline,24,r,7));
+      }
+    }
+  }
+  buildChartDesk(kit,room);
+  buildBerth(kit,room);
+  const runnerWidth=Math.min(1.48,2*(W-1.22));
+  add('carpet',new THREE.PlaneGeometry(runnerWidth,L-.68),[0,.019,L/2],[-Math.PI/2,0,0]);
+  for(let i=0;i<2;i++){
+    const geometry=mergeGeometries(bins[i],false),material=cabinSurface(i===1,lite);
+    const mesh=new THREE.Mesh(geometry,material);
+    mesh.name=i?'quarters.glass':'quarters.fittings';
+    mesh.castShadow=!i&&shadows;mesh.receiveShadow=!i&&shadows;
+    mesh.userData.cabinMaterial=material;
+    mesh.userData.noMerge=true;
+    group.add(mesh);
+  }
+}

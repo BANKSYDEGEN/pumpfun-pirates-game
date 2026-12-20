@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v846'; // Solid female hair and braid swatches.
+const VERSION = 'pfp-v847'; // Restore glazed captain's quarters and the closed deck entrance.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -274,6 +274,14 @@ const SHELL = [
   "./js/hullDetails.js",
   "./js/shipMotion.js",
   "./js/captainDeck.js",
+  "./js/captainQuarters.js",
+  "./js/captainBerth.js",
+  "./js/chartDesk.js",
+  "./js/quartersFinish.js",
+  "./js/shipFinish.js",
+  "./js/standingRig.js",
+  "./js/navalGuns.js",
+  "./js/gunCarriage.js",
   "./js/captainRoute.js",
   "./js/lookoutRoute.js",
   "./js/sailPlan.js",

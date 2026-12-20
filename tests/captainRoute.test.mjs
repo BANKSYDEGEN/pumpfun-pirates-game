@@ -3,6 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { captainRoute } from '../js/captainRoute.js';
 import { lookoutRoute } from '../js/lookoutRoute.js';
+import { deckSurfaces, mountDeckSurface } from '../js/dock/deckWalk.js';
 
 // As in sailPlan.test.mjs, use the live tier tables without starting Three.
 const src = readFileSync(new URL('../js/upgradeVisuals.js', import.meta.url), 'utf8');
@@ -17,13 +18,13 @@ function profile({ len, beam, depth, poop }, stretch) {
   const zAt = t => aft + len * (t + (stretch - 1) * Math.max(0, Math.min(0.47, t - 0.25)));
   const tAt = z => z < zAt(0.25) ? (z - aft) / len : z < zAt(0.72)
     ? 0.25 + (z - zAt(0.25)) / (len * stretch) : 0.72 + (z - zAt(0.72)) / len;
-  const sheer = t => depth * (0.5 + 2 * (t - 0.47) ** 2 + 0.42 * Math.max(0, 1 - t / 0.2)) - 0.5;
+  const sheer = t => depth * (0.5 + 2 * (Math.max(.37,t) - 0.47) ** 2) - 0.5;
   const n = 22 + Math.round(10 * (stretch - 1));
   const deckAt = t => {
     const a = Math.floor(t * n) / n, b = a + 1 / n;
     return sheer(a) + (sheer(b) - sheer(a)) * (zAt(t) - zAt(a)) / (zAt(b) - zAt(a));
   };
-  return { beam, zAt, tAt, deckAt, sheer, roomTop: sheer(0.13) + 2, upperRise: poop ? 1.3 * depth / 3.1 : 0 };
+  return { beam, zAt, tAt, deckAt, sheer, roomTop: depth * (0.5 + 2 * .34 ** 2 + .42 * .35) + 1.5, upperRise: poop ? 1.3 * depth / 3.1 : 0 };
 }
 
 function checkStairs(f, radius, path, start) {
@@ -42,23 +43,10 @@ function checkCaptain(p, boss) {
   assert.ok(radius >= 0.4 && height >= 1.85);
   assert.ok(door.width > 2 * radius && door.height > height);
   assert.ok(door.y + door.height < p.roomTop - 0.15);
-  assert.ok(path[0].z < lower.toZ && path[0].z > r.sternZ + radius);
-  const exit = path.findIndex(q => q.z > door.z + 1e-8);
-  assert.ok(exit > 0);
-  near(path[exit - 1].z, door.z);
-  near(path[exit - 1].y, door.y);
-  for (let i = 0; i < exit; i++) {
-    const q = path[i];
-    near(q.x, door.x);
-    near(q.y, p.deckAt(p.tAt(q.z)));
-    assert.ok(q.y + height < p.roomTop - 0.153, 'clear the cabin ceiling');
-    if (i) {
-      const prev = path[i - 1];
-      assert.ok(q.z > prev.z && q.z - prev.z <= 0.32 + 1e-8);
-      const floor = p.deckAt(p.tAt((prev.z + q.z) / 2));
-      assert.ok(Math.abs((prev.y + q.y) / 2 - floor) < 0.025, 'follow the planks');
-    }
-  }
+  assert.ok(door.closed);
+  assert.ok(path[0].z > door.z+radius+.22 && path[0].z<door.z+1);
+  near(path[0].y,p.deckAt(p.tAt(path[0].z)));
+  const exit=0;
   const turn = path[exit], port = path[exit + 1];
   near(turn.x, door.x);
   near(port.x, lower.x);
@@ -136,7 +124,7 @@ function checkLookout(p, len, trim, tower, scope) {
 }
 
 for (const ship of hull) {
-  test(`${ship.name} keeps the cabin, stairs and wheel connected as the gun row grows`, () => {
+  test(`${ship.name} keeps the closed cabin landing, stairs and wheel connected as the gun row grows`, () => {
     for (const stretch of [1, 1.06, 1.8, 3.2]) {
       for (const boss of [false, true]) checkCaptain(profile(ship, stretch), boss);
     }
@@ -150,3 +138,34 @@ for (const ship of hull) {
     }
   });
 }
+
+
+test('the existing dock walker spawns in front of the door on every hull and cannot enter the display room', () => {
+  for(const spec of hull)for(const stretch of [1,1.2,2.6]){
+    const p=profile(spec,stretch), r=captainRoute(p), d=r.door;
+    const meta={captainRoute:r,walkInfo:{half:z=>p.beam*.425,deckY:z=>p.deckAt(p.tAt(z)),z1:p.zAt(.87),base:[r.reserved]}};
+    const surfaces=deckSurfaces(meta), start=surfaces.start;
+    assert.equal(surfaces.at(0,start.z,start.y).stage,'cabin');
+    assert.ok(!surfaces.at(0,d.z,start.y));
+    assert.ok(!surfaces.at(0,d.z+.38,start.y));
+    const w={x:0,z:0,y:0}, mounted=mountDeckSurface(meta,{x:9,y:1.33,z:-81,yaw:1.7,scale:1.2},()=>w);
+    [w.x,w.y,w.z]=mounted.start;
+    assert.equal(mounted.blocked(w.x,w.z),false);
+    const [x,,z]=mounted.global(0,d.y,d.z);
+    assert.equal(mounted.blocked(x,z),true);
+    const cam={set(a,b,c){this.x=a;this.y=b;this.z=c;}};
+    cam.set(...mounted.global(0,d.y+2,d.z-1.9));
+    mounted.camClamp(cam,w.x,w.y+1.55,w.z);
+    assert.ok(mounted.local(cam.x,cam.z)[1]>d.z+.20);
+    let y=start.y;
+    for(let i=1;i<r.path.length;i++){
+      const a=r.path[i-1],b=r.path[i],n=Math.ceil(distance(a,b)/.1);
+      for(let k=1;k<=n;k++){
+        const f=k/n, pos=surfaces.at(a.x+(b.x-a.x)*f,a.z+(b.z-a.z)*f,y);
+        assert.ok(pos&&Math.abs(pos.y-y)<.52,spec.name+' path segment '+i);
+        y=pos.y;
+      }
+    }
+    assert.ok(surfaces.helm(r.stand.x,y,r.stand.z));
+  }
+});

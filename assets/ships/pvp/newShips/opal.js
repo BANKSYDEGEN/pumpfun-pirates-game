@@ -95,10 +95,21 @@ function geos(ud, q) {
     P.mirror(sx => { P.add(new THREE.CylinderGeometry(0.09, 0.12, 0.55, 6), { p: [sx * x, y - 0.25, z], color: GOLD, fx: 1 });
       P.add(new THREE.SphereGeometry(0.26, seg, Math.max(4, seg - 3)), { p: [sx * x, y + 0.2, z], color: OPAL_C, fx: 3 }); }); }
   // stern: gold finials with opal orbs on the castle corners + an opal crest on the taffrail
-  P.mirror(sx => { P.add(new THREE.CylinderGeometry(0.16, 0.22, 0.9, 8), { p: [sx * 2.3, F.railY(0.04) + 0.45, F.zAt(0.04)], color: GOLD, fx: 1 });
-    P.add(new THREE.SphereGeometry(0.4, seg, Math.max(4, seg - 3)), { p: [sx * 2.3, F.railY(0.04) + 1.1, F.zAt(0.04)], color: OPAL_C, fx: 3 }); });
-  P.add(new THREE.TorusGeometry(0.85, 0.12, 6, low ? 12 : 20), { p: [0, 5.6, F.zAt(0.0) - 0.42], color: GOLD, fx: 1 });
-  P.add(new THREE.CircleGeometry(0.78, low ? 10 : 16), { p: [0, 5.6, F.zAt(0.0) - 0.47], r: [0, Math.PI, 0], color: OPAL_C, fx: 3 });
+  const aftY = ud.captainRoute?.lower.top ?? F.railY(0.04)-0.95;
+  const aftX = ud.captainRoute?.room ? ud.captainRoute.room.half+0.2 : F.halfW(0.04)*0.92;
+  const aftZ = ud.layout.zAt(0.04);
+  P.mirror(sx => {
+    const x = sx*(aftX+0.3);
+    P.rod([sx*(aftX-0.04),aftY+0.76,aftZ],[x,aftY+0.76,aftZ],0.085,0.07,{color:GOLD,fx:1});
+    P.add(new THREE.CylinderGeometry(0.095,0.135,0.64,8), { p:[x,aftY+1.05,aftZ],color:GOLD,fx:1 });
+    P.add(new THREE.SphereGeometry(0.255,seg,Math.max(4,seg-3)), { p:[x,aftY+1.53,aftZ],color:OPAL_C,fx:3 });
+  });
+  // A shallow crest fastened to the taffrail above the last window.
+  const crestY = (ud.captainRoute?.lower.top ?? F.railY(0.01)-0.95)+0.46;
+  const faceZ = F.zAt(0)-0.44;
+  P.rod([0,crestY,faceZ+0.33],[0,crestY,faceZ],0.15,0.23,{color:GOLD,fx:1});
+  P.add(new THREE.TorusGeometry(0.41, 0.066, 6, low ? 12 : 20), { p: [0, crestY, faceZ], color: GOLD, fx: 1 });
+  P.add(new THREE.CircleGeometry(0.38, low ? 10 : 16), { p: [0, crestY, faceZ-0.02], r: [0, Math.PI, 0], color: OPAL_C, fx: 3 });
   // crown (built at the origin; parented to the flag pole knob)
   const R = 1.25, pts = low ? 6 : 8;
   // A narrow ferrule clears the swallowtail. Its flared cup seats the

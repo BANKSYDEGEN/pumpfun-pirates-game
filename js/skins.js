@@ -10,8 +10,8 @@ import * as THREE from 'three';
 import { SCHEMES } from './ships.js';
 
 export const SKINS = [
-  { id: 'classic', name: 'CLASSIC', price: 0, blurb: 'The original black-sailed PUMPFUN PIRATES rig.',
-    swatch: { hull: '#6a4026', band: '#161616', stripe: '#ffcd77', sail: '#1c1c1c', trim: '#ffcd77' } },
+  { id: 'classic', name: 'CLASSIC', price: 0, blurb: 'Weathered flax sails and a carved timber stern.',
+    swatch: { hull: '#6a4026', band: '#161616', stripe: '#ffcd77', sail: '#e0cda7', trim: '#d2a257' } },
   { id: 'parchment', name: 'SAND GOLD PARCHMENT', price: 150, blurb: 'Sun-bleached parchment sails, sand-gold trim.',
     palette: { seed: 61, wood: 0x8a5a32, band: 0xc9a25a, stripe: 0x161616, band2: 0x7a4a22, tar: 0x2a1d12, trim: 0xffcd77, sail: 0xe8d3a2, patch: [0xd8bf86, 0xf2e2bb], hem: 0x8a6a34, lantern: 0xffc46a, window: 0xffd58a },
     sail: { bg: '#e2cb95', badge: '#161616', lines: 'rgba(120,80,30,0.12)' }, flag: { bg: '#d9bf84', badge: '#161616', border: '#8a6a34' },

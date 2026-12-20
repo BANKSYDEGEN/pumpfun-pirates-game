@@ -37,9 +37,13 @@ export function deckSurfaces(meta) {
       const open=Math.abs(x)<lookout.opening*.5+.095&&z0<-.35;
       if(!open&&Math.hypot(x,z0)<=lookout.radius-FOOT)out.push({stage:'lookout',y:lookout.top});
     }
-    const cabin=Math.abs(x)<=sill&&z>=start.z-.16&&z<=door.z+.41;
+    // The furniture visible through the gallery is part of the exterior
+    // model. Entering the door still uses the existing ship_quarters scene.
+    const byDoor=Math.abs(x)<=door.width*.5+FOOT;
+    const cabin=door.closed ? byDoor&&z>=door.z+.48&&z<=start.z+.54
+      : Math.abs(x)<=sill&&z>=start.z-.16&&z<=door.z+.41;
     if(cabin)out.push({stage:'cabin',y:w.deckY(z)});
-    const deck=z>=door.z+.12&&z<=w.z1-.06&&Math.abs(x)<=w.half(z)-FOOT;
+    const deck=z>=door.z+(door.closed && byDoor ? .48 : .12)&&z<=w.z1-.06&&Math.abs(x)<=w.half(z)-FOOT;
     if(deck&&!solid.some(q=>hits(q,x,z)))out.push({stage:'deck',y:w.deckY(z)});
     const qZ0=upper?upper.toZ+.02:aft;
     if(z>=qZ0&&z<=lower.toZ+.05&&Math.abs(x)<=width(z)) {
@@ -95,7 +99,9 @@ export function mountDeckSurface(meta,frame,w){
     let f=1;
     for(let i=1;i<=12;i++){
       const t=i/12,x=hx+(out.x-hx)*t,z=hz+(out.z-hz)*t,[lx,lz]=local(x,z);
-      if(!deck.layers(lx,lz).length){f=Math.max(.06,(i-1)/12);break;}
+      const portal=deck.route.door;
+      const behindDoor=portal.closed&&current.stage==='cabin'&&lz<portal.z+.25;
+      if(behindDoor||!deck.layers(lx,lz).length){f=Math.max(.06,(i-1)/12);break;}
     }
     out.set(hx+(out.x-hx)*f,hy+(out.y-hy)*f,hz+(out.z-hz)*f);
   }

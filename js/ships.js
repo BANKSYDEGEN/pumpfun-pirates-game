@@ -1,9 +1,11 @@
-// Stylized toon ships built in code: rounded plank hulls with painted strakes, railings,
+// Procedural hulls, deck structures, canvas and rigging.
 import { SHIP_MERGE, mergeShipBody, atlasCandidate, shipAtlas, releaseShadowProxies } from './staticMerge.js';
 import { unmarkLocalIn } from './pirateGear.js'; // [shop-exit-crash] disposeShip drops the old captain from the local-gear list
-// chunky cannons, cabins with glowing windows, crow's nest, lanterns, rippling sails, waving flags.
 import * as THREE from 'three';
 import { squarePlan, sailPoint, YARD_Z } from './sailPlan.js';
+import { fitShrouds } from './standingRig.js';
+import { deckGun, gunDimensions, framePorts } from './navalGuns.js';
+export { CANNON } from './navalGuns.js';
 import { captainRoute } from './captainRoute.js';
 import { buildCaptainDeck } from './captainDeck.js';
 import { currentFlow } from './shipMotion.js';
@@ -12,7 +14,8 @@ import { addCrew, dressCrew, addLookout, crewLodOf, setWalkLanes } from './crew.
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { floatify } from './geoFloat.js'; // [asset-diet] t2514u
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { toon, glowMat, outlineFor, woodTexture, deckPlankTexture, clothTexture, metalTexture, goldTexture } from './toon.js';
+import { toon, glowMat, outlineFor, deckPlankTexture, clothTexture } from './toon.js';
+import { shipWood as woodTexture, shipBrass as goldTexture, shipIron as metalTexture, flaxCanvas, saltDeck } from './shipFinish.js';
 import { KIT, kitOn, geo as kitGeo, dressMaterial, dressWoodFinish, aoTwin } from './shipKit.js'; // [Timothy] Blender ship art kit (visual only)
 import { gfxFlags } from './phoneMode.js';
 const MEAN_RGB = new WeakMap(); // [perf2] texture image -> its mean RGBA (flatten)
@@ -74,7 +77,7 @@ export function makePillTexture() {
 
 // ---------- color schemes ----------
 export const SCHEMES = {
-  player: { seed: 11, wood: 0x6a4026, body: 0x33231a, band: 0x161616, stripe: 0xffcd77, band2: 0xc4161c, tar: 0x231812, trim: 0xffcd77, sail: 0x1c1c1c, patch: [0x5e0e0e, 0x2a2a2a], hem: 0xb8964f, lantern: 0xffb04a, window: 0xffc46a },
+  player: { seed: 11, wood: 0x78432b, body: 0x673821, band: 0x2c1f17, stripe: 0xa1743d, band2: 0x813d24, tar: 0x281d16, trim: 0xd2a257, artTrim: 0xd2a257, sail: 0xe0cda7, patch: [0xc4ab86, 0xd0bf93], hem: 0x956939, lantern: 0xffb04a, window: 0xffc46a },
   slime: { seed: 21, wood: 0x76502f, band: 0x2f9e4f, stripe: 0xf2f2f2, band2: 0x1f6b37, tar: 0x2a2018, trim: 0xd9c38a, sail: 0xe6e0cc, patch: [0xb9e8c4, 0xcfc7ae], hem: 0x5d7a4a, lantern: 0x9cffb5, window: 0x9cffb5 },
   grape: { seed: 31, wood: 0x6e4a33, band: 0x5b3591, stripe: 0x4ee37a, band2: 0x3b2266, tar: 0x221a22, trim: 0xc9b07a, sail: 0xd9e6cf, patch: [0xb79ad8, 0xbfd2b1], hem: 0x4b3a66, lantern: 0xc9a2ff, window: 0xc9a2ff },
   reef: { seed: 41, wood: 0x7a5636, band: 0x1d8686, stripe: 0xffe2a8, band2: 0x125a5a, tar: 0x1b2022, trim: 0xe0c27a, sail: 0xefe9da, patch: [0x9fd8cf, 0xd8cdb2], hem: 0x2d5a5a, lantern: 0x8ff7ff, window: 0x9cffb5, stripes: 0x4ee37a },
@@ -89,7 +92,7 @@ const _kits = new Map();
 function kit(name, mainSailMap, art = false) {
   art = art && kitOn(); // [Timothy] art: the Blender kit look (player ships); false = the original procedural look
   const finish = art && gfxFlags.ultra && !KIT.lo;
-  const k = name + (mainSailMap ? '+main' : '') + (art ? '+art' : '') + (finish ? '+finish' : '');
+  const k = name + (LITE ? '+low' : '') + (mainSailMap && name !== 'player' ? '+main' : '') + (art ? '+art' : '') + (finish ? '+finish' : '');
   if (_kits.has(k)) return _kits.get(k);
   const S = SCHEMES[name];
   const body = S.body ?? (art && S.artBody != null ? S.artBody : art ? new THREE.Color(S.wood).lerp(new THREE.Color(0x17110d), 0.6).getHex() : S.wood); // [Timothy v2] every skin on the new hull: dark body, its own bright bands / trim on top // [Timothy v2] the Blender-kit player hull: dark tarred body (classic) under a bright painted gun-port band
@@ -100,8 +103,10 @@ function kit(name, mainSailMap, art = false) {
     { from: 0, to: 0.2, color: S.band, stripe: S.stripe, flat: true }, { from: 0.2, to: 0.3, color: S.band2, flat: true }, { from: 0.82, to: 1.01, color: S.tar },
   ] });
   const cabinTex = woodTexture({ base: S.wood, rows: 6, seed: S.seed + 1, bands: [{ from: 0, to: 0.17, color: S.band, flat: true }] });
-  const deckTex = deckPlankTexture(art); // single shared deck albedo; same UVs and existing normal map
-  const sailTex = clothTexture({ base: S.sail, seed: S.seed + 2, patchColors: S.patch, border: S.hem, stripes: S.stripes ? { color: S.stripes, n: 6 } : null });
+  const deckTex = saltDeck(deckPlankTexture(art)); // single shared deck albedo; same UVs and existing normal map
+  const sailTex = name === 'player' ? flaxCanvas() : clothTexture({ base: S.sail, seed: S.seed + 2, patchColors: S.patch, border: S.hem, stripes: S.stripes ? { color: S.stripes, n: 6 } : null });
+  // Keep the black skull flag independent of the unpainted working canvas.
+  if (name === 'player') mainSailMap = null;
   const ironTex = metalTexture({ base: name === 'boss' ? 0x1e2a24 : 0x2b2f36, highlight: name === 'boss' ? 0x6fe39a : 0x9aa6b8 });
   const goldTex = goldTexture({ base: art ? (S.artTrim ?? 0xffcd77) : S.trim }); // [Timothy v2] new hull: gold trim on every skin (its own colour stays in the wales / bands)
   const kitObj = {
@@ -109,11 +114,11 @@ function kit(name, mainSailMap, art = false) {
     hull: toon(0xffffff, hullTex, { side: THREE.DoubleSide }),
     cabin: toon(0xffffff, cabinTex),
     deck: toon(0xffffff, deckTex),
-    mast: toon(0xffffff, woodTexture({ base: 0x7a5232, rows: 4, seed: 61, w: 256, h: 128, nails: false })),
+    mast: toon(0xffffff, woodTexture({ base: 0x714128, rows: 1, seed: 61, w: 512, h: 128, nails: false, vertical: true, solid: true })),
     iron: Object.assign(toon(0xffffff, ironTex), { name: 'ship-iron' }), // [Raul] named: tools/ship_tests/crew_walk.py finds the guns by it
     gold: toon(0xffffff, goldTex),
     dark: toon(0x1a1410),
-    rope: new THREE.LineBasicMaterial({ color: 0x1a120c, transparent: true, opacity: 0.85 }),
+    rope: new THREE.LineBasicMaterial({ color: 0x392818, transparent: true, opacity: 0.95 }),
     sail: sailMaterial(sailTex, THREE.FrontSide, art ? 1 : 0),
     sailBack: sailMaterial(mirror(sailTex), THREE.BackSide, art ? 1 : 0),
     main: mainSailMap ? sailMaterial(mainSailMap, THREE.FrontSide, art ? 1 : 0) : null,
@@ -140,7 +145,7 @@ function kit(name, mainSailMap, art = false) {
     K.ratline = ratlineMat();
     K.art = true;
   }
-  for (const n of ['mast', 'iron', 'dark', 'ironK', 'darkK', 'ropeK']) if (kitObj[n]) kitObj[n].userData.atlasOK = true; // [perf4] js/staticMerge.js shipAtlas (gold / lid / upper stay: skins recolour them via kitMats)
+  for (const n of LITE ? ['mast','iron','dark','ironK','darkK','ropeK'] : ['mast','dark','darkK','ropeK']) if (kitObj[n]) kitObj[n].userData.atlasOK = true; // [perf4] js/staticMerge.js shipAtlas (gold / lid / upper stay: skins recolour them via kitMats)
   if (art) for (const m of Object.values(kitObj)) if (m?.isMaterial && m.customProgramCacheKey?.() !== 'sail') m.userData.art = true; // [Timothy v2] skins tone their glow down on the big flat castle walls
   _kits.set(k, kitObj);
   return kitObj;
@@ -150,11 +155,23 @@ let _ratMat = null;
 function ratlineMat() {
   if (_ratMat) return _ratMat;
   const c = document.createElement('canvas'); c.width = 128; c.height = 512; const g = c.getContext('2d');
-  g.clearRect(0, 0, 128, 512); g.fillStyle = '#fff';
-  for (const u of [0.03, 0.5, 0.97]) g.fillRect(u * 128 - 2.5, 0, 5, 512);
-  for (let i = 1; i < 26; i++) { const y = i * 512 / 26; g.fillRect(0, y - 1, 128, 2); }
+  const x=[4,64,124];
+  for (const u of x) {
+    const rope=g.createLinearGradient(u-3,0,u+3,0);
+    rope.addColorStop(0,'#625346');rope.addColorStop(.42,'#fff3cf');rope.addColorStop(1,'#8e735d');
+    g.fillStyle=rope;g.fillRect(u-3,0,6,512);
+  }
+  for (let i=1;i<26;i++) {
+    const y=i*512/26;
+    g.strokeStyle='#c7b297';g.lineWidth=2.1;
+    g.beginPath();g.moveTo(x[0],y);
+    for(let k=1;k<3;k++)g.quadraticCurveTo((x[k]+x[k-1])/2,y+1.9,x[k],y);
+    g.stroke();
+    g.fillStyle='#9b7b61';
+    for(const u of x)g.fillRect(u-4,y-2,8,4);
+  }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  _ratMat = toon(0x4a3826, t, { side: THREE.DoubleSide, alphaTest: 0.45, transparent: false });
+  _ratMat = toon(0x75553a, t, { side: THREE.DoubleSide, alphaTest: 0.45, transparent: false });
   _ratMat.name = 'kit-ratlines';
   return _ratMat;
 }
@@ -172,10 +189,10 @@ export function sailMaterial(map, side = THREE.FrontSide, edge = 0) {
         #ifdef USE_MAP
         if (uEdge > 0.0) { vec2 q = vMapUv; float e = min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y));
           float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-          vec3 rope = lum < 0.42 ? vec3(0.86, 0.70, 0.42) : vec3(0.16, 0.10, 0.06);
-          float b = 1.0 - smoothstep(0.022, 0.034, e);                                  // bolt rope
-          float r = (1.0 - smoothstep(0.004, 0.009, abs(q.y - 0.8))) * step(0.04, e);     // reef band near the head
-          diffuseColor.rgb = mix(diffuseColor.rgb, rope, clamp(b + r * 0.8, 0.0, 1.0) * uEdge); }
+          vec3 rope = lum < 0.42 ? vec3(0.36, 0.25, 0.14) : vec3(0.17, 0.11, 0.065);
+          float b = 1.0 - smoothstep(0.003, 0.009, e);                                  // bolt rope
+          float r = (1.0 - smoothstep(0.001, 0.003, abs(q.y - 0.79))) * step(0.04, e);     // reef band near the head
+          diffuseColor.rgb = mix(diffuseColor.rgb, rope, clamp(b + r * 0.36, 0.0, 1.0) * uEdge * 0.78); }
         #endif`);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWindT; uniform vec2 uCanvasMotion; attribute float aSheet;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -196,10 +213,13 @@ export function sailMaterial(map, side = THREE.FrontSide, edge = 0) {
 
 // ---------- geometry ----------
 // Ship forward = local +Z, up = +Y, port (left) = +X, starboard (right) = -X. t=0 stern, t=1 bow.
-function hullShape(len, beam, depth) {
+function hullShape(len, beam, depth, quarters) {
   const halfW = (t) => t < 0.4 ? beam / 2 * (0.8 + 0.2 * Math.sin((t / 0.4) * Math.PI / 2)) : Math.max(0.06, beam / 2 * Math.pow(Math.max(0, Math.cos(((t - 0.4) / 0.6) * Math.PI / 2)), 0.68));
-  const top = (t) => depth * (0.5 + 0.5 * Math.pow((t - 0.47) * 2, 2)) + (t < 0.2 ? depth * 0.42 * (1 - t / 0.2) : 0) + (t > 0.85 ? depth * 0.25 * (t - 0.85) / 0.15 : 0);
+  const sheer = (t) => depth * (0.5 + 0.5 * Math.pow((t - 0.47) * 2, 2)) + (t < 0.2 ? depth * 0.42 * (1 - t / 0.2) : 0) + (t > 0.85 ? depth * 0.25 * (t - 0.85) / 0.15 : 0);
   const keel = (t) => -depth * 0.58 * (1 - 0.72 * Math.pow(Math.max(0, (t - 0.68) / 0.32), 1.6)) * (t < 0.05 ? 0.85 : 1);
+  // The room lives below the quarterdeck. End the sheer at the companionway
+  // so the deck planks, armour and closed hull cap all finish below the sill.
+  const top = quarters ? t => sheer(Math.max(0.37, t)) : sheer;
   return { halfW, top, keel };
 }
 // [v97] LONG HULLS: the waist (design t 0.25..0.72, where the guns sit) is stretched by f; bow + stern keep their exact shape.
@@ -271,11 +291,14 @@ export const relaneCrew = placeCrew; // (old name)
 const stations = (N, f) => { if (f <= 1.001) return [...Array(N + 1)].map((_, i) => i / N);
   const extra = Math.round((f - 1) * 10), out = []; const n = N + extra;
   for (let i = 0; i <= n; i++) out.push(i / n); return out; };
-function hullGeometry(len, beam, depth, zf = (t) => (t - 0.5) * len, f = 1, art = false) {
-  const { halfW, top, keel } = hullShape(len, beam, depth);
+// The game datum stays at the old sheer. The outside planking stops at
+// the gunport sill, leaving a clear opening all the way through the rail.
+const sillDrop=t=>.30*Math.max(0,Math.min(1,(t-.35)/.03,(.875-t)/.035));
+function hullGeometry(len, beam, depth, zf = (t) => (t - 0.5) * len, f = 1, art = false, quarters = false) {
+  const { halfW, top, keel } = hullShape(len, beam, depth, quarters);
   const TS = stations(22, f);
-  if (art) {
-    for (const t of [0.2, 0.25, 0.72, 0.85, 0.968, 0.988]) {
+  if (art || quarters) {
+    for (const t of [0.2, 0.25, .35, .38, .72, .84, .85, .875, .968, .988]) {
       if (!TS.some(u => Math.abs(u - t) < 0.002)) TS.push(t);
     }
     TS.sort((a, b) => a - b);
@@ -288,7 +311,8 @@ function hullGeometry(len, beam, depth, zf = (t) => (t - 0.5) * len, f = 1, art 
     for (let j = 0; j <= M; j++) {
       const phi = (j / M) * Math.PI, c = Math.cos(phi), u = Math.sin(phi);
       const x = w * Math.sign(c) * Math.pow(Math.abs(c), 0.42) * (1 - 0.08 * Math.pow(1 - u, 3));
-      const y = yd - (yd - yk) * Math.pow(u, 1.1);
+      const d = quarters ? sillDrop(t) : 0;
+      const y = yd - d - (yd - d - yk) * Math.pow(u, 1.1);
       ring.push([x, y, z]);
     }
     // arc length from each gunwale down to the keel -> V (painted strakes follow the hull)
@@ -389,12 +413,8 @@ const vc = (g) => { g.setAttribute('color', new THREE.Float32BufferAttribute(new
 const WATER_MASK = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
 const cyl = (r1, r2, h, s = 10, open = false) => new THREE.CylinderGeometry(r1, r2, h, s, 1, open);
 function lathe(pts, segs = 12) { return new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), segs); }
-// [v97] long gun: cascabel knob, base ring, two reinforcing bands, tapered chase, swelled muzzle ring + bore. Tip stays at y 1.22.
-// [v97] ship geometry detail tier (set once at boot from the graphics quality): LOW / phones get lighter cannons + carriages
+// Geometry detail tier is set once at boot for the active quality.
 let LITE = false; export function setShipDetail(lite) { LITE = !!lite; }
-export const CANNON = [[0.001, -0.31], [0.07, -0.31], [0.095, -0.25], [0.055, -0.2], [0.09, -0.17], [0.24, -0.15], [0.29, -0.08], [0.305, 0.03], [0.27, 0.07],
-  [0.27, 0.13], [0.295, 0.16], [0.295, 0.24], [0.255, 0.27], [0.24, 0.5], [0.268, 0.52], [0.268, 0.59], [0.235, 0.61], [0.212, 0.92], [0.242, 0.96],
-  [0.242, 1.01], [0.215, 1.04], [0.25, 1.1], [0.305, 1.15], [0.305, 1.22], [0.165, 1.22], [0.15, 1.14], [0.001, 1.13]];
 // [v97] gun stations along a side (design t): the same slots in ships.js, upgradeVisuals.js and the crew
 export const gunT = (n) => [...Array(n)].map((_, i) => 0.3 + (i / Math.max(1, n - 1)) * 0.34);
 // [v97] how much the waist must stretch so n guns a side get >= `gap` m between them (min = a modest stretch for player ships)
@@ -501,7 +521,8 @@ export function buildShip(opts) {
   // skin hides the base hull), the new upper works (castles, sheer rail, transom, lids) go to `dress` (hidden with the base hull)
   const legacy = ART ? new Parts() : parts, dress = ART ? new Parts() : null;
 
-  const { geo: hullGeo, sections, shape } = hullGeometry(len, beam, depth, ZM.z, stretch, ART);
+  const quarters = ART || !!opts.captainDeck;
+  const { geo: hullGeo, sections, shape } = hullGeometry(len, beam, depth, ZM.z, stretch, ART, quarters);
   parts.add(K.hull, hullGeo);
   const deckDrop = 0.5;
   parts.add(K.deck, deckGeometry(len, shape, deckDrop, 0.9, null, ZM.z, stretch, true));
@@ -511,8 +532,8 @@ export function buildShip(opts) {
   // between the deck edge and the side), so the interior is closed at any angle
   parts.add(K.hull, deckGeometry(len, shape, deckDrop + 0.16, 1.0, 0.975, ZM.z, stretch));
 
-  // gunwale cap rail + wale (gold) + railing posts and top rail
-  for (const sx of [1, -1]) {
+  // Legacy rails are only used on vessels without a captain route.
+  if (!quarters) for (const sx of [1, -1]) {
     const cap = [], wale = [], rail = [];
     const NR = 22 + Math.round((stretch - 1) * 10);
     for (let i = 0; i <= NR; i++) {
@@ -540,10 +561,11 @@ export function buildShip(opts) {
   } else parts.add(K.gold, new THREE.SphereGeometry(0.32, 10, 8), [0, bowY + 0.32, zAt(1) - 0.24]);
   parts.add(K.mast, cyl(0.12, 0.17, 0.75, 6), [0, bowY - 0.05, zAt(1) - 0.22]);
 
-  // stern castle: chunky rounded cabin, gold roof trim, quarterdeck rail, glowing windows
+  // The player stern houses the glazed great cabin beneath the helm.
   const cabT = 0.13, cabZ = zAt(cabT), cabL = len * 0.24, cabW = beam * 0.74, cabH = 1.9 + (boss && !opts.captainDeck ? 0.4 : 0);
   const deckY = deckAt(0.5);
-  const cabY0 = deckAt(cabT) - 0.05;
+  // Preserve the old roof datum and the helm / rig height above the water.
+  const cabY0 = quarters ? hullShape(len,beam,depth,false).top(cabT) - 0.55 : deckAt(cabT) - 0.05;
   // Use the same piecewise-linear heights as the rendered planks where
   // the stern sheer changes slope near the rear of the quarters.
   const deckStations = stations(22, stretch);
@@ -558,7 +580,7 @@ export function buildShip(opts) {
     upperRise: opts.captainDeck?.upperRise || 0, boss
   }) : null;
   if (route) {
-    buildCaptainDeck(parts, K, route, { lite: LITE, art: ART, deckY: z => deckAt(ZM.t(z)),
+    buildCaptainDeck(parts, K, route, { body, shadows, lite: LITE, art: ART, deckY: z => floorAt(ZM.t(z)),
       wallAt: z => {
         const t = ZM.t(z);
         return shellX(shape, t, 0) - 0.06 * Math.max(0, route.lower.top - shape.top(t));
@@ -573,7 +595,7 @@ export function buildShip(opts) {
     }
     legacy.add(K.mast, cyl(0.06, 0.06, cabW, 5), [0, cabY0 + cabH + 0.62, cabZ - cabL / 2], [0, 0, Math.PI / 2]);
   }
-  // stern windows (back face) + side windows, each with a dark frame
+  if (!route) { // Simple distant enemy cabins only.
   const winG = new THREE.PlaneGeometry(0.5, 0.62), frameG = new RoundedBoxGeometry(0.7, 0.82, 0.08, 1, 0.04);
   const nW = boss ? 4 : 3;
   for (let i = 0; i < nW; i++) {
@@ -590,6 +612,7 @@ export function buildShip(opts) {
     const top = cabY0 + cabH * 0.55 + 0.43, hh = Math.max(0.3, cabY0 + cabH - 0.05 - top), sc = [cabW * 0.9, hh / 0.42, 1];
     legacy.add(K.goldK, kg('stern_gold'), [0, top, cabZ - cabL / 2 - 0.01], [0, 0, 0], sc); legacy.add(K.woodK, kg('stern_wood'), [0, top, cabZ - cabL / 2 - 0.01], [0, 0, 0], sc);
   }
+  }
   // lanterns: stern pair, bow, crow's nest; brass cage + glowing core
   const lanterns = [];
   const lantern = (p, s = 1, P = parts) => {
@@ -600,19 +623,13 @@ export function buildShip(opts) {
     P.add(K.dark, cyl(0.03, 0.03, 0.5 * s, 4), [p[0], p[1] + 0.6 * s, p[2]]);
     if (P !== legacy || !ART) lanterns.push(new THREE.Vector3(...p));
   };
-  for (const sx of [1, -1]) lantern([sx * cabW * 0.46, cabY0 + cabH + 0.95, cabZ - cabL / 2 - 0.15], boss ? 1.4 : 1.15, legacy);
+  if (!route) for (const sx of [1, -1]) lantern([sx * cabW * 0.46, cabY0 + cabH + 0.95, cabZ - cabL / 2 - 0.15], boss ? 1.4 : 1.15, legacy);
   lantern([0, bowY + 0.95, zAt(0.93)], 0.9, legacy);
   if (light) { const pl = new THREE.PointLight(K.S.lantern, ART ? 6 : 14, 32, 1.6); // [Timothy v2] ART: over the quarterdeck, to port (away from the helm): lights the deck + captain, not the transom face (it keeps its dark paint)
     if (ART) pl.position.set(cabW * 0.3, cabY0 + cabH + 1.6, cabZ - cabL * 0.1); else pl.position.set(0, cabY0 + cabH + 1.4, cabZ - cabL / 2 - 0.6); body.add(pl); }
 
-  // cannons (port +X, starboard -X): lathe barrel on a rounded carriage, painted gun port behind
+  // Broadside stations, port +X and starboard -X.
   const muzzles = { port: [], star: [] }, guns = []; // guns: deck slots for the crew
-  const barrel = lathe(CANNON, LITE ? 8 : 12); // [v97] phones / LOW: lighter cannon geometry (same shape)
-  // [v97] sea-service truck carriage: stepped cheeks, bed, axles, four wooden trucks with iron tyres (all merged per material)
-  const cheekLo = new RoundedBoxGeometry(0.86, 0.26, 0.1, 1, 0.03), cheekHi = new RoundedBoxGeometry(0.46, 0.2, 0.1, 1, 0.03), bed = new RoundedBoxGeometry(0.8, 0.08, 0.5, 1, 0.02);
-  const axle = cyl(0.045, 0.045, 0.78, LITE ? 4 : 6), truck = cyl(0.15, 0.15, 0.08, LITE ? 7 : 10), tyre = LITE ? null : new THREE.TorusGeometry(0.15, 0.025, 4, 12), bore = new THREE.CircleGeometry(0.15, LITE ? 7 : 10);
-  const wheel = truck;
-  const port = new RoundedBoxGeometry(0.12, 0.72, 0.9, 1, 0.04);
   const cs = boss ? 1.25 : 1;
   let GT = gunT(cannonsPerSide), rowFit = 9; // rowFit: gunner room (m) behind the bow-most breech (< 0.72: the row ran into the narrow bow)
   // [Raul] BANKSY: no guns in the stern room. On the v2 hull (ART) the quarterdeck runs to tB, so the whole gun row starts 1 m ahead of
@@ -621,8 +638,8 @@ export function buildShip(opts) {
   // gun footprint (base gun, or the upgrade's big gun when opts.bigGun = its TRAITS.cannons 'big' scale): gIn = breech inboard of cx
   const bigS = (opts.bigGun || 0) * depth / 3.1;
   const gIn = Math.max(0.1 + 0.43 * cs, 0.35 + 0.31 * 1.25 * cs, bigS ? 0.3 - 1.525 * cs + 1.281 * bigS + 0.326 * bigS : 0); // breech, inboard of cx
-  const gR = Math.max(0.4 * cs, 0.305 * 1.1 * cs, 0.46 * bigS); // half-width of gun + barrel along z (big gun: its breech ring, measured 0.46 s)
-  const gRow = Math.max(0.4 * cs, 0.305 * 1.1 * cs, 0.305 * bigS); // barrel body half-width: the closest the row packs (big rings may touch, as before)
+  const gR = Math.max(0.4 * cs, 0.305 * 1.1 * cs, 0.46 * bigS); // preserve the original gunner reservation
+  const gRow = Math.max(0.4 * cs, 0.305 * 1.1 * cs, 0.305 * bigS); // original minimum spacing
   // [Raul] the row runs from just ahead of the quarterdeck ladders to where the hull is still wide enough for a gunner behind each
   // breech (port + starboard gunners clear of each other and of the centreline), so no big gun's breech meets its twin at the bow.
   if (route) { const zB0 = route.door.z, runB = (cabY0 + cabH + 0.15 - deckAt(cabT + cabL / len)) * 0.55 + 0.1, n = cannonsPerSide;
@@ -630,29 +647,19 @@ export function buildShip(opts) {
     let ze = Math.min(zOld, zAt(0.84) - 0.9); while (ze > zs && room(ze) < 0.72) ze -= 0.05;
     ze = Math.min(zOld, Math.max(ze, zs + (n - 1) * (2 * gRow + 0.12))); // never closer than two gun widths
     GT = [...Array(n)].map((_, i) => ZM.t(zs + (n > 1 ? i / (n - 1) : 0) * (ze - zs))); rowFit = room(ze); }
+  const fitted = gunDimensions(cs, bigS, gIn, gR);
+  const gun = deckGun(fitted, LITE, !!opts.captainDeck?.giltGuns);
   for (let i = 0; i < cannonsPerSide; i++) {
     const t = GT[i];
     const w = shape.halfW(t), y = deckAt(t), z = zAt(t);
     for (const side of ['port', 'star']) {
       const sx = side === 'port' ? 1 : -1;
-      const cx = sx * (w - 0.45), c0 = cx - sx * 0.1;
-      if (ART && kg('carriage_wood')) { // [Timothy] kit sea-service carriage (same footprint), starboard = the port one turned 180°
-        const r = [0, sx > 0 ? 0 : Math.PI, 0];
-        for (const [n, m] of [['carriage_wood', K.woodK], ['carriage_iron', K.ironK], ['carriage_rope', K.ropeK]]) if (kg(n)) parts.add(m, kg(n), [c0, y, z], r, cs);
-      } else {
-      parts.add(K.cabin, bed, [c0, y + 0.18, z], [0, 0, 0], cs);
-      for (const dz of [-0.24, 0.24]) { parts.add(K.cabin, cheekLo, [c0, y + 0.3, z + dz * cs], [0, 0, 0], cs); parts.add(K.cabin, cheekHi, [c0 - sx * 0.2 * cs, y + 0.52 * cs, z + dz * cs], [0, 0, 0], cs); }
-      for (const dx of [-0.27, 0.27]) {
-        parts.add(K.iron, axle, [c0 + dx * cs, y + 0.15, z], [Math.PI / 2, 0, 0], cs);
-        for (const dz of [-0.36, 0.36]) { parts.add(K.cabin, truck, [c0 + dx * cs, y + 0.15, z + dz * cs], [Math.PI / 2, 0, 0], cs); if (tyre) parts.add(K.iron, tyre, [c0 + dx * cs, y + 0.15, z + dz * cs], [0, 0, 0], cs); }
-      }
-      }
-      // barrel axis = local +Y, rotate so it points outward along ±X, poking over the gunwale
-      parts.add(ART && kg('barrel') ? K.ironK : K.iron, (ART && kg('barrel')) || barrel, [cx - sx * 0.35, y + 0.55, z], [0, 0, -sx * Math.PI / 2], [cs * 1.1, cs * 1.25, cs * 1.1]); // [Timothy] kit barrel: same profile, tip at the same y 1.22
-      parts.add(K.dark, bore, [cx - sx * 0.35 + sx * (1.2 * cs * 1.25), y + 0.55, z], [0, sx * Math.PI / 2, 0], cs * 1.1);
-      parts.add(K.dark, port, [sx * (w * 1.0 + 0.02), shape.top(t) - 0.5, z]);
-      parts.add(K.gold, new RoundedBoxGeometry(0.08, 0.86, 1.04, 1, 0.03), [sx * (w * 1.0 + 0.0), shape.top(t) - 0.5, z]);
-      const m = new THREE.Object3D(); m.position.set(cx - sx * 0.35 + sx * (1.22 * cs * 1.25 + 0.04), y + 0.55, z); body.add(m); // [v95] AT the barrel tip (was 0.3 m past it)
+      const cx = sx * (w - 0.45);
+      // Exactly one gun per position. The deck gun and the muzzle marker
+      // share the same origin on all skins, including the wider Commodore.
+      parts.add(gun.material,gun.geometry,[cx,y,z],[0,sx>0?0:Math.PI,0]);
+      const m = new THREE.Object3D();
+      m.position.set(cx+sx*(fitted.front+.04), y+fitted.axis, z); body.add(m);
       muzzles[side].push(m);
       guns.push({ x: cx, y, z, sx, i });
     }
@@ -661,8 +668,8 @@ export function buildShip(opts) {
   // Raised quarterdeck + forecastle on real castle walls, a sweeping sheer rail, tumblehome topsides, open gun ports in the bulwark,
   // a lit stern gallery transom with gold mouldings and big stern lanterns, red gun-port lids, a raised helm dais.
   let art = null;
-  if (ART) {
-    const top = shape.top, D = dress, tB = cabT + cabL / len, tF = 0.84, Q = cabY0 + cabH + 0.15;
+  if (route) {
+    const top = shape.top, D = dress || parts, tB = cabT + cabL / len, tF = 0.84, Q = cabY0 + cabH + 0.15;
     const ss = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
     const lerp = (a, b, u) => a + (b - a) * u;
     const hullX = (t, d) => shellX(shape, t, d);
@@ -672,22 +679,23 @@ export function buildShip(opts) {
     const wallX = (t, y) => Math.max(0.08, hullX(t, 0.0) - 0.06 * Math.max(0, y - top(t))); // topsides lean in (tumblehome)
     const NS = (LITE ? 44 : 72) + Math.round((stretch - 1) * (LITE ? 8 : 14));
     const ts = new Set(); for (let i = 0; i <= NS; i++) ts.add(0.003 + i / NS * 0.99);
-    const dzdt = len * stretch, gw = 0.5 / dzdt, gaps = GT.map(t => [t - gw, t + gw]);
+    const gaps = GT.map(t => [ZM.t(zAt(t)-.38), ZM.t(zAt(t)+.38)]);
     for (const [a, b] of gaps) { ts.add(a); ts.add(b); }
     for (const t of [tB - 0.005, tB + 0.035, tF - 0.035, tF + 0.005]) ts.add(t);
+    const cabinFront = ZM.t(route.lower.toZ); ts.add(cabinFront);
     const T = [...ts].sort((a, b) => a - b), inGap = (t) => gaps.some(([a, b]) => t > a && t < b);
     // castle walls + waist bulwark (open gun ports), both sides, double-sided upper-works paint
     for (const sx of [1, -1]) {
       const pos = [], uv = [], idx = [];
       const edge = t => {
-        const y0 = top(t) - 0.03, y1 = railY(t), z = zAt(t);
+        const y0 = top(t) - sillDrop(t) - 0.03, y1 = railY(t), z = zAt(t);
         pos.push(sx * (hullX(t, 0.03) + 0.005), y0, z, sx * wallX(t, y1), y1, z);
         uv.push(z / 5, 1 - (y1 - y0) / 3.2, z / 5, 1);
       };
       let connected = false;
       for (let i = 0; i < T.length - 1; i++) {
         const ta = T[i], tb = T[i + 1];
-        if (inGap((ta + tb) / 2)) { connected = false; continue; }
+        if (tb <= cabinFront || inGap((ta + tb) / 2)) { connected = false; continue; }
         if (!connected) edge(ta);
         const n = pos.length / 3 - 2;
         edge(tb);
@@ -695,16 +703,18 @@ export function buildShip(opts) {
         if (sx < 0) idx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); else idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      g.setIndex(idx); g.computeVertexNormals(); D.add(K.upper, g);
+      g.setIndex(idx); g.computeVertexNormals(); D.add(K.upper || K.hull, g);
       // gold sheer rail on the wall top, gold gunwale + main wale mouldings
       const cap = [], gun = [], wale = [];
       for (let i = 0; i <= NS; i++) { const t = 0.004 + i / NS * 0.99, z = zAt(t), y = railY(t);
-        cap.push(new THREE.Vector3(sx * wallX(t, y), y + 0.03, z));
-        if (t > 0.015 && t < 0.975) { gun.push(new THREE.Vector3(sx * (hullX(t, 0.03) + 0.05), top(t) - 0.03, z)); wale.push(new THREE.Vector3(sx * (hullX(t, 0.98) + 0.06), top(t) - 0.98, z)); } }
+        cap.push(new THREE.Vector3(sx * (t < cabinFront ? route.room.half+.2 : wallX(t, y)), y + 0.03, z));
+        if (t > 0.015 && t < 0.975) { gun.push(new THREE.Vector3(sx * (hullX(t, 0.03) + 0.05), top(t) - sillDrop(t) - 0.053, z)); wale.push(new THREE.Vector3(sx * (hullX(t, 0.98) + 0.06), top(t) - 0.98, z)); } }
       D.add(K.gold, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cap), NS * 2, LITE ? 0.12 : 0.14, LITE ? 5 : 6));
       D.add(K.gold, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(gun), NS, 0.09, 5));
       D.add(K.gold, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wale), NS, LITE ? 0.11 : 0.13, 5));
     }
+    framePorts(D,K,GT,shape,zAt,ZM.t,LITE);
+    if (ART) {
     // a flat deck strip between the walls at y(t) over t0..t1
     const floor = (t0, t1, yf, n) => { const pos = [], uv = [], idx = [];
       for (let i = 0; i <= n; i++) { const t = t0 + (t1 - t0) * i / n, y = yf(t), z = zAt(t), w = wallX(t, y) - 0.02; pos.push(w, y, z, -w, y, z); uv.push(z / 4, w / 1.4, z / 4, -w / 1.4); }
@@ -718,7 +728,7 @@ export function buildShip(opts) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; };
     const z0 = zAt(0.004), zF = zAt(tF);
     D.add(K.upper, bulk(tF, deckAt(tF) - 0.05, Fc(tF), 0.0));
-    D.add(K.upper, bulk(0.004, Math.min(top(0.004), Q) - 0.05, railY(0.004), -0.01));
+    // The transom is now built around the open, glazed gallery in captainQuarters.
     // break rails: gold handrail + balusters across the front of the quarterdeck and the back of the forecastle; companion ladders
     const breakRail = (z, y, w, n, dir) => { D.add(K.gold, cyl(0.07, 0.07, w * 2, 6), [0, y + 0.88, z], [0, 0, Math.PI / 2]);
       const bal = cyl(0.045, 0.06, 0.86, 5); for (let i = 0; i <= n; i++) { const x = -w + i * 2 * w / n; if (Math.abs(x) > 0.55 && Math.abs(x) < 1.25) continue; D.add(K.mast, bal, [x, y + 0.43, z + dir * 0.04]); } };
@@ -728,9 +738,8 @@ export function buildShip(opts) {
       for (const dx of [-0.3, 0.3]) D.add(K.mast, new THREE.BoxGeometry(0.08, L, 0.1), [x + dx, (y0 + y1) / 2, zz + dir * run / 2], [dir * ang, 0, 0]);
       for (let k = 1; k < 6; k++) { const f = k / 6; D.add(K.mast, new THREE.BoxGeometry(0.6, 0.06, 0.2), [x, y0 + (y1 - y0) * f, zz + dir * run * (1 - f)]); }
     }
-    // STERN GALLERY TRANSOM (what the chase camera looks at): two rows of lit windows in gold frames, gold mouldings, corner pilasters
-    const tw = y => hullX(0.004, Math.max(0, top(0.004) - y));
-    const carvings = hullCarvings(K, { zAt, tAt: ZM.t, wallX, top, tw, Q, tB, lite: LITE });
+    // Forward cheek relief and stern lamps. Window frames belong to the cabin.
+    const carvings = hullCarvings(K, { zAt, wallX, top, lite: LITE });
     for (const [mat, { pos, uv, idx }] of carvings) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -739,20 +748,12 @@ export function buildShip(opts) {
       g.computeVertexNormals();
       D.add(mat, g);
     }
-    for (const y of [Q - 0.3, Q - 1.45, Q - 2.4]) D.add(K.gold, cyl(0.09, 0.09, tw(y) * 2 * 0.98, 6), [0, y, zAt(0) - 0.05], [0, 0, Math.PI / 2]);
-    for (const sx of [1, -1]) { const pts = []; for (let k = 0; k <= 6; k++) { const y = Q - 2.6 + (railY(0.004) - Q + 2.6) * k / 6; pts.push(new THREE.Vector3(sx * (y > top(0.004) ? wallX(0.004, y) : tw(y)) * 0.99, y, zAt(0) - 0.04)); }
-      D.add(K.gold, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.13, 6)); }
-    if (kg('stern_gold')) { const hh = railY(0.004) - Q - 0.12, sc = [wallX(0.004, Q + 0.5) * 1.7, hh / 0.42, 1.4];
-      D.add(K.goldK, kg('stern_gold'), [0, Q + 0.02, zAt(0) - 0.04], [0, 0, 0], sc); D.add(K.woodK, kg('stern_wood'), [0, Q + 0.02, zAt(0) - 0.04], [0, 0, 0], sc); }
     // big stern lanterns on the taffrail corners (no centre lamp: it would hide the captain at the helm from the chase camera)
-    for (const sx of [1, -1]) { const x = sx * wallX(0.004, Q + 0.95) * 0.8, y = railY(0.004);
+    for (const sx of [1, -1]) { const x = sx * (route.room.half + .10), y = railY(0.004);
       D.add(K.iron, cyl(0.06, 0.06, 0.9, 5), [x, y + 0.4, z0 - 0.15]); lantern([x, y + 0.95, z0 - 0.2], 1.05, D); }
     lantern([wallX(0.95, Fc(0.95)) * 0.7, Fc(0.95) + 1.3, zAt(0.95)], 1.2, D); // bow lantern on the forecastle head, to PORT: clear of the captain's eye line (helm to starboard)
-    // red gun-port lids, hinged open above every port
-    const lidG = new RoundedBoxGeometry(0.08, 0.66, 0.84, 1, 0.03);
-    for (const t of GT) for (const sx of [1, -1]) { const hy = top(t) - 0.14, hx = sx * (hullX(t, 0.14) + 0.12);
-      D.add(K.lid, lidG, [hx + sx * 0.33 * 0.77, hy + 0.33 * 0.64, zAt(t)], [0, 0, -sx * 0.87]); }
     art = { Q, tB, tF, Fc, railY, helm: route.helm };
+    }
   }
   // a few barrels + crates on deck for detail
   const keg = lathe([[0.001, 0], [0.3, 0], [0.36, 0.25], [0.36, 0.45], [0.3, 0.7], [0.001, 0.7]], 10);
@@ -783,25 +784,20 @@ export function buildShip(opts) {
     parts.add(K.mast, cyl(0.38, 0.46, 0.34, 10), [0, fy + 0.17, mz]);
     for (let q = 0; q < 4; q++) { const a = q * Math.PI / 2 + Math.PI / 4; parts.add(K.mast, new THREE.BoxGeometry(0.16, 0.26, 0.3), [Math.cos(a) * 0.5, fy + 0.21, mz + Math.sin(a) * 0.5], [0, -a, 0]); }
     for (const f of [0.08, 0.4, 0.66]) parts.add(K.gold, new THREE.TorusGeometry(0.29 - f * 0.12 + (ART ? 0.04 : 0), ART ? 0.09 : 0.06, 6, 12), [0, Math.max(my + mh * f, fy + 0.6), mz], [Math.PI / 2, 0, 0]);
+    const tw = Math.min(2.4, beam * 0.36 * hf + 0.5);
     if (ART) { // [Timothy v2] a real TOP at every lower masthead (just over the course yard): platform, gold rim, crosstrees, trestle cheeks
-      const ty = my + mh * 0.74 + 0.34, tw = Math.min(2.4, beam * 0.36 * hf + 0.5), td = mi === 0 ? 0.70 : tw * 0.66, tz = mi === 0 ? mz + 0.02 : mz - 0.12;
+      const ty = my + mh * 0.74 + 0.34, td = mi === 0 ? 0.70 : tw * 0.66, tz = mi === 0 ? mz + 0.02 : mz - 0.12;
       parts.add(K.cabin, new RoundedBoxGeometry(tw, 0.18, td, 2, 0.06), [0, ty, tz]);
       parts.add(K.gold, new RoundedBoxGeometry(tw + 0.14, 0.1, td + 0.14, 1, 0.04), [0, ty + 0.12, tz]);
       for (const sx of [1, -1]) parts.add(K.mast, new THREE.BoxGeometry(0.14, 0.32, td * 0.9), [sx * 0.3, ty - 0.22, tz]);
       parts.add(K.mast, new THREE.BoxGeometry(tw * 1.1, 0.12, 0.14), [0, ty - 0.12, tz + td * 0.25]);
       parts.add(K.mast, new THREE.BoxGeometry(tw * 1.1, 0.12, 0.14), [0, ty - 0.12, tz - td * 0.3]);
       parts.add(K.gold, new THREE.TorusGeometry(0.22, 0.08, 6, 12), [0, ty + 0.5, mz], [Math.PI / 2, 0, 0]); // mast cap band
-      if (mi === 0) lantern([tw * 0.42, ty + 0.55, tz - td * 0.35], 0.85);
+      if (mi === 0) lantern([tw * 0.28, ty + 0.55, tz - td * 0.35], 0.85);
     }
-    if (ART && kg('channel_wood')) for (const sx of [1, -1]) { // [Timothy] channel + deadeyes on the hull side, shrouds + ratlines up to the top
-      const tc = tf - 0.012, wc = shape.halfW(tc), yc = aboveCabin ? fy + 0.76 : shape.top(tc), zc = zAt(tc), r = [0, sx > 0 ? 0 : Math.PI, 0];
-      for (const [n, m] of [['channel_wood', K.woodK], ['channel_iron', K.ironK], ['channel_dark', K.darkK]]) parts.add(m, kg(n), [sx * wc * 0.99, yc, zc], r, [1, 1, 1.1]);
-      const yTop = my + mh * 0.72 - 0.25, base = [[sx * (wc + 0.24), yc + 0.1, zc - 0.48], [sx * (wc + 0.24), yc + 0.1, zc + 0.48]], top = [[sx * 0.24, yTop, mz - 0.18], [sx * 0.24, yTop, mz + 0.12]];
-      const rg = new THREE.BufferGeometry();
-      rg.setAttribute('position', new THREE.Float32BufferAttribute([...base[0], ...base[1], ...top[1], ...top[0]], 3));
-      rg.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); rg.setIndex([0, 1, 2, 0, 2, 3]); rg.computeVertexNormals();
-      parts.add(K.ratline, rg);
-    }
+    const channel = route && fitShrouds(parts,K,kg,{
+      lite:LITE,shape,tAt:ZM.t,art,route,aboveCabin,mz,my,mh,topWidth:tw
+    });
     const trim = opts.sailTrim || {};
     const forward = mi === 0 ? zAt(mastDefs[1][0]) - mz - 0.66
       : mi === 1 ? zAt(0.9) - mz - 0.10
@@ -823,14 +819,13 @@ export function buildShip(opts) {
       sail.position.set(0, yy, mz + YARD_Z);
       body.add(sail); sails.push(sail);
       // rigging: yard tips down to the gunwale
-      for (const sx of [1, -1]) rig.push([sx * yw / 2, yy, mz + YARD_Z], [sx * shape.halfW(tf - 0.04) * 0.95, shape.top(tf - 0.04) + 0.1, mz - 1.2]);
+      for (const sx of [1, -1]) rig.push([sx * yw / 2, yy, mz + YARD_Z], channel ? [sx*channel.x,channel.y,channel.z] : [sx * shape.halfW(tf - 0.04) * 0.95, shape.top(tf - 0.04) + 0.1, mz - 1.2]);
     });
     // Only the foremast stays run to the bowsprit. The two after masts
     // lead outboard to their own channels, clear of the climbing lane.
     if (route && mi !== 1) {
-      const t = tf - 0.012;
       for (const side of [-1,1]) rig.push([side * 0.13, my + mh, mz],
-        [side * (shape.halfW(t) * 0.99 + (ART ? 0.24 : 0)), aboveCabin ? fy + 0.86 : shape.top(t)+0.1, zAt(t)]);
+        [side*channel.x,channel.y,channel.z]);
     } else if (mi !== 1) rig.push([0, my + mh, mz], [0, bowY + 0.6, zAt(1) + len * 0.12]);
     if (mi === 0) {
       const ny = my + mh * 0.84;
@@ -960,7 +955,7 @@ export function buildShip(opts) {
     for (const a of anchors) { const o = new THREE.Object3D(); o.name = [a.role, a.side, a.index].filter(v => v !== undefined).join('_'); o.position.copy(a.pos); o.rotation.y = a.facing; o.userData.anchor = a; root.add(o); a.node = o; }
     body.add(root); }
   if (route) ship.userData.captainRoute = route;
-  ship.userData.walkInfo = walkInfo; ship.userData.walkLanes = lanes; ship.userData.deckObs = obs; ship.userData.gunT = GT; ship.userData.rowFit = rowFit; ship.userData.gunSlots = gunSlots; ship.userData.room = art ? { z0: zAt(0), z1: zB, y0: deckAt(art.tB) - 0.1, y1: art.Q } : { z0: zAt(0), z1: cabZ + cabL / 2, y0: cabY0, y1: cabY0 + cabH, w: cabW / 2 }; // [Raul] tests + upgrade layers
+  ship.userData.walkInfo = walkInfo; ship.userData.walkLanes = lanes; ship.userData.deckObs = obs; ship.userData.gunT = GT; ship.userData.rowFit = rowFit; ship.userData.gunSlots = gunSlots; ship.userData.room = route ? { ...route.room, z0:route.room.z, z1:zB, y0:route.room.floor, y1:route.lower.top } : { z0: zAt(0), z1: cabZ + cabL / 2, y0: cabY0, y1: cabY0 + cabH, w: cabW / 2 }; // [Raul] tests + upgrade layers
   placeCrew(ship); // [Raul] gunners by their guns + walker lanes round everything (upgrade builds re-run it with their deck parts)
   ship.userData.layout = { shape, deckDrop, mastDefs, cab: { z: cabZ, l: cabL, w: cabW, h: cabH, y0: cabY0 }, bowY, bsL, flagPole, zAt, stretch };
   if (SHIP_MERGE) { const mark = (v, d = 0) => { if (!v || d > 3) return; if (v.isObject3D) { v.traverse(o => { o.userData.noMerge = true; }); return; } if (Array.isArray(v)) v.forEach(x => mark(x, d + 1)); else if (typeof v === 'object' && !v.isMaterial && !v.isTexture && !v.isBufferGeometry) Object.values(v).forEach(x => mark(x, d + 1)); };

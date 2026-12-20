@@ -1,0 +1,203 @@
+// Shared cabin finish. One opaque draw for all timber, metal, bedding and
+// charts, plus one thin glazing pass. Local coordinates follow the hull.
+import * as THREE from 'three';
+
+const palette = {
+  walnut:[0x63371f,0], teak:[0xa56a3e,0], ebony:[0x321c14,0], brass:[0xc49957,1], iron:[0x534d46,1],
+  leather:[0x754431,2], green:[0x1e4841,2], blue:[0x213951,2], ivory:[0xe0d1ae,2], red:[0x902f22,2],
+  parchment:[0xe3c998,3], map:[0xffffff,4], candle:[0xffda91,5], floor:[0x98704f,6], carpet:[0x992e23,7],
+  gilding:[0xc89951,1], paint:[0x1b343b,0], glass:[0xb9dded,8]
+};
+export function finishPiece(g,key,size) {
+  const [hex,mode]=palette[key];
+  const c=new THREE.Color(hex), n=g.attributes.position.count;
+  const rgb=new Float32Array(n*3), dims=new Float32Array(n*3);
+  if(!g.attributes.uv) g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(n*2),2));
+  const uv=g.attributes.uv;
+  for(let i=0;i<n;i++){
+    rgb[i*3]=c.r;rgb[i*3+1]=c.g;rgb[i*3+2]=c.b;
+    dims.set(size,i*3);
+    uv.setX(i,mode*2+Math.max(.001,Math.min(.999,uv.getX(i))));
+  }
+  g.setAttribute('color',new THREE.BufferAttribute(rgb,3));
+  g.setAttribute('aRoom',new THREE.BufferAttribute(dims,3));
+}
+
+// Engraved coastlines, rhumb lines, soundings and compass rose. This texture
+// is generated once and reused by every ship at every quality level.
+function seaChart(){
+  const cv=document.createElement('canvas');cv.width=1024;cv.height=768;
+  const g=cv.getContext('2d');
+  let state=5170;
+  const rnd=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296);
+  g.fillStyle='#d2b379';g.fillRect(0,0,1024,768);
+  const shade=g.createRadialGradient(512,374,25,512,374,635);
+  shade.addColorStop(0,'#ecddb3');shade.addColorStop(.78,'#ddc48d');shade.addColorStop(1,'#927149');
+  g.fillStyle=shade;g.fillRect(0,0,1024,768);
+  for(let i=0;i<9500;i++){
+    g.fillStyle=i%2?'rgba(88,39,14,.12)':'rgba(255,249,189,.2)';g.fillRect(rnd()*1024,rnd()*768,1+rnd()*3,rnd()*2);
+  }
+  g.strokeStyle='#553c29';
+  for(const n of [15,22,36])g.strokeRect(n,n,1024-2*n,768-2*n);
+  for(let i=0;i<96;i+=2)g.strokeRect(22+i*10.2,22,10.2,14);
+  g.beginPath();g.rect(37,37,950,694);g.clip();
+  for(const [x,y] of [[240,543],[697,312],[465,188]]){
+    for(let i=0;i<32;i++){
+      g.strokeStyle=i%4?'#77532440':'#89391d79';g.beginPath();g.moveTo(x,y);
+      g.lineTo(x+1230*Math.cos(i*Math.PI/16),y+1230*Math.sin(i*Math.PI/16));g.stroke();
+    }
+  }
+  for(const [x,y,rx,ry] of [[69,105,180,197],[351,330,90,52],[480,406,43,71],[574,499,52,45],[840,172,92,63],[824,656,217,95],[1026,378,84,129],[656,362,29,21],[242,287,32,21]]){
+    g.beginPath();let r=1;
+    for(let i=0;i<160;i++){
+      r=.7*r+.3*(.76+rnd()*.49);let a=i*Math.PI/80,u=r+.15*Math.sin(5*a)+.08*Math.cos(11*a);
+      g.lineTo(x+rx*u*Math.cos(a),y+ry*u*Math.sin(a));
+      if(i%20===0){g.font='italic 10px serif';g.fillStyle='#65472d';g.fillText(String(3+Math.floor(45*rnd())),x+rx*u*Math.cos(a)*1.35,y+ry*u*Math.sin(a)*1.35);}
+    }
+    g.closePath();g.fillStyle='#a59a66';g.fill();g.strokeStyle='#4b3727';g.lineWidth=2;g.stroke();g.lineWidth=1;
+    for(let j=0;j<24;j++){g.fillStyle='#62452261';g.fillRect(x+rx*(rnd()-.5),y+ry*(rnd()-.5),6,2);}
+  }
+  g.save();g.translate(240,543);g.strokeStyle='#634326';
+  for(const r of [68,90,94,120]){g.beginPath();g.arc(0,0,r,0,Math.PI*2);g.stroke();}
+  for(let i=0;i<16;i++){
+    const h=i%2?62:i%4?98:133;
+    for(const s of [-1,1]){
+      g.beginPath();g.moveTo(0,0);g.lineTo(s*9,-24);g.lineTo(0,-h);g.closePath();
+      g.fillStyle=s>0?'#e6c782':i%4?'#47372b':'#873625';g.fill();g.stroke();
+    }
+    g.rotate(Math.PI/8);
+  }
+  g.restore();g.font='italic 20px serif';g.fillStyle='#462d21';g.fillText('Islas del Viento',356,266);
+  g.fillText('Cabo de la Luna',651,557);g.fillText('Mar de Plata',412,650);
+  g.setLineDash([6,7]);g.strokeStyle='#993f26';g.lineWidth=3;g.beginPath();g.moveTo(310,475);g.bezierCurveTo(620,691,720,199,577,228);g.stroke();
+  const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;
+  return t;
+}
+const vertex=`
+attribute vec3 aRoom;
+varying vec3 qP,qN,qSize;
+varying vec2 qUV;
+varying float qKind;`;
+const varying=`
+varying vec3 qP,qN,qSize;
+varying vec2 qUV;
+varying float qKind;`;
+const surf=`
+uniform sampler2D qChart;
+float qNoise(vec2 p){
+  vec2 f=fract(p);f=f*f*(3.-2.*f);vec2 i=floor(p);
+  vec3 a=fract(vec3(i.xyx)*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);
+  float a0=fract((a.x+a.y)*a.z);
+  vec2 q=i+vec2(1.,0.);a=fract(q.xyx*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);
+  float a1=fract((a.x+a.y)*a.z);
+  q=i+vec2(0.,1.);a=fract(q.xyx*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);
+  float a2=fract((a.x+a.y)*a.z);
+  q=i+1.;a=fract(q.xyx*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);
+  return mix(mix(a0,a1,f.x),mix(a2,fract((a.x+a.y)*a.z),f.x),f.y);
+}
+float qBand(float a,float b,float t,float e){return smoothstep(a-e,a+e,t)*(1.-smoothstep(b-e,b+e,t));}
+float qGap(float v,float w,float e){return smoothstep(w-e,w+e,abs(fract(v+.5)-.5));}
+`;
+const detail=`
+float kind=floor(qKind+.5);
+vec3 p=qP;
+vec3 N=normalize(qN)*(gl_FrontFacing?1.:-1.);
+float W=qSize.x,L=qSize.y,H=qSize.z;
+float closeUp=1.-smoothstep(.003,.027,length(fwidth(p)));
+vec2 C=abs(N.x)>.66?p.zy:(abs(N.y)>.66?p.zx:p.xy);
+float grain=qNoise(C*vec2(3.,96.));
+float k=qNoise(C*vec2(2.7,12.));
+float rough=qNoise(C*210.);
+if(kind==0.||kind==6.){
+  float g=qNoise(C*vec2(9.,185.)+vec2(.0,k*3.5));
+  diffuseColor.rgb*=.64+.40*k+.34*(grain-.5)+closeUp*(.38*g+.20*rough-.16);
+  if(kind==6.){
+    float board=floor(C.y*6.1);float u=C.x*.37+fract(board*.43);
+    float seam=qGap(C.y*6.1,.013,.011)*qGap(u,.0017,.0015);
+    diffuseColor.rgb*=mix(.97,.25+.75*seam,closeUp)*(.83+.27*qNoise(vec2(floor(u),board)));
+    float nail=length(vec2((abs(fract(u+.5)-.5)-.023)*2.7,(abs(fract(C.y*6.1)-.5)-.31)/6.1));
+    diffuseColor.rgb*=.27+.73*smoothstep(.003,.009,nail);
+  }
+}else if(kind==4.){
+  diffuseColor.rgb=texture2D(qChart,qUV).rgb;
+}else if(kind==2.||kind==7.){
+  float thread=sin(C.x*1530.)*cos(C.y*1770.);
+  diffuseColor.rgb*=.85+.12*k+closeUp*(.18*rough+.045*thread);
+  if(kind==7.){
+    vec2 uv=abs(qUV-.5)*2.;
+    float dist=max(uv.x,uv.y);
+    float pattern=abs(sin(uv.x*45.)+cos(uv.y*103.));
+    float med=(uv.x+.98*abs(uv.y-.1))+.025*cos(54.*uv.y);
+    float dye=max(qBand(.76,.94,dist,.003),qBand(.09,.49,med,.005));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.013,.036,.044),dye);
+    float threadGold=max(qBand(.78,.90,dist,.002)*step(1.,pattern),max(qBand(.69,.71,dist,.002),qBand(.48,.51,med,.002)));
+    float knot=abs(fract(uv.x*6.5)-.5)+abs(fract(uv.y*14.)-.5);
+    float weave=step(.41,knot)*step(knot,.54);
+    float vine=qBand(.12,.60,dist,.005)*step(1.58,pattern);
+    threadGold=max(threadGold,.77*max(vine,weave*step(.94,dist)));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.41,.222,.08),threadGold)*(.58+.33*rough+.18*weave);
+  }
+}else diffuseColor.rgb*=.78+.27*rough+.13*k;
+`;
+const lighting=`
+float bayCount=W>2.63?7.:(W>1.95?5.:3.);
+float pitch=(W+.02)*2./bayCount;
+float penumbra=.009+.015*max(0.,p.z);
+float rayX=(p.x-.365*p.z)/pitch+.5;
+float rayH=(p.y+.77*p.z-.89)/(H-1.26);
+float sun=qBand(-W,W,p.x-.365*p.z,penumbra)*qBand(0.,.97,rayH,penumbra)
+  *qGap(rayX,.097,penumbra)*qGap(rayX*3.,.046,penumbra*2.)*qGap(rayH*4.,.032,penumbra*2.);
+float inRoom=qBand(.01,L,p.z,.04)*qBand(-.04,H-.09,p.y,.035)*qBand(-W-.32,W+.32,p.x,.23);
+vec3 toLamp=vec3(-W+.275,.974,min(.72,L*.124)+.17)-p;
+float lampPower=(.22+.78*max(0.,dot(N,normalize(toLamp))))/(.09+dot(toLamp,toLamp));
+float sconce=1./(.2+dot(vec3(0.,H-.66,L-.23)-p,vec3(0.,H-.66,L-.23)-p));
+float edgeFloor=min(min(abs(p.z-L),abs(p.z)),abs(W+.16-abs(p.x)));
+float occlusion=mix(min(abs(p.y),abs(H-.16-p.y)),edgeFloor,abs(N.y));
+float ao=.26+.74*smoothstep(0.,.34,occlusion);
+float contact=(1.-smoothstep(0.,.26,p.y)) * smoothstep(W-1.22,W-.7,abs(p.x))*qBand(.27,2.78,p.z,.25);
+float underBed = qBand(W-min(1.22,W-.68)-.06,W+.1,p.x,.14)*qBand(.22,2.67,p.z,.18);
+float underDesk = qBand(-W-.02,-W+1.12,p.x,.21)*qBand(.26,2.8,p.z,.23);
+float deskTopShade=1.-.46*exp(-38.*abs(p.y-.813))*(1.-smoothstep(.0,.5,length(toLamp.xz)));
+float fromSky=.46+.4*max(0.,-N.z)+.22*max(0.,N.y);
+vec3 light=mix(vec3(.73),vec3(.23,.23,.22)*fromSky + vec3(.94,.86,.76)*(.22+.55*max(0.,-N.z))/(.68+p.z*.7),inRoom);
+light+=inRoom*(vec3(1.,.50,.16)*(.32*lampPower+.18*sconce)
+  +sun*max(0.,dot(N,normalize(vec3(-.365,.77,-1.))))*vec3(2.12,1.61,.94));
+vec3 fill=diffuseColor.rgb*light*(1.-.7*contact)*mix(1.,ao,inRoom);
+float shadow=max(underBed,underDesk)*(1.-smoothstep(.0,.12,p.y));
+fill*=1.-shadow*.82;
+if(kind!=5.)fill*=deskTopShade;
+outgoingLight=outgoingLight*mix(.56,.068,inRoom)+fill;
+if(kind==1.){
+  float edge=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+  vec3 r=reflect(-normalize(vViewPosition),normal);
+  float film=.2+.6*pow(.5+.5*cos(14.*r.y+1.8*r.x),4.)+2.8*pow(.5+.5*r.y,13.);
+  outgoingLight+=diffuseColor.rgb*(.11+film*(.19+.36*rough)+.42*edge);
+}
+if(kind==5.)outgoingLight=vec3(2.6,1.17,.33);
+`;
+const cache=new Map();
+export function cabinSurface(glass,lite){
+  const key=glass?'glass':lite?'low':'fine';
+  if(cache.has(key))return cache.get(key);
+  const mat=new THREE.MeshStandardMaterial({name:'quarters.'+key,side:THREE.DoubleSide,roughness:glass ? .15 : .68,
+    vertexColors:true,transparent:glass,opacity:glass ? .14 : 1,depthWrite:!glass});
+  if(glass) mat.forceSinglePass=true;
+  const chart=glass?null:seaChart();
+  mat.customProgramCacheKey=()=> 'quarters-v2-'+key;
+  mat.onBeforeCompile=s=>{
+    s.vertexShader=vertex+'\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      qP=position;qN=normal;qSize=aRoom;qKind=floor(uv.x*.5);qUV=vec2(uv.x-qKind*2.,uv.y);`);
+    if(glass){
+      s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+        float rim=pow(1.-abs(dot(normalize(vViewPosition),normal)),4.);
+        diffuseColor.a=.075+.38*rim;outgoingLight=vec3(.27,.46,.58)+rim*.35;
+        #include <opaque_fragment>`);
+    }else{
+      s.uniforms.qChart={value:chart};
+      s.fragmentShader=varying+'\n'+surf+'\n'+s.fragmentShader
+        .replace('#include <color_fragment>','#include <color_fragment>\n'+detail)
+        .replace('#include <opaque_fragment>',lighting+'\n#include <opaque_fragment>');
+    }
+  };
+  cache.set(key,mat);return mat;
+}

@@ -89,6 +89,8 @@ void main(){
   vec3 p = position, n = normal; float role = aInfo.x, sx = aInfo.y, ph = aInfo.z, span = aInfo.w;
   vec3 o = aOrigin; float yaw, leg = 0.0, arm = 0.0, lean = 0.0, bob = 0.0, look = 0.0, armB = 0.0;
   if (aPart > 5.5) { // [v95] the ship's wheel (6) + its pedestal (7), in the captain's frame: no lean / bob; the wheel turns with the helm
+    // Surface and grain coordinates stay in the wood's own frame as it turns.
+    vK = uv.x; vUv = vec2(uv.y, p.y + 0.27 * p.x);
     if (aPart < 6.5) { float wa = -uSteer * 2.4; vec3 pv = vec3(0.0, 0.95, 0.40); p = pv + rotZ(p - pv, wa); n = rotZ(n, wa); }
     p *= uS; vec4 mvPosition = modelViewMatrix * vec4(p + o, 1.0); vC = color; vN = normalize(normalMatrix * n); vV = -mvPosition.xyz; gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
@@ -159,7 +161,26 @@ void main(){
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
+// The helm shares the crew draw, but uses continuous, view-dependent light.
+// The first coordinate runs across the grain of each individual timber.
+const HELM_LIGHTING = `vec3 helmLighting(vec3 albedo, vec3 N, vec3 V, vec3 L, vec2 grain, float surface) {
+  float metal = surface < -2.5 ? 1.0 : 0.0;
+  float t = grain.x * 570.0 + 1.1 * sin(grain.y * 12.0 + grain.x * 90.0);
+  float grainWeight = (1.0 - metal) * (1.0 - smoothstep(1.1, 2.7, fwidth(t)));
+  albedo *= 1.0 + grainWeight * (0.092 * sin(t) + 0.066 * sin(t * 1.93));
+  float edge = 1.0 - max(0.0, dot(N, V));
+  vec3 R = reflect(-V, N);
+  float sky = smoothstep(-0.32, 0.38, dot(R, viewMatrix[1].xyz));
+  vec3 env = mix(vec3(0.20, 0.14, 0.105), vec3(0.84, 0.95, 1.1), sky);
+  float direct = max(dot(N, L), 0.0);
+  float shine = pow(max(dot(R, L), 0.0), mix(26.0, 76.0, metal)) * direct;
+  vec3 gloss = mix(vec3(0.042), albedo, metal);
+  vec3 fresnel = mix(gloss, vec3(1.0), edge * edge * edge * edge * edge);
+  return albedo * (0.36 + direct * 0.79) * (1.0 - 0.78 * metal)
+       + env * fresnel * (0.57 + 0.53 * metal) + shine * gloss * 2.4;
+}`;
 const FRAG = `uniform vec3 uSunV; varying vec3 vC; varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying float vK;
+${HELM_LIGHTING}
 uniform sampler2D tA0; uniform sampler2D tA1; uniform sampler2D tF0; uniform sampler2D tF1; uniform sampler2D tS; uniform sampler2D tE0; uniform sampler2D tE1;
 #include <fog_pars_fragment>
 void main(){ vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; /* [v122] double-sided: v5 bodies show no holes */ float d = dot(N, normalize(uSunV));
@@ -171,6 +192,7 @@ void main(){ vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; /* [v122] doub
     if ((vK > 1.5 && vK < 3.5) || vK > 4.5) { if (tx.a < 0.5) discard; base = tx.rgb; rim = 0.0; } else base = vC * tx.rgb; // [v106] slot 4 = captain's gear (stripe tex x colour)
     band = mix(1.0, band, 0.55); }
   vec3 col = base * band * (rim > 0.78 ? 0.25 : 1.0); // inked silhouette edge (bold-outline NFT look) without an outline mesh
+  if (vK < -1.5) col = helmLighting(vC, N, normalize(vV), normalize(uSunV), vUv, vK);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -194,8 +216,10 @@ function crewMaterial() {
 // [v95] the CAPTAIN (red-coat variant 17: eyepatch, black tricorn -> recoloured per skin by dressCrew like the crew) with a
 // long coat, epaulettes and a wider three-cornered brim, plus the ship's wheel (part 6, turns in the shader) on its pedestal (7).
 let _cap = null;
-function captainGeo() {
-  if (_cap) return _cap;
+let _capLite = null;
+function captainGeo(lite = false) {
+  const cached = lite ? _capLite : _cap;
+  if (cached) return cached;
   const out = [V4 ? crewPirateV4(17, 'idle', { female: false, helm: true }).clone() : pirate(17).clone()];
   const add = (g, col, part, p = [0, 0, 0], rot = [0, 0, 0], s = [1, 1, 1]) => {
     g = g.index ? g.toNonIndexed() : g;
@@ -204,19 +228,77 @@ function captainGeo() {
     const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set([col.r, col.g, col.b], i * 3);
     g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(n).fill(part), 1)); noUv(g); out.push(g);
   };
-  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (a, b, h, s = 8) => new THREE.CylinderGeometry(a, b, h, s);
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   if (!V4) { // procedural captain's coat + tricorn (the v4 captain wears Raul's outfit, like the player's)
   add(box(0.38, 0.34, 0.05), COAT[0], 0, [0, 0.26, -0.13], [0.12, 0, 0]);                       // long coat tails
   for (const sx of [1, -1]) { add(box(0.12, 0.05, 0.14), BELT, 0, [sx * 0.2, 0.76, 0]); add(box(0.04, 0.4, 0.02), BELT, 0, [sx * 0.1, 0.56, 0.125]); } // epaulettes + lapels
   for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + Math.PI / 3; add(box(0.3, 0.05, 0.16), HAT_BRIM[0], 0, [Math.sin(a) * 0.24, 1.13, Math.cos(a) * 0.24], [0.35, a, 0]); } } // tricorn corners, turned up
-  // the wheel: rim + 8 spokes with handles + hub, in the XY plane at z 0.40 (just past the hands)
-  const wy = 0.95, wz = 0.40, R = 0.42;
-  add(new THREE.TorusGeometry(R, 0.035, 5, 18), WOOD, 6, [0, wy, wz]);
-  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; add(cyl(0.018, 0.018, R * 2 + 0.24, 4), WOOD, 6, [0, wy, wz], [0, 0, a]); }
-  add(cyl(0.07, 0.07, 0.1, 8), BRASS, 6, [0, wy, wz], [Math.PI / 2, 0, 0]);
-  add(box(0.16, wy - 0.05, 0.16), WOOD, 7, [0, (wy - 0.05) / 2, wz + 0.12]);                   // pedestal + axle housing
-  add(box(0.12, 0.12, 0.14), DARK, 7, [0, wy, wz + 0.1]);
-  _cap = mergeGeometries(out, false); out.slice(1).forEach(o => o.dispose()); return _cap;
+  // Radial dimensions are in the captain's frame. Keep the aft face at
+  // z >= 0.35 and the handle tips within 0.54 of the existing steering pivot.
+  const wy = 0.95, wz = 0.40, hub = [0, wy, wz], axle = [Math.PI/2, 0, 0];
+  const oak = C(0x613521), grip = C(0x995e38), rim = C(0x804427);
+  const bronze = C(0xbe914b), iron = C(0x68645a), heart = C(0x482718);
+  const turn = (profile, n) => new THREE.LatheGeometry(profile.map(([r,y]) => new THREE.Vector2(r,y)), n);
+  function fit(g, tint, part, p, rot, grain) {
+    add(g, tint, part, p, rot);
+    const { position, uv, color } = out[out.length-1].attributes;
+    for (let i = 0; i < uv.count; i++) {
+      const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+      const u = grain ? grain(x, y-wy, z-wz) : 0;
+      uv.setXY(i, grain ? -2 : -3, u);
+      // Lighter rubbed edges on the felloe and grips, darker at the joints.
+      if (grain && part === 6) {
+        const r = Math.hypot(x,y-wy);
+        const wear = r > 0.46 ? 1.12 : r > 0.441 || (r > 0.39 && r < 0.40) ? 1.24 : r < 0.11 ? 0.78 : 1;
+        color.setXYZ(i, tint.r*wear, tint.g*wear, tint.b*wear);
+      }
+    }
+  }
+  // Chamfered hardwood felloe, let-in brass fillet and through pins.
+  const n = lite ? 24 : 48, sides = lite ? 5 : 8;
+  const hoop = [[.39,-.018],[.398,-.026],[.442,-.026],[.45,-.018],
+    [.45,.018],[.442,.026],[.398,.026],[.39,.018],[.39,-.018]];
+  fit(turn(hoop,n), rim, 6, hub, axle, (x,y,z) => Math.hypot(x,y) + .38*z);
+  if (!lite) fit(turn([[.428,-.025],[.431,-.028],[.436,-.028],[.438,-.025]],n), bronze, 6, hub, axle);
+  // A single turned spindle per spoke, with a narrow waist below each grip.
+  // The top handle's bright ferrule marks the midships position by touch.
+  const spoke = lite ? [[.026,.06],[.016,.2],[.022,.39]] :
+    [[.028,.06],[.028,.115],[.022,.12],[.02,.14],[.015,.24],[.018,.318],
+     [.025,.33],[.025,.346],[.021,.352],[.021,.397]];
+  const handle = [[.019,.444],[.015,.47],[.022,.501],[.02,.526],[.014,.536],[.001,.539]];
+  for (let i=0; i<8; i++) {
+    const a = i*Math.PI/4, s = Math.sin(a), c = Math.cos(a), rot = [0,0,a];
+    const grain = (x,y,z) => x*c + y*s + z*.62 + i*.049;
+    fit(turn(spoke,sides), i%2 ? oak : rim, 6, hub, rot, grain);
+    fit(turn(handle,sides), grip, 6, hub, rot, grain);
+    if (!lite || !i) {
+      const band = i ? [[.023,.446],[.022,.458],[.016,.46]] : [[.024,.446],[.024,.474],[.016,.477]];
+      fit(turn(band,sides), i ? bronze : BRASS, 6, hub, rot);
+    }
+    fit(new THREE.CylinderGeometry(.009,.007,.058,6), bronze, 6, [-.414*s, wy+.414*c, wz], axle);
+  }
+  // Hub, recessed iron nut and the shaft into the fixed bearing. No rotating
+  // part shares the support's depth outside the spindle.
+  const facets = lite ? 10 : 20;
+  fit(turn([[.001,-.039],[.074,-.039],[.086,-.03],[.086,.031],[.075,.04],[.001,.04]],facets),
+      oak, 6, hub, axle, (x,y) => x + y*.3);
+  fit(turn([[.018,-.042],[.023,-.045],[.063,-.045],[.071,-.038]],facets), bronze, 6, hub, axle);
+  fit(new THREE.CylinderGeometry(.024,.024,.019,6), iron, 6, [0, wy, wz-.04], axle);
+  fit(new THREE.CylinderGeometry(.034,.034,.09,facets), iron, 6, [0, wy, wz+.075], axle);
+  const block = [0,0,wz+.13], grain = (x,y,z) => x + z*.55;
+  fit(box(.256,.065,.19), heart, 7, [0,.033,block[2]], undefined, grain);
+  fit(turn([[.094,.062],[.087,.127],[.07,.163],[.056,.741],[.073,.786],[.074,.96]],8),
+    oak, 7, block, undefined, grain);
+  for (const y of [.111,.8]) {
+    const r = y < .5 ? .096 : .078;
+    fit(new THREE.CylinderGeometry(r,r,.022,8), bronze, 7, [0,y,block[2]]);
+  }
+  fit(new THREE.CylinderGeometry(.082,.082,.142,facets), iron, 7, [0,wy,block[2]], axle);
+  fit(new THREE.CylinderGeometry(.055,.055,.016,facets), bronze, 7, [0,wy,wz+.059], axle);
+  const merged = mergeGeometries(out, false);
+  out.forEach(o => o.dispose());
+  if (lite) _capLite = merged; else _cap = merged;
+  return merged;
 }
 // ship: buildShip group. gunSlots: [{x, y, z, sx}] gun positions on the deck (body space). deck: {z0, z1, y, x}
 export function addCrew(ship, { guns = [], walk = null, boss = false, helm = null, anchors = null, aiPilly = false } = {}) {
@@ -286,7 +368,7 @@ export function compactCrewSeat(source) {
   return g;
 }
 function seatGeo(c, chunks, tag) {
-  const body = c.cap ? captainGeo() : chunks && V4 ? crewPirateV4Dressed(c.v, c.pose, chunks, tag) : seat(c.v, c.pose);
+  const body = c.cap ? captainGeo(crewLow()) : chunks && V4 ? crewPirateV4Dressed(c.v, c.pose, chunks, tag) : seat(c.v, c.pose);
   if (c.scope) { const merged = mergeGeometries([body, scopeGeo()], false), g = mergeVertices(merged, 1e-6); merged.dispose(); return g; }
   return compactCrewSeat(body).clone();
 }
@@ -325,6 +407,7 @@ export function rebakeCrewV4(root) {
   if (!V4 || !root) return 0; const lods = []; _scope = null;
   // A ship can exist before V7 finishes loading. Do not retain its cached procedural helm pirate.
   _cap?.dispose(); _cap = null;
+  _capLite?.dispose(); _capLite = null;
   root.traverse((o) => { if (o.isLOD && o.userData.seats && !o.userData.v4) lods.push(o); });
   for (const lod of lods) {
     const mesh = lod.children[0]; if (!mesh?.isMesh) continue; const om = mesh.material, nm = crewMaterial();

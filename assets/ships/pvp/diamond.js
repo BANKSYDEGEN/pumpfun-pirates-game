@@ -321,7 +321,7 @@ function flares(ud, quality) {
       pts.push([0, top + (i && !ud.art ? 0.97 : -0.15), zAt(tf), 0, 0.5 + i * 0.2, 1]);
     });
     if (quality !== 'low') for (const sx of [1, -1]) { const [tf, hf] = mastDefs[0], mh = (ud.baseLen ?? len) * 0.98 * hf, yw = ud.beam * 1.5 * hf * (layout.yardScale || 1); pts.push([sx * yw / 2, deckAt(tf) + mh * 0.74, zAt(tf) + 0.22, 0, 0.8 + sx * 0.1, 0.8]); }
-    if (quality !== 'low') pts.push([0, shape.top(0.04) + 3, zAt(0.04), 0, 0.9, 0.9]); // stern cluster
+    if (!ud.captainRoute && quality !== 'low') pts.push([0, shape.top(0.04) + 3, zAt(0.04), 0, 0.9, 0.9]); // stern cluster
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flatMap(p => p.slice(0, 3)), 3));
     g.setAttribute('seed', new THREE.Float32BufferAttribute(pts.flatMap((p, i) => [i * 0.37 + 0.1, p[3], p[4], p[5]]), 4));
@@ -474,9 +474,10 @@ function flagGem(ctx) {
 
 // ---------- the override (see ./partsOverride.js for ctx) ----------
 export function diamondPartsOverride(ship, ctx) {
-  const M = mats(), G = ctx.ud.art ? hullJewels(ctx.ud, ctx.quality === 'low') : diamondGeos(ctx.ud);
+  const keepDeck = ctx.ud.art || ctx.ud.captainRoute;
+  const M = mats(), G = keepDeck ? hullJewels(ctx.ud, ctx.quality === 'low') : diamondGeos(ctx.ud);
   const hullMaterial = M.shell;
-  if (ctx.ud.art) { // [Timothy v2] new hull: it keeps its galleon shape in crystal; the trim (gold on other skins) is ice crystal via materialFx
+  if (keepDeck) { // [Timothy v2] new hull: it keeps its galleon shape in crystal; the trim (gold on other skins) is ice crystal via materialFx
     if (ctx.base.hull) ctx.base.hull.material = hullMaterial;
     const stones = new THREE.Mesh(G.gem, M.gem);
     stones.userData.sharedGeo = true;

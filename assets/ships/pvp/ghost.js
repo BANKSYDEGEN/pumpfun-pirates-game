@@ -114,8 +114,8 @@ function mist(ud, low, F) {
 }
 let _hullMat = null, _ribMat = null;
 export function ghostPartsOverride(ship, ctx) {
-  const low = ctx.quality === 'low', G = geos(ctx.ud, low), F = fxOf(ship);
-  const art = !!ctx.ud.art; // [Timothy v2] new hull: keep its shape, make it spectral (no rib cage over the castles)
+  const low = ctx.quality === 'low', F = fxOf(ship);
+  const art = !!(ctx.ud.art || ctx.ud.captainRoute); // [Timothy v2] new hull: keep its shape, make it spectral (no rib cage over the castles)
   if (!art) { ctx.hide(ctx.base.hull); ctx.hide(ctx.base.hullOutline); }
   _hullMat = _hullMat || (() => { const m = toon(0x3f6e5c, null, { side: THREE.DoubleSide }); // opaque: the sea never shows through the hull
     m.userData.shipMotion = true;
@@ -131,7 +131,7 @@ export function ghostPartsOverride(ship, ctx) {
   })();
   _ribMat = _ribMat || (() => { const m = toon(0x2a3a32, null); m.emissive = new THREE.Color(0x0f4a2a); m.emissiveIntensity = 0.5; return m; })();
   if (art) { if (ctx.base.hull) ctx.base.hull.material = _hullMat; }
-  else { meshOf(G.ribs, _ribMat, ctx, { outline: low ? 0 : 0.04 });
+  else { const G = geos(ctx.ud, low); meshOf(G.ribs, _ribMat, ctx, { outline: low ? 0 : 0.04 });
   meshOf(G.hull, _hullMat, ctx, { outline: low ? 0 : 0.05 }); }
   ship.traverse(o => { if (o.isMesh && o.material?.customProgramCacheKey?.()?.startsWith('sail')) o.material = tornSail(o.material); });
   ctx.add(mist(ctx.ud, low, F), ship); // on the ship (level with the water), not the bobbing body

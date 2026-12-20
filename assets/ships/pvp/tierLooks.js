@@ -7,7 +7,7 @@
 //   coral     CORAL REEF      (150) coral growth + shells on the hull, pulsing bioluminescent spots, rippling caustic sails, glowing wake
 //   storm     STORM RIDER     (300) storm-plate strakes, lightning veins on the sails, ship-wide lightning flashes, lightning rods + crackling arcs, spray wake
 //   admiral   ADMIRAL WHITE   (2000) gold gleam sweeping the hull, gold-embroidered sails, three gold strakes, gilded figurehead,
-//                                    masthead crowns, lit stern gallery, streaming pennants, gold sparkle wake
+//                                    masthead crowns, gilt transom frieze, streaming pennants, gold sparkle wake
 // Tiers (kills) are NOT set here: they stay in config.js PVP_SKIN_TIERS. Golden / Ghost / Kraken are not touched.
 //
 // Uses the parts-override API in ./partsOverride.js (materialFx + partsOverride), attached at load by applyTierLooks().
@@ -325,14 +325,14 @@ const PARTS = {
   admiral(ship, ctx) {
     const ud = ctx.ud, { shape, mastDefs, bowY } = ud.layout, zAt = zAtOf(ud), deckAt = deckAtOf(ud), low = ctx.quality === 'low';
     const G = cached('admiral', ud, ctx.quality, () => {
-      const g = [], win = [];
+      const g = [];
       for (const sx of [1, -1]) { strake(g, ud, sx, 0.26, 0.14); strake(g, ud, sx, 0.62, 0.1); strake(g, ud, sx, 1.7, 0.16, 0.12, 0.88); }
       // gilded figurehead: body, head, swept wings
       const fz = zAt(1) + 0.7;
       g.push(clean(place(new THREE.ConeGeometry(0.5, 2.0, 7), [0, bowY - 0.5, fz], [1.05, 0, 0]))); // [v87] body rooted on the stem, tip under the head (was flipped: the head floated)
       g.push(clean(place(new THREE.SphereGeometry(0.38, 10, 8), [0, bowY + 0.3, fz + 0.75])));
       for (const sx of [1, -1]) g.push(clean(place(new THREE.BoxGeometry(0.08, 0.8, 1.5), [sx * 0.5, bowY - 0.1, fz + 0.1], [-0.4, 0, sx * 0.55])));
-      // masthead crowns (not on the flag mast top), stern gallery rail + windows
+      // Masthead crowns and a brass transom ribbon clear of the stern lights.
       mastDefs.forEach(([tf, hf], i) => {
         const h = (ud.baseLen ?? ud.len) * 0.98 * hf, top = deckAt(tf) + h;
         if (i) g.push(clean(place(new THREE.TorusGeometry(0.19, 0.065, 5, 10), [0, top - 0.15, zAt(tf)], [Math.PI / 2, 0, 0])));
@@ -342,12 +342,19 @@ const PARTS = {
         g.push(clean(place(new THREE.CylinderGeometry(0.034, 0.061, height + 0.14, 5), [x, y + height / 2, z])));
         g.push(clean(place(new THREE.SphereGeometry(0.087, 6, 4), [x, y + height + 0.07, z])));
       }
-      const ts = 0.03, sz = zAt(ts) - 0.08, sy = shape.top(ts);
-      g.push(clean(place(new THREE.BoxGeometry(shape.halfW(ts) * 1.8, 0.14, 0.14), [0, sy - 0.2, sz])));
-      for (let i = 0; i < 4; i++) win.push(clean(place(new THREE.PlaneGeometry(0.42, 0.5), [(i - 1.5) * shape.halfW(ts) * 0.42, sy - 0.85, sz - 0.02], [0, Math.PI, 0])));
-      return { g: merge(g), win: merge(win) };
+      const sy=(ud.captainRoute?.lower.top ?? shape.top(0)+1.5)+0.06, sz=zAt(0)-0.14;
+      for (const sx of [-1,1]) {
+        const trim = [0,0.2,0.44,0.65,0.82].map(f =>
+          new THREE.Vector3(sx*f*shape.halfW(0),sy+0.16*Math.sin(2.9*f),sz));
+        g.push(clean(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(trim),low?6:12,0.045,5,false)));
+        for (const i of [1,3]) {
+          const p=trim[i];
+          g.push(clean(place(new THREE.CylinderGeometry(0.042,0.042,0.25,6),[p.x,p.y,sz+0.116],[Math.PI/2,0,0])));
+        }
+      }
+      return { g: merge(g) };
     });
-    meshOf(ctx, G.g, gold(), 0x3a2a08); meshOf(ctx, G.win, glow(0xffe2a8, 2.0), null);
+    meshOf(ctx, G.g, gold(), 0x3a2a08);
     if (!low) { ctx.add(pennants(ud)); ctx.add(wake(ud, 'admiral'), ship); }
   },
 };

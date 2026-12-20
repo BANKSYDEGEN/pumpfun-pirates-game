@@ -99,8 +99,12 @@ function geos(ud, q) {
     P.mirror(sx => { P.add(new THREE.CylinderGeometry(0.07, 0.09, 0.7, 5), { p: [sx * x, y - 0.35, z], color: GOLD, fx: 1 });
       P.add(new THREE.OctahedronGeometry(0.24, 0), { p: [sx * x, y + 0.15, z], s: [1, 1.4, 1], color: 0xfff0c0, fx: 2 }); }); }
   // stern: gold sun-and-moon disc on the taffrail
-  P.add(new THREE.TorusGeometry(0.9, 0.13, 6, low ? 12 : 20), { p: [0, 5.6, F.zAt(0.0) - 0.42], color: GOLD, fx: 1 });
-  P.add(new THREE.CircleGeometry(0.82, low ? 10 : 16), { p: [0, 5.6, F.zAt(0.0) - 0.47], r: [0, Math.PI, 0], color: 0x1a1a5a, fx: 3 });
+  // A shallow crest fastened to the taffrail above the last window.
+  const crestY = (ud.captainRoute?.lower.top ?? F.railY(0.01)-0.95)+0.46;
+  const faceZ = F.zAt(0)-0.44;
+  P.rod([0,crestY,faceZ+0.33],[0,crestY,faceZ],0.15,0.23,{color:GOLD,fx:1});
+  P.add(new THREE.TorusGeometry(0.41, 0.066, 6, low ? 12 : 20), { p: [0, crestY, faceZ], color: GOLD, fx: 1 });
+  P.add(new THREE.CircleGeometry(0.38, low ? 10 : 16), { p: [0, crestY, faceZ-0.02], r: [0, Math.PI, 0], color: 0x1a1a5a, fx: 3 });
   // The rotating armillary sits above the pennant. Both meridians meet
   // the spindle at the poles; the little planets are fixed to the hoops.
   const radius = 1.12, segments = low ? 16 : 32;

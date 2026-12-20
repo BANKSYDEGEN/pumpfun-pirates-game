@@ -89,11 +89,21 @@ function geos(ud, q) {
   const low = q === 'low', F = frame(ud), P = new Parts(), SUN = new Parts(), POLE = new Parts();
   const [fx, fy, fz] = F.fig.p;
   // golden wings along the bow and on both stern quarters
-  P.mirror(sx => { wing(P, [sx * F.halfW(0.84) * 1.04, F.railY(0.84) - 1.1, F.zAt(0.84)], sx, 2.0, low, 1);
-    wing(P, [sx * F.halfW(0.12) * 1.05, F.railY(0.12) - 1.6, F.zAt(0.12)], sx, 1.6, low, 1); });
+  // Fix the feather roots to the forecastle itself. Fractional length
+  // alone leaves them over the forward gun on a stretched waist.
+  const fore=.881, ledge=ud.art?.railY(fore) ?? F.top(fore)+.78;
+  const cheek=F.halfW(fore)*.92-.06*(ledge-F.top(fore)), stemZ=ud.layout.zAt(fore);
+  P.mirror(sx => {
+    P.rod([sx*(cheek-.04),ledge,stemZ],[sx*(cheek+.23),ledge+.03,stemZ],.131,.086,{color:0xaf7b41,fx:1});
+    wing(P,[sx*cheek,ledge+.03,stemZ],sx,1.14,low,1);
+    const t=0.12, y=(ud.captainRoute?.lower.top ?? F.railY(t)-0.95)+0.44;
+    const x=ud.captainRoute?.room ? ud.captainRoute.room.half+0.23 : F.halfW(t)*0.92, z=ud.layout.zAt(t);
+    P.rod([sx*(x-0.045),y,z],[sx*(x+0.29),y,z],0.156,0.085,{color:0xaf7b41,fx:1});
+    wing(P, [sx*x,y,z], sx, 1.04, low, 1); });
   // gold royal rail urns + a gilded stern sun crest
   const N = low ? 3 : 5;
-  for (let i = 0; i < N; i++) { const t = 0.36 + i / (N - 1) * 0.46, z = F.zAt(t), y = F.railY(t) + 0.2, x = F.halfW(t) * 1.04;
+  for (let i = 0; i < N; i++) { const t = .414+i/(N-1)*.366, z=ud.layout.zAt(t);
+    const rail=ud.art?.railY(t) ?? F.top(t)+.66, y=rail+.34, x=F.halfW(t)*.92-.06*(rail-F.top(t));
     P.mirror(sx => { P.add(new THREE.CylinderGeometry(0.16, 0.1, 0.5, 6), { p: [sx * x, y, z], color: 0xffc23a, fx: 1 }); P.add(new THREE.ConeGeometry(0.12, 0.5, 5), { p: [sx * x, y + 0.45, z], color: 0xffe08a, fx: 2 }); }); }
   // sun-face figurehead (turns: its own mesh) + the mast sun
   sun(SUN, 1.05, low ? 12 : 16, low);
