@@ -1,5 +1,5 @@
 // Skull Peak's relief shares the original jaw, trigger and altar coordinate frame.
-// Only visuals: vertices stay out of the entry, and no collision or rewards live here.
+// Cave geometry and its layered walking surfaces share a world-local frame.
 import * as THREE from 'three';
 
 const smooth = (a,b,x) => { const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t); };
@@ -97,6 +97,64 @@ export function skullRelief(low) {
   return g;
 }
 
+// Index only projected rock triangles near the cave. This uses the same
+// meshes that are drawn, including the Low silhouette and altered cheeks.
+export function makeSkullRockIndex() {
+  const bins=new Map(), cell=1.5, key=(x,z)=>x+128*z;
+  function add(g,closed=false) {
+    const p=g.attributes.position.array, I=g.index?.array, n=I?.length??p.length/3;
+    for(let i=0;i<n;i+=3){
+      const a=3*(I?I[i]:i),b=3*(I?I[i+1]:i+1),c=3*(I?I[i+2]:i+2);
+      const x=p[a],y=p[a+1],z=p[a+2], bx=p[b]-x,bz=p[b+2]-z,cx=p[c]-x,cz=p[c+2]-z;
+      const den=bx*cz-bz*cx;
+      if(Math.abs(den)<1e-7||(!closed&&den>0))continue;
+      const t=[x,y,z,bz/den,bx/den,cz/den,cx/den,p[b+1]-y,p[c+1]-y,den<0,closed];
+      for(let j=Math.floor(Math.min(z,p[b+2],p[c+2])/cell);j<=Math.floor(Math.max(z,p[b+2],p[c+2])/cell);j++)
+        for(let k=Math.floor(Math.min(x,p[b],p[c])/cell);k<=Math.floor(Math.max(x,p[b],p[c])/cell);k++){
+          const id=key(k,j);
+          if(!bins.has(id))bins.set(id,[]);
+          bins.get(id).push(t);
+        }
+    }
+  }
+  function height(x,z,limit,head=NaN) {
+    const b=bins.get(key(Math.floor(x/cell),Math.floor(z/cell)));
+    if(!b)return head===head?false:-Infinity;
+    let top=-Infinity, winding=0, prev=null;
+    // Along a shared edge two coplanar faces of a closed mesh can both
+    // register. The solid test is conservative there; floor picking is exact.
+    for(const t of b){
+      const dx=x-t[0],dz=z-t[2],u=dx*t[5]-dz*t[6],v=dz*t[4]-dx*t[3];
+      if(u< -1e-7||v< -1e-7||u+v>1.0000001)continue;
+      const y=t[1]+u*t[7]+v*t[8];
+      if(head===head&&t[10]&&y>head){
+        if(!prev||Math.abs(y-prev[0])>1e-6||prev[1]!==t[9])winding+=t[9]?1:-1;
+        prev=[y,t[9]];
+      }
+      if(t[9]&&y<=limit&&y>top)top=y;
+    }
+    return head===head?winding>0:top;
+  }
+  return {add,top:(x,z,limit)=>height(x,z,limit),contains:(x,y,z)=>height(x,z,-Infinity,y)};
+}
+
+// Cover the precise terrain cut around the hall with an opaque, recessed
+// apron. It overlaps the real floor without z-fighting and never plugs either
+// doorway above its walking surface.
+export function skullHallUnderfloor() {
+  const points=[[-7.4,-12.62],[-7.4,6.14],[-3.08,6.14],[-2.92,6.26],[2.92,6.26],[3.08,6.14],[7.4,6.14],[7.4,-12.62]];
+  const p=[], ix=[];
+  for(const [x,z] of points)p.push(x,-.10,z);
+  for(let i=1;i<points.length-1;i++)ix.push(0,i,i+1);
+  for(let n=0;n<points.length;n++){
+    const i=points.length+n*4,j=(n+1)%points.length;
+    const [a,b]=points[n],[c,d]=points[j];
+    p.push(a,-.1,b,c,-.1,d,c,-2.3,d,a,-2.3,b);
+    ix.push(i,i+2,i+1,i,i+3,i+2);
+  }
+  return tMesh(p,ix);
+}
+
 // Irregular stone courses on the existing interior planes. Local depth
 // changes are cosmetic and bounded below a footstep's reach. Edges meet exactly.
 export function caveStone(w,h,{horizontal=false,seed=0,low=false}={}) {
@@ -154,6 +212,8 @@ const E_ROWS=E_ROWS_SRC.map(([x,z,y,r],i)=>{
 const E_LEFT=E_ROWS.map(q=>q[0]), E_RIGHT=E_ROWS.map(q=>q[1]);
 const E_RING=tunEdgeData([...E_LEFT,...[...E_RIGHT].reverse()].map(([x,y,z])=>[x,z]));
 const E_SOLID=E_RING.filter((_,i)=>i!==E_ROWS.length-1&&i!==E_RING.length-1);
+const E_BOUNDS=[Math.min(...E_RING.map(e=>e[0]))-.001,Math.max(...E_RING.map(e=>e[0]))+.001,
+  Math.min(...E_RING.map(e=>e[1]))-.001,Math.max(...E_RING.map(e=>e[1]))+.001];
 const E_TRIS=E_ROWS.slice(1).flatMap(([c,d],i)=>{const [a,b]=E_ROWS[i];return [[a,c,d],[a,d,b]];});
 if(SKULL_EXIT_ON)SKULL_TUNNEL_LAMPS.push([-17.5,-29.83],[-22.9,-29.22]);
 const E_OUT=E_ROWS_SRC.at(-1), E_PREV=E_ROWS_SRC.at(-2);
@@ -164,7 +224,7 @@ const exitMouth=(x,z,pad=0)=>{
   return along>=-.08&&along<1.28&&Math.abs(side)<E_OUT[3]-pad;
 };
 export function skullExitFloor(x,z,pad=0) {
-  if(!SKULL_EXIT_ON||x< -27.3||x>-13.9||z< -31.4||z> -24.25)return null;
+  if(!SKULL_EXIT_ON||x<E_BOUNDS[0]||x>E_BOUNDS[1]||z<E_BOUNDS[2]||z>E_BOUNDS[3])return null;
   if(pad&&tEdgeDist(x,z,E_SOLID)<pad)return null;
   for(const [a,b,c] of E_TRIS){
     const bx=b[0]-a[0],bz=b[2]-a[2],cx=c[0]-a[0],cz=c[2]-a[2],px=x-a[0],pz=z-a[2],den=bx*cz-bz*cx;
@@ -316,7 +376,7 @@ function tMesh(pos,ix){
 }
 function tDeck(kind,low){
   const shape=new THREE.Shape(T_RING.map(([x,z])=>new THREE.Vector2(x,-z)));
-  shape.holes.push(new THREE.Path(T_PILLAR.map(([x,z])=>new THREE.Vector2(x,-z))));
+  if(kind!==0)shape.holes.push(new THREE.Path(T_PILLAR.map(([x,z])=>new THREE.Vector2(x,-z))));
   const original=new THREE.ShapeGeometry(shape), p=original.getAttribute('position'), I=original.index.array;
   const vertices=[], indices=[];
   const add=(x,z)=>{
