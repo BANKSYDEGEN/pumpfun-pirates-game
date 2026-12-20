@@ -35,6 +35,7 @@ import { COAST_ON, fromHarbor as coastFromHarbor, w2t as coastW2t, inPoly as coa
 const COAST_TURN_X = 140; // [Emerly] bots turn back east of this (berths at x 201.5, no-fire zone from x 120)
 import { SAIL_ALL, SAIL, clampSail, inSailSea, islandSpawnRing } from './dock/canoe.js'; // [Emerly sail-around]
 import { PVP_DEATH_BONUS, PVP_BR_DEATH_LOSS, PVP_AI_GOLD, PVP_PILE_LIFE, PVP_RESPAWN, PVP_PROTECT, PVP_AI_SHIPS, PVP_ARENA_R, PVP_MAX_CARRY, PVP_AFK, PVP_OFFER } from './config.js';
+import { paintCaptainLevelName } from './accountProgressHud.js';
 import { noteServerGold } from './pvpSave.js'; // [v342] casino: the server already moved the gold
 import { loadProfile, saveProfile, walletSignIn, linkWallet, walletSession, signOut, kd, cleanProfile, blankProfile, claimKill, holderStatus, holderClaim, saveAirdrop, confirmAirdrop, nameToast, pvpTicket, fetchMe, clearKillsTopCache, checkName, renameEverywhere, ownerAllSkins } from './pvpSave.js';
 import { setOwnedSkins } from './pvpSkins.js';
@@ -1755,12 +1756,10 @@ export function createPvp(K) {
   const boardK = () => rk.got ? rk.kills + unsynced.filter(e => e.side === 'k').length : lifeK();
   const boardD = () => rk.got ? rk.deaths + unsynced.filter(e => e.side === 'v').length : lifeD();
   const lifeK = () => Math.max(profile.stats.kills, rk.kills + kdT.extra.k), lifeD = () => Math.max(profile.stats.deaths, rk.deaths + kdT.extra.d); // [backpack-pvp] + ground fights (never on the BR board)
-  const rankTxt = () => rk.rank ? String(rk.rank) : '—';
-  function showRank() { // name ellipsizes on narrow phones, the rank never does
+  function showRank() { // Keep the rank-based portrait; show the account level next to the name.
     const hn = $('captain-name'); if (!hn || spec.on) return;
-    const a = document.createElement('span'), b = document.createElement('span'); a.className = 'cn-name'; b.className = 'cn-rank';
-    setAvatar($('captain-img'), nftSrc(rk.rank)); // [v78] rank #N = NFT #N (1–333), else the skull
-    a.textContent = String(name).toUpperCase(); b.textContent = `\u00a0· #${rankTxt()}`; b.title = 'Your BATTLE ROYALE rank (all-time kills)'; hn.replaceChildren(a, b); hn.classList.add('cn-split');
+    setAvatar($('captain-img'), nftSrc(rk.rank));
+    paintCaptainLevelName(hn, name);
     prestigeEmblem();
   }
   // [prestige] BANKSY: "Add prestige emblem to player top left section": a small emblem on the corner of your avatar (no extra width on

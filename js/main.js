@@ -78,6 +78,7 @@ import * as ShipCollide from './shipCollide.js'; // [ship-collide] t2435u hull b
 import { escHtml } from './safe.js'; // [security H5]
 import { HARBOR_MODULES } from './preloadList.js'; // [v330 perf] harbor module graph (generated)
 import { deviceXp } from './deviceXp.js';
+import { paintCaptainLevelName } from './accountProgressHud.js';
 import { ADM } from './adminState.js'; // [admin-menu] owner GOD / NOCLIP at sea, server FREEZE (js/adminMenu.js)
 import { createEscorts, ESCORT, escortStep } from './escorts.js'; // [escorts] hired ally ships // [Raul] upgrade visuals: player ship compiled from upgrade traits + skin
 
@@ -1458,8 +1459,7 @@ function startGame(mode = null) {
   Object.assign(game, { escortSunk: 0, storm: 0, state: 'playing', score: 0, gold: 0, wave: 0, sunk: 0, saved: false, startTime: performance.now(), waveTimer: 1.2, clearAck: false });
   game.captain = CAPTAINS[Math.floor(Math.random() * CAPTAINS.length)];
   setAvatar($('captain-img'), `assets/captains/${game.captain}.jpg`); // [v78] falls back to the skull if it fails to load
-  $('captain-name').classList.remove('cn-split');
-  $('captain-name').textContent = game.name ? `${game.name.toUpperCase()} · #${game.captain}` : `CAPT. #${game.captain}`;
+  paintCaptainLevelName($('captain-name'), game.name);
   $('wallet-short').textContent = shortWallet(game.wallet);
   ['title', 'gameover', 'pause'].forEach(id => $(id).classList.add('hidden'));
   $('hud').classList.remove('hidden'); $('hint').style.opacity = 1;

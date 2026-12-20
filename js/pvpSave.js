@@ -87,12 +87,12 @@ export const kd = (k, d) => d ? (k / d).toFixed(2) : String(k);
 
 function session() { try { const s = JSON.parse(ls.get(SESSION_KEY) || 'null'); return s && s.token && Date.parse(s.expires_at) > Date.now() ? s : null; } catch { return null; } }
 export const walletSession = () => session();
-export function signOut() { const s = session(); ls.set(SESSION_KEY, null); claimAuth = null; if (s) api('logout', { token: s.token }).catch(() => {}); }
+export function signOut() { const s = session(); ls.set(SESSION_KEY, null); claimAuth = null; signalProgressIdentityChange(); if (s) api('logout', { token: s.token }).catch(() => {}); }
 
 // [cache-queue] JOIN GATE (js/netGate.js): a 429 / 5xx / no answer backs the pvp function off (6 s -> 60 s, jittered). Background
 // POLLS asked during that wait fail at once without a request (their callers already treat a failed poll as "try later");
 // saves, buys and every other action still go out, and any good answer clears the wait.
-export const POLL_ACTIONS = new Set(['squad_invites', 'fr_list', 'admin_register_net', 'admin_my_state', 'pilly_walk', 'pet_walk', 'parrot_walk', 'top', 'me', 'isl_board', 'isl_state', 'pulse', 'join_gate']);
+export const POLL_ACTIONS = new Set(['squad_invites', 'fr_list', 'admin_register_net', 'admin_my_state', 'pilly_walk', 'pet_walk', 'parrot_walk', 'top', 'me', 'isl_board', 'isl_state', 'pulse', 'join_gate', 'player_progress']);
 async function api(action, body = {}, opts = {}) {
   const r = await gateCall(netGate, 'api', POLL_ACTIONS.has(action), () => fetch(PVP_FN_URL, { method: 'POST', keepalive: !!opts.keepalive, headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY }, body: JSON.stringify({ action, ...body }) }), { keepalive: !!opts.keepalive });
   let j = null; try { j = await r.json(); } catch {}
@@ -146,7 +146,7 @@ export async function walletSignIn(msg = () => {}) {
   const n = await api('nonce', { wallet });
   const sig = sigBytes(await p.signMessage(new TextEncoder().encode(n.message), 'utf8'));   // signMessage ONLY
   const v = await api('verify', { wallet, nonce: n.nonce, signature: b64(sig), dk: deviceKey() }); // [v72] dk: this device's BR kills follow the wallet
-  ls.set(SESSION_KEY, JSON.stringify({ token: v.token, wallet, expires_at: v.expires_at })); claimAuth = null; takeShop(v); // kills now count for the wallet
+  ls.set(SESSION_KEY, JSON.stringify({ token: v.token, wallet, expires_at: v.expires_at })); claimAuth = null; takeShop(v); signalProgressIdentityChange(); // kills now count for the wallet
   return { wallet, profile: cleanProfile(v.profile), link: v.link || null };
 }
 
@@ -560,6 +560,48 @@ export async function terrainSave(cells, rev, pieces = {}, paint = undefined) { 
   try { return await api('terrain_put', { ...ident(), cells, pieces, rev, ...(paint ? { paint } : {}) }); } catch (e) { return { ok: false, status: e.status, error: e.message, body: e.body }; } }
 // [sims-build] owner "describe a room": the pvp action parses the words into kit pieces (roomGen.ts); null = not deployed / offline
 export async function roomGenApi(text, at, y, door) { if (!PVP_FN_URL) return null; try { return await api('admin_room_gen', { ...ident(), text: String(text || '').slice(0, 200), at, y, door }); } catch (e) { return { ok: false, status: e.status, error: e.message }; } }
+// Read-only account XP. Never create a guest identity or import browser receipts here.
+const progressReads = new Map();
+let progressOwner = null, progressGeneration = 0;
+function invalidateProgress() {
+  progressOwner = null;
+  progressGeneration++;
+  progressReads.clear();
+}
+function signalProgressIdentityChange() {
+  invalidateProgress();
+  dispatchEvent(new Event('pfp-xp-identity'));
+}
+addEventListener('pfp-acct', signalProgressIdentityChange);
+addEventListener('storage', e => {
+  if (!e.key || e.key === SESSION_KEY || e.key === DK_KEY || e.key === 'pfp_acct_v1') signalProgressIdentityChange();
+});
+function progressIdentity() {
+  const signed = session(), existing = ls.get(DK_KEY);
+  return signed ? { token: signed.token } : existing ? { dk: existing } : null;
+}
+export async function readPlayerProgress({ board = false } = {}) {
+  if (!PVP_FN_URL) return null;
+  const id = progressIdentity(), key = id?.token ? 'token:' + id.token : id?.dk ? 'dk:' + id.dk : null;
+  if (progressOwner !== key) {
+    invalidateProgress();
+    progressOwner = key;
+  }
+  if (!key) return null;
+  const cacheKey = board ? 'board' : 'level';
+  const now = performance.now(), cached = progressReads.get(cacheKey);
+  if (cached && (cached.pending || now - cached.at < 60000)) return cached.result;
+  const generation = progressGeneration;
+  const entry = { at: now, pending: true, result: null };
+  progressReads.set(cacheKey, entry);
+  entry.result = api('player_progress', { ...id, board, ...(board ? { limit: 50 } : {}) })
+    .then(r => {
+      const current = progressIdentity();
+      const currentKey = current?.token ? 'token:' + current.token : current?.dk ? 'dk:' + current.dk : null;
+      return generation === progressGeneration && progressOwner === key && currentKey === key ? r : null;
+    }, () => null).finally(() => { entry.pending = false; });
+  return entry.result;
+}
 // [inventory] migration 036: one call for every inventory / shop / gift / Marketplace action. The SERVER decides everything (what you
 // hold, prices, the sell multiplier, recipients); this only carries the request. inv_pot = the owner's sales landing on his save.
 export async function invApi(action, body = {}) {

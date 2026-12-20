@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v837'; // Rigged marine life and catchable lagoon species.
+const VERSION = 'pfp-v838'; // Show account level and next-level progress.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
 // prev: const VERSION = 'pfp-v825'; // Optimize phone VRAM/crashes and PC+phone FPS
 // prev: const VERSION = 'pfp-v823'; // Harbor Plaza's winter tree and grounded cottage lanterns
@@ -185,7 +185,7 @@ const SHELL = [
   "./js/dock/treasureMap.js",
   "./js/dock/chestReveal.js",
   "./js/dock/battery.js", // [Timothy] headland battery guns (game side)
-  "./js/uiProfile.js",
+  "./js/uiProfile.js", "./js/accountProgressHud.js",
   "./js/deviceXp.js", // browser-only player progression
   "./js/accountUi.js", // [v106] player accounts
   "./js/easyAccount.js", // [easy-account] PROFILE name + save-progress nudge

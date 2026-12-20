@@ -1,0 +1,81 @@
+// Use authoritative account XP only. Browser-only XP has its own labelled panel.
+import { readPlayerProgress } from './pvpSave.js';
+const fmt = new Intl.NumberFormat('en-US');
+const xp = n => Number.isSafeInteger(n) && n >= 0;
+const floor = [0];
+for (let i = 0; i < 49; i++) floor.push(floor[i] + 25 * Math.round((100 + 45 * i + 2 * i * i) / 25));
+
+export function accountLevel(p) {
+  return p?.ok === true && p.enabled === true && Number.isInteger(p.level)
+    && p.level >= 1 && p.level <= floor.length ? p.level : null;
+}
+
+export function progression(p) {
+  const level = accountLevel(p);
+  if (level === null || !xp(p.lifetimeXp)) return null;
+  const max = level === floor.length && p.nextLevelXp === null;
+  if (max) return { level, lifetime: p.lifetimeXp, max, value: 1, goal: 1, left: 0 };
+  const start = floor[level - 1], end = floor[level];
+  // Never draw a guessed fraction if the server is on a different XP curve.
+  const valid = p.nextLevelXp === end && xp(p.cycleXp) && p.cycleXp >= start && p.cycleXp < end;
+  return { level, lifetime: p.lifetimeXp, max: false, goal: valid ? end - start : 0,
+    value: valid ? p.cycleXp - start : 0, left: valid ? end - p.cycleXp : null };
+}
+
+const requests = new WeakMap();
+function paintBadge(badge, level) {
+  if (!badge) return;
+  const label = level === null ? ' · LVL —' : ' · LVL ' + level;
+  if (badge.textContent !== label) badge.textContent = label;
+  badge.title = level === null ? 'Account level not available' : 'Account level ' + level;
+}
+export function paintCaptainLevelName(node, name) {
+  if (!node) return;
+  let label = node.querySelector('.cn-name'), badge = node.querySelector('.cn-level');
+  if (!label || !badge) {
+    label = document.createElement('span');
+    badge = document.createElement('span');
+    label.className = 'cn-name';
+    badge.className = 'cn-rank cn-level';
+    paintBadge(badge, null);
+    node.replaceChildren(label, badge);
+    node.classList.add('cn-split');
+  }
+  const shown = String(name || 'Captain').toUpperCase();
+  if (label.textContent !== shown) label.textContent = shown;
+  void refreshCaptainBadge(badge);
+}
+async function refreshCaptainBadge(badge) {
+  const ticket = {};
+  requests.set(badge, ticket);
+  const p = await readPlayerProgress();
+  if (requests.get(badge) === ticket && badge.isConnected) paintBadge(badge, accountLevel(p));
+}
+export async function refreshProfileProgress(section) {
+  if (!section) return;
+  const ticket = {};
+  requests.set(section, ticket);
+  const heading = section.querySelector('[data-level]'), total = section.querySelector('[data-total]');
+  const bar = section.querySelector('progress'), detail = section.querySelector('[data-detail]');
+  heading.textContent = 'Level —'; total.textContent = ''; bar.hidden = true;
+  detail.textContent = 'Checking account XP…';
+  const p = await readPlayerProgress();
+  if (requests.get(section) !== ticket || !section.isConnected) return;
+  const level = accountLevel(p), m = progression(p);
+  heading.textContent = level === null ? 'Level —' : 'Level ' + level;
+  total.textContent = m ? fmt.format(m.lifetime) + ' total XP' : '';
+  if (!m) { detail.textContent = 'Account XP isn’t available yet.'; return; }
+  bar.hidden = !m.goal;
+  if (m.goal) {
+    bar.max = m.goal; bar.value = m.value;
+    bar.setAttribute('aria-label', m.max ? 'Maximum level reached' : 'XP toward Level ' + (m.level + 1));
+  }
+  detail.textContent = m.max ? 'Maximum level reached' : m.left === null ? 'Next-level progress unavailable'
+    : fmt.format(m.left) + ' XP to Level ' + (m.level + 1);
+}
+addEventListener('pfp-xp-identity', () => {
+  const badge = document.querySelector('#captain-name .cn-level');
+  if (badge) { paintBadge(badge, null); void refreshCaptainBadge(badge); }
+  const profile = document.querySelector('#profile:not(.hidden) #pf-account-xp');
+  if (profile) void refreshProfileProgress(profile);
+});
