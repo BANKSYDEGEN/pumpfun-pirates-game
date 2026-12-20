@@ -58,10 +58,13 @@ export async function refreshProfileProgress(section, { silent = false } = {}) {
   requests.set(section, ticket);
   const heading = section.querySelector('[data-level]'), total = section.querySelector('[data-total]');
   const prestigeBadge = section.querySelector('[data-prestige]');
+  const stats = section.querySelector('[data-account-stats]');
   const bar = section.querySelector('progress'), detail = section.querySelector('[data-detail]');
   if (!silent) {
+    invalidateBoard(section);
     heading.textContent = 'Level —'; total.textContent = ''; bar.hidden = true;
     if (prestigeBadge) { prestigeBadge.hidden = true; prestigeBadge.textContent = ''; }
+    if (stats) { stats.hidden = true; stats.textContent = ''; }
     detail.textContent = 'Checking account XP…';
   }
   const p = await readPlayerProgress();
@@ -73,6 +76,17 @@ export async function refreshProfileProgress(section, { silent = false } = {}) {
     prestigeBadge.hidden = !(m && m.prestige > 0);
     prestigeBadge.textContent = m && m.prestige > 0 ? 'PRESTIGE ' + m.prestige : '';
   }
+  if (stats) {
+    const pieces = [];
+    if (m && xp(p.kills) && xp(p.deaths) && Number.isFinite(p.kd) && p.kd >= 0) {
+      pieces.push(fmt.format(p.kills) + ' K / ' + fmt.format(p.deaths) + ' D (' + p.kd.toFixed(2) + ' K/D)');
+    }
+    if (m && xp(p.rank) && p.rank > 0) pieces.unshift('Lifetime XP rank #' + fmt.format(p.rank));
+    stats.hidden = !pieces.length;
+    stats.textContent = pieces.join(' · ');
+  }
+  const board = section.querySelector('[data-xp-board]');
+  if (board) { if (m) board.hidden = false; else invalidateBoard(section); }
   if (!m) { bar.hidden = true; detail.textContent = 'Account XP isn’t available yet.'; return; }
   bar.hidden = !m.goal;
   if (m.goal) {
@@ -81,6 +95,44 @@ export async function refreshProfileProgress(section, { silent = false } = {}) {
   }
   detail.textContent = m.max ? 'Maximum level reached' : m.left === null ? 'Next-level progress unavailable'
     : fmt.format(m.left) + ' XP to Level ' + (m.level + 1);
+}
+const boards = new WeakMap();
+function invalidateBoard(section) {
+  const board = section?.querySelector('[data-xp-board]');
+  if (!board) return;
+  board.open = false;
+  board.hidden = true;
+  boards.get(board)?.clear();
+}
+export function bindProgressBoard(section) {
+  const board = section?.querySelector('[data-xp-board]');
+  if (!board || boards.has(board)) return;
+  const status = board.querySelector('[data-board-status]'), list = board.querySelector('[data-board-list]');
+  let revision = 0;
+  const clear = () => { revision++; list.replaceChildren(); status.textContent = ''; };
+  boards.set(board, { clear });
+  board.addEventListener('toggle', async () => {
+    clear();
+    if (!board.open || board.hidden) return;
+    const ticket = revision;
+    status.textContent = 'Checking lifetime XP…';
+    const data = await readPlayerProgress({ board: true });
+    if (revision !== ticket || !board.open || board.hidden || !board.isConnected) return;
+    if (data?.enabled !== true || data.ok !== true || !Array.isArray(data.board)) {
+      status.textContent = 'Leaderboard unavailable.'; return;
+    }
+    const rows = data.board.slice(0, 50).filter(r => r && xp(r.rank) && r.rank > 0 &&
+      typeof r.name === 'string' && xp(r.lifetimeXp) && xp(r.kills) && xp(r.deaths) &&
+      Number.isFinite(r.kd) && r.kd >= 0);
+    status.textContent = rows.length ? 'Ranked by lifetime XP' : 'No ranked captains yet.';
+    list.replaceChildren(...rows.map(r => {
+      const entry = document.createElement('li'), title = document.createElement('strong');
+      title.textContent = '#' + fmt.format(r.rank) + ' ' + r.name.slice(0, 20);
+      entry.append(title, document.createElement('br'), fmt.format(r.lifetimeXp) + ' XP · ' +
+        fmt.format(r.kills) + ' K / ' + fmt.format(r.deaths) + ' D (' + r.kd.toFixed(2) + ' K/D)');
+      return entry;
+    }));
+  });
 }
 if (typeof addEventListener === 'function') {
   addEventListener('pfp-xp-identity', () => {

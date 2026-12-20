@@ -96,7 +96,8 @@ export const POLL_ACTIONS = new Set(['squad_invites', 'fr_list', 'admin_register
 async function api(action, body = {}, opts = {}) {
   const r = await gateCall(netGate, 'api', POLL_ACTIONS.has(action), () => fetch(PVP_FN_URL, { method: 'POST', keepalive: !!opts.keepalive, headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY }, body: JSON.stringify({ action, ...body }) }), { keepalive: !!opts.keepalive });
   let j = null; try { j = await r.json(); } catch {}
-  if (r.ok && j && Number.isFinite(j.prestige) && action !== 'prestige') notePrestige(j.prestige); // [prestige] every save / sync / load answer carries it
+  // Account Prestige is a separate cycle. It must never trigger a legacy ship-upgrade reset.
+  if (r.ok && j && Number.isFinite(j.prestige) && !['prestige', 'player_progress', 'player_prestige'].includes(action)) notePrestige(j.prestige);
   if (!r.ok) { const e = new Error(j?.error || `pvp ${action} ${r.status}`); e.status = r.status; e.body = j; throw e; }
   return j;
 }

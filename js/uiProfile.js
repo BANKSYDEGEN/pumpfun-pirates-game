@@ -11,7 +11,7 @@
 // (itch.io / Newgrounds): main.js has already removed the wallet nodes there, and the crypto sections stay hidden.
 import { devHook } from './env.js'; // [security L] console/test hook: local dev servers only
 import { ON_PORTAL } from './config.js';
-import { refreshProfileProgress } from './accountProgressHud.js';
+import { bindProgressBoard, refreshProfileProgress } from './accountProgressHud.js';
 import { isValidSolanaAddress, shortWallet, getSavedWallet, saveWallet } from './wallet.js';
 import { badgeHtml } from './prestige.js'; // [prestige] the PRESTIGE badge next to your name
 
@@ -42,7 +42,9 @@ function build() {
       <div class="pf-xp-head"><h3 id="pf-account-xp-title">Account progression</h3><span data-prestige hidden></span></div>
       <div class="pf-xp-score"><strong data-level>Level —</strong><small data-total></small></div>
       <progress class="pf-progress" aria-label="Account XP toward next level" max="100" value="0" hidden></progress>
+      <div class="pf-xp-detail" data-account-stats hidden></div>
       <div class="pf-xp-detail" data-detail role="status">Checking account XP…</div>
+      <details data-xp-board hidden><summary>Lifetime XP leaderboard</summary><p data-board-status role="status"></p><ol data-board-list></ol></details>
     </section>` : ''}
     <section class="pf-sec pf-br" id="pf-brmenu"><button id="pf-brmenu-btn" type="button" class="pvp-btn">SCOREBOARD &amp; SKINS</button></section>
     <div id="pf-private" aria-label="Optional profile settings">
@@ -77,6 +79,9 @@ function build() {
 #profile .pf-xp-score strong{font:700 24px/1.05 system-ui,sans-serif;color:#fff0ca}
 #profile .pf-xp-score small,#profile .pf-xp-detail{font:400 12px/1.35 system-ui,sans-serif;color:#e3cda3}
  #profile .pf-progress{width:100%;height:7px;border:0;border-radius:9px;overflow:hidden;appearance:none;-webkit-appearance:none;background:#3d3427;accent-color:#ffd17a}
+#profile [data-xp-board] summary{padding:8px 0;min-height:28px;font:600 12px/1.4 system-ui,sans-serif;cursor:pointer}
+#profile [data-xp-board] p,#profile [data-xp-board] li{font:400 12px/1.4 system-ui,sans-serif;margin:4px 0;overflow-wrap:anywhere}
+#profile [data-xp-board] ol{list-style:none;padding:0;margin:0}
 #profile .pf-progress[hidden]{display:none} #profile .pf-progress::-webkit-progress-bar{background:#3d3427} #profile .pf-progress::-webkit-progress-value{background:#ffd17a} #profile .pf-progress::-moz-progress-bar{background:#ffd17a}`;
     document.head.appendChild(style);
   }
@@ -160,6 +165,7 @@ export function openProfile() {
   try { window.PFP_ACCT_UI?.renderProfile($('pf-acct')); } catch (e) { console.warn('[account] profile', e); }
   if (g && g.mode !== 'pvp' && g.state === 'playing') { g.state = 'paused'; pausedByUs = true; } // Waves pauses underneath (like ⚙); Battle Royale keeps going
   root.classList.remove('hidden'); html.classList.add('ui-profile');
+  bindProgressBoard($('pf-account-xp'));
   void refreshProfileProgress($('pf-account-xp'));
   root.querySelector('.pf-card').scrollTop = 0;
   $('pf-x').focus({ preventScroll: true });

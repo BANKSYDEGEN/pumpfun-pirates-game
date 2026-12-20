@@ -123,7 +123,22 @@ export function buildTreasureTrader({ MATS, OUT, low, H }) {
           else { W(k, cyl(0.05, 0.05, 0.36, 6), PARCH, M(lx, y + 0.05, z, 0, 0, Math.PI / 2), false); W(k, cyl(0.055, 0.055, 0.04, 6), RED, M(lx, y + 0.05, z, 0, 0, Math.PI / 2), false); } } }); }   // rolled map
     // ---- 5. the treasure tables: chests of gold, gems, gold bars, maps, pearls ----
     TT.tables.forEach((t, ti) => { const y0 = gy(t.lx, t.lz), top = y0 + 0.9, { w, d } = TT.table;
-      W(k, box(w, 0.9, d), WOOD, M(t.lx, y0 + 0.45, t.lz)); W(k, box(w + 0.16, 0.1, d + 0.16), WOOD_D, M(t.lx, top + 0.02, t.lz), false);
+      // Keep the trade top level, but seat each trestle independently on Hill Street.
+      // This replaces a closed crate body whose low-side end floated on the grade.
+      const u=top-.14, legW=.13, dx=w*.34, dz=d*.36;
+      for (const sz of [-1,1]) {
+        const pz=t.lz+sz*dz;
+        W(k,box(dx*2+.24,.13,.17),WOOD_D,M(t.lx,u-.04,pz),false);
+        for (const sx of [-1,1]) {
+          const px=t.lx+sx*dx;
+          const bottom=Math.min(...[-legW/2,legW/2].flatMap(ox=>[-legW/2,legW/2].map(oz=>gy(px+ox,pz+oz))))-.08;
+          const h=Math.max(.12,u-bottom);
+          W(k,box(legW,h,legW),WOOD,M(px,u-h/2,pz),false);
+        }
+      }
+      W(k,box(.16,.12,dz*2),WOOD_D,M(t.lx,top-.44,t.lz),false);
+      for (const sx of [-1,1]) W(k,box(.12,.13,d-.16),WOOD_D,M(t.lx+sx*(w/2-.04),top-.09,t.lz),false);
+      W(k, box(w + 0.16, 0.1, d + 0.16), WOOD_D, M(t.lx, top + 0.02, t.lz), false);
       // Felt-lined tray and three edge rails entirely on the existing counter top.
       // The low lip leaves the recovered goods visible from street eye level.
       W(k, box(0.60, .018, 1.22), RED, M(t.lx + .18, top + .078, t.lz+(ti?-.48:.48)), false);
@@ -133,10 +148,10 @@ export function buildTreasureTrader({ MATS, OUT, low, H }) {
       W(k, box(0.8, 0.45, 0.55), WOOD_D, M(t.lx - 0.1, top + 0.3, cz)); for (const s of [-1, 1]) W(k, box(0.06, 0.47, 0.58), GOLD_D, M(t.lx - 0.1, top + 0.3, cz + s * 0.25), false);
       W(k, box(0.8, 0.32, 0.08), WOOD_D, M(t.lx - 0.48, top + 0.6, cz, 0, 0, 0.5), false);   // the lid, tipped back toward the wall
       for(const [ox,oz] of [[-.19,-.08],[.04,.075],[.21,-.09]]) W(k,box(.18,.07,.12),GOLD_D,M(t.lx-.10+ox,top+.56,cz+oz,ox*.9),false);
-      for (let i = 0; i < (low ? 4 : 9); i++) W(k, cyl(0.06, 0.06, 0.02, 8), GOLD, M(t.lx + 0.25 + (i % 3) * 0.1, top + 0.08 + Math.floor(i / 3) * 0.022, cz + (ti ? -0.45 : 0.45) + (i % 2) * 0.05), false);
+      for (let i = 0; i < (low ? 2 : 6); i++) W(k, cyl(0.06, 0.06, 0.02, 6), GOLD, M(t.lx + 0.25 + (i % 3) * 0.1, top + 0.08 + Math.floor(i / 3) * 0.022, cz + (ti ? -0.45 : 0.45) + (i % 2) * 0.05), false);
       const bz = t.lz + (ti ? -0.35 : 0.35);   // gold bar pyramid
       for (const [bx, by, n] of [[0, 0, 3], [0, 1, 2], [0, 2, 1]]) for (let i = 0; i < n; i++) W(k, box(0.3, 0.1, 0.14), GOLD, M(t.lx + 0.15, top + 0.12 + by * 0.1, bz - (n - 1) * 0.08 + i * 0.16), false);
-      for (let i = 0; i < (low ? 6 : 14); i++) W(k, new THREE.IcosahedronGeometry(0.07 + (i % 3) * 0.02, 0), GEMS[(i + ti) % GEMS.length], M(t.lx + 0.3 + ((i * 37) % 5) * 0.05 - 0.1, top + 0.1 + (i % 4) * 0.035, t.lz + (ti ? -1.0 : 1.0) + ((i * 53) % 7) * 0.04 - 0.12), false);   // gem pile
+      for (let i = 0; i < (low ? 4 : 11); i++) W(k, new THREE.IcosahedronGeometry(0.07 + (i % 3) * 0.02, 0), GEMS[(i + ti) % GEMS.length], M(t.lx + 0.3 + ((i * 37) % 5) * 0.05 - 0.1, top + 0.1 + (i % 4) * 0.035, t.lz + (ti ? -1.0 : 1.0) + ((i * 53) % 7) * 0.04 - 0.12), false);   // gem pile
       W(k, cyl(0.07, 0.07, 0.7, 8), PARCH, M(t.lx - 0.25, top + 0.12, t.lz + (ti ? -1.05 : 1.05), 0, Math.PI / 2), false); W(k, box(0.55, 0.02, 0.42), PARCH, M(t.lx + 0.1, top + 0.09, t.lz + (ti ? 0.1 : -0.1), 0.3), false);   // maps
       for (let i = 0; i < 3; i++) W(k, new THREE.SphereGeometry(0.06, 6, 4), 0xf4efe6, M(t.lx + 0.35, top + 0.12, t.lz + (ti ? 0.15 : -0.15) + i * 0.13), false); });   // pearls
   });
