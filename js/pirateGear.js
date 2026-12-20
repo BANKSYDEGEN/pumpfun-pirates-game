@@ -643,7 +643,7 @@ function syncRaul(p, gear, colors, ticket) {
     if ((p.raulKeys[rs] || '') === k) continue; p.raulKeys[rs] = k;
     if (!r) { try { raulUnequip(p, rs); } catch (e) { console.warn('[gear]', e); } continue; }
     jobs.push(raulEquip(p, id, { colors: cols || undefined }).then((obj) => { if (obj && r[3]?.gold) goldHook(obj, p.v8 === true && !p.forCrew); })
-      .catch((e) => { console.warn('[gear] item failed', id, e); p.raulKeys[rs] = ''; }));
+      .catch((e) => { console.warn('[gear] item failed', id, e); if(ticket===p.gearTicket&&p.raulKeys[rs]===k)p.raulKeys[rs] = ''; }));
   }
   return Promise.all(jobs);
 }

@@ -1385,6 +1385,74 @@ function dropPantsSash(geo, g0, map) {
   if (o.length !== I.count) geo.setIndex(new THREE.BufferAttribute(geo.attributes.position.count > 65535 ? new Uint32Array(o) : new Uint16Array(o), 1));
 }
 export const V7M_HOOK_SHIFT = 0.03;
+// Physical cuff entrances in native V7 bind space, with the cut tucked
+// inside the cuff rim. Older bodies still use their authored hide rules.
+const NATIVE_HOOK_CUT = Object.freeze({
+  L:{male:.202,female:.160},R:{male:.200,female:.165},
+});
+function nativeHookHide(p,id) {
+  if(!p.v7||!/^hook_[lr]$/.test(id))return null;
+  const side=id.endsWith('_l')?'L':'R',fit=NATIVE_HOOK_CUT[side];
+  return [{arm:side,s:p.female?fit.female:fit.male}];
+}
+function nativeHookSurface(geo,id,low,p){
+  const side=id.endsWith('_l')?1:-1;
+  const oldP=geo.attributes.position,C=geo.attributes.color,N=geo.attributes.normal,I=geo.index;
+  if(!oldP||!C||!I||!N)return;
+  const P=oldP.clone(),col=C.clone(),ink=new Uint8Array(P.count);
+  let inner=Infinity,outer=-Infinity,cy=0,cz=0,n=0;
+  for(let i=0;i<P.count;i++){const x=side*P.getX(i);inner=Math.min(inner,x);outer=Math.max(outer,x);}
+  const span=outer-inner;
+  if(!Number.isFinite(span)||span<.055)return;
+  for(let i=0;i<P.count;i++){
+    const x=side*P.getX(i);
+    if(x<inner+span*.19){cy+=P.getY(i);cz+=P.getZ(i);n++;}
+  }
+  cy/=Math.max(1,n);cz/=Math.max(1,n);
+  // Bridge the ring to the arm before trimming its hand index. The native
+  // body has long triangles at the wrist and cannot be split at the cuff.
+  const reach=p.female?.038:.048,wrist=inner-reach+.013;
+  const fore=p.atlasMeshes?.[0]?.geometry?.attributes?.position;
+  let ay=0,az=0,an=0;
+  if(fore)for(let i=0;i<fore.count;i++){
+    if(Math.abs(side*fore.getX(i)-wrist)>.015||Math.abs(fore.getY(i)-cy)>.12||Math.abs(fore.getZ(i)-cz)>.10)continue;
+    ay+=fore.getY(i);az+=fore.getZ(i);an++;
+  }
+  const clampOffset=(q)=>Math.max(-.038,Math.min(.038,q));
+  const dy=an?clampOffset(ay/an-cy):.016,dz=an?clampOffset(az/an-cz):0;
+  for(let i=0;i<P.count;i++){
+    const r=C.getX(i),g=C.getY(i),b=C.getZ(i),hi=Math.max(r,g,b),lo=Math.min(r,g,b);
+    const x=side*P.getX(i),u=(x-inner)/span;
+    const edge=THREE.MathUtils.smoothstep(u,.57,.99);
+    // Slightly longer outer sweep. The cuff and its attachment stay put.
+    const socket=1-THREE.MathUtils.smoothstep(u,0,.42);
+    const flare=1+socket*.13;
+    P.setXYZ(i,side*(x+.008*edge*edge-reach*socket),cy+(P.getY(i)-cy)*flare+dy*socket,cz+(P.getZ(i)-cz)*flare+dz*socket);
+    if(hi<.004){if(u>.56)ink[i]=1;continue;}
+    if(hi>.22&&hi-lo<.13){
+      // Neutral steel stays in the existing gold-hook recolor range.
+      const fac=THREE.MathUtils.clamp(.62+.52*hi+.14*Math.max(0,N.getY(i)),.70,1.18);
+      col.setXYZ(i,.345*fac,.37*fac,.404*fac);
+    } else if(r>b+.039){
+      const angle=Math.atan2(P.getZ(i)-cz,P.getY(i)-cy);
+      const fibre=(1+.075*Math.sin(angle*16+u*15))*(.69+.23*Math.min(1,r/.21));
+      // Burnished cordovan sleeve with thin rolled seams. Keep the warm
+      // leather separate from the steel so the gold hook recolor never dyes it.
+      const seam=THREE.MathUtils.smoothstep(u,.12,.16)*(1-THREE.MathUtils.smoothstep(u,.18,.203));
+      col.setXYZ(i,(.110+.037*seam)*fibre,(.056+.024*seam)*fibre,(.029+.010*seam)*fibre);
+    }
+  }
+  geo.setAttribute('position',P.clone());
+  geo.setAttribute('color',col);
+  if(low){
+    // Drop the thick outline on the blade; keep the cuff’s dark edging and
+    // all of the underlying metal/leather surfaces and their native weights.
+    const src=I.array, visible=[];
+    for(let j=0;j<src.length;j+=3){const a=src[j],b=src[j+1],c=src[j+2];if(!ink[a]||!ink[b]||!ink[c])visible.push(a,b,c);}
+    if(visible.length>src.length*.32&&visible.length<src.length)geo.setIndex(new THREE.BufferAttribute(new src.constructor(visible),1));
+  }
+  geo.computeBoundingSphere();
+}
 export const V7F_SINGLET_TOP = 0.92;   // [clothes v635] cover-gated now, so the whole leotard (was .60, hips only)
 export const V7M_BAND = { cloth_tank: 0.80, shirt: 0.80, suit: 0.80, cloth_coat: 0.80, cloth_singlet: 0.80, cloth_tshirt: 0.80 };   // [clothes v628/v629] his closed-top band tops (under the armholes / collar)
 export const V7F_TANK = { top: 0.78 };
@@ -2115,8 +2183,10 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   // [clothes v626] BANKSY "space between the hook and arm": the V7 male hook cuff sat ~3 cm past his forearm stub. Rigid re-seat along the
   // forearm (bind x) toward the elbow so the stub ends inside the cuff (cut s 0.31); rigid forearm weights, so it holds in every pose. Female: flush already.
   if (/^hook_[lr]$/.test(def.id) && p.v7 && !p.female) { const sx = def.id === 'hook_l' ? 1 : -1, P = geo.attributes.position = geo.attributes.position.clone(); for (let i = 0; i < P.count; i++) P.setX(i, P.getX(i) - sx * V7M_HOOK_SHIFT); P.needsUpdate = true; geo.computeBoundingSphere(); }
+  const hookFit = nativeHookHide(p,def.id);
+  if (hookFit) nativeHookSurface(geo,def.id,low,p);
   const decal = def.skull ? skullDecal(geo, skel, body, low, def.skullOpt || {}) : null;
-  const v5hide = def.crownFit ? fitCrown(geo, p) : null;
+  const v5hide = hookFit || (def.crownFit ? fitCrown(geo, p) : null);
   const flatten = def.crownFit ? (v5hide && crownTuck(v5hide, p)) : def.slot === 'head' && !def.noFlatten ? hatFlatten(geo) : null;
   const cl = def.v5cloth ? { cloth: true, hex, col0: def.base ? colors3(geo.attributes.color) : null } : null;
   return { obj: m, decal, v5hide, flatten, ...cl };
@@ -2412,6 +2482,7 @@ function crownHairCap(p, crown) {
 function crownHairlinePad(p, crown) { return crownHairCap(p, crown); }
 
 function drop(it) {
+  if (it.obj?.userData.nativeHookWrist) it.obj.geometry.dispose();
   if (it.nativeCut) {
     const geo = it.obj.geometry;
     // The dyed colour belongs to this top, the rest lives in the pattern cache.
