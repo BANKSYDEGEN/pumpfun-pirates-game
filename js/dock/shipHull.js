@@ -1216,8 +1216,14 @@ export function createShipHull({
     if (!camera || !interior || !roomOrigin || !walker?.w) return;
     const w = walker.w;
     if (hatchRide && hatchInShaft) {
-      // Follow inside the shaft, avoiding the opaque deck edge on both transitions.
-      camera.position.set(w.x+.50,w.y+1.47,w.z+.42);
+      // Look back up the companionway from the open aisle. The old .65m
+      // boom passed through hair and faces. Keep at least 1.4m of horizontal
+      // clearance and never put the eye in the upper deck slab as we pass it.
+      const x = w.x + .72, z = Math.min(w.z + 1.65, roomOrigin.z + HOLD.D/2 - .30);
+      let y = w.y + 1.52;
+      const deckY = roomOrigin.y + QFLOOR;
+      if (y > deckY-.22 && y < deckY+.22) y = y < deckY ? deckY-.22 : deckY+.22;
+      camera.position.set(x,y,z);
       camera.lookAt(w.x,w.y+1.05,w.z-.16); camera.updateMatrixWorld?.(true);
       return;
     }
@@ -1238,6 +1244,19 @@ export function createShipHull({
     cx = roomOrigin.x + Math.max(-camHalfW, Math.min(camHalfW, cx - roomOrigin.x));
     cz = roomOrigin.z + Math.max(-camHalfD, Math.min(camHalfD, cz - roomOrigin.z));
     cy = Math.max(yLo, Math.min(yHi, cy));
+    // A wall can shorten the ordinary chase boom on the ladder landing.
+    // Slide the eye around the standing pirate instead of into the head.
+    // Room bounds are still respected; leave seated/bed framing alone.
+    if (!rest.posed && Math.hypot(cx-f.x,cz-f.z)<1.40) {
+      const ox=cx, oz=cz, r=1.55;
+      let best=Infinity;
+      for (let i=0; i<24; i++) {
+        const a=i*Math.PI/12, x=f.x+Math.sin(a)*r, z=f.z+Math.cos(a)*r;
+        if (Math.abs(x-roomOrigin.x)>camHalfW || Math.abs(z-roomOrigin.z)>camHalfD) continue;
+        const d=(x-ox)**2+(z-oz)**2;
+        if (d<best) { best=d; cx=x; cz=z; }
+      }
+    }
     camera.position.set(cx, cy, cz);
     camera.lookAt(f.x, f.y + (lower?1.48:f.look), f.z);
     camera.updateMatrixWorld?.(true);
