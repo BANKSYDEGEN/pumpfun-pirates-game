@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v820'; // Visible Lamplighter flames on Pirates’ Climb
+const VERSION = 'pfp-v822'; // Show the Commodore skin’s existing Harbor sink requirement
 // prev: const VERSION = 'pfp-v793'; // Smoother desktop wave glint and real shallow bathymetry
 // prev: const VERSION = 'pfp-v787'; // Open-ocean waves and sky reflections
 // prev: const VERSION = 'pfp-v786'; // Relight Skull Cave and fit its hillside traversal

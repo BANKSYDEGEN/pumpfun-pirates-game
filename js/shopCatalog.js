@@ -23,7 +23,7 @@ export const SKIN_ITEMS = [
   { id: 'coral',     name: 'CORAL REEF',      price: 3600 },
   { id: 'storm',     name: 'STORM RIDER',     price: 5000 },
   { id: 'kraken',    name: 'KRAKEN INK',      price: 8000 },
-  { id: 'commodore', name: 'COMMODORE',       price: 50000, goal: { all: [{ stat: 'bossKills', need: 100, label: 'Commodore kills' }] } },
+  { id: 'commodore', name: 'COMMODORE',       price: 50000, goal: { all: [{ stat: 'bossKills', need: 100, label: 'Harbor boss sinks' }] } },
   // [prestige] BANKSY: GOLDEN GALLEON = PRESTIGE 1, DIAMOND = PRESTIGE 2 (were the 1,000 / 5,000 kill tiers), GIVEN FREE on reaching
   // that prestige (grant: 'prestige', price 0; the server adds them to pvp_owned). GHOST SHIP 100 kills, FIRE 200 kills (no K/D).
   // Mirror: supabase/functions/pvp/lib.ts SHOP_ITEMS.
