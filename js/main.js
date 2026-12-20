@@ -832,44 +832,49 @@ function updateEnemy(e, dt) {
 
 // ---------- cannonballs ----------
 const G = 20;
-// [v95] place a ball at its muzzle's CURRENT world position (ship already moved / floated this frame). Aimed shots keep their aim
-// point (velocity corrected for the gun's move since the trigger); unaimed ones keep their launch velocity. Muzzle flash here too.
 const _mp = new THREE.Vector3();
-// [v652] launch guard: outside the owner's hull on the fired side + outward horizontal velocity (see launchBall)
-function clearOfOwnHull(b) {
+// Keep old/unsocketed spawns clear of the hull, and launch every shot outward.
+function clearOfOwnHull(b, atBarrel) {
   const o = b.owner, p = b.mesh.position; if (!o || !Number.isFinite(o.x)) return;
   const dir = sideDir(o, b.side || 'port');
   const u = o.mesh?.userData || {}; // userData.beam already includes the ship scale
   const halfBeam = (Number.isFinite(u.beam) ? u.beam : 6) / 2;
   const out = (p.x - o.x) * dir.x + (p.z - o.z) * dir.z, need = halfBeam + 0.9;
-  if (out < need) { p.x += dir.x * (need - out); p.z += dir.z * (need - out); }
+  if (!atBarrel && out < need) { p.x += dir.x * (need - out); p.z += dir.z * (need - out); }
   const hs = Math.hypot(b.v.x, b.v.z), vo = b.v.x * dir.x + b.v.z * dir.z;
   if (!Number.isFinite(hs) || hs < 1) { b.v.x = dir.x * 42; b.v.z = dir.z * 42; }
   else if (vo < hs * 0.25) { const sp = Math.max(hs, 30); b.v.x = dir.x * sp; b.v.z = dir.z * sp; }
 }
 function launchBall(b) {
   let m = b.muzzle; b.muzzle = null;
-  const live = (o) => { if (!o) return false; while (o.parent) o = o.parent; return o === scene; };
-  if (!live(m) && b.owner?.mesh) { const L = gunList(b.owner, b.side || 'port'); if (L.length) m = L[(b.gi | 0) % L.length]; } // ship rebuilt (skin / upgrade) mid-ripple: use the new barrel
-  // [v348] t1827u: the LIVE barrel tip: this frame's moveShip / floatShip / remote interpolation already ran (updateBalls is after them),
-  // and the ship's world matrix is refreshed before the read (three.js only does that at render time otherwise)
-  let flashAt = b.mesh.position;
-  if (m?.parent && b.owner?.mesh?.parent) {
-    b.owner.mesh.updateMatrixWorld(true); m.getWorldPosition(_mp); b.mesh.position.copy(_mp);
-    // The visual flash belongs to the current barrel, not the projectile's
-    // independent clearance step. Old/unsocketed launches keep their fallback.
-    if (live(m)) flashAt = _mp;
+  const ship = b.owner?.mesh, side = b.side || 'port';
+  const mounted = (socket) => {
+    if (!socket?.parent || !ship?.parent) return false;
+    let root = ship; while (root.parent) root = root.parent;
+    if (root !== scene) return false;
+    while (socket && socket !== ship) socket = socket.parent;
+    return socket === ship;
+  };
+  // A delayed volley can outlive a skin or hull rebuild. Resolve its index
+  // against the current ship, not a socket left in the scene by its old mesh.
+  if (!mounted(m) && ship?.userData?.muzzles?.[side]) {
+    const row = gunList(b.owner, side);
+    m = row.length ? row[(b.gi | 0) % row.length] : null;
   }
-  // [v652] t2896u screenshot: balls hanging on the deck / rails / by the crew. Put the ball just OUTSIDE the hull on the fired side
-  // (at least the hull half-beam + 0.9 m out from the centreline, never inboard of its barrel tip) and make sure its horizontal
-  // velocity leaves that side (a stale / inward velocity is turned straight out of the gunports, same speed + elevation).
-  clearOfOwnHull(b);
+  const atBarrel = mounted(m);
+  if (atBarrel) {
+    ship.updateMatrixWorld(true);
+    m.getWorldPosition(_mp);
+    b.mesh.position.copy(_mp);
+  }
+  // The fitted socket is already outside its own gunport. The old global
+  // beam clearance teleported narrow fore and aft shots past their barrels.
+  // Keep it only as a fallback when there is no live barrel.
+  clearOfOwnHull(b, atBarrel);
   b.mesh.visible = true; b.spawnAt = b.mesh.position.clone();
-  // [cannon-snake]: live muzzle tip for spawn; velocity was set at fire() (forward-only ship way, no yaw-rate inject).
-  // Player heat-seek curves via steerHoriz in updateBalls (true path = drawn). No b.ex / b.tp dual-path fake.
   b.tp = null; b.ex = null; b.ft = 0;
   window.PFP_BALL_TAP?.(b);
-  if (b.owner?.mesh) fx.muzzle(flashAt, sideDir(b.owner, b.side || 'port'));
+  if (ship) fx.muzzle(b.spawnAt, sideDir(b.owner, side));
 }
 function updateBalls(dt) {
   for (let i = balls.length - 1; i >= 0; i--) {
