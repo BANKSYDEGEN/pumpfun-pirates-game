@@ -1,0 +1,321 @@
+// Native player wardrobe. All distances are in the two V7 meshes' bind space.
+// A pattern is shared by all pirates with that skeleton. Only its dye buffer
+// and draw index belong to the individual wearer.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { singletShorts } from './trouserFit.js';
+
+const patterns = new Map();
+const { sin, cos, abs, PI } = Math;
+const tau = 2 * PI;
+const { lerp, smoothstep } = THREE.MathUtils;
+const TOPS = new Set(['shirt', 'suit', 'cloth_coat', 'cloth_tshirt', 'cloth_tank', 'cloth_singlet']);
+const SHIRT = 7, COAT = 2, TRIM = 3;
+const cream = '#f4eddd', brass = '#e3ac4b', thread = '#f6d183';
+const dyes = { [COAT]: 'coat', [TRIM]: 'accent', [SHIRT]: 'shirt' };
+
+// One continuous panel between each pair of rows. Shared rings keep the
+// seams closed as the skeleton bends. Duplicate a ring only for a sharp
+// change in colour, such as a stripe or the folded edge of a cuff.
+function pattern(female, names, id, low) {
+  const tank = id === 'cloth_tank', singlet = id === 'cloth_singlet';
+  const tee = id === 'cloth_tshirt', linen = id === 'shirt';
+  const captain = id === 'suit', coat = captain || id === 'cloth_coat';
+  const sleeveless = tank || singlet, striped = tee || (coat && !captain);
+  const colors = new Map();
+  const pos = [], col = [], joints = [], weights = [], tint = [], hem = [], faces = [];
+  const bones = Object.fromEntries(names.map((n,i) => [n.replace(/\W/g,''), i]));
+  const root = bones.root, spine = bones.spine;
+  const waist = female ? .645 : .570;
+  const neck = female ? .859 : .809;
+  const n = low ? 24 : 48;
+  function vertex({p, skin, dye, shade = 1, edge = .04}) {
+    const tag = typeof dye === 'number' ? dye : -1;
+    if (!colors.has(dye)) colors.set(dye, new THREE.Color(tag < 0 ? dye : '#ffffff'));
+    const c = colors.get(dye);
+    col.push(c.r*shade,c.g*shade,c.b*shade);
+    pos.push(...p); tint.push(tag); hem.push(edge);
+    const [j0,j1 = 0,w = 1,j2 = 0,w2 = 0] = skin;
+    joints.push(j0,j1,j2,0); weights.push(w,Math.max(0,1-w-w2),w2,0);
+  }
+  function panel(cols, rows, point, loop = true, reverse = false) {
+    const start = tint.length, count = loop ? cols : cols + 1;
+    for (let j=0;j<=rows;j++) for (let i=0;i<count;i++) {
+      vertex(point(i/cols,j/rows,j,i));
+      if (j && i<cols) {
+        const a = start+(j-1)*count+i, b = start+(j-1)*count+(i+1)%count;
+        if (reverse) faces.push(a,a+count,b, b,a+count,b+count);
+        else faces.push(a,b,a+count, b,b+count,a+count);
+      }
+    }
+  }
+  function torsoSkin(y) {
+    return [spine,root,lerp(female ? .6 : .8,1,smoothstep(y,waist,waist+.09))];
+  }
+  // Cross sections measured at the waist, ribs, chest, shoulder and collar.
+  // The center of the female thorax sits farther forward on her skeleton.
+  const profile = female ? [
+    [.600,.109,-.055,.119],[.630,.117,-.059,.126],[.649,.132,-.071,.141],
+    [.671,.129,-.078,.142],[.702,.137,-.085,.153],[.738,.145,-.093,.165],
+    [.762,.146,-.100,.157],[.794,.152,-.104,.128],[.824,.148,-.096,.104],
+    [.843,.137,-.080,.089],[.864,.074,-.061,.068],
+  ] : [
+    [.530,.124,-.083,.123],[.555,.132,-.093,.131],[.578,.147,-.102,.144],
+    [.608,.146,-.104,.142],[.651,.158,-.114,.139],[.683,.170,-.119,.134],
+    [.724,.182,-.121,.125],[.757,.187,-.112,.112],[.782,.177,-.099,.093],
+    [.798,.146,-.086,.073],[.815,.079,-.068,.060],
+  ];
+  function section(y) {
+    let i=1;
+    while (i<profile.length-1 && y>profile[i][0]) i++;
+    const a=profile[i-1], b=profile[i], t=THREE.MathUtils.clamp((y-a[0])/(b[0]-a[0]),0,1);
+    return [lerp(a[1],b[1],t),lerp(a[2],b[2],t),lerp(a[3],b[3],t)];
+  }
+  function chest(a,y,pad=0) {
+    const [rx,back,front]=section(y), s=sin(a), c=cos(a);
+    const t = smoothstep(y,waist-.01,waist+.045)*(1-smoothstep(y,neck-.12,neck));
+    const folds = t*(.0034*sin(9*a + y*12)+.0025*sin(16*a-y*19)+.0018*sin(y*92+2*cos(a*3)));
+    // Rounded rectangular section gives the shirt ease at the sides of the chest.
+    const d=pad+folds;
+    return [(rx+d)*s,y,(front+back)*.5+((front-back)*.5+d)*c*(1+.24*s*s)];
+  }
+  function collar(a) {
+    const c=cos(a), side=abs(sin(a));
+    return neck-.014-(c>0 ? (linen ? .069 : tee ? .039 : .033) : .003)*
+      (1-smoothstep(side,0,.65));
+  }
+  const start = waist-.031;
+  // Each pair of shoulder straps meets over the shoulder, front and
+  // back at the same two points. The intervening edge is the armhole.
+  // Each row gives half-width, height, and front/back depths.
+  const strap = female ? [
+    [0,.797,.138,-.109],[.036,.802,.134,-.104],[.058,.826,.106,-.092],
+    [.063,.871,-.002,-.002],[.112,.865,-.002,-.002],[.119,.792,.084,-.074],[.135,.748,.021,.021]
+  ] : [
+    [0,.710,.142,-.122],[.046,.726,.139,-.118],[.068,.754,.129,-.113],
+    [.078,.829,-.012,-.012],[.133,.825,-.012,-.012],[.141,.737,.085,-.099],[.158,.681,.004,.004]
+  ];
+  function armhole(a,t,lift) {
+    const front=cos(a)>0, k=Math.asin(Math.min(1,abs(sin(a))))*12/PI;
+    const i=Math.min(5,Math.floor(k)), A=strap[i], B=strap[i+1];
+    const at=j=>lerp(A[j],B[j],k-i);
+    const yTop=at(1)+(1-smoothstep(k,0,3))*(front ? (singlet ? -.011 : 0) : .037);
+    // Wrap the last third in an arc over the shoulder so the upright
+    // threads reach the back without passing through the arm or undershirt.
+    const over=smoothstep(k,1.6,3)*(1-smoothstep(k,4,5.4));
+    const v=THREE.MathUtils.clamp((t-.62)/.38,0,1);
+    const y=lerp(start,yTop,t+.38*over*(sin(v*PI*.5)-v));
+    const p=chest(a,y,lift-.011*(1-smoothstep(y,waist-.025,waist+.006))), w=smoothstep(t,.44,.89);
+    p[0]=lerp(p[0],Math.sign(sin(a))*(at(0)+lift*abs(sin(a))),w);
+    const z=at(front ? 2 : 3);
+    const arch=(front ? 1 : -1)*(female ? .106 : .115)*cos(v*PI*.5);
+    p[2]=lerp(lerp(p[2],z,smoothstep(t,.66,1)),z+arch,smoothstep(t,.53,.80)*over);
+    p[1]+=lift*w;
+    if (!female) p[2]+=(front ? 1 : -1)*.012*sin(PI*t)*smoothstep(k,2,4)*(1-smoothstep(k,5,6));
+    return {p,skin:torsoSkin(y),edge:Math.min(y-start,yTop-y),shade:.86+.10*sin(t*PI)};
+  }
+  function bodice(u,t,lift=0) {
+    const a = tau*u;
+    if(sleeveless) return armhole(a,t,lift);
+    const top=collar(a), y=lerp(start,top,t);
+    const p = chest(a,y,lift-.011*(1-smoothstep(y,waist-.025,waist+.006)));
+    const shade=.71+.22*sin(t*PI)+.065*sin(9*a+y*13)+.045*cos(16*a-y*19);
+    return {p,skin:torsoSkin(y),edge:Math.min(y-start,top-y),shade};
+  }
+  if (striped) {
+    // Equal-height knit stripes, horizontal even at the curved neckline.
+    const bands=14;
+    for (let j=0;j<bands;j++) panel(n,2,(u,t)=>{
+      const k=(j+t)/bands,top=collar(tau*u);
+      const w=smoothstep(k,.54,1);
+      const f=lerp(k*(neck-.045-start)/(top-start),k,w);
+      return {...bodice(u,f), dye:j%2 ? cream : SHIRT};
+    });
+  } else panel(n,low ? 10 : 18,(u,t)=>{
+    const a=tau*u;
+    const dye=captain ? TRIM : singlet && abs(cos(a))<.14 ? brass : SHIRT;
+    return {...bodice(u,t),dye};
+  });
+
+  // A rolled binding around the opening, including the racer straps.
+  panel(n,3,(u,t)=>{
+    const v=bodice(u,1-(1-t)*.061,.0015+.002*sin(PI*t));
+    return {...v,dye:captain ? cream : singlet ? brass : SHIRT,shade:.68+t*.37};
+  });
+  // Piping and laces are sweeps around real curves, with the same weights
+  // as their supporting panel. No decals that can separate during a pose.
+  function cord(steps, fn, radius, dye) {
+    const frame = new THREE.Vector3(), cross = new THREE.Vector3(), tangent = new THREE.Vector3();
+    const at = t=>new THREE.Vector3(...fn(t).p);
+    panel(low ? 4 : 6,steps,(u,t,j,i)=>{
+      const v=fn(t);
+      if (!i) {
+        tangent.subVectors(at(Math.min(1,t+.001)),at(Math.max(0,t-.001))).normalize();
+        frame.set(0,0,1);
+        if (abs(tangent.z)>.92) frame.set(1,0,0);
+        cross.crossVectors(tangent,frame).normalize(); frame.crossVectors(cross,tangent);
+      }
+      const p = new THREE.Vector3(...v.p).addScaledVector(frame,cos(tau*u)*radius).addScaledVector(cross,sin(tau*u)*radius);
+      return {...v,p:p.toArray(),dye,edge:0};
+    });
+  }
+  function stud(p,skin,r,dye=brass) {
+    panel(low ? 6 : 10,4,(u,t)=>{
+      const a=tau*u, b=(t-.5)*3.02;
+      return {p:[p[0]+r*sin(a)*cos(b),p[1]+r*sin(b),p[2]+r*.65*cos(a)*cos(b)],skin,dye,edge:0};
+    });
+  }
+  if (linen) {
+    // A folded point on either side of the lacing.
+    for (const side of [-1,1]) {
+      panel(10,6,(u,t)=>{
+        const a=side*(.14+u*1.55+t*(.55-u*.42));
+        const y=collar(a)+.006-t*(.018+.033*(1-u));
+        const p=chest(a,y,.006+.014*sin(t*PI)+.004*t);
+        return {p,skin:torsoSkin(y),dye:SHIRT,edge:0,shade:.65+.39*sin(PI*t)+.13*t};
+      },false,side>0);
+    }
+    const y0=collar(0)-.066;
+    const lace=(s,t,d)=>{const y=y0+t*.066;return {p:chest(s*(.174+.064*t),y,d),skin:torsoSkin(y)};};
+    for (const side of [-1,1]) {
+      cord(10,t=>lace(side,t,.002),.0055,'#c6a77d');
+      for(let i=0;i<=3;i++) {
+        const v=lace(side,i/3,.007);
+        stud(v.p,v.skin,.0063);
+        if(i<3) cord(6,t=>lace(side*(1-2*t),(i+t)/3,.009+side*.0015),.0026,'#563521');
+      }
+    }
+  }
+  if (coat) {
+    // The lapels continue into the open split tails. Blend to the thigh on
+    // either side, leaving the center seam halfway between the two legs.
+    const opening=t=>.43+.18*smoothstep(t,.58,1)+.23*(1-smoothstep(t,0,.48));
+    const beltT=.45;
+    function outer(u,t,d=0) {
+      const gap=opening(t), a=gap+(tau-2*gap)*u;
+      const s=sin(a),c=cos(a);
+      const end=waist-(female ? .185 : .139)-
+        (captain ? (.102*(1-c)*.5+.064*abs(s))-.082*smoothstep(-c,.89,1) : 0);
+      const y=t<beltT ? lerp(end,waist,t/beltT) : lerp(waist,neck+.004,(t-beltT)/(1-beltT));
+      const flare=1-smoothstep(y,end,waist+.037);
+      const pad=.016+d+(captain ? .005 : 0);
+      const p=chest(a,Math.max(waist+.004,y),pad);
+      p[1]=y;
+      p[0]+=s*flare*((female ? .056 : .062)+.005*cos(a*9));
+      p[2]+=(c*.040-.033)*flare +.004*sin(a*11)*flare;
+      const thigh=flare*(captain ? .76 : .56);
+      const share=smoothstep(s,-.44,.44);
+      const skin=thigh>0 ? [spine,bones.thighR,1-thigh,bones.thighL,thigh*share] : torsoSkin(y);
+      return {p,skin,edge:Math.min(t,1-t,u,1-u)*.4,shade:.65+.16*t+.083*sin(a*9+y*11)+.064*sin(15*a+y*4)+.08*cos(2*a)};
+    }
+    const edgeDye=captain ? brass : TRIM;
+    panel(n,low ? 16 : 28,(u,t)=>({...outer(u,t),dye:COAT}),false);
+    // Standing collar with a bound edge. At the back it follows the
+    // existing neckline, clear of the braid, and falls away toward the chin.
+    const standing=(u,t)=>{
+      const v=outer(u,1-.042*(1-t),.003+.005*t);
+      v.p[1]+=t*.026*smoothstep(Math.min(u,1-u),0,.16);
+      v.p[0]*=1+.13*t;
+      return v;
+    };
+    panel(n,5,(u,t)=>({...standing(u,t),dye:COAT,shade:.59+.39*t}),false);
+    cord(n,t=>standing(t,1),.0031,edgeDye);
+    panel(n,2,(u,t)=>({...outer(u,t*.027,.002),dye:edgeDye,shade:.88+t*.22}),false);
+    for(const side of [1,-1]){
+      const at=(u,t,pad)=>outer(side>0 ? u : 1-u,t,pad);
+      panel(4,24,(u,t)=>{
+        const wide=.010+(captain ? .036 : .018)*smoothstep(t,.48,.78)*(1-.54*smoothstep(t,.85,1));
+        const v=at(wide*u,t,.003+.003*sin(u*PI));
+        return {...v,dye:edgeDye,shade:.73+.26*sin(u*PI)};
+      },false,side<0);
+      cord(24,t=>at(.001,t,.004),.0024,thread);
+      for(let j=0;j<(captain ? 4 : 3);j++){
+        const v=at(captain ? .054 : .034,.53+j*.089,.006);
+        stud(v.p,v.skin,captain ? .010 : .007);
+      }
+    }
+    if (captain) for (let j=0;j<4;j++) {
+      const y=waist+.027+j*.035;
+      stud(chest(0,y,.004),torsoSkin(y),.0065);
+    }
+  }
+  if (!sleeveless) for (const side of [1,-1]) {
+    const suffix=side===1 ? 'L' : 'R';
+    const upper=bones['upperarm'+suffix], fore=bones['forearm'+suffix];
+    const x0=female ? .090 : .106;
+    const x1=female ? (tee ? .227 : linen ? .327 : .358) : (tee ? .258 : linen ? .315 : .346);
+    function sleeve(u,t,d=0) {
+      const x=lerp(x0,x1,t), a=tau*u;
+      const bend=female ? smoothstep(x,.187,.352) : smoothstep(x,.125,.320);
+      const cap=smoothstep(x,x0,x0+.063);
+      const ease=linen ? .012*sin(PI*t)**2 : 0;
+      const radius=(female ? .068 : .079)-.017*t+ease+.002*sin(t*22+cos(a)*2);
+      const r=(radius+.003*(1-cap)+d)*(tee ? 1.05 : 1);
+      const y=female ? .795-.010*t : .736-.018*t;
+      const skin=[upper,fore,cap*(1-bend),spine,1-cap];
+      return {p:[side*x,y+cos(a)*r,(female ? -.010 : -.006)+sin(a)*r*side],
+        skin,shade:.69+.18*cap+.08*cos(a)+.055*sin(22*t+cos(a)*2),edge:Math.min(.04,(1-t)*(x1-x0))};
+    }
+    const segments=low ? 12 : 24;
+    if(tee) {
+      for(let i=0;i<5;i++) panel(segments,2,(u,t)=>({...sleeve(u,(i+t)*.2),dye:i%2 ? SHIRT : cream}));
+    } else panel(segments,low ? 9 : 16,(u,t)=>({...sleeve(u,t),dye:coat ? COAT : SHIRT}));
+    // Rolled outer cuff, bound edge, and a short inner return hiding the cut.
+    const width=tee ? .15 : .235;
+    const cuffDye=coat ? TRIM : SHIRT;
+    const rows=[[1-width,.001,.42],[1-width+.004,.011,.78],[1-width+.02,.013,1.05],
+      [1-width+.038,.012,.82],[.942,.009,.96],[.960,.008,.74],[.976,.010,1.16],
+      [.994,.008,.90],[1,.002,.68],[.995,-.013,.31]];
+    panel(segments,rows.length-1,(u,t,j)=>{
+      const [k,d,shade]=rows[j];return {...sleeve(u,k,d),dye:cuffDye,shade};
+    });
+    if(coat) {
+      for (const k of [1-width+.02,.945]) cord(segments,u=>sleeve(u,k,k<.9 ? .012 : .009),.0038,captain ? brass : thread);
+      const v=sleeve(side*.25,.875,.013);stud(v.p,v.skin,.0085);
+    }
+    if(captain) {
+      // Epaulette on the top of the sleeve. Its edge follows the arm
+      // blend rather than pivoting on a second, rigid shoulder joint.
+      panel(segments,4,(u,t)=>{
+        const a=tau*u, k=.36+.21*sin(a), theta=1.07*cos(a)/tau;
+        const v=sleeve(theta,k,.009+.015*t);
+        return {...v,dye:brass,shade:.53+.52*t};
+      },true,true);
+      panel(segments,4,(u,t)=>{
+        const a=tau*u, r=1-t*.996;
+        return {...sleeve(1.07*cos(a)*r/tau,.36+.21*sin(a)*r,.024+.006*t),dye:brass,shade:1-t*.31};
+      },true,true);
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  for (const [key,data,size] of [['position',pos,3],['color',col,3],['skinWeight',weights,4],['_tint',tint,1],['_hem',hem,1]])
+    g.setAttribute(key,new THREE.Float32BufferAttribute(data,size));
+  g.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(joints,4));
+  g.setIndex(faces); g.computeVertexNormals();
+  if (singlet) return mergeGeometries([g,singletShorts(female,names,low)]);
+  return g;
+}
+
+export function tailoredTop(female,names,id,low,palette={}) {
+  if (!TOPS.has(id)) return null;
+  const available = new Set(names.map(n=>n.replace(/\W/g,'')));
+  if (['root','spine','thighL','thighR','shinL','shinR','upperarmL','upperarmR','forearmL','forearmR']
+    .some(b=>!available.has(b))) return null;
+  const key=[female,id,low,...names].join('/');
+  if (!patterns.has(key)) patterns.set(key,pattern(female,names,id,low));
+  const source=patterns.get(key);
+  const g=new THREE.BufferGeometry();
+  for (const [k,a] of Object.entries(source.attributes)) g.setAttribute(k,a);
+  g.setIndex(source.index);
+  g.userData.cutPattern = source.attributes.position;
+  g.userData.sharedTop = true;
+  const c=source.attributes.color.clone(), tags=source.attributes._tint;
+  const dye={};
+  for (const [tag,k] of Object.entries(dyes)) if (palette[k]!=null) dye[tag]=new THREE.Color(palette[k]);
+  for (let i=0;i<c.count;i++) {
+    const d=dye[tags.getX(i)];
+    if(d)c.setXYZ(i,c.getX(i)*d.r,c.getY(i)*d.g,c.getZ(i)*d.b);
+  }
+  g.setAttribute('color',c); g.computeBoundingSphere();
+  return g;
+}

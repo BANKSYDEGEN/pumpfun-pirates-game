@@ -1,3 +1,5 @@
+import { tailoredTop } from './pirateTailoring.js';
+import { tailorTrousers, trouserBootFit, seatBootBuckles } from './trouserFit.js';
 import { CREW_ITEM_LODS } from './crewItemLods.js';
 import { V7M_FITS, V7M_SKIP } from './v7mFitData.js';
 import { V7F_FITS, V7F_PANTS_DYE_Y } from './v7fFitData.js';   // [v7f gear] BANKSY t436u: V7 female refits (footwear + peg legs) + her pants dye height
@@ -135,7 +137,8 @@ const _cover = new WeakMap(), _hkey = (x, y, z) => (x * 73856093) ^ (y * 1934966
 export const BAND_COVER = { reach: 0.09, hem: 0.01, under: 0.005 };
 const _bandC = new WeakMap();
 function bandCover(g, P, cloth) {
-  let m = _bandC.get(cloth); if (!m) _bandC.set(cloth, (m = new WeakMap())); if (m.has(P)) return m.get(P);
+  const shared = cloth.userData.cutPattern || cloth;
+  let m = _bandC.get(shared); if (!m) _bandC.set(shared, (m = new WeakMap())); if (m.has(P)) return m.get(P);
   const C = cloth.attributes.position, I = cloth.index, N = g.attributes.normal, R = BAND_COVER.reach, cs = R / 2, grid = new Map(), nt = I ? I.count / 3 : C.count / 3, V = (f, k) => (I ? I.getX(f * 3 + k) : f * 3 + k);
   for (let f = 0; f < nt; f++) { let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
     for (let k = 0; k < 3; k++) { const v = V(f, k), x = C.getX(v), y = C.getY(v), z = C.getZ(v); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -152,7 +155,8 @@ function bandCover(g, P, cloth) {
   m.set(P, out); return out;
 }
 function coverMask(P, T, cloth) {
-  let m = _cover.get(cloth); if (!m) _cover.set(cloth, (m = new WeakMap())); if (m.has(P)) return m.get(P);
+  const shared = cloth.userData.cutPattern || cloth;
+  let m = _cover.get(shared); if (!m) _cover.set(shared, (m = new WeakMap())); if (m.has(P)) return m.get(P);
   const C = cloth.attributes.position, CN = cloth.attributes.normal, H = cloth.attributes._hem, cs = CLOTH.r, grid = new Map(), n = P.count, out = new Uint8Array(n), iH = TINTS.indexOf('hair');
   for (let i = 0; i < C.count; i++) { const k = _hkey(Math.floor(C.getX(i) / cs), Math.floor(C.getY(i) / cs), Math.floor(C.getZ(i) / cs)); let c = grid.get(k); if (!c) grid.set(k, (c = [])); c.push(i); }
   for (let i = 0; i < n; i++) { if (T && Math.round(T.getX(i)) === iH) continue;
@@ -246,18 +250,35 @@ export function keepClothingBodyTriangle(a, b, c, hidden) {
   return !(hidden[a] && hidden[b] && hidden[c]);
 }
 function applyHide(p) {
-  const rules = Object.values(p.items).flatMap((it) => [...((p.v5 && it.v5hide ? it.v5hide : it.hide) || []), ...(it.extraHide || [])]);   // [clothes v636] + cover-gated garment bands
-  const bIt = p.v5 ? p.items.base : null, tops = p.v5 ? Object.values(p.items).filter((it) => it.cloth && it !== bIt && it.obj?.geometry) : [];   // [Raul clothes v5]
+  // A one-piece replaces the trouser layer. Keep the stored selection ready
+  // to restore, but never use its hem or coverage on the uncovered calves.
+  const baseItem = p.v5 ? p.items.base : null;
+  const onePiece = p.items.outfit?.nativeCut && p.items.outfit.id === 'cloth_singlet';
+  if (baseItem?.nativeCut) baseItem.obj.visible = !onePiece;
+  const bIt = onePiece && baseItem?.nativeCut ? null : baseItem;
+  const layers = Object.values(p.items).filter(it => it !== baseItem || bIt);
+  const rules = layers.flatMap(it => [...((p.v5 && it.v5hide ? it.v5hide : it.hide) || []), ...(it.extraHide || [])]);
+  const tops = p.v5 ? layers.filter(it => it.cloth && it !== bIt && it.obj?.geometry) : [];
+  if (bIt?.nativeCut && p.items.boots?.id?.startsWith('boots_')) {
+    // Don't remove the visible ankle behind the shorter classic boot.
+    const shortClassic = p.female && p.items.boots.id === 'boots_classic';
+    rules.push({ v7Under: p.female ? [.14,shortClassic ? .235 : .366] : [.11,.323], female: Number(p.female) });
+  }
   for (const o of [...(p.atlasMeshes || []), ...(bIt?.obj ? [bIt.obj] : [])]) {
     const g = ownGeometry(o), base = g.userData.baseIndex, isCloth = o === bIt?.obj;
     g.userData.basePos ||= g.attributes.position; g.userData.shrink = null;
+    g.userData.under = null;
     if (!rules.length && !tops.length && !(bIt && !isCloth)) { if (isCloth && g.attributes.position !== g.userData.basePos) g.setAttribute('position', g.userData.basePos); g.setIndex(base); continue; }
     let P = g.userData.basePos; const Tt = g.attributes._tint, n = P.count, hid = new Uint8Array(n); let shr = null;
-    if (isCloth) { const PP = p.items.outfit?.id === 'cloth_singlet' ? legPull(P, LEGPULL[p.female ? 'female' : 'male']) : P; if (g.attributes.position !== PP) g.setAttribute('position', PP); P = PP; }
+    if (isCloth) { const PP = p.items.outfit?.id === 'cloth_singlet' ? legPull(P, LEGPULL[p.female ? 'female' : 'male']) : bIt.nativeCut ? trouserBootFit(P, p.female, bIt.id, p.items.boots?.id) : P; if (g.attributes.position !== PP) g.setAttribute('position', PP); P = PP; }
+    if (isCloth && bIt.nativeCut && ['suit','cloth_coat'].includes(p.items.outfit?.id))
+      hid.fill(1,g.userData.underCoat);
     if (bIt && !isCloth && Tt) hid.set(baseMask(o, P, Tt, p.female));
-    for (const tp of tops) { const cm = coverMask(P, Tt, tp.obj.geometry); for (let i = 0; i < n; i++) if (cm[i]) hid[i] = 1; }
+    for (const tp of tops) {
+      if (isCloth && tp.nativeCut && bIt.nativeCut) continue;
+      const cm = coverMask(P, Tt, tp.obj.geometry); for (let i = 0; i < n; i++) if (cm[i] && (!tp.armhole || P.getY(i) < tp.armhole)) hid[i] = 1; }
     if (p.v6 && bIt?.obj?.geometry && !isCloth) { const cm = coverMask(P, Tt, bIt.obj.geometry); for (let i = 0; i < n; i++) if (cm[i]) hid[i] = 1; }   // [V6 store] the legs' skin under the pants
-    if (isCloth && (p.items.outfit?.id === 'suit' || p.items.outfit?.id === 'cloth_singlet' || ITEM_BY_ID[p.items.outfit?.id]?.longCoat) && Tt) for (let i = 0; i < n; i++) if (Math.round(Tt.getX(i)) === TI('accent')) hid[i] = 1;   // sash tails under the long coats / the singlet
+    if (isCloth && !bIt.nativeCut && (p.items.outfit?.id === 'suit' || p.items.outfit?.id === 'cloth_singlet' || ITEM_BY_ID[p.items.outfit?.id]?.longCoat) && Tt) for (let i = 0; i < n; i++) if (Math.round(Tt.getX(i)) === TI('accent')) hid[i] = 1;   // sash tails under the long coats / the singlet
     const LU = p.v5 && !isCloth && rules.some((r) => r.lucha) ? { ...LUCHA[p.female ? 'female' : 'male'], male: !p.female } : null, BR = LU ? braidOf(o) : null;   // [Raul wrestler]
     let UB = null;   // [v7f pants b2] braidOf(o), only when a v7fUnder rule asks
     const SG = p.v5 && !isCloth && p.items.outfit?.id === 'cloth_singlet' ? CLOTH.cut[p.female ? 'female' : 'male'] : 0, SB = SG ? braidOf(o) : null;
@@ -376,12 +397,46 @@ function lowPlaitFit(g, P, T) {
   LOW_PLAIT_CACHE.set(P,weights);
   return weights;
 }
+// Her long cheek curl has an arm-weighted tip. Follow only its connected
+// shell, including the unpainted UV copies, so a raised arm cannot pull it.
+function frontCurl(g, P, T) {
+  if (!v8FrontLockFit || !g.attributes._v8Plait) return null;
+  const { rep } = hairAdj(g, P, T), adj = hairAdjAll(g, P);
+  const inside = i => P.getY(i) > .74 && P.getY(i) < .94 && P.getX(i) > .09 &&
+    P.getX(i) < .22 && P.getZ(i) > .035;
+  let tip = -1;
+  for (let i = 0; i < P.count; i++) {
+    if (inside(i) && Math.round(T.getX(i)) === TINTS.indexOf('hair') && (tip < 0 || P.getY(i) < P.getY(tip))) tip = i;
+  }
+  if (tip < 0) return null;
+  const strand = new Set([rep[tip]]);
+  for (const i of strand) for (const j of adj.get(i) || []) if (inside(j)) strand.add(j);
+  const ids = [];
+  for (let i = 0; i < P.count; i++) if (strand.has(rep[i])) ids.push(i);
+  return ids;
+}
+// Cache only immutable bind weights and membership. Each wearer retains
+// its own fitted positions, index, clothing clearance and swing state.
+const plaitWeights = new WeakMap();
+export function initializeFemaleHair(p) {
+  p.items ||= {};
+  flattenHair(p);
+}
 function braidReskin(o, g, lowFit = false) {   // once per own geometry; clones the skin attributes (the originals are shared between pirates)
   if (g.userData.braidSkin || !HAIR_FIX.reskin) return; g.userData.braidSkin = 1;
   const J0 = g.attributes.skinIndex, W0 = g.attributes.skinWeight, T = g.attributes._tint, P = g.userData.basePos || g.attributes.position; if (!J0 || !W0 || !T) return;
+  const key = g.attributes._v8Plait;
+  const common = key && plaitWeights.get(key);
+  if (common) {
+    g.setAttribute('skinIndex',common.J); g.setAttribute('skinWeight',common.W);
+    g.userData.frontCurl = common.curl;
+    g.userData.braidKeep = common.keep;
+    return;
+  }
   const bn = o.skeleton.bones.map((b) => b.name.replace(/[^A-Za-z0-9]/g, '').toLowerCase()), ix = (n) => bn.indexOf(n), iS = ix('spine'), iH = ix('head'), iR = ix('root'), iTL = ix('thighl'), iTR = ix('thighr'); if (iS < 0 || iH < 0 || iR < 0 || iTL < 0 || iTR < 0) return;
   const lower = new Set([ix('thighl'), ix('thighr'), iR, iS]), J = J0.clone(), W = W0.clone(), hair = TINTS.indexOf('hair'); let n = 0;
-  const BK = braidKeep(g, P, T), LF=lowFit?lowPlaitFit(g,P,T):null, mixWeights=LF?new Map():null;
+  const BK = braidKeep(g, P, T), LF = lowFit ? lowPlaitFit(g,P,T) : g.attributes._v8Plait?.array;
+  const mixWeights = LF ? new Map() : null;
   for (let i = 0; i < P.count; i++) { const low=(LF?.[i]||0)/255; if (!low && !BK[i] && (Math.round(T.getX(i)) !== hair || P.getZ(i) > -0.04)) continue;
     let b = 0, w = -1; for (let k = 0; k < 4; k++) { const x = W0.getComponent(i, k); if (x > w) { w = x; b = J0.getComponent(i, k); } } if (!low && !lower.has(b)) continue;
     const y = P.getY(i), wh = _ss(HAIR_FIX.headFrom, HAIR_FIX.headTo, y), wl = (1 - wh) * (1 - _ss(HAIR_FIX.rootFrom, HAIR_FIX.rootTo, y));
@@ -399,7 +454,16 @@ function braidReskin(o, g, lowFit = false) {   // once per own geometry; clones 
     }
     const wt = HAIR_FIX.tailThigh * (1 - _ss(HAIR_FIX.tailFrom, HAIR_FIX.tailTo, y)), k = 1 - wt;   // wt > 0 only low on the braid, where the head weight is 0, so the 4th slot is free for the thighs
     if (wt > 0.001) { J.setXYZW(i, iTR, iR, iS, iTL); W.setXYZW(i, wt / 2, wl * k, (1 - wl) * k, wt / 2); } else { J.setXYZW(i, iH, iR, iS, 0); W.setXYZW(i, wh, wl, 1 - wh - wl, 0); } n++; }
-  if (n) { g.setAttribute('skinIndex', J); g.setAttribute('skinWeight', W); }
+  if (!lowFit) {
+    const curl = g.userData.frontCurl = frontCurl(g, P, T);
+    for (const i of curl || []) {
+      J.setXYZW(i, iH, 0, 0, 0); W.setXYZW(i, 1, 0, 0, 0); n++;
+    }
+  }
+  if (n) {
+    g.setAttribute('skinIndex', J); g.setAttribute('skinWeight', W);
+    if (key) plaitWeights.set(key,{J,W,curl:g.userData.frontCurl,keep:BK});
+  }
 }
 function hairAdj(g, P, T) {   // position-welded neighbours between hair-tinted vertices
   if (g.userData.hairAdj) return g.userData.hairAdj; const I = g.userData.baseIndex || g.index, hair = TINTS.indexOf('hair'), key = new Map(), rep = new Int32Array(P.count);
@@ -422,6 +486,8 @@ function braidKeep(g, P, T) {   // braid mesh verts (hair-tinted behind her + th
   for (let i = 0; i < n; i++) if (zone(i)) set[rep[i]] = 1;
   for (const [i, nbs] of adj) { if (set[i] || isH(i)) continue; const y = P.getY(i); if (y < 0.25 || y > 1.0 || Math.abs(P.getX(i)) > K.ringX || P.getZ(i) > K.ringZ) continue; let c = 0; for (const q of nbs) if (set[q] === 1 && isH(q)) c++; if (c >= K.keepN) set[i] = 2; }
   for (let i = 0; i < n; i++) out[i] = set[rep[i]] ? 1 : 0;
+  const plait = g.attributes._v8Plait;
+  if (plait) for (let i = 0; i < n; i++) if (plait.getX(i) > .5) out[i] = 1;
   return (g.userData.braidKeep = out);
 }
 export function sampleBraidClearance(rings, y, spacing = 0.015) {
@@ -472,9 +538,13 @@ function limitV8FrontLock(g, P, T, rep, nb, cur, zb) {
 }
 
 export function hairPush(p, o, g, P, T) {   // -> Float32Array(n * 3) of displacements, or null
+  // A native braid uses the shared connected shell. Skip the legacy
+  // triangle grid and per-ray fit, which split its painted faces apart.
+  if (p.female && !p.forCrew && g.attributes._v8Plait && HAIR_FIX.push) {
+    return drapePlait(p, g, P);
+  }
   const K = HAIR_FIX, gar = ['outfit', 'cape', 'base'].map((s) => p.items[s]?.obj?.geometry).filter(Boolean); if (!K.push || !gar.length || !T) return null;
   const cape = p.v8 && !!p.items.cape?.obj;
-  const coat = !!p.items.outfit?.obj && (p.items.outfit.id === 'suit' || p.items.outfit.id === 'cloth_coat');
   const cs = 0.05, grid = new Map(), key = (x, y, z) => x + ',' + y + ',' + z, tris = [];
   for (const G of gar) { const Q = G.attributes.position, I = G.index, cnt = I ? I.count : Q.count; for (let t = 0; t < cnt; t += 3) { const ia = I ? I.getX(t) : t, ib = I ? I.getX(t + 1) : t + 1, ic = I ? I.getX(t + 2) : t + 2, id = tris.length;
     const ax = Q.getX(ia), ay = Q.getY(ia), az = Q.getZ(ia), bx = Q.getX(ib), by = Q.getY(ib), bz = Q.getZ(ib), cx = Q.getX(ic), cy = Q.getY(ic), cz = Q.getZ(ic); tris.push([ax, ay, az, bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az]);
@@ -528,67 +598,54 @@ export function hairPush(p, o, g, P, T) {   // -> Float32Array(n * 3) of displac
       out[i*3+2]=out[i*3+2]*(1-w)-w*sampleBraidClearance(bd,y);
     }
   }
-  if (p.v8 && (cape || coat) && p.female && p.lod === 'hi' && !p.forCrew && n === 27268) {
-    // Follow the connected plait from its tip. Tint alone misses the painted
-    // inside faces and can leave them stretching back into the coat.
-    let strand = g.userData.capePlait;
-    if (!strand) {
-      strand = new Uint8Array(n);
-      let tip = -1;
-      const inBand = (i) => P.getY(i) <= .95 && Math.abs(P.getX(i)) < .14 && P.getZ(i) < -.078;
-      for (let i = 0; i < n; i++) {
-        if (inBand(i) && Math.round(T.getX(i)) === hair && (tip < 0 || P.getY(i) < P.getY(tip))) tip = rep[i];
-      }
-      if (tip >= 0) {
-        const all = hairAdjAll(g, P), pending = [tip];
-        strand[tip] = 1;
-        for (let k = 0; k < pending.length; k++) {
-          for (const j of all.get(pending[k]) || []) {
-            if (!strand[j] && inBand(j)) { strand[j] = 1; pending.push(j); }
-          }
-        }
-      }
-      g.userData.capePlait = strand;
-    }
-    for (let i = 0; i < n; i++) {
-      if (!strand[rep[i]]) continue;
-      const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
-      const atRoot = _ss(.74, .88, y);
-      const side = (1 - _ss(.065, .133, Math.abs(x))) * (1 - _ss(-.12, -.078, z));
-      const w = 1 - atRoot * (1 - side);
-      const d = cape
-        ? (.102 + .208 * (1 - _ss(.54, .82, y))) * (1 - _ss(.78, .947, y))
-        : (.070 + .070 * (1 - _ss(.57, .75, y))) * (1 - _ss(.70, .91, y)) * (.62 + .38 * _ss(.30, .42, y));
-      out[i*3] *= 1 - w;
-      out[i*3+2] = out[i*3+2] * (1 - w) - d * w;
-    }
-  }
   return out;
 }
-// One bind-space fit for the connected plait's painted, inner and hair-tinted
-// faces. Avoid the old mix of thigh and spine weights in the lifted braid.
-function wearCapePlait(o, g, cape) {
-  const data = g.userData;
-  let fit = data.capePlaitSkin;
-  if (!fit && cape && data.capePlait) {
-    const J0 = g.attributes.skinIndex, W0 = g.attributes.skinWeight, P = data.basePos;
-    const names = o.skeleton.bones.map((b) => b.name.replace(/[^A-Za-z0-9]/g, '').toLowerCase());
-    const r = names.indexOf('root'), s = names.indexOf('spine'), h = names.indexOf('head');
-    if (!J0 || !W0 || r < 0 || s < 0 || h < 0) return;
-    const J = J0.clone(), W = W0.clone(), tint = g.attributes._tint;
-    const { rep } = hairAdj(g, P, tint), B = data.capePlait;
-    for (let i = 0; i < P.count; i++) {
-      const y = P.getY(i);
-      if (!B[rep[i]] || y > .84) continue; // nape retains its original head attachment
-      const wh = _ss(.74, .86, y), wr = (1 - wh) * (1 - _ss(.4, .6, y));
-      J.setXYZW(i, h, r, s, 0);
-      W.setXYZW(i, wh, wr, 1 - wh - wr, 0);
+
+// A slice of the woven braid moves together, including the tie and the
+// inner shell. Fit to the actual center-back profile so a light shirt
+// doesn't push the hair out as far as an officer coat or a flowing cape.
+function drapePlait(p, g, P) {
+  const strand = g.attributes._v8Plait;
+  const step = .015, depth = new Float32Array(72);
+  for (const slot of ['outfit', 'cape', 'base', 'pants']) {
+    const obj = p.items?.[slot]?.obj;
+    if (obj?.visible === false) continue;
+    const pos = obj?.geometry?.attributes.position;
+    if (!pos) continue;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i), z = pos.getZ(i);
+      if (z >= -.065 || Math.abs(pos.getX(i)) > .084 || y < .25 || y > .95) continue;
+      const cell = Math.round(y/step);
+      const clearance = -z - .104 + HAIR_FIX.margin;
+      depth[cell] = Math.max(depth[cell], clearance);
     }
-    fit = data.capePlaitSkin = { J, W, J0, W0 };
   }
-  if (!fit) return;
-  const J = cape ? fit.J : fit.J0, W = cape ? fit.W : fit.W0;
-  if (g.attributes.skinIndex !== J) { g.setAttribute('skinIndex', J); g.setAttribute('skinWeight', W); }
+  // Carry the drape past seams and over the hem. Bound the slope before
+  // smoothing so a narrow collar cannot turn the whole tail into a spike.
+  for (let i = 1; i < depth.length; i++) depth[i] = Math.max(depth[i], depth[i-1] - step*.85);
+  for (let i = depth.length - 2; i >= 0; i--) depth[i] = Math.max(depth[i], depth[i+1] - step*.34);
+  const path = new Float32Array(depth.length);
+  for (let i = 0; i < depth.length; i++) {
+    let sum = 0, count = 0;
+    for (let j = Math.max(0,i-3); j <= Math.min(depth.length-1,i+3); j++) {
+      const k = 4 - Math.abs(i-j);
+      sum += depth[j]*k; count += k;
+    }
+    path[i] = sum/count;
+  }
+  const out = new Float32Array(P.count * 3);
+  for (let i = 0; i < P.count; i++) {
+    const w = strand.getX(i);
+    if (w) out[3*i+2] = -w * sampleBraidClearance(path, P.getY(i), step);
+  }
+  const heavy = ['suit','cloth_coat'].includes(p.items?.outfit?.id);
+  for (const i of g.userData.frontCurl || []) {
+    const w = (1 - _ss(.806, .938, P.getY(i))) * _ss(.035, .074, P.getZ(i));
+    out[3*i] = -.018 * w;
+    out[3*i+1] = (heavy ? .017 : .005) * w;
+    out[3*i+2] = (heavy ? .080 : .036) * w;
+  }
+  return out;
 }
 function flattenHair(p) {   // [v124] hair under the worn hat (v5 only)
   if (p.v7 && !p.female && p.atlasMeshes?.some(o => o.userData.sourceLocked)) return; // [v381] locked source: fit the gear, never squash / tuck / shrink him
@@ -597,14 +654,13 @@ function flattenHair(p) {   // [v124] hair under the worn hat (v5 only)
   for (const o of p.atlasMeshes || []) {
     const g = ownGeometry(o); g.userData.basePos ||= o.geometry.attributes.position;
     const S = g.userData.shrink;
-    if (p.female && p.v7) braidReskin(o, g, p.lod === 'lo' && !p.v8 && !p.forCrew);   // [clothes v638]
+    if (p.female && p.v7) braidReskin(o, g, !g.attributes._v8Plait && p.lod === 'lo' && !p.v8 && !p.forCrew);   // [clothes v638]
     const U = g.userData.under, D = PT && g.attributes.normal ? paintBack(g.userData.basePos, g.attributes.normal, g.attributes._tint, PT.obj.geometry) : null;
     const HP = p.female && p.v7 ? hairPush(p, o, g, g.userData.basePos, g.attributes._tint) : null;   // [clothes v638]
-    if (p.female && p.v8 && p.lod === 'hi' && !p.forCrew) wearCapePlait(o, g, !!p.items?.cape?.obj || p.items?.outfit?.id === 'suit' || p.items?.outfit?.id === 'cloth_coat');
     if (!F && !S && !U && !D && !HP) { if (g.attributes.position !== g.userData.basePos) g.setAttribute('position', g.userData.basePos); continue; }
     const B = g.userData.basePos, P = B.clone(), T = g.attributes._tint;
     if (U) for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) + U[i * 3], P.getY(i) + U[i * 3 + 1], P.getZ(i) + U[i * 3 + 2]);
-    if (HP) for (let i = 0; i < P.count; i++) if (HP[i * 3] || HP[i * 3 + 2]) P.setXYZ(i, P.getX(i) + HP[i * 3], P.getY(i), P.getZ(i) + HP[i * 3 + 2]);   // [clothes v638] hair out of the garments
+    if (HP) for (let i = 0; i < P.count; i++) if (HP[i * 3] || HP[i * 3 + 1] || HP[i * 3 + 2]) P.setXYZ(i, P.getX(i) + HP[i * 3], P.getY(i) + HP[i * 3 + 1], P.getZ(i) + HP[i * 3 + 2]);   // [clothes v638] hair out of the garments
     if (D) for (let i = 0; i < P.count; i++) if (D[i]) P.setXYZ(i, P.getX(i) - g.attributes.normal.getX(i) * D[i], P.getY(i) - g.attributes.normal.getY(i) * D[i], P.getZ(i) - g.attributes.normal.getZ(i) * D[i]);
     if (S) { let cz = 0, c = 0; for (let i = 0; i < P.count; i++) if (S[i]) { cz += P.getZ(i); c++; } cz /= c || 1;
       for (let i = 0; i < P.count; i++) if (S[i]) { P.setX(i, P.getX(i) * 0.9); P.setZ(i, cz + (P.getZ(i) - cz) * 0.9); } }   // torso 10 % in under the coat / shirt
@@ -765,7 +821,9 @@ function fittedGearRecolor(m, def, hex) {
   if (!kind || !hex) return false;
   const mat = m.material, previous = mat.onBeforeCompile, cache = mat.customProgramCacheKey?.bind(mat);
   const U = { gearDye: { value: new THREE.Color(hex) }, gearDyeOn: { value: 1 } };
-  const reference = ({ classic_pants:.16, canvas_pants:.32, sailor_trousers:.32, leather_breeches:.12, cape_tattered:.035, cape_royal:.16 })[def.id] || .09;
+  const nativeDye = def.nativeCut && def.pants;
+  const reference = nativeDye ? ({ classic_pants:.064, canvas_pants:.56, leather_breeches:.096, sailor_trousers:.075 })[def.id]
+    : ({ classic_pants:.16, canvas_pants:.32, sailor_trousers:.32, leather_breeches:.12, cape_tattered:.035, cape_royal:.16 })[def.id] || .09;
   const hasTint = !!m.geometry.attributes._tint, hasBootDye = !!m.geometry.attributes._bootdye;
   mat.onBeforeCompile = (shader, renderer) => {
     previous?.call(mat, shader, renderer); Object.assign(shader.uniforms, U);
@@ -787,12 +845,12 @@ function fittedGearRecolor(m, def, hex) {
       float gold = float(hue>35.0 && hue<65.0 && sat>.55 && mx>.5);
       float neutralDark = float(sat<.20 && mx>.055 && mx<.75);
       float inkKeep = smoothstep(.018,.06,mx);
-      float dyeMask = ${kind==='pants'?(def.dyeY?`(1.0-smoothstep(${def.dyeY[0].toFixed(3)},${def.dyeY[1].toFixed(3)},vGearY))`:'(1.0-smoothstep(.565,.595,vGearY))')+' * (1.0-red) * (1.0-gold) * (1.0-step(2.5,vGearTag)*step(vGearTag,3.5))':kind==='boots'?(hasBootDye?'clamp(vGearBootDye,0.0,1.0)':'float((hue>10.0 && hue<75.0 && sat>.12) || neutralDark>.5) * (1.0-gold)'):'max(red,neutralDark) * (1.0-gold)'} * inkKeep;
+      float dyeMask = ${nativeDye ? '(1.0-step(2.5,vGearTag))' : kind==='pants'?(def.dyeY?`(1.0-smoothstep(${def.dyeY[0].toFixed(3)},${def.dyeY[1].toFixed(3)},vGearY))`:'(1.0-smoothstep(.565,.595,vGearY))')+' * (1.0-red) * (1.0-gold) * (1.0-step(2.5,vGearTag)*step(vGearTag,3.5))':kind==='boots'?(hasBootDye?'clamp(vGearBootDye,0.0,1.0)':'float((hue>10.0 && hue<75.0 && sat>.12) || neutralDark>.5) * (1.0-gold)'):'max(red,neutralDark) * (1.0-gold)'} * inkKeep;
       float dyeShade = clamp(dot(dyeBase,vec3(.2126,.7152,.0722))/${reference.toFixed(5)},.035,2.0);
       diffuseColor.rgb = mix(dyeBase,gearDye*dyeShade,clamp(dyeMask*gearDyeOn,0.0,1.0));
     `);
   };
-  mat.customProgramCacheKey = () => (cache?.() || '') + '|fitted-gear-dye-v1|' + kind + '|' + def.id + '|' + Number(hasTint) + (def.dyeY ? '|dy' + def.dyeY.join(',') : '');
+  mat.customProgramCacheKey = () => (cache?.() || '') + '|fitted-gear-dye-v2|' + (nativeDye ? 'cut-' : '') + kind + '|' + def.id + '|' + Number(hasTint) + (def.dyeY ? '|dy' + def.dyeY.join(',') : '');
   if (hasBootDye) { const k0 = mat.customProgramCacheKey; mat.customProgramCacheKey = () => k0() + '|bootmask'; }
   m.userData.gearRecolor = { kind, hex, uniforms: U, reference, hasTint, hasBootDye, ...(def.dyeY ? { dyeY: def.dyeY } : {}) };
   m.userData.texVerts = true; mat.needsUpdate = true; return true;
@@ -816,6 +874,48 @@ async function build(p, def, opts) {
   // (one per pirate, Low material). Ship crews (crewV4 sets p.forCrew) still bake the light Low file.
   const base = p.female ? 'female' : 'male', low = p.lod === 'lo', url = def.files[base][low && def.slot === 'outfit' && !p.forCrew ? 'hi' : p.lod];
   const body = p.atlasMeshes[0], skel = body.skeleton, names = skel.bones.map((b) => b.name);
+  // Cut on the player rig before touching the old texture/mesh loaders.
+  // Crew baking and older bodies continue to use their authored atlases.
+  if (p.v7 && !p.forCrew && (def.slot === 'outfit' || def.pants)) {
+    const palette = { ...def.tint, ...opts.colors };
+    const geo = def.pants ? new THREE.BufferGeometry() : tailoredTop(p.female,names,def.id,low,palette);
+    const ready = def.pants ? tailorTrousers(geo, p.female, names, def.id, low) : !!geo;
+    if (ready) {
+      const mat=itemMaterial({}, low, true);
+      const m = new THREE.SkinnedMesh(geo, mat);
+      m.name = 'item_' + def.id;
+      m.frustumCulled = false;
+      m.castShadow = !low && body.castShadow;
+      m.receiveShadow = !low && body.receiveShadow;
+      m.userData.ownGeo = true;
+      geo.userData.baseIndex = geo.index;
+      const itemDef = def.pants ? {...def, nativeCut:true} : def;
+      recolorItem(m,itemDef,opts.colors);
+      if (!low) finishGear(mat,(def.pants ? 'pants' : 'outfit')+' '+def.id);
+      body.parent.add(m); m.bind(skel,body.bindMatrix);
+      const it = { obj:m, cloth:true, nativeCut:true, hex:palette[def.backTint || 'shirt'] };
+      if (def.pants) {
+        pantsBand(it,Number(p.female));
+        const y = p.female ? .645 : .570;
+        geo.computeBoundingBox();
+        const hem = geo.boundingBox;
+        it.v5hide = p.female ? [{ v7fUnder:[hem.min.y+.019,y-.013],female:1 }]
+          : [{ v7mUnder:[hem.min.y+.023,y-.013],male:1 }];
+      } else {
+        const sleeveless = def.id === 'cloth_tank' || def.id === 'cloth_singlet';
+        const topY = sleeveless ? (p.female ? .762 : .691) : (p.female ? .852 : .800);
+        tankBand(it,topY,Number(p.female));
+        if (sleeveless) {
+          it.armhole = topY;
+          // The shoulders stay bare. Only skin behind the strap or chest
+          // panel can be removed, including when the upper arm swings in.
+          it.v5hide[0].v7Under[1] = p.female ? .855 : .803;
+        }
+        if (def.id === 'cloth_singlet') it.v5hide.push({ v7Under:[p.female ? .337 : .282, p.female ? .692 : .610], female:Number(p.female) });
+      }
+      return it;
+    }
+  }
   // [v381] the restored V7 male wears his native-space refit (no second v4->v5 warp); V7M_SKIP items keep the old path for now
   // [v7m paint] BANKSY "Redo the retardio face paint on v7 characters" (male): his own skin-mapped shell (body topology + weights, painted map,
   // alpha-masked to his skin texels: hair / beard / brows / eyes stay his) instead of the refit v5 mask. Male V7 only; female + v5 unchanged.
@@ -1985,6 +2085,7 @@ async function buildV5(p, def, opts, low, body, skel, names) {
     geo.computeBoundingSphere();
   }
   if (!p.female && p.v8 && !p.forCrew && !low && p.lod === 'hi' && def.id === 'boots_gold' && _v5geo.get(artURL)?.geo === g0) fitV8GoldShaft(geo);
+  if (p.v7 && !p.forCrew && def.boots) seatBootBuckles(geo,def.id);
   if (def.slot === 'cape' && !def.authoredCapeSkin) capeFollowLegs(g0, geo, skel, names);
   if (p.female && p.v8 && !p.forCrew && !low && def.id === 'suit' && _v5geo.get(artURL)?.geo === g0) shapeV8CaptainSleeve(geo, names);
   if (p.female && p.v7 && def.slot === 'outfit' && (def.longCoat || def.id === 'cloth_coat')) skirtFollowLegs(g0, geo, skel, names);   // [clothes v627] her coat skirts follow the thighs
@@ -2310,10 +2411,26 @@ function crownHairCap(p, crown) {
 }
 function crownHairlinePad(p, crown) { return crownHairCap(p, crown); }
 
-function drop(it) { for (const ob of [it.obj, it.decal, it.hairPad]) { if (!ob) continue; ob.parent?.remove(ob); ob.traverse((o) => { if (o.isMesh) { if (!o.userData.keepMat) o.material.dispose(); } }); } it.mixer?.stopAllAction(); }
+function drop(it) {
+  if (it.nativeCut) {
+    const geo = it.obj.geometry;
+    // The dyed colour belongs to this top, the rest lives in the pattern cache.
+    if (!geo.userData.sharedTop) {
+      if (geo.userData.basePos) geo.setAttribute('position',geo.userData.basePos);
+    } else {
+      for (const name of Object.keys(geo.attributes)) if (name !== 'color') geo.deleteAttribute(name);
+      geo.setIndex(null);
+    }
+    geo.dispose();
+  }
+  for (const ob of [it.obj, it.decal, it.hairPad]) { if (!ob) continue; ob.parent?.remove(ob); ob.traverse((o) => { if (o.isMesh) { if (!o.userData.keepMat) o.material.dispose(); } }); } it.mixer?.stopAllAction(); }
 export async function equip(p, id, opts = {}) {
   const def = ITEM_BY_ID[id]; if (!def) throw new Error('unknown item ' + id);
-  await p.ready; p.items ||= {}; p._eqTok ||= {}; const tok = (p._eqTok[def.slot] = {});
+  p._eqTok ||= {};
+  const tok = (p._eqTok[def.slot] = {});
+  await p.ready;
+  if (p._eqTok[def.slot] !== tok) return null;
+  p.items ||= {};
   const it = await build(p, def, opts);
   if (p.v7 && p.female && def.id === 'crown') it.obj?.traverse?.((o) => { if (o.isMesh && o.geometry?.attributes.position) { o.geometry = o.geometry.clone(); v7GrowHat(o.geometry, p); } });   // [v362] BANKSY t1920u: her hair poked out the crown's sides
   if (def.id === 'crown') openGoldCrown(p, it);
@@ -2322,8 +2439,10 @@ export async function equip(p, id, opts = {}) {
   p.items[def.slot] = { id, hide: def.hide, paint: def.paint, ...it, v5hide: def.v5 ? (it.v5hide || def.v5hide) : null }; applyHide(p); return it.obj;
 }
 export function unequip(p, slotOrId) {
-  const slot = ITEM_SLOTS.includes(slotOrId) ? slotOrId : ITEM_BY_ID[slotOrId]?.slot; if (!slot || !p.items?.[slot]) return;
-  p._eqTok[slot] = {}; drop(p.items[slot]); delete p.items[slot]; applyHide(p);
+  const slot = ITEM_SLOTS.includes(slotOrId) ? slotOrId : ITEM_BY_ID[slotOrId]?.slot; if (!slot) return;
+  if (p._eqTok) delete p._eqTok[slot];
+  if (!p.items?.[slot]) return;
+  drop(p.items[slot]); delete p.items[slot]; applyHide(p);
 }
 export const equipped = (p) => Object.fromEntries(Object.entries(p.items || {}).map(([s, it]) => [s, it.id]));
 export const equipAll = (p, ids, opts) => Promise.all(ids.map((id) => equip(p, id, opts)));

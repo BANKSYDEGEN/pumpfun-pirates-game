@@ -170,23 +170,26 @@ export function applyV8Finish(shader, female = false, femaleFlow = false) {
       // Reuse the authored texture/masks but remove the generic bright rim.
       // The finish follows the mesh curl direction and the real sunlight instead.
       ${femaleFlow ? `
-      // Splitting the comb field by the existing center part keeps the
-      // directional fibre ribbons alongside the actual swept locks.
-      float side8 = sqrt(vBind7.x*vBind7.x + .00001);
+      // Comb from the part out to the temples, then inward at the nape.
+      // On the braid, strands follow the chevrons. Below the tie they
+      // fan out vertically again. Bind coordinates keep the fibres in place.
+      float side8 = sqrt(vBind7.x*vBind7.x + .00002);
       float down8 = 1.38-vBind7.y;
-      float sweep8 = side8*.79 + down8*(.46+.25*smoothstep(-.21,.15,vBind7.z))
-        + .055*vBind7.z + .015*sin(down8*15.-vBind7.z*7.);
-      // The existing single braid gets shorter, gently oscillating fibres.
-      // These are shading details, not additional hair ribbons or meshes.
-      float plait8 = (1.-smoothstep(.062,.126,side8))*(1.-smoothstep(.83,1.015,vBind7.y))
-        *(1.-smoothstep(-.10,-.05,vBind7.z));
-      float braidComb8 = vBind7.x*.8 - .23*vBind7.z + .010*sin(vBind7.y*67. + side8*13.);
-      float comb8 = mix(sweep8,braidComb8,plait8);
-      float ribbon8 = sin(comb8*138. + .33*sin(down8*20.));
-      float ribbonAA8 = 1.-smoothstep(.50,2.2,fwidth(comb8*138.));
-      float fibre8 = comb8*418. + .42*sin(comb8*108.);
+      float front8 = smoothstep(-.17,.12,vBind7.z);
+      float back8 = side8 + .84*(vBind7.y-1.14)*(vBind7.y-1.14) + .16*vBind7.z;
+      float fringe8 = side8 - .71*down8 + .18*vBind7.z + .025*sin(12.*down8);
+      float sweep8 = mix(back8,fringe8,front8);
+      float plait8 = (1.-smoothstep(.07,.15,side8))*(1.-smoothstep(.85,1.04,vBind7.y))
+        *(1.-smoothstep(-.11,-.055,vBind7.z));
+      float knot8 = smoothstep(.428,.496,vBind7.y);
+      float braidComb8 = side8 - .86*(vBind7.y-.478)*knot8 + .13*vBind7.z
+        + .005*sin(vBind7.y*53.+vBind7.x*11.);
+      float comb8 = mix(sweep8,braidComb8+.43*plait8,plait8);
+      float bundle8 = comb8*142. + .47*sin(84.*comb8 + down8*5.);
+      float fibre8 = comb8*603. + .85*sin(bundle8*.72);
+      float ribbonAA8 = 1.-smoothstep(.52,2.55,fwidth(bundle8));
       float fibreAA8 = 1.-smoothstep(.48,2.6,fwidth(fibre8));
-      float strands8 = .63*ribbon8*ribbonAA8 + .37*sin(fibre8)*fibreAA8;
+      float strands8 = .54*sin(bundle8)*ribbonAA8 + .46*sin(fibre8)*fibreAA8;
       ` : `
       vec3 hairAxis8 = vec3(1.0, ${female ? '.23' : '.48'}, -.35);
       float comb8 = dot(vBind7,hairAxis8) + .0065*sin(vBind7.y*44.0);
@@ -194,6 +197,15 @@ export function applyV8Finish(shader, female = false, femaleFlow = false) {
       float fibreAA8 = 1.0-smoothstep(.58,2.8,fwidth(fibre8));
       float strands8 = sin(fibre8)*fibreAA8;
       `}
+      ${femaleFlow ? `
+      // Deeper roots under the part and a softer golden band along the
+      // sweep of the hair. Both remain proportional to the selected dye.
+      float roots8 = (1.-smoothstep(.012,.104,side8)) * smoothstep(1.17,1.355,vBind7.y);
+      float lock8 = sin(comb8*68.+.35*sin(31.*vBind7.y));
+      float hollow8 = smoothstep(.0,.92,lock8)*ribbonAA8;
+      float gloss8 = smoothstep(.74,1.,sin(vBind7.y*19.+side8*3.2-2.7));
+      outgoingLight *= 1. + hairMask8 * (.066*gloss8 - .20*roots8 - .123*hollow8);
+      ` : ''}
       float sheen8 = 0.0;
       #if NUM_DIR_LIGHTS > 0
         // Gradient cross-step follows a comb iso-line on the currently
@@ -211,7 +223,7 @@ export function applyV8Finish(shader, female = false, femaleFlow = false) {
         float light8 = clamp(dot(reflectedLight.directDiffuse,vec3(.2126,.7152,.0722))*2.7,0.0,1.0);
         sheen8 = broad8*facing8*light8*step(1e-24,flow2);
       #endif
-      outgoingLight *= 1.0 + skinMask8*skinGrain8*skinAA8*.035 + hairMask8*strands8*${femaleFlow ? '.091' : '.026'};
+      outgoingLight *= 1.0 + skinMask8*skinGrain8*skinAA8*.035 + hairMask8*strands8*${femaleFlow ? '.142' : '.026'};
       #if NUM_DIR_LIGHTS > 0
         // Shape the skin in wider shots as well as close-ups. A soft
         // terminator response and broad, restrained satin highlight use
@@ -228,14 +240,29 @@ export function applyV8Finish(shader, female = false, femaleFlow = false) {
         skinSatin8 *= skinSatin8;
         vec3 skinLight8 = directionalLights[0].color;
         skinLight8 /= max(1.0,max(skinLight8.r,max(skinLight8.g,skinLight8.b)));
+        // Restrict the moist lower arc to the painted iris. Preserve the
+        // original pupil, painted catchlights and closing eyelid.
+        vec2 irisXY8 = (vBind7.xy - (vBind7.x>0. ? v7EyeL.xy : v7EyeR.xy)) / v7FaceS.xy;
+        float irisOpen8 = mask7.b * (1.-lidK7) * (1.-smoothstep(.06,.80,v7Face.x));
+        float arc8 = smoothstep(.04,.67,-irisXY8.y)*(1.-smoothstep(.52,.92,length(irisXY8)));
+        vec2 specXY8 = irisXY8 - vec2(.36,.21) * half8.xy - vec2(-.34,.31);
+        float glint8 = 1.-smoothstep(.03,.16,length(specXY8));
+        outgoingLight += skinLight8 * irisOpen8 * smoothstep(.03,.42,skinNL8)
+          * (glint8*.37 + arc8*(.39*diffuseColor.rgb + vec3(.008,.017,.023)));
         outgoingLight += skinFace8 * skinLight8 * (
           diffuseColor.rgb * skinWrap8 * vec3(.128,.097,.071) +
           (.030 + .032*skinNV8) * skinSatin8 * smoothstep(.03,.43,skinNL8));
       #endif
 
-      // A soft restrained lobe preserves the hair dye instead of adding a
-      // second gold/white wash. Eyes, brows, skin finish and ink are not edited.
-      outgoingLight += diffuseColor.rgb*hairMask8*sheen8*(.116+strands8*${femaleFlow ? '.056' : '.023'});
+      outgoingLight += diffuseColor.rgb*hairMask8*sheen8*(${femaleFlow ? '.215+strands8*.104' : '.116+strands8*.023'});
+      ${femaleFlow ? `
+      // A narrower reflection along each lock also reads on near-black dyes.
+      #if NUM_DIR_LIGHTS > 0
+        float silky8 = broad8*broad8 * broad8 * facing8 * step(1e-24,flow2);
+        float key8 = smoothstep(.08,.68,dot(normal,directionalLights[0].direction));
+        outgoingLight += hairMask8 * silky8 * key8 * (.032+.014*strands8)
+          * min(vec3(1.),directionalLights[0].color*.58);
+      #endif` : ''}
       #include <opaque_fragment>`);
   return shader;
 }
@@ -278,61 +305,166 @@ function v7Material(src, p, low, tint) {
     `);
     if (!low) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
       float contour = pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.0);
-      outgoingLight += contour * (1.0-lidK7) * diffuseColor.rgb * vec3(0.16,0.145,0.12);
+      outgoingLight += contour * (1.0-lidK7) * ${v8 ? 'outgoingLight' : 'diffuseColor.rgb'} * vec3(0.16,0.145,0.12);
       #include <opaque_fragment>`);
     if (p._plaitFlow) {
       s.uniforms.uV8PlaitFlow = p._plaitFlow.offset;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float _v8Plait; uniform vec2 uV8PlaitFlow;')
-        .replace(' vBind7 = position;', ' vBind7 = position; transformed += vec3(uV8PlaitFlow.x,0.,-uV8PlaitFlow.y)*_v8Plait;');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float _v8Plait; uniform vec4 uV8PlaitFlow;')
+        .replace(' vBind7 = position;', `
+          vBind7 = position;
+          float swing8 = 1. - smoothstep(.32,.84,position.y);
+          float lift8 = 1. - smoothstep(uV8PlaitFlow.w-.18,uV8PlaitFlow.w,position.y);
+          transformed.x += _v8Plait * swing8 * uV8PlaitFlow.x;
+          transformed.z -= _v8Plait * (swing8*uV8PlaitFlow.y + lift8*uV8PlaitFlow.z);`);
     }
-    if (v8) applyV8Finish(s, p.female, !!p._plaitFlow);
+    if (v8) {
+      // Blend the head's large-scale curvature into the cheeks. Use the
+      // same skin transform as the lids so the light follows a turned head.
+      s.vertexShader = s.vertexShader.replace('vec3 fw7 = vec3(0., 0., 1.);',
+        'vec3 fw7 = vec3(position.x*3.8,(position.y-v7FaceY)*3.5,1.);'
+          .replace('v7FaceY', p.female ? '1.083' : '1.05'));
+      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `
+        #include <normal_fragment_maps>
+        float cheek8 = smoothstep(.064,.13,vBind7.z) * smoothstep(.88,.97,vBind7.y)
+          * smoothstep(.30,.86,mask7.r) * (1.-smoothstep(.10,.50,mask7.g+mask7.b));
+        normal = normalize(mix(normal,vFwd7,cheek8*.46));
+      `);
+      applyV8Finish(s, p.female, !!p._plaitFlow);
+    }
   };
-  m.customProgramCacheKey = () => v8 ? ('v8-look-directional-' + (p.female ? 'f' : 'm') + (p._plaitFlow ? '-plait-flow1' : '') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour') + (p._plaitFlow ? '-plait-flow1' : ''); return m;
+  m.customProgramCacheKey = () => v8 ? ('v8-look-iris-' + (p.female ? 'f' : 'm') + (p._plaitFlow ? '-plait-flow2' : '') + (low ? '-lo-display' : '')) : 'v7-tint-v5face' + (low ? '' : '-contour') + (p._plaitFlow ? '-plait-flow2' : ''); return m;
 }
 let _grad = null;
+// The supplied label is "<slot> <asset id>". Matching whole categories keeps
+// beard fibres, earrings and the leather surrounding a buckle distinct.
+function gearSurface(label) {
+  const [slot, asset = slot] = label.trim().toLowerCase().split(/\s+/);
+  if (!slot) return 'merged'; // sunglasses and shoulder birds share one mesh
+  if (slot === 'pants') return asset === 'leather_breeches' ? 'breeches' : 'pants';
+  if (slot === 'beard' || asset.startsWith('beard_')) return 'hair';
+  if (slot === 'boots' || /^(boots?|shoes?|sandals|leather|belt|eyes_eyepatch|eyepatch)(_|$)/.test(asset)) return 'leather';
+  if (/^(eyes_vr|eyes_sunglasses|sunglasses|laser)$/.test(asset)) return 'glass';
+  if (/^(hat_tricorn|hat_bicorne|tricorn|bicorne)$/.test(asset)) return 'hat';
+  if (/^crown/.test(asset)) return 'crown';
+  if (slot === 'ears' || /^(earring|hook|peg_gold|gold|metal|steel|silver|ring|chain|jewel|necklace)(_|$)/.test(asset)) return 'metal';
+  if (/^helmet/.test(asset)) return 'enamel';
+  if (asset === 'suit' || asset === 'cloth_coat') return 'coat';
+  return 'cloth';
+}
+
+// Reuse Three's shadowed, attenuated incident lights (sun, lamps and preview
+// lights). The painted ramp stays visible, with a continuous falloff across
+// each band. The two highlight widths share one half-vector per light.
+const GEAR_LIGHTING = `
+#include <lights_toon_pars_fragment>
+#undef RE_Direct
+#define RE_Direct RE_Direct_Gear
+vec3 gearSoft, gearSharp;
+void RE_Direct_Gear( const in IncidentLight lamp, const in vec3 p,
+    const in vec3 n, const in vec3 eye, const in vec3 clearcoatNormal,
+    const in ToonMaterial surface, inout ReflectedLight lit ) {
+  float nl = dot(n, lamp.direction);
+  vec3 ramp = getGradientIrradiance(n, lamp.direction);
+  vec3 roll = vec3(.21 + .91*smoothstep(-.62, 1., nl));
+  lit.directDiffuse += mix(ramp,roll,.58) * lamp.color * BRDF_Lambert(surface.diffuseColor);
+  vec3 h = lamp.direction + eye;
+  float nh = saturate(dot(n,h)*inversesqrt(max(dot(h,h),1e-7)));
+  float broad = nh*nh; broad *= broad; broad *= broad; broad *= broad;
+  float tight = broad*broad; tight *= tight;
+  lit.directSpecular += (gearSoft*broad + gearSharp*tight) * lamp.color * saturate(nl);
+}
+`;
+
 // Finish the fitted item after dye, glow, rig and cape hooks have been installed.
-// Bind-space fibres follow the animated cloth. Filter below pixel size to avoid shimmer.
 export function finishGear(mat, slot = '') {
   if (!mat?.isMeshToonMaterial) return mat;
-  const metal = /hook|gold|ring|chain|crown|jewel|necklace|ear|buckle|metal|steel|silver/i.test(slot);
-  const leather = /boot|belt|patch|leather|tricorn|shoe/i.test(slot);
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
-  const finish = metal ? 'metal' : leather ? 'leather' : 'cloth';
-  // Only Ultra apparel gets the two-scale directional fabric treatment;
-  // baseline High, phone materials and accessories keep the existing pass.
-  const woven = gfxFlags.ultra && finish === 'cloth' && /^(outfit|pants|cape)(?:\s|$)/i.test(slot);
+  const finish = gearSurface(slot);
+  const pants = finish === 'pants' || finish === 'breeches';
+  const fabric = finish === 'cloth' || finish === 'coat' || finish === 'pants';
+  const leather = finish === 'leather' || finish === 'hat' || finish === 'breeches';
+  const lenses = finish === 'glass' || finish === 'merged';
+  const woven = gfxFlags.ultra && fabric && /^(outfit|pants|cape)(?:\s|$)/i.test(slot);
+  const fine = !gfxFlags.phoneMode && !gfxFlags.compact;
   mat.onBeforeCompile = function (s,r) {
     prev.call(this,s,r);
-    if (finish === 'cloth') {
-      s.vertexShader = 'varying vec3 vWeave;\n' + s.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n vWeave = position;');
-      s.fragmentShader = 'varying vec3 vWeave;\n' + s.fragmentShader.replace('#include <opaque_fragment>', woven ? `
-        // Object-space warp and weft stay attached when the garment bends.
-        vec2 thread = (vWeave.xy + vWeave.z * vec2(.70,-.40)) * 405.0;
-        vec2 txAA = fwidth(thread);
-        float filterK = 1.0 - smoothstep(.45,2.6,max(txAA.x,txAA.y));
-        float warp = sin(thread.x + .27*sin(thread.y*.5));
-        float weft = sin(thread.y - .27*sin(thread.x*.5));
-        float interlace = warp*weft;
-        float yarn = sin(thread.x*.18 + thread.y*.07)*sin(thread.y*.14);
-        float yarnAA = 1.0 - smoothstep(.35,1.0,max(txAA.x,txAA.y)*.25);
-        float grazing = 1.0-clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
-        outgoingLight *= 1.0 + .065*interlace*filterK + .027*yarn*yarnAA;
-        outgoingLight += diffuseColor.rgb * grazing*grazing*grazing * (.036+.020*warp*filterK);
-        #include <opaque_fragment>` : `
-        vec2 thread = (vWeave.xy+vWeave.z*vec2(.7,-.4))*370.0;
-        float filterK = 1.0-smoothstep(.55,2.7,max(fwidth(thread.x),fwidth(thread.y)));
-        outgoingLight *= 1.0+.052*sin(thread.x)*sin(thread.y)*filterK;
+    // Use bind space, so the grain follows the animated garment. When the
+    // renderer merges a bird with sunglasses, keep it out of the lens mask.
+    const bird = finish === 'merged' && s.vertexShader.includes('attribute float aBird;');
+    const tagged = pants || finish === 'coat' || finish === 'hat';
+    const tag = tagged ? '_tint' : bird ? 'aBird' : '0.';
+    const attribute = tagged && !s.vertexShader.includes('attribute float _tint;') ? 'attribute float _tint;\n' : '';
+    s.vertexShader = attribute + 'varying vec4 vGearSurface;\n' + s.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vGearSurface = vec4(position, ' + tag + ');');
+    // Classify metal before shoe dye, using the fixed vertex colours of
+    // buckles, toe caps and fittings. A gold fabric dye stays fabric.
+    const hard = finish === 'metal' ? '1.' :
+      finish === 'crown' ? 'max(gearBrass, smoothstep(.26,.70,gearPeak))' :
+      finish === 'leather' ? 'max(gearBrass, gearSteel)' :
+      pants ? 'gearBrass * gearBelt' :
+      tagged ? 'gearBrass * (1.0-step(0.,vGearSurface.w))' :
+      finish === 'glass' ? '1.' :
+      finish === 'merged' ? 'step(.91,vGearSurface.y) * step(.065,vGearSurface.z) * (1.-step(.5,vGearSurface.w))' : '0.';
+    const soft = leather ? '.045' : finish === 'pants' ? 'mix(.010,.045,gearBelt)' : finish === 'enamel' ? '.058' : finish === 'hair' ? '.016' : '.010';
+    s.fragmentShader = 'varying vec4 vGearSurface;\n' + s.fragmentShader
+      .replace('#include <lights_toon_pars_fragment>', GEAR_LIGHTING)
+      .replace('#include <lights_toon_fragment>', `
+        #include <lights_toon_fragment>
+        vec3 gearBase = diffuseColor.rgb;
+        ${finish === 'crown' ? '' : `#if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+          gearBase = vColor.rgb;
+        #endif`}
+        float gearPeak = max(gearBase.r,max(gearBase.g,gearBase.b));
+        float gearBrass = smoothstep(.16,.36,gearBase.r) * smoothstep(.041,.12,gearBase.g-gearBase.b);
+        // White vertex colours carry the original painted texture.
+        float gearSteel = smoothstep(.25,.43,min(gearBase.r,min(gearBase.g,gearBase.b))) * (1.-smoothstep(.69,.93,gearPeak));
+        // Match the fitted trousers' dye exclusion for the belt and fittings.
+        float gearBelt = ${pants ? 'step(2.5,vGearSurface.w)*step(vGearSurface.w,3.5) * (1.-step(.99,min(gearBase.r,min(gearBase.g,gearBase.b))))' : '0.'};
+        float gearHard = ${hard};
+        float gearVisible = ${lenses ? '1.' : leather ? '.11+.89*smoothstep(.004,.022,gearPeak)' : 'smoothstep(.008,.028,gearPeak)'};
+        vec3 gearGlint = ${lenses ? 'vec3(.72,.87,1.)' : 'mix(vec3(.88,.95,1.),vec3(1.,.76,.36),gearBrass)'};
+        gearSoft = mix(vec3(${soft}), gearGlint*.084, gearHard) * gearVisible;
+        gearSharp = mix(vec3(${leather ? '.016' : finish === 'enamel' ? '.041' : '0.'}), gearGlint*.30, gearHard) * gearVisible;
+      `)
+      .replace('#include <opaque_fragment>', `
+        vec3 vWeave = vGearSurface.xyz;
+        float finishEdge = 1.-saturate(dot(normal,geometryViewDir));
+        float gearFresnel = finishEdge * finishEdge * finishEdge;
+        ${woven ? `
+          vec2 thread = (vWeave.xy + vWeave.z * vec2(.70,-.40)) * 567.0;
+          vec2 txAA = fwidth(thread);
+          float filterK = 1.0 - smoothstep(.45,2.6,max(txAA.x,txAA.y));
+          float warp = sin(thread.x + .27*sin(thread.y*.5));
+          float weft = sin(thread.y - .27*sin(thread.x*.5));
+          float interlace = warp*weft;
+          float yarn = sin(thread.x*.18 + thread.y*.07)*sin(thread.y*.14);
+          float yarnAA = 1.0 - smoothstep(.35,1.0,max(txAA.x,txAA.y)*.25);
+          outgoingLight *= 1.0 + (.061*interlace*filterK + .026*yarn*yarnAA)*(1.-max(gearHard,gearBelt));
+        ` : fabric && fine ? `
+          vec2 thread = (vWeave.xy+vWeave.z*vec2(.7,-.4))*370.0;
+          float filterK = 1.0-smoothstep(.55,2.7,max(fwidth(thread.x),fwidth(thread.y)));
+          outgoingLight *= 1.0+.056*sin(thread.x)*sin(thread.y)*filterK*(1.-max(gearHard,gearBelt));
+        ` : leather && fine ? `
+          vec2 grain = (vWeave.xy + vec2(.44,-.73)*vWeave.z)*393.;
+          vec2 grainWidth = fwidth(grain);
+          float grainFade = 1.-smoothstep(.50,2.2,max(grainWidth.x,grainWidth.y));
+          float grainValue = sin(grain.x+.87*sin(grain.y))*sin(grain.y*.79+.63*sin(grain.x));
+          reflectedLight.directSpecular *= 1.+.29*grainValue*grainFade*(1.-gearHard);
+        ` : finish === 'hair' && fine ? `
+          float lock = (vWeave.x-vWeave.z*.36+.009*sin(vWeave.y*37.))*364.;
+          outgoingLight *= 1.+.077*sin(lock)*(1.-smoothstep(.53,2.4,fwidth(lock)));
+        ` : ''}
+        outgoingLight *= 1. + gearFresnel * ${fabric ? '.14' : '.095'};
+        outgoingLight += reflectedLight.directSpecular;
+        #if NUM_HEMI_LIGHTS > 0
+          vec3 gearReflection = reflect(-geometryViewDir,normal);
+          vec3 gearSky = getHemisphereLightIrradiance(hemisphereLights[0],gearReflection);
+          outgoingLight += gearSky * gearGlint * gearVisible * gearHard *
+            ${lenses ? '(.042 + .18*gearFresnel)' : '(.066 + .12*gearFresnel)'};
+        #endif
         #include <opaque_fragment>`);
-    }
-    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
-      float finishEdge = 1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0);
-      float shine = clamp(dot(normal,normalize(vec3(-.48,.68,.57)+normalize(vViewPosition))),0.0,1.0);
-      outgoingLight += diffuseColor.rgb * finishEdge*finishEdge * ${metal?'0.27':leather?'0.13':'0.09'};
-      ${metal ? 'outgoingLight += vec3(.46,.42,.32)*pow(shine,48.0);' : leather ? 'outgoingLight += vec3(.078,.065,.049)*pow(shine,16.0);' : ''}
-      #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => key+'|gear-'+finish+(woven ? '-woven-v2' : '');
+  mat.customProgramCacheKey = () => key+'|gear-'+finish+(woven ? '-woven-v2' : '')+(fine ? '-fine' : '-light')+'-lit1';
   return mat;
 }
 export function gradient() {
@@ -438,7 +570,7 @@ function hairRim(g, rings = 2) {
   for (let i = 0; i < n; i++) if (tw[wid[i]] === iH && Math.round(T.getX(i)) === -1) { T.setX(i, iH); C.setXYZ(i, hc[0], hc[1], hc[2]); }
   T.needsUpdate = true; C.needsUpdate = true;
 }
-const femaleV8HairGeo = new WeakMap();
+const femaleV8HairGeo = new WeakMap(), plaitOnlyGeo = new WeakMap();
 export function softenFemaleV8HairNormals(position, normal, tint) {
   if (!position || !normal || !tint || position.count !== normal.count || position.count !== tint.count) return null;
   const groups = new Map();
@@ -473,51 +605,53 @@ const v8HairRefine = typeof location === 'undefined' || new URLSearchParams(loca
 // Low keeps its V7 shading and textures. Opt-in while physical iPhones are untested.
 const lowPlaitPreview = typeof location !== 'undefined' && new URLSearchParams(location.search).get('pirateHairLow') === '1';
 const v8PlaitFlow = typeof location === 'undefined' || new URLSearchParams(location.search).get('pirateHairFlow') !== '0';
-// One bind-space mask for the known native shell. Weld exact seams and let
-// only proven hair and its coincident UV seam copies follow the rear plait.
-// The neck, crown, face, front locks, rig, indices and rest pose stay put.
+// The female GLB stores hair, skin and even the braid tie in one mesh.
+// Grow from the tip through welded UV seams, stopping below the junction
+// with the neck. This includes inner faces and the tie regardless of tint.
+// The byte attribute is shared by fitting, skin weights and the swing shader.
 export function femaleV8PlaitMask(src) {
   const P = src.getAttribute('position'), T = src.getAttribute('_tint'), I = src.getIndex();
   if (!P || !T || !I || P.count !== 27268 || P.count !== T.count) return null;
-  const hair = TINTS.indexOf('hair'), n = P.count, rep = new Uint32Array(n);
-  const ids = new Map(), w = new Float32Array(n);
-  for (let i=0;i<n;i++) {
-    const x=P.getX(i), y=P.getY(i), z=P.getZ(i);
-    const k=[x,y,z].map(v=>Math.round(v*20000)).join(',');
-    if(!ids.has(k))ids.set(k,i);
-    const a=rep[i]=ids.get(k);
-    if(Math.round(T.getX(i))!==hair || y>.85 || Math.abs(x)>.089 || z>=-.052)continue;
-    const yFall=1-THREE.MathUtils.smoothstep(y,.34,.85);
-    const side=(1-THREE.MathUtils.smoothstep(Math.abs(x),.047,.089))*(1-THREE.MathUtils.smoothstep(z,-.09,-.052));
-    w[a]=Math.max(w[a],yFall*side);
-  }
-  // Actual triangle connectivity pins the boundary, unlike relying on tint
-  // alone. Limit motion growth along adjacent edges so the plait can shift
-  // while no bordering skin/paint triangle stretches into a sliver.
-  const nEdge=[], caps=[];
-  const edge=(a,b)=>{
-    if(a===b || (!w[a]&&!w[b]))return;
-    const len=Math.hypot(P.getX(a)-P.getX(b),P.getY(a)-P.getY(b),P.getZ(a)-P.getZ(b));
-    nEdge.push(a,b);caps.push(len*17);
+  const n = P.count, ids = new Map(), rep = new Int32Array(n).fill(-1);
+  const parent = new Int32Array(n);
+  const root = i => {
+    while (i !== parent[i]) i = parent[i] = parent[parent[i]];
+    return i;
   };
-  for(let i=0;i<I.count;i+=3){
-    const a=rep[I.getX(i)], b=rep[I.getX(i+1)], c=rep[I.getX(i+2)];
-    edge(a,b); edge(b,c); edge(c,a);
+  const join = (a,b) => { if (a >= 0 && b >= 0) parent[root(a)] = root(b); };
+  let tip = -1;
+  for (let i = 0; i < n; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    if (y < .28 || y > .78 || Math.abs(x) > .10 || z >= -.075) continue;
+    const key = Math.round(x*20000)+','+Math.round(y*20000)+','+Math.round(z*20000);
+    if (!ids.has(key)) { ids.set(key, i); parent[i] = i; }
+    rep[i] = ids.get(key);
+    if (Math.round(T.getX(i)) === TINTS.indexOf('hair') && (tip < 0 || y < P.getY(tip))) tip = i;
   }
-  for(let it=0;it<24;it++){
-    let touched=false;
-    for(let i=0;i<caps.length;i++){
-      const a=nEdge[2*i],b=nEdge[2*i+1], d=caps[i];
-      if(w[a]>w[b]+d+1e-5){w[a]=w[b]+d;touched=true;}
-      else if(w[b]>w[a]+d+1e-5){w[b]=w[a]+d;touched=true;}
+  if (tip < 0) return null;
+  for (let i = 0; i < I.count; i += 3) {
+    const a = rep[I.getX(i)], b = rep[I.getX(i+1)], c = rep[I.getX(i+2)];
+    join(a,b); join(b,c); join(c,a);
+  }
+  const plait = root(rep[tip]), weights = new Uint8Array(n), smooth = THREE.MathUtils.smoothstep;
+  for (let i = 0; i < n; i++) {
+    const y = P.getY(i);
+    if (y < .74) {
+      if (rep[i] >= 0 && root(rep[i]) === plait) weights[i] = 255;
+      continue;
     }
-    if(!touched)break;
+    // Blend into the sculpted hair over the nape and taper to zero at
+    // the shoulder line, fixing the seam where the plait joins the head.
+    if (y >= 1.06 || P.getZ(i) >= -.073) continue;
+    const side = 1 - smooth(Math.abs(P.getX(i)), .067, .18);
+    const back = 1 - smooth(P.getZ(i), -.116, -.073);
+    const nape = side * back * (1 - smooth(y, .845, 1.06));
+    const strand = rep[i] >= 0 && root(rep[i]) === plait ? 1 : 0;
+    weights[i] = Math.round(255 * THREE.MathUtils.lerp(strand, nape, smooth(y, .74, .78)));
   }
-  const out=new Uint8Array(n);
-  for(let i=0;i<n;i++)out[i]=Math.round(255*w[rep[i]]);
-  return new THREE.BufferAttribute(out,1,true);
+  return new THREE.BufferAttribute(weights, 1, true);
 }
-export function stepFemaleV8Plait(flow, dt, clip, footState, dressed) {
+export function stepFemaleV8Plait(flow, dt, clip, footState, dressed, cape = null) {
   const cap=Math.max(0,Math.min(.05,Number.isFinite(dt)?dt:0));
   const wet=/^(swim|tread|climb|hop|canoe)$/.test(footState||'');
   // Small inertia instead of snapped on/off at walk and run transitions.
@@ -525,14 +659,18 @@ export function stepFemaleV8Plait(flow, dt, clip, footState, dressed) {
   flow.energy += (demand-flow.energy)*(1-Math.exp(-cap*7));
   flow.phase = (flow.phase+cap*(3.5+7*flow.energy))%(Math.PI*2);
   const swing=(.003+.031*flow.energy)*(dressed?.72:1);
-  flow.offset.value.set(Math.sin(flow.phase)*swing,.010+(.003+.022*flow.energy)*(.5+.5*Math.cos(flow.phase*2)));
+  // Share the animated cape's actual lift and collar height. The tail stays
+  // seated on the same folds from dry land through swimming and back.
+  flow.offset.value.set(Math.sin(flow.phase)*swing, .010+(.003+.022*flow.energy)*(.5+.5*Math.cos(flow.phase*2)),
+    cape?.uLyT?.value || 0, cape?.uLyB?.value?.y || 0);
 }
 function femaleV8HairGeometry(src, motionOnly = false) {
-  if (femaleV8HairGeo.has(src)) return femaleV8HairGeo.get(src);
+  const cache = motionOnly ? plaitOnlyGeo : femaleV8HairGeo;
+  if (cache.has(src)) return cache.get(src);
   const { position, normal, _tint } = src.attributes;
   const softened = motionOnly ? null : softenFemaleV8HairNormals(position, normal, _tint);
-  const plait = v8PlaitFlow ? femaleV8PlaitMask(src) : null;
-  if (!softened && !plait) { femaleV8HairGeo.set(src, src); return src; }
+  const plait = femaleV8PlaitMask(src);
+  if (!softened && !plait) { cache.set(src, src); return src; }
   const geometry = new THREE.BufferGeometry();
   geometry.name = src.name;
   geometry.setIndex(src.index);
@@ -543,7 +681,7 @@ function femaleV8HairGeometry(src, motionOnly = false) {
   geometry.boundingBox = src.boundingBox; geometry.boundingSphere = src.boundingSphere;
   geometry.groups = src.groups; geometry.drawRange = src.drawRange;
   geometry.userData = { ...src.userData };
-  femaleV8HairGeo.set(src, geometry);
+  cache.set(src, geometry);
   return geometry;
 }
 
@@ -574,9 +712,9 @@ export class PirateGLB {
       if (!o.isMesh) return;
       if (this.v7 && o.userData.v7) {
         const lowPlait = low && this._lowPlaitLocal && lowPlaitPreview && v8PlaitFlow && this._url === PIRATE_GLB.female.lo;
-        if (this.female && v8HairRefine && o.isSkinnedMesh && ((this.v8 && !low) || lowPlait)) {
-          o.geometry = femaleV8HairGeometry(o.geometry, low);
-          if (o.geometry.hasAttribute('_v8Plait')) this._plaitFlow ||= { phase: 0, energy: 0, offset: { value: new THREE.Vector2(0,.0115) } };
+        if (this.female && v8HairRefine && o.isSkinnedMesh && this._url === PIRATE_GLB.female[this.lod]) {
+          o.geometry = femaleV8HairGeometry(o.geometry, low || !this.v8);
+          if (((this.v8 && !low) || lowPlait) && v8PlaitFlow && o.geometry.hasAttribute('_v8Plait')) this._plaitFlow ||= { phase: 0, energy: 0, offset: { value: new THREE.Vector4(0,.0115,0,0) } };
         }
         o.material = v7Material(o.material, this, low, o.userData.v7tint);
         return;
@@ -588,6 +726,12 @@ export class PirateGLB {
     this.v5 = this.v7; this.warp = null; scene.traverse((o) => { if (/^v5_/.test(o.name)) this.v5 = true; });
     if (this.v5) for (const o of this.atlasMeshes) { o.userData.v5 = true; try { this.warp ||= JSON.parse(o.userData.v5warp || 'null'); } catch {} } // [v121]
     if (this.v5 && this.warp) for (const o of this.atlasMeshes) o.userData.warp = this.warp;
+    // The plait belongs to the body. A fresh pirate can run before any
+    // gear is equipped. Resolve this after both modules have initialized.
+    if (this.female && this.atlasMeshes.some(o=>o.geometry.hasAttribute('_v8Plait'))) {
+      const { initializeFemaleHair } = await import('./pirateItems.js');
+      initializeFemaleHair(this);
+    }
     // [v138] the eye decal stays front-only: drawn both sides it showed through the hair as blue specks on the back of Low heads
     if (this.v5 && !this.v7) prepV5Body(scene, this.lod);   // [v138] (shared with the crew bake: js/crewV4.js)
     if (low && !this.v7) this._mergeLow(scene);
@@ -647,11 +791,12 @@ export class PirateGLB {
     u.set(b, m); }
   update(dt) { // [Emerly perf-v304] distance LOD on the mixer (posts still run when near / mid so swim + zipline grips stay live)
     if (this._face) this._faceTick(dt);
-    if (this._plaitFlow) stepFemaleV8Plait(this._plaitFlow, dt, this.clip, this.footState, !!(this.items?.outfit || this.items?.cape));
     const step = OPT_ON ? animStep(this, dt) : dt;
     if (step > 0) { this.mixer?.update(step); for (const k in this.items || {}) this.items[k]?.mixer?.update(step); }
     else if (this._zip?.w > 0 || this._sw?.w > 0) { /* keep procedural grips / swim when layered even if mixer skipped */ }
     if (this.posts && (step > 0 || this._zip?.w > 0 || this._sw?.w > 0 || (this.root?.userData?.emote))) for (const x of this.posts) x.fn.call(this, dt);
+    if (this._plaitFlow) stepFemaleV8Plait(this._plaitFlow, dt, this.clip, this.footState,
+      !!(this.items?.outfit || this.items?.cape), this.items?.cape?.obj?.userData?.layer?.U);
   }   // items: js/pirateItems.js (parrot idle)
   stats() { let tris = 0, calls = 0; this.root.traverse((o) => { if (!o.isMesh) return; const g = o.geometry; const t = (g.index ? g.index.count : g.attributes.position.count) / 3; tris += t; calls += Array.isArray(o.material) ? g.groups.length || o.material.length : 1; }); return { tris: Math.round(tris), calls }; }
 }

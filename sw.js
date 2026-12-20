@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v833'; // Rain and snow accumulate on outdoor Harbor surfaces.
+const VERSION = 'pfp-v834'; // Rebuild pirate wardrobe fits and braid motion.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
 // prev: const VERSION = 'pfp-v825'; // Optimize phone VRAM/crashes and PC+phone FPS
 // prev: const VERSION = 'pfp-v823'; // Harbor Plaza's winter tree and grounded cottage lanterns
@@ -145,6 +145,7 @@ const SHELL = [
   "./js/petRig.js", "./js/petMotion.js", "./js/onfoot/pets.js", "./js/features.js", "./js/graphicsBudget.js", "./js/onfoot/followPath.js", // [v198] Raul: ground pets that follow you (rig + gait), parrot flight
   "./js/carryWeapons.js", "./js/carryRules.js", // [v202] Raul: the carried sword + back musket
   "./js/pirateItems.js", // [Raul] pirate items (crown, tricorn, hooks, peg legs, shirt, suit) behind js/pirateGear.js
+  "./js/pirateTailoring.js", "./js/trouserFit.js",
   "./js/crewV4.js", // V7 shared ship crew templates
   "./js/crewNativeV7.js",
   "./js/crewAiPilly.js",

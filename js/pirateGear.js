@@ -731,7 +731,9 @@ export function setBodyLook(p, { skinColor = 0, hairColor = 0, eyeColor = 0 } = 
 // and hem. Under the tank, her torso's top verts take the tank colour (restored when it comes off); the braid ties keep theirs.
 const _tankBase = new WeakMap();   // mesh -> { geo, idx, rgb } original COLOR_0 of the torso top
 function tankTop(p, hex) {
-  if (!p.v5) return; const iSh = TINTS.indexOf('shirt'), col = new THREE.Color();
+  // The native tank is a separate mesh. Copying a dressed body's colour
+  // buffer here also freezes its cape-adjusted hair as the new rest pose.
+  if (!p.v5 || p.v7) return; const iSh = TINTS.indexOf('shirt'), col = new THREE.Color();
   for (const o of p.atlasMeshes || []) {
     let st = _tankBase.get(o); const T = o.geometry.attributes._tint; if (!T || !o.geometry.attributes.color) continue;
     if (!hex) { if (st && st.on && st.geo === o.geometry) { const c = o.geometry.attributes.color; st.idx.forEach((v, k) => c.setXYZ(v, st.rgb[k * 3], st.rgb[k * 3 + 1], st.rgb[k * 3 + 2])); c.needsUpdate = true; st.on = false; } continue; }
