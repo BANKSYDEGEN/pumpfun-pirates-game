@@ -88,18 +88,53 @@ function move(actor,u,t){const c=actor.seat,[role,sx,ph,span]=c.info;let x=c.o[0
  else {const s=fract(t*.9/Math.max(1,span*2)+ph);z+=span*(.5-Math.abs(s*2-1));yaw=s<.5?0:Math.PI;if(span>0)clip='walk';const A=u.uDk.value,B=u.uDk2.value;if(B.z>.5&&span>=0){const f=z<A.y?.25+(z-A.x)/A.z:.72+(z-A.y)/A.w,q=(f-.47)*2;y=B.x*(.5+.5*q*q)-B.y;}}
  const p=actor.motion;p.x=x;p.y=y;p.z=z;p.yaw=yaw;p.clip=clip;p.at=at;p.hidden=c.cap&&u.uCapOff.value>.5;p.size=u.uS.value/1.35*(role>1.5&&role<2.5?span:1);return p;
 }
-function update(state,t,dt,frame){const u=state.mesh.material.uniforms;for(const b of state.batches){if(b.T.faceFrame!==frame){b.T.faceFrame=frame;b.T.p._faceTick(dt);}for(let i=0;i<b.actors.length;i++){const a=b.actors[i],p=move(a,u,t),clip=b.T.p.clips[p.clip]||b.T.p.clips.idle;
- if(a.clip!==p.clip){a.mixer.stopAllAction();a.action=a.mixer.clipAction(clip);a.action.play();a.clip=p.clip;}a.action.time=p.clip==='cannon'?THREE.MathUtils.clamp(p.at,0,Math.max(0,clip.duration-.001)):THREE.MathUtils.euclideanModulo(p.at,Math.max(.001,clip.duration));a.mixer.update(0);a.root.updateMatrixWorld(true);a.skeleton.update();b.data.set(a.skeleton.boneMatrices,i*b.stride);
- pos.set(p.x,p.y,p.z);quat.setFromAxisAngle(Y,p.yaw);const k=p.hidden?1e-7:b.T.k*p.size;scale.setScalar(k);mat.compose(pos,quat,scale);normalise.makeTranslation(0,-b.T.y0,0);mat.multiply(normalise);
- for(let j=0;j<b.draws.length;j++){const M=worldMatrix.copy(mat).multiply(b.T.meshes[j].source.isSkinnedMesh?b.T.meshes[j].local:a.parts[j].matrixWorld);b.draws[j].setMatrixAt(i,M);}}
- b.palette.needsUpdate=true;for(const m of b.draws)m.instanceMatrix.needsUpdate=true;}}
+// Absolute-time deck clips spend most of their time on the exact first
+// cannon keyframe. Keep that sample and the static station matrices instead
+// of re-evaluating every bone, garment and instance for every render pass.
+export function updateNativeCrew(state,t,dt,frame){
+ const u=state.mesh.material.uniforms;
+ for(const b of state.batches){
+  if(b.T.faceFrame!==frame){b.T.faceFrame=frame;b.T.p._faceTick(dt);}
+  let paletteDirty=false;
+  const dirty=b.dirtyMatrices||(b.dirtyMatrices=new Uint8Array(b.draws.length));dirty.fill(0);
+  for(let i=0;i<b.actors.length;i++){
+   const a=b.actors[i],p=move(a,u,t),clip=b.T.p.clips[p.clip]||b.T.p.clips.idle;
+   const clipChanged=a.clip!==p.clip;
+   if(clipChanged){a.mixer.stopAllAction();a.action=a.mixer.clipAction(clip);a.action.play();a.clip=p.clip;}
+   const time=p.clip==='cannon'?THREE.MathUtils.clamp(p.at,0,Math.max(0,clip.duration-.001)):THREE.MathUtils.euclideanModulo(p.at,Math.max(.001,clip.duration));
+   const poseChanged=clipChanged||a.poseTime!==time;
+   if(poseChanged){
+    a.action.time=time;a.mixer.update(0);a.root.updateMatrixWorld(true);a.skeleton.update();
+    b.data.set(a.skeleton.boneMatrices,i*b.stride);a.poseTime=time;paletteDirty=true;
+   }
+   const k=p.hidden?1e-7:b.T.k*p.size;
+   const q=a.lastTransform;
+   const moved=!q||q.x!==p.x||q.y!==p.y||q.z!==p.z||q.yaw!==p.yaw||q.k!==k;
+   if(!moved&&!poseChanged)continue;
+   const next=a.lastTransform ||= {};
+   next.x=p.x;next.y=p.y;next.z=p.z;next.yaw=p.yaw;next.k=k;
+   pos.set(p.x,p.y,p.z);quat.setFromAxisAngle(Y,p.yaw);scale.setScalar(k);mat.compose(pos,quat,scale);
+   normalise.makeTranslation(0,-b.T.y0,0);mat.multiply(normalise);
+   for(let j=0;j<b.draws.length;j++){
+    const part=b.T.meshes[j],skin=part.source.isSkinnedMesh;
+    // Skinned meshes use the palette for local motion; only rigid gear
+    // needs a rewritten matrix when a bone changes at a fixed station.
+    if(!moved&&skin)continue;
+    const M=worldMatrix.copy(mat).multiply(skin?part.local:a.parts[j].matrixWorld);
+    b.draws[j].setMatrixAt(i,M);dirty[j]=1;
+   }
+  }
+  if(paletteDirty)b.palette.needsUpdate=true;
+  for(let j=0;j<b.draws.length;j++)if(dirty[j])b.draws[j].instanceMatrix.needsUpdate=true;
+ }
+}
 const worldMatrix=new THREE.Matrix4();
 function showProps(state){const source=state.mesh.geometry;if(state.propsSource!==source||!state.props){state.props?.geometry.dispose();state.props?.removeFromParent();const g=new THREE.BufferGeometry();for(const [n,a]of Object.entries(source.attributes))g.setAttribute(n,a);const parts=source.attributes.aPart,indices=source.index.array,out=[];for(let i=0;i<indices.length;i+=3)if(parts.getX(indices[i])>=4.5&&parts.getX(indices[i+1])>=4.5&&parts.getX(indices[i+2])>=4.5)out.push(indices[i],indices[i+1],indices[i+2]);g.setIndex(new THREE.BufferAttribute(new indices.constructor(out),1));state.props=new THREE.Mesh(g,state.mesh.material);state.props.name='crew-wheel-and-telescope';state.props.onBeforeRender=(...args)=>state.mesh.onBeforeRender.apply(state.mesh,args);state.props.frustumCulled=false;state.propsSource=source;state.group.add(state.props);}state.mesh.visible=false;}
 function register(scene){if(scenes.has(scene))return;scenes.add(scene);const previous=scene.onBeforeRender;let last=0;
  scene.onBeforeRender=function(renderer,sc,camera,...args){previous?.call(this,renderer,sc,camera,...args);camera.getWorldPosition(cameraP);frustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));candidates.length=0;
  for(const s of states){if(s.disposed||s.scene!==scene)continue;let root=s.lod,seen=true;for(;root.parent;root=root.parent)if(!root.visible)seen=false;if(root!==scene||!seen)continue;s.lod.update(camera);s.group.getWorldPosition(worldP);s.distance=worldP.distanceToSquared(cameraP);sphere.center.copy(worldP);if(s.ready&&s.distance<(s.low?24:36)**2&&frustum.intersectsSphere(sphere))candidates.push(s);s.group.visible=false;s.mesh.material.uniforms.uNativeCrew.value=0;}
  candidates.sort((a,b)=>a.distance-b.distance);const now=performance.now()/1000,dt=Math.min(.05,Math.max(0,now-last));last=now;
- for(let i=0;i<Math.min(candidates.length,candidates[0]?.low?1:2);i++){const s=candidates[i];s.group.visible=true;s.mesh.material.uniforms.uNativeCrew.value=1;showProps(s);update(s,s.mesh.material.uniforms.uT.value,dt,renderer.info.render.frame);s.group.updateMatrixWorld(true);}};
+ for(let i=0;i<Math.min(candidates.length,candidates[0]?.low?1:2);i++){const s=candidates[i];s.group.visible=true;s.mesh.material.uniforms.uNativeCrew.value=1;showProps(s);updateNativeCrew(s,s.mesh.material.uniforms.uT.value,dt,renderer.info.render.frame);s.group.updateMatrixWorld(true);}};
 }
 export function attachNativeCrew(lod,mesh,seats,low){if(typeof document==='undefined')return null;const group=new THREE.Group();group.name='canonical-v7-deck-crew';group.visible=false;lod.add(group);const state={group,mesh,seats,low,batches:[],ticket:0,ready:false,disposed:false,scene:null};state.lod=lod;lod.autoUpdate=false;states.add(state);group.userData.nativeV7State=state;group.userData.sharedGeo=true;
  group.userData.dispose=()=>{state.disposed=true;state.ticket++;clear(state);states.delete(state);};const old=mesh.onBeforeRender;mesh.onBeforeRender=function(r,s,c,...args){old?.call(this,r,s,c,...args);state.scene=s;register(s);};

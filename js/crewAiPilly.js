@@ -172,10 +172,9 @@ async function populate(state) {
   catch (e) { state.error = String(e.stack || e); return; }
   if (state.disposed || ticket !== state.ticket) return;
   clear(state);
-  // Low preloads the identical instanced Pilly only. One close ship may
-  // need a full animated crew; build that rig when selected instead.
-  if (!state.low) createNear(state, T);
-  state.T = T;
+  // All tiers preload just the shared instanced body. Full rig clones are
+  // only needed for the one/two closest visible crews, not every AI ship.
+  state.T = T; state.midCrew=false;
   const L = state.low ? T.liteLow : T.lite; // LOW / phones: decimated rest pose
   if (L && state.seats.length) {
     state.far = new THREE.InstancedMesh(L.geo, L.mat, state.seats.length);
@@ -239,11 +238,16 @@ function update(state, t, dt) {
       a.action = a.mixer.clipAction(clip);
       a.action.play();
       a.clip = p.clip;
+      a.poseTime = undefined; // stopAllAction resets even when two roles share a clip
     }
     if (a.action && clip) {
-      if (p.clip === 'cannon') a.action.time = THREE.MathUtils.clamp(p.at, 0, Math.max(0, clip.duration - 0.001));
-      else a.action.time = THREE.MathUtils.euclideanModulo(p.at, Math.max(0.001, clip.duration));
-      a.mixer.update(0);
+      const time = p.clip === 'cannon' ? THREE.MathUtils.clamp(p.at, 0, Math.max(0, clip.duration - 0.001))
+        : THREE.MathUtils.euclideanModulo(p.at, Math.max(0.001, clip.duration));
+      if (a.poseTime !== time || a.poseClip !== clip) {
+        a.action.time = time;
+        a.mixer.update(0);
+        a.poseTime = time; a.poseClip = clip;
+      }
     }
     const k = p.hidden ? 1e-7 : state.T.k * p.size;
     a.root.position.set(p.x, p.y - state.T.y0 * k, p.z);
@@ -305,21 +309,23 @@ function register(scene) {
     candidates.sort((a, b) => a.distance - b.distance);
     const now = performance.now() / 1000, dt = Math.min(0.05, Math.max(0, now - last));
     last = now;
-    // Keep just one previous Low rig warm to avoid cloning actors repeatedly
-    // while a camera or a ship crosses the near threshold.
-    const next=candidates[0];
-    let warm=null;
-    for(const s of states) {
-      if(!s.low||s.scene!==scene||s===next||!s.actors.length)continue;
-      if(!warm||s.lastNear>warm.lastNear)warm=s;
+    const limit = candidates[0]?.low ? 1 : 2;
+    const selected = new Set(candidates.slice(0,limit));
+    // Keep the most recent previous crews warm, including High. All other
+    // full rigs can be released: absolute clip time is restored on re-entry.
+    const keepWarm = {low:[],high:[]};
+    for (const s of states) {
+      if(s.scene!==scene||selected.has(s)||!s.actors.length)continue;
+      keepWarm[s.low?'low':'high'].push(s);
     }
-    for(const s of states) {
-      if(s.low&&s.scene===scene&&s!==next&&s!==warm&&s.actors.length)clearNear(s);
+    for(const key of ['low','high']){
+      const list=keepWarm[key];list.sort((a,b)=>(b.lastNear||0)-(a.lastNear||0));
+      for(let i=key==='low'?1:2;i<list.length;i++)clearNear(list[i]);
     }
     // Same near-ship budget as canonical V7: 1 on low/phone, 2 otherwise.
     for (let i = 0; i < Math.min(candidates.length, candidates[0]?.low ? 1 : 2); i++) {
       const s = candidates[i];
-      if(s.low){createNear(s,s.T);s.lastNear=now;}
+      createNear(s,s.T);s.lastNear=now;
       s.group.visible = true;
       s.mesh.material.uniforms.uNativeCrew.value = 1;
       showProps(s);
@@ -333,6 +339,16 @@ function register(scene) {
       if (!frustum.intersectsSphere(sphere)) continue;
       s.mesh.material.uniforms.uNativeCrew.value = 1; // hide chibi bodies; wheel / telescope props stay
       s.far.visible = true;
+      // Crew are only a few pixels tall near the outer LOD boundary. The
+      // silhouette-preserving intermediate bake is never used up close,
+      // on Low (which already has a compact mesh), or for on-land raiders.
+      if(!s.low){
+        const farEnough=s.midCrew?s.distance>68**2:s.distance>72**2;
+        if(farEnough!==!!s.midCrew){
+          s.midCrew=farEnough;
+          s.far.geometry=farEnough?(s.T.liteMid ||= bakeLite(s.T.root,40)).geo:s.T.lite.geo;
+        }
+      }
       updateLite(s, s.mesh.material.uniforms.uT.value);
     }
   };

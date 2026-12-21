@@ -43,3 +43,19 @@ test('rejecting a floor seam releases the previous offset at a bounded speed',()
  const next=p.root.position.y;
  assert.ok(next<start&&next>0&&start-next<=.95/60+1e-7);
 });
+test('indexed contact probes retain original first-vertex ties and never update the renderer palette',()=>{
+ const a=sampleRig(),b=sampleRig(),ca=makeGroundContact(),cb=makeGroundContact(),w={...active,x:0,y:0,z:0};
+ const g=b.atlasMeshes[0].geometry;
+ g.setIndex(Array.from({length:60},()=>[0,1,2]).flat());
+ let redundant=0;const sk=b.atlasMeshes[0].skeleton,old=sk.update.bind(sk);
+ sk.update=()=>{redundant++;old();};
+ const world={ground:(x,z)=>x*.08+z*.06};
+ for(let i=0;i<100;i++){
+  const ang=Math.sin(i*.17)*.3;
+  a.atlasMeshes[0].skeleton.bones[0].rotation.z=ang;
+  b.atlasMeshes[0].skeleton.bones[0].rotation.z=ang;
+  ca.sample(world,w);cb.sample(world,w);ca.update.call(a,1/60);cb.update.call(b,1/60);
+  assert.equal(a.root.position.y,b.root.position.y);
+ }
+ assert.equal(redundant,0);
+});

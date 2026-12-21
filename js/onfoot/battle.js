@@ -355,14 +355,14 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   }
   // [Emerly] 2-bone reach: upper arm + forearm (elbow out to the side + down) so the forearm's far end (hand) lands on a world point
   const _gT = new THREE.Vector3(), _gS = new THREE.Vector3(), _gE = new THREE.Vector3(), _gD = new THREE.Vector3(), _gP = new THREE.Vector3(), _gA = new THREE.Vector3(), _gU = new THREE.Vector3(), _gF = new THREE.Vector3(), _gQ = new THREE.Quaternion(), _mArm = new THREE.Matrix4();
-  function reachArm(uB, fB, target, side, k, roll, handLength) { if (!uB || !fB) return false;
+  function reachArm(uB, fB, target, side, k, roll, handLength, poleQ = null) { if (!uB || !fB) return false;
     uB.updateWorldMatrix(true, false); fB.updateWorldMatrix(true, false); uB.getWorldPosition(_gS); fB.getWorldPosition(_gE);
     const a = Math.max(0.05, _gS.distanceTo(_gE)), b = handLength || a * 1.12; _gD.copy(target).sub(_gS); const d0 = _gD.length(); if (d0 < 1e-4) return false; _gD.divideScalar(d0);
     // [Emerly musket-arm] skip IK when the grip is far past the arm's reach (old parent/scale mismatch left grips ~0.35 m out on a ~0.25 m arm)
     if (MUSKET_ARM_ON && d0 > (a + b) * 1.15) return false;
     const d = Math.min(d0, (a + b) * 0.999);
     const A = Math.acos(Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d))));
-    _gP.set(side * 0.6, -1, -0.2).applyQuaternion(_rootQ); _gA.crossVectors(_gD, _gP); if (_gA.lengthSq() < 1e-6) return false; _gA.normalize();
+    _gP.set(side * (poleQ ? .86 : .6), -1, poleQ ? .33 : -.2).applyQuaternion(poleQ || _rootQ); _gA.crossVectors(_gD, _gP); if (_gA.lengthSq() < 1e-6) return false; _gA.normalize();
     _gU.copy(_gD).applyAxisAngle(_gA, A); _gF.copy(_gS).addScaledVector(_gD, d).sub(_gE.copy(_gS).addScaledVector(_gU, a)).normalize();
     _gQ.copy(_rootQ).invert(); const axis = MUSKET_ARM_ON ? side : -1;
     aimBone(uB, _gU.applyQuaternion(_gQ), k, _rootQ, null, axis, MUSKET_ARM_ON ? fB.position : null); aimBone(fB, _gF.applyQuaternion(_gQ), k, _rootQ, roll, axis); return true; }
@@ -373,7 +373,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     (_v7Apply ||= makeV7SwordApply(THREE))(R.bones, v7SwordPose(a ? a.t / ARENA.sword.dur : null, { female: !!R.v4.female, hand: hd, seq: a?.seq ?? 1, pill: R.v4.footSkin === 'pilly', moving: moveW(R.v4), time: performance.now() / 1000, flinch: st.flinch || 0 }), st.w, _rootQ, hd); }
   const _reaction = new THREE.Quaternion(), _angle = new THREE.Euler();
   const _gripRight = new THREE.Vector3(0, -.018, .265), _gripLeft = new THREE.Vector3(0,.005,.443);
-  const _upArm = new THREE.Vector3(0,1,0);
+  const _upArm = new THREE.Vector3(0,1,0), _musketPole = new THREE.Quaternion();
   const _rear = new THREE.Vector3(), _front = new THREE.Vector3();
   const _right = new THREE.Vector3(), _left = new THREE.Vector3(), _error = new THREE.Vector3();
   // Seat the stock after the mixer, so a running shoulder, slide or landing
@@ -383,7 +383,9 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const B = R.bones, gun = R.musket, parent = gun.parent;
     if (!B.uR || !B.uL || !B.fL || !B.fR || !parent) return;
     if (!one) {
-      const yaw = (R.v4.female ? -.49 : -.72)*weight;
+      // Turn the shoulders toward the stock, not the stock through the
+      // unturned chest. The compact male/female V7 shoulder spans differ.
+      const yaw = (R.v4.female ? -1.10 : -1.22)*weight;
       twist(B.spine,yaw,_rootQ);
       twist(B.head,-yaw*.91,_rootQ);
     }
@@ -401,10 +403,13 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       pos.z += a*.85-k*.03; pos.y += -.034+k*.032;
       return;
     }
-    // Project the shared weapon origin into each arm’s reach in turn.
-    pos.copy(_right).lerp(_left,.57);
-    pos.x -= .03; pos.y += -.043+.024*k; pos.z += .23-.032*k;
-    pos.addScaledVector(_rear,-.5).addScaledVector(_front,-.5);
+    // Seed the rear grip beside the leading shoulder, forward of the
+    // chest in its own frame. The old midpoint between the shoulders
+    // put this grip *inside* the torso even when the IK reached it.
+    // Project the shared weapon origin into each arm's reach in turn.
+    pos.copy(B.spine.localToWorld(_error.set(B.uR.position.x * .81,
+      (B.uR.position.y + B.uL.position.y) * .5 - .05 + .024*k, .13 - .015*k))).applyMatrix4(inv);
+    pos.sub(_rear);
     for (let i=0;i<4;i++) {
       _error.copy(pos).add(_front).sub(_left);
       const f = _error.length();
@@ -456,8 +461,11 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       }
       const hand = R.v4?.v7 ? .15 : 0;
       if (gr && gl && !zipOne) { R.musket.updateWorldMatrix(true, false);
-        reachArm(B.uR, B.fR, _gT.copy(gr).applyMatrix4(R.musket.matrixWorld), -1, k, _upArm, hand);
-        reachArm(B.uL, B.fL, _gT.copy(gl).applyMatrix4(R.musket.matrixWorld), 1, k, null, hand); }
+        // Elbows bow outward in the turned shoulder frame; a pole in
+        // the unturned player frame can fold the left elbow into the coat.
+        const pole = MUSKET_ARM_ON && R.v4?.v7 && B.spine ? B.spine.getWorldQuaternion(_musketPole) : null;
+        reachArm(B.uR, B.fR, _gT.copy(gr).applyMatrix4(R.musket.matrixWorld), -1, k, _upArm, hand, pole);
+        reachArm(B.uL, B.fL, _gT.copy(gl).applyMatrix4(R.musket.matrixWorld), 1, k, null, hand, pole); }
       else if (gr && zipOne) { R.musket.updateWorldMatrix(true, false);
         reachArm(B.uR, B.fR, _gT.copy(gr).applyMatrix4(R.musket.matrixWorld), -1, k, _upArm, hand); }
     }

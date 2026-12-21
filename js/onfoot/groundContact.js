@@ -26,7 +26,12 @@ function sourcePoints(o, accept) {
     const previous = bins.get(key);
     if (previous === undefined || y < P.getY(previous)) bins.set(key, i);
   };
-  if (I) for (let j = 0; j < I.length; j++) add(I[j]);
+  if (I) {
+    // The index buffer repeats shared vertices 3-6 times. Visit each
+    // exactly once, in first-index order, preserving bin/tie selection.
+    const seen=new Uint8Array(P.count);
+    for(let j=0;j<I.length;j++){const i=I[j];if(!seen[i]){seen[i]=1;add(i);}}
+  }
   else for (let i = 0; i < P.count; i++) add(i);
   return [...bins.values()];
 }
@@ -49,7 +54,7 @@ function contacts(p) {
 
 export function makeGroundContact() {
   let actor = null, restY = 0, offset = 0, world = null, x = 0, y = 0, z = 0;
-  const at = new THREE.Vector3(), scale = new THREE.Vector3(), unique = new Set();
+  const at = new THREE.Vector3(), scale = new THREE.Vector3();
   const reset = () => { if (actor && offset) actor.root.position.y = restY; offset = 0; };
   const blend = (wanted, dt) => {
     // A floor rejection at a bridge seam should release gently, not pop the
@@ -82,9 +87,9 @@ export function makeGroundContact() {
       this.root.parent?.updateWorldMatrix(true,false);
       this.root.updateMatrixWorld(true);
       let lowest = Infinity;
-      unique.clear();
       for (const {o,ids} of contacts(this)) {
-        if (!unique.has(o.skeleton)) { o.skeleton.update(); unique.add(o.skeleton); }
+        // applyBoneTransform uses current bone matrices directly, not the
+        // renderer palette; the renderer uploads its own palette once.
         for (const i of ids) {
           at.fromBufferAttribute(o.geometry.attributes.position,i);
           o.applyBoneTransform(i,at); at.applyMatrix4(o.matrixWorld);
