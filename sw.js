@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v896'; // Reuse the release cache and stream equipped gear first.
+const VERSION = 'pfp-v897'; // Reuse the release cache and stream equipped gear first.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -358,6 +358,20 @@ const SHELL = [
   "./js/tutorial.js",
   "./js/harborTutorial.js", "./js/harborTutorialSteps.js", // [v592] first-run harbor cutscene
   "./js/net.js",
+  "./js/tavern/boards.js",
+  "./js/tavern/cast.js",
+  "./js/tavern/furniture.js",
+  "./js/tavern/games.js",
+  "./js/tavern/hall.js",
+  "./js/tavern/layout.js",
+  "./js/tavern/music.js",
+  "./js/tavern/native.js",
+  "./js/tavern/parcel.js",
+  "./js/tavern/pub.js",
+  "./js/tavern/social.js",
+  "./js/tavern/sports.js",
+  "./js/tavern/surfaces.js",
+  "./js/tavern/timbers.js",
   "./js/transport.js",
   "./js/netGate.js",
   "./js/pollScale.js", // [scale] Fix 2 poll intervals

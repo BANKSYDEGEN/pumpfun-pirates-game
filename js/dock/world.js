@@ -2,6 +2,7 @@ import { SAIL_ALL, inSailSea } from './canoe.js';
 import {createEastLanding} from '../island/eastLanding.js';
 import { createCaveWeather } from '../weatherRoofs.js';
 import { attachHarborHolidayTree, HARBOR_HOLIDAY_SITE } from '../island/harborHolidayTree.js';
+import { hit as tavernHit, clipBoom as tavernBoom } from '../tavern/layout.js';
 import { createHarborShelter } from './weatherShelter.js';
 import { createSurfaceShelter } from '../island/surfaceShelter.js';
 import { createOutdoorWeather, surfaceWeatherMaterial } from '../island/surfaceWeather.js';
@@ -301,6 +302,14 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const berthEnds = createBerthEnds(root, layout.berths, MATS, OUT);
   // [Emerly perf-v304] freeze the foot island root (named 'foot' by createFoot) + static berth markers; never the whole scene
   if (foot?.root) freezeStatic(foot.root);
+  const tavernRoot=FM.CO?.COAST_ON && FM.PV?.PLAZA_V2 ? new THREE.Group() : null;
+  if(tavernRoot){
+    const [x,z]=FM.townToWorld(118,-24);
+    tavernRoot.name='Gilded Kraken';
+    tavernRoot.position.set(x,2.90,z);
+    tavernRoot.rotation.y=FM.CO.t2wYaw(0);
+    footGroup.add(tavernRoot);
+  }
   freezeStatic(quay);
   // ---- walk API (harbor coords) ----
   const deckAt = createHarborDeckLookup(layout.decks);
@@ -365,6 +374,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   function stand(x, z) { const g = ground(x, z), s = water(x, z); return s !== null && s - g > FM.FOOT_SWIM.depth ? s - FM.FOOT_SWIM.float : g; }
   function blocked(x, z, px, pz) {
     if (FM.ADMIN_COL?.nocs.length && FM.nocAt(...toF(x, z))) return false; // [v346] owner PASS ZONE: the harbor decks' step rule too
+    if (tavernRoot && tavernHit(z-178,274-x)) return true;
     const stack = stacks.blocked(x, z, px, pz); if (stack !== null) return stack;
     const rail = lighthouse?.blocked(x, z, px, pz, lhLayer); if (rail != null) return rail;
     const d = deckAt(x, z);
@@ -391,6 +401,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // the hull / houses interiors clamp theirs. Called by js/onfoot/walker.js camPos (harbor coords; the foot frame is rigid, so the
   // boom fraction is the same in both).
   function camClamp(out, hx, hy, hz) {
+    if(tavernRoot)tavernBoom(out,hx,hy,hz);
     lighthouse?.camera(out, hx, hy, hz);
     const [fx, fz] = toF(hx, hz);
     if(FM.skullTunnelCam){
@@ -443,7 +454,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
 
   const stats = { ms: Math.round(performance.now() - t0), footBuildMs: FM.BUILD_MS, foot: foot.stats };
-  return { root, foot, footGroup, atlas,
+  return { root, foot, footGroup, atlas, tavernRoot,
     diveBlocked(x,y,z,cam=false){const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;},
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
     deepTreasure(){const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, water, current, stand, blocked, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, berthEnds };

@@ -29,6 +29,7 @@ import * as CO from './coast.js';
 import { activeDigs } from './digSpots.js';
 import { dressDigSpot, digMound } from './digSpotArt.js';
 import { AREA_TERRAIN, registerAreas, createAreas, FORT_WALKIN, RB_ON } from './areas/index.js'; // [island-rework] the six rework areas (lazy-built, per-area culling) // [island-rework] dig spots: one shared registry (baked coords; server lists generated from it)
+import * as TavernSite from '../tavern/parcel.js';
 import * as PV from './plazaTown.js'; // [Timothy] ?plaza=2 harbor town blockout (off by default)
 import { fortRidgeRock } from './areas/fort.js';
 import { ropeLandingGround } from './areas/ropeBridge.js';
@@ -43,6 +44,10 @@ import * as BA from './battleAreas.js'; // [Timothy] battle areas: MUSKET RANGE 
 import * as COLI from './coliseum.js'; // [Emerly] intact colosseum (&coliseum=0 = off)
 import { clearAt as cottageClearAt, indoorOrPadAt as cottagePadAt, COTTAGES_ON, COTTAGE_FORK_PAVING, COTTAGE_WALKS, inCottageFork } from './areas/cottages.js'; // [post/cottages] no trees/grass in cottages / well
 const PV2 = COAST_ON_PV2();
+// Tavern and its three approaches, with one tile of breathing room for
+// distant terrain. Aligned to the native 4 m lattice in foot coordinates.
+const TAVERN_LOT = {x0:-644,x1:-588,z0:0,z1:60};
+const nearTavern = (x,z) => PV2 && x>=TAVERN_LOT.x0 && x<=TAVERN_LOT.x1 && z>=TAVERN_LOT.z0 && z<=TAVERN_LOT.z1;
 function COAST_ON_PV2() { return PV.PLAZA_V2 && CO.COAST_ON; }
 const COASTM = CO.COAST_ON;
 export { CO }; // ?coast=1: town + berths built into the main island's west coast (js/island/coast.js); no round dock island
@@ -656,6 +661,13 @@ for (let i = GROTTO_MIN_I; i <= GROTTO_MAX_I; i++) {
   const q = IDX(i, GROTTO_REAR_J);
   if (Hg[q] > GROTTO.y) { GROTTO_OLD_HEIGHT.set(q, Hg[q]); Hg[q] = GROTTO.y; }
 }
+// Grade the sand after the other built-in pads, before saved terrain edits.
+if (PV2) {
+  for (let z=TAVERN_LOT.z0; z<=TAVERN_LOT.z1; z+=G) for (let x=TAVERN_LOT.x0; x<=TAVERN_LOT.x1; x+=G) {
+    const q=IDX((x-X0)/G,(z-Z0)/G), [lx,lz]=worldToTown(x,z);
+    Hg[q]=TavernSite.ground(lx,lz,Hg[q]);
+  }
+}
 // [stairfix] the paint distance: = TRg, except near the dead leg of trail A, where only the live trails / area paths count
 const TRP_G = (() => { if (!DEAD_A.length) return TRg; const DG = new Float32Array(Hg.length).fill(99), OG = new Float32Array(Hg.length).fill(99), T = new Float32Array(TRg); for (const P of DEAD_A) stamp(P, 14, DG);
   for (const P of TRAIL_A_PAINT) stamp(P, 14, OG); stamp(TRAILS.B, 14, OG); for (const p of AREA_TERRAIN.paths) stamp(catmull(p.pts, false, 3), 12, OG);
@@ -1067,7 +1079,10 @@ export function chunkGeo(ci, cj, step) {
   const yellowNear=COASTM&&fine===2&&overlaps({x0:-134,x1:145,z0:-55,z1:165});
   const yellowTile=(a,b)=>yellowNear&&a>=0&&b>=0&&a<nx-1&&b<nz-1&&
     skullLinkDist(X0+(i0+a*fine)*G+4,Z0+(j0+b*fine)*G+4)<16.5;
-  const lipN = summitFar || skullFar || eastFar ? fine : !lips.length && !skullTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  // On compact and ship views a coarse triangle from the steep battery
+  // parapet can cut through the tavern. Use the existing stitched tile path.
+  const tavernTiles=PV2 && fine>=2 && overlaps(TAVERN_LOT);
+  const lipN = summitFar || skullFar || eastFar || (tavernTiles && fine>=4) ? fine : !tavernTiles && !lips.length && !skullTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
   // Include the adjoining stitched tiles just outside the 9 m plank lip.
   // Otherwise an 8 m shoulder chord can lift one corner off the sand.
   const crimsonTile=(a,b)=>crimsonNear && a>=0 && b>=0 && a<nx-1 && b<nz-1 &&
@@ -1077,6 +1092,7 @@ export function chunkGeo(ci, cj, step) {
   const legacyLip = (a, b) => {
     if (!lipN || a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return false;
     const x = X0 + (i0 + a * fine) * G, z = Z0 + (j0 + b * fine) * G;
+    if(tavernTiles && farTile(x,z,TAVERN_LOT))return true;
     if(eastFar)return farTile(x,z,eastLanding);
     if(summitFar||skullFar)return (summitFar&&farTile(x,z,summitRect))||
       (skullFar&&farTile(x,z,skullSupportRect));
@@ -1415,6 +1431,11 @@ function foliageSpots() {
     return al > -8 && al < v.L + 10 && (lat < 14 || (al < 60 && lat < 8 + al * 0.8)); });
   for (let j = 1; j < NZ; j += 2) for (let i = 1; i < NX; i += 2) {
     const x = X0 + i * G + (hash(i, j) - 0.5) * 7, z = Z0 + j * G + (hash(j, i) - 0.5) * 7, h = H(x, z), q = IDX(i, j), r = hash(i * 3.1, j * 1.7);
+    // Skip the old trunk and any saved move of its collider together.
+    if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),4)) {
+      retireRockCirc(x,z);
+      continue;
+    }
     // Ignore stale saved moves for former trunk and boulder IDs cleared
     // by the branch. Keep the original, unobstructed shore-to-pier width.
     if (EAST_SPUR.length && x>=296 && x<510 && z>-174 && z< -128 &&
@@ -1447,6 +1468,8 @@ function foliageSpots() {
   // ground position rather than the coarse cell's distance.
   const clear=(t,margin)=>{
     const [x,y,z]=t,d=waterfallWalkDistance(x,z);
+    // Ferns can be scattered several metres from their parent tree.
+    if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),1)) return false;
     if(EAST_SPUR.length && x>=480 && x<510 && Math.abs(z+156)<6)return false;
     if(Math.abs(crimsonSide(x,z))<margin)return false;
     if(d<=margin)return false;
@@ -1463,6 +1486,7 @@ function foliageSpots() {
 }
 // Terrain grass stays on the surface shader. Only small wildflowers use instancing.
 const grassOK = (x, z) => { const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
+  if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),.5)) return 0;
   if (EAST_SPUR.length && x>294 && x<504 && z> -166 && z< -136 && Math.abs(crimsonSide(x,z))<3.7)return 0;
   if (inSummit(x,z) && summitDistance(x,z)<1.5) return 0;
   if (h < 3.2 || TRP_G[q] < 3.2 || STg[q] < STREET.half + 3.5 || slopeAt(fx, fz) > 0.65 || (RVg[q] < 9) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2) return 0;
@@ -1525,7 +1549,9 @@ function decksNear(x, z) { if (!DG.on) return AREA_DECKS;
     AREA_DECKS.forEach((d) => { const b = deckBounds(d); for (let i = Math.floor(b[0] / C); i <= Math.floor(b[1] / C); i++) for (let j = Math.floor(b[2] / C); j <= Math.floor(b[3] / C); j++) { const k = i * 100003 + j; let L = DG.map.get(k); if (!L) DG.map.set(k, L = []); L.push(d); } }); }
   return DG.map.get(Math.floor(x / DG.cell) * 100003 + Math.floor(z / DG.cell)) || NO_DECKS; }
 const NO_DECKS = [];
-export function areaDeckAt(x, z) { let y = null; for (const d of decksNear(x, z)) { if (d.off || (d.minLayer !== undefined && (LAYER === null || LAYER < d.minLayer))) continue; const dx = x - d.x, dz = z - d.z;
+export function areaDeckAt(x, z) {
+  let y = nearTavern(x,z) ? TavernSite.walkY(...worldToTown(x,z)) : null;
+  for (const d of decksNear(x, z)) { if (d.off || (d.minLayer !== undefined && (LAYER === null || LAYER < d.minLayer))) continue; const dx = x - d.x, dz = z - d.z;
   if (d.path) { const v = pathDeckY(d, x, z); if (v !== null) y = Math.max(y ?? -1e9, v); continue; }
   if (d.r) { if (dx * dx + dz * dz <= d.r * d.r) y = Math.max(y ?? -1e9, d.y); continue; }
   const l = dx * d.s + dz * d.c; if (Math.abs(dx * d.c - dz * d.s) > d.hw || Math.abs(l) > d.hl) continue;

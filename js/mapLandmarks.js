@@ -11,9 +11,9 @@ import { OUTFIT_STORE } from './island/outfitStore.js';   // [outfit-store] Clot
 //   the old list (pets + crew + sword/musket shops duplicated here).
 import { MAIN_ST_SHOPS, PIT, RANGE_CENTER } from './island/battleAreas.js';
 import { COLISEUM_ON, FOOT } from './island/coliseum.js';
-import { STOREFRONTS } from './island/plazaTown.js';
+import { PLAZA_V2, STOREFRONTS } from './island/plazaTown.js';
 import { BATTERY } from './island/battery.js';
-import { FORT } from './island/coast.js';
+import { COAST_ON, FORT } from './island/coast.js';
 import { JUNGLE_TRAILHEAD as TH } from './island/digSpots.js';
 import { CASINO_ON, CASINO_HALL } from './island/casinoData.js';   // [Timothy] THE GOLDEN DOUBLOON CASINO (#47, Main Street)
 const ROW_LZ = -36; // plaza storefront row (town-local lz -30 .. -42, plazaTown.js) — legacy only
@@ -35,6 +35,7 @@ const LIST_LEGACY = () => [
 ].filter(Boolean).filter(r => Number.isFinite(r[4]) && Number.isFinite(r[5]));
 // Default: no shop rows that layout.interact / battle already register (pets, crew, sword, musket). Landmarks only.
 const LIST = () => [
+  ...(PLAZA_V2 && COAST_ON ? [['gilded_kraken','tavern','THE GILDED KRAKEN','town',118,-24,true]] : []),
   [HQ.id, HQ.id, 'PUMPFUN PIRATES', 'town', HQ.prompt.lx, HQ.prompt.lz],
   [SHIP_STORE.id, SHIP_STORE.id, 'SHIP STORE', 'town', SHIP_STORE.lx, SHIP_STORE.lz],
   [OUTFIT_STORE.id, OUTFIT_STORE.id, OUTFIT_STORE.name, 'town', OUTFIT_STORE.lx, OUTFIT_STORE.lz],

@@ -85,6 +85,7 @@ export function installMouseBinds({ inGame, canvas }) {
 // [v339] modal / panel key isolation: Escape closes the topmost open panel; gameplay keys ignore the background while any is open
 export function anyModalOpen() {
   try {
+    if (document.documentElement.dataset.krakenGame === 'open') return true;
     const $ = (id) => document.getElementById(id);
     if ($('harbor-tut')?.classList.contains('on')) return true;
     if ($('pumpfun-panel')?.classList.contains('on')) return true;

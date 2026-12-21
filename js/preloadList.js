@@ -270,6 +270,8 @@ export const HARBOR_MODULES = [
   "js/shopGoals.js",
   "js/shoreCombat.js",
   "js/squads.js",
+  "js/tavern/layout.js",
+  "js/tavern/parcel.js",
   "js/transport.js",
   "js/usa250/data.js",
   "vendor/three-0.165.0/examples/jsm/libs/ktx-parse.module.js",

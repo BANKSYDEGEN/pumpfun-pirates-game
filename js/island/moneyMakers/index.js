@@ -551,14 +551,14 @@ export function createMoneyMakers(ctx) {
     valleyPhase: () => orders()[0]?.phase || 'idle',
   };
   let rumBusy = false;
-  function rumView() {
+  function rumView(bar = false) {
     let status = '';
     const rows = Object.entries(ISLAND_GOODS).filter(([,g]) => g.sell.rum);
     const view = {
       rumExport: true,
       html: () => {
         const counts = rows.map(([id])=>api.qty(id)), total=counts.reduce((sum,q)=>sum+q,0);
-        return `<section class="mm-rum"><h2>🍾 Harbor Rum Imports</h2><div class="mm-sub">${total ? `${total} bottled in your bag · select what to sell` : 'No bottled rum in your bag'}</div>${rumPath(3)}${practiceNote()}${rumLine(rumBusy ? 'Waiting for the sale to confirm…' : status)}`
+        return `<section class="mm-rum"><h2>🍾 ${bar ? 'Gilded Kraken · Rum deliveries' : 'Harbor Rum Imports'}</h2><div class="mm-sub">${total ? `${total} bottled in your bag · select what to sell` : 'No bottled rum in your bag'}</div>${rumPath(3)}${practiceNote()}${rumLine(rumBusy ? 'Waiting for the sale to confirm…' : status)}`
           + rows.map(([id,g],i) => {
             const q=counts[i], price=g.sell.rum;
             return `<div class="mm-row mm-rum-stock"><div class="ic">${rumIcon(id,'🍾')}</div><div class="tx"><strong>${g.name}</strong><small>${q} in bag · ${gfmt(price)} each</small><span class="mm-yield">${q?'Stock value · '+gfmt(q*price):'Out of stock'}</span></div>${q ? `<div class="mm-rum-actions"><button class="mm-btn grn" data-a="sell:${id}:1" ${rumBusy?'disabled':''}>Sell 1 · ${gfmt(price)}</button>${q>1 ? `<button class="mm-btn grn" data-a="sell:${id}:${q}" ${rumBusy?'disabled':''}>Sell all ${q} · ${gfmt(q*price)}</button>` : ''}</div>` : ''}</div>`;
@@ -652,5 +652,11 @@ export function createMoneyMakers(ctx) {
     takeCrate: (id) => takeCrate(ROUTES.find(r => r.id === id)), dropCrate, deliver, startHorde, endHorde, startDive, pryTap, usePot, usePlot, mineAt, interact, sell,
     setBoard(b) { board = { wanted: b.wanted || [], duels: b.duels || [], claims: b.claims || [] }; wanted.userData.setPosters(board.wanted.slice(0, 3)); },
     ff(sec) { for (const t of Object.values(api.st.timers)) t.t0 -= sec * 1000; api.save(); labels(); }, labels };
-  return { interact, tick, crateTarget: () => carry ? SITES.buyers[carry.to] : null, prizeFightActive: () => !!duel.id && duel.status === 'live', diveActions: diver.actions, cancelDive: diver.stop, openBoard, openColiseum, netState, onPeer, root, api, ui, clear: () => tick(0, false) };
+  function openBarRum(){
+    const w=W();
+    if (!w || !Number.isFinite(w.x) || !Number.isFinite(w.z) ||
+        w.x<268.7 || w.x>280.3 || w.z<186 || w.z>189.3 || rumBusy) return;
+    ui.open(rumView(true));
+  }
+  return { interact, tick, openBarRum, crateTarget: () => carry ? SITES.buyers[carry.to] : null, prizeFightActive: () => !!duel.id && duel.status === 'live', diveActions: diver.actions, cancelDive: diver.stop, openBoard, openColiseum, netState, onPeer, root, api, ui, clear: () => tick(0, false) };
 }
