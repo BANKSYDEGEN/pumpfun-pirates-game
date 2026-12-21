@@ -269,7 +269,6 @@ export const HARBOR_MODULES = [
   "js/onfoot/crouchInput.js",
   "js/onfoot/emotePose.js",
   "js/onfoot/followers.js",
-  "js/onfoot/followPath.js",
   "js/onfoot/footMotion.js",
   "js/onfoot/footSkin.js",
   "js/onfoot/freeSwim.js",

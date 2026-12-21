@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { loadPirateGLB } from './pirateGLB.js';
+import { makeTrail } from './onfoot/followPath.js';
 export const PARROT_MODEL = 'assets/pirates/items/v7/parrot_flight.glb';
 export const PARROT_COLORS = { parrot_green: '#3fd16a', parrot_red: '#e8231d', parrot_blue: '#1e74e8', parrot_cockatoo: '#f6f4ee', parrot_black: '#26262c', parrot_gold: '#ffc21f', parrot_diamond: '#bfe8ff' };
 export const isFlyingParrot = id => Object.hasOwn(PARROT_COLORS, id);
@@ -186,11 +187,11 @@ export function syncFlyingParrot(p, id, create = createFlightParrot) {
 }
 const projected = new THREE.Vector3(), _me = new THREE.Vector3(), _fwd = new THREE.Vector3(), _to = new THREE.Vector3(), _want = new THREE.Vector3(), _nx = new THREE.Vector3();
 const _pq = new THREE.Quaternion(), _bq = new THREE.Quaternion(), _e = new THREE.Euler();
-// Cosmetic world-space flight: owner's pace and heading lead the path; idle
-// birds explore nearby. The short movement probe never mutates player motion.
+// Cosmetic world-space flight; on shore, reuse the crew's distance-sampled trail.
 export const PARROT_AI = { near: 1.5, far: 4, leash: 7, snap: 60, cruise: 6.5, sprint: 15, minUp: 1.6, maxUp: 3.2, clear: 1.2, turn: 2.4 };
 // Belly and articulation clearance over the actual visible local water.
 const WATER_CLEAR = 1.35;
+const LAND_TRAIL = { step:.62, points:20, minPace:.72, hold:2.55 };
 const waterHeight = (x,z) => {
   const y = world?.water?.(x,z);
   return Number.isFinite(y) ? y : null;
@@ -236,6 +237,25 @@ const angleBetween = (a,b) => Math.atan2(Math.sin(a-b), Math.cos(a-b));
 function blocked(x,z,px,pz,y) {
   try { return !!(world?.flightBlocked || world?.blocked)?.(x,z,px,pz,y); } catch { return true; }
 }
+
+function trailGoal(b,me,ownerSpeed,dt,yaw,camera) {
+  const run = clamp((ownerSpeed-4.2)/5.4,0,1);
+  const back = 2.10 + run*.36;
+  const p0 = b.trail.at(back-.40,me.x,me.z), x0=p0[0], z0=p0[1];
+  const p1 = b.trail.at(back+.40,me.x,me.z);
+  const dx=x0-p1[0], dz=z0-p1[1], d=Math.hypot(dx,dz);
+  // The old section of the path determines the shoulder, not the camera or
+  // the owner's newest facing. A gentle blend carries the bank through a U-turn.
+  const a=d>.08 ? Math.atan2(dx,dz) : b.trailYaw ?? yaw;
+  b.trailYaw=(b.trailYaw ?? a)+angleBetween(a,b.trailYaw ?? a)*ease(dt,6);
+  // Portrait has a narrower horizontal view even at its expanded vertical FOV.
+  // Tuck the flight lane in without changing the crew-like trailing distance.
+  const wide=clamp(((camera?.aspect ?? 1)-.43)/.43,0,1);
+  const side=.74 + .68*wide + (.04+.16*wide)*run + (.08+.07*wide)*Math.sin(b.t*1.65+b.phase);
+  _want.set((x0+p1[0])*.5+Math.cos(b.trailYaw)*side,
+    me.y+2.72+.16*run+.15*Math.sin(b.t*2.6+b.phase),
+    (z0+p1[1])*.5-Math.sin(b.trailYaw)*side);
+}
 export function updateFlyingParrot(p, dt, camera = null, preview = false) {
   const b = p._flight; if (!b) return;
   if (typeof document !== 'undefined' && !preview) {
@@ -266,6 +286,7 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
     b.heading = out; b.bank = b.pitch = b.glide = b.flapPhase = b.avoidIn = b.avoidT = 0;
     b.avoidSide = b.seed % 2 ? 1 : -1; b.launch = .85; b.catchup = false; b.initialized = true;
     b.gy = b.wpos.y - 1.1; b.perch = null; b.idleFor = b.perchRetry = 0;
+    b.trail?.clear(); b.trailHold = 0; b.trailYaw = null;
     pickGoal(b,_me,yaw);
   }
   b.wasPreview = preview;
@@ -275,6 +296,21 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
   }
   b.lastOwner.copy(_me);
   const ownerSpeed = Math.hypot(b.ownerV.x,b.ownerV.z);
+  let followTrail = false;
+  if (!preview && p.parrotTrail) {
+    // Very large single-frame displacements (respawn / station exit) must not
+    // leave a phantom breadcrumb even if the old flight leash did not snap.
+    if (!b.trail) b.trail = makeTrail(LAND_TRAIL.step,LAND_TRAIL.points);
+    const head=b.trail.trail[0];
+    if (head && Math.hypot(_me.x-head[0],_me.z-head[1])>6) {
+      b.trail.clear(); b.trailHold=0; b.trailYaw=null;
+    }
+    b.trail.push(_me.x,_me.z);
+    b.trailHold=ownerSpeed>LAND_TRAIL.minPace ? LAND_TRAIL.hold : Math.max(0,b.trailHold-dt);
+    followTrail=b.trailHold>0 && b.trail.trail.length>1;
+  } else if (b.trail?.trail.length) {
+    b.trail.clear(); b.trailHold=0; b.trailYaw=null;
+  }
   if (!preview) {
     b.idleFor = ownerSpeed < .28 ? b.idleFor+dt : 0;
     b.perchRetry = Math.max(0,b.perchRetry-dt);
@@ -322,16 +358,21 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
   const far = Math.hypot(b.wpos.x-_me.x,b.wpos.z-_me.z);
   const catchup = far > A.leash || (b.catchup && far > A.leash-1.65);
   b.modeT -= dt; b.launch = Math.max(0,b.launch-dt); b.avoidT = Math.max(0,b.avoidT-dt);
-  if (!catchup && (b.catchup || b.modeT <= 0 || (b.mode !== 'hover' && b.mode !== 'loop' && b.wpos.distanceToSquared(b.goal) < .95))) pickGoal(b,_me,yaw);
+  if (!followTrail && !catchup && ((p.parrotTrail && b.followTrail) || b.catchup || b.modeT <= 0 || (b.mode !== 'hover' && b.mode !== 'loop' && b.wpos.distanceToSquared(b.goal) < .95))) pickGoal(b,_me,yaw);
+  b.followTrail = followTrail;
   b.catchup = catchup;
   let speed = A.cruise;
-  if (b.launch > 0) {
+  if (followTrail) {
+    trailGoal(b,_me,ownerSpeed,dt,yaw,camera);
+    _want.y += .72*b.launch/.85;
+    speed = Math.min(A.sprint, Math.max(3.0,ownerSpeed+4.2+(catchup ? 2.4 : 0)));
+  } else if (b.launch > 0) {
     const out = yaw + 1.04;
     _want.set(_me.x + Math.sin(out)*3.8,_me.y+3.85,_me.z + Math.cos(out)*3.8);
     speed = 4.7 + ownerSpeed*.4;
   } else if (catchup || ownerSpeed > 1.15) {
-    // Lead the pace of a walking owner; use velocity rather than a twitchy
-    // facing angle during a sudden camera or walking turn.
+    // Keep the original tracking flight for swimming, ships and seated riders.
+    // Use motion rather than a twitchy facing angle during a sudden turn.
     const course = ownerSpeed > .75 ? Math.atan2(b.ownerV.x,b.ownerV.z) : yaw;
     const angle = course + b.avoidSide*(catchup ? .65 : 1.05);
     _want.set(_me.x+Math.sin(angle)*2.3+b.ownerV.x*.43,_me.y+2.8,
@@ -360,8 +401,9 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
   if (!preview && b.waterY != null) _want.y = Math.max(_want.y,b.waterY+WATER_CLEAR+.55);
   _to.subVectors(_want,b.wpos);
   const d = _to.length();
-  _to.multiplyScalar(Math.min(speed,d*1.55)/Math.max(.001,d));
-  if (!catchup && b.launch===0 && b.avoidT===0 && ownerSpeed<1.15 && b.mode==='hover') {
+  const trailDrive = followTrail && !b.avoidT && !b.perch;
+  _to.multiplyScalar(Math.min(speed,d*(trailDrive ? 5.0 : 1.55))/Math.max(.001,d));
+  if (!followTrail && !catchup && b.launch===0 && b.avoidT===0 && ownerSpeed<1.15 && b.mode==='hover') {
     _to.x += Math.sin(b.t*2)*.25; _to.z += Math.cos(b.t*1.7)*.25; _to.y += Math.sin(b.t*3)*.32;
   }
   const dx = b.wpos.x-_me.x, dz = b.wpos.z-_me.z, dh = Math.hypot(dx,dz);
@@ -372,7 +414,7 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
     _to.y = Math.max(_to.y,repel*.85);
   }
   _to.y = clamp(_to.y,-2.5,3.75); _to.clampLength(0,A.sprint);
-  b.vel.lerp(_to,ease(dt,A.turn));
+  b.vel.lerp(_to,ease(dt,trailDrive ? 4.4 : A.turn));
   if (preview || b.avoidIn <= 1e-6) {
     const step = .1, nx=b.wpos.x+b.vel.x*step, nz=b.wpos.z+b.vel.z*step;
     b.avoidIn = step;
@@ -409,7 +451,7 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
   b.bank += (clamp(-turn/Math.max(dt,.001)*.42,-.65,.65) - b.bank)*ease(dt,6.2);
   const pitch = clamp(-Math.atan2(b.vel.y,Math.max(.85,h))*.62,-.44,.36);
   b.pitch += (pitch-b.pitch)*ease(dt,6);
-  const steady = (b.vel.y < -.48 || (Math.abs(turn)<dt*.35 && h>3.25)) && !b.launch && !b.avoidT && b.mode!=='hover';
+  const steady = (b.vel.y < -.48 || (Math.abs(turn)<dt*.35 && h>3.25)) && !b.launch && !b.avoidT && (followTrail || b.mode!=='hover');
   b.glide += ((steady ? 1:0)-b.glide)*ease(dt,steady ? 2.2:4.8);
   b.flapPhase = (b.flapPhase + dt*(18+5*clamp(b.vel.y/3.2,0,1)+3*clamp(.8-h,0,1))) % (Math.PI*2);
   presentParrot(p,b,camera,preview,false);

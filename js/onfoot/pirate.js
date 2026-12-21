@@ -110,6 +110,10 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
       // Swim, tread, climb and hop use their own procedural
       // bone poses (js/onfoot/swimPose.js) over the idle clip, blended in and out
       v4.birdFly = true; v4.footSpeed = speed; v4.footState = state;   // [Raul items redo 2] on foot the parrot may take off (js/pirateGear.js birdPost)
+      // Only grounded locomotion records a land trail. Keep the bird's original
+      // flight over water, while seated, in the rigging and on the ship's moving deck.
+      v4.parrotTrail = (state == null || state === 'idle') && !root.userData.air && !(v4._zip?.w > .05) &&
+        (typeof document === 'undefined' || !document.documentElement?.classList.contains('pfp-ondeck'));
       const wet = state === 'swim' || state === 'tread' || state === 'climb' || state === 'hop';
       const own = swimPose(v4, state, dt, speed, root.userData.swimK || 0, root.userData);
       if (root.userData.emote) emotePose(v4, root, state, dt, speed);   // [Raul emotes] land only, over the clip (after the swim layer)

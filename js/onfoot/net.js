@@ -32,6 +32,15 @@ function nameTag(text) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: true, transparent: true, fog: false })); s.scale.set(2.4, 0.6, 1); s.renderOrder = 8; return s;
 }
+// River canoes ride roughly +20m at Gilly's dock. Trust the existing
+// packet only for visuals and require the matching local water elevation
+// before rendering a canoe above the previous sea-height envelope.
+export function validatedPeerCanoe(cn,ft,world){
+  if(!Array.isArray(cn)||cn.length!==3||!cn.every(Number.isFinite)||Math.abs(cn[1])>=1||Math.abs(cn[2])>=1)return null;
+  const water=world?.canoeHydro?.(ft[0],ft[1]);
+  if(Number.isFinite(water)&&water>2)return Math.abs(cn[0]-water)<=1.9?cn:null;
+  return Math.abs(cn[0])<20?cn:null;
+}
 export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCamera = null, crewSeats = null, spectatorRoster = null }) {
   const peers = new Map();
   // [dock-lag] BANKSY t3070u "lag when other players are loading in and out": a pirate going back aboard (or stepping off again) used to
@@ -80,7 +89,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       const gw = cleanWire(m.gr), sk = knownGearSkin(m.sk) ? m.sk : 'classic', ec = Number.isInteger(m.ec) && m.ec > 0 && m.ec <= EYE_SWATCHES.length ? m.ec : 0, nt=collectionTrimFromWire(m.nc),gk = gw + '|' + sk + '|' + ec+'|'+nt; if (gk !== p.gw) { p.gw = gk; const g = {...gearFromWire(gw),trim:nt}; p.petId = g.parrot; p.capG = g; p.ck = null; /* [crew-weapons] their crew re-reads the captain's weapons */ applyGear(p.pirate, { ...g, eyeColor: ec }, { skin: sk }); } // [v115] + eye colour ('ec') // validated; missing = shirtless; clothes = their ship skin ('sk')
       { const ck = String(m.cr ?? '') + '|' + String(m.cc ?? '')+'|'+collectionTrimFromWire(m.ncc); if (ck !== p.ck) { p.ck = ck; p.crewG = shoreCrewGear({ ...crewGear({ ...crewFromWire(m.cr), crewtrim:collectionTrimFromWire(m.ncc),crewhatColor: crewColorFromWire(m.cc) }), ...crewWeaponsOf(p.capG) }); } p.sk = sk; } // [remote-crew] their Crew Shop loadout ('cr' / 'cc', already sent)
       { const lk = decodeWeaponLook(WSYNC_ON ? m.wl : 0); if (lk !== p.look) { p.look = lk; setObjLook(p.pirate.object, lk); } } // [weapon-sync] their look -> held + holstered weapons (battle.js / carryWeapons.js)
-      p.cn = Array.isArray(m.cn) && m.cn.length === 3 && m.cn.every(Number.isFinite) && Math.abs(m.cn[0]) < 20 && Math.abs(m.cn[1]) < 1 && Math.abs(m.cn[2]) < 1 ? m.cn : null;
+      p.cn=validatedPeerCanoe(m.cn,ft,world);
       p.ladder = ladderWeight(m.fp,m.fy);
       p.fy = Number.isFinite(m.fy) && (p.ladder != null || m.fy !== 0) ? m.fy / 10 : null; // [Emerly zipline] riding a zipline: their height
       if (typeof m.pc === 'string') p.pc = m.pc.slice(0, 8); // [v340] Harbor squad party tag for on-foot minimap colors

@@ -131,3 +131,119 @@ test('airborne collider is optional and deliberately ignores walker-only restric
   assert.ok(b.wpos.distanceTo(p.root.position)<11);
  }finally{disposeFlyingParrot(p);setParrotWorld(null);}
 });
+
+test('ground trail keeps a stable trailing flank at both walk and run pace',async()=>{
+ for(const hz of [30,60,120]){
+  const p={root:new THREE.Group(),parrotTrail:true};
+  p.root.add(new THREE.Mesh(new THREE.BoxGeometry(.5,1.75,.3)));
+  try{
+   setParrotWorld({ground:()=>0,water:()=>null});
+   await syncFlyingParrot(p,'parrot_green',async id=>instantiateFlightParrot(gltf,id));
+   const b=p._flight, dt=1/hz; b.phase=1.7;
+   for(const speed of [4.2,9.6]){
+    let min=Infinity,max=0;
+    for(let i=0;i<7*hz;i++){
+     p.root.position.z+=speed*dt;
+     // Intentionally rotate the character away from the movement. Course,
+     // not camera/aim changes, must determine the follower's shoulder.
+     p.root.rotation.y=Math.sin(i/hz*8)*Math.PI;
+     const before=b.wpos.clone();
+     updateFlyingParrot(p,dt);
+     assert.ok(b.wpos.distanceTo(before)<(PARROT_AI.sprint+1)*dt);
+     if(i<4*hz)continue;
+     assert.equal(b.followTrail,true);
+     const lag=p.root.position.z-b.wpos.z;
+     min=Math.min(min,lag);max=Math.max(max,lag);
+     assert.ok(b.wpos.x>1 && b.wpos.x<2.2,'keeps the same flank rather than weaving across the player');
+     assert.ok(b.wpos.y>2.3&&b.wpos.y<3.4,'keeps above the pirate and ground crew');
+    }
+    assert.ok(min>(speed>8?3.8:2.65)&&max<(speed>8?5.3:4.2), `trailing gap ${min.toFixed(2)}–${max.toFixed(2)}m at ${speed}m/s, ${hz}hz`);
+   }
+  }finally{disposeFlyingParrot(p);setParrotWorld(null);}
+ }
+});
+
+test('land parrot rounds a corner, recovers a U-turn, then settles nearby and takes off to follow',async()=>{
+ const p={root:new THREE.Group(),parrotTrail:true};
+ p.root.add(new THREE.Mesh(new THREE.BoxGeometry(.5,1.75,.3)));
+ // A shoulder-building corner: both legs of the walk are clear but a
+ // direct cut across the corner would enter the blocker.
+ const wall=(x,z)=>x>2.2&&z<18.9&&z>11;
+ let rejected=0,maxGap=0;
+ try{
+  setParrotWorld({ground:()=>0,water:()=>null,flightBlocked:(x,z)=>{const hit=wall(x,z);if(hit)rejected++; return hit;}});
+  await syncFlyingParrot(p,'parrot_green',async id=>instantiateFlightParrot(gltf,id));
+  const b=p._flight,dt=1/60;
+  const move=(x,z,n)=>{ for(let i=0;i<n;i++){
+   p.root.position.x+=x*dt;p.root.position.z+=z*dt;
+   p.root.rotation.y=x||z?Math.atan2(x,z):p.root.rotation.y;
+   const old=b.wpos.clone();updateFlyingParrot(p,dt);
+   maxGap=Math.max(maxGap,Math.hypot(p.root.position.x-b.wpos.x,p.root.position.z-b.wpos.z));
+   assert.ok(!wall(b.wpos.x,b.wpos.z),'bird cannot take the shortcut through the wall');
+   assert.ok(b.wpos.distanceTo(old)<.38,'no teleport during corner or reversal');
+   if(Math.hypot(p.root.position.x-b.wpos.x,p.root.position.z-b.wpos.z)<PARROT_AI.clear)
+    assert.ok(b.wpos.y>=2.8,'on a doubled-back path the bird keeps clear over the head');
+  }};
+  move(0,4.2,300);move(4.2,0,300);
+  assert.ok(p.root.position.x-b.wpos.x>2.65,'reacquires the trailing flank after a corner');
+  move(-4.2,0,200);
+  assert.ok(b.wpos.x-p.root.position.x>2.65,'reacquires the trailing flank after doubling back');
+  move(0,0,900);
+  assert.equal(b.perch?.stage,'rest');assert.ok(Math.hypot(p.root.position.x-b.wpos.x,p.root.position.z-b.wpos.z)<3);
+  const perched=b.wpos.clone();
+  move(4.2,0,115);
+  assert.equal(b.perch,null);
+  assert.ok(p.root.position.x-b.wpos.x>1.5 && b.wpos.distanceTo(perched)>1.2);
+  assert.ok(maxGap<9,`largest turn gap ${maxGap.toFixed(2)}m, ${rejected} avoided steps`);
+ }finally{disposeFlyingParrot(p);setParrotWorld(null);}
+});
+
+test('swim, deep dive and boat transition drop shore breadcrumbs and retain surface clearance',async()=>{
+ const p={root:new THREE.Group(),parrotTrail:true};
+ p.root.add(new THREE.Mesh(new THREE.BoxGeometry(.5,1.75,.3)));
+ const dt=1/60;
+ let water=false,t=0;
+ const surface=(x,z)=>water ? 2+Math.sin(t*3+x*.17+z*.3)*.85 : null;
+ try{
+  setParrotWorld({ground:()=>water?-36:0,water:surface});
+  await syncFlyingParrot(p,'parrot_red',async id=>instantiateFlightParrot(gltf,id));
+  const b=p._flight;
+  for(let i=0;i<300;i++){p.root.position.z+=4.2*dt;updateFlyingParrot(p,dt);}
+  assert.ok(b.followTrail);
+  for(const [stage,height,pace] of [['swim',.9,5.55],['dive',-25,4.2],['canoe',2.8,7],['boat',8.5,9.6]]){
+   water=true;p.parrotTrail=false;
+   for(let i=0;i<240;i++){
+    t+=dt;p.root.position.z+=pace*dt;p.root.position.y=height;updateFlyingParrot(p,dt);
+    assert.equal(b.followTrail,false,stage);assert.equal(b.trail.trail.length,0,stage);
+    assert.ok(b.wpos.y>=surface(b.wpos.x,b.wpos.z)+1.35-1e-8,stage);
+    assert.equal(b.perch,null,stage);
+   }
+   assert.ok(Math.hypot(b.wpos.x-p.root.position.x,b.wpos.z-p.root.position.z)<10,stage);
+  }
+  water=false;p.parrotTrail=true;p.root.position.y=0;
+  for(let i=0;i<360;i++){p.root.position.z+=4.2*dt;updateFlyingParrot(p,dt);}
+  assert.ok(p.root.position.z-b.wpos.z>2.65,'resumes trailing after going ashore again');
+ }finally{disposeFlyingParrot(p);setParrotWorld(null);}
+});
+
+test('trail stays within the normal behind-player camera on desktop and portrait',async()=>{
+ for (const [aspect,fov] of [[1280/720,55],[390/844,78]]){
+  const p={root:new THREE.Group(),parrotTrail:true};
+  p.root.add(new THREE.Mesh(new THREE.BoxGeometry(.5,1.75,.3)));
+  const cam=new THREE.PerspectiveCamera(fov,aspect,.5,9000), dt=1/60, pitch=.28, dist=7;
+  try {
+   setParrotWorld({ground:()=>0,water:()=>null});
+   await syncFlyingParrot(p,'parrot_blue',async id=>instantiateFlightParrot(gltf,id));
+   for(const pace of [4.2,9.6]){
+    cam.fov = fov + (pace>8 ? 6 : 0);cam.updateProjectionMatrix();
+    for(let i=0;i<390;i++){
+     const o=p.root.position; o.z+=pace*dt;
+     cam.position.set(o.x,1.7+Math.sin(pitch)*dist,o.z-Math.cos(pitch)*dist);
+     cam.lookAt(o.x,1.5,o.z);cam.updateMatrixWorld(true);
+     updateFlyingParrot(p,dt,cam);
+     if(i>=330)assert.ok(p._flight.bird.visible,`normal camera @ ${aspect.toFixed(2)} aspect and speed ${pace}`);
+    }
+   }
+  }finally{disposeFlyingParrot(p);setParrotWorld(null);}
+ }
+});

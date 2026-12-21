@@ -12,7 +12,7 @@ const modes=[[false,false],[true,false],[true,true]];
 const ray=(obj,p,d)=>new T.Raycaster(new T.Vector3(...p),new T.Vector3(...d)).intersectObject(obj,true);
 
 test('landing geometry stays finite, indexed and walkable at all three detail levels',()=>{
- const sections=fisherySections(H);
+ const sections=fisherySections(H,{playableCanoe:false});
  assert.equal(sections.length,3);
  for(const site of sections){
   let previous=Infinity;
@@ -47,7 +47,7 @@ test('landing geometry stays finite, indexed and walkable at all three detail le
 
 test('on approach the compact shell is replaced, only the skiff rocks and unloading releases both roots',()=>{
  const near=new T.Group(),far=new T.Group();
- const landing=buildFishery({near,far,low:true,H});
+ const landing=buildFishery({near,far,low:true,H,playableCanoe:false});
  assert.equal(landing.proxy.children.length,3);
  const camera=new T.Vector3(0,0,0);
  landing.tick(0,camera);
@@ -76,4 +76,12 @@ test('all landing modules are present in both offline inventories',()=>{
    assert.equal(text.split(path).length,2,dest+' should contain '+path+' once');
   }
  }
+});
+
+test('the playable supply canoe replaces the static dory and fixed mooring ropes',()=>{
+ const near=new T.Group(),far=new T.Group();
+ const landing=buildFishery({near,far,low:true,H,playableCanoe:true});
+ assert.equal(landing.proxy.children.length,2);
+ assert.equal(near.children.some(o=>o.name==='gilly_mooring'),false);
+ landing.dispose();
 });

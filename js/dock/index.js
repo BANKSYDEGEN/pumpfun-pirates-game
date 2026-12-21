@@ -230,7 +230,11 @@ export async function createDock(ctx) {
   const petF = new URLSearchParams(location.search).get('pets') === '0' ? null : createPetFollower({ scene, world, low: LOW, keepOut: (x, z, i) => battle?.keepOut?.(x, z, i) }); // [Raul items redo 2] ?pets=0 = the pet stays by your boots
   const pillyF = !PILLY_ENABLED || new URLSearchParams(location.search).get('pilly') === '0' ? null : createPilly({ scene, world, low: LOW }); let pillyS = null; // [Pilly] own slot: walks beside you WITH your parrot / pet
   let ladders = null; try { if (LADDERS_ON) ladders = createLadders({ world, layout, walker, pirate, crewF, petF, lagoon: { ...LAGOON_LADDER, dock: LAGOON_DOCK, y: lagoonDockY() } }); } catch (e) { console.warn('[dock-ladders]', e); } // [dock-ladders]
-  const canoe = createCanoe({ scene, layout, walker, pirate, crewF, petF, getPlayer: () => ctx.getPlayer(), toast: (m, ms) => toast(m, ms), sfx: ctx.sfx, waveY: (x, z) => ctx.waveHeight?.(x, z, uTime?.value || 0) ?? 0, low: LOW, canvas, world, touch }); // [v314] + canvas look, world.blocked landings // [Emerly sail-around]
+  const canoe = createCanoe({ scene, layout, walker, pirate, crewF, petF, getPlayer: () => ctx.getPlayer(), toast: (m, ms) => toast(m, ms), sfx: ctx.sfx, waveY: (x, z) => ctx.waveHeight?.(x, z, uTime?.value || 0) ?? 0, low: LOW, canvas, world, touch, gillyBusy:(x,z,r)=>{
+    const now=performance.now();
+    for(const p of fnet.peers.values())if(p.cn&&now-p.heard<6000&&Math.hypot(p.tx-x,p.tz-z)<r)return true;
+    return false;
+  } }); // [v314] + canvas look, world.blocked landings // [Emerly sail-around]
   const lighthouse = world.lighthouse; // walkable spiral, handled by World and Walker like a normal stair
   const buildingMarker = createPrivateBuildingMarker({parent:world.root,layout,ground:world.ground});
   const imap = createIslandMap({ world, layout, low: LOW || touch, islands, paperSheet: (bare) => treasure.map.sheet(bare) }); // [v153] PAPER minimap style = the MAPS parchment chart // [v106] the radar is the whole-island map in the harbor (at sea + on foot)
@@ -1326,7 +1330,7 @@ export async function createDock(ctx) {
         const runCanoe = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goSwimAt, goAboard: boardLocal, docking, walkerExit: () => { onFoot = false; mm?.cancelDive(); showFreeSwim(false); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); document.documentElement.classList.remove('pfp-onfoot'); }, walker });
         if(cp?.a&&['boardGilly','boardPierCanoe'].includes(cp.a.tag)&&best&&!skinAct)
           skinAct={label:cp.a.label,key:'Q',tag:cp.a.tag,fn:()=>runCanoe(cp.a.tag)};
-        if(cp?.a?.tag==='boardCanoeWater'||(W.swim&&['boardCanoeShore','boardShipSwim'].includes(cp?.a?.tag))){best={label:cp.a.label,fn:()=>runCanoe(cp.a.tag)};skinAct=null;}
+        if(cp?.a?.tag==='boardCanoeWater'||(W.swim&&['boardCanoeShore','boardShipSwim','boardGilly'].includes(cp?.a?.tag))){best={label:cp.a.label,fn:()=>runCanoe(cp.a.tag)};skinAct=null;}
         // Quest Buoys, boat boarding and doors keep the primary prompt where present.
         if (!skinAct && !ADM.frozen && !ADM.noclip && free.canEnter() && !(battle?.me?.down>0)) {
           const fn=()=>{ if (battle?.stance) battle.setStance(0,true); if (!battle?.stance) free.enter(); };

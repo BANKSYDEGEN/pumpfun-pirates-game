@@ -21,7 +21,7 @@ export function gillyCastingPierContains(x,z,dock) {
 }
 // Facing east and slightly north toward the lagoon outlet, clear of the
 // casting-head deck and its ladder. This is a canoe point, not a ship berth.
-export const GILLY_CANOE = Object.freeze({ launch: [-205,-102], approach: [-205,-94.5], heading: [1,-.22] });
+export const GILLY_CANOE = Object.freeze({ launch: [-212.65,-93.5], approach: [-208.6,-94.5], heading: [0,-1] });
 export function gillyCastPresentation(kind,touch,hasDockCast) {
   if (!kind) return 'label';
   if (!touch || (kind==='pole'&&hasDockCast)) return 'hidden';

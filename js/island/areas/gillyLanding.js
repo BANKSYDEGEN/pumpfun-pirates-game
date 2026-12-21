@@ -74,7 +74,7 @@ function veranda(P,{low,far},H){
 }
 
 const skiff=[-212,20.06,-93.5];
-export function fisherySections(H){
+export function fisherySections(H,{playableCanoe=true}={}){
   const site=(id,x,y,z,dress)=>({id,anchor:[x,y,z],grade:0,dress(P,s,opts){dress(P,opts);}});
   return [
     site('gilly_supply',HOUSE[0],Y,HOUSE[1],(P,o)=>{veranda(P,o,H);gillyHouse(P,o);gillyTackle(P,o);}),
@@ -83,7 +83,7 @@ export function fisherySections(H){
       for(const [, ,z] of gillyCleats)
         P.rod('iron',0x393833,[-5.336,-.175,-30.5+z],[-5.5,-.175,-30.5+z],.075,7);
     }),
-    site('gilly_dory',...skiff,gillySkiff)
+    ...(!playableCanoe?[site('gilly_dory',...skiff,gillySkiff)]:[])
   ];
 }
 
@@ -125,14 +125,14 @@ function place(g,s,root){
   if(s.id==='gilly_dory')g.userData.noFreeze=true;
   root.add(g);return g;
 }
-export function buildFishery({near,far,low,H,instant=false}){
-  const sections=fisherySections(H);
+export function buildFishery({near,far,low,H,instant=false,playableCanoe=typeof location==='undefined'||!/[?&]sailall=0(?:&|$)/.test(location.search)}){
+  const sections=fisherySections(H,{playableCanoe});
   const proxy=new T.Group();proxy.name='lagoon_pier_proxy';proxy.userData.noMerge=true;
   const distant=sections.map(s=>place(buildGuildHall(s,true,true),s,proxy));
   far.add(proxy);
   const shell=proxy.clone();near.add(shell);
   shell.children.forEach(o=>o.userData.noMerge=true);
-  const detail=[],jobs=sections.slice(),ropes=mooring(near);
+  const detail=[],jobs=sections.slice(),ropes=playableCanoe?null:mooring(near);
   let job=null,plant=null,closed=false;
   function step(budget){
     if(!jobs.length)return;
@@ -149,16 +149,18 @@ export function buildFishery({near,far,low,H,instant=false}){
     const dt=cam?Math.hypot(cam.x+201,cam.z+73):0;
     if(jobs.length&&dt<(low?65:102))step(low?2.4:4);
     tickGuild(t);
-    const boat=detail[2]||shell.children[2];
-    boat.position.y=skiff[1]+.043*Math.sin(1.26*t)+.011*Math.sin(2.3*t);
-    boat.rotation.set(.012*Math.sin(t*.95),.017*Math.sin(t*.57),.041*Math.cos(t*1.27));
-    ropes.update(boat);
+    if(ropes){
+      const boat=detail[2]||shell.children[2];
+      boat.position.y=skiff[1]+.043*Math.sin(1.26*t)+.011*Math.sin(2.3*t);
+      boat.rotation.set(.012*Math.sin(t*.95),.017*Math.sin(t*.57),.041*Math.cos(t*1.27));
+      ropes.update(boat);
+    }
   }
   if(instant)while(jobs.length)step(Infinity);
   tick(0,{x:1e4,z:1e4});
   return {detail,proxy,tick,dispose(){
     if(closed)return;closed=true;
-    ropes.dispose();shell.removeFromParent();proxy.removeFromParent();
+    ropes?.dispose();shell.removeFromParent();proxy.removeFromParent();
     for(const g of [...distant,...detail])disposeGuildHall(g);
     if(plant){plant.removeFromParent();plant.geometry.dispose();}
   }};

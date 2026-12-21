@@ -1,5 +1,5 @@
 import {recallAt} from './eastPort.js';
-import { GILLY_CANOE, gillyCastingPierContains } from '../island/areas/gillySite.js';
+import { GILLY_CANOE, LANDING_ON, gillyCastingPierContains } from '../island/areas/gillySite.js';
 import { LAGOON_DOCK, lagoonDockY } from '../island/areas/lagoon.js';
 import { berthLabel } from './berthLabels.js';
 // [Emerly sail-around] BANKSY 8:04 PM Nov 5: sail the whole island + 5 outer islets, drop anchor offshore, board a canoe
@@ -284,7 +284,7 @@ const CANOE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDow
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const CANOE_DIM = { len: 5.6, halfBeam: 0.78, ride: 0.28, capLift: 0.42, bow: 2.5, side: 0.75 };
 
-export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPlayer, toast = () => {}, sfx = null, waveY = null, low = false, canvas = null, world = null, touch = false }) {
+export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPlayer, toast = () => {}, sfx = null, waveY = null, low = false, canvas = null, world = null, touch = false, gillyBusy = () => false }) {
   if (!SAIL_ALL) return null;
   const FM = layout.FM, toFoot = layout.harborToFoot;
   const stackAt = typeof world?.harborStackSurface === 'function' ? world.harborStackSurface : () => null;
@@ -320,18 +320,54 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     return passable(x+fx*2.1,z+fz*2.1)&&passable(x-fx*2.1,z-fz*2.1)&&
       passable(x+sx*.64,z+sz*.64)&&passable(x-sx*.64,z-sz*.64);
   }
-  let gillyLaunch=null;
-  if(layout.footToHarbor){
+  let gillyLaunch=null, gillySpare=null, gillyClearTime=1, gillyWaterPoll=0, gillySlipSafe=false;
+  const RESTOCK_S=.9, GILLY_CLEAR_R=7.5;
+  if(LANDING_ON&&layout.footToHarbor){
     const [x,z]=layout.footToHarbor(...GILLY_CANOE.launch);
     const [fx,fz]=layout.footToHarbor(GILLY_CANOE.launch[0]+GILLY_CANOE.heading[0],GILLY_CANOE.launch[1]+GILLY_CANOE.heading[1]);
     gillyLaunch={x,z,yaw:Math.atan2(fx-x,fz-z)};
   }
+  function supplyOccupied(){
+    if(!gillyLaunch)return false;
+    const {x,z}=gillyLaunch;
+    const moored=st.mode==='beached', own=st.mode!=='sea'&&Math.hypot((moored?st.bx:st.cx)-x,(moored?st.bz:st.cz)-z)<GILLY_CLEAR_R;
+    return own||gillyBusy(x,z,GILLY_CLEAR_R);
+  }
+  function updateGillySupply(dt,camera){
+    if(!gillyLaunch)return;
+    const {x,z,yaw}=gillyLaunch;
+    if(supplyOccupied())gillyClearTime=0;
+    else gillyClearTime=Math.min(RESTOCK_S,gillyClearTime+dt);
+    const close=camera?.position&&Math.hypot(camera.position.x-x,camera.position.z-z)<125;
+    if(!close||gillyClearTime<RESTOCK_S){gillyWaterPoll=0;if(gillySpare)gillySpare.visible=false;return;}
+    gillyWaterPoll-=dt;
+    if(gillyWaterPoll<=0){gillyWaterPoll=.25;gillySlipSafe=pierHullFits(x,z,yaw);}
+    const surface=world?.canoeHydro?.(x,z);
+    if(!Number.isFinite(surface)||!gillySlipSafe){if(gillySpare)gillySpare.visible=false;return;}
+    if(!gillySpare){
+      // Clone the actual canoe's geometry and materials. No duplicate GPU buffers,
+      // per-frame builds, or decorative prop that stays once someone boards.
+      gillySpare=mesh.clone(true);gillySpare.name='gilly_waiting_canoe';scene.add(gillySpare);
+    }
+    gillySpare.visible=true;
+    gillySpare.position.set(x,surface+CANOE_DIM.ride+Math.sin(bobT*2.2)*.02,z);
+    gillySpare.rotation.set(Math.sin(bobT*1.7)*.012,yaw,Math.sin(bobT*1.3)*.015);
+  }
   function canLaunchGilly(W,s){
-    if(st.mode!=='sea'||!gillyLaunch||!s?.alive||s.sinking>0||!W?.active||W.air||W.swim||W.ride||W.carryK||
-      W.body?.climb||walker?.freeSwim?.active||Math.abs(W.y-lagoonDockY())>.65)return false;
+    if(st.mode==='canoe'||!gillyLaunch||gillyClearTime<RESTOCK_S||supplyOccupied()||
+      !s?.alive||s.sinking>0||!W?.active||W.air||W.ride||W.carryK||W.body?.climb||walker?.freeSwim?.active)return false;
+    if(!pierHullFits(gillyLaunch.x,gillyLaunch.z,gillyLaunch.yaw))return false;
+    if(W.swim){
+      const x=gillyLaunch.x,z=gillyLaunch.z,y=world.water?.(W.x,W.z),dx=W.x-x,dz=W.z-z;
+      const long=dx*Math.sin(gillyLaunch.yaw)+dz*Math.cos(gillyLaunch.yaw);
+      const side=dx*Math.cos(gillyLaunch.yaw)-dz*Math.sin(gillyLaunch.yaw);
+      return Number.isFinite(y)&&Math.abs(W.y-(y-(FM.FOOT_SWIM?.float??1.12)))<.55&&
+        Math.hypot(Math.max(0,Math.abs(long)-CANOE_DIM.len*.5),Math.max(0,Math.abs(side)-CANOE_DIM.halfBeam))<1.9&&
+        [0,.33,.66].every(i=>passable(W.x-dx*i,W.z-dz*i));
+    }
     const [fx,fz]=toFoot(W.x,W.z);
-    return gillyCastingPierContains(fx,fz,LAGOON_DOCK)&&Math.hypot(fx-GILLY_CANOE.approach[0],fz-GILLY_CANOE.approach[1])<4.8&&
-      pierHullFits(gillyLaunch.x,gillyLaunch.z,gillyLaunch.yaw);
+    return Math.abs(W.y-lagoonDockY())<=.65&&gillyCastingPierContains(fx,fz,LAGOON_DOCK)&&
+      Math.hypot(fx-GILLY_CANOE.approach[0],fz-GILLY_CANOE.approach[1])<3.5;
   }
   function enterPierCanoe(s, controls, walkerExit) {
     walkerExit(); st.mode='canoe';st.cspd=0;st.pierLanding=null;clearKeys();resetCam();st.snap=true;
@@ -344,13 +380,14 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     if(typeof walkerExit!=='function'||!canLaunchGilly(W,s)||!['docked','sea'].includes(docking?.mode??'sea'))return false;
     st.ax=s.x;st.az=s.z;st.ayaw=s.yaw;st.pierTrip=true;st.keepMoor=docking?.mode==='docked';
     st.cx=gillyLaunch.x;st.cz=gillyLaunch.z;st.cyaw=gillyLaunch.yaw;
+    gillyClearTime=0;if(gillySpare)gillySpare.visible=false;
     enterPierCanoe(s,controls,walkerExit);toast('CANOE READY · paddle east down the river');return true;
   }
   function pierLandingSpot(docking){
     if(st.mode!=='canoe'||!st.pierTrip||Math.abs(st.cspd)>2.2)return null;
     const surface=world?.canoeHydro?.(st.cx,st.cz);
     if(!Number.isFinite(surface))return null;
-    const [gx,gz]=layout.footToHarbor(-205,-96.8);
+    const [gx,gz]=layout.footToHarbor(...GILLY_CANOE.approach);
     let best=null,sep=6.3;
     function tryDeck(x,z,y,label){
       const dx=x-st.cx,dz=z-st.cz,d=Math.hypot(dx,dz);
@@ -639,6 +676,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     toast('SHIP RETURNED OFF THE HARBOR'); sfx?.coin?.(); return true;
   }
   function clearAll(s, controls) {
+    if(gillySpare)gillySpare.visible=false;gillyClearTime=1;
     mesh.visible = false; st.mode = 'sea'; st.script = false; st.stackMoor = false; st.pierTrip=false;st.pierLanding=null; clearKeys(); uprightRiders();
     if (s) { s._offshore = false; s._canoeAway = false; }
     document.documentElement.classList.remove('pfp-canoe');
@@ -679,6 +717,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
         if (joy?.on && Math.hypot(joy.x, joy.y) > 0.12) { f = -joy.y; side = joy.x; run = Math.hypot(joy.x, joy.y) > 0.88; }
         canoeSteer(dt, { f, s: side, run });
       }
+      updateGillySupply(dt,camera);
       mesh.visible = true;
       placeFloat(dt, st.snap); st.snap = false;
       // paddle stroke: fore-aft swing + outward dip while moving; rest cleanly when idle
@@ -728,12 +767,15 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
         return true; // camera owned
       }
     } else if(st.mode==='afloat'){
+      updateGillySupply(dt,camera);
       // The empty canoe retains its last position and floats on the swell.
       // Do not animate the seated captain, steal swim input or own the camera.
       mesh.visible=true;placeFloat(dt,st.snap);st.snap=false;
     } else if (st.mode === 'beached') {
+      updateGillySupply(dt,camera);
       if(st.pierTrip)placeFloat(dt,st.snap);else placeBeached();
     } else {
+      updateGillySupply(dt,camera);
       mesh.visible = false;
     }
     return st.mode === 'canoe';
