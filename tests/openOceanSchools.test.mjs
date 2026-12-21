@@ -6,7 +6,7 @@ globalThis.location={search:''};
 const {openOceanSchools}=await import('../js/seaLife.js');
 const waters=()=>({harborZone:null,isFree:()=>true});
 const points=schools=>schools.map(({x,z})=>[x,z]);
-for(const [tier,slots,perSchool] of [['low',4,7],['high',6,9],['ultra',8,10]]){
+for(const [tier,slots,perSchool] of [['low',5,8],['high',8,9],['ultra',10,10]]){
   test(tier+' streams bounded schools near open-ocean positions in all quadrants',()=>{
     const schools=openOceanSchools(waters(),tier);
     assert.equal(schools.members,perSchool);

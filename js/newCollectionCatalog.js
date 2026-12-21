@@ -11,7 +11,7 @@ export const NEW_COLLECTION=Object.freeze([
   {key:'privateer_belt',slot:'trim',label:'Compass belt',detail:'Wide belt with compass buckle.',trim:1},
   {key:'privateer_chain',slot:'trim',label:'Pearl chain',detail:'Separate pendant with pearl and gem detail.',trim:2},
   {key:'privateer_sash',slot:'trim',label:'Skull sash',detail:'Crimson sash with skull hardware.',trim:3},
-  {key:'scuba_kit',slot:'scuba',label:'Scuba kit',detail:'Mask, regulator, tanks, fins and suit. Two minutes of air when equipped, replenishes on surfacing.',scuba:true},
+  {key:'scuba_kit',slot:'scuba',label:'Scuba kit',detail:'Mask, regulator, tanks, fins and suit. Automatically worn by captain and crew in water when owned. Two minutes of air for the captain, replenishes on surfacing.',scuba:true},
 ].map(Object.freeze));
 export const COLLECTION_TABS=Object.freeze([['all','All pieces'],['outfit','Coats'],['hat','Hats'],['trim','Accessories'],['scuba','Diving']]);
 export const COLLECTION_KEYS=Object.freeze(NEW_COLLECTION.map(i=>i.key));

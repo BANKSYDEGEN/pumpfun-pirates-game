@@ -57,6 +57,18 @@ function geos(look, low) {
   GEO.set(key, g); return g;
 }
 
+// Spread first-time kit construction across render frames rather than building
+// the captain and all crew meshes during a single shoreline transition.
+const scubaBuildQueue=[];
+let scubaBuildScheduled=false;
+function drainScubaBuild(){
+  scubaBuildScheduled=false;
+  const task=scubaBuildQueue.shift();task?.();
+  if(scubaBuildQueue.length)scheduleScubaBuild();
+}
+function scheduleScubaBuild(){if(scubaBuildScheduled)return;scubaBuildScheduled=true;(typeof requestAnimationFrame==='function'?requestAnimationFrame:fn=>setTimeout(fn,0))(drainScubaBuild);}
+function queueScubaBuild(fn){return new Promise((resolve,reject)=>{scubaBuildQueue.push(()=>{try{resolve(fn());}catch(e){reject(e);}});scheduleScubaBuild();});}
+
 // returns { object, update(dt, speed, state), dispose, height }
 export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline = !low, gear = null, local = false, bodyFromGear = local, deferredGear = null } = {}) {
   // Raul's GLB path goes here (load once, clone per pirate, drive its idle / walk / run clips); placeholder below meanwhile
@@ -69,7 +81,7 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   const legL = add(g.leg, hips, new THREE.Vector3(-0.12, -0.16, 0)), legR = add(g.leg, hips, new THREE.Vector3(0.12, -0.16, 0));
   armL.rotation.z = 0.12; armR.rotation.z = -0.12;
   // [v100] Raul's v4 GLB body: swaps in when loaded (hides the placeholder), clips idle / walk / run by speed
-  let scuba=null,scubaPending=false,scubaFailed=false,salvageScuba=false;
+  let scuba=null,scubaPending=false,scubaFailed=false,salvageScuba=false,scubaOutfit=false;
   let v4 = null, costume = null, groundContact = null, groundedRig = null, fig = null, disposed = false;
   function prepare() {
     if (fig || disposed) return;
@@ -88,8 +100,9 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
     if (!fig && root.visible) prepare();
     if (root.userData.canoeSeat) { state = 'canoe'; speed = 0; }
     if (v4) {
-      const wantScuba=local&&confirmedScuba()&&root.userData.scubaEntitled===true&&(salvageScuba||(root.userData.diveDepth||0)>1.8);
-      if(wantScuba&&!scuba&&!scubaPending&&!scubaFailed){const rig=v4;scubaPending=true;import('./scubaKit.js').then(({createScubaKit})=>{if(!disposed&&v4===rig){scuba=createScubaKit(v4);if(!scuba)scubaFailed=true;}}).catch(()=>{scubaFailed=true;}).finally(()=>{scubaPending=false;});}
+      const wantScuba=!root.userData.canoeSeat&&(local?confirmedScuba()&&(scubaOutfit||salvageScuba):scubaOutfit);
+      v4.scubaSubmerged=local&&((root.userData.diveDepth||0)>1.65||salvageScuba);
+      if(wantScuba&&!scuba&&!scubaPending&&!scubaFailed){const rig=v4;scubaPending=true;import('./scubaKit.js').then(({createScubaKit})=>queueScubaBuild(()=>{if(!disposed&&v4===rig&&!root.userData.canoeSeat&&(local?confirmedScuba()&&(scubaOutfit||salvageScuba):scubaOutfit)){scuba=createScubaKit(v4);if(!scuba)scubaFailed=true;}})).catch(()=>{scubaFailed=true;}).finally(()=>{scubaPending=false;});}
       scuba?.set(wantScuba);
       costume?.set(local ? currentFootSkin() : root.userData.footSkin);
       // Swim, tread, climb and hop use their own procedural
@@ -120,5 +133,5 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
     if (groundedRig !== v4) { groundedRig = v4; v4.addPost('localGroundContact', groundContact.update, 3); }
     groundContact.sample(world, w);
   }
-  return { object: root, update, prepare, groundFrame,setScuba(on){salvageScuba=!!on;}, height: 1.75, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { disposed = true; scuba?.dispose();costume?.dispose(); fig?.userData.dispose?.(); root.removeFromParent(); } };
+  return { object: root, update, prepare, groundFrame,setScuba(on){salvageScuba=!!on;}, setScubaOutfit(on){scubaOutfit=!!on;if(!scubaOutfit&&!salvageScuba)scuba?.set(false);}, height: 1.75, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { disposed = true; scuba?.dispose();costume?.dispose(); fig?.userData.dispose?.(); root.removeFromParent(); } };
 }

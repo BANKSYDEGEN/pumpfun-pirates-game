@@ -31,7 +31,7 @@ function shoals(low, world = FM) {
   return { update, parent, members };
 }
 
-for (const low of [false, true]) test('all eight catches swim at inventory lengths in the actual lagoon, low=' + low, () => {
+for (const low of [false, true]) test('all eight ambient species swim at enlarged scenery lengths in the actual lagoon, low=' + low, () => {
   const { update, members } = shoals(low);
   update(far, 0);
   assert.equal(members.size, 0);
@@ -53,7 +53,7 @@ for (const low of [false, true]) test('all eight catches swim at inventory lengt
           assert.ok(matrix.elements.every(Number.isFinite));
           pos.setFromMatrixPosition(matrix);
           const [min, max] = FISH_CM[kind], size = matrix.getMaxScaleOnAxis();
-          assert.ok(size * 100 >= min && size * 100 <= max, kind + ' ' + size);
+          assert.ok(size * 100 >= min*1.25 && size * 100 <= max*1.25, kind + ' ' + size);
           const surface = FM.waterAt(pos.x, pos.z, tag);
           assert.equal(tag.k, 'lake');
           assert.ok(pos.y + size * .32 < surface && pos.y - size * .32 > tag.h);
@@ -61,7 +61,7 @@ for (const low of [false, true]) test('all eight catches swim at inventory lengt
           if (kind === 'leviathan') assert.ok(pos.y < surface - 3);
         }
       }
-      assert.ok(count > 0 && count <= (low ? 16 : 49));
+      assert.ok(count > 0 && count <= (low ? 25 : 64));
     }
   }
   assert.deepEqual(seen, new Set(Object.keys(FISH)));
@@ -181,7 +181,7 @@ for (const low of [false, true]) test('both lakes are populated, with native ban
           count++;
         }
         (summit ? upperCounts : lowerCounts).push(count);
-        assert.ok(count <= (low ? 16 : 49));
+        assert.ok(count <= (low ? 25 : 64));
       }
     }
   }

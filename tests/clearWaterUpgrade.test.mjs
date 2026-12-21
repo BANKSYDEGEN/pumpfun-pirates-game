@@ -56,9 +56,9 @@ test('createCoastalMarineLife tiers instance counts safely for mobile vs PC High
   });
 
   for (const [quality, expectFish, expectRays, expectTurtles, expectShadows] of [
-    ['low', 14, 2, 1, false],
-    ['high', 32, 5, 3, true],
-    ['ultra', 48, 8, 5, true],
+    ['low', 18, 2, 1, false],
+    ['high', 40, 5, 3, true],
+    ['ultra', 58, 8, 5, true],
   ]) {
     const root = new THREE.Group();
     const tick = createCoastalMarineLife({
@@ -174,6 +174,6 @@ test('lakes, lagoon, and river water have clear depth transparency, dual-layer c
   const rwSrc = fs.readFileSync(new URL('../js/island/riverWater.js', import.meta.url), 'utf8');
   assert.ok(rwSrc.includes('Animated sunlight caustics on shallow lakebed & riverbed'));
   assert.ok(rwSrc.includes('float a = mix(0.24, 0.86, smoothstep(0.05, 3.0, d));'));
-  assert.ok(rwSrc.includes('nFish = low ? 4 : 7'));
-  assert.ok(rwSrc.includes('maxSchools = low ? 2 : 4'));
+  assert.ok(rwSrc.includes('nFish = low ? 5 : 8'));
+  assert.ok(rwSrc.includes('maxRiverSchools = low ? 2 : 4'));
 });

@@ -74,6 +74,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
         const pirate = loadPirate({ look, low, bodyFromGear: true }); /* [v112] their BODY pick rides in 'gr' */ scene.add(pirate.object); p = { id: m.i, pirate, gw: null, tag: null, x: ft[0], z: ft[1], yaw: ft[2] / 100, tx: ft[0], tz: ft[1], tyaw: ft[2] / 100, speed: 0, heard: 0, name: '' }; peers.set(m.i, p); }
       p.pirate.object.userData.footSkin = skinName(m.fs);
       p.pirate.object.userData.smugglerCarry = Array.isArray(m.mc) && m.mc.length === 5 && m.mc[0] === 1;
+      p.scuba=m.sc===1; // appearance only; never an entitlement or reward claim
       p.footPose = m.fp === 2 ? 2 : m.fp === 1 ? 1 : 0;
       if (Number.isFinite(m.fj) && m.fj !== p.fj) { if (p.fj !== undefined) p.jt = performance.now(); p.fj = m.fj; } // [v106] they jumped: play the arc here
       const gw = cleanWire(m.gr), sk = knownGearSkin(m.sk) ? m.sk : 'classic', ec = Number.isInteger(m.ec) && m.ec > 0 && m.ec <= EYE_SWATCHES.length ? m.ec : 0, nt=collectionTrimFromWire(m.nc),gk = gw + '|' + sk + '|' + ec+'|'+nt; if (gk !== p.gw) { p.gw = gk; const g = {...gearFromWire(gw),trim:nt}; p.petId = g.parrot; p.capG = g; p.ck = null; /* [crew-weapons] their crew re-reads the captain's weapons */ applyGear(p.pirate, { ...g, eyeColor: ec }, { skin: sk }); } // [v115] + eye colour ('ec') // validated; missing = shirtless; clothes = their ship skin ('sk')
@@ -128,6 +129,8 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       zipGrip(p.pirate, riding && !ladder, dt); // [Emerly zipline-v2] both arms up on the bar
       p.pirate.object.userData.canoeSeat = !!p.cn;
       if (p.cn) { p.pirate.object.position.y = p.cn[0]; p.pirate.object.rotation.set(p.cn[1], p.yaw, p.cn[2], 'YXZ'); }
+      const peerScuba=!!(p.scuba&&!p.cn&&!riding&&(p.body.swim||p.body.wade>=.23));
+      p.pirate.setScubaOutfit(peerScuba);
       p.pirate.update(dt, p.cn || p.fy != null ? 0 : p.speed, p.cn ? 'canoe' : ladder ? 'ladder' : st);
       if (p.cn) {
         if (!p.canoe) { p.canoe = makeCanoeMesh(); scene.add(p.canoe); }
@@ -143,7 +146,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
         p.crew = createFollowers({ scene, world, walker: { w: W }, low, count: CREW_N, gearOf: () => p.crewG, colorsOf: () => ({ skin: p.sk || 'classic' }) }); p.crew.enter(); }
       if (!p.cn) for (const c of p.crew?.list || []) delete c.p.object.userData.canoeSeat;
       p.crew?.setSeats(!p.cn && p.fy==null ? crewSeats?.(id) || null : null);
-      p.crew?.update(dt, camera);
+      p.crew?.setScubaOutfit(peerScuba);p.crew?.update(dt, camera);
       if (p.cn && p.canoe) for (const [i, c] of (p.crew?.list || []).entries()) {
         if (i >= CANOE_CREW_BENCHES.length) { c.p.object.visible = false; continue; }
         seatCanoeRider(c.p, p.canoe, CANOE_CREW_BENCHES[i], dt);

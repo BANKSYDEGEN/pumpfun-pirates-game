@@ -61,18 +61,19 @@ function separatedPeak(kind,peak) {
 
 // World-space schools, not camera-relative spawns. Cache a moving 7x7
 // tile window; only the nearest few schools ever consume instance slots.
-const FISH_TILE = 25;
+const FISH_TILE = 20;
 const SCHOOL_REACH = 8;
 const TAU = 2 * Math.PI;
+const SCHOOL_DEPTH = [ .7, 3.8, 10.0 ], SCHOOL_DEPTH_SPREAD = [ 1.05, 1.9, 4.3 ];
 function fishHash(x,z,salt) {
   let h=Math.imul(x,0x1f123bb5)^Math.imul(z,0x5f356495)^Math.imul(salt,0x6c50b47c);
   h=Math.imul(h^(h>>>16),0x45d9f3b);
   return ((h^(h>>>16))>>>0)/4294967296;
 }
 export function openOceanSchools(islands,tier) {
-  const slots=tier==='low'?4:tier==='ultra'?8:6;
-  const members=tier==='low'?7:tier==='ultra'?10:9;
-  const cells=new Map(),near=[];
+  const slots=tier==='low'?5:tier==='ultra'?10:8;
+  const members=tier==='low'?8:tier==='ultra'?10:9;
+  const cells=new Map(),near=[],chosen=[];
   let lastZone,lastX=NaN,lastZ=NaN;
   function select(x,z) {
     const zone=islands.harborZone;
@@ -95,7 +96,8 @@ export function openOceanSchools(islands,tier) {
         }
         cells.set(key,{ix,iz,x:sx,z:sz,clear,seed:fishHash(ix,iz,3),
           yaw:fishHash(ix,iz,4)*TAU,rate:.27+fishHash(ix,iz,5)*.32,
-          depth:.9+fishHash(ix,iz,6)*1.5,dist:0});
+          band:((ix+2*iz)%3+3)%3,
+          depthSeed:fishHash(ix,iz,6),dist:0,bedAt:-Infinity,bedGround:null,bedFloor:NaN});
       }
     }
     near.length=0;
@@ -104,29 +106,169 @@ export function openOceanSchools(islands,tier) {
       if(c.dist<49**2)near.push(c);
     }
     near.sort((a,b)=>a.dist-b.dist||a.iz-b.iz||a.ix-b.ix);
-    near.length=Math.min(near.length,slots);
-    return near;
+    // Preserve at least one school in each depth lane when the nearby
+    // water has room; fill the remaining slots by distance. The positions
+    // are still seeded world anchors, independent of the camera's depth.
+    chosen.length=0;
+    for(let band=0;band<3;band++){
+      const c=near.find(c=>c.band===band);
+      if(c)chosen.push(c);
+    }
+    for(const c of near){
+      if(chosen.length>=slots)break;
+      if(!chosen.includes(c))chosen.push(c);
+    }
+    chosen.sort((a,b)=>a.dist-b.dist||a.iz-b.iz||a.ix-b.ix);
+    return chosen;
   }
   return {members,capacity:slots*members,select};
+}
+
+// A school is allowed to cruise deep only when the native Harbor floor
+// admits its entire swept ribbon. Outside a sampled map, use open water;
+// the original toy-island shelf without an actual floor stays conservative.
+// An amortized 5x5 route check avoids querying the walking stack for each
+// individual fish every frame. A new/changed ground provider invalidates it.
+function schoolFloor(s,zone,ground,t){
+  if(!zone)return -Infinity;
+  if(!ground)return -5.45;
+  if(s.bedGround!==ground||t<s.bedAt||t-s.bedAt>1.2){
+    s.bedGround=ground;s.bedAt=t;
+    let bed=-Infinity;
+    for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+      const h=ground(s.x+i*4,s.z+j*4);
+      if(!Number.isFinite(h)){bed=Infinity;break;}
+      bed=Math.max(bed,h);
+    }
+    s.bedFloor=bed+.78;
+  }
+  return s.bedFloor;
+}
+
+// A local, bounded environmental encounter. It consumes one of the existing
+// shark slots, never creates a peer, loot, or a reward, and has no authority
+// over health: the caller validates its optional hit/warning callbacks.
+// The caller supplies only an actually swimming, alive captain in open sea.
+export const SHARK_ENCOUNTER=Object.freeze({
+  length:6.1, firstDelay:13, cooldown:28, acquire:29, warn:6.7,
+  windup:1.1, lungeTime:1.4, biteDamage:12, retreatTime:6.5
+});
+export function createSharkEncounter(){
+  const c=SHARK_ENCOUNTER,st={active:false,phase:'idle',x:0,y:0,z:0,yaw:0,pitch:0,phaseAt:0};
+  let last=-Infinity,eligibleAt=Infinity,nextAt=-Infinity,serial=0,away=0;
+  const stop=t=>{st.active=false;st.phase='idle';eligibleAt=Infinity;nextAt=t+c.cooldown;};
+  const turn=(goal,dt,speed)=>st.yaw+=T.MathUtils.clamp(Math.atan2(Math.sin(goal-st.yaw),Math.cos(goal-st.yaw)),-dt*speed,dt*speed);
+  function retreat(t){if(st.phase==='retreat')return;away=st.yaw+Math.PI;st.phase='retreat';st.phaseAt=t;}
+  function spawn(t,target,clear,safe,surface){
+    const seed=fishHash(Math.floor(target.x/23),Math.floor(target.z/23),++serial+9)*TAU;
+    for(let k=0;k<8;k++){
+      const a=seed+k*TAU/8,d=c.acquire+(k%2)*3;
+      const x=target.x+Math.sin(a)*d,z=target.z+Math.cos(a)*d;
+      const yaw=a+Math.PI, y=Math.min(target.y-1.1,surface(x,z,t)-2.3);
+      if(safe(x,z)||!clear(x,y,z,yaw))continue;
+      let route=true;
+      for(let j=1;j<=3;j++){
+        const f=j/4,tx=T.MathUtils.lerp(x,target.x,f),tz=T.MathUtils.lerp(z,target.z,f);
+        if(safe(tx,tz)||!clear(tx,Math.min(target.y-1.1,surface(tx,tz,t)-2.3),tz,yaw)){route=false;break;}
+      }
+      if(!route)continue;
+      Object.assign(st,{active:true,phase:'approach',phaseAt:t,x,y,z,yaw,pitch:0});
+      return true;
+    }
+    return false;
+  }
+  return function step(t,{target=null,safe,clear,surface,hit,warn}={}){
+    if(!Number.isFinite(t))return st;
+    if(t<last){st.active=false;st.phase='idle';eligibleAt=Infinity;nextAt=-Infinity;}
+    const dt=Number.isFinite(last)?T.MathUtils.clamp(t-last,0,.085):0;
+    last=t;
+    const enabled=typeof safe==='function'&&typeof clear==='function'&&typeof surface==='function'&&typeof hit==='function';
+    const good=enabled&&target&&Number.isFinite(target.x)&&Number.isFinite(target.y)&&Number.isFinite(target.z)&&!safe(target.x,target.z);
+    if(!st.active){
+      if(!good){eligibleAt=Infinity;return st;}
+      if(!Number.isFinite(eligibleAt))eligibleAt=t;
+      if(t<nextAt||t-eligibleAt<c.firstDelay)return st;
+      if(spawn(t,target,clear,safe,surface)){
+        warn?.('⚠ SHARK APPROACHING');return st;
+      }
+      // No legal route here. Don't resample every frame around a reef/shore.
+      nextAt=t+6;return st;
+    }
+    if(!enabled){stop(t);return st;}
+    if(!good)retreat(t);
+    const elapsed=t-st.phaseAt;
+    if(st.phase==='retreat'){
+      turn(away,dt,1.1);
+      const x=st.x+Math.sin(st.yaw)*dt*5.6,z=st.z+Math.cos(st.yaw)*dt*5.6;
+      const y=Math.min(st.y-dt*.45,surface(x,z,t)-2.3);
+      if(clear(x,y,z,st.yaw)&&!safe(x,z)){st.x=x;st.z=z;st.y=y;}
+      else away+=dt*1.7;
+      st.pitch=.06;
+      if(elapsed>c.retreatTime)stop(t);
+      return st;
+    }
+    if(!good)return st;
+    const dx=target.x-st.x,dz=target.z-st.z,d=Math.hypot(dx,dz),goal=Math.atan2(dx,dz);
+    if(d>45||elapsed>18){retreat(t);return st;}
+    const approach=st.phase==='approach';
+    if(approach&&d<=c.warn){
+      st.phase='windup';st.phaseAt=t;warn?.('⚠ SHARK ATTACK · SWIM AWAY');
+      return st;
+    }
+    if(st.phase==='windup'&&elapsed>=c.windup){
+      st.phase='lunge';st.phaseAt=t;return st;
+    }
+    const lunging=st.phase==='lunge';
+    turn(goal,dt,lunging?1.7:approach?2.2:1.1);
+    const speed=lunging?9.8:approach?5.4:.35;
+    const x=st.x+Math.sin(st.yaw)*dt*speed,z=st.z+Math.cos(st.yaw)*dt*speed;
+    const endY=Math.min(target.y-(lunging?.48:1.1),surface(x,z,t)-2.3);
+    const stepY=T.MathUtils.clamp(endY-st.y,-dt*2,dt*2);
+    const y=st.y+stepY;
+    if(safe(x,z)||!clear(x,y,z,st.yaw)){retreat(t);return st;}
+    st.x=x;st.y=y;st.z=z;st.pitch=T.MathUtils.clamp(-Math.atan2(stepY,Math.max(.15,speed*dt)),-.33,.33);
+    if(lunging){
+      // Test the mouth, not a large spherical hitbox or a camera coordinate.
+      const reach=c.length*.49,nx=x+Math.sin(st.yaw)*reach,nz=z+Math.cos(st.yaw)*reach,ny=y-Math.sin(st.pitch)*reach;
+      if(!safe(target.x,target.z)&&Math.hypot(nx-target.x,nz-target.z)<=1.55&&Math.abs(ny-target.y)<=2.3){
+        hit(c.biteDamage);retreat(t);
+      }else if(elapsed>=c.lungeTime)retreat(t);
+    }
+    return st;
+  };
 }
 
 export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptics=null,spray=null,{defer=false,balanced=false}={}) {
   const low=tier==='low', ultra=tier==='ultra',clock={value:0},immersed={value:0};
   const dummy=new T.Object3D(),groups=[],water={slope:0,grid:0};
-  const schools=openOceanSchools(islands,tier);
+  const schools=openOceanSchools(islands,tier),sharkEncounter=createSharkEncounter();
+  // Reuse the encounter view and functions; don't allocate closures every
+  // ordinary sailing/render tick. Only a live encounter probes these points.
+  let sharkGround=null,sharkZone=null;
+  const sharkView={target:null,safe:null,hit:null,warn:null,
+    clear(x,y,z,yaw){
+      const l=SHARK_ENCOUNTER.length*.64,hx=Math.sin(yaw)*l,hz=Math.cos(yaw)*l;
+      const sx=Math.cos(yaw)*1.8,sz=-Math.sin(yaw)*1.8;
+      if(!islands.isFree(x,z,l)||sharkZone?.land?.(x,z)||sharkZone?.wildlifeLand?.(x,z))return false;
+      const ground=sharkGround,bed=Math.max(ground(x,z),ground(x+hx,z+hz),ground(x-hx,z-hz),ground(x+sx,z+sz),ground(x-sx,z-sz));
+      return Number.isFinite(bed)&&y>bed+2.1;
+    },
+    surface(x,z,t){return Math.min(wave(x,z,t),wave(x+3.9,z,t),wave(x-3.9,z,t),wave(x,z+3.9,t),wave(x,z-3.9,t),
+      wave(x+2.76,z+2.76,t),wave(x+2.76,z-2.76,t),wave(x-2.76,z+2.76,t),wave(x-2.76,z-2.76,t))-.15;}
+  };
   let nextSound=0,previous=-Infinity;
   // Species sharing the same range use a common cell grid. Reserve just
   // one whale and one or two sharks across all the variants in that cell.
   for(const [kind,count,length,radius,speed,period,phase,bodyTop] of [
-    ['fish',low?5:ultra?22:12,.83,11,4.1,4.5,0,.22],
+    ['fish',low?5:ultra?22:12,1.04,11,4.1,4.5,0,.22],
     ['dolphin',low?2:4,3.3,26,8,6,1.71,.21],
-    ['shark',1,4.9,31,4,13,3.42,.225],
-    ['hammerhead',1,3.65,31,3.45,12,3.42,.27],
-    ['tiger',1,4.35,31,3.05,15,3.42,.225],
-    ['blacktip',1,1.85,31,4.6,6,3.42,.22],
-    ['whale',1,16,52,4.5,23,5.13,.21],
-    ['blueWhale',1,24,52,3.4,33,5.13,.20],
-    ['orca',low?2:3,6.5,35,6.4,9,6.84,.34],
+    ['shark',1,6.1,31,4,13,3.42,.225],
+    ['hammerhead',1,4.55,31,3.45,12,3.42,.27],
+    ['tiger',1,5.45,31,3.05,15,3.42,.225],
+    ['blacktip',1,2.3,31,4.6,6,3.42,.22],
+    ['whale',1,20,52,4.5,23,5.13,.21],
+    ['blueWhale',1,30,52,3.4,33,5.13,.20],
+    ['orca',low?2:3,8.1,35,6.4,9,6.84,.34],
   ]){
     const sharkIndex=sharkKinds.indexOf(kind);
     const pod={mesh:null,kind,count,length,radius,speed,period,phase,sharkIndex,
@@ -147,11 +289,32 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
     const cut=t<previous||t-previous>.5;
     if(t<previous)nextSound=0;
     previous=t;immersed.value=eye?1:0;clock.value=t;
+    let attack=null;
+    if(active&&islands.harborZone&&view?.sharkSafe&&view?.shoreGround&&typeof view.sharkHit==='function'){
+      sharkGround=view.shoreGround;sharkZone=islands.harborZone;
+      sharkView.target=view.sharkTarget;sharkView.safe=view.sharkSafe;
+      sharkView.hit=view.sharkHit;sharkView.warn=view.sharkWarn;
+      attack=sharkEncounter(t,sharkView);
+    }else sharkEncounter(t);
     let built=false;
     for(const pod of groups){
       const {kind,count,length,radius,speed,period,phase,bodyTop,sharkIndex}=pod;
       let {mesh}=pod;
       if(!active){if(mesh){mesh.visible=false;mesh.count=0;}pod.check=-1;pod.wasUp=false;continue;}
+      // One attacking shark takes over the existing great-white slot.
+      // The other shark variants wait, keeping the original total shark cap.
+      if(attack?.active&&sharkIndex>=0){
+        pod.wasUp=false;pod.check=-1;pod.ix=NaN;
+        if(sharkIndex!==0){if(mesh){mesh.count=0;mesh.visible=false;}continue;}
+        if(!mesh){if(built)continue;mesh=makePod(pod);built=true;}
+        mesh.frustumCulled=false;
+        dummy.position.set(attack.x,attack.y,attack.z);
+        dummy.rotation.set(attack.pitch,attack.yaw,.09*Math.sin(t*1.6),'YXZ');
+        dummy.scale.setScalar(SHARK_ENCOUNTER.length);dummy.updateMatrix();
+        mesh.userData.pose(0,phase,attack.phase==='lunge'?5.5:3.5,attack.phase==='lunge'?1.1:.87,-.23);
+        mesh.setMatrixAt(0,dummy.matrix);mesh.count=1;mesh.visible=true;mesh.userData.flush();
+        continue;
+      }
       const span=radius*2.6+60;
       const ix=Math.round(focus.x/span-phase),iz=Math.round(focus.z/span+phase);
       const cx=(ix+phase)*span,cz=(iz-phase)*span;
@@ -258,6 +421,15 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
           }
         }
         const y=wave(x,z,t)+lift;
+        // Model lengths now exceed their old pod sizes. Protect the complete
+        // nose/tail/flipper footprint when the active Harbor has a floor.
+        // This is at most a few large swimmers, not every school member.
+        if(zone&&view?.shoreGround&&!fish){
+          const hx=Math.sin(heading)*scale*.64,hz=Math.cos(heading)*scale*.64;
+          const side=scale*.38, sx=Math.cos(heading)*side,sz=-Math.sin(heading)*side;
+          const ground=view.shoreGround, bed=Math.max(ground(x,z),ground(x+hx,z+hz),ground(x-hx,z-hz),ground(x+sx,z+sz),ground(x-sx,z-sz));
+          if(!Number.isFinite(bed)||y-bed<scale*(bodyTop+.59*(Math.abs(Math.sin(pitch))+Math.abs(Math.sin(roll))))+.4)continue;
+        }
         if(eye&&(x-eye.x)**2+(y-eye.y)**2+(z-eye.z)**2<(.25+scale*.17)**2)continue;
         if(i===0){
           const up=breaching&&lift>0;
@@ -276,6 +448,7 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
         mesh.setMatrixAt(used++,dummy.matrix);
       }
       if(shoals)for(const school of shoals) {
+        const floor=schoolFloor(school,zone,view?.shoreGround,t);
         const cs=Math.cos(school.yaw),sn=Math.sin(school.yaw);
         const drift=t*school.rate+school.yaw;
         for(let i=0;i<schools.members;i++) {
@@ -287,14 +460,15 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
           const dx=-Math.sin(a)*cs-.67*Math.cos(a)*sn;
           const dz=-Math.sin(a)*sn+.67*Math.cos(a)*cs;
           const heading=Math.atan2(dx,dz);
-          const scale=(.69+school.seed*.40)*(1-.06*(i%4));
-          const margin=water.grid+scale*(.32+.59*water.slope);
+          const scale=(.91+school.seed*.49)*(1-.055*(i%4));
+          const margin=water.grid+scale*(.37+.59*water.slope);
           const top=wave(x,z,t)-margin;
-          // The dock wildlife mask admits seabed below -6m. On a deep
-          // trough, compress the school upward rather than through the bed.
-          if(zone?.land&&top< -5.45)continue;
-          const depth=school.depth+.13*(i%3)+.26*(.5+.5*Math.sin(a*2));
-          const y=zone?.land?Math.max(-5.45,top-depth):top-depth;
+          // Shallow baitfish, a mid-water lane, and deep offshore schools.
+          // Bend the full school upward if the real seabed rises beneath it.
+          if(top<floor||!Number.isFinite(top))continue;
+          const depth=SCHOOL_DEPTH[school.band]+school.depthSeed*SCHOOL_DEPTH_SPREAD[school.band]
+            +.21*(i%3)+.36*(.5+.5*Math.sin(a*2));
+          const y=Math.max(floor,top-depth);
           if(eye&&(x-eye.x)**2+(y-eye.y)**2+(z-eye.z)**2<.42**2)continue;
           if(!eye&&(x-focus.x)**2+(z-focus.z)**2<4.6**2)continue;
           dummy.position.set(x,y,z);dummy.rotation.set(.052*Math.cos(a*2),heading,-.12,'YXZ');
@@ -777,7 +951,7 @@ export function createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,
     const [x,z]=FM.CO.t2w(lx,lz);
     return {x,z,r,kind,i};
   });
-  const maxFish=low?6:10, W={}, dummy=new T.Object3D();
+  const maxFish=low?8:12, W={}, dummy=new T.Object3D();
   let mesh=null;
   function waterSite(x,z,kind) {
     const y=FM.waterAt(x,z,W);
@@ -805,10 +979,11 @@ export function createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,
         const [wx,wz]=footToHarbor(x,z);
         surface+=waveHeight(wx,wz,t)-grid;
       }
-      const y=surface-(kind==='cove'?.64:1.05)-.12*Math.sin(t*1.4+i);
-      if(y<h+.31||Math.abs(cam.y-y)>13)continue;
+      const desired=(kind==='cove'?.64:1.05)+(i%3)*.38+.12*Math.sin(t*1.4+i);
+      const y=Math.max(h+.45,surface-desired);
+      if(y>surface-.28||y<h+.31||Math.abs(cam.y-y)>13)continue;
       // Check nose and tail, so a saved bank edit cannot put fish in stone.
-      const size=.44+(i%4)*.07, dx=Math.sin(heading)*size*.6, dz=Math.cos(heading)*size*.6;
+      const size=.56+(i%4)*.082, dx=Math.sin(heading)*size*.6, dz=Math.cos(heading)*size*.6;
       if(waterSite(x+dx,z+dz,kind)===null||y<W.h+.25||
          waterSite(x-dx,z-dz,kind)===null||y<W.h+.25)continue;
       if(!mesh){
@@ -832,10 +1007,10 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
       (typeof location !== 'undefined' && new URLSearchParams(location.search).get('marinelife') === '0')) return null;
   const low = quality === 'low', ultra = quality === 'ultra';
   const seaY = FM.FOOT_SWIM.seaY;
-  const fishCount = low ? 14 : ultra ? 48 : 32;
+  const fishCount = low ? 18 : ultra ? 58 : 40;
   const rayCount = low ? 2 : ultra ? 8 : 5;
   const turtleCount = low ? 1 : ultra ? 5 : 3;
-  const schoolCount = low ? 2 : ultra ? 5 : 4;
+  const schoolCount = low ? 3 : ultra ? 6 : 5;
   const shadowCap = low ? 0 : rayCount + turtleCount + schoolCount * 2;
   const timeU = { value: 0 };
   const tickGill = createHarborGillShoals({footRoot,FM,low,footToHarbor,waveHeight,timeU});
@@ -937,13 +1112,20 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
         const f = FM.waterAt(x, z, W);
         if (W.k !== 'sea' || !Number.isFinite(f)) continue;
         const [wx, wz] = footToHarbor(x, z);
-        const size = 0.53 + (j % 4) * 0.08;
-        const top = seaY + waveHeight(wx, wz, waveT) - water.grid - 0.36;
-        const floor = W.h + 0.30;
-        if (top <= floor) continue;
-        const midY = floor + (top - floor) * (0.42 + 0.18 * Math.sin(waveT * 0.9 + j * 0.8 + s));
-        const y = Math.max(floor, Math.min(top, midY));
+        const size = 0.69 + (j % 4) * 0.095;
         const heading = Math.atan2(-Math.sin(a), Math.cos(a) * 0.72);
+        const dx=Math.sin(heading)*size*.65,dz=Math.cos(heading)*size*.65;
+        // Validate body ends for larger fish and skip if they leave the water.
+        const centerBed=W.h;let bed=centerBed;
+        if(!Number.isFinite(FM.waterAt(x+dx,z+dz,W))||W.k!=='sea'||!Number.isFinite(W.h))continue;
+        bed=Math.max(bed,W.h);
+        if(!Number.isFinite(FM.waterAt(x-dx,z-dz,W))||W.k!=='sea'||!Number.isFinite(W.h))continue;
+        bed=Math.max(bed,W.h);
+        const top = seaY + waveHeight(wx, wz, waveT) - water.grid - size*.43;
+        const floor = bed + size*.42+.12;
+        if (top <= floor) continue;
+        const midY = floor + (top - floor) * ((s%3===0?.77:s%3===1?.46:.17) + 0.09 * Math.sin(waveT * 0.9 + j * 0.8 + s));
+        const y = Math.max(floor, Math.min(top, midY));
         dummy.position.set(x, y, z);
         dummy.rotation.set(0.06 * Math.cos(waveT * 1.1 + j), heading, 0.08 * Math.sin(a));
         dummy.scale.setScalar(size);
@@ -952,8 +1134,8 @@ export function createCoastalMarineLife({ footRoot, FM, quality, footToHarbor, w
         fishMesh.setMatrixAt(fN++, dummy.matrix);
         // Drop a soft seabed shadow under the lead fish of each school
         if (shadowMesh && j < 2 && shN < shadowCap) {
-          const hAbove = Math.max(0.2, y - W.h);
-          dummy.position.set(x + 0.12 * hAbove, W.h + 0.08, z + 0.10 * hAbove);
+          const hAbove = Math.max(0.2, y - centerBed);
+          dummy.position.set(x + 0.12 * hAbove, centerBed + 0.08, z + 0.10 * hAbove);
           dummy.rotation.set(0, heading, 0);
           dummy.scale.set(0.75 + hAbove * 0.08, 1, 1.35 + hAbove * 0.10);
           dummy.updateMatrix();

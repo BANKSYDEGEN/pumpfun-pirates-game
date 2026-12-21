@@ -1918,6 +1918,10 @@ function frame() {
   wildlifeView.shoreFish=ocean.uniforms.uFish?.value||null;
   wildlifeView.shoreCount=ocean.uniforms.uFishCount?.value||0; // before real-pod optical submissions
   wildlifeView.shoreGround=dock?.world?.ground||null;
+  wildlifeView.sharkTarget=dock?.getSharkTarget?.()||null;
+  wildlifeView.sharkSafe=dock?.isSharkSafe||null;
+  wildlifeView.sharkHit=dock?.sharkHit||null;
+  wildlifeView.sharkWarn=dock?.sharkWarn||null;
   updateWildlife(t, oc, game.state === "playing", wildlifeView);
   spray.tick(t, game.state === "playing");
   if (HIGH) { sun.target.position.set(oc.x, 0, oc.z); sun.position.copy(sun.target.position).add(SUN_OFF); } // [Emerly] oc = ship, or the walker on foot

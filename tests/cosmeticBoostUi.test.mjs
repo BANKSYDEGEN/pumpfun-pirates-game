@@ -9,7 +9,7 @@ test('shops and shared wardrobes do not render cosmetic boost cards, totals, det
   assert.doesNotMatch(s, /boostBar|boostDetail|boostLine|boostChipHtml|boostOf|ishop-bsts|ishop-bstd|SKILL BOOSTS|worn gear gives|bst-meter/i);
   assert.match(s, /Paid from your Battle Royale Booty/);
   assert.match(s, /TAKE OFF/);
-  assert.match(s, /up to 2 minutes of underwater air/);
+  assert.match(s, /[Uu]p to 2 minutes of underwater air/);
   assert.match(s, /Equip to fish from shore/);
   assert.match(s, /VENDORS\.crew\.dress/);
 });

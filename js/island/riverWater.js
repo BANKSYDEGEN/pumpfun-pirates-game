@@ -524,10 +524,10 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     out.x -= dz / l * cross; out.z += dx / l * cross;
     return out;
   }
-  const clock = { value: 0 }, eyeDepth = { value: 0 }, W = {}, nFish = low ? 4 : 7;
+  const clock = { value: 0 }, eyeDepth = { value: 0 }, W = {}, nFish = low ? 5 : 8, riverFish = low ? 4 : 7;
   // Lakes have room for several schools in view; leave the narrower river
   // at its existing two/four-school budget. Every species stays instanced.
-  const maxSchools = low ? 4 : 7, maxRiverSchools = low ? 2 : 4, maxDist = low ? 38 : 47;
+  const maxSchools = low ? 5 : 8, maxRiverSchools = low ? 2 : 4, maxDist = low ? 38 : 47;
   // Horizontal radii (m), orbital rate (rad/s), cruising depth (m), tail rate (rad/s).
   // Stagger species by depth where their routes cross. Only the serpent
   // ranges over the entire deep central bowl.
@@ -544,15 +544,18 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
   const schools = [];
   function school(x, z, rotation, kinds, s = null, site = 'lagoon') {
     const id = schools.length;
-    const members = kinds.slice(0, nFish).map((kind, i) => {
+    const expanded = s === null ? kinds.concat(kinds[kinds.length-1]) : kinds;
+    // Ambient fish (not the actual server-rolled catch) are visually enlarged
+    // so they read from the shore. Retain the species' relative lengths.
+    const members = expanded.slice(0,s===null?nFish:riverFish).map((kind, i) => {
       const [cm0, cm1] = FISH_CM[kind], seed = id * 3.93 + i * 2.71;
-      const scale = (cm0 + (cm1 - cm0) * (.65 + .32 * Math.sin(seed))) * .01;
+      const scale = (cm0 + (cm1 - cm0) * (.65 + .32 * Math.sin(seed))) * .0125;
       const [rx, rz, omega, depth, tail] = gait[kind];
       const radius = site === 'summit' ? .48 : 1;
       return { kind, seed, scale, rx: rx * radius, rz: rz * radius, omega, depth, rate: tail * (1 + .08 * Math.cos(seed)) };
     });
     schools.push({ k: s === null ? 'lake' : 'river', site: s === null ? site : 'river', x, z, s, id, members,
-      cos: Math.cos(rotation), sin: Math.sin(rotation), ds: 0 });
+      cos: Math.cos(rotation), sin: Math.sin(rotation), ds: 0, band:s===null?id%3:0 });
   }
 
   // Coordinates relative to the lagoon centre. Keep the cast lane, pier
@@ -582,6 +585,13 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
   lake(-6, -42, .2, pool);
   lake(30, 8, 1.1, weeds);
   lake(-30, -21, .4, shoal);
+  // Deep bowl and the broad north/south basin sectors, not just the pier.
+  lake(9, -17, .55, shoal);
+  lake(-8, -17, -.75, weeds);
+  lake(0, -2, 1.4, pool);
+  lake(20, 33, .2, fry);
+  lake(-32, 0, -.55, shoal);
+  lake(36, 7, .8, pool);
   // Waterfall Hill's separate high-elevation basin: no leviathan here, and
   // tighter loops keep the schools in the reservoir instead of the rapids.
   const upper = (dx, dz, rotation, kinds) =>
@@ -590,11 +600,13 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
   upper(5, -5, -.8, shoal);
   upper(-4, 4, 1.5, ['pike', 'perch', 'snapper', 'snapper', 'perch', 'perch', 'minnow']);
   upper(5, 4, .2, ['carp', 'snapper', 'perch', 'snapper', 'minnow', 'minnow', 'minnow']);
+  upper(0,-9,.7, ['eel','perch','snapper','perch','minnow','minnow','minnow']);
+  upper(0,0,-.7, ['pike','carp','perch','minnow','minnow','minnow','minnow']);
   for (const f of [.14, .23, .32, .41, .50, .59, .68, .77, .85]) {
     const s = f * len;
     if (s + 17 >= len - MOUTH) continue;
     riverXZ(s, 0, at);
-    school(at.x, at.z, 0, Array(nFish).fill('perch'), s);
+    school(at.x, at.z, 0, Array(riverFish).fill('perch'), s);
   }
 
   // One snapper can skip in front of Gill's pier. Its clock and the point
@@ -626,6 +638,7 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
 
   // Check the whole animated body against water classification and terrain.
   const samples = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [.71,.71], [-.71,.71], [-.71,-.71], [.71,-.71]];
+  let maxDepth=0;
   function safeSurface(q, x, z, scale, depth) {
     let top = Infinity, bottom = -Infinity;
     for (const [a,b] of samples) {
@@ -637,7 +650,8 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
       top = Math.min(top, y);
       bottom = Math.max(bottom, W.h);
     }
-    return top - depth > bottom + .37 * scale + .11 ? top : null;
+    maxDepth=top-bottom-.37*scale-.11;
+    return maxDepth>depth ? top : null;
   }
 
   const p = new THREE.Vector3(), ahead = new THREE.Vector3(), impact = new THREE.Vector3();
@@ -697,9 +711,17 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
         if (!mesh && built) continue;
         const turn = pose(q, fish, i, t, p);
         const dive = t * .87 + seed;
-        const depth = fish.depth + .07 * Math.sin(dive) + i * .021;
-        const top = safeSurface(q, p.x, p.z, scale, depth);
-        if (top === null || Math.abs(focus.y - top + depth) > maxDist * .8) continue;
+        const isLake=q.k==='lake';
+        const cruiseOffset=isLake&&fish!==jumper?q.band*(q.site==='summit'?.72:1.3):0;
+        const basicDepth = fish.depth + (fish===jumper?.07:.13) * Math.sin(dive) + i * .024;
+        const minDepth=Math.max(.37*scale+.11,basicDepth);
+        // First validate the whole swept body at its normal depth. If a
+        // school cruises toward the shallows, compress its deeper lane,
+        // without clipping the bottom or discarding a good shallow route.
+        const top = safeSurface(q, p.x, p.z, scale, minDepth);
+        if(top===null)continue;
+        const depth=Math.min(maxDepth-.035,minDepth+cruiseOffset);
+        if (depth<minDepth-.035 || Math.abs(focus.y - top + depth) > maxDist * .8) continue;
         if (!mesh) {
           mesh = makeMesh(clock, nFish * maxSchools, eyeDepth, kind, low);
           mesh.count = 0; meshes.set(kind, mesh); parent.add(mesh);
@@ -709,7 +731,7 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
         const dx = ahead.x - p.x, dz = ahead.z - p.z;
         const speed = Math.hypot(dx, dz) / .04;
         let y = top - depth, effort = Math.min(1.15, .58 + speed * .44);
-        const diveSpeed = .07 * .87 * Math.cos(dive);
+        const diveSpeed = (fish===jumper?.07:.13) * .87 * Math.cos(dive);
         let pitch = Math.atan2(diveSpeed, Math.max(.36, speed));
         if (fish === jumper) {
           // Ballistic in air, matching vertical velocity underwater as the

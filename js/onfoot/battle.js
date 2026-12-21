@@ -810,6 +810,21 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     say('OUT OF AIR<small>Respawned aboard your ship</small>',2400);
     return true;
   }
+  // Shark bites are local environmental hazards, not peer knockouts.
+  // Keep existing HP flash/guard/respawn path but never award K/D or drop loot.
+  function takeSharkHit(n) {
+    const W=walker.w;
+    if(!Number.isFinite(n)||n<=0||n>30||ADM.god||!me.onFoot||me.down||me.guard>0||!W.body?.swim||inHouse?.()||!victimOpen(W))return false;
+    applyFootDamage(n);
+    if(me.hp<=0){
+      cancelAttack();walker.cancelCrouch?.();
+      if(respawnOnShip?.()){
+        me.hp=ARENA.hp;me.repT=0;me.repairing=false;me.guard=ARENA.guardS;me.life=(me.life+1)%50000;me.down=0;walker.w.down=false;
+        say('SHARK ATTACK<small>Back aboard your ship · no loot lost</small>',2400);
+      }
+    }
+    return true;
+  }
   function takeHit(n, by, byId = null) { if (ADM.god) { me.hp = ARENA.hp; return; } /* [admin-menu] GOD MODE */
     if (me.down > 0 || me.guard > 0 || (STANCES_ON ? !me.onFoot : !me.zone)) return;
     const W0 = walker.w;
@@ -1030,5 +1045,5 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function preview(obj, zone, id, act = null) { const R = { ...rig(obj), obj }; if (!hookBody(R)) return null; R.st.zone = zone; R.st.w = 1; R.st.act = act;
     dress(R, zone, zone === Z_PIT ? id : SWORD_DEFAULT, zone === Z_RANGE ? id : MUSKET_DEFAULT); return R; }
   return { hpState: () => ({ hp: me.hp, maxHp: ARENA.hp, repairing: !!me.repairing, onFoot: !!me.onFoot, down: me.down > 0 }), // [t1724u] main.js drives the captain-card #player-hp from this on foot
-    muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, tick, onPeer, netState, clear, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, takeDrowningHit, takePatrolHit, patrolShotFx, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
+    muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, tick, onPeer, netState, clear, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, takeDrowningHit, takeSharkHit, takePatrolHit, patrolShotFx, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
 }

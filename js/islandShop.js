@@ -205,7 +205,7 @@ const WINTER_HATS = [
 ];
 const itemsFor = () => view.tab === 'skins' ? sortShipSkins(SKIN_ITEMS).map(it => ({ kind: 'skin', key: it.id, it, name: it.name }))
   : sortByPrice(TAB_SLOT[view.tab] ? WEAPON_ITEMS.filter(it => it.slot === TAB_SLOT[view.tab]).map(it => ({ kind: 'gear', key: gearKey(it), it, name: it.label }))
-  : [...GEAR_ITEMS, ...CREW_ITEMS, ...WINTER_HATS,...collectionRows(state,view.vendor==='crew')].filter(it => it.slot === view.slot && (it.slot !== 'parrot' || (view.tab === 'wardrobe' ? true : it.id === 'parrot_green')) && !(view.vendor === 'clothes' && STORE_HIDDEN.has(gearKey(it)))   /* [V6 store] clothes BOOTS tab = the V6 shoes only */).map(it => ({ kind: 'gear', key: gearKey(it), it, name: it.label })), x => x.it.price); // [v157] cheapest first; [hide-shoes] Clothes Store hides boots · skins: sortShipSkins (prestige at the bottom)
+  : [...GEAR_ITEMS, ...CREW_ITEMS, ...WINTER_HATS,...collectionRows(state,view.vendor==='crew')].filter(it => it.slot === view.slot && !(it.slot==='scuba'&&it.id==='none') && (it.slot !== 'parrot' || (view.tab === 'wardrobe' ? true : it.id === 'parrot_green')) && !(view.vendor === 'clothes' && STORE_HIDDEN.has(gearKey(it)))   /* [V6 store] clothes BOOTS tab = the V6 shoes only */).map(it => ({ kind: 'gear', key: gearKey(it), it, name: it.label })), x => x.it.price); // [v157] cheapest first; [hide-shoes] Clothes Store hides boots · skins: sortShipSkins (prestige at the bottom)
 const eqGear = (slot) => slot === 'hat' && WINTER_HATS.some(it => it.id === getLocalGear().hat) ? getLocalGear().hat : state.equipped.gear?.[slot] ?? (slot === 'sword' ? SWORD_FREE : slot === 'musket' ? MUSKET_FREE : CREW_DEFAULT[slot]); // [Timothy] a state without the crew slots (older server) = the crew uniform
 function statusOf(x) {
   if(x.it.collection){const owned=x.it.free===true||collectionEligible(state,x.it.slot,x.it.id),eq=state.collection?.equipped?.[x.it.slot]===x.it.id;if(eq&&owned)return {k:'equipped',owned,g:null};if(owned)return {k:'owned',owned,g:null};return {k:x.it.crew?'needbuy':state.gold<x.it.price?'poor':'buy',owned:false,g:null};}
@@ -308,7 +308,7 @@ function render() {
     c.append(x.kind === 'skin' ? skinThumb(x.key) : gearThumb(x.it));
     // [Timothy] locked: each goal row as text + bar ('Harbor boss kills 37/100'); goal met: the card turns to BUY · price
     const met = s.g && s.g.done && (s.k === 'buy' || s.k === 'poor');
-    const badge = { equipped: 'EQUIPPED ✓', owned: 'OWNED', locked: '🔒 GOAL', poor: fmtGold(x.it.price), buy: met ? `BUY · ${fmtGold(x.it.price)}` : fmtGold(x.it.price), soon: 'COMING SOON', found: '🗺️ CHEST FIND', needbuy: '🔒 BUY IN ' + VENDORS[gearStoreForSlot(x.it.base || x.it.slot)].name }[s.k];
+    const badge = { equipped: x.it.slot==='scuba'?'OWNED · AUTO':'EQUIPPED ✓', owned: x.it.slot==='scuba'?'OWNED · AUTO':'OWNED', locked: '🔒 GOAL', poor: fmtGold(x.it.price), buy: met ? `BUY · ${fmtGold(x.it.price)}` : fmtGold(x.it.price), soon: 'COMING SOON', found: '🗺️ CHEST FIND', needbuy: '🔒 BUY IN ' + VENDORS[gearStoreForSlot(x.it.base || x.it.slot)].name }[s.k];
     if (met) c.classList.add('goal-met'); if (s.k === 'locked') c.classList.add('has-goal');
     if (V.pets && PET_RARITY[x.it.id]) c.insertAdjacentHTML('beforeend', `<i class="ishop-rar r-${PET_RARITY[x.it.id].toLowerCase()}">${PET_RARITY[x.it.id]}</i>`);
     if (x.it.levels) c.insertAdjacentHTML('beforeend', '<i class="ishop-rar r-common" title="Sold / found at level 1 · rarity rises every 5 levels">LV 1 · COMMON</i>'); // [musket-levels]
@@ -397,7 +397,7 @@ function detail(x) {
   const s = statusOf(x);
   d.append(x.kind === 'skin' ? realOr(x.key) : gearThumb(x.it, true, view.tab === 'wardrobe' ? fullBodyOpts(x.it) : null));   // [v6-store-clothes] CHANGING ROOM: full body in everything worn
   const rows = s.g ? goalRowsHtml(s.g, modesNow()) : '';
-  const btn = { equipped: '<button type="button" class="ishop-act ghost" disabled>EQUIPPED ✓</button>', owned: '<button type="button" class="ishop-act big" data-a="equip">EQUIP</button>',
+  const btn = x.it.slot==='scuba'&&s.owned?'<button type="button" class="ishop-act ghost" disabled>AUTO WORN IN WATER</button>':{ equipped: '<button type="button" class="ishop-act ghost" disabled>EQUIPPED ✓</button>', owned: '<button type="button" class="ishop-act big" data-a="equip">EQUIP</button>',
     locked: `<button type="button" class="ishop-act" disabled>${x.it.grant === 'prestige' ? 'PRESTIGE TO UNLOCK · FREE' : 'REACH THE GOAL FIRST'}</button>`, poor: `<button type="button" class="ishop-act" disabled>NEED ${fmtGold(x.it.price - state.gold)} MORE</button>`,
     buy: `<button type="button" class="ishop-act big" data-a="buy">BUY · ${fmtGold(x.it.price)}</button>`, soon: '<button type="button" class="ishop-act" disabled>COMING SOON</button>', found: '<button type="button" class="ishop-act" disabled>FOUND IN TREASURE CHESTS ONLY</button>', needbuy: `<button type="button" class="ishop-act" data-a="goto">🔒 BUY IN ${VENDORS[gearStoreForSlot(x.it.base || x.it.slot)].name}</button>` }[s.k];
   d.insertAdjacentHTML('beforeend', `<div class="ishop-info"><h4>${esc(displayName(x.name))}</h4>
@@ -407,7 +407,7 @@ function detail(x) {
     ${x.kind === 'skin' && x.key === 'commodore' && !s.owned && s.k !== 'equipped' ? '<div class="ishop-gl"><b>Harbor only.</b> Land the final hit on the Commodore. Assists and Storm Hunt do not count.</div>' : ''}
     ${x.it.use === 'once' && s.k !== 'soon' ? `<div class="ishop-gl">One use: marks ${esc(x.it.dig)} on your island map</div>` : ''}
     ${btn}</div>`);
-  if (view.tab === 'wardrobe' && s.k === 'equipped' && x.kind === 'gear') { const off = itemsFor().find(y => y.it.slot === x.it.slot && y.it.price === 0 && y.it.free && y.key !== x.key);   // [v6-store-clothes] take it off = the slot's free default
+  if (view.tab === 'wardrobe' && s.k === 'equipped' && x.kind === 'gear' && x.it.slot!=='scuba') { const off = itemsFor().find(y => y.it.slot === x.it.slot && y.it.price === 0 && y.it.free && y.key !== x.key);   // [v6-store-clothes] take it off = the slot's free default
     if (off) { const b = document.createElement('button'); b.type = 'button'; b.className = 'ishop-act ghost'; b.textContent = 'TAKE OFF'; b.onclick = () => doEquip(off); $('.ishop-info', d)?.append(b); } }
   const a = $('[data-a]', d); if (a) a.onclick = () => a.dataset.a === 'goto' ? openShop({ vendor: gearStoreForSlot(x.it.base), tab: 'gear', slot: x.it.base, item: `${x.it.base}:${x.it.id}` }) : a.dataset.a === 'buy' ? confirmBuy(x) : doEquip(x);
   { const bar = $('.ishop-actbar', root), main = $('.ishop-info > .ishop-act', d); bar.innerHTML = ''; // [Emerly] phones: the same EQUIP / BUY button pinned under the detail, always on screen (CSS shows it on phones only)
@@ -419,7 +419,7 @@ function detail(x) {
     : '<div class="ishop-gl">Shouldered at the <b>MUSKET RANGE</b>. Range KOs pay nothing and never count towards goals.</div>');
   if (x.kind === 'gear' && x.it.levels) $('.ishop-pr', d)?.insertAdjacentHTML('afterend', `<div class="ishop-gl"><i class="ishop-rar r-common">LV 1 · COMMON</i>${x.it.findOnly ? 'Not sold here: <b>found in treasure chests</b>, always at LV 1.' : 'Sold at <b>LV 1</b>.'} Level it up from your <b>INVENTORY</b> (Booty, + musket parts at each new rarity). Rarity rises every 5 levels: ${MUSK_BANDS}.</div>`); // [musket-levels]
   if (x.kind === 'gear' && x.it.id === 'scuba_kit' && x.it.slot === 'scuba') {
-    $('.ishop-pr', d)?.insertAdjacentHTML('afterend', '<div class="ishop-gl"><b>Diving gear</b> · up to 2 minutes of underwater air when equipped. Surface to refill.</div>');
+    $('.ishop-pr', d)?.insertAdjacentHTML('afterend', '<div class="ishop-gl"><b>Diving outfit</b> · automatically worn in water by you and your crew when owned. Up to 2 minutes of underwater air for the captain. Surface to refill.</div>');
   } else if (x.it.slot==='rod') { if(x.it.id==='fishing_pole') $('.ishop-pr', d)?.insertAdjacentHTML('afterend','<div class="ishop-gl">Equip to fish from shore, a stationary canoe or an anchored ship. Cast into visible water; reel in when a fish bites.</div>'); }
   if (x.it.crew) { // [Timothy] CREW SHOP
     $('.ishop-pr', d)?.insertAdjacentHTML('afterend', `<div class="ishop-gl">For your <b>whole crew</b> · deck crew, gunners + the crew ashore. Your own pirate is not changed.${VENDORS.crew.dress ? ' Free in the CREW ROOM for any gear you own.' : x.it.price ? '' : ' Part of the free crew uniform.'}</div><div class="ishop-gl">Crew now wear: <b>${esc((CREW_ITEMS.find(i => i.slot === 'crewhat' && i.id === eqGear('crewhat')) || {}).label || '')}</b> + <b>${esc((CREW_ITEMS.find(i => i.slot === 'crewoutfit' && i.id === eqGear('crewoutfit')) || {}).label || '')}</b></div>`); }

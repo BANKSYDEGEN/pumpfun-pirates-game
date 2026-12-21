@@ -90,7 +90,8 @@ export function sanitizeCollectionGear(g,slots=COLLECTION_SLOTS){
  }
  return next;
 }
-export function confirmedScuba(){return !!confirmed&&confirmed.collection.equipped.scuba==='scuba_kit'&&collectionEligible(confirmed,'scuba','scuba_kit')}
+export function confirmedScubaOwned(){return !!confirmed&&confirmed.collection.items.some(x=>x.key==='gear:scuba:scuba_kit')&&collectionOwned(confirmed.owned.gear,collectionItem('scuba_kit'),confirmed.collectionOwner)}
+export function confirmedScuba(){return confirmed?.collection.equipped.scuba==='scuba_kit'&&confirmedScubaOwned()}
 export const collectionTrimWire=(id)=>['privateer_belt','privateer_chain','privateer_sash'].indexOf(id)+1+'';
 export const collectionTrimFromWire=w=>typeof w==='string'&&/^[1-3]$/.test(w)?['privateer_belt','privateer_chain','privateer_sash'][+w-1]:'none';
 
@@ -100,4 +101,6 @@ function validPortableConfig(v){
  if(v.maxCastRangeM!==18||v.minCastRangeM!==1.5||v.maxPlatformSpeedMps!==.35||v.maxElevationAboveWaterM!==14||v.minElevationAboveWaterM!==-.35||v.ticketMinMs!==1200||v.ticketTtlMs!==30000)return null;
  return {...v};
 }
-export function confirmedRod(){return !!confirmed?.collection.portableFishing&&confirmed.collection.equipped.rod==='fishing_pole'&&collectionEligible(confirmed,'rod','fishing_pole');}
+export function confirmedRod(){return confirmed?.collection.equipped.rod==='fishing_pole'&&confirmedRodOwned();}
+
+export function confirmedRodOwned(){return !!confirmed?.collection.portableFishing&&confirmed.collection.items.some(x=>x.key===ROD_ROW.canonical)&&collectionOwned(confirmed.owned.gear,ROD_ROW,confirmed.collectionOwner);}

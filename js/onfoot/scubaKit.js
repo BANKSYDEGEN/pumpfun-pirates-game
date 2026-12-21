@@ -159,7 +159,7 @@ function exhaust(body, headIndex, vent, low) {
   return {mesh,update,reset(){mesh.count=next=delay=0;for(const b of particles)b.life=0;}};
 }
 
-// Only the player's dive controller requests this. The wardrobe stays on the
+// The captain and followers use this visual-only outfit. The wardrobe stays on the
 // original scene, including any asynchronous clothing changes made underwater.
 export function createScubaKit(p){
   const body=p?.atlasMeshes?.find(m=>m.userData.v7 && m.isSkinnedMesh);
@@ -175,8 +175,10 @@ export function createScubaKit(p){
   function update(dt){
     if(!active)return;
     dt=Math.min(.10,Math.max(0,dt));state.age+=dt;
-    divePose(p,state,dt);
-    air.update(dt,state.age);
+    // Followers can don the kit on shore while catching up; keep their normal
+    // walking poses and don't emit underwater bubbles above the surface.
+    if(p.footState==='swim'||p.footState==='tread')divePose(p,state,dt);
+    if(p.scubaSubmerged)air.update(dt,state.age);else if(air.mesh.count)air.reset();
   }
   function set(on){
     if(disposed||active===on)return;

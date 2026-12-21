@@ -1,8 +1,9 @@
 import { createPortableFishing } from './portableFishing.js';
-import { confirmedRod } from '../collectionAuthority.js';
+import { confirmedRod, confirmedRodOwned } from '../collectionAuthority.js';
 import {createDeepTreasure, diveTelemetry} from './deepTreasure.js';
 import { createScubaOxygen, scubaExposure } from './scubaOxygen.js';
-import { confirmedScuba, confirmedCollectionOwner } from '../collectionAuthority.js';
+import { confirmedScuba, confirmedScubaOwned, confirmedCollectionOwner, confirmedCollection } from '../collectionAuthority.js';
+import { createAutoScuba, scubaOutfitWanted } from './autoScuba.js';
 import {privateRoomWeather} from '../weatherRoofs.js';
 import { setCasinoFootProbe } from '../island/casinoLazy.js';
 import { createAmbientLocation } from './ambientLocation.js';
@@ -389,10 +390,29 @@ export async function createDock(ctx) {
     refresh:async(r)=>{mm?.api?.takeGoods?.(r);await mm?.api?.refresh?.();await inventory?.refresh?.();}
   });
   addEventListener('pfp-xp-identity',()=>deepTreasure.reset());
+  const autoScuba=createAutoScuba({equip:async()=>{const m=await import('../islandShop.js'); if(confirmedScubaOwned()&&!confirmedScuba()) await m.getShopProvider()?.equip?.('gear','scuba:scuba_kit');}});
+  let scubaLook=false, equipmentShopChecked=false;
+  function syncScubaLook(){
+    const W=walker.w;
+    scubaLook=scubaOutfitWanted({eligible:on&&inHarbor(),onFoot,owned:confirmedScubaOwned(),equipped:confirmedScuba(),
+      free:walker.freeSwim.active,salvage:!!mm?.diveActions?.(),swim:W.swim||W.body?.swim,wade:W.wade||0,
+      aboard:!!deckWalk||canoe?.mode==='canoe',indoor:!!shipHull?.inHull||!!houses?.inHouse});
+    pirate.setScubaOutfit(scubaLook);crewF?.setScubaOutfit(scubaLook);
+  }
+  addEventListener('pfp-xp-identity',()=>{autoScuba.reset();equipmentShopChecked=false;scubaLook=false;pirate.setScubaOutfit(false);crewF?.setScubaOutfit(false);});
   let priorKit=null;
   function sampleScuba(){
     const eligible=on&&inHarbor(),W=walker.w,free=eligible&&onFoot&&walker.freeSwim.active,
       salvage=eligible&&onFoot&&!free&&!!mm?.diveActions?.();
+    const canEquip=eligible&&game.state==='playing'&&!anyModalOpen?.()&&!battle.me.down;
+    // Confirm both utility ownerships once on entry, even if the player heads
+    // directly for the water instead of visiting the dock or opening a shop.
+    if(canEquip&&!equipmentShopChecked){
+      equipmentShopChecked=true;
+      if(!confirmedCollection())import('../islandShop.js').then(m=>m.getShopProvider()?.load?.()).catch(()=>{});
+    }
+    autoScuba.step({eligible:canEquip,owned:confirmedScubaOwned(),equipped:confirmedScuba()});
+    syncScubaLook();
     const water=free||salvage?world.water(W.x,W.z):null;
     const sample=scubaExposure({eligible,onFoot,free,salvage,water,y:W.y,
       menu:game.state!=='playing',canoe:canoe?.mode==='canoe'});
@@ -443,7 +463,7 @@ export async function createDock(ctx) {
   const buttons = Array.from({length:4}, () => document.createElement('button')); acts.append(...buttons);
   let actA = null, actB = null, actC = null, actD = null, uiSig = '';
   function portableContext(){
-    if(!on||game.state!=='playing'||anyModalOpen?.()||houses?.inHouse||shipHull?.inHull||ladders?.climbing||zip?.riding||restPosed()||battle?.me?.down>0||battle?.stance>0)return null;
+    if(!on||game.state!=='playing'||anyModalOpen?.()||houses?.inHouse||shipHull?.inHull||ladders?.climbing||zip?.riding||restPosed()||battle?.me?.down>0||battle?.arena)return null;
     const W=walker.w,s=P();if(!s?.alive||s.sinking||walker.freeSwim.active)return null;
     let me=null;
     if(canoe?.mode==='canoe'){
@@ -460,6 +480,7 @@ export async function createDock(ctx) {
       me={x:s.x,z:s.z,y:y+3,yaw:s.yaw+Math.PI/2,speed:s.speed||0,platform:'ship_deck'};
     }
     if(!me)return null;
+    me.armed=!!battle?.stance;
     return {me,water:world.water,ground:world.ground,blocked:world.blocked,toFoot:(x,z)=>layout.harborToFoot(x,z),zone:(x,z,y)=>layout.FM.WATER_KIND.k||(Math.abs(y)<2.5?'sea':null)};
   }
   let portableRod=null, fishingVisual=null;
@@ -478,7 +499,7 @@ export async function createDock(ctx) {
     bob.position.set(p.x,p.y+.12,p.z);
     const a=line.geometry.attributes.position;a.setXYZ(0,end.x,end.y,end.z);a.setXYZ(1,p.x,p.y+.12,p.z);a.needsUpdate=true;line.geometry.computeBoundingSphere();group.visible=true;
   }
-  const portable=()=>portableRod ||= createPortableFishing({context:portableContext,eligible:confirmedRod,getIdentity:()=>{const id=ctx.pvp?.()?.myId;return typeof id==='function'?id():id;},toast,onCast:showPortableVisual,onClear:clearPortableVisual});
+  const portable=()=>portableRod ||= createPortableFishing({context:portableContext,eligible:confirmedRod,owned:confirmedRodOwned,equip:async()=>{const provider=(await import('../islandShop.js')).getShopProvider();await provider?.equip?.('gear','rod:fishing_pole');return confirmedRod();},ready:()=>{if(battle?.stance)battle.setStance(0,true);return !battle?.stance;},getIdentity:()=>{const id=ctx.pvp?.()?.myId;return typeof id==='function'?id():id;},toast,onCast:showPortableVisual,onClear:clearPortableVisual});
   function setActs(a, b, c = null, d = null) {
     const label=portableRod?.label();
     if(label&&portableContext()){
@@ -1052,7 +1073,7 @@ export async function createDock(ctx) {
     buildingMarker.update(imap.pin, on && !!P()?.alive);
     idolShards?.tick(dt, game.t); story?.tick(dt); // [story-missions] contacts, beacon, objective HUD (hides itself off the harbor)
     sampleScuba();
-    if (!on) { portableRod?.reset(); patrol?.clear(); stands.clear(); return; }
+    if (!on) { portableRod?.reset(); equipmentShopChecked=false; patrol?.clear(); stands.clear(); return; }
     const s = P(), now = game.t; uTime.value = now;
     // [Emerly sail-around] canoe / offshore-anchor tick (owns camera while paddling)
     if (seaPend) stepSeaPend(dt);
@@ -1094,7 +1115,7 @@ export async function createDock(ctx) {
       else pill(safeTag, false);
     }
     // prompts
-    if(confirmedRod()||portableRod)portable().tick();
+    if(confirmedRodOwned()||portableRod)portable().tick();
     if (!onFoot) showFreeSwim(false);
     if(deckWalk){
       if(!s?.alive||s.sinking||docking.mode!=='docked'||s.mesh!==deckWalk.mesh||docking.berth?.id!==deckWalk.berth||Math.hypot(s.x-deckWalk.shipX,s.z-deckWalk.shipZ)>.34)stopDeckWalk();
@@ -1137,7 +1158,7 @@ export async function createDock(ctx) {
         const insideCandidate=harborOn() && W.active && !W.swim && !zip?.riding && !ladders?.climbing;
         stands.update(id,insideCandidate ? W : null);
         crewF?.setSeats(stands.seatsFor(id));
-      } crewF?.update(dt, camera); petF?.update(dt, walker.w, { camera, pirateObj: pirate.object, petId: getLocalGear().parrot }); if (pillyF) { if (pillyS?.show) pillyF.update(dt, walker.w, { camera, hide: !!shipHull?.inHull || !!houses?.inHouse }); else if (pillyF.active) pillyF.exit(); }
+      } syncScubaLook(); crewF?.update(dt, camera); petF?.update(dt, walker.w, { camera, pirateObj: pirate.object, petId: getLocalGear().parrot }); if (pillyF) { if (pillyS?.show) pillyF.update(dt, walker.w, { camera, hide: !!shipHull?.inHull || !!houses?.inHouse }); else if (pillyF.active) pillyF.exit(); }
       if (!walker.freeSwim.active) world.foot.areas?.onPlayer(layout.harborToFoot(walker.w.x, walker.w.z), game.t, areaApi); // [island-rework] traps / leaving the dock
       const W = walker.w, b = docking.berth;
       let best = null;
@@ -1232,10 +1253,10 @@ export async function createDock(ctx) {
   }
   // camera: true = we drove it this frame (main.js skips its ship camera)
   function footNetState(fast = false) {
-    if (canoe?.mode !== 'canoe') return { ...fnet.netState(deckWalk?{active:false}:walker, fast), cn: null };
+    if (canoe?.mode !== 'canoe') return { ...fnet.netState(deckWalk?{active:false}:walker, fast), cn: null, sc: scubaLook&&onFoot&&!deckWalk?1:0 };
     const o = pirate.object, c = canoe.state;
     return { ...fnet.netState({ active: true, w: { x: o.position.x, z: o.position.z, yaw: c.cyaw, speed: 0 } }, true),
-      cn: [o.position.y, o.rotation.x, o.rotation.z] };
+      cn: [o.position.y, o.rotation.x, o.rotation.z], sc: 0 };
   }
   // [v476] the PumpFun hall / pet store can never take the frame loop down: 3 errors and it switches itself off.
   let pfOk = true, pfN = 0; const pfErr = (e) => { console.warn('[pumpfun] update', e); if (++pfN >= 3) { pfOk = false; try { pumpfun.update(false); } catch {} } };
@@ -1321,7 +1342,22 @@ export async function createDock(ctx) {
     viewSample.depth=h-y;viewSample.kind=layout.FM.WATER_KIND.k;
     return viewSample;
   }
+  const sharkTarget={x:0,y:0,z:0};
+  const isSharkSafe=(x,z)=>!Number.isFinite(x)||!Number.isFinite(z)||zone.inside(x,z)||insideSafeZoneH(x,z);
+  function getSharkTarget(){
+    const W=walker.w;
+    if(!on||!onFoot||!inHarbor()||game.state!=='playing'||!W.active||!W.body?.swim||
+       deckWalk||canoe?.mode==='canoe'||houses?.inHouse||shipHull?.inHull||battle.me.down||battle.me.guard>0||
+       ADM.god||ADM.frozen||ADM.noclip||anyModalOpen?.()||isSharkSafe(W.x,W.z)||graceLeft(isleSafeHud,game.t,SAFE_GRACE_S)>0)return null;
+    const water=world.water(W.x,W.z);
+    if(!Number.isFinite(water)||layout.FM.WATER_KIND.k!=='sea'||water-world.ground(W.x,W.z)<2.5)return null;
+    sharkTarget.x=W.x;sharkTarget.y=Math.min(water-.25,W.y+.8);sharkTarget.z=W.z;
+    return sharkTarget;
+  }
+  const sharkHit=(n)=>!!getSharkTarget()&&battle.takeSharkHit(n);
+  const sharkWarn=(message)=>{if(getSharkTarget())toast(message?.includes('ATTACK')?'SHARK ATTACK · SWIM AWAY':'SHARK APPROACHING · GET TO SAFETY',1700);};
   const api = {
+    getSharkTarget,isSharkSafe,sharkHit,sharkWarn,
     get scubaOxygen(){return scubaSnapshot();},
     get story() { return story; }, get idolShards() { return idolShards; }, // [story-missions]
     layout, world, zone, docking, walker, fnet, NO_TARGET, plaza, battery, battle, crewFight, toast: (m, ms) => toast(m, ms), // [v347] shore <-> sea combat toasts (pvp.js)

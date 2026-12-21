@@ -186,35 +186,52 @@ export async function shopState(profile) {
   await ownerReady; const s = session();
   try { if (!s && !group && !ownerAll && acct()) { const r = await acctSyncNow(profile); if (r?.catalog) return shopCache(); } // [v106] logged in: the account's save
     else if (!s && !group && !ownerAll) { const r = await devSyncNow(profile); if (r?.catalog) return shopCache(); }
-    const j = await api('shop_state', s ? { token: s.token } : { dk: deviceKey() }); if(!j?.catalog)clearCollectionAccount();takeShop(j,profile?.gear); return shopCache(); }
+    const j = await api('shop_state', { ...(s ? { token: s.token } : { dk: deviceKey() }), ...(ownerAll&&profile?{profile}:{}) }); if(!j?.catalog)clearCollectionAccount();takeShop(j,profile?.gear); return shopCache(); }
   catch (e) { console.warn('[shop] state', e.message); return null; }
 }
 const reqId = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return b64(a).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
-// Grok uses ordinary save fitting, not a dedicated equip route. No new local grants.
-export async function collectionEquip(key,profile){
- const [slot,id,...extra]=String(key).split(':');
- const before={source:'live',...shopCache()};
- if(extra.length||!profile||!collectionEligible(before,slot,id)||!GEAR_SLOTS[slot]?.includes(id))return {ok:false,error:'Collection item unavailable'};
- const proposed={...profile,gear:cleanGear({...profile.gear,[slot]:id})};
- try{
-  if(before.collectionOwner===true){
-    // Server explicitly grants owner catalog; existing owner group_sync only persists local cosmetic preference.
-    const saved=await saveProfile(proposed,{now:true});if(saved?.ok===false)return {ok:false,error:'Could not save'};
-    serverGear=proposed.gear;adoptCollection(collectionFromCatalog(serverCatalog,serverGear,shop.gear,true),shop.gear,true);
-  }else{
-   const sessionNow=session(),a=acct();
-   let reply;
-   if(sessionNow){if(inflight)await inflight;const result=await saveProfile(proposed,{now:true});if(!result?.ok)return {ok:false,error:'Save rejected'};reply={profile:result.profile};}
-   else if(a)reply=await acctSyncNow(proposed);
-   else reply=await devSyncNow(proposed);
+// v112 provides a real authenticated shop_equip action. Flush queued saves
+// before the write, then adopt only the server's owned/equipped echo.
+let equipChain=Promise.resolve();
+const equipIdentity=()=>[session()?.token||'',acct()?.token||'',ls.get(DK_KEY)||''].join('|');
+export function collectionEquip(key,profile){
+ const requestedIdentity=equipIdentity();
+ const run=async()=>{
+  if(equipIdentity()!==requestedIdentity)return {ok:false,error:'Account changed'};
+  const [slot,id,...extra]=String(key).split(':');
+  const before={source:'live',...shopCache()};
+  if(extra.length||!profile||!collectionEligible(before,slot,id)||!GEAR_SLOTS[slot]?.includes(id))return {ok:false,error:'Collection item unavailable'};
+  const auth=session(),a=acct(),owner=before.collectionOwner===true;
+  // An auto-scuba equip and a manual pole equip can be queued simultaneously.
+  // Carry forward the last confirmed utility selection into the later save,
+  // without overriding any other part of the player's live snapshot.
+  profile={...profile,gear:{...profile.gear,...Object.fromEntries(['scuba','rod'].filter(k=>before.collection?.equipped?.[k]!=null).map(k=>[k,before.collection.equipped[k]]))}};
+  try{
+   // Old pending snapshots must not overwrite the newly selected utility slot.
+   if(!owner){
+    if(auth){if(inflight)await inflight; if(pending)await saveProfile(profile,{now:true});}
+    else if(a)await acctSyncNow(profile);
+    else await devSyncNow(profile);
+   }
+   if(equipIdentity()!==requestedIdentity)return {ok:false,error:'Account changed'};
+   if(!collectionEligible({source:'live',...shopCache()},slot,id))return {ok:false,error:'Collection item unavailable'};
+   const reply=await api('shop_equip',{...(auth?{token:auth.token}:{dk:deviceKey()}),slot,id,...(owner?{profile}: {})});
+   if(equipIdentity()!==requestedIdentity)return {ok:false,error:'Account changed'};
    const echo=serverCollectionGear(reply);
-   if(!echo||echo[slot]!==id)return {ok:false,error:'The server did not confirm this equip'};
-   // Normal sync took the real receipt. Write local cache only after confirmed server echo.
-   writeDevice({...readDevice(),gear:cleanGear(echo)});
-  }
-  const c=confirmedCollection();
-  return c?.equipped?.[slot]===id?{ok:true,collection:c}:{ok:false,error:'No confirmed equip receipt'};
- }catch(e){return {ok:false,error:e.message||'Collection equip unavailable'};}
+   if(reply?.ok!==true||!echo||echo[slot]!==id||!reply.catalog||!Array.isArray(reply.owned?.gear))return {ok:false,error:'The server did not confirm this equip'};
+   const receipt=collectionFromCatalog(reply.catalog,cleanGear(echo),reply.owned.gear,reply.owner===true);
+   if(receipt?.equipped?.[slot]!==id)return {ok:false,error:'No confirmed equip receipt'};
+   // The authenticated receipt also preserves any other server-fitted slots.
+   takeShop(reply);
+   const next={...readDevice(),gear:cleanGear(echo)};
+   writeDevice(next);
+   // Retarget pending snapshots without altering balances or other gear.
+   for(const q of [pending,devPending,acctPending,gPending])if(q?.gear)q.gear={...q.gear,[slot]:id};
+   if(owner)await saveProfile({...profile,gear:cleanGear(echo)},{now:true});
+   return {ok:true,collection:confirmedCollection()};
+  }catch(e){return {ok:false,error:e.message||'Collection equip unavailable'};}
+ };
+ const result=equipChain.then(run,run);equipChain=result.then(()=>null,()=>null);return result;
 }
 // buy one catalog item ('skin:blood'). The SERVER checks the price, the goal, the gold and ownership. Returns { ok, price, gold, rev } or { ok:false, error }.
 // [v122] TREASURE MAPS (migration 026, server-side drops): maps_state scans for new maps (boss kills from the stored save, confirmed BR

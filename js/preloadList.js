@@ -5,6 +5,7 @@ export const HARBOR_MODULES = [
   "js/captainChart.js",
   "js/casino/engine.js",
   "js/dock/ambientLocation.js",
+  "js/dock/autoScuba.js",
   "js/dock/battery.js",
   "js/dock/bedDesk.js",
   "js/dock/berthLabels.js",

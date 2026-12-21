@@ -84,10 +84,10 @@ for (const low of [false,true]) test('all journal species keep their caught leng
 
 test('a single leader exits and reenters on a gravity arc at either 20 or 60 fps',()=>{
   for(const [kind,peak,scale,radius,phase,zone=0] of [
-    ['fish',54,.83,11,0],['dolphin',27.675,3.3,26,1.71],
-    ['shark',132,4.9,31,3.42],['whale',89.4,16,52,5.13],
-    ['orca',72,6.5,35,6.84],['shark_hammerhead',179,3.65,31,3.42,1],
-    ['shark_tiger',146,4.35,31,3.42,2],['shark_blacktip',46,1.85,31,3.42,3],
+    ['fish',54,1.04,11,0],['dolphin',27.675,3.3,26,1.71],
+    ['shark',132,6.1,31,3.42],['whale',89.4,20,52,5.13],
+    ['orca',72,8.1,35,6.84],['shark_hammerhead',179,4.55,31,3.42,1],
+    ['shark_tiger',146,5.45,31,3.42,2],['shark_blacktip',46,2.3,31,3.42,3],
   ])for(const fps of [20,60]){
     const scene=new T.Scene(),islands={isFree:()=>true},events=[],hits=[],span=radius*2.6+60;
     const focus={x:(phase+zone)*span,z:-phase*span};

@@ -65,7 +65,7 @@ const DEFLECT = typeof location !== 'undefined' && /[?&]deflect=0/.test(location
 // [remote-crew] count / gearOf / colorsOf: another pirate's shore crew (js/onfoot/net.js): their Crew Shop loadout from the wire, fewer of them
 export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null }) {
   const n = count ?? (low ? 2 : 3), base = [], crew = [];
-  let seats = null;
+  let seats = null, scubaOutfit=false;
   const TR = makeTrail(STEP, TRAIL_N), trail = TR.trail; // [x, z] newest first, ~STEP m apart
   // [v109b] the crew wears YOUR resolved clothes colours: your picked clothes colour (outfitColor) or your ship skin's when it's 0 / SHIP,
   // + your hat colour. Always read from pirateGear (getLocalGear + getLocalColors), never from the event detail (the BR profile's copy
@@ -77,7 +77,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   function addCrew(i) {
     // [v128] BANKSY "THE GIRLS too": the Low body (flat unlit skin chunks, jagged hair) right next to you on desktop; Low only on Low quality
     // [v130] BANKSY "no crew walking with me": v128 put that note at the end of this line and commented out applyGear / scene.add
-    const p = loadPirate({ look: LOOKS[i], low, outline: false }); applyGear(p.object, gear, cur.c); trimAccessoryShadows(p.object); p.object.visible = false; scene.add(p.object);
+    const p = loadPirate({ look: LOOKS[i], low, outline: false }); p.setScubaOutfit(scubaOutfit); applyGear(p.object, gear, cur.c); trimAccessoryShadows(p.object); p.object.visible = false; scene.add(p.object);
     const c = { p, body: newBody(), x: 0, z: 0, y: 0, yaw: 0, speed: 0, jt: 0, idleT: 0, look: 0, stuck: 0 };
     crew.push(c); if (i<n) base.push(c);
   }
@@ -104,7 +104,8 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
       Object.assign(c, { x, z, yaw: W.yaw, speed: 0, jt: 0, idleT: 0, stuck: 0 }); placeBody(c.body, world, x, z, W.y); c.y = c.body.y; c.p.object.visible = shorePaintTick === null; place(c); }); // [path-fix2] W.y: land on a high bridge with you
     active = true;
   }
-  function exit() { active = false; shorePaintTick = null; seats=null; for (const c of crew) { c.spectating=false; c.p.object.visible=false; } }
+  function setScubaOutfit(on){on=!!on;if(scubaOutfit===on)return;scubaOutfit=on;for(const c of crew)c.p.setScubaOutfit(on);}
+  function exit() { setScubaOutfit(false); active = false; shorePaintTick = null; seats=null; for (const c of crew) { c.spectating=false; c.p.object.visible=false; } }
   function setSeats(next) {
     if (!active || seats===next) return;
     const was=seats; seats=next;
@@ -161,5 +162,5 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     }
   }
   function dispose() { active = false; for (const c of crew) { c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; base.length = 0; seats=null; } // [remote-crew] a remote pirate left / went aboard
-  return { enter, exit, update, dispose, setSeats, get list() { return seats ? crew : base; }, get active() { return active; } };
+  return { enter, exit, update, dispose, setSeats, setScubaOutfit, get list() { return seats ? crew : base; }, get active() { return active; } };
 }

@@ -28,7 +28,7 @@ export function coastalSwimmers({footRoot, FM, footToHarbor, waveHeight, water, 
   const swimmers=Array.from({length:rayCount+turtleCount},(_,slot)=>{
     const ray=slot<rayCount, i=ray?slot:slot-rayCount;
     const seed=(ray?1.93:4.17)+i*2.39996;
-    return {ray,seed,order:2*i+(ray?0:1),scale:ray?1.07+.22*(i%3):1.01+.13*(i%3),
+    return {ray,seed,order:2*i+(ray?0:1),scale:ray?1.07+.22*(i%3):1.27+.17*(i%3),
       sense:i%2?-1:1,active:false,homeX:0,homeZ:0,x:0,y:0,z:0,yaw:0,
       speed:0,turn:0,pitch:0,roll:0,clearance:0,escape:0};
   });
@@ -47,7 +47,7 @@ export function coastalSwimmers({footRoot, FM, footToHarbor, waveHeight, water, 
     for(let k=0;k<n;k++){
       const x=anchorsX[k], z=anchorsZ[k], ds=(x-cam.x)**2+(z-cam.z)**2;
       const depth=seaY-bed(x,z);
-      if(ds<20||depth<2.05||depth>8.6)continue;
+      if(ds<20||depth<(a.ray?2.05:2.65)||depth>8.6)continue;
       let busy=false;
       for(const b of swimmers){
         if(b!==a&&b.active&&((x-b.homeX)**2+(z-b.homeZ)**2<36||(x-b.x)**2+(z-b.z)**2<16)){
