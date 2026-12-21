@@ -177,6 +177,14 @@ export function dressChipsFor(slots) {
   }
   return chips;
 }
+// The Accessories Store is already a category: list each slot directly in one
+// row instead of asking players to choose Hat vs Accessories first.
+export function accessoryChipsFor(slots) {
+  const present = new Set(slots || []);
+  return ['hat', ...DRESS_CHIP_GROUPS.find(g => g.key === 'accessories').slots, 'trim']
+    .filter(slot => present.has(slot))
+    .map(slot => ({ key: slot, label: slot === 'hat' ? 'Hats' : ACCESSORY_SUBCHIP_LABELS[slot], slots: [slot] }));
+}
 export const dressGroupForSlot = (slot) => DRESS_CHIP_GROUPS.find((g) => g.slots.includes(slot)) || null;
 const CREW_OUTFIT_IDS = ['tank', ...GEAR_ITEMS.filter((g) => g.slot === 'outfit' && g.id !== 'shirtless').map((g) => g.id === 'tank' ? 'tanktop' : g.id).filter((id, i, a) => a.indexOf(id) === i)]; // every player shirt/top + free shirtless; tank -> tanktop
 const CREW_FROM = { crewhat: ['bandana', 'tricorn', 'bicorne', 'crown', 'crown_imperial', 'helmet_hq'], crewoutfit: CREW_OUTFIT_IDS, crewbeard: ['none', 'beard_moustache', 'beard_forked', 'beard_black'], crewface: ['none', 'facepaint_retardio'], crewcape: ['none', 'cape_tattered', 'cape_captain', 'cape_royal'], crewboots: ['none', 'boots_buckle', 'boots_cavalier', 'boots_gold', 'boots_classic', 'sandals', 'shoes_buckle', 'boots_sea'], crewpants: ['none', 'classic_pants', 'canvas_pants', 'sailor_trousers', 'leather_breeches'], creweyes: ['plain', 'eyepatch', 'sunglasses', 'laser'] };

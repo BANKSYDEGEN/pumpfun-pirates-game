@@ -10,7 +10,7 @@ import { parrotPreviewEl, isFlyingParrot, releaseParrotPreviews } from './parrot
 //                          the MOCK provider only; the real one calls the `pvp` Edge Function (shop_state / shop_buy / shop_equip)
 //                          and the SERVER decides every purchase (price, goal, gold, owned): see shop/PLAN.md.
 // Events: 'pfp-shop' { open: true|false, vendor } on window. Off on the crypto-free portal builds (itch.io / Newgrounds).
-import { gearStoreForSlot, SKIN_ITEMS, GEAR_ITEMS, GEAR_SLOTS, VENDORS, STORE_HIDDEN, CAPTAIN_DEFAULTS, HAT_SWATCHES, gearKey, goalProgress, fmtGoal, fmtGold, liveGoal, CREW_ITEMS, CREW_SLOT_LABELS, PET_RARITY, WEAPON_ITEMS, SWORD_FREE, MUSKET_FREE, sortByPrice, sortShipSkins, dressChipsFor, ACCESSORY_SUBCHIP_LABELS } from './shopCatalog.js';
+import { gearStoreForSlot, SKIN_ITEMS, GEAR_ITEMS, GEAR_SLOTS, VENDORS, STORE_HIDDEN, CAPTAIN_DEFAULTS, HAT_SWATCHES, gearKey, goalProgress, fmtGoal, fmtGold, liveGoal, CREW_ITEMS, CREW_SLOT_LABELS, PET_RARITY, WEAPON_ITEMS, SWORD_FREE, MUSKET_FREE, sortByPrice, sortShipSkins, dressChipsFor, accessoryChipsFor, ACCESSORY_SUBCHIP_LABELS } from './shopCatalog.js';
 import { CREW_LOOK, CREW_DEFAULT, setCrewLoadout, getCrewLoadout, crewGear, crewWearAllowed, crewVisualId, crewDressOwned, playerWornOwned, normalizeGearOwned } from './crewLoadout.js'; // [Timothy] CREW SHOP: the crew's own loadout (gear.crewhat / gear.crewoutfit)
 import { goalStats, onGoalStats, goalCardHtml, goalRowsHtml } from './shopGoals.js'; // [Timothy] goal progress (cards, detail, profile)
 import { ON_PORTAL } from './config.js';
@@ -276,7 +276,7 @@ function render() {
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.tab === 'upgrades') return openUpgrades(); view.tab = b.dataset.tab; try { localStorage.setItem('pfp_shop_tab_' + view.vendor, view.tab); } catch {} if (TAB_SLOT[view.tab]) view.slot = TAB_SLOT[view.tab]; const ss = tabSlots(V, view.tab); if (ss.length && !ss.includes(view.slot)) view.slot = ss[0]; view.sel = null; render(); });
   const chips = $('.ishop-chips', root), sub = $('.ishop-subchips', root); root.classList.toggle('wardrobe', view.tab === 'wardrobe');
   const extra=collectionRows(state,view.vendor==='crew').map(r=>r.slot).filter(slot=>view.vendor==='crew'?slot==='crewtrim':view.vendor==='accessories'?slot==='trim':view.vendor==='clothes'?slot==='scuba':view.vendor==='wardrobe'?['trim','scuba'].includes(slot):false);
-  const slotList = [...new Set([...tabSlots(V, view.tab),...(['gear','wardrobe'].includes(view.tab)?extra:[])])], groups = dressChipsFor(slotList);
+  const slotList = [...new Set([...tabSlots(V, view.tab),...(['gear','wardrobe'].includes(view.tab)?extra:[])])], groups = view.vendor === 'accessories' ? accessoryChipsFor(slotList) : dressChipsFor(slotList);
   const oneAccessoryGroup = groups.length === 1 && groups[0].key === 'accessories';
   const labels = {hat:'Hats',shirt:'Tops',pants:'Pants',shoes:'Shoes',accessories:'Accessories'};
   $('.ishop-new',root).textContent = parseCollection(state.collection)?'NEW COLLECTION · TRY ON':'NEW COLLECTION · PREVIEW (NOT ON SALE)';
