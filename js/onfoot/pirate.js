@@ -14,6 +14,7 @@ import { makeFootMotion } from './footMotion.js';
 import { makeFootSkin } from './footSkin.js';
 import { currentFootSkin } from './skinChoice.js';
 import { playLocomotion, gait } from './locomotion.js';
+import { makeSharkPunchPose } from './sharkPunchPose.js';
 import { swimPose } from './swimPose.js'; // [Raul swim-anim] tread / crawl / pull-up / surface kick
 import { emotePose, startEmote } from './emotePose.js'; // [Raul emotes] quick-chat body motions on land
 
@@ -82,7 +83,7 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   armL.rotation.z = 0.12; armR.rotation.z = -0.12;
   // [v100] Raul's v4 GLB body: swaps in when loaded (hides the placeholder), clips idle / walk / run by speed
   let scuba=null,scubaPending=false,scubaFailed=false,salvageScuba=false,scubaOutfit=false;
-  let v4 = null, costume = null, groundContact = null, groundedRig = null, fig = null, disposed = false;
+  let v4 = null, costume = null, sharkPunchPose=null, groundContact = null, groundedRig = null, fig = null, disposed = false;
   function prepare() {
     if (fig || disposed) return;
     fig = pirateFigure({ look, low, height: 1.75, gear: deferredGear ? deferredGear() : gear,
@@ -90,6 +91,7 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
         scuba?.dispose();scuba=null;scubaFailed=false;costume?.dispose();
         v4 = p; hips.visible = false;
         p.footMotion = makeFootMotion(p);
+        sharkPunchPose=local?makeSharkPunchPose(p):null;
         costume = local || bodyFromGear ? makeFootSkin(p) : null;
       } });
     root.add(fig);
@@ -133,5 +135,5 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
     if (groundedRig !== v4) { groundedRig = v4; v4.addPost('localGroundContact', groundContact.update, 3); }
     groundContact.sample(world, w);
   }
-  return { object: root, update, prepare, groundFrame,setScuba(on){salvageScuba=!!on;}, setScubaOutfit(on){scubaOutfit=!!on;if(!scubaOutfit&&!salvageScuba)scuba?.set(false);}, height: 1.75, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { disposed = true; scuba?.dispose();costume?.dispose(); fig?.userData.dispose?.(); root.removeFromParent(); } };
+  return { object: root, update, prepare, groundFrame,punchShark(){sharkPunchPose?.();}, setScuba(on){salvageScuba=!!on;}, setScubaOutfit(on){scubaOutfit=!!on;if(!scubaOutfit&&!salvageScuba)scuba?.set(false);}, height: 1.75, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { disposed = true; scuba?.dispose();costume?.dispose(); fig?.userData.dispose?.(); root.removeFromParent(); } };
 }

@@ -501,6 +501,12 @@ export async function createDock(ctx) {
   }
   const portable=()=>portableRod ||= createPortableFishing({context:portableContext,eligible:confirmedRod,owned:confirmedRodOwned,equip:async()=>{const provider=(await import('../islandShop.js')).getShopProvider();await provider?.equip?.('gear','rod:fishing_pole');return confirmedRod();},ready:()=>{if(battle?.stance)battle.setStance(0,true);return !battle?.stance;},getIdentity:()=>{const id=ctx.pvp?.()?.myId;return typeof id==='function'?id():id;},toast,onCast:showPortableVisual,onClear:clearPortableVisual});
   function setActs(a, b, c = null, d = null) {
+    // Keep Surface / Dive and boarding actions intact. The third prompt is
+    // controller-accessible and the punch is also available with F or tap.
+    if(c?.tag==='sharkPunch')c=null;
+    if(d?.tag==='sharkPunch')d=null;
+    const punch=sharkPunchPrompt();
+    if(punch){if(!c)c=punch;else if(!d){d=c;c=punch;}else if(!b)b=punch;else if(!a)a=punch;}
     const label=portableRod?.label();
     if(label&&portableContext()){
       const rod={label,key:'F',primary:!a||portableRod.phase!=='idle',fn:()=>portableRod.press()};
@@ -1030,6 +1036,7 @@ export async function createDock(ctx) {
     }
     let used = false;
     if (skinPick.isOpen) { if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyQ')) skinPick.close(); e.stopImmediatePropagation(); e.preventDefault(); return; } // [dock-skin] no walking while the shipyard panel is up
+    if((e.code==='KeyF'||e.code==='KeyR')&&sharkPunchPrompt()){if(!e.repeat)sharkPunch();e.preventDefault();e.stopImmediatePropagation();return;}
     if(e.code==='KeyF'&&portableRod?.label()&&portableContext()){if(!e.repeat)portableRod.press();e.preventDefault();e.stopImmediatePropagation();return;}
     const inCanoe = canoe?.mode === 'canoe'; // [v314] in the canoe the big ship never hears these keys
     const inHull = !!shipHull?.inHull;
@@ -1355,6 +1362,18 @@ export async function createDock(ctx) {
     return sharkTarget;
   }
   const sharkHit=(n)=>!!getSharkTarget()&&battle.takeSharkHit(n);
+  function sharkPunchPrompt(){
+    const target=getSharkTarget();
+    return target&&ctx.canPunchShark?.(target,isSharkSafe)?{label:'PUNCH SHARK',key:'F',primary:false,tag:'sharkPunch',fn:sharkPunch}:null;
+  }
+  function sharkPunch(){
+    const target=getSharkTarget();if(!target)return false;
+    const result=ctx.punchShark?.(target,isSharkSafe);if(!result)return false;
+    if(battle?.stance)battle.setStance(0,true);
+    walker.w.yaw=result.yaw;pirate.punchShark?.();
+    ctx.sfx?.playerHit?.(.24);padRumble(.22,.12,80);toast('SHARK DRIVEN AWAY',1450);
+    return true;
+  }
   const sharkWarn=(message)=>{if(getSharkTarget())toast(message?.includes('ATTACK')?'SHARK ATTACK · SWIM AWAY':'SHARK APPROACHING · GET TO SAFETY',1700);};
   const api = {
     getSharkTarget,isSharkSafe,sharkHit,sharkWarn,

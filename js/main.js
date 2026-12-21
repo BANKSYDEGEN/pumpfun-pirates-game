@@ -327,6 +327,8 @@ function warmDockEntry() {
 let dock = null, dockLoading = false, dockFailed = false;
 function dockLoad() { if (dock || dockLoading || dockFailed) return; dockLoading = true;
   import('./dock/index.js').then(m => m.createDock({ scene, camera, controls, renderer, ocean, islands, game, quality, canvas, islets: HARBOR_ISLETS.filter(i => i[1] < 200), getPlayer: () => player, pvp: () => pvp, sfx, fx, waveHeight, /* [v314] the canoe rides the real swell */ /* [Timothy] battery muzzle / smoke / splash */
+    canPunchShark: (target,safe) => updateWildlife.canPunchShark(game.t,target,safe),
+    punchShark: (target,safe) => updateWildlife.punchShark(game.t,target,safe),
     openWaves: () => openWavesEntry(), camReset: () => { resetCamera(); lastTarget.set(player.x, player.y + 4 * camScale(player.mesh.userData) + 2.2 * ((player.mesh.userData.frameK || 1) - 1), player.z); } }))
     .then(d => { dock = d; }).catch(e => { dockFailed = true; console.warn('[dock] failed', e); }).finally(() => { dockLoading = false; }); }
 // [v157] BANKSY "Start them at dock": while the harbor world is still loading, a dark cover hides the sea spawn (under the name card),

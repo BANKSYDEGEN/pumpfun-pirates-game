@@ -151,7 +151,7 @@ function schoolFloor(s,zone,ground,t){
 // The caller supplies only an actually swimming, alive captain in open sea.
 export const SHARK_ENCOUNTER=Object.freeze({
   length:6.1, firstDelay:13, cooldown:28, acquire:29, warn:6.7,
-  windup:1.1, lungeTime:1.4, biteDamage:12, retreatTime:6.5
+  windup:1.1, lungeTime:1.4, biteDamage:12, retreatTime:6.5, punchReach:4.0, punchHeight:2.6, recoilTime:.45
 });
 export function createSharkEncounter(){
   const c=SHARK_ENCOUNTER,st={active:false,phase:'idle',x:0,y:0,z:0,yaw:0,pitch:0,phaseAt:0};
@@ -172,12 +172,19 @@ export function createSharkEncounter(){
         if(safe(tx,tz)||!clear(tx,Math.min(target.y-1.1,surface(tx,tz,t)-2.3),tz,yaw)){route=false;break;}
       }
       if(!route)continue;
-      Object.assign(st,{active:true,phase:'approach',phaseAt:t,x,y,z,yaw,pitch:0});
+      Object.assign(st,{active:true,phase:'approach',phaseAt:t,x,y,z,yaw,pitch:0,punchedAt:-Infinity});
       return true;
     }
     return false;
   }
-  return function step(t,{target=null,safe,clear,surface,hit,warn}={}){
+  function punchInfo(t,target,safe){
+    if(!st.active||!['approach','windup','lunge'].includes(st.phase)||!Number.isFinite(t)||!Number.isFinite(last)||t-last>.4||t<last-.1||
+       !target||![target.x,target.y,target.z].every(Number.isFinite)||typeof safe!=='function'||safe(target.x,target.z)||safe(st.x,st.z))return null;
+    const reach=c.length*.49,nx=st.x+Math.sin(st.yaw)*reach,nz=st.z+Math.cos(st.yaw)*reach,ny=st.y-Math.sin(st.pitch)*reach;
+    if(Math.hypot(nx-target.x,nz-target.z)>c.punchReach||Math.abs(ny-target.y)>c.punchHeight)return null;
+    return {yaw:Math.atan2(nx-target.x,nz-target.z)};
+  }
+  function step(t,{target=null,safe,clear,surface,hit,warn}={}){
     if(!Number.isFinite(t))return st;
     if(t<last){st.active=false;st.phase='idle';eligibleAt=Infinity;nextAt=-Infinity;}
     const dt=Number.isFinite(last)?T.MathUtils.clamp(t-last,0,.085):0;
@@ -198,8 +205,10 @@ export function createSharkEncounter(){
     if(!good)retreat(t);
     const elapsed=t-st.phaseAt;
     if(st.phase==='retreat'){
-      turn(away,dt,1.1);
-      const x=st.x+Math.sin(st.yaw)*dt*5.6,z=st.z+Math.cos(st.yaw)*dt*5.6;
+      const recoiling=t-st.punchedAt<c.recoilTime;
+      turn(away,dt,recoiling?3.2:1.1);
+      const travel=recoiling?away:st.yaw, speed=recoiling?7.4:5.6;
+      const x=st.x+Math.sin(travel)*dt*speed,z=st.z+Math.cos(travel)*dt*speed;
       const y=Math.min(st.y-dt*.45,surface(x,z,t)-2.3);
       if(clear(x,y,z,st.yaw)&&!safe(x,z)){st.x=x;st.z=z;st.y=y;}
       else away+=dt*1.7;
@@ -235,7 +244,14 @@ export function createSharkEncounter(){
       }else if(elapsed>=c.lungeTime)retreat(t);
     }
     return st;
+  }
+  step.canPunch=(t,target,safe)=>!!punchInfo(t,target,safe);
+  step.punch=(t,target,safe)=>{
+    const result=punchInfo(t,target,safe);if(!result)return null;
+    retreat(t);away=Math.atan2(st.x-target.x,st.z-target.z);st.punchedAt=t;
+    return result; // no damage, rewards, or changes to player/crew authority
   };
+  return step;
 }
 
 export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptics=null,spray=null,{defer=false,balanced=false}={}) {
@@ -283,7 +299,7 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
     mesh.visible=false;mesh.count=0;scene.add(mesh);
     return pod.mesh=mesh;
   }
-  return function update(t,focus,active,view=null){
+  function update(t,focus,active,view=null){
     seaWildlifeEnvelope(tier,water);
     const eye=active&&view?.submerged ? view.camera : null;
     const cut=t<previous||t-previous>.5;
@@ -480,7 +496,10 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
       mesh.count=used;mesh.visible=used>0;
       if(used)mesh.userData.flush();
     }
-  };
+  }
+  update.canPunchShark=(t,target,safe)=>!!islands.harborZone&&sharkEncounter.canPunch(t,target,safe);
+  update.punchShark=(t,target,safe)=>islands.harborZone?sharkEncounter.punch(t,target,safe):null;
+  return update;
 }
 
 // Two coastal sites offshore from the NW boardwalk / Coral Swim Cove.
