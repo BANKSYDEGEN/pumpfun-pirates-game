@@ -7,7 +7,7 @@ export function lighthouseGallery(height = 20, yaw = 0, site = null) {
   const lanternR = bodyR * 0.66 * 0.82, railR = bodyR * 0.66 + 0.95;
   const floor = height + 1.86 + (site?.rise || 0), steps = Math.ceil(floor / 0.23);
   const runR=bodyR+(site ? 3.40 : 2.70), baseLand=site ? runR+2.45 : bodyR+4.48;
-  const approach=site&&Number.isFinite(site.entryY)?{r0:runR-.24,flat:runR+.88,r1:baseLand,half:.91,y0:.032,y1:site.entryY}:null;
+  const approach=site&&Number.isFinite(site.entryY)?{r0:runR-.24,flat:runR+.88,r1:baseLand,half:.91,y0:.183,y1:site.entryY}:null;
   return { yaw, bodyR, floor, lanternR, railR, inner: lanternR + 0.25, outer: railR - 0.13,
     gap: approach?.32:.24, baseLand, runR, topLand: railR - 0.43, turns: 2, steps, ...(approach?{approach}:{}) };
 }
@@ -19,7 +19,7 @@ export function spiralSection(d, p) {
   const turnIn=d.approach?.875:.83;
   const end = clamp((p-turnIn)/(1-turnIn),0,1) ** 2;
   const r = d.runR + (d.topLand - d.runR) * end, half = 0.86 - 0.32 * end;
-  return { a: d.yaw + p * TAU * d.turns, r, half, y: d.floor * p, tread: Math.max(0.032, d.floor * (Math.floor(p * d.steps + 1e-7) / d.steps)) };
+  return { a: d.yaw + p * TAU * d.turns, r, half, y: d.floor * p, tread: Math.max(d.approach?.y0 ?? .032, d.floor * (Math.floor(p * d.steps + 1e-7) / d.steps)) };
 }
 
 export const shoreStepY=(d,r)=>d.y0+(d.y1-d.y0)*clamp((r-d.flat)/(d.r1-d.flat),0,1);
@@ -50,7 +50,11 @@ export function lighthouseWalk(tower) {
     if (r2 > (d.runR+1.1)**2 || r2 < (d.inner-0.12)**2) return null;
     const r = Math.sqrt(r2);
     let best = null, distance = 0.83;
-    if (r >= d.inner - 0.06 && r <= d.outer + 0.03 && Math.abs(layer-topY) < distance) {
+    // Inside the swept stair opening the gallery slab covers part of the
+    // last tread. Stand on the slab here, keeping the cap on the rest of the rail.
+    const opening=d.approach && along>0 && across<=0 && across >= -along*Math.tan(.01*TAU*d.turns);
+    const deckEdge=opening?d.railR+.08:d.outer+.03;
+    if (r >= d.inner - 0.06 && r <= deckEdge && Math.abs(layer-topY) < distance) {
       best = { y: topY, kind: 'gallery', p: 1 };
       distance = Math.abs(layer-topY);
     }
