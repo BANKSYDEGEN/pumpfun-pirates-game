@@ -14,6 +14,9 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 export const AI_PILLY_URL = 'assets/pirates/items/v7/pet_pilly.glb';
 export const AI_PILLY_H_MODEL = 1.08; // authored height (matches onfoot/pilly.js H_MODEL)
 export const AI_PILLY_H_TARGET = 1.75; // same normalize target as crewNativeV7 template()
+// Extend only AI Pilly decks: retain the old cutoff for the full
+// prop/crew shader, then use one compact instanced silhouette per ship.
+export const pillyDeckRange = (old) => old <= 55 ? 140 : old <= 80 ? 160 : 200;
 const CLIP_MAP = { idle: 'Idle', walk: 'Walk', run: 'Run', cannon: 'Idle', steer: 'Idle' };
 
 const states = new Set(), scenes = new WeakSet();
@@ -348,14 +351,22 @@ function register(scene) {
       if (!frustum.intersectsSphere(sphere)) continue;
       s.mesh.material.uniforms.uNativeCrew.value = 1; // hide chibi bodies; wheel / telescope props stay
       s.far.visible = true;
-      // Crew are only a few pixels tall near the outer LOD boundary. The
-      // silhouette-preserving intermediate bake is never used up close,
-      // on Low (which already has a compact mesh), or for on-land raiders.
-      if(!s.low){
-        const farEnough=s.midCrew?s.distance>68**2:s.distance>72**2;
-        if(farEnough!==!!s.midCrew){
-          s.midCrew=farEnough;
-          s.far.geometry=farEnough?(s.T.liteMid ||= bakeLite(s.T.root,40)).geo:s.T.lite.geo;
+      // Past the previous cull distance the wheel/spyglass are subpixel.
+      // Skip the original merged crew draw entirely, rather than merely
+      // clipping its vertices in the shader. Keep all Pilly stations.
+      const outer = s.distance >= (s.originalRange * camera.zoom) ** 2;
+      if (outer) {
+        if (s.far.parent !== s.outer) { s.outer.add(s.far); s.far.updateMatrixWorld(true); }
+        s.mesh.visible = false;
+        s.far.geometry = s.distance < (110 * camera.zoom) ** 2 ? s.T.liteLow.geo : (s.T.liteLong ||= bakeLite(s.T.root, 10)).geo;
+        s.midCrew = false;
+      } else {
+        if (s.far.parent !== s.mesh) { s.mesh.add(s.far); s.far.updateMatrixWorld(true); }
+        if (s.low) s.far.geometry = s.T.liteLow.geo;
+        else {
+          const farEnough = s.midCrew ? s.distance > 68**2 : s.distance > 72**2;
+          s.midCrew = farEnough;
+          s.far.geometry = farEnough ? (s.T.liteMid ||= bakeLite(s.T.root,40)).geo : s.T.lite.geo;
         }
       }
       updateLite(s, s.mesh.material.uniforms.uT.value);
@@ -369,10 +380,17 @@ export function attachAiPillyCrew(lod, mesh, seats, low) {
   group.name = 'ai-pilly-deck-crew';
   group.visible = false;
   lod.add(group);
+  // Stable sibling container: moving the far batch here never changes the
+  // LOD level list or mutates the ship's children during disposal.
+  const outer = new THREE.Group();
+  outer.name = 'ai-pilly-long-crew';
+  lod.add(outer);
   const state = {
-    group, mesh, seats, low, actors: [], ticket: 0, ready: false, disposed: false, scene: null, T: null, error: null, kind: 'ai-pilly',
+    group, outer, mesh, seats, low, actors: [], ticket: 0, ready: false, disposed: false, scene: null, T: null, error: null, kind: 'ai-pilly',
   };
   state.lod = lod;
+  state.originalRange = lod.levels[1].distance;
+  lod.levels[1].distance = pillyDeckRange(state.originalRange);
   lod.autoUpdate = false;
   states.add(state);
   group.userData.aiPillyState = state;
