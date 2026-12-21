@@ -65,6 +65,6 @@ export function mapDocks(layout) {
     const k = m ? 'J' + Math.ceil(+m[1] / 2) : id.replace(/[LR]$/, '');
     const [x, z] = layout.harborToFoot(b.x, b.z); const a = by.get(k) || []; a.push([x, z]); by.set(k, a);
   }
-  return [...by.entries()].map(([k, a]) => ({ id: 'dock_' + k, icon: 'dock', label: 'PIER ' + (/^J[1-5]$/.test(k) ? 6 - +k.slice(1) : k.replace(/^P/, '')), x: a.reduce((s, p) => s + p[0], 0) / a.length, z: a.reduce((s, p) => s + p[1], 0) / a.length, far: false }));
+  return [...by.entries()].map(([k, a]) => ({ id: 'dock_' + k, icon: 'dock', label: k==='J6'?'CRIMSON WHARF · B11 / B12':k==='J7'?'CRIMSON WHARF · B13 / B14':'PIER ' + (/^J[1-5]$/.test(k) ? 6 - +k.slice(1) : k.replace(/^P/, '')), x: a.reduce((s, p) => s + p[0], 0) / a.length, z: a.reduce((s, p) => s + p[1], 0) / a.length, far: false }));
 }
 export const mmiconsLegacy = () => MMICONS_LEGACY;

@@ -451,7 +451,7 @@ export function createMoneyMakers(ctx) {
   }
   const stillOut = (t) => t?.meta?.out || C.stillOutput(!!t?.meta?.homegrown);
   const stillBusy = new Set(), stillStatus = new Map();
-  const rumPath = (stage) => '<ol class="mm-rum-path" aria-label="Rum business steps">' + ['Ingredients', 'Brew', 'Bottle', 'Sell'].map((name,i) => `<li ${i===stage?'aria-current="step"':''}>${i+1}. ${name}</li>`).join('') + '</ol>';
+  const rumPath = (stage) => '<ol class="mm-rum-path" aria-label="Rum business steps">' + ['Ingredients', 'Brew', 'Bottle', 'Sell'].map((name,i) => `<li class="${i<stage?'done':''}" ${i===stage?'aria-current="step"':''}><b>${i<stage?'✓':i+1}</b>${name}</li>`).join('') + '</ol>';
   const rumLine = (label) => label ? `<div class="mm-rum-feedback" role="status">${label}</div>` : '';
   const rumIcon = (id, icon) => itemIconHtml({ kind:'island', ...ISLAND_GOODS[id] }, icon, islKey(id));
   function rumFailure(r, fallback) {
@@ -502,16 +502,19 @@ export function createMoneyMakers(ctx) {
         }
         h += rumLine(busy ? 'Waiting for the still…' : stillStatus.get(cid));
         if (s.phase === 'idle') {
-          const recipe = (id, icon, note, action, btn, allowed) => `<div class="mm-row"><div class="ic">${rumIcon(id,icon)}</div><div class="tx"><strong>${ISLAND_GOODS[id].name}</strong><small>${note}</small><small>${gfmt(ISLAND_GOODS[id].sell.rum)} per bottle at Rum Imports</small></div><button class="mm-btn ${action==='home'?'grn':''}" data-a="${action}" ${busy||!allowed?'disabled':''}>${btn}</button></div>`;
+          const ingredient = (id,label,have,required) => `<div class="mm-ingredient ${have>=required?'ready':'missing'}"><span class="ic">${rumIcon(id,'🌿')}</span><div><strong>${label}</strong><small>${have} / ${required} in bag</small><span class="mm-ing-status">${have>=required?'Ready':'Need '+(required-have)+' more'}</span></div></div>`;
+          h += '<h3 class="mm-rum-label">Ingredients for Reserve rum</h3><div class="mm-ingredients">' + ingredient('island_cane','Sugar cane',cane,need.island_cane) + ingredient('island_spices','Spices',sp,need.island_spices) + '</div>';
+          h += '<h3 class="mm-rum-label">Choose your batch</h3>';
+          const recipe = (id, icon, note, action, btn, allowed) => `<div class="mm-row mm-recipe"><div class="ic">${rumIcon(id,icon)}</div><div class="tx"><strong>${ISLAND_GOODS[id].name}</strong><small>${note}</small><span class="mm-yield">${C.STILL.bottles} bottles · ${C.fmtClock(C.STILL.brewS)} brewing</span><small>${gfmt(ISLAND_GOODS[id].sell.rum)} per bottle at Rum Imports</small></div><button class="mm-btn ${action==='home'?'grn':''}" data-a="${action}" ${busy||!allowed?'disabled':''}>${btn}</button></div>`;
           h += recipe('cottage_spiced_rum','🍾',`Buy a ready-made mash · ${gfmt(C.STILL.mashGold)} per batch`,'mash',`Brew · ${gfmt(C.STILL.mashGold)}`,true)
             + recipe('reserve_spiced_rum','🥃',`Cane ${cane}/${need.island_cane} · spices ${sp}/${need.island_spices}`,'home','Brew Reserve',!dc&&!ds);
           if (dc || ds) h += `<div class="mm-note">For Reserve, harvest ${[dc?`${dc} more cane`:'',ds?`${ds} more spice`:''].filter(Boolean).join(' and ')} from the cottage plot.</div>`;
         } else if (s.phase === 'brewing') {
           const name=ISLAND_GOODS[stillOut(t)]?.name || 'Rum';
           const pct=Math.max(0,Math.min(100,Math.round(s.frac*100)));
-          h += `<div class="mm-row"><div class="ic">🔥</div><div class="tx"><strong>${name} is brewing</strong><small>${C.fmtClock(s.left)} left · Come back to bottle it.</small><div class="mm-bar" role="progressbar" aria-label="Brewing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div></div></div>`;
+          h += `<div class="mm-row"><div class="ic">🔥</div><div class="tx"><strong>${name} is brewing</strong><span class="mm-countdown">${C.fmtClock(s.left)} left</span><small>${pct}% brewed · ${C.STILL.bottles} bottles when complete</small><div class="mm-bar" role="progressbar" aria-label="Brewing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div></div></div>`;
         } else {
-          h += `<div class="mm-row"><div class="ic">🍾</div><div class="tx"><strong>${C.STILL.bottles} × ${ISLAND_GOODS[stillOut(t)]?.name || 'Rum'} ready</strong><small>Bottling puts the finished rum into your bag.</small></div><button class="mm-btn grn" data-a="collect" ${busy?'disabled':''}>Bottle batch</button></div>`;
+          h += `<div class="mm-row"><div class="ic">${rumIcon(stillOut(t),'🍾')}</div><div class="tx"><strong>${C.STILL.bottles} × ${ISLAND_GOODS[stillOut(t)]?.name || 'Rum'} ready</strong><span class="mm-ing-status">Batch complete</span><small>Bottling puts the finished rum into your bag.</small></div><button class="mm-btn grn" data-a="collect" ${busy?'disabled':''}>Bottle batch</button></div>`;
         }
         return h + '<div class="mm-note">Finished bottles go to your inventory. Take them to Harbor Rum Imports to sell.</div></section>';
       },
@@ -558,7 +561,7 @@ export function createMoneyMakers(ctx) {
         return `<section class="mm-rum"><h2>🍾 Harbor Rum Imports</h2><div class="mm-sub">${total ? `${total} bottled in your bag · select what to sell` : 'No bottled rum in your bag'}</div>${rumPath(3)}${practiceNote()}${rumLine(rumBusy ? 'Waiting for the sale to confirm…' : status)}`
           + rows.map(([id,g],i) => {
             const q=counts[i], price=g.sell.rum;
-            return `<div class="mm-row mm-rum-stock"><div class="ic">${rumIcon(id,'🍾')}</div><div class="tx"><strong>${g.name}</strong><small>${q} in bag · ${gfmt(price)} each</small></div>${q ? `<div class="mm-rum-actions"><button class="mm-btn grn" data-a="sell:${id}:1" ${rumBusy?'disabled':''}>Sell 1 · ${gfmt(price)}</button>${q>1 ? `<button class="mm-btn grn" data-a="sell:${id}:${q}" ${rumBusy?'disabled':''}>Sell all ${q} · ${gfmt(q*price)}</button>` : ''}</div>` : ''}</div>`;
+            return `<div class="mm-row mm-rum-stock"><div class="ic">${rumIcon(id,'🍾')}</div><div class="tx"><strong>${g.name}</strong><small>${q} in bag · ${gfmt(price)} each</small><span class="mm-yield">${q?'Stock value · '+gfmt(q*price):'Out of stock'}</span></div>${q ? `<div class="mm-rum-actions"><button class="mm-btn grn" data-a="sell:${id}:1" ${rumBusy?'disabled':''}>Sell 1 · ${gfmt(price)}</button>${q>1 ? `<button class="mm-btn grn" data-a="sell:${id}:${q}" ${rumBusy?'disabled':''}>Sell all ${q} · ${gfmt(q*price)}</button>` : ''}</div>` : ''}</div>`;
           }).join('')
           + (total ? '' : '<div class="mm-note">Brew at Gallows Rum Works. Buy mash for Cottage Rum, or grow cane and spices for Reserve. Bottle the finished batch before returning.</div>') + '</section>';
       },

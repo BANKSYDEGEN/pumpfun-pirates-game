@@ -79,6 +79,23 @@ test('service worker, preload index and chunk renderer point to the same module'
     assert.equal(data(path).toString().split('js/island/ground.js').length,2);
   }
   const f=data('js/island/foot.js').toString();
-  assert.ok(f.indexOf('groundMaterial(shoreTerrain || MATS.toon, low, SKULL)')>0);
+  assert.ok(f.indexOf('groundMaterial(shoreTerrain || MATS.toon, low, SKULL, canopyShade?.uniforms)')>0);
   assert.match(f,/new THREE.Mesh\(EMPTY_CHUNK_GEO, terrainMat\)/);
+});
+
+for (const low of [false,true]) test((low?'Phone':'PC')+' terrain canopy occlusion preserves weather and native light hooks',()=>{
+  const base=islandSurface(new THREE.MeshToonMaterial({vertexColors:true}),{low,uTime:{value:1}});
+  const weather={uniforms:{uWxFilm:{value:new THREE.Vector2()}}};
+  surfaceWeatherMaterial(base,weather,{low});
+  const canopy={uCanopyOcclusion:{value:new THREE.Texture()},uCanopyBounds:{value:new THREE.Vector4()}};
+  const mat=groundMaterial(base,low,null,canopy), s=shader(mat,low?'lambert':'standard'),f=s.fragmentShader;
+  assert.equal(s.uniforms.uCanopyOcclusion,canopy.uCanopyOcclusion);
+  assert.equal(s.uniforms.uCanopyBounds,canopy.uCanopyBounds);
+  assert.equal(s.uniforms.uWxFilm,weather.uniforms.uWxFilm);
+  assert.match(f,/wxExposure/);
+  assert.match(f,/uGroundReady/);
+  assert.match(f,/canopyCover=texture2D\(uCanopyOcclusion/);
+  assert.equal(f.includes('smoothstep(9.,44.,length(vViewPosition))'),!low);
+  assert.notEqual(mat.customProgramCacheKey(),groundMaterial(base,low).customProgramCacheKey());
+  assert.doesNotMatch(shader(base,'toon').fragmentShader,/uCanopyOcclusion/);
 });

@@ -103,5 +103,5 @@ test('far bands use original visible reference spots and respect their caps',()=
 });
 test('forest integration keeps unrelated plant and cover calls',()=>{
   const src=readFileSync(new URL('../js/island/foot.js',import.meta.url),'utf8');
-  for(const key of ['islandForest({','woodland.mesh(g)','woodland.plaza(','coastalShrub(low)','firstTrunkHit(','removeTreesIn(','bakeTreeTiles(','collectTreeTiles('])assert.ok(src.includes(key),key);
+  for(const key of ['islandForest({','woodland.mesh(g)','PV.PALM_SPOTS.filter','coastalShrub(low)','firstTrunkHit(','removeTreesIn(','bakeTreeTiles(','collectTreeTiles('])assert.ok(src.includes(key),key);
 });

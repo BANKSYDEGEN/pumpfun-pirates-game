@@ -133,7 +133,7 @@ export function deckSpots(L, n, free) {
 export function createLadders({ world, layout, walker, pirate, crewF = null, petF = null, lagoon = null, sfx = null }) {
   const CO = layout.CO, FM = layout.FM, PV = FM?.PV || null, v2 = layout.decks.some(d => d.id === 'jetty_J1');
   const town = (lx, lz) => layout.footToHarbor(...CO.t2w(lx, lz)), foot = (x, z) => layout.footToHarbor(x, z);
-  const list = mapLadders(ladderCatalog({ PV, CO, lagoon, plazaV2: v2 }), { town, foot });
+  const list = mapLadders(ladderCatalog({ PV, CO, lagoon, plazaV2: v2 }).concat(layout.east?.ladders||[]), { town, foot });
   const free = (x, z, yTop) => !world.blocked(x, z) && Math.abs(world.ground(x, z) - yTop) < 0.15;
   // resolve against the live walk world once (lagoon dock height, a landing nudged off a prop; a ladder whose top is not walkable is off)
   for (const L of list) {

@@ -33,6 +33,7 @@ import { PVP_BOUNTY, HOLDER_ENABLED, HOLDER_GOLD_MUL, HOLDER_DAILY_GOLD, FLAG_DA
 import { PVP_PILE_CAP, PVP_PILE_MAX } from './config.js';
 import { COAST_ON, fromHarbor as coastFromHarbor, w2t as coastW2t, inPoly as coastInPoly, APRON as COAST_APRON, ISLET as COAST_ISLET, HEADLAND as COAST_HEADLAND, SAFE as COAST_SAFE } from './island/coast.js'; // [Emerly] Raul's coast harbor flag
 const COAST_TURN_X = 140; // [Emerly] bots turn back east of this (berths at x 201.5, no-fire zone from x 120)
+import { isBerthTransfer } from './dock/berthSync.js';
 import { SAIL_ALL, SAIL, clampSail, inSailSea, islandSpawnRing } from './dock/canoe.js'; // [Emerly sail-around]
 import { PVP_DEATH_BONUS, PVP_BR_DEATH_LOSS, PVP_AI_GOLD, PVP_PILE_LIFE, PVP_RESPAWN, PVP_PROTECT, PVP_AI_SHIPS, PVP_ARENA_R, PVP_MAX_CARRY, PVP_AFK, PVP_OFFER } from './config.js';
 import { paintCaptainLevelName } from './accountProgressHud.js';
@@ -866,12 +867,17 @@ export function createPvp(K) {
     const prevHeard = p.heard; p.heard = now;
     // speed sanity: a jump faster than the best possible ship (same life) is clamped
     let [x, z] = clampXZ(m.x, m.z);
-    if (p.st && p.st.l === m.l && p.ship) { const dt = Math.max(0.05, (now - prevHeard) / 1000), dx = x - p.st.x, dz = z - p.st.z, d = Math.hypot(dx, dz), lim = MAX_SPEED * dt + 6;
+    const hbv = where === 'harbor' || (spec.on && spec.harbor);
+    // Snap only a stationary berth-to-berth transfer involving the east quay.
+    // Ordinary sailing and arena updates keep their original speed limits.
+    const transfer = hbv && SAIL_ALL && p.ship && x === m.x && z === m.z &&
+      isBerthTransfer(K.dock?.layout?.berths, p.dk, p.st, m);
+    if (!transfer && p.st && p.st.l === m.l && p.ship) { const dt = Math.max(0.05, (now - prevHeard) / 1000), dx = x - p.st.x, dz = z - p.st.z, d = Math.hypot(dx, dz), lim = MAX_SPEED * dt + 6;
       if (d > lim) { x = p.st.x + dx / d * lim; z = p.st.z + dz / d * lim; [x, z] = clampXZ(x, z); } }
     const stats = modeStats({ levels: lv }, PVP_MODE); // [v95] BR gun count (4 + CANNONS level)
     // [v87] turn rate from the last two headings (shortest angle), so remote ships keep turning smoothly between updates
     let yr = 0; const ny = +m.y || 0;
-    if (p.st && p.st.l === m.l) { const sdt = (now - p.st.at) / 1000; if (sdt > 0.04 && sdt < 1.5) yr = clamp(angWrap(ny - p.st.y) / sdt, -2.5, 2.5); yr = p.st.yr != null ? p.st.yr * 0.35 + yr * 0.65 : yr; }
+    if (!transfer && p.st && p.st.l === m.l) { const sdt = (now - p.st.at) / 1000; if (sdt > 0.04 && sdt < 1.5) yr = clamp(angWrap(ny - p.st.y) / sdt, -2.5, 2.5); yr = p.st.yr != null ? p.st.yr * 0.35 + yr * 0.65 : yr; }
     p.st = { yr, x, z, y: ny, v: clamp(+m.v || 0, 0, MAX_SPEED), t: clamp(+m.t || 0, -1, 1), h: clamp(+m.h || 0, 0, MAX_HP), m: clamp(+m.m || 100, 1, MAX_HP), a: m.a !== 0, p: !!m.p, l: m.l | 0, at: now };
     // [Timothy] their shop gear ('gr', static field: sent on join / change + the transport's 3 s static refresh). Validated against
     // GEAR_RENDERS; even default gear gets the owner's actual V7 captain at the wheel.
@@ -898,12 +904,15 @@ export function createPvp(K) {
     else if (bt >= PVP_BOUNTY.cap && (p.bt || 0) < PVP_BOUNTY.cap) addFeed(`☠ <b>${esc(p.name)}</b> is at the MAX <b>${formatGoldAmount(bt)} Booty</b> bounty!`);
     p.bt = bt;
     p.ship.nameEl.innerHTML = `${esc(p.name)} · ${kd(p.K, p.D)}${bt ? ` <span class="pvp-bounty">☠${formatGoldAmount(bt)}</span>` : ''}`;
+    if (transfer) {
+      p.ship.x = x; p.ship.z = z; p.ship.yaw = ny;
+      p.ship.speed = 0; p.ship.turn = 0;
+    }
     p.ship.netState = p.st;
     p.ship.peerName = p.name; // [v678] minimap nametag
-    if (typeof m.dk === 'string') p.dk = m.dk; p.ship.anchor = p.ship._safe = where === 'harbor' && !!p.dk;
-    p.um = !!m.um; p.ship._unmanned = where === 'harbor' && (p.um || !!p.dk); // [backpack-pvp] Option B: their parked / unmanned ship is shielded // [dock-waterline] a peer moored at a berth rides the moored waterline too
+    if (typeof m.dk === 'string') p.dk = m.dk; p.ship.anchor = p.ship._safe = hbv && !!p.dk;
+    p.um = !!m.um; p.ship._unmanned = hbv && (p.um || !!p.dk); // [backpack-pvp] Option B: their parked / unmanned ship is shielded // [dock-waterline] a peer moored at a berth rides the moored waterline too
     // [v340] BANKSY t1801u/t1802u: Harbor map colors — squadmates GREEN, other players BLACK (AI stay RED elsewhere)
-    const hbv = where === 'harbor' || (spec.on && spec.harbor);
     hbPaint(p, hbv);
     if (hbv && m.i === hostId && m.ai !== undefined) syncBots(m.ai);
     syncCrewGear(p.ship.mesh, crewGear({ ...crewFromWire(m.cr), crewhatColor: crewColorFromWire(m.cc) }), { skin: sk }, p.captain?.gear); // [Raul shop2 fixes] + their captain's shop-items-2 extras // [Timothy] their crew in THEIR CREW loadout ('cr'; old builds: the uniform), never their captain's clothes
@@ -985,7 +994,7 @@ export function createPvp(K) {
   function allShips() { const out = []; const pl = P(); if (pl.alive && !me.dead) out.push(pl); for (const p of livePeers()) if (p.ship?.alive) out.push(p.ship); for (const b of bots.values()) if (b.alive) out.push(b); return out; }
   const NO_TARGET = { x: 0, z: 0, alive: false, yaw: 0, speed: 0 };
   const clampXZ = (x, z) => {
-    if (where === 'harbor' && SAIL_ALL) { const [nx, nz] = clampSail(+x || 0, +z || 0); return [nx, nz]; }
+    if ((where === 'harbor' || (spec.on && spec.harbor)) && SAIL_ALL) { const [nx, nz] = clampSail(+x || 0, +z || 0); return [nx, nz]; }
     return [clamp(+x || 0, -PVP_ARENA_R, PVP_ARENA_R), clamp(+z || 0, -PVP_ARENA_R, PVP_ARENA_R)];
   };
   function botTarget(e) {
@@ -2126,7 +2135,7 @@ export function createPvp(K) {
   function specPanBy(f, r) { // f / r in metres along the camera's flat forward / right
     const cam = K.camera, c = K.controls.target; let fx = c.x - cam.position.x, fz = c.z - cam.position.z; const l = Math.hypot(fx, fz) || 1; fx /= l; fz /= l;
     let nx = spec.free.x + fx * f - fz * r, nz = spec.free.z + fz * f + fx * r;
-    if (where === 'harbor' && SAIL_ALL) { [nx, nz] = clampSail(nx, nz); } else { const R = PVP_ARENA_R * 1.05, m = Math.hypot(nx, nz); if (m > R) { nx = nx / m * R; nz = nz / m * R; } }
+    if ((where === 'harbor' || (spec.on && spec.harbor)) && SAIL_ALL) { [nx, nz] = clampSail(nx, nz); } else { const R = PVP_ARENA_R * 1.05, m = Math.hypot(nx, nz); if (m > R) { nx = nx / m * R; nz = nz / m * R; } }
     spec.free.x = nx; spec.free.z = nz;
   }
   function specPanStep(dt) {

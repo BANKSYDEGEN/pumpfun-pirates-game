@@ -1,3 +1,4 @@
+import {eastPort,remoteOn} from './eastPort.js';
 import { HQ, PET_SHOP } from '../pumpfun/site.js';
 import { APP_SIGN } from '../pumpfun/appSign.js';
 // [Emerly] PUMPFUN PIRATES docking + on-foot: the HARBOR LAYOUT CONFIG. Everything in js/dock/* and js/onfoot/* is driven by
@@ -100,5 +101,9 @@ export async function coastLayout() {
   // ---- SAFE HARBOR: Raul's town-local polygon (berths + 22 m, quay front, mole) ----
   const safe = { kind: 'poly', pts: CO.SAFE.map(([lx, lz]) => L(lx, lz)), exit: { x: 0, z: 0 } };
   const spawn = PVH ? PVH.spawn : (() => { const [x, z] = L(PP.arrive.lx, PP.arrive.lz); return { x, z, yaw: CO.t2wYaw(Math.PI) }; })();
-  return { id: 'raul-coast-aa0fd43', shopInteract, berths, decks, safe, graceS: 4, interact, shipCircles, spawn, footToHarbor, harborToFoot, FM, CO, deckY: DECK_Y };
+  const east=remoteOn()?eastPort(footToHarbor):null;
+  if(east){
+    berths.push(...east.berths); decks.push(...east.decks); shipCircles.push(...east.circles);
+  }
+  return { east, id: 'raul-coast-aa0fd43', shopInteract, berths, decks, safe, graceS: 4, interact, shipCircles, spawn, footToHarbor, harborToFoot, FM, CO, deckY: DECK_Y };
 }

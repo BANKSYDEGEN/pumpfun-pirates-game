@@ -1,3 +1,5 @@
+import { SAIL_ALL, inSailSea } from './canoe.js';
+import {createEastLanding} from '../island/eastLanding.js';
 import { createCaveWeather } from '../weatherRoofs.js';
 import { attachHarborHolidayTree, HARBOR_HOLIDAY_SITE } from '../island/harborHolidayTree.js';
 import { createHarborShelter } from './weatherShelter.js';
@@ -23,6 +25,17 @@ import { fortCameraFraction } from '../island/areas/fort.js';
 import { CAM_ROOMS, HQ_PLAZA_CLEAR, LAMPS } from '../island/plazaTown.js'; // [clothes-aaa] indoor camera boxes (walk-in shops) // [clean-water] AAA river/lagoon/falls (&riverfx=0 = old)
 
 const GOLD = 0xffc93c;
+// The map's terrain grid does not encompass the entire legal sailing disc.
+// Only deep, unblocked ocean can be swum in beyond that grid; preserve dry
+// borders, solid objects, legacy restricted sailing, decks and rock shelves.
+export function openSeaOutsideTerrain(FM,hx,hz,fx,fz) {
+  if(!SAIL_ALL||typeof FM.insideTerrainWalkGrid!=='function'||FM.insideTerrainWalkGrid(fx,fz)||
+      !inSailSea(hx,hz)||FM.hitCollider?.(fx,fz))return false;
+  const sample={};
+  const water=FM.waterAt(fx,fz,sample),bed=FM.H(fx,fz);
+  return sample.k==='sea'&&Number.isFinite(water)&&Number.isFinite(bed)&&water-bed>FM.FOOT_SWIM.depth+.15;
+}
+
 
 
 // foot.js terrain chunks carry two-sided skirts whose bottom vertices end up with zero normals (computeVertexNormals cancels them):
@@ -203,6 +216,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   // same NaN guard for foot.js's own foliage materials (trees / ferns carry a few zero normals): fix those geometries once
   foot.root.traverse(o => { const n = o.isMesh && o.material !== MATS.toon && o.material !== MATS.sway && o.material !== shoreTerrain && o.geometry?.attributes?.normal; if (!n) return; let fixed = 0;
     for (let i = 0; i < n.count; i++) if (!(Math.abs(n.getX(i)) + Math.abs(n.getY(i)) + Math.abs(n.getZ(i)) > 1e-6)) { n.setXYZ(i, 0, 1, 0); fixed++; } if (fixed) n.needsUpdate = true; });
+  const eastUpdate = layout.east && createEastLanding(footGroup, FM.H, layout.east.ladders, LOW);
   // ---- berth hardware: gold step-ashore plates + fixed iron bollards ----
   const k = new Kit();
   for (const b of layout.berths) {
@@ -293,6 +307,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     if (d !== null && DECK_COLL && FM.hitCollider?.(...toF(x, z))) return true; // [Timothy collisions] props ON a deck block too (bollards, coils, posts, rails, crates, stalls on the boardwalk / jetties / plaza deck zones were walk-through); ?deckcoll=0 = old
     if (d !== null) { if (px === undefined) return false; const from = stand(px, pz); return d - from > 2.4; } // up a step / stairs ([Raul] from the water: where you float)
     const [fx, fz] = toF(x, z);
+    if(openSeaOutsideTerrain(FM,x,z,fx,fz))return false;
     if (px !== undefined && deckAt(px, pz) !== null) return foot.blocked(fx, fz) || foot.H(fx, fz) - deckAt(px, pz) > 2.4; // stepping off a deck
     if (px === undefined) return foot.blocked(fx, fz);
     const [pfx, pfz] = toF(px, pz); return foot.blocked(fx, fz, pfx, pfz);
@@ -349,7 +364,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     winterTree=attachHarborHolidayTree({parent:foot.root,x,z,yaw:layout.CO.t2wYaw(0),low:LOW,
       groundY:()=>ground(hx,hz),isWinter});
   }
-  function update(cam, t, storm = 0, viewCamera = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); coatStreamedMarket(); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); coastalLife?.(_cf, t); wrecks?.update(_cf, t); winterTree?.(_cf,t); }
+  function update(cam, t, storm = 0, viewCamera = null) { const [fx, fz] = toF(cam.x, cam.z); _cf.set(fx, cam.y, fz); eastUpdate?.(fx,fz); foot.update(_cf, t, { storm, camW: cam, viewCamera }); coatStreamedMarket(); freshwater?.userData.updateFreshwaterFish?.(_cf, t); reefTick?.(_cf, t); coastalLife?.(_cf, t); wrecks?.update(_cf, t); winterTree?.(_cf,t); }
   // foot.js interact points (Squad Hall, digs, treasure cave) in harbor coords
   const footInteract = FM.INTERACT.map(q => { const [x, z] = layout.footToHarbor(q.x, q.z); return { ...q, x, z, src: q, kind: q.id.startsWith('dig') ? 'dig' : q.id, label: q.label.replace(/^E · /, '') }; });
 

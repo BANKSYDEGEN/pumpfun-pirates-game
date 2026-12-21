@@ -20,6 +20,7 @@ import { boostOf, boostChipHtml, boostChips, boostsFor, currentBoosts, BOOST_STA
 
 import { MUSK_TRACKS, MUSK_SKIN, muskKey, muskLevels, setMuskLevels, muskUpgOn, gunAccOn, GUN_ACC, RANK_CAP } from './musketUpgrades.js'; // The walk-in pet counter has exactly two purchases. Management stays in the hull.
 function renderPetStore() {
+  stopPreview();
   root.classList.add('pets'); root.classList.remove('wardrobe', 'crewshop');
   for (const sel of ['.ishop-tabs', '.ishop-chips', '.ishop-subchips', '.ishop-bsts', '.ishop-detail', '.ishop-actbar', '.ishop-foot']) $(sel, root).hidden = true;
   // CSS on other vendors uses these elements; remove hidden again on their next render.
@@ -87,6 +88,8 @@ export function mockProvider(seed = {}) {
 }
 
 let provider = null, state = null, open = false, view = { vendor: 'shop', tab: 'skins', slot: 'hat', sel: null }, root = null, skinMod = null;
+let previewStop = null, gridKey = '', filterText = '', filterMode = 'all', newPreview = null;
+const stopPreview = () => { previewStop?.(); previewStop = null; };
 let shopVisit = 0, petFailed = false, petBalance = null;
 export const setShopProvider = (p) => {
   provider = p; state = null; shopVisit++; petBalance = null;
@@ -127,6 +130,8 @@ function svgThumb(it) { // the painted fallback (only shown until the real rende
   const t = it.tint || {}, c1 = t.body || t.metal || (t.cloth ? COLS.coat : '#161616'), a = '#ffcd77';
   const art = {
     hat: { none: `<circle cx="50" cy="44" r="18" fill="#d9a074"/><text x="50" y="82" text-anchor="middle" font-size="12" fill="#fff8">bare head</text>`,
+      elf_hat: `<circle cx="50" cy="55" r="18" fill="#d9a074"/><path d="M29 46Q39 22 75 16L66 29Q56 38 72 47Z" fill="#307c43" stroke="#e1c173" stroke-width="2"/><path d="M28 47L36 52L45 46L52 53L62 46L71 51L74 44" fill="#b62c26"/><circle cx="75" cy="16" r="4" fill="#eac46e"/>`,
+      santa_hat: `<circle cx="50" cy="55" r="18" fill="#d9a074"/><path d="M27 46Q31 8 69 27Q64 37 74 38L76 44L31 51Z" fill="#b52a29"/><rect x="27" y="44" width="47" height="8" rx="4" fill="#e8ebdf"/><circle cx="75" cy="43" r="5" fill="#e8ebdf"/>`,
       bandana: `<circle cx="50" cy="48" r="18" fill="#d9a074"/><path d="M30 44Q50 18 70 44Z" fill="${COLS.coat}"/><path d="M68 40l14 6-12 4z" fill="${COLS.coat}"/>`,
       tricorn: `<circle cx="50" cy="52" r="17" fill="#d9a074"/><path d="M18 40L50 22 82 40 50 46Z" fill="#161616"/><path d="M22 40L50 44 78 40" stroke="${a}" stroke-width="3" fill="none"/>`,
       bicorne: `<circle cx="50" cy="54" r="16" fill="#d9a074"/><path d="M14 42Q50 0 86 42Q50 34 14 42Z" fill="#161616"/><path d="M16 41Q50 33 84 41" stroke="${a}" stroke-width="3" fill="none"/><circle cx="50" cy="28" r="5" fill="#fff"/>` },
@@ -145,7 +150,7 @@ function svgThumb(it) { // the painted fallback (only shown until the real rende
     map: { _: `<path d="M18 22l20-6 24 6 20-6v62l-20 6-24-6-20 6z" fill="#e8d6a8" stroke="#6b4527" stroke-width="2"/><path d="M30 60q12-20 24-6t14-22" stroke="#6b4527" stroke-dasharray="4 3" fill="none" stroke-width="2"/><path d="M62 26l8 8M70 26l-8 8" stroke="#c4161c" stroke-width="3"/>` },
   }[it.slot] || {};
   const d = document.createElement('div'); d.className = 'ishop-sw gear';
-  d.innerHTML = `<svg viewBox="0 0 100 90">${art[it.id] || art._ || ''}</svg>`; return d;
+  d.innerHTML = `<svg viewBox="0 0 100 90">${art[it.id] || art._ || '<text x="50" y="45" text-anchor="middle" font-size="10" fill="#e8d5ad">PREVIEW</text>'}</svg>`; return d;
 }
 // [Timothy] BANKSY: "Make sure in clothes shop all items render as real items": every gear card is the REAL item on Raul's v4
 // pirate (js/gearThumbs.js: offscreen render, cached, one per frame), hats in your hat colour, clothes in your ship skin's colours.
@@ -162,12 +167,16 @@ function gearThumb(it, live = false, extra = null) {
   if (it.slot === 'parrot' && isFlyingParrot(it.id)) return parrotPreviewEl(it.id);
   if (it.weapon) { // [Timothy] WEAPON STORE: a pre-rendered v5 pirate holding the weapon (tools/battle/weapon_thumbs.py, local three.js render)
     const d = document.createElement('div'); d.className = 'ishop-sw gear real3d weapon'; const img = new Image(); img.alt = ''; img.decoding = 'async';
-    img.className = 'gear-thumb'; img.src = new URL(`../assets/pirates/thumbs/weapon_${it.slot}_${it.id}.png`, import.meta.url).href; d.append(img); return d; }
+    img.className = 'gear-thumb'; img.onerror = () => { img.remove(); d.classList.add('preview-unavailable'); d.textContent = it.label; }; img.src = new URL(`../assets/pirates/thumbs/weapon_${it.slot}_${it.id}.png`, import.meta.url).href; d.append(img); return d; }
   const base = it.base ? { ...it, slot: it.base } : it, sl = base.slot;
   const d = svgThumb(base); d.classList.add('real3d'); if (it.crew) d.classList.add('crew'); const svg = d.firstElementChild;
-  if (live) { const cv = document.createElement('canvas'); cv.className = 'gear-live'; d.append(cv); gearLive(cv, sl, it.id, extra ? { ...optsFor(it), ...extra } : optsFor(it)); if (svg) svg.style.display = 'none'; return d; }
-  const img = gearThumbEl(sl, it.id, optsFor(it)); img.addEventListener('load', () => { if (svg) svg.style.display = 'none'; img.style.display = ''; });
-  img.style.display = 'none'; d.append(img); return d;
+  if (live) { const cv = document.createElement('canvas'); cv.className = 'gear-live'; cv.style.visibility = 'hidden'; d.append(cv);
+    const opts = { ...optsFor(it), ...(extra || {}), onFrame: () => { cv.style.visibility = ''; if (svg) svg.setAttribute("hidden",""); } };
+    if (extra?.frame === 'full') { opts.w = 260; opts.h = 270; d.classList.add('full-preview'); }
+    previewStop = gearLive(cv, sl, it.id, opts); return d; }
+  const img = gearThumbEl(sl, it.id, { ...optsFor(it), lazy: true });
+  const show = () => { if (img.naturalWidth) { if (svg) svg.setAttribute("hidden",""); img.hidden = false; } };
+  img.hidden = true; img.addEventListener('load', show); d.append(img); if (img.complete) show(); return d;
 }
 addEventListener('pfp-gear-local', () => { if (open && (view?.tab === 'gear' || view?.tab === 'shoes') && !document.querySelector('.pfp-hatcolor')) render(); }); // a new hat colour / side / skin / hair: redraw the cards (cached)
 
@@ -215,12 +224,12 @@ const goalLine = (x, g) => `${g.tag && !g.rows.every(r => r.fmt === 'prestige') 
 // ---------- render ----------
 function build() {
   if (!document.querySelector('link[href$="islandShop.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('../css/islandShop.css', import.meta.url).href; document.head.appendChild(l); }
-  root = document.createElement('div'); root.id = 'island-shop'; root.className = 'ishop hidden'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Shop');
+  root = document.createElement('div'); root.id = 'island-shop'; root.className = 'ishop hidden'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Shop'); root.setAttribute('aria-modal', 'true');
   root.innerHTML = `<div class="ishop-panel">
     <div class="ishop-awning" aria-hidden="true"></div>
     <header class="ishop-head"><div class="ishop-title"><b></b><small></small></div><div class="ishop-purse" aria-live="polite"></div><button class="ishop-x faq-x" type="button" aria-label="Close shop">✕</button></header>
     <nav class="ishop-tabs" role="tablist"></nav><div class="ishop-chips" role="tablist" aria-label="Gear"></div><div class="ishop-subchips" role="tablist" aria-label="Accessories" hidden></div><div class="ishop-bsts" aria-live="polite"></div>
-    <div class="ishop-body"><aside class="ishop-detail" aria-live="polite"></aside><div class="ishop-grid"></div></div>
+    <div class="ishop-body"><aside class="ishop-detail" aria-live="polite"></aside><div class="ishop-browse"><div class="ishop-toolbar"><div class="ishop-count" role="status"></div><input class="ishop-search" type="search" placeholder="Find in category…" aria-label="Search this category"><select class="ishop-filter" aria-label="Show items"><option value="all">All</option><option value="owned">Owned</option><option value="available">Can buy</option><option value="locked">Locked</option></select><button type="button" class="ishop-new" hidden>NEW COLLECTION · PREVIEW</button></div><div class="ishop-grid"></div><p class="ishop-empty" role="status" hidden></p></div></div>
     <div class="ishop-actbar" aria-live="polite"></div>
     <footer class="ishop-foot"></footer>
     <div class="ishop-confirm hidden" role="alertdialog" aria-modal="true"><div class="ishop-cbox"></div></div></div>`;
@@ -228,16 +237,29 @@ function build() {
   root.addEventListener('pointerdown', (e) => { if (e.target === root) closeShop(); });
   for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }); // like #pvp-menu: taps on the shop never steer / fire
   $('.ishop-x', root).onclick = closeShop;
-  addEventListener('keydown', (e) => { if (open && e.key === 'Escape' && !document.querySelector('.pfp-hatcolor')) { // [Timothy] a colour picker on top closes itself first
+  $('.ishop-search', root).addEventListener('input', e => { filterText = e.target.value; filterCards(); });
+  $('.ishop-filter', root).onchange = e => { filterMode = e.target.value; filterCards(); };
+  $('.ishop-new',root).onclick = async () => {
+    const visit = shopVisit;
+    try {
+      const mod = await import('./newWardrobePreview.js');
+      if (!open || visit !== shopVisit) return;
+      newPreview = mod;
+      await mod.openNewWardrobePreview({parent:root, context: ['wardrobe','crew'].includes(view.vendor) ? view.vendor : view.tab === 'wardrobe' ? 'wardrobe' : view.vendor});
+    } catch { if (open && visit === shopVisit) toast('Collection previews are not ready yet'); }
+  };
+  addEventListener('keydown', (e) => { if (open && e.key === 'Escape' && !document.querySelector('.pfp-hatcolor, #new-wardrobe-preview')) { // [Timothy] a colour picker on top closes itself first
     e.stopPropagation(); if (!$('.ishop-confirm', root).classList.contains('hidden')) hideConfirm(); else closeShop(); } }, true);
 }
 function render() {
   const V = VENDORS[view.vendor] || VENDORS.shop;
   root.dataset.vendor = view.vendor; root.dataset.tab = view.tab;
   root.style.setProperty('--ishop-awning', V.awning || 'transparent'); root.classList.toggle('stall', !!V.awning);
-  $('.ishop-title b', root).textContent = view.title || V.name; $('.ishop-title small', root).textContent = V.sub;
+  $('.ishop-title b', root).textContent = view.title || V.name; $('.ishop-title small', root).textContent = V.pets ? 'Parrot companions · manage your birds in the ship hull' : V.sub;
   $('.ishop-purse', root).innerHTML = `<i class="coin"></i>${state ? (state.owner ? 'OWNER · ' : '') + fmtGold(state.gold) : '—'}`;
   for (const sel of ['.ishop-bsts', '.ishop-detail', '.ishop-actbar', '.ishop-foot']) $(sel, root).hidden = false;
+  $('.ishop-toolbar',root).hidden = !!V.pets || view.tab === 'muskupg';
+  $('.ishop-empty',root).hidden = true;
   if (V.pets) return renderPetStore();
   // [Timothy] V.upgrades adds an UPGRADES tab (opens the ship upgrades panel); no vendor sets it now: SHIP SKINS and the UPGRADE SHOP are separate
   // [t1714u] never mix menus: muskupg only appears for legacy vendor 'weapons' (combined) OR vendor musket_upgrades (tabs already ['muskupg']).
@@ -250,24 +272,34 @@ function render() {
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.tab === 'upgrades') return openUpgrades(); view.tab = b.dataset.tab; try { localStorage.setItem('pfp_shop_tab_' + view.vendor, view.tab); } catch {} if (TAB_SLOT[view.tab]) view.slot = TAB_SLOT[view.tab]; const ss = tabSlots(V, view.tab); if (ss.length && !ss.includes(view.slot)) view.slot = ss[0]; view.sel = null; render(); });
   const chips = $('.ishop-chips', root), sub = $('.ishop-subchips', root); root.classList.toggle('wardrobe', view.tab === 'wardrobe');
   const slotList = tabSlots(V, view.tab), groups = dressChipsFor(slotList);
-  chips.hidden = (view.tab !== 'gear' && view.tab !== 'shoes' && view.tab !== 'wardrobe') || slotList.length < 2; root.classList.toggle('pets', !!V.pets); root.classList.toggle('crewshop', !!V.crew);
+  const oneAccessoryGroup = groups.length === 1 && groups[0].key === 'accessories';
+  const labels = {hat:'Hats',shirt:'Tops',pants:'Pants',shoes:'Shoes',accessories:'Accessories'};
+  $('.ishop-new',root).hidden = !['clothes','accessories','wardrobe','crew'].includes(view.vendor);
+  chips.hidden = (view.tab !== 'gear' && view.tab !== 'shoes' && view.tab !== 'wardrobe') || (groups.length < 2 && !V.slots.includes('outfit') && oneAccessoryGroup); root.classList.toggle('pets', !!V.pets); root.classList.toggle('crewshop', !!V.crew);
   if (slotList.length && !slotList.includes(view.slot)) view.slot = slotList[0];
   const activeGroup = groups.find((g) => g.slots.includes(view.slot)) || groups[0];
-  chips.innerHTML = groups.map((g) => `<button type="button" role="tab" data-chip="${g.key}" data-slot="${g.slots.includes(view.slot) ? view.slot : g.slots[0]}" class="${activeGroup && g.key === activeGroup.key ? 'on' : ''}">${g.label}</button>`).join('');
+  chips.innerHTML = groups.map((g) => `<button type="button" role="tab" data-chip="${g.key}" data-slot="${g.slots.includes(view.slot) ? view.slot : g.slots[0]}" class="${activeGroup && g.key === activeGroup.key ? 'on' : ''}" aria-selected="${activeGroup?.key === g.key}">${labels[g.key] || g.label}</button>`).join('');
   { const on = chips.querySelector('button.on'); if (on && !chips.hidden) requestAnimationFrame(() => { const l = on.offsetLeft - chips.offsetLeft, w = on.offsetWidth; if (l < chips.scrollLeft || l + w > chips.scrollLeft + chips.clientWidth) chips.scrollLeft = Math.max(0, l - (chips.clientWidth - w) / 2); }); }   // [v6-store-clothes] phone: the picked chip (SHOES / PANTS) scrolled into view
   if (V.slots.includes('outfit') && (view.tab === 'wardrobe' || !V.tabs.includes('wardrobe'))) chips.insertAdjacentHTML('beforeend', '<button type="button" class="ishop-look" title="Body, skin tone, hair + eye colour (free)">👤 BODY · SKIN · HAIR · EYES</button>'); // [Timothy] captain look
   chips.querySelectorAll('button[data-chip]').forEach(b => b.onclick = () => { const g = groups.find((x) => x.key === b.dataset.chip); view.slot = g.slots.includes(view.slot) ? view.slot : g.slots[0]; view.sel = null; render(); });
   { const lb = $('.ishop-look', chips); if (lb) lb.onclick = () => openGearColorPicker({ kind: 'look', parent: root, onClose: () => { if (open) render(); } }); }
   const subSlots = activeGroup?.key === 'accessories' && activeGroup.slots.length > 1 ? activeGroup.slots : [];
-  sub.hidden = chips.hidden || !subSlots.length;
-  sub.innerHTML = subSlots.map((s) => `<button type="button" role="tab" data-slot="${s}" class="${s === view.slot ? 'on' : ''}">${ACCESSORY_SUBCHIP_LABELS[s] || s}</button>`).join('');
+  sub.hidden = !subSlots.length;
+  sub.innerHTML = subSlots.map((s) => `<button type="button" role="tab" data-slot="${s}" class="${s === view.slot ? 'on' : ''}" aria-selected="${s === view.slot}">${ACCESSORY_SUBCHIP_LABELS[s] || s}</button>`).join('');
   sub.querySelectorAll('button[data-slot]').forEach(b => b.onclick = () => { view.slot = b.dataset.slot; view.sel = null; render(); });
   boostBar(V);
   if (view.tab === 'muskupg') return renderMuskUpg(); // [Emerly musket-upgrades]
   const items = view.tab === 'wardrobe' ? itemsFor().filter(x => statusOf(x).owned) : itemsFor(); if (!items.some(x => x.key === view.sel)) view.sel = (items.find(x => statusOf(x).k === 'equipped') || items[0])?.key;
-  const grid = $('.ishop-grid', root); grid.innerHTML = '';
+  const grid = $('.ishop-grid', root), currentKey = [view.vendor,view.tab,view.slot].join(':');
+  const keepScroll = gridKey === currentKey, savedScroll = keepScroll ? grid.scrollTop : 0;
+  if (!keepScroll) { filterText = ''; filterMode = 'all'; }
+  gridKey = currentKey;
+  $('.ishop-search',root).value = filterText;
+  $('.ishop-filter',root).value = filterMode;
+  $('.ishop-filter',root).hidden = view.tab === 'wardrobe';
+  grid.innerHTML = '';
   for (const x of items) {
-    const s = statusOf(x), c = document.createElement('button'); c.type = 'button'; c.className = `ishop-card ${s.k}${x.key === view.sel ? ' sel' : ''}`; c.dataset.id = x.key; if (x.kind === 'skin') c.dataset.skin = x.key;
+    const s = statusOf(x), c = document.createElement('button'); c.type = 'button'; c.className = `ishop-card ${s.k}${x.key === view.sel ? ' sel' : ''}`; c.dataset.id = x.key; c.dataset.name = displayName(x.name); c.dataset.status = s.k; c.setAttribute('aria-pressed', String(x.key === view.sel)); if (x.kind === 'skin') c.dataset.skin = x.key;
     c.append(x.kind === 'skin' ? skinThumb(x.key) : gearThumb(x.it));
     // [Timothy] locked: each goal row as text + bar ('Harbor boss kills 37/100'); goal met: the card turns to BUY · price
     const met = s.g && s.g.done && (s.k === 'buy' || s.k === 'poor');
@@ -277,18 +309,51 @@ function render() {
     if (x.it.levels) c.insertAdjacentHTML('beforeend', '<i class="ishop-rar r-common" title="Sold / found at level 1 · rarity rises every 5 levels">LV 1 · COMMON</i>'); // [musket-levels]
     c.insertAdjacentHTML('beforeend', `<b class="ishop-name">${esc(displayName(x.name))}</b>${s.k === 'locked' ? goalCardHtml(s.g, modesNow()) : `<span class="ishop-badge">${x.it.price === 0 && s.k === 'owned' ? (x.it.grant === 'prestige' ? 'UNLOCKED · FREE' : 'FREE') : badge}</span>`}${s.k === 'locked' && x.kind === 'skin' && x.key === 'commodore' ? `<span class="ishop-badge">THEN ${fmtGold(x.it.price)}</span>` : ''}${met ? `<span class="ishop-metl">✓ GOAL MET${s.k === 'poor' ? ` · need ${fmtGold(x.it.price - state.gold)}` : ''}</span>` : ''}`);
     if (x.kind === 'gear') { const b = boostOf(x.it.slot, x.it.id); if (b && boostChips(b).length) c.insertAdjacentHTML('beforeend', `<span class="ishop-bst">${boostChipHtml(b, esc)}</span>`); } // [Emerly] '+4% RELOAD'
-    c.onclick = () => { view.sel = x.key; if (x.kind === 'skin') provider?.prewarm?.('skin', x.key); render(); }; // [skin-swap-perf] selected = built + compiled before EQUIP
+    c.onclick = () => { selectCard(x); }; // [skin-swap-perf] selected = built + compiled before EQUIP
     grid.appendChild(c);
   }
+  filterCards(false);
+  grid.scrollTop = savedScroll;
   detail(items.find(x => x.key === view.sel));
   $('.ishop-foot', root).textContent = state.source === 'mock' ? `PREVIEW · mock data, nothing is spent${view.tab === 'skins' ? ' · cosmetic only' : ' · worn gear gives SKILL BOOSTS'}` : `Paid from your Battle Royale Booty${view.tab === 'skins' ? ' · ship skins are cosmetic only' : ' · worn gear gives SKILL BOOSTS (capped) · Battle Royale 50% · off in the SWORD PIT + MUSKET RANGE'}${state.behind ? ' · some Booty is still syncing' : ''}`;
   if (skinMod && view.tab === 'skins') try { skinMod.previewCards(grid, sortShipSkins(SKIN_ITEMS).map(i => ({ id: i.id, skin: skinMod.pvpSkin(i.id) })), {}, { pvp: true }); } catch {}
 }
+// Card selection does not rebuild the catalog or requeue every thumbnail.
+function selectCard(x) {
+  view.sel = x.key;
+  for (const c of root.querySelectorAll('.ishop-grid .ishop-card')) {
+    const on = c.dataset.id === x.key;
+    c.classList.toggle('sel', on); c.setAttribute('aria-pressed', String(on));
+  }
+  if (x.kind === 'skin') provider?.prewarm?.('skin', x.key);
+  detail(x);
+}
+function filterCards(refreshDetail = true) {
+  const cards = [...root.querySelectorAll('.ishop-grid .ishop-card')];
+  const q = filterText.trim().toLocaleLowerCase();
+  let n = 0;
+  for (const c of cards) {
+    const k = c.dataset.status;
+    const mode = filterMode === 'all' || filterMode === 'owned' && ['owned','equipped'].includes(k) || filterMode === 'available' && k === 'buy' || filterMode === 'locked' && ['locked','poor','found','soon','needbuy'].includes(k);
+    c.hidden = !(mode && (!q || (c.dataset.name || '').toLocaleLowerCase().includes(q)));
+    if (!c.hidden) n++;
+  }
+  const matching = cards.filter(c => !c.hidden);
+  if (!matching.some(c=>c.dataset.id===view.sel)) {
+    view.sel = matching[0]?.dataset.id || null;
+    for (const c of cards) { c.classList.toggle('sel', c.dataset.id === view.sel); c.setAttribute('aria-pressed', String(c.dataset.id === view.sel)); }
+    if (refreshDetail) detail(itemsFor().find(x=>x.key===view.sel));
+  }
+  $('.ishop-count',root).textContent = `${n} of ${cards.length} items`;
+  const empty = $('.ishop-empty',root);
+  empty.hidden = n > 0; empty.textContent = cards.length ? 'No matching items. Try a different search or filter.' : 'No items in this category yet.';
+}
 // [Emerly musket-upgrades + gunacc] the WEAPON STORE's MUSKET UPGRADES tab: 3 tracks x 3 tiers (gold, in order), the GILDED skin once all 9
 // are bought, then the 4 GUN ACCESSORIES (bought into your inventory, fitted from the EQUIPPED musket there). Everything cheapest first.
 function renderMuskUpg() {
+  stopPreview();
   const lv = muskLevels(state.owned.gear || [], !!state.owner); setMuskLevels(lv);
-  const grid = $('.ishop-grid', root), det = $('.ishop-detail', root); grid.innerHTML = '';
+  const grid = $('.ishop-grid', root), det = $('.ishop-detail', root), prevScroll=grid.scrollTop; grid.innerHTML = ''; $('.ishop-actbar',root).innerHTML='';
   const cards = [];
   if (muskUpgOn()) for (const t of MUSK_TRACKS) t.cost.forEach((c, i) => cards.push({ kind: 'upg', t, n: i + 1, price: c, key: muskKey(t.id, i + 1) }));
   if (gunAccOn()) for (const [id, it] of Object.entries(GUN_ITEMS)) if (it.kind === 'gunacc') cards.push({ kind: 'acc', id, it, price: it.price, key: 'val:' + id });
@@ -300,9 +365,11 @@ function renderMuskUpg() {
     c.onclick = () => { view.sel = x.key; renderMuskUpg(); }; grid.appendChild(c); }
   const skinOn = muskUpgOn() && lv.skin;
   if (muskUpgOn()) { const c = document.createElement('div'); c.className = `ishop-card ${skinOn ? 'owned' : 'locked'}`; c.innerHTML = `<div class="ishop-thumb" style="display:flex;align-items:center;justify-content:center;font-size:44px;filter:${skinOn ? 'none' : 'grayscale(1)'}">✨</div><b class="ishop-name">${MUSK_SKIN.name}</b><span class="ishop-badge">${skinOn ? 'UNLOCKED ✓' : 'BUY ALL 9 TIERS'}</span>`; grid.appendChild(c); }
+  if(!cards.some(c=>c.key===view.sel)) view.sel = cards[0]?.key;
   const x = cards.find(c => c.key === view.sel);
+  grid.scrollTop=prevScroll;
   det.innerHTML = `<h3>MUSKET UPGRADES</h3><p class="muted">Reload ${lv.reload}/3 · Range ${lv.range}/3 · Accuracy ${lv.acc}/3${skinOn ? ' · ✨ GILDED skin on' : ''}</p><p class="muted">Damage never changes (5-6 hits = KO). Your musket's rank caps the tiers that apply: common ${RANK_CAP.common} · rare ${RANK_CAP.rare} · epic+ ${RANK_CAP.epic}.</p>` +
-    (x ? `<p><b>${esc(x.kind === 'acc' ? x.it.name : x.t.name + ' ' + 'I'.repeat(x.n))}</b> · ${esc(x.kind === 'acc' ? (GUN_ACC.find(a => a.slot === x.it.acc)?.fx || '') + ' · goes in your INVENTORY, fit it on the EQUIPPED musket' : x.t.fmt(x.t.mul[x.n - 1]))}</p>${st(x) === 'buy' ? `<button type="button" class="big" data-mb>${state.owner ? 'GET · FREE' : 'BUY · ' + fmtGold(x.price)}</button>` : ''}` : '<p class="muted">pick an upgrade or accessory</p>');
+    (x ? `<p><b>${esc(x.kind === 'acc' ? x.it.name : x.t.name + ' ' + 'I'.repeat(x.n))}</b> · ${esc(x.kind === 'acc' ? (GUN_ACC.find(a => a.slot === x.it.acc)?.fx || '') + ' · goes in your INVENTORY, fit it on the EQUIPPED musket' : x.t.fmt(x.t.mul[x.n - 1]))}</p>${st(x) === 'buy' ? `<button type="button" class="ishop-act big" data-mb>${state.owner ? 'GET · FREE' : 'BUY · ' + fmtGold(x.price)}</button>` : ''}` : '<p class="muted">pick an upgrade or accessory</p>');
   const b = $('[data-mb]', det); if (b) b.onclick = async () => { b.disabled = true; b.textContent = '…';
     const r = x.kind === 'acc' ? await provider.buyAcc?.(x.key) : await provider.buy('gear', x.key); if (r?.state) state = r.state;
     if (!r?.ok) toast(String(({ 'not enough gold': 'not enough Booty', 'not enough Booty': 'not enough Booty' }[r?.error] || r?.error || 'could not buy')).toUpperCase()); else toast(x.kind === 'acc' ? `${x.it.name} · IN YOUR INVENTORY` : 'UPGRADED'); renderMuskUpg(); };
@@ -318,6 +385,7 @@ function fullBodyOpts(it) {
   const w = { ...getLocalGear() }; delete w[it.slot]; return { frame: 'full', wear: w };
 }
 function detail(x) {
+  stopPreview();
   const d = $('.ishop-detail', root); d.innerHTML = ''; if (!x) { $('.ishop-actbar', root).innerHTML = ''; return; }
   const s = statusOf(x);
   d.append(x.kind === 'skin' ? realOr(x.key) : gearThumb(x.it, true, view.tab === 'wardrobe' ? fullBodyOpts(x.it) : null));   // [v6-store-clothes] CHANGING ROOM: full body in everything worn
@@ -336,7 +404,9 @@ function detail(x) {
     if (off) { const b = document.createElement('button'); b.type = 'button'; b.className = 'ishop-act ghost'; b.textContent = 'TAKE OFF'; b.onclick = () => doEquip(off); $('.ishop-info', d)?.append(b); } }
   const a = $('[data-a]', d); if (a) a.onclick = () => a.dataset.a === 'goto' ? openShop({ vendor: gearStoreForSlot(x.it.base), tab: 'gear', slot: x.it.base, item: `${x.it.base}:${x.it.id}` }) : a.dataset.a === 'buy' ? confirmBuy(x) : doEquip(x);
   { const bar = $('.ishop-actbar', root), main = $('.ishop-info > .ishop-act', d); bar.innerHTML = ''; // [Emerly] phones: the same EQUIP / BUY button pinned under the detail, always on screen (CSS shows it on phones only)
-    if (main) { const c = main.cloneNode(true); c.insertAdjacentHTML('afterbegin', `<span class="ishop-actn">${esc(displayName(x.name))}</span>`); if (a) c.onclick = a.onclick; bar.append(c); } }
+    if (main) { const c = main.cloneNode(true); c.insertAdjacentHTML('afterbegin', `<span class="ishop-actn">${esc(displayName(x.name))}</span>`); if (a) c.onclick = a.onclick; bar.append(c); }
+    const off = [...d.querySelectorAll('.ishop-info > .ishop-act')].find(b => b.textContent === 'TAKE OFF');
+    if (off) { const b = off.cloneNode(true); b.onclick = off.onclick; bar.append(b); } }
   if (x.kind === 'gear' && x.it.weapon) $('.ishop-pr', d)?.insertAdjacentHTML('afterend', x.it.slot === 'sword' // [Timothy] WEAPON STORE
     ? '<div class="ishop-gl">Drawn in the <b>SWORD PIT</b>. Pit KOs pay nothing and never count towards goals.</div>'
     : '<div class="ishop-gl">Shouldered at the <b>MUSKET RANGE</b>. Range KOs pay nothing and never count towards goals.</div>');
@@ -441,6 +511,7 @@ export async function openShop(opts = {}) {
   if (!tab) tab = V.tabs.includes(lastTab) ? lastTab : V.tabs[0];
   const slot0 = (V.slots && V.slots.length) ? V.slots[0] : null;
   view = { vendor: v, tab, slot: sTab || (V.slots.includes(opts.slot) ? opts.slot : slot0), sel: opts.item || null, title: typeof opts.title === 'string' ? opts.title : null };
+  gridKey = ''; filterText = ''; filterMode = 'all';
   const visit = ++shopVisit;
   if (V.pets) {
     state = null; petFailed = false; petBalance = null;
@@ -455,12 +526,13 @@ export async function openShop(opts = {}) {
   const loaded = await provider.load(); if (visit !== shopVisit || !loaded) return false; // offline: the caller shows a toast
   state = loaded;
   open = true; root.classList.remove('hidden'); document.documentElement.classList.add('shop-open'); render();
+  $('.ishop-x', root)?.focus({preventScroll:true});
   try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: true, vendor: v } })); } catch {}
   return true;
 }
 export function closeShop() {
-  if (!open) return; shopVisit++; petBalance = null; releaseParrotPreviews(root); open = false; root.classList.add('hidden'); hideConfirm(); document.documentElement.classList.remove('shop-open');
-  if (view.vendor === 'crew') releaseGearPreviews();
+  if (!open) return; shopVisit++; petBalance = null; newPreview?.closeNewWardrobePreview?.(); newPreview = null; stopPreview(); releaseParrotPreviews(root); open = false; root.classList.add('hidden'); hideConfirm(); document.documentElement.classList.remove('shop-open');
+  releaseGearPreviews();
   if (skinMod) try { import('./skinPreview.js').then(m => m.pausePreviews?.()); } catch {}
   try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: false } })); } catch {}
 }

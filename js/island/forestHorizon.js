@@ -1,0 +1,167 @@
+// Horizon-only impostors baked from the existing middle forest models.
+// These never create trees, colliders or cover. Their roots ride the actual
+// rendered chunk triangles, not an interpolated height on a coarser mesh.
+import * as T from 'three';
+
+export const HORIZON_FOREST=Object.freeze({
+  low:Object.freeze({tile:16,min:180,max:960,cap:2400}),
+  high:Object.freeze({tile:13,min:290,max:1280,cap:3800}),
+});
+const key=(x,z)=>x*4096+z;
+const jitter=(x,z,k)=>(((Math.imul(x,16379)^Math.imul(z,9151))+(k*0x45d9f3b))>>>0)%997/997;
+const rank=(x,z)=>((Math.imul(x,92837111)^Math.imul(z,689287499))>>>0);
+
+// Deterministic samples are real existing vegetation spots. No invented,
+// snapped or cloned trunks, including over trails, caves and settlements.
+export function horizonSites(spots,rules,chunkFor){
+  const cells=new Map(),s=rules.tile;
+  for(const t of spots){
+    const x=Math.floor(t[0]/s),z=Math.floor(t[2]/s),k=key(x,z);
+    const ax=(x+.25+.5*jitter(x,z,111))*s,az=(z+.25+.5*jitter(z,x,233))*s;
+    const d=(t[0]-ax)**2+(t[2]-az)**2,old=cells.get(k);
+    if(old && (old.d<d || (old.d===d && (old.t[0]<t[0] || old.t[0]===t[0]&&old.t[2]<=t[2]))))continue;
+    cells.set(k,{t,d,rank:rank(x,z)});
+  }
+  return Array.from(cells.values(),e=>({...e,chunk:chunkFor(e.t[0],e.t[2])}))
+    .filter(e=>e.chunk).sort((a,b)=>a.rank-b.rank||a.t[0]-b.t[0]||a.t[2]-b.t[2]);
+}
+
+// Build a lightweight XY spatial lookup only for a resident ground mesh
+// actually used by a horizon tree. Ignore vertical skirts; cache belongs to
+// the exact BufferGeometry and is naturally invalidated on LOD/terrain swap.
+const surfaces=new WeakMap(),BIN=16;
+export function renderedTreeGround(geo,x,z){
+  if(!geo?.attributes.position || !geo.index)return null;
+  let bins=surfaces.get(geo);
+  const P=geo.attributes.position.array,I=geo.index.array;
+  if(!bins){
+    bins=new Map();
+    for(let i=0;i<I.length;i+=3){
+      const a=I[i]*3,b=I[i+1]*3,c=I[i+2]*3;
+      const ax=P[a],az=P[a+2],ux=P[b]-ax,uz=P[b+2]-az,vx=P[c]-ax,vz=P[c+2]-az;
+      if(Math.abs(ux*vz-uz*vx)<1e-8)continue;
+      const x0=Math.floor(Math.min(ax,P[b],P[c])/BIN),x1=Math.floor(Math.max(ax,P[b],P[c])/BIN);
+      const z0=Math.floor(Math.min(az,P[b+2],P[c+2])/BIN),z1=Math.floor(Math.max(az,P[b+2],P[c+2])/BIN);
+      for(let j=z0;j<=z1;j++)for(let k=x0;k<=x1;k++){
+        const id=key(k,j);let list=bins.get(id);if(!list)bins.set(id,list=[]);list.push(i);
+      }
+    }
+    surfaces.set(geo,bins);
+  }
+  let highest=null;
+  for(const i of bins.get(key(Math.floor(x/BIN),Math.floor(z/BIN)))||[]){
+    const a=I[i]*3,b=I[i+1]*3,c=I[i+2]*3;
+    const ax=P[a],az=P[a+2],ux=P[b]-ax,uz=P[b+2]-az,vx=P[c]-ax,vz=P[c+2]-az;
+    const det=ux*vz-uz*vx,dx=x-ax,dz=z-az;
+    const u=(dx*vz-dz*vx)/det,v=(ux*dz-uz*dx)/det;
+    if(u< -1e-5||v< -1e-5||u+v>1+1e-5)continue;
+    const y=P[a+1]+u*(P[b+1]-P[a+1])+v*(P[c+1]-P[a+1]);
+    if(highest===null||y>highest)highest=y;
+  }
+  return highest;
+}
+
+// An atlas tile is 160x180, with padding, representing a 16x18m model
+// rooted at y=0. Two perpendicular double-sided cards always have a
+// silhouette from a ship; eight vertices and four triangles per tree.
+export function horizonGeometry(cap){
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute([
+    -8,-2,0,8,-2,0,-8,16,0,8,16,0,
+    0,-2,8,0,-2,-8,0,16,8,0,16,-8,
+  ],3));
+  g.setAttribute('normal',new T.Float32BufferAttribute([0,0,1,0,0,1,0,0,1,0,0,1,1,0,0,1,0,0,1,0,0,1,0,0],3));
+  g.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,0,1,1,1,0,0,1,0,0,1,1,1],2));
+  g.setIndex([0,1,2,2,1,3,4,5,6,6,5,7]);
+  g.setAttribute('horizonForm',new T.InstancedBufferAttribute(new Float32Array(cap),1));
+  return g;
+}
+
+export function createHorizonForest({low=false}={}){
+  const rules=low?HORIZON_FOREST.low:HORIZON_FOREST.high;
+  let ready=false;
+  // The old sparse anchors stay in use until the shared atlas has loaded.
+  const mat=new T.MeshLambertMaterial({color:0xffffff,side:T.DoubleSide,alphaTest:.28});
+  if(typeof Image!=='undefined'){
+    const map=new T.TextureLoader().load('assets/island/tex/forest-horizon.webp',()=>{ready=true;},undefined,()=>{ready=false;});
+    map.colorSpace=T.SRGBColorSpace;map.anisotropy=1;mat.map=map;
+  }
+  mat.name='forest_horizon';mat.customProgramCacheKey=()=>mat.name;
+  mat.onBeforeCompile=s=>{
+    s.vertexShader='attribute float horizonForm;\n'+s.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+      #ifdef USE_MAP
+        vMapUv=vec2((5.+170.*horizonForm+160.*vMapUv.x)/512.,(38.+180.*vMapUv.y)/256.);
+      #endif`);
+  };
+  const mesh=new T.InstancedMesh(horizonGeometry(rules.cap),mat,rules.cap);
+  mesh.name='foot_trees_horizon';mesh.userData.noMerge=true;
+  mesh.frustumCulled=false;mesh.castShadow=false;mesh.receiveShadow=false;mesh.count=0;mesh.visible=false;
+  const m=new T.Matrix4(),p=new T.Vector3(),q=new T.Quaternion(),s=new T.Vector3(),up=new T.Vector3(0,1,0),forms=mesh.geometry.attributes.horizonForm;
+  let source=null,entries=[];
+  function fill(spots,chunkFor,rendered,cx,cz){
+    if(!ready){mesh.visible=false;return;}
+    if(spots!==source){entries=horizonSites(spots,rules,chunkFor);source=spots;}
+    let n=0;
+    for(const {t,chunk} of entries){
+      if(n===rules.cap)break;
+      if(!chunk.mesh.visible||rendered.has(t))continue;
+      const d=(t[0]-cx)**2+(t[2]-cz)**2;
+      if(d<rules.min**2||d>=rules.max**2)continue;
+      const y=renderedTreeGround(chunk.mesh.geometry,t[0],t[2]);
+      if(y===null||y<1.2)continue;
+      const scale=.75+t[3]*.55,tall=.9+t[3]*.3;
+      s.set(scale,scale*tall,scale);p.set(t[0],y-.3,t[2]);q.setFromAxisAngle(up,t[3]*40);
+      m.compose(p,q,s);mesh.setMatrixAt(n,m);
+      forms.setX(n,Math.floor(t[3]*37)%3);n++;
+    }
+    mesh.count=n;mesh.visible=n>0;mesh.instanceMatrix.needsUpdate=true;forms.needsUpdate=true;
+  }
+  return {mesh,ready:()=>ready,fill,rules};
+}
+
+// Real canopy positions produce an inexpensive world-space occlusion field.
+// It is a single channel, with mipmaps, not a second shadow-map pass. Penumbra
+// from several trees overlaps softly; no geometry, lights or collision added.
+export function bakeCanopyMask(spots,{x,z,w,h,size}){
+  const bytes=new Uint8Array(size*size),mx=w/size,mz=h/size;
+  for(const [kind,trees] of [['trees',spots.trees||[]],['palms',spots.palms||[]]]){
+    for(const t of trees){
+      const palm=kind==='palms',scale=palm?.85+.4*t[3]:.75+.55*t[3];
+      const r=(palm?5.3:6.35)*scale,soft=r*1.32;
+      // Shifting the soft centre a fraction of the lean adds less regular
+      // silhouettes without changing the tree registry or close geometry.
+      const cx=t[0]+Math.sin(t[3]*40)*.45*scale,cz=t[2]+Math.cos(t[3]*40)*.45*scale;
+      const x0=Math.max(0,Math.floor((cx-soft-x)/mx)),x1=Math.min(size-1,Math.ceil((cx+soft-x)/mx));
+      const z0=Math.max(0,Math.floor((cz-soft-z)/mz)),z1=Math.min(size-1,Math.ceil((cz+soft-z)/mz));
+      for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++){
+        const dx=(x+(i+.5)*mx-cx)/r,dz=(z+(j+.5)*mz-cz)/r,d2=dx*dx+dz*dz;
+        if(d2>=1.75)continue;
+        const edge=Math.max(0,Math.min(1,(1.75-d2)/1.45));
+        const cover=.91*edge*edge*(3-2*edge);
+        const n=j*size+i,old=bytes[n]/255;
+        bytes[n]=Math.min(255,Math.round(255*(old+(1-old)*cover)));
+      }
+    }
+  }
+  return bytes;
+}
+export const canopyShadeWeight=(distance,low=false)=>{
+  const v=Math.max(0,Math.min(1,(distance-9)/35));
+  return low?.54:.16+.38*v*v*(3-2*v);
+};
+export function createCanopyShade({x,z,w,h,low=false}){
+  const size=low?512:1024;
+  const neutral=new T.DataTexture(new Uint8Array([0]),1,1,T.RedFormat);
+  neutral.needsUpdate=true;
+  const uniforms={uCanopyOcclusion:{value:neutral},uCanopyBounds:{value:new T.Vector4(x,z,1/w,1/h)}};
+  let live=null;
+  function update(spots){
+    const bytes=bakeCanopyMask(spots,{x,z,w,h,size});
+    if(live){live.image.data=bytes;live.needsUpdate=true;return;}
+    live=new T.DataTexture(bytes,size,size,T.RedFormat);
+    live.name='Island canopy occlusion';live.magFilter=T.LinearFilter;live.minFilter=T.LinearMipmapLinearFilter;
+    live.generateMipmaps=true;live.needsUpdate=true;
+    uniforms.uCanopyOcclusion.value=live;neutral.dispose();
+  }
+  return {uniforms,update,size};
+}

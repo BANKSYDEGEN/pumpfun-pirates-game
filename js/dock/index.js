@@ -180,10 +180,11 @@ export async function createDock(ctx) {
   const docking = createDocking({ berths: layout.berths, myId }); // [v152] a getter: the room id can arrive later
   const pirate = pirate0;
   // Depth is local-only: ordinary shared foot snapshots carry no swim height.
+  // All swimming water is explorable in the harbor world regardless of PvP safe zone.
   const canExplore=(x,z)=>{
     const pv=ctx.pvp?.(),where=pv?.where;
     if (game.mode!=='pvp'&&where!=='harbor'&&where!=='arena') return true;
-    return where==='harbor'&&!pv.spectating&&SAFEZONES_ON&&insideSafeZoneH(x,z);
+    return where==='harbor'&&!pv.spectating;
   };
   let deckWalk=null, deckReturn=false;
   const walkWorld=Object.create(world);
@@ -339,7 +340,7 @@ export async function createDock(ctx) {
     try { imap.close(); skinPick.close(); squadHall?.close?.(); houses?.closeStorage?.(); casinoUi?.close?.(); } catch {}
     const s = P(); if (!on || !s) return false;
     const ax = canoe?.state?.ax, az = canoe?.state?.az, ayaw = canoe?.state?.ayaw;
-    const away = canoe && (canoe.mode === 'canoe' || canoe.mode === 'beached') && Number.isFinite(ax) && Number.isFinite(az);
+    const away = canoe && (canoe.mode === 'canoe' || canoe.mode === 'beached' || canoe.mode === 'afloat') && Number.isFinite(ax) && Number.isFinite(az);
     if (away) {
       canoe.clearAll(s, controls);
       s.x = ax; s.z = az; s.yaw = Number.isFinite(ayaw) ? ayaw : s.yaw; s.speed = 0; s.sail = 0; s.turn = 0; s.anchor = true; s._offshore = false; s._canoeAway = false;
@@ -621,7 +622,7 @@ export async function createDock(ctx) {
     const b = docking.spawnPick(); if (!b) return; // all berths taken: the sea spawn stands
     docking.moor(s, b); ctx.camReset?.(); if (!hidden()) toast(`MOORED AT BERTH ${berthLabel(b)} · SAFE HARBOR`, 2000);
   }
-  function dockNow(b) { const s = P(); docking.begin(s, b); ctx.sfx?.coin?.(); toast(`MOORING AT BERTH ${berthLabel(b)}`); }
+  function dockNow(b) { const s = P(); if(docking.begin(s,b)===false)return; ctx.sfx?.coin?.(); toast(`MOORING AT BERTH ${berthLabel(b)}`); }
   // [berth-move] BANKSY t2329u "if berth is open can move ship to different one": your ship moored, you ashore at an OPEN berth's sign
   // (or its step-ashore spot) -> E / tap / pad A = MOVE SHIP HERE. The ship re-moors there (dk syncs, every sign updates, the old berth reads
   // OPEN); a same-instant claim by another pirate is settled by docking.js (the loser's ship goes back). ?berthmove=0 = off.
@@ -699,6 +700,13 @@ export async function createDock(ctx) {
     fadeTo(() => { onFoot = true; controls.enabled = false; document.documentElement.classList.add('pfp-onfoot');
       walker.enter(x, z, yaw ?? 0); crewF?.enter(paceShoreCrew); petF?.enter(walker.w); toast('ASHORE'); });
   }
+  function goSwimAt(x,z,yaw) {
+    if(!on||onFoot||!P()?.alive||P().sinking||anyModalOpen?.())return false;
+    pirate.prepare();onFoot=true;controls.enabled=false;document.documentElement.classList.add('pfp-onfoot');
+    walker.enter(x,z,yaw);Object.assign(walker.w.joy,{on:false,x:0,y:0});
+    crewF?.enter(paceShoreCrew);petF?.enter(walker.w);
+    return true;
+  }
   function goAshore() {
     if (docking.mode !== 'docked') return; if(deckWalk)stopDeckWalk(); const b = docking.berth;
     pirate.prepare();
@@ -758,7 +766,7 @@ export async function createDock(ctx) {
     const fromDock = docking.mode === 'docked';
     const fromSea = docking.mode === 'sea' && !!s.anchor;
     if (!fromDock && !fromSea) return;
-    if (canoe?.mode === 'canoe' || canoe?.mode === 'beached') return;
+    if (canoe?.mode === 'canoe' || canoe?.mode === 'beached' || canoe?.mode === 'afloat') return;
     // [t1769u] anti-combat-log: hatch sealed for 8s after taking ship damage
     if ((game.t || 0) - lastHitT < HULL_COMBAT_LOCK_S) {
       toast('Hull hatch battened down during combat!', 1800); return;
@@ -801,7 +809,7 @@ export async function createDock(ctx) {
     const fromDock = docking.mode === 'docked';
     const fromSea = docking.mode === 'sea' && !!s.anchor;
     if (!fromDock && !fromSea) return false;
-    if (canoe?.mode === 'canoe' || canoe?.mode === 'beached') return false;
+    if (canoe?.mode === 'canoe' || canoe?.mode === 'beached' || canoe?.mode === 'afloat') return false;
     const ax = s.x, az = s.z, ayaw = s.yaw;
     pirate.prepare();
     onFoot = true; controls.enabled = false; document.documentElement.classList.add('pfp-onfoot');
@@ -966,9 +974,10 @@ export async function createDock(ctx) {
     // Refresh occupancy before optional player/world subsystems can interrupt this frame.
     signs.tick(dt, berthNameForSign, world.berthEnds?.sync);
     syncDockHud();
-    if (r === 'docked') toast('MOORED · SAFE HARBOR');
+    if (r === 'docked') toast(docking.berth?.remote ? 'MOORED · CRIMSON WHARF · '+berthLabel(docking.berth) : 'MOORED · SAFE HARBOR');
     if (r === 'free') { s.anchor = false; s.sail = Math.max(1, s.sail); leftAt = now; }
     zone.tick(s, now);
+    if(atEastMooring(s))s._safe=true;
     dockBuoys?.tick(now,camera.position);
     battery?.tick(dt, walker, onFoot); // [Timothy] aim the gun you stand at, fly the cosmetic balls
     // HUD tag
@@ -1066,23 +1075,23 @@ export async function createDock(ctx) {
         if (!best) for (const q of [...layout.interact, ...world.footInteract, ...(zip?.spots || [])]) { if (q.used || q.src?.hidden?.() || (q.src?.id==='lagoon_grotto' && Number.isFinite(q.src.yReach) && Math.abs(W.y-q.src.y)>q.src.yReach)) continue; /* [wish] a spot that is switched off */ const d = Math.hypot(q.x - W.x, q.z - W.z); if (d < (q.r || 3) && (d < bd || q.kind === 'story_step')) { bd = q.kind === 'story_step' ? -1 : d; best = { label: story?.label(q) || (q.src?.area && world.foot.areas?.label(q.src)) || treasure.label(q) || q.label, fn: () => interact(q) }; } }
         if (!best && lootBags?.on) { const lp = lootBags.prompts({ onFoot: true, W }); if (lp) best = { label: lp.label, primary: true, key: 'E', fn: () => lootBags.act() }; }
         if (!best && houses?.on) { const hp = houses.prompts({ onFoot: true, W }); if (hp) best = { label: hp.label, primary: !!hp.primary, key: hp.key || 'E', fn: () => houses.act(hp.tag, { door: hp.door }) }; }
+        const cp = canoe?.prompts({ s, onFoot: true, W, docking });
+        const runCanoe = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goSwimAt, goAboard: (inst) => goAboard(inst), docking, walkerExit: () => { onFoot = false; mm?.cancelDive(); showFreeSwim(false); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); document.documentElement.classList.remove('pfp-onfoot'); }, walker });
+        if(cp?.a?.tag==='boardCanoeWater'||(W.swim&&['boardCanoeShore','boardShipSwim'].includes(cp?.a?.tag))){best={label:cp.a.label,fn:()=>runCanoe(cp.a.tag)};skinAct=null;}
         // Quest Buoys, boat boarding and doors keep the primary prompt where present.
         if (!skinAct && !ADM.frozen && !ADM.noclip && free.canEnter() && !(battle?.me?.down>0)) {
           const fn=()=>{ if (battle?.stance) battle.setStance(0,true); if (!battle?.stance) free.enter(); };
           if (!best) best={label:'DIVE · SWIM UNDER', fn};
           else skinAct={label:'SWIM UNDER',key:'Q',fn};
         }
-        { const cp = canoe?.prompts({ s, onFoot: true, W, docking });
-          if (cp?.a && !best) {
-            const run = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goAboard: (inst) => goAboard(inst), docking, walkerExit: () => { onFoot = false; mm?.cancelDive(); showFreeSwim(false); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); document.documentElement.classList.remove('pfp-onfoot'); }, walker });
-            setActs({ label: cp.a.label, key: 'E', primary: true, fn: () => run(cp.a.tag) }, skinAct);
-          } else setActs(best ? { ...best, key: 'E', primary: true } : null, skinAct); }
+        if(cp?.a && !best)setActs({label:cp.a.label,key:'E',primary:true,fn:()=>runCanoe(cp.a.tag)},skinAct);
+        else setActs(best ? { ...best, key: 'E', primary: true } : null, skinAct);
       }
     } else if (canoe?.mode === 'canoe') { // [v314] before the ship prompts: GO TO ISLAND (E) + BOARD SHIP (Q) can both show
       const cp = canoe.prompts({ s, onFoot: false, W: walker.w, docking });
-      const run = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goAboard: (inst) => goAboard(inst), docking, walker });
+      const run = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goSwimAt, goAboard: (inst) => goAboard(inst), docking, walker });
       const mk = (q, k) => (!q ? null : q.disabled ? q : { label: q.label, key: q.key || k, primary: !!q.primary, fn: () => run(q.tag) });
-      setActs(mk(cp?.a, 'E'), mk(cp?.b, 'Q'));
+      setActs(mk(cp?.a, 'E'), mk(cp?.b, 'Q'), mk(cp?.c, 'H'));
     }
     else if (docking.mode === 'docked') setActs({ label: 'GO ASHORE', key: 'E', pad: 'Y', primary: true, fn: goAshore }, { label: 'SET SAIL', key: 'W', pad: 'X', fn: setSail }, { label: 'ENTER HULL', key: 'H', pad: 'A', fn: enterHull }, canDeckWalk(s) ? { label: 'WALK DECK', key: 'Q', noPadHint: true, fn: startDeckWalk } : null); // at a port berth, Triangle walks directly ashore; no canoe
     else if (docking.mode === 'sea' && s.alive && game.state === 'playing') {
@@ -1091,6 +1100,7 @@ export async function createDock(ctx) {
       const cp = q ? null : canoe?.prompts({ s, onFoot: false, W: walker.w, docking });
       if (q) {
         if (seaPend) setActs({ label: '⚓ ANCHORING…', disabled: true }, null);
+        else if (q.reason === 'approach') setActs({ label: 'ALIGN WITH BERTH OR APPROACH FROM SEA', disabled: true }, null);
         else if (q.reason === 'fast') setActs({ label: 'SLOW DOWN TO DOCK', disabled: true }, padActive() ? seaCanoeAct(s) : null);
         else if (q.reason === 'full') setActs({ label: 'ALL BERTHS TAKEN', disabled: true }, null);
         else if (q.reason === 'taken') setActs({ label: 'BERTH TAKEN', disabled: true }, null);
@@ -1168,9 +1178,25 @@ export async function createDock(ctx) {
     ch.onmessage = (ev) => { if (!on) return; const m = ev.data; if (Number.isInteger(m?.emo)) { const a = api.peerEmote(m.i, m.emo); if (a) showEmote(a, m.emo, { anchor: a, vol: 0 }); return; } handlePeer(m); }; // [Raul emotes] 'emo' on the 2-tab test channel
     bcLink = { tick() { const now = performance.now(); if (now - last < 250) return; last = now; ch.postMessage({ i: myId(), n: ctx.pvp()?.name || 'PIRATE', ...footNetState(), ...(battery?.netState() || {}), ...(battle?.netState() || {}), gr: gearToWire(getLocalGear()), sk: ctx.pvp()?.skinId || 'classic' }); }, emo: (e) => ch.postMessage({ i: myId(), emo: e }) };
   }
+  function atEastMooring(s){
+    return s===P() && !!docking.berth?.remote && docking.mode==='docked';
+  }
   function handlePeer(m) { if (m && typeof m.n === 'string') peerNames.set(m.i, m.n); battery?.onPeer(m); const r = fnet.onPeerState(m); battle?.onPeer(m); houses?.onPeerState?.(m); mm?.onPeer?.(m); /* [v349] */
+    if(r?.eastBusy){
+      const s=P(),b=r.eastBusy;
+      s.x=b.x+96;s.z=b.z;s.yaw=b.yaw;s.anchor=true;s.speed=0;s.turn=0;s.sail=0;
+      ctx.camReset?.();toast('BERTH TAKEN · HOLDING OFF CRIMSON WHARF');return;
+    }
     if (r && r.moveLost !== undefined) { const b = r.moveLost; // [berth-move] another pirate claimed that berth at the same instant: they keep it
-      if (b) { docking.moor(P(), b); docking.st.spawnAt = 0; toast(`BERTH ${berthLabel(r.lost)} TAKEN · SHIP BACK AT ${berthLabel(b)}`, 2200); } return; }
+      if (b) { docking.moor(P(), b); docking.st.spawnAt = 0; toast(`BERTH ${berthLabel(r.lost)} TAKEN · SHIP BACK AT ${berthLabel(b)}`, 2200); }
+      else {
+        // Both the destination and the old berth were taken simultaneously.
+        docking.release();const s=P(),b=r.lost;
+        s.x=b.remote?b.x+96:40; s.z=b.remote?b.z:0;
+        s.anchor=true; s.yaw=Math.PI/2;s.turn=0;s.speed=0;s.sail=0;
+        toast('BERTH TAKEN · SHIP ANCHORED OUTSIDE');
+      }
+      return; }
     if (r && r.spawnMoved !== undefined) { const s = P(), b = r.spawnMoved; // [v152] two pirates spawned onto the same berth: the other keeps it
       const go = () => { if (!on || onFoot || !docking.fresh()) return;
         if (b) { docking.moor(s, b); ctx.camReset?.(); if (!hidden()) toast(`BERTH TAKEN · MOORED AT ${berthLabel(b)}`); }
@@ -1220,11 +1246,11 @@ export async function createDock(ctx) {
       const ce = CREW_EMOTE[e]; if (ce != null) (crewF?.list || []).forEach((c, i) => { if (c.p.object.visible && !c.spectating) c.p.emote(ce, 0.12 + i * 0.1); });
       bcLink?.emo?.(e); return pirate.object; },
     peerEmote(id, e) { const p = on ? fnet.peers.get(id) : null; if (!p) return null; p.pirate.emote(e); return p.pirate.object; },   // a harbor pirate walking in YOUR copy
-    canFire(s) { if (!on) return true; const ok = zone.canFire(s, game.t);
+    canFire(s) { if (!on) return true; if(s===P() && docking.berth?.remote && docking.mode!=='sea')return false; const ok = zone.canFire(s, game.t);
       if (!ok && s === P() && !onFoot && performance.now() - lastShot > 1200) { lastShot = performance.now(); toast(zone.inside(s.x, s.z) ? 'SAFE HARBOR · NO FIRING' : 'NO FIRING · JUST LEFT SAFE HARBOR', 1200); }
       return ok; },
-    invuln: (s) => on && (zone.inside(s.x, s.z) || !!shipHull?.inHull),
-    isSafe: (s) => on && !!s && zone.inside(s.x, s.z),
+    invuln: (s) => on && (atEastMooring(s) || zone.inside(s.x, s.z) || !!shipHull?.inHull),
+    isSafe: (s) => on && !!s && (atEastMooring(s) || zone.inside(s.x, s.z)),
     aiSteer: (e, desired) => on ? zone.steer(e, desired) : desired,
     netState: () => (on ? { ...footNetState((battle?.fastHz?.() || 0) > 1), ...(battery?.netState() || {}), ...(battle?.netState() || {}), ...(houses?.netState?.() || {}), ...(mm?.netState?.() || {}) } : {}), // [v349] + mc (smuggler crate) // [Timothy] + 'bc'/'ba'/'bh' · [storage-houses] + ih
     onPeerState: (m) => { if (on) handlePeer(m); else if (m && typeof m.i === 'string' && typeof m.dk === 'string' && m.dk) docking.onPeer(m.i, m.dk, m.ds === 1 ? 1 : 0); }, // [v157] off: just note their berth (spawnPick skips it)

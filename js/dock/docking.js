@@ -1,3 +1,4 @@
+import {eastApproach,eastGlide} from './eastPort.js';
 import { berthDisplayNumber } from './berthLabels.js';
 import { parkedPose } from './parkPose.js';
 // [Emerly] PUMPFUN PIRATES docking: sail slowly near a berth -> DOCK eases the ship in and moors it (parked + invulnerable
@@ -10,7 +11,7 @@ export const DOCK = { range: 60, slow: 6.6, inMin: 2.2, inMax: 4.2, outLen: 34, 
 export function createDocking({ berths, myId }) {
   const meId = () => String(typeof myId === 'function' ? myId() : myId); // [v152] a getter (the room id arrives after the harbor is built)
   const byId = new Map(berths.map(b => [b.id, b]));
-  const spawnOrder = [...berths].sort((a,b) => berthDisplayNumber(a) - berthDisplayNumber(b));
+  const spawnOrder = berths.filter(b=>!b.remote).sort((a,b) => berthDisplayNumber(a) - berthDisplayNumber(b));
   const peers = new Map(); // peerId -> { berth, t, fresh }
   const st = { mode: 'sea', berth: null, t: 0, dur: 0, from: null, ctl: null, spawnAt: 0, moveFrom: null };   // [v152] spawnAt = moored by the join spawn (a few s of grace to settle a clash)
   const takenBy = (id) => { for (const [pid, p] of peers) if (p.berth === id && performance.now() - p.t < 6000) return pid; return null; };
@@ -20,29 +21,46 @@ export function createDocking({ berths, myId }) {
   // what the DOCK prompt should say for this ship: { berth } | { reason: 'fast' | 'full' } | null (no berth near)
   function query(s) {
     if (st.mode !== 'sea') return null;
-    const any = nearest(s.x, s.z, DOCK.range, false); if (!any) return null;
+    const any = nearest(s.x, s.z, 144, false); if (!any) return null;
+    if(!any.remote && Math.hypot(s.x-any.x,s.z-any.z)>=DOCK.range)return null;
+    if(any.remote){
+      const lane=eastApproach(s,any);
+      if(!lane||lane.reason)return lane;
+    }
     // One nearest-stall catchment, not overlapping free-stall circles: never auto-glide
     // across an occupied ship / intervening jetty to a farther free stall.
     const b = any;
-    if (!isFree(b)) return { reason: berths.every(q => !isFree(q)) ? 'full' : 'taken' };
+    if (!isFree(b)) return { reason: berths.every(q => !!q.remote !== !!b.remote || !isFree(q)) ? 'full' : 'taken' };
     if (Math.abs(s.speed) > DOCK.slow) return { reason: 'fast', berth: b };
     return { berth: b };
   }
   function begin(s, b) {
+    if(b?.remote){
+      const lane=query(s);
+      if(!lane || lane.reason || lane.berth!==b)return false;
+    }
     const d = Math.hypot(b.x - s.x, b.z - s.z);
     Object.assign(st, { spawnAt: 0, moveFrom: null, mode: 'in', berth: b, t: 0, dur: Math.min(DOCK.inMax, Math.max(DOCK.inMin, d / 6)), from: { x: s.x, z: s.z, yaw: s.yaw, speed: s.speed } });
+    if(b.remote){
+      st.dur=s.x-b.x<92&&Math.cos(s.yaw-b.yaw)>.99?Math.max(2.2,d/13):9;
+      return true;
+    }
     // bezier control: carry on along the current heading a little, so the ship swings in rather than sliding sideways
     const k = Math.min(12, d * 0.45); st.ctl = { x: s.x + Math.sin(s.yaw) * k, z: s.z + Math.cos(s.yaw) * k };
   }
   // SET SAIL: ease forward out of the slip and swing toward open water (berth.out), ending under way on the curve's heading
   function setSail(s) { if (st.mode !== 'docked') return false; const b = { ...st.berth, ...parkedPose(s, st.berth) }, fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), o = b.out || { x: fx, z: fz }, L = b.outLen || DOCK.outLen; // [v117] quay berths: a short swing
-    Object.assign(st, { spawnAt: 0, moveFrom: null, mode: 'out', t: 0, dur: DOCK.outT, from: { x: b.x, z: b.z, yaw: b.yaw }, ctl: { x: b.x + fx * L * 0.5, z: b.z + fz * L * 0.5 }, to: { x: b.x + fx * L * 0.85 + o.x * L * 0.75, z: b.z + fz * L * 0.85 + o.z * L * 0.75 } }); return true; }
+    Object.assign(st, { spawnAt: 0, moveFrom: null, mode: 'out', t: 0, dur: b.remote?6.8:DOCK.outT, from: { x: b.x, z: b.z, yaw: b.yaw }, ctl: { x: b.x + fx * L * 0.5, z: b.z + fz * L * 0.5 }, to: { x: b.x + fx * L * 0.85 + o.x * L * 0.75, z: b.z + fz * L * 0.85 + o.z * L * 0.75 } }); return true; }
   function pose(s, x, z, yaw, speed) { s.x = x; s.z = z; s.yaw = yaw; s.speed = speed; s.turn = 0; }
   // call every frame AFTER the normal ship move: overrides the pose while docking / docked / leaving
   function tick(s, dt) {
     if (st.mode === 'sea') return false;
     const berth = st.berth, b = berth && { ...berth, ...parkedPose(s, berth) }; if (!b && st.mode !== 'out') { st.mode = 'sea'; return false; } st.t += dt; const k = Math.min(1, st.t / st.dur), e = sm(k);   // [v131] never throw on a lost berth
-    if (st.mode === 'in') {
+    if(st.mode==='in' && b.remote){
+      const p=eastGlide(st.from,b,k);
+      pose(s,p.x,p.z,p.yaw,0);
+      if(k>=1){st.mode='docked';st.t=0;s.anchor=true;s.sail=0;return 'docked';}
+    } else if (st.mode === 'in') {
       const u = 1 - e, x = u * u * st.from.x + 2 * u * e * st.ctl.x + e * e * b.x, z = u * u * st.from.z + 2 * u * e * st.ctl.z + e * e * b.z;
       pose(s, x, z, st.from.yaw + wrap(b.yaw - st.from.yaw) * e, (1 - e) * Math.max(1.5, Math.abs(st.from.speed)));
       if (k >= 1) { st.mode = 'docked'; st.t = 0; return 'docked'; }
@@ -80,11 +98,16 @@ export function createDocking({ berths, myId }) {
     // [v152] you were just moored by the join spawn and a pirate reports the same berth: an already-moored pirate (no ds) always keeps it
     // (the v131 rule), two fresh spawns = the lower id keeps it; the other one moves to the next free berth, or back out to sea if all are full
     if (st.berth && dk === st.berth.id && fresh() && (!ds || String(id) < meId())) {
-      if (st.moveFrom) { const back = st.moveFrom, lost = st.berth; st.moveFrom = null; return { moveLost: (!takenBy(back.id) ? back : spawnPick(lost)) || null, lost }; }   // [berth-move]
+      if (st.moveFrom) { const back = st.moveFrom, lost = st.berth; st.moveFrom = null; return { moveLost: (!takenBy(back.id) ? back : nearest(back.x,back.z,400,true) || spawnPick(lost) || berths.find(isFree)) || null, lost }; }   // [berth-move]
       const alt = spawnPick(st.berth); return { spawnMoved: alt }; }
     // [v131] BANKSY "my ship drifted away": a docked ship used to give up its berth to any lower-id peer reporting it (even with you ashore),
     // sailing itself to another berth / releasing to sea. A moored ship now keeps its berth; only a ship still coming in moves over. Peers only report dk once moored.
     if (st.berth && dk === st.berth.id && st.mode === 'in') { // they win: move over
+      if(st.berth.remote){
+        // No sideways auto-moor through the neighbouring finger.
+        const lost=st.berth; release();
+        return {eastBusy:lost};
+      }
       const alt = nearest(st.berth.x, st.berth.z, 400, true);
       if (alt) { const old = st.berth; st.berth = null; return { moved: alt, from: old }; }
       return { moved: null };

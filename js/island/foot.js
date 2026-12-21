@@ -1,4 +1,7 @@
 import { islandForest } from './forestCanopy.js';
+import { createHorizonForest, createCanopyShade } from './forestHorizon.js';
+import {remoteOn} from '../dock/eastPort.js';
+import { eastTrail } from './eastTrail.js';
 import { crimsonField, openVerge, pennantSites } from './crimsonSurface.js';
 import { buildCrimsonVerge } from './crimsonVerge.js';
 import { buildCrimsonPennants } from './crimsonPennants.js';
@@ -111,6 +114,18 @@ function catmull(pts, closed, step = 3) {
 const pathLen = (p) => { let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return L; };
 export const TRAILS = { A: crimsonSurvey(catmull,RB_ON), B: catmull(TRAIL_B, true) };
 export const CRIMSON_WALK = RB_ON && RBB_ON ? crimsonWalk(TRAILS.A) : TRAILS.A;
+// Keep all existing Crimson indices intact for missions, bridges and terrain edits.
+const EAST_SPUR = COASTM && remoteOn() ? eastTrail() : [];
+// Only the Yellow Trail's Skull Hill -> fishing junction, not the loop
+// around the coast or the separate walk into Skull Cave.
+const skullLinkStart=TRAILS.B.findIndex(([x,z])=>x===130&&z===150);
+export const SKULL_FISH_LINK=TRAILS.B.slice(skullLinkStart);
+const skullLinkDist=(x,z)=>{
+  if(x < -134||x > 145||z < -55||z > 165)return Infinity;
+  let d=Infinity;
+  for(let i=1;i<SKULL_FISH_LINK.length;i++)d=Math.min(d,segD(x,z,...SKULL_FISH_LINK[i-1],...SKULL_FISH_LINK[i])[0]);
+  return d;
+};
 const RIVERP = catmull(RIVER, false, 4), RIVER_LEN = pathLen(RIVERP);
 const STREETP = [townToWorld(STREET.x, STREET.z0), GATE];
 
@@ -142,6 +157,13 @@ function rawH(x, z, sd) {
 
 // grid (4 m), filled once: H, plus stamped distance fields for trails / river / street
 const G = 4, X0 = COASTM ? -940 : -820, Z0 = -820, NX = COASTM ? 410 : 380, NZ = 400;                               // x -820..700, z -820..780
+// Match the walker's native grid edge. Harbor world may permit clear open
+// sea beyond the authored terrain, but never treat a dry edge as walkable.
+export function insideTerrainWalkGrid(x,z) {
+  const i=Math.round((x-X0)/G),j=Math.round((z-Z0)/G);
+  return i>=1&&j>=1&&i<NX&&j<NZ;
+}
+
 const IDX = (i, j) => j * (NX + 1) + i;
 const Hg = new Float32Array((NX + 1) * (NZ + 1)), SDg = new Float32Array(Hg.length);
 const TRg = new Float32Array(Hg.length).fill(99), RVg = new Float32Array(Hg.length).fill(99), RVl = new Float32Array(Hg.length), STg = new Float32Array(Hg.length).fill(99);
@@ -220,6 +242,10 @@ const A_DEAD = (p) => RB_ON && ((RBB_ON && retirePlateauTrace(p[0],p[1])) || (p[
    (p[0] > -432 && p[0] < -413.6 && p[1] > -123.2 && p[1] < -96.4));
 const TRAIL_A_PAINT = (() => { const out = [], A = TRAILS.A; let cur = []; for (const p of A) { if (A_DEAD(p)) { if (cur.length > 1) out.push(cur); cur = []; } else cur.push(p); } if (cur.length > 1) out.push(cur); return out; })();
 // Keep the field on the exposed bed only, never on the retired valley trace.
+if (EAST_SPUR.length) {
+  TRAIL_A_PAINT.push(EAST_SPUR);
+  stamp(EAST_SPUR,14,TRg);
+}
 const crimsonSide = crimsonField(TRAIL_A_PAINT);
 const DEAD_A = []; { let cur = []; for (const p of TRAILS.A) { if (A_DEAD(p)) cur.push(p); else if (cur.length) { DEAD_A.push(cur); cur = []; } } if (cur.length > 1) DEAD_A.push(cur); }
 // [bridge-path-fix] BANKSY 6:59 PM "make the path stone paved all the way around island": the red (A) + yellow (B) trail loops get the
@@ -530,6 +556,71 @@ if (COASTM) {
     }
   }
 }
+// Ease the last dry shoulder into the 9 m timber causeway. At x=487
+// both the terrain triangles and the walker interpolate to deck Y=2.95.
+// Leave the existing beach slope and waterline beyond x=488 intact.
+if(EAST_SPUR.length) for(const [x,bed] of [[484,3.10],[488,2.90]]) {
+  for(let z=-168;z<=-144;z+=G) {
+    const q=IDX((x-X0)/G,(z-Z0)/G);
+    Hg[q]+=(bed-Hg[q])*(1-sm(8,16,Math.abs(z+156)));
+  }
+}
+// The switchback below Skull Hill is painted along the Yellow Trail, but
+// formerly followed the untouched mountain's short humps and cross-slope.
+// Use a gently filtered station profile on the existing 4m lattice, level
+// the tread across its width and ease its banks back into the same hill.
+// Preserve the survey and the branch to the cave; saved height edits keep
+// their old reference (absolute height) where the authored grade was changed.
+const YELLOW_OLD_HEIGHT = new Map();
+if(COASTM&&SKULL_FISH_LINK.length>2){
+  const path=SKULL_FISH_LINK,ys=path.map(([x,z])=>H(x,z)),ds=[0];
+  for(let i=1;i<path.length;i++)ds.push(ds[i-1]+Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]));
+  const L=ds.at(-1),profile=ys.map((y,i)=>{
+    let n=0,tot=0;
+    for(let j=0;j<ys.length;j++){
+      const d=Math.abs(ds[i]-ds[j]);
+      if(d>16)continue;
+      const w=1-sm(0,16,d);
+      n+=w;tot+=ys[j]*w;
+    }
+    return y+(tot/n-y)*sm(0,10,Math.min(ds[i],L-ds[i]));
+  });
+  // Avoid following a short 1:1 scarp in the middle of the climb.
+  // Preserve each end and the original height at the cave trail junction.
+  const join=path.findIndex(([x,z])=>x===SKULL_FOOTPATH.pts[0][0]&&z===SKULL_FOOTPATH.pts[0][1]);
+  if(join>=0)profile[join]=ys[join];
+  const anchor=Math.max(0,join);
+  const slope=.60, surveyed=profile.slice();
+  // A symmetric slope envelope keeps the smooth road near the original
+  // hillside (don't pile the whole descent into a tall downhill bank).
+  // Both existing connection heights are fixed.
+  for(let i=anchor+1;i<profile.length-1;i++){
+    let lo=Infinity,hi=-Infinity;
+    for(let j=anchor;j<profile.length;j++){
+      const span=slope*Math.abs(ds[i]-ds[j]);
+      lo=Math.min(lo,surveyed[j]+span);hi=Math.max(hi,surveyed[j]-span);
+    }
+    const start=ds[i]-ds[anchor],end=L-ds[i];
+    profile[i]=Math.max(surveyed[anchor]-slope*start,surveyed.at(-1)-slope*end,
+      Math.min(surveyed[anchor]+slope*start,surveyed.at(-1)+slope*end,(lo+hi)*.5));
+  }
+  const best=new Map();
+  for(let i=1;i<path.length;i++){
+    const [ax,az]=path[i-1],[bx,bz]=path[i],r=12;
+    for(let j=Math.max(0,Math.floor((Math.min(az,bz)-r-Z0)/G));j<=Math.min(NZ,Math.ceil((Math.max(az,bz)+r-Z0)/G));j++)
+      for(let k=Math.max(0,Math.floor((Math.min(ax,bx)-r-X0)/G));k<=Math.min(NX,Math.ceil((Math.max(ax,bx)+r-X0)/G));k++){
+        const q=IDX(k,j),x=X0+k*G,z=Z0+j*G,[d,t]=segD(x,z,ax,az,bx,bz);
+        if(d>=r||(best.has(q)&&best.get(q).d<=d))continue;
+        best.set(q,{d,s:ds[i-1]+t*(ds[i]-ds[i-1]),y:profile[i-1]+t*(profile[i]-profile[i-1])});
+      }
+  }
+  for(const [q,{d,s,y}] of best){
+    const w=(1-sm(5.2,12,d))*sm(0,16,Math.min(s,L-s));
+    if(w<=.001)continue;
+    const old=Hg[q],next=old+(y-old)*w;
+    if(Math.abs(next-old)>1e-4){YELLOW_OLD_HEIGHT.set(q,old);Hg[q]=next;}
+  }
+}
 // Grotto's floor was stamped only on interior grid nodes; the first row behind it rose ~40 m
 // inside the chest's last metre. Extend just this existing pad to the immediately adjacent row.
 const GROTTO_REAR_J = Math.floor((GROTTO.z0 - Z0) / G), GROTTO_REAR_Z = Z0 + GROTTO_REAR_J * G;
@@ -575,7 +666,7 @@ const EMPTY_CHUNK_GEO = new THREE.BufferGeometry();
 function rebuild(dirty) { if (CHUNKS) for (const c of CHUNKS) if (dirty.has(c.ci + ',' + c.cj)) { for (const g of Object.values(c.geos)) if (g !== c.mesh.geometry) g.dispose(); const old = c.mesh.geometry; c.geos = {}; if (c.lod >= 0) { c.geos[c.lod] = chunkGeo(c.ci, c.cj, c.lod); c.mesh.geometry = c.geos[c.lod]; if (old && old !== EMPTY_CHUNK_GEO) old.dispose(); } } }
 export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
   // Keep the pre-cut reference for saved edits; zero delta uses the new authored floor.
-  base(q) { return GROTTO_OLD_HEIGHT.get(q) ?? (Hb ? Hb[q] : Hg[q]); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
+  base(q) { return GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? (Hb ? Hb[q] : Hg[q]); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
   // set some cells' deltas (Map / [[q, m]]): rewrites Hg there and rebuilds only the touched chunks (their LOD meshes regenerate lazily)
   rev: 0, // [minimap-themes] bumped by set / paint: the island map + treasure chart re-bake from the edited ground
   set(entries) { if (!Hb) Hb = Hg.slice(); const dirty = new Set(); this.rev++;
@@ -936,19 +1027,32 @@ export function chunkGeo(ci, cj, step) {
   // Preserve every authoritative height/terrain edit and the near cave cut.
   const skullSupportRect={x0:SKULL.x-32,x1:SKULL.x+36,z0:SKULL.z-20,z1:SKULL.z+48};
   const skullFar=fine>=4 && overlaps(skullSupportRect);
+  // Keep the sand under the shore end of the pier in the two ship-view LODs.
+  const eastLanding={x0:476,x1:500,z0:-168,z1:-144};
+  const eastFar=EAST_SPUR.length && fine>=4 && overlaps(eastLanding);
   const farTile=(x,z,r)=>x+fine*G>r.x0&&x<r.x1&&z+fine*G>r.z0&&z<r.z1;
   const wfTrace = fine===2 && overlaps({x0:-388,x1:-218,z0:-224,z1:-50});
   // Use the native 4 m grade for the whole Crimson corridor on Low,
   // supplemented by the first-leg retirement tile set. Existing other
   // high-resolution shoulder refinements retain their original resolution.
-  const crimsonNear=fine===2 && overlaps({x0:-415,x1:318,z0:-426,z1:-17});
-  const lipN = summitFar || skullFar ? fine : !lips.length && !skullTrace && !wfTrace && !crimsonNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  const crimsonNear=fine===2 && (overlaps({x0:-415,x1:318,z0:-426,z1:-17}) ||
+    EAST_SPUR.length && overlaps({x0:288,x1:508,z0:-172,z1:-132}));
+  // Resolve only the repaired Yellow Trail's actual road and shoulders to
+  // the native sample on compact LOD. No second road surface or more draws.
+  const yellowNear=COASTM&&fine===2&&overlaps({x0:-134,x1:145,z0:-55,z1:165});
+  const yellowTile=(a,b)=>yellowNear&&a>=0&&b>=0&&a<nx-1&&b<nz-1&&
+    skullLinkDist(X0+(i0+a*fine)*G+4,Z0+(j0+b*fine)*G+4)<16.5;
+  const lipN = summitFar || skullFar || eastFar ? fine : !lips.length && !skullTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  // Include the adjoining stitched tiles just outside the 9 m plank lip.
+  // Otherwise an 8 m shoulder chord can lift one corner off the sand.
   const crimsonTile=(a,b)=>crimsonNear && a>=0 && b>=0 && a<nx-1 && b<nz-1 &&
-    (CRIMSON_GRADE_TILES.has((i0/2+a)*100003+j0/2+b) ||
+    ((EAST_SPUR.length && farTile(X0+(i0+a*fine)*G,Z0+(j0+b*fine)*G,eastLanding)) ||
+     CRIMSON_GRADE_TILES.has((i0/2+a)*100003+j0/2+b) ||
      Math.abs(crimsonSide(X0+(i0+a*fine)*G+4,Z0+(j0+b*fine)*G+4))<9.7);
   const legacyLip = (a, b) => {
     if (!lipN || a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return false;
     const x = X0 + (i0 + a * fine) * G, z = Z0 + (j0 + b * fine) * G;
+    if(eastFar)return farTile(x,z,eastLanding);
     if(summitFar||skullFar)return (summitFar&&farTile(x,z,summitRect))||
       (skullFar&&farTile(x,z,skullSupportRect));
     if (lips.some(r => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1)) return true;
@@ -960,7 +1064,7 @@ export function chunkGeo(ci, cj, step) {
     }
     return false;
   };
-  const inLip=(a,b)=>townRefine(a,b)||legacyLip(a,b)||crimsonTile(a,b);
+  const inLip=(a,b)=>townRefine(a,b)||legacyLip(a,b)||crimsonTile(a,b)||yellowTile(a,b);
   const lipSide = lipN + 1, lipVerts = lipN ? new Uint32Array(lipSide * lipSide) : null;
   // Refine only the few native tiles touching the back of the stone jaw.
   const jawRefine=(a,b)=>{
@@ -1286,6 +1390,13 @@ function foliageSpots() {
     return al > -8 && al < v.L + 10 && (lat < 14 || (al < 60 && lat < 8 + al * 0.8)); });
   for (let j = 1; j < NZ; j += 2) for (let i = 1; i < NX; i += 2) {
     const x = X0 + i * G + (hash(i, j) - 0.5) * 7, z = Z0 + j * G + (hash(j, i) - 0.5) * 7, h = H(x, z), q = IDX(i, j), r = hash(i * 3.1, j * 1.7);
+    // Ignore stale saved moves for former trunk and boulder IDs cleared
+    // by the branch. Keep the original, unobstructed shore-to-pier width.
+    if (EAST_SPUR.length && x>=296 && x<510 && z>-174 && z< -128 &&
+        (TRg[q]<10 || Math.abs(crimsonSide(x,z))<5.5 || (x>=480 && Math.abs(z+156)<6))) {
+      retireRockCirc(x,z);
+      continue;
+    }
     if (h < 0.9) continue; const [lx, lz] = worldToTown(x, z); if (Math.hypot(lx, lz) < 110) continue; if (PV.villageClear && PV.villageClear(lx, lz)) continue; // [post-village] if (COASTM && CO.coveQ(lx, lz) < 1.5) continue; // [Raul] swim cove
     if (STg[q] < 26 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 4 || RVg[q] < 13.5 || gridAt(RVg, x, z) < 12.5) continue;
     if (inSummit(x,z) && summitDistance(x,z)<4) continue;
@@ -1311,6 +1422,7 @@ function foliageSpots() {
   // ground position rather than the coarse cell's distance.
   const clear=(t,margin)=>{
     const [x,y,z]=t,d=waterfallWalkDistance(x,z);
+    if(EAST_SPUR.length && x>=480 && x<510 && Math.abs(z+156)<6)return false;
     if(Math.abs(crimsonSide(x,z))<margin)return false;
     if(d<=margin)return false;
     // Only the trail's immediate rocky verge: don't put trunks on a
@@ -1326,6 +1438,7 @@ function foliageSpots() {
 }
 // Terrain grass stays on the surface shader. Only small wildflowers use instancing.
 const grassOK = (x, z) => { const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
+  if (EAST_SPUR.length && x>294 && x<504 && z> -166 && z< -136 && Math.abs(crimsonSide(x,z))<3.7)return 0;
   if (inSummit(x,z) && summitDistance(x,z)<1.5) return 0;
   if (h < 3.2 || TRP_G[q] < 3.2 || STg[q] < STREET.half + 3.5 || slopeAt(fx, fz) > 0.65 || (RVg[q] < 9) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2) return 0;
   if (grottoFloorAt(x, z, h)) return 0;
@@ -2154,6 +2267,7 @@ export function drawCoastMap(cv) {
       T('FORT', ...(([a, b]) => [a + 18, b])(L(CO.FORT.lx, CO.FORT.lz)), 14); T('FORT BATTERY', ...(([a, b]) => [a + 14, b])(L(CO.HEADLAND.lx + 25, CO.HEADLAND.lz + 20)), 14);
       T('LIGHTHOUSE MOLE', ...(([a, b]) => [a + 12, b])(L(CO.MOLE.lx, CO.MOLE.lz1 + 10)), 13); T('SANDBAR', ...L(CO.ISLET.lx, CO.ISLET.lz + 32), 12, '#fff', 'center');
       T('MAIN ISLAND INTERIOR (on foot only)', ...P(-330, -420), 20, '#fff', 'center'); T('jungle, trails A + B, dig sites, Skull Peak →', ...P(-330, -395), 14, '#fff', 'center');
+      if (EAST_SPUR.length) line(pr, EAST_SPUR, '#fa0d0d');
       line(pr, CRIMSON_WALK, '#fa0d0d'); line(pr, TRAILS.B, '#ffc93c'); T('TRAIL A', ...P(-370, -175), 13, '#fa0d0d'); T('TRAIL B', ...P(-290, 140), 13, '#ffc93c');
       const [sa, sb] = P(hx0 - 400, hz0 + 420); g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.moveTo(sa, sb); g.lineTo(sa + 200 * sc, sb); g.stroke(); T('200 m', sa + 100 * sc, sb - 12, 13, '#fff', 'center');
     }
@@ -2195,7 +2309,7 @@ export function mapPixel(x, z, out) {
   colorAt(i, j, out); const pm = PAINTM.get(q); if (pm) out.lerp(SPLAT_C[pm[0]] || out, Math.min(1, pm[1])); // [minimap-themes] build-mode PAINT shows on the maps
   return slopeAt(i, j) > WALK_RULES.slope ? 1 : 0;
 }
-export const MAP_PATHS = () => ({ A: CRIMSON_WALK, ASegments: RB_ON && RBB_ON ? [CRIMSON_WALK] : TRAIL_A_PAINT, B: TRAILS.B, roundabout: RB_ON, street: STREETP, ramps: RAMPS.map(r => [[r.ax, r.az], [r.bx, r.bz]]), lake: LAKE, river: RIVERP,
+export const MAP_PATHS = () => ({ A: CRIMSON_WALK, ASegments: RB_ON && RBB_ON ? (EAST_SPUR.length ? [CRIMSON_WALK,EAST_SPUR] : [CRIMSON_WALK]) : TRAIL_A_PAINT, B: TRAILS.B, roundabout: RB_ON, street: STREETP, ramps: RAMPS.map(r => [[r.ax, r.az], [r.bx, r.bz]]), lake: LAKE, river: RIVERP,
   areas: [...AREA_TERRAIN.paths.map(p => ({ id: p.id, pave: !!p.pave, pts: catmull(p.pts, false, 3) })),
     {id:'wf_lakeside_walk',pave:false,pts:summitPath},
     ...(COASTM && BA.COLISEUM_ON ? [{ id: 'musket_cottage_path', pave: false, pts: BA.PATHS[0].map(p => CO.t2w(...p)) }] : [])] }); // [minimap-themes] the rework cells' paths (Pirates' Climb, jungle trail, bridge approaches ...)
@@ -2514,8 +2628,12 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
   for (const path of Object.values(TRAILS)) { let acc = 0; for (let i = 1; i < path.length; i++) { acc += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); if (acc > 45) { acc = 0;
     const [x, z] = path[i], dx = path[i][0] - path[i - 1][0], dz = path[i][1] - path[i - 1][1], n = Math.hypot(dx, dz) || 1, tx = x + dz / n * 3.2, tz = z - dx / n * 3.2; if (H(tx, tz) > 1 && !(tx>90 && tx<132 && tz> -342 && tz< -297) && !(path === TRAILS.A && A_DEAD([x, z])) && !(Math.abs(tx - ROPE_BRIDGE.c[0]) < 5 && tz > -106 && tz < -61)) {
       const y=H(tx,tz), kitIdx=KP ? (KP.trail?.length || 0) : -1, first=k.pieces.length, flame=F.length;
-      torchPost(k,F,tx,y,tz);
-      if (path===TRAILS.B && (x>=60&&x<=145&&z>=85&&z<=158)) terrainTorches?.push({x:tx,z:tz,y,kitIdx,pieces:k.pieces.slice(first).map(p=>p.key),flame});
+      // The original outer bend torch sits in the fork. Keep its kit slot
+      // and flame index, with the same post moved onto the north verge.
+      if(EAST_SPUR.length && path===TRAILS.A && x===300 && z===-150)
+        torchPost(k,F,305,H(305,-156),-156);
+      else torchPost(k,F,tx,y,tz);
+      if (path===TRAILS.B && ((x>=60&&x<=145&&z>=85&&z<=158)||skullLinkDist(tx,tz)<8) || path===TRAILS.A&&x>=-226&&x<=-120&&z>-75&&z<-32) terrainTorches?.push({x:tx,z:tz,y,kitIdx,pieces:k.pieces.slice(first).map(p=>p.key),flame});
     } } } } // (no torch pole down in the gorge under the bridge)
   poi('gate', 'Town gate (trailhead A + B)', GATE[0], GATE[1]);
   registerAreas({ H, poi, addCirc, addBox, addDeck, retireRockCirc, addHighBridge: (b) => HIGH_BRIDGES.push(b), AREA_DECKS, collidersOff, INTERACT, TRAILS, GATE, STREET, townToWorld }); // [island-rework] eager part of each area (POIs keep the foliage clear)
@@ -2561,7 +2679,9 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const F = [];                                                  // torch / lamp / fire flame spots
   const NCX = Math.ceil(NX / CH), NCZ = Math.ceil(NZ / CH), chunks = [];
   const skullCi=Math.floor((SKULL.x-X0)/(G*CH)),skullCj=Math.floor((SKULL.z-Z0)/(G*CH));
-  const terrainMat = groundMaterial(shoreTerrain || MATS.toon, low, SKULL);
+  const canopyShade=QS.get('forestshade')==='0'||QS.get('treeart')==='0'||QS.get('nature')==='0'
+    ?null:createCanopyShade({x:X0,z:Z0,w:NX*G,h:NZ*G,low});
+  const terrainMat = groundMaterial(shoreTerrain || MATS.toon, low, SKULL, canopyShade?.uniforms);
   for (let cj = 0; cj < NCZ; cj++) for (let ci = 0; ci < NCX; ci++) {
     const cx = X0 + (ci * CH + Math.min(CH, NX - ci * CH) / 2) * G, cz = Z0 + (cj * CH + Math.min(CH, NZ - cj * CH) / 2) * G;
     let land = false; for (let j = cj * CH; j <= Math.min(NZ, cj * CH + CH) && !land; j += 4) for (let i = ci * CH; i <= Math.min(NX, ci * CH + CH); i += 4) if (Hg[IDX(i, j)] > -8) { land = true; break; }
@@ -2628,6 +2748,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   let top = waterfallHeight(FALLS_CLIFF.x + 6, LAKE.z - LAKE.r - 10); if (!isFinite(top)) top = LAKE.y + 30; const [fall, mist] = waterfall(uTime, Math.max(top, LAKE.y + 20), low); root.add(fall); if (!low) root.add(mist);
   // foliage (instanced, streamed nearest-N around the camera)
   const spots = foliageSpots();
+  canopyShade?.update(spots);
   // Match the collision palette to the rendered trunks, even if the optional
   // nature GLB was unavailable. Keep the existing blockout debug path.
   const woodland = QS.get('treeart') === '0' || QS.get('nature') === '0' ? null
@@ -2650,7 +2771,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   if (COASTM) root.add(crimsonDressing(low,uTime,F));
   const removeTrees = predicate => {
     const n = removeTreesIn(spots, treeColliders, predicate);
-    if (n) { lastP.set(1e9, 0, 0); allDone = false; }
+    if (n) { canopyShade?.update(spots); lastP.set(1e9, 0, 0); allDone = false; }
     return n;
   };
   // foliage buckets: [kind(s), geometry, variant (-1 any), r0, r1 (m from the camera), cap, casts shadow]. High: per-variant LOD0 up close,
@@ -2691,19 +2812,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     m.name = 'foot_' + kinds[0] + '_' + (typeof g === 'string' ? g : i);
     if (!cheapTree && fm.userData.depth) m.customDepthMaterial = fm.userData.depth; root.add(m); IM[m.name] = m; return { kinds, v, r0, r1, cap, m, n: 0 }; });
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
-  if (woodland && PV.PALM_SPOTS?.length) {
-    for (let v=0;v<3;v++) {
-      const list=PV.PALM_SPOTS.filter(t=>t[4]===v);
-      if (!list.length) continue;
-      const m=woodland.plaza(v,list.length);
-      m.name='foot_plaza_palm'+v;
-      list.forEach((t,i)=>{
-        _q.setFromAxisAngle(_up,t[3]); _s.set(1.05,1.155,1.05); _p.set(t[0],t[1]-.3,t[2]);
-        _m.compose(_p,_q,_s); m.setMatrixAt(i,_m);
-      });
-      m.instanceMatrix.needsUpdate=true; m.computeBoundingSphere(); root.add(m);
-    }
-  } else if (PV.PALM_SPOTS && PV.PALM_SPOTS.length) { const pv = nat ? [0, 1, 2].map(v => low ? nat.get('palm1', 1) : nat.get('palm' + v, 0)) : null, fb = pv && pv.every(Boolean) ? null : treeGeos(low).palm;   // [Emerly] the plaza palms: the nature kit palms (rope bridge ones)
+  if (PV.PALM_SPOTS && PV.PALM_SPOTS.length) { const pv = nat ? [0, 1, 2].map(v => low ? nat.get('palm1', 1) : nat.get('palm' + v, 0)) : null, fb = pv && pv.every(Boolean) ? null : treeGeos(low).palm;   // [Emerly] the plaza palms: the nature kit palms (rope bridge ones)
     for (const v of [0, 1, 2]) { const list = PV.PALM_SPOTS.filter(t => t[4] === v), geom = fb || pv[v]; if (!list.length || !geom) continue; safeNormals(geom);
       const m = new THREE.InstancedMesh(geom, fm, list.length); m.name = 'foot_plaza_palm' + v; m.castShadow = !low; m.receiveShadow = !low; if (fm.userData.depth) m.customDepthMaterial = fm.userData.depth;
       list.forEach((t, i) => { const s = 1.05; _q.setFromAxisAngle(_up, t[3]); _s.set(s, s * 1.1, s); _p.set(t[0], t[1] - 0.3, t[2]); _m.compose(_p, _q, _s); m.setMatrixAt(i, _m); });
@@ -2719,6 +2828,14 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const CHUNK_BY_ID = new Map(chunks.map(c => [c.ci * NCZ + c.cj, c]));
   const chunkForTree = (x,z) => CHUNK_BY_ID.get(Math.floor((x-X0)/(CH*G))*NCZ+Math.floor((z-Z0)/(CH*G)));
   let tileSource=null, forestTiles=null;
+  // A distinct cheap, no-shadow horizon layer; keep the native exact
+  // plaza palms and the original close collision-backed tree allocation.
+  const horizon=woodland&&FARTREE?createHorizonForest({low}):null;
+  if(horizon)root.add(horizon.mesh);
+  const renderedTrees=new Set();
+  let horizonReady=false;
+  const fillHorizon=(x,z)=>horizon?.fill(spots.trees,chunkForTree,renderedTrees,x,z);
+
   function putFoliage(b,k,t,scale=1) {
     const s = (SC[k][0] + t[3] * SC[k][1]) * scale;
     const tall = k === 'cliffs' ? 1.0 + t[3] * 0.6 : k === 'trees' ? 0.9 + t[3] * 0.3 : 0.9 + t[3] * 0.4;
@@ -2735,7 +2852,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     }
     const outer = !all && forestTiles ? collectTreeTiles(forestTiles,TILE_RULES,cx,cz) : [];
     const held = !all && forestTiles ? forestTiles.stable : null;
-    fillPi = 0;
+    fillPi = 0; renderedTrees.clear();
     for (const b of BUCKETS) b.n = 0;
     for (const k of KINDS) {
       const R = all ? 5000 : RMAX[k], near = FILL_NEAR[k] || (FILL_NEAR[k] = []); near.length = 0;
@@ -2756,14 +2873,17 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
         const thin = FARTREE && !all && k === 'trees' && d > 165 && !anchor;
         if (thin && Math.floor(t[3] * 9973) % 2) continue;
         putFoliage(b,k,t,thin ? 1.2 : 1);
+        if(k==='trees')renderedTrees.add(t);
       }
-      if (k === 'trees') for (const t of outer) {
+      if (k === 'trees' && !horizon?.ready()) for (const t of outer) {
         if (FAR_BUCKET.n >= FAR_BUCKET.cap) break;
         // Same native no-shadow LOD and 1x trunk scale on both sides of the handoff.
         putFoliage(FAR_BUCKET,k,t);
+        renderedTrees.add(t);
       }
     }
     for (const b of BUCKETS) { b.m.count = b.n; b.m.instanceMatrix.needsUpdate = true; }
+    if(all){if(horizon)horizon.mesh.visible=false;}else fillHorizon(cx,cz);
   }
   // Keep the original High wildflowers; the tall triangular grass layer is gone.
   const FCAP = 900, GR = 55;
@@ -2802,7 +2922,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const torchRay=new THREE.Raycaster(), torchOrigin=new THREE.Vector3(), torchDown=new THREE.Vector3(0,-1,0), dirtyTorches=new Set();
   for(const q of terrainTorches){
     q.chunk=chunks.find(c=>c.ci===Math.floor((q.x-X0)/(G*CH))&&c.cj===Math.floor((q.z-Z0)/(G*CH)));
-    q.ranges=[];q.items=[];
+    q.ranges=[];q.items=[];q.flameGain=F[q.flame].flameGain??1;
     if(q.kitIdx>=0){
       for(const [mesh,model] of [[trailMesh,kit?.geos?.torch],[trailMesh?.userData.far,kit?.geos1?.torch]]){
         const n=model?.attributes.position.count;
@@ -2814,17 +2934,28 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     }
   }
   function seatTrailTorches(){
-    const ap=flames.geometry.attributes.aP;
+    const ap=flames.geometry.attributes.aP, gain=flames.geometry.attributes.aGain;
     for(const q of terrainTorches){
-      if(!q.chunk?.mesh.visible||!q.ranges.length)continue;
-      const mesh=q.chunk.mesh;
-      if(q.terrainGeo===mesh.geometry)continue;
-      q.terrainGeo=mesh.geometry;
-      torchProbe.geometry=mesh.geometry;
-      torchRay.set(torchOrigin.set(q.x,1000,q.z),torchDown);
-      const hit=torchRay.intersectObject(torchProbe,false)[0];
-      if(!hit)continue;
-      const next=hit.point.y-.08,dy=next-q.y;
+      if(!q.ranges.length)continue;
+      const geo=q.chunk?.mesh.visible?q.chunk.mesh.geometry:null;
+      if(q.terrainGeo===geo)continue;
+      q.terrainGeo=geo;
+      let floor=Infinity;
+      if(geo){
+        torchProbe.geometry=geo;
+        // A post has a footprint, not just a pin at its centre. On the
+        // steeper verge bury the base against its lowest supporting corner.
+        for(const [dx,dz] of [[0,0],[-.12,-.12],[.12,-.12],[-.12,.12],[.12,.12]]){
+          torchRay.set(torchOrigin.set(q.x+dx,1000,q.z+dz),torchDown);
+          const hit=torchRay.intersectObject(torchProbe,false)[0];
+          if(hit)floor=Math.min(floor,hit.point.y);
+        }
+      }
+      // Cold/culled terrain must not leave a luminous pole in mid-air.
+      // Keep its original mesh range/ID and re-seat when the chunk returns.
+      const shown=Number.isFinite(floor),next=shown?floor-.08:-100,dy=next-q.y;
+      const flame=F[q.flame];
+      flame.flameGain=shown?q.flameGain:0;gain.setX(q.flame,flame.flameGain);gain.needsUpdate=true;
       if(Math.abs(dy)<1e-5)continue;
       q.y=next;
       for(const [body,start,n] of q.ranges){
@@ -2833,7 +2964,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
         dirtyTorches.add(body.geometry);
       }
       for(const item of q.items){item.box.min.y+=dy;item.box.max.y+=dy;}
-      const flame=F[q.flame];flame.y=next+2.75;
+      flame.y=next+2.75;
       ap.setY(q.flame,flame.y+.1);ap.needsUpdate=true;
     }
     for(const geo of dirtyTorches){geo.attributes.position.needsUpdate=true;geo.computeBoundingSphere();if(geo.boundingBox)geo.computeBoundingBox();}
@@ -2873,7 +3004,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     // ordinary sailing distance; high-detail scenery is still never loaded
     // here. 32m grid plus the local 4m support shoulder, at most five chunks.
     const keepSkullBackdrop=low&&!all&&(cam.x-SKULL.x)**2+(cam.z-SKULL.z)**2<920**2;
-    let chunkBuilds = 0; // [dock-lag]
+    let chunkBuilds = 0, foliageChunksChanged = false; // [dock-lag]
     let cold = null;
     if (paceColdChunks && !all) {
       const nearest = [], maxD2 = (VIEW_R + 160) ** 2, coldLimit = gfxFlags.compact ? 2 : 3;
@@ -2890,6 +3021,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     for (const c of chunks) { const d = Math.hypot(c.cx - cam.x, c.cz - cam.z) - 160;
       const extended=keepSkullBackdrop&&c.skullBackdrop&&d>VIEW_R;
       if (!all && d > VIEW_R && !extended) {
+        if(c.mesh.visible)foliageChunksChanged=true;
         c.mesh.visible = false;
         if (c.lod >= 0 && d > dropChunkR) {
           for (const g of Object.values(c.geos)) if (g && g !== EMPTY_CHUNK_GEO) g.dispose();
@@ -2899,14 +3031,20 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       }
       let lv = all ? 4 : LODS[0][1]; if (!all) for (const [r, s] of LODS) if (d >= r) lv = s; if (extended)lv=8;else if (c.urban && lv > 1) lv = 1; // [ground-lowres] paved streets / floors stay on the 4 m grid at every quality
       if (c.lod !== lv) { if (!c.geos[lv] && !all && (c.lod >= 0 ? (chunkBuilds >= 1 || cold) : (cold && !cold.has(c)))) { c.mesh.visible = c.lod >= 0; continue; }   // keep cached terrain visible; cold chunks stay hidden until built
+        foliageChunksChanged=true;
         if (!c.geos[lv]) chunkBuilds++; c.geos[lv] = c.geos[lv] || chunkGeo(c.ci, c.cj, lv); c.mesh.geometry = c.geos[lv]; c.lod = lv;
         if (low && !all) { for (const k of Object.keys(c.geos)) if (+k !== lv) { c.geos[k]?.dispose?.(); delete c.geos[k]; } } }
+      if(!c.mesh.visible)foliageChunksChanged=true;
       c.mesh.visible = true; }
     if(skullRock?.gate)skullRock.gate.group.visible=!!skullTerrainChunk?.mesh.visible;
     if(vault)vault.root.visible=!!skullTerrainChunk?.mesh.visible;
     if (all) { if (!allDone) { fill(0, 0, true); for (const b of BUCKETS) if (b.kinds.includes('ferns') || b.kinds.includes('rocks')) b.m.count = 0; if (imFlow) imFlow.count = 0; allDone = true; lastP.set(1e9, 0, 0); } }
     else { allDone = false;
-      if (cam.distanceTo(lastP) > 6) { fill(cam.x, cam.z); lastP.copy(cam); }
+      const ready=!!horizon?.ready(), changed=ready!==horizonReady;
+      horizonReady=ready;
+      if (cam.distanceTo(lastP) > 6 || changed) { fill(cam.x, cam.z); lastP.copy(cam); }
+      // Cold terrain can finish streaming under a stationary ship.
+      else if(foliageChunksChanged&&ready)fillHorizon(cam.x,cam.z);
       if (imFlow && cam.distanceTo(lastG) > 4) { fillFlowers(cam.x, cam.z); lastG.copy(cam); } }
     for (const b of BUCKETS) b.m.visible = b.m.count > 0; if (imFlow) imFlow.visible = imFlow.count > 0; // an empty InstancedMesh still costs a call (+1 per shadow pass)
     for (const g of groups) { const bs = g.geometry.boundingSphere, d = Math.hypot(bs.center.x - cam.x, bs.center.z - cam.z) - bs.radius, on = all || d < GROUP_R, far = g.userData.far;
@@ -3021,6 +3159,7 @@ export function drawMap(cv, extraPois = []) {
     const shade = 1 + (Hg[IDX(Math.min(NX, i + 1), j)] - h) * -0.04; img.data[o] = Math.min(255, c.r * 255 * shade); img.data[o + 1] = Math.min(255, c.g * 255 * shade); img.data[o + 2] = Math.min(255, c.b * 255 * shade); img.data[o + 3] = 255; }
   g.putImageData(img, 0, 0);
   const line = (p, col, w, dash = []) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash); g.beginPath(); p.forEach(([x, z], i) => { const [a, b] = P(x, z); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); g.setLineDash([]); };
+  if (EAST_SPUR.length) { line(EAST_SPUR, '#161616', 6); line(EAST_SPUR, '#fa0d0d', 3, [10, 6]); }
   line(CRIMSON_WALK, '#161616', 6); line(CRIMSON_WALK, '#fa0d0d', 3, [10, 6]); line(TRAILS.B, '#161616', 6); line(TRAILS.B, '#ffc93c', 3, [10, 6]); line(STREETP, '#161616', 7); line(STREETP, '#e7d7b8', 4);
   g.font = 'bold 15px sans-serif'; g.textBaseline = 'middle';
   const label = (x, z, s, col = '#ffffff', dot = '#161616') => { const [a, b] = P(x, z); g.fillStyle = dot; g.beginPath(); g.arc(a, b, 6, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(a, b, 4, 0, 7); g.fill();

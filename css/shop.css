@@ -211,3 +211,23 @@ html.pvp #btn-shop { display: none !important; }
   .shop-panel button.buy.sp-btn { font-size: 19px; padding: 5px 11px; }
   .prest-confirm h2 { font-size: 28px; } .prest-confirm .pc-list { font-size: 16px; }
 }
+
+/* Shipwright counter uses the same brass ledger finish as island vendors. */
+#shop .shop-panel{box-sizing:border-box;width:min(850px,96vw);max-height:calc(100dvh - 12px - var(--safe-t,0px) - var(--safe-b,0px));overflow:auto;background:linear-gradient(145deg,#293536,#121d24);border:2px solid #b38749;box-shadow:inset 0 0 0 3px #10191d,0 18px 45px #0009;border-radius:14px;padding:14px 18px}
+#shop .shop-head h1{font:700 clamp(25px,4vw,38px)/1.1 Georgia,serif;color:#f6d195}
+#shop .shop-purse{font:700 17px/1.2 system-ui,sans-serif;color:#f6d195;background:#10191f;border-color:#b38749;padding:7px 12px}
+#shop .shop-purse .label{font:600 11px system-ui,sans-serif}
+#shop .shop-sub{font:500 13px/1.4 system-ui,sans-serif;color:#c6d4d0}
+#shop .shop-hp{padding:8px;background:#14212a;border:1px solid #98734c80;border-radius:9px;font:600 13px system-ui,sans-serif}
+#shop .shop-grid{gap:10px;grid-template-columns:repeat(auto-fit,minmax(148px,1fr))}
+#shop .shop-card{padding:10px;background:linear-gradient(145deg,#293b43,#16232b);border:1px solid #6c7e7b8c;gap:7px;border-radius:10px}
+#shop .shop-card.max{border-color:#718e77;background:#23382e}
+#shop .sc-name{font:700 15px/1.15 Georgia,serif;color:#f6d195}
+#shop .sc-stat{font:500 13px/1.3 system-ui,sans-serif;color:#cbd8d6}
+#shop .shop-panel button.buy,#shop-close{font:750 13px/1.2 system-ui,sans-serif;min-height:42px;padding:8px 10px;background:linear-gradient(#f0ce96,#c89b59);color:#171f1e;border:1px solid #f6dca8;border-radius:8px;box-shadow:none;text-shadow:none}
+#shop .shop-panel button.buy:disabled{background:#27363c;color:#b0bcb9;border-color:#657571;box-shadow:none}
+#shop .shop-card.max .buy:disabled{color:#bae2be;border-color:#698c73;background:#263b31}
+#shop .shop-keys{font:500 11px system-ui,sans-serif;color:#a8b2af;padding:4px}
+#shop button:focus-visible{outline:2px solid #f4d396;outline-offset:2px}
+@media (orientation:portrait){#shop .shop-panel{padding:12px}#shop .shop-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}}
+@media (orientation:landscape) and (max-height:520px){#shop .shop-panel{padding:9px}#shop .shop-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#shop .shop-card{padding:7px}#shop .shop-hp{padding:5px}#shop .shop-panel button.buy,#shop-close{min-height:36px}}

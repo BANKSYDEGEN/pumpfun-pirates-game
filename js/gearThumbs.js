@@ -192,7 +192,16 @@ export function gearThumbEl(slot, id, opts = {}) {
   const img = new Image(); img.className = 'gear-thumb'; img.alt = ''; img.decoding = 'async'; img.draggable = false;
   const rid = raulItemOf(slot, id, opts), icon = rid && new URL(`../assets/pirates/items/icons/${rid}.png`, import.meta.url).href;   // Raul's 256 px icon (the chosen side)
   loadBakedThumb(img,slot,id,opts,icon);
-  gearThumb(slot, id, opts).then((u) => { if (u) { img.onerror = null; img.style.visibility = ''; img.src = u; img.classList.add('real'); } });
+  const load = () => gearThumb(slot, id, opts).then((u) => { if (u && (!opts.lazy || img.isConnected)) { img.onerror = null; img.style.visibility = ''; img.src = u; img.classList.add('real'); } });
+  // Catalog imagery first, high-quality 3D only for visible cards. Hidden/search-filtered
+  // cards do not lock the shared renderer in a queue. No observer on Low/phone.
+  if (opts.lazy && !PHONE_PNG_ONLY && typeof IntersectionObserver === 'function') {
+    let active = true; const observer = new IntersectionObserver(entries => { if (entries.some(e=>e.isIntersecting)) { active=false; observer.disconnect(); load(); } });
+    queueMicrotask(() => { if (img.isConnected) observer.observe(img.parentElement || img); else observer.disconnect(); });
+    // Element may be replaced on a category change before ever becoming visible.
+    const cancel = () => { if (!img.isConnected) { active=false; observer.disconnect(); } else if (active) setTimeout(cancel, 1600); };
+    setTimeout(cancel, 1600);
+  } else load();
   return img;
 }
 // live turning preview (the detail pane): draws the shared renderer into el's own 2D canvas ~24 fps while el is on the page
@@ -203,17 +212,17 @@ export function gearLive(el, slot, id, opts = {}) {
   const cv = el.tagName === 'CANVAS' ? el : el.appendChild(document.createElement('canvas')); const w = Math.min(1024, opts.w || (LOW ? 240 : 320)), h = Math.min(1024, opts.h || Math.round(w * 76 / 150));
   cv.width = w; cv.height = h; cv.className = cv.className || 'gear-live'; const ctx = cv.getContext('2d');
   let on = true, last = 0, a = 0, ready = false, redress = false; const me = { stop }, dk = dressKey(slot, id, opts);
-  if (SHIP_SLOTS.has(slot)) { const im = new Image(); im.onload = () => ctx.drawImage(im, 0, 0, w, h); im.src = PNG(slot, id); return () => {}; }
-  if (PHONE_PNG_ONLY) { const im = new Image(); im.onload = () => { ctx.clearRect(0, 0, w, h); const k = Math.min(w / im.width, h / im.height); ctx.drawImage(im, (w - im.width * k) / 2, (h - im.height * k) / 2, im.width * k, im.height * k); }; loadBakedThumb(im,slot,id,opts); return () => {}; }   // [v368] phones: the baked PNG, no live turn   // [Raul shop items 2]
+  if (SHIP_SLOTS.has(slot)) { const im = new Image(); im.onload = () => { ctx.drawImage(im, 0, 0, w, h); opts.onFrame?.(); }; im.src = PNG(slot, id); return () => {}; }
+  if (PHONE_PNG_ONLY) { const im = new Image(); im.onload = () => { ctx.clearRect(0, 0, w, h); const k = Math.min(w / im.width, h / im.height); ctx.drawImage(im, (w - im.width * k) / 2, (h - im.height * k) / 2, im.width * k, im.height * k); opts.onFrame?.(); }; loadBakedThumb(im,slot,id,opts); return () => {}; }   // [v368] phones: the baked PNG, no live turn   // [Raul shop items 2]
   LIVE.add(me);
   // [Timothy] the pane is never empty: the pre-baked PNG at once, then this item's real still (rendered FIRST, ahead of the cards),
   // then the slow turn once the card queue has drained (the shared figure is re-dressed for the cards until then)
   let turned = false; const still = new Image(); still.decoding = 'async';
-  still.onload = () => { if (on && !turned) { ctx.clearRect(0, 0, w, h); ctx.drawImage(still, 0, 0, w, h); } };
+  still.onload = () => { if (on && !turned) { ctx.clearRect(0, 0, w, h); const k=Math.min(w/still.width,h/still.height); ctx.drawImage(still,(w-still.width*k)/2,(h-still.height*k)/2,still.width*k,still.height*k); opts.onFrame?.(); } };
   if (slot !== 'map') loadBakedThumb(still,slot,id,opts);
   (async () => { const u = await gearThumb(slot, id, { ...opts, priority: true }); if (u && on && !turned) { still.onerror = null; still.src = u; } ready = true; })();   // dresses + caches the still first
   function frame(t) {
-    if (!on) return; if (!cv.isConnected && t > 2000 && last) return stop();
+    if (!on) return; if (!cv.isConnected) return stop();
     requestAnimationFrame(frame); if (!ready || t - last < 1000 / (LOW ? 20 : 30) || pumping || dressing || cv.offsetParent === null || document.hidden) return; last = t;
     if (slot === 'map' && !R) return;
     if (slot === 'map') { const s = mapScroll(); s.rotation.y = 0.25 + Math.sin(t / 900) * 0.35; fig.visible = false; s.visible = true; cam.position.set(0, 0.25, 1.9); cam.lookAt(0, 0, 0); }
@@ -224,7 +233,7 @@ export function gearLive(el, slot, id, opts = {}) {
       cam.position.set(F.c[0], F.c[1], F.c[2]).addScaledVector(d, dist); cam.lookAt(F.c[0], F.c[1], F.c[2]);
     }
     cam.aspect = w / h; cam.updateProjectionMatrix(); if (R.domElement.width !== w || R.domElement.height !== h) R.setSize(w, h, false);
-    updateFlyingParrot(fig.userData.v4, 1/30, null, true); R.render(scene, cam); ctx.clearRect(0, 0, w, h); ctx.drawImage(R.domElement, 0, 0); fig.rotation.y = 0; idleT = performance.now(); turned = true;
+    updateFlyingParrot(fig.userData.v4, 1/30, null, true); R.render(scene, cam); ctx.clearRect(0, 0, w, h); ctx.drawImage(R.domElement, 0, 0); fig.rotation.y = 0; idleT = performance.now(); turned = true; opts.onFrame?.();
   }
   requestAnimationFrame(frame);
   function stop() { on = false; LIVE.delete(me); }

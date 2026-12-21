@@ -63,7 +63,7 @@ export function groundSet(low) {
   return item;
 }
 
-export function groundMaterial(base,low,gate=null) {
+export function groundMaterial(base,low,gate=null,canopy=null) {
   if (!groundEnabled || !base?.isMaterial) return base;
   const set = groundSet(low);
   const mat = low ? new THREE.MeshLambertMaterial({vertexColors:true}) :
@@ -75,6 +75,18 @@ export function groundMaterial(base,low,gate=null) {
   mat.onBeforeCompile = (s,r) => {
     s.islandGround = set.uniforms;
     base.onBeforeCompile(s,r);
+    if(canopy){
+      Object.assign(s.uniforms,canopy);
+      // Match the static canopy shade across terrain LODs. Inside the native
+      // High shadow range retain only gentle contact occlusion; gradually
+      // take over as the detailed tree shadows disappear.
+      s.fragmentShader='uniform sampler2D uCanopyOcclusion;\nuniform vec4 uCanopyBounds;\n'+s.fragmentShader.replace(
+        '#include <alphatest_fragment>',`#include <alphatest_fragment>
+          float canopyCover=texture2D(uCanopyOcclusion,(vOP.xz-uCanopyBounds.xy)*uCanopyBounds.zw).r;
+          float canopyWeight=${low?'.54':'.16+.38*smoothstep(9.,44.,length(vViewPosition))'};
+          diffuseColor.rgb*=1.-canopyCover*canopyWeight*smoothstep(.2,2.5,vOP.y);
+        `);
+    }
     if (lamps) {
       // Flame baskets in skullSconces.js, after the portal's half turn.
       // A short warm spill on the threshold uses the real gate elevation.
@@ -92,7 +104,7 @@ export function groundMaterial(base,low,gate=null) {
         'roughnessFactor=mix(roughnessFactor,.31,wxWet);\n#include <lights_physical_fragment>');
     }
   };
-  mat.customProgramCacheKey = ()=>'island_ground_1_'+set.size+(lamps?'_gate_':'_')+base.customProgramCacheKey();
+  mat.customProgramCacheKey = ()=>'island_ground_1_'+set.size+(lamps?'_gate_':'_')+(canopy?'canopy_':'')+base.customProgramCacheKey();
   return mat;
 }
 

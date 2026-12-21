@@ -162,7 +162,7 @@ export function createTreasureMap({ FM, toF, decks = [], spots = null, low = fal
         const sq = (FM.INTERACT || []).find(q => q.id === 'squadhall'); if (sq) L.push({ id: 'squadhall', icon: 'squadhall', label: 'SQUAD HALL', x: sq.x, z: sq.z });
         for (const l of L) { const ic = SHOP_ICONS[l.icon]; if (!ic) continue; const [a, b] = P(l.x, l.z), r = lw(13);
           drawShopIcon(g, ic, a, b, r, 'paper'); } }
-      { const near = decks.map(d => toF(d.x, d.z)); if (near.length) { const cx = near.reduce((s, p) => s + p[0], 0) / near.length, cz = near.reduce((s, p) => s + p[1], 0) / near.length;
+      { const near = decks.filter(d=>!d.remote).map(d => toF(d.x, d.z)); if (near.length) { const cx = near.reduce((s, p) => s + p[0], 0) / near.length, cz = near.reduce((s, p) => s + p[1], 0) / near.length;
           label('HARBOR QUAY', cx - 40, cz + 120, 40, 'rgba(30,62,66,.9)', 'center', -Math.PI / 2); } }
     }
     // compass rose (top-left corner of the sea) + title cartouche + scale bar

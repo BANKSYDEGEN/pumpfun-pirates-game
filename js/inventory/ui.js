@@ -121,6 +121,36 @@ html.pfp-pad #inv-panel .iv-slot.pad-focus,html.pfp-pad #inv-panel .iv-act butto
   #inv-panel .iv-act small.iv-note{font-size:12px}
   #inv-panel .iv-act input{min-height:30px;font-size:15px}
 }
+/* Trading counters are readable ledgers; standard inventory slots and drag/drop are unchanged. */
+#inv-panel:not([data-shop-mode="bag"]) .iv-box{box-sizing:border-box;width:min(820px,95vw);max-height:calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));background:linear-gradient(145deg,#293536,#121d24);border:2px solid #b38749;border-radius:14px;box-shadow:inset 0 0 0 3px #10191d,0 18px 45px #0009}
+#inv-panel:not([data-shop-mode="bag"]) .iv-head{font:700 25px/1.1 Georgia,serif;color:#f6d195;gap:9px;padding:15px}
+#inv-panel:not([data-shop-mode="bag"]) .iv-title{flex:1}
+#inv-panel:not([data-shop-mode="bag"]) .iv-head small{flex:0 1 40%;font:500 12px/1.3 system-ui,sans-serif;color:#c7d1ce}
+#inv-panel:not([data-shop-mode="bag"]) .iv-x{flex:none;border-radius:9px;border:1px solid #b38749;background:#10191f;color:#f6d195;width:44px;height:44px}
+#inv-panel:not([data-shop-mode="bag"]) .iv-tabs{padding:5px 14px;gap:6px;flex-wrap:wrap;align-items:center}
+#inv-panel:not([data-shop-mode="bag"]) .iv-tabs button,.iv-filter select{font:700 12px/1.1 system-ui,sans-serif;min-height:36px;padding:8px 10px;border:1px solid #98734c80;border-radius:8px;color:#efdbb7;background:#14212a}
+#inv-panel:not([data-shop-mode="bag"]) .iv-tabs button.on{color:#161e20;background:#e4c190;border-color:#f6d195}
+.iv-filter{display:flex;align-items:center;gap:6px;margin-left:auto;color:#aebbb8;font:600 12px/1.2 system-ui,sans-serif}
+#inv-panel:not([data-shop-mode="bag"]) .iv-grid{grid-template-columns:repeat(auto-fill,minmax(134px,1fr));grid-auto-rows:minmax(132px,auto);gap:9px;min-height:150px;padding:9px 14px 13px}
+#inv-panel:not([data-shop-mode="bag"]) .iv-slot{height:auto;min-width:0;aspect-ratio:auto;align-items:start;justify-content:start;padding:7px 9px;gap:5px;background:linear-gradient(145deg,#293b43,#16232b);border-width:1px;border-radius:10px}
+#inv-panel:not([data-shop-mode="bag"]) .iv-slot i{height:78px;width:100%;aspect-ratio:auto;flex:none;display:flex;align-items:center;justify-content:center;font-size:36px;background:radial-gradient(ellipse,#3e4e51,#19282e);border-radius:7px}
+#inv-panel:not([data-shop-mode="bag"]) .iv-slot i img{width:100%;height:100%;object-fit:contain}
+#inv-panel:not([data-shop-mode="bag"]) .iv-slot span{font:700 12px/1.2 system-ui,sans-serif;color:#f4e7ce;text-align:left;min-height:2.4em;word-break:normal;overflow-wrap:anywhere}
+#inv-panel:not([data-shop-mode="bag"]) .iv-slot em{position:static;order:3;color:#f6d195;font:700 12px/1.2 system-ui,sans-serif;padding:3px 5px;background:#152128;border-radius:6px}
+#inv-panel:not([data-shop-mode="bag"]) .iv-slot b{top:10px;bottom:auto;right:10px;padding:3px 5px;background:#10191f;color:#f6d195;border-radius:5px;font:700 12px system-ui,sans-serif}
+#inv-panel:not([data-shop-mode="bag"]) .iv-slot.sel{outline:2px solid #f6d195;outline-offset:1px}
+#inv-panel:not([data-shop-mode="bag"]) .iv-act{min-height:0;max-height:min(36dvh,235px);overflow:auto;gap:8px;background:#132129;padding:10px 14px 14px;border-color:#98734c80;color:#e8d2ac;font:500 14px system-ui,sans-serif}
+#inv-panel:not([data-shop-mode="bag"]) .iv-act:empty{display:none}
+#inv-panel:not([data-shop-mode="bag"]) .iv-act .t{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font:700 14px/1.3 system-ui,sans-serif;color:#e8d2ac}
+#inv-panel:not([data-shop-mode="bag"]) .iv-trade-preview{width:64px;height:64px;flex:none;background:#263b40;border-radius:8px;overflow:hidden;display:grid;place-items:center;font-size:30px}
+#inv-panel:not([data-shop-mode="bag"]) .iv-trade-preview i{width:100%;height:100%;display:grid;place-items:center;font-style:normal}
+#inv-panel:not([data-shop-mode="bag"]) .iv-trade-preview img{width:100%;height:100%;object-fit:contain}
+#inv-panel:not([data-shop-mode="bag"]) .iv-act button{min-height:44px;color:#172221;background:linear-gradient(#f0ce96,#c89b59);border:1px solid #f6dca8;font:750 13px/1.2 system-ui,sans-serif;border-radius:8px}
+#inv-panel:not([data-shop-mode="bag"]) .iv-act input{background:#152128;border:1px solid #b38749;color:#f6d195;font:600 14px system-ui,sans-serif}
+#inv-panel:not([data-shop-mode="bag"]) .iv-empty{font:500 15px/1.5 system-ui,sans-serif;color:#c1cfca}
+@media(max-width:650px){#inv-panel:not([data-shop-mode="bag"]) .iv-head small{display:none}#inv-panel:not([data-shop-mode="bag"]) .iv-grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(105px,auto);padding:8px 10px;gap:6px}#inv-panel:not([data-shop-mode="bag"]) .iv-slot i{height:58px}#inv-panel:not([data-shop-mode="bag"]) .iv-slot span{font-size:11px}#inv-panel:not([data-shop-mode="bag"]) .iv-head{font-size:20px;padding:10px}}
+@media(orientation:landscape) and (max-height:520px){#inv-panel:not([data-shop-mode="bag"]) .iv-box{height:auto}#inv-panel:not([data-shop-mode="bag"]) .iv-grid{grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:minmax(92px,auto);min-height:95px;padding:6px 9px}#inv-panel:not([data-shop-mode="bag"]) .iv-slot{padding:4px;gap:3px}#inv-panel:not([data-shop-mode="bag"]) .iv-slot i{height:48px}#inv-panel:not([data-shop-mode="bag"]) .iv-slot span{font-size:10px}#inv-panel:not([data-shop-mode="bag"]) .iv-act{padding:6px 9px}#inv-panel:not([data-shop-mode="bag"]) .iv-trade-preview{width:40px;height:40px}#inv-panel:not([data-shop-mode="bag"]) .iv-head{font-size:20px;padding:6px 9px}}
+
 `;
 // [inventory] equip = carry: Raul's raul/items-redo exports setCarriedWeapons({sword, musket}, src) from js/pirateGear.js (he owns the gr sync).
 // Feature-checked: before his branch merges the export is missing and the old gear wear path runs instead. The id is the BASE (a SWORD_IDS /
@@ -140,7 +170,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const el = document.createElement('div'); el.id = 'inv-panel'; el.innerHTML = '<div class="iv-box"><div class="iv-head">🎒 <span class="iv-title">INVENTORY</span><small></small><span class="iv-slots" hidden></span><button class="iv-x" aria-label="Close">✕</button></div><div class="iv-tabs"></div><div class="iv-grid"></div><div class="iv-act"></div></div>';
   document.body.appendChild(el); for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev !== 'keydown' });
-  const $ = (s) => el.querySelector(s); let data = { items: [], maps: [], flags: {}, equipped: {} }, mode = 'bag', tab = 'mine', sel = null, selI = -1, listings = [], busy = false;
+  const $ = (s) => el.querySelector(s); let data = { items: [], maps: [], flags: {}, equipped: {} }, mode = 'bag', tab = 'mine', sel = null, selI = -1, listings = [], busy = false, tradeFilter = "all";
   function infoOf(key) {
     const info = itemInfo(key); if (info?.kind !== 'parrot') return info;
     const p = (data.parrots || []).find(p => 'par:' + p.id === key) || listings.find(l => l.item === key)?.parrot;
@@ -220,6 +250,8 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     else { if (part < A.n) return false; order[a] = B; order[b] = A; }
     if (getSort('inv') !== 'default') setSort('inv', 'default'); saveOrder(); return true; }
   const isIsl = (s) => s?.info?.kind === 'island';
+  const categoryOf = i => ({fish:'fish', valuable:'treasure', map:'treasure', weapon:'weapon', gunacc:'weapon', part:'weapon', parrot:'pet', dup:'cosmetic', island:'goods'}[i?.kind] || 'other');
+  const tradeMatches = i => tradeFilter === 'all' || categoryOf(i) === tradeFilter;
   const shopTakes = (s) => isIsl(s) ? (mode === 'fish' || mode === 'antiques' ? !!s.info.sell?.[mode] : true) : mode === 'fish' ? s.info.kind === 'fish' : mode === 'antiques' ? s.info.kind !== 'fish' && (s.info.antiques | 0) > 0 : true;   // [ruins] 0-price items (shards, gun parts) stay out of the Trader grid
   const price = (s) => isIsl(s) ? (s.info.sell?.[mode] | 0) : mode === 'fish' ? s.info.fish : mode === 'antiques' ? s.info.antiques : 0;
   const sellOn = () => mode === 'fish' ? !!data.flags.fish_sell : mode === 'antiques' ? !!data.flags.antiques_sell : false;
@@ -241,6 +273,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   }
   async function refresh() { await manualDrop()?.syncManual?.(); const r = await pvp()?.inv?.call('inv_state', STARTER_WPN ? {} : { starter: false }); if (r && r.ok) { data = r; window.dispatchEvent(new CustomEvent('pfp-parrot-state', { detail: { parrots: r.parrots || [], equipped: r.parrotEquipped || null } })); syncW(r); if (ACC_ON) { setGunInstances(r.guns || []); const eq = (r.guns || []).find((g) => g.place === 'equip'); if (eq) { /* server is source of truth for equipped acc */ for (const a of GUN_ACC) setGunAcc(accWho(), a.slot, eq.acc?.[a.slot] || null); } else pruneGunAcc(accWho(), (k) => qtyOf(k) > 0); migrateLegacyAcc(); } } if (mode === 'market') { const m = await pvp()?.inv?.call('mkt_browse'); listings = m?.ok && Array.isArray(m.listings) ? sortListings(m.listings) : []; } render(); return r; }
   function render() {
+    el.dataset.shopMode = mode;
     const title = { bag: 'INVENTORY', fish: 'FISH MARKET', antiques: 'TREASURE TRADER', market: 'MARKETPLACE' }[mode]; $('.iv-title').textContent = title;
     const bagState = { owner: !!data.owner, name: pvp()?.name };
     const haulUsed = countBackpackSlots(data.items || [], data.equipped || {});
@@ -248,18 +281,27 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     const meterEl = $('.iv-slots');
     if (BAGCAP_ON && mode === 'bag') { meterEl.hidden = false; meterEl.textContent = meter.text; meterEl.className = 'iv-slots ' + meter.level; }
     else meterEl.hidden = true;
-    $('.iv-head small').textContent = mode === 'bag' ? `${count()} items · ${meter.text} · tap one` : mode === 'market' ? (data.flags.market ? 'buy from pirates · list yours' : 'opens soon') : sellOn() ? 'tap an item to sell' : 'prices coming soon · BANKSY is setting them';
+    $('.iv-head small').textContent = mode === 'bag' ? `${count()} items · ${meter.text} · tap one` : mode === 'market' ? (data.flags.market ? 'Browse listings or sell your own items' : 'Marketplace closed') : sellOn() ? 'Select an item to sell' : 'This counter is not buying yet';
     $('.iv-tabs').innerHTML = mode === 'market' ? `<button data-t="browse" class="${tab === 'browse' ? 'on' : ''}">FOR SALE</button><button data-t="mine" class="${tab === 'mine' ? 'on' : ''}">SELL YOURS</button>` : '';
+    if (mode !== 'bag') {
+      const groups = mode === 'market' && tab === 'browse' ? listings.map(l=>infoOf(l.item)) : slots().filter(shopTakes).map(s=>s.info);
+      const categories = [...new Set(groups.map(categoryOf))];
+      if (!categories.includes(tradeFilter)) tradeFilter = 'all';
+      const labels={fish:'Fish',treasure:'Treasure & maps',weapon:'Weapons & parts',pet:'Pets',cosmetic:'Cosmetics',goods:'Island goods',other:'Other'};
+      $('.iv-tabs').innerHTML += '<label class="iv-filter">Category <select aria-label="Item category"><option value="all">All items</option>' + categories.map(k=>`<option value="${k}"${tradeFilter===k?' selected':''}>${labels[k]}</option>`).join('')+'</select></label>';
+      $('.iv-filter select').onchange = e => { tradeFilter=e.target.value; sel=null; render(); };
+    }
     if (mode === 'bag') $('.iv-tabs').innerHTML = `<button data-sort="1" class="${getSort('inv') !== 'default' ? 'on' : ''}">${SORT_LABEL[getSort('inv')]}</button>`;
-    $('.iv-tabs').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.sort) { setSort('inv', nextSort(getSort('inv'))); if (getSort('inv') === 'default') saveOrder(); sel = null; selI = -1; render(); return; } tab = b.dataset.t; sel = null; render(); });
+    $('.iv-tabs').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.sort) { setSort('inv', nextSort(getSort('inv'))); if (getSort('inv') === 'default') saveOrder(); sel = null; selI = -1; render(); return; } tab = b.dataset.t; tradeFilter='all'; sel = null; render(); });
     const g = $('.iv-grid');
     if (mode === 'market' && tab === 'browse') {
-      g.innerHTML = listings.length ? listings.map(l => { const i = infoOf(l.item) || { icon: '❔', name: l.item, rarity: 'common' };
-        return `<div class="iv-slot${sel === 'L' + l.id ? ' sel' : ''}" data-l="${l.id}" style="border-color:${RARITY_COLOR[i.rarity] || '#6b4a24'}"><em>${formatGoldAmount(l.price)} Booty</em>${icoHtml(l.item, i)}<span>${i.kind ? shortName(i) : i.name}</span><b>${l.qty > 1 ? '×' + l.qty : ''}</b></div>`; }).join('') : '<div class="iv-empty">nothing for sale yet</div>';
+      const shown = listings.filter(l=>tradeMatches(infoOf(l.item)));
+      g.innerHTML = shown.length ? shown.map(l => { const i = infoOf(l.item) || { icon: '❔', name: l.item, rarity: 'common' };
+        return `<div class="iv-slot${sel === 'L' + l.id ? ' sel' : ''}" data-l="${l.id}" role="button" tabindex="0" aria-pressed="${sel === 'L' + l.id}" style="border-color:${RARITY_COLOR[i.rarity] || '#6b4a24'}"><em>${formatGoldAmount(l.price)} Booty</em>${icoHtml(l.item, i)}<span>${i.kind ? shortName(i) : i.name}</span><b>${l.qty > 1 ? '×' + l.qty : ''}</b></div>`; }).join('') : '<div class="iv-empty">No listings in this category</div>';
       g.querySelectorAll('[data-l]').forEach(d => d.onclick = () => { sel = 'L' + d.dataset.l; render(); });
     } else {
-      const list = slots().filter(shopTakes); if (mode === 'fish' || mode === 'antiques') list.sort((a, b) => (price(a) - price(b)) || shortName(a.info).localeCompare(shortName(b.info))); // [v240] cheapest first (BANKSY's shop rule)
-      g.innerHTML = list.length ? list.map(s => `<div class="iv-slot${sel === s.key ? ' sel' : ''}" data-k="${s.key}" style="border-color:${RARITY_COLOR[s.info.rarity] || '#6b4a24'}">${s.info.kind === 'weapon' && data.equipped?.[s.info.slot] === s.key ? '<i class="iv-eq" title="primary">✓</i>' : ''}${mode !== 'bag' && mode !== 'market' ? `<em>${formatGoldAmount(price(s))} Booty</em>` : ''}${icoHtml(s.key, s.info)}<span>${shortName(s.info)}</span><b>${s.qty > 1 ? '×' + s.qty : ''}</b></div>`).join('')
+      const list = slots().filter(s=>shopTakes(s) && (mode === 'bag' || tradeMatches(s.info))); if (mode === 'fish' || mode === 'antiques') list.sort((a, b) => (price(a) - price(b)) || shortName(a.info).localeCompare(shortName(b.info))); // [v240] cheapest first (BANKSY's shop rule)
+      g.innerHTML = list.length ? list.map(s => `<div class="iv-slot${sel === s.key ? ' sel' : ''}" data-k="${s.key}" role="button" tabindex="0" aria-pressed="${sel === s.key}" style="border-color:${RARITY_COLOR[s.info.rarity] || '#6b4a24'}">${s.info.kind === 'weapon' && data.equipped?.[s.info.slot] === s.key ? '<i class="iv-eq" title="primary">✓</i>' : ''}${mode !== 'bag' && mode !== 'market' ? `<em>${formatGoldAmount(price(s))} Booty</em>` : ''}${icoHtml(s.key, s.info)}<span>${shortName(s.info)}</span><b>${s.qty > 1 ? '×' + s.qty : ''}</b></div>`).join('')
         : `<div class="iv-empty">${mode === 'fish' ? 'no fish yet · cast a line at Grandpa Gill\'s dock' : mode === 'bag' ? 'empty · dig treasure, fish, explore the island' : 'nothing this shop buys'}</div>`;
       if (mode === 'bag' && list.length) { el.classList.toggle('iv-moving', moveFrom >= 0); // [inv-arrange]
         const eqCell = (sl) => { const k = eqKey(sl), s = k && slots().find(x => x.key === k); const eg = sl === 'musket' ? eqGun() : null; const leg = s?.info?.rarity === 'legendary' ? ' iv-leg' : '';
@@ -281,7 +323,15 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         dragSetup(g);
       } else { el.classList.remove('iv-moving'); g.classList.remove('iv-has-eqs'); g.querySelectorAll('[data-k]').forEach(d => d.onclick = () => { sel = d.dataset.k; render(); }); }
     }
+    if(mode!=='bag'){
+      g.querySelectorAll('[data-k],[data-l]').forEach(d=>d.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();d.click();} });
+    }
     actions();
+    if(mode!=='bag'&&sel){
+      const l=sel.startsWith('L')? listings.find(x=>'L'+x.id===sel):null;
+      const item=l? {key:l.item,info:infoOf(l.item)} : slots().find(x=>x.key===sel);
+      if(item?.info){ const title=$('.iv-act .t'); if(title){ const icon=document.createElement('div'); icon.className='iv-trade-preview';icon.innerHTML=icoHtml(item.key,item.info);title.prepend(icon); } }
+    }
     try { dispatchEvent(new CustomEvent('pfp-inv-render', { detail: { el, mode } })); } catch {} // [v349 money-makers] ISLAND GOODS strip + SELL
   }
   // [v335] BANKSY t1780u / t1783u / t1784u: GIVE TO A PIRATE for any item, weapons included (one copy; a musket's gid carries its fitted
@@ -451,7 +501,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     menu.querySelectorAll('[data-m]').forEach(b => b.onclick = (e) => { e.stopPropagation(); const t = acts[+b.dataset.m]; menuClose(); t?.click(); });
     menu.addEventListener('pointerdown', (e) => e.stopPropagation()); setTimeout(() => addEventListener('pointerdown', menuClose, { once: true }), 0); }
   function menuClose() { menu?.remove(); menu = null; }
-  function open(m = 'bag') { mode = m; tab = m === 'market' ? 'browse' : 'mine'; sel = null; selI = -1; moveFrom = -1; moveAmt = 0; splitAsk = false; menuClose(); el.classList.add('on'); render(); refresh(); }
+  function open(m = 'bag') { tradeFilter='all'; mode = m; tab = m === 'market' ? 'browse' : 'mine'; sel = null; selI = -1; moveFrom = -1; moveAmt = 0; splitAsk = false; menuClose(); el.classList.add('on'); render(); refresh(); }
   function close() { picker.close(); cancel(); menuClose(); moveFrom = -1; splitAsk = false; el.classList.remove('on'); }
   // [shop-crash] 'pfp-shop' is shared: js/islandShop.js (Pet Store / Crew Shop / gear / weapon shops) fires it with { open, vendor } on EVERY
   // open AND close. Only the plaza shop triggers (js/island/areas/invShops.js) send { shop }; anything else used to pop the INVENTORY over the shop.

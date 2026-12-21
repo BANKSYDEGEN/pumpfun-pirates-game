@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {readFileSync} from 'node:fs';
+import {fakeDom} from './helpers/fakeDom.mjs';
+import {BTN,padAction,resolve} from '../js/gamepad.js';
+const dom=fakeDom({search:'?coast=1'});
+const {createWalker}=await import('../js/onfoot/walker.js');
+const {createCanoe,SAIL,islandSpawnRing}=await import('../js/dock/canoe.js');
+const F=await import('../js/island/foot.js'),CO=await import('../js/island/coast.js');
+const {insideSafeZoneH}=await import('../js/island/safeZones.js');
+const {openSeaOutsideTerrain}=await import('../js/dock/world.js');
+const layout={FM:F,harborToFoot:CO.fromHarbor};
+const scenario=(low,override={})=>{
+ const canvas=dom.doc.createElement('canvas'),camera=new T.PerspectiveCamera(),scene=new T.Scene();
+ const pirate={object:new T.Group(),update(){}};
+ const world={ground:(x,z)=>F.H(...CO.fromHarbor(x,z)),water:(x,z)=>F.waterAt(...CO.fromHarbor(x,z)),blocked:(x,z)=>{const [fx,fz]=CO.fromHarbor(x,z);return !openSeaOutsideTerrain(F,x,z,fx,fz)&&(!F.insideTerrainWalkGrid(fx,fz)||F.hitCollider(fx,fz));},...override};
+ const walker=createWalker({camera,canvas,world,pirate,touch:low,low,canExplore:()=>true});
+ const ship={x:0,z:0,yaw:0,alive:true,sinking:0,anchor:true,speed:0,sail:0,turn:0,mesh:{userData:{beam:10,len:32}}};
+ [ship.x,ship.z]=islandSpawnRing(24,SAIL.r*.7).find(([x,z])=>world.ground(x,z)<-12&&!insideSafeZoneH(x,z));
+ const dock={mode:'sea',berths:[]},controls={enabled:true};
+ const canoe=createCanoe({scene,layout,walker,pirate,world,waveY:(x,z)=>world.water(x,z)||0,low,touch:low,canvas});
+ let onFoot=false;
+ const ctx={s:ship,docking:dock,walker,controls,
+  goSwimAt(x,z,yaw){walker.enter(x,z,yaw);onFoot=true;return true;},
+  walkerExit(){walker.exit();onFoot=false;},
+  goAboard(){walker.exit();onFoot=false;}
+ };
+ const prompts=()=>canoe.prompts({s:ship,onFoot,W:walker.w,docking:dock});
+ const run=(n=1)=>{for(let i=0;i<n;i++){canoe.tick(1/60,{s:ship,joy:walker.w.joy,camera,controls,pirateObj:pirate.object});if(onFoot)walker.update(1/60);}};
+ const find=(p,tag)=>[p?.a,p?.b,p?.c].find(x=>x?.tag===tag);
+ return {canoe,walker,world,ship,ctx,prompts,run,find,camera,get onFoot(){return onFoot;}};
+};
+for(const low of [false,true])test(`${low?'Low':'High'} actual canoe + Walker exit to open sea, dive, surface and climb back three times`,()=>{
+ const g=scenario(low),{canoe,walker,world,ship,ctx,prompts,run,find}=g,w=walker.w,d=walker.freeSwim;
+ assert.equal(canoe.act('launchCanoe',ctx),true);
+ const anchor=[ship.x,ship.z,ship.yaw];
+ // Paddle enough that the ship is no longer the immediate boarding target.
+ canoe.onKey({code:'KeyW'},true);run(220);canoe.onKey({code:'KeyW'},false);run(110);
+ assert.ok(Math.hypot(canoe.state.cx-ship.x,canoe.state.cz-ship.z)>25);
+ assert.equal(insideSafeZoneH(canoe.state.cx,canoe.state.cz),false);
+ const boat=[canoe.state.cx,canoe.state.cz,canoe.state.cyaw];
+ assert.equal(F.insideTerrainWalkGrid(...CO.fromHarbor(...boat.slice(0,2))),false,'boat is outside authored terrain grid');
+ for(let n=0;n<3;n++){
+   const a=find(prompts(),'leaveCanoeSwim');assert.ok(a&&!a.disabled);
+   assert.equal(resolve(padAction('foot',a.key==='E'?BTN.A:a.key==='Q'?BTN.X:BTN.Y),{prompt:[true,true,true]}),a.key==='E'?'promptA':a.key==='Q'?'promptB':'promptC');
+   assert.equal(canoe.act(a.tag,ctx),true);assert.equal(canoe.mode,'afloat');assert.equal(g.onFoot,true);assert.ok(w.body.swim);
+   assert.ok(canoe.mesh.visible);assert.ok(canoe.hullCap());assert.ok(canoe.hullCap().speed===0);
+   const start=[w.x,w.z];assert.ok(d.canEnter());assert.ok(d.enter());run(70);
+   assert.ok(d.depth>1.82);assert.ok(g.camera.position.y<world.water(g.camera.position.x,g.camera.position.z));
+   assert.equal(find(prompts(),'boardCanoeWater'),undefined);assert.equal(canoe.act('boardCanoeWater',ctx),false);
+   // Dive deeper while floating on the same spot. No boat movement from swim keys.
+   d.diveDeeper();run(60);assert.ok(d.depth>3);d.rise();run(120);assert.equal(d.active,false);
+   assert.equal(w.body.swim,true);assert.deepEqual([w.x,w.z],start);
+   const b=find(prompts(),'boardCanoeWater');assert.ok(b);assert.equal(b.key,'E');
+   assert.equal(canoe.act(b.tag,ctx),true);assert.equal(g.onFoot,false);assert.equal(canoe.mode,'canoe');run(2);
+   assert.ok(pirateSeat(canoe,walker));assert.deepEqual([canoe.state.cx,canoe.state.cz,canoe.state.cyaw],boat);
+   assert.deepEqual([ship.x,ship.z,ship.yaw],anchor);assert.equal(ship.anchor,true);assert.equal(ship.speed,0);assert.equal(ship.sail,0);
+ }
+ // Stale requests cannot create a second canoe or move the ship.
+ assert.equal(canoe.act('boardCanoeWater',ctx),false);
+});
+function pirateSeat(canoe,walker){return canoe.mode==='canoe'&&!walker.w.active;}
+test('reboard is surface-only and reach-limited; distant swimmer can return directly to anchored ship',()=>{
+ const g=scenario(false),{canoe,walker,ctx,run,ship}=g;
+ assert.ok(canoe.act('launchCanoe',ctx));assert.ok(canoe.act('leaveCanoeSwim',ctx));
+ const anchor=[ship.x,ship.z,ship.yaw],w=walker.w;
+ walker.enter(w.x+200,w.z,w.yaw);
+ assert.equal(canoe.act('boardCanoeWater',ctx),false);assert.equal(canoe.mode,'afloat');assert.ok(canoe.mesh.visible);
+ walker.enter(ship.x+(canoe.state.cx>ship.x?-7:7),ship.z,0);
+ const board=g.find(g.prompts(),'boardShipSwim');assert.ok(board);
+ assert.ok(canoe.act(board.tag,ctx));assert.equal(canoe.mode,'sea');assert.equal(canoe.mesh.visible,false);
+ assert.deepEqual([ship.x,ship.z,ship.yaw],anchor);
+});
+test('cannot dismount into blocked or shallow water, or while steering quickly',()=>{
+ for(const override of [{blocked:()=>true},{water:(x,z)=>F.H(...CO.fromHarbor(x,z))+.5}]){
+   const g=scenario(false,override);assert.ok(g.canoe.act('launchCanoe',g.ctx));
+   assert.equal(g.find(g.prompts(),'leaveCanoeSwim'),undefined);assert.equal(g.canoe.act('leaveCanoeSwim',g.ctx),false);
+ }
+ const g=scenario(false);g.canoe.act('launchCanoe',g.ctx);
+ g.canoe.onKey({code:'KeyW'},true);g.run(100);
+ assert.equal(g.canoe.act('leaveCanoeSwim',g.ctx),false);assert.equal(g.canoe.mode,'canoe');
+});
+test('dock entry allows visual exploration everywhere in harbor, routes same E/Q/H actions and does not change safe-zone combat',()=>{
+ const ix=readFileSync(new URL('../js/dock/index.js',import.meta.url),'utf8');
+ assert.match(ix,/return where==='harbor'&&!pv.spectating;/);
+ assert.match(ix,/setActs\(mk\(cp\?\.a, 'E'\), mk\(cp\?\.b, 'Q'\), mk\(cp\?\.c, 'H'\)\)/);
+ assert.match(ix,/cp\?\.a\?\.tag==='boardCanoeWater'/);
+ assert.match(ix,/inSafe: \(x, z\) => insideSafeZoneH\(x, z\)/);
+});
+
+test('open sea outside the terrain grid is navigable within sailing disc, never outside it or on a dry/collision edge',()=>{
+ const [x,z]=islandSpawnRing(24,SAIL.r*.7).find(([x,z])=>{const [fx,fz]=CO.fromHarbor(x,z);return !F.insideTerrainWalkGrid(fx,fz)&&F.H(fx,fz)<-12;});
+ const [fx,fz]=CO.fromHarbor(x,z);assert.equal(openSeaOutsideTerrain(F,x,z,fx,fz),true);
+ assert.equal(openSeaOutsideTerrain(F,SAIL.cx+SAIL.r+2,SAIL.cz,fx,fz),false);
+ assert.equal(openSeaOutsideTerrain({...F,hitCollider:()=>true},x,z,fx,fz),false);
+ assert.equal(openSeaOutsideTerrain({...F,H:()=>0},x,z,fx,fz),false);
+ assert.equal(openSeaOutsideTerrain({...F,insideTerrainWalkGrid:()=>true},x,z,fx,fz),false);
+ assert.equal(openSeaOutsideTerrain(F,x,z,0,0),false);
+});

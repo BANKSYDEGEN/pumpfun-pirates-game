@@ -54,6 +54,50 @@ const CSS = `
 #mm-dive-water{display:none;position:fixed;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at 50% 48%,#5cb6c40d 12%,#14445b52 60%,#092b4acc 100%)}
 #mm-dive-water.on{display:block}
 @media (max-width:600px){#mm-card{width:100vw;max-height:calc(100vh - var(--safe-t,0px) - 10px);border-radius:14px 14px 0 0;align-self:flex-end;padding:12px 12px calc(var(--safe-b,0px) + 14px)}#mm-card h2{font-size:34px}.mm-row{font-size:20px}.mm-row .g{font-size:22px}}
+/* The trade and job panels share the other harbor counters' brass/navy finish.
+   HUD, dive timing and all runtime interaction logic are unaffected. */
+#mm-modal{background:#0b121aba}
+#mm-card{box-sizing:border-box;width:min(650px,95vw);max-height:calc(100dvh - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom));background:linear-gradient(145deg,#293536,#121d24);color:#e9e1d0;border:2px solid #b38749;border-radius:14px;box-shadow:inset 0 0 0 3px #10191d,0 18px 45px #0009;padding:16px}
+#mm-card h2{font:700 clamp(25px,5vw,34px)/1.1 Georgia,serif;color:#f6d195;text-shadow:none;margin-right:46px}
+#mm-card h3{font:700 16px Georgia,serif;color:#f6d195;margin:8px 0}
+#mm-card .mm-sub{font:500 13px/1.45 system-ui,sans-serif;color:#c2d0cd;margin:6px 45px 11px 0}
+#mm-x{border-radius:9px;border:1px solid #b38749;background:#10191f;color:#f6d195;font:600 22px system-ui,sans-serif}
+#mm-card .mm-tabs{gap:6px;flex-wrap:wrap}
+#mm-card .mm-tabs button,#mm-card .mm-btn{font:750 13px/1.25 system-ui,sans-serif;min-height:44px;white-space:normal;color:#172221;background:linear-gradient(#f0ce96,#c89b59);border:1px solid #f6dca8;border-radius:8px;padding:8px 11px}
+#mm-card .mm-tabs button{background:#14212a;color:#efdbb7;border-color:#98734c80}
+#mm-card .mm-tabs button.on{background:#e4c190;color:#16211c;border-color:#f6d195}
+#mm-card .mm-btn.grn{background:#366148;color:#e3f9df;border-color:#69a57d}
+#mm-card .mm-btn.red{background:#643a36;color:#ffe2cf;border-color:#b57665}
+#mm-card .mm-btn:disabled{opacity:1;color:#9fb0ab;background:#26363b;border-color:#546762;cursor:default}
+#mm-card .mm-row{background:linear-gradient(145deg,#293b43,#16232b);border:1px solid #6c7e7b8c;border-radius:10px;font:600 14px/1.3 system-ui,sans-serif;gap:10px;padding:10px;color:#f3e9d3}
+#mm-card .mm-row .tx small{font:500 12px/1.4 system-ui,sans-serif;color:#bccfc9}
+#mm-card .mm-row .ic{width:54px;height:54px;display:grid;place-items:center;background:radial-gradient(ellipse,#3e565a,#15262d);border-radius:8px;overflow:hidden}
+#mm-card .mm-row .ic img,#mm-card .mm-ingredient .ic img{width:100%;height:100%;object-fit:contain}
+#mm-card .mm-row .g{font:700 15px/1.2 system-ui,sans-serif;color:#f6d195}
+#mm-card .mm-note{font:500 13px/1.45 system-ui,sans-serif;color:#c5d1cc}
+#mm-card .mm-inline input,#mm-card .mm-inline select{font:600 14px/1.3 system-ui,sans-serif;background:#132129;border:1px solid #ac925d;color:#f6d195}
+#mm-card .mm-chip{font:650 12px/1.3 system-ui,sans-serif;background:#1d343b;border:1px solid #748781;color:#e7d4ae}
+#mm-card .mm-prac,#mm-card .mm-rum-feedback{font:600 12px/1.4 system-ui,sans-serif;color:#d7e8d9;background:#263c36;border:1px solid #728d7570;padding:8px 10px}
+#mm-card .mm-rum-path{gap:5px}
+#mm-card .mm-rum-path li{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:44px;color:#c9d4cf;background:#16282f;border:1px solid #667d7980;font:600 11px/1.25 system-ui,sans-serif;padding:5px}
+#mm-card .mm-rum-path li b{font:700 13px/1 system-ui,sans-serif;color:#d8b579}
+#mm-card .mm-rum-path li.done{background:#22392f;border-color:#5a8f73;color:#c6edcf}
+#mm-card .mm-rum-path li[aria-current=step]{background:#e6c38c;color:#1c2b29;border-color:#f4dca7}
+#mm-card .mm-rum-path li[aria-current=step] b{color:#473821}
+#mm-card .mm-ingredients{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#mm-card .mm-ingredient{display:flex;align-items:center;gap:8px;padding:9px;background:#182a31;border:1px solid #6c7e7b;border-radius:9px;font:650 13px system-ui,sans-serif}
+#mm-card .mm-ingredient .ic{flex:none;width:45px;height:45px;display:grid;place-items:center}
+#mm-card .mm-ingredient small,#mm-card .mm-ing-status{display:block;font:600 11px/1.3 system-ui,sans-serif;margin-top:4px;color:#c2d0cd}
+#mm-card .mm-ing-status{color:#a1d9ac}
+#mm-card .mm-ingredient.missing{border-color:#b17c52}
+#mm-card .mm-ingredient.missing .mm-ing-status{color:#f3b98f}
+#mm-card .mm-yield{display:block;color:#f6d195;font:650 12px/1.3 system-ui,sans-serif;margin:5px 0 2px}
+#mm-card .mm-countdown{display:block;color:#f6d195;font:700 23px/1.3 system-ui,sans-serif;margin-top:5px}
+#mm-card .mm-bar{height:12px;border:1px solid #6d877c;background:#10191f;margin:8px 0 3px}
+#mm-card .mm-bar i{background:linear-gradient(90deg,#519968,#badd95)}
+#mm-card button:focus-visible,#mm-card input:focus-visible,#mm-card select:focus-visible{outline:2px solid #f6d195;outline-offset:2px}
+@media(max-width:600px){#mm-card{align-self:center;width:95vw;padding:12px;border-radius:13px}#mm-card .mm-row{padding:8px;gap:7px}#mm-card .mm-ingredient{padding:7px;gap:6px}#mm-card .mm-ingredient .ic{width:33px;height:33px}}
+
 `;
 export function createMMUi({ onClose } = {}) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
