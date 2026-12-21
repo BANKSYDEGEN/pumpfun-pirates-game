@@ -80,10 +80,17 @@ export function createSkullGate(low,origin,uTime,rockIndex){
   for(const [o,name] of [[skull,'skull_bone'],[base,'skull_jaw'],[fire,'skull_beacons']]){
     o.name=name;o.userData.noMerge=true;o.receiveShadow=o!==fire;group.add(o);
   }
+  // The same arch / jaw silhouette at sailing distance, without the
+  // dense High-only teeth, stonework and fittings. Never index this visual
+  // proxy for physics: the original base keeps its exact collision surface.
+  const remoteBase=low?null:new THREE.Mesh(dressing(true,null),mat);
+  if(remoteBase){remoteBase.name='skull_jaw_far';remoteBase.userData.noMerge=true;
+    remoteBase.receiveShadow=true;group.add(remoteBase);base.visible=false;}
   let loading=null, fine=null, wantsFine=false;
   function showDetail(){
     skull.visible=!(fine&&wantsFine);
     if(fine)fine.visible=wantsFine;
+    if(remoteBase){remoteBase.visible=!wantsFine;base.visible=wantsFine;}
   }
   function detail(){
     if(low)return;

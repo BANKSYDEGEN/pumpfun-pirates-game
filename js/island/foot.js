@@ -872,13 +872,20 @@ export function chunkGeo(ci, cj, step) {
   // The source is smaller than one 32 m far tile. Preserve its native 4 m
   // bed at distance so the still-visible water cannot float above a chord.
   const summitFar=fine>=4 && overlaps(summitRect);
+  // The 16/32m ship-view grid formerly cut away the side of Skull Peak,
+  // revealing a detached skull on a much smaller hill. Resolve only the
+  // support shoulder around the original carving to the native 4m lattice.
+  // Preserve every authoritative height/terrain edit and the near cave cut.
+  const skullSupportRect={x0:SKULL.x-32,x1:SKULL.x+36,z0:SKULL.z-20,z1:SKULL.z+48};
+  const skullFar=fine>=4 && overlaps(skullSupportRect);
+  const farTile=(x,z,r)=>x+fine*G>r.x0&&x<r.x1&&z+fine*G>r.z0&&z<r.z1;
   const wfTrace = fine===2 && overlaps({x0:-388,x1:-218,z0:-224,z1:-50});
-  const lipN = summitFar ? fine : !lips.length && !skullTrace && !wfTrace ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  const lipN = summitFar || skullFar ? fine : !lips.length && !skullTrace && !wfTrace ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
   const inLip = (a, b) => {
     if (!lipN || a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return false;
     const x = X0 + (i0 + a * fine) * G, z = Z0 + (j0 + b * fine) * G;
-    if(summitFar)return x+fine*G>summitRect.x0 && x<summitRect.x1 &&
-      z+fine*G>summitRect.z0 && z<summitRect.z1;
+    if(summitFar||skullFar)return (summitFar&&farTile(x,z,summitRect))||
+      (skullFar&&farTile(x,z,skullSupportRect));
     if (lips.some(r => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1)) return true;
     if(wfTrace&&waterfallWalkDistance(x+4,z+4)<9.7)return true;
     if (!skullTrace || x < skullLip.x0 || x >= skullLip.x1 || z < skullLip.z0 || z >= skullLip.z1) return false;
@@ -2455,6 +2462,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const root = new THREE.Group(); root.name = 'foot'; scene.add(root);
   const F = [];                                                  // torch / lamp / fire flame spots
   const NCX = Math.ceil(NX / CH), NCZ = Math.ceil(NZ / CH), chunks = [];
+  const skullCi=Math.floor((SKULL.x-X0)/(G*CH)),skullCj=Math.floor((SKULL.z-Z0)/(G*CH));
   const terrainMat = groundMaterial(shoreTerrain || MATS.toon, low, SKULL);
   for (let cj = 0; cj < NCZ; cj++) for (let ci = 0; ci < NCX; ci++) {
     const cx = X0 + (ci * CH + Math.min(CH, NX - ci * CH) / 2) * G, cz = Z0 + (cj * CH + Math.min(CH, NZ - cj * CH) / 2) * G;
@@ -2463,7 +2471,10 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const mesh = new THREE.Mesh(EMPTY_CHUNK_GEO, terrainMat); mesh.receiveShadow = !low; mesh.name = `chunk_${ci}_${cj}`; mesh.visible = false;
     const [tlx0, tlz0] = worldToTown(X0 + ci * CH * G, Z0 + cj * CH * G), [tlx1, tlz1] = worldToTown(X0 + Math.min(NX, ci * CH + CH) * G, Z0 + Math.min(NZ, cj * CH + CH) * G);
     const urban = Math.max(tlx0, tlx1) >= PAVE_TOWN_BB.lx0 && Math.min(tlx0, tlx1) <= PAVE_TOWN_BB.lx1 && Math.max(tlz0, tlz1) >= PAVE_TOWN_BB.lz0 && Math.min(tlz0, tlz1) <= PAVE_TOWN_BB.lz1; // [ground-lowres] keep town chunks on the 4 m LOD (LOW would otherwise use 8 m even at the camera)
-    chunks.push({ ci, cj, cx, cz, mesh, geos: {}, lod: -1, urban }); root.add(mesh);
+    // A five-tile cross keeps the distant summit attached to the mountain
+    // and its adjoining shoulders at compact/Low ship sight range.
+    const skullBackdrop=low&&Math.abs(ci-skullCi)+Math.abs(cj-skullCj)<=1;
+    chunks.push({ ci, cj, cx, cz, mesh, geos: {}, lod: -1, urban, skullBackdrop }); root.add(mesh);
   }
   CHUNKS = chunks; // [terrain-edit] TERRAIN.set rebuilds the touched ones
   // terrain LOD steps by chunk distance (centre - 160 m): High 4 / 8 / 16 / 32 m grid, Low 8 / 16 / 32 m
@@ -2648,7 +2659,12 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     if (imFlow.instanceColor) imFlow.instanceColor.needsUpdate = true;
   }
   // flames + flickering point lights (High: the nearest few torches get a real light)
-  if(skullRock?.gate)root.add(skullRock.gate.group);
+  // The landmark belongs to the mountain's streamed terrain. The skull
+  // must never float on its own while a distant ship's support chunk is
+  // culled or waiting for the compact-device cold-chunk budget.
+  const skullTerrainChunk=chunks.find(c=>c.ci===skullCi&&c.cj===skullCj);
+  if(skullRock?.gate){skullRock.gate.group.visible=false;root.add(skullRock.gate.group);}
+  if(vault)vault.root.visible=false;
   const flames = buildFlames(F, uTime); root.add(flames);
   // Keep these cliff-side markers on their actual visible terrain triangles.
   // Bind both toolkit LODs, or the baked procedural body/outline vertex ranges.
@@ -2722,6 +2738,10 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       foliageTerrainRev = TERRAIN.rev;
       lastP.set(1e9, 0, 0); lastG.set(1e9, 0, 0); allDone = false;
     }
+    // The same low-poly native terrain stays resident with the skull from
+    // ordinary sailing distance; high-detail scenery is still never loaded
+    // here. 32m grid plus the local 4m support shoulder, at most five chunks.
+    const keepSkullBackdrop=low&&!all&&(cam.x-SKULL.x)**2+(cam.z-SKULL.z)**2<920**2;
     let chunkBuilds = 0; // [dock-lag]
     let cold = null;
     if (paceColdChunks && !all) {
@@ -2729,7 +2749,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       for (const c of chunks) {
         if (c.lod >= 0) continue;
         const d2 = (c.cx - cam.x) ** 2 + (c.cz - cam.z) ** 2;
-        if (d2 > maxD2 || (nearest.length === coldLimit && d2 >= nearest[coldLimit-1].d2)) continue;
+        if ((d2 > maxD2 && !(keepSkullBackdrop&&c.skullBackdrop)) || (nearest.length === coldLimit && d2 >= nearest[coldLimit-1].d2)) continue;
         let i=nearest.length; while (i && nearest[i-1].d2>d2) i--;
         nearest.splice(i,0,{c,d2}); if (nearest.length>coldLimit) nearest.pop();
       }
@@ -2737,7 +2757,8 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     }
     const dropChunkR = VIEW_R + (low ? 90 : 220);
     for (const c of chunks) { const d = Math.hypot(c.cx - cam.x, c.cz - cam.z) - 160;
-      if (!all && d > VIEW_R) {
+      const extended=keepSkullBackdrop&&c.skullBackdrop&&d>VIEW_R;
+      if (!all && d > VIEW_R && !extended) {
         c.mesh.visible = false;
         if (c.lod >= 0 && d > dropChunkR) {
           for (const g of Object.values(c.geos)) if (g && g !== EMPTY_CHUNK_GEO) g.dispose();
@@ -2745,11 +2766,13 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
         }
         continue;
       }
-      let lv = all ? 4 : LODS[0][1]; if (!all) for (const [r, s] of LODS) if (d >= r) lv = s; if (c.urban && lv > 1) lv = 1; // [ground-lowres] paved streets / floors stay on the 4 m grid at every quality
+      let lv = all ? 4 : LODS[0][1]; if (!all) for (const [r, s] of LODS) if (d >= r) lv = s; if (extended)lv=8;else if (c.urban && lv > 1) lv = 1; // [ground-lowres] paved streets / floors stay on the 4 m grid at every quality
       if (c.lod !== lv) { if (!c.geos[lv] && !all && (c.lod >= 0 ? (chunkBuilds >= 1 || cold) : (cold && !cold.has(c)))) { c.mesh.visible = c.lod >= 0; continue; }   // keep cached terrain visible; cold chunks stay hidden until built
         if (!c.geos[lv]) chunkBuilds++; c.geos[lv] = c.geos[lv] || chunkGeo(c.ci, c.cj, lv); c.mesh.geometry = c.geos[lv]; c.lod = lv;
         if (low && !all) { for (const k of Object.keys(c.geos)) if (+k !== lv) { c.geos[k]?.dispose?.(); delete c.geos[k]; } } }
       c.mesh.visible = true; }
+    if(skullRock?.gate)skullRock.gate.group.visible=!!skullTerrainChunk?.mesh.visible;
+    if(vault)vault.root.visible=!!skullTerrainChunk?.mesh.visible;
     if (all) { if (!allDone) { fill(0, 0, true); for (const b of BUCKETS) if (b.kinds.includes('ferns') || b.kinds.includes('rocks')) b.m.count = 0; if (imFlow) imFlow.count = 0; allDone = true; lastP.set(1e9, 0, 0); } }
     else { allDone = false;
       if (cam.distanceTo(lastP) > 6) { fill(cam.x, cam.z); lastP.copy(cam); }

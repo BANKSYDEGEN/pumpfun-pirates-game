@@ -1,6 +1,7 @@
 import { gfxFlags } from '../phoneMode.js';
 import { berthLabel } from '../dock/berthLabels.js';
-import { BOARDWALK as BEACH_BOARDWALK } from './coast.js';
+import { ladderCatalog } from '../dock/ladders.js';
+import { BOARDWALK as BEACH_BOARDWALK, FOOT_SWIM } from './coast.js';
 import { VILLAGE_ON } from './village.js';
 import { hqParts, petShellParts, gableVertices } from '../pumpfun/model.js';
 import { HQ, HQ_WALLS, HQ_OUTWORKS, HQ_TRENCH, TOKEN_BOARD_SPOTS, PET_SHOP, PET_LOT, PET_STORE, PET_WALLS, PET_PROPS, petFloor, HQ_WALK_DECKS } from '../pumpfun/site.js';
@@ -272,6 +273,31 @@ export function plazaAwningPanels({ width, depth, wallHeight, fall, panels, main
 // builder: h = foot.js kit helpers (merged toon kit: every stone piece shares the masonry surface layer, 0 extra materials)
 // [Timothy] material library (js/island/libTex.js): masonry walls = stone_ashlar (MASON 11 -> the library via look.js), quoins / lintels /
 // string courses = stone_trim, timber = timber, awnings + stall canvas = awning_cloth, rope coils = rope (aMat 20 + library id)
+// The mobile docks GLB is the Blender LOD1, which deliberately omitted
+// every ladder. Recreate just the functional ladder art in the existing
+// merged coast batch, from the same catalogue used by swim/climb.
+export function buildDockRescueLadders({k,W,box,M,at,low,hasDockKit}) {
+  if(!low && hasDockKit)return [];
+  const ladders=ladderCatalog({PV:{BOARDWALK,JETTY,JETTIES,bwY}});
+  const bottom=FOOT_SWIM.seaY-1.2;
+  for(const L of ladders){
+    const y=L.yTop,top=y+.68, yaw=Math.atan2(L.out[0],L.out[1]);
+    k.detail('rescue_ladder_'+L.id,()=>at(...L.rung,yaw,()=>{
+      for(const x of [-.29,.29]){
+        W(k,box(.09,top-bottom,.095),0x8c7456,26,M(x,(top+bottom)*.5,0),false);
+        // Dark galvanized/aged hoops are visible looking down from a deck,
+        // not merely a pair of poles submerged in the water.
+        W(k,box(.095,.09,.40),0x726858,0,M(x,top-.045,-.155),false);
+        W(k,box(.095,.64,.095),0x726858,0,M(x,y+.32,-.31),false);
+        W(k,box(.12,.10,.32),0x65584a,0,M(x,y-.31,-.11),false);
+      }
+      for(let r=bottom+.30;r<y-.08;r+=.32)
+        W(k,box(.59,.078,.10),0xb49a72,26,M(0,r,0),false);
+    },0));
+  }
+  return ladders;
+}
+
 export function buildPlazaV2(h) {
   const { k, W, box, cyl, M, at, barrel, crate, sacks, torchPost, stall, addBox, addCirc, T, F, A, low, C, yaw0, deckY } = h, Y0 = STREET_Y;   // everything stands on the slab top
   const signs = [], MASON = 11, TRIM = 22, TIMBER = 26, ROPE = 31, CLOTH = 32, STONES = [0xc9bfae, 0xb9b2a6, 0xd6c7a8, 0xa99f90], QUOIN = 0x8a837a;
@@ -640,6 +666,9 @@ export function buildPlazaV2(h) {
       at((a + b) / 2, B.lz1 - 0.2, 0, () => { W(k, box(Math.hypot(L, ya - yb), 0.14, 0.14), C.WOOD_D, 2, M(0, 0.95, 0, 0, 0, -ang), false);
         for (let x = -L / 2 + 0.3; x <= L / 2; x += 2.5) W(k, cyl(0.07, 0.08, 1.0, 5), C.WOOD_D, 2, M(x, 0.45 + x * Math.tan(-ang), 0), false); }, (ya + yb) / 2);
       for (let x = a + 6; x < b - 3; x += 12) { const [bx, bz] = T(x, B.lz1 - 0.9); W(k, cyl(0.28, 0.34, 0.8, 8), C.IRON, 0, M(bx, bwY(x) + 0.4, bz), false); addCirc(bx, bz, 0.4); } } }
+  // Full-detail baked docks already contain their own ladders; neither the
+  // mobile replacement nor the no-GLB fallback adds colliders or new prompts.
+  buildDockRescueLadders({k,W,box,M,at,low,hasDockKit:!!DOCKS_KIT});
   // One surface contract feeds both the above walk deck and these matching
   // splayed oak filler planks. Keep the original sea rail and dock props.
   for(const j of BOARDWALK_JOIN){
