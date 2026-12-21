@@ -4,7 +4,7 @@ import { createPortableFishingHud } from './portableFishingHud.js';
 import { confirmedRod, confirmedRodOwned } from '../collectionAuthority.js';
 import {createDeepTreasure, diveTelemetry} from './deepTreasure.js';
 import { createScubaOxygen, scubaExposure } from './scubaOxygen.js';
-import { confirmedScuba, confirmedScubaOwned, confirmedCollectionOwner, confirmedCollection } from '../collectionAuthority.js';
+import { confirmedScuba, confirmedScubaOwned, confirmedCollectionOwner, confirmedCollection, showAdminOwnAura } from '../collectionAuthority.js';
 import { createAutoScuba, scubaOutfitWanted } from './autoScuba.js';
 import {privateRoomWeather} from '../weatherRoofs.js';
 import { setCasinoFootProbe } from '../island/casinoLazy.js';
@@ -217,7 +217,8 @@ export async function createDock(ctx) {
   function auraWalletWritten(){auraWallet=walletSession()?.wallet||'';auraWalletRead=performance.now();}
   const nftAura=createNftAura({low:LOW,local:()=>pirate.object,peers:()=>fnet.peers,net:myId,
     wallet:()=>{if(performance.now()-auraWalletRead>=3000)auraWalletWritten();return auraWallet;},
-    room:()=>ctx.pvp()?.harborInstance||'',enabled:()=>!ON_PORTAL&&game.nftAura!==false,call:invApi});
+    room:()=>ctx.pvp()?.harborInstance||'',enabled:()=>!ON_PORTAL,showSelf:()=>showAdminOwnAura(confirmedCollectionOwner()||ownerAllSkins()),call:invApi});
+  addEventListener('pfp-wallet-rescan',()=>nftAura.recheck());
   const signs = createBerthSigns({ scene, berths: layout.berths, low: LOW }), peerNames = new Map();
   const berthNameForSign = b => berthOccupantRawName(b, docking, ctx.pvp()?.name, peerNames); // [berth-signs] peer id -> last synced name
   // [v335] BANKSY t1785u: the 3D street signs are removed (the 8 junction posts are gone)

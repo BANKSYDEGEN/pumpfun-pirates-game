@@ -23,7 +23,7 @@ import { lootAction, LOOT_ACTIONS } from "./loot.ts"; // [backpack-pvp] migratio
 import { islandAction, ISLAND_ACTIONS } from "./island.ts"; // [v349 money-makers] migration 053: bounties, coliseum, crates, gathering, cottage rum
 import { friendAction, FRIEND_ACTIONS } from "./friends.ts";
 import { petAction, PET_ACTIONS, petLevel, PET_SELL_PER_LV } from "./pets.ts"; // [pets R1] migration 058 // [v356 friends] migration 054: friend requests, list + presence, join
-import { nftAuraAction } from "./nftAura.ts";
+import { nftAuraAction, walletHolderAction } from "./nftAura.ts";
 import { pulseAction } from "./pulse.ts"; // [scale-free] batched fr_list + squad_invites + admin beat + walks
 import { joinGateAction } from "./joinGate.ts"; // [join-queue] title-screen world cap
 import { xpAction, XP_ACTIONS, awardPvpKillXp, awardTreasureMapXp } from "./xp.ts"; // [xp-prestige] account XP + player Prestige (flag-gated)
@@ -85,9 +85,9 @@ async function sessionWallet(token: unknown): Promise<string | null> {
 // holder for now (fail closed, quietly) and is re-checked after a minute.
 const SOLANA_RPC = Deno.env.get("SOLANA_RPC") ?? "https://api.mainnet-beta.solana.com";
 const indyDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Indiana/Indianapolis" }).format(new Date());
-async function holderStatus(wallet: string) {
+async function holderStatus(wallet: string, force = false) {
   const { data: c } = await db.from("pvp_holders").select("*").eq("wallet", wallet).maybeSingle();
-  if (c && Date.now() - Date.parse(c.checked_at) < (c.holder ? HOLDER_CACHE_MS : Math.min(HOLDER_CACHE_MS, c.sunk < 0 ? 60_000 : HOLDER_CACHE_MS))) return c;
+  if (!force && c && Date.now() - Date.parse(c.checked_at) < (c.holder ? HOLDER_CACHE_MS : Math.min(HOLDER_CACHE_MS, c.sunk < 0 ? 60_000 : HOLDER_CACHE_MS))) return c;
   let sunk = -1, ahoy = -1;
   try { [sunk, ahoy] = await Promise.all([tokenBalance(SOLANA_RPC, wallet, HOLDER_MINTS.sunk), tokenBalance(SOLANA_RPC, wallet, HOLDER_MINTS.ahoy)]); }
   catch (e) { console.warn("holder rpc", String(e)); }
@@ -382,12 +382,7 @@ Deno.serve(async (req) => {
         return json(200, { rank: r?.rank == null ? null : Number(r.rank), kills: Number(r?.kills ?? 0), deaths: Number(r?.deaths ?? 0) });
       }
       case "nft_aura": return await nftAuraAction({ db, whoAmI, json }, b);
-      case "holder": {
-        const wallet = await sessionWallet(b.token); if (!wallet) return json(401, { error: "signed out" });
-        const h = await holderStatus(wallet), day = indyDay();
-        const { data: cl } = await db.from("pvp_holder_claims").select("day").eq("wallet", wallet).eq("day", day).maybeSingle();
-        return json(200, { holder: !!h.holder, day, claimed: !!cl, daily: HOLDER_DAILY_GOLD, tz: "America/Indiana/Indianapolis" });
-      }
+      case "holder": return await walletHolderAction({ db, sessionWallet, holderStatus, indyDay, json, daily: HOLDER_DAILY_GOLD }, b);
       case "holder_claim": {
         const wallet = await sessionWallet(b.token); if (!wallet) return json(401, { error: "signed out" });
         const h = await holderStatus(wallet); if (!h.holder) return json(403, { error: "not a holder" });

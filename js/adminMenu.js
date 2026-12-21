@@ -128,7 +128,6 @@ const CSS = `
 #pfp-admin button:focus-visible,#pfp-admin input:focus-visible,#pfp-admin select:focus-visible{outline:2px solid #9de1e7;outline-offset:2px}
 #pfp-admin .adm-shoplinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 12px}
 #pfp-admin .adm-shoplinks button{white-space:normal;overflow-wrap:anywhere;min-height:40px}
-#pfp-admin .adm-aura{margin-bottom:10px;border-bottom:1px solid #d9a93c40;padding-bottom:6px}
 #pfp-admin .adm-note{margin:8px 0 3px;padding:8px 10px;border-left:2px solid #d9a93c77;background:#2a231a;color:#e1d0ac;font:12px/1.4 system-ui}
 #pfp-admin .tw .season{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0 8px}
 #pfp-admin .tw .weather-scope{color:#addce2;font-size:12px;line-height:1.4;margin:0 0 6px}
@@ -189,7 +188,6 @@ html.pfp-frozen body:after{content:'';position:fixed;inset:0;pointer-events:none
 #pfp-admin .spd button.on,#pfp-admin .tw button.on{background:#e3b96a;color:#181b1a}
 #pfp-admin .adm-shoplinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 12px}
 #pfp-admin .adm-shoplinks button{white-space:normal;overflow-wrap:anywhere;min-height:40px}
-#pfp-admin .adm-aura{margin-bottom:10px;border-bottom:1px solid #d9a93c40;padding-bottom:6px}
 #pfp-admin .adm-note{background:#c5a27113;border-color:#c5a27188;margin-top:10px}
 #pfp-admin .tw,#pfp-admin .pk,#pfp-admin .spawn-browser,#pfp-admin .spawn-detail,#pfp-admin .spawn-upgrade{background:#11191d;border:1px solid #b7985d40;border-radius:12px;padding:11px;margin-top:9px}
 #pfp-admin .tw button{padding:9px 4px;min-height:36px}
@@ -334,7 +332,7 @@ export function initAdminMenu(ctx) {
   setTimeout(() => WA.fetchWorld().catch(() => {}), 1500);
   try { Object.defineProperty(window, 'PFP_WORLD_ADMIN', { value: () => (st.owner ? WA : null), configurable: false }); } catch {}   // [v365 t1942u] the 🛠️ BUILD menu's 🧱 COLLISIONS panel (owner only)
   ADM.onPoke = (m, from) => {
-    if (m && typeof m === 'object' && !m.t && (from == null || isNetId(from)) && WA.poke(m)) return; // { k: 'env' | 'col' | 'aura' } for everyone: re-read the server, never the poke
+    if (m && typeof m === 'object' && !m.t && (from == null || isNetId(from)) && WA.poke(m)) return; // { k: 'env' | 'col' } for everyone: re-read the server, never the poke
     if (!m || typeof m !== 'object' || m.t !== myNet()) return; // only pokes naming ME; the server decides everything
     if (from && !isNetId(from)) return;
     if (m.k === 'chk') checkMine(); else if (m.k === 'inv') refreshMyPockets();

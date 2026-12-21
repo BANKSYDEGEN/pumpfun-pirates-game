@@ -1,4 +1,4 @@
-import {collectionRows,collectionItem,collectionEligible,parseCollection} from './collectionAuthority.js';
+import {collectionRows,collectionItem,collectionEligible,parseCollection,canShowPersonalAura,showAdminOwnAura,setAdminOwnAura} from './collectionAuthority.js';
 import { PILLY_ENABLED } from './features.js';
 import { parrotPreviewEl, isFlyingParrot, releaseParrotPreviews } from './parrotFlight.js';
 // [Timothy] PUMPFUN PIRATES · ISLAND SHOP panel. [v102 live, Emerly] the REAL provider comes from js/pvp.js (setShopProvider): every
@@ -232,6 +232,7 @@ function build() {
   root.innerHTML = `<div class="ishop-panel">
     <div class="ishop-awning" aria-hidden="true"></div>
     <header class="ishop-head"><div class="ishop-title"><b></b><small></small></div><div class="ishop-purse" aria-live="polite"></div><button class="ishop-x faq-x" type="button" aria-label="Close shop">✕</button></header>
+    <div class="ishop-self-aura" hidden><button type="button" class="ishop-act ghost" aria-pressed="true">MY GOLD AURA: ON</button><small>Only affects your pirate. Requires a verified NFT in your linked wallet.</small></div>
     <nav class="ishop-tabs" role="tablist"></nav><div class="ishop-chips" role="tablist" aria-label="Gear"></div><div class="ishop-subchips" role="tablist" aria-label="Accessories" hidden></div>
     <div class="ishop-body"><aside class="ishop-detail" aria-live="polite"></aside><div class="ishop-browse"><div class="ishop-toolbar"><div class="ishop-count" role="status"></div><input class="ishop-search" type="search" placeholder="Find in category…" aria-label="Search this category"><select class="ishop-filter" aria-label="Show items"><option value="all">All</option><option value="owned">Owned</option><option value="available">Can buy</option><option value="locked">Locked</option></select><button type="button" class="ishop-new" hidden>NEW COLLECTION · PREVIEW</button></div><div class="ishop-grid"></div><p class="ishop-empty" role="status" hidden></p></div></div>
     <div class="ishop-actbar" aria-live="polite"></div>
@@ -255,9 +256,21 @@ function build() {
   addEventListener('keydown', (e) => { if (open && e.key === 'Escape' && !document.querySelector('.pfp-hatcolor, #new-wardrobe-preview')) { // [Timothy] a colour picker on top closes itself first
     e.stopPropagation(); if (!$('.ishop-confirm', root).classList.contains('hidden')) hideConfirm(); else closeShop(); } }, true);
 }
+// Personal visual opt-out only, independent of the global admin World panel.
+function renderPersonalAura(){
+ const row=$('.ishop-self-aura',root), b=$('button',row);
+ const eligible=canShowPersonalAura(view.vendor,state);
+ row.hidden=!eligible;
+ if(!eligible){b.onclick=null;return;}
+ const shown=showAdminOwnAura(true);
+ b.textContent='MY GOLD AURA: '+(shown?'ON':'OFF');
+ b.setAttribute('aria-pressed',String(shown));
+ b.onclick=()=>{if(canShowPersonalAura(view.vendor,state)&&setAdminOwnAura(!showAdminOwnAura(true),true))renderPersonalAura();};
+}
 function render() {
   const V = VENDORS[view.vendor] || VENDORS.shop;
   root.dataset.vendor = view.vendor; root.dataset.tab = view.tab;
+  renderPersonalAura();
   root.style.setProperty('--ishop-awning', V.awning || 'transparent'); root.classList.toggle('stall', !!V.awning);
   $('.ishop-title b', root).textContent = view.title || V.name; $('.ishop-title small', root).textContent = V.pets ? 'Parrot companions · manage your birds in the ship hull' : V.sub;
   $('.ishop-purse', root).innerHTML = `<i class="coin"></i>${state ? (state.owner ? 'OWNER · ' : '') + fmtGold(state.gold) : '—'}`;

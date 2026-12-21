@@ -188,7 +188,7 @@ export function createPvp(K) {
   const P = () => K.getPlayer();
   const myId = Date.now().toString(36).padStart(9, '0') + Math.random().toString(36).slice(2, 6);
   let lastClaim = null;
-  const holder = { on: false, claimed: true, checked: false }; // HOLDER PERK (server-checked)
+  const holder = { on: false, nft: false, claimed: true, checked: false }; // HOLDER PERK (server-checked)
   // SPECTATE: receive-only. No ship, never broadcasts a state (so other clients never see, count, target or map us),
   // never host, never saves. The hidden local player is used as a camera rig that follows a captain or the overview.
   const spec = { want: false, on: false, mode: 'leader', target: null, rig: null, camLock: 0, emptyT: 0, hudOff: false, maxDist: 0, wired: false };
@@ -243,13 +243,29 @@ export function createPvp(K) {
     refreshHolder();
     return profile;
   }
-  async function refreshHolder() {
-    if (!HOLDER_ENABLED || (!wallet && !ownerAllSkins())) { /* [v85] owner-only: BANKSYDEGEN devices */ Object.assign(holder, { on: false, claimed: true, checked: true }); holderUi(); return; }
-    const h = await holderStatus(); Object.assign(holder, { on: !!h.holder, claimed: h.claimed !== false, checked: true }); holderUi();
+  async function refreshHolder({rescan=false}={}) {
+    if (!HOLDER_ENABLED || (!wallet && !ownerAllSkins())) { /* [v85] owner-only: BANKSYDEGEN devices */ Object.assign(holder, { on: false, nft: false, claimed: true, checked: true }); holderUi(); return; }
+    const checkedWallet=wallet, h = await holderStatus({rescan}); if (checkedWallet!==wallet) return; Object.assign(holder, { on: !!h.holder, nft: !!checkedWallet && h.nftHolder===true, claimed: h.claimed !== false, checked: true }); holderUi();
     // [castle-flag-daily] already claimed today → courtyard flag starts raised for this player
     if (FLAG_DAILY && holder.on && holder.claimed) { try { const { markFortFlagRaised } = await import('./island/areas/fort.js'); markFortFlagRaised(); } catch {} }
+    return h;
+  }
+  let rescanningWallet=false;
+  async function rescanWallet(){
+    if(!wallet||!HOLDER_ENABLED||rescanningWallet)return;
+    const w=wallet,line=$('pvp-wallet-state');rescanningWallet=true;holderUi();
+    if(line)line.textContent='Checking your linked wallet…';
+    try{
+      const h=await refreshHolder({rescan:true});if(!h||w!==wallet)return;
+      const tokens=h.tokenChecked?(h.holder?'tokens found':'no qualifying tokens'):'token check unavailable';
+      const nft=h.nftChecked?(h.nftHolder?'Pirate NFT found':'no Pirate NFT found'):'NFT check unavailable';
+      if(line)line.textContent='Wallet rescan: '+tokens+' · '+nft+'.';
+      if(h.nftChecked)dispatchEvent(new Event('pfp-wallet-rescan'));
+    }catch(e){if(w===wallet&&line)line.textContent=e?.status===429?'Try rescanning again in a minute.':'Wallet check unavailable. Try again shortly.';}
+    finally{rescanningWallet=false;holderUi();}
   }
   function holderUi() {
+    const scan=$('pvp-wallet-rescan');if(scan){scan.hidden=!wallet||!HOLDER_ENABLED;scan.disabled=rescanningWallet;scan.textContent=rescanningWallet?'Checking wallet…':'Rescan wallet';}
     const b = $('pvp-holder'), c = $('pvp-holder-claim'); if (!b || !c) return;
     b.hidden = !(HOLDER_ENABLED && holder.on);
     // [castle-flag-daily] default: claim at the fort flag; &flagdaily=0 keeps the HUD button
@@ -1962,6 +1978,7 @@ export function createPvp(K) {
     menuButton.addEventListener('click', (e) => { e.stopPropagation(); if (active) toggleMenu(); });
     $('pvp-menu-close').onclick = () => toggleMenu(false);
     $('pvp-wallet').onclick = walletButton;
+    $('pvp-wallet-rescan')?.addEventListener('click',rescanWallet);
     $('pvp-holder-claim')?.addEventListener('click', (e) => { e.stopPropagation(); claimHolderGold(); });
     $('pvp-name').addEventListener('change', async () => { const v = esc($('pvp-name').value).trim().slice(0, 20) || pirateName();
       if (v.toLowerCase() !== String(name).toLowerCase() && await checkName(v) === false) { $('pvp-name').value = name; K.banner('NAME TAKEN', window.PFP_ACCT?.takenByAccount(v) ? `"${v}" has a password: LOG IN in PROFILE` : `"${v}" belongs to another pirate`); return; } // [v76]

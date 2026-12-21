@@ -335,3 +335,8 @@
 #island-shop .ishop-card > .ishop-sw,#island-shop .ishop-card > .ishop-thumb { flex:0 0 auto; min-height:72px; width:100%; }
 #island-shop .ishop-card > .ishop-name,#island-shop .ishop-card > .ishop-badge,#island-shop .ishop-card > .ishop-bst { flex-shrink:0; }
 @media(orientation:portrait){#island-shop .ishop-body { grid-template-rows:minmax(0,27%) minmax(0,1fr); } #island-shop .ishop-title b{font-size:21px} #island-shop .ishop-title small{font-size:11px}}
+
+/* Owner-only, personal gold aura control in Clothing. */
+.ishop-self-aura{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px;padding:7px 12px;background:#172329;border-bottom:1px solid #d8ad6640}
+.ishop-self-aura[hidden]{display:none}
+.ishop-self-aura small{color:#c5d1d0;font-size:11px;line-height:1.4}

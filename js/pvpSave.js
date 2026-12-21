@@ -61,9 +61,9 @@ export function cleanProfile(p) {
 // [v85] OWNER-ONLY (BANKSYDEGEN's two devices, no wallet): the holder perk (2× earned gold, daily gold) without a wallet. Gold is
 // kept on the device when no wallet is signed, so the daily claim is tracked on the device too (once per Indianapolis day).
 const OWNER_DAY_KEY = 'pfp_owner_daily_v1', indyDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Indiana/Indianapolis' }).format(new Date());
-export async function holderStatus() { const s = session(); await ownerReady;
+export async function holderStatus({rescan=false}={}) { const s = session(); await ownerReady;
   if (!s && ownerAll) return { holder: true, claimed: ls.get(OWNER_DAY_KEY) === indyDay(), daily: HOLDER_DAILY_GOLD, owner: true };
-  if (!s) return { holder: false }; try { return await api('holder', { token: s.token }); } catch { return { holder: false }; } }
+  if (!s) return { holder: false }; try { return await api('holder', { token: s.token, ...(rescan?{rescan:true}:{}) }); } catch (e) { if(rescan)throw e;return { holder: false }; } }
 export async function holderClaim() { const s = session();
   if (!s && ownerAll) { const d = indyDay(); if (ls.get(OWNER_DAY_KEY) === d) { const e = new Error('already claimed today'); e.status = 409; throw e; }
     ls.set(OWNER_DAY_KEY, d); return { ok: true, gold: HOLDER_DAILY_GOLD, day: d, owner: true }; } if (!s) throw new Error('connect a wallet first'); return api('holder_claim', { token: s.token }); }

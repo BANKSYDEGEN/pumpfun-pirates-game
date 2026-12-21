@@ -4,7 +4,7 @@ export const PIRATE_NFT_COLLECTION="8k6YzoW4FzMDXqKKBsF52fLvKa95c3U8YnchaZXEewoE
 const AUTHORITY="pievvT8aWoNdqouamNxgoLahLkfhg8gYBFFz8AANpfp";
 const WALLET=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, NET=/^[a-z0-9]{6,20}$/;
 const HARBOR=/^Harbor #[1-9][0-9]*$/, HOLD_MS=180000, PRESENCE_MS=65000;
-const inflight=new Map<string,Promise<boolean|null>>();
+
 export function isPirateNFT(a:any,wallet:string):boolean {
  return (a?.interface==="V1_NFT"||a?.interface==="ProgrammableNFT")&&a.burnt===false&&
   a.ownership?.owner===wallet&&Array.isArray(a.grouping)&&
@@ -28,15 +28,26 @@ export async function chainAura(wallet:string,request:typeof fetch=fetch,apiKey?
  }catch{/* no tokens or URLs logged */}
  return null;
 }
-function readAura(wallet:string){
- let p=inflight.get(wallet);
- if(!p){p=chainAura(wallet,fetch,Deno.env.get("HELIUS_API_KEY")).finally(()=>inflight.delete(wallet));inflight.set(wallet,p);}
- return p;
+// Both the existing signed-wallet token status and Harbor aura reuse this
+// bounded per-isolate cache. A transient provider failure is not an entitlement.
+export function makeNFTStatus(find:(wallet:string)=>Promise<boolean|null>, now=Date.now){
+ const cache=new Map<string,{value:boolean|null,until:number}>();
+ const work=new Map<string,Promise<boolean|null>>();
+ return function check(wallet:string,force=false){
+  if(!WALLET.test(wallet))return Promise.resolve(null);
+  const t=now(),hit=cache.get(wallet);if(!force&&hit&&hit.until>t)return Promise.resolve(hit.value);
+  const existing=work.get(wallet);if(existing)return existing;
+  const p=Promise.resolve().then(()=>find(wallet)).catch(()=>null).then(value=>{
+   if(cache.size>=256&&!cache.has(wallet))cache.delete(cache.keys().next().value!);
+   cache.set(wallet,{value,until:now()+(value===null?25000:HOLD_MS)});return value;
+  }).finally(()=>work.delete(wallet));work.set(wallet,p);return p;
+ };
 }
+export const nftHolderStatus=makeNFTStatus(wallet=>chainAura(wallet,fetch,Deno.env.get("HELIUS_API_KEY")));
 const fields="net_id,pid,room,updated_at,nft_aura_wallet,nft_aura_holder,nft_aura_until";
 const remaining=(x:any,t:number)=>Math.max(0,Math.min(HOLD_MS,(Date.parse(x?.nft_aura_until)||0)-t));
 const fresh=(x:any,t:number)=>Date.parse(x?.updated_at)>t-PRESENCE_MS;
-export async function nftAuraAction(c:{db:any;whoAmI:(b:Record<string,unknown>)=>Promise<{pid:string;wallet?:string|null}|null>;json:(s:number,o:unknown)=>Response},b:Record<string,unknown>,lookup=readAura){
+export async function nftAuraAction(c:{db:any;whoAmI:(b:Record<string,unknown>)=>Promise<{pid:string;wallet?:string|null;owner?:boolean}|null>;json:(s:number,o:unknown)=>Response},b:Record<string,unknown>,lookup=nftHolderStatus){
  const {db,json}=c,who=await c.whoAmI(b);
  if(!who)return json(401,{error:"no identity"});
  const net=typeof b.net_id==="string"&&NET.test(b.net_id)?b.net_id:"";
@@ -62,7 +73,8 @@ export async function nftAuraAction(c:{db:any;whoAmI:(b:Record<string,unknown>)=
  if(!ownSeat)return json(200,{ok:true,holder:false,selfTtl:0,peers:{}});
  const wallet=typeof who.wallet==="string"&&WALLET.test(who.wallet)?who.wallet:null;
  let holder=false,selfTtl=0;
- if(wallet){
+ const hidden=who.owner===true&&b.showSelf===false;
+ if(wallet&&!hidden){
   const ttl=own.nft_aura_wallet===wallet?remaining(own,t):0;
   if(ttl>0){holder=own.nft_aura_holder===true;selfTtl=holder?ttl:0;}
   else{
@@ -84,4 +96,26 @@ export async function nftAuraAction(c:{db:any;whoAmI:(b:Record<string,unknown>)=
   }
  }
  return json(200,{ok:true,holder,selfTtl,peers});
+}
+
+// Reuses the signed read-only wallet session; no new proof, signing or transaction.
+export async function walletHolderAction(
+ c:{db:any;sessionWallet:(token:unknown)=>Promise<string|null>;holderStatus:(wallet:string,force:boolean)=>Promise<{holder:boolean;sunk:number;ahoy:number}>;indyDay:()=>string;json:(s:number,o:unknown)=>Response;daily:number},
+ b:Record<string,unknown>, lookup=nftHolderStatus,
+){
+ const {db,json}=c, wallet=await c.sessionWallet(b.token);
+ if(!wallet||!WALLET.test(wallet))return json(401,{error:"signed out"});
+ const rescan=b.rescan===true;
+ if(rescan){
+  const {data:rate,error}=await db.rpc("pvp_rl_hit",{p_key:"wallet-rescan:"+wallet,p_window_s:60,p_max:1});
+  if(error||rate!==true)return json(rate===false?429:503,{error:rate===false?"Try rescanning again in a minute.":"Wallet check unavailable."});
+ }
+ const [h,nftHolder]=await Promise.all([c.holderStatus(wallet,rescan),lookup(wallet,rescan)]),day=c.indyDay();
+ const {data:claim}=await db.from("pvp_holder_claims").select("day").eq("wallet",wallet).eq("day",day).maybeSingle();
+ if(rescan&&nftHolder!==null){
+  // Invalidate only the current signed wallet's existing short-lived cache;
+  // don't create presence or turn an opted-out admin's aura back on.
+  await db.from("pvp_admin_presence").update({nft_aura_until:null}).eq("nft_aura_wallet",wallet);
+ }
+ return json(200,{holder:!!h.holder,tokenChecked:h.sunk>=0&&h.ahoy>=0,nftHolder:nftHolder===true,nftChecked:nftHolder!==null,day,claimed:!!claim,daily:c.daily,tz:"America/Indiana/Indianapolis"});
 }

@@ -23,8 +23,8 @@ function makeGlow(low){
  const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
  return new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.9,toneMapped:false});
 }
-export function createNftAura({low=false,local,peers,net,wallet,room,enabled,call,now=()=>performance.now(),makeMaterial=makeGlow}){
- let key='', ownUntil=0, remote=new Map(), pending=false, next=-Infinity, asked=[], epoch=0, material, ornaments=new Map();
+export function createNftAura({low=false,local,peers,net,wallet,room,enabled,showSelf=()=>true,call,now=()=>performance.now(),makeMaterial=makeGlow}){
+ let key='', selfOn=true, ownUntil=0, remote=new Map(), pending=false, next=-Infinity, asked=[], epoch=0, material, ornaments=new Map();
  const far2=(low?24:42)**2;
  const hide=()=>{for(const s of ornaments.values())s.visible=false;};
  function paint(obj,allowed,camera,t){
@@ -48,12 +48,14 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,cal
   }
   const k=id+'|'+region+'|'+(w||'');
   if(k!==key)reset(k);
+  const selfVisible=showSelf()!==false;
+  if(selfVisible!==selfOn){selfOn=selfVisible;ownUntil=0;next=-Infinity;}
   const live=peers(), localObj=local(), current=new Set(localObj?[localObj]:[]);
   for(const [pid,p] of live){
    const obj=p?.pirate?.object;if(!obj)continue;current.add(obj);
    paint(obj,(remote.get(pid)||0)>t,camera,t);
   }
-  if(localObj)paint(localObj,!!w&&ownUntil>t,camera,t);
+  if(localObj)paint(localObj,selfVisible&&!!w&&ownUntil>t,camera,t);
   // Detached/parked pirates cannot retain decorations or leak a mesh.
   for(const [obj,s] of ornaments)if(!current.has(obj)){s.removeFromParent();ornaments.delete(obj);}
   if(pending||next>t)return;
@@ -66,14 +68,15 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,cal
   // Guests with nobody nearby have nothing to check once the sign-out clear is sent.
   if(!w&&!list.length&&!asked.length&&next!==-Infinity){next=t+30000;return;}
   asked=list;pending=true;next=t+30000;const e=epoch;
-  return Promise.resolve().then(()=>call('nft_aura',{net_id:id,peers:list})).then(r=>{
+  return Promise.resolve().then(()=>call('nft_aura',{net_id:id,peers:list,...(selfVisible?{}:{showSelf:false})})).then(r=>{
    if(e!==epoch||!enabled()||wallet()!==w||room()!==region||net()!==id)return;
-   if(!r?.ok){if(r?.status!==429)next=now()+22000;return;}
+   if(!r?.ok){if(r?.status!==429&&selfVisible===(showSelf()!==false))next=now()+22000;return;}
    const when=now();
-   ownUntil=r.holder===true&&w?when+ttl(r.selfTtl):0;
+   if(selfVisible===(showSelf()!==false))ownUntil=selfVisible&&r.holder===true&&w?when+ttl(r.selfTtl):0;
    remote=new Map(list.map(pid=>[pid,when+ttl(r.peers?.[pid])]));
   },()=>{}).finally(()=>{pending=false;});
  }
  function clear(){reset('');for(const s of ornaments.values())s.removeFromParent();ornaments.clear();material?.map?.dispose();material?.dispose();material=null;}
- return {tick,clear};
+ function recheck(){ownUntil=0;next=-Infinity;epoch++;}
+ return {tick,clear,recheck};
 }

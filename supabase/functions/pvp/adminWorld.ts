@@ -6,7 +6,7 @@
 //   '!cmod_<ob>'  a built-in obstacle moved / resized / turned: { s, x, z, w, d, yaw | r }
 //   '!cdel_<ob>'  a built-in obstacle removed: { d: 1 }
 // Pure + erasable TS (node 24 imports it in tests/v346AdminSkyAndCollisions.test.mjs).
-export const ENV_ID = "!env", NFT_AURA_ID = "!nftaura";
+export const ENV_ID = "!env", NFT_AURA_ID = "!nftaura"; // retired: preserve any old record, never publish or accept writes
 export const COL_RE = /^!col_[a-z0-9]{4,24}$/, NOC_RE = /^!noc_[a-z0-9]{4,24}$/, OB_ID_RE = /^ob_[bc]_[0-9a-z-]{1,8}_[0-9a-z-]{1,8}(_\d{1,3})?$/;
 export const CMOD_RE = /^!cmod_ob_[bc]_[0-9a-z-]{1,8}_[0-9a-z-]{1,8}(_\d{1,3})?$/, CDEL_RE = /^!cdel_ob_[bc]_[0-9a-z-]{1,8}_[0-9a-z-]{1,8}(_\d{1,3})?$/;
 export const WORLD_MAX = 600; // custom + edited colliders in all
@@ -36,7 +36,6 @@ export function cleanShape(v: any, withY = true): Record<string, any> | null {
 /** sanitize one world piece by id; null = drop it */
 export function cleanWorld(id: string, v: any, now = Date.now()): Record<string, any> | null {
   if (id === ENV_ID) return cleanEnv(v, now);
-  if (id === NFT_AURA_ID) return v && !Array.isArray(v) && typeof v.nftAura === "boolean" ? { nftAura: v.nftAura } : null;
   if (COL_RE.test(id) || NOC_RE.test(id)) return cleanShape(v, true);
   if (CMOD_RE.test(id)) return cleanShape(v, false);
   if (CDEL_RE.test(id)) return v && typeof v === "object" && v.d ? { d: 1 } : null;
@@ -47,7 +46,6 @@ export function worldOf(pieces: Record<string, any> | null | undefined) {
   const out: Record<string, any> = {};
   for (const [id, v] of Object.entries(pieces || {})) if (isWorldId(id) && v && typeof v === "object") {
     if (id !== NFT_AURA_ID) out[id] = v;
-    else { const clean = cleanWorld(id, v); if (clean) out[id] = clean; }
   }
   return out;
 }
@@ -56,7 +54,7 @@ export function mergeWorld(cur: Record<string, any> | null | undefined, set: any
   if (!set || typeof set !== "object" || Array.isArray(set)) return { error: "bad set" };
   const ents = Object.entries(set); if (ents.length > 200) return { error: "too many changes" };
   const pieces: Record<string, any> = { ...(cur || {}) }; let n = 0;
-  for (const [id, v] of ents) { if (!isWorldId(id)) return { error: "bad id" };
+  for (const [id, v] of ents) { if (!isWorldId(id) || id === NFT_AURA_ID) return { error: "bad id" };
     if (v === null) { delete pieces[id]; n++; continue; }
     const c = cleanWorld(id, v, now); if (!c) return { error: "bad record" }; pieces[id] = c; n++; }
   if (Object.keys(pieces).filter((k) => k !== ENV_ID && k !== NFT_AURA_ID && isWorldId(k)).length > WORLD_MAX) return { error: "too many colliders" };

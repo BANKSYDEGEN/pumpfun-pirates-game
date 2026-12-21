@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../vendor/three-0.165.0/build/three.module.min.js';
 import {readFileSync} from 'node:fs';
-const {isPirateNFT,chainAura,nftAuraAction,PIRATE_NFT_COLLECTION}=await import('../supabase/functions/pvp/nftAura.ts');
+const {isPirateNFT,chainAura,nftAuraAction,makeNFTStatus,walletHolderAction,PIRATE_NFT_COLLECTION}=await import('../supabase/functions/pvp/nftAura.ts');
 const {createNftAura}=await import('../js/dock/nftAura.js');
 const W='11111111111111111111111111111111', OTHER='So11111111111111111111111111111111111111112', AUTH='pievvT8aWoNdqouamNxgoLahLkfhg8gYBFFz8AANpfp';
 const NFT={id:'mint',interface:'V1_NFT',burnt:false,ownership:{owner:W},grouping:[{group_key:'collection',group_value:PIRATE_NFT_COLLECTION}],authorities:[{address:AUTH,scopes:['full']}]};
@@ -50,6 +50,37 @@ test('actual edge action requires a signed owner for self, caches checks, return
  who={pid:'pid1',wallet:null};assert.equal((await invoke(req))[1].holder,false);assert.equal(source.pvp_admin_presence[0].nft_aura_wallet,null);
  who=null;assert.equal((await invoke(req))[0],401);
 });
+test('only the verified admin can suppress their own aura; other holders stay visible',async()=>{
+ const {db,source}=dbFixture();
+ let who={pid:'pid1',wallet:W,owner:false},calls=0;
+ const c={db,whoAmI:async()=>who,json}, lookup=async()=>{calls++;return true;};
+ const req={net_id:'myself12',peers:['peer0001']};
+ const ask=async b=>(await nftAuraAction(c,b,lookup)).json();
+ assert.equal((await ask({...req,showSelf:false})).holder,true);
+ who={...who,owner:true};
+ const off=await ask({...req,showSelf:false});assert.equal(off.holder,false);assert.ok(off.peers.peer0001>0);
+ assert.equal(source.pvp_admin_presence[0].nft_aura_wallet,null);assert.equal(source.pvp_admin_presence[1].nft_aura_holder,true);
+ who={pid:'pid2',wallet:OTHER,owner:false};
+ const peer=await ask({net_id:'peer0001',peers:['myself12']});assert.equal(peer.peers.myself12,undefined);
+ who={pid:'pid1',wallet:W,owner:true};assert.equal((await ask(req)).holder,true);assert.equal(calls,2);
+});
+test('existing signed token status and aura share a bounded NFT provider memo',async()=>{
+ let n=0,t=100,owns=true;
+ const check=makeNFTStatus(async()=>{n++;return owns;},()=>t);
+ assert.deepEqual(await Promise.all([check(W),check(W),check(W)]),[true,true,true]);assert.equal(n,1);
+ assert.equal(await check(W),true);assert.equal(n,1);
+ t+=181000;owns=false;assert.equal(await check(W),false);assert.equal(n,2);
+ assert.equal(await check('bad'),null);assert.equal(n,2);
+});
+test('personal switch does not clear peer glow; turn-on rechecks ownership',async()=>{
+ let on=true,t=0;const self=new T.Group(),peer=new T.Group(),camera=new T.PerspectiveCamera(),calls=[];
+ const c=createNftAura({local:()=>self,peers:()=>new Map([['peer0001',{pirate:{object:peer}}]]),net:()=> 'myself12',wallet:()=>W,room:()=> 'pfp-harbor-1',enabled:()=>true,showSelf:()=>on,now:()=>t,makeMaterial:()=>new T.SpriteMaterial(),call:async(a,b)=>{calls.push(b);return {ok:true,holder:b.showSelf!==false,selfTtl:1000,peers:{peer0001:1000}};}});
+ await c.tick(true,camera);await c.tick(true,camera);assert.equal(self.children[0].visible,true);assert.equal(peer.children[0].visible,true);
+ on=false;t+=20;const flight=c.tick(true,camera);assert.equal(self.children[0].visible,false);assert.equal(peer.children[0].visible,true);await flight;assert.equal(calls.at(-1).showSelf,false);
+ on=true;t+=20;await c.tick(true,camera);await c.tick(true,camera);assert.equal(self.children[0].visible,true);assert.equal(peer.children[0].visible,true);assert.equal(calls.at(-1).showSelf,undefined);
+ c.clear();
+});
+
 test('renderer uses only server-marked local/peer IDs, removes expiry, sign-out, far, and global disabled',async()=>{
  const self=new T.Group(),known=new T.Group(),others=new T.Group(),camera=new T.PerspectiveCamera();
  const ps=new Map([['peer0001',{pirate:{object:known}}],['peer0002',{pirate:{object:others},holder:true}]]);
@@ -72,10 +103,33 @@ test('wrong-wallet async reply never paints an aura',async()=>{
  const ctrl=createNftAura({local:()=>self,peers:()=>new Map(),net:()=> 'myself12',wallet:()=>w,room:()=> 'pfp-harbor-1',enabled:()=>true,now:()=>0,makeMaterial:()=>new T.SpriteMaterial(),call:()=>new Promise(r=>{resolve=r})});
  const c=new T.PerspectiveCamera(),p=ctrl.tick(true,c);await Promise.resolve();w='';await ctrl.tick(true,c);resolve({ok:true,holder:true,selfTtl:1000});await p;assert.equal(self.children.length,0);
 });
+test('existing signed wallet check reads both asset types, and manual rescan touches only that wallet’s aura cache',async()=>{
+ const {db,source}=dbFixture(),reads=[],rates=[];
+ source.pvp_holder_claims=[{wallet:W,day:'2026-12-21'}];
+ source.pvp_admin_presence[0].nft_aura_wallet=W;
+ source.pvp_admin_presence[0].nft_aura_until='2099-01-01';
+ let permit=true, result=true,token=2;
+ db.rpc=async(name,args)=>{rates.push([name,args]);return {data:permit};};
+ const c={db,sessionWallet:async t=>t==='signed'?W:null,holderStatus:async(w,f)=>{reads.push(['tokens',w,f]);return{holder:token>0,sunk:0,ahoy:token}},indyDay:()=> '2026-12-21',daily:100,json};
+ const nft=async(w,f)=>{reads.push(['nfts',w,f]);return result;};
+ const run=(b)=>walletHolderAction(c,b,nft);
+ assert.equal((await run({wallet:W,rescan:true})).status,401);assert.equal(reads.length,0);
+ const ordinary=await (await run({token:'signed'})).json();assert.equal(ordinary.holder,true);assert.equal(ordinary.nftHolder,true);assert.equal(ordinary.claimed,true);assert.deepEqual(reads,[['tokens',W,false],['nfts',W,false]]);assert.equal(rates.length,0);
+ token=0;result=false;const manual=await (await run({token:'signed',wallet:OTHER,rescan:true})).json();
+ assert.equal(manual.holder,false);assert.equal(manual.nftHolder,false);assert.equal(manual.nftChecked,true);assert.deepEqual(reads.slice(-2),[['tokens',W,true],['nfts',W,true]]);
+ assert.equal(source.pvp_admin_presence[0].nft_aura_until,null);assert.notEqual(source.pvp_admin_presence[1].nft_aura_until,null);
+ permit=false;assert.equal((await run({token:'signed',rescan:true})).status,429);assert.equal(reads.length,4);
+ permit=true;result=null;source.pvp_admin_presence[0].nft_aura_until='2099-01-01';
+ assert.equal((await (await run({token:'signed',rescan:true})).json()).nftChecked,false);assert.equal(source.pvp_admin_presence[0].nft_aura_until,'2099-01-01');
+});
 test('Harbor updates actual pirate roots and warm payloads exactly once',()=>{
  const src=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
  assert.match(src('js/dock/index.js'),/nftAura\.tick\(on&&inHarbor\(\),camera\)/);
  assert.equal(src('js/preloadList.js').split('js/dock/nftAura.js').length,2);
  assert.equal(src('sw.js').split('js/dock/nftAura.js').length,2);
+ assert.match(src('supabase/functions/pvp/index.ts'),/case "holder": return await walletHolderAction/);
+ assert.match(src('js/pvpSave.js'),/api\('holder', \{ token: s.token, \.\.\.\(rescan/);
+ assert.match(src('index.html'),/id="pvp-wallet-rescan"[^>]*hidden/);
+ assert.match(src('js/pvp.js'),/addEventListener\('click',rescanWallet\)/);
  assert.match(src('supabase/functions/pvp/index.ts'),/case "nft_aura": return await nftAuraAction\(\{ db, whoAmI, json \}, b\)/);
 });

@@ -104,3 +104,16 @@ function validPortableConfig(v){
 export function confirmedRod(){return confirmed?.collection.equipped.rod==='fishing_pole'&&confirmedRodOwned();}
 
 export function confirmedRodOwned(){return !!confirmed?.collection.portableFishing&&confirmed.collection.items.some(x=>x.key===ROD_ROW.canonical)&&collectionOwned(confirmed.owned.gear,ROD_ROW,confirmed.collectionOwner);}
+
+// Personal admin visibility only; this cannot create an NFT entitlement.
+export const canShowPersonalAura=(vendor,reply)=>vendor==='clothes'&&reply?.source==='live'&&reply.owner===true;
+const SELF_AURA_KEY='pfp-admin-my-aura-v1';
+let selfAura=true;
+try { selfAura=globalThis.localStorage?.getItem(SELF_AURA_KEY)!=='off'; } catch {}
+export function showAdminOwnAura(owner=confirmedCollectionOwner()){return owner!==true||selfAura;}
+export function setAdminOwnAura(on,owner=confirmedCollectionOwner()){
+ if(owner!==true||typeof on!=='boolean')return false;
+ selfAura=on;
+ try{globalThis.localStorage?.setItem(SELF_AURA_KEY,on?'on':'off');}catch{}
+ return true;
+}
