@@ -12,7 +12,7 @@ export const fishProps=[
   ...sides.flatMap(s=>[[14.93*s,-.75,1.55,6.8],[9.4*s,4.86,11.38,1.23]])
 ];
 
-export function fishHall(P,{low,far}) {
+export function fishHall(P,{low,far,facade=false,facadeHigh=false}) {
   const B=P.box,R=P.rod,Q=P.quad,T=P.tri;
   const ivory=0xf2e3bb, chalk=0xf7f0da, stone=0xb9a27f, blue=0x116564, deep=0x104145;
   const navy=0x123746, mist=0x9ebdb3, brass=0xdaac59, amber=0xffce76, iron=0x253539;
@@ -160,25 +160,37 @@ export function fishHall(P,{low,far}) {
     if(far)return;
     B('paint',chalk,x,y,z+.167,.063,h,.068);
     B('paint',chalk,x,y+.064,z+.167,w,.066,.068);
-    if(fine&&!up)for(const s of sides) B('paint',chalk,x+s*.523,y,z+.164,.053,h,.069);
+    if((fine||facadeHigh)&&!up)for(const s of sides) B('paint',chalk,x+s*.523,y,z+.164,.053,h,.069);
     if(up) {
       for(const s of sides) {
         const hinge=x+s*(w*.5+.391);
         B('paint',deep,hinge,y,z+.143,.598,h+.11,.116,-s*.294);
         if(fine)for(let i=-4;i<=4;i++)
           B('wood',i%2?0x42877d:0x438078,hinge+s*.025,y+.129*i,z+.226,.505,.091,.092,-s*.294,.312);
+        if(facadeHigh)for(let i=-4;i<=4;i++){
+          const x=hinge+s*.025,Y=y+.129*i,Z=z+.275;
+          Q('wood',0x438078,[x-.24,Y-.03,Z],[x+.24,Y-.03,Z],[x+.24,Y+.03,Z],[x-.24,Y+.03,Z]);
+        }
       }
     }else {
       for(const s of sides)B('paint',blue,x+s*(w*.5+.304),y,z+.124,.326,h+.127,.104);
     }
-    if(fine) {
+    if(fine||facadeHigh) {
       const spring=y+h*.50+.115;
       for(let i=0;i<10;i++){
         const a=i*pi*.1,b=a+pi*.1;
         const pt=t=>[x+Math.cos(t)*w*.505,spring+Math.sin(t)*(up?.46:.643),z+.105];
         T('window',navy,[x,spring,z+.105],pt(a),pt(b));
-        R('paint',up?chalk:deep,pt(a),pt(b),.053,5);
-        if(i%2)R('brass',brass,[x,spring,z+.121],pt(a),.014,4);
+        if(facadeHigh){
+          const edge=t=>[x+Math.cos(t)*(w*.505+.061),spring+Math.sin(t)*((up?.46:.643)+.061),z+.11];
+          Q('paint',up?chalk:deep,pt(a),edge(a),edge(b),pt(b));
+          if(i%2){const v=pt(a),u=[x,spring,z+.122],dx=.014*Math.sin(a),dy=.014*Math.cos(a);
+            Q('brass',brass,[u[0]-dx,u[1]+dy,u[2]],[v[0]-dx,v[1]+dy,z+.122],[v[0]+dx,v[1]-dy,z+.122],[u[0]+dx,u[1]-dy,u[2]]);
+          }
+        }else{
+          R('paint',up?chalk:deep,pt(a),pt(b),.053,5);
+          if(i%2)R('brass',brass,[x,spring,z+.121],pt(a),.014,4);
+        }
       }
     }
   }
@@ -216,9 +228,32 @@ export function fishHall(P,{low,far}) {
   }
   B('paint',blue,0,4.128,6.236,5.385,.604,.421);
   B('brass',brass,0,3.83,6.433,5.572,.088,.122);
-  if(far) {
-    B('wood',teak,0,.628,-2.35,24.4,1.24,1.614);
-    B('fish',0xbbd9cd,0,1.265,-2.35,24.21,.122,1.445);
+  if(far||facade) {
+    B('wood',shadow,0,.497,-2.35,24.112,.929,1.465);
+    B('paint',deep,0,.568,-1.613,24.212,.806,.115);
+    B('marble',ivory,0,1.039,-2.35,24.381,.164,1.627);
+    B('glass',0xbbd9cd,0,1.226,-2.35,24.21,.122,1.445);
+    if(facade){
+      for(let j=-4;j<=4;j++)catchModel(j*2.42,1.41,-2.35,.8,(j+4)%4,0,.08);
+      B('paint',blue,0,1.054,-5.46,31.56,2.11,.106);
+      B('wood',teak,0,2.131,-5.367,31.66,.115,.151);
+      B('paint',navy,0,2.904,-5.36,4.344,2.051,.15);
+      board('SELL FISH',0,2.877,-5.202,3.956,.944,deep,0xffd691);
+      for(const s of sides){
+        const x=s*5.109;
+        lantern(s*2.38,3.217,-1.089,4.144);
+        B('wood',deep,x,2.837,-5.291,4.374,1.995,.134);
+        B('wood',oak,x,3.798,-5.084,4.445,.179,.237);
+        B('wood',teak,x,1.885,-5.062,4.402,.172,.47);
+        for(let j=-1;j<=1;j++)catchModel(x+j*.84,2.777,-4.91,.93,0,0,-pi*.5);
+        for(const d of sides)for(let i=-5;i<=5;i++){
+          const shift=.58*i,L=Math.max(-2.052,shift-.79),R=Math.min(2.052,shift+.79);
+          if(L>=R)continue;
+          const y=v=>2.861+d*(v-shift);
+          Q('rope',0xc1a175,[x+L,y(L)-.012,-5.126],[x+R,y(R)-.012,-5.126],[x+R,y(R)+.012,-5.126],[x+L,y(L)+.012,-5.126]);
+        }
+      }
+    }
     return;
   }
 

@@ -69,12 +69,22 @@ for(const low of [true,false]){
    assert.ok(row.halls.every(h=>!h.room&&!h.build&&!h.crew&&h.shell.visible));
    console.log({low,maxRoom,maxVisible,maxCrew,retired:retired.length});
  });
- test('distant shells retain the correct exterior signage '+(low?'Low':'High'),()=>{
+ test('distant facades retain the same surface and lighting with compact geometry '+(low?'Low':'High'),()=>{
    for(const site of TRADE_SITES){
      const far=buildTradeHall(site,low,true);
      assert.ok(far.userData.signs.length>=1,site.id);
-     assert.ok(far.children[0].geometry.index.count/3<=1500);
-     disposeTradeHall(far);
+     const near=buildTradeHall(site,low,false), f=far.children[0], n=near.children[0];
+     assert.equal(f.material,n.material,'identical PBR textures/lighting');
+     assert.ok(f.receiveShadow);
+     assert.ok(f.geometry.attributes.aLamp.array.some(a=>a>0));
+     assert.equal(f.geometry.attributes.aCourt.itemSize,3);
+     assert.ok(far.userData.signs.every(sign=>near.userData.signs.includes(sign)),site.id);
+     assert.ok(f.geometry.index.count/3<=6200);
+     assert.ok(f.geometry.index.count<n.geometry.index.count*.65);
+     // Far shell includes window glazing and wood, plaster and lamp material
+     // categories, rather than the previous plain silhouette.
+     for(const k of [4,8,11,15])assert.ok(f.geometry.attributes.lhKind.array.includes(k),site.id+' missing '+k);
+     disposeTradeHall(near);disposeTradeHall(far);
    }
  });
 }

@@ -33,6 +33,8 @@ import { createTradeRow } from './tradeRow.js';
 import { fishMarketStreamEnabled, createFishMarketStream } from './plazaShops.js';
 import { paveCover, PAVE_TOWN_BB } from './paveCover.js'; // [ground-lowres] cut terrain under every street / floor so LOW 8 m LOD cannot poke through
 import * as BT from './battery.js'; // [Timothy] headland battery: ramp, gun deck, playable guns
+import { guildFloors,clearGuildDoor } from './guildSites.js';
+import { createGuildRow } from './guildRow.js';
 import * as BA from './battleAreas.js'; // [Timothy] battle areas: MUSKET RANGE + SWORD PIT (pads, paths, art)
 import * as COLI from './coliseum.js'; // [Emerly] intact colosseum (&coliseum=0 = off)
 import { clearAt as cottageClearAt, indoorOrPadAt as cottagePadAt, COTTAGES_ON, COTTAGE_FORK_PAVING, COTTAGE_WALKS, inCottageFork } from './areas/cottages.js'; // [post/cottages] no trees/grass in cottages / well
@@ -1639,9 +1641,10 @@ export function buildStreet(A, low, F) {
     } // [Emerly] coli main entrance: stalls removed when COLISEUM_ON
   }
   // street dressing: lamps (flame + light), crates / barrels / sacks against the walls
-  for (let z = S.z0 - 6; z > S.z1; z -= 16) for (const s of [-1, 1]) { if (s === 1 && COLI.inMainAlley(S.x + S.half - 0.6,z,1)) continue; const [x, wz] = tw(S.x + s * (S.half - 0.6), z), y = H(x, wz);
+  for (let z = S.z0 - 6; z > S.z1; z -= 16) for (const s of [-1, 1]) { if (clearGuildDoor(s,z) || (s === 1 && COLI.inMainAlley(S.x + S.half - 0.6,z,1))) continue; const [x, wz] = tw(S.x + s * (S.half - 0.6), z), y = H(x, wz);
     if (KP) kp(k, 'lamp', M(x, y, wz)); else { W(k, cyl(0.09, 0.12, 3.6, 6), IRON, 0, M(x, y + 1.8, wz)); W(k, box(0.5, 0.6, 0.5), IRON, 0, M(x, y + 3.7, wz), false); k.add(new THREE.SphereGeometry(0.2, 6, 4), 0xffd36b, { bucket: 'glow', m: M(x, y + 3.65, wz), outline: false }); } F.push({ x, y: y + 3.95, z: wz, lamp: true, flameGain: s>0 ? .55 : .48 }); addCirc(x, wz, 0.3); }
   for (let i = 0; i < (low ? 10 : 22); i++) { const s = i % 2 ? 1 : -1, z = S.z0 - 8 - i * 6.4, [x, wz] = tw(S.x + s * (S.half - 0.2), z), y = H(x, wz), ry = twy(hash(i, 4) * 6);
+    if (clearGuildDoor(s,z)) continue;
     if (s === 1 && (COLI.inMainAlley(S.x + S.half - 0.2,z,1) || (PV.hallFront && PV.hallFront(z)))) continue; // [Timothy v312] + the Squad Hall portal kept clear
     if (s === -1 && z < -110 && z > -125) continue; // [rum-hill-join] the 3 kit 'sacks' (and their 0.8 m collider) that sat on the west kerb in the Rum Row mouth; leave the barrel further up the street
     if (i % 3 === 0) barrel(k, M(x, y, wz, ry)); else if (i % 3 === 1) crate(k, M(x, y, wz, ry), 1.1); else sacks(k, M(x, y, wz, ry)); addCirc(x, wz, 0.8); }
@@ -1988,6 +1991,7 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
     },
   });
   buildSwimCove(k, at, low);                                                                       // [Raul] SWIM COVE (BANKSY)
+  guildFloors(addDeck,addBox);
   BA.buildArt({ k, W, box, cyl, T, H, addBox, addCirc, torchPost, barrel, crate, F, C: { STONE, STONE_D, WOOD, WOOD_D, IRON } }); // [Timothy] battle areas: range + pit (static art, colliders)
   COLI.buildArt({ low, rentLot: PV.rentLot, squadOverlap: (a, b, c, d) => !!(PV.squadOverlap?.(a, b, c, d) || PV.casinoOverlap?.(a, b, c, d)), /* [Timothy] + the casino */ k, W, box, cyl, T, H, addBox, addCirc, addDeck, torchPost, barrel, crate, F, C: { STONE, STONE_D, WOOD, WOOD_D, IRON } }); // [Emerly] intact colosseum shell + gates + stores
   return k;
@@ -2575,6 +2579,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   // kits: street (world coords) + inland POIs, each a handful of merged meshes
   KP = kit ? {} : null; NK = nat; NP = nat ? {} : null;
   const fm = foliageMat(low, uTime, nat ? nat.cards : null);
+  const guildRow = COASTM && PV2 ? createGuildRow(root,low) : null;
   const street = buildStreet(atlas.R, low, F).build(MATS, OUT); street.name = 'foot_street'; root.add(street);
   let streetGravel = null; if (COASTM) { // [v337] BANKSY t1790u: dock-plaza gravel up Hill Street to Fountain (own group, aMat 10)
     const gk = new Kit(); gk.ao = (x, y, z) => 0.7 + 0.3 * sm(0, 2.6, y - H(x, z));
@@ -2825,6 +2830,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     && (gfxFlags.compact || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
   let foliageTerrainRev = TERRAIN.rev;
   function update(cam, t, opts = {}) {
+    guildRow?.update(cam,t,!!opts.all);
     const all = !!opts.all;
     skullRock?.gate?.update(cam,all,uTime.value);
     tradeRow?.update(cam,t,all);

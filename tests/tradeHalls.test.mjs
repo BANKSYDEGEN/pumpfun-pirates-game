@@ -40,7 +40,7 @@ for(const low of [true,false])test('single-batch shop surfaces load in stages, l
       const g=m.children[0].geometry;
       const count=g.attributes.position.count;
       assert.ok(count>300&&g.index.count%3===0);
-      assert.ok(g.index.count/3<=(m===h.shell?1500:low?14500:41000),h.site.id);
+      assert.ok(g.index.count/3<=(m===h.shell?6200:low?14500:41000),h.site.id);
       assert.ok(g.index.array.every(a=>a<count));
       for(const a of Object.values(g.attributes)){
         assert.equal(a.count,count);
@@ -49,10 +49,8 @@ for(const low of [true,false])test('single-batch shop surfaces load in stages, l
       g.computeBoundingBox();
       assert.ok(g.boundingBox.max.x<=h.site.w/2+.5&&g.boundingBox.min.x>=-h.site.w/2-.5);
       assert.ok(g.boundingBox.max.y>7);
-      if(m===h.room){
-        assert.ok(g.attributes.aLamp.array.some(a=>a>0));
-        assert.equal(g.attributes.aCourt.itemSize,3);
-      }
+      assert.ok(g.attributes.aLamp.array.some(a=>a>0));
+      assert.equal(g.attributes.aCourt.itemSize,3);
     }
   }
   row.update(new T.Vector3(),2);

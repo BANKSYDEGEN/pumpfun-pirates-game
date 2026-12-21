@@ -30,7 +30,7 @@ const OPEN_TOP = 3.4, SLOPE = 0.11;
 const THEMES = {
   wanted: { panel: '#4a2218', title: 'WANTED BOARD', sub: 'BOUNTIES  ·  CONTRACTS', icon: 'skull', bg: ['#5a1a12', '#2a0a08'], ink: '#ffd75a', trim: '#d4af37', cloth: ['#8b1e1e', '#efe0b8'], wood: 0x4a2414, accent: 0x8b1e1e },
   fight:  { panel: '#2e2622', title: 'FIGHT MASTER', sub: 'PRIZE FIGHTS  ·  BETS  ·  HORDE', icon: 'swords', bg: ['#2a2a2e', '#0e0e10'], ink: '#ff5a3a', trim: '#c9c9cf', cloth: ['#141414', '#b3121a'], wood: 0x2a2220, accent: 0xb3121a },
-  rum:    { panel: '#5a3418', title: 'RUM EXPORT', sub: 'FINE CARIBBEAN RUM BOUGHT HERE', icon: 'bottle', bg: ['#6a3a10', '#2e1604'], ink: '#ffd98a', trim: '#e0a640', cloth: ['#7a3a12', '#f1d9a0'], wood: 0x6a3a18, accent: 0xc77a1e },
+  rum:    { panel: '#5a3418', title: 'RUM IMPORTS', sub: 'FINE CARIBBEAN RUM BOUGHT HERE', icon: 'bottle', bg: ['#6a3a10', '#2e1604'], ink: '#ffd98a', trim: '#e0a640', cloth: ['#7a3a12', '#f1d9a0'], wood: 0x6a3a18, accent: 0xc77a1e },
   fence:  { panel: '#2e3238', title: 'HARBOR FENCE', sub: 'NO QUESTIONS ASKED', icon: 'crate', bg: ['#16283a', '#081018'], ink: '#9fd3ff', trim: '#8fb8d8', cloth: ['#1e3348', '#cdb98a'], wood: 0x2e3a44, accent: 0x2a6d9a },
 };
 const IRON = 0x2b2b2e, GOLD = 0xd4af37, GOLD_D = 0xb8892a, WOOD_D = 0x3a2410, PARCH = 0xe8d6a8;

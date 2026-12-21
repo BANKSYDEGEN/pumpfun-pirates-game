@@ -14,8 +14,7 @@ const polyD = (lx, lz, P) => { let d = 1e9; for (let i = 0; i < P.length - 1; i+
 
 const RANGE_OLD = { lx0: -126, lx1: -82, lz0: -164, lz1: -124, y: 13.6, flat: 8, feather: 6, line: -131, targetLz: -157, lanes: [-121, -115, -109], divider: -104, gate: [-98, -124], gateW: 6 };
 // A dedicated compact practice parcel. Keep the three old flip-target lanes and a single front gate.
-const RANGE_PRACTICE = { lx0: -48, lx1: -20, lz0: -201, lz1: -173, y: 8.8, flat: 5, feather: 10,
-  line: -180, targetLz: -196.5, lanes: [-41, -34, -27], railW: 3.7, divider: -31, gate: [-34, -173], gateW: 6 };
+import { RANGE_PRACTICE, GUILD_RANGE } from './guildSwitch.js';
 export const RANGE = COLISEUM_ON ? RANGE_PRACTICE : RANGE_OLD;
 // The layout above stays in its own frame. Turn the existing parcel toward the cottage lane;
 // for a half-turn the inverse is exactly the same, even at strict zone boundaries.
@@ -130,7 +129,7 @@ export function buildArt(o) {
     for (const ry of [0.45, h - 0.1]) W(k, box(0.1, 0.16, L), WOOD, 2, M(mx, y + ry, mz, wy), false);
     addBox(mx, mz, 0.4, L, wy); };
   // ---------------- MUSKET RANGE ----------------
-  { const R = RANGE, y = R.y, g0 = R.gate[0] - R.gateW / 2, g1 = R.gate[0] + R.gateW / 2;
+  if (!GUILD_RANGE) { const R = RANGE, y = R.y, g0 = R.gate[0] - R.gateW / 2, g1 = R.gate[0] + R.gateW / 2;
     fence([R.lx0, R.lz1], [g0, R.lz1], y); fence([g1, R.lz1], [R.lx1, R.lz1], y);                     // town side, gate gap
     fence([R.lx0, R.lz1], [R.lx0, R.lz0 + 2], y); fence([R.lx1, R.lz1], [R.lx1, R.lz0 + 2], y);      // sides
     // backstop: earth berm + a plank wall with sandbags along the far end (blocks the walk, catches the balls)

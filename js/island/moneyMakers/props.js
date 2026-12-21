@@ -2,7 +2,7 @@ import { batchShopFront } from './staticBatch.js';
 import { formatGoldAmount } from '../../goldFormat.js';
 // [v349 money-makers] procedural 3D props for the 5 island gold loops (no downloads): the WANTED board, the Coliseum Fight Master stand
 // + gong + bookie, smuggler crate stacks / buyers / the crate on your back, wreck chests + clams, crab pots, ore veins, spice plots,
-// the copper rum still and the Harbor Rum Export Stall. Every prop sits on world.ground (flush) and is built small (Lambert, few parts).
+// the copper rum still and the Harbor Rum Imports. Every prop sits on world.ground (flush) and is built small (Lambert, few parts).
 import * as THREE from 'three';
 
 const M = new Map();
@@ -184,7 +184,7 @@ export function rumStall() {
   g.add(at(box(2.8, 1.0, 1.0, WOOD), 0, 0.5, 0)); g.add(at(box(3.0, 0.1, 1.15, WOODD), 0, 1.04, 0));
   for (const x of [-1.35, 1.35]) g.add(at(box(0.14, 2.8, 0.14, WOODD), x, 1.4, -0.42));
   for (let i = 0; i < 4; i++) { const s = box(0.6, 0.06, 1.6, i % 2 ? 0xf1e2bd : 0x2a5a8a); s.rotation.x = 0.28; g.add(at(s, -1.05 + i * 0.7, 2.75, 0.15)); }
-  g.add(at(plane(2.4, 0.58, signTex([{ t: 'RUM EXPORT', c: '#ffcd77' }, { t: '140g · reserve 175g', c: '#f1e2bd', s: 34 }], { w: 512, h: 124, bg: '#3a1c08', border: '#ffcd77' })), 0, 2.2, -0.34));
+  g.add(at(plane(2.4, 0.58, signTex([{ t: 'RUM IMPORTS', c: '#ffcd77' }, { t: '140g · reserve 175g', c: '#f1e2bd', s: 34 }], { w: 512, h: 124, bg: '#3a1c08', border: '#ffcd77' })), 0, 2.2, -0.34));
   for (let i = 0; i < 5; i++) g.add(at(cyl(0.06, 0.08, 0.32, i % 2 ? 0x6a2a12 : 0x2f1a0c, 8), -0.9 + i * 0.45, 1.25, 0.15));
   for (const [x, z] of [[-1.9, 0.3], [1.9, 0.2], [1.95, -0.5]]) { const b = cyl(0.36, 0.36, 0.9, 0x7a4a24, 12); g.add(at(b, x, 0.45, z)); g.add(at(cyl(0.37, 0.37, 0.05, IRON, 12), x, 0.75, z)); }
   return g;

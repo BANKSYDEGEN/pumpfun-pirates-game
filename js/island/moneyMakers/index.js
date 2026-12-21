@@ -1,3 +1,5 @@
+import { GUILD_ON } from '../guildSwitch.js';
+import { guildEvents } from '../guildEvents.js';
 import { createSalvageDive } from './dive.js';
 import { batchShopFront } from './staticBatch.js';
 import { formatGoldAmount } from '../../goldFormat.js';
@@ -41,7 +43,7 @@ export const SITES = {
   fight: inShop('rent_16', 'FIGHT MASTER') || { x: 374, z: 106.5, ry: 0 },         // [v372] hill-street shop R5 by the coliseum (was the concourse)
   arena: { x: 374, z: 106.5 },                                         // prize-fight foes still spawn on the coliseum concourse
   horde: { x: 374.5, z: 124, r: 7 },                                  // the Skeleton Horde ring on the concourse floor
-  rum: inShop('rent_3', 'RUM EXPORT') || { x: 297, z: 160, ry: -Math.PI / 2 },   // [v372] hill-street shop L2 (was the wharf)
+  rum: inShop('rent_3', 'RUM IMPORTS') || { x: 297, z: 160, ry: -Math.PI / 2 },   // [v372] hill-street shop L2 (was the wharf)
   // [smuggler-start-cannonhill] t2464u: Harbor Wharf pickup → Cannon Hill powder magazine door (battery.js MAG).
   // Door faces deck-in; spot sits past the props strip + chart table (magAt(0, MAG.d/2+3.8) → harbor). Buyers / ROUTES unchanged.
   crates: { wharf: { x: -678.15, z: 60.34, ry: -0.379, name: 'Cannon Hill' }, cove: { x: 1086, z: 430, ry: Math.PI / 2, name: "Smugglers' Cove" } },
@@ -149,19 +151,22 @@ export function createMoneyMakers(ctx) {
 
   // ======================= props =======================
   const fx = (S, d) => S.x + (S.fx ?? 0) * d, fz = (S, d) => S.z + (S.fz ?? 1) * d;   // [v372] a point d m in front of a stand (toward the shop door)
-  const FRONT = { 'WANTED BOARD': 'wanted', 'FIGHT MASTER': 'fight', 'RUM EXPORT': 'rum', 'HARBOR FENCE': 'fence' };
+  const FRONT = { 'WANTED BOARD': 'wanted', 'FIGHT MASTER': 'fight', 'RUM IMPORTS': 'rum', 'HARBOR FENCE': 'fence' };
   const FRONT_ID = { rent_2: 'wanted', rent_16: 'fight', rent_3: 'rum', rent_4: 'fence' };   // [hill-shopfronts] by shop id (the fence site is named 'Harbor Fence')
   const doorBoard = (S) => { if (!S.door) return null; try { const f = shopFront(S, FRONT_ID[S.shop] || FRONT[S.name]); if (f) { batchShopFront(f); root.add(f); } return f; } catch (e) { console.warn('[mm-front]', e); return null; } };   // [v373] dressed shop fronts
   // [hill-shopfronts v3] in the 4 hill-street shops the business is FITTED into the room (shopFronts.js interior: joinery + counter + the wanted board /
   // the gong); the freestanding v349 stall prop is only built where there is no shop (or if the fitted room failed). E spots below are unchanged.
-  const fitted = (S, make) => (S.door && doorBoard(S)) || make();
+  const fitted = (S, make) => {
+    if(GUILD_ON && S.door && FRONT_ID[S.shop])return {userData:guildEvents};
+    return (S.door && doorBoard(S)) || make();
+  };
   const wanted = fitted(SITES.wanted, () => put(P.wantedBoard(), SITES.wanted.x, SITES.wanted.z, SITES.wanted.ry, SITES.wanted.y)); spot('wanted', 'board', fx(SITES.wanted, 1.6), fz(SITES.wanted, 1.6), 3.0, 'WANTED BOARD · CONTRACTS + BOUNTIES');
   const fm = fitted(SITES.fight, () => put(P.fightMaster(), SITES.fight.x, SITES.fight.z, SITES.fight.ry, SITES.fight.y)); spot('fight', 'coliseum', fx(SITES.fight, 1.6), fz(SITES.fight, 1.6), 3.0, 'FIGHT MASTER · PRIZE FIGHTS · BETS · HORDE');
   const hordeArena=createHordeArena(layout,world);
   const hordeRing=hordeArena.boundary(); root.add(hordeRing);
-  fitted(SITES.rum, () => put(P.rumStall(), SITES.rum.x, SITES.rum.z, SITES.rum.ry, SITES.rum.y)); spot('rum', 'rum', fx(SITES.rum, 1.4), fz(SITES.rum, 1.4), 3.0, 'HARBOR RUM EXPORT STALL · SELL RUM');
+  fitted(SITES.rum, () => put(P.rumStall(), SITES.rum.x, SITES.rum.z, SITES.rum.ry, SITES.rum.y)); spot('rum', 'rum', fx(SITES.rum, 1.4), fz(SITES.rum, 1.4), 3.0, 'HARBOR RUM IMPORTS · SELL RUM');
   // Props stream with the valley. This entry lives on the same interaction
-  // list as Rum Export, in harbor coordinates, independent of visual LOD.
+  // list as Rum Imports, in harbor coordinates, independent of visual LOD.
   const works = COAST_ON && spot('rum_works', 'rum_works',
     ...layout.footToHarbor(C.RUM_WORKS.x, C.RUM_WORKS.z), C.RUM_WORKS.r, 'GALLOWS RUM WORKS');
   for (const [k, s] of Object.entries(SITES.crates)) { put(P.crateStack(k === 'cove' ? "COVE CONTRABAND" : 'CANNON HILL CONTRABAND'), s.x, s.z, s.ry); spot('crate_' + k, 'crate', s.x, s.z, 3.2, `SMUGGLER CRATES · ${s.name.toUpperCase()}`, { from: k }); }
@@ -462,7 +467,7 @@ export function createMoneyMakers(ctx) {
         <small>Once you own a cottage, bring its ingredients here to brew and bottle your batch.</small></div></div>
         <div class="mm-row"><div class="tx"><strong>Choose a recipe</strong>
         <small>Buy mash for ${gfmt(C.STILL.mashGold)} or bring ${C.STILL.need.island_cane} cane and ${C.STILL.need.island_spices} spice from your garden for Reserve.</small></div></div>
-        <div class="mm-note">After ${C.fmtClock(C.STILL.brewS)}, bottle your rum and take it to Harbor Rum Export on Hill Street.</div></section>`,
+        <div class="mm-note">After ${C.fmtClock(C.STILL.brewS)}, bottle your rum and take it to Harbor Rum Imports on Hill Street.</div></section>`,
     });
   }
   function stillView(cid) {
@@ -486,7 +491,7 @@ export function createMoneyMakers(ctx) {
         }
         h += rumLine(busy ? 'Waiting for the still…' : stillStatus.get(cid));
         if (s.phase === 'idle') {
-          const recipe = (id, icon, note, action, btn, allowed) => `<div class="mm-row"><div class="ic">${rumIcon(id,icon)}</div><div class="tx"><strong>${ISLAND_GOODS[id].name}</strong><small>${note}</small><small>${gfmt(ISLAND_GOODS[id].sell.rum)} per bottle at Rum Export</small></div><button class="mm-btn ${action==='home'?'grn':''}" data-a="${action}" ${busy||!allowed?'disabled':''}>${btn}</button></div>`;
+          const recipe = (id, icon, note, action, btn, allowed) => `<div class="mm-row"><div class="ic">${rumIcon(id,icon)}</div><div class="tx"><strong>${ISLAND_GOODS[id].name}</strong><small>${note}</small><small>${gfmt(ISLAND_GOODS[id].sell.rum)} per bottle at Rum Imports</small></div><button class="mm-btn ${action==='home'?'grn':''}" data-a="${action}" ${busy||!allowed?'disabled':''}>${btn}</button></div>`;
           h += recipe('cottage_spiced_rum','🍾',`Buy a ready-made mash · ${gfmt(C.STILL.mashGold)} per batch`,'mash',`Brew · ${gfmt(C.STILL.mashGold)}`,true)
             + recipe('reserve_spiced_rum','🥃',`Cane ${cane}/${need.island_cane} · spices ${sp}/${need.island_spices}`,'home','Brew Reserve',!dc&&!ds);
           if (dc || ds) h += `<div class="mm-note">For Reserve, harvest ${[dc?`${dc} more cane`:'',ds?`${ds} more spice`:''].filter(Boolean).join(' and ')} from the cottage plot.</div>`;
@@ -497,7 +502,7 @@ export function createMoneyMakers(ctx) {
         } else {
           h += `<div class="mm-row"><div class="ic">🍾</div><div class="tx"><strong>${C.STILL.bottles} × ${ISLAND_GOODS[stillOut(t)]?.name || 'Rum'} ready</strong><small>Bottling puts the finished rum into your bag.</small></div><button class="mm-btn grn" data-a="collect" ${busy?'disabled':''}>Bottle batch</button></div>`;
         }
-        return h + '<div class="mm-note">Finished bottles go to your inventory. Take them to Harbor Rum Export to sell.</div></section>';
+        return h + '<div class="mm-note">Finished bottles go to your inventory. Take them to Harbor Rum Imports to sell.</div></section>';
       },
       act: async (a) => {
         if (!atWorks()) return ui.close();
@@ -515,8 +520,8 @@ export function createMoneyMakers(ctx) {
           const r=a==='collect' ? await api.call('isl_timer_finish',{kind:'still',slot:cid}) : await api.call('isl_timer_start',{kind:'still',slot:cid,homegrown});
           if (r?.ok && a==='collect') {
             if (!r.practice) delete api.st.timers[key];
-            api.save(); say(`🥃 BOTTLED ${itemsTxt(r.items)}<small>sell at the Harbor Rum Export Stall</small>`,2600); refreshInv();
-            stillStatus.set(cid,'Batch bottled. Check your bag, then visit Rum Export.');
+            api.save(); say(`🥃 BOTTLED ${itemsTxt(r.items)}<small>sell at the Harbor Rum Imports</small>`,2600); refreshInv();
+            stillStatus.set(cid,'Batch bottled. Check your bag, then visit Rum Imports.');
           } else if (r?.ok) {
             if (!r.practice) api.st.timers[key]={t0:Date.parse(r.started_at)||Date.now(),meta:{homegrown}};
             else if (r.goods) api.takeGoods(r);
@@ -539,7 +544,7 @@ export function createMoneyMakers(ctx) {
       rumExport: true,
       html: () => {
         const counts = rows.map(([id])=>api.qty(id)), total=counts.reduce((sum,q)=>sum+q,0);
-        return `<section class="mm-rum"><h2>🍾 Harbor Rum Export</h2><div class="mm-sub">${total ? `${total} bottled in your bag · select what to sell` : 'No bottled rum in your bag'}</div>${rumPath(3)}${practiceNote()}${rumLine(rumBusy ? 'Waiting for the sale to confirm…' : status)}`
+        return `<section class="mm-rum"><h2>🍾 Harbor Rum Imports</h2><div class="mm-sub">${total ? `${total} bottled in your bag · select what to sell` : 'No bottled rum in your bag'}</div>${rumPath(3)}${practiceNote()}${rumLine(rumBusy ? 'Waiting for the sale to confirm…' : status)}`
           + rows.map(([id,g],i) => {
             const q=counts[i], price=g.sell.rum;
             return `<div class="mm-row mm-rum-stock"><div class="ic">${rumIcon(id,'🍾')}</div><div class="tx"><strong>${g.name}</strong><small>${q} in bag · ${gfmt(price)} each</small></div>${q ? `<div class="mm-rum-actions"><button class="mm-btn grn" data-a="sell:${id}:1" ${rumBusy?'disabled':''}>Sell 1 · ${gfmt(price)}</button>${q>1 ? `<button class="mm-btn grn" data-a="sell:${id}:${q}" ${rumBusy?'disabled':''}>Sell all ${q} · ${gfmt(q*price)}</button>` : ''}</div>` : ''}</div>`;

@@ -1,3 +1,4 @@
+import { GUILD_PET } from './guildSwitch.js';
 import { gfxFlags } from '../phoneMode.js';
 import { berthLabel } from '../dock/berthLabels.js';
 import { ladderCatalog } from '../dock/ladders.js';
@@ -538,7 +539,7 @@ export function buildPlazaV2(h) {
   }
   SHOP_PLACES.length = 0; CAM_ROOMS.length = 0;
   // Use the EXACT shared W/box/M stone kit and masonry/trim/tile library layers as stoneHouse.
-  for(const p of [...hqParts(),...(PET_REWORK?petShellParts():[])]) { if((low&&p.detail)||p.glow)continue; // glow flames: render.js buildHQ (unlit, near only)
+  for(const p of [...hqParts(),...(PET_REWORK&&!GUILD_PET?petShellParts():[])]) { if((low&&p.detail)||p.glow)continue; // glow flames: render.js buildHQ (unlit, near only)
     const [x,z]=T(p.x,p.z); let geo;
     if(p.kind==='gable'){geo=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(gableVertices(p),3));geo.computeVertexNormals();}
     else if(p.kind==='cyl'){const n=low?Math.max(8,p.n>>1):p.n;geo=p.half?new THREE.CylinderGeometry(p.r,p.r1,p.h,Math.max(4,n>>1),1,false,-Math.PI/2,Math.PI):cyl(p.r,p.r1,p.h,n);}else geo=box(p.w,p.h,p.d);   // half: exterior half-drum (towers)

@@ -7,7 +7,7 @@ export const shipwrightProps=[
   [0,-5.28,20.8,.45]
 ];
 
-export function shipwrightHall(P,{low,far}){
+export function shipwrightHall(P,{low,far,facade=false}){
   const B=P.box,Q=P.quad,T=P.tri,R=P.rod;
   const fine=!low&&!far;
   const {sin,cos,PI}=Math;
@@ -226,8 +226,34 @@ export function shipwrightHall(P,{low,far}){
   helm(0,10.227,6.526,1.19,fine);
   B('wood',navy,0,8.69,6.128,11.52,.236,.666);
   B('brass',gold,0,8.822,6.257,11.67,.096,.583);
-  if(far){
-    for(const x of desks)B('wood',oak,x,.535,-3.6,7.2,1.04,1.0);
+  if(far||facade){
+    if(facade){
+      B('wood',brown,0,1.009,-5.287,20.99,2.02,.415);
+      B('wood',teak,0,2.031,-5.294,21.034,.099,.475);
+      B('paint',navy,0,5.093,-5.444,20.89,6.07,.138);
+      for(let j=-5;j<=5;j++){
+        const x=1.857*j;
+        B('wood',oak,x,5.745,-5.343,1.717,3.496,.136);
+        panel('window',0x496778,x,5.778,-5.259,1.53,3.285);
+        for(let k=-1;k<=1;k++)panel('brass',gold,x,5.78+k*.786,-5.229,1.53,.064);
+      }
+      helm(0,2.318,-4.973,1.2,false);
+    }
+    for(const x of desks){
+      B('wood',oak,x,.535,-3.6,7.2,1.04,1.0);
+      if(facade){
+        const col=x>0?0x195373:0x7f3824;
+        B('wood',teak,x,1.069,-3.6,7.184,.138,.995);
+        for(let i=-2;i<=2;i++){
+          const X=x+i*1.379;
+          panel('paint',col,X,.568,-3.126,1.104,.543);
+          panel('brass',gold,X,.307,-3.116,1.095,.025);
+          panel('brass',gold,X,.829,-3.116,1.095,.025);
+        }
+        lantern(x,5.88,-2.47,true);
+        board(x>0?'SHIP SKINS':'UPGRADES',x,2.99,-5.239,5.977,.938,col);
+      }
+    }
     return;
   }
 

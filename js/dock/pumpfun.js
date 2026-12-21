@@ -1,3 +1,4 @@
+import { GUILD_PET } from '../island/guildSwitch.js';
 import { warmBuildingGPU } from './gpuWarmup.js';
 import { boardRefreshDue, boardDataKey } from '../pumpfun/boardRefresh.js';
 import { ageLabel } from '../pumpfun/liveui.js';
@@ -126,11 +127,11 @@ export function createPumpfun({world,layout,camera,canvas,low=false}) {
     if(dex&&boardVisible(dex.mesh)&&boardRefreshDue(dexRev,boardDataKey(marketFeed.state,'dexpaid',logos),dexAt,now)){try{mod.drawDexPanel(dex.cv,marketFeed.state,now,compact);dex.tex.needsUpdate=true;dexRev=boardDataKey(marketFeed.state,'dexpaid',logos);dexAt=now;}catch(e){console.warn('[pumpfun] dex panel draw',e.message);dex=null;}}
     for(const w of walls){if(w.failed||!boardVisible(w.mesh))continue;const wallKey=boardDataKey(marketFeed.state,w.board.key,logos);if(!boardRefreshDue(w.rev,wallKey,w.at||0,now,w.board.tickMs))continue;try{mod.drawWallPanel(w.cv,w.board,marketFeed.state,now,compact);w.tex.needsUpdate=true;w.rev=wallKey;w.at=now;}catch(e){console.warn('[pumpfun] wall board draw',w.board.slot,e.message);w.failed=true;}}
    }}
-  if(petDist<PET_STREAM.prepare)preparePetDress();
+  if(!GUILD_PET&&petDist<PET_STREAM.prepare)preparePetDress();
   if(petDress)petDress.visible=petDist<PET_STREAM.draw;
   if(nearPet)preparePetActors();
   petActors.visible=nearPet;
-  if(nearPet){const now=performance.now();if(petDress&&now-petViewAt>=250){petViewAt=now;camera.updateMatrixWorld();boardVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);boardFrustum.setFromProjectionMatrix(boardVP);petInView=boardFrustum.intersectsSphere(petViewSphere);}if(petInView&&now-lastPet>(low?50:33)){lastPet=now;birds.forEach((b,i)=>{const a=t*.48+i*2.094;const bx=PET_SHOP.birds.lx+Math.cos(a)*1.1,bz=PET_SHOP.birds.lz+Math.sin(a)*1.8;b.position.set(bx,petFloor(bz)+2.35+Math.sin(a*1.7+i)*.24,bz);b.rotation.set(.05,-a-Math.PI/2,-.16);b.userData.shopAnimate(b,t+i);b.visible=true;});}}
+  if(nearPet){const now=performance.now();if(petDress&&now-petViewAt>=250){petViewAt=now;camera.updateMatrixWorld();boardVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);boardFrustum.setFromProjectionMatrix(boardVP);petInView=boardFrustum.intersectsSphere(petViewSphere);}if(petInView&&now-lastPet>(low?50:33)){lastPet=now;birds.forEach((b,i)=>{const a=t*.48+i*2.094;const bx=PET_SHOP.birds.lx+Math.cos(a)*(GUILD_PET?1.45:1.1),bz=(GUILD_PET?PET_SHOP.lz-.5:PET_SHOP.birds.lz)+Math.sin(a)*1.8;b.position.set(bx,petFloor(bz)+(GUILD_PET?3.15:2.35)+Math.sin(a*1.7+i)*.24,bz);b.rotation.set(.05,-a-Math.PI/2,-.16);b.userData.shopAnimate(b,t+i);b.visible=true;});}}
   else for(const b of birds)b.visible=false;
   if(isOpen()){const now=Date.now(),s=marketFeed.state;if(uiRev!==s.revision)renderPanel();else if(lastAge!==Math.floor(now/1000)){lastAge=Math.floor(now/1000);for(const e of panel.querySelectorAll('small[data-feed]')){const k=e.dataset.feed;e.textContent=e.dataset.baseStatus+(s.updated?.[k]?' · '+ageLabel(s.updated[k],now):'');}for(const b of panel.querySelectorAll('.ph-flash'))if(!(s.flashes?.[b.dataset.feed]?.[b.dataset.key]>now))b.classList.remove('ph-flash');}}
 

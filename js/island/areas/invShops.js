@@ -1,4 +1,5 @@
 import { TRADE_ROW_ON } from '../tradeConfig.js';
+import { GUILD_ON } from '../guildSwitch.js';
 // [inventory] THE PLAZA SHOPS, logic + placeholders (BANKSY 11:11-11:14 AM): FISH STAND (buys fish), ANTIQUES (buys every other earned
 // item: maps, valuables, shards, chest finds, spare cosmetics, weapons) and the player MARKETPLACE. Timothy builds the real 3D buildings
 // (timothy/plaza-shops, round the planned fountain roundabout); this file only places simple placeholder stalls + the E / tap triggers.
@@ -38,7 +39,8 @@ export const KEEPER_SPOTS = [
 ];
 function keepers(low, H) {
   const g = new THREE.Group(); g.name = 'inv_shop_keepers';
-  const staff = TRADE_ROW_ON ? KEEPER_SPOTS.filter(s => s.shop === 'antiques') : KEEPER_SPOTS;
+  const staff = KEEPER_SPOTS.filter(s => s.shop === 'antiques' ? !GUILD_ON : !TRADE_ROW_ON);
+  if (!staff.length) return g;
   addShopKeepers(g, staff.map((k) => { const [x, z] = t2w(k.lx, k.lz), f = k.floor ? rentFloor(k.lz) : null;
     return { x, z, y: f != null ? f : () => (H ? H(x, z) : 0), yaw: t2wYaw(k.ly) }; }), !!low, 'inv_shop_keepers_lod');
   return g;
@@ -46,13 +48,13 @@ function keepers(low, H) {
 export default {
   id: 'inv_shops', name: 'Plaza shops', rect: [-626, -560, -102, -2],   // [v247] + the FISH MARKET on the row (#10, z -8)   // [v241] + the TREASURE TRADER storefront (z to -101.5)   // [v240] + the FISH MARKET (z -25.75)   // [v212] the dock-plaza stands (#18, #19) + rent_1 at the bottom of the hill street (#20)
   terrain: { pads: [], paths: [] },
-  register(h) { ttColliders(h.addBox); for (const id of SHOP_IDS) { const s = SPOTS[id].trigger;
+  register(h) { if (!GUILD_ON) ttColliders(h.addBox); for (const id of SHOP_IDS) { const s = SPOTS[id].trigger;
       h.INTERACT.push(Q[id] = { id: 'invshop_' + id, kind: 'shop', icon: SHOP_ICON_IDS[id], area: 'inv_shops', x: s.x, z: s.z, r: s.radius, label: 'E · ' + SHOP_PROMPTS[id] }); } },
   build({ MATS, OUT, low, H }) {   // [v212] the shops reuse EXISTING structures (#18 / #19 dock-plaza stands, #20 rent_1 on the hill street): no placeholder stalls, only a name sign each
     const near = new THREE.Group(); near.name = 'area_inv_shops';
     near.add(keepers(low, H));   // [shop-npcs] fish counter, marketplace goods table, Treasure Trader counter (behind them, facing the customer)
     if (!INV_STALLS) return { near };   // &invstalls=0 = no signs (prompt-only E / tap triggers)
-    near.add(buildTreasureTrader({ MATS, OUT, low, H }));   // [v241] library-material Kit + one sign canvas (libTex.js retags 'inv_shops')
+    if (!GUILD_ON) near.add(buildTreasureTrader({ MATS, OUT, low, H }));   // [v241] library-material Kit + one sign canvas (libTex.js retags 'inv_shops')
     const COL = { fish: '#1d7fb8', antiques: '#b0267a', market: '#a77a12' };
     for (const id of SHOP_IDS) { if (SPOTS[id].sign === false) continue;   // [v240] painted on its building (plazaTown.js)
       const t = SPOTS[id].trigger, g = SPOTS[id].sign || { x: t.x, y: H(t.x, t.z) + 3.3, z: t.z, rotY: 0 };

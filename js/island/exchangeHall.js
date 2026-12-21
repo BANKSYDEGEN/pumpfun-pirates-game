@@ -6,7 +6,7 @@ export const exchangeProps=[
   ...sides.flatMap(s=>[[s*7.5,-2.6,1.5,3.2],[s*7.5,1.4,1.5,3.2],[s*4.7,8.1,3.7,1.6]])
 ];
 
-export function exchangeHall(P,{low=false,far=false}={}){
+export function exchangeHall(P,{low=false,far=false,facade=false,facadeHigh=false}={}){
   const {cos,sin,PI}=Math, full=!low&&!far, tau=2*PI;
   const b=P.box,q=P.quad,t=P.tri,r=P.rod;
   const cream=0xf1dab0, sand=0xd4b282, rust=0xbc643e, gold=0xe4a948, gilt=0xfadc83,
@@ -127,6 +127,7 @@ export function exchangeHall(P,{low=false,far=false}={}){
         for(const e of sides){
           wood(pine,x+e*.48,6.47,5.32,.79,2.49,.09);
           if(full)for(let i=0;i<12;i++)wood(green,x+e*.48,5.46+.19*i,5.397,.67,.099,.075,0,.30);
+          if(facadeHigh)for(let i=0;i<12;i++)panel('wood',green,x+e*.48,5.46+.19*i,5.402,.67,.099);
         }
       }
     }
@@ -290,7 +291,28 @@ export function exchangeHall(P,{low=false,far=false}={}){
       if(full)silks(x-.86,1.107,7.84);
     }
   }
-  if(far)return;
+  if(far||facade){
+    if(facade){
+      wood(mahogany,0,.54,-3.55,10.21,1.025,1.465);
+      wood(oak,0,1.074,-3.55,10.395,.119,1.524);
+      lantern(0,3.423,0);
+      panel('wood',mahogany,0,2.427,-5.456,16.94,4.78);
+      wood(green,0,2.78,-5.346,5.68,3.405,.134);
+      for(let j=-3;j<=3;j++){
+        const x=j*1.424;
+        panel('velvet',wine,x,.56,-2.649,1.187,.609);
+        diamond(gold,x,.56,-2.641,.333,.273);diamond(red,x,.56,-2.633,.243,.197);
+      }
+      for(const s of sides)for(let j=0;j<3;j++){
+        const x=s*(3.433+1.826*j);
+        panel('velvet',[wine,0x184967,saffron][j],x,2.637,-5.26,1.58,3.628);
+        diamond(gold,x,2.641,-5.25,.66,1.02);
+      }
+      P.sign('TRADE',0,3.19,-5.255,4.32,1.18,0xffda8c,0x15443f);
+      b('stone',0xb9a384,0,.005,0,17.54,.044,11.73);
+    }
+    return;
+  }
 
   // Paving and a flush, four-colour mariner's rose on the trade floor.
   b('stone',0xb9a384,0,.005,0,17.54,.044,11.73);

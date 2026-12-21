@@ -34,14 +34,10 @@ function projection(g,lanterns){
   }
   return {step};
 }
-function surface(low,far){
-  const tag=far?'distant':low?'compact':'full';
+function surface(low){
+  const tag=low?'compact':'full';
   if(shared.has(tag))return shared.get(tag);
   const opts={side:T.DoubleSide,vertexColors:true};
-  if(far){
-    const m=new T.MeshLambertMaterial(opts);m.userData.shared=true;
-    shared.set(tag,m);return m;
-  }
   const m=finishMaterial(new T.MeshStandardMaterial({...opts,roughness:.79}),low);
   const finish=m.onBeforeCompile;
   m.name='harbor_trade_'+tag;
@@ -152,7 +148,7 @@ function lamps(lights){
 function describe(site,low,far,P,signs,lights){
   P.sign=(...args)=>signs.push(args);
   P.lamp=(x,y,z,intensity=1)=>lights.push([x,y,z,intensity]);
-  site.build(P,{low,far});
+  site.build(P,{low:low||far,far:false,facade:far,facadeHigh:far&&!low});
   if(!far)for(const [x,z,h,d] of workDecks[site.id]){
     P.box('wood',0x5d3321,x,.032+h*.5,z,1.27,h,d);
     for(const side of [-1,1]){
@@ -162,24 +158,22 @@ function describe(site,low,far,P,signs,lights){
   }
 }
 function finishHall(site,low,far,g,signs,lights){
-  const group=new T.Group(),mesh=new T.Mesh(g,surface(low,far));
+  const group=new T.Group(),mesh=new T.Mesh(g,surface(low));
   group.name=site.id+(far?'_distant':'_detail');mesh.name=site.id+'_masonry';
-  mesh.castShadow=!low&&!far;mesh.receiveShadow=!far;
+  mesh.castShadow=!low&&!far;mesh.receiveShadow=true;
   group.userData.noMerge=true;group.add(mesh);
-  // The cheap street silhouette now keeps its exterior sign. Far builders
-  // register only exterior boards, so this is a tiny permanent canvas.
-  const board=lettering(signs,low||far);
+  // The compact facade keeps its paint, signs and lanterns at every range.
+  // Only the detailed room and figures are streamed independently.
+  const board=lettering(signs,low);
   if(board)group.add(board);
-  if(!far){
-    const glow=lamps(lights);if(glow)group.add(glow);
-  }
+  const glow=lamps(lights);if(glow)group.add(glow);
   group.userData.signs=signs.map(s=>s[0]);
   return group;
 }
 export function buildTradeHall(site,low=false,far=false){
-  const P=masonryBatch({low,far}),signs=[],lights=[];
+  const P=masonryBatch({low:low||far,far}),signs=[],lights=[];
   describe(site,low,far,P,signs,lights);
-  const g=P.finish();if(!far)projection(g,lights).step();
+  const g=P.finish();projection(g,lights).step();
   return finishHall(site,low,far,g,signs,lights);
 }
 export function beginTradeHall(site,low=false){

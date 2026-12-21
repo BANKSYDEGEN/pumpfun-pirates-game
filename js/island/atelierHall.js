@@ -16,7 +16,7 @@ export const atelierProps=[
 
 // The material categories keep the brass, velvet and salt-weathered wood
 // on one shared draw, including the curved pieces and the cloth folds.
-export function atelierHall(P,{low=false,far=false}={}){
+export function atelierHall(P,{low=false,far=false,facade=false}={}){
   const fine=!low&&!far, {sin,cos,PI}=Math, full=2*PI;
   const B=(...a)=>P.box(...a), Q=(...a)=>P.quad(...a), T=(...a)=>P.tri(...a);
   const walnut=0x523024, oak=0x824b30, cherry=0x71322c, dark=0x321e1b;
@@ -171,6 +171,22 @@ export function atelierHall(P,{low=false,far=false}={}){
     B('brass',brass,s*.67,3.74,6.09,.075,2.96,.09);
   }
   disk(0,7.98,6.439,.079,.02,'brass',brass,9);
+  if(facade){
+    // Keep the entrance backlit by the same shop colours, not a black dead end.
+    B('wood',dark,0,-.066,-3.04,19.1,.17,17.94);
+    for(const x of [-5,5]){
+      B('wood',walnut,x,.55,-9.2,5.32,1.05,1.14);
+      B('marble',bone,x,1.13,-9.2,5.59,.135,1.36);
+      B('wood',walnut,x,2.018,-11.31,5.88,4,.39);
+      for(const y of [.28,1.23,2.03,2.93,3.85])B('wood',oak,x,y,-11.164,5.99,.09,.621);
+      for(let i=0;i<8;i++)for(let j=0;j<2;j++)
+        B('cloth',swatch[(i*5+j+2)%8],x+(i-3.5)*.674,2.428+.90*j,-11,.511,.691,.283);
+      board(x<0?'THE TAILOR':'THE HATTER',x,4.211,-11.08,4.86,.42,dark);
+      B('velvet',x<0?claret:plum,x,.02,-1.67,3.58,.035,13.52);
+      lamp(x,3.35,2,.8);
+    }
+    return;
+  }
   // Connecting arch x=0, z −4.60 .. −.80.
   B('plaster',bone,0,2.57,2.35,1,5.26,6.3);
   B('plaster',bone,0,2.57,-8.05,1,5.26,6.9);

@@ -305,7 +305,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       a.innerHTML = `<div class="t">${s.info.name} <small>· equipped ${selE.startsWith('acc:') ? 'on your musket' : selE}</small></div><button data-a="eqout">MOVE TO BAG ⇄</button><button data-a="equnq">UNEQUIP</button>${L ? L.btn : ''}${wq ? `<button data-a="give"${!data.flags.gift ? ' disabled' : ''}>GIVE TO A PIRATE ▾</button>` : ''}${L ? L.note : ''}`;
       bind(a, { parrotupgrade: () => upgradeParrot(s), level: () => levelUp(s), eqout: () => { moveFrom = -2; render(); }, equnq: () => { const src = selE; selE = ''; dropOn({ e: src }, { i: freeBag() }); }, give: () => giveTo(s, 1, selE === 'musket' ? eqGun() : null) }); return; }
     const n = s.qty > 1 ? `<input class="n" type="number" min="1" max="${s.qty}" value="1" aria-label="quantity">` : '', locked = !s.tradeable;
-    if (isIsl(s) && (mode === 'fish' || mode === 'antiques')) { const where = Object.keys(s.info.sell || {}).map(k => ({ fish: 'Fish Market', antiques: 'Treasure Trader', rum: 'Rum Export' })[k]).join(' / ');
+    if (isIsl(s) && (mode === 'fish' || mode === 'antiques')) { const where = Object.keys(s.info.sell || {}).map(k => ({ fish: 'Fish Market', antiques: 'Treasure Trader', rum: 'Rum Imports' })[k]).join(' / ');
       let ih = `<div class="t">${s.info.name}${s.qty > 1 ? ' ×' + s.qty : ''} <small>· ${s.info.rarity} · island good · sells at ${where}</small></div>`;
       ih += `${s.qty > 1 ? `<input class="n" type="number" min="1" max="${s.qty}" value="${s.qty}" aria-label="quantity">` : ''}<button data-a="isell">SELL · ${formatGoldAmount(price(s))} Booty each</button>`;
       a.innerHTML = ih; const iq = () => Math.max(1, Math.min(s.qty, +(a.querySelector('.n')?.value || s.qty) | 0));
@@ -322,7 +322,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       if (isIsl(s) && (s.info.src === 'plot' || s.info.src === 'still')) {
         const use = s.info.src === 'plot'
           ? 'Bring 2 Island Cane and 1 Island Spices to Gallows Rum Works, or sell extras at the Treasure Trader.'
-          : 'Sell at the Harbor Rum Export Stall or the Treasure Trader.';
+          : 'Sell at the Harbor Rum Imports or the Treasure Trader.';
         note += `<small class="iv-note">Keep this in your backpack for now. Cottage and ship chests don’t accept it. ${use}</small>`;
       }
       h += `<button data-a="move">MOVE ⇄</button>${slotN > 1 && !single(s.key) ? '<button data-a="split">SPLIT</button>' : ''}`;

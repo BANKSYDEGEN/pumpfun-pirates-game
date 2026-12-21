@@ -1,3 +1,5 @@
+import { guildLot } from './guildSites.js';
+import { GUILD_ON } from './guildSwitch.js';
 import { t2w } from './coast.js';
 import { dressHillDoor, hillDoorProfile, HILL_DOOR_ART } from './hillDoorDress.js';
 import { hillHouse, houseGeometry, isHillHouse } from './townHouses.js';
@@ -133,7 +135,7 @@ export function loadHill(low) {
       });
       let colliders = [], span = null; try { colliders = JSON.parse(ex.colliders || '[]'); span = ex.span ? JSON.parse(ex.span) : null; } catch (e) { /* none */ }
       lots[o.name.slice(5)] = { lods: lods.filter(Boolean), sign, empty, colliders, kind: ex.kind || 'rent', merged: ex.merged || null, span }; }); });   // [Raul hill-weapons] merged / span: the R1+R2 MUSKET SHOP
-  return Promise.all(FILES.map(one)).then(() => { HILL_KIT = { low, lots, mats: { solid, glow } }; return HILL_KIT; })
+  return Promise.all(FILES.filter(f=>!GUILD_ON||!ARMORY_ART[f]).map(one)).then(() => { HILL_KIT = { low, lots, mats: { solid, glow } }; return HILL_KIT; })
     .catch(e => { console.warn('[hill] Blender hill street failed, the colonial houses instead', e); HILL_KIT = null; return null; });
 }
 
@@ -160,6 +162,7 @@ function softenDoorLanterns(mesh,p,lot) {
 const LABEL = { sword: 'SWORD SHOP', musket: 'MUSKET SHOP' };
 export function hillLot({ side, n, z, w, d, lx, x, wz, yaw, y, addBox, addCirc, LOTS_MAP }) {
   const key = (side < 0 ? 'L' : 'R') + n, L = HILL_KIT && HILL_KIT.lots[key];
+  if (guildLot(key,LOTS_MAP,addBox,RECTS)) return true;
   if (L && L.kind === 'merged') { const M_ = HILL_KIT.lots[L.merged]; return !!(M_ && M_.lods.length); }   // [Raul hill-weapons] R1 = the south bay of the MUSKET SHOP (R2): built (+ colliders, map) with R2
   if (!L || !L.lods.length) return false;
   if (key === PET_LOT.lot && PET_REWORK_HILL) { if (!VILLAGE_ON) { LOTS_MAP?.push({ lx, z, w, d, side, label: 'PET STORE (L4)', col: '#fbbf24', tc: '#fde68a' }); RECTS.push([PET_STORE.x0 - 0.6, lx + d / 2 + 0.4, z - w / 2 - 0.9, z + w / 2 + 0.9]); } return true; }   // [post-village] old L4 lot = the Rum Row junction (no house)

@@ -1,3 +1,5 @@
+import { GUILD_ON, GUILD_RANGE } from '../island/guildSwitch.js';
+import { newRangeTarget } from '../island/guildFinish.js';
 import { clearSwordPath, createSwordBuffer } from './melee.js';
 import { stanceDrop } from './stanceMotion.js';
 import { PILLY_ENABLED } from '../features.js';
@@ -180,7 +182,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const dx = hx + c * r.door[0] + sn * r.door[1], dz = hz - sn * r.door[0] + c * r.door[1]; // building frame -> harbor (three.js rotation.y)
     const q = { id: r.id, kind: 'shop', vendor, slot, tab, title: r.sign, x: dx, z: dz, r: r.r || 2.4, label: r.label }; layout.interact.push(q);
     let g = null;
-    if (!r.noSign) {
+    if (!GUILD_ON && !r.noSign) {
       const si = SH_SIGNS.indexOf(r);
       g = new THREE.Group(); g.name = r.id + '_placeholder_sign'; g.position.set(hx, world.ground(hx, hz), hz); g.rotation.y = wy;
       const at = (m, px, py, pz, ry = 0) => { m.position.set(px, py, pz); m.rotation.y = ry; g.add(m); return m; }, sx = -r.w * 0.3, fz = r.d / 2;
@@ -193,7 +195,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   });
   // [shop-npcs] a V7 shopkeeper behind every weapon counter (building-local: the counter's far side, facing the customer)
   const keeperLotPos = new THREE.Vector3();
-  addShopKeepers(root, SH.map((r) => {
+  if (!GUILD_ON) addShopKeepers(root, SH.map((r) => {
     const stand = ARMORY_KEEPER_STANDS[r.id];
     const [hx,hz] = H(r.lx,r.lz), wy = yawW(r.yaw), c = Math.cos(wy), sn = Math.sin(wy);
     const lx = stand?.x ?? r.door[0], lz = stand?.z ?? (r.door[1] - 2.4);
@@ -222,7 +224,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     }
     return true;
   }
-  { let tries = 0; const poll = setInterval(() => {
+  if (!GUILD_ON) { let tries = 0; const poll = setInterval(() => {
     for (const empty of [...new Set(shops.map((s) => s.empty).filter(Boolean))]) {
       const o = scene.getObjectByName(empty); if (!o) continue;
       const pending = shops.filter((s) => s.empty === empty && !s.glb);
@@ -248,7 +250,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const sm = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, side: THREE.DoubleSide });
     const plane = (i, w, h) => { const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - (i + 1 - uv.getY(k)) / 2); return new THREE.Mesh(geo, sm); };
     const put = (m, lx, lz, y, ly) => { const [x, z] = H(lx, lz); m.position.set(x, y, z); m.rotation.y = yawW(ly); root.add(m); };
-    const R = BA.RANGE; put(plane(0, 4.6, 1.15), ...BA.rangeTown(R.gate[0], R.lz1 + 0.22), R.y + 3.45, BA.RANGE_YAW);
+    const R = BA.RANGE; if (!GUILD_RANGE) put(plane(0, 4.6, 1.15), ...BA.rangeTown(R.gate[0], R.lz1 + 0.22), R.y + 3.45, BA.RANGE_YAW);
     if (!BA.COLISEUM_ON) { const [gx, gz] = BA.pitAt(BA.PIT.gateA, BA.PIT.r + 0.42); put(plane(1, 3.4, 0.85), gx, gz, BA.PIT.y + 3.35, BA.PIT.gateA); } }
 
   // ---------- range targets (flip back when hit) + pit dummies (wobble) ----------
@@ -259,7 +261,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function mergeAll(gs) { const pos = [], col = [], nor = []; for (const g of gs) { g.computeVertexNormals(); pos.push(...g.attributes.position.array); col.push(...g.attributes.color.array); nor.push(...g.attributes.normal.array); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g; }
   const targets = BA.RANGE.lanes.map((lx, i) => { const [x, z] = H(...BA.rangeTown(lx, BA.RANGE.targetLz - 0.2)), piv = new THREE.Group(); piv.position.set(x, BA.RANGE.y + 2.4, z); piv.rotation.y = yawW(BA.RANGE_YAW); piv.userData.noFreeze = true; root.add(piv);
-    const b = withOutline(ringGeo); b.position.set(0, -1.05, 0.08); piv.add(b); return { i, x, z, piv, flip: 0, t: 0, cx: x, cy: BA.RANGE.y + 1.35, cz: z }; });
+    const b = GUILD_RANGE ? newRangeTarget(!!low) : withOutline(ringGeo); if (!GUILD_RANGE) b.position.set(0, -1.05, 0.08); piv.add(b); return { i, x, z, piv, flip: 0, t: 0, cx: x, cy: BA.RANGE.y + 1.35, cz: z }; });
   const dummyGeo = BA.DUMMIES.length ? (() => { const S = 0xe6c35a, R = 0x8a5a2b, col = (g, c) => { g = g.toNonIndexed(); g.deleteAttribute('uv'); const cc = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let k = 0; k < n; k++) cc.toArray(a, k * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
     const tr = (g, x, y, z, sx = 1, sy = 1, sz = 1) => { g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
     return mergeAll([col(tr(new THREE.CylinderGeometry(0.34, 0.4, 0.9, 10), 0, 0.55, 0), S), col(tr(new THREE.SphereGeometry(0.3, 10, 8), 0, 1.25, 0), S), col(tr(new THREE.BoxGeometry(1.3, 0.18, 0.18), 0, 0.82, 0), S),
