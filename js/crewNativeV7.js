@@ -5,6 +5,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { PirateGLB, PIRATE_GLB } from './pirateGLB.js';
 import { applyGear, normalizeGear, SKIN_SWATCHES, HAIR_SWATCHES, EYE_SWATCHES } from './pirateGear.js';
 import { crewFemale, crewAppearance, GENERIC_CREW_STYLES } from './crewV4.js';
+import { pillyDeckRange } from './crewAiPilly.js';
 const templates = new Map(), states = new Set(), scenes = new WeakSet();
 const rows = new THREE.InstancedBufferAttribute(Float32Array.from({length:256},(_,i)=>i),1);
 const cameraP=new THREE.Vector3(), worldP=new THREE.Vector3(), pos=new THREE.Vector3(), scale=new THREE.Vector3(), quat=new THREE.Quaternion(), Y=new THREE.Vector3(0,1,0), mat=new THREE.Matrix4(), normalise=new THREE.Matrix4();
@@ -130,14 +131,74 @@ export function updateNativeCrew(state,t,dt,frame){
 }
 const worldMatrix=new THREE.Matrix4();
 function showProps(state){const source=state.mesh.geometry;if(state.propsSource!==source||!state.props){state.props?.geometry.dispose();state.props?.removeFromParent();const g=new THREE.BufferGeometry();for(const [n,a]of Object.entries(source.attributes))g.setAttribute(n,a);const parts=source.attributes.aPart,indices=source.index.array,out=[];for(let i=0;i<indices.length;i+=3)if(parts.getX(indices[i])>=4.5&&parts.getX(indices[i+1])>=4.5&&parts.getX(indices[i+2])>=4.5)out.push(indices[i],indices[i+1],indices[i+2]);g.setIndex(new THREE.BufferAttribute(new indices.constructor(out),1));state.props=new THREE.Mesh(g,state.mesh.material);state.props.name='crew-wheel-and-telescope';state.props.onBeforeRender=(...args)=>state.mesh.onBeforeRender.apply(state.mesh,args);state.props.frustumCulled=false;state.propsSource=source;state.group.add(state.props);}state.mesh.visible=false;}
+// Farther than the original deck limit, cluster the already dressed, baked
+// crew: keep each station, body part, texture slot and broad colour band
+// separate. No new rigs, textures or shaders. Retain a source vertex for
+// each cluster so in-place recolouring and station edits can be refreshed.
+export function compactLongCrew(source, step=.10) {
+ const A=source.attributes,P=A.position,I=A.aInfo,O=A.aOrigin,K=A.aPart,C=A.color,U=A.uv;
+ const remap=new Int32Array(P.count).fill(-1),pick=[],indices=[],map=new Map();
+ const orig=O.array,info=I.array,pp=P.array,cc=C.array,uv=U.array,part=K.array;
+ const inv=1/step,cell=v=>Math.round(v*inv)+64,shade=v=>Math.round(v*5);
+ let last=-1;
+ for(let i=0;i<P.count;i++){
+  const j=i*3,k=i*4;
+  if(last<0||orig[j]!==orig[last*3]||orig[j+1]!==orig[last*3+1]||orig[j+2]!==orig[last*3+2]||info[k]!==info[last*4]||info[k+1]!==info[last*4+1]||info[k+2]!==info[last*4+2]||info[k+3]!==info[last*4+3]){last=i;map.clear();}
+  if(part[i]>=4.5)continue; // telescope / wheel are below useful pixel size
+  const slot=uv[i*2]<-.5?-1:Math.floor(uv[i*2]*.5);
+  const x=cell(pp[j]),y=cell(pp[j+1]),z=cell(pp[j+2]),r=shade(cc[j]),g=shade(cc[j+1]),b=shade(cc[j+2]);
+  // All normal crew materials/coordinates fit these packed integer fields.
+  // Rare outliers retain an exact string key rather than wrapping.
+  const key=x>=0&&x<128&&y>=0&&y<128&&z>=0&&z<128&&r>=0&&r<8&&g>=0&&g<8&&b>=0&&b<8
+   ? ((((((part[i]*8+slot+1)*128+x)*128+y)*128+z)*8+r)*8+g)*8+b
+   : [part[i],slot,x,y,z,r,g,b].join(',');
+  let id=map.get(key);
+  if(id===undefined){id=pick.length;map.set(key,id);pick.push(i);}
+  remap[i]=id;
+ }
+ const unique=new Set(),ix=source.index.array,n=pick.length;
+ for(let i=0;i<ix.length;i+=3){
+  const a=remap[ix[i]],b=remap[ix[i+1]],c=remap[ix[i+2]];
+  if(a<0||b<0||c<0||a===b||b===c||c===a)continue;
+  const x=Math.min(a,b,c),y=x===a?b:x===b?c:a,z=x===a?c:x===b?a:b;
+  const key=n<200000?(x*n+y)*n+z:x+','+y+','+z;
+  if(unique.has(key))continue;unique.add(key);indices.push(a,b,c);
+ }
+ const geometry=new THREE.BufferGeometry(),versions={};
+ function sync(){
+  for(const [name,attr] of Object.entries(source.attributes)){
+   if(versions[name]===attr.version)continue;
+   let dst=geometry.getAttribute(name);
+   if(!dst){dst=new THREE.BufferAttribute(new attr.array.constructor(pick.length*attr.itemSize),attr.itemSize,attr.normalized);geometry.setAttribute(name,dst);}
+   for(let i=0;i<pick.length;i++)for(let j=0;j<attr.itemSize;j++)dst.array[i*attr.itemSize+j]=attr.array[pick[i]*attr.itemSize+j];
+   dst.needsUpdate=true;versions[name]=attr.version;
+  }
+ }
+ sync();geometry.setIndex(indices);geometry.boundingSphere=source.boundingSphere?.clone()||null;
+ return {geometry,source,sync};
+}
+function showLongCrew(s){
+ const source=s.mesh.geometry;
+ if(s.long?.source!==source){s.outer.geometry.dispose();s.long=compactLongCrew(source);s.outer.geometry=s.long.geometry;}
+ else s.long.sync();
+ s.outer.material=s.mesh.material;s.outer.visible=true;s.mesh.visible=false;
+}
 function register(scene){if(scenes.has(scene))return;scenes.add(scene);const previous=scene.onBeforeRender;let last=0;
- scene.onBeforeRender=function(renderer,sc,camera,...args){previous?.call(this,renderer,sc,camera,...args);camera.getWorldPosition(cameraP);frustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));candidates.length=0;
- for(const s of states){if(s.disposed||s.scene!==scene)continue;let root=s.lod,seen=true;for(;root.parent;root=root.parent)if(!root.visible)seen=false;if(root!==scene||!seen)continue;s.lod.update(camera);s.group.getWorldPosition(worldP);s.distance=worldP.distanceToSquared(cameraP);sphere.center.copy(worldP);if(s.ready&&s.distance<(s.low?24:36)**2&&frustum.intersectsSphere(sphere))candidates.push(s);s.group.visible=false;s.mesh.material.uniforms.uNativeCrew.value=0;}
+ scene.onBeforeRender=function(renderer,sc,camera,...args){previous?.call(this,renderer,sc,camera,...args);camera.getWorldPosition(cameraP);frustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));candidates.length=0;let bakedLong=false;
+ for(const s of states){if(s.disposed||s.scene!==scene)continue;let root=s.lod,seen=true;for(;root.parent;root=root.parent)if(!root.visible)seen=false;if(root!==scene||!seen)continue;s.lod.update(camera);s.group.getWorldPosition(worldP);s.distance=worldP.distanceToSquared(cameraP);sphere.center.copy(worldP);if(s.ready&&s.distance<(s.low?24:36)**2&&frustum.intersectsSphere(sphere))candidates.push(s);s.group.visible=false;s.outer.visible=false;s.mesh.material.uniforms.uNativeCrew.value=0;if(s.mesh.visible&&s.distance>=(s.originalRange*camera.zoom)**2&&frustum.intersectsSphere(sphere)){
+  const needsBake=s.long?.source!==s.mesh.geometry;
+  // Avoid rebuilding every remote wardrobe in one frame. Prioritise frame
+  // time over a one-frame wait for the newly visible far crew.
+  if(!needsBake||!bakedLong){showLongCrew(s);bakedLong ||= needsBake;}else s.mesh.visible=false;
+ }}
  candidates.sort((a,b)=>a.distance-b.distance);const now=performance.now()/1000,dt=Math.min(.05,Math.max(0,now-last));last=now;
  for(let i=0;i<Math.min(candidates.length,candidates[0]?.low?1:2);i++){const s=candidates[i];s.group.visible=true;s.mesh.material.uniforms.uNativeCrew.value=1;showProps(s);updateNativeCrew(s,s.mesh.material.uniforms.uT.value,dt,renderer.info.render.frame);s.group.updateMatrixWorld(true);}};
 }
-export function attachNativeCrew(lod,mesh,seats,low){if(typeof document==='undefined')return null;const group=new THREE.Group();group.name='canonical-v7-deck-crew';group.visible=false;lod.add(group);const state={group,mesh,seats,low,batches:[],ticket:0,ready:false,disposed:false,scene:null};state.lod=lod;lod.autoUpdate=false;states.add(state);group.userData.nativeV7State=state;group.userData.sharedGeo=true;
- group.userData.dispose=()=>{state.disposed=true;state.ticket++;clear(state);states.delete(state);};const old=mesh.onBeforeRender;mesh.onBeforeRender=function(r,s,c,...args){old?.call(this,r,s,c,...args);state.scene=s;register(s);};
+export function attachNativeCrew(lod,mesh,seats,low){if(typeof document==='undefined')return null;const group=new THREE.Group();group.name='canonical-v7-deck-crew';group.visible=false;lod.add(group);
+ const outer=new THREE.Mesh(new THREE.BufferGeometry(),mesh.material);outer.name='native-pirate-long-crew';outer.visible=false;outer.frustumCulled=false;outer.userData.sharedGeo=true;lod.add(outer);
+ const originalRange=lod.levels[1].distance;lod.levels[1].distance=pillyDeckRange(originalRange);
+ const state={group,outer,originalRange,mesh,seats,low,batches:[],ticket:0,ready:false,disposed:false,scene:null};state.lod=lod;lod.autoUpdate=false;states.add(state);group.userData.nativeV7State=state;group.userData.sharedGeo=true;
+ group.userData.dispose=()=>{state.disposed=true;state.ticket++;clear(state);state.outer.geometry.dispose();state.outer.visible=false;state.long=null;states.delete(state);};const old=mesh.onBeforeRender;mesh.onBeforeRender=function(r,s,c,...args){old?.call(this,r,s,c,...args);state.scene=s;register(s);};outer.onBeforeRender=(...args)=>mesh.onBeforeRender.apply(mesh,args);
  state.setGear=(gear,colors)=>{state.gear=gear;state.colors=colors;return populate(state,gear,colors).catch(e=>{state.error=String(e.stack||e);throw e;});};state.setGear().catch(e=>console.warn('[crew] canonical V7 preload failed',e));return state;}
 
 export const nativeCrewDiagnostics=()=>({templates:[...templates].map(([key,p])=>({key,phase:p.progress.phase})),states:[...states].map(s=>({error:s.error,ready:s.ready,ticket:s.ticket,disposed:s.disposed,batches:s.batches.length}))});

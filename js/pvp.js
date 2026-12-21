@@ -838,12 +838,13 @@ export function createPvp(K) {
   // [dock-lag] BANKSY 10:40 PM "running and jumping by ships at dock is laggy": every other pirate's ship (own skin = own shader set, own crew)
   // was built and drawn on the frame its first state arrived, so its ~15-30 shader programs compiled synchronously mid-run. Now a new remote
   // ship compiles with compileAsync and only shows once it is ready (&shipwarm=0 = the old instant show); far away, its crew + captain
-  // figure are hidden (&shiplod=0 = always drawn): desktop past 90 m, phones past 55 m.
+  // figure is hidden (&shiplod=0 = always drawn): desktop past 90 m, phones past 55 m.
+  // Regular crew use their own extended compact LOD; never cut them off here.
   const DQS = typeof location !== 'undefined' ? location.search : '', SHIP_WARM = !/[?&]shipwarm=0(&|$)/.test(DQS), SHIP_LOD = !/[?&]shiplod=0(&|$)/.test(DQS);
   const FAR_R2 = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 55 : 90) ** 2;
   function farCrew(e) { const c = K.camera; if (!SHIP_LOD || !c || !e.mesh) return; const far = e.mesh.position.distanceToSquared(c.position) > FAR_R2;
-    if (far === e._far && e._farMesh === e.mesh) return; e._far = far; e._farMesh = e.mesh;
-    const lod = crewLodOf(e.mesh.userData.body); if (lod) lod.visible = !far; const cap = e.mesh.userData.captainMesh; if (cap) cap.visible = !far; }
+    if (far === e._far && e._farMesh === e.mesh && e._farCaptain === e.mesh.userData.captainMesh) return; e._far = far; e._farMesh = e.mesh; e._farCaptain=e.mesh.userData.captainMesh;
+    const cap = e.mesh.userData.captainMesh; if (cap) { cap.visible = !far; const u=crewLodOf(e.mesh.userData.body)?.children[0]?.material?.uniforms; if(u?.uCapOff)u.uCapOff.value=far?0:1; } }
   // [dock-lag] BANKSY t3070u "lag when other players are loading in and out": gear + captain figure are attached BEFORE compileAsync (they were
   // attached after it started traversing, so their shader variants still compiled on the first drawn frame), and a skin / upgrade rebuild keeps the
   // OLD ship on screen until the new one is compiled, then swaps in one frame and frees the old one after (was: old ship removed + disposed at once,
