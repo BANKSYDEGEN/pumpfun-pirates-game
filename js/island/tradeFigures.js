@@ -29,7 +29,7 @@ const staff = {
   ],
 };
 const mounted = new WeakMap();
-const noop = () => {};
+const noop = () => {}; noop.setVisible=()=>{};
 const fill = mat => armoryFillMaterial(mat, true);
 
 // Called on first approach. The LOD also suspends tickPirates when the
@@ -54,6 +54,7 @@ export function mountTradeFigures(parent, id, low = false) {
     for (const figure of crew) figure.userData.dispose?.();
     near.clear(); // releases the display LOD, its garments and plaster
   }
+  dispose.setVisible=visible=>{ lod.visible=visible; };
   mounted.set(parent, dispose);
   parent.addEventListener('removed', dispose);
   if (id === 'outfit_store') {
@@ -62,9 +63,11 @@ export function mountTradeFigures(parent, id, low = false) {
     addMaleShopDisplays(near, 'shop_clothes', low, look);
     addAccessoryShopHeads(lod, low, look, true);
   }
-  import('../pirates.js').then(({ pirateFigure }) => {
+  import('../pirates.js').then(async ({ pirateFigure }) => {
     if (gone) return;
     for (const [index, { role, cloth, gear }] of staff[id].entries()) {
+      if(index&&low)await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+      if(gone)return;
       const [x, z, step] = workDecks[id][index];
       const figure = pirateFigure({
         low: true, v8Display: !low, height: 1.78, female: gear.body === 1, clip: 'idle',

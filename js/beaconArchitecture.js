@@ -7,7 +7,7 @@ const seed = n => { const f = Math.sin(78.233*n + 13.8)*43758.5453; return f - M
 
 export function buildBeaconArchitecture(P, d) {
   const {height,low,far,stone,yaw,y0,R0,R1,floor,RL,Rg} = d;
-  const fine = !far && !low, n = far ? 12 : low ? 22 : 44;
+  const medium=!!d.mid, fine = !far && !low && !medium, n = far ? 12 : medium ? 18 : low ? 22 : 44;
   const iron = 0x253338, trim = stone ? 0x115357 : 0x233d42;
   const chalk = 0xf3e7ce, ochre = 0xc9a270, brick = 0xa7372a;
   const dress = stone ? 0xecd0a0 : 0xcbbb9f, gold = 0xe1ac53;
@@ -87,7 +87,7 @@ export function buildBeaconArchitecture(P, d) {
   if(stone) {
     // Alternating courses read as sawn stone at stair distance. Smaller
     // blocks near the lantern keep the scale consistent despite taper.
-    const rows=far?2:low?16:27;
+    const rows=far?2:medium?9:low?16:27;
     for(let i=0;i<rows;i++) {
       const y=toe+i*height/rows, t=toe+(i+1)*height/rows;
       const c=[ochre,0xc8a878,0xc09b69,0xd0ad7b,0xc7a272][i%5];
@@ -152,7 +152,7 @@ export function buildBeaconArchitecture(P, d) {
       }
       rect(0,sill-.09,.123,width+t*2+.15,.18,.36,'stone',dress);
       rect(0,spring,.136,width,.067,.088,'iron',edge);
-      const pieces=fine?(door?11:7):5;
+      const pieces=fine?(door?11:7):medium?3:5;
       const arch=(angle,r,z)=>uv(Math.cos(angle)*r,spring+Math.sin(angle)*r,z);
       for(let i=0;i<pieces;i++){
         const s=Math.PI*i/pieces,b=Math.PI*(i+1)/pieces;
@@ -184,7 +184,7 @@ export function buildBeaconArchitecture(P, d) {
   // Cornice and curved cantilevers below the balcony. The gallery has
   // continuous caps on both sides, including the spiral's final approach.
   if(!far){
-    const count=fine?16:10;
+    const count=fine?16:medium?7:10;
     for(let i=0;i<count;i++){
       const a=yaw+(i+.5)*TAU/count;
       const outline=[[R1-.08,crown-1.28],[R1+.18,crown-1.28],[R1+.22,crown-.95],

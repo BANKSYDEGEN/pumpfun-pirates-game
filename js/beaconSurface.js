@@ -107,14 +107,31 @@ function saltMap(){
 }
 
 const finishes=new Map();
-export function beaconFinish({ultra,low,far,gallery}){
+export function beaconFinish({ultra,low,far,mid,gallery}){
   // Retain the compact light ramp on small phones and background sea stacks.
-  const pbr=ultra||(!low&&!!gallery);
-  const key=['coastal-light-3',+ultra,+low,+far,+pbr].join('-');
+  const pbr=!mid&&!far&&(ultra||(!low&&!!gallery));
+  const key=['coastal-light-4',+ultra,+low,+far,+!!mid,+pbr].join('-');
   if(finishes.has(key))return finishes.get(key);
   const m=pbr?new T.MeshStandardMaterial({vertexColors:true,roughness:.79}):toon(0xffffff,null,{vertexColors:true});
   m.name=key;m.userData.shared=true;
-  if(!far){
+  if(mid){
+    // One filtered salt/stone sample on the medium silhouette, instead
+    // of three samples, mortar derivatives and a PBR normal perturbation.
+    m.onBeforeCompile=s=>{
+      s.uniforms.lhSalt={value:saltMap()};
+      s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
+        varying vec3 vLhMid; varying vec3 vLhN;`)
+        .replace('#include <begin_vertex>',`#include <begin_vertex>
+        vLhMid=position; vLhN=abs(normal);`);
+      s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
+        varying vec3 vLhMid; varying vec3 vLhN; uniform sampler2D lhSalt;`)
+        .replace('#include <color_fragment>',`#include <color_fragment>
+        vec2 cut=vLhN.y>.71?vLhMid.xz:(vLhN.x>vLhN.z?vLhMid.zy:vLhMid.xy);
+        float salt=texture2D(lhSalt,cut*.055).r-.5;
+        diffuseColor.rgb*=1.+salt*.17;`);
+    };
+    m.customProgramCacheKey=()=>key;
+  }else if(!far){
     m.onBeforeCompile=s=>{
       s.uniforms??={};s.uniforms.lhSalt={value:saltMap()};
       s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>

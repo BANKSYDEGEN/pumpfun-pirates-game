@@ -828,10 +828,10 @@ const CRIMSON_GRADE_TILES = new Set();
 }
 
 export function chunkGeo(ci, cj, step) {
-  // [ground-lowres] town chunks at the 4 m LOD (step 1) also drop a 2 m midpoint so a triangle cannot
-  // span a shared wall / the hillside and poke through the lower floor. Every vertex is then clamped
-  // with paveCover (same cut as the height grid).
-  const urban=chunkIsUrban(ci,cj), fine=step===1 && urban ? .5 : step;
+  // [ground-lowres] keep the 4 m urban lattice and its exact 2 m pavement
+  // samples, but only refine the actual developed footprint and nonlinear
+  // terrain cells. Previously the four 320 m town chunks were entirely 2 m.
+  const urban=chunkIsUrban(ci,cj), townAdaptive=step===1&&urban, fine=step;
   const i0 = ci * CH, j0 = cj * CH, i1 = Math.min(NX, i0 + CH), j1 = Math.min(NZ, j0 + CH), nx = Math.ceil((i1 - i0) / fine) + 1, nz = Math.ceil((j1 - j0) / fine) + 1;
   // The steep north Lagoon boundary needs one height profile on both chunks.
   // These endpoints lie on every 4/8/16/32m grid in this chunk.
@@ -839,8 +839,33 @@ export function chunkGeo(ci, cj, step) {
   const lagoonSeam=(x,z)=>COASTM&&z===-180&&x>=-300&&x<-108;
   const seam4=lagoonSeamTop||lagoonSeamBottom ? new Map() : null;
   const crimson = [], pos = [], col = [], w0 = [], w1 = [], idx = [], at = (a, b) => [Math.min(i1, i0 + a * fine), Math.min(j1, j0 + b * fine)];
+  // One extra neighboring tile gives both urban chunks the exact same
+  // midpoint wherever the developed footprint crosses a chunk boundary.
+  const townMask=townAdaptive?new Uint8Array((nx+1)*(nz+1)):null;
+  const townKey=(a,b)=>(b+1)*(nx+1)+a+1;
+  if(townMask)for(let b=-1;b<nz;b++)for(let a=-1;a<nx;a++){
+    const i=i0+a,j=j0+b;
+    if(i<0||j<0||i>=NX||j>=NZ||!chunkIsUrban(Math.floor(i/CH),Math.floor(j/CH)))continue;
+    const [lx,lz]=worldToTown(X0+(i+.5)*G,Z0+(j+.5)*G);
+    // All paved floors/road margins, plus a full two-cell stitching buffer.
+    const protectedFloor=lx>=PAVE_TOWN_BB.lx0-10&&lx<=PAVE_TOWN_BB.lx1+10&&
+      lz>=PAVE_TOWN_BB.lz0-10&&lz<=PAVE_TOWN_BB.lz1+10;
+    // Bilinear interpolation differs from a triangle at the centre by
+    // exactly one quarter of this cross term. Keep complex ground at 2 m.
+    const cross=Math.abs(Hg[IDX(i,j)]+Hg[IDX(i+1,j+1)]-Hg[IDX(i+1,j)]-Hg[IDX(i,j+1)]);
+    if(protectedFloor||cross>.36)townMask[townKey(a,b)]=1;
+  }
+  const townRefine=(a,b)=>!!townMask&&a>=-1&&b>=-1&&a<nx&&b<nz&&townMask[townKey(a,b)]===1;
+  // Shared native midpoints avoid repeated vertex shading/texture lookup and
+  // preserve smooth normals throughout the refined part of the town.
+  const urbanVertices=townAdaptive?new Map():null;
+  const midpointKey=(i,j)=>Math.round(i*4)*10000+Math.round(j*4);
+
   const appendVertex = (i, j, override) => {
+    const key=urbanVertices&&override===undefined?midpointKey(i,j):null;
+    if(key!==null&&urbanVertices.has(key))return urbanVertices.get(key);
     const x = X0 + i * G, z = Z0 + j * G, index = pos.length / 3;
+    if(key!==null)urbanVertices.set(key,index);
     const ii = Math.round(i), jj = Math.round(j);
     let y = override ?? ((Math.abs(i - ii) < 1e-9 && Math.abs(j - jj) < 1e-9) ? Hg[IDX(ii, jj)] : H(x, z));
     { const t = worldToTown(x, z);
@@ -914,7 +939,7 @@ export function chunkGeo(ci, cj, step) {
   // supplemented by the first-leg retirement tile set. Existing other
   // high-resolution shoulder refinements retain their original resolution.
   const crimsonNear=fine===2 && overlaps({x0:-415,x1:318,z0:-426,z1:-17});
-  const lipN = summitFar || skullFar ? fine : !lips.length && !skullTrace && !wfTrace && !crimsonNear ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  const lipN = summitFar || skullFar ? fine : !lips.length && !skullTrace && !wfTrace && !crimsonNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
   const crimsonTile=(a,b)=>crimsonNear && a>=0 && b>=0 && a<nx-1 && b<nz-1 &&
     (CRIMSON_GRADE_TILES.has((i0/2+a)*100003+j0/2+b) ||
      Math.abs(crimsonSide(X0+(i0+a*fine)*G+4,Z0+(j0+b*fine)*G+4))<9.7);
@@ -932,7 +957,7 @@ export function chunkGeo(ci, cj, step) {
     }
     return false;
   };
-  const inLip=(a,b)=>legacyLip(a,b)||crimsonTile(a,b);
+  const inLip=(a,b)=>townRefine(a,b)||legacyLip(a,b)||crimsonTile(a,b);
   const lipSide = lipN + 1, lipVerts = lipN ? new Uint32Array(lipSide * lipSide) : null;
   // Refine only the few native tiles touching the back of the stone jaw.
   const jawRefine=(a,b)=>{
@@ -1010,6 +1035,17 @@ export function chunkGeo(ci, cj, step) {
     pos.push(pos[p * 3], pos[p * 3 + 1] - 6, pos[p * 3 + 2], pos[r * 3], pos[r * 3 + 1] - 6, pos[r * 3 + 2]); cp(col, p, 3); cp(col, r, 3); cp(w0, p, 4); cp(w0, r, 4); cp(w1, p, 4); cp(w1, r, 4); cp(crimson,p,2); cp(crimson,r,2);
     idx.push(p, r, n, r, n + 1, n, p, n, r, r, n, n + 1); } };
   const row = (b) => Array.from({ length: nx }, (_, a) => b * nx + a), colm = (a) => Array.from({ length: nz }, (_, b) => b * nx + a);
+  const townEdge=list=>{
+    if(!urbanVertices)return list;
+    const result=[];
+    for(let k=0;k<list.length;k++){
+      const id=list[k];result.push(id);if(k===list.length-1)break;
+      const next=list[k+1], i=((pos[id*3]+pos[next*3])*.5-X0)/G,
+        j=((pos[id*3+2]+pos[next*3+2])*.5-Z0)/G;
+      const mid=urbanVertices.get(midpointKey(i,j));if(mid!==undefined)result.push(mid);
+    }
+    return result;
+  };
   const skirtRow = (b, stitch) => {
     const coarse=row(b);
     if(!stitch||fine<=1)return coarse;
@@ -1023,7 +1059,7 @@ export function chunkGeo(ci, cj, step) {
     }
     return result;
   };
-  edge(skirtRow(0,lagoonSeamTop));edge(skirtRow(nz-1,lagoonSeamBottom));edge(colm(0));edge(colm(nx-1));
+  edge(townEdge(skirtRow(0,lagoonSeamTop)));edge(townEdge(skirtRow(nz-1,lagoonSeamBottom)));edge(townEdge(colm(0)));edge(townEdge(colm(nx-1)));
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('aMat', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(13), 1)); // look.js on-foot splat
   g.setAttribute('aCrimson',new THREE.Uint8BufferAttribute(crimson,2,true));

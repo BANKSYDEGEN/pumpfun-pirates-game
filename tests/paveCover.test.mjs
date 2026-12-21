@@ -18,7 +18,8 @@ describe('paveCover / urban terrain cut', () => {
     assert.match(foot, /h = paveCover\(lx, lz, h\)/);
     assert.match(foot, /Hg\[q\] = paveCover\(/);
     assert.match(foot, /if \(c\.urban && lv > 1\) lv = 1/);
-    assert.match(foot, /fine = \(step === 1 && chunkIsUrban\(ci, cj\)\) \? 0\.5 : step/);
+    assert.match(foot, /townAdaptive=step===1&&urban, fine=step/);
+    assert.match(foot, /protectedFloor\|\|cross>\.36/);
     assert.match(foot, /g = \(to - groundAt\(x - ux \* e, z - uz \* e\)\) \/ e/);
   });
 

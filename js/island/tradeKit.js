@@ -8,10 +8,13 @@ const layers=[1,0,1,2,4,3,3,3,15,15,5,15,15,6,5,0,0,5,15,15,8,0];
 const size=[3.15,2.64,1.62,1.25,2.17,1.2,.7,.88,1,1,.33,1,1,1.78,.62,2.3,2.54,.81,1,1,.4,1.3];
 const clock={value:0}, shared=new Map();
 export function tickTrade(t){clock.value=t%4096;}
-function project(g,lanterns){
+function projection(g,lanterns){
   const {position:p,normal:n,lhKind:k}=g.attributes;
   const st=new Float32Array(3*p.count), glow=new Uint8Array(p.count);
-  for(let i=0;i<p.count;i++){
+  let next=0;
+  function step(limit=p.count){
+  const stop=Math.min(p.count,next+limit);
+  for(let i=next;i<stop;i++){
     const kind=k.getX(i), m=size[kind], flat=Math.abs(n.getY(i))>.71, front=Math.abs(n.getZ(i))>=Math.abs(n.getX(i));
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
     st[i*3]=(flat||front?x:z)/m;st[i*3+1]=(flat?-z:y)/m;st[i*3+2]=layers[kind];
@@ -23,8 +26,13 @@ function project(g,lanterns){
     }
     glow[i]=Math.min(255,lit*255);
   }
+  next=stop;
+  if(next<p.count)return false;
   g.setAttribute('aCourt',new T.BufferAttribute(st,3));
   g.setAttribute('aLamp',new T.BufferAttribute(glow,1,true));
+  return true;
+  }
+  return {step};
 }
 function surface(low,far){
   const tag=far?'distant':low?'compact':'full';
@@ -137,12 +145,14 @@ function lamps(lights){
     }`});
   const mesh=new T.Points(points,m);mesh.name='oil_lamps';return mesh;
 }
-export function buildTradeHall(site,low=false,far=false){
-  const group=new T.Group(), P=masonryBatch({low,far}), signs=[], lights=[];
+// Geometry authoring is deterministic. The stage builder records only scalar
+// geometry commands, then emits them in short slices. The public synchronous
+// builder (editor/full-map preview and instant interior teleport) still uses
+// the exact same operations and materials.
+function describe(site,low,far,P,signs,lights){
   P.sign=(...args)=>signs.push(args);
   P.lamp=(x,y,z,intensity=1)=>lights.push([x,y,z,intensity]);
   site.build(P,{low,far});
-  // Two flanking treads frame a raised oak floor behind each sales desk.
   if(!far)for(const [x,z,h,d] of workDecks[site.id]){
     P.box('wood',0x5d3321,x,.032+h*.5,z,1.27,h,d);
     for(const side of [-1,1]){
@@ -150,14 +160,71 @@ export function buildTradeHall(site,low=false,far=false){
       P.box('brass',0xa8753b,x+side*.615,.022+h,z,.032,.023,d+.006);
     }
   }
-  const g=P.finish();if(!far)project(g,lights);
-  const mesh=new T.Mesh(g,surface(low,far));
+}
+function finishHall(site,low,far,g,signs,lights){
+  const group=new T.Group(),mesh=new T.Mesh(g,surface(low,far));
   group.name=site.id+(far?'_distant':'_detail');mesh.name=site.id+'_masonry';
   mesh.castShadow=!low&&!far;mesh.receiveShadow=!far;
   group.userData.noMerge=true;group.add(mesh);
+  // The cheap street silhouette now keeps its exterior sign. Far builders
+  // register only exterior boards, so this is a tiny permanent canvas.
+  const board=lettering(signs,low||far);
+  if(board)group.add(board);
   if(!far){
-    for(const obj of [lettering(signs,low),lamps(lights)])if(obj)group.add(obj);
-    group.userData.signs=signs.map(s=>s[0]);
+    const glow=lamps(lights);if(glow)group.add(glow);
   }
+  group.userData.signs=signs.map(s=>s[0]);
   return group;
+}
+export function buildTradeHall(site,low=false,far=false){
+  const P=masonryBatch({low,far}),signs=[],lights=[];
+  describe(site,low,far,P,signs,lights);
+  const g=P.finish();if(!far)projection(g,lights).step();
+  return finishHall(site,low,far,g,signs,lights);
+}
+export function beginTradeHall(site,low=false){
+  const commands=[], signs=[],lights=[];
+  // Snapshot array operands so the staged emitter cannot observe later
+  // mutations by a procedural builder.
+  const copy=a=>Array.isArray(a)?a.map(copy):a;
+  const record={};
+  for(const key of ['box','rod','tri','quad','cyl'])record[key]=(...args)=>commands.push([key,args.map(copy)]);
+  describe(site,low,false,record,signs,lights);
+  let P=masonryBatch({low,far:false}),at=0,g=null,projector=null,room=null,cancelled=false;
+  function step(budget=4){
+    if(cancelled||room)return room;
+    const now=()=>performance.now(), end=now()+budget;
+    // Check the deadline every eight geometry commands, not per vertex.
+    while(at<commands.length){
+      const [key,args]=commands[at++];P[key](...args);
+      if(at%8===0&&now()>=end)return null;
+    }
+    if(!g){
+      g=P.finish();P=null;commands.length=0;at=0;
+      projector=projection(g,lights);
+      if(now()>=end)return null;
+    }
+    while(projector){
+      if(projector.step(256)){projector=null;break;}
+      if(now()>=end)return null;
+    }
+    if(now()>=end)return null;
+    room=finishHall(site,low,false,g,signs,lights);
+    return room;
+  }
+  function dispose(){
+    if(cancelled||room)return;
+    cancelled=true;commands.length=0;P=null;projector=null;g?.dispose();g=null;
+  }
+  return {step,dispose};
+}
+export function disposeTradeHall(hall){
+  if(!hall)return;
+  hall.removeFromParent();
+  for(const child of hall.children){
+    child.geometry?.dispose();
+    const mat=child.material;
+    if(mat&&!mat.userData.shared){mat.map?.dispose();mat.dispose();}
+  }
+  hall.clear();
 }

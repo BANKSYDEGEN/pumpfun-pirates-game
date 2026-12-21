@@ -199,14 +199,62 @@ export function strataSkin({ F, H, LAKE, low, GROTTO, far = false }) {
 function skinMesh(g, MATS) { g.setAttribute('aMat', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(3), 1));
   const m = new THREE.Mesh(g, MATS.toon); m.name = 'lagoon_strata'; m.receiveShadow = true; return m; }
 
-// Hanging vines and hillside flowers (instanced); the continuous rock face is separate.
-function hillDressing({ F, H, LAKE, low, MATS, OUT }) {
-  const flowers = [];
-  const _q = new THREE.Quaternion(), _e = new THREE.Euler(), mk = (x, y, z, yaw, tilt, s) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _q.setFromEuler(_e.set(tilt[0], yaw, tilt[1], 'YXZ')).clone(), new THREE.Vector3(...s));
+// Replace candy-shaped blooms with low, sculpted tropical flowers. Each flower
+// is separately terrain-grounded and has a shared, small, vertex-painted mesh.
+export function lagoonFlowerGeometry(low, variant = 0) {
+  const positions = [], colors = [], color = new THREE.Color();
+  const petal = variant ? [0xb95d57, 0xe89e83, 0xf3cbb2] : [0xd2ae75, 0xf6e4bc, 0xfff3d7];
+  const tri = (a,b,c,tones,up = true) => {
+    // Petals and leaves face the sky; their curled edges remain visible at walking height.
+    if(up && (b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]) < 0) { [b,c]=[c,b]; tones=[tones[0],tones[2],tones[1]]; }
+    for (const [i,p] of [a,b,c].entries()) { positions.push(...p); color.set(tones[i]); colors.push(color.r,color.g,color.b); }
+  };
+  // A slightly bent stem, with buried roots and green midrib.
+  const x=.047,z=.026,h=.36, stem=new THREE.CylinderGeometry(.012,.018,h+.14,4,1,true).toNonIndexed();
+  for(let i=0;i<stem.attributes.position.count;i+=3){
+    const pts=[0,1,2].map(j=>{const p=stem.attributes.position,y=p.getY(i+j)+(h-.14)/2,t=Math.max(0,y/h);return [p.getX(i+j)+x*t*t,y,p.getZ(i+j)+z*t*t];});
+    tri(...pts,[0x477340,0x587e43,0x739354],false);
+  }
+  stem.dispose();
+  // Opposed folded elliptical leaves, not isolated prongs.
+  for(let j=0;j<2;j++){
+    const a=0.65+j*2.65,u=Math.cos(a),v=Math.sin(a),q=(r,w,y)=>[u*r-v*w,y,v*r+u*w];
+    const y=.10+j*.064,r=.19-j*.025;
+    const A=[.006,y,.003],B=q(r*.45,-.052,y+.045),C=q(r*.53,0,y+.075),D=q(r,0,y+.09),E=q(r*.45,.052,y+.045);
+    tri(A,B,C,[0x456340,0x6a884e,0x9ba961]);tri(B,D,C,[0x63834b,0x829d58,0x9ba961]);
+    tri(A,C,E,[0x3f5d39,0x9ba961,0x516d3c]);tri(C,D,E,[0x9ba961,0x718d4c,0x516d3c]);
+  }
+  const center=[x,h,z],n=5;
+  for(let j=0;j<n;j++){
+    const a=j*Math.PI*2/n, r=.13+.009*Math.cos(j*4);
+    const p=(ang,r,dy)=>[x+Math.cos(ang)*r,h+dy+.038*Math.sin(a),z+Math.sin(ang)*r];
+    const L=p(a-.48,r*.75,.031),R=p(a+.48,r*.75,.031),T=p(a,r,.065),C=p(a,r*.53,.024);
+    if(low){tri(center,L,T,[petal[0],petal[1],petal[2]]);tri(center,T,R,[petal[0],petal[2],petal[1]]);}
+    else {tri(center,L,C,[petal[0],petal[1],petal[1]]);tri(L,T,C,[petal[1],petal[2],petal[1]]);
+      tri(center,C,R,[petal[0],petal[1],petal[1]]);tri(C,T,R,[petal[1],petal[2],petal[1]]);}
+    const ring=(a)=>[x+.037*Math.cos(a),h+.022,z+.037*Math.sin(a)];
+    tri([x,h+.049,z],ring(a),ring(a+Math.PI*2/n),[0xffd282,0xc88e43,0xe4b75e]);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  g.computeVertexNormals();return g;
+}
+
+export function hillDressing({ F, H, LAKE, low, MATS, OUT }) {
+  const flowers = [[],[]], ground=F.Htri||H;
+  // Near mobile terrain normally spans 8m; the desktop and refined path
+  // tiles use 4m or 2m. Avoid flowers on unstable slopes where switching
+  // the rendered terrain grid could uncover their roots or swallow blooms.
+  const stableGround=(x,z)=>{
+    const t=F.TERRAIN,step=(t?.G||4)*2, X=t?.X0||-940,Z=t?.Z0||-820;
+    const gx=X+Math.floor((x-X)/step)*step,gz=Z+Math.floor((z-Z)/step)*step;
+    const u=(x-gx)/step,v=(z-gz)/step,a=H(gx,gz),b=H(gx+step,gz),c=H(gx,gz+step),d=H(gx+step,gz+step);
+    const coarse=u+v<=1?a+u*(b-a)+v*(c-a):d+(1-u)*(c-d)+(1-v)*(b-d);
+    const smooth=H(x,z),near=ground(x,z),lo=Math.min(smooth,near,coarse),hi=Math.max(smooth,near,coarse);
+    return hi-lo<=.18?lo:null;
+  };
   const clearOf = (x, z, pad) => !(F.onWalkway?.(x, z, pad)) && (F.trailDist ? F.trailDist(x, z) > 3.4 + pad : true) && rectD(x, z, NOTCH) > 3 && (!F.areaDeckAt || F.areaDeckAt(x, z) == null);
-  // Retain the original small flower distribution, but the legacy
-  // counts for stiff cone fans and spheres are accounting only, not meshes.
-  let retiredFans=0, retiredBlobs=0;
+  let retiredFans=0, retiredBlobs=0, clusters=0;
   const want = low ? { f: 70, b: 60, fl: 50 } : { f: 260, b: 200, fl: 180 };
   for (let k = 0; k < (low ? 1400 : 5200); k++) {
     const x = -296 + hash(k, 91) * 182, z = -288 + hash(k, 92) * 222, y = H(x, z), d = Math.hypot(x - LAKE.x, z - LAKE.z); if (d < LAKE.r + 1 || y < LAKE.y + 1.2 || (z <= SUMMIT.lipZ && summitDistance(x,z)<.9)) continue;
@@ -214,12 +262,21 @@ function hillDressing({ F, H, LAKE, low, MATS, OUT }) {
     const r = hash(k, 93), sc = 0.7 + hash(k, 94) * 0.8, yaw = hash(k, 95) * 6.28;
     if (r < 0.34 && retiredFans < want.f) retiredFans++;
     else if (r < 0.62 && retiredBlobs < want.b) retiredBlobs++;
-    else if (r < 0.9 && flowers.length < want.fl) flowers.push(mk(x, y - 0.05, z, yaw, [0, 0], [sc, sc, sc]));
+    else if (r < 0.9 && clusters < want.fl){
+      const batch=[];
+      for(let j=0;j<3;j++){
+        const a=yaw+j*2.3998, rad=(.17+j*.09)*sc, xx=x+Math.cos(a)*rad, zz=z+Math.sin(a)*rad;
+        if(!clearOf(xx,zz,.5)||F.waterAt?.(xx,zz)!=null)continue;
+        const yy=stableGround(xx,zz);if(yy==null)continue;const scale=(.8+hash(k,101+j)*.35)*sc, variant=(j+Math.floor(hash(k,99)*2))%2;
+        // Plant into the lowest matching surface, rather than floating above it.
+        batch.push([variant,M(xx,yy-.015,zz,a,0,0,scale)]);
+      }
+      if(batch.length>=2){clusters++;for(const [variant,m] of batch)flowers[variant].push(m);}
+    }
   }
   const grp = new THREE.Group(); grp.name = 'lagoon_hill_dressing';
-  grp.add(instanced(MATS, OUT, (q) => { for (let j = 0; j < 5; j++) { const a = j * 1.3, r = 0.2 + j * 0.06; W(q, cyl(0.015, 0.02, 0.5, 3), 0x4a8a34, M(Math.cos(a) * r, 0.25, Math.sin(a) * r), false);
-    W(q, ball(0.09, 5, 3), [0xffe066, 0xffffff, 0xff8ad8, 0xb98cff, 0xff6b4a][j], M(Math.cos(a) * r, 0.52, Math.sin(a) * r), false); } }, flowers, 'lagoon_flowers'));
-  ART_STATS.vines = 0; ART_STATS.plants = flowers.length;
+  flowers.forEach((mats,variant)=>{if(mats.length)grp.add(instanced(MATS,OUT,q=>q.add(lagoonFlowerGeometry(low,variant),0xffffff,{outline:false,mat:0,keepPaint:true}),mats,'lagoon_flowers_'+variant));});
+  ART_STATS.vines = 0; ART_STATS.plants = clusters; ART_STATS.flowerStems=flowers[0].length+flowers[1].length;
   return grp;
 }
 

@@ -3,7 +3,7 @@
 import { spiralSection, shoreStepY } from './dock/lighthouseClimb.js';
 
 export function buildBeaconStairs(P,d) {
-  const {gallery:g,low,far,yaw,floor,stone} = d;
+  const {gallery:g,low,far,yaw,floor,stone,mid} = d;
   const tau = Math.PI*2, railR = (g?.railR ?? d.Rg-.10)+.048;
   const iron = stone ? 0x203e40 : 0x283536, foot = 0x414d4b, brass = 0xc18c46;
   const oak = stone ? 0x874524 : 0x773f24, trim = 0xbb8550;
@@ -67,12 +67,12 @@ export function buildBeaconStairs(P,d) {
     gapB=g.gap;
   }
   const endA=yaw+tau-gapA, startA=yaw+gapB;
-  const count=far?18:low?24:48, ring=[];
+  const count=far?18:mid?18:low?24:48, ring=[];
   for(let i=0;i<=count;i++) {
     const a=startA+(endA-startA)*i/count;
     const v=polar(a,railR,floor);
     ring.push(up(v,1.067));
-    if(!far && (i<count || g) && (i%(low?2:3)===0))
+    if(!far && (i<count || g) && (i%(mid?3:low?2:3)===0))
       post(v,1.067,a,!!g&&(i===0||i===count));
   }
   if(!far) rails(ring);
@@ -150,7 +150,7 @@ export function buildBeaconStairs(P,d) {
   // Cantilevered triangular trusses. Use the masonry radius at the actual
   // attachment elevation, including the raised sandbar plinth.
   const shell=y=>d.R0-(d.R0-d.R1)*Math.max(0,Math.min(1,(y-d.y0-1.7)/d.height));
-  const supportCount=low?14:20;
+  const supportCount=mid?8:low?14:20;
   for(let j=1;j<supportCount;j++) {
     const p=j/supportCount, q=spiralSection(g,p),a=q.a, y=q.y-dz-.074;
     const seat=q.r+q.half-.17, start=shell(y)-.17, drop=Math.min(y+.08,1.59);
@@ -170,13 +170,13 @@ export function buildBeaconStairs(P,d) {
     // Leave the seaward side of the first step open for entry from the road.
     const first=side>0?Math.asin((g.approach?.half??.93)/(g.runR+.80))/(tau*g.turns):0;
     const last=side<0?inside:1;
-    const count=low?48:96, line=[];
+    const count=mid?32:low?48:96, line=[];
     for(let i=0;i<=count;i++) {
       const p=first+(last-first)*i/count,q=spiralSection(g,p);
       const wide=flare(p);
       const top=side<0&&i===count?ring[ring.length-1]:edge(q,side,q.y+.988,.038-wide);
       line.push(top);
-      if(i%2===0 && i<count && wide<.17) {
+      if(i%(mid?3:2)===0 && i<count && wide<.17) {
         const anchor=edge(q,side,q.tread,.038-wide);
         post(anchor,top[1]-anchor[1],q.a,i===0);
         if(wide>.03)P.box('iron',iron,...edge(q,side,q.tread-.055,.055),wide*2+.19,.12,.17,q.a);

@@ -56,7 +56,7 @@ for(const low of [true,false])test('single-batch shop surfaces load in stages, l
     }
   }
   row.update(new T.Vector3(),2);
-  assert.ok(row.halls.every(h=>h.shell.visible&&!h.room.visible));
+  assert.ok(row.halls.every(h=>h.shell.visible&&!h.room?.visible));
 });
 test('shop modules are warmed for sailing and available offline',()=>{
  const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');

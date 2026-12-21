@@ -12,7 +12,7 @@ export { lighthouseLight, triggerLighthouseHit } from './beaconOptics.js';
 function rockLanding(P,d,o) {
   const r=o.baseR||d.R0+6, h=o.baseH||7;
   // One ledge sits on the sea stack. Use its authored flat top for the hut.
-  const outcrop=new T.IcosahedronGeometry(1,d.low?1:2),p=outcrop.attributes.position;
+  const outcrop=new T.IcosahedronGeometry(1,d.mid||d.far||d.low?1:2),p=outcrop.attributes.position;
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),z=p.getZ(i),y=p.getY(i);
     const k=.977+.062*Math.sin(7*x+4*y+(o.seed??7))+.054*Math.sin(9*z-2*x);
@@ -38,8 +38,10 @@ function masonry(d,o){
   const top=buildBeaconArchitecture(P,d);
   buildBeaconStairs(P,d);
   const body=new T.Mesh(P.finish(),beaconFinish(d));
-  body.name=d.far?'lh_horizon':'lh_body';
-  body.castShadow=body.receiveShadow=!d.far&&!d.low;
+  body.name=d.far?'lh_horizon':d.mid?'lh_mid':'lh_body';
+  // Shadow maps only need the detailed near tower. The two lower tiers
+  // keep their colored structure, rather than submitting another 26k tris.
+  body.castShadow=body.receiveShadow=!d.far&&!d.mid&&!d.low;
   return {body,top};
 }
 export function buildLighthouse(o={}){
@@ -50,37 +52,66 @@ export function buildLighthouse(o={}){
   const floor=gallery?.floor??(height+1.86+y0);
   const d={height,stone,yaw,low,y0,R0,R1,RL,Rg,gallery,floor,ultra:!low&&!!gfxFlags.ultra,far:false};
   const root=new T.Group();root.name='lighthouse';
-  const {body,top}=masonry(d,o);root.add(body);
+  // The towers on isolated sea stacks are scenery, not climbable. Their
+  // medium mesh is already the closest useful level of detail.
+  const scenery=!gallery&&o.base==='rock';
+  const {body,top}=masonry(scenery?{...d,mid:true,low:true,ultra:false}:d,o);
+  body.name='lh_body';root.add(body);
+  if(gallery){
+    const mid=masonry({...d,mid:true,low:true,ultra:false},o).body;
+    mid.visible=false;root.add(mid);
+  }
   if(gallery||o.base==='rock'){
     const proxy=masonry({...d,far:true},o).body;
     proxy.visible=false;root.add(proxy);
     if(gallery)root.userData.gallery=gallery;
   }
   const lensY=floor+1.85;
-  if(!low){
+  if(!low&&!scenery){
     const pane=new T.Mesh(new T.CylinderGeometry(RL-.03,RL-.03,2.30,24,1,true),glass);
     pane.name='lh_glass';pane.position.y=lensY;pane.renderOrder=3;root.add(pane);
   }
   const light=lighthouseLight({lensR:RL*.55,lensH:1.61,light:o.light,low,stone,detailed:!!gallery});
   light.position.y=lensY;root.add(light);
-  root.userData.lensY=lensY;root.userData.top=top;
+  root.userData.lensY=lensY;root.userData.top=top;root.userData.low=low;
   root.userData.R=Math.max(R0+1.3,o.base==='rock'?(o.baseR||R0+6):o.base==='apron'?(o.baseR||R0+4)+1:0);
   return root;
 }
 const focus=new T.Vector3();
+const lods=new WeakMap();
+function cachedLod(host){
+  if(lods.has(host))return lods.get(host);
+  const v={near:host.getObjectByName('lh_body'),mid:host.getObjectByName('lh_mid'),
+    far:host.getObjectByName('lh_horizon'),pane:host.getObjectByName('lh_glass'),tier:0};
+  lods.set(host,v);return v;
+}
 export function tickLighthouse(root,t,cam,storm=0,dimness=0){
   if(!root)return;
   const host=root.name==='lh_light'?root.parent:root;
   const camera=cam?.isCamera?cam.position:cam;
   if(camera && host){
-    const near=host.getObjectByName('lh_body'),far=host.getObjectByName('lh_horizon');
-    if(near&&far){
+    const q=cachedLod(host);
+    if(q.near&&q.far){
       host.getWorldPosition(focus);
-      const pane=host.getObjectByName('lh_glass');
-      const threshold=(pane?122:79)/Math.max(.6,gfxFlags.lodBias||1)+(near.visible?8:-8);
-      const close=focus.distanceToSquared(camera)<threshold*threshold;
-      near.visible=close;far.visible=!close;
-      if(pane)pane.visible=close;
+      // Distance to the vertical axis, not the base: a pirate standing
+      // at the lantern is always close even on the taller tower.
+      const dx=focus.x-camera.x,dz=focus.z-camera.z;
+      const dy=Math.max(0,focus.y-camera.y,camera.y-focus.y-(host.userData.top||25));
+      const dist2=dx*dx+dy*dy+dz*dz;
+      const bias=Math.max(.6,gfxFlags.lodBias||1), low=host.userData.low;
+      const near=(low?25:33)/bias;
+      const far=(low?65:91)/bias;
+      // Four- and six-metre hysteresis windows prevent toggling while
+      // walking along a threshold. Never draw more than one body.
+      const a=near+(q.tier===0?4:-4),b=far+(q.tier===2?-6:6);
+      const tier=q.mid&&dist2<a*a?0:dist2<b*b?(q.mid?1:0):2;
+      if(tier!==q.tier||q.near.visible!==(tier===0)){
+        q.near.visible=tier===0;
+        if(q.mid)q.mid.visible=tier===1;
+        q.far.visible=tier===2;
+        if(q.pane)q.pane.visible=tier===0;
+        q.tier=tier;
+      }
     }
   }
   turnLight(root,t,cam,storm,dimness);

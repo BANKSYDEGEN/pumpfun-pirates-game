@@ -568,12 +568,21 @@ export default {
         if (p.i % 2 === 0 && !clearCastleDressing(p.x,p.z)) { const lx = p.x + p.nx * 0.36, lz = p.z + p.nz * 0.36, ly = p.top - 1.15;   // a wall lantern on an iron bracket
           W(k, box(0.08, 0.08, 0.42), C.IRON, M(p.x + p.nx * 0.3, ly + 0.42, p.z + p.nz * 0.3, p.yaw + Math.PI / 2), false);
           W(k, box(0.34, 0.44, 0.34), 0x2b2f36, M(lx + p.nx * 0.08, ly, lz + p.nz * 0.08, p.yaw)); W(k, box(0.26, 0.34, 0.36), 0xffd27a, M(lx + p.nx * 0.08, ly, lz + p.nz * 0.08, p.yaw), false); W(k, box(0.36, 0.34, 0.26), 0xffd27a, M(lx + p.nx * 0.08, ly, lz + p.nz * 0.08, p.yaw), false); } }
-      for (const b of D.bays) { if(clearCastleDressing(b.x,b.z)) continue; if (low && b.i % 2) continue; const ivy = hash(b.i, 31) < 0.6, drop = Math.min(b.top - b.g - 0.4, 1.4 + hash(b.i, 33) * 1.8);
-        if (ivy) for (let q = 0; q < 6; q++) { const f = q / 5, ax = Math.cos(b.yaw), az = -Math.sin(b.yaw), o = (hash(b.i, q) - 0.5) * 2.2, r = 0.34 - f * 0.12;   // ivy hanging from the coping
-          k.add(jitter(new THREE.IcosahedronGeometry(r, 0), 0.3, b.i * 9 + q), [0x3f7d2c, 0x4e8a34, 0x5f9a3a][q % 3], { m: M(b.x + ax * o + b.nx * 0.06, b.top - 0.1 - f * drop, b.z + az * o + b.nz * 0.06, b.yaw, 0, 0, [0.45, 1.25, 1.5]), outline: false }); }   // (flat against the face)
-        for (let q = 0; q < 3; q++) { const ax = Math.cos(b.yaw), az = -Math.sin(b.yaw), o = (q - 1) * 0.9 + (hash(q, b.i) - 0.5) * 0.3, x = b.x + ax * o + b.nx * 0.6, z = b.z + az * o + b.nz * 0.6, r = 0.36 + hash(b.i, q + 5) * 0.22;   // shrubs at the foot
-          k.add(jitter(new THREE.IcosahedronGeometry(r, 0), 0.25, b.i * 5 + q), [0x4e8a34, 0x5f9a3a, 0x6fae45][(b.i + q) % 3], { m: M(x, H(x, z) + r * 0.55, z, q + b.i), outline: false });
-          if ((b.i + q) % 4 === 0) bloomClump(k, x, H(x, z) + r * 1.2 - 0.084, z, Math.round((q) * 7 + (x) * 3), 0.82, low); } }
+      // Keep the castle/plaza retaining face clean. Remove the old faceted
+      // hanging ivy, floating shrub blobs and their flower embellishments.
+      // Reserve their exact previous editor slots without allocating meshes.
+      for (const b of D.bays) {
+        if(clearCastleDressing(b.x,b.z) || low && b.i%2)continue;
+        if(hash(b.i,31)<.6)k.pn+=6;
+        for(let q=0;q<3;q++){
+          k.pn++;
+          if((b.i+q)%4===0){
+            const o=(q-1)*.9+(hash(q,b.i)-.5)*.3;
+            const x=b.x+Math.cos(b.yaw)*o+b.nx*.6;
+            k.pn+=bloomSlots(Math.round(q*7+x*3),low);
+          }
+        }
+      }
       // The two remaining contour strips were laid onto the slope;
       // neither supports a registered deck or the actual plaza wall.
       // Retire the bake pieces but keep both kits' saved #p slots stable.
@@ -614,10 +623,10 @@ export default {
         SB('tread_cap', box(s.hw * 2 - 0.1, 0.06, d - 0.06), s.flat ? 0xc8bda7 : 0xd2c9b6, M(x - ux * 0, top + 0.03, z, s.yaw), false); } }
     if (!RBB_ON) for (const sd of [-1, 1]) { const [x, z] = cheek(sd, (ST[1].u0 + ST[1].u1) / 2); lamp(x, ST[1].y0 + 0.96, z); }   // a lamp on each cheek wall at the landing
     yield;
-    // ---- the old east trail (the dip) now runs into the plaza's east wall: rubble + scrub at the wall foot, so it reads as the hillside
-    for (let i = 0; i < (low ? 6 : 12); i++) { const x = PX1 + 1.2 + hash(i, 3) * 6, z = PZ1 - 3 + hash(i, 5) * 5, g = H(x, z), r = 0.6 + hash(i, 7) * 0.8;
-      W(k, jitter(new THREE.IcosahedronGeometry(r, 0), 0.25, i), i % 3 ? 0x9e978a : 0x8a837a, M(x, g + r * 0.25, z, i, 0, 0, [1.3, 0.8, 1.1]), true);
-      if (i % 2) k.add(jitter(new THREE.IcosahedronGeometry(r * 0.8, 0), 0.3, i + 1), 0x4e8a34, { m: M(x + 0.8, g + r * 0.35, z - 0.5, i), outline: false }); }
+    // Retire the rubble and attached low-poly scrub that previously
+    // floated on the hillside beside the Fountain Plaza's east wall.
+    // These are decorative only; keep their historic editor piece slots.
+    k.pn += low ? 9 : 18;
     yield;
     // ---- RIGHT: the castle approach: a paved apron to the fort stair foot, lanterns, two banners on tall poles flanking the stair
     { const { x0, x1, z0, z1 } = CASTLE, cx = (x0 + x1) / 2;

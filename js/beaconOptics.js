@@ -6,7 +6,13 @@ import * as THREE from 'three';
 const SPIN = .55, HIT_MS = 6000, HIT_SPIN = 9.2;
 const optics = new Map(), beams = new Map(), privateMaterials = new WeakSet();
 const TAU = Math.PI * 2;
-const overloads = new WeakSet();
+const overloads = new WeakSet(), opticNodes=new WeakMap();
+function nodes(g){
+  let n=opticNodes.get(g);if(n)return n;
+  n={rot:g.getObjectByName('lh_rot'),lens:g.getObjectByName('lh_lens'),
+    beam:g.getObjectByName('lh_beam'),halo:g.getObjectByName('lh_halo')};
+  opticNodes.set(g,n);return n;
+}
 const hotGold = new THREE.Color(0xffdd55), hotRed = new THREE.Color(0xff4411);
 const flash = new THREE.Color(), focus = new THREE.Vector3();
 const warm = new THREE.Color(1, .69, .33), pearl = new THREE.Color(1, .86, .58);
@@ -111,14 +117,14 @@ class LampGlass extends THREE.MeshBasicMaterial {
 
 // Slightly depressed, divergent shafts. Open ends avoid a bright disk at
 // either end. A full-volume mesh bounds all haze work to visible fragments.
-function shaft(low) {
-  const n=low?12:24;
-  if(beams.has(n))return beams.get(n);
+function shaft(low,far=false) {
+  const n=far?8:low?12:24,bands=far?3:4,key=n+"/"+bands;
+  if(beams.has(key))return beams.get(key);
   const p=[],idx=[],uv=[];
   for(const s of [-1,1]) {
     const first=p.length/3;
-    for(let i=0;i<=4;i++){
-      const t=(i/4)**2, x=.74+149.26*t, r=.43+11.57*t;
+    for(let i=0;i<=bands;i++){
+      const t=(i/bands)**2, x=.74+149.26*t, r=.43+11.57*t;
       for(let j=0;j<n;j++){
         const a=j*TAU/n;
         p.push(s*x,r*Math.cos(a)-4.2*t,s*r*Math.sin(a));
@@ -133,20 +139,20 @@ function shaft(low) {
   geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geo.setIndex(idx);geo.computeVertexNormals();geo.computeBoundingSphere();
-  beams.set(n,geo);return geo;
+  beams.set(key,geo);return geo;
 }
 
 function mist(stone,low) {
   const m=new THREE.ShaderMaterial({
     uniforms:{uCol:{value:(stone?pearl:warm).clone()},uOp:{value:.24},
-      uTime:{value:0},uSpray:{value:0}},
+      uTime:{value:0},uSpray:{value:0},uFine:{value:1}},
     vertexShader:`varying vec3 vN, vEye; varying vec2 vPath;
       void main(){
         vec4 eye=modelViewMatrix*vec4(position,1.);
         vEye=-eye.xyz; vN=normalMatrix*normal; vPath=vec2(uv.x,position.y);
         gl_Position=projectionMatrix*eye;
       }`,
-    fragmentShader:`uniform vec3 uCol; uniform float uOp,uTime,uSpray;
+    fragmentShader:`uniform vec3 uCol; uniform float uOp,uTime,uSpray,uFine;
       varying vec3 vN,vEye; varying vec2 vPath;
       void main(){
         float t=clamp(vPath.x,0.,1.);
@@ -157,9 +163,9 @@ function mist(stone,low) {
         float axial=(1.-t)*(1.-t)*smoothstep(0.,.014,t);
         float glint=core*(1.-t);
         float haze=1.;
-        ${low?'':`float spray=sin(t*47.+vPath.y*1.2-uTime*.89)
+        ${low?'':`if(uFine>.01){float spray=sin(t*47.+vPath.y*1.2-uTime*.89)
                  *sin(t*13.-vPath.y*.64+uTime*.47);
-          haze+=(.09+.16*uSpray)*spray;`}
+          haze+=(.09+.16*uSpray)*spray*uFine;}`}
         float alpha=uOp*(.29*edge+.45*glint)*axial*haze;
         alpha*=smoothstep(.08,7.,dot(vEye,vEye));
         gl_FragColor=vec4(mix(uCol,vec3(1.,.96,.79),glint*.38),alpha);
@@ -197,7 +203,9 @@ export function lighthouseLight(o={}) {
   lens.material.color.setHex(stone?0xfaffff:0xfff1dd);
   lens.name='lh_lens';rot.add(lens);
   const beam=new THREE.Mesh(shaft(low),mist(stone,low));
-  beam.name='lh_beam';beam.renderOrder=4;beam.frustumCulled=false;rot.add(beam);
+  // The swept bounding sphere contains both 150 m shafts; the renderer
+  // can reject off-screen shafts safely.
+  beam.name='lh_beam';beam.renderOrder=4;rot.add(beam);
   const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture(),color:stone?0xffe9bf:0xffc879,
     transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
     fog:false,toneMapped:false,opacity:.6}));
@@ -243,8 +251,7 @@ export function tickLighthouse(root,t,cam,storm=0,dimness=0) {
   const hit=(host.userData.hitUntil||0)>now;
   const pulse=hit?.55+.45*Math.sin(now*.028):0;
   const a=t*(hit?HIT_SPIN:SPIN)+(host.userData.phase||root.userData.phase||0);
-  const rot=g.getObjectByName('lh_rot'), lens=g.getObjectByName('lh_lens');
-  const beam=g.getObjectByName('lh_beam'), halo=g.getObjectByName('lh_halo');
+  const {rot,lens,beam,halo}=nodes(g);
   rot.rotation.y=a;
   if(!rot.matrixAutoUpdate)rot.updateMatrix();
   g.getWorldPosition(focus);
@@ -255,15 +262,28 @@ export function tickLighthouse(root,t,cam,storm=0,dimness=0) {
   const facing=Math.min(1,Math.abs((dx*x+dy*y+dz*z)/Math.max(.0001,dist*Math.sqrt(x*x+y*y+z*z))));
   const face=facing**30;
   const {low,stone,r,h}=g.userData;
-  const far=dist>(low?58:108)+(lens.userData.far?-5:5);
-  if(!!lens.userData.far!==far){
-    lens.geometry=fresnel(r,h,low,far);
-    lens.userData.far=far;
+  // Fresnel rings are sub-pixel well before the silhouette changes tier.
+  // Keep the complete optic at gallery distance, then the mobile optic
+  // and finally the same warm glowing horizon drum.
+  const old=lens.userData.tier??0;
+  const near=dist<30+(old===0?4:-4);
+  const far=dist>(low?44:58)+(old===2?-5:5);
+  const tier=far?2:low||near?0:1;
+  if(tier!==old){
+    lens.geometry=fresnel(r,h,low||tier===1,tier===2);
+    lens.userData.tier=tier;lens.userData.far=tier===2;
+  }
+  const beamFar=dist>122+(beam.userData.far?-12:12);
+  const beamMid=dist>60+(beam.userData.mid?-6:6);
+  if(!!beam.userData.far!==beamFar||!!beam.userData.mid!==beamMid){
+    beam.geometry=shaft(low||beamMid,beamFar);
+    beam.userData.far=beamFar;beam.userData.mid=beamMid;
   }
   storm=THREE.MathUtils.clamp(storm,0,1);
   dimness=THREE.MathUtils.clamp(dimness,0,1);
   const uniforms=beam.material.uniforms;
   uniforms.uTime.value=t;uniforms.uSpray.value=storm;
+  uniforms.uFine.value=1.-THREE.MathUtils.smoothstep(dist,55,110);
   if(hit){
     flash.copy(hotGold).lerp(hotRed,.35+.65*pulse);
     lens.material.color.copy(flash).multiplyScalar(1.6+pulse);
