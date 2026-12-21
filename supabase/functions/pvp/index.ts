@@ -5,7 +5,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.118.0"; // [security L
 import { cleanRework, isReworkId, stripRework, RW_MAX_FLAGS } from "./rework.ts"; // [v335] owner-only 🚩 rework flags
 import { acctAction, isAcctDevice, acctBump, nameHasAccount } from "./accounts.ts"; // [v106] player accounts (name + password)
 import { verifySignature, isWallet, cleanProfile, saveProblem, keepCounters, CAPS, BATTERY_GOLD, batteryCap, batteryDelta, tokenBalance, HOLDER_MINTS, HOLDER_MIN_TOKENS, HOLDER_DAILY_GOLD, HOLDER_CACHE_MS, type Profile,
-  OWNER_MAIN, OWNER_IDS, V6_LEGACY, v6LegacyDue, SHOP_ITEMS, SHOP_SKINS, GEAR_SLOTS, SEED_GOLD_CAP, goalMet, fitEquipped, cleanGear, value, pvpTierCost, TIER_COSTS, SKIN_KILLS, PRESTIGE_MAX, stalePrestige, prestigeSkins, WAVES_GOLD, wavesGold, wavesProblem, MAP_SPOTS, MAP_SPOTS_ALL, boostsFor, sellGold, playerError, shopCatalogView } from "./lib.ts";
+  OWNER_MAIN, OWNER_IDS, V6_LEGACY, v6LegacyDue, SHOP_ITEMS, SHOP_SKINS, GEAR_SLOTS, SEED_GOLD_CAP, goalMet, fitEquipped, resolveEquipRequest, cleanGear, value, pvpTierCost, TIER_COSTS, SKIN_KILLS, PRESTIGE_MAX, stalePrestige, prestigeSkins, WAVES_GOLD, wavesGold, wavesProblem, MAP_SPOTS, MAP_SPOTS_ALL, boostsFor, sellGold, playerError, shopCatalogView } from "./lib.ts";
 import { scubaAction, SCUBA_ACTIONS } from "./scuba.ts"; // [privateers-scuba] server-authorized Scuba oxygen & drowning
 import { goalsView, killsByMode } from "./goals.ts";
 import { chestDrop, chestItems, dupItem, WISH, type ChestDrop } from "./chest.ts"; // [v152] treasure chest items (server-picked) // [inventory] + items-only chests
@@ -163,8 +163,10 @@ function stepToward(cur: Profile, rep: Profile, mins: number, goldFind = 0): Pro
 async function shopView(who: { pid: string; owner: boolean }, gold: number, stats: Profile["stats"], rev: number, extra: Record<string, unknown> = {}, gear?: unknown) {
   const own = who.owner ? new Set<string>() : await ownedSet(who.pid), bd = await boardKD(who.pid), prestige = await prestigeOf(who.pid);
   const st = { ...stats, kills: bd.kills, deaths: Math.max(stats.deaths, bd.deaths), prestige }; // [prestige] GOLDEN / DIAMOND goals; [security H3] kill goals = the both-sides-confirmed board only (a save's own count is client-reported)
+  const resolvedGear = gear ?? (extra as any).equipped?.gear ?? null;
+  const equippedExtra = (extra as any).equipped === undefined && resolvedGear ? { equipped: { gear: cleanGear(resolvedGear) } } : {};
   // [Timothy] goals = progress on the SAME stats shop_buy checks; modes = Solo / Squads split of the board (null until 025 runs)
-  return { ok: true, owner: who.owner, gold, rev, stats: st, owned: ownedLists(own, who.owner), goals: goalsView(st), modes: await killsByMode(db, who.pid), boosts: boostsFor(gear ?? (extra as any).equipped?.gear ?? null, own, who.owner), prestige, catalog: shopCatalogView(), ...extra }; // [Emerly] + boosts; [prestige] + level
+  return { ok: true, owner: who.owner, gold, rev, stats: st, owned: ownedLists(own, who.owner), goals: goalsView(st), modes: await killsByMode(db, who.pid), boosts: boostsFor(resolvedGear, own, who.owner), prestige, catalog: shopCatalogView(), ...equippedExtra, ...extra }; // [Emerly] + boosts; [prestige] + level
 }
 async function devSync(who: { pid: string; owner: boolean }, b: Record<string, unknown>) {
   const rep0 = cleanProfile(b.profile), crev = Math.max(0, Math.floor(Number(b.rev) || 0));
@@ -486,6 +488,36 @@ Deno.serve(async (req) => {
         if (!who.wallet && !data.retry) await acctBump(db, who.raw, -it.price); // [v106] a logged-in device takes the price off its own save too
         return json(200, { ok: true, item, price: it.price, gold: data.gold, rev: data.rev, retry: !!data.retry });
       }
+      case "shop_equip": { // [gilly-portable-fishing] server-authoritative equip/unequip (rod, scuba, cosmetics, skins)
+        const who = await whoAmI(b); if (!who) return json(401, { error: "no identity" });
+        const own = who.owner ? new Set<string>() : await ownedSet(who.pid);
+        const res = resolveEquipRequest(b, own, who.owner);
+        if (!res.ok) return json(res.status, { error: res.error });
+        if (who.owner) {
+          const p = cleanProfile(b.profile);
+          if (res.kind === "skin") p.skins.equipped = res.id;
+          else p.gear = cleanGear({ ...p.gear, [res.slot]: res.id });
+          return json(200, await shopView(who, 0, p.stats, 0, { equipped: { skin: p.skins.equipped, gear: p.gear } }, p.gear));
+        }
+        if (who.wallet && who.pid.startsWith("wallet:")) {
+          const row = await getRow(who.wallet), next = toProfile(row);
+          if (res.kind === "skin") next.skins.equipped = res.id;
+          else next.gear = cleanGear({ ...next.gear, [res.slot]: res.id });
+          fitEquipped(next, own, false);
+          const { error } = await db.from("pvp_profiles").update({ ...toRow(next), updated_at: new Date().toISOString() }).eq("id", row.id);
+          if (error) throw error;
+          return json(200, await shopView(who, row.gold, next.stats, row.shop_rev ?? 0, { equipped: { skin: next.skins.equipped, gear: next.gear } }, next.gear));
+        }
+        const { data: row } = await db.from("pvp_dev_profiles").select("*").eq("id", who.pid).maybeSingle();
+        if (!row) return json(409, { error: "no save yet" });
+        const next = devProfile(row as DevRow);
+        if (res.kind === "skin") next.skins.equipped = res.id;
+        else next.gear = cleanGear({ ...next.gear, [res.slot]: res.id });
+        fitEquipped(next, own, false);
+        const { error } = await db.from("pvp_dev_profiles").update({ ...devCols(next), updated_at: new Date().toISOString() }).eq("id", who.pid);
+        if (error) throw error;
+        return json(200, await shopView(who, row.gold, next.stats, row.shop_rev, { equipped: { skin: next.skins.equipped, gear: next.gear } }, next.gear));
+      }
       // [prestige] PRESTIGE (BANKSY: "Add ability to prestige when max out ship"). Every upgrade track at its top level (checked on the
       // SERVER's copy of the save) -> the prestige level goes up by one and ONLY the ship upgrades go back to base, in one transaction
       // (migration 031 pvp_prestige_do, which also logs the old levels as a backup). `from` = the level the client saw (a double tap
@@ -724,7 +756,12 @@ Deno.serve(async (req) => {
       default:
         if (String(b.action) === "pulse") return await pulseAction({ db, whoAmI, json }, b); // [scale-free]
         if (String(b.action) === "join_gate") return await joinGateAction({ db, whoAmI, json }, b); // [join-queue]
-        if (INV_ACTIONS.includes(String(b.action))) return await inventoryAction({ db, whoAmI, boostsOf, json, mapSpots: MAP_SPOTS }, String(b.action), b); // [inventory]
+        if (INV_ACTIONS.includes(String(b.action))) return await inventoryAction({ db, whoAmI, boostsOf, ownedSet, getGear: async (who, body) => {
+          if (who.owner) return cleanProfile(body.profile).gear ?? null;
+          if (who.wallet && who.pid.startsWith("wallet:")) return toProfile(await getRow(who.wallet)).gear ?? null;
+          const { data: r } = await db.from("pvp_dev_profiles").select("gear").eq("id", who.pid).maybeSingle();
+          return (r?.gear as Record<string, unknown> | null) ?? null;
+        }, json, mapSpots: MAP_SPOTS }, String(b.action), b); // [inventory]
         if (HOUSE_ACTIONS.includes(String(b.action) as any)) return await houseAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [storage-houses]
         if (CASINO_ACTIONS.includes(String(b.action) as any)) return await casinoAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [v333] casino
         if (FEED_ACTIONS.includes(String(b.action) as any)) return await feedAction({ db, json }, String(b.action), b); // [Emerly casino3d]

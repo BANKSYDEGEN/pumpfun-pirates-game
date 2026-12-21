@@ -7,8 +7,17 @@ import { chestRoll } from "./chest.ts";
 import { acctBump } from "./accounts.ts";
 import { onlineAction } from "./online.ts"; // [give-dropdown] the GIVE picker's online list
 import { squadAction, SQUAD_ACTIONS } from "./squad.ts"; // [squad-hall]
+import { parseFishingMode, hasFishingPoleEntitlement, validatePortableCast, cleanSessionId, type FishingMode } from "./fishing.ts"; // [gilly-portable-fishing]
 type Who = { raw: string; pid: string; wallet: string | null; owner: boolean };
-type Ctx = { db: any; whoAmI: (b: Record<string, unknown>) => Promise<Who | null>; boostsOf: (who: Who, b: Record<string, unknown>) => Promise<Record<string, number>>; json: (s: number, o: unknown) => Response; mapSpots: string[] };
+type Ctx = {
+  db: any;
+  whoAmI: (b: Record<string, unknown>) => Promise<Who | null>;
+  boostsOf: (who: Who, b: Record<string, unknown>) => Promise<Record<string, number>>;
+  ownedSet?: (pid: string) => Promise<Set<string>>;
+  getGear?: (who: Who, b: Record<string, unknown>) => Promise<Record<string, unknown> | null>;
+  json: (s: number, o: unknown) => Response;
+  mapSpots: string[];
+};
 // [security H2 2026-11-09] the island's real find spots: 7 idol shards (js/island/areas/jungle.js SHARDS) and 6 river pearls
 // (js/island/areas/lagoon.js PEARLS). Each spot still pays once per day per player (pvp_inv_find / pvp_inv_once).
 export const SHARD_SPOT_RE = /^jungle_shard_[0-6]$/, PEARL_SPOT_RE = /^lagoon_p(_grotto|[1-5])$/;
@@ -35,14 +44,45 @@ const b64u = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, "
 const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
 async function hmac(secret: string, msg: string) { const k = await crypto.subtle.importKey("raw", new TextEncoder().encode("pfp-fish2:" + secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return b64u(new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)))); }
-export async function signFishTicket(secret: string, t: { p: string; f: string; cm: number; n: string; at: number }) { const body = b64u(new TextEncoder().encode(JSON.stringify(t))); return body + "." + await hmac(secret, body); }
-export async function readFishTicket(secret: string, tok: unknown, pid: string, now: number): Promise<{ ok: true; f: string; cm: number; n: string } | { ok: false; why: string }> {
-  if (typeof tok !== "string" || tok.length > 600 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(tok)) return { ok: false, why: "bad ticket" };
+export type FishTicketPayload = {
+  p: string; f: string; cm: number; n: string; at: number;
+  m?: FishingMode; z?: string; pf?: string; s?: string;
+};
+export type FishTicketExpect = {
+  mode?: FishingMode; zone?: string; platform?: string; sessionId?: string | null;
+};
+export async function signFishTicket(secret: string, t: FishTicketPayload) { const body = b64u(new TextEncoder().encode(JSON.stringify(t))); return body + "." + await hmac(secret, body); }
+export async function readFishTicket(
+  secret: string,
+  tok: unknown,
+  pid: string,
+  now: number,
+  expect?: FishTicketExpect,
+): Promise<{ ok: true; f: string; cm: number; n: string; m?: FishingMode; z?: string; pf?: string; s?: string } | { ok: false; why: string }> {
+  if (typeof tok !== "string" || tok.length > 800 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(tok)) return { ok: false, why: "bad ticket" };
   const [body, sig] = tok.split("."); if (await hmac(secret, body) !== sig) return { ok: false, why: "bad ticket" };
   let t: any; try { t = JSON.parse(new TextDecoder().decode(unb64u(body))); } catch { return { ok: false, why: "bad ticket" }; }
   if (t?.p !== pid || typeof t.f !== "string" || !(FISH as any)[t.f.slice(5)] || typeof t.n !== "string" || !/^[0-9a-f-]{36}$/.test(t.n)) return { ok: false, why: "bad ticket" };
+  const mode: FishingMode = t.m === "pole" ? "pole" : "dock";
+  if (t.m !== undefined && t.m !== "dock" && t.m !== "pole") return { ok: false, why: "bad ticket" };
+  if (expect?.mode && mode !== expect.mode) return { ok: false, why: "ticket context mismatch" };
+  if (mode === "pole") {
+    if (typeof t.z !== "string" || typeof t.pf !== "string") return { ok: false, why: "bad ticket" };
+    if (expect?.zone !== undefined && expect.zone !== t.z) return { ok: false, why: "ticket context mismatch" };
+    if (expect?.platform !== undefined && expect.platform !== t.pf) return { ok: false, why: "ticket context mismatch" };
+    if (t.s !== undefined) {
+      if (expect?.sessionId !== t.s) return { ok: false, why: "ticket context mismatch" };
+    } else if (expect?.sessionId) {
+      return { ok: false, why: "ticket context mismatch" };
+    }
+  }
   const age = now - Number(t.at); if (!(age >= FISH_TICKET_MIN_MS)) return { ok: false, why: "too fast" }; if (age > FISH_TICKET_TTL_MS) return { ok: false, why: "it got away" };
-  return { ok: true, f: t.f, cm: Math.max(1, Math.min(400, Number(t.cm) | 0)), n: t.n }; }
+  const out: { ok: true; f: string; cm: number; n: string; m?: FishingMode; z?: string; pf?: string; s?: string } = { ok: true, f: t.f, cm: Math.max(1, Math.min(400, Number(t.cm) | 0)), n: t.n };
+  if (t.m !== undefined) out.m = mode;
+  if (t.z !== undefined) out.z = t.z;
+  if (t.pf !== undefined) out.pf = t.pf;
+  if (t.s !== undefined) out.s = t.s;
+  return out; }
 const FISH_SECRET = () => (globalThis as any).Deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY") || "";
 // [Emerly musket-rank + gunacc] = js/musketUpgrades.js RANK_UP / SALVAGE_PARTS + js/inventory/catalog.js GUN_ITEMS prices (keep in sync)
 export const RANK_UP: Record<string, { gold: number; parts: number }> = { common: { gold: 1500, parts: 3 }, rare: { gold: 4000, parts: 6 }, epic: { gold: 10000, parts: 12 } };
@@ -100,16 +140,66 @@ export async function inventoryAction(c: Ctx, action: string, b: Record<string, 
       if (/^wpn:/.test(item as string) && qty !== 1) return json(400, { error: "one weapon at a time" });
       return reply(await rpc("pvp_inv_gift", { p_from: pid, p_to: to, p_item: item, p_qty: qty, p_gid: gid }));
     }
-    case "inv_fish": { const seed = pid + ":" + crypto.randomUUID(), f = rollFish(seed), d = await rpc("pvp_fish_catch", { p_player: pid, p_fish: f });
+    case "inv_fish": {
+      const mode = parseFishingMode(b.mode);
+      if (!mode) return json(400, { error: "bad fishing mode" });
+      if (mode === "pole") return json(409, { error: "portable fishing requires bite ticket" });
+      const seed = pid + ":" + crypto.randomUUID(), f = rollFish(seed), d = await rpc("pvp_fish_catch", { p_player: pid, p_fish: f });
       const extra = d?.ok ? await gunDropRpc(db, pid, "f:" + seed.slice(-36), "fish") : []; // [Emerly musket-rank] parts from fishing
       return reply(d?.ok ? { ...d, cm: rollCm(seed, f), extra } : d); } // [fish2] + the length (old clients ignore it)
-    case "inv_fish_bite": case "inv_fish_land": { // [fish2] reel tickets: closed unless pvp_flags fish_reel is on
-      const { data: fl } = await db.from("pvp_flags").select("on_").eq("k", "fish_reel").limit(1); if (!fl?.[0]?.on_) return json(409, { error: "reel closed" });
+    case "inv_fish_bite": case "inv_fish_land": { // [fish2] + [gilly-portable-fishing] mode: "dock" (default, legacy) | "pole" (owned+equipped rod + water zone)
+      const mode = parseFishingMode(b.mode);
+      if (!mode) return json(400, { error: "bad fishing mode" });
+      if (mode === "dock") {
+        const { data: fl } = await db.from("pvp_flags").select("on_").eq("k", "fish_reel").limit(1); if (!fl?.[0]?.on_) return json(409, { error: "reel closed" });
+      }
       const secret = FISH_SECRET(); if (!secret) return json(503, { error: "reel closed" });
+
+      if (mode === "pole") {
+        const [gear, own, scubaRes] = await Promise.all([
+          c.getGear ? c.getGear(who, b) : Promise.resolve(null),
+          who.owner ? Promise.resolve(new Set<string>()) : (c.ownedSet ? c.ownedSet(pid) : Promise.resolve(new Set<string>())),
+          db.from("pvp_scuba_state").select("submerged").eq("player_id", pid).maybeSingle().then((r: any) => r?.data ?? null, () => null),
+        ]);
+        if (!hasFishingPoleEntitlement(gear, own, who.owner)) return json(403, { error: "fishing pole required" });
+        if (scubaRes?.submerged === true) return json(409, { error: "cannot fish underwater", code: "submerged" });
+
+        if (action === "inv_fish_bite") {
+          const castCheck = validatePortableCast(b.cast, scubaRes);
+          if (!castCheck.ok) return json(409, { error: castCheck.why, code: castCheck.code });
+          if (!(await rpc("pvp_rl_hit", { p_key: "fishb:" + pid, p_window_s: 4, p_max: 1 }))) return json(409, { error: "slow down" });
+          const n = crypto.randomUUID(), seed = pid + ":" + n, f = rollFish(seed), cm = rollCm(seed, f);
+          const payload: FishTicketPayload = {
+            p: pid, f, cm, n, at: Date.now(), m: "pole",
+            z: castCheck.cast.zone, pf: castCheck.cast.platform,
+            ...(castCheck.cast.sessionId ? { s: castCheck.cast.sessionId } : {}),
+          };
+          return json(200, {
+            ok: true, mode: "pole", zone: castCheck.cast.zone, platform: castCheck.cast.platform,
+            rarity: (FISH as any)[f.slice(5)].rarity,
+            ticket: await signFishTicket(secret, payload),
+            ttlMs: FISH_TICKET_TTL_MS,
+          });
+        }
+
+        const castObj = b.cast && typeof b.cast === "object" && !Array.isArray(b.cast) ? b.cast as Record<string, unknown> : null;
+        const expZone = typeof castObj?.zone === "string" ? castObj.zone : (typeof b.zone === "string" ? b.zone : undefined);
+        const expPlatform = typeof castObj?.platform === "string" ? castObj.platform : (typeof b.platform === "string" ? b.platform : undefined);
+        const expSession = cleanSessionId(castObj?.sessionId ?? b.sessionId);
+        const t = await readFishTicket(secret, b.ticket, pid, Date.now(), {
+          mode: "pole", zone: expZone, platform: expPlatform, sessionId: expSession,
+        });
+        if (!t.ok) return json(409, { error: t.why });
+        const { error: dup } = await db.from("pvp_inv_once").insert({ player_id: pid, k: "fishq:" + t.n }); if (dup) return json(409, { error: "used" });
+        const d = await rpc("pvp_fish_catch", { p_player: pid, p_fish: t.f });
+        const extra = d?.ok ? await gunDropRpc(db, pid, "f:" + t.n, "fish") : [];
+        return reply(d?.ok ? { ...d, cm: t.cm, extra, mode: "pole", zone: t.z, platform: t.pf } : d);
+      }
+
       if (action === "inv_fish_bite") { if (!(await rpc("pvp_rl_hit", { p_key: "fishb:" + pid, p_window_s: 4, p_max: 1 }))) return json(409, { error: "slow down" });
         const n = crypto.randomUUID(), seed = pid + ":" + n, f = rollFish(seed), cm = rollCm(seed, f);
-        return json(200, { ok: true, rarity: (FISH as any)[f.slice(5)].rarity, ticket: await signFishTicket(secret, { p: pid, f, cm, n, at: Date.now() }) }); }
-      const t = await readFishTicket(secret, b.ticket, pid, Date.now()); if (!t.ok) return json(409, { error: t.why });
+        return json(200, { ok: true, rarity: (FISH as any)[f.slice(5)].rarity, ticket: await signFishTicket(secret, { p: pid, f, cm, n, at: Date.now(), m: "dock" }) }); }
+      const t = await readFishTicket(secret, b.ticket, pid, Date.now(), { mode: "dock" }); if (!t.ok) return json(409, { error: t.why });
       const { error: dup } = await db.from("pvp_inv_once").insert({ player_id: pid, k: "fishq:" + t.n }); if (dup) return json(409, { error: "used" }); // one landing per ticket
       const d = await rpc("pvp_fish_catch", { p_player: pid, p_fish: t.f }); const extra = d?.ok ? await gunDropRpc(db, pid, "f:" + t.n, "fish") : []; return reply(d?.ok ? { ...d, cm: t.cm, extra } : d); }
     case "inv_find": { const item = b.item === "val:river_pearl" ? "val:river_pearl" : b.item === "val:idol_shard" ? "val:idol_shard" : null; const spot = String(b.spot ?? "");

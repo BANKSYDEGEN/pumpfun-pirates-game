@@ -4,6 +4,8 @@ import nacl from "npm:tweetnacl@1.0.3";
 import bs58 from "npm:bs58@6.0.0";
 import { SCUBA_CONFIG } from "./scuba.ts";
 export { SCUBA_CONFIG } from "./scuba.ts";
+import { PORTABLE_FISHING_CONFIG, FISHING_POLE_SKU, FISHING_POLE_PRICE } from "./fishing.ts";
+export { PORTABLE_FISHING_CONFIG, FISHING_POLE_SKU, FISHING_POLE_PRICE } from "./fishing.ts";
 
 // PvP upgrade cost by tier index (must match js/config.js pvpTierCost / HARBOR_*); TIER_COSTS = solo costs, used for tier counts
 const HARBOR_GOLD_BASE = 5, HARBOR_SCALE_PER_LV = 0.137, HARBOR_KILLS = { base: 40, amp: 10, growth: 1.55 };
@@ -178,6 +180,8 @@ export const SHOP_ITEMS: Record<string, { price: number; goal?: Goal }> = {
   "gear:hat:privateer_bicorne": { price: 1400 }, "gear:hat:privateer_cavalier": { price: 1800 }, "gear:hat:privateer_skull": { price: 2200 }, "gear:hat:privateer_headdress": { price: 2500 },
   "gear:trim:privateer_belt": { price: 600 }, "gear:trim:privateer_chain": { price: 1200 }, "gear:trim:privateer_sash": { price: 800 },
   "gear:scuba:scuba_kit": { price: 3500 },
+  // [gilly-portable-fishing] Gilly's Fishing Pole: 1,500 Booty (BANKSY approved), captain-only utility slot `rod` (no crewrod, no stat boosts)
+  "gear:rod:fishing_pole": { price: FISHING_POLE_PRICE },
 };
 export const SHOP_SKINS = Object.keys(SHOP_ITEMS).filter((k) => k.startsWith("skin:")).map((k) => k.slice(5));
 // [privateers-scuba] Versioned server shop capability & active SKU contract (read by shop_state / dev_sync / acct_sync).
@@ -189,6 +193,7 @@ export const PRIVATEERS_SKUS = [
   "gear:trim:privateer_belt", "gear:trim:privateer_chain", "gear:trim:privateer_sash",
 ] as const;
 export const SCUBA_SKUS = ["gear:scuba:scuba_kit"] as const;
+export const FISHING_POLE_SKUS = [FISHING_POLE_SKU] as const;
 export function shopCatalogView() {
   const items: Record<string, { price: number; goal?: Goal }> = {};
   for (const [k, v] of Object.entries(SHOP_ITEMS)) {
@@ -198,10 +203,11 @@ export function shopCatalogView() {
   return {
     version: SHOP_CATALOG_VERSION,
     tag: SHOP_CATALOG_TAG,
-    collections: { privateers: true, scuba: true },
+    collections: { privateers: true, scuba: true, fishing_pole: true },
     items,
-    slots: { trim: GEAR_SLOTS.trim, crewtrim: GEAR_SLOTS.crewtrim, scuba: GEAR_SLOTS.scuba },
+    slots: { trim: GEAR_SLOTS.trim, crewtrim: GEAR_SLOTS.crewtrim, scuba: GEAR_SLOTS.scuba, rod: GEAR_SLOTS.rod },
     scuba: SCUBA_CONFIG,
+    portableFishing: PORTABLE_FISHING_CONFIG,
   };
 }
 export const GEAR_SLOTS: Record<string, string[]> = { hat: ["none", "bandana", "tricorn", "bicorne", "crown", "crown_imperial", "helmet_hq", "mask_luchador", "privateer_bicorne", "privateer_cavalier", "privateer_skull", "privateer_headdress"], outfit: ["shirtless", "tank", "tshirt", "coat", "shirt", "suit", "singlet", "privateer_admiral", "privateer_jade", "privateer_cinder", "privateer_pearl"], eyes: ["plain", "eyepatch", "sunglasses", "laser"],
@@ -216,6 +222,8 @@ export const GEAR_SLOTS: Record<string, string[]> = { hat: ["none", "bandana", "
   crewhat: ["bandana", "tricorn", "bicorne", "crown", "crown_imperial", "helmet_hq", "privateer_bicorne", "privateer_cavalier", "privateer_skull", "privateer_headdress"], crewoutfit: ["tank", "tshirt", "coat", "shirt", "suit", "singlet", "tanktop", "privateer_admiral", "privateer_jade", "privateer_cinder", "privateer_pearl"],
   // [privateers-scuba] Independent waist/chest trim (one at a time, shared with crew via CREW_BASE.crewtrim) + independent scuba slot (no crewscuba)
   trim: ["none", "privateer_belt", "privateer_chain", "privateer_sash"], crewtrim: ["none", "privateer_belt", "privateer_chain", "privateer_sash"], scuba: ["none", "scuba_kit"],
+  // [gilly-portable-fishing] Independent captain-only fishing rod slot (no crewrod)
+  rod: ["none", "fishing_pole"],
   // [v6-store-clothes] the crew's own beard / face paint / cape / shoes / pants (APPEND-ONLY, js/crewLoadout.js CREW_SLOTS)
   crewbeard: ["none", "beard_moustache", "beard_forked", "beard_black"], crewface: ["none", "facepaint_retardio"], crewcape: ["none", "cape_tattered", "cape_captain", "cape_royal"], crewboots: ["none", "boots_buckle", "boots_cavalier", "boots_gold", "boots_classic", "sandals", "shoes_buckle", "boots_sea"], crewpants: ["none", "classic_pants", "canvas_pants", "sailor_trousers", "leather_breeches"], creweyes: ["plain", "eyepatch", "sunglasses", "laser"],
   // [Timothy] WEAPON STORE sword + musket (a row without them = the free rusty cutlass / flintlock). APPEND-ONLY (js/onfoot/swords.js).
@@ -239,6 +247,41 @@ export const CREW_BASE: Record<string, string> = { crewhat: "hat", crewoutfit: "
 // crewoutfit "tank" remains the free shirtless alias. Appended "tanktop" is the real tank top; ownership is the player item outfit:tank.
 export const CREW_PLAYER_ID: Record<string, string> = { tanktop: "tank" };
 const crewOwnedKey = (s: string, id: string) => `gear:${CREW_BASE[s]}:${CREW_PLAYER_ID[id] || id}`;
+// [gilly-portable-fishing] Validate a shop_equip request (slot+id or item key) against GEAR_SLOTS / SHOP_SKINS + ownership.
+export type EquipResolution =
+  | { ok: true; kind: "skin"; id: string; unequip: boolean }
+  | { ok: true; kind: "gear"; slot: string; id: string; unequip: boolean }
+  | { ok: false; status: 400 | 403; error: string };
+
+export function resolveEquipRequest(
+  b: Record<string, unknown>,
+  owned: Set<string>,
+  owner: boolean,
+): EquipResolution {
+  let slot = typeof b.slot === "string" ? b.slot : "";
+  let id = typeof b.id === "string" ? b.id : "";
+  const rawItem = typeof b.item === "string" ? b.item : "";
+  if (rawItem && (!slot || !id)) {
+    const sm = /^skin:([a-z0-9_]{2,24})$/.exec(rawItem);
+    const gm = /^gear:([a-z]{2,12}):([a-z0-9_]{2,24})$/.exec(rawItem);
+    if (sm) { slot = "skin"; id = sm[1]; }
+    else if (gm) { slot = gm[1]; id = gm[2]; }
+    else return { ok: false, status: 400, error: "unknown item" };
+  }
+  if (slot === "skin") {
+    if (id === "classic") return { ok: true, kind: "skin", id: "classic", unequip: true };
+    if (!SHOP_SKINS.includes(id)) return { ok: false, status: 400, error: "unknown item" };
+    if (!owner && !owned.has("skin:" + id)) return { ok: false, status: 403, error: "not owned" };
+    return { ok: true, kind: "skin", id, unequip: false };
+  }
+  const ids = GEAR_SLOTS[slot];
+  if (!ids || !ids.includes(id)) return { ok: false, status: 400, error: "unknown item" };
+  if (id === ids[0]) return { ok: true, kind: "gear", slot, id, unequip: true };
+  const key = CREW_BASE[slot] ? crewOwnedKey(slot, id) : `gear:${slot}:${id}`;
+  if (!owner && !owned.has(key)) return { ok: false, status: 403, error: "not owned" };
+  return { ok: true, kind: "gear", slot, id, unequip: false };
+}
+
 export function fitEquipped(p: Profile, owned: Set<string>, owner: boolean) {
   const eq = p.skins.equipped; p.skins.equipped = eq === "classic" || owner || owned.has("skin:" + eq) ? eq : "classic";
   const g = cleanGear((p as any).gear); for (const [s, ids] of Object.entries(GEAR_SLOTS)) if (g[s] !== ids[0] && !owner && !owned.has(`gear:${s}:${g[s]}`) && !(CREW_BASE[s] && owned.has(crewOwnedKey(s, g[s])))) g[s] = ids[0]; // hatColor is free // [v6-store-clothes] CREW ROOM: a crew slot may wear any item you own (or tanktop via outfit:tank)
