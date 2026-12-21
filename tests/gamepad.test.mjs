@@ -187,7 +187,7 @@ test('t1734u Square weapon cycle + armed RT: MAP_HELP, resolve, dock hooks, batt
   assert.match(g, /n === 'attack' && !\(ctx\.area \|\| ctx\.armed\)/);
   assert.match(g, /n === 'weapon'/);
   assert.match(d, /armed: \(\) => \(battle\?\.stance \|\| 0\) > 0/);
-  assert.match(d, /cycleWeapon: \(\) => battle\?\.cycleStance/);
+  assert.match(d, /cycleWeapon: \(\) => dockWeaponStanceAllowed\(on, onFoot, walker.active, inCanoe\(\)\) && battle\?\.cycleStance/);
   assert.match(b, /cycleStance/);
   assert.match(b, /padGlyph\('X'\)/);
 });
@@ -223,7 +223,7 @@ test('[pad-parity] zipline: TURN BACK has its own button (Y), X stays the weapon
 test('[pad-parity] source wiring: more overlays are focus layers, zipline hooks, in-page confirm, hysteresis', () => {
   const g = src('js/gamepad.js'), d = src('js/dock/index.js');
   for (const id of ['#hs-panel', '#srv-modal', '#pet-panel', '#mm-modal', '#pfp-dom-confirm', '#waves-entry', '#pfp-admin.on', '[role=dialog]']) assert.ok(g.includes(`'${id}'`), id);
-  assert.match(d, /zipTurn:/); assert.match(d, /riding: \(\) => !!zip\?\.riding/); assert.match(d, /pad: 'Y', fn: \(\) => zip\.reverse/);
+  assert.match(d, /zipTurn:/); assert.match(d, /riding: \(\) => !!\(zip\?\.riding \|\| \(deckWalk\?\.cancelLadder && walker\.w\.ride\)\)/); assert.match(d, /pad: 'Y', fn: \(\) => zip\.reverse/);
   assert.ok(!/globalThis\.confirm\(/.test(src('js/inventory/ui.js')));
   assert.match(g, /const hy = steer \? 0\.22/);
 });
@@ -272,5 +272,30 @@ test('self-driven story minigames release movement and consume held exit input',
     frame([BTN.Y], [-1,0,0,0]);
     assert.deepEqual(prompts, [2]);
     assert.deepEqual(movement.at(-1), [-1,0,true]);
+  });
+});
+
+test('R3 edges crouch on foot, RB keeps both camera actions, riding falls back to camera', async () => {
+  await withDriver(async ({ G, drv, plug, mk }) => {
+    const log = [];
+    let riding = false, aiming = false;
+    G.registerPadDock({
+      on: () => true, onFoot: () => true, canCrouch: () => !riding, riding: () => riding,
+      crouch: () => log.push('low'), camBehind: () => log.push('behind'),
+      tps: () => ({ on: aiming, swap: () => log.push('swap') }),
+    });
+    const tick = (...press) => { plug(mk({press})); drv.tick(.016); };
+    tick(BTN.R3); tick(BTN.R3); tick();
+    tick(BTN.RB); tick();
+    aiming = true;
+    tick(BTN.R3); tick(); tick(BTN.RB); tick();
+    riding = true;
+    tick(BTN.R3); tick();
+    aiming = false;
+    tick(BTN.R3);
+    assert.deepEqual(log, ['low', 'behind', 'low', 'swap', 'swap', 'behind']);
+    assert.equal(MAP.sea[BTN.R3], 'camera');
+    assert.equal(MAP.ui[BTN.RB], 'tabNext');
+    assert.match(padHelpHtml('ps'), /slide while sprinting/);
   });
 });

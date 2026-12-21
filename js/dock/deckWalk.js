@@ -120,6 +120,9 @@ export function mountDeckSurface(meta,frame,w){
     const L=deck.lookout;
     if(!L||!w||w.ride||w.body.air||w.body.swim||lookoutNear(w)!==(down?'lookoutDown':'lookoutUp'))return false;
     const [lx,lz]=local(w.x,w.z), ly=(w.y-frame.y)/s;
+    // Retain the surveyed ladder endpoints and reversible path on every
+    // hull scale; the new rung animation follows that path rather than
+    // relocating the deck landing or introducing a clipping offset.
     const [a,b,c0,d]=L.path;
     const route=down?[{x:lx,y:ly,z:lz},c0,b,a]:[{x:lx,y:ly,z:lz},a,b,c0,d];
     const verticalStart=down?2:1;
@@ -131,6 +134,7 @@ export function mountDeckSurface(meta,frame,w){
         if(prior===undefined)delete object.userData.swimK;
         else object.userData.swimK=prior;
       }
+      delete object.userData.ladderStep;delete object.userData.ladderSpacing;delete object.userData.ladderOver;
       owned=null;w.ridePose=null;w.pose='idle';
     };
     w.jumpQ=false;w.speed=0;w.zipVx=w.zipVz=null;
@@ -139,15 +143,21 @@ export function mountDeckSurface(meta,frame,w){
       let head=t,i=0;
       while(i<durations.length-1&&head>durations[i])head-=durations[i++];
       const k=clamp(head/durations[i],0,1), n=route[i], p=route[i+1];
-      if(i===verticalStart){
-        // Shared procedural ladder rig. Repeat actual rung strokes across a long mast.
-        w.ridePose='ladder';const u=down?1-k:k, cycles=Math.max(1,Math.round((L.top-L.floor)/3.1));
-        owned=.72*((u*cycles)%1);object.userData.swimK=owned;
+      const lip=i===verticalStart+(down?-1:1);
+      if(i===verticalStart||lip){
+        // Use the same rung coordinate in either direction, including TURN BACK.
+        const ud=object.userData, u=lip?1:down?1-k:k;
+        const spacing=L.spacing || .32;
+        ud.ladderSpacing=spacing*s;
+        ud.ladderStep=u*(L.top-L.floor)/spacing;
+        ud.ladderOver=lip?(down?1-k:k):0;
+        w.ridePose='ladder';
+        owned=.72*u+.28*ud.ladderOver;ud.swimK=owned;
       }else if(owned!==null)clean();
       const xyz=global(n.x+(p.x-n.x)*k,n.y+(p.y-n.y)*k,n.z+(p.z-n.z)*k);
       w.x=xyz[0];w.y=xyz[1];w.z=xyz[2];
       const dx=p.x-n.x,dz=p.z-n.z;
-      w.yaw=frame.yaw+(Math.hypot(dx,dz)>.02?Math.atan2(dx,dz):0);
+      w.yaw=frame.yaw+(!lip&&Math.hypot(dx,dz)>.02?Math.atan2(dx,dz):0);
       w.jumpQ=false;
       if(direction===1?t<T:t>0)return 'active';
       w.ride=null;clean();return 'done';

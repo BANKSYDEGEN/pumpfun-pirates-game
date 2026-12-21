@@ -3,7 +3,7 @@
 // to it. BANKSY t1723u "Don't need clickable dock ladders just if ladder is there climb up": NO prompt / button at all (the E button
 // stays free for BOARD SHIP etc.), the climb is automatic. The harbor walk rules (js/dock/world.js blocked: a deck more than 2.4 m
 // over where you float is a wall) stay exactly as they were: the climb is a walker ride (js/onfoot/walker.js w.ride) that owns
-// x / y / z for ~0.55 s, straight up the rungs, over the top hoop and onto a landing spot on the deck that is clear of every prop.
+// x / y / z for the duration of the climb, straight up the rungs, over the top hoop and onto a landing spot on the deck that is clear of every prop.
 // ONE catalogue (ladderCatalog) of every ladder drawn in the game, same numbers as the art:
 //   - plaza v2 jetties J1..J5 (tools/plaza_blender/docks_blender.py): 2 at the outer end + 2 on the sides near the root  = 20
 //   - the boardwalk sea face between the jetties (docks_blender.py boardwalk chunk loop, one per chunk clear of a root)  =  7
@@ -24,8 +24,8 @@ export const LADDER = {
   nearR: 2.8,      // ladders looked at round you (in the water only)
   inDot: 0.25,     // move input . the inward direction must beat this for the auto climb
   grabOff: 0.55,   // grab point: this far out from the rungs, over the water
-  faceOff: 0.42,   // body centre this far out from the rungs while climbing (chest at the rungs, never inside the deck)
-  T: 0.55, Tmax: 0.85, upK: 0.72,   // ride time (s; a little longer for the tall harbor decks), the share of it spent going up the rungs
+  faceOff: 0.32,   // body centre this far out from the rungs while climbing (chest at the rungs, never inside the deck)
+  T: 0.95, Tmax: 3.5, upK: 0.72,   // ride time (s; a little longer for the tall harbor decks), the share of it spent going up the rungs
   cool: 0.8,       // after a climb: no auto climb
   entryCool: 0.85,  // after dropping into the water from above (jumped / fell off the dock): no auto climb
   dryK: 0.5,       // standing within this of the ladder top = on the deck: never a climb
@@ -102,7 +102,7 @@ export function climbWanted({ d, dot, jump, cool, inWater }) {
   if (jump && d <= LADDER.jumpR) return 'jump';
   return d <= LADDER.touchR || (d <= LADDER.grabR && dot > LADDER.inDot) ? 'auto' : null;
 }
-export const rideTime = (rise) => Math.min(LADDER.Tmax, Math.max(LADDER.T, LADDER.T + 0.08 * (rise - 2)));
+export const rideTime = (rise) => Math.min(LADDER.Tmax, Math.max(LADDER.T, rise / 1.68 + .34));
 /** where you are k (0..1) into the climb from (x0, y0, z0): onto the rung face, straight up the rungs, then over the top onto the deck */
 export function climbPath(L, x0, y0, z0, k, out = {}) {
   const U = LADDER.upK, top = L.yTop + 0.05;
@@ -160,11 +160,21 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
   function climb(L) {
     const w = W(); if (!L || !L.climbable || w.ride || !w.active) return false;
     const x0 = w.x, y0 = w.y, z0 = w.z, T = rideTime(L.yTop - y0); let t = 0; const p = {};
+    const ud=pirate.object.userData, prior=ud.swimK;
+    const spacing = L.kind === 'cove' ? .4 : L.kind === 'lagoon' ? .45 : L.kind === 'mole' ? .355 : .32;
+    const datum = L.kind === 'cove' ? CO.SWIM_COVE.y-1.2 : L.kind === 'lagoon' ? L.yTop-.4 :
+      L.kind === 'mole' ? CO.FOOT_SWIM.seaY-1.05 : L.yTop;
     w.jumpQ = false; w.speed = 0; st.ride = { L, t: 0, T };
     w.ride = (dt) => { t += Math.min(dt, 0.1); st.ride.t = t; const k = Math.min(1, t / T); climbPath(L, x0, y0, z0, k, p);
-      w.x = p.x; w.y = p.y; w.z = p.z; w.yaw = L.climbYaw; w.ridePose = k < 1 ? 'ladder' : null; pirate.object.userData.swimK = k;
+      w.x = p.x; w.y = p.y; w.z = p.z; w.yaw = L.climbYaw; w.ridePose = k < 1 ? 'ladder' : null; ud.swimK = k;
+      ud.ladderSpacing=spacing;
+      ud.ladderStep=(Math.min(p.y,L.yTop)-datum)/spacing;
+      ud.ladderOver=Math.max(0,(k-LADDER.upK)/(1-LADDER.upK));
       { let c = L.climbYaw - w.camYaw; c = Math.atan2(Math.sin(c), Math.cos(c)); if (!w.drags?.size) w.camYaw += c * Math.min(1, dt * 2.5); }   // the camera swings round behind you
-      if (k >= 1) { w.ride = null; w.ridePose = null; w.x = L.landX; w.z = L.landZ; w.y = L.yTop; finish(L); return 'done'; }
+      if (k >= 1) {
+        delete ud.ladderStep; delete ud.ladderSpacing; delete ud.ladderOver;
+        if(prior===undefined) delete ud.swimK; else ud.swimK=prior;
+        w.ride = null; w.ridePose = null; w.x = L.landX; w.z = L.landZ; w.y = L.yTop; finish(L); return 'done'; }
       return 'active'; };
     try { sfx?.step?.(); } catch {}
     return true;

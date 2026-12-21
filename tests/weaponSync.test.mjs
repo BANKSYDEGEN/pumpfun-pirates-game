@@ -59,12 +59,39 @@ test('net.js: wl rides in your state + a peer packet sets their look on the avat
   const docking = { onPeer() { return false; }, berth: null, mode: 'sea', fresh() { return 0; }, dropPeer() {} };
   const f = createFootNet({ scene: new THREE.Scene(), low: true, world: { ground: () => 0 }, docking });
   assert.equal(f.netState({ active: false }).wl, 255);
+  const w = {x:1,z:2,yaw:0,speed:6,crouch:true,slide:true};
+  assert.equal(f.netState({active:true,w}).fp,2);
+  w.slide=false;
+  assert.equal(f.netState({active:true,w}).fp,1);
   f.onPeerState({ i: 'legend01', n: 'LEGEND', ft: [0, 0, 0, 0], wl: 255 });
+  f.onPeerState({i:'legend01',n:'LEGEND',ft:[0,0,0,0],wl:255,fs:2,fp:2});
   const p = f.peers.get('legend01'); assert.ok(p);
+  assert.equal(p.pirate.object.userData.footSkin,'pilly');
+  assert.equal(p.footPose, 2);
+  Object.assign(w,{ride(){},ridePose:'ladder',ladderOver:.4,y:0});
+  const climb=f.netState({active:true,w});
+  f.onPeerState({i:'legend01',n:'LEGEND',...climb,wl:255});
+  assert.equal(p.ladder,.4);
+  assert.equal(p.fy,0,'a waterline ladder is valid even with a zero height');
+  assert.equal(p.footPose,0);
+  f.onPeerState({i:'legend01',n:'LEGEND',...climb,wl:255,fy:112,fp:0});
+  assert.equal(p.ladder,null);
+  assert.equal(p.fy,11.2);
+  f.onPeerState({i:'legend01',n:'LEGEND',...climb,wl:255,fy:0,fp:24});
+  assert.equal(p.ladder,null);
+  assert.equal(p.fy,null);
   assert.equal(p.look.v, 255); assert.equal(p.pirate.object.userData.wlook, p.look);
   f.onPeerState({ i: 'legend01', n: 'LEGEND', ft: [0, 0, 0, 0], wl: 255 }); assert.equal(p.pirate.object.userData.wlook.v, 255);
-  f.onPeerState({ i: 'oldclnt1', n: 'OLD', ft: [1, 1, 0, 0] });   // an older client: no 'wl'
+  // A second arrival in one frame is deferred by the production spawn budget.
+  const raf = globalThis.requestAnimationFrame, queued = [];
+  try {
+    globalThis.requestAnimationFrame = fn => queued.push(fn);
+    f.onPeerState({ i: 'oldclnt1', n: 'OLD', ft: [1, 1, 0, 0] });
+    queued.shift()?.();
+  } finally { globalThis.requestAnimationFrame = raf; }
   assert.equal(f.peers.get('oldclnt1').look, COMMON_LOOK);
+  assert.equal(f.peers.get('oldclnt1').pirate.object.userData.footSkin, 'pirate');
+  assert.equal(f.peers.get('oldclnt1').footPose, 0);
   f.onPeerState({ i: 'legend01', n: 'LEGEND', ft: [0, 0, 0, 0], wl: 4 }); assert.equal(p.look.musket, 'rare'); assert.equal(p.look.sword, 'common');
   f.clear();
   // transport: 'wl' is STATIC (re-sent only when it changes / every 3 s)

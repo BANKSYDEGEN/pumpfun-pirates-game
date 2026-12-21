@@ -50,13 +50,19 @@ export function locomotionClip(source) {
   return (variants[key] = clip);
 }
 
+// The normal walk tops out at 4.2 m/s. A small dead band prevents rapid
+// crossfades while accelerating uphill or edging a controller stick.
+export function gait(speed, current) {
+  return speed > (current === 'run' ? 4.27 : 4.59) ? 'run'
+    : speed > (current === 'walk' ? .13 : .26) ? 'walk' : 'idle';
+}
 export function playLocomotion(p, name, speed, fall = false) {
   if (p.clip !== name) {
     const old = p.action, moving = n => n === 'walk' || n === 'run';
     const phase = old && moving(p.clip) ? old.time / old.getClip().duration : null;
-    p.play(name, { fade: .2 });
+    p.play(name, { fade: phase !== null && moving(name) ? .135 : .18 });
     if (phase !== null && moving(name) && p.action) p.action.time = phase * p.action.getClip().duration;
   }
   if (p.action) p.action.setEffectiveTimeScale(name === 'idle' ? 1 : fall ? 1.7 :
-    name === 'run' ? Math.max(.7, speed / 6) : Math.max(.6, speed / 2.4));
+    name === 'run' ? THREE.MathUtils.clamp(.80 + (speed - 4.2) * .095,.77,1.38) : THREE.MathUtils.clamp(speed / 2.4,.6,1.6));
 }

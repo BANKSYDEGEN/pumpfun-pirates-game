@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v872'; // Mobile dock rescue ladders and offshore Skull Cave LOD.
+const VERSION = 'pfp-v873'; // Movement, combat poses and land Pilly contact.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -141,6 +141,9 @@ const SHELL = [
   "./js/femaleHair.js",
   "./js/pirateGLB.js",
   "./js/onfoot/locomotion.js",
+  "./js/onfoot/footMotion.js", "./js/onfoot/footSkin.js", "./js/onfoot/skinChoice.js",
+  "./js/onfoot/stanceMotion.js", "./js/onfoot/melee.js", "./js/onfoot/crouchInput.js",
+  "./js/raiderMotion.js",
   "./js/pirates.js",
   "./js/pirateGear.js", // [Timothy] island-shop gear on the v4 pirate
   "./js/gearColorPicker.js", // [Timothy] SKIN & HAIR + CLOTHES COLOUR pickers (island shop)

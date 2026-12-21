@@ -9,7 +9,10 @@ import { toon } from '../toon.js';
 export { PIRATE_GLB } from '../pirateGLB.js'; // [v100] Raul's Blender pirates v4 (js/pirates.js); the procedural deckhand below is the fallback while it loads
 import { pirateFigure } from '../pirates.js';
 import { makeGroundContact } from './groundContact.js';
-import { playLocomotion } from './locomotion.js';
+import { makeFootMotion } from './footMotion.js';
+import { makeFootSkin } from './footSkin.js';
+import { currentFootSkin } from './skinChoice.js';
+import { playLocomotion, gait } from './locomotion.js';
 import { swimPose } from './swimPose.js'; // [Raul swim-anim] tread / crawl / pull-up / surface kick
 import { emotePose, startEmote } from './emotePose.js'; // [Raul emotes] quick-chat body motions on land
 
@@ -65,11 +68,16 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   const legL = add(g.leg, hips, new THREE.Vector3(-0.12, -0.16, 0)), legR = add(g.leg, hips, new THREE.Vector3(0.12, -0.16, 0));
   armL.rotation.z = 0.12; armR.rotation.z = -0.12;
   // [v100] Raul's v4 GLB body: swaps in when loaded (hides the placeholder), clips idle / walk / run by speed
-  let v4 = null, groundContact = null, groundedRig = null, fig = null, disposed = false;
+  let v4 = null, costume = null, groundContact = null, groundedRig = null, fig = null, disposed = false;
   function prepare() {
     if (fig || disposed) return;
     fig = pirateFigure({ look, low, height: 1.75, gear: deferredGear ? deferredGear() : gear,
-      local, bodyFromGear, onReady: (p) => { v4 = p; hips.visible = false; } });
+      local, bodyFromGear, onReady: (p) => {
+        costume?.dispose();
+        v4 = p; hips.visible = false;
+        p.footMotion = makeFootMotion(p);
+        costume = local || bodyFromGear ? makeFootSkin(p) : null;
+      } });
     root.add(fig);
   }
   if (!deferredGear) prepare();
@@ -77,14 +85,18 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   function update(dt, speed = 0, state = 'idle') {
     if (!fig && root.visible) prepare();
     if (root.userData.canoeSeat) { state = 'canoe'; speed = 0; }
-    if (v4) { // [Raul] state (js/onfoot/physics.js poseBody): fall = fast run (flailing). [Raul swim-anim] swim / tread / climb / hop = procedural
+    if (v4) {
+      costume?.set(local ? currentFootSkin() : root.userData.footSkin);
+      // Swim, tread, climb and hop use their own procedural
       // bone poses (js/onfoot/swimPose.js) over the idle clip, blended in and out
       v4.birdFly = true; v4.footSpeed = speed; v4.footState = state;   // [Raul items redo 2] on foot the parrot may take off (js/pirateGear.js birdPost)
       const wet = state === 'swim' || state === 'tread' || state === 'climb' || state === 'hop';
-      const own = swimPose(v4, state, dt, speed, root.userData.swimK || 0);
+      const own = swimPose(v4, state, dt, speed, root.userData.swimK || 0, root.userData);
       if (root.userData.emote) emotePose(v4, root, state, dt, speed);   // [Raul emotes] land only, over the clip (after the swim layer)
-      const c = wet || own ? 'idle' : state === 'fall' ? 'run' : speed > 4.4 ? 'run' : speed > 0.25 ? 'walk' : 'idle';
-      playLocomotion(v4, c, speed, state === 'fall'); return; }
+      v4.footMotion?.sample(dt,root,speed,state,own);
+      const c = wet || own || root.userData.slide || root.userData.air || state === 'fall' ? 'idle'
+        : gait(speed, v4.clip);
+      playLocomotion(v4, c, speed); return; }
     t += dt; const run = Math.min(1, Math.max(0, (speed - 4.4) / 2)), walk = Math.min(1, speed / 1.2);
     blend += (walk - blend) * Math.min(1, dt * 10);
     ph += dt * (speed > 0.1 ? 2.2 + speed * 1.15 : 0);
@@ -103,5 +115,5 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
     if (groundedRig !== v4) { groundedRig = v4; v4.addPost('localGroundContact', groundContact.update, 3); }
     groundContact.sample(world, w);
   }
-  return { object: root, update, prepare, groundFrame, height: 1.75, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { disposed = true; fig?.userData.dispose?.(); root.removeFromParent(); } };
+  return { object: root, update, prepare, groundFrame, height: 1.75, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { disposed = true; costume?.dispose(); fig?.userData.dispose?.(); root.removeFromParent(); } };
 }

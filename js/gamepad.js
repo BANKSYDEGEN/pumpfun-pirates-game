@@ -61,8 +61,8 @@ export const anyInput = (s) => !!s && (s.b.some(Boolean) || Math.hypot(s.lx, s.l
 export const MAP = {
   sea: { [BTN.A]: 'enterHull|promptA', [BTN.X]: 'promptB|anchor', [BTN.Y]: 'goAshore|promptC', [BTN.TOUCHPAD]: 'map', [BTN.LT]: 'firePort', [BTN.RT]: 'fireStar', [BTN.LB]: 'firePort', [BTN.RB]: 'fireStar',
     [BTN.VIEW]: 'invite|menu', [BTN.START]: 'pause', [BTN.L3]: 'emote', [BTN.R3]: 'camera', [BTN.UP]: 'sailUp', [BTN.DOWN]: 'sailDown', [BTN.LEFT]: '+left', [BTN.RIGHT]: '+right', [BTN.B]: 'inventory', [BTN.HOME]: 'hideHud' }, // [gold-hud] GUIDE/PS button toggles Hide HUD · [invite-discreet] VIEW opens invite pill when one is pending (else BR menu)
-  foot: { [BTN.A]: 'promptA|jump', [BTN.X]: 'promptB|weapon', [BTN.Y]: 'zipTurn|leaveHullDoor|promptC', [BTN.LEFT]: 'weapon', [BTN.RIGHT]: 'promptB', [BTN.TOUCHPAD]: 'map', [BTN.RT]: 'attack', [BTN.LT]: '+ads', [BTN.RB]: 'swap', [BTN.LB]: 'team|questLog',
-    [BTN.VIEW]: 'invite|menu', [BTN.START]: 'pause', [BTN.L3]: '+sprint', [BTN.R3]: 'swap|camBehind', [BTN.UP]: 'emote', [BTN.DOWN]: 'inventory', [BTN.B]: 'inventory', [BTN.HOME]: 'hideHud' }, // [gold-hud]
+  foot: { [BTN.A]: 'promptA|jump', [BTN.X]: 'promptB|weapon', [BTN.Y]: 'zipTurn|leaveHullDoor|promptC', [BTN.LEFT]: 'weapon', [BTN.RIGHT]: 'promptB', [BTN.TOUCHPAD]: 'map', [BTN.RT]: 'attack', [BTN.LT]: '+ads', [BTN.RB]: 'swap|camBehind', [BTN.LB]: 'team|questLog',
+    [BTN.VIEW]: 'invite|menu', [BTN.START]: 'pause', [BTN.L3]: '+sprint', [BTN.R3]: 'crouch|swap|camBehind', [BTN.UP]: 'emote', [BTN.DOWN]: 'inventory', [BTN.B]: 'inventory', [BTN.HOME]: 'hideHud' }, // [gold-hud]
   spec: { [BTN.A]: 'specFollow', [BTN.X]: 'specLeader', [BTN.Y]: 'specOverview', [BTN.B]: 'specHud', [BTN.LB]: 'specPrev', [BTN.RB]: 'specNext', [BTN.VIEW]: 'specBoard', [BTN.START]: 'pause' },
   ui: { [BTN.A]: 'click', [BTN.B]: 'back', [BTN.START]: 'back', [BTN.LB]: 'tabPrev', [BTN.RB]: 'tabNext', [BTN.Y]: 'click2', [BTN.X]: 'click3' },
   // [map-zoom] BANKSY 2:44 PM: while the ISLAND MAP is open — sticks pan/zoom, A recentre, B close (no sea fire / no menu focus fight)
@@ -83,7 +83,7 @@ export const MAP_HELP = {
   sea: [['LEFT STICK', 'steer · push up / down = more / less sail'], ['RIGHT STICK', 'look around (R3 = reset camera)'], ['RT / RB', 'fire starboard (right)'], ['LT / LB', 'fire port (left)'],
     ['A', 'ANCHOR & HULL at sea (drops anchor, slows, enters the hull from any speed) · enter hull (moored / anchored) · dock (near a berth)'], ['X', 'drop / weigh anchor (stay at the helm) · SET SAIL when moored'], ['Y', 'ANCHOR & CANOE at sea (drops anchor, slows, launches the canoe from any speed) · go ashore (port berth) · take canoe to shore (anchored at sea) · 3rd prompt (change skin…)'], ['B', 'inventory (harbor)'], ['D-PAD', '▲▼ sails · ◀▶ steer'], ['L3', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
   foot: [['LEFT STICK', 'walk (push all the way = sprint, or hold L3)'], ['RIGHT STICK', 'look / aim'], ['A', 'the prompt (shop, door, fountain, dig, fish…) · else jump'], ['X', 'change weapon (Unarmed → Musket → Sword) · 2nd prompt when one is up (not on the zipline)'], ['Y', 'leave hull (at cabin door) · TURN BACK on the zipline · 3rd prompt'], ['LB', 'quest log / hint (while a quest is on, outside battle areas)'], ['D-PAD ◀', 'change weapon (always)'], ['D-PAD ▶', '2nd prompt (same as X)'],
-    ['RT', 'swing sword / fire musket'], ['LT', 'aim down the sights (musket range)'], ['RB / R3', 'swap shoulder (musket)'], ['LB', 'team FFA / RED / BLUE (in an area)'], ['B / D-PAD ▼', 'inventory'], ['D-PAD ▲', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
+    ['RT', 'swing sword / fire musket'], ['LT', 'aim down the sights (musket range)'], ['R3', 'crouch / stand · slide while sprinting'], ['RB', 'swap shoulder with musket · otherwise recenter camera'], ['LB', 'team FFA / RED / BLUE (in an area)'], ['B / D-PAD ▼', 'inventory'], ['D-PAD ▲', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
   ui: [['D-PAD / LEFT STICK', 'move'], ['A', 'select / press'], ['B / MENU', 'back / close (every menu)'], ['LB / RB', 'switch tabs'], ['RIGHT STICK', 'scroll'], ['◀ ▶ on a slider', 'change it']],
   map: [['LEFT STICK', 'pan the island map'], ['RIGHT STICK / LT·RT', 'zoom out / in'], ['LB / RB', 'zoom out / in (tap)'], ['A', 'recentre (fit whole island)'], ['D-PAD ↑ / ↓', 'choose a charted landmark'], ['X', 'pin / clear the selected landmark'], ['B', 'close map']],
 };
@@ -106,6 +106,7 @@ export function resolve(action, ctx = {}) {
     if (n === 'promptB' && (!ctx.prompt?.[1] || ctx.riding)) continue; // [pad-parity] on the zipline X / D-pad ▶ never hijack the weapon switch: TURN BACK is its own button (Y)
     if (n === 'promptC' && !ctx.prompt?.[2]) continue;
     if (n === 'zipTurn' && !ctx.riding) continue;
+    if (n === 'crouch' && (!ctx.canCrouch || ctx.riding)) continue;
     if (n === 'questLog' && !ctx.quests) continue; // [pad-parity] LB on foot (outside a battle area) opens the quest log while a quest is on
     if (n === 'attack' && !(ctx.area || ctx.armed)) continue; // [t1734u] RT swings/fires with a drawn weapon in open-world PvP too
     if (n === 'team' && !ctx.area) continue;
@@ -125,7 +126,7 @@ export function keyFor(n, binds = () => []) {
   switch (n) {
     case 'firePort': return pick('firePort', ['KeyE']); case 'fireStar': return pick('fireStar', ['KeyE']);
     case 'sailUp': return pick('sailUp', ['MouseR', 'MouseM', 'Mouse4', 'Mouse5']); case 'sailDown': return pick('sailDown', ['MouseR', 'MouseM', 'Mouse4', 'Mouse5']);
-    case 'left': case 'right': case 'anchor': case 'camera': case 'map': case 'jump': case 'sprint': return pick(n, ['MouseR', 'MouseM', 'Mouse4', 'Mouse5']);
+    case 'left': case 'right': case 'anchor': case 'camera': case 'map': case 'jump': case 'sprint': case 'crouch': return pick(n, ['MouseR', 'MouseM', 'Mouse4', 'Mouse5']);
     case 'menu': return pick('menu') || 'Tab'; case 'shop': return pick('shop');
     case 'pause': case 'back': return 'Escape';
     case 'promptA': return 'KeyE'; case 'attack': return 'KeyR'; case 'team': return 'KeyG'; case 'emote': return 'KeyT'; case 'weapon': return 'KeyQ'; // [v339] Tab = menu; Q = cycle weapon
@@ -295,7 +296,7 @@ export function initGamepad(opts = {}) {
     if (doc.classList.contains('pvp-spec') || opts.spectating?.()) return 'spec';
     return padHooks.dock?.onFoot?.() ? 'foot' : 'sea';
   }
-  function context() { const D = padHooks.dock; return { prompt: D?.prompts?.() || [false, false], area: !!D?.zone?.(), armed: !!D?.armed?.(), tps: !!D?.tps?.()?.on, harbor: !!D?.on?.(), invites: !!D?.hasInvites?.(), canEnterHull: !!D?.canEnterHull?.(), canGoAshore: !!D?.canGoAshore?.(), canLeaveHullDoor: !!D?.canLeaveHullDoor?.(), riding: !!D?.riding?.(), quests: !!D?.quests?.() }; }
+  function context() { const D = padHooks.dock; return { prompt: D?.prompts?.() || [false, false], area: !!D?.zone?.(), armed: !!D?.armed?.(), tps: !!D?.tps?.()?.on, harbor: !!D?.on?.(), invites: !!D?.hasInvites?.(), canEnterHull: !!D?.canEnterHull?.(), canGoAshore: !!D?.canGoAshore?.(), canLeaveHullDoor: !!D?.canLeaveHullDoor?.(), riding: !!D?.riding?.(), canCrouch: !!D?.canCrouch?.(), quests: !!D?.quests?.() }; }
 
   function doAction(a, down, m) {
     const hold = a.startsWith('+'), n = hold ? a.slice(1) : a, D = padHooks.dock;
@@ -314,6 +315,7 @@ export function initGamepad(opts = {}) {
     if (n === 'hideHud') { if (down) toggleHudHidden(); return; } // [gold-hud]
     if (n === 'invite') { if (down) D?.openInvites?.(); return; } // [invite-discreet] VIEW → expand the under-inventory invite pill
     if (n === 'sprint') { sprint = down; return; }
+    if (n === 'crouch' && m === 'foot') { if (down) D?.crouch?.(); return; }
     if (n === 'jump' && m === 'foot') { if (down) D?.jump?.(); return; }
     if (n === 'mapClose') { if (down) D?.islandMap?.close?.(); return; } // [map-zoom]
     if (n === 'mapRecentre') { if (down) D?.islandMap?.resetView?.(); return; }

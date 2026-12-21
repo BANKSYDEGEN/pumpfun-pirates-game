@@ -825,9 +825,14 @@ export class PirateGLB {
   update(dt) { // [Emerly perf-v304] distance LOD on the mixer (posts still run when near / mid so swim + zipline grips stay live)
     if (this._face) this._faceTick(dt);
     const step = OPT_ON ? animStep(this, dt) : dt;
+    // Keep the last sampled pose on distance-LOD skips. Restore pristine
+    // constant tracks before Three evaluates, then layer land, swim and gear.
+    const poseFrame = step > 0 || this._zip?.w > 0 || this._sw?.w > 0 || this.root?.userData?.emote;
+    if (poseFrame) this.footMotion?.restore();
     if (step > 0) { this.mixer?.update(step); for (const k in this.items || {}) this.items[k]?.mixer?.update(step); }
     else if (this._zip?.w > 0 || this._sw?.w > 0) { /* keep procedural grips / swim when layered even if mixer skipped */ }
-    if (this.posts && (step > 0 || this._zip?.w > 0 || this._sw?.w > 0 || (this.root?.userData?.emote))) for (const x of this.posts) x.fn.call(this, dt);
+    if (poseFrame) this.footMotion?.apply();
+    if (this.posts && poseFrame) for (const x of this.posts) x.fn.call(this, dt);
     if (this._plaitFlow) stepFemaleV8Plait(this._plaitFlow, dt, this.clip, this.footState,
       !!(this.items?.outfit || this.items?.cape), this.items?.cape?.obj?.userData?.layer?.U);
   }   // items: js/pirateItems.js (parrot idle)

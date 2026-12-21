@@ -12,11 +12,14 @@
 import { devHook } from './env.js'; // [security L] console/test hook: local dev servers only
 import { ON_PORTAL } from './config.js';
 import { bindProgressBoard, refreshProfileProgress } from './accountProgressHud.js';
+import { readPlayerProgress } from './pvpSave.js';
+import { bindSkinChoice } from './onfoot/skinChoice.js';
 import { isValidSolanaAddress, shortWallet, getSavedWallet, saveWallet } from './wallet.js';
 import { badgeHtml } from './prestige.js'; // [prestige] the PRESTIGE badge next to your name
 
 const $ = (id) => document.getElementById(id), html = document.documentElement;
 let root = null, pausedByUs = false, returnFocus = null;
+let refreshSkins;
 const focusable = (el) => [...el.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex="0"]')]
   .filter(n => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden');
 function trapTab(e, el) {
@@ -45,6 +48,15 @@ function build() {
       <div class="pf-xp-detail" data-account-stats hidden></div>
       <div class="pf-xp-detail" data-detail role="status">Checking account XP…</div>
       <details data-xp-board hidden><summary>Lifetime XP leaderboard</summary><p data-board-status role="status"></p><ol data-board-list></ol></details>
+    </section>
+    <section class="pf-xp" id="pf-foot-skins" aria-labelledby="pf-skins-title">
+      <div class="pf-xp-head"><h3 id="pf-skins-title">On-foot skin</h3><small>This session</small></div>
+      <div class="pf-skin-row" role="group" aria-labelledby="pf-skins-title">
+        <button type="button" data-foot-skin="pirate" aria-pressed="true">Pirate<small>Equipped</small></button>
+        <button type="button" data-foot-skin="skeleton" aria-pressed="false" disabled>Skeleton<small>Prestige 1</small></button>
+        <button type="button" data-foot-skin="pilly" aria-pressed="false" disabled>Pilly<small>500 Pilly kills</small></button>
+      </div>
+      <div class="pf-xp-detail" data-skin-note role="status" hidden></div>
     </section>` : ''}
     <section class="pf-sec pf-br" id="pf-brmenu"><button id="pf-brmenu-btn" type="button" class="pvp-btn">SCOREBOARD &amp; SKINS</button></section>
     <div id="pf-private" aria-label="Optional profile settings">
@@ -71,8 +83,14 @@ function build() {
   </div>`;
   document.body.appendChild(root);
   if (!ON_PORTAL) {
+    refreshSkins = bindSkinChoice($('pf-foot-skins'), readPlayerProgress, isProfileOpen);
     const style = document.createElement('style');
     style.textContent = `#profile .pf-xp{display:grid;gap:6px;text-align:left;padding:11px 13px;margin:9px 0 4px;border:1px solid #8a6a39;border-radius:12px;background:linear-gradient(132deg,rgba(143,101,42,.25),rgba(19,21,25,.72));color:#fff0d2}
+#profile .pf-skin-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#profile .pf-skin-row button{margin:0;min-height:50px;min-width:0;padding:6px 2px;cursor:pointer;letter-spacing:normal;text-transform:none;border:1px solid #9c7950;border-radius:8px;box-shadow:none;background:#32271b;color:#fff0ca;font:700 13px/1.3 system-ui,sans-serif;overflow-wrap:anywhere}
+#profile .pf-skin-row button[aria-pressed=true]{background:#ffd17a;border-color:#ffd17a;color:#281a0a}
+#profile .pf-skin-row button:disabled{opacity:1;cursor:default;color:#dac8ad;border-color:#65513a;background:#221c17}
+#profile .pf-skin-row small,#profile #pf-foot-skins .pf-xp-head small{display:block;font:500 11px/1.4 system-ui,sans-serif}
 #profile .pf-xp-head,#profile .pf-xp-score{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap}
 #profile .pf-xp h3{font:600 13px/1.25 system-ui,sans-serif;color:#ffe8b7;margin:0}
 #profile .pf-xp-head>span{font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.08em;background:#49371f;border-radius:4px;padding:3px 5px;color:#ffdc9e}
@@ -167,6 +185,7 @@ export function openProfile() {
   root.classList.remove('hidden'); html.classList.add('ui-profile');
   bindProgressBoard($('pf-account-xp'));
   void refreshProfileProgress($('pf-account-xp'));
+  void refreshSkins?.();
   root.querySelector('.pf-card').scrollTop = 0;
   $('pf-x').focus({ preventScroll: true });
   try { dispatchEvent(new CustomEvent('pfp-profile', { detail: { open: true } })); } catch {}

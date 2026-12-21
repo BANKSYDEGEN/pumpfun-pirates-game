@@ -14,7 +14,7 @@ test('battle mechanics unchanged: the sword clock / damage / reach / arc / coold
   assert.match(src, /sword: \{ dmg: 19, reach: 2\.5, arc: 1\.15, cool: 0\.55, dur: 0\.42, hitAt: 0\.2 \}/);
   assert.equal(V7_SWORD_DUR, 0.42); assert.equal(V7_SWORD_HIT_S, 0.2 / 0.42);
   assert.ok(V7_SWORD_KEYS.some((k) => k.t === V7_SWORD_HIT_S), 'a strike key on the hit frame');
-  assert.match(src, /if \(!a\.hit && a\.t >= ARENA\.sword\.hitAt\) \{ a\.hit = true; swordHit\(\); \} if \(a\.t >= ARENA\.sword\.dur\) st\.act = null;/);
+  assert.match(src, /if \(!a\.hit && a\.t >= ARENA\.sword\.hitAt\) \{ a\.hit = true; swordHit\(a\.story\); \} if \(a\.t >= ARENA\.sword\.dur\) st\.act = null;/);
 });
 test('routing: V7 bodies only, pit zone only, &v7sword=0 keeps the old pose; the musket range path is untouched', () => {
   assert.match(src, /if \(st\.zone === Z_PIT && R\.v4\?\.v7 && V7_SWORD_ON\) v7Fight\(R\);\n\s+else if \(st\.zone === Z_PIT\) \{/);

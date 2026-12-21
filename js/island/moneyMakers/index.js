@@ -188,7 +188,7 @@ export function createMoneyMakers(ctx) {
   // ======================= enemies (PvE) =======================
   const pve = createEnemies({ root, ground: G, insideSafe: ctx.insideSafe, blocked: (x, z) => world.blocked(x, z), hordeFloor: hordeArena.full ? hordeArena.legal : null, me: () => ({ x: W().x, z: W().z, y: W().y, alive: walkerOn() && !(battle?.me?.down > 0) && !houses?.inHouse }),
     hurt: (n, kind) => hurt(n, kind) });
-  globalThis.PFP_PVE = { sword: (Wk, f, S) => pve.sword(Wk, f, S), shot: (x, z, f, best, dmg) => pve.shot(x, z, f, best, dmg), list: pve.list };
+  globalThis.PFP_PVE = { sword: (Wk, f, S) => pve.sword(Wk, f, S), shot: (x, z, f, best, dmg, vOk) => pve.shot(x, z, f, best, dmg, vOk), aimables: pve.aimables, list: pve.list };
   const walkerOn = () => !!(ctx.onFoot?.() && W().active);
   function hurt(n, kind) {
     const me = battle?.me; if (!me || me.down > 0 || (me.guard || 0) > 0) return;

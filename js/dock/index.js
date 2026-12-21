@@ -25,6 +25,7 @@ import { loadTownKit, loadNatureKit } from '../island/townkit.js'; // [v330 perf
 import { createSafeZone, dockWeaponStanceAllowed } from './safe.js';
 import { createDocking } from './docking.js';
 import { createWalker } from '../onfoot/walker.js';
+import { createCrouchInput } from '../onfoot/crouchInput.js';
 import { getLocalGear, gearToWire } from '../pirateGear.js';
 import { loadPirate } from '../onfoot/pirate.js';
 import { createFootNet } from '../onfoot/net.js';
@@ -98,7 +99,12 @@ html.dk-board #dk-board-x{display:block}
 #dk-joy i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(255,205,119,.9);box-shadow:0 2px 6px #000}
 html.pfp-onfoot.dk-touch #dk-joy,html.pfp-canoe.dk-touch #dk-joy{display:block}
 #dk-jump{position:fixed;left:calc(var(--safe-l,0px) + 168px);bottom:calc(var(--safe-b,0px) + 26px);width:70px;height:70px;border-radius:50%;display:none;z-index:8;font:24px 'Just Another Hand',cursive;color:#161616;background:rgba(255,205,119,.92);border:3px solid #161616;box-shadow:0 3px 8px rgba(0,0,0,.5);touch-action:none;padding:4px 0 0}
-#dk-jump:active{transform:scale(.92)}
+#dk-jump:active,#dk-crouch:active{transform:scale(.92)}
+#dk-crouch{display:none;position:fixed;left:calc(var(--safe-l,0px) + 170px);bottom:calc(var(--safe-b,0px) + 105px);width:66px;height:50px;box-sizing:border-box;z-index:8;touch-action:none;font:19px/1 'Just Another Hand',cursive;letter-spacing:.025em;padding:3px 0 0;border-radius:25px;border:2px solid #ffcd77;color:#ffdc96;background:rgba(22,20,16,.83);box-shadow:0 2px 5px #0007}
+#dk-crouch.low{background:#ffcd77;color:#161616;border-color:#161616}
+html.pfp-onfoot.dk-touch:not(.pfp-pad):not(.pfp-console):not(.pfp-ondeck):not(.hud-hide):not(.pfp-canoe) #dk-crouch:not([hidden]){display:block}
+@media(max-width:540px){#dk-crouch{left:calc(var(--safe-l,0px) + 14px);bottom:calc(var(--safe-b,0px) + 168px)}}
+html:has(#pause:not(.hidden)) #dk-crouch,html.isle-map-open #dk-crouch,html.mg-on #dk-crouch,html.ui-profile #dk-crouch{visibility:hidden;pointer-events:none}
 html.pfp-onfoot.dk-touch #dk-jump{display:block} html.pfp-ondeck #dk-jump,html.pfp-ondeck #bt-atk,html.pfp-ondeck #bt-stance{display:none!important}
 html.dk-touch.pfp-onfoot #dk-acts,html.dk-touch.pfp-canoe #dk-acts{left:auto;right:calc(var(--safe-r,0px) + 22px);bottom:calc(var(--safe-b,0px) + 40px);transform:none;flex-direction:column;align-items:flex-end}
 html.dk-touch.pfp-onfoot #dk-acts button,html.dk-touch.pfp-canoe #dk-acts button{font-size:24px;padding:14px 18px 10px}
@@ -416,7 +422,7 @@ export async function createDock(ctx) {
     const W = innerWidth, H = innerHeight, cs = getComputedStyle(document.documentElement), px = (v) => parseFloat(cs.getPropertyValue(v)) || 0;
     const sr = px('--safe-r'), sb = px('--safe-b'), pad = 10;
     const vis = (e) => e && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
-    const ctrls = ['dk-joy', 'dk-jump', 'bt-stance', 'bt-atk', 'btn-emote'].map(id => document.getElementById(id)).filter(vis)
+    const ctrls = ['dk-joy', 'dk-jump', 'dk-crouch', 'bt-stance', 'bt-atk', 'btn-emote'].map(id => document.getElementById(id)).filter(vis)
       .map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
     // [v340] v339 QA: also keep clear of the radar, INVENTORY, the weapon switch, the top icons + PLAY · HARBOR pill
     const extra = ['radar', 'tps-ads', 'tps-sw', 'bt-stance', 'btn-sound', 'btn-cam', 'btn-pause', 'btn-full', 'captain', 'hb-hub-btn', 'inv-hud-btn', 'btn-inv'].map(id => document.getElementById(id))
@@ -517,6 +523,15 @@ export async function createDock(ctx) {
     const end = (e) => { if (e.pointerId !== id) return; id = null; knob.style.transform = ''; walker.w.joy.on = false; walker.w.joy.x = walker.w.joy.y = 0; };
     joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end); joy.addEventListener('lostpointercapture', end); }
   jumpB.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (on && onFoot) { if (zip?.riding) walker.w.jumpQ = true; else walker.jump(); } }); // [v106] phone JUMP; [zipline-v2] JUMP = drop mid-ride
+  const crouchInput = createCrouchInput({
+    walker, button: touch ? el('button', 'dk-crouch') : null,
+    available: () => on && onFoot && !deckWalk && game.state === 'playing' &&
+      canoe?.mode !== 'canoe' && !restPosed() && !battle?.me?.down && !ADM.frozen &&
+      !zip?.riding && !ladders?.climbing,
+    blocked: () => anyModalOpen() || imap.isOpen || treasure.isOpen || skinPick.isOpen ||
+      story?.cardOpen || casinoUi?.isOpen || houses?.storageOpen || window.PFP_PETS?.isOpen ||
+      document.documentElement.classList.contains('mg-on') || document.documentElement.classList.contains('pfp-tedit'),
+  });
   boardX.onclick = (e) => { e.stopPropagation(); closeBoard(); };
   // [Emerly gamepad] what the pad needs from the dock (js/gamepad.js): the prompts, the walker stick + camera, jump, the musket sights
   { let padJoy = false;
@@ -542,6 +557,9 @@ export async function createDock(ctx) {
       tps: () => battle?.tps || null,
       ads: (v) => { const t = battle?.tps; if (t?.st) t.st.adsHeld = !!v && t.on; },
       jump: () => { if (on && onFoot && game.state === 'playing') walker.jump(); },
+      // Keep R3 assigned to movement while jumping. The walker can reject
+      // the press without unexpectedly swapping the camera in mid-air.
+      canCrouch: () => on && onFoot && !deckWalk && !walker.w.ride && !inCanoe(), crouch: crouchInput.press,
       move: (x, y, act) => { const j = walker.w.joy; if (zip?.riding) act = false; /* [pad-parity] pulling the stick back on the zipline used to flip you round */ if (act && on && (onFoot || deckWalk || inCanoe())) { j.on = true; j.x = x; j.y = y; padJoy = true; } else if (padJoy) { padJoy = false; j.on = false; j.x = j.y = 0; } },
       look: (rx, ry, dt) => { if (inCanoe()) { canoe.padLook(rx, ry, dt, PAD.look); return; } if (!on || (!onFoot && !deckWalk)) return; const t = deckWalk ? null : battle?.tps; if (t?.on && t.padLook) { t.padLook(rx * PAD.aim * dt, ry * PAD.aim * dt); return; }
         const w = walker.w; w.camYaw -= rx * PAD.look[0] * dt; w.pitch = Math.min(1.1, Math.max(-0.35, w.pitch + ry * PAD.look[1] * dt)); w.look = performance.now(); },
@@ -907,6 +925,7 @@ export async function createDock(ctx) {
     else if ((e.code === 'KeyW' || e.code === 'ArrowUp') && !onFoot && !inCanoe && !inHull && docking.mode === 'docked') { setSail(); used = true; }
     else if ((e.code === 'KeyW' || e.code === 'ArrowUp') && !onFoot && !inHull && docking.mode === 'sea' && P()?.anchor && actC?.key === 'W') { press(actC); used = true; }
     else if (inCanoe) { if (canoe.onKey(e, true)) used = true; }
+    else if (onFoot && crouchInput.keyDown(e)) used = true;
     else if (onFoot && walker.onKey(e, true)) used = true;
     else if (!onFoot && docking.mode !== 'sea' && ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'KeyS', 'ArrowDown', 'Space'].includes(e.code)) used = true; // moored / easing: no helm
     if (used) { e.stopImmediatePropagation(); e.preventDefault(); }
@@ -1005,7 +1024,7 @@ export async function createDock(ctx) {
       } // phone pointer capture / held controller input cannot walk behind the wardrobe
       if (shipHull?.inHull) shipHull.tickLadder(dt, game.state === 'playing' && !anyModalOpen?.());
       else if (!zip?.riding && !houses?.inHouse && !walker.freeSwim.active) ladders?.tick(dt); /* [dock-ladders] before the walker: swim into a ladder / JUMP next to it = climb */
-      walker.update(dt); houses?.tick?.(dt); /* [storage-houses] pin interior floor AFTER walker ground */ {
+      walker.update(dt); crouchInput.refresh(); houses?.tick?.(dt); /* [storage-houses] pin interior floor AFTER walker ground */ {
         const mid=myId(), id=(typeof mid==='function'?mid():mid)||'me', W=walker.w;
         const insideCandidate=harborOn() && W.active && !W.swim && !zip?.riding && !ladders?.climbing;
         stands.update(id,insideCandidate ? W : null);

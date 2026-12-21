@@ -1,3 +1,5 @@
+import { clearSwordPath, createSwordBuffer } from './melee.js';
+import { stanceDrop } from './stanceMotion.js';
 import { PILLY_ENABLED } from '../features.js';
 // [Timothy] PUMPFUN PIRATES · BATTLE AREAS, game side (BANKSY, approved 1:40 PM Nov 3): on-foot SWORD fights in the SWORD PIT and
 // MUSKET fights at the MUSKET RANGE (js/island/battleAreas.js: layout + static art). Harbor only, on foot only.
@@ -266,15 +268,21 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   // cover (blocks musket balls) in harbor coords
   const cover = BA.COVER.map(([lx, lz, k]) => { const [x, z] = H(lx, lz); return { x, z, r: k === 'hay' ? 1.25 : 0.85 }; });
   // [Timothy tps] the third-person musket camera / crosshair / sights (js/onfoot/tps.js): what the crosshair ray can land on
+  // Cosmetic peer pose affects the pointer, not the damage cylinder.
+  // Keep v872 hit height until the room/older-client contract is verified.
+  const peerDrop = p => stanceDrop(p.pirate?.object?.userData);
   const peerFeetY = (p) => (p.fy != null ? p.fy : (p.body?.y ?? world.ground(p.x, p.z))); // [zipline-shoot] cable height, not ground under the line
   const zipState = (R) => R?.v4?._zip || null; // [zipline-shoot] _zip lives on PirateGLB (v4), not pirate-v4 mesh
   const rangeMen = () => [...fnet.peers].filter(([id]) => { const r = peerR.get(id); return r && r.ba[0] === Z_RANGE && !r.ba[6]; }).map(([, p]) => p);
   const tps = TPS_ON ? createTps({ walker, camera, canvas, touch, world, sfx, attack: () => attack(),
     aimables: () => { const sp = [], cy = []; for (const t of targets) if (t.flip <= 0.2) sp.push([t.cx, t.cy, t.cz, 0.75, 'target']);
       for (const p of rangeMen()) { const g = peerFeetY(p); cy.push([p.x, p.z, 0.5, g - 0.2, g + 1.95, 'pirate']); }
+      // The camera crosshair must resolve the same Pilly body that the
+      // musket tests, instead of pointing at terrain behind the NPC.
+      cy.push(...(globalThis.PFP_PVE?.aimables?.()||[]), ...(patrol?.()?.aimables?.()||[]));
       for (const c of cover) { const g = world.ground(c.x, c.z); cy.push([c.x, c.z, c.r, g - 0.5, g + 1.4, 'cover']); } return { spheres: sp, cyls: cy }; },
     farAimables: ships?.aim ? () => ({ cyls: ships.aim() || [] }) : null, // [v347] ships / captains out over the water
-    pointers: () => [...targets.filter(t => t.flip <= 0.2).map(t => [t.cx, t.cy, t.cz]), ...rangeMen().map(p => [p.x, peerFeetY(p) + 1.2, p.z])] }) : null;
+    pointers: () => [...targets.filter(t => t.flip <= 0.2).map(t => [t.cx, t.cy, t.cz]), ...rangeMen().map(p => [p.x, peerFeetY(p) + 1.2 - peerDrop(p), p.z])] }) : null;
 
   // ---------- small FX pool: muzzle flash, smoke, sparks, tracers ----------
   const fxs = [], dot = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t; })();
@@ -291,9 +299,10 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   // ---------- pirates: weapon meshes + the procedural arm pose (runs right after each body's clip, see hookBody) ----------
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _a = new THREE.Vector3(), _x = new THREE.Vector3(), _rq = new THREE.Quaternion(), _s = new THREE.Vector3();
   const BONE_DIR = new THREE.Vector3(-1, 0, 0), BONE_PERP = new THREE.Vector3(0, 0, 1);
-  function aimBone(bone, dirRoot, k, rootQ, rollRoot = null, axis = -1) { // point the bone (its -X) along dirRoot (pirate space), blend k
+  function aimBone(bone, dirRoot, k, rootQ, rollRoot = null, axis = -1, boneAxis = null) { // point the bone (its -X) along dirRoot (pirate space), blend k
     if (!bone || k <= 0) return; bone.updateWorldMatrix(true, false); bone.getWorldQuaternion(_q);
-    _v.copy(BONE_DIR).multiplyScalar(-axis).applyQuaternion(_q); _w.copy(dirRoot).applyQuaternion(rootQ);
+    if (boneAxis) _v.copy(boneAxis).normalize(); else _v.copy(BONE_DIR).multiplyScalar(-axis);
+    _v.applyQuaternion(_q); _w.copy(dirRoot).applyQuaternion(rootQ);
     _q2.setFromUnitVectors(_v, _w); _q2.slerp(_rq.identity(), 1 - k); _q.premultiply(_q2);
     if (rollRoot) { _w.normalize(); _a.copy(rollRoot).applyQuaternion(rootQ); _a.addScaledVector(_w, -_a.dot(_w)).normalize(); _x.copy(BONE_PERP).applyQuaternion(_q); _x.addScaledVector(_w, -_x.dot(_w)).normalize();
       if (_a.lengthSq() > 0.5 && _x.lengthSq() > 0.5) { const ang = Math.atan2(_v.crossVectors(_x, _a).dot(_w), _x.dot(_a)); _q2.setFromAxisAngle(_w, ang * k); _q.premultiply(_q2); } }
@@ -329,7 +338,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (!v4.__btWrapped) {
       const u = v4.update.bind(v4);
       v4.update = (dt) => {
-        const B = R.bones, mq = v4.__btMixQ;
+        const B = v4.__btBones, mq = v4.__btMixQ;
         if (B && mq) for (const k of Object.keys(mq)) { const b = B[k]; if (b) b.quaternion.copy(mq[k]); }
         u(dt);
         if (B) {
@@ -340,14 +349,15 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       };
       v4.__btWrapped = true;
     } // never break the clip
-    v4.__btMixQ = null; // rebinding bones: drop the previous body's mixer snapshot
+    // A parked peer can return with the same GLB but a fresh battle rig.
+    v4.__btBones = R.bones;
     v4.__btPose = () => pose(R); return true;
   }
   // [Emerly] 2-bone reach: upper arm + forearm (elbow out to the side + down) so the forearm's far end (hand) lands on a world point
   const _gT = new THREE.Vector3(), _gS = new THREE.Vector3(), _gE = new THREE.Vector3(), _gD = new THREE.Vector3(), _gP = new THREE.Vector3(), _gA = new THREE.Vector3(), _gU = new THREE.Vector3(), _gF = new THREE.Vector3(), _gQ = new THREE.Quaternion(), _mArm = new THREE.Matrix4();
-  function reachArm(uB, fB, target, side, k, roll) { if (!uB || !fB) return false;
+  function reachArm(uB, fB, target, side, k, roll, handLength) { if (!uB || !fB) return false;
     uB.updateWorldMatrix(true, false); fB.updateWorldMatrix(true, false); uB.getWorldPosition(_gS); fB.getWorldPosition(_gE);
-    const a = Math.max(0.05, _gS.distanceTo(_gE)), b = a * 1.12; _gD.copy(target).sub(_gS); const d0 = _gD.length(); if (d0 < 1e-4) return false; _gD.divideScalar(d0);
+    const a = Math.max(0.05, _gS.distanceTo(_gE)), b = handLength || a * 1.12; _gD.copy(target).sub(_gS); const d0 = _gD.length(); if (d0 < 1e-4) return false; _gD.divideScalar(d0);
     // [Emerly musket-arm] skip IK when the grip is far past the arm's reach (old parent/scale mismatch left grips ~0.35 m out on a ~0.25 m arm)
     if (MUSKET_ARM_ON && d0 > (a + b) * 1.15) return false;
     const d = Math.min(d0, (a + b) * 0.999);
@@ -355,14 +365,68 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     _gP.set(side * 0.6, -1, -0.2).applyQuaternion(_rootQ); _gA.crossVectors(_gD, _gP); if (_gA.lengthSq() < 1e-6) return false; _gA.normalize();
     _gU.copy(_gD).applyAxisAngle(_gA, A); _gF.copy(_gS).addScaledVector(_gD, d).sub(_gE.copy(_gS).addScaledVector(_gU, a)).normalize();
     _gQ.copy(_rootQ).invert(); const axis = MUSKET_ARM_ON ? side : -1;
-    aimBone(uB, _gU.applyQuaternion(_gQ), k, _rootQ, null, axis); aimBone(fB, _gF.applyQuaternion(_gQ), k, _rootQ, roll, axis); return true; }
+    aimBone(uB, _gU.applyQuaternion(_gQ), k, _rootQ, null, axis, MUSKET_ARM_ON ? fB.position : null); aimBone(fB, _gF.applyQuaternion(_gQ), k, _rootQ, roll, axis); return true; }
   // [v7 sword fight] &v7sword=0 = the old 3-key arm pose on V7 bodies too. Posing only: the swing clock / hit / reach / damage / net stay above.
   const V7_SWORD_ON = typeof location === 'undefined' || !/[?&]v7sword=0(&|$)/.test(location.search || ''); let _v7Apply = null;
   const moveW = (v4) => { let w = 0; for (const n of ['walk', 'run']) { const c = v4.clips?.[n], a = c && v4.mixer?.existingAction(c); if (a && a.isRunning()) w += a.getEffectiveWeight(); } return Math.min(1, w); };
   function v7Fight(R) { const st = R.st, a = st.act && st.act.kind === 1 ? st.act : null, hd = R.swordHand || 'R';
-    (_v7Apply ||= makeV7SwordApply(THREE))(R.bones, v7SwordPose(a ? a.t / ARENA.sword.dur : null, { female: !!R.v4.female, hand: hd, moving: moveW(R.v4), time: performance.now() / 1000, flinch: st.flinch || 0 }), st.w, _rootQ, hd); }
+    (_v7Apply ||= makeV7SwordApply(THREE))(R.bones, v7SwordPose(a ? a.t / ARENA.sword.dur : null, { female: !!R.v4.female, hand: hd, seq: a?.seq ?? 1, pill: R.v4.footSkin === 'pilly', moving: moveW(R.v4), time: performance.now() / 1000, flinch: st.flinch || 0 }), st.w, _rootQ, hd); }
+  const _reaction = new THREE.Quaternion(), _angle = new THREE.Euler();
+  const _gripRight = new THREE.Vector3(0, -.018, .265), _gripLeft = new THREE.Vector3(0,.005,.443);
+  const _upArm = new THREE.Vector3(0,1,0);
+  const _rear = new THREE.Vector3(), _front = new THREE.Vector3();
+  const _right = new THREE.Vector3(), _left = new THREE.Vector3(), _error = new THREE.Vector3();
+  // Seat the stock after the mixer, so a running shoulder, slide or landing
+  // always keeps the stock in reach. Work in the
+  // gun parent's space. Both grip targets follow its recoil and reload angle.
+  function seatMusket(R,gr,gl,one,weight) {
+    const B = R.bones, gun = R.musket, parent = gun.parent;
+    if (!B.uR || !B.uL || !B.fL || !B.fR || !parent) return;
+    if (!one) {
+      const yaw = (R.v4.female ? -.49 : -.72)*weight;
+      twist(B.spine,yaw,_rootQ);
+      twist(B.head,-yaw*.91,_rootQ);
+    }
+    parent.updateWorldMatrix(true,false);
+    const inv = _mArm.copy(parent.matrixWorld).invert();
+    B.uR.getWorldPosition(_right).applyMatrix4(inv);
+    B.uL.getWorldPosition(_left).applyMatrix4(inv);
+    const hand = .15 / Math.max(.01, parent.getWorldScale(_s).x);
+    const a = B.fR.position.length()+hand-.005, b = B.fL.position.length()+hand-.005;
+    _rear.copy(gr).multiply(gun.scale).applyQuaternion(gun.quaternion);
+    _front.copy(gl).multiply(gun.scale).applyQuaternion(gun.quaternion);
+    const pos = gun.position, k = R.st.recoil || 0;
+    if (one) {
+      pos.copy(_right).sub(_rear);
+      pos.z += a*.85-k*.03; pos.y += -.034+k*.032;
+      return;
+    }
+    // Project the shared weapon origin into each arm’s reach in turn.
+    pos.copy(_right).lerp(_left,.57);
+    pos.x -= .03; pos.y += -.043+.024*k; pos.z += .23-.032*k;
+    pos.addScaledVector(_rear,-.5).addScaledVector(_front,-.5);
+    for (let i=0;i<4;i++) {
+      _error.copy(pos).add(_front).sub(_left);
+      const f = _error.length();
+      if (f>b) pos.addScaledVector(_error,b/f-1);
+      _error.copy(pos).add(_rear).sub(_right);
+      const r = _error.length();
+      if (r>a) pos.addScaledVector(_error,a/r-1);
+    }
+  }
   function pose(R) {
-    const st = R.st, B = R.bones; if (!B || st.w <= 0.001) return;
+    const st = R.st, B = R.bones; if (!B) return;
+    // Hits read even when the victim is unarmed. The post-mixer snapshot
+    // above resets both joints before the next frame, including idle clips.
+    const h = st.flinch || 0, kick = st.zone === Z_RANGE ? st.recoil || 0 : 0;
+    const shock = h * (1 - h*h*h) * 1.9, bone = R.v4?.footSkin === 'skeleton';
+    if ((shock || kick) && B.spine) {
+      const angle = -(st.zone === Z_PIT ? .025 : .17)*shock - .095*kick;
+      B.spine.quaternion.premultiply(_reaction.setFromEuler(_angle.set(angle,-.08*shock,.085*shock)));
+      if (B.head) B.head.quaternion.premultiply(_reaction.setFromEuler(
+        _angle.set(-.65*angle, .08*shock, (bone ? -.17 : -.085)*shock)));
+    }
+    if (st.w <= .001) return;
     R.fig.updateWorldMatrix(true, false); R.fig.getWorldQuaternion(_rootQ); const k = st.w;
     if (st.zone === Z_PIT && R.v4?.v7 && V7_SWORD_ON) v7Fight(R);
     else if (st.zone === Z_PIT) {
@@ -376,23 +440,26 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       aimBone(L ? B.uL : B.uR, _dir, k, _rootQ, null, ax);
       aimBone(L ? B.fL : B.fR, _dir2, k, _rootQ, _blade, ax);
     } else if (st.zone === Z_RANGE) {
-      const gr = R.musket && weaponEmpty('musket', R.musketId, 'grip_r'), gl = R.musket && weaponEmpty('musket', R.musketId, 'grip_l');
+      const gr = R.musket && (weaponEmpty('musket', R.musketId, 'grip_r') || _gripRight),
+        gl = R.musket && (weaponEmpty('musket', R.musketId, 'grip_l') || _gripLeft);
       const zp = R?.v4?._zip || null, zipOne = !!(zp && zp.w > 0.2 && zp.free === 'R'); // [zipline-shoot] left hand keeps the trolley bar (_zip on PirateGLB)
+      if (MUSKET_ARM_ON && R.v4?.v7 && gr && gl) seatMusket(R,gr,gl,zipOne,k);
       // Establish a safe shoulder pose before reachable grips refine it. Left bones point along +X, right bones along -X.
       // With the fix disabled, retain the original grip-only path (including its early returns).
       if (MUSKET_ARM_ON || !(gr && gl) || zipOne) {
         const rc = st.recoil; _dir.copy(P_MUSKET.uR); _dir.y += rc * 0.25; _dir.normalize();
-        aimBone(B.uR, _dir, k, _rootQ); aimBone(B.fR, P_MUSKET.fR, k, _rootQ, v3(0, 1, 0));
+        aimBone(B.uR, _dir, k, _rootQ); aimBone(B.fR, P_MUSKET.fR, k, _rootQ, _upArm);
         if (!zipOne) {
           const axis = MUSKET_ARM_ON ? 1 : -1;
           aimBone(B.uL, P_MUSKET.uL, k, _rootQ, null, axis); aimBone(B.fL, P_MUSKET.fL, k, _rootQ, null, axis);
         }
       }
+      const hand = R.v4?.v7 ? .15 : 0;
       if (gr && gl && !zipOne) { R.musket.updateWorldMatrix(true, false);
-        reachArm(B.uR, B.fR, _gT.copy(gr).applyMatrix4(R.musket.matrixWorld), -1, k, v3(0, 1, 0));
-        reachArm(B.uL, B.fL, _gT.copy(gl).applyMatrix4(R.musket.matrixWorld), 1, k, null); }
+        reachArm(B.uR, B.fR, _gT.copy(gr).applyMatrix4(R.musket.matrixWorld), -1, k, _upArm, hand);
+        reachArm(B.uL, B.fL, _gT.copy(gl).applyMatrix4(R.musket.matrixWorld), 1, k, null, hand); }
       else if (gr && zipOne) { R.musket.updateWorldMatrix(true, false);
-        reachArm(B.uR, B.fR, _gT.copy(gr).applyMatrix4(R.musket.matrixWorld), -1, k, v3(0, 1, 0)); }
+        reachArm(B.uR, B.fR, _gT.copy(gr).applyMatrix4(R.musket.matrixWorld), -1, k, _upArm, hand); }
     }
   }
   const ringGeo2 = new THREE.RingGeometry(0.62, 0.8, 28).rotateX(-Math.PI / 2), RING_COL = [0, 0xff3b30, 0x2f7bff];
@@ -420,23 +487,40 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (wantMusket && (!R.musket || R.musketId !== musketId || R.musketLook !== LK.mu)) { R.musket?.removeFromParent(); R.musketLook = LK.mu; const m = weaponMesh(musketGeo(musketId), shellMusket, lookMat(musketTint(LK))); decorateMusket(m, musketId, LK); m.scale.setScalar(0.7);
       (MUSKET_ARM_ON && R.v4?.root ? R.v4.root : R.fig).add(m); R.musket = m; R.musketId = musketId; }
     if (R.musket) { R.musket.visible = wantMusket; const rc = R.st.recoil;
+      if (!wantMusket) { R.st.reloadTime = 0; return; }
+      const phase = R.st.reloadTime > 0 ? 1 - R.st.reloadTime / R.st.reloadLength : 1;
+      const settle = phase < .18 || phase > .9 || R.v4?._zip?.w > .2 ? 0 :
+        Math.sin(Math.PI*(phase-.18)/.72)**2;
       if (MUSKET_ARM_ON && R.bones?.spine) {
         // seat the stock at the right shoulder in the body root's local space (bind units, same as the scaled skeleton)
         const sh = R.bones.uR; sh?.updateWorldMatrix(true, false);
         const root = R.musket.parent; root.updateWorldMatrix(true, false); const inv = _mArm.copy(root.matrixWorld).invert();
         if (sh) { sh.getWorldPosition(_gS); _gS.applyMatrix4(inv); R.musket.position.set(_gS.x * 0.55, _gS.y + 0.02 + rc * 0.04, Math.max(0.08, _gS.z + 0.12) - rc * 0.07); }
         else R.musket.position.set(-0.13, 0.9 + rc * 0.04, 0.1 - rc * 0.07);
-        R.musket.rotation.set(-0.04 - rc * 0.22, 0.04, 0);
+        R.musket.rotation.set(-.04 - rc*.22 + .34*settle, .04 + .12*settle, -.21*settle);
+        R.musket.position.y -= .048*settle;
       } else { R.musket.position.set(-0.13, 0.9 + rc * 0.04, 0.1 - rc * 0.07); R.musket.rotation.set(-0.04 - rc * 0.22, 0.04, 0); } }
   }
   function muzzleWorld(R, out) { if (!R.musket) return out.set(0, 0, 0); R.musket.updateWorldMatrix(true, false); return out.copy(musketMuzzle(R.musketId)).applyMatrix4(R.musket.matrixWorld); }
   function bladeTip(R, out) { if (!R.sword) return null; R.sword.updateWorldMatrix(true, false); const e = weaponEmpty('sword', R.swordId, 'tip'); return (e ? out.copy(e) : out.set(0, 0.8, 0)).applyMatrix4(R.sword.matrixWorld); } // [Emerly] the model's tip empty (rapier ~1.0 m)
-  function knock(R, k) { if (R.fig) { R.fig.rotation.x = -1.45 * k; R.fig.position.y = 0.25 * k; } }
+  function knock(R, k) {
+    if (!R.fig) return;
+    const fall = k*k*(3-2*k);
+    R.fig.rotation.x = -1.45*fall;
+    R.fig.rotation.z = .14*Math.sin(Math.PI*fall);
+    R.fig.position.y = .25*fall;
+  }
 
   // ---------- your state ----------
   const me = { stance: 0, drawn: 1, arena: 0, onFoot: false, downArena: 0, lastHitT: -99, repT: 0, repairing: false, pvpOk: true, zone: 0, hp: ARENA.hp, life: (Date.now() / 1000 | 0) % 50000, seq: 0, kind: 0, down: 0, guard: 0, cool: 0, kos: 0, downs: 0, lastBy: '', fireAt: -1, aim: 0, team: 0, score: [0, 0, 0] }; // [Emerly] team 0 FFA | 1 RED | 2 BLUE; score[team] = KOs that team scored (this device)
   const isleSafe = { _isleSafe: false, _isleSafeOut: 0, _isleSafeZone: null }; // [backpack-pvp]
   let mineR = null;
+  const swordBuffer = createSwordBuffer();
+  function cancelAttack() {
+    swordBuffer.clear();
+    if (mineR) mineR.st.act = null;
+    me.fireAt = -1;
+  }
   const dealt = new Map();     // victimId -> { life, n }
   const seenHit = new Map();   // attackerId -> { life, n } (what we already applied of their bh[myId])
   const peerR = new Map();     // peerId -> rig + their ba
@@ -485,17 +569,19 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     : duelLabel(W.x, W.z) + '<small>' + (swordOnlyArena(W, ar)
       ? (touch ? 'tap SWING' : 'R or click to swing')
       : (touch ? 'SWITCH weapon · aim and tap FIRE' : keyName(binds('weapon')[0] || 'KeyQ') + ' switches weapon · aim and fire')) + '</small>';
+  const climbingRide = w => !!w.ride && (w.ridePose === 'ladder' || !w.ride.isZipline);
   function setStance(s, auto = false) {
     if (!STANCES_ON) return false; s = s | 0; if (s < 0 || s > 2 || me.down > 0) return false;
-    if (s && (inHouse?.() || posed?.() || walker.w.freeSwimming)) return false; // [bed-desk] no drawing a weapon in bed / at the desk
+    if (s && (inHouse?.() || posed?.() || walker.w.freeSwimming || climbingRide(walker.w))) return false; // [bed-desk] no drawing a weapon in bed / at the desk
     if (s === Z_RANGE && swordOnlyArena(walker.w)) { if (!auto) say(duelLabel(walker.w.x, walker.w.z) + '<small>swords only here</small>', 1200); s = 1; }
     // [t1729u] Safe Zone: weapons stay holstered (arena pads exempt)
     if (s !== 0 && isleSafe._isleSafe && !me.arena) {
-      if (me.stance !== 0) { me.stance = 0; stanceSig = ''; hudSig = ''; }
+      if (me.stance !== 0) { cancelAttack(); me.stance = 0; stanceSig = ''; hudSig = ''; }
       if (!auto) { say('🛡️ SAFE ZONE<small>weapons stay holstered in Safe Zones</small>', 1100); stanceSig = ''; drawStance(true); }
       return false;
     }
     if (s === me.stance) return true;
+    cancelAttack();
     me.stance = s; if (s) { me.drawn = s; readSword(); sfx?.equip?.(); }
     stanceSig = ''; hudSig = '';
     if (!auto) say(s ? `${STANCE_LABEL[s]} DRAWN${s === Z_RANGE && myLv() ? ` <b style="color:${RARITY_COLOR[muskTierOf(myLv())]}">· LV ${myLv()} ${muskTierOf(myLv()).toUpperCase()}</b>` : ''}<small>${touch ? (s === 1 ? 'tap SWING' : 'tap FIRE') : (s === 1 ? 'R / CLICK = SWING' : 'R / CLICK = FIRE')} · ${keyName(binds('weapon')[0] || 'KeyQ')} = switch · X = holster</small>` : `🤚 UNARMED<small>weapons holstered · ${keyName(binds('weapon')[0] || 'KeyQ')} = Musket</small>`, 1100);
@@ -547,16 +633,22 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   const fwd = (yaw, out) => out.set(Math.sin(yaw), 0, Math.cos(yaw));
   function attack() {
     if (ADM.frozen) return false; // [admin-menu] frozen by the owner (server-checked)
-    if (!me.zone || me.down > 0 || me.cool > 0 || !walker.active) return false;
-    if (posed?.() || walker.w.freeSwimming) return false; // no attacks while seated or submerged from the bed / desk
+    if (!me.zone || me.down > 0 || !walker.active || inHouse?.()) return false;
+    if (STANCES_ON && me.stance !== me.zone) return false;
+    if (posed?.() || walker.w.freeSwimming || climbingRide(walker.w)) return false; // no attacks while seated or submerged from the bed / desk
     const W = walker.w;
     const story = storyAt(W.x, W.z);
+    if (me.cool > 0) {
+      return me.zone === Z_PIT && !anyModalOpen?.() &&
+        swordBuffer.press(me, story, swordId, performance.now());
+    }
+    swordBuffer.clear();
     if (me.zone === Z_RANGE && swordOnlyArena(W, zoneAt(W.x, W.z))) { setStance(Z_PIT, true); return false; }
     // [backpack-pvp] Island Safe Zones + 3s exit grace block PvP (Coliseum battle pads stay fightable when outside sanctuaries)
     me.pvpOk = !SAFEZONES_ON || canFightOnFoot(isleSafe, ...layout.harborToFoot(W.x, W.z), performance.now() / 1000, { inHouse: !!inHouse?.() }); // walker = harbor frame, zones = foot frame
     if (story) me.pvpOk = false;
     if (!me.pvpOk && !story) { say('🛡️ SAFE ZONE — no PvP here<small>' + (STANCES_ON ? 'practice swings / shots only · 0 PvP damage' : 'leave to fight') + '</small>', 1400); if (!STANCES_ON) return false; }
-    if (me.zone === Z_PIT) { me.cool = myW('sword').cool; mineR.st.act = { kind: 1, t: 0, hit: false, story }; me.kind = 1; sfx?.equip?.(); }
+    if (me.zone === Z_PIT) { me.cool = myW('sword').cool; mineR.st.act = { kind: 1, t: 0, hit: false, story, seq: (me.seq + 1) % 1000 }; me.kind = 1; sfx?.equip?.(); }
     else { W.yaw = W.camYaw; me.cool = myW('musket').reload; me.fireAt = ARENA.musket.delay; me.kind = 2; }
     me.seq = (me.seq + 1) % 1000; atk.classList.add('hit'); setTimeout(() => atk.classList.remove('hit'), 120); return true;
   }
@@ -564,7 +656,9 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   const canHitPeer = (r, p, need, id) => !!r && !r.ba[6] && r.guard <= 0 && !isMate(id, r) && (STANCES_ON ? (me.pvpOk && victimOpen(p)) : r.ba[0] === need);
   function addDmg(id, life, n) { const d = dealt.get(id); if (!d || d.life !== life) dealt.set(id, { life, n }); else d.n += n; }
   function swordHit(attackStory) { // my blade at its hit frame
-    const W = walker.w, f = fwd(W.yaw, _v), S = myW('sword'); let localHit = false, peerContact = false;
+    const W = walker.w, f = fwd(W.yaw, _v);
+    const S = { ...myW('sword'), clearPath: (x, z, y) => clearSwordPath(world, W, x, z, y) };
+    let localHit = false, peerContact = false;
     const story = storyAt(W.x, W.z);
     // Story swings are local NPC-only. A swing does not change targets
     // if the player steps over the ropes or a new encounter replaces it.
@@ -575,9 +669,14 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       feedback.show(meleeFeedback({ localHit, peerContact: false }));
       return;
     }
+    // Movement during wind-up can revoke PvP eligibility. A practice
+    // swing stays a practice swing even if the exit grace has since elapsed.
+    if (SAFEZONES_ON && me.pvpOk) me.pvpOk = canFightOnFoot(isleSafe, ...layout.harborToFoot(W.x, W.z), performance.now() / 1000, { inHouse: !!inHouse?.() });
     for (const [id, p] of fnet.peers) { const r = peerR.get(id); if (!canHitPeer(r, p, Z_PIT, id)) continue; const dx = p.x - W.x, dz = p.z - W.z, d = Math.hypot(dx, dz);
       if (d > S.reach + 0.45 || d < 0.01) continue; const ang = Math.acos(Math.max(-1, Math.min(1, (dx * f.x + dz * f.z) / d))); if (ang > S.arc) continue;
-      addDmg(id, r.ba[2], S.dmg); r.hpShown = Math.max(0, (r.hpShown ?? r.ba[1]) - S.dmg); peerContact = true; spark(p.x, world.ground(p.x, p.z) + 1.1, p.z); try { crewFight?.engage('me', 'sword', id); } catch {} } // [backpack-pvp] your blade on a pirate: your crew rush THEIR crew
+      const py = p.cn?.[0] ?? peerFeetY(p);
+      if (!S.clearPath(p.x, p.z, py)) continue;
+      addDmg(id, r.ba[2], S.dmg); r.hpShown = Math.max(0, (r.hpShown ?? r.ba[1]) - S.dmg); peerContact = true; spark(p.x, py + 1.1, p.z); try { crewFight?.engage('me', 'sword', id); } catch {} } // [backpack-pvp] your blade on a pirate: your crew rush THEIR crew
     for (const d of dummies) { const dx = d.x - W.x, dz = d.z - W.z, dd = Math.hypot(dx, dz); if (dd > S.reach + 0.6) continue; const ang = Math.acos(Math.max(-1, Math.min(1, (dx * f.x + dz * f.z) / Math.max(0.01, dd)))); if (ang > S.arc) continue;
       d.wv += 6 * (((dx * f.z - dz * f.x) > 0) ? 1 : -1); localHit = true; spark(d.x, BA.PIT.y + 1.6, d.z); }
     try { if (globalThis.PFP_PVE?.sword?.(W, f, S)) localHit = true; } catch {} // [v349 money-makers] skeletons / stalkers
@@ -624,7 +723,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const patrolHit = localPatrol?.trace(x,z,f,Math.min(best,S.range),vOk);
     let worldPveHit = null, localCheckOk = true;
     if (mine && !hit?.ship) {
-      try { worldPveHit = globalThis.PFP_PVE?.shot?.(x, z, f, Math.min(best,patrolHit?.a ?? Infinity), S.dmg); } catch { localCheckOk = false; }
+      try { worldPveHit = globalThis.PFP_PVE?.shot?.(x, z, f, Math.min(best,patrolHit?.a ?? Infinity), S.dmg, vOk); } catch { localCheckOk = false; }
     }
     if (worldPveHit || patrolHit) {
       if (!worldPveHit) localPatrol.hit(patrolHit,S.dmg);
@@ -633,7 +732,8 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const end = new THREE.Vector3(x + f.x * best, slope === null ? mz.y - 0.05 : mz.y + slope * best, z + f.z * best);
     tracer(mz, end); puff(mz.clone().addScaledVector(f, 0.1), 0xffd27a, 0.9, 0.09, new THREE.Vector3(), true);
     for (let i = 0; i < 4; i++) puff(mz.clone().addScaledVector(f, 0.3 + i * 0.25), 0xe8e2d4, 0.55 + i * 0.12, 1.2, new THREE.Vector3(f.x * 0.8, 0.5, f.z * 0.8));
-    sfx?.cannon?.(Math.min(0.35, vol(mz) * 0.35)); R.st.recoil = S.recoil ?? 1; // [gunacc] stock = less kick
+    sfx?.cannon?.(Math.min(0.35, vol(mz) * 0.35)); R.st.recoil = S.recoil ?? 1;
+    R.st.reloadLength = R.st.reloadTime = Math.max(.2,S.reload - ARENA.musket.delay); // [gunacc] stock = less kick
     let shipDamage = 0;
     if (hit?.kind === 'target') { hit.t.flip = 1.4; hit.t.t = 2.2; spark(end.x, end.y, end.z); }
     else if (hit?.kind === 'pirate') { const dm = S.dmg + (S.bayonet && best <= S.bayonet.reach ? S.bayonet.dmg : 0); /* [gunacc] bayonet point-blank */ addDmg(hit.id, hit.r.ba[2], dm); hit.r.hpShown = Math.max(0, (hit.r.hpShown ?? hit.r.ba[1]) - dm); spark(end.x, end.y, end.z); sfx?.hit?.(0.6); try { crewFight?.engage('me', 'gun', hit.id); } catch {} } // [backpack-pvp] you shot a pirate: your crew volley THEIR crew
@@ -673,7 +773,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     }
     me.hp = Math.max(0, me.hp - n); me.lastBy = by; if (byId) me.lastById = byId; me.lastHitT = t; me.repT = 0; me.repairing = false; /* [t1724u] a hit restarts the 20 s wait */ sfx?.playerHit?.(0.7); if (PILLY_ENABLED) try { dispatchEvent(new Event('pfp-foot-hit')); } catch {} /* [Pilly] surprised face */ flash.style.opacity = 1; setTimeout(() => { flash.style.opacity = 0; }, 160);
     if (me.hp <= 0) {
-      me.down = ARENA.downS; me.downs++; try { dispatchEvent(new CustomEvent('pfp-pvp-down', { detail: { by: String(by || '') } })); } catch {} /* [v349] crate drop + prize fights */ me.downAt = [walker.w.x, walker.w.z]; if (mineR) mineR.st.act = null;
+      me.down = ARENA.downS; walker.w.down = true; walker.cancelCrouch?.(); me.downs++; try { dispatchEvent(new CustomEvent('pfp-pvp-down', { detail: { by: String(by || '') } })); } catch {} /* [v349] crate drop + prize fights */ me.downAt = [walker.w.x, walker.w.z]; cancelAttack();
       const coli = STANCES_ON ? !!me.arena || isInsideColiseumH(walker.w.x, walker.w.z) : false; me.downArena = STANCES_ON ? me.arena : (me.zone || me.lastZone);
       // [v352/v573 KOTH] open-island gun/sword/bomb KO → claimKill (victim). Coliseum pit/range: cosmetic only (no board).
       const kid = byId || me.lastById || null, mid = typeof myId === 'function' ? myId() : myId;
@@ -709,6 +809,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     me.hp=Math.max(0,me.hp-n); me.lastHitT=t; me.repT=0; me.repairing=false;
     sfx?.playerHit?.(.55);
     if (me.hp>0) return;
+    cancelAttack(); walker.cancelCrouch?.();
     me.hp=ARENA.hp; me.guard=3;
     const [x,z,yaw]=harborRespawn();
     W.x=x; W.z=z; W.y=world.ground(x,z); W.yaw=W.camYaw=yaw; walker.snapCam?.();
@@ -731,8 +832,8 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     return [x, z, Math.atan2(cx - x, cz - z)];
   }
   function footRegen(dt) { footRegenStep(me, dt, t, ARENA.hp); } // [t1724u]
-  function respawn() { const W = walker.w, open = STANCES_ON && !me.downArena;
-    me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; me.guard = ARENA.guardS * (open ? 2 : 1); me.life = (me.life + 1) % 50000; me.downArena = 0;
+  function respawn() { cancelAttack(); const W = walker.w, open = STANCES_ON && !me.downArena;
+    me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; walker.w.down = false; me.guard = ARENA.guardS * (open ? 2 : 1); me.life = (me.life + 1) % 50000; me.downArena = 0;
     if (open) {
       setStance(0, true);
       // [v328] BANKSY t1740u/t1741u: open-island death → respawn aboard your ship (moored Harbor OR anchored elsewhere)
@@ -754,7 +855,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (!ba || !p) { if (r) { r.ba = [0, 100, 0, 0, 0, 0, 0]; r.st.zone = 0; r.team = 0; } return; }
     if (!r || r.obj !== p.pirate.object) { const o = r; r = { ...rig(p.pirate.object), obj: p.pirate.object, ba: o ? o.ba : ba, guard: 0, lastSeq: o ? o.lastSeq : ba[3], lastDown: o ? o.lastDown : ba[6], hpShown: ba[1], name: '' }; peerR.set(m.i, r); } // [Emerly] their model swapped (v5 load): keep the seq / down edges
     const prevLife = r.ba[2], prevHp = r.ba[1]; r.name = String(m.n ?? '').replace(/[<>&"'`\\]/g, '').slice(0, 20) || 'PIRATE';
-    if (ba[3] !== r.lastSeq) { r.lastSeq = ba[3]; if (ba[4] === 1 && ba[0] === Z_PIT) r.st.act = { kind: 1, t: 0 }; else if (ba[4] === 2 && ba[0] === Z_RANGE) r.fireAt = ARENA.musket.delay; }
+    if (ba[3] !== r.lastSeq) { r.lastSeq = ba[3]; if (ba[4] === 1 && ba[0] === Z_PIT) r.st.act = { kind: 1, t: 0, seq: ba[3] }; else if (ba[4] === 2 && ba[0] === Z_RANGE) r.fireAt = ARENA.musket.delay; }
     r.team = ba[8] === 1 || ba[8] === 2 ? ba[8] : 0;
     if (ba[6] && !r.lastDown) { if (r.team && ba[0] === me.zone) me.score[3 - r.team]++; const d = dealt.get(m.i); if (d && d.life === ba[2] && d.n > 0) {
       me.kos++; try { dispatchEvent(new CustomEvent('pfp-pvp-kill', { detail: { id: m.i, name: r.name } })); } catch {} /* [v349] bounties + prize fights */
@@ -797,7 +898,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (me.down > 0) { me.down -= dt; if (me.downAt) { W.x = me.downAt[0]; W.z = me.downAt[1]; W.speed = 0; pirate.object.position.x = W.x; pirate.object.position.z = W.z; } if (me.down <= 0) respawn(); }
     me.guard = Math.max(0, me.guard - dt); me.cool = Math.max(0, me.cool - dt);
     if (STANCES_ON) { // [backpack-pvp] t1710u stances: arena = where you stand (pit / range), me.zone = what you hold
-      me.onFoot = true; if (me.stance && (inHouse?.() || posed?.())) setStance(0, true); // [bed-desk] holster when you lie down / sit
+      me.onFoot = true; if (me.stance && (inHouse?.() || posed?.() || climbingRide(W) || W.freeSwimming)) setStance(0, true); // [bed-desk] holster when you lie down / sit
       const ar = me.down > 0 ? me.arena : zoneAt(W.x, W.z);
       if (ar !== me.arena) {
         me.arena = ar;
@@ -814,20 +915,28 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       // [t1729u] auto-holster to Unarmed inside Island Safe Zone (arena pads exempt)
       if (isleSafe._isleSafe && !me.arena && me.stance !== 0) setStance(0, true);
       const held = me.down > 0 ? me.zone : me.stance;
-      if (held !== me.zone) { me.zone = held; me.cool = 0; mineR.st.act = null; me.fireAt = -1; if (held !== Z_RANGE) tps?.off(); }
+      if (held !== me.zone) { cancelAttack(); me.zone = held; me.cool = 0; if (held !== Z_RANGE) tps?.off(); }
       footRegen(dt); // [t1724u] the ship rule: 20 s without a hit -> +5% every 4 s
       drawStance(walker.active && !inHouse?.());
     } else {
     const z = me.down > 0 ? me.zone : zoneAt(W.x, W.z);
-    if (z !== me.zone) { if (z) { readSword(); me.lastZone = z; if (!me.zone) say(z === Z_PIT ? duelLabel(W.x, W.z) + '<small>' + (touch ? 'tap SWING' : 'R or click to swing') + ' · no rewards, just glory</small>' : rangeLabel + '<small>' + (tps ? (touch ? 'drag the right side to aim · hold AIM for sights · tap FIRE' : 'click where you want to shoot · hold RIGHT to zoom') : touch ? 'aim with the camera, tap FIRE' : 'aim with the camera · R or click to fire') + '</small>', 2200); } else leave(); me.zone = z; me.cool = 0; mineR.st.act = null; }
+    if (z !== me.zone) { if (z) { readSword(); me.lastZone = z; if (!me.zone) say(z === Z_PIT ? duelLabel(W.x, W.z) + '<small>' + (touch ? 'tap SWING' : 'R or click to swing') + ' · no rewards, just glory</small>' : rangeLabel + '<small>' + (tps ? (touch ? 'drag the right side to aim · hold AIM for sights · tap FIRE' : 'click where you want to shoot · hold RIGHT to zoom') : touch ? 'aim with the camera, tap FIRE' : 'aim with the camera · R or click to fire') + '</small>', 2200); } else leave(); cancelAttack(); me.zone = z; me.cool = 0; }
     }
     // my rig
-    const st = mineR.st; st.zone = me.zone; st.w += ((me.zone ? 1 : 0) - st.w) * Math.min(1, dt * 8); st.recoil = Math.max(0, st.recoil - dt * 5);
+    const st = mineR.st; st.reloadTime = Math.max(0,(st.reloadTime || 0)-dt); st.zone = me.zone; st.w += ((me.zone ? 1 : 0) - st.w) * Math.min(1, dt * 8); st.recoil = Math.max(0, st.recoil - dt * 5);
     if (me.hp < (st.hp0 ?? me.hp)) st.flinch = 1; st.hp0 = me.hp; st.flinch = Math.max(0, (st.flinch || 0) - dt * 4);   // [v7 sword fight] hit taken: a short lean back (pose only)
+    if ((st.act || me.fireAt >= 0 || swordBuffer.pending) &&
+        (ADM.frozen || me.down > 0 || !walker.active || W.freeSwimming || climbingRide(W) || posed?.() || inHouse?.())) cancelAttack();
     if (st.act) { const a = st.act; a.t += dt; if (!a.hit && a.t >= ARENA.sword.hitAt) { a.hit = true; swordHit(a.story); } if (a.t >= ARENA.sword.dur) st.act = null; }
     if (me.fireAt >= 0) { me.fireAt -= dt; if (me.fireAt < 0) shoot(mineR, W.x, W.z, W.yaw, true); }
+    // Start at t=0 *after* advancing this frame. Presses cannot advance
+    // the new swing by dt, stack hits, or bypass the normal attack checks.
+    if (swordBuffer.pending) {
+      if (me.zone !== Z_PIT) swordBuffer.clear();
+      else if (swordBuffer.take(me, storyAt(W.x, W.z), swordId, performance.now()) && !anyModalOpen?.()) attack();
+    }
     // [zipline-shoot] one hand on the trolley while GUN is drawn mid-ride; free-look ADS works on the cable
-    const onZip = !!W.ride; W.zipAim = onZip && me.zone === Z_RANGE;
+    const onZip = !!W.ride && !climbingRide(W); W.zipAim = onZip && me.zone === Z_RANGE;
     if (onZip) zipGrip(pirate, true, 0, { free: me.zone === Z_RANGE ? 'R' : null });
     else { const zp = zipState(mineR); if (zp) zp.free = null; }
     tps?.tick(dt, me.zone === Z_RANGE); // [Timothy tps] over-the-shoulder camera while you hold a musket (also on zipline)
@@ -836,17 +945,17 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (me.guard > 0 && mineR.fig) mineR.fig.visible = Math.floor(t * 12) % 2 === 0; else if (mineR.fig) mineR.fig.visible = true;
     // peers
     for (const [id, r] of peerR) { const p = fnet.peers.get(id); if (!p || p.pirate.object !== r.obj) { r.bar?.removeFromParent(); r.bar = null; r.ring?.removeFromParent(); r.ring = null; if (!p) peerR.delete(id); continue; } // [Emerly] body swapped: onPeer re-rigs it and keeps the seq / down edges (a KO is never missed)
-      hookBody(r); const s = r.st; s.zone = r.ba[0]; s.w += ((s.zone ? 1 : 0) - s.w) * Math.min(1, dt * 8); s.recoil = Math.max(0, s.recoil - dt * 5); r.guard = Math.max(0, r.guard - dt);
+      hookBody(r); const s = r.st; s.reloadTime = Math.max(0,(s.reloadTime || 0)-dt); s.zone = p.ladder != null ? 0 : r.ba[0]; s.w += ((s.zone ? 1 : 0) - s.w) * Math.min(1, dt * 8); s.recoil = Math.max(0, s.recoil - dt * 5); r.guard = Math.max(0, r.guard - dt);
       { const hv = r.hpShown ?? r.ba[1]; if (hv < (s.hp0 ?? hv)) s.flinch = 1; s.hp0 = hv; s.flinch = Math.max(0, (s.flinch || 0) - dt * 4); }   // [v7 sword fight] their hit reaction (pose only)
       if (s.act) { s.act.t += dt; if (s.act.t >= ARENA.sword.dur) s.act = null; }
       if (r.fireAt >= 0) { r.fireAt -= dt; if (r.fireAt < 0) shoot(r, p.x, p.z, p.yaw, false); }
       // [zipline-shoot] peer on a cable with musket drawn: left hand grips, right aims (matches local)
-      if (p.fy != null) { zipGrip(p.pirate, true, 0, { free: s.zone === Z_RANGE ? 'R' : null }); }
+      if (p.fy != null && p.ladder == null) { zipGrip(p.pirate, true, 0, { free: s.zone === Z_RANGE ? 'R' : null }); }
       else { const zp = zipState(r); if (zp) zp.free = null; }
       dress(r, s.zone, r.swordId || SWORD_DEFAULT, r.musketId || MUSKET_DEFAULT, r.team || 0); knock(r, r.ba[6] ? 1 : 0); hpBar(r); }
     drawHud();
   }
-  function leave() { feedback.clear(); tps?.off(); me.zone = 0; me.stance = 0; me.arena = 0; me.onFoot = false; me.downArena = 0; me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; me.fireAt = -1; me.score = [0, 0, 0]; if (walker?.w) walker.w.zipAim = false; if (mineR) { mineR.st.act = null; mineR.st.zone = 0; knock(mineR, 0); if (mineR.fig) { mineR.fig.visible = true; const zp = zipState(mineR); if (zp) zp.free = null; } } drawHud(); }
+  function leave() { if (walker?.w) walker.w.down = false; cancelAttack(); feedback.clear(); tps?.off(); me.zone = 0; me.stance = 0; me.arena = 0; me.onFoot = false; me.downArena = 0; me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; me.fireAt = -1; me.score = [0, 0, 0]; if (walker?.w) walker.w.zipAim = false; if (mineR) { mineR.st.act = null; mineR.st.zone = 0; knock(mineR, 0); if (mineR.fig) { mineR.fig.visible = true; const zp = zipState(mineR); if (zp) zp.free = null; } } drawHud(); }
   function netState() {
     const cw = crewFight?.wire?.('me') || { cm: 0, ct: '' }; // [backpack-pvp] cm 1 gun | 2 sword, ct = the pirate whose crew yours fights
     if (STANCES_ON ? !me.onFoot : !me.zone) return { ba: 0, cm: cw.cm, ct: cw.ct }; // [backpack-pvp] stances: ba rides whenever you are on foot (ba[0] = held: 0 unarmed)

@@ -84,7 +84,8 @@ function rig(id = 'J4_end_e') {
   const L = lad.list.find(q => q.id === id);
   const swimAt = (d, ahead = 0) => { w.x = L.grabX + L.outX * d; w.z = L.grabZ + L.outZ * d; w.y = -1.07; Object.assign(w.body, { swim: true, air: false, y: -1.07 }); for (const c of [...crew, pet]) { c.x = w.x + 1; c.z = w.z; c.y = -1.07; c.body.swim = true; } };
   const toward = () => { w.camYaw = L.climbYaw; w.keys = { KeyW: true }; }, away = () => { w.camYaw = L.climbYaw + Math.PI; w.keys = { KeyW: true }; };
-  const run = (n = 40) => { let r = null; for (let i = 0; i < n && w.ride; i++) r = w.ride(1 / 30); if (r === 'done') { w.body.swim = false; w.body.y = w.y; } return r; };
+  // Follow the actual declared climb budget, including slower rung-matched rides.
+  const run = (n = Math.ceil(LD.LADDER.Tmax * 30) + 2) => { let r = null; for (let i = 0; i < n && w.ride; i++) r = w.ride(1 / 30); if (r === 'done') { w.body.swim = false; w.body.y = w.y; } return r; };
   return { lad, L, w, world, crew, pet, swimAt, toward, away, run };
 }
 

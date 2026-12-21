@@ -1450,6 +1450,7 @@ export function createShipHull({
       if (hatchKBefore===undefined) delete ud.swimK;
       else ud.swimK=hatchKBefore;
     }
+    delete ud.ladderStep;delete ud.ladderSpacing;delete ud.ladderOver;
     hatchKLast=hatchKBefore=undefined;
     w.ridePose=null; w.pose='idle';
   }
@@ -1460,8 +1461,8 @@ export function createShipHull({
     if (down && !hatchReach(lx,lz)) return false;
     if (!down && !approach && !hatchReach(lx,lz)) approach=holdApproach(lx,lz);
     if (!down && !approach && !hatchReach(lx,lz)) return false;
-    const x=O.x+HOLD.x, shaft=O.z+HOLD.footZ, landing=O.z+HOLD.landZ;
-    const lift=1.35, exit=.45;
+    const x=O.x+HOLD.x, shaft=O.z+1.97+.32, landing=O.z+HOLD.landZ;
+    const lift=1.85, exit=.45;
     const route=[[w.x,w.z]];
     if (approach==='back') {
       const side=x+(lx<HOLD.x ? -1.13 : 1.13);
@@ -1504,6 +1505,15 @@ export function createShipHull({
       } else {
         const u=Math.min(1,(t-approachTime-lift)/exit);
         w.x=x;w.z=bend(shaft,landing,u);w.y=y1;w.yaw=down?0:Math.PI;
+      }
+      // Brass rungs in buildHold start .26 above the floor and repeat every .30.
+      const ud=pirate.object.userData;
+      const lip=down && k<0 && approachTime-t<.25 || !down && k>=1;
+      if (lip) pose=.72+.28*(down?(approachTime-t)/.25:(t-approachTime-lift)/exit);
+      if (pose!==null) {
+        ud.ladderSpacing=.30;
+        ud.ladderStep=(w.y-O.y-HOLD_FLOOR-.26)/.30;
+        ud.ladderOver=lip?Math.max(0,(pose-.72)/.28):0;
       }
       w.ridePose=pose===null?null:'ladder';
       if (pose===null) { if (hatchKLast!==undefined) releaseHatchPose(w); }

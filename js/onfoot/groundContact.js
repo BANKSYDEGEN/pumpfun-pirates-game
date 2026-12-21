@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 const usable = (o) => o?.visible && o.isSkinnedMesh;
 const MAX_RISE = .095, MAX_DROP = .055, DEAD = .007, PROBE = .24;
-export const wantsContact = (w) => !!(w?.active && !w.air && !w.swim && !w.wade
+export const wantsContact = (w) => !!(w?.active && !w.air && !w.slide && !w.swim && !w.wade
   && !w.body?.hop && !w.body?.climb && Math.abs(w.body?.off || 0) < .045
   && !w.pose && !w.rest && !w.ride && !w.camHook && w.speed < 4.45);
 export function contactShift(y) {
@@ -31,7 +31,7 @@ function sourcePoints(o, accept) {
   return [...bins.values()];
 }
 function contacts(p) {
-  const boot = p.items?.boots?.obj, left = p.items?.legL?.obj, right = p.items?.legR?.obj, masks = [boot,left,right];
+  const boot = p.footMesh || p.items?.boots?.obj, left = p.items?.legL?.obj, right = p.items?.legR?.obj, masks = [boot,left,right];
   const objects = [usable(boot) && boot, usable(left) && left, usable(right) && right, ...(p.atlasMeshes || [])].filter(usable);
   const indexes = objects.map((o) => o.geometry.index);
   const state = p._walkContacts;

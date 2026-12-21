@@ -1,4 +1,5 @@
 // Local hostile Pilly patrol in the open basin east of Gallows Hill. No rewards or network state.
+import { inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot } from '../raiderMotion.js';
 import { createEnemies } from '../island/moneyMakers/enemies.js';
 import { pointInPoly } from '../island/safeZones.js';
 import * as THREE from 'three';
@@ -84,7 +85,7 @@ export function createPillyPatrol({ world, layout, actor, hurt, say, shot, low =
     directive(e,p,dt) {
       const valid = openActor(p) && (p.y == null || Math.abs(world.ground(p.x,p.z)-p.y)<1.5);
       const dd = valid ? distance(p,e.x,e.z) : Infinity;
-      if (!valid) { e.alertUntil=0; e.wind=0; e.aim=null; e.flashUntil=0; }
+      if (!valid) { e.alertUntil=0; e.wind=e.swing=0; e.aim=null; e.flashUntil=0; }
       if (e.aim) {
         if (e.hitT>0 || dd<PATROL_SHOT.min*.78) e.aim=null; // hit or close pressure interrupts aim
         else if (now>=e.aim.at) { const aim=e.aim; e.aim=null; fireMusket(e,p,aim); }
@@ -95,9 +96,12 @@ export function createPillyPatrol({ world, layout, actor, hurt, say, shot, low =
       if (readying) return { x:e.x, z:e.z, chase:false, hold:true };
       if (e.wind > 0) {
         e.wind -= dt;
-        if (e.wind <= 0 && dd <= e.K.reach+.08 && !e.hitT && see(e,p)) hurt?.(e.K.dmg);
-        return { x:e.x, z:e.z, chase:false };
+        if (e.wind < 1e-9) e.wind = 0;
+        if (e.wind <= 0 && valid && inRaiderArc(e,p,.08) && !e.hitT && see(e,p) &&
+            !world.blocked((e.x+p.x)*.5,(e.z+p.z)*.5,e.x,e.z)) hurt?.(e.K.dmg);
+        return { x:e.x, z:e.z, chase:false, hold:true };
       }
+      if (e.swing > 0) return { x:e.x, z:e.z, chase:false, hold:true };
       if (dd <= STIR && now >= (e.nextSee || 0)) { e.nextSee=now+.24; if (see(e,p)) alert(e); }
       if (valid && e.alertUntil > now) {
         if (e.marksman && dd>=PATROL_SHOT.min && dd<=PATROL_SHOT.max && now>=e.fireAfter && !e.hitT && see(e,p)) {
@@ -120,6 +124,7 @@ export function createPillyPatrol({ world, layout, actor, hurt, say, shot, low =
     windup(e) {
       e.wind=WINDUP;
       if (now >= nextSwingNotice) { nextSwingNotice=now+2; say?.('PILLY WINDING UP · STEP BACK',900); }
+      return WINDUP;
     },
   });
   pve.root.name='local_pilly_patrol';
@@ -164,26 +169,46 @@ export function createPillyPatrol({ world, layout, actor, hurt, say, shot, low =
     let hit=null;
     for (const e of pve.list) {
       if (e.dead || !ring(e.x,e.z) || !outside(e.x,e.z)) continue;
-      const dx=e.x-x,dz=e.z-z,a=dx*f.x+dz*f.z;
-      if (a<.3 || a>=max || Math.abs(dx*f.z-dz*f.x)>.62) continue;
+      const dx=e.x-x,dz=e.z-z,r=pillyHitRadius(e);
       const y=world.ground(e.x,e.z), sourceY=(p.y ?? world.ground(x,z))+1.25;
-      if (vOk && !vOk(a,y-.1,y+2.05)) continue;
+      let a;
+      if(r){
+        const c=pillyAimCylinder(e,world.ground);
+        a=diskShot(dx,dz,f,r,max,vOk&&c ? d=>vOk(d,c[3],c[4]) : null);
+        if(a===null)continue;
+      } else {
+        a=dx*f.x+dz*f.z;
+        if(a<.3||a>=max||Math.abs(dx*f.z-dz*f.x)>.62|| (vOk&&!vOk(a,y-.1,y+2.05)))continue;
+      }
       if (!clearSight(x,sourceY,z,e.x,y+1.25,e.z)) continue;
       max=a; hit={e,a};
     }
     return hit;
   }
   function hit({e},dmg,from='musket') { if (pve.list.includes(e) && !e.dead) { alert(e); if (pve.damage(e,dmg,from) && e.dead) spawnIn=now+48; } }
-  function sword(p,f,S) {
+  function sword(_walker,f,S) {
+    // walker.w has no alive flag. Use the same live, eligible actor snapshot
+    // as the musket trace, including the dock's respawn and grace checks.
+    const p=actor();
     if (!openActor(p)) return false;
     let any=false;
     for (const e of pve.list) {
       if (e.dead || !outside(e.x,e.z)) continue;
       const dx=e.x-p.x,dz=e.z-p.z,span=Math.hypot(dx,dz);
-      if (span<.01 || span>(S.reach||2.2)+.5 || (dx*f.x+dz*f.z)/span<Math.cos(S.arc||1.2) || !see(e,p)) continue;
+      const r=pillyHitRadius(e);
+      if(r?!swordDisk(dx,dz,f,S.reach||2.2,S.arc||1.2,r):
+        (span<.01||span>(S.reach||2.2)+.5||(dx*f.x+dz*f.z)/span<Math.cos(S.arc||1.2)))continue;
+      if(!see(e,p))continue;
+      if (S.clearPath && !S.clearPath(e.x, e.z)) continue;
       hit({e}, S.dmg||25, 'sword'); any=true;
     }
     return any;
+  }
+  function aimables(){
+    const p=actor();
+    if(!openActor(p))return [];
+    return pve.list.filter(e=>!e.dead&&ring(e.x,e.z)&&outside(e.x,e.z)&&distance(p,e.x,e.z)<=60)
+      .map(e=>pillyAimCylinder(e,world.ground)).filter(Boolean);
   }
   function visibleMarkers() {
     const p=actor();
@@ -191,5 +216,5 @@ export function createPillyPatrol({ world, layout, actor, hurt, say, shot, low =
     return pve.list.filter(e=>!e.dead && e.hp>0 && e.pilly?.root && distance(p,e.x,e.z)<=29 && see(e,p))
       .map(e=>({x:e.x,z:e.z}));
   }
-  return { tick, clear, hearShot, trace, hit, sword, visibleMarkers };
+  return { tick, clear, hearShot, trace, hit, sword, aimables, visibleMarkers };
 }

@@ -10,6 +10,8 @@ import * as THREE from 'three';
 import { FOOT_SWIM } from '../island/coast.js';
 
 export const PHYS = { g: 32, stepRate: 1.4, stepEase: 14, bob: 0.05, swim: [5.55, 8.475], rideMax: 0.6, wade: 0.45, fallPose: 0.22, climbT: 0.6, climbV: 1.2, hop: 0.55, ...FOOT_SWIM }; // [Raul swim-anim] climbT = the pull-up out of the water (s), hop = the surface kick height (m)
+export const FOOT_JUMP = { h: 1.1, g: PHYS.g, swimY: -0.7, ledgeGrace: .085, buffer: .10 };
+const launchSpeed = Math.sqrt(2 * PHYS.g * FOOT_JUMP.h);
 // [Emerly] BANKSY: jump while swimming = a dolphin-kick surge (k x swim speed, eased in / out over t s; holding jump keeps it going). live = the
 // leader's current factor (walker.js) so the crew can keep up (followers.js). Only in deep water: the hop height is unchanged. &swimjump=0 = old.
 // [v348] t1833u: PHYS.swim was [8.5, 13.0] → [7.4, 11.3] (~13% slower). [slower-swim] t2445u: another ~25% → [5.55, 8.475].
@@ -20,28 +22,56 @@ export const SWIM_SURGE = { on: !(typeof location !== 'undefined' && /[?&]swimju
 const _f = { gy: 0, surf: null, depth: 0, swim: false, floor: 0 };
 export function floorAt(world, x, z, out = _f) { const gy = world.ground(x, z), s = world.water ? world.water(x, z) : null, d = s === null ? 0 : s - gy;
   out.gy = gy; out.surf = s; out.depth = d > 0 ? d : 0; out.swim = d > PHYS.depth; out.floor = out.swim ? s - PHYS.float : gy; return out; }
-export const newBody = () => ({ y: 0, vy: 0, air: false, airT: 0, off: 0, last: null, swim: false, wade: 0, surf: null, dip: 0, dipV: 0, landT: -9, ev: null, impact: 0, climb: 0, climbD: 0, hop: false, hopFX: false, wetFX: false, rt: 0 });
+export const newBody = () => ({ y: 0, vy: 0, air: false, airT: 0, ledge: false, jumpBuffer: 0, landAge: 0, peerY: 0, peerT: 0,
+  off: 0, last: null, swim: false, wade: 0, surf: null, dip: 0, dipV: 0, landT: -9, ev: null, impact: 0, climb: 0, climbD: 0, hop: false, hopFX: false, wetFX: false, rt: 0 });
 export function placeBody(b, world, x, z, ly = null) { world.layer?.(ly); const f = floorAt(world, x, z); world.layer?.(null); // [path-fix2] ly = place at that height's layer (a follower joining you on a high bridge)
-  Object.assign(b, { y: f.floor, vy: 0, air: false, off: 0, last: f.floor, swim: f.swim, wade: f.swim ? 0 : f.depth, surf: f.surf, dip: 0, dipV: 0, climb: 0, climbD: 0, hop: false, hopFX: false, wetFX: f.swim || f.depth >= 0.23, rt: 0, fxX:x, fxZ:z, fxYaw:0 }); }
+  Object.assign(b, { y: f.floor, vy: 0, air: false, airT: 0, ledge: false, jumpBuffer: 0, landAge: 0, peerY: 0, peerT: 0, ev: null, impact: 0, landT: -9,
+    off: 0, last: f.floor, swim: f.swim, wade: f.swim ? 0 : f.depth, surf: f.surf, dip: 0, dipV: 0, climb: 0, climbD: 0, hop: false, hopFX: false, wetFX: f.swim || f.depth >= 0.23, rt: 0, fxX:x, fxZ:z, fxYaw:0 }); }
 // [Raul swim-anim] in deep water a jump is the surface kick: a small PHYS.hop hop (dolphin kick pose), back in with a splash
-export function jumpBody(b, h) { if (b.air || b.climb) return false; if (b.swim) { h = PHYS.hop; b.hop = true; b.hopFX = true; b.dip = b.dipV = 0; }
+export function jumpBody(b, h) {
+  // Only a genuine walk-off grants one late input. A jump, kick or zipline drop cannot re-arm it.
+  if (b.climb || (b.air && !(b.ledge && b.airT <= FOOT_JUMP.ledgeGrace))) return false;
+  if (b.swim) { h = PHYS.hop; b.hop = true; b.hopFX = true; b.dip = b.dipV = 0; }
+  else if (!Number.isFinite(h) || h <= 0) return false;
+  b.ledge = false; b.jumpBuffer = 0; b.landT = -9;
   b.air = true; b.airT = 0; b.vy = Math.sqrt(2 * PHYS.g * h); b.off = 0; b.last = null; return true; }
 export const climbing = (b) => b.climb > 0;   // mid pull-up (callers slow the walk to a shuffle meanwhile)
 // one frame after the horizontal move; speed = horizontal m/s (how fast a slope may rise in one frame). Sets b.ev: 'land' | 'splash' | 'fall' | null
 const EVR = { splash: 3, land: 2, fall: 1 };
 export function stepBody(b, world, x, z, dt, speed = 0) { // fixed <= 1/30 s sub-steps: a slow phone frame never turns a fall into slow motion
   let ev = null; dt = Math.min(dt, 0.25); const fdt = dt;
-  while (dt > 1e-4) { const h = Math.min(dt, 1 / 30); dt -= h; world.layer?.(b.y); const e = step1(b, world, x, z, h, speed, fdt); if (e && (!ev || EVR[e] > EVR[ev])) ev = e; }
+  while (dt > 1e-9) {
+    const h = Math.min(dt, 1 / 30); dt -= h; world.layer?.(b.y);
+    const e = step1(b, world, x, z, h, speed, fdt);
+    if (e === 'land') b.landAge += dt; // time since contact at the END of this rendered frame
+    if (e && (!ev || EVR[e] > EVR[ev])) ev = e;
+  }
   world.layer?.(null); b.ev = ev; return ev; } // [path-fix2] layer = this body's feet: a high bridge is the floor only for whoever is up on it
 function step1(b, world, x, z, dt, speed, fdt) { // fdt = the whole frame (the horizontal move it made: slope vs step)
   const f = floorAt(world, x, z); b.ev = null; b.surf = f.surf;
-  if (b.air) { b.airT += dt; b.vy -= PHYS.g * dt; b.y += b.vy * dt;
-    if (b.y <= f.floor) { b.impact = -b.vy; b.air = false; b.hop = false; b.vy = 0; b.off = 0; b.last = f.floor;
-      if (f.swim) { b.dipV = -Math.min(5, b.impact * 0.45); b.ev = 'splash'; } else { b.landT = performance.now() / 1000; b.ev = f.depth > 0.25 ? 'splash' : 'land'; }
-      b.y = f.floor; } }
   // [v348] t1833u: was !(b.swim && f.swim) — a receding sea swell that briefly drops chest-deep water into wading (b.swim, !f.swim) falsely cliff-fell.
   // Skip the ledge fall whenever we WERE swimming; cliffs into water still fall (b.swim is false on the rock). Hop landings use the air branch onto the live f.floor.
-  else if (f.floor < b.y - PHYS.step - speed * fdt * 1.25 && !b.swim) { b.air = true; b.airT = 0; b.vy = 0; b.off = 0; b.last = null; b.ev = 'fall'; } // walked off a ledge
+  if (!b.air && !b.swim && f.floor < b.y - PHYS.step - speed * fdt * 1.25) {
+    b.ledge = !b.climb; b.air = true; b.airT = 0; b.vy = 0; b.off = 0; b.last = null; b.ev = 'fall';
+  }
+  if (b.air) {
+    // Exact constant-gravity displacement, including the first step over a ledge.
+    // The same launch now travels the same arc as the peer's jumpArc at any render rate.
+    b.airT += dt;
+    if (b.airT > FOOT_JUMP.ledgeGrace) b.ledge = false;
+    b.y += (b.vy - .5 * PHYS.g * dt) * dt;
+    b.vy -= PHYS.g * dt;
+    if (b.y <= f.floor) {
+      // Resolve speed at contact, before the remainder of this substep. A raised floor
+      // catching an ascending foot never produces a negative impact or upward splash.
+      b.impact = b.vy < 0 ? Math.sqrt(Math.max(0, b.vy * b.vy + 2 * PHYS.g * (b.y - f.floor))) : 0;
+      b.landAge = Math.min(dt, Math.max(0, (-b.vy - b.impact) / PHYS.g));
+      b.air = b.ledge = b.hop = false; b.vy = 0; b.off = 0; b.last = f.floor;
+      if (f.swim) { b.dipV = -Math.min(5, b.impact * 0.45); b.ev = 'splash'; }
+      else { b.landT = performance.now() / 1000; b.ev = f.depth > 0.25 ? 'splash' : 'land'; }
+      b.y = f.floor;
+    }
+  }
   else { if (b.last === null) b.last = f.floor; const d = f.floor - b.last;
     // [Raul swim-anim] out of the water onto a ledge (was swimming, now standing, a real rise): a PHYS.climbT pull-up curve instead of
     // the 0.2 s step ease. Same end height, same place: only the vertical path in between changes
@@ -65,11 +95,39 @@ export const wadeFactor = (b) => (b.wade > 0.15 ? 1 - PHYS.wade * Math.min(1, b.
 const _o = new THREE.Vector3();
 export function poseBody(obj, b, x, z, yaw, speed, t, jh = 0) {
   let tilt = 0, y = b.y + jh, st = null, back = 0; // back = visual only: the pull-up starts with the chest at the ledge face, not inside it
-  if (b.swim) { const mv = Math.min(1, speed / 1.5); tilt = 0.25 + 0.95 * mv; y += Math.sin(t * 2.4 + x * 0.3) * PHYS.bob + b.dip + 0.14 * mv; st = mv > 0.15 ? 'swim' : 'tread'; } // [Raul swim-anim] + 0.14 m visual lift while stroking: back + arms break the surface
+  if (b.swim) {
+    const data = obj.userData, drive = data.swimDrive ?? Math.min(1, speed / 3.4);
+    const depth = Math.min(1, Math.max(0, ((data.diveDepth || 0) - PHYS.float) / .80));
+    const under = depth * depth * (3 - 2 * depth), vy = data.diveVy || 0;
+    const surface = .25 + 1.04 * drive;
+    // Rotate around the chest. The head leads on descent, the hands on ascent.
+    // A neutral hover stays inclined enough to keep the boots clear of the bed.
+    const glide = 1.22 + .27 * drive - (vy > 0 ? .19 : .235) * vy;
+    tilt = surface + under * (glide - surface);
+    y += b.dip + (Math.sin(t * 2.4 + x * .3) * PHYS.bob + .14 * drive) * (1 - under);
+    st = speed > .225 ? 'swim' : 'tread';
+  }
   else if (b.hop) { const T = 2 * Math.sqrt(2 * PHYS.hop / PHYS.g), k = Math.min(1, b.airT / T); tilt = 0.35 + 0.95 * Math.min(1, speed / 1.5) * 0.6 + 0.5 * k; st = 'hop'; obj.userData.swimK = k; }   // [Raul swim-anim] surface kick
   else if (b.climb) { const k = Math.min(1, b.climb / PHYS.climbT); tilt = 0.35 * Math.sin(Math.PI * Math.min(1, k * 1.15)); st = 'climb'; obj.userData.swimK = k; back = 0.4 * (b.climbD > 0 ? -b.off / b.climbD : 0); }   // [Raul swim-anim] pull-up
-  else if (b.air && b.vy < -4 && b.airT > PHYS.fallPose) { tilt = -0.18; st = 'fall'; }
-  obj.userData.air = !!b.air; // [Raul emotes] land-only body emotes (js/onfoot/emotePose.js)
+  else if (b.air && b.vy < -4 && b.airT > PHYS.fallPose) {
+    const k = Math.min(1, (b.airT - PHYS.fallPose) / .16, (-4 - b.vy) / 6);
+    tilt = -.10 * k * k * (3 - 2 * k); st = 'fall';
+  }
+  // Feed the same procedural pose to local and remote rigs. Peer jumps arrive as
+  // an additive height, so recover their velocity from successive arc samples.
+  const u = obj.userData, peer = jh > 0 && !b.air && !b.swim && !b.climb;
+  u.air = b.air || peer;
+  u.airTime = b.air ? b.airT : 0; u.airVy = b.air ? b.vy : 0;
+  u.landImpact = !u.air && !b.swim && !b.climb && b.wade <= .15
+    ? (b.ev === 'land' ? b.impact : b.peerY > 0 ? launchSpeed : 0) : 0;
+  if (peer) {
+    const dt = t - b.peerT;
+    u.airVy = b.peerY > 0 && dt > 0 && dt <= .25
+      ? Math.max(-launchSpeed, Math.min(launchSpeed, (jh - b.peerY) / dt - PHYS.g * dt / 2))
+      : Math.sqrt(Math.max(0, launchSpeed * launchSpeed - 2 * PHYS.g * jh));
+    u.airTime = (launchSpeed - u.airVy) / PHYS.g;
+  }
+  b.peerY = peer ? jh : 0; b.peerT = t;
   obj.rotation.order = 'YXZ'; obj.rotation.set(tilt, yaw, 0);   // [v320] zero roll: a stale rotation.z (canoe ride) left you walking sideways
   const hc = 1.05, s = Math.sin(yaw), c = Math.cos(yaw), oy = hc * (1 - Math.cos(tilt)), oz = -hc * Math.sin(tilt) * 0.7; // keep the chest where it was
   _o.set(x + s * (oz - back), y + oy, z + c * (oz - back)); obj.position.copy(_o); return st; }

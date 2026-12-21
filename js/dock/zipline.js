@@ -10,12 +10,12 @@ import { cableTreeBand } from '../island/treeCollision.js';
 import * as THREE from 'three';
 import { pfpFlagMaterial } from '../island/areas/fort.js';
 import { toon } from '../toon.js';
-import { rig, arm, eul, BONES } from '../onfoot/swimPose.js';
+import { rig, arm, leg, eul, sm, BONES } from '../onfoot/swimPose.js';
 import { OPT_ON, freezeStatic, mergeStaticGroup } from '../opt.js';
 
 export const ZIP_ON = !(typeof location !== 'undefined' && /[?&]zipline=0(&|$)/.test(location.search));
 export const ZIP = {
-  // [v332] BANKSY t1764u: short chibi gantries. Arms-up reach ~2.15 m; hang ~2.12 so hands meet the compact trolley bar.
+  // Ground clearance is measured to the rider's feet. The trolley has two short side grips.
   treeClear: 9, sag: 0.011, vMin: 13, vMax: 44, vUp: 20.5, g: 9.8, drag: 0.008, lift: 0.7, lower: 0.7,
   hang: 2.12, bob: 0.06, gantry: 2.35, crewGap: 0.3, crewDist: 4.2, grace: 0.25, cool: 0.6, dropVy: 1.2,
   revCool: 0.40,
@@ -156,35 +156,109 @@ export function zipLine(FM) {
   return { ...Z, both: true, from: Z.gA >= Z.gB ? 'A' : 'B' };
 }
 
-// ---- overhead two-hand grip (PirateGLB.addPost after mixer) ----
+// ---- Cable suspension, after the clip and before the weapon pose ----
 function figOf(pirate) {
   if (!pirate) return null;
   if (pirate.addPost) return pirate;
   const root = pirate.object || pirate;
-  if (root.userData?.zipV4) return root.userData.zipV4;
-  let v4 = null;
-  root.traverse?.((o) => { if (!v4 && o.userData?.v4) v4 = o.userData.v4; });
-  if (root.userData) root.userData.zipV4 = v4;
-  return v4;
+  // A body swap replaces v4 on the same figure.
+  return root.userData?.v4 || root.children?.find(o => o.userData?.v4)?.userData.v4;
 }
-function zipPost() {
-  const zp = this._zip, r = this._swRig || rig(this); if (!zp || !r || zp.w <= 0) return;
-  const { B, R, dir } = r, S = zp.S, free = zp.free; // [zipline-shoot] free = 'R'|'L' leaves that arm for musket/sword aim
-  eul(S, R, 'root', 0, 0, 0); eul(S, R, 'spine', -0.08, 0, 0); eul(S, R, 'head', -0.12, 0, 0);
-  for (const s of ['L', 'R']) { if (free === s) continue; arm(S, R, dir, s, 0.12, 1.55, 0.08, 0.28); }
-  const w = zp.w * zp.w * (3 - 2 * zp.w); for (const n of BONES) {
+const sides = ['L','R'];
+const gripX = .365, gripY = -.98, gripZ = .08;
+const reach = new THREE.Vector3(), elbow = new THREE.Vector3(), axis = new THREE.Vector3();
+const inv = new THREE.Quaternion();
+
+// Work in the spine frame. The two body types have different shoulder
+// heights and arm lengths. The fist socket is .15 m along the forearm.
+function grasp(fig, r, S, side, bob) {
+  const m = side === 'L' ? 1 : -1, u = 'upperarm.' + side, f = 'forearm.' + side;
+  const { B, R, dir } = r, scale = fig.root?.scale.y || 1;
+  reach.set(m * gripX, ZIP.hang + gripY - bob - (fig.root?.position.y || 0), gripZ)
+    .divideScalar(scale).sub(B.root.position).applyQuaternion(inv.copy(S.root).invert())
+    .sub(B.spine.position).applyQuaternion(inv.copy(S.spine).invert()).sub(B[u].position);
+  const a = B[f].position.length(), b = .15 / scale;
+  const d = Math.max(.001, Math.min(a + b, reach.length()));
+  const along = (a*a - b*b + d*d) / (2*d);
+  reach.normalize();
+  elbow.set(m, -.25, -.6);
+  elbow.addScaledVector(reach, -elbow.dot(reach)).setLength(Math.sqrt(Math.max(0,a*a - along*along)))
+    .addScaledVector(reach, along);
+  reach.multiplyScalar(d).sub(elbow).normalize();
+  S[u].setFromUnitVectors(dir[side], elbow.normalize()).multiply(R[u]);
+  reach.applyQuaternion(inv.copy(S[u]).invert());
+  S[f].setFromUnitVectors(axis.set(m,0,0).applyQuaternion(R[f]), reach).multiply(R[f]);
+}
+
+function zipPost(dt) {
+  const zp = this._zip;
+  if (!zp || zp.w <= 0) return;
+  const r = rig(this); if (!r) return;
+  const { B, R, dir } = r, { S, free, phase, progress:k, turn, swing } = zp;
+  const pill = this.footSkin === 'pilly', skull = this.footSkin === 'skeleton';
+  const fast = sm(5,32,zp.speed), lift = phase === 'lift' ? 1-sm(.35,1,k) : 0;
+  const land = phase === 'lower' ? sm(0,.7,k) : 0;
+  // A drop detaches the walker immediately. Its last pose releases over a
+  // few mixer ticks while the underlying airborne clip takes over.
+  if (phase === 'drop') zp.w = Math.max(0,zp.w - dt/.19);
+  const release = phase === 'drop' ? 1-zp.w : land;
+  const cycle = zp.cycle, sway = Math.sin(cycle) * (.5 + fast*.5);
+  const kick = Math.sin(cycle - .8) * (pill ? .19 : .105);
+  const shiver = skull ? .05*Math.sin(cycle*3.2)*(.42 + turn + Math.abs(swing)) : 0;
+  const bank = (pill ? .068 : .034)*sway + turn*.13 + (free ? (free==='R' ? .055 : -.055) : 0);
+  const lean = -.05 - fast*.045 + swing*.14 + lift*.2 + land*.26;
+  eul(S,R,'root',-.055 + swing*.17, -.33*turn, bank);
+  eul(S,R,'spine',lean, .23*turn, -.76*bank);
+  eul(S,R,'head',-.66*lean + lift*(-.44) + land*.12 + shiver, .56*turn + sway*.038, -.51*bank + shiver);
+  // One knee leads. The heels trail on acceleration and swing forward
+  // under braking. Pilly tucks tighter, the skeleton has a looser lower leg.
+  const tuck = (pill ? 1.22 : 1) * (1-lift) * (1-.67*land);
+  leg(S,R,'L',(-.88-.18*fast+kick)*tuck + swing - .34*turn, .13 + tuck*(.78 + kick*.42 + shiver), .12 + turn*.22);
+  leg(S,R,'R',(-.22-kick)*tuck + swing + .26*turn, .12 + tuck*(.61-.32*kick-shiver + .37*turn), .1 + .04*sway);
+  for (const side of sides) {
+    if (side === free) continue;
+    grasp(this,r,S,side,zp.bob);
+    if (release > 0) {
+      const u = 'upperarm.'+side, f = 'forearm.'+side;
+      arm(zp.open,R,dir,side,.9,-.33,.19,.44);
+      S[u].slerp(zp.open[u],release); S[f].slerp(zp.open[f],release);
+    }
+  }
+  const w = sm(0,1,zp.w); for (const n of BONES) {
     if (free && (n === 'upperarm.' + free || n === 'forearm.' + free)) continue; // leave weapon arm for battle pose
     B[n].quaternion.slerp(S[n], w);
   }
 }
-/** @param {{ free?: 'L'|'R'|null }} [opts] free = weapon hand while the other grips the trolley bar */
+/** dt=0 updates only the weapon hand. Positive dt samples the rider once.
+ * @param {{ free?: 'L'|'R'|null, phase?: 'lift'|'slide'|'lower'|'drop',
+ *   progress?: number, speed?: number, turn?: number, bob?: number }} [opts] */
 export function zipGrip(pirate, on, dt, opts) {
   const fig = figOf(pirate); if (!fig) return;
-  const zp = fig._zip || (fig._zip = { w: 0, free: null, S: Object.fromEntries(BONES.map((n) => [n, new THREE.Quaternion()])) });
-  zp.w = Math.min(1, Math.max(0, zp.w + (on ? 1 : -1) * dt / (on ? 0.14 : 0.18)));
-  if (opts && 'free' in opts) zp.free = on ? (opts.free || null) : null;
-  else if (!on) zp.free = null;
-  if (fig.addPost) fig.addPost('zip', zipPost, 2); else if (!fig.post) fig.post = zipPost;
+  let zp = fig._zip;
+  if (!zp) {
+    if (!on) return;
+    zp = fig._zip = { w:0, free:null, S:Object.fromEntries(BONES.map(n=>[n,new THREE.Quaternion()])),
+      open:Object.fromEntries(BONES.filter(n=>n.includes('arm')).map(n=>[n,new THREE.Quaternion()])) };
+    if (fig.addPost) fig.addPost('zip', zipPost, 2); else if (!fig.post) fig.post = zipPost;
+  }
+  if (opts && 'free' in opts) zp.free = opts.free || null;
+  if (!on && opts?.phase === 'drop') { zp.phase = 'drop'; return; }
+  if (!(dt > 0)) return;
+  if (!on) { zp.free = null; zp.w = Math.max(0,zp.w-dt/.18); return; }
+  const speed = opts?.speed ?? ZIP.vUp;
+  if (zp.w === 0) { zp.speed = speed; zp.cycle = zp.swing = zp.turn = 0; }
+  zp.phase = opts?.phase || 'slide';
+  zp.progress = opts?.progress || 0;
+  zp.bob = opts?.bob || 0;
+  zp.w = zp.phase === 'lift' ? sm(.06,.84,zp.progress) : zp.phase === 'lower'
+    ? 1-sm(.42,1,zp.progress) : Math.min(1,zp.w+dt/.14);
+  zp.cycle += dt * (3.9 + .105*speed);
+  zp.turn = opts?.turn ? 1 : zp.turn * Math.exp(-dt*5.6);
+  // Integrate the velocity delta as a short impulse with exponential decay.
+  // Reversing makes the feet trail the new direction even at unchanged speed.
+  const impulse = opts?.turn ? .48 : .023*(speed-zp.speed);
+  zp.swing = THREE.MathUtils.clamp(zp.swing*Math.exp(-dt*4.5) + impulse,-.46,.48);
+  zp.speed = speed;
 }
 
 // Both cable endpoints below are in the island's foot frame, just like
@@ -192,6 +266,75 @@ export function zipGrip(pirate, on, dt, opts) {
 function clearTreesUnder(world, A, B) { return world.foot?.removeTrees?.(cableTreeBand(A, B)) ?? 0; }
 function clearTreesRadius(world, cx, cz, r = 18) {
   return world.foot?.removeTrees?.((x, z) => (x - cx)**2 + (z - cz)**2 < r*r) ?? 0;
+}
+
+// The crossbar clears the tricorn. Paired drop handles bring the grips
+// within reach without lengthening the V7 arms or moving the collider.
+export function makeZipTrolley({steel,brass,iron,rope},low=false) {
+  const h = new THREE.Group();
+  function cylinder(x,y,z,r,length,material,horizontal=false) {
+    const geo = new THREE.CylinderGeometry(r,r,length,low ? 6 : 10);
+    if (horizontal) geo.rotateZ(Math.PI/2);
+    const part = new THREE.Mesh(geo,material);
+    part.position.set(x,y,z); h.add(part);
+    return part;
+  }
+  cylinder(0,0,0,.14,.12,brass,true);
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(.28,.18,.22), iron);
+  housing.position.y = -.07; h.add(housing);
+  cylinder(0,-.17,gripZ,.03,.16,steel);
+  cylinder(0,-.24,gripZ,.029,.97,steel,true);
+  for (const m of [-1,1]) {
+    cylinder(.46*m,(gripY-.24)/2,gripZ,.017,-gripY-.24,steel);
+    cylinder(m*gripX,gripY,gripZ,.033,.21,rope,true);
+    if (!low) {
+      cylinder(.46*m,-.24,gripZ,.043,.054,brass,true);
+      cylinder(.46*m,gripY,gripZ,.044,.044,brass,true);
+      cylinder(.27*m,gripY,gripZ,.042,.027,brass,true);
+    }
+  }
+  return h;
+}
+
+// Use the tangent of the same parabola that renders the cable. Small
+// substeps keep drag, terminal braking and the crew gap stable on slow frames.
+function travel(z, Z, dt, age, follow = null) {
+  const crew = follow != null;
+  for (let left = dt; left > 1e-8; left -= 1/60) {
+    const h = Math.min(left,1/60);
+    const slope = z.dir * (Z.gA + Z.hA - Z.gB - Z.hB + 4*Z.sag*(1-2*z.t)) / Z.L;
+    if (slope <= 0) z.v += (ZIP.vUp-z.v) * (1-Math.exp(-h*(crew ? 1.6 : 1.8)));
+    else z.v = Math.max(ZIP.vMin,z.v + h*(ZIP.g*slope*(crew ? .90 : .95) - ZIP.drag*z.v*z.v));
+    z.v = THREE.MathUtils.clamp(z.v, .85*ZIP.vMin, ZIP.vMax);
+    if (!crew && age < 1.1) z.v = Math.max(z.v,ZIP.vMin + (ZIP.vMax-ZIP.vMin)*.55*Math.min(1,age/.85));
+    const remain = (z.dir > 0 ? 1-z.t : z.t)*Z.L;
+    if (remain < (crew ? 35 : 40)) z.v = Math.min(z.v, crew ? 4 + .7*remain : 4.5 + .75*remain);
+    if (crew) {
+      const gap = (follow-z.t)*z.dir;
+      if (gap < -.002) z.v *= Math.pow(.92,h*60);
+      else if (gap > .01) z.v = Math.min(ZIP.vMax,z.v+8*h);
+    }
+    z.t += z.dir*z.v*h/Z.L;
+    if (z.t <= 0 || z.t >= 1) break;
+  }
+}
+
+function ridePose(pirate,z,line,handle,yaw,dt,bob=0) {
+  // Keep the pulley on the cable even while boarding or stepping away.
+  line.P(z.t,handle.position);
+  handle.rotation.y = yaw;
+  const pose = z.pose ||= {};
+  pose.phase = z.ph; pose.progress = z.k; pose.bob = bob;
+  pose.speed = z.ph === 'slide' ? z.v : 0;
+  pose.turn = z.reversed;
+  zipGrip(pirate,true,dt,pose);
+  z.reversed = false;
+}
+
+function turnYaw(z,dt,target) {
+  if (!(z.turnTime > 0)) return target;
+  z.turnTime = Math.max(0,z.turnTime-dt);
+  return target + z.dir*Math.PI*sm(0,.32,z.turnTime);
 }
 
 export function createZipline({ scene, world, layout, walker, pirate = null, crew = null, toast = () => {}, low = false }) {
@@ -205,21 +348,8 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
   const steel = toon(0xb8bec6, null, { key: 'zip-steel' }), brass = toon(0xc9a227, null, { key: 'zip-brass' });
   const iron = toon(0x3a3a40, null, { key: 'zip-iron' }), glow = toon(0xffc14a, null, { key: 'zip-glow' });
 
-  function makeTrolley() { // [v332] short drop rod + low handlebar (ZIP.hang ~2.12)
-    const h = new THREE.Group();
-    const pul = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.1, 12).rotateZ(Math.PI / 2), brass); h.add(pul);
-    const hous = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.22), iron); hous.position.y = -0.06; h.add(hous);
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.26, 6), steel); rod.position.y = -0.22; h.add(rod);
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.78, 8).rotateZ(Math.PI / 2), steel); bar.position.y = -0.40; h.add(bar);
-    if (!low) for (const side of [-1,1]) {
-      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.21,10).rotateZ(Math.PI/2),rope);
-      grip.position.set(side*0.205,-0.40,0); h.add(grip);
-      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.053,0.053,0.04,8).rotateZ(Math.PI/2),brass);
-      axle.position.set(side*0.15,0,0); h.add(axle);
-    }
-    for (const sx of [-0.32, 0.32]) { const tip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), brass); tip.position.set(sx, -0.40, 0); h.add(tip); }
-    return h;
-  }
+  const makeTrolley = () => makeZipTrolley({steel,brass,iron,rope},low);
+
 
   // All paint-on-deck cues stay within the already-authored rectangles. Static
   // merge combines them with the iron/brass station meshes; no collision entries.
@@ -343,7 +473,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
   }
   const built = [];
   const spots = [];
-  const v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
+  const v3 = new THREE.Vector3();
 
   for (const Z of linesSpec) {
     const [ax, az] = toH(...Z.A), [bx, bz] = toH(...Z.B);
@@ -446,7 +576,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     for (const c of crew?.list || []) {
       if (!c.zip || c.zip.lineId !== line.id) continue;
       const h = c.zip.handle; if (h) { h.visible = false; h.removeFromParent(); }
-      zipGrip(c.p, false, 1);
+      zipGrip(c.p, false, 0, {phase:'drop'});
       const B = c.body, floor = world.stand ? world.stand(c.x, c.z) : world.ground(c.x, c.z);
       c.y = Math.max(c.y, floor + 0.05); B.y = c.y; B.air = true; B.airT = 0; B.vy = ZIP.dropVy * 0.6; B.swim = false;
       c.zipVx = vx * 0.85; c.zipVz = vz * 0.85; c.zip = null;
@@ -477,6 +607,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     const dir = q.end === 'A' ? 1 : -1, t0 = dir > 0 ? 0 : 1, W = walker.w;
     R = { line, dir, t: t0, v: ZIP.vMin * 1.15, ph: 'lift', k: 0, x0: W.x, y0: W.y, z0: W.z, bob: 0, t0: performance.now() / 1000 };
     revEdge = { s: !(W.keys.KeyS || W.keys.ArrowDown), q: true, joy: true };
+    ride.isZipline = true;
     W.ride = ride; W.jumpQ = false; spawnCrew(line, dir, t0); toast('HOLD ON!', 1000); return true;
   }
 
@@ -485,7 +616,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     const line = R.line, W = walker.w, yaw = R.dir > 0 ? line.yawAB : line.yawAB + Math.PI, v = Math.max(4, R.v * 0.9);
     const vx = Math.sin(yaw) * v, vz = Math.cos(yaw) * v;
     dropCrew(line, vx, vz);
-    zipGrip(pirate, false, 1);
+    zipGrip(pirate, false, 0, {phase:'drop'});
     const B = W.body, floor = world.stand ? world.stand(W.x, W.z) : world.ground(W.x, W.z);
     W.y = Math.max(W.y, floor + 0.08); B.y = W.y; B.air = true; B.airT = 0; B.vy = ZIP.dropVy; B.swim = false; B.hop = false; B.climb = 0;
     W.zipVx = vx; W.zipVz = vz; W.ride = null; W.speed = v; W.jumpQ = false;
@@ -500,14 +631,14 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     if (now < revUntil) return false;
     R.dir = -R.dir; R.v = ZIP.vMin * 1.1; R.ph = 'slide'; R.k = 1;
     revUntil = now + ZIP.revCool;
-    const W = walker.w;
-    W.yaw = R.dir > 0 ? R.line.yawAB : R.line.yawAB + Math.PI;
+    R.reversed = true; R.turnTime = .32;
     // re-index crew train behind player in new direction
     for (const c of crew?.list || []) {
       const z = c.zip; if (!z || z.lineId !== R.line.id) continue;
       if (z.ph === 'wait') { z.dir = R.dir; continue; }
       if (z.ph === 'lower') continue;
       z.dir = R.dir;
+      z.reversed = true; z.turnTime = .32;
       if (z.ph === 'lift') { z.ph = 'slide'; z.k = 1; z.v = ZIP.vMin; }
     }
     toast('TURNING BACK!', 900);
@@ -522,7 +653,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
         z.delay -= dt; if (z.delay > 0) continue;
         z.ph = 'lift'; z.k = 0; if (z.handle) z.handle.visible = true;
       }
-      const yaw = z.dir > 0 ? yawAB : yawAB + Math.PI;
+      const yaw = turnYaw(z,dt,z.dir > 0 ? yawAB : yawAB + Math.PI);
       if (z.ph === 'lift') {
         z.k = Math.min(1, z.k + dt / ZIP.lift); const p = P(z.t, v3), e = z.k * z.k * (3 - 2 * z.k);
         c.x = z.x0 + (p.x - z.x0) * e; c.z = z.z0 + (p.z - z.z0) * e;
@@ -530,14 +661,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
       } else if (z.ph === 'slide') {
         const lead = R ? R.t : (z.dir > 0 ? 1 : 0);
         const want = lead - z.dir * (ZIP.crewDist / Z.L) * ((line.crewHandles.indexOf(z.handle) + 1) || 1);
-        const a = P(z.t, v3), b = P(Math.min(1, Math.max(0, z.t + z.dir * 0.002)), v4);
-        const run = Math.max(1e-3, Math.hypot(b.x - a.x, b.z - a.z)), slope = (a.y - b.y) / run;
-        if (slope <= 0) z.v += (ZIP.vUp - z.v) * Math.min(1, dt * 1.6);
-        else z.v = Math.min(ZIP.vMax, Math.max(ZIP.vMin, z.v + (ZIP.g * slope * 0.9 - ZIP.drag * z.v * z.v) * dt));
-        z.v = Math.min(ZIP.vMax, Math.max(ZIP.vMin * 0.85, z.v));
-        const left = (z.dir > 0 ? 1 - z.t : z.t) * Z.L; if (left < 35) z.v = Math.max(4, Math.min(z.v, 4 + left * 0.7));
-        const gap = (want - z.t) * z.dir; if (gap < -0.002) z.v *= 0.92; else if (gap > 0.01) z.v = Math.min(ZIP.vMax, z.v + 8 * dt);
-        z.t += z.dir * z.v * dt / Z.L;
+        travel(z,Z,dt,0,want);
         if ((z.dir > 0 && z.t >= 1) || (z.dir < 0 && z.t <= 0)) { z.t = z.dir > 0 ? 1 : 0; z.ph = 'lower'; z.k = 0; z.to = line.landAt(z.dir); }
         const p = P(z.t, v3); c.x = p.x; c.z = p.z; c.y = p.y - ZIP.hang;
       } else {
@@ -550,15 +674,14 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
         }
       }
       c.yaw = yaw; c.speed = 0; if (c.body) { c.body.y = c.y; c.body.air = false; c.body.vy = 0; c.body.swim = false; }
-      zipGrip(c.p, z.ph === 'slide' || (z.ph === 'lift' && z.k > 0.4), dt);
-      if (z.handle) { z.handle.visible = true; z.handle.position.set(c.x, c.y + ZIP.hang, c.z); z.handle.rotation.y = yawAB; }
+      ridePose(c.p,z,line,z.handle,yaw,dt);
     }
   }
 
   function ride(dt) {
     const line = R.line, Z = line.Z, P = line.P, yawAB = line.yawAB, W = walker.w;
-    dt = Math.min(dt, 0.05);
-    const yaw = R.dir > 0 ? yawAB : yawAB + Math.PI;
+    dt = Math.min(dt, 0.1);
+    let bob = 0;
     const age = performance.now() / 1000 - R.t0;
     if (age >= ZIP.grace && R.ph !== 'lower') {
       if (W.jumpQ || W.zipDrop) { W.jumpQ = false; W.zipDrop = false; return drop(); }
@@ -571,23 +694,18 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
       if (joyBack) { if (revEdge.joy) { revEdge.joy = false; reverse(); } } else revEdge.joy = true;
     } else { W.jumpQ = false; W.zipDrop = false; W.zipRev = false; }
 
+    const yaw = turnYaw(R,dt,R.dir > 0 ? yawAB : yawAB + Math.PI);
     if (R.ph === 'lift') {
       R.k = Math.min(1, R.k + dt / ZIP.lift); const p = P(R.t, v3), e = R.k * R.k * (3 - 2 * R.k);
       W.x = R.x0 + (p.x - R.x0) * e; W.z = R.z0 + (p.z - R.z0) * e;
       W.y = R.y0 + (p.y - ZIP.hang - R.y0) * e; if (R.k >= 1) R.ph = 'slide';
     } else if (R.ph === 'slide') {
-      const a = P(R.t, v3), b = P(Math.min(1, Math.max(0, R.t + R.dir * 0.002)), v4);
-      const run = Math.max(1e-3, Math.hypot(b.x - a.x, b.z - a.z)), slope = (a.y - b.y) / run;
-      // downhill accelerates; uphill / flat uses motorized pulley target
-      if (slope <= 0) R.v += (ZIP.vUp - R.v) * Math.min(1, dt * 1.8);
-      else R.v = Math.min(ZIP.vMax, Math.max(ZIP.vMin, R.v + (ZIP.g * slope * 0.95 - ZIP.drag * R.v * R.v) * dt));
-      R.v = Math.min(ZIP.vMax, Math.max(ZIP.vMin * 0.85, R.v));
-      if (age < 1.1) R.v = Math.max(R.v, ZIP.vMin + (ZIP.vMax - ZIP.vMin) * Math.min(1, age / 0.85) * 0.55);
-      const left = (R.dir > 0 ? 1 - R.t : R.t) * Z.L; if (left < 40) R.v = Math.max(4.5, Math.min(R.v, 4.5 + left * 0.75));
-      R.t += R.dir * R.v * dt / Z.L; R.bob += dt * (4 + R.v * 0.12);
+      travel(R,Z,dt,age);
+      R.bob += dt * (4 + R.v * 0.12);
       if ((R.dir > 0 && R.t >= 1) || (R.dir < 0 && R.t <= 0)) { R.t = R.dir > 0 ? 1 : 0; R.ph = 'lower'; R.k = 0; R.to = line.landAt(R.dir); try { dispatchEvent(new CustomEvent('pfp-zip-land', { detail: { dir: R.dir } })); } catch {} } // [ch3] story hook (a ride finished)
       const p = P(R.t, v3); W.x = p.x; W.z = p.z;
-      W.y = p.y - ZIP.hang + Math.sin(R.bob) * ZIP.bob * Math.min(1, R.v / 16);
+      bob = Math.sin(R.bob)*ZIP.bob*sm(4.5,16,R.v);
+      W.y = p.y - ZIP.hang + bob;
     } else {
       R.k = Math.min(1, R.k + dt / ZIP.lower); const p = P(R.t, v3), e = R.k * R.k * (3 - 2 * R.k), T = R.to;
       W.x = p.x + (T.x - p.x) * e; W.z = p.z + (T.z - p.z) * e;
@@ -610,9 +728,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
         let c = yaw - W.camYaw; c = Math.atan2(Math.sin(c), Math.cos(c)); W.camYaw += c * Math.min(1, dt * 1.35);
       }
     }
-    line.handle.position.set(W.x, W.y + ZIP.hang, W.z);
-    const gripOn = R.ph === 'slide' || (R.ph === 'lift' && R.k > 0.35) || (R.ph === 'lower' && R.k < 0.45);
-    zipGrip(pirate, gripOn, dt); // battle.js sets _zip.free = 'R' while GUN stance aims/fires
+    ridePose(pirate,R,line,line.handle,W.yaw,dt,bob);
     rideCrew(dt);
     return 'ride';
   }

@@ -6,6 +6,7 @@
 // (idle/cannon/steer → Idle, walk → Walk). Not a pet: no follow/wander/badge/face/ownership.
 // Lazy load only — never imported from onfoot/pilly.js, never in preloadList.
 import * as THREE from 'three';
+import { raiderPose, LAND_PILLY_HIT_R } from './raiderMotion.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -397,12 +398,14 @@ function swordMesh(len = 0.86) {   // a cutlass in metres: blade + guard + grip,
 function raiderFit(T) {
   if (T.raider) return T.raider;
   const root = T.root; root.updateMatrixWorld(true);
-  const sb = new THREE.Box3().setFromObject(root, true); let bone = null; root.traverse(o => { if (o.isBone && o.name === 'arm_R') bone = o; });
-  const bp = bone ? new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld) : sb.getCenter(new THREE.Vector3());
-  const ss = sb.getSize(new THREE.Vector3()), frac = bp.clone().sub(sb.min).divide(ss);
+  const sb = new THREE.Box3().setFromObject(root, true);
   // Preserve the independent land-raider asset's existing bake and fit exactly.
-  const lg = (T.raiderLiteLow ??= bakeLite(root, 16, false)).geo; if (!lg.boundingBox) lg.computeBoundingBox(); const lb = lg.boundingBox.clone(), ls = lb.getSize(new THREE.Vector3());
-  return (T.raider = { sb, sh: Math.max(1e-3, ss.y), lb, lh: Math.max(1e-3, ls.y), hand: lb.min.clone().add(frac.multiply(ls)), side: Math.sign(bp.x - (sb.min.x + sb.max.x) / 2) || -1, bone: !!bone });
+  const lg = (T.raiderLiteLow ??= bakeLite(root, 16, false)).geo;
+  if (!lg.boundingBox) lg.computeBoundingBox();
+  const lb = lg.boundingBox;
+  const liteHand = PATROL_HAND_R.clone().sub(sb.min).divide(sb.getSize(new THREE.Vector3()))
+    .multiply(lb.getSize(new THREE.Vector3())).add(lb.min);
+  return (T.raider = { sb, sh: Math.max(1e-3, sb.max.y-sb.min.y), liteHand });
 }
 const _hand = new THREE.Vector3();
 // Measured inside the hand cap of the packed Pilly asset, beyond the arm_R
@@ -412,11 +415,11 @@ const PATROL_HAND_LIFT = new THREE.Vector3(0,0,1), PATROL_HAND_FORWARD = new THR
 export const PILLY_PATROL_PROP_SCALE = .66;
 export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET, armed = false, horde = false } = {}) {
   const T = await template(), F = raiderFit(T), g = new THREE.Group(); g.name = 'pilly-raider';
-  // socket (body-aligned, metres) -> grip (a little out from the arm, a little forward) -> chop (the swing pivot) -> the cutlass
+  // The measured hand is the grip centre and the pivot for the cutlass.
   const socket = new THREE.Group(); socket.name = 'pilly-raider-sword-socket';
   const fitted = horde && !armed;
-  const grip = new THREE.Group(); if (!fitted) grip.position.set(F.side * 0.05, -0.02, 0.09); socket.add(grip);
-  const chop = new THREE.Group(); grip.add(chop); const sw = swordMesh(0.86); sw.rotation.x = 0.35; if (fitted) sw.translateY(-0.075); chop.add(sw);
+  const chop = new THREE.Group(); socket.add(chop);
+  const sw = swordMesh(.86); sw.position.y = -.075; chop.add(sw);
   let mixer = null, actions = {}, cur = '', body = null, fit = null, swordBind = null;
   // The patrol already caps mobile to one marksman. Only that armed actor
   // uses the existing 8.6k-triangle native rig on Low so its grip can move;
@@ -424,10 +427,12 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
   const staticBody = low && !armed;
   if (staticBody) {
     const L = fitted ? T.liteLow : T.raiderLiteLow; if (!L.geo.boundingBox) L.geo.computeBoundingBox();
-    const box = L.geo.boundingBox, k = height / (fitted ? Math.max(1e-3, box.max.y - box.min.y) : F.lh);
+    const box = L.geo.boundingBox, k = height / Math.max(1e-3, box.max.y - box.min.y);
     const m = new THREE.Mesh(L.geo, L.mat); m.name = 'pilly-raider-lite'; m.scale.setScalar(k); m.position.y = -box.min.y * k; m.castShadow = m.receiveShadow = false; g.add(m); body = m;
-    socket.position.set(F.hand.x * k, (F.hand.y - F.lb.min.y) * k, F.hand.z * k); g.add(socket); body.userData.y0 = m.position.y;
-    if (fitted) swordBind = PATROL_HAND_R;
+    g.add(socket); body.userData.y0 = m.position.y;
+    // The non-horde mobile mesh uses a different bake. Transfer the same
+    // hand point by normalized box coordinates and follow its body sway.
+    swordBind = fitted ? PATROL_HAND_R : F.liteHand;
   } else {
     const k = height / F.sh, root = cloneRig(T.root); root.name = 'pilly-raider-rig'; root.scale.setScalar(k); root.position.y = -F.sb.min.y * k; g.add(root); body = root; body.userData.y0 = root.position.y;
     let bone = null; root.traverse(o => { if (o.isBone && o.name === 'arm_R') bone = o; });
@@ -435,15 +440,14 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
     // the socket follows the arm bone's POSITION every frame (body-aligned, metres): the clips' bone rotation / scale never bend or shrink the sword
     g.add(socket); if (bone) {
       g.userData.armBone = bone;
-      if (fitted) swordBind = (T.hordeSwordBind ||= T.root.getObjectByName('arm_R').worldToLocal(T.root.localToWorld(PATROL_HAND_R.clone())));
+      swordBind = (T.hordeSwordBind ||= T.root.getObjectByName('arm_R').worldToLocal(T.root.localToWorld(PATROL_HAND_R.clone())));
     } else socket.position.set(0, height * 0.42, 0);
     if (armed && bone) {
       const { musketGeo, weaponEmpty } = await import('./onfoot/swords.js');
       const prop = new THREE.Mesh(musketGeo(), SWORD_G.musket ||= new THREE.MeshLambertMaterial({ vertexColors:true }));
       prop.name = 'pilly-patrol-musket'; prop.scale.setScalar(PILLY_PATROL_PROP_SCALE); prop.castShadow = prop.receiveShadow = false;
       const hand = new THREE.Group(); hand.name = 'pilly-patrol-right-hand'; g.add(hand,prop);
-      T.root.updateMatrixWorld(true);
-      const bind = T.root.getObjectByName('arm_R').worldToLocal(T.root.localToWorld(PATROL_HAND_R.clone()));
+      const bind = swordBind;
       fit={ hand, prop, bind, weaponEmpty, bone, base:new THREE.Quaternion(), pose:new THREE.Quaternion(),
         lift:new THREE.Quaternion(), forward:new THREE.Quaternion(), point:new THREE.Vector3(),
         fallback:new THREE.Vector3(0,-.014,.365) };
@@ -452,20 +456,62 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
 
   }
   g.userData.pillyRaider = true;
-  const play = (n) => { if (!mixer || cur === n || !actions[n]) return; const a = actions[n], b = actions[cur]; a.reset().fadeIn(0.18).play(); b?.fadeOut(0.18); cur = n; };
-  // st: { moving, chase, swing (0..0.45 s left of a swing), dt, t, still }
+  const play = (n) => {
+    if (!mixer || cur === n || !actions[n]) return;
+    const a = actions[n], b = actions[cur];
+    a.reset().play();
+    if (b) {
+      if (cur !== 'Idle' && n !== 'Idle') a.time = b.time / b.getClip().duration * a.getClip().duration;
+      a.crossFadeFrom(b,.14,false);
+    }
+    cur = n;
+  };
+  // Always undo our previous frame before sampling. A Three mixer may skip
+  // constant tracks, which would otherwise accumulate the procedural turn.
+  const joint = (name) => {
+    const bone = mixer && body.getObjectByName(name);
+    return bone && { bone, base:bone.quaternion.clone() };
+  };
+  const arm = joint('arm_R'), free = joint('arm_L'), torso = joint('body');
+  const joints = [arm,free,torso].filter(Boolean), motion = {};
+  const delta = new THREE.Quaternion(), angles = new THREE.Euler();
+  const rotate = (part,x,y,z) => {
+    if (part) part.bone.quaternion.premultiply(delta.setFromEuler(angles.set(x,y,z,'YXZ')));
+  };
+  let gait = 0, stride = 0;
   function update(st) {
+    const dt = st.dt || 0, t = st.t || 0;
+    const { coil,drive,follow,flinch } = raiderPose(motion,st.swing,st.windup,st.hitT);
+    const yaw = -.43*coil + .38*drive + .24*follow + .10*flinch;
+    const pitch = -.085*coil + .13*drive - .19*flinch;
     if (mixer) {
-      if(fit) fit.bone.quaternion.copy(fit.base);
-      play(st.moving ? (st.chase ? 'Run' : 'Walk') : 'Idle'); mixer.update(st.dt || 0);
-      if(fit) fit.base.copy(fit.bone.quaternion);
-      const bone = g.userData.armBone; if (bone) { g.updateWorldMatrix(true, false); body.updateMatrixWorld(true); if (swordBind) bone.localToWorld(_hand.copy(swordBind)); else bone.getWorldPosition(_hand); g.worldToLocal(_hand); socket.position.copy(_hand); } }
-    else if (body) { const t = st.t || 0; body.position.y = body.userData.y0 + (st.moving ? Math.abs(Math.sin(t * 9)) * 0.07 : Math.sin(t * 2.2) * 0.012); body.rotation.z = st.moving ? Math.sin(t * 9) * 0.06 : 0; }
-    if (staticBody && swordBind) { body.localToWorld(_hand.copy(swordBind)); g.worldToLocal(_hand); socket.position.copy(_hand); }
-    // the chop: raised (-1.5) -> down through the target (+0.9) over the 0.45 s swing; guard stance otherwise
-    const s = st.swing > 0 ? 1 - st.swing / 0.45 : -1;
-    chop.rotation.x = s >= 0 ? (s < 0.35 ? -0.4 - s / 0.35 * 1.1 : -1.5 + (s - 0.35) / 0.65 * 2.4) : -0.25 + (st.still ? 0.05 * Math.sin((st.t || 0) * 2.3) : 0);
-    chop.rotation.z = s >= 0 ? -0.35 : -0.15;
+      for (const j of joints) j.bone.quaternion.copy(j.base);
+      play(st.moving ? (st.chase ? 'Run' : 'Walk') : 'Idle');
+      mixer.update(dt);
+      for (const j of joints) j.base.copy(j.bone.quaternion);
+      rotate(torso,pitch,yaw,.09*flinch-.04*drive);
+      // Carry the weapon out from the body and roll the free arm back as
+      // the leading shoulder drives the blade through the target.
+      rotate(arm,0,.09-.36*coil+.83*drive+.27*follow,-.12-1.02*coil-.23*drive+.39*follow+.22*flinch);
+      rotate(free,0,-.56*coil+.54*drive,.33*coil-.18*drive-.29*flinch);
+      if (fit) fit.base.copy(fit.bone.quaternion);
+      if (arm) arm.bone.localToWorld(_hand.copy(swordBind));
+    } else {
+      gait += ((st.moving ? 1 : 0)-gait) * (1-Math.exp(-dt*14));
+      stride += dt*(st.chase ? 9 : 5)*gait;
+      const step = Math.sin(stride) * gait;
+      body.rotation.set(pitch+.055*gait,yaw+.05*step,.058*step+.085*flinch,'YXZ');
+      // Rotate about the soles in either bake, whose local origins differ.
+      body.position.set(0,body.userData.y0,0).applyQuaternion(body.quaternion);
+      body.position.y += .058*Math.abs(step) + .008*(1-gait)*Math.sin(t*2.2);
+      body.localToWorld(_hand.copy(swordBind));
+    }
+    if (swordBind) socket.position.copy(g.worldToLocal(_hand));
+    const breath = st.still ? .04*Math.sin(t*2.3) : 0;
+    // +Y blade, +Z facing. Local yaw converges toward centre as the pitch
+    // crosses horizontal, then the edge carries low across the body.
+    chop.rotation.set(.36 + breath - 1.06*coil + 1.02*drive + .62*follow - .32*flinch,
+      .11 - .58*coil + .28*drive + .49*follow, .14 + .43*coil - .12*drive - .32*follow,'YXZ');
   }
   // Applied after locomotion each frame. No simulation or hit origin is
   // sampled from this pose; the existing enemy attack decides when to play it.
@@ -473,21 +519,30 @@ export async function makePillyRaider({ low = false, height = AI_PILLY_H_TARGET,
     if(!fit)return;
     const { hand,prop,bind,weaponEmpty,bone,base,pose,lift,forward,point,fallback }=fit;
     const p=THREE.MathUtils.clamp(progress,0,1), aim=mode==='aim', fire=mode==='fire', reload=mode==='reload', melee=mode==='melee';
-    const recoil=fire ? Math.sin(p*Math.PI)*(1-p*.38) : 0;
-    const raise=aim||fire ? (aim ? .92+.14*p : 1.06+recoil*.22) : reload ? .37+.33*Math.sin(p*Math.PI) : .08;
-    const across=aim||fire ? .82 : reload ? .56 : .17;
+    const recoil=fire ? smooth(0,.18,p)*(1-smooth(.18,1,p)) : 0;
+    const shoulder=aim ? smooth(0,.53,p) : fire ? 1 : reload ? 1-smooth(0,.28,p) : 0;
+    const load=reload ? Math.sin(p*Math.PI) : 0;
+    const raise=.08+.98*shoulder+.24*recoil+.50*load;
+    const across=.17+.65*shoulder+.39*load;
     pose.copy(base);
     if(!melee) pose.premultiply(forward.setFromAxisAngle(PATROL_HAND_FORWARD,across)).premultiply(lift.setFromAxisAngle(PATROL_HAND_LIFT,-raise));
     bone.quaternion.copy(pose);
     bone.localToWorld(point.copy(bind)); g.worldToLocal(point); hand.position.copy(point);
-    prop.rotation.set(aim||fire ? Math.max(-.28,Math.min(.28,pitch))-.31*recoil : reload ? .42+.50*Math.sin(p*Math.PI) : .42, reload ? -.44*Math.sin(p*Math.PI) : 0, aim||fire ? 0 : -.10);
+    prop.rotation.set(.42*(1-shoulder) + Math.max(-.28,Math.min(.28,pitch))*shoulder - .31*recoil + .50*load,
+      -.44*load, -.10*(1-shoulder));
     const grip=weaponEmpty('musket','rusty','grip_r') || fallback;
     prop.position.copy(hand.position).sub(point.copy(grip).multiplyScalar(PILLY_PATROL_PROP_SCALE).applyQuaternion(prop.quaternion));
     prop.visible=!melee; sw.visible=melee;
   }
+  update({ still: true });
   if(fit) setWeaponPose();
-  if (fitted) update({ still: true });
   // The packed model's central head/torso spans ~±0.53 m at 1.75 m, excluding tiny limbs.
-  const hordeRadius = swordBind ? 0.54 * height / AI_PILLY_H_TARGET : undefined;
-  return { root: g, update, socket, sword: sw, low, hordeRadius, tris: staticBody ? (fitted ? T.liteLow : T.raiderLiteLow).tris : T.triangles, ...(fit?{setWeaponPose,musket:fit.prop}:{}), dispose: () => { mixer?.stopAllAction(); mixer?.uncacheRoot?.(body); } };
+  const hitRadius = LAND_PILLY_HIT_R * height / AI_PILLY_H_TARGET;
+  const hordeRadius = fitted && swordBind ? hitRadius : undefined;
+  return { root: g, update, socket, sword: sw, low, hitRadius, hordeRadius, tris: staticBody ? (fitted ? T.liteLow : T.raiderLiteLow).tris : T.triangles, ...(fit?{setWeaponPose,musket:fit.prop}:{}), dispose: () => {
+    if (mixer) {
+      mixer.stopAllAction(); mixer.uncacheRoot(body);
+      body.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); });
+    }
+  } };
 }

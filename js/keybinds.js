@@ -6,12 +6,13 @@ export const ACTIONS = [
   ['firePort', 'Fire port (left)', ['KeyQ', 'Mouse4']], ['fireStar', 'Fire starboard (right)', ['KeyE', 'MouseR']],
   ['anchor', 'Anchor', ['Space', '']], ['camera', 'Reset camera', ['KeyC', '']], ['shop', 'Shop', ['KeyU', 'KeyB']],
   ['sprint', 'Sprint (on foot, hold)', ['ShiftLeft', 'ShiftRight']],
+  ['crouch', 'Crouch / slide while sprinting', ['ControlLeft', '']],
   ['menu', 'Battle Royale menu', ['Tab', '']], ['pause', 'Pause', ['KeyP', '']], ['sound', 'Sound on/off', ['KeyN', '']], ['full', 'Fullscreen', ['KeyF', '']],
   ['map', 'Island map (harbor)', ['KeyM', '']], ['jump', 'Jump (on foot)', ['Space', '']], // [v106] M = map (sound moved to N), Space = jump on foot
   ['weapon', 'Switch weapon (on foot)', ['KeyQ', '']], ['inventory', 'Inventory (harbor)', ['KeyI', '']], // [v339] Tab = menu only; Q cycles weapon on foot (sea Q = firePort via CTX); I = inventory
 ];
 // [v106]/[v339] actions that only ever fire in one mode can share a key with the other mode (Space: anchor at sea, jump on foot; Q: firePort at sea, weapon on foot; E: fireStar at sea, prompt on foot)
-const CTX = { anchor: 'sea', firePort: 'sea', fireStar: 'sea', jump: 'foot', sprint: 'foot', weapon: 'foot' };
+const CTX = { anchor: 'sea', firePort: 'sea', fireStar: 'sea', jump: 'foot', sprint: 'foot', crouch: 'foot', weapon: 'foot' };
 const clash = (a, b) => !(CTX[a] && CTX[b] && CTX[a] !== CTX[b]);
 const KEY = 'pfp_keys_v1', RESERVED = new Set(['Escape', 'MouseL']); // left click = camera drag / orbit
 // [mouse binds] mouse buttons bind like keys: 'MouseM' (wheel click), 'MouseR' (right), 'Mouse4' (side / back), 'Mouse5' (side / forward)
@@ -53,7 +54,7 @@ export function controlsLine(short = false) {
   const steer = `${keyName(binds('left')[0])}/${keyName(binds('right')[0])}${binds('left')[1] && binds('right')[1] ? ` or ${keyName(binds('left')[1])}/${keyName(binds('right')[1])}` : ''}`;
   const sail = `${keyName(binds('sailUp')[0])}/${keyName(binds('sailDown')[0])}`, fire = `${both('firePort')}/${both('fireStar')}`;
   return short ? `${steer} steer · ${sail} sails · ${fire} broadsides · ${both('anchor')} anchor · drag to look · wheel zoom`
-    : `${steer} steer · ${sail} raise/lower sails · ${fire} fire port/starboard · ${both('anchor')} anchor · ${both('camera')} camera · ${both('sound')} sound · ${both('map')} island map · ${both('jump')} jump (on foot) · hold ${both('sprint')} sprint (on foot) · drag mouse to orbit · wheel to zoom`;
+    : `${steer} steer · ${sail} raise/lower sails · ${fire} fire port/starboard · ${both('anchor')} anchor · ${both('camera')} camera · ${both('sound')} sound · ${both('map')} island map · ${both('jump')} jump (on foot) · hold ${both('sprint')} sprint (on foot) · ${both('crouch')} crouch / slide · drag mouse to orbit · wheel to zoom`;
 }
 
 // [mouse binds] mouse buttons (not left) act as keys: a synthetic keydown / keyup with code 'MouseR' etc., so every key handler
