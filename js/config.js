@@ -127,10 +127,10 @@ export const HARBOR_GOLD_BASE = 5;        // gold per harbor AI kill at L = 0
 export const HARBOR_SCALE_PER_LV = 0.137; // +13.7% AI HP / gold per total upgrade level (L 42 ≈ ×6.75)
 export const HARBOR_SIZE_PER_LV = 0.01;   // +1% AI hull size per level (L 42 ≈ ×1.42; the hitbox scales with it)
 export const HARBOR_DMG_PER_LV = 0.03;    // [v93] +3% AI cannon damage per level (L 42 ≈ ×2.26; was +2%, ×1.84)
-export const HARBOR_HP_PER_LV = 0.2;      // [v93] AI hull HP grows +20% per level (L 42 ≈ ×9.4; was the gold rate 13.7%, ×6.75): keeps pace with the stronger upgrades
+export const HARBOR_HP_PER_LV = 0.17;     // Harbor AI hull growth only: +17% per level (L 44 ≈ ×8.48); upgrades should still feel effective
 // [v93] harbor AI get sharper as you grow (f = L / 44): reload 4.75 s -> 3.2 s, accuracy 0.6 -> 0.8, speed +0 -> +25%,
 // fire range 70 -> 90 m, and more of them: 3 ships (L 0-14), 4 (L 15-29), 5 (L 30+). Early harbor stays as easy as before.
-export const HARBOR_AI = { reload: [3.9, 2.65], accuracy: [0.73, 0.88], speed: 0.285, fireR: [88, 108], countBase: 3, countPerLv: 1 / 15, countMax: 5, hpMul: 2.15 }; // [sail-around] BANKSY: a bit harder — ~+23% HP, faster/sharper broadsides, slightly quicker close
+export const HARBOR_AI = { reload: [3.9, 2.65], accuracy: [0.73, 0.88], speed: 0.285, fireR: [88, 108], countBase: 3, countPerLv: 1 / 15, countMax: 5, hpMul: 2.0 }; // Harbor AI hulls: 7% less at L0, 19.5% less at L44; AI accuracy, reload, speed and count unchanged
 // [v94] HARBOR BOSS (BANKSY): one at a time, every 3-5 min of harbor time (alive, not spectating). The Waves boss hull, ×1.25,
 // scaled like the harbor AI at your level L but ×4 HP, ×1.1 cannon damage, 5-7 guns a side (AI: 2), +0.05 accuracy,
 // barrages; never flees. Sinking it drops ×2.4 the harbor kill pay (= the old ×8 of the old ×3 pay, and the original ×12 of the ×2 pay) (holder ×2 applies on pickup, like all earned gold).

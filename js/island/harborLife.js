@@ -1,0 +1,120 @@
+// Ambient residents are visual-only: use the existing native pirate rigs, live
+// sky clock and walkable harbor surface. No player interaction or authority.
+import * as T from 'three';
+import { skyPhase } from '../skyCycle.js';
+import { pirateFigure } from '../pirates.js';
+import { setBodyLook } from '../pirateGear.js';
+import { rig, arm, eul } from '../onfoot/swimPose.js';
+export const HARBOR_RESIDENTS = [
+ {id:'mara',role:'shop',female:true,look:['shirt','bandana',3,5],path:[[-49,-26],[-49,-33.6],[-47,-33.6],[-47,-42],[-49,-42.9]]},
+ {id:'inez',role:'shop',female:true,look:['coat','none',7,1],path:[[-39,-26],[-39,-32],[-38.5,-42.4]]},
+ {id:'tobias',role:'shop',look:['shirt','tricorn',5,4],path:[[19.5,-26],[19.5,-32],[20.5,-36.9]]},
+ {id:'bea',role:'shop',female:true,look:['shirt','none',2,3],path:[[47,-26],[47,-34.2]]},
+ {id:'otto',role:'shop',look:['coat','bicorne',4,2],path:[[73.2,-26],[73.2,-34.2]]},
+ {id:'fin',role:'fish',look:['shirt','bandana',6,1],path:[[6,12],[6,25],[6,55.8]]},
+ {id:'lena',role:'fish',female:true,look:['shirt','none',4,4],path:[[58,12],[58,25],[58,55.8]]},
+ {id:'barnaby',role:'work',look:['tank','bandana',8,2],path:[[-46,10],[-46,25],[-46,48]]},
+ {id:'ada',role:'work',female:true,look:['shirt','bandana',5,1],path:[[-98,10],[-98,25],[-98,48]]},
+ {id:'eli',role:'walk',look:['coat','none',4,3],path:[[12,-26],[35,-26],[56,-26],[86,-26]]},
+ {id:'rosa',role:'social',female:true,look:['coat','tricorn',7,4],path:[[20,-16],[20,-10],[43,-10],[43,-17]]},
+ {id:'jack',role:'social',look:['shirt','bicorne',2,5],path:[[48,-12],[58,-12],[75,-12]]},
+];
+const DAY=24;
+export function harborBudget(quality){return quality==='low'?3:quality==='ultra'?7:5;}
+export function dutyFor(role,hour,offset=0){
+ const h=((hour+offset)%DAY+DAY)%DAY;
+ if(role==='fish') return h>=4.5&&h<12.5||h>=15&&h<18.5?'fish':h>=22||h<4?'off':'rest';
+ if(role==='shop') return h>=8&&h<18?'shop':h>=18&&h<21?'drink':h>=21||h<6.5?'off':'rest';
+ if(role==='work') return h>=6&&h<18?'work':h>=18&&h<21?'drink':h>=23||h<5?'off':'rest';
+ if(role==='social')return h>=17&&h<23?'drink':h>=8&&h<17?'walk':'off';
+ return h>=7&&h<22?'walk':'off';
+}
+export function routeFrom(path,convert=(x,z)=>[x,z]){
+ const points=path.map(([x,z])=>convert(x,z)),cum=[0];
+ for(let i=1;i<points.length;i++)cum.push(cum[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+ return {points,cum,length:cum.at(-1)};
+}
+export function routePoint(route,distance,out={}){
+ const d=Math.max(0,Math.min(route.length,distance));let i=1;while(i<route.cum.length-1&&d>route.cum[i])i++;
+ const a=route.points[i-1],b=route.points[i],len=route.cum[i]-route.cum[i-1],f=len>0?(d-route.cum[i-1])/len:0;
+ out.x=a[0]+(b[0]-a[0])*f;out.z=a[1]+(b[1]-a[1])*f;out.yaw=Math.atan2(b[0]-a[0],b[1]-a[1]);return out;
+}
+export function makeResident(def,route,i,hour){
+ const offset=((i*29)%9-4)*.14,duty=dutyFor(def.role,hour,offset),cycle=duty==='shop'||duty==='work'||duty==='walk';
+ const d=duty==='fish'||(duty==='drink'&&def.role==='social')?route.length:cycle?route.length*((i*.37)%1):0;
+ return {def,route,offset,d,goal:duty==='fish'||cycle||(duty==='drink'&&def.role==='social')?route.length:0,duty,wait:0,position:routePoint(route,d),moving:false,version:0,visible:false,fig:null,y:0,yaw:0,checkedAt:-Infinity};
+}
+export function stepResident(a,hour,dt){
+ const duty=dutyFor(a.def.role,hour,a.offset),cycle=duty==='shop'||duty==='work'||duty==='walk';
+ if(duty!==a.duty){a.duty=duty;a.wait=0;a.goal=duty==='fish'||cycle||(duty==='drink'&&a.def.role==='social')?a.route.length:0;}
+ a.wait=Math.max(0,a.wait-dt);const delta=a.goal-a.d,speed=a.def.role==='work'?1.2:1.45;
+ const advance=Math.min(Math.abs(delta),dt*speed); a.moving=advance>1e-5;
+ a.d+=Math.sign(delta)*advance;routePoint(a.route,a.d,a.position);
+ if(a.moving)a.yaw=a.position.yaw+(delta<0?Math.PI:0);
+ if(Math.abs(a.goal-a.d)<1e-5){
+   if(a.moving){a.wait=duty==='shop'?(a.goal===0?7:24):duty==='work'?7:duty==='walk'?5:0;a.moving=false;}
+   if(cycle&&a.wait<=0)a.goal=a.goal===0?a.route.length:0;
+ }
+ a.action=a.moving?(duty==='work'&&delta>0?'carry':'walk'):duty==='fish'&&a.d>=a.route.length-.02?'fish':duty==='drink'?'drink':duty==='shop'&&a.d>=a.route.length-.02?'shop':'idle';
+ if(!a.moving&&a.action==='fish')a.yaw=routePoint(a.route,a.route.length,a.position).yaw;
+ if(!a.moving&&a.action==='shop')a.yaw=routePoint(a.route,a.route.length,a.position).yaw;
+ a.active=duty!=='off'||a.d>.02;return a;
+}
+function createProps(){
+ const wood=new T.MeshStandardMaterial({color:0x593727,roughness:.84}),metal=new T.MeshStandardMaterial({color:0xb99557,roughness:.38,metalness:.5});
+ const rodGeo=new T.CylinderGeometry(.012,.031,1.9,6),reelGeo=new T.CylinderGeometry(.071,.071,.045,8),mugGeo=new T.CylinderGeometry(.075,.06,.15,9),crateGeo=new T.BoxGeometry(.43,.35,.32),strapGeo=new T.BoxGeometry(.038,.36,.33);
+ const lineMat=new T.LineBasicMaterial({color:0xa7b2a9,transparent:true,opacity:.74});
+ function prop(){const root=new T.Group(),rod=new T.Group(),mug=new T.Group(),box=new T.Group();
+ const pole=new T.Mesh(rodGeo,wood);pole.position.y=.89;rod.add(pole);const reel=new T.Mesh(reelGeo,metal);reel.rotation.z=Math.PI/2;reel.position.y=.14;rod.add(reel);
+ const cup=new T.Mesh(mugGeo,wood);cup.position.y=.07;mug.add(cup);const band=new T.Mesh(reelGeo,metal);band.position.y=.07;band.rotation.x=Math.PI/2;band.position.x=.075;mug.add(band);
+ box.add(new T.Mesh(crateGeo,wood));for(const x of [-.13,.13]){const s=new T.Mesh(strapGeo,metal);s.position.x=x;box.add(s);}
+ const cordGeo=new T.BufferGeometry();cordGeo.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(6),3));const cord=new T.Line(cordGeo,lineMat);cord.frustumCulled=false;root.add(rod,mug,box,cord);root.visible=false;return {root,rod,mug,box,cord,dispose:()=>cordGeo.dispose()};}
+ return prop;
+}
+function installActivity(p,fig,a,props){
+ const r=rig(p);if(!r)return;const {B,R,dir}=r,S=Object.fromEntries(['upperarm.R','forearm.R','upperarm.L','forearm.L','head'].map(k=>[k,new T.Quaternion()]));
+ const hand=new T.Vector3(),right=new T.Vector3(),left=new T.Vector3(),tip=new T.Vector3();let elapsed=0,last='';
+ function handPoint(side,into){const b=B['forearm.'+side];const s=side==='R'?-1:1;into.set(s*b.position.length()*.88,0,0);b.localToWorld(into);fig.worldToLocal(into);return into;}
+ p.addPost('harborResident',function(dt){
+  if(!fig.visible)return;elapsed+=Math.min(.1,dt);const mode=a.action;const changed=mode!==last;if(changed){last=mode;elapsed=0;}
+  const fish=mode==='fish',drink=mode==='drink',carry=mode==='carry',shop=mode==='shop';
+  props.root.visible=fish||drink||carry;props.rod.visible=props.cord.visible=fish;props.mug.visible=drink;props.box.visible=carry;
+  if(!(fish||drink||carry||shop))return;
+  if(fish){const pull=Math.max(0,Math.sin(elapsed*1.2))**7;arm(S,R,dir,'R',.38,-.36+.22*pull,.85,.74+.58*pull);arm(S,R,dir,'L',.4,-.52,.75,.54);}
+  else if(drink){const sip=Math.max(0,Math.sin(elapsed*.58))**8;arm(S,R,dir,'R',.36,-.64+.67*sip,.53,.84+.91*sip);eul(S,R,'head',-.11*sip,0,0);B.head.quaternion.slerp(S.head,.8);}
+  else if(carry){arm(S,R,dir,'R',.34,-.43,.8,1.22);arm(S,R,dir,'L',.34,-.43,.8,1.22);}
+  else {const g=Math.max(0,Math.sin(elapsed*.8))**3;arm(S,R,dir,'R',.6,-.74+.28*g,.22+.6*g,.4+.8*g);eul(S,R,'head',.13+.08*Math.sin(elapsed*.9),.24*Math.sin(elapsed*.48),0);B.head.quaternion.slerp(S.head,.72);}
+  const bones=fish||carry?['upperarm.R','forearm.R','upperarm.L','forearm.L']:['upperarm.R','forearm.R'];for(const k of bones)B[k].quaternion.slerp(S[k],.86);
+  p.root.updateMatrixWorld(true);handPoint('R',right);
+  if(fish){props.rod.position.copy(right);props.rod.rotation.x=.95+.12*Math.sin(elapsed*1.1);props.rod.updateMatrix();tip.set(0,1.83,0).applyMatrix4(props.rod.matrix);const a=props.cord.geometry.attributes.position;a.setXYZ(0,tip.x,tip.y,tip.z);a.setXYZ(1,tip.x,-1.5,tip.z+3.4);a.needsUpdate=true;}
+  else if(drink)props.mug.position.copy(right);
+  else if(carry){handPoint('L',left);props.box.position.copy(hand.copy(right).add(left).multiplyScalar(.5));props.box.position.z+=.08;}
+ },7);
+}
+export function createHarborLife({parent,layout,quality,ground,water,blocked,makeFigure=pirateFigure,clock=skyPhase}){
+ const group=new T.Group();group.name='harbor_daily_life';group.userData.live=true;parent.add(group);
+ const limit=harborBudget(quality),radius=quality==='low'?42:quality==='ultra'?84:68;const init=clock()*24;
+ const residents=HARBOR_RESIDENTS.map((d,i)=>makeResident(d,routeFrom(d.path,(x,z)=>layout.footToHarbor(...layout.CO.t2w(x,z))),i,init));
+ let props=null,last=-1,lastBuild=-Infinity,hour=init,phaseCheck=-Infinity,frame=0;
+ const chosen=[];
+ function release(a){if(a.fig){a.fig.userData.dispose?.();a.fig.removeFromParent();a.props?.dispose();a.fig=a.props=null;}a.visible=false;}
+ function build(a){props??=createProps();const [outfit,hat,skin,hair]=a.def.look;const prop=props();a.props=prop;
+  a.fig=makeFigure({low:true,v8Display:quality!=='low',female:!!a.def.female,height:1.7+(a.def.id.length%3)*.045,clip:'idle',gear:{outfit,hat,pants:'classic_pants',boots:'boots_classic',outfitColor:1+(a.def.id.charCodeAt(0)%12)},onReady:(p,dressed)=>{if(!a.fig)return;setBodyLook(p,{skinColor:skin,hairColor:hair,eyeColor:2});installActivity(p,a.fig,a,prop);const trim=()=>p.root.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=false;});trim();Promise.resolve(dressed).then(trim).catch(()=>{});}});
+  a.fig.name='harbor_resident_'+a.def.id;a.fig.userData.harborResident=true;a.fig.add(prop.root);group.add(a.fig);a.fig.visible=false;
+ }
+ function update(cam,t){if(!cam||!Number.isFinite(t))return;const dt=last<0?0:Math.max(0,Math.min(.1,t-last));last=t;
+   if(t-phaseCheck>.5||t<phaseCheck){phaseCheck=t;hour=clock()*24;}
+   for(const a of residents)stepResident(a,hour,dt);
+   if(frame++%5===0){chosen.length=0;for(const a of residents){const d2=(a.position.x-cam.x)**2+(a.position.z-cam.z)**2;// Retain a resident across the distance threshold so adjacent actors do not
+       // repeatedly evict and rebuild one another while the camera walks past.
+       const r=radius+(a.fig?8:0);if(a.active&&cam.y<28&&d2<r*r)chosen.push({a,d2:Math.max(0,Math.sqrt(d2)-(a.fig?6:0))});}
+     chosen.sort((a,b)=>a.d2-b.d2);chosen.length=Math.min(limit,chosen.length);const selected=new Set(chosen.map(q=>q.a));
+     for(const a of residents)if(a.fig&&!selected.has(a))release(a);
+     if(t-lastBuild>.24){const next=chosen.find(q=>!q.a.fig);if(next){build(next.a);lastBuild=t;}}
+   }
+   for(const {a} of chosen){const f=a.fig;if(!f)continue;if(t-a.checkedAt>.2||t<a.checkedAt){a.checkedAt=t;const {x,z}=a.position,y=ground(x,z),w=water(x,z);a.visible=Number.isFinite(y)&&(w==null||w<y-.15)&&!blocked(x,z);a.y=y;}
+     if(!a.visible||!a.active||!Number.isFinite(a.y)){f.visible=false;continue;}f.visible=true;f.position.set(a.position.x,a.y+.012,a.position.z);const angle=Math.atan2(Math.sin(a.yaw-f.rotation.y),Math.cos(a.yaw-f.rotation.y));f.rotation.y+=angle*Math.min(1,dt*9);f.userData.harborAction=a.action;const p=f.userData.v4;if(p)p.play(a.moving?'walk':'idle',{timeScale:a.def.role==='work'?.8:1,fade:.18});
+   }
+ }
+ return {update,residents,group,limit,dispose(){for(const a of residents)release(a);group.removeFromParent();}};
+}

@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v894'; // Reuse the release cache and stream equipped gear first.
+const VERSION = 'pfp-v895'; // Reuse the release cache and stream equipped gear first.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -198,7 +198,7 @@ const SHELL = [
   "./js/dock/layout.js",
   "./js/dock/berthSync.js", "./js/dock/eastPort.js", "./js/island/eastLanding.js", "./js/island/eastQuay.js", "./js/island/eastTrail.js",
   "./js/dock/safe.js",
-  "./js/dock/world.js", "./js/dock/weatherShelter.js",
+  "./js/dock/world.js", "./js/dock/weatherShelter.js", "./js/island/harborLife.js",
   "./js/dock/plaza.js",
   "./js/dock/storyMissions.js", // [story-missions] chapter 1 contacts + missions (local only)
   "./js/dock/chapters.js", "./js/dock/storyCourse.js", "./js/dock/storyJournal.js", "./js/dock/questPay.js",
