@@ -66,7 +66,7 @@ export function syncCarry(p, gear, body) {
   const crew = gear?.carryCrew === 1, key = [sw, mu, hand, crew].join('|'); const st = p.carry || (p.carry = { key: '', sword: null, musket: null, armedSword: false, armedMusket: false, sig: '', t: 0, swV: -1, muV: -1 });
   body.userData.carryState = st; if (p.scene) p.scene.userData.carryState = st;
   if (st.key === key) return; st.key = key; const low = p.lod === 'lo';
-  if (sw || mu) loadWeaponModels(low);
+  if (sw || mu) loadWeaponModels(low, { sword: sw, musket: mu });
   if (st.sword) { st.sword.removeFromParent(); st.sword = null; }
   if (st.musket) { st.musket.removeFromParent(); st.musket = null; }
   if (sw) { const fb = boneOf(body, 'forearm' + hand); if (fb) { const m = weaponMesh(swordGeo(sw), low, sw === 'blade_gold'); m.visible = false; m.userData.side = hand; m.userData.id = sw; fb.add(m); st.sword = m; st.swordPlaced = false; st.hand = fb; st.hip = boneOf(body, 'root'); st.holstered = false; st.holsterT = null; st.handT = null; } }

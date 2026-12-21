@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v887'; // Faster harbor entry and steadier island LOD.
+const VERSION = 'pfp-v888'; // Reuse the release cache and stream equipped gear first.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -653,6 +653,18 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
+// Share the current worker's cache handle across concurrent module requests.
+// Install and migration still open their own named caches. Recover if opening
+// failed (e.g. storage temporarily unavailable) instead of pinning a rejection.
+let fetchCache;
+function releaseCache() {
+  if (!fetchCache) fetchCache = caches.open(VERSION).catch(error => {
+    fetchCache = null;
+    throw error;
+  });
+  return fetchCache;
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -663,7 +675,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
   // [perf v461] pages, sw.js and Range (media) requests: network-first as before (fresh when online), cache fallback offline
   const live = () => fetch(req, { cache: 'no-cache' }).then(res => { // revalidate (cheap 304s)
-    if (res.ok && res.status === 200) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)).catch(() => {}); }
+    if (res.ok && res.status === 200) { const copy = res.clone(); releaseCache().then(c => c.put(req, copy)).catch(() => {}); }
     return res;
   });
   if (req.mode === 'navigate' || req.headers.has('range') || /\/sw\.js$/.test(url.pathname) || /[?&]nocache=1(&|$)/.test(url.search)) {
@@ -674,11 +686,11 @@ self.addEventListener('fetch', (e) => {
   // module revalidations four seconds into a session. A new VERSION installs
   // a fresh shell, then claims clients. Navigation and explicit refresh still
   // go through the network-first branch above.
-  e.respondWith(caches.open(VERSION).then(c => c.match(req)).then(hit => {
+  e.respondWith(releaseCache().then(c => c.match(req)).then(hit => {
     if (!hit) return live().catch(() => caches.match(req, { ignoreSearch: true }).then(h => h || caches.match('./index.html')));
     const longCache = /\/(assets|vendor)\//.test(url.pathname) || /\.(m?js|css)$/.test(url.pathname);
     if (!longCache && !REVAL.has(req.url)) { REVAL.add(req.url); e.waitUntil(new Promise(r => setTimeout(r, 4000)).then(() => fetch(req, { cache: 'no-cache', priority: 'low' })).then(res => {
-      if (res.ok && res.status === 200) return caches.open(VERSION).then(c => c.put(req, res)); }).catch(() => {})); }
+      if (res.ok && res.status === 200) return releaseCache().then(c => c.put(req, res)); }).catch(() => {})); }
     return hit;
   }).catch(() => live()));
 });

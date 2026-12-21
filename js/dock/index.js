@@ -1078,7 +1078,7 @@ export async function createDock(ctx) {
       } crewF?.update(dt, camera); petF?.update(dt, walker.w, { camera, pirateObj: pirate.object, petId: getLocalGear().parrot }); if (pillyF) { if (pillyS?.show) pillyF.update(dt, walker.w, { camera, hide: !!shipHull?.inHull || !!houses?.inHouse }); else if (pillyF.active) pillyF.exit(); }
       if (!walker.freeSwim.active) world.foot.areas?.onPlayer(layout.harborToFoot(walker.w.x, walker.w.z), game.t, areaApi); // [island-rework] traps / leaving the dock
       const W = walker.w, b = docking.berth;
-      let best = null, bd = 1e9;
+      let best = null;
       let skinAct = null; // [dock-skin] BANKSY 8:42 PM: E = BOARD SHIP, Q = CHANGE SKIN at your own berth (phone: a 2nd button, pad: X)
       // [board-anywhere] BANKSY t1722u "make it so they can board their ship anywhere around it": the berth's step-ashore spot, OR within
       // BOARD_REACH.hull m of your moored hull (js/hullReach.js oriented box: bow, stern, port, starboard), on the pier or swimming beside it
@@ -1104,7 +1104,10 @@ export async function createDock(ctx) {
       else if (houses?.inHouse) { const hp = houses.prompts({ onFoot: true, W }); const a = hp?.a || (hp && { label: hp.label, key: hp.key || 'E', primary: !!hp.primary, tag: hp.tag }); const b = hp?.b || null; setActs(a ? { label: a.label, key: a.key || 'E', primary: !!a.primary, fn: () => houses.act(a.tag, { door: hp.door }) } : null, b ? { label: b.label, key: b.key || 'Q', primary: !!b.primary, fn: () => houses.act(b.tag) } : null); skinPick.close(); }
       else {
         if (!best) { const mb = moveBerthNear(W); if (mb) best = { label: `MOVE SHIP HERE · ${berthLabel(mb)}`, pad: 'A', fn: () => moveShipTo(mb) }; }   // [berth-move]
-        if (!best) for (const q of [...layout.interact, ...world.footInteract, ...(zip?.spots || [])]) { if (q.used || q.src?.hidden?.() || (q.src?.id==='lagoon_grotto' && Number.isFinite(q.src.yReach) && Math.abs(W.y-q.src.y)>q.src.yReach)) continue; /* [wish] a spot that is switched off */ const d = Math.hypot(q.x - W.x, q.z - W.z); if (d < (q.r || 3) && (d < bd || q.kind === 'story_step')) { bd = q.kind === 'story_step' ? -1 : d; best = { label: story?.label(q) || (q.src?.area && world.foot.areas?.label(q.src)) || treasure.label(q) || q.label, fn: () => interact(q) }; } }
+        if (!best) {
+          const q = nearestHarborPrompt(W, layout.interact, world.footInteract, zip?.spots);
+          if (q) best = { label: story?.label(q) || (q.src?.area && world.foot.areas?.label(q.src)) || treasure.label(q) || q.label, fn: () => interact(q) };
+        }
         if (!best && lootBags?.on) { const lp = lootBags.prompts({ onFoot: true, W }); if (lp) best = { label: lp.label, primary: true, key: 'E', fn: () => lootBags.act() }; }
         if (!best && houses?.on) { const hp = houses.prompts({ onFoot: true, W }); if (hp) best = { label: hp.label, primary: !!hp.primary, key: hp.key || 'E', fn: () => houses.act(hp.tag, { door: hp.door }) }; }
         const cp = canoe?.prompts({ s, onFoot: true, W, docking });
@@ -1390,4 +1393,27 @@ export async function createDock(ctx) {
   if(FOOT_WARM){await warmAshore('cover',layout.berths.slice(0,1)).catch(()=>{});   // one pose uploads nearly all of it; your own berth is warmed once you moor
     let lastB=null;setInterval(()=>{const b=docking.mode==='docked'?docking.berth:null;if(b&&b!==lastB){lastB=b;if(!warmedBerths.has(b.id))warmAshore('moor',[b]).catch(()=>{});}},500);}   // right after the join / respawn moor (the harbor is still settling in), not later mid-play
   return api;
+}
+
+// Read the live lists directly. Quest steps and zipline spots change while
+// walking, and a snapshot or a cached nearest object would go stale.
+function nearestHarborPrompt(W, dock, foot, spots) {
+  let winner = null, bestDistance = 1e9;
+  for (let i = 0; i < 3; i++) {
+    const list = i === 0 ? dock : i === 1 ? foot : spots;
+    if (!list) continue;
+    for (const q of list) {
+      if (q.used || q.src?.hidden?.() || (q.src?.id === 'lagoon_grotto' &&
+          Number.isFinite(q.src.yReach) && Math.abs(W.y - q.src.y) > q.src.yReach)) continue;
+      const r = q.r || 3, dx = q.x - W.x, dz = q.z - W.z;
+      if (Math.abs(dx) >= r || Math.abs(dz) >= r) continue;
+      const distance = Math.hypot(dx, dz);
+      const step = q.kind === 'story_step';
+      if (distance < r && (distance < bestDistance || step)) {
+        winner = q;
+        bestDistance = step ? -1 : distance;
+      }
+    }
+  }
+  return winner;
 }

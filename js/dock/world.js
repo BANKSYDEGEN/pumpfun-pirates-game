@@ -50,6 +50,36 @@ function nanSafe(m) {
   m.customProgramCacheKey = () => key.call(m) + '_dk';
 }
 
+// Some meshes in the harbor share normal buffers (including cloned props).
+// Only the first eligible mesh has to sanitize a given attribute. Keep the
+// attribute API for interleaved, packed and normalized vertex formats.
+export function repairHarborNormals(root, mats, shoreTerrain) {
+  const seen = new Set();
+  root.traverse(o => {
+    if (!o.isMesh || o.material === mats.toon || o.material === mats.sway || o.material === shoreTerrain) return;
+    const n = o.geometry?.attributes?.normal;
+    if (!n || seen.has(n)) return;
+    seen.add(n);
+    let fixed = false;
+    if (n.itemSize === 3 && !n.isInterleavedBufferAttribute && !n.normalized && n.array instanceof Float32Array) {
+      const a = n.array;
+      for (let i = 0; i < a.length; i += 3) {
+        if (Math.abs(a[i]) + Math.abs(a[i+1]) + Math.abs(a[i+2]) > 1e-6) continue;
+        a[i] = a[i+2] = 0;
+        a[i+1] = 1;
+        fixed = true;
+      }
+    } else {
+      for (let i = 0; i < n.count; i++) {
+        if (Math.abs(n.getX(i)) + Math.abs(n.getY(i)) + Math.abs(n.getZ(i)) > 1e-6) continue;
+        n.setXYZ(i, 0, 1, 0);
+        fixed = true;
+      }
+    }
+    if (fixed) n.needsUpdate = true;
+  });
+}
+
 // Entering/exiting the real cave is possible through the portal. Stop the
 // third-person boom at solid limestone instead of letting the new outer
 // shell hide a player inside. In the mouth, keep outside boom poses that
@@ -257,8 +287,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const freshwater = upgradeRiver(foot.root, { FM, low: LOW, uTime, ocean: ocean.uniforms }); // [clean-water] depth-coloured river + lagoon + waterfall plunge (&riverfx=0 = old)
   if (layout.shopInteract) for (const q of layout.shopInteract()) if (!layout.interact.some(o => o.id === q.id)) layout.interact.push(q);
   // same NaN guard for foot.js's own foliage materials (trees / ferns carry a few zero normals): fix those geometries once
-  foot.root.traverse(o => { const n = o.isMesh && o.material !== MATS.toon && o.material !== MATS.sway && o.material !== shoreTerrain && o.geometry?.attributes?.normal; if (!n) return; let fixed = 0;
-    for (let i = 0; i < n.count; i++) if (!(Math.abs(n.getX(i)) + Math.abs(n.getY(i)) + Math.abs(n.getZ(i)) > 1e-6)) { n.setXYZ(i, 0, 1, 0); fixed++; } if (fixed) n.needsUpdate = true; });
+  repairHarborNormals(foot.root, MATS, shoreTerrain);
   const eastUpdate = layout.east && createEastLanding(footGroup, FM.H, layout.east.ladders, LOW);
   // ---- berth hardware: gold step-ashore plates + fixed iron bollards ----
   const k = new Kit();

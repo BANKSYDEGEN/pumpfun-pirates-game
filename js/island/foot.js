@@ -2702,15 +2702,81 @@ export function crimsonDressing(low,uTime,flames=[]) {
 // Low disposes the previous grid immediately, so camera sway at the split
 // used to rebuild both grids repeatedly. Upgrade at the original distance
 // and hold the finer grid slightly longer only when backing away.
-export function terrainStep(levels, current, distance) {
+export function terrainStep(levels, current, distance, cache) {
   let step = levels[0][1];
   for (let i = 1; i < levels.length; i++) {
     const [edge, coarser] = levels[i];
     const hold = current > 0 && current < coarser ? Math.min(14, edge * .08) : 0;
+    if (cache) cache.margin = Math.min(cache.margin, Math.abs(distance - (edge + hold)));
     if (distance < edge + hold) break;
     step = coarser;
   }
   return step;
+}
+
+// A horizontal camera move cannot change any radial distance by more
+// than its own length. Reuse the last settled selection until an actual
+// grid, visibility, drop or skull boundary is reachable. Always finish
+// queued terrain work even if the player stops moving after spawn.
+export function createTerrainStream({ chunks, low, paceColdChunks, LODS, VIEW_R, build = chunkGeo }) {
+  const cache = { margin: 0 };
+  let x, z, lastAll, revision, settled = false;
+  return function streamTerrain(cam, all, rev) {
+    if (settled && all === lastAll && revision === rev &&
+        ((cam.x === x && cam.z === z) || (cam.x - x)**2 + (cam.z - z)**2 < cache.margin**2)) {
+      // Fog culling can temporarily change visible flags between updates.
+      let changed = false;
+      for (const c of chunks) if (c.mesh.visible !== c.streamVisible) {
+        c.mesh.visible = c.streamVisible;
+        changed = true;
+      }
+      return changed;
+    }
+    // The same low-poly native terrain stays resident with the skull from
+    // ordinary sailing distance; high-detail scenery is still never loaded
+    // here. 32m grid plus the local 4m support shoulder, at most five chunks.
+    const skullDistance = low && !all ? Math.hypot(cam.x - SKULL.x, cam.z - SKULL.z) : Infinity;
+    const keepSkullBackdrop = skullDistance < 920;
+    cache.margin = Math.abs(skullDistance - 920);
+    let chunkBuilds = 0, foliageChunksChanged = false; // [dock-lag]
+    let cold = null;
+    if (paceColdChunks && !all) {
+      const nearest = [], maxD2 = (VIEW_R + 160) ** 2, coldLimit = gfxFlags.compact ? 2 : 3;
+      for (const c of chunks) {
+        if (c.lod >= 0) continue;
+        const d2 = (c.cx - cam.x) ** 2 + (c.cz - cam.z) ** 2;
+        if ((d2 > maxD2 && !(keepSkullBackdrop&&c.skullBackdrop)) || (nearest.length === coldLimit && d2 >= nearest[coldLimit-1].d2)) continue;
+        let i=nearest.length; while (i && nearest[i-1].d2>d2) i--;
+        nearest.splice(i,0,{c,d2}); if (nearest.length>coldLimit) nearest.pop();
+      }
+      if (nearest.length) cold = new Set(nearest.map(q=>q.c));
+    }
+    const dropChunkR = VIEW_R + (low ? 90 : 220);
+    for (const c of chunks) { const d = Math.hypot(c.cx - cam.x, c.cz - cam.z) - 160;
+      if (!all) cache.margin = Math.min(cache.margin, Math.abs(d - VIEW_R), Math.abs(d - dropChunkR));
+      const extended=keepSkullBackdrop&&c.skullBackdrop&&d>VIEW_R;
+      if (!all && d > VIEW_R && !extended) {
+        if(c.mesh.visible)foliageChunksChanged=true;
+        c.streamVisible = c.mesh.visible = false;
+        if (c.lod >= 0 && d > dropChunkR) {
+          for (const g of Object.values(c.geos)) if (g && g !== EMPTY_CHUNK_GEO) g.dispose();
+          c.geos = {}; c.lod = -1; c.mesh.geometry = EMPTY_CHUNK_GEO;
+        }
+        continue;
+      }
+      let lv = all ? 4 : terrainStep(LODS, c.lod, d, cache);
+      if (extended)lv=8;else if (c.urban && lv > 1) lv = 1; // [ground-lowres] paved streets / floors stay on the 4 m grid at every quality
+      if (c.lod !== lv) { if (!c.geos[lv] && !all && (c.lod >= 0 ? (chunkBuilds >= 1 || cold) : (cold && !cold.has(c)))) { c.streamVisible = c.mesh.visible = c.lod >= 0; continue; }   // keep cached terrain visible; cold chunks stay hidden until built
+        foliageChunksChanged=true;
+        if (!c.geos[lv]) chunkBuilds++; c.geos[lv] = c.geos[lv] || build(c.ci, c.cj, lv); c.mesh.geometry = c.geos[lv]; c.lod = lv;
+        if (low && !all) { for (const k of Object.keys(c.geos)) if (+k !== lv) { c.geos[k]?.dispose?.(); delete c.geos[k]; } } }
+      if(!c.mesh.visible)foliageChunksChanged=true;
+      c.streamVisible = c.mesh.visible = true; }
+    x = cam.x; z = cam.z; lastAll = all; revision = rev;
+    // A swap also changes the hysteresis edge. Measure again next tick.
+    settled = !cold && !chunkBuilds && !foliageChunksChanged;
+    return foliageChunksChanged;
+  };
 }
 
 export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, renderer, kit = null, nat = null, decorHulls = true, shoreTerrain = null }) { // [Emerly] decorHulls
@@ -3029,6 +3095,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   // On Apple touch Low, admit a few nearest cold chunks per render tick.
   const paceColdChunks = low && typeof navigator !== 'undefined'
     && (gfxFlags.compact || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
+  const streamTerrain = createTerrainStream({ chunks, low, paceColdChunks, LODS, VIEW_R });
   let foliageTerrainRev = TERRAIN.rev;
   function update(cam, t, opts = {}) {
     guildRow?.update(cam,t,!!opts.all);
@@ -3041,43 +3108,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       foliageTerrainRev = TERRAIN.rev;
       lastP.set(1e9, 0, 0); lastG.set(1e9, 0, 0); allDone = false;
     }
-    // The same low-poly native terrain stays resident with the skull from
-    // ordinary sailing distance; high-detail scenery is still never loaded
-    // here. 32m grid plus the local 4m support shoulder, at most five chunks.
-    const keepSkullBackdrop=low&&!all&&(cam.x-SKULL.x)**2+(cam.z-SKULL.z)**2<920**2;
-    let chunkBuilds = 0, foliageChunksChanged = false; // [dock-lag]
-    let cold = null;
-    if (paceColdChunks && !all) {
-      const nearest = [], maxD2 = (VIEW_R + 160) ** 2, coldLimit = gfxFlags.compact ? 2 : 3;
-      for (const c of chunks) {
-        if (c.lod >= 0) continue;
-        const d2 = (c.cx - cam.x) ** 2 + (c.cz - cam.z) ** 2;
-        if ((d2 > maxD2 && !(keepSkullBackdrop&&c.skullBackdrop)) || (nearest.length === coldLimit && d2 >= nearest[coldLimit-1].d2)) continue;
-        let i=nearest.length; while (i && nearest[i-1].d2>d2) i--;
-        nearest.splice(i,0,{c,d2}); if (nearest.length>coldLimit) nearest.pop();
-      }
-      if (nearest.length) cold = new Set(nearest.map(q=>q.c));
-    }
-    const dropChunkR = VIEW_R + (low ? 90 : 220);
-    for (const c of chunks) { const d = Math.hypot(c.cx - cam.x, c.cz - cam.z) - 160;
-      const extended=keepSkullBackdrop&&c.skullBackdrop&&d>VIEW_R;
-      if (!all && d > VIEW_R && !extended) {
-        if(c.mesh.visible)foliageChunksChanged=true;
-        c.mesh.visible = false;
-        if (c.lod >= 0 && d > dropChunkR) {
-          for (const g of Object.values(c.geos)) if (g && g !== EMPTY_CHUNK_GEO) g.dispose();
-          c.geos = {}; c.lod = -1; c.mesh.geometry = EMPTY_CHUNK_GEO;
-        }
-        continue;
-      }
-      let lv = all ? 4 : terrainStep(LODS, c.lod, d);
-      if (extended)lv=8;else if (c.urban && lv > 1) lv = 1; // [ground-lowres] paved streets / floors stay on the 4 m grid at every quality
-      if (c.lod !== lv) { if (!c.geos[lv] && !all && (c.lod >= 0 ? (chunkBuilds >= 1 || cold) : (cold && !cold.has(c)))) { c.mesh.visible = c.lod >= 0; continue; }   // keep cached terrain visible; cold chunks stay hidden until built
-        foliageChunksChanged=true;
-        if (!c.geos[lv]) chunkBuilds++; c.geos[lv] = c.geos[lv] || chunkGeo(c.ci, c.cj, lv); c.mesh.geometry = c.geos[lv]; c.lod = lv;
-        if (low && !all) { for (const k of Object.keys(c.geos)) if (+k !== lv) { c.geos[k]?.dispose?.(); delete c.geos[k]; } } }
-      if(!c.mesh.visible)foliageChunksChanged=true;
-      c.mesh.visible = true; }
+    const foliageChunksChanged = streamTerrain(cam, all, foliageTerrainRev);
     if(skullRock?.gate)skullRock.gate.group.visible=!!skullTerrainChunk?.mesh.visible;
     if(vault)vault.root.visible=!!skullTerrainChunk?.mesh.visible;
     if (all) { if (!allDone) { fill(0, 0, true); for (const b of BUCKETS) if (b.kinds.includes('ferns') || b.kinds.includes('rocks')) b.m.count = 0; if (imFlow) imFlow.count = 0; allDone = true; lastP.set(1e9, 0, 0); } }

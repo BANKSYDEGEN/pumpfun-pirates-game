@@ -58,7 +58,9 @@ const SPECS = {
     [new THREE.OctahedronGeometry(0.05), 0x38e1ff, T(0, 0.07, 0.045)], ...grip(0x161616, 0xffc93c, 0.22, new THREE.OctahedronGeometry(0.06))]),
 };
 const CACHE = new Map();
-export function swordGeo(id) { const k = SPECS[id] ? id : SWORD_DEFAULT; if (!CACHE.has(k)) CACHE.set(k, SPECS[k]()); return CACHE.get(k); }
+export function swordGeo(id) { const k = SWORD_IDS.includes(id) ? id : SWORD_DEFAULT;
+  if (weaponLoader) requestWeapon('sword', k);
+  if (!CACHE.has(k)) CACHE.set(k, SPECS[k]()); return CACHE.get(k); }
 export const swordGlow = (id) => id === 'blade_gold' ? 0xffc93c : id === 'sabre_gilded' ? 0xfff1b0 : null;   // the trail colour of a swing
 // the range MUSKETS (cosmetic skins, BANKSY Nov 3): MUSKET_IDS is APPEND-ONLY (its index rides in 'ba'). Frame: butt at the origin,
 // barrel +Z, muzzle at MUSKET_SPEC[id].len. b = barrel length, bell = a flared blunderbuss mouth (radius), the rest are colours.
@@ -74,7 +76,9 @@ const MUSKET_SPEC = {
 };
 export const muskets = MUSKET_SPEC;
 export function musketGeo(id = MUSKET_DEFAULT) {
-  const k = MUSKET_SPEC[id] ? id : MUSKET_DEFAULT, key = 'musket:' + k; if (CACHE.has(key)) return CACHE.get(key);
+  const k = MUSKET_IDS.includes(id) ? id : MUSKET_DEFAULT, key = 'musket:' + k;
+  if (weaponLoader) requestWeapon('musket', k);
+  if (CACHE.has(key)) return CACHE.get(key);
   const S = MUSKET_SPEC[k], bz = 0.3 + S.b / 2, end = 0.3 + S.b;
   const p = [[box(0.07, 0.13, 0.34), S.stock, T(0, -0.02, 0.16, -0.12)], [box(0.075, 0.14, 0.02), S.plate, T(0, -0.04, -0.01, -0.12)],   // butt + plate
     [box(0.06, 0.07, Math.min(0.62, S.b * 0.6)), S.fore, T(0, 0.02, 0.32 + Math.min(0.62, S.b * 0.6) / 2)], [cyl(0.018, 0.022, S.b, 8), S.barrel, T(0, 0.06, bz, Math.PI / 2)],   // fore-stock + barrel
@@ -95,21 +99,46 @@ export const MUSKET = { len: 1.38, muzzle: new THREE.Vector3(0, 0.06, 1.38) }; /
 // swapped IN PLACE (same BufferGeometry object), so blades on racks + in hands upgrade without re-dressing. Missing file = placeholder.
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'; // [asset-diet] t2514u
-const EMPTIES = new Map(); let _weapons = null;
+const EMPTIES = new Map(), weaponRequests = new Map();
+let weaponLoader = null, weaponLod = '';
 const weaponURL = (slot, id, lod) => new URL(`../../assets/pirates/items/v5/weapon_${slot}_${id}_${lod}.glb`, import.meta.url).href;
 function adopt(dst, src) { dst.dispose(); for (const k of Object.keys(dst.attributes)) dst.deleteAttribute(k); for (const k of Object.keys(src.attributes)) dst.setAttribute(k, src.attributes[k]);
   dst.setIndex(src.index); dst.clearGroups(); dst.computeBoundingBox(); dst.computeBoundingSphere(); }
-export function loadWeaponModels(low = false) {
-  if (_weapons) return _weapons; const L = new GLTFLoader(), lod = low ? 'lo' : 'hi'; L.setMeshoptDecoder(MeshoptDecoder);
-  const one = (slot, id) => L.loadAsync(weaponURL(slot, id, lod)).then((g) => {
+// The deck, carried weapons and combat all share the same geometry. Keep
+// one request per model, including when several pirates equip it together.
+function requestWeapon(slot, id) {
+  const key = slot === 'sword' ? id : 'musket:' + id;
+  if (weaponRequests.has(key)) return weaponRequests.get(key);
+  const pending = weaponLoader.loadAsync(weaponURL(slot, id, weaponLod)).then((g) => {
     g.scene.updateMatrixWorld(true); const gs = [], E = {};
     g.scene.traverse((o) => { if (o.isMesh) { const q = o.geometry.clone().applyMatrix4(o.matrixWorld); for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') q.deleteAttribute(k); gs.push(q); }
       else if (o !== g.scene) E[o.name.replace(/\.\d+$/, '')] = o.getWorldPosition(new THREE.Vector3()); });
     const geo = gs.length === 1 ? gs[0] : mergeGeometries(gs, false); if (!geo?.attributes.color) return;
-    const key = slot === 'sword' ? id : 'musket:' + id; EMPTIES.set(key, E);
+    EMPTIES.set(key, E);
     if (CACHE.has(key)) adopt(CACHE.get(key), geo); else CACHE.set(key, geo); })
     .catch((e) => console.warn('[weapons] model', slot, id, e?.message || e));
-  _weapons = Promise.all([...SWORD_IDS.map((id) => one('sword', id)), ...MUSKET_IDS.map((id) => one('musket', id))]); return _weapons;
+  weaponRequests.set(key, pending);
+  return pending;
+}
+// Pass a loadout at entry. A newly seen peer or NPC requests its own skin
+// through swordGeo/musketGeo. The no-selection API still warms the full rack.
+export function loadWeaponModels(low = false, selection = null) {
+  const requests = [];
+  if (!weaponLoader) {
+    weaponLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    weaponLod = low ? 'lo' : 'hi';
+    // An NPC can have received a placeholder before the quality tier was known.
+    for (const key of CACHE.keys()) requests.push(key.startsWith('musket:')
+      ? requestWeapon('musket', key.slice(7)) : requestWeapon('sword', key));
+  }
+  if (selection) {
+    if (SWORD_IDS.includes(selection.sword)) requests.push(requestWeapon('sword', selection.sword));
+    if (MUSKET_IDS.includes(selection.musket)) requests.push(requestWeapon('musket', selection.musket));
+  } else {
+    for (const id of SWORD_IDS) requests.push(requestWeapon('sword', id));
+    for (const id of MUSKET_IDS) requests.push(requestWeapon('musket', id));
+  }
+  return Promise.all(requests);
 }
 export const weaponEmpty = (slot, id, name) => EMPTIES.get(slot === 'sword' ? id : 'musket:' + id)?.[name] || null;   // grip_r / grip_l / tip / muzzle (file metres)
 

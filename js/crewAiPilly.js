@@ -281,6 +281,15 @@ function showProps(state) {
   state.mesh.visible = false;
 }
 
+// Three r165 propagates forced world updates even through hidden groups.
+// The renderer selects the near crews and samples their poses in onBeforeRender.
+// Keep the ship-relative group current for culling, then visit rig children
+// exactly once, after that selection, including on the first frame back in view.
+class PillyDeckGroup extends THREE.Group {
+  updateMatrixWorld() { this.updateWorldMatrix(false, false); }
+  updatePosedCrew() { super.updateMatrixWorld(true); }
+}
+
 function register(scene) {
   if (scenes.has(scene)) return;
   scenes.add(scene);
@@ -330,7 +339,7 @@ function register(scene) {
       s.mesh.material.uniforms.uNativeCrew.value = 1;
       showProps(s);
       update(s, s.mesh.material.uniforms.uT.value, dt);
-      s.group.updateMatrixWorld(true);
+      s.group.updatePosedCrew();
     }
     // Every other AI ship in crew range (all qualities): cheap instanced Pilly instead of the generic chibi bodies.
     for (const s of lite) {
@@ -356,7 +365,7 @@ function register(scene) {
 
 export function attachAiPillyCrew(lod, mesh, seats, low) {
   if (typeof document === 'undefined') return null;
-  const group = new THREE.Group();
+  const group = new PillyDeckGroup();
   group.name = 'ai-pilly-deck-crew';
   group.visible = false;
   lod.add(group);

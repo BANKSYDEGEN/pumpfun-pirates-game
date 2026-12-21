@@ -136,7 +136,6 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     return BA.inDuel(lx, lz, 0.3) ? Z_PIT : BA.inRange(lx, lz, 0.3) ? Z_RANGE : 0;
   };
   const mat = toon(0xffffff, null, { vertexColors: true, key: 'battle-props' });
-  loadWeaponModels(low); // [Raul] v5 sword + musket GLBs (hi / lo) swap into the placeholder geometries when they land
   const outM = new THREE.MeshBasicMaterial({ color: 0x161616, side: THREE.BackSide });
   const root = new THREE.Group(); root.name = 'battle_areas'; scene.add(root);
   // [Emerly] weapons: the ink shell is pushed out along the normals by a constant amount (local units) instead of scaled about the grip / butt,
@@ -550,7 +549,10 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   // [Emerly pitsword] prefer inventory carry (rare USE AS PRIMARY) over store gear.sword; &pitsword=0 = store only
   const PIT_SWORD_ON = typeof location === 'undefined' || pitSwordOn(location.search || '');
   function readSword() { let g = null; try { g = window.PFP_PVP?.profile?.gear; } catch {} const c = PIT_SWORD_ON ? (carriedWeapons() || {}) : {};
-    swordId = pitWeaponId(SWORD_IDS, SWORD_DEFAULT, c.sword, g?.sword, PIT_SWORD_ON); musketId = pitWeaponId(MUSKET_IDS, MUSKET_DEFAULT, c.musket, g?.musket, PIT_SWORD_ON); }
+    swordId = pitWeaponId(SWORD_IDS, SWORD_DEFAULT, c.sword, g?.sword, PIT_SWORD_ON); musketId = pitWeaponId(MUSKET_IDS, MUSKET_DEFAULT, c.musket, g?.musket, PIT_SWORD_ON);
+    // Equip changes start both downloads before the player draws either weapon.
+    loadWeaponModels(low, { sword: swordId, musket: musketId });
+  }
   readSword(); addEventListener('pfp-gear', readSword); addEventListener('pfp-gear-local', readSword); addEventListener('pfp-shop', (e) => { if (!e.detail?.open) readSword(); });
 
   // ---------- UI ----------

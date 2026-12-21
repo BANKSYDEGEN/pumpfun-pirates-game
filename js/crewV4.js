@@ -275,7 +275,7 @@ export function crewGearV4(gear, colors = null, { parallelFit = false } = {}) { 
   const key = JSON.stringify([g, colors]); if (_gc.has(key)) return _gc.get(key);
   const pr = _gearQueue.then(async () => {
     const PG = await gearMod(), out = {};
-    if (g.carryCrew) { try { await (await import('./onfoot/swords.js')).loadWeaponModels(true); } catch {} }   // [crew-weapons] the real weapon models before the bake
+    if (g.carryCrew) { try { await (await import('./onfoot/swords.js')).loadWeaponModels(true, { sword: g.carrySword, musket: g.carryMusket }); } catch {} }   // [crew-weapons] the real weapon models before the bake
     const fit = async sex => { const p = await gearPirate(sex); await PG.applyGear(p, g, colors); return p; };
     // The two bootstrap outfits use separate rigs. Download/fit both at once
     // but keep their vertex bakes ordered and later loadouts in this same queue.

@@ -40,7 +40,9 @@ const _bits = [];
 
 export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hitShip = null, hitFoot = null, myId = () => null, toast = () => {} }) { // [v347] hitFoot(p, by, impact): a peer's cliff ball kills YOU on foot
   const B = world.foot?.battery; if (!B) return null;
-  const root = world.footGroup; root.updateMatrixWorld(true);
+  // muzzle() supplies foot-space coordinates. Only this transform and its
+  // ancestors are needed, not a forced update of the entire island.
+  const root = world.footGroup; root.updateWorldMatrix(true, false);
   const toW = (v) => v.applyMatrix4(root.matrixWorld);                         // foot world -> harbor (scene) world
   const pts = B.guns.map(g => { const [x, z] = layout.footToHarbor(g.sx, g.sz); const q = { id: 'gun' + g.i, kind: 'cannon', gun: g.i, x, z, r: 2.3, label: 'FIRE CANNON' }; layout.interact.push(q); BATTERY_GUNS[g.i] = { x, z }; return q; });
   const ballGeo = new THREE.SphereGeometry(0.34, 10, 8), ballMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1e });
@@ -48,22 +50,23 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
   const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _w = new THREE.Vector3(), _prev = new THREE.Vector3();
   const vol = (p) => Math.max(0.05, Math.min(1, 1 - p.distanceTo(camera.position) / 180));
 
-  const _lh = new THREE.Vector3();
+  const _lh = new THREE.Vector3(), cylinders = [];
   function lhCyls() {
     const list = world.foot?.lighthouses || [];
-    const out = [];
+    let count = 0;
     for (const g of list) {
       if (!g?.parent) continue;
-      g.updateWorldMatrix(true, false);
-      g.getWorldPosition(_lh);
+      g.getWorldPosition(_lh); // also refreshes ancestor transforms
       const top = (g.userData.top || 26);
-      out.push({ root: g, x: _lh.x, z: _lh.z, baseY: _lh.y - 0.5, topY: _lh.y + top + 4, r: LH_R });
+      const L = cylinders[count] ??= { r: LH_R };
+      L.root = g; L.x = _lh.x; L.z = _lh.z; L.baseY = _lh.y - 0.5; L.topY = _lh.y + top + 4;
+      count++;
     }
-    return out;
+    cylinders.length = count;
   }
   function hitLhSeg(a, b) {
     if (!LH_HIT) return null;
-    for (const L of lhCyls()) {
+    for (const L of cylinders) {
       // closest point on segment a->b to cylinder axis (x,z), then y in [base,top]
       const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz || 1e-6;
       let u = ((L.x - a.x) * dx + (L.z - a.z) * dz) / len2; u = Math.max(0, Math.min(1, u));
@@ -131,6 +134,9 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
     }
     B.update(dt);
     tickBits(dt);
+    // Towers stay fixed during a tick. Keep the full swept test for every
+    // projectile substep, but sample the towers just once per active tick.
+    if (LH_HIT && balls.length) lhCyls();
     for (let i = balls.length - 1; i >= 0; i--) {
       const b = balls[i], p = b.m.position;
       let left = dt, done = false;

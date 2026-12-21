@@ -45,11 +45,15 @@ function workerHarness() {
 }
 
 test('a warm boot and harbor graph do not schedule a second download of each module', async () => {
-  const { get, network, timers } = workerHarness();
+  const { get, network, timers, ctx } = workerHarness();
+  const open = ctx.caches.open;
+  let opens = 0;
+  ctx.caches.open = key => { opens++; return open(key); };
   const { boot, harbor } = lists();
-  for (const path of [...boot, ...harbor, 'css/style.css', 'assets/ships/kit/player_kit.glb']) {
+  await Promise.all([...boot, ...harbor, 'css/style.css', 'assets/ships/kit/player_kit.glb'].map(async path => {
     assert.equal(await get(path), 'cache', path);
-  }
+  }));
+  assert.equal(opens, 1);
   assert.equal(network.length, 0);
   assert.equal(timers.length, 0);
 });
@@ -110,4 +114,19 @@ test('title GLBs are preloaded once, with the same request mode as the crew load
   const paths = [...src('js/crewV4.js').matchAll(/'(assets\/pirates\/pirate_\w+_crew\.glb)'/g)].map(m=>m[1]);
   assert.equal(paths.length,2);
   for (const path of paths) assert.equal(html.split('href="'+path+'" as="fetch" crossorigin').length, 2);
+});
+
+test('a cache-open failure uses the network and the next read shares a recovered cache', async () => {
+  const { get, network, ctx } = workerHarness();
+  const open = ctx.caches.open;
+  let tries = 0;
+  ctx.caches.open = async key => {
+    if (++tries === 1) throw new Error('storage unavailable');
+    return open(key);
+  };
+  assert.equal(await get('js/main.js'), 'network');
+  assert.equal(await get('js/dock/world.js'), 'cache');
+  assert.equal(await get('js/island/foot.js'), 'cache');
+  assert.equal(tries, 2);
+  assert.equal(network.length, 1);
 });
