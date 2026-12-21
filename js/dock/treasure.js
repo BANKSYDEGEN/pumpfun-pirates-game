@@ -12,8 +12,8 @@ import { itemIconHtml } from '../inventory/itemIcon.js';
 //   - MAPS = the full-screen parchment chart of the real island + harbor: dotted trail from you to the red X, chips to pick a map.
 //   - the X is the REAL dig spot: v122's radar circle was centred 6-20 m off it on purpose (a fuzzy area seeded by the map id), and
 //     the X painted on the sand sat 4.3 m off the mound (js/island/foot.js); both now sit on the spot the DIG prompt + server use.
-import { createTreasureMap } from './treasureMap.js';
-import { validIds } from '../island/digSpots.js'; // [island-rework] the shared dig-spot registry (server lists are generated from it)
+import { createTreasureMap, chartBearing } from './treasureMap.js';
+import { validIds, spotById, AREAS } from '../island/digSpots.js'; // [island-rework] the shared dig-spot registry (server lists are generated from it)
 import { createChestReveal, chestItemInfo } from './chestReveal.js'; // [v152] chest items (server-picked)
 import { itemInfo } from '../inventory/catalog.js'; // [inventory]
 import { padActive, padGlyph } from '../gamepad.js'; // [Emerly gamepad] the dig hint names the pad button
@@ -27,10 +27,46 @@ const WHY = {
   'already dug': 'ALREADY DUG UP', 'not your map': 'THAT MAP IS GONE',
 };
 const SRC = { boss: 'from the Commodore', kill: 'from a battle kill', streak: 'from a 3-kill streak' };
-const spotName = (s) => s === 'cave' ? 'TREASURE CAVE' : 'DIG SITE ' + String(s).replace(/\D/g, '');
+import { escHtml } from '../safe.js';
+const AREAS_TEXT = {
+  west_inlet:['West Inlet','Follow the western inlet to the sand where land meets sea.'],
+  south_beach:['South Beach','Head to the long southern shoreline below Skull Peak.'],
+  north_east_beach:['North-East Beach','Seek the north-eastern shoreline, away from the harbor.'],
+  pirate_camp:['Wreck Beach','Search the coast north of the pirate camp.'],
+  east_bay:['East Bay','Follow the eastern bay to the marked stretch of coast.'],
+  town_shore:['Harbor Shore','Search the shore west of the harbor town.'],
+  skull_cave:['Skull Cave','A legendary secret lies at the cave beneath Skull Peak.'],
+  islet_6a:['Southwest Islet','Cross to the western of the two southern islets.'],
+  islet_6b:['Southern Islet','Cross to the larger southern islet.'],
+  islet_6c:['Southeast Islet','Head offshore toward the south-eastern islet.'],
+  islet_6d:['Northeast Islet','Head offshore toward the north-eastern islet.'],
+  islet_6e:['Northern Islet','Go beyond the northern coast to the isolated small islet.']
+};
+const isletCentres=AREAS.find(a=>a.id==='islets').circles;
+export function describeTreasure(m,t){
+  const spot=spotById(m?.spot), base=AREAS_TEXT[spot?.area]||['Island cache','Match the stamped X to your surroundings.'];
+  const [tier,color]=TIER[m?.tier]||TIER.common, code=spot?.n?'Site '+String(spot.n).padStart(2,'0'):'Cave';
+  let clue=base[1], landmark=null;
+  if(spot?.needs&&t){
+    const i=spot.area.charCodeAt(spot.area.length-1)-97;
+    const c=isletCentres[i];
+    if(c){landmark={x:c[0],z:c[1]};const b=chartBearing(landmark,t);clue+=' The mark lies '+Math.round(b.distance)+' m '+b.dir+' of its centre.';}
+  }
+  return {tier,color,code,title:base[0],clue,source:'Recovered '+(SRC[m?.source]||'at sea'),landmark};
+}
+const spotName=s=>describeTreasure({spot:s}).title;
+export function huntStage(me,q,nav) {
+  if(!me||!nav)return {step:0,text:'1 · Read the chart'};
+  if(!me.foot)return {step:0,text:'1 · Sail toward the mark; find safe access ashore'};
+  if(nav.distance<=(q?.r||3))return {step:2,text:'3 · X located · use the DIG prompt'};
+  if(nav.distance<=50)return {step:1,text:'2 · Search nearby for the red X'};
+  return {step:0,text:'1 · Navigate toward the marked region'};
+}
 const CSS = `
 /* [v135] BANKSY "Fix the location of maps": the MAPS button sits IN the top-right HUD column, under the radar + harbor line (holder 2x badge), so it can never overlap them */
 #tm-btn{position:static;white-space:nowrap;align-self:flex-start;margin-top:4px;pointer-events:auto;z-index:8;display:none;font:16px 'Just Another Hand',cursive;letter-spacing:.04em;padding:2px 10px 1px;border-radius:999px;border:1.5px solid #ffcd77;background:rgba(22,22,22,.86);color:#ffcd77;cursor:pointer}
+#tm-compass-hud{pointer-events:auto;align-self:flex-start;max-width:170px;margin:3px 0 0;padding:4px 8px;border:1px solid #d4ae6d;border-radius:7px;background:rgba(20,18,14,.9);color:#ffe4a3;font:700 11px/1.3 system-ui;cursor:pointer;text-align:left}
+#tm-compass-hud[hidden]{display:none!important}#tm-compass-hud span{display:block;color:#fff;font-size:12px;letter-spacing:.02em}#tm-compass-hud b{font-size:10px;color:#dcc593;letter-spacing:.07em}#tm-compass-hud i{display:inline-block;font-style:normal;margin:0 4px 0 1px;color:#ffc66d}
 #tm-btn b{color:#fff;margin-left:4px}
 #tm-btn.new{animation:tmBtn 1s ease-in-out 4}
 @keyframes tmBtn{50%{background:#7a4a10;box-shadow:0 0 14px #ffcd3c}}
@@ -42,7 +78,7 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
   const spots = new Map(world.footInteract.filter(q => q.kind === 'dig' || q.id === 'cave').map(q => [q.id, q]));
   // [island-rework] every id the server accepts must have its X here (tools/check_digspots.py checks the positions too)
   { const miss = validIds().filter(id => !spots.has(id)); if (miss.length) console.warn('[treasure] dig spots missing on this island:', miss.join(', ')); }
-  let warnedNew = false;
+  let warnedNew = false, guided=false, lastGuide=0;
   let maps = [], recent = [], sel = null, busy = false, lastAt = 0, wasOn = false, loading = false, pending = null;
   const toF = layout.harborToFoot;
   const tmap = createTreasureMap({ FM: layout.FM, toF, decks: layout.decks || [], spots: world.foot?.spots, low, sfx, layout });
@@ -51,26 +87,40 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
   const btn = document.createElement('button'); btn.id = 'tm-btn'; btn.type = 'button'; { const row = document.getElementById('hud-inv-row'); const captain = document.getElementById('captain'); if (row) row.insertBefore(btn, row.firstChild); else if (captain?.parentNode) captain.after(btn); else (document.querySelector('.hud-tl-stack') || document.getElementById('hud-tl') || document.body).appendChild(btn); } // [gear-inv] INVENTORY sits in the row with the ⚙; still outside the Captain+Gold card
   for (const ev of ['pointerdown', 'touchstart', 'mousedown']) btn.addEventListener(ev, (x) => x.stopPropagation(), { passive: true });
   btn.addEventListener('click', (e) => { e.stopPropagation(); const iv = inventory(); if (iv) { tmap.isOpen && close(); iv.isOpen ? iv.close() : iv.open('bag'); return; } tmap.isOpen ? close() : open(); }); // [inventory] BANKSY 11:02: the MAPS button is INVENTORY
+  const guide=document.createElement('button');guide.type='button';guide.id='tm-compass-hud';guide.hidden=true;guide.setAttribute('aria-label','Open treasure chart');guide.innerHTML='<b>✦ TREASURE BEARING</b><span><i>↑</i><strong></strong></span>';
+  (document.querySelector('.hud-tl-stack') || document.getElementById('hud-tl') || btn.parentNode).appendChild(guide);
+  for(const ev of ['pointerdown','touchstart','mousedown'])guide.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
+  guide.addEventListener('click',e=>{e.stopPropagation();open();});
   // the dig target = the spot itself (harbor coords, for the radar): r = the DIG prompt radius
   function target() { if (!sel) return null; const q = spots.get(sel.spot); if (!q) return null; return { x: q.x, z: q.z, r: q.r || 3 }; }
   const footOf = (q) => { const [x, z] = toF(q.x, q.z); return { x, z }; };
   function mapState() { // what the chart draws (foot frame)
     const p = getPos(), q = sel && spots.get(sel.spot), me = p ? { ...footOf(p), yaw: p.yaw, foot: !!p.foot } : null, t = q ? { ...footOf(q), id: sel.id } : null;
+    if(me&&Number.isFinite(p.yaw)){
+      const ahead=footOf({x:p.x+Math.sin(p.yaw),z:p.z+Math.cos(p.yaw)});
+      me.yaw=Math.atan2(ahead.x-me.x,ahead.z-me.z);
+    }
     const others = maps.filter(m => m !== sel && m.spot !== sel?.spot).map(m => spots.get(m.spot)).filter(Boolean).map(footOf);
-    const d = p && q ? Math.round(Math.hypot(p.x - q.x, p.z - q.z)) : null;
-    return { me, target: t, others, label: q ? `${spotName(sel.spot)}${d !== null ? ' · ' + d + ' m' : ''}` : null };
+    const nav=chartBearing(me,t),details=sel&&q?describeTreasure(sel,t):null;
+    return {me,target:t,others,nav,details,guided,landmark:details?.landmark,stage:huntStage(me,q,nav),label:q?spotName(sel.spot):null};
   }
   function renderUi() {
     const iv = inventory(); btn.innerHTML = iv ? `🎒 INVENTORY<b>${Math.max(iv.count, maps.length)}</b>` : `🗺 MAPS<b>${maps.length}</b>`;
-    const chips = maps.length > 1 || !maps.length ? maps.map(m => { const [tn, tc] = TIER[m.tier] || TIER.common;
-      return `<button type="button" class="tm-chip${sel && sel.id === m.id ? ' sel' : ''}" data-id="${m.id}"><span style="color:${tc}">✕ ${tn}</span><small>${spotName(m.spot)} · ${SRC[m.source] || 'found'}</small></button>`; }).join('') : '';
-    const p = getPos(), rec = recent.length ? ` · last finds ${recent.slice(0, 3).map(r => `<b>+${formatGoldAmount(r.gold | 0)}</b>${r.loot && r.loot.item && !r.loot.dup ? ` + ${chestItemInfo(r.loot.item, r.loot.crew).label}${r.loot.crew ? ' (crew)' : ''}` : ''}`).join(' ')}` : '';
-    const hint = !sel ? 'NO MAPS YET · sink the COMMODORE + win battle kills' : (p && p.foot ? `follow the dotted trail to the red <b>X</b> marker · ${padActive() ? `press ${padGlyph('A')} ·` : 'ontouchstart' in window ? 'tap' : 'press E ·'} DIG on the spot` : 'moor at the harbor, go ashore + follow the trail to the red <b>X</b> marker') + rec;
-    const one = maps.length === 1 ? `<span style="color:${(TIER[sel.tier] || TIER.common)[1]}">${(TIER[sel.tier] || TIER.common)[0]}</span> · ${spotName(sel.spot)} · ` : '';
-    tmap.setUi(chips, one + hint);
+    const chips=maps.map(m=>{const d=describeTreasure(m),active=sel?.id===m.id;return `<button type="button" class="tm-chip${active?' sel':''}" aria-pressed="${active}" data-id="${escHtml(m.id)}"><span style="color:${d.color}">✕ ${d.tier}</span><small>${d.title} · ${d.code}</small></button>`;}).join('');
+    const finds=recent.slice(0,3).map(r=>{const parts=[];if(r.gold>0)parts.push('+'+formatGoldAmount(r.gold|0)+' Booty');if(r.loot?.item&&!r.loot.dup)parts.push(chestItemInfo(r.loot.item,r.loot.crew).label);for(const i of r.items||[])parts.push(itemInfo(i.item)?.name||i.item);return parts.map(escHtml).join(' · ')||'Chest recovered';});
+    const hint=(!sel?'No maps yet. Sink the Commodore or win battle kills to find one.':'The stamped X marks the actual dig site. Use the in-world DIG prompt when you reach it.')+(finds.length?'<br><b>Recent finds:</b><br>'+finds.join('<br>'):'');
+    tmap.setUi(chips,hint);renderGuide();
+  }
+  function renderGuide(){
+    if(!guided||!isOn()||!sel||tmap.isOpen){guide.hidden=true;return;}
+    const p=getPos(),q=spots.get(sel.spot),nav=p&&q?chartBearing(footOf(p),footOf(q)):null;
+    guide.hidden=!nav;
+    if(guide.hidden)return;
+    guide.querySelector('strong').textContent=nav.distance<=(q.r||3)?'X located':nav.dir+' · '+Math.round(nav.distance)+' m';
+    guide.querySelector('i').style.transform='rotate('+nav.deg+'deg)';
   }
   function pick(id) { sel = maps.find(m => m.id === id) || sel; renderUi(); }
-  const open = () => { renderUi(); tmap.open(mapState, pick); }, close = () => tmap.close();
+  const open = () => { renderUi(); tmap.open(mapState,pick,renderGuide,()=>{guided=!guided;renderUi();});renderGuide(); }, close = () => tmap.close();
   function queueReveal(fresh) { // fresh: the newly dropped maps (newest last)
     if (!fresh.length) return; const best = fresh.reduce((a, m) => (RANK[m.tier] | 0) > (RANK[a.tier] | 0) ? m : a, fresh[fresh.length - 1]);
     pending = pending ? { n: pending.n + fresh.length, best: (RANK[best.tier] | 0) >= (RANK[pending.best.tier] | 0) ? best : pending.best } : { n: fresh.length, best };
@@ -88,12 +138,12 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
       const had = new Set(maps.map(m => m.id));
       maps = (r.maps || []).filter(m => spots.has(m.spot)); recent = r.recent || [];
       if (!warnedNew && (r.maps || []).some(m => !spots.has(m.spot))) { warnedNew = true; toast('A MAP POINTS TO A NEW PART OF THE ISLAND<br><small>reload to update the game</small>', 3200); } // [island-rework] old cached client
-      if (sel && !maps.some(m => m.id === sel.id)) sel = null; if (!sel && maps.length) sel = maps[0];
+      if(sel)sel=maps.find(m=>m.id===sel.id)||null; if (!sel && maps.length) sel = maps[0];
       if ((r.new | 0) > 0) { const fresh = maps.filter(m => !had.has(m.id)).slice(-(r.new | 0)); queueReveal(fresh.length ? fresh : maps.slice(-(r.new | 0))); }
       renderUi(); inventory()?.refresh?.().then?.(renderUi); } finally { loading = false; } }
   function tick() { const o = !!isOn(), now = performance.now();
     if (o && (!wasOn || now - lastAt > 90000)) { lastAt = now; refresh(); }
-    wasOn = o; btn.style.display = o && (maps.length || inventory()) ? 'block' : 'none'; if (!o) { close(); tmap.dismiss(true); chest.hide(true); }
+    if(now-lastGuide>=250||o!==wasOn){lastGuide=now;renderGuide();} wasOn = o; btn.style.display = o && (maps.length || inventory()) ? 'block' : 'none'; if (!o) { close(); tmap.dismiss(true); chest.hide(true); }
     if (pending && o && !tmap.isOpen && !tmap.revealing && calm()) playReveal(); }
   const soon = (ms = 6000) => { lastAt = Math.min(lastAt, performance.now() - 90000 + ms); }; // ask the server again in ~ms (after a boss sinks)
   const mapFor = (id) => (sel && sel.spot === id) ? sel : maps.find(m => m.spot === id);
@@ -113,7 +163,7 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
       if (r && r.ok) {
         if (q.kind === 'dig') { activateDig(q, t); q.used = true; setTimeout(() => world.rearm(q), 9000); }
         maps = maps.filter(x => x.id !== m.id); recent = [{ tier: r.tier, gold: r.gold }, ...recent]; if (sel && sel.id === m.id) sel = maps[0] || null;
-        recent[0].loot = r.loot || null; renderUi();
+        recent[0].loot = r.loot || null; recent[0].items=r.items||[]; renderUi();
         if (r.loot && r.loot.item) chest.show(r); // [v152] the chest held an item: its card (for you / your crew / already yours)
         else if (r.items && r.items.length) toast(`TREASURE!<br>${r.items.map(x => { const i = itemInfo(x.item); return i ? `${itemIconHtml(i, '❔', x.item)} ${i.name}${x.qty > 1 ? ' ×' + x.qty : ''}` : x.item; }).join(' · ')}<br><small>in your INVENTORY · sell at the TREASURE TRADER${r.holder ? ' · x2 HOLDER' : ''}</small>`, 3600); // [inventory] items, no chest gold
         else toast(`TREASURE! +${formatGoldAmount((r.gold | 0))} Booty<br><small>${(TIER[r.tier] || TIER.common)[0]}${r.holder ? ' · x2 HOLDER' : ''}</small>`, 3200);

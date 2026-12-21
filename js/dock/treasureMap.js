@@ -19,18 +19,71 @@ const INK = '#3b2410', INK_S = 'rgba(59,36,16,', RED = '#b5150d';
 const LABELS = { skullpeak: 'SKULL PEAK', falls: 'WATERFALL', gallows: 'GALLOWS VALLEY', bridge: "HANGMAN'S BRIDGE", lighthouse: 'LIGHTHOUSE', sandbar_lh: 'SANDBAR LIGHT', cove: "SMUGGLERS' COVE", gate: 'TOWN GATE' };
 const FONT = "'Just Another Hand', cursive";
 const hash2 = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+// North is -Z; these are straight-line bearings, not terrain/pathfinding.
+export function chartBearing(from,to){
+  if(!from||!to)return null;
+  const dx=to.x-from.x,dz=to.z-from.z,distance=Math.hypot(dx,dz);
+  const deg=(Math.atan2(dx,-dz)*180/Math.PI+360)%360;
+  return {distance,deg,dir:['N','NE','E','SE','S','SW','W','NW'][Math.round(deg/45)%8]};
+}
+export function chartZoomAt(view,oldScale,newScale,x,z){
+  return {x:view.x+x/oldScale-x/newScale,z:view.z+z/oldScale-z/newScale};
+}
+export function chartFit(width,height,sheet){
+  return Math.min(Math.max(1,width-16)/sheet.w,Math.max(1,height-16)/sheet.h)*sheet.k;
+}
 const CSS = `
-#tm-map{position:fixed;inset:0;z-index:61;display:none;background:radial-gradient(ellipse at 50% 40%,#3a2614 0%,#1a0f07 70%,#0c0703 100%);touch-action:none;user-select:none;-webkit-user-select:none}
-#tm-map.on{display:block}
-#tm-map canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-#tm-map .tm-x{position:absolute;top:calc(var(--safe-t,0px) + 10px);right:calc(var(--safe-r,0px) + 10px);width:46px;height:46px;border-radius:50%;border:2px solid #ffcd77;background:rgba(22,14,6,.85);color:#ffcd77;font:26px/1 system-ui,sans-serif;cursor:pointer;z-index:2}
-#tm-map .tm-bar{position:absolute;left:0;right:0;bottom:0;padding:6px calc(var(--safe-r,0px) + 10px) calc(var(--safe-b,0px) + 8px) calc(var(--safe-l,0px) + 10px);display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;z-index:2}
-#tm-map .tm-chips{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;max-width:100%;pointer-events:auto;padding-bottom:2px;scrollbar-width:none}
-#tm-map .tm-chip{flex:0 0 auto;font:20px/1.02 ${FONT};padding:5px 11px 3px;border-radius:11px;border:2px solid rgba(255,205,119,.45);background:rgba(22,14,6,.86);color:#f4e2bb;cursor:pointer;text-align:left}
-#tm-map .tm-chip small{display:block;font-size:15px;color:#cdb68c}
-#tm-map .tm-chip.sel{border-color:#ffcd77;background:rgba(80,44,10,.92);color:#fff}
-#tm-map .tm-hint{font:21px ${FONT};color:#f7e7c2;text-shadow:0 2px 3px #000;text-align:center;letter-spacing:.03em}
-#tm-map .tm-hint b{color:#ffcd3c;font-weight:normal}
+#tm-map{position:fixed;inset:0;z-index:61;display:none;background:radial-gradient(ellipse at 50% 40%,#3a2614 0%,#1a0f07 70%,#0c0703 100%);color:#f6e4bd;user-select:none;-webkit-user-select:none;font:500 14px/1.4 system-ui,sans-serif;box-sizing:border-box;padding:calc(var(--safe-t,0px) + 8px) calc(var(--safe-r,0px) + 10px) calc(var(--safe-b,0px) + 8px) calc(var(--safe-l,0px) + 10px);gap:8px}
+#tm-map.on{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,320px);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"mast mast" "chart log"}
+#tm-map *{box-sizing:border-box}#tm-map [hidden]{display:none!important}
+#tm-map .tm-mast{grid-area:mast;display:flex;align-items:center;gap:12px;min-height:42px;padding:0 2px 4px;border-bottom:1px solid #bd8d4a55}
+#tm-map .tm-mast h2{font:clamp(24px,4vw,38px)/1 ${FONT};letter-spacing:.04em;margin:0;color:#ffe3a6}
+#tm-map .tm-mast small{font:700 10px/1.2 system-ui;letter-spacing:.12em;text-transform:uppercase;color:#c0a275}
+#tm-map .tm-x{margin-left:auto;min-width:44px;height:44px;border-radius:10px;font:25px/1 system-ui;background:#261b10}
+#tm-map button{border:1px solid #bb8a4c;background:linear-gradient(#53351c,#2b1c10);color:#ffe4b0;border-radius:9px;cursor:pointer;font:700 12px/1.2 system-ui;min-height:42px;padding:8px 11px;touch-action:manipulation}
+#tm-map button:hover,#tm-map button.sel,#tm-map button[aria-pressed=true]{background:#8a521f;border-color:#ffd586;color:#fff7df}
+#tm-map button:disabled{opacity:.45;cursor:default}
+#tm-map button:focus-visible,#tm-map canvas:focus-visible{outline:3px solid #ffeac2;outline-offset:1px}
+#tm-map .tm-chart{grid-area:chart;min-width:0;min-height:0;position:relative;overflow:hidden;border-radius:13px;background:#120c07;box-shadow:inset 0 0 28px #0009,0 0 0 1px #674429}
+#tm-map canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#tm-map canvas.tm-drag{cursor:grabbing}
+#tm-map .tm-tools{position:absolute;left:6px;top:6px;right:6px;display:flex;flex-wrap:wrap;gap:5px;pointer-events:none}
+#tm-map .tm-tools button{pointer-events:auto;background:#24170ce8;min-height:40px;padding:8px 10px}
+#tm-map .tm-tools button[aria-pressed=true]{background:#805120ec}
+#tm-map .tm-tools .tm-zoom{min-width:40px;font-size:19px;padding:5px 9px}
+#tm-map .tm-scale{margin-left:auto;align-self:center;background:#21150dd9;border:1px solid #ab7e4b;padding:6px 8px;border-radius:6px;font:700 10px system-ui;pointer-events:none}
+#tm-map .tm-key{position:absolute;bottom:7px;left:8px;right:8px;display:flex;gap:12px;flex-wrap:wrap;justify-content:center;align-items:center;pointer-events:none;color:#eedcc0;text-shadow:0 1px 3px #000;font:600 10px system-ui}
+#tm-map .tm-key span{padding:4px 6px;border-radius:6px;background:#27180cda}
+#tm-map .tm-key b{color:#ffd36b}
+#tm-map .tm-log{grid-area:log;display:flex;flex-direction:column;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:13px;border:1px solid #ab7e4b;border-radius:12px;background:linear-gradient(135deg,#3a2516,#21160e);scrollbar-width:thin}
+#tm-map .tm-log > *{flex-shrink:0}
+#tm-map .tm-rarity{font:700 10px/1.25 system-ui;letter-spacing:.16em;color:#ffd998}
+#tm-map .tm-name{font:30px/1 ${FONT};letter-spacing:.025em;color:#fff0cb;margin:5px 0 4px}
+#tm-map .tm-source{font-size:11px;color:#b89c70}
+#tm-map .tm-clue{font:italic 16px/1.42 Georgia,serif;color:#f3e1be;background:#130b0455;border-left:3px solid #ba8a46;padding:10px 10px;margin:11px 0}
+#tm-map .tm-bearing{display:flex;gap:10px;align-items:center;background:#21170f;border:1px solid #845a32;border-radius:9px;padding:8px 10px}
+#tm-map .tm-compass{flex:none;position:relative;border-radius:50%;border:1px solid #c7a86e;width:47px;height:47px;background:#110b07;display:grid;place-items:center}
+#tm-map .tm-compass i{width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:18px solid #ffcf73;transform-origin:50% 70%;filter:drop-shadow(0 0 2px #ffb35a88)}
+#tm-map .tm-compass:before{content:"N";position:absolute;top:1px;font:8px system-ui;color:#b59e77}
+#tm-map .tm-dist{font:800 20px/1.1 system-ui;color:#ffe4ac}
+#tm-map .tm-direction{font-size:11px;color:#d6bb8a}
+#tm-map .tm-stage{font-size:12px;font-weight:700;color:#f0c684;margin-top:10px}
+#tm-map .tm-stage[data-step="2"]{color:#b7eac1}
+#tm-map .tm-steps{display:flex;gap:4px;margin:6px 0 9px}
+#tm-map .tm-steps b{height:4px;border-radius:3px;flex:1;background:#5e3f25}
+#tm-map .tm-steps b.done{background:#f4c770}
+#tm-map .tm-hint{font:500 12px/1.4 system-ui;color:#dec5a0;letter-spacing:.01em;margin:8px 0}
+#tm-map .tm-hint b{color:#ffe2a8}
+#tm-map .tm-chips-label{font:700 10px system-ui;letter-spacing:.10em;color:#c9a876;margin:9px 0 5px}
+#tm-map .tm-chips{display:flex;flex-direction:column;gap:5px;overflow:auto;min-height:0;max-height:210px;scrollbar-width:thin;padding:2px 0}
+#tm-map .tm-chip{flex:0 0 auto;font:700 12px/1.2 system-ui;text-align:left;padding:8px 10px;min-height:44px}
+#tm-map .tm-chip small{display:block;font:500 11px/1.25 system-ui;color:#cdb68c;margin-top:4px}
+#tm-map .tm-guide{display:flex;width:100%;justify-content:center;align-items:center;gap:6px;margin-top:8px}
+#tm-map .tm-guide[aria-pressed=true]{background:#75532f}
+#tm-map .tm-empty{color:#d9bb87;font:15px/1.5 system-ui;margin:14px 0}
+@media (max-width:760px) and (orientation:portrait){#tm-map.on{grid-template-columns:1fr;grid-template-rows:auto minmax(150px,1fr) minmax(0,auto);grid-template-areas:"mast" "chart" "log"}#tm-map{padding:calc(var(--safe-t,0px) + 5px) calc(var(--safe-r,0px) + 6px) calc(var(--safe-b,0px) + 6px) calc(var(--safe-l,0px) + 6px);gap:5px}#tm-map .tm-mast{min-height:40px}#tm-map .tm-log{max-height:44vh;padding:9px}#tm-map .tm-name{font-size:26px}#tm-map .tm-clue{font-size:14px;margin:6px 0;padding:7px}#tm-map .tm-bearing{padding:5px 8px}#tm-map .tm-compass{width:36px;height:36px}#tm-map .tm-tools{gap:3px}#tm-map .tm-tools button{min-height:42px;padding:6px}#tm-map .tm-tools .tm-zoom{min-width:36px;padding:4px}#tm-map .tm-key{gap:2px;bottom:3px;left:2px;right:2px}#tm-map .tm-key span{font-size:9px}#tm-map .tm-chips{flex-direction:row;max-height:54px;overflow-x:auto}#tm-map .tm-chip{min-width:150px}}
+@media(max-height:500px) and (orientation:landscape){#tm-map.on{grid-template-columns:minmax(0,1fr) minmax(190px,33vw);grid-template-rows:auto minmax(0,1fr)}#tm-map .tm-mast h2{font-size:24px}#tm-map .tm-log{padding:7px}#tm-map .tm-clue{font-size:13px;padding:5px;margin:5px 0}#tm-map .tm-name{font-size:23px}#tm-map .tm-tools button{min-height:38px;padding:6px}#tm-map .tm-hint{font-size:11px}#tm-map .tm-stage{margin-top:5px}}
+@media(prefers-reduced-motion:reduce){#tm-reveal .tm-rays,#tm-reveal .tm-head,#tm-reveal .tm-scroll,#tm-reveal .tm-sheet,#tm-reveal .tm-roll,#tm-reveal .tm-sub,#tm-reveal .tm-view{animation-duration:.001s!important;animation-iteration-count:1!important}}
 #tm-reveal{position:fixed;inset:0;z-index:40;pointer-events:none;display:none;align-items:center;justify-content:center;flex-direction:column}
 #tm-reveal.on{display:flex}
 #tm-reveal canvas.tm-fx{position:absolute;inset:0;width:100%;height:100%}
@@ -215,14 +268,18 @@ export function createTreasureMap({ FM, toF, decks = [], spots = null, low = fal
   function drawLayer(c, T, kk, dpr, o) { // o: { me: {x, z, yaw} foot frame | null, target: {x, z, id} foot | null, others: [{x, z}], t }
     const now = (o.t ?? performance.now()) / 1000;
     for (const p of o.others || []) { const [a, b] = T(p.x, p.z); drawX(c, a, b, 7 * dpr, dpr, false); }
-    if (o.target && o.me) { // the dotted trail (a seeded wiggle per map, the dots march toward the X)
-      const A = T(o.me.x, o.me.z), Z = T(o.target.x, o.target.z), dx = Z[0] - A[0], dy = Z[1] - A[1], L = Math.hypot(dx, dy);
-      if (L > 18 * dpr) { const nxp = -dy / L, nyp = dx / L, h = hash2(String(o.target.id || '').length, (o.target.x | 0) * 0.01), w1 = (h - 0.5) * 0.7 * L, w2 = (0.5 - hash2(h * 9, 3)) * 0.55 * L;
-        const p1 = [A[0] + dx * 0.33 + nxp * w1, A[1] + dy * 0.33 + nyp * w1], p2 = [A[0] + dx * 0.68 + nxp * w2, A[1] + dy * 0.68 + nyp * w2];
-        const pts = []; let prev = A, acc = 0; const sp = 11 * dpr, off = (now * 18 * dpr) % sp; pts.push([A, 0]);
-        for (let i = 1; i <= 200; i++) { const q = bez(A, p1, p2, Z, i / 200); acc += Math.hypot(q[0] - prev[0], q[1] - prev[1]); prev = q; pts.push([q, acc]); }
-        c.fillStyle = 'rgba(150,18,10,0.9)'; let next = off, k = 0;
-        while (next < acc - 14 * dpr) { while (k < pts.length - 1 && pts[k + 1][1] < next) k++; const [q] = pts[k]; c.beginPath(); c.arc(q[0], q[1], 2.4 * dpr, 0, 7); c.fill(); next += sp; } } }
+    if (o.target && o.me) {
+      const A=T(o.me.x,o.me.z),Z=T(o.target.x,o.target.z),dx=Z[0]-A[0],dy=Z[1]-A[1],L=Math.hypot(dx,dy);
+      if (L>24*dpr) {
+        c.save();c.strokeStyle='rgba(249,228,176,.86)';c.lineWidth=4*dpr;c.setLineDash([6*dpr,7*dpr]);c.beginPath();c.moveTo(...A);c.lineTo(...Z);c.stroke();
+        c.strokeStyle='rgba(145,38,20,.84)';c.lineWidth=2*dpr;c.lineDashOffset=-now*12*dpr;c.stroke();c.restore();
+      }
+    }
+    if(o.landmark&&o.target){
+      const A=T(o.landmark.x,o.landmark.z),Z=T(o.target.x,o.target.z);
+      c.save();c.strokeStyle='rgba(67,98,80,.8)';c.lineWidth=1.5*dpr;c.setLineDash([3*dpr,4*dpr]);c.beginPath();c.moveTo(...A);c.lineTo(...Z);c.stroke();c.setLineDash([]);
+      c.strokeStyle=INK;c.fillStyle='#d4ad65';c.beginPath();c.arc(...A,5*dpr,0,7);c.fill();c.stroke();c.restore();
+    }
     if (o.target) { const [a, b] = T(o.target.x, o.target.z), pulse = (Math.sin(now * 3.2) + 1) / 2; drawX(c, a, b, 13 * dpr, dpr, true, pulse);
       if (o.label) { c.font = `${Math.round(22 * dpr)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'top'; c.lineWidth = 4 * dpr; c.strokeStyle = 'rgba(240,224,182,0.95)'; c.strokeText(o.label, a, b + 20 * dpr); c.fillStyle = RED; c.fillText(o.label, a, b + 20 * dpr); } }
     if (o.me) { const [a, b] = T(o.me.x, o.me.z), s = (o.me.foot ? 11 : 13) * dpr; c.save(); c.translate(a, b);
@@ -231,33 +288,106 @@ export function createTreasureMap({ FM, toF, decks = [], spots = null, low = fal
       c.font = `${Math.round(21 * dpr)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'bottom'; c.lineWidth = 4 * dpr; c.strokeStyle = 'rgba(240,224,182,0.95)'; c.strokeText('YOU', a, b - s - 4 * dpr); c.fillStyle = INK; c.fillText('YOU', a, b - s - 4 * dpr); }
   }
 
-  // ---------------- the MAPS screen ----------------
-  let el = null, cv = null, chips = null, hint = null, isOpen = false, raf = 0, getState = null, onPick = null, onClose = null;
-  function build() {
-    el = document.createElement('div'); el.id = 'tm-map';
-    el.innerHTML = '<canvas></canvas><button class="tm-x" type="button" aria-label="Close map">✕</button><div class="tm-bar"><div class="tm-hint"></div><div class="tm-chips"></div></div>';
-    document.body.appendChild(el); cv = el.querySelector('canvas'); chips = el.querySelector('.tm-chips'); hint = el.querySelector('.tm-hint');
-    for (const ev of ['touchstart', 'mousedown', 'wheel', 'contextmenu']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
-    el.addEventListener('pointerdown', (e) => { e.stopPropagation(); const chip = e.target.closest('[data-id]'); if (chip) { onPick?.(chip.dataset.id); return; }
-      if (e.target.closest('.tm-chips')) return; e.preventDefault(); setTimeout(close, 0); });
-    addEventListener('keydown', (e) => { if (isOpen && (e.code === 'Escape' || e.code === 'KeyM')) { e.stopImmediatePropagation(); e.preventDefault(); close(); } }, true);
+  // ---------------- chart + live captain's log ----------------
+  let el=null,cv=null,chips=null,hint=null,chart=null,isOpen=false,raf=0,getState=null,onPick=null,onClose=null,onGuide=null;
+  let view={x:0,z:0}, zoom=1, mode='overview', shownId=null, lastFrame=0, lastInfo=0, oldFocus=null;
+  const pointers=new Map();
+  const state=()=>getState?.()||{};
+  function build(){
+    el=document.createElement('section');el.id='tm-map';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label',"Captain's treasure chart");
+    el.innerHTML='<header class="tm-mast"><div><small>Captain’s journal · treasure expedition</small><h2>Treasure chart</h2></div><button class="tm-x" type="button" aria-label="Close chart">×</button></header><div class="tm-chart"><canvas tabindex="0" aria-label="Chart: drag to pan, plus and minus to zoom; press Home to reset"></canvas><div class="tm-tools"><button data-tool="overview" type="button">Whole isle</button><button data-tool="target" type="button">X detail</button><button data-tool="me" type="button">My position</button><button data-tool="out" class="tm-zoom" type="button" aria-label="Zoom out">−</button><button data-tool="in" class="tm-zoom" type="button" aria-label="Zoom in">+</button><span class="tm-scale"></span></div><div class="tm-key"><span><b>✕</b> Dig site</span><span><b>▲</b> You</span><span>— — Bearing · not a path</span></div></div><aside class="tm-log"><div class="tm-rarity"></div><div class="tm-name"></div><div class="tm-source"></div><blockquote class="tm-clue"></blockquote><div class="tm-bearing"><div class="tm-compass" aria-hidden="true"><i></i></div><div><div class="tm-dist"></div><div class="tm-direction"></div></div></div><div class="tm-stage"></div><div class="tm-steps"><b></b><b></b><b></b></div><button class="tm-guide" type="button" aria-pressed="false">✦ Enable compass guide</button><div class="tm-hint"></div><div class="tm-chips-label">MAP SATCHEL</div><div class="tm-chips"></div></aside>';
+    document.body.appendChild(el);chart=el.querySelector('.tm-chart');cv=chart.querySelector('canvas');chips=el.querySelector('.tm-chips');hint=el.querySelector('.tm-hint');
+    const stop=e=>e.stopPropagation();
+    for(const ev of ['pointerdown','pointerup','pointermove','touchstart','touchmove','touchend','mousedown','mouseup','wheel','contextmenu'])el.addEventListener(ev,stop,{passive:true});
+    el.querySelector('.tm-x').addEventListener('click',close);
+    el.querySelector('.tm-guide').addEventListener('click',()=>onGuide?.());
+    el.querySelector('.tm-tools').addEventListener('click',e=>{const t=e.target.closest('[data-tool]')?.dataset.tool;if(!t)return;if(t==='in'||t==='out')zoomAt(zoom*(t==='in'?1.4:1/1.4));else focusView(t);});
+    chips.addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)onPick?.(b.dataset.id);});
+    cv.addEventListener('pointerdown',e=>{if(e.button!==0&&e.pointerType==='mouse')return;e.preventDefault();cv.focus({preventScroll:true});pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});try{cv.setPointerCapture(e.pointerId)}catch{}cv.classList.add('tm-drag');});
+    cv.addEventListener('pointermove',e=>{
+      const old=pointers.get(e.pointerId);if(!old)return;
+      const other=[...pointers.entries()].find(([id])=>id!==e.pointerId)?.[1];pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      const k=scale();
+      if(other){
+        const before=Math.hypot(old.x-other.x,old.y-other.y),after=Math.hypot(e.clientX-other.x,e.clientY-other.y);
+        if(before>8&&after>8){const r=cv.getBoundingClientRect(),mx=(old.x+other.x)/2-r.left-r.width/2,my=(old.y+other.y)/2-r.top-r.height/2;
+          zoomAt(zoom*after/before,mx,my);view.x-=(e.clientX-old.x)*.5/scale();view.z-=(e.clientY-old.y)*.5/scale();}
+      }else{view.x-=(e.clientX-old.x)/k;view.z-=(e.clientY-old.y)/k;}
+      mode='custom';clampView();
+    });
+    const release=e=>{pointers.delete(e.pointerId);if(!pointers.size)cv.classList.remove('tm-drag');};for(const ev of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(ev,release);
+    cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(zoom*Math.exp(-e.deltaY*.0015),e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2);},{passive:false});
+    addEventListener('keydown',e=>{
+      if(!isOpen)return;
+      // Native buttons serve keyboard and the game's existing controller focus ring.
+      if(e.code==='Escape'||e.code==='KeyM'){e.stopImmediatePropagation();e.preventDefault();close();return;}
+      if(e.key==='Tab'){
+        const buttons=[...el.querySelectorAll('button,canvas')].filter(q=>!q.disabled&&q.offsetParent);
+        if(!buttons.length)return;const i=buttons.indexOf(document.activeElement);if(e.shiftKey&&i<=0||!e.shiftKey&&i===buttons.length-1){e.preventDefault();(e.shiftKey?buttons.at(-1):buttons[0]).focus();}return;
+      }
+      const k=scale(),move=48/k;
+      if(e.key==='+'||e.key==='=')zoomAt(zoom*1.4);else if(e.key==='-')zoomAt(zoom/1.4);else if(e.key==='Home')focusView('overview');
+      else if(e.target===cv&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){view.x+=move*((e.key==='ArrowRight')-(e.key==='ArrowLeft'));view.z+=move*((e.key==='ArrowDown')-(e.key==='ArrowUp'));mode='custom';clampView();}
+      else return;e.stopImmediatePropagation();e.preventDefault();
+    },true);
   }
-  function frame() {
-    if (!isOpen) return; raf = requestAnimationFrame(frame);
-    const dpr = Math.min(2, devicePixelRatio || 1), W = Math.floor(el.clientWidth * dpr), H = Math.floor(el.clientHeight * dpr);
-    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-    const c = cv.getContext('2d'), s = sheet(), S = getState ? getState() : {};
-    c.clearRect(0, 0, W, H);
-    const cs = getComputedStyle(el), sv = (n) => (parseFloat(cs.getPropertyValue(n)) || 0) * dpr;
-    const top = sv('--safe-t') + 8 * dpr, bottom = (el.querySelector('.tm-bar').offsetHeight + 6) * dpr, side = Math.max(sv('--safe-l'), sv('--safe-r')) + 8 * dpr;
-    const aw = W - 2 * side, ah = H - top - bottom, sc = Math.min(aw / s.w, ah / s.h), dw = s.w * sc, dh = s.h * sc, ox = (W - dw) / 2, oy = top + (ah - dh) / 2;
-    c.save(); c.shadowColor = 'rgba(0,0,0,0.7)'; c.shadowBlur = 24 * dpr; c.shadowOffsetY = 6 * dpr; c.drawImage(s.cv, ox, oy, dw, dh); c.restore();
-    const kk = s.k * sc, T = (fx, fz) => [ox + (fx - s.x0) * kk, oy + (fz - s.z0) * kk];
-    c.save(); c.beginPath(); c.rect(ox, oy, dw, dh); c.clip(); drawLayer(c, T, kk, dpr, S); c.restore();
+  function scale(s=sheet()){return Math.max(.0001,chartFit(chart.clientWidth,chart.clientHeight,s)*zoom);}
+  function clampView(){
+    const s=sheet(),p=state().me,pad=40,minX=Math.min(s.x0,p?.x??s.x0)-pad,maxX=Math.max(s.x0+s.w/s.k,p?.x??s.x0)+pad,minZ=Math.min(s.z0,p?.z??s.z0)-pad,maxZ=Math.max(s.z0+s.h/s.k,p?.z??s.z0)+pad;
+    view.x=Math.max(minX,Math.min(maxX,view.x));view.z=Math.max(minZ,Math.min(maxZ,view.z));
   }
-  function open(fn, pick, closed) { if (!el) build(); getState = fn || getState; onPick = pick || onPick; onClose = closed || onClose; isOpen = true; el.classList.add('on'); document.documentElement.classList.add('tm-map-open'); cancelAnimationFrame(raf); frame(); }
-  function close() { if (!isOpen) return; isOpen = false; cancelAnimationFrame(raf); el.classList.remove('on'); document.documentElement.classList.remove('tm-map-open'); onClose?.(); }
-  function setUi(chipHtml, hintHtml) { if (!el) build(); chips.innerHTML = chipHtml; chips.style.display = chipHtml ? 'flex' : 'none'; hint.innerHTML = hintHtml; }
+  function zoomAt(f,x=0,z=0){
+    const next=Math.max(1,Math.min(7,f)),old=scale();view=chartZoomAt(view,old,old*next/zoom,x,z);zoom=next;mode='custom';clampView();
+  }
+  function focusView(m){
+    const s=sheet(),o=state(),mid={x:s.x0+s.w/s.k/2,z:s.z0+s.h/s.k/2};
+    mode=m;
+    if(m==='target'&&o.target){view={x:o.target.x,z:o.target.z};zoom=Math.max(2.2,Math.min(6,Math.min(chart.clientWidth,chart.clientHeight)/(220*chartFit(chart.clientWidth,chart.clientHeight,s))));}
+    else if(m==='me'&&o.me){view={x:o.me.x,z:o.me.z};zoom=3;clampView();}
+    else{view=mid;zoom=1;mode='overview';}
+  }
+  const txt=(sel,v)=>{const n=el.querySelector(sel);if(n.textContent!==String(v??''))n.textContent=v??'';};
+  function syncInfo(o){
+    const d=o.details,live=o.nav;
+    for(const sel of ['.tm-rarity','.tm-name','.tm-source','.tm-clue','.tm-bearing','.tm-stage','.tm-steps','.tm-guide'])el.querySelector(sel).hidden=!d;
+    if(d){
+      txt('.tm-rarity',d.tier+' · '+d.code);el.querySelector('.tm-rarity').style.color=d.color;
+      txt('.tm-name',d.title);txt('.tm-source',d.source);txt('.tm-clue','“'+d.clue+'”');
+      txt('.tm-dist',live?Math.round(live.distance)+' m':'Position unavailable');txt('.tm-direction',live?live.dir+' · '+String(Math.round(live.deg)%360).padStart(3,'0')+'° TRUE':'Use the chart to plan your hunt');
+      el.querySelector('.tm-compass i').style.transform='rotate('+(live?.deg||0)+'deg)';
+      txt('.tm-stage',o.stage?.text||'Unroll the chart');el.querySelector('.tm-stage').dataset.step=o.stage?.step??0;
+      [...el.querySelectorAll('.tm-steps b')].forEach((q,i)=>q.classList.toggle('done',i<=(o.stage?.step??0)));
+      const guide=el.querySelector('.tm-guide');guide.setAttribute('aria-pressed',String(!!o.guided));guide.textContent=o.guided?'✓ Compass guide on':'✦ Enable compass guide';
+    }
+    for(const q of el.querySelectorAll('[data-tool]')){if(['overview','target','me'].includes(q.dataset.tool))q.setAttribute('aria-pressed',String(mode===q.dataset.tool));q.disabled=q.dataset.tool==='target'&&!o.target||q.dataset.tool==='me'&&!o.me||q.dataset.tool==='in'&&zoom>=7||q.dataset.tool==='out'&&zoom<=1;}
+    txt('.tm-scale',zoom.toFixed(1)+'×');
+  }
+  function frame(now=performance.now()){
+    if(!isOpen)return;raf=requestAnimationFrame(frame);
+    if(now-lastFrame<(low?40:24))return;lastFrame=now;
+    const dpr=Math.min(low?1.5:2,devicePixelRatio||1),W=Math.max(1,Math.floor(cv.clientWidth*dpr)),H=Math.max(1,Math.floor(cv.clientHeight*dpr));
+    if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+    const c=cv.getContext('2d'),s=sheet(),S=state();
+    if(S.target?.id!==shownId){shownId=S.target?.id;if(mode==='target')focusView('target');}
+    if(now-lastInfo>180){lastInfo=now;syncInfo(S);}
+    c.clearRect(0,0,W,H);const kk=scale(s)*dpr,dw=s.w/s.k*kk,dh=s.h/s.k*kk,ox=W/2+(s.x0-view.x)*kk,oy=H/2+(s.z0-view.z)*kk;
+    if(S.me&&(S.me.x<s.x0||S.me.z<s.z0||S.me.x>s.x0+s.w/s.k||S.me.z>s.z0+s.h/s.k)&&mode!=='overview'){
+      c.fillStyle='#a6aaa0';c.fillRect(0,0,W,H);c.font=`${18*dpr}px ${FONT}`;c.fillStyle='#374c46';c.textAlign='center';c.fillText('OPEN SEA · BEYOND ISLAND CHART',W/2,H-40*dpr);
+    }
+    c.save();c.shadowColor='rgba(0,0,0,0.7)';c.shadowBlur=15*dpr;c.drawImage(s.cv,ox,oy,dw,dh);c.restore();
+    const T=(fx,fz)=>[W/2+(fx-view.x)*kk,H/2+(fz-view.z)*kk];
+    c.save();if(mode==='overview'){c.beginPath();c.rect(ox,oy,dw,dh);c.clip();}drawLayer(c,T,kk,dpr,S);c.restore();
+  }
+  function open(fn,pick,closed,guide){
+    if(!el)build();getState=fn||getState;onPick=pick||onPick;onClose=closed||onClose;onGuide=guide||onGuide;
+    if(!isOpen)oldFocus=document.activeElement;isOpen=true;el.classList.add('on');document.documentElement.classList.add('tm-map-open');
+    focusView('overview');lastFrame=0;lastInfo=-Infinity;syncInfo(state());cancelAnimationFrame(raf);frame();el.querySelector('.tm-x').focus({preventScroll:true});
+  }
+  function close(){if(!isOpen)return;isOpen=false;pointers.clear();cv.classList.remove('tm-drag');cancelAnimationFrame(raf);el.classList.remove('on');document.documentElement.classList.remove('tm-map-open');if(oldFocus?.isConnected)oldFocus.focus?.({preventScroll:true});oldFocus=null;onClose?.();}
+  function setUi(chipHtml,hintHtml){
+    if(!el)build();if(chips.innerHTML!==chipHtml){const id=document.activeElement?.dataset?.id;chips.innerHTML=chipHtml;if(id)[...chips.querySelectorAll('[data-id]')].find(q=>q.dataset.id===id)?.focus({preventScroll:true});}chips.style.display=chipHtml?'flex':'none';el.querySelector('.tm-chips-label').hidden=!chipHtml;hint.innerHTML=hintHtml;
+    if(isOpen)syncInfo(state());
+  }
 
   // ---------------- the drop reveal ----------------
   let rv = null, rvT = 0, fxRaf = 0;
@@ -269,7 +399,7 @@ export function createTreasureMap({ FM, toF, decks = [], spots = null, low = fal
       `<div class="tm-sub"><span style="color:${color}">${tier}</span><small>${sub}</small></div><button class="tm-view" type="button">VIEW MAP</button>`;
     rv.classList.add('on');
     const go = (e) => { e.preventDefault(); e.stopPropagation(); dismiss(true); onView?.(); };
-    for (const q of rv.querySelectorAll('.tm-scroll,.tm-view')) { q.addEventListener('pointerdown', go); for (const ev of ['touchstart', 'mousedown']) q.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }); }
+    for (const q of rv.querySelectorAll('.tm-scroll,.tm-view')) { q.addEventListener(q.matches('.tm-view') ? 'click' : 'pointerdown', go); for (const ev of ['touchstart', 'mousedown']) q.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }); }
     // the scroll shows the chart around the X
     requestAnimationFrame(() => { const pc = rv.querySelector('.tm-sheet canvas'); if (!pc) return; const dpr = Math.min(2, devicePixelRatio || 1), r = pc.getBoundingClientRect();
       pc.width = Math.max(2, Math.round(r.width * dpr)); pc.height = Math.max(2, Math.round(r.height * dpr)); const c = pc.getContext('2d'), s = sheet();
