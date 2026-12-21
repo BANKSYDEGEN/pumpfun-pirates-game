@@ -35,6 +35,7 @@ import * as BA from '../island/battleAreas.js';
 import { MAIN_GATE } from '../island/coliseum.js';
 import { ARMORY_KEEPER_STANDS } from '../island/weaponShopFinish.js';
 import { addShopKeepers } from '../island/shopKeepers.js'; // [shop-npcs] V7 shopkeepers behind the weapon counters
+import { createBladeGlimmers } from '../legendary/glimmer.js';
 import { swordGeo, musketGeo, swordGlow, SWORD_IDS, SWORD_DEFAULT, MUSKET_IDS, MUSKET_DEFAULT, musketMuzzle, loadWeaponModels, weaponEmpty, applyLegendaryOrnament } from './swords.js';
 import { toon } from '../toon.js';
 import { carryArmed } from '../carryWeapons.js';
@@ -285,6 +286,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     farAimables: ships?.aim ? () => ({ cyls: ships.aim() || [] }) : null, // [v347] ships / captains out over the water
     pointers: () => [...targets.filter(t => t.flip <= 0.2).map(t => [t.cx, t.cy, t.cz]), ...rangeMen().map(p => [p.x, peerFeetY(p) + 1.2 - peerDrop(p), p.z])] }) : null;
 
+  const glimmers = createBladeGlimmers(root, low);
   // ---------- small FX pool: muzzle flash, smoke, sparks, tracers ----------
   const fxs = [], dot = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t; })();
   function puff(p, col, size, life, vel = null, add = false) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: col, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, fog: true }));
@@ -523,7 +525,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       } else { R.musket.position.set(-0.13, 0.9 + rc * 0.04, 0.1 - rc * 0.07); R.musket.rotation.set(-0.04 - rc * 0.22, 0.04, 0); } }
   }
   function muzzleWorld(R, out) { if (!R.musket) return out.set(0, 0, 0); R.musket.updateWorldMatrix(true, false); return out.copy(musketMuzzle(R.musketId)).applyMatrix4(R.musket.matrixWorld); }
-  function bladeTip(R, out) { if (!R.sword) return null; R.sword.updateWorldMatrix(true, false); const e = weaponEmpty('sword', R.swordId, 'tip'); return (e ? out.copy(e) : out.set(0, 0.8, 0)).applyMatrix4(R.sword.matrixWorld); } // [Emerly] the model's tip empty (rapier ~1.0 m)
+  function bladeTip(R, out) { if (!R.sword) return null; R.sword.updateWorldMatrix(true, false); const tip = R.sword.userData.forge?.tip; if (tip) return out.fromArray(tip).applyMatrix4(R.sword.matrixWorld); const e = weaponEmpty('sword', R.swordId, 'tip'); return (e ? out.copy(e) : out.set(0, 0.8, 0)).applyMatrix4(R.sword.matrixWorld); } // [Emerly] the model's tip empty (rapier ~1.0 m)
   function knock(R, k) {
     if (!R.fig) return;
     const fall = k*k*(3-2*k);
@@ -928,7 +930,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       say(`KO! <small>${esc(r.name)} is down${board ? '' : ' · just for fun'}</small>`, 1600); } }
     if (!ba[6] && r.lastDown) r.guard = ARENA.guardS;
     r.lastDown = ba[6]; if (ba[2] !== prevLife || ba[1] > prevHp) r.hpShown = ba[1]; else r.hpShown = Math.min(r.hpShown ?? ba[1], ba[1]);
-    r.ba = ba; r.st.zone = ba[0]; r.swordId = SWORD_IDS[ba[5]] || SWORD_DEFAULT; r.musketId = MUSKET_IDS[ba[7] | 0] || MUSKET_DEFAULT;
+    r.ba = ba; r.st.zone = ba[0]; r.requestedSword = SWORD_IDS[ba[5]] || SWORD_DEFAULT; r.musketId = MUSKET_IDS[ba[7] | 0] || MUSKET_DEFAULT;
     r.look = WSYNC_ON ? decodeWeaponLook(m.wl) : COMMON_LOOK; // [weapon-sync] their rarity + fitted attachments (missing = common)
     // their hits on YOU: bh[myId] = [your life, total they dealt you that life]; applied once, only from a pirate in your area + in reach
     const bh = m.bh && typeof m.bh === 'object' && !Array.isArray(m.bh) ? m.bh[myId()] : null;
@@ -947,7 +949,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   // ---------- per frame ----------
   let t = 0;
   function tick(dt, onFoot, pirate) {
-    t += dt; tickFx(dt);
+    t += dt; tickFx(dt); glimmers.begin();
     for (const tg of targets) { if (tg.t > 0) tg.t -= dt; const want = tg.t > 0 ? tg.flip : 0, cur = tg.piv.rotation.x; tg.piv.rotation.x = cur + (-want - cur) * Math.min(1, dt * (tg.t > 0 ? 18 : 4)); if (tg.t <= 0) tg.flip = 0; }
     for (const d of dummies) { d.wv += (-d.w * 60 - d.wv * 6) * dt; d.w += d.wv * dt; d.g.rotation.z = d.w * 0.35; }
     if (!onFoot || !pirate) { if (me.zone || me.onFoot) leave(); drawStance(false); return; }
@@ -1004,6 +1006,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (me.zone === Z_RANGE && !st.act && !tps?.on && !onZip) { let dy = W.camYaw - W.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (W.speed < 0.3) W.yaw += dy * Math.min(1, dt * 6); }   // standing at the range you face where you aim
     dress(mineR, me.zone, swordId, musketId, me.team); knock(mineR, me.down > 0 ? Math.min(1, (ARENA.downS - me.down) * 4) : 0);
     if (me.guard > 0 && mineR.fig) mineR.fig.visible = Math.floor(t * 12) % 2 === 0; else if (mineR.fig) mineR.fig.visible = true;
+    if (st.act) glimmers.swing(mineR, st.act, ARENA.sword.dur, camera.position, bladeTip);
     // peers
     for (const [id, r] of peerR) { const p = fnet.peers.get(id); if (!p || p.pirate.object !== r.obj) { r.bar?.removeFromParent(); r.bar = null; r.ring?.removeFromParent(); r.ring = null; if (!p) peerR.delete(id); continue; } // [Emerly] body swapped: onPeer re-rigs it and keeps the seq / down edges (a KO is never missed)
       hookBody(r); const s = r.st; s.reloadTime = Math.max(0,(s.reloadTime || 0)-dt); s.zone = p.ladder != null || p.pirate.object.userData.smugglerCarry ? 0 : r.ba[0]; s.w += ((s.zone ? 1 : 0) - s.w) * Math.min(1, dt * 8); s.recoil = Math.max(0, s.recoil - dt * 5); r.guard = Math.max(0, r.guard - dt);
@@ -1013,10 +1016,13 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       // [zipline-shoot] peer on a cable with musket drawn: left hand grips, right aims (matches local)
       if (p.fy != null && p.ladder == null) { zipGrip(p.pirate, true, 0, { free: s.zone === Z_RANGE ? 'R' : null }); }
       else { const zp = zipState(r); if (zp) zp.free = null; }
-      dress(r, s.zone, r.swordId || SWORD_DEFAULT, r.musketId || MUSKET_DEFAULT, r.team || 0); knock(r, r.ba[6] ? 1 : 0); hpBar(r); }
+      dress(r, s.zone, r.requestedSword || SWORD_DEFAULT, r.musketId || MUSKET_DEFAULT, r.team || 0); knock(r, r.ba[6] ? 1 : 0); hpBar(r);
+      if (s.act) glimmers.swing(r, s.act, ARENA.sword.dur, camera.position, bladeTip);
+    }
+    glimmers.finish();
     drawHud();
   }
-  function leave() { if (walker?.w) walker.w.down = false; cancelAttack(); feedback.clear(); tps?.off(); me.zone = 0; me.stance = 0; me.arena = 0; me.onFoot = false; me.downArena = 0; me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; me.fireAt = -1; me.score = [0, 0, 0]; if (walker?.w) walker.w.zipAim = false; if (mineR) { mineR.st.act = null; mineR.st.zone = 0; knock(mineR, 0); if (mineR.fig) { mineR.fig.visible = true; const zp = zipState(mineR); if (zp) zp.free = null; } } drawHud(); }
+  function leave() { glimmers.clear(); if (walker?.w) walker.w.down = false; cancelAttack(); feedback.clear(); tps?.off(); me.zone = 0; me.stance = 0; me.arena = 0; me.onFoot = false; me.downArena = 0; me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; me.fireAt = -1; me.score = [0, 0, 0]; if (walker?.w) walker.w.zipAim = false; if (mineR) { mineR.st.act = null; mineR.st.zone = 0; knock(mineR, 0); if (mineR.fig) { mineR.fig.visible = true; const zp = zipState(mineR); if (zp) zp.free = null; } } drawHud(); }
   function netState() {
     const cw = crewFight?.wire?.('me') || { cm: 0, ct: '' }; // [backpack-pvp] cm 1 gun | 2 sword, ct = the pirate whose crew yours fights
     if (STANCES_ON ? !me.onFoot : !me.zone) return { ba: 0, cm: cw.cm, ct: cw.ct }; // [backpack-pvp] stances: ba rides whenever you are on foot (ba[0] = held: 0 unarmed)

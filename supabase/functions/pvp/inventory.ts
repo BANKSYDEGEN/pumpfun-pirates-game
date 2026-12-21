@@ -2,7 +2,7 @@
 // asking (index.ts whoAmI), rolls server-side things (fish, chest items) and shapes replies. Client values are never trusted for
 // prices, qty ownership, multipliers or recipients.
 import { sellItem, OWNER_MAIN } from "./lib.ts";
-import { FISH, FISH_WEIGHT, FISH_CM, VALUABLES, WEAPON_BASES, WEAPON_TIERS, KEY_RE, itemInfo, MARKET, CHEST_VALUABLES, RUIN_CHESTS, IDOL_SHARDS, muskLevelOf, muskTierOf } from "./invCatalog.ts";
+import { FISH, FISH_WEIGHT, FISH_CM, VALUABLES, WEAPON_BASES, WEAPON_TIERS, KEY_RE, itemInfo, MARKET, CHEST_VALUABLES, RUIN_CHESTS, IDOL_SHARDS, muskLevelOf, muskTierOf, isLegendarySwordRelic } from "./invCatalog.ts";
 import { chestRoll } from "./chest.ts";
 import { acctBump } from "./accounts.ts";
 import { onlineAction } from "./online.ts"; // [give-dropdown] the GIVE picker's online list
@@ -30,7 +30,7 @@ const okKey = (k: unknown) => typeof k === "string" && (KEY_RE.test(k) || /^map:
 const qtyOf = (q: unknown) => { const n = Math.floor(Number(q)); return Number.isFinite(n) && n >= 1 && n <= 100000 ? n : 0; };
 // every item the owner test kit holds (~3 of each): fish, valuables, weapons at every rarity (maps are added by SQL)
 export const ownerKitItems = () => [...Object.keys(FISH).map((f) => `fish:${f}`), ...Object.keys(VALUABLES).map((v) => `val:${v}`),
-  ...Object.entries(WEAPON_BASES).flatMap(([s, bs]) => (bs as string[]).flatMap((b) => WEAPON_TIERS.map((t: string) => `wpn:${s}:${b}:${t}`)))];
+  ...Object.entries(WEAPON_BASES).flatMap(([s, bs]) => (bs as string[]).flatMap((b) => WEAPON_TIERS.filter(t => !(s === "sword" && t === "legendary")).map((t: string) => `wpn:${s}:${b}:${t}`)))];
 // the server's fish roll (lagoon journal weights), seeded by a server nonce: the client only says "I reeled in"
 export function rollFish(seed: string) { const tot = Object.values(FISH_WEIGHT).reduce((a: number, b: any) => a + b, 0) as number; let r = (chestRoll("fish:" + seed) * 1000 + chestRoll("fish2:" + seed)) % tot;
   for (const [id, w] of Object.entries(FISH_WEIGHT)) { if (r < (w as number)) return `fish:${id}`; r -= w as number; } return "fish:minnow"; }
@@ -224,7 +224,7 @@ export async function inventoryAction(c: Ctx, action: string, b: Record<string, 
     case "inv_equip": { // a weapon from the grid: the server checks you hold it, then records the rarity (gear slot = its base)
       const item = String(b.item ?? ""), info = itemInfo(item); if (!info || info.kind !== "weapon") return json(400, { error: "not a weapon" });
       const { data: have } = await db.from("pvp_inv").select("qty").eq("player_id", pid).eq("item", item).limit(1);
-      if (!who.owner && !(have && have.length)) return json(409, { error: "not yours" });
+      if ((!who.owner || isLegendarySwordRelic(item)) && !(have && have.length)) return json(409, { error: "not yours" });
       const { error } = await db.from("pvp_inv_equip").upsert({ player_id: pid, slot: info.slot, item }); if (error) throw error;
       return json(200, { ok: true, slot: info.slot, base: info.base, rarity: info.rarity }); }
     case "inv_unequip": { // [rare-equip] back to your WEAPON STORE / default weapon: the found weapon's rarity stops applying (it stays in the bag)

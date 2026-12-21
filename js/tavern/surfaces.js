@@ -142,7 +142,43 @@ function velvet(c){
  }
 }
 let lastBoard;
+// A repeat covers 8.4 m of flooring. Draw across the tile boundary so even
+// the long scarf joints and their paired pins line up on the next repeat.
+// This replaces several hundred boxes for the deck, stage and patio.
+function decking(low){
+ const scale=low?.5:1,c=board(1024*scale,512*scale),r=rng(71234);
+ const oak=lastBoard?.width===1024*scale?lastBoard:surface('wood',low).image;
+ c.scale(scale,scale);c.fillStyle='#231514';c.fillRect(0,0,1024,512);
+ const colors=['#c58b60','#cc8c60','#b8744e','#ba7751','#bb7c53','#cf9066'];
+ for(let row=0;row<12;row++){
+  const y=row*512/12,h=512/12,offset=97+row%2*206+r()*58;
+  const w=421+r()*168;
+  for(let i=0;i<2;i++){
+   const x=offset+i*w,len=i?1024-w:w;
+   const color=colors[floor(r()*colors.length)],u=r()*oak.width*.29,v=r()*oak.height*.26;
+   for(const dx of [-1024,0]){
+    if(x+len+dx<0)continue;
+    c.save();c.translate(x+dx,y);
+    c.fillStyle=color;c.fillRect(.85,1,len-1.7,h-1.7);
+    c.globalCompositeOperation='multiply';
+    c.drawImage(oak,u,v,.69*oak.width,.73*oak.height,0,0,len,h);
+    c.globalCompositeOperation='source-over';
+    c.fillStyle=grad(c,0,0,0,h,'#1e0b0074','#fae1ae19','#ffde9d11','#250b0044');
+    c.fillRect(0,0,len,h);
+    line(c,[2,2],[len-2,2],'#ffc6798a',1.55);
+    line(c,[2,2],[2,h-1],'#f7c37a77',1.6);
+    for(const X of [9,len-9])for(const Y of [10,h-10]){
+     disc(c,X,Y,2.1,'#412317','#f0b46680',.9);
+     disc(c,X-.3,Y-.35,1.18,'#ab7747');
+    }
+    c.restore();
+   }
+  }
+ }
+ return map(c,'deck');
+}
 export function surface(type,low=false){
+ if(type==='deck')return decking(low);
  const wood=type==='wood',scale=low?.5:1;
  const c=board((wood?1024:512)*scale,(wood?160:512)*scale);
  if(!c)return null;

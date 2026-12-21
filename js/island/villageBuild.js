@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Kit } from './kit.js';
 import { villageHouse, houseGeometry } from './townHouses.js';
 import { HQ } from '../pumpfun/site.js';
-import { VILLAGE_ON, VILLAGE_ROADS, VILLAGE_LOTS, VILLAGE_HALL, USA_HALL, USA_PORTICO, PLAZA_EXT, lotFrame, floorOf, roadY } from './village.js';
+import { VILLAGE_ON, VILLAGE_ROADS, VILLAGE_LOTS, VILLAGE_HALL, USA_HALL, USA_PORTICO, PLAZA_EXT, lotFrame, floorOf, roadY, roadLift } from './village.js';
 const POOLS = [];   // [x, y, z, r] foot-world, filled by buildVillage, drawn by buildVillagePools
 // [village-opt] the village used to be folded into the ONE coast kit mesh, synchronously inside buildCoast: ~130-200 ms of
 // Kit.add (de-index, vertex colours, terrain AO, outline shells) on the harbor load path, a coast mesh that could never be
@@ -120,7 +120,7 @@ export function buildVillage(h, { camRoom, Y0, C }) {
   // ---- roads: flat across, straight along (the graded profile), 5 cm proud of the cut ground ----
   const pos = [], step = 1.25;
   const quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
-  for (const r of VILLAGE_ROADS) { const v = (lx, lz) => { const [x, z] = T(lx, lz); return [x, roadY(r, lx, lz) + .05, z]; };
+  for (const r of VILLAGE_ROADS) { const v = (lx, lz) => { const [x, z] = T(lx, lz); return [x, roadY(r, lx, lz) + roadLift(lz), z]; };
     for (let a = r.lx0; a < r.lx1 - 1e-6; a += step) for (let b = r.lz0; b < r.lz1 - 1e-6; b += step) { const a1 = Math.min(r.lx1, a + step), b1 = Math.min(r.lz1, b + step); quad(v(a, b), v(a, b1), v(a1, b1), v(a1, b)); } }
   { const P = PLAZA_EXT, v = (lx, lz) => { const [x, z] = T(lx, lz); return [x, Y0, z]; };
     for (let a = P.lx0; a < P.lx1 - 1e-6; a += 2) for (let b = P.lz0; b < P.lz1 - 1e-6; b += 2) { const a1 = Math.min(P.lx1 + .5, a + 2), b1 = Math.min(P.lz1, b + 2); quad(v(a, b), v(a, b1), v(a1, b1), v(a1, b)); } }

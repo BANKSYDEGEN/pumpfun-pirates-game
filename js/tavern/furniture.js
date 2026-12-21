@@ -1,55 +1,146 @@
 // All pieces share the room's batched materials and the furniture collision layout.
 import {tables,casks,seats,pool,dart} from './layout.js';
 
-export function furnishings({box,cyl,beam,ball,ring,low,rand}){
+export function furnishings({box,cyl,beam,ball,mesh,low,rand}){
  const {sin,cos,PI}=Math,half=PI*.5,tau=PI*2,signs=[-1,1];
  const brass=0xefad55, edge=0xffd78c, antique=0xb67138, copper=0xc67540, iron=0x43332e,
        oak=0x9b5531, chestnut=0x71341f, mahogany=0x57251c, walnut=0x402219, ebony=0x241618,
-       cream=0xffedc3, red=0xa72d2b, teal=0x077970, midnight=0x123239, felt=0x09806d;
+       cream=0xffedc3, red=0xa72d2b, teal=0x08716d, midnight=0x123239, felt=0x109884;
  const enamel=[0xc64131,0x159d8b,0x295bb4,0x9b4d97];
  const barrelWood=[0x9f5931,0xbb7043,0x894526,0xb06336,0x975633];
  const wood='wood',metal='metal',raw='plain',cloth='fabric',lit='glow';
  const n=low?10:16;
+ // Group small castings by finish. Open profiles omit hidden end caps
+ // between bands, and share the same material batches as the rest of the hall.
+ const details=new Map();
+ function batch(c,m){
+  const key=m+c;
+  if(!details.has(key))details.set(key,{p:[],ix:[],uv:[],c,m});
+  return details.get(key);
+ }
+ function plate(c,m,...points){
+  const {p,ix,uv}=batch(c,m),start=p.length/3;
+  for(const [x,y,z] of points){p.push(x,y,z);uv.push((x+z)/3,y+z*.4)}
+  for(let i=2;i<points.length;i++)ix.push(start,start+i-1,start+i);
+ }
+ function turn(x,y,z,profile,c,m=metal,N=n){
+  const {p,ix,uv}=batch(c,m),start=p.length/3;
+  for(let j=0;j<profile.length;j++){
+   const [h,r]=profile[j];
+   for(let i=0;i<N;i++){
+    const a=tau*i/N;
+    p.push(x+sin(a)*r,y+h,z+cos(a)*r);
+    uv.push(r*sin(a),r*cos(a)+h);
+    if(!j)continue;
+    const u=start+j*N+i,v=start+j*N+(i+1)%N;
+    ix.push(u-N,v-N,u,v-N,v,u);
+   }
+  }
+ }
+ function lid(x,y,z,r,c,m=metal,N=n){
+  const pts=[];
+  for(let i=0;i<N;i++)pts.push([x+r*sin(i*tau/N),y,z+r*cos(i*tau/N)]);
+  plate(c,m,...pts);
+ }
+ // Two-tone compass points in the counter, table rims and barrel heads.
+ function rose(point,r,light,dark,m=metal){
+  for(let i=0;i<8;i++){
+   const a=i*PI/4,d=i%2?r*.61:r;
+   const tip=point(d*sin(a),d*cos(a));
+   for(const s of signs){
+    const b=a+s*PI/8;
+    plate(s===1?light:dark,m,point(0,0),tip,point(.245*r*sin(b),.245*r*cos(b)));
+   }
+  }
+ }
+ // Thin fillets, arches and painted rings, without extra torus meshes.
+ function ribbon(point,r,w,c,m=metal,count=32,A=0,B=tau){
+  function at(i,d){
+   const a=A+(B-A)*i/count;
+   return point(d*sin(a),d*cos(a));
+  }
+  for(let i=0;i<count;i++)plate(c,m,at(i,r-w),at(i,r),at(i+1,r),at(i+1,r-w));
+ }
  function disk(x,y,z,r,h,c,m=metal,N=n){cyl(x,y,z,r,r,h,c,m,N)}
  function end(x,y,z,r,h,c,m=metal,N=n){cyl(x,y,z,r,r,h,c,m,N,0,half)}
  function rod(x,y,z,r,d,c,m=metal,N=8){cyl(x,y,z,r,r,d,c,m,N,half)}
  function tray(x,y,z,r){
-  disk(x,y+.009,z,r,.018,antique,metal,16);
-  disk(x,y+.021,z,r*.98,.009,edge,metal,16);
-  disk(x,y+.027,z,r*.86,.006,copper,metal,16);
+  const N=low?12:20;
+  turn(x,y,z,[[0,r*.91],[.043,r],[.043,r*.94],[.03,r*.88]],brass,metal,N);
+  lid(x,y+.03,z,r*.88,copper,metal,N);
+ }
+ // Repeat the four Tankard Echo symbols in the same order as the game.
+ function badge(point,id){
+  const line=(a,b,u,v)=>{
+   const r=.0036/Math.hypot(u-a,v-b),dx=(v-b)*r,dy=(a-u)*r;
+   plate(cream,raw,point(a-dx,b-dy),point(u-dx,v-dy),point(u+dx,v+dy),point(a+dx,b+dy));
+  };
+  if(id===0){
+   ribbon((a,b)=>point(a,b+.031),.011,.006,cream,raw,8);
+   line(0,.025,0,-.034);line(-.024,.011,.024,.011);
+   for(const s of signs){
+    line(0,-.033,s*.029,-.017);
+    plate(cream,raw,point(.033*s,-.004),point(.033*s,-.024),point(.015*s,-.017));
+   }
+  }else if(id===1)rose(point,.043,cream,cream,raw);
+  else if(id===2){
+   ribbon(point,.032,.006,cream,raw,12);
+   for(let j=0;j<4;j++){
+    const a=sin(j*PI/4)*.042,b=cos(j*PI/4)*.042;
+    line(-a,-b,a,b);
+   }
+  }else for(const h of [-.023,0,.023]){
+   line(-.037,h,-.02,h+.009);line(-.02,h+.009,.02,h-.009);line(.02,h-.009,.037,h);
+  }
  }
  function tankard(x,y,z,id,flip=1,scale=1){
-  const k=scale;
-  const band=(h,r,d,c,m)=>disk(x,y+h*k,z,r*k,d*k,c,m,low?7:10);
-  cyl(x,y+.143*k,z,.105*k,.12*k,.264*k,oak,wood,low?7:10);
-  band(.027,.128,.039,brass);band(.255,.115,.036,edge);
-  band(.142,.121,.132,antique);
-  band(.142,.123,.101,id===null?iron:enamel[id],metal);
-  // Rivets and the hand-bent squared handle.
-  for(const s of signs)box(x+flip*.16*k,y+(.142+s*.073)*k,z,.116*k,.027*k,.032*k,brass,metal);
-  box(x+flip*.213*k,y+.142*k,z,.032*k,.17*k,.035*k,edge,metal);
-  band(.274,.097,.016,cream,raw);
-  if(!low){
-   for(const s of signs)box(x,y+.142*k,z+s*.123*k,.047*k,.047*k,.009*k,edge,metal,0,0,PI/4);
-   for(const [a,b,r] of [[-.053,.026,.05],[.023,-.039,.06],[.029,.069,.046]])bandFoam(a,b,r);
+  const k=scale,N=low?8:12;
+  const band=(a,b,r,t,c,m=metal)=>turn(x,y,z,[[a*k,r*k],[b*k,t*k]],c,m,N);
+  band(0,.042,.128,.126,brass);
+  band(.042,.24,.126,.109,oak,wood);
+  band(.24,.273,.109,.115,edge);
+  band(.273,.274,.115,.099,brass);
+  band(.074,.209,.126,.118,antique);
+  band(.087,.196,.128,.121,id===null?iron:enamel[id],raw);
+  const steps=low?5:8;
+  function handle(i,r,w){
+   const a=i*PI/steps;
+   return [x+flip*k*(.102+(.11+r)*sin(a)),y+k*(.141+(.073+r)*cos(a)),z+k*w];
   }
-  function bandFoam(a,b,r){disk(x+a*k,y+.283*k,z+b*k,r*k,.034*k,0xfff8da,raw,7)}
+  for(let i=0;i<steps;i++)for(const s of signs){
+   const r=.013*s,w=.016*s;
+   plate(s>0?edge:antique,metal,handle(i,r,-w),handle(i,r,w),handle(i+1,r,w),handle(i+1,r,-w));
+   plate(brass,metal,handle(i,-r,w),handle(i,r,w),handle(i+1,r,w),handle(i+1,-r,w));
+  }
+  lid(x,y+.274*k,z,.099*k,cream,raw,N);
+  if(id!==null)for(const s of signs)badge((a,b)=>[x+a*k,y+(.141+b)*k,z+s*.13*k],id);
+  if(!low){
+   if(id===null)for(const s of signs)box(x,y+.142*k,z+s*.123*k,.047*k,.047*k,.009*k,edge,metal,0,0,PI/4);
+   for(const [a,b,r] of [[-.053,.026,.055],[.023,-.039,.06],[.029,.069,.046]]){
+    turn(x+a*k,y,z+b*k,[[.272*k,r*k],[.304*k,r*.71*k]],0xfff8da,raw,6);
+    lid(x+a*k,y+.304*k,z+b*k,r*.71*k,0xfff8da,raw,6);
+   }
+  }
  }
  // A handful of bottle profiles and different vintages break up the ranks.
  const glass=[0x147767,0x853f24,0x154e59,0xc47126,0x953127,0x08665c,0x455139];
  const tones=[0x63dec0,0xffb350,0x7bd5d3,0xffd465,0xff8555,0x60c29f,0xc6bf6c];
  function bottle(x,y,z,id,h=.52,k=1,litFromBehind=false){
-  const c=glass[id],r=(id===0||id===4?.103:id===1?.123:.084)*k,N=low?6:8;
-  const part=(base,top,rt,rb,col,m=raw)=>cyl(x,y+h*(base+top)*.5,z,rt*r,rb*r,h*(top-base),col,m,N);
-  part(0,.58,1,1,c);
-  part(.58,.75,.38,1,c);
-  part(.75,.96,.38,.38,c);
-  part(.89,1,.51,.51,id%3===0?red:brass,metal);
+  const c=glass[id],r=[.103,.123,.089,.09,.108,.094,.086][id]*k,N=low?6:8;
+  const shoulder=[.61,.48,.62,.53,.51,.5,.66][id]*h,neck=(id%3===1?.43:.36)*r;
+  const profile=[[0,r],[shoulder,r],[.755*h,neck],[.9*h,neck]];
+  if(!low)profile.splice(2,0,[shoulder+.055*h,.91*r]);
+  turn(x,y,z,profile,c,raw,N);
+  turn(x,y,z,[[.892*h,neck],[.918*h,neck*1.31],[h,neck*1.31]],id%3===0?red:brass,metal,N);
+  lid(x,y+h,z,neck*1.31,id%3===0?red:oak,wood,N);
+  turn(x,y,z,[[.15*h,1.029*r],[.424*h,1.029*r]],id%3===2?edge:cream,raw,N);
   if(!low||!litFromBehind){
-   part(.166,.416,1.015,1.015,id%3===2?edge:cream);
-   box(x-r*1.02,y+h*.296,z,.007,.068,.065,id%2?red:midnight,raw,0,0,0);
-   if(!low&&litFromBehind)box(x-r*.865,y+h*.35,z-r*.51,.016,.45*h,.014,tones[id],lit);
-  }else part(.21,.35,1.03,1.03,edge);
+   const at=(a,b)=>[x-1.047*r,y+h*(.287+a),z+b*r];
+   plate(id%2?red:midnight,raw,at(.102,0),at(0,.42),at(-.102,0),at(0,-.42));
+   const glint=(a,b)=>[x-r*.96,y+a*h,z-r*b];
+   plate(tones[id],lit,glint(.14,.29),glint(.18,.36),glint(.48,.36),glint(.47,.29));
+   plate(tones[id],lit,glint(.48,.29),glint(.48,.35),[x-neck,y+.76*h,z-neck*.22]);
+  }
  }
  function serviceTap(z){
   const x=11.17;
@@ -66,6 +157,8 @@ export function furnishings({box,cyl,beam,ball,ring,low,rand}){
    disk(x-.076,1.49,v,.018,.185,iron,metal,7);
    cyl(x-.076,1.606,v,.049,.026,.143,enamel[i+1],raw,8);
    disk(x-.076,1.679,v,.052,.024,edge,metal,8);
+   end(x-.127,1.58,v,.04,.016,cream,raw,8);
+   if(!low)end(x-.137,1.58,v,.023,.01,enamel[i+1],raw,8);
   }
  }
  function bar(){
@@ -77,7 +170,13 @@ export function furnishings({box,cyl,beam,ball,ring,low,rand}){
    [X,.963,.89,.06,10.8,chestnut]
   ])box(x,y,Z,w,h,d,c,m);
   // Three runs of polished boards with a brass bullnose.
-  for(let i=-1;i<=1;i++)box(X+i*.296,1.004,Z,10.8,.032,.292,i===0?0xad6132:0x99502c,wood,half);
+  for(let i=-1;i<=1;i++)box(X+i*.296,1.004,Z,10.8,.032,.292,i===0?0x955330:0x72351d,wood,half);
+  for(const s of signs){
+   box(X+s*.403,1.021,Z,.012,.005,10.73,edge,metal);
+   const z=Z+s*4.98;
+   rose((a,b)=>[X+a,1.023,z+b],.258,edge,antique);
+   ribbon((a,b)=>[X+a,1.023,z+b],.206,.01,brass,metal,20);
+  }
   rod(10.762,.983,Z,.026,10.76,brass);
   rod(10.615,.205,Z,.033,10.41,brass);
   const bay=10.56/5;
@@ -95,9 +194,14 @@ export function furnishings({box,cyl,beam,ball,ring,low,rand}){
     box(10.809,.496,v+s*.91,.053,.528,.049,oak);
     if(!low)box(10.8,.496+s*.202,v,.034,.018,1.68,brass,metal);
    }
-   box(10.807,.496,v,.035,.231,.231,brass,metal,0,PI/4);
-   box(10.789,.496,v,.029,.161,.161,mahogany,wood,0,PI/4);
-   end(10.767,.496,v,.047,.021,edge,metal,8);
+   end(10.797,.496,v,.19,.041,brass,metal,16);
+   end(10.766,.496,v,.169,.026,midnight,raw,16);
+   rose((a,b)=>[10.748,.496+b,v+a],.157,edge,copper);
+   for(const s of signs){
+    const P=(a,b)=>[10.79,.496+b,v+s*a];
+    plate(edge,metal,P(.221,0),P(.33,.047),P(.821,0),P(.33,-.047));
+    for(const t of signs)plate(brass,metal,P(.285,.067*t),P(.75,.055*t),P(.63,.101*t));
+   }
   }
   for(const s of signs){
    const z=Z+s*5.319;
@@ -114,7 +218,29 @@ export function furnishings({box,cyl,beam,ball,ring,low,rand}){
   // Service bell on the delivery ledger, with the centre kept clear for the barkeep.
   box(X,1.047,-.74,.47,.054,.56,midnight,wood,.055);
   box(X,1.087,-.74,.44,.027,.534,cream,raw,.055);
-  for(let j=-3;j<=3;j++)box(X,1.102,-.74+j*.051,.338,.004,.006,0x985731,raw,.055);
+  for(let j=-3;j<=3;j++){
+   const z=-.74+j*.054;
+   box(X-.049,1.102,z,.15+.032*(j%3),.004,.006,0x592728,raw,.055);
+   box(X+.121,1.102,z-.01,.065,.004,.006,0x592728,raw,.055);
+  }
+  box(X,1.102,-.493,.437,.011,.023,teal,cloth,.055);
+  disk(X-.15,1.113,-.552,.043,.018,red,raw,9);
+  // Quill and inkwell beside the rum ledger.
+  const ink=X+.253;
+  cyl(ink,1.083,-.426,.051,.091,.123,midnight,raw,8);
+  disk(ink,1.147,-.426,.057,.021,brass,metal,8);
+  beam([ink,1.15,-.426],[ink+.14,1.512,-.319],.008,.009,brass,metal);
+  for(const s of signs){
+   const spine=t=>[ink+.14*t,1.15+.362*t,-.426+.107*t];
+   const feather=t=>{
+    const [x,y,z]=spine(t);
+    return [x+.004,y,z+s*.046*sin((t-.27)/.73*PI)];
+   };
+   for(let j=0;j<7;j++){
+    const t=.28+j*.084;
+    plate(s>0?cream:edge,raw,spine(t),feather(t+.12),feather(t+.186),spine(t+.077));
+   }
+  }
   disk(X,1.046,-.193,.133,.05,mahogany,wood);
   disk(X,1.081,-.193,.122,.028,edge);
   ball(X,1.085,-.193,.113,.106,.113,brass,metal);
@@ -149,15 +275,23 @@ export function furnishings({box,cyl,beam,ball,ring,low,rand}){
   }
   for(let i=0;i<5;i++){
    const a=Z+uprights[i]+.09,b=Z+uprights[i+1]-.09,z=(a+b)/2,w=b-a;
+   // Carved scallops, a warm lip light and slim keeper rails in each bay.
+   const arch=(v,y)=>[13.81,3.071+y*.3,z+v*w*.5];
+   for(let k=0;k<12;k++){
+    const p=k*PI/12,q=(k+1)*PI/12;
+    plate(chestnut,wood,arch(cos(p),.08),arch(cos(q),.08),arch(cos(q),sin(q)-1),arch(cos(p),sin(p)-1));
+   }
+   ribbon((v,y)=>[13.8,2.78+y*.3,z+v*w*.5],1,.088,brass,metal,12,-half,half);
    for(let j=0;j<3;j++){
     const y=1.116+.691*j;
-    box(14.354,y+.312,z,.043,.61,w-.02,0x633d26,wood);
+    box(14.354,y+.312,z,.043,.61,w-.02,0x231720,wood);
     if(j){
      box(14.115,y-.05,z,.534,.095,w,chestnut);
      box(13.839,y-.035,z,.035,.032,w,brass,metal);
     }
     box(14.306,y+.042,z,.066,.081,w-.048,0xffba54,lit);
     box(14.31,y+.561,z,.052,.021,w-.042,0xf49b37,lit);
+    box(13.861,y+.062,z,.02,.023,w,brass,metal);
     const count=low?4:i===0||i===4?7:6;
     for(let k=0;k<count;k++){
      const id=Math.floor(rand()*glass.length),v=a+(k+.5)*w/count;
@@ -185,8 +319,12 @@ export function furnishings({box,cyl,beam,ball,ring,low,rand}){
    for(let i=-3;i<=3;i++)box(13.599,4.157,z+i*.154,.014,Math.sqrt(.618**2-(i*.154)**2)*2,.011,walnut);
    end(13.582,4.241,z,.265,.036,antique,metal,16);
    end(13.558,4.241,z,.231,.029,midnight,cloth,16);
-   box(13.529,4.241,z,.036,.187,.187,brass,metal,0,PI/4);
-   for(const y of [4.175,4.311])end(13.508,y,z,.04,.031,cream,raw,7);
+   rose((a,b)=>[13.537,4.241+b,z+a],.205,edge,antique);
+   ribbon((a,b)=>[13.59,4.157+b,z+a],.566,.019,walnut,wood);
+   for(let i=0;i<12;i++){
+    const angle=i*PI/6;
+    end(13.642,4.157+cos(angle)*.656,z+sin(angle)*.656,.021,.016,iron,metal,6);
+   }
    end(13.553,3.803,z,.081,.151,brass);
    disk(13.499,3.767,z,.048,.156,edge);
   }
@@ -200,30 +338,70 @@ export function furnishings({box,cyl,beam,ball,ring,low,rand}){
    disk(u,.437,v,.169,.06,antique,metal,10);
    box(u,.56,v,.344,.24,.348,oak);
   }
+  // Recessed leather wells. Each quadrant is a real cut-out, so a potted
+  // ball can descend below the bed without passing through a painted disk.
+  // Match sports.js TABLE_SCALE and offsets, including both side pockets.
+  const X=1.836,Z=X*227/422,side=6*X/422,S=.17,bed=1.026,rail=1.089;
+  const rubber=0x096253,leather=0x492723;
   box(x,.729,z,3.928,.344,2.242,mahogany);
   box(x,.603,z,3.948,.035,2.265,brass,metal);
   box(x,.833,z,4,.039,2.332,oak);
-  box(x,.898,z,4.036,.089,2.363,walnut);
-  box(x,.948,z,4.081,.043,2.399,brass,metal);
-  box(x,.984,z,4.087,.054,2.404,oak);
-  box(x,.998,z,3.754,.04,2.053,0x0a3c36,raw);
-  box(x,1.012,z,3.613,.028,1.913,felt,raw);
-  box(x-.87,1.027,z,.008,.002,1.861,0x58af8b,raw);
+  box(x,.888,z,4.036,.089,2.363,walnut);
+  box(x,.927,z,4.081,.024,2.399,brass,metal);
+  box(x,.946,z,4.08,.02,2.4,0x080706,raw);
+  function pocket(j,s){
+   const u=x+j*X,v=z+s*(Z+(j?0:side));
+   const N=low?4:6;
+   for(const a of signs)for(const b of signs){
+    const inside=b===-s&&(!j||a===-j),h=inside?bed:rail;
+    const at=(i,r,y,square=false)=>{
+     const A=i*half/N,dx=sin(A),dz=cos(A),k=square?r/Math.max(dx,dz):r;
+     return [u+a*dx*k,y,v+b*dz*k];
+    };
+    for(let i=0;i<N;i++){
+     plate(inside?felt:leather,raw,at(i,.122,h),at(i+1,.122,h),at(i+1,S,h,true),at(i,S,h,true));
+     plate(inside?rubber:antique,inside?raw:metal,at(i,.111,h-.009),at(i+1,.111,h-.009),at(i+1,.122,h),at(i,.122,h));
+     plate(0x170e0d,raw,at(i,.111,.95),at(i+1,.111,.95),at(i+1,.111,h-.009),at(i,.111,h-.009));
+    }
+    if(!inside){
+     if(b===-s)box(u+a*.145,(rail+bed)/2,v,.055,rail-bed,.003,leather,raw);
+     if(j&&a===-j)box(u,(rail+bed)/2,v+b*.145,.003,rail-bed,.055,leather,raw);
+    }
+   }
+   // Finish the rail behind each corner and the middle of each long side.
+   if(j)box(u+j*(S+.01),1.017,v,.02,.14,2*S,leather,raw);
+   else box(x,.991,z+s*(Z-S+side/2),2*S,.07,side,felt,raw);
+   for(const a of signs)lid(u+a*.132,rail+.002,v+s*.117,.012,edge,metal,8);
+  }
+  box(x,.991,z,2*X,.07,2*(Z-S),felt,raw);
+  const head=-220*X/422,spot=158*X/422;
+  box(x+head,bed+.0007,z,.006,.001,1.956,0x59b09d,raw);
+  for(const u of [head,spot])lid(x+u,bed+.0017,z,.019,0xb1dbbc,raw,12);
+  ribbon((a,b)=>[x+head+a,bed+.0012,z+b],.332,.005,0x59b09d,raw,24,-PI,0);
+  // Tone-on-tone screen printing sits below the balls and the aiming line.
+  rose((a,b)=>[x+a,bed+.0008,z+b],.243,0x0e8b7a,0x189d88,raw);
+  ribbon((a,b)=>[x+a,bed+.0012,z+b],.19,.005,0x0e8b7a,raw,32);
   for(const s of signs){
-   box(x+s*1.831,1.036,z,.087,.086,1.701,0x056256,raw);
-   box(x+s*1.96,1.038,z,.173,.102,2.18,oak);
-   box(x+s*2.038,1.09,z,.024,.01,2.047,edge,metal);
-   box(x,1.038,z+s*1.113,3.946,.102,.18,oak);
-   box(x,1.091,z+s*1.19,3.75,.011,.022,edge,metal);
-   for(const j of signs)box(x+j*.898,1.035,z+s*.987,1.579,.085,.096,0x056256,raw);
+   box(x+s*(X+.042),1.011,z,.084,.11,2*(Z-S),rubber,raw);
+   box(x+s*(X+.13),1.018,z,.092,.142,2*(Z-S),chestnut);
+   box(x+s*2.018,1.023,z,.045,.138,2.4,walnut);
+   box(x+s*2.009,1.094,z,.011,.008,2.365,edge,metal);
+   box(x,1.022,z+s*1.178,3.991,.138,.045,walnut);
+   box(x,1.094,z+s*1.181,4.005,.008,.01,edge,metal);
+   for(const j of signs){
+    box(x+j*X/2,.991,z+s*(Z-S*.5),X-2*S,.07,S,felt,raw);
+    box(x+j*X/2,1.011,z+s*(Z+.042),X-2*S,.11,.084,rubber,raw);
+    box(x+j*X/2,1.018,z+s*(Z+.13),X-2*S,.142,.092,chestnut);
+    if(!low)box(x+j*X/2,1.091,z+s*1.085,X-2*S,.006,.006,brass,metal);
+    box(x+j*.85,.72,z+s*1.121,1.381,.151,.023,walnut);
+    box(x+j*.85,.72,z+s*1.135,1.33,.117,.012,teal,cloth);
+    rose((a,b)=>[x+j*.85+a,.72+b,z+s*1.144],.065,edge,antique);
+   }
    for(const u of [-1.36,-.903,-.45,.45,.903,1.36])
-    box(x+u,1.091,z+s*1.106,.036,.009,.036,cream,raw,PI*.25);
-   for(const w of [-.49,0,.49])box(x+s*1.947,1.091,z+w,.036,.009,.036,cream,raw,PI*.25);
+    box(x+u,1.091,z+s*1.124,.039,.009,.039,cream,raw,PI*.25);
+   for(const w of [-.49,0,.49])box(x+s*1.961,1.091,z+w,.039,.009,.039,cream,raw,PI*.25);
    for(const j of [-1,0,1]){
-    const u=x+1.836*j,v=z+s*1;
-    disk(u,1.068,v,.143,.062,brass,metal,16);
-    disk(u,1.101,v,.126,.009,ebony,raw,16);
-    disk(u,1.107,v,.092,.005,0x070707,raw,16);
+    pocket(j,s);
     box(x+1.707*j,.724,z+s*1.128,.237,.168,.037,antique,metal);
     box(x+1.707*j,.724,z+s*1.152,.107,.107,.017,iron,metal,0,0,.7854);
    }
@@ -233,21 +411,33 @@ export function furnishings({box,cyl,beam,ball,ring,low,rand}){
   disk(x+1.208,1.164,z+1.107,.019,.003,0x243372,raw,8);
  }
  function dice(x,z,y,yaw,id){
-  const a=.17;
-  box(x,y+a/2,z,a,a,a,cream,raw,yaw);
+  // Chamfered ivory dice. Opposite faces add to seven, including the
+  // vertical faces that are visible at seated eye level.
   const pips=[[[0,0]],[[-1,-1],[1,1]],[[0,0],[-1,-1],[1,1]],
    [[-1,-1],[1,-1],[-1,1],[1,1]],[[0,0],[-1,-1],[1,-1],[-1,1],[1,1]],
    [[-1,-1],[-1,0],[-1,1],[1,-1],[1,0],[1,1]]];
-  for(const [m,k] of pips[id-1]){
-   const u=x+.044*(m*cos(yaw)+k*sin(yaw)),v=z+.044*(-m*sin(yaw)+k*cos(yaw));
-   disk(u,y+.171,v,.014,.003,id===1?red:ebony,raw,6);
-  }
-  for(let j=0;j<4;j++){
-   const q=yaw+j*half;
-   for(const [m,k] of pips[(j+(id===1?1:0))%4]){
-    box(x+.043*m*cos(q)+.086*sin(q),y+.085+k*.043,z+.086*cos(q)-.043*m*sin(q),
-     .023,.023,.003,ebony,raw,q,0,.785);
+  const at=(a,b,h,q=yaw)=>[x+a*cos(q)+b*sin(q),y+h,z+b*cos(q)-a*sin(q)];
+  const s=.085,k=.071;
+  const vertical=id===5?[1,3,6,4]:id===1?[2,3,5,4]:[3,2,4,5];
+  function mark(which,point){
+   for(const [u,v] of pips[which-1]){
+    const pts=[];
+    for(let j=0;j<(low?6:9);j++){
+     const a=j*tau/(low?6:9);
+     pts.push(point(.042*u+.014*cos(a),.042*v+.014*sin(a)));
+    }
+    plate(which===1?red:ebony,raw,...pts);
    }
+  }
+  plate(cream,raw,at(-k,-k,.17),at(-k,k,.17),at(k,k,.17),at(k,-k,.17));
+  mark(id,(a,b)=>at(a,b,.1715));
+  for(let i=0;i<4;i++){
+   const p=(a,b,h)=>at(a,b,h,yaw+i*half);
+   plate(cream,raw,p(-k,s,0),p(k,s,0),p(k,s,.156),p(-k,s,.156));
+   plate(0xeac891,raw,p(k,s,0),p(s,k,0),p(s,k,.156),p(k,s,.156));
+   plate(0xffdfaa,raw,p(-k,s,.156),p(k,s,.156),p(k,k,.17),p(-k,k,.17));
+   plate(0xeac891,raw,p(k,s,.156),p(s,k,.156),p(k,k,.17));
+   mark(vertical[i],(a,b)=>p(a,.0865,.081+b));
   }
  }
  function table(x,z,kind){
@@ -259,29 +449,35 @@ export function furnishings({box,cyl,beam,ball,ring,low,rand}){
   disk(x,.592,z,.202,.055,brass);
   cyl(x,.669,z,.452,.188,.117,chestnut,wood,n);
   const N=low?16:28;
-  disk(x,.732,z,.794,.102,walnut,wood,N);
-  disk(x,.78,z,.843,.034,brass,metal,N);
-  disk(x,.819,z,.856,.058,oak,wood,N);
-  disk(x,.852,z,.792,.013,antique,metal,N);
-  disk(x,.861,z,.771,.013,chestnut,wood,N);
-  disk(x,.87,z,.509,.015,brass,metal,N);
-  disk(x,.878,z,.483,.012,play?0x952638:midnight,cloth,N);
+  disk(x,.727,z,.794,.092,walnut,wood,N);
+  turn(x,0,z,[[.761,.79],[.788,.847],[.797,.849]],brass,metal,N);
+  turn(x,0,z,[[.797,.849],[.829,.856],[.848,.832],[.848,.792]],oak,wood,N);
+  turn(x,0,z,[[.848,.792],[.861,.771],[.867,.751]],antique,metal,N);
+  turn(x,0,z,[[.867,.751],[.867,.509]],chestnut,wood,N);
+  turn(x,0,z,[[.867,.509],[.884,.483]],brass,metal,N);
+  lid(x,.884,z,.483,play?0x9d1c39:midnight,cloth,N);
+  const inset=(a,b)=>[x+a,.886,z+b];
+  ribbon(inset,.452,.008,edge,metal,N);
+  if(play)rose(inset,.418,0x782234,0xaf3640,raw);
   for(let j=0;j<8;j++){
    const a=tau*j/8;
-   box(x+.711*sin(a),.869,z+.711*cos(a),.051,.007,.051,edge,metal,a+.785);
+   const p=(d,t)=>[x+d*sin(a+t),.869,z+d*cos(a+t)];
+   plate(edge,metal,p(.539,0),p(.632,.044),p(.731,0),p(.632,-.044));
+   for(const s of signs)plate(antique,metal,p(.571,s*.061),p(.691,s*.061),p(.628,s*.262));
   }
   if(play){
    dice(x-.179,z-.093,.885,.34,5);
    dice(x+.138,z-.131,.885,-.21,1);
    dice(x+.034,z+.141,.885,.51,6);
    for(const s of signs){
-    const u=x+s*.465,v=z+s*.416;
+    const u=x+s*.456,v=z+s*.412;
     tankard(u,.868,v,null,s,.88);
    }
    // Three low piles of brass pieces at the edge of the cloth.
    for(const [a,b,h] of [[.42,-.414,.055],[.502,-.376,.026],[.52,-.47,.073]]){
-    disk(x+a,.868+h*.5,z+b,.046,h,antique,metal,9);
-    disk(x+a,.874+h,z+b,.046,.013,edge,metal,9);
+    turn(x+a,.868,z+b,[[0,.046],[h,.046],[h+.01,.048]],antique,metal,9);
+    lid(x+a,.878+h,z+b,.048,edge,metal,9);
+    if(!low)rose((u,v)=>[x+a+u,.879+h,z+b+v],.033,antique,copper);
    }
   }else{
    tray(x,.884,z,.413);
@@ -307,7 +503,10 @@ export function furnishings({box,cyl,beam,ball,ring,low,rand}){
   if(bar){
    disk(x,.408,z,.286,.079,mahogany,wood);
    disk(x,.449,z,.292,.037,brass);
-   cyl(x,.493,z,.262,.283,.059,seat,cloth,n);
+   turn(x,0,z,[[.467,.269],[.496,.288],[.516,.269],[.522,.235]],seat,cloth,n);
+   lid(x,.522,z,.235,seat,cloth,n);
+   turn(x,0,z,[[.488,.287],[.496,.29]],edge,metal,n);
+   rose((a,b)=>[x+a,.524,z+b],.128,0x7c1e26,0xbd4340,raw);
   }else{
    board(0,.412,0,.536,.081,.533,oak);
    board(0,.455,0,.541,.019,.535,antique,metal);
@@ -317,9 +516,15 @@ export function furnishings({box,cyl,beam,ball,ring,low,rand}){
     board(.227*a,1.032,-.25,.076,.048,.078,brass,metal);
    }
    board(0,.859,-.256,.445,.235,.052,oak);
-   board(0,.852,-.256,.319,.145,.074,seat,cloth);
+   board(0,.852,-.256,.381,.192,.074,seat,cloth);
    board(0,.999,-.253,.492,.057,.088,chestnut);
-   box(...p(0,.85,-.297),.074,.074,.017,brass,metal,yaw,0,PI/4);
+   for(const s of signs){
+    rose((a,b)=>p(a,.852+b,-.256+s*.04),.076,edge,antique);
+    for(const t of signs){
+     const point=(a,b)=>p(t*a,.852+b,-.256+s*.04);
+     plate(brass,metal,point(.066,0),point(.108,.02),point(.182,0),point(.108,-.02));
+    }
+   }
   }
  }
  function cask(x,z,id){
@@ -332,11 +537,14 @@ export function furnishings({box,cyl,beam,ball,ring,low,rand}){
    beam(p(.602,.675),p(.481,1.32),.012,.01,walnut);
   }
   for(const [y,r] of [[.12,.51],[.456,.578],[.901,.577],[1.22,.509]]){
-   cyl(x,y,z,r+(y>.66?-.007:.007),r+(y>.66?.007:-.007),.083,iron,metal,N);
-   if(!low)disk(x,y,z,r+.005,.014,antique,metal,N);
+   const d=y>.66?-.007:.007;
+   turn(x,y,z,[[-.042,r-d],[.042,r+d]],iron,metal,N);
+   if(!low)turn(x,y,z,[[-.007,r+.005],[.007,r+.005]],antique,metal,N);
   }
   disk(x,1.317,z,.481,.047,chestnut,wood,N);
-  disk(x,1.343,z,.421,.014,oak,wood,N);
+  turn(x,1.342,z,[[0,.421],[.008,.421]],oak,wood,N);
+  lid(x,1.35,z,.421,oak,wood,N);
+  rose((a,b)=>[x+a,1.354,z+b],.261,walnut,chestnut,wood);
   for(const i of [-2,-1,0,1,2])box(x,1.351,z+i*.145,2*Math.sqrt(.413**2-(i*.145)**2),.004,.012,walnut);
   disk(x-.169,1.359,z+.141,.073,.029,antique,metal,8);
   disk(x-.169,1.383,z+.141,.048,.029,oak,wood,8);
@@ -356,7 +564,23 @@ export function furnishings({box,cyl,beam,ball,ring,low,rand}){
   end(x+.006,1.72,z,.967,.038,walnut,wood,28);
   end(x+.03,1.72,z,.843,.031,antique,metal,28);
   end(x+.054,1.72,z,.805,.031,midnight,cloth,28);
-  ring(x+.075,1.72,z,.699,.019,edge,metal,0,half);
+  // Keep all ornament outside the 1.35 m playing face and its existing rim.
+  const dial=(a,b)=>[x+.079,1.72+b,z+a];
+  ribbon(dial,.78,.017,brass,metal,48);
+  for(let i=0;i<20;i++){
+   const a=i*PI/10;
+   const P=(r,d)=>dial(sin(a+d)*r,cos(a+d)*r);
+   plate(i%5===0?cream:edge,metal,P(.737,0),P(.795,-.023),P(i%5===0?.93:.863,0),P(.795,.023));
+  }
+  for(const s of signs)for(const t of signs){
+   const v=z+t*.85;
+   box(u+.14,1.712+s*.883,v,.019,.163,.163,midnight,raw,0,PI/4);
+   rose((a,b)=>[u+.154,1.712+s*.883+b,v+a],.089,edge,antique);
+   box(u+.156,1.712+s*.643,z+t*1.17,.066,.154,.102,antique,metal);
+  }
+  box(x+.063,2.969,z,.322,.103,1.925,walnut);
+  box(x+.184,2.933,z,.091,.068,1.896,brass,metal);
+  box(x+.118,2.899,z,.063,.043,1.821,0xffcd81,lit);
   box(x+.118,.713,z,.285,.103,1.877,oak);
   box(x+.26,.724,z,.019,.043,1.876,brass,metal);
   for(const s of signs)for(let j=0;j<3;j++){
@@ -369,4 +593,5 @@ export function furnishings({box,cyl,beam,ball,ring,low,rand}){
  for(const t of tables)table(...t);
  for(const s of seats)chair(s);
  casks.forEach(([x,z],j)=>cask(x,z,j));
+ for(const {p,ix,uv,c,m} of details.values())mesh(p,ix,uv,c,m);
 }

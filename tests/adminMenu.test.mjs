@@ -200,6 +200,20 @@ import { KEY_RE as KRE } from '../js/inventory/catalog.js';
   for (const x of c) if (!KRE.test(x.key)) throw new Error('bad spawn key ' + x.key);
   if (!keys.has('wpn:musket:navy:legendary:20') || !c.some(x => x.key.startsWith('isl:'))) throw new Error('spawn list incomplete');
   if (maxKeyOf('wpn:musket:navy:common') !== 'wpn:musket:navy:legendary:20' || maxKeyOf('wpn:musket:navy:legendary:20') !== null) throw new Error('musket max');
-  if (maxKeyOf('wpn:sword:bone:rare') !== 'wpn:sword:bone:legendary' || maxKeyOf('fish:koi') !== null) throw new Error('sword max');
+  if (maxKeyOf('wpn:sword:bone:rare') !== 'wpn:sword:bone:epic' || maxKeyOf('fish:koi') !== null) throw new Error('sword max');
   console.log('admin spawn ok', c.length);
 }
+
+
+test('Admin pocket cannot generate any legendary-map-only sword, even for the owner', async () => {
+  const rpcCalls=[];
+  const ctx={db:{rpc:async(...args)=>{rpcCalls.push(args);throw new Error('No issuance call may be made');}},
+    whoAmI:async()=>({pid:OWNER,owner:true,wallet:null,raw:OWNER}),json:(status,body)=>new Response(JSON.stringify(body),{status})};
+  for(const base of ['rusty','cutlass','rapier','bone']){
+    for(const target_pid of [OWNER,VICTIM]){
+      const r=await A.adminAction(ctx,'admin_pocket_give',{target_pid,item:`wpn:sword:${base}:legendary`,qty:1});
+      assert.equal(r.status,403);assert.match((await r.json()).error,/legendary treasure map/i);
+    }
+  }
+  assert.deepEqual(rpcCalls,[]);
+});

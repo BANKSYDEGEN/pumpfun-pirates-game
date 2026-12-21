@@ -96,6 +96,7 @@ export function dartPoints(x,y){
 // the board's existing 1.35 m circular texture has scoring radius 234/640.
 export const TABLE_SCALE=3.672/(A-L),FELT_Y=1.027,BOARD_SCALE=1.35/640,FACE_X=-14.45,FACE_Y=1.72;
 const BR=R*TABLE_SCALE,up=new T.Vector3(0,1,0),Y=new T.Vector3(0,1,0);
+const DEFAULT_POWER=.62,STROKE=.095,FLIGHT=.35;
 export const poolPoint=(x,y,height=FELT_Y+BR)=>new T.Vector3(pool[0]+(x-W/2)*TABLE_SCALE,height,pool[1]+(y-H/2)*TABLE_SCALE);
 export const boardPoint=(x,y,depth=0)=>new T.Vector3(FACE_X+depth,FACE_Y+(MID-y)*BOARD_SCALE,dart[1]-(x-MID)*BOARD_SCALE);
 export function poolCoords(p){return [(p.x-pool[0])/TABLE_SCALE+W/2,(p.z-pool[1])/TABLE_SCALE+H/2]}
@@ -106,10 +107,33 @@ function sphereTexture(id){
  const g=c.getContext('2d');g.fillStyle=id===9?'#ffeed2':shade[id];g.fillRect(0,0,128,64);
  if(id===9){g.fillStyle=shade[id];g.fillRect(0,18,128,28)}
  if(id)for(const x of [32,96]){
-  g.beginPath();g.arc(x,32,11.2,0,TAU);g.fillStyle='#fff7e5';g.fill();
-  g.fillStyle='#181a1d';g.font='bold 14px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(String(id),x,33);
+  g.beginPath();g.arc(x,32,12,0,TAU);g.fillStyle='#fff7e5';g.fill();
+  g.lineWidth=.9;g.strokeStyle='#342312';g.stroke();
+  g.fillStyle='#181a1d';g.font='bold 18px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(String(id),x,32);
+  if(id===6||id===9)g.fillRect(x-4.5,39.5,9,1.4);
  }
  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=2;return tex;
+}
+// Turn a piece on the local Y axis. All collars, grip bands and the tapered
+// shaft share one draw call. Each row is [height, radius, finish] in mm.
+function turned(profile,low,metalness){
+ const rows=profile.map(([h,r])=>new T.Vector2(r*.001,h*.001));
+ const g=new T.LatheGeometry(rows,low?8:14),rgb=[];
+ const palette=profile.map(([,,c])=>new T.Color(c));
+ for(let i=0;i<g.attributes.position.count;i++)palette[i%rows.length].toArray(rgb,3*i);
+ g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+ return new T.Mesh(g,light(0xffffff,{vertexColors:true,metalness,roughness:.27}));
+}
+function sightMap(){
+ const c=document.createElement('canvas');c.width=c.height=128;
+ const g=c.getContext('2d');g.translate(64,64);
+ // Dark keyline keeps the fine centre mark visible on pale scoring beds.
+ for(const [color,w] of [['#07171c',10],['#a1ffef',5]]){
+  g.strokeStyle=color;g.lineWidth=w;g.beginPath();g.arc(0,0,31,0,TAU);
+  for(let i=0;i<4;i++){g.moveTo(24,0);g.lineTo(54,0);g.rotate(PI/2)}
+  g.stroke();g.beginPath();g.arc(0,0,w*.65,0,TAU);g.fillStyle=color;g.fill();
+ }
+ const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t;
 }
 function aimTrace(s){
  const cue=s.balls[0],dx=Math.cos(s.angle),dy=Math.sin(s.angle);
@@ -134,65 +158,104 @@ function createField(parent,low){
   const m=new T.Mesh(sphere,light(0xffffff,{map:sphereTexture(id),emissive:shade[id],emissiveIntensity:.09,roughness:.26}));
   m.name='pool-ball-'+id;poolGroup.add(m);m.userData.last=null;return m;
  });
- const shadowGeo=new T.CircleGeometry(BR*1.07,12);shadowGeo.rotateX(-PI/2);
- const shadows=new T.InstancedMesh(shadowGeo,new T.MeshBasicMaterial({color:0x031d1c,transparent:true,opacity:.38,depthWrite:false}),10);
+ const shadowGeo=new T.PlaneGeometry(BR*2.82,BR*2.82);shadowGeo.rotateX(-PI/2);
+ const patch=document.createElement('canvas');patch.width=patch.height=48;
+ const ctx=patch.getContext('2d'),fade=ctx.createRadialGradient(24,24,0,24,24,24);
+ fade.addColorStop(0,'#000e');fade.addColorStop(.62,'#0009');fade.addColorStop(1,'#0000');
+ ctx.fillStyle=fade;ctx.fillRect(0,0,48,48);
+ const shadows=new T.InstancedMesh(shadowGeo,new T.MeshBasicMaterial({map:new T.CanvasTexture(patch),transparent:true,opacity:.82,depthWrite:false}),10);
  const dummy=new T.Object3D();shadows.name='pool-ball-contact';shadows.frustumCulled=false;poolGroup.add(shadows);
- const cue=new T.Group();cue.name='pool-live-cue';poolGroup.add(cue);
- function cylinder(group,r1,r2,length,mat,y){const m=new T.Mesh(new T.CylinderGeometry(r1,r2,length,low?7:10),mat);m.position.y=y;group.add(m);return m}
- cylinder(cue,.010,.019,1.19,light(0xc38347),-.595);
- cylinder(cue,.019,.020,.43,light(0x4b2118),-1.006);
- cylinder(cue,.011,.011,.04,light(0x326c84),.02);
+ const gold=0xffca6d,teal=0x10615f,ebony=0x241219;
+ const cue=turned([
+  [-1260,0,ebony],[-1259,19,ebony],[-1245,21,ebony],[-1244,21,gold],[-1227,21,gold],
+  [-1226,21,ebony],[-1150,20,ebony],[-1149,20,gold],[-1141,20,gold],[-1140,20,teal],
+  [-845,18,teal],[-844,18,gold],[-825,18,gold],[-824,18,ebony],[-735,17,ebony],
+  [-734,17,gold],[-721,17,gold],[-720,17,0xae5925],[-47,10,0xffda8f],
+  [-46,10,ebony],[-39,10,ebony],[-38,10,0xfff2ca],[-13,10,0xfff2ca],
+  [-12,10,0x298bbd],[-2,10,0x298bbd],[0,0,0x298bbd]
+ ],low,.14);
+ cue.name='pool-live-cue';poolGroup.add(cue);
  const lineGeo=new T.BufferGeometry();lineGeo.setAttribute('position',new T.BufferAttribute(new Float32Array(6),3).setUsage(T.DynamicDrawUsage));
  const aimLine=new T.Line(lineGeo,new T.LineDashedMaterial({color:0xffe9ae,dashSize:.065,gapSize:.042,transparent:true,opacity:.86,depthTest:true}));aimLine.frustumCulled=false;poolGroup.add(aimLine);
  const ghostGeo=new T.RingGeometry(BR*.91,BR*1.08,low?14:22);ghostGeo.rotateX(-PI/2);
  const ghost=new T.Mesh(ghostGeo,new T.MeshBasicMaterial({color:0xffe9ae,transparent:true,opacity:.88,depthWrite:false,side:T.DoubleSide}));poolGroup.add(ghost);
  const arrowGeo=new T.BufferGeometry();arrowGeo.setAttribute('position',new T.BufferAttribute(new Float32Array(6),3).setUsage(T.DynamicDrawUsage));
  const arrow=new T.Line(arrowGeo,new T.LineBasicMaterial({color:0x91f4dc,transparent:true,opacity:.84}));arrow.frustumCulled=false;poolGroup.add(arrow);
- function segment(mesh,a,b){const arr=mesh.geometry.attributes.position;arr.setXYZ(0,a.x,a.y,a.z);arr.setXYZ(1,b.x,b.y,b.z);arr.needsUpdate=true;if(mesh===aimLine)mesh.computeLineDistances()}
+ const distances=new T.Float32BufferAttribute([0,0],1).setUsage(T.DynamicDrawUsage);
+ lineGeo.setAttribute('lineDistance',distances);
+ function segment(mesh,a,b){
+  const arr=mesh.geometry.attributes.position;
+  arr.setXYZ(0,a.x,a.y,a.z);arr.setXYZ(1,b.x,b.y,b.z);arr.needsUpdate=true;
+  if(mesh===aimLine){distances.setX(1,a.distanceTo(b));distances.needsUpdate=true}
+ }
  // Darts built in +Y (tip at origin, tail at a negative y), with brass
  // barrels, black shafts, and two intersecting physical feather planes.
+ const barrel=turned([
+  [-206,0,ebony],[-205,5,teal],[-130,5,teal],[-127,10,ebony],[-120,14,gold],
+  ...[-116,-101,-86,-71].flatMap(h=>[[h,14,gold],[h+1,13,ebony],[h+6,13,ebony],[h+7,14,gold]]),
+  [-53,14,gold],[-46,6,gold],[-45,6,0xb8cbd0],[0,0,0xe5efff]
+ ],low,.42);
  const dartParts=Array.from({length:3},(_,i)=>{
   const d=new T.Group();d.name='tavern-thrown-dart-'+i;d.visible=false;dartsGroup.add(d);
-  cylinder(d,.0005,.007,.047,light(0xc3c9cc,{metalness:.75}),-.0235);
-  cylinder(d,.014,.014,.078,light(0xcba359,{metalness:.68}),-.086);
-  cylinder(d,.005,.005,.072,light(0x353743),-.161);
+  d.add(barrel.clone());
   const finMat=light(0xffbe4d,{side:T.DoubleSide,emissive:0x4c2000,emissiveIntensity:.12});
   const fg=new T.BufferGeometry();fg.setAttribute('position',new T.Float32BufferAttribute([0,-.16,0,-.033,-.221,0,-.023,-.278,0,.023,-.278,0,.033,-.221,0],3));fg.setIndex([0,1,2,0,2,3,0,3,4]);fg.computeVertexNormals();
   for(const angle of [0,PI/2]){const fin=new T.Mesh(fg,finMat);fin.rotation.y=angle;d.add(fin)}
   d.userData.fin=finMat;
   return d;
  });
- const sight=new T.Group();sight.name='tavern-dart-aim';dartsGroup.add(sight);
- const retMat=new T.MeshBasicMaterial({color:0x83ffe7,transparent:true,opacity:.94,depthWrite:false,side:T.DoubleSide});
- const retRing=new T.Mesh(new T.RingGeometry(.027,.033,24),retMat);retRing.rotation.y=PI/2;sight.add(retRing);
- for(const a of [0,PI/2,PI,PI*1.5]){
-  const m=new T.Mesh(new T.BoxGeometry(.002,.022,.005),retMat);m.position.set(0,Math.cos(a)*.041,Math.sin(a)*.041);m.rotation.x=a;sight.add(m);
- }
+ const sight=new T.Mesh(new T.PlaneGeometry(.122,.122),new T.MeshBasicMaterial({
+  map:sightMap(),transparent:true,depthWrite:false,depthTest:false,toneMapped:false
+ }));
+ sight.rotation.y=PI/2;sight.name='tavern-dart-aim';sight.renderOrder=5;dartsGroup.add(sight);
  const v=new T.Vector3(),axis=new T.Vector3(),q=new T.Quaternion(),start=new T.Vector3(),end=new T.Vector3(),travel=new T.Vector3();
- let active='',dirty=true;
+ let active='';
  function drawPool(s,now,over,playing){
   for(const b of s.balls){
-   const m=balls[b.id],p=poolPoint(b.x,b.y);let sink=1;
-   if(b.out){if(m.userData.sunkAt===undefined)m.userData.sunkAt=now;sink=clamp((now-m.userData.sunkAt)/.24,0,1);p.y-=sink*.17}
-   else {m.userData.sunkAt=undefined;sink=0;}
+   const m=balls[b.id],p=m.position,last=m.userData.last;
+   let x=b.x,y=b.y,sink=0;
+   if(b.out){
+    if(m.userData.sunkAt===undefined){
+     m.userData.sunkAt=now;
+     m.userData.pocket=holes.find(([u,v])=>len(u-x,v-y)<26);
+    }
+    sink=clamp((now-m.userData.sunkAt)/.24,0,1);
+    if(m.userData.pocket){
+     const [u,v]=m.userData.pocket,f=1-(1-sink)**3;
+     x+=(u-x)*f;y+=(v-y)*f;
+    }
+   }else m.userData.sunkAt=undefined;
    m.visible=sink<1;
-   const last=m.userData.last;
+   p.set(pool[0]+(x-W/2)*TABLE_SCALE,FELT_Y+BR-sink*sink*.22,pool[1]+(y-H/2)*TABLE_SCALE);
    if(last&&m.visible){const dx=p.x-last.x,dz=p.z-last.z,d=len(dx,dz);if(d>1e-7&&d<.3){axis.set(dz,0,-dx).normalize();q.setFromAxisAngle(axis,d/BR);m.quaternion.premultiply(q)}}
-   m.userData.last=p.clone();m.position.copy(p);
+   if(last)last.copy(p);else m.userData.last=p.clone();
    dummy.position.set(p.x,FELT_Y+.002,p.z);dummy.scale.setScalar(m.visible&&!b.out?1:0);dummy.updateMatrix();shadows.setMatrixAt(b.id,dummy.matrix);
   }
   shadows.instanceMatrix.needsUpdate=true;
   const show=playing&&!s.shot&&!over;
-  aimLine.visible=ghost.visible=cue.visible=show;arrow.visible=false;
+  aimLine.visible=ghost.visible=show&&!s.hold;cue.visible=show;arrow.visible=false;
   if(show){
-   const a=aimTrace(s),c=poolPoint(a.cue.x,a.cue.y),end=poolPoint(a.x,a.y,FELT_Y+.013);
-   const f=poolPoint(a.cue.x,a.cue.y,FELT_Y+.013);segment(aimLine,f,end);ghost.position.copy(end);
-   if(a.hit){const bp=poolPoint(a.hit.x,a.hit.y,FELT_Y+.018);v.subVectors(bp,end);v.y=0;v.normalize();segment(arrow,bp,bp.clone().addScaledVector(v,.34));arrow.visible=true;}
-   cue.position.copy(c);cue.position.y=FELT_Y+BR;
-   v.set(a.dx,0,a.dy).normalize();cue.position.addScaledVector(v,-BR-.016-(s.power||0)*.19);
+   const a=aimTrace(s);
+   if(!s.hold){
+    const f=poolPoint(a.cue.x,a.cue.y,FELT_Y+.013);
+    end.copy(poolPoint(a.x,a.y,FELT_Y+.013));segment(aimLine,f,end);ghost.position.copy(end);
+    if(a.hit){
+     const bp=poolPoint(a.hit.x,a.hit.y,FELT_Y+.018);
+     v.subVectors(bp,end);v.y=0;v.normalize();
+     segment(arrow,bp,bp.clone().addScaledVector(v,.34));arrow.visible=true;
+    }
+   }
+   // Raise the butt near a cushion, then accelerate the tip into the ball.
+   const rail=(x,dx,lo,hi)=>Math.abs(dx)<1e-6?Infinity:(x-(dx>0?lo:hi))/dx;
+   const room=TABLE_SCALE*Math.min(rail(a.cue.x,a.dx,L,A),rail(a.cue.y,a.dy,U,B));
+   const tilt=clamp(.048/Math.max(.09,room),.085,.52);
+   const travel=s.hold?clamp((now-s.windup)/STROKE,0,1):0;
+   const power=s.power||DEFAULT_POWER;
+   v.set(a.dx,-tilt,a.dy).normalize();
+   cue.position.copy(balls[0].position).addScaledVector(v,-BR-(.018+power*.19)*(1-travel*travel));
    cue.quaternion.setFromUnitVectors(Y,v);
+   return a.hit?.id||0;
   }
-  dirty=false;
  }
  function drawDarts(s,now,over,ret,cam){
   sight.visible=!over&&!s.hold;
@@ -200,22 +263,24 @@ function createField(parent,low){
   for(let i=0;i<3;i++){
    const m=dartParts[i],b=s.darts[i];m.visible=!!b;if(!b)continue;
    end.copy(boardPoint(b.x,b.y,.008));
-   const f=clamp((now-b.at)/.35,0,1);
+   const f=clamp((now-b.at)/FLIGHT,0,1);
    // Flight starts in front of the board (not on its art) and follows a
    // short ballistic arc down onto the exact scored segment.
    start.copy(boardPoint(MID,MID,1.7));start.y-=.28;start.z+=.14;
-   travel.lerpVectors(start,end,f);travel.y+=.19*Math.sin(f*PI);
+   travel.lerpVectors(start,end,f);travel.y+=.76*f*(1-f);
    m.position.copy(travel);
-   v.subVectors(end,start);v.y+=.19*PI*Math.cos(f*PI);v.normalize();m.quaternion.setFromUnitVectors(Y,v);
+   const elapsed=Math.max(0,now-b.at-FLIGHT);
+   v.subVectors(end,start);v.y+=.76*(1-2*f)+.15*Math.sin(74*elapsed)*Math.exp(-17*elapsed);
+   v.normalize();m.quaternion.setFromUnitVectors(Y,v);
    m.userData.fin.color.setHex(b.id?0x62dbd8:0xf6bd53);
   }
  }
- function resetBalls(){for(const m of balls){m.quaternion.identity();m.userData.last=null;m.userData.sunkAt=undefined}dirty=true}
+ function resetBalls(){for(const m of balls){m.rotation.set(-PI/2,0,0);m.userData.last=null;m.userData.sunkAt=undefined}}
  function idle(){active='';dartsGroup.visible=false;poolGroup.visible=true;resetBalls();drawPool({balls:rack()},0,false,false)}
  idle();
  return {
   root,open(kind){active=kind;dartsGroup.visible=kind==='darts';resetBalls();root.visible=true},
-  update(kind,s,now,over,ret,cam){if(kind==='pool')drawPool(s,now,over,true);else drawDarts(s,now,over,ret,cam)},
+  update(kind,s,now,over,ret,cam){if(kind==='pool')return drawPool(s,now,over,true);else drawDarts(s,now,over,ret,cam)},
   reset(kind,s){resetBalls();if(kind==='pool')drawPool(s,0,false,true);else{for(const b of dartParts)b.visible=false;sight.visible=true}},
   close:idle,visibility(d){root.visible=!!active||d<42},
   dispose(){root.removeFromParent();const gs=new Set(),ms=new Set(),ts=new Set();root.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material)});for(const m of ms){if(m.map)ts.add(m.map);m.dispose()}for(const t of ts)t.dispose();for(const g of gs)g.dispose();shadows.dispose()},
@@ -282,7 +347,20 @@ button{font:700 13px/1 system-ui;color:#fff2ce;background:#102c38;border:1px sol
 button:hover,button:focus-visible{outline:1px solid var(--gold)}button:disabled{opacity:.45;pointer-events:none}.tabs button{border:0;border-radius:0;min-height:35px}button.on,.action{background:linear-gradient(#ffe8af,#e3b464);color:#241b16;border-color:#f6d99f}#leave{font-size:20px;width:39px;padding:0}
 .side{flex:1;border:1px solid #87aba84d;border-radius:7px;padding:5px 8px;display:flex;justify-content:space-between;align-items:center;min-width:0}.side strong{font-size:12px}.side i{font:600 9px system-ui;color:#a7c8c3;display:block;white-space:nowrap}.side span{font:22px Georgia;color:var(--gold)}.side.other span{color:var(--mint)}.side.up{border-color:var(--gold);background:#dcb36c23}.side.other.up{border-color:var(--mint);background:#5cc2b41c}#rule{text-align:center;font-size:10px;color:#d7e8de;white-space:nowrap}#rule small{font-size:9px}
 #banner{border:1px solid #e7ba728a;background:#142b33ed;padding:7px 15px;border-radius:9px;max-width:100%;text-align:center;box-shadow:0 3px 15px #0009;color:#ffe1a8}#banner:empty{display:none}
-.controls{display:flex;flex-direction:column;gap:6px;width:100%;padding:9px 12px;background:#081f29ef;border:1px solid #d9ac6888;border-radius:11px;box-shadow:0 4px 18px #0009}.meter{height:6px;background:#43545a;border-radius:6px;overflow:hidden}#meter{height:100%;width:0;background:linear-gradient(90deg,#87d1a4,#ffd27f,#ec8042);border-radius:6px}.controls .row{gap:7px}#help{font-size:12px;font-weight:500;color:#d7e3da;line-height:1.25}#help strong{display:block;color:#ffdf9e}.controls button{min-width:72px}#reset{color:var(--gold)}.action{font-size:14px}
+.controls{display:flex;flex-direction:column;gap:6px;width:100%;padding:9px 12px;background:#081f29ef;border:1px solid #d9ac6888;border-radius:11px;box-shadow:0 4px 18px #0009}
+.meter{display:flex;align-items:center;gap:10px;line-height:1;color:var(--gold);font-size:12px;font-variant-numeric:tabular-nums}
+#meter{flex:1;min-width:0;height:26px;margin:0;cursor:ew-resize;touch-action:none;accent-color:var(--gold)}
+#meter:disabled{opacity:.58;cursor:default}
+#power{min-width:36px;text-align:right}
+#aim{color:var(--mint)}
+.controls .row #help{flex:1}
+header,.controls{border-color:#cc9e5c;box-shadow:inset 0 0 0 3px #081d22,inset 0 0 0 4px #f8d48730,0 4px 18px #0008}
+header{background:linear-gradient(110deg,#123f40f7,#081d24fb 64%)}
+.side.up strong::before{content:'◆';font-size:.7em;color:var(--gold);margin-right:.4em;vertical-align:middle}
+.side.other.up strong::before{color:var(--mint)}
+@media(max-height:490px){.meter{height:18px}.controls{gap:4px}}
+@media(max-width:370px){header .row small{letter-spacing:.1em;font-size:8px}.side i{letter-spacing:-.015em}}
+.controls .row{gap:7px}#help{font-size:12px;font-weight:500;color:#d7e3da;line-height:1.25}#help strong{display:block;color:#ffdf9e}.controls button{min-width:72px}#reset{color:var(--gold)}.action{font-size:14px}
 @media(max-width:500px){header,footer{width:calc(100vw - 12px)}header{padding:8px;gap:5px}h2{font-size:20px}.tabs button{font-size:11px;padding:8px}.side strong{font-size:11px}.side i{font-size:8px}#rule{font-size:9px}.row{gap:5px}.controls{padding:8px}button{min-height:44px}.tabs button{min-height:40px}.controls button{min-width:62px;padding:8px}#help{font-size:11px}}
 @media(max-height:490px){header{padding:5px 9px;gap:4px}header small,.side i{display:none}h2{font-size:18px}.side{padding:2px 6px}.side span{font-size:18px}.tabs button{min-height:30px;padding:5px 10px}#leave{min-height:33px}.controls{padding:5px 8px}.controls button{min-height:36px}#help strong{display:inline;margin-right:4px}.controls .row{gap:5px}footer{gap:3px}#banner{padding:3px 8px;font-size:11px}header,footer{width:min(560px,calc(100vw - 10px))}}
 `;
@@ -294,6 +372,11 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
        person=j=>j===0?solo?'You':'Player 1':solo?'House':'Player 2';
  const tell=(text,sec=1.5)=>{$('banner').textContent=text;noticeEnd=now+sec};
  function later(sec,fn){pending={due:now+sec,fn}}
+ function power(value){
+  s.power=value;
+  const n=Math.round(value*100);
+  $('meter').value=n;$('power').textContent=n+'%';
+ }
  function scores(){
   const a=isPool();
   for(let j=0;j<2;j++){
@@ -306,8 +389,11 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   $('rule').innerHTML=a?'<small>Race to 5</small>One per ball':'<small>Round '+Math.min(3,s.round)+' / 3</small>'+(s.round>3?'Shootout':'High score');
   $('help').innerHTML=over?'<strong>Match over</strong> Start another round or close the table.':
    rival()?'<strong>House turn</strong> Watch the '+(a?'shot.':'throw.'):
-   a?'<strong>Pull back on the felt</strong> Release to shoot · Arrows/Space or stick/A':
-   '<strong>Hold to aim</strong> Release to throw · Space/A · '+(s.round>3?'One dart each.':'Three darts per turn.');
+   a?s.shot||s.hold?'<strong>Shot in play</strong> '+person(side):
+   '<strong>Tap to aim · <span id="aim"></span></strong> Pull and release or use Strike':
+   s.hold?'<strong>Dart '+s.darts.length+'</strong> '+person(side):
+   '<strong>Dart '+(s.darts.length+1)+' · <span id="aim"></span></strong> Hold to aim, release to throw';
+  if(a)$('meter').disabled=!!busy();
   $('reset').textContent=over?'Play again':a?'Re-rack':'Restart';
   $('action').textContent=a?'Strike':'Throw';$('action').disabled=over||rival()||!!s.shot||!!s.hold;
  }
@@ -321,7 +407,7 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   if(!rival())return;
   if(isPool()){
     const shot=computer(s);if(!shot)return;
-    s.angle=shot.angle;s.power=shot.power;
+    s.angle=shot.angle;power(shot.power);
     later(1.12,()=>strike());
   }else{
     const n=targetOrder.indexOf([20,19,18,20,20][Math.floor(Math.random()*5)]),a=n*TAU/20;
@@ -331,17 +417,21 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
  }
  function reset(){
   now=last=noticeEnd=0;pending=null;gesture=null;score=[0,0];side=0;over=false;lastSound=-1;
-  s=isPool()?{balls:rack(),angle:0,power:0,shot:false,contact:false,pots:[],knock:0,remain:0}:
+  s=isPool()?{balls:rack(),angle:0,power:DEFAULT_POWER,shot:false,hold:false,contact:false,pots:[],knock:0,remain:0}:
    {round:1,darts:[],calls:[[],[]],target:{x:MID,y:MID},hold:false};
   for(const [id,val] of [['solo',solo],['duo',!solo]]){$(id).classList.toggle('on',val);$(id).setAttribute('aria-pressed',String(val))}
-  $('meter').style.width='0%';tell('');scores();visual.reset(kind,s);
+  if(isPool())power(DEFAULT_POWER);
+  tell('');scores();visual.reset(kind,s);
  }
  function strike(){
-  if(s.shot||over)return;
-  const b=s.balls[0];
-  b.vx=950*s.power*Math.cos(s.angle);b.vy=950*s.power*Math.sin(s.angle);
-  s.power=0;s.shot=true;s.contact=false;s.pots=[];s.knock=0;s.remain=0;
-  $('meter').style.width='0%';tell('');cue('step');scores();
+  if(s.shot||s.hold||over)return;
+  s.hold=true;s.windup=now;tell('');scores();
+  later(STROKE,()=>{
+   const b=s.balls[0];
+   b.vx=950*s.power*Math.cos(s.angle);b.vy=950*s.power*Math.sin(s.angle);
+   s.hold=false;s.shot=true;s.contact=false;s.pots=[];s.knock=0;s.remain=0;
+   cue('step');
+  });
  }
  function settle(){
   s.shot=false;const foul=s.balls[0].out||!s.contact,qty=s.pots.length,who=side;
@@ -357,7 +447,7 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   }else{
     side=1-side;tell(solo&&side===0?'Your shot':person(side)+' to shoot',.83);
   }
-  s.angle=0;turn();
+  s.angle=0;power(DEFAULT_POWER);turn();
  }
  function reticle(){
   const a=rival()?16:11;
@@ -367,7 +457,7 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   if(over||s.hold)return;
   const [v,label]=dartPoints(q.x,q.y);
   s.hold=true;s.darts.push({...q,id:side,at:now});scores();
-  later(.35,()=>{
+  later(FLIGHT,()=>{
    cue(v>=40?'cheers':v?'step':'miss');s.calls[side].push(v);score[side]+=v;
    tell(v?label+'  ·  +'+v:label,.76);scores();
    const limit=s.round>3?1:3;
@@ -395,7 +485,7 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   const dx=clamp(axis(0,14,15),-1,1),dy=clamp(axis(1,12,13),-1,1);
   if(isPool()){
    s.angle+=dx*dt*1.85;
-   if(dy){s.power=clamp((s.power||.45)-dy*dt*.65,.09,1);$('meter').style.width=(100*s.power)+'%'}
+   if(dy)power(clamp(s.power-dy*dt*.65,.06,1));
   }else{s.target.x=clamp(s.target.x+dx*dt*220,30,610);s.target.y=clamp(s.target.y+dy*dt*220,30,610)}
   if(press[0])act();
  }
@@ -413,7 +503,13 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
     else if(s.knock>90&&now-lastSound>.17){cue('step');lastSound=now}
     s.knock=0;
   }
-  visual.update(kind,s,now,over,isPool()?null:reticle(),camera);
+  const ret=isPool()?null:reticle();
+  const target=visual.update(kind,s,now,over,ret,camera);
+  const aim=$('aim');
+  if(aim){
+   const hint=isPool()?(target?'Ball '+target:'No direct hit'):dartPoints(ret.x,ret.y)[1];
+   if(aim.textContent!==hint)aim.textContent=hint;
+  }
   frame=requestAnimationFrame(draw);
  }
  function spot(e){return rayPick(e,kind,parent,camera,canvas)}
@@ -424,51 +520,50 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   if(isPool()){
    const u=gesture.x-x,v=gesture.y-y;
    if(len(u,v)>.5)s.angle=Math.atan2(v,u);
-   s.power=clamp(len(u,v)/181,0,1);
-   $('meter').style.width=(100*s.power)+'%';
+   gesture.pull=clamp(len(u,v)/181,0,1);
+   power(gesture.pull>=.053?gesture.pull:gesture.power);
   }else s.target={x:clamp(x,30,610),y:clamp(y,30,610)};
  }
  function down(e){
   if(e.button!==0||busy()||gesture)return;
   const p=spot(e);if(!p)return;
   e.preventDefault();try{field.setPointerCapture(e.pointerId)}catch{}
-  const [x,y]=p;gesture={x,y,id:e.pointerId};move(e);
+  const [x,y]=p;gesture={x,y,id:e.pointerId,power:s.power,angle:s.angle};move(e);
  }
  function up(e){
   if(!gesture||e.pointerId!==gesture.id)return;
-  move(e);gesture=null;
+  move(e);const {pull,angle}=gesture;gesture=null;
   if(busy())return;
   if(!isPool()){throwDart(reticle());return}
-  if(s.power>=.053)strike();
+  if(pull>=.053)strike();
   else{
    // Tap the felt to point the cue; pull/release or Strike to play.
    const p=spot(e),b=s.balls[0];
-   if(p&&len(p[0]-b.x,p[1]-b.y)>10){s.angle=Math.atan2(p[1]-b.y,p[0]-b.x);s.power=.62;$('meter').style.width='62%';tell('Aim set · Pull or strike',1)}
-   else {s.power=0;$('meter').style.width='0%';tell('Pull farther to strike',1)}
+   if(p&&len(p[0]-b.x,p[1]-b.y)>10){s.angle=Math.atan2(p[1]-b.y,p[0]-b.x);tell('Aim set · Pull or strike',1)}
+   else {s.angle=angle;tell('Pull farther to strike',1)}
   }
  }
  function cancel(e){
   if(!gesture||e.pointerId!==gesture.id)return;
-  gesture=null;if(isPool()){s.power=0;$('meter').style.width='0%'}
+  if(isPool()){s.angle=gesture.angle;power(gesture.power)}gesture=null;
  }
  function act(){
   if(busy()||gesture)return;
-  if(isPool()){s.power=s.power||.62;strike()}else throwDart(reticle());
+  if(isPool())strike();else throwDart(reticle());
  }
  function keys(e){
   if(e.altKey||e.metaKey||e.ctrlKey)return;
   e.stopImmediatePropagation();
   if(e.type==='keyup')return;
   if(e.key==='Escape'){e.preventDefault();close();return}
-  if(e.key==='Tab')return;
+  if(e.key==='Tab'||(shadow.activeElement?.id==='meter'&&e.key.startsWith('Arrow')))return;
   if((e.key==='Enter'||e.code==='Space')&&shadow.activeElement?.tagName==='BUTTON')return;
   e.preventDefault();if(busy()||gesture)return;
   const dx=(e.key==='ArrowRight')-(e.key==='ArrowLeft'),dy=(e.key==='ArrowDown')-(e.key==='ArrowUp');
   const trigger=!e.repeat&&(e.key==='Enter'||e.code==='Space');
   if(isPool()){
    s.angle+=dx*(e.shiftKey?.005:.04);
-   if(dy)s.power=clamp((s.power||.45)-dy*.06,.09,1);
-   $('meter').style.width=(s.power*100)+'%';
+   if(dy)power(clamp(s.power-dy*.06,.06,1));
   }else{
    s.target.x=clamp(s.target.x+dx*8,30,610);s.target.y=clamp(s.target.y+dy*8,30,610);
   }
@@ -487,10 +582,14 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   if(host)close();kind=type;padPrev=null;prevFocus=document.activeElement;host=document.createElement('div');host.dataset.tavernSports=kind;
   shadow=host.attachShadow({mode:'open'});signal=new AbortController();
   const scorePanel=i=>'<div class="side '+(i?'other':'')+'" id="seat'+i+'"><div><strong></strong><i></i></div><span></span></div>';
-  shadow.innerHTML='<style>'+css+'</style><div role="dialog" aria-label="'+(isPool()?'Pool':'Darts')+'" aria-modal="true"><div id="aimField" tabindex="0" aria-label="Aim on the real tavern '+(isPool()?'pool table':'dart board')+'"></div><header><div class="row"><div><small>Gilded Kraken · Live table</small><h2>'+(isPool()?'Pocket Pool':'Pub Darts')+'</h2></div><div class="tabs"><button id="solo">vs CPU</button><button id="duo">2 players</button></div><button id="leave" aria-label="Exit game">×</button></div><div class="bar">'+scorePanel(0)+'<div id="rule"></div>'+scorePanel(1)+'</div></header><footer><div id="banner" role="status"></div><div class="controls">'+(isPool()?'<div class="meter"><div id="meter"></div></div>':'<div id="meter" hidden></div>')+'<div class="row"><div id="help"></div><button id="reset"></button><button id="action" class="action"></button></div></div></footer></div>';
+  shadow.innerHTML='<style>'+css+'</style><div role="dialog" aria-label="'+(isPool()?'Pool':'Darts')+'" aria-modal="true"><div id="aimField" tabindex="0" aria-label="Aim on the real tavern '+(isPool()?'pool table':'dart board')+'"></div><header><div class="row"><div><small>The Gilded Kraken</small><h2>'+(isPool()?'Pocket Pool':'Pub Darts')+'</h2></div><div class="tabs"><button id="solo">vs CPU</button><button id="duo">2 players</button></div><button id="leave" aria-label="Exit game">×</button></div><div class="bar">'+scorePanel(0)+'<div id="rule"></div>'+scorePanel(1)+'</div></header><footer><div id="banner" role="status"></div><div class="controls">'+(isPool()?'<label class="meter">Power<input type="range" id="meter" min="5" max="100" aria-label="Shot power"><output id="power" for="meter"></output></label>':'')+'<div class="row"><div id="help"></div><button id="reset"></button><button id="action" class="action"></button></div></div></footer></div>';
   document.body.append(host);field=$('aimField');
   try{
    $('leave').onclick=close;
+   if(isPool()){
+    $('meter').oninput=e=>{if(!busy()&&!gesture)power(Number(e.target.value)/100)};
+    $('meter').onpointerup=()=>field.focus({preventScroll:true});
+   }
    $('solo').onclick=()=>{if(!solo){solo=true;reset()}field.focus({preventScroll:true})};
    $('duo').onclick=()=>{if(solo){solo=false;reset()}field.focus({preventScroll:true})};
    $('reset').onclick=()=>{reset();field.focus({preventScroll:true})};
@@ -500,7 +599,7 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
    for(const ev of ['pointerdown','pointerup','pointermove','touchstart','touchmove','touchend','mousedown','mouseup','click','wheel','contextmenu'])host.addEventListener(ev,e=>e.stopPropagation(),{signal:signal.signal});
    for(const ev of ['keydown','keyup'])window.addEventListener(ev,keys,{capture:true,signal:signal.signal});
    onOpen(type);visual.open(type);reset();
-   view=tableView({parent,camera,walker,pirate,kind,insets:()=>[shadow.querySelector('header').offsetHeight+10,shadow.querySelector('.controls').offsetHeight+10]});
+   view=tableView({parent,camera,walker,pirate,kind,insets:()=>[shadow.querySelector('header').getBoundingClientRect().bottom+3,innerHeight-shadow.querySelector('.controls').getBoundingClientRect().top+3]});
    if(!view){close();return false}
    window.addEventListener('resize',view.goal,{signal:signal.signal});
    field.focus({preventScroll:true});frame=requestAnimationFrame(draw);return true;

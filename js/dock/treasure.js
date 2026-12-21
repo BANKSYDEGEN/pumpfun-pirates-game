@@ -15,6 +15,8 @@ import { itemIconHtml } from '../inventory/itemIcon.js';
 import { createTreasureMap, chartBearing } from './treasureMap.js';
 import { validIds, spotById, AREAS } from '../island/digSpots.js'; // [island-rework] the shared dig-spot registry (server lists are generated from it)
 import { createChestReveal, chestItemInfo } from './chestReveal.js'; // [v152] chest items (server-picked)
+import { relicForKey } from '../legendary/collection.js';
+import { anyModalOpen } from '../keybinds.js';
 import { itemInfo } from '../inventory/catalog.js'; // [inventory]
 import { padActive, padGlyph } from '../gamepad.js'; // [Emerly gamepad] the dig hint names the pad button
 const TIER = { common: ['COMMON MAP', '#e8cf95'], rare: ['RARE MAP', '#7fd0ff'], legendary: ['LEGENDARY MAP', '#ffcd3c'] };
@@ -109,7 +111,8 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
     const chips=maps.map(m=>{const d=describeTreasure(m),active=sel?.id===m.id;return `<button type="button" class="tm-chip${active?' sel':''}" aria-pressed="${active}" data-id="${escHtml(m.id)}"><span style="color:${d.color}">✕ ${d.tier}</span><small>${d.title} · ${d.code}</small></button>`;}).join('');
     const finds=recent.slice(0,3).map(r=>{const parts=[];if(r.gold>0)parts.push('+'+formatGoldAmount(r.gold|0)+' Booty');if(r.loot?.item&&!r.loot.dup)parts.push(chestItemInfo(r.loot.item,r.loot.crew).label);for(const i of r.items||[])parts.push(itemInfo(i.item)?.name||i.item);return parts.map(escHtml).join(' · ')||'Chest recovered';});
     const hint=(!sel?'No maps yet. Sink the Commodore or win battle kills to find one.':'The stamped X marks the actual dig site. Use the in-world DIG prompt when you reach it.')+(finds.length?'<br><b>Recent finds:</b><br>'+finds.join('<br>'):'');
-    tmap.setUi(chips,hint);renderGuide();
+    const swordHint=sel && sel.tier==='legendary' ? '<b style="color:#ffd880">Possible legendary sword</b><br>' : '';
+    tmap.setUi(chips,swordHint+hint);renderGuide();
   }
   function renderGuide(){
     if(!guided||!isOn()||!sel||tmap.isOpen){guide.hidden=true;return;}
@@ -141,10 +144,46 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
       if(sel)sel=maps.find(m=>m.id===sel.id)||null; if (!sel && maps.length) sel = maps[0];
       if ((r.new | 0) > 0) { const fresh = maps.filter(m => !had.has(m.id)).slice(-(r.new | 0)); queueReveal(fresh.length ? fresh : maps.slice(-(r.new | 0))); }
       renderUi(); inventory()?.refresh?.().then?.(renderUi); } finally { loading = false; } }
+  // Only the server receipt can trigger this. Keep normal toasts and
+  // cosmetic cards intact, then briefly show the sword between HUD events.
+  let prize = null;
+  function clearPrize() {
+    prize?.remove?.();
+    prize = null;
+  }
+  function queuePrize(items) {
+    if (!Array.isArray(items)) return;
+    for (const x of items) {
+      if (typeof x?.item !== 'string' || !Number.isInteger(x.qty) || x.qty < 1) continue;
+      const relic = relicForKey(x.item);
+      if (!relic) continue;
+      clearPrize();
+      const token = prize = { relic, until: performance.now() + 30000 };
+      import('../legendary/reveal.js').then(m => { token.show = m.showLegendary; }).catch(() => {
+        // The existing toast already named every item if this optional art fails.
+        if (prize === token) clearPrize();
+      });
+      break; // The server rolls at most one weapon per map.
+    }
+  }
+  const prizeAllowed = () => isOn() && !document.hidden && !chest.isOn && !tmap.isOpen && !tmap.revealing &&
+    !inventory()?.isOpen && !anyModalOpen() && calm() && document.getElementById('bt-hud')?.style.display !== 'block';
+  function tickPrize(o, now) {
+    if (!o || now > prize.until) return clearPrize();
+    if (!prize.show) return;
+    if (!prizeAllowed()) {
+      if (prize.remove) clearPrize();
+      return;
+    }
+    if (!prize.remove && document.getElementById('dk-toast')?.style.opacity !== '1') {
+      prize.remove = prize.show({ relic: prize.relic, inventory, clear: clearPrize, allowed: prizeAllowed, sfx });
+    }
+  }
   function tick() { const o = !!isOn(), now = performance.now();
     if (o && (!wasOn || now - lastAt > 90000)) { lastAt = now; refresh(); }
     if(now-lastGuide>=250||o!==wasOn){lastGuide=now;renderGuide();} wasOn = o; btn.style.display = o && (maps.length || inventory()) ? 'block' : 'none'; if (!o) { close(); tmap.dismiss(true); chest.hide(true); }
-    if (pending && o && !tmap.isOpen && !tmap.revealing && calm()) playReveal(); }
+    if (prize) tickPrize(o, now);
+    if (pending && !prize?.remove && o && !tmap.isOpen && !tmap.revealing && calm()) playReveal(); }
   const soon = (ms = 6000) => { lastAt = Math.min(lastAt, performance.now() - 90000 + ms); }; // ask the server again in ~ms (after a boss sinks)
   const mapFor = (id) => (sel && sel.spot === id) ? sel : maps.find(m => m.spot === id);
   const label = (q) => mapFor(q.id) ? (q.id === 'cave' ? 'DIG FOR THE LEGENDARY CHEST' : 'DIG · TREASURE MAP') : null;
@@ -168,6 +207,7 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
         else if (r.items && r.items.length) toast(`TREASURE!<br>${r.items.map(x => { const i = itemInfo(x.item); return i ? `${itemIconHtml(i, '❔', x.item)} ${i.name}${x.qty > 1 ? ' ×' + x.qty : ''}` : x.item; }).join(' · ')}<br><small>in your INVENTORY · sell at the TREASURE TRADER${r.holder ? ' · x2 HOLDER' : ''}</small>`, 3600); // [inventory] items, no chest gold
         else toast(`TREASURE! +${formatGoldAmount((r.gold | 0))} Booty<br><small>${(TIER[r.tier] || TIER.common)[0]}${r.holder ? ' · x2 HOLDER' : ''}</small>`, 3200);
         if (r.items && r.loot && r.loot.item) setTimeout(() => toast(`+ ${r.items.map(x => itemInfo(x.item)?.name || x.item).join(' · ')}<br><small>in your INVENTORY</small>`, 2600), 3400);
+        if (r.tier === "legendary") queuePrize(r.items);
         inventory()?.refresh?.();
       } else { toast(WHY[r?.error] || 'THE DIG FAILED<br><small>check your connection and try again</small>', 2600); if (r?.error === 'already dug' || r?.error === 'not your map') refresh(); }
     } finally { busy = false; }

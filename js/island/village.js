@@ -103,12 +103,14 @@ export function villageClear(lx, lz) {   // no trees / palms / grass tufts on th
   for (let i = 0, j = 0; i < NC; i++, j += 4) if (lx > CLT[j] && lx < CLT[j + 1] && lz > CLT[j + 2] && lz < CLT[j + 3]) return true;
   return false;
 }
-// [village-opt] the walkable road surface (the road mesh top, roadY + 0.05) or null off the roads. The terrain under the graded
+// Feather the final paving course into the flush plaza on both downhill roads.
+export const roadLift = lz => .05*Math.max(0,Math.min(1,(PLAZA_EXT.lz0-lz)/1.25));
+// [village-opt] the walkable road surface (the road mesh top, roadY + roadLift) or null off the roads. The terrain under the graded
 // roads is a 4 m grid, so between its knots it sagged up to 1.4 m (0.12-0.4 m on average) below the road you see: feet sank
 // into the cobbles and the body bobbed as you walked. foot.js groundAt takes max(ground, this). Alloc-free; null when paused.
 export function villageRoadY(lx, lz) {
   if (!VILLAGE_ON || lx < BB[0] || lx > BB[1] || lz < BB[2] || lz > BB[3]) return null; let y = null;
-  for (let i = 0, j = 0; i < NR; i++, j += 4) if (lx >= RT[j] && lx <= RT[j + 1] && lz >= RT[j + 2] && lz <= RT[j + 3]) { let v = profK(RK[i], RAX[i] ? lx : lz) + .05; if (VILLAGE_ROADS[i].name === 'RUM ROW' && RT[j + 1] > -8) v = rumHillJoin(lx, lz, v - .05) + .05; if (y === null || v > y) y = v; }
+  for (let i = 0, j = 0; i < NR; i++, j += 4) if (lx >= RT[j] && lx <= RT[j + 1] && lz >= RT[j + 2] && lz <= RT[j + 3]) { let v = profK(RK[i], RAX[i] ? lx : lz); if (VILLAGE_ROADS[i].name === 'RUM ROW' && RT[j + 1] > -8) v = rumHillJoin(lx, lz, v); v += roadLift(lz); if (y === null || v > y) y = v; }
   return y;
 }
 export function villageGround(lx, lz, h, plazaY = STREET_Y) {

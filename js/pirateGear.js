@@ -279,6 +279,12 @@ export function setCarriedWeapons({ sword = null, musket = null } = {}, src = 'i
   if (s !== _carry.sword || m !== _carry.musket) { _carry.sword = s; _carry.musket = m; try { redressLocal(); window.dispatchEvent(new CustomEvent('pfp-gear-local', { detail: getLocalGear() })); } catch {} }
   return carriedWeapons();
 }
+// Explicitly release the bag override when the last equipped weapon leaves.
+// Incoming profile updates alone must never steal a weapon from a player's bag.
+export function restoreStoreWeapons() {
+  _carry.src = 'profile';
+  return setCarriedWeapons(_carry.prof, 'profile');
+}
 export const storeWeapons = () => ({ ..._carry.prof }); // [rare-equip]
 export const carriedWeapons = () => ({ sword: _carry.sword === 'none' ? null : _carry.sword, musket: _carry.musket === 'none' ? null : _carry.musket });
 // Holiday headwear is a free local look over the profile's bare-head slot.

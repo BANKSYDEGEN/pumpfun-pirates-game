@@ -127,14 +127,8 @@ export const TRENDING = { lx0: 39.5, lx1: 54.5, y: 6.6, n: 5 };   // upstairs ro
 export const HOUSES = [   // [v248] the plaza tavern house (lx 66-74, decor) is inside the wider FISH MARKET now
   // [v247] house_e (#10, lx 77.9) is gone: the FISH MARKET (FISH_MARKET below) fills it + the harbor tower's spot (#11)
   ];
-// [v240] lx 50 (#19) removed: it stood in front of the MARKETPLACE door
-// [Emerly] BANKSY 7:09 PM Nov 5: "remove these stands" / "yes remove all fruit stands" — Harbor Market Street freestanding
-// canvas-awning produce stalls (5 west + 2 east). Default OFF; &plazastalls=1 restores them. Export stays an array so
-// tools/plaza_blender/walk_test.js + tools/collide/sweep.js keep working.
-export const STALLS = (typeof location !== 'undefined' && /[?&]plazastalls=1(?:&|$)/.test(location.search))
-  ? [-50, -42, -34, -26, -18, 26, 34].map((lx, i) => ({ lx, lz: STALL_LZ, c: [0xf2efe6, 0xd8322f, 0xe9dcc0, 0x2a6df4, 0xf2efe6][i % 5] }))
-  : [];
-export const CARTS = [[-30, -22.5], [40, -22]], TAVERN_TABLES = [];   // [v248] dropped: the FISH MARKET fills the gap they stood in front of   // [v247] back in front of the tavern (the FISH MARKET moved to #10 / #11)   // [v240] the tavern tables made room for the FISH MARKET
+// Keep the public layout arrays for tools that inspect promenade access.
+export const STALLS = [], CARTS = [], TAVERN_TABLES = [], CARGO = [];
 // [v247] BANKSY 7:44 PM: the FISH MARKET is a walk-in shop on the row where #10 house_e (lx 74.4-81.4) + #11 the harbor tower (81.5-90.5) stood:
 // lx 74.5-89.5 (0.5 m clear of the tavern), front on FACADE_LZ, ROW_D deep. The SELL FISH prompt is on the shop floor (lz -35.5, r 3).
 // (v240: an open shed on the old Token Exchange + tavern-table spot, lx 64.25 lz -25.6; that spot has the tavern tables back)
@@ -154,11 +148,10 @@ export const PLAZA_WEATHER_HALLS = [
   hallWeather('fishmarket', FISH_MARKET.lx, FISH_MARKET.w, FISH_MARKET.d, FISH_GROUND),
 ];
 export const MARKET_DOOR = { lx: 47, lz: FACADE_LZ - 5.5 };   // [v248] the TRADE prompt inside the hall, mid-floor (walk in)   // [v240] the MARKETPLACE prompt at the hall_e entrance
-export const PLAZA_PALM_ON = !(typeof location !== 'undefined' && /[?&]plazapalm=0(&|$)/.test(location.search));   // [Emerly] &plazapalm=0 = the old blockout palms
+export const PLAZA_PALM_ON = !(typeof location !== 'undefined' && /[?&]plazapalm=0(&|$)/.test(location.search));   // [Emerly] &plazapalm=0 hides palms and their collisions
 export const PALM_SPOTS = [];   // [Emerly] [x, y, z, yaw, variant] world, filled by buildPlazaV2
 export const PALMS = [[-56, -12], [-24, -9], [-3, -9], [15, -9], [44, -9], [76, -8], [92, -14], [-68, -10]];
 export const LAMPS = [-54, -42, -30, -18, -4, 16, 28, 40, 52, 60, 93].map(lx => [lx, -20.4]);   // [v248] lx 64 -> 60 (clear of the wider FISH MARKET door at 73.2; on the street line like the others)   // [v247] lx 64 back (the old fish shed spot), lx 80 -> 93 (clear of the FISH MARKET door)   // [v240] lx 64 dropped: it stood in front of the FISH MARKET sign
-export const CARGO = [[-34, -3.5], [-28, -4], [-20, -3.5], [-14, -4.5], [20, -3.5], [26, -4], [34, -3.5], [74, -4.5], [82, -3.5]];
 export const CRANE = { lx: 40, lz: -2.2 };
 export const DOCK = { deckEnd: BOARDWALK.lx0 };   // the v103 boardwalk stops where the v2 one starts (flush, same 2.95)
 // BANKSY t303u "remove the 3 boards, the cart and the torches outside": the plaza in front of the PUMPFUN HQ gate is kept clear
@@ -206,7 +199,16 @@ export function harborParts(L, yawW) {
     return { id: b.id, x, z, edge: { x: ex, z: ez }, away: { x: nx-ex, z: nz-ez }, yaw: yawW(b.ly), len: SHIP.hullLen, beam: SHIP.beam, quay: false, ashore: { x: ax, z: az, y: b.ashore.y },
       signBollards: [L(b.ashore.lx, BERTH_SIGN_LZ + 2), L(b.ashore.lx, BERTH_SIGN_LZ + 34)],
       bollards: [L(b.ashore.lx, b.lz - 16), L(b.ashore.lx, b.lz + 16)], out: sea }; });
-  const decks = BW_SEGS.map(([a, b, y], i) => { const [x, z] = L((a + b) / 2, (BOARDWALK.lz0 + BOARDWALK.lz1) / 2); return { id: 'bw2_' + i, x, z, yaw: yawW(Math.PI / 2), hl: (b - a) / 2 + 0.05, hw: (BOARDWALK.lz1 - BOARDWALK.lz0) / 2 + 0.5, y }; }); // along = lx (world.js shrinks only the across edges by 0.35)
+  // Use the same tapered-section solver as the two western filler planks.
+  // Along runs from a to b. The solver trims each side by .35 metres.
+  // Finish exactly at the landward paving, keeping the old recovery margin
+  // on the water side. Keep y and hw for legacy navigation tools.
+  const decks = BW_SEGS.map(([a,b,y],i) => {
+    const half=(BOARDWALK.lz1-BOARDWALK.lz0)/2;
+    const [x,z]=L((a+b)/2,BOARDWALK.lz0+half);
+    const section={minA:-half-.35,minB:-half-.35,maxA:half+.5,maxB:half+.5,ya:bwY(a),yb:bwY(b)};
+    return {id:'bw2_'+i,x,z,yaw:yawW(Math.PI/2),hl:(b-a)/2,hw:half+.5,y,section};
+  });
   for(const [i,j] of BOARDWALK_JOIN.entries()){
     const [x,z]=L((j.a+j.b)*.5,0);
     decks.push({id:'bw_join_'+i,x,z,yaw:yawW(Math.PI/2),hl:(j.b-j.a)*.5,section:j});
@@ -300,8 +302,155 @@ export function buildDockRescueLadders({k,W,box,M,at,low,hasDockKit}) {
   return ladders;
 }
 
+// Built into the existing coast mesh. Lanterns use the same world positions as
+// the paving's night spill and the same flame instance list as the rest of town.
+export function buildPlazaDressing(h) {
+  const { k, W, box, cyl, M, T, at, F, low, addCirc, hasTownKit } = h;
+  const iron = 0x253438, verdigris = 0x356361, brass = 0xc89b50, gold = 0xe2bb71;
+  const oak = 0x855338, tar = 0x4b3327, hemp = 0xc4a370, stone = 0xa49984;
+  const put = (g, color, m, layer = 0) => W(k, g, color, layer, m, false);
+  // Turned profile with shared rims, faceted shoulders and no hidden end caps.
+  // Each row describes the next [radius, height, colour of this band].
+  function turned(rows, sides) {
+    const pos = [], colors = [];
+    for (let i = 1; i < rows.length; i++) {
+      const [r0, y0] = rows[i-1], [r1, y1, tint] = rows[i];
+      for (let j = 0; j < sides; j++) {
+        const a = j * 2 * Math.PI / sides, b = (j+1) * 2 * Math.PI / sides;
+        const point = (r, y, t) => { pos.push(r*Math.sin(t), y, r*Math.cos(t)); colors.push(tint); };
+        if (r0) { point(r0,y0,a); point(r0,y0,b); point(r1,y1,b); }
+        if (r1) { point(r0,y0,a); point(r1,y1,b); point(r1,y1,a); }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+    g.computeVertexNormals();
+    put(g, (_,i) => colors[i], M());
+  }
+  function lantern() {
+    turned([
+      [.29,0], [.29,.10,iron], [.20,.19,verdigris], [.18,.23,brass],
+      [.135,.62,iron], [.14,.68,brass], [.085,.76,verdigris],
+      [.066,2.46,iron], [.11,2.5,brass], [.11,2.57,verdigris],
+      [.24,2.72,iron], [.265,2.79,brass], [.265,2.86,iron], [0,2.86,brass]
+    ],low ? 6 : 10);
+    // A pierced cage with a visible flame, even from up on the hill.
+    for (let i = 0; i < 4; i++) {
+      const a = (i+.5)*Math.PI/2;
+      put(box(.032,.66,.032),iron,M(.219*Math.sin(a),3.17,.219*Math.cos(a),a));
+    }
+    turned([
+      [0,3.48], [.32,3.48,iron], [.32,3.525,brass], [.18,3.6,verdigris],
+      [.075,3.72,verdigris], [.075,3.78,iron], [0,3.90,gold]
+    ],low ? 6 : 10);
+    if (!low) {
+      for (const y of [2.93,3.405])
+        put(new THREE.CylinderGeometry(.235,.235,.036,12,1,true),brass,M(0,y,0));
+    }
+  }
+  for (const [lx,lz] of LAMPS) {
+    if (HQ_PLAZA_CLEAR(lx,lz)) continue;
+    const [x,z] = T(lx,lz);
+    k.detail('plaza_lamp_'+lx, () => at(lx,lz,0,lantern,STREET_Y));
+    // buildFlames raises the anchor .10 m. Cap the tip under the vented hood.
+    F.push({ x, y:STREET_Y+2.75, z, flameGain:.29 });
+    addCirc(x,z,.30);
+    if (!hasTownKit) k.pn += 2; // replaced fallback torch
+  }
+
+  // Retire saved collision overrides at the same transformed centres used to
+  // register the decor, even if a player drags those blockers in Build Mode.
+  const retire = (lx,lz,type) => h.retireProp?.(...T(lx,lz),type);
+  // Empty walkways stay empty in both kits. Reserve only the original editor
+  // numbers, never the old cart body, its shafts or their collision box.
+  if (typeof location !== 'undefined' && /[?&]plazastalls=1(?:&|$)/.test(location.search))
+    k.pn += 7 * (hasTownKit ? 21 : 24);
+  for (const x of [-50,-42,-34,-26,-18,26,34]) {
+    retire(x,STALL_LZ-.2,'b');
+    retire(x+2.8,STALL_LZ+1,'c');
+  }
+  retire(40+.9*Math.cos(.3),-22-.9*Math.sin(.3),'b');
+  k.pn += 5 + (hasTownKit ? 0 : 3); // one active cart with a barrel
+
+  PALM_SPOTS.length = 0;
+  if (PLAZA_PALM_ON) {
+    for (const [i,[lx,lz]] of PALMS.entries()) {
+      if (vClear(lx,lz)) continue;
+      const [x,z] = T(lx,lz);
+      PALM_SPOTS.push([x,STREET_Y,z,i*1.3,i%3]);
+      addCirc(x,z,.50);
+    }
+  } else {
+    for (const [lx,lz] of PALMS) retire(lx,lz,'c');
+    k.pn += 10 * PALMS.length; // retired blockout variant, no trunk colliders
+  }
+
+  // Nine rope discs, fourteen crates and nine barrels used to occupy the
+  // promenade. The imported crate and barrel models used no numbered IDs.
+  for (const [lx,lz] of [[-34,-3.5],[-28,-4],[-20,-3.5],[-14,-4.5],[20,-3.5],[26,-4],[34,-3.5],[74,-4.5],[82,-3.5]]) {
+    retire(lx-1.8,lz+.6,'c');
+    retire(lx+1.8,lz+.4,'c');
+    retire(lx,lz,'c');
+  }
+  k.pn += 9*2 + (hasTownKit ? 0 : 14*4 + 9*3);
+
+  // Working-quay silhouette with an unloaded hook parked well above the
+  // boardwalk. All ground-level hardware fits inside the original .9 m base.
+  function davit() {
+    const n = low ? 8 : 12;
+    const shaft = (x,y,z,r,l,c,mat=0) => put(cyl(r,r,l,n), c, M(x,y,z,0,0,Math.PI/2),mat);
+    const beam = (x,y0,z0,y1,z1,w,d) => {
+      const dy=y1-y0,dz=z1-z0;
+      put(box(w,Math.hypot(dy,dz),d),oak,M(x,(y0+y1)/2,(z0+z1)/2,0,Math.atan2(dz,dy)),26);
+    };
+    const line = (x,y0,z0,y1,z1) => {
+      const dy=y1-y0,dz=z1-z0;
+      put(cyl(.036,.036,Math.hypot(dy,dz),low?4:6),hemp,M(x,(y0+y1)/2,(z0+z1)/2,0,Math.atan2(dz,dy)),31);
+    };
+    put(cyl(.76,.87,.35,n),stone,M(0,.175,0),22);
+    turned([[.68,.35],[.68,.45,iron],[.54,.48,brass],[.45,.8,verdigris],[.45,.89,brass],[0,.89,iron]],n);
+    put(cyl(.235,.34,6.78,n),tar,M(0,4.24,0),26);
+    for (const [y,r] of [[1.1,.35],[2.69,.33],[4.42,.31],[7.45,.26]])
+      put(cyl(r,r,.14,n),iron,M(0,y,0));
+    put(cyl(.075,.30,.26,n),brass,M(0,7.74,0));
+    // Twin cheek timbers hold the sheave. The running fall passes down to
+    // the bronze windlass. The backstay runs over the boom, clear of the load.
+    for (const s of [-1,1]) {
+      beam(s*.235,4.49,-.54,6.23,5.7,.175,.31);
+      beam(s*.203,2.63,.05,5.68,3.76,.17,.22);
+      line(s*.21,7.46,0,6.24,5.65);
+      shaft(s*.35,4.64,0,.115,.10,brass);
+      shaft(s*.35,6.23,5.65,.097,.10,brass);
+    }
+    shaft(0,6.23,5.65,.27,.265,iron);
+    shaft(0,1.61,.43,.215,.79,hemp,31);
+    for (const s of [-1,1]) {
+      put(box(.13,1.05,.18),tar,M(s*.34,1.1,.25,0,.35),26);
+      shaft(s*.41,1.61,.43,.29,.086,verdigris);
+      shaft(s*.475,1.61,.43,.114,.07,brass);
+    }
+    if (!low) {
+      for (let i=-3;i<=3;i++) shaft(i*.087,1.61,.43,.225,.035,0x947140,31);
+      for (const z of [.65,3.73,5.16]) {
+        const y=4.49+(z+.54)*1.74/6.24;
+        put(box(.67,.35,.11),iron,M(0,y,z,0,-.272));
+      }
+    }
+    shaft(0,4.91,.43,.205,.32,brass);
+    line(0,1.61,.635,4.91,.635);
+    line(0,5.105,.43,6.489,5.65);
+    line(0,6.23,5.92,5.19,5.92);
+    put(cyl(.11,.085,.22,8),brass,M(0,5.19,5.92));
+    put(new THREE.TorusGeometry(.17,.042,low?4:6,low?8:14,4.17),
+        iron,M(0,4.98,6.045,Math.PI/2,0,2.85));
+  }
+  k.detail('plaza_davit',()=>at(CRANE.lx,CRANE.lz,0,davit,STREET_Y));
+  addCirc(...T(CRANE.lx,CRANE.lz),.9);
+  k.pn += 5;
+}
+
 export function buildPlazaV2(h) {
-  const { k, W, box, cyl, M, at, barrel, crate, sacks, torchPost, stall, addBox, addCirc, T, F, A, low, C, yaw0, deckY } = h, Y0 = STREET_Y;   // everything stands on the slab top
+  const { k, W, box, cyl, M, at, torchPost, addBox, addCirc, T, F, A, low, C, yaw0, deckY } = h, Y0 = STREET_Y;   // everything stands on the slab top
   const signs = [], MASON = 11, TRIM = 22, TIMBER = 26, ROPE = 31, CLOTH = 32, STONES = [0xc9bfae, 0xb9b2a6, 0xd6c7a8, 0xa99f90], QUOIN = 0x8a837a;
   const sign = (key, w, hh, lx, y, lz, ly = 0) => { const [x, z] = T(lx, lz); signs.push([key, w, hh, M(x, y, z, yaw0 + ly)]); };
   const cz = FACADE_LZ - ROW_D / 2;
@@ -629,30 +778,7 @@ export function buildPlazaV2(h) {
     if (glb) { const [x, z] = T(hs.lx, cz); addBox(x, z, hs.w + 0.6, ROW_D + 0.6, yaw0); SHOP_PLACES.push({ id: hs.glb, m: M(x, Y0, z, yaw0) }); continue; }
     stoneHouse(hs.lx, hs.w, hs.fl, hs.v); if (hs.tavern) hanging('tavern', hs.lx, hs.w); }
   if (!TRADE_ROW_ON) fishHall();   // [v247] the walk-in FISH MARKET on the shop row (#10 + #11)
-  // ---- market street + stalls + tavern tables + carts ----
-  for (const [lx, lz] of LAMPS) { if (HQ_PLAZA_CLEAR(lx, lz)) continue; const [x, z] = T(lx, lz); torchPost(k, F, x, Y0, z); addCirc(x, z, 0.3); }
-  for (const s of STALLS) { const [x, z] = T(s.lx, s.lz); stall(k, x, Y0, z, yaw0 + Math.PI, 0xd8322f); { const [bx, bz] = T(s.lx, s.lz - 0.2); addBox(bx, bz, 4.3, 3.0, yaw0); }   // [collisions] counter + the 4 awning posts (the r 1.8 circle let you walk through the corner posts)
-    at(s.lx, s.lz, Math.PI, () => { W(k, box(4.4, 0.1, 3.2), s.c, CLOTH, M(0, 3.0, 0.3, 0, 0.14)); for (const sx of [-2.0, 2.0]) for (const sz of [-1.2, 1.6]) W(k, box(0.14, 3.0, 0.14), C.WOOD_D, TIMBER, M(sx, 1.5, sz), false);
-      for (let p = 0; p < 5; p++) k.add(new THREE.IcosahedronGeometry(0.28, 0), [0xff7a1a, 0xffd43b, 0x7cc142, 0xd8322f][(p + s.lx) & 3], { m: M(-1.2 + p * 0.6, 1.2, 0.2), outline: false, mat: 0 }); }, Y0);
-    const [bx, bz] = T(s.lx + 2.8, s.lz + 1.0); ((s.lx / 8) % 2 ? barrel : sacks)(k, M(bx, Y0, bz, s.lx)); addCirc(bx, bz, 0.7); }
-  for (const [lx, lz] of CARTS) { if (HQ_PLAZA_CLEAR(lx, lz)) continue; at(lx, lz, 0.3, () => { W(k, box(2.6, 0.5, 1.5), C.WOOD, TIMBER, M(0, 0.95, 0)); for (const sz of [-0.85, 0.85]) W(k, cyl(0.55, 0.55, 0.14, 10), C.WOOD_D, TIMBER, M(-0.4, 0.55, sz, 0, Math.PI / 2), false);
-      W(k, box(1.8, 0.1, 0.1), C.WOOD_D, TIMBER, M(2.1, 0.8, 0.4), false); W(k, box(1.8, 0.1, 0.1), C.WOOD_D, TIMBER, M(2.1, 0.8, -0.4), false); }, Y0);
-    const [x, z] = T(lx, lz); barrel(k, M(x, Y0 + 1.2, z, 1)); { const c = Math.cos(0.3), s = Math.sin(0.3), [bx, bz] = T(lx + 0.9 * c, lz - 0.9 * s); addBox(bx, bz, 4.9, 1.8, yaw0 + 0.3); } }   // [collisions] cart body + wheels + the shafts (circle 1.5 missed the shafts)
-  for (const [lx, lz] of TAVERN_TABLES) { at(lx, lz, 0, () => { W(k, cyl(0.9, 0.9, 0.12, 10), C.WOOD, TIMBER, M(0, 1.0, 0)); W(k, cyl(0.15, 0.25, 1.0, 6), C.WOOD_D, TIMBER, M(0, 0.5, 0), false);
-      for (const a of [0, 2.1, 4.2]) W(k, cyl(0.35, 0.35, 0.55, 8), C.WOOD_L, TIMBER, M(Math.sin(a) * 1.3, 0.28, Math.cos(a) * 1.3), false); }, Y0); const [x, z] = T(lx, lz); addCirc(x, z, 1.0);
-    addCirc(x, z, 1.72); }   // [collisions] table + its 3 stools as one round footprint (the stools were walk-through; separate circles left pockets)
-  // ---- palms (blockout: chunky trunk + fronds; phase 2 = the nature kit palm) ----
-  // [Emerly] BANKSY: the plaza palms = the nature kit palms (palm0-2, the ones under the rope bridge), instanced in foot.js createFoot from PALM_SPOTS; &plazapalm=0 = the blockout palms
-  if (PLAZA_PALM_ON) for (const [i, [lx, lz]] of PALMS.entries()) { if (vClear(lx, lz)) continue; const [x, z] = T(lx, lz); PALM_SPOTS.push([x, Y0, z, i * 1.3, i % 3]); addCirc(x, z, 0.5); }
-  else for (const [i, [lx, lz]] of PALMS.entries()) at(lx, lz, i * 1.3, () => { for (let s = 0; s < 4; s++) W(k, cyl(0.32 - s * 0.04, 0.36 - s * 0.04, 2.0, 7), C.BARK, 5, M(s * 0.18, 1 + s * 1.9, 0, 0, 0, -0.06 * s));
-      for (let f = 0; f < 6; f++) W(k, box(0.9, 0.14, 3.6), 0x3fca45, 6, M(0.7 + Math.sin(f * 1.05) * 1.5, 7.6, Math.cos(f * 1.05) * 1.5, f * 1.05, 0.38)); addCirc(...T(lx, lz), 0.5); }, Y0);
-  // ---- cargo between the jetty roots (never on a jetty root or berth lane), rope coils, crane ----
-  for (const [i, [lx, lz]] of CARGO.entries()) { if (!clearOfJetties(lx, 3)) continue; const [x, z] = T(lx, lz), y = lx < BOARDWALK.lxS ? bwY(lx) - 0.02 : Y0;
-    crate(k, M(x, y, z, i * 0.7), 1.3); if (i % 2 === 0) crate(k, M(x, y + 1.3, z, i * 0.7 + 0.4), 1.1); const [x2, z2] = T(lx + 1.8, lz + 0.4); barrel(k, M(x2, y, z2, i));
-    at(lx - 1.8, lz + 0.6, 0, () => { W(k, cyl(0.6, 0.6, 0.35, 12), 0xd9c39a, ROPE, M(0, 0.18, 0)); W(k, cyl(0.25, 0.25, 0.37, 8), 0x8a6a3a, ROPE, M(0, 0.19, 0), false); }, y); addCirc(...T(lx - 1.8, lz + 0.6), 0.65); addCirc(x2, z2, 0.7);
-    addCirc(x, z, 1.1); }
-  at(CRANE.lx, CRANE.lz, 0, () => { W(k, box(1.4, 0.6, 1.4), QUOIN, TRIM, M(0, 0.3, 0)); W(k, cyl(0.28, 0.34, 7, 8), C.WOOD_D, TIMBER, M(0, 3.8, 0)); W(k, box(0.35, 0.35, 7.5), C.WOOD_D, TIMBER, M(0, 6.6, 2.6, 0, -0.5));
-    W(k, cyl(0.04, 0.04, 3.0, 4), 0xe7c08d, ROPE, M(0, 5.8, 5.7), false); W(k, box(1.4, 1.0, 1.4), C.WOOD_L, TIMBER, M(0, 4.0, 5.7)); }, Y0); addCirc(...T(CRANE.lx, CRANE.lz), 0.9);
+  buildPlazaDressing(h);
   // ---- the waterfront boardwalk: flat east part at street level, gently sloped west part; stilts, a low sea rail between the jetty
   // roots (open at every jetty), bollards on the edge; the 5 jetties root into its outer edge at the same height ----
   // [Timothy] Blender docks (plazaShops.js DOCKS_KIT): boardwalk, jetty decks, pilings, bollards, mooring posts, rope, ladders and the

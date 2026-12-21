@@ -1,5 +1,6 @@
 // [Timothy v308] BANKSY coli-cliff: south tip lz1=-72 off Fish Market cliff + shell-protect stamp + foundation skirt;
 // [v305] rounded-oval / superellipse (p=2.7); MAIN_GATE = vaulted Roman vomitorium gallery. Kill switch: &coliseum=0.
+import * as THREE from 'three';
 import { buildHall } from './coliseumHall.js';
 import { MAIN_GATE_PLOT } from './guildSwitch.js';
 import { buildStands } from './coliseumStands.js';
@@ -302,11 +303,38 @@ export function buildArt(o) {
   { const FS = FISH_STAIR, L = FS.sShell, hw = FISH_HW, path = FS.path.map(p => T(...p)), xs = path.map(p => p[0]), zs = path.map(p => p[1]);
     addDeck?.({ id: 'coli_fish', path, ps: FS.ps, hw, yAt: fishY, bb: [Math.min(...xs) - hw, Math.max(...xs) + hw, Math.min(...zs) - hw, Math.max(...zs) + hw] });
     const frame = (s) => { const a = fishAt(s - 0.05), b = fishAt(s + 0.05), l = Math.hypot(b[0] - a[0], b[1] - a[1]); return { p: fishAt(s), dx: (b[0] - a[0]) / l, dz: (b[1] - a[1]) / l }; };
-    for (let a = 0; a < FS.length - 0.01; a += 0.6) { const b = Math.min(FS.length, a + 0.6), [ax, az] = T(...fishAt(a)), [bx, bz] = T(...fishAt(b)), len = Math.hypot(bx - ax, bz - az), yaw = Math.atan2(-(bz - az), bx - ax), ya = fishY(a), yb = fishY(b);
-      const geom = box(len + 0.06, 0.3, hw * 2 + 0.2), pos = geom.attributes.position;
-      for (let i = 0; i < pos.count; i++) pos.setY(i, pos.getY(i) + pos.getX(i) * (yb - ya) / Math.max(len, 1e-3)); geom.computeVertexNormals();
-      W(k, geom, COB, CB, M((ax + bx) / 2, (ya + yb) / 2 - 0.12, (az + bz) / 2, yaw), false);
-      if (Math.round(a / 0.6) % 4 === 0) W(k, box(0.35, 0.06, hw * 2), ST_D, DS, M((ax + bx) / 2, (ya + yb) / 2 + 0.04, (az + bz) / 2, yaw), false); }
+    // Cut consecutive courses on the same section planes. Straight overlapping
+    // boxes used to open at the outside of bends and flash on the inside.
+    const point = (s,u,lift) => {
+      const {p,dx,dz}=frame(s), [x,z]=T(p[0]-dz*u,p[1]+dx*u);
+      return [x,fishY(s)+lift,z];
+    };
+    function course(a,b,u,v,lift,thickness,color,material) {
+      const verts=[];
+      const A=point(a,u,lift), B=point(a,v,lift), C=point(b,v,lift), D=point(b,u,lift);
+      const face=(p,q,r,s)=>verts.push(...p,...q,...r,...p,...r,...s);
+      face(A,B,C,D);
+      if (thickness) {
+        const down=([x,y,z])=>[x,y-thickness,z];
+        face(A,D,down(D),down(A));face(C,B,down(B),down(C));
+      }
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+      g.computeVertexNormals(); W(k,g,color,material,M(),false);
+    }
+    for (let a=0;a<FS.length-.01;a+=.6) {
+      const b=Math.min(FS.length,a+.6), i=Math.round(a/.6);
+      course(a,b,-hw-.1,hw+.1,.014,.31,[0xbfb39e,0xc9bfae,0xc4b8a2,0xc4b6a0][i%4],CB);
+      if(i%4===0)course(a+.015,Math.min(b,a+.135),-hw,hw,.026,0,0x807769,DS);
+    }
+    k.detail('coliseum_fish_inlay',()=>{
+      for(let a=0;a<FS.length-.08;a+=1.2) for(const side of [-1,1]){
+        const x=side*(hw-.55), b=Math.min(FS.length,a+1.18);
+        course(a+.02,b,x-.30,x+.30,.033,0,ST_L,DS);
+        const y=x-side*.4;
+        course(a+.02,b,y-.065,y+.065,.034,0,0x475452,DS);
+      }
+    });
     for (let a = 1.4; a < L - 0.3; a += 0.7) { const b = Math.min(L - 0.3, a + 0.7), m = frame((a + b) / 2), [ax, az] = T(...fishAt(a)), [bx, bz] = T(...fishAt(b)), len = Math.hypot(bx - ax, bz - az), yaw = Math.atan2(-(bz - az), bx - ax), y = fishY((a + b) / 2);
       for (const sd of [-1, 1]) { const ox = -m.dz * sd, oz = m.dx * sd, [x, z] = T(m.p[0] + ox * (hw + 0.35), m.p[1] + oz * (hw + 0.35)), [gx, gz] = T(m.p[0] + ox * (hw + 7), m.p[1] + oz * (hw + 7));
         const top = Math.max(y + 1.05, Math.min(H(gx, gz) + 0.35, y + 4.5)), bot = Math.min(y, H(x, z)) - 0.6;

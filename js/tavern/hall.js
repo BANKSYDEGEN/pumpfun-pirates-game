@@ -4,10 +4,10 @@ import {createBoards} from './boards.js';
 import {makeCast} from './cast.js';
 import {furnishings} from './furniture.js';
 import {pathGeometry} from './parcel.js';
-import {doors,seats,walls,tables,pots,casks,pool,dart} from './layout.js';
-const {PI,cos,sin,abs,sqrt}=Math,H=PI/2,TAU=2*PI;
-const brass=0xf0b854,brz=0x945224,honey=0x975335,oak=0x68371e,tar=0x311820,ebony=0x241822,blue=0x14414e,
- red=0xb11e32,green=0x13594e,lime=0x2a8061,cream=0xffe9ae,iron=0x312832;
+import {doors,seats,walls,tables,pots,casks,pool} from './layout.js';
+const {PI,cos,sin,abs}=Math,H=PI/2,TAU=2*PI;
+const brass=0xf0b854,brz=0x945224,honey=0x975335,oak=0x68371e,tar=0x311820,blue=0x14414e,
+ green=0x13594e,cream=0xffe9ae,iron=0x312832;
 export function createHall(parent,low,skullUrl){
  const body=new T.Group(),company=new T.Group();body.name='The Gilded Kraken';parent.add(body,company);
  const j=joinery(body,low),{box,cyl,ring,ball,beam,mesh,shadow,rand}=j;
@@ -41,29 +41,37 @@ export function createHall(parent,low,skullUrl){
   for(const y of [.21,.62,h-.58,h-.17])box(x,base+y,z,w+.09,.095,w+.09,brz,'metal');
   box(x,base+.28,z,w+.14,.48,w+.14,tar);shadow(x,z,w*1.8,w*1.8);
  }
- // Strip decks use actual seams, alternating joins and caulk shadow.
- function deck(x,z,w,d,h,boards){
-  box(x,h-.33,z,w,.49,d,0xb19275,'stone');box(x,h-.095,z,w,.065,d,ebony);
-  for(let k=0;k<boards;k++){
-   const dz=z-d/2+d/boards*(k+.5);let a=x-w/2,end=x+w/2;
-   while(a<end-.01){
-    let run=3.32+rand()*3.5;if(end-a-run<1.55)run=end-a;
-    box(a+run/2,h-.041,dz,run-.012,.08,d/boards-.009,[0xb16a40,0xab5f3b,0x905137,0xbc7850,0x965230][Math.floor(rand()*5)]);
-    a+=run;
+ // Flat decking and flush brass stringers. The patio runs perpendicular
+ // to the main hall, with a continuous sill between adjacent surfaces.
+ function deck(x,z,w,d,h,patio=false){
+  const a=x-w/2,b=x+w/2,c=z-d/2,e=z+d/2,W=w/8.4,D=d/4.2;
+  box(x,h-.33,z,w,.49,d,0xd3b898,'stone');box(x,h-.068,z,w,.114,d,oak);
+  mesh([a,h,c,a,h,e,b,h,e,b,h,c],[0,1,2,2,3,0],
+   patio?[0,0,D/2,0,D/2,2*W,0,2*W]:[0,0,0,D,W,D,W,0],
+   patio?0xffead4:h?0xffd9c3:0xfff4e4,'deck');
+  for(const s of [-1,1]){
+   box(x,h-.016,z+s*(d/2-.164),w,.04,.328,tar);
+   box(x+s*(w/2-.164),h-.016,z,.328,.04,d-.656,tar);
+   for(const inset of [.085,.26]){
+    box(x,h+.005,z+s*(d/2-inset),w-2*inset+.03,.005,.03,brass,'metal');
+    box(x+s*(w/2-inset),h+.005,z,.03,.005,d-2*inset-.03,brass,'metal');
    }
   }
  }
- deck(0,0,30,26,0,low?40:64);deck(19,7.5,8,11,0,27);
+ deck(0,0,30,26,0);deck(19,7.5,8,11,0,true);
  for(const p of pathGeometry())mesh(p.positions,p.indices,p.uv,0xbaa181,'stone',1/3,1/3);
  for(const [x,z,w,d] of walls){
   const side=w<d,run=Math.max(w,d),u=side?0:1,v=side?1:0;
   function panel(start,end,y,h,th,co,mat='wood'){
    box(x+u*(start+end)/2,y,z+v*(start+end)/2,side?th:end-start,h,side?end-start:th,co,mat);
   }
-  panel(-run/2,run/2,.34,.68,.48,0xa38469,'stone');
+  panel(-run/2,run/2,.34,.68,.48,0xcfb596,'stone');
   panel(-run/2,run/2,.94,.58,.4,blue);
   panel(-run/2,run/2,1.25,.13,.56,honey);
   panel(-run/2,run/2,5.45,2.64,.39,blue);
+  panel(-run/2,run/2,4.29,.058,.51,brass,'metal');
+  panel(-run/2,run/2,5.98,.19,.56,oak);
+  panel(-run/2,run/2,5.83,.044,.48,brass,'metal');
   panel(-run/2,run/2,4.13,.22,.56,oak);
   const n=Math.max(1,Math.round(run/4.3)),r=run/n;
   for(let k=0;k<=n;k++){
@@ -71,7 +79,36 @@ export function createHall(parent,low,skullUrl){
    if(k===n)break;
    const m=a+r*.5,cx=x+m*u,cz=z+m*v;
    const solid=z< -12.9&&abs(cx)<7||x>14&&cz<5||x< -14&&cz< -4||r<1.82;
-   if(solid){panel(a,a+r,2.7,2.93,.33,0x73422a);continue}
+   // Amber transom lights. Bulkhead relief stays on the outside of the
+   // gaming walls so nothing cuts through the menu or dart board.
+   const out=(t,y,b)=>[cx+u*t+v*Math.sign(x)*b,y,cz+v*t+u*Math.sign(z)*b];
+   if(r>=2.1){
+    const q=r*.34;
+    panel(m-q,m+q,5.06,.94,.403,tar);
+    panel(m-q+.094,m+q-.094,5.06,.76,.419,0xffbd62,'glow');
+    for(const s of [-1,1])panel(m+s*q*.55-.035,m+s*q*.55+.035,5.06,.84,.439,tar);
+    panel(m-q,m+q,5.13,.055,.444,oak);
+    for(const s of [-1,1]){
+     const [X,Y,Z]=out(0,5.06,s*.24);
+     box(X,Y,Z,.56,.56,.04,blue,'wood',side?H:0,0,PI/4);
+     box(X,Y,Z,.29,.29,.058,brass,'metal',side?H:0,0,PI/4);
+    }
+   }
+   if(solid){
+    panel(a,a+r,2.7,2.93,.33,0x724128);
+    if(r>=2.1){
+     const [X,Y,Z]=out(0,2.68,.19);
+     box(X,Y,Z,r-.67,2.41,.095,0x173e42,'wood',side?H:0);
+     for(const s of [-1,1]){
+      beam(out(-r*.39,2.68+s*1.11,.26),out(r*.39,2.68+s*1.11,.26),.065,.065,brz,'metal');
+      beam(out(s*r*.36,1.58,.28),out(-s*r*.36,3.78,.28),.1,.18,honey);
+     }
+     const [px,py,pz]=out(0,2.68,.39);
+     ring(px,py,pz,.53,.063,brass,'metal',0,side?H:0);
+     box(px,py,pz,.49,.49,.07,brass,'metal',side?H:0,0,PI/4);
+    }
+    continue;
+   }
    for(const s of [-1,1]){
     panel(m+s*r*.379-r*.105,m+s*r*.379+r*.105,2.68,2.85,.31,green);
     for(let b=0;b<9;b++)panel(m+s*r*.379-r*.09,m+s*r*.379+r*.09,1.48+.288*b,.123,.346,blue);
@@ -86,17 +123,50 @@ export function createHall(parent,low,skullUrl){
    }
   }
  }
- // Four signed through-doors with splayed braces and matching outdoor lanterns.
+ // Each entrance has a double-sided elliptical arch. Build both faces and
+ // its reveal in one strip to keep the quarter curves light on phones.
  for(const {x,z,yaw:a,w,name} of doors){
   const X=(u,b=0)=>x+cos(a)*u+sin(a)*b,Z=(u,b=0)=>z-sin(a)*u+cos(a)*b;
+  const pt=(u,y,b=0)=>[X(u,b),y,Z(u,b)];
+  function curve(inner,outer,depth,color,mat){
+   const p=[],uv=[],ix=[],n=low?14:24;
+   for(let i=0;i<=n;i++){
+    const angle=i*PI/n;
+    for(const [r,d] of [[inner,-1],[outer,-1],[outer,1],[inner,1]]){
+     p.push(...pt((w*.5-.27+r)*cos(angle),2.9+(1.13+r)*sin(angle),d*depth));
+     uv.push(2*i/n,(r-inner)*2+.09*d);
+    }
+    if(i)for(let j=0;j<4;j++){
+     const l=(i-1)*4+j,k=(i-1)*4+(j+1)%4;
+     ix.push(l,k,k+4,l,k+4,l+4);
+    }
+   }
+   mesh(p,ix,uv,color,mat);
+  }
+  curve(0,.23,.279,honey,'wood');
+  curve(.07,.125,.304,brass,'metal');
   box(x,5.54,z,w,2.63,.42,blue,'wood',a);
   box(x,4.31,z,w+.44,.42,.71,oak,'wood',a);
+  box(x,5.58,z,w+.54,.15,.79,honey,'wood',a);
+  box(x,5.46,z,w+.4,.061,.73,brass,'metal',a);
+  box(...pt(0,.006,-.18),w-.43,.016,.5,0x376865,'wood',a);
+  for(const b of [-.39,.03])box(...pt(0,.011,b),w-.45,.016,.049,brass,'metal',a);
+  for(let k=-2;k<=2;k++)box(...pt(k*.65,.014,-.18),.16,.012,.16,brass,'metal',a+PI/4);
+  // Projecting slate pentices shelter the signs. The roof braces join
+  // the existing jambs well above the walking and camera clearances.
+  box(...pt(0,5.66,.95),w+1.59,.18,1.98,0x36515c,'roof',a,.22);
+  box(...pt(0,5.43,1.89),w+1.62,.21,.16,oak,'wood',a);
+  box(...pt(0,5.33,1.95),w+1.64,.046,.08,brass,'metal',a);
+  box(x,4.06,z,.34,.44,.65,brass,'metal',a);
   sign(name,X(0,-.41),4.92,Z(0,-.41),w-.24,.8,a+PI);
   sign('GILDED KRAKEN',X(0,.43),4.98,Z(0,.43),w-.12,.82,a);
   for(const s of [-1,1]){
    const u=s*w*.5;
    post(X(u),Z(u),5.54,.55);
-   beam([X(u),3.04,Z(u)],[X(u*.52),4.31,Z(u*.52)],.46,.26,honey);
+   beam(pt(u,3.74,.25),pt(u,5.42,1.8),.2,.21,honey);
+   box(...pt(u,5.48,1),.23,.2,1.92,honey,'wood',a,.22);
+   box(...pt(u,3.34),.73,.16,.71,brass,'metal',a);
+   box(...pt(u,.44),.72,.71,.72,0xd9bea3,'stone',a);
    for(const side of [-1,1]){
     box(X(u,.38*side),2.22,Z(u,.38*side),.48,.13,.59,brz,'metal',a);
     lamp(X(u,.57*side),2.27,Z(u,.57*side),1.29);
@@ -110,7 +180,37 @@ export function createHall(parent,low,skullUrl){
   box(7.95*s,peak-3.12,0,16.99,.17,28.45,oak,'wood',0,0,-s*tilt);
   for(let i=0;i<8;i++)box(s*(.9+2*i),peak-.49-(.9+2*i)*fall,0,.17,.25,28.4,tar);
   box(15.86*s,6.27,0,.34,.5,28.6,honey);
-  for(const z of [-14.2,14.2])beam([0,peak,z],[s*16.21,peak-5.83,z],.42,.49,honey);
+  box(16.03*s,6.18,0,.08,.077,28.58,brass,'metal');
+  for(const z of [-14.2,14.2]){
+   beam([0,peak,z],[s*16.21,peak-5.83,z],.42,.49,honey);
+   beam([0,peak-.12,z*1.016],[s*16.21,peak-5.95,z*1.016],.082,.077,brass,'metal');
+  }
+ }
+ // Paired cross gables above the plaza and patio doors. Their back
+ // edges die into the pitch of the original weather roof.
+ for(const side of [-1,1]){
+  const z=side===1?8.5:0,x=side*16.44;
+  const gable=(y,u,b=0)=>[x+side*b,y,z+u];
+  mesh([...gable(6.25,-3.64),...gable(6.25,3.64),...gable(8.86,0)],
+   [0,1,2],[0,0,2.4,0,1.2,4.9],0x165158,'wood');
+  for(const s of [-1,1]){
+   // Cut each valley to the main roof line, keeping slate out of the hall.
+   mesh([...gable(8.94,0,-7),...gable(8.94,0,.35),
+         ...gable(6.21,s*3.8,.35),...gable(6.21,s*3.8,-.42)],
+    [0,1,2,2,3,0],[0,0,2.45,0,2.45,1.56,2.19,1.56],0x36515c,'roof');
+   beam(gable(6.17,s*3.81,.31),gable(8.9,0,.31),.29,.32,oak);
+   beam(gable(6.08,s*3.81,.5),gable(8.81,0,.5),.067,.075,brass,'metal');
+   beam(gable(6.31,s*2.9),gable(6.31,0),.36,.28,honey);
+   beam(gable(6.38,s*1.78,.03),gable(7.42,s*1.03,.03),.19,.17,honey);
+  }
+  const center=gable(7.27,0,.108);
+  cyl(...center,.68,.68,.123,0xffbf6c,'glow',20,0,H);
+  ring(...center,.72,.096,brass,'metal',0,H);
+  for(let i=0;i<4;i++){
+   const u=.69*cos(i*PI/4),v=.69*sin(i*PI/4);
+   beam(gable(7.27-v,-u,.2),gable(7.27+v,u,.2),.052,.065,tar);
+  }
+  shine(...gable(7.27,0,.27),2.31);
  }
  for(const z of [-13,13]){
   mesh([-15,6.68,z,15,6.68,z,0,12.08,z],[0,1,2],[0,0,10,0,5,9],blue,'wood');
@@ -136,9 +236,49 @@ export function createHall(parent,low,skullUrl){
   for(let i=0;i<8;i++)beam([x,y,z],[x+r*1.32*cos(i*PI/4),y+r*1.32*sin(i*PI/4),z],.11,.11,honey);
   cyl(x,y,z,.31,.31,.26,brass,'metal',12,H);
  }
+ // The ship's wheel is the nimbus of a hand-carved Kraken figurehead.
+ // Each arm follows a variable-radius curve in the plane of the gable.
  wheel(0,10.03,13.38,.88);
+ function scroll(side,spine,depth){
+  const p=[],uv=[],ix=[],curve=new T.CatmullRomCurve3(spine.map(v=>new T.Vector3(...v)));
+  const n=(spine.length-1)*(low?3:5),m=low?4:6;
+  for(let i=0;i<=n;i++){
+   const {x,y,z:r}=curve.getPoint(i/n),d=curve.getTangent(i/n),inv=1/Math.hypot(d.x,d.y);
+   for(let j=0;j<=m;j++){
+    const angle=PI*j/m,dr=r*cos(angle)*inv;
+    p.push(side*(x-d.y*dr),y+d.x*dr,depth+r*sin(angle));
+    uv.push(i/n*2,j/m);
+    if(i&&j){const b=i*(m+1)+j,a=b-m-1;ix.push(a-1,a,b,b,b-1,a-1)}
+   }
+   if(i%3===0&&r>.085){
+    cyl(side*(x-d.y*r*inv*.6),y+d.x*r*inv*.6,depth+r*.79,r*.27,r*.26,.038,cream,'plain',6,H);
+   }
+  }
+  mesh(p,ix,uv,0xd6963e,'metal');
+ }
+ ball(0,9.97,13.67,.61,.81,.34,brass,'metal');
+ for(const s of [-1,1]){
+  ball(.326*s,9.66,13.953,.219,.186,.101,tar);
+  ball(.32*s,9.66,14.02,.123,.112,.064,0x69ffec,'glow');
+  scroll(s,[[.04,9.34,.19],[.84,9.08,.184],[1.67,9.4,.145],[2.11,9.93,.116],[1.9,10.21,.092],[1.58,10.1,.05],[1.7,9.95,.01]],13.68);
+  scroll(s,[[.28,9.39,.23],[1.26,9.74,.175],[2.9,9.14,.17],[4.42,9.37,.126],[5.77,8.77,.118],[5.5,8.32,.052],[5.39,8.67,.02]],13.51);
+  scroll(s,[[5,7.2,.2],[6.48,7.02,.194],[7.23,7.82,.16],[6.55,8.47,.132],[6.02,7.92,.078],[6.37,7.73,.048],[6.48,7.99,.011]],13.44);
+ }
+ // Octagonal lantern above the ridge, with a flared oxidised copper cap.
+ cyl(0,12.27,1,1.32,1.48,.9,oak,'wood',8);
+ cyl(0,12.72,1,1.57,1.43,.17,brass,'metal',8);
+ cyl(0,13.41,1,1.19,1.19,1.23,0xffbd66,'glow',8);
+ for(let i=0;i<8;i++){
+  const a=i*PI/4;
+  box(1.19*cos(a),13.41,1+1.19*sin(a),.18,1.32,.18,tar,'wood',a);
+ }
+ for(const h of [13.12,13.78])cyl(0,h,1,1.23,1.23,.056,oak,'wood',8);
+ cyl(0,14.08,1,1.68,1.55,.16,brass,'metal',8);
+ cyl(0,14.37,1,1,1.72,.49,0x38716d,'roof',8);
+ cyl(0,15.06,1,.12,1,.89,0x38716d,'roof',8);
+ ball(0,15.57,1,.18,.22,.18,brass,'metal');
  // Music hall
- deck(0,-10.3,13,5.4,.54,16);
+ deck(0,-10.3,13,5.4,.54);
  for(const [z,h] of [[-7.4,.36],[-7,.18]]){
   box(0,h/2,z,13,h,.4,honey);
   box(0,h-.034,z+.2,13,.049,.047,brass,'metal');
@@ -148,23 +288,53 @@ export function createHall(parent,low,skullUrl){
   box(k*1.13,.285,-7.584,.61,.09,.07,cream,'glow');shine(k*1.13,.3,-7.5,.72);
  }
  screen(art.stage,0,4.05,-12.05,10.2,4.3);
- function velvet(x,z,w,h,top,n,swag){
-  const p=[],uv=[],idx=[];
-  for(let k=0;k<=n;k++){
-   const f=k/n,X=x+w*(f-.5),dz=.18*cos(TAU*f*6),base=top-h+swag*(.6+.6*cos(f*TAU*3));
-   p.push(X,top,z+dz,X,base,z+dz*1.19);uv.push(4*f,0,4*f,2);
-   if(k){const a=2*k;idx.push(a-2,a-1,a,a,a-1,a+1);
-    beam(p.slice(-9,-6),p.slice(-3),.047,.052,brass,'metal')}
+ // Tailored curtains, gathered at the waist. The stage display is framed
+ // above its top edge and remains clear at the sides.
+ function curtain(s){
+  const p=[],uv=[],ix=[],n=low?22:40;
+  const rows=[[.55,6.02,1.62],[1,5.96,1.54],[2.63,6.36,.69],[3,6.27,.87],[5.7,6.02,1.58],[7.46,6.01,1.63]];
+  for(let j=0;j<rows.length;j++){
+   const [y,x,w]=rows[j];
+   for(let i=0;i<=n;i++){
+    const f=i/n,a=(n+1)*j+i;
+    p.push(s*(x+(f-.5)*w),y,-11.39+.112*w*cos(f*TAU*5+.17*j));
+    uv.push(.94*f,y*.36);
+    if(i&&j)ix.push(a-n-2,a-n-1,a,a,a-1,a-n-2);
+   }
   }
-  mesh(p,idx,uv,0xbf1738,'fabric');
+  mesh(p,ix,uv,0xa5182f,'fabric');
+  box(s*6.36,2.66,-11.39,.81,.173,.37,brass,'metal');
+  beam([s*6.27,2.61,-11.17],[s*6.08,2.04,-11.07],.06,.06,brass,'metal');
+  cyl(s*6.08,1.94,-11.07,.071,.142,.32,brass,'metal',8);
  }
- velvet(0,-11.46,13.6,1.37,7.62,64,.55);
+ function valance(x,y,z,w,h,tint){
+  const p=[],uv=[],ix=[],n=low?18:30;
+  for(let k=0;k<=n;k++){
+   const f=k/n,X=x+w*(f-.5),dz=.113*cos(TAU*f*6),base=y-h*(.27+.73*4*f*(1-f));
+   p.push(X,y,z+dz,X,base,z+dz*1.19);
+   uv.push(f*2,0,f*2,.6);
+   if(k){const a=2*k;ix.push(a-2,a-1,a,a,a-1,a+1);
+    beam(p.slice(-9,-6),p.slice(-3),.059,.059,brass,'metal')}
+  }
+  mesh(p,ix,uv,tint,'fabric');
+ }
+ box(0,7.49,-11.49,13.8,.27,.37,oak);
+ box(0,7.59,-11.37,13.92,.065,.44,brass,'metal');
+ for(const i of [-1,0,1]){
+  valance(i*4.36,7.43,-11.18,4.66,1.1,0xb31831);
+  valance(i*4.36,7.45,-10.87,4.66,.67,0x07645e);
+ }
  for(const s of [-1,1]){
-  velvet(s*6.01,-11.53,1.63,6.58,7.11,36,.09);
+  curtain(s);
   for(const z of [-11.92,-8.45]){
    post(6.36*s,z,6.42,.35,.54);lamp(6.36*s,2.25,z+.38,1.15);
   }
-  for(let k=0;k<6;k++)box(5.4*s,1.46+k*.79,-11.19,.06,.45,.04,k%2?0xffda82:0x55eadc,'glow');
+  box(s*5.21,3.76,-11.63,.14,5.91,.2,brz,'metal');
+  for(let k=0;k<10;k++){
+   const y=1.1+k*.553;
+   ball(5.21*s,y,-11.47,.075,.078,.083,k%3?0xffdf89:0x68f3e1,'glow');
+   if(k%2===0)shine(s*5.21,y,-11.39,.64);
+  }
  }
  // Compass floor plate and its double luminous band.
  mesh([-5,.012,-6.34,-5,.012,3.66,5,.012,3.66,5,.012,-6.34],[0,1,2,2,3,0],[0,1,0,0,1,0,1,1],0xffffff,'dial');
@@ -180,21 +350,65 @@ export function createHall(parent,low,skullUrl){
   shadow(15*s,0,1.88,23,.65);shadow(0,13*s,27,2.1,.73);
  }
  shadow(0,-7.47,9.85,1.19,.84);
- // Open-sided patio: retain lanterns and tall festoon supports, but
- // leave all three outer deck edges open to the adjacent ground.
+ // Rig two high-cut staysails between the existing four corners. The
+ // central sky opening and all three walkable edges remain unobstructed.
+ function staysail(z,direction){
+  const n=low?6:10;
+  const point=(u,v)=>{
+   const f=1-u;
+   return [15.46+7.42*u,5.69-1.35*u+.18*f*v-.34*sin(PI*u)-.18*f*sin(PI*v),
+           z+direction*(f*(4.87*v+.21)+.55*sin(PI*u)*(1-2*v))];
+  };
+  for(let k=0;k<8;k++){
+   const p=[],uv=[],ix=[];
+   for(let i=0;i<=n;i++){
+    const u=i/n,a=i*2,v=k/8;
+    p.push(...point(u,v),...point(u,v+.125));uv.push(u*3,v*2,u*3,v*2+.25);
+    if(i){
+     ix.push(a-2,a-1,a);
+     if(i<n)ix.push(a,a-1,a+1);
+     if(k===0)beam(p.slice(-12,-9),p.slice(-6,-3),.056,.056,brass,'metal');
+     if(k===7)beam(p.slice(-9,-6),p.slice(-3),.056,.056,brass,'metal');
+    }
+   }
+   mesh(p,ix,uv,k%2===0?0x0f716a:0xffe6b9,'fabric');
+  }
+  cyl(22.88,4.18,z,.115,.148,.5,brz,'metal',8);
+  ball(22.88,4.49,z,.154,.16,.154,brass,'metal');
+  beam([15.46,5.69,z],[15.46,5.87,z+direction*5.12],.12,.12,oak);
+ }
  for(const z of [2.12,12.88]){
+  staysail(z,z<7?1:-1);
   for(const x of [15.5,17.87,20.37,22.88]){
    post(x,z,x===22.88?4.02:1.13,.23);
    if(x!==22.88)lamp(x,1.16,z,.85);
   }
  }
+ // Areca palms. Both leaf halves turn down from the central rib. Staggered
+ // leaflet tips catch the light without alpha-tested cards in the doorway.
  for(const [x,z] of pots){
   shadow(x,z,1.06,1.03);cyl(x,.39,z,.43,.28,.73,0x9a4d28);
-  ring(x,.72,z,.42,.049,brz,'metal',H);
-  for(let i=0;i<(low?13:24);i++){
-   const a=i*2.413,r=.4+rand()*.54,w=.12+rand()*.08,h=.38+rand()*.93;
-   const p=(f,s,y)=>[x+r*cos(a)*f-s*w*sin(a),.72+y*h,z+r*sin(a)*f+s*w*cos(a)];
-   mesh([...p(0,0,0),...p(.44,1,.83),...p(.49,0,1),...p(.44,-1,.83),...p(1,0,.57)],[0,1,2,0,2,3,1,4,2,2,4,3],[0,0,0,.5,.5,.5,1,.5,.5,1],[green,lime,0x519446,0x95ad3d][i%4],'plain');
+  cyl(x,.51,z,.406,.372,.17,blue,'wood');
+  for(const y of [.43,.59,.72])cyl(x,y,z,.307+y*.2,.304+y*.2,y===.72?.08:.031,brass,'metal');
+  cyl(x,.761,z,.39,.394,.009,0x2e1814,'plain');
+  const a0=TAU*rand(),n=low?6:9;
+  for(let i=0;i<(low?10:14);i++){
+   const age=i/(low?10:14),a=a0+i*2.4,r=.34+age*.56+rand()*.14,h=1.27-age*.56+rand()*.2;
+   const size=.12+.08*rand(),p=[],ix=[],uv=[];
+   function leaf(t,s){
+    const u=r*t,b=size*sin(t*PI)*s;
+    return [x+u*cos(a)-b*sin(a),.76+h*t*(1.97-t*(1+age*.91))-.46*abs(b),z+u*sin(a)+b*cos(a)];
+   }
+   for(let j=0;j<n;j++){
+    const f=j/n,g=(j+1)/n;
+    for(const s of [-1,1]){
+     const b=p.length/3;
+     p.push(...leaf(f,0),...leaf(g,0),...leaf(f+.084,s*.79),...leaf(Math.min(.99,g+.062),s));
+     uv.push(f,.5,g,.5,f,.5+.5*s,g,.5+.5*s);
+     ix.push(b,b+1,b+2,b+2,b+1,b+3);
+    }
+   }
+   mesh(p,ix,uv,[0x639440,0x277753,0x397335,0x81ab4a,0x135837][i%5],'plain');
   }
  }
  function festoon(from,to,n,drop,s=.083){

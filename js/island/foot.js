@@ -29,6 +29,7 @@ import * as CO from './coast.js';
 import { activeDigs } from './digSpots.js';
 import { dressDigSpot, digMound } from './digSpotArt.js';
 import { AREA_TERRAIN, registerAreas, createAreas, FORT_WALKIN, RB_ON } from './areas/index.js'; // [island-rework] the six rework areas (lazy-built, per-area culling) // [island-rework] dig spots: one shared registry (baked coords; server lists generated from it)
+import { buildHarborPaving } from './harborPaving.js';
 import * as TavernSite from '../tavern/parcel.js';
 import * as PV from './plazaTown.js'; // [Timothy] ?plaza=2 harbor town blockout (off by default)
 import { fortRidgeRock } from './areas/fort.js';
@@ -1590,7 +1591,8 @@ export function nocAt(x, z) { for (const c of ADMIN_COL.nocs) if (yIn(c, 0.5) &&
 const q36 = (v) => Math.round(v * 10).toString(36);
 let OB = { n: -1, map: new Map() };
 const RETIRED_ROCK_OBS = new Set();
-const retireRockCirc = (x, z) => RETIRED_ROCK_OBS.add(`ob_c_${q36(x)}_${q36(z)}`);
+const retireProp = (x, z, type) => RETIRED_ROCK_OBS.add(`ob_${type}_${q36(x)}_${q36(z)}`);
+const retireRockCirc = (x, z) => retireProp(x,z,'c');
 /** every built-in obstacle by its stable id (o.ox / o.oz = where the island built it) */
 export function obstacleIds() { const all = CIRC.length + BOXES.length; if (OB.n === all) return OB.map; const map = new Map(), fresh = [];
   for (const o of [...CIRC, ...BOXES]) { if (o.ox === undefined) Object.assign(o, { ox: o.x, oz: o.z }); if (o.id) map.set(o.id, o); else fresh.push(o); }
@@ -1709,7 +1711,7 @@ export const INTERACT = []; // { id, x, z, r, label }
 // from the Dock Plaza seam (lz = SLAB.lz0 = -54, y = STREET_Y = 2.73) to the Fountain plaza mouth (STREET.z1 / GATE, y ≈ 20.1).
 // Terrain-conforming strip (Htri crest-safe, ~4 cm proud of the 4 m facets) + a path deck so feet stand ON the gravel, never into shop interiors.
 const STREET_GRAVEL = { col: 0xc9bfae, mat: 10, lift: 0.04, step: 1.25, half: STREET.half + 0.9, fountainY: 20.1 };
-function streetGravelY(lx, lz) {
+export function streetGravelY(lx, lz) {
   const [x, z] = townToWorld(lx, lz), lift = STREET_GRAVEL.lift;
   let y = Math.max(H(x, z), Htri(x, z)) + lift;
   const sy = (PV && PV.STREET_Y) || 2.73;
@@ -1805,16 +1807,35 @@ export function buildStreet(A, low, F) {
       stall(k, ...tw(lx + 3.2, z - 3.5).flatMap((v, i) => i ? [v] : [v, H(...tw(lx + 3.2, z - 3.5))]), twy(-Math.PI / 2), 0x2a6df4); addCirc(...tw(lx + 3.2, z - 3.5), 1.8);
     } // [Emerly] coli main entrance: stalls removed when COLISEUM_ON
   }
-  // street dressing: lamps (flame + light), crates / barrels / sacks against the walls
-  for (let z = S.z0 - 6; z > S.z1; z -= 16) for (const s of [-1, 1]) { if (clearGuildDoor(s,z) || (s === 1 && COLI.inMainAlley(S.x + S.half - 0.6,z,1))) continue; const [x, wz] = tw(S.x + s * (S.half - 0.6), z), y = H(x, wz);
+  // Modern Hill Street is a finished urban promenade. The older random cargo
+  // scatter predates the authored guild facades and obstructs their sidewalks.
+  // Keep public lamps and their original light/solid footprint; settle their
+  // bases against the actual paved surface rather than the raw heightfield.
+  const finishedStreet=COASTM&&PV2;
+  const lampBase=(lx,lz)=>finishedStreet?streetGravelY(lx,lz)-.055:H(...tw(lx,lz));
+  for (let z = S.z0 - 6; z > S.z1; z -= 16) for (const s of [-1, 1]) { if (clearGuildDoor(s,z) || (s === 1 && COLI.inMainAlley(S.x + S.half - 0.6,z,1))) continue; const lx=S.x+s*(S.half-.6),[x,wz]=tw(lx,z),y=lampBase(lx,z);
     if (KP) kp(k, 'lamp', M(x, y, wz)); else { W(k, cyl(0.09, 0.12, 3.6, 6), IRON, 0, M(x, y + 1.8, wz)); W(k, box(0.5, 0.6, 0.5), IRON, 0, M(x, y + 3.7, wz), false); k.add(new THREE.SphereGeometry(0.2, 6, 4), 0xffd36b, { bucket: 'glow', m: M(x, y + 3.65, wz), outline: false }); } F.push({ x, y: y + 3.95, z: wz, lamp: true, flameGain: s>0 ? .55 : .48 }); addCirc(x, wz, 0.3); }
-  for (let i = 0; i < (low ? 10 : 22); i++) { const s = i % 2 ? 1 : -1, z = S.z0 - 8 - i * 6.4, [x, wz] = tw(S.x + s * (S.half - 0.2), z), y = H(x, wz), ry = twy(hash(i, 4) * 6);
+  // Keep the original cargo dressing only in the optional legacy town. No
+  // invisible blockers remain in the modern street: geometry and matching
+  // collision circle are skipped together. Shop interiors and functional
+  // stands, authored props, signs, doorways, and the main grade are untouched.
+  // Retire every old High anchor on both quality profiles: a High-mode
+  // saved collider edit must not resurrect otherwise absent Low-mode cargo.
+  // Reserve the actual original numbered fallback Kit IDs without building
+  // the pieces, so later saved selections (gate torches) keep their keys.
+  const originalCargoCount=low?10:22;
+  for (let i = 0; i < (finishedStreet?22:originalCargoCount); i++) { const s = i % 2 ? 1 : -1, z = S.z0 - 8 - i * 6.4, [x, wz] = tw(S.x + s * (S.half - 0.2), z), y = H(x, wz), ry = twy(hash(i, 4) * 6);
     if (clearGuildDoor(s,z)) continue;
     if (s === 1 && (COLI.inMainAlley(S.x + S.half - 0.2,z,1) || (PV.hallFront && PV.hallFront(z)))) continue; // [Timothy v312] + the Squad Hall portal kept clear
     if (s === -1 && z < -110 && z > -125) continue; // [rum-hill-join] the 3 kit 'sacks' (and their 0.8 m collider) that sat on the west kerb in the Rum Row mouth; leave the barrel further up the street
+    if(finishedStreet){
+      retireRockCirc(x,wz);
+      if(!KP&&i<originalCargoCount) k.pn+=i%3===1?4:3; // crate 4 adds; barrel and sacks 3 each
+      continue;
+    }
     if (i % 3 === 0) barrel(k, M(x, y, wz, ry)); else if (i % 3 === 1) crate(k, M(x, y, wz, ry), 1.1); else sacks(k, M(x, y, wz, ry)); addCirc(x, wz, 0.8); }
   { const z = S.z1 + 4, y = H(...tw(S.x, z)); // town gate
-    for (const s of [-1, 1]) { const [x, wz] = tw(S.x + s * (S.half + 1.6), z); if (!GATE_ARCH_OFF) { W(k, box(3.2, 10, 3.2), STONE, 11, M(x, y + 5, wz, twy(0))); for (let c = 0; c < 4; c++) W(k, box(0.8, 0.9, 0.8), STONE, 11, M(x + (c % 2 - 0.5) * 2, y + 10.4, wz + (c > 1 ? 1 : -1) * 1.0, twy(0)), false); addBox(x, wz, 3.4, 3.4, twy(0)); } torchPost(k, F, ...tw(S.x + s * (S.half - 0.4), z + 2.5).flatMap((v, i) => i ? [H(...tw(S.x + s * (S.half - 0.4), z + 2.5)), v] : [v])); }
+    for (const s of [-1, 1]) { const [x, wz] = tw(S.x + s * (S.half + 1.6), z); if (!GATE_ARCH_OFF) { W(k, box(3.2, 10, 3.2), STONE, 11, M(x, y + 5, wz, twy(0))); for (let c = 0; c < 4; c++) W(k, box(0.8, 0.9, 0.8), STONE, 11, M(x + (c % 2 - 0.5) * 2, y + 10.4, wz + (c > 1 ? 1 : -1) * 1.0, twy(0)), false); addBox(x, wz, 3.4, 3.4, twy(0)); } torchPost(k, F, ...tw(S.x + s * (S.half - 0.4), z + 2.5).flatMap((v, i) => i ? [lampBase(S.x + s * (S.half - 0.4), z + 2.5), v] : [v])); }
     const [gx, gz] = tw(S.x, z); if (!GATE_ARCH_OFF) W(k, box(S.half * 2 + 6, 2.2, 3.0), STONE_D, 11, M(gx, y + 9.0, gz, twy(0)));   // [rb-blender] no lintel: the street opens onto the fountain plaza
     if (!GATE_ARCH_OFF) k.at(M(gx, y + 9.8, gz, twy(0)), () => { if (A.ppflag) { W(k, cyl(0.08, 0.08, 4, 5), WOOD_D, 2, M(0, 2, 0), false); atlasQuad(k, 3.0, 2.0, A.ppflag, M(1.55, 3.0, 0.03)); atlasQuad(k, 3.0, 2.0, A.ppflag, M(1.55, 3.0, -0.03, Math.PI)); } }); }
   // fort battery (cannons round the keep) + crates on the land bridge shoulders
@@ -2094,7 +2115,27 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
   // (both boards in one texture, 1 draw call) on the front at PLAZA_BOARD.face; the painted title sign rides on top + on the back
   for (const [id, sg, c] of [['waves', 'waves', 0xd8322f], ['arena', 'arena', 0x2a6df4]]) at(P[id].lx, P[id].lz, P[id].yaw, () => { const B = PLAZA_BOARD;
     for (const s of [-1, 1]) W(k, box(0.34, B.y + B.h / 2 + 1.3, 0.34), WOOD_D, 2, M(s * (B.w / 2 + 0.25), (B.y + B.h / 2 + 1.3) / 2, 0));
-    W(k, box(B.w + 0.4, B.h + 0.4, 0.3), c, 2, M(0, B.y, 0)); W(k, box(B.w + 0.1, B.h + 0.1, 0.05), 0x161616, 0, M(0, B.y, 0.16), false);
+    // Live canvas stays at B.face. Brass corner plates sit entirely outside it.
+    if (PV2) k.detail('plaza_board_'+id, () => {
+      const gold=0xc39955, dark=0x473125, paint=id==='arena'?0x264f58:0x713329;
+      const trim=(x,y,z,w,h,d,t,m=0)=>W(k,box(w,h,d),t,m,M(x,y,z),false);
+      for (const s of [-1,1]) {
+        const x=s*(B.w/2+.25);
+        trim(x,.43,0,.49,.62,.49,0xb8a78b,11);
+        for (const y of [.79,1.16,5.91,6.86])trim(x,y,0,.39,.082,.39,gold);
+        trim(x,3.55,.192,.22,4.44,.065,paint,26);
+        trim(s*(B.w/2+.056),B.y,.202,.067,B.h+.12,.041,gold);
+        trim(0,B.y+s*(B.h/2+.055),.202,B.w+.18,.068,.041,gold);
+        for(const v of [-1,1]){
+          const y=B.y+v*(B.h/2-.24);
+          W(k,box(.15,.15,.046),gold,0,M(x,y,.238,0,0,Math.PI/4),false);
+        }
+      }
+      trim(0,1.13,0,B.w+.77,.17,.47,dark,26);
+      trim(0,6.99,0,B.w+.74,.15,.51,paint,26);
+      trim(0,7.085,0,B.w+.86,.061,.56,gold);
+    });
+    W(k, box(B.w + 0.4, B.h + 0.4, 0.3), PV2 ? 0x472f23 : c, 2, M(0, B.y, 0)); W(k, box(B.w + 0.1, B.h + 0.1, 0.05), 0x161616, 0, M(0, B.y, 0.16), false);
     W(k, box(B.w * 0.84, 1.1, 0.2), WOOD_D, 2, M(0, B.y + B.h / 2 + 0.85, 0), false);
     if (A[sg]) { atlasQuad(k, B.w * 0.8, 0.95, A[sg], M(0, B.y + B.h / 2 + 0.85, 0.11)); atlasQuad(k, B.w * 0.8, 0.95, A[sg], M(0, B.y + B.h / 2 + 0.85, -0.11, Math.PI));
       atlasQuad(k, B.w * 0.9, 1.1, A[sg], M(0, B.y, -0.17, Math.PI)); }
@@ -2128,8 +2169,9 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
     if (A.ppflag && !tb.wall) atlasQuad(k, 4.2, 3.0, A.ppflag, M(0, 3.75, -0.13, Math.PI));                                  // back: the PUMPFUN PIRATES flag
   }, tb.y ?? Y0);
   for (const tb of PLAZA_TOKENS_ON) if (!tb.wall) { const [x, z] = T(tb.lx, tb.lz); addBox(x, z, 4.6, 0.5, yaw0); }
-  if (PV2) PLAZA_V2_SIGNS = PV.buildPlazaV2({ addDeck, fishMarketStream, k, W, box, cyl, M, at, colonial, barrel, crate, sacks, torchPost, stall, addBox, addCirc, T, H, F, A, low, Y0, yaw0, deckY: PY + 0.15,
+  if (PV2) PLAZA_V2_SIGNS = PV.buildPlazaV2({ hasTownKit: !!KP, retireProp, addDeck, fishMarketStream, k, W, box, cyl, M, at, colonial, barrel, crate, sacks, torchPost, stall, addBox, addCirc, T, H, F, A, low, Y0, yaw0, deckY: PY + 0.15,
     C: { WOOD, WOOD_D, WOOD_L, IRON, STONE, STONE_D, ROOF: ROOFS[1], ROOFS, SHUTTER, BARK: 0xa96a38, GOLD, CREAM } });   // [Timothy] harbor town blockout
+  if (PV2) buildHarborPaving({k,PV,CO,BT,T,H,low,addDeck});
   if (!PV2) for (let i = 0; i < 10; i++) { const [x, z] = T(-50 + i * 11 + hash(i, 9) * 4, -6 - hash(i, 7) * 6); (i % 2 ? crate : barrel)(k, M(x, Y0, z, i), 1.2); addCirc(x, z, 0.8); }
   if (!(PV2 && PV.FISH_HALL)) { // [v247] the harbor tower (#11) made room for the FISH MARKET on the plaza-v2 row
   at(P.tower.lx, P.tower.lz, 0, () => { W(k, box(9, 24, 9), STONE, 11, M(0, 12, 0)); W(k, box(10, 1, 10), STONE_D, 11, M(0, 24.3, 0), false); W(k, new THREE.ConeGeometry(7.4, 7, 4), ROOFS[1], 4, M(0, 28.3, 0, Math.PI / 4));

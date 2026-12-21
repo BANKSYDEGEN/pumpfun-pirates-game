@@ -20,8 +20,9 @@ const town = (lx, lz) => CO.toHarbor(...CO.t2w(lx, lz)), foot = (x, z) => CO.toH
 const MAP = LD.mapLadders(CAT, { town, foot });
 const by = (k) => CAT.filter(L => L.kind === k);
 
-test('every ladder drawn in the game is registered: 20 jetty (10 end + 10 side), 7 boardwalk, the cove + the lagoon dock', () => {
+test('every ladder drawn in the game is registered: 20 jetty (10 end + 10 side), 7 boardwalk, 4 causeway, the cove + the lagoon dock', () => {
   assert.equal(by('jetty_end').length, 10); assert.equal(by('jetty_side').length, 10);
+  assert.equal(by('mole').length,4);
   assert.equal(by('boardwalk').length, 7); assert.equal(by('cove').length, 1); assert.equal(by('lagoon').length, 1);
   assert.equal(new Set(CAT.map(L => L.id)).size, CAT.length);
   for (const j of PV.JETTIES) assert.equal(CAT.filter(L => L.jetty === j.id).length, 4, j.id);
@@ -43,11 +44,14 @@ test('same spots as the art: docks_blender.py jetty / boardwalk ladders, foot.js
   assert.match(src('js/island/areas/lagoon.js'), /M\(DOCK\.x \+ DOCK\.hw \+ 0\.4, DOCK_Y - 0\.4 - i \* 0\.45, DOCK\.z1 \+ 0\.6\)/);
 });
 
-// the plaza walk replica: world.js deckAt over PV.harborParts decks + the docks GLB colliders + the plazaTown torch posts (foot.js hitCollider, r 0.45)
-const parts = PV.harborParts((lx, lz) => town(lx, lz), CO.t2wYaw);
-const decks = parts.decks.map(d => ({ ...d, c: Math.cos(d.yaw), s: Math.sin(d.yaw) }));
-function deckAt(x, z) { let y = null; for (const d of decks) { const dx = x - d.x, dz = z - d.z, along = dx * d.s + dz * d.c, across = dx * d.c - dz * d.s;
-  if (Math.abs(along) <= d.hl && Math.abs(across) <= d.hw - 0.35) y = Math.max(y ?? -1e9, d.y); } return y; }
+// The shared deck grid includes graded planks. The causeway has a separate
+// stone floor outside that grid, including four working rescue ladders.
+const {createHarborDeckLookup}=await import('../js/dock/world.js');
+const timber=createHarborDeckLookup(PV.harborParts(town,CO.t2wYaw).decks);
+function deckAt(x,z){
+  const [u,v]=CO.w2t(...CO.fromHarbor(x,z));
+  return timber(x,z) ?? CO.moleWalkY(u,v,PV.bwY(CO.MOLE_JOIN.lx0));
+}
 const COLS = []; for (const n of glbJson('docks.glb').nodes) { const c = n.extras?.colliders; if (!c) continue; for (const q of JSON.parse(c)) COLS.push(q); }
 for (const j of PV.JETTIES) for (const sx of [-1, 1]) { COLS.push(['c', j.lx + sx * (PV.JETTY.w / 2 - 0.6), PV.JETTY.lz1 - 1, 0.3]); COLS.push(['c', j.lx + sx * (PV.JETTY.w / 2 + 0.6), PV.BOARDWALK.lz1 - 0.6, 0.3]); }
 const hitTown = (lx, lz, rad = 0.45) => COLS.some(q => q[0] === 'b' ? Math.abs(lx - q[1]) < q[3] / 2 + rad && Math.abs(lz - q[2]) < q[4] / 2 + rad : Math.hypot(lx - q[1], lz - q[2]) < q[3] + rad);
@@ -120,9 +124,9 @@ test('the climb path: onto the rung face, straight up, over the top hoop, ending
 test('NO clickable ladder: no CLIMB LADDER prompt / button anywhere (BANKSY t1723u), the E button stays free', () => {
   const { lad } = rig(); assert.equal(lad.prompt, undefined);
   for (const f of ['js/dock/ladders.js', 'js/dock/index.js']) assert.doesNotMatch(src(f).replace(/\/\/.*$/gm, ''), /CLIMB LADDER|ladders\.prompt|ladders\?\.prompt/);
-  const ix = src('js/dock/index.js'); assert.match(ix, /ladders\?\.tick\(dt\);.*walker\.update\(dt\)/); assert.match(ix, /else if \(ladders\?\.climbing\) setActs\(null, null\)/);
+  const ix = src('js/dock/index.js'); assert.match(ix, /ladders\?\.tick\(dt\);\s*(?:\/\*[^*]*\*\/\s*)?walker\.update\(dt\)/); assert.match(ix, /else if \(ladders\?\.climbing\) setActs\(null, null\)/);
   const wk = src('js/onfoot/walker.js'); assert.match(wk, /if \(w\.ridePose\) w\.pose = w\.ridePose;/);
-  assert.match(src('js/onfoot/swimPose.js'), /else if \(sw\.st === 'ladder'\) ladder\(S, R, dir, sw\.kk\)/);
+  assert.match(src('js/onfoot/swimPose.js'), /else if \(sw\.st === 'ladder'\) ladder\(S, r, sw, this\.root\?\.scale\?\.x \|\| 1\)/);
 });
 
 // ---- [board-anywhere] ----

@@ -14,11 +14,12 @@ import { createGivePick } from './givePick.js'; // [give-dropdown] GIVE: pick an
 import { countBackpackSlots, slotMeterText, isUnlimitedBag, BAGCAP_ON } from './backpackCap.js'; // [backpack-pvp]
 // [item-icons] real pictures for every item (assets/items/*.webp, 256 px, lazy); a spare cosmetic uses its baked shop render. The emoji stays as the fallback.
 const IMG_DIR = new URL('../../assets/items/', import.meta.url).href;
+import { LEGENDS, relicForKey } from '../legendary/collection.js';
 import { itemImg, treatArt } from './itemArt.js';
 export { itemImg } from './itemArt.js';
 // grid label: weapons drop the rarity word (the border colour shows it), so "Legendary rusty musket" reads "Rusty Musket"
 const cap = (w) => w.replace(/\b[a-z]/g, c => c.toUpperCase());
-export const shortName = (info) => info.kind === 'weapon' ? cap(`${info.base === 'blunder' ? 'blunderbuss' : info.base} ${info.base === 'blunder' ? '' : info.slot}`.trim()) : info.name;
+export const shortName = (info) => info.slot === 'sword' && info.rarity === 'legendary' && info.name ? info.name : info.kind === 'weapon' ? cap(`${info.base === 'blunder' ? 'blunderbuss' : info.base} ${info.base === 'blunder' ? '' : info.slot}`.trim()) : info.name;
 const icoHtml = (key, info) => {
   const u = itemImg(key, info); if (!u) return `<i>${info.icon || '❔'}</i>`;
   const fb = info.kind === 'weapon' ? `${IMG_DIR}wpn_${info.slot}_${info.base}.webp` : '';
@@ -64,6 +65,14 @@ const CSS = `
 #inv-panel .iv-act{flex:none;max-height:min(36dvh,36vh,220px);overflow-y:auto;border-top:2px solid rgba(255,205,119,.35);padding:7px 14px 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:21px;min-height:0}
 #inv-panel .iv-act .t{flex:1 1 100%;font-size:20px}
 #inv-panel .iv-act button{font:20px 'Just Another Hand',cursive;min-height:38px;padding:3px 13px 1px;border-radius:12px;border:2px solid #ffcd77;background:#7a4a10;color:#fff;cursor:pointer}
+#inv-panel .iv-act small.iv-note.iv-relic-note{font:13px/1.35 Georgia,serif;color:#e3c998}
+#inv-panel .iv-guide{flex:1 1 100%;font:14px Georgia,serif;color:#ffdfa0}
+#inv-panel .iv-guide summary{cursor:pointer;padding:9px 2px;letter-spacing:.02em}
+#inv-panel .iv-guide summary:focus-visible{outline:2px solid #ffcd77}
+#inv-panel .iv-relics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:5px}
+#inv-panel .iv-relics article{display:flex;align-items:center;gap:7px;padding:5px 8px;border:1px solid #b584446b;border-radius:6px;line-height:1.24;background:radial-gradient(circle at 25px 47%,#273846,#0b141e)}
+#inv-panel .iv-relics img{width:64px;height:64px}
+#inv-panel .iv-relics span{display:block;font:11px/1.4 system-ui;color:#ecd5ac}
 #inv-panel .iv-act button[disabled]{opacity:.45}
 #inv-panel .iv-act input{font:18px system-ui,sans-serif;min-height:36px;width:120px;border-radius:10px;border:2px solid #ffcd77;background:#1a0f07;color:#fff;padding:0 8px}
 #inv-panel .iv-act input.n{width:68px}
@@ -165,7 +174,8 @@ async function carry(slot, base, pv) {
 }
 async function uncarry(slot, eq) { // [rare-equip] back to your WEAPON STORE pick (or the free default) for this slot
   try { const G = await import('../pirateGear.js'); if (typeof G.setCarriedWeapons !== 'function') return; const cur = G.carriedWeapons?.() || {}, st = G.storeWeapons?.() || {}, other = slot === 'sword' ? 'musket' : 'sword';
-    G.setCarriedWeapons({ ...cur, [slot]: st[slot] ?? null }, eq[other] ? 'inventory' : 'profile'); } catch {} }
+    if (!eq[other] && G.restoreStoreWeapons) G.restoreStoreWeapons();
+    else G.setCarriedWeapons({ ...cur, [slot]: st[slot] ?? null }, eq[other] ? 'inventory' : 'profile'); } catch {} }
 export function createInventory({ pvp, toast, manualDrop = () => null, treasure = null, nearbyPlayers = () => [] }) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const el = document.createElement('div'); el.id = 'inv-panel'; el.innerHTML = '<div class="iv-box"><div class="iv-head">🎒 <span class="iv-title">INVENTORY</span><small></small><span class="iv-slots" hidden></span><button class="iv-x" aria-label="Close">✕</button></div><div class="iv-tabs"></div><div class="iv-grid"></div><div class="iv-act"></div></div>';
@@ -255,8 +265,18 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   const shopTakes = (s) => isIsl(s) ? (mode === 'fish' || mode === 'antiques' ? !!s.info.sell?.[mode] : true) : mode === 'fish' ? s.info.kind === 'fish' : mode === 'antiques' ? s.info.kind !== 'fish' && (s.info.antiques | 0) > 0 : true;   // [ruins] 0-price items (shards, gun parts) stay out of the Trader grid
   const price = (s) => isIsl(s) ? (s.info.sell?.[mode] | 0) : mode === 'fish' ? s.info.fish : mode === 'antiques' ? s.info.antiques : 0;
   const sellOn = () => mode === 'fish' ? !!data.flags.fish_sell : mode === 'antiques' ? !!data.flags.antiques_sell : false;
+  // Only the authoritative bag counts. Equipped copies are still in data.items.
+  function swordGuide(s) {
+    const piece=relicForKey(s.key), mapTier=s.map?.tier;
+    if (!piece && mapTier!=='legendary') return '';
+    const have=new Set(data.items.filter(it=>it.qty>0).map(it=>it.item));
+    const owned=LEGENDS.filter(l=>have.has(l.key)).length;
+    const note=piece ? piece.type+' · '+piece.tale : 'Possible find on this map · Legendary sword';
+    const cards=LEGENDS.map(l=>`<article><img loading="lazy" decoding="async" alt="" src="${l.art}"><div><b style="color:${l.color}">${l.name}</b><span>${l.type}</span><span>${data.equipped?.sword===l.key?'◆ Equipped':have.has(l.key)?'◆ In bag':'◇ Missing from bag'}</span></div></article>`).join('');
+    return `<small class="iv-note iv-relic-note">${note}</small><details class="iv-guide"><summary>Sword collection · ${owned} of 4 in bag</summary><div class="iv-relics">${cards}</div><p>Find a legendary treasure map and dig at the red X. Only a legendary chest can hold one of these swords.</p></details>`;
+  }
   // [inventory v209] battle.js reads these: the DB flags + the equipped weapons' rarity (after a reload too, once inv_state is read)
-  function syncW(r) { if (typeof window === 'undefined') return; window.PFP_INV_FLAGS = r.flags || {}; const w = { ...(window.PFP_WEAPON_RARITY || {}) }; for (const [slot, k] of Object.entries(r.equipped || {})) { const i = infoOf(k); if (i && (slot === 'sword' || slot === 'musket')) w[slot] = i.rarity || 'common'; } window.PFP_WEAPON_RARITY = w;
+  function syncW(r) { if (typeof window === 'undefined') return; window.PFP_INV_FLAGS = r.flags || {}; const w = { ...(window.PFP_WEAPON_RARITY || {}) }; if (r.equipped) w.sword='common'; for (const [slot, k] of Object.entries(r.equipped || {})) { const i = infoOf(k); if (i && (slot === 'sword' || slot === 'musket')) w[slot] = i.rarity || 'common'; } window.PFP_WEAPON_RARITY = w;
     { const mi = r.equipped?.musket && infoOf(r.equipped.musket); window.PFP_WEAPON_LEVEL = { musket: r.flags?.musket_levels && mi?.level ? mi.level : 0 }; try { dispatchEvent(new CustomEvent('pfp-weapon-level')); } catch {} } // [musket-levels] battle.js stats + HUD
     if (!restored && r.ok) { restored = true; for (const [slot, k] of Object.entries(r.equipped || {})) { const i = infoOf(k); if (i?.base && (slot === 'sword' || slot === 'musket')) carry(slot, i.base, pvp()); } } } // [rare-equip] after a reload your found weapon is back in hand / on your back, not only its stats
   let restored = false, legacyMigrated = false;
@@ -352,7 +372,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     if (mode === 'bag' && EQS && selI === -2 && selE) { // [eqslots] an EQUIPPED slot is picked: move it out (tap a bag slot) or unequip to the first free one
       const wq = selE === 'sword' || selE === 'musket'; // [v335] t1783u: an equipped sword / musket can be given straight from here
       const L = s.info.kind === 'parrot' ? parrotLvUi(s.info) : selE === 'musket' && LV_ON() && s.info.level ? lvUi(s.info) : null; // [musket-levels] level the equipped musket in place
-      a.innerHTML = `<div class="t">${s.info.name} <small>· equipped ${selE.startsWith('acc:') ? 'on your musket' : selE}</small></div><button data-a="eqout">MOVE TO BAG ⇄</button><button data-a="equnq">UNEQUIP</button>${L ? L.btn : ''}${wq ? `<button data-a="give"${!data.flags.gift ? ' disabled' : ''}>GIVE TO A PIRATE ▾</button>` : ''}${L ? L.note : ''}`;
+      a.innerHTML = `<div class="t">${s.info.name} <small>· equipped ${selE.startsWith('acc:') ? 'on your musket' : selE}</small></div><button data-a="eqout">MOVE TO BAG ⇄</button><button data-a="equnq">UNEQUIP</button>${L ? L.btn : ''}${wq ? `<button data-a="give"${!data.flags.gift ? ' disabled' : ''}>GIVE TO A PIRATE ▾</button>` : ''}${L ? L.note : ''}${swordGuide(s)}`;
       bind(a, { parrotupgrade: () => upgradeParrot(s), level: () => levelUp(s), eqout: () => { moveFrom = -2; render(); }, equnq: () => { const src = selE; selE = ''; dropOn({ e: src }, { i: freeBag() }); }, give: () => giveTo(s, 1, selE === 'musket' ? eqGun() : null) }); return; }
     const n = s.qty > 1 ? `<input class="n" type="number" min="1" max="${s.qty}" value="1" aria-label="quantity">` : '', locked = !s.tradeable;
     if (isIsl(s) && (mode === 'fish' || mode === 'antiques')) { const where = Object.keys(s.info.sell || {}).map(k => ({ fish: 'Fish Market', antiques: 'Treasure Trader', rum: 'Rum Imports' })[k]).join(' / ');
@@ -385,6 +405,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         h += `<button data-a="salvage"${s.tradeable ? '' : ' disabled'}>SALVAGE · +${SALVAGE_PARTS[s.info.rarity] | 0} 🔩</button>`;
         note += `<small class="iv-note">rank ${s.info.rarity} · upgrade tiers up to ${RANK_CAP[s.info.rarity]} apply · you have ${parts} musket parts</small>`; }
       if (s.info.kind === 'parrot') { const P = parrotLvUi(s.info); h += P.btn; note += P.note; h += `<button data-a="parrotequip">${data.parrotEquipped === s.key.slice(4) ? '✓ EQUIPPED PARROT' : 'EQUIP PARROT'}</button>`; note += '<small class="iv-note">Name & choose unlocked colors at the cage inside your ship hull. List this bird at the Marketplace; its name, XP & colors travel with it.</small>'; }
+      note += swordGuide(s);
       if (s.map) h += '<button data-a="open">OPEN MAP</button>';
       if (s.info.kind === 'weapon') h += data.equipped[s.info.slot] === s.key ? `<button disabled>✓ PRIMARY ${s.info.slot.toUpperCase()}</button><button data-a="unequip">USE STORE ${s.info.slot.toUpperCase()}</button>` : `<button data-a="equip">USE AS PRIMARY ${s.info.slot.toUpperCase()}</button>`; // [rare-equip]
       h += `${single(s.key) || s.info.kind === 'weapon' ? '' : n}<button data-a="give"${!data.flags.gift ? ' disabled' : ''}>GIVE TO A PIRATE ▾</button>${manualDrop()?.canDrop?.() && !s.map && s.info.kind !== 'parrot' && s.tradeable && !Object.values(data.equipped || {}).includes(s.key) ? '<button data-a="drop">DROP…</button><small class="iv-note">Anyone can pick it up · gone forever after 5 minutes</small>' : ''}${note}`; } // [v335] t1783u + [v350 t1839u] notes after GIVE so buttons share one row

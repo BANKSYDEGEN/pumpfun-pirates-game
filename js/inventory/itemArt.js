@@ -12,6 +12,8 @@ export function itemImg(key, info) {
   if (info.kind === 'valuable' || info.kind === 'gunacc' || info.kind === 'part') return `${IMG}val_${p[1]}.webp`;
   if (info.kind === 'island') return `${IMG}isl_${p[1]}.webp`;
   if (info.kind === 'parrot') return `${IMG}${PARROT.has(info.color) ? info.color : 'parrot_green'}.webp`;
+  if (info.kind === 'weapon' && info.slot === 'sword' && info.rarity === 'legendary' &&
+      ['rusty','cutlass','rapier','bone'].includes(info.base)) return IMG+'relic_'+info.base+'.webp';
   if (info.kind === 'weapon') return `${IMG}wpn_${info.slot}_${info.base}${info.rarity === 'legendary' ? '_legendary' : ''}.webp`;
   if (info.kind === 'map') return `${IMG}map_${MAP_TIER[info.rarity] || 'common'}.webp`;
   if (info.kind === 'dup') return `${THUMBS}${info.slot}_${info.id}.png`;

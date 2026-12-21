@@ -75,6 +75,9 @@ export function chestItems(mapId: string, tier: string, holder = false, rareWeap
   if (chestRoll("wpn:" + mapId) < w.chance + (lucky ? WISH.weaponChance : 0)) {
     let rar = pickW(lucky ? luckyTable(w.tiers, (k) => k) : w.tiers, chestRoll("wpnt:" + mapId)); if (!rareWeapons) rar = "common";
     const slot = chestRoll("wpns:" + mapId) < 500 ? "sword" : "musket", bases = slot === "musket" ? MUSKET_FIND_MODELS : WEAPON_BASES[slot].filter((b: string) => b !== "rusty" || rar !== "common");
+    // Relic swords are generated exclusively from a legendary chart. Preserve the
+    // rare-map weapon roll, but downgrade its former legendary sword result to epic.
+    if (slot === "sword" && rar === "legendary" && t !== "legendary") rar = "epic";
     if (slot === "musket") rar = "common"; // [musket-levels] BANKSY t2084u: a found musket is always LV 1 of a find-only model (Brass Dragoon / Bone Musket); you level it up
     out.push({ item: `wpn:${slot}:${bases[chestRoll("wpnb:" + mapId) % bases.length]}:${rar}`, qty: 1 });
   }

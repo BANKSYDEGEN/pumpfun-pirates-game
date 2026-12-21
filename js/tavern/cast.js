@@ -287,6 +287,8 @@ function prop(kind,low){
 // fallback and no new models fetched until a visitor is close to the tavern.
 export function makeCast(parent,low=false){
  const stations=[],pool=[],models={},mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
+ const selected=[];
+ let anchorX=Infinity,anchorZ=Infinity;
  const cap=low?4:8,jig=EMOTE_POSES[7];
  let pending=false,disposed=false,last=-1,retry=0;
  const opacity=new Uint8Array(32*32*4);
@@ -296,10 +298,36 @@ export function makeCast(parent,low=false){
    new T.MeshBasicMaterial({map:soft,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),cap);
  shades.count=0;shades.frustumCulled=false;shades.userData.noMerge=true;
  shades.instanceMatrix.setUsage(T.DynamicDrawUsage);parent.add(shades);
- const mShadow=new T.Matrix4();
+ const mShadow=new T.Matrix4(),elbow=new T.Vector3(),handle=new T.Vector3();
  function add(x,y,z,yaw=0,role='idle',seed=0){
   const station={x,y,z,yaw,role,seed};stations.push(station);
+  anchorX=Infinity;
   return station;
+ }
+ // Staff must be visible from across the hall. Keep the bartender and
+ // fiddler on both tiers, and the full band on High. Low's other two
+ // slots can serve guests at the tables or the rest of the band up close.
+ function assign(x,z){
+  if(selected.length===Math.min(pool.length,stations.length)
+    && (x-anchorX)**2+(z-anchorZ)**2<.16)return;
+  anchorX=x;anchorZ=z;
+  const order=stations.map(s=>{
+   const d=Math.hypot(s.x-x,s.z-z);
+   const band=s.role==='lute'||s.role==='drum';
+   const distance=d-(selected.includes(s)?1.25:0);
+   let priority=4;
+   if(s.role==='bar'||s.role==='fiddle')priority=0;
+   else if(band&&!low)priority=1;
+   // Reserved seats stay occupied when players approach a game or its chairs.
+   else if(s.role==='sit'&&distance<4.1)priority=2;
+   else if(band&&distance<6.5)priority=3;
+   return {s,priority,distance};
+  });
+  order.sort((a,b)=>a.priority-b.priority||a.distance-b.distance);
+  selected.length=0;
+  for(let i=0;i<pool.length&&i<order.length;i++)selected.push(order[i].s);
+  for(const a of pool)if(!selected.includes(a.station))setStation(a,null);
+  for(const s of selected)if(!pool.some(a=>a.station===s))setStation(pool.find(a=>!a.station),s);
  }
  function equip(kind){
   if(!models[kind])models[kind]=prop(kind,low);
@@ -340,37 +368,45 @@ export function makeCast(parent,low=false){
  function animate(a,t,beat,dt){
   const s=a.station,role=s.role,{r:{B,R,dir},S}=a;
   const q=beat*PI, swing=sin(q),soft=sin(t*2.15+s.seed*2.361),sit=role==='sit';
+  const lift=role==='drink'?Math.max(0,Math.min(1,2.42*cos(t*1.52+s.seed)+.05)):0;
   a.pirate.update(dt);
   if(role==='dance')jig.f(S,R,dir,(beat%4)*jig.dur/4,(beat%4)/4);
   else{
-   const lift=role==='drink'?Math.max(0,Math.min(1,2.42*cos(t*1.52+s.seed)+.05)):0;
    eul(S,R,'root',0,0,0);eul(S,R,'spine',sit?.10:.025*soft,0,.02*swing);
    eul(S,R,'head',-.21*lift,.12*soft,0);
    for(const side of ['L','R']){
     const sign=side==='L'?1:-1;leg(S,R,side,sit?-1.50:0,sit?1.45:0,.06);
     if(sit)arm(S,R,dir,side,.22,-.32,.92,.5);
-    else if(role==='drink'&&side==='R')arm(S,R,dir,side,.36,-.72+.73*lift,.66,.8+.94*lift);
+    else if(role==='drink'&&side==='R')arm(S,R,dir,side,.36-.275*lift,-.59+1.22*lift,.66,.8+.05*lift);
     else if(role==='fiddle')arm(S,R,dir,side,.35,.05+sign*.15*swing,.8,.85);
     else if(role==='lute'||role==='drum'||role==='bar')arm(S,R,dir,side,.30,-.28+sign*.11*swing,.81,.85);
     else arm(S,R,dir,side,.21,-1,.08,.12);
    }
-   if(a.main){
-    a.main.position.set(role==='drink'?-.20:0,role==='drink'?.88+.43*lift:role==='fiddle'?1.05:.90,.38);
-    a.main.rotation.set(role==='drink'?-1.07*lift:role==='drum'?-.25:0,0,role==='lute'?.46:role==='fiddle'?.20:0);
+   if(a.main&&role!=='drink'&&role!=='bar'){
+    a.main.position.set(0,role==='fiddle'?1.05:.90,.38);
+    a.main.rotation.set(role==='drum'?-.25:0,0,role==='lute'?.46:role==='fiddle'?.20:0);
    }
    if(a.extra){a.extra.position.set(-.22+.071*swing,.93+.132*swing,.49);a.extra.rotation.z=-.506;}
   }
   for(const n of BONES)B[n].quaternion.copy(S[n]);
   a.pirate.root.position.y=a.baseY+(sit?.06:0);
+  if(role==='drink'||role==='bar'){
+   // Native rigs have no wrist bone. Resolve the same hand endpoint as
+   // the player's drink pose, then pivot the tankard around its handle.
+   const fore=B['forearm.R'],cup=a.main;
+   a.gripAxis ||= fore.position.clone().normalize().applyQuaternion(R['forearm.R'].clone().invert());
+   fore.updateWorldMatrix(true,false);
+   elbow.setFromMatrixPosition(fore.matrixWorld);
+   cup.position.copy(a.gripAxis).transformDirection(fore.matrixWorld).multiplyScalar(.26).add(elbow);
+   a.root.worldToLocal(cup.position);
+   cup.rotation.set(-.70*lift,PI,0);
+   cup.position.sub(handle.set(.10,0,0).applyQuaternion(cup.quaternion));
+  }
  }
  return {add,update(t,beat=t*1.8,x=0,z=0){
     const dt=Math.min(.12,Math.max(0,t-last));last=t;
     if(!disposed&&Math.hypot(x,z)<31&&pool.length<cap&&!pending&&t>=retry)grow();
-    // Keep the nearest residents; retain assignments where possible to
-    // avoid wardrobe churn while walking between stations.
-    const selected=stations.map(s=>[s,Math.hypot(s.x-x,s.z-z)]).sort((a,b)=>a[1]-b[1]).slice(0,pool.length).map(a=>a[0]);
-    for(const a of pool)if(!selected.includes(a.station))setStation(a,null);
-    for(const s of selected)if(!pool.some(a=>a.station===s))setStation(pool.find(a=>!a.station),s);
+    assign(x,z);
     let n=0;
     for(const a of pool){a.root.visible=!!a.station;if(!a.station)continue;
       animate(a,t,beat,dt);

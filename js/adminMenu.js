@@ -14,7 +14,7 @@ import { escHtml, isNetId } from './safe.js';
 import { ADM, MOVEMENT_SPEEDS } from './adminState.js';
 import { invApi, ownerReady, ownerAllSkins, accountInfo, walletSession, shopCache } from './pvpSave.js';
 import { FISH, VALUABLES, GUN_ITEMS, WEAPON_BASES, WEAPON_TIERS, itemInfo, RARITY_COLOR } from './inventory/catalog.js';
-import { giveCatalog, spawnCatalog, maxKeyOf } from './adminSpawn.js'; // [admin-spawn t2149u]
+import { giveCatalog, spawnCatalog, maxKeyOf, mapExclusive, spawnQuantity, filterSpawnCatalog } from './adminSpawn.js'; // [admin-spawn t2149u]
 import { placeBody } from './onfoot/physics.js';
 import { createWorldAdmin, WORLD_CSS } from './adminWorld.js'; // [v346] ☀️ TIME & WEATHER + 🧱 COLLISIONS (t1819u / t1820u)
 import { ADMIN_BEAT_MS, tabHidden } from './pollScale.js'; // [scale] Fix 2: presence 30 s, hidden tab quiet
@@ -155,7 +155,92 @@ html.pfp-frozen #dk-acts,html.pfp-frozen #bt-atk,html.pfp-frozen #dk-jump{displa
 html.pfp-frozen body:after{content:'';position:fixed;inset:0;pointer-events:none;z-index:87;box-shadow:inset 0 0 120px 30px rgba(120,220,255,.45)}
 #pfp-admin-toast{position:fixed;left:50%;bottom:22%;transform:translateX(-50%);z-index:95;font:600 15px system-ui,sans-serif;color:#fff3d0;background:rgba(14,12,8,.92);border:1px solid #d9a93c;border-radius:12px;padding:8px 14px;opacity:0;transition:opacity .25s;pointer-events:none}
 #btn-set-admin{border-color:#d9a93c!important;color:#ffd36b!important}
-` + WORLD_CSS;
+` + WORLD_CSS + `
+/* Captain's console: a compact utility panel rather than a modal shop. */
+#pfp-admin{width:min(500px,calc(100vw - 28px));background:linear-gradient(155deg,#232b2c,#0e1419 58%);border:1px solid #ad874b;box-shadow:0 18px 54px #000c,0 0 0 1px #171b1d inset;color:#eee6d6;border-radius:17px}
+#pfp-admin .hd{background:linear-gradient(120deg,#3a3020,#151b1d);padding:12px 14px;border-color:#b98f4866}
+#pfp-admin .adm-title{flex:1;min-width:0;display:grid;gap:3px}
+#pfp-admin .adm-title small{color:#d8ba7a;font:700 9px system-ui;letter-spacing:.13em}
+#pfp-admin .adm-title b{font:700 21px Georgia,serif;letter-spacing:.065em}
+#pfp-admin .hd button{background:#ffffff07}
+#pfp-admin .adm-tabs{background:#11181c;padding:7px;gap:6px}
+#pfp-admin .adm-tabs button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px;color:#b7c3c5;min-height:52px;font-size:12px}
+#pfp-admin .adm-tabs button span{color:#e1bf7b;font-size:16px;line-height:1}
+#pfp-admin .adm-tabs button[aria-selected=true]{background:#d3a75c21;color:#ffe0a0;border-color:#d3a75c99}
+#pfp-admin .bd{padding:12px 14px 16px;scrollbar-color:#957748 #10181b}
+#pfp-admin .adm-intro{margin:0 0 12px}
+#pfp-admin .adm-intro>b{font:700 21px Georgia,serif;color:#f1d59b}
+#pfp-admin .adm-intro p,#pfp-admin .spawn-upgrade p{font:12px/1.45 system-ui;color:#b9c2c0;margin:4px 0}
+#pfp-admin h4{color:#e0bc7d;margin:11px 0 6px;letter-spacing:.105em}
+#pfp-admin .act,#pfp-admin .pw button,#pfp-admin .tw button,#pfp-admin .pl .bt button,#pfp-admin .spd button{background:#202c30;border-color:#8f855f66;color:#efe6d4}
+#pfp-admin .act:disabled,#pfp-admin .spawn-quantity button:disabled,#pfp-admin .spawn-quantity input:disabled{opacity:.48;cursor:default}
+#pfp-admin .pw button{position:relative;min-height:83px;display:grid;text-align:left;padding:12px;gap:5px;align-content:center;border-radius:12px}
+#pfp-admin .pw button strong{font:700 13px system-ui}
+#pfp-admin .pw button small{font:11px system-ui;color:#b0bdbb}
+#pfp-admin .pw button span{color:#aaa;font-size:10px;letter-spacing:.07em}
+#pfp-admin .pw button.on{background:linear-gradient(160deg,#54411c,#2b291b);color:#ffdda0;box-shadow:none}
+#pfp-admin .pw button.on span,#pfp-admin .pw button.on small{color:#e9ce99}
+#pfp-admin .spd{background:#11191d;border:1px solid #ffffff12;border-radius:10px;padding:8px;margin-top:8px}
+#pfp-admin .spd-label{font-size:10px;min-width:76px;letter-spacing:.02em}
+#pfp-admin .spd button{min-height:34px}
+#pfp-admin .spd button.on,#pfp-admin .tw button.on{background:#e3b96a;color:#181b1a}
+#pfp-admin .adm-note{background:#c5a27113;border-color:#c5a27188;margin-top:10px}
+#pfp-admin .tw,#pfp-admin .pk,#pfp-admin .spawn-browser,#pfp-admin .spawn-detail,#pfp-admin .spawn-upgrade{background:#11191d;border:1px solid #b7985d40;border-radius:12px;padding:11px;margin-top:9px}
+#pfp-admin .tw button{padding:9px 4px;min-height:36px}
+#pfp-admin .pl{padding:9px;background:#1d282c;border-color:#ffffff15}
+#pfp-admin .give input,#pfp-admin .give select,#pfp-admin .spawn-search input,#pfp-admin .spawn-filters select,#pfp-admin .spawn-quantity input,#pfp-admin .adm-player-search input{background:#0b1216;border:1px solid #a78f5b66;color:#f3e8d0;border-radius:8px;box-sizing:border-box;min-width:0}
+#pfp-admin .spawn-search,#pfp-admin .spawn-filters label,#pfp-admin .spawn-quantity label,#pfp-admin .adm-player-search{display:grid;gap:5px;color:#ceb98d;font:700 11px system-ui}
+#pfp-admin .spawn-search input,#pfp-admin .spawn-filters select,#pfp-admin .adm-player-search input{width:100%;padding:10px;font:13px system-ui;min-height:40px}
+#pfp-admin .adm-player-search{margin:8px 0}
+#pfp-admin .spawn-filters{display:grid;grid-template-columns:1.4fr 1fr;gap:7px;margin-top:9px}
+#pfp-admin .spawn-meta{display:flex;justify-content:space-between;align-items:center;color:#aab9bb;font-size:11px;margin:8px 0}
+#pfp-admin .spawn-meta .act{padding:5px 7px;font-size:11px}
+#pfp-admin .spawn-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:258px;overflow-y:auto;overscroll-behavior:contain;padding-right:3px;scrollbar-color:#a98b57 #121a1e}
+#pfp-admin .spawn-card{display:flex;align-items:center;min-height:66px;gap:7px;padding:7px 6px;text-align:left;min-width:0;border:1px solid #ffffff15;border-radius:9px;background:#202c30;color:#f0e8d8;cursor:pointer}
+#pfp-admin .spawn-card[aria-pressed=true]{border-color:#e3b96a;background:#4f4125;box-shadow:inset 0 0 0 1px #e3b96a}
+#pfp-admin .spawn-art{display:grid;place-items:center;flex:0 0 35px;width:35px;height:42px;border-radius:7px;background:#10191d;color:#f4cb8b;font-size:25px}
+#pfp-admin .spawn-art img{max-width:100%;max-height:100%}
+#pfp-admin .spawn-label{display:grid;gap:4px;min-width:0;flex:1}
+#pfp-admin .spawn-label b{font:600 12px/1.2 system-ui;overflow-wrap:anywhere}
+#pfp-admin .spawn-label small{font:700 10px/1.15 system-ui;text-transform:uppercase}
+#pfp-admin .spawn-lock{font-size:10px}
+#pfp-admin .spawn-results .empty{grid-column:1/-1}
+#pfp-admin .spawn-preview{display:flex;gap:10px;align-items:center;min-height:67px;margin-bottom:10px}
+#pfp-admin .spawn-preview .spawn-art{width:64px;height:64px;flex-basis:64px;font-size:34px;border:1px solid #e3b96a44}
+#pfp-admin .spawn-preview .spawn-art img{width:52px!important;height:52px!important}
+#pfp-admin .spawn-preview div{display:grid;gap:4px;min-width:0}
+#pfp-admin .spawn-preview b{font:700 16px Georgia,serif;color:#f2d69c;overflow-wrap:anywhere}
+#pfp-admin .spawn-preview small{font:11px/1.3 system-ui;color:#b9c2c0}
+#pfp-admin .spawn-quantity{display:grid;grid-template-columns:minmax(115px,1fr) minmax(0,1.5fr);align-items:end;gap:9px}
+#pfp-admin .spawn-stepper{display:grid;grid-template-columns:32px minmax(36px,1fr) 32px;gap:3px}
+#pfp-admin .spawn-quantity button{background:#263236;color:#ecdcb5;border:1px solid #a8915f55;min-height:35px;border-radius:8px;cursor:pointer;min-width:0;font:700 12px system-ui}
+#pfp-admin .spawn-quantity button.chosen{border-color:#e2b86e;background:#4b3b22}
+#pfp-admin .spawn-quantity input{width:100%;text-align:center;font:700 14px system-ui;appearance:textfield;-moz-appearance:textfield}
+#pfp-admin .spawn-quantity input::-webkit-inner-spin-button,#pfp-admin .spawn-quantity input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#pfp-admin .spawn-presets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+#pfp-admin .spawn-go{width:100%;margin-top:10px;min-height:43px;background:linear-gradient(110deg,#e0ba70,#b58e43)!important;color:#152027!important;border:none;font:800 14px system-ui}
+#pfp-admin .spawn-go:disabled{background:#263236!important;color:#b1ada1!important}
+#pfp-admin .spawn-message{font:12px system-ui;color:#a4e6b9;padding-top:5px;min-height:15px;overflow-wrap:anywhere}
+#pfp-admin .spawn-message.error{color:#ffaf9e}
+#pfp-admin .spawn-mode{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:7px 12px;flex:none;background:#11181c;border-bottom:1px solid #d9a93c40}
+#pfp-admin.min .spawn-mode{display:none}
+#pfp-admin .spawn-mode button[aria-pressed=true]{background:#4b3b22;border-color:#e3b96a;color:#f5daaa}
+#pfp-admin .spawn-back{display:none}
+#pfp-admin .spawn-upgrade h4{margin-top:0}
+#pfp-admin .spawn-upgrade button[data-a=maxall]{width:100%;margin-top:8px}
+@media(max-width:600px),(pointer:coarse){
+ #pfp-admin{width:auto}
+ #pfp-admin .bd{padding:10px 10px 14px}
+ #pfp-admin .spawn-search input,#pfp-admin .spawn-filters select,#pfp-admin .adm-player-search input{font-size:16px;min-height:44px}
+ #pfp-admin .spawn-results{max-height:210px}
+ #pfp-admin .spawn-back{display:block;width:100%;margin-bottom:8px}
+ #pfp-admin .spawn-stepper{grid-template-columns:42px minmax(34px,1fr) 42px}
+ #pfp-admin .spawn-quantity{grid-template-columns:1fr}
+ #pfp-admin .spawn-quantity input{min-height:44px;font-size:16px}
+ #pfp-admin .spawn-presets button{min-height:44px}
+ #pfp-admin .spawn-card{min-height:66px}
+}
+`;
 
 export function initAdminMenu(ctx) {
   if (!ADMIN_ON || typeof document === 'undefined') return null;
@@ -174,7 +259,7 @@ export function initAdminMenu(ctx) {
     const P = b.target_pid && mockPocket(b.target_pid);
     switch (action) {
       case 'admin_status': return { ok: true, owner: true, mock: true };
-      case 'admin_players': return { ok: true, players: liveRoster().map(p => ({ ...p, pid: mockPid(p.net), frozen: !!mock.frozen.get(mockPid(p.net)) })) };
+      case 'admin_players': return { ok: true, me: myNet() ? mockPid(myNet()) : null, players: liveRoster().map(p => ({ ...p, pid: mockPid(p.net), frozen: !!mock.frozen.get(mockPid(p.net)) })) };
       case 'admin_freeze': mock.frozen.set(b.target_pid, !!b.frozen); return { ok: true, frozen: !!b.frozen, until: b.frozen ? new Date(Date.now() + 600000).toISOString() : null };
       case 'admin_pocket_get': return { ok: true, ...P };
       case 'admin_pocket_take': { const r = P.items.find(i => i.item === b.item); if (!r) return { ok: false, error: 'not there' }; const q = b.all ? r.qty : Math.min(r.qty, b.qty | 0 || 1); r.qty -= q; if (!r.qty) P.items.splice(P.items.indexOf(r), 1); mock.mine.push({ item: b.item, qty: q }); return { ok: true, took: { item: b.item, qty: q }, target: P }; }
@@ -327,37 +412,40 @@ export function initAdminMenu(ctx) {
       const on=b===selected;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;
     });
     if(focus)selected.focus({preventScroll:true});
+    panel.querySelector('.adm-item-tabs').hidden=id!=='items';
     pane.scrollTop=tabScroll.get(id)||0;
+    if(id==='items')paintSpawn();
   }
   function build() {
     if (panel) return;
-    panel = mk('div', 'pfp-admin', `<div class="hd"><b>👑 BANKSY ADMIN</b><button data-a="min" aria-label="Collapse menu" aria-expanded="true">–</button><button data-a="x" aria-label="Close admin menu" title="F8">✕</button></div>
+    panel = mk('div', 'pfp-admin', `<div class="hd"><div class="adm-title"><small>CAPTAIN’S CONSOLE · OWNER ONLY</small><b>♛ BANKSY ADMIN</b></div><button data-a="min" aria-label="Collapse menu" aria-expanded="true">–</button><button data-a="x" aria-label="Close admin menu" title="F8">✕</button></div>
       <div class="adm-tabs" role="tablist" aria-label="Admin tools">
-        <button type="button" id="adm-tab-world" data-a="tab" data-tab="world" role="tab" aria-controls="adm-world">World</button>
-        <button type="button" id="adm-tab-powers" data-a="tab" data-tab="powers" role="tab" aria-controls="adm-powers">Powers</button>
-        <button type="button" id="adm-tab-players" data-a="tab" data-tab="players" role="tab" aria-controls="adm-players">Players</button>
-        <button type="button" id="adm-tab-items" data-a="tab" data-tab="items" role="tab" aria-controls="adm-items">Items</button>
+        <button type="button" id="adm-tab-world" data-a="tab" data-tab="world" role="tab" aria-controls="adm-world"><span>☀</span>World</button>
+        <button type="button" id="adm-tab-powers" data-a="tab" data-tab="powers" role="tab" aria-controls="adm-powers"><span>⚡</span>Powers</button>
+        <button type="button" id="adm-tab-players" data-a="tab" data-tab="players" role="tab" aria-controls="adm-players"><span>⚓</span>Players</button>
+        <button type="button" id="adm-tab-items" data-a="tab" data-tab="items" role="tab" aria-controls="adm-items"><span>◆</span>Items</button>
       </div>
+      <div class="spawn-mode adm-item-tabs" hidden role="group" aria-label="Item tools"><button class="act" data-a="smode" data-mode="browse" aria-pressed="true">Catalog & spawn</button><button class="act" data-a="smode" data-mode="upgrades" aria-pressed="false">Max upgrades</button></div>
       <div class="bd">
         <section id="adm-world" data-page="world" role="tabpanel" aria-labelledby="adm-tab-world">
-          <div class="wa"></div>
+          <div class="adm-intro"><b>World controls</b><p>Set the time, weather and season. Switch sync off for a local preview.</p></div><div class="wa"></div>
           <p class="adm-note"><b>Collision tools:</b> go ashore, then open Settings → Build Mode → Collisions.</p>
         </section>
         <section id="adm-powers" data-page="powers" role="tabpanel" aria-labelledby="adm-tab-powers" hidden>
-          <div class="pw">
+          <div class="adm-intro"><b>Captain’s powers</b><p>Movement and visibility controls for your own session.</p></div><div class="pw">
             <button data-p="noclip">🕊️ NOCLIP</button><button data-p="god">⚡ GOD MODE</button>
         <button data-p="invisible">👻 INVISIBLE</button><button data-p="esp">👁️ 3D ESP</button></div>
         <div class="spd"><span class="spd-label">FLY SPEED</span> ${SPEEDS.map(v => `<button data-s="${v}">${v}×</button>`).join('')}</div>
         ${['run','swim'].map(kind => `<div class="spd" data-movement="${kind}" role="group" aria-label="${kind} speed"><span class="spd-label">${kind.toUpperCase()} SPEED</span>${MOVEMENT_SPEEDS.map(v => `<button type="button" data-ms="${kind}" data-mv="${v}" aria-label="${kind} speed ${v} times" aria-pressed="false">${v}×</button>`).join('')}</div>`).join('')}
         <p class="adm-note">Run boost applies to sprinting. Swim boost applies on the surface and underwater. 1× restores normal speed; collisions and air remain unchanged.</p>
-        <div class="pills"></div>
+        <div class="pills" aria-live="polite"></div>
         </section>
         <section id="adm-players" data-page="players" role="tabpanel" aria-labelledby="adm-tab-players" hidden>
-          <h4>LIVE PLAYERS <button data-a="ref">↻ REFRESH</button></h4><div class="ros"></div><div class="pk" hidden></div>
+          <div class="adm-intro"><b>Live players</b><p>Teleport, freeze and inspect pockets. See live world data in the Admin Portal.</p></div><h4><span class="roster-count">LIVE PLAYERS</span> <button data-a="ref">↻ REFRESH</button></h4><label class="adm-player-search">Find a pirate<input data-i="pf" placeholder="Search player or harbor…" type="search"></label><div class="ros"></div><div class="pk" hidden></div>
           <button class="act" data-a="portal" style="width:100%;margin-top:8px">⚓ ADMIN PORTAL · LIVE MAP & STATS</button>
         </section>
         <section id="adm-items" data-page="items" role="tabpanel" aria-labelledby="adm-tab-items" hidden>
-          <h4>🧰 ITEM SPAWNER · MY INVENTORY</h4><div class="sp"></div>
+          <div class="adm-intro"><b>Item spawner</b><p>Choose a catalog item, set its quantity and add it to your own inventory.</p></div><div class="sp"></div>
         </section>
       </div>`);
     panel.setAttribute('role','region'); panel.setAttribute('aria-label','In-game admin menu');
@@ -424,23 +512,25 @@ export function initAdminMenu(ctx) {
   function paint() {
     if (!panel) return;
     panel.querySelectorAll('.pw button').forEach(b => { const k = b.dataset.p, on = k === 'esp' ? st.esp : !!ADM[k]; b.classList.toggle('on', on);
-      b.textContent = { noclip: '🕊️ NOCLIP', god: '⚡ GOD MODE', invisible: '👻 INVISIBLE', esp: '👁️ 3D ESP' }[k] + (on ? ': ON' : ''); });
+      b.setAttribute('aria-pressed',String(on));
+      const [title,desc] = { noclip: ['🕊️ NOCLIP','Fly through terrain'],god:['⚡ GOD MODE','Protect your health'],invisible:['👻 INVISIBLE','Hide from other pirates'],esp:['👁️ 3D ESP','Track nearby pirates'] }[k];
+      b.innerHTML = `<strong>${title}</strong><small>${desc}</small><span>${on?'ACTIVE':'OFF'}</span>`; });
     panel.querySelectorAll('.spd button[data-s]').forEach(b => b.classList.toggle('on', +b.dataset.s === ADM.noclipMul));
     panel.querySelectorAll('[data-ms]').forEach(b => { const on = +b.dataset.mv === ADM[b.dataset.ms + 'Mul']; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     panel.querySelector('.pills').innerHTML = pills().map(p => `<span class="pill">${escHtml(p)}</span>`).join(' · ');
     paintRoster(); paintPocket(); paintSpawn();
   }
   function paintRoster() {
-    const box = panel?.querySelector('.ros'); if (!box) return; const me = meNow(), list = roster(); st.roster = list;
+    const box = panel?.querySelector('.ros'); if (!box) return; const me = meNow(), all = roster(); st.roster = all; const f=(st.pf||'').toLowerCase();const list=all.filter(p=>!f||[p.name,p.room,p.mode].join(' ').toLowerCase().includes(f));panel.querySelector('.roster-count').textContent=`${list.length} / ${all.length} LIVE PLAYERS`;
     box.innerHTML = list.length ? list.map(p => `<div class="pl${p.frozen ? ' frozen' : ''}" data-net="${escHtml(p.net)}"><div><div class="n">${p.frozen ? '❄️ ' : ''}${escHtml(p.name)}</div>
       <div class="m">${escHtml(p.room || '')} · ${escHtml(p.frozen ? '❄️ Frozen' : p.mode || '')}${p.here ? ` · ${Math.round(dist2d(p, me))} m` : ''}</div></div>
       <div class="bt"><button data-a="tp">TP</button><button class="fz" data-a="fz"${p.pid ? '' : ' disabled title="waiting for their id"'}>${p.frozen ? '🔥 UNFREEZE' : '❄️ FREEZE'}</button><button data-a="pk"${p.pid ? '' : ' disabled'}>🎒 POCKETS</button></div></div>`).join('')
-      : '<div class="empty">no other pirates right now</div>';
+      : f?'<div class="empty">No pirates match your search.</div>':'<div class="empty">No other pirates right now.</div>';
   }
   function paintPocket() {
     const box = panel?.querySelector('.pk'); if (!box) return; const P = st.pocket, who = st.roster.find(r => r.pid === st.pocketFor) || { name: st.pocketName || 'PIRATE' };
     box.hidden = !st.pocketFor; if (!st.pocketFor) return;
-    const cat = giveCatalog(), f = st.filter.toLowerCase(), opts = cat.filter(c => !f || (c.name + ' ' + c.key + ' ' + c.group).toLowerCase().includes(f));
+    const cat = giveCatalog().filter(c=>!c.locked), f = st.filter.toLowerCase(), opts = cat.filter(c => !f || (c.name + ' ' + c.key + ' ' + c.group).toLowerCase().includes(f));
     const groups = [...new Set(opts.map(o => o.group))];
     const rows = P ? (P.items || []).map(it => { const i = itemInfo(it.item) || { name: it.item, icon: '❔', rarity: 'common' }, rc = RARITY_COLOR[i.rarity] || '#ccc';
       return `<div class="it" data-item="${escHtml(it.item)}"><span class="q">${it.qty | 0}×</span><span class="nm">${itemIconHtml(i, '', it.item)} ${escHtml(i.name)}</span><span class="rb" style="color:${escHtml(rc)}">${escHtml(i.rarity || '')}</span><button data-a="t1">TAKE 1</button><button data-a="ta">TAKE ALL</button></div>`; }).join('') || '<div class="empty">empty pockets</div>' : '<div class="empty">opening pockets…</div>';
@@ -457,30 +547,91 @@ export function initAdminMenu(ctx) {
   }
   // ---- [admin-spawn] ITEM SPAWNER + MAX UPGRADE (own pockets; the server re-checks owner on every call) ----
   const myPid = () => { const n = myNet(); return st.server.find(p => p.net === n)?.pid || st.mine?.pid || st.mePid || null; }; // [roster fix] owner's own pid comes back as r.me
+  let spawnRowsKey='', upgradeKey='';
+  const spawnItems=spawnCatalog(), spawnGroups=[...new Set(spawnItems.map(c=>c.group))];
+  const selectedSpawn=()=>spawnItems.find(c=>c.key===st.ssel);
   function paintSpawn() {
-    const box = panel?.querySelector('.sp'); if (!box) return;
-    const cat = spawnCatalog(), groups = [...new Set(cat.map(c => c.group))], f = (st.sf || '').toLowerCase();
-    const opts = cat.filter(c => (!st.sg || c.group === st.sg) && (!f || (c.name + ' ' + c.key + ' ' + c.group + ' ' + c.rarity).toLowerCase().includes(f)));
-    const mine = (st.mine?.items || []).filter(it => maxKeyOf(it.item));
-    box.innerHTML = `<div class="give"><input class="full" data-i="sf" placeholder="search all ${cat.length} items…" value="${escHtml(st.sf || '')}">
-      <select data-i="sg"><option value="">ALL CATEGORIES</option>${groups.map(g => `<option${g === st.sg ? ' selected' : ''}>${escHtml(g)}</option>`).join('')}</select>
-      <select data-i="ssel" size="8" class="full">${opts.map(o => `<option value="${escHtml(o.key)}"${o.key === st.ssel ? ' selected' : ''} style="color:${escHtml(RARITY_COLOR[o.rarity] || '#ccc')}">${escHtml(o.icon + ' ' + o.name + ' · ' + o.rarity + (o.srv === '062' ? ' · (server 062)' : ''))}</option>`).join('')}</select>
-      <input data-i="sq" type="number" min="1" max="99" value="${st.sq || 1}"><div class="row"><button class="act" data-a="spawn">+ SPAWN TO ME</button></div></div>
-      <h4>⬆️ MAX UPGRADE <button data-a="mref">↻</button> <button data-a="maxall">MAX ALL</button></h4>
-      <div class="items">${st.mine ? (mine.map(it => `<div class="it" data-item="${escHtml(it.item)}"><span class="nm">${escHtml(itemLabel(it.item))}</span><button data-a="max">MAX</button></div>`).join('') || '<div class="empty">nothing left to upgrade</div>') : '<div class="empty">press ↻ to load your weapons</div>'}</div>`;
+    const box = panel?.querySelector('.sp'); if (!box || st.tab!=='items') return;
+    if(!box._mounted){
+      box._mounted=true;
+      box.innerHTML=`<div class="spawn-browser">
+        <label class="spawn-search">Search inventory catalog<input type="search" data-i="sf" placeholder="Search ${spawnItems.length} items, e.g. navy lv 20" autocomplete="off"></label>
+        <div class="spawn-filters"><label>Category<select data-i="sg"><option value="">All categories</option>${spawnGroups.map(g=>`<option value="${escHtml(g)}">${escHtml(g)}</option>`).join('')}</select></label><label>Rarity<select data-i="sr"><option value="">All rarities</option>${Object.keys(RARITY_COLOR).map(g=>`<option value="${escHtml(g)}">${escHtml(g)}</option>`).join('')}</select></label></div>
+        <div class="spawn-meta"><span class="spawn-count" role="status"></span><button type="button" data-a="sclear" class="act">Clear filters</button></div>
+        <div class="spawn-results" aria-label="Catalog results"></div>
+      </div>
+      <div class="spawn-detail">
+        <button class="act spawn-back" data-a="sback">↑ Back to catalog</button><div class="spawn-preview"></div>
+        <div class="spawn-quantity"><label>Quantity<div class="spawn-stepper"><button data-a="sqstep" data-delta="-1" aria-label="Decrease quantity">−</button><input data-i="sq" type="number" min="1" max="99" value="1" aria-label="Spawn quantity"><button data-a="sqstep" data-delta="1" aria-label="Increase quantity">+</button></div></label>
+        <div class="spawn-presets">${[1,5,10,25,99].map(q=>`<button data-a="sqpreset" data-qty="${q}">${q}</button>`).join('')}</div></div>
+        <button class="act spawn-go" data-a="spawn" disabled>Choose an item</button><div class="spawn-message" role="status" aria-live="polite"></div>
+      </div>
+      <div class="spawn-upgrade"><h4><span>MAX UPGRADES</span><button data-a="mref">↻ LOAD MINE</button></h4><p>Creates a new max copy; keeps your original. Named legendary swords are map rewards only.</p><div class="items"></div><button class="act" data-a="maxall" disabled>MAX ALL ELIGIBLE</button></div>`;
+    }
+    const upgrades=st.sm==='upgrades';
+    box.querySelector('.spawn-browser').hidden=upgrades;
+    box.querySelector('.spawn-detail').hidden=upgrades;
+    box.querySelector('.spawn-upgrade').hidden=!upgrades;
+    panel.querySelectorAll('[data-a="smode"]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.mode==='upgrades')===upgrades)));
+    const opts=filterSpawnCatalog(spawnItems,{group:st.sg,rarity:st.sr,query:st.sf});
+    if(!opts.some(c=>c.key===st.ssel))st.ssel='';
+    const key=opts.map(c=>c.key).join('|');
+    const list=box.querySelector('.spawn-results');
+    if(key!==spawnRowsKey || !list._loaded){
+      spawnRowsKey=key;list._loaded=true;
+      list.innerHTML=opts.map(o=>`<button class="spawn-card" type="button" data-a="pick" data-key="${escHtml(o.key)}" aria-pressed="false"><span class="spawn-art">${itemIconHtml(itemInfo(o.key)||o,'❔',o.key)}</span><span class="spawn-label"><b>${escHtml(o.name)}</b><small style="color:${escHtml(RARITY_COLOR[o.rarity]||'#ccc')}">${escHtml(o.rarity)}${o.locked?' · MAP ONLY':''}</small></span>${o.locked?'<span class="spawn-lock" aria-label="Locked">🔒</span>':''}</button>`).join('')||'<div class="empty">No matching items. Try fewer filters.</div>';
+      list.scrollTop=0;
+    }
+    box.querySelector('.spawn-count').textContent=`${opts.length} of ${spawnItems.length} items`;
+    list.querySelectorAll('[data-a="pick"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===st.ssel)));
+    const o=selectedSpawn(), locked=!!o?.locked, weapon=o?.key.startsWith('wpn:');
+    const preview=box.querySelector('.spawn-preview'),previewKey=o?.key||'';
+    if(preview._key!==previewKey){
+      preview._key=previewKey;
+      preview.innerHTML=o?`<span class="spawn-art">${itemIconHtml(itemInfo(o.key)||o,'❔',o.key)}</span><div><small>${escHtml(o.group)} · <span style="color:${escHtml(RARITY_COLOR[o.rarity]||'#ccc')}">${escHtml(o.rarity)}</span></small><b>${escHtml(o.name)}</b><small>${locked?'Earn through legendary treasure maps.':weapon?'One weapon per grant.':'Add directly to your inventory.'}</small></div>`:'<span class="spawn-art">◆</span><div><b>No item selected</b><small>Pick an item above to view details.</small></div>';
+    }
+    const q=spawnQuantity(o?.key,st.sq), input=box.querySelector('[data-i="sq"]');
+    input.disabled=!o||locked||weapon||!!st.spawnBusy;
+    if(document.activeElement!==input||input.disabled)input.value=q;
+    box.querySelectorAll('[data-a="sqstep"],[data-a="sqpreset"]').forEach(b=>{b.disabled=input.disabled;b.classList.toggle('chosen',+b.dataset.qty===q);});
+    const go=box.querySelector('[data-a="spawn"]');
+    go.disabled=!o||locked||!!st.spawnBusy;
+    go.textContent=st.spawnBusy?'Working…':!o?'Choose an item':locked?'Map reward only':`+ Spawn ${q}× to me`;
+    const mine=(st.mine?.items||[]).filter(it=>maxKeyOf(it.item));
+    const mk=JSON.stringify(mine.map(it=>[it.item,it.qty]))+String(!!st.mine);
+    if(mk!==upgradeKey){
+      upgradeKey=mk;
+      box.querySelector('.spawn-upgrade .items').innerHTML=st.mine?(mine.map(it=>`<div class="it" data-item="${escHtml(it.item)}"><span class="nm">${itemIconHtml(itemInfo(it.item)||{},'❔',it.item)} ${escHtml(itemLabel(it.item))}</span><button data-a="max" aria-label="Max copy of ${escHtml(itemLabel(it.item))}">MAX</button></div>`).join('')||'<div class="empty">No eligible weapons to upgrade.</div>'):'<div class="empty">Load your inventory to see eligible weapons.</div>';
+    }
+    box.querySelector('[data-a="maxall"]').disabled=!mine.length||!!st.spawnBusy;
+    box.querySelectorAll('[data-a="max"],[data-a="mref"]').forEach(b=>b.disabled=!!st.spawnBusy);
+  }
+  function spawnMessage(t,error=false){
+    const el=panel?.querySelector('.spawn-message');if(el){el.textContent=t;el.classList.toggle('error',error);}
   }
   async function loadMine() { const pid = myPid(); if (!pid) { await refreshServer(); } const id = myPid(); if (!id) return toast('your id is not on the roster yet: sail / walk a moment, then ↻');
     const r = await call('admin_pocket_get', { target_pid: id }); st.mine = r?.ok ? { ...r, pid: id } : null; if (!r?.ok) toast(`my pockets: ${r?.error || 'offline'}`); paintSpawn(); }
   async function spawnMe(item, qty) {
-    if (!myPid()) await refreshServer(); const pid = myPid(); if (!pid) return toast('your id is not on the roster yet');
-    const r = await call('admin_pocket_give', { target_pid: pid, item, qty: item.startsWith('wpn:') ? 1 : qty });
-    if (!r?.ok) return toast(`couldn't spawn ${itemLabel(item)}: ${r?.error || 'refused'}${spawnCatalog().find(c => c.key === item)?.srv === '062' ? ' (needs server update 062)' : ''}`), false;
-    if (r.target) st.mine = { ...r.target, pid }; refreshMyPockets(); toast(`🧰 Spawned ${item.startsWith('wpn:') ? 1 : qty}× ${itemLabel(item)}`); paintSpawn(); return true;
+    if(!st.owner||mapExclusive(item)||!spawnItems.some(c=>c.key===item&&!c.locked))return false;
+    qty=spawnQuantity(item,qty);
+    if (!myPid()) await refreshServer(); const pid = myPid(); if (!pid) {const msg='Your ID is not on the roster yet.';toast(msg);spawnMessage(msg,true);return false;}
+    const r = await call('admin_pocket_give', { target_pid: pid, item, qty });
+    if (!r?.ok) {const msg=`Could not spawn ${itemLabel(item)}: ${r?.error || 'refused'}`;if(!st.open||st.tab!=='items')toast(msg);spawnMessage(msg,true);return false;}
+    if (r.target) st.mine = { ...r.target, pid }; refreshMyPockets(); const msg=`Spawned ${qty}× ${itemLabel(item)}.`;if(!st.open||st.tab!=='items')toast(msg);spawnMessage(msg);paintSpawn(); return true;
   }
-  async function maxUp(items) { let n = 0; for (const it of items) { const k = maxKeyOf(it); if (k && await spawnMe(k, 1)) n++; } toast(n ? `⬆️ ${n} weapon${n > 1 ? 's' : ''} maxed (max copy added)` : 'nothing upgraded'); }
+  async function spawnTask(fn){
+    if(st.spawnBusy||!st.owner)return;
+    st.spawnBusy=true;paintSpawn();
+    try{return await fn();}finally{st.spawnBusy=false;paintSpawn();}
+  }
+  async function maxUp(items) { let n = 0; for (const it of items) { const k = maxKeyOf(it); if (k && await spawnMe(k, 1)) n++; } const msg=n ? `${n} max weapon cop${n===1?'y':'ies'} added.` : 'No weapons upgraded.';toast(msg);spawnMessage(msg,!n); }
   function onInput(e) {
-    const si = e.target.dataset.i; if (si === 'sf') { st.sf = e.target.value.slice(0, 40); const pos = e.target.selectionStart; paintSpawn(); const n = panel.querySelector('[data-i="sf"]'); n?.focus(); n?.setSelectionRange(pos, pos); return; }
-    if (si === 'sg') { st.sg = e.target.value; return paintSpawn(); } if (si === 'ssel') { st.ssel = e.target.value; return; } if (si === 'sq') { st.sq = Math.max(1, Math.min(99, e.target.value | 0)); return; }
+    const si = e.target.dataset.i;
+    if(si==='sf'){st.sf=e.target.value.slice(0,80);paintSpawn();return;}
+    if(si==='sg'){st.sg=e.target.value;paintSpawn();return;}
+    if(si==='sr'){st.sr=e.target.value;paintSpawn();return;}
+    if(si==='sq'){st.sq=spawnQuantity(selectedSpawn()?.key,e.target.value);if(e.type==='change')e.target.value=st.sq;paintSpawn();return;}
+    if(si==='pf'){st.pf=e.target.value.slice(0,80);paintRoster();return;}
     return onInput0(e); }
   function onInput0(e) { if (e.target.dataset.wi || e.target.dataset.wf) return WA.input(e.target, e.type === 'change'); const i = e.target.dataset.i; if (i === 'filter') { st.filter = e.target.value.slice(0, 40); const pos = e.target.selectionStart; paintPocket(); const n = panel.querySelector('[data-i="filter"]'); n?.focus(); n?.setSelectionRange(pos, pos); } else if (i === 'sel') st.sel = e.target.value; }
   async function onClick(e) {
@@ -520,10 +671,15 @@ export function initAdminMenu(ctx) {
     if (a === 'pk' && p) return openPocket(p);
     if (a === 'pref') return openPocket(st.roster.find(r => r.pid === st.pocketFor) || { pid: st.pocketFor, name: st.pocketName });
     if (a === 'pclose') { st.pocketFor = null; st.pocket = null; return paintPocket(); }
-    if (a === 'spawn') { const k = panel.querySelector('[data-i="ssel"]')?.value || st.ssel; return k ? spawnMe(k, st.sq || 1) : toast('pick an item first'); }
-    if (a === 'mref') return loadMine();
-    if (a === 'max') { const k = b.closest('.it')?.dataset.item; if (k) return maxUp([k]); }
-    if (a === 'maxall') { if (!st.mine) await loadMine(); return maxUp((st.mine?.items || []).map(i => i.item)); }
+    if(a==='smode'){st.sm=b.dataset.mode==='upgrades'?'upgrades':'browse';paintSpawn();panel.querySelector('.bd').scrollTop=0;return;}
+    if(a==='sback'){panel.querySelector('.bd').scrollTop=0;return;}
+    if(a==='pick'){st.ssel=b.dataset.key;st.sq=spawnQuantity(st.ssel,st.sq);spawnMessage('');paintSpawn();if(mobilePanel()){const pane=panel.querySelector('.bd'),detail=panel.querySelector('.spawn-detail');if(detail){const d=detail.getBoundingClientRect(),p=pane.getBoundingClientRect();pane.scrollTop+=Math.max(0,d.bottom-p.bottom+6);}}return;}
+    if(a==='sclear'){st.sf=st.sg=st.sr='';for(const i of ['sf','sg','sr'])panel.querySelector('[data-i="'+i+'"]').value='';return paintSpawn();}
+    if(a==='sqstep'||a==='sqpreset'){st.sq=spawnQuantity(st.ssel,a==='sqstep'?(st.sq||1)+(+b.dataset.delta):+b.dataset.qty);return paintSpawn();}
+    if (a === 'spawn') return spawnTask(()=>spawnMe(st.ssel, st.sq||1));
+    if (a === 'mref') return spawnTask(loadMine);
+    if (a === 'max') { const k = b.closest('.it')?.dataset.item; if (k) return spawnTask(()=>maxUp([k])); }
+    if (a === 'maxall') return spawnTask(async()=>{if(!st.mine)await loadMine();return maxUp((st.mine?.items||[]).map(i=>i.item));});
     const it = b.closest('.it')?.dataset.item;
     if ((a === 't1' || a === 'ta') && it) return take(it, a === 'ta');
     if (a === 'give') { const sel = panel.querySelector('[data-i="sel"]')?.value, q = Math.max(1, Math.min(99, panel.querySelector('[data-i="qty"]')?.value | 0)); if (sel) return give(sel, q); }
@@ -548,6 +704,8 @@ export function initAdminMenu(ctx) {
     toast(`🕵️ Took ${r.took?.qty > 1 ? r.took.qty + '× ' : ''}${itemLabel(item)} from ${st.pocketName || 'their'}'s pockets!`); paintPocket();
   }
   async function give(item, qty) {
+    if(!st.owner||mapExclusive(item))return toast('This item cannot be granted.');
+    qty=spawnQuantity(item,qty);
     const r = await call('admin_pocket_give', { target_pid: st.pocketFor, item, qty });
     if (!r?.ok) return toast(`couldn't add: ${r?.error || 'refused'}`);
     if (r.target) st.pocket = { ...st.pocket, ...r.target }; nudge(); toast(`🎁 Slipped ${qty}× ${itemLabel(item)} into ${st.pocketName || 'their'}'s pockets`); paintPocket();

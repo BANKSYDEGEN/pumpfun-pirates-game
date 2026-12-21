@@ -1,14 +1,22 @@
 // PUMPFUN PIRATES · [admin-spawn t2149u] pure item lists for the owner Admin Menu (js/adminMenu.js): no DOM, no network.
-import { FISH, VALUABLES, GUN_ITEMS, WEAPON_BASES, WEAPON_TIERS, itemInfo, MUSKET_MAX_LV, muskKeyAt, muskLevelOf } from './inventory/catalog.js';
+import { FISH, VALUABLES, GUN_ITEMS, WEAPON_BASES, WEAPON_TIERS, itemInfo, MUSKET_MAX_LV, muskKeyAt, muskLevelOf, isLegendarySwordRelic } from './inventory/catalog.js';
 import { ISLAND_GOODS, islKey } from './inventory/islandGoods.js';
 // every item BANKSY can slip into pockets
+// The named legendary sword collection reuses all four legacy sword keys.
+// These rewards are issued through treasure maps, never admin spawning.
+export const mapExclusive = isLegendarySwordRelic;
+export const spawnQuantity = (key,n) => String(key).startsWith('wpn:') ? 1 : Math.max(1,Math.min(99,Math.trunc(Number(n)||1)));
+export function filterSpawnCatalog(cat,{group='',rarity='',query=''}={}) {
+  const words=String(query).trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return cat.filter(c=>(!group||c.group===group)&&(!rarity||c.rarity===rarity)&&words.every(word=>[c.name,c.key,c.group,c.rarity,c.locked?'map exclusive':''].join(' ').toLowerCase().includes(word)));
+}
 export function giveCatalog() {
   const out = [];
   for (const [id, f] of Object.entries(FISH)) out.push({ key: `fish:${id}`, name: f.name, icon: f.icon, rarity: f.rarity, group: 'Fish' });
   for (const [id, v] of Object.entries(VALUABLES)) out.push({ key: `val:${id}`, name: v.name, icon: v.icon, rarity: v.rarity, group: 'Treasure' });
   for (const [id, g] of Object.entries(GUN_ITEMS)) out.push({ key: `val:${id}`, name: g.name, icon: g.icon, rarity: g.rarity, group: 'Musket parts' });
   for (const [slot, bases] of Object.entries(WEAPON_BASES)) for (const b of bases) for (const t of WEAPON_TIERS) { const i = itemInfo(`wpn:${slot}:${b}:${t}`); if (i) out.push({ key: `wpn:${slot}:${b}:${t}`, name: i.name, icon: i.icon, rarity: t, group: slot === 'sword' ? 'Swords' : 'Muskets' }); }
-  return out;
+  return out.map(c=>({...c,locked:mapExclusive(c.key)}));
 }
 // [admin-spawn t2149u] the FULL list for BANKSY's own ITEM SPAWNER, built from the real registries: every musket LEVEL 1-20 + island goods.
 // srv: 'live' = the deployed admin_pocket_give takes it today; '062' = needs migration 062_admin_spawn_all.sql (isl: + levelled muskets).
@@ -22,6 +30,6 @@ export function spawnCatalog() {
 export function maxKeyOf(key) {
   const p = String(key).split(':'); if (p[0] !== 'wpn') return null;
   if (p[1] === 'musket') { const lv = muskLevelOf(key); return lv && lv < MUSKET_MAX_LV ? muskKeyAt(p[2], MUSKET_MAX_LV) : null; }
-  if (p[1] === 'sword' && p[3] !== 'legendary' && WEAPON_BASES.sword.includes(p[2])) return `wpn:sword:${p[2]}:legendary`;
+  if (p[1] === 'sword' && ['common','rare'].includes(p[3]) && WEAPON_BASES.sword.includes(p[2])) return `wpn:sword:${p[2]}:epic`;
   return null;
 }

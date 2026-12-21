@@ -56,6 +56,9 @@ export const dupRarity = (price) => price <= 1500 ? 'common' : price <= 5000 ? '
 export const WEAPON_BASES = { sword: ['rusty', 'cutlass', 'rapier', 'bone'], musket: ['rusty', 'navy', 'blunder', 'dragoon', 'bone'] }; // goal-locked bases (gilded / gold sword, golden blunderbuss) are never rolled. [musket-levels] + bone musket (found only)
 const WEAPON_BASES_036 = { sword: ['rusty', 'cutlass', 'rapier', 'bone'], musket: ['rusty', 'navy', 'blunder', 'dragoon'] }; // exactly what migration 036 seeded (priceRows)
 export const WEAPON_TIERS = ['common', 'rare', 'epic', 'legendary'];
+// Generated only by successful legendary map digs. Existing copies may still
+// be sold, gifted, stored, equipped and recovered through normal transfers.
+export const isLegendarySwordRelic = key => /^wpn:sword:(rusty|cutlass|rapier|bone):legendary$/.test(String(key));
 // [musket-levels] BANKSY t2084u "Give muskets levels too ... can only buy level 1 of 2 models and can only find level 1 of the 2 other
 // models then they can upgrade them" + "Rarity goes up every 5 levels". FOUR levelled musket models: the MUSKET SHOP sells NAVY + BLUNDERBUSS
 // at LV 1; BRASS DRAGOON + BONE MUSKET only come out of treasure chests, at LV 1. Every musket copy carries its own level IN ITS ITEM KEY,
@@ -122,6 +125,7 @@ export const GUN_ITEMS = {
   acc_horn:     { kind: 'gunacc', acc: 'horn', name: 'Powder Horn', icon: '📯', rarity: 'rare', price: 1000 },
   acc_scope:    { kind: 'gunacc', acc: 'scope', name: 'Brass Scope', icon: '🔭', rarity: 'rare', price: 1200 },
 };
+const SWORD_NAMES = {rusty:'Emberwake', cutlass:'Tidebreaker', rapier:'Starfall', bone:'Dead Man’s Oath'};
 export function itemInfo(key) {
   const p = String(key).split(':');
   if (p[0] === 'fish' && FISH[p[1]]) return { kind: 'fish', ...FISH[p[1]], antiques: 0 };
@@ -129,7 +133,7 @@ export function itemInfo(key) {
   if (p[0] === 'val' && VALUABLES[p[1]]) return { kind: 'valuable', ...VALUABLES[p[1]], fish: 0 };
   if (p[0] === 'wpn' && p[1] === 'musket' && WEAPON_BASES.musket.includes(p[2])) { const lv = muskLevelOf(key); if (!lv) return null; // [musket-levels] every musket has a level
     return { kind: 'weapon', slot: 'musket', base: p[2], rarity: p[3], level: lv, name: `${p[3][0].toUpperCase() + p[3].slice(1)} ${p[2]} musket · Lv ${lv}`, icon: '🔫', antiques: RARITY_ANTIQUES[p[3]], fish: 0 }; }
-  if (p[0] === 'wpn' && p.length === 4 && WEAPON_BASES[p[1]]?.includes(p[2]) && WEAPON_TIERS.includes(p[3])) return { kind: 'weapon', slot: p[1], base: p[2], rarity: p[3], name: `${p[3][0].toUpperCase() + p[3].slice(1)} ${p[2]} ${p[1]}`, icon: p[1] === 'sword' ? '🗡️' : '🔫', antiques: RARITY_ANTIQUES[p[3]], fish: 0 };
+  if (p[0] === 'wpn' && p.length === 4 && WEAPON_BASES[p[1]]?.includes(p[2]) && WEAPON_TIERS.includes(p[3])) return { kind: 'weapon', slot: p[1], base: p[2], rarity: p[3], name: p[1] === 'sword' && p[3] === 'legendary' && SWORD_NAMES[p[2]] ? SWORD_NAMES[p[2]] : `${p[3][0].toUpperCase() + p[3].slice(1)} ${p[2]} ${p[1]}`, icon: p[1] === 'sword' ? '🗡️' : '🔫', antiques: RARITY_ANTIQUES[p[3]], fish: 0 };
   if (p[0] === 'dup' && p.length === 4) { const r = RARITIES.includes(p[3]) ? p[3] : 'common'; return { kind: 'dup', slot: p[1], id: p[2], rarity: r, name: `Spare ${p[2].replace(/_/g, ' ')}`, icon: '🎩', antiques: RARITY_ANTIQUES[r], fish: 0 }; }
   if (p[0] === 'isl') { const f = globalThis.PFP_ISL_INFO; return typeof f === 'function' ? f(key) : null; } // [055] island goods live in pvp_inv now; js/inventory/islandGoods.js fills this on the client
   if (p[0] === 'par' && /^par:[0-9a-f-]{36}$/.test(key)) return { kind: 'parrot', name: 'Parrot', icon: '🦜', rarity: 'common', antiques: 0, fish: 0 };

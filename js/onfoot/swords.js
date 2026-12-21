@@ -5,6 +5,7 @@
 // SWORD_IDS is APPEND-ONLY: the index rides in the arena state ('ba') so other pirates see your blade.
 import * as THREE from 'three';
 import { toon } from '../toon.js';
+import { legendarySword } from '../legendary/forge.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const SWORD_IDS = ['rusty', 'cutlass', 'rapier', 'bone', 'sabre_gilded', 'blade_gold'];
@@ -158,8 +159,27 @@ export const legendaryGeoCount = () => _OG.size;
 function _add(g, geo, mat, x, y, z, rx=0, ry=0, rz=0) { const o = new THREE.Mesh(geo, mat); o.position.set(x,y,z); o.rotation.set(rx,ry,rz); o.userData.legendary = true; g.add(o); return o; }
 
 /** Ornate royal-gold filigree + ruby gems for a legendary sword mesh (blade +Y). */
-export function legendarySwordMesh(mesh) {
+export function legendarySwordMesh(mesh, id) {
   if (!mesh || mesh.userData._legOrn) return mesh; mesh.userData._legOrn = true;
+  if (id === 'rusty' || id === 'cutlass' || id === 'rapier' || id === 'bone') {
+    // Both carry and combat add a shell only on high quality. Keep the rig's
+    // grip, arm post and rank tint. The new steel has its own silhouette and
+    // material, so only its geometry should draw, even if a streamed GLB arrives.
+    const shell = mesh.children.find(o => o.userData.outline);
+    const forged = legendarySword(id, !shell);
+    forged.name = 'legendarySwordOrn';
+    forged.userData.legendary = true;
+    forged.castShadow = mesh.castShadow;
+    forged.layers.mask = mesh.layers.mask;
+    mesh.userData.forge = { layers: mesh.layers.mask, shell: shell?.visible,
+      tip: forged.userData.tip, trail: forged.userData.trail };
+    // Three tests layers per object. Hiding the parent via visible=false
+    // would also hide the child blade when the player draws their sword.
+    mesh.layers.disableAll();
+    if (shell) shell.visible = false;
+    mesh.add(forged);
+    return mesh;
+  }
   const M = legM(), g = new THREE.Group(); g.name = 'legendarySwordOrn';
   // filigree guard/collar bands
   _add(g, _og('t55', () => new THREE.TorusGeometry(0.055, 0.008, 6, 14)), M.gold, 0, 0.05, 0, Math.PI / 2);
@@ -195,10 +215,17 @@ export function legendaryMusketMesh(mesh, id = MUSKET_DEFAULT) {
 /** [weapon-sync] undo applyLegendaryOrnament (shared geometry + materials: nothing to dispose). */
 export function stripLegendaryOrnament(mesh) {
   if (!mesh?.userData._legOrn) return mesh; mesh.userData._legOrn = false;
+  const state = mesh.userData.forge;
+  if (state) {
+    mesh.layers.mask = state.layers;
+    const shell = mesh.children.find(o => o.userData.outline);
+    if (shell && state.shell !== undefined) shell.visible = state.shell;
+    delete mesh.userData.forge;
+  }
   for (let i = mesh.children.length - 1; i >= 0; i--) { const c = mesh.children[i]; if (c.name === 'legendarySwordOrn' || c.name === 'legendaryMusketOrn') mesh.remove(c); }
   return mesh;
 }
 export function applyLegendaryOrnament(mesh, slot, id, rarity) {
   if (rarity !== 'legendary' || !mesh) return mesh;
-  return slot === 'sword' ? legendarySwordMesh(mesh) : legendaryMusketMesh(mesh, id);
+  return slot === 'sword' ? legendarySwordMesh(mesh, id) : legendaryMusketMesh(mesh, id);
 }

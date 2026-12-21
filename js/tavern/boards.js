@@ -44,24 +44,14 @@ function text(g,s,x,y,size,max,color=LIGHT,font='bold',type=serif){
 function rng(seed=193){
  return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 }
-function sea(g,w,h){
- const rand=rng();
- g.fillStyle=vertical(g,0,h,'#0a2732','#005059','#003038','#031924','#052532');
- g.fillRect(0,0,w,h);
- halo(g,w/2,-h*.4,h*1.27,'#23dec9ab');
- for(let i=0;i<48;i++){
-  const x=rand()*w,r=rand()*54;
-  path(g,[x,0,x+r,0,x*.84+r,h*.83,x*.84,h*.83],vertical(g,0,h*.78,'#95eedb10','#43e1ce00'));
- }
- for(let i=0;i<650;i++)ring(g,rand()*w,rand()*h,rand()*1.2+.2,'#b1fbec55');
- // Underwater contours and gold dust.
- for(let i=0;i<18;i++){
+function sea(g){
+ g.fillStyle=vertical(g,210,302,'#071e29','#031820','#10434a');
+ g.fillRect(0,210,1216,302);
+ for(let i=0;i<24;i++){
   const xy=[];
-  for(let x=0;x<=w+4;x+=4)xy.push(x,h*(.875+.011*i+.024*sin(.02*x+i*.21)+.035*sin(.037*x-.12*i)));
-  path(g,xy,null,i%5?'#59ccb236':'#89e4c565',1.1);
+  for(let x=0;x<=1216;x+=8)xy.push(x,339+8*i+12*sin(.021*x+i*.24)+10*sin(.031*x-.12*i));
+  path(g,xy,null,i%5?'#59ccb236':'#89e4c565',1.2);
  }
- const v=g.createRadialGradient(w/2,h*.44,h*.15,w/2,h*.44,w*.54);
- g.fillStyle=ramp(v,'#00121e00','#0014221f','#010e19bc');g.fillRect(0,0,w,h);
 }
 function trim(g,w,h,k=1){
  const metal=vertical(g,0,h,'#ffd681','#ac6429','#fff7ad','#b96e30','#f7b759');
@@ -87,8 +77,8 @@ function arm(g,first,...sections){
  let [ax,ay,ar]=first;
  const p=[];
  for(const [bx,by,cx,cy,dx,dy,dr] of sections){
-  for(let j=0;j<40;j++){
-   const t=j/40,u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,d=t*t*t;
+  for(let j=0;j<28;j++){
+   const t=j/28,u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,d=t*t*t;
    p.push([a*ax+b*bx+c*cx+d*dx,a*ay+b*by+c*cy+d*dy,u*ar+t*dr]);
   }
   ax=dx;ay=dy;ar=dr;
@@ -164,7 +154,7 @@ function lettering(g,words,x,y,h,w,arch=true){
   const cap=i===0||words[i-1]===' ',size=h*(arch?(cap?1.23:.91):1);
   const font='bold '+size+'px '+serif;
   g.font=font;
-  const advance=g.measureText(s.toUpperCase()).width+h*(arch?.026:.052);
+  const advance=g.measureText(s.toUpperCase()).width+h*(arch?.066:.082);
   const pos=span+advance/2;span+=advance;
   return {s:s.toUpperCase(),pos,font,cap};
  });
@@ -182,134 +172,276 @@ function lettering(g,words,x,y,h,w,arch=true){
  }
  g.restore();
 }
-function stageArt(g,skull){
- sea(g,1216,512);
- for(let i=0;i<46;i++){
-  const a=i*tau/46,px=a=>608+cos(a)*520,py=a=>130+sin(a)*330;
-  path(g,[608,130,px(a),py(a),px(a+.045),py(a+.045)],'#d9f6c80c');
+// A hand-inked view of the harbor behind the band. The sea, ship and
+// lighthouse are cached once. Only the music and light cues change on beat.
+function harbor(g){
+ const night='#031922',rim='#75cfbd',rand=rng(61);
+ g.fillStyle=vertical(g,0,226,'#021421','#0a4050','#1b877e','#ffca78','#01404c');
+ g.fillRect(0,0,1216,226);
+ halo(g,378,122,162,'#ffd068a8');
+ ring(g,378,122,66,vertical(g,56,132,'#fffcd8','#ffc46b'));
+ for(let i=0;i<128;i++){
+  const x=rand()*1216,y=rand()*107;
+  if(i%9)ring(g,x,y,.4+rand()*.95,'#fffcca99');
+  else star(g,x,y,2+rand()*4,LIGHT);
  }
- for(const j of [1,-1]){
-  g.save();g.translate(608,120);g.scale(j,1);
-  for(let i=0;i<18;i++){
-   const a=(i-8.5)*.057,l=i%2?170:216;
-   path(g,[cos(a)*106,sin(a)*106,l*cos(a),sin(a)*l*.82],null,'#efa7518f',1.4);
+ for(let i=0;i<65;i++){
+  const x=rand()*1216,y=76+rand()*69;
+  path(g,[x,y,x+5+rand()*79,y],null,i%2?'#ffebbb58':'#397c793b',rand()*3+.5);
+ }
+ // Raked masts and three yards of square sails against a harvest moon.
+ g.save();g.translate(381,164);g.rotate(-.043);
+ path(g,[-89,-11,-35,-4,55,-6,92,-21,65,0,-71,2],night);
+ path(g,[-87,-9,-29,-2,57,-4,111,-24],null,night,3);
+ for(const [x,h,w] of [[-45,75,41],[2,127,64],[51,96,46]]){
+  const top=x-5;
+  path(g,[x,0,top,-h],null,night,3.5);
+  path(g,[x-37,-7,top,-h+11,x+32,-9],null,night,1.5);
+  path(g,[top,-h+1,top-17,-h-3,top-36,-h+3,top-20,-h+4,top,-h+8],'#8b2f23');
+  for(let k=0;k<3;k++){
+   const y=-h*.82+k*(h*.23),d=w*(.30+k*.09),u=top+k*2;
+   path(g,[u-d-3,y,u+d+3,y],null,night,2.2);
+   path(g,[u-d,y,u+d,y,u+d+4,y+h*.10,u+d,y+h*.195,u,y+h*.175,u-d-6,y+h*.21,u-d+1,y+h*.10],night);
+   path(g,[u+d-4,y+2,u+d,y+h*.1,u+d-3,y+h*.165],null,'#5d8274',1.4);
   }
-  star(g,246,0,21,GOLD);star(g,246,0,14,LIGHT);
-  star(g,290,-51,7,AQUA);star(g,182,66,8,AQUA);
-  g.restore();
  }
- crest(g,608,123,94,skull);
+ for(let x=-63;x<61;x+=12)ring(g,x,-2.9,1.3,GOLD);
+ g.restore();
+ for(const [x,y,s] of [[458,66,8],[473,48,6],[487,59,4],[320,71,6]]){
+  path(g,[x-s,y-2,x-s*.5,y-2,x,y+2,x+s*.5,y-3,x+s,y-4],null,night,1.8);
+ }
+ // Headland and lantern gallery, reflected across the anchorage.
+ path(g,[820,70,593,85,593,138,820,75],'#ffefae73');
+ path(g,[820,70,1104,97,1092,124,820,76],'#ffefae38');
+ path(g,[658,169,698,153,727,154,744,141,766,136,782,119,815,121,850,112,875,132,910,127,932,146,977,140,1032,171],night);
+ path(g,[802,126,810,85,830,85,839,126],night);
+ path(g,[806,110,808,100,833,93,835,103],'#ffe1ac');
+ path(g,[803,88,799,80,841,80,837,88],night);
+ path(g,[810,81,810,66,830,66,830,81],LIGHT,night,3,true);
+ path(g,[803,66,820,52,838,66],night);
+ path(g,[820,53,820,43],null,night,2);
+ halo(g,820,73,45,'#fff1b2c0');star(g,820,73,12,'#ffffdc');
+ for(let x=728;x<935;x+=26){
+  const y=144+sin(x)*7;
+  path(g,[x-9,163,x-9,y,x,y-8,x+9,y,x+9,163],night);
+  g.fillStyle=GOLD;
+  for(const i of [-3,3])g.fillRect(x+i,y+2,3,5);
+ }
+ g.fillStyle=vertical(g,164,75,'#15585c','#0a333b','#021924');
+ g.fillRect(0,164,1216,75);
+ for(let i=0;i<285;i++){
+  const x=rand()*1216,y=164+rand()*60,r=rand()*17;
+  const light=Math.abs(x-378)<60||Math.abs(x-820)<30;
+  path(g,[x-r,y,x+r,y],null,light?'#ffd2839e':rim+'55',rand()*1.7+.6);
+ }
+ g.fillStyle=vertical(g,174,105,'#06162400','#021520d7','#03151e');g.fillRect(0,174,1216,105);
+}
+function stageArt(g,skull){
+ sea(g);
+ harbor(g);
+ crest(g,608,123,88,skull);
  tentacles(g);
- lettering(g,'Gilded Kraken',608,318,120,886);
- for(const x of [1,-1]){
-  g.save();g.translate(608,363);g.scale(x,1);
-  path(g,[20,0,280,0,300,-4],null,GOLD,1.8);
-  path(g,[168,5,255,5,270,2],null,BRASS,1.2);
-  star(g,309,-5,6,LIGHT);
+ lettering(g,'Gilded Kraken',608,316,112,882);
+ // An enamel nameplate between the two engraved arms.
+ const plate=[294,409,343,361,873,361,922,409,922,444,875,483,341,483,294,444];
+ path(g,plate,vertical(g,360,123,'#07343a','#061f2a','#021624'),GOLD,2.8,true);
+ for(const side of [-1,1]){
+  g.save();g.translate(608,360);g.scale(side,1);
+  path(g,[20,-6,246,-6,265,-13],null,GOLD,1.8);
+  path(g,[95,30,185,30],null,BRASS,2);
+  star(g,191,30,6,LIGHT);star(g,274,-16,7,LIGHT);
   g.restore();
  }
- star(g,608,363,10,LIGHT);
+ star(g,608,354,10,LIGHT);
  trim(g,1216,512);
 }
 function show(g,layer,t,beat,title,playing){
  g.drawImage(layer,0,0,1216,512);
- const pulse=playing?Math.pow(1-beat%1,3):0;
- g.save();
- g.beginPath();g.rect(16,16,1184,480);g.clip();
- g.globalCompositeOperation='lighter';
- for(let i=0;i<5;i++){
-  const x=95+i*240+52*sin(t*.34+i*1.3);
-  path(g,[x,12,x+16,12,x+150,460,x-29,460],vertical(g,0,430,'#4aefee14','#0c8ea800'));
- }
- halo(g,608,125,174,'rgba(255,195,56,'+(.05+.13*pulse)+')');
- for(let i=0;i<45;i++){
-  const x=34+(i*477.571)%1148,y=39+(i*375.7)%178;
-  const a=.5+.5*sin(t*1.7+i*45.96);
-  g.globalAlpha=a*.85;
-  star(g,x,y,1+6*a);
- }
- g.restore();
- const dyn=playing?beat:0;
- const grad=vertical(g,392,70,'#fff9c4','#efbd58','#74ffdc','#0e988c');
- for(const m of [-1,1]){
-  for(let i=0;i<21;i++){
-   const x=608+m*(178+6.55*i);
-   const power=.5+.25*sin(i*.61+dyn*3)+.25*sin(i*2.43-dyn*4.13);
-   const h=3+Math.pow(sin(i/20*PI),.72)*(playing?14+power*33+pulse*22:5+power*12);
-   g.fillStyle=grad;g.fillRect(x-2,426-h/2,4,h);
+ if(playing){
+  const pulse=Math.pow(1-beat%1,3);
+  g.save();
+  g.globalCompositeOperation='lighter';
+  halo(g,608,125,133,'rgba(255,202,86,'+(.025+.16*pulse)+')');
+  halo(g,820,73,52,'rgba(255,214,97,'+(.15+.35*Math.cos(t*1.14)**6)+')');
+  for(let i=0;i<18;i++){
+   const x=72+(i*483.137)%1054,y=31+(i*41.31)%131;
+   const a=.5+.5*sin(t*1.7+i*45.96);
+   g.globalAlpha=a*.83;
+   star(g,x,y,1+6*a);
+  }
+  g.restore();
+  const grad=vertical(g,403,61,'#fff9c4','#efbd58','#74ffdc','#2bada7');
+  for(const m of [-1,1])for(let i=0;i<13;i++){
+   const x=608+m*(196+7.6*i);
+   const power=.5+.25*sin(i*.61+beat*3)+.25*sin(i*2.43-beat*4.13);
+   const h=4+sin(i/12*PI)*(14+power*28+pulse*14);
+   g.fillStyle=grad;g.fillRect(x-2.6,432-h/2,5.2,h);
+  }
+ }else{
+  for(const x of [366,850]){
+   path(g,[x-30,430,x+30,430],null,GOLD,2);
+   star(g,x,430,16,LIGHT);
   }
  }
- // A pair of notes when the band plays, a small rest between sets.
- if(playing){
-  const y=390-2*pulse;
-  path(g,[601,y+5,601,y-7,618,y-10,618,y+2],null,AQUA,2.7);
-  path(g,[601,y-4,618,y-7],null,AQUA,1.65);
-  g.save();g.translate(0,y);g.scale(1,.73);
-  ring(g,597,7,5,AQUA);ring(g,614,3,5,AQUA);g.restore();
- }else {g.fillStyle=AQUA;g.fillRect(600,384,5,14);g.fillRect(611,384,5,14)}
- text(g,title,608,437,43,311,'#fff6d3','italic bold');
+ text(g,playing?'NOW PLAYING':'BAND AT REST',608,390,23,167,playing?AQUA:GOLD,'bold','Arial, sans-serif');
+ text(g,title,608,437,50,368,'#fff6d3','italic bold');
+}
+// Pictograms repeat the actual service options and games at the tables.
+function menuIcon(g,x,y,kind){
+ g.save();g.translate(x,y);
+ const line=points=>path(g,points,null,LIGHT,2.8);
+ function tankard(u,v,s){
+  g.save();g.translate(u,v);g.scale(s,s);
+  path(g,[7,-8,17,-8,16,8,7,10],null,BRASS,5);
+  path(g,[-14,-11,8,-11,10,14,-16,14],GOLD,LIGHT,2,true);
+  for(const j of [-9,-3,3])path(g,[j,-7,j,10],null,BRASS,2.8);
+  for(const j of [-10,-4,3])ring(g,j,-11,j===-4?7:5,'#fff1c9');
+  g.restore();
+ }
+ switch(kind){
+  case 'House drink':tankard(0,0,1);break;
+  case 'Deliver rum':
+   path(g,[-4,-16,4,-16,4,-8,11,-2,11,16,-11,16,-11,-2,-4,-8],'#077266',LIGHT,2.5,true);
+   line([-6,-18,6,-18]);g.fillStyle=GOLD;g.fillRect(-10,2,20,10);
+   star(g,0,7,5,INK);break;
+  case 'Take a seat':
+   for(const s of [-1,1])line([s*9,-3,s*13,16]);
+   line([-11,8,11,8]);path(g,[-14,-13,14,-13,14,-4,-14,-4],'#b52c31',GOLD,3,true);break;
+  case 'Corsair Dice':
+   g.rotate(.27);g.fillStyle=LIGHT;g.fillRect(-14,-14,28,28);
+   for(const u of [-8,8])for(const v of [-8,8])ring(g,u,v,2.6,INK);
+   ring(g,0,0,2.6,INK);break;
+  case 'Tankard Echo':tankard(-7,3,.74);tankard(7,-3,.76);break;
+  default:
+   ring(g,-3,0,16,INK,GOLD,2.7);ring(g,-3,0,11,LIGHT);
+   text(g,'8',-3,1,19,19,INK);
+   line([1,16,16,-6]);path(g,[9,-4,12,-9,20,-15,19,-7,15,-2],GOLD);break;
+ }
+ g.restore();
 }
 function barArt(g,skull){
  const w=900,h=350;
- sea(g,w,h);
- trim(g,w,h);
+ g.fillStyle=vertical(g,0,h,'#291713','#6d3722','#36201b');g.fillRect(0,0,w,h);
  for(const [x,head,items] of [
-  [230,'House Rum',['Cottage Rum','Cane Reserve','Spice Reserve']],
-  [670,'Table Games',['Corsair Dice','Tankard Echo','Pool  &  Darts']]
+  [225,'At the Bar',['House drink','Deliver rum','Take a seat']],
+  [675,'Table Games',['Corsair Dice','Tankard Echo','Pool & Darts']]
  ]){
-  lettering(g,head,x,96,57,329,false);
-  path(g,[x-145,124,x+145,124],null,GOLD,1.6);
-  star(g,x-149,124,7,LIGHT);star(g,x+149,124,7,LIGHT);
-  for(let i=0;i<items.length;i++)text(g,items[i],x,168+56*i,43,305,'#fff3cd');
+  const a=x-194,b=x+194;
+  path(g,[a+27,29,b-27,29,b,56,b,294,b-27,321,a+27,321,a,294,a,56],
+    vertical(g,28,292,'#194544','#08282d','#061d23'),GOLD,2.5,true);
+  lettering(g,head,x,94,56,320,false);
+  path(g,[x-146,117,x+146,117],null,GOLD,2.5);
+  for(const s of [-1,1])star(g,x+s*150,117,7,LIGHT);
+  for(let i=0;i<items.length;i++){
+   const y=158+60*i;
+   menuIcon(g,x-134,y,items[i]);
+   text(g,items[i],x+27,y+2,42,257,'#fff4db');
+   if(i<2)path(g,[x-150,y+30,x+150,y+30],null,'#c7bf8361',1.25);
+  }
  }
- path(g,[450,38,450,313],null,GOLD,1.6);
- for(const y of [42,67,284,309])star(g,450,y,10,LIGHT);
- crest(g,450,175,63,skull);
+ path(g,[450,24,450,326],null,GOLD,1.8);
+ for(const y of [48,88,262,302])star(g,450,y,9,LIGHT);
+ crest(g,450,175,45,skull);
+ trim(g,w,h);
+}
+// Four different landmarks make destinations recognizable even before the
+// doorway lettering comes into focus. These are painted onto the existing signs.
+function landmark(g,x,y,name){
+ g.save();g.translate(x,y);
+ const accent={'HARBOR PLAZA':'#087473','CANNON HILL':'#933628','COLISEUM':'#80412b','LANTERN PATIO':'#166343'}[name]||'#18595b';
+ ring(g,0,0,63,INK,BRASS,4);
+ ring(g,0,0,54,vertical(g,-48,96,accent,'#061821'),GOLD,3.5);
+ const line=(pts,w=5)=>path(g,pts,null,LIGHT,w);
+ switch(name){
+  case 'CANNON HILL':
+   g.rotate(-.37);
+   path(g,[-34,-22,27,-18,27,0,-34,5],GOLD,LIGHT,3,true);
+   line([30,-21,30,3],9);line([-29,-22,-29,3],6);
+   line([-37,8,14,8],6);
+   ring(g,-12,9,18,INK,LIGHT,5);ring(g,-12,9,6,GOLD);
+   break;
+  case 'HARBOR PLAZA':
+   ring(g,0,-28,10,null,LIGHT,6);
+   line([0,-16,0,36],7);line([-19,-10,19,-10]);
+   line([-34,8,-25,24,0,36,25,24,34,8],7);
+   for(const i of [-1,1])path(g,[i*36,0,i*37,18,i*21,10],GOLD);
+   break;
+  case 'LANTERN PATIO':
+   ring(g,0,-31,9,null,LIGHT,4);
+   path(g,[-26,-18,26,-18,20,22,-20,22],GOLD,LIGHT,4,true);
+   for(const s of [-1,1])path(g,[s*24,-18,-s*20,22],null,BRASS,5);
+   path(g,[-32,-17,0,-32,32,-17],LIGHT);line([-25,28,25,28],8);
+   star(g,0,1,18,'#fffbe2');break;
+  case 'COLISEUM':
+   path(g,[-37,-16,37,-27,37,22,-37,22],LIGHT);
+   line([-39,-21,40,-33],4);line([-41,28,41,28],5);
+   for(const i of [-1,0,1]){
+    const u=i*23;
+    path(g,[u-8,22,u-8,3,u-5,-3,u,-6,u+5,-3,u+8,3,u+8,22],INK);
+    ring(g,u,-12-i*3,4,INK);
+   }
+   break;
+  default:star(g,0,0,42,LIGHT,8,.32);
+ }
+ g.restore();
 }
 function signArt(g,name,w,h,skull){
  const feature=/KRAKEN|PIRATES/i.test(name),k=h/180;
- g.fillStyle=vertical(g,0,h,'#462514','#141813','#502a19');
+ g.fillStyle=vertical(g,0,h,'#482414','#19130f','#54301a');
  g.fillRect(0,0,w,h);
- g.fillStyle=vertical(g,0,h,'#07121e',feature?'#085963':'#0a383d','#071521');
+ g.fillStyle=vertical(g,0,h,'#041620',feature?'#0a4e59':'#0a3638','#041317');
  g.fillRect(k*5,k*5,w-k*10,h-k*10);
  const rand=rng(24);
- for(let i=0;i<74;i++){
+ for(let i=0;i<52;i++){
   const x=rand()*w,y=rand()*h;
   path(g,[x,y,x+rand()*w*.28,y+sin(i)*3],null,i%2?'#e6c47811':'#120c1216',rand()*2);
  }
  trim(g,w,h,k*.82);
- const hasCrest=feature&&w>3.6*h;
- for(const x of [h*.49,w-h*.49]){
-  if(hasCrest)crest(g,x,h*.5,h*.335,skull);
-  else star(g,x,h*.5,h*.108,LIGHT);
+ const crestRoom=w>3.6*h;
+ if(feature&&crestRoom){
+  for(const x of [h*.49,w-h*.49])crest(g,x,h*.5,h*.335,skull);
+ }else if(crestRoom){
+  landmark(g,h*.54,h*.5,name);
+  // A smaller matching rosette at the opposite end saves room for long names.
+  star(g,w-h*.34,h*.5,h*.143,GOLD,8,.33);star(g,w-h*.34,h*.5,h*.106,LIGHT);
  }
- const span=w-h*(hasCrest?1.86:1.43),em=Math.min(h*.79,h*.55+span/name.length*.11);
- lettering(g,name,w*.5,h*.5+em*.326,em,Math.min(span,em*name.length*.92),false);
+ const left=crestRoom?h*.98:h*.14,right=crestRoom?h*(feature?.98:.61):h*.14;
+ const span=w-left-right,em=Math.min(h*.74,h*.46+span/name.length*.18);
+ lettering(g,name,left+span*.5,h*.5+em*.31,em,Math.min(span,em*name.length*.9),false);
 }
 function dartArt(g){
  g.save();g.translate(320,320);
- const a=vertical(g,-320,640,'#ffda89','#945329','#ffe5b1','#885121');
- ring(g,0,0,319,a);ring(g,0,0,309,'#44200c');ring(g,0,0,300,'#111a1e',GOLD,3);
+ const a=vertical(g,-320,640,'#fff1b7','#9e5124','#f0b05c','#ffeab6','#804022');
+ ring(g,0,0,320,a);ring(g,0,0,311,'#381d12',LIGHT,1.5);
+ ring(g,0,0,305,vertical(g,-300,600,'#173c3d','#071b23','#10191a'),GOLD,3);
+ for(let i=0;i<100;i++){
+  const t=tau*(i+.5)/100;
+  if(i%5===2){
+   const x=297*cos(t),y=297*sin(t);
+   ring(g,x,y,5.5,BRASS,INK,2);ring(g,x-1,y-1,3.6,LIGHT);
+   path(g,[x-2,y+2,x+2,y-2],null,BRASS,1.45);
+  }else path(g,[294*cos(t),294*sin(t),300*cos(t),300*sin(t)],null,GOLD,1.6);
+ }
  const order=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
  const rad=r=>r*234/170;
- // Same wire radii and numbering as the interactive board.
+ // Keep the scoring radius, numbers and wire widths aligned with dartPoints.
  for(let i=0;i<20;i++){
   const angle=tau*i/20-PI/2,a=angle-tau/40,b=angle+tau/40;
   for(const [r1,r2,c] of [[15.9,99,false],[99,107,true],[107,162,false],[162,170,true]]){
    g.beginPath();g.arc(0,0,rad(r2),a,b);g.arc(0,0,rad(r1),b,a,true);g.closePath();
-   g.fillStyle=c?i%2?'#188766':'#db3628':i%2?'#f5deae':'#1a2123';g.fill();
-   g.strokeStyle='#e3c28b';g.lineWidth=1.25;g.stroke();
+   g.fillStyle=c?i%2?'#07956b':'#eb3126':i%2?'#ffe6b8':'#141d20';g.fill();
+   g.strokeStyle='#e4c393';g.lineWidth=1.35;g.stroke();
   }
-  text(g,order[i],263*cos(angle),263*sin(angle),30,57,'#fff4cc');
-  ring(g,262*cos(a),262*sin(a),2.2,GOLD);
+  text(g,order[i],264*cos(angle),264*sin(angle)+1,39,53,'#fff9e2','bold','Arial, sans-serif');
+  star(g,262*cos(a),262*sin(a),4.5,GOLD);
  }
- ring(g,0,0,rad(15.9),'#009267','#fff3b0',1.8);
- ring(g,0,0,rad(6.35),'#d5332a','#ffd696',1.8);
- for(const r of [240,289])ring(g,0,0,r,null,BRASS,1.3);
+ ring(g,0,0,rad(15.9),'#029666','#fff6cc',1.6);
+ ring(g,0,0,rad(6.35),'#eb3126','#ffdf96',1.5);
+ for(const r of [239,289])ring(g,0,0,r,null,a,1.65);
  const rand=rng(888);
- for(let i=0;i<3500;i++){
+ for(let i=0;i<2600;i++){
   const a=tau*rand(),r=234*Math.sqrt(rand());
-  g.fillStyle=i%2?'#f8cc881e':'#210d0b25';g.fillRect(r*cos(a),r*sin(a),1,2.5);
+  g.fillStyle=i%2?'#f8cc8824':'#210d0b28';g.fillRect(r*cos(a),r*sin(a),1,2.5);
  }
  g.restore();
 }
@@ -341,13 +473,14 @@ export function createBoards(low=false,skullUrl){
   if(dead)return;
   now=Number.isFinite(t)?t:0;beats=Number.isFinite(beat)?beat:0;
   title=String(title||'Lantern Reel').slice(0,42);
-  if(track===title&&playing===live&&now>=last&&now-last<1/(playing?(low?7:13):(low?2:5)))return;
+  // Paused music has a still plate. Only a new title or logo changes it.
+  if(last!==-Infinity&&track===title&&playing===live&&(!playing||(now>=last&&now-last<1/(low?7:13))))return;
   last=now;track=title;live=playing;
   show(stageG,base.canvas,now,beats,track,live);stage.needsUpdate=true;
  }
  stageArt(base,null);barArt(barG,null);update();
  function addLogos(){
-  seal(base,608,123,94,skull);seal(barG,450,175,63,skull);bar.needsUpdate=true;
+  seal(base,608,123,88,skull);seal(barG,450,175,45,skull);bar.needsUpdate=true;
   for(const {tex,g,w,h,feature} of signs.values()){
    if(feature&&w>3.6*h){
     for(const x of [h*.49,w-h*.49])seal(g,x,h*.5,h*.335,skull);
