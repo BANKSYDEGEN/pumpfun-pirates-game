@@ -5,14 +5,12 @@
 //      (Timothy's weapon-shop GLBs go in them) are never restyled.
 //   R1 Main Street: kerbs, landing bands every 12 m, benches, a notice board, planters at the gate (walk = the terrain, unchanged)
 //   Crimson Trail: continuous terrain-paved walk; former repetitive stair runs and their cheek walls retired.
-//            19 lamps (Lamplighter: light them all, cosmetic),
-//            landmarks: gate signpost, L1 log footbridge at the stream ford, L3 Lagoon Overlook deck, L4 Ridge View bench + cairn,
+//            retired Lamplighter posts; normal trail torches remain,
+//            landmarks: gate signpost, L1 log footbridge at the stream ford, L3 Lagoon Overlook deck, L4 Ridge View scenic stop,
 //            L5 Ruin Steps (pillars + fallen arch) before the trailhead
 // Three modules (street / low / high) so each part is built + culled on its own. Nothing pays gold (flags.js).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Kit, M, box, cyl, hash, jitter, W, C, store, planterSprig } from './common.js';
-import { AREA_GOLD_ON, PENDING } from './flags.js';
+import { Kit, M, box, cyl, hash, W, C, planterSprig } from './common.js';
 import { JUNGLE_TRAILHEAD as TH } from '../digSpots.js';
 import { COAST_ON, SHOW_NOTICE_BOARD } from '../coast.js'; // [hide-notice] &noticeboard=1 restores the Main Street NOTICE BOARD
 // [plaza-bake] the L1 log footbridge at the dry ford below the Pirates' Climb: removed (BANKSY 10:31 PM); &fordbridge=1 = back
@@ -68,16 +66,16 @@ function prep(h) {
       h.addBox(wx, wz, 0.7, L + 0.3, st.yaw, {off:true, retiredRouteStair:true}); } }
   // Keep the original survey's indices for editor identity only. Every route tread and cheek is
   // gone, and no route_stair_* collision deck is registered.
-  // lamps: every 30 m on the side opposite the trail's own torches (foot.js puts those at +3.2)
+  // Retired Lamplighter posts: survey the old positions solely to preserve editor identities. Normal trail torches remain.
   for (let a = 15, k = 0; a < ROUTE.along - 4; a += ROUTE.lampEvery, k++) { const p = at(a), w = RT.walls.find(w => w.s < 0 && Math.abs(w.along - a) < w.L / 2 + 1.5), off = w ? 2.95 : ROUTE.lampOff; // on a retaining wall: stand on its cap
-    const [x, z] = side(p, -off), [ix, iz] = side(p, -1.4); RT.lamps.push({ k, x, z, y: w ? w.top + 0.12 : H(x, z), along: a, yaw: Math.atan2(p.ux, p.uz), onWall: !!w });
-    h.addCirc(x, z, 0.3); h.INTERACT.push({ id: 'route_lamp_' + k, area: a < ROUTE.split ? 'route_low' : 'route_high', x: ix, z: iz, r: 1.8, label: 'E · LIGHT THE LAMP' }); }
+    const [x, z] = side(p, -off); RT.lamps.push({ k, x, z, y: w ? w.top + 0.12 : H(x, z), along: a, yaw: Math.atan2(p.ux, p.uz), onWall: !!w });
+    Object.assign(h.addCirc(x, z, 0.3), {off:true, retiredRouteProp:true}); }
   // landmarks (colliders + interact points)
   { const p = at(RT.lm.overlook); const [ox, oz] = RT.lm.ovDir, cx = p.x + ox * 5.0, cz = p.z + oz * 5.0, yaw = Math.atan2(ox, oz), y = H(p.x + ox * 2.3, p.z + oz * 2.3) + 0.08; // level with the ground at the trail edge (the trail itself can tilt)
     RT.lm.ov = { x: cx, z: cz, ox, oz, yaw, y }; h.addDeck({ id: 'route_overlook', x: cx, z: cz, hw: 2.6, hl: 2.75, yaw, y });
     h.addBox(cx + ox * 2.3, cz + oz * 2.3, 5.4, 0.3, yaw); for (const s of [-1, 1]) h.addBox(cx + oz * 2.55 * s, cz - ox * 2.55 * s, 0.3, 4.6, yaw);
     h.poi('route_overlook', 'The Overlook', cx, cz, { clear: 8 }); h.INTERACT.push({ id: 'route_overlook', area: 'route_low', x: cx, z: cz, r: 2.6, label: 'E · THE OVERLOOK' }); }
-  { const p = at(RT.lm.ridge), [x, z] = side(p, 4.3); RT.lm.rv = { x, z, yaw: Math.atan2(p.ux, p.uz), y: H(x, z) }; h.addBox(x, z, 2.6, 0.8, RT.lm.rv.yaw + Math.PI / 2); h.addCirc(x + p.ux * 2.4, z + p.uz * 2.4, 0.9);
+  { const p = at(RT.lm.ridge), [x, z] = side(p, 4.3); RT.lm.rv = { x, z, yaw: Math.atan2(p.ux, p.uz), y: H(x, z) }; h.addBox(x, z, 2.6, 0.8, RT.lm.rv.yaw + Math.PI / 2, {off:true, retiredRouteProp:true}); Object.assign(h.addCirc(x + p.ux * 2.4, z + p.uz * 2.4, 0.9), {off:true, retiredRouteProp:true});
     h.poi('route_ridge', 'Ridge View', x, z, { clear: 8 }); h.INTERACT.push({ id: 'route_ridge', area: 'route_high', x: x - p.uz * 1.4, z: z + p.ux * 1.4, r: 2.2, label: 'E · RIDGE VIEW' }); }
   { RT.lm.pillars = []; for (const a of [RT.lm.ruin - 6, RT.lm.ruin, RT.lm.ruin + 6]) { const p = at(a); for (const s of [-1, 1]) { const [x, z] = side(p, 3.5 * s); RT.lm.pillars.push({ x, z, y: H(x, z), s, a }); h.addCirc(x, z, 0.75); } }
     const p = at(RT.lm.ruin); h.poi('route_ruin', 'Ruin Steps', p.x, p.z, { clear: 7 }); }
@@ -108,32 +106,9 @@ function buildTrail(part, { MATS, OUT, low, H }) {
   for (let a = 1; a < ROUTE.along; a += low ? 3.5 : 2.5) {
     if (inPart(part, a) && !onStair(a)) k.pn += 2;
   }
-  // One open cage on every original quest lamp; old wall-mounted lamps
-  // retain their original shaft slot, with a grounded base replacing the cap.
-  const lamps=RT.lamps.filter(l=>inPart(part,l.along));
-  const parts=[box(.44,.05,.44).translate(0,-.225,0),box(.44,.05,.44).translate(0,.225,0)];
-  for(const x of [-.193,.193])for(const z of [-.193,.193])
-    parts.push(box(.054,.40,.054).translate(x,0,z));
-  const head=mergeGeometries(parts);
-  parts.forEach(g=>g.dispose());
-  for(const l of lamps){
-    if(l.onWall)l.y=H(l.x,l.z);
-    const {x,y,z}=l;
-    const base=l.k===0?y-.04:Math.min(y,H(x-.14,z-.14),H(x-.14,z+.14),H(x+.14,z-.14),H(x+.14,z+.14))-.06;
-    const footing=()=>W(k,box(.28,y+.5-base,.28),C.STONE_D,M(x,(base+y+.5)*.5,z));
-    if(l.onWall)k.detail('p'+k.pn,footing);
-    else footing();
-    W(k,cyl(.09,.11,2.55,7),C.IRON,M(x,y+1.575,z),false);
-    W(k,box(.61,.08,.08),0xa87c45,M(x,y+3.4,z,l.yaw+Math.PI/2),false);
-    W(k,head.clone(),0x87653f,M(x,y+3.1,z),false);
-    W(k,cyl(.03,.39,.26,4),0x29383b,M(x,y+3.48,z,Math.PI/4),false);
-    k.detail('lamp_trim_'+l.k,()=>{
-      for(const [dy,r,h,c] of [[.52,.15,.10,0xa97b49],[2.6,.112,.26,0x962537],[2.78,.13,.06,0xd9ac65],[3.62,.064,.12,0xe2b869]])
-        W(k,cyl(r,r,h,7),c,M(x,y+dy,z),false);
-      if(!low) W(k,cyl(.018,.065,.15,6),0xd09a57,M(x,y+3.745,z),false);
-    });
-  }
-  head.dispose();
+  // Keep the old numbered slots (wall-mounted footings were detail-only).
+  // No post, cage, base, trim, flame or selectable prop remains.
+  for(const l of RT.lamps) if(inPart(part,l.along)) k.pn += l.onWall ? 4 : 5;
   // landmarks
   if (part === 'route_low') {
     const s = RT.lm.sign; W(k, box(0.2, 2.8, 0.2), C.WOOD_D, M(s.x, s.y + 1.4, s.z));
@@ -155,25 +130,15 @@ function buildTrail(part, { MATS, OUT, low, H }) {
     k.pn++; // retired fixed Lagoon Overlook scope, keep later editor piece keys
     k.tag = null;
   } else {
-    const r = RT.lm.rv; W(k, box(2.6, 0.45, 0.8), C.STONE, M(r.x, r.y + 0.45, r.z, r.yaw + Math.PI / 2)); for (const sd of [-1, 1]) W(k, box(0.5, 0.45, 0.7), C.STONE_D, M(r.x + Math.cos(r.yaw) * 1.0 * sd, r.y + 0.22, r.z - Math.sin(r.yaw) * 1.0 * sd, r.yaw + Math.PI / 2), false);
-    const cx = r.x + Math.sin(r.yaw) * 2.4, cz = r.z + Math.cos(r.yaw) * 2.4, cy = H(cx, cz); for (let j = 0; j < 5; j++) W(k, jitter(new THREE.IcosahedronGeometry(0.75 - j * 0.12, 0), 0.2, j), j % 2 ? C.STONE : C.STONE_D, M(cx, cy + 0.4 + j * 0.55, cz, j), j === 0);
-    W(k, box(0.06, 0.9, 0.06), C.WOOD_D, M(cx, cy + 3.3, cz), false); W(k, box(0.6, 0.4, 0.02), C.RED, M(cx + 0.3, cy + 3.5, cz), false);
+    // Retire the low-poly Ridge View bench, rock cairn and red flag.
+    // Keep the scenic waypoint and subsequent ruin-pillar editor IDs.
+    k.pn += 10;
     for (const p of RT.lm.pillars) { const hh = p.a === RT.lm.ruin ? 4.2 : 2 + hash(p.a, p.s) * 2.5; W(k, cyl(0.6, 0.7, hh, 8), (p.a + p.s) % 2 ? C.STONE : 0xa9a294, M(p.x, p.y + hh / 2 - 0.2, p.z)); W(k, box(1.5, 0.35, 1.5), C.STONE_D, M(p.x, p.y + 0.1, p.z), false);
       if (p.s > 0) W(k, box(0.3, 1.4, 0.12), C.VINE, M(p.x, p.y + hh - 0.8, p.z + 0.62), false); }
     const ps = RT.lm.pillars.filter(p => p.a === RT.lm.ruin); if (ps.length === 2) { const [a, b] = ps, y = Math.max(a.y, b.y) + 4.2; W(k, box(Math.hypot(a.x - b.x, a.z - b.z) + 1.4, 0.8, 1.0), 0xa39c8e, M((a.x + b.x) / 2, y + 0.3, (a.z + b.z) / 2, Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2)); }
   }
   near.add(k.build(MATS, OUT));
-  // flames: one small mesh per lamp, toggled by the Lamplighter state (19 tiny meshes at most per part; Low: unlit lamps simply hide it)
-  const flame=new Kit(),flames={};
-  flame.add(new THREE.OctahedronGeometry(.144,0).scale(.88,1.28,.88),0xffc076,
-    {bucket:'glow',m:M(0,0,0),outline:false});
-  const light=flame.build(MATS,OUT);
-  for(const l of lamps){
-    const g=light.clone();
-    g.position.set(l.x,l.y+3.12,l.z); near.add(g); flames[l.k]=g;
-  }
-  const refresh = () => { const lit = store.get().lamps || {}; for (const [kk, g] of Object.entries(flames)) g.visible = !!lit[kk]; }; refresh();
-  return { near, far: null, flames, refresh };
+  return { near, far: null };
 }
 function buildStreet({ MATS, OUT, H }) {
   const k = new Kit(), near = new THREE.Group(); near.name = 'area_route_street'; const s = RT.street, n = Math.floor(s.L / 1.15), gy = (x, z) => H(x, z);
@@ -202,22 +167,18 @@ function buildStreet({ MATS, OUT, H }) {
   near.add(k.build(MATS, OUT)); return { near, far: null };
 }
 
-const lampMsg = (k) => { const o = store.upd(o => { (o.lamps = o.lamps || {})[k] = 1; }), n = Object.keys(o.lamps).length, all = RT.lamps.length;
-  return n >= all ? `LAMPLIGHTER!<br><small>all ${all} lamps on the Pirates' Climb are lit · the lantern cosmetic arrives with the next update<br>${PENDING}</small>` : `LAMP LIT · ${n}/${all}<br><small>light every lamp from the gate to the jungle</small>`; };
 const trailMod = (id, name) => ({
   id, name, rect: [0, 0, 0, 0], terrain: { pads: [], paths: [] },
   register(h) { prep(h); },
   build(ctx) { return buildTrail(id, ctx); },
-  label(q) { if (q.id.startsWith('route_lamp_')) return (store.get().lamps || {})[q.id.slice(11)] ? 'LAMP LIT' : 'E · LIGHT THE LAMP'; return null; },
-  activate(q, t, api, b) {
-    if (q.id.startsWith('route_lamp_')) { const kk = q.id.slice(11); if ((store.get().lamps || {})[kk]) return 'THIS LAMP IS ALREADY LIT'; const m = lampMsg(kk); b?.refresh(); return m; }
+  activate(q) {
     if (q.id === 'route_overlook') return 'THE OVERLOOK<br><small>the valley drops away below · the lagoon and its falls to the south · the harbor masts and the fort behind you</small>';
     if (q.id === 'route_ridge') return 'RIDGE VIEW · the top of the climb<br><small>the harbor and the fort behind you · Skull Peak to the south-east · the temple ruins are just down the trail ahead</small>';
     return null; },
 });
 const MODS = [
   { id: 'route_street', name: "Pirates' Climb: Main Street", rect: [0, 0, 0, 0], terrain: { pads: [], paths: [] }, register(h) { prep(h); }, build: buildStreet,
-    activate(q) { if (q.id === 'route_board') return `NOTICE BOARD<br><small>· the PIRATES' CLIMB: through the gate, follow the lamps to the jungle ruins<br>· HILLTOP FORT: up the ramp by the gate<br>· light every lamp on the climb: LAMPLIGHTER</small>`; return null; } },
+    activate(q) { if (q.id === 'route_board') return `NOTICE BOARD<br><small>· the PIRATES' CLIMB: through the gate, follow the trail to the jungle ruins<br>· HILLTOP FORT: up the ramp by the gate</small>`; return null; } },
   trailMod('route_low', "Pirates' Climb: gate to the Lagoon Overlook"),
   trailMod('route_high', "Pirates' Climb: ridge to the jungle trailhead"),
 ];

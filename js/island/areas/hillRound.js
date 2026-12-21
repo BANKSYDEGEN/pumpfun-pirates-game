@@ -454,27 +454,21 @@ export default {
       RB_STATS.wallsOff = collidersOff?.((o) => o.t === 1 && gone.some(w => Math.abs(o.x - w.x) < 1e-6 && Math.abs(o.z - w.z) < 1e-6)) ?? 0; }
     { const l = (RT.lamps || []).find(q => q.k === 0); if (l && l.x > PX0 && l.x < PX1 && l.z > PZ0 && l.z < PZ1) { l.y = Y; l.onWall = false; RB_STATS.lamps.push(0);
         if (RBB_ON) {
-          // The old marker stood inside a court bench. Move its prompt,
-          // collision and post as a unit and keep its saved obstacle key.
+          // Reserve the former relocated post's obstacle key without collision.
           const ox=l.x,oz=l.z;
           collidersOff?.(o=>o.t===0 && Math.abs(o.x-ox)<1e-6 && Math.abs(o.z-oz)<1e-6);
           l.x=-427.62; l.z=-95.19;
           const ob=h.addCirc(l.x,l.z,.3);
-          if(ob) Object.assign(ob,{ox,oz});
-          const prompt=h.INTERACT.find(q=>q.id==='route_lamp_0');
-          if(prompt) { prompt.x=l.x; prompt.z=l.z+1.53; }
+          if(ob) Object.assign(ob,{ox,oz,off:true,retiredRouteProp:true});
         }
-       } }   // lamp 0 now stands on the plaza
+       } }   // retired plaza lamp position
     if (RBB_ON) { const l = (RT.lamps || []).find(q => q.k === 1), C = CLIMB, [px, pz] = C.side(C.L, -C.wall);   // [stairs2] lamp 1 stood 0.7 m from the Climb's inner foot pier: 1.4 m on down the trail
       if (l && Math.hypot(l.x - px, l.z - pz) < 1.3) { const ox = l.x, oz = l.z, ux = Math.sin(l.yaw), uz = Math.cos(l.yaw); collidersOff?.((o) => o.t === 0 && Math.abs(o.x - ox) < 1e-6 && Math.abs(o.z - oz) < 1e-6);
-        // Keep the Lamplighter post, prompt and collider together on the
-        // dry east verge; the old position closed the fork's inside lane.
+        // Reserve the former relocated Lamplighter post's obstacle key.
         const oldX = l.x + ux * 1.4, oldZ = l.z + uz * 1.4;
         l.x = -404.28; l.z = -122.72; l.y = H(l.x,l.z); l.onWall = false;
         const ob = h.addCirc(l.x,l.z,.3);
-        if (ob) Object.assign(ob,{ox:oldX,oz:oldZ}); // retain the active built-in obstacle ID
-        const it = h.INTERACT.find(q => q.id === 'route_lamp_1');
-        if (it) { it.x = l.x - 1.75; it.z = l.z - .45; }
+        if (ob) Object.assign(ob,{ox:oldX,oz:oldZ,off:true,retiredRouteProp:true}); // retain the retired built-in obstacle ID
         RB_STATS.lamps.push(1); } }
     { const sg = RT.lm?.sign; if (sg && sg.x > PX0 && sg.x < PX1 && sg.z > PZ0 && sg.z < PZ1) { const ox = sg.x, oz = sg.z;   // the TOWN / FORT / JUNGLE post: off the fountain, to the head of the stairs
       collidersOff?.((o) => o.t === 0 && Math.abs(o.x - ox) < 1e-6 && Math.abs(o.z - oz) < 1e-6); Object.assign(sg, CLEAN ? (() => { const s = CLIMB.L - 1.2, [x, z] = CLIMB.side(s, CLIMB.wall + 0.9); return { x, z, y: H(x, z), yaw: CLIMB.yawAt(s) + Math.PI }; })() /* [v220] off the plaza paving: at the foot of the Climb where the trail goes on */ : RBB_ON ? { x: CLIMB.rimW - 1.6, z: PZ0 + 0.75, y: Y, yaw: CLIMB.a0 } /* [stairs2] beside the Climb's opening, not in it */ : { x: -433.2, z: -99.35, y: Y, yaw: CL.yaw } /* [stairfix] (main 714474c) against the new S parapet */); h.addCirc(sg.x, sg.z, 0.25); RB_STATS.sign = [ox, oz]; } }

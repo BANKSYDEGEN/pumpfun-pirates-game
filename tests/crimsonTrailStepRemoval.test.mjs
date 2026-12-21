@@ -82,18 +82,18 @@ test('former stair treads have continuous visible native terrain, near High and 
  }
  mat.dispose();
 });
-test('route models and gate overlay no longer emit stair caps and wall slabs; quest lights are grounded',()=>{
- const MATS={toon:new T.MeshBasicMaterial(),glow:new T.MeshBasicMaterial()},OUT=new T.MeshBasicMaterial();
- const oldWalls=RT.lamps.filter(l=>l.onWall);
+test('both route tiers omit all retired lamp and Ridge View meshes; ruin props remain',()=>{
+ const MATS={toon:new T.MeshBasicMaterial(),glow:new T.MeshBasicMaterial()},OUT={plain:new T.MeshBasicMaterial(),sway:new T.MeshBasicMaterial()};
  assert.equal(RT.lamps.length,19);
  for(const low of [true,false]){
   for(const mod of mods.slice(1)){
    const result=mod.build({MATS,OUT,low,H:F.H});
-   assert.ok(result.near.children.length>0);
-   for(const l of oldWalls.filter(l=> (l.along<290)===(mod.id==='route_low'))){
-    assert.ok(Math.abs(l.y-F.H(l.x,l.z))<1e-6);
-    assert.ok(Math.abs(result.flames[l.k].position.y-(F.H(l.x,l.z)+3.12))<1e-6);
-   }
+   assert.equal(result.near.children.length,1);
+   assert.ok(!result.flames);
+   const kit=result.near.children[0];
+   assert.equal(kit.userData.kitItems.size,mod.id==='route_low'?5:16);
+   assert.equal(kit.userData.tris.toon,mod.id==='route_low'?204:312);
+   assert.ok(![...kit.userData.kitItems.keys()].some(k=>k.startsWith('lamp_trim')));
   }
   buildGateJunction({MATS,OUT,low,H:F.H},LIB);
   assert.equal(GATEJX.stats.caps,0);

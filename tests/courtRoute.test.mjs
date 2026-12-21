@@ -28,7 +28,7 @@ function clear(x,z,y){
   finally {F.setLayer(null);}
 }
 
-test('all sides of the fountain stay walkable and the wish and lamp prompts remain reachable',()=>{
+test('all sides of the fountain stay walkable and the wish and well prompts remain reachable',()=>{
   for(let i=0;i<360;i++)for(const r of [7.2,8.8,10.2]){
     const a=i*Math.PI/180,x=FOUNTAIN.x+r*Math.cos(a),z=FOUNTAIN.z+r*Math.sin(a);
     near(F.areaDeckAt(x,z),RB2.y,.005,'plaza floor');
@@ -40,7 +40,7 @@ test('all sides of the fountain stay walkable and the wish and lamp prompts rema
   near(rim.z,WISH_AT.rim.z,.01,'wish z');
   near(WISH_AT.coin.y,FOUNTAIN.waterY,.01,'wish splash');
   assert.ok(Math.hypot(WISH_AT.coin.x-FOUNTAIN.x,WISH_AT.coin.z-FOUNTAIN.z)<FOUNTAIN.basinR);
-  for(const id of ['wish_fountain','route_lamp_1','cottage_well']){
+  for(const id of ['wish_fountain','cottage_well']){
     const qs=F.INTERACT.filter(q=>q.id===id);
     assert.equal(qs.length,1,id);
     const {x,z,r}=qs[0];

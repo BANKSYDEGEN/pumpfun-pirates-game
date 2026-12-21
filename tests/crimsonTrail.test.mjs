@@ -56,18 +56,23 @@ test('both travel directions remain dry, continuous and clear for a walking pira
     assert.ok(meters>1840&&meters<1860&&spans>500&&high>1500);
   }
 });
-test('all lamplighter prompts stay reachable, with clear space around both sides of the bench',()=>{
+test('all 19 old Lamplighter positions and Ridge View furniture have no interaction or collision',()=>{
   assert.equal(_route.lamps.length,19);
-  for(const lamp of _route.lamps){
-    const prompt=F.INTERACT.find(q=>q.id==='route_lamp_'+lamp.k);
-    assert.ok(prompt);
-    assert.ok(Math.hypot(lamp.x-prompt.x,lamp.z-prompt.z)<2.6,'lamp '+lamp.k);
-    let room=false;
-    for(const dx of [-.8,0,.8])for(const dz of [-.8,0,.8]){
-      if(!F.hitCollider(prompt.x+dx,prompt.z+dz,.45))room=true;
-    }
-    assert.ok(room,'prompt '+lamp.k);
+  assert.ok(!F.INTERACT.some(q=>q.id.startsWith('route_lamp_')));
+  assert.ok(F.INTERACT.some(q=>q.id==='route_ridge'));
+  const retired=[...F.obstacleIds()].filter(([id,o])=>o.retiredRouteProp);
+  assert.ok(retired.length>=21);
+  for(const [id,o] of retired){
+    assert.equal(o.off,true);
+    assert.ok(!F.MAP_CIRCS().includes(o)&&!F.MAP_BOXES().includes(o));
+    assert.ok(!F.obstaclesNear(o.x,o.z,1).some(q=>q.id===id));
+    F.pieceBlockers({min:{x:o.x-.1,y:1000,z:o.z-.1},max:{x:o.x+.1,y:1001,z:o.z+.1}},false);
+    assert.equal(o.off,true);
+    F.applyAdminColliders({['!cmod_'+id]:{s:'cyl',x:100,z:700,r:2}});
+    assert.ok(!F.ADMIN_COL.cols.some(c=>c.ob===id));
   }
+  F.applyAdminColliders({});
+  assert.ok(flames.length>0);
 });
 test('trail art is batched, finite and clear of either span',()=>{
   const sites=dress.userData.sites;
