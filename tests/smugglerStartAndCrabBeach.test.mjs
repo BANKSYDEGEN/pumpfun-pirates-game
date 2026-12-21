@@ -7,30 +7,18 @@ import * as CO from '../js/island/coast.js';
 const src = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const M = src('js/island/moneyMakers/index.js');
 
-function magDoorClear() {
-  const BATTERY = { lx: 160, lz: 42 }, MAG = { a: -1.95, r: 16.5, d: 4.6 };
-  const magAt = (x, y) => {
-    const a = MAG.a, lx0 = BATTERY.lx + Math.sin(a) * MAG.r, lz0 = BATTERY.lz + Math.cos(a) * MAG.r;
-    return [lx0 + x * Math.cos(a) - y * Math.sin(a), lz0 - x * Math.sin(a) - y * Math.cos(a)];
-  };
-  return CO.t2w(...magAt(0, MAG.d / 2 + 3.8));
-}
-
-test('smuggler wharf start is at Cannon Hill magazine door-front', () => {
-  assert.match(M, /name: 'Cannon Hill'/);
-  assert.match(M, /\[smuggler-start-cannonhill\]/);
-  assert.doesNotMatch(M, /name: 'Harbor Wharf'/);
-  const m = M.match(/crates:\s*\{\s*wharf:\s*\{\s*x:\s*([-\d.]+),\s*z:\s*([-\d.]+),\s*ry:\s*([-\d.]+)/);
-  assert.ok(m, 'wharf coords');
-  const [x, z, ry] = m.slice(1).map(Number);
-  const [tx, tz] = magDoorClear();
-  assert.ok(Math.hypot(x - tx, z - tz) < 0.5, `got ${x},${z} want ~${tx},${tz}`);
-  assert.ok(Math.abs(ry + 0.379) < 0.01);
-  assert.match(M, /from: 'wharf', to: 'fort'/);
-  assert.match(M, /from: 'wharf', to: 'jungle'/);
-  assert.match(M, /name: 'Fort Quartermaster'/);
-  assert.match(M, /name: "Smugglers' Cove"/);
-  assert.match(M, /cove: \{ x: 1086, z: 430/);
+test('windmill pickup is in front of its actual north door; all crates go to the Fence', async () => {
+  const {SMUGGLER_DOOR: d,CRATE}=await import('../js/island/moneyMakers/config.js');
+  assert.deepEqual([d.x,d.z],[122.4,-318.25]);
+  assert.ok(Math.hypot(d.x-122.4,d.z+314)>2.61+.4);
+  const mill=src('js/island/areas/rumWorks.js');
+  assert.match(mill,/towerX = 122.4, towerZ = -314/);
+  assert.match(mill,/z-2.73/);
+  assert.match(M,/spot\('crate_windmill', 'crate', mill.x, mill.z, C.SMUGGLER_DOOR.r/);
+  assert.match(M,/from: 'windmill', to: 'harbor', tier: 'standard'/);
+  assert.match(M,/from: 'windmill', to: 'harbor', tier: 'cutthroat'/);
+  assert.doesNotMatch(M,/from: 'wharf'|from: 'cove'/);
+  assert.deepEqual([CRATE.tiers.standard.gold,CRATE.tiers.cutthroat.gold,CRATE.perDay],[100,220,12]);
 });
 
 test('exactly 6 crab pots on flat sand lobe south of Cannon Headland', () => {

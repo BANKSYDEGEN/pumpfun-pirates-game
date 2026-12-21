@@ -217,12 +217,12 @@ export async function createDock(ctx) {
     const C = canoe?.mode === 'canoe' ? canoe.state : null;
     for (const p of fnet.peers.values()) { // [v340] on-foot: squadmates green, other players black
       let squad = false; try { const pv = ctx.pvp?.(); squad = !!(pv?.isHbSquadPeer?.(p) || pv?.isHarborSquadMate?.(p) || pv?.isSquadMate?.(p.id)); } catch {}
-      peers.push({ x: p.x, z: p.z, foot: true, squad, id: p.id, name: p.name }); // [v678] + name for the minimap nametag
+      peers.push({ x: p.x, z: p.z, foot: true, squad, id: p.id, name: p.name, crate: !!p.pirate.object.userData.smugglerCarry }); // [v678] + name for the minimap nametag
     }
     const crew = onFoot && crewF?.active ? crewF.list.map(c => ({ x: c.x, z: c.z })) : []; // [minimap-themes] your crew on the radar
     const demo = typeof window !== 'undefined' && typeof window.PFP_MAP_DEMO === 'function' && onFoot ? window.PFP_MAP_DEMO({ x: W.x, z: W.z }) : null; // dev: icon shots (tools)
     if (demo) { peers.push(...(demo.peers || []).map(q => ({ ...q, squad: !!q.squad }))); crew.push(...(demo.crew || [])); }
-    return { ...st, peers, crew, ai: [...(st.ai || []), ...(demo?.ai || [])], me: onFoot ? { x: W.x, z: W.z, y: W.y, yaw: W.yaw, foot: true, chartWalk: !W.ride && !W.body.swim } : C ? { x: C.cx, z: C.cz, yaw: C.cyaw, foot: false, chartWalk: false } : null, dig: treasure.target() || (typeof window !== 'undefined' && window.PFP_MAP_TARGET) || st.dig || null, mission: story?.target() || null, contacts: story?.blips() || null, questStart: story?.questStart?.() || null, shards: idolShards?.mapList() || null }; // [story-missions] gold route + contact blips
+    return { ...st, crateTarget: mm?.crateTarget?.() || null, peers, crew, ai: [...(st.ai || []), ...(demo?.ai || [])], me: onFoot ? { x: W.x, z: W.z, y: W.y, yaw: W.yaw, foot: true, crate: !!W.carryK, chartWalk: !W.ride && !W.body.swim } : C ? { x: C.cx, z: C.cz, yaw: C.cyaw, foot: false, chartWalk: false } : null, dig: treasure.target() || (typeof window !== 'undefined' && window.PFP_MAP_TARGET) || st.dig || null, mission: story?.target() || null, contacts: story?.blips() || null, questStart: story?.questStart?.() || null, shards: idolShards?.mapList() || null }; // [story-missions] gold route + contact blips
   }
   const openIsleMap = () => { if (on && game.state === 'playing' && !treasure.isOpen) imap.open(() => minimapState(mapSt)); };
   const radarEl = document.getElementById('radar');
@@ -862,7 +862,7 @@ export async function createDock(ctx) {
       case 'pumpfun': pumpfun.open(); break;
       case 'referral': openReferral(); break; // [pumpfun-app-sign] Get the pump.fun app plaques
       case 'token': plaza.openToken(q.sym); break;
-      case 'cannon': battery?.fire(q); break; // [Timothy] headland gun; [v171] live: hits AI + pirate ships (pvp.batteryStep)
+      case 'cannon': if (walker.w.carryK) toast('📦 YOUR HANDS ARE FULL',1100); else battery?.fire(q); break; // [Timothy] headland gun; [v171] live: hits AI + pirate ships (pvp.batteryStep)
       case 'exchange': plaza.openToken('SUNK'); break;
       case 'squadhall': if (pv?.lob?.state === 'harbor' && pv.mode !== 'squads') pv.setMode?.('squads'); if (squadHall) squadHall.open(); else openBoard(); break; // [squad-hall]
       case 'spyglass': specFrom = null; goAboard(true); pv?.harborSpectate?.(); break; // [fort-spectate-return] mole/other: clear castle return

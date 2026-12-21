@@ -90,7 +90,7 @@ test('each shop has its own fitted centrepiece (and the business hooks the v349 
   assert.equal(typeof built.wanted.g0.userData.setPosters, 'function'); built.wanted.g0.userData.setPosters([{ title: 'X', reward: 1 }]); built.wanted.g0.userData.setPosters([]);
   assert.ok(built.fight.g0.userData.gong?.rotation, 'fight gong hook');
 });
-test('no original booth geometry in the 4 shops, the outdoor buyer posts / crates still use it; E spots unchanged', async () => {
+test('no original booth geometry in the 4 shops or retired crate locations; city E spots unchanged', async () => {
   for (const [k, { g0 }] of Object.entries(built)) { const bad = []; g0.traverse(o => { if (/^mm_(wanted_board|fight_master|rum_stall|buyer)$/.test(o.name)) bad.push(o.name);
     const p = o.isMesh && o.geometry?.parameters; if (o.visible && p && o.position.z < -0.5 && o.rotation.x > 0.15 && p.height <= 0.1 && p.depth >= 1.1) bad.push('stall roof'); }); assert.deepEqual(bad, [], k);
     const tall = boxes(g0.getObjectByName('mm_front_frame'), g0.getObjectByName('mm_front_frame'), 0).filter(q => q.aabb.max.z < -0.5 && q.aabb.min.z > g0.userData.frame.room.back + 0.7 && (q.aabb.max.x - q.aabb.min.x) < 0.2 && (q.aabb.max.z - q.aabb.min.z) < 0.2 && (q.aabb.max.y - q.aabb.min.y) > 1.2 && q.aabb.min.y < g0.userData.frame.floorAt((q.aabb.min.x + q.aabb.max.x) / 2) + 0.3);   // floor-standing poles (the fence grille stands on the counter)
@@ -103,12 +103,12 @@ test('no original booth geometry in the 4 shops, the outdoor buyer posts / crate
   const world = { root, ground: () => 0, water: () => null, footInteract: [] };
   MM.createMoneyMakers({ scene: root, world, layout: stub, walker: { w: { x: 0, z: 0 } }, pirate: stub, battle: stub, houses: null, fnet: null, game: stub, toast() {}, sfx: null, touch: null, pvp: () => null, updateHud() {} });
   const N = {}; root.traverse(o => { if (o.name) N[o.name] = (N[o.name] || 0) + 1; });
-  assert.deepEqual([N.mm_wanted_board, N.mm_fight_master, N.mm_rum_stall, N.mm_buyer, N.mm_crate_stack > 0], [undefined, undefined, undefined, 1, true], JSON.stringify(N));
+  assert.deepEqual([N.mm_wanted_board, N.mm_fight_master, N.mm_rum_stall, N.mm_buyer, !!N.mm_crate_stack], [undefined, undefined, undefined, undefined, false], JSON.stringify(N));
   const E = Object.fromEntries(world.footInteract.filter(q => /^mm_(wanted|fight|rum|buyer_harbor)$/.test(q.id)).map(q => [q.id, [+q.x.toFixed(3), +q.z.toFixed(3)]]));
   assert.deepEqual(E, { mm_wanted: [333.135, 53.028], mm_fight: [373.688, 78.812], mm_rum: [343.897, 51.698], mm_buyer_harbor: [355.031, 51.036] });
-  const drop=world.footInteract.find(q=>q.id==='mm_buyer_jungle');
-  assert.deepEqual([drop.x,drop.z,drop.to,drop.label],[884,-228,'jungle','JUNGLE CRATE DROP · DELIVER CRATE']);
-  assert.ok(MM.ROUTES.some(r=>r.to==='jungle'),'crate delivery preserved');
+  assert.deepEqual(world.footInteract.filter(q=>q.mm==='buyer').map(q=>q.to),['harbor']);
+  assert.deepEqual(world.footInteract.filter(q=>q.mm==='crate').map(q=>q.from),['windmill']);
+  assert.ok(MM.ROUTES.every(r=>r.to==='harbor'),'only Fence delivery');
   const WAS = { wanted: [333.135, 51.428, 6.665], fight: [373.688, 80.412, 11.126], rum: [343.897, 50.298, 7.849], fence: [355.031, 51.036, 9.073] };
   for (const [k, S] of Object.entries(KINDS)) assert.deepEqual([S.x, S.z, S.y].map(v => +v.toFixed(3)), WAS[k], k);
   for (const line of ["spot('wanted', 'board', fx(SITES.wanted, 1.6), fz(SITES.wanted, 1.6), 3.0", "spot('fight', 'coliseum', fx(SITES.fight, 1.6), fz(SITES.fight, 1.6), 3.0", "spot('rum', 'rum', fx(SITES.rum, 1.4), fz(SITES.rum, 1.4), 3.0",
@@ -136,4 +136,32 @@ test('one name plate inside (on the joinery cornice), no second name board', () 
   for (const [k, { frame }] of Object.entries(built)) { const inside = boxes(frame, frame, 0).filter(q => q.aabb.max.z < -0.5);
     assert.ok(!inside.some(q => /back_board|back_panel/.test(q.part)), `${k} doubled name board`);
     assert.equal(inside.filter(q => q.part === 'name_plate_face').length, 1, k); }
+});
+
+test('real windmill interaction carries and clears the same crate, Fence is the only delivery, peer markers use existing wire', async () => {
+  const root = new THREE.Group(), stub = new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : stub, apply: () => stub });
+  const world={root,ground:()=>0,water:()=>null,footInteract:[]};
+  const p={object:new THREE.Group()},site=MM.SITES.crates.windmill, fence=MM.SITES.buyers.harbor;
+  const actor={active:true,x:site.x,z:site.z,y:0}, game={gold:0}, messages=[];
+  const peer={pirate:{object:new THREE.Group()}}, fnet={peers:new Map([['peer',peer]])};
+  const mm=MM.createMoneyMakers({scene:root,world,layout:stub,walker:{w:actor},pirate:p,battle:{me:{down:0}},houses:null,fnet,game,toast:m=>messages.push(m),sfx:null,touch:null,pvp:()=>null,updateHud(){},onFoot:()=>true,insideSafe:()=>false});
+  const t=globalThis.PFP_MM.t;
+  t.api.st.paid={};t.api.st.crates=0;
+  const pickup=world.footInteract.find(q=>q.id==='mm_crate_windmill');
+  mm.interact(pickup);let view=t.ui.view;
+  assert.match(view.html(),/Harbor Fence/);actor.x+=10;view.act('take:windmill_std');assert.equal(t.carry,null);
+  actor.x=site.x;mm.interact(pickup);view=t.ui.view;view.act('take:windmill_std');
+  assert.ok(t.carry);assert.equal(actor.carryK,.8);assert.equal(actor.noZipline,true);assert.equal(p.object.userData.smugglerCarry,true);
+  const mesh=p.object.getObjectByName('mm_carried_crate');assert.ok(mesh.visible&&mesh.position.z>0);assert.deepEqual(mm.crateTarget(),fence);
+  const wire=mm.netState();assert.equal(wire.mc[0],1);
+  // Current route can't be delivered from the pickup site or the old buyer.
+  await t.deliver('harbor');assert.ok(t.carry);await t.deliver('jungle');assert.ok(t.carry);assert.equal(game.gold,0);
+  mm.onPeer({i:'peer',mc:wire.mc});assert.equal(peer.pirate.object.getObjectByName('mm_carried_crate').visible,true);
+  mm.onPeer({i:'peer'});assert.equal(peer.pirate.object.getObjectByName('mm_carried_crate').visible,false);
+  actor.x=fence.x;actor.z=fence.z;actor.y=fence.y;
+  await t.deliver('harbor');assert.equal(t.carry,null);assert.equal(actor.carryK,0);assert.equal(actor.noZipline,false);assert.equal(p.object.userData.smugglerCarry,false);assert.equal(mesh.parent,null);assert.equal(mm.crateTarget(),null);assert.equal(game.gold,100);
+  await t.deliver('harbor');assert.equal(game.gold,100);
+  actor.x=site.x;actor.z=site.z;actor.y=0;
+  mm.interact(pickup);t.ui.view.act('take:windmill_cut');assert.ok(t.carry);t.dropCrate('ko');
+  assert.equal(t.carry,null);assert.equal(actor.carryK,0);assert.equal(mm.netState().mc[0],2);
 });

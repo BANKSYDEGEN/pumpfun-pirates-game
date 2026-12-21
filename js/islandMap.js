@@ -218,7 +218,10 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     }
     for (const c2 of st.crew || []) { const [a, b] = T(c2.x, c2.z); if (out(a, b)) continue; const r = Math.max(3.2, sz * 0.32); // [v340] BANKSY t1802u: crew = GREEN diamonds (was cyan)
       ctx.fillStyle = '#2fd866'; ctx.strokeStyle = '#082412'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(a, b - r); ctx.lineTo(a + r, b); ctx.lineTo(a, b + r); ctx.lineTo(a - r, b); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    const contrabandMark = (a,b,r) => { ctx.save(); ctx.translate(a,b); ctx.fillStyle='#f5a942';ctx.strokeStyle='#381b0c';ctx.lineWidth=1.6;ctx.fillRect(-r,-r,r*2,r*2);ctx.strokeRect(-r,-r,r*2,r*2);ctx.beginPath();ctx.moveTo(-r,-r);ctx.lineTo(r,r);ctx.moveTo(r,-r);ctx.lineTo(-r,r);ctx.stroke();ctx.restore(); };
+    if(st.crateTarget) { const [a,b]=T(st.crateTarget.x,st.crateTarget.z); if(!out(a,b)) contrabandMark(a,b,Math.max(5,sz*.65)); }
     for (const p of st.peers || []) { const [a, b] = T(p.x, p.z); if (out(a, b)) continue; const r = Math.max(4, sz * 0.46); // [v340] squad GREEN, other players BLACK + cream rim
+      if(p.crate) { contrabandMark(a,b,r+1.5); continue; }
       const sq = !!p.squad; // squadmate: dark edge + white ring + GREEN · other player: dark hairline + light rim + BLACK (reads on water AND sand / parchment)
       ctx.fillStyle = '#161616'; ctx.beginPath(); ctx.arc(a, b, r + (sq ? 1.2 : 1.3), 0, 7); ctx.fill();
       ctx.fillStyle = sq ? '#ffffff' : '#f5efe0'; ctx.beginPath(); ctx.arc(a, b, r, 0, 7); ctx.fill();
@@ -228,6 +231,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     const pin=waypoint.current; if(pin){const [a,b]=T(...toH(pin.x,pin.z)); if(!out(a,b))drawBuildingPin(ctx,pin,footProject(T),Math.max(6,sz*.7));}
     if (st.me) { const [a, b] = T(st.me.x, st.me.z), s = sz * (st.me.foot ? 0.85 : 1); ctx.save(); ctx.translate(a, b); ctx.rotate(Math.PI - st.me.yaw);
       ctx.fillStyle = th.me; ctx.strokeStyle = th.ink === '#e6f2ff' ? '#06264f' : th.ink; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s * 0.7, s * 0.75); ctx.lineTo(0, s * 0.35); ctx.lineTo(-s * 0.7, s * 0.75); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+    if(st.me?.crate) { const [a,b]=T(st.me.x,st.me.z);contrabandMark(a+sz*.8,b+sz*.65,Math.max(3.5,sz*.36)); }
     // [v678] BANKSY t3055u: nametags on other REAL players' minimap dots (ships + on-foot pirates; AI / crew stay unnamed, you are the centre arrow).
     // Bold cream text (squad = light green) with a heavy dark outline + soft dark pill so it reads over water, sand and parchment.
     // Long names trimmed, kept inside the round radar, and a tag that would overlap an earlier one moves above its dot (or is skipped).

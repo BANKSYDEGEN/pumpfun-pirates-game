@@ -66,7 +66,9 @@ export const crateGold = (tier) => CRATE.tiers[tier]?.gold | 0;
 // cutthroat pays only when the haul crossed >= pvpMeters of PvP ground (outside the Island Safe Zone)
 export const crateEarned = (tier, pvpMeters = 0) => tier === 'cutthroat' ? (pvpMeters >= CRATE.tiers.cutthroat.pvpMeters ? crateGold('cutthroat') : crateGold('standard')) : crateGold(tier);
 export const ZIP_BLOCK_MSG = 'Too heavy for the zipline! Haul the crate on foot.';
-export const crateBanner = (buyer) => `📦 Hauling Contraband Crate → ${buyer} (80% speed · Ziplines disabled)`;
+export const crateBanner = (buyer) => `📦 Hauling Contraband → ${buyer} (80% speed · Weapons & ziplines disabled)`;
+// Windmill door: tower (122.4,-314), door face z=-316.73; stand clear of the circular tower collider.
+export const SMUGGLER_DOOR = Object.freeze({ x: 122.4, z: -318.25, r: 2.05 });
 
 // ---------------- 4. DIVING / CRAB POTS / MINING ----------------
 const k60 = (s) => (MM_FAST ? Math.max(1, Math.round(s / 60)) : s);

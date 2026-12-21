@@ -433,6 +433,18 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       if (B.head) B.head.quaternion.premultiply(_reaction.setFromEuler(
         _angle.set(-.65*angle, .08*shock, (bone ? -.17 : -.085)*shock)));
     }
+    if (R.obj?.userData?.smugglerCarry && !st.down) {
+      const crate=R.obj.getObjectByName('mm_carried_crate');
+      if (crate?.visible) {
+        // The female rig has a narrower shoulder span and taller torso.
+        crate.position.y=R.v4?.female ? .75 : .66; crate.scale.x=R.v4?.female ? .85 : 1; crate.scale.y=R.v4?.female ? .9 : 1;
+        R.fig.updateWorldMatrix(true,false); R.fig.getWorldQuaternion(_rootQ); crate.updateWorldMatrix(true,false);
+        const hand=R.v4?.v7 ? .15 : 0;
+        reachArm(B.uL,B.fL,_gT.set(.30,.13,-.16).applyMatrix4(crate.matrixWorld),1,1,null,hand);
+        reachArm(B.uR,B.fR,_gT.set(-.30,.13,-.16).applyMatrix4(crate.matrixWorld),-1,1,null,hand);
+        return;
+      }
+    }
     if (st.w <= .001) return;
     R.fig.updateWorldMatrix(true, false); R.fig.getWorldQuaternion(_rootQ); const k = st.w;
     if (st.zone === Z_PIT && R.v4?.v7 && V7_SWORD_ON) v7Fight(R);
@@ -554,17 +566,19 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   let stanceSig = '';
   function drawStance(show) {
     const safeLock = !!(isleSafe._isleSafe && !me.arena);
+    const hauling = !!walker.w.carryK;
     const pd = padActive();
     const lv = me.stance === Z_RANGE ? myLv() : 0; // [musket-levels] the drawn musket's level, in its rarity colour
-    const sig = show ? `${me.stance}|${me.arena}|${me.down > 0}|${safeLock ? 1 : 0}|${pd ? padGlyph('X') : weaponKeyLabel()}|${lv}` : '';
+    const sig = show ? `${me.stance}|${me.arena}|${me.down > 0}|${safeLock ? 1 : 0}|${hauling ? 1 : 0}|${pd ? padGlyph('X') : weaponKeyLabel()}|${lv}` : '';
     if (sig === stanceSig) return; stanceSig = sig;
     stanceBar.classList.toggle('on', !!show); if (!show) return;
     stanceBar.classList.toggle('safe-locked', safeLock);
-    stanceBar.querySelector('.bt-ico').textContent = STANCE_ICON[me.stance] || '🤚';
+    stanceBar.querySelector('.bt-ico').textContent = hauling ? '📦' : (STANCE_ICON[me.stance] || '🤚');
     { const b = stanceBar.querySelector('.bt-lv'); stanceBar.classList.toggle('lv', lv > 0); if (b && lv > 0) { const t = muskTierOf(lv); b.textContent = 'LV ' + lv; b.style.background = RARITY_COLOR[t] || '#c9c9c9'; b.title = `${t} musket · level ${lv}`; } }
     const tab = stanceBar.querySelector('.bt-tab');
-    if (tab) tab.textContent = pd ? padGlyph('X') : weaponKeyLabel(); stanceBar.title = `${pd ? padGlyph('X') : weaponKeyLabel()} · cycle Unarmed → Musket → Sword`; // [v340] keybind label // [t1734u] □ / X while a pad is in use
-    stanceBar.disabled = me.down > 0;
+    if (tab) tab.textContent = hauling ? 'HAUL' : pd ? padGlyph('X') : weaponKeyLabel(); stanceBar.title = `${pd ? padGlyph('X') : weaponKeyLabel()} · cycle Unarmed → Musket → Sword`; // [v340] keybind label // [t1734u] □ / X while a pad is in use
+    if(hauling) stanceBar.title='Hands full — deliver or drop the crate to use weapons';
+    stanceBar.disabled = me.down > 0 || hauling;
   }
   // Equip rules only. The existing outgoing/incoming hit validators still own
   // the dirt-vs-sanctuary boundary, teammate checks, reach and exit grace.
@@ -582,6 +596,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   const climbingRide = w => !!w.ride && (w.ridePose === 'ladder' || !w.ride.isZipline);
   function setStance(s, auto = false) {
     if (!STANCES_ON) return false; s = s | 0; if (s < 0 || s > 2 || me.down > 0) return false;
+    if (s && walker.w.carryK) { if (!auto) say('📦 YOUR HANDS ARE FULL',1100); return false; }
     if (s && (inHouse?.() || posed?.() || walker.w.freeSwimming || climbingRide(walker.w))) return false; // [bed-desk] no drawing a weapon in bed / at the desk
     if (s === Z_RANGE && swordOnlyArena(walker.w)) { if (!auto) say(duelLabel(walker.w.x, walker.w.z) + '<small>swords only here</small>', 1200); s = 1; }
     // [t1729u] Safe Zone: weapons stay holstered (arena pads exempt)
@@ -642,6 +657,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   // ---------- attacking ----------
   const fwd = (yaw, out) => out.set(Math.sin(yaw), 0, Math.cos(yaw));
   function attack() {
+    if (walker.w.carryK) { say('📦 YOUR HANDS ARE FULL',1100); return false; }
     if (ADM.frozen) return false; // [admin-menu] frozen by the owner (server-checked)
     if (!me.zone || me.down > 0 || !walker.active || inHouse?.()) return false;
     if (STANCES_ON && me.stance !== me.zone) return false;
@@ -697,6 +713,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function spark(x, y, z) { const p = new THREE.Vector3(x, y, z); for (let i = 0; i < 6; i++) puff(p, 0xfff1b0, 0.25, 0.25, new THREE.Vector3((Math.random() - 0.5) * 5, Math.random() * 4, (Math.random() - 0.5) * 5), true); puff(p, 0xffffff, 0.8, 0.12, new THREE.Vector3(), true); }
   // a musket ball (yours or a peer's replay): first thing along the line = a pirate (yours only), a target board, cover, or 60 m
   function shoot(R, x, z, yaw, mine) {
+    if (mine && walker.w.carryK) return;
     let aim = null; if (mine && tps?.on) { const s = tps.shotYaw(x, z); yaw = s.yaw; aim = s.aim; walker.w.yaw = yaw; } // [Timothy tps] the line through the crosshair's aim point
     const S = mine ? myW('musket') : ARENA.musket, f = fwd(yaw, new THREE.Vector3()), mz = muzzleWorld(R, new THREE.Vector3()); if (!mz.lengthSq()) mz.set(x, world.ground(x, z) + 1.3, z);
     let best = S.range, hit = null;
@@ -908,7 +925,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (me.down > 0) { me.down -= dt; if (me.downAt) { W.x = me.downAt[0]; W.z = me.downAt[1]; W.speed = 0; pirate.object.position.x = W.x; pirate.object.position.z = W.z; } if (me.down <= 0) respawn(); }
     me.guard = Math.max(0, me.guard - dt); me.cool = Math.max(0, me.cool - dt);
     if (STANCES_ON) { // [backpack-pvp] t1710u stances: arena = where you stand (pit / range), me.zone = what you hold
-      me.onFoot = true; if (me.stance && (inHouse?.() || posed?.() || climbingRide(W) || W.freeSwimming)) setStance(0, true); // [bed-desk] holster when you lie down / sit
+      me.onFoot = true; if (me.stance && (W.carryK || inHouse?.() || posed?.() || climbingRide(W) || W.freeSwimming)) setStance(0, true); // [bed-desk] holster when you lie down / sit
       const ar = me.down > 0 ? me.arena : zoneAt(W.x, W.z);
       if (ar !== me.arena) {
         me.arena = ar;
@@ -924,19 +941,19 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       if ((storyAt(W.x, W.z) && me.stance !== Z_PIT) || (me.stance === Z_RANGE && swordOnlyArena(W))) setStance(Z_PIT, true);
       // [t1729u] auto-holster to Unarmed inside Island Safe Zone (arena pads exempt)
       if (isleSafe._isleSafe && !me.arena && me.stance !== 0) setStance(0, true);
-      const held = me.down > 0 ? me.zone : me.stance;
+      const held = W.carryK ? 0 : me.down > 0 ? me.zone : me.stance;
       if (held !== me.zone) { cancelAttack(); me.zone = held; me.cool = 0; if (held !== Z_RANGE) tps?.off(); }
       footRegen(dt); // [t1724u] the ship rule: 20 s without a hit -> +5% every 4 s
       drawStance(walker.active && !inHouse?.());
     } else {
-    const z = me.down > 0 ? me.zone : zoneAt(W.x, W.z);
+    const z = W.carryK ? 0 : me.down > 0 ? me.zone : zoneAt(W.x, W.z);
     if (z !== me.zone) { if (z) { readSword(); me.lastZone = z; if (!me.zone) say(z === Z_PIT ? duelLabel(W.x, W.z) + '<small>' + (touch ? 'tap SWING' : 'R or click to swing') + ' · no rewards, just glory</small>' : rangeLabel + '<small>' + (tps ? (touch ? 'drag the right side to aim · hold AIM for sights · tap FIRE' : 'click where you want to shoot · hold RIGHT to zoom') : touch ? 'aim with the camera, tap FIRE' : 'aim with the camera · R or click to fire') + '</small>', 2200); } else leave(); cancelAttack(); me.zone = z; me.cool = 0; }
     }
     // my rig
     const st = mineR.st; st.reloadTime = Math.max(0,(st.reloadTime || 0)-dt); st.zone = me.zone; st.w += ((me.zone ? 1 : 0) - st.w) * Math.min(1, dt * 8); st.recoil = Math.max(0, st.recoil - dt * 5);
     if (me.hp < (st.hp0 ?? me.hp)) st.flinch = 1; st.hp0 = me.hp; st.flinch = Math.max(0, (st.flinch || 0) - dt * 4);   // [v7 sword fight] hit taken: a short lean back (pose only)
     if ((st.act || me.fireAt >= 0 || swordBuffer.pending) &&
-        (ADM.frozen || me.down > 0 || !walker.active || W.freeSwimming || climbingRide(W) || posed?.() || inHouse?.())) cancelAttack();
+        (ADM.frozen || W.carryK || me.down > 0 || !walker.active || W.freeSwimming || climbingRide(W) || posed?.() || inHouse?.())) cancelAttack();
     if (st.act) { const a = st.act; a.t += dt; if (!a.hit && a.t >= ARENA.sword.hitAt) { a.hit = true; swordHit(a.story); } if (a.t >= ARENA.sword.dur) st.act = null; }
     if (me.fireAt >= 0) { me.fireAt -= dt; if (me.fireAt < 0) shoot(mineR, W.x, W.z, W.yaw, true); }
     // Start at t=0 *after* advancing this frame. Presses cannot advance
@@ -955,10 +972,10 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (me.guard > 0 && mineR.fig) mineR.fig.visible = Math.floor(t * 12) % 2 === 0; else if (mineR.fig) mineR.fig.visible = true;
     // peers
     for (const [id, r] of peerR) { const p = fnet.peers.get(id); if (!p || p.pirate.object !== r.obj) { r.bar?.removeFromParent(); r.bar = null; r.ring?.removeFromParent(); r.ring = null; if (!p) peerR.delete(id); continue; } // [Emerly] body swapped: onPeer re-rigs it and keeps the seq / down edges (a KO is never missed)
-      hookBody(r); const s = r.st; s.reloadTime = Math.max(0,(s.reloadTime || 0)-dt); s.zone = p.ladder != null ? 0 : r.ba[0]; s.w += ((s.zone ? 1 : 0) - s.w) * Math.min(1, dt * 8); s.recoil = Math.max(0, s.recoil - dt * 5); r.guard = Math.max(0, r.guard - dt);
+      hookBody(r); const s = r.st; s.reloadTime = Math.max(0,(s.reloadTime || 0)-dt); s.zone = p.ladder != null || p.pirate.object.userData.smugglerCarry ? 0 : r.ba[0]; s.w += ((s.zone ? 1 : 0) - s.w) * Math.min(1, dt * 8); s.recoil = Math.max(0, s.recoil - dt * 5); r.guard = Math.max(0, r.guard - dt);
       { const hv = r.hpShown ?? r.ba[1]; if (hv < (s.hp0 ?? hv)) s.flinch = 1; s.hp0 = hv; s.flinch = Math.max(0, (s.flinch || 0) - dt * 4); }   // [v7 sword fight] their hit reaction (pose only)
       if (s.act) { s.act.t += dt; if (s.act.t >= ARENA.sword.dur) s.act = null; }
-      if (r.fireAt >= 0) { r.fireAt -= dt; if (r.fireAt < 0) shoot(r, p.x, p.z, p.yaw, false); }
+      if (r.fireAt >= 0) { r.fireAt -= dt; if (r.fireAt < 0 && !p.pirate.object.userData.smugglerCarry) shoot(r, p.x, p.z, p.yaw, false); }
       // [zipline-shoot] peer on a cable with musket drawn: left hand grips, right aims (matches local)
       if (p.fy != null && p.ladder == null) { zipGrip(p.pirate, true, 0, { free: s.zone === Z_RANGE ? 'R' : null }); }
       else { const zp = zipState(r); if (zp) zp.free = null; }

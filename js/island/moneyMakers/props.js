@@ -190,4 +190,4 @@ export function rumStall() {
   return g;
 }
 // ---- the skeleton enemies' parts are in enemies.js; the crate you carry ----
-export function carriedCrate() { const g = crateMesh(0.8); g.name = 'mm_carried_crate'; g.position.set(0, 1.05, -0.38); return g; }
+export function carriedCrate() { const g = crateMesh(0.68); g.name = 'mm_carried_crate'; g.position.set(0, 0.66, 0.31); g.scale.z = .66; return g; }

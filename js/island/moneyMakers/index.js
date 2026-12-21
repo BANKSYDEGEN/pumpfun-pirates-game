@@ -44,9 +44,8 @@ export const SITES = {
   arena: { x: 374, z: 106.5 },                                         // prize-fight foes still spawn on the coliseum concourse
   horde: { x: 374.5, z: 124, r: 7 },                                  // the Skeleton Horde ring on the concourse floor
   rum: inShop('rent_3', 'RUM IMPORTS') || { x: 297, z: 160, ry: -Math.PI / 2 },   // [v372] hill-street shop L2 (was the wharf)
-  // [smuggler-start-cannonhill] t2464u: Harbor Wharf pickup → Cannon Hill powder magazine door (battery.js MAG).
-  // Door faces deck-in; spot sits past the props strip + chart table (magAt(0, MAG.d/2+3.8) → harbor). Buyers / ROUTES unchanged.
-  crates: { wharf: { x: -678.15, z: 60.34, ry: -0.379, name: 'Cannon Hill' }, cove: { x: 1086, z: 430, ry: Math.PI / 2, name: "Smugglers' Cove" } },
+  // Both haul tiers start at the actual Gallows Rum Works mill door. Old sites no longer accept crates.
+  crates: { windmill: { x: toHarbor(C.SMUGGLER_DOOR.x,C.SMUGGLER_DOOR.z)[0], z: toHarbor(C.SMUGGLER_DOOR.x,C.SMUGGLER_DOOR.z)[1], ry: Math.PI, name: 'Gallows Windmill' } },
   buyers: { fort: { x: 474, z: 104, ry: Math.PI / 2, name: 'Fort Quartermaster' }, jungle: { x: 884, z: -228, ry: Math.PI / 2, name: 'Jungle Crate Drop' }, harbor: { ...(inShop('rent_4', 'HARBOR FENCE') || { x: 300, z: 140, ry: -Math.PI / 2 }), name: 'Harbor Fence' } },   // [v372] harbor fence: hill-street shop L3
   raiders: { x: 1096, z: 446, r: 9 }, stalkers: { x: 930, z: -300, r: 9 },
   dive: [{ id: 'wreck_a', x: 1135, z: 460, kind: 'chest', where: 'Dead Man\'s Cove wreck' }, { id: 'wreck_b', x: 1152, z: 448, kind: 'chest', where: 'Dead Man\'s Cove wreck' },
@@ -60,8 +59,8 @@ export const SITES = {
   mine: [{ id: 'iron', x: 975.1, z: 340.5, ry: Math.PI / 2, kind: 'iron' }, { id: 'saltpeter', x: 984.9, z: 344.5, ry: -Math.PI / 2, kind: 'saltpeter' }, { id: 'gold', x: 981.8, z: 349.7, ry: Math.PI, kind: 'gold' }],
 };
 export const ROUTES = [
-  { id: 'wharf_std', from: 'wharf', to: 'fort', tier: 'standard' }, { id: 'wharf_cut', from: 'wharf', to: 'jungle', tier: 'cutthroat' },
-  { id: 'cove_std', from: 'cove', to: 'jungle', tier: 'standard' }, { id: 'cove_cut', from: 'cove', to: 'harbor', tier: 'cutthroat' },
+  { id: 'windmill_std', from: 'windmill', to: 'harbor', tier: 'standard' },
+  { id: 'windmill_cut', from: 'windmill', to: 'harbor', tier: 'cutthroat' },
 ];
 const plotSpot = (c, door) => { // behind the cottage: centre - (door - centre) direction, 2.4 m past its back wall
   const dx = door.x - c.x, dz = door.z - c.z, d = Math.hypot(dx, dz) || 1, back = d + 2.6; return { x: c.x - dx / d * back, z: c.z - dz / d * back, ry: Math.atan2(dx, dz) }; };
@@ -169,12 +168,10 @@ export function createMoneyMakers(ctx) {
   // list as Rum Imports, in harbor coordinates, independent of visual LOD.
   const works = COAST_ON && spot('rum_works', 'rum_works',
     ...layout.footToHarbor(C.RUM_WORKS.x, C.RUM_WORKS.z), C.RUM_WORKS.r, 'GALLOWS RUM WORKS');
-  for (const [k, s] of Object.entries(SITES.crates)) { put(P.crateStack(k === 'cove' ? "COVE CONTRABAND" : 'CANNON HILL CONTRABAND'), s.x, s.z, s.ry); spot('crate_' + k, 'crate', s.x, s.z, 3.2, `SMUGGLER CRATES · ${s.name.toUpperCase()}`, { from: k }); }
+  const mill = SITES.crates.windmill;
+  spot('crate_windmill', 'crate', mill.x, mill.z, C.SMUGGLER_DOOR.r, 'WINDMILL · PICK UP CONTRABAND', { from: 'windmill' });
   const buyerMk = {};
-  // Retire the old jungle kiosk and barrels. The existing crate delivery
-  // point still has its conditional ring/beacon when a player carries a
-  // crate here; keep its authoritative route ID and coordinates unchanged.
-  for (const [k, s] of Object.entries(SITES.buyers)) { if (k !== 'jungle') fitted(s, () => put(P.buyerPost(s.name.toUpperCase(), k === 'fort' ? '#2a4a6a' : '#5a2a2a'), s.x, s.z, s.ry, s.y));
+  for (const [k, s] of Object.entries(SITES.buyers).filter(([k]) => k === 'harbor')) { fitted(s, () => put(P.buyerPost(s.name.toUpperCase(), '#5a2a2a'), s.x, s.z, s.ry, s.y));
     const ringM = put(P.ring(s.door ? 2.4 : C.CRATE.deliverR, 0xffcd77), s.x, s.z, 0, s.y); ringM.position.y += 0.08; const bc = put(P.beacon(), s.door ? s.door.x : s.x, s.door ? s.door.z : s.z, 0, s.door ? s.door.y : null); ringM.visible = bc.visible = false; buyerMk[k] = { ring: ringM, beacon: bc };
     spot('buyer_' + k, 'buyer', s.x, s.z, C.CRATE.deliverR, `${s.name.toUpperCase()} · DELIVER CRATE`, { to: k }); }
   // Deep lagoon free-swim exploration replaces its two timed stations.
@@ -194,7 +191,7 @@ export function createMoneyMakers(ctx) {
   // the crate on your back + dropped crates (yours / a peer's)
   const myCrate = P.carriedCrate(); myCrate.visible = false;
   const drops = new Map();  // key -> { o, x, z, tier, run, until, peer }
-  const peerCr = new Map(); // peer id -> mesh on their back
+  const peerCr = new Map(); // peer id -> mesh in their hands
 
   // ======================= enemies (PvE) =======================
   const pve = createEnemies({ root, ground: G, insideSafe: ctx.insideSafe, blocked: (x, z) => world.blocked(x, z), hordeFloor: hordeArena.full ? hordeArena.legal : null, me: () => ({ x: W().x, z: W().z, y: W().y, alive: walkerOn() && !(battle?.me?.down > 0) && !houses?.inHouse }),
@@ -209,7 +206,7 @@ export function createMoneyMakers(ctx) {
   function overwhelmed(kind) {
     const H = horde; if (H.on) { endHorde(false, 'the horde overwhelmed you'); }
     if (carry) dropCrate('ko');
-    const w = W(), s = kind === 'gladiator' || kind === 'captain' ? SITES.arena : kind === 'stalker' ? SITES.buyers.jungle : SITES.crates.cove; const x = s.x + 2, z = s.z + 2;
+    const w = W(), s = kind === 'gladiator' || kind === 'captain' ? SITES.arena : kind === 'stalker' ? SITES.buyers.jungle : { x: 1086, z: 430 }; const x = s.x + 2, z = s.z + 2;
     w.x = x; w.z = z; w.y = G(x, z); walker.snapCam?.(); battle.me.guard = 3;
     say('💀 OVERWHELMED<small>you crawl back to safety · no haul lost</small>', 2400);
   }
@@ -364,32 +361,43 @@ export function createMoneyMakers(ctx) {
   // ======================= 3. SMUGGLER CRATE RUNS =======================
   let carry = null; // { tier, route, to, run, t0, pvpM, lx, lz, buyer }
   function crateView(from) {
-    return { html: () => `<h2>📦 SMUGGLER CRATES</h2><div class="mm-sub">${SITES.crates[from].name} · haul one to a buyer · 80% speed · no ziplines · drop it if you're KO'd</div>${practiceNote()}`
+    return { html: () => `<h2>📦 SMUGGLER CRATES</h2><div class="mm-sub">${SITES.crates[from].name} · carry it to the Harbor Fence · 80% speed · weapons and ziplines disabled · drop it if you're KO'd</div>${practiceNote()}`
       + ROUTES.filter(r => r.from === from).map(r => { const b = SITES.buyers[r.to], d = Math.round(Math.hypot(b.x - SITES.crates[from].x, b.z - SITES.crates[from].z));
         return `<div class="mm-row"><div class="ic">${r.tier === 'cutthroat' ? '☠️' : '📦'}</div><div class="tx">${C.CRATE.tiers[r.tier].name}<small>→ ${b.name} · ${d} m${r.tier === 'cutthroat' ? ` · ${C.CRATE.tiers.cutthroat.pvpMeters} m+ through PvP ground or it pays ${gfmt(C.crateGold('standard'))}` : ''}</small></div><div class="g">${gfmt(C.crateGold(r.tier))}</div><button class="mm-btn ${r.tier === 'cutthroat' ? 'red' : ''}" data-a="take:${r.id}" ${carry ? 'disabled' : ''}>HAUL</button></div>`; }).join('')
       + `<div class="mm-note">${(api.st.crates | 0)}/${C.CRATE.perDay} paid hauls today</div>`,
-      act: (a) => { if (a.startsWith('take:')) { const r = ROUTES.find(x => x.id === a.slice(5)); ui.close(); takeCrate(r); } } };
+      act: (a) => { if (a.startsWith('take:')) { const r = ROUTES.find(x => x.id === a.slice(5)); ui.close(); const w = W(), s = SITES.crates[from]; if (walkerOn() && !houses?.inHouse && !w.freeSwimming && !(battle?.me?.down > 0) && Math.hypot(w.x-s.x,w.z-s.z) <= C.SMUGGLER_DOOR.r && Math.abs(w.y-G(s.x,s.z)) < 2.3) takeCrate(r); else say('RETURN TO THE WINDMILL DOOR'); } } };
   }
   function takeCrate(r, from = null) {
     if (carry || !r) return; const b = SITES.buyers[r.to]; const w = W();
     carry = { tier: r.tier, route: r.id, to: r.to, run: from?.run || rid('crate'), t0: performance.now(), pvpM: from?.pvpM || 0, lx: w.x, lz: w.z, buyer: b.name };
-    pirate.object.add(myCrate); myCrate.visible = true; w.carryK = C.CRATE.speedK; w.noZipline = true; buyerMk[r.to].ring.visible = buyerMk[r.to].beacon.visible = true;
+    pirate.object.add(myCrate); myCrate.visible = true; pirate.object.userData.smugglerCarry = true; w.carryK = C.CRATE.speedK; w.noZipline = true; buyerMk[r.to].ring.visible = buyerMk[r.to].beacon.visible = true;
     say(`📦 CONTRABAND ABOARD<small>deliver to the ${b.name}</small>`, 2200);
   }
-  function stopCarry() { const w = W(); if (carry) { buyerMk[carry.to].ring.visible = buyerMk[carry.to].beacon.visible = false; } carry = null; myCrate.visible = false; myCrate.removeFromParent(); w.carryK = 0; w.noZipline = false; }
+  function stopCarry() { const w = W(); if (carry) { buyerMk[carry.to].ring.visible = buyerMk[carry.to].beacon.visible = false; } carry = null; pirate.object.userData.smugglerCarry = false; myCrate.visible = false; myCrate.removeFromParent(); w.carryK = 0; w.noZipline = false; }
   function dropCrate(why2) { if (!carry) return; const w = W(); const key = 'me:' + carry.run; const o = P.crateMesh(1); put(o, w.x + 0.6, w.z + 0.6); const lb = P.label('☠ LOOT CRATE'); lb.position.y = 1.4; o.add(lb);
     drops.set(key, { o, x: w.x + 0.6, z: w.z + 0.6, tier: carry.tier, route: carry.route, run: carry.run, pvpM: carry.pvpM, until: performance.now() + C.CRATE.dropS * 1000, mine: true });
     stopCarry(); if (why2 === 'ko') say('📦 YOUR CRATE DROPPED<small>anyone can loot it for 3 minutes</small>', 2400); }
   async function deliver(to) { if (!carry || carry.to !== to) { say(carry ? `THE ${SITES.buyers[to].name.toUpperCase()} DOESN'T WANT THIS ONE<small>take it to the ${carry.buyer}</small>` : `${SITES.buyers[to].name.toUpperCase()}<small>bring a smuggler crate here</small>`); return; }
+    const w = W(), site = SITES.buyers[to];
+    if (!walkerOn() || houses?.inHouse || battle?.me?.down > 0 || Math.hypot(w.x-site.x,w.z-site.z)>C.CRATE.deliverR || Math.abs(w.y-(site.y ?? G(site.x,site.z)))>=2.5) { say('RETURN TO THE HARBOR FENCE COUNTER'); return; }
     const tier = carry.tier === 'cutthroat' && carry.pvpM < C.CRATE.tiers.cutthroat.pvpMeters ? 'standard' : carry.tier; const run = carry.run; stopCarry();
     const r = await api.call('isl_crate', { tier, run }); if (r?.ok) { api.st.crates = (api.st.crates | 0) + (r.retry ? 0 : (r.practice ? 0 : 1)); api.save(); api.onKill('salvage'); say(`📦 DELIVERED · +${gfmt(r.delta || C.crateGold(tier))}`, 2400); } else say(why(r)); }
   function tickCrate(dt) { if (!carry) return; const w = W(); const d = Math.hypot(w.x - carry.lx, w.z - carry.lz); if (d < 30 && !ctx.insideSafe?.(w.x, w.z)) carry.pvpM += d; carry.lx = w.x; carry.lz = w.z;
     if (w.ride || w.swim || w.body?.swim) { if (w.body?.swim) { dropCrate('water'); say('📦 THE CRATE SANK TO THE SHALLOWS<small>wade back and grab it</small>'); } } }
-  // the crate others see: on your back (1) or dropped (2) — netState mc: [state, x, z, tier 0/1, run]
+  // the crate others see: in your hands (1) or dropped (2) — netState mc: [state, x, z, tier 0/1, run]
   function netState() { if (carry) return { mc: [1, 0, 0, carry.tier === 'cutthroat' ? 1 : 0, carry.run.slice(-10)] }; const d = [...drops.values()].find(x => x.mine && x.until > performance.now()); return d ? { mc: [2, Math.round(d.x * 10) / 10, Math.round(d.z * 10) / 10, d.tier === 'cutthroat' ? 1 : 0, d.run.slice(-10)] } : {}; }
   const taken = new Set();
+  function syncPeerCrates() {
+    for (const [id, p] of fnet?.peers || []) {
+      let pc = peerCr.get(id);
+      if (p.pirate.object.userData.smugglerCarry) { if (!pc) { pc = P.carriedCrate(); peerCr.set(id,pc); } if (pc.parent !== p.pirate.object) p.pirate.object.add(pc); pc.visible = true; }
+      else if (pc) pc.visible = false;
+    }
+    for (const [id,pc] of peerCr) if (!fnet?.peers?.has(id)) { pc.removeFromParent(); peerCr.delete(id); }
+  }
   function onPeer(m) { if (!m || typeof m.i !== 'string') return; const p = fnet?.peers?.get(m.i); const mc = Array.isArray(m.mc) && m.mc.length === 5 ? m.mc : null;
-    // their crate on their back
+    if (p) p.pirate.object.userData.smugglerCarry = mc?.[0] === 1;
+    // their crate in their hands
     let pc = peerCr.get(m.i); if (mc && mc[0] === 1 && p?.pirate?.object) { if (!pc) { pc = P.carriedCrate(); peerCr.set(m.i, pc); } if (pc.parent !== p.pirate.object) p.pirate.object.add(pc); pc.visible = true;
       for (const [k, d] of drops) if (d.mine && k.endsWith(String(mc[4]))) { root.remove(d.o); drops.delete(k); say('📦 A PIRATE TOOK YOUR DROPPED CRATE'); } }
     else if (pc) pc.visible = false;
@@ -399,7 +407,7 @@ export function createMoneyMakers(ctx) {
     else if (ex) { root.remove(ex.o); drops.delete(key); } }
   function tickDrops() { const now = performance.now(), w = W(); for (const [k, d] of drops) { if (now > d.until) { root.remove(d.o); drops.delete(k); continue; } d.o.rotation.y += 0.01;
       if (!carry && !w.freeSwimming && walkerOn() && Math.hypot(w.x - d.x, w.z - d.z) < C.CRATE.pickR) { root.remove(d.o); drops.delete(k); if (d.peer) taken.add(d.run);
-        const from = d.mine ? (d.route ? ROUTES.find(r => r.id === d.route) : null) : null; const route = from || ROUTES.find(r => r.tier === d.tier && r.from === (d.x > 700 ? 'cove' : 'wharf')) || ROUTES[0];
+        const from = d.mine ? (d.route ? ROUTES.find(r => r.id === d.route) : null) : null; const route = from || ROUTES.find(r => r.tier === d.tier) || ROUTES[0];
         takeCrate(route, { run: d.mine ? d.run : rid('loot'), pvpM: d.pvpM || 0 }); say(`📦 LOOTED A CONTRABAND CRATE<small>deliver to the ${SITES.buyers[route.to].name}</small>`); } } }
 
   // ======================= 4. DIVING / CRAB POTS / MINING =======================
@@ -623,6 +631,7 @@ export function createMoneyMakers(ctx) {
     }
     if (ui.view?.works && (!onFoot || !atWorks())) ui.close();
     if (!onFoot) { diver.stop(); if (wasOn) { wasOn = false; if (carry) dropCrate('aboard'); endHorde(false, 'you went aboard'); pve.clear(); ui.setHud(''); } return; }
+    syncPeerCrates();
     if (!wasOn) { wasOn = true; api.refresh().then(() => labels()).catch(() => {}); }
     tickCamps(dt); pve.tick(dt); tickHorde(); tickCrate(dt); tickDrops(); swinging = Math.max(0, swinging - dt);
     acc += dt; if (acc > 0.5) { acc = 0; labels();
@@ -640,5 +649,5 @@ export function createMoneyMakers(ctx) {
     takeCrate: (id) => takeCrate(ROUTES.find(r => r.id === id)), dropCrate, deliver, startHorde, endHorde, startDive, pryTap, usePot, usePlot, mineAt, interact, sell,
     setBoard(b) { board = { wanted: b.wanted || [], duels: b.duels || [], claims: b.claims || [] }; wanted.userData.setPosters(board.wanted.slice(0, 3)); },
     ff(sec) { for (const t of Object.values(api.st.timers)) t.t0 -= sec * 1000; api.save(); labels(); }, labels };
-  return { interact, tick, prizeFightActive: () => !!duel.id && duel.status === 'live', diveActions: diver.actions, cancelDive: diver.stop, openBoard, openColiseum, netState, onPeer, root, api, ui, clear: () => tick(0, false) };
+  return { interact, tick, crateTarget: () => carry ? SITES.buyers[carry.to] : null, prizeFightActive: () => !!duel.id && duel.status === 'live', diveActions: diver.actions, cancelDive: diver.stop, openBoard, openColiseum, netState, onPeer, root, api, ui, clear: () => tick(0, false) };
 }
