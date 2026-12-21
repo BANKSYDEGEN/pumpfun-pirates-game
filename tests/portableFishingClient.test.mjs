@@ -18,11 +18,13 @@ for(const c of [fake(-205,-72,20.8),fake(-212,-224,68),fake(700,700,3,'ship_deck
  assert.equal(findPortableCast({...c.me,speed:1},c),null);assert.equal(findPortableCast({...c.me,swimming:true},c),null);assert.equal(findPortableCast(c.me,{...c,water:()=>null}),null);
  });
 }
-test('confirmed bite and one landing, exact same mode/context, no fallback on failure',async()=>{
- let time=0, enabled=true;let c=fake(-205,-72,20.8),requests=[],toasts=[];
- const f=createPortableFishing({context:()=>c,eligible:()=>enabled,getIdentity:()=> 'pirate',now:()=>time,toast:x=>toasts.push(x),request:async(action,body)=>{requests.push({action,body});return action==='inv_fish_bite'?{ok:true,mode:'pole',zone:body.cast.zone,platform:body.cast.platform,ticket:'signed'}:{ok:true,mode:'pole',zone:body.cast.zone,platform:body.cast.platform,item:'fish:perch',cm:32};}});
- f.tick();assert.equal(f.label(),'CAST FISHING POLE');await f.press();assert.equal(f.phase,'wait');await f.press();assert.equal(requests.length,1);time=2300;f.tick();await f.press();assert.equal(requests.length,2);assert.equal(requests[1].body.ticket,'signed');assert.equal(requests[0].body.cast.sessionId,requests[1].body.cast.sessionId);assert.ok(toasts.at(-1).includes('MOSSY PERCH'));await f.press();assert.equal(requests.length,2);
- time=6000;f.tick();await f.press();enabled=false;f.tick();assert.equal(f.phase,'idle');
+test('confirmed bite, real green-zone fight and one matching landing',async()=>{
+ let time=0, enabled=true;let c=fake(-205,-72,20.8),requests=[],toasts=[],state;
+ const f=createPortableFishing({context:()=>c,eligible:()=>enabled,getIdentity:()=> 'pirate',now:()=>time,random:()=>.5,onFrame:x=>state=x,toast:x=>toasts.push(x),request:async(action,body)=>{requests.push({action,body});return action==='inv_fish_bite'?{ok:true,mode:'pole',zone:body.cast.zone,platform:body.cast.platform,ticket:'signed',rarity:'common'}:{ok:true,mode:'pole',zone:body.cast.zone,platform:body.cast.platform,item:'fish:perch',cm:32};}});
+ f.tick();assert.equal(f.label(),'CAST FISHING POLE');await f.press();assert.equal(f.phase,'wait');await f.press();assert.equal(requests.length,1);time=2500;f.tick();assert.equal(f.phase,'bite');await f.press();assert.equal(f.phase,'fight');assert.equal(requests.length,1);
+ for(let i=0;i<1450&&f.phase==='fight';i++){time+=10;f.tick();const q=state?.fight;if(q&&Math.abs(q.p-q.zc)<=q.zone/2&&time/1000-q.lastPull>=.21)await f.press();}
+ assert.equal(requests.length,2);assert.equal(requests[1].body.ticket,'signed');assert.equal(requests[0].body.cast.sessionId,requests[1].body.cast.sessionId);assert.ok(toasts.at(-1).includes('MOSSY PERCH'));await f.press();assert.equal(requests.length,2);
+ enabled=false;f.tick();assert.equal(f.phase,'idle');
 });
 test('missing or denied ticket never falls back to dock catch',async()=>{
  let c=fake(-205,-72,20.8),n=0;const f=createPortableFishing({context:()=>c,eligible:()=>true,getIdentity:()=> 'pirate',now:()=>0,request:async()=>{n++;return {ok:false};}});await f.press();assert.equal(f.phase,'idle');await f.press();assert.equal(n,1);

@@ -1,4 +1,5 @@
 import { createPortableFishing } from './portableFishing.js';
+import { createPortableFishingHud } from './portableFishingHud.js';
 import { confirmedRod, confirmedRodOwned } from '../collectionAuthority.js';
 import {createDeepTreasure, diveTelemetry} from './deepTreasure.js';
 import { createScubaOxygen, scubaExposure } from './scubaOxygen.js';
@@ -483,8 +484,8 @@ export async function createDock(ctx) {
     me.armed=!!battle?.stance;
     return {me,water:world.water,ground:world.ground,blocked:world.blocked,toFoot:(x,z)=>layout.harborToFoot(x,z),zone:(x,z,y)=>layout.FM.WATER_KIND.k||(Math.abs(y)<2.5?'sea':null)};
   }
-  let portableRod=null, fishingVisual=null;
-  function clearPortableVisual(){if(fishingVisual)fishingVisual.group.visible=false;}
+  let portableRod=null, fishingVisual=null, fishingHud=null;
+  function clearPortableVisual(){if(fishingVisual)fishingVisual.group.visible=false;fishingHud?.clear();}
   function showPortableVisual(me,p){
     if(!fishingVisual){
       const group=new THREE.Group();group.name='portable-fishing';scene.add(group);
@@ -496,10 +497,22 @@ export async function createDock(ctx) {
     const {group,bob,rod,line}=fishingVisual,dx=p.x-me.x,dz=p.z-me.z,h=Math.hypot(dx,dz);
     const start=new THREE.Vector3(me.x+dx/h*.35,me.y+1.05,me.z+dz/h*.35),end=new THREE.Vector3(me.x+dx/h*1.75,me.y+2.15,me.z+dz/h*1.75);
     rod.position.copy(start).lerp(end,.5);rod.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),end.clone().sub(start).normalize());rod.scale.y=start.distanceTo(end);
+    fishingVisual.tip=end.clone();fishingVisual.target=new THREE.Vector3(p.x,p.y,p.z);fishingVisual.castFrom=start.clone();fishingVisual.castAt=performance.now();fishingVisual.plopped=false;
     bob.position.set(p.x,p.y+.12,p.z);
     const a=line.geometry.attributes.position;a.setXYZ(0,end.x,end.y,end.z);a.setXYZ(1,p.x,p.y+.12,p.z);a.needsUpdate=true;line.geometry.computeBoundingSphere();group.visible=true;
   }
-  const portable=()=>portableRod ||= createPortableFishing({context:portableContext,eligible:confirmedRod,owned:confirmedRodOwned,equip:async()=>{const provider=(await import('../islandShop.js')).getShopProvider();await provider?.equip?.('gear','rod:fishing_pole');return confirmedRod();},ready:()=>{if(battle?.stance)battle.setStance(0,true);return !battle?.stance;},getIdentity:()=>{const id=ctx.pvp?.()?.myId;return typeof id==='function'?id():id;},toast,onCast:showPortableVisual,onClear:clearPortableVisual});
+  function updatePortableVisual(s){
+    const v=fishingVisual;if(!v?.group.visible)return;
+    const p=v.target,tip=v.tip,b=v.bob,q=Math.min(1,(performance.now()-v.castAt)/500);
+    const y=world.water(p.x,p.z)??p.y;
+    b.position.set(v.castFrom.x+(p.x-v.castFrom.x)*q,v.castFrom.y+(y-v.castFrom.y)*q+Math.sin(q*Math.PI)*2.1,p.z*q+v.castFrom.z*(1-q));
+    if(q===1&&!v.plopped){v.plopped=true;portableSignal('plop');}
+    if(q===1)b.position.y=y+(s.phase==='bite'?-.22-.10*Math.sin(s.age*25):s.phase==='fight'?-.07+.14*Math.sin(s.age*12):.12+.05*Math.sin(s.age*3));
+    const a=v.line.geometry.attributes.position;a.setXYZ(0,tip.x,tip.y,tip.z);a.setXYZ(1,b.position.x,b.position.y,b.position.z);a.needsUpdate=true;v.line.geometry.computeBoundingSphere();
+  }
+  const portableHud=()=>fishingHud ||= createPortableFishingHud({press:()=>portableRod?.press(),key:()=>padActive()?padGlyph('A')+' / '+padGlyph('R3'):touch?'TAP':'F / E'});
+  function portableSignal(name){ctx.sfx?.fish?.(name);if(name==='bite')padRumble(.6,.5,210);else if(name==='strain'||name==='snap')padRumble(.3,.6,160);else if(name==='reel'||name==='hook')padRumble(.25,.1,60);}
+  const portable=()=>portableRod ||= createPortableFishing({context:portableContext,eligible:confirmedRod,owned:confirmedRodOwned,equip:async()=>{const provider=(await import('../islandShop.js')).getShopProvider();await provider?.equip?.('gear','rod:fishing_pole');return confirmedRod();},ready:()=>{if(battle?.stance)battle.setStance(0,true);return !battle?.stance;},getIdentity:()=>{const id=ctx.pvp?.()?.myId;return typeof id==='function'?id():id;},toast,onCast:showPortableVisual,onClear:clearPortableVisual,onFrame:s=>{portableHud().show(s);updatePortableVisual(s);},onSignal:portableSignal,onCatch:c=>{portableHud().catch(c);ctx.sfx?.fish?.('catch',Math.max(0,['common','uncommon','rare','epic','legendary'].indexOf(c.rarity)));padRumble(.35,.22,150);}});
   function setActs(a, b, c = null, d = null) {
     // Keep Surface / Dive and boarding actions intact. The third prompt is
     // controller-accessible and the punch is also available with F or tap.
@@ -507,9 +520,10 @@ export async function createDock(ctx) {
     if(d?.tag==='sharkPunch')d=null;
     const punch=sharkPunchPrompt();
     if(punch){if(!c)c=punch;else if(!d){d=c;c=punch;}else if(!b)b=punch;else if(!a)a=punch;}
+    if(a?.tag==='portableFish')a=null;if(b?.tag==='portableFish')b=null;if(c?.tag==='portableFish')c=null;if(d?.tag==='portableFish')d=null;
     const label=portableRod?.label();
     if(label&&portableContext()){
-      const rod={label,key:'F',primary:!a||portableRod.phase!=='idle',fn:()=>portableRod.press()};
+      const rod={label,key:'F',tag:'portableFish',pad:a&&portableRod.phase==='idle'?'R3':'A',primary:!a||portableRod.phase!=='idle',fn:()=>portableRod.press()};
       // Keep boarding, story, and hull actions usable. An active cast can be reeled
       // with the primary interaction (controller A), F, or the touch button.
       if(portableRod.phase!=='idle'){if(!d)d=a;a={...rod,key:'E'};}
@@ -659,6 +673,7 @@ export async function createDock(ctx) {
     onPadMode(() => { uiSig = ''; setActs(actA, actB, actC, actD); if (battle) battle.padHud?.(); });
     const inCanoe = () => on && canoe?.mode === 'canoe'; // [v314] the canoe paddles on the walker stick + looks on the right stick
     registerPadDock({ on: () => on, onFoot: () => on && (onFoot || !!deckWalk || inCanoe()),
+      fishing:()=>!!portableRod?.label()&&!!portableContext(),fishingActive:()=>!!portableRod&&portableRod.phase!=='idle'&&!!portableContext(),fish:()=>{if(portableRod?.label()&&portableContext())portableRod.press();},
       prompts: () => [!!(actA && !actA.disabled && actA.fn), !!(actB && !actB.disabled && actB.fn && actB.pad !== 'Y'), !!(actC && !actC.disabled && actC.fn)], /* [shore-pad] a Y-only second prompt (LAUNCH CANOE / ANCHOR & CANOE) never answers X: X stays the anchor */ press: (i) => { if (game.state === 'playing' && !seaPend) press(i === 2 ? actC : i ? actB : actA); },
       // [v349] Cross / A = ENTER HULL while moored at a berth OR anchored at sea (not on foot / canoe / already inside)
       canEnterHull: () => !!(on && !seaPend && !onFoot && !deckWalk && !inCanoe() && !shipHull?.inHull && (docking.mode === 'docked' || (docking.mode === 'sea' && !!P()?.anchor))),

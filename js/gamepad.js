@@ -71,6 +71,8 @@ export const MAP = {
 // Map owns a separate button; Triangle never falls through to a map toggle.
 export function padAction(mode, button, snapshot = {}, ctx = {}) {
   if (mode === 'sea' || mode === 'foot') {
+    // R3 is the contextual fishing action near water; A hooks/reels an active cast.
+    if ((button===BTN.R3&&ctx.fishing)||(button===BTN.A&&ctx.fishingActive)) return 'fish';
     if (button === BTN.TOUCHPAD) return snapshot.hasTouchpad ? 'map' : null;
     if (button === BTN.START) return snapshot.hasTouchpad ? 'pause' : 'map|pause';
     // On pads using Start for the map, View/Create keeps settings reachable in Harbor.
@@ -296,10 +298,11 @@ export function initGamepad(opts = {}) {
     if (doc.classList.contains('pvp-spec') || opts.spectating?.()) return 'spec';
     return padHooks.dock?.onFoot?.() ? 'foot' : 'sea';
   }
-  function context() { const D = padHooks.dock; return { prompt: D?.prompts?.() || [false, false], area: !!D?.zone?.(), armed: !!D?.armed?.(), tps: !!D?.tps?.()?.on, harbor: !!D?.on?.(), invites: !!D?.hasInvites?.(), canEnterHull: !!D?.canEnterHull?.(), canGoAshore: !!D?.canGoAshore?.(), canLeaveHullDoor: !!D?.canLeaveHullDoor?.(), riding: !!D?.riding?.(), canCrouch: !!D?.canCrouch?.(), quests: !!D?.quests?.() }; }
+  function context() { const D = padHooks.dock; return { fishing:!!D?.fishing?.(),fishingActive:!!D?.fishingActive?.(),prompt: D?.prompts?.() || [false, false], area: !!D?.zone?.(), armed: !!D?.armed?.(), tps: !!D?.tps?.()?.on, harbor: !!D?.on?.(), invites: !!D?.hasInvites?.(), canEnterHull: !!D?.canEnterHull?.(), canGoAshore: !!D?.canGoAshore?.(), canLeaveHullDoor: !!D?.canLeaveHullDoor?.(), riding: !!D?.riding?.(), canCrouch: !!D?.canCrouch?.(), quests: !!D?.quests?.() }; }
 
   function doAction(a, down, m) {
     const hold = a.startsWith('+'), n = hold ? a.slice(1) : a, D = padHooks.dock;
+    if(n==='fish'){if(down)D?.fish?.();return;}
     if (n === 'promptA' || n === 'promptB') { if (down) { D?.press?.(n === 'promptA' ? 0 : 1); rumble(0.15, 0, 40); } return; }
     if (n === 'promptC') { if (down) { D?.press?.(2); rumble(0.15, 0, 40); } return; } // [pad-parity] the 3rd prompt (WEIGH ANCHOR, CHANGE SKIN…) had no pad button
     if (n === 'questLog') { if (down) { D?.questLog?.(); rumble(0.1, 0, 30); } return; }

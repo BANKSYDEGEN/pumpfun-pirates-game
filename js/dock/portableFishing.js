@@ -1,5 +1,5 @@
 // Portable fishing uses the deployed v112 server ticket contract, never a local catch.
-import { requestFishing, confirmedFish } from '../island/areas/fishTune.js';
+import { requestFishing, confirmedFish, TIERS, STRIKES, FIGHT_S, BITE_S, makeReelFight, stepReel, reelPull } from '../island/areas/fishTune.js';
 import { FISH } from '../inventory/catalog.js';
 
 export const CAST_MIN=1.5, CAST_MAX=18, MAX_SPEED=.35;
@@ -25,43 +25,70 @@ export function findPortableCast(me, {water,ground,blocked,toFoot,zone}){
   }
   return null;
 }
-export function createPortableFishing({context,request=requestFishing,toast=()=>{},now=()=>performance.now(),onCast=()=>{},onClear=()=>{},eligible=()=>false,owned=eligible,equip=async()=>false,ready=()=>true,getIdentity=()=>null}){
-  let phase='idle',seq=0,lastScan=-Infinity,preview=null,active=null,ticket=null,started=0,biteAt=0,identity=null,cooldown=0;
-  const reset=()=>{seq++;phase='idle';ticket=null;active=null;identity=null;onClear();};
+// Same skill rules as the legacy dock, but a portable cast always requires a
+// signed pole-mode ticket. No fallback to the old catch endpoint.
+export function createPortableFishing({context,request=requestFishing,toast=()=>{},now=()=>performance.now(),random=Math.random,onCast=()=>{},onClear=()=>{},onFrame=()=>{},onSignal=()=>{},onCatch=()=>{},eligible=()=>false,owned=eligible,equip=async()=>false,ready=()=>true,getIdentity=()=>null}){
+  let phase='idle',seq=0,lastScan=-Infinity,preview=null,active=null,ticket=null,started=0,biteAt=0,identity=null,cooldown=0,fight=null,tier=null,lastFrame=0,feedback='',feedbackUntil=0,phaseAt=0;
+  const reset=()=>{seq++;phase='idle';ticket=null;active=null;identity=null;fight=null;tier=null;feedback='';onClear();};
   function validActive(me){
     return !!me&&eligible()&&getIdentity()===identity&&me.platform===active?.platform&&Math.abs(me.speed)<=MAX_SPEED&&!me.moving&&!me.swimming&&!me.submerged&&!me.armed&&Math.hypot(me.x-active.x,me.z-active.z)<1.15&&Math.abs(me.y-active.y)<1.5;
   }
+  const setPhase=(p,n=now())=>{phase=p;phaseAt=n;};
+  const frame=(n=now())=>onFrame({phase,age:Math.max(0,(n-phaseAt)/1000),fight,tier,remaining:fight?Math.max(0,FIGHT_S-(n/1000-fight.t0)):phase==='bite'?Math.max(0,BITE_S-(n-biteAt)/1000):null,feedback:n<feedbackUntil?feedback:''});
+  function lose(message){onSignal('snap');reset();toast(message,2300);}
   function tick(){
     const n=now(),c=context();
     if(phase!=='idle'&&phase!=='equipping'&&!validActive(c?.me)){reset();preview=null;return;}
-    if(phase==='wait'&&n>=biteAt){phase='bite';toast('FISH ON! · REEL IN',1800);}
-    if(phase==='bite'&&n>biteAt+3000){reset();toast('THE FISH GOT AWAY',1600);}
+    if(phase==='wait'&&n>=biteAt){setPhase('bite',n);biteAt=n;onSignal('bite');}
+    if(phase==='bite'&&n>biteAt+BITE_S*1000){lose('THE FISH GOT AWAY · HOOK FASTER NEXT TIME');return;}
+    if(phase==='fight'){
+      if(n/1000-fight.t0>FIGHT_S||n-started>=28000){lose('THE FISH SHOOK THE HOOK');return;}
+      stepReel(fight,n/1000,Math.max(0,(n-lastFrame)/1000));lastFrame=n;
+    }
+    if(phase!=='idle'&&phase!=='equipping')frame(n);
     if(!owned()||!c){preview=null;return;}
     if(phase==='idle'&&n-lastScan>=(preview?300:650)){lastScan=n;preview=findPortableCast(c.me,c);}
+  }
+  async function land(){
+    if(phase!=='fight'||!ticket||fight?.got!==fight?.need)return;
+    const n=now(),c=context();
+    if(!validActive(c?.me)||n-started<1300||n-started>=28000){lose('CATCH WINDOW CLOSED · CAST AGAIN');return;}
+    setPhase('landing',n);frame(n);onSignal('landing');const serial=seq,cast=active.cast,landTicket=ticket;ticket=null;
+    const reply=await request('inv_fish_land',{mode:'pole',ticket:landTicket,cast:{zone:cast.zone,platform:cast.platform,sessionId:cast.sessionId}});
+    if(seq!==serial||phase!=='landing')return;
+    reset();const fish=reply?.mode==='pole'&&reply.zone===cast.zone&&reply.platform===cast.platform?confirmedFish(reply,FISH):null;
+    if(!fish){toast('CATCH NOT CONFIRMED · CHECK INVENTORY',2400);return;}
+    onCatch({...fish,name:FISH[fish.id].name,rarity:FISH[fish.id].rarity});toast(FISH[fish.id].name.toUpperCase()+' · '+fish.cm+' CM · IN YOUR INVENTORY',3500);
   }
   async function press(){
     const n=now(),c=context();
     if(phase==='idle'){
       if(!owned()||!c||n<cooldown)return;
       const found=findPortableCast(c.me,c);if(!found)return;
-      if(!eligible()){phase='equipping';identity=getIdentity();active={...c.me};const serial=++seq;const ok=await equip();if(seq!==serial)return;reset();if(ok&&eligible())toast('FISHING POLE EQUIPPED · CAST AGAIN',1800);else toast('EQUIP NOT CONFIRMED · CHECK YOUR CONNECTION',2200);return;}
+      if(!eligible()){setPhase('equipping',n);identity=getIdentity();active={...c.me};const serial=++seq;const ok=await equip();if(seq!==serial)return;reset();if(ok&&eligible())toast('FISHING POLE EQUIPPED · CAST AGAIN',1800);else toast('EQUIP NOT CONFIRMED · CHECK YOUR CONNECTION',2200);return;}
       if(!ready())return;
       identity=getIdentity();if(!identity)return;
       active={...c.me,cast:{...found.cast,sessionId:'rod_'+Math.random().toString(36).slice(2,13)}};
-      phase='casting';const serial=++seq;cooldown=n+4500;started=n;onCast(c.me,found.render);
+      setPhase('casting',n);const serial=++seq;cooldown=n+4500;started=n;onCast(c.me,found.render);onSignal('cast');frame(n);
       const reply=await request('inv_fish_bite',{mode:'pole',cast:active.cast});
       if(seq!==serial||phase!=='casting')return;
       if(!validActive(context()?.me)){reset();return;}
-      if(reply?.ok!==true||reply.mode!=='pole'||reply.zone!==active.cast.zone||reply.platform!==active.platform||typeof reply.ticket!=='string'||!reply.ticket){reset();toast(reply?.error==='fishing pole required'?'FISHING POLE NOT CONFIRMED · RE-EQUIP IN WARDROBE':reply?.code==='moving_platform'?'STOP MOVING TO CAST':reply?.code==='dry_land'||reply?.code==='zone_mismatch'?'CAST INTO OPEN WATER · ADJUST POSITION':'CAST NOT CONFIRMED · TRY AGAIN',2400);return;}
-      ticket=reply.ticket;started=now();biteAt=started+2200;phase='wait';toast('LINE CAST · WAIT FOR A BITE',1800);return;
+      if(reply?.ok!==true||reply.mode!=='pole'||reply.zone!==active.cast.zone||reply.platform!==active.platform||typeof reply.ticket!=='string'||!reply.ticket||!Object.hasOwn(TIERS,reply.rarity)){reset();toast(reply?.error==='fishing pole required'?'FISHING POLE NOT CONFIRMED · RE-EQUIP IN WARDROBE':reply?.code==='moving_platform'?'STOP MOVING TO CAST':reply?.code==='dry_land'||reply?.code==='zone_mismatch'?'CAST INTO OPEN WATER · ADJUST POSITION':'CAST NOT CONFIRMED · TRY AGAIN',2400);return;}
+      ticket=reply.ticket;tier=reply.rarity;started=now();biteAt=started+1800+random()*1200;setPhase('wait',started);frame(started);return;
     }
-    if(phase!=='bite'||!validActive(c?.me)||n-started<1300||n-started>28000)return;
-    phase='landing';const serial=seq,cast=active.cast,landTicket=ticket;ticket=null;
-    const reply=await request('inv_fish_land',{mode:'pole',ticket:landTicket,cast:{zone:cast.zone,platform:cast.platform,sessionId:cast.sessionId}});
-    if(seq!==serial||phase!=='landing')return;
-    reset();const fish=reply?.mode==='pole'&&reply.zone===cast.zone&&reply.platform===cast.platform?confirmedFish(reply,FISH):null;
-    if(!fish){toast('CATCH NOT CONFIRMED · CHECK INVENTORY',2400);return;}
-    toast(FISH[fish.id].name.toUpperCase()+' · '+fish.cm+' CM · IN YOUR INVENTORY',3500);
+    if(phase==='bite'){
+      if(!validActive(c?.me))return;
+      if(n-biteAt>BITE_S*1000){lose('THE FISH GOT AWAY · HOOK FASTER NEXT TIME');return;}
+      fight=makeReelFight(tier,n/1000,random);fight.lastPull=n/1000;lastFrame=n;setPhase('fight',n);onSignal('hook');feedback='HOOKED!';feedbackUntil=n+650;frame(n);return;
+    }
+    if(phase!=='fight'||!validActive(c?.me))return;
+    const result=reelPull(fight,n/1000,random);
+    if(result==='wait')return;
+    if(result==='expired'||result==='snap'){lose(result==='snap'?'SNAP! THE LINE BROKE':'THE FISH SHOOK THE HOOK');return;}
+    if(result==='miss'){feedback='LINE STRAIN';onSignal('strain');}
+    else{feedback=result==='perfect'?'PERFECT PULL!':'GOOD PULL';onSignal('reel');}
+    feedbackUntil=n+650;frame(n);
+    if(result==='land')return land();
   }
-  return {tick,press,reset,get phase(){return phase;},label(){return phase==='idle'?(preview&&now()>=cooldown?(eligible()?'CAST FISHING POLE':'EQUIP FISHING POLE'):null):phase==='equipping'?'EQUIPPING FISHING POLE…':phase==='casting'?'CASTING…':phase==='wait'?'WAIT FOR A BITE…':phase==='bite'?'REEL IN!':'LANDING FISH…';}};
+  return {tick,press,reset,get phase(){return phase;},label(){return phase==='idle'?(preview&&now()>=cooldown?(eligible()?'CAST FISHING POLE':'EQUIP FISHING POLE'):null):phase==='equipping'?'EQUIPPING FISHING POLE…':phase==='casting'?'CASTING…':phase==='wait'?'WAIT FOR A BITE…':phase==='bite'?'HOOK IT!':phase==='fight'?'REEL IN · HIT GREEN':'LANDING FISH…';}};
 }
