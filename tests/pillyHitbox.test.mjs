@@ -49,7 +49,7 @@ test('land patrol accepts edge shots and blade contact yet still checks safety, 
  const e={x:x+.7,z:z+2,hp:45,dead:0,K:{scale:1},pilly:{root:new T.Group(),hitRadius:radius}};
  let cover=false;
  const world={ground:()=>0,water:()=>null,blocked:()=>false,rayTrees:()=>cover?1:null};
- const patrol=createPillyPatrol({world,actor:()=>p,layout:{footToHarbor:(x,z)=>[x,z],harborToFoot:(x,z)=>[x,z]},enemies:()=>({root:new T.Group(),list:[e],damage:(q,n)=>{q.hp-=n;return true;}})});
+ const patrol=createPillyPatrol({sites:[PATROL_SITE],world,actor:()=>p,layout:{footToHarbor:(x,z)=>[x,z],harborToFoot:(x,z)=>[x,z]},enemies:()=>({root:new T.Group(),list:[e],damage:(q,n)=>{q.hp-=n;return true;}})});
  assert.equal(patrol.aimables().length,1);
  assert.equal(patrol.trace(x,z,F,1),null);
  assert.equal(patrol.trace(x,z,F,8,()=>false),null);

@@ -43,7 +43,7 @@ test('one mobile patrol wanders, hears missed shots, attacks after a warning, le
     const world={root:new THREE.Group(), ground:()=>0, water:()=>null, blocked:()=>false};
     let core, oBlocked=false;
     world.rayTrees=()=>oBlocked?1:null;
-    const patrol=createPillyPatrol({world,layout:{footToHarbor:(x,z)=>[x,z],harborToFoot:(x,z)=>[x,z]},
+    const patrol=createPillyPatrol({sites:[PATROL_SITE],world,layout:{footToHarbor:(x,z)=>[x,z],harborToFoot:(x,z)=>[x,z]},
       actor:()=>p,hurt:n=>taken.push(n),say:m=>warnings.push(m),low:true,
       enemies:ctx=>{core=createEnemies(ctx); const spawn=core.spawn; core.spawn=(...args)=>spawn(args[0],args[1],args[2],{...args[3],pilly:false});return core;}});
     const step=(n)=>{for(let i=0;i<n;i++)patrol.tick(.05,true);};
@@ -108,7 +108,7 @@ test('Pilly marksman fires a telegraphed bounded shot; sidestep, cover and safe 
     let core, trees=false, terrain=false, safe=false;
     const world={root:new THREE.Group(), ground:(x,z)=>terrain && Math.abs(x-hx-3)<.65 ? 4 : 0,
       water:()=>null, blocked:()=>false, rayTrees:()=>trees?1.8:null};
-    const patrol=createPillyPatrol({world,layout:{footToHarbor:(x,z)=>[x,z],harborToFoot:(x,z)=>safe&&x===p.x&&z===p.z?[-650,-250]:[x,z]},
+    const patrol=createPillyPatrol({sites:[PATROL_SITE],world,layout:{footToHarbor:(x,z)=>[x,z],harborToFoot:(x,z)=>safe&&x===p.x&&z===p.z?[-650,-250]:[x,z]},
       actor:()=>p,hurt:n=>hp.push(n),shot:(...v)=>shots.push(v),say:m=>warnings.push(m),low:true,
       enemies:ctx=>{core=createEnemies(ctx);const spawn=core.spawn;core.spawn=(k,x,z,o)=>spawn(k,x,z,{...o,pilly:false});return core;}});
     const step=(n)=>{for(let i=0;i<n;i++)patrol.tick(.05,true);};

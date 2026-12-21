@@ -1,4 +1,4 @@
-// Local hostile Pilly patrol in the open basin east of Gallows Hill. No rewards or network state.
+// Forty logical roaming Pilly across ten dry, contested camps. Only the nearest camp streams its four actors.
 import { inRaiderArc, pillyHitRadius, pillyAimCylinder, swordDisk, diskShot } from '../raiderMotion.js';
 import { createEnemies } from '../island/moneyMakers/enemies.js';
 import { pointInPoly } from '../island/safeZones.js';
@@ -6,20 +6,27 @@ import * as THREE from 'three';
 import { musketGeo } from '../onfoot/swords.js';
 
 export const PATROL_SITE = Object.freeze({
-  home: Object.freeze([206, -244]), // foot-world coordinates, away from the summit ruin and its quests
+  firstId: 0, home: Object.freeze([206, -244]), // foot-world coordinates, away from the summit ruin and its quests
   stops: Object.freeze([[198, -247], [211, -251], [216, -237], [203, -232]].map(Object.freeze)),
   leash: 24, wake: 52, sleep: 66, minSpawn: 19, hearing: 39,
 });
+// Stable IDs, fixed site centers and dry, unobstructed stops.
+const CENTERS = [[200,-140],[340,-120],[-340,-240],[-120,0],[20,-340],[-100,-420],[-260,-340],[120,-380],[240,180]];
+export const PATROL_SITES = Object.freeze([PATROL_SITE,...CENTERS.map(([x,z],i)=>Object.freeze({
+  ...PATROL_SITE, firstId:(i+1)*4, home:Object.freeze([x,z]),
+  stops:Object.freeze([[-8,-8],[8,-8],[8,8],[-8,8]].map(([dx,dz])=>Object.freeze([x+dx,z+dz])))
+}))]);
+export const PATROL_TOTAL = PATROL_SITES.reduce((n,s)=>n+s.stops.length,0);
 export const PATROL_SHOT = Object.freeze({ min:5.4, max:19, aim:.82, cooldown:3.8, halfWidth:.48, dmg:8 });
 export const PILLY_PATROL_ON = typeof location === 'undefined' || !/[?&]patrol=0(?:&|$)/.test(location.search);
 const STIR = 9, WINDUP = .48, TIMEOUT = 6.5;
 const distance = (p, x, z) => Math.hypot(p.x - x, p.z - z);
 
-export function createPillyPatrol({ world, layout, actor, hurt, say, shot, low = false, enemies = createEnemies }) {
+function createCamp({ world, layout, actor, hurt, say, shot, low = false, enemies = createEnemies, site, reward, expanded }) {
   if (!PILLY_PATROL_ON) return null;
-  const [hx, hz] = layout.footToHarbor(...PATROL_SITE.home);
-  const stops = PATROL_SITE.stops.map(p => layout.footToHarbor(...p));
-  const radius = PATROL_SITE.leash;
+  const [hx, hz] = layout.footToHarbor(...site.home);
+  const stops = site.stops.map(p => layout.footToHarbor(...p));
+  const radius = site.leash;
   const ring = (x, z) => Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x-hx,z-hz) <= radius;
   // Fixed world safety mask even with the global PvP debug override enabled.
   const outside = (x, z) => !pointInPoly(...layout.harborToFoot(x,z));
@@ -27,6 +34,7 @@ export function createPillyPatrol({ world, layout, actor, hurt, say, shot, low =
     !world.blocked(x,z,e?.x,e?.z) && (!e || Math.abs(world.ground(x,z)-world.ground(e.x,e.z)) < 0.65);
   const openActor = (p) => p && p.alive && ring(p.x,p.z) && outside(p.x,p.z) &&
     world.water(p.x,p.z) == null && world.deckAt?.(p.x,p.z) == null;
+  const respawnBySlot = new Map();
   let now = 0, spawnIn = 0, nextSpawn = 0, nextWarning = 0, nextSwingNotice = 0, gunMat;
   function clearDistance(x,y,z,dx,dy,dz,max) {
     let stop=world.rayTrees?.([x,y,z],[dx,dy,dz],.15,max-.15) ?? max;
@@ -128,24 +136,46 @@ export function createPillyPatrol({ world, layout, actor, hurt, say, shot, low =
     },
   });
   pve.root.name='local_pilly_patrol';
-  const clear = () => { if (pve.list.length) pve.clear(); };
+  const drops=[];
+  let coinGeo,coinMat;
+  function rewardDrop(e){
+    // Purely visual payout burst; the receipt has already credited Booty.
+    coinGeo ||= new THREE.CylinderGeometry(.15,.15,.047,10);
+    coinMat ||= new THREE.MeshStandardMaterial({color:0xf5b72f,metalness:.68,roughness:.38,emissive:0x493208});
+    const y=world.ground(e.x,e.z)+.6;
+    for(let i=0;i<3;i++){
+      const mesh=new THREE.Mesh(coinGeo,coinMat),a=i*2.4;
+      mesh.position.set(e.x,y,e.z);mesh.rotation.z=Math.PI*.5;mesh.name='pilly_reward_coin';
+      pve.root.add(mesh);drops.push({mesh,x:e.x,y,z:e.z,dx:Math.cos(a)*.7,dz:Math.sin(a)*.7,t:0});
+    }
+  }
+  function tickDrops(dt){
+    for(let i=drops.length-1;i>=0;i--){
+      const d=drops[i];d.t+=dt;
+      if(d.t>=1.15){d.mesh.removeFromParent();drops.splice(i,1);continue;}
+      const t=d.t/1.15;d.mesh.position.set(d.x+d.dx*t,d.y+Math.sin(t*Math.PI)*.9,d.z+d.dz*t);
+      d.mesh.rotation.y+=dt*7;d.mesh.scale.setScalar(1-Math.max(0,(t-.7)/.3));
+    }
+  }
+  const clear = () => { if (pve.list.length) pve.clear();for(const d of drops)d.mesh.removeFromParent();drops.length=0; };
   function tick(dt, active) {
     now+=dt;
     const p=active?actor():null;
-    if (!p || !p.alive || distance(p,hx,hz)>PATROL_SITE.sleep) { clear(); return; }
+    if (!p || !p.alive || distance(p,hx,hz)>(expanded?84:site.sleep)) { clear(); return; }
     const d=distance(p,hx,hz);
-    if (d<PATROL_SITE.wake && d>PATROL_SITE.minSpawn && now>=spawnIn && now>=nextSpawn && pve.list.length<(low?1:2)) {
+    if (d<(expanded?64:site.wake) && (expanded || d>site.minSpawn) && (expanded || now>=spawnIn) && now>=nextSpawn && pve.list.length<(expanded?4:low?1:2)) {
       nextSpawn=now+1;
       const ids=pve.list.length?[2,3,0,1]:[0,1,2,3];
       for (const i of ids) {
         const q=stops[i];
-        if (distance(p,...q)<PATROL_SITE.minSpawn || !walk(...q) || pve.list.some(e=>distance(e,...q)<4)) continue;
+        if (distance(p,...q)<(expanded?12:site.minSpawn) || (respawnBySlot.get(i)||0)>now || !walk(...q) || pve.list.some(e=>e.slot===i||distance(e,...q)<4)) continue;
         const e=pve.spawn('raider',...q,{home:[hx,hz],leash:radius,tag:'local_patrol'});
-        if (e) Object.assign(e, { route:(i+1)%stops.length, turnAt:now+10, alertUntil:0, wind:0, aim:null, fireAfter:now+1.25, marksman:!pve.list.some(n=>n!==e && n.marksman && !n.dead) });
+        if (e) Object.assign(e, { slot:i, spawnId:site.firstId+i, route:(i+1)%stops.length, turnAt:now+10, alertUntil:0, wind:0, aim:null, fireAfter:now+1.25, marksman:!pve.list.some(n=>n!==e && n.marksman && !n.dead) });
         break;
       }
     }
     if (pve.list.length) pve.tick(Math.min(.05,dt),now);
+    if(drops.length)tickDrops(dt);
     for(const e of pve.list) {
       if(e.dead || !e.pilly?.setWeaponPose) continue;
       const until=(e.flashUntil || 0)-now;
@@ -160,8 +190,8 @@ export function createPillyPatrol({ world, layout, actor, hurt, say, shot, low =
   }
   function hearShot(x,z) {
     const p=actor();
-    if (!p?.alive || !outside(x,z) || Math.hypot(x-hx,z-hz)>PATROL_SITE.hearing+radius) return;
-    for (const e of pve.list) if (distance(e,x,z)<PATROL_SITE.hearing) alert(e);
+    if (!p?.alive || !outside(x,z) || Math.hypot(x-hx,z-hz)>site.hearing+radius) return;
+    for (const e of pve.list) if (distance(e,x,z)<site.hearing) alert(e);
   }
   function trace(x,z,f,max, vOk) {
     const p=actor();
@@ -185,7 +215,29 @@ export function createPillyPatrol({ world, layout, actor, hurt, say, shot, low =
     }
     return hit;
   }
-  function hit({e},dmg,from='musket') { if (pve.list.includes(e) && !e.dead) { alert(e); if (pve.damage(e,dmg,from) && e.dead) spawnIn=now+48; } }
+  function defeated(e){spawnIn=now+48;respawnBySlot.set(e.slot,now+48);}
+  function hit({e},dmg,from='musket') {
+    if(!pve.list.includes(e)||e.dead)return;
+    alert(e);
+    if(!reward){if(pve.damage(e,dmg,from)&&e.dead)defeated(e);return;}
+    const p=actor();
+    if(!p?.alive||e.rewardBusy||!outside(p.x,p.z)||!outside(e.x,e.z))return;
+    e.rewardBusy=true;
+    const sample={spawn:e.spawnId,x:p.x,z:p.z,enemyX:e.x,enemyZ:e.z,weapon:from==='sword'?'sword':'musket',damage:Math.max(19,Math.min(21,Math.floor(dmg)))};
+    reward.hit(e,sample).then(r=>{
+      if(!pve.list.includes(e)||e.dead)return;
+      if(r?.ok===true && Number.isFinite(+r.hp)){
+        const hp=Math.max(r.dead===true?0:1,Math.min(e.max,+r.hp));
+        if(hp<e.hp){pve.damage(e,e.hp-hp,from);if(e.dead){defeated(e);if(r.dead===true&&Number(r.delta)===50)rewardDrop(e);}}
+        else if(hp>e.hp)e.hp=hp;
+      }else if(r?.cooldown){
+        respawnBySlot.set(e.slot,now+Math.max(1,Math.min(48,+r.cooldown||48)));
+        pve.remove(e);
+      }else if(r?.practice){
+        if(pve.damage(e,dmg,from)&&e.dead)defeated(e);
+      }
+    }).catch(()=>{}).finally(()=>{e.rewardBusy=false;});
+  }
   function sword(_walker,f,S) {
     // walker.w has no alive flag. Use the same live, eligible actor snapshot
     // as the musket trace, including the dock's respawn and grace checks.
@@ -217,4 +269,27 @@ export function createPillyPatrol({ world, layout, actor, hurt, say, shot, low =
       .map(e=>({x:e.x,z:e.z}));
   }
   return { tick, clear, hearShot, trace, hit, sword, aimables, visibleMarkers };
+}
+
+// Stream one camp at a time. The forty stable slots remain identical on all tiers.
+export function createPillyPatrol(opts) {
+  if(!PILLY_PATROL_ON)return null;
+  const sites=opts.sites||PATROL_SITES, expanded=sites.length>1;
+  if(!expanded)return createCamp({...opts,site:sites[0],expanded:false});
+  const centers=sites.map(site=>opts.layout.footToHarbor(...site.home)), camps=new Map();
+  let current=-1;
+  function clear(){for(const c of camps.values())c.clear();current=-1;}
+  function tick(dt,active){
+    const p=active?opts.actor():null;
+    if(!p?.alive){clear();return;}
+    const d=centers.map(([x,z])=>distance(p,x,z));
+    let nearest=d.indexOf(Math.min(...d));
+    if(current>=0&&d[current]<84&&(d[current]<60||d[nearest]+12>=d[current]))nearest=current;
+    if(d[nearest]>=84){clear();return;}
+    if(nearest!==current){if(current>=0)camps.get(current)?.clear();current=nearest;}
+    if(!camps.has(current))camps.set(current,createCamp({...opts,site:sites[current],expanded:true}));
+    for(const [id,c] of camps)c.tick(dt,id===current);
+  }
+  const invoke=(name,...args)=>camps.get(current)?.[name]?.(...args);
+  return {tick,clear,hearShot:(...a)=>invoke('hearShot',...a),trace:(...a)=>invoke('trace',...a)||null,hit:(...a)=>invoke('hit',...a),sword:(...a)=>!!invoke('sword',...a),aimables:()=>invoke('aimables')||[],visibleMarkers:()=>invoke('visibleMarkers')||[]};
 }

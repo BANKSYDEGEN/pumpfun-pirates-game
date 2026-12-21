@@ -12,7 +12,7 @@ test('local Pilly blips only show active, nearby, visible patrols and disappear 
   try{
     const [hx,hz]=PATROL_SITE.home, p={x:hx+42,y:0,z:hz,alive:true};let core, cover=false;
     const world={root:new THREE.Group(),ground:()=>0,water:()=>null,blocked:()=>false,rayTrees:()=>cover?1:null};
-    const patrol=createPillyPatrol({world,layout:{footToHarbor:(x,z)=>[x,z],harborToFoot:(x,z)=>[x,z]},actor:()=>p,low:true,
+    const patrol=createPillyPatrol({sites:[PATROL_SITE],world,layout:{footToHarbor:(x,z)=>[x,z],harborToFoot:(x,z)=>[x,z]},actor:()=>p,low:true,
       enemies:ctx=>{core=createEnemies(ctx);const spawn=core.spawn;core.spawn=(k,x,z,o)=>spawn(k,x,z,{...o,pilly:false});return core;}});
     patrol.tick(.05,true);
     const e=core.list[0];assert.ok(e);

@@ -124,7 +124,7 @@ test('patrol hostility is not triggered by a slash through a wall', async () => 
   const raider = { x, z: z + 2, hp: 45, alertUntil: 0 };
   const world = { ground: () => 0, water: () => null, blocked: () => true };
   const identity = (x, z) => [x, z];
-  const patrol = createPillyPatrol({
+  const patrol = createPillyPatrol({sites:[PATROL_SITE],
     world, actor: () => eligible ? { ...from, alive: true } : null, layout: { footToHarbor: identity, harborToFoot: identity },
     enemies: () => ({ root: {}, list: [raider], damage(e, n) { e.hp -= n; return true; } }),
   });

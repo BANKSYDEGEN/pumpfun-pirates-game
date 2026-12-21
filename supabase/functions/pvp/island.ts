@@ -10,6 +10,7 @@
 //   isl_duel_post { stake, name, reqId } / isl_duel_accept { duel, name, reqId } / isl_duel_settle { duel, result: won|lost|cancel }
 //   isl_bet { duel, side: r|b, amount, name, reqId }
 //   isl_horde { run, wave, reqId }            Skeleton Horde wave payout (60/90/120/160/220 + 300 champion, 1900 / day)
+//   isl_patrol_start / isl_patrol_hit        per-player roaming Pilly encounter, fixed 50 Booty receipt
 //   isl_crate { tier, run, reqId }            Smuggler crate delivery (standard 100 / cutthroat 220, 12 / day)
 //   isl_gather { src: dive|mine, spot, kind, reqId }   server-rolled pearls / doubloons / ore
 //   isl_timer_start { kind: crab|plot|still, slot, homegrown, reqId } / isl_timer_finish { kind, slot, reqId }
@@ -19,7 +20,7 @@ import { ttlMemo, ISLAND_BOARD_TTL_MS } from "./memo.ts"; // [cache-queue]
 import { playerError } from "./lib.ts";
 const islBoardMemo = ttlMemo<any>(ISLAND_BOARD_TTL_MS);
 export const ISLAND_ACTIONS = ["isl_state", "isl_board", "isl_contract", "isl_bounty_post", "isl_bounty_claim", "isl_duel_post", "isl_duel_accept",
-  "isl_duel_settle", "isl_bet", "isl_horde", "isl_crate", "isl_gather", "isl_timer_start", "isl_timer_finish", "isl_sell", "isl_quest"] as const;
+  "isl_duel_settle", "isl_bet", "isl_horde", "isl_crate", "isl_gather", "isl_timer_start", "isl_timer_finish", "isl_sell", "isl_quest", "isl_patrol_start", "isl_patrol_hit"] as const;
 export type IslandAction = (typeof ISLAND_ACTIONS)[number];
 
 // = js/island/moneyMakers/config.js + js/inventory/islandGoods.js (tests/v349IslandMoneyMakers.test.mjs keeps them in step)
@@ -117,6 +118,37 @@ export async function islandAction(c: Ctx, action: string, b: Record<string, unk
       case "isl_crate": {
         const tier = String(b.tier || ""), run = runOf(b.run); if (!CRATE_GOLD[tier] || !run) return c.json(400, { error: "bad request" }); if (!req) return needReq()!;
         return goldReply(c, who, await rpc(c, "pvp_isl_crate", { p_player: pid, p_tier: tier, p_run: run, p_req: req }));
+      }
+      case "isl_patrol_start":
+      case "isl_patrol_hit": {
+        // The player never supplies a payout amount or a death boolean.
+        // The service-only RPC owns the encounter UUID and health, and
+        // verifies its fixed site, authenticated presence, hit range/cadence
+        // and exactly-once gold receipt in one locked transaction.
+        const start = action === "isl_patrol_start";
+        const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 2000;
+        const net = b.net_id == null ? null : typeof b.net_id === "string" && /^[a-z0-9]{6,20}$/.test(b.net_id) ? b.net_id : "";
+        const spawn = b.spawn;
+        if (!req || !finite(spawn) || !Number.isInteger(spawn) || spawn < 0 || spawn >= 40 || !finite(b.x) || !finite(b.z) || net === "")
+          return c.json(400, { error: "bad request" });
+        const encounter = start ? null : uuidOf(b.encounter);
+        const damage = b.damage;
+        if (!start && (!encounter || !finite(b.enemyX) || !finite(b.enemyZ) || !["sword", "musket"].includes(String(b.weapon)) ||
+            !finite(damage) || !Number.isInteger(damage) || damage < 19 || damage > 21))
+          return c.json(400, { error: "bad request" });
+        const data = await rpc(c, "pvp_patrol_op", {
+          p_player: pid, p_op: start ? "start" : "hit", p_spawn: spawn, p_req: req, p_x: b.x, p_z: b.z, p_net: net,
+          p_encounter: encounter, p_enemy_x: start ? null : b.enemyX, p_enemy_z: start ? null : b.enemyZ,
+          p_weapon: start ? null : b.weapon, p_damage: start ? null : damage,
+        });
+        // invApi preserves the JSON body of a 2xx; expected encounter state
+        // (respawn, pending presence, stale or cadence) is not a transport error.
+        if (!data?.ok) {
+          const why = typeof data?.why === "string" ? data.why : "could not";
+          if (why === "bad request") return c.json(400, { error: why });
+          return c.json(200, { ok: false, error: why, hp: data?.hp, encounter: data?.encounter, dead: data?.dead, left_s: data?.left_s });
+        }
+        return Number(data.delta) > 0 ? goldReply(c, who, data) : c.json(200, { ...data, ok: true });
       }
       case "isl_gather": {
         const src = String(b.src || ""), spot = slotOf(b.spot), kind = String(b.kind || "");

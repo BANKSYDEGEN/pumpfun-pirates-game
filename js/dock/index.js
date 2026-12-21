@@ -76,6 +76,7 @@ import { LAGOON_LADDER, LAGOON_DOCK, lagoonDockY } from '../island/areas/lagoon.
 import { createBattle } from '../onfoot/battle.js'; // [Timothy] battle areas: SWORD PIT + MUSKET RANGE (cosmetic, no rewards)
 import { createLootBags } from './lootBags.js'; // [backpack-pvp] PvP plunder bags
 import { createPillyPatrol } from './pillyPatrol.js';
+import { createPatrolRewards } from './pillyRewards.js';
 import { buildSafeZoneMarks, buildDockBoundaryBuoys } from './safeZoneMarks.js'; // [backpack-pvp] sanctuary lanterns
 import { tickIsleSafe, graceLeft, SAFEZONES_ON, SAFE_GRACE_S, insideSafeZoneH, zoneAtH, isInsideColiseumH } from '../island/safeZones.js'; // [backpack-pvp]
 import { createCrewFight } from '../onfoot/crewFight.js'; // [backpack-pvp] t1706u crew mirror your attack on THEIR crew
@@ -431,7 +432,14 @@ export async function createDock(ctx) {
   // actual dive continuous; the controller is silent at full surface air.
   setInterval(sampleScuba,1000);
   const harborOn = () => on && inHarbor() && game.state === 'playing' && !shipHull?.inHull && !houses?.inHouse;
-  patrol = createPillyPatrol({ world, layout, low: LOW || touch, say: toast,
+  const patrolRewards=createPatrolRewards({
+    call:(a,b)=>ctx.pvp()?.inv?.call?.(a,b),
+    refreshPresence:()=>getPulse()?.kick(),
+    netId:()=>{const p=ctx.pvp?.();return typeof p?.myId==='function'?p.myId():p?.myId;},
+    credit:r=>{if(!r.owner&&Number.isFinite(+r.rev)&&+r.rev<(shopCache().rev??0))return;ctx.pvp()?.serverGold?.(+r.gold,{rev:r.rev??null,owner:!!r.owner});ctx.sfx?.coin?.();},
+    notify:toast,
+  });
+  patrol = createPillyPatrol({ world, layout, low: LOW || touch, say: toast, reward:patrolRewards,
     actor: () => {
       const w=walker.w;
       if (!harborOn() || !onFoot || !w.active || w.swim || zip?.riding || ladders?.climbing ||

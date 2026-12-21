@@ -102,7 +102,7 @@ test('patrol keeps its longer tell, reaches contact during the swing, and can be
     const [hx,hz] = PATROL_SITE.home;
     const actor = { x:hx+42,z:hz,y:0,alive:true }, hits = [];
     let core;
-    const patrol = createPillyPatrol({
+    const patrol = createPillyPatrol({sites:[PATROL_SITE],
       low:true, actor:()=>actor, hurt:n=>hits.push(n), world:{ root:new THREE.Group(),
         ground:()=>0, water:()=>null, blocked:()=>false },
       layout:{ footToHarbor:(x,z)=>[x,z],harborToFoot:(x,z)=>[x,z] },
