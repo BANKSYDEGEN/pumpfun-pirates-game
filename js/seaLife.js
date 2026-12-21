@@ -806,21 +806,48 @@ export function createCoastalWrecks({footRoot,FM,quality}){
     return {...q,i,name:'chunk_'+i+'_'+j};
   });
   let active=null, last=-Infinity, mesh=null, built=null, cached=null,geometry=null,revision=-1;
+  // Keep shallow wrecks as-is. Prebuild only the closest surveyed treasure site.
+  let visit=null,loading=false,waiting=null,claimed=()=>false;
+  const enhanced=typeof location!=='undefined'&&!/[?&](divegardens|freeswim|sailall)=0(?:&|$)/.test(location.search);
+  function prepare(q){
+    waiting=q;
+    if(visit){if(q)visit.prepare(q);else visit.clear();return}
+    if(!q||loading)return;
+    loading=true;
+    import('./dive/visit.js').then(mod=>{
+      visit=mod.createVisit(footRoot,low);if(waiting)visit.prepare(waiting);
+    }).catch(e=>console.warn('Using standard coastal wrecks',e));
+  }
+  function animate(cam,t){
+    if(!visit)return;
+    if(!active?.deepTreasure||!built?.treasure){visit.hide();return;}
+    mesh.visible=!visit.show(active,built.treasure,cam,t,claimed(active.id));
+  }
   function update(cam,t){
-    if(!cam||!Number.isFinite(t)||(t>=last&&t-last<.065))return;
+    if(!cam||!Number.isFinite(t))return;
+    if(t>=last&&t-last<.065){animate(cam,t);return}
+
     last=t;
     let near=null,d2=Infinity;
     if(cam.y<=24&&cam.y>-30)for(const q of sites){
       const d=(q.x-cam.x)**2+(q.z-cam.z)**2;
-      if(d<d2&&d<(q===active?34:28)**2){near=q;d2=d;}
+      if(d<d2&&d<(enhanced&&q.deepTreasure?(q===active?53:45):(q===active?34:28))**2){near=q;d2=d;}
     }
-    if(!near){active=null;if(mesh)mesh.visible=false;return;}
+    if(enhanced){
+      let closest=null;
+      if(cam.y<13 && cam.y>-30)for(const q of sites){
+        if(!q.deepTreasure)continue;
+        if((q.x-cam.x)**2+(q.z-cam.z)**2<(q===waiting?94:72)**2){closest=q;break}
+      }
+      if(closest!==waiting)prepare(closest);
+    }
+    if(!near){active=null;visit?.hide();if(mesh)mesh.visible=false;return;}
     const chunk=footRoot.getObjectByName(near.name), g=chunk?.geometry;
-    if(!chunk?.visible||!g?.attributes.position){active=null;if(mesh)mesh.visible=false;return;}
+    if(!chunk?.visible||!g?.attributes.position){active=null;visit?.hide();if(mesh)mesh.visible=false;return;}
     if(!built||cached!==near||geometry!==g||revision!==terrain.rev){
       const bed=reefBed(g,terrain,near.i);
       const next=bed?buildCoastalWreck(near,bed,FM,low):null;
-      if(!next){active=null;if(mesh)mesh.visible=false;return;}
+      if(!next){active=null;visit?.hide();if(mesh)mesh.visible=false;return;}
       if(!mesh){
         mesh=new T.Mesh(next.geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
         mesh.name='coastal_sunken_wreck';footRoot.add(mesh);
@@ -829,13 +856,17 @@ export function createCoastalWrecks({footRoot,FM,quality}){
       built=next;cached=near;geometry=g;revision=terrain.rev;
     }
     active=near;
-    mesh.visible=cam.y<26;
+    mesh.visible=cam.y<26;animate(cam,t);
   }
   function floor(x,z){
+    if(visit?.live)return visit.floor(x,z);
     if(!active||!built||(x-active.x)**2+(z-active.z)**2>55)return -Infinity;
     return built.floor(x,z);
   }
-  return {update,floor,treasure:()=>active&&mesh?.visible?built?.treasure||null:null};
+  return {update,floor,
+    diveBlocked:(x,y,z,camera)=>visit?.blocked(x,y,z,camera)??false,
+    setRecovered:fn=>{claimed=fn},
+    treasure:()=>active&&(mesh?.visible||visit?.live)?built?.treasure||null:null};
 }
 
 export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHeight, clock, setReefSchool }) {

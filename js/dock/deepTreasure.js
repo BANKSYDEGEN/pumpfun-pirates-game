@@ -69,5 +69,5 @@ export function createDeepTreasure({sample,call,notify,refresh,now=()=>Date.now(
     if(now()<retryAt)return {label:'CHECKING TREASURE…',disabled:true};
     return {label:'RECOVER TREASURE',key:'H',fn:claim};
   }
-  return {prompt,claim,reset};
+  return {prompt,claim,reset,unavailable};
 }

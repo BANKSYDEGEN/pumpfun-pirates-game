@@ -390,6 +390,7 @@ export async function createDock(ctx) {
     notify:(message)=>toast(message,2200),
     refresh:async(r)=>{mm?.api?.takeGoods?.(r);await mm?.api?.refresh?.();await inventory?.refresh?.();}
   });
+  world.setDiveRecovered?.(deepTreasure.unavailable);
   addEventListener('pfp-xp-identity',()=>deepTreasure.reset());
   const autoScuba=createAutoScuba({equip:async()=>{const m=await import('../islandShop.js'); if(confirmedScubaOwned()&&!confirmedScuba()) await m.getShopProvider()?.equip?.('gear','scuba:scuba_kit');}});
   let scubaLook=false, equipmentShopChecked=false;

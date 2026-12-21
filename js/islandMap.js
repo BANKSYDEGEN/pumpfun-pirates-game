@@ -16,6 +16,7 @@ import { shopIcon, drawShopIcon, getMapStyle, THEMES, SHOP_ICONS } from './mapIc
 import { VILLAGE_ON, VILLAGE_ROADS, ROAD_LABELS } from './island/village.js';   // [post-village]
 import { mapBuildings, drawBuildingFootprints, drawBuildingEmblems } from './mapBuildings.js';
 import { SAIL, SAIL_ALL } from './dock/canoe.js';
+import { DEEP_TREASURE_SITES } from './dock/deepTreasure.js';
 import { mapLandmarks, mapDocks } from './mapLandmarks.js'; // [minimap-themes] castle / fort / battle areas / shops / docks / D2 ruins from the island's own data
 import { mapSafeZoneRings, SAFEZONES_ON, insideSafeZone, SAFE_POLY } from './island/safeZones.js'; // [backpack-pvp] t1727u unified polygon
 import { GEO_LABELS, ISLAND_STREETS, locatePoint, streetLabelPose } from './islandGeography.js'; // [map-streets]
@@ -37,6 +38,71 @@ if (skullPin) skullPin.src = 'assets/skull_transparent.png';
 const GEO_POI = new Set(['skullpeak','falls','gallows','bridge','gate','cove','fort_flag','fort_spyglass']); // [map-streets] typography only — never icon these
 
 const MAPZOOM_ON = typeof location === 'undefined' || !/[?&]mapzoom=0(?:&|$)/.test(location.search); // [map-zoom] BANKSY 2:43 PM; &mapzoom=0 = old tap-anywhere-to-close, no zoom/pan
+// Show general dive locations only on the full sailing chart. No claim data,
+// exact chest coordinates, radar targets or routes through uncharted terrain.
+const DIVE_CHART_ON = SAIL_ALL && (typeof location === 'undefined' ||
+  !/[?&](?:coast|freeswim|coastalwrecks|divegardens)=0(?:&|$)/.test(location.search));
+const DIVE_AREAS = DEEP_TREASURE_SITES.map(({id,name,x,z}) => {
+  const kind = ['deep_storm','deep_siren','deep_crimson'].includes(id) ? 'CAVE'
+    : ['deep_east','deep_golden'].includes(id) ? 'REEF' : 'WRECK';
+  const title = id==='deep_east' ? 'EAST REEF' : name.toUpperCase();
+  return {x,z,kind,label:title.includes(kind) ? title : title+' · '+kind};
+});
+function diveBadge(c,x,y,r,kind) {
+  c.save(); c.translate(x,y); c.scale(r/10,r/10);
+  c.lineCap = c.lineJoin = 'round';
+  c.beginPath(); c.arc(0,0,10,0,Math.PI*2);
+  c.fillStyle='#073a40'; c.fill();
+  c.lineWidth=3; c.strokeStyle='#072a31'; c.stroke();
+  c.lineWidth=1.35; c.strokeStyle='#edc578'; c.stroke();
+  c.beginPath(); c.strokeStyle='#95fff0'; c.lineWidth=1.85;
+  if(kind==='REEF'){
+    c.moveTo(0,6); c.lineTo(0,-5.5);
+    c.moveTo(0,2); c.lineTo(-5,-1); c.lineTo(-5,-4);
+    c.moveTo(0,-1); c.lineTo(4,-3); c.lineTo(4,-5);
+    c.moveTo(0,4); c.lineTo(5,1); c.lineTo(5,-.5);
+    c.moveTo(-3,6); c.lineTo(3,6);
+  } else if(kind==='CAVE'){
+    c.moveTo(-6,4); c.lineTo(-5,-1); c.lineTo(-1,-5);
+    c.lineTo(3,-4); c.lineTo(6,4); c.lineTo(3,4);
+    c.quadraticCurveTo(0,-5,-3,4); c.closePath();
+  } else {
+    c.moveTo(-6,1); c.lineTo(-3,5); c.lineTo(3,5); c.lineTo(6,1); c.closePath();
+    c.moveTo(0,1); c.lineTo(-2,-6); c.lineTo(3,-4); c.lineTo(-1,-2);
+  }
+  c.stroke(); c.restore();
+}
+function diveLayer(c,project,k,dpr,zoom,hit,pushBox,inkLabel,cursor) {
+  const r = dpr * Math.min(10,5 + k/dpr*10), pad = r + 1.6*dpr;
+  const W = c.canvas.width, H = c.canvas.height;
+  let hover = '';
+  for (const q of DIVE_AREAS) {
+    const [x,y] = project(q.x,q.z);
+    if (x<pad || y<pad || x>W-pad || y>H-pad) continue;
+    // At overview scale the east reef can coincide with Crimson Wharf.
+    // Put its badge farther out to sea and lead back to the survey point.
+    const len = Math.hypot(q.x,q.z);
+    for (let i=0;i<=3;i++) {
+      const a=x+i*pad*q.x/len, b=y+i*pad*q.z/len;
+      const box=[a-pad,b-pad,a+pad,b+pad];
+      if(a<pad || b<pad || a>W-pad || b>H-pad || hit(box)) continue;
+      if(i){
+        c.save(); c.strokeStyle='#e5c682'; c.lineWidth=dpr;
+        c.beginPath(); c.moveTo(x,y); c.lineTo(a,b); c.stroke(); c.restore();
+      }
+      diveBadge(c,a,b,r,q.kind); pushBox(box);
+      if (cursor && Math.hypot(cursor[0]-a,cursor[1]-b)<=pad+2*dpr) hover=q.label;
+      if (zoom>=1.6 && k/dpr>=.22) {
+        const n = pad+6*dpr, size=12*dpr;
+        const right = (q.x>0 && W-a>165*dpr) || a<165*dpr;
+        if(!inkLabel(q.label,a+(right?n:-n),b,size,'#b4fff0',right?'left':'right'))
+          inkLabel(q.label,a,b+(q.z<0?-1:1)*(n+size*.5),size,'#b4fff0');
+      }
+      break;
+    }
+  }
+  return hover;
+}
 // Overlay panels float above the full-bleed canvas. Fit/zoom/pan use the unobstructed area.
 export function mapOverlayViewport(width, height, left = 0, right = 0) {
   const x0 = Math.min(Math.max(0,left),width*0.48), x1 = Math.max(x0+1,width-Math.max(0,right));
@@ -45,6 +111,7 @@ export function mapOverlayViewport(width, height, left = 0, right = 0) {
 export function createIslandMap({ world, layout, low, islands = null, paperSheet = null }) { // paperSheet() = the MAPS parchment chart (js/dock/treasureMap.js sheet())
   const waypoint = createBuildingWaypoint(); let revealPin = false;
   const FM = layout.FM, toF = layout.harborToFoot, toH = layout.footToHarbor;
+  const dives = DIVE_CHART_ON && !!FM.CO?.COAST_ON;
   const chart = createCaptainChart({ world, townToFoot:FM.townToWorld, footToHarbor:toH, enabled:!!FM.CO?.COAST_ON,
     revision:() => (FM.TERRAIN?.rev || 0) + ':' + (FM.ADMIN_COL?.ver || 0) });
   let chartChoice = 0;
@@ -400,6 +467,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       (MAPZOOM_ON ? '<div class="im-zoom" role="group" aria-label="Map zoom"><button type="button" class="im-zbtn" data-z="out" aria-label="Zoom out">−</button><button type="button" class="im-zbtn" data-z="in" aria-label="Zoom in">+</button><button type="button" class="im-zbtn" data-z="reset" aria-label="Recentre"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="display:block;margin:auto" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>' : '') +
       `<button class="im-x" aria-label="Close">✕</button></div><details class="im-building-key" open><summary aria-label="Toggle building key"><span class="im-key-toggle" aria-hidden="true">≡</span><span class="im-key-heading"><small>PLACES & LANDMARKS</small><strong>Places &amp; Routes</strong></span><span class="im-building-count"></span></summary><div class="im-pin-status"><span class="im-pin-label" role="status" aria-live="polite">Choose a place to pin it privately.</span><span class="im-chart-route" style="display:block;color:#f6daa4;font:12px/1.32 system-ui"></span><button type="button" class="im-pin-clear" disabled>Clear pin</button></div><div class="im-buildings" aria-label="Building key"></div></details><canvas role="img" aria-label="Island chart. Drag to pan; scroll or pinch to zoom."></canvas>` +
       '<details class="im-key"><summary class="im-legend-toggle">Legend</summary><span class="im-legend-item"><i style="background:#fff"></i>you </span><span class="im-legend-item"><i style="background:#ffcd77"></i>your ship </span><span class="im-legend-item"><i class="im-k-other" style="background:#0d0d10;box-shadow:0 0 0 2px #f5efe0,0 0 0 3px #161616"></i>other pirates </span><span class="im-legend-item"><i class="im-k-squad" style="background:#2fd866;box-shadow:0 0 0 2px #fff,0 0 0 3px #161616"></i>squad </span><span class="im-legend-item"><i class="im-k-crew" style="background:#2fd866;transform:rotate(45deg);border-radius:1px;box-shadow:0 0 0 1px #082412"></i>crew </span><span class="im-legend-item"><i style="background:#ffcd00"></i>Commodore </span><span class="im-legend-item"><i class="im-k-ai" style="background:#fa0d0d;box-shadow:0 0 0 1px #161616"></i>AI ships </span><span class="im-legend-item"><b style="color:#ff3b3b">✕</b> treasure </span><span class="im-legend-item"><i class="im-tr" style="background:#fa0d0d"></i>crimson trail </span><span class="im-legend-item"><i class="im-tr" style="background:#ffc93c"></i>doubloon trail </span><span class="im-legend-item"><i class="im-st"></i>steep (no way up) </span><span class="im-legend-item"><i style="background:rgba(94,178,246,.35);border:1.5px solid #14273f"></i>safe zone</span>' +
+      (dives ? '<span class="im-legend-item"><i style="background:#073a40;box-shadow:0 0 0 1px #edc578"></i>scuba sites</span>' : '') +
       (MAPZOOM_ON ? '<span class="im-padhint" hidden>L-stick pan · LT/RT zoom · D-pad choose stop · X pin/clear · A recentre · B close</span>' : '') + '</details>';
     document.body.appendChild(el); fc = el.querySelector('canvas'); locEl = el.querySelector('#im-you-loc'); curEl = el.querySelector('#im-cur-loc'); if (innerWidth <= 900) el.querySelector('.im-building-key').open = false; const legend = el.querySelector('.im-key'); if (legend && 'open' in legend) legend.open = innerWidth > 700; updateBuildingKey();
     el.querySelector('.im-pin-clear').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')e.stopPropagation();});
@@ -626,6 +694,8 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       pushBox([a - sz, b - sz, a + sz, b + sz]);
       if (showShopText) inkLabel(p.s[3], a + sz + 3, b, 11 * dpr, '#fff', 'left');
     }
+    const diveHover = dives && diveLayer(c,footProject(T),k,dpr,z,hit,pushBox,inkLabel,
+      curFX!=null ? T(...toH(curFX,curFZ)) : null);
     // District names (overview + zoomed)
     for (const gl of GEO_LABELS.filter(g => g.kind === 'district')) {
       const [a, b] = T(...toH(gl.x, gl.z));
@@ -664,7 +734,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     { const who = st.me || st.ship || null, me = who ? toF(who.x, who.z) : null; // [sea-map] at sea: your ship's location
       const you = me ? locatePoint(me[0], me[1], { onFoot: !!st.me?.foot }) : null;
       if (locEl) { const t = you ? ('📍 YOUR LOCATION: ' + you.callout) : ''; if (locEl.textContent !== t) locEl.textContent = t; }
-      if (curEl) { const cur = (curFX != null) ? locatePoint(curFX, curFZ, { onFoot: true }) : null; const t = cur ? ('CURSOR: ' + cur.callout) : ''; if (curEl.textContent !== t) curEl.textContent = t; } }
+      if (curEl) { const cur = (curFX != null) ? locatePoint(curFX, curFZ, { onFoot: true }) : null; const t = diveHover ? 'SCUBA · ' + diveHover : cur ? ('CURSOR: ' + cur.callout) : ''; if (curEl.textContent !== t) curEl.textContent = t; } }
   }
   // controller: left stick pan (foot m/s), LT/RT or right-stick Y zoom, Y recentre, B close — called from gamepad.js map mode
   function padTick(s) {

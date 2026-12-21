@@ -7,9 +7,10 @@ const key=(k,a,b)=>Number(!!(k[a]||k[b]));
 export const FREE_SWIM_ON=!(typeof location!=='undefined'&&/[?&]freeswim=0(?:&|$)/.test(location.search));
 export function createFreeSwim({ w, world, camera, low, swimSpeed, canExplore = () => true }) {
   const a={water:0,bed:0}, trial={water:0,bed:0}, path={water:0,bed:0}, current={x:0,z:0};
-  let depth=0,target=0,surfacing=false;
+  let depth=0,target=0,surfacing=false,overhead=false;
+  const solid=(x,y,z,eye=false)=>!!world.diveBlocked?.(x,y,z,eye);
   function reset() {
-    w.freeSwimming=false;depth=0;target=0;surfacing=false;
+    w.freeSwimming=false;depth=0;target=0;surfacing=false;overhead=false;
   }
   function waterCell(x,z,out) {
     const water=world.water?.(x,z);
@@ -69,7 +70,7 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, canExplore = 
         let moves=0;
         const tryMove=(x,z)=>{
           if(!canExplore(x,z)||!waterCell(x,z,trial)||Math.abs(trial.water-a.water)>.42||trial.water-trial.bed<MIN_DEPTH||
-             trial.bed+BED_GAP>w.y+.15||world.blocked(x,z))return false;
+             trial.bed+BED_GAP>w.y+.15||world.blocked(x,z)||solid(x,w.y,z))return false;
           w.x=x;w.z=z;a.water=trial.water;a.bed=trial.bed;return true;
         };
         for(let i=0;i<n;i++){
@@ -87,7 +88,17 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, canExplore = 
       const bottom=a.water-a.bed-BED_GAP,maxDepth=Math.min(bottom,MAX_DEPTH);
       depth=toward(depth,clamp(target,surfacing?FOOT_SWIM.float:EYE_UNDER,maxDepth),(surfacing?3.4:2.45)*dt);
       depth=Math.min(maxDepth,depth);
-      w.y=Math.max(a.bed+BED_GAP,a.water-depth);w.body.surf=a.water;
+      // The roof is a volume above the diver, never a fake rise in the seabed.
+      // Check vertical substeps too, including swell displacement and camera motion.
+      const wantY=Math.max(a.bed+BED_GAP,a.water-depth),delta=wantY-w.y;
+      const steps=Math.max(1,Math.ceil(Math.abs(delta)/.12));
+      let nextY=w.y;overhead=false;
+      for(let j=1;j<=steps;j++){
+        const y=w.y+delta*j/steps;
+        if(solid(w.x,y,w.z)){overhead=delta>0;break}
+        nextY=y;
+      }
+      w.y=nextY;depth=a.water-nextY;w.body.surf=a.water;
       if(surfacing&&depth<=FOOT_SWIM.float+.018){ reset();return 'surface'; }
       return 'swim';
     } finally {world.layer?.(null);}
@@ -105,7 +116,7 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, canExplore = 
       let bx=ax,bz=az,cy=eye,seen=0;
       for(let i=1;i<=n;i++){
         const r=len*i/n, x=ax-dx*r,z=az-dz*r,y=eye+Math.sin(pitch)*r*.60;
-        if(!canExplore(x,z)||!waterCell(x,z,path)||world.blocked(x,z)||y<path.bed+.20||y>path.water-.13)break;
+        if(!canExplore(x,z)||!waterCell(x,z,path)||world.blocked(x,z)||y<path.bed+.20||y>path.water-.13||solid(x,y,z,true))break;
         bx=x;bz=z;cy=y;seen=i;
       }
       camera.position.set(bx,cy,bz);
@@ -115,7 +126,7 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, canExplore = 
   }
   function prompts() {
     if (!w.freeSwimming) return null;
-    return {a:{label:surfacing?'SURFACING…':'SURFACE',key:'E',primary:true,fn:rise},
+    return {a:{label:surfacing?(overhead?'SWIM OUT TO SURFACE':'SURFACING…'):'SURFACE',key:'E',primary:true,fn:rise},
       b:canExplore(w.x,w.z)?{label:'DIVE DEEPER',key:'Q',fn:diveDeeper}:null};
   }
   return {canEnter,enter,rise,diveDeeper,reset,swimStep,view,prompts,get active(){return !!w.freeSwimming;},get depth(){return depth;},get rising(){return surfacing;}};
