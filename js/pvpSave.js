@@ -244,7 +244,7 @@ export async function mapDig(map, spot, profile) {
   if (!PVP_FN_URL) return { ok: false, error: 'offline' }; await ownerReady; const s = session(), ac = !s && !group && !ownerAll && acct();
   if (ac) await acctSyncNow(profile, 4000); else if (!s && !group && !ownerAll) await devSyncNow(profile, 4000);
   if (ac) acctHold(); // nothing in flight until the caller has added the dig gold to this save (its next save unholds)
-  try { const j = await api('map_dig', { ...(s ? { token: s.token } : { dk: deviceKey() }), map: String(map), spot: String(spot), mirror: true });
+  try { const j = await api('map_dig', { ...(s ? { token: s.token } : { dk: deviceKey() }), map: String(map), spot: String(spot), mirror: true, relicMuskets: true });
     if (ac) acctBoughtFor(-(j.gold | 0));
     if (j && j.loot && j.loot.item && !j.loot.dup && shop.gear) shop.gear = normalizeGearOwned([...shop.gear, String(j.loot.item)]); // [v152] chest item = owned now (server-granted)
     if (j && j.ok !== false && !j.error) signalProgressRefresh();

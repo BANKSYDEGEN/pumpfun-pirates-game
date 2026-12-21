@@ -11,8 +11,9 @@ export function decorateSword(mesh, id, look) {
 }
 export function decorateMusket(mesh, id, look) {
   stripAccMeshes(mesh); stripLegendaryOrnament(mesh);
+  applyLegendaryOrnament(mesh, 'musket', id, look?.musket || 'common', !!look?.gilded);
   if (look?.accBits) accMeshes(mesh, look.acc, id);
-  applyLegendaryOrnament(mesh, 'musket', id, look?.musket || 'common'); return mesh;
+  return mesh;
 }
 // the rank tint ({id, c, e, ei} | null) exactly as battle.js draws YOUR weapons (GILDED skin wins on the musket)
 export const swordTint = (look) => swordLook(look?.sword || 'common');

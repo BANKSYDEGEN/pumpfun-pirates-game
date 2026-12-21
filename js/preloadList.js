@@ -226,6 +226,7 @@ export const HARBOR_MODULES = [
   "js/islandShop.js",
   "js/kdCounter.js",
   "js/legendary/collection.js",
+  "js/legendary/firearms.js",
   "js/legendary/glimmer.js",
   "js/lootCard.js",
   "js/mapBuildings.js",

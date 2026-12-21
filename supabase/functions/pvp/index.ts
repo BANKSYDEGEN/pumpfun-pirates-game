@@ -739,7 +739,7 @@ Deno.serve(async (req) => {
         if (!who.owner && mr) drop = chestDrop(id, mr.tier);
         // [inventory] 036: ITEMS ONLY (no chest gold): valuables + maybe a weapon + the cosmetic (owned -> a sellable 'dup:' item)
         if (mr) { const { data: rf } = await db.from("pvp_flags").select("on_").eq("k", "rare_weapon_drops").maybeSingle();
-          const items = chestItems(id, mr.tier, holder, !!rf?.on_, await wishLucky(who.pid)); // [wish] a quiet tilt for 5 min after a fountain wish (039)
+          const items = chestItems(id, mr.tier, holder, !!rf?.on_, await wishLucky(who.pid), b.relicMuskets === true); // [wish] a quiet tilt for 5 min after a fountain wish (039)
           const { data: iv, error: ie } = await db.rpc("pvp_map_dig_inv", { p_player: who.pid, p_map: id, p_spot: spot, p_holder: holder, p_items: items, p_cosmetic: drop?.item ?? null, p_crew: !!drop?.crew, p_dup: dupItem(drop) });
           if (!ie) { if (!iv?.ok) return json(409, { error: iv?.why || "no treasure" });
             const loot = drop && iv.item ? { item: String(iv.item).slice(5), crew: !!iv.crew, dup: !!iv.dup, dup_gold: 0, dup_item: iv.dup_item ?? null, price: drop.price } : null;

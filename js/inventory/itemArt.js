@@ -1,4 +1,5 @@
 // Presentation-only: baked artwork loads only when an item is displayed (never precached).
+import { musketForKey } from '../legendary/firearms.js';
 const IMG = new URL('../../assets/items/', import.meta.url).href;
 const THUMBS = new URL('../../assets/pirates/thumbs/', import.meta.url).href;
 const MAP_TIER = { common: 'common', uncommon: 'common', rare: 'rare', epic: 'rare', legendary: 'legendary' };
@@ -12,6 +13,10 @@ export function itemImg(key, info) {
   if (info.kind === 'valuable' || info.kind === 'gunacc' || info.kind === 'part') return `${IMG}val_${p[1]}.webp`;
   if (info.kind === 'island') return `${IMG}isl_${p[1]}.webp`;
   if (info.kind === 'parrot') return `${IMG}${PARROT.has(info.color) ? info.color : 'parrot_green'}.webp`;
+  if (info.kind === 'weapon' && info.slot === 'musket' && info.rarity === 'legendary') {
+    const gun = musketForKey(key);
+    if (gun && gun.base === info.base) return gun.art;
+  }
   if (info.kind === 'weapon' && info.slot === 'sword' && info.rarity === 'legendary' &&
       ['rusty','cutlass','rapier','bone'].includes(info.base)) return IMG+'relic_'+info.base+'.webp';
   if (info.kind === 'weapon') return `${IMG}wpn_${info.slot}_${info.base}${info.rarity === 'legendary' ? '_legendary' : ''}.webp`;

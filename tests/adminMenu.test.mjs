@@ -205,13 +205,14 @@ import { KEY_RE as KRE } from '../js/inventory/catalog.js';
 }
 
 
-test('Admin pocket cannot generate any legendary-map-only sword, even for the owner', async () => {
+test('Admin pocket cannot generate any legendary-map-only sword or musket, even for the owner', async () => {
   const rpcCalls=[];
   const ctx={db:{rpc:async(...args)=>{rpcCalls.push(args);throw new Error('No issuance call may be made');}},
     whoAmI:async()=>({pid:OWNER,owner:true,wallet:null,raw:OWNER}),json:(status,body)=>new Response(JSON.stringify(body),{status})};
-  for(const base of ['rusty','cutlass','rapier','bone']){
+  const items=['rusty','cutlass','rapier','bone'].map(base=>`wpn:sword:${base}:legendary`).concat(['navy','blunder','dragoon','bone'].flatMap(base=>['','17','18','19','20'].map(lv=>`wpn:musket:relic_${base}:legendary${lv?':'+lv:''}`)));
+  for(const item of items){
     for(const target_pid of [OWNER,VICTIM]){
-      const r=await A.adminAction(ctx,'admin_pocket_give',{target_pid,item:`wpn:sword:${base}:legendary`,qty:1});
+      const r=await A.adminAction(ctx,'admin_pocket_give',{target_pid,item,qty:1});
       assert.equal(r.status,403);assert.match((await r.json()).error,/legendary treasure map/i);
     }
   }

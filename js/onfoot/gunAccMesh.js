@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { toon } from '../toon.js';
 import { musketMuzzle } from './swords.js';
+import { smith, GOLD, LIGHT, BRONZE, IRON, IVORY, METAL, LEATHER, STONE, FIRE, BONE } from '../legendary/smith.js';
+import { guns } from '../legendary/gunPatterns.js';
 
 let M = null, built = null;
 const init = () => {
@@ -108,8 +110,104 @@ function cloneAcc(kind) {
   return built[kind].clone(true);
 }
 
+// Mounts in the same engraved material as the heirloom. One shared geometry
+// per accessory, profile and tier. Scope height clears fins and crest spines,
+// the bayonet sits below the bore, and the leather heel leaves the gem exposed.
+const seats = {
+  blunder: { scopeZ:.526, rise:.089, drop:.135, heel:-.092, size:.113 },
+  dragoon: { scopeZ:.657, rise:.079, drop:.075, heel:-.097, size:.109 },
+  navy:    { scopeZ:.747, rise:.076, drop:.070, heel:-.082, size:.099 },
+  bone:    { scopeZ:.708, rise:.124, drop:.084, heel:-.091, size:.113 }
+};
+const fitted = new Map();
+function sight({turn,plate,low}, {rise}, {trim,glow,barrel}) {
+  // Four telescoping brass tubes, with a fluted objective bell.
+  const sides = low ? 8 : 14;
+  const cuff = (z,r,w,color) => turn(0,z,0,[[-w,r*.8],[-w*.7,r],[w*.7,r],[w,r*.8]],color,METAL,sides);
+  turn(0,0,0,[[-.112,0],[-.11,.023],[-.057,.022],[-.056,.019],[.074,.019],[.108,.024],[.161,.026],[.187,.033],[.206,.035],[.206,0]],barrel,METAL,sides);
+  turn(0,0,0,[[-.081,.022],[-.072,.024],[.022,.024],[.027,.018]],trim,METAL,sides);
+  turn(0,0,0,[[.087,.02],[.105,.025],[.161,.028],[.191,.035]],trim,METAL,sides);
+  cuff(-.105,.027,.009,trim); cuff(-.017,.025,.004,LIGHT);
+  cuff(.070,.023,.007,trim); cuff(.196,.038,.013,LIGHT);
+  if(!low)for(const z of [-.041,-.03,.108,.127,.153])cuff(z,z<0?.025:.029,.0025,GOLD);
+  for(const z of [-.075,.127]){
+    plate([[-rise+.012,z-.029],[-rise+.012,z+.029],[-.021,z+.012],[-.019,z-.012]],.016,IRON,trim,.84);
+    cuff(z,z<0?.028:.03,.008,IRON);
+  }
+  // Convex sea-glass ends, seated just inside their rims.
+  turn(0,0,0,[[.206,.031],[.213,.019],[.214,0]],glow,STONE,sides);
+  turn(0,0,0,[[-.115,.018],[-.118,0]],glow,STONE,sides);
+}
+function point({loft,plate,line,turn,low},seat,{trim,glow,barrel}) {
+  // The shoe crosses the underside of the muzzle ring. The blade is offset
+  // below it to keep the firing line open even on the widest bell.
+  plate([[-.024,-.046],[.035,-.045],[.035,.02],[.016,.076],[-.056,.091],[-.057,.052]],.022,barrel,trim,.83);
+  turn(-.017,0,0,[[-.04,0],[-.037,.022],[.052,.022],[.063,.012]],trim);
+  plate([[-.089,.055],[-.063,.039],[.023,.05],[.033,.068],[-.07,.08]],.017,trim,LIGHT,.76);
+  const profile=[[.059,-.032,.012],[.093,-.032,.027],[.138,-.032,.024],[.342,-.025,.017],[.417,-.017,.012],[.492,.001,.0001]];
+  loft(profile.map(([z,x,r])=>[z,x,r,r,Math.min(.011,r)]),[0x9aadc8,0xe2eafa,0x8295a9,0x304256,0x909dac,0xf5f6ff]);
+  for(const s of [-1,1]){
+    if(!low)line([[-.032,.085,.011*s],[-.025,.342,.011*s],[-.015,.426,.009*s,.0002]],.0019,glow,FIRE,4);
+    line([[-.019,-.022,.022*s,.006],[-.019,.021,.022*s,.006],[-.029,.056,.017*s,.003]],.005,LIGHT,METAL,5);
+  }
+}
+function heel({turn,line,low}, {size:r}, {trim}) {
+  const N = low ? 10 : 18;
+  turn(0,0,0,[[-.03,0,0],[-.025,r*.9,.042],[-.015,r,.054],[.019,r,.054],[.033,r*.93,.048],[.035,0,0]],0x542619,LEATHER,N);
+  for(const z of [-.015,.023]){
+    turn(0,z,0,[[-.008,r*.94,.048],[-.006,r*1.022,.056],[.006,r*1.022,.056],[.008,r*.94,.048]],trim,METAL,N);
+  }
+  if(!low)for(const s of [-1,1])for(let j=-3;j<=3;j++){
+    const x=j*r*.22,d=.054*Math.sqrt(1-(x/r)**2);
+    line([[x-.004,-.009,d*s],[x+.004,.017,d*s]],.0021,LIGHT,METAL,4);
+  }
+}
+function flask({curve,line,orb,low},seat,{trim}) {
+  // One curved ivory powder horn on the outer side of the sling.
+  curve([[.022,-.102,0,.008],[-.012,-.064,0,.018],[-.032,-.015,0,.027],[-.036,.045,0,.034],[-.021,.09,0,.037]],.016,IVORY,BONE,low?7:15);
+  line([[.026,-.111,0,.006],[.012,-.091,0,.016],[.005,-.081,0,.014],[-.006,-.065,0,.016]],.011,trim);
+  line([[-.028,.068,0,.036],[-.021,.089,0,.04],[-.017,.102,0,.036],[-.014,.108,0,.008]],.03,trim);
+  line([[-.018,.096,0,.037],[-.016,.102,0,.037]],.037,IRON);
+  for(const z of [-.064,.055]){
+    const y=z<0?-.012:-.033;
+    line([[y,z,0],[.016,z-.03,-.008],[.065,z-.022,-.034]],.007,BRONZE,LEATHER);
+    orb(.063,z-.022,-.029,.01,.01,.006,trim,METAL,3);
+    line([[y-.002,z-.006,0,z<0?.022:.036],[y+.002,z+.006,0,z<0?.022:.036]],.01,trim);
+  }
+}
+const craft = {scope:sight,bayonet:point,stock:heel,horn:flask};
+export function addRelicFittings(parent, weapon, acc, low=false) {
+  const {base,muzzle} = weapon.userData;
+  const seat = seats[base];
+  if (!seat || !muzzle) return parent;
+  function mount(slot, x, y, z) {
+    const key = base + ':' + slot + ':' + Number(low);
+    if (!fitted.has(key)) {
+      const t = smith(low);
+      craft[slot](t,seat,guns[base]);
+      fitted.set(key,t.finish().rotateX(Math.PI/2));
+    }
+    const part = new THREE.Mesh(fitted.get(key),weapon.material);
+    part.userData.gunacc = true;
+    part.name = 'Fitted ' + slot;
+    part.layers.mask = weapon.layers.mask;
+    part.position.set(x,y,z);
+    parent.add(part);
+  }
+  if(acc?.scope)mount('scope',0,muzzle[1]+seat.rise,seat.scopeZ);
+  if(acc?.bayonet)mount('bayonet',0,muzzle[1]-seat.drop,muzzle[2]-.028);
+  if(acc?.stock)mount('stock',0,seat.heel,.008);
+  if(acc?.horn)mount('horn',.067,-.047,.47);
+  return parent;
+}
+
 /** Attach fitted accessories onto musket mesh `m`. Returns `m`. */
 export function accMeshes(m, acc, id) {
+  const state = m.userData.forge;
+  if (state?.muzzle) {
+    const weapon = m.getObjectByName('legendaryMusketOrn');
+    if (weapon) return addRelicFittings(m, weapon, acc, state.shell === undefined);
+  }
   init();
   const mz = musketMuzzle(id), L = Math.max(0.6, mz.z || 1.38), y = mz.y || 0.06;
   if (acc?.scope) { const o = cloneAcc('scope'); o.position.set(0, y + 0.01, L * 0.55); m.add(o); }

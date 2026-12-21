@@ -35,10 +35,14 @@ const CSS = `
   #chart-relic .pr-name {font-size:22px}
   #chart-relic .pr-line {font-size:9px}
   #chart-relic .pr-tale {display:none}
-  #chart-relic button {min-height:32px;margin:0 0 -3px}
+  #chart-relic button {min-height:42px;margin:0 0 -3px}
 }
 @media(max-width:520px) and (min-height:511px) {
   #chart-relic {top:max(22vh,calc(118px + env(safe-area-inset-top)))}
+}
+@media(max-width:355px) {
+  #chart-relic {--diam:78px;gap:8px}
+  #chart-relic .pr-line {letter-spacing:.07em;gap:5px}
 }
 @media(prefers-reduced-motion:reduce) {
   #chart-relic,#chart-relic .pr-art,#chart-relic .pr-track {animation:none}
@@ -61,10 +65,11 @@ export function showLegendary({relic, inventory, clear, allowed, sfx}) {
   el.id='chart-relic';
   el.style.setProperty('--jewel',relic.color);
   el.innerHTML=`<div class="pr-emblem" aria-hidden="true"><div class="pr-halo"></div>${face}<img class="pr-art" alt=""></div>
-    <div><div role="status"><div class="pr-line">LEGENDARY SWORD</div><b class="pr-name"></b><span class="pr-tale"></span></div></div>
+    <div><div role="status"><div class="pr-line"></div><b class="pr-name"></b><span class="pr-tale"></span></div></div>
     <span class="pr-track" aria-hidden="true"></span>`;
   const img=el.querySelector('img');
   img.onerror=()=>img.remove(); img.src=relic.art;
+  el.querySelector('.pr-line').textContent=relic.slot==='musket'?'LEGENDARY MUSKET · LV 16':'LEGENDARY SWORD';
   el.querySelector('.pr-name').textContent=relic.name;
   const tale=el.querySelector('.pr-tale');
   tale.textContent=relic.tale;

@@ -70,7 +70,7 @@ export function syncCarry(p, gear, body) {
   if (st.sword) { st.sword.removeFromParent(); st.sword = null; }
   if (st.musket) { st.musket.removeFromParent(); st.musket = null; }
   if (sw) { const fb = boneOf(body, 'forearm' + hand); if (fb) { const m = weaponMesh(swordGeo(sw), low, sw === 'blade_gold'); m.visible = false; m.userData.side = hand; m.userData.id = sw; fb.add(m); st.sword = m; st.swordPlaced = false; st.hand = fb; st.hip = boneOf(body, 'root'); st.holstered = false; st.holsterT = null; st.handT = null; } }
-  if (mu) { const sb = boneOf(body, 'spine'); if (sb) { const m = weaponMesh(musketGeo(mu), low, false); m.visible = false; m.userData.id = mu; sb.add(m); st.musket = m; st.sig = ''; } }
+  if (mu) { const sb = boneOf(body, 'spine'); if (sb) { const m = weaponMesh(musketGeo(mu), low, false); m.visible = false; m.userData.id = mu; sb.add(m); st.musket = m; st.sig = null; st.t = 0; } }
   st.swV = -1; st.muV = -1;   // [weapon-sync] fresh meshes: re-dress with the look on the next post
   st.body = body; st.crew = crew; p.addPost?.('carry', carryPost, 4);
 }
@@ -115,10 +115,30 @@ const HAIR = TINTS.indexOf('hair'), HAIR_SQUASH = 0.45, HAIR_R2 = 0.03 * 0.03;
 // over all tilts (least total gap, never inside anything) instead of a line through two bins, (3) a big head of hair can lower the sling a
 // little and lay it flatter (up to 4 heights x 2 angles, the muzzle still over the shoulder) when that hugs the back better
 const SLING_DY = [0, -0.05, -0.1, -0.15], SLING_DT = [0, 0.22];
+// A wide bell must clear the coat without floating the entire stock off it.
+// Measure only the side facing the back, once per shared legendary geometry.
+const slingShapes = new WeakMap(), SLING_BINS = 12;
+function slingDepth(m) {
+  const muzzle = m.userData.forge?.muzzle;
+  if (!muzzle) return null;
+  const geo = m.getObjectByName('legendaryMusketOrn')?.geometry;
+  if (!geo) return null;
+  let depths = slingShapes.get(geo);
+  if (!depths) {
+    depths = new Float32Array(SLING_BINS);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const bin = Math.max(0, Math.min(SLING_BINS - 1, (SLING_BINS * p.getZ(i) / muzzle[2]) | 0));
+      depths[bin] = Math.max(depths[bin], -p.getX(i));
+    }
+    slingShapes.set(geo, depths);
+  }
+  return depths;
+}
 function placeMusket(st) {
   const body = st.body, m = st.musket, sb = m.parent, sk = body.skeleton, bi = sk.boneInverses[sk.bones.indexOf(sb)]; if (!bi) return;
   const g = body.geometry; if (!g.boundingBox) g.computeBoundingBox(); const H = g.boundingBox.max.y - g.boundingBox.min.y, C = CARRY.musket;
-  const s = C.scale * H / 1.75, len = musketMuzzle(m.userData.id).z * s, NB = 12, meshes = []; body.parent.traverse((o) => { if (o.isSkinnedMesh && !/^pet/.test(o.name) && !o.userData.carry) meshes.push(o); });
+  const s = C.scale * H / 1.75, len = musketMuzzle(m.userData.id).z * s, NB = SLING_BINS, depth = slingDepth(m), meshes = []; body.parent.traverse((o) => { if (o.isSkinnedMesh && !/^pet/.test(o.name) && !o.userData.carry) meshes.push(o); });
   // [capes 2] long / big hair below the shoulders only counts at HAIR_SQUASH of its depth (the gun presses into the hanging hair instead of
   // floating a hand off it); hair above the shoulders (the head) counts in full, so the muzzle never cuts into a head of hair
   const ua = sk.bones.findIndex((b) => /upperarm/i.test(b.name)), ySh = ua >= 0 ? _m.copy(sk.boneInverses[ua]).invert().elements[13] : Infinity;
@@ -129,7 +149,7 @@ function placeMusket(st) {
       for (let i = 0; i < P.count; i++) { if (B && B.getX(i) > 0.5) continue; let z = P.getZ(i); const hr = !!T && Math.round(T.getX(i)) === HAIR; if (hr && P.getY(i) < ySh) z *= HAIR_SQUASH; if (z > -0.02) continue;
         const x = P.getX(i) - butt.x, y = P.getY(i) - butt.y, t = (x * dir.x + y * dir.y) / len; if (t < 0 || t > 1) continue;
         const dx = x - dir.x * t * len, dy = y - dir.y * t * len; if (dx * dx + dy * dy > (hr ? HAIR_R2 : 0.0025)) continue; const k = Math.min(NB - 1, (t * NB) | 0); if (z < zb[k]) zb[k] = z; } }
-    const need = zb.map((z) => z - C.clear - C.half); need.hit = zb.map((z) => z < 0); return need; };
+    const need = zb.map((z, k) => z - C.clear - (depth && z < 0 ? Math.max(C.half, depth[k] * s) : C.half)); need.hit = zb.map((z) => z < 0); return need; };
   // the straight line just outside every bin with the least total gap (slopes within maxTilt)
   const fit = (need) => { let best = null; for (let q = 0; q <= 24; q++) { const sl = (q / 12 - 1) * C.maxTilt * len; let z0 = Infinity; for (let k = 0; k < NB; k++) z0 = Math.min(z0, need[k] - sl * tk[k]);
     let gap = 0, n = 0; for (let k = 0; k < NB; k++) if (need.hit[k]) { gap += need[k] - (z0 + sl * tk[k]); n++; } gap /= Math.max(1, n); if (!best || gap < best.gap - 1e-9) best = { z0, slope: sl, gap }; } return best; };   // the gap only where something is under the gun (not the air past the shoulder)
@@ -153,7 +173,11 @@ function lookCarry(st) {
   const lk = (WSYNC_ON && !st.crew && objLook(st.body)) || COMMON_LOOK;
   if (st.sword && st.swV !== lk.sw) { st.swV = lk.sw; const m = st.sword, id = m.userData.id;
     m.material = id === 'blade_gold' ? mats().g : lookMat(swordTint(lk)); decorateSword(m, id, lk); }
-  if (st.musket && st.muV !== lk.mu) { st.muV = lk.mu; const m = st.musket; m.material = lookMat(musketTint(lk)); decorateMusket(m, m.userData.id, lk); }
+  if (st.musket && st.muV !== lk.mu) {
+    const m = st.musket, wasRelic = !!m.userData.forge; st.muV = lk.mu;
+    m.material = lookMat(musketTint(lk)); decorateMusket(m, m.userData.id, lk);
+    if (wasRelic !== !!m.userData.forge) { st.t = 0; st.sig = null; }
+  }
 }
 export const _lookCarry = lookCarry;   // tests
 function carryPost(dt) {

@@ -57,6 +57,10 @@ export const dupRarity = (price) => price <= 1500 ? 'common' : price <= 5000 ? '
 export const WEAPON_BASES = { sword: ['rusty', 'cutlass', 'rapier', 'bone'], musket: ['rusty', 'navy', 'blunder', 'dragoon', 'bone'] }; // goal-locked bases (gilded / gold sword, golden blunderbuss) are never rolled. [musket-levels] + bone musket (found only)
 const WEAPON_BASES_036 = { sword: ['rusty', 'cutlass', 'rapier', 'bone'], musket: ['rusty', 'navy', 'blunder', 'dragoon'] }; // exactly what migration 036 seeded (priceRows)
 export const WEAPON_TIERS = ['common', 'rare', 'epic', 'legendary'];
+export const LEGENDARY_MUSKET_BASES = ['relic_navy','relic_blunder','relic_dragoon','relic_bone'];
+export const isLegendaryMusketRelic = key => /^wpn:musket:relic_(navy|blunder|dragoon|bone):legendary(?::(1[7-9]|20))?$/.test(String(key));
+export const isMapExclusiveRelic = key => isLegendarySwordRelic(key) || isLegendaryMusketRelic(key);
+
 // Generated only by successful legendary map digs. Existing copies may still
 // be sold, gifted, stored, equipped and recovered through normal transfers.
 export const isLegendarySwordRelic = key => /^wpn:sword:(rusty|cutlass|rapier|bone):legendary$/.test(String(key));
@@ -76,7 +80,7 @@ export const muskKeyAt = (base, lv) => { const n = Math.max(1, Math.min(MUSKET_M
 // the level of a musket key (null = not a musket key / a level that doesn't match its rarity band)
 export function muskLevelOf(key) {
   const m = /^wpn:musket:([a-z_]{2,16}):(common|rare|epic|legendary)(?::(\d{1,2}))?$/.exec(String(key)); if (!m) return null;
-  const lv = m[3] ? +m[3] : muskTierStart(m[2]); return lv >= 1 && lv <= MUSKET_MAX_LV && muskKeyAt(m[1], lv) === key ? lv : null;
+  const lv = m[3] ? +m[3] : muskTierStart(m[2]); if (m[1].startsWith('relic_') && !isLegendaryMusketRelic(key)) return null; return lv >= 1 && lv <= MUSKET_MAX_LV && muskKeyAt(m[1], lv) === key ? lv : null;
 }
 // gold (+ MUSKET PARTS at a rarity step) to go from LV lv to lv + 1. Normal levels: 200 g x the level, no parts. Crossing into the next
 // rarity (5 -> 6, 10 -> 11, 15 -> 16) costs what the old RANK UP cost (1,500 g + 3 / 4,000 g + 6 / 10,000 g + 12 parts). = migration 061 pvp_musk_lv_cost.
@@ -126,14 +130,16 @@ export const GUN_ITEMS = {
   acc_horn:     { kind: 'gunacc', acc: 'horn', name: 'Powder Horn', icon: '📯', rarity: 'rare', price: 1000 },
   acc_scope:    { kind: 'gunacc', acc: 'scope', name: 'Brass Scope', icon: '🔭', rarity: 'rare', price: 1200 },
 };
+const MUSKET_RELIC_NAMES={relic_navy:'Nightwatch',relic_blunder:'Cindermaw',relic_dragoon:'Riptide',relic_bone:'Soulcatcher'};
 const SWORD_NAMES = {rusty:'Emberwake', cutlass:'Tidebreaker', rapier:'Starfall', bone:'Dead Man’s Oath'};
 export function itemInfo(key) {
   const p = String(key).split(':');
   if (p[0] === 'fish' && FISH[p[1]]) return { kind: 'fish', ...FISH[p[1]], antiques: 0 };
   if (p[0] === 'val' && GUN_ITEMS[p[1]]) return { ...GUN_ITEMS[p[1]], antiques: 0, fish: 0 }; // [Emerly musket-rank / gunacc] not sold to NPCs
   if (p[0] === 'val' && VALUABLES[p[1]]) return { kind: 'valuable', ...VALUABLES[p[1]], fish: 0 };
-  if (p[0] === 'wpn' && p[1] === 'musket' && WEAPON_BASES.musket.includes(p[2])) { const lv = muskLevelOf(key); if (!lv) return null; // [musket-levels] every musket has a level
-    return { kind: 'weapon', slot: 'musket', base: p[2], rarity: p[3], level: lv, name: `${p[3][0].toUpperCase() + p[3].slice(1)} ${p[2]} musket · Lv ${lv}`, icon: '🔫', antiques: RARITY_ANTIQUES[p[3]], fish: 0 }; }
+  if (p[0] === 'wpn' && p[1] === 'musket' && (WEAPON_BASES.musket.includes(p[2]) || isLegendaryMusketRelic(key))) { const lv=muskLevelOf(key);if(!lv)return null;
+    const name=MUSKET_RELIC_NAMES[p[2]]||`${p[3][0].toUpperCase()+p[3].slice(1)} ${p[2]} musket`;
+    return {kind:'weapon',slot:'musket',base:p[2],rarity:p[3],level:lv,name:`${name} · Lv ${lv}`,icon:'🔫',antiques:RARITY_ANTIQUES[p[3]],fish:0}; }
   if (p[0] === 'wpn' && p.length === 4 && WEAPON_BASES[p[1]]?.includes(p[2]) && WEAPON_TIERS.includes(p[3])) return { kind: 'weapon', slot: p[1], base: p[2], rarity: p[3], name: p[1] === 'sword' && p[3] === 'legendary' && SWORD_NAMES[p[2]] ? SWORD_NAMES[p[2]] : `${p[3][0].toUpperCase() + p[3].slice(1)} ${p[2]} ${p[1]}`, icon: p[1] === 'sword' ? '🗡️' : '🔫', antiques: RARITY_ANTIQUES[p[3]], fish: 0 };
   if (p[0] === 'dup' && p.length === 4) { const r = RARITIES.includes(p[3]) ? p[3] : 'common'; return { kind: 'dup', slot: p[1], id: p[2], rarity: r, name: `Spare ${p[2].replace(/_/g, ' ')}`, icon: '🎩', antiques: RARITY_ANTIQUES[r], fish: 0 }; }
   if (p[0] === 'isl') { const f = globalThis.PFP_ISL_INFO; return typeof f === 'function' ? f(key) : null; } // [055] island goods live in pvp_inv now; js/inventory/islandGoods.js fills this on the client

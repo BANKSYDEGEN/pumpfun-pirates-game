@@ -64,9 +64,10 @@ export function chestDrop(mapId: string, tier: string, owner = false, items = SH
 // A dig now pays NO gold: the chest holds valuables (gold bars, rubies, diamonds, jewelry) + maybe a weapon (rare+ only from rare /
 // legendary chests, behind rare_weapon_drops) + the 035 cosmetic roll above (already owned -> a 'dup:' item to sell). Same seeded rolls.
 import { CHEST_VALUABLES, CHEST_EXTRA_VALUABLE, CHEST_WEAPON, WEAPON_BASES, VALUABLES, dupRarity, MUSKET_FIND_MODELS } from "./invCatalog.ts";
+const LEGENDARY_MUSKETS=["relic_navy","relic_blunder","relic_dragoon","relic_bone"];
 const pickW = (table: Record<string, number>, roll: number) => { let r = roll; for (const [k, w] of Object.entries(table)) { if (r < w) return k; r -= w; } return Object.keys(table).at(-1)!; };
 export type ChestItem = { item: string; qty: number };
-export function chestItems(mapId: string, tier: string, holder = false, rareWeapons = false, lucky = false): ChestItem[] {
+export function chestItems(mapId: string, tier: string, holder = false, rareWeapons = false, lucky = false, relicMuskets = false): ChestItem[] {
   const t = (tier in CHEST_VALUABLES ? tier : "common") as keyof typeof CHEST_VALUABLES, out: ChestItem[] = [], q = holder ? 2 : 1; // holders: x2 valuables (was x2 gold)
   const vt = lucky ? luckyTable(CHEST_VALUABLES[t], (k) => (VALUABLES as any)[k]?.rarity) : CHEST_VALUABLES[t];   // [wish] server-only, never sent to a client
   out.push({ item: "val:" + pickW(vt, chestRoll("val:" + mapId)), qty: q });
@@ -74,11 +75,11 @@ export function chestItems(mapId: string, tier: string, holder = false, rareWeap
   const w = CHEST_WEAPON[t];
   if (chestRoll("wpn:" + mapId) < w.chance + (lucky ? WISH.weaponChance : 0)) {
     let rar = pickW(lucky ? luckyTable(w.tiers, (k) => k) : w.tiers, chestRoll("wpnt:" + mapId)); if (!rareWeapons) rar = "common";
-    const slot = chestRoll("wpns:" + mapId) < 500 ? "sword" : "musket", bases = slot === "musket" ? MUSKET_FIND_MODELS : WEAPON_BASES[slot].filter((b: string) => b !== "rusty" || rar !== "common");
+    const slot = chestRoll("wpns:" + mapId) < 500 ? "sword" : "musket", legendaryMusket=(relicMuskets&&slot==="musket"&&t==="legendary"&&rar==="legendary"), bases = slot === "musket" ? (legendaryMusket?LEGENDARY_MUSKETS:MUSKET_FIND_MODELS) : WEAPON_BASES[slot].filter((b: string) => b !== "rusty" || rar !== "common");
     // Relic swords are generated exclusively from a legendary chart. Preserve the
     // rare-map weapon roll, but downgrade its former legendary sword result to epic.
     if (slot === "sword" && rar === "legendary" && t !== "legendary") rar = "epic";
-    if (slot === "musket") rar = "common"; // [musket-levels] BANKSY t2084u: a found musket is always LV 1 of a find-only model (Brass Dragoon / Bone Musket); you level it up
+    if (slot === "musket"&&!legendaryMusket) rar = "common"; // [musket-levels] BANKSY t2084u: a found musket is always LV 1 of a find-only model (Brass Dragoon / Bone Musket); you level it up
     out.push({ item: `wpn:${slot}:${bases[chestRoll("wpnb:" + mapId) % bases.length]}:${rar}`, qty: 1 });
   }
   const m = new Map<string, number>(); for (const x of out) m.set(x.item, (m.get(x.item) || 0) + x.qty); // same item twice = one stack

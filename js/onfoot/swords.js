@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { toon } from '../toon.js';
 import { legendarySword } from '../legendary/forge.js';
+import { legendaryMusket } from '../legendary/armory.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const SWORD_IDS = ['rusty', 'cutlass', 'rapier', 'bone', 'sabre_gilded', 'blade_gold'];
@@ -65,7 +66,8 @@ export function swordGeo(id) { const k = SWORD_IDS.includes(id) ? id : SWORD_DEF
 export const swordGlow = (id) => id === 'blade_gold' ? 0xffc93c : id === 'sabre_gilded' ? 0xfff1b0 : null;   // the trail colour of a swing
 // the range MUSKETS (cosmetic skins, BANKSY Nov 3): MUSKET_IDS is APPEND-ONLY (its index rides in 'ba'). Frame: butt at the origin,
 // barrel +Z, muzzle at MUSKET_SPEC[id].len. b = barrel length, bell = a flared blunderbuss mouth (radius), the rest are colours.
-export const MUSKET_IDS = ['rusty', 'navy', 'blunder', 'dragoon', 'bone', 'blunder_gold'];
+export const MUSKET_IDS = ['rusty', 'navy', 'blunder', 'dragoon', 'bone', 'blunder_gold', 'relic_navy','relic_blunder','relic_dragoon','relic_bone'];
+const physicalMusket=id=>typeof id==='string'&&/^relic_(navy|blunder|dragoon|bone)$/.test(id)?id.slice(6):id;
 export const MUSKET_DEFAULT = 'rusty';
 const MUSKET_SPEC = {
   rusty:        { b: 1.08, bell: 0,     stock: 0x5d4030, fore: 0x6b4a36, barrel: 0x6e5a4a, band: 0x5a4a3c, plate: 0x6b5a4a, lock: 0x7a6a5a },
@@ -77,7 +79,7 @@ const MUSKET_SPEC = {
 };
 export const muskets = MUSKET_SPEC;
 export function musketGeo(id = MUSKET_DEFAULT) {
-  const k = MUSKET_IDS.includes(id) ? id : MUSKET_DEFAULT, key = 'musket:' + k;
+  const k = MUSKET_IDS.includes(id) ? physicalMusket(id) : MUSKET_DEFAULT, key = 'musket:' + k;
   if (weaponLoader) requestWeapon('musket', k);
   if (CACHE.has(key)) return CACHE.get(key);
   const S = MUSKET_SPEC[k], bz = 0.3 + S.b / 2, end = 0.3 + S.b;
@@ -92,7 +94,7 @@ export function musketGeo(id = MUSKET_DEFAULT) {
   if (S.gem) p.push([new THREE.OctahedronGeometry(0.03), S.gem, T(0.045, 0.0, 0.16)]);
   const g = merge(p); CACHE.set(key, g); return g;
 }
-export const musketMuzzle = (id) => { const e = weaponEmpty('musket', MUSKET_SPEC[id] ? id : MUSKET_DEFAULT, 'muzzle'); if (e) return e.clone(); const S = MUSKET_SPEC[id] || MUSKET_SPEC[MUSKET_DEFAULT]; return new THREE.Vector3(0, 0.06, 0.3 + S.b + (S.bell ? 0.04 : 0)); };
+export const musketMuzzle = (id) => { id=physicalMusket(id); const e = weaponEmpty('musket', MUSKET_SPEC[id] ? id : MUSKET_DEFAULT, 'muzzle'); if (e) return e.clone(); const S = MUSKET_SPEC[id] || MUSKET_SPEC[MUSKET_DEFAULT]; return new THREE.Vector3(0, 0.06, 0.3 + S.b + (S.bell ? 0.04 : 0)); };
 export const MUSKET = { len: 1.38, muzzle: new THREE.Vector3(0, 0.06, 1.38) }; // the rusty flintlock (musketMuzzle(id) per skin)
 // [Raul] v5 WEAPON MODELS (Blender, /workspace/brand/v5_models/raul_weapons/tools/weapons.py): one vertex-coloured mesh per weapon in the
 // same frames as above, hi + lo (the game's LOW flag), assets/pirates/items/v5/weapon_<sword|musket>_<id>_<hi|lo>.glb, with empties
@@ -108,6 +110,7 @@ function adopt(dst, src) { dst.dispose(); for (const k of Object.keys(dst.attrib
 // The deck, carried weapons and combat all share the same geometry. Keep
 // one request per model, including when several pirates equip it together.
 function requestWeapon(slot, id) {
+  if(slot==='musket')id=physicalMusket(id);
   const key = slot === 'sword' ? id : 'musket:' + id;
   if (weaponRequests.has(key)) return weaponRequests.get(key);
   const pending = weaponLoader.loadAsync(weaponURL(slot, id, weaponLod)).then((g) => {
@@ -141,7 +144,7 @@ export function loadWeaponModels(low = false, selection = null) {
   }
   return Promise.all(requests);
 }
-export const weaponEmpty = (slot, id, name) => EMPTIES.get(slot === 'sword' ? id : 'musket:' + id)?.[name] || null;   // grip_r / grip_l / tip / muzzle (file metres)
+export const weaponEmpty = (slot, id, name) => EMPTIES.get(slot === 'sword' ? id : 'musket:' + physicalMusket(id))?.[name] || null;   // grip_r / grip_l / tip / muzzle (file metres)
 
 // [v332] BANKSY t1748–t1750u: bespoke LEGENDARY ornamentation (gold filigree + crimson rubies) on top of rank tint
 let _legM = null;
@@ -158,27 +161,29 @@ const _og = (k, mk) => { let g = _OG.get(k); if (!g) { g = mk(); g.userData.shar
 export const legendaryGeoCount = () => _OG.size;
 function _add(g, geo, mat, x, y, z, rx=0, ry=0, rz=0) { const o = new THREE.Mesh(geo, mat); o.position.set(x,y,z); o.rotation.set(rx,ry,rz); o.userData.legendary = true; g.add(o); return o; }
 
+// Leave the grip, shadows, attachments and rig on their original nodes. Layer
+// masking suppresses the streamed base without hiding children. A late GLB
+// can update the original geometry safely, ready for the next rank change.
+function mountRelic(mesh, shell, relic, name, data) {
+  relic.name = name;
+  relic.userData.legendary = true;
+  relic.castShadow = mesh.castShadow;
+  relic.layers.mask = mesh.layers.mask;
+  mesh.userData.forge = { layers: mesh.layers.mask, shell: shell?.visible, ...data };
+  mesh.layers.disableAll();
+  if (shell) shell.visible = false;
+  mesh.add(relic);
+  return mesh;
+}
+
 /** Ornate royal-gold filigree + ruby gems for a legendary sword mesh (blade +Y). */
 export function legendarySwordMesh(mesh, id) {
   if (!mesh || mesh.userData._legOrn) return mesh; mesh.userData._legOrn = true;
   if (id === 'rusty' || id === 'cutlass' || id === 'rapier' || id === 'bone') {
-    // Both carry and combat add a shell only on high quality. Keep the rig's
-    // grip, arm post and rank tint. The new steel has its own silhouette and
-    // material, so only its geometry should draw, even if a streamed GLB arrives.
     const shell = mesh.children.find(o => o.userData.outline);
     const forged = legendarySword(id, !shell);
-    forged.name = 'legendarySwordOrn';
-    forged.userData.legendary = true;
-    forged.castShadow = mesh.castShadow;
-    forged.layers.mask = mesh.layers.mask;
-    mesh.userData.forge = { layers: mesh.layers.mask, shell: shell?.visible,
-      tip: forged.userData.tip, trail: forged.userData.trail };
-    // Three tests layers per object. Hiding the parent via visible=false
-    // would also hide the child blade when the player draws their sword.
-    mesh.layers.disableAll();
-    if (shell) shell.visible = false;
-    mesh.add(forged);
-    return mesh;
+    const { tip, trail } = forged.userData;
+    return mountRelic(mesh, shell, forged, 'legendarySwordOrn', { tip, trail });
   }
   const M = legM(), g = new THREE.Group(); g.name = 'legendarySwordOrn';
   // filigree guard/collar bands
@@ -195,9 +200,15 @@ export function legendarySwordMesh(mesh, id) {
   mesh.add(g); return mesh;
 }
 
-/** Royal-gold barrel bands, ruby lock jewel, gilded trigger guard for a legendary musket (barrel +Z). */
-export function legendaryMusketMesh(mesh, id = MUSKET_DEFAULT) {
+/** Replace the four levelled muskets. Keep the old trim for collector skins. */
+export function legendaryMusketMesh(mesh, id = MUSKET_DEFAULT, gilded = false) {
   if (!mesh || mesh.userData._legOrn) return mesh; mesh.userData._legOrn = true;
+  const shell = mesh.children.find(o => o.userData.outline);
+  const forged = id!==physicalMusket(id) ? legendaryMusket(physicalMusket(id), !shell, gilded) : null;
+  if (forged) {
+    const { muzzle, spark } = forged.userData;
+    return mountRelic(mesh, shell, forged, 'legendaryMusketOrn', { muzzle, spark });
+  }
   const M = legM(), mz = musketMuzzle(id), L = Math.max(0.6, mz.z || 1.38), y = mz.y || 0.06;
   const g = new THREE.Group(); g.name = 'legendaryMusketOrn';
   // royal-gold barrel bands
@@ -225,7 +236,7 @@ export function stripLegendaryOrnament(mesh) {
   for (let i = mesh.children.length - 1; i >= 0; i--) { const c = mesh.children[i]; if (c.name === 'legendarySwordOrn' || c.name === 'legendaryMusketOrn') mesh.remove(c); }
   return mesh;
 }
-export function applyLegendaryOrnament(mesh, slot, id, rarity) {
+export function applyLegendaryOrnament(mesh, slot, id, rarity, gilded = false) {
   if (rarity !== 'legendary' || !mesh) return mesh;
-  return slot === 'sword' ? legendarySwordMesh(mesh, id) : legendaryMusketMesh(mesh, id);
+  return slot === 'sword' ? legendarySwordMesh(mesh, id) : legendaryMusketMesh(mesh, id, gilded);
 }

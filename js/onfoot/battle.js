@@ -292,7 +292,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function puff(p, col, size, life, vel = null, add = false) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: col, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, fog: true }));
     m.position.copy(p); m.scale.setScalar(size); scene.add(m); fxs.push({ m, life, t: 0, size, vel: vel || new THREE.Vector3(0, 0.6, 0), grow: add ? 0.2 : 1.6 }); }
   const tracerGeo = new THREE.CylinderGeometry(0.02, 0.02, 1, 4, 1, true); tracerGeo.rotateX(Math.PI / 2); tracerGeo.translate(0, 0, 0.5);
-  function tracer(a, b) { const m = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: 0xfff1b0, transparent: true, opacity: 0.9, depthWrite: false })); m.position.copy(a); m.lookAt(b); m.scale.set(1, 1, a.distanceTo(b)); scene.add(m); fxs.push({ m, life: 0.12, t: 0, tracer: true }); }
+  function tracer(a, b, color = 0xfff1b0) { const m = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false })); m.position.copy(a); m.lookAt(b); m.scale.set(1, 1, a.distanceTo(b)); scene.add(m); fxs.push({ m, life: 0.12, t: 0, tracer: true }); }
   function tickFx(dt) { for (let i = fxs.length - 1; i >= 0; i--) { const f = fxs[i]; f.t += dt; const k = f.t / f.life;
     if (k >= 1) { f.m.removeFromParent(); f.m.material.dispose(); fxs.splice(i, 1); continue; }
     if (f.tracer) { f.m.material.opacity = 0.9 * (1 - k); continue; }
@@ -761,8 +761,15 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       best=(worldPveHit || patrolHit).a; hit={kind:'pve'}; sfx?.hit?.(.6);
     }
     const end = new THREE.Vector3(x + f.x * best, slope === null ? mz.y - 0.05 : mz.y + slope * best, z + f.z * best);
-    tracer(mz, end); puff(mz.clone().addScaledVector(f, 0.1), 0xffd27a, 0.9, 0.09, new THREE.Vector3(), true);
-    for (let i = 0; i < 4; i++) puff(mz.clone().addScaledVector(f, 0.3 + i * 0.25), 0xe8e2d4, 0.55 + i * 0.12, 1.2, new THREE.Vector3(f.x * 0.8, 0.5, f.z * 0.8));
+    // Reuse the ordinary tracer and five puffs on local and peer shots. A
+    // short white core replaces one smoke puff. Hit resolution above stays
+    // in the native weapon frame, independent of the cosmetic mesh.
+    const relic = R.musket?.visible && R.musket.userData.forge;
+    const flashAt = relic ? new THREE.Vector3().fromArray(relic.muzzle).applyMatrix4(R.musket.matrixWorld) : mz;
+    tracer(flashAt, end, relic ? relic.spark : undefined);
+    puff(flashAt.clone().addScaledVector(f, 0.1), relic ? relic.spark : 0xffd27a, 0.9, 0.09, new THREE.Vector3(), true);
+    if (relic) puff(flashAt.clone().addScaledVector(f, 0.145), 0xfffaea, 0.29, 0.06, f.clone().multiplyScalar(4), true);
+    for (let i = relic ? 1 : 0; i < 4; i++) puff(flashAt.clone().addScaledVector(f, 0.3 + i * 0.25), 0xe8e2d4, 0.55 + i * 0.12, 1.2, new THREE.Vector3(f.x * 0.8, 0.5, f.z * 0.8));
     sfx?.cannon?.(Math.min(0.35, vol(mz) * 0.35)); R.st.recoil = S.recoil ?? 1;
     R.st.reloadLength = R.st.reloadTime = Math.max(.2,S.reload - ARENA.musket.delay); // [gunacc] stock = less kick
     let shipDamage = 0;
@@ -930,7 +937,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       say(`KO! <small>${esc(r.name)} is down${board ? '' : ' · just for fun'}</small>`, 1600); } }
     if (!ba[6] && r.lastDown) r.guard = ARENA.guardS;
     r.lastDown = ba[6]; if (ba[2] !== prevLife || ba[1] > prevHp) r.hpShown = ba[1]; else r.hpShown = Math.min(r.hpShown ?? ba[1], ba[1]);
-    r.ba = ba; r.st.zone = ba[0]; r.requestedSword = SWORD_IDS[ba[5]] || SWORD_DEFAULT; r.musketId = MUSKET_IDS[ba[7] | 0] || MUSKET_DEFAULT;
+    r.ba = ba; r.st.zone = ba[0]; r.requestedSword = SWORD_IDS[ba[5]] || SWORD_DEFAULT; r.requestedMusket = MUSKET_IDS[ba[7] | 0] || MUSKET_DEFAULT;
     r.look = WSYNC_ON ? decodeWeaponLook(m.wl) : COMMON_LOOK; // [weapon-sync] their rarity + fitted attachments (missing = common)
     // their hits on YOU: bh[myId] = [your life, total they dealt you that life]; applied once, only from a pirate in your area + in reach
     const bh = m.bh && typeof m.bh === 'object' && !Array.isArray(m.bh) ? m.bh[myId()] : null;
@@ -1016,7 +1023,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       // [zipline-shoot] peer on a cable with musket drawn: left hand grips, right aims (matches local)
       if (p.fy != null && p.ladder == null) { zipGrip(p.pirate, true, 0, { free: s.zone === Z_RANGE ? 'R' : null }); }
       else { const zp = zipState(r); if (zp) zp.free = null; }
-      dress(r, s.zone, r.requestedSword || SWORD_DEFAULT, r.musketId || MUSKET_DEFAULT, r.team || 0); knock(r, r.ba[6] ? 1 : 0); hpBar(r);
+      dress(r, s.zone, r.requestedSword || SWORD_DEFAULT, r.requestedMusket || MUSKET_DEFAULT, r.team || 0); knock(r, r.ba[6] ? 1 : 0); hpBar(r);
       if (s.act) glimmers.swing(r, s.act, ARENA.sword.dur, camera.position, bladeTip);
     }
     glimmers.finish();

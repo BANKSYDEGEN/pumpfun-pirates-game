@@ -132,13 +132,14 @@ test('No owner kit grants named relics and the authoritative RPC locks the map b
   assert.match(dig,/m.dug_at is not null/);
   assert.match(dig,/m.spot <> p_spot/);
   assert.ok(dig.indexOf('update pvp_maps set dug_at')<dig.indexOf('perform pvp_inv_add'));
-  assert.match(read('supabase/functions/pvp/index.ts'),/chestItems\(id, mr.tier, holder, !!rf\?\.on_, await wishLucky\(who.pid\)\)/);
+  assert.match(read('supabase/functions/pvp/index.ts'),/chestItems\(id, mr.tier, holder, !!rf\?\.on_, await wishLucky\(who.pid\), b.relicMuskets === true\)/);
 });
 
 test('All existing relic copies still equip normally, but unowned relics cannot be equipped through owner bypass', async()=>{
-  assert.ok(inv.ownerKitItems().every(k=>!edge.isLegendarySwordRelic(k)));
-  for(const item of keys){
-    assert.equal(edge.isLegendarySwordRelic(item),true);
+  assert.ok(inv.ownerKitItems().every(k=>!edge.isMapExclusiveRelic(k)));
+  const all=keys.concat(edge.LEGENDARY_MUSKET_BASES.flatMap(b=>[16,17,18,19,20].map(lv=>edge.muskKeyAt(b,lv))));
+  for(const item of all){
+    assert.equal(edge.isMapExclusiveRelic(item),true);
     for(const owner of [false,true]) for(const owned of [false,true]){
       const writes=[];
       const data={from(table){if(table==='pvp_inv')return {select:()=>({eq:()=>({eq:()=>({limit:async()=>({data:owned?[{qty:1}]:[]})})})})};

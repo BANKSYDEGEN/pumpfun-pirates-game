@@ -13,13 +13,13 @@ test('levels: old keys keep meaning (common LV 1, rare 6, epic 11, legendary 16)
   for (const bad of ['wpn:musket:navy:rare:3', 'wpn:musket:navy:common:1', 'wpn:musket:navy:common:6', 'wpn:musket:navy:legendary:21', 'wpn:sword:rapier:rare:7']) { assert.equal(C.KEY_RE.test(bad), false, bad); assert.equal(C.itemInfo(bad), null, bad); }
   assert.equal(C.itemInfo('wpn:sword:rapier:epic').level, undefined); // swords unchanged
 });
-test('models: shop sells navy + blunderbuss at LV 1, chests drop dragoon + bone at LV 1 only, server shop agrees', async () => {
+test('models: shop sells navy + blunderbuss at LV 1, ordinary chests drop dragoon + bone at LV 1; relic IDs are map-exclusive, server shop agrees', async () => {
   assert.deepEqual(C.MUSKET_SHOP_MODELS, ['navy', 'blunder']); assert.deepEqual(C.MUSKET_FIND_MODELS, ['dragoon', 'bone']);
   for (const b of [...C.MUSKET_SHOP_MODELS, ...C.MUSKET_FIND_MODELS]) assert.ok(C.WEAPON_BASES.musket.includes(b));
   const lib = read('supabase/functions/pvp/lib.ts');
   assert.match(lib, /"gear:musket:navy": \{ price: 2000 \}/); assert.match(lib, /"gear:musket:blunder": \{ price: 5000 \}/);
   assert.doesNotMatch(lib, /"gear:musket:dragoon":/); assert.doesNotMatch(lib, /"gear:musket:bone":/);
-  const chest = read('supabase/functions/pvp/chest.ts'); assert.match(chest, /slot === "musket" \? MUSKET_FIND_MODELS/); assert.match(chest, /if \(slot === "musket"\) rar = "common"/);
+  const chest = read('supabase/functions/pvp/chest.ts'); assert.match(chest, /legendaryMusket\?LEGENDARY_MUSKETS:MUSKET_FIND_MODELS/); assert.match(chest, /slot === "musket"&&!legendaryMusket/); assert.doesNotMatch(lib,/gear:musket:relic_/);
   const { MUSKET_ITEMS } = await import('../js/shopCatalog.js');
   const by = Object.fromEntries(MUSKET_ITEMS.map((i) => [i.id, i]));
   assert.ok(by.navy.levels && !by.navy.findOnly && by.blunder.levels && !by.blunder.findOnly);

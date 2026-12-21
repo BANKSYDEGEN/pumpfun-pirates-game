@@ -2,7 +2,7 @@
 // asking (index.ts whoAmI), rolls server-side things (fish, chest items) and shapes replies. Client values are never trusted for
 // prices, qty ownership, multipliers or recipients.
 import { sellItem, OWNER_MAIN } from "./lib.ts";
-import { FISH, FISH_WEIGHT, FISH_CM, VALUABLES, WEAPON_BASES, WEAPON_TIERS, KEY_RE, itemInfo, MARKET, CHEST_VALUABLES, RUIN_CHESTS, IDOL_SHARDS, muskLevelOf, muskTierOf, isLegendarySwordRelic } from "./invCatalog.ts";
+import { FISH, FISH_WEIGHT, FISH_CM, VALUABLES, WEAPON_BASES, WEAPON_TIERS, KEY_RE, itemInfo, MARKET, CHEST_VALUABLES, RUIN_CHESTS, IDOL_SHARDS, muskLevelOf, muskTierOf, isMapExclusiveRelic } from "./invCatalog.ts";
 import { chestRoll } from "./chest.ts";
 import { acctBump } from "./accounts.ts";
 import { onlineAction } from "./online.ts"; // [give-dropdown] the GIVE picker's online list
@@ -211,7 +211,7 @@ export async function inventoryAction(c: Ctx, action: string, b: Record<string, 
       for (const [k, w] of Object.entries(T)) { if (r < w) { item = "val:" + k; break; } r -= w; }
       return json(200, (await rpc("pvp_inv_find", { p_player: pid, p_item: item, p_spot: spot })) ?? { ok: false, why: "refused" }); }   // 200 + why: the client shows "empty" / "need N"
     case "inv_idol_forge": return json(200, (await rpc("pvp_inv_idol_forge", { p_player: pid, p_need: IDOL_SHARDS })) ?? { ok: false, why: "refused" });   // [ruins] 21 shards -> Golden Idol
-    case "inv_musk_rank": { const item = String(b.item ?? ""), m = /^wpn:musket:[a-z_]{2,16}:(common|rare|epic)$/.exec(item); if (!m) return json(400, { error: "bad item" });
+    case "inv_musk_rank": { const item = String(b.item ?? ""), m = /^wpn:musket:[a-z_]{2,16}:(common|rare|epic)$/.exec(item); if (!m || /^wpn:musket:relic_/.test(item)) return json(400, { error: "bad item" });
       const c = RANK_UP[m[1]]; return reply(await rpc("pvp_inv_musk_rank", { p_player: pid, p_item: item, p_gold: c.gold, p_parts: c.parts, p_owner: who.owner })); }
     case "inv_musk_level": { // [musket-levels] 061: one copy -> the next level; SQL owns the price (pvp_musk_lv_cost = catalog muskLevelCost)
       const item = String(b.item ?? ""), lv = muskLevelOf(item); if (!lv) return json(400, { error: "bad item" }); if (lv >= 20) return json(409, { error: "max level" });
@@ -224,7 +224,7 @@ export async function inventoryAction(c: Ctx, action: string, b: Record<string, 
     case "inv_equip": { // a weapon from the grid: the server checks you hold it, then records the rarity (gear slot = its base)
       const item = String(b.item ?? ""), info = itemInfo(item); if (!info || info.kind !== "weapon") return json(400, { error: "not a weapon" });
       const { data: have } = await db.from("pvp_inv").select("qty").eq("player_id", pid).eq("item", item).limit(1);
-      if ((!who.owner || isLegendarySwordRelic(item)) && !(have && have.length)) return json(409, { error: "not yours" });
+      if ((!who.owner || isMapExclusiveRelic(item)) && !(have && have.length)) return json(409, { error: "not yours" });
       const { error } = await db.from("pvp_inv_equip").upsert({ player_id: pid, slot: info.slot, item }); if (error) throw error;
       return json(200, { ok: true, slot: info.slot, base: info.base, rarity: info.rarity }); }
     case "inv_unequip": { // [rare-equip] back to your WEAPON STORE / default weapon: the found weapon's rarity stops applying (it stays in the bag)

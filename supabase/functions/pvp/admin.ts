@@ -5,7 +5,7 @@
 //   admin_register_net (their own net id -> their pid, for the owner's roster) · admin_my_state (am I frozen? read from pvp_admin_controls)
 // A Realtime 'adm' poke from the owner's client only makes the target re-ask admin_my_state / its inventory: nothing a peer
 // broadcasts can freeze anyone or move an item.
-import { KEY_RE, itemInfo, isLegendarySwordRelic } from "./invCatalog.ts";
+import { KEY_RE, itemInfo, isMapExclusiveRelic } from "./invCatalog.ts";
 import { terrainMemo } from "./memo.ts"; // [cache-queue] a world write drops the cached public terrain
 import { mergeWorld, worldOf } from "./adminWorld.ts"; // [v346] owner sky / weather + collision edits (pvp_terrain.pieces)
 import { isXpEnabled, levelProgressFromCycleXp, formatKd } from "./xp.ts";
@@ -375,7 +375,7 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
       case "admin_pocket_give": {
         const pid = b.target_pid, item = b.item, qty = qtyOf(b.qty);
         if (!okPid(pid) || typeof item !== "string" || !isGiveable(item) || !qty) return json(400, { error: "bad give" });
-        if (isLegendarySwordRelic(item)) return json(403, { error: "Legendary swords can only be found with a legendary treasure map." });
+        if (isMapExclusiveRelic(item)) return json(403, { error: "Legendary relic weapons can only be found with a legendary treasure map." });
         const d = await rpc("pvp_admin_pocket_give", { p_owner: who.pid, p_target: pid, p_item: item, p_qty: qty });
         if (!d?.ok) return json(409, { error: d?.why || "refused" });
         return json(200, { ok: true, gave: { item, qty }, target: await pocketOf(db, pid as string) });
