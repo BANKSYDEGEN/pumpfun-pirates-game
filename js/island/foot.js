@@ -2517,7 +2517,7 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
       if (path===TRAILS.B && (x>=60&&x<=145&&z>=85&&z<=158)) terrainTorches?.push({x:tx,z:tz,y,kitIdx,pieces:k.pieces.slice(first).map(p=>p.key),flame});
     } } } } // (no torch pole down in the gorge under the bridge)
   poi('gate', 'Town gate (trailhead A + B)', GATE[0], GATE[1]);
-  registerAreas({ H, poi, addCirc, addBox, addDeck, addHighBridge: (b) => HIGH_BRIDGES.push(b), AREA_DECKS, collidersOff, INTERACT, TRAILS, GATE, STREET, townToWorld }); // [island-rework] eager part of each area (POIs keep the foliage clear)
+  registerAreas({ H, poi, addCirc, addBox, addDeck, retireRockCirc, addHighBridge: (b) => HIGH_BRIDGES.push(b), AREA_DECKS, collidersOff, INTERACT, TRAILS, GATE, STREET, townToWorld }); // [island-rework] eager part of each area (POIs keep the foliage clear)
   for (const [id, ty, up, d0, d1] of [['skullpeak', 14, 2.2, 45, 120], ['gallows', 4, 1.7, 45, 120], ['falls', LAKE.y + 12 - H(-206, -186), 1.7, 60, 150]]) { const q = FOOT_POIS.find(p => p.id === id); q.view = vantage(q, q.y + ty, up, d0, d1); q.ty = q.y + ty; }
   return k;
 }

@@ -41,7 +41,7 @@ export function lazyCasinoTables(K, hall, prefetchDecor) {
   const S = { inside: false, built: false, building: false, jobs: [], leftAt: 0, paused: false, builtCount: 0, mods: null };
   hall.userData.lazyCasino = S; LAZY = S;
   const setVisible = (on) => { S.mods?.W?.setLiveTablesVisible(on); S.mods?.T?.setTables3dVisible(on); S.paused = !on; };
-  const runOne = (forced = false) => { S.scheduled = false; if (!forced && K.low && !S.inside) return; const j = S.jobs.shift(); if (!j) { S.building = false; S.built = true; return; } try { j(); S.builtCount++; } catch (e) { console.warn('[casino] lazy table', e); } if (!S.jobs.length) { S.building = false; S.built = true; } else if (!forced) schedule(); };
+  const runOne = (forced = false) => { S.scheduled = false; if (!forced && !S.inside && (K.low || footProbe)) return; const j = S.jobs.shift(); if (!j) { S.building = false; S.built = true; return; } try { j(); S.builtCount++; } catch (e) { console.warn('[casino] lazy table', e); } if (!S.jobs.length) { S.building = false; S.built = true; } else if (!forced) schedule(); };
   const schedule = () => { if (S.scheduled) return; S.scheduled = true; if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(() => runOne(), 0)); else setTimeout(() => runOne(), 16); };
   // [v667] the modules are loaded on demand (an async import), so a table opened right after walking in found NO table yet and fell back to the flat 2D panel.
   // makeJobs() / drain() now run as soon as the modules are there, and ensure() hands back a promise the table UIs wait on.
@@ -70,7 +70,7 @@ export function lazyCasinoTables(K, hall, prefetchDecor) {
     // was opened every live table was hidden (the plain kit felt showed, the chips vanished and the wheel stopped being drawn).
     if (!S.box) { try { S.box = new THREE.Box3().setFromObject(hall); } catch { S.box = null; } }
     const p = cam.position, m = S.inside ? OUT_M : IN_M, B = S.box, inBox = !!B && !B.isEmpty() && p.x >= B.min.x - m && p.x <= B.max.x + m && p.z >= B.min.z - m && p.z <= B.max.z + m;
-    const feet = K.low ? casinoFootInside() : null;
+    const feet = casinoFootInside();
     const inside = (feet ?? (inBox || casinoZone(p.x, p.z, S.inside))) || viewing();
     // Phones outside the hall may transfer only the compact GLB bytes. Only
     // actual interior feet (or the existing standalone preview camera fallback)
@@ -80,7 +80,13 @@ export function lazyCasinoTables(K, hall, prefetchDecor) {
       else if (feet !== null && casinoFootInside(8)) K.warmDecor?.();
     }
     if (inside) { S.leftAt = 0; if (!S.inside || S.paused) { S.inside = true; start(); } }
-    else if (S.inside) { S.inside = false; S.leftAt = now; }
+    else if (S.inside) {
+      S.inside = false; S.leftAt = now;
+      // The actual player has left. Keep the static hall and preloaded
+      // assets; stop submitting the animated tables immediately, not after
+      // a 20-second walk along Hill Street. Active table views override.
+      if (feet !== null && !viewing()) setVisible(false);
+    }
     else if (S.leftAt && !S.paused && S.built && now - S.leftAt > PAUSE_MS && !viewing()) setVisible(false);
   };
   hall.add(hook);

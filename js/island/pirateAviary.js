@@ -259,6 +259,8 @@ export function pirateAviary(P,_site,{low=false,far=false}={}){
   B('stone',sand,door,4.527,F+.157,.558,.619,.257);
   B('brass',brass,door,4.526,F+.314,.297,.3,.081,0,0,PI/4);
   hoop(door,spring,F+.226,radius+.042,.036,brass,false);
+  // The complete compact exterior is retained independently of the room.
+  P.phase?.('interior');
   // Traction strip crosses the threshold with no lip or protruding step.
   tile('slate',buff,door,.013,F-.277,2*radius,.628);
   for(let i=-11;i<=11;i++){

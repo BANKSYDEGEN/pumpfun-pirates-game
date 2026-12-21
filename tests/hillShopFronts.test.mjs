@@ -103,9 +103,12 @@ test('no original booth geometry in the 4 shops, the outdoor buyer posts / crate
   const world = { root, ground: () => 0, water: () => null, footInteract: [] };
   MM.createMoneyMakers({ scene: root, world, layout: stub, walker: { w: { x: 0, z: 0 } }, pirate: stub, battle: stub, houses: null, fnet: null, game: stub, toast() {}, sfx: null, touch: null, pvp: () => null, updateHud() {} });
   const N = {}; root.traverse(o => { if (o.name) N[o.name] = (N[o.name] || 0) + 1; });
-  assert.deepEqual([N.mm_wanted_board, N.mm_fight_master, N.mm_rum_stall, N.mm_buyer, N.mm_crate_stack > 0], [undefined, undefined, undefined, 2, true], JSON.stringify(N));
+  assert.deepEqual([N.mm_wanted_board, N.mm_fight_master, N.mm_rum_stall, N.mm_buyer, N.mm_crate_stack > 0], [undefined, undefined, undefined, 1, true], JSON.stringify(N));
   const E = Object.fromEntries(world.footInteract.filter(q => /^mm_(wanted|fight|rum|buyer_harbor)$/.test(q.id)).map(q => [q.id, [+q.x.toFixed(3), +q.z.toFixed(3)]]));
   assert.deepEqual(E, { mm_wanted: [333.135, 53.028], mm_fight: [373.688, 78.812], mm_rum: [343.897, 51.698], mm_buyer_harbor: [355.031, 51.036] });
+  const drop=world.footInteract.find(q=>q.id==='mm_buyer_jungle');
+  assert.deepEqual([drop.x,drop.z,drop.to,drop.label],[884,-228,'jungle','JUNGLE CRATE DROP · DELIVER CRATE']);
+  assert.ok(MM.ROUTES.some(r=>r.to==='jungle'),'crate delivery preserved');
   const WAS = { wanted: [333.135, 51.428, 6.665], fight: [373.688, 80.412, 11.126], rum: [343.897, 50.298, 7.849], fence: [355.031, 51.036, 9.073] };
   for (const [k, S] of Object.entries(KINDS)) assert.deepEqual([S.x, S.z, S.y].map(v => +v.toFixed(3)), WAS[k], k);
   for (const line of ["spot('wanted', 'board', fx(SITES.wanted, 1.6), fz(SITES.wanted, 1.6), 3.0", "spot('fight', 'coliseum', fx(SITES.fight, 1.6), fz(SITES.fight, 1.6), 3.0", "spot('rum', 'rum', fx(SITES.rum, 1.4), fz(SITES.rum, 1.4), 3.0",

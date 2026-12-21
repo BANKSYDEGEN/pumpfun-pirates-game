@@ -309,9 +309,10 @@ export function v7Dealers(g, list, low = false) {
   const dl = new THREE.LOD(); dl.name = 'casino_dealers_lod'; const near = new THREE.Group(); dl.addLevel(near, 0); dl.addLevel(new THREE.Group(), low ? 60 : 90); g.add(dl); // [t2010u/t2011u] dressed through the game's own pirate builder: every dealer + the bartender wear the SAME casino suit
   // [t2012u/t2013u] mixed skin tones, hair + eye colours (1-based SKIN / HAIR / EYE_SWATCHES in js/pirateGear.js, natural range only)
   const LOOKS = [[3, 2, 1], [8, 1, 4], [5, 4, 3], [9, 1, 1], [2, 6, 4], [7, 3, 2], [4, 5, 3], [6, 1, 6], [1, 7, 5], [8, 8, 1]];
-  // Desktop behavior is unchanged. On Low, wait for the on-foot pirate
-  // to enter, then render only the four nearest non-interactive dealers.
-  // Don't wake ten skinned avatars and their gear from the pavement.
+  // In live play, wait for the on-foot pirate to enter on ALL qualities.
+  // Keep the full set on desktop inside the hall, but stage one per update;
+  // compact clients keep the four nearest. Standalone art previews retain
+  // their existing camera-based display.
   let started = false, mods=null, pending=null, last=-Infinity;
   const residents=new Map(), pool=[[],[]], parking=new THREE.Group();
   parking.name='casino_dealers_parked'; parking.visible=false; dl.add(parking);
@@ -324,11 +325,12 @@ export function v7Dealers(g, list, low = false) {
   const upd=dl.update.bind(dl);
   dl.update = cam => {
     upd(cam);
-    if (!low || casinoFootInside() === null) {
+    const playerInside=casinoFootInside();
+    if (playerInside === null) {
       if (!started && dl.getCurrentLevel()===0) { started=true; load().then(m => { if(m)list.forEach((row,i)=>spawn(row,i,m)); }); }
       return;
     }
-    const inside=casinoFootInside() && dl.getCurrentLevel()===0;
+    const inside=playerInside && dl.getCurrentLevel()===0;
     near.visible=inside;
     const now=performance.now();
     if(now-last<200) return;
@@ -339,8 +341,8 @@ export function v7Dealers(g, list, low = false) {
     const slots=[0,0], keep=[];
     for(const {i} of list.map(([x,y],i)=>({i,d:(x-inverse.x)**2+(-y-inverse.z)**2})).sort((a,b)=>a.d-b.d || a.i-b.i)){
       const sex=+female(list[i],i);
-      if(slots[sex]<2){slots[sex]++;keep.push(i);}
-      if(keep.length===4)break;
+      if(!low||slots[sex]<2){slots[sex]++;keep.push(i);}
+      if(low&&keep.length===4)break;
     }
     const far=[...residents.keys()].find(i=>!keep.includes(i));
     if(far!==undefined) {unload(far);return;} // teardown and allocation never share a frame

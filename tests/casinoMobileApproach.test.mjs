@@ -44,18 +44,18 @@ test('actual foot position gates low-tier casino jobs; explicit ensure drains ex
 
 test('mobile approach preloads decor and explicit play waits for the first roulette assets', async t => {
   const [x,z]=t2w(H.arch.lx,H.lz), camera={position:new THREE.Vector3(x,3,z)};
-  let feet, resolveDecor, made=0, loads=0;
+  let feet, resolveDecor, made=0, loads=0, warms=0;
   setCasinoFootProbe(()=>feet);
   t.after(()=>setCasinoFootProbe(null));
   const ready=new Promise(resolve=>resolveDecor=resolve);
-  const hall=new THREE.Group(), K={low:true};
+  const hall=new THREE.Group(), K={low:true,warmDecor:()=>{warms++;}};
   const S=lazyCasinoTables(K,hall,()=>{if (!K.decorReady) {loads++;K.decorReady=ready;} return K.decorReady;});
   const hook=hall.getObjectByName('casino_lazy_hook');
   const mods={W:{liveWheelJobs:()=>{assert.ok(K.kit?.felts);return [()=>made++];},liveTables:()=>[],setLiveTablesVisible(){}},
     T:{tables3dJobs:()=>[],tables3d:()=>[],setTables3dVisible(){}}};
   S.mods=mods;S.modsP=Promise.resolve(mods);
   feet=[...t2w(H.arch.lx-9,H.lz),Y]; await sleep(260);hook.onBeforeRender(null,null,camera);assert.equal(loads,0);
-  feet=[...t2w(H.arch.lx-3,H.lz),Y]; await sleep(260);hook.onBeforeRender(null,null,camera);assert.equal(loads,1);
+  feet=[...t2w(H.arch.lx-3,H.lz),Y]; await sleep(260);hook.onBeforeRender(null,null,camera);assert.equal(warms,1);assert.equal(loads,0);
   assert.equal(S.inside,false);assert.equal(made,0);
   const play=ensureCasinoTables();await sleep(5);assert.equal(made,0);
   K.kit={felts:{roulette:{}}};resolveDecor();

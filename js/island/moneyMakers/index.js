@@ -47,7 +47,7 @@ export const SITES = {
   // [smuggler-start-cannonhill] t2464u: Harbor Wharf pickup → Cannon Hill powder magazine door (battery.js MAG).
   // Door faces deck-in; spot sits past the props strip + chart table (magAt(0, MAG.d/2+3.8) → harbor). Buyers / ROUTES unchanged.
   crates: { wharf: { x: -678.15, z: 60.34, ry: -0.379, name: 'Cannon Hill' }, cove: { x: 1086, z: 430, ry: Math.PI / 2, name: "Smugglers' Cove" } },
-  buyers: { fort: { x: 474, z: 104, ry: Math.PI / 2, name: 'Fort Quartermaster' }, jungle: { x: 884, z: -228, ry: Math.PI / 2, name: 'Jungle Outpost' }, harbor: { ...(inShop('rent_4', 'HARBOR FENCE') || { x: 300, z: 140, ry: -Math.PI / 2 }), name: 'Harbor Fence' } },   // [v372] harbor fence: hill-street shop L3
+  buyers: { fort: { x: 474, z: 104, ry: Math.PI / 2, name: 'Fort Quartermaster' }, jungle: { x: 884, z: -228, ry: Math.PI / 2, name: 'Jungle Crate Drop' }, harbor: { ...(inShop('rent_4', 'HARBOR FENCE') || { x: 300, z: 140, ry: -Math.PI / 2 }), name: 'Harbor Fence' } },   // [v372] harbor fence: hill-street shop L3
   raiders: { x: 1096, z: 446, r: 9 }, stalkers: { x: 930, z: -300, r: 9 },
   dive: [{ id: 'wreck_a', x: 1135, z: 460, kind: 'chest', where: 'Dead Man\'s Cove wreck' }, { id: 'wreck_b', x: 1152, z: 448, kind: 'chest', where: 'Dead Man\'s Cove wreck' },
     { id: 'wreck_c', x: 1146, z: 468, kind: 'clam', where: 'Dead Man\'s Cove wreck' }, { id: 'lagoon_a', x: 680, z: 15, kind: 'clam', where: 'Lagoon' }, { id: 'lagoon_b', x: 690, z: 26, kind: 'clam', where: 'Lagoon' }],
@@ -171,7 +171,10 @@ export function createMoneyMakers(ctx) {
     ...layout.footToHarbor(C.RUM_WORKS.x, C.RUM_WORKS.z), C.RUM_WORKS.r, 'GALLOWS RUM WORKS');
   for (const [k, s] of Object.entries(SITES.crates)) { put(P.crateStack(k === 'cove' ? "COVE CONTRABAND" : 'CANNON HILL CONTRABAND'), s.x, s.z, s.ry); spot('crate_' + k, 'crate', s.x, s.z, 3.2, `SMUGGLER CRATES · ${s.name.toUpperCase()}`, { from: k }); }
   const buyerMk = {};
-  for (const [k, s] of Object.entries(SITES.buyers)) { fitted(s, () => put(P.buyerPost(s.name.toUpperCase(), k === 'fort' ? '#2a4a6a' : k === 'jungle' ? '#2a5a2a' : '#5a2a2a'), s.x, s.z, s.ry, s.y));
+  // Retire the old jungle kiosk and barrels. The existing crate delivery
+  // point still has its conditional ring/beacon when a player carries a
+  // crate here; keep its authoritative route ID and coordinates unchanged.
+  for (const [k, s] of Object.entries(SITES.buyers)) { if (k !== 'jungle') fitted(s, () => put(P.buyerPost(s.name.toUpperCase(), k === 'fort' ? '#2a4a6a' : '#5a2a2a'), s.x, s.z, s.ry, s.y));
     const ringM = put(P.ring(s.door ? 2.4 : C.CRATE.deliverR, 0xffcd77), s.x, s.z, 0, s.y); ringM.position.y += 0.08; const bc = put(P.beacon(), s.door ? s.door.x : s.x, s.door ? s.door.z : s.z, 0, s.door ? s.door.y : null); ringM.visible = bc.visible = false; buyerMk[k] = { ring: ringM, beacon: bc };
     spot('buyer_' + k, 'buyer', s.x, s.z, C.CRATE.deliverR, `${s.name.toUpperCase()} · DELIVER CRATE`, { to: k }); }
   // Deep lagoon free-swim exploration replaces its two timed stations.

@@ -151,6 +151,8 @@ html.pfp-pad.pfp-onfoot #dk-acts, html.pfp-pad.dk-moored #dk-acts, html.pfp-cons
 `;
 
 export async function createDock(ctx) {
+  // Register an outside-world probe before any harbor warm-up can render the casino.
+  setCasinoFootProbe(() => null);
   const { scene, camera, controls, renderer, ocean, islands, game, quality, canvas } = ctx;
   const mobileDev = !CONSOLE && (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
   const LOW = quality === 'low' || mobileDev, $ = (id) => document.getElementById(id);
@@ -1320,13 +1322,13 @@ export async function createDock(ctx) {
     Object.assign(rep,{programsAfter:I.programs?.length||0,geoAfter:I.memory.geometries,texAfter:I.memory.textures,ms:Math.round(performance.now()-t0)});
     if(rep.berths){(api.footWarm||(api.footWarm=[])).push(rep);console.info('[lag-fix] ashore warm',JSON.stringify(rep));}
   }
-  if(FOOT_WARM){await warmAshore('cover',layout.berths.slice(0,1)).catch(()=>{});   // one pose uploads nearly all of it; your own berth is warmed once you moor
-    let lastB=null;setInterval(()=>{const b=docking.mode==='docked'?docking.berth:null;if(b&&b!==lastB){lastB=b;if(!warmedBerths.has(b.id))warmAshore('moor',[b]).catch(()=>{});}},500);}   // right after the join / respawn moor (the harbor is still settling in), not later mid-play
   setCasinoFootProbe(() => {
     const W=walker.w;
     if (!on || !onFoot || !W.active || shipHull?.inHull || houses?.inHouse || zip?.riding || globalThis.__pfpTutOpen) return null;
     const [x,z]=layout.harborToFoot(W.x,W.z);
     return [x,z,W.y];
   });
+  if(FOOT_WARM){await warmAshore('cover',layout.berths.slice(0,1)).catch(()=>{});   // one pose uploads nearly all of it; your own berth is warmed once you moor
+    let lastB=null;setInterval(()=>{const b=docking.mode==='docked'?docking.berth:null;if(b&&b!==lastB){lastB=b;if(!warmedBerths.has(b.id))warmAshore('moor',[b]).catch(()=>{});}},500);}   // right after the join / respawn moor (the harbor is still settling in), not later mid-play
   return api;
 }

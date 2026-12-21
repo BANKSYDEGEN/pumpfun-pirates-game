@@ -221,9 +221,9 @@ function describe(site,low,far,P){
   site.dress(P,site,{low,far});
   return {signs,lights,marks};
 }
-function finishGuild(site,low,far,P,{signs,lights,marks}){
+function finishGuild(site,low,far,P,{signs,lights,marks,projectLights=lights}){
   const group=new T.Group();
-  const g=P.finish();project(g,lights,site);
+  const g=P.finish();project(g,projectLights,site);
   fitGrade(g,site.grade);
   const mesh=new T.Mesh(g,surface(low,far));
   group.name=site.id+(far?'_distant':'_detail');mesh.name=site.id+'_masonry';
@@ -258,6 +258,80 @@ export function beginGuildHall(site,low=false){
     }
     return finishGuild(site,low,false,P,props);
   }};
+}
+// A persistent, production-authored compact frontage and a separate room.
+// Each command belongs to exactly one partition; no coplanar duplicates.
+// Compact proxies use the actual display furniture/lighting, not substitute
+// masonry or an opaque billboard. Fine fittings are admitted with the room.
+function recordGuildParts(site,low){
+  const front={commands:[],signs:[],lights:[],marks:[]},room={commands:[],signs:[],lights:[],marks:[]};
+  const rec={};
+  let phase='front';
+  const zEdge=site.d/2-.37;
+  const frontAt=z=>phase==='front'||(site.style!=null&&z>=zEdge);
+  const pointZ=(n,a)=>{
+    if(n==='box')return a[4]+Math.abs(a[7]||0)*.5;
+    if(n==='rod')return Math.max(a[2][2],a[3][2])+Math.max(a[4],a[6]||0);
+    if(n==='tri'||n==='quad')return Math.max(...a.slice(2,n==='tri'?5:6).map(p=>p[2]));
+    return -Infinity;
+  };
+  for(const n of ['box','cyl','rod','tri','quad','add'])rec[n]=(...args)=>{
+    (frontAt(pointZ(n,args))?front:room).commands.push([n,args]);
+  };
+  rec.sign=(...a)=>(frontAt(a[3])?front:room).signs.push(a);
+  rec.crest=(...a)=>(frontAt(a[2])?front:room).marks.push(a);
+  rec.lamp=(...a)=>(frontAt(a[2])?front:room).lights.push(a);
+  rec.phase=p=>{phase=p;};
+  if(site.style!=null){guildArchitecture(rec,site,{low:true,far:false});phase='interior';}
+  site.dress(rec,site,{low,far:false});
+  return {front,room};
+}
+function proxyCommand([name,a]){
+  if(a[0]==='light'||a[0]==='window')return true;
+  if(name==='box'){
+    const v=[a[5],a[6],a[7]].sort((x,y)=>y-x);return v[0]>.46&&v[1]>.09;
+  }
+  if(name==='rod'){
+    const p=a[2],q=a[3];
+    return a[4]>.047&&Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])>.14;
+  }
+  if(name==='tri'||name==='quad'){
+    const p=a[2],q=a[3],r=a[4],x=q.map((v,i)=>v-p[i]),y=r.map((v,i)=>v-p[i]);
+    // Keep larger panels, planks and curves; fine engraving is room-only.
+    return Math.hypot(x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0])>.075;
+  }
+  return false;
+}
+function beginPart(site,low,part,name,allLights){
+  const P=masonryBatch({low:true,far:false});let cursor=0;
+  return {step(budget=3.5){
+    const start=performance.now();
+    while(cursor<part.commands.length){
+      const [n,a]=part.commands[cursor++];P[n](...a);
+      if(cursor%8===0&&performance.now()-start>=budget)return null;
+    }
+    const group=finishGuild(site,low,false,P,{...part,projectLights:allLights});
+    group.name=site.id+'_'+name;
+    return group;
+  }};
+}
+export function beginGuildFacade(site,low){
+  // Same exact Low exterior on both tiers; High keeps its material/lighting.
+  const {front,room}=recordGuildParts(site,true);
+  const lights=[...front.lights,...room.lights];
+  const proxy={...room,commands:room.commands.filter(proxyCommand)};
+  const a=beginPart(site,low,front,'frontage',lights);
+  const b=beginPart(site,low,proxy,'window_display',lights);
+  let frontage;
+  return {step(budget=3.5){
+    if(!frontage){frontage=a.step(budget);if(!frontage)return null;if(budget!==Infinity)return null;}
+    const display=b.step(budget);
+    return display?{frontage,display}:null;
+  },cancel(){if(frontage)disposeGuildHall(frontage);}};
+}
+export function beginGuildInterior(site,low){
+  const {front,room}=recordGuildParts(site,low);
+  return beginPart(site,low,room,'interior',[...front.lights,...room.lights]);
 }
 // Only dispose room-owned resources; mapped surface and GLB textures stay shared.
 export function disposeGuildHall(room){

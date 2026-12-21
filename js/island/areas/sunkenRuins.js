@@ -83,7 +83,11 @@ export function createRuins({ H, low }) {
   const near = new T.Group(), far = new T.Group(), time = { value: 0 };
   near.name = 'sunken_ruins';
   far.name = 'sunken_ruins_distant';
-  const stone = batch(), bronze = batch(), leaf = batch(), water = batch(), proxy = batch();
+  const stone = batch(), bronze = batch(), leaf = batch(), water = batch();
+  // Generate the compact landmark from the same authored primitives and
+  // random placement, rather than swapping to a different blockout.
+  const farStone=batch(),farBronze=batch(),farLeaf=batch(),farWater=batch();
+  const compactSlot=slot=>slot===stone?farStone:slot===bronze?farBronze:null;
   const wet = waterMaterial(time);
   let seed = 9347456;
   function random() {
@@ -114,6 +118,14 @@ export function createRuins({ H, low }) {
     if (r) sides(b, c, color, slot);
     slot.face(c, color);
     if (y > 31) slot.face(a.reverse(), color, .56);
+    const dst=compactSlot(slot);
+    if(dst){
+      // Five-face ashlar with the exact same true position, course height,
+      // colour and footprint; omit only bevel seams and hidden undersides.
+      // Preserve smaller visible bronze inlays too.
+      const lo=ring(y,0,.58), hi=ring(y+h,0,.91);
+      sides(lo,hi,color,dst);dst.face(ring(y+h,0,r?1.09:.91),color);
+    }
   }
   function drum(x, y, z, rb, rt, h, color, slot = stone, n = low ? 8 : 14) {
     const section = (Y, r, shade) => Array.from({ length:n }, (_, i) =>
@@ -122,6 +134,13 @@ export function createRuins({ H, low }) {
     sides(a, b, color, slot);
     slot.face(b, color);
     if (y > 31 && rt > rb) slot.face(a.reverse(), color, .55);
+    const dst=compactSlot(slot);
+    if(dst){
+      const count=low?6:8;
+      const r=(Y,radius,shade)=>Array.from({length:count},(_,i)=>[x+sin(2*PI*i/count)*radius,Y,z+cos(2*PI*i/count)*radius,shade]);
+      const A=r(y,rb,.64),B=r(y+h,rt,1);
+      sides(A,B,color,dst);dst.face(B,color);
+    }
   }
   // Extrude convex reliefs on the face of a wall or turn into the arcade.
   function carve(x, y, z, profile, depth, color, slot = stone, turn = false) {
@@ -131,6 +150,13 @@ export function createRuins({ H, low }) {
     slot.face(a.slice().reverse(), color, .8);
     slot.face(b, color);
     sides(a, b, color, slot);
+    const dst=compactSlot(slot);
+    if(dst){
+      // The ornamental front face and genuine deep side relief stay
+      // readable at distance. Tiny inset edges need no extra side faces.
+      dst.face(b,color);
+      if(Math.abs(depth)>.16)sides(a,b,color,dst);
+    }
   }
   function arch(x, spring, z, r, width, d, count, turn = false, slot = stone) {
     for (let i = 0; i < count; i++) {
@@ -142,7 +168,7 @@ export function createRuins({ H, low }) {
         [out*cos(b), out*sin(b)], [inner*cos(b), inner*sin(b)]];
       carve(x - (turn ? d/2 : 0), spring, z - (turn ? 0 : d/2), wedge, d + step,
         keystone ? 0xf0d697 : rock(), slot, turn);
-      if (turn || slot === proxy) continue;
+      if (turn) continue;
       const point = (ang, rad) => [rad*cos(ang),rad*sin(ang)];
       carve(x, spring, z+d/2+step-.02, [point(a, r+.14),point(a,r+.24),
         point(b,r+.24),point(b,r+.14)], .052, gold, bronze);
@@ -212,6 +238,12 @@ export function createRuins({ H, low }) {
           (j===0 ? [p,pt(.28,.74*s),pt(.5,s),q] : [p,pt(.5,s),pt(.76,.67*s),q]);
         leaf.face(s>0?f:f.reverse(),color);
       }
+      // Keep each plant where it was authored, but fewer broad folded
+      // blades, with the same colour and silhouette.
+      if((i%2===0)||low&&i===1)for(const side of SIDES){
+        const f=[pt(0,0),pt(.4,side),pt(.72,side*.88),pt(1,0)];
+        farLeaf.face(side>0?f:f.reverse(),color);
+      }
     }
   }
   function vine(x, y, z, len, width=.055) {
@@ -227,6 +259,11 @@ export function createRuins({ H, low }) {
       const c=pick(leaves);
       leaf.face([p,[p[0]+s*size,p[1]-.18*size,p[2]+.12*size],tip,mid],c);
       leaf.face([p,mid,tip,[p[0]-.2*size*s,p[1]-.72*size,p[2]+.32*size]],c,.72);
+      if(i%2===0){
+        const end=center(Math.min(n,i+2)/n);
+        farLeaf.face([p,end,[end[0]+w,end[1],end[2]+.02],[p[0]+w,p[1],p[2]+.02]],0x526036);
+        farLeaf.face([p,[p[0]+s*size,p[1]-.18*size,p[2]+.12*size],tip,[p[0]-.2*size*s,p[1]-.72*size,p[2]+.32*size]],c);
+      }
     }
   }
   function curtain(x,y,z,w,h,n) {
@@ -303,7 +340,9 @@ export function createRuins({ H, low }) {
       if(j%5===2) continue;
       for(let k=0; k<5; k++) {
         const start=k/5, end=start+.2;
-        water.face([source(start,0),source(end,0),source(end,.97),source(start,.97)],0x8fcfc4);
+        const f=[source(start,0),source(end,0),source(end,.97),source(start,.97)];
+        water.face(f,0x8fcfc4);
+        if(j%2===0)farWater.face(f,0x8fcfc4);
       }
     }
     // An intact arch and its collapsed companion sit on alternate sides.
@@ -333,8 +372,8 @@ export function createRuins({ H, low }) {
     }
     // The pavement beneath stays walkable. Only the shallow side courts
     // flood, never the trap lane, safe slab edges or journal markers.
-    water.face([[a-4.24,30.048,-441.6],[a+4.24,30.048,-441.6],
-      [a+4.24,30.048,-470.32],[a-4.24,30.048,-470.32]],0x458e81);
+    const pond=[[a-4.24,30.048,-441.6],[a+4.24,30.048,-441.6],[a+4.24,30.048,-470.32],[a-4.24,30.048,-470.32]];
+    water.face(pond,0x458e81);farWater.face(pond,0x458e81);
     for(const sign of SIDES) for(let i=0;i<10;i++) {
       const z=-469+2.86*i;
       ashlar(a+sign*4.35,29.58,z,.39,.535+random()*.035,2.83,dark,stone,.045);
@@ -441,8 +480,9 @@ export function createRuins({ H, low }) {
       const x=45+1.51*i-j*.34;
       const corners = [[-.75,.5475],[.75,.5475],[.75,-.5475],[-.75,-.5475]];
       const ring = corners.map(([dx,dz])=>[x+dx,H(x+dx,z+dz)+.044,z+dz]);
-      stone.face(ring,rock());
-      sides(ring.map(([u,v,w])=>[u,v-.32,w,.63]),ring,dark,stone);
+      const shade=rock(),bottom=ring.map(([u,v,w])=>[u,v-.32,w,.63]);
+      stone.face(ring,shade);sides(bottom,ring,dark,stone);
+      farStone.face(ring,shade);sides(bottom,ring,dark,farStone);
     }
   }
   // Broad red-tipped bromeliads catch the broken light by the opening.
@@ -455,9 +495,9 @@ export function createRuins({ H, low }) {
       const v=y+1.12+random()*.31;
       for (let k=0;k<6;k++) {
         const a=k*2.4, u=cos(a), w=sin(a), t=.27-k*.029;
-        leaf.face([[px,y,pz],[px+u*t-w*.1,v-.27,pz+w*t+u*.1],
-          [px+u*t*1.9,v-.18+t,pz+w*t*1.9],[px+u*t+w*.1,v-.27,pz+w*t-u*.1]],
-          k<3 ? 0xc74b28 : 0xfeb34e);
+        const f=[[px,y,pz],[px+u*t-w*.1,v-.27,pz+w*t+u*.1],
+          [px+u*t*1.9,v-.18+t,pz+w*t*1.9],[px+u*t+w*.1,v-.27,pz+w*t-u*.1]],c=k<3?0xc74b28:0xfeb34e;
+        leaf.face(f,c);if(k%2===0)farLeaf.face(f,c);
       }
     }
     curtain(45+4*s,43.39,-469.79,1.52,4.45,5);
@@ -479,26 +519,15 @@ export function createRuins({ H, low }) {
     ashlar(x,H(x,z)-.63,z,1,.662,.53,rock(),stone,.05);
   }
 
-  // The far silhouette keeps the arch's opening, the stepped crown, both
-  // weirs and the asymmetrical aqueduct spans in one draw.
-  ashlar(45,29,-471.18,40,12.8,1.67,dark,proxy);
-  ashlar(45,30,-470.3,14.6,11.6,1.22,0xb6a993,proxy);
-  ashlar(45,33.6,-469.42,6.2,7.34,1.68,0xd4b07b,proxy);
-  for(const s of SIDES) {
-    ashlar(45+s*3.6,29.31,-437,1.87,7.08,1.86,0xcfc3aa,proxy);
-    ashlar(45+s*19.2,29.15,-454,1.6,6,36,dark,proxy);
-    ashlar(45+s*2.7,29.79,-452,1.2,3.44,22,0xcbcbc1,proxy);
-    ashlar(45+s*12,30,-469.38,1,5.9,.46,0x90b9aa,proxy);
-    const z=s===1?-457.5:-448.5;
-    for(const sign of SIDES) ashlar(45+s*12,29.8,z+4.5*sign,1.8,6.48,1.82,0xbcbaaa,proxy);
-    arch(45+s*12,36.28,z,3.67,1.48,1.46,7,true,proxy);
-  }
-  arch(45,36.39,-437,2.72,1.78,1.62,9,false,proxy);
-
+  // Compact ruin LOD includes the same masonry courses, gold masks,
+  // arches, raised ledge, foliage and spillways. No fallback box walls.
   stone.mesh(near,'masonry',surface('stone',low),!low);
   bronze.mesh(near,'inlays',surface('metal',low),false);
   leaf.mesh(near,'canopy',surface('moss',low),!low);
   water.mesh(near,'weirs',wet,false);
-  proxy.mesh(far,'profile',surface('stone',low),false);
+  farStone.mesh(far,'profile',surface('stone',low),false);
+  farBronze.mesh(far,'distant_inlays',surface('metal',low),false);
+  farLeaf.mesh(far,'distant_canopy',surface('moss',low),false);
+  farWater.mesh(far,'distant_weirs',wet,false);
   return {near,far,tick(t) { time.value=t; },onDispose() { wet.dispose(); }};
 }

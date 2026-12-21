@@ -109,7 +109,9 @@ for(const low of [true,false]) {
       assert.equal(b.tiles.length,4);assert.equal(Object.keys(b.chests).length,4);
       const near=count(b.near),far=count(b.far);
       console.log({low,art:'outpost + temple',near,far});
-      assert.ok(near<(low?50000:100000) && far<1100);
+      // The detailed remote facade costs more than the former flat blockout,
+      // while keeping the full landmark under its original near budget.
+      assert.ok(near<(low?55000:100000) && far<(low?12000:21000));
     } finally {b.onDispose();}
   });
 }

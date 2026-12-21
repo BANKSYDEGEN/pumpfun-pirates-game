@@ -23,7 +23,7 @@ const PAGES = [[17, -413], [70, -455], [120, -342], [44, -482]];
 const HIDDEN = [{ id: 'j_moss', x: 61.5, z: -469, label: 'BEHIND THE MOSS CURTAIN' }, { id: 'j_idol', x: 18, z: -436, label: 'UNDER THE TOPPLED IDOL' }, { id: 'j_ledge', x: 45, z: -479, label: 'THE HIGH LEDGE' }];
 const IDOL_HEAD = { x: 16, z: -440 };
 // Isolated gateposts mark the historic valley road.
-const IDOLS = [[72.6, -362.2, -0.62], [65.4, -352.2, 2.52]]; // the two moss-grown idol heads guarding the foot of the west steps (concept D2)
+const RETIRED_IDOLS = [[72.6,-362.2],[65.4,-352.2]]; // Retired blocky heads beside the west gate pillars.
 const trap = { start: [RUN.x, RUN.z0 + 1.2], last: -1, fake: [] };
 // [ruins] shards respawn every day (the server allows one per spot per day); today's pickups live in s.shardDay / s.shardsToday
 const shardsToday = (s) => (s.shardDay === today() ? s.shardsToday || [] : []);
@@ -42,7 +42,7 @@ export default {
     h.addBox(45, TEMPLE.z0 + 0.8, 40, 1.6, 0); for (const x of [TEMPLE.x0 + 0.8, TEMPLE.x1 - 0.8]) h.addBox(x, (TEMPLE.z0 + TEMPLE.z1) / 2, 1.6, TEMPLE.z1 - TEMPLE.z0, 0);
     for (const s of [-1, 1]) h.addBox(RUN.x + s * (RUN.hw + 0.6), (RUN.z0 + RUN.z1) / 2, 1.2, Math.abs(RUN.z1 - RUN.z0), 0);
     for (const s of [-1, 1]) h.addCirc(45 + s * 3.6, TEMPLE.z1 - 1, 0.9);
-    for (const [x, z] of IDOLS) h.addCirc(x, z, 1.4); // [ir2 D2] idol heads + the step gateway pillars
+    for (const [x,z] of RETIRED_IDOLS) h.retireRockCirc?.(x,z); // Ignore old saved collider moves for the removed heads.
     for (const [ax, az, bx, bz] of GATES) { const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L; for (const sd of [-1, 1]) h.addCirc(ax + ux + uz * 3.6 * sd, az + uz - ux * 3.6 * sd, 0.75); }
     h.poi('gallows_steps_w', 'Gallows Valley west gate', GATES[0][0], GATES[0][1], { clear: 6 }); h.poi('gallows_steps_e', 'Gallows Valley east gate', GATES[1][0], GATES[1][1], { clear: 6 });
     h.addBox(ALTAR.x, ALTAR.z - 1.6, 4, 1.4, 0); h.addCirc(IDOL_HEAD.x, IDOL_HEAD.z, 2.2); h.addCirc(MB.x, MB.z, 0.46);
@@ -71,6 +71,7 @@ export default {
     // The trail spans two landmarks. Keep the distant silhouette even
     // when the area loader chooses its near set for the other landmark.
     const remotePost=post.far.clone(), remoteTemple=ruins.far.clone();
+    ruins.near.visible=false;
     remotePost.visible=remoteTemple.visible=false;
     far.add(ruins.far,post.far);
     near.add(ruins.near,post.near,remotePost,remoteTemple,pirate.near);
@@ -95,9 +96,9 @@ export default {
           k.add(g,[0x606d48,0x727e55][j%2],{m,mat:6,outline:false});
         } }
     }
-    // idol heads at the foot of the west steps (moss caps, dark eyes)
-    for (const [x, z, r] of IDOLS) { const yy = H(x, z); k.at(M(x, yy, z, r), () => { W(k, box(2.2, 2.8, 2), 0xa39c8e, M(0, 1.4, 0)); W(k, box(2.3, 0.5, 2.1), C.MOSS, M(0, 2.9, 0), false);
-      for (const s2 of [-1, 1]) W(k, box(0.5, 0.35, 0.1), 0x2a2622, M(s2 * 0.5, 1.9, 1.02), false); W(k, box(1.2, 0.25, 0.1), 0x2a2622, M(0, 0.9, 1.02), false); W(k, box(2.4, 0.4, 0.5), 0x8a837a, M(0, 2.2, 1.1), false); }); }
+    // Two old blocky idol heads were removed. Preserve historical piece
+    // numbering for the surviving gateways and future editor additions.
+    k.pn += 12;
     near.add(k.build(MATS, OUT));
     // animated bits: swinging log, darts, crumbling tiles (small separate meshes), chests, shards, pages
     const kl = new Kit(); W(kl, cyl(0.45, 0.45, RUN.hw * 2 - 0.4, 8), C.WOOD, M(0, -4.0, 0, 0, 0, Math.PI / 2)); for (const s of [-1, 1]) W(kl, cyl(0.05, 0.05, 4, 3), 0x8a6a3a, M(s * 0.9, -2.0, 0), false);
@@ -136,11 +137,11 @@ export default {
       onDispose() { pirate.onDispose(); post.onDispose?.(); ruins.onDispose?.(); },
       tick(t,cam) {
         post.near.visible=!cam || Math.hypot(cam.x-5,cam.z+387)<(low?52:90);
-        ruins.near.visible=!cam || Math.hypot(cam.x-45,cam.z+454)<(low?72:112);
+        ruins.near.visible=!cam || Math.hypot(cam.x-45,cam.z+454)<(low?72:112)+(ruins.near.visible?8:0);
         remotePost.visible=!post.near.visible;
         remoteTemple.visible=!ruins.near.visible;
         if (post.near.visible) post.tick(t,cam);
-        if (ruins.near.visible) ruins.tick(t,cam);
+        ruins.tick(t,cam);
         pirate.tick(t,cam);
         for (const c of Object.values(chests)) c.tick(t);
         logG.rotation.z = Math.sin(t * 1.6) * 1.05;
