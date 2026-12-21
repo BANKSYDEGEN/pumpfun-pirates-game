@@ -9,9 +9,9 @@ import { itemIconHtml } from './inventory/itemIcon.js';
 // FREEZE / POCKETS live on the server (migration 045 + supabase/functions/pvp/admin.ts). The Realtime 'adm' poke only makes the target
 // re-ask the server (admin_my_state / its inventory): a peer broadcast can never freeze anyone or move an item.
 // Every player loads the small client half (presence heartbeat, the poke, the frozen lock + banner, icy tint on frozen pirates).
-import { IS_PROD_HOST } from './env.js';
+import { IS_PROD_HOST, DEV } from './env.js';
 import { escHtml, isNetId } from './safe.js';
-import { ADM } from './adminState.js';
+import { ADM, MOVEMENT_SPEEDS } from './adminState.js';
 import { invApi, ownerReady, ownerAllSkins, accountInfo, walletSession, shopCache } from './pvpSave.js';
 import { FISH, VALUABLES, GUN_ITEMS, WEAPON_BASES, WEAPON_TIERS, itemInfo, RARITY_COLOR } from './inventory/catalog.js';
 import { giveCatalog, spawnCatalog, maxKeyOf } from './adminSpawn.js'; // [admin-spawn t2149u]
@@ -85,8 +85,11 @@ const CSS = `
 #pfp-admin .pw button,#pfp-admin .act{font:600 12px system-ui,sans-serif;letter-spacing:.03em;padding:8px 6px;border-radius:10px;border:1px solid #d9a93c77;background:#1b1712;color:#f3e3b5;cursor:pointer}
 #pfp-admin .pw button.on{background:linear-gradient(#ffd36b,#c78d1c);color:#161007;border-color:#fff1c4;box-shadow:0 0 12px #ffd36b88}
 #pfp-admin .spd{display:flex;gap:4px;align-items:center;margin:6px 0 2px;font-size:12px;color:#cdb98a}
-#pfp-admin .spd button{flex:1;padding:4px;border-radius:8px;border:1px solid #d9a93c55;background:#15120e;color:#f3e3b5;cursor:pointer}
+#pfp-admin .spd button{flex:1;font:600 12px system-ui,sans-serif;padding:4px;border-radius:8px;border:1px solid #d9a93c55;background:#15120e;color:#f3e3b5;cursor:pointer}
 #pfp-admin .spd button.on{background:#d9a93c;color:#161007}
+#pfp-admin .spd-label{min-width:78px;white-space:nowrap}
+#pfp-admin .spd[data-movement] button{min-height:32px}
+@media(max-width:600px),(pointer:coarse){#pfp-admin .spd[data-movement] button{min-height:44px}}
 #pfp-admin .pills{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 2px;min-height:18px}
 #pfp-admin .pill{font-size:11px;padding:2px 8px;border-radius:999px;background:#0e2a2e;border:1px solid #63e6f0;color:#a8f6ff}
 #pfp-admin h4{margin:10px 0 4px;font:600 11px system-ui;letter-spacing:.14em;color:#d9a93c;display:flex;justify-content:space-between;align-items:center}
@@ -344,7 +347,9 @@ export function initAdminMenu(ctx) {
           <div class="pw">
             <button data-p="noclip">🕊️ NOCLIP</button><button data-p="god">⚡ GOD MODE</button>
         <button data-p="invisible">👻 INVISIBLE</button><button data-p="esp">👁️ 3D ESP</button></div>
-        <div class="spd">FLY SPEED ${SPEEDS.map(v => `<button data-s="${v}">${v}×</button>`).join('')}</div>
+        <div class="spd"><span class="spd-label">FLY SPEED</span> ${SPEEDS.map(v => `<button data-s="${v}">${v}×</button>`).join('')}</div>
+        ${['run','swim'].map(kind => `<div class="spd" data-movement="${kind}" role="group" aria-label="${kind} speed"><span class="spd-label">${kind.toUpperCase()} SPEED</span>${MOVEMENT_SPEEDS.map(v => `<button type="button" data-ms="${kind}" data-mv="${v}" aria-label="${kind} speed ${v} times" aria-pressed="false">${v}×</button>`).join('')}</div>`).join('')}
+        <p class="adm-note">Run boost applies to sprinting. Swim boost applies on the surface and underwater. 1× restores normal speed; collisions and air remain unchanged.</p>
         <div class="pills"></div>
         </section>
         <section id="adm-players" data-page="players" role="tabpanel" aria-labelledby="adm-tab-players" hidden>
@@ -399,12 +404,29 @@ export function initAdminMenu(ctx) {
     else if (k === 'god') { ADM.god = !!v; const s = player(); if (v && s) s.hp = s.maxHp; toast(v ? '⚡ GOD MODE ON · nothing can sink you' : '⚡ GOD MODE OFF'); }
     paint();
   }
-  function pills() { const a = []; if (ADM.noclip) a.push('🕊️ NOCLIP'); if (ADM.god) a.push('⚡ GOD'); if (ADM.invisible) a.push('👻 CLOAKED'); if (st.esp) a.push('👁️ ESP'); return a; }
+  // New movement powers are session-only. Recheck the existing owner endpoint
+  // on activation; a lost identity or newer click invalidates pending replies.
+  const speedReq = { run: 0, swim: 0 };
+  function resetMovementPowers() { speedReq.run++; speedReq.swim++; ADM.runMul = ADM.swimMul = 1; paint(); }
+  addEventListener('pfp-xp-identity', resetMovementPowers);
+  async function setMovementPower(kind, value) {
+    if (!st.owner || !['run','swim'].includes(kind) || !MOVEMENT_SPEEDS.includes(value)) return false;
+    const req = ++speedReq[kind], key = kind + 'Mul';
+    if (value > 1 && !(mockOn && DEV)) {
+      const r = await invApi('admin_status').catch(() => null);
+      if (req !== speedReq[kind]) return false;
+      if (!r?.ok || r.owner !== true || !st.owner) { resetMovementPowers(); toast('Movement boost unavailable: owner verification required.'); return false; }
+    }
+    if (req !== speedReq[kind]) return false;
+    ADM[key] = value; paint(); toast(`${kind.toUpperCase()} SPEED · ${value}×`); return true;
+  }
+  function pills() { const a = []; if (ADM.noclip) a.push('🕊️ NOCLIP'); if (ADM.god) a.push('⚡ GOD'); if (ADM.invisible) a.push('👻 CLOAKED'); if (st.esp) a.push('👁️ ESP'); if (ADM.runMul > 1) a.push(`RUN ${ADM.runMul}×`); if (ADM.swimMul > 1) a.push(`SWIM ${ADM.swimMul}×`); return a; }
   function paint() {
     if (!panel) return;
     panel.querySelectorAll('.pw button').forEach(b => { const k = b.dataset.p, on = k === 'esp' ? st.esp : !!ADM[k]; b.classList.toggle('on', on);
       b.textContent = { noclip: '🕊️ NOCLIP', god: '⚡ GOD MODE', invisible: '👻 INVISIBLE', esp: '👁️ 3D ESP' }[k] + (on ? ': ON' : ''); });
-    panel.querySelectorAll('.spd button').forEach(b => b.classList.toggle('on', +b.dataset.s === ADM.noclipMul));
+    panel.querySelectorAll('.spd button[data-s]').forEach(b => b.classList.toggle('on', +b.dataset.s === ADM.noclipMul));
+    panel.querySelectorAll('[data-ms]').forEach(b => { const on = +b.dataset.mv === ADM[b.dataset.ms + 'Mul']; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     panel.querySelector('.pills').innerHTML = pills().map(p => `<span class="pill">${escHtml(p)}</span>`).join(' · ');
     paintRoster(); paintPocket(); paintSpawn();
   }
@@ -482,6 +504,7 @@ export function initAdminMenu(ctx) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.w) return WA.click(b);
     if (b.dataset.p) return setPower(b.dataset.p, b.dataset.p === 'esp' ? !st.esp : !ADM[b.dataset.p]);
+    if (b.dataset.ms) return setMovementPower(b.dataset.ms, +b.dataset.mv);
     if (b.dataset.s) { ADM.noclipMul = +b.dataset.s; return paint(); }
     const a = b.dataset.a, row = b.closest('.pl'), net = row?.dataset.net, p = net ? st.roster.find(r => r.net === net) : null;
     if (a === 'x') return setOpen(false);
@@ -592,7 +615,7 @@ export function initAdminMenu(ctx) {
   }
   requestAnimationFrame(frame);
 
-  const api = { get owner() { return st.owner; }, get open() { return st.open; }, world: WA, setOpen, setPower, refreshServer, jumpTo, freeze, openPocket, take, give, gold, roster, liveRoster, ADM };
+  const api = { get owner() { return st.owner; }, get open() { return st.open; }, world: WA, setOpen, setPower, setMovementPower, refreshServer, jumpTo, freeze, openPocket, take, give, gold, roster, liveRoster, ADM };
   if (!IS_PROD_HOST) { // local dev / headless tests only (never on the live hosts)
     api._testApplyMyState = (s) => setFrozen(s); api._mockPid = mockPid; api._state = st;
     try { if (window.PFP && !Object.isFrozen(window.PFP)) window.PFP.admin = api; } catch {}

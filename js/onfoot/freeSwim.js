@@ -5,12 +5,12 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const toward=(v,target,delta)=>v+clamp(target-v,-delta,delta);
 const key=(k,a,b)=>Number(!!(k[a]||k[b]));
 export const FREE_SWIM_ON=!(typeof location!=='undefined'&&/[?&]freeswim=0(?:&|$)/.test(location.search));
-export function createFreeSwim({ w, world, camera, low, swimSpeed, canExplore = () => true }) {
+export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplier = () => 1, canExplore = () => true }) {
   const a={water:0,bed:0}, trial={water:0,bed:0}, path={water:0,bed:0}, current={x:0,z:0};
-  let depth=0,target=0,surfacing=false,overhead=false;
+  let depth=0,target=0,surfacing=false,overhead=false,priorMul=1;
   const solid=(x,y,z,eye=false)=>!!world.diveBlocked?.(x,y,z,eye);
   function reset() {
-    w.freeSwimming=false;depth=0;target=0;surfacing=false;overhead=false;
+    w.freeSwimming=false;depth=0;target=0;surfacing=false;overhead=false;priorMul=1;
   }
   function waterCell(x,z,out) {
     const water=world.water?.(x,z);
@@ -54,7 +54,9 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, canExplore = 
       const f=joy?-J.y:key(K,'KeyW','ArrowUp')-key(K,'KeyS','ArrowDown');
       const s=joy?J.x:key(K,'KeyD','ArrowRight')-key(K,'KeyA','ArrowLeft');
       const mag=Math.hypot(f,s),cx=Math.sin(w.camYaw),cz=Math.cos(w.camYaw);
-      w.speed=toward(w.speed,mag>.09?Math.min(1,mag)*swimSpeed:0,dt*9);
+      const mul=clamp(Number(swimMultiplier())||1,1,5);
+      if(mul<priorMul)w.speed=Math.min(w.speed,swimSpeed*mul);priorMul=mul;
+      w.speed=toward(w.speed,mag>.09?Math.min(1,mag)*swimSpeed*mul:0,dt*9*mul);
       const move=mag>.09&&w.speed>.02;
       const tx=move?(cx*f-cz*s)/mag:0,tz=move?(cz*f+cx*s)/mag:0;
       current.x=current.z=0;
@@ -86,7 +88,7 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, canExplore = 
         }
       }
       const bottom=a.water-a.bed-BED_GAP,maxDepth=Math.min(bottom,MAX_DEPTH);
-      depth=toward(depth,clamp(target,surfacing?FOOT_SWIM.float:EYE_UNDER,maxDepth),(surfacing?3.4:2.45)*dt);
+      depth=toward(depth,clamp(target,surfacing?FOOT_SWIM.float:EYE_UNDER,maxDepth),(surfacing?3.4:2.45)*dt*mul);
       depth=Math.min(maxDepth,depth);
       // The roof is a volume above the diver, never a fake rise in the seabed.
       // Check vertical substeps too, including swell displacement and camera motion.

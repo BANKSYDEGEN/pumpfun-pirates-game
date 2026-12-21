@@ -1,6 +1,7 @@
 import { createFreeSwim } from './freeSwim.js';
 import { stanceDrop } from './stanceMotion.js';
 import { PILLY_ENABLED } from '../features.js';
+import { adminMovementMul } from '../adminState.js';
 // [Emerly] PUMPFUN PIRATES on-foot controller: third-person pirate on the harbor world (layout walk API).
 // PC: WASD / arrows move (camera-relative), Shift runs, drag the mouse to look (same left-drag as the ship camera), wheel zooms.
 // Phone / tablet: virtual joystick (left thumb: push far = run), drag anywhere else to look, pinch zooms. Interact = E / the
@@ -20,10 +21,10 @@ const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown
 export function createWalker({ camera, canvas, world, pirate, touch, low = false, canExplore }) {
   let fx = null;
   const w = { body: newBody(), x: 0, z: 0, y: 0, yaw: 0, speed: 0, camYaw: 0, pitch: 0.28, dist: WALK.camD[1], keys: {}, joy: { x: 0, y: 0, on: false }, active: false, drags: new Map(), look: 0, jh: 0, vy: 0, air: false, jumps: 0, landT: -9, jumpQ: false, falls: 0, swim: false, wade: 0, pose: null };
-  const cam = new THREE.Vector3(), tgt = new THREE.Vector3(), drift = { x: 0, z: 0 }, freeSwim = createFreeSwim({ w,world,camera,low,swimSpeed:PHYS.swim[0],canExplore });
+  const cam = new THREE.Vector3(), tgt = new THREE.Vector3(), drift = { x: 0, z: 0 }, freeSwim = createFreeSwim({ w,world,camera,low,swimSpeed:PHYS.swim[0],swimMultiplier:()=>adminMovementMul('swim'),canExplore });
   // Steering velocity belongs to this walker. Clear it whenever another controller
   // takes ownership, and after a teleport, a stopped stick or a blocked move.
-  let vx = 0, vz = 0, slideYaw = 0, slideLeft = 0, sprintHeld = false;
+  let vx = 0, vz = 0, slideYaw = 0, slideLeft = 0, sprintHeld = false, priorAdminMul = 1;
   w.down = false; w.cameraDrop = 0;
   function stance(crouch, slide = false) {
     const data = pirate.object.userData;
@@ -248,10 +249,16 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     else if (mag > 0.01) {
       const n = Math.hypot(f, s), fx = Math.sin(w.camYaw), fz = Math.cos(w.camYaw), dx = (fx * f - fz * s) / n, dz = (fz * f + fx * s) / n;
       want = (w.body.swim ? PHYS.swim[run ? 1 : 0] : (run ? WALK.run : WALK.walk) * wadeFactor(w.body)) * (w.joy.on ? Math.max(0.35, mag) : 1) * (w.body.swim ? (w.sk || 1) * (PILLY_ENABLED ? globalThis.__pfpPillySwim || 1 : 1) : 1); /* [Pilly] companion level = swim speed */ // [Raul] swim / wade slower [Emerly] x the swim surge
+      // Only the owner's live walker gets this multiplier: sprint on land, stroke in water.
+      // Preserve normal camera, carry, sights, climb and swept-collision rules.
+      const mul = w.body.swim ? adminMovementMul('swim') : run && !w.body.wade && !w.body.climb && w.zipVx == null ? adminMovementMul('run') : 1;
+      if (mul > 1) want = Math.min(want * mul, WALK.run * 5);
       if (w.crouch) want = LOW_MOVE.crouch * (w.joy.on ? Math.max(.35, mag) : 1);
       if (w.moveK) want *= w.moveK; // [Timothy tps] ADS: half speed
       if (w.carryK) want *= w.carryK; // [v349 money-makers] hauling a smuggler crate: 80% speed
-      if (climbing(w.body)) want = Math.min(want, PHYS.climbV); // [Raul swim-anim] shuffle forward during the 0.6 s pull-up out of the water
+      if (climbing(w.body)) want = Math.min(want, PHYS.climbV);
+      if (mul < priorAdminMul) w.speed = Math.min(w.speed, want);
+      priorAdminMul = mul; // [Raul swim-anim] shuffle forward during the 0.6 s pull-up out of the water
       const yawT = Math.atan2(dx, dz); let dy = yawT - w.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       let got;
       if (w.body.swim || w.body.hop || w.body.climb || w.body.wade || w.zipVx != null) {
