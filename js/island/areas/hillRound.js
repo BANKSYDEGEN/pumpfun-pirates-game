@@ -361,6 +361,26 @@ export function moundRings(H) { if (MOUND) return MOUND; MOUND = []; if (!RBB_ON
 
 // The plateau flags are the skin of the registered walk deck, not steps.
 const EAST_RAMP = { start: 7.2, length: 8, half: 2.8, landEnd: 7.4 };
+const EAST_LANDING = { start: -.4, end: EAST_RAMP.landEnd, half: 5.2, rows: 6, cols: 9 };
+// A closed flagged terrace: these are the original 54 selectable stone
+// pieces, now covering the complete registered walk rectangle, edge to edge.
+export function eastLandingPavers() {
+  const L=EAST_LANDING, dz=(L.end-L.start)/L.rows, dx=L.half*2/L.cols, out=[];
+  for(let i=0;i<L.rows;i++)for(let j=0;j<L.cols;j++)out.push({d:L.start+(i+.5)*dz,o:-L.half+(j+.5)*dx,w:dx,l:dz});
+  return out;
+}
+export function rampFootings(H,ramp=eastRamp(H)) {
+  const start=EAST_RAMP.landEnd, span=(ramp.end-start)/6, {ux,uz}=ramp, rows=[];
+  for(let i=0;i<6;i++) {
+    const d=start+(i+.5)*span, top=ramp.y0+(d-ramp.start)*ramp.slope-.131;
+    // Seat supporting masonry below the visible ground at both side edges.
+    let bottom=top-Math.abs(ramp.slope*span/2)-.15;
+    for(const h of [-span/2,0,span/2])for(const o of [-EAST_RAMP.half,0,EAST_RAMP.half])
+      bottom=Math.min(bottom,H(HB.bx+ux*(d+h)+uz*o,HB.bz+uz*(d+h)-ux*o)-.24);
+    rows.push({d,span,top,bottom,slope:ramp.slope});
+  }
+  return rows;
+}
 function eastRamp(H) {
   const ux=Math.sin(HB.yaw), uz=Math.cos(HB.yaw), {start,length}=EAST_RAMP;
   const end=start+length, y0=HB.yb, y1=H(HB.bx+ux*end,HB.bz+uz*end)+.03;
@@ -810,8 +830,11 @@ export default {
           for (const s of [-1, 1]) { const px = x - s0 * s * 2.6, pz = z - c0 * s * 2.6; W(k, new THREE.CylinderGeometry(0.01, 2.6, Math.max(2, (y - g) * 0.85), 4), 0xa9a294, M(px, g + Math.max(2, (y - g) * 0.85) / 2, pz, HB.yaw + Math.PI / 4), false); } }
         { const ux = Math.sin(HB.yaw), uz = Math.cos(HB.yaw);
           // [v328] tiles pinned to HB.yb (walk deck top); retaining skirt under edges where cliff drops away
-          for (let d = 0.3; d < 7.3; d += 1.2) for (let o = -4.8; o <= 4.81; o += 1.2) { const x = HB.bx + ux * d + c0 * o, z = HB.bz + uz * d - s0 * o;
-            W(k, box(1.12, 0.12, 1.12), (Math.round(d * 3 + o)) % 3 ? 0xc8bda7 : 0xb3a993, M(x, HB.yb - 0.06, z, HB.yaw), false); }
+          for (const {d,o,w,l} of eastLandingPavers()) { const x=HB.bx+ux*d+c0*o,z=HB.bz+uz*d-s0*o;
+            W(k,box(w,.12,l),(Math.round(d*3+o))%3?0xc8bda7:0xb3a993,M(x,HB.yb - 0.06,z,HB.yaw),false); }
+          // A thin continuous stone bed behind the seams, not an invisible
+          // second floor. Leave the old edge skirts and lanterns unchanged.
+          k.detail('hb_east_terrace_bed',()=>{const L=EAST_LANDING,d=(L.start+L.end)/2;W(k,box(L.half*2,.21,L.end-L.start),0x9f9585,M(HB.bx+ux*d,HB.yb-.226,HB.bz+uz*d,HB.yaw),false);});
           for (let d = 0.6; d < 7.1; d += 1.4) for (const o of [-5.15, 5.15]) { const x = HB.bx + ux * d + c0 * o, z = HB.bz + uz * d - s0 * o, g = gmin(x, z, 1.2) - 0.2, hh = HB.yb - g;
             if (hh > 0.45) { W(k, box(0.7, hh, 1.35), 0xb9b2a6, M(x, g + hh / 2, z, HB.yaw), false); for (let r = 1.5; r < hh - 0.4; r += 1.5) W(k, box(0.76, 0.1, 1.4), 0x8a837a, M(x, HB.yb - r, z, HB.yaw), false); } }
           for (const s of [-1, 1]) { const x = HB.bx + ux * 0.4 + c0 * s * 5.15, z = HB.bz + uz * 0.4 - s0 * s * 5.15, g = gmin(x, z, 1.4) - 0.25, hh = HB.yb - g;
@@ -831,6 +854,15 @@ export default {
             }
           }
           stamp.dispose();
+          // The raised sloped flags previously had air below them. Bed them
+          // in matching stone footings with their tops following the slope
+          // and their bottoms buried; no changes to the walk deck or rails.
+          k.detail('hb_east_ramp_foundation',()=>{for(const f of rampFootings(H,ramp)){
+            const height=f.top-f.bottom, g=box(EAST_RAMP.half*2,height,f.span), P=g.attributes.position;
+            for(let i=0;i<P.count;i++)if(P.getY(i)>0)P.setY(i,P.getY(i)+f.slope*P.getZ(i));
+            g.computeVertexNormals();
+            W(k,g,0x9f9585,M(HB.bx+ux*f.d,(f.top+f.bottom)/2,HB.bz+uz*f.d,HB.yaw),false);
+          }});
           // lantern newels at outer corners ONLY (o=±5.1) — mouth + front stay clear (no belvedere / trail sign)
           for (const s of [-1, 1]) { const x = HB.bx + ux * 7 + c0 * s * 5.1, z = HB.bz + uz * 7 - s0 * s * 5.1, g = HB.yb;
             W(k, box(0.9, 1.6, 0.9), 0xb9b2a6, M(x, g + 0.8, z)); W(k, box(1.06, 0.14, 1.06), 0xd2c9b6, M(x, g + 1.67, z), false);

@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v882'; // Pause hidden casino rooms and dealers outside.
+const VERSION = 'pfp-v883'; // Pause hidden casino rooms and dealers outside.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -241,6 +241,7 @@ const SHELL = [
   "./js/dock/cottageView.js",
   "./js/dock/cottageVista.js",
   "./js/island/townHouses.js",
+  "./js/island/forestCanopy.js", "./js/island/forestGeometry.js", "./js/island/shorePalm.js",
   "./js/island/foot.js", "./js/island/westBeachLanding.js", "./js/island/plateauHub.js", "./js/island/skullApproach.js", "./js/island/coastalBotany.js", "./js/island/skullCaveArt.js",
   "./js/island/riverWater.js", // [clean-water] AAA river + lagoon + waterfall plunge (&riverfx=0)
   "./js/island/digSpots.js", // [v149] dig-spot registry (foot.js + dock/treasure.js import it)
@@ -428,6 +429,7 @@ const SHELL = [
 ];
 // [v100] art (GLBs + kit textures, ~12 MB): fetched in the background after install (never blocks the update); the fetch handler caches whatever a device actually loads
 const ASSETS = [
+  "./assets/island/tex/forest-bark-low.webp", "./assets/island/tex/forest-sprays-low.webp",
   "./assets/island/tex/coliseum-low.webp", "./assets/island/tex/coliseum-seal-low.webp",
   "./assets/island/tex/court-low.webp", // Compact fallback. Higher tiers load on demand.
   "./assets/ships/kit/player_kit.glb",

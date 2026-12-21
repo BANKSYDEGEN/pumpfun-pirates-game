@@ -1,3 +1,4 @@
+import { islandForest } from './forestCanopy.js';
 import { crimsonField, openVerge, pennantSites } from './crimsonSurface.js';
 import { buildCrimsonVerge } from './crimsonVerge.js';
 import { buildCrimsonPennants } from './crimsonPennants.js';
@@ -2627,9 +2628,13 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   let top = waterfallHeight(FALLS_CLIFF.x + 6, LAKE.z - LAKE.r - 10); if (!isFinite(top)) top = LAKE.y + 30; const [fall, mist] = waterfall(uTime, Math.max(top, LAKE.y + 20), low); root.add(fall); if (!low) root.add(mist);
   // foliage (instanced, streamed nearest-N around the camera)
   const spots = foliageSpots();
+  // Match the collision palette to the rendered trunks, even if the optional
+  // nature GLB was unavailable. Keep the existing blockout debug path.
+  const woodland = QS.get('treeart') === '0' || QS.get('nature') === '0' ? null
+    : islandForest({low,ultra:!!gfxFlags.ultra,uTime});
   // Trees and palms already avoid trails/POIs in foliageSpots. Use each
   // rendered trunk's own footprint, not a fixed circle disconnected from art.
-  const treeColliders = new Map(), treeStyle = nat ? TREE_STYLE.natural : TREE_STYLE.fallback;
+  const treeColliders = new Map(), treeStyle = (nat || woodland) ? TREE_STYLE.natural : TREE_STYLE.fallback;
   if (WALK_RULES.trees) {
     for (const kind of ['trees', 'palms']) for (const t of spots[kind]) {
       const [r, height] = trunkSize(kind, t[3], treeStyle);
@@ -2662,7 +2667,19 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   else { const geo = treeGeos(low); BK = [[['trees'], geo.tree, -1, 0, low ? 210 : 380, low ? 520 : 2400, !low && gfxFlags.ultra], [['palms'], geo.palm, -1, 0, low ? 210 : 380, low ? 200 : 600, !low],
     [['ferns'], geo.fern, -1, 0, low ? 70 : 140, low ? 300 : 2000, 0], [['rocks', 'cliffs'], geo.rock, -1, 0, low ? 160 : 300, low ? 160 : 700, !low]]; }
   BK = BK.map(([kinds, ...rest]) => [kinds.filter(k => k !== 'rocks' && k !== 'cliffs'), ...rest]).filter(([kinds]) => kinds.length);
+  // Keep the fern/ground batches and feed the original spot registry into
+  // the layered canopy. Unused native tree meshes are never instantiated.
+  if (woodland) {
+    BK = BK.filter(([kinds])=>!kinds.includes('trees')&&!kinds.includes('palms'));
+    BK.unshift(...woodland.batches.map(b=>[[b.kind],b,b.variant,0,b.max,b.cap,+b.shadow]));
+  }
   const IM = {}, BUCKETS = BK.map(([kinds, g, v, r0, r1, cap, sh], i) => {
+    if (woodland && g?.kind === kinds[0]) {
+      const m=woodland.mesh(g);
+      m.count=0; m.frustumCulled=false;
+      root.add(m); IM[m.name]=m;
+      return {kinds,v,r0,r1,cap,m,n:0};
+    }
     let geom = typeof g === 'string' ? nat.get(g.replace('_far', ''), g.endsWith('_far') || low ? 1 : 0) : g;
     if (kinds[0] === 'ferns' && nat?.cards) geom = coastalShrub(low);
     const cheapTree = kinds[0] === 'trees' && (low || r0 > 0 || (!nat && !gfxFlags.ultra));
@@ -2674,7 +2691,19 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     m.name = 'foot_' + kinds[0] + '_' + (typeof g === 'string' ? g : i);
     if (!cheapTree && fm.userData.depth) m.customDepthMaterial = fm.userData.depth; root.add(m); IM[m.name] = m; return { kinds, v, r0, r1, cap, m, n: 0 }; });
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
-  if (PV.PALM_SPOTS && PV.PALM_SPOTS.length) { const pv = nat ? [0, 1, 2].map(v => low ? nat.get('palm1', 1) : nat.get('palm' + v, 0)) : null, fb = pv && pv.every(Boolean) ? null : treeGeos(low).palm;   // [Emerly] the plaza palms: the nature kit palms (rope bridge ones)
+  if (woodland && PV.PALM_SPOTS?.length) {
+    for (let v=0;v<3;v++) {
+      const list=PV.PALM_SPOTS.filter(t=>t[4]===v);
+      if (!list.length) continue;
+      const m=woodland.plaza(v,list.length);
+      m.name='foot_plaza_palm'+v;
+      list.forEach((t,i)=>{
+        _q.setFromAxisAngle(_up,t[3]); _s.set(1.05,1.155,1.05); _p.set(t[0],t[1]-.3,t[2]);
+        _m.compose(_p,_q,_s); m.setMatrixAt(i,_m);
+      });
+      m.instanceMatrix.needsUpdate=true; m.computeBoundingSphere(); root.add(m);
+    }
+  } else if (PV.PALM_SPOTS && PV.PALM_SPOTS.length) { const pv = nat ? [0, 1, 2].map(v => low ? nat.get('palm1', 1) : nat.get('palm' + v, 0)) : null, fb = pv && pv.every(Boolean) ? null : treeGeos(low).palm;   // [Emerly] the plaza palms: the nature kit palms (rope bridge ones)
     for (const v of [0, 1, 2]) { const list = PV.PALM_SPOTS.filter(t => t[4] === v), geom = fb || pv[v]; if (!list.length || !geom) continue; safeNormals(geom);
       const m = new THREE.InstancedMesh(geom, fm, list.length); m.name = 'foot_plaza_palm' + v; m.castShadow = !low; m.receiveShadow = !low; if (fm.userData.depth) m.customDepthMaterial = fm.userData.depth;
       list.forEach((t, i) => { const s = 1.05; _q.setFromAxisAngle(_up, t[3]); _s.set(s, s * 1.1, s); _p.set(t[0], t[1] - 0.3, t[2]); _m.compose(_p, _q, _s); m.setMatrixAt(i, _m); });
@@ -2700,7 +2729,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   function fill(cx, cz, all = false) {
     // Re-bake only when legacy cable/route removal replaces the tree array.
     // The minimap, cover and Walker continue to consume the same unchanged spots.
-    if (!all && FARTREE && nat && tileSource !== spots.trees) {
+    if (!all && FARTREE && (nat || woodland) && tileSource !== spots.trees) {
       tileSource = spots.trees;
       forestTiles = bakeTreeTiles(tileSource,TILE_RULES,chunkForTree);
     }
