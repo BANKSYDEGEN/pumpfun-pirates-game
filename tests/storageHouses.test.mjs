@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const SRC = readFileSync(new URL('../js/dock/houses.js', import.meta.url), 'utf8');
+const STORAGE = readFileSync(new URL('../js/dock/houseStorage.js', import.meta.url), 'utf8');
+const PANEL = readFileSync(new URL('../js/inventory/storagePanel.js', import.meta.url), 'utf8');
 const DOCK = readFileSync(new URL('../js/dock/index.js', import.meta.url), 'utf8');
 const PVP = readFileSync(new URL('../supabase/functions/pvp/index.ts', import.meta.url), 'utf8');
 const HTS = readFileSync(new URL('../supabase/functions/pvp/houses.ts', import.meta.url), 'utf8');
@@ -86,8 +88,8 @@ test('buy + storage deposit/withdraw invariants (stacks, unique weapons, capacit
   const got = take(0, 1); assert.equal(got.item, 'val:gold_bar'); assert.equal(got.qty, 1);
   assert.equal(chest.find((x) => x.item === 'val:gold_bar').qty, 2);
   // UI blocks equipped; SQL blocks equipped
-  assert.match(SRC, /EQUIPPED/);
-  assert.match(SRC, /unequip in Inventory first/);
+  assert.match(PANEL, /Equipped/);
+  assert.match(STORAGE, /Unequip in Inventory first/);
   assert.match(SQL, /from pvp_inv_equip/);
 });
 
@@ -198,27 +200,27 @@ test('enhanced pirate cabin interior: vaulted roof, textures, west-wall chest, c
   assert.doesNotMatch(SRC, /hs-badge|SERVER SPOT RESERVED|INSIDE COTTAGE/);
 });
 
-test('[t1709u] cottage storage drag-full-stack + split-stack UI contract', () => {
-  assert.match(SRC, /hs-drag-ghost/);
-  assert.match(SRC, /hs-split-pop/);
-  assert.match(SRC, /✂️ SPLIT STACK/);
-  assert.match(SRC, /pointerdown/);
-  assert.match(SRC, /Shift\+Drag|shift/);
-  assert.match(SRC, /Alt\+Drag|alt/);
-  assert.match(SRC, /Double-click|ondblclick/);
-  assert.match(SRC, /YOUR BACKPACK/);
-  assert.match(SRC, /COTTAGE CHEST/);
-  assert.match(SRC, /hs-drop/);
-  assert.match(SRC, /hs-split/);
+test('cottage storage preserves drag, controller quick-move, exact stacks and escaping', () => {
+  assert.match(SRC, /createStoragePanel\(panel/);
+  assert.match(SRC, /createStorageSession\(/);
   assert.match(SRC, /houseStorage\.js/);
+  assert.match(PANEL, /hs-ghost/);
+  assert.match(PANEL, /pointerdown/);
+  assert.match(PANEL, /pointercancel/);
+  assert.match(PANEL, /dblclick/);
+  assert.match(PANEL, /Backpack/);
+  assert.match(PANEL, /Cottage chest/);
+  assert.match(PANEL, /hs-drop/);
+  assert.match(PANEL, /escHtml as esc/);
+  assert.match(PANEL, /esc\(key\)/);
+  assert.match(PANEL, /esc\(name\)/);
+  assert.match(PANEL, /n>1\?controls/);
+  assert.match(PANEL, /data-sp-set="half"/);
+  assert.match(PANEL, /data-sp-set="all"/);
+  assert.match(PANEL, /row\.equipped/);
+  assert.match(STORAGE, /!chestCanAccept/);
   assert.match(SRC, /applyChestStore/);
   assert.match(SRC, /applyChestTake/);
-  assert.match(SRC, /isStackable/);
-  assert.match(SRC, /chestCanAccept/);
-  assert.match(SRC, /escHtml/);
-  // Equipped lock tag + no split on qty=1 weapons
-  assert.match(SRC, /🔒 EQUIPPED/);
-  assert.match(SRC, /stackable \? .*hs-split/);
 });
 
 test('[t1709u] full-stack drag + split transfer math (bag ↔ chest, merge into full chest)', async () => {

@@ -36,6 +36,32 @@ export function crownPlan(gate, join, base, hw) {
   return {path,ps,length:ps.at(-1),flights,count,toe,crest,hw,yAt,base,edge,hinge};
 }
 
+// Keep both halves of the castle walk on one cut-limestone palette.
+const flags=[0xcfc2a9,0xc6b89f,0xd2c6ac,0xcbbfa9,0xcebea3,0xc9bca3];
+export const castleStone = i => flags[(i*17+Math.floor(i/3)*7)%flags.length];
+
+// Clip the grout AND stone to the same rectangular panels. Seams are part
+// of the surface, so oblique views never expose the supporting slab.
+export function castlePaving(top,l,r,a,b,y,rows,columns,panels){
+  const dx=(r-l)/rows,dz=(b-a)/columns,grout=.007,mortar=0x998973;
+  function course(s,t,u,v,c) {
+    for(const [x0,x1,z0,z1] of panels){
+      const x=Math.max(x0,s),xEnd=Math.min(x1,t),z=Math.max(z0,u),zEnd=Math.min(z1,v);
+      if(xEnd-x>.00001 && zEnd-z>.00001)top(x,xEnd,z,zEnd,y,c);
+    }
+  }
+  for(let i=0;i<rows;i++){
+    const s=l+dx*i,t=s+dx,p=s+(i?grout:0),q=t-(i<rows-1?grout:0);
+    if(i)course(s-grout,p,a,b,mortar);
+    for(let j=0;j<columns+i%2;j++){
+      const z=a+(j-.5*(i%2))*dz;
+      const u=Math.max(a,z),v=Math.min(b,z+dz);
+      if(j)course(p,q,u-grout,u+grout,mortar);
+      course(p,q,u+(j?grout:0),v-(v<b-.00001?grout:0),castleStone(i*11+j*7));
+    }
+  }
+}
+
 // A static vertex-colour stream per existing surface layer. Local axes are
 // uphill, vertical and across. All shared joints use the same transform.
 export function masonry(k, matrix, low=false) {
@@ -118,25 +144,25 @@ export function buildCrownStair({k,T,H,addBox,addDeck,low=false},stair) {
   }
   const art=masonry(k,matrix,low), {quad,tri,top,band,rose}=art;
   const stone=11, pale=0xe5d6b8, gold=0xd4a355, ivory=0xf6e5bd;
-  const teal=0x154851, blue=0x183c48, iron=0x283a41, seam=0x554e47;
-  const colors=[0xd5c5a7,0xc9b99b,0xd9ccaf,0xcabca7,0xd2c1a6,0xcdbfa4];
-  const swatch=i=>colors[(i*17+Math.floor(i/3)*7)%colors.length];
+  const teal=0x154851, blue=0x183c48, iron=0x283a41;
+  const swatch=castleStone;
   function landing(a,b,h,index){
     // The level breaks have staggered flags, a bordered blue inset and
     // a compass star facing the next flight.
-    const rows=index?3:5, unit=(b-a)/rows, border=.91;
-    top(a,b,-hw,hw,h-.027,seam);
+    const rows=index?3:5, unit=(b-a)/rows, border=.905,grout=.007;
     for(let i=0;i<rows;i++)for(const side of [-1,1]){
-      const cut=i%2?1.48:1.96;
-      for(const [l,r] of [[border,cut],[cut,hw]]){
-        const x=a+i*unit;
-        top(x+.008,x+unit-.008,side>0?l+.008:-r+.008,side>0?r-.008:-l-.008,h,swatch(index+i+(side>0?5:3)+(l===border?1:4)));
-      }
+      const cut=side*(i%2?1.48:1.96), l=side<0?-hw:border,r=side<0?-border:hw;
+      const x=a+i*unit, u=x+(i?grout:0), v=x+unit-(i<rows-1?grout:0);
+      if(i)top(x-grout,u,l,r,h,0x998973);
+      top(u,v,l,cut-grout,h,swatch(index+i+3));
+      top(u,v,cut-grout,cut+grout,h,0x998973);
+      top(u,v,cut+grout,r,h,swatch(index+i+5));
     }
-    top(a,b,-border,border,h,teal,0);
-    for(const f of [-1,1]){
-      top(a,b,f*.842-.023,f*.842+.023,h+.005,gold,0);
-      top(a,b,f*.74-.012,f*.74+.012,h+.005,ivory,0);
+    // Brass and ivory inlays partition the runner, including on compact meshes.
+    top(a,b,-.728,.728,h,teal,0);
+    for(const side of [-1,1]){
+      for(const [p,q,c] of [[.728,.752,ivory],[.752,.815,teal],[.815,.865,gold],[.865,border,blue]])
+        top(a,b,side<0?-q:p,side<0?-p:q,h,c,0);
     }
     rose((a+b)/2,0,h+.009,Math.min(.64,(b-a)*.39));
   }

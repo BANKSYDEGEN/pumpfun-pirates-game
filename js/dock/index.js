@@ -1061,6 +1061,7 @@ export async function createDock(ctx) {
     if (casinoUi?.isOpen) { const used = casinoUi.onKey(e); e.stopImmediatePropagation(); if (used !== false) e.preventDefault(); return; } // [Timothy] the casino table has the keys (Esc closes)
     if (e.target?.id === 'px-mic' && (e.code === 'Space' || e.code === 'Enter')) return; // native focused mic activation
     if (squadHall?.isOpen || squadHall?.noteOpen) return; // the hall owns native Tab, Space, arrows and Escape
+    if (houses?.storageOpen && e.target?.closest?.('#hs-panel')) return; // Storage owns its keys, including Escape.
     if (inventory?.isOpen && (e.target?.closest?.('#inv-panel, #pfp-dom-confirm, #iv-pick, #iv-pick-ok') || document.getElementById('pfp-dom-confirm')) &&
         !isKey('inventory', e.code)) return; // Inventory owns navigation, text input and Escape.
     if (imap.isOpen && (e.code === 'Escape' || isKey('map', e.code))) { imap.close(); e.stopImmediatePropagation(); e.preventDefault(); return; }

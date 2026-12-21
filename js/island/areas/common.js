@@ -8,6 +8,41 @@ export const cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n);
 export const ball = (r, w = 8, h = 6) => new THREE.SphereGeometry(r, w, h);
 export const hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
 export const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// Cut stone on the high bridge and the gorge approaches. Vary tone without
+// alternating light/dark rows or relying on the order areas happen to stream.
+const walkStones = [0xbab09b,0xbfb39d,0xb7ab96,0xc2b6a0,0xbdb29f];
+export const walkStone = (row, col) => walkStones[Math.floor(hash(row,col)*walkStones.length)];
+
+// A sealed course, centred vertically between its two end heights. The ends
+// retain their full horizontal run on a grade. Only the upper arris recedes,
+// so there is a fine joint instead of a window through the floor. skew cuts
+// the first end to the angle of a meeting wall (metres of run per metre x).
+export function walkSlab(width, depth, run, rise=0, bevel=.008, skew=0, frontDepth=depth) {
+  if (!bevel && !skew && frontDepth===depth) {
+    return box(width,depth,run).applyMatrix4(new THREE.Matrix4().makeShear(0,0,0,0,0,rise/run));
+  }
+  const w=width/2, h=depth/2, r=run/2, vertices=[];
+  function ring(inset,y,frontLift=0) {
+    const corner=(x,side)=>{
+      const a=-r+skew*x, z=side<0 ? a+inset : r-inset;
+      return [x,y+rise*((z-a)/(r-a)-.5)+(side<0?frontLift:0),z];
+    };
+    return [corner(inset-w,-1),corner(inset-w,1),corner(w-inset,1),corner(w-inset,-1)];
+  }
+  const foot=ring(0,-h,depth-frontDepth), rim=ring(0,h-bevel), lid=bevel?ring(bevel,h):rim;
+  const quad=(a,b,c,d)=>vertices.push(...a,...b,...c,...a,...c,...d);
+  quad(...lid);
+  quad(foot[3],foot[2],foot[1],foot[0]);
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4;
+    quad(foot[i],foot[j],rim[j],rim[i]);
+    if(bevel)quad(rim[i],rim[j],lid[j],lid[i]);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  g.computeVertexNormals();
+  return g;
+}
 export function jitter(g, k, seed) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), n = 1 + k * (Math.sin(x * 3.1 + seed) * Math.cos(z * 2.7 + seed * 1.3) + Math.sin(y * 4.3 + seed * 0.7)) * 0.5; P.setXYZ(i, x * n, y * n, z * n); } g.computeVertexNormals(); return g; }
 export const W = (k, g, c, m, o = true) => k.add(g, c, { m, outline: o });
 // Short, folded groundcover for planters. Four irregular blades, no texture or extra pass.

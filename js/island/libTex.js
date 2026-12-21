@@ -5,7 +5,7 @@
 //   assets/island/tex/lib.ktx2 (desktop, 1024 px) / lib_lo.ktx2 (phones, 512 px): Basis ETC1S 2D array + mips, transcoded to BC7 / ETC2 /
 //   ASTC (~1 byte per texel: ~17 MB GPU desktop, ~4 MB phones). RGB = albedo detail graded around a neutral mean (x2 here, so the vertex
 //   colour keeps the palette brightness and carries the hue), A = height (desktop bump only). No UVs, no extra draw calls, no new materials:
-//   the layer is projected from the object-space position (dominant normal axis, sharp triplanar blend) inside the existing toon materials.
+//   walk surfaces project in island metres. Nonfloor materials keep the existing object-space triplanar coordinates.
 //   - Blender GLBs (plaza shops, docks, battery, hill street): TEXCOORD_0.u = (id * 2 + swap + 0.5) / 32 per corner (libMaterial below)
 //   - island kit pieces (js/island/look.js): aMat 21..32 = library id 1..12; the kit's man-made layers (roof tiles 4, plaster 7, cobbles 10,
 //     dressed stone 11) are drawn with the library too, so the whole town matches
@@ -21,7 +21,14 @@ const BUMP = [1.2, 0.8, 1.3, 0.5, 1.5, 0.9, 1.0, 0.9, 1.3, 0.6, 1.0, 0.5];      
 const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
 export const LIB_ON = !(Q && Q.get('plazatex') === '0');
 const ph = new THREE.DataArrayTexture(new Uint8Array(4 * 12).fill(128), 1, 1, 12); ph.needsUpdate = true;   // neutral until the KTX2 arrives
-export const LIB_U = { uLib: { value: ph }, uLibOn: { value: 0 }, uLibTile: { value: TILE }, uLibBump: { value: BUMP } };
+// The land group is rotated into the harbor frame. Undo that transform once
+// per world build. Standalone island views start in the identity frame.
+const walkFrame = new THREE.Matrix4();
+export function setWalkFrame(footWorld) {
+  if (footWorld) walkFrame.copy(footWorld).invert();
+  else walkFrame.identity();
+}
+export const LIB_U = { uWalkFromWorld: { value: walkFrame }, uLib: { value: ph }, uLibOn: { value: 0 }, uLibTile: { value: TILE }, uLibBump: { value: BUMP } };
 export const LIB_STATS = { file: null, bytes: 0, gpuBytes: 0, ms: 0, format: null };
 let _p = null;
 export function initLib(low, renderer) {
@@ -41,23 +48,82 @@ export function initLib(low, renderer) {
 }
 // ---------- GLSL ----------
 // libTri(L, p, n, swap): the layer L (0-based) projected on object position p with normal n; swap turns the grain 90 deg
+// Dequantise in the vertex shader. Quantised building chunks all have
+// different scales and origins. Never use a raw GLB position to tile a floor.
+// The plank axis follows the authored grain and turn bit. Stabilise its sign
+// so a quarter-turn merged into a phone mesh keeps the same phase.
+export const WALK_VDECL = `
+uniform mat4 uWalkFromWorld;
+varying highp vec2 vWalkPlane;
+vec2 walkPlane(vec3 local, bool boards) {
+  vec2 xz = (uWalkFromWorld * (modelMatrix * vec4(local,1.))).xz;
+  if (boards) {
+    vec2 axis = (uWalkFromWorld*modelMatrix[0]).xz;
+    axis *= inversesqrt(max(1.e-12,dot(axis,axis)));
+    vec2 crossAxis = vec2(-axis.y,axis.x);
+    vec2 direction = abs(axis.x)>=abs(axis.y) ? vec2(axis.x) : vec2(axis.y,-axis.y);
+    return vec2(dot(xz,axis),dot(xz,crossAxis)) * sign(direction);
+  }
+  return xz;
+}
+`;
+export const WALK_FDECL = '\nvarying highp vec2 vWalkPlane;\n';
 export const LIB_FDECL = `
 uniform highp sampler2DArray uLib; uniform float uLibOn; uniform float uLibTile[12]; uniform float uLibBump[12];
-vec4 libTri(int L, vec3 p, vec3 n, float swap) {
+// Same warm cut stone on terrain paint, kit strips and packed GLBs.
+// Preserve baked contact shadows, coloured trim and the recessed joints.
+vec3 walkSetts(vec3 under, vec4 texel) {
+  const vec3 lum=vec3(.2126,.7152,.0722);
+  float value=dot(under,lum);
+  float tintWeight=smoothstep(.13,.31,value)*(1.-smoothstep(.19,.42,max(under.r,under.b)-min(under.r,under.b)));
+  vec3 base=mix(under,vec3(.34,.31,.26),.79*tintWeight);
+  vec3 detail=texel.rgb*2.;
+  detail=mix(vec3(dot(lum,detail)),detail,.40);
+  float face=smoothstep(.12,.84,texel.a);
+  return base*clamp(mix(vec3(1.),detail,.79),vec3(.54),vec3(1.39))*mix(.89,1.055,face);
+}
+vec4 libTri(int L, vec3 p, vec3 n, float swap, vec2 walkXZ) {
   vec3 w = pow(abs(n), vec3(8.0)); w /= (w.x + w.y + w.z + 1e-5); float s = 1.0 / uLibTile[L], l = float(L);
   vec2 cx = p.zy * s, cy = p.xz * s, cz = p.xy * s; if (swap > 0.5) { cx = cx.yx; cy = cy.yx; cz = cz.yx; }
+  // Dominant top plane only. Deliberately ignore the rotation bit for
+  // stone. It can differ between separate and merged meshes of one lot.
+  if (n.y>.62 && (L==0 || L==1 || L==4 || L==6)) {
+    cy = walkXZ*s;
+    if (L==6) {
+      if (swap>.5) cy=cy.yx;
+      // V stays linear so seams run straight along the original boards.
+      cy.x = .48*cy.x + .141*sin(cy.y*1.602);
+    }
+  }
   vec2 dxx = dFdx(cx), dyx = dFdy(cx), dxy = dFdx(cy), dyy = dFdy(cy), dxz = dFdx(cz), dyz = dFdy(cz);
   vec4 a = vec4(0.0);
   if (w.x > 0.01) a += textureGrad(uLib, vec3(cx, l), dxx, dyx) * w.x;
   if (w.y > 0.01) a += textureGrad(uLib, vec3(cy, l), dxy, dyy) * w.y;
   if (w.z > 0.01) a += textureGrad(uLib, vec3(cz, l), dxz, dyz) * w.z;
+  // Sun-bleached timber, with shallow grain. The library heights span
+  // a full [0..1] range. Applying that directly reads as metre-high ridges.
+  if (L==6 && n.y>.62) {
+    float top=smoothstep(.66,.92,n.y);
+    a.rgb=mix(a.rgb,vec3(.5),.27*top);
+    a.a=mix(a.a,.5,.963*top);
+  }
   return a;
 }
 `;
 // apply: id (1-based float), p / n object space; sets libH (height) + libL (layer) for the bump
 export const libApply = (id, p, n, swap) => `
 float libH = -1.0; int libL = 0;
-if (uLibOn > 0.5 && ${id} > 0.5) { libL = int(${id} + 0.5) - 1; vec4 lt = libTri(libL, ${p}, normalize(${n}), ${swap}); diffuseColor.rgb *= lt.rgb * 2.0; libH = lt.a; }
+if (uLibOn > 0.5 && ${id} > 0.5) { libL = int(${id} + 0.5) - 1; vec3 Nlib = normalize(${n});
+  vec4 lt = libTri(libL, ${p}, Nlib, ${swap}, vWalkPlane);
+  float cap = smoothstep(.66,.92,Nlib.y);
+  if (libL == 4 && cap > .0) {
+    diffuseColor.rgb = mix(diffuseColor.rgb*lt.rgb*2.,walkSetts(diffuseColor.rgb,lt),cap);
+    libH = mix(lt.a,.5,cap*.72);
+  } else {
+    diffuseColor.rgb *= lt.rgb * 2.0;
+    libH = mix(lt.a,.5,(libL==0||libL==1||libL==6)?cap*.49:0.);
+  }
+}
 `;
 export const LIB_BUMP = `
 if (libH >= 0.0) { vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition); float hx = dFdx(libH), hy = dFdy(libH);
@@ -69,13 +135,13 @@ export function libMaterial(mat, low) {
   if (!LIB_ON) return mat;
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, r) => { if (base) base(s, r); Object.assign(s.uniforms, LIB_U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLibP; varying vec3 vLibN; varying vec2 vLibC;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLibP = position; vLibN = normal; { float c = floor(uv.x * 32.0); vLibC = vec2(floor(c * 0.5), mod(c, 2.0)); }');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLibP; varying vec3 vLibN; varying vec2 vLibC;' + LIB_FDECL)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLibP; varying vec3 vLibN; varying vec2 vLibC;' + WALK_VDECL)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLibP = position; vLibN = normal; { float c = floor(uv.x * 32.0); vLibC = vec2(floor(c * 0.5), mod(c, 2.0)); }\nvWalkPlane = walkPlane(position, vLibC.x == 7.0);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLibP; varying vec3 vLibN; varying vec2 vLibC;' + WALK_FDECL + LIB_FDECL)
       .replace('#include <color_fragment>', '#include <color_fragment>' + libApply('vLibC.x', 'vLibP', 'vLibN', 'vLibC.y'))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (low ? '' : LIB_BUMP)); };
   const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
-  mat.customProgramCacheKey = () => key() + '_lib' + (low ? 'l' : 'h');
+  mat.customProgramCacheKey = () => key() + '_lib_walk_' + (low ? 'l' : 'h');
   return mat;
 }
 // ---------- island kit pieces (Post's area modules): re-tag a built group's aMat per triangle by its palette colour ----------

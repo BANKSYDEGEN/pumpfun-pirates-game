@@ -13,7 +13,7 @@ import { seabedUniforms, DIVE_FLOOR_VERTEX, DIVE_FLOOR_ASSIGN, DIVE_FLOOR_DECL, 
 //   Low: half-res layers, albedo detail only (no bump, no rim, no extra passes).
 import * as THREE from 'three';
 import { SWAY_DECL, SWAY_BODY } from './kit.js';
-import { LIB_U, LIB_FDECL } from './libTex.js';   // [Timothy] the shared material library (aMat 21..32 + the town's man-made layers)
+import { LIB_U, LIB_FDECL, WALK_VDECL, WALK_FDECL } from './libTex.js';   // [Timothy] the shared material library (aMat 21..32 + the town's man-made layers)
 
 // ---------- tileable procedural layers ----------
 function hash(x, y, s) { let h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
@@ -136,6 +136,7 @@ function fragDecl(low) {
   return `
 uniform sampler2DArray uDetail; uniform float uScale[13]; uniform float uBump[13];
 const int LIB_PL[12] = int[12](11, 11, 11, 7, 10, 2, 2, 2, 4, 3, 12, 12); // library layer -> procedural fallback (&plazatex=0 / not loaded)
+${WALK_FDECL}
 ${LIB_FDECL}
 ${HARBOR_SURFACE_ON ? HARBOR_SURFACE_GLSL : ''}
 varying float vMat; varying vec3 vOP; varying vec3 vON; varying vec4 vW0; varying vec4 vW1;
@@ -211,7 +212,7 @@ const SHORE_SWASH_COLOR = `
 `;
 function fragColor(low, cards = false, road = null, cinematic = false, swash = null) {
   return `
-float isH = 0.0; int isM = int(vMat + 0.5);
+float isH = 0.0; float laid = 0.; int isM = int(vMat + 0.5);
 if (isM > 0) {
   vec3 tw = pow(abs(normalize(vON)), vec3(4.0)); tw /= (tw.x + tw.y + tw.z);
   vec2 d;
@@ -246,11 +247,15 @@ if (isM > 0) {
     }
     ` : ''}
 
-    ${road ? `float roadWeight = texture2D(uRoad,(vOP.xz-uRoadUV.xy)*uRoadUV.zw).r * smoothstep(0.81,0.90,normalize(vON).y); bool onRoad = roadWeight > 0.04;` : `bool onRoad = false;`}
+    ${road ? `vec2 roadField=texture2D(uRoad,(vOP.xz-uRoadUV.xy)*uRoadUV.zw).rg;
+    float grade=smoothstep(.81,.90,normalize(vON).y);
+    float roadWeight = smoothstep(.429,.571,roadField.r)*grade;
+    float bedWeight = smoothstep(.335,.635,roadField.g)*grade;
+    bool onRoad = roadField.r>.28 && grade>.001;` : `bool onRoad = false;`}
     ${!low && DIVE_GARDEN_ON ? `vec2 reefP = vOP.xz-vec2(-663.,-316.); bool inDive = vOP.y<-.45 && dot(reefP,reefP)<384.0;` : `bool inDive = false;`}
     bool inSkull = vOP.x>40.0 && vOP.x<153.0 && vOP.z>118.0 && vOP.z<241.0;
     bool needSand = w[0]>0.02 || w[1]>0.02 || inDive${!low && HARBOR_SURFACE_ON ? ' || shoreSand>0.001' : ''};
-    bool needDirt = w[3]>0.001 || w[7]>0.001 || inSkull || inDive || onRoad${!low && HARBOR_SURFACE_ON ? ' || shoreSand>0.001' : ''};
+    bool needDirt = w[3]>0.001 || w[7]>0.001 || inSkull || inDive || onRoad${road ? ' || bedWeight>.001' : ''}${!low && HARBOR_SURFACE_ON ? ' || shoreSand>0.001' : ''};
     bool needRock = w[4]>0.001 || w[5]>0.001 || inSkull || inDive${!low && HARBOR_SURFACE_ON ? ' || openCoast>0.001' : ''};
     bool needCliff = w[5]>0.02 || (needRock && harbor>0.001 && (1.0-tw.y)>0.001);
     bool needCobble = w[6]>0.02 || onRoad;
@@ -265,22 +270,18 @@ if (isM > 0) {
     L[3]=needDirt ? isTri(8,vec3(vOP.x+vOP.z*.18,vOP.y,vOP.z-vOP.x*.12),tw) : vec2(.5);
     L[4]=needRock ? isTri(3,qRock,tw) : vec2(.5);
     L[5]=needCliff ? isTri(9,qRock,tw) : vec2(.5);
-    // The village-to-waterfall route is laid in worn, larger quarried
-    // setts. Rotate and subtly distort the same atlas sample, so it no
-    // longer reads as a tiny, ruler-straight town-road repeat on the slope.
-    float hillRoad=0.0;
+    // One pitch and phase through the hill junction. The procedural fallback
+    // uses the same 2 m repeat while the shared KTX2 library is streaming.
+    vec4 cobbleMap=vec4(.5);
     L[6]=vec2(.5);
-    if(needCobble) {
-      hillRoad=smoothstep(-394.0,-380.0,vOP.x)*(1.0-smoothstep(-228.0,-218.0,vOP.x))
-        *smoothstep(-224.0,-213.0,vOP.z)*(1.0-smoothstep(-69.0,-57.0,vOP.z));
-      vec3 stoneP=vOP;
-      if(hillRoad>.001) {
-        vec3 localStone=vOP-vec3(-307.,22.,-145.);
-        vec3 hillStone=vec3(localStone.x*.86+localStone.z*.51,localStone.y,localStone.z*.86-localStone.x*.51)*.70+vec3(-307.,22.,-145.);
-        hillStone.xz+=vec2(.15*sin(vOP.z*.39+vOP.x*.13),.12*sin(vOP.x*.45-vOP.z*.19));
-        stoneP=mix(vOP,hillStone,hillRoad);
+    if (needCobble) {
+      if (uLibOn>.5) {
+        cobbleMap=libTri(4,vOP,normalize(vON),0.,vOP.xz);
+        L[6]=vec2(.5,.5+(cobbleMap.a-.5)*.28);
+      } else {
+        L[6]=isTri(10,vOP*1.3,tw);
+        cobbleMap=vec4(vec3(L[6].x),L[6].y);
       }
-      L[6]=isTri(10,stoneP,tw);
     }
     L[7]=vec2(.5); if (w[7] > 0.02) L[7]=isTri(8,vOP*1.27+vec3(11.43,1.64,-2.71),tw);
     L[0].x=mix(L[0].x,.5,harbor*.20);
@@ -393,32 +394,32 @@ if (isM > 0) {
       diffuseColor.rgb=mix(diffuseColor.rgb,dustTint,dust*.72);
     }
     ${road ? `
-    if (onRoad) {
-      float verge=1.0-abs(2.0*roadWeight-1.0);
-      float shoulder=(L[3].x-.53)*verge*.23;
-      float pave = smoothstep(0.16,0.84,roadWeight + (L[6].y-0.5)*0.22+shoulder);
-      d = mix(d,L[6],pave);
-      vec3 oldPaving=vec3(.395,.37,.326)*mix(.83,1.13,L[6].x);
-      // Mineral variation and darker recessed seams: same texture budget
-      // and weather pipeline as the surrounding terrain.
-      vec3 quarried=mix(vec3(.245,.228,.195),vec3(.51,.476,.407),smoothstep(.20,.78,L[6].x));
-      quarried*=mix(.88,1.10,field);
-      diffuseColor.rgb=mix(diffuseColor.rgb,mix(oldPaving,quarried,hillRoad),pave);
+    // A narrow, softly compacted soil shoulder continues into unpaved
+    // lanes. Keep the pavement lip independent of the height texel.
+    float shoulder = smoothstep(.28,.52,roadField.r)*grade;
+    float dust=max(bedWeight,shoulder);
+    if (dust>.001) {
+      vec3 bakedEarth = vec3(.274,.187,.109)*mix(.84,1.06,field)*mix(.81,1.16,grit);
+      diffuseColor.rgb=mix(diffuseColor.rgb,bakedEarth,.84*dust);
+      d=mix(d,vec2(.5,mix(.5,L[3].y,.43)),dust);
     }
-    // Follow the existing road paint. No extra terrain mesh or collision.
-    if(uCourtOn>.5 && vOP.x>-459. && vOP.x< -342. && vOP.z>-173. && vOP.z< -23. && vOP.y>1.9){
+    if (onRoad) {
+      laid=roadWeight;
+      d=mix(d,vec2(.5,L[6].y),laid);
+      diffuseColor.rgb=mix(diffuseColor.rgb,walkSetts(vec3(.34,.31,.26),cobbleMap),laid);
+    }
+    // Preserve off-path garden soil. No second cobble layer over the road.
+    if(uCourtOn>.5 && dust<.999 && vOP.x>-459. && vOP.x< -342. && vOP.z>-173. && vOP.z< -23. && vOP.y>1.9){
       vec2 margin=min(vOP.xz+vec2(459.,173.),vec2(-342.,-23.)-vOP.xz);
       float dist=distance(cameraPosition,vOP);
       float gate=smoothstep(0.,8.,min(margin.x,margin.y))*smoothstep(1.9,4.5,vOP.y)*(1.-smoothstep(55.,126.,dist));
       bool steep=normalize(vON).y<.77;
-      bool lane=roadWeight>.45;
-      float layer=lane?7.:(steep?14.:13.);
+      float layer=steep?14.:13.;
       vec2 plane=steep?(abs(vON.z)>abs(vON.x)?vOP.xy:vOP.zy):vec2(vOP.x,-vOP.z);
       vec2 tile=vec2(mod(layer,4.),3.-floor(layer*.25));
-      vec2 st=(tile+.015625+fract(plane/(lane?2.12:(steep?4.2:2.8)))*.96875)*.25;
+      vec2 st=(tile+.015625+fract(plane/(steep?4.2:2.8))*.96875)*.25;
       vec3 texel=textureLod(uCourtEarth,st,clamp(log2(max(1.,dist*.27)),0.,3.)).rgb;
-      float mask=lane?smoothstep(.45,.81,roadWeight):1.-smoothstep(.14,.45,roadWeight);
-      diffuseColor.rgb*=mix(vec3(1.),clamp(texel*texel*1.676,vec3(.30),vec3(1.5)),gate*mask*(lane?.86:.65));
+      diffuseColor.rgb*=mix(vec3(1.),clamp(texel*texel*1.676,vec3(.30),vec3(1.5)),gate*(1.-dust)*.65);
     }
     ` : ''}
     ${low ? '' : `
@@ -426,9 +427,9 @@ if (isM > 0) {
     // Reuse High's existing grain lookup to read broader dry patches from
     // an aerial view. No extra per-fragment maps.
     float dryPatch=smoothstep(.25,.77,grain.x);
-    diffuseColor.rgb *= mix(vec3(.81,.86,.89),vec3(1.15,1.10,1.01),dryPatch);
+    diffuseColor.rgb *= mix(vec3(.81,.86,.89),vec3(1.15,1.10,1.01),mix(dryPatch,.5,laid));
     diffuseColor.rgb *= mix(.85,1.10,smoothstep(.20,.76,d.y));
-    d.y += (grain.y-.5)*.18;
+    d.y += (grain.y-.5)*.18*(1.-laid);
     // High height derivatives exaggerated near grass into square-ish
     // shadow stamps. Keep their albedo detail and subdue only this relief.
     d.y = mix(d.y,.51,clamp(green*.82+stone*.26+earth*.32,0.,.88));
@@ -448,17 +449,17 @@ if (isM > 0) {
   else if (isM >= 21 || (uLibOn > 0.5 && (isM == 4 || isM == 7 || isM == 10 || isM == 11))) { // [Timothy] material library layer (libTex.js)
     int li = isM >= 21 ? min(isM - 21, 11) : (isM == 4 ? 8 : isM == 7 ? 3 : isM == 10 ? 4 : 0);
     if (uLibOn > 0.5) {
-      vec4 lt = libTri(li, vOP, vON, 0.0);
-      // Work on upward setts only: subdued joints and mineral colour
-      // from the same library texel, not changes to vertical architecture.
-      float paver=(isM==10||isM==25)?smoothstep(.60,.90,normalize(vON).y):0.;
-      vec3 raw=lt.rgb*2.;
-      float lum=dot(raw,vec3(.2126,.7152,.0722));
-      vec3 paving=mix(raw,vec3(lum)*vec3(.97,1.,1.02),.55);
-      paving=mix(paving,vec3(.98),.16)*mix(.86,1.07,smoothstep(.11,.82,lt.a));
-      diffuseColor.rgb*=mix(raw,paving,paver);
-      d=vec2(.5,mix(lt.a,.5,paver*.10));
-    } else d = isTri(LIB_PL[li], vOP, tw);
+      vec3 Nlib=normalize(vON);
+      vec4 lt=libTri(li,vOP,Nlib,0.,vWalkPlane);
+      float cap=smoothstep(.66,.92,Nlib.y);
+      laid=li==4?cap:0.;
+      vec3 color=diffuseColor.rgb*lt.rgb*2.;
+      if (laid>0.) color=mix(color,walkSetts(diffuseColor.rgb,lt),laid);
+      diffuseColor.rgb=color;
+      d=vec2(.5,mix(lt.a,.5,laid*.72+((li==0||li==1||li==6)?cap*.49:0.)));
+    } else {
+      d=isTri(LIB_PL[li],vOP,tw);
+    }
   }
   else d = isTri(min(isM, 12), vOP, tw);
   ${low ? '' : `
@@ -466,14 +467,14 @@ if (isM > 0) {
     float sunlit = clamp(vON.y*0.5+0.5,0.0,1.0);
     diffuseColor.rgb *= mix(vec3(0.56,0.78,0.89),vec3(1.14,1.04,0.78),sunlit);
   }
-  if (isM == 3 || isM == 7 || isM == 4 || isM >= 21) {
+  if (laid<.999 && (isM == 3 || isM == 7 || isM == 4 || isM >= 21)) {
     float patina = texture(uDetail,vec3((vOP.xz+vOP.y*vec2(0.52,0.39))*0.19,8.0)).r;
     diffuseColor.rgb *= mix(vec3(0.70,0.76,0.79),vec3(1.12,1.06,0.95),smoothstep(0.22,0.78,patina));
   }`}
   ${cinematic ? `
   // Broad variation breaks up repeated rock, sand and timber tiles on Ultra.
   // Flooded sand is darker than dry sand without changing any collision or geometry.
-  if (isM == 1 || isM == 13 || isM == 3 || isM == 7 || isM == 4 || isM >= 21) {
+  if (laid<.999 && (isM == 1 || isM == 13 || isM == 3 || isM == 7 || isM == 4 || isM >= 21)) {
     float macro = texture(uDetail, vec3(vOP.xz * 0.0104 + vOP.y * vec2(0.017,0.009),8.0)).r;
     diffuseColor.rgb *= mix(vec3(0.76,0.81,0.83), vec3(1.10,1.055,0.98), smoothstep(0.16,0.83,macro));
     if (isM == 13) {
@@ -495,7 +496,7 @@ if (isM > 0) { // bump from the height layer (screen-space derivatives), no tang
 }
 `;
 const FRAG_RIM = `
-if (isM != 1 && isM != 13) { float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); outgoingLight += vec3(1.0, 0.86, 0.66) * rim * 0.22 * diffuseColor.rgb; }
+if (laid<.999 && isM != 1 && isM != 13) { float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); outgoingLight += vec3(1.0, 0.86, 0.66) * rim * 0.22 * diffuseColor.rgb; }
 `;
 // patch a MeshToonMaterial with the island surface (and optional palm sway)
 // One setup allocation on explicit opt-in. Time, origin and wave amplitude remain live references.
@@ -604,8 +605,8 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
     if (sway) s.uniforms.uTime = uTime;
     if (!low && uTime) s.uniforms.uCausticTime = uTime;
     if (swash) Object.assign(s.uniforms,swash);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VERT_DECL + (cards ? CARD_VDECL : '') + (sway ? SWAY_DECL : '') + (swash ? '\nvarying vec3 vSwashWorld;\n' : ''))
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY + (cards ? 'vCUv = aCardUv;\n' : '') + (sway ? SWAY_BODY : '') + (swash ? 'vSwashWorld = (modelMatrix * vec4(position, 1.0)).xyz;\n' : ''));
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VERT_DECL + (s.islandGround ? '' : WALK_VDECL) + (cards ? CARD_VDECL : '') + (sway ? SWAY_DECL : '') + (swash ? '\nvarying vec3 vSwashWorld;\n' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY + (s.islandGround ? '' : 'vWalkPlane=walkPlane(position,abs(aMat-27.)<.5);\n') + (cards ? 'vCUv = aCardUv;\n' : '') + (sway ? SWAY_BODY : '') + (swash ? 'vSwashWorld = (modelMatrix * vec4(position, 1.0)).xyz;\n' : ''));
     const diveFloor=!!uTime&&(!!s.islandGround||!!road);
     if(diveFloor){
       Object.assign(s.uniforms,seabedUniforms);
@@ -615,7 +616,7 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
     const shallowLight=(!low&&uTime)?(diveFloor?SEABED_CAUSTICS_LIGHT.replace('if (isM == 13 &&','if (uDiveParams.x < .05 && isM == 13 &&'):SEABED_CAUSTICS_LIGHT):'';
     if (s.islandGround) {
       return shadeGround(s, {
-        low, road, harbor: HARBOR_SURFACE_ON, dive: !low && DIVE_GARDEN_ON,
+        low, road, lib:LIB_FDECL, harbor: HARBOR_SURFACE_ON, dive: !low && DIVE_GARDEN_ON,
         coast: (HARBOR_SURFACE_ON ? HARBOR_SURFACE_GLSL : '') + (swash ? SHORE_SWASH_FRAG : ''),
         swash: swash ? SHORE_SWASH_COLOR : '',
         caustics: (!low && uTime ? SEABED_CAUSTICS_DECL : '')+diveDecl,
@@ -627,7 +628,7 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (low ? '' : FRAG_BUMP))
       .replace('#include <opaque_fragment>', (low || cinematic ? '' : FRAG_RIM) + (plaza?.light || '') + shallowLight + diveLight + '#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => `isl_surf_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}${swash ? '_beachswash' : ''}${plaza ? '_quay_lamps' : ''}${!low && uTime ? '_caustics' : ''}${uTime ? '_divefloor' : ''}`;
+  mat.customProgramCacheKey = () => `isl_surf_walk_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}${swash ? '_beachswash' : ''}${plaza ? '_quay_lamps' : ''}${!low && uTime ? '_caustics' : ''}${uTime ? '_divefloor' : ''}`;
   return mat;
 }
 // instanced grass with wind sway (tip-weighted, per-instance phase)

@@ -1,7 +1,7 @@
 // Town coordinates, metres. These courses go into the existing coast mesh.
 // Collision and stonework share the same end stations. No per-frame meshes.
 import * as THREE from 'three';
-import { PLAZA_EXT, VILLAGE_ROADS, villageRoadY } from './village.js';
+import { PLAZA_EXT, VILLAGE_ROADS, villageRoadY, RUM_HILL_EDGE } from './village.js';
 import { pathGeometry, PARCEL } from '../tavern/parcel.js';
 
 const slate=0x475452, blue=0x36555a, ivory=0xdecba7, gilt=0xba8c49;
@@ -111,23 +111,47 @@ export function buildHarborPaving(h) {
   });
   if(PV.VILLAGE_ON)detail('village_quay',()=>{
     const {lx0:a,lx1:b,lz1:c}=PLAZA_EXT;
-    const y=(x,z)=>Y+(bwY(x)-Y)*(1-z/c);
+    // Cut at the actual boardwalk grade break. Interpolate each stone bed
+    // on its two triangles so the deck follows the draw mesh even sideways.
+    const stop=PV.BOARDWALK.lxS, n=Math.ceil((stop-a)/2), pitch=(stop-a)/n;
+    const y=(x,z)=>{
+      const v=1-z/c;
+      if(x>=stop)return Y+(bwY(stop)-Y)*v;
+      const p=a+Math.floor((x-a)/pitch)*pitch, u=(x-p)/pitch;
+      return Y+(bwY(p+pitch)-Y)*Math.min(u,v)+(bwY(p)-Y)*Math.max(0,v-u);
+    };
     strip(h,'village_quay',a,b,c,0,y);
-    // Short courses track the boardwalk slope and its final flat bay.
-    const n=Math.ceil((b-a)/2);
-    for(let i=0;i<n;i++){
-      const u=a+i*(b-a)/n,v=a+(i+1)*(b-a)/n;
+    for(let i=0;i<=n;i++){
+      const u=i===n?stop:a+i*pitch,v=i===n?b:a+(i+1)*pitch;
       rect(u,v,c,0,y,0,0xb9a890,11);
       rect(u+.01,v-.01,c+.08,-.47,y,.012,stone());
       rect(u+.01,v-.01,-.41,-.07,y,.013,slate);
     }
+    const top=(x,z)=>villageRoadY(x,z)??Y;
     for(const r of VILLAGE_ROADS){
-      // Retain the north Rum Row verge and leave every crossing open.
+      // Do not carry the south Rum Row edging across either lane mouth.
+      // Its north verge is part of the same street and needs no second line.
       if(r.ax==='x'&&r.lz1<-115)continue;
-      const vertical=r.ax==='z', a=vertical?r.lz0:r.lx0,b=vertical?r.lz1:r.lx1;
+      const vertical=r.ax==='z', a=vertical?r.lz0:r.lx0,b=vertical?r.lz1:Math.min(r.lx1,RUM_HILL_EDGE);
       const [l,u]=vertical?[r.lx0,r.lx1]:[r.lz0,r.lz1];
-      const top=(x,z)=>villageRoadY(x,z)??Y;
-      for(const e of [l+.63,u-1.03])course(a+.2,b-.2,e,e+.4,top,vertical,1.6,.019);
+      const gates=vertical?[]:VILLAGE_ROADS.filter(q=>q.lz0===r.lz1).sort((p,q)=>p.lx0-q.lx0);
+      const knots=vertical?[PLAZA_EXT.lz0-1.25]:[...r.K.map(([x])=>x),-12];
+      function edge(first,last,e){
+        // Never bridge a change of grade with a straight trim stone.
+        let p=first;
+        for(const t of [...knots,last]){
+          if(t<=p || t>last)continue;
+          course(p,t,e,e+.4,top,vertical,!vertical && p >= -12 ? .65 : 1.6,.019);
+          p=t;
+        }
+      }
+      edge(a,b,l+.63);
+      let p=a;
+      for(const q of gates){
+        edge(p,q.lx0,u-1.03);
+        p=q.lx1;
+      }
+      edge(p,b,u-1.03);
     }
   });
   detail('market_promenade',()=>{
@@ -199,11 +223,16 @@ export function buildHarborPaving(h) {
     }
   });
   detail('kraken_sills',()=>{
-    // Interpolate directly on the tavern strips, including the curved exit.
+    // Each mitre follows the same diagonal as the tavern's stone path.
+    // A single long quad would cut below the walkable face through the bend.
     for(const {positions:p,topCount} of pathGeometry()){
-      const v=(i,t)=>[p[6*i]+(p[6*i+3]-p[6*i])*t+PARCEL.lx,p[6*i+2]+(p[6*i+5]-p[6*i+2])*t+PARCEL.lz,p[6*i+1]+PARCEL.y+.016];
-      for(let i=0;i<topCount/6;i++)for(const [a,b,col] of [[.02,.092,ivory],[.105,.123,slate],[.877,.895,slate],[.908,.98,ivory]]){
-        quad(11,col,v(i,a),v(i,b),v(i+1,b),v(i+1,a));
+      const mix=(j,k,t)=>[p[j]+(p[k]-p[j])*t+PARCEL.lx,p[j+2]+(p[k+2]-p[j+2])*t+PARCEL.lz,p[j+1]+(p[k+1]-p[j+1])*t+PARCEL.y+.016];
+      for(let i=0;i<topCount;i+=6){
+        const start=t=>mix(i,i+3,t), split=t=>mix(i+6,i+3,t), end=t=>mix(i+6,i+9,t);
+        for(const [a,b,col] of [[.02,.092,ivory],[.105,.123,slate],[.877,.895,slate],[.908,.98,ivory]]){
+          quad(11,col,start(a),start(b),split(b),split(a));
+          quad(11,col,split(a),split(b),end(b),end(a));
+        }
       }
     }
   });

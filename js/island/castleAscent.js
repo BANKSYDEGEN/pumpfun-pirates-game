@@ -2,12 +2,11 @@
 // walking profiles directly, so the dressed stone follows the same hill.
 // All distances are in metres. Local axes are uphill, vertical and across.
 import * as THREE from 'three';
-import { masonry, marker, flowers, pirateSkull } from './crownStair.js';
+import { masonry, marker, flowers, pirateSkull, castlePaving, castleStone as tint } from './crownStair.js';
 
 const limestone=11, pale=0xe5d6b8, gold=0xd4a355, brass=0xb8843f;
 const teal=0x154851, deep=0x183c48, ivory=0xf6e5bd, iron=0x283a41;
-const flags=[0xd5c5a7,0xc9b99b,0xd9ccaf,0xcabca7,0xd2c1a6,0xcdbfa4];
-const tint=i=>flags[i%flags.length];
+const border=.905;
 const north=-Math.PI/2;
 function frame(k,x,z,yaw,low){
   return masonry(k,new THREE.Matrix4().makeRotationY(yaw).setPosition(x,0,z),low);
@@ -20,9 +19,9 @@ function ribbon(art,s,t,h,cross=null){
     if(cross!==null)art.top(cross+u,cross+v,s,t,h,c,0);
     else art.top(s,t,u,v,h,c,0);
   };
-  const w=.905;
-  stripe(-w,-.866,deep);stripe(-.866,-.814,gold);
-  stripe(-.814,.814,teal);stripe(.814,.866,gold);stripe(.866,w,deep);
+  const w=border;
+  stripe(-w,-.865,deep);stripe(-.865,-.815,gold);
+  stripe(-.815,.815,teal);stripe(.815,.865,gold);stripe(.865,w,deep);
 }
 function compass(art,s,o,h,r,low) {
   const n=low?32:64;
@@ -40,28 +39,17 @@ function compass(art,s,o,h,r,low) {
     art.tri(p(j%8?.744:.69,0),p(.832,.018),p(.832,-.018),ivory);
   }
 }
-function paving(art,l,r,a,b,y,rows,columns,low){
-  art.top(l,r,a,b,y-.013,0x91826d);
-  const dx=(r-l)/rows,dz=(b-a)/columns;
-  for(let i=0;i<rows;i++)for(let j=0;j<=columns;j++){
-    const z=a+(j-.5*(i%2))*dz;
-    if(z>b-.01)continue;
-    const gap=low?.004:.008;
-    art.top(l+dx*i+gap,l+dx*(i+1)-gap,Math.max(a,z)+gap,Math.min(b,z+dz)-gap,y,tint(i*7+j*5));
-  }
-}
-
 export function buildCastleApron(k,low,rect,y){
   const art=frame(k,-434,rect.z1,north,low);
   const l=rect.z0-rect.z1+.1, a=-434-rect.x1,b=-434-rect.x0;
   const h=y+.016; // clear the plaza lip and meet the adjacent Crown Stair
   art.band(l,0,a,b,h-1.4,h-1.4,1.38,0x948670);
-  paving(art,l,0,a,b,h,10,5,low);
-  ribbon(art,l,0,h+.005);
-  // A west branch leads to the Coliseum. In plan it lines up with the
-  // compass at the far end of the incoming stair.
-  const s=-1.43;
-  ribbon(art,.65,b,h+.008,s);
+  // Tiled panels stop exactly at the runner. Its two branches share
+  // one edge beneath the compass instead of overlapping at the turn.
+  const s=-1.43,w=border;
+  castlePaving(art.top,l,0,a,b,h,10,5,[[l,0,a,-w],[l,s-w,w,b],[s+w,0,w,b]]);
+  ribbon(art,l,0,h);
+  ribbon(art,w,b,h,s);
   compass(art,s,0,h+.012,1.274,low);
   for(let i=0;i<4;i++){
     const x=l+.82+i*1.35;
@@ -243,9 +231,10 @@ function lookout(k,H,low,d){
   const art=frame(k,d.x,d.z,0,low), {hw,hl,y}=d;
   const bottom=Math.min(...[-hw,hw].flatMap(x=>[-hl,hl].map(z=>H(d.x+x,d.z+z))))-5;
   art.band(-hw,hw,-hl,hl,bottom,bottom,y-bottom-.035,0x958572);
-  paving(art,-hw,hw,-hl,hl,y,6,5,low);
-  ribbon(art,-hl,-.56,y+.005,0);
-  ribbon(art,.56,hw,y+.005);
+  const w=border;
+  castlePaving(art.top,-hw,hw,-hl,hl,y,6,5,[[-hw,-w,-hl,hl],[-w,hw,w,hl],[w,hw,-hl,-w]]);
+  ribbon(art,-hl,w,y,0);
+  ribbon(art,w,hw,y);
   compass(art,0,0,y+.014,1.824,low);
   for(const sign of [-1,1]){
     const x=sign*(hw-.42);

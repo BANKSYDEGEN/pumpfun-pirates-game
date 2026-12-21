@@ -109,8 +109,9 @@ export function stamp(lx, lz, h) {
     h += (gradeY - h) * (1 - sm(3.8, 9.5, closest));
   }
   const dp = COLISEUM_ON ? Infinity : Math.max(0, Math.hypot(lx - PIT.lx, lz - PIT.lz) - PIT.flat); if (dp < PIT.feather) { const w = 1 - sm(0, PIT.feather, dp); h = h * (1 - w) + PIT.y * w; }
-  const d = Math.min(dr, COLISEUM_ON ? Infinity : Math.max(0, Math.hypot(lx - PIT.lx, lz - PIT.lz) - PIT.pad), ...PATHS.map(P => polyD(lx, lz, P) + 0.6));
-  return { h, d };
+  const pad = Math.min(dr, COLISEUM_ON ? Infinity : Math.max(0, Math.hypot(lx - PIT.lx, lz - PIT.lz) - PIT.pad));
+  const d = Math.min(pad, ...PATHS.map(P => polyD(lx, lz, P) + 0.6));
+  return { h, d, pad };
 }
 // (2) foliage: nothing on the pads, the paths or a 6 m margin
 export function clearAt(lx, lz) {

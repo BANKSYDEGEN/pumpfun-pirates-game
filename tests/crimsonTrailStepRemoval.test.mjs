@@ -105,7 +105,8 @@ test('the existing cobble path is continuous beneath every removed tread on both
   for(const s of RT.stairs.filter(s=>s.along>45))for(const [x,z] of sample(s.a,s.b,0,.5)){
    const fx=(x-uv.x)*uv.z*width-.5,fz=(z-uv.y)*uv.w*height-.5;
    const i=Math.floor(fx),j=Math.floor(fz),u=fx-i,v=fz-j;
-   const coverage=(data[j*width+i]*(1-u)+data[j*width+i+1]*u)*(1-v)+(data[(j+1)*width+i]*(1-u)+data[(j+1)*width+i+1]*u)*v;
+   const red=(a,b)=>data[2*(b*width+a)]; // RG: paving distance, earth-bed weight
+   const coverage=(red(i,j)*(1-u)+red(i+1,j)*u)*(1-v)+(red(i,j+1)*(1-u)+red(i+1,j+1)*u)*v;
    assert.ok(coverage>245,'paving gap at '+[x,z]);
   }
  }

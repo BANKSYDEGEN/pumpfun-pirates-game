@@ -156,9 +156,13 @@ test('t1838u dock clears #dk-acts mid-room; KeyQ cannot leave when actB is null;
 });
 
 test('t1838u storage chest UI hides [data-a=leave] for ship_quarters; cottages restore it', () => {
-  assert.match(houses, /activeId === SHIP_QUARTERS_ID/);
-  assert.match(houses, /leaveB\.hidden = true; leaveB\.style\.display = 'none'/);
-  assert.match(houses, /leaveB\.hidden = false; leaveB\.style\.display = ''; leaveB\.textContent = 'LEAVE COTTAGE'/);
+  const storage = read('js/inventory/storagePanel.js');
+  assert.match(houses, /const ship = id === SHIP_QUARTERS_ID/);
+  assert.match(houses, /activeId !== SHIP_QUARTERS_ID && inHouse/);
+  assert.match(storage, /data-a=leave[^\n]*\.hidden=!!next\.ship/);
+  assert.match(storage, /aria-label="Leave cottage"/);
+  assert.match(storage, /a==='leave'&&!state\.ship/);
+  assert.match(storage, /upgrade\.hidden=state\.ship/);
 });
 
 test('t1838u html.pfp-inhull hides radar, hub, controls, hint, safe tags', () => {

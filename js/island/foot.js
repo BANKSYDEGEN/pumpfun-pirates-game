@@ -1,3 +1,4 @@
+import {walkField,plankPose} from './walkField.js';
 import { islandForest } from './forestCanopy.js';
 import { createHorizonForest, createCanopyShade } from './forestHorizon.js';
 import {remoteOn} from '../dock/eastPort.js';
@@ -194,6 +195,7 @@ export function insideTerrainWalkGrid(x,z) {
 
 const IDX = (i, j) => j * (NX + 1) + i;
 const Hg = new Float32Array((NX + 1) * (NZ + 1)), SDg = new Float32Array(Hg.length);
+const courtSoil = new Map();
 const TRg = new Float32Array(Hg.length).fill(99), RVg = new Float32Array(Hg.length).fill(99), RVl = new Float32Array(Hg.length), STg = new Float32Array(Hg.length).fill(99);
 function stamp(path, R, D, L = null, lv = null, inset = 0) {
   let s = 0; const Ltot = L ? pathLen(path) : 1;
@@ -319,42 +321,42 @@ function paveAt(q, x, z, d = PVg[q]) { if (d > PAVE.out) return 0; let w = 1 - (
   // The valley road turns to worn gravel outside the still house.
   const [track] = gallowsSurface(x, z);
   return w * (1 - track * .93); }
-// A narrow road can disappear between two 8 m terrain samples. Rasterize the
-// existing splines independently of mesh LOD. Dig sites and unpaved zones still win.
+// Draw each walk once, independent of the terrain triangle size. The other
+// consumers of TRg / PVg (navigation, foliage culling and charts) stay in metres.
 const _roadMaskCache = {};
 export function roadMask(low) {
-  const step = low ? (gfxFlags.compact ? 4 : 2) : 1;
+  const step = low ? (gfxFlags.compact ? 2 : 1.5) : 1;
   if (_roadMaskCache[step]) return _roadMaskCache[step];
-  const w = NX * G / step + 1, h = NZ * G / step + 1;
-  const data = new Uint8Array(w * h);
-  function paintLine(path, inset=0) {
-    const reach = PAVE.out-inset;
-    for (let k = 1; k < path.length; k++) {
-      const [a,b] = path[k-1], [c,d] = path[k];
-      if (a === c && b === d) continue;
-      const left = Math.max(0, Math.ceil((Math.min(a,c)-reach-X0)/step));
-      const top = Math.max(0, Math.ceil((Math.min(b,d)-reach-Z0)/step));
-      const right = Math.min(w-1, (Math.max(a,c)+reach-X0)/step);
-      const bottom = Math.min(h-1, (Math.max(b,d)+reach-Z0)/step);
-      for (let j=top; j<=bottom; j++) for (let i=left; i<=right; i++) {
-        const n = j*w+i;
-        if (data[n] === 255) continue;
-        const x = X0+i*step, z = Z0+j*step;
-        const dist = segD(x,z,a,b,c,d)[0] + inset;
-        if (dist >= PAVE.out) continue;
-        const q = IDX(Math.round(i*step/G), Math.round(j*step/G));
-        data[n] = Math.max(data[n], Math.round(255*paveAt(q,x,z,dist)));
-      }
-    }
+  const field=walkField({x0:X0,z0:Z0,nx:NX,nz:NZ,cell:G,step,paint:PAINTM});
+  const radius=(PAVE.full+PAVE.out)*.5;
+  const widthAt=(x,z,w)=>{
+    if(!RB_ON||!RBB_ON||!inPlateauHub(x,z))return w;
+    const blend=sm(0,4,Math.min(x+292,-257-x,z+80,-51-z));
+    return w+(2.225-w)*blend;
+  };
+  for(const path of [...TRAIL_A_PAINT,TRAILS.B,...PAVED_PATHS,...COTTAGE_FORK_PAINT])
+    field.strip(path,radius,true,widthAt);
+  for(const {path,inset} of COURT_PAINT)field.strip(path,radius-inset);
+  // Preserve the dirt continuations beyond paveTo, including Waterfall Hill.
+  for(const p of AREA_TERRAIN.paths)if(!p.pave||p.paveTo)
+    field.strip(catmull(p.pts,false,3),Math.min(3.12,p.hw||3.1),false);
+  field.strip(summitPath,2.8,false);
+  if(COASTM)for(const path of BA.PATHS)field.strip(path.map(p=>CO.t2w(...p)),2.55,false);
+  if(!(typeof location!=='undefined' && /[?&]ramps=0/.test(location.search)))
+    for(const r of RAMPS)field.strip([[r.ax,r.az],[r.bx,r.bz]],Math.min(r.hw,3.12),false);
+  field.preserve((x,z)=>paveAt(0,x,z,0));
+  field.strip(STREETP,STREET.half+1.9);
+  if(COASTM){
+    const apron=(lx,lz,hx,hz,weight)=>{
+      const a=townToWorld(lx,lz),b=townToWorld(hx,hz);
+      field.apron(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1]),
+        (x,z)=>weight(...worldToTown(x,z)));
+    };
+    apron(96,-24,214,80,BT.pave);
+    if(COLI.COLISEUM_ON)apron(62,-84,112,-30,COLI.pave);
   }
-  for (const path of [...TRAIL_A_PAINT, TRAILS.B, ...PAVED_PATHS, ...COTTAGE_FORK_PAINT]) paintLine(path);
-  // A texel spans four metres on compact phones. Keep narrow paths
-  // connected even where their centres fall halfway between texels.
-  for (const {path,inset} of COURT_PAINT) paintLine(path,step===4 ? Math.min(inset,.60) : inset);
-  const tex = new THREE.DataTexture(data,w,h,THREE.RedFormat);
-  tex.magFilter = tex.minFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return (_roadMaskCache[step] = { tex, uv: new THREE.Vector4(X0-step/2,Z0-step/2,1/(w*step),1/(h*step)) });
+  field.clear(GROTTO.x0,GROTTO_REAR_Z,GROTTO.x1,GROTTO.z1,(x,z)=>grottoFloorAt(x,z,H(x,z)));
+  return (_roadMaskCache[step]=field.finish());
 }
 const gridBi = (D, x, z) => { const fx = Math.min(NX - 1e-3, Math.max(0, (x - X0) / G)), fz = Math.min(NZ - 1e-3, Math.max(0, (z - Z0) / G)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
   return (D[IDX(i, j)] * (1 - u) + D[IDX(i + 1, j)] * u) * (1 - v) + (D[IDX(i, j + 1)] * (1 - u) + D[IDX(i + 1, j + 1)] * u) * v; };
@@ -394,8 +396,8 @@ for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
     const hd = Math.hypot(lx - CO.HEADLAND.lx, lz - CO.HEADLAND.lz); if (sd < 0) h = Math.max(h, CO.HEADLAND.top * (1 - sm(CO.HEADLAND.r * 0.6, CO.HEADLAND.r * 1.5, hd)) * sm(-2, 6, -sd));
     const fd = Math.hypot(lx - CO.FORT.lx, lz - CO.FORT.lz); if (fd < CO.FORT.r * 2.8) h = Math.max(h, CO.FORT.top * (1 - sm(CO.FORT.r, CO.FORT.r * 2.8, fd)));
     h = BT.ground(lx, lz, h); // [Timothy] battery ramp + gun deck
-    { const ba = BA.stamp(lx, lz, h); h = ba.h; if (ba.d < TRg[q]) TRg[q] = ba.d; } // [Timothy] battle areas: level pads + dirt floors / paths
-    if (COLI.COLISEUM_ON) { const c = COLI.stamp(lx, lz, h); h = c.h; if (c.d < TRg[q]) TRg[q] = c.d; }
+    { const ba = BA.stamp(lx, lz, h); h = ba.h; if(ba.pad<4.3)courtSoil.set(q,ba.pad); if (ba.d < TRg[q]) TRg[q] = ba.d; } // [Timothy] battle areas: level pads + dirt floors / paths
+    if (COLI.COLISEUM_ON) { const c = COLI.stamp(lx, lz, h); h = c.h; if(c.d<4.3)courtSoil.set(q,Math.min(c.d,courtSoil.get(q)??99)); if (c.d < TRg[q]) TRg[q] = c.d; }
     if (PV.VILLAGE_ON && PV.villageGround) h = PV.villageGround(lx, lz, h, PV.STREET_Y); // [post-village] lot floors + plaza extension
     if (PV.hallGround) h = PV.hallGround(lx, lz, h); // [Timothy v312] the widened Squad Hall's ground stays on the street grade (js/island/hillStreet.js)
     if (PV.casinoGround) h = PV.casinoGround(lx, lz, h); // [Timothy] THE GOLDEN DOUBLOON CASINO: the hall's ground = the street level (js/island/casinoData.js)
@@ -450,7 +452,7 @@ stamp(summitPath, 12, TRg);
 // [clean-water] grade area paths to a walkable max rise/run (fishing approach / plateau→ziplines); ZERO added props
 for (const p of AREA_TERRAIN.paths) {
   if (p.grade === false) continue;
-  const path = catmull(p.pts, false, 2), hw = p.hw || (p.pave ? 3.2 : 2.6);
+  const path = catmull(p.gradePts || p.pts, false, 2), hw = p.hw || (p.pave ? 3.2 : 2.6);
   if (path.length < 2) continue;
   const ys = path.map(([x, z]) => H(x, z)), ds = [0];
   for (let i = 1; i < path.length; i++) ds.push(ds[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
@@ -712,7 +714,18 @@ export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
       const i = q % (NX + 1), j = (q - i) / (NX + 1), ci = Math.floor(i / CH), cj = Math.floor(j / CH);
       dirty.add(ci + ',' + cj); if (i % CH === 0 && ci > 0) dirty.add((ci - 1) + ',' + cj); if (j % CH === 0 && cj > 0) dirty.add(ci + ',' + (cj - 1)); if (i % CH === 0 && j % CH === 0 && ci > 0 && cj > 0) dirty.add((ci - 1) + ',' + (cj - 1)); }
     rebuild(dirty); return dirty.size; },
-  paint(entries) { const dirty = new Set(); this.rev++; for (const [q, v] of entries) { if (v && v[1] > 0.01) PAINTM.set(q, v); else PAINTM.delete(q); const i = q % (NX + 1), j = (q - i) / (NX + 1); dirty.add(Math.floor(i / CH) + ',' + Math.floor(j / CH)); } rebuild(dirty); return dirty.size; },
+  paint(entries) {
+    const dirty=new Set(),changed=[]; this.rev++;
+    for(const [q,v] of entries){
+      if(v&&v[1]>.01)PAINTM.set(q,v);else PAINTM.delete(q);
+      changed.push(q);
+      const i=q%(NX+1),j=(q-i)/(NX+1);
+      for(let y=Math.floor(Math.max(0,j-1)/CH);y<=Math.floor(j/CH);y++)
+        for(let x=Math.floor(Math.max(0,i-1)/CH);x<=Math.floor(i/CH);x++)dirty.add(x+','+y);
+    }
+    for(const mask of Object.values(_roadMaskCache))mask.repaint(changed);
+    rebuild(dirty); return dirty.size;
+  },
   paintMap: PAINTM, LAYERS: { grass: 2, sand: 0, dirt: 1, rock: 4, path: 6 },
   replacePaint(obj) { const next = new Map(Object.entries(obj || {}).map(([q, v]) => [+q, [Math.floor((v | 0) / 1000), ((v | 0) % 1000) / 100]])); const ch = [];
     for (const q of PAINTM.keys()) if (!next.has(q)) ch.push([q, null]); for (const [q, v] of next) { const o = PAINTM.get(q); if (!o || o[0] !== v[0] || o[1] !== v[1]) ch.push([q, v]); } return ch.length ? this.paint(ch) : 0; },
@@ -847,7 +860,7 @@ function splatAt(i, j, w) {
   paint(1, sm(1.4, 0.5, h) * sm(-3, -0.6, h));
   if (RVg[q] < 12 && h < RVl[q] + 2.5) paint(1, 0.85 * sm(12, 6, RVg[q]));
   if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 8) paint(1, 0.8 * sm(LAKE.r + 8, LAKE.r, Math.hypot(x - LAKE.x, z - LAKE.z)));
-  paint(3, 1 - sm(2.0, 4.3, TRP_G[q]));
+  paint(3, 1 - sm(2.0, 4.3, courtSoil.get(q)??99));
   // [clean-water] w[4]->LAYERS[3] organic grey cracked rock; w[5]->LAYERS[9] tan block strata
   paint(4, sm(0.72, 1.08, sl) + sm(82, 112, h) * 0.45);
   if (x < -120 || RVg[q] < 30) {
@@ -860,10 +873,7 @@ function splatAt(i, j, w) {
   { const [track, bank] = gallowsSurface(x,z,sl);
     paint(4,bank*.99); paint(3,track*.94); }
   if (COASTM && FORT_WALKIN) paint(4, fortRidgeRock(x,z,h,sl));
-  paint(6, paveAt(q, x, z) * PAVE_FLAT(sl)); // [bridge-path-fix] paved trails: Main Street's cobble layer on the walkable floor only
-  paint(6, 1 - sm(STREET.half + 1.6, STREET.half + 3.2, STg[q])); // cobbles run right up to the house fronts
-  if (COASTM) paint(6, BT.pave(...worldToTown(x, z))); // [Timothy] battery ramp + gun deck
-  if (COASTM && COLI.COLISEUM_ON) paint(6, COLI.pave(...worldToTown(x, z))); // [Timothy v294] coliseum fish-market approach
+  // Road edges and their earthen shoulders come from roadMask, never the 4 m vertex grid.
   if (x >= -54 && x <= 70 && z >= -172 && z <= -10) {
     const approach=ropeApproachStone(x,z);
     const bank=approach*sm(.60,1.16,sl);
@@ -1017,7 +1027,7 @@ export function chunkGeo(ci, cj, step) {
     const wetBank=inSummit(x,z) ? dressSummit(x,z,_w8) : 0;
     if(x>=40&&x<=153&&z>=118&&z<=241)dressSkullTerrain(x,z,slopeAt(ii,jj),_w8);
     const pv = PAINTM.get(IDX(ii,jj));
-    if(pv){const a=Math.min(1,pv[1]);for(let k=0;k<8;k++)_w8[k]*=1-a;_w8[pv[0]]+=a;}
+    if(pv&&pv[0]!==6){const a=Math.min(1,pv[1]);for(let k=0;k<8;k++)_w8[k]*=1-a;_w8[pv[0]]+=a;}
     w0.push(_w8[0], _w8[1], _w8[2], _w8[3]); w1.push(_w8[4], _w8[5], _w8[6], _w8[7]);
     const mm = 0.9 + 0.2 * fbm(x * 0.017 + 3, z * 0.017, 3), gv = fbm(x * 0.03, z * 0.03 + 5, 2);
     const coast=COASTM&&HARBOR_SURFACE_ON?harborSurfaceBlend(x,z)*(1-(pv?.[1]||0)):0;
@@ -1710,61 +1720,75 @@ export const INTERACT = []; // { id, x, z, r, label }
 // [v337] BANKSY t1790u: the SAME dock-plaza gravel (color 0xc9bfae, aMat 10 -> look.js libTri(4)) runs continuously up Main Street
 // from the Dock Plaza seam (lz = SLAB.lz0 = -54, y = STREET_Y = 2.73) to the Fountain plaza mouth (STREET.z1 / GATE, y ≈ 20.1).
 // Terrain-conforming strip (Htri crest-safe, ~4 cm proud of the 4 m facets) + a path deck so feet stand ON the gravel, never into shop interiors.
-const STREET_GRAVEL = { col: 0xc9bfae, mat: 10, lift: 0.04, step: 1.25, half: STREET.half + 0.9, fountainY: 20.1 };
+// HillRound's west return begins 1.5 m before the terrace at world x=-438.
+// Stop at the first tread instead of continuing under both treads and the plaza.
+const STREET_GRAVEL = { col: 0xc9bfae, mat: 10, lift: 0.04, step: 1.25, half: STREET.half + 0.9,
+  end: STREET.z1 + (RB_ON ? 4.5 : 1.5), fountainY: 20.1 - (RB_ON ? .36 : 0) };
 export function streetGravelY(lx, lz) {
-  const [x, z] = townToWorld(lx, lz), lift = STREET_GRAVEL.lift;
-  let y = Math.max(H(x, z), Htri(x, z)) + lift;
-  const sy = (PV && PV.STREET_Y) || 2.73;
-  if (lz > -58) { const t = Math.min(1, Math.max(0, (lz + 58) / 4)); const e = t * t * (3 - 2 * t); y = y * (1 - e) + sy * e; }
-  if (lz < STREET.z1 + 8) { const t = Math.min(1, Math.max(0, (STREET.z1 + 8 - lz) / 8)); const e = t * t * (3 - 2 * t); y = y * (1 - e) + STREET_GRAVEL.fountainY * e; }
-  // [rum-hill-join] lock the flagstone to the same Hill Street grade the warped Rum Row cobbles use (hillGrade + lift), so the two meshes meet flush
-  if (lx < 3 && lz < -108 && lz > -122) y = 3.0 + Math.max(0, -lz - 50) * 0.11 + STREET_GRAVEL.lift;
+  const [x, z] = townToWorld(lx, lz), Gv = STREET_GRAVEL;
+  let y = Math.max(H(x, z), Htri(x, z)) + Gv.lift;
+  if (lz > -58) y += ((PV.STREET_Y || 2.73) - y) * sm(-58, -54, lz);
+  if (lz < Gv.end + 4) y += (Gv.fountainY - y) * (1 - sm(Gv.end, Gv.end + 4, lz));
+  // Shared crossfall at Rum Row and the coliseum arcade.
+  if (lx < 3 && lz < -108 && lz > -122) y = 3 + (-lz - 50) * .11 + Gv.lift;
+  const gate = COLI.COLISEUM_ON && COLI.MAIN_GATE;
+  if (gate && lx > 11 && Math.abs(lz - gate.lz) <= gate.w / 2 + 1e-5) {
+    y += (COLI.mainY(gate.lx, lz) + .061 - y) * sm(11, gate.lx, lx);
+  }
   return y;
 }
 function buildStreetGravel(k) {
-  // Returns { verts, decks } for diagnostics. Safe: never throws out of createFoot.
   try {
-    const S = STREET, Gv = STREET_GRAVEL, hw = Gv.half, step = Gv.step, lz0 = -54, lz1 = S.z1 + 1.5;
-    const pos = [], normals=[];
-    const pushV = (lx, lz) => {
-      const [x, z] = townToWorld(lx, lz); pos.push(x, streetGravelY(lx, lz), z);
-      // Lit as one smoothly graded paved street, not as transverse height-grid facets.
-      // Keep actual surface positions and the walk deck; only the shading normal is averaged.
-      const grade=.11*sm(-54,-63,lz)*sm(S.z1+1,S.z1+12,lz), ny=1/Math.hypot(grade,1);
-      normals.push(-grade*ny,ny,0);
-    };
-    for (let lz = lz0; lz > lz1; lz -= step) {
-      const lzB = Math.max(lz1, lz - step);
-      for (let sx = -hw; sx < hw - 1e-6; sx += step) {
-        const sx1 = Math.min(hw, sx + step), lx0 = S.x + sx, lx1 = S.x + sx1;
-        const midx = (lx0 + lx1) / 2, midz = (lz + lzB) / 2;
-        // only skip the coliseum alley mouth (east of street), never the Main Street corridor itself
-        if (COLI.COLISEUM_ON && midx > S.x + S.half && COLI.inMainAlley(midx, midz, 0.4)) continue;
-        // Town rotation preserves winding: front faces must point up over the unchanged terrain.
-        pushV(lx0, lz); pushV(lx1, lzB); pushV(lx0, lzB);
-        pushV(lx0, lz); pushV(lx1, lz); pushV(lx1, lzB);
+    const S = STREET, Gv = STREET_GRAVEL, hw = Gv.half, start = -54, run = start - Gv.end;
+    // Exact stations at the gate jambs. The 10 cm return fills the former
+    // cutout between the last paving course and the gallery threshold.
+    const gate = COLI.COLISEUM_ON && COLI.MAIN_GATE;
+    const extra = gate ? Math.max(0, gate.lx - S.x - hw) : 0;
+    const lo = gate ? start - gate.lz - gate.w / 2 : run;
+    const hi = gate ? start - gate.lz + gate.w / 2 : run;
+    const stations = [0];
+    for (const end of [lo, hi, run]) {
+      const a = stations[stations.length - 1], n = Math.ceil((end - a) / Gv.step);
+      for (let j = 1; j <= n; ++j) stations.push(a + (end - a) * j / n);
+    }
+    const nx = Math.ceil(2 * hw / Gv.step), dx = 2 * hw / nx, stride = nx + 1 + (extra > 0);
+    const pos = [], index = [];
+    for (let j = 0; j < stations.length; ++j) {
+      const s = stations[j], lz = start - s;
+      for (let i = 0; i < stride; ++i) {
+        const lx = i <= nx ? S.x - hw + dx * i : gate.lx, [x,z] = townToWorld(lx, lz);
+        pos.push(x, streetGravelY(lx, lz), z);
+        if (j && i && (i <= nx || (stations[j-1] >= lo && s <= hi))) {
+          const d = j * stride + i, a = d - stride - 1;
+          index.push(a, d, d-1, a, a+1, d);
+        }
       }
     }
-    if (!pos.length) { console.warn('[v337] street gravel: empty pos'); return { verts: 0, decks: 0 }; }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
-    W(k, g, Gv.col, Gv.mat, null, false);
-    const path = [], ps = [0];
-    for (let lz = lz0, i = 0; lz >= lz1 - 1e-6; lz -= step, i++) {
-      const [x, z] = townToWorld(S.x, Math.max(lz1, lz)); path.push([x, z]);
-      if (i) ps.push(ps[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
+    g.setIndex(index); g.computeVertexNormals();
+    const heights = Float32Array.from(pos.filter((_, i) => i % 3 === 1));
+    W(k, g.toNonIndexed(), Gv.col, Gv.mat, null, false);
+
+    // A straight path needs two endpoints. Interpolate the actual triangles
+    // across the full width, including the last short cell and cross slopes.
+    function yAtO(s, offset = 0) {
+      const u = hw - offset;
+      if (u < -1e-6 || (u > 2 * hw + 1e-6 && (!extra || s < lo || s > hi))) return null;
+      let j = 0, b = stations.length - 1;
+      while (b - j > 1) {
+        const m = (b + j) >> 1;
+        if (stations[m] <= s) j = m; else b = m;
+      }
+      const i = u > 2 * hw && extra ? nx : Math.max(0, Math.min(nx - 1, Math.floor(u / dx)));
+      const tx = (u - i * dx) / (i === nx ? extra : dx), tz = (s - stations[j]) / (stations[b] - stations[j]);
+      const a = j * stride + i, A = heights[a], D = heights[a + stride + 1];
+      return A + Math.min(tx, tz) * (D - A) + (tx > tz ? (tx - tz) * (heights[a+1] - A) : (tz - tx) * (heights[a+stride] - A));
     }
-    let decks = 0;
-    if (path.length >= 2) {
-      const xs = path.map(p => p[0]), zs = path.map(p => p[1]), L = ps[ps.length - 1] || 1;
-      addDeck({ id: 'street_gravel', path, ps, hw, yAt: (s) => {
-        const u = Math.min(1, Math.max(0, s / L));
-        return streetGravelY(S.x, lz0 + (lz1 - lz0) * u);
-      }, bb: [Math.min(...xs) - hw - 1, Math.max(...xs) + hw + 1, Math.min(...zs) - hw - 1, Math.max(...zs) + hw + 1] });
-      decks = 1;
-    }
-    return { verts: pos.length / 3, decks };
+    const path = [townToWorld(S.x, start), townToWorld(S.x, Gv.end)], [[x0,z0],[x1,z1]] = path;
+    addDeck({ id: 'street_gravel', path, ps: [0,run], hw: hw + extra + 1e-6, yAt: yAtO, yAtO,
+      bb: [x0 - 1e-6, x1 + 1e-6, z0 - hw - 1e-6, z1 + hw + extra + 1e-6] });
+    return { verts: index.length, decks: 1 };
   } catch (e) { console.warn('[v337] street gravel failed', e); return { verts: 0, decks: 0, err: String(e && e.message || e) }; }
 }
 export function buildStreet(A, low, F) {
@@ -2012,7 +2036,7 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
     for (const s of [-1, 1]) W(k, box(w + 1.2, 0.2, d / 2 / Math.cos(0.55) + 0.6), ROOFS[(lx | 0) & 3] === undefined ? WOOD : 0x8a6a45, 4, M(0, b + 3.1 + Math.tan(0.55) * d / 4, s * d / 4, 0, s * 0.55)); }, 0);
   // stone quay: seawall face + coping + a cobbled plaza slab, bollards along the edge
   { const L = CO.QUAY.lx1 - CO.QUAY.lx0, cx = (CO.QUAY.lx0 + CO.QUAY.lx1) / 2;
-    if (PV2) at(cx, -0.2, 0, () => { W(k, box(L, 7.6, 0.4), STONE_D, 11, M(0, Y0 - 3.7, 0)); W(k, box(L + 0.4, 0.3, 0.4), STONE, 11, M(0, PV.STREET_Y - 0.15, 0), false); }, 0); // [Timothy] v2: the boardwalk covers the old coping; this one is flush with the street
+    if (PV2) at(cx, -0.2, 0, () => { W(k, box(L, 7.6, 0.4), STONE_D, 11, M(0, Y0 - 3.7, 0)); W(k, box(L + 0.4, 0.3, 0.4), STONE, 11, M(0, PV.STREET_Y - 0.18, 0), false); }, 0); // v2: recessed under the last cobble course.
     else at(cx, 0.6, 0, () => { W(k, box(L, 7.6, 1.6), STONE_D, 11, M(0, Y0 - 3.7, 0)); W(k, box(L + 0.4, 0.4, 2.0), STONE, 11, M(0, Y0 + 0.1, 0), false); }, 0);
     at(cx, -27, 0, () => W(k, box(L - 2, 0.3, 54), 0xc9bfae, 10, M(0, Y0 - 0.02, 0), false), 0);
     for (let lx = CO.QUAY.lx0 + 6; lx < CO.QUAY.lx1 - 4; lx += 12) { if (PV2) continue; // [Timothy] v2: the quay edge is the boardwalk (bollards on its sea rail)
@@ -2470,8 +2494,8 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
       // Append replacement boards last so old kit placements keep their IDs.
       const repairs=[];
       for (let i = 0; i <= n; i++) {
-        const t=i/n, plank=M(ax+(bx-ax)*t,Y(t)-.02,az+(bz-az)*t,
-          yaw+(hash(i,3)-.5)*.022,0,0,[1+hash(i,1)*.06,1,1.04]);
+        const t=i/n, pose=plankPose(t,n,L,sag,Y(t),.13);
+        const plank=M(ax+(bx-ax)*t,pose.center,az+(bz-az)*t,yaw,pose.pitch,0,[1,1,pose.depth/.50]);
         if(hash(i,9)>.97 && i>3 && i<n-3) repairs.push(plank);
         else kp(k,'bridgePlank',plank);
       }
@@ -2487,8 +2511,9 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
       KPG = 'lighthouse';
     } else {
     for (let i = 0; i <= n; i++) { const t = i / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
-      const lay=()=>W(k,box(2.9+hash(i,1)*.3,.12,L/n-.012),hash(i,2)>.5?WOOD_L:0xc28a55,2,
-        M(x,Y(t)+.06,z,yaw+(hash(i,3)-.5)*.014),false);
+      const pose=plankPose(t,n,L,sag,Y(t),.12);
+      const lay=()=>W(k,box(3,.12,pose.depth),hash(i,2)>.5?WOOD_L:0xc28a55,2,
+        M(x,pose.center,z,yaw,pose.pitch),false);
       if(hash(i,9)>.96 && i>2 && i<n-2) k.detail('crimson_repair_'+i,lay);
       else lay();
       if (i % 4 === 0) for (const s of [-1, 1]) W(k, cyl(0.035, 0.035, 1.15, 4), 0xc9a36b, 12, M(x + cs * s * 1.45, Y(t) + 0.6, z - sn * s * 1.45), false); }

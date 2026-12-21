@@ -20,6 +20,8 @@ import { createEnemies } from './enemies.js';
 import { shopFront } from './shopFronts.js';
 import { createMMApi, rid } from './api.js';
 import { createMMUi, esc, gfmt } from './ui.js';
+import { createRumCounter } from './rumCounter.js';
+import { getPackPreferences } from '../../inventory/packPreferences.js';
 import { ISLAND_GOODS, islKey, islPrice, ISL_SHOP_NAMES } from '../../inventory/islandGoods.js';
 import { RENTABLE_SHOPS as HILL_RENTABLE } from '../hillShops.js';
 import { VILLAGE_RENTABLE } from '../village.js';   // [post-village v3] the village rentals use the same rent-shop data path
@@ -550,36 +552,32 @@ export function createMoneyMakers(ctx) {
   globalThis.PFP_MM = {
     valleyPhase: () => orders()[0]?.phase || 'idle',
   };
-  let rumBusy = false;
-  function rumView(bar = false) {
-    let status = '';
-    const rows = Object.entries(ISLAND_GOODS).filter(([,g]) => g.sell.rum);
-    const view = {
-      rumExport: true,
-      html: () => {
-        const counts = rows.map(([id])=>api.qty(id)), total=counts.reduce((sum,q)=>sum+q,0);
-        return `<section class="mm-rum"><h2>🍾 ${bar ? 'Gilded Kraken · Rum deliveries' : 'Harbor Rum Imports'}</h2><div class="mm-sub">${total ? `${total} bottled in your bag · select what to sell` : 'No bottled rum in your bag'}</div>${rumPath(3)}${practiceNote()}${rumLine(rumBusy ? 'Waiting for the sale to confirm…' : status)}`
-          + rows.map(([id,g],i) => {
-            const q=counts[i], price=g.sell.rum;
-            return `<div class="mm-row mm-rum-stock"><div class="ic">${rumIcon(id,'🍾')}</div><div class="tx"><strong>${g.name}</strong><small>${q} in bag · ${gfmt(price)} each</small><span class="mm-yield">${q?'Stock value · '+gfmt(q*price):'Out of stock'}</span></div>${q ? `<div class="mm-rum-actions"><button class="mm-btn grn" data-a="sell:${id}:1" ${rumBusy?'disabled':''}>Sell 1 · ${gfmt(price)}</button>${q>1 ? `<button class="mm-btn grn" data-a="sell:${id}:${q}" ${rumBusy?'disabled':''}>Sell all ${q} · ${gfmt(q*price)}</button>` : ''}</div>` : ''}</div>`;
-          }).join('')
-          + (total ? '' : '<div class="mm-note">Brew at Gallows Rum Works. Buy mash for Cottage Rum, or grow cane and spices for Reserve. Bottle the finished batch before returning.</div>') + '</section>';
-      },
-      act: async (a) => {
-        const [,id,n]=a.split(':'), qty=+n;
-        if (rumBusy || !rows.some(([k])=>k===id) || !Number.isInteger(qty) || qty<1 || qty>api.qty(id)) return;
-        rumBusy=true; status=''; ui.draw();
-        try {
-          const r=await sell(id,qty,'rum');
-          status=r?.ok ? `Sold ${qty} × ${ISLAND_GOODS[id].name} · +${gfmt(r.delta ?? islPrice(islKey(id),'rum')*qty)}`
-            : rumFailure(r,'Sale not confirmed. Check your inventory before trying again.');
-        } catch { status='Sale not confirmed. Check your inventory before trying again.'; }
-        finally { rumBusy=false; if (ui.view?.rumExport) ui.draw(); }
-      },
-    };
-    return view;
+  const inventoryName = () => String(ctx.pvp?.()?.name || 'me').toLowerCase();
+  const counter = createRumCounter({ ui, api, who: inventoryName, balance: () => game?.gold, sell });
+  // The inventory merchants and both rum counters share one island goods sale path.
+  let selling = false;
+  async function sell(id, n, shop) {
+    const item = islKey(id), price = islPrice(item, shop), name = inventoryName();
+    if (selling) return { ok:false, error:'busy' };
+    if (!Number.isInteger(n) || n < 1 || n > 999 || !price) return { ok:false, error:'bad request' };
+    if (getPackPreferences(name).locks.has(item)) {
+      say('PROTECTED · UNLOCK IN INVENTORY');
+      return { ok:false, error:'protected' };
+    }
+    selling = true;
+    try {
+      const r = await api.call('isl_sell', { item, qty:n, shop });
+      if (inventoryName() !== name) return { ok:false, error:'pirate changed' };
+      if (r?.ok) {
+        if (r.goods) api.takeGoods(r);
+        else api.st.goods[id] = Math.max(0, api.qty(id) - n);
+        api.save();
+        say(`SOLD ${n} × ${ISLAND_GOODS[id].name.toUpperCase()} · +${gfmt(r.delta ?? price*n)}`);
+        refreshInv();
+      } else say(why(r));
+      return r;
+    } finally { selling = false; }
   }
-  async function sell(id, n, shop) { if (!(n > 0)) return; const r = await api.call('isl_sell', { item: islKey(id), qty: n, shop }); if (r?.ok) { if (r.goods) api.takeGoods(r); else api.st.goods[id] = Math.max(0, api.qty(id) - n); api.save(); say(`SOLD ${n} × ${ISLAND_GOODS[id].name.toUpperCase()} · +${gfmt(r.delta || islPrice(islKey(id), shop) * n)}`); refreshInv(); } else say(why(r));return r; }
   // [v375] island goods are bag items now (js/inventory/ui.js islSlots, BANKSY t1978u): the inventory reads + sells them through this hook
   globalThis.PFP_MM.isl = { goods: () => api.goods(), sell: (id, n, shop) => sell(id, n, shop) };
   // the old inventory strip: off now (?islstrip=1 brings it back)
@@ -602,7 +600,7 @@ export function createMoneyMakers(ctx) {
     switch (q.mm) {
       case 'board': openBoard(); break;
       case 'coliseum': openColiseum(); break;
-      case 'rum': ui.open(rumView()); break;
+      case 'rum': counter.open(); break;
       case 'rum_works': visitWorks(); break;
       case 'crate': if (carry) say('YOU ARE ALREADY HAULING ONE'); else ui.open(crateView(q.from)); break;
       case 'buyer': deliver(q.to); break;
@@ -648,15 +646,15 @@ export function createMoneyMakers(ctx) {
   }
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && ui.isOpen) { ui.close(); e.preventDefault(); } });
   // ---------------- test / QA hooks (window.PFP_MM.t) ----------------
-  globalThis.PFP_MM.t = { api, ui, SITES, ROUTES, spots, houses, pve, horde, duel, get carry() { return carry; }, dive, openBoard, openColiseum, openRum: () => ui.open(rumView()), openCrates: (f) => ui.open(crateView(f)), openStill: (cid) => { if (atWorks() && owns(cid)) ui.open(stillView(cid)); },
+  globalThis.PFP_MM.t = { api, ui, SITES, ROUTES, spots, houses, pve, horde, duel, get carry() { return carry; }, dive, openBoard, openColiseum, openRum: () => counter.open(), openCrates: (f) => ui.open(crateView(f)), openStill: (cid) => { if (atWorks() && owns(cid)) ui.open(stillView(cid)); },
     takeCrate: (id) => takeCrate(ROUTES.find(r => r.id === id)), dropCrate, deliver, startHorde, endHorde, startDive, pryTap, usePot, usePlot, mineAt, interact, sell,
     setBoard(b) { board = { wanted: b.wanted || [], duels: b.duels || [], claims: b.claims || [] }; wanted.userData.setPosters(board.wanted.slice(0, 3)); },
     ff(sec) { for (const t of Object.values(api.st.timers)) t.t0 -= sec * 1000; api.save(); labels(); }, labels };
   function openBarRum(){
     const w=W();
     if (!w || !Number.isFinite(w.x) || !Number.isFinite(w.z) ||
-        w.x<268.7 || w.x>280.3 || w.z<186 || w.z>189.3 || rumBusy) return;
-    ui.open(rumView(true));
+        w.x<268.7 || w.x>280.3 || w.z<186 || w.z>189.3 || counter.busy) return;
+    counter.open(true);
   }
   return { interact, tick, openBarRum, crateTarget: () => carry ? SITES.buyers[carry.to] : null, prizeFightActive: () => !!duel.id && duel.status === 'live', diveActions: diver.actions, cancelDive: diver.stop, openBoard, openColiseum, netState, onPeer, root, api, ui, clear: () => tick(0, false) };
 }

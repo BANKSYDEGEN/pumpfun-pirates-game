@@ -206,7 +206,7 @@ export const squadOverlap = (lx0, lx1, lz0, lz1) => { if (!squadKit()) return fa
 // [Timothy] material library: the layer is projected in object space; merged into the world frame (phones) a building turned a quarter turn
 // would swap the grain of its top faces (deck boards, roof tiles along the ridge), so flip their swap bit back (side faces keep it)
 function libTurn(geo, m) {
-  const U = geo.attributes.uv, N = geo.attributes.normal; if (!U || !N) return; const e = m.elements, quarter = Math.abs(e[0]) < 0.5;   // x axis mostly turned onto z
+  const U = geo.attributes.uv, N = geo.attributes.normal; if (!U || !N) return; const e = m.elements, quarter = Math.abs(e[2]) > Math.abs(e[0]);   // x axis mostly turned onto z
   if (!quarter) return;
   for (let i = 0; i < U.count; i++) { const ny = Math.abs(N.getY(i)); if (ny < Math.abs(N.getX(i)) || ny < Math.abs(N.getZ(i))) continue;
     const c = Math.floor(U.getX(i) * 32); if (c < 2) continue; U.setX(i, ((c ^ 1) + 0.5) / 32); }

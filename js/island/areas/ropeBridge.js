@@ -8,7 +8,7 @@
 // rope handrails on posts, lamps, and a ROPE BRIDGE signpost where each approach meets trail A (south: (16, -148), north: (17, -58)).
 // Cosmetic only. Nothing pays gold (flags.js).
 import * as THREE from 'three';
-import { Kit, M, box, cyl, hash, W, C } from './common.js';
+import { Kit, M, box, cyl, hash, W, C, walkSlab, walkStone } from './common.js';
 import { LIB_ID } from '../libTex.js';
 export const RB = { x: 16, zS: -103, zN: -64, s0: -104, s1: -150, n0: -63, n1: -45, hw: 1.9 }; // s0 / n0 = where foot.js bridgeAt takes over (deck end z -103 / -64 + its 1 m landing): the steps meet it at its height, no lip
 // the v105 slots left a 1.7-1.8 m LIP at both deck ends (deck y 35.24, slot ground 37.1-37.2 right past it: the walker's 1.25 grade limit
@@ -74,13 +74,13 @@ export default {
     const cutStone=[0xa59e8c,0xb3aa95,0x9c9688], timber=0x705538, dark=0x3a4242;
     const put = (target,g,c,m,id) => target.add(g,c,{m,mat:lib(id),outline:false});
     const steps = (z0, z1, P) => {
-      const n=P.length, d=(z1-z0)/n, width=RB.hw*2-.09;
+      const n=P.length, d=(z1-z0)/n, width=RB.hw*2;
       // Preserve the authored collision profile exactly. Slabs have an
       // unbroken running surface and deeper faces where the grade rises.
       for(let i=0;i<n;i++){
         const z=z0+(i+.5)*d, y=P[i];
         const depth=Math.min(.70,Math.max(.21,y-Math.min(P[i+1]??LAND_Y,P[i-1]??LAND_Y)+.13));
-        put(k,box(width,depth,Math.abs(d)-.025),cutStone[i%3],M(RB.x,y-depth*.5,z),'stone_trim');
+        put(k,walkSlab(width,depth,Math.abs(d),0,low?0:.012),walkStone(i,z0),M(RB.x,y-depth*.5,z),'stone_trim');
         if(i%4===0) {
           const span=Math.min(4,n-i), fz=z+d*(span-1)/2, run=Math.abs(d)*span;
           const f=landing(fz), dist=Math.abs(fz-f.join);
@@ -96,9 +96,9 @@ export default {
             const outsideTop=f===LAND_N && dist>=reach-2 ? P[i+span]-.005 : y-.005;
             const edge=(u)=>Math.abs(u-f.join)>=reach ? outsideTop : gradeAt(u,f)-.005;
             const yA=edge(zA), yB=edge(zB);
-            put(farKit,slopedSlab(width,run,yB-yA),cutStone[i%3],M(RB.x,(yA+yB)*.5-.155,fz),'stone_trim');
+            put(farKit,slopedSlab(width,run,yB-yA),walkStone(i,z0),M(RB.x,(yA+yB)*.5-.155,fz),'stone_trim');
           } else {
-            put(farKit,box(width,.31,run),cutStone[i%3],M(RB.x,y-.16,fz),'stone_trim');
+            put(farKit,box(width,.31,run),walkStone(i,z0),M(RB.x,y-.16,fz),'stone_trim');
           }
         }
       }
@@ -109,8 +109,8 @@ export default {
         for(let i=0;i<n;i+=3){
           const span=Math.min(3,n-i), mid=Math.min(n-1,i+Math.floor(span/2)), z=z0+(i+span/2)*d, y=P[mid];
           const base=Math.min(y-.48,H(x,z)-.04);
-          put(k,box(.46,y+.20-base,Math.abs(d)*span-.042),cutStone[(i/3+1)%3],M(x,(y+.20+base)*.5,z),'stone_ashlar');
-          put(k,box(.54,.105,Math.abs(d)*span-.03),0xa49d8b,M(x,y+.245,z),'stone_trim');
+          put(k,box(.46,y+.20-base,Math.abs(d)*span),cutStone[(i/3+1)%3],M(x,(y+.20+base)*.5,z),'stone_ashlar');
+          put(k,walkSlab(.54,.105,Math.abs(d)*span,0,low?0:.01),0xa49d8b,M(x,y+.245,z),'stone_trim');
           if(i%6===0 || i+span===n){
             const px=RB.x+s*(RB.hw+.20);
             posts.push([px,y,z]);

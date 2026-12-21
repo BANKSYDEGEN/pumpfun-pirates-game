@@ -17,13 +17,16 @@ const RUM = [[-124, 11.9], [-108, 11.9], [-52, 9.6], [-35, 9.6], [-1.2, 10.15]];
 const prof = (K, a) => { if (a <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (a <= K[i][0]) { const [a0, h0] = K[i - 1], [a1, h1] = K[i]; return h0 + (h1 - h0) * (a - a0) / (a1 - a0); } return K[K.length - 1][1]; };
 // [rum-hill-join] Hill Street rises 0.11 m/m along -lz; Rum Row was flat across its 8.6 m width, so the cobbles sat ~40 cm under the flagstone at the north kerb and ~45 cm above it at the south. The last 10 m of Rum Row twist onto the street grade (mesh = hillGrade + 0.04, same as the gravel lift).
 const hillGrade = (lz) => 3.0 + Math.max(0, -lz - 50) * 0.11;
-const rumHillJoin = (lx, lz, y) => { if (lx <= -12) return y; const t = Math.min(1, Math.max(0, (lx + 12) / 10.8)); const e = t * t * (3 - 2 * t); return y * (1 - e) + (hillGrade(lz) - 0.01) * e; };
+// The last 70 cm of the map road is already paved by Hill Street. Complete
+// the roll at its west edge so both surfaces have the same height there.
+export const RUM_HILL_EDGE = -1.9;
+const rumHillJoin = (lx, lz, y) => { if (lx <= -12) return y; const t = Math.min(1, Math.max(0, (lx + 12) / (12 + RUM_HILL_EDGE))); const e = t * t * (3 - 2 * t); return y * (1 - e) + (hillGrade(lz) - 0.01) * e; };
 // [village-opt] ROOT CAUSE of the village freeze: these array-likes were not ITERABLE, so the minimap bake (islandMap.js
 // `for (const [x0, x1, z0, z1] of VILLAGE_ROADS)`) threw "is not iterable" inside main.js frame() -> drawRadar on every
 // frame once the radar baked the village rows: the render loop died (the game froze ashore). Array iteration restored.
 const R = (lx0, lx1, lz0, lz1, name, ax, K) => Object.freeze({ 0: lx0, 1: lx1, 2: lz0, 3: lz1, 4: name, lx0, lx1, lz0, lz1, name, ax, K, length: 5, [Symbol.iterator]: Array.prototype[Symbol.iterator] });
 export const VILLAGE_ROADS = Object.freeze([
-  R(-122.5, -1.2, -119.2, -110.6, 'RUM ROW', 'x', RUM),                      // top road, meets Hill Street flagstone at lx -1.2 (gravel west edge is -1.9)
+  R(-122.5, -1.2, -119.2, -110.6, 'RUM ROW', 'x', RUM),                      // top road, includes 70 cm of the shared Hill Street threshold
   R(-122.5, -16.4, -120.4, -119.2, 'RUM ROW', 'x', RUM),                     // north verge up to the lot 1-5 fronts (stops short of the pet store)
   R(-122.5, -110.5, -110.6, -27.4, 'CUTLASS LANE', 'z', [[-110.6, 11.9], [-27.4, STREET_Y]]),
   R(-50, -37, -110.6, -86, 'POWDER LANE', 'z', [[-110.6, 9.6], [-86, 7.0]]),  // drops from Rum Row ...

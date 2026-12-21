@@ -19,7 +19,7 @@ test('near Ultra uses the existing grain map for satin boards and damp pilings',
   assert.match(program.fragmentShader,/float wet = piling/);
   assert.match(program.fragmentShader,/specularStrength \*= \(0\.10 \+ 0\.18 \* plank \+ 0\.66 \* wet\) \* grain/);
   assert.match(program.fragmentShader,/libTri\(libL/);
-  assert.deepEqual(Object.keys(program.uniforms).sort(),['uLib','uLibBump','uLibOn','uLibTile']);
+  assert.deepEqual(Object.keys(program.uniforms).sort(),['uLib','uLibBump','uLibOn','uLibTile','uWalkFromWorld']);
   const src=readFileSync(new URL('../js/island/plazaShops.js',import.meta.url),'utf8');
   assert.match(src,/\(lv === 0 \? nearWood : wood\)/);
   assert.match(src,/new THREE.Mesh\(mm\.geometry, pick\(mm\.material, lv\)\)/);

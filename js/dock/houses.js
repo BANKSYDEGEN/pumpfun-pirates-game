@@ -10,16 +10,15 @@ import { formatGoldAmount } from '../goldFormat.js';
 // main-server spot stays reserved (ih:1). Kill switch: &houses=0.
 // Doors auto-bind to Post's cottage village (js/island/areas/cottages.js) when present; otherwise the same
 // 4 doorsteps (Build Mode markers + future Post doors) so post/cottages merges cleanly.
-import { getSort, setSort, nextSort, sortByRarity, SORT_LABEL } from '../inventory/raritySort.js'; // [rarity-sort]
+import { getPackPreferences } from '../inventory/packPreferences.js';
+import { createStoragePanel } from '../inventory/storagePanel.js';
 import * as THREE from 'three';
 import { gfxFlags } from '../phoneMode.js';
-import { itemInfo, RARITY_COLOR } from '../inventory/catalog.js';
 import { invApi } from '../pvpSave.js';
-import { escHtml } from '../safe.js';
-import { isStackable, chestCanAccept, applyChestStore, applyChestTake, filterCat } from './houseStorage.js';
+import { applyChestStore, applyChestTake, createStorageSession, expandWeapons, storageRows } from './houseStorage.js';
 export { isStackable, chestCanAccept, applyChestStore, applyChestTake, filterCat } from './houseStorage.js';
 import { createRest, cabinRestSpots, restPrompt } from './bedDesk.js'; // [bed-desk] t406u LIE IN BED (alcove bunk) / SIT AT DESK (chart table)
-import { countBackpackSlots, canAcceptItem, slotMeterText, isUnlimitedBag, BAG_FULL_MSG, BAGCAP_ON } from '../inventory/backpackCap.js'; // [backpack-pvp]
+import { countBackpackSlots, canAcceptItem, maxBackpackSlots } from '../inventory/backpackCap.js'; // [backpack-pvp]
 
 export const HOUSES_ON = !(typeof location !== 'undefined' && /[?&]houses=0(?:&|$)/.test(location.search || ''));
 
@@ -59,97 +58,17 @@ export function resolveCottages(postList) {
   return FALLBACK_COTTAGES.map((c) => ({ ...c }));
 }
 
-const IMG_DIR = new URL('../../assets/items/', import.meta.url).href;
-function itemImg(key, info) {
-  const p = String(key).split(':'); if (!info) return '';
-  if (info.kind === 'fish') return `${IMG_DIR}fish_${p[1]}.webp`;
-  if (info.kind === 'gunacc') return `${IMG_DIR}val_${p[1]}.webp`;
-  if (info.kind === 'valuable') return `${IMG_DIR}val_${p[1]}.webp`;
-  if (info.kind === 'weapon') return info.rarity === 'legendary'
-    ? `${IMG_DIR}wpn_${info.slot}_${info.base}_legendary.webp`
-    : `${IMG_DIR}wpn_${info.slot}_${info.base}.webp`;
-  return '';
-}
-const cap = (w) => w.replace(/\b[a-z]/g, (c) => c.toUpperCase());
-function shortName(info) {
-  if (!info) return '?';
-  if (info.kind === 'weapon') return cap(`${info.base === 'blunder' ? 'blunderbuss' : info.base} ${info.base === 'blunder' ? '' : info.slot}`.trim());
-  return info.name || info.kind || '?';
-}
-
 function lsLoad() {
-  try { return JSON.parse(localStorage.getItem(LS_KEY) || 'null') || { owned: {}, chests: {} }; }
+  try {
+    const st = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+    return {...st, owned: {...st?.owned}, chests: {...st?.chests}};
+  }
   catch { return { owned: {}, chests: {} }; }
 }
 function lsSave(st) { try { localStorage.setItem(LS_KEY, JSON.stringify(st)); } catch {} }
 function reqId() {
   const a = new Uint8Array(18); crypto.getRandomValues(a);
   return [...a].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
-}
-
-const CSS = `
-#hs-panel{position:fixed;inset:0;z-index:64;display:none;align-items:center;justify-content:center;background:rgba(10,7,4,.72);font-family:'Just Another Hand',cursive;color:#f4e2bb;touch-action:manipulation}
-#hs-panel.on{display:flex}
-#hs-panel .hs-box{width:min(920px,96vw);max-height:min(94vh,760px);display:flex;flex-direction:column;background:linear-gradient(#2a1a0c,#1a1008);border:3px solid #ffcd77;border-radius:16px;box-shadow:0 12px 40px #000}
-#hs-panel .hs-head{display:flex;align-items:center;gap:10px;padding:10px 14px 2px;font-size:30px;color:#ffcd77}
-#hs-panel .hs-head small{flex:1;font-size:17px;color:#cdb68c}
-#hs-panel .hs-x{width:44px;height:44px;border-radius:50%;border:2px solid #ffcd77;background:#1a0f07;color:#ffcd77;font-size:22px;cursor:pointer}
-#hs-panel .hs-hint{margin:0 12px 4px;padding:6px 10px;border-radius:10px;border:1px dashed rgba(255,205,119,.45);background:rgba(0,0,0,.28);font:16px/1.25 system-ui,sans-serif;color:#e8d4a8}
-#hs-panel .hs-filters{display:flex;flex-wrap:wrap;gap:6px;padding:2px 12px 6px}
-#hs-panel .hs-filters button{font:16px 'Just Another Hand',cursive;padding:3px 10px 2px;border-radius:999px;border:2px solid #6b4a24;background:#1a0f07;color:#cdb68c;cursor:pointer}
-#hs-panel .hs-filters .hs-sort{margin-left:auto}
-#hs-panel .hs-filters button.on{border-color:#ffcd77;color:#ffcd77;background:#3a2410}
-#hs-panel .hs-cols{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 12px 10px}
-#hs-panel .hs-col{display:flex;flex-direction:column;min-height:0;border:2px solid #6b4a24;border-radius:12px;background:#1a1008;transition:box-shadow .12s,border-color .12s}
-#hs-panel .hs-col.hs-drop{border-color:#ffcd77;box-shadow:0 0 0 2px rgba(255,205,119,.55),inset 0 0 18px rgba(255,205,119,.12)}
-#hs-panel .hs-col h4{margin:0;padding:6px 10px 2px;font-size:22px;color:#ffcd77;letter-spacing:.04em;border-bottom:2px solid rgba(255,205,119,.25);display:flex;align-items:baseline;gap:8px}
-#hs-panel .hs-col h4 .hs-cap{font:14px/1 system-ui,sans-serif;color:#cdb68c;letter-spacing:0}
-#hs-panel .hs-grid{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;padding:8px;align-content:start}
-#hs-panel .hs-slot{position:relative;aspect-ratio:1;border-radius:10px;border:3px solid #6b4a24;background:radial-gradient(#4a3018,#24160a);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:grab;padding:2px;user-select:none;-webkit-user-select:none;touch-action:none}
-#hs-panel .hs-slot:active{cursor:grabbing}
-#hs-panel .hs-slot.eq{opacity:.55;cursor:not-allowed}
-#hs-panel .hs-slot.eq .hs-lock{position:absolute;left:2px;right:2px;bottom:2px;font:bold 9px system-ui,sans-serif;color:#ffcd77;text-align:center;background:rgba(0,0,0,.6);border-radius:4px;pointer-events:none}
-#hs-panel .hs-slot.hs-empty-slot{opacity:.35;cursor:default;background:repeating-linear-gradient(45deg,#24160a 0 6px,#1a1008 6px 12px);border-style:dashed}
-#hs-panel .hs-slot.hs-from{opacity:.4;outline:2px dashed #ffcd77}
-#hs-panel .hs-slot i{font-style:normal;font-size:28px;line-height:1;display:flex;align-items:center;justify-content:center;width:62%;aspect-ratio:1;pointer-events:none}
-#hs-panel .hs-slot img{width:100%;height:100%;object-fit:contain;pointer-events:none}
-#hs-panel .hs-slot.hs-leg{box-shadow:0 0 0 2px #ffd24a,0 0 12px rgba(255,205,60,.6);border-color:#ffd24a!important}
-#hs-panel .hs-accpip{position:absolute;left:4px;bottom:4px;font:bold 11px system-ui,sans-serif;color:#ffcd77;background:rgba(0,0,0,.55);border-radius:6px;padding:0 4px}
-#hs-panel .hs-slot span{font-size:12px;line-height:1.05;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px;pointer-events:none}
-#hs-panel .hs-slot b.hs-qty{position:absolute;right:3px;top:2px;font:bold 12px system-ui,sans-serif;background:rgba(0,0,0,.55);border-radius:6px;padding:0 4px;pointer-events:none}
-#hs-panel .hs-slot .hs-split{position:absolute;left:2px;top:2px;width:22px;height:22px;border-radius:6px;border:1px solid #ffcd77;background:rgba(26,15,7,.9);color:#ffcd77;font:12px/20px system-ui,sans-serif;cursor:pointer;padding:0;z-index:2}
-#hs-panel .hs-slot .hs-split:hover{background:#5a3410;color:#fff}
-#hs-panel [data-bag-cap].warn{color:#ffb020}#hs-panel [data-bag-cap].full{color:#ff6b5a}#hs-panel [data-bag-cap].owner{color:#ffd700} /* [backpack-pvp] 16-slot meter */
-#hs-panel .hs-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:4px 14px 12px;border-top:2px solid rgba(255,205,119,.25)}
-#hs-panel .hs-foot button{font:20px 'Just Another Hand',cursive;padding:6px 12px 4px;border-radius:10px;border:2px solid #ffcd77;background:#5a3410;color:#fff;cursor:pointer}
-#hs-panel .hs-foot button.ghost{background:#1a0f07;color:#ffcd77}
-#hs-panel .hs-empty{grid-column:1/-1;text-align:center;padding:18px 8px;opacity:.75;font-size:20px;pointer-events:none}
-#hs-drag-ghost{position:fixed;z-index:99999;pointer-events:none;width:86px;min-height:86px;transform:translate(-50%,-60%) scale(1.08);opacity:.95;border-radius:12px;border:3px solid #ffcd77;background:radial-gradient(#4a3018,#24160a);box-shadow:0 10px 28px rgba(0,0,0,.65);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px;color:#f4e2bb;font-family:'Just Another Hand',cursive}
-#hs-drag-ghost i{font-style:normal;font-size:30px;width:62%;aspect-ratio:1;display:flex;align-items:center;justify-content:center}
-#hs-drag-ghost img{width:100%;height:100%;object-fit:contain}
-#hs-drag-ghost span{font-size:13px;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#hs-drag-ghost b{position:absolute;right:4px;top:2px;font:bold 13px system-ui,sans-serif;background:rgba(0,0,0,.55);border-radius:6px;padding:0 4px}
-#hs-split-pop{position:fixed;z-index:100000;min-width:280px;max-width:min(360px,92vw);padding:12px 14px;border-radius:14px;border:3px solid #ffcd77;background:linear-gradient(#2a1a0c,#1a1008);box-shadow:0 14px 40px #000;color:#f4e2bb;font-family:'Just Another Hand',cursive;display:none}
-#hs-split-pop.on{display:block}
-#hs-split-pop .hs-sp-h{font-size:24px;color:#ffcd77;margin:0 0 4px}
-#hs-split-pop .hs-sp-sub{font:14px system-ui,sans-serif;color:#cdb68c;margin:0 0 8px}
-#hs-split-pop .hs-sp-row{display:flex;align-items:center;gap:8px;margin:6px 0}
-#hs-split-pop input[type=range]{flex:1;accent-color:#ffcd77}
-#hs-split-pop input[type=number]{width:64px;font:16px system-ui,sans-serif;border-radius:8px;border:2px solid #6b4a24;background:#1a0f07;color:#ffcd77;padding:4px 6px}
-#hs-split-pop .hs-sp-pills{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
-#hs-split-pop .hs-sp-pills button,#hs-split-pop .hs-sp-actions button{font:18px 'Just Another Hand',cursive;padding:4px 10px 2px;border-radius:10px;border:2px solid #ffcd77;background:#5a3410;color:#fff;cursor:pointer}
-#hs-split-pop .hs-sp-pills button.ghost,#hs-split-pop .hs-sp-actions button.ghost{background:#1a0f07;color:#ffcd77}
-#hs-split-pop .hs-sp-prev{font:15px system-ui,sans-serif;color:#e8d4a8;margin:4px 0 8px}
-#hs-split-pop .hs-sp-actions{display:flex;gap:8px;justify-content:flex-end}
-@media (max-width:620px){#hs-panel .hs-cols{grid-template-columns:1fr}#hs-panel .hs-box{max-height:96vh}}
-`;
-
-
-function ico(key, info) {
-  const u = itemImg(key, info);
-  const icon = escHtml(info?.icon || '❔');
-  const fallback = JSON.stringify(info?.icon || '❔');
-  return u ? `<i><img src="${escHtml(u)}" alt="" loading="lazy" decoding="async" onerror="this.replaceWith(document.createTextNode(${fallback}))"></i>` : `<i>${icon}</i>`;
 }
 
 function matL(hex, key) {
@@ -826,63 +745,41 @@ export function createHouses({
   if (!HOUSES_ON) {
     return { on: false, inHouse: false, prompts: () => null, tick() {}, netState: () => ({}), onPeerState() {}, clear() {}, act() {}, doors: [], storageOpen: false };
   }
-  if (!document.getElementById('hs-css')) {
-    const s = document.createElement('style'); s.id = 'hs-css'; s.textContent = CSS; document.head.appendChild(s);
-  }
-  // No indoor HUD badge — spot reservation (ih:1) stays silent on the wire.
-  const panel = document.createElement('div'); panel.id = 'hs-panel';
-  panel.innerHTML = `<div class="hs-box" role="dialog" aria-label="Cottage Storage">
-    <div class="hs-head"><span>🏠 COTTAGE STORAGE</span><small data-sub></small><button type="button" class="hs-x" aria-label="Close">✕</button></div>
-    <div class="hs-hint">Tap or drag a stack to choose an exact amount · type a number, HALF or ALL · works both ways</div>
-    <div class="hs-filters" data-filters>
-      <button type="button" data-f="all" class="on">All</button>
-      <button type="button" data-f="weapons">Weapons</button>
-      <button type="button" data-f="loot">Loot &amp; Fish</button>
-      <button type="button" data-f="resources">Resources</button>
-      <button type="button" data-sort class="hs-sort">SORT: DEFAULT</button>
-    </div>
-    <div class="hs-cols">
-      <div class="hs-col" data-pane="bag"><h4>🎒 YOUR BACKPACK <span class="hs-cap" data-bag-cap></span></h4><div class="hs-grid" data-bag></div></div>
-      <div class="hs-col" data-pane="chest"><h4>🧰 COTTAGE CHEST <span class="hs-cap" data-cap></span></h4><div class="hs-grid" data-chest></div></div>
-    </div>
-    <div class="hs-foot">
-      <button type="button" data-a="upgrade">+${UPGRADE_SLOTS} SLOTS (${formatGoldAmount(UPGRADE_PRICE)} Booty)</button>
-      <button type="button" class="ghost" data-a="leave">LEAVE COTTAGE</button>
-      <button type="button" class="ghost" data-a="close">CLOSE</button>
-    </div>
-  </div>`;
+  const panel = document.createElement('div');
+  panel.id = 'hs-panel';
   document.body.appendChild(panel);
-  const splitPop = document.createElement('div'); splitPop.id = 'hs-split-pop'; splitPop.setAttribute('role', 'dialog'); splitPop.setAttribute('aria-label', 'Split Stack');
-  document.body.appendChild(splitPop);
-  panel.querySelector('.hs-x').onclick = () => closeStorage();
-  panel.querySelector('[data-a="close"]').onclick = () => closeStorage();
-  panel.querySelector('[data-a="leave"]').onclick = () => {
-    closeStorage();
-    if (activeId === SHIP_QUARTERS_ID) {
-      document.dispatchEvent(new CustomEvent('cq-leave-request'));
-      return;
-    }
-    exitHouse();
-  };
-  panel.querySelector('[data-a="upgrade"]').onclick = () => upgradeChest();
-  panel.querySelector('[data-filters]').onclick = (e) => {
-    if (e.target.closest?.('button[data-sort]')) { setSort('storage', nextSort(getSort('storage'))); renderStorage(); return; } // [rarity-sort]
-    const b = e.target.closest?.('button[data-f]'); if (!b) return;
-    filter = b.dataset.f || 'all';
-    for (const x of panel.querySelectorAll('[data-filters] button[data-f]')) x.classList.toggle('on', x === b);
-    renderStorage();
-  };
-  for (const ev of ['pointerdown', 'touchstart', 'mousedown']) panel.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
-  for (const ev of ['pointerdown', 'touchstart', 'mousedown']) splitPop.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  const view = createStoragePanel(panel, {
+    close: closeStorage,
+    leave() { if (activeId !== SHIP_QUARTERS_ID && inHouse) { closeStorage(); exitHouse(); } },
+    transfer: move => storage.transfer(move),
+    upgrade: id => storage.upgrade(id),
+    retry: () => storage.retry(),
+  });
 
   let cottages = resolveCottages(null);
   let postReady = false;
   let doors = []; // harbor-frame interact points
   let owned = {}; // id -> { tier, slots, items: [{slot,item,qty}] }
   let inHouse = false, activeId = null, doorHold = null, storageOpen = false, busy = false;
-  let filter = 'all';
-  let drag = null; // { side, item, qty, slot, el, sx, sy, on, gh, shift, alt, btn }
-  let lastTap = { t: 0, key: '' };
+  const who = () => String(pvp()?.name || 'me').toLowerCase();
+  const getInventory = () => typeof inventory === 'function' ? inventory() : inventory;
+  // Only the explicit hull QA scenario or the test fixture may simulate storage.
+  // The demo never sends a live transaction or writes an owned chest to the cache.
+  const hullQA = typeof location !== 'undefined' && /[?&]hullqa=1(?:&|$)/.test(location.search || '');
+  let demoBag = hullQA ? [{item:'fish:snapper',qty:12},{item:'val:ruby',qty:4},{item:'val:gold_bar',qty:14}] : null;
+  const storage = createStorageSession({
+    who, view, getGold, requestId: reqId, preferences: getPackPreferences,
+    api: (action, data) => demoBag ? demoRequest(action, data) : invApi(action, data),
+    readBag: () => demoBag ? demoInventory() : getInventory()?.refresh?.(),
+    saveChest(id, house) {
+      owned[id] = { ...owned[id], ...house };
+      if (!demoBag) persistChest(id);
+    },
+    makeState: storageState,
+    flush: () => demoBag ? null : pvp()?.flushNow?.(),
+    settle: result => settlePurchase(result, UPGRADE_PRICE),
+  });
+  let syncTicket = 0, verifiedOwner = null;
   let interior = null, roomOrigin = null; // harbor-frame origin of interior pocket
   // No save, inventory item, or network record. Closing one room keeps its
   // decoration for this controller session; leaving the mode clears it.
@@ -1021,6 +918,8 @@ export function createHouses({
   rebuildDoors();
 
   async function syncState() {
+    if (demoBag || storageOpen || storage.busy) return;
+    const ticket = ++syncTicket, identity = who();
     const local = lsLoad();
     owned = { ...local.owned };
     for (const [id, ch] of Object.entries(local.chests || {})) {
@@ -1028,12 +927,17 @@ export function createHouses({
     }
     try {
       const r = await invApi('house_state');
+      if (ticket !== syncTicket || identity !== who() || demoBag) return;
       if (r?.ok && r.owned) {
+        verifiedOwner = r.owner === true ? identity : null;
+        // Purchases and prestige are server-owned. A prior pirate's local
+        // chest cache cannot restore ownership after changing accounts.
+        owned = {};
         for (const [id, h] of Object.entries(r.owned)) {
           owned[id] = { tier: h.tier, slots: h.slots, items: h.items || [], purchased_at: h.purchased_at };
         }
-        // merge server into LS
-        const st = lsLoad();
+        ensureShipQuarters();
+        const st = {...lsLoad(), owned: {}, chests: {}};
         for (const [id, h] of Object.entries(owned)) {
           st.owned[id] = { tier: h.tier, slots: h.slots, purchased_at: h.purchased_at };
           st.chests[id] = h.items || [];
@@ -1045,6 +949,7 @@ export function createHouses({
   syncState();
   // BANKSY Dec 7: an accepted prestige removes cottages on the server. Drop the local cottage cache so it cannot put them back.
   addEventListener('pfp-prestige-accepted', () => {
+    closeStorage();
     cottageChart.clear();
     if (interior) applyCottageChart(interior, 0);
     const st = lsLoad();
@@ -1064,59 +969,47 @@ export function createHouses({
       owned[SHIP_QUARTERS_ID].tier = owned[SHIP_QUARTERS_ID].tier || 'captain';
       if (!Array.isArray(owned[SHIP_QUARTERS_ID].items)) owned[SHIP_QUARTERS_ID].items = [];
     }
-    // hullqa mock chest for Playwright offline store/withdraw
-    if (typeof location !== 'undefined' && /[?&]hullqa=1(?:&|$)/.test(location.search || '')) {
-      const st = lsLoad();
-      if (!st.chests[SHIP_QUARTERS_ID]?.length && !(owned[SHIP_QUARTERS_ID].items || []).length) {
-        owned[SHIP_QUARTERS_ID].items = [
-          { slot: 0, item: 'val:gold_bar', qty: 3 },
-          { slot: 1, item: 'wpn:sword:cutlass:rare', qty: 1, meta: { src: 'house' } },
-        ];
-      } else if (st.chests[SHIP_QUARTERS_ID]) {
-        owned[SHIP_QUARTERS_ID].items = st.chests[SHIP_QUARTERS_ID];
-      }
-      persistChest(SHIP_QUARTERS_ID);
-    }
     return owned[SHIP_QUARTERS_ID];
   }
   ensureShipQuarters();
-
+  if (hullQA) owned[SHIP_QUARTERS_ID].items = [
+    {slot: 0, item: 'val:gold_bar', qty: 3},
+    {slot: 1, item: 'wpn:sword:cutlass:rare', qty: 1, meta: {src: 'house'}},
+  ];
 
   function isOwned(id) { return !!owned[id]; }
-  function chestOf(id) {
-    const o = owned[id]; if (!o) return { slots: TIER_SLOTS.cozy, items: [] };
-    return { slots: o.slots || TIER_SLOTS[o.tier] || 24, items: o.items || [] };
+  function settlePurchase(result, cost) {
+    if (result.owner || result.retry || result.already || demoBag) return;
+    const client = pvp();
+    if (Number.isSafeInteger(result.gold) && client?.serverGold) {
+      client.serverGold(result.gold, {rev: result.rev ?? null, owner: false});
+    } else if (spendGold(result.price ?? cost)) saveGold();
   }
-
   async function buyCottage(d) {
-    if (busy || isOwned(d.id)) return;
+    if (busy || storage.busy || storageOpen || isOwned(d.id)) return;
     const gold = getGold() | 0;
-    if (gold < HOUSE_PRICE) { toast(`NEED ${formatGoldAmount(HOUSE_PRICE)} Booty<br><small>you have ${formatGoldAmount(gold)} Booty</small>`, 2200); return; }
+    if (verifiedOwner !== who() && gold < HOUSE_PRICE) { toast(`NEED ${formatGoldAmount(HOUSE_PRICE)} Booty<br><small>you have ${formatGoldAmount(gold)} Booty</small>`, 2200); return; }
+    if (demoBag) { toast('PURCHASES UNAVAILABLE IN PREVIEW', 2000); return; }
+    const identity = who();
     busy = true;
+    ++syncTicket;
     try {
-      const req = reqId();
-      let serverOk = false;
-      try {
-        const r = await invApi('house_buy', { cottage: d.id, tier: d.tier || 'cozy', req });
-        if (r?.ok) {
-          serverOk = true;
-          if (!r.owner && !r.already && !r.retry) spendGold(r.price ?? HOUSE_PRICE);
-          owned[d.id] = { tier: r.house?.tier || d.tier, slots: r.house?.slots || d.slots, items: r.house?.items || [] };
-        } else if (r && (r.error === 'not enough gold' || r.error === 'not enough Booty' || r.status === 402)) {
-          toast('NOT ENOUGH BOOTY', 1800); return;
-        }
-        // closed / offline / migration-not-deployed / fetch fail → localStorage fallback
-      } catch {}
-      if (!serverOk) {
-        if (!spendGold(HOUSE_PRICE)) { toast('NOT ENOUGH BOOTY', 1800); return; }
-        owned[d.id] = { tier: d.tier || 'cozy', slots: d.slots || 24, items: [] };
+      const pushed = await pvp()?.flushNow?.();
+      if (identity !== who()) return;
+      if (pushed?.ok === false) { toast('COULD NOT SYNC BOOTY', 2000); return; }
+      const result = await invApi('house_buy', {cottage: d.id, tier: d.tier || 'cozy', req: reqId()});
+      if (identity !== who()) return;
+      if (!result?.ok || !result.house) {
+        toast(result?.status === 402 ? 'NOT ENOUGH BOOTY' : 'COTTAGE PURCHASE NOT CONFIRMED', 2000);
+        await syncState(); return;
       }
-      const st = lsLoad();
-      st.owned[d.id] = { tier: owned[d.id].tier, slots: owned[d.id].slots, purchased_at: Date.now() };
-      st.chests[d.id] = owned[d.id].items || [];
-      lsSave(st); saveGold(); sfx?.coin?.();
+      owned[d.id] = result.house;
+      persistChest(d.id);
+      settlePurchase(result, HOUSE_PRICE);
+      sfx?.coin?.();
       toast('🏠 COTTAGE PURCHASED!', 2400);
-    } finally { busy = false; }
+    } catch { toast('COTTAGE PURCHASE NOT CONFIRMED', 2000); }
+    finally { busy = false; }
   }
 
   function placeInterior(d) {
@@ -1255,481 +1148,83 @@ export function createHouses({
   }
 
 
-  // [v329] BANKSY t1743u: weapons never stack in Cottage Storage UI (attachments / per-unit identity)
-  function expandWeapons(list) {
-    const out = [];
-    for (const s of list || []) {
-      const q = Math.max(0, s.qty | 0);
-      if (!q) continue;
-      if (String(s.item).startsWith('wpn:')) {
-        for (let i = 0; i < q; i++) out.push({ ...s, qty: 1, meta: s.meta || undefined, _wunit: i });
-      } else out.push(s);
-    }
-    return out;
-  }
-  async function bagItems() {
-    // Prefer live inventory API; fall back to empty
-    try {
-      const inv = typeof inventory === 'function' ? inventory() : inventory;
-      if (inv?.refresh) {
-        const r = await inv.refresh();
-        if (r?.ok && Array.isArray(r.items)) {
-          const eq = r.equipped || {};
-          return r.items.map((s) => ({ item: s.item, qty: s.qty | 0, equipped: Object.values(eq).includes(s.item) }))
-            .filter((s) => s.qty > 0 && itemInfo(s.item));
-        }
-      }
-      if (inv?.slots) {
-        return inv.slots().filter((s) => s?.key && !String(s.key).startsWith('map:')).map((s) => ({
-          item: s.key, qty: s.qty | 0, equipped: !!(s.info?.kind === 'weapon' && inv /* unknown */),
-        }));
-      }
-    } catch {}
-    // Offline demo bag so storage UI always has something to show in tests / screenshots
-    const demo = lsLoad().demoBag;
-    if (Array.isArray(demo)) return demo;
-    return [
-      { item: 'val:gold_bar', qty: 14, equipped: false },
-      { item: 'fish:snapper', qty: 12, equipped: false },
-      { item: 'wpn:sword:cutlass:rare', qty: 1, equipped: true },
-      { item: 'val:ruby', qty: 1, equipped: false },
-      { item: 'fish:koi', qty: 5, equipped: false },
-      { item: 'val:pearl_necklace', qty: 3, equipped: false },
-    ];
-  }
-
   function persistChest(id) {
+    if (demoBag) return;
     const st = lsLoad();
-    st.owned[id] = { tier: owned[id].tier, slots: owned[id].slots, purchased_at: owned[id].purchased_at || Date.now() };
+    st.owned[id] = {tier: owned[id].tier, slots: owned[id].slots, purchased_at: owned[id].purchased_at || Date.now()};
     st.chests[id] = owned[id].items || [];
     lsSave(st);
   }
 
+  function storageState(id, inventory, house, owner, {locks, pins}) {
+    const ship = id === SHIP_QUARTERS_ID;
+    const {items, equipped} = inventory;
+    const bagRules = {owner: owner || inventory.owner === true};
+    const max = maxBackpackSlots(bagRules);
+    const canTake = (row, qty = 1) => canAcceptItem(items, row.item, qty, equipped, bagRules).ok;
+    // The API accepts up to 999 units per transfer, and weapons never stack.
+    const maxMove = item => String(item).startsWith('wpn:') ? 1 : 999;
+    const rows = storageRows({bag: expandWeapons(inventory), house, locks, maxMove, canTake});
+    return {
+      ...rows, pins, ship, slots: house.slots, canTake,
+      name: ship ? 'Captain’s quarters' : cottages.find(c => c.id === id)?.name || 'Cottage',
+      bagUsed: countBackpackSlots(items, equipped), bagCap: Number.isFinite(max) ? max : null,
+      maxSlots: ship ? house.slots : 120, upgradeSlots: UPGRADE_SLOTS, upgradePrice: owner ? 0 : UPGRADE_PRICE,
+    };
+  }
+
   async function openStorage() {
-    if (!activeId) return;
-    if (!inHouse && activeId !== SHIP_QUARTERS_ID) return;
-    storageOpen = true; panel.classList.add('on');
-    const head = panel.querySelector('.hs-head span');
-    const chestH = panel.querySelector('[data-pane="chest"] h4');
-    const leaveB = panel.querySelector('[data-a="leave"]');
-    if (activeId === SHIP_QUARTERS_ID) {
-      if (head) head.textContent = "⚓ CAPTAIN'S QUARTERS · SHIP STORAGE";
-      if (chestH) chestH.innerHTML = '🧰 SHIP CARGO <span class="hs-cap" data-cap></span>';
-      // [v350 t1838u] no LEAVE HULL inside the chest UI — close with ✕ / Esc / B, walk to the door
-      if (leaveB) { leaveB.hidden = true; leaveB.style.display = 'none'; leaveB.textContent = 'LEAVE HULL'; }
-    } else {
-      if (head) head.textContent = '🏠 COTTAGE STORAGE';
-      if (chestH) chestH.innerHTML = '🧰 COTTAGE CHEST <span class="hs-cap" data-cap></span>';
-      if (leaveB) { leaveB.hidden = false; leaveB.style.display = ''; leaveB.textContent = 'LEAVE COTTAGE'; }
-    }
-    await renderStorage();
+    if (!activeId || (!inHouse && activeId !== SHIP_QUARTERS_ID)) return;
+    ++syncTicket;
+    storageOpen = true;
+    panel.classList.add('on');
+    return storage.open(activeId);
   }
   function closeStorage() {
-    storageOpen = false; panel.classList.remove('on');
-    clearDrag(); hideSplit();
+    storageOpen = false;
+    panel.classList.remove('on');
+    storage.close();
   }
-  /** Open the house chest UI for a cottage id (used by shipHull for ship_quarters). */
-  async function openFor(cottageId) {
-    ensureShipQuarters();
+  function openFor(cottageId) {
     if (cottageId === SHIP_QUARTERS_ID) {
+      if (inHouse) return;
+      ensureShipQuarters();
       activeId = SHIP_QUARTERS_ID;
-      // Mark as "in" for store/take paths that gate on activeId; room itself is shipHull's
-      if (!inHouse) { /* shipHull owns the pocket; storage only */ }
-      return openStorage();
-    }
-    if (!isOwned(cottageId)) return;
-    activeId = cottageId;
+    } else if (!inHouse || activeId !== cottageId || !isOwned(cottageId)) return;
     return openStorage();
   }
 
-  function slotHtml(s, side) {
-    const info = itemInfo(s.item); if (!info) return '';
-    const border = RARITY_COLOR[info.rarity] || '#6b4a24';
-    const eq = !!s.equipped;
-    const q = s.qty | 0;
-    const stackable = isStackable(s.item) && q > 1;
-    const name = escHtml(shortName(info));
-    const itemAttr = escHtml(s.item);
-    const slotAttr = side === 'chest' ? ` data-slot="${s.slot | 0}"` : '';
-    const splitBtn = stackable ? `<button type="button" class="hs-split" data-split title="Split stack">✂️</button>` : '';
-    const lock = eq ? '<div class="hs-lock">🔒 EQUIPPED</div>' : '';
-    const qty = q > 1 ? `<b class="hs-qty">×${q}</b>` : (q === 1 && !isStackable(s.item) ? '' : (q > 0 ? `<b class="hs-qty">×${q}</b>` : ''));
-    const leg = info.rarity === 'legendary' ? ' hs-leg' : '';
-    const acc = (s.meta && s.meta.acc) || {};
-    const accN = ['scope','bayonet','stock','horn'].filter((k) => acc[k]).length;
-    const pip = accN ? `<b class="hs-accpip">${accN}/4</b>` : '';
-    const gidAttr = s.gid ? ` data-gid="${escHtml(s.gid)}"` : (s.meta?.gid ? ` data-gid="${escHtml(s.meta.gid)}"` : '');
-    return `<div class="hs-slot${eq ? ' eq' : ''}${leg}" data-side="${side}" data-item="${itemAttr}" data-qty="${q}"${slotAttr}${gidAttr} style="border-color:${border}" title="${eq ? 'Equipped — unequip in Inventory first' : name}">${splitBtn}${ico(s.item, info)}<span>${name}</span>${qty}${pip}${lock}</div>`;
+  // Isolated test fixture for the existing hullqa and _setDemoBag hooks.
+  function demoInventory() {
+    const equipped = {};
+    for (const row of demoBag) if (row.equipped) equipped[row.item.split(':')[1]] = row.item;
+    return {ok: true, items: demoBag, equipped};
   }
-
-  async function renderStorage() {
-    let bag = expandWeapons(await bagItems()).filter((s) => filterCat(s.item, filter));
-    const ch = chestOf(activeId);
-    const allChest = ch.items || [];
-    let chestItems = allChest.filter((s) => filterCat(s.item, filter));
-    const used = allChest.length;
-    const name = activeId === SHIP_QUARTERS_ID ? "CAPTAIN'S QUARTERS" : ((cottages.find((c) => c.id === activeId) || {}).name || 'COTTAGE');
-    panel.querySelector('[data-sub]').textContent = `${name} · drag to move · weapons never stack · ✂️ splits loot`;
-    panel.querySelector('[data-cap]').textContent = `${used} / ${ch.slots} slots`;
-    panel.querySelector('[data-bag-cap]').textContent = `${bag.length} item${bag.length === 1 ? '' : 's'}`;
-    // [backpack-pvp] backpack slot meter
-    try {
-      const all = await bagItems(); // the whole backpack, not the filtered tab
-      const inv = typeof inventory === 'function' ? inventory() : inventory;
-      const owner = !!(inv?.isOwnerBag?.() || isUnlimitedBag({ name: (typeof localStorage !== 'undefined' && localStorage.getItem('pfp_name')) || '' }) || (typeof location !== 'undefined' && /[?&]banksy=1(&|$)/.test(location.search || '')));
-      const eq = {};
-      for (const s of all) if (s.equipped && String(s.item).startsWith('wpn:sword:')) eq.sword = s.item;
-      for (const s of all) if (s.equipped && String(s.item).startsWith('wpn:musket:')) eq.musket = s.item;
-      const haul = countBackpackSlots(all.map((s) => ({ item: s.item, qty: s.qty })), eq);
-      const m = slotMeterText(haul, { owner });
-      const el = panel.querySelector('[data-bag-cap]'); // [backpack-pvp] data-bagcap meter -> the v324 cap chip
-      if (el && BAGCAP_ON) { el.textContent = m.text; el.className = `hs-cap ${m.level || ''}`; }
-    } catch {}
-    const srt = getSort('storage'), sInfo = (x) => itemInfo(x.item); // [rarity-sort] display order only; data-slot stays the real chest slot
-    const sb = panel.querySelector('[data-sort]'); if (sb) { sb.textContent = SORT_LABEL[srt]; sb.classList.toggle('on', srt !== 'default'); }
-    bag = sortByRarity(bag, srt, sInfo); chestItems = sortByRarity(chestItems, srt, sInfo);
-    const bagEl = panel.querySelector('[data-bag]'), chestEl = panel.querySelector('[data-chest]');
-    bagEl.innerHTML = bag.length
-      ? bag.map((s) => slotHtml(s, 'bag')).join('')
-      : '<div class="hs-empty">backpack empty</div>';
-    let chestHtml = chestItems.map((s) => slotHtml(s, 'chest')).join('');
-    // Empty slot cells so dropping onto any area of the chest feels tangible
-    const emptyN = Math.max(0, (ch.slots | 0) - used);
-    const showEmpty = Math.min(emptyN, filter === 'all' ? 12 : 4);
-    for (let i = 0; i < showEmpty; i++) chestHtml += '<div class="hs-slot hs-empty-slot" data-side="chest" data-empty="1" aria-hidden="true"></div>';
-    chestEl.innerHTML = chestHtml || '<div class="hs-empty">chest empty · drag a backpack item over</div>';
-    bindSlotEvents();
-  }
-
-  function bindSlotEvents() {
-    for (const el of panel.querySelectorAll('.hs-slot:not(.hs-empty-slot)')) {
-      el.onpointerdown = (e) => onSlotPointerDown(e, el);
-      el.ondblclick = (e) => { e.preventDefault(); e.stopPropagation(); quickMove(el, el.dataset.qty | 0); };
-      el.oncontextmenu = (e) => {
-        e.preventDefault();
-        if ((el.dataset.qty | 0) > 1 && isStackable(el.dataset.item)) openSplit(el, e.clientX, e.clientY);
-      };
+  function demoRequest(action, {cottage, item, qty, slot} = {}) {
+    if (action === 'house_state') return {ok: true, owned};
+    const house = owned[cottage];
+    if (!house) return {ok: false};
+    if (action === 'house_store') {
+      const row = demoBag.find(s => s.item === item && !s.equipped);
+      if (!row || qty > row.qty) return {ok: false};
+      const next = applyChestStore(house.items, house.slots, item, qty, row.meta);
+      if (!next.ok) return next;
+      row.qty -= qty;
+      demoBag = demoBag.filter(s => s.qty > 0);
+      return {ok: true, house: {...house, items: next.items}};
     }
-    for (const btn of panel.querySelectorAll('.hs-split')) {
-      btn.onclick = (e) => {
-        e.preventDefault(); e.stopPropagation();
-        const el = btn.closest('.hs-slot'); if (el) openSplit(el, e.clientX, e.clientY);
-      };
-      btn.onpointerdown = (e) => e.stopPropagation();
+    if (action === 'house_take') {
+      const next = applyChestTake(house.items, slot, qty);
+      if (!next.ok) return next;
+      const row = demoBag.find(s => s.item === next.taken.item);
+      if (row) row.qty += next.taken.qty;
+      else demoBag.push(next.taken);
+      return {ok: true, house: {...house, items: next.items}};
     }
+    return {ok: false, error: 'closed'};
   }
-
-  function clearDrag() {
-    if (drag?.gh) try { drag.gh.remove(); } catch {}
-    if (drag?.el) drag.el.classList.remove('hs-from');
-    panel.querySelectorAll('.hs-col.hs-drop').forEach((c) => c.classList.remove('hs-drop'));
-    drag = null;
-  }
-  function hideSplit() { splitPop.classList.remove('on'); splitPop.innerHTML = ''; }
-
-  function onSlotPointerDown(e, el) {
-    if (busy || !activeId || e.button === 2) return;
-    if (el.classList.contains('hs-empty-slot')) return;
-    if (e.target?.closest?.('.hs-split')) return;
-    // Equipped: block deposit attempts with a toast on click/drag end
-    const sx = e.clientX, sy = e.clientY;
-    drag = {
-      side: el.dataset.side, item: el.dataset.item, qty: el.dataset.qty | 0,
-      slot: el.dataset.slot != null ? (el.dataset.slot | 0) : -1,
-      el, sx, sy, on: false, gh: null,
-      shift: !!(e.shiftKey), alt: !!(e.altKey), btn: e.button | 0,
-      pointerId: e.pointerId, equipped: el.classList.contains('eq'),
-    };
-    try { el.setPointerCapture?.(e.pointerId); } catch {}
-    const move = (ev) => {
-      if (!drag || ev.pointerId !== drag.pointerId) return;
-      const dx = ev.clientX - drag.sx, dy = ev.clientY - drag.sy;
-      if (!drag.on && (dx * dx + dy * dy) > 36) startDragGhost(ev.clientX, ev.clientY);
-      if (drag.on) {
-        if (drag.gh) { drag.gh.style.left = ev.clientX + 'px'; drag.gh.style.top = ev.clientY + 'px'; }
-        highlightDrop(ev.clientX, ev.clientY);
-      }
-    };
-    const up = (ev) => {
-      if (!drag || ev.pointerId !== drag.pointerId) return;
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-      finishDrag(ev.clientX, ev.clientY);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
-  }
-
-  function startDragGhost(x, y) {
-    if (!drag || drag.on) return;
-    drag.on = true;
-    drag.el.classList.add('hs-from');
-    const info = itemInfo(drag.item) || { icon: '❔', name: drag.item, rarity: 'common' };
-    const gh = document.createElement('div'); gh.id = 'hs-drag-ghost';
-    const border = RARITY_COLOR[info.rarity] || '#ffcd77';
-    gh.style.borderColor = border;
-    gh.style.left = x + 'px'; gh.style.top = y + 'px';
-    gh.innerHTML = `${ico(drag.item, info)}<span>${escHtml(shortName(info))}</span>${drag.qty > 1 ? `<b>×${drag.qty}</b>` : ''}`;
-    document.body.appendChild(gh); drag.gh = gh;
-  }
-
-  function highlightDrop(x, y) {
-    panel.querySelectorAll('.hs-col.hs-drop').forEach((c) => c.classList.remove('hs-drop'));
-    if (!drag) return;
-    const target = drag.side === 'bag' ? 'chest' : 'bag';
-    const col = panel.querySelector(`.hs-col[data-pane="${target}"]`);
-    if (!col) return;
-    const r = col.getBoundingClientRect();
-    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) col.classList.add('hs-drop');
-  }
-
-  function dropTarget(x, y) {
-    if (!drag) return null;
-    const want = drag.side === 'bag' ? 'chest' : 'bag';
-    const col = panel.querySelector(`.hs-col[data-pane="${want}"]`);
-    if (!col) return null;
-    const r = col.getBoundingClientRect();
-    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return want;
-    return null;
-  }
-
-  async function finishDrag(x, y) {
-    const d = drag; if (!d) return;
-    const wasDrag = d.on;
-    const target = wasDrag ? dropTarget(x, y) : null;
-    const shift = d.shift || d.btn === 2;
-    const alt = d.alt;
-    const equipped = d.equipped;
-    const el = d.el;
-    clearDrag();
-    if (equipped && (wasDrag ? target === 'chest' : d.side === 'bag')) {
-      // click or drop attempt of equipped weapon
-      if (!wasDrag || target) toast('🔒 EQUIPPED<br><small>unequip in Inventory first</small>', 2200);
-      return;
-    }
-    if (wasDrag && target) {
-      if (d.qty > 1 && isStackable(d.item)) {
-        openSplit(el, x, y); return;
-      }
-      const qty = alt && d.qty > 1 && isStackable(d.item) ? Math.ceil(d.qty / 2) : d.qty;
-      await transfer(d.side, d.item, qty, d.slot);
-      return;
-    }
-    if (!wasDrag) {
-      // Tap / click: stacks always open the exact-quantity picker (also on mobile).
-      const key = `${d.side}:${d.item}:${d.slot}`;
-      const now = performance.now();
-      const isDbl = lastTap.key === key && (now - lastTap.t) < 380;
-      lastTap = { t: now, key };
-      if (isDbl) { /* dblclick handler will fire; skip single */ return; }
-      // single tap → quantity picker for stacks
-      setTimeout(async () => {
-        if (lastTap.key === key && lastTap.t === now) await quickMove(el, d.qty);
-      }, 220);
-    }
-  }
-
-  async function quickMove(el, qty) {
-    if (!el || busy || !activeId) return;
-    if (el.classList.contains('eq')) { toast('🔒 EQUIPPED<br><small>unequip in Inventory first</small>', 2200); return; }
-    const side = el.dataset.side, item = el.dataset.item, q = Math.max(1, Math.min(el.dataset.qty | 0, qty | 0));
-    if (q > 1 && isStackable(item)) { openSplit(el); return; }
-    const slot = el.dataset.slot != null ? (el.dataset.slot | 0) : -1;
-    await transfer(side, item, q, slot);
-  }
-
-  function openSplit(el, x, y) {
-    if (!el || busy) return;
-    if (el.classList.contains('eq')) { toast('🔒 EQUIPPED<br><small>unequip in Inventory first</small>', 2200); return; }
-    const side = el.dataset.side, item = el.dataset.item, qty = el.dataset.qty | 0;
-    const slot = el.dataset.slot != null ? (el.dataset.slot | 0) : -1;
-    if (qty <= 1 || !isStackable(item)) { quickMove(el, qty); return; }
-    const info = itemInfo(item) || { icon: '❔', name: item };
-    const dir = side === 'bag' ? 'Backpack ➔ Chest' : 'Chest ➔ Backpack';
-    const half = Math.ceil(qty / 2);
-    let cur = half;
-    hideSplit();
-    splitPop.innerHTML = `
-      <div class="hs-sp-h">✂️ SPLIT STACK</div>
-      <div class="hs-sp-sub">${ico(item, info)} <strong>${escHtml(shortName(info))}</strong> · ${escHtml(dir)} · ×${qty}</div>
-      <div class="hs-sp-row">
-        <button type="button" class="ghost" data-sp="-">−</button>
-        <input type="range" min="1" max="${qty}" value="${cur}" data-sp-range>
-        <button type="button" class="ghost" data-sp="+">+</button>
-        <input type="number" min="1" max="${qty}" value="${cur}" data-sp-num>
-      </div>
-      <div class="hs-sp-pills">
-        <button type="button" data-sp-set="1">1</button>
-        <button type="button" data-sp-set="${half}">HALF (${half})</button>
-        <button type="button" data-sp-set="${qty}">ALL (${qty})</button>
-      </div>
-      <div class="hs-sp-prev" data-sp-prev>Keep: ${qty - cur} · Move: ${cur}</div>
-      <div class="hs-sp-actions">
-        <button type="button" class="ghost" data-sp-cancel>CANCEL</button>
-        <button type="button" data-sp-go>MOVE ${cur} ➔</button>
-      </div>`;
-    const sync = () => {
-      cur = Math.max(1, Math.min(qty, cur | 0));
-      splitPop.querySelector('[data-sp-range]').value = cur;
-      splitPop.querySelector('[data-sp-num]').value = cur;
-      splitPop.querySelector('[data-sp-prev]').textContent = `Keep: ${qty - cur} · Move: ${cur}`;
-      splitPop.querySelector('[data-sp-go]').textContent = `MOVE ${cur} ➔`;
-    };
-    splitPop.querySelector('[data-sp-range]').oninput = (e) => { cur = e.target.value | 0; sync(); };
-    splitPop.querySelector('[data-sp-num]').oninput = (e) => { cur = e.target.value | 0; sync(); };
-    splitPop.querySelector('[data-sp="-"]').onclick = () => { cur -= 1; sync(); };
-    splitPop.querySelector('[data-sp="+"]').onclick = () => { cur += 1; sync(); };
-    for (const b of splitPop.querySelectorAll('[data-sp-set]')) b.onclick = () => { cur = b.dataset.spSet | 0; sync(); };
-    splitPop.querySelector('[data-sp-cancel]').onclick = () => hideSplit();
-    splitPop.querySelector('[data-sp-go]').onclick = async () => {
-      hideSplit();
-      await transfer(side, item, cur, slot);
-    };
-    const onKey = (e) => {
-      if (e.key === 'Escape') { hideSplit(); window.removeEventListener('keydown', onKey); }
-      if (e.key === 'Enter') { splitPop.querySelector('[data-sp-go]')?.click(); window.removeEventListener('keydown', onKey); }
-    };
-    window.addEventListener('keydown', onKey);
-    // Position near pointer, clamp to viewport
-    splitPop.classList.add('on');
-    const vw = window.innerWidth, vh = window.innerHeight;
-    const left = Math.max(8, Math.min(vw - 300, (x || vw / 2) - 140));
-    const top = Math.max(8, Math.min(vh - 280, (y || vh / 2) - 40));
-    splitPop.style.left = left + 'px'; splitPop.style.top = top + 'px';
-    // click outside cancels
-    setTimeout(() => {
-      const outside = (e) => {
-        if (!splitPop.contains(e.target)) { hideSplit(); window.removeEventListener('pointerdown', outside, true); window.removeEventListener('keydown', onKey); }
-      };
-      window.addEventListener('pointerdown', outside, true);
-    }, 0);
-  }
-
-  async function transfer(side, item, qty, slot) {
-    if (busy || !activeId || !item) return;
-    // [v329] weapons always move 1 unit (never stack / never split multi)
-    const q = String(item).startsWith('wpn:') ? 1 : Math.max(1, qty | 0);
-    if (side === 'bag') await storeItem(item, q);
-    else await takeItem(slot | 0, q);
-  }
-
-  async function storeItem(item, qty, gidOpt = null) {
-    if (busy || !activeId) return;
-    busy = true;
-    try {
-      let ok = false;
-      try {
-        let gid = gidOpt || (typeof window !== 'undefined' && window.PFP_GUN_STORE_GID) || null;
-        if (!gid && String(item).startsWith('wpn:musket:') && typeof window !== 'undefined' && Array.isArray(window.PFP_GUN_INST)) {
-          const g = window.PFP_GUN_INST.find((x) => x.place === 'bag' && x.item === item); gid = g?.gid || null;
-        }
-        const r = await invApi('house_store', { cottage: activeId, item, qty, ...(gid && String(item).startsWith('wpn:musket:') ? { gid } : {}) });
-        try { if (typeof window !== 'undefined') window.PFP_GUN_STORE_GID = null; } catch {}
-        if (r?.ok) {
-          ok = true;
-          owned[activeId] = { ...owned[activeId], slots: r.house?.slots || owned[activeId].slots, items: r.house?.items || [] };
-          persistChest(activeId);
-          try { await (typeof inventory === 'function' ? inventory() : inventory)?.refresh?.(); } catch {}
-        } else if (r && r.error === 'equipped') { toast('🔒 EQUIPPED<br><small>unequip in Inventory first</small>', 1800); return; }
-        else if (r && r.error === 'chest full') { toast('CHEST FULL', 1600); return; }
-        else if (r && r.ok === false && r.error && !/offline|closed|fetch|network|abort|failed/i.test(String(r.error))) {
-          toast(String(r.error || 'no').toUpperCase(), 1800); return;
-        }
-      } catch {}
-      if (!ok) {
-        // Offline local move — merge into existing stack even when chest is at capacity
-        const ch = chestOf(activeId);
-        const res = applyChestStore(ch.items || [], ch.slots, item, qty);
-        if (!res.ok) { toast((res.why || 'chest full').toUpperCase(), 1600); return; }
-        const st = lsLoad();
-        const bag = Array.isArray(st.demoBag) ? st.demoBag : null;
-        if (bag) {
-          const row = bag.find((x) => x.item === item);
-          if (row) {
-            row.qty -= qty;
-            if (row.qty <= 0) st.demoBag = bag.filter((x) => x.item !== item);
-            lsSave(st);
-          }
-        }
-        owned[activeId] = { ...owned[activeId], items: res.items }; persistChest(activeId);
-      }
-      sfx?.coin?.(); toast(qty > 1 ? `STORED ×${qty}` : 'STORED', 900); await renderStorage();
-    } finally { busy = false; }
-  }
-
-  async function takeItem(slot, qty) {
-    if (busy || !activeId) return;
-    busy = true;
-    try {
-      let ok = false;
-      try {
-        const r = await invApi('house_take', { cottage: activeId, slot, qty });
-        if (r?.ok) {
-          ok = true;
-          owned[activeId] = { ...owned[activeId], slots: r.house?.slots || owned[activeId].slots, items: r.house?.items || [] };
-          persistChest(activeId);
-          try { await (typeof inventory === 'function' ? inventory() : inventory)?.refresh?.(); } catch {}
-        } else if (r && (r.full || /backpack full/i.test(String(r.error || '')))) { toast(BAG_FULL_MSG, 2200); return; } // [backpack-pvp]
-        else if (r && r.ok === false && r.error && !/offline|closed|fetch|network|abort|failed/i.test(String(r.error))) {
-          toast(String(r.error || 'no').toUpperCase(), 1800); return;
-        }
-      } catch {}
-      if (!ok) {
-        const row0 = (owned[activeId].items || []).find((x) => x.slot === slot); if (!row0) return;
-        // [backpack-pvp] local 16-slot cap check (BANKSY ∞)
-        const bagNow = await bagItems();
-        const owner = !!(isUnlimitedBag({ name: (typeof localStorage !== 'undefined' && localStorage.getItem('pfp_name')) || '' }) || (typeof location !== 'undefined' && /[?&]banksy=1(&|$)/.test(location.search || '')));
-        const eq = {};
-        for (const s of bagNow) if (s.equipped && String(s.item).startsWith('wpn:sword:')) eq.sword = s.item;
-        for (const s of bagNow) if (s.equipped && String(s.item).startsWith('wpn:musket:')) eq.musket = s.item;
-        const check = canAcceptItem(bagNow.map((s) => ({ item: s.item, qty: s.qty })), row0.item, Math.min(qty, row0.qty), eq, { owner });
-        if (!check.ok) { toast(BAG_FULL_MSG, 2200); return; }
-        const res = applyChestTake(owned[activeId].items || [], slot, qty);
-        if (!res.ok) return;
-        const st = lsLoad();
-        st.demoBag = st.demoBag || [];
-        // [v329] weapons never stack in the offline bag either (attachments / per-unit identity)
-        if (String(res.taken.item).startsWith('wpn:')) {
-          for (let i = 0; i < (res.taken.qty | 0); i++) st.demoBag.push({ item: res.taken.item, qty: 1, equipped: false, meta: res.taken.meta || undefined });
-        } else {
-          const bag = st.demoBag.find((x) => x.item === res.taken.item);
-          if (bag) bag.qty += res.taken.qty;
-          else st.demoBag.push({ item: res.taken.item, qty: res.taken.qty, equipped: false });
-        }
-        lsSave(st);
-        owned[activeId].items = res.items; persistChest(activeId);
-      }
-      sfx?.coin?.(); toast(qty > 1 ? `WITHDRAWN ×${qty}` : 'WITHDRAWN', 900); await renderStorage();
-    } finally { busy = false; }
-  }
-
-  async function upgradeChest() {
-    if (!activeId || busy) return;
-    const gold = getGold() | 0;
-    if (gold < UPGRADE_PRICE) { toast(`NEED ${formatGoldAmount(UPGRADE_PRICE)} Booty`, 1800); return; }
-    busy = true;
-    try {
-      let ok = false;
-      try {
-        const r = await invApi('house_upgrade', { cottage: activeId, req: reqId() });
-        if (r?.ok) {
-          ok = true;
-          if (!r.owner && !r.retry) spendGold(r.price ?? UPGRADE_PRICE);
-          owned[activeId] = { ...owned[activeId], slots: r.slots || (owned[activeId].slots + UPGRADE_SLOTS), items: r.house?.items || owned[activeId].items };
-          persistChest(activeId); saveGold();
-        }
-      } catch {}
-      if (!ok) {
-        if (!spendGold(UPGRADE_PRICE)) { toast('NOT ENOUGH BOOTY', 1600); return; }
-        owned[activeId].slots = Math.min(120, (owned[activeId].slots | 0) + UPGRADE_SLOTS);
-        if (owned[activeId].slots >= 60) owned[activeId].tier = 'manor';
-        else if (owned[activeId].slots >= 40) owned[activeId].tier = 'captain';
-        persistChest(activeId); saveGold();
-      }
-      sfx?.coin?.(); toast('CHEST UPGRADED!', 1800); await renderStorage();
-    } finally { busy = false; }
+  function testTransfer(side, item, qty, slot, gid) {
+    return storage.transfer({id: activeId, side, item, qty, slot, gid});
   }
 
   function nearestDoor(W) {
@@ -1960,11 +1455,14 @@ export function createHouses({
     prompts, act, tick, netState, onPeerState, clear, syncState, buyCottage, enterHouse, exitHouse, openStorage, closeStorage, openFor, ensureShipQuarters,
     // test helpers
     _forceOwn(id) { owned[id] = { tier: (owned[id] && owned[id].tier) || 'cozy', slots: (owned[id] && owned[id].slots) || 24, items: (owned[id] && owned[id].items) || [] }; persistChest(id); return owned[id]; },
-    _setDemoBag(items) { const st = lsLoad(); st.demoBag = items; lsSave(st); },
-    _renderStorage: () => renderStorage(),
-    _openSplit: (el, x, y) => openSplit(el, x, y),
-    _storeItem: (item, qty) => storeItem(item, qty),
-    _takeItem: (slot, qty) => takeItem(slot, qty),
-    _transfer: (side, item, qty, slot) => transfer(side, item, qty, slot),
+    _setDemoBag(items) { demoBag = items.map(s => ({...s})); },
+    _renderStorage: () => storage.retry(),
+    _openSplit: el => view.select(el),
+    _storeItem: (item, qty, gid) => testTransfer('bag', item, qty, undefined, gid),
+    _takeItem(slot, qty) {
+      const row = storage.state?.chest.find(x => x.slot === slot);
+      return testTransfer('chest', row?.item, qty, slot, row?.gid);
+    },
+    _transfer: testTransfer,
   };
 }

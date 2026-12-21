@@ -82,9 +82,9 @@ function cottageAwning(k,shape,roof,outline=true) {
 }
 
 
-// ---- ONE continuous cobblestone crescent (joins live TRAIL_A at both ends) ----
-// Ends are exact TRAIL_A spline points so cobbles + kerbs merge with zero grass gap.
-export const LANE = [
+// Keep the original grading survey beneath the cottages and stone stairs.
+// The public walk now bends around the rail at the northwest end.
+const laneGrade = [
   [-391.14, -155.97], // SW join on TRAIL_A
   [-384.00, -152.50],
   [-374.50, -147.00],
@@ -92,7 +92,7 @@ export const LANE = [
   [-370.50, -126.50],
   [-382.00, -120.50],
   [-396.00, -118.50],
-  [-416.04, -119.28], // NW join on TRAIL_A
+  [-416.04, -119.28], // original northwest junction
 ];
 
 // Inner grassy village green (between TRAIL_A WSW and cottage_lane ENE). WELL ≥ 7 m from both.
@@ -316,13 +316,19 @@ export const COL_SIZES = { balcony: [9.8, 8.8], dormer: [9.2, 8.2], gabled: [9.6
 const COURT_STONE = [0x938578, 0x9e8e7d, 0xa69583, 0xb0a18f];
 const WELL_ROOF = 0xb8472a;
 const LAMPS = [[-385.88,-149.15],[-373.99,-140.85],[-373.81,-128.64],[-387.68,-122.53]];
-// Walkways already exist here. These are only material-stamp centerlines at
-// the shared stair/Trail A/village/range mouth; no decks or grade overrides.
+// Shared paint and route anchors at the foot of the Pirates' Climb.
 export const COTTAGE_FORK_PAVING = [
   [[-413.49,-123.34],[-411.8,-126.4],[-409.1,-127.0],[-407.5,-125.0],[-408.54,-118.85],[-400.75,-118.69]],
   [[-411.8,-126.4],[-410.0,-129.0],[-405.2,-136.1]],
   [[-408.4,-126.4],[-411.0,-129.0],[-414.1,-129.0]],
 ];
+// Reach the landing along the existing fork instead of crossing the east rail
+// onto an upper tread. Retain the former junction on the straight-flight map.
+const curvedClimb = typeof location === 'undefined' || !/[?&](?:rbblend|roundabout)=0(&|$)/.test(location.search);
+export const LANE = curvedClimb
+  ? [...laneGrade.slice(0, -1), ...COTTAGE_FORK_PAVING[0].slice().reverse()]
+  : laneGrade;
+
 // Narrow overlap with the cottage lane at the east end. The range itself is
 // still excluded by foot.js; this only seats the visible road through the fork.
 export const inCottageFork = (x,z) => COTTAGES_ON &&
@@ -671,7 +677,7 @@ const area = {
     pads: [],
     // Only the original lane grades the terrain. Side paths are paint only.
     // Do NOT also draw path-ribbon slabs on top (that was the jagged grey clutter).
-    paths: COTTAGES_ON ? [{ id: 'cottage_lane', pts: LANE, pave: true }] : [],
+    paths: COTTAGES_ON ? [{ id: 'cottage_lane', pts: LANE, gradePts: laneGrade, pave: true }] : [],
     cuts: [],
   },
   register(h) {

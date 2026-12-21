@@ -28,7 +28,7 @@ const icons={
 export function icon(id){
   return `<svg class="ip-ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[id]}"/></svg>`;
 }
-const rose=`<svg class="ip-rose" aria-hidden="true" viewBox="0 0 200 200" fill="none" stroke="currentColor">
+export const rose=`<svg class="ip-rose" aria-hidden="true" viewBox="0 0 200 200" fill="none" stroke="currentColor">
  <circle cx="100" cy="100" r="80"/><circle cx="100" cy="100" r="74" stroke-width="6" stroke-dasharray="1 4.167"/><circle cx="100" cy="100" r="65"/>
  ${Array.from({length:8},(_,i)=>`<g transform="rotate(${i*45} 100 100)"><path d="M100 ${i%2?33:4} 112 76 100 100 88 76Z"/><path d="M100 ${i%2?33:4} 112 76 100 100Z" fill="currentColor" opacity=".4"/></g>`).join('')}</svg>`;
 

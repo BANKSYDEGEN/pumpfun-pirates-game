@@ -142,7 +142,7 @@ class Batch {
 }
 
 
-const boards=[0xad7651,0xb3825d,0xbd8a60,0x9b6746,0xa57150];
+const boards=[0xb47f51,0xb88556,0xaf7c4e,0xb58053,0xba885a];
 const labels=new Map();
 function plaque(skull){
   if(typeof document==='undefined') return null;
@@ -204,7 +204,7 @@ export function buildLaunch({x,z,y,yaw:ang,h,low=false,skull=false,flagMaterial=
   const n=low?9:15, pitch=2*extent/n;
   for(let i=0;i<n;i++){
     const v=-extent+pitch*(i+.5);
-    b.beam(V(-2.6,.086,v),V(2.6,.086,v),pitch-.011,.148,boards[Math.floor(b.r()*5)],'timber',.011);
+    b.beam(V(-2.6,.086,v),V(2.6,.086,v),pitch,.148,boards[Math.floor(b.r()*5)],'timber',.011);
     if(!low)for(const side of [-1,1]) {
       const u=side*2.28;
       b.rod(V(u,.155,v),V(u,.165,v),.033,cap,'iron',6);
@@ -299,8 +299,11 @@ export function buildSummitBridge(H,low=false,far=false) {
     return g;
   }
   for(let i=0;i<n;i++) {
-    const z=-half+(i+.5)*step, length=width*.5+b.r()*.023;
-    b.beam(V(-length,-.077,z),V(length,-.077,z),step-.014,.154,boards[Math.floor(b.r()*5)],'timber',.011);
+    // Keep the original random stream for the grain, posts and lamps.
+    // The bevel marks each joint without a slot all the way to the water.
+    const z=-half+(i+.5)*step, length=width*.5;
+    b.r();
+    b.beam(V(-length,-.077,z),V(length,-.077,z),step,.154,boards[Math.floor(b.r()*5)],'timber',.011);
     if(!low && i%2)for(const s of [-1,1]) b.rod(V(s*1.71,-.016,z),V(s*1.71,.008,z),.03,iron,'iron',5);
   }
   for(const s of [-1,1]){

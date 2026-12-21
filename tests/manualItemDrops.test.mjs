@@ -14,11 +14,15 @@ test('DROP is capability gated, never uses offline debit and warns about permane
  assert.match(loot,/pvp_loot_status/);assert.match(loot,/crypto.randomUUID/);assert.match(loot,/!ok && !bagId.startsWith\('local_'\)/);
  assert.match(read('supabase/functions/pvp/loot.ts'),/manualDrops: false/);
 });
-test('every storage stack interaction opens exact-amount picker; both chest routes already carry qty',()=>{
- const h=read('js/dock/houses.js');
- assert.match(h,/if \(d.qty > 1 && isStackable\(d.item\)\)/);assert.match(h,/if \(q > 1 && isStackable\(item\)\) \{ openSplit\(el\)/);
- assert.match(h,/type="number"[^\n]+data-sp-num/);assert.match(h,/>HALF/);assert.match(h,/>ALL/);
- assert.match(h,/house_store', \{ cottage: activeId, item, qty/);assert.match(h,/house_take', \{ cottage: activeId, slot, qty/);
+test('both storage routes carry selected quantities and drag opens the stack picker',()=>{
+ const h=read('js/dock/houseStorage.js'),panel=read('js/inventory/storagePanel.js');
+ assert.match(panel,/if\(selected\?\.n===1\)act\(\)/);
+ assert.match(panel,/else .+hs-qty-input.+focus/);
+ assert.match(panel,/type="number"[^\n]+hs-qty-input/);
+ assert.match(panel,/data-sp-set="half"/);assert.match(panel,/data-sp-set="all"/);
+ assert.match(panel,/callbacks\.transfer\(\{id:state\.id,side:e\.side,item:e\.s\.key,qty:n,slot:e\.row\.slot,gid:e\.gid\}/);
+ assert.match(h,/house_store', \{cottage: id, item, qty/);
+ assert.match(h,/house_take', \{cottage: id, slot, qty/);
 });
 test('client integration: hidden before support, ISO TTL, safe-zone drop, no offline phantom or failed-claim grant',async()=>{
  await import('./helpers/threeRegister.mjs');

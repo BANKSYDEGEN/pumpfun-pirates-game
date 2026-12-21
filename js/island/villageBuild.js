@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Kit } from './kit.js';
 import { villageHouse, houseGeometry } from './townHouses.js';
 import { HQ } from '../pumpfun/site.js';
-import { VILLAGE_ON, VILLAGE_ROADS, VILLAGE_LOTS, VILLAGE_HALL, USA_HALL, USA_PORTICO, PLAZA_EXT, lotFrame, floorOf, roadY, roadLift } from './village.js';
+import { VILLAGE_ON, VILLAGE_ROADS, VILLAGE_LOTS, VILLAGE_HALL, USA_HALL, USA_PORTICO, PLAZA_EXT, lotFrame, floorOf, roadY, roadLift, RUM_HILL_EDGE } from './village.js';
 const POOLS = [];   // [x, y, z, r] foot-world, filled by buildVillage, drawn by buildVillagePools
 // [village-opt] the village used to be folded into the ONE coast kit mesh, synchronously inside buildCoast: ~130-200 ms of
 // Kit.add (de-index, vertex colours, terrain AO, outline shells) on the harbor load path, a coast mesh that could never be
@@ -104,6 +104,45 @@ function usaHall({ k, WI, W, M, box, cyl, w, d, Hh, t, door, du, DH, SD, gY, low
   k.at(M(0, 0, d / 2), () => portico(P.front, 0));
   k.at(M(-w / 2, 0, SD.v, -Math.PI / 2), () => portico(P.side, gY));
 }   // the recorded exterior art (buildVillageArt replays it)
+// Each planar run starts and ends on its real grade break. The east end
+// twists onto Hill Street, so give only that short section a finer grid.
+export function villagePaving(T, plazaY) {
+  const pos = [], index = [];
+  function stations(lo, hi, knots, pitch) {
+    const line = [lo];
+    for (const end of [...knots.filter(t => t > lo && t < hi).sort((a,b) => a-b), hi]) {
+      const start = line.at(-1), n = Math.ceil((end-start)/pitch);
+      for (let i=1; i<=n; ++i) line.push(start+(end-start)*i/n);
+    }
+    return line;
+  }
+  function panel(xs, zs, height) {
+    const stride = xs.length;
+    for (let j=0; j<zs.length; ++j) for (let i=0; i<stride; ++i) {
+      const lx=xs[i], lz=zs[j], [x,z]=T(lx,lz), d=pos.length/3;
+      pos.push(x, height(lx,lz), z);
+      if (i && j) {
+        const a=d-stride-1;
+        index.push(a,d-1,d, a,d,a+1);
+      }
+    }
+  }
+  const P=PLAZA_EXT;
+  for (const r of VILLAGE_ROADS) {
+    const along=r.ax==='x', twist=along && r.lx1>RUM_HILL_EDGE;
+    const knots=r.K.map(([t])=>t);
+    const xs=stations(r.lx0,twist?-12:r.lx1,along?knots:[],1.25);
+    if (twist) xs.push(...stations(-12,RUM_HILL_EDGE,[],.5).slice(1));
+    const zs=stations(r.lz0,r.lz1,along?[]:[...knots,P.lz0-1.25],1.25);
+    panel(xs,zs,(x,z)=>roadY(r,x,z)+roadLift(z));
+  }
+  panel(stations(P.lx0,P.lx1,[],2),stations(P.lz0,P.lz1,[],2),()=>plazaY);
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setIndex(index); g.computeVertexNormals();
+  return g.toNonIndexed();
+}
+
 export function buildVillage(h, { camRoom, Y0, C }) {
   if (!VILLAGE_ON) return 0;
   const { W, M, at, addBox, T, low, yaw0 } = h, MASON = 11, TRIM = 22, TIMBER = 26, PLASTER = 24, PLANKS = 27;
@@ -117,16 +156,8 @@ export function buildVillage(h, { camRoom, Y0, C }) {
   const usaStyl = VILLAGE_LOTS.filter(o => o.usa).map(o => { const f = lotFrame(o), P = USA_PORTICO.front, d = f.d - .1, c = (u, v) => [f.cx + u * Math.cos(f.yaw) + v * Math.sin(f.yaw), f.cz - u * Math.sin(f.yaw) + v * Math.cos(f.yaw)];
     const cs = [c(-P.span - .2, d / 2), c(P.span + .2, d / 2 + P.out + .2)]; return { lx0: Math.min(cs[0][0], cs[1][0]), lx1: Math.max(cs[0][0], cs[1][0]), lz0: Math.min(cs[0][1], cs[1][1]), lz1: Math.max(cs[0][1], cs[1][1]) }; });
   const inRect = (r, lx, lz, m = 0) => lx > r.lx0 - m && lx < r.lx1 + m && lz > r.lz0 - m && lz < r.lz1 + m;
-  // ---- roads: flat across, straight along (the graded profile), 5 cm proud of the cut ground ----
-  const pos = [], step = 1.25;
-  const quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
-  for (const r of VILLAGE_ROADS) { const v = (lx, lz) => { const [x, z] = T(lx, lz); return [x, roadY(r, lx, lz) + roadLift(lz), z]; };
-    for (let a = r.lx0; a < r.lx1 - 1e-6; a += step) for (let b = r.lz0; b < r.lz1 - 1e-6; b += step) { const a1 = Math.min(r.lx1, a + step), b1 = Math.min(r.lz1, b + step); quad(v(a, b), v(a, b1), v(a1, b1), v(a1, b)); } }
-  { const P = PLAZA_EXT, v = (lx, lz) => { const [x, z] = T(lx, lz); return [x, Y0, z]; };
-    for (let a = P.lx0; a < P.lx1 - 1e-6; a += 2) for (let b = P.lz0; b < P.lz1 - 1e-6; b += 2) { const a1 = Math.min(P.lx1 + .5, a + 2), b1 = Math.min(P.lz1, b + 2); quad(v(a, b), v(a, b1), v(a1, b1), v(a1, b)); } }
-  { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-    const n = g.attributes.normal; for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
-    W(k, g, GRAVEL, 10, null, false); }
+  const step = 1.25; // retain the registered legacy curb slots
+  W(k, villagePaving(T,Y0), GRAVEL, 10, null, false);
   { const P = PLAZA_EXT, c = T((P.lx0 + P.lx1) / 2, (P.lz0 + P.lz1) / 2); h.addDeck?.({ id: 'village_plaza', x: c[0], z: c[1], hw: (P.lx1 - P.lx0) / 2, hl: (P.lz1 - P.lz0) / 2, yaw: yaw0, y: Y0 }); }
   // ---- kerbs: dressed stone along both long edges; open at junctions, the plaza, Hill Street and every door ----
   const kr = [];

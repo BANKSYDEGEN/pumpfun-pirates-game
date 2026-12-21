@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v911'; // Reuse the release cache and stream equipped gear first.
+const VERSION = 'pfp-v912'; // Reuse the release cache and stream equipped gear first.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -140,6 +140,7 @@ const SHELL = [
   "./js/mapCartography.js",
   "./js/island/riverCurrent.js", "./js/onfoot/freeSwim.js",
   "./js/island/areas/jungleRun.js",
+  "./js/island/moneyMakers/rumCounter.js",
   "./js/island/moneyMakers/dive.js", "./js/island/moneyMakers/index.js", "./js/island/moneyMakers/ui.js",
   "./js/island/coast.js", // [Emerly] main.js + pvp.js import the coast flag (pure data)
   // [v100] ships v2 kit, v4 pirates, the coast harbor town, docking + on foot
@@ -218,6 +219,8 @@ const SHELL = [
   "./js/dock/questHub.js", "./js/dock/idolShards.js", "./js/island/shardSpawns.js", // [story-missions] quest hub rules, daily map shards
   "./js/dock/treasure.js", // [v145] treasure maps + the parchment chart / drop reveal
   "./js/dock/digVisual.js",
+  "./js/inventory/packPreferences.js", "./js/inventory/storagePanel.js", "./js/inventory/storageStyle.js",
+  "./js/inventory/trade.js", "./js/inventory/tradePanel.js", "./js/inventory/tradeStyle.js",
   "./js/inventory/itemGuide.js", "./js/inventory/pack.js", "./js/inventory/packPanel.js", "./js/inventory/packStyle.js",
   "./js/inventory/catalog.js", "./js/inventory/ui.js", "./js/inventory/shopSpots.js", "./js/island/areas/invShops.js", "./js/island/areas/bldNums.js", "./assets/island/plaza_shops.json", "./assets/island/building_numbers.json", // [inventory] + [v212] stalls in the plaza, building numbers
   "./js/dock/treasureMap.js",
@@ -264,7 +267,7 @@ const SHELL = [
   "./js/dock/cottageVista.js",
   "./js/island/townHouses.js",
   "./js/island/forestCanopy.js", "./js/island/forestGeometry.js", "./js/island/forestHorizon.js", "./js/island/shorePalm.js",
-  "./js/island/foot.js", "./js/island/westBeachLanding.js", "./js/island/plateauHub.js", "./js/island/skullApproach.js", "./js/island/coastalBotany.js", "./js/island/skullCaveArt.js",
+  "./js/island/foot.js", "./js/island/walkField.js", "./js/island/westBeachLanding.js", "./js/island/plateauHub.js", "./js/island/skullApproach.js", "./js/island/coastalBotany.js", "./js/island/skullCaveArt.js",
   "./js/island/riverWater.js", // [clean-water] AAA river + lagoon + waterfall plunge (&riverfx=0)
   "./js/island/digSpots.js", // [v149] dig-spot registry (foot.js + dock/treasure.js import it)
   "./js/island/digSpotArt.js",

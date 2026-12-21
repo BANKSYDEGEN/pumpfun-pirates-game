@@ -1,3 +1,4 @@
+import { seatBridgeTies } from './walkField.js';
 // [Raul] PUMPFUN PIRATES island: the Blender town kit (tools/island/town_kit_blender.py -> assets/island/town_kit*.glb).
 // Hero assets: 6 colonial house variants + the Squad Hall, harbor pier stem / T-head modules, barrels, crates, sacks,
 // lamps, torches, chests, bollards. One shared trim sheet (albedo, A = emissive mask; normal map on High), contact AO baked
@@ -53,10 +54,14 @@ async function loadTownKit0(low, renderer = null) {
   const gl = await loadKit('town_kit', low, renderer), url = gl.userData.url; gl.scene.updateMatrixWorld(true);
   const geos = {}, geos1 = {}; let map = null, normalMap = null;
   gl.scene.traverse(o => { if (!o.isMesh) return; const nm = o.name.replace(/_LOD[01]$/, ''), lod = /_LOD1$/.test(o.name) ? 1 : 0;
-    const primary = lod === (low ? 1 : 0) ? toFloat(o.geometry, o.matrixWorld) : null;
+    const decode=()=>{
+      const g=toFloat(o.geometry,o.matrixWorld);
+      return nm==='bridgePlank' ? seatBridgeTies(g) : g;
+    };
+    const primary = lod === (low ? 1 : 0) ? decode() : null;
     if (primary) geos[nm] = primary;
     // On Low both selectors use the same LOD1 data. Placements clone the template before transforming it.
-    if (lod === 1) geos1[nm] = geos1[nm] || primary || toFloat(o.geometry, o.matrixWorld);
+    if (lod === 1) geos1[nm] = geos1[nm] || primary || decode();
     map = map || o.material.map; normalMap = normalMap || o.material.normalMap; });
   if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = low ? 4 : 8; } // [v330 perf] phones 2 -> 4: crisper trim at grazing angles (~free)
   const mat = new THREE.MeshToonMaterial({ map, normalMap: low ? null : normalMap, vertexColors: true, gradientMap: softRamp() });

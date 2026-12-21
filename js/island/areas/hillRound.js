@@ -24,12 +24,12 @@ import { COLISEUM_ON, castleSample, CASTLE_RAMP_HW, inFoot } from '../coliseum.j
 const clearColiStair = (x,z) => COLISEUM_ON && (castleSample(z+90,-x-640).d < CASTLE_RAMP_HW+1.4 || inFoot(z+90,-x-640,-8));
 const clearCastleDressing = (x,z) => COLISEUM_ON && x > -443 && x < -418 && z > -79 && z < -36;
 import * as THREE from 'three';
-import { Kit, M, box, cyl, hash, jitter, W, C } from './common.js';
+import { Kit, M, box, cyl, hash, jitter, W, C, walkStone, walkSlab } from './common.js';
 import { _route as RT } from './route.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { softRamp } from '../look.js';
-import { libMaterial } from '../libTex.js';
+import { libMaterial, LIB_ID } from '../libTex.js';
 import { createFountainSolid, createFountainWater, createCourtPaving } from './fountainCourt.js';
 import { pfpFlagMaterial } from './fort.js';
 import { HUB_PAVED } from "../plateauHub.js";
@@ -369,6 +369,32 @@ export function eastLandingPavers() {
   for(let i=0;i<L.rows;i++)for(let j=0;j<L.cols;j++)out.push({d:L.start+(i+.5)*dz,o:-L.half+(j+.5)*dx,w:dx,l:dz});
   return out;
 }
+// The registered ramp overlaps the terrace by 20 cm. Interpolate the
+// first visible course from the level lip, then rejoin the authored slope.
+function rampCourse(ramp,i) {
+  const start=EAST_RAMP.landEnd, span=(ramp.end-start)/6, a=start+i*span;
+  const lo=i===0?ramp.y0:ramp.y0+(a-ramp.start)*ramp.slope;
+  const hi=ramp.y0+(a+span-ramp.start)*ramp.slope;
+  // Keep the underside tight against the existing straight foundation.
+  const frontDepth=i===0?.131-(a-ramp.start)*ramp.slope:.131;
+  return {d:a+span/2, span, y:(lo+hi)/2, rise:hi-lo, frontDepth};
+}
+
+const planks=[0xb47f51,0xb88556,0xaf7c4e,0xb58053,0xba885a];
+function plank(k,i,count,far,low) {
+  // Measure both ends from the same stations at every LOD. The plaza is
+  // square to world X, while the far terrace is square to the bridge.
+  const sn=Math.sin(HB.yaw), cs=Math.cos(HB.yaw);
+  const start=(PX1-HB.ax-.015)/sn, finish=HB.L+(RBB_ON?EAST_LANDING.start:0);
+  const pitch=(finish-start)/count, a=start+i*pitch, b=start+(i+1)*pitch;
+  const y0=i===0?HB.ya:HB.yAt(a/HB.L), y1=i===count-1?HB.yb:HB.yAt(b/HB.L);
+  const [x,z]=along((a+b)/(2*HB.L)), depth=far?.30:.12;
+  const g=walkSlab(2*HB.half+.8,depth,pitch,y1-y0,far||low?0:.008,i===0?-cs/sn:0);
+  k.add(g,planks[Math.floor(hash(i,2)*planks.length)],{
+    m:M(x,(y0+y1-depth)/2,z,HB.yaw),mat:20+LIB_ID.planks_weathered,outline:false
+  });
+}
+
 export function rampFootings(H,ramp=eastRamp(H)) {
   const start=EAST_RAMP.landEnd, span=(ramp.end-start)/6, {ux,uz}=ramp, rows=[];
   for(let i=0;i<6;i++) {
@@ -432,7 +458,7 @@ export default {
     // the plaza + the stairs (walk decks)
     h.addDeck({ id: 'rb_plaza', x: (PX0 + PX1) / 2, z: (PZ0 + PZ1) / 2, hw: (PX1 - PX0) / 2, hl: (PZ1 - PZ0) / 2, yaw: 0, y: Y });
     h.addDeck({ id: 'rb_castle', x: (CASTLE.x0 + CASTLE.x1) / 2, z: (CASTLE.z0 + CASTLE.z1) / 2, hw: (CASTLE.x1 - CASTLE.x0) / 2, hl: (CASTLE.z1 - CASTLE.z0) / 2, yaw: 0, y: Y, y1: COLISEUM_ON ? Y : Math.max(H(-434, CASTLE.z1), 20.2) });
-    h.addDeck({ id: 'rb_west', x: PX0 - 0.7, z: RBB_ON ? CZ : (PZ0 + PZ1) / 2, hw: RBB_ON ? WEST_HW : (PZ1 - PZ0) / 2, hl: 0.75, yaw: Math.PI / 2, y: H(PX0 - 1.45, RBB_ON ? CZ - 7 : -95), y1: Y });   // the town side: a 1.5 m ramp onto the plaza, not a 0.4 m lip
+    h.addDeck({ id: 'rb_west', x: PX0 - 0.75, z: RBB_ON ? CZ : (PZ0 + PZ1) / 2, hw: RBB_ON ? WEST_HW : (PZ1 - PZ0) / 2, hl: 0.75, yaw: Math.PI / 2, y: Y - .36, y1: Y });   // the town side: a 1.5 m ramp onto the plaza, not a 0.4 m lip
     if (RBB_ON) { const C = CLIMB, [ex, ez] = C.at(C.L);   // [stairs2] the curved Climb: n even risers from the plaza (Y) to the trail surface at its foot
       C.yE = H(ex, ez) + 0.03; { const [ox, oz] = C.side(C.L, C.hw - 0.1), [ix, iz] = C.side(C.L, -C.hw + 0.1); C.rE = (H(ox, oz) - H(ix, iz)) / (2 * C.hw - 0.2); } C.n = Math.round((C.y0 - C.yE) / 0.155); C.rise = (C.y0 - C.yE) / C.n; C.d = C.L / C.n;
       const path = [], ps = []; for (let s = -C.d / 2; s < C.L + 0.1; s += 0.25) { const q = Math.min(s, C.L); path.push(C.at(q)); ps.push(q); if (q === C.L) break; }
@@ -687,7 +713,7 @@ export default {
     // ---- the high rope bridge: towers, plank deck (4.6 m walk + rope rails), stringers, hangers, 2 stone piers
     const bk = new Kit(), cs = Math.cos(HB.yaw), sn = Math.sin(HB.yaw), n = Math.round(HB.L / 0.6), RW = HB.half + 0.25;
     for (let i = 0; i <= n; i++) { const t = i / n, [x, z] = along(t), y = HB.yAt(t);
-      W(bk, box(RW * 2 + 0.3 + hash(i, 1) * 0.2, 0.12, 0.52), hash(i, 2) > 0.5 ? 0xd9a36b : 0xc28a55, M(x, y - 0.06, z, HB.yaw + (hash(i, 3) - 0.5) * 0.03), false);
+      plank(bk,i,n+1,false,low);
       if (i % 4 === 0) for (const s of [-1, 1]) W(bk, box(0.14, 1.25, 0.14), 0x6b4527, M(x + cs * s * RW, y + 0.55, z - sn * s * RW, HB.yaw), false); }
     for (const s of [-1, 1]) { for (const [hgt, r, off] of [[1.15, 0.075, RW], [0.55, 0.05, RW], [-0.25, 0.2, RW - 0.5]]) { const pts = [];
       for (let i = 0; i <= 120; i++) { const t = i / 120, [x, z] = along(t); pts.push(new THREE.Vector3(x + cs * s * off, HB.yAt(t) + hgt, z - sn * s * off)); }
@@ -825,7 +851,9 @@ export default {
         { const ux = Math.sin(HB.yaw), uz = Math.cos(HB.yaw);
           // [v328] tiles pinned to HB.yb (walk deck top); retaining skirt under edges where cliff drops away
           for (const {d,o,w,l} of eastLandingPavers()) { const x=HB.bx+ux*d+c0*o,z=HB.bz+uz*d-s0*o;
-            W(k,box(w,.12,l),(Math.round(d*3+o))%3?0xc8bda7:0xb3a993,M(x,HB.yb - 0.06,z,HB.yaw),false); }
+            k.add(walkSlab(w,.12,l,0,low?0:.008),walkStone(d,o),{
+              m:M(x,HB.yb-.06,z,HB.yaw),mat:20+LIB_ID.stone_trim,outline:false
+            }); }
           // A thin continuous stone bed behind the seams, not an invisible
           // second floor. Leave the old edge skirts and lanterns unchanged.
           k.detail('hb_east_terrace_bed',()=>{const L=EAST_LANDING,d=(L.start+L.end)/2;W(k,box(L.half*2,.21,L.end-L.start),0x9f9585,M(HB.bx+ux*d,HB.yb-.226,HB.bz+uz*d,HB.yaw),false);});
@@ -835,19 +863,16 @@ export default {
             if (hh > 0.45) W(k, box(1.35, hh, 0.7), 0xb0a99c, M(x, g + hh / 2, z, HB.yaw), false); }
           // Flush stone strips use the same slope, lane and endpoint as the
           // Walker. No standalone flags or tall kerbs outside deck support.
-          const ramp=eastRamp(H), count=6, start=EAST_RAMP.landEnd;
-          const span=(ramp.end-start)/count, wide=2*EAST_RAMP.half/5;
-          const stamp=box(wide,.13,span), P=stamp.attributes.position;
-          for(let v=0;v<P.count;v++)P.setY(v,P.getY(v)+ramp.slope*P.getZ(v));
-          stamp.computeVertexNormals();
-          for(let i=0;i<count;i++){
-            const d=start+(i+.5)*span, y=ramp.y0+(d-ramp.start)*ramp.slope-.065;
+          const ramp=eastRamp(H), wide=2*EAST_RAMP.half/5;
+          for(let i=0;i<6;i++){
+            const {d,span,y,rise,frontDepth}=rampCourse(ramp,i);
             for(let j=0;j<5;j++){
               const o=(j-2)*wide, x=HB.bx+ux*d+c0*o, z=HB.bz+uz*d-s0*o;
-              W(k,stamp.clone(),(i+j)%2?0xc8bda7:0xb3a993,M(x,y,z,HB.yaw),false);
+              k.add(walkSlab(wide,.131,span,rise,low?0:.008,0,frontDepth),walkStone(d,o),{
+                m:M(x,y-.0655,z,HB.yaw),mat:20+LIB_ID.stone_trim,outline:false
+              });
             }
           }
-          stamp.dispose();
           // The raised sloped flags previously had air below them. Bed them
           // in matching stone footings with their tops following the slope
           // and their bottoms buried; no changes to the walk deck or rails.
@@ -915,7 +940,17 @@ export default {
     yield;
     // far: the plaza slab, the fountain block, the bridge as one deck strip + piers
     const kf = new Kit(); W(kf, box(PX1 - PX0, 0.6, PZ1 - PZ0), 0xc8bda7, M((PX0+PX1)/2, Y - 0.3, (PZ0 + PZ1) / 2), false); if(!COURT_ON)W(kf, cyl(FOUNTAIN.basinR, FOUNTAIN.basinR, 1, 8), 0xb9b2a6, M(CX, Y + 0.5, CZ), false);
-    for (let i = 0; i < 12; i++) { const t = (i + 0.5) / 12, [x, z] = along(t); W(kf, box(5.2, 0.3, HB.L / 12 + 0.1), 0xa86a3a, M(x, HB.yAt(t) - 0.15, z, HB.yaw), false); }
+    for(let i=0;i<12;i++)plank(kf,i,12,true,true);
+    if(RBB_ON)kf.detail('hb_east_far',()=>{
+      const L=EAST_LANDING, ramp=eastRamp(H);
+      const bed=(d,w,run,y,rise)=>{
+        const m=M(HB.bx+sn*d,y-.16,HB.bz+cs*d,HB.yaw);
+        kf.add(walkSlab(w,.32,run,rise,0),walkStone(0,0),{m,mat:20+LIB_ID.stone_trim,outline:false});
+      };
+      bed((L.start+L.end)/2,L.half*2,L.end-L.start,HB.yb,0);
+      const run=ramp.end-L.end;
+      bed(L.end+run/2,EAST_RAMP.half*2,run,(ramp.y0+ramp.y1)/2,ramp.y1-ramp.y0);
+    });
     for (const t of HB.piers) { const [x, z] = along(t), top = HB.yAt(t), g = H(x, z); W(kf, box(6, top - g, 4), 0xb9b2a6, M(x, (top + g) / 2, z, HB.yaw), false); }
     far.add(kf.build(MATS, OUT));
     if(COURT_ON){

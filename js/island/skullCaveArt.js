@@ -216,7 +216,7 @@ export const SKULL_EXIT_ON=!(typeof location!=='undefined'&&/[?&]skullExit=0(?:&
 const T_WALL=T_OUT.filter(e=>e!==T_OUT[0]&&(!SKULL_EXIT_ON||!isExitJoint(e)));
 const E_ROWS_SRC=[[-14.285,-28.375,-4.615,1.35],[-17.35,-29.18,-4.8,1.5],[-20.06,-28.65,-5.02,1.57],[-21.92,-27.42,-5.22,1.58],[-23.0,-26.56,-5.34,1.51],[-24.0,-25.72,-5.46,1.44],[-25.23,-24.85,-5.55,1.38]];
 export const SKULL_EXIT_ROUTE=E_ROWS_SRC.map(q=>q.slice(0,2));
-export const SKULL_EXIT_TRAIL=[[-25.23,-24.85],[-25.14,-24.0],[-24.9,-23.5],[-24.4,-23.08],[-22.5,-19.08],[-21,-16],[-21,-10],[-21,-6],[-21,-2],[-20,2],[-19,6],[-18,10],[-15,14],[-10,18],[-7,20],[-4,22]];
+export const SKULL_EXIT_TRAIL=[[-25.23,-24.85],[-25.14,-24.0],[-24.9,-23.5],[-24.4,-23.08],[-23.45,-21.08],[-22.5,-19.08],[-21,-16],[-21,-10],[-21,-6],[-21,-2],[-20,2],[-19,6],[-18,10],[-15,14],[-10,18],[-7,20],[-4,22]];
 // All meshes and floor tests share these exact cross-sections.
 const E_ROWS=E_ROWS_SRC.map(([x,z,y,r],i)=>{
   const p=E_ROWS_SRC[Math.max(i-1,0)],n=E_ROWS_SRC[Math.min(i+1,E_ROWS_SRC.length-1)],dx=n[0]-p[0],dz=n[1]-p[1],m=Math.hypot(dx,dz);

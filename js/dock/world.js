@@ -1,3 +1,4 @@
+import { setWalkFrame } from '../island/libTex.js';
 import { lagoonTreasureAt } from './deepTreasure.js';
 import { SAIL_ALL, inSailSea } from './canoe.js';
 import { createOpenSeabed } from '../dive/seabedLight.js';
@@ -233,6 +234,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const foot0 = layout.footToHarbor(0, 0), footX = layout.footToHarbor(1, 0);
   const yaw = Math.atan2(-(footX[1] - foot0[1]), footX[0] - foot0[0]); // rotation.y that maps local +x onto the frame's +x
   const footGroup = new THREE.Group(); footGroup.position.set(foot0[0], 0, foot0[1]); footGroup.rotation.y = yaw; root.add(footGroup); footGroup.updateMatrixWorld(true);
+  setWalkFrame(footGroup.matrixWorld);
   // [v330 perf] BANKSY "optimized load time": the skull image, brand font, town kit, nature kit and the plaza storefronts (+ docks, battery,
   // material library) used to download one after another (5 serial awaits). They don't depend on each other, so they all start NOW and are
   // awaited in the same order as before (same results, same failure fallbacks: only the downloads overlap). &parworld=0 = the old serial chain.

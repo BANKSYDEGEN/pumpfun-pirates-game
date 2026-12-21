@@ -163,7 +163,7 @@ void addBed(inout Stratum sum,inout float total,Stratum s,float amount,vec3 tint
 `;
 }
 
-function groundColor({low,road,harbor,dive,swash}) {
+function groundColor({low,road,harbor,dive,swash,lib}) {
   return `
 const int isM=13;
 float groundRough=.9;
@@ -173,7 +173,12 @@ vec3 n=normalize(vON);
 vec3 tri=pow(abs(n),vec3(5.));
 tri/=max(.001,tri.x+tri.y+tri.z);
 const vec3 X=vec3(1.,0.,0.), Y=vec3(0.,1.,0.), Z=vec3(0.,0.,1.);
-float roadWeight=${road?'texture2D(uRoad,(vOP.xz-uRoadUV.xy)*uRoadUV.zw).r*smoothstep(.81,.90,n.y)':'0.'};
+// The two masks are linear distances in island space. Resolve the edge
+// in the fragment, with a footprint for shallow camera angles.
+vec2 pathField=${road?'texture2D(uRoad,(vOP.xz-uRoadUV.xy)*uRoadUV.zw).rg':'vec2(0.)'};
+vec2 pathAA=min(vec2(.18),.5*fwidth(pathField));
+float roadWeight=smoothstep(.429-pathAA.x,.571+pathAA.x,pathField.r)*smoothstep(.81,.90,n.y);
+float earthWeight=smoothstep(.335-pathAA.y,.635+pathAA.y,pathField.g)*smoothstep(.72,.88,n.y);
 float harbor=${harbor?'harborPaint(vOP)':'0.'};
 float shoreSand=harbor*(1.-smoothstep(-625.,-610.,vOP.x))*smoothstep(.05,.22,vOP.y)
   *(1.-smoothstep(.08,.58,vW1.z))*smoothstep(.12,.78,vW0.x+vW0.y)*(1.-smoothstep(4.3,6.8,vOP.y));
@@ -197,7 +202,7 @@ if(uGroundReady>.5){
   float turf=vW0.z;
   float forest=vW1.w;
   float rock=vW1.x+vW1.y;
-  float roadEdge=smoothstep(.17,.83,roadWeight+scatter*roadWeight*(1.-roadWeight));
+  float roadEdge=roadWeight;
   float pave=mix(vW1.z,1.,roadEdge);
   // Cart wheels have polished two pale tracks through the iron-rich
   // setts. Leaf mould and laterite break through at the softer edges.
@@ -218,9 +223,12 @@ if(uGroundReady>.5){
   // steep mixed banks, still giving the path and paving precedence.
   float scarp=(1.-smoothstep(.41,.79,up))*smoothstep(.01,.33,rock);
   rock+=scarp*.40;
+  float verge=1.-earthWeight;
+  sand*=verge;turf*=verge;forest*=verge;rock*=verge;
+  grit=mix(grit,1.,earthWeight);
   float free=1.-roadEdge;
   sand*=free;grit*=free;turf*=free;forest*=free;rock*=free;
-  float dust=clamp(.49*bank+.42*worn+.08*trail-.12*rut,0.,.68);
+  float dust=clamp(.30*bank+.19*worn+.05*trail-.08*rut,0.,.42);
   grit+=dust;
   pave*=1.-dust;
   float moist=clamp(vW0.y/max(.001,vW0.x+vW0.y),0.,1.);
@@ -293,14 +301,37 @@ if(uGroundReady>.5){
     addBed(sum,total,slab,rock,lime,1.18);
   }
   if(pave>.014){
-    float hillRoad=smoothstep(-394.,-380.,vOP.x)*(1.-smoothstep(-228.,-218.,vOP.x))
-      *smoothstep(-224.,-213.,vOP.z)*(1.-smoothstep(-69.,-57.,vOP.z));
-    Stratum s=groundTile(5.,vOP,gx,gy,X,Z,mix(.434,.31,hillRoad),0.);
-    vec3 paving=mix(vec3(.216,.199,.167),vec3(.34,.322,.287),climate.g);
-    vec3 redSetts=mix(vec3(.232,.105,.067),vec3(.50,.279,.154),.48*stain.g+.52*s.height);
-    paving=mix(paving,redSetts,trail*.86);
-    paving=mix(paving,vec3(.425,.285,.167),rut*.46);
-    paving=mix(paving,vec3(.119,.116,.051),bank*damp*.87);
+    // Never vary tile frequency along a walk. Multiplying an absolute
+    // coordinate by a changing scale used to stretch stones at the hill.
+    Stratum s;
+    vec3 paving=vec3(.34,.31,.26);
+    ${lib?`
+    if(uLibOn>.5){
+      vec2 p=vOP.xz*.5;
+      vec4 stone=textureGrad(uLib,vec3(p,4.),gx.xz*.5,gy.xz*.5);
+      // Keep mortar and crisp stone faces. Subtract the repeating broad
+      // blemish at a 25 cm scale before applying island-scale colour.
+      vec3 mean=textureLod(uLib,vec3(.5,.5,4.),12.).rgb;
+      float level=log2(float(textureSize(uLib,0).x))-3.;
+      vec3 local=textureLod(uLib,vec3(p,4.),level).rgb;
+      float correct=1.-smoothstep(.065,.14,max(length(gx.xz),length(gy.xz))*.5);
+      stone.rgb+=clamp(mean-local,vec3(-.072),vec3(.072))*(.91*correct);
+      paving=walkSetts(paving,stone);
+      vec3 relief=vec3(0.);
+      ${low?'':`
+      if(length(vViewPosition)<31.){
+        vec2 dt=1./vec2(textureSize(uLib,0).xy);
+        float h1=textureGrad(uLib,vec3(p+vec2(dt.x,0.),4.),gx.xz*.5,gy.xz*.5).a;
+        float h2=textureGrad(uLib,vec3(p+vec2(0.,dt.y),4.),gx.xz*.5,gy.xz*.5).a;
+        relief=vec3(h1-stone.a,0.,h2-stone.a)*.84*(1.-smoothstep(18.,31.,length(vViewPosition)));
+      }`}
+      s=Stratum(vec3(.5),relief,.5+(stone.a-.5)*.33);
+    }else`:''}
+    { s=groundTile(5.,vOP,gx,gy,X,Z,.5,0.); }
+    // Keep the red stone and paired wheel wear readable without erasing joints.
+    paving*=mix(vec3(1.),vec3(1.18,.68,.46),trail*(.72+.23*stain.g));
+    paving=mix(paving,vec3(.425,.285,.167),rut*.31);
+    paving=mix(paving,vec3(.119,.116,.051),bank*damp*.44);
     addBed(sum,total,s,pave,paving,1.14-.28*rut);
   }
   float inv=1./max(.0001,total);
@@ -312,11 +343,12 @@ if(uGroundReady>.5){
     +vW1.x*vec3(.25,.253,.231)+vW1.y*vec3(.275,.238,.188)+vW1.z*vec3(.474,.44,.386)+vW1.w*vec3(.117,.198,.095);
   vec3 paint=clamp(diffuseColor.rgb/max(vec3(.006),ref),vec3(.46),vec3(1.64));
   ground*=mix(vec3(1.),paint,mix(.43,.95,1.-smoothstep(-5.,0.,vOP.y))*(1.-roadEdge));
-  ground*=clamp(.97+.38*(climate.r-.5)+.44*(stain.r-.5)+.34*speck+.31*(cavity-.5),.45,1.50);
+  ground*=mix(clamp(.97+.38*(climate.r-.5)+.44*(stain.r-.5)+.34*speck+.31*(cavity-.5),.45,1.50),1.,pave*.79);
+  ground*=1.+pave*(.17*(climate.g-.5)+.085*(stain.g-.5));
   ${low?'':`
   float detail=1.-smoothstep(4.,21.,length(vViewPosition));
   vec3 grain=texture(uGround,vec3((vOP.xz+vOP.y*vec2(.53,-.77))*1.71,6.)).rgb-.5;
-  ground*=1.+detail*(grain.b*.46+grain.g*.29);
+  ground*=1.+detail*(1.-.81*pave)*(grain.b*.46+grain.g*.29);
   groundGradient=sum.slope*inv*(1.-smoothstep(28.,105.,length(vViewPosition)));
   groundRough=clamp(.93-.077*rock-.19*pave-.47*moist*sand+.092*(stain.g-.5)+.14*(.5-cavity),.32,.99);
   `}
@@ -335,7 +367,8 @@ if(uGroundReady>.5){
     diffuseColor.rgb=mix(diffuseColor.rgb,beds,reefBlend*.78);
   }
   ` : ''}
-} else if(roadWeight>.04) {
+} else if(roadWeight>.01||earthWeight>.01) {
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.376,.254,.165),earthWeight);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.31,.26),roadWeight);
 }
 ${swash ? `
@@ -364,7 +397,7 @@ export function shadeGround(s,options) {
   s.vertexShader='attribute vec2 aCrimson; varying vec2 vCrimson;\n'+s.vertexShader
     .replace('#include <begin_vertex>','#include <begin_vertex>\nvCrimson=aCrimson;');
   s.fragmentShader=s.fragmentShader
-    .replace('#include <common>','#include <common>\n'+declarations(low)+coast+caustics)
+    .replace('#include <common>','#include <common>\n'+declarations(low)+(options.lib||'')+coast+caustics)
     .replace('#include <color_fragment>','#include <color_fragment>\n'+groundColor(options))
     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=groundRough;')
     .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+(low?'':NORMAL))

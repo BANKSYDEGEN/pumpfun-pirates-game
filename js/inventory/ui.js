@@ -1,8 +1,12 @@
+import { createTradePanel } from './tradePanel.js';
+import { tradeStyle } from './tradeStyle.js';
+import { marketLimits, normalizeListings } from './trade.js';
+import { getPackPreferences, setPackPreferences } from './packPreferences.js';
 import { escHtml } from '../safe.js';
 import { itemGuide } from './itemGuide.js';
 import { packStyle } from './packStyle.js';
 import { icon, panelHtml, paintHeader, tabsHtml, itemCard, numberControls, validateFields } from './packPanel.js';
-import { cleanText, shownSlots, bindCopies, stackCopies, intInRange, available, listingPrice } from './pack.js';
+import { cleanText, shownSlots, bindCopies, stackCopies, intInRange, available } from './pack.js';
 import { formatGoldAmount } from '../goldFormat.js';
 import { domConfirm } from '../domConfirm.js'; // [pad-parity] in-page confirm (a pad can drive it)
 import { itemIconHtml } from './itemIcon.js';
@@ -176,35 +180,6 @@ html.pfp-pad #inv-panel .iv-slot.pad-focus,html.pfp-pad #inv-panel .iv-act butto
   #inv-panel .iv-slot.iv-leg[data-k^="wpn:musket:"] .iv-accpip{top:3px}
   #inv-panel .iv-slot.iv-leg[data-k^="wpn:musket:"]:has(.iv-accpip) u{clip-path:inset(50%)}
 }
-/* Trading counters are readable ledgers; standard inventory slots and drag/drop are unchanged. */
-#inv-panel:not([data-shop-mode="bag"]) .iv-box{box-sizing:border-box;width:min(820px,95vw);max-height:calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));background:linear-gradient(145deg,#293536,#121d24);border:2px solid #b38749;border-radius:14px;box-shadow:inset 0 0 0 3px #10191d,0 18px 45px #0009}
-#inv-panel:not([data-shop-mode="bag"]) .iv-head{font:700 25px/1.1 Georgia,serif;color:#f6d195;gap:9px;padding:15px}
-#inv-panel:not([data-shop-mode="bag"]) .iv-title{flex:1}
-#inv-panel:not([data-shop-mode="bag"]) .iv-head small{flex:0 1 40%;font:500 12px/1.3 system-ui,sans-serif;color:#c7d1ce}
-#inv-panel:not([data-shop-mode="bag"]) .iv-x{flex:none;border-radius:9px;border:1px solid #b38749;background:#10191f;color:#f6d195;width:44px;height:44px}
-#inv-panel:not([data-shop-mode="bag"]) .iv-tabs{padding:5px 14px;gap:6px;flex-wrap:wrap;align-items:center}
-#inv-panel:not([data-shop-mode="bag"]) .iv-tabs button,.iv-filter select{font:700 12px/1.1 system-ui,sans-serif;min-height:36px;padding:8px 10px;border:1px solid #98734c80;border-radius:8px;color:#efdbb7;background:#14212a}
-#inv-panel:not([data-shop-mode="bag"]) .iv-tabs button.on{color:#161e20;background:#e4c190;border-color:#f6d195}
-.iv-filter{display:flex;align-items:center;gap:6px;margin-left:auto;color:#aebbb8;font:600 12px/1.2 system-ui,sans-serif}
-#inv-panel:not([data-shop-mode="bag"]) .iv-grid{grid-template-columns:repeat(auto-fill,minmax(134px,1fr));grid-auto-rows:minmax(132px,auto);gap:9px;min-height:150px;padding:9px 14px 13px}
-#inv-panel:not([data-shop-mode="bag"]) .iv-slot{height:auto;min-width:0;aspect-ratio:auto;align-items:start;justify-content:start;padding:7px 9px;gap:5px;background:linear-gradient(145deg,#293b43,#16232b);border-width:1px;border-radius:10px}
-#inv-panel:not([data-shop-mode="bag"]) .iv-slot i{height:78px;width:100%;aspect-ratio:auto;flex:none;display:flex;align-items:center;justify-content:center;font-size:36px;background:radial-gradient(ellipse,#3e4e51,#19282e);border-radius:7px}
-#inv-panel:not([data-shop-mode="bag"]) .iv-slot i img{width:100%;height:100%;object-fit:contain}
-#inv-panel:not([data-shop-mode="bag"]) .iv-slot span{font:700 12px/1.2 system-ui,sans-serif;color:#f4e7ce;text-align:left;min-height:2.4em;word-break:normal;overflow-wrap:anywhere}
-#inv-panel:not([data-shop-mode="bag"]) .iv-slot em{position:static;order:3;color:#f6d195;font:700 12px/1.2 system-ui,sans-serif;padding:3px 5px;background:#152128;border-radius:6px}
-#inv-panel:not([data-shop-mode="bag"]) .iv-slot b{top:10px;bottom:auto;right:10px;padding:3px 5px;background:#10191f;color:#f6d195;border-radius:5px;font:700 12px system-ui,sans-serif}
-#inv-panel:not([data-shop-mode="bag"]) .iv-slot.sel{outline:2px solid #f6d195;outline-offset:1px}
-#inv-panel:not([data-shop-mode="bag"]) .iv-act{min-height:0;max-height:min(36dvh,235px);overflow:auto;gap:8px;background:#132129;padding:10px 14px 14px;border-color:#98734c80;color:#e8d2ac;font:500 14px system-ui,sans-serif}
-#inv-panel:not([data-shop-mode="bag"]) .iv-act:empty{display:none}
-#inv-panel:not([data-shop-mode="bag"]) .iv-act .t{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font:700 14px/1.3 system-ui,sans-serif;color:#e8d2ac}
-#inv-panel:not([data-shop-mode="bag"]) .iv-trade-preview{width:64px;height:64px;flex:none;background:#263b40;border-radius:8px;overflow:hidden;display:grid;place-items:center;font-size:30px}
-#inv-panel:not([data-shop-mode="bag"]) .iv-trade-preview i{width:100%;height:100%;display:grid;place-items:center;font-style:normal}
-#inv-panel:not([data-shop-mode="bag"]) .iv-trade-preview img{width:100%;height:100%;object-fit:contain}
-#inv-panel:not([data-shop-mode="bag"]) .iv-act button{min-height:44px;color:#172221;background:linear-gradient(#f0ce96,#c89b59);border:1px solid #f6dca8;font:750 13px/1.2 system-ui,sans-serif;border-radius:8px}
-#inv-panel:not([data-shop-mode="bag"]) .iv-act input{background:#152128;border:1px solid #b38749;color:#f6d195;font:600 14px system-ui,sans-serif}
-#inv-panel:not([data-shop-mode="bag"]) .iv-empty{font:500 15px/1.5 system-ui,sans-serif;color:#c1cfca}
-@media(max-width:650px){#inv-panel:not([data-shop-mode="bag"]) .iv-head small{display:none}#inv-panel:not([data-shop-mode="bag"]) .iv-grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(105px,auto);padding:8px 10px;gap:6px}#inv-panel:not([data-shop-mode="bag"]) .iv-slot i{height:58px}#inv-panel:not([data-shop-mode="bag"]) .iv-slot span{font-size:11px}#inv-panel:not([data-shop-mode="bag"]) .iv-head{font-size:20px;padding:10px}}
-@media(orientation:landscape) and (max-height:520px){#inv-panel:not([data-shop-mode="bag"]) .iv-box{height:auto}#inv-panel:not([data-shop-mode="bag"]) .iv-grid{grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:minmax(92px,auto);min-height:95px;padding:6px 9px}#inv-panel:not([data-shop-mode="bag"]) .iv-slot{padding:4px;gap:3px}#inv-panel:not([data-shop-mode="bag"]) .iv-slot i{height:48px}#inv-panel:not([data-shop-mode="bag"]) .iv-slot span{font-size:10px}#inv-panel:not([data-shop-mode="bag"]) .iv-act{padding:6px 9px}#inv-panel:not([data-shop-mode="bag"]) .iv-trade-preview{width:40px;height:40px}#inv-panel:not([data-shop-mode="bag"]) .iv-head{font-size:20px;padding:6px 9px}}
 
 `;
 // [inventory] equip = carry: Raul's raul/items-redo exports setCarriedWeapons({sword, musket}, src) from js/pirateGear.js (he owns the gr sync).
@@ -223,10 +198,10 @@ async function uncarry(slot, eq) { // [rare-equip] back to your WEAPON STORE pic
     if (!eq[other] && G.restoreStoreWeapons) G.restoreStoreWeapons();
     else G.setCarriedWeapons({ ...cur, [slot]: st[slot] ?? null }, eq[other] ? 'inventory' : 'profile'); } catch {} }
 export function createInventory({ pvp, toast, manualDrop = () => null, treasure = null, nearbyPlayers = () => [] }) {
-  const st = document.createElement('style'); st.textContent = CSS + packStyle; document.head.appendChild(st);
+  const st = document.createElement('style'); st.textContent = CSS + packStyle + tradeStyle; document.head.appendChild(st);
   const el = document.createElement('div'); el.id = 'inv-panel'; el.innerHTML = panelHtml();
   document.body.appendChild(el); for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev !== 'keydown' });
-  const $ = (s) => el.querySelector(s); let data = { items: [], maps: [], flags: {}, equipped: {} }, mode = 'bag', tab = 'mine', sel = null, selI = -1, listings = [], busy = false, tradeFilter = "all";
+  const $ = (s) => el.querySelector(s); let data = { items: [], maps: [], flags: {}, equipped: {} }, mode = 'bag', sel = null, selI = -1, listings = [], busy = false, limits = marketLimits();
   function infoOf(key) {
     const info = itemInfo(key); if (info?.kind !== 'parrot') return info;
     const p = (data.parrots || []).find(p => 'par:' + p.id === key) || listings.find(l => l.item === key)?.parrot;
@@ -238,7 +213,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   el.addEventListener('pointerdown', (e) => { if (e.target === el) close(); }); $('.iv-x').onclick = () => close();
   const picker = createGivePick({ pvp, nearby: nearbyPlayers, toast }); // [give-dropdown]
   const validMap = m => m && typeof m.id === 'string' && /^[a-z0-9_-]{1,80}$/i.test(m.id) && RARITIES.includes(m.tier);
-  const slots = () => [...data.items.filter(s => s && KEY_RE.test(s.item) && Number.isSafeInteger(s.qty) && s.qty>0).map(s => ({ key: s.item, qty: s.qty, tradeable: s.tradeable, info: infoOf(s.item) })).filter(s => s.info),
+  const slots = () => [...data.items.filter(s => s && KEY_RE.test(s.item) && Number.isSafeInteger(s.qty) && s.qty>0).map(s => ({ key: s.item, qty: s.qty, kit: s.kit, tradeable: s.tradeable, info: infoOf(s.item) })).filter(s => s.info),
     ...data.maps.filter(validMap).map(m => ({ chart: treasure?.describeTreasure?.(m), key: 'map:' + m.id, qty: 1, tradeable: 1, map: m, info: { ...infoOf('map:' + m.id), rarity: m.tier, name: `${m.tier.toUpperCase()} MAP` } }))];
   let group='all', query='', sort=getSort('inv'), pins=new Set(), locks=new Set(), prefFor='';
   let seq=0, revision=0, dataFor='', loading=false, failed=false, previousFocus=null;
@@ -246,20 +221,13 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   function resetAction(){
     sel=null;selI=-1;selE='';moveFrom=-1;moveAmt=0;splitAsk=false;splitTo=-1;cancel();menuClose();
   }
-  const prefKey=()=> 'pfp_inventory_tools_v1:'+who();
   function loadPrefs(){
     if(prefFor===who())return;
-    prefFor=who();pins=new Set();locks=new Set();sort=getSort('inv');
-    try {
-      const v=JSON.parse(localStorage.getItem(prefKey())||'{}');
-      if(Array.isArray(v.pins))pins=new Set(v.pins);
-      if(Array.isArray(v.locks))locks=new Set(v.locks);
-      if(['value','name','count'].includes(v.sort))sort=v.sort;
-    }catch{}
+    prefFor=who();
+    ({pins,locks,sort}=getPackPreferences(prefFor));
   }
   function savePrefs(){
-    try{localStorage.setItem(prefKey(),JSON.stringify({pins:[...pins],locks:[...locks],sort}));}
-    catch{toast('PREFERENCES WILL LAST THIS SESSION ONLY',1600);}
+    if(!setPackPreferences(who(),{pins,locks,sort}))toast('PREFERENCES WILL LAST THIS SESSION ONLY',1600);
   }
   function resetFilter(){
     group='all';query='';$('.ip-find input').value='';
@@ -283,6 +251,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   el.addEventListener('keydown',e=>{
     if(e.key==='Escape'){
       e.preventDefault();
+      if(mode!=='bag'&&trade.escape())return;
       if(menu)menuClose();
       else if(arranging()){resetAction();render();}
       else if(mode==='bag'&&(query||group!=='all')){resetFilter();resetAction();render();}
@@ -294,8 +263,9 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       if(focus.length&&e.target===focus[e.shiftKey?0:focus.length-1]){e.preventDefault();focus[e.shiftKey?focus.length-1:0].focus();}
     }
     if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+    if(mode!=='bag'&&e.key==='/'){e.preventDefault();$('.tr-tools input')?.focus();}
     if(mode==='bag'&&e.key==='/'&&!arranging()){e.preventDefault();$('.ip-find input').focus();}
-    const node=e.target.closest?.('.iv-slot[data-i],.iv-slot[data-e],.iv-slot[data-acc]');
+    const node=e.target.closest?.('.iv-slot[data-i],.iv-slot[data-e],.iv-slot[data-acc],.tr-tile');
     if(node&&(e.key==='Enter'||e.key===' ')){e.preventDefault();node.click();return;}
     if(!/^Arrow(Left|Right|Up|Down)$/.test(e.key))return;
     const tab=e.target.closest?.('[data-group]');
@@ -384,10 +354,6 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     else { if (part < A.n) return false; order[a] = B; order[b] = A; }
     if(sort!=='default'){sort=setSort('inv','default');savePrefs();} resetFilter(); saveOrder(); return true; }
   const isIsl = (s) => s?.info?.kind === 'island';
-  const categoryOf = i => ({fish:'fish', valuable:'treasure', map:'treasure', weapon:'weapon', gunacc:'weapon', part:'weapon', parrot:'pet', dup:'cosmetic', island:'goods'}[i?.kind] || 'other');
-  const tradeMatches = i => tradeFilter === 'all' || categoryOf(i) === tradeFilter;
-  const shopTakes = (s) => isIsl(s) ? (mode === 'fish' || mode === 'antiques' ? !!s.info.sell?.[mode] : true) : mode === 'fish' ? s.info.kind === 'fish' : mode === 'antiques' ? s.info.kind !== 'fish' && (s.info.antiques | 0) > 0 : true;   // [ruins] 0-price items (shards, gun parts) stay out of the Trader grid
-  const price = (s) => isIsl(s) ? (s.info.sell?.[mode] | 0) : mode === 'fish' ? s.info.fish : mode === 'antiques' ? s.info.antiques : 0;
   const sellOn = () => mode === 'fish' ? !!data.flags.fish_sell : mode === 'antiques' ? !!data.flags.antiques_sell : false;
   function collectionPanel(slot) {
     const rows=collectionRows(data,slot),n=rows.filter(row=>row.copy).length;
@@ -442,7 +408,8 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         const m=await pvp()?.inv?.call('mkt_browse');
         if(stale())return null;
         if(!m?.ok||!Array.isArray(m.listings)){failed=true;return r;}
-        rows=sortListings(m.listings.filter(l=>l&&(/^map:[a-z0-9_-]+$/i.test(l.item)||KEY_RE.test(l.item))&&/^\d+$/.test(String(l.id))));
+        limits=marketLimits(m.limits);
+        rows=sortListings(normalizeListings(m.listings,itemInfo));
       }
       if(dataFor!==identity){restored=false;legacyMigrated=false;setGunInstances([]);resetAction();}
       else if(arranging()||dr||menu)resetAction();
@@ -481,25 +448,27 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     const lastTop=$('.iv-grid').scrollTop;
     el.dataset.shopMode = mode;
     el.dataset.showCompanion = String((group==='all'||group==='crew')&&(!query||'pilly companion'.includes(query.toLowerCase())));
-    const title = { bag: 'Inventory', fish: 'FISH MARKET', antiques: 'TREASURE TRADER', market: 'MARKETPLACE' }[mode]; $('.iv-title').textContent = title;
     const bagState = { owner: !!data.owner, name: pvp()?.name };
     const haulUsed = countBackpackSlots(data.items || [], data.equipped || {});
     const meter = slotMeterText(haulUsed, bagState);
     const meterEl = $('.iv-slots');
     if (BAGCAP_ON && mode === 'bag') { meterEl.hidden = false; meterEl.textContent = meter.text; meterEl.className = 'iv-slots ' + meter.level; }
     else meterEl.hidden = true;
-    if(mode==='bag')paintHeader(el,meter,pvp()?.gold??pvp()?.profile?.gold);
-    $('.iv-head small').textContent = mode === 'bag' ? `${count()} items` : mode === 'market' ? (data.flags.market ? 'Browse listings or sell your own items' : 'Marketplace closed') : sellOn() ? 'Select an item to sell' : 'This counter is not buying yet';
-    $('.iv-tabs').innerHTML = mode === 'market' ? `<button data-t="browse" class="${tab === 'browse' ? 'on' : ''}">FOR SALE</button><button data-t="mine" class="${tab === 'mine' ? 'on' : ''}">SELL YOURS</button>` : '';
-    if (mode !== 'bag') {
-      const groups = mode === 'market' && tab === 'browse' ? listings.map(l=>infoOf(l.item)) : slots().filter(shopTakes).map(s=>s.info);
-      const categories = [...new Set(groups.map(categoryOf))];
-      if (!categories.includes(tradeFilter)) tradeFilter = 'all';
-      const labels={fish:'Fish',treasure:'Treasure & maps',weapon:'Weapons & parts',pet:'Pets',cosmetic:'Cosmetics',goods:'Island goods',other:'Other'};
-      $('.iv-tabs').innerHTML += '<label class="iv-filter">Category <select aria-label="Item category"><option value="all">All items</option>' + categories.map(k=>`<option value="${k}"${tradeFilter===k?' selected':''}>${labels[k]}</option>`).join('')+'</select></label>';
-      $('.iv-filter select').onchange = e => { tradeFilter=e.target.value; sel=null; render(); };
+    const g = $('.iv-grid');
+    if(mode!=='bag'){
+      trade.render({mode,revision,who:who(),data,slots:slots(),listings,limits,pins,locks,
+        meter,showMeter:BAGCAP_ON,ready:!failed&&!loading&&dataFor===who(),sellOn:sellOn()});
+      if(within&&!focus.isConnected)g.querySelector('.sel')?.focus?.({preventScroll:true});
+      return;
     }
-    if(mode==='bag'){
+    $('.iv-title').textContent='Inventory';
+    $('.ip-brand').innerHTML=icon('bag');
+    $('.iv-x').setAttribute('aria-label','Close inventory');
+    $('.iv-act').setAttribute('aria-label','Item details');
+    g.setAttribute('aria-label','Inventory slots');
+    paintHeader(el,meter,pvp()?.gold??pvp()?.profile?.gold);
+    $('.iv-head small').textContent=`${count()} items`;
+    {
       const moving=arranging();
       if(moving)resetFilter();
       $('.iv-tabs').setAttribute('role','tablist');
@@ -507,22 +476,11 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       $('.ip-sort select').value=moving?'default':sort;
       for(const field of el.querySelectorAll('.ip-tools input,.ip-tools select'))field.disabled=moving;
       $('.ip-find input').value=query;
-    }else $('.iv-tabs').removeAttribute('role');
-    $('.iv-tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
-      if(b.dataset.group){filter(b.dataset.group,query,sort);return;}
-      tab=b.dataset.t; tradeFilter='all';resetAction();render();
-    });
-    const g = $('.iv-grid');
-    if (mode === 'market' && tab === 'browse') {
-      const shown = listings.filter(l=>tradeMatches(infoOf(l.item)));
-      g.innerHTML = shown.length ? shown.map(l => { const i = infoOf(l.item) || { icon: '❔', name: l.item, rarity: 'common' };
-        return `<div class="iv-slot${sel === 'L' + l.id ? ' sel' : ''}" data-l="${l.id}" role="button" tabindex="0" aria-pressed="${sel === 'L' + l.id}" style="border-color:${RARITY_COLOR[i.rarity] || '#6b4a24'}"><em>${formatGoldAmount(l.price)} Booty</em>${icoHtml(l.item, i)}<span>${i.kind ? shortName(i) : i.name}</span><b>${l.qty > 1 ? '×' + l.qty : ''}</b></div>`; }).join('') : '<div class="iv-empty">No listings in this category</div>';
-      g.querySelectorAll('[data-l]').forEach(d => d.onclick = () => { sel = 'L' + d.dataset.l; render(); });
-    } else {
-      const list = slots().filter(s=>shopTakes(s) && (mode === 'bag' || tradeMatches(s.info))); if (mode === 'fish' || mode === 'antiques') list.sort((a, b) => (price(a) - price(b)) || shortName(a.info).localeCompare(shortName(b.info))); // [v240] cheapest first (BANKSY's shop rule)
-      if(mode!=='bag')g.innerHTML = list.length ? list.map(s => `<div class="iv-slot${sel === s.key ? ' sel' : ''}" data-k="${s.key}" role="button" tabindex="0" aria-pressed="${sel === s.key}" style="border-color:${RARITY_COLOR[s.info.rarity] || '#6b4a24'}">${s.info.kind === 'weapon' && data.equipped?.[s.info.slot] === s.key ? '<i class="iv-eq" title="primary">✓</i>' : ''}${mode !== 'bag' && mode !== 'market' ? `<em>${formatGoldAmount(price(s))} Booty</em>` : ''}${icoHtml(s.key, s.info)}<span>${shortName(s.info)}</span><b>${s.qty > 1 ? '×' + s.qty : ''}</b></div>`).join('')
-        : `<div class="iv-empty">${mode === 'fish' ? 'no fish yet · cast a line at Grandpa Gill\'s dock' : mode === 'bag' ? 'empty · dig treasure, fish, explore the island' : 'nothing this shop buys'}</div>`;
-      if (mode === 'bag') { el.classList.toggle('iv-moving', moveFrom !== -1);
+    }
+    $('.iv-tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>filter(b.dataset.group,query,sort));
+    {
+        const list=slots();
+        el.classList.toggle('iv-moving', moveFrom !== -1);
         const all=layout(list), byKey=new Map(list.map(s=>[s.key,s]));
         const rows=shownSlots(all,{group,query,sort:arranging()?'default':sort,pins,guide:itemGuide});
         const selected=rows.find(({v,i})=>v&&i===selI&&v.s.key===sel);
@@ -581,23 +539,13 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
           if (d.dataset.k) { splitAsk=false;moveFrom=-1;sel = d.dataset.k; selI = -2; selE = tg.e; render(); } });
         g.oncontextmenu = (e) => { const d = e.target.closest?.('[data-k][data-i]'); if (!d) return; e.preventDefault(); itemMenu(+d.dataset.i, e.clientX, e.clientY); };
         dragSetup(g);
-      } else { el.classList.remove('iv-moving'); g.classList.remove('iv-has-eqs'); g.querySelectorAll('[data-k]').forEach(d => d.onclick = () => { sel = d.dataset.k; render(); }); }
     }
-    if(mode!=='bag'){
-      g.querySelectorAll('[data-k],[data-l]').forEach(d=>d.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();d.click();} });
-    }
-    if(mode!=='bag'){g.oncontextmenu=null;g.classList.remove('iv-has-eqs');}
     actions();enhanceActions();
     g.scrollTop=lastTop;
     if(within&&!focus.isConnected&&!splitAsk){
       const next=active.i!=null?g.querySelector('[data-i="'+active.i+'"]'):
         active.group?$('.iv-tabs .on'):g.querySelector('.sel');
       next?.focus?.({preventScroll:true});
-    }
-    if(mode!=='bag'&&sel){
-      const l=sel.startsWith('L')? listings.find(x=>'L'+x.id===sel):null;
-      const item=l? {key:l.item,info:infoOf(l.item)} : slots().find(x=>x.key===sel);
-      if(item?.info){ const title=$('.iv-act .t'); if(title){ const icon=document.createElement('div'); icon.className='iv-trade-preview';icon.innerHTML=icoHtml(item.key,item.info);title.prepend(icon); } }
     }
     try { dispatchEvent(new CustomEvent('pfp-inv-render', { detail: { el, mode } })); } catch {} // [v349 money-makers] ISLAND GOODS strip + SELL
   }
@@ -630,7 +578,6 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     const a=$('.iv-act');
     a.scrollTop=0;
     const s=picked(),guarded=locks.has(sel);
-    if(sel&&mode!=='bag'&&!s&&!sel.startsWith('L')){resetAction();a.innerHTML='';return;}
     if(mode==='bag'&&!s){
       a.innerHTML='<div class="ip-blank">'+icon('bag')+'<p>'+(query||group!=='all'?'Try a different category or search term.':'Fish, explore ruins or open a treasure chart to fill your pack.')+'</p></div>';return;
     }
@@ -665,19 +612,14 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         if(k==='salvage')labels[k]='Salvage · +'+SALVAGE_PARTS[s.info.rarity]+' parts';
         if(labels[k])b.textContent=labels[k];
       }
-    }else if(guarded&&s&&mode!=='bag'){
-      const note=document.createElement('small');note.className='iv-note';note.textContent='Protected here · unlock this item in your inventory first.';a.appendChild(note);
     }
     if(!s)return;
     numberControls(a);
-    validateFields(a,s&&(mode==='fish'||mode==='antiques')?price(s):0);
+    validateFields(a);
   }
   function actions() {
     const a = $('.iv-act');
     if (a.querySelector('.iv-guide')) a.scrollTop = 0;
-    if (sel && sel.startsWith('L')) { const l = listings.find(x => 'L' + x.id === sel); if (!l) { a.innerHTML = ''; return; } const i = infoOf(l.item) || { name: l.item };
-      a.innerHTML = `<div class="t">${i.name}${l.qty > 1 ? ' ×' + l.qty : ''} · <b>${formatGoldAmount(l.price)} Booty</b> · from ${escHtml(l.seller)}</div>` + (l.mine ? '<button data-a="cancel">TAKE BACK</button>' : `<button data-a="buy"${data.flags.market ? '' : ' disabled'}>BUY</button>`);
-      bind(a, { buy: () => run('mkt_buy', { listing: l.id }, `BOUGHT ${i.name}`), cancel: () => run('mkt_cancel', { listing: l.id }, 'BACK IN YOUR INVENTORY') }); return; }
     const s = picked(); if (!s) { a.innerHTML = mode === 'bag' ? '<div class="t">tap an item</div>' : ''; return; }
     if(mode==='bag'&&moveFrom===-2){
       a.innerHTML='<div class="t">Choose an open slot for '+s.info.name+'</div><button data-a="cancelmove">Cancel</button>';
@@ -691,16 +633,6 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     const slotN=mode==='bag'&&selI>=0&&view[selI]?.s?.key===s.key?view[selI].n:s.qty;
     const limit=available(s,slotN,mode);
     const n = limit > 1 ? `<input class="n" type="number" min="1" max="${limit}" value="1" aria-label="quantity">` : '', locked = !limit;
-    if (isIsl(s) && (mode === 'fish' || mode === 'antiques')) { const where = Object.keys(s.info.sell || {}).map(k => ({ fish: 'Fish Market', antiques: 'Treasure Trader', rum: 'Rum Imports' })[k]).join(' / ');
-      let ih = `<div class="t">${s.info.name}${s.qty > 1 ? ' ×' + s.qty : ''} <small>· ${s.info.rarity} · island good · sells at ${where}</small></div>`;
-      ih += `${s.qty > 1 ? `<input class="n" type="number" min="1" max="${Math.max(1,limit)}" value="${Math.max(1,limit)}" aria-label="quantity">` : ''}<button data-a="isell"${!limit?' disabled':''}>SELL · ${formatGoldAmount(price(s))} Booty each</button>`;
-      a.innerHTML = ih; const iq = () => intInRange(a.querySelector('.n')?.value??1,1,limit);
-      bind(a, { move: () => { moveFrom = selI >= 0 && order?.[selI]?.k === s.key ? selI : (order || []).findIndex(e => e?.k === s.key); moveAmt = 0; render(); }, split: () => { splitAsk = true; splitTo = -1; render(); },
-        isell: async () => { if(!canAct()||!iq()||!globalThis.PFP_MM?.isl?.sell)return;
-          busy=true;showStatus();
-          try{await globalThis.PFP_MM.isl.sell(s.info.id,iq(),mode);resetAction();}
-          catch{toast('SALE NOT CONFIRMED · CHECK YOUR HAUL',2200);}
-          finally{await refresh();busy=false;showStatus();} } }); return; }
     // Tap-to-equip must select the same instance as dragging, especially
     // when two weapons share a legendary name and level but different mods.
     const selectedGun = s.info.slot === 'musket' && selI >= 0 && order?.[selI]?.k === s.key && gunOfBag(selI);
@@ -731,8 +663,6 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       if (s.map) h += '<button data-a="open">OPEN MAP</button>';
       if (s.info.kind === 'weapon') h += !selectedGun?.gid && data.equipped[s.info.slot] === s.key ? `<button disabled>✓ PRIMARY ${s.info.slot.toUpperCase()}</button><button data-a="unequip">USE STORE ${s.info.slot.toUpperCase()}</button>` : `<button data-a="equip">USE AS PRIMARY ${s.info.slot.toUpperCase()}</button>`; // [rare-equip]
       h += `${single(s.key) || s.info.kind === 'weapon' ? '' : n}<button data-a="give"${!data.flags.gift ? ' disabled' : ''}>GIVE TO A PIRATE ▾</button>${manualDrop()?.canDrop?.() && !s.map && s.info.kind !== 'parrot' && s.tradeable && !Object.values(data.equipped || {}).includes(s.key) ? '<button data-a="drop">DROP…</button><small class="iv-note">Anyone can pick it up · gone forever after 5 minutes</small>' : ''}${note}`; } // [v335] t1783u + [v350 t1839u] notes after GIVE so buttons share one row
-    else if (mode === 'market') h += `${n}<input class="pr" type="number" min="${MARKET.minPrice}" max="${MARKET.maxPrice}" placeholder="price" aria-label="price"><button data-a="list"${locked || !data.flags.market ? ' disabled' : ''}>LIST</button>`;
-    else h += `${n}<button data-a="sell"${locked || !sellOn() ? ' disabled' : ''}>SELL · ${formatGoldAmount(price(s))} Booty each</button>`;
     a.innerHTML = h; const q = () => intInRange(a.querySelector('.n')?.value??1,1,limit);
     bind(a, { move: () => { moveFrom = selI >= 0 && order?.[selI]?.k === s.key ? selI : (order || []).findIndex(e => e?.k === s.key); moveAmt = 0; render(); }, // [inv-arrange] tap-then-tap (phones, controller A)
       split: () => { splitAsk = true; splitTo = -1; render(); },
@@ -760,9 +690,39 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         catch{toast('DROP NOT CONFIRMED · CHECK YOUR HAUL',2200);}finally {await refresh();busy=false;showStatus();}
       },
       give: () => { const wpn = s.info.kind === 'weapon'; giveTo(s, wpn ? 1 : q(), wpn && s.info.slot === 'musket' ? (selI >= 0 ? gunOfBag(selI) : null) : null); },
-      sell: () => q()&&run('inv_sell', { item: s.key, qty: q(), shop: mode }, (r) => (window.dispatchEvent(new CustomEvent('pfp-sold', { detail: { item: s.key, shop: mode, gold: r.gold | 0 } })), `SOLD · +${formatGoldAmount((r.gold | 0))} Booty${r.mult > 1 ? `<br><small>pet bonus ×${(+r.mult).toFixed(2)}</small>` : ''}`)),
-      list: () => q()&&listingPrice(a.querySelector('.pr').value)&&run('mkt_list', { item: s.key, qty: q(), price: +(a.querySelector('.pr').value || 0) | 0 }, 'LISTED ON THE MARKETPLACE') });
+    });
   }
+  const trade=createTradePanel(el,{
+    infoOf,art:icoHtml,shortName,refresh,canAct,
+    readGold:()=>pvp()?.gold??pvp()?.profile?.gold,
+    current:(name,version)=>el.classList.contains('on')&&mode!=='bag'&&who()===name&&revision===version,
+    submit:async(action,s,q)=>{
+      if(!canAct())return false;
+      if(action==='isell'){
+        const player=who();
+        busy=true;showStatus();
+        try{
+          const result=await globalThis.PFP_MM?.isl?.sell?.(s.info.id,q.count,mode);
+          if(player!==who())return false;
+          if(result?.ok)trade.committed();
+          else if(!result)toast('SALE NOT CONFIRMED · CHECK YOUR HAUL',2200);
+          return !!result?.ok;
+        }catch{toast('SALE NOT CONFIRMED · CHECK YOUR HAUL',2200);return false;}
+        finally{if(player===who())await refresh();busy=false;showStatus();}
+      }
+      const shop=mode;
+      const commands={
+        sell:['inv_sell',{item:s.key,qty:q.count,shop},r=>{
+          window.dispatchEvent(new CustomEvent('pfp-sold',{detail:{item:s.key,shop,gold:r.gold|0}}));
+          return `SOLD · +${formatGoldAmount(r.gold)} Booty${r.mult>1?`<br><small>pet bonus ×${(+r.mult).toFixed(2)}</small>`:''}`;
+        }],
+        list:['mkt_list',{item:s.key,qty:q.count,price:q.amount},'LISTED ON THE MARKETPLACE'],
+        buy:['mkt_buy',{listing:s.listing?.id},'BOUGHT '+escHtml(s.name)],
+        cancel:['mkt_cancel',{listing:s.listing?.id},'BACK IN YOUR INVENTORY']
+      };
+      return run(...commands[action]);
+    }
+  });
   function parrotLvUi(info) {
     const gold = pvp()?.gold ?? pvp()?.profile?.gold, u = parrotUpgradeState(info.xp, gold);
     return { btn: u.max ? '<button disabled>MAX LEVEL · LV 10</button>' : `<button data-a="parrotupgrade"${u.can && !busy ? '' : ' disabled'}>${itemIconHtml({ icon: '🍎', iconImage: treatArt })} UPGRADE · TREAT +100 XP · ${formatGoldAmount(u.cost)} Booty</button>`,
@@ -828,10 +788,11 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       if(!r?.ok){
         const why=WHY[r?.why||r?.error]||'CHANGE NOT CONFIRMED · CHECK YOUR HAUL';
         toast(why,2200);
-        if(!r||['offline','gone','not enough','not yours'].includes(r.why||r.error))await refresh();
+        if(!r||action.startsWith('mkt_')||['offline','gone','not enough','not yours'].includes(r.why||r.error))await refresh();
         return action==='inv_gift'?why:false;
       }
       accepted=true;
+      if(action==='inv_sell'||action.startsWith('mkt_'))trade.committed();
       toast(typeof okMsg==='function'?okMsg(r):okMsg,2400);
       resetAction();await refresh();
       if(action!=='inv_equip')Promise.resolve(treasure?.refresh?.()).catch(()=>{});
@@ -877,7 +838,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     menu.addEventListener('pointerdown', (e) => e.stopPropagation()); setTimeout(() => addEventListener('pointerdown', menuClose, { once: true }), 0); }
   function menuClose() { menu?.remove(); menu = null; }
   function open(m='bag'){
-    tradeFilter='all';mode=m;tab=m==='market'?'browse':'mine';
+    mode=m;prefFor='';trade.reset();
     resetFilter();resetAction();loadPrefs();
     if(dataFor&&dataFor!==who()){
       data={items:[],maps:[],flags:{},equipped:{}};listings=[];view=[];order=null;
@@ -888,7 +849,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     $('.iv-box').setAttribute('tabindex','-1');$('.iv-box').focus({preventScroll:true});refresh();
   }
   function close(){
-    picker.close();resetAction();el.classList.remove('on');
+    trade.closed();picker.close();resetAction();el.classList.remove('on');
     if(previousFocus?.isConnected)previousFocus.focus?.({preventScroll:true});
     previousFocus=null;
   }

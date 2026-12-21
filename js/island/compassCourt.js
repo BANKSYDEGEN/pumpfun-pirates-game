@@ -15,7 +15,11 @@ function pavers(art,x0,x1,z0,z1,rows,w,y,omit) {
     for(let x=x0-(j%2)*w*.5,i=0;x<x1-.05;x+=w,i++){
       const a=Math.max(x,x0)+gap,b=Math.min(x+w,x1)-gap;
       if(b<=a||omit?.(a,b,z,z+dz))continue;
-      art.top(a,b,z+gap,z+dz-gap,y,faces[(j*j+3*i+j*i)%faces.length]);
+      // Vary adjacent blocks independently. A linear palette cycle used
+      // to collapse into a single solid stripe every sixth course.
+      let hash=Math.imul(i+1,0x9e3779b1)^Math.imul(j+1,0x85ebca6b);
+      hash=Math.imul(hash^(hash>>>16),0x7feb352d);
+      art.top(a,b,z+gap,z+dz-gap,y,faces[(hash>>>8)%faces.length]);
     }
   }
 }

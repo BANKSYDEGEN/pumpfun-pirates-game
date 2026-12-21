@@ -314,12 +314,7 @@ export function dockWoodMaterial(low, near = false, ultra = gfxFlags.ultra) {
     s.vertexShader = s.vertexShader.replace('vLibC = vec2(floor(c * 0.5), mod(c, 2.0)); }', `
       vLibC = vec2(floor(c * 0.5), mod(c, 2.0));
       if (abs(vLibC.x - ${LIB_ID.planks_weathered}.0) < 0.25) {
-        // On the walk surface, longer runs and offset grain break up
-        // repeated knots without bending the lines between boards.
-        if (vLibN.y > 0.8) {
-          if (vLibC.y > 0.5) vLibP.z = vLibP.z * 0.61 + 0.57 * sin(vLibP.x * 0.89);
-          else vLibP.x = vLibP.x * 0.61 + 0.57 * sin(vLibP.z * 0.89);
-        }
+        // Per-chunk grain and grain offset now come from libTri.
         #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
         float silver = dot(vColor.rgb, vec3(0.2126, 0.7152, 0.0722));
         vColor.rgb = mix(vColor.rgb, silver * vec3(1.13, 1.02, 0.85), 0.26);
