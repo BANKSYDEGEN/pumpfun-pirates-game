@@ -16,6 +16,7 @@ import { hillGardens, treeBases } from '../courtGarden.js';
 //     valley trail below keeps 12+ m of headroom and still runs to the beach. D3's gorge bridge is untouched.
 // &roundabout=0 (areas/index.js) = none of this: the old gate, steps and dip path exactly.
 import { buildCourtDetails, buildClimbInlay, courtSeats, yardFlag } from '../compassCourt.js';
+import { CLIMB_BEZIER } from '../crimsonRoute.js';
 import { buildCottageClimb } from '../cottageClimb.js';
 import { buildCastleApron } from '../castleAscent.js';
 import { COLISEUM_ON, castleSample, CASTLE_RAMP_HW, inFoot } from '../coliseum.js';
@@ -213,7 +214,7 @@ const uEdge = (s) => { const z = cheek(s, 0)[1]; return z < PZ0 - 0.25 ? 0 : (z 
 // PATH deck (foot.js pathDeckY: the line through every tread centre), low walls + coping follow the curve flush with the treads (colliders = the
 // walls only), lantern piers top + bottom and wall lanterns on the way. The wedge between the plaza's S wall and the stair = a planted bed.
 // (&rbblend=0 = the v214 two-flight stairs below, untouched.)
-export const CLIMB = (() => { const P = [[-428.5, -100], [-414.6, -101.68], [-417.76, -116.58], [-413.49, -123.34]];   // cubic Bezier: P3 = trail A 45 m from the gate (3 m before the ford footbridge), P2 on its tangent
+export const CLIMB = (() => { const P = CLIMB_BEZIER;   // cubic Bezier: P3 = trail A 45 m from the gate (3 m before the ford footbridge), P2 on its tangent
   const B = (t) => { const m = 1 - t; return [0, 1].map(j => m * m * m * P[0][j] + 3 * m * m * t * P[1][j] + 3 * m * t * t * P[2][j] + t * t * t * P[3][j]); };
   const raw = [B(0)], rs = [0]; for (let i = 1; i <= 800; i++) { const q = B(i / 800); rs.push(rs[i - 1] + Math.hypot(q[0] - raw[i - 1][0], q[1] - raw[i - 1][1])); raw.push(q); }
   const L = rs[800], at = (s) => { if (s <= 0) { const [x, z] = raw[0], [x1, z1] = raw[4], n = Math.hypot(x1 - x, z1 - z); return [x + (x1 - x) / n * s, z + (z1 - z) / n * s]; }
@@ -431,7 +432,19 @@ export default {
     for (const s of RT.stairs || []) if (OLD_STAIRS(s)) { s.prof = s.prof.map(() => -60); s.low = s.low.map(() => -61); }
     { const gone = (RT.walls || []).filter(w => w.x > -433 && w.x < -414 && w.z > -119 && w.z < -94); RT.walls = (RT.walls || []).filter(w => !gone.includes(w));   // his retaining walls there: mesh + collider
       RB_STATS.wallsOff = collidersOff?.((o) => o.t === 1 && gone.some(w => Math.abs(o.x - w.x) < 1e-6 && Math.abs(o.z - w.z) < 1e-6)) ?? 0; }
-    { const l = (RT.lamps || []).find(q => q.k === 0); if (l && l.x > PX0 && l.x < PX1 && l.z > PZ0 && l.z < PZ1) { l.y = Y; l.onWall = false; RB_STATS.lamps.push(0); } }   // lamp 0 now stands on the plaza
+    { const l = (RT.lamps || []).find(q => q.k === 0); if (l && l.x > PX0 && l.x < PX1 && l.z > PZ0 && l.z < PZ1) { l.y = Y; l.onWall = false; RB_STATS.lamps.push(0);
+        if (RBB_ON) {
+          // The old marker stood inside a court bench. Move its prompt,
+          // collision and post as a unit and keep its saved obstacle key.
+          const ox=l.x,oz=l.z;
+          collidersOff?.(o=>o.t===0 && Math.abs(o.x-ox)<1e-6 && Math.abs(o.z-oz)<1e-6);
+          l.x=-427.62; l.z=-95.19;
+          const ob=h.addCirc(l.x,l.z,.3);
+          if(ob) Object.assign(ob,{ox,oz});
+          const prompt=h.INTERACT.find(q=>q.id==='route_lamp_0');
+          if(prompt) { prompt.x=l.x; prompt.z=l.z+1.53; }
+        }
+       } }   // lamp 0 now stands on the plaza
     if (RBB_ON) { const l = (RT.lamps || []).find(q => q.k === 1), C = CLIMB, [px, pz] = C.side(C.L, -C.wall);   // [stairs2] lamp 1 stood 0.7 m from the Climb's inner foot pier: 1.4 m on down the trail
       if (l && Math.hypot(l.x - px, l.z - pz) < 1.3) { const ox = l.x, oz = l.z, ux = Math.sin(l.yaw), uz = Math.cos(l.yaw); collidersOff?.((o) => o.t === 0 && Math.abs(o.x - ox) < 1e-6 && Math.abs(o.z - oz) < 1e-6);
         // Keep the Lamplighter post, prompt and collider together on the

@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
 import { VENDORS, GEAR_ITEMS, gearStoreForSlot } from '../js/shopCatalog.js';
-import { STOREFRONTS, SHOPS_OUTSIDE, FACADE_LZ, buildPlazaV2, signList } from '../js/island/plazaTown.js';
+// The 12 m fallback shell remains available on the legacy row.
+globalThis.location = new URL('http://localhost/?village=0&tradehalls=0&shopsglb=0');
+const { STOREFRONTS, SHOPS_OUTSIDE, FACADE_LZ, buildPlazaV2, signList } = await import('../js/island/plazaTown.js');
+delete globalThis.location;
 const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 test('old crew building is one Accessories store; clothing sells only tops, pants and shoes', () => {
   const s = STOREFRONTS.find(s => s.id === 'shop_crew'); assert.equal(s.vendor, 'accessories'); assert.equal(s.name, 'ACCESSORIES STORE'); assert.ok(s.walkIn); assert.ok(!SHOPS_OUTSIDE.has(s.id));
@@ -22,7 +25,7 @@ test('walk from plaza through the actual open door to the counter prompt without
   // here the &shopsglb=0 fallback shell: the prompt must still be reachable through the one wide door
   const boxes = [], circles = [];
   const noop = () => {};
-  buildPlazaV2({ k: { at: (m,fn) => fn(), add: g => g.dispose() }, W: (k, g) => g.dispose(), box: (...a) => new THREE.BoxGeometry(...a), cyl: (...a) => new THREE.CylinderGeometry(...a),
+  buildPlazaV2({ k: { detail: (_n,fn) => fn(), at: (m,fn) => fn(), add: g => g.dispose() }, W: (k, g) => g.dispose(), box: (...a) => new THREE.BoxGeometry(...a), cyl: (...a) => new THREE.CylinderGeometry(...a),
     M: () => new THREE.Matrix4(), at: (x,z,y,fn) => fn(), barrel: noop, crate: noop, sacks: noop, torchPost: noop, stall: noop,
     addBox: (x,z,w,d,yaw) => boxes.push({x,z,w,d,yaw}), addCirc: (x,z,r) => circles.push({x,z,r}), T: (x,z) => [x,z], F: () => 0, A: {}, low: true,
     C: { SHUTTER: [0,0,0,0], ROOFS: [0,0,0,0] }, yaw0: 0, deckY: 0 });

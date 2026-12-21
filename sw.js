@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v877'; // Coliseum architecture and spectator stands.
+const VERSION = 'pfp-v878'; // Crimson Trail and Harbor Shops redesign.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -252,6 +252,8 @@ const SHELL = [
   "./js/island/coliseum.js", "./js/island/coliseumBowl.js", "./js/island/coliseumFinish.js", "./js/island/coliseumHall.js", "./js/island/coliseumStands.js",
   "./js/island/crownStair.js", "./js/island/areas/cottageWalks.js", "./js/island/areas/cottageArchitecture.js", "./js/island/areas/cottageJoinery.js", "./js/island/areas/cottageBatch.js", "./js/island/areas/cottageWell.js", "./js/island/areas/cottagePlanting.js", "./js/island/areas/cottageCourt.js",
   "./js/island/areas/index.js", "./js/island/areas/common.js", "./js/island/areas/flags.js", "./js/island/areas/lagoon.js", "./js/island/areas/lagoonDock.js", "./js/island/areas/lagoonArt.js", "./js/island/areas/fishing2.js", "./js/island/areas/fishTune.js", "./js/island/areas/jungle.js", "./js/island/areas/route.js", "./js/island/areas/ropeBridge.js", "./js/island/areas/fort.js", "./js/island/areas/hillRound.js", "./js/island/areas/fountainCourt.js", "./js/island/areas/cottages.js", // [v150] island rework areas (lagoon v150, jungle v151)
+  "./js/island/atelierHall.js", "./js/island/exchangeHall.js", "./js/island/fishHall.js", "./js/island/shipwrightHall.js",
+  "./js/island/tradeConfig.js", "./js/island/tradeFigures.js", "./js/island/tradeKit.js", "./js/island/tradeRow.js",
   "./js/island/plazaTown.js", // [Timothy] ?plaza=2 harbor town blockout (foot.js imports it)
   "./js/island/battery.js", // [Timothy] headland battery: ramp, gun deck, guns (foot.js imports it)
   "./js/island/plazaShops.js", "./js/island/plazaMannequins.js", "./js/island/casino.js", "./js/island/casinoLazy.js", "./js/island/casinoData.js", "./js/casino/engine.js", "./js/casino/ui.js", "./js/casino/liveRoulette.js", "./js/casino/liveView.js", "./js/casino/liveStore.js", "./js/casino/liveTable.js", "./js/island/liveWheel.js", "./js/island/decorChips.js", "./js/island/table3d.js", "./js/casino/wheelPhysics.js", "./js/casino/theme.js", // [Timothy] Blender storefronts + battery loader
@@ -263,6 +265,8 @@ const SHELL = [
   "./js/island/kit.js",
   "./js/island/look.js",
   "./js/island/ground.js",
+  "./js/island/crimsonRoute.js", "./js/island/crimsonSurface.js",
+  "./js/island/crimsonVerge.js", "./js/island/crimsonPennants.js",
   "./js/island/surfaceWeather.js", "./js/island/surfaceShelter.js",
   "./js/island/townkit.js",
   "./js/config.js",

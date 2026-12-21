@@ -100,7 +100,7 @@ function declarations(low) {
   return `
 uniform highp sampler2DArray uGround;
 uniform float uGroundReady;
-varying vec3 vOP; varying vec3 vON; varying vec4 vW0; varying vec4 vW1;
+varying vec2 vCrimson; varying vec3 vOP; varying vec3 vON; varying vec4 vW0; varying vec4 vW1;
 struct Stratum { vec3 pigment; vec3 slope; float height; };
 vec3 groundFetch(vec2 p,float l,vec2 dx,vec2 dy){
   return textureGrad(uGround,vec3(p,l),dx,dy).rgb;
@@ -187,6 +187,14 @@ if(uGroundReady>.5){
   float rock=vW1.x+vW1.y;
   float roadEdge=smoothstep(.17,.83,roadWeight+scatter*roadWeight*(1.-roadWeight));
   float pave=mix(vW1.z,1.,roadEdge);
+  // Cart wheels have polished two pale tracks through the iron-rich
+  // setts. Leaf mould and laterite break through at the softer edges.
+  float crossTrail=abs((vCrimson.x-.5)*25.5+.22*(stain.g-.5)+.08*speck);
+  float trail=vCrimson.y*(1.-smoothstep(2.55,4.18,crossTrail+scatter*.68))
+      *smoothstep(.15,.82,roadWeight)*smoothstep(.79,.95,up);
+  float rut=(1.-smoothstep(.09,.37,abs(crossTrail-.95)))*trail;
+  float bank=smoothstep(1.65,3.68,crossTrail+.68*scatter)*trail;
+  float worn=trail*smoothstep(.47,.74,.54*climate.b+.33*stain.r+.13*chip.b);
   // Sharpen the walk without the hard zigzags of the 4 m paint grid.
   float earthEdge=grit*(1.-grit)*(scatter+.20*(climate.b-.5));
   grit=max(0.,grit+earthEdge);
@@ -200,6 +208,9 @@ if(uGroundReady>.5){
   rock+=scarp*.40;
   float free=1.-roadEdge;
   sand*=free;grit*=free;turf*=free;forest*=free;rock*=free;
+  float dust=clamp(.49*bank+.42*worn+.08*trail-.12*rut,0.,.68);
+  grit+=dust;
+  pave*=1.-dust;
   float moist=clamp(vW0.y/max(.001,vW0.x+vW0.y),0.,1.);
   float seep=1.-smoothstep(.34,1.41,vOP.y+.39*(stain.r-.5)+.19*speck);
   moist=max(moist,seep*smoothstep(-1.6,.06,vOP.y));
@@ -274,7 +285,11 @@ if(uGroundReady>.5){
       *smoothstep(-224.,-213.,vOP.z)*(1.-smoothstep(-69.,-57.,vOP.z));
     Stratum s=groundTile(5.,vOP,gx,gy,X,Z,mix(.434,.31,hillRoad),0.);
     vec3 paving=mix(vec3(.216,.199,.167),vec3(.34,.322,.287),climate.g);
-    addBed(sum,total,s,pave,paving,1.14);
+    vec3 redSetts=mix(vec3(.232,.105,.067),vec3(.50,.279,.154),.48*stain.g+.52*s.height);
+    paving=mix(paving,redSetts,trail*.86);
+    paving=mix(paving,vec3(.425,.285,.167),rut*.46);
+    paving=mix(paving,vec3(.119,.116,.051),bank*damp*.87);
+    addBed(sum,total,s,pave,paving,1.14-.28*rut);
   }
   float inv=1./max(.0001,total);
   float cavity=clamp(sum.height*inv,0.,1.);
@@ -334,6 +349,8 @@ normal=normalize(normal+slope*min(1.,.91/max(length(slope),1.e-5)));
 export function shadeGround(s,options) {
   const {low,coast,caustics,light}=options;
   Object.assign(s.uniforms,s.islandGround);
+  s.vertexShader='attribute vec2 aCrimson; varying vec2 vCrimson;\n'+s.vertexShader
+    .replace('#include <begin_vertex>','#include <begin_vertex>\nvCrimson=aCrimson;');
   s.fragmentShader=s.fragmentShader
     .replace('#include <common>','#include <common>\n'+declarations(low)+coast+caustics)
     .replace('#include <color_fragment>','#include <color_fragment>\n'+groundColor(options))

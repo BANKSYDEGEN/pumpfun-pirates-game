@@ -2,7 +2,8 @@
 // stones, handrails and castings. All geometry is local to the beacon.
 import * as T from 'three';
 import { toon } from './toon.js';
-const flavors = ['stone','paint','brick','slate','wood','iron','brass','copper','window','glass','rope','light','shadow'];
+const flavors = ['stone','paint','brick','slate','wood','iron','brass','copper','window','glass','rope','light','shadow',
+  'tile','cloth','plaster','marble','velvet','skin','fish','leaf','ceramic'];
 const types = Object.fromEntries(flavors.map((k,i)=>[k,i]));
 const to = new T.Vector3(), up = new T.Vector3(0,1,0);
 const scales = new T.Vector3(), orient = new T.Quaternion(), world = new T.Matrix4(), angles = new T.Euler();

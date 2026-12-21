@@ -46,10 +46,9 @@ export const along = (pts, u) => {
 
 // Mirrored from js/island/foot.js TRAIL_A / TRAIL_B (coast mode default).
 const GATE = tw(6, -205);
-const TRAIL_A_CTRL = [GATE, [-428, -100], [-380, -170], [-292, -262], [-170, -330], [-20, -400], [110, -330], [230, -262], [300, -150], [190, -100], [44, -149], [26, -151], [17, -150], [16, -144], [16, -110], [16, -82], [16, -56], [10, -44], [-30, -32], [-120, -40], [-300, -64]];
 const TRAIL_B_CTRL = [[-120, -40], [-150, 60], [-140, 170], [-100, 290], [-30, 400], [20, 500], [40, 540], [150, 420], [198, 292], [232, 252], [196, 150], [130, 150], [40, 60], [-30, -10]];
-import { gallowsTrailZ } from './island/gallowsLookout.js';
-const CRIMSON_PTS = catmull(TRAIL_A_CTRL, true, 8).map(([x,z])=>[x,gallowsTrailZ(x,z)]);
+import { crimsonWalk, crimsonSurvey } from './island/crimsonRoute.js';
+const CRIMSON_PTS = crimsonWalk(crimsonSurvey(catmull));
 const DOUBLOON_PTS = catmull(TRAIL_B_CTRL, true, 8);
 
 // plazaTown.js JETTY_LX / FACADE_LZ; cottages.js LANE; digSpots.js JUNGLE_TRAILHEAD; coliseum MAIN_GATE; fort LEG*; battery RAMP.

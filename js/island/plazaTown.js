@@ -5,6 +5,7 @@ import { BOARDWALK as BEACH_BOARDWALK, FOOT_SWIM } from './coast.js';
 import { VILLAGE_ON } from './village.js';
 import { hqParts, petShellParts, gableVertices } from '../pumpfun/model.js';
 import { HQ, HQ_WALLS, HQ_OUTWORKS, HQ_TRENCH, TOKEN_BOARD_SPOTS, PET_SHOP, PET_LOT, PET_STORE, PET_WALLS, PET_PROPS, petFloor, HQ_WALK_DECKS } from '../pumpfun/site.js';
+import { TRADE_ROW_ON, registerTradeRow } from './tradeConfig.js';
 import { SHIP_STORE, buildShipStore } from './shipStore.js';
 import { OUTFIT_STORE, outfitWalls, outfitRooms } from './outfitStore.js';   // [outfit-store] Clothes + Accessories = one building
 // [Timothy] PUMPFUN PIRATES island plaza v2 = the HERO AREA (PHASE 1 BLOCKOUT). BANKSY: "Port Royal-style harbor town", main
@@ -556,11 +557,14 @@ export function buildPlazaV2(h) {
   else camRoom({id:PET_SHOP.id,...PET_LOT.interior},4.1,petFloor(PET_LOT.lz));
   try { const t0 = performance.now(); buildVillage(h, { camRoom, Y0, C }); if (VILLAGE_ON) globalThis.__villageBuildMs = +(performance.now() - t0).toFixed(1); } catch (e) { console.warn('[post-village] build failed', e); }   // [post-village] townhouses, public hall and roads
   SHIP_STORE_PLACES.length = 0;
-  // [ship-aaa] the Blender SHIP STORE hall when it loaded, else Emerly's procedural shell; the keepers stand behind the counters either way
-  buildShipStore(h, { stoneHouse, shopWalkInCols, sign, glb: SHOPS_KIT && SHOPS_KIT.shops.ship_store, room: camRoom,
-    place: (lx, lz) => { const [x, z] = T(lx, lz); SHOP_PLACES.push({ id: SHIP_STORE.id, m: M(x, Y0, z, yaw0) }); } });
-  { const [x, z] = T(SHIP_STORE.lx, SHIP_STORE.lz); SHIP_STORE_PLACES.push(M(x, Y0, z, yaw0)); }
-  outfitStore();
+  if (TRADE_ROW_ON) registerTradeRow(h, camRoom, PLAZA_WEATHER_HALLS);
+  else {
+    // [ship-aaa] the Blender SHIP STORE hall when it loaded, else Emerly's procedural shell; the keepers stand behind the counters either way
+    buildShipStore(h, { stoneHouse, shopWalkInCols, sign, glb: SHOPS_KIT && SHOPS_KIT.shops.ship_store, room: camRoom,
+      place: (lx, lz) => { const [x, z] = T(lx, lz); SHOP_PLACES.push({ id: SHIP_STORE.id, m: M(x, Y0, z, yaw0) }); } });
+    { const [x, z] = T(SHIP_STORE.lx, SHIP_STORE.lz); SHIP_STORE_PLACES.push(M(x, Y0, z, yaw0)); }
+    outfitStore();
+  }
   for (const s of STOREFRONTS) {
     if (s.id === 'shop_ships' || s.id === 'shop_upgrades') continue; // combined shell above, never attach old baked storefronts
     if (s.part === OUTFIT_STORE.id) continue; // [outfit-store] both areas live in the one building above (outfitStore)
@@ -590,6 +594,7 @@ export function buildPlazaV2(h) {
     { const [x, z] = T(s.lx, FACADE_LZ + 1.0); addBox(x, z, s.w * 0.6 + 0.4, 1.4, yaw0); } for (const sx of [-1, 1]) addCirc(...T(s.lx + sx * s.w * 0.33, FACADE_LZ + 2.5), 0.25); // counter + awning posts are solid
   }
   for (const hl of HALLS) {                                                 // stone warehouse: billboards on the ground floor
+    if (TRADE_ROW_ON && hl.market) continue;
     const [x, z] = T(hl.lx, cz); if (!hl.market) addBox(x, z, hl.w + 0.6, ROW_D + 0.6, yaw0);   // [v248] the MARKETPLACE is walk-in (marketInside: walls only)
     if (hl.market) marketInside(hl);
     at(hl.lx, cz, 0, () => { if (!hl.market) { W(k, box(hl.w + 0.6, 0.7, ROW_D + 0.6), QUOIN, TRIM, M(0, 0.15, 0)); W(k, box(hl.w, 4.4, ROW_D), 0xa99f90, MASON, M(0, 2.7, 0)); }
@@ -622,7 +627,7 @@ export function buildPlazaV2(h) {
   for (const hs of HOUSES) { const glb = hs.glb && SHOPS_KIT && SHOPS_KIT.shops[hs.glb];
     if (glb) { const [x, z] = T(hs.lx, cz); addBox(x, z, hs.w + 0.6, ROW_D + 0.6, yaw0); SHOP_PLACES.push({ id: hs.glb, m: M(x, Y0, z, yaw0) }); continue; }
     stoneHouse(hs.lx, hs.w, hs.fl, hs.v); if (hs.tavern) hanging('tavern', hs.lx, hs.w); }
-  fishHall();   // [v247] the walk-in FISH MARKET on the shop row (#10 + #11)
+  if (!TRADE_ROW_ON) fishHall();   // [v247] the walk-in FISH MARKET on the shop row (#10 + #11)
   // ---- market street + stalls + tavern tables + carts ----
   for (const [lx, lz] of LAMPS) { if (HQ_PLAZA_CLEAR(lx, lz)) continue; const [x, z] = T(lx, lz); torchPost(k, F, x, Y0, z); addCirc(x, z, 0.3); }
   for (const s of STALLS) { const [x, z] = T(s.lx, s.lz); stall(k, x, Y0, z, yaw0 + Math.PI, 0xd8322f); { const [bx, bz] = T(s.lx, s.lz - 0.2); addBox(bx, bz, 4.3, 3.0, yaw0); }   // [collisions] counter + the 4 awning posts (the r 1.8 circle let you walk through the corner posts)

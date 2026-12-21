@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { M } from '../js/island/kit.js';
 // The neighbouring Village uses the actual Kit and is unrelated to this two-store mock.
-globalThis.location = new URL('http://localhost/?village=0');
+globalThis.location = new URL('http://localhost/?village=0&tradehalls=0');
 const { buildPlazaV2, FACADE_LZ, FISH_MARKET, MARKET_DOOR } = await import('../js/island/plazaTown.js');
 delete globalThis.location;
 
@@ -12,7 +12,7 @@ function probe(low) {
   let rootX = 0, rootZ = 0;
   const noop = () => {};
   buildPlazaV2({
-    k: { at: (m, fn) => fn(), add: g => g.dispose() },
+    k: { detail: (_n,fn) => fn(), at: (m, fn) => fn(), add: g => g.dispose() },
     W: (_, g, color, mat, m) => {
       if (!g.isBufferGeometry) return;
       const p = m ? new THREE.Vector3().setFromMatrixPosition(m) : new THREE.Vector3();
@@ -32,7 +32,7 @@ function probe(low) {
   return { calls, boxes };
 }
 
-for (const low of [false, true]) test(`central waterfront façades keep original door lanes and use bounded existing geometry (Low=${low})`, () => {
+for (const low of [false, true]) test(`legacy waterfront façades keep original door lanes and use bounded existing geometry (Low=${low})`, () => {
   const { calls, boxes } = probe(low);
   const fishGlass = calls.filter(o => o.mat === 0 && o.tri === 2 && Math.abs(o.z - FACADE_LZ - .124) < 1e-4);
   assert.equal(fishGlass.length, 48, '12 existing Fish Market windows now show 4 tinted panes each');

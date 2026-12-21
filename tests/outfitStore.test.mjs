@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
-import { STOREFRONTS, SHOPS_OUTSIDE, CLOTHES_ROOM, FACADE_LZ, HALLS, signList } from '../js/island/plazaTown.js';
+import { STOREFRONTS, SHOPS_OUTSIDE, CLOTHES_ROOM, FACADE_LZ, signList } from '../js/island/plazaTown.js';
+import { HQ, PET_STORE } from '../js/pumpfun/site.js';
 import { OUTFIT_STORE, outfitWalls, outfitRooms } from '../js/island/outfitStore.js';
 import { MALE_SHOP_DISPLAYS, BLANK_FORMS, blankBodyGeometry, NECK, SHRINK } from '../js/island/plazaMannequins.js';
 import { CLOTHES_LAMPS, ACC_LAMPS } from '../js/island/clothesLook.js';
@@ -36,10 +37,12 @@ test('one building, two vendors: both former shops are areas of the joint store 
   assert.ok(!B.some(b => b.id === 'shop_clothes'), 'no stale standalone Clothes number');
   const src = read('js/island/plazaTown.js'); assert.doesNotMatch(src, /accessoriesRoom/); assert.match(src, /if \(s\.part === OUTFIT_STORE\.id\) continue/);
 });
-test('the wider + deeper footprint stays clear of the token hall, the Pet Store and the street', () => {
-  const x0 = O.lx - O.w / 2 - 0.3, x1 = O.lx + O.w / 2 + 0.3, hall = HALLS.find(h => h.id === 'hall_w'), pets = STOREFRONTS.find(s => s.id === 'shop_pets');
-  assert.ok(x1 <= hall.lx - hall.w / 2 - 0.3 + 1e-6, `clear of hall_w (${x1} <= ${hall.lx - hall.w / 2 - 0.3})`);
-  assert.ok(x1 < pets.lx - pets.w / 2, 'clear of the Pet Store'); assert.ok(x0 >= -54.3 - 1e-6, 'west edge unchanged (old Clothes plinth)');
+test('the joint footprint stays clear of headquarters, the hill Pet Store and the street', () => {
+  const x0 = O.lx - O.w / 2 - 0.3, x1 = O.lx + O.w / 2 + 0.3;
+  assert.ok(x1 < HQ.lx0, 'outfit plinth leaves a gap to headquarters');
+  assert.ok(x1 < PET_STORE.x0 && O.facadeLz - O.depth > PET_STORE.z1, 'clear of the hill store');
+  assert.ok(x0 >= -54.3 - 1e-6, 'west edge unchanged');
+  assert.equal(O.facadeLz, FACADE_LZ);
   assert.doesNotMatch(read('js/island/plazaTown.js') + read('js/island/outfitStore.js'), /outfitPosts/, '[no-awn] no awning posts (BANKSY 6:53 PM)');
   assert.match(read('tools/plaza_blender/plaza_shops_blender.py'), /dict\(id='shop_clothes'[^\n]*noawn=True/);
 });
@@ -73,7 +76,7 @@ test('V7 statue forms: the unmodified V7 head + hair, one stone colour, only the
   assert.ok(Math.abs(P.getZ(3) - (0.05 - SHRINK)) < 1e-6, 'the bare torso sits inside the garments');
   assert.ok(NECK.m > 0.8 && NECK.f > 0.8);
   const src = read('js/island/plazaMannequins.js');
-  assert.match(src, /STATUE_TONE = 0x/); assert.match(src, /lod: blank && !low \? 'hi' : 'lo'/);
+  assert.match(src, /STATUE_TONE = 0x/); assert.match(src, /lod: 'lo', v8Display: !low/);
   assert.doesNotMatch(src, /v7Skin|v7Hair|discard|SKULL/);
 });
 test('painted light only: no realtime lights, render targets or textures; one 16-lamp bank per area', () => {

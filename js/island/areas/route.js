@@ -4,8 +4,8 @@
 //      kerb starts at lz -58, 2 m inland of the plaza edge. Only the walkway, kerbs + lamps are touched: the Main Street buildings / lots
 //      (Timothy's weapon-shop GLBs go in them) are never restyled.
 //   R1 Main Street: kerbs, landing bands every 12 m, benches, a notice board, planters at the gate (walk = the terrain, unchanged)
-//   trail A: every pitch steeper than 12 % becomes STONE STEPS (walkable stair decks: the tread you see is the height you stand on),
-//            retaining walls where the trail cuts the slope, edging stones, 19 lamps (Lamplighter: light them all, cosmetic),
+//   Crimson Trail: continuous terrain-paved walk; former repetitive stair runs and their cheek walls retired.
+//            19 lamps (Lamplighter: light them all, cosmetic),
 //            landmarks: gate signpost, L1 log footbridge at the stream ford, L3 Lagoon Overlook deck, L4 Ridge View bench + cairn,
 //            L5 Ruin Steps (pillars + fallen arch) before the trailhead
 // Three modules (street / low / high) so each part is built + culled on its own. Nothing pays gold (flags.js).
@@ -49,7 +49,8 @@ function prep(h) {
     const L = Math.hypot(p1.x - p0.x, p1.z - p0.z), ux = (p1.x - p0.x) / L, uz = (p1.z - p0.z) / L;
     RT.bridge = { a0, a1, x: (p0.x + p1.x) / 2, z: (p0.z + p1.z) / 2, L, ux, uz, yaw: Math.atan2(ux, uz), prof };
     if (FORD_BRIDGE) h.addDeck({ id: 'route_ford_bridge', x: RT.bridge.x, z: RT.bridge.z, hw: 1.3, hl: L / 2, yaw: RT.bridge.yaw, y: prof[0], prof, ya: H(p0.x, p0.z), yb: H(p1.x, p1.z) }); }
-  // stone steps on every pitch > 12 % (one stair deck per 3 m trail segment; tread tops = the highest ground under the tread + 4 cm)
+  // Survey the retired stair runs solely to keep existing map-editor piece and obstacle IDs stable.
+  // The underlying terrain is already graded and paved; there is no separate raised walk deck.
   for (let i = 1; i < RT.pts.length; i++) { const a = RT.pts[i - 1], b = RT.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.5) continue;
     const ya = H(a[0], a[1]), yb = H(b[0], b[1]), mid = (RT.acc[i - 1] + RT.acc[i]) / 2; let g = Math.abs(yb - ya) / L, gl = 0;
     for (let u = 0; u < L - 0.25; u += 0.5) { const t0 = u / L, t1 = Math.min(1, (u + 0.5) / L); gl = Math.max(gl, Math.abs(H(lerp(a[0], b[0], t1), lerp(a[1], b[1], t1)) - H(lerp(a[0], b[0], t0), lerp(a[1], b[1], t0))) / ((t1 - t0) * L)); }
@@ -64,18 +65,9 @@ function prep(h) {
     // retaining wall on the uphill side where the trail cuts across the slope (> 1.2 m between the two edges)
     const [lx, lz] = [st.x + uz * 3.6, st.z - ux * 3.6], [rx, rz] = [st.x - uz * 3.6, st.z + ux * 3.6], hl = H(lx, lz), hr = H(rx, rz);
     if (Math.abs(hl - hr) > 1.2) { const s = hl > hr ? 1 : -1, wx = st.x + uz * 2.95 * s, wz = st.z - ux * 2.95 * s; RT.walls.push({ s, x: wx, z: wz, L: L + 0.3, yaw: st.yaw, top: Math.max(hl, hr) + 0.3, base: Math.min(...low) - 0.4, along: mid });
-      h.addBox(wx, wz, 0.7, L + 0.3, st.yaw); } }
-  // stair joins (BANKSY 5:50 PM "no height pops over 3 cm"): two stair decks meeting share ONE join height (the mean of their end treads);
-  // a stair meeting the dirt trail ends at the trail-centre ground. Then the treads are pulled onto the stair's line
-  // (every tread top within a quarter rise of the straight line between the stair's two end heights), so the walk line through the
-  // tread centres never jumps (the old ends faded tread-top -> centre-line ground over half a tread: up to 0.5 m on the cross-slopes
-  // = 0.04-0.25 m per 2 cm step)
-  { const byI = new Map(RT.stairs.map(s => [s.i, s])), R = ROUTE.rise;
-    for (const st of RT.stairs) { const p = byI.get(st.i - 1), q = byI.get(st.i + 1);
-      st.ya = p ? (p.prof0[p.prof0.length - 1] + st.prof0[0]) / 2 : H(st.a[0], st.a[1]); st.yb = q ? (st.prof0[st.prof0.length - 1] + q.prof0[0]) / 2 : H(st.b[0], st.b[1]); }
-    for (const st of RT.stairs) { const P = st.prof, n = P.length, tol = R * 0.25; // each tread top within a quarter rise of the straight ya -> yb line
-      for (let k = 0; k < n; k++) { const c = st.ya + (st.yb - st.ya) * (k + 0.5) / n; P[k] = Math.min(c + tol, Math.max(c - tol, P[k])); }
-      h.addDeck({ id: 'route_stair_' + st.i, x: st.x, z: st.z, hw: ROUTE.hw, hl: st.L / 2 + 1.2, pad: 1.2, skirt: [byI.has(st.i - 1) ? 'join' : 'ground', byI.has(st.i + 1) ? 'join' : 'ground'], yaw: st.yaw, y: P[0], prof: P, ya: st.ya, yb: st.yb }); } }
+      h.addBox(wx, wz, 0.7, L + 0.3, st.yaw, {off:true, retiredRouteStair:true}); } }
+  // Keep the original survey's indices for editor identity only. Every route tread and cheek is
+  // gone, and no route_stair_* collision deck is registered.
   // lamps: every 30 m on the side opposite the trail's own torches (foot.js puts those at +3.2)
   for (let a = 15, k = 0; a < ROUTE.along - 4; a += ROUTE.lampEvery, k++) { const p = at(a), w = RT.walls.find(w => w.s < 0 && Math.abs(w.along - a) < w.L / 2 + 1.5), off = w ? 2.95 : ROUTE.lampOff; // on a retaining wall: stand on its cap
     const [x, z] = side(p, -off), [ix, iz] = side(p, -1.4); RT.lamps.push({ k, x, z, y: w ? w.top + 0.12 : H(x, z), along: a, yaw: Math.atan2(p.ux, p.uz), onWall: !!w });
@@ -107,46 +99,41 @@ function prep(h) {
 const inPart = (part, along) => part === 'route_low' ? along < ROUTE.split : along >= ROUTE.split;
 function buildTrail(part, { MATS, OUT, low, H }) {
   const k = new Kit(), near = new THREE.Group(); near.name = 'area_' + part;
-  const ST = (i) => (i % 3 === 0 ? 0xbdb6a8 : i % 3 === 1 ? C.STONE : 0xa9a294);
-  // stone steps: one chunky slab per tread (top = the walk height), running down into the ground
-  for (const s of RT.stairs) { if (!inPart(part, s.along)) continue; const n = s.prof.length, d = s.L / n;
-    for (let j = 0; j < n; j++) { const u = (j + 0.5) / n, x = s.a[0] + (s.b[0] - s.a[0]) * u, z = s.a[1] + (s.b[1] - s.a[1]) * u, top = s.prof[j], bot = Math.min(s.low[j], top - 0.3) - 0.35;
-      // Keep the visible edge at the exact collision height, with a pale limestone lip.
-      const cap = low ? 0 : 0.085;
-      W(k, box(ROUTE.hw * 2, top - bot - cap, d + 0.04), ST(j + s.i), M(x, (top + bot-cap) / 2, z, s.yaw), j % 2 === 0);
-      if (!low) k.detail('p'+(k.pn-1), () => W(k,box(ROUTE.hw*2+0.03,cap,d+0.06),0xd0c3a6,M(x,top-cap/2,z,s.yaw),false));
-    }
-    for (const sd of [-1, 1]) { const x = s.x + s.uz * (ROUTE.hw + 0.25) * sd, z = s.z - s.ux * (ROUTE.hw + 0.25) * sd, top = Math.max(...s.prof) + 0.25, bot = Math.min(...s.low) - 0.3; // cheek walls
-      W(k, box(0.5, top - bot, s.L + 0.1), C.STONE_D, M(x, (top + bot) / 2, z, s.yaw)); } }
-  for (const w of RT.walls) { if (!inPart(part, w.along)) continue; W(k, box(0.7, w.top - w.base, w.L), 0x9e978a, M(w.x, (w.top + w.base) / 2, w.z, w.yaw)); W(k, box(0.9, 0.25, w.L + 0.1), C.STONE_D, M(w.x, w.top + 0.12, w.z, w.yaw), false); }
+  // Reserve the original piece IDs (one per tread and two cheeks per former flight,
+  // two per retaining wall), with no mesh or walk surface remaining.
+  for (const s of RT.stairs) if (inPart(part,s.along)) k.pn += s.prof.length + 2;
+  for (const w of RT.walls) if (inPart(part,w.along)) k.pn += 2;
   // Reserve legacy loose edger IDs, without placing stones beside the trail.
   const onStair = (a) => RT.stairs.some(s => Math.abs(s.along - a) < s.L / 2 + 0.5);
   for (let a = 1; a < ROUTE.along; a += low ? 3.5 : 2.5) {
     if (inPart(part, a) && !onStair(a)) k.pn += 2;
   }
-  // Lamp 1 is the tall quest lamp at the cottage/Climb fork. It must remain
-  // unlit until activated, but its flame was buried inside an opaque head.
-  // Keep the head's original editor slot and body silhouette, with open sides.
-  const lamps = RT.lamps.filter(l => inPart(part, l.along));
-  let forkHead = null;
-  if (lamps.some(l => l.k === 1)) {
-    const pieces = [box(.44,.05,.44).translate(0,-.225,0), box(.44,.05,.44).translate(0,.225,0)];
-    for (const x of [-.193,.193]) for (const z of [-.193,.193])
-      pieces.push(box(.054,.40,.054).translate(x,0,z));
-    forkHead = mergeGeometries(pieces); pieces.forEach(g => g.dispose());
+  // One open cage on every original quest lamp; old wall-mounted lamps
+  // retain their original shaft slot, with a grounded base replacing the cap.
+  const lamps=RT.lamps.filter(l=>inPart(part,l.along));
+  const parts=[box(.44,.05,.44).translate(0,-.225,0),box(.44,.05,.44).translate(0,.225,0)];
+  for(const x of [-.193,.193])for(const z of [-.193,.193])
+    parts.push(box(.054,.40,.054).translate(x,0,z));
+  const head=mergeGeometries(parts);
+  parts.forEach(g=>g.dispose());
+  for(const l of lamps){
+    if(l.onWall)l.y=H(l.x,l.z);
+    const {x,y,z}=l;
+    const base=l.k===0?y-.04:Math.min(y,H(x-.14,z-.14),H(x-.14,z+.14),H(x+.14,z-.14),H(x+.14,z+.14))-.06;
+    const footing=()=>W(k,box(.28,y+.5-base,.28),C.STONE_D,M(x,(base+y+.5)*.5,z));
+    if(l.onWall)k.detail('p'+k.pn,footing);
+    else footing();
+    W(k,cyl(.09,.11,2.55,7),C.IRON,M(x,y+1.575,z),false);
+    W(k,box(.61,.08,.08),0xa87c45,M(x,y+3.4,z,l.yaw+Math.PI/2),false);
+    W(k,head.clone(),0x87653f,M(x,y+3.1,z),false);
+    W(k,cyl(.03,.39,.26,4),0x29383b,M(x,y+3.48,z,Math.PI/4),false);
+    k.detail('lamp_trim_'+l.k,()=>{
+      for(const [dy,r,h,c] of [[.52,.15,.10,0xa97b49],[2.6,.112,.26,0x962537],[2.78,.13,.06,0xd9ac65],[3.62,.064,.12,0xe2b869]])
+        W(k,cyl(r,r,h,7),c,M(x,y+dy,z),false);
+      if(!low) W(k,cyl(.018,.065,.15,6),0xd09a57,M(x,y+3.745,z),false);
+    });
   }
-  for (const l of lamps) {
-    if (!l.onWall) {
-      const y0=l.k===1 ? Math.min(l.y,H(l.x-.14,l.z-.14),H(l.x-.14,l.z+.14),H(l.x+.14,l.z-.14),H(l.x+.14,l.z+.14))-.06 : l.y;
-      const y1=l.y+.5;
-      W(k,box(.28,y1-y0,.28),C.STONE_D,M(l.x,(y0+y1)*.5,l.z));
-    }
-    // The original shaft also reached through the flame. End it under the new cage.
-    W(k,cyl(.09,.11,l.k===1 ? 2.55 : 3.2,6),C.IRON,M(l.x,l.y+(l.k===1 ? 1.575 : 1.9),l.z),false);
-    W(k, box(.7,.08,.08), C.IRON, M(l.x,l.y+3.4,l.z,l.yaw+Math.PI/2), false);
-    W(k, l.k===1 ? forkHead : box(.44,.5,.44), l.k===1 ? 0x796141 : 0x3b2a1a, M(l.x,l.y+3.1,l.z), l.k!==1);
-    W(k, cyl(0,.34,.26,4), C.IRON, M(l.x,l.y+3.48,l.z,Math.PI/4), false);
-  }
+  head.dispose();
   // landmarks
   if (part === 'route_low') {
     const s = RT.lm.sign; W(k, box(0.2, 2.8, 0.2), C.WOOD_D, M(s.x, s.y + 1.4, s.z));
@@ -177,14 +164,12 @@ function buildTrail(part, { MATS, OUT, low, H }) {
   }
   near.add(k.build(MATS, OUT));
   // flames: one small mesh per lamp, toggled by the Lamplighter state (19 tiny meshes at most per part; Low: unlit lamps simply hide it)
-  const kf = new Kit(); W(kf, box(0.22, 0.3, 0.22), 0xffd75a, M(0, 0, 0), false); const fl = kf.build(MATS, OUT), flames = {};
-  for (const l of lamps) {
-    let g;
-    if (l.k===1) {
-      const flame=new Kit();
-      flame.add(new THREE.OctahedronGeometry(.144,0).scale(.88,1.28,.88),0xffc076,{bucket:'glow',m:M(0,0,0),outline:false});
-      g=flame.build(MATS,OUT);
-    } else g=fl.clone();
+  const flame=new Kit(),flames={};
+  flame.add(new THREE.OctahedronGeometry(.144,0).scale(.88,1.28,.88),0xffc076,
+    {bucket:'glow',m:M(0,0,0),outline:false});
+  const light=flame.build(MATS,OUT);
+  for(const l of lamps){
+    const g=light.clone();
     g.position.set(l.x,l.y+3.12,l.z); near.add(g); flames[l.k]=g;
   }
   const refresh = () => { const lit = store.get().lamps || {}; for (const [kk, g] of Object.entries(flames)) g.visible = !!lit[kk]; }; refresh();
@@ -227,7 +212,7 @@ const trailMod = (id, name) => ({
   activate(q, t, api, b) {
     if (q.id.startsWith('route_lamp_')) { const kk = q.id.slice(11); if ((store.get().lamps || {})[kk]) return 'THIS LAMP IS ALREADY LIT'; const m = lampMsg(kk); b?.refresh(); return m; }
     if (q.id === 'route_overlook') return 'THE OVERLOOK<br><small>the valley drops away below · the lagoon and its falls to the south · the harbor masts and the fort behind you</small>';
-    if (q.id === 'route_ridge') return 'RIDGE VIEW · the top of the climb<br><small>the harbor and the fort behind you · Skull Peak to the south-east · the temple ruins are just down the steps ahead</small>';
+    if (q.id === 'route_ridge') return 'RIDGE VIEW · the top of the climb<br><small>the harbor and the fort behind you · Skull Peak to the south-east · the temple ruins are just down the trail ahead</small>';
     return null; },
 });
 const MODS = [

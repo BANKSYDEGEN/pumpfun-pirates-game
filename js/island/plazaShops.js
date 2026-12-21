@@ -1,3 +1,4 @@
+import { TRADE_ROW_ON } from './tradeConfig.js';
 // [Timothy] PUMPFUN PIRATES plaza v2: the five STOREFRONTS as Blender-made models (BANKSY "make it in blender now, need quality put
 // detail into the shops"). Source: tools/plaza_blender/plaza_shops_blender.py -> assets/island/plaza_shops.glb (desktop: LOD0-2) and
 // plaza_shops_low.glb (phones: LOD1-2), meshopt-compressed, vertex colour only (no textures). Per shop one THREE.LOD; each level is
@@ -568,6 +569,7 @@ export function plazaShopsReady(low, renderer = null) {
     const shops = {};
     gl.scene.updateMatrixWorld(true); const inv = new THREE.Matrix4(), rel = new THREE.Matrix4();
     gl.scene.traverse(o => { if (!/^(shop|house|ship)_[a-z]+$/.test(o.name) || o.isMesh) return;   // [ship-aaa] + ship_store
+      if (TRADE_ROW_ON && (o.name === 'shop_clothes' || o.name === 'ship_store')) return;
       inv.copy(o.matrixWorld).invert();
       const ex = o.userData || {}, lods = [];
       for (const c of o.children) { const lv = +(/_LOD(\d)$/.exec(c.name) || [])[1]; if (isNaN(lv)) continue;

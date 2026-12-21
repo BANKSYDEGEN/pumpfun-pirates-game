@@ -1,3 +1,6 @@
+import { crimsonField, openVerge, pennantSites } from './crimsonSurface.js';
+import { buildCrimsonVerge } from './crimsonVerge.js';
+import { buildCrimsonPennants } from './crimsonPennants.js';
 import { coastalShrub, shoreWildflowers, coastCanopy, shadeTreeLod, bakeTreeTiles, collectTreeTiles, TREE_TILE, COVER_TREE_RADIUS } from './coastalBotany.js';
 import * as CAVE_ART from './skullCaveArt.js';
 import { createVault, vaultBlocked, vaultCameraLimit } from './skullVault.js';
@@ -25,6 +28,8 @@ import { AREA_TERRAIN, registerAreas, createAreas, FORT_WALKIN, RB_ON } from './
 import * as PV from './plazaTown.js'; // [Timothy] ?plaza=2 harbor town blockout (off by default)
 import { fortRidgeRock } from './areas/fort.js';
 import { ropeLandingGround } from './areas/ropeBridge.js';
+import { TRADE_ROW_ON } from './tradeConfig.js';
+import { createTradeRow } from './tradeRow.js';
 import { fishMarketStreamEnabled, createFishMarketStream } from './plazaShops.js';
 import { paveCover, PAVE_TOWN_BB } from './paveCover.js'; // [ground-lowres] cut terrain under every street / floor so LOW 8 m LOD cannot poke through
 import * as BT from './battery.js'; // [Timothy] headland battery: ramp, gun deck, playable guns
@@ -41,7 +46,8 @@ import { TREE_STYLE, trunkSize, trunkOverlaps, firstTrunkHit, removeTreesIn } fr
 import { buildLighthouse, tickLighthouse } from '../lighthouseKit.js';
 import { RBB_ON } from './areas/hillRound.js';
 import { inPlateauHub, retirePlateauTrace } from './plateauHub.js';
-import { gallowsGrade, gallowsSurface, gallowsTrailZ } from './gallowsLookout.js';
+import { crimsonSurvey, crimsonWalk } from './crimsonRoute.js';
+import { gallowsGrade, gallowsSurface } from './gallowsLookout.js';
 import { RIVER_FX, riverMouthAt, riverSurfaceY } from './riverWater.js';
 import { GROTTO } from './areas/lagoon.js';
 import { SUMMIT, summitPath, summitDistance, summitRect, summitWaterAt, basinHeight, inSummit } from './summit.js';
@@ -77,12 +83,6 @@ const PEAK = { x: 90, z: 250 };                                                 
 
 // pirate trails: two closed loops (catmull-rom) + the main street feeds them at the town gate
 const GATE = townToWorld(STREET.x, STREET.z1);
-// [bridge-path-fix] BANKSY 6:56 PM "the draw bridge is still not accessible on either end": trail A used to dive into the river gorge
-// UNDER the rope bridge and climb its 4:1 north wall (nobody gets out), and both bridge slots dead-ended in 20-35 m walls. Trail A now
-// crosses ON the bridge: down the south slot (the stone steps), over the deck, up the north steps, then through two cuttings (RAMPS)
-// that join the slots to the trail on the plateau either side.
-// + [-428, -100]: the loop's spline bowed west out of the gate into the first west lot's collider (-450..-436.5, -90..-100: stuck 'prop')
-const TRAIL_A = [GATE, [-428, -100], [-380, -170], [-292, -262], [-170, -330], [-20, -400], [110, -330], [230, -262], [300, -150], [190, -100], [44, -149], [26, -151], [17, -150], [16, -144], [16, -110], [16, -82], [16, -56], [10, -44], [-30, -32], [-120, -40], [-300, -64]];
 // [v105] coast mode: the west leg used to run ~500 m through the sea inlet (-280..0, 100..510); it now follows the inlet's east shore
 // [bridge-path-fix] trail B: + [198, 292] keeps the loop on the dry beach round the east bay's tip (it cut 40 m through the sea there, swim)
 const TRAIL_B = [[-120, -40], ...(COASTM ? [[-150, 60], [-140, 170], [-100, 290], [-30, 400], [20, 500]] : [[-210, 60], [-282, 150], [-200, 290], [-60, 420]]), [40, 540], [150, 420], [198, 292], [232, 252], [196, 150], [130, 150], [40, 60], [-30, -10]];
@@ -106,32 +106,8 @@ function catmull(pts, closed, step = 3) {
       out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]); } }
   if (closed) out.push(out[0]); else out.push(pts[n - 1]); return out; }
 const pathLen = (p) => { let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return L; };
-export const TRAILS = { A: catmull(TRAIL_A, true), B: catmull(TRAIL_B, true) };
-// D3 south: the Catmull-Rom connector looped onto its cutting wall between
-// these exact junction nodes. Walk the existing carved floor instead; keep
-// the same sample count and both junctions for consumers of trail indices.
-{
-  const a = TRAILS.A.findIndex(([x,z]) => x === 44 && z === -149);
-  const b = TRAILS.A.findIndex(([x,z]) => x === 17 && z === -150);
-  for (let i=a+1; a>=0 && i<b; i++) {
-    const t=(i-a)/(b-a), x=44-27*t, rampZ=-150.6+(x-17)*2/29;
-    const joint=sm(0,.15,t)*(1-sm(.82,1,t));
-    TRAILS.A[i][0]=x;
-    TRAILS.A[i][1]=(-149-t)*(1-joint)+rampZ*joint;
-  }
-}
-// [v220] BANKSY 3:57 PM "fix the trail on that end of rope bridge to the next rope bridge": between the north rope-bridge cutting's ends (RAMPS
-// [15, -46] -> [-32, -31.6], an 8 m floor through the ridge) trail A's spline bowed 3-4 m off the floor onto both cutting walls (two 5 m humps
-// in the walk + the paint / kerbs up the rock). With the roundabout on, those trail points sit on the cutting's centre line (eased in / out over
-// 6 m at each end; same point count, so nothing indexed by trail A moves). &roundabout=0 = the old line exactly.
-if (RB_ON) { const ax = 15, az = -46, bx = -32, bz = -31.6, L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
-  for (const p of TRAILS.A) { const t = (p[0] - ax) * ux + (p[1] - az) * uz, lat = -(p[0] - ax) * uz + (p[1] - az) * ux; if (t < 1 || t > L - 1 || Math.abs(lat) > 6) continue;
-    const w = Math.min(1, (t - 1) / 6, (L - 1 - t) / 6); p[0] -= -uz * lat * w; p[1] -= ux * lat * w; }
-  // + the turn at the cutting's east end onto D3's north steps (x 16): the spline cut the inside corner over the slot's west wall (a ridge); it
-  // now runs out along the cutting floor to the head of the steps, then straight down them
-  const Q = [[9.9, -44.35], [14.6, -44.2], [16, -45.2], [16, -50.5]], near = (x, z) => { let b = null; for (let i = 1; i < Q.length; i++) { const [ax2, az2] = Q[i - 1], [bx2, bz2] = Q[i], dx = bx2 - ax2, dz = bz2 - az2, t = Math.max(0, Math.min(1, ((x - ax2) * dx + (z - az2) * dz) / (dx * dx + dz * dz))), px = ax2 + dx * t, pz = az2 + dz * t, d = Math.hypot(x - px, z - pz); if (!b || d < b[2]) b = [px, pz, d]; } return b; };
-  for (const p of TRAILS.A) if (p[0] > 9.8 && p[0] < 16.5 && p[1] > -50.6 && p[1] < -43.2) { const [px, pz] = near(p[0], p[1]); const c = Math.hypot(px - 16, pz + 45.2) < 2.85 ? [16, -45.2] : [px, pz]; p[0] = c[0]; p[1] = c[1]; } }   // (the spline point nearest the turn sits ON the turn: the 3 m chords don't cut it)
-for (const p of TRAILS.A) p[1]=gallowsTrailZ(p[0],p[1]);
+export const TRAILS = { A: crimsonSurvey(catmull,RB_ON), B: catmull(TRAIL_B, true) };
+export const CRIMSON_WALK = RB_ON && RBB_ON ? crimsonWalk(TRAILS.A) : TRAILS.A;
 const RIVERP = catmull(RIVER, false, 4), RIVER_LEN = pathLen(RIVERP);
 const STREETP = [townToWorld(STREET.x, STREET.z0), GATE];
 
@@ -240,6 +216,8 @@ stamp(TRAILS.A, 14, TRg); stamp(TRAILS.B, 14, TRg); stamp(STREETP, 30, STg);
 const A_DEAD = (p) => RB_ON && ((RBB_ON && retirePlateauTrace(p[0],p[1])) || (p[0] > -411 && p[0] < -298 && p[1] > -96 && p[1] < -56) || (p[0] >= -298 && p[0] < -276.5 && p[1] > -68 && p[1] < -56) ||   // [v220] + the old drop off the plateau cliff beside the bridge landing (x -298 .. -276.5): the landing path joins trail A east of it
    (p[0] > -432 && p[0] < -413.6 && p[1] > -123.2 && p[1] < -96.4));
 const TRAIL_A_PAINT = (() => { const out = [], A = TRAILS.A; let cur = []; for (const p of A) { if (A_DEAD(p)) { if (cur.length > 1) out.push(cur); cur = []; } else cur.push(p); } if (cur.length > 1) out.push(cur); return out; })();
+// Keep the field on the exposed bed only, never on the retired valley trace.
+const crimsonSide = crimsonField(TRAIL_A_PAINT);
 const DEAD_A = []; { let cur = []; for (const p of TRAILS.A) { if (A_DEAD(p)) cur.push(p); else if (cur.length) { DEAD_A.push(cur); cur = []; } } if (cur.length > 1) DEAD_A.push(cur); }
 // [bridge-path-fix] BANKSY 6:59 PM "make the path stone paved all the way around island": the red (A) + yellow (B) trail loops get the
 // Main Street cobble splat layer (layer 6 + COBBLE colour, the same shader + material: 0 extra geometry / draw calls, no height change).
@@ -519,6 +497,36 @@ for (let j=Math.max(0,Math.floor((-397-Z0)/G));j<=Math.min(NZ,Math.ceil((-274-Z0
   for(let i=Math.max(0,Math.floor((25-X0)/G));i<=Math.min(NX,Math.ceil((203-X0)/G));i++){
     const q=IDX(i,j); Hg[q]=gallowsGrade(X0+i*G,Z0+j*G,Hg[q]);
   }
+// Re-bed the uphill and downhill runs between the gorge and the two
+// foothills. Blend the banks over the existing grid so feet, drawn terrain,
+// ground paint and terrain edits see one height. Keep the river below.
+if (COASTM) {
+  const east=[[52,-146,55.7],[66,-140,50.95],[92,-129,40.4],[113,-120,32.65],[130,-114,27.5]];
+  const west=[[-28,-33,46.26],[-34,-32,44.95],[-44,-32,41.25],[-64,-33.5,33.1],[-76,-34.8,28.85],[-90,-36.4,25.72]];
+  for (const line of [east,west]) {
+    const [ax,az]=line[0], [bx,bz]=line.at(-1);
+    for (let x=Math.floor(Math.min(ax,bx)/G)*G;x<=Math.max(ax,bx);x+=G)
+      for(let z=Math.floor((Math.min(az,bz)-13)/G)*G;z<=Math.max(az,bz)+13;z+=G){
+        let distance=Infinity, height=0;
+        for(let i=1;i<line.length;i++){
+          const [a,b,y]=line[i-1],[u,v,h]=line[i];
+          const [d,f]=segD(x,z,a,b,u,v);
+          if(d<distance){distance=d;height=y+(h-y)*f;}
+        }
+        const weight=(1-sm(5,13,distance))*sm(0,10,Math.min(Math.abs(x-ax),Math.abs(x-bx)));
+        const q=IDX((x-X0)/G,(z-Z0)/G);
+        Hg[q]+=(height-Hg[q])*weight;
+      }
+  }
+  // Take the cross-slope out of the last step on each 90-degree turn.
+  for(const z of [-152,-148,-48,-44]){
+    const j=(z-Z0)/G, centre=Hg[IDX((16-X0)/G,j)];
+    for(const x of [12,20]){
+      const q=IDX((x-X0)/G,j);
+      Hg[q]+=(centre-Hg[q])*(z< -100?.61:.94);
+    }
+  }
+}
 // Grotto's floor was stamped only on interior grid nodes; the first row behind it rose ~40 m
 // inside the chest's last metre. Extend just this existing pad to the immediately adjacent row.
 const GROTTO_REAR_J = Math.floor((GROTTO.z0 - Z0) / G), GROTTO_REAR_Z = Z0 + GROTTO_REAR_J * G;
@@ -559,7 +567,7 @@ export function pieceBlockers(box, off) { const hit = (x, z) => x >= box.min.x -
     }
     d.off = off; n++;
   }
-  for (const o of [...CIRC, ...BOXES]) if (!o.retiredCurb && !o.retiredSkullRear && hit(o.x, o.z)) { o.off = off; n++; } return n; }
+  for (const o of [...CIRC, ...BOXES]) if (!o.retiredCurb && !o.retiredSkullRear && !o.retiredRouteStair && hit(o.x, o.z)) { o.off = off; n++; } return n; }
 const EMPTY_CHUNK_GEO = new THREE.BufferGeometry();
 function rebuild(dirty) { if (CHUNKS) for (const c of CHUNKS) if (dirty.has(c.ci + ',' + c.cj)) { for (const g of Object.values(c.geos)) if (g !== c.mesh.geometry) g.dispose(); const old = c.mesh.geometry; c.geos = {}; if (c.lod >= 0) { c.geos[c.lod] = chunkGeo(c.ci, c.cj, c.lod); c.mesh.geometry = c.geos[c.lod]; if (old && old !== EMPTY_CHUNK_GEO) old.dispose(); } } }
 export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
@@ -802,6 +810,23 @@ function chunkIsUrban(ci, cj) { const [a, b] = worldToTown(X0 + ci * CH * G, Z0 
 // strip down to 2m, using the SAME height as the walker and the existing mesh.
 const FALLS_LIP = { x0:-292, x1:-244, z0:-228, z1:-184 };
 const FALLS_LIP_ON = COASTM && QS.get('roundedlip') !== '0';
+// Exposing the old stair floor requires the 8 m mobile grid to resolve
+// the grade at native 4 m samples. Only tiles beside the first trail leg
+// are split; no new meshes, draw calls, or authoritative terrain writes.
+const CRIMSON_GRADE_TILES = new Set();
+{
+  let along=0;
+  for(let i=1;i<TRAILS.A.length;i++){
+    const a=TRAILS.A[i-1],b=TRAILS.A[i];
+    along+=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    if(along>580)break;
+    if(along<43)continue; // the constructed plaza Climb remains
+    const ci=Math.floor((b[0]-X0)/8),cj=Math.floor((b[1]-Z0)/8);
+    for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)
+      CRIMSON_GRADE_TILES.add((ci+dx)*100003+cj+dz);
+  }
+}
+
 export function chunkGeo(ci, cj, step) {
   // [ground-lowres] town chunks at the 4 m LOD (step 1) also drop a 2 m midpoint so a triangle cannot
   // span a shared wall / the hillside and poke through the lower floor. Every vertex is then clamped
@@ -813,7 +838,7 @@ export function chunkGeo(ci, cj, step) {
   const lagoonSeamTop=COASTM&&Z0+j0*G===-180, lagoonSeamBottom=COASTM&&Z0+j1*G===-180;
   const lagoonSeam=(x,z)=>COASTM&&z===-180&&x>=-300&&x<-108;
   const seam4=lagoonSeamTop||lagoonSeamBottom ? new Map() : null;
-  const pos = [], col = [], w0 = [], w1 = [], idx = [], at = (a, b) => [Math.min(i1, i0 + a * fine), Math.min(j1, j0 + b * fine)];
+  const crimson = [], pos = [], col = [], w0 = [], w1 = [], idx = [], at = (a, b) => [Math.min(i1, i0 + a * fine), Math.min(j1, j0 + b * fine)];
   const appendVertex = (i, j, override) => {
     const x = X0 + i * G, z = Z0 + j * G, index = pos.length / 3;
     const ii = Math.round(i), jj = Math.round(j);
@@ -824,6 +849,12 @@ export function chunkGeo(ci, cj, step) {
       if (!traderShoulder(t[0], t[1])) y = paveCover(t[0], t[1], y);
     }
     pos.push(x, y, z);
+    const side=crimsonSide(x,z);
+    // Signed distance and influence in two normalized bytes. Fade in the
+    // rum yard, across intersecting roads and under saved editor paint.
+    const strength=Math.abs(side)<12 && x>-414 && !(x< -260 && z>-91)
+      ? (1-sm(6,12,Math.abs(side)))*(1-(PAINTM.get(IDX(ii,jj))?.[1]||0)) : 0;
+    crimson.push(Math.round(127.5+Math.max(-12,Math.min(12,side))*10),Math.round(255*strength));
     if(seam4 && lagoonSeam(x,z) && ((x+300)%G)===0)seam4.set(x,index);
     splatAt(ii, jj, _w8);
     const wetBank=inSummit(x,z) ? dressSummit(x,z,_w8) : 0;
@@ -879,8 +910,15 @@ export function chunkGeo(ci, cj, step) {
   const skullFar=fine>=4 && overlaps(skullSupportRect);
   const farTile=(x,z,r)=>x+fine*G>r.x0&&x<r.x1&&z+fine*G>r.z0&&z<r.z1;
   const wfTrace = fine===2 && overlaps({x0:-388,x1:-218,z0:-224,z1:-50});
-  const lipN = summitFar || skullFar ? fine : !lips.length && !skullTrace && !wfTrace ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
-  const inLip = (a, b) => {
+  // Use the native 4 m grade for the whole Crimson corridor on Low,
+  // supplemented by the first-leg retirement tile set. Existing other
+  // high-resolution shoulder refinements retain their original resolution.
+  const crimsonNear=fine===2 && overlaps({x0:-415,x1:318,z0:-426,z1:-17});
+  const lipN = summitFar || skullFar ? fine : !lips.length && !skullTrace && !wfTrace && !crimsonNear ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  const crimsonTile=(a,b)=>crimsonNear && a>=0 && b>=0 && a<nx-1 && b<nz-1 &&
+    (CRIMSON_GRADE_TILES.has((i0/2+a)*100003+j0/2+b) ||
+     Math.abs(crimsonSide(X0+(i0+a*fine)*G+4,Z0+(j0+b*fine)*G+4))<9.7);
+  const legacyLip = (a, b) => {
     if (!lipN || a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return false;
     const x = X0 + (i0 + a * fine) * G, z = Z0 + (j0 + b * fine) * G;
     if(summitFar||skullFar)return (summitFar&&farTile(x,z,summitRect))||
@@ -894,6 +932,7 @@ export function chunkGeo(ci, cj, step) {
     }
     return false;
   };
+  const inLip=(a,b)=>legacyLip(a,b)||crimsonTile(a,b);
   const lipSide = lipN + 1, lipVerts = lipN ? new Uint32Array(lipSide * lipSide) : null;
   // Refine only the few native tiles touching the back of the stone jaw.
   const jawRefine=(a,b)=>{
@@ -923,7 +962,7 @@ export function chunkGeo(ci, cj, step) {
       const m4 = appendVertex(i + 1, j + 1);
       idx.push(p,m2,m0,m0,m2,m4, m0,m4,qa,qa,m4,m3, m2,qb,m4,m4,qb,m1, m4,m1,m3,m3,m1,qc);
     } else if (jawRefine(a,b) || lipN && inLip(a,b)) {
-      const jaw=jawRefine(a,b),n=jaw?fine*4:lipN,side=n+1;
+      const jaw=jawRefine(a,b),n=jaw?fine*4:crimsonTile(a,b)&&!legacyLip(a,b)?2:lipN,side=n+1;
       const vertices=jaw?new Uint32Array(side*side):lipVerts;
       const [i, j] = at(a, b), [ii, jj] = at(a + 1, b + 1);
       const top=jaw?jawRefine(a,b-1):inLip(a,b-1),bottom=jaw?jawRefine(a,b+1):inLip(a,b+1);
@@ -968,7 +1007,7 @@ export function chunkGeo(ci, cj, step) {
   const cp = (arr, p, n) => arr.push(...arr.slice(p * n, p * n + n));
   const surf = idx.length, skirt = []; // skirt verts copy their top vertex normal (double-sided skirt tris cancel to a zero normal -> NaN -> black bloom)
   const edge = (list) => { for (let k = 0; k < list.length - 1; k++) { const p = list[k], r = list[k + 1], n = pos.length / 3; skirt.push(n, p, n + 1, r);
-    pos.push(pos[p * 3], pos[p * 3 + 1] - 6, pos[p * 3 + 2], pos[r * 3], pos[r * 3 + 1] - 6, pos[r * 3 + 2]); cp(col, p, 3); cp(col, r, 3); cp(w0, p, 4); cp(w0, r, 4); cp(w1, p, 4); cp(w1, r, 4);
+    pos.push(pos[p * 3], pos[p * 3 + 1] - 6, pos[p * 3 + 2], pos[r * 3], pos[r * 3 + 1] - 6, pos[r * 3 + 2]); cp(col, p, 3); cp(col, r, 3); cp(w0, p, 4); cp(w0, r, 4); cp(w1, p, 4); cp(w1, r, 4); cp(crimson,p,2); cp(crimson,r,2);
     idx.push(p, r, n, r, n + 1, n, p, n, r, r, n, n + 1); } };
   const row = (b) => Array.from({ length: nx }, (_, a) => b * nx + a), colm = (a) => Array.from({ length: nz }, (_, b) => b * nx + a);
   const skirtRow = (b, stitch) => {
@@ -987,6 +1026,7 @@ export function chunkGeo(ci, cj, step) {
   edge(skirtRow(0,lagoonSeamTop));edge(skirtRow(nz-1,lagoonSeamBottom));edge(colm(0));edge(colm(nx-1));
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('aMat', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(13), 1)); // look.js on-foot splat
+  g.setAttribute('aCrimson',new THREE.Uint8BufferAttribute(crimson,2,true));
   g.setAttribute('aW0', new THREE.Float32BufferAttribute(w0, 4)); g.setAttribute('aW1', new THREE.Float32BufferAttribute(w1, 4));
   g.setIndex(idx.slice(0, surf)); g.computeVertexNormals(); const N = g.attributes.normal.array;
   // A rock scarp can cross a chunk or an LOD boundary. Its coincident
@@ -1232,6 +1272,7 @@ function foliageSpots() {
   // ground position rather than the coarse cell's distance.
   const clear=(t,margin)=>{
     const [x,y,z]=t,d=waterfallWalkDistance(x,z);
+    if(Math.abs(crimsonSide(x,z))<margin)return false;
     if(d<=margin)return false;
     // Only the trail's immediate rocky verge: don't put trunks on a
     // steep face where a coarser rendered triangle leaves roots in air.
@@ -1278,7 +1319,7 @@ function addCirc(x, z, r, trunk = 0) {
   if (trunk) o.trunk = trunk;
   CIRC.push(o); hashAdd(o, x, z, r + (trunk ? 0.45 : 0)); return o;
 }
-function addBox(x, z, w, d, yaw, height) { const o = { t: 1, x, z, hx: w / 2, hz: d / 2, c: Math.cos(yaw), s: Math.sin(yaw), ...height }; BOXES.push(o); if (!o.retiredCurb && !o.retiredSkullRear) hashAdd(o, x, z, Math.hypot(w, d) / 2); }
+function addBox(x, z, w, d, yaw, height) { const o = { t: 1, x, z, hx: w / 2, hz: d / 2, c: Math.cos(yaw), s: Math.sin(yaw), ...height }; BOXES.push(o); if (!o.retiredCurb && !o.retiredSkullRear && !o.retiredRouteStair) hashAdd(o, x, z, Math.hypot(w, d) / 2); }
 export function collidersOff(test) { let n = 0; for (const o of [...CIRC, ...BOXES]) if (!o.off && test(o)) { o.off = true; n++; } return n; } // [roundabout-bridge] a piece another area replaced: its old colliders off (o.t 0 = circle { x, z, r }, 1 = box { x, z, hx, hz })
 // [island-rework] walkable area decks (fishing dock, stepping stones, temple floors ...): rect { x, z, hw, hl, yaw, y } or disc { x, z, r, y }
 export const AREA_DECKS = [];
@@ -1322,7 +1363,7 @@ export function areaDeckAt(x, z) { let y = null; for (const d of decksNear(x, z)
   y = Math.max(y ?? -1e9, yy); } return y; }
 const addDeck = (d) => { AREA_DECKS.push({ ...d, c: Math.cos(d.yaw || 0), s: Math.sin(d.yaw || 0) }); };
 export const MAP_CIRCS = () => CIRC; // [v300] coli_check: wing props inside the kerb
-export const MAP_BOXES = () => BOXES.filter(o=>!o.retiredCurb&&!o.retiredSkullRear); // omit retired built-in obstacle IDs
+export const MAP_BOXES = () => BOXES.filter(o=>!o.retiredCurb&&!o.retiredSkullRear&&!o.retiredRouteStair); // omit retired built-in obstacle IDs
 export function hitCollider(x, z, rad = 0.45) {
   if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; // [v346] BANKSY's PASS ZONE: nothing blocks inside it
   const list = HASH.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL));
@@ -1367,11 +1408,11 @@ export function applyAdminColliders(pieces) { const P = pieces || {}, ids = obst
     else if (id.startsWith('!cdel_')) { const ob = id.slice(6); if (v && v.d) dels.add(ob); }
     else if (id.startsWith('!cmod_')) { const c = shapeOf(v, false); if (c) mods.set(id.slice(6), c); } }
   for (const ob of dels) { const o = ids.get(ob); if (o) { o.sup = true; sup.push(o); } }
-  for (const [ob, c] of mods) { if (dels.has(ob) || COLI.retiredStairBoxId(ob) || [...RETIRED_ROCK_OBS].some(k => ob === k || ob.startsWith(k + '_'))) continue; const o = ids.get(ob); if (o?.retiredCurb || o?.retiredSkullRear || (o?.trunk && o.off)) continue; if (o) { o.sup = true; sup.push(o); } cols.push({ ...c, id: '!cmod_' + ob, ob }); }
+  for (const [ob, c] of mods) { if (dels.has(ob) || COLI.retiredStairBoxId(ob) || [...RETIRED_ROCK_OBS].some(k => ob === k || ob.startsWith(k + '_'))) continue; const o = ids.get(ob); if (o?.retiredCurb || o?.retiredSkullRear || o?.retiredRouteStair || (o?.trunk && o.off)) continue; if (o) { o.sup = true; sup.push(o); } cols.push({ ...c, id: '!cmod_' + ob, ob }); }
   Object.assign(ADMIN_COL, { cols, nocs, mods, dels, sup, ver: ADMIN_COL.ver + 1 }); return ADMIN_COL; }
 /** built-ins (with their ids + current shapes) within r m of (x, z), for the owner's 👁 SHOW COLLISIONS */
 export function obstaclesNear(x, z, r = 140) { const ids = obstacleIds(), out = [];
-  for (const [id, o] of ids) { if (o.retiredCurb || o.retiredSkullRear) continue; const d = Math.hypot(o.x - x, o.z - z); if (d > r + (o.r || Math.hypot(o.hx || 0, o.hz || 0))) continue; out.push({ id, o, off: !!o.off, del: ADMIN_COL.dels.has(id), mod: ADMIN_COL.mods.has(id), shape: obstacleShape(o) }); }
+  for (const [id, o] of ids) { if (o.retiredCurb || o.retiredSkullRear || o.retiredRouteStair) continue; const d = Math.hypot(o.x - x, o.z - z); if (d > r + (o.r || Math.hypot(o.hx || 0, o.hz || 0))) continue; out.push({ id, o, off: !!o.off, del: ADMIN_COL.dels.has(id), mod: ADMIN_COL.mods.has(id), shape: obstacleShape(o) }); }
   return out; }
 
 // ---------- buildings + props (look.js material ids: 2 wood, 3 rock, 4 roof, 5 bark, 6 leaf, 7 plaster, 8 dirt, 10 cobble, 11 stone, 12 rope/cloth) ----------
@@ -2072,7 +2113,7 @@ export function drawCoastMap(cv) {
       T('FORT', ...(([a, b]) => [a + 18, b])(L(CO.FORT.lx, CO.FORT.lz)), 14); T('FORT BATTERY', ...(([a, b]) => [a + 14, b])(L(CO.HEADLAND.lx + 25, CO.HEADLAND.lz + 20)), 14);
       T('LIGHTHOUSE MOLE', ...(([a, b]) => [a + 12, b])(L(CO.MOLE.lx, CO.MOLE.lz1 + 10)), 13); T('SANDBAR', ...L(CO.ISLET.lx, CO.ISLET.lz + 32), 12, '#fff', 'center');
       T('MAIN ISLAND INTERIOR (on foot only)', ...P(-330, -420), 20, '#fff', 'center'); T('jungle, trails A + B, dig sites, Skull Peak →', ...P(-330, -395), 14, '#fff', 'center');
-      line(pr, TRAILS.A, '#fa0d0d'); line(pr, TRAILS.B, '#ffc93c'); T('TRAIL A', ...P(-370, -175), 13, '#fa0d0d'); T('TRAIL B', ...P(-290, 140), 13, '#ffc93c');
+      line(pr, CRIMSON_WALK, '#fa0d0d'); line(pr, TRAILS.B, '#ffc93c'); T('TRAIL A', ...P(-370, -175), 13, '#fa0d0d'); T('TRAIL B', ...P(-290, 140), 13, '#ffc93c');
       const [sa, sb] = P(hx0 - 400, hz0 + 420); g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.moveTo(sa, sb); g.lineTo(sa + 200 * sc, sb); g.stroke(); T('200 m', sa + 100 * sc, sb - 12, 13, '#fff', 'center');
     }
   };
@@ -2113,7 +2154,7 @@ export function mapPixel(x, z, out) {
   colorAt(i, j, out); const pm = PAINTM.get(q); if (pm) out.lerp(SPLAT_C[pm[0]] || out, Math.min(1, pm[1])); // [minimap-themes] build-mode PAINT shows on the maps
   return slopeAt(i, j) > WALK_RULES.slope ? 1 : 0;
 }
-export const MAP_PATHS = () => ({ A: TRAILS.A, ASegments: TRAIL_A_PAINT, B: TRAILS.B, roundabout: RB_ON, street: STREETP, ramps: RAMPS.map(r => [[r.ax, r.az], [r.bx, r.bz]]), lake: LAKE, river: RIVERP,
+export const MAP_PATHS = () => ({ A: CRIMSON_WALK, ASegments: RB_ON && RBB_ON ? [CRIMSON_WALK] : TRAIL_A_PAINT, B: TRAILS.B, roundabout: RB_ON, street: STREETP, ramps: RAMPS.map(r => [[r.ax, r.az], [r.bx, r.bz]]), lake: LAKE, river: RIVERP,
   areas: [...AREA_TERRAIN.paths.map(p => ({ id: p.id, pave: !!p.pave, pts: catmull(p.pts, false, 3) })),
     {id:'wf_lakeside_walk',pave:false,pts:summitPath},
     ...(COASTM && BA.COLISEUM_ON ? [{ id: 'musket_cottage_path', pave: false, pts: BA.PATHS[0].map(p => CO.t2w(...p)) }] : [])] }); // [minimap-themes] the rework cells' paths (Pirates' Climb, jungle trail, bridge approaches ...)
@@ -2178,21 +2219,30 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
     if (KP) { KPG = 'bridge'; // Blender pieces: chunky A-frame towers with lanterns, lashed planks, thick hand ropes + hangers + stays (reads at range)
       const rope = (a, b, r) => { const d = b.clone().sub(a), L2 = d.length(); kp(k, 'ropeSeg', new THREE.Matrix4().compose(a, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normalize()), new THREE.Vector3(r, r, L2 + r))); };
       const at = (t, s, up) => new THREE.Vector3(ax + (bx - ax) * t + cs * s * 1.5, Y(t) + up, az + (bz - az) * t - sn * s * 1.5);
-      for (let i = 0; i <= n; i++) { const t = i / n; if (hash(i, 9) > 0.97 && i > 3 && i < n - 3) continue;
-        kp(k, 'bridgePlank', M(ax + (bx - ax) * t, Y(t) - 0.02, az + (bz - az) * t, yaw + (hash(i, 3) - 0.5) * 0.06, 0, 0, [1 + hash(i, 1) * 0.06, 1, 1])); }
+      // Append replacement boards last so old kit placements keep their IDs.
+      const repairs=[];
+      for (let i = 0; i <= n; i++) {
+        const t=i/n, plank=M(ax+(bx-ax)*t,Y(t)-.02,az+(bz-az)*t,
+          yaw+(hash(i,3)-.5)*.022,0,0,[1+hash(i,1)*.06,1,1.04]);
+        if(hash(i,9)>.97 && i>3 && i<n-3) repairs.push(plank);
+        else kp(k,'bridgePlank',plank);
+      }
       const S = 24; for (const s of [-1, 1]) { for (let i = 0; i < S; i++) { rope(at(i / S, s, 1.15), at((i + 1) / S, s, 1.15), 0.085); rope(at(i / S, s, 0.02), at((i + 1) / S, s, 0.02), 0.06); }
         for (let i = 2; i < n - 1; i += 3) { const t = i / n; rope(at(t, s, 0.02), at(t, s, 1.15), 0.03); } }
       for (const [x, z, dir] of [[ax, az, -1], [bx, bz, 1]]) { const tx = x + Math.sin(yaw) * dir * 1.2, tz = z + Math.cos(yaw) * dir * 1.2, ty = H(tx, tz);
-        kp(k, 'bridgeTower', M(tx, ty, tz, yaw)); F.push({ x: tx, y: ty + 4.6, z: tz, lamp: true });
-        for (const s of [-1, 1]) { const top = new THREE.Vector3(tx + cs * s * 1.85, ty + 5.3, tz - sn * s * 1.85), t0 = dir < 0 ? 0 : 1, tt = dir < 0 ? 0.12 : 0.88;
-          rope(top, at(t0, s, 1.15), 0.085); rope(top, at(tt, s, 1.15), 0.06); addCirc(tx + cs * s * 1.85, tz - sn * s * 1.85, 0.4);
+        kp(k, 'bridgeTower', M(tx, ty, tz, yaw,0,0,[2.14/1.85,1,1])); F.push({ x: tx, y: ty + 4.6, z: tz, lamp: true });
+        for (const s of [-1, 1]) { const top = new THREE.Vector3(tx + cs * s * 2.14, ty + 5.3, tz - sn * s * 2.14), t0 = dir < 0 ? 0 : 1, tt = dir < 0 ? 0.12 : 0.88;
+          rope(top, at(t0, s, 1.15), 0.085); rope(top, at(tt, s, 1.15), 0.06); Object.assign(addCirc(tx + cs * s * 2.14, tz - sn * s * 2.14, 0.4),{ox:tx+cs*s*1.85,oz:tz-sn*s*1.85});
           const back = new THREE.Vector3(tx + cs * s * 1.9 + Math.sin(yaw) * dir * 4, H(tx + cs * s * 1.9 + Math.sin(yaw) * dir * 4, tz - sn * s * 1.9 + Math.cos(yaw) * dir * 4) + 0.2, tz - sn * s * 1.9 + Math.cos(yaw) * dir * 4);
           rope(top, back, 0.07); kp(k, 'bollard', M(back.x, back.y - 0.3, back.z)); } }
+      for(const plank of repairs)kp(k,'bridgePlank',plank);
       KPG = 'lighthouse';
     } else {
     for (let i = 0; i <= n; i++) { const t = i / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
-      if (hash(i, 9) > 0.96 && i > 2 && i < n - 2) continue; // a missing plank or two
-      W(k, box(2.9 + hash(i, 1) * 0.3, 0.12, 0.5), hash(i, 2) > 0.5 ? WOOD_L : 0xc28a55, 2, M(x, Y(t), z, yaw + (hash(i, 3) - 0.5) * 0.08), false);
+      const lay=()=>W(k,box(2.9+hash(i,1)*.3,.12,L/n-.012),hash(i,2)>.5?WOOD_L:0xc28a55,2,
+        M(x,Y(t)+.06,z,yaw+(hash(i,3)-.5)*.014),false);
+      if(hash(i,9)>.96 && i>2 && i<n-2) k.detail('crimson_repair_'+i,lay);
+      else lay();
       if (i % 4 === 0) for (const s of [-1, 1]) W(k, cyl(0.035, 0.035, 1.15, 4), 0xc9a36b, 12, M(x + cs * s * 1.45, Y(t) + 0.6, z - sn * s * 1.45), false); }
     for (const s of [-1, 1]) for (const hgt of [1.15, 0.05]) { const pts = []; for (let i = 0; i <= 30; i++) { const t = i / 30; pts.push(new THREE.Vector3(ax + (bx - ax) * t + cs * s * 1.45, Y(t) + hgt, az + (bz - az) * t - sn * s * 1.45)); }
       W(k, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, hgt > 1 ? 0.07 : 0.05, 5), 0xc9a36b, 12, null, false); }
@@ -2446,6 +2496,25 @@ function digChest(MATS, OUT, low, d) {
 }
 
 // ---------- assemble ----------
+// After registration, all deck, tree and POI footprints are available.
+// Sites do not depend on graphics quality, so the same route is clear for
+// everyone. Reuse the terrain and time uniform. No additional light sources.
+export function crimsonDressing(low,uTime,flames=[]) {
+  const group=new THREE.Group();
+  group.name='crimson_trail';
+  const clear=(x,z)=>openVerge(x,z)&&waterAt(x,z)===null&&areaDeckAt(x,z)===null&&
+    !hitCollider(x,z,.96)&&gridBi(TRP_G,x,z)>3.15&&
+    !FOOT_POIS.some(p=>Math.abs(p.x-x)<9&&Math.abs(p.z-z)<9&&Math.hypot(p.x-x,p.z-z)<Math.min(8,p.clear||6));
+  const sites=pennantSites(CRIMSON_WALK,H,(x,z)=>clear(x,z)&&Math.abs(crimsonSide(x,z))>3.55&&
+    !flames.some(p=>Math.hypot(x-p.x,z-p.z)<6));
+  for(const p of sites)addCirc(p.x,p.z,.16);
+  group.userData.sites=sites;
+  group.add(buildCrimsonPennants({sites,low,uTime}));
+  group.add(buildCrimsonVerge({path:CRIMSON_WALK,H,low,uTime,
+    allow:(x,z)=>grassOK(x,z)&&clear(x,z)&&Math.abs(H(x,z)-Htri(x,z))<.2}));
+  return group;
+}
+
 export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, renderer, kit = null, nat = null, decorHulls = true, shoreTerrain = null }) { // [Emerly] decorHulls
   const root = new THREE.Group(); root.name = 'foot'; scene.add(root);
   const F = [];                                                  // torch / lamp / fire flame spots
@@ -2482,8 +2551,9 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   if(vault){vault.finish(inland);root.add(vault.root);}
   let goldStatueStarted = false;
   if (!low) { goldStatueStarted = true; goldPirateStatue(root, low); } // [opt] on mobile/low, lazy-load when approaching Skull Cave
-  const fishStreamOn=!!renderer && PV2 && fishMarketStreamEnabled();
+  const fishStreamOn=!!renderer && PV2 && !TRADE_ROW_ON && fishMarketStreamEnabled();
   const coast = COASTM ? buildCoast(atlas.R, low, F, decorHulls, fishStreamOn).build(MATS, OUT) : null; if (coast) { coast.name = 'foot_coast'; root.add(coast); }
+  const tradeRow=coast && PV2 && TRADE_ROW_ON ? createTradeRow(root,low,PV.STREET_Y) : null;
   const fishStream=coast && fishStreamOn ? createFishMarketStream(coast,low,PV.FISH_MARKET.lx,PV.FISH_MARKET.lz,PV.STREET_Y) : null;
   const battery = coast ? BT.createGuns(root, MATS, OUT, low) : null; // [Timothy] the headland battery's 6 playable guns (4 draw calls)
   if (coast && PLAZA_V2_SIGNS) { const sg = PV.buildPlazaSigns(PLAZA_V2_SIGNS); if (sg) root.add(sg); const sh = PV.buildBerthPreview(); if (sh) root.add(sh); } // [Timothy] v2 sign labels (1 draw call)
@@ -2531,6 +2601,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   }
   const colliderBucket = (i, j) => HASH.get(i * 4096 + j);
   const rayTrees = (o, d, min, max) => WALK_RULES.trees ? firstTrunkHit(o, d, min, max, CELL, colliderBucket, H) : null;
+  if (COASTM) root.add(crimsonDressing(low,uTime,F));
   const removeTrees = predicate => {
     const n = removeTreesIn(spots, treeColliders, predicate);
     if (n) { lastP.set(1e9, 0, 0); allDone = false; }
@@ -2720,6 +2791,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   function update(cam, t, opts = {}) {
     const all = !!opts.all;
     skullRock?.gate?.update(cam,all,uTime.value);
+    tradeRow?.update(cam,t,all);
     if (!all && fishStream && opts.viewCamera) fishStream(cam,opts.viewCamera);
     // Ground edits can arrive after construction, or while the camera stands still.
     if (foliageTerrainRev !== TERRAIN.rev) {
@@ -2863,7 +2935,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   function rearm(id) { const d = digs.find(d => d.id === id); if (d) { d.t = -1; d.mound.scale.setScalar(1); d.mound.visible = true; d.cg.position.y = -1.6; d.lid.rotation.x = 0; }
     const q = INTERACT.find(q => q.id === id); if (q) q.used = false; } // [v122] a dug site fills back in: another map can point here
   function activate(q, t) { if (q.id.startsWith('dig')) { const d = digs.find(d => d.id === q.id); if (d && d.t < 0) { d.t = t; q.used = true; } return 'dig'; } return q.id; }
-  const stats = { buildMs: BUILD_MS, chunks: chunks.length, trees: spots.trees.length, palms: spots.palms.length, ferns: spots.ferns.length, rocks: spots.rocks.length, torches: F.length, kitPieces: kitN, kitTris, kitTexBytes: kit ? kit.texBytes : 0, kitKtx2: kit ? kit.ktx2 : false, natPieces: natN, natTris, natTexBytes: nat ? nat.texBytes : 0, natKtx2: nat ? nat.ktx2 : false, cliffs: spots.cliffs.length, groups: groups.map(g => g.name), trailA: Math.round(pathLen(TRAILS.A)), trailB: Math.round(pathLen(TRAILS.B)), street: Math.round(Math.abs(STREET.z1 - STREET.z0)), texBytes: 0 }; // [v348] no foot_shallows height texture by default
+  const stats = { buildMs: BUILD_MS, chunks: chunks.length, trees: spots.trees.length, palms: spots.palms.length, ferns: spots.ferns.length, rocks: spots.rocks.length, torches: F.length, kitPieces: kitN, kitTris, kitTexBytes: kit ? kit.texBytes : 0, kitKtx2: kit ? kit.ktx2 : false, natPieces: natN, natTris, natTexBytes: nat ? nat.texBytes : 0, natKtx2: nat ? nat.ktx2 : false, cliffs: spots.cliffs.length, groups: groups.map(g => g.name), trailA: Math.round(pathLen(CRIMSON_WALK)), trailB: Math.round(pathLen(TRAILS.B)), street: Math.round(Math.abs(STREET.z1 - STREET.z0)), texBytes: 0 }; // [v348] no foot_shallows height texture by default
   return { areas, root, update, battery, lighthouses: lhs, H, groundAt, waterAt, blocked, whyBlocked, setLayer, spots, rayTrees, removeTrees, nearInteract, activate, rearm, stats, pois: FOOT_POIS, digs, street, inland, IM, flames, lights, groups, areaDeckAt, AREA_DECKS, townToWorld, worldToTown, streetGravel };
 }
 // ---------- 2D review map (canvas) ----------
@@ -2878,7 +2950,7 @@ export function drawMap(cv, extraPois = []) {
     const shade = 1 + (Hg[IDX(Math.min(NX, i + 1), j)] - h) * -0.04; img.data[o] = Math.min(255, c.r * 255 * shade); img.data[o + 1] = Math.min(255, c.g * 255 * shade); img.data[o + 2] = Math.min(255, c.b * 255 * shade); img.data[o + 3] = 255; }
   g.putImageData(img, 0, 0);
   const line = (p, col, w, dash = []) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash); g.beginPath(); p.forEach(([x, z], i) => { const [a, b] = P(x, z); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); g.setLineDash([]); };
-  line(TRAILS.A, '#161616', 6); line(TRAILS.A, '#fa0d0d', 3, [10, 6]); line(TRAILS.B, '#161616', 6); line(TRAILS.B, '#ffc93c', 3, [10, 6]); line(STREETP, '#161616', 7); line(STREETP, '#e7d7b8', 4);
+  line(CRIMSON_WALK, '#161616', 6); line(CRIMSON_WALK, '#fa0d0d', 3, [10, 6]); line(TRAILS.B, '#161616', 6); line(TRAILS.B, '#ffc93c', 3, [10, 6]); line(STREETP, '#161616', 7); line(STREETP, '#e7d7b8', 4);
   g.font = 'bold 15px sans-serif'; g.textBaseline = 'middle';
   const label = (x, z, s, col = '#ffffff', dot = '#161616') => { const [a, b] = P(x, z); g.fillStyle = dot; g.beginPath(); g.arc(a, b, 6, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(a, b, 4, 0, 7); g.fill();
     g.lineWidth = 4; g.strokeStyle = '#161616'; g.strokeText(s, a + 9, b); g.fillStyle = '#ffffff'; g.fillText(s, a + 9, b); };

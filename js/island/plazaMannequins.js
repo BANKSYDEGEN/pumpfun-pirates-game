@@ -276,7 +276,7 @@ export function castShopHead(src, female) {
   g.computeBoundingBox();g.computeBoundingSphere();return g;
 }
 
-export function addAccessoryShopHeads(lod, low, look = null) {
+export function addAccessoryShopHeads(lod, low, look = null, emptySockets = false) {
   if (!lod || !lod.levels?.length) return;
   let pending=null, gone=false;
   const casts=[], replacements=[], upd=lod.update.bind(lod);
@@ -300,15 +300,18 @@ export function addAccessoryShopHeads(lod, low, look = null) {
     for(const {object:level} of lod.levels){
       const number=+(/_LOD(\d)$/.exec(level.name)||[])[1], slots=accessoryHeadSlots(number);
       if(!slots.length)continue;
-      const solid=level.children.find(o=>o.isMesh&&o.name.endsWith('_solid'));
-      if(!solid)continue;solid.updateMatrix();
-      const cut=accessoryPlasterIndex(solid.geometry,solid.matrix,slots);
-      if(!cut)continue;
-      // Share the original packed vertices instead of cloning the room's buffers.
-      const old=solid.geometry, geo=new THREE.BufferGeometry();
-      for(const [name,attribute] of Object.entries(old.attributes))geo.setAttribute(name,attribute);
-      geo.setIndex(cut.index);geo.boundingBox=old.boundingBox;geo.boundingSphere=old.boundingSphere;
-      solid.geometry=geo;replacements.push({solid,old,geo});
+      // The new atelier has empty sockets. Only the old GLB needs its plaster removed.
+      if (!emptySockets) {
+        const solid=level.children.find(o=>o.isMesh&&o.name.endsWith('_solid'));
+        if(!solid)continue;solid.updateMatrix();
+        const cut=accessoryPlasterIndex(solid.geometry,solid.matrix,slots);
+        if(!cut)continue;
+        // Share the original packed vertices instead of cloning the room's buffers.
+        const old=solid.geometry, geo=new THREE.BufferGeometry();
+        for(const [name,attribute] of Object.entries(old.attributes))geo.setAttribute(name,attribute);
+        geo.setIndex(cut.index);geo.boundingBox=old.boundingBox;geo.boundingSphere=old.boundingSphere;
+        solid.geometry=geo;replacements.push({solid,old,geo});
+      }
       for(const [k,{geo,material}] of casts.entries()){
         const row=slots.filter(d=>+d.female===k);if(!row.length)continue;
         const mesh=new THREE.InstancedMesh(geo,material,row.length), mark=new THREE.Object3D();

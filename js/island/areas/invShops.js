@@ -1,3 +1,4 @@
+import { TRADE_ROW_ON } from '../tradeConfig.js';
 // [inventory] THE PLAZA SHOPS, logic + placeholders (BANKSY 11:11-11:14 AM): FISH STAND (buys fish), ANTIQUES (buys every other earned
 // item: maps, valuables, shards, chest finds, spare cosmetics, weapons) and the player MARKETPLACE. Timothy builds the real 3D buildings
 // (timothy/plaza-shops, round the planned fountain roundabout); this file only places simple placeholder stalls + the E / tap triggers.
@@ -37,7 +38,8 @@ export const KEEPER_SPOTS = [
 ];
 function keepers(low, H) {
   const g = new THREE.Group(); g.name = 'inv_shop_keepers';
-  addShopKeepers(g, KEEPER_SPOTS.map((k) => { const [x, z] = t2w(k.lx, k.lz), f = k.floor ? rentFloor(k.lz) : null;
+  const staff = TRADE_ROW_ON ? KEEPER_SPOTS.filter(s => s.shop === 'antiques') : KEEPER_SPOTS;
+  addShopKeepers(g, staff.map((k) => { const [x, z] = t2w(k.lx, k.lz), f = k.floor ? rentFloor(k.lz) : null;
     return { x, z, y: f != null ? f : () => (H ? H(x, z) : 0), yaw: t2wYaw(k.ly) }; }), !!low, 'inv_shop_keepers_lod');
   return g;
 }

@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Kit, M, box, cyl, hash, jitter, C } from './areas/common.js';
 import { planterSprig } from './areas/common.js';
-import { _route as RT, ROUTE } from './areas/route.js';
+import { _route as RT } from './areas/route.js';
 import { RB_ON } from './areas/index.js'; import { RB2 } from './areas/hillRound.js';   // [roundabout-bridge] no flags under the fountain plaza deck
 import { Htri } from './foot.js';   // the junction paving follows the drawn terrain triangles
 
@@ -47,20 +47,11 @@ export function buildGateJunction({ MATS, OUT, low, H: Hb }, LIB) {
   { const S = 0.8, pos = []; for (let x = P.xMin; x < P.x + P.rx; x += S) for (let z = P.z - P.rz; z < P.z + P.rz; z += S) { if (!inPad(x + S / 2, z + S / 2, 0.98)) continue;   // dark grout bed under the joints
       const v = (a, b) => pos.push(a, H(a, b) + 0.004, b); v(x, z); v(x, z + S); v(x + S, z + S); v(x, z); v(x + S, z + S); v(x + S, z); }
     if (pos.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); k.add(g, 0x8a8174, { mat: 0, outline: false }); } }
-  // ---- dressed steps on the first 45 m of the climb: a worn cap on each tread, copings on the cheek walls, lamps at the head
+  // Reserve the old cap, coping and cap-mounted lamp IDs without drawing them.
+  // The Crimson Trail now follows the terrain at this junction.
   const head = RT.stairs.filter(s => s.along < GATEJX.along);
-  for (const s of head) { const n = s.prof.length, d = s.L / n;
-    for (let j = 0; j < n; j++) { const u = (j + 0.5) / n, x = s.a[0] + (s.b[0] - s.a[0]) * u, z = s.a[1] + (s.b[1] - s.a[1]) * u, top = s.prof[j];
-      add(box(ROUTE.hw * 2 + 0.06, 0.1, d - 0.07), tint(0xd6cfc0, 0.09, s.i * 17 + j), M(x, top - 0.041, z, s.yaw), 'stone_trim', j === 0); st.caps++; }
-    for (const sd of [-1, 1]) { const x = s.x + s.uz * (ROUTE.hw + 0.25) * sd, z = s.z - s.ux * (ROUTE.hw + 0.25) * sd, top = Math.max(...s.prof) + 0.25;
-      const nb = Math.max(1, Math.round((s.L + 0.22) / 1.1)), bl = (s.L + 0.22) / nb;   // coping in dressed blocks with joints
-      for (let q = 0; q < nb; q++) { const f = (q + 0.5) * bl - (s.L + 0.22) / 2; add(box(0.74, 0.17, bl - 0.035), tint(0xcfc8bb, 0.07, s.i * 7 + q + sd), M(x + s.ux * f, top + 0.085, z + s.uz * f, s.yaw), 'stone_trim', q === 0); } } }
-  if (head.length) { const s = head[0], dn = s.prof[0] > s.prof[s.prof.length - 1], ex = dn ? s.a : s.b, top = Math.max(...s.prof) + 0.25 + 0.16; // lamps on the copings at the head of the steps
-    for (const sd of [-1, 1]) { const x = ex[0] + s.uz * (ROUTE.hw + 0.25) * sd + (dn ? 1 : -1) * s.ux * 0.4, z = ex[1] - s.ux * (ROUTE.hw + 0.25) * sd + (dn ? 1 : -1) * s.uz * 0.4;
-      add(box(0.5, 0.3, 0.5), 0xbdb6a8, M(x, top + 0.15, z, s.yaw), 'stone_trim', true); add(cyl(0.07, 0.09, 2.1, 6), C.IRON, M(x, top + 1.35, z), 'iron');
-      add(box(0.62, 0.07, 0.07), C.IRON, M(x, top + 2.35, z, s.yaw + Math.PI / 2), 'iron'); add(box(0.42, 0.5, 0.42), 0x2b2f36, M(x, top + 2.05, z), 'iron', true);
-      k.add(box(0.32, 0.38, 0.44), 0xffd27a, { m: M(x, top + 2.05, z), outline: false, mat: 0 }); k.add(box(0.44, 0.38, 0.32), 0xffd27a, { m: M(x, top + 2.05, z), outline: false, mat: 0 });
-      add(cyl(0.02, 0.34, 0.26, 4), C.IRON, M(x, top + 2.43, z, Math.PI / 4), 'iron'); } }
+  for (const s of head) k.pn += s.prof.length + 2*Math.max(1,Math.round((s.L+.22)/1.1));
+  if (head.length) k.pn += 14;
   // ---- the carved signpost (envelops Post's post + boards at the same spot / heights / yaws)
   { const s = RT.lm.sign; if (s) { add(box(0.62, 0.36, 0.62), 0xb9b2a6, M(s.x, s.y + 0.1, s.z, s.yaw), 'stone_ashlar', true); add(box(0.7, 0.08, 0.7), 0xcfc8bb, M(s.x, s.y + 0.31, s.z, s.yaw), 'stone_trim');
     add(box(0.3, 3.0, 0.3), 0x5e3b20, M(s.x, s.y + 1.75, s.z, s.yaw), 'timber', true); add(box(0.42, 0.1, 0.42), 0x3b2414, M(s.x, s.y + 3.28, s.z, s.yaw), 'timber');
