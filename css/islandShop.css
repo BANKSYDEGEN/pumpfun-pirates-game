@@ -166,34 +166,8 @@
 /* Crew Room / crew wardrobe: everything here is already crew kit, so the per-card CREW pill is noise (BANKSY 10:47 PM). */
 .ishop.crewshop .ishop-sw.crew::after { display: none; }
 .ishop.crewshop .ishop-sw.crew { position: relative; }
-/* [Emerly] ITEM SKILL BOOSTS: card chips ('+4% RELOAD'), the detail pane block, the BOOSTS n / 30 bar */
+/* Secondary item information (weapon upgrades and companion cards). */
 .ishop-bst { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-top: 2px; }
-.bst { font-style: normal; font-size: 14px; line-height: 1; padding: 3px 6px 2px; border-radius: 999px; background: rgba(78, 227, 122, 0.16); color: #7dffa6; border: 1px solid rgba(78, 227, 122, 0.45); white-space: nowrap; letter-spacing: 0.02em; }
-.bst-goldFind, .bst-digLuck { background: rgba(255, 205, 119, 0.16); color: var(--s-gold, #ffcd77); border-color: rgba(255, 205, 119, 0.5); }
-.bst.capped { opacity: 0.6; text-decoration: line-through rgba(255, 255, 255, 0.35); }
-.ishop-bst.big .bst { font-size: 17px; padding: 4px 9px 3px; }
-.ishop-bstd { display: flex; flex-direction: column; align-items: center; gap: 3px; margin: 4px 0 2px; }
-.ishop-bstd > small { font-size: 12px; letter-spacing: 0.12em; color: rgba(255, 255, 255, 0.55); }
-.ishop-bstd.none { opacity: 0.6; }
-.bst-tot { color: #7dffa6; } .bst-cap { color: #ff9a6b; }
-.ishop-bsts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 10px; margin: 0 8px 4px; border-radius: var(--s-r-in, 8px); background: rgba(0, 0, 0, 0.28); font-size: 14px; }
-.ishop-bsts[hidden] { display: none; }
-.ishop-bsts .bst-head { color: #fff; letter-spacing: 0.06em; white-space: nowrap; } .ishop-bsts .bst-head span { color: #7dffa6; }
-.ishop-bsts .bst-meter { flex: 0 0 90px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
-.ishop-bsts .bst-meter i { display: block; height: 100%; background: linear-gradient(90deg, #4ee37a, #c8ff6b); }
-.ishop-bsts .ishop-bst { justify-content: flex-start; margin: 0; } .ishop-bsts .bst-none { color: rgba(255, 255, 255, 0.55); }
-@media (orientation: landscape) and (max-height: 520px) {
-  .ishop-bsts { padding: 2px 6px; margin: 0 4px 2px; gap: 5px; font-size: 12px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .ishop-bsts .bst-meter { flex-basis: 50px; } .bst { font-size: 11px; padding: 2px 4px 1px; } .ishop-bst.big .bst { font-size: 14px; }
-  .ishop-card .ishop-bst .bst { font-size: 10px; }
-}
-/* profile: SKILL BOOSTS section (js/boosts.js mountProfileBoosts) */
-#pf-boosts .pfb-rows { display: grid; grid-template-columns: auto 1fr auto; gap: 3px 8px; align-items: center; font-size: 14px; }
-#pf-boosts .pfb-bar { height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.15); overflow: hidden; position: relative; }
-#pf-boosts .pfb-bar i { display: block; height: 100%; background: linear-gradient(90deg, #4ee37a, #c8ff6b); }
-#pf-boosts .pfb-bar.gold i { background: linear-gradient(90deg, #ffcd77, #ffe9a8); }
-#pf-boosts .pfb-v { color: #7dffa6; white-space: nowrap; } #pf-boosts .pfb-v.capped { color: #ff9a6b; }
-#pf-boosts h4 span { color: #7dffa6; }
 /* [Emerly] SHOP MOBILE UI: phones get a tidy detail strip (preview left, full-width text, swatches on their own row) and a pinned
    EQUIP / BUY bar so you never scroll to equip. Desktop: the bar stays hidden, the detail pane is unchanged. */
 .ishop-actbar { display: none; }
@@ -223,9 +197,7 @@
   .ishop-actbar .ishop-act { font-size: 18px; min-height: 44px; }
   .ishop-hatc button { width: 40px; height: 40px; min-width: 40px; }
 }
-/* [v6-store-clothes] BANKSY 2:05 PM "Clean up clothing store": one compact boosts row, item tabs that fit, cards clear of the scrollbar */
-.ishop-bsts { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; white-space: nowrap; }
-.ishop-bsts > * { flex: 0 0 auto; }
+/* [v6-store-clothes] BANKSY 2:05 PM "Clean up clothing store": item tabs that fit, cards clear of the scrollbar */
 .ishop-chips button { flex: 1 1 auto; text-align: center; }
 .ishop-chips .ishop-look { flex: 1 1 auto; margin-left: 0; }
 .ishop-grid { scrollbar-gutter: stable; padding-right: 8px; }
@@ -290,7 +262,6 @@
 #island-shop .ishop-card.has-goal::before { z-index:2;left:11px;top:11px; }
 #island-shop .ishop-gt,#island-shop .ishop-metl { white-space:normal;font:600 11px/1.25 system-ui,sans-serif; }
 #island-shop .ishop-grid .ishop-bst { justify-content:start; }
-#island-shop .bst { font:600 10px/1.2 system-ui,sans-serif; }
 #island-shop .ishop-detail { min-width:0;min-height:0;padding:12px;gap:10px;background:linear-gradient(145deg,#213039,#121d24);border-color:#ab8c5370;scrollbar-gutter:stable; }
 #island-shop .ishop-detail > .ishop-sw { flex:none;aspect-ratio:4/3;width:100%; }
 #island-shop .ishop-detail > .full-preview { aspect-ratio:1/1.1; }
@@ -303,7 +274,6 @@
 #island-shop .ishop-act.ghost { background:#17262f;border-color:#a58b5e;color:#f1d2a0; }
 #island-shop .ishop-act:disabled { background:#27363c;color:#b2bab8;border:1px solid #64706a; }
 #island-shop .ishop-act.ghost:disabled { color:#a9dfbd;border-color:#558e74;background:#20352f; }
-#island-shop .ishop-bsts { padding:6px 9px;margin:0;flex:none;font:600 11px/1.2 system-ui,sans-serif; }
 #island-shop .ishop-foot { flex:none;font:500 11px/1.3 system-ui,sans-serif;color:#a8b2af; }
 #island-shop .ishop-cbox { box-sizing:border-box;font:500 14px/1.4 system-ui,sans-serif; }
 #island-shop .ishop-cbox h4 { font:700 23px Georgia,serif; }
@@ -356,7 +326,6 @@
   #island-shop .ishop-detail { padding:6px;gap:6px; }
   #island-shop .ishop-info h4 { font-size:17px; }
   #island-shop .ishop-gl,#island-shop .ishop-goal { font-size:11px;line-height:1.25; }
-  #island-shop .ishop-bsts { font-size:10px;padding:3px 5px; }
   #island-shop .ishop-actbar .ishop-act { min-height:38px;padding:6px;font-size:12px; }
 }
 /* Catalog rows size to the preview and metadata rather than dividing the

@@ -8,7 +8,6 @@
 // Swords + muskets (emerly/battle-areas, WEAPON_PRICES) are keyed 'sword:<id>' / 'musket:<id>' here already: they start
 // counting once those gear slots land, nothing here depends on that branch.
 import { devHook } from './env.js';
-import { ON_PORTAL } from './config.js';
 
 // stat -> label, icon, cap (fraction), combat (counts toward the 30-point total), live (shown + applied; dig luck needs a migration)
 export const BOOST_STATS = {
@@ -170,26 +169,8 @@ export function weaponHitBonus(kind, { arena = fair } = {}) {
   const k = kind === 'sword' ? 'swordHit' : kind === 'musket' ? 'musketHit' : null; return k ? (currentBoosts()[k] || 0) : 0;
 }
 export const goldFindBonus = (earned) => earned > 0 ? Math.round(earned * (currentBoosts().goldFind || 0)) : 0;
-// ---------- PROFILE: a SKILL BOOSTS section (total n / 30, a bar per stat with its cap, what counts where) ----------
-const escH = (t) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-export function profileBoostsHtml(gameMode = window.PFP?.game?.mode) {
-  const b = currentBoosts(), z = gameMode === 'pvp' ? boostZone() : 'waves', f = BOOST_MODE[z] ?? 0;
-  const zl = { harbor: 'HARBOR 100%', br: 'BATTLE ROYALE 50%', waves: 'WAVES 100%', pit: 'SWORD PIT / MUSKET RANGE: OFF' }[z];
-  const rows = Object.entries(BOOST_STATS).filter(([, S]) => S.live).map(([k, S]) => { const v = b[k] || 0, cap = b.capped.includes(k);
-    return `<span>${S.icon} ${S.label}</span><span class="pfb-bar${S.combat ? '' : ' gold'}" title="cap ${fmtPct(S.cap)}"><i style="width:${Math.min(100, v / S.cap * 100)}%"></i></span><b class="pfb-v${cap ? ' capped' : ''}">+${fmtPct(v)}<small> / ${fmtPct(S.cap)}</small></b>`; }).join('');
-  return `<h4>SKILL BOOSTS <span>${Math.round(b.combat * 100)} / ${Math.round(COMBAT_CAP * 100)}</span> <em>from the gear you wear</em></h4>
-    <div class="pfb-rows">${rows}</div>
-    <p class="pf-note">Now: <b>${zl}</b>${f > 0 && f < 1 ? ` (combat ×${f})` : ''}. Battle Royale halves combat boosts. Booty Find applies wherever Booty pays. Sword and musket boosts apply on foot${ARENA_WEAPON_BOOSTS ? '.' : ', except in practice arenas.'}</p>`;
-}
-let pfOn = false;
-try { if (!ON_PORTAL) addEventListener('pfp-profile', (e) => {
-  const card = document.querySelector('#profile .pf-card'); if (!card) return; pfOn = !!e.detail?.open; if (!pfOn) return;
-  if (!document.querySelector('link[href$="islandShop.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('../css/islandShop.css', import.meta.url).href; document.head.appendChild(l); }
-  let sec = document.getElementById('pf-boosts');
-  if (!sec) { sec = document.createElement('section'); sec.id = 'pf-boosts'; sec.className = 'pf-sec'; (document.getElementById('pf-private') || document.getElementById('pf-goals') || document.getElementById('pf-acct') || card.lastElementChild)?.before(sec); }
-  sec.innerHTML = profileBoostsHtml();
-}); if (!ON_PORTAL) addEventListener('pfp-boosts', () => { const sec = pfOn && document.getElementById('pf-boosts'); if (sec) sec.innerHTML = profileBoostsHtml(); }); } catch {}
+// Skill calculations and events remain active; no player-facing profile section.
 // [parrot levels] the equipped bird's level (parrot_list / inv_state from the server)
 const lvFromState = (d) => { const p = (d?.parrots || []).find((x) => x.id === d.equipped); setBoostSource({ parrotLv: p ? p.lv | 0 : 0 }); };
 try { addEventListener('pfp-parrot-state', (e) => lvFromState(e.detail)); addEventListener('pfp-parrot', (e) => setBoostSource({ parrotLv: e.detail ? e.detail.lv | 0 : 0 })); } catch {}
-devHook('PFP_BOOSTS', { parrotBoost, parrotBoostText, profileBoostsHtml, BOOSTS, BOOST_STATS, BOOST_MODE, COMBAT_CAP, boostsFor, applyBoosts, scaleBoosts, currentBoosts, activeBoosts, setBoostSource, setBoostZone, setFairFight, boostZone, goldFindBonus, weaponHitBonus, ARENA_WEAPON_BOOSTS, src });
+devHook('PFP_BOOSTS', { parrotBoost, parrotBoostText, BOOSTS, BOOST_STATS, BOOST_MODE, COMBAT_CAP, boostsFor, applyBoosts, scaleBoosts, currentBoosts, activeBoosts, setBoostSource, setBoostZone, setFairFight, boostZone, goldFindBonus, weaponHitBonus, ARENA_WEAPON_BOOSTS, src });

@@ -1819,7 +1819,6 @@ html.isle-map-open #rotate { display: none !important; }
 #profile #pf-name-msg:empty { display: none; }
 #profile #pf-brmenu { padding-block: 4px 6px; }
 #profile #pf-brmenu-btn { width: 100%; margin: 0; padding: 5px 10px; background: #30251b; border-color: #73583e; color: #f8e3bf; }
-#profile #pf-boosts { border-top: 1px solid #5f4b34; margin-top: 5px; }
 #profile #pf-private { border-top: 1px solid #5f4b34; margin-top: 7px; }
 #profile .pf-group { border-bottom: 1px solid #5f4b34; }
 #profile .pf-disclosure {
