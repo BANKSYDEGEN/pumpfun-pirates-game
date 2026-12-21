@@ -1,3 +1,5 @@
+import { dressDistrict, COURT_DETAIL } from '../courtFinish.js';
+import { hillGardens, treeBases } from '../courtGarden.js';
 // [path-fix2 -> Timothy roundabout-bridge] THE FOUNTAIN PLAZA + THE PIRATES' CLIMB STAIRS + THE HIGH ROPE BRIDGE (BANKSY 10:47 AM-12:30 PM:
 // "rework this path/area, add a bridge ..." / "I don't want that dip from the hill road to the waterfall" / "Or can do a rope bridge" / "So players
 // below can walk under and get to beach still" / "coming out of the hill street will be a water fountain area roundabout that goes right to the
@@ -374,12 +376,19 @@ export default {
     // sent players off its side onto ground 1.2 m below, blocking the return climb.
     { id:'rb_plateau_path', grade:false, hw:2.65, pts:HUB_PAVED, pave:true },
     // [clean-water] natural worn trail: plateau NW ridge → west/north shoulder of FALLS_CLIFF → summit bridge and zipline approaches
-    { id: 'wf_hill_trail', pave: false, maxGrade: 0.48, hw: 4.2, pts: [
+    { id: 'wf_hill_trail', pave: true, paveTo: [-228,-212], maxGrade: 0.48, hw: 4.2, pts: [
       [-266, -60], [-268, -76], [-274, -95], [-280, -115], [-285, -135], [-284, -160], [-280, -180],
       [-277, -190], [-275, -198], [-278, -205], [-274, -210], [-270, -214], [-266, -218],
       [-258, -216], [-248, -214], [-238, -212], [-228, -212],
       [-219, -213], [-210, -214], [-201, -215], [-192, -216],
     ]},
+    // Cottage Lane joins the old island trail at its southern gate. A gentle
+    // traversing route climbs the wooded western shoulder, not the waterfall
+    // face; joins the existing graded ascent well below the zipline platforms.
+    { id: 'cottage_waterfall_connector', pave: true, maxGrade: .48, hw: 4.8, pts: [
+      [-380,-170],[-369,-173],[-350,-164],[-332,-151],[-319,-135],
+      [-306,-117],[-295,-100],[-284,-95],[-274,-95],
+    ] },
   ] : [] },
   register(h) {
     const { H, AREA_DECKS = [], collidersOff = null } = h;   // (from foot.js: no import, no module cycle)
@@ -455,6 +464,9 @@ export default {
     for (const [x, z] of LAMPS) if(!clearCastleDressing(x,z)) h.addCirc(x, z, 0.3);
     for (const p of wallDress(H).pil) h.addBox(p.x, p.z, 0.62, 1.0, p.yaw);   // [v220] the pilasters on the walls' outer faces
     if (RBB_ON && CLIMB.bedEnd) { const b = CLIMB.bedEnd; h.addBox(b.x + 0.25, (b.z0 + b.z1) / 2, 0.5, b.z1 - b.z0 + 0.6, 0); }   // [stairs2] the planted bed's open end: you can't walk into the wedge
+    if(COURT_ON&&COURT_DETAIL)for(const [x,z] of treeBases()){
+      if(H(x,z)>.55)h.addCirc(x,z,.26);
+    }
     if(COURT_ON)for(const [x,z] of courtSeats)h.addBox(x,z,5.38,.9,0,{y0:Y,y1:Y+1.1});
     for (const b of BENCHES) h.addBox(b.x, b.z, 2.0, 0.7, b.yaw);
     for (const [x, z] of PLANTERS) h.addBox(x, z, 1.6, 1.6, 0);
@@ -872,6 +884,11 @@ export default {
       coin.visible = k < 1; coin.position.set(A.rim.x + (A.coin.x - A.rim.x) * k, A.rim.y + 1.3 + 1.2 * k - 1.9 * k * k, A.rim.z + (A.coin.z - A.rim.z) * k); coin.rotation.x = t * 14;
       const r = Math.max(0, (t - 0.8) / 1.4); ring.visible = r > 0 && r < 1; ring.position.set(A.coin.x, A.coin.y + 0.02, A.coin.z); ring.scale.setScalar(1 + r * 7); ring.material.opacity = 0.7 * (1 - r);
       return t < 2.2; };
+    if(COURT_ON&&COURT_DETAIL){
+      dressDistrict(near,low,'plaza');
+      yield;
+      yield* hillGardens(near,H,low,CLIMB);
+    }
     return { near, far, wish: () => { wishT = 0; }, tick(t) { if (wishT >= 0) { if (wishT === 0) wishT = t; if (!wishAt(t - wishT)) { wishT = -1; coin.visible = ring.visible = false; } }
       tickFountain(t); braziers.tick(t);
       sway.position.set(cs * Math.sin(t * 0.9) * 0.03, Math.sin(t * 1.3) * 0.01, -sn * Math.sin(t * 0.9) * 0.03); } }; // sway: looks only (walk height = foot.js)

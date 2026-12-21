@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v869'; // Compass Court, Castle Ascent and cottage climb.
+const VERSION = 'pfp-v871'; // Island Ground and Compass Gardens, retaining cottage trail.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -236,6 +236,8 @@ const SHELL = [
   "./js/island/digSpots.js", // [v149] dig-spot registry (foot.js + dock/treasure.js import it)
   "./js/island/digSpotArt.js",
   "./js/island/castleAscent.js", "./js/island/compassCourt.js", "./js/island/cottageClimb.js",
+  "./js/island/courtFinish.js", "./js/island/courtGarden.js", "./js/island/courtFlowers.js",
+  "./js/island/courtUnderstory.js", "./js/island/courtPalms.js",
   "./js/island/summit.js", "./js/island/areas/cascade.js", "./js/island/areas/summitDetails.js",
   "./js/island/crownStair.js", "./js/island/areas/cottageWalks.js", "./js/island/areas/cottageArchitecture.js", "./js/island/areas/cottageJoinery.js", "./js/island/areas/cottageBatch.js", "./js/island/areas/cottageWell.js", "./js/island/areas/cottagePlanting.js", "./js/island/areas/cottageCourt.js",
   "./js/island/areas/index.js", "./js/island/areas/common.js", "./js/island/areas/flags.js", "./js/island/areas/lagoon.js", "./js/island/areas/lagoonDock.js", "./js/island/areas/lagoonArt.js", "./js/island/areas/fishing2.js", "./js/island/areas/fishTune.js", "./js/island/areas/jungle.js", "./js/island/areas/route.js", "./js/island/areas/ropeBridge.js", "./js/island/areas/fort.js", "./js/island/areas/hillRound.js", "./js/island/areas/fountainCourt.js", "./js/island/areas/cottages.js", // [v150] island rework areas (lagoon v150, jungle v151)
@@ -250,6 +252,7 @@ const SHELL = [
   "./js/island/harbor.js",
   "./js/island/kit.js",
   "./js/island/look.js",
+  "./js/island/ground.js",
   "./js/island/surfaceWeather.js", "./js/island/surfaceShelter.js",
   "./js/island/townkit.js",
   "./js/config.js",
@@ -410,6 +413,7 @@ const SHELL = [
 ];
 // [v100] art (GLBs + kit textures, ~12 MB): fetched in the background after install (never blocks the update); the fetch handler caches whatever a device actually loads
 const ASSETS = [
+  "./assets/island/tex/court-low.webp", // Compact fallback. Higher tiers load on demand.
   "./assets/ships/kit/player_kit.glb",
   "./assets/ships/kit/player_kit_lo.glb",
   "./assets/ships/gear/figureheads_hi.glb",

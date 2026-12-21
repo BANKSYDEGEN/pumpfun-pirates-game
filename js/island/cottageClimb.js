@@ -159,6 +159,10 @@ function trim(art,C,H,low) {
       const n=section(C,s);
       const pos=([u,h,d])=>[n.x-n.nz*u-n.nx*d,h,n.z+n.nx*u-n.nz*d];
       return {
+        vines:(u,d,y,sign,seed)=>{
+          const [x,,z]=pos([u,y,d]);
+          return art.vines(x,z,y,sign,seed,Math.atan2(-n.nx,-n.nz));
+        },
         tri:(a,b,c,t,m)=>art.tri(pos(a),pos(b),pos(c),t,m),
         quad:(a,b,c,d,t,m)=>art.quad(pos(a),pos(b),pos(c),pos(d),t,m),
       };

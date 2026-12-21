@@ -127,6 +127,8 @@ export class Kit {
     for (const m of meshes.values()) m.userData.kitItems = items; grp.userData.kitItems = items;
     this.b.clear(); this.out = []; this.pieces = []; this.pn = 0;
     grp.userData.tris = stats;
+    // Optional grouped planter details retain the parent kit's visibility.
+    if(this.finishBeds){this.finishBeds(grp);this.finishBeds=null;}
     return grp;
   }
 }

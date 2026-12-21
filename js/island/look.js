@@ -1,5 +1,7 @@
+import { courtGroundMaps } from './courtFinish.js';
 import { HARBOR_SURFACE_ON, HARBOR_SURFACE_GLSL } from './harborTerrainLook.js';
 import { gfxFlags } from '../phoneMode.js';
+import { shadeGround } from './ground.js';
 // [Raul] PUMPFUN PIRATES island "look" pass (BANKSY: legit-game quality, cohesive with the toon ships + pirates).
 // - Surface detail: 8 tiling hand-painted-style layers generated once at load into ONE RG8 DataArrayTexture (13 layers) (R = albedo
 //   detail, G = height), mipmapped. No downloads, no asset files. High 512 px (~5.6 MB GPU), Low 256 px (~1.4 MB).
@@ -262,7 +264,23 @@ if (isM > 0) {
     L[3]=needDirt ? isTri(8,vec3(vOP.x+vOP.z*.18,vOP.y,vOP.z-vOP.x*.12),tw) : vec2(.5);
     L[4]=needRock ? isTri(3,qRock,tw) : vec2(.5);
     L[5]=needCliff ? isTri(9,qRock,tw) : vec2(.5);
-    L[6]=needCobble ? isTri(10,vOP,tw) : vec2(.5);
+    // The village-to-waterfall route is laid in worn, larger quarried
+    // setts. Rotate and subtly distort the same atlas sample, so it no
+    // longer reads as a tiny, ruler-straight town-road repeat on the slope.
+    float hillRoad=0.0;
+    L[6]=vec2(.5);
+    if(needCobble) {
+      hillRoad=smoothstep(-394.0,-380.0,vOP.x)*(1.0-smoothstep(-228.0,-218.0,vOP.x))
+        *smoothstep(-224.0,-213.0,vOP.z)*(1.0-smoothstep(-69.0,-57.0,vOP.z));
+      vec3 stoneP=vOP;
+      if(hillRoad>.001) {
+        vec3 localStone=vOP-vec3(-307.,22.,-145.);
+        vec3 hillStone=vec3(localStone.x*.86+localStone.z*.51,localStone.y,localStone.z*.86-localStone.x*.51)*.70+vec3(-307.,22.,-145.);
+        hillStone.xz+=vec2(.15*sin(vOP.z*.39+vOP.x*.13),.12*sin(vOP.x*.45-vOP.z*.19));
+        stoneP=mix(vOP,hillStone,hillRoad);
+      }
+      L[6]=isTri(10,stoneP,tw);
+    }
     L[7]=vec2(.5); if (w[7] > 0.02) L[7]=isTri(8,vOP*1.27+vec3(11.43,1.64,-2.71),tw);
     L[0].x=mix(L[0].x,.5,harbor*.20);
     L[1].x=mix(L[1].x,L[0].x*.84,harbor*.55);
@@ -379,7 +397,27 @@ if (isM > 0) {
       float shoulder=(L[3].x-.53)*verge*.23;
       float pave = smoothstep(0.16,0.84,roadWeight + (L[6].y-0.5)*0.22+shoulder);
       d = mix(d,L[6],pave);
-      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.395,.37,.326) * mix(.83,1.13,L[6].x),pave);
+      vec3 oldPaving=vec3(.395,.37,.326)*mix(.83,1.13,L[6].x);
+      // Mineral variation and darker recessed seams: same texture budget
+      // and weather pipeline as the surrounding terrain.
+      vec3 quarried=mix(vec3(.245,.228,.195),vec3(.51,.476,.407),smoothstep(.20,.78,L[6].x));
+      quarried*=mix(.88,1.10,field);
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(oldPaving,quarried,hillRoad),pave);
+    }
+    // Follow the existing road paint. No extra terrain mesh or collision.
+    if(uCourtOn>.5 && vOP.x>-459. && vOP.x< -342. && vOP.z>-173. && vOP.z< -23. && vOP.y>1.9){
+      vec2 margin=min(vOP.xz+vec2(459.,173.),vec2(-342.,-23.)-vOP.xz);
+      float dist=distance(cameraPosition,vOP);
+      float gate=smoothstep(0.,8.,min(margin.x,margin.y))*smoothstep(1.9,4.5,vOP.y)*(1.-smoothstep(55.,126.,dist));
+      bool steep=normalize(vON).y<.77;
+      bool lane=roadWeight>.45;
+      float layer=lane?7.:(steep?14.:13.);
+      vec2 plane=steep?(abs(vON.z)>abs(vON.x)?vOP.xy:vOP.zy):vec2(vOP.x,-vOP.z);
+      vec2 tile=vec2(mod(layer,4.),3.-floor(layer*.25));
+      vec2 st=(tile+.015625+fract(plane/(lane?2.12:(steep?4.2:2.8)))*.96875)*.25;
+      vec3 texel=textureLod(uCourtEarth,st,clamp(log2(max(1.,dist*.27)),0.,3.)).rgb;
+      float mask=lane?smoothstep(.45,.81,roadWeight):1.-smoothstep(.14,.45,roadWeight);
+      diffuseColor.rgb*=mix(vec3(1.),clamp(texel*texel*1.676,vec3(.30),vec3(1.5)),gate*mask*(lane?.86:.65));
     }
     ` : ''}
     ${low ? '' : `
@@ -551,6 +589,12 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
   mat.gradientMap = softRamp();
   mat.onBeforeCompile = (s) => {
     if (road) {
+      if(!s.islandGround){
+        const court=courtGroundMaps(low);
+        s.uniforms.uCourtEarth=court.rgb;
+        s.uniforms.uCourtOn=court.ready;
+        s.fragmentShader='uniform sampler2D uCourtEarth; uniform float uCourtOn;\n'+s.fragmentShader;
+      }
       s.uniforms.uRoad = { value: road.tex };
       s.uniforms.uRoadUV = { value: road.uv };
       s.fragmentShader = 'uniform sampler2D uRoad; uniform vec4 uRoadUV;\n' + s.fragmentShader;
@@ -561,6 +605,15 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
     if (swash) Object.assign(s.uniforms,swash);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VERT_DECL + (cards ? CARD_VDECL : '') + (sway ? SWAY_DECL : '') + (swash ? '\nvarying vec3 vSwashWorld;\n' : ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY + (cards ? 'vCUv = aCardUv;\n' : '') + (sway ? SWAY_BODY : '') + (swash ? 'vSwashWorld = (modelMatrix * vec4(position, 1.0)).xyz;\n' : ''));
+    if (s.islandGround) {
+      return shadeGround(s, {
+        low, road, harbor: HARBOR_SURFACE_ON, dive: !low && DIVE_GARDEN_ON,
+        coast: (HARBOR_SURFACE_ON ? HARBOR_SURFACE_GLSL : '') + (swash ? SHORE_SWASH_FRAG : ''),
+        swash: swash ? SHORE_SWASH_COLOR : '',
+        caustics: !low && uTime ? SEABED_CAUSTICS_DECL : '',
+        light: !low && uTime ? SEABED_CAUSTICS_LIGHT : '',
+      });
+    }
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + fragDecl(low) + (cards ? CARD_FDECL : '') + (swash ? SHORE_SWASH_FRAG : '') + (plaza?.decl || '') + (!low && uTime ? SEABED_CAUSTICS_DECL : ''))
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + fragColor(low, !!cards, road, cinematic, swash))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (low ? '' : FRAG_BUMP))

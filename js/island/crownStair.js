@@ -1,3 +1,4 @@
+import { plantBox } from './courtGarden.js';
 // The Crown Stair. The landing and each flight share a station measured
 // in metres along the route. Coordinates in the plan are town local.
 import * as THREE from 'three';
@@ -35,8 +36,7 @@ export function crownPlan(gate, join, base, hw) {
   return {path,ps,length:ps.at(-1),flights,count,toe,crest,hw,yAt,base,edge,hinge};
 }
 
-// One static vertex-colour stream per existing surface layer. No extra
-// materials, texture downloads, lights or frame callbacks. Local axes are
+// A static vertex-colour stream per existing surface layer. Local axes are
 // uphill, vertical and across. All shared joints use the same transform.
 export function masonry(k, matrix, low=false) {
   const stone=11, gold=0xd4a355, ivory=0xf6e5bd;
@@ -88,7 +88,12 @@ export function masonry(k, matrix, low=false) {
       tri(center,tip,p(i-2,.24*r),gold);
     }
   }
-  return {tri,quad,flush,top,band,rose};
+  function vines(s,o,y,sign,seed,localYaw=0){
+    const m=matrix.clone().multiply(new THREE.Matrix4().makeTranslation(s,0,o))
+      .multiply(new THREE.Matrix4().makeRotationY(localYaw));
+    return plantBox(k,m,low,0,0,y,sign,seed);
+  }
+  return {tri,quad,flush,top,band,rose,vines};
 }
 
 export function buildCrownStair({k,T,H,addBox,addDeck,low=false},stair) {
@@ -388,6 +393,7 @@ export function pirateSkull(art,point,color=0xfff7dd) {
 // Bougainvillea rooted behind the coping. Mirrored winding keeps both
 // cascades facing the steps. The seed only changes this particular bush.
 export function flowers(art, s, o, y, sign, low, seed) {
+  if(art.vines?.(s,o,y,sign,seed))return;
   let state = (seed * 65537 | 0) ^ 0x62a7c5;
   const rnd = () => ((state = Math.imul(state, 1664525) + 1013904223 >>> 0) / 4294967296);
   const p = (x, h, d) => [s + x, y + h, o + sign * d];

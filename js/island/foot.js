@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { Kit, M } from './kit.js';
 import { createSkullGate } from './skullGate.js';
 import { groundY } from './art.js';
+import { groundMaterial } from './ground.js';
 import { buildBirds, buildCrabs, buildFlames, buildNets, grassMaterial, islandSurface } from './look.js';
 import { toon } from '../toon.js';
 import { kitMesh, pickHouse, HOUSE_VARIANTS } from './townkit.js';
@@ -246,7 +247,22 @@ const DEAD_A = []; { let cur = []; for (const p of TRAILS.A) { if (A_DEAD(p)) cu
 // Not paved: near the dig spots (they stay sand / dirt), Raul's swim cove, the battle areas (Timothy's dirt floors), Main Street (already cobbled).
 const PAVE = { full: 2.6, out: 4.0 }; // cobble material is unchanged; none of its edges need a stone mesh
 // [ir2] + area paths flagged pave: true (the cells' connecting paths) get the same cobbles + kerbs as the loop
-const PAVED_PATHS = AREA_TERRAIN.paths.filter(p => p.pave).map(p => catmull(p.pts, false, 3));
+const PAVED_PATHS = AREA_TERRAIN.paths.filter(p => p.pave).map(p => {
+  const end=p.paveTo ? p.pts.findIndex(q=>q[0]===p.paveTo[0]&&q[1]===p.paveTo[1]) : -1;
+  return catmull(end<0?p.pts:p.pts.slice(0,end+1),false,3);
+});
+const WATERFALL_WALK = AREA_TERRAIN.paths.filter(p=>p.id==='cottage_waterfall_connector'||p.id==='wf_hill_trail').map(p=>{
+  const path=catmull(p.pts,false,3);
+  const end=p.paveTo?path.findIndex(q=>q[0]===p.paveTo[0]&&q[1]===p.paveTo[1]):-1;
+  return end<0?path:path.slice(0,end+1);
+});
+function waterfallWalkDistance(x,z) {
+  if(x<-387||x>-219||z<-222||z>-51)return Infinity;
+  let d=Infinity;
+  for(const path of WATERFALL_WALK)for(let i=1;i<path.length;i++)
+    d=Math.min(d,segD(x,z,...path[i-1],...path[i])[0]);
+  return d;
+}
 const COTTAGE_FORK_PAINT = COTTAGES_ON && RB_ON && RBB_ON ? COTTAGE_FORK_PAVING.map(p => catmull(p,false,1)) : [];
 const PVg = new Float32Array(Hg.length).fill(99); for (const P of TRAIL_A_PAINT) stamp(P, 8, PVg); stamp(TRAILS.B, 8, PVg); for (const P of [...PAVED_PATHS,...COTTAGE_FORK_PAINT]) stamp(P, 8, PVg);
 // Paint only. Do not grade the green or feed these short walks to the trail editor.
@@ -408,6 +424,25 @@ for (const p of AREA_TERRAIN.paths) {
   const tgt = ds.map((s) => west>0
     ? y0+(SUMMIT.landingY-y0)*Math.min(1,s/ds[west])
     : y0+(y1-y0)*(s/L));
+  if(p.id==='cottage_waterfall_connector'){
+    // Keep the first stretch low in the wooded valley. Smooth an existing
+    // survey and limit uphill/downhill grade to .34, rather than raising
+    // the whole valley to a linear ramp. Fix both existing connections.
+    for(let i=1;i<tgt.length-1;i++){
+      let y=0,n=0;
+      for(let k=Math.max(0,i-3);k<=Math.min(ys.length-1,i+3);k++){y+=ys[k];n++;}
+      const a=y0+(ds[i])*.34,b=y1-(L-ds[i])*.24;
+      tgt[i]=Math.max(b,Math.min(a,y/n));
+    }
+    for(let i=1;i<tgt.length-1;i++){
+      const change=.34*(ds[i]-ds[i-1]);
+      tgt[i]=Math.max(tgt[i-1]-change,Math.min(tgt[i-1]+change,tgt[i]));
+    }
+    for(let i=tgt.length-2;i>0;i--){
+      const change=.34*(ds[i+1]-ds[i]);
+      tgt[i]=Math.max(tgt[i+1]-change,Math.min(tgt[i+1]+change,tgt[i]));
+    }
+  }
   const accY = new Map(), accW = new Map();
   for (let i = 0; i < path.length - 1; i++) {
     const [ax, az] = path[i], [bx, bz] = path[i + 1], ay = tgt[i], by = tgt[i + 1];
@@ -422,7 +457,24 @@ for (const p of AREA_TERRAIN.paths) {
       accY.set(q, (accY.get(q) || 0) + y * w); accW.set(q, (accW.get(q) || 0) + w);
     }
   }
-  for (const [q, w] of accW) { const ww = Math.min(1, w); Hg[q] = Hg[q] * (1 - ww) + (accY.get(q) / w) * ww; }
+  const ascent=p.id==='cottage_waterfall_connector'?WATERFALL_WALK[0]:null;
+  const ascentHeights=ascent?.map(q=>H(...q));
+  for (const [q, w] of accW) {
+    let ww = Math.min(1, w), target=accY.get(q)/w;
+    if(p.id==='cottage_waterfall_connector'){
+      const x=X0+q%(NX+1)*G,z=Z0+Math.floor(q/(NX+1))*G;
+      let d=Infinity, joinY=target;
+      for(let i=1;i<ascent.length;i++){
+        const [dist,t]=segD(x,z,...ascent[i-1],...ascent[i]);
+        if(dist<d){d=dist;joinY=ascentHeights[i-1]*(1-t)+ascentHeights[i]*t;}
+      }
+      // Match the longitudinal grade of the main road at the junction.
+      // Preserve its centre and broaden the corner instead of a sharp lip.
+      target+=(joinY-target)*(1-sm(4,11,d));
+      ww*=sm(2.5,5,d);
+    }
+    Hg[q] = Hg[q] * (1 - ww) + target * ww;
+  }
 }
 for (let z=summitRect.z0;z<=summitRect.z1;z+=G) {
   for (let x=summitRect.x0;x<=summitRect.x1;x+=G) {
@@ -820,13 +872,15 @@ export function chunkGeo(ci, cj, step) {
   // The source is smaller than one 32 m far tile. Preserve its native 4 m
   // bed at distance so the still-visible water cannot float above a chord.
   const summitFar=fine>=4 && overlaps(summitRect);
-  const lipN = summitFar ? fine : !lips.length && !skullTrace ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  const wfTrace = fine===2 && overlaps({x0:-388,x1:-218,z0:-224,z1:-50});
+  const lipN = summitFar ? fine : !lips.length && !skullTrace && !wfTrace ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
   const inLip = (a, b) => {
     if (!lipN || a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return false;
     const x = X0 + (i0 + a * fine) * G, z = Z0 + (j0 + b * fine) * G;
     if(summitFar)return x+fine*G>summitRect.x0 && x<summitRect.x1 &&
       z+fine*G>summitRect.z0 && z<summitRect.z1;
     if (lips.some(r => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1)) return true;
+    if(wfTrace&&waterfallWalkDistance(x+4,z+4)<9.7)return true;
     if (!skullTrace || x < skullLip.x0 || x >= skullLip.x1 || z < skullLip.z0 || z >= skullLip.z1) return false;
     const half = fine*G/2, margin = Math.SQRT2*half + 6;
     for (let i=1; i<skullTrace.length; i++) {
@@ -1168,7 +1222,21 @@ function foliageSpots() {
     else if (r < 0.5) ferns.push([x, h, z, r]);
   }
   // Detached boulders and cliff props are retired; retain their former positions for stale collision edits.
-  return { trees, palms, ferns, rocks: [], removedRocks: rocks, cliffs: [] };
+  // The hill trail crosses jittered vegetation cells: use the actual
+  // ground position rather than the coarse cell's distance.
+  const clear=(t,margin)=>{
+    const [x,y,z]=t,d=waterfallWalkDistance(x,z);
+    if(d<=margin)return false;
+    // Only the trail's immediate rocky verge: don't put trunks on a
+    // steep face where a coarser rendered triangle leaves roots in air.
+    if(margin>4&&d<15){
+      const slope=Math.hypot(H(x+1,z)-H(x-1,z),H(x,z+1)-H(x,z-1))*.5;
+      if(slope>1||y-Htri(x,z)>.32)return false;
+    }
+    return true;
+  };
+  return { trees:trees.filter(t=>clear(t,5.5)), palms:palms.filter(t=>clear(t,5.5)),
+    ferns:ferns.filter(t=>clear(t,3.8)), rocks: [], removedRocks: rocks, cliffs: [] };
 }
 // Terrain grass stays on the surface shader. Only small wildflowers use instancing.
 const grassOK = (x, z) => { const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
@@ -2387,11 +2455,12 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const root = new THREE.Group(); root.name = 'foot'; scene.add(root);
   const F = [];                                                  // torch / lamp / fire flame spots
   const NCX = Math.ceil(NX / CH), NCZ = Math.ceil(NZ / CH), chunks = [];
+  const terrainMat = groundMaterial(shoreTerrain || MATS.toon, low, SKULL);
   for (let cj = 0; cj < NCZ; cj++) for (let ci = 0; ci < NCX; ci++) {
     const cx = X0 + (ci * CH + Math.min(CH, NX - ci * CH) / 2) * G, cz = Z0 + (cj * CH + Math.min(CH, NZ - cj * CH) / 2) * G;
     let land = false; for (let j = cj * CH; j <= Math.min(NZ, cj * CH + CH) && !land; j += 4) for (let i = ci * CH; i <= Math.min(NX, ci * CH + CH); i += 4) if (Hg[IDX(i, j)] > -8) { land = true; break; }
     if (!land) continue;
-    const mesh = new THREE.Mesh(EMPTY_CHUNK_GEO, shoreTerrain || MATS.toon); mesh.receiveShadow = !low; mesh.name = `chunk_${ci}_${cj}`; mesh.visible = false;
+    const mesh = new THREE.Mesh(EMPTY_CHUNK_GEO, terrainMat); mesh.receiveShadow = !low; mesh.name = `chunk_${ci}_${cj}`; mesh.visible = false;
     const [tlx0, tlz0] = worldToTown(X0 + ci * CH * G, Z0 + cj * CH * G), [tlx1, tlz1] = worldToTown(X0 + Math.min(NX, ci * CH + CH) * G, Z0 + Math.min(NZ, cj * CH + CH) * G);
     const urban = Math.max(tlx0, tlx1) >= PAVE_TOWN_BB.lx0 && Math.min(tlx0, tlx1) <= PAVE_TOWN_BB.lx1 && Math.max(tlz0, tlz1) >= PAVE_TOWN_BB.lz0 && Math.min(tlz0, tlz1) <= PAVE_TOWN_BB.lz1; // [ground-lowres] keep town chunks on the 4 m LOD (LOW would otherwise use 8 m even at the camera)
     chunks.push({ ci, cj, cx, cz, mesh, geos: {}, lod: -1, urban }); root.add(mesh);

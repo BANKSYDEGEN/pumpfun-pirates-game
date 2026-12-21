@@ -1,3 +1,4 @@
+import { COURT_DETAIL } from '../courtFinish.js';
 import * as T from 'three';
 import { assembly } from './cottageBatch.js';
 import { addWell } from './cottageWell.js';
@@ -50,7 +51,7 @@ export function* dressCourt(k,H,w,tier){
   for(const [j,[x,z,h,yaw]] of palms.entries()){
     assembly(k,'palm-'+j,out=>{
       const tree=out.at(x,H(x,z),z,yaw);
-      palm(tree,tier,h,j);
+      if(tier==='far'||!COURT_DETAIL)palm(tree,tier,h,j);
       if(tier!=='far')addBorder(tree,'low',{flower:0xd78236},j+4);
     });
     if(tier!=='far')yield;

@@ -1,3 +1,5 @@
+import { dressDistrict } from '../courtFinish.js';
+import { villageGarden } from '../courtGarden.js';
 // Four owner-linked houses on Lantern Lane. The public court, the stair
 // landing and private garden walks are paint only. ?cottageCourt=0 restores
 // the former art and Build Mode numbering. ?cottages=0 disables this cell.
@@ -722,6 +724,10 @@ const area = {
     const g = k.build(MATS, OUT);
     g.traverse(o => { if (o.isMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } });
     near.add(g);
+    if(courtOn){
+      dressDistrict(g,low,'cottages');
+      villageGarden(near,H,low,palms);
+    }
 
     // [wish] gold coin flips from the rim into the well water, then a white ripple (identical feel to plaza fountain)
     const waterY = H(WELL.x, WELL.z) + 1.06;
