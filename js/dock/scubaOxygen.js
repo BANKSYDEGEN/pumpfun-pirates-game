@@ -13,17 +13,21 @@ function receipt(r){
 }
 export function createScubaOxygen({call,now=()=>performance.now(),applyDamage=()=>false,onChange=()=>{},interval=1000,retry=4000}){
   let generation=0,inflight=false,state=null,last=null,lastAt=-Infinity,nextAt=0,needsRead=true,interrupted=false,resetAfterDeath=false;
+  let evidence=null;
   let status='pending',refreshSurface=false,queuedDamage=0,queuedReceipt=null,desired={eligible:false,submerged:false,mode:'surface'};
   const signal=()=>{onChange(state,status,desired);};
   function invalidate(){
-    generation++;state=null;last=null;lastAt=-Infinity;nextAt=0;needsRead=true;interrupted=false;resetAfterDeath=false;refreshSurface=false;queuedDamage=0;queuedReceipt=null;status='pending';signal();
+    generation++;evidence=null;state=null;last=null;lastAt=-Infinity;nextAt=0;needsRead=true;interrupted=false;resetAfterDeath=false;refreshSurface=false;queuedDamage=0;queuedReceipt=null;status='pending';signal();
   }
   function complete(r,kind,request,g){
     if(g!==generation)return;
     const next=receipt(r);
     if(!next){status='unavailable';nextAt=now()+retry;signal();return;}
     if(state&&next.serverTimeMs<state.serverTimeMs){nextAt=now()+retry;return;}
-    const prev=state;state=next;status='ready';nextAt=0;
+    const prev=state;state=next;
+    evidence=kind==='tick'&&request?.telemetry&&next.divePosVerified===true&&next.submerged&&next.mode==='free_swim'
+      ? {...request.telemetry,at:lastAt} : null;
+    status='ready';nextAt=0;
     if(kind==='state'){
       needsRead=false;last=null;
       // Reloading onto a ship must not pretend the previous dive was already
@@ -56,7 +60,7 @@ export function createScubaOxygen({call,now=()=>performance.now(),applyDamage=()
   }
   function send(kind,request){
     const g=generation;inflight=true;lastAt=now();
-    const body=kind==='state'?{}:{submerged:request.submerged,mode:request.mode,...(request.respawn?{respawn:true}:{})};
+    const body=kind==='state'?{}:{submerged:request.submerged,mode:request.mode,...(request.respawn?{respawn:true}:{}),...(request.submerged&&request.mode==='free_swim'?request.telemetry||{}:{})};
     Promise.resolve().then(()=>call(kind==='state'?'scuba_state':'scuba_tick',body)).then(r=>complete(r,kind,request,g),
       ()=>{if(g===generation){status='unavailable';nextAt=now()+retry;signal();}}).finally(()=>{inflight=false;});
   }
@@ -74,11 +78,11 @@ export function createScubaOxygen({call,now=()=>performance.now(),applyDamage=()
     if(exposure.submerged)interrupted=false;
     // No polling idle surface at full breath; one false transition and one
     // server-confirmed refill are sufficient. Canoe/menu changes do not refill.
-    const req={submerged:exposure.submerged,mode:exposure.mode,...(resetAfterDeath&&!exposure.submerged?{respawn:true}:{})};
+    const req={submerged:exposure.submerged,mode:exposure.mode,...(exposure.submerged&&exposure.mode==='free_swim'&&exposure.telemetry?{telemetry:{...exposure.telemetry}}:{}),...(resetAfterDeath&&!exposure.submerged?{respawn:true}:{})};
     const changed=refreshSurface&&!req.submerged||!last||last.submerged!==req.submerged||(req.submerged&&last.mode!==req.mode)||!!req.respawn&&!last.respawn;
     const incompleteSurface=!req.submerged&&(state?.submerged||state?.airLeft<state?.maxAir||state?.totalDrain>0||state?.refilled===false&&state?.airLeft<state?.maxAir);
     if(!req.submerged&&!incompleteSurface&&!resetAfterDeath&&!state?.submerged&&!refreshSurface){last=req;return;}
     if(changed||now()-lastAt>=interval)send('tick',req);
   }
-  return {step,invalidate,refreshSurface:()=>{refreshSurface=true;},get state(){return state;},get status(){return status;},get busy(){return inflight;}};
+  return {step,invalidate,refreshSurface:()=>{refreshSurface=true;},get state(){return state;},get status(){return status;},get busy(){return inflight;},get diveEvidence(){return status==='ready'&&evidence&&desired.submerged&&desired.mode==='free_swim'&&now()-evidence.at<5000?evidence:null;}};
 }

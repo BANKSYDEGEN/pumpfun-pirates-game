@@ -1,3 +1,6 @@
+import { createPortableFishing } from './portableFishing.js';
+import { confirmedRod } from '../collectionAuthority.js';
+import {createDeepTreasure, diveTelemetry} from './deepTreasure.js';
 import { createScubaOxygen, scubaExposure } from './scubaOxygen.js';
 import { confirmedScuba, confirmedCollectionOwner } from '../collectionAuthority.js';
 import {privateRoomWeather} from '../weatherRoofs.js';
@@ -378,6 +381,14 @@ export async function createDock(ctx) {
   });
   addEventListener('pfp-xp-identity',()=>scuba.invalidate());
   const scubaSnapshot=()=>scuba.status==='ready'?scuba.state:null;
+  const deepTreasure=createDeepTreasure({
+    sample:()=>{const w=walker.w;return {w,site:world.deepTreasure?.(),water:world.water(w.x,w.z),oxygen:scubaSnapshot(),evidence:scuba.diveEvidence,instance:ctx.pvp()?.harborInstance,
+      active:on&&onFoot&&inHarbor()&&walker.freeSwim.active&&game.state==='playing'&&!battle?.me?.down&&!ADM.frozen&&!ADM.noclip&&!anyModalOpen?.()};},
+    call:(action,body)=>invApi(action,{...body,...(confirmedCollectionOwner()?{profile:{gear:{scuba:confirmedScuba()?'scuba_kit':'none'}}}:{})}),
+    notify:(message)=>toast(message,2200),
+    refresh:async(r)=>{mm?.api?.takeGoods?.(r);await mm?.api?.refresh?.();await inventory?.refresh?.();}
+  });
+  addEventListener('pfp-xp-identity',()=>deepTreasure.reset());
   let priorKit=null;
   function sampleScuba(){
     const eligible=on&&inHarbor(),W=walker.w,free=eligible&&onFoot&&walker.freeSwim.active,
@@ -390,6 +401,7 @@ export async function createDock(ctx) {
       if(priorKit!==null&&priorKit!==kit)scuba.refreshSurface();
       priorKit=kit;
     }
+    if(sample.submerged&&sample.mode==='free_swim'&&!battle.me.down&&!ADM.frozen&&!ADM.noclip) sample.telemetry=diveTelemetry(W,water,ctx.pvp()?.harborInstance);
     scuba.step(sample);
   }
   // Hidden tabs throttle animation frames. One guarded heartbeat keeps an
@@ -430,7 +442,55 @@ export async function createDock(ctx) {
   const joy = el('div', 'dk-joy', '<i></i>'), jumpB = el('button', 'dk-jump', 'JUMP'), boardX = el('button', 'dk-board-x', '✕ BACK');
   const buttons = Array.from({length:4}, () => document.createElement('button')); acts.append(...buttons);
   let actA = null, actB = null, actC = null, actD = null, uiSig = '';
+  function portableContext(){
+    if(!on||game.state!=='playing'||anyModalOpen?.()||houses?.inHouse||shipHull?.inHull||ladders?.climbing||zip?.riding||restPosed()||battle?.me?.down>0||battle?.stance>0)return null;
+    const W=walker.w,s=P();if(!s?.alive||s.sinking||walker.freeSwim.active)return null;
+    let me=null;
+    if(canoe?.mode==='canoe'){
+      const q=canoe.state,y=world.water(q.cx,q.cz);if(!Number.isFinite(y))return null;
+      me={x:q.cx,z:q.cz,y:y+.45,yaw:q.cyaw+Math.PI/2,speed:q.cspd,platform:'canoe'};
+    }else if(deckWalk){
+      if(deckWalk.scope||W.air||W.ride||W.swim)return null;
+      me={x:W.x,z:W.z,y:W.y,yaw:W.camYaw,speed:W.speed||0,platform:'ship_deck'};
+    }else if(onFoot){
+      if(W.air||W.ride||W.swim||W.carryK)return null;
+      me={x:W.x,z:W.z,y:W.y,yaw:W.camYaw,speed:W.speed||0,platform:world.deckAt(W.x,W.z)!==null?'dock':'shore'};
+    }else if(s.anchor&&docking.mode==='sea'&&!seaPend){
+      const y=world.water(s.x,s.z);if(!Number.isFinite(y))return null;
+      me={x:s.x,z:s.z,y:y+3,yaw:s.yaw+Math.PI/2,speed:s.speed||0,platform:'ship_deck'};
+    }
+    if(!me)return null;
+    return {me,water:world.water,ground:world.ground,blocked:world.blocked,toFoot:(x,z)=>layout.harborToFoot(x,z),zone:(x,z,y)=>layout.FM.WATER_KIND.k||(Math.abs(y)<2.5?'sea':null)};
+  }
+  let portableRod=null, fishingVisual=null;
+  function clearPortableVisual(){if(fishingVisual)fishingVisual.group.visible=false;}
+  function showPortableVisual(me,p){
+    if(!fishingVisual){
+      const group=new THREE.Group();group.name='portable-fishing';scene.add(group);
+      const bob=new THREE.Mesh(new THREE.SphereGeometry(.12,8,6),new THREE.MeshBasicMaterial({color:0xf34a37}));group.add(bob);
+      const rod=new THREE.Mesh(new THREE.CylinderGeometry(.021,.041,1,7),new THREE.MeshStandardMaterial({color:0x88613a,roughness:.8}));group.add(rod);
+      const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xece3be,transparent:true,opacity:.8}));group.add(line);
+      fishingVisual={group,bob,rod,line};
+    }
+    const {group,bob,rod,line}=fishingVisual,dx=p.x-me.x,dz=p.z-me.z,h=Math.hypot(dx,dz);
+    const start=new THREE.Vector3(me.x+dx/h*.35,me.y+1.05,me.z+dz/h*.35),end=new THREE.Vector3(me.x+dx/h*1.75,me.y+2.15,me.z+dz/h*1.75);
+    rod.position.copy(start).lerp(end,.5);rod.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),end.clone().sub(start).normalize());rod.scale.y=start.distanceTo(end);
+    bob.position.set(p.x,p.y+.12,p.z);
+    const a=line.geometry.attributes.position;a.setXYZ(0,end.x,end.y,end.z);a.setXYZ(1,p.x,p.y+.12,p.z);a.needsUpdate=true;line.geometry.computeBoundingSphere();group.visible=true;
+  }
+  const portable=()=>portableRod ||= createPortableFishing({context:portableContext,eligible:confirmedRod,getIdentity:()=>{const id=ctx.pvp?.()?.myId;return typeof id==='function'?id():id;},toast,onCast:showPortableVisual,onClear:clearPortableVisual});
   function setActs(a, b, c = null, d = null) {
+    const label=portableRod?.label();
+    if(label&&portableContext()){
+      const rod={label,key:'F',primary:!a||portableRod.phase!=='idle',fn:()=>portableRod.press()};
+      // Keep boarding, story, and hull actions usable. An active cast can be reeled
+      // with the primary interaction (controller A), F, or the touch button.
+      if(portableRod.phase!=='idle'){if(!d)d=a;a={...rod,key:'E'};}
+      else if(!a)a={...rod,key:'E'};
+      else if(!d)d=rod;
+      else if(!b)b=rod;
+      else if(!c)c=rod;
+    }
     actA = a; actB = b; actC = c; actD = d;
     const actions = [a,b,c,d], pd = padActive();
     const sig = JSON.stringify([actions.map(s => s && [s.label,s.key,s.disabled,s.primary,s.pad,s.padLabel,s.noPadHint]), pd && padGlyph('A')]);
@@ -949,6 +1009,7 @@ export async function createDock(ctx) {
     }
     let used = false;
     if (skinPick.isOpen) { if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyQ')) skinPick.close(); e.stopImmediatePropagation(); e.preventDefault(); return; } // [dock-skin] no walking while the shipyard panel is up
+    if(e.code==='KeyF'&&portableRod?.label()&&portableContext()){if(!e.repeat)portableRod.press();e.preventDefault();e.stopImmediatePropagation();return;}
     const inCanoe = canoe?.mode === 'canoe'; // [v314] in the canoe the big ship never hears these keys
     const inHull = !!shipHull?.inHull;
     if(deckWalk){
@@ -991,7 +1052,7 @@ export async function createDock(ctx) {
     buildingMarker.update(imap.pin, on && !!P()?.alive);
     idolShards?.tick(dt, game.t); story?.tick(dt); // [story-missions] contacts, beacon, objective HUD (hides itself off the harbor)
     sampleScuba();
-    if (!on) { patrol?.clear(); stands.clear(); return; }
+    if (!on) { portableRod?.reset(); patrol?.clear(); stands.clear(); return; }
     const s = P(), now = game.t; uTime.value = now;
     // [Emerly sail-around] canoe / offshore-anchor tick (owns camera while paddling)
     if (seaPend) stepSeaPend(dt);
@@ -1033,6 +1094,7 @@ export async function createDock(ctx) {
       else pill(safeTag, false);
     }
     // prompts
+    if(confirmedRod()||portableRod)portable().tick();
     if (!onFoot) showFreeSwim(false);
     if(deckWalk){
       if(!s?.alive||s.sinking||docking.mode!=='docked'||s.mesh!==deckWalk.mesh||docking.berth?.id!==deckWalk.berth||Math.hypot(s.x-deckWalk.shipX,s.z-deckWalk.shipZ)>.34)stopDeckWalk();
@@ -1088,7 +1150,7 @@ export async function createDock(ctx) {
       const free=walker.freeSwim, diveActs=mm?.diveActions?.(), swimming=free.prompts();
       showFreeSwim(free.active&&free.depth>1.65,free.depth);
       if (diveActs) setActs(diveActs.a, diveActs.b);
-      else if (swimming) setActs(swimming.a,swimming.b);
+      else if (swimming) setActs(swimming.a,swimming.b,deepTreasure.prompt());
       else if (zip?.riding) { setActs({ label: 'JUMP / E · DROP OFF', padLabel: 'DROP OFF', key: 'E', primary: true, fn: () => { walker.w.zipDrop = true; } }, { label: 'S / V · TURN BACK', padLabel: 'TURN BACK', key: 'V', pad: 'Y', fn: () => zip.reverse?.() }); }
       else if (ladders?.climbing) setActs(null, null); // [dock-ladders] mid-climb: no prompts (the climb itself never has one)
       else if (shipHull?.inHull) {

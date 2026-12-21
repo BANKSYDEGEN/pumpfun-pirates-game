@@ -162,6 +162,7 @@ const thumbOpts = () => { const g = getLocalGear(); return { skin: state?.equipp
 const optsFor = (it) => it.crew ? { ...thumbOpts(), ...CREW_LOOK, hatColor: it.slot === 'crewhat' && it.tint?.hatColor ? state?.equipped?.gear?.crewhatColor | 0 : 0, eyeColor: 0, outfitColor: 0, capeColor: state?.equipped?.gear?.crewcapeColor | 0, pantsColor: state?.equipped?.gear?.crewpantsColor | 0, bootsColor: state?.equipped?.gear?.crewbootsColor | 0,   // [Raul gear colours] crew hats in the crew's hat colour
   lod: 'lo', wear: { outfit: 'shirtless', hat: 'none', pants: 'none' }, png: it.slot === 'crewhat' && it.id === 'none' ? 'hat_none' : it.slot === 'crewoutfit' && it.id === 'shirtless' ? 'outfit_shirtless' : it.slot === 'crewoutfit' && it.id === 'tank' ? 'outfit_tank' : `${it.slot}_${it.id}` } : it.maleOnly ? { ...thumbOpts(), body: 0 } : thumbOpts();   // [Raul shop2 fixes] beards: shown on a male pirate (female bodies don't draw them)
 function gearThumb(it, live = false, extra = null) {
+  if(it.slot==='rod'){const d=document.createElement('div');d.className='ishop-sw gear';d.innerHTML=it.id==='fishing_pole'?'<svg viewBox="0 0 150 100" role="img" aria-label="Fishing pole"><path d="M25 87 Q88 29 132 8" fill="none" stroke="#ac8050" stroke-width="5" stroke-linecap="round"/><path d="M25 87 L47 65" stroke="#543620" stroke-width="10" stroke-linecap="round"/><circle cx="48" cy="66" r="8" fill="#cdb579" stroke="#61481e" stroke-width="3"/><path d="M132 8 Q145 49 110 75" stroke="#dfd3ac" fill="none"/><circle cx="110" cy="75" r="4" fill="#d94b43"/></svg>':'<span>NONE</span>';return d;}
   if(it.collection && !it.free){const d=document.createElement('div');d.className='ishop-sw gear real3d';const img=new Image();img.alt=it.label;img.className='gear-thumb';img.decoding='async';img.loading=live?'eager':'lazy';const sex=getLocalGear().body?'female':'male';img.src=new URL('../assets/pirates/thumbs/new-collection/'+(it.id==='scuba_kit'?'scuba-front':it.id+'-'+sex)+'.webp',import.meta.url).href;d.append(img);return d;}
   if (it.crew && it.slot === 'crewhat' && it.id === CREW_DEFAULT.crewhat) it = { ...it, id: 'none' };
   if (it.crew && it.slot === 'crewoutfit') it = { ...it, id: it.view || crewVisualId(it.slot, it.id) }; // free 'tank' = shirtless; tanktop = the real tank
@@ -275,7 +276,7 @@ function render() {
   tabs.innerHTML = tabList.map(t => `<button type="button" role="tab" data-tab="${t}" class="${t === view.tab ? 'on' : ''}" aria-selected="${t === view.tab}">${tabName(t)}</button>`).join('');
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.tab === 'upgrades') return openUpgrades(); view.tab = b.dataset.tab; try { localStorage.setItem('pfp_shop_tab_' + view.vendor, view.tab); } catch {} if (TAB_SLOT[view.tab]) view.slot = TAB_SLOT[view.tab]; const ss = tabSlots(V, view.tab); if (ss.length && !ss.includes(view.slot)) view.slot = ss[0]; view.sel = null; render(); });
   const chips = $('.ishop-chips', root), sub = $('.ishop-subchips', root); root.classList.toggle('wardrobe', view.tab === 'wardrobe');
-  const extra=collectionRows(state,view.vendor==='crew').map(r=>r.slot).filter(slot=>view.vendor==='crew'?slot==='crewtrim':view.vendor==='accessories'?slot==='trim':view.vendor==='clothes'?slot==='scuba':view.vendor==='wardrobe'?['trim','scuba'].includes(slot):false);
+  const extra=collectionRows(state,view.vendor==='crew').map(r=>r.slot).filter(slot=>view.vendor==='crew'?slot==='crewtrim':view.vendor==='accessories'?slot==='trim':view.vendor==='clothes'?slot==='scuba':view.vendor==='wardrobe'?['trim','scuba','rod'].includes(slot):false);
   const slotList = [...new Set([...tabSlots(V, view.tab),...(['gear','wardrobe'].includes(view.tab)?extra:[])])], groups = view.vendor === 'accessories' ? accessoryChipsFor(slotList) : dressChipsFor(slotList);
   const oneAccessoryGroup = groups.length === 1 && groups[0].key === 'accessories';
   const labels = {hat:'Hats',shirt:'Tops',pants:'Pants',shoes:'Shoes',accessories:'Accessories'};
@@ -323,7 +324,7 @@ function render() {
   detail(items.find(x => x.key === view.sel));
   $('.ishop-foot', root).textContent = state.source === 'mock' ? `PREVIEW · mock data, nothing is spent${view.tab === 'skins' ? ' · cosmetic only' : ' · worn gear gives SKILL BOOSTS'}` : `Paid from your Battle Royale Booty${view.tab === 'skins' ? ' · ship skins are cosmetic only' : ' · worn gear gives SKILL BOOSTS (capped) · Battle Royale 50% · off in the SWORD PIT + MUSKET RANGE'}${state.behind ? ' · some Booty is still syncing' : ''}`;
   if (view.vendor === 'gilly') {
-    $('.ishop-foot', root).textContent = 'Fishing poles are not on sale yet. For now, borrow the rod at the dock. Scuba kit purchases use your account Booty.';
+    $('.ishop-foot', root).textContent = 'Equip a fishing pole to cast into nearby water while stationary. You can still borrow the free dock rod.';
   }
   if (skinMod && view.tab === 'skins') try { skinMod.previewCards(grid, sortShipSkins(SKIN_ITEMS).map(i => ({ id: i.id, skin: skinMod.pvpSkin(i.id) })), {}, { pvp: true }); } catch {}
 }
@@ -355,7 +356,7 @@ function filterCards(refreshDetail = true) {
   }
   $('.ishop-count',root).textContent = `${n} of ${cards.length} items`;
   const empty = $('.ishop-empty',root);
-  empty.hidden = n > 0; empty.textContent = cards.length ? 'No matching items. Try a different search or filter.' : view.vendor === 'gilly' ? 'Scuba catalog is unavailable. Try again when connected.' : 'No items in this category yet.';
+  empty.hidden = n > 0; empty.textContent = cards.length ? 'No matching items. Try a different search or filter.' : view.vendor === 'gilly' ? 'This gear is unavailable. Try again when connected.' : 'No items in this category yet.';
 }
 // [Emerly musket-upgrades + gunacc] the WEAPON STORE's MUSKET UPGRADES tab: 3 tracks x 3 tiers (gold, in order), the GILDED skin once all 9
 // are bought, then the 4 GUN ACCESSORIES (bought into your inventory, fitted from the EQUIPPED musket there). Everything cheapest first.
@@ -422,7 +423,7 @@ function detail(x) {
   if (x.kind === 'gear' && x.it.levels) $('.ishop-pr', d)?.insertAdjacentHTML('afterend', `<div class="ishop-gl"><i class="ishop-rar r-common">LV 1 · COMMON</i>${x.it.findOnly ? 'Not sold here: <b>found in treasure chests</b>, always at LV 1.' : 'Sold at <b>LV 1</b>.'} Level it up from your <b>INVENTORY</b> (Booty, + musket parts at each new rarity). Rarity rises every 5 levels: ${MUSK_BANDS}.</div>`); // [musket-levels]
   if (x.kind === 'gear' && x.it.id === 'scuba_kit' && x.it.slot === 'scuba') {
     $('.ishop-pr', d)?.insertAdjacentHTML('afterend', '<div class="ishop-gl"><b>Diving gear</b> · up to 2 minutes of underwater air when equipped. Surface to refill.</div>');
-  } else if (x.kind === 'gear') boostDetail(x, s, d); // [Emerly] ITEM SKILL BOOSTS
+  } else if (x.it.slot==='rod') { if(x.it.id==='fishing_pole') $('.ishop-pr', d)?.insertAdjacentHTML('afterend','<div class="ishop-gl">Equip to fish from shore, a stationary canoe or an anchored ship. Cast into visible water; reel in when a fish bites.</div>'); } else if (x.kind === 'gear') boostDetail(x, s, d); // [Emerly] ITEM SKILL BOOSTS
   if (x.it.crew) { // [Timothy] CREW SHOP
     $('.ishop-pr', d)?.insertAdjacentHTML('afterend', `<div class="ishop-gl">For your <b>whole crew</b> · deck crew, gunners + the crew ashore. Your own pirate is not changed.${VENDORS.crew.dress ? ' Free in the CREW ROOM for any gear you own.' : x.it.price ? '' : ' Part of the free crew uniform.'}</div><div class="ishop-gl">Crew now wear: <b>${esc((CREW_ITEMS.find(i => i.slot === 'crewhat' && i.id === eqGear('crewhat')) || {}).label || '')}</b> + <b>${esc((CREW_ITEMS.find(i => i.slot === 'crewoutfit' && i.id === eqGear('crewoutfit')) || {}).label || '')}</b></div>`); }
   if (x.kind === 'gear' && x.it.maleOnly) $('.ishop-pr', d)?.insertAdjacentHTML('afterend', `<div class="ishop-gl">Male pirates only${getLocalGear().body ? ' · <b>not shown on your female pirate</b>' : ''}</div>`); // [Raul shop2 fixes]
@@ -522,7 +523,7 @@ export async function openShop(opts = {}) {
   else if (!tab && opts.tab === 'muskupg' && (V.tabs.includes('muskupg') || (V.weapons && v === 'weapons'))) tab = 'muskupg';
   if (!tab) tab = V.tabs.includes(lastTab) ? lastTab : V.tabs[0];
   const slot0 = (V.slots && V.slots.length) ? V.slots[0] : null;
-  view = { vendor: v, tab, slot: sTab || ((V.slots.includes(opts.slot)||['trim','scuba','crewtrim'].includes(opts.slot)) ? opts.slot : slot0), sel: opts.item || null, title: typeof opts.title === 'string' ? opts.title : null };
+  view = { vendor: v, tab, slot: sTab || ((V.slots.includes(opts.slot)||['trim','scuba','crewtrim','rod'].includes(opts.slot)) ? opts.slot : slot0), sel: opts.item || null, title: typeof opts.title === 'string' ? opts.title : null };
   gridKey = ''; filterText = ''; filterMode = 'all';
   const visit = ++shopVisit;
   if (V.pets) {

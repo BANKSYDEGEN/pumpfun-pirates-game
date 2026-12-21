@@ -1,0 +1,73 @@
+// Deep-water salvage: client discovery only; reward requires a server receipt.
+// Foot-world coordinates, distinct from harbor coordinates. Static IDs are the
+// server's allowlist; no arbitrary spot IDs or local/practice reward.
+export const DEEP_TREASURE_VERSION='wrecks-v1';
+export const DEEP_TREASURE_SITES=Object.freeze([
+  ['deep_blackwake','Blackwake Wreck',-850,-480,0.4,1173,0],
+  ['deep_northstar','Northstar Wreck',-530,-610,1.1,2953,1],
+  ['deep_siren','Siren’s Grave',-55,-710,2.4,3895,2],
+  ['deep_storm','Storm Passage',475,-610,0.8,4109,0],
+  ['deep_east','East Reef Wreck',645,-160,2.7,5931,1],
+  ['deep_crimson','Crimson Deep',475,400,1.6,6299,2],
+  ['deep_south','Southern Graveyard',-160,560,0.2,7027,0],
+  ['deep_golden','Golden Current',-755,480,1.9,8017,1],
+].map(([id,name,x,z,yaw,seed,type])=>Object.freeze({id,name,x,z,yaw,seed,type,deepTreasure:true})));
+export const TREASURE_DEPTH=14;
+export const TREASURE_REACH=2.3;
+export const TREASURE_STOCK_CHEST_Y=-16.85;
+// Offset from hull centre; match the chest mesh and claim anchor exactly.
+export function chestXZ(site){return [site.x+3.5*Math.cos(site.yaw),site.z-3.5*Math.sin(site.yaw)];}
+export function diveTelemetry(w,water,instance){
+  if(!w?.active||!w.freeSwimming||w.ride||!Number.isFinite(water)||![w.x,w.y,w.z].every(Number.isFinite)||
+    typeof instance!=='string'||!/^(harbor|pfp-harbor)([:_-][a-z0-9_-]{1,32})?$/.test(instance))return null;
+  return {x:w.x,y:w.y,z:w.z,depth:water-w.y,instance};
+}
+export function deepTreasureEligibility({w,site,water,oxygen,active,evidence,instance}={}){
+  if(!active||!w?.active||!w.freeSwimming||w.down||w.ride||!site||!Number.isFinite(water)||![w.x,w.y,w.z,site.x,site.y,site.z].every(Number.isFinite))return null;
+  if(Math.abs(site.y-TREASURE_STOCK_CHEST_Y)>1||water-w.y<TREASURE_DEPTH||Math.hypot(w.x-site.x,w.y-site.y,w.z-site.z)>TREASURE_REACH)return null;
+  if(oxygen?.entitled!==true)return 'SCUBA KIT REQUIRED';
+  if(!oxygen.submerged||!Number.isFinite(oxygen.airLeft)||oxygen.airLeft<=0||oxygen.drowning)return 'SURFACE FOR AIR';
+  if(oxygen.deepTreasureVersion!==DEEP_TREASURE_VERSION)return 'TREASURE SALVAGE UNAVAILABLE';
+  if(oxygen.mode!=='free_swim'||oxygen.divePosVerified!==true||!evidence||evidence.instance!==instance||evidence.depth<TREASURE_DEPTH||
+      ![evidence.x,evidence.y,evidence.z].every(Number.isFinite)||Math.hypot(evidence.x-site.x,evidence.y-site.y,evidence.z-site.z)>TREASURE_REACH)
+    return 'VERIFYING DIVE POSITION…';
+  return 'ready';
+}
+export function createDeepTreasure({sample,call,notify,refresh,now=()=>Date.now(),requestId=()=>globalThis.crypto.randomUUID()}){
+  let pending=false,retryAt=0,generation=0; const requests=new Map();
+  const recovered=new Map();
+  const remember=(id,r)=>recovered.set(id,Number.isFinite(r.nextClaimAt)&&r.nextClaimAt>now()?r.nextClaimAt:now()+30000);
+  const unavailable=id=>(recovered.get(id)||0)>now();
+  function reset(){generation++;requests.clear();retryAt=0;recovered.clear();}
+  async function claim(){
+    const ctx=sample(),site=ctx?.site;
+    if(deepTreasureEligibility(ctx)!=='ready'||pending||now()<retryAt||unavailable(site?.id))return false;
+    const id=site.id,g=generation;
+    // Reuse ID after transport uncertainty; cannot mint a new reward by tapping again.
+    if(!requests.has(id))requests.set(id,requestId());
+    pending=true;
+    try{
+      const r=await call('deep_treasure_claim',{site:id,reqId:requests.get(id)});
+      if(g!==generation)return false;
+      if(r?.ok&&r.site===id&&typeof r.receipt==='string'&&r.receipt&&Number.isFinite(r.nextClaimAt)){
+        remember(id,r); requests.delete(id);retryAt=now()+2000;notify('SUNKEN TREASURE SECURED · SELL AT THE TREASURE TRADER');try{await refresh?.(r);}catch{}return true;
+      }
+      if(r?.error==='already claimed'){remember(id,r);requests.delete(id);retryAt=now()+5000;notify('TREASURE ALREADY RECOVERED');}
+      else{retryAt=now()+3000;
+        const why={'daily cap':'DAILY TREASURE LIMIT REACHED','scuba kit required':'SCUBA KIT REQUIRED','out of air':'SURFACE FOR AIR','too far':'MOVE CLOSER TO THE CHEST','dive position not verified':'WAIT FOR DIVE POSITION','stale dive session':'WAIT FOR DIVE POSITION','closed':'TREASURE SALVAGE UNAVAILABLE'}[r?.error];
+        notify(why||'TREASURE NOT RECOVERED · TRY AGAIN');}
+      return false;
+    }catch{if(g===generation){retryAt=now()+3000;notify('TREASURE NOT RECOVERED · TRY AGAIN');}return false;}
+    finally{pending=false;}
+  }
+  function prompt(){
+    const ctx=sample(),status=deepTreasureEligibility(ctx);
+    if(!status)return null;
+    if(pending)return {label:'RECOVERING TREASURE…',disabled:true};
+    if(status!=='ready')return {label:status,disabled:true};
+    if(unavailable(ctx.site.id))return {label:'TREASURE RECOVERED · '+Math.ceil((recovered.get(ctx.site.id)-now())/60000)+'m',disabled:true};
+    if(now()<retryAt)return {label:'CHECKING TREASURE…',disabled:true};
+    return {label:'RECOVER TREASURE',key:'H',fn:claim};
+  }
+  return {prompt,claim,reset};
+}

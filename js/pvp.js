@@ -303,7 +303,7 @@ export function createPvp(K) {
   function adoptCollectionEquipped(st) {
     const c=parseCollection(st?.collection), before=profile.gear||{},next={...before};
     if(c) for(const [slot,id] of Object.entries(c.equipped)){
-      if(!collectionItem(id)&&!collectionItem(before[slot])&&!['trim','scuba','crewtrim'].includes(slot))continue;
+      if(!collectionItem(id)&&!collectionItem(before[slot])&&!['trim','scuba','crewtrim','rod'].includes(slot))continue;
       if(cleanGear({[slot]:id})[slot]!==id)continue;
       if(collectionItem(id)&&!collectionEligible({...st,source:'live'},slot,id))continue;
       next[slot]=id;
@@ -340,7 +340,7 @@ export function createPvp(K) {
     async equip(kind, key) {
       if(kind==='gear'){
         const [slot,id]=key.split(':');
-        if(collectionItem(id)||collectionItem(profile.gear?.[slot])||['trim','scuba','crewtrim'].includes(slot)){
+        if(collectionItem(id)||collectionItem(profile.gear?.[slot])||['trim','scuba','crewtrim','rod'].includes(slot)){
           const now=await shopStateNow();
           if(!collectionEligible(now,slot,id))return now;
           const receipt=await collectionEquip(key,snapshot());
@@ -371,11 +371,11 @@ export function createPvp(K) {
       return r || { ok: false, error: 'offline' }; },
     canWear(key) { const [slot, id] = String(key).split(':'); return cleanGear({ ...profile.gear, [slot]: id })[slot] === id; }, // [v152] a slot this build knows (weapons: once the WEAPON STORE is in)
     wear(key) { const [slot, id] = String(key).split(':'); const g = cleanGear({ ...profile.gear, [slot]: id }); // [v152] WEAR IT / DRESS CREW on the chest card
-      if (collectionItem(id)||collectionItem(profile.gear?.[slot])||['trim','scuba','crewtrim'].includes(slot)||g[slot] !== id) return false; profile.gear = g; gearChanged(); save({ now: true, force: true }); sfx.equip?.(); return true; } };
+      if (collectionItem(id)||collectionItem(profile.gear?.[slot])||['trim','scuba','crewtrim','rod'].includes(slot)||g[slot] !== id) return false; profile.gear = g; gearChanged(); save({ now: true, force: true }); sfx.equip?.(); return true; } };
   // [inventory] migration 036: the server moves items + gold; gold a reply pays (NPC sale, Marketplace buy / proceeds) lands on THIS save
   // in the same tick, like a dig. The owner's gold goes through his pot (inv_pot), never twice.
   const inv = { async call(action, body = {}) {
-      const r = await invApi(action, { ...body, mirror: true }); if (!r || !r.ok) return r || { ok: false, error: 'offline' };
+      const r = await invApi(action, { ...body, ...(body.mode==='pole'&&shopCache().collectionOwner===true?{profile:snapshot()}:{}), mirror: true }); if (!r || !r.ok) return r || { ok: false, error: 'offline' };
       if (r.owner && (action === 'inv_sell' || action === 'mkt_buy' || action === 'inv_musk_rank' || action === 'inv_buy_acc')) { /* [Emerly v374] settle the owner's pot right away so a buy/rank-up charges NOW instead of silently eating his next sale */ const p = await invApi('inv_pot', { mirror: true }); if (p && p.ok) r.gold_landed = p.gold | 0; }
       else r.gold_landed = action === 'inv_sell' || action === 'inv_pot' ? (r.gold | 0) : action === 'mkt_buy' ? -(r.price | 0) : (action === 'inv_musk_rank' || action === 'inv_buy_acc') && !r.owner ? -(r.price | 0) : 0; // [Emerly musket-rank / gunacc] server took the gold
       if (r.gold_landed) { game.gold = Math.max(0, Math.min(1e7, (game.gold | 0) + r.gold_landed)); save({ now: true, force: true }); K.updateHud(); if (r.gold_landed > 0) sfx.coin?.(); }
@@ -2292,7 +2292,7 @@ export function createPvp(K) {
     get active() { return active; }, get isHost() { return isHost; }, get hostId() { return hostId; }, get room() { return room; }, get roomIdx() { return roomIdx; }, spectate, get specHarbor() { return !!(spec.on && spec.harbor); }, get spectating() { return spec.on; }, get spec() { return spec; }, specFollow, specCycle, setBoard, setHudOff, get lastClaim() { return lastClaim; },
     get gold() { return active ? game.gold : profile.gold; }, get profile() { return profile; }, get me() { return me; }, peers, bots, piles, get name() { return name; }, set name(v) { setName(v); }, pickSkin, renderMenu, toggleMenu,
     get where() { return where; }, lob, get net() { return net; }, get mode() { return mode; }, setMode, partyJoin, partyLeave, partyMake, partyInfo, joinWorld, joinFriend, sq, party, get skinId() { return skinId(); }, holder, refreshHolder, holderUi, claimHolderGold, joinBattle, acceptOffer, declineOffer, leaveQueue, harborSpectate, idleMs, maps, inv,
-    requestReturn, get returning() { return me.ret; }, hb, hunter, get hbShared() { return where === 'harbor' && !!room; }, HB_PREFIX,
+    requestReturn, get returning() { return me.ret; }, hb, hunter, get harborInstance(){return where==='harbor'&&hbNet?.prefix?hbNet.prefix+(hb.copy>0?'-'+hb.copy:''):null;}, get hbShared() { return where === 'harbor' && !!room; }, HB_PREFIX,
     // [v339] harbor session auto-resume (js/main.js pfp_harbor_resume_v1): which server you were on, and put you back on it after a phone reload
     harborInfo: () => ({ prefix: hbNet?.prefix || '', copy: hb.copy | 0, code: codeOfPrefix(hbNet?.prefix) || '', label: hbNet ? serverLabel({ prefix: hbNet.prefix, copy: hb.copy }) : 'HARBOR' }),
     resumeServer: (r) => { if (!hbNet || !r) return null; const curCode = codeOfPrefix(hbNet.prefix) || '';

@@ -5,6 +5,7 @@ import { seaWildlifeEnvelope } from './ocean.js';
 import { swimMesh } from './swimRig.js';
 import { sharkKinds } from './marineForms.js';
 import { coastalSwimmers } from './coastalSwim.js';
+import {DEEP_TREASURE_SITES,chestXZ} from './dock/deepTreasure.js';
 
 export function freshwaterFishMesh(clock,count,eyeDepth={value:0},kind='fish',low=false) {
   const mesh=swimMesh(kind,low,count,clock,{eyeDepth,balanced:!low&&kind!=='leviathan'});
@@ -467,7 +468,7 @@ export const COASTAL_WRECKS = Object.freeze([
   Object.freeze({ id:'battery_south_cargo_wreck', x:-724, z:121, yaw:1.22, seed:829, type:2 }),
 ]);
 
-function buildCoastalWreck(q, bed, FM, low) {
+export function buildCoastalWreck(q, bed, FM, low) {
   const pos=[], colors=[], ids=[], heightCells=new Map();
   const C=Math.cos(q.yaw), S=Math.sin(q.yaw), waterTag={}, color=new T.Color();
   const woods = (q.type===0 ? [0x38362f,0x555347,0x65574b,0x4e5d55]
@@ -560,6 +561,32 @@ function buildCoastalWreck(q, bed, FM, low) {
     timber([1.01,.26,2.8],[2.87,.30,2.18],.087,woods[3],.12);
     timber([-.31,.26,-2.31],[-1.82,.27,-2.88],.073,woods[1],.12);
   }
+  let treasure=null;
+  if(q.deepTreasure){
+    const [tx,tz]=chestXZ(q), bottom=bed(tx,tz), water=FM.waterAt(tx,tz,waterTag);
+    if(Number.isFinite(bottom)&&Number.isFinite(water)&&waterTag.k==='sea'&&water-bottom>=15&&water-bottom<=21){
+      // Barnacle-aged planked box, arched lid, two real brass straps; all
+      // geometry shares the existing wreck draw call and terrain anchor.
+      const ox=3.5, wood=new T.Color(0x68513b), brass=new T.Color(0xa08a4a);
+      const box=(x0,x1,y0,y1,z0,z1,c)=>{
+        const a=[ox+x0,y0,z0],b=[ox+x1,y0,z0],d=[ox+x0,y0,z1],e=[ox+x1,y0,z1];
+        const u=p=>[p[0],y1,p[2]];
+        panel([a,b,u(b),u(a)],c);panel([b,e,u(e),u(b)],c);
+        panel([e,d,u(d),u(e)],c);panel([d,a,u(a),u(d)],c);panel([u(a),u(b),u(e),u(d)],c);
+      };
+      box(-.62,.62,.02,.64,-.42,.42,wood);
+      const outline=[[-.42,.64],[-.32,.80],[0,.91],[.32,.80],[.42,.64]];
+      for(let i=0;i<outline.length-1;i++){
+        const [z0,y0]=outline[i],[z1,y1]=outline[i+1];
+        panel([[ox-.62,y0,z0],[ox+.62,y0,z0],[ox+.62,y1,z1],[ox-.62,y1,z1]],wood);
+        for(const k of [-.43,.43])panel([[ox+k-.065,y0+.014,z0],[ox+k+.065,y0+.014,z0],[ox+k+.065,y1+.014,z1],[ox+k-.065,y1+.014,z1]],brass);
+        for(const side of [-1,1])panel([[ox+side*.62,.64,z0],[ox+side*.62,.64,z1],[ox+side*.62,y1,z1],[ox+side*.62,y0,z0]],wood);
+      }
+      for(const k of [-.43,.43])for(const side of [-1,1])box(k-.065,k+.065,.04,.65,side*.42-.014,side*.42+.014,brass);
+      box(-.12,.12,.47,.69,-.46,-.415,brass);
+      treasure={id:q.id,x:tx,z:tz,y:bottom+.55};
+    }else return null; // terrain edited too shallow/deep: never advertise a false claim location
+  }
   if(!ids.length)return null;
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
@@ -575,13 +602,13 @@ function buildCoastalWreck(q, bed, FM, low) {
     }
     return y;
   }
-  return {geo,floor};
+  return {geo,floor,treasure};
 }
 
 export function createCoastalWrecks({footRoot,FM,quality}){
   if(!footRoot||!FM?.waterAt||!FM?.TERRAIN||!FM.CO?.COAST_ON||
      (typeof location!=='undefined'&&new URLSearchParams(location.search).get('coastalwrecks')==='0'))return null;
-  const terrain=FM.TERRAIN,low=quality==='low', sites=COASTAL_WRECKS.map(q=>{
+  const terrain=FM.TERRAIN,low=quality==='low', sites=[...COASTAL_WRECKS,...DEEP_TREASURE_SITES].map(q=>{
     const i=Math.floor((q.x-terrain.X0)/(terrain.G*terrain.CH)),j=Math.floor((q.z-terrain.Z0)/(terrain.G*terrain.CH));
     return {...q,i,name:'chunk_'+i+'_'+j};
   });
@@ -615,7 +642,7 @@ export function createCoastalWrecks({footRoot,FM,quality}){
     if(!active||!built||(x-active.x)**2+(z-active.z)**2>55)return -Infinity;
     return built.floor(x,z);
   }
-  return {update,floor};
+  return {update,floor,treasure:()=>active&&mesh?.visible?built?.treasure||null:null};
 }
 
 export function createHarborReefs({ footRoot, FM, quality, footToHarbor, waveHeight, clock, setReefSchool }) {
