@@ -1,6 +1,7 @@
 // [Timothy v308] BANKSY coli-cliff: south tip lz1=-72 off Fish Market cliff + shell-protect stamp + foundation skirt;
 // [v305] rounded-oval / superellipse (p=2.7); MAIN_GATE = vaulted Roman vomitorium gallery. Kill switch: &coliseum=0.
 import { buildHall } from './coliseumHall.js';
+import { MAIN_GATE_PLOT } from './guildSwitch.js';
 import { buildStands } from './coliseumStands.js';
 import { buildBowl } from './coliseumBowl.js';
 import { arenaFinish } from './coliseumFinish.js';
@@ -102,8 +103,8 @@ function subtractArc(s0, s1, gS, hw) {
 // Main entrance (remove stall_red/blue): between #36/#37 on east Hill Street
 export const MAIN_GATE = (() => {
   let best = 0, bd = Infinity;
-  for (let i = 0; i < _N; i++) { if (_PTS[i][0] > 55) continue; const d = Math.abs(_PTS[i][1] + 114.761); if (d < bd) { bd = d; best = i; } }
-  return { lx: 14, lz: -114.761, w: 9.624, d: 29, opening: 6.824, shellLx: +_PTS[best][0].toFixed(2) };
+  for (let i = 0; i < _N; i++) { if (_PTS[i][0] > 55) continue; const d = Math.abs(_PTS[i][1] - MAIN_GATE_PLOT.lz); if (d < bd) { bd = d; best = i; } }
+  return { ...MAIN_GATE_PLOT, shellLx: +_PTS[best][0].toFixed(2) };
 })();
 // Back exit → fountain plaza. CASTLE_* names retained.
 export const CASTLE_GATE = (() => { const c = contourNearest(41, -185); return { lx: +c.lx.toFixed(2), lz: +c.lz.toFixed(2), w: 7, n: [c.nx, c.nz] }; })();

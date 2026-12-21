@@ -36,6 +36,39 @@ export function guildArchitecture(P,s,{low,far}){
     for(const j of sides)R('copper',bronze,[j*X,h,d*eave],[j*ridge,h+rise,0],.062,6);
   }
   B('slate',roof,0,h+rise+.04,0,2*ridge,.18,.23);
+  // Sword Shop: a narrow full-depth, roofed party-wall wing closes the
+  // original exposed gap to the coliseum entrance. It is part of the same
+  // batched architecture in the near frontage and the far shell. Never
+  // stretch the portal, lettering, display cases, or interior floor.
+  if(s.partyEdge!=null){
+    const a=s.partyEdge,b=-X,mid=(a+b)/2,span=b-a;
+    // Low foundation follows the surveyed grade; upper courses stay plumb.
+    B('plaster',lime,mid,(h-.72)/2,0,span,h+.72,s.d);
+    for(const d of sides){
+      Q('slate',roof,...(d>0?[[a,h,d*eave],[b,h,d*eave],[b,h+rise,0],[a,h+rise,0]]:
+                            [[b,h,d*eave],[a,h,d*eave],[a,h+rise,0],[b,h+rise,0]]));
+      B('wood',mahogany,mid,h-.094,d*(eave-.045),span,.2,.12);
+      if(!far)B('copper',bronze,mid,h-.03,d*eave,span,.082,.061);
+    }
+    T('plaster',lime,[a,h,-eave],[a,h,eave],[a,h+rise,0]);
+    B('slate',roof,mid,h+rise+.04,0,span,.18,.23);
+    B('stone',stone,mid,.178,Z+.02,span,.396,.046);
+    B('wood',ebony,mid,5.347,Z+.033,span,1.496,.169);
+    B('paint',base,mid,5.357,Z+.111,span,1.292,.111);
+    for(const y of [4.613,6.095])B('wood',mahogany,mid,y,Z+.089,span,.107,.332);
+    for(let j=0;j<storeys-1;j++){
+      const y=6.27+j*2.76;
+      B('wood',mahogany,mid,y,Z+.156,span,.211,j===0?.85:.45);
+    }
+    // A recessed stone pilaster reads as a deliberate shared wall.
+    B('stone',stone,a+.19,2.315,Z+.025,.38,4.63,.136);
+    if(!far){
+      for(const y of [.423,4.358])B('wood',base,mid,y,Z+.038,span,.084,.101);
+      B('wood',ebony,a+.182,(h+6.3)/2,Z+.043,.244,h-6.3,.137);
+      for(const d of sides)B('brass',bronze,mid,5.354+d*.63,Z+.181,span,.069,.087);
+    }
+  }
+
   if(k!==6&&k!==2){
     const cx=(k%2?1:-1)*(X-.92),cy=h+rise+(k===1?.6:0);
     B('brick',0x99624c,cx,cy-1.45,-1.42,.76,2.9,.86);

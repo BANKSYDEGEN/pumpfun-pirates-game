@@ -12,6 +12,21 @@ export const DEEP_TREASURE_SITES=Object.freeze([
   ['deep_south','Southern Graveyard',-160,560,0.2,7027,0],
   ['deep_golden','Golden Current',-755,480,1.9,8017,1],
 ].map(([id,name,x,z,yaw,seed,type])=>Object.freeze({id,name,x,z,yaw,seed,type,deepTreasure:true})));
+export const LAGOON_TREASURE_VERSION='lagoon-v1';
+// The two original lagoon clam locations, now collectible during free swimming.
+export const LAGOON_TREASURE_SITES=Object.freeze([
+  Object.freeze({id:'lagoon_a',name:'Lagoon Pearl Bed',x:680,z:15,y:7.68,lagoon:true}),
+  Object.freeze({id:'lagoon_b',name:'Lagoon Pearl Bed',x:690,z:26,y:7.70,lagoon:true}),
+]);
+export function lagoonTreasureAt(w,ground,water){
+  if(!w?.freeSwimming)return null;
+  for(const s of LAGOON_TREASURE_SITES){
+    if(Math.hypot(w.x-s.x,w.z-s.z)>3)continue;
+    const y=ground(s.x,s.z)+.55, surface=water(s.x,s.z);
+    if(Number.isFinite(y)&&Math.abs(y-s.y)<=1&&Number.isFinite(surface)&&Math.abs(surface-20.05)<.5)return {...s,y};
+  }
+  return null;
+}
 export const TREASURE_DEPTH=14;
 export const TREASURE_REACH=2.3;
 export const TREASURE_STOCK_CHEST_Y=-16.85;
@@ -24,11 +39,12 @@ export function diveTelemetry(w,water,instance){
 }
 export function deepTreasureEligibility({w,site,water,oxygen,active,evidence,instance}={}){
   if(!active||!w?.active||!w.freeSwimming||w.down||w.ride||!site||!Number.isFinite(water)||![w.x,w.y,w.z,site.x,site.y,site.z].every(Number.isFinite))return null;
-  if(Math.abs(site.y-TREASURE_STOCK_CHEST_Y)>1||water-w.y<TREASURE_DEPTH||Math.hypot(w.x-site.x,w.y-site.y,w.z-site.z)>TREASURE_REACH)return null;
+  const lagoon=LAGOON_TREASURE_SITES.find(s=>s.id===site.id), minDepth=lagoon?10:TREASURE_DEPTH;
+  if(Math.abs(site.y-(lagoon?.y??TREASURE_STOCK_CHEST_Y))>1||water-w.y<minDepth||Math.hypot(w.x-site.x,w.y-site.y,w.z-site.z)>TREASURE_REACH)return null;
   if(oxygen?.entitled!==true)return 'SCUBA KIT REQUIRED';
   if(!oxygen.submerged||!Number.isFinite(oxygen.airLeft)||oxygen.airLeft<=0||oxygen.drowning)return 'SURFACE FOR AIR';
-  if(oxygen.deepTreasureVersion!==DEEP_TREASURE_VERSION)return 'TREASURE SALVAGE UNAVAILABLE';
-  if(oxygen.mode!=='free_swim'||oxygen.divePosVerified!==true||!evidence||evidence.instance!==instance||evidence.depth<TREASURE_DEPTH||
+  if(oxygen.deepTreasureVersion!==DEEP_TREASURE_VERSION||(lagoon&&oxygen.lagoonTreasureVersion!==LAGOON_TREASURE_VERSION))return 'TREASURE SALVAGE UNAVAILABLE';
+  if(oxygen.mode!=='free_swim'||oxygen.divePosVerified!==true||!evidence||evidence.instance!==instance||evidence.depth<minDepth||
       ![evidence.x,evidence.y,evidence.z].every(Number.isFinite)||Math.hypot(evidence.x-site.x,evidence.y-site.y,evidence.z-site.z)>TREASURE_REACH)
     return 'VERIFYING DIVE POSITION…';
   return 'ready';
@@ -50,7 +66,7 @@ export function createDeepTreasure({sample,call,notify,refresh,now=()=>Date.now(
       const r=await call('deep_treasure_claim',{site:id,reqId:requests.get(id)});
       if(g!==generation)return false;
       if(r?.ok&&r.site===id&&typeof r.receipt==='string'&&r.receipt&&Number.isFinite(r.nextClaimAt)){
-        remember(id,r); requests.delete(id);retryAt=now()+2000;notify('SUNKEN TREASURE SECURED · SELL AT THE TREASURE TRADER');try{await refresh?.(r);}catch{}return true;
+        remember(id,r); requests.delete(id);retryAt=now()+2000;const names={'isl:sea_pearl':'SEA PEARL','isl:black_pearl':'BLACK PEARL','isl:barnacled_doubloons':'BARNACLED DOUBLOONS'};const loot=Object.entries(r.items||{}).filter(([k,n])=>names[k]&&Number.isInteger(n)&&n>0).map(([k,n])=>`${n} × ${names[k]}`).join(' · ');notify(loot?`TREASURE SECURED · ${loot}<br><small>ADDED TO INVENTORY · SELL AT TREASURE TRADER</small>`:'SUNKEN TREASURE SECURED · SELL AT THE TREASURE TRADER');try{await refresh?.(r);}catch{}return true;
       }
       if(r?.error==='already claimed'){remember(id,r);requests.delete(id);retryAt=now()+5000;notify('TREASURE ALREADY RECOVERED');}
       else{retryAt=now()+3000;
@@ -67,7 +83,7 @@ export function createDeepTreasure({sample,call,notify,refresh,now=()=>Date.now(
     if(status!=='ready')return {label:status,disabled:true};
     if(unavailable(ctx.site.id))return {label:'TREASURE RECOVERED · '+Math.ceil((recovered.get(ctx.site.id)-now())/60000)+'m',disabled:true};
     if(now()<retryAt)return {label:'CHECKING TREASURE…',disabled:true};
-    return {label:'RECOVER TREASURE',key:'H',fn:claim};
+    return {label:ctx.site.lagoon?'COLLECT PEARL':'RECOVER TREASURE',key:'H',fn:claim};
   }
   return {prompt,claim,reset,unavailable};
 }

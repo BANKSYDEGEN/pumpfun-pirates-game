@@ -23,7 +23,12 @@ export const FISH = [ // [id, name, weight, cm range, colour]
 const PEARLS = ['p_grotto', 'p1', 'p2', 'p3', 'p4', 'p5'];
 let grottoInFlight=false, grottoConfirmedDay='', grottoReceiptScope=null;
 const grottoOpened=(api)=>grottoConfirmedDay===today()&&(!api||grottoReceiptScope===api.findReceiptIdentity?.());
+function syncGrottoReceipt(api,b){
+  // An opened chest is a server receipt for this account and UTC day, not a shared local flag.
+  if(grottoConfirmedDay&&!grottoOpened(api)){grottoConfirmedDay='';grottoReceiptScope=null;b?.chest?.reset?.();}
+}
 async function claimGrottoPearl(api, b, t){
+  syncGrottoReceipt(api,b);
   const me=api?.me?.();
   if(!Number.isFinite(me?.y)||Math.abs(me.y-GROTTO.y)>1.20)return 'STEP BEHIND THE WATERFALL TO OPEN THIS CHEST';
   if(grottoInFlight)return 'CHECKING THE CHEST…';
@@ -34,7 +39,7 @@ async function claimGrottoPearl(api, b, t){
   let r=null;
   try { r=await api.claimGrottoPearl(); }catch{}finally{grottoInFlight=false;}
   const found=r?.why==='found today'||r?.error==='found today';
-  if(!r?.ok&&!found)return 'THE CHEST COULD NOT BE CLAIMED<br><small>check you’re signed in and try again</small>';
+  if(!r?.ok&&!found)return r?.error==='slow down'?'WAIT A MOMENT BEFORE OPENING THE CHEST AGAIN':'THE CHEST COULD NOT BE CLAIMED<br><small>check your connection and try again</small>';
   if(scope!==api.findReceiptIdentity?.())return null;
   grottoReceiptScope=scope;grottoConfirmedDay=today();b?.chest?.open(t);
   if(!found)store.upd(o=>{
@@ -42,7 +47,7 @@ async function claimGrottoPearl(api, b, t){
     if(!o.pearls.includes('p_grotto'))o.pearls.push('p_grotto');
   }); // journal only; the confirmed server receipt controls inventory/deduplication
   return found?'THE CHEST IS EMPTY<br><small>it refills tomorrow</small>'
-    :'RIVER PEARL CLAIMED<br><small>added to your inventory</small>';
+    :'RIVER PEARL CLAIMED<br><small>1 × River Pearl in your inventory · sell at Treasure Trader</small>';
 }
 
 let STONES = [], DOCK_Y = 21.6, GROTTO_STONE_Y = 20.7;
@@ -138,7 +143,7 @@ export default {
       gilly=gillyPirate({near,low,H,GILL,MATS,OUT});
     }
     // chest (animated lid) in the grotto; opened today -> open
-    const ch = openChest(MATS, OUT, { c: 0x3a6a8a, band: C.GOLD }); ch.grp.position.set(-206, GROTTO.y, GROTTO.z0 + 2.2); near.add(ch.grp); if (grottoOpened()) ch.open(-10);
+    const ch = openChest(MATS, OUT, { c: 0x3a6a8a, band: C.GOLD }); ch.grp.position.set(-206, GROTTO.y, GROTTO.z0 + 2.2); near.add(ch.grp); if (grottoOpened()) ch.open(0);
     // Lily pads on the water (instanced, near set only)
     const pads = []; const avoid = (x, z) => Math.hypot(x - DOCK.x, z - DOCK.z0) < 7 || Math.hypot(x - ENTRY[0], z - ENTRY[1]) < 6 || STONES.some(s => Math.hypot(x - s.x, z - s.z) < 2.6);
     for (let i = 0; i < (low ? 24 : 48); i++) { const a = hash(i, 21) * Math.PI * 2, r = 12 + hash(i, 22) * 34, x = LAKE.x + Math.cos(a) * r, z = LAKE.z + Math.sin(a) * r; if (avoid(x, z) || (Math.abs(x - DOCK.x) < 5 && z > DOCK.z1 - 10)) continue;
@@ -168,7 +173,7 @@ export default {
     if (q.id === 'lagoon_grotto') return claimGrottoPearl(api,b,t);
     return null;
   },
-  onPlayer(p, t, api, b) { if (FISH2) { const me = api?.me?.(); b?.fishing?.player(me ? { ...me, x: p[0], z: p[1] } : null, api); return; }
+  onPlayer(p, t, api, b) { syncGrottoReceipt(api,b); if (FISH2) { const me = api?.me?.(); b?.fishing?.player(me ? { ...me, x: p[0], z: p[1] } : null, api); return; }
     if (st.mode !== 'idle' && Math.hypot(p[0] - DOCK.x, p[1] - DOCK.z1) > 6) { st.token++; st.mode = 'idle'; if (st.bob) st.bob.visible = false; } },
 };
 let _now = 0;

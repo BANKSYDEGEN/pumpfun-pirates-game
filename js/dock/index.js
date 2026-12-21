@@ -385,7 +385,7 @@ export async function createDock(ctx) {
   addEventListener('pfp-xp-identity',()=>scuba.invalidate());
   const scubaSnapshot=()=>scuba.status==='ready'?scuba.state:null;
   const deepTreasure=createDeepTreasure({
-    sample:()=>{const w=walker.w;return {w,site:world.deepTreasure?.(),water:world.water(w.x,w.z),oxygen:scubaSnapshot(),evidence:scuba.diveEvidence,instance:ctx.pvp()?.harborInstance,
+    sample:()=>{const w=walker.w;return {w,site:world.deepTreasure?.(w),water:world.water(w.x,w.z),oxygen:scubaSnapshot(),evidence:scuba.diveEvidence,instance:ctx.pvp()?.harborInstance,
       active:on&&onFoot&&inHarbor()&&walker.freeSwim.active&&game.state==='playing'&&!battle?.me?.down&&!ADM.frozen&&!ADM.noclip&&!anyModalOpen?.()};},
     call:(action,body)=>invApi(action,{...body,...(confirmedCollectionOwner()?{profile:{gear:{scuba:confirmedScuba()?'scuba_kit':'none'}}}:{})}),
     notify:(message)=>toast(message,2200),
@@ -521,7 +521,7 @@ export async function createDock(ctx) {
     if(c?.tag==='sharkPunch')c=null;
     if(d?.tag==='sharkPunch')d=null;
     const punch=sharkPunchPrompt();
-    if(punch){if(!c)c=punch;else if(!d){d=c;c=punch;}else if(!b)b=punch;else if(!a)a=punch;}
+    if(punch){if(!c)c=punch;else if(!d){d={...punch,pad:'RT'};}else if(!b)b=punch;else if(!a)a=punch;}
     if(a?.tag==='portableFish')a=null;if(b?.tag==='portableFish')b=null;if(c?.tag==='portableFish')c=null;if(d?.tag==='portableFish')d=null;
     const label=portableRod?.label();
     if(label&&portableContext()){
@@ -699,6 +699,7 @@ export async function createDock(ctx) {
     onPadMode(() => { uiSig = ''; setActs(actA, actB, actC, actD); if (battle) battle.padHud?.(); });
     const inCanoe = () => on && canoe?.mode === 'canoe'; // [v314] the canoe paddles on the walker stick + looks on the right stick
     registerPadDock({ on: () => on, onFoot: () => on && (onFoot || !!deckWalk || inCanoe()),
+      sharkPunch:()=>actD?.tag==='sharkPunch'&&!!sharkPunchPrompt(),punchShark:()=>sharkPunch(),
       fishing:()=>!!portableRod?.label()&&!!portableContext(),fishingActive:()=>!!portableRod&&portableRod.phase!=='idle'&&!!portableContext(),fish:()=>{if(portableRod?.label()&&portableContext())portableRod.press();},
       prompts: () => [!!(actA && !actA.disabled && actA.fn), !!(actB && !actB.disabled && actB.fn && actB.pad !== 'Y'), !!(actC && !actC.disabled && actC.fn)], /* [shore-pad] a Y-only second prompt (LAUNCH CANOE / ANCHOR & CANOE) never answers X: X stays the anchor */ press: (i) => { if (game.state === 'playing' && !seaPend) press(i === 2 ? actC : i ? actB : actA); },
       // [v349] Cross / A = ENTER HULL while moored at a berth OR anchored at sea (not on foot / canoe / already inside)

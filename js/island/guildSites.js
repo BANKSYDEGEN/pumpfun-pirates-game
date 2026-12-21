@@ -10,7 +10,7 @@ import { guildRooms, guildProps } from './guildRooms.js';
 import { prizeRooms, prizeProps } from './prizeRooms.js';
 import { powderRange, rangeProps } from './powderRange.js';
 import { pirateAviary } from './pirateAviary.js';
-import { GUILD_ON,GUILD_PET,GUILD_RANGE } from './guildSwitch.js';
+import { GUILD_ON,GUILD_PET,GUILD_RANGE,MAIN_GATE_PLOT } from './guildSwitch.js';
 
 const HALF=Math.PI/2;
 // Label, secondary inscription, enamel, plaster, roof, front style.
@@ -31,10 +31,21 @@ function hill(id){
  const site={id,label,subtitle,base,lime,roof,style,lot:S.lot,lx,lz,w,d,dx,door,yaw:f*HALF,
     y:(I.floorY.atLz0+I.floorY.atLz1)/2,grade:f*I.slope,storeys:S.storeys,empty:S.empty,
     dress:style<2?armsGallery:style>4?prizeRooms:guildRooms};
+ // Extend the solid Sword Shop party wall to the south face of the gate.
+ // Keep the surveyed interior center, width, doorway and counter untouched.
+ if(id==='sword_shop' && GUILD_RANGE){
+   const edge=MAIN_GATE_PLOT.lz+MAIN_GATE_PLOT.w/2;
+   site.partyEdge=edge-lz-.025; // embed 25 mm into the adjoining hallway masonry
+ }
  const left=dx-door/2,right=dx+door/2;
  site.props=[[0,-d/2+.25,w,.5],[-w/2+.25,0,.5,d],[w/2-.25,0,.5,d],
    [(left-w/2)/2,d/2-.25,w/2+left,.5],[(right+w/2)/2,d/2-.25,w/2-right,.5],
    ...(style<2?armsProps:style>4?prizeProps:guildProps)(site)];
+ // The new wing is solid masonry, never an invisible walkable side room.
+ if(site.partyEdge!=null){
+   const old=-w/2+.25; // overlap the original wall, not the shop interior
+   site.props.push([(site.partyEdge+old)/2,0,old-site.partyEdge,d]);
+ }
  return site;
 }
 function pet(){
@@ -66,8 +77,9 @@ export function guildLot(key,lots,addBox,rect){
  if(key==='R1'||(VILLAGE_ON&&GUILD_PET&&key==='L4'))return true;
  const s=GUILD_SITES.find(b=>b.lot===key);
  if(!s||!activeGuild(s))return false;
- rect.push([s.lx-s.d/2-.4,s.lx+s.d/2+.4,s.lz-s.w/2-.4,s.lz+s.w/2+.4]);
- lots?.push({lx:s.lx,z:s.lz,w:s.w,d:s.d,side:key[0]==='L'?-1:1,label:s.label,col:'#dfaa4c',tc:'#fff6d5'});
+ const min=s.partyEdge??(-s.w/2),max=s.w/2;
+ rect.push([s.lx-s.d/2-.4,s.lx+s.d/2+.4,s.lz+min-.4,s.lz+max+.4]);
+ lots?.push({lx:s.lx,z:s.lz+(min+max)/2,w:max-min,d:s.d,side:key[0]==='L'?-1:1,label:s.label,col:'#dfaa4c',tc:'#fff6d5'});
  // Pet collisions and the raised floor already belong to plazaTown.
  if(s.id!=='pet')barriers(s,addBox);
  return true;

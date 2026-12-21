@@ -10,6 +10,7 @@ export const SCUBA_CONFIG = Object.freeze({
 });
 
 export const DEEP_TREASURE_ADVERTISED_VERSION = "wrecks-v1";
+export const LAGOON_TREASURE_ADVERTISED_VERSION = "lagoon-v1";
 
 export const SCUBA_SURFACE_CONFIRM_MS = 1000;
 export const SCUBA_MAX_TICK_DT_SEC = 30;
@@ -136,7 +137,7 @@ export function stepScubaState(
     py! <= 80 &&
     pdepth! >= 0 &&
     pdepth! <= 80 &&
-    Math.abs(-py! - pdepth!) <= SCUBA_DEPTH_Y_SLACK;
+    Math.abs((Math.hypot(px! - 685,pz! - 20) <= 24 ? 20.05 : 0) - py! - pdepth!) <= SCUBA_DEPTH_Y_SLACK;
 
   if (!prev) {
     let posX: number | null = null;
@@ -385,6 +386,7 @@ export async function scubaAction(ctx: ScubaCtx, action: ScubaAction, b: Record<
         entitled,
         mode: row?.mode ?? "surface",
         deepTreasureVersion: DEEP_TREASURE_ADVERTISED_VERSION,
+        lagoonTreasureVersion: LAGOON_TREASURE_ADVERTISED_VERSION,
         divePosVerified: !!row?.pos_verified,
         serverTimeMs: Date.now(),
         config: SCUBA_CONFIG,
@@ -413,6 +415,7 @@ export async function scubaAction(ctx: ScubaCtx, action: ScubaAction, b: Record<
       return ctx.json(200, {
         ...data,
         deepTreasureVersion: DEEP_TREASURE_ADVERTISED_VERSION,
+        lagoonTreasureVersion: LAGOON_TREASURE_ADVERTISED_VERSION,
       });
     }
 

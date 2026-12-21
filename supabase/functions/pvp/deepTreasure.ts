@@ -38,6 +38,10 @@ export const DEEP_TREASURE_SITES: readonly DeepTreasureSite[] = Object.freeze([
   Object.freeze({ id: "deep_golden",    name: "Golden Current",     footX: -755, footZ:  480, chestX:  133.87, chestY: -16.85, chestZ:  626.69 }),
 ]);
 
+export const LAGOON_TREASURE_SITES: readonly DeepTreasureSite[] = Object.freeze([
+  Object.freeze({id:"lagoon_a",name:"Lagoon Pearl Bed A",footX:-210,footZ:-135,chestX:680,chestY:7.68,chestZ:15}),
+  Object.freeze({id:"lagoon_b",name:"Lagoon Pearl Bed B",footX:-200,footZ:-124,chestX:690,chestY:7.70,chestZ:26}),
+]);
 export const DEEP_TREASURE_SITE_MAP: ReadonlyMap<string, DeepTreasureSite> = new Map(
   DEEP_TREASURE_SITES.map((s) => [s.id, s]),
 );
@@ -62,7 +66,7 @@ export function isValidReqId(reqId: unknown): reqId is string {
 
 export function getDeepTreasureSite(site: unknown): DeepTreasureSite | null {
   if (typeof site !== "string") return null;
-  return DEEP_TREASURE_SITE_MAP.get(site) ?? null;
+  return DEEP_TREASURE_SITE_MAP.get(site) ?? LAGOON_TREASURE_SITES.find(s=>s.id===site) ?? null;
 }
 
 // 1:1 parity with SQL pvp_deep_treasure_claim loot table:
@@ -183,7 +187,8 @@ export function evaluateDeepTreasureClaim(
     return { ok: false, error: "wrong instance" };
   }
 
-  if (cur.depth < DEEP_TREASURE_MIN_DEPTH || cur.posY > DEEP_TREASURE_MAX_Y) {
+  const lagoon=LAGOON_TREASURE_SITES.some(s=>s.id===site.id);
+  if (cur.depth < (lagoon?10:DEEP_TREASURE_MIN_DEPTH) || cur.posY > (lagoon?10.05:DEEP_TREASURE_MAX_Y)) {
     return { ok: false, error: "too shallow" };
   }
 
@@ -204,7 +209,8 @@ export function evaluateDeepTreasureClaim(
     return { ok: false, error: "already claimed", nextClaimAt: recent.nextClaimAtMs };
   }
 
-  const items = rollDeepTreasureLoot(input.roll ?? 0.1);
+  const roll=input.roll??0.1;
+  const items:Record<string,number> = lagoon?(roll<.25?{"isl:sea_pearl":2}:roll<.8?{"isl:sea_pearl":1}:{"isl:black_pearl":1}):rollDeepTreasureLoot(roll);
   const qtyTotal = Object.values(items).reduce((a, b) => a + b, 0);
   const used = store.diveUsedTodayByPlayer.get(pid) ?? 0;
   if (used + qtyTotal > DEEP_TREASURE_DAILY_DIVE_CAP) {
@@ -219,7 +225,7 @@ export function evaluateDeepTreasureClaim(
   }
   store.goodsByPlayer.set(pid, nextGoods);
 
-  const nextClaimAtMs = input.nowMs + DEEP_TREASURE_COOLDOWN_MS;
+  const nextClaimAtMs = input.nowMs + (lagoon?86400000:DEEP_TREASURE_COOLDOWN_MS);
   const receipt = input.receiptId ?? `dt_${crypto.randomUUID().replace(/-/g, "")}`;
   store.claims.push({
     playerId: pid,

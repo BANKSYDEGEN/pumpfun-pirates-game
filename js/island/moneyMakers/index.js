@@ -176,7 +176,7 @@ export function createMoneyMakers(ctx) {
     spot('buyer_' + k, 'buyer', s.x, s.z, C.CRATE.deliverR, `${s.name.toUpperCase()} · DELIVER CRATE`, { to: k }); }
   // Deep lagoon free-swim exploration replaces its two timed stations.
   // Preserve offshore wreck minigame props, prompts, rules and receipts.
-  for (const d of SITES.dive) { if (d.id === 'lagoon_a' || d.id === 'lagoon_b') continue;
+  for (const d of SITES.dive) { if (d.id === 'lagoon_a' || d.id === 'lagoon_b') {const clam=P.clam();clam.name=d.id;clam.scale.setScalar(2.5);put(clam,d.x,d.z,d.x%3);continue;}
     put(d.kind === 'chest' ? P.wreckChest() : P.clam(), d.x, d.z, d.x % 3); const bub = P.diveBuoy(); const wy = world.water(d.x, d.z); put(bub, d.x + 1.2, d.z, 0, (wy ?? G(d.x, d.z)));
     spot('dive_' + d.id, 'dive', d.x, d.z, 3.4, d.kind === 'chest' ? 'DIVE · SEARCH THE WRECK' : 'DIVE · SEARCH THE CLAM BED', { d }); }
   const potM = {};
