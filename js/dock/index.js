@@ -641,7 +641,7 @@ export async function createDock(ctx) {
       const [x,z] = tavernLocal(w.x,w.z);
       if (x*x+z*z < 125*125) {
         tavernLoad = import('../tavern/native.js').then(({createNativeTavern}) => {
-          tavern = createNativeTavern({ world, walker, pirate, fnet, battle, myId, low:LOW,
+          tavern = createNativeTavern({ world, walker, pirate, fnet, battle, myId, low:LOW, camera, canvas,
             blocked: () => anyModalOpen() || imap.isOpen || skinPick.isOpen || story?.cardOpen ||
               document.documentElement.classList.contains('mg-on') || treasure.isOpen || casinoUi?.isOpen,
             deliver: () => mm?.openBarRum?.() });

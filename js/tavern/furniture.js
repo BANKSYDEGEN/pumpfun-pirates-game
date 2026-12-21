@@ -228,24 +228,7 @@ export function furnishings({box,cyl,beam,ball,ring,low,rand}){
     box(x+1.707*j,.724,z+s*1.152,.107,.107,.017,iron,metal,0,0,.7854);
    }
   }
-  // A real nine-ball diamond set in the same order as the playable break.
-  const balls=[0xfff6cd,0xfbb700,0x055ee9,0xe32323,0x6d239b,0xed591e,0x029b6e,0x9e122b,0x17141c,0xf9b60d];
-  const rack=[[1],[4,5],[2,9,3],[6,7],[8]];
-  function spot(u,v,id){
-   disk(u,1.0276,v,.042,.002,0x073e38,raw,9);
-   ball(u,1.082,v,.056,.056,.056,balls[id]);
-   if(id)disk(u,1.136,v,id===9?.034:.021,.004,cream,raw,8);
-  }
-  spot(x-.871,z,0);
-  rack.forEach((a,i)=>a.forEach((id,j)=>spot(x+.439+.098*i,z+(j-(a.length-1)*.5)*.113,id)));
-  for(const s of signs){
-   const a=z+.612*s,b=x+.699*s;
-   const point=t=>[b+s*t,1.048,a+t*.069];
-   beam(point(-1.043),point(.41),.026,.03,cream);
-   beam(point(.41),point(.809),.037,.036,s>0?red:midnight);
-   beam(point(.809),point(.857),.04,.041,brass,metal);
-   beam(point(-1.062),point(-1.043),.024,.024,0x1881ce,raw);
-  }
+  // Pool balls are actual live scene meshes, managed by createSports.
   box(x+1.208,1.126,z+1.107,.078,.074,.078,0x1d80cf,raw,.22);
   disk(x+1.208,1.164,z+1.107,.019,.003,0x243372,raw,8);
  }

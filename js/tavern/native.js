@@ -106,10 +106,10 @@ function frameSeat(w) {
   w.dist = d;
 }
 
-export function createNativeTavern({world,walker,pirate,fnet,battle,myId,low,blocked,deliver}) {
+export function createNativeTavern({world,walker,pirate,fnet,battle,myId,low,camera,canvas,blocked,deliver}) {
   const w = walker.w, actors = new Map();
   let ready = false, lock = null, grace = 0, frame = 0, priorZoom = null;
-  const pub = createPub({parent:world.tavernRoot, low, myId, deliver, place, pose});
+  const pub = createPub({parent:world.tavernRoot, low, myId, deliver, place, pose, camera, canvas, walker, pirate});
 
   function halt() {
     for (const code in w.keys) w.keys[code] = false;

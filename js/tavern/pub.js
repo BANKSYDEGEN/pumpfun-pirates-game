@@ -6,7 +6,7 @@ import {createSports} from './sports.js';
 import {inside,toLocal,tables,seats,dart,pool} from './layout.js';
 const dist=(x,z,q)=>Math.hypot(q[0]-x,q[1]-z);
 const TUNES=['Play music','Pause music'];
-export function createPub({parent,low=false,myId,deliver,place,pose,skullUrl='assets/skull_transparent.png'}){
+export function createPub({parent,low=false,myId,deliver,place,pose,camera,canvas,walker,pirate,skullUrl='assets/skull_transparent.png'}){
  const hall=createHall(parent,low,skullUrl),music=createMusic();
  let kind='off',seat=-1,x=0,z=0,t=0,deadline=0,modal=false;
  const social=createSocial({myId,nearby:(hx,hz)=>inside(...toLocal(hx,hz)),
@@ -25,7 +25,7 @@ export function createPub({parent,low=false,myId,deliver,place,pose,skullUrl='as
  function onOpen(){modal=true;document.documentElement.dataset.krakenGame='open';change('play')}
  function onClose(){modal=false;delete document.documentElement.dataset.krakenGame;change(seat>=0?'sit':'idle')}
  const handlers={cue:music.cue,onOpen,onClose};
- const sports=createSports(handlers);
+ const sports=createSports({...handlers,parent,low,camera,canvas,walker,pirate});
  const games=createGames({...handlers,myId:social.myId,peers:social.peers,send:social.send});
  function stand(){
   if(kind==='off')return;
@@ -92,6 +92,7 @@ export function createPub({parent,low=false,myId,deliver,place,pose,skullUrl='as
    if(kind==='drink'&&t>=deadline)change(seat>=0?'sit':'idle');
    social.tick();
   }
+  sports.updateVisibility(d);
   hall.update(t,music.playing?music.beat:t*1.77,music,d,x,z);
  }
  return {tick,stand,reset,prompt,cast:hall.cast,music,social,
