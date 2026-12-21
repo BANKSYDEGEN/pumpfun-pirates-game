@@ -33,14 +33,18 @@ test('actual area streamer uses one cheap far bridge, stages close detail, reuse
     }
   }finally{AREA_MODS.splice(0,AREA_MODS.length,...prev);gfxFlags.lodBias=bias;}
 });
-test('High stone detail is built only near waterfall, hides on departure, and reuses its mesh',()=>{
- const fx=waterfallFX({H:F.waterfallHeight,LAKE:F.LAKE,low:false,deferStone:true});
- const coarse=fx.grp.getObjectByName('summit_basalt');assert.equal(tris(coarse),432);
- const distant={x:-206,y:21,z:-70},close={x:-206,y:45,z:-194};
- fx.updateStone(distant);assert.equal(fx.grp.getObjectByName('summit_basalt_high'),undefined);
- fx.updateStone(close);const fine=fx.grp.getObjectByName('summit_basalt_high');assert.equal(tris(fine),2448);assert.ok(fine.visible);assert.equal(coarse.visible,false);
- fx.updateStone(distant);assert.equal(fine.visible,false);assert.ok(coarse.visible);
- fx.updateStone(close);assert.equal(fx.grp.getObjectByName(fine.name),fine);assert.equal(fine.visible,true);
+test('crest rock clusters are absent at every tier, including an edited summit height',()=>{
+ for(const low of [false,true])for(const H of [F.waterfallHeight,(x,z)=>F.waterfallHeight(x,z)-3]){
+  const fx=waterfallFX({H,LAKE:F.LAKE,low});
+  assert.equal(fx.grp.getObjectByName('summit_basalt'),undefined);
+  assert.equal(fx.grp.getObjectByName('summit_basalt_high'),undefined);
+  assert.equal(fx.updateStone,undefined,'no later camera approach can recreate the stones');
+  const water=fx.grp.getObjectByName('summit_lake'),veil=fx.grp.getObjectByName('lagoon_falls_veil');
+  assert.ok(water?.geometry.index.count>0 && veil?.geometry.index.count>0);
+  assert.ok(fx.grp.getObjectByName('lagoon_falls_rings'));
+  assert.ok(fx.grp.getObjectByName('lagoon_falls_spray'));
+  assert.ok(low?!fx.grp.getObjectByName('lagoon_falls_braids'):!!fx.grp.getObjectByName('lagoon_falls_braids'));
+ }
 });
 
 test('remote summit launch uses renderer-native LOD with unchanged landing anchors',async()=>{

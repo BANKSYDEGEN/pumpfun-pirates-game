@@ -8,6 +8,7 @@ register('./helpers/threeLoader.mjs', import.meta.url);
 globalThis.location = { search: '?coast=1' };
 const FM = await import('../js/island/foot.js');
 const { freshwaterShoals } = await import('../js/island/riverWater.js');
+const { SUMMIT, summitDistance } = await import('../js/island/summit.js');
 const { freshwaterFishMesh } = await import('../js/seaLife.js');
 
 const pier = { x: -205, y: 22.6, z: -97 };
@@ -60,7 +61,7 @@ for (const low of [false, true]) test('all eight catches swim at inventory lengt
           if (kind === 'leviathan') assert.ok(pos.y < surface - 3);
         }
       }
-      assert.ok(count > 0 && count <= (low ? 8 : 28));
+      assert.ok(count > 0 && count <= (low ? 16 : 49));
     }
   }
   assert.deepEqual(seen, new Set(Object.keys(FISH)));
@@ -154,4 +155,39 @@ test('river schools follow the channel and dry, shallow or tidal samples reject 
     probe.update(pier, 39.8);
     assert.equal(probe.parent.children.length, 0);
   }
+});
+
+for (const low of [false, true]) test('both lakes are populated, with native bank/bottom clearance and separate water render layers, low=' + low, () => {
+  const { update, members } = shoals(low);
+  const tag = {}, lowerCounts = [], upperCounts = [];
+  for (const above of [true, false]) {
+    const lower = { x: -205, z: -125, y: above ? 22 : 18.7 };
+    const upper = { x: SUMMIT.x, z: SUMMIT.z, y: SUMMIT.y + (above ? 2 : -1.1) };
+    for (const [focus, summit] of [[lower, false], [upper, true]]) {
+      for (let t = 3; t <= 22; t += .43) {
+        update(focus, t);
+        let count = 0;
+        for (const [kind, mesh] of members) for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, matrix);
+          pos.setFromMatrixPosition(matrix);
+          const top = FM.waterAt(pos.x, pos.z, tag), size = matrix.getMaxScaleOnAxis();
+          assert.equal(tag.k, 'lake');
+          assert.ok(pos.y + size * .32 < top && pos.y - size * .32 > tag.h);
+          assert.equal(mesh.renderOrder, summit ? 4.1 : 3.1);
+          if (summit) {
+            assert.ok(top > SUMMIT.y - 2 && summitDistance(pos.x, pos.z) < 0);
+            assert.notEqual(kind, 'leviathan');
+          } else assert.ok(top < FM.LAKE.y + 2);
+          count++;
+        }
+        (summit ? upperCounts : lowerCounts).push(count);
+        assert.ok(count <= (low ? 16 : 49));
+      }
+    }
+  }
+  const average = counts => counts.reduce((a, b) => a + b, 0) / counts.length;
+  assert.ok(average(lowerCounts) >= (low ? 12 : 35), 'lower lake was ' + average(lowerCounts));
+  assert.ok(average(upperCounts) >= (low ? 11 : 20), 'upper lake was ' + average(upperCounts));
+  update(far, 90);
+  for (const mesh of members.values()) assert.equal(mesh.count, 0);
 });

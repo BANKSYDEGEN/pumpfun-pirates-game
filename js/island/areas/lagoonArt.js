@@ -401,7 +401,7 @@ export function buildLagoonArt(ctx) {
   const { MATS, OUT, low, H, waterfallHeight = H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, lanterns = [], dockHasSign = false } = ctx; const mats = [], t0 = performance.now(); let dead = false, F = null, dressing = null, rev = -1;
   const px = () => { try { return Math.min(2, window.devicePixelRatio || 1); } catch { return 1; } };
   // Match both the lake and the crest at the area streaming boundary.
-  const fx = waterfallFX({ H: waterfallHeight, LAKE, low, uTime, ocean:ctx.ocean, deferStone:true }); near.add(fx.grp); mats.push(...fx.mats);
+  const fx = waterfallFX({ H: waterfallHeight, LAKE, low, uTime, ocean:ctx.ocean }); near.add(fx.grp); mats.push(...fx.mats);
   const vf = fx.grp.getObjectByName('lagoon_falls_veil');
   if (vf && far) far.add(distantFallsVeil(vf.geometry, uTime), distantHeadwater(H));
   // fishing: ripples, lantern glow, the gateway sign, notched lily pads + lotus flowers
@@ -446,6 +446,6 @@ export function buildLagoonArt(ctx) {
   }
   let tEdit = 0;
   return { stats: ART_STATS, dispose() { dead = true; },
-    tick(t,cam) { bindWeather(); fx.updateStone(cam); const p = px(); for (const m of mats) { m.uniforms.uTime.value = t; if (m.uniforms.uPx) m.uniforms.uPx.value = p; }
+    tick(t,cam) { bindWeather(); const p = px(); for (const m of mats) { m.uniforms.uTime.value = t; if (m.uniforms.uPx) m.uniforms.uPx.value = p; }
       if (F?.TERRAIN && dressing && F.TERRAIN.rev !== rev) { if (!tEdit) tEdit = t + 2.5; else if (t > tEdit) { tEdit = 0; rev = F.TERRAIN.rev; buildHill(); } } } };
 }

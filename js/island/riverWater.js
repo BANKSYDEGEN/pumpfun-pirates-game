@@ -6,6 +6,7 @@ import { ULTRA_WATER_GLINT, WATER_FOOTPRINT_FILTER } from '../ocean.js';
 import { gfxFlags } from '../phoneMode.js';
 import * as SeaLife from '../seaLife.js';
 import { FISH_CM } from '../inventory/catalog.js';
+import { SUMMIT } from './summit.js';
 
 export const RIVER_FX = typeof location === 'undefined' || new URLSearchParams(location.search).get('riverfx') !== '0';
 
@@ -524,7 +525,9 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     return out;
   }
   const clock = { value: 0 }, eyeDepth = { value: 0 }, W = {}, nFish = low ? 4 : 7;
-  const maxSchools = low ? 2 : 4, maxDist = low ? 38 : 47;
+  // Lakes have room for several schools in view; leave the narrower river
+  // at its existing two/four-school budget. Every species stays instanced.
+  const maxSchools = low ? 4 : 7, maxRiverSchools = low ? 2 : 4, maxDist = low ? 38 : 47;
   // Horizontal radii (m), orbital rate (rad/s), cruising depth (m), tail rate (rad/s).
   // Stagger species by depth where their routes cross. Only the serpent
   // ranges over the entire deep central bowl.
@@ -539,15 +542,16 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     leviathan: [ 17,  13, .09, 3.25,  4],
   };
   const schools = [];
-  function school(x, z, rotation, kinds, s = null) {
+  function school(x, z, rotation, kinds, s = null, site = 'lagoon') {
     const id = schools.length;
     const members = kinds.slice(0, nFish).map((kind, i) => {
       const [cm0, cm1] = FISH_CM[kind], seed = id * 3.93 + i * 2.71;
       const scale = (cm0 + (cm1 - cm0) * (.65 + .32 * Math.sin(seed))) * .01;
       const [rx, rz, omega, depth, tail] = gait[kind];
-      return { kind, seed, scale, rx, rz, omega, depth, rate: tail * (1 + .08 * Math.cos(seed)) };
+      const radius = site === 'summit' ? .48 : 1;
+      return { kind, seed, scale, rx: rx * radius, rz: rz * radius, omega, depth, rate: tail * (1 + .08 * Math.cos(seed)) };
     });
-    schools.push({ k: s === null ? 'lake' : 'river', x, z, s, id, members,
+    schools.push({ k: s === null ? 'lake' : 'river', site: s === null ? site : 'river', x, z, s, id, members,
       cos: Math.cos(rotation), sin: Math.sin(rotation), ds: 0 });
   }
 
@@ -567,6 +571,25 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
   lake(-17, -30, -.3, weeds);
   lake(-38, -7, 1.3, pool);
   lake(-32, 22, .9, fry);
+  // Additional mixed-size schools keep the centre and the east/west banks
+  // busy, rather than leaving most of the conspicuous fish at Gill's pier.
+  const shoal = ['snapper', 'perch', 'snapper', 'perch', 'minnow', 'minnow', 'minnow'];
+  lake(15, 19, .6, shoal);
+  lake(-18, 16, -.9, weeds);
+  lake(18, -8, .8, pool);
+  lake(-18, -7, 1.2, shoal);
+  lake(28, -21, -.4, shoal);
+  lake(-6, -42, .2, pool);
+  lake(30, 8, 1.1, weeds);
+  lake(-30, -21, .4, shoal);
+  // Waterfall Hill's separate high-elevation basin: no leviathan here, and
+  // tighter loops keep the schools in the reservoir instead of the rapids.
+  const upper = (dx, dz, rotation, kinds) =>
+    school(SUMMIT.x + dx, SUMMIT.z + dz, rotation, kinds, null, 'summit');
+  upper(-6, -4, .4, ['carp', 'perch', 'snapper', 'perch', 'minnow', 'minnow', 'minnow']);
+  upper(5, -5, -.8, shoal);
+  upper(-4, 4, 1.5, ['pike', 'perch', 'snapper', 'snapper', 'perch', 'perch', 'minnow']);
+  upper(5, 4, .2, ['carp', 'snapper', 'perch', 'snapper', 'minnow', 'minnow', 'minnow']);
   for (const f of [.14, .23, .32, .41, .50, .59, .68, .77, .85]) {
     const s = f * len;
     if (s + 17 >= len - MOUTH) continue;
@@ -592,7 +615,8 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     }
     const direction = q.id % 2 ? -1 : 1;
     const a = direction * (u + .20 * Math.sin(u * 2 + q.id));
-    const rx = fish.rx + .15 * i, rz = fish.rz + .09 * i;
+    const spread = q.site === 'summit' ? .48 : 1;
+    const rx = fish.rx + .15 * i * spread, rz = fish.rz + .09 * i * spread;
     const c = Math.cos(a), s = Math.sin(a);
     dst.set(q.x + q.cos * rx * c - q.sin * rz * s, 0, q.z + q.sin * rx * c + q.cos * rz * s);
     // Bank and bend most at tight turns, using curvature in body lengths.
@@ -607,6 +631,9 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     for (const [a,b] of samples) {
       const y = FM.waterAt(x + a * scale * .64, z + b * scale * .64, W);
       if (!Number.isFinite(y) || W.k !== q.k || W.mouth || !Number.isFinite(W.h)) return null;
+      // Both basins use the native 'lake' tag, but their surfaces are 47m
+      // apart. Reject a fish that crosses into the wrong elevation layer.
+      if (q.k === 'lake' && (q.site === 'summit' ? y < SUMMIT.y - 2 : y > LAKE.y + 2)) return null;
       top = Math.min(top, y);
       bottom = Math.max(bottom, W.h);
     }
@@ -640,7 +667,14 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     if (ring) ring.visible = false;
     for (const m of meshes.values()) { m.count = 0; m.visible = false; }
     candidates.length = 0;
+    // The two water surfaces have different transparency render orders.
+    // Select the nearby elevation layer before filling the shared meshes so
+    // a middle-distance camera cannot combine upper/lower fish in one draw.
+    const upperView = focus.y > (SUMMIT.y + LAKE.y) * .5 &&
+      Math.hypot(focus.x - SUMMIT.x, focus.z - SUMMIT.z) < maxDist + 12;
+    const renderOrder = upperView ? 4.1 : 3.1;
     for (const q of schools) {
+      if (upperView !== (q.site === 'summit')) continue;
       q.ds = (focus.x - q.x) ** 2 + (focus.z - q.z) ** 2;
       if (q.ds <= maxDist ** 2) candidates.push(q);
     }
@@ -651,9 +685,12 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     candidates.sort((a, b) => a.ds - b.ds || a.id - b.id);
     // Budget cold geometry builds as well as draw calls. A teleport to the
     // pier can bring all eight forms into view on the same frame.
-    let built = false;
-    for (let j = 0; j < Math.min(maxSchools, candidates.length); j++) {
-      const q = candidates[j];
+    let built = false, selected = 0, riverSchools = 0;
+    for (const q of candidates) {
+      if (selected >= maxSchools) break;
+      if (q.k === 'river' && riverSchools >= maxRiverSchools) continue;
+      if (q.k === 'river') riverSchools++;
+      selected++;
       for (let i = 0; i < q.members.length; i++) {
         const fish = q.members[i], { kind, scale, seed, rate } = fish;
         let mesh = meshes.get(kind);
@@ -698,6 +735,7 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
       }
     }
     for (const m of meshes.values()) if (m.count) {
+      m.renderOrder = renderOrder;
       m.visible = true;
       if (m.userData?.flush) m.userData.flush();
       else m.instanceMatrix.needsUpdate = true;
@@ -748,7 +786,8 @@ export function upgradeRiver(footRoot, { FM, low, uTime, ocean = null }) {
     // Do not initialize the path or touch GPU resources while loading at sea.
     let tick = null;
     mesh.userData.updateFreshwaterFish = (focus, t) => {
-      if (!tick && (Math.hypot(focus.x - FM.LAKE.x, focus.z - FM.LAKE.z) < FM.LAKE.r + 65
+      if (!tick && (Math.hypot(focus.x - SUMMIT.x, focus.z - SUMMIT.z) < 65
+          || Math.hypot(focus.x - FM.LAKE.x, focus.z - FM.LAKE.z) < FM.LAKE.r + 65
           || RIVERP.some(([x, z]) => (focus.x - x) ** 2 + (focus.z - z) ** 2 < 65 ** 2))) {
         tick = freshwaterShoals({ FM, RIVERP, low, parent: mesh, makeMesh: SeaLife.freshwaterFishMesh });
       }

@@ -291,7 +291,7 @@ const poolVS=`
     #include <fog_vertex>
   }`;
 
-export function waterfallFX({H,LAKE,low=false,uTime={value:0},ocean,deferStone=false}){
+export function waterfallFX({H,LAKE,low=false,uTime={value:0},ocean}){
   const grp=new T.Group(),mats=[],map=noiseTile();
   grp.name='lagoon_falls_fx';
   const shared={low,uTime,ocean,map};
@@ -310,24 +310,10 @@ export function waterfallFX({H,LAKE,low=false,uTime={value:0},ocean,deferStone=f
   const pool=attach(grp,mats,new T.PlaneGeometry(42,28),shader(poolVS,poolFS),'lagoon_falls_rings',6);
   pool.rotation.x=-Math.PI/2;pool.position.set(S.lipX,LAKE.y+.112,-182.86);
   attach(grp,mats,spindrift(LAKE.y,low),shader(sprayVS,sprayFS),'lagoon_falls_spray',7);
-  const coarse=low||deferStone;
-  const stone=basaltMaterial(coarse,map);
-  const rim=attach(grp,null,outcrops(H,coarse),stone,'summit_basalt',0);
-  rim.receiveShadow=true;
-  let fine=null, fineShown=false;
-  return {grp,mats,updateStone(cam){
-    if(low||!deferStone||!cam)return;
-    // At lagoon/dock distance the same rock clusters are covered by their coarse
-    // silhouette. Build the detailed strata once, only on approaching the cliff.
-    const d=Math.hypot(cam.x-S.lipX,Math.max(0,Math.abs(cam.y-46)-24),cam.z-(S.lipZ+9));
-    if(d<(fineShown?94:76)&&!fine){
-      fine=attach(grp,null,outcrops(H,false),basaltMaterial(false,map),'summit_basalt_high',0);
-      fine.receiveShadow=true;
-    }
-    fineShown=!!fine&&d<(fineShown?94:76);
-    rim.visible=!fineShown;
-    if(fine)fine.visible=fineShown;
-  }};
+  // Crest decoration cached its terrain height at mesh creation. It could float above
+  // edited summit terrain and remained dark under winter snow. The cliff is
+  // already solid terrain; leave the crest unobstructed in every graphics tier.
+  return {grp,mats};
 }
 
 export function distantHeadwater(H){
@@ -414,88 +400,3 @@ const sprayFS=atm+`
     }
     gl_FragColor=vec4(daylight(),vS.x*a);
 `+finish;
-
-
-// Water-cut volcanic stone. Every ledge grows out of a sampled ground
-// point. Uneven bevels erode toward a softer moss cap, and offset strata
-// and undercuts break up its face. No geometry in the grotto or on trails.
-function outcrops(H,low){
-  const points=[],colors=[],indices=[],rock=new T.Color();
-  const wet=new T.Color(.046,.071,.078),moss=new T.Color(.081,.183,.041);
-  let group=0;
-  function ledge(x,y,z,rx,ry,rz){
-    const phase=group++*31.328;
-    const sides=low?8:12,turn=rand(phase+7)*6.28;
-    const tilt=(rand(phase+13)-.5)*.48;
-    const tone=.11+rand(phase+11)*.11;
-    const rings=low?[[-.96,.44],[-.49,.85],[.07,1.],[.54,.87],[.8,.55],[.91,0]]:
-      [[-1,.48],[-.61,.82],[-.29,.97],[-.12,.90],[.08,1.],[.36,.91],[.61,.78],[.76,.56],[.81,.31],[.89,0]];
-    const base=points.length/3;
-    for(let j=0;j<rings.length;j++){
-      const [h,w]=rings[j],last=j===rings.length-1;
-      const band=.83+.25*rand(phase+j);
-      for(let i=0;i<(last?1:sides);i++){
-        const a=i*6.2831853/sides+turn+.16*rand(phase+i)-.08+.18*h;
-        const bias=.77+.32*rand(phase+i)+.13*rand(phase+i+j*5);
-        const dx=Math.cos(a)*w*bias,dz=Math.sin(a)*w*bias;
-        const v=h+tilt*dx-.18*dz+.13*w*(rand(phase*7+i*3+h)-.5);
-        points.push(x+rx*(dx+tilt*h+.08*Math.sin(h*7)),y+ry*v,z+rz*(dz+tilt*.71*h));
-        const u=clamp(.52*v+.5),fleck=rand(phase+7*i+43*j);
-        const l=tone*(.52+.74*u)*(.72+.36*fleck)*band;
-        rock.setRGB(l*1.12,l*1.04,l*.88);
-        rock.lerp(wet,.54*clamp((14-Math.abs(x-S.lipX))/7));
-        rock.lerp(moss,.89*ease(.53,.79,h+.28*fleck-.09));
-        colors.push(rock.r,rock.g,rock.b);
-      }
-      if(j>0){
-        const prev=base+(j-1)*sides;
-        for(let i=0;i<sides;i++){
-          const a=prev+i,b=prev+(i+1)%sides;
-          if(last)indices.push(a,prev+sides,b);
-          else indices.push(a,a+sides,b,a+sides,b+sides,b);
-        }
-      }
-    }
-  }
-  for(const s of [-1,1]){
-    for(let i=0;i<(low?3:6);i++){
-      const x=S.lipX+s*(5.54+1.6*rand(i*7+s)),z=S.lipZ-.63-3.27*rand(i*17+s);
-      const r=.34+.63*rand(i*23+s);
-      ledge(x,H(x,z)-r*.34,z,r*1.16,r,r*.84);
-    }
-    // The cliff slope itself already supplies the rock face. Separate ellipsoid
-    // props on the steep face read as floating boulders from the lower dock;
-    // keep only the grounded crest ledges, not decorative hanging stones.
-  }
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(points,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  g.setIndex(indices);g.computeVertexNormals();
-  return g;
-}
-
-// Use material lighting and fog unchanged. Project the same filtered noise
-// tile across all outcrops to follow one continuous bedding plane.
-function basaltMaterial(low,map){
-  const m=low?new T.MeshLambertMaterial({vertexColors:true}):
-    new T.MeshStandardMaterial({vertexColors:true,roughness:.63,metalness:.01});
-  m.onBeforeCompile=shader=>{
-    shader.uniforms.uBasalt={value:map};
-    shader.vertexShader='varying vec3 vStone;\nvarying float vUp;\n'+shader.vertexShader
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nvStone=position;vUp=normal.y;');
-    shader.fragmentShader='varying vec3 vStone;\nvarying float vUp;\nuniform sampler2D uBasalt;\n'+shader.fragmentShader
-      .replace('#include <color_fragment>',`
-        #include <color_fragment>
-        vec2 s=vec2(vStone.x+.39*vStone.z,vStone.y-.13*vStone.x+.12*vStone.z);
-        vec4 grain=texture2D(uBasalt,s*vec2(.016,.028));
-        vec4 grit=texture2D(uBasalt,s*.125);
-        vec4 seam=texture2D(uBasalt,(s+grain.xy*.15)*vec2(.012,.088));
-        float vein=smoothstep(.53,.90,seam.r+.14*grit.b);
-        float cover=smoothstep(.47,.84,.48*grain.b+.33*grit.g+.42*vUp);
-        vec3 mineral=diffuseColor.rgb*(.59+.48*grain.a+.32*grit.b-.28*vein);
-        vec3 lichen=mix(vec3(.024,.078,.013),vec3(.17,.28,.061),grit.r);
-        diffuseColor.rgb=mix(mineral,lichen,cover*.81);
-      `);
-  };
-  return m;
-}
