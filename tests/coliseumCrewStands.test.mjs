@@ -33,18 +33,22 @@ test('all 24 exported seating points sit on visible batched geometry; arena inla
   const boxes = [], circs = [];
   C.buildArt({ k, W: (k, g, c, mat, m, outline) => k.add(g, c, { mat, m, outline }), box: (...a) => new THREE.BoxGeometry(...a), cyl: (...a) => new THREE.CylinderGeometry(...a), T: CO.t2w, H: () => C.FOOT.y,
     addBox: (...args) => boxes.push(args), addCirc: (...args) => circs.push(args), addDeck() {}, F: [], C: colors });
-  const stands = k.pieces.filter(p => p.key === 'coliseum_crew_terraces');
-  const ring = k.pieces.filter(p => p.key === 'coliseum_ring_inlay');
-  assert.ok(stands.length > 24 && ring.length > 1);
-  assert.ok([...stands, ...ring].every(p => p.bucket === 'toon' && p.o < 0), 'no new draw bucket or shadow outline');
-  const seatGeos = stands.filter(p => p.box.max.y - p.box.min.y < 0.1).map(p => new THREE.Mesh(k.b.get(p.bucket)[p.gi], new THREE.MeshBasicMaterial()));
-  assert.equal(seatGeos.length, 24);
+  const root=k.build({toon:new THREE.MeshBasicMaterial()},{});
+  root.updateMatrixWorld(true);
+  const stands=root.children.filter(m=>m.userData.visualSection==='coliseum_stands');
+  const seal=root.children.filter(m=>m.userData.visualSection==='coliseum_seal');
+  assert.equal(stands.length,1);
+  assert.equal(seal.length,1);
+  assert.ok([...stands,...seal].every(m=>m.userData.noMerge && m.material.isMeshStandardMaterial));
   for (const p of C.COLISEUM_CREW_SEATS) {
-    const ray = new THREE.Raycaster(new THREE.Vector3(p.x, p.y + .2, p.z), new THREE.Vector3(0, -1, 0), 0, .3);
-    const hits = ray.intersectObjects(seatGeos);
-    assert.ok(hits.length && Math.abs(hits[0].point.y - p.y) < 0.00001, 'pelvis anchor coincides with actual cushion top');
+    const ray = new THREE.Raycaster(new THREE.Vector3(p.x, p.y + .15, p.z), new THREE.Vector3(0, -1, 0), 0, .3);
+    const hits = ray.intersectObjects(stands);
+    assert.ok(hits.length && Math.abs(hits[0].point.y - p.y) < 0.00001, 'pelvis anchor coincides with actual bench top');
   }
-  assert.ok(ring.every(p => p.box.max.y < C.FOOT.y + .22));
+  const [centerX,centerZ]=CO.t2w(C.COLISEUM_RING.lx,C.COLISEUM_RING.lz);
+  const floorRay=new THREE.Raycaster(new THREE.Vector3(centerX,C.FOOT.y+.22,centerZ),new THREE.Vector3(0,-1,0),0,.3);
+  const floorHit=floorRay.intersectObjects(seal)[0];
+  assert.ok(floorHit && Math.abs(floorHit.point.y-(C.FOOT.y+.105))<.00001,'floor seal is flush');
   const { lx, lz, rx, rz } = C.COLISEUM_RING;
   for (let i = -10; i <= 10; i++) for (let j = -10; j <= 10; j++) {
     if (i * i + j * j > 100) continue;

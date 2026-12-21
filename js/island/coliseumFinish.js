@@ -1,0 +1,204 @@
+// The arena is split into three cullable groups and two shared decal batches.
+// All pieces retain Kit transforms, bounds and editor ranges. There is no per-frame CPU update.
+import * as T from 'three';
+import { M } from './kit.js';
+import { t2w, t2wYaw } from './coast.js';
+
+const cache=new Map();
+function maps(low,urls) {
+  if(cache.has(low))return cache.get(low);
+  const data={};
+  cache.set(low,data);
+  if(typeof Image==='undefined')return data;
+  const loader=new T.TextureLoader();
+  const suffix=low?'-low.webp':'.webp';
+  for(const [type,url] of [['rock','assets/island/tex/coliseum'+suffix],['seal','assets/island/tex/coliseum-seal'+suffix],['mark','assets/skull_transparent.png']]){
+    const ready=data[type+'Ready']={value:0};
+    const tex=loader.load(urls?.[url]||url,()=>{ready.value=1;},undefined,()=>{ready.value=0;});
+    if(type==='seal')tex.colorSpace=T.SRGBColorSpace;
+    tex.anisotropy=low?1:4;tex.userData.shared=true;data[type]={value:tex};
+  }
+  return data;
+}
+const shared=`
+varying vec3 aPos;
+varying vec3 aN;
+varying float am;
+varying vec2 aUV;
+`;
+const fragment=`
+uniform sampler2D rock,seal,mark;
+uniform float rockReady,sealReady,markReady;
+vec3 tile(vec2 uv,vec2 cell) {
+  // Mirrored tile edges keep horizontal courses aligned. Explicit gradients
+  // prevent mip bleeding across the four unrelated atlas cells.
+  vec2 grid=abs(fract(uv*.5)*2.-1.);
+  vec2 dx=dFdx(uv)*.49,dy=dFdy(uv)*.49;
+  vec2 pt=cell*.5+.005+grid*.49;
+  vec3 rgb=textureGrad(rock,pt,dx,dy).rgb;
+  return mix(vec3(.71),rgb,rockReady);
+}
+`;
+function makeMaterial(tex,kind,low){
+  const [ox,oz]=t2w(0,0),angle=t2wYaw(0);
+  const m=new T.MeshStandardMaterial({color:0xffffff,roughness:kind==='seal'?.68:.89,
+    metalness:kind==='seal'?.14:.014,vertexColors:true,side:T.DoubleSide});
+  m.customProgramCacheKey=()=> 'port-coliseum-3-'+kind+(low?'Lo':'Hi');
+  m.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,tex);
+    s.vertexShader='attribute float aMat;\n'+shared+s.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    aN=normal;am=aMat;aUV=uv;
+    vec2 local=position.xz-vec2(${ox.toFixed(5)},${oz.toFixed(5)});
+    aPos=vec3(dot(local,vec2(${Math.cos(angle).toFixed(7)},${(-Math.sin(angle)).toFixed(7)})),position.y-9.2,
+               dot(local,vec2(${Math.sin(angle).toFixed(7)},${Math.cos(angle).toFixed(7)})));`);
+    s.fragmentShader=shared+fragment+s.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    vec3 N=abs(normalize(aN)),p=aPos;
+    vec2 uvA=(N.y>.64?p.xz:vec2(N.z>N.x?p.z:p.x,p.y));
+    float relief=0.;
+    float lightPool=0.;
+    float tunnel=0.;
+
+    `+(kind==='mark'?`
+      float ratio=abs(am);
+      vec2 uvLogo=(aUV-.5)*vec2(max(1.,1./ratio),max(1.,ratio))/.73+.5;
+      float bounds=max(abs(uvLogo.x-.5),abs(uvLogo.y-.5));
+      float logo=texture2D(mark,clamp(uvLogo,0.,1.)).a*markReady*(1.-smoothstep(.493,.500,bounds));
+      float b=min(min(aUV.x,1.-aUV.x),min(aUV.y,1.-aUV.y)*ratio);
+      float aa=min(fwidth(b),.022);
+      float edge=1.-smoothstep(.004,.009+aa,abs(b-.043));
+      edge=max(edge,1.-smoothstep(.001,.005+aa,abs(b-.066)));
+      edge*=1.-smoothstep(.009,.034,aa);
+      vec3 fabric=tile(uvA*1.31,vec2(1.,1.));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.94,.66,.27),edge);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.899,.687),logo);
+      diffuseColor.rgb*=.59+.49*fabric.r;
+      relief=.07*fabric.r;
+    `:kind==='seal'?`
+      vec3 mosaic=texture2D(seal,aUV).rgb;
+      diffuseColor.rgb*=mix(vec3(.37,.24,.12),mosaic,sealReady);
+      relief=dot(mosaic,vec3(.22,.26,.18));
+    `:`
+      vec2 cell=vec2(1.,1.);
+      vec2 tc=uvA/2.28;
+      if(am>10.5&&am<11.5){cell=vec2(0.,1.);tc=uvA/3.16;}
+      if(am>9.5&&am<10.5){cell=vec2(1.,0.);tc=uvA/3.7+vec2(.197,.626);}
+      if(am>7.5&&am<8.5){cell=vec2(0.);tc=uvA/5.45;}
+      if(am>1.5&&am<2.5){tc*=vec2(.61,2.5);}
+      vec3 grain=tile(tc,cell);
+      float v=dot(grain,vec3(.24,.61,.15));
+      float albedo=am>10.5?.69:(am>9.5?.57:am>7.5?.65:.725);
+      vec3 texel=clamp(mix(vec3(v),grain,.30)/albedo,.19,1.59);
+      relief=v*(am<1.? .12:am<4.? .39:am>7.5&&am<8.5?.36:1.);
+      if(am>7.5&&am<8.5){
+        vec3 macro=tile(mat2(.78,.62,-.62,.78)*tc*.31+3.117,vec2(0.));
+        float grit=${low?'v':'tile(mat2(.37,.93,-.93,.37)*tc*1.91+2.37,vec2(0.)).g'};
+        texel*=.41+.69*macro.g+.19*grit;
+        texel*=mix(.75,1.,smoothstep(.36,.61,macro.g));
+        texel*=mix(.78,1.,smoothstep(.0,3.8,abs(length((p.xz-vec2(61.,-136.))/vec2(1.,2.77))-14.8)));
+        relief+=.24*grit;
+        float scuff=length(p.xz-vec2(61.,-136.));
+        texel*=1.-.18*exp(-abs(scuff-8.)*.95);
+      }
+      if(am>1.5&&am<2.5){
+        float fibres=sin(uvA.y*74.+grain.x*9.+sin(uvA.x*3.));
+        texel*=.9+.1*fibres;
+      }
+      if(am<.5)texel=mix(vec3(1.),texel,.45);
+      diffuseColor.rgb*=texel*texel;
+      if(am>14.5)totalEmissiveRadiance+=vec3(4.7,1.93,.38);
+    `)+`
+      // Soft contact and vaulted-gallery bounce. One analytic row of sconces
+      // replaces twelve live point lights and shadow casters.
+      vec2 normBowl=abs((p.xz-vec2(61.,-136.))/vec2(27.,64.));
+      float wall=pow(normBowl.x,2.7)+pow(normBowl.y,2.7);
+      float edgeFade=smoothstep(.38,1.07,wall)*(1.-smoothstep(1.5,8.,p.y));
+      diffuseColor.rgb*=1.-.52*edgeFade;
+      diffuseColor.rgb*=1.-.22*(1.-smoothstep(.0,.38,abs(p.y-2.29)))*(1.-N.y)*smoothstep(.58,.83,wall);
+      if(am>10.5&&am<11.5){
+        // Rain streaks underneath the courses and a stained waterline.
+        float rain=${low?'.57':'tile(uvA*vec2(.48,.079),vec2(1.,1.)).g'};
+        diffuseColor.rgb*=mix(vec3(.55,.64,.5),vec3(1.),smoothstep(.28,.71,rain));
+      }
+      vec2 hall=vec2(p.x-14.,abs(p.z+114.761));
+      tunnel=smoothstep(-.2,2.8,hall.x)*(1.-smoothstep(20.,24.,hall.x))*(1.-smoothstep(3.31,3.9,hall.y))*(1.-smoothstep(6.8,8.25,p.y));
+      if(tunnel>.001){
+        float along=clamp(floor((hall.x-.65)/4.57+.5),0.,5.);
+        float drop=(.925-.11*clamp(p.z+114.761,-3.41,3.41))*(1.-smoothstep(0.,21.,hall.x));
+        vec3 d=vec3(hall.x-.65-4.57*along,hall.y-2.65,p.y-2.76-drop);
+        lightPool=1./(.31+dot(d,d));
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.37,.39,.42),tunnel);
+        totalEmissiveRadiance+=tunnel*lightPool*vec3(1.73,.66,.135)*diffuseColor.rgb;
+      }
+    `);
+    if(!low)s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      vec3 dxA=dFdx(-vViewPosition),dyA=dFdy(-vViewPosition);
+      vec3 iA=cross(dyA,normal),jA=cross(normal,dxA);
+      float detA=dot(dxA,iA);
+      vec3 gradA=(dFdx(relief)*iA+dFdy(relief)*jA)*sign(detA);
+      normal=normalize(normal-.032*gradA/max(abs(detA),1e-7));`);
+  };
+  return m;
+}
+
+export function arenaFinish(o){
+  const {k,low}=o;
+  let part='bowl';
+  const layer=(name,fn)=>k.visualSection?k.visualSection('coliseum_'+name,fn):fn();
+  function W(kit,g,c,mat,m){
+    if(!kit.visualSection)return o.W(kit,g,c,mat,m,false);
+    return layer(part,()=>kit.add(g,c,{mat,m,outline:false}));
+  }
+  function flag(matrix,width,height,variant,fly=false){
+    const seal=variant==='seal';
+    let g;
+    if(seal){
+      g=new T.CircleGeometry(width*.5,low?48:96);
+      if(width<10){
+        const bezel=new T.CylinderGeometry(width*.519,width*.53,.068,low?32:56).rotateX(Math.PI*.5);
+        W(k,bezel,0xbd904b,0,matrix.clone().multiply(M(0,0,-.043)));
+      }
+    }else{
+      g=new T.PlaneGeometry(width,height,low?7:12,low?3:6);
+      const v=g.attributes.position,uv=g.attributes.uv;
+      for(let i=0;i<v.count;i++){
+        const u=uv.getX(i),t=1-uv.getY(i);
+        const ripple=(.062*Math.sin(19*u+1.8*t)+.028*Math.cos(35*u+1.2*t))*(.4+.6*t);
+        const billow=.12*Math.sin(Math.PI*u)*Math.sin(Math.PI*t);
+        if(fly)v.setXYZ(i,v.getX(i)-u*.12,v.getY(i)+u*(.17*Math.sin(6*u)-.1),u*.37*Math.sin(9*u+t));
+        else v.setXYZ(i,v.getX(i),v.getY(i)+height*.126*Math.abs(u-.5)*2*Math.pow(t,6),.05+ripple+billow);
+      }
+      g.computeVertexNormals();
+    }
+    const type=seal?'seal':'mark';
+    if(!k.visualSection)return;
+    // Kit.add normally drops UVs. Retain only the UVs for the two art batches.
+    g.setAttribute('arenaUV',g.attributes.uv);
+    layer(type,()=>k.add(g,seal?0xffffff:variant==='green'?0x12594e:0x9c2423,{m:matrix,mat:height/width,outline:false}));
+  }
+  return {...o,W,flag,lamps:[],part(key,fn){
+    part=key;
+    const old=k.ao;k.ao=null;
+    try{k.detail('coli_'+key,fn);}finally{k.ao=old;}
+  },attach(){
+    const previous=k.finishBeds;
+    k.finishBeds=group=>{
+      previous?.(group);
+      const tex=maps(!!low,o.arenaTextures);
+      const stone=makeMaterial(tex,'masonry',low);
+      for(const child of group.children){
+        const key=child.userData.visualSection||'';
+        if(!key.startsWith('coliseum_'))continue;
+        const kind=key.slice('coliseum_'.length),g=child.geometry;
+        if(g.attributes.arenaUV){
+          g.setAttribute('uv',g.attributes.arenaUV);g.deleteAttribute('arenaUV');
+          child.material=makeMaterial(tex,kind,low);
+        }else child.material=stone;
+        child.userData.noMerge=true;
+        child.castShadow=child.receiveShadow=!low;
+      }
+    };
+  }};
+}
