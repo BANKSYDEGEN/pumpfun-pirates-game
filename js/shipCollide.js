@@ -196,21 +196,27 @@ export function resolveAll(ships, dt, opts = {}) {
   const body = ships.filter((s) => s && !isWreck(s));
   let hits = 0;
   const n = body.length;
+  if (n < 2) return 0;
+  // A bounce can change position and heading, but never hull dimensions.
+  // Rebuild once per tick to pick up new ships and hull upgrades.
+  const radii = body.map(hullR);
   for (let pass = 0; pass < COLLIDE.iters; pass++) {
-    for (let i = 0; i < n; i++) {
+    const previousHits = hits;
+    for (let i = 0; i < n - 1; i++) {
       const a = body[i];
-      const ra = hullR(a);
+      const ra = radii[i];
       for (let j = i + 1; j < n; j++) {
         const b = body[j];
         // Broad-phase centre distance
-        const dx = b.x - a.x, dz = b.z - a.z;
-        if (dx * dx + dz * dz > (ra + hullR(b)) * (ra + hullR(b))) continue;
+        const dx = b.x - a.x, dz = b.z - a.z, range = ra + radii[j];
+        if (dx * dx + dz * dz > range * range) continue;
         const imp = resolvePair(a, b, dt, opts);
         if (imp == null) continue;
         hits++;
         if (pass === 0 && opts.onHit) opts.onHit(a, b, imp);
       }
     }
+    if (hits === previousHits) break; // No contacts moved a hull, so another pass is identical.
   }
   return hits;
 }

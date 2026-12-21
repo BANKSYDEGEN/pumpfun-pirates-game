@@ -137,6 +137,38 @@ test('resolveAll multi-ship + resting contact does not explode / jitter forever'
   assert.ok(deep <= 2, `few residual deep overlaps (${deep})`);
 });
 
+test('fleet broad phase measures each distant hull once and refreshes after a refit', () => {
+  let reads = 0, len = 16;
+  const fleet = Array.from({ length: 16 }, (_, i) =>
+    ship({ z: i * 24, mesh: { userData: { get hitLen() { reads++; return len; }, beam: 5 } } }));
+  assert.equal(resolveAll(fleet, 1 / 60), 0);
+  assert.equal(reads, fleet.length);
+  len = 26;
+  assert.ok(resolveAll(fleet, 1 / 60) > 0);
+});
+
+test('fleet broad phase preserves ordered chain collisions, callbacks and remote authority', () => {
+  const ships = [ship({ remote: true }), ship({ x: 4, yaw: -Math.PI / 2, speed: 3 }),
+    ship({ x: 12 }), ship({ x: 17 }), ship({ x: 18, sinking: 1 }), ship({ x: 160 })];
+  const reference = structuredClone(ships), expected = [], actual = [];
+  const opts = { isStatic: defaultIsStatic };
+  let hits = 0;
+  for (let pass = 0; pass < COLLIDE.iters; pass++) {
+    for (let i = 0; i < reference.length; i++) for (let j = i + 1; j < reference.length; j++) {
+      const impulse = resolvePair(reference[i], reference[j], 1 / 60, opts);
+      if (impulse === null) continue;
+      hits++;
+      if (pass === 0) expected.push([i, j, impulse]);
+    }
+  }
+  const count = resolveAll(ships, 1 / 60, { ...opts,
+    onHit: (a, b, impulse) => actual.push([ships.indexOf(a), ships.indexOf(b), impulse]) });
+  assert.ok(expected.length > 1);
+  assert.equal(count, hits);
+  assert.deepEqual(actual, expected);
+  assert.deepEqual(ships, reference);
+});
+
 test('canoe bounces off a ship without moving the ship', () => {
   const big = ship({ x: 0, z: 0, yaw: 0, speed: 5, len: 18, beam: 6 });
   const canoe = { x: 0, z: 8, yaw: 0, speed: 12, len: 5.6, halfBeam: 0.78 };

@@ -97,10 +97,31 @@ const ROPE_BRIDGE = { c: [16, -82], a: [16, -103], b: [16, -64] }; // [island-re
 // ---------- helpers ----------
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function segD(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz))); return [Math.hypot(px - ax - dx * t, pz - az - dz * t), t]; }
-function polySD(x, z, P) { let d = 1e9, inside = false;
-  for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [ax, az] = P[j], [bx, bz] = P[i]; d = Math.min(d, segD(x, z, ax, az, bx, bz)[0]);
-    if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) inside = !inside; }
-  return inside ? -d : d; }
+// The two shorelines are fixed for the entire height grid. Compare squared
+// distances without allocating a [distance, t] pair per edge. Use the same
+// projection, ray crossing and final hypot as segD, including at vertices.
+function polygonDistance(points) {
+  const edges = points.map(([bx, bz], i) => {
+    const [ax, az] = points[(i + points.length - 1) % points.length];
+    const dx = bx - ax, dz = bz - az;
+    return { ax, az, bz, dx, dz, len2: dx * dx + dz * dz };
+  });
+  return (x, z) => {
+    let best2 = Infinity, bestX = 0, bestZ = 0, inside = false;
+    for (let i = 0; i < edges.length; i++) {
+      const { ax, az, bz, dx, dz, len2 } = edges[i];
+      const u = x - ax, v = z - az;
+      if ((az > z) !== (bz > z) && x < dx * v / dz + ax) inside = !inside;
+      const t = len2 ? Math.max(0, Math.min(1, (u * dx + v * dz) / len2)) : 0;
+      const rx = u - dx * t, rz = v - dz * t, d2 = rx * rx + rz * rz;
+      if (d2 < best2) { best2 = d2; bestX = rx; bestZ = rz; }
+    }
+    const d = Math.hypot(bestX, bestZ);
+    return inside ? -d : d;
+  };
+}
+const mainShore = polygonDistance(COAST), harborShore = polygonDistance(CO.APRON);
+const outerIslands = [...ISLETS, ...HEADLANDS];
 const hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
 function vnoise(x, z) { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
   return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; }
@@ -131,11 +152,12 @@ const STREETP = [townToWorld(STREET.x, STREET.z0), GATE];
 
 // ---------- the heightmap ----------
 export function coastSD(x, z) {
-  let d = polySD(x, z, COAST) + 9 * Math.sin(x * 0.021 + z * 0.013) + 5 * Math.sin(x * 0.047 - z * 0.039 + 1.3); // ragged coast
-  for (const [cx, cz, r] of [...ISLETS, ...HEADLANDS]) d = Math.min(d, Math.hypot(x - cx, z - cz) - r * (0.85 + 0.25 * vnoise(x * 0.03, z * 0.03)));
+  let d = mainShore(x, z) + 9 * Math.sin(x * 0.021 + z * 0.013) + 5 * Math.sin(x * 0.047 - z * 0.039 + 1.3); // ragged coast
+  const radiusScale = 0.85 + 0.25 * vnoise(x * 0.03, z * 0.03);
+  for (const [cx, cz, r] of outerIslands) d = Math.min(d, Math.hypot(x - cx, z - cz) - r * radiusScale);
   for (const [cx, cz, r] of COVES) d = Math.max(d, r - Math.hypot(x - cx, z - cz));
   if (COASTM) { const [lx, lz] = CO.w2t(x, z), rag = 1 - sm(-330, -300, lx) * (1 - sm(110, 140, lx)) * sm(-60, -20, lz);   // straight quay, ragged elsewhere
-    d = Math.min(d, polySD(lx, lz, CO.APRON) + rag * (7 * Math.sin(x * 0.03 + z * 0.017) + 4 * Math.sin(x * 0.07 - z * 0.05)));
+    d = Math.min(d, harborShore(lx, lz) + rag * (7 * Math.sin(x * 0.03 + z * 0.017) + 4 * Math.sin(x * 0.07 - z * 0.05)));
     d = Math.min(d, Math.hypot(lx - CO.ISLET.lx, lz - CO.ISLET.lz) - CO.ISLET.r * (0.8 + 0.4 * vnoise(x * 0.05, z * 0.05))); }
   return d;
 }
@@ -280,7 +302,10 @@ const PAVE_DIGS = activeDigs().map(d => [d.x, d.z]);
 // so cutting walls, slot walls and scarps keep the rock / cliff paint and read as cliff.
 const PAVE_FLAT = (g) => 1 - sm(0.55, 0.75, g);
 function paveAt(q, x, z, d = PVg[q]) { if (d > PAVE.out) return 0; let w = 1 - (RB_ON && RBB_ON && inPlateauHub(x,z) ? sm(1.7,2.75,d) : sm(PAVE.full,PAVE.out,d));
-  for (const [dx, dz] of PAVE_DIGS) w *= sm(6, 9, Math.hypot(x - dx, z - dz));
+  for (const [dx, dz] of PAVE_DIGS) {
+    if (Math.abs(x - dx) >= 9 || Math.abs(z - dz) >= 9) continue;
+    w *= sm(6, 9, Math.hypot(x - dx, z - dz));
+  }
   if (COASTM) { const [lx, lz] = CO.w2t(x, z); // The range's coarse reach box includes the whole village fork. Only
     // the marked throat may share its paving; firing floors are still dirt.
     if (BA.near(lx, lz) && (!COTTAGE_FORK_PAINT.length || !inCottageFork(x,z) || BA.inRange(lx,lz))) return 0;
@@ -2674,6 +2699,20 @@ export function crimsonDressing(low,uTime,flames=[]) {
   return group;
 }
 
+// Low disposes the previous grid immediately, so camera sway at the split
+// used to rebuild both grids repeatedly. Upgrade at the original distance
+// and hold the finer grid slightly longer only when backing away.
+export function terrainStep(levels, current, distance) {
+  let step = levels[0][1];
+  for (let i = 1; i < levels.length; i++) {
+    const [edge, coarser] = levels[i];
+    const hold = current > 0 && current < coarser ? Math.min(14, edge * .08) : 0;
+    if (distance < edge + hold) break;
+    step = coarser;
+  }
+  return step;
+}
+
 export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, renderer, kit = null, nat = null, decorHulls = true, shoreTerrain = null }) { // [Emerly] decorHulls
   const root = new THREE.Group(); root.name = 'foot'; scene.add(root);
   const F = [];                                                  // torch / lamp / fire flame spots
@@ -2872,7 +2911,9 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
         const anchor = held?.has(t);
         const thin = FARTREE && !all && k === 'trees' && d > 165 && !anchor;
         if (thin && Math.floor(t[3] * 9973) % 2) continue;
-        putFoliage(b,k,t,thin ? 1.2 : 1);
+        // The horizon cards now fill sparse stands. Keep the planted scale
+        // at both boundaries instead of inflating then shrinking by 20%.
+        putFoliage(b,k,t,thin && !horizon?.ready() ? 1.2 : 1);
         if(k==='trees')renderedTrees.add(t);
       }
       if (k === 'trees' && !horizon?.ready()) for (const t of outer) {
@@ -3029,7 +3070,8 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
         }
         continue;
       }
-      let lv = all ? 4 : LODS[0][1]; if (!all) for (const [r, s] of LODS) if (d >= r) lv = s; if (extended)lv=8;else if (c.urban && lv > 1) lv = 1; // [ground-lowres] paved streets / floors stay on the 4 m grid at every quality
+      let lv = all ? 4 : terrainStep(LODS, c.lod, d);
+      if (extended)lv=8;else if (c.urban && lv > 1) lv = 1; // [ground-lowres] paved streets / floors stay on the 4 m grid at every quality
       if (c.lod !== lv) { if (!c.geos[lv] && !all && (c.lod >= 0 ? (chunkBuilds >= 1 || cold) : (cold && !cold.has(c)))) { c.mesh.visible = c.lod >= 0; continue; }   // keep cached terrain visible; cold chunks stay hidden until built
         foliageChunksChanged=true;
         if (!c.geos[lv]) chunkBuilds++; c.geos[lv] = c.geos[lv] || chunkGeo(c.ci, c.cj, lv); c.mesh.geometry = c.geos[lv]; c.lod = lv;
@@ -3048,7 +3090,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
       if (imFlow && cam.distanceTo(lastG) > 4) { fillFlowers(cam.x, cam.z); lastG.copy(cam); } }
     for (const b of BUCKETS) b.m.visible = b.m.count > 0; if (imFlow) imFlow.visible = imFlow.count > 0; // an empty InstancedMesh still costs a call (+1 per shadow pass)
     for (const g of groups) { const bs = g.geometry.boundingSphere, d = Math.hypot(bs.center.x - cam.x, bs.center.z - cam.z) - bs.radius, on = all || d < GROUP_R, far = g.userData.far;
-      if (far) { const useFar = all || d > 170; g.visible = on && !useFar; far.visible = on && useFar; } else g.visible = on; }
+      if (far) { const useFar = all || d > (g.visible ? 178 : 170); g.visible = on && !useFar; far.visible = on && useFar; } else g.visible = on; }
     vault?.update(cam,all);
     if (!goldStatueStarted && ((cam.x - SKULL.x) ** 2 + (cam.z - SKULL.z) ** 2 < 140 * 140 || all)) { goldStatueStarted = true; goldPirateStatue(root, low); }
     if (terrainTorches.length) seatTrailTorches();

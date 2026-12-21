@@ -20,8 +20,11 @@ function repeat(c, name) {
 
 // Fibres, pores, and small variations in the stain run along the grain.
 // Bake into the color tile once, allowing mipmaps to filter distant surfaces.
+// These three scratch canvases are read in full before becoming textures.
+// Request CPU-backed pixels on first use to avoid a GPU readback stall.
+const paintContext = c => c.getContext('2d', { willReadFrequently: true });
 function pores(c,seed) {
-  const g=c.getContext('2d'), w=c.width, h=c.height;
+  const g=paintContext(c), w=c.width, h=c.height;
   const img=g.getImageData(0,0,w,h), p=img.data, r=rng(seed);
   for(let y=0;y<h;y++) {
     let value=0;
@@ -38,7 +41,7 @@ function pores(c,seed) {
 const decks=new WeakMap();
 export function saltDeck(deck) {
   if(decks.has(deck)) return decks.get(deck);
-  const c=canvas(1024,512),g=c.getContext('2d');
+  const c=canvas(1024,512),g=paintContext(c);
   g.drawImage(deck.image,0,0,c.width,c.height);
   g.globalCompositeOperation='multiply';g.fillStyle='#e1cebb';g.fillRect(0,0,c.width,c.height);
   pores(c,88271);
@@ -49,7 +52,7 @@ export function saltDeck(deck) {
 // Directional grain grows around a knot. Stagger the plank ends and wrap
 // the same board over U=0, including its nail heads and tarred joints.
 export function shipWood({base, rows, seed, w=512, h=256, bands=[], vertical=false, nails=true, solid=false}) {
-  const c=canvas(w,h), g=c.getContext('2d'), rand=rng(seed);
+  const c=canvas(w,h), g=paintContext(c), rand=rng(seed);
   const col=new THREE.Color();
   const stain=(rgb,light)=>'#'+col.set(rgb).multiplyScalar(light).getHexString();
   for (let i=0; i<rows; i++) {
@@ -229,7 +232,7 @@ export function finishShip(ship, low) {
 let flax;
 export function flaxCanvas() {
   if (flax) return flax;
-  const w=1024,h=796,c=canvas(w,h),g=c.getContext('2d'),r=rng(265);
+  const w=1024,h=796,c=canvas(w,h),g=paintContext(c),r=rng(265);
   const panels=12;
   for (let i=0;i<panels;i++) {
     const x=i*w/panels, width=w/panels;

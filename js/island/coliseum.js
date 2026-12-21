@@ -191,7 +191,15 @@ export const NEW_STORES = [
 export const COLI_STORES_ON = typeof location !== 'undefined' && /[?&]colirent=1(&|$)/.test(location.search || '');
 export const BOARD_POIS = CO.PLAZA_POIS.filter(q => q.id === 'waves' || q.id === 'arena');
 
-export const near = (lx, lz) => COLISEUM_ON && (nearFish(lx, lz) || (lx > FOOT.lx0 - 12 && lx < FOOT.lx1 + 8 && lz > FOOT.lz0 - 12 && lz < FOOT.lz1 + 8) || inMainAlley(lx, lz, 3) || castleSample(lx, lz).d < CASTLE_RAMP_HW + 3.2);
+// Most terrain and foliage samples are nowhere near the stair. Its whole
+// swept path fits in the control-point bounds expanded by the stamp radius.
+const stairReach = CASTLE_RAMP_HW + 3.2;
+const stairXs = rounded.map(p => p[0]), stairZs = rounded.map(p => p[1]);
+const stairMinX = Math.min(...stairXs) - stairReach, stairMaxX = Math.max(...stairXs) + stairReach;
+const stairMinZ = Math.min(...stairZs) - stairReach, stairMaxZ = Math.max(...stairZs) + stairReach;
+const nearStair = (lx, lz) => lx >= stairMinX && lx <= stairMaxX && lz >= stairMinZ && lz <= stairMaxZ &&
+  castleSample(lx, lz).d < stairReach;
+export const near = (lx, lz) => COLISEUM_ON && (nearFish(lx, lz) || (lx > FOOT.lx0 - 12 && lx < FOOT.lx1 + 8 && lz > FOOT.lz0 - 12 && lz < FOOT.lz1 + 8) || inMainAlley(lx, lz, 3) || nearStair(lx, lz));
 
 export function inFoot(lx, lz, pad = 0) { return ellInside(lx, lz, pad); }
 
