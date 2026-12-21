@@ -2,6 +2,7 @@ import { courtGroundMaps } from './courtFinish.js';
 import { HARBOR_SURFACE_ON, HARBOR_SURFACE_GLSL } from './harborTerrainLook.js';
 import { gfxFlags } from '../phoneMode.js';
 import { shadeGround } from './ground.js';
+import { seabedUniforms, DIVE_FLOOR_VERTEX, DIVE_FLOOR_ASSIGN, DIVE_FLOOR_DECL, diveFloorLight } from '../dive/seabedLight.js';
 // [Raul] PUMPFUN PIRATES island "look" pass (BANKSY: legit-game quality, cohesive with the toon ships + pirates).
 // - Surface detail: 8 tiling hand-painted-style layers generated once at load into ONE RG8 DataArrayTexture (13 layers) (R = albedo
 //   detail, G = height), mipmapped. No downloads, no asset files. High 512 px (~5.6 MB GPU), Low 256 px (~1.4 MB).
@@ -605,21 +606,28 @@ export function islandSurface(mat, { low, uTime = null, sway = false, cards = nu
     if (swash) Object.assign(s.uniforms,swash);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VERT_DECL + (cards ? CARD_VDECL : '') + (sway ? SWAY_DECL : '') + (swash ? '\nvarying vec3 vSwashWorld;\n' : ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY + (cards ? 'vCUv = aCardUv;\n' : '') + (sway ? SWAY_BODY : '') + (swash ? 'vSwashWorld = (modelMatrix * vec4(position, 1.0)).xyz;\n' : ''));
+    const diveFloor=!!uTime&&(!!s.islandGround||!!road);
+    if(diveFloor){
+      Object.assign(s.uniforms,seabedUniforms);
+      s.vertexShader=DIVE_FLOOR_VERTEX+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+DIVE_FLOOR_ASSIGN);
+    }
+    const diveDecl=diveFloor?DIVE_FLOOR_DECL:'', diveLight=diveFloor?diveFloorLight(low):'';
+    const shallowLight=(!low&&uTime)?(diveFloor?SEABED_CAUSTICS_LIGHT.replace('if (isM == 13 &&','if (uDiveParams.x < .05 && isM == 13 &&'):SEABED_CAUSTICS_LIGHT):'';
     if (s.islandGround) {
       return shadeGround(s, {
         low, road, harbor: HARBOR_SURFACE_ON, dive: !low && DIVE_GARDEN_ON,
         coast: (HARBOR_SURFACE_ON ? HARBOR_SURFACE_GLSL : '') + (swash ? SHORE_SWASH_FRAG : ''),
         swash: swash ? SHORE_SWASH_COLOR : '',
-        caustics: !low && uTime ? SEABED_CAUSTICS_DECL : '',
-        light: !low && uTime ? SEABED_CAUSTICS_LIGHT : '',
+        caustics: (!low && uTime ? SEABED_CAUSTICS_DECL : '')+diveDecl,
+        light: shallowLight+diveLight,
       });
     }
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + fragDecl(low) + (cards ? CARD_FDECL : '') + (swash ? SHORE_SWASH_FRAG : '') + (plaza?.decl || '') + (!low && uTime ? SEABED_CAUSTICS_DECL : ''))
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + fragDecl(low) + (cards ? CARD_FDECL : '') + (swash ? SHORE_SWASH_FRAG : '') + (plaza?.decl || '') + (!low && uTime ? SEABED_CAUSTICS_DECL : '')+diveDecl)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + fragColor(low, !!cards, road, cinematic, swash))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (low ? '' : FRAG_BUMP))
-      .replace('#include <opaque_fragment>', (low || cinematic ? '' : FRAG_RIM) + (plaza?.light || '') + (!low && uTime ? SEABED_CAUSTICS_LIGHT : '') + '#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', (low || cinematic ? '' : FRAG_RIM) + (plaza?.light || '') + shallowLight + diveLight + '#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => `isl_surf_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}${swash ? '_beachswash' : ''}${plaza ? '_quay_lamps' : ''}${!low && uTime ? '_caustics' : ''}`;
+  mat.customProgramCacheKey = () => `isl_surf_${road ? "road_" : ""}${low ? 'l' : 'h'}${sway ? '_s' : ''}${cards ? '_c' : ''}${cinematic ? '_cinema' : ''}${HARBOR_SURFACE_ON ? '_coastlook' : ''}${swash ? '_beachswash' : ''}${plaza ? '_quay_lamps' : ''}${!low && uTime ? '_caustics' : ''}${uTime ? '_divefloor' : ''}`;
   return mat;
 }
 // instanced grass with wind sway (tip-weighted, per-instance phase)

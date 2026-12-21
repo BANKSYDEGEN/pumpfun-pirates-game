@@ -1393,6 +1393,7 @@ export async function createDock(ctx) {
     const {x,y,z}=camera.position,h=world.water(x,z);
     if(!Number.isFinite(h))return null;
     viewSample.depth=h-y;viewSample.kind=layout.FM.WATER_KIND.k;
+    viewSample.surface=h;viewSample.floor=viewSample.depth>.09&&viewSample.kind==='sea'?world.underwaterFloor?.(x,z):null;
     return viewSample;
   }
   const sharkTarget={x:0,y:0,z:0};

@@ -35,7 +35,7 @@ test('ocean material enables Beer-Lambert shallow transparency while keeping dep
   }
 });
 
-test('seabed caustics in js/island/look.js are gated to PC (!low && uTime) with zero extra textures', () => {
+test('legacy surface-view shallow caustics remain PC-gated with zero extra textures', () => {
   const lookSrc = fs.readFileSync(new URL('../js/island/look.js', import.meta.url), 'utf8');
   assert.ok(lookSrc.includes('SEABED_CAUSTICS_DECL'));
   assert.ok(lookSrc.includes('SEABED_CAUSTICS_LIGHT'));
@@ -132,7 +132,7 @@ test('ship wakes have richer bubbling stern wash and longer trail life with zero
   }
 });
 
-test('underwater atmosphere adds PC god rays, tiered particles, and surfacing lens droplets timer', () => {
+test('underwater atmosphere adds bounded sun rays on both tiers, tiered particles, and surfacing lens droplets timer', () => {
   const makeScene = () => {
     const sc = new THREE.Scene();
     sc.fog = new THREE.FogExp2(0x24414d, 0.004);
@@ -152,12 +152,13 @@ test('underwater atmosphere adds PC god rays, tiered particles, and surfacing le
   assert.ok(fxHigh.getObjectByName('underwater_god_rays'));
   assert.ok(fxHigh.getObjectByName('underwater_particles'));
 
-  // Mobile/low skips god rays but keeps lightweight particles
+  // Mobile now gets the same one-draw shaft mesh, with fewer sheets.
   const scLow = makeScene();
   createUnderwaterLook({ scene: scLow, sky, ocean, hemi, sun, renderer: null, quality: 'low' });
   const fxLow = scLow.getObjectByName('underwater_atmosphere');
   assert.ok(fxLow);
-  assert.equal(fxLow.getObjectByName('underwater_god_rays'), undefined);
+  assert.ok(fxLow.getObjectByName('underwater_god_rays'));
+  assert.ok(fxLow.getObjectByName('underwater_god_rays').geometry.attributes.position.count < fxHigh.getObjectByName('underwater_god_rays').geometry.attributes.position.count);
   assert.ok(fxLow.getObjectByName('underwater_particles'));
 
   // Submerge then surface -> triggers ~2.2s lens droplet timer
