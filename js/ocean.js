@@ -1356,25 +1356,33 @@ export function createSnow(count) {
       uniform float uTime;
       uniform vec3 uCam;
       varying float alpha;
+      varying float glint;
       ${roofGLSL}
       void main(){
         vec3 span = vec3(44.,26.,44.);
         float seed = position.z * 63.;
+        // Fine powder and slower, tumbling clusters share the same roof mask.
+        float flake=fract(seed*4.72+position.y*9.);
+        glint=smoothstep(.73,1.,cos(seed*4.+uTime*(1.5+flake)));
         vec3 p = position * span;
-        p += vec3(0.52*uTime + sin(uTime+seed), -(1.1+position.x)*uTime, 0.55*cos(seed+uTime*0.8));
+        p += vec3(0.52*uTime + sin(uTime+seed), -(.86+position.x+flake*.35)*uTime, 0.55*cos(seed+uTime*0.8));
+        p.xz+=vec2(.49,.31)*sin(uTime*.49+position.y*8.);
         p = mod(p-uCam+span*0.5,span)-span*0.5;
         vec3 wp=p+uCam;
         if(underRoof(wp)){alpha=0.;gl_PointSize=1.;gl_Position=vec4(2.,2.,2.,1.);return;}
         vec4 mv = viewMatrix * vec4(wp,1.);
         float d = length(p);
         alpha = smoothstep(0.6,2.,d)*(1.-smoothstep(13.,22.,d))*(1.-smoothstep(10.,13.,abs(p.y)));
-        gl_PointSize = clamp((22.+position.y*28.)/max(1.,d),1.,8.);
+        gl_PointSize = clamp((23.+position.y*25.+flake*23.)/max(1.,d),1.2,10.);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
       varying float alpha;
+      varying float glint;
       void main(){
-        gl_FragColor = vec4(0.9,0.96,1.,alpha*(1.-smoothstep(0.13,0.5,length(gl_PointCoord-0.5))));
+        float r=length(gl_PointCoord-.5);
+        vec3 tint=mix(vec3(.84,.93,1.),vec3(1.,.98,.91),glint);
+        gl_FragColor=vec4(tint,alpha*(.76+.24*glint)*(1.-smoothstep(.10,.5,r)));
       }`
   }));
   mesh.frustumCulled = false;

@@ -1,0 +1,81 @@
+// Entirely lazy snow-event art. The world supplies the camera in Foot space.
+// No game roles, colliders, event listeners, independent timers or light pool.
+import { createTrimmings, winterMaterials } from './winterCraft.js';
+import { winterHill } from './winterHill.js';
+import { winterDistricts } from './winterDistricts.js';
+import { winterSailors } from './winterSailors.js';
+
+export function winterSites(options) {
+  return [...winterHill(options),winterSailors(options),...winterDistricts(options)];
+}
+
+// Record the builder's individual strands so even a long shopping street can
+// yield between spans. Upload a single pair of finished buffers per district.
+function begin(site,low) {
+  const batch=createTrimmings(low), tasks=[], recorder={};
+  for(const key of Object.keys(batch))recorder[key]=(...args)=>tasks.push([key,args]);
+  site.build(recorder);
+  return {batch,tasks,cursor:0};
+}
+function removeSite(site) {
+  site.job=null;
+  if(!site.group)return;
+  site.group.removeFromParent();
+  for(const mesh of site.group.children)mesh.geometry.dispose();
+  site.group=null;
+}
+
+export function createWinterWonderland(options) {
+  const {parent,low}=options;
+  const sites=winterSites(options);
+  const clock={value:0},materials=winterMaterials(clock,low);
+  const reach=low?155:248, trimReach=low?74:112;
+  let disposed=false;
+  function update(camera,time){
+    if(disposed)return;
+    clock.value=time;
+    let next=null, priority=Infinity;
+    for(const site of sites){
+      const d=Math.hypot(camera.x-site.x,camera.z-site.z);
+      const edge=d-site.r;
+      // Keep the captain's lantern with his hand at the detail boundary.
+      const range=site.detailOnly?trimReach:reach;
+      if(edge>range+36){
+        if(site.group||site.job)removeSite(site);
+        continue;
+      }
+      if(site.group){
+        site.group.visible=edge<range+(site.detailOnly&&site.group.visible?8:0);
+        const trim=site.group.children[0];
+        if(trim?.material===materials.trim)trim.visible=edge<trimReach+(trim.visible?8:0);
+        continue;
+      }
+      // Finish the nearest unfinished batch first. A teleport or respawn
+      // immediately prioritises the destination over a distant old street.
+      const cost=d-.35*site.r-(site.job?18:0);
+      if(edge<range && cost<priority){next=site;priority=cost;}
+    }
+    if(!next)return;
+    const until=performance.now()+(low?2:3);
+    const job=next.job ||= begin(next,low);
+    while(job.cursor<job.tasks.length){
+      const [key,args]=job.tasks[job.cursor++];
+      job.batch[key](...args);
+      if(performance.now()>=until)return;
+    }
+    const group=job.batch.finish(next.id,materials);
+    next.job=null;
+    next.group=group;
+    if(group.children[0]?.material===materials.trim)
+      group.children[0].visible=Math.hypot(camera.x-next.x,camera.z-next.z)-next.r<trimReach;
+    parent.add(group);
+  }
+  function dispose(){
+    if(disposed)return;
+    disposed=true;
+    for(const site of sites)removeSite(site);
+    materials.trim.dispose();
+    materials.glass.dispose();
+  }
+  return {update,dispose};
+}
