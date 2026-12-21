@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v908'; // Reuse the release cache and stream equipped gear first.
+const VERSION = 'pfp-v909'; // Reuse the release cache and stream equipped gear first.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -217,6 +217,7 @@ const SHELL = [
   "./js/dock/questHub.js", "./js/dock/idolShards.js", "./js/island/shardSpawns.js", // [story-missions] quest hub rules, daily map shards
   "./js/dock/treasure.js", // [v145] treasure maps + the parchment chart / drop reveal
   "./js/dock/digVisual.js",
+  "./js/inventory/itemGuide.js", "./js/inventory/pack.js", "./js/inventory/packPanel.js", "./js/inventory/packStyle.js",
   "./js/inventory/catalog.js", "./js/inventory/ui.js", "./js/inventory/shopSpots.js", "./js/island/areas/invShops.js", "./js/island/areas/bldNums.js", "./assets/island/plaza_shops.json", "./assets/island/building_numbers.json", // [inventory] + [v212] stalls in the plaza, building numbers
   "./js/dock/treasureMap.js",
   "./js/dock/chestReveal.js",

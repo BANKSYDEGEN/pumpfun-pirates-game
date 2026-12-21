@@ -219,5 +219,5 @@ export function createTreasure({ world, layout, toast, pvp, isOn, calm = () => t
     return true; }
   btn.innerHTML = inventory() ? '🎒 INVENTORY<b>0</b>' : '🗺 MAPS<b>0</b>';
   const openMap = (id) => { pick(id); open(); }; // [inventory] OPEN MAP on a grid slot
-  return { render: () => renderUi(), openMap, btn, spotIds: () => [...spots.keys()], spotAt: (id) => { const q = spots.get(id); return q ? { x: q.x, z: q.z, r: q.r } : null; }, tick, refresh, soon, dig, label, target, get maps() { return maps; }, get sel() { return sel; }, get pending() { return pending; }, get isOpen() { return tmap.isOpen; }, get revealing() { return tmap.revealing; }, open, close, map: tmap , chest };
+  return { render: () => renderUi(), describeTreasure, openMap, btn, spotIds: () => [...spots.keys()], spotAt: (id) => { const q = spots.get(id); return q ? { x: q.x, z: q.z, r: q.r } : null; }, tick, refresh, soon, dig, label, target, get maps() { return maps; }, get sel() { return sel; }, get pending() { return pending; }, get isOpen() { return tmap.isOpen; }, get revealing() { return tmap.revealing; }, open, close, map: tmap , chest };
 }

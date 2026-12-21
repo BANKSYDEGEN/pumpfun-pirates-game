@@ -1,3 +1,8 @@
+import { escHtml } from '../safe.js';
+import { itemGuide } from './itemGuide.js';
+import { packStyle } from './packStyle.js';
+import { icon, panelHtml, paintHeader, tabsHtml, itemCard, numberControls, validateFields } from './packPanel.js';
+import { cleanText, shownSlots, bindCopies, stackCopies, intInRange, available, listingPrice } from './pack.js';
 import { formatGoldAmount } from '../goldFormat.js';
 import { domConfirm } from '../domConfirm.js'; // [pad-parity] in-page confirm (a pad can drive it)
 import { itemIconHtml } from './itemIcon.js';
@@ -6,10 +11,10 @@ import { parrotUpgradeState, parrotUpgradeFeedback } from './parrotUpgrade.js';
 // (icon + count, identical items stack, no slot / stack cap). Tap a slot: OPEN (a treasure map -> the MAPS chart, as before), EQUIP (a
 // weapon), GIVE (a player + a quantity), and at a plaza shop SELL (Fish Stand / Antiques) or LIST (Marketplace). The server does every
 // move (migration 036); this only shows what it says. Used items leave the grid (a dug / sold / given map, a sold fish...).
-import { getSort, setSort, nextSort, sortByRarity, SORT_LABEL } from './raritySort.js'; // [rarity-sort]
-import { itemInfo, RARITY_COLOR, FLAGS, MARKET, muskLevelCost, muskTierOf, musketLevelMul, MUSKET_MAX_LV, muskTierStart } from './catalog.js'; // [musket-levels]
+import { getSort, setSort } from './raritySort.js'; // [rarity-sort]
+import { itemInfo, RARITY_COLOR, FLAGS, MARKET, KEY_RE, RARITIES, muskLevelCost, muskTierOf, musketLevelMul, MUSKET_MAX_LV, muskTierStart } from './catalog.js'; // [musket-levels]
 import { wstackOn, muskRankOn, RANK_UP, RANKS, SALVAGE_PARTS, PARTS_KEY, RANK_CAP, GUN_ACC, gunAccOn, loadGunAcc, setGunAcc, gunAcc, pruneGunAcc, setGunInstances, gunInstances, applyLocalAcc } from '../musketUpgrades.js'; // [Emerly wstack / eqslots / musket-rank / gunacc / v332 per-gun]
-import { islInfo, islKey } from './islandGoods.js'; // [v375] island goods as bag items (BANKSY t1978u)
+import './islandGoods.js'; // [v375] island goods as bag items (BANKSY t1978u)
 import { createGivePick } from './givePick.js'; // [give-dropdown] GIVE: pick an online pirate (or type a name), then confirm
 import { countBackpackSlots, slotMeterText, isUnlimitedBag, BAGCAP_ON } from './backpackCap.js'; // [backpack-pvp]
 // [item-icons] real pictures for every item (assets/items/*.webp, 256 px, lazy); a spare cosmetic uses its baked shop render. The emoji stays as the fallback.
@@ -47,14 +52,14 @@ export function collectionRows({ items, equipped }, slot) {
   }
   return designs.map(piece => ({ piece, copy: copies.get(piece.key) }));
 }
-const icoHtml = (key, info) => {
+const icoHtml = (key, info, eager=false) => {
   const u = itemImg(key, info); if (!u) return `<i>${info.icon || '❔'}</i>`;
   const fb = info.kind === 'weapon' ? `${IMG_DIR}wpn_${info.slot}_${info.base}.webp` : '';
   const emoji = JSON.stringify(info.icon || '❔').replace(/"/g, '&quot;');
   const onerr = fb && info.rarity === 'legendary'
     ? `this.onerror=function(){this.replaceWith(document.createTextNode(${emoji}))};this.src='${fb}';`
     : `this.replaceWith(document.createTextNode(${emoji}))`;
-  return `<i><img src="${u}" alt="" loading="lazy" decoding="async" onerror="${onerr}"></i>`;
+  return `<i><img src="${u}" alt="" loading="${eager?'eager':'lazy'}" decoding="async" onerror="${onerr}"></i>`;
 };
 const CSS = `
 #inv-panel{position:fixed;inset:0;z-index:62;display:none;background:rgba(10,7,4,.72);font-family:'Just Another Hand',cursive;color:#f4e2bb;touch-action:manipulation}
@@ -218,8 +223,8 @@ async function uncarry(slot, eq) { // [rare-equip] back to your WEAPON STORE pic
     if (!eq[other] && G.restoreStoreWeapons) G.restoreStoreWeapons();
     else G.setCarriedWeapons({ ...cur, [slot]: st[slot] ?? null }, eq[other] ? 'inventory' : 'profile'); } catch {} }
 export function createInventory({ pvp, toast, manualDrop = () => null, treasure = null, nearbyPlayers = () => [] }) {
-  const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-  const el = document.createElement('div'); el.id = 'inv-panel'; el.innerHTML = '<div class="iv-box"><div class="iv-head">🎒 <span class="iv-title">INVENTORY</span><small></small><span class="iv-slots" hidden></span><button class="iv-x" aria-label="Close">✕</button></div><div class="iv-tabs"></div><div class="iv-grid"></div><div class="iv-act"></div></div>';
+  const st = document.createElement('style'); st.textContent = CSS + packStyle; document.head.appendChild(st);
+  const el = document.createElement('div'); el.id = 'inv-panel'; el.innerHTML = panelHtml();
   document.body.appendChild(el); for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev !== 'keydown' });
   const $ = (s) => el.querySelector(s); let data = { items: [], maps: [], flags: {}, equipped: {} }, mode = 'bag', tab = 'mine', sel = null, selI = -1, listings = [], busy = false, tradeFilter = "all";
   function infoOf(key) {
@@ -232,8 +237,85 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   }
   el.addEventListener('pointerdown', (e) => { if (e.target === el) close(); }); $('.iv-x').onclick = () => close();
   const picker = createGivePick({ pvp, nearby: nearbyPlayers, toast }); // [give-dropdown]
-  const slots = () => [...data.items.map(s => ({ key: s.item, qty: s.qty, tradeable: s.tradeable, info: infoOf(s.item) })).filter(s => s.info),
-    ...data.maps.map(m => ({ key: 'map:' + m.id, qty: 1, tradeable: 1, map: m, info: { ...infoOf('map:' + m.id), rarity: m.tier, name: `${m.tier.toUpperCase()} MAP` } }))];
+  const validMap = m => m && typeof m.id === 'string' && /^[a-z0-9_-]{1,80}$/i.test(m.id) && RARITIES.includes(m.tier);
+  const slots = () => [...data.items.filter(s => s && KEY_RE.test(s.item) && Number.isSafeInteger(s.qty) && s.qty>0).map(s => ({ key: s.item, qty: s.qty, tradeable: s.tradeable, info: infoOf(s.item) })).filter(s => s.info),
+    ...data.maps.filter(validMap).map(m => ({ chart: treasure?.describeTreasure?.(m), key: 'map:' + m.id, qty: 1, tradeable: 1, map: m, info: { ...infoOf('map:' + m.id), rarity: m.tier, name: `${m.tier.toUpperCase()} MAP` } }))];
+  let group='all', query='', sort=getSort('inv'), pins=new Set(), locks=new Set(), prefFor='';
+  let seq=0, revision=0, dataFor='', loading=false, failed=false, previousFocus=null;
+  const arranging=()=>moveFrom!==-1||splitAsk;
+  function resetAction(){
+    sel=null;selI=-1;selE='';moveFrom=-1;moveAmt=0;splitAsk=false;splitTo=-1;cancel();menuClose();
+  }
+  const prefKey=()=> 'pfp_inventory_tools_v1:'+who();
+  function loadPrefs(){
+    if(prefFor===who())return;
+    prefFor=who();pins=new Set();locks=new Set();sort=getSort('inv');
+    try {
+      const v=JSON.parse(localStorage.getItem(prefKey())||'{}');
+      if(Array.isArray(v.pins))pins=new Set(v.pins);
+      if(Array.isArray(v.locks))locks=new Set(v.locks);
+      if(['value','name','count'].includes(v.sort))sort=v.sort;
+    }catch{}
+  }
+  function savePrefs(){
+    try{localStorage.setItem(prefKey(),JSON.stringify({pins:[...pins],locks:[...locks],sort}));}
+    catch{toast('PREFERENCES WILL LAST THIS SESSION ONLY',1600);}
+  }
+  function resetFilter(){
+    group='all';query='';$('.ip-find input').value='';
+  }
+  const canAct=()=>!busy&&!failed&&!loading&&(!dataFor||dataFor===who());
+  function filter(groupName,term,sorting){
+    if(arranging())return;
+    group=groupName;query=term;sort=sorting;
+    resetAction();render();$('.iv-grid').scrollTop=0;
+  }
+  $('.ip-find input').oninput=e=>filter(group,e.target.value,sort);
+  $('.ip-sort select').onchange=e=>{
+    filter(group,query,e.target.value);
+    setSort('inv',sort);savePrefs();
+  };
+  $('[data-pack="merge"]').onclick=()=>{
+    if(!canAct()||arranging())return;
+    const {out,merged}=stackCopies(order||[]);
+    if(merged){order=out;saveOrder();resetAction();render();toast('STACKS MERGED · HAUL CAPACITY UNCHANGED',1800);}
+  };
+  el.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){
+      e.preventDefault();
+      if(menu)menuClose();
+      else if(arranging()){resetAction();render();}
+      else if(mode==='bag'&&(query||group!=='all')){resetFilter();resetAction();render();}
+      else close();
+      return;
+    }
+    if(e.key==='Tab'){
+      const focus=[...el.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]')].filter(n=>n.getClientRects().length);
+      if(focus.length&&e.target===focus[e.shiftKey?0:focus.length-1]){e.preventDefault();focus[e.shiftKey?focus.length-1:0].focus();}
+    }
+    if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+    if(mode==='bag'&&e.key==='/'&&!arranging()){e.preventDefault();$('.ip-find input').focus();}
+    const node=e.target.closest?.('.iv-slot[data-i],.iv-slot[data-e],.iv-slot[data-acc]');
+    if(node&&(e.key==='Enter'||e.key===' ')){e.preventDefault();node.click();return;}
+    if(!/^Arrow(Left|Right|Up|Down)$/.test(e.key))return;
+    const tab=e.target.closest?.('[data-group]');
+    if(tab){
+      const next=/Right|Down/.test(e.key)?tab.nextElementSibling:tab.previousElementSibling;
+      if(next){e.preventDefault();next.click();}
+      return;
+    }
+    if(!node)return;
+    const center=n=>{const b=n.getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2];};
+    const [x,y]=center(node), axis=/Left|Right/.test(e.key)?0:1;
+    let pick=null,best=Infinity;
+    for(const n of el.querySelectorAll('.iv-grid [tabindex="0"]')){
+      const [a,b]=center(n),delta=[a-x,b-y];
+      if(delta[axis]*(/Left|Up/.test(e.key)?-1:1)<3)continue;
+      const weight=Math.abs(delta[axis])+3*Math.abs(delta[1-axis]);
+      if(weight<best){pick=n;best=weight;}
+    }
+    e.preventDefault();pick?.focus();
+  });
   const count = () => slots().reduce((a, s) => a + s.qty, 0);
   // [inv-arrange] BANKSY 9:40 PM "on inventory let them rearrange spots", modelled on QBCore qb-inventory (9:41 PM): fixed numbered
   // slots, drag onto an empty slot = move, onto another item = swap, onto the same item = stack, SHIFT-drag / the item menu's SPLIT =
@@ -261,7 +343,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     const k = order?.[i]?.k; if (!k || !k.startsWith('wpn:musket:')) return null;
     const bags = gunInstances().filter((g) => g.place === 'bag' && g.item === k);
     const prior = (order || []).slice(0, i).filter((e) => e?.k === k).length;
-    return bags[prior] || bags[0] || null;
+    return order[i].gid ? bags.find(g=>g.gid===order[i].gid)||null : bags[prior]||null;
   };
   const eqGun = () => gunInstances().find((g) => g.place === 'equip') || null;
 
@@ -270,8 +352,8 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   const rk = (info) => info?.kind === 'parrot' ? `<i class="iv-rk" title="Parrot level ${info.lv}" style="background:${RARITY_COLOR[info.rarity] || '#3fd16a'}">L${info.lv}</i>` : info?.kind === 'weapon' && info.slot === 'musket' && info.level && LV_ON() ? `<i class="iv-rk" title="${info.rarity} · level ${info.level}" style="background:${RARITY_COLOR[info.rarity] || '#c9c9c9'}">L${info.level}</i>`
     : RANK_ON && info?.kind === 'weapon' && info.slot === 'musket' && RK_BG[info.rarity] ? `<i class="iv-rk" style="background:${RK_BG[info.rarity]}">${info.rarity[0].toUpperCase()}</i>` : '';
   function lvUi(info) { // [musket-levels] the LEVEL UP button + the level line for one musket (bag slot or the EQUIPPED slot)
-    const lv = info.level, c = muskLevelCost(lv), parts = qtyOf(PARTS_KEY), own = !!data.owner, nx = lv + 1, nt = c && muskTierOf(nx), nextBand = muskTierStart(info.rarity) + 5;
-    return { btn: c ? `<button data-a="level"${own || parts >= c.parts ? '' : ' disabled'}>LEVEL UP → LV ${nx}${nt !== info.rarity ? ` · ${nt.toUpperCase()}` : ''} · ${own ? 'FREE' : `${formatGoldAmount(c.gold)} Booty${c.parts ? ` + ${c.parts} 🔩` : ''}`}</button>` : '<button disabled>MAX LEVEL</button>',
+    const lv = info.level, c = muskLevelCost(lv), gold=pvp()?.gold??pvp()?.profile?.gold, parts = qtyOf(PARTS_KEY), own = !!data.owner, nx = lv + 1, nt = c && muskTierOf(nx), nextBand = muskTierStart(info.rarity) + 5;
+    return { btn: c ? `<button data-a="level"${own || (parts>=c.parts&&(!Number.isFinite(gold)||gold>=c.gold)) ? '' : ' disabled'}>LEVEL UP → LV ${nx}${nt !== info.rarity ? ` · ${nt.toUpperCase()}` : ''} · ${own ? 'FREE' : `${formatGoldAmount(c.gold)} Booty${c.parts ? ` + ${c.parts} 🔩` : ''}`}</button>` : '<button disabled>MAX LEVEL</button>',
       note: `<small class="iv-note"><b style="color:${RARITY_COLOR[info.rarity]}">LV ${lv} ${info.rarity.toUpperCase()}</b> · ${lvStats(lv)} vs LV 1${nextBand <= MUSKET_MAX_LV ? ` · ${muskTierOf(nextBand).toUpperCase()} at LV ${nextBand}` : ''} · you have ${parts} musket parts</small>` }; }
   const pct = (m) => `${m >= 1 ? '+' : '-'}${Math.abs(Math.round((m - 1) * 1000) / 10)}%`;
   const lvStats = (lv) => { const m = musketLevelMul(lv); return `dmg ${Math.round(19 * m.dmg)} · reload ${pct(m.reload)} · range ${pct(m.range)} · accuracy ${pct(m.acc)}`; }; // vs LV 1 (battle.js ARENA musket 19 dmg)
@@ -279,27 +361,28 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   const freeBag = () => (order || []).findIndex(e => !e);
   const who = () => String(pvp()?.name || 'me').toLowerCase();
   const loadOrder = () => { const w = who(); if (order && orderFor === w) return order; orderFor = w;
-    try { const v = JSON.parse(localStorage.getItem(ORDER_V + w) || '[]'); order = Array.isArray(v) ? v.map(e => e && typeof e.k === 'string' ? { k: e.k, n: Math.max(1, e.n | 0) } : null) : []; } catch { order = []; } return order; };
+    try { const v = JSON.parse(localStorage.getItem(ORDER_V + w) || '[]'); order = Array.isArray(v) ? v.map(e => e && typeof e.k === 'string' ? { k: e.k, n: Math.max(1, e.n | 0), ...(typeof e.gid==='string'?{gid:e.gid}:{}) } : null) : []; } catch { order = []; } return order; };
   const saveOrder = () => { try { let n = order.length; while (n && !order[n - 1]) n--; localStorage.setItem(ORDER_V + orderFor, JSON.stringify(order.slice(0, n))); } catch { /* private mode */ } for (const f of _slotFns) try { f(order.slice()); } catch {} };
   let view = []; // the last layout: slot index -> { s (slot item), n (qty shown in this slot) } | null
   function layout(list) { // the server's totals spread over the saved slots; leftovers go to that item's first slot, else the first empty one
-    const srt = getSort('inv'); if (srt !== 'default') { loadOrder(); order = []; list = sortByRarity(list, srt, (x) => x.info); } // [rarity-sort] fresh slots in rarity order
+    // Wait for inv_state before reconciling a saved layout with the server's totals.
+    if(!dataFor&&!list.length){view=Array(MIN_SLOTS).fill(null);return view;}
     const o = loadOrder(), by = new Map(list.map(x => [x.key, x])), left = new Map(list.map(x => [x.key, x.qty]));
     if (EQS) for (const sl of ['sword', 'musket']) { const k = eqKey(sl); if (k && left.has(k)) left.set(k, left.get(k) - 1); } // [eqslots] it sits in EQUIPPED
-    if (ACC_ON) { accWho(); for (const k of Object.values(gunAcc())) if (left.has(k)) left.set(k, left.get(k) - 1); } // [gunacc] fitted on the musket
+    if (ACC_ON && !eqGun() && !gunInstances().length) { accWho(); for (const k of Object.values(gunAcc())) if (left.has(k)) left.set(k, left.get(k) - 1); } // [gunacc] fitted on the musket
     const out = o.map(e => { if (!e || !by.has(e.k)) return null; const r = left.get(e.k), n = Math.min(single(e.k) ? 1 : e.n, r); if (n <= 0) return null; left.set(e.k, r - n); return { s: by.get(e.k), n }; });
     for (const x of list) { let r = left.get(x.key); if (r <= 0) continue;
       if (single(x.key)) { for (; r > 0; r--) { const e = out.indexOf(null); if (e >= 0) out[e] = { s: x, n: 1 }; else out.push({ s: x, n: 1 }); } continue; } // [wstack] one slot each
       const f = out.findIndex(v => v && v.s.key === x.key); if (f >= 0) out[f].n += r; else { const e = out.indexOf(null); if (e >= 0) out[e] = { s: x, n: r }; else out.push({ s: x, n: r }); } }
     const n = Math.max(MIN_SLOTS, Math.ceil((out.filter(Boolean).length + 5) / 5) * 5, out.length); while (out.length < n) out.push(null);
-    order = out.map(v => v ? { k: v.s.key, n: v.n } : null); view = out; return out;
+    order = bindCopies(out.map((v,i) => v ? { k: v.s.key, n: v.n, ...(o[i]?.k===v.s.key&&o[i].gid?{gid:o[i].gid}:{}) } : null),gunInstances()); view = out; return out;
   }
   // from slot a to slot b: empty = move (amt = split part), same item = stack, other item = swap (whole stacks only)
   function moveSlot(a, b, amt = 0) { if (a === b || !order?.[a]) return false; while (order.length <= b) order.push(null); const A = order[a], B = order[b], part = amt > 0 && amt < A.n ? amt : A.n;
-    if (!B) { order[b] = { k: A.k, n: part }; if (part < A.n) A.n -= part; else order[a] = null; }
+    if (!B) { order[b] = { ...A, n: part }; if (part < A.n) A.n -= part; else order[a] = null; }
     else if (B.k === A.k && !single(A.k)) { B.n += part; if (part < A.n) A.n -= part; else order[a] = null; }
     else { if (part < A.n) return false; order[a] = B; order[b] = A; }
-    if (getSort('inv') !== 'default') setSort('inv', 'default'); saveOrder(); return true; }
+    if(sort!=='default'){sort=setSort('inv','default');savePrefs();} resetFilter(); saveOrder(); return true; }
   const isIsl = (s) => s?.info?.kind === 'island';
   const categoryOf = i => ({fish:'fish', valuable:'treasure', map:'treasure', weapon:'weapon', gunacc:'weapon', part:'weapon', parrot:'pet', dup:'cosmetic', island:'goods'}[i?.kind] || 'other');
   const tradeMatches = i => tradeFilter === 'all' || categoryOf(i) === tradeFilter;
@@ -337,28 +420,76 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     }
     try { localStorage.removeItem('pfp_gunacc_v1:' + accWho()); } catch {}
   }
-  function syncGuns(r) {
-    const prior = eqGun();
-    setGunInstances(r.guns || []);
-    const eq = eqGun();
-    // An owned spare attachment must not keep the old gun's effect active.
-    // Preserve the prior local-only loadout when there are no per-gun rows.
-    if (eq || (prior && !r.equipped?.musket)) {
-      for (const a of GUN_ACC) setGunAcc(accWho(), a.slot, eq?.acc?.[a.slot] || null);
-    } else pruneGunAcc(accWho(), k => qtyOf(k) > 0);
-    migrateLegacyAcc();
+  function showStatus(){
+    const note=$('.ip-notice');
+    note.hidden=!failed&&!loading&&!busy;
+    note.innerHTML=failed?'Inventory unavailable. <button type="button">Retry</button>':busy?'Saving changes…':loading?'Checking your haul…':'';
+    if(failed)note.querySelector('button').onclick=()=>refresh();
+    el.setAttribute('aria-busy',String(loading||busy));
   }
-  async function refresh() { await manualDrop()?.syncManual?.(); const r = await pvp()?.inv?.call('inv_state', STARTER_WPN ? {} : { starter: false }); if (r && r.ok) { data = r; window.dispatchEvent(new CustomEvent('pfp-parrot-state', { detail: { parrots: r.parrots || [], equipped: r.parrotEquipped || null } })); syncW(r); if (ACC_ON) syncGuns(r); } if (mode === 'market') { const m = await pvp()?.inv?.call('mkt_browse'); listings = m?.ok && Array.isArray(m.listings) ? sortListings(m.listings) : []; } render(); return r; }
+  async function refresh(){
+    const request=++seq, identity=who(), market=mode==='market';
+    const stale=()=>request!==seq||identity!==who();
+    loading=true; failed=false;showStatus();
+    try {
+      await manualDrop()?.syncManual?.();
+      if(stale())return null;
+      const r=await pvp()?.inv?.call('inv_state',STARTER_WPN?{}:{starter:false});
+      if(stale())return null;
+      if(!r?.ok||!Array.isArray(r.items)||!Array.isArray(r.maps)) {failed=true;return r;}
+      let rows=[];
+      if(market){
+        const m=await pvp()?.inv?.call('mkt_browse');
+        if(stale())return null;
+        if(!m?.ok||!Array.isArray(m.listings)){failed=true;return r;}
+        rows=sortListings(m.listings.filter(l=>l&&(/^map:[a-z0-9_-]+$/i.test(l.item)||KEY_RE.test(l.item))&&/^\d+$/.test(String(l.id))));
+      }
+      if(dataFor!==identity){restored=false;legacyMigrated=false;setGunInstances([]);resetAction();}
+      else if(arranging()||dr||menu)resetAction();
+      dataFor=identity;revision++;
+      data={...r,flags:r.flags||{},equipped:r.equipped||{}};
+      listings=rows;
+      window.dispatchEvent(new CustomEvent('pfp-parrot-state',{detail:{parrots:r.parrots||[],equipped:r.parrotEquipped||null}}));
+      syncW(data);
+      if(ACC_ON){
+        const prior=eqGun();accWho();setGunInstances(r.guns||[]);
+        const eq=eqGun();
+        if(eq||r.guns?.length||(prior&&!r.equipped?.musket)){
+          // Server-issued fittings already left the loose inventory in migration 047.
+          for(const a of GUN_ACC)setGunAcc(accWho(),a.slot,eq?.acc?.[a.slot]||null);
+        }else pruneGunAcc(accWho(),k=>qtyOf(k)>0);
+        migrateLegacyAcc();
+      }
+      return r;
+    }catch{if(!stale())failed=true;return null;}
+    finally{
+      if(request===seq){
+        loading=false;
+        if(identity!==who()){failed=true;close();}
+        render();
+      }
+    }
+  }
+  function picked(){
+    if(selI===-2&&selE.startsWith('acc:')&&gunAcc()[selE.slice(4)]===sel)
+      return {key:sel,qty:1,tradeable:0,info:infoOf(sel)};
+    return slots().find(x=>x.key===sel);
+  }
   function render() {
+    loadPrefs();showStatus();
+    const focus=document.activeElement, within=el.contains?.(focus), active=within?focus.dataset:{};
+    const lastTop=$('.iv-grid').scrollTop;
     el.dataset.shopMode = mode;
-    const title = { bag: 'INVENTORY', fish: 'FISH MARKET', antiques: 'TREASURE TRADER', market: 'MARKETPLACE' }[mode]; $('.iv-title').textContent = title;
+    el.dataset.showCompanion = String((group==='all'||group==='crew')&&(!query||'pilly companion'.includes(query.toLowerCase())));
+    const title = { bag: 'Inventory', fish: 'FISH MARKET', antiques: 'TREASURE TRADER', market: 'MARKETPLACE' }[mode]; $('.iv-title').textContent = title;
     const bagState = { owner: !!data.owner, name: pvp()?.name };
     const haulUsed = countBackpackSlots(data.items || [], data.equipped || {});
     const meter = slotMeterText(haulUsed, bagState);
     const meterEl = $('.iv-slots');
     if (BAGCAP_ON && mode === 'bag') { meterEl.hidden = false; meterEl.textContent = meter.text; meterEl.className = 'iv-slots ' + meter.level; }
     else meterEl.hidden = true;
-    $('.iv-head small').textContent = mode === 'bag' ? `${count()} items · ${meter.text} · tap one` : mode === 'market' ? (data.flags.market ? 'Browse listings or sell your own items' : 'Marketplace closed') : sellOn() ? 'Select an item to sell' : 'This counter is not buying yet';
+    if(mode==='bag')paintHeader(el,meter,pvp()?.gold??pvp()?.profile?.gold);
+    $('.iv-head small').textContent = mode === 'bag' ? `${count()} items` : mode === 'market' ? (data.flags.market ? 'Browse listings or sell your own items' : 'Marketplace closed') : sellOn() ? 'Select an item to sell' : 'This counter is not buying yet';
     $('.iv-tabs').innerHTML = mode === 'market' ? `<button data-t="browse" class="${tab === 'browse' ? 'on' : ''}">FOR SALE</button><button data-t="mine" class="${tab === 'mine' ? 'on' : ''}">SELL YOURS</button>` : '';
     if (mode !== 'bag') {
       const groups = mode === 'market' && tab === 'browse' ? listings.map(l=>infoOf(l.item)) : slots().filter(shopTakes).map(s=>s.info);
@@ -368,8 +499,19 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       $('.iv-tabs').innerHTML += '<label class="iv-filter">Category <select aria-label="Item category"><option value="all">All items</option>' + categories.map(k=>`<option value="${k}"${tradeFilter===k?' selected':''}>${labels[k]}</option>`).join('')+'</select></label>';
       $('.iv-filter select').onchange = e => { tradeFilter=e.target.value; sel=null; render(); };
     }
-    if (mode === 'bag') $('.iv-tabs').innerHTML = `<button data-sort="1" class="${getSort('inv') !== 'default' ? 'on' : ''}">${SORT_LABEL[getSort('inv')]}</button>`;
-    $('.iv-tabs').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.sort) { setSort('inv', nextSort(getSort('inv'))); if (getSort('inv') === 'default') saveOrder(); sel = null; selI = -1; render(); return; } tab = b.dataset.t; tradeFilter='all'; sel = null; render(); });
+    if(mode==='bag'){
+      const moving=arranging();
+      if(moving)resetFilter();
+      $('.iv-tabs').setAttribute('role','tablist');
+      $('.iv-tabs').innerHTML=tabsHtml(group,moving);
+      $('.ip-sort select').value=moving?'default':sort;
+      for(const field of el.querySelectorAll('.ip-tools input,.ip-tools select'))field.disabled=moving;
+      $('.ip-find input').value=query;
+    }else $('.iv-tabs').removeAttribute('role');
+    $('.iv-tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+      if(b.dataset.group){filter(b.dataset.group,query,sort);return;}
+      tab=b.dataset.t; tradeFilter='all';resetAction();render();
+    });
     const g = $('.iv-grid');
     if (mode === 'market' && tab === 'browse') {
       const shown = listings.filter(l=>tradeMatches(infoOf(l.item)));
@@ -378,24 +520,65 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       g.querySelectorAll('[data-l]').forEach(d => d.onclick = () => { sel = 'L' + d.dataset.l; render(); });
     } else {
       const list = slots().filter(s=>shopTakes(s) && (mode === 'bag' || tradeMatches(s.info))); if (mode === 'fish' || mode === 'antiques') list.sort((a, b) => (price(a) - price(b)) || shortName(a.info).localeCompare(shortName(b.info))); // [v240] cheapest first (BANKSY's shop rule)
-      g.innerHTML = list.length ? list.map(s => `<div class="iv-slot${sel === s.key ? ' sel' : ''}" data-k="${s.key}" role="button" tabindex="0" aria-pressed="${sel === s.key}" style="border-color:${RARITY_COLOR[s.info.rarity] || '#6b4a24'}">${s.info.kind === 'weapon' && data.equipped?.[s.info.slot] === s.key ? '<i class="iv-eq" title="primary">✓</i>' : ''}${mode !== 'bag' && mode !== 'market' ? `<em>${formatGoldAmount(price(s))} Booty</em>` : ''}${icoHtml(s.key, s.info)}<span>${shortName(s.info)}</span><b>${s.qty > 1 ? '×' + s.qty : ''}</b></div>`).join('')
+      if(mode!=='bag')g.innerHTML = list.length ? list.map(s => `<div class="iv-slot${sel === s.key ? ' sel' : ''}" data-k="${s.key}" role="button" tabindex="0" aria-pressed="${sel === s.key}" style="border-color:${RARITY_COLOR[s.info.rarity] || '#6b4a24'}">${s.info.kind === 'weapon' && data.equipped?.[s.info.slot] === s.key ? '<i class="iv-eq" title="primary">✓</i>' : ''}${mode !== 'bag' && mode !== 'market' ? `<em>${formatGoldAmount(price(s))} Booty</em>` : ''}${icoHtml(s.key, s.info)}<span>${shortName(s.info)}</span><b>${s.qty > 1 ? '×' + s.qty : ''}</b></div>`).join('')
         : `<div class="iv-empty">${mode === 'fish' ? 'no fish yet · cast a line at Grandpa Gill\'s dock' : mode === 'bag' ? 'empty · dig treasure, fish, explore the island' : 'nothing this shop buys'}</div>`;
-      if (mode === 'bag' && list.length) { el.classList.toggle('iv-moving', moveFrom >= 0); // [inv-arrange]
-        const eqCell = (sl) => { const k = eqKey(sl), s = k && slots().find(x => x.key === k); const eg = sl === 'musket' ? eqGun() : null; const leg = s?.info?.rarity === 'legendary' ? ' iv-leg' : '';
-          return `<div class="iv-slot iv-eqslot${s ? '' : ' iv-open'}${selE === sl ? ' sel' : ''}${leg}" data-e="${sl}"${s ? ` data-k="${k}"` : ''}${eg ? ` data-gid="${eg.gid}"` : ''} style="${s ? `border-color:${RARITY_COLOR[s.info.rarity] || '#6b4a24'}` : ''}"><u>${sl.toUpperCase()}</u>${s ? `${rk(s.info)}${icoHtml(k, s.info)}<span>${shortName(s.info)}</span>${accPip(eg?.acc || (sl==='musket'?gunAcc():null))}` : `<i>${sl === 'sword' ? '🗡️' : '🔫'}</i><span>store ${sl}</span>`}</div>`; };
-        const accCell = (a) => { const k = gunAcc()[a.slot], i = k && infoOf(k);
+      if (mode === 'bag') { el.classList.toggle('iv-moving', moveFrom !== -1);
+        const all=layout(list), byKey=new Map(list.map(s=>[s.key,s]));
+        const rows=shownSlots(all,{group,query,sort:arranging()?'default':sort,pins,guide:itemGuide});
+        const selected=rows.find(({v,i})=>v&&i===selI&&v.s.key===sel);
+        const filtered=!!query.trim()||group!=='all';
+        const eqMatches=new Map();
+        if(EQS){
+          const fit=gunAcc();
+          const eqEntries=[['sword',eqKey('sword')],['musket',eqKey('musket')]];
+          if(ACC_ON)for(const a of GUN_ACC)eqEntries.push(['acc:'+a.slot,fit[a.slot]]);
+          for(const [id,key] of eqEntries){
+            const info=key&&infoOf(key);
+            if(!info)continue;
+            const v={s:{key,info,qty:1},n:1};
+            if(!filtered||shownSlots([v],{group,query,pins,guide:itemGuide}).length)eqMatches.set(id,key);
+          }
+        }
+        if(!selected&&!(selI===-2&&eqMatches.has(selE)&&eqMatches.get(selE)===sel)){
+          const first=rows.find(row=>row.v);
+          if(!first&&eqMatches.size){[selE,sel]=eqMatches.entries().next().value;selI=-2;}
+          else{selI=first?.i??-1;sel=first?.v.s.key||null;selE='';}
+        }
+        const merged=stackCopies(order||[]).merged;
+        const stack=$('[data-pack="merge"]');
+        stack.disabled=!merged||arranging()||!!query||group!=='all';
+        stack.title=!merged?'No split stacks to merge':'Merge all split stacks';
+ // [inv-arrange]
+        const eqCell = (sl) => { if(filtered&&!eqMatches.has(sl))return '';const k = eqKey(sl), s = k && byKey.get(k); const eg = sl === 'musket' ? eqGun() : null; const leg = s?.info?.rarity === 'legendary' ? ' iv-leg' : '';
+          return `<div class="iv-slot iv-eqslot${s ? '' : ' iv-open'}${selE === sl ? ' sel' : ''}${leg}" data-e="${sl}"${s ? ` data-k="${k}"` : ''}${eg ? ` data-gid="${eg.gid}"` : ''} style="${s ? `border-color:${RARITY_COLOR[s.info.rarity] || '#6b4a24'}` : ''}"><u>${sl.toUpperCase()}</u>${s ? `${rk(s.info)}${icoHtml(k, s.info,true)}<span>${shortName(s.info)}</span>${accPip(eg?.acc || (sl==='musket'?gunAcc():null))}` : `<i>${sl === 'sword' ? '🗡️' : '🔫'}</i><span>store ${sl}</span>`}</div>`; };
+        const accCell = (a) => { if(filtered&&!eqMatches.has('acc:'+a.slot))return '';const k = gunAcc()[a.slot], i = k && infoOf(k);
           return `<div class="iv-slot iv-eqslot iv-acc${i ? '' : ' iv-open'}${selE === 'acc:' + a.slot ? ' sel' : ''}" data-acc="${a.slot}"${i ? ` data-k="${k}"` : ''} title="${a.label}: ${a.fx}"><u>${a.label}</u>${i ? icoHtml(k, i) : '<i style="opacity:.35">＋</i>'}</div>`; };
-        const eqRow = EQS ? `<div class="iv-eqs"><small>EQUIPPED · drag in to equip, out to unequip</small><div class="iv-eqrow">${eqCell('sword')}${eqCell('musket')}${ACC_ON ? `<div class="iv-accs">${GUN_ACC.map(accCell).join('')}</div>` : ''}</div></div>` : '';
+        const eqRow = EQS && (!filtered||eqMatches.size) ? `<div class="iv-eqs"><small>Equipped</small><div class="iv-eqrow">${eqCell('sword')}${eqCell('musket')}${ACC_ON ? `<div class="iv-accs">${GUN_ACC.map(accCell).join('')}</div>` : ''}</div></div>` : '';
         g.classList.toggle('iv-has-eqs', !!eqRow);
-        g.innerHTML = eqRow + layout(list).map((v, i) => { const s = v?.s; const gInst = s?.info?.slot === 'musket' ? gunOfBag(i) : null; const leg = s?.info?.rarity === 'legendary' ? ' iv-leg' : '';
-          return `<div class="iv-slot${s ? '' : ' iv-open'}${s && sel === s.key && selI === i ? ' sel' : ''}${moveFrom === i ? ' iv-from' : ''}${leg}"${s ? ` data-k="${s.key}"` : ''}${gInst ? ` data-gid="${gInst.gid}"` : ''} data-i="${i}" style="${s ? `border-color:${RARITY_COLOR[s.info.rarity] || '#6b4a24'}` : ''}"><u>${i + 1}</u>${s ? `${!EQS && s.info.kind === 'weapon' && data.equipped?.[s.info.slot] === s.key ? '<i class="iv-eq" title="primary">✓</i>' : ''}${rk(s.info)}${icoHtml(s.key, s.info)}<span>${shortName(s.info)}</span>${accPip(gInst?.acc)}<b>${v.n > 1 ? '×' + v.n : ''}</b>` : ''}</div>`; }).join('');
-        g.querySelectorAll('[data-i]').forEach(d => d.onclick = () => { if (dragged) { dragged = false; return; } const i = +d.dataset.i;
-          if (moveFrom === -2) { moveFrom = -1; const src = selE; selE = ''; dropOn({ e: src }, { i }); return; } // [eqslots] EQUIPPED -> this bag slot
+        const cells=rows.map(({v,i}) => { const s = v?.s; const gInst = s?.info?.slot === 'musket' ? gunOfBag(i) : null; const leg = s?.info?.rarity === 'legendary' ? ' iv-leg' : '';
+          return `<div class="iv-slot${s ? '' : ' iv-open'}${s && sel === s.key && selI === i ? ' sel' : ''}${moveFrom === i ? ' iv-from' : ''}${leg}"${s ? ` data-k="${s.key}"` : ''}${gInst ? ` data-gid="${gInst.gid}"` : ''} data-i="${i}" style="${s ? `--tier:${RARITY_COLOR[s.info.rarity]};border-color:${RARITY_COLOR[s.info.rarity] || '#6b4a24'}` : ''}"><u>${i + 1}</u>${s ? `${!EQS && s.info.kind === 'weapon' && data.equipped?.[s.info.slot] === s.key ? '<i class="iv-eq" title="primary">✓</i>' : ''}${rk(s.info)}${icoHtml(s.key, s.info)}<span>${s.chart?escHtml(s.chart.title):shortName(s.info)}</span>${accPip(gInst?.acc)}<aside>${pins.has(s.key)?icon('star'):''}${locks.has(s.key)?icon('lock'):''}</aside><b>${v.n > 1 ? '×' + v.n : ''}</b>` : ''}</div>`; }).join('');
+        g.innerHTML=eqRow+ (cells||(eqMatches.size?'':'<div class="iv-empty">No matches · <button type="button" data-pack="clear">Show all items</button></div>'));
+        const clear=g.querySelector('[data-pack="clear"]');
+        if(clear)clear.onclick=()=>{resetFilter();resetAction();render();};
+        for(const d of g.querySelectorAll('[data-i],[data-e],[data-acc]')){
+          const k=d.dataset.k, item=k&&byKey.get(k);
+          const name=cleanText(item?.info?.name||itemInfo(k)?.name||'Empty');
+          d.tabIndex=k||arranging()||d.dataset.i==null?0:-1;d.setAttribute('role','button');
+          d.setAttribute('aria-pressed',String(d.classList.contains('sel')));
+          d.setAttribute('aria-label',d.dataset.i!=null?`Slot ${+d.dataset.i+1}, ${name}${k?', quantity '+view[+d.dataset.i].n:''}`:`Equipped ${d.dataset.e||d.dataset.acc}, ${name}`);
+        }
+        g.querySelectorAll('[data-i]').forEach(d => d.onclick = () => { if (!canAct())return; if (dragged) { dragged = false; return; } const i = +d.dataset.i;
+          if (moveFrom === -2) { moveFrom = -1; const src = selE; dropOn({ e: src }, { i }); return; } // [eqslots] EQUIPPED -> this bag slot
           if (moveFrom >= 0) { const ok = moveSlot(moveFrom, i, moveAmt); if (!ok && order[i]) toast('SPLIT INTO AN EMPTY SLOT<br><small>or onto the same item</small>', 1800); moveFrom = -1; moveAmt = 0; if (ok) { sel = order[i]?.k || null; selI = i; } render(); return; }
-          if (d.dataset.k) { sel = d.dataset.k; selI = i; selE = ''; render(); } });
-        g.querySelectorAll('[data-e],[data-acc]').forEach(d => d.onclick = () => { if (dragged) { dragged = false; return; } const tg = d.dataset.e ? { e: d.dataset.e } : { e: 'acc:' + d.dataset.acc };
+          if (d.dataset.k) { splitAsk=false;splitTo=-1;sel = d.dataset.k; selI = i; selE = ''; render(); } });
+        g.querySelectorAll('[data-e],[data-acc]').forEach(d => d.onclick = () => { if (!canAct())return; if (dragged) { dragged = false; return; } const tg = d.dataset.e ? { e: d.dataset.e } : { e: 'acc:' + d.dataset.acc };
           if (moveFrom >= 0) { const from = moveFrom; moveFrom = -1; moveAmt = 0; dropOn({ i: from }, tg); return; } // tap-then-tap: bag item -> this EQUIPPED slot
-          if (d.dataset.k) { sel = d.dataset.k; selI = -2; selE = tg.e; render(); } });
+          if(!d.dataset.k&&!arranging()){
+            const target=d.dataset.e||d.dataset.acc;
+            filter('arms',target==='horn'?'powder horn':target,sort);
+            return;
+          }
+          if (d.dataset.k) { splitAsk=false;moveFrom=-1;sel = d.dataset.k; selI = -2; selE = tg.e; render(); } });
         g.oncontextmenu = (e) => { const d = e.target.closest?.('[data-k][data-i]'); if (!d) return; e.preventDefault(); itemMenu(+d.dataset.i, e.clientX, e.clientY); };
         dragSetup(g);
       } else { el.classList.remove('iv-moving'); g.classList.remove('iv-has-eqs'); g.querySelectorAll('[data-k]').forEach(d => d.onclick = () => { sel = d.dataset.k; render(); }); }
@@ -403,7 +586,14 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     if(mode!=='bag'){
       g.querySelectorAll('[data-k],[data-l]').forEach(d=>d.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();d.click();} });
     }
-    actions();
+    if(mode!=='bag'){g.oncontextmenu=null;g.classList.remove('iv-has-eqs');}
+    actions();enhanceActions();
+    g.scrollTop=lastTop;
+    if(within&&!focus.isConnected&&!splitAsk){
+      const next=active.i!=null?g.querySelector('[data-i="'+active.i+'"]'):
+        active.group?$('.iv-tabs .on'):g.querySelector('.sel');
+      next?.focus?.({preventScroll:true});
+    }
     if(mode!=='bag'&&sel){
       const l=sel.startsWith('L')? listings.find(x=>'L'+x.id===sel):null;
       const item=l? {key:l.item,info:infoOf(l.item)} : slots().find(x=>x.key===sel);
@@ -413,40 +603,111 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   }
   // [v335] BANKSY t1780u / t1783u / t1784u: GIVE TO A PIRATE for any item, weapons included (one copy; a musket's gid carries its fitted
   // attachments across, migration 049). Giving the last copy of your equipped weapon puts your store weapon back in your hands.
+  // A transfer is taken from the chosen split. inv_state still reconciles the result.
+  function consumeSlot(i,key,n){
+    const entry=order?.[i];
+    if(mode!=='bag'||!entry||entry.k!==key||n<=0)return;
+    order[i]=entry.n>n?{...entry,n:entry.n-n}:null;
+    saveOrder();
+  }
+  async function confirmCurrent(message,s){
+    const rev=revision, slot=selI;
+    if(!canAct()||locks.has(s.key))return false;
+    const yes=await domConfirm(message);
+    return yes&&canAct()&&revision===rev&&sel===s.key&&slot===selI&&!locks.has(s.key)&&el.classList.contains('on');
+  }
   function giveTo(s, k, gInst = null) {
+    if(!k||locks.has(s.key))return;
+    const rev=revision, at=selI;
     const wpn = s.info.kind === 'weapon';
-    picker.open({ name: s.info.name, qty: k, ico: icoHtml(s.key, s.info), color: RARITY_COLOR[s.info.rarity] || '#6b4a24',
-      give: (to) => run('inv_gift', { item: s.key, qty: k, to, ...(gInst?.gid ? { gid: gInst.gid } : {}) }, (r) => {
+    picker.open({ name: cleanText(s.info.name), qty: k, ico: icoHtml(s.key, s.info), color: RARITY_COLOR[s.info.rarity] || '#6b4a24',
+      give: (to) => rev!==revision||locks.has(s.key)?'YOUR HAUL CHANGED · PICK THE ITEM AGAIN':run('inv_gift', { item: s.key, qty: k, to, ...(gInst?.gid ? { gid: gInst.gid } : {}) }, (r) => {
+        consumeSlot(at,s.key,k);
         if (wpn && (r.left | 0) === 0 && data.equipped?.[s.info.slot] === s.key) { const eq = { ...data.equipped }; delete eq[s.info.slot]; uncarry(s.info.slot, eq); window.PFP_WEAPON_RARITY = { ...(window.PFP_WEAPON_RARITY || {}), [s.info.slot]: 'common' }; }
         const mods = gInst?.acc ? Object.values(gInst.acc).filter(Boolean).length : 0;
-        return `SENT ${k > 1 ? k + ' × ' : ''}${s.info.name}${mods ? ` (+${mods} MOD${mods > 1 ? 'S' : ''})` : ''} TO ${to.toUpperCase()}`; }) }); }
+        return `SENT ${k > 1 ? k + ' × ' : ''}${s.info.name}${mods ? ` (+${mods} MOD${mods > 1 ? 'S' : ''})` : ''} TO ${escHtml(to.toUpperCase())}`; }) }); }
+  function enhanceActions(){
+    const a=$('.iv-act');
+    a.scrollTop=0;
+    const s=picked(),guarded=locks.has(sel);
+    if(sel&&mode!=='bag'&&!s&&!sel.startsWith('L')){resetAction();a.innerHTML='';return;}
+    if(mode==='bag'&&!s){
+      a.innerHTML='<div class="ip-blank">'+icon('bag')+'<p>'+(query||group!=='all'?'Try a different category or search term.':'Fish, explore ruins or open a treasure chart to fill your pack.')+'</p></div>';return;
+    }
+    if(guarded)for(const b of a.querySelectorAll('[data-a]')){
+      if(['give','sell','list','salvage','drop','isell'].includes(b.dataset.a))b.disabled=true;
+    }
+    if(mode==='bag'&&s&&!arranging()){
+      const n=selI>=0?view[selI]?.n||1:1, eq=selI===-2;
+      const acc=s.info.slot==='musket'?(eq?eqGun():gunOfBag(selI))?.acc:null;
+      const art=icoHtml(s.key,s.info,true);
+      const primary=itemInfo(data.equipped?.[s.info.slot]);
+      const card=itemCard({s,n,pinned:pins.has(sel),locked:guarded,eq,art,flags:data.flags,acc,primary,worn:gunAcc(),all:slots()});
+      a.querySelector('.t')?.remove();
+      const buttons=document.createElement('div');buttons.className='ip-actions';
+      while(a.firstChild)buttons.appendChild(a.firstChild);
+      a.innerHTML=card;a.appendChild(buttons);
+      const tip=document.createElement('p');tip.className='ip-tip';tip.textContent=itemGuide(s).tip;
+      if(tip.textContent&&!relicForKey(s.key)&&!musketForKey(s.key))a.appendChild(tip);
+      for(const b of a.querySelectorAll('[data-pack]'))b.onclick=()=>{
+        const set=b.dataset.pack==='pin'?pins:locks;
+        if(set.has(sel))set.delete(sel);else set.add(sel);
+        savePrefs();render();
+      };
+      for(const extra of buttons.querySelectorAll('details'))a.appendChild(extra);
+      if(s.info.kind==='weapon'&&buttons.querySelector('[data-a="drop"]'))buttons.classList.add('ip-weapon');
+      const main=buttons.querySelector('[data-a="equip"],[data-a="open"],[data-a="fit"],[data-a="equnq"],[data-a="parrotequip"]');
+      if(main){main.classList.add('ip-primary');buttons.prepend(main);}
+      const labels={move:'Move',split:'Split',give:'Give',drop:'Drop…',salvage:'Salvage',eqout:'Move to slot',equnq:s.info.kind==='gunacc'?'Detach':'Unequip',equip:'Equip '+s.info.slot,open:'Open chart'};
+      for(const b of buttons.querySelectorAll('[data-a]')){
+        const k=b.dataset.a;
+
+        if(k==='salvage')labels[k]='Salvage · +'+SALVAGE_PARTS[s.info.rarity]+' parts';
+        if(labels[k])b.textContent=labels[k];
+      }
+    }else if(guarded&&s&&mode!=='bag'){
+      const note=document.createElement('small');note.className='iv-note';note.textContent='Protected here · unlock this item in your inventory first.';a.appendChild(note);
+    }
+    if(!s)return;
+    numberControls(a);
+    validateFields(a,s&&(mode==='fish'||mode==='antiques')?price(s):0);
+  }
   function actions() {
     const a = $('.iv-act');
     if (a.querySelector('.iv-guide')) a.scrollTop = 0;
     if (sel && sel.startsWith('L')) { const l = listings.find(x => 'L' + x.id === sel); if (!l) { a.innerHTML = ''; return; } const i = infoOf(l.item) || { name: l.item };
-      a.innerHTML = `<div class="t">${i.name}${l.qty > 1 ? ' ×' + l.qty : ''} · <b>${formatGoldAmount(l.price)} Booty</b> · from ${l.seller}</div>` + (l.mine ? '<button data-a="cancel">TAKE BACK</button>' : `<button data-a="buy"${data.flags.market ? '' : ' disabled'}>BUY</button>`);
+      a.innerHTML = `<div class="t">${i.name}${l.qty > 1 ? ' ×' + l.qty : ''} · <b>${formatGoldAmount(l.price)} Booty</b> · from ${escHtml(l.seller)}</div>` + (l.mine ? '<button data-a="cancel">TAKE BACK</button>' : `<button data-a="buy"${data.flags.market ? '' : ' disabled'}>BUY</button>`);
       bind(a, { buy: () => run('mkt_buy', { listing: l.id }, `BOUGHT ${i.name}`), cancel: () => run('mkt_cancel', { listing: l.id }, 'BACK IN YOUR INVENTORY') }); return; }
-    const s = slots().find(x => x.key === sel); if (!s) { a.innerHTML = mode === 'bag' ? '<div class="t">tap an item</div>' : ''; return; }
+    const s = picked(); if (!s) { a.innerHTML = mode === 'bag' ? '<div class="t">tap an item</div>' : ''; return; }
+    if(mode==='bag'&&moveFrom===-2){
+      a.innerHTML='<div class="t">Choose an open slot for '+s.info.name+'</div><button data-a="cancelmove">Cancel</button>';
+      bind(a,{cancelmove:()=>{moveFrom=-1;render();}});return;
+    }
     if (mode === 'bag' && EQS && selI === -2 && selE) { // [eqslots] an EQUIPPED slot is picked: move it out (tap a bag slot) or unequip to the first free one
       const wq = selE === 'sword' || selE === 'musket'; // [v335] t1783u: an equipped sword / musket can be given straight from here
       const L = s.info.kind === 'parrot' ? parrotLvUi(s.info) : selE === 'musket' && LV_ON() && s.info.level ? lvUi(s.info) : null; // [musket-levels] level the equipped musket in place
       a.innerHTML = `<div class="t">${s.info.name} <small>· equipped ${selE.startsWith('acc:') ? 'on your musket' : selE}</small></div><button data-a="eqout">MOVE TO BAG ⇄</button><button data-a="equnq">UNEQUIP</button>${L ? L.btn : ''}${wq ? `<button data-a="give"${!data.flags.gift ? ' disabled' : ''}>GIVE TO A PIRATE ▾</button>` : ''}${L ? L.note : ''}${weaponGuide(s)}`;
-      bind(a, { parrotupgrade: () => upgradeParrot(s), level: () => levelUp(s), eqout: () => { moveFrom = -2; render(); }, equnq: () => { const src = selE; selE = ''; dropOn({ e: src }, { i: freeBag() }); }, give: () => giveTo(s, 1, selE === 'musket' ? eqGun() : null) }); return; }
-    const n = s.qty > 1 ? `<input class="n" type="number" min="1" max="${s.qty}" value="1" aria-label="quantity">` : '', locked = !s.tradeable;
+      bind(a, { parrotupgrade: () => upgradeParrot(s), level: () => levelUp(s), eqout: () => { moveFrom = -2; render(); }, equnq: () => { const src = selE; dropOn({ e: src }, { i: freeBag() }); }, give: () => giveTo(s, 1, selE === 'musket' ? eqGun() : null) }); return; }
+    const slotN=mode==='bag'&&selI>=0&&view[selI]?.s?.key===s.key?view[selI].n:s.qty;
+    const limit=available(s,slotN,mode);
+    const n = limit > 1 ? `<input class="n" type="number" min="1" max="${limit}" value="1" aria-label="quantity">` : '', locked = !limit;
     if (isIsl(s) && (mode === 'fish' || mode === 'antiques')) { const where = Object.keys(s.info.sell || {}).map(k => ({ fish: 'Fish Market', antiques: 'Treasure Trader', rum: 'Rum Imports' })[k]).join(' / ');
       let ih = `<div class="t">${s.info.name}${s.qty > 1 ? ' ×' + s.qty : ''} <small>· ${s.info.rarity} · island good · sells at ${where}</small></div>`;
-      ih += `${s.qty > 1 ? `<input class="n" type="number" min="1" max="${s.qty}" value="${s.qty}" aria-label="quantity">` : ''}<button data-a="isell">SELL · ${formatGoldAmount(price(s))} Booty each</button>`;
-      a.innerHTML = ih; const iq = () => Math.max(1, Math.min(s.qty, +(a.querySelector('.n')?.value || s.qty) | 0));
+      ih += `${s.qty > 1 ? `<input class="n" type="number" min="1" max="${Math.max(1,limit)}" value="${Math.max(1,limit)}" aria-label="quantity">` : ''}<button data-a="isell"${!limit?' disabled':''}>SELL · ${formatGoldAmount(price(s))} Booty each</button>`;
+      a.innerHTML = ih; const iq = () => intInRange(a.querySelector('.n')?.value??1,1,limit);
       bind(a, { move: () => { moveFrom = selI >= 0 && order?.[selI]?.k === s.key ? selI : (order || []).findIndex(e => e?.k === s.key); moveAmt = 0; render(); }, split: () => { splitAsk = true; splitTo = -1; render(); },
-        isell: async () => { if (busy) return; busy = true; try { await globalThis.PFP_MM?.isl?.sell?.(s.info.id, iq(), mode); } finally { busy = false; } sel = null; render(); } }); return; }
+        isell: async () => { if(!canAct()||!iq()||!globalThis.PFP_MM?.isl?.sell)return;
+          busy=true;showStatus();
+          try{await globalThis.PFP_MM.isl.sell(s.info.id,iq(),mode);resetAction();}
+          catch{toast('SALE NOT CONFIRMED · CHECK YOUR HAUL',2200);}
+          finally{await refresh();busy=false;showStatus();} } }); return; }
     // Tap-to-equip must select the same instance as dragging, especially
     // when two weapons share a legendary name and level but different mods.
     const selectedGun = s.info.slot === 'musket' && selI >= 0 && order?.[selI]?.k === s.key && gunOfBag(selI);
     let h = `<div class="t">${s.info.name}${s.qty > 1 ? ' ×' + s.qty : ''} <small>· ${s.info.rarity}${locked ? (s.info.kind === 'weapon' ? ' · bought with Booty · can give to pirates (not for market / salvage)' : ' · bought with Booty: keep it, it can\'t be resold') : ''}</small></div>`;
-    const slotN = mode === 'bag' && selI >= 0 && view[selI]?.s?.key === s.key ? view[selI].n : s.qty; // [inv-arrange] this slot's part of the stack
     if (mode === 'bag' && moveFrom >= 0) { a.innerHTML = `<div class="t">${moveAmt ? `SPLITTING ${moveAmt} × ` : 'MOVING '}${s.info.name} · tap ${moveAmt ? 'an empty slot (or the same item)' : 'a slot: empty = move, item = swap, same item = stack'}</div><button data-a="cancelmove">CANCEL</button>`; bind(a, { cancelmove: () => { moveFrom = -1; moveAmt = 0; render(); } }); return; }
     if (mode === 'bag' && splitAsk) { a.innerHTML = `<div class="t">SPLIT ${s.info.name} · how many of ${slotN}?</div><input class="sp" type="number" min="1" max="${slotN - 1}" value="${Math.max(1, slotN >> 1)}" aria-label="split amount"><button data-a="splitgo">SPLIT · PICK A SLOT</button><button data-a="cancelmove">CANCEL</button>`;
-      bind(a, { splitgo: () => { const k = Math.max(1, Math.min(slotN - 1, +(a.querySelector('.sp').value || 1) | 0)); splitAsk = false; if (splitTo >= 0) { moveSlot(selI, splitTo, k); splitTo = -1; render(); return; } moveFrom = selI; moveAmt = k; render(); }, cancelmove: () => { splitAsk = false; splitTo = -1; render(); } }); a.querySelector('.sp')?.focus(); return; }
+      bind(a, { splitgo: () => { const k = intInRange(a.querySelector('.sp').value,1,slotN-1);if(!k)return; splitAsk = false; if (splitTo >= 0) { moveSlot(selI, splitTo, k); splitTo = -1; render(); return; } moveFrom = selI; moveAmt = k; render(); }, cancelmove: () => { splitAsk = false; splitTo = -1; render(); } }); a.querySelector('.sp')?.focus(); return; }
     if (mode === 'bag') { let note = ''; // [v350 t1839u] keep weapon buttons on one compact row; notes trail after GIVE
       // The still and vendors read the server backpack; the house-store RPC
       // does not admit isl: keys. This is only a hint, not a transfer action.
@@ -457,7 +718,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         note += `<small class="iv-note">Keep this in your backpack for now. Cottage and ship chests don’t accept it. ${use}</small>`;
       }
       h += `<button data-a="move">MOVE ⇄</button>${slotN > 1 && !single(s.key) ? '<button data-a="split">SPLIT</button>' : ''}`;
-      if (ACC_ON && s.info.kind === 'gunacc') { h += `<button data-a="fit">FIT ${GUN_ACC.find(x => x.slot === s.info.acc)?.label || ''} ON MUSKET</button>`; note += `<small class="iv-note">${GUN_ACC.find(x => x.slot === s.info.acc)?.fx || ''}</small>`; }
+      if (ACC_ON && s.info.kind === 'gunacc') { h += `<button data-a="fit"${!eqKey('musket')||gunAcc()[s.info.acc]?' disabled':''}>FIT ${GUN_ACC.find(x => x.slot === s.info.acc)?.label || ''} ON MUSKET</button>`; if(!eqKey('musket')||gunAcc()[s.info.acc])note+='<small class="iv-note">'+(!eqKey('musket')?'Equip a musket to fit this.':'A fitting is already in this slot.')+'</small>';note += `<small class="iv-note">${GUN_ACC.find(x => x.slot === s.info.acc)?.fx || ''}</small>`; }
       if (LV_ON() && s.info.kind === 'weapon' && s.info.slot === 'musket' && s.info.level) { const L = lvUi(s.info); h += L.btn; // [musket-levels]
         if (RANK_ON) h += `<button data-a="salvage"${s.tradeable ? '' : ' disabled'}>SALVAGE · +${SALVAGE_PARTS[s.info.rarity] | 0} 🔩</button>`;
         note += L.note; }
@@ -472,30 +733,35 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       h += `${single(s.key) || s.info.kind === 'weapon' ? '' : n}<button data-a="give"${!data.flags.gift ? ' disabled' : ''}>GIVE TO A PIRATE ▾</button>${manualDrop()?.canDrop?.() && !s.map && s.info.kind !== 'parrot' && s.tradeable && !Object.values(data.equipped || {}).includes(s.key) ? '<button data-a="drop">DROP…</button><small class="iv-note">Anyone can pick it up · gone forever after 5 minutes</small>' : ''}${note}`; } // [v335] t1783u + [v350 t1839u] notes after GIVE so buttons share one row
     else if (mode === 'market') h += `${n}<input class="pr" type="number" min="${MARKET.minPrice}" max="${MARKET.maxPrice}" placeholder="price" aria-label="price"><button data-a="list"${locked || !data.flags.market ? ' disabled' : ''}>LIST</button>`;
     else h += `${n}<button data-a="sell"${locked || !sellOn() ? ' disabled' : ''}>SELL · ${formatGoldAmount(price(s))} Booty each</button>`;
-    a.innerHTML = h; const q = () => Math.max(1, Math.min(s.qty, +(a.querySelector('.n')?.value || 1) | 0));
+    a.innerHTML = h; const q = () => intInRange(a.querySelector('.n')?.value??1,1,limit);
     bind(a, { move: () => { moveFrom = selI >= 0 && order?.[selI]?.k === s.key ? selI : (order || []).findIndex(e => e?.k === s.key); moveAmt = 0; render(); }, // [inv-arrange] tap-then-tap (phones, controller A)
       split: () => { splitAsk = true; splitTo = -1; render(); },
       fit: () => dropOn({ i: selI }, { e: 'acc:' + s.info.acc }), // [gunacc] tap-to-equip (phone / pad)
       rank: () => run('inv_musk_rank', { item: s.key }, (r) => `RANKED UP · ${String(r.item || '').split(':')[3]?.toUpperCase() || ''} MUSKET`), // [musket-rank] server: gold + parts -> the next rarity (this one copy)
-      salvage: () => run('inv_musk_salvage', { item: s.key }, (r) => `SALVAGED · +${r.parts | 0} MUSKET PARTS`),
+      salvage: async () => {
+        const warning=s.qty>1?' The server chooses a matching unequipped copy. Its fittings return to your bag.':' This cannot be undone.';
+        if(await confirmCurrent(`Salvage one ${cleanText(s.info.name)} for ${SALVAGE_PARTS[s.info.rarity]} parts?${warning}`,s))
+          return run('inv_musk_salvage',{item:s.key},r=>`SALVAGED · +${r.parts|0} MUSKET PARTS`);
+      },
       level: () => levelUp(s),
       open: () => { close(); treasure?.openMap?.(s.map.id); },
       parrotupgrade: () => upgradeParrot(s),
       parrotequip: () => { window.dispatchEvent(new CustomEvent('pfp-parrot-equip', { detail: s.key.slice(4) })); },
-      equip: () => selectedGun?.gid ? dropOn({ i: selI }, { e: 'musket' }) : run('inv_equip', { item: s.key }, (r) => { carry(r.slot, r.base, pvp()); window.PFP_WEAPON_RARITY = { ...(window.PFP_WEAPON_RARITY || {}), [r.slot]: r.rarity }; return 'EQUIPPED ' + s.info.name; }), // the look = the base (gear slot); the rarity stats: catalog weaponStats() (battle.js hook, see report)
+      equip: () => EQS && selI>=0 ? dropOn({i:selI},{e:s.info.slot}) : run('inv_equip',{item:s.key},r=>{carry(r.slot,r.base,pvp());window.PFP_WEAPON_RARITY={...(window.PFP_WEAPON_RARITY||{}),[r.slot]:r.rarity};return 'EQUIPPED '+s.info.name;}),
       unequip: () => run('inv_unequip', { slot: s.info.slot }, (r) => { const eq = { ...data.equipped }; delete eq[r.slot]; uncarry(r.slot, eq); window.PFP_WEAPON_RARITY = { ...(window.PFP_WEAPON_RARITY || {}), [r.slot]: 'common' }; return 'BACK TO YOUR STORE ' + r.slot.toUpperCase(); }), // [rare-equip]
       drop: async () => {
         if (busy || !manualDrop()?.canDrop?.()) return;
         const amount = s.info.kind === 'weapon' ? 1 : Math.min(slotN, q(), 999);
+        if(!amount)return;
         const plainName = s.info.name.replace(/<[^>]*>/g, '');
-        if (!(await domConfirm(`Drop ${amount} × ${plainName}${['rare', 'epic', 'legendary'].includes(s.info.rarity) ? ' (RARE+ ITEM)' : ''}? Anyone can pick it up. After 5 minutes unclaimed items are gone forever.`))) return;
-        busy = true;
-        try { const r = await manualDrop().dropItem({ item: s.key, qty: amount, gid: s.info.slot === 'musket' && selI >= 0 ? gunOfBag(selI)?.gid : null }); if (r?.ok) { sel = null; close(); } }
-        finally { busy = false; await refresh(); }
+        if (!(await confirmCurrent(`Drop ${amount} × ${plainName}${['rare', 'epic', 'legendary'].includes(s.info.rarity) ? ' (RARE+ ITEM)' : ''}? Anyone can pick it up. After 5 minutes unclaimed items are gone forever.`,s))) return;
+        const at=selI;busy = true;showStatus();
+        try { const r = await manualDrop().dropItem({ item: s.key, qty: amount, gid: s.info.slot === 'musket' && selI >= 0 ? gunOfBag(selI)?.gid : null }); if (r?.ok) { consumeSlot(at,s.key,amount);sel = null; close(); } }
+        catch{toast('DROP NOT CONFIRMED · CHECK YOUR HAUL',2200);}finally {await refresh();busy=false;showStatus();}
       },
       give: () => { const wpn = s.info.kind === 'weapon'; giveTo(s, wpn ? 1 : q(), wpn && s.info.slot === 'musket' ? (selI >= 0 ? gunOfBag(selI) : null) : null); },
-      sell: () => run('inv_sell', { item: s.key, qty: q(), shop: mode }, (r) => (window.dispatchEvent(new CustomEvent('pfp-sold', { detail: { item: s.key, shop: mode, gold: r.gold | 0 } })), `SOLD · +${formatGoldAmount((r.gold | 0))} Booty${r.mult > 1 ? `<br><small>pet bonus ×${(+r.mult).toFixed(2)}</small>` : ''}`)),
-      list: () => run('mkt_list', { item: s.key, qty: q(), price: +(a.querySelector('.pr').value || 0) | 0 }, 'LISTED ON THE MARKETPLACE') });
+      sell: () => q()&&run('inv_sell', { item: s.key, qty: q(), shop: mode }, (r) => (window.dispatchEvent(new CustomEvent('pfp-sold', { detail: { item: s.key, shop: mode, gold: r.gold | 0 } })), `SOLD · +${formatGoldAmount((r.gold | 0))} Booty${r.mult > 1 ? `<br><small>pet bonus ×${(+r.mult).toFixed(2)}</small>` : ''}`)),
+      list: () => q()&&listingPrice(a.querySelector('.pr').value)&&run('mkt_list', { item: s.key, qty: q(), price: +(a.querySelector('.pr').value || 0) | 0 }, 'LISTED ON THE MARKETPLACE') });
   }
   function parrotLvUi(info) {
     const gold = pvp()?.gold ?? pvp()?.profile?.gold, u = parrotUpgradeState(info.xp, gold);
@@ -518,51 +784,68 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   }
   // [musket-levels] LEVEL UP this exact copy (bag slot or EQUIPPED): its attachments + equipped place follow it; it keeps its bag slot
   function levelUp(s) { const eqd = selI === -2 && selE === 'musket', at = selI, g = at >= 0 ? gunOfBag(at) : eqd ? eqGun() : null;
-    return run('inv_musk_level', { item: s.key, ...(g?.gid ? { gid: g.gid } : {}) }, (r) => { const i = infoOf(r.item); if (at >= 0 && order?.[at]?.k === s.key) { order[at] = { k: r.item, n: 1 }; saveOrder(); }
+    return run('inv_musk_level', { item: s.key, ...(g?.gid ? { gid: g.gid } : {}) }, (r) => { const i = infoOf(r.item); if (at >= 0 && order?.[at]?.k === s.key) { order[at] = { ...order[at], k: r.item, n: 1 }; saveOrder(); }
       return `LEVEL UP · ${shortName(i || s.info).toUpperCase()}<br><b style="color:${RARITY_COLOR[r.rarity] || '#fff'}">LV ${r.level | 0}${r.rarity !== s.info.rarity ? ` · NOW ${String(r.rarity).toUpperCase()}!` : ''}</b>`; }); }
   // [eqslots + gunacc] one place for every EQUIPPED move. src/tgt: { i } bag slot | { e: 'sword' | 'musket' | 'acc:<sub>' }
   function dropOn(src, tgt) {
+    if(!canAct())return;
     const fromBag = src.i != null && src.i >= 0, k = fromBag ? order?.[src.i]?.k : (src.e?.startsWith('acc:') ? gunAcc()[src.e.slice(4)] : eqKey(src.e)), info = k && infoOf(k);
     if (!info) { render(); return; }
     if (fromBag && tgt.e) { // bag -> an EQUIPPED slot: only the matching type
       if (tgt.e.startsWith('acc:')) { const sub = tgt.e.slice(4); if (info.kind !== 'gunacc' || info.acc !== sub) { toast(`ONLY A ${(GUN_ACC.find(x => x.slot === sub)?.label || 'MATCHING PART')} FITS THERE`, 1600); render(); return; }
-        const eg = eqGun(); order[src.i] = null; saveOrder(); sel = null; selI = -1;
-        if (eg?.gid) { run('gun_acc_set', { gid: eg.gid, slot: sub, key: k }, () => { applyLocalAcc(eg.gid, sub, k); setGunAcc(accWho(), sub, k); return `${info.name.toUpperCase()} FITTED`; }); return; }
-        setGunAcc(accWho(), sub, k); toast(`${info.name.toUpperCase()} FITTED`, 1400); render(); return; }
+        const eg = eqGun();
+        if(!eqKey('musket')||gunAcc()[sub]){toast('EQUIP A MUSKET WITH AN OPEN FITTING',1600);render();return;}
+        const fitted=()=>{if(order[src.i]?.k===k&&order[src.i].n>1)order[src.i].n--;else order[src.i]=null;saveOrder();resetAction();};
+        if (eg?.gid) { run('gun_acc_set', { gid: eg.gid, slot: sub, key: k }, () => { fitted();applyLocalAcc(eg.gid, sub, k); setGunAcc(accWho(), sub, k); return `${info.name.toUpperCase()} FITTED`; }); return; }
+        fitted();setGunAcc(accWho(), sub, k); toast(`${info.name.toUpperCase()} FITTED`, 1400); render(); return; }
       if (info.kind !== 'weapon' || info.slot !== tgt.e) { toast(`ONLY A ${tgt.e.toUpperCase()} FITS THERE`, 1600); render(); return; }
       const gInst = tgt.e === 'musket' ? gunOfBag(src.i) : null;
-      const old = eqKey(tgt.e);
-      if (gInst?.gid) {
-        return run('gun_equip', { gid: gInst.gid }, (r) => {
-          if (order?.[src.i]?.k === k) { order[src.i] = old ? { k: old, n: 1 } : null; saveOrder(); }
-          carry('musket', info.base, pvp());
-          window.PFP_WEAPON_RARITY = { ...(window.PFP_WEAPON_RARITY || {}), musket: info.rarity };
-          const acc = r.acc || gInst.acc || {};
-          for (const a of GUN_ACC) setGunAcc(accWho(), a.slot, acc[a.slot] || null);
-          return 'EQUIPPED ' + info.name;
-        });
+      if(tgt.e==='musket'&&!gInst?.gid&&gunInstances().some(g=>g.item===k)){
+        toast('MUSKET CHANGED · CHECKING YOUR BAG',1800);refresh();return;
       }
-      order[src.i] = old ? { k: old, n: 1 } : null; saveOrder();
-      sel = k; selI = -1;
-      run('inv_equip', { item: k }, (r) => { carry(r.slot, r.base, pvp()); window.PFP_WEAPON_RARITY = { ...(window.PFP_WEAPON_RARITY || {}), [r.slot]: r.rarity }; return 'EQUIPPED ' + info.name; }); return; }
+      const old=eqKey(tgt.e), oldGid=tgt.e==='musket'?eqGun()?.gid:null;
+      const swapped=()=>{if(order?.[src.i]?.k!==k)return;order[src.i]=old?{k:old,n:1,...(oldGid?{gid:oldGid}:{})}:null;saveOrder();};
+      if (gInst?.gid) { run('gun_equip', { gid: gInst.gid }, (r) => { swapped();carry(r.slot || 'musket', info.base, pvp()); window.PFP_WEAPON_RARITY = { ...(window.PFP_WEAPON_RARITY || {}), musket: info.rarity }; const acc = r.acc || gInst.acc || {}; for (const a of GUN_ACC) setGunAcc(accWho(), a.slot, acc[a.slot] || null); return 'EQUIPPED ' + info.name; }); return; }
+      run('inv_equip', { item: k }, (r) => { swapped();carry(r.slot, r.base, pvp()); window.PFP_WEAPON_RARITY = { ...(window.PFP_WEAPON_RARITY || {}), [r.slot]: r.rarity }; return 'EQUIPPED ' + info.name; }); return; }
     if (!fromBag && tgt.i != null) { // EQUIPPED -> the bag: needs a free bag slot
       const i = tgt.i >= 0 && !order?.[tgt.i] ? tgt.i : freeBag(); if (i < 0) { toast('BAG FULL<br><small>free a slot first</small>', 1800); render(); return; }
-      order[i] = { k, n: 1 }; saveOrder();
-      if (src.e.startsWith('acc:')) { const sub = src.e.slice(4); const eg = eqGun(); if (eg?.gid) { run('gun_acc_set', { gid: eg.gid, slot: sub, key: null }, () => { applyLocalAcc(eg.gid, sub, null); setGunAcc(accWho(), sub, null); return 'DETACHED'; }); return; } setGunAcc(accWho(), sub, null); render(); return; }
-      run('inv_unequip', { slot: src.e }, (r) => { const eq = { ...data.equipped }; delete eq[r.slot]; uncarry(r.slot, eq); window.PFP_WEAPON_RARITY = { ...(window.PFP_WEAPON_RARITY || {}), [r.slot]: 'common' }; return 'BACK TO YOUR STORE ' + r.slot.toUpperCase(); }); return; }
+      const gid=src.e==='musket'?eqGun()?.gid:null;
+      const moved=()=>{order[i]={k,n:1,...(gid?{gid}:{})};saveOrder();};
+      if (src.e.startsWith('acc:')) { const sub = src.e.slice(4); const eg = eqGun(); if (eg?.gid) { run('gun_acc_set', { gid: eg.gid, slot: sub, key: null }, () => { moved();applyLocalAcc(eg.gid, sub, null); setGunAcc(accWho(), sub, null); return 'DETACHED'; }); return; } moved();setGunAcc(accWho(), sub, null); resetAction();render(); return; }
+      run('inv_unequip', { slot: src.e }, (r) => { moved();const eq = { ...data.equipped }; delete eq[r.slot]; uncarry(r.slot, eq); window.PFP_WEAPON_RARITY = { ...(window.PFP_WEAPON_RARITY || {}), [r.slot]: 'common' }; return 'BACK TO YOUR STORE ' + r.slot.toUpperCase(); }); return; }
     render(); }
-  const bind = (a, fns) => a.querySelectorAll('[data-a]').forEach(b => b.onclick = () => fns[b.dataset.a]?.());
+  const bind = (a, fns) => a.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {if(b.isConnected!==false&&!b.disabled&&(canAct()||b.dataset.a==='cancelmove'))return fns[b.dataset.a]?.();});
   const WHY = { 'one weapon at a time': 'GIVE ONE WEAPON AT A TIME', 'shop closed': 'THE SHOP ISN\'T BUYING YET', 'not enough': 'YOU DON\'T HAVE THAT MANY', 'slow down': 'SLOW DOWN A MOMENT', 'not to yourself': 'YOU CAN\'T GIVE YOURSELF THINGS', 'no such pirate': 'NO PIRATE BY THAT NAME',
     'name not unique': 'SEVERAL PIRATES HAVE THAT NAME', 'not enough parts': 'NOT ENOUGH MUSKET PARTS<br><small>chests, fishing + salvage drop them</small>', 'max level': 'ALREADY MAX LEVEL', 'use level up': 'USE LEVEL UP', 'levels closed': 'MUSKET LEVELS OPEN SOON', 'not enough gold': 'NOT ENOUGH BOOTY', 'not enough Booty': 'NOT ENOUGH BOOTY', 'gone': 'ALREADY SOLD', 'your own listing': 'THAT\'S YOUR OWN LISTING', 'bad price': `PRICE ${MARKET.minPrice}-${formatGoldAmount(MARKET.maxPrice)} Booty`, 'too many listings': `MAX ${MARKET.maxActive} LISTINGS`, 'market closed': 'THE MARKETPLACE OPENS SOON', 'gifts closed': 'GIFTS ARE OFF' };
-  async function run(action, body, okMsg) { if (busy) return false; busy = true; // true = done ([give-dropdown] the picker closes on it)
-    try { const r = await pvp()?.inv?.call(action, body); if (r && r.ok) { toast(typeof okMsg === 'function' ? okMsg(r) : okMsg, 2400); sel = null; await refresh(); if (action !== 'inv_equip') treasure?.refresh?.(); return true; }
-      const why = WHY[r?.error] || 'THAT DIDN\'T WORK<br><small>check your connection</small>'; toast(why, 2200); return action === 'inv_gift' ? why : false; } // [gift-fix] the picker shows the reason (truthy string = failed)
-    catch (e) { console.warn('[inv]', action, e); toast('THAT DIDN\'T WORK<br><small>check your connection</small>', 2200); return false; } finally { busy = false; } }
+  async function run(action,body,okMsg){
+    if(!canAct())return false;
+    const identity=who();
+    busy=true;showStatus();
+    let accepted=false;
+    try{
+      const r=await pvp()?.inv?.call(action,body);
+      if(who()!==identity)return false;
+      if(!r?.ok){
+        const why=WHY[r?.why||r?.error]||'CHANGE NOT CONFIRMED · CHECK YOUR HAUL';
+        toast(why,2200);
+        if(!r||['offline','gone','not enough','not yours'].includes(r.why||r.error))await refresh();
+        return action==='inv_gift'?why:false;
+      }
+      accepted=true;
+      toast(typeof okMsg==='function'?okMsg(r):okMsg,2400);
+      resetAction();await refresh();
+      if(action!=='inv_equip')Promise.resolve(treasure?.refresh?.()).catch(()=>{});
+      return true;
+    }catch{
+      if(who()===identity){toast(accepted?'SAVED · REFRESHING YOUR HAUL':'CHANGE NOT CONFIRMED · CHECK YOUR HAUL',2300);await refresh();}
+      return accepted;
+    }finally{busy=false;showStatus();}
+  }
   // [inv-arrange] drag: mouse after 6 px (SHIFT held = split into an empty slot), touch after a 300 ms hold (a quick swipe still scrolls);
   // a touch hold released without moving = the item menu (the phone's right-click)
   let dr = null, menu = null;
   function dragSetup(g) { if (g._dragOn) return; g._dragOn = true;
-    g.addEventListener('pointerdown', (e) => { const d = e.target.closest?.('[data-k][data-i], [data-k][data-e], [data-k][data-acc]'); if (!d || mode !== 'bag' || moveFrom >= 0 || e.button > 0) return; menuClose();
+    g.addEventListener('pointerdown', (e) => { const d = e.target.closest?.('[data-k][data-i], [data-k][data-e], [data-k][data-acc]'); if (!d || !canAct() || mode !== 'bag' || arranging() || e.button > 0) return; menuClose();
       dr = { id: e.pointerId, d, i: d.dataset.i != null ? +d.dataset.i : -2, e: d.dataset.e || (d.dataset.acc ? 'acc:' + d.dataset.acc : ''), x: e.clientX, y: e.clientY, on: false, held: false, shift: e.shiftKey, touch: e.pointerType !== 'mouse', t: 0, over: null };
       if (dr.touch) dr.t = setTimeout(() => { if (dr) { dr.held = true; d.classList.add('iv-over'); navigator.vibrate?.(15); } }, 300); });
     addEventListener('pointermove', (e) => { if (!dr || e.pointerId !== dr.id) return; const m = Math.hypot(e.clientX - dr.x, e.clientY - dr.y);
@@ -585,7 +868,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     if (t !== dr.over) { dr.over?.classList.remove('iv-over'); dr.over = t; t?.classList.add('iv-over'); } }
   function cancel() { if (!dr) return; clearTimeout(dr.t); dr.gh?.remove(); dr.over?.classList.remove('iv-over'); dr.d.classList.remove('iv-from', 'iv-over'); dr = null; }
   // the item menu: the same buttons the action bar already has for this item (no new actions)
-  function itemMenu(i, x, y) { const v = view[i]; if (!v) return; sel = v.s.key; selI = i; splitAsk = false; render(); menuClose();
+  function itemMenu(i, x, y) { if(!canAct()||arranging())return;selE='';const v = view[i]; if (!v) return; sel = v.s.key; selI = i; splitAsk = false; render(); menuClose();
     const acts = [...$('.iv-act').querySelectorAll('button[data-a]')].filter(b => b.dataset.a !== 'move'); if (!acts.length) return;
     const LBL = { open: 'USE · OPEN MAP', equip: 'EQUIP', unequip: 'UNEQUIP', split: 'SPLIT', drop: 'DROP…', give: 'GIVE…' };
     menu = document.createElement('div'); menu.className = 'iv-menu'; menu.innerHTML = `<div class="iv-mt">${v.s.info.name}${v.n > 1 ? ' ×' + v.n : ''}</div>` + acts.map((b, k) => `<button data-m="${k}"${b.disabled ? ' disabled' : ''}>${LBL[b.dataset.a] || b.textContent}</button>`).join('');
@@ -593,8 +876,22 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     menu.querySelectorAll('[data-m]').forEach(b => b.onclick = (e) => { e.stopPropagation(); const t = acts[+b.dataset.m]; menuClose(); t?.click(); });
     menu.addEventListener('pointerdown', (e) => e.stopPropagation()); setTimeout(() => addEventListener('pointerdown', menuClose, { once: true }), 0); }
   function menuClose() { menu?.remove(); menu = null; }
-  function open(m = 'bag') { tradeFilter='all'; mode = m; tab = m === 'market' ? 'browse' : 'mine'; sel = null; selI = -1; moveFrom = -1; moveAmt = 0; splitAsk = false; menuClose(); el.classList.add('on'); render(); refresh(); }
-  function close() { picker.close(); cancel(); menuClose(); moveFrom = -1; splitAsk = false; el.classList.remove('on'); }
+  function open(m='bag'){
+    tradeFilter='all';mode=m;tab=m==='market'?'browse':'mine';
+    resetFilter();resetAction();loadPrefs();
+    if(dataFor&&dataFor!==who()){
+      data={items:[],maps:[],flags:{},equipped:{}};listings=[];view=[];order=null;
+      restored=false;legacyMigrated=false;setGunInstances([]);accWho();
+    }
+    if(!el.classList.contains('on'))previousFocus=document.activeElement;
+    el.classList.add('on');render();$('.iv-grid').scrollTop=0;
+    $('.iv-box').setAttribute('tabindex','-1');$('.iv-box').focus({preventScroll:true});refresh();
+  }
+  function close(){
+    picker.close();resetAction();el.classList.remove('on');
+    if(previousFocus?.isConnected)previousFocus.focus?.({preventScroll:true});
+    previousFocus=null;
+  }
   // [shop-crash] 'pfp-shop' is shared: js/islandShop.js (Pet Store / Crew Shop / gear / weapon shops) fires it with { open, vendor } on EVERY
   // open AND close. Only the plaza shop triggers (js/island/areas/invShops.js) send { shop }; anything else used to pop the INVENTORY over the shop.
   window.addEventListener('pfp-parrot-equipped', () => { if (el.classList.contains('on')) refresh(); });
