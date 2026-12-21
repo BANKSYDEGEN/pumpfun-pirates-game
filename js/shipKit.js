@@ -52,7 +52,7 @@ async function boot(lo) {
   });
   { // sail seam highlight = the inverted cloth detail (computed once)
     const d = KIT.img.sail, c = document.createElement('canvas'); c.width = d.width; c.height = d.height;
-    const g = c.getContext('2d'); g.drawImage(d, 0, 0); const px = g.getImageData(0, 0, c.width, c.height), a = px.data;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(d, 0, 0); const px = g.getImageData(0, 0, c.width, c.height), a = px.data;
     for (let i = 0; i < a.length; i += 4) { const v = Math.max(0, Math.min(255, (255 - a[i]) * 2.2)); a[i] = a[i + 1] = a[i + 2] = v; }
     g.putImageData(px, 0, 0); KIT.hi.sail = c;
   }

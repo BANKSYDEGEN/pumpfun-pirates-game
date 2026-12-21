@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pfp-build" content="v711">
+<meta name="pfp-build" content="v887">
 <!-- [security M4] CSP (GitHub Pages cannot send headers). Edit the sha256 if the importmap below changes: tools/csp_hash.py. Relay hosts go in connect-src once hosted. 'unsafe-eval' is only for three.js's Basis/KTX2 transcoder (emscripten embind runs new Function in a blob worker, which inherits this policy); inline scripts stay blocked. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LXzTczxyB2Afi/SYSZAT0K/+/odiHbF9suUf7UfppD0=' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.dexscreener.com https://dd.dexscreener.com https://assets.geckoterminal.com https://coin-images.coingecko.com https://images.pump.fun; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://qhandcjwlkmovjzwzqfk.supabase.co wss://qhandcjwlkmovjzwzqfk.supabase.co https://api.dexscreener.com https://api.geckoterminal.com wss://pumpportal.fun; frame-src https://dexscreener.com; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <script src="js/framebust.js"></script>
@@ -31,6 +31,10 @@
 <meta name="apple-mobile-web-app-title" content="PIRATES">
 <meta name="application-name" content="PUMPFUN PIRATES">
 <link rel="preload" href="assets/JustAnotherHand.ttf" as="font" type="font/ttf" crossorigin>
+<!-- The title always uses both crew meshes. Fetch their bytes alongside the
+     module graph, with the same CORS credentials as Three.js FileLoader. -->
+<link rel="preload" href="assets/pirates/pirate_male_v7_crew.glb" as="fetch" crossorigin>
+<link rel="preload" href="assets/pirates/pirate_female_v7_crew.glb" as="fetch" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/account.css">
 <script src="js/boot.js"></script>
@@ -70,11 +74,17 @@
 <link rel="modulepreload" href="./js/adminState.js">
 <link rel="modulepreload" href="./js/audio.js">
 <link rel="modulepreload" href="./js/avatar.js">
+<link rel="modulepreload" href="./js/beaconArchitecture.js">
+<link rel="modulepreload" href="./js/beaconOptics.js">
+<link rel="modulepreload" href="./js/beaconStairs.js">
+<link rel="modulepreload" href="./js/beaconSurface.js">
 <link rel="modulepreload" href="./js/boosts.js">
 <link rel="modulepreload" href="./js/bootPeg.js">
 <link rel="modulepreload" href="./js/breachSpray.js">
 <link rel="modulepreload" href="./js/broadsideAim.js">
 <link rel="modulepreload" href="./js/buildVersion.js">
+<link rel="modulepreload" href="./js/capeEmbroidery.js">
+<link rel="modulepreload" href="./js/capeFit.js">
 <link rel="modulepreload" href="./js/captainBerth.js">
 <link rel="modulepreload" href="./js/captainDeck.js">
 <link rel="modulepreload" href="./js/captainQuarters.js">
@@ -85,6 +95,7 @@
 <link rel="modulepreload" href="./js/chartDesk.js">
 <link rel="modulepreload" href="./js/coastalRig.js">
 <link rel="modulepreload" href="./js/coastalSwim.js">
+<link rel="modulepreload" href="./js/collectionAuthority.js">
 <link rel="modulepreload" href="./js/config.js">
 <link rel="modulepreload" href="./js/controlsUi.js">
 <link rel="modulepreload" href="./js/crew.js">
@@ -104,6 +115,8 @@
 <link rel="modulepreload" href="./js/enemyTypes.js">
 <link rel="modulepreload" href="./js/env.js">
 <link rel="modulepreload" href="./js/escorts.js">
+<link rel="modulepreload" href="./js/eyewearFit.js">
+<link rel="modulepreload" href="./js/faceFit.js">
 <link rel="modulepreload" href="./js/features.js">
 <link rel="modulepreload" href="./js/femaleHair.js">
 <link rel="modulepreload" href="./js/fishForms.js">
@@ -115,6 +128,7 @@
 <link rel="modulepreload" href="./js/graphicsBudget.js">
 <link rel="modulepreload" href="./js/gunCarriage.js">
 <link rel="modulepreload" href="./js/harborCard.js">
+<link rel="modulepreload" href="./js/headwearFit.js">
 <link rel="modulepreload" href="./js/healthDrops.js">
 <link rel="modulepreload" href="./js/hudDeclutter.js">
 <link rel="modulepreload" href="./js/hudHide.js">
@@ -128,18 +142,21 @@
 <link rel="modulepreload" href="./js/kothAttr.js">
 <link rel="modulepreload" href="./js/leaderboard.js">
 <link rel="modulepreload" href="./js/lighthouseKit.js">
+<link rel="modulepreload" href="./js/limbFit.js">
 <link rel="modulepreload" href="./js/lookoutRoute.js">
 <link rel="modulepreload" href="./js/mapIcons.js">
 <link rel="modulepreload" href="./js/marineForms.js">
 <link rel="modulepreload" href="./js/musketUpgrades.js">
 <link rel="modulepreload" href="./js/navalGuns.js">
 <link rel="modulepreload" href="./js/netGate.js">
+<link rel="modulepreload" href="./js/newCollectionCatalog.js">
 <link rel="modulepreload" href="./js/newShips.js">
 <link rel="modulepreload" href="./js/newShipsTable.js">
 <link rel="modulepreload" href="./js/ocean.js">
 <link rel="modulepreload" href="./js/onfoot/gunAccMesh.js">
 <link rel="modulepreload" href="./js/onfoot/locomotion.js">
 <link rel="modulepreload" href="./js/onfoot/retarget.js">
+<link rel="modulepreload" href="./js/onfoot/skinChoice.js">
 <link rel="modulepreload" href="./js/onfoot/swords.js">
 <link rel="modulepreload" href="./js/onfoot/weaponDecor.js">
 <link rel="modulepreload" href="./js/onfoot/weaponLook.js">
@@ -167,6 +184,7 @@
 <link rel="modulepreload" href="./js/pvpSave.js">
 <link rel="modulepreload" href="./js/pvpSkins.js">
 <link rel="modulepreload" href="./js/quartersFinish.js">
+<link rel="modulepreload" href="./js/raiderMotion.js">
 <link rel="modulepreload" href="./js/safe.js">
 <link rel="modulepreload" href="./js/sailPlan.js">
 <link rel="modulepreload" href="./js/seaLife.js">

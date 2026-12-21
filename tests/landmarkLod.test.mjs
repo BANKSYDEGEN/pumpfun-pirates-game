@@ -66,7 +66,12 @@ test('Low preloads only an existing-budget fort silhouette for the Harbor, then 
     assert.equal(root.getObjectByName('area_fort'),undefined);
     stream.update({x:x0-305,z:FORT.z},0);
     assert.equal(proxy.visible,false);
-    stream.update({x:x0-170,z:FORT.z},0);
+    for(let i=0;i<30&&!stream.loaded.length;i++){
+      stream.update({x:x0-170,z:FORT.z},i/60);
+      assert.equal(root.getObjectByName('area_fort_far'),proxy);
+      assert.equal(proxy.visible,true);
+      if(!stream.loaded.length)assert.equal(root.getObjectByName('area_fort'),undefined);
+    }
     assert.deepEqual(stream.loaded,['hilltop_fort']);
     assert.equal(root.getObjectByName('area_fort_far'),proxy);
     assert.equal(root.children.filter(o=>o.name==='area_fort_far').length,1);

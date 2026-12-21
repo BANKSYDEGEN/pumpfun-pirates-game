@@ -32,6 +32,41 @@ export function cloneCrewBakeRig(root) {
   try { return SkeletonUtils.clone(root); }
   finally { for (const [o, data] of saved) o.userData = data; }
 }
+// Skin a shared vertex once per mesh and pose. Expand just the output streams
+// for merging, retaining triangle order and the caller's face-specific paint.
+// A fitted garment can hide arbitrary triangles, so cache only visited indices.
+export function skinCrewMesh(mesh, idx, { pos, nrm, part }, offset = 0, scale = 1, y0 = 0) {
+  const { position: P, normal: N, skinIndex: J, skinWeight: W } = mesh.geometry.attributes;
+  const first = idx ? new Int32Array(P.count).fill(-1) : null;
+  const count = idx ? idx.length : P.count;
+  const bm = mesh.skeleton.boneMatrices, parts = mesh.skeleton.bones.map(b => PARTN[bn(b?.name)] || 0);
+  const full = new THREE.Matrix4(), worldBind = new THREE.Matrix4().multiplyMatrices(mesh.matrixWorld, mesh.bindMatrixInverse);
+  for (let q = 0; q < count; q++) {
+    const i = idx ? idx[q] : q, dst = offset + q, d = dst * 3;
+    if (first && first[i] >= 0) {
+      const src = first[i], s = src * 3;
+      pos[d] = pos[s]; pos[d+1] = pos[s+1]; pos[d+2] = pos[s+2];
+      nrm[d] = nrm[s]; nrm[d+1] = nrm[s+1]; nrm[d+2] = nrm[s+2];
+      part[dst] = part[src];
+      continue;
+    }
+    if (first) first[i] = dst;
+    _v.fromBufferAttribute(P, i); mesh.applyBoneTransform(i, _v); _v.applyMatrix4(mesh.matrixWorld);
+    pos[d] = _v.x * scale; pos[d+1] = (_v.y - y0) * scale; pos[d+2] = _v.z * scale;
+    _m.elements.fill(0);
+    let best = -1, bw = -1;
+    for (let k = 0; k < 4; k++) {
+      const w = W.getComponent(i, k); if (w <= 0) continue;
+      const j = J.getComponent(i, k); _t.fromArray(bm, j * 16);
+      for (let e = 0; e < 16; e++) _m.elements[e] += _t.elements[e] * w;
+      if (w > bw) { bw = w; best = j; }
+    }
+    full.multiplyMatrices(worldBind, _m).multiply(mesh.bindMatrix); _n3.setFromMatrix4(full);
+    _n.fromBufferAttribute(N, i).applyMatrix3(_n3).normalize();
+    nrm[d] = _n.x; nrm[d+1] = _n.y; nrm[d+2] = _n.z;
+    part[dst] = parts[best] || 0;
+  }
+}
 function bake(gltf, clipName, time, slot) {
   const scene = cloneCrewBakeRig(gltf.scene); scene.updateMatrixWorld(true);
   const clip = gltf.animations.find(a => a.name === clipName) || gltf.animations.find(a => a.name === 'idle');
@@ -41,57 +76,89 @@ function bake(gltf, clipName, time, slot) {
   scene.traverse(o => { if (o.isSkinnedMesh && o.geometry.attributes._tint && !body) body = o; else if (!gltf.bodyOnly && o.isSkinnedMesh && /^v5_(face|tattoo)/.test(o.name)) extra.push(o); else if (!gltf.bodyOnly && o.isMesh && !o.isSkinnedMesh && !face) face = o; });
   if (!body) scene.traverse(o => { if (o.isSkinnedMesh && !body) body = o; });
   body.skeleton.update();
-  const out = { pos: [], nrm: [], uv: [], col: [], tint: [], part: [] };
-  let bodyEnd = 0; const main0 = body;
-  for (const src of [body, ...extra]) { if (src !== main0 && !bodyEnd) bodyEnd = out.pos.length; // [v121] v5: the painted eyes are their own skinned mesh on the SAME atlas layout -> baked in with the body
-  const body = src;
-  // Clothing can move vertices but preserves their order and attributes.
-  // Reuse the original paint after fitting. Bare crew load directly from GLB.
-  const cover = slot === 2 && src === main0
-    ? body.geometry.getAttribute('_hairCover') || femaleHairCover(body.geometry) : null;
-  const index = body.geometry.index, hairTag = TINTS.indexOf('hair');
-  let hairTriangle = false;
-  { const g = body.geometry = body.geometry.index ? body.geometry.toNonIndexed() : body.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv,
-      Cc = g.attributes.color, T = g.attributes._tint, J = g.attributes.skinIndex, W = g.attributes.skinWeight, bm = body.skeleton.boneMatrices;
-    const full = new THREE.Matrix4();
-    for (let i = 0; i < P.count; i++) {
-      _v.fromBufferAttribute(P, i); body.applyBoneTransform(i, _v); _v.applyMatrix4(body.matrixWorld); out.pos.push(_v.x, _v.y, _v.z);
-      _m.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0); let best = -1, bw = -1;
-      for (let k = 0; k < 4; k++) { const w = W.getComponent(i, k); if (w <= 0) continue; const j = J.getComponent(i, k); _t.fromArray(bm, j * 16);
-        for (let e = 0; e < 16; e++) _m.elements[e] += _t.elements[e] * w; if (w > bw) { bw = w; best = j; } }
-      full.copy(body.matrixWorld).multiply(body.bindMatrixInverse).multiply(_m).multiply(body.bindMatrix); _n3.setFromMatrix4(full);
-      _n.fromBufferAttribute(N, i).applyMatrix3(_n3).normalize(); out.nrm.push(_n.x, _n.y, _n.z);
-      // Keep the whole triangle on the same atlas slot. The white sample
-      // used by the crown pad lets the seat's swatch supply all the colour.
-      if (cover && i % 3 === 0) {
-        const v = index ? index.array : null;
-        hairTriangle = cover.getX(v ? v[i] : i) + cover.getX(v ? v[i+1] : i+1) + cover.getX(v ? v[i+2] : i+2) > 1.5;
+  const sources = [body, ...extra];
+  const corners = mesh => mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count;
+  const total = sources.reduce((n, mesh) => n + corners(mesh), face ? corners(face) : 0);
+  // Preserve double precision through smoothing, winding and foot alignment.
+  // The colour and part streams can be written straight into their final arrays.
+  const out = {
+    pos: new Float64Array(total * 3), nrm: new Float64Array(total * 3), uv: new Float64Array(total * 2),
+    col: new Float32Array(total * 3), tint: new Array(total), part: new Float32Array(total),
+  };
+  let offset = 0;
+  for (const src of sources) {
+    // Clothing can move vertices but preserves their order and attributes.
+    const cover = slot === 2 && src === body
+      ? src.geometry.getAttribute('_hairCover') || femaleHairCover(src.geometry) : null;
+    const idx = src.geometry.index?.array, hairTag = TINTS.indexOf('hair');
+    const { uv: U, color: Cc, _tint: T } = src.geometry.attributes;
+    const count = corners(src), atlas = src === body ? slot : /^v5_tattoo/.test(src.name) ? 6 : slot + 10;
+    skinCrewMesh(src, idx, out, offset);
+    let hairTriangle = false;
+    for (let q = 0; q < count; q++) {
+      const i = idx ? idx[q] : q, dst = offset + q;
+      // Keep the whole triangle on the same atlas slot, even at hair boundaries.
+      if (cover && q % 3 === 0) {
+        hairTriangle = cover.getX(i) + cover.getX(idx ? idx[q+1] : q+1) + cover.getX(idx ? idx[q+2] : q+2) > 1.5;
       }
       if (hairTriangle) {
-        out.uv.push(8.75, 0); out.col.push(1, 1, 1); out.tint.push(hairTag);
+        out.uv[dst * 2] = 8.75;
+        out.col[dst * 3] = out.col[dst * 3 + 1] = out.col[dst * 3 + 2] = 1;
+        out.tint[dst] = hairTag;
       } else {
-        out.uv.push(U ? U.getX(i) + (src === main0 ? slot : /^v5_tattoo/.test(src.name) ? 6 : slot + 10) : -1, U ? U.getY(i) : -1); // [crew holes] the eyes sample their OWN map (slots 5 / 6 = tE0 / tE1): their uvs are the old albedo layout, not the per-part body atlas (streaked eyes)
-        out.col.push(Cc ? Cc.getX(i) : 1, Cc ? Cc.getY(i) : 1, Cc ? Cc.getZ(i) : 1);
+        out.uv[dst * 2] = U ? U.getX(i) + atlas : -1;
+        out.uv[dst * 2 + 1] = U ? U.getY(i) : -1;
+        out.col[dst * 3] = Cc ? Cc.getX(i) : 1;
+        out.col[dst * 3 + 1] = Cc ? Cc.getY(i) : 1;
+        out.col[dst * 3 + 2] = Cc ? Cc.getZ(i) : 1;
         const tag = T ? Math.round(T.getX(i)) : -1;
-        out.tint.push(cover && tag === hairTag ? -1 : tag);
+        out.tint[dst] = cover && tag === hairTag ? -1 : tag;
       }
-      out.part.push(PARTN[bn(body.skeleton.bones[best]?.name)] || 0);
-    } } }
+    }
+    offset += count;
+  }
+  const bodyEnd = extra.length ? corners(body) * 3 : 0;
   if (bodyEnd) { // [crew holes] the painted eyes sit a hair off the face: at crew scale they z-fought it (torn / streaked eyes). Lift them along their normal
     let y0 = Infinity, y1 = -Infinity; for (let i = 1; i < bodyEnd; i += 3) { y0 = Math.min(y0, out.pos[i]); y1 = Math.max(y1, out.pos[i]); } const e = (y1 - y0) * 0.004;
-    for (let i = bodyEnd; i < out.pos.length; i++) if (out.uv[Math.floor(i / 3) * 2] >= 10) out.pos[i] += out.nrm[i] * e; }
-  if (face) { const g = face.geometry.index ? face.geometry.toNonIndexed() : face.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv; _n3.getNormalMatrix(face.matrixWorld);
-    for (let i = 0; i < P.count; i++) { _v.fromBufferAttribute(P, i).applyMatrix4(face.matrixWorld); out.pos.push(_v.x, _v.y, _v.z); _n.fromBufferAttribute(N, i).applyMatrix3(_n3).normalize(); out.nrm.push(_n.x, _n.y, _n.z);
-      out.uv.push(U.getX(i) + slot + 4, U.getY(i)); out.col.push(1, 1, 1); out.tint.push(-1); out.part.push(0); } }
+    for (let i = bodyEnd; i < offset * 3; i++) if (out.uv[Math.floor(i / 3) * 2] >= 10) out.pos[i] += out.nrm[i] * e; }
+  if (face) {
+    const {position: P, normal: N, uv: U} = face.geometry.attributes, idx = face.geometry.index?.array;
+    _n3.getNormalMatrix(face.matrixWorld);
+    for (let q = 0; q < corners(face); q++) {
+      const i = idx ? idx[q] : q, dst = offset + q;
+      _v.fromBufferAttribute(P, i).applyMatrix4(face.matrixWorld).toArray(out.pos, dst * 3);
+      _n.fromBufferAttribute(N, i).applyMatrix3(_n3).normalize().toArray(out.nrm, dst * 3);
+      out.uv[dst * 2] = U.getX(i) + slot + 4; out.uv[dst * 2 + 1] = U.getY(i);
+      out.col[dst * 3] = out.col[dst * 3 + 1] = out.col[dst * 3 + 2] = 1;
+      out.tint[dst] = -1;
+    }
+  }
   { // [v123] smooth crew normals: weld by position + 2 neighbour passes. The v5 hair is a spiky sculpt; per-face normals made the
     // crew shader's inked rim / light bands speckle it ("shredded" hair, white shoulder patches). Shape is untouched.
     const P = out.pos, N = out.nrm, n = P.length / 3, key = new Int32Array(n), map = new Map(); let K = 0;
-    for (let i = 0; i < n; i++) { const k = Math.round(P[i * 3] * 400) + ',' + Math.round(P[i * 3 + 1] * 400) + ',' + Math.round(P[i * 3 + 2] * 400);
+    for (let i = 0; i < n; i++) {
+      const x = Math.round(P[i * 3] * 400), y = Math.round(P[i * 3 + 1] * 400), z = Math.round(P[i * 3 + 2] * 400);
+      // Pack the three signed 11-bit grid coordinates without allocating a string per corner.
+      const k = Math.abs(x) < 1024 && Math.abs(y) < 1024 && Math.abs(z) < 1024
+        ? (x * 2048 + y) * 2048 + z : x + ',' + y + ',' + z;
       let id = map.get(k); if (id === undefined) { id = K++; map.set(k, id); } key[i] = id; }
-    let acc = new Float32Array(K * 3); for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) acc[key[i] * 3 + a] += N[i * 3 + a];
+    const acc = new Float32Array(K * 3); for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) acc[key[i] * 3 + a] += N[i * 3 + a];
     const nb = Array.from({ length: K }, () => new Set()); for (let v = 0; v + 2 < n; v += 3) { const a = key[v], b = key[v + 1], c = key[v + 2]; nb[a].add(b).add(c); nb[b].add(a).add(c); nb[c].add(a).add(b); }
-    for (let it = 0; it < 2; it++) { const nx = acc.slice(); for (let k = 0; k < K; k++) for (const j of nb[k]) { const l = Math.hypot(acc[j * 3], acc[j * 3 + 1], acc[j * 3 + 2]) || 1; for (let a = 0; a < 3; a++) nx[k * 3 + a] += acc[j * 3 + a] / l * 0.5; } acc = nx; }
-    for (let i = 0; i < n; i++) { const k = key[i], l = Math.hypot(acc[k * 3], acc[k * 3 + 1], acc[k * 3 + 2]) || 1; for (let a = 0; a < 3; a++) N[i * 3 + a] = acc[k * 3 + a] / l; } }
+    // Reuse each unit normal for every neighbour and every face corner.
+    // Keep doubles here so the Float32 accumulator rounds in the original order.
+    const unit = new Float64Array(K * 3);
+    for (let it = 0; it <= 2; it++) {
+      for (let k = 0; k < K * 3; k += 3) {
+        const l = Math.hypot(acc[k], acc[k+1], acc[k+2]) || 1;
+        unit[k] = acc[k] / l; unit[k+1] = acc[k+1] / l; unit[k+2] = acc[k+2] / l;
+      }
+      if (it === 2) break;
+      for (let k = 0; k < K; k++) for (const j of nb[k]) {
+        for (let a = 0; a < 3; a++) acc[k * 3 + a] += unit[j * 3 + a] * 0.5;
+      }
+    }
+    for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) N[i * 3 + a] = unit[key[i] * 3 + a];
+  }
   { // [v122] v5 hotfix: the decimated Low body has a few triangles wound against their normals; crews render front faces only -> holes. Re-wind them.
     const P = out.pos, N = out.nrm, sw = (a, s, i, j) => { for (let k = 0; k < s; k++) { const x = a[i * s + k]; a[i * s + k] = a[j * s + k]; a[j * s + k] = x; } };
     for (let v = 0; v + 2 < P.length / 3; v += 3) { const i = v * 3;
@@ -104,7 +171,7 @@ function bake(gltf, clipName, time, slot) {
 }
 function finish(b, k, y0) { // normalise: feet on y 0, CREW_H tall, centred on x/z
   const p = b.out.pos; for (let i = 0; i < p.length; i += 3) { p[i] *= k; p[i + 1] = (p[i + 1] - y0) * k; p[i + 2] *= k; }
-  return { pos: new Float32Array(p), nrm: new Float32Array(b.out.nrm), uv: new Float32Array(b.out.uv), col: new Float32Array(b.out.col), tint: b.out.tint, part: new Float32Array(b.out.part) };
+  return { pos: new Float32Array(p), nrm: new Float32Array(b.out.nrm), uv: new Float32Array(b.out.uv), col: b.out.col, tint: b.out.tint, part: b.out.part };
 }
 let _loading = null;
 export function initCrewV4({ lod = 'lo' } = {}) { // [crew holes] lod from pirateBodyLod({ many: true }) in main.js
@@ -267,8 +334,8 @@ function bakeGear(p, mesh, pose, T, plain = false, velvet = false, decal = false
   const clip = p.clips[pose] || p.clips.idle; p.mixer.stopAllAction(); p.action = null; p.clip = null;
   if (clip) { const a = p.mixer.clipAction(clip); a.reset().play(); p.mixer.update(0); }
   p.scene.updateMatrixWorld(true); mesh.skeleton.update();
-  const g = mesh.geometry, P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, U = g.attributes.uv, J = g.attributes.skinIndex, W = g.attributes.skinWeight;
-  let idx = g.index ? g.index.array : null; const bm = mesh.skeleton.boneMatrices, bones = mesh.skeleton.bones;
+  const g = mesh.geometry, P = g.attributes.position, C = g.attributes.color, U = g.attributes.uv;
+  let idx = g.index ? g.index.array : null;
   if (noInk && idx && C) { const keep = [], isInk = (i) => { const r = C.getX(i), g = C.getY(i), b = C.getZ(i); return r > 0.003 && r < 0.0088 && Math.abs(g / r - 0.747) < 0.05 && Math.abs(b / r - 0.63) < 0.07; };
     // [Raul shop2 fixes] drop the item's inverted-hull ink shell (INK #15110f, x the Low light bake): the crew material is DoubleSide, so the
     // shell would paint the whole item black; the crew shader draws its own rim ink. Halves the triangles per seat too.
@@ -278,22 +345,15 @@ function bakeGear(p, mesh, pose, T, plain = false, velvet = false, decal = false
   const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2), part = new Float32Array(n), vel = new Float32Array(n);
   let vmax = 0; if (velvet === 2 && C) for (let i = 0; i < C.count; i++) vmax = Math.max(vmax, C.getX(i) + C.getY(i) + C.getZ(i));
   const TT = velvet === 1 ? g.attributes._tint : null, iA = TINTS.indexOf('accent'), TX = plain && mesh.userData.texVerts ? texPixels(mesh.material?.map) : null;   // [Raul gear colours] helmet / mask: their painted (recoloured) map
-  const full = new THREE.Matrix4();
+  skinCrewMesh(mesh, idx, { pos, nrm, part }, 0, T.k, T.y0);
   for (let q = 0; q < n; q++) {
     const i = idx ? idx[q] : q;
-    _v.fromBufferAttribute(P, i); mesh.applyBoneTransform(i, _v); _v.applyMatrix4(mesh.matrixWorld);
-    pos[q * 3] = _v.x * T.k; pos[q * 3 + 1] = (_v.y - T.y0) * T.k; pos[q * 3 + 2] = _v.z * T.k;
-    _m.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0); let best = 0, bw = -1;
-    for (let k = 0; k < 4; k++) { const w = W.getComponent(i, k); if (w <= 0) continue; const j = J.getComponent(i, k); _t.fromArray(bm, j * 16);
-      for (let e = 0; e < 16; e++) _m.elements[e] += _t.elements[e] * w; if (w > bw) { bw = w; best = j; } }
-    full.copy(mesh.matrixWorld).multiply(mesh.bindMatrixInverse).multiply(_m).multiply(mesh.bindMatrix); _n3.setFromMatrix4(full);
-    _n.fromBufferAttribute(N, i).applyMatrix3(_n3).normalize(); nrm[q * 3] = _n.x; nrm[q * 3 + 1] = _n.y; nrm[q * 3 + 2] = _n.z;
     col[q * 3] = C ? C.getX(i) : 1; col[q * 3 + 1] = C ? C.getY(i) : 1; col[q * 3 + 2] = C ? C.getZ(i) : 1;
     if (TX && U) { const x = Math.min(TX.w - 1, Math.floor((U.getX(i) % 1 + 1) % 1 * TX.w)), y = Math.min(TX.h - 1, Math.floor((U.getY(i) % 1 + 1) % 1 * TX.h)), o = (y * TX.w + x) * 4, D = TX.d;
       col[q * 3] *= (D[o] / 255) ** 2.2; col[q * 3 + 1] *= (D[o + 1] / 255) ** 2.2; col[q * 3 + 2] *= (D[o + 2] / 255) ** 2.2; }   // [Raul gear colours] painted map -> vertex colour (linear)
     uv[q * 2] = decal ? 4 + Math.min(0.999, U.getX(i)) : 8 + (U && !plain ? U.getX(i) : 0.75); uv[q * 2 + 1] = U && !plain ? U.getY(i) : 0;
     if (decal) { col[q * 3] = col[q * 3 + 1] = col[q * 3 + 2] = 1; }
-    part[q] = PARTN[bn(bones[best]?.name)] || 0; if (TT && Math.round(TT.getX(i)) === iA) vel[q] = 1;
+    if (TT && Math.round(TT.getX(i)) === iA) vel[q] = 1;
     if (velvet === 2 && vmax > 0) vel[q] = Math.max(0.05, (col[q * 3] + col[q * 3 + 1] + col[q * 3 + 2]) / vmax);   // the seat's hair x this vertex's shade (a shade darker under the braids)
   }
   return { pos, nrm, col, uv, part, vel };

@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v886'; // Pause hidden casino rooms and dealers outside.
+const VERSION = 'pfp-v887'; // Faster harbor entry and steadier island LOD.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -615,7 +615,9 @@ self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(VERSION);
     let shellFail = null;
-    await pool(SHELL, POOL, async (u) => { try { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw 0; await c.put(u, r); } catch { shellFail = u; } });
+    // The first install can coincide with the first dock load. Keep the shell
+    // atomic but let foreground downloads take priority, especially on phones.
+    await pool(SHELL, isPhone() ? 3 : POOL, async (u) => { try { const r = await fetch(u, { cache: 'no-cache', priority: 'low' }); if (!r.ok) throw 0; await c.put(u, r); } catch { shellFail = u; } });
     if (shellFail) throw new Error('shell ' + shellFail); // same contract as cache.addAll: a broken shell never installs
     // [v176] load fix: carry the art over from the previous version's cache HERE (install), not in activate (activating holds every page fetch).
     const oldCaches = await Promise.all((await caches.keys()).filter(k => k !== VERSION).map(k => caches.open(k)));
@@ -668,14 +670,13 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(live().catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('./index.html'))));
     return;
   }
-  // [perf v461] BANKSY t2169u "optimize load time": every other same-origin file is served straight from THIS version's cache (the cache is
-  // keyed by VERSION and refilled from the network on every bump, so a release can never mix old + new files), and revalidated once per
-  // worker in the background (low priority) so a file changed without a VERSION bump is still fresh by the next load. The old network-first
-  // path waited one round trip per file (~140 of them, chained through the module graph) on every boot, even when nothing had changed.
+  // The release check is the worker update, not hundreds of synchronized
+  // module revalidations four seconds into a session. A new VERSION installs
+  // a fresh shell, then claims clients. Navigation and explicit refresh still
+  // go through the network-first branch above.
   e.respondWith(caches.open(VERSION).then(c => c.match(req)).then(hit => {
     if (!hit) return live().catch(() => caches.match(req, { ignoreSearch: true }).then(h => h || caches.match('./index.html')));
-    // [asset-diet] t2514u: /assets/ is immutable for this VERSION — skip the background re-fetch (saves egress on big GLBs / KTX2).
-    const longCache = /\/assets\//.test(url.pathname);
+    const longCache = /\/(assets|vendor)\//.test(url.pathname) || /\.(m?js|css)$/.test(url.pathname);
     if (!longCache && !REVAL.has(req.url)) { REVAL.add(req.url); e.waitUntil(new Promise(r => setTimeout(r, 4000)).then(() => fetch(req, { cache: 'no-cache', priority: 'low' })).then(res => {
       if (res.ok && res.status === 200) return caches.open(VERSION).then(c => c.put(req, res)); }).catch(() => {})); }
     return hit;

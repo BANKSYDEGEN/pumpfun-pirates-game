@@ -135,6 +135,17 @@ setShipDetail(quality === 'low' || isMobile); // [v97][opt] LOW / phones: lighte
 // (same awaits, same order of use: only the downloads overlap).
 const bootArt = Promise.all([loadImage('assets/skull_transparent.png'), document.fonts.load('40px "Just Another Hand"')]); bootArt.catch(() => {});
 const crewV4P = initCrewV4({ lod: pirateBodyLod({ low: quality === 'low' || isMobile, many: true, quality }) }); let crewV4Late = false;
+const HIGH = quality === 'high' && !isMobile; // Phones never allocate shadow maps or the HDR/bloom pipeline, even with HIGH selected.
+// Desktop can fetch the post stack while the crew and ship kit load.
+// Keep evaluation independent of the renderer and the direct-render fallback.
+const useFXAA = !ULTRA && /[?&]fxaa=1/.test(location.search);
+const postModules = HIGH ? Promise.all([
+  import('three/addons/postprocessing/EffectComposer.js'), import('three/addons/postprocessing/RenderPass.js'),
+  import('three/addons/postprocessing/UnrealBloomPass.js'), import('three/addons/postprocessing/ShaderPass.js'),
+  import('three/addons/postprocessing/OutputPass.js'),
+  ULTRA ? import('three/addons/postprocessing/SMAAPass.js') : useFXAA ? import('three/addons/shaders/FXAAShader.js') : null,
+]) : null;
+postModules?.catch(() => {}); // handled below, even when a module fails before the kit finishes
 await initKit((quality === 'low' || isMobile) && !gfxFlags.nativeTex); // [sharp] phone AUTO keeps the full-res kit; figureheads still load on first use
 // [crew holes] HIGH desktops bake the High body (the v128 walking-crew fix): crewV4P is started above, before the kit
 await Promise.race([crewV4P, new Promise(r => setTimeout(() => { crewV4Late = true; r(); }, 8000))]); // [v101] crew bodies baked before the first ship is built (procedural crew if slow / failed)
@@ -228,7 +239,6 @@ setInterval(() => {
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-const HIGH = quality === 'high' && !isMobile; // Phones never allocate shadow maps or the HDR/bloom pipeline, even with HIGH selected.
 if (HIGH) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; } installShadowProxies(renderer); // [perf4] merged shadow-only meshes (js/staticMerge.js)
 
 const scene = new THREE.Scene();
@@ -295,6 +305,25 @@ const HARBOR_ISLETS = [[3, 492, -96, 0.6, 0.9], [6, -118, 488, 2.1, 0.85], [0, -
 const harborIsle = { obj: null, loading: false, on: false };
 // [Emerly] docking + on foot (js/dock/*, js/onfoot/*): the layout-driven waterfront on Raul's coast (js/island/coast.js), replaces Dock Town. ?dock=0 = off
 const DOCK_ON = HARBOR_ISLAND_ON && COAST_ON && new URLSearchParams(location.search).get('dock') !== '0'; // gated on Raul's coast flag (on by default; ?coast=0 = old harbor)
+// A quick Enter click can beat the idle batches. Warm only the main import
+// branches while the profile syncs. Modulepreload does not execute island
+// code and no world or player is created until normal entry completes.
+const harborHints = new Set();
+function hintHarborModule(path) {
+  if (harborHints.has(path)) return;
+  const link = document.createElement('link');
+  link.rel = 'modulepreload'; link.fetchPriority = 'low';
+  link.href = new URL('../' + path, import.meta.url).href;
+  document.head.appendChild(link);
+  harborHints.add(path);
+}
+function warmDockEntry() {
+  const net = navigator.connection || {};
+  if (!DOCK_ON || dock || dockLoading || document.hidden || net.saveData ||
+      /(^|-)2g$|^3g$/.test(net.effectiveType || '') || /[?&]prefetch=0/.test(location.search)) return;
+  for (const path of ['js/dock/index.js', 'js/dock/world.js', 'js/island/foot.js', 'js/island/areas/index.js',
+    'js/island/plazaTown.js', 'js/island/townkit.js']) hintHarborModule(path);
+}
 let dock = null, dockLoading = false, dockFailed = false;
 function dockLoad() { if (dock || dockLoading || dockFailed) return; dockLoading = true;
   import('./dock/index.js').then(m => m.createDock({ scene, camera, controls, renderer, ocean, islands, game, quality, canvas, islets: HARBOR_ISLETS.filter(i => i[1] < 200), getPlayer: () => player, pvp: () => pvp, sfx, fx, waveHeight, /* [v314] the canoe rides the real swell */ /* [Timothy] battery muzzle / smoke / splash */
@@ -349,11 +378,7 @@ function harborIslandTick(t) {
 let composer = null;
 if (HIGH) {
   try {
-    const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { ShaderPass }, { OutputPass }, { FXAAShader }] = await Promise.all([
-      import('three/addons/postprocessing/EffectComposer.js'), import('three/addons/postprocessing/RenderPass.js'),
-      import('three/addons/postprocessing/UnrealBloomPass.js'), import('three/addons/postprocessing/ShaderPass.js'),
-      import('three/addons/postprocessing/OutputPass.js'), import('three/addons/shaders/FXAAShader.js'),
-    ]);
+    const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { ShaderPass }, { OutputPass }, aa] = await postModules;
     // Ultra preserves HDR, bloom and SMAA; do not resolve a multisampled target between fullscreen passes.
     composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: (HI_DPR && !ULTRA) ? 0 : sceneSamples(ULTRA) })); // On High only, 2x MSAA replaces SMAA unless high DPR already provides extra samples.
     // Only the scene target needs MSAA/depth. Fullscreen post passes need neither.
@@ -378,12 +403,12 @@ if (HIGH) {
     });
     composer.addPass(vignette);
     if (ULTRA) {
-      const { SMAAPass } = await import('three/addons/postprocessing/SMAAPass.js');
+      const { SMAAPass } = aa;
       composer.addPass(new SMAAPass(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio()));
       composer.userData = { fxaa: null, bloom };
     } else {
       composer.userData = { fxaa: null, bloom }; // [perf2] MSAA replaces FXAA on HIGH (FXAA blurred the whole frame); FXAAShader still loads for ?fxaa=1
-      if (/[?&]fxaa=1/.test(location.search)) { const fxaa = new ShaderPass(FXAAShader); composer.addPass(fxaa); composer.userData.fxaa = fxaa; }
+      if (useFXAA) { const fxaa = new ShaderPass(aa.FXAAShader); composer.addPass(fxaa); composer.userData.fxaa = fxaa; }
     }
   } catch (e) { console.warn('[gfx] post-processing unavailable, rendering directly', e); composer = null; }
 }
@@ -1509,6 +1534,7 @@ async function startPvpEnter(watch = false) {
   const b = $(watch ? 'btn-spectate' : 'btn-pvp'); if (b?.disabled) return; const label = b ? b.innerHTML : ''; if (b) { b.disabled = true; b.textContent = 'LOADING…'; }
   try {
     if (!pvp) { const m = await loadPvpModule(); pvp = m.createPvp(pvpCtx); }
+    if (!watch) warmDockEntry();
     await pvp.prepare(); pvp.spectate(watch);
     startGame('pvp');
   } catch (e) { console.warn('[pvp] could not start', e); banner('PVP UNAVAILABLE', 'try again in a moment'); }
@@ -1656,7 +1682,7 @@ function fogCull() {
 }
 const ADAPT_OFF = /[?&]adapt=0/.test(location.search); // [v330 perf] read once (was a regex every frame)
 function adaptResolution() {
-  if (!ADAPT.on || game.state !== 'playing' || document.hidden || ADAPT_OFF) { ADAPT.t0 = 0; ADAPT.warm = 0; ADAPT.slow = 0; ADAPT.fast = 0; return; }
+  if (!ADAPT.on || game.state !== 'playing' || document.hidden || glLost || dockCover?.style.display === 'flex' || ADAPT_OFF) { ADAPT.t0 = 0; ADAPT.warm = 0; ADAPT.slow = 0; ADAPT.fast = 0; return; }
   const now = performance.now(); if (!ADAPT.warm) ADAPT.warm = now; if (now - ADAPT.warm < ADAPT.warmMs) return; // [perf2] loading / shader-compile hitches right after entering never count
   if (!ADAPT.t0) { ADAPT.t0 = now; ADAPT.n = 0; return; }
   ADAPT.n++;
@@ -1970,6 +1996,10 @@ function applyCamLow() {
   if (camLow) camera.setViewOffset(w, h, 0, camLowOff * h, w, h); else camera.clearViewOffset();
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
+// WebGLRenderer.setPixelRatio already resizes its drawing buffer. Repeating
+// setSize on keyboard focus, scrolling or rotation resets the canvas again.
+const viewportSize = new THREE.Vector2();
+let postWidth = 0, postHeight = 0, postRatio = 0;
 function onResize() {
   const [w, h] = viewSize();
   const root = document.documentElement.style;
@@ -1978,10 +2008,13 @@ function onResize() {
   // Re-cap on resize too (Windows scaling, fullscreen and 4K displays).
   const capped = renderPixelRatio(w, h, Math.min(renderer.getPixelRatio(), PR_WANTED), ULTRA);
   if (capped !== renderer.getPixelRatio()) renderer.setPixelRatio(capped);
-  renderer.setSize(w, h);
-  if (composer) {
-    const pr = renderer.getPixelRatio();
-    composer.setPixelRatio(pr); composer.setSize(w, h);
+  renderer.getSize(viewportSize);
+  if (viewportSize.x !== w || viewportSize.y !== h) renderer.setSize(w, h);
+  const pr = renderer.getPixelRatio();
+  if (composer && (postWidth !== w || postHeight !== h || postRatio !== pr)) {
+    if (postRatio !== pr) composer.setPixelRatio(pr);
+    if (postWidth !== w || postHeight !== h) composer.setSize(w, h);
+    postWidth = w; postHeight = h; postRatio = pr;
     composer.userData.fxaa?.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
   }
   // point sprites scale with screen height AND field of view, so portrait (wide FOV) doesn't bloat particles
@@ -2014,16 +2047,30 @@ setTimeout(() => harborResumeArm(), 0); // [no-autoreload] BANKSY t3080u "If ref
 if (DOCK_ON && !appleTouchStartup && !/[?&]prefetch=0/.test(location.search)) setTimeout(() => (window.requestIdleCallback || ((f) => setTimeout(f, 1)))(() => {
   const net = navigator.connection || {}, slow = net.saveData || /(^|-)2g$|^3g$/.test(net.effectiveType || '');
   if (slow || document.hidden) return;
-  const head = document.head, have = new Set([...document.querySelectorAll('link[rel="modulepreload"]')].map(l => l.href));
   // [v339 mobile-stability] phones: the ~140 modulepreloads go in batches of 12 per idle slice (one burst spiked fetch + compile memory on iOS)
-  const todo = []; for (const m of HARBOR_MODULES) { const href = new URL('../' + m, import.meta.url).href; if (!have.has(href)) todo.push(href); }
-  const addPre = (href) => { const l = document.createElement('link'); l.rel = 'modulepreload'; l.fetchPriority = 'low'; l.href = href; head.appendChild(l); };
-  const step = () => { if (game.state !== 'title' || dock || dockLoading || document.hidden) return; todo.splice(0, 12).forEach(addPre); if (todo.length) (window.requestIdleCallback || ((f) => setTimeout(f, 60)))(step, { timeout: 1500 }); }; step();
+  const previousHints = harborHints.size;
+  warmDockEntry();
+  let batch = 12 - (harborHints.size - previousHints);
+  const todo = [];
+  for (const m of HARBOR_MODULES) if (!harborHints.has(m)) todo.push(m);
+  const step = () => {
+    if (game.state !== 'title' || dock || dockLoading || document.hidden) return;
+    todo.splice(0, batch).forEach(hintHarborModule);
+    batch = 12;
+    if (todo.length) (window.requestIdleCallback || ((f) => setTimeout(f, 60)))(step, { timeout: 1500 });
+  };
+  step();
   if (slow || /[?&]warmart=0/.test(location.search)) return;
   const lo = quality === 'low' || isMobile, sfx2 = lo ? '_low' : '';
   const art = [`assets/island/town_kit${sfx2}.glb`, `assets/island/nature_kit${sfx2}.glb`, `assets/island/tex/lib${lo ? '_lo' : ''}.ktx2`, `assets/island/docks${sfx2}.glb`, `assets/island/battery${sfx2}.glb`, `assets/island/plaza_shops${sfx2}.glb`];
   (async () => { for (const u of art) { if (game.state !== 'title' || dock || dockLoading) return;
-    try { const r = await fetch(u, { priority: 'low', credentials: 'same-origin' }); if (r.ok) await r.arrayBuffer(); } catch {} } })();
+    try {
+      const r = await fetch(u, { priority: 'low', credentials: 'same-origin' });
+      // Fill the HTTP cache without copying the entire GLB to a JS buffer.
+      if (r.ok && r.body?.pipeTo && typeof WritableStream !== 'undefined') await r.body.pipeTo(new WritableStream());
+      else if (r.ok) await r.arrayBuffer();
+    } catch {}
+  } })();
 }, { timeout: 4000 }), 1500);
 requestAnimationFrame(frame);
 
@@ -2059,7 +2106,7 @@ const pvpCtx = { skullImg, scene, game, enemies, balls, loot, fx, sfx, get dock(
 // [ultra] graphics menu (start page + pause): AUTO / LOW / HIGH / ULTRA (desktop only), saved on this device; a reload applies it
 {
   const cur = gfxPick ? gfxPick : 'auto';
-  const rawBuild = BUILD_VERSION;
+  const rawBuild = BUILD_VERSION || document.querySelector('meta[name="pfp-build"]')?.content || '';
   const buildLabel = /^v\d+$/.test(rawBuild) ? rawBuild + ' · ' : '';
   const opts = [['auto', (nativePhone || phoneModeAuto) ? 'AUTO · PHONE' : 'AUTO'], ['low', 'LOW'], ['high', 'HIGH'], ...(isMobile ? [] : [['ultra', 'ULTRA']])];
   for (const box of [$('gfx-title'), $('gfx-pause')]) {

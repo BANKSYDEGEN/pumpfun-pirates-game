@@ -4,8 +4,10 @@
 import * as T from 'three';
 
 export const HORIZON_FOREST=Object.freeze({
-  low:Object.freeze({tile:16,min:180,max:960,cap:2400}),
-  high:Object.freeze({tile:13,min:290,max:1280,cap:3800}),
+  // The full trees can fill their batch early and start thinning at 165m.
+  // Let cards cover missing sites beyond the 86m combat buffer, even on High.
+  low:Object.freeze({tile:15,min:96,max:960,cap:2400}),
+  high:Object.freeze({tile:12,min:96,max:1280,cap:3800}),
 });
 const key=(x,z)=>x*4096+z;
 const jitter=(x,z,k)=>(((Math.imul(x,16379)^Math.imul(z,9151))+(k*0x45d9f3b))>>>0)%997/997;
@@ -97,24 +99,41 @@ export function createHorizonForest({low=false}={}){
   mesh.name='foot_trees_horizon';mesh.userData.noMerge=true;
   mesh.frustumCulled=false;mesh.castShadow=false;mesh.receiveShadow=false;mesh.count=0;mesh.visible=false;
   const m=new T.Matrix4(),p=new T.Vector3(),q=new T.Quaternion(),s=new T.Vector3(),up=new T.Vector3(0,1,0),forms=mesh.geometry.attributes.horizonForm;
+  const slots=new Array(rules.cap);
   let source=null,entries=[];
   function fill(spots,chunkFor,rendered,cx,cz){
     if(!ready){mesh.visible=false;return;}
-    if(spots!==source){entries=horizonSites(spots,rules,chunkFor);source=spots;}
-    let n=0;
-    for(const {t,chunk} of entries){
+    if(spots!==source){
+      entries=horizonSites(spots,rules,chunkFor);
+      source=spots;
+      slots.fill(null);
+    }
+    let n=0,dirty=false;
+    for(const e of entries){
       if(n===rules.cap)break;
+      const {t,chunk}=e;
       if(!chunk.mesh.visible||rendered.has(t))continue;
       const d=(t[0]-cx)**2+(t[2]-cz)**2;
       if(d<rules.min**2||d>=rules.max**2)continue;
-      const y=renderedTreeGround(chunk.mesh.geometry,t[0],t[2]);
-      if(y===null||y<1.2)continue;
-      const scale=.75+t[3]*.55,tall=.9+t[3]*.3;
-      s.set(scale,scale*tall,scale);p.set(t[0],y-.3,t[2]);q.setFromAxisAngle(up,t[3]*40);
-      m.compose(p,q,s);mesh.setMatrixAt(n,m);
-      forms.setX(n,Math.floor(t[3]*37)%3);n++;
+      // Terrain edits and LOD changes replace the geometry. Store only its
+      // id so the cache cannot keep disposed mobile chunks alive.
+      const geo=chunk.mesh.geometry;
+      if(e.groundId!==geo.id){
+        e.y=renderedTreeGround(geo,t[0],t[2]);
+        e.groundId=geo.id;
+      }
+      if(e.y===null||e.y<1.2)continue;
+      if(slots[n]!==e || mesh.instanceMatrix.array[16*n+13]!==Math.fround(e.y-.3)){
+        const scale=.75+t[3]*.55,tall=.9+t[3]*.3;
+        s.set(scale,scale*tall,scale);p.set(t[0],e.y-.3,t[2]);q.setFromAxisAngle(up,t[3]*40);
+        m.compose(p,q,s);mesh.setMatrixAt(n,m);
+        forms.setX(n,Math.floor(t[3]*37)%3);
+        slots[n]=e;dirty=true;
+      }
+      n++;
     }
-    mesh.count=n;mesh.visible=n>0;mesh.instanceMatrix.needsUpdate=true;forms.needsUpdate=true;
+    mesh.count=n;mesh.visible=n>0;
+    if(dirty){mesh.instanceMatrix.needsUpdate=true;forms.needsUpdate=true;}
   }
   return {mesh,ready:()=>ready,fill,rules};
 }

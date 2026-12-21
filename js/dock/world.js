@@ -107,6 +107,49 @@ export function createBerthEnds(root, berths, mats, outlines) {
   return { sync, clear };
 }
 
+// Walker substeps, crew, pets and the camera all sample the same static harbor
+// decks. Bin them once by conservative world bounds, then retain the exact
+// oriented floor tests and highest-surface rule for overlapping piers.
+export function createHarborDeckLookup(decks) {
+  const cells = new Map();
+  const cell = v => Math.floor(v / 16);
+  const key = (i, j) => i * 65536 + j;
+  for (const src of decks) {
+    const d = { ...src, c: Math.cos(src.yaw), s: Math.sin(src.yaw) };
+    const section = d.section;
+    // Splayed joins have offset edges instead of a centered half-width.
+    const w = section ? Math.max(Math.abs(section.minA), Math.abs(section.minB),
+      Math.abs(section.maxA), Math.abs(section.maxB)) : d.hw;
+    const rx = Math.abs(d.s) * d.hl + Math.abs(d.c) * w + .001;
+    const rz = Math.abs(d.c) * d.hl + Math.abs(d.s) * w + .001;
+    for (let i = cell(d.x - rx); i <= cell(d.x + rx); i++) {
+      for (let j = cell(d.z - rz); j <= cell(d.z + rz); j++) {
+        const k = key(i, j);
+        if (!cells.has(k)) cells.set(k, []);
+        cells.get(k).push(d);
+      }
+    }
+  }
+  return function deckAt(x, z) {
+    const nearby = cells.get(key(cell(x), cell(z)));
+    if (!nearby) return null;
+    let y = null;
+    for (const d of nearby) {
+      const dx = x - d.x, dz = z - d.z;
+      const along = dx * d.s + dz * d.c, across = dx * d.c - dz * d.s;
+      if (d.section && Math.abs(along) <= d.hl + 1e-5) {
+        // Trim only the outside edges, leaving no strip between the decks.
+        const j = d.section, t = Math.max(0, Math.min(1, (along + d.hl) / (2 * d.hl)));
+        const min = j.minA + t * (j.minB - j.minA), max = j.maxA + t * (j.maxB - j.maxA);
+        if (-across >= min + .35 && -across <= max - .35) y = Math.max(y ?? -1e9, j.ya + t * (j.yb - j.ya));
+      } else if (Math.abs(along) <= d.hl && Math.abs(across) <= d.hw - .35) {
+        y = Math.max(y ?? -1e9, d.y);
+      }
+    }
+    return y;
+  };
+}
+
 // Optional Harbor rock tops, in Harbor coordinates. Null means let the stock
 // terrain, deck and lighthouse checks handle the point exactly as before.
 export function createHarborStackWalk(sample, swim, slope, seaAt) {
@@ -231,17 +274,9 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   if (foot?.root) freezeStatic(foot.root);
   freezeStatic(quay);
   // ---- walk API (harbor coords) ----
-  const decks = layout.decks.map(d => ({ ...d, c: Math.cos(d.yaw), s: Math.sin(d.yaw) }));
+  const deckAt = createHarborDeckLookup(layout.decks);
   const SEA_SWELL = !(typeof location !== 'undefined' && /[?&]seaswell=0(&|$)/.test(location.search));
   const DECK_COLL = !(typeof location !== 'undefined' && /[?&]deckcoll=0/.test(location.search));
-  function deckAt(x, z) { let y = null; for (const d of decks) { const dx = x - d.x, dz = z - d.z, along = dx * d.s + dz * d.c, across = dx * d.c - dz * d.s;
-    if(d.section && Math.abs(along)<=d.hl+1e-5){
-      // For a measured splayed floor section, trim only the two outside
-      // edges. The shared center underneath both decks has no dead strip.
-      const j=d.section,t=Math.max(0,Math.min(1,(along+d.hl)/(2*d.hl))), lz=-across;
-      const min=j.minA+t*(j.minB-j.minA), max=j.maxA+t*(j.maxB-j.maxA);
-      if(lz>=min+.35 && lz<=max-.35)y=Math.max(y ?? -1e9,j.ya+t*(j.yb-j.ya));
-    } else if (Math.abs(along) <= d.hl && Math.abs(across) <= d.hw - 0.35) y = Math.max(y ?? -1e9, d.y); } return y; }
   const toF = layout.harborToFoot;
   const tower = foot.lighthouses?.find(g => g.userData.gallery);
   tower?.updateWorldMatrix(true, false);
@@ -308,8 +343,9 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     if (d !== null) { if (px === undefined) return false; const from = stand(px, pz); return d - from > 2.4; } // up a step / stairs ([Raul] from the water: where you float)
     const [fx, fz] = toF(x, z);
     if(openSeaOutsideTerrain(FM,x,z,fx,fz))return false;
-    if (px !== undefined && deckAt(px, pz) !== null) return foot.blocked(fx, fz) || foot.H(fx, fz) - deckAt(px, pz) > 2.4; // stepping off a deck
     if (px === undefined) return foot.blocked(fx, fz);
+    const fromDeck = deckAt(px, pz);
+    if (fromDeck !== null) return foot.blocked(fx, fz) || foot.H(fx, fz) - fromDeck > 2.4; // stepping off a deck
     const [pfx, pfz] = toF(px, pz); return foot.blocked(fx, fz, pfx, pfz);
   }
   // A companion can fly over open ocean. Use the existing spatial hash and
