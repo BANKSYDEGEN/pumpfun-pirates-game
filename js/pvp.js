@@ -1957,7 +1957,9 @@ export function createPvp(K) {
   let uiWired = false;
   function wireUi() {
     if (uiWired) return; uiWired = true;
-    $('btn-pvp-menu').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); toggleMenu(); });
+    const menuButton = $('btn-pvp-menu');
+    menuButton.addEventListener('pointerdown', (e) => e.stopPropagation());
+    menuButton.addEventListener('click', (e) => { e.stopPropagation(); if (active) toggleMenu(); });
     $('pvp-menu-close').onclick = () => toggleMenu(false);
     $('pvp-wallet').onclick = walletButton;
     $('pvp-holder-claim')?.addEventListener('click', (e) => { e.stopPropagation(); claimHolderGold(); });
@@ -1992,7 +1994,7 @@ export function createPvp(K) {
     for (const ev of ['keydown', 'pointerdown', 'touchstart', 'wheel']) addEventListener(ev, () => { if (active) markInput(); }, { passive: true, capture: true });
     for (const ev of ['pointermove', 'touchmove']) addEventListener(ev, () => { hb.moveAt = performance.now(); }, { passive: true, capture: true }); // [v99] harbor presence only (the arena AFK rule is unchanged)
     for (const ev of ['pointerdown', 'touchstart', 'mousedown']) { $('pvp-menu').addEventListener(ev, e => e.stopPropagation()); $('pvp-dead').addEventListener(ev, e => e.stopPropagation()); }
-    addEventListener('keydown', (e) => { if (!active || e.target.tagName === 'INPUT') return; if (isKey('menu', e.code)) { e.preventDefault(); toggleMenu(); } });
+    addEventListener('keydown', (e) => { if (!active || e.defaultPrevented || e.code === 'Tab' || e.target.tagName === 'INPUT') return; if (isKey('menu', e.code)) { e.preventDefault(); toggleMenu(); } });
     addEventListener('pagehide', () => leave(true));
   }
   window.PFP_OPEN_UPGRADES = () => { if (!active || where !== 'harbor') return false; $('pvp-menu')?.classList.add('hidden'); return !!openUpgradesPanel({ island: true }); }; // [Timothy] the island UPGRADE SHOP storefront (separate from SHIP SKINS) (was: the BR menu)

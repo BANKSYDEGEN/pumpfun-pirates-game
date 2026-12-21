@@ -51,7 +51,7 @@ test('v339 keybinds: weapon + inventory actions, CTX separates sea/foot Q E Spac
   assert.ok(ids.includes('inventory'));
   assert.deepEqual(binds('weapon'), ['KeyQ', '']);
   assert.deepEqual(binds('inventory'), ['KeyI', '']);
-  assert.ok(isKey('menu', 'Tab'));
+  assert.ok(!isKey('menu', 'Tab')); // Tab now navigates focus instead of opening the legacy menu
   assert.ok(!isKey('weapon', 'Tab'));
   const kb = src('js/keybinds.js');
   assert.match(kb, /firePort: 'sea'/);

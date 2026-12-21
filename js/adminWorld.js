@@ -5,7 +5,7 @@
 //     + BOX WALL / + CYLINDER (blockers '!col_*'), + PASS ZONE ('!noc_*' carves every check), move / resize / turn built-ins ('!cmod_<ob>'),
 //     🗑 REMOVE ('!cdel_<ob>' for a built-in) + ↩ RESTORE.
 // ZERO TRUST: the owner writes through the server (admin_world_put: owner-only, sanitized, pvp_terrain.pieces). The Realtime 'adm' poke
-// { k: 'env' | 'col' } carries NO values: every pirate re-reads admin_world_get from the SERVER and applies only what it says.
+// { k: 'env' | 'col' | 'aura' } carries NO values: every pirate re-reads admin_world_get from the SERVER and applies only what it says.
 import * as THREE from 'three';
 import { phaseClock, phaseName } from './skyCycle.js';
 import { escHtml } from './safe.js';
@@ -22,6 +22,7 @@ const wrap = (p) => (((Number(p) || 0) % 1) + 1) % 1;
 export const sliderToPhase = (v) => clamp(Math.round(Number(v) || 0), 0, 1000) / 1000;
 export const phaseToSlider = (p) => Math.round(wrap(p) * 1000) % 1000;
 export const phaseBadge = (p) => `${phaseClock(p)} · ${phaseName(p).toUpperCase()}`;
+const NFT_AURA_ID = '!nftaura';
 export const DEFAULT_ENV = Object.freeze({ mode: 'auto', phase: 0.5, t: 0, storm: null, bolt: 0, bt: 0 });
 /** where the sky is under an env at `now` (auto = the shared UTC clock) */
 export function envPhase(env, now = Date.now()) { const e = env || DEFAULT_ENV;
@@ -115,10 +116,32 @@ export function createWorldAdmin(o) {
   const sky = () => globalThis.__pfpSky ? { setPhase: globalThis.__pfpSky.setPhase, clearPhase: globalThis.__pfpSky.clearPhase, runFrom: globalThis.__pfpSky.cycle?.runFrom } : null;
   const skyApi = () => { const s = sky(); return s && s.runFrom ? s : null; };
   // ---- the SERVER's world -> this client (everyone) ----
-  function applyWorld(world, fromServer = true) {
+  let auraAt = -Infinity, auraSaving = false;
+  function applyAura(world, at) {
+    const stamp = Date.parse(at || '');
+    if (Number.isFinite(stamp) && stamp < auraAt) return;
+    if (Number.isFinite(stamp)) auraAt = stamp;
+    game.nftAura = world?.[NFT_AURA_ID]?.nftAura !== false;
+  }
+  async function toggleAura() {
+    if (!isOwner() || auraSaving) return false;
+    const nftAura = game.nftAura === false;
+    auraSaving = true; paintEnv();
+    try {
+      const r = await call('admin_world_put', { set: { [NFT_AURA_ID]: { nftAura } } });
+      if (!r?.ok || r.world?.[NFT_AURA_ID]?.nftAura !== nftAura) { toast('Could not save NFT aura. Try again.'); return false; }
+      applyAura(r.world, r.at);
+      send('adm', { k: 'aura' });
+      toast('NFT aura ' + (game.nftAura === false ? 'off' : 'on') + ' for everyone.');
+      return true;
+    } catch { toast('Could not save NFT aura. Try again.'); return false; }
+    finally { auraSaving = false; paintEnv(); }
+  }
+  function applyWorld(world, fromServer = true, at = null) {
     // A newer authoritative snapshot invalidates any uncommitted local drag.
     drag = null; rec2 = null;
     st.world = { ...(world || {}) };
+    if (fromServer) applyAura(st.world, at);
     const env = st.world['!env'];
     if (!(isOwner() && !st.sync && fromServer)) { // the owner in LOCAL keeps his own sky
       const e = env ? { ...DEFAULT_ENV, ...env } : { ...DEFAULT_ENV };
@@ -129,8 +152,8 @@ export function createWorldAdmin(o) {
     applyCols(); paint(); }
   function applyCols() { const FM = FMod(); if (!FM?.applyAdminColliders) return false; FM.applyAdminColliders(st.world); st.obN = FM.MAP_CIRCS().length + FM.MAP_BOXES().length; st.vizDirty = true; return true; }
   async function fetchWorld() { st.lastFetch = performance.now(); const r = await invRead('admin_world_get').catch(() => null);
-    if (r?.ok && r.world && typeof r.world === 'object') { st.at = r.at; applyWorld(r.world, true); } return r; }
-  function poke(m) { if (!m || typeof m !== 'object' || (m.k !== 'env' && m.k !== 'col')) return false; // values are never read from the poke
+    if (r?.ok && r.world && typeof r.world === 'object') { st.at = r.at; applyWorld(r.world, true, r.at); } return r; }
+  function poke(m) { if (!m || typeof m !== 'object' || (m.k !== 'env' && m.k !== 'col' && m.k !== 'aura')) return false; // values are never read from the poke
     const wait = Math.max(0, 600 - (performance.now() - st.lastFetch)); clearTimeout(st.fetchT); st.fetchT = setTimeout(() => fetchWorld(), wait + Math.random() * 250); return true; }
   // ---- owner writes ----
   let envT = 0, envPend = false;
@@ -261,7 +284,7 @@ export function createWorldAdmin(o) {
   // ---- the panel ----
   let box = null;
   function html() { return `<h4>☀️ TIME & WEATHER <button data-w="sync" class="sync">🌐 SYNC ALL: ON</button></h4>
-    <div class="tw"><p class="weather-scope" data-wb="scope"></p><div class="season"><button class="bolt" data-w="bolt">⚡ LIGHTNING</button><button data-w="storm" data-id="snow">❄ WINTER SNOW</button></div><div class="g3">${TIME_PRESETS.map(p => `<button data-w="time" data-id="${p[0]}">${p[1]}</button>`).join('')}</div>
+    <div class="tw"><div class="adm-aura"><button class="wide" type="button" data-w="aura" aria-pressed="true">NFT AURA: ON</button><p class="weather-scope">Applies to everyone, even when weather is Local Only.</p></div><p class="weather-scope" data-wb="scope"></p><div class="season"><button class="bolt" data-w="bolt">⚡ LIGHTNING</button><button data-w="storm" data-id="snow">❄ WINTER SNOW</button></div><div class="g3">${TIME_PRESETS.map(p => `<button data-w="time" data-id="${p[0]}">${p[1]}</button>`).join('')}</div>
       <div class="sl"><input type="range" min="0" max="999" step="1" data-wi="time" aria-label="time of day"><span class="badge" data-wb="time">12:00 · SUNNY</span></div>
       <button class="wide" data-w="freeze">⏸ FREEZE TIME</button>
       <div class="g3">${STORM_PRESETS.map(p => `<button data-w="storm" data-id="${p[0]}">${p[1]}</button>`).join('')}</div>
@@ -283,6 +306,7 @@ export function createWorldAdmin(o) {
     const ts = q('[data-wi="time"]'); if (ts && document.activeElement !== ts) ts.value = String(phaseToSlider(ph)); const tb = q('[data-wb="time"]'); if (tb) tb.textContent = phaseBadge(ph) + (e.mode === 'run' ? ' ▶' : e.mode === 'hold' ? ' ⏸' : '');
     const fz = q('[data-w="freeze"]'); if (fz) { fz.textContent = freezeLabel(e); fz.classList.toggle('on', e.mode === 'hold'); }
     const ss = q('[data-wi="storm"]'), cur = e.storm ?? (game.storm || 0); if (ss && document.activeElement !== ss) ss.value = String(Math.round(cur * 100)); const sb = q('[data-wb="storm"]'); if (sb) sb.textContent = sa === 'snow' ? '❄ WINTER SNOW' : e.storm === null || e.storm === undefined ? `STORM AUTO · ${Math.round(cur * 100)}%` : `STORM ${Math.round(e.storm * 100)}%`;
+    const aura = q('[data-w="aura"]'); if (aura) { const on = game.nftAura !== false; aura.disabled = auraSaving || !isOwner(); aura.textContent = auraSaving ? 'SAVING NFT AURA…' : 'NFT AURA: ' + (on ? 'ON' : 'OFF'); aura.setAttribute('aria-pressed', String(on)); aura.classList.toggle('on', on); }
     const sy = q('[data-w="sync"]'); if (sy) { sy.textContent = st.sync ? '🌐 SYNC ALL: ON' : '📍 LOCAL ONLY'; sy.classList.toggle('on', st.sync); sy.setAttribute('aria-pressed',String(st.sync)); }
     const scope=q('[data-wb="scope"]'), text=st.sync ? 'Changes are shared with players.' : 'Preview on this device only.';
     if(scope&&scope.textContent!==text)scope.textContent=text;
@@ -321,6 +345,7 @@ export function createWorldAdmin(o) {
     }
     paintSel(); paintRest(); paintDrag(); }
   function click(b) { const w = b.dataset.w, id = b.dataset.id;
+    if (w === 'aura') return toggleAura();
     if (w === 'sync') { st.sync = !st.sync; toast(st.sync ? '🌐 SYNC ALL · every pirate sees your sky' : '📍 LOCAL · only your screen'); if (st.sync) setEnv(st.env, true); else paintEnv(); return; }
     if (w === 'time') return setEnv(envStep(st.env, { k: 'time', id }));
     if (w === 'freeze') return setEnv(envStep(st.env, { k: 'freeze' }));
@@ -350,9 +375,10 @@ export function createWorldAdmin(o) {
     if (f) { if (removal || !canEdit()) return; const rec = selRec(); if (!rec) return; const n = editShape(rec, f, el.value); if (final) setSel(n); else liveSet(n); } }
   // ---- per frame ----
   let lastObCheck = 0, lastViz = 0;
-  function frame(now) { const FM = FMod(); if (!FM) return;
+  function frame(now) {
+    if (now - st.lastFetch > 60000 && (dock()?.on || (game.mode === 'pvp' && game.state === 'playing'))) fetchWorld();
+    const FM = FMod(); if (!FM) return;
     if (now - lastObCheck > 2000) { lastObCheck = now; const n = FM.MAP_CIRCS().length + FM.MAP_BOXES().length; if (n !== st.obN && Object.keys(st.world).length) applyCols(); }   // area kits add colliders late
-    if (now - st.lastFetch > 60000 && dock()?.on) fetchWorld();
     if (isOwner()) { if (st.show || G.root?.visible) { const me = meFoot(); if (me && (st.vizDirty || !G.at || Math.hypot(me.x - G.at.x, me.z - G.at.z) > 10 || now - lastViz > 1500)) { lastViz = now; rebuildViz(me); } }
       if (box && now - (frame._p || 0) > 500) { frame._p = now; paintEnv(); } } }
   return { st, cancelDrag, cancelRemoval, leaveCollisionEdit, fetchWorld, applyWorld, poke, mount, mountCols, paint, click, input, frame, add, remove, restore, setEnv, envStep: (a) => setEnv(envStep(st.env, a)), bolt, selRec, select: (s) => { st.sel = s; st.vizDirty = true; paint(); }, flush: () => Promise.all([flushEnv(), flushCols()]), viz: G, pickAt };

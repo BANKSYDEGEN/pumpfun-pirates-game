@@ -1,3 +1,4 @@
+import { ON_PORTAL } from '../config.js';
 import { createPortableFishing } from './portableFishing.js';
 import { createPortableFishingHud } from './portableFishingHud.js';
 import { confirmedRod, confirmedRodOwned } from '../collectionAuthority.js';
@@ -37,6 +38,7 @@ import { createCrouchInput } from '../onfoot/crouchInput.js';
 import { getLocalGear, gearToWire } from '../pirateGear.js';
 import { loadPirate } from '../onfoot/pirate.js';
 import { createFootNet } from '../onfoot/net.js';
+import { createNftAura } from './nftAura.js';
 import { createBerthSigns, berthOccupantRawName } from './berthSigns.js'; // [berth-signs] captain name over each occupied berth
 import { locatePoint } from '../islandGeography.js'; // [map-streets] HUD callout
 import { showEmote } from '../emotes.js'; // [Raul emotes] the 2-tab test channel's bubbles
@@ -81,7 +83,7 @@ import { createRookCTF } from './rookCTF.js';
 import { buildSafeZoneMarks, buildDockBoundaryBuoys } from './safeZoneMarks.js'; // [backpack-pvp] sanctuary lanterns
 import { tickIsleSafe, graceLeft, SAFEZONES_ON, SAFE_GRACE_S, insideSafeZoneH, zoneAtH, isInsideColiseumH } from '../island/safeZones.js'; // [backpack-pvp]
 import { createCrewFight } from '../onfoot/crewFight.js'; // [backpack-pvp] t1706u crew mirror your attack on THEIR crew
-import { ownerAllSkins, shopCache, accountInfo, invApi } from '../pvpSave.js'; // [backpack-pvp] BANKSY unlimited
+import { ownerAllSkins, shopCache, accountInfo, invApi, walletSession } from '../pvpSave.js'; // [backpack-pvp] BANKSY unlimited
 
 const CSS = `
 #dk-safe{position:fixed;left:50%;top:calc(var(--safe-t,0px) + 54px);transform:translateX(-50%);z-index:7;pointer-events:none;font:22px 'Just Another Hand',cursive;letter-spacing:.06em;color:#7cff6b;background:rgba(22,22,22,.72);border:2px solid #7cff6b;border-radius:999px;padding:2px 14px 0;white-space:nowrap;display:none}
@@ -210,6 +212,12 @@ export async function createDock(ctx) {
   // [v105] setLocalGear (js/pirateGear.js) re-dresses the local pirate itself (loadPirate local: true)
   const stands=coliseumSpectators(layout);
   const fnet = createFootNet({ scene, low: LOW, world, docking, getCamera: () => camera, crewSeats: stands.seatsFor, spectatorRoster: stands });
+  let auraWallet='', auraWalletRead=-Infinity;
+  addEventListener('pfp-xp-identity',()=>{auraWalletWritten();});
+  function auraWalletWritten(){auraWallet=walletSession()?.wallet||'';auraWalletRead=performance.now();}
+  const nftAura=createNftAura({low:LOW,local:()=>pirate.object,peers:()=>fnet.peers,net:myId,
+    wallet:()=>{if(performance.now()-auraWalletRead>=3000)auraWalletWritten();return auraWallet;},
+    room:()=>ctx.pvp()?.harborInstance||'',enabled:()=>!ON_PORTAL&&game.nftAura!==false,call:invApi});
   const signs = createBerthSigns({ scene, berths: layout.berths, low: LOW }), peerNames = new Map();
   const berthNameForSign = b => berthOccupantRawName(b, docking, ctx.pvp()?.name, peerNames); // [berth-signs] peer id -> last synced name
   // [v335] BANKSY t1785u: the 3D street signs are removed (the 8 junction posts are gone)
@@ -785,7 +793,7 @@ export async function createDock(ctx) {
   function setOn(v) {
     if (v === on) return; on = v; world.root.visible = v;
     setZone(v || viewing);
-    if (!v) { ctf?.exit(); tavern?.reset(); if(deckWalk) stopDeckWalk(); deckReturn=false; digVisual.clear(); imap.clearPin(); buildingMarker.clear(); casinoUi?.close?.(); canoe?.clearAll?.(P()); shipHull?.clear?.(); houses?.clear?.(); lootBags?.clear?.(); isleSafeTag.style.display = 'none'; skinPick.close(); imap.close(); radarEl?.classList.remove('isle-tap'); if (onFoot) goAboard(true); docking.release(); world.berthEnds?.clear(); fnet.clear(); signs.clear(); peerNames.clear(); safeTag.style.display = 'none'; setActs(null, null); closeBoard(); squadHall?.close?.(); battery?.clear(); battle?.clear(); }
+    if (!v) { nftAura.clear(); ctf?.exit(); tavern?.reset(); if(deckWalk) stopDeckWalk(); deckReturn=false; digVisual.clear(); imap.clearPin(); buildingMarker.clear(); casinoUi?.close?.(); canoe?.clearAll?.(P()); shipHull?.clear?.(); houses?.clear?.(); lootBags?.clear?.(); isleSafeTag.style.display = 'none'; skinPick.close(); imap.close(); radarEl?.classList.remove('isle-tap'); if (onFoot) goAboard(true); docking.release(); world.berthEnds?.clear(); fnet.clear(); signs.clear(); peerNames.clear(); safeTag.style.display = 'none'; setActs(null, null); closeBoard(); squadHall?.close?.(); battery?.clear(); battle?.clear(); }
     syncDockHud();
     harborExtras(v || viewing); // [v330] t1754u
   }
@@ -1326,6 +1334,7 @@ export async function createDock(ctx) {
     mm?.tick(dt, onFoot && !shipHull?.inHull); // [v349 money-makers]
     if (onFoot) lootBags?.tick?.(dt, { walker: walker.w }); // [backpack-pvp]
     fnet.tick(dt);
+    nftAura.tick(on&&inHarbor(),camera);
     ctf?.tick(on&&inHarbor());
     tavern?.after(dt);
     stands.drawOverflow(scene, camera, myId(), fnet.peers);

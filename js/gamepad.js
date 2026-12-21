@@ -130,9 +130,9 @@ export function keyFor(n, binds = () => []) {
     case 'firePort': return pick('firePort', ['KeyE']); case 'fireStar': return pick('fireStar', ['KeyE']);
     case 'sailUp': return pick('sailUp', ['MouseR', 'MouseM', 'Mouse4', 'Mouse5']); case 'sailDown': return pick('sailDown', ['MouseR', 'MouseM', 'Mouse4', 'Mouse5']);
     case 'left': case 'right': case 'anchor': case 'camera': case 'map': case 'jump': case 'sprint': case 'crouch': return pick(n, ['MouseR', 'MouseM', 'Mouse4', 'Mouse5']);
-    case 'menu': return pick('menu') || 'Tab'; case 'shop': return pick('shop');
+    case 'shop': return pick('shop');
     case 'pause': case 'back': return 'Escape';
-    case 'promptA': return 'KeyE'; case 'attack': return 'KeyR'; case 'team': return 'KeyG'; case 'emote': return 'KeyT'; case 'weapon': return 'KeyQ'; // [v339] Tab = menu; Q = cycle weapon
+    case 'promptA': return 'KeyE'; case 'attack': return 'KeyR'; case 'team': return 'KeyG'; case 'emote': return 'KeyT'; case 'weapon': return 'KeyQ'; // Q = cycle weapon
     case 'specFollow': return 'KeyF'; case 'specLeader': return 'KeyL'; case 'specOverview': return 'KeyO'; case 'specHud': return 'KeyH'; case 'specPrev': return 'KeyQ'; case 'specNext': return 'Period'; case 'specBoard': return 'Tab';
     default: return '';
   }
@@ -316,6 +316,7 @@ export function initGamepad(opts = {}) {
     if (n === 'ads') { D?.ads?.(down); return; }
     if (n === 'swap') { if (down) D?.tps?.()?.swap?.(); return; }
     if (n === 'camBehind') { if (down) D?.camBehind?.(); return; }
+    if (n === 'menu') { if (down) document.getElementById('btn-pvp-menu')?.click(); return; }
     if (n === 'inventory') { if (down) { if (D?.posed?.()) D.standUp?.(); else document.getElementById('tm-btn')?.click(); } return; } // [bed-desk] B = GET UP while lying / seated
     if (n === 'hideHud') { if (down) toggleHudHidden(); return; } // [gold-hud]
     if (n === 'invite') { if (down) D?.openInvites?.(); return; } // [invite-discreet] VIEW → expand the under-inventory invite pill

@@ -7,9 +7,9 @@ export const ACTIONS = [
   ['anchor', 'Anchor', ['Space', '']], ['camera', 'Reset camera', ['KeyC', '']], ['shop', 'Shop', ['KeyU', 'KeyB']],
   ['sprint', 'Sprint (on foot, hold)', ['ShiftLeft', 'ShiftRight']],
   ['crouch', 'Crouch / slide while sprinting', ['ControlLeft', '']],
-  ['menu', 'Battle Royale menu', ['Tab', '']], ['pause', 'Pause', ['KeyP', '']], ['sound', 'Sound on/off', ['KeyN', '']], ['full', 'Fullscreen', ['KeyF', '']],
+  ['menu', 'Battle Royale menu', ['', '']], ['pause', 'Pause', ['KeyP', '']], ['sound', 'Sound on/off', ['KeyN', '']], ['full', 'Fullscreen', ['KeyF', '']],
   ['map', 'Island map (harbor)', ['KeyM', '']], ['jump', 'Jump (on foot)', ['Space', '']], // [v106] M = map (sound moved to N), Space = jump on foot
-  ['weapon', 'Switch weapon (on foot)', ['KeyQ', '']], ['inventory', 'Inventory (harbor)', ['KeyI', '']], // [v339] Tab = menu only; Q cycles weapon on foot (sea Q = firePort via CTX); I = inventory
+  ['weapon', 'Switch weapon (on foot)', ['KeyQ', '']], ['inventory', 'Inventory (harbor)', ['KeyI', '']], // Q cycles weapon on foot (sea Q = firePort via CTX); I = inventory
 ];
 // [v106]/[v339] actions that only ever fire in one mode can share a key with the other mode (Space: anchor at sea, jump on foot; Q: firePort at sea, weapon on foot; E: fireStar at sea, prompt on foot)
 const CTX = { anchor: 'sea', firePort: 'sea', fireStar: 'sea', jump: 'foot', sprint: 'foot', crouch: 'foot', weapon: 'foot' };
@@ -19,9 +19,10 @@ const KEY = 'pfp_keys_v1', RESERVED = new Set(['Escape', 'MouseL']); // left cli
 export const MOUSE_CODES = ['MouseL', 'MouseM', 'MouseR', 'Mouse4', 'Mouse5'];
 export const mouseCode = (button) => MOUSE_CODES[button] || '';
 const defaults = () => Object.fromEntries(ACTIONS.map(([id, , d]) => [id, [...d]]));
+const allowed = (id, code) => !RESERVED.has(code) && !(id === 'menu' && code === 'Tab');
 let map = defaults();
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) {
-  for (const id in map) if (Array.isArray(s[id])) map[id] = [0, 1].map(i => typeof s[id][i] === 'string' && !RESERVED.has(s[id][i]) ? s[id][i] : '');
+  for (const id in map) if (Array.isArray(s[id])) map[id] = [0, 1].map(i => typeof s[id][i] === 'string' && allowed(id, s[id][i]) ? s[id][i] : '');
   // saved binds stay; the new mouse defaults only fill an EMPTY slot, and only if no other action already uses that button
   const used = new Set(Object.values(map).flat());
   for (const [id, , d] of ACTIONS) d.forEach((c, i) => { if (c.startsWith('Mouse') && !map[id][i] && !used.has(c)) { map[id][i] = c; used.add(c); } });
@@ -37,9 +38,9 @@ export const binds = (id) => map[id] || [];
 export const isKey = (id, code) => !!code && (map[id] || []).includes(code);
 export const held = (id, keys) => (map[id] || []).some(c => c && keys[c]);
 export function setBind(id, slot, code) {
-  if (!map[id] || RESERVED.has(code)) return false;
+  if (!map[id] || !allowed(id, code)) return false;
   const old = map[id][slot];
-  for (const k in map) for (let i = 0; i < 2; i++) if (map[k][i] === code && !(k === id && i === slot) && clash(k, id)) map[k][i] = old || ''; // swap with the action that had it
+  for (const k in map) for (let i = 0; i < 2; i++) if (map[k][i] === code && !(k === id && i === slot) && clash(k, id)) map[k][i] = old && allowed(k, old) ? old : ''; // swap with the action that had it
   map[id][slot] = code; save(); return true;
 }
 export function resetBinds() { map = defaults(); save(); }

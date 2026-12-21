@@ -126,6 +126,9 @@ const CSS = `
 #pfp-admin .adm-tabs button{border:1px solid transparent;border-radius:8px;padding:7px 1px;background:none;color:#deceaa;font:600 12px system-ui;cursor:pointer;min-height:36px}
 #pfp-admin .adm-tabs button[aria-selected="true"]{background:#31270f;border-color:#d9a93c88;color:#ffe498}
 #pfp-admin button:focus-visible,#pfp-admin input:focus-visible,#pfp-admin select:focus-visible{outline:2px solid #9de1e7;outline-offset:2px}
+#pfp-admin .adm-shoplinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 12px}
+#pfp-admin .adm-shoplinks button{white-space:normal;overflow-wrap:anywhere;min-height:40px}
+#pfp-admin .adm-aura{margin-bottom:10px;border-bottom:1px solid #d9a93c40;padding-bottom:6px}
 #pfp-admin .adm-note{margin:8px 0 3px;padding:8px 10px;border-left:2px solid #d9a93c77;background:#2a231a;color:#e1d0ac;font:12px/1.4 system-ui}
 #pfp-admin .tw .season{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0 8px}
 #pfp-admin .tw .weather-scope{color:#addce2;font-size:12px;line-height:1.4;margin:0 0 6px}
@@ -184,6 +187,9 @@ html.pfp-frozen body:after{content:'';position:fixed;inset:0;pointer-events:none
 #pfp-admin .spd-label{font-size:10px;min-width:76px;letter-spacing:.02em}
 #pfp-admin .spd button{min-height:34px}
 #pfp-admin .spd button.on,#pfp-admin .tw button.on{background:#e3b96a;color:#181b1a}
+#pfp-admin .adm-shoplinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 12px}
+#pfp-admin .adm-shoplinks button{white-space:normal;overflow-wrap:anywhere;min-height:40px}
+#pfp-admin .adm-aura{margin-bottom:10px;border-bottom:1px solid #d9a93c40;padding-bottom:6px}
 #pfp-admin .adm-note{background:#c5a27113;border-color:#c5a27188;margin-top:10px}
 #pfp-admin .tw,#pfp-admin .pk,#pfp-admin .spawn-browser,#pfp-admin .spawn-detail,#pfp-admin .spawn-upgrade{background:#11191d;border:1px solid #b7985d40;border-radius:12px;padding:11px;margin-top:9px}
 #pfp-admin .tw button{padding:9px 4px;min-height:36px}
@@ -241,6 +247,13 @@ html.pfp-frozen body:after{content:'';position:fixed;inset:0;pointer-events:none
  #pfp-admin .spawn-card{min-height:66px}
 }
 `;
+
+const ADMIN_SHOPS = Object.freeze({
+  clothes: Object.freeze({ vendor: 'clothes', tab: 'gear' }),
+  accessories: Object.freeze({ vendor: 'accessories', tab: 'gear' }),
+  crew: Object.freeze({ vendor: 'crew', tab: 'wardrobe' }),
+  ships: Object.freeze({ vendor: 'ships', tab: 'skins' }),
+});
 
 export function initAdminMenu(ctx) {
   if (!ADMIN_ON || typeof document === 'undefined') return null;
@@ -321,7 +334,7 @@ export function initAdminMenu(ctx) {
   setTimeout(() => WA.fetchWorld().catch(() => {}), 1500);
   try { Object.defineProperty(window, 'PFP_WORLD_ADMIN', { value: () => (st.owner ? WA : null), configurable: false }); } catch {}   // [v365 t1942u] the 🛠️ BUILD menu's 🧱 COLLISIONS panel (owner only)
   ADM.onPoke = (m, from) => {
-    if (m && typeof m === 'object' && !m.t && (from == null || isNetId(from)) && WA.poke(m)) return; // { k: 'env' | 'col' } for everyone: re-read the server, never the poke
+    if (m && typeof m === 'object' && !m.t && (from == null || isNetId(from)) && WA.poke(m)) return; // { k: 'env' | 'col' | 'aura' } for everyone: re-read the server, never the poke
     if (!m || typeof m !== 'object' || m.t !== myNet()) return; // only pokes naming ME; the server decides everything
     if (from && !isNetId(from)) return;
     if (m.k === 'chk') checkMine(); else if (m.k === 'inv') refreshMyPockets();
@@ -428,7 +441,7 @@ export function initAdminMenu(ctx) {
       <div class="spawn-mode adm-item-tabs" hidden role="group" aria-label="Item tools"><button class="act" data-a="smode" data-mode="browse" aria-pressed="true">Catalog & spawn</button><button class="act" data-a="smode" data-mode="upgrades" aria-pressed="false">Max upgrades</button></div>
       <div class="bd">
         <section id="adm-world" data-page="world" role="tabpanel" aria-labelledby="adm-tab-world">
-          <div class="adm-intro"><b>World controls</b><p>Set the time, weather and season. Switch sync off for a local preview.</p></div><div class="wa"></div>
+          <div class="adm-intro"><b>World controls</b><p>Set the time, weather and season. Switch sync off for a local preview.</p></div><div role="group" aria-label="Shop shortcuts" class="adm-shoplinks"><button class="act" type="button" data-a="shop" data-shop="clothes">Clothing</button><button class="act" type="button" data-a="shop" data-shop="accessories">Accessories</button><button class="act" type="button" data-a="shop" data-shop="crew">Crew</button><button class="act" type="button" data-a="shop" data-shop="ships">Ship Skins</button></div><div class="wa"></div>
           <p class="adm-note"><b>Collision tools:</b> go ashore, then open Settings → Build Mode → Collisions.</p>
         </section>
         <section id="adm-powers" data-page="powers" role="tabpanel" aria-labelledby="adm-tab-powers" hidden>
@@ -634,6 +647,25 @@ export function initAdminMenu(ctx) {
     if(si==='pf'){st.pf=e.target.value.slice(0,80);paintRoster();return;}
     return onInput0(e); }
   function onInput0(e) { if (e.target.dataset.wi || e.target.dataset.wf) return WA.input(e.target, e.type === 'change'); const i = e.target.dataset.i; if (i === 'filter') { st.filter = e.target.value.slice(0, 40); const pos = e.target.selectionStart; paintPocket(); const n = panel.querySelector('[data-i="filter"]'); n?.focus(); n?.setSelectionRange(pos, pos); } else if (i === 'sel') st.sel = e.target.value; }
+  let shopOpening = false, shopIdentity = 0;
+  addEventListener('pfp-xp-identity', () => { shopIdentity++; });
+  async function openAdminShop(key) {
+    const spec = Object.hasOwn(ADMIN_SHOPS, key) && ADMIN_SHOPS[key];
+    if (!st.owner || !spec || shopOpening) return false;
+    const inHarbor = () => pvp()?.where === 'harbor' && !pvp()?.spectating && !!dock()?.on;
+    if (!inHarbor()) { toast('Shop shortcuts are available in Harbor.'); return false; }
+    shopOpening = true; const identity = shopIdentity;
+    try {
+      const owner = mockOn ? { ok: true, owner: true } : await call('admin_status');
+      if (!st.owner || identity !== shopIdentity || !inHarbor()) return false;
+      if (!owner?.ok || owner.owner !== true) { toast('Shop shortcuts require the owner account.'); return false; }
+      if (!(await window.openShop?.({ ...spec, from: 'island' }))) { toast('The shop is offline. Try again.'); return false; }
+      if (identity !== shopIdentity || !inHarbor()) { window.closeShop?.(); return false; }
+      setOpen(false);
+      return true;
+    } catch { toast('The shop is offline. Try again.'); return false; }
+    finally { shopOpening = false; }
+  }
   async function onClick(e) {
     if (e.target.closest('[data-a="portal"]') && st.owner) {
       setOpen(false);
@@ -658,6 +690,7 @@ export function initAdminMenu(ctx) {
     if (b.dataset.ms) return setMovementPower(b.dataset.ms, +b.dataset.mv);
     if (b.dataset.s) { ADM.noclipMul = +b.dataset.s; return paint(); }
     const a = b.dataset.a, row = b.closest('.pl'), net = row?.dataset.net, p = net ? st.roster.find(r => r.net === net) : null;
+    if (a === 'shop') return openAdminShop(b.dataset.shop);
     if (a === 'x') return setOpen(false);
     if (a === 'tab') return switchTab(b.dataset.tab);
     if (a === 'min') {

@@ -23,6 +23,7 @@ import { lootAction, LOOT_ACTIONS } from "./loot.ts"; // [backpack-pvp] migratio
 import { islandAction, ISLAND_ACTIONS } from "./island.ts"; // [v349 money-makers] migration 053: bounties, coliseum, crates, gathering, cottage rum
 import { friendAction, FRIEND_ACTIONS } from "./friends.ts";
 import { petAction, PET_ACTIONS, petLevel, PET_SELL_PER_LV } from "./pets.ts"; // [pets R1] migration 058 // [v356 friends] migration 054: friend requests, list + presence, join
+import { nftAuraAction } from "./nftAura.ts";
 import { pulseAction } from "./pulse.ts"; // [scale-free] batched fr_list + squad_invites + admin beat + walks
 import { joinGateAction } from "./joinGate.ts"; // [join-queue] title-screen world cap
 import { xpAction, XP_ACTIONS, awardPvpKillXp, awardTreasureMapXp } from "./xp.ts"; // [xp-prestige] account XP + player Prestige (flag-gated)
@@ -380,6 +381,7 @@ Deno.serve(async (req) => {
         const r = Array.isArray(data) ? data[0] : data;
         return json(200, { rank: r?.rank == null ? null : Number(r.rank), kills: Number(r?.kills ?? 0), deaths: Number(r?.deaths ?? 0) });
       }
+      case "nft_aura": return await nftAuraAction({ db, whoAmI, json }, b);
       case "holder": {
         const wallet = await sessionWallet(b.token); if (!wallet) return json(401, { error: "signed out" });
         const h = await holderStatus(wallet), day = indyDay();
