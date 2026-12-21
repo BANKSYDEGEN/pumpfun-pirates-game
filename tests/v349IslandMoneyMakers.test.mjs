@@ -57,11 +57,11 @@ test('5. spice plot stages (~13 min), still (~15 min, 25g mash or homegrown = Re
 });
 
 // ---------------- one price list: client = migration 053 = Edge copy ----------------
-test('island goods: catalog rows == migration 053 seed == island.ts ISLAND_PRICES', () => {
+test('island goods: catalog rows == migration 053 seed plus tavern premium == island.ts ISLAND_PRICES', () => {
   const rows = IG.islPriceRows().map(r => r.join('|')).sort();
   const sql = [...noComments(MIG).matchAll(/\('(isl:[a-z_]+)', '(fish|antiques|rum)', (\d+)\)/g)].map(m => `${m[1]}|${m[2]}|${m[3]}`).sort();
-  const ts = [...EDGE.matchAll(/\["(isl:[a-z_]+)", "(fish|antiques|rum)", (\d+)\]/g)].map(m => `${m[1]}|${m[2]}|${m[3]}`).sort();
-  assert.equal(rows.length, 16); assert.deepEqual(sql, rows); assert.deepEqual(ts, rows);
+  const ts = [...EDGE.matchAll(/\["(isl:[a-z_]+)", "(fish|antiques|rum|tavern)", (\d+)\]/g)].map(m => `${m[1]}|${m[2]}|${m[3]}`).sort();
+  assert.equal(rows.length, 18); assert.deepEqual(sql, rows.filter(r=>!r.includes("|tavern|"))); assert.deepEqual(ts, rows);
   const items = [...noComments(MIG).matchAll(/\('(isl:[a-z_]+)', '(crab|dive|mine|plot|still)'\)/g)].map(m => `${m[1]}|${m[2]}`).sort();
   assert.deepEqual(items, Object.entries(IG.ISLAND_GOODS).map(([id, g]) => `isl:${id}|${g.src}`).sort());
   for (const [id] of Object.entries(IG.ISLAND_GOODS)) assert.match(IG.islKey(id), IG.ISL_KEY_RE);

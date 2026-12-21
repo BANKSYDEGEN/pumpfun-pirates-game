@@ -1,3 +1,5 @@
+import { LANDING_ON, LANDING_Y, VENDOR, LADDER, FISH_PATHS } from './gillySite.js';
+import { registerFishery, buildFishery } from './gillyLanding.js';
 // [island-rework] AREA 4: FRESHWATER LAGOON (central lake under the falls). Plan: docs/island_rework/PLAN.md §1.4
 //   - fishing dock on the south shore: cast, wait for the bite, REEL IN in the window; 8 species -> fish journal (cosmetic, local)
 //   - Grandpa Gill (NPC) at the dock: your journal + biggest catch; the fish market (gold) waits on BANKSY (flags.js)
@@ -56,11 +58,11 @@ const st = { mode: 'idle', t0: 0, tb: 0, token: 0, bob: null };                 
 export default {
   id: 'lagoon', name: 'Freshwater Lagoon', rect: [-295, -115, -280, -55],
   terrain: { pads: [[GROTTO.x0, GROTTO.x1, GROTTO.z0, GROTTO.z1, GROTTO.y]],
-    paths: [{ id: 'fish_approach', pave: true, maxGrade: 0.32, hw: 3.4, pts: [
+    paths: LANDING_ON ? FISH_PATHS : [{ id: 'fish_approach', pave: true, maxGrade: 0.32, hw: 3.4, pts: [
       [-260, -58.6], [-245, -59.5], [-230, -60.8], [-216, -62.0], [-205, -62.5],
     ]}] },
   register(h) {
-    const { H } = h; DOCK_Y = Math.max(H(DOCK.x, DOCK.z0), LAKE.y + 1.3);
+    const { H } = h; DOCK_Y = LANDING_ON ? LANDING_Y : Math.max(H(DOCK.x, DOCK.z0), LAKE.y + 1.3);
     h.addDeck({ id: 'lagoon_dock', x: DOCK.x, z: (DOCK.z0 + DOCK.z1) / 2, hw: DOCK.hw, hl: Math.abs(DOCK.z1 - DOCK.z0) / 2 + 0.5, yaw: 0, y: DOCK_Y });
     // stepping stones: shore -> radius 50 arc round the west / north rim -> through the falls -> the grotto
     const a0 = Math.atan2(ENTRY[1] - LAKE.z, ENTRY[0] - LAKE.x), a1 = Math.atan2(GROTTO.z1 - 1 - LAKE.z, (GROTTO.x0 + GROTTO.x1) / 2 - LAKE.x), R = 51.5, pts = [];
@@ -70,10 +72,12 @@ export default {
     const y0 = H(ENTRY[0], ENTRY[1]); STONES = pts.map(([x, z], i) => ({ x, z, r: 1.35, y: Math.max(GROTTO_STONE_Y, y0 - i * 0.3) }));
     for (let i = STONES.length - 4; i < STONES.length; i++) STONES[i].y = Math.min(GROTTO.y, STONES[i].y + (GROTTO.y - GROTTO_STONE_Y) * (i - STONES.length + 4) / 3);
     STONES.forEach((s, i) => h.addDeck({ id: 'lagoon_stone_' + i, x: s.x, z: s.z, r: s.r, y: s.y }));
-    h.poi('lagoon_dock', "Grandpa Gill's fishing dock", DOCK.x, DOCK.z0, { clear: 14 });
+    h.poi('lagoon_dock', "Gilly’s Fishing Supply & Pier", DOCK.x, DOCK.z0, { clear: 14 });
     h.poi('lagoon_grotto', 'Grotto behind the falls', (GROTTO.x0 + GROTTO.x1) / 2, GROTTO.z0 + 4, { clear: 12 });
     h.poi('lagoon_stones', 'Stepping stones', ENTRY[0], ENTRY[1], { clear: 10 });
-    h.addCirc(GILL.x, GILL.z, 0.6); h.addCirc(DOCK.x + 3.2, DOCK.z0 + 2.2, 0.7); // Gill + his barrels
+    h.addCirc(GILL.x, GILL.z, 0.6); // the journal stays in front of the same fisherman
+    if (LANDING_ON) registerFishery(h);
+    else h.addCirc(DOCK.x + 3.2, DOCK.z0 + 2.2, 0.7);
     // The rear and side walls of the grotto vault are solid, but the mouth
     // behind the curtain is the intended stepping-stone route. Bound the
     // wall footprints in height so they do not block the hill above.
@@ -86,7 +90,7 @@ export default {
     h.INTERACT.push({ id: 'lagoon_fish', area: 'lagoon', x: DOCK.x, z: DOCK.z1 + 1.2, r: 2.6, label: 'E · CAST' });
     h.INTERACT.push({ id: 'lagoon_gill', area: 'lagoon', x: GILL.x, z: GILL.z + 1.4, r: 2.6, label: 'E · GRANDPA GILL' });
     // Separate store counter from Gill’s story/journal waypoint.
-    h.INTERACT.push({ id: 'lagoon_gilly_shop', area: 'lagoon', x: DOCK.x, z: DOCK.z0 + 3, r: 1.8, label: 'E · GILLY’S FISHING SHOP' });
+    h.INTERACT.push({ id: 'lagoon_gilly_shop', area: 'lagoon', x: LANDING_ON ? VENDOR[0] : DOCK.x, z: LANDING_ON ? VENDOR[1] : DOCK.z0 + 3, r: 1.8, label: 'E · GILLY’S FISHING SHOP' });
     h.INTERACT.push({ id: 'lagoon_grotto', area: 'lagoon', x: -206, z: GROTTO.z0 + 4, r: 2.6, y: GROTTO.y, yReach: 1.20, label: 'E · OPEN THE CHEST' });
     registerSummit(h);
   },
@@ -117,7 +121,7 @@ export default {
     });
     };
     if(GILL_DOCK_ON)k.visualSection('gill_legacy_dock',legacy);else legacy();
-    const dk=new Kit();const design=GILL_DOCK_ON?gillTimber(dk,{DOCK,DOCK_Y,GILL,H,LAKE,low}):null;
+    const dk=new Kit();const design=LANDING_ON?{lamps:[]}:GILL_DOCK_ON?gillTimber(dk,{DOCK,DOCK_Y,GILL,H,LAKE,low}):null;
     // stepping stones (flat-topped chunky rocks)
     STONES.forEach((s, i) => { const g = jitter(cyl(s.r, s.r * 1.15, 1, 7), 0.12, i); W(k, g, i % 2 ? C.STONE : 0xa8a196, M(s.x, s.y - 0.5, s.z, hash(i, 2) * 6), true);
       W(k, cyl(s.r * 1.2, s.r * 1.35, s.y - LAKE.y + 2.0, 7), C.STONE_D, M(s.x, LAKE.y - 2 + (s.y - LAKE.y + 2) / 2 - 1, s.z), false); if (i % 3 === 0) W(k, box(s.r * 0.9, 0.06, s.r * 0.7), C.MOSS, M(s.x + 0.2, s.y + 0.02, s.z, i), false); });
@@ -135,12 +139,15 @@ export default {
     let lanterns = design?.lamps || []; if (LAGOON_ART&&!design) { lanterns = dockDressing({ k, DOCK, DOCK_Y, LAKE, H }); // [lagoon-rework] gateway, rail lanterns, tackle station
       for (const [x, y, z] of lanterns) { W(k, box(0.26, 0.05, 0.26), C.IRON, M(x, y + 0.2, z), false); W(k, box(0.2, 0.3, 0.2), 0xffe7a0, M(x, y, z), false); W(k, cyl(0.0, 0.17, 0.14, 4), C.IRON, M(x, y + 0.29, z, Math.PI / 4), false); W(k, box(0.24, 0.04, 0.24), C.IRON, M(x, y - 0.16, z), false); } }
     const g = k.build(MATS, OUT); near.add(g);
-    let gilly=null;
+    let gilly=null,fishery=null;
     if(design){
       for(const m of g.children)if(m.userData.visualSection==='gill_legacy_dock')m.visible=false;
-      const dockArt=dk.build(MATS,OUT);dockArt.name='gill_working_pier';near.add(dockArt);
-      const sign=gillSign(design.sign);if(sign)near.add(sign);
-      gilly=gillyPirate({near,low,H,GILL,MATS,OUT});
+      if(LANDING_ON)fishery=buildFishery({near,far,low,H});
+      else {
+        const dockArt=dk.build(MATS,OUT);dockArt.name='gill_working_pier';near.add(dockArt);
+        const sign=gillSign(design.sign);if(sign)near.add(sign);
+      }
+      gilly=gillyPirate({near,low,H:LANDING_ON?()=>DOCK_Y:H,GILL,MATS,OUT});
     }
     // chest (animated lid) in the grotto; opened today -> open
     const ch = openChest(MATS, OUT, { c: 0x3a6a8a, band: C.GOLD }); ch.grp.position.set(-206, GROTTO.y, GROTTO.z0 + 2.2); near.add(ch.grp); if (grottoOpened()) ch.open(0);
@@ -156,10 +163,10 @@ export default {
     let fs2 = null, lastFishFrame = null;
     if (FISH2) fs2 = createFishing2({ MATS, OUT, near, lakeY: LAKE.y, dockY: DOCK_Y, dock: DOCK, journal: JOURNAL, low }); // [fish2]
     // far impostor: dock deck strip + Gill box + the stones row (one small merged mesh)
-    const kf = new Kit(); if(design)gillTimber(kf,{DOCK,DOCK_Y,GILL,H,LAKE,low:true,far:true});else W(kf, box(DOCK.hw * 2, 0.3, L), C.WOOD, M(DOCK.x, DOCK_Y - 0.15, zc), false); STONES.forEach((s, i) => { if (i % 2 === 0) W(kf, cyl(s.r, s.r, 0.8, 5), C.STONE, M(s.x, s.y - 0.4, s.z), false); });
+    const kf = new Kit(); if(!LANDING_ON&&design)gillTimber(kf,{DOCK,DOCK_Y,GILL,H,LAKE,low:true,far:true});else if(!LANDING_ON) W(kf, box(DOCK.hw * 2, 0.3, L), C.WOOD, M(DOCK.x, DOCK_Y - 0.15, zc), false); STONES.forEach((s, i) => { if (i % 2 === 0) W(kf, cyl(s.r, s.r, 0.8, 5), C.STONE, M(s.x, s.y - 0.4, s.z), false); });
     W(kf, box(GROTTO.x1 - GROTTO.x0, 7, 1.2), 0x3a3631, M((GROTTO.x0 + GROTTO.x1) / 2, GROTTO.y + 3.4, GROTTO.z0 - 0.4), false); far.add(kf.build(MATS, OUT));
-    let art = null; if (LAGOON_ART) try { art = buildLagoonArt({ MATS, OUT, low, H, waterfallHeight, uTime, ocean, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, lanterns, dockHasSign:!!design, PATH: this.terrain.paths[0].pts }); } catch (e) { console.warn('[lagoon-art]', e); } // [lagoon-rework]
-    return { near, far, chest: ch, art, fishing: fs2, onDispose() { st.token++; st.mode = 'idle'; art?.dispose();gilly?.dispose();fs2?.dispose(); }, tick(t, cam) { gilly?.tick(cam);ch.tick(t); art?.tick(t,cam); if (fs2) { fs2.tick(t, Math.min(0.1, Math.max(0, t - (lastFishFrame ?? t)))); lastFishFrame = t; } else fishTick(t); } };
+    let art = null; if (LAGOON_ART) try { art = buildLagoonArt({ MATS, OUT, low, H, waterfallHeight, uTime, ocean, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, lanterns, landing:LANDING_ON, dockHasSign:!!design, PATH: this.terrain.paths[0].pts }); } catch (e) { console.warn('[lagoon-art]', e); } // [lagoon-rework]
+    return { near, far, chest: ch, art, fishing: fs2, onDispose() { st.token++; st.mode = 'idle'; art?.dispose();gilly?.dispose();fishery?.dispose();fs2?.dispose(); }, tick(t, cam) { fishery?.tick(t,cam);gilly?.tick(cam);ch.tick(t); art?.tick(t,cam); if (fs2) { fs2.tick(t, Math.min(0.1, Math.max(0, t - (lastFishFrame ?? t)))); lastFishFrame = t; } else fishTick(t); } };
   },
   label(q, b) { if (q.id === 'lagoon_fish' && FISH2) return b?.fishing?.label() || 'GETTING THE ROD…'; if (q.id === 'lagoon_fish') return st.mode === 'bite' ? 'REEL IN!' : st.mode === 'wait' ? 'WAIT FOR THE BITE…' : st.mode === 'land' ? 'LANDING IT…' : 'CAST YOUR LINE'; if (q.id === 'lagoon_grotto') return grottoInFlight?'CHECKING THE CHEST…':grottoOpened()?'GROTTO CHEST · OPENED TODAY':'OPEN THE GROTTO CHEST'; return null; },
   activate(q, t, api, b) {
@@ -169,7 +176,7 @@ export default {
         .then(ok=>ok?null:'GILLY’S SHOP IS UNAVAILABLE<br><small>Check your connection and try again</small>');
     }
     if (q.id === 'lagoon_gill') { const s = store.get(), j = s.fish || {}, n = Object.keys(j).length, big = Object.entries(j).sort((a, b) => b[1].cm - a[1].cm)[0], pearls = (s.pearls || []).length;
-      return `GRANDPA GILL<br><small>"${n ? 'Not bad, young pirate!' : 'Grab the rod at the end of my dock, cast, and REEL IN when the float dips!'}"<br>FISH JOURNAL ${n}/${FISH.length} · RIVER PEARLS ${pearls}/${PEARLS.length}${big ? `<br>biggest: ${FISH.find(f => f[0] === big[0])[1]} ${big[1].cm} cm` : ''}<br>${AREA_GOLD_ON ? '' : 'the fish market opens soon'}</small>`; }
+      return `GRANDPA GILL<br><small>"${n ? 'Not bad, young pirate!' : 'The gear is inside. Head down the pier to cast your line!'}"<br>FISH JOURNAL ${n}/${FISH.length} · RIVER PEARLS ${pearls}/${PEARLS.length}${big ? `<br>biggest: ${FISH.find(f => f[0] === big[0])[1]} ${big[1].cm} cm` : ''}<br>${AREA_GOLD_ON ? '' : 'the fish market opens soon'}</small>`; }
     if (q.id === 'lagoon_grotto') return claimGrottoPearl(api,b,t);
     return null;
   },
@@ -214,4 +221,4 @@ export const _fishState = st; // tests
 export const _fish2 = () => fs2; // tests / shots
 // [dock-ladders] Grandpa Gill's dock + its swim ladder for js/dock/ladders.js (DOCK_Y is set when the area registers: the dock top)
 export const LAGOON_DOCK = DOCK; export const lagoonDockY = () => DOCK_Y;
-export const LAGOON_LADDER = { x: DOCK.x + DOCK.hw + 0.4, z: DOCK.z1 + 0.6, out: [1, 0] }; // = the rungs drawn in build() (x DOCK.x + hw + 0.4, z DOCK.z1 + 0.6)
+export const LAGOON_LADDER = LANDING_ON ? LADDER : { x: DOCK.x + DOCK.hw + 0.4, z: DOCK.z1 + 0.6, out: [1, 0] }; // = the rungs drawn in build() (x DOCK.x + hw + 0.4, z DOCK.z1 + 0.6)

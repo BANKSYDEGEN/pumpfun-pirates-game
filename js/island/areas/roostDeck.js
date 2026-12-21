@@ -1,0 +1,306 @@
+// The walking surface is y=0 in roost coordinates. Positive angles turn
+// from +Z towards +X, matching the winding of the last spiral tread.
+const {sin,cos,PI,atan2,hypot,abs,min}=Math;
+const tau=2*PI, mouth=PI/3, bore=4.8, railR=4.94;
+const teak=0x915630,dock=0x513225,oak=0x84522e,pine=0xc78748,tar=0x362522,wet=0x3b3131,
+  iron=0x333b3e,black=0x171f20,rivet=0x837d69,copper=0xc06835,gold=0xe1a74a,cream=0xffe0a0,
+  maroon=0x78262b,red=0xaa4832,teal=0x1c565c,blue=0x16404b,rope=0xc6975d,sand=0xd3b781;
+const both=[-1,1];
+const planks=[0xa77046,0x90603c,0xa07250,0x9d6942,0xb17c54,0x865634,0xa96d47,0xac7951];
+const radial=(a,r)=>[sin(a)*r,cos(a)*r];
+const distance=a=>min(9/Math.max(abs(cos(a)),abs(sin(a))),15/(abs(cos(a))+abs(sin(a))));
+const local=(x,z,yaw,u,v)=>[x+cos(yaw)*u+sin(yaw)*v,z-sin(yaw)*u+cos(yaw)*v];
+
+// A single list drives the physical edges, firing ports and the visible
+// parapets. Entries follow [x,z,width,depth,yaw,localBottom,localTop].
+// The 29 cm radius piles use enclosing boxes. Low ports stop at the sill,
+// leaving unobstructed downward shots over the south and west edges.
+export const roostPosts=[[-6.84,-6.84],[6.84,-6.84],[-6.84,6.84],[6.84,6.84]];
+export const roostDeckBoxes=roostPosts.map(([x,z])=>[x,z,.58,.58,0,-20,0]);
+const outer=[],inner=[],stanchions=new Map(),uprights=new Map();
+function segment(list,a,b,h,t,posts){
+  const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,dx=b[0]-a[0],dz=b[1]-a[1],len=hypot(dx,dz);
+  const yaw=atan2(-dz,dx);
+  list.push({x,z,yaw,len,h});
+  roostDeckBoxes.push([x,z,len+.036,t,yaw,-.04,h]);
+  // Deduplicate the post at each shared edge. Side-on firing gaps have
+  // solid uprights to either side but no crossbar at muzzle height.
+  for(const p of [a,b]){
+    const tag=p.map(v=>v.toFixed(4)).join('/');
+    if(!posts.has(tag))posts.set(tag,[...p,yaw]);
+  }
+}
+const bulwark=(a,b,h=.96)=>segment(outer,a,b,h,.21,stanchions);
+const guard=(a,b)=>segment(inner,a,b,.88,.13,uprights);
+const e=8.855,f=5.933;
+for(const s of both){
+  bulwark([s*5,-e],[s*f,-e]);
+  for(const d of both)bulwark([s*f,d*e],[s*e,d*f],1.03);
+  const marks=[-f,-3.65,-1.21,1.21,3.65,f];
+  for(let j=0;j<5;j++)bulwark([s*e,marks[j]],[s*e,marks[j+1]],j%2?.365:.947);
+  bulwark([s*f,e],[s*3.904,e]);bulwark([s*3.904,e],[s*1.524,e],.947);
+}
+bulwark([-1.524,e],[1.524,e],.297);
+for(const [x,z,yaw] of stanchions.values()){
+  roostDeckBoxes.push([x,z,.218,.218,yaw,-.04,1.133]);
+}
+// The handler leaves the final stair by walking +X at zero radians. No
+// uprights or rope cross that seam. The return protects the far side.
+for(let i=4;i<24;i++)guard(radial(i*PI/12,railR),radial((i+1)*PI/12,railR));
+for(let i=0;i<3;i++)guard(radial(i*mouth/3,1.868),radial((i+1)*mouth/3,1.868));
+for(const [a,b] of [[1.868,3.404],[3.404,railR]])guard(radial(mouth,a),radial(mouth,b));
+
+// The two tall shoulders give defenders full cover; the shorter stacks
+// sit beyond the side doors, so the circuit through the cabin stays open.
+const cargos=[
+  [-6.751,6.751,-PI/4,2.36,1.032,1.112,'case'],
+  [-6.751,6.751,-PI/4,1.688,1.009,.948,'case',1.112],
+  [6.76,-6.76,3*PI/4,2.2,.999,1.09,'case'],
+  [6.76,-6.76,3*PI/4,1.483,.955,.908,'case',1.09],
+  [-6.78,-6.78,-3*PI/4,2.615,1.027,1.236,'cask'],
+  [6.688,6.688,PI/4,2.904,1.073,1.314,'cask'],
+];
+for(const [x,z,a,w,d,h,,y=0] of cargos)roostDeckBoxes.push([x,z,w,d,a,y,y+h]);
+
+export function roostDeck(P,{low=false,far=false,blue:teamBlue=false}={}){
+  const B=P.box,T=P.tri,Q=P.quad,R=P.rod,fine=!low&&!far;
+  const n=far?4:low?6:10;
+  const beam=(kind,c,a,b,w,h)=>{
+    const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],L=hypot(dx,dz);
+    B(kind,c,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,hypot(L,dy),h,w,atan2(-dz,dx),0,atan2(dy,L));
+  };
+  // Radial split boards. Every polygon reaches the next elbow exactly,
+  // including the clipped corners, the stair approach and the 60° return.
+  // Inlaid pitch lines share the plane of their planks instead of decals.
+  const N=far?36:fine?144:72;
+  const angles=Array.from({length:N+1},(_,i)=>tau*i/N);
+  for(let i=0;i<4;i++)for(const phi of [atan2(6,9),atan2(9,6)])angles.push(i*PI/2+phi);
+  angles.sort((a,b)=>a-b);
+  for(let i=0;i<angles.length-1;i++){
+    const a=angles[i],b=angles[i+1],A=distance(a),C=distance(b);
+    const walk=(k,l,m,t,bridge=false)=>{
+      const from=(theta,r,y)=>[sin(theta)*r,y,cos(theta)*r];
+      const pt=(s,r,y=0)=>{
+        const u=from(a,k+(l-k)*r,y),v=from(b,m+(t-m)*r,y);
+        return [u[0]+s*(v[0]-u[0]),y,u[2]+s*(v[2]-u[2])];
+      };
+      const plank=(col,p,q,v,w)=>Q('wood',col,pt(p,v),pt(p,w),pt(q,w),pt(q,v));
+      if(far)plank(oak,0,1,0,1);
+      else{
+        const gap=fine?.039:.024;
+        const seam=.365+.074*(i%5);
+        plank(tar,0,gap,0,1);
+        if(bridge||low)plank(planks[(i+3)%8],gap,1,0,1);
+        else{
+          plank(planks[(i+3)%8],gap,1,0,seam);
+          plank(wet,gap,1,seam,seam+.003);
+          plank(planks[(i*3+1)%8],gap,1,seam+.003,1);
+        }
+        if(fine&&i%2===0){
+          const xz=pt(.526,.938),x=xz[0],z=xz[2];
+          Q('iron',iron,[x-.019,.003,z],[x,.003,z+.019],[x+.019,.003,z],[x,.003,z-.019]);
+        }
+      }
+      const d=-.156;
+      Q('wood',dock,pt(0,0,d),pt(1,0,d),pt(1,1,d),pt(0,1,d));
+      if(bridge||a>=mouth-1e-5)Q('wood',oak,pt(0,0),pt(1,0),pt(1,0,d),pt(0,0,d));
+      if(!bridge)Q('wood',oak,pt(1,1),pt(0,1),pt(0,1,d),pt(1,1,d));
+      if(bridge&&b>=mouth-1e-5)Q('wood',oak,pt(1,1),pt(1,0),pt(1,0,d),pt(1,1,d));
+    };
+    walk(bore,A,bore,C);
+    if(a<mouth-1e-5)walk(1.88,bore,1.88,bore,true);
+  }
+  // Ground-anchored piles. All substantial knees, ties and struts remain
+  // outside the spiral cylinder, leaving the underside clear of the climb.
+  for(const [x,z] of roostPosts){
+    const sx=Math.sign(x),sz=Math.sign(z);
+    R('wood',oak,[x,-20,z],[x,-.15,z],.29,n);
+    if(!far){
+      for(const y of [-15.91,-11.1,-5.862,-1.46]){
+        R('iron',iron,[x,y-.125,z],[x,y+.125,z],.318,n);
+        if(fine)for(const d of both)R('rope',rope,[x,y+.146*d-.026,z],[x,y+.146*d+.026,z],.341,n);
+      }
+      for(const d of both){
+        const a=d>0?[x,-5.54,z]:[x,-5.86,z];
+        const b=d>0?[sx*.783,-.534,z]:[x,-.534,sz*.783];
+        beam('wood',oak,a,b,.275,.345);
+        const u=d>0?[sx*8.79,-.32,z*.746]:[x*.746,-.32,sz*8.79];
+        beam('wood',teak,[x,-3.8,z],u,.234,.286);
+        if(fine){
+          const knot=d>0?[x+sx*.265,-3.757,z]:[x,-3.757,z+sz*.265];
+          R('brass',gold,[x,-3.757,z],knot,.074,6);
+        }
+      }
+      beam('wood',dock,[x,-4.614,z],[sx*3.945,-.417,sz*3.945],.281,.336);
+    }
+  }
+  const team=teamBlue?blue:maroon,trim=teamBlue?teal:red;
+  for(const d of both){
+    B('wood',dock,6.84*d,-.426,0,.491,.51,17.55);
+    B('wood',oak,0,-.362,6.84*d,17.55,.395,.421);
+    if(!far){
+      B('wood',oak,8.57*d,-.315,0,.246,.354,12.574);
+      B('wood',teak,0,-.315,8.57*d,12.554,.354,.246);
+      for(let i=-2;i<=2;i++){
+        const a=i*2.21;
+        B('wood',dock,a,-.278,6.955*d,.181,.235,3.412);
+        B('wood',dock,6.955*d,-.278,a,3.412,.235,.181);
+      }
+      if(fine){
+        // Tarred stays run through the knee beams, not the stair opening.
+        for(const axis of [0,1]){
+          const tie=t=>{
+            const x=6.84*(t-1),y=-.623-2.21*t*(2-t);
+            return axis?[6.84*d,y,x]:[x,y,6.84*d];
+          };
+          for(let j=0;j<12;j++)R('rope',rope,tie(j/6),tie((j+1)/6),.041,5);
+        }
+      }
+    }
+  }
+  if(!far)for(let i=0;i<16;i++){
+    const a=(i+.5)*PI/8;
+    B('wood',dock,sin(a)*5.427,-.297,cos(a)*5.427,2.139,.309,.209,a);
+  }
+
+  // Waist-high bulwarks alternate with low firing shelves. Cross-braces,
+  // interior kick plates and the outside rubbing strakes follow that cut.
+  for(const {x,z,yaw,len:w,h} of outer){
+    const pos=(u,v,d)=>{
+      const [a,b]=local(x,z,yaw,u,d);
+      return [a,v,b];
+    };
+    const sign=(x*sin(yaw)+z*cos(yaw))>0?1:-1;
+    B('wood',oak,x,h*.5-.047,z,w,h+.094,.151,yaw);
+    if(far)continue;
+    B('wood',dock,x,-.19,z,w+.035,.224,.249,yaw);
+    B('wood',teak,x,h-.043,z,w,.118,.226,yaw);
+    B('paint',team,...pos(0,h-.13,.091*sign),w,.077,.051,yaw);
+    const tall=h>.7,diag=w>3.38;
+    if(!tall)continue;
+    const dx=.119*sign;
+    B('paint',team,...pos(0,.466,dx),w-.202,.566,.085,yaw);
+    B('wood',pine,...pos(0,.168,-dx),w-.147,.102,.069,yaw);
+    if(w>1.42){
+      for(const s of both){
+        const u=s*(w/2-.111);
+        beam('wood',teak,pos(u,.728,-dx),pos(0,.112,-dx),.083,.117);
+      }
+      for(const v of [.243,.692]){
+        const a=.159*sign;
+        Q('brass',gold,pos(-w/2+.142,v,a),pos(w/2-.142,v,a),pos(w/2-.142,v+.024,a),pos(-w/2+.142,v+.024,a));
+      }
+    }
+    if(fine){
+      const N=Math.round(w/.348);
+      for(let i=1;i<N;i++){
+        const u=w*(i/N-.5),a=-.079*sign;
+        Q('wood',tar,pos(u,.16,a),pos(u+.012,.16,a),pos(u+.012,.807,a),pos(u,.807,a));
+      }
+      B('brass',copper,...pos(0,h+.022,0),w-.192,.014,.042,yaw);
+    }
+    if(diag){
+      // Two tails on each outside standard, inset below the rail cap.
+      const folds=fine?14:6,at=(i,v)=>{
+        const u=i/folds-.5;
+        return pos(u*1.492,.724-v*(2.221+.91*abs(u)),sign*(.211+.055*sin(i*tau*2/folds)+v*.128));
+      };
+      for(let i=0;i<folds;i++){
+        Q('cloth',i===0||i===folds-1?trim:team,at(i,0),at(i+1,0),at(i+1,.973),at(i,.973));
+        Q('cloth',gold,at(i,.973),at(i+1,.973),at(i+1,1),at(i,1));
+      }
+      R('wood',tar,pos(0,-.449,.24*sign),pos(0,-.449,.371*sign),.576,low?8:16);
+      P.crest(...pos(0,-.449,.383*sign),1.09,cream,team,yaw+(sign>0?0:PI));
+      R('brass',gold,pos(-.85,.698,.211*sign),pos(.85,.698,.211*sign),.052,6);
+    }
+  }
+  for(const [x,z,yaw] of stanchions.values()){
+    B('wood',dock,x,.452,z,.206,1.333,.211,yaw);
+    if(far)continue;
+    B('iron',iron,x,1.062,z,.236,.093,.243,yaw);
+    B('brass',gold,x,1.123,z,.176,.039,.176,yaw);
+    if(fine){
+      B('iron',iron,x,.176,z,.232,.126,.237,yaw);
+      B('wood',oak,x,.963,z,.213,.055,.219,yaw);
+      for(let i=0;i<3;i++)R('rope',rope,[x,.782+i*.045,z],[x,.818+i*.045,z],.152,8);
+    }
+  }
+  // Short straight chords provide predictable collision at every detail
+  // level. Omit the lower rope on distant meshes, keeping the full cap.
+  for(const {x,z,yaw,len:w} of inner){
+    B('wood',pine,x,.836,z,w+.025,.089,.145,yaw);
+    if(far)continue;
+    if(low)B('rope',rope,x,.431,z,w,.061,.052,yaw);
+    else{
+      const point=i=>{
+        const u=i/4,v=.468-.34*u*(1-u),[a,b]=local(x,z,yaw,(u-.5)*w,0);
+        return [a,v,b];
+      };
+      for(let i=0;i<4;i++)R('rope',rope,point(i),point(i+1),.031,5);
+    }
+  }
+  if(!far)for(const [x,z,yaw] of uprights.values()){
+    B('wood',oak,x,.426,z,.126,.913,.124,yaw);
+    if(fine)B('iron',iron,x,.112,z,.148,.102,.145,yaw);
+    B('brass',gold,x,.887,z,.149,.038,.148,yaw);
+  }
+  // Ropebound cases and tapered, iron-hooped cargo barrels. The lower
+  // stack footprints are left broad enough to physically shield a player.
+  for(const [x,z,a,w,d,h,type,y=0] of cargos){
+    const pos=(u,b,t)=>{
+      const [xx,zz]=local(x,z,a,u,t);
+      return [xx,y+b,zz];
+    };
+    if(far){B('wood',oak,x,y+h/2,z,w,h,d,a);continue;}
+    if(type==='case'){
+      B('wood',teak,x,y+h/2,z,w-.074,h-.031,d-.091,a);
+      for(const s of both){
+        B('wood',pine,...pos(0,h*.5+s*(h*.5-.057),0),w,.113,d,a);
+        B('wood',oak,...pos(s*(w/2-.067),h*.5,0),.122,h-.223,d-.009,a);
+        B('iron',iron,...pos(s*(w/2-.181),h-.042,0),.096,.091,d+.01,a);
+      }
+      const f=-(d/2-.017);
+      for(const s of both)beam('wood',pine,pos(-s*(w/2-.136),.129,f),pos(s*(w/2-.136),h-.129,f),.064,.093);
+      R('iron',iron,pos(0,h/2,f+.041),pos(0,h/2,f-.073),.268,8);
+      P.crest(...pos(0,h/2,f-.084),.484,cream,team,a+PI);
+      if(fine){
+        for(const s of both){
+          B('iron',iron,...pos(s*(w/2-.181),.051,0),.097,.089,d+.014,a);
+          for(const u of [.163,h-.178]){
+            const v=s*(w/2-.064);
+            R('brass',gold,pos(v,u,f+.008),pos(v,u,f-.033),.019,5);
+          }
+        }
+        for(let j=0;j<4;j++){
+          const b=.224+j*(h-.368)/4;
+          Q('wood',tar,pos(-w/2+.128,b,f+.024),pos(w/2-.128,b,f+.024),
+            pos(w/2-.128,b+.012,f+.024),pos(-w/2+.128,b+.012,f+.024));
+        }
+      }
+    }else{
+      const count=3,N=fine?12:7,width=w/count;
+      for(let j=0;j<count;j++){
+        const u=(j-1)*width,r=width*.478;
+        const rim=(i,v,m)=>pos(u+r*m*cos(i*tau/N),h*v,r*m*sin(i*tau/N));
+        const bands=fine?[[0,.821],[.049,.873],[.232,.946],[.293,.966],[.5,1],
+          [.706,.966],[.767,.946],[.95,.873],[1,.821]]:[[0,.837],[.09,.891],[.5,1],[.909,.89],[1,.84]];
+        for(let i=0;i<N;i++){
+          const staves=planks[(i*3+2*j)%8];
+          for(let k=1;k<bands.length;k++){
+            const hoop=k===1||k===bands.length-1||(fine&&(k===3||k===6));
+            const c=hoop?(j===1?copper:iron):staves;
+            Q(hoop?'iron':'wood',c,rim(i,...bands[k-1]),rim(i,...bands[k]),
+              rim(i+1,...bands[k]),rim(i+1,...bands[k-1]));
+          }
+          T('wood',pine,pos(u,h,0),rim(i+1,...bands[bands.length-1]),rim(i,...bands[bands.length-1]));
+        }
+        if(fine){
+          const t=pos(u,h,.149);
+          R('wood',dock,t,pos(u,h+.018,.149),.047,6);
+          B('wood',tar,...pos(u,h+.003,0),r*1.607,.006,.012,a);
+          for(const sign of both)B('wood',tar,...pos(u,h+.003,r*.399*sign),r*1.362,.006,.011,a);
+        }
+      }
+    }
+  }
+}

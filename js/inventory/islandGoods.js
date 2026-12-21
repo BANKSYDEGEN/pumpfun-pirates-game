@@ -21,12 +21,12 @@ export const ISLAND_GOODS = {
   island_cane:     { name: 'Island Cane',         icon: '🎋', rarity: 'common',    src: 'plot',  sell: { antiques: 12 } },
   island_spices:   { name: 'Island Spices',       icon: '🌶️', rarity: 'common',    src: 'plot',  sell: { antiques: 18 } },
   // Gallows Rum Works -> HARBOR RUM IMPORTS (best) or TREASURE TRADER
-  cottage_spiced_rum: { name: 'Cottage Spiced Rum', icon: '🍾', rarity: 'rare',    src: 'still', sell: { rum: 140, antiques: 110 } },
-  reserve_spiced_rum: { name: 'Reserve Spiced Rum', icon: '🥃', rarity: 'epic',    src: 'still', sell: { rum: 175, antiques: 135 } },
+  cottage_spiced_rum: { name: 'Cottage Spiced Rum', icon: '🍾', rarity: 'rare',    src: 'still', sell: { rum: 140, antiques: 110, tavern: 175 } },
+  reserve_spiced_rum: { name: 'Reserve Spiced Rum', icon: '🥃', rarity: 'epic',    src: 'still', sell: { rum: 175, antiques: 135, tavern: 220 } },
 };
 export const ISL_KEY_RE = /^isl:[a-z_]{2,24}$/;
-export const ISL_SHOPS = ['fish', 'antiques', 'rum'];
-export const ISL_SHOP_NAMES = { fish: 'FISH MARKET', antiques: 'TREASURE TRADER', rum: 'HARBOR RUM IMPORTS' };
+export const ISL_SHOPS = ['fish', 'antiques', 'rum', 'tavern'];
+export const ISL_SHOP_NAMES = { fish: 'FISH MARKET', antiques: 'TREASURE TRADER', rum: 'HARBOR RUM IMPORTS', tavern: 'GILDED KRAKEN' };
 export const islKey = (id) => `isl:${id}`;
 export function islInfo(key) {
   const m = /^isl:([a-z_]{2,24})$/.exec(String(key)); const g = m && ISLAND_GOODS[m[1]];

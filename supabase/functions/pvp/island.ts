@@ -14,7 +14,7 @@
 //   isl_crate { tier, run, reqId }            Smuggler crate delivery (standard 100 / cutthroat 220, 12 / day)
 //   isl_gather { src: dive|mine, spot, kind, reqId }   server-rolled pearls / doubloons / ore
 //   isl_timer_start { kind: crab|plot|still, slot, homegrown, reqId } / isl_timer_finish { kind, slot, reqId }
-//   isl_sell { item, qty, shop: fish|antiques|rum, reqId }
+//   isl_sell { item, qty, shop: fish|antiques|rum|tavern, reqId }
 // A missing 053 (PGRST202 / 42883) answers 409 { error: "closed" }: the client keeps its offline practice mode.
 import { ttlMemo, ISLAND_BOARD_TTL_MS } from "./memo.ts"; // [cache-queue]
 import { playerError } from "./lib.ts";
@@ -30,7 +30,7 @@ export const DUEL_STAKES = [100, 250, 500, 1000];
 export const BET_MIN = 50, BET_MAX = 500, BOUNTY_MIN = 100, BOUNTY_MAX = 5000;
 export const HORDE_GOLD = [60, 90, 120, 160, 220], HORDE_CHAMPION = 300;
 export const CRATE_GOLD: Record<string, number> = { standard: 100, cutthroat: 220 };
-export const ISLAND_SHOPS = ["fish", "antiques", "rum"];
+export const ISLAND_SHOPS = ["fish", "antiques", "rum", "tavern"];
 // NPC prices [item, shop, gold]: = js/inventory/islandGoods.js islPriceRows() = migration 053 pvp_isl_prices seed (the server's table decides)
 export const ISLAND_PRICES: [string, string, number][] = [
   ["isl:shore_crab", "fish", 40], ["isl:blue_claw_crab", "fish", 85], ["isl:spiny_king_crab", "fish", 170], ["isl:golden_emperor_crab", "fish", 420],
@@ -38,6 +38,7 @@ export const ISLAND_PRICES: [string, string, number][] = [
   ["isl:iron_ore", "antiques", 45], ["isl:refined_saltpeter", "antiques", 60], ["isl:cave_gold_nugget", "antiques", 300],
   ["isl:island_cane", "antiques", 12], ["isl:island_spices", "antiques", 18],
   ["isl:cottage_spiced_rum", "rum", 140], ["isl:cottage_spiced_rum", "antiques", 110], ["isl:reserve_spiced_rum", "rum", 175], ["isl:reserve_spiced_rum", "antiques", 135],
+  ["isl:cottage_spiced_rum", "tavern", 175], ["isl:reserve_spiced_rum", "tavern", 220],
 ];
 
 type Ctx = {

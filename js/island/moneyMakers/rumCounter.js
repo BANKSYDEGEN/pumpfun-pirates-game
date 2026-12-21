@@ -9,7 +9,7 @@ import { ISLAND_GOODS, islKey } from '../../inventory/islandGoods.js';
 import { RARITY_COLOR } from '../../inventory/catalog.js';
 
 const bottles = Object.entries(ISLAND_GOODS).filter(([,g]) => g.sell.rum).map(([id,g]) => ({
-  id, key: islKey(id), label: g.name, price: g.sell.rum, color: RARITY_COLOR[g.rarity], rarity: g.rarity,
+  id, key: islKey(id), label: g.name, prices: g.sell, color: RARITY_COLOR[g.rarity], rarity: g.rarity,
   art: itemIconHtml({kind:'island', ...g}, g.icon, islKey(id))
 }));
 const coin = icon('coin');
@@ -120,6 +120,7 @@ export function createRumCounter({ui,api,who,balance,sell}) {
   const quantity = id => Math.max(0,api.qty(id)|0);
   function open(bar=false) {
     if (paying) return;
+    const shop = bar ? 'tavern' : 'rum', price = b => b.prices[shop];
     const identity = who(), prefs = () => getPackPreferences(identity);
     const best = () => bottles.find(b=>quantity(b.id) && !prefs().locks.has(b.key)) || bottles.find(b=>quantity(b.id)) || bottles[0];
     let chosen = best(), amount = '1', review = null, loading = false, failed = false, status = '', success = false, focus = '';
@@ -147,8 +148,8 @@ export function createRumCounter({ui,api,who,balance,sell}) {
         const message = loading?'Checking your inventory…':paying?'Confirming sale…':failed?'Couldn’t check your inventory. Try again.':status;
         const stockCard = b => `<button type="button" class="rc-stock" style="--tint:${b.color}" data-a="pick:${b.id}" aria-pressed="${b===chosen}" ${blocked?'disabled':''}>
           <span class="rc-art">${b.art}</span><span>${locks.has(b.key)?icon('lock')+' ':''}${pins.has(b.key)?icon('star')+' ':''}<strong>${b.label}</strong>
-          <span class="rc-gold">${coin}${fmt(b.price)} <small>each</small></span></span><b>×${fmt(quantity(b.id))}</b></button>`;
-        const quote = `<div class="rc-quote">Payout <strong class="rc-gold" aria-live="polite">${coin}<span data-payout>${n?fmt(n*chosen.price)+' Booty':'—'}</span></strong></div>`;
+          <span class="rc-gold">${coin}${fmt(price(b))} <small>each</small></span></span><b>×${fmt(quantity(b.id))}</b></button>`;
+        const quote = `<div class="rc-quote">Payout <strong class="rc-gold" aria-live="polite">${coin}<span data-payout>${n?fmt(n*price(chosen))+' Booty':'—'}</span></strong></div>`;
         const steps = `<div class="rc-num"><label for="rc-count">Bottles</label>
           <button data-a="less" aria-label="Decrease quantity">−</button>
           <input type="number" id="rc-count" inputmode="numeric" value="${n||1}" min="1" max="${limit()}" step="1" aria-label="Bottles to sell">
@@ -156,15 +157,15 @@ export function createRumCounter({ui,api,who,balance,sell}) {
         return `${style}<section class="rc-shop"><header>${headerArt}<h2 id="rc-title">${bar?'Gilded Kraken':'Harbor Rum Imports'}</h2>
           ${Number.isFinite(gold)?`<div class="rc-gold">${coin}${fmt(heldGold(gold))}<span>Booty</span></div>`:''}</header>
           <div class="rc-body"><div class="rc-bag">
-          <div><span class="rc-label">${bar?'Rum deliveries':'Bottled rum'}</span><small>${fmt(total)} in bag</small></div>
+          <div><span class="rc-label">${bar?'Premium rum deliveries':'Bottled rum'}</span><small>${fmt(total)} in bag</small></div>
           <div class="rc-grid">${bottles.map(stockCard).join('')}</div>
           <p class="${total?'rc-hint':''}">${icon('goods')}Brew and bottle rum at Gallows Rum Works. Reserve batches use your cottage cane and spices.</p>
-          ${api.live===false?'<p>Practice mode · Earnings stay on this device.</p>':''}</div>
+          ${api.live===false?(bar?'<p>Connect to Harbor to earn the tavern premium.</p>':'<p>Practice mode · Earnings stay on this device.</p>'):''}</div>
           <div class="rc-order">
           <div class="rc-preview"><div class="rc-art">${chosen.art}</div><div>
             <span class="rc-label" style="color:${chosen.color}">◆ ${chosen.rarity}</span><b>${chosen.label}</b><small>${fmt(stock)} in bag${pins.has(chosen.key)?' · Pinned':''}</small>
           </div></div>
-          <div class="rc-unit">Price per bottle <span class="rc-gold">${coin}${fmt(chosen.price)} Booty</span></div>
+          <div class="rc-unit">Price per bottle <span class="rc-gold">${coin}${fmt(price(chosen))} Booty</span></div>
           ${message?`<p class="rc-note ${success&&!blocked?'good':''}" role="status">${message}</p>`:''}
           ${failed?'<button data-a="retry">Retry</button>':blocked?'':locked?`<div class="rc-note">${icon('lock')} Protected · Unlock in your inventory to sell.</div>`:
             !stock?'<p class="rc-note">No bottles of this rum in your bag.</p>':
@@ -184,7 +185,7 @@ export function createRumCounter({ui,api,who,balance,sell}) {
             button('review').disabled=!n;
             button('less').disabled=n===1;
             button('more').disabled=n===limit();
-            body.querySelector('[data-payout]').textContent=n?fmt(n*chosen.price)+' Booty':'—';
+            body.querySelector('[data-payout]').textContent=n?fmt(n*price(chosen))+' Booty':'—';
             const hint=body.querySelector('[data-hint]');
             hint.textContent=!n?'Choose a whole number from 1 to '+fmt(limit())+'.':quantity(chosen.id)>999?'Up to 999 bottles per sale.':'';
             hint.hidden=!hint.textContent;
@@ -224,12 +225,12 @@ export function createRumCounter({ui,api,who,balance,sell}) {
         const qty=review.qty;
         paying=true;review=null;status='';redraw();
         let result;
-        try { result=await sell(chosen.id,qty,'rum'); }
+        try { result=await sell(chosen.id,qty,shop); }
         catch { result=null; }
         finally { paying=false; }
         if(!same())return;
         success=!!result?.ok;
-        status=success?`Sold ${fmt(qty)} × ${chosen.label} · +${fmt(result.delta??chosen.price*qty)} Booty`:
+        status=success?`Sold ${fmt(qty)} × ${chosen.label} · +${fmt(result.delta??price(chosen)*qty)} Booty`:
           'Sale unconfirmed. Check the refreshed stock before trying again.';
         if(!success){await load();return;}
         if(!quantity(chosen.id))chosen=best();

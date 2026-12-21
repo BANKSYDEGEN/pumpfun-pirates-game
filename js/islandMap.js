@@ -32,6 +32,7 @@ const POI = { shop: ['$', '#ffc93c', '#161616', 'SHOP'], squadhall: ['S', '#9b5c
   pot: ['🦀', '#e07a2a', '#161616', 'CRAB POT'], crate: ['📦', '#c9a66b', '#161616', 'SMUGGLER CRATES'] }; // [crab-crates-beach] + [smuggler-start-cannonhill] money-maker spots
 const POI_HIDE = new Set(['wish_fountain', 'cottage_well']); // wishing fountain + cottage well stay off the map (hidden feature)
 const LH_S = (t) => ['✦', '#ffe08a', '#7a3b00', t]; // lighthouses: map + radar
+const ROOK_BADGES={red_rook:['⚑','#b52e24','#fff1cb','THE RED ROOK'],blue_rook:['⚑','#1962a4','#fff1cb','THE BLUE ROOK']};
 const FPOI = { skullpeak: 'SKULL PEAK', falls: 'WATERFALL', gallows: 'GALLOWS RUM WORKS', bridge: "HANGMAN'S BRIDGE", lighthouse: 'LIGHTHOUSE', sandbar_lh: 'SANDBAR LIGHT', gate: 'TOWN GATE', cove: "SMUGGLERS' COVE" };
 const skullPin = typeof Image === 'undefined' ? null : new Image();
 if (skullPin) skullPin.src = 'assets/skull_transparent.png';
@@ -168,6 +169,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     const raw = [...layout.interact, ...(world.footInteract || [])].filter(q => !q.mapHidden && !POI_HIDE.has(q.id) && (POI[q.id] || POI[q.kind] || POI[q.mm] || shopIcon(q))).map(q => { const [fx, fz] = toF(q.x, q.z), ic = shopIcon(q); // [v153] shops: a badge per shop id
       return { id: q.id, x: fx, z: fz, s: ic ? ['', ic[1], ic[2], ic[4]] : (POI[q.id] || POI[q.kind] || POI[q.mm]), icon: ic }; })
       .concat((FM.FOOT_POIS || []).filter(p => FPOI[p.id]).map(p => ({ id: p.id, x: p.x, z: p.z, s: /lighthouse|_lh$/.test(p.id) ? LH_S(FPOI[p.id]) : ['▲', '#fde68a', '#161616', FPOI[p.id]], far: true, lh: /lighthouse|_lh$/.test(p.id), geo: GEO_POI.has(p.id) || !/lighthouse|_lh$/.test(p.id) })))
+      .concat((FM.FOOT_POIS || []).filter(p=>ROOK_BADGES[p.id]).map(p=>({id:p.id,x:p.x,z:p.z,s:ROOK_BADGES[p.id],far:true})))
       .concat(rockLights())
       .concat([...mapLandmarks(FM), ...mapDocks(layout)].map(l => { const ic = SHOP_ICONS[l.icon] || SHOP_ICONS.shop; return { id: l.id, x: l.x, z: l.z, s: ['', ic[1], ic[2], l.label], icon: ic, far: l.far, mark: true, geo: !!l.geo }; }));
     zoomPOIs = raw.filter(p => p.icon && !p.mark).map(p => ({...p})); // retain the original radar proximity/zoom inputs

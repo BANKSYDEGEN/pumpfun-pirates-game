@@ -1,3 +1,4 @@
+import { getPulse } from '../../pulse.js';
 import { GUILD_ON } from '../guildSwitch.js';
 import { guildEvents } from '../guildEvents.js';
 import { createSalvageDive } from './dive.js';
@@ -566,6 +567,11 @@ export function createMoneyMakers(ctx) {
     }
     selling = true;
     try {
+      if(shop==='tavern'){
+        if(!atTavernBar())return {ok:false,error:'return to the tavern bar'};
+        try { await getPulse()?.kick(); } catch {}
+        if(inventoryName()!==name || !atTavernBar())return {ok:false,error:'return to the tavern bar'};
+      }
       const r = await api.call('isl_sell', { item, qty:n, shop });
       if (inventoryName() !== name) return { ok:false, error:'pirate changed' };
       if (r?.ok) {
@@ -650,11 +656,10 @@ export function createMoneyMakers(ctx) {
     takeCrate: (id) => takeCrate(ROUTES.find(r => r.id === id)), dropCrate, deliver, startHorde, endHorde, startDive, pryTap, usePot, usePlot, mineAt, interact, sell,
     setBoard(b) { board = { wanted: b.wanted || [], duels: b.duels || [], claims: b.claims || [] }; wanted.userData.setPosters(board.wanted.slice(0, 3)); },
     ff(sec) { for (const t of Object.values(api.st.timers)) t.t0 -= sec * 1000; api.save(); labels(); }, labels };
-  function openBarRum(){
+  function atTavernBar(){
     const w=W();
-    if (!w || !Number.isFinite(w.x) || !Number.isFinite(w.z) ||
-        w.x<268.7 || w.x>280.3 || w.z<186 || w.z>189.3 || counter.busy) return;
-    counter.open(true);
+    return !!(w?.active&&!w.swim&&w.x>=268.7&&w.x<=280.3&&w.z>=186&&w.z<=189.3);
   }
+  function openBarRum(){if(atTavernBar()&&!counter.busy)counter.open(true);}
   return { interact, tick, openBarRum, crateTarget: () => carry ? SITES.buyers[carry.to] : null, prizeFightActive: () => !!duel.id && duel.status === 'live', diveActions: diver.actions, cancelDive: diver.stop, openBoard, openColiseum, netState, onPeer, root, api, ui, clear: () => tick(0, false) };
 }

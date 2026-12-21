@@ -1,4 +1,6 @@
 import {walkField,plankPose} from './walkField.js';
+import { TOWERS, towerGrade, atTower, towerFloor, towerHit } from './areas/roostSite.js';
+import { LANDING_ON, GILLY_BOUNDS, gradeShore, FISH_PATHS } from './areas/gillySite.js';
 import { islandForest } from './forestCanopy.js';
 import { createHorizonForest, createCanopyShade } from './forestHorizon.js';
 import {remoteOn} from '../dock/eastPort.js';
@@ -276,7 +278,9 @@ if (EAST_SPUR.length) {
   TRAIL_A_PAINT.push(EAST_SPUR);
   stamp(EAST_SPUR,14,TRg);
 }
-const crimsonSide = crimsonField(TRAIL_A_PAINT);
+// Branches share Crimson's ground material and wagon tracks at the junction.
+const crimsonSide = crimsonField(LANDING_ON ? [...TRAIL_A_PAINT,
+  ...FISH_PATHS.map(p=>catmull(p.pts,false,3))] : TRAIL_A_PAINT);
 const DEAD_A = []; { let cur = []; for (const p of TRAILS.A) { if (A_DEAD(p)) cur.push(p); else if (cur.length) { DEAD_A.push(cur); cur = []; } } if (cur.length > 1) DEAD_A.push(cur); }
 // [bridge-path-fix] BANKSY 6:59 PM "make the path stone paved all the way around island": the red (A) + yellow (B) trail loops get the
 // Main Street cobble splat layer (layer 6 + COBBLE colour, the same shader + material: 0 extra geometry / draw calls, no height change).
@@ -514,6 +518,16 @@ for (const p of AREA_TERRAIN.paths) {
     }
     Hg[q] = Hg[q] * (1 - ww) + target * ww;
   }
+}
+// Fit the tower supports into the two existing hilltops. Only the footprint is level.
+for(const t of TOWERS)for(let z=t.z-20;z<=t.z+20;z+=G)for(let x=t.x-20;x<=t.x+20;x+=G){
+  const q=IDX((x-X0)/G,(z-Z0)/G);
+  Hg[q]=towerGrade(t,x,z,Hg[q]);
+}
+// Ease the original Crimson shoulder down to the shop and pier together.
+if(LANDING_ON)for(let z=-64;z<=-56;z+=G)for(let x=-220;x<=-180;x+=G){
+  const q=IDX((x-X0)/G,(z-Z0)/G);
+  Hg[q]=gradeShore(x,z,Hg[q]);
 }
 for (let z=summitRect.z0;z<=summitRect.z1;z+=G) {
   for (let x=summitRect.x0;x<=summitRect.x1;x+=G) {
@@ -1092,8 +1106,9 @@ export function chunkGeo(ci, cj, step) {
     skullLinkDist(X0+(i0+a*fine)*G+4,Z0+(j0+b*fine)*G+4)<16.5;
   // On compact and ship views a coarse triangle from the steep battery
   // parapet can cut through the tavern. Use the existing stitched tile path.
+  const landingTiles=LANDING_ON&&fine>=2&&overlaps(GILLY_BOUNDS);
   const tavernTiles=PV2 && fine>=2 && overlaps(TAVERN_LOT);
-  const lipN = summitFar || skullFar || eastFar || (tavernTiles && fine>=4) ? fine : !tavernTiles && !lips.length && !skullTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  const lipN = summitFar || skullFar || eastFar || ((tavernTiles||landingTiles) && fine>=4) ? fine : !landingTiles && !tavernTiles && !lips.length && !skullTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
   // Include the adjoining stitched tiles just outside the 9 m plank lip.
   // Otherwise an 8 m shoulder chord can lift one corner off the sand.
   const crimsonTile=(a,b)=>crimsonNear && a>=0 && b>=0 && a<nx-1 && b<nz-1 &&
@@ -1103,6 +1118,7 @@ export function chunkGeo(ci, cj, step) {
   const legacyLip = (a, b) => {
     if (!lipN || a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return false;
     const x = X0 + (i0 + a * fine) * G, z = Z0 + (j0 + b * fine) * G;
+    if(landingTiles && farTile(x,z,GILLY_BOUNDS))return true;
     if(tavernTiles && farTile(x,z,TAVERN_LOT))return true;
     if(eastFar)return farTile(x,z,eastLanding);
     if(summitFar||skullFar)return (summitFar&&farTile(x,z,summitRect))||
@@ -1443,6 +1459,7 @@ function foliageSpots() {
   for (let j = 1; j < NZ; j += 2) for (let i = 1; i < NX; i += 2) {
     const x = X0 + i * G + (hash(i, j) - 0.5) * 7, z = Z0 + j * G + (hash(j, i) - 0.5) * 7, h = H(x, z), q = IDX(i, j), r = hash(i * 3.1, j * 1.7);
     // Skip the old trunk and any saved move of its collider together.
+    if (atTower(x,z)) { retireRockCirc(x,z); continue; }
     if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),4)) {
       retireRockCirc(x,z);
       continue;
@@ -1561,6 +1578,8 @@ function decksNear(x, z) { if (!DG.on) return AREA_DECKS;
   return DG.map.get(Math.floor(x / DG.cell) * 100003 + Math.floor(z / DG.cell)) || NO_DECKS; }
 const NO_DECKS = [];
 export function areaDeckAt(x, z) {
+  const tower=towerFloor(x,z,LAYER);
+  if(tower!==null)return tower;
   let y = nearTavern(x,z) ? TavernSite.walkY(...worldToTown(x,z)) : null;
   for (const d of decksNear(x, z)) { if (d.off || (d.minLayer !== undefined && (LAYER === null || LAYER < d.minLayer))) continue; const dx = x - d.x, dz = z - d.z;
   if (d.path) { const v = pathDeckY(d, x, z); if (v !== null) y = Math.max(y ?? -1e9, v); continue; }
@@ -2965,7 +2984,10 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     for (const t of spots.removedRocks) if (okAt(t[0], t[2])) retireRockCirc(t[0], t[2]);
   }
   const colliderBucket = (i, j) => HASH.get(i * 4096 + j);
-  const rayTrees = (o, d, min, max) => WALK_RULES.trees ? firstTrunkHit(o, d, min, max, CELL, colliderBucket, H) : null;
+  const rayTrees = (o,d,min,max) => {
+    const tree=WALK_RULES.trees ? firstTrunkHit(o,d,min,max,CELL,colliderBucket,H) : null;
+    return towerHit(o,d,min,tree??max)??tree;
+  };
   if (COASTM) root.add(crimsonDressing(low,uTime,F));
   const removeTrees = predicate => {
     const n = removeTreesIn(spots, treeColliders, predicate);

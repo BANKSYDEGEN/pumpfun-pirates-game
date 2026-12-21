@@ -77,7 +77,7 @@ export function ladderCatalog({ PV = null, CO = null, lagoon = null, plazaV2 = t
   if (plazaV2) for (const L of CO?.MOLE_LADDERS || []) add(L);
   if (CO?.SWIM_COVE) { const J = CO.SWIM_COVE.jetty;
     add({ id: 'cove_jetty', kind: 'cove', frame: 'town', rung: [J.lx1 + 2, J.lz - J.hw - 0.12], out: [0, -1], land: [J.lx1 + 2, J.lz], yTop: J.y }); }
-  if (lagoon) add({ id: 'lagoon_dock', kind: 'lagoon', frame: 'foot', rung: [lagoon.x, lagoon.z], out: lagoon.out || [1, 0], land: [lagoon.dock ? lagoon.dock.x : lagoon.x - 2, lagoon.z], yTop: lagoon.y ?? null });
+  if (lagoon) add({ id: 'lagoon_dock', kind: 'lagoon', frame: 'foot', rung: [lagoon.x, lagoon.z], out: lagoon.out || [1, 0], land: lagoon.land || [lagoon.dock ? lagoon.dock.x : lagoon.x - 2, lagoon.z], yTop: lagoon.y ?? null });
   return out;
 }
 

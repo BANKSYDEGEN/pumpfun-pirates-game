@@ -45,7 +45,7 @@ export function createMMApi({ pvp, game, updateHud, sfx } = {}) {
   }
   async function call(action, body = {}) {
     if (live !== false) { const r = await server(action, { ...body, reqId: body.reqId || rid(action.slice(4, 8)) }); if (!r.fallback) return r; }
-    if (PVP_ONLY.has(action)) return { ok: false, error: 'live only', practice: true };
+    if (PVP_ONLY.has(action) || (action==='isl_sell' && body.shop==='tavern')) return { ok: false, error: 'live only', practice: true };
     return { ...local(action, body), practice: true };
   }
   // ---------------- practice mode (this device) ----------------

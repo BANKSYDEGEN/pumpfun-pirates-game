@@ -26,7 +26,7 @@ test('both rum counters quote the real bottle prices and only send confirmed ord
   {
     const {ui,api,counter}=setup();api.live=false;
     await counter.open(true);
-    assert.match(ui.html,/Gilded Kraken/);assert.match(ui.html,/Practice mode/);
+    assert.match(ui.html,/Gilded Kraken/);assert.match(ui.html,/Connect to Harbor/);assert.match(ui.html,/175 Booty/);
   }
 });
 test('stock, active pirate, device protection and view identity are checked again at confirmation',async()=>{
@@ -58,4 +58,13 @@ test('rejected orders refresh stock, failed reads block selling until retry, ser
   sale.exec=async()=>{throw new Error('offline');};
   await act('review');await act('sell');assert.match(ui.html,/Sale unconfirmed/);
   assert.equal(goods.cottage_spiced_rum,2000);assert.equal(calls.length,1);
+});
+
+test('Gilded Kraken quotes 175/220 and uses the distinct tavern sale route',async()=>{
+  const {ui,counter,act,calls}=setup();
+  await counter.open(true);
+  assert.match(ui.html,/175 Booty/);
+  await act('pick:reserve_spiced_rum');assert.match(ui.html,/220 Booty/);
+  await act('review');await act('sell');
+  assert.deepEqual(calls,[['reserve_spiced_rum',1,'tavern']]);
 });

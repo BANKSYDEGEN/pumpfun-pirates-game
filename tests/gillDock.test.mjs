@@ -21,10 +21,25 @@ test('Low, High and far pier share deck, open cast tip and retained off-path lan
    if(!far)assert.ok(art.sign.x-DOCK.x>DOCK.hw,'sign is outside the walkway');
  }
 });
-test('original dock, fish and Gilly registration stays put',()=>{
+test('cast and journal remain fixed, the outfitter prompt sits inside its own shop',()=>{
  const decks=[],pois=[],circs=[],INTERACT=[];
- lagoon.register({H:()=>22.62,poi:(...p)=>pois.push(p),addDeck:d=>decks.push(d),addCirc:(...p)=>circs.push(p),INTERACT});
- assert.deepEqual(decks[0],{id:'lagoon_dock',x:-205,z:-80,hw:1.6,hl:17.5,yaw:0,y:22.62});
+ lagoon.register({addBox(){},H:()=>22.62,poi:(...p)=>pois.push(p),addDeck:d=>decks.push(d),addCirc:(...p)=>circs.push(p),INTERACT});
+ assert.deepEqual(decks[0],{id:'lagoon_dock',x:-205,z:-80,hw:1.6,hl:17.5,yaw:0,y:22.72});
  assert.ok(circs.some(([x,z,r])=>x===-199.5&&z===-61.5&&r===.6));
- assert.deepEqual(INTERACT.map(({id,x,z,r})=>[id,x,z,r]),[['lagoon_fish',-205,-95.8,2.6],['lagoon_gill',-199.5,-60.1,2.6],['lagoon_grotto',-206,-195,2.6]]);
+ assert.deepEqual(INTERACT.map(({id,x,z,r})=>[id,x,z,r]),[['lagoon_fish',-205,-95.8,2.6],['lagoon_gill',-199.5,-60.1,2.6],['lagoon_gilly_shop',-196,-64.8,1.8],['lagoon_grotto',-206,-195,2.6]]);
+});
+
+test('the new shop interaction still dispatches the fishing gear vendor', async()=>{
+ const previous=globalThis.openShop;
+ let request;
+ try{
+   globalThis.openShop=args=>{request=args;return true;};
+   assert.equal(await lagoon.activate({id:'lagoon_gilly_shop'},0,{},{}),null);
+   assert.deepEqual(request,{vendor:'gilly',tab:'gear',slot:'scuba',item:'scuba:scuba_kit',from:'island'});
+   globalThis.openShop=()=>false;
+   assert.match(await lagoon.activate({id:'lagoon_gilly_shop'},0,{},{}),/UNAVAILABLE/);
+ }finally{
+   if(previous===undefined)delete globalThis.openShop;
+   else globalThis.openShop=previous;
+ }
 });

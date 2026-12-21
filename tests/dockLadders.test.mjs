@@ -8,6 +8,9 @@ import { readFileSync } from 'node:fs';
 const PV = await import('../js/island/plazaTown.js');
 const CO = await import('../js/island/coast.js');
 const LG = await import('../js/island/areas/lagoon.js');
+const GS = await import('../js/island/areas/gillySite.js');
+const F = await import('../js/island/foot.js');
+F.buildInland(new Proxy({}, {get: () => [0, 0, 1, 1]}), true, []);
 const LD = await import('../js/dock/ladders.js');
 const { hullDist, boardReach, BOARD_REACH } = await import('../js/hullReach.js');
 const CN = await import('../js/dock/canoe.js');
@@ -40,8 +43,14 @@ test('same spots as the art: docks_blender.py jetty / boardwalk ladders, foot.js
   for (const L of by('boardwalk')) { assert.ok(Math.abs(L.rung[1] - 8.2) < 1e-9); assert.equal(L.land[1], 6.5); assert.ok(Math.abs(L.yTop - PV.bwY(L.rung[0])) < 1e-3); }
   const C = by('cove')[0], J = CO.SWIM_COVE.jetty; assert.deepEqual(C.rung, [J.lx1 + 2, J.lz - J.hw - 0.12]); assert.equal(C.yTop, J.y); assert.deepEqual(C.land, [J.lx1 + 2, J.lz]);
   assert.match(src('js/island/foot.js'), /at\(J\.lx1 \+ 2, J\.lz - J\.hw - 0\.12, 0, \(\) => \{.*swim ladder/);
-  const G = by('lagoon')[0]; assert.deepEqual(G.rung, [-203, -96.4]); assert.deepEqual(G.land, [-205, -96.4]); assert.equal(G.frame, 'foot');
-  assert.match(src('js/island/areas/lagoon.js'), /M\(DOCK\.x \+ DOCK\.hw \+ 0\.4, DOCK_Y - 0\.4 - i \* 0\.45, DOCK\.z1 \+ 0\.6\)/);
+  const G = by('lagoon')[0]; assert.equal(G.frame, 'foot');
+  if (GS.LANDING_ON) {
+    assert.deepEqual(G.rung, [-199.6, -93.5]); assert.deepEqual(G.land, [-200.28, -93.5]);
+    assert.equal(G.yTop, GS.LANDING_Y);
+  } else {
+    assert.deepEqual(G.rung, [-203, -96.4]); assert.deepEqual(G.land, [-205, -96.4]);
+    assert.match(src('js/island/areas/lagoon.js'), /M\(DOCK\.x \+ DOCK\.hw \+ 0\.4, DOCK_Y - 0\.4 - i \* 0\.45, DOCK\.z1 \+ 0\.6\)/);
+  }
 });
 
 // The shared deck grid includes graded planks. The causeway has a separate
@@ -65,8 +74,20 @@ test('every plaza ladder lands on a walkable deck at its top (0.15 m) with zero 
   const bw62 = CAT.find(L => L.id === 'bw_-62'); assert.notEqual(bw62.land[0], bw62.rung[0], 'nudged off the BOLL bollard at lx -62 + its coil');
   // the cove: foot.js coveDeckAt is the walkway at J.y; the lagoon: Grandpa Gill's deck rect (x +- hw, z0 .. z1) clear of Gill + his barrels
   const C = by('cove')[0], J = CO.SWIM_COVE.jetty; assert.ok(J.lx0 - C.land[0] < J.lx0 - J.lx1 && Math.abs(C.land[1] - J.lz) <= J.hw);
-  const G = by('lagoon')[0], D = LG.LAGOON_DOCK; assert.ok(Math.abs(G.land[0] - D.x) <= D.hw - 0.45 && G.land[1] <= D.z0 && G.land[1] >= D.z1 - 0.5);
-  for (const [x, z, r] of [[-199.5, -61.5, 0.6], [D.x + 3.2, D.z0 + 2.2, 0.7]]) assert.ok(Math.hypot(G.land[0] - x, G.land[1] - z) > r + 0.45);
+  const G = by('lagoon')[0], D = LG.LAGOON_DOCK;
+  if (GS.LANDING_ON) {
+    assert.equal(F.areaDeckAt(...G.land), G.yTop);
+    F.setLayer(G.yTop);
+    assert.equal(F.hitCollider(...G.land, .45), false);
+    F.setLayer(null);
+    const [x,z] = G.rung, [dx,dz] = G.out;
+    const grab = [x+dx*LD.LADDER.grabOff,z+dz*LD.LADDER.grabOff];
+    assert.equal(F.areaDeckAt(...grab), null);
+    assert.notEqual(F.waterAt(...grab), null);
+  } else {
+    assert.ok(Math.abs(G.land[0] - D.x) <= D.hw - 0.45 && G.land[1] <= D.z0 && G.land[1] >= D.z1 - 0.5);
+    for (const [x, z, r] of [[-199.5, -61.5, 0.6], [D.x + 3.2, D.z0 + 2.2, 0.7]]) assert.ok(Math.hypot(G.land[0] - x, G.land[1] - z) > r + 0.45);
+  }
 });
 
 test('mapped ladders face the rungs (climb yaw = into the dock) and grab / face points sit out over the water', () => {
