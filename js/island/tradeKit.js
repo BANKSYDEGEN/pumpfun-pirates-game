@@ -44,6 +44,10 @@ function surface(low){
   m.customProgramCacheKey=()=>m.name;
   m.onBeforeCompile=(s,r)=>{
     finish(s,r);
+    // Keep real plaster, roof and wood texture farther down the pier. This
+    // only changes the existing blend, with no new map sample or material.
+    s.fragmentShader=s.fragmentShader.replace('smoothstep(52.,129.,length(vViewPosition))',
+      low?'smoothstep(60.,145.,length(vViewPosition))':'smoothstep(80.,190.,length(vViewPosition))');
     s.uniforms.shopTime=clock;
     s.vertexShader='attribute float lhKind; attribute float aLamp; varying vec3 vShop;\n'+s.vertexShader
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvShop=vec3(lhKind,aLamp,position.y);');
@@ -148,7 +152,9 @@ function lamps(lights){
 function describe(site,low,far,P,signs,lights){
   P.sign=(...args)=>signs.push(args);
   P.lamp=(x,y,z,intensity=1)=>lights.push([x,y,z,intensity]);
-  site.build(P,{low:low||far,far:false,facade:far,facadeHigh:far&&!low});
+  // High keeps the actual exterior trim and shutters even at sea. The
+  // facade path still omits full interiors/figures and uses one masonry mesh.
+  site.build(P,{low,far:false,facade:far,facadeHigh:far&&!low});
   if(!far)for(const [x,z,h,d] of workDecks[site.id]){
     P.box('wood',0x5d3321,x,.032+h*.5,z,1.27,h,d);
     for(const side of [-1,1]){

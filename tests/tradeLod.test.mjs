@@ -79,7 +79,7 @@ for(const low of [true,false]){
      assert.ok(f.geometry.attributes.aLamp.array.some(a=>a>0));
      assert.equal(f.geometry.attributes.aCourt.itemSize,3);
      assert.ok(far.userData.signs.every(sign=>near.userData.signs.includes(sign)),site.id);
-     assert.ok(f.geometry.index.count/3<=6200);
+     assert.ok(f.geometry.index.count/3<=(low?6200:12300));
      assert.ok(f.geometry.index.count<n.geometry.index.count*.65);
      // Far shell includes window glazing and wood, plaster and lamp material
      // categories, rather than the previous plain silhouette.

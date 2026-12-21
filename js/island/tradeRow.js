@@ -24,9 +24,11 @@ function locate(h,cam){
 // Physics is registered by plazaTown independently of renderer quality or
 // asset readiness. The distant shell never vanishes before its replacement
 // is actually built, and near rooms keep exactly the authored geometry.
+// Extend room visibility within the existing strict room/staff caps.
+export const TRADE_DETAIL_RANGE=Object.freeze({low:Object.freeze({near:22,warm:36}),high:Object.freeze({near:36,warm:56})});
 export function createTradeRow(root,low,streetY){
   const maxVisible=low?1:2,maxRooms=low?2:3,maxCrew=low?1:2;
-  const nearDistance=low?12:21,warmDistance=low?25:38;
+  const {near:nearDistance,warm:warmDistance}=TRADE_DETAIL_RANGE[low?'low':'high'];
   const roomGrace=low?5:9,crewGrace=low?2.5:5;
   const halls=TRADE_SITES.map(site=>{
     const anchor=new T.Group(),[x,z]=t2w(site.lx,TRADE_Z),yaw=t2wYaw(0);
@@ -81,11 +83,15 @@ export function createTradeRow(root,low,streetY){
     // not repeatedly allocate canvases and GPU geometry.
     const keep=new Set(ranked.filter(a=>visible.has(a.h)||a.dist<=warmDistance+(a.h.room?6:0))
       .slice(0,maxRooms).map(a=>a.h));
-    for(const h of halls){
+    for(const {h,dist} of ranked){
       if(!visible.has(h)){
         if(h.room)h.room.visible=false;
         h.shell.visible=true;
-      } else reveal(h,now);
+      } else {
+        reveal(h,now);
+        // More distant fine interiors should not consume the shadow pass.
+        if(h.room?.children[0])h.room.children[0].castShadow=!low&&dist<=25;
+      }
       if(!keep.has(h)&&h.build){h.build.dispose();h.build=null;}
       if(!keep.has(h)&&h.room&&now-h.lastRoom>=roomGrace)unload(h);
     }
@@ -108,7 +114,10 @@ export function createTradeRow(root,low,streetY){
       }
       if(target.h.build||resident()<maxRooms){
         mount(target.h,now,target.inside);didBuild=true;
-        if(visible.has(target.h))reveal(target.h,now);
+        if(visible.has(target.h)){
+          reveal(target.h,now);
+          if(target.h.room?.children[0])target.h.room.children[0].castShadow=!low&&target.dist<=25;
+        }
       }
     }
     // Editor/full preview can have mounted everything; return to gameplay

@@ -266,8 +266,8 @@ export function tickLighthouse(root,t,cam,storm=0,dimness=0) {
   // Keep the complete optic at gallery distance, then the mobile optic
   // and finally the same warm glowing horizon drum.
   const old=lens.userData.tier??0;
-  const near=dist<30+(old===0?4:-4);
-  const far=dist>(low?44:58)+(old===2?-5:5);
+  const near=dist<45+(old===0?4:-4);
+  const far=dist>(low?64:95)+(old===2?-5:5);
   const tier=far?2:low||near?0:1;
   if(tier!==old){
     lens.geometry=fresnel(r,h,low||tier===1,tier===2);

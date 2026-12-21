@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './helpers/threeRegister.mjs';
 const {Vector3,Raycaster}=await import('three');
-const {buildLighthouse,tickLighthouse,triggerLighthouseHit}=await import('../js/lighthouseKit.js');
+const {buildLighthouse,tickLighthouse,triggerLighthouseHit,BEACON_BODY_RANGE}=await import('../js/lighthouseKit.js');
 const {lighthouseWalk}=await import('../js/dock/lighthouseClimb.js');
 const {gfxFlags}=await import('../js/phoneMode.js');
 const specs=[{climbable:true,style:'bands',height:20,base:'none',yaw:.371},
@@ -26,7 +26,7 @@ for(const low of [true,false])test((low?'Low':'High')+' keeps exact real stair s
       const hit=ray.intersectObject(mid,false)[0];
       assert.ok(hit&&Math.abs(hit.point.y-walk.surface(p.x,p.z,p.y).y)<.025,'mid tread '+i);
     }
-    const nearR=low?25:33,farR=low?65:91;
+    const {near:nearR,far:farR}=BEACON_BODY_RANGE[low?'low':'high'];
     const at=(d,h=3)=>tickLighthouse(g,d,new Vector3(d,h,0),.7);
     at(nearR+5);assert.deepEqual(visibleBody(g),['lh_mid']);
     for(const x of [nearR+3,nearR-2,nearR,nearR+2]){at(x);assert.deepEqual(visibleBody(g),['lh_mid']);}

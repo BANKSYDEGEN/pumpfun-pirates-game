@@ -77,12 +77,15 @@ export function buildLighthouse(o={}){
   root.userData.R=Math.max(R0+1.3,o.base==='rock'?(o.baseR||R0+6):o.base==='apron'?(o.baseR||R0+4)+1:0);
   return root;
 }
+// Larger detail ranges for both playable lighthouses and offshore scenery.
+export const BEACON_BODY_RANGE=Object.freeze({low:Object.freeze({near:34,far:110}),high:Object.freeze({near:50,far:175})});
 const focus=new T.Vector3();
 const lods=new WeakMap();
 function cachedLod(host){
   if(lods.has(host))return lods.get(host);
   const v={near:host.getObjectByName('lh_body'),mid:host.getObjectByName('lh_mid'),
     far:host.getObjectByName('lh_horizon'),pane:host.getObjectByName('lh_glass'),tier:0};
+  v.nearShadow=!!v.near?.castShadow;
   lods.set(host,v);return v;
 }
 export function tickLighthouse(root,t,cam,storm=0,dimness=0){
@@ -99,12 +102,15 @@ export function tickLighthouse(root,t,cam,storm=0,dimness=0){
       const dy=Math.max(0,focus.y-camera.y,camera.y-focus.y-(host.userData.top||25));
       const dist2=dx*dx+dy*dy+dz*dz;
       const bias=Math.max(.6,gfxFlags.lodBias||1), low=host.userData.low;
-      const near=(low?25:33)/bias;
-      const far=(low?65:91)/bias;
+      const range=BEACON_BODY_RANGE[low?'low':'high'];
+      const near=range.near/bias, far=range.far/bias;
       // Four- and six-metre hysteresis windows prevent toggling while
       // walking along a threshold. Never draw more than one body.
       const a=near+(q.tier===0?4:-4),b=far+(q.tier===2?-6:6);
       const tier=q.mid&&dist2<a*a?0:dist2<b*b?(q.mid?1:0):2;
+      // The newly-visible body adds no extra long-range shadow work. Keep
+      // close shadow coverage unchanged, including climbed gallery views.
+      q.near.castShadow=q.nearShadow&&dist2<((33/bias)+4)**2;
       if(tier!==q.tier||q.near.visible!==(tier===0)){
         q.near.visible=tier===0;
         if(q.mid)q.mid.visible=tier===1;
