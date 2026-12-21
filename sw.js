@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v913'; // Reuse the release cache and stream equipped gear first.
+const VERSION = 'pfp-v914'; // Reuse the release cache and stream equipped gear first.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -183,6 +183,7 @@ const SHELL = [
   "./js/onfoot/followers.js", // [v107] 3 crew follow you ashore
   "./js/dock/index.js", "./js/dock/deckWalk.js", "./js/dock/pillyPatrol.js", "./js/dock/lighthouseClimb.js", "./js/dock/ladders.js", "./js/hullReach.js",
   "./js/dock/pillyRewards.js",
+  "./js/dock/rookCTF.js",
   "./js/dock/houses.js",
   "./js/dock/shipHull.js",
   "./js/dock/parrotCage.js",

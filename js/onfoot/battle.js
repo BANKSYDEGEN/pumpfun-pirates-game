@@ -121,7 +121,7 @@ const P_MUSKET = { uR: v3(-0.12, -0.5, 0.86), fR: v3(0.25, 0.12, 0.96), uL: v3(0
 const lerpDir = (a, b, t, out) => out.copy(a).lerp(b, t).normalize();
 const ease = (t) => t * t * (3 - 2 * t);
 
-export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, canvas, touch, myId, myName, low, lootBags = null, inHouse = () => false, posed = () => false, inventory = null, crewFight = null, kd = null, isSquadMate = null, respawnOnShip = null, ships = null, patrol = null, prizeFightActive = () => false }) { // [v347] ships: { test, hit, aim } (pvp.js gunShipTest / gunShipHit / gunAimCyls) // [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
+export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, canvas, touch, myId, myName, low, lootBags = null, inHouse = () => false, posed = () => false, inventory = null, crewFight = null, kd = null, isSquadMate = null, respawnOnShip = null, captureFlag = null, ships = null, patrol = null, prizeFightActive = () => false }) { // [v347] ships: { test, hit, aim } (pvp.js gunShipTest / gunShipHit / gunAimCyls) // [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
   const H = (lx, lz) => layout.footToHarbor(...CO.t2w(lx, lz));            // town-local -> harbor (scene) x, z
   const toTown = (x, z) => CO.w2t(...layout.harborToFoot(x, z));
   const yawW = (ly) => CO.t2wYaw(ly);
@@ -642,7 +642,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   const tmBtn = hud.querySelector('.tm'); for (const ev of ['pointerdown', 'touchstart', 'mousedown']) tmBtn.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
   tmBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setTeam(); });
   // [v328] Coliseum 2v2 team mate OR Harbor/Island squad mate — NEVER friendly fire
-  const isMate = (id, r) => (!!me.team && r?.team === me.team) || !!isSquadMate?.(id);
+  const isMate = (id, r) => { const relation=captureFlag?.()?.relation(id); return relation==null ? ((!!me.team && r?.team === me.team) || !!isSquadMate?.(id)) : relation; };
   const mate = (r) => isMate(null, r); // legacy team-only callers (prefer isMate with id)
   let hudSig = '';
   function drawHud() { const story = !!storyAt(walker.w.x, walker.w.z), z = me.zone, showH = STANCES_ON ? !!(me.arena || me.down > 0) : !!z; /* [t1724u] one HP bar: the captain card #player-hp; #bt-hud = a tiny arena / KO pill only */ document.documentElement.classList.toggle('bt-on', !!z); if (!showH) { if (hudSig || hud.style.display !== 'none') { hud.style.display = 'none'; hudSig = ''; } return; }
@@ -814,9 +814,10 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     applyFootDamage(n);
     if(me.hp>0)return false;
     cancelAttack();walker.cancelCrouch?.();
-    if(!respawnOnShip?.())return false;
+    const ctf=captureFlag?.();if(ctf?.mine())ctf.ko();
+    if(!ctf?.respawn()&&!respawnOnShip?.())return false;
     me.hp=ARENA.hp;me.repT=0;me.repairing=false;me.guard=ARENA.guardS;me.life=(me.life+1)%50000;me.down=0;walker.w.down=false;
-    say('OUT OF AIR<small>Respawned aboard your ship</small>',2400);
+    say(ctf?.mine()?'OUT OF AIR<small>Back at your Rook</small>':'OUT OF AIR<small>Respawned aboard your ship</small>',2400);
     return true;
   }
   // Shark bites are local environmental hazards, not peer knockouts.
@@ -827,9 +828,10 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     applyFootDamage(n);
     if(me.hp<=0){
       cancelAttack();walker.cancelCrouch?.();
-      if(respawnOnShip?.()){
+      const ctf=captureFlag?.();if(ctf?.mine())ctf.ko();
+      if(ctf?.respawn()||respawnOnShip?.()){
         me.hp=ARENA.hp;me.repT=0;me.repairing=false;me.guard=ARENA.guardS;me.life=(me.life+1)%50000;me.down=0;walker.w.down=false;
-        say('SHARK ATTACK<small>Back aboard your ship · no loot lost</small>',2400);
+        say(ctf?.mine()?'SHARK ATTACK<small>Back at your Rook · no loot lost</small>':'SHARK ATTACK<small>Back aboard your ship · no loot lost</small>',2400);
       }
     }
     return true;
@@ -843,17 +845,19 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     }
     applyFootDamage(n); me.lastBy = by; if (byId) me.lastById = byId;
     if (me.hp <= 0) {
+      const ctf=captureFlag?.(),matchKO=ctf?.relation(byId||me.lastById)===false;
+      if(ctf?.mine())ctf.ko();
       me.down = ARENA.downS; walker.w.down = true; walker.cancelCrouch?.(); me.downs++; try { dispatchEvent(new CustomEvent('pfp-pvp-down', { detail: { by: String(by || '') } })); } catch {} /* [v349] crate drop + prize fights */ me.downAt = [walker.w.x, walker.w.z]; cancelAttack();
       const coli = STANCES_ON ? !!me.arena || isInsideColiseumH(walker.w.x, walker.w.z) : false; me.downArena = STANCES_ON ? me.arena : (me.zone || me.lastZone);
       // [v352/v573 KOTH] open-island gun/sword/bomb KO → claimKill (victim). Coliseum pit/range: cosmetic only (no board).
       const kid = byId || me.lastById || null, mid = typeof myId === 'function' ? myId() : myId;
-      const board = kothOpenIslandBoard({ coli, killerId: kid, victimId: mid });
-      try { kd?.('d', `me:${me.life}`, board ? { board: true, k: kid, v: mid, life: me.life } : undefined); } catch {}
+      const board = !matchKO && kothOpenIslandBoard({ coli, killerId: kid, victimId: mid });
+      if(!matchKO)try { kd?.('d', `me:${me.life}`, board ? { board: true, k: kid, v: mid, life: me.life } : undefined); } catch {}
       if (me.team) me.score[3 - me.team]++;
-      say(`KNOCKED OUT<small>by ${esc(by || 'a pirate')} · ${coli ? 'Coliseum: just for fun, back up at the gate' : 'Booty + unequipped haul dropped · respawning nearby'}</small>`, 2400);
+      say(`KNOCKED OUT<small>by ${esc(by || 'a pirate')} · ${matchKO?'CTF: back at your Rook':coli ? 'Coliseum: just for fun, back up at the gate' : 'Booty + unequipped haul dropped · respawning nearby'}</small>`, 2400);
       // [backpack-pvp] drop unequipped haul outside Safe Zones (never inHouse); Coliseum games stay just-for-fun (no drop)
-      if (!coli) try { dispatchEvent(new CustomEvent('pfp-foot-ko', { detail: { by: String(byId || me.lastById || ''), x: walker.w.x, y: world.ground(walker.w.x, walker.w.z), z: walker.w.z } })); } catch {} // [v370] BANKSY t1969u: -min(100, gold) as a ground pile (js/pvp.js)
-      if (!coli) try {
+      if (!coli&&!matchKO) try { dispatchEvent(new CustomEvent('pfp-foot-ko', { detail: { by: String(byId || me.lastById || ''), x: walker.w.x, y: world.ground(walker.w.x, walker.w.z), z: walker.w.z } })); } catch {} // [v370] BANKSY t1969u: -min(100, gold) as a ground pile (js/pvp.js)
+      if (!coli&&!matchKO) try {
         const inv = typeof inventory === 'function' ? inventory() : inventory;
         const d = inv?.data || {};
         lootBags?.dropHaul?.({
@@ -881,6 +885,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (me.hp>0) return;
     cancelAttack(); walker.cancelCrouch?.();
     me.hp=ARENA.hp; me.guard=3;
+    const ctf=captureFlag?.();if(ctf?.mine()){ctf.ko();if(ctf.respawn()){say('PILLY PATROL · BACK AT YOUR ROOK',2200);return;}}
     const [x,z,yaw]=harborRespawn();
     W.x=x; W.z=z; W.y=world.ground(x,z); W.yaw=W.camYaw=yaw; walker.snapCam?.();
     say('THE PILLY PATROL DROVE YOU BACK<small>Harbor safe zone · no items or Booty lost</small>',2200);
@@ -904,6 +909,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function footRegen(dt) { footRegenStep(me, dt, t, ARENA.hp); } // [t1724u]
   function respawn() { cancelAttack(); const W = walker.w, open = STANCES_ON && !me.downArena;
     me.hp = ARENA.hp; me.repT = 0; me.repairing = false; me.down = 0; walker.w.down = false; me.guard = ARENA.guardS * (open ? 2 : 1); me.life = (me.life + 1) % 50000; me.downArena = 0;
+    if(captureFlag?.()?.respawn()){setStance(0,true);say('CTF · BACK AT YOUR ROOK',1800);return;}
     if (open) {
       setStance(0, true);
       // [v328] BANKSY t1740u/t1741u: open-island death → respawn aboard your ship (moored Harbor OR anchored elsewhere)
@@ -928,12 +934,13 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (ba[3] !== r.lastSeq) { r.lastSeq = ba[3]; if (ba[4] === 1 && ba[0] === Z_PIT) r.st.act = { kind: 1, t: 0, seq: ba[3] }; else if (ba[4] === 2 && ba[0] === Z_RANGE) r.fireAt = ARENA.musket.delay; }
     r.team = ba[8] === 1 || ba[8] === 2 ? ba[8] : 0;
     if (ba[6] && !r.lastDown) { if (r.team && ba[0] === me.zone) me.score[3 - r.team]++; const d = dealt.get(m.i); if (d && d.life === ba[2] && d.n > 0) {
-      me.kos++; try { dispatchEvent(new CustomEvent('pfp-pvp-kill', { detail: { id: m.i, name: r.name } })); } catch {} /* [v349] bounties + prize fights */
+      const matchKO=captureFlag?.()?.relation(m.i)===false;
+      me.kos++; if(!matchKO)try { dispatchEvent(new CustomEvent('pfp-pvp-kill', { detail: { id: m.i, name: r.name } })); } catch {} /* [v349] bounties + prize fights */
       // [v352/v573 KOTH] open-island gun/sword KO → claimKill (killer). Pit / musket range / Coliseum stay cosmetic.
       const coli = !!me.arena || isInsideColiseumH(walker.w.x, walker.w.z);
       const mid = typeof myId === 'function' ? myId() : myId;
-      const board = kothOpenIslandBoard({ coli, killerId: mid, victimId: m.i });
-      try { kd?.('k', `${m.i}:${ba[2]}`, board ? { board: true, k: mid, v: m.i, life: ba[2] } : undefined); } catch {}
+      const board = !matchKO && kothOpenIslandBoard({ coli, killerId: mid, victimId: m.i });
+      if(!matchKO)try { kd?.('k', `${m.i}:${ba[2]}`, board ? { board: true, k: mid, v: m.i, life: ba[2] } : undefined); } catch {}
       say(`KO! <small>${esc(r.name)} is down${board ? '' : ' · just for fun'}</small>`, 1600); } }
     if (!ba[6] && r.lastDown) r.guard = ARENA.guardS;
     r.lastDown = ba[6]; if (ba[2] !== prevLife || ba[1] > prevHp) r.hpShown = ba[1]; else r.hpShown = Math.min(r.hpShown ?? ba[1], ba[1]);

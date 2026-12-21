@@ -20,7 +20,7 @@ import { ttlMemo, ISLAND_BOARD_TTL_MS } from "./memo.ts"; // [cache-queue]
 import { playerError } from "./lib.ts";
 const islBoardMemo = ttlMemo<any>(ISLAND_BOARD_TTL_MS);
 export const ISLAND_ACTIONS = ["isl_state", "isl_board", "isl_contract", "isl_bounty_post", "isl_bounty_claim", "isl_duel_post", "isl_duel_accept",
-  "isl_duel_settle", "isl_bet", "isl_horde", "isl_crate", "isl_gather", "isl_timer_start", "isl_timer_finish", "isl_sell", "isl_quest", "isl_patrol_start", "isl_patrol_hit"] as const;
+  "isl_duel_settle", "isl_bet", "isl_horde", "isl_crate", "isl_gather", "isl_timer_start", "isl_timer_finish", "isl_sell", "isl_quest", "isl_patrol_start", "isl_patrol_hit", "isl_ctf"] as const;
 export type IslandAction = (typeof ISLAND_ACTIONS)[number];
 
 // = js/island/moneyMakers/config.js + js/inventory/islandGoods.js (tests/v349IslandMoneyMakers.test.mjs keeps them in step)
@@ -119,6 +119,24 @@ export async function islandAction(c: Ctx, action: string, b: Record<string, unk
       case "isl_crate": {
         const tier = String(b.tier || ""), run = runOf(b.run); if (!CRATE_GOLD[tier] || !run) return c.json(400, { error: "bad request" }); if (!req) return needReq()!;
         return goldReply(c, who, await rpc(c, "pvp_isl_crate", { p_player: pid, p_tier: tier, p_run: run, p_req: req }));
+      }
+      case "isl_ctf": {
+        // Shared Harbor match, server-owned flag state and fixed capture receipt.
+        // Presence/movement is authenticated but still client-reported.
+        const op = String(b.op || ""), team = b.team == null ? null : String(b.team);
+        const net = typeof b.net_id === "string" && /^[a-z0-9]{6,20}$/.test(b.net_id) ? b.net_id : "";
+        const match = b.match == null ? null : uuidOf(b.match);
+        const pos = (v: unknown) => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 2000 ? v : null;
+        if (!["state","join","leave","take","capture","ko"].includes(op) || !net ||
+            (b.match != null && !match) || (["leave","take","capture","ko"].includes(op) && !match) ||
+            (["join","take"].includes(op) && !["red","blue"].includes(team || "")) ||
+            (op === "capture" && !req))
+          return c.json(400, { error: "bad request" });
+        const data = await rpc(c, "pvp_ctf_op", { p_player: pid, p_op: op, p_net: net,
+          p_team: team, p_match: match, p_req: req || null, p_x: pos(b.x), p_y: pos(b.y), p_z: pos(b.z),
+          p_ground: b.ground === true, p_alive: b.alive !== false });
+        if (!data?.ok) return c.json(200, { ok: false, error: playerError(data?.error || data?.why), state: data?.state });
+        return Number(data.delta) > 0 ? goldReply(c, who, data) : c.json(200, { ...data, ok: true });
       }
       case "isl_patrol_start":
       case "isl_patrol_hit": {

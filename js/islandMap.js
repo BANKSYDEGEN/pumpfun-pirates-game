@@ -285,6 +285,13 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       ctx.save();ctx.clip();ctx.fillStyle='#ffe6b3';ctx.fillRect(-2*h,-r,2*h,2*r);ctx.restore();
       ctx.lineWidth=1.25;ctx.strokeStyle='#211618';ctx.stroke();ctx.restore();
     }
+    for(const flag of st.ctfBlips||[]){
+      const [a,b]=T(flag.x,flag.z);if(out(a,b))continue;
+      const r=Math.max(5,sz*.74);ctx.save();ctx.translate(a,b);ctx.lineWidth=1.3;
+      ctx.strokeStyle='#201810';ctx.fillStyle=flag.side==='red'?'#ff4545':'#3d8dff';
+      ctx.beginPath();ctx.moveTo(-r*.6,-r);ctx.lineTo(r,-r);ctx.lineTo(r*.58,-r*.1);ctx.lineTo(-r*.6,-r*.1);ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.beginPath();ctx.moveTo(-r*.6,-r);ctx.lineTo(-r*.6,r);ctx.stroke();ctx.restore();
+    }
     for (const c2 of st.crew || []) { const [a, b] = T(c2.x, c2.z); if (out(a, b)) continue; const r = Math.max(3.2, sz * 0.32); // [v340] BANKSY t1802u: crew = GREEN diamonds (was cyan)
       ctx.fillStyle = '#2fd866'; ctx.strokeStyle = '#082412'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(a, b - r); ctx.lineTo(a + r, b); ctx.lineTo(a, b + r); ctx.lineTo(a - r, b); ctx.closePath(); ctx.fill(); ctx.stroke(); }
     const contrabandMark = (a,b,r) => { ctx.save(); ctx.translate(a,b); ctx.fillStyle='#f5a942';ctx.strokeStyle='#381b0c';ctx.lineWidth=1.6;ctx.fillRect(-r,-r,r*2,r*2);ctx.strokeRect(-r,-r,r*2,r*2);ctx.beginPath();ctx.moveTo(-r,-r);ctx.lineTo(r,r);ctx.moveTo(r,-r);ctx.lineTo(-r,r);ctx.stroke();ctx.restore(); };
