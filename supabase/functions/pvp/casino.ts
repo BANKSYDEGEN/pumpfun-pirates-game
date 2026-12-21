@@ -146,6 +146,56 @@ async function replay(c: Ctx, who: any, game: string, stored: any) {
 }
 const busy = (c: Ctx) => c.json(409, { error: "That bet is still being settled. Check your balance in a moment." });
 
+// [casino token fix] auth / transport envelope carried by every pvp call (js/pvpSave.js invApi + js/pvp.js inv.call mirror: true)
+const CASINO_ENVELOPE_KEYS = new Set(["action", "token", "dk", "mirror"]);
+// the casino game fields casino.ts reads and the client sends (js/casino/engine.js playRound, js/casino/ui.js table tag)
+const CASINO_GAME_KEYS = new Set(["game", "subAction", "bjAction", "bet", "choice", "reqId", "stateId", "table", "name"]);
+// roulette / dice choice objects: evalRouletteBet + the dice object form read only these
+const CASINO_CHOICE_KEYS = new Set(["type", "kind", "bet", "val", "value", "v", "number"]);
+const NON_BOOTY_WORDS = /\b(sol|usdc|crypto|token|wallet.?pay|phantom|spl)\b/;
+// payment / currency / transaction / chain key names, refused wherever they appear (even nested)
+const PAYMENT_KEY = /(currency|payment|pay|transfer|transaction|tx|sig|signature|m\u0069nt|chain|solana|lamport|usdc|usdt|crypto|token|wallet|phantom|coin|price|amount)/;
+const normKey = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+function choiceClean(ch: unknown, depth = 0): boolean {
+  if (ch == null || typeof ch === "number" || typeof ch === "boolean") return true;
+  if (typeof ch === "string") return !NON_BOOTY_WORDS.test(ch.toLowerCase().replace(/[_-]+/g, " "));
+  if (depth > 2) return false;
+  if (Array.isArray(ch)) return ch.every((x) => choiceClean(x, depth + 1));
+  if (typeof ch !== "object") return false;
+  for (const [k, v] of Object.entries(ch as Record<string, unknown>)) {
+    if (!CASINO_CHOICE_KEYS.has(k)) return false;               // unknown nested key (currency, m**t, txSig, ...)
+    if (NON_BOOTY_WORDS.test(k.toLowerCase())) return false;
+    if (v != null && typeof v === "object") return false;      // choice values are plain scalars
+    if (typeof v === "string" && NON_BOOTY_WORDS.test(v.toLowerCase().replace(/[_-]+/g, " "))) return false;
+  }
+  return true;
+}
+
+export function bootyOnlyPayload(b: Record<string, unknown>): boolean {
+  if (!b || typeof b !== "object" || Array.isArray(b)) return false;
+  const game: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(b)) {
+    if (CASINO_ENVELOPE_KEYS.has(k)) {
+      // credentials (token / dk) are opaque and verified by whoAmI: never scanned. mirror is a plain transport flag.
+      if (k === "mirror" && v != null && typeof v === "object") return false;
+      if ((k === "token" || k === "dk") && v != null && typeof v !== "string") return false;   // a credential is an opaque string, never a carrier
+      if (k === "action" && typeof v === "string" && NON_BOOTY_WORDS.test(v.toLowerCase())) return false;
+      continue;
+    }
+    if (!CASINO_GAME_KEYS.has(k)) return false;                  // strict allowlist: any unexpected key is refused
+    if (PAYMENT_KEY.test(normKey(k))) return false;
+    game[k] = v;
+  }
+  for (const [k, v] of Object.entries(game)) {
+    if (k === "choice") { if (!choiceClean(v)) return false; continue; }
+    if (v != null && typeof v === "object") return false;      // scalar game fields never carry nested objects
+  }
+  // the original wording guard, now over the game payload's keys + values only
+  // '_' and '-' count as separators here: request / hand ids are "cas_" + hex, so "cas_usdc_..." is wording too
+  return !NON_BOOTY_WORDS.test(JSON.stringify(game).toLowerCase().replace(/[_-]+/g, " "));
+}
+
 export async function casinoAction(c: Ctx, action: string, b: Record<string, unknown>): Promise<Response> {
   if (action !== "casino_play") return c.json(400, { error: "bad action" });
   const who = await c.whoAmI(b); if (!who) return c.json(401, { error: "no identity" });
@@ -153,11 +203,10 @@ export async function casinoAction(c: Ctx, action: string, b: Record<string, unk
   try { (who as any)._tag = tagOf(b); } catch { /* the feed tag is optional */ }   // [Emerly casino3d]
   if (!["blackjack", "roulette", "dice", "slots"].includes(game)) return c.json(400, { error: "bad game" });
 
-  // Guard: refuse any crypto/token wording in payload (defense in depth)
-  const blob = JSON.stringify(b).toLowerCase();
-  if (/\b(sol|usdc|crypto|token|wallet.?pay|phantom|spl)\b/.test(blob)) {
-    return c.json(400, { error: "Booty only" });
-  }
+  // Guard: refuse any crypto/token wording or currency/payment input (defense in depth). The guard reads ONLY the casino game
+  // payload: the verified auth envelope (the signed wallet session `token`, the device key `dk`, the route `action`) is never
+  // scanned, so a signed-in player's legitimate `token` key no longer trips "Booty only". Credentials are never logged.
+  if (!bootyOnlyPayload(b)) return c.json(400, { error: "Booty only" });
 
   try {
     if (game === "roulette") return await oneShot(c, who, b, "roulette", rollRoulette(b));
