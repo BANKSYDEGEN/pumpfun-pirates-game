@@ -186,7 +186,7 @@ export const CREW_EXTRA_SLOTS = [], CREW_EXTRA_LOW = [];   // [v184] BANKSY "Cre
 export function captainExtras(gear, low = false) {
   const o = {}; for (const k of low ? CREW_EXTRA_LOW : CREW_EXTRA_SLOTS) if (gear?.[k] && gear[k] !== 'none') o[k] = gear[k]; return o;
 }
-export const CREW_OWN_EXTRAS = ['beard', 'face', 'cape', 'boots', 'pants'];
+export const CREW_OWN_EXTRAS = ['beard', 'face', 'cape', 'boots', 'pants','trim'];
 // [crew-weapons] BANKSY 4:42 PM Nov 5: "Just make them all have what you have": every crew pirate (deck, ashore, followers) carries the
 // captain's CURRENT sword (IN HAND — grip on the no-hook forearm; a right-hook captain's crew hold it in the LEFT hand) and
 // musket (slung on the BACK, same placeMusket slot as the player / walking crew). Client only. &crewweap=0 = none.

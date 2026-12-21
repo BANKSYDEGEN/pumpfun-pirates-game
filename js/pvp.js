@@ -1,3 +1,4 @@
+import {collectionItem,collectionEligible,parseCollection,sanitizeCollectionGear,collectionTrimWire,collectionTrimFromWire} from './collectionAuthority.js';
 import { formatGoldAmount, setGoldText, heldGold } from './goldFormat.js';
 import { DEV } from './env.js';
 import { isKey } from './keybinds.js';
@@ -41,7 +42,7 @@ import { noteServerGold } from './pvpSave.js'; // [v342] casino: the server alre
 import { loadProfile, saveProfile, walletSignIn, linkWallet, walletSession, signOut, kd, cleanProfile, blankProfile, claimKill, holderStatus, holderClaim, saveAirdrop, confirmAirdrop, nameToast, pvpTicket, fetchMe, clearKillsTopCache, checkName, renameEverywhere, ownerAllSkins } from './pvpSave.js';
 import { setOwnedSkins } from './pvpSkins.js';
 import { BATTERY_GUNS, BATTERY_RANGE, shotRecent as batteryShotRecent } from './dock/battery.js'; // [v171] cliff guns: tagged hit validation
-import { shopState, shopBuy, cleanGear, mapsState, mapDig, prestigeNow, isMaxed, invApi, wishToss } from './pvpSave.js'; // [inventory] + invApi
+import { shopState, shopBuy, collectionEquip, shopCache, cleanGear, mapsState, mapDig, prestigeNow, isMaxed, invApi, wishToss } from './pvpSave.js'; // [inventory] + invApi
 import { ensurePulse } from './pulse.js'; // [scale-free] batch background pvp polls
 import { emblemSvg, emblemLabel, rewardFor } from './prestige.js'; // [prestige]
 import { muskLevels, setMuskLevels } from './musketUpgrades.js'; // [Emerly musket-upgrades]
@@ -67,7 +68,7 @@ import * as SC from './shoreCombat.js'; // [v347] t1821u-t1823u shore <-> sea co
 import { setLocalGear, getLocalGear, gearToWire, cleanWire, gearFromWire, EYE_SWATCHES } from './pirateGear.js';
 const eyeOf = (v) => (Number.isInteger(v) && v > 0 && v <= EYE_SWATCHES.length ? v : 0); // [v115] validated eye colour ('ec') // [Timothy] other players see your shop gear ('gr')
 import { syncCrewGear } from './crewGear.js'; // [v105] shop gear on your pirate
-import { setCrewLoadout, crewGear, crewToWire, crewFromWire, crewColorToWire, crewColorFromWire, CREW_SLOTS, CREW_BASE, crewWearAllowed } from './crewLoadout.js'; // [Timothy] CREW SHOP: the crew wear their OWN loadout, not yours
+import { setCrewLoadout, crewGear, crewToWire, crewFromWire, crewNewTrimWire, crewColorToWire, crewColorFromWire, CREW_SLOTS, CREW_BASE, crewWearAllowed } from './crewLoadout.js'; // [Timothy] CREW SHOP: the crew wear their OWN loadout, not yours
 import { skinSwatch, getSkin } from './skins.js';
 import { previewCards, renderPreview, releaseRenderer } from './skinPreview.js';
 import { makeChest } from './props.js';
@@ -238,7 +239,7 @@ export function createPvp(K) {
 
   // ---------------- profile / save ----------------
   async function prepare() {
-    const r = await loadProfile(); profile = r.profile; wallet = r.wallet || ''; setOwnedSkins(profile.skins.owned); gearChanged();
+    const r = await loadProfile(); profile = r.profile;adoptCollectionEquipped(shopCache()); wallet = r.wallet || ''; setOwnedSkins(profile.skins.owned); gearChanged();
     refreshHolder();
     return profile;
   }
@@ -293,24 +294,39 @@ export function createPvp(K) {
   // [Emerly] ITEM SKILL BOOSTS: what you wear ∩ what the server says you own (owner = everything, still capped)
   function boostSrc() { try { setBoostSource({ gear: { ...(profile.gear || {}) }, owned: profile.gearOwned || [], owner: !!ownerAllSkins() }); } catch (e) { console.warn('[boosts]', e); } }
   addEventListener('pfp-shop-sync', (e) => { const d = e.detail || {}; if (!d.owned) return;
+    adoptCollectionEquipped(d);
     profile.skins.owned = d.owned.skins.filter(x => x !== 'classic'); profile.gearOwned = d.owned.gear; setOwnedSkins(profile.skins.owned); try { setMuskLevels(muskLevels(d.owned.gear || [], !!d.owner || !!ownerAllSkins())); } catch {} // [Emerly musket-upgrades]
     try { setBoostSource({ owned: d.owned.gear, owner: !!d.owner || !!ownerAllSkins(), server: d.boosts || null }); } catch {} // [Emerly] boosts follow the server's owned list
-    if (!d.owner && profile.gear) { for (const [sl, ids] of Object.entries(CREW_SLOTS)) if (profile.gear[sl] && profile.gear[sl] !== ids[0] && !crewWearAllowed(d.owned.gear, sl, profile.gear[sl])) profile.gear[sl] = ids[0];   /* [v6-store-clothes] CREW ROOM: owning the item (or tanktop via outfit:tank) dresses the crew */ setCrewLoadout(profile.gear); } // [Timothy] crew items: owned or the uniform
+    if (!d.owner && profile.gear) { for (const [sl, ids] of Object.entries(CREW_SLOTS)) if (profile.gear[sl] && !collectionItem(profile.gear[sl]) && profile.gear[sl] !== ids[0] && !crewWearAllowed(d.owned.gear, sl, profile.gear[sl])) profile.gear[sl] = ids[0];   /* [v6-store-clothes] CREW ROOM: owning the item (or tanktop via outfit:tank) dresses the crew */ setCrewLoadout(profile.gear); } // [Timothy] crew items: owned or the uniform
     if (!canUse(skinId())) { profile.skins.equipped = 'classic'; if (active) K.rebuildShip(getRunLevels()); }
     if (active && !$('pvp-menu')?.classList.contains('hidden')) renderMenu(); });
+  function adoptCollectionEquipped(st) {
+    const c=parseCollection(st?.collection), before=profile.gear||{},next={...before};
+    if(c) for(const [slot,id] of Object.entries(c.equipped)){
+      if(!collectionItem(id)&&!collectionItem(before[slot])&&!['trim','scuba','crewtrim'].includes(slot))continue;
+      if(cleanGear({[slot]:id})[slot]!==id)continue;
+      if(collectionItem(id)&&!collectionEligible({...st,source:'live'},slot,id))continue;
+      next[slot]=id;
+    }
+    if(!c)return;const valid=sanitizeCollectionGear(next);
+    if(JSON.stringify(valid)!==JSON.stringify(before)){profile.gear=valid;gearChanged();}
+  }
   let shopBehind = 0;
-  const shopStateNow = async () => { const st = await shopState(snapshot()); if (!st) return null; try { setMuskLevels(muskLevels(st.owned?.gear || [], !!st.owner)); } catch {} // [Emerly musket-upgrades]
+  const shopStateNow = async () => { const st = await shopState(snapshot()); if (!st) return null; adoptCollectionEquipped(st);try { setMuskLevels(muskLevels(st.owned?.gear || [], !!st.owner)); } catch {} // [Emerly musket-upgrades]
     return { source: 'live', owner: !!st.owner, gold: st.owner ? (game.gold | 0) : (st.gold ?? 0) | 0, behind: Math.max(0, (game.gold | 0) - ((st.gold ?? 0) | 0)) > 0 && !st.owner,
-      stats: { ...profile.stats, prestige: profile.prestige | 0, ...(st.stats || {}) }, owned: st.owned, equipped: { skin: skinId(), gear: { ...profile.gear } } }; };
+      stats: { ...profile.stats, prestige: profile.prestige | 0, ...(st.stats || {}) }, owned: st.owned, collection:st.collection,collectionOwner:st.collectionOwner,equipped: { skin: skinId(), gear: { ...profile.gear } } }; };
   setShopProvider({
     load: shopStateNow,
-    async buy(kind, key) {
+    async buy(kind, key, quote={}) {
+      if(kind==='gear'&&collectionItem(key.split(':')[1])){
+        const now=await shopStateNow();if(!collectionEligible(now,...key.split(':'),{buy:true}))return {ok:false,error:'Collection item unavailable',state:now};if(now.collection.items.find(x=>x.key==='gear:'+key)?.price!==quote.price)return {ok:false,error:'Price changed; review it and retry',state:now};
+      }
       const r = await shopBuy(kind === 'skin' ? `skin:${key}` : `gear:${key}`, snapshot());
       if (r.ok) { if (!r.owner) { game.gold = Math.max(0, (game.gold | 0) - (r.price | 0)); profile.rev = r.rev | 0; } // SAME tick as the rev bump
-        if (kind === 'skin') profile.skins.owned = [...new Set([...profile.skins.owned, key])]; else { profile.gearOwned = [...new Set([...(profile.gearOwned || []), key])]; boostSrc(); }
+        if (kind === 'skin') profile.skins.owned = [...new Set([...profile.skins.owned, key])]; else if(!collectionItem(key.split(':')[1])) { profile.gearOwned = [...new Set([...(profile.gearOwned || []), key])]; boostSrc(); }
         setOwnedSkins(profile.skins.owned); save({ now: true, force: true }); K.updateHud(); sfx.coin?.(); }
       const st = (await shopStateNow()) || { source: 'live', owner: false, gold: 0, stats: profile.stats, owned: { skins: ['classic', ...profile.skins.owned], gear: profile.gearOwned || [] }, equipped: { skin: skinId(), gear: { ...profile.gear } } };
-      return { ok: !!r.ok, error: r.ok ? null : ({ 'goal not reached': 'reach the goal first', 'not enough gold': 'not enough Booty', 'not enough Booty': 'not enough Booty', 'already owned': 'already yours' }[r.error] || r.error || 'shop offline'), state: st };
+      const confirmed=!!r.ok&&(!collectionItem(key.split(':')[1])||collectionEligible(st,...key.split(':')));return { ok: confirmed, error: r.ok ? (confirmed?null:'Purchase receipt not yet verified; reopen shop to refresh') : ({ 'goal not reached': 'reach the goal first', 'not enough gold': 'not enough Booty', 'not enough Booty': 'not enough Booty', 'already owned': 'already yours' }[r.error] || r.error || 'shop offline'), state: st };
     },
     async buyAcc(key) { // [Emerly gunacc] a GUN ACCESSORY: the server takes the gold + puts it in the inventory (inventory.ts inv_buy_acc)
       const r = await inv.call('inv_buy_acc', { item: key }); // inv.call already moved the gold on this save
@@ -322,6 +338,17 @@ export function createPvp(K) {
       return shopStateNow().then(st => st || { source: 'live', gold: 0, stats: profile.stats, owned: { skins: ['classic', ...profile.skins.owned], gear: profile.gearOwned || [] }, equipped: { skin: skinId(), gear: { ...profile.gear } } }); },
     prewarm(kind, key) { if (kind === 'skin' && active && canUse(key) && key !== skinId()) K.prebuildSkin?.(getRunLevels(), pvpSkin(key)); }, // [skin-swap-perf] the picker / SKINS tab: build + compile it before the pick
     async equip(kind, key) {
+      if(kind==='gear'){
+        const [slot,id]=key.split(':');
+        if(collectionItem(id)||collectionItem(profile.gear?.[slot])||['trim','scuba','crewtrim'].includes(slot)){
+          const now=await shopStateNow();
+          if(!collectionEligible(now,slot,id))return now;
+          const receipt=await collectionEquip(key,snapshot());
+          if(!receipt.ok)return now;
+          adoptCollectionEquipped(shopCache());const fresh=await shopStateNow();
+          return fresh||now;
+        }
+      }
       if (kind === 'skin') { if (canUse(key)) { profile.skins.equipped = key; if (active) (K.rebuildShipSkin || K.rebuildShip)(getRunLevels()); sfx.equip?.(); } }
       else { const [slot, id] = key.split(':'); const g = cleanGear({ ...profile.gear, [slot]: id }); if (g[slot] === id) { profile.gear = g; gearChanged(); } }
       save({ now: true, force: true }); return shopStateNow().then(st => st || { source: 'live', gold: 0, stats: profile.stats, owned: { skins: ['classic', ...profile.skins.owned], gear: [] }, equipped: { skin: skinId(), gear: { ...profile.gear } } });
@@ -344,7 +371,7 @@ export function createPvp(K) {
       return r || { ok: false, error: 'offline' }; },
     canWear(key) { const [slot, id] = String(key).split(':'); return cleanGear({ ...profile.gear, [slot]: id })[slot] === id; }, // [v152] a slot this build knows (weapons: once the WEAPON STORE is in)
     wear(key) { const [slot, id] = String(key).split(':'); const g = cleanGear({ ...profile.gear, [slot]: id }); // [v152] WEAR IT / DRESS CREW on the chest card
-      if (g[slot] !== id) return false; profile.gear = g; gearChanged(); save({ now: true, force: true }); sfx.equip?.(); return true; } };
+      if (collectionItem(id)||collectionItem(profile.gear?.[slot])||['trim','scuba','crewtrim'].includes(slot)||g[slot] !== id) return false; profile.gear = g; gearChanged(); save({ now: true, force: true }); sfx.equip?.(); return true; } };
   // [inventory] migration 036: the server moves items + gold; gold a reply pays (NPC sale, Marketplace buy / proceeds) lands on THIS save
   // in the same tick, like a dig. The owner's gold goes through his pot (inv_pot), never twice.
   const inv = { async call(action, body = {}) {
@@ -882,11 +909,11 @@ export function createPvp(K) {
     // [Timothy] their shop gear ('gr', static field: sent on join / change + the transport's 3 s static refresh). Validated against
     // GEAR_RENDERS; even default gear gets the owner's actual V7 captain at the wheel.
     // Their clothes take the colours of the ship skin they already send ('sk', validated above): no extra field.
-    const gw = cleanWire(m.gr), ec = eyeOf(m.ec), gk = gw + '|' + sk + '|' + ec;
-    if (gk !== (p.gk ?? '|classic')) { const gNew = gw + '|' + ec !== (p.gw ?? '|0'); p.gw = gw + '|' + ec; p.gk = gk;
+    const gw = cleanWire(m.gr), ec = eyeOf(m.ec), nt=collectionTrimFromWire(m.nc),gk = gw + '|' + sk + '|' + ec+'|'+nt;
+    if (gk !== (p.gk ?? '|classic')) { const gNew = gw + '|' + ec+'|'+nt !== (p.gw ?? '|0'); p.gw = gw + '|' + ec+'|'+nt; p.gk = gk;
       // their chosen skin + hair colour ride in the wire (gear.skinColor / hairColor, validated) and applyGear paints them (setBodyLook);
       // DEFAULT colours stay the canonical owner defaults, never an id-hashed crew look.
-      const gg = { ...gearFromWire(gw), eyeColor: ec };
+      const gg = { ...gearFromWire(gw), eyeColor: ec,trim:nt };
       // Empty gr is the owner's DEFAULT character, not a random crew captain.
       p.captain = { v: 1, remote: true, gear: gg, skin: sk, look: {} };
       if (p.ship?.mesh) applyShipGear(p.ship.mesh, p.captain?.gear); // [Raul shop items 2]
@@ -915,7 +942,7 @@ export function createPvp(K) {
     // [v340] BANKSY t1801u/t1802u: Harbor map colors — squadmates GREEN, other players BLACK (AI stay RED elsewhere)
     hbPaint(p, hbv);
     if (hbv && m.i === hostId && m.ai !== undefined) syncBots(m.ai);
-    syncCrewGear(p.ship.mesh, crewGear({ ...crewFromWire(m.cr), crewhatColor: crewColorFromWire(m.cc) }), { skin: sk }, p.captain?.gear); // [Raul shop2 fixes] + their captain's shop-items-2 extras // [Timothy] their crew in THEIR CREW loadout ('cr'; old builds: the uniform), never their captain's clothes
+    syncCrewGear(p.ship.mesh, crewGear({ ...crewFromWire(m.cr), crewtrim:collectionTrimFromWire(m.ncc),crewhatColor: crewColorFromWire(m.cc) }), { skin: sk }, p.captain?.gear); // [Raul shop2 fixes] + their captain's shop-items-2 extras // [Timothy] their crew in THEIR CREW loadout ('cr'; old builds: the uniform), never their captain's clothes
   }
   function updateRemote(e, dt) {
     const st = e.netState;
@@ -1747,7 +1774,7 @@ export function createPvp(K) {
     const pl = P(), lv = getRunLevels();
     const m = { i: myId, l: me.life, x: r1(pl.x), z: r1(pl.z), y: r2(pl.yaw), v: r1(pl.speed), t: r2(pl.turn || 0), h: Math.round(pl.hp), m: pl.maxHp, a: me.dead || !pl.alive ? 0 : 1, p: me.protect > 0 ? 1 : 0,
       bt: me.bounty, n: name, lv: UPGRADES.map(u => lv[u.id] || 0), sk: skinId(), pc: myPc(), k: me.kills, d: me.deaths, g: me.gold, K: lifeK(), D: lifeD(), bK: boardK(), bD: boardD() };
-    const lg = getLocalGear(), gw = gearToWire(lg); m.gr = gw; m.ec = lg.eyeColor | 0; sentGear = true; { const cw = crewToWire(); if (cw || sentCrew) { m.cr = cw; sentCrew = true; } } { const cc = crewColorToWire(); if (cc || sentCC) { m.cc = cc; sentCC = true; } } // [Timothy] cr = your crew's loadout (js/crewLoadout.js) // [v115] ec = eye colour (own static field: 'gr' unchanged for old builds) // Always include owner defaults, so taking items off also reaches everyone.
+    const lg = getLocalGear(), gw = gearToWire(lg); m.gr = gw;m.nc=collectionTrimWire(lg.trim);m.ncc=crewNewTrimWire();m.ec = lg.eyeColor | 0; sentGear = true; { const cw = crewToWire(); if (cw || sentCrew) { m.cr = cw; sentCrew = true; } } { const cc = crewColorToWire(); if (cc || sentCC) { m.cc = cc; sentCC = true; } } // [Timothy] cr = your crew's loadout (js/crewLoadout.js) // [v115] ec = eye colour (own static field: 'gr' unchanged for old builds) // Always include owner defaults, so taking items off also reaches everyone.
     const dk = window.PFP?.dock; if (dk?.on) Object.assign(m, dk.netState()); // [Emerly] harbor room: dk = moored berth, ft = on-foot pose (nothing outside the harbor)
     if (ADM.frozen) m.fz = 1; // [admin-menu] everyone tints you icy (cosmetic; the freeze itself is server-side)
     if (shared) { m.hj = hb.hj; m.ai = isHost && performance.now() >= hb.listenUntil ? aiRows() : 0; m.um = unmannedLocal() ? 1 : 0; } // [backpack-pvp] um: my ship is parked / unmanned (shielded) // [v99] host order + the host's AI ships (0 = none: overwrites a stale list)

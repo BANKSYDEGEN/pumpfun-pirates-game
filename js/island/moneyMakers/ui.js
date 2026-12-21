@@ -124,8 +124,8 @@ export function createMMUi({ onClose } = {}) {
     o2: { el: o2, show(on) { o2.classList.toggle('on', !!on); if (!on) water.classList.remove('on'); },
       set(o, p, name, d) {
         if (water.classList.contains('on') !== d.underwater) water.classList.toggle('on',d.underwater);
-        css(air,'width', Math.round(o)+'%'); css(progress,'width', Math.round(p*100)+'%');
-        content(oxygen,'O₂ '+Math.ceil(o)+'%'); content(phase,name); content(site,d.name); content(hint,d.hint);
+        css(air,'width', Math.round(o??0)+'%'); css(progress,'width', Math.round(p*100)+'%');
+        content(oxygen,d.airLabel||('O₂ '+Math.ceil(o)+'%')); content(phase,name); content(site,d.name); content(hint,d.hint);
         if (timing.hidden === d.timing) timing.hidden = !d.timing;
         if (d.timing) {
           css(band,'left', Math.round((d.center-d.width/2)*1000)/10+'%');

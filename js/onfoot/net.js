@@ -1,3 +1,4 @@
+import {collectionTrimFromWire} from '../collectionAuthority.js';
 // [Emerly] PUMPFUN PIRATES: other pirates on foot in YOUR harbor room. No new service and no extra messages: the on-foot pose
 // rides inside the state each client already sends to its room at the transport tick (js/transport.js batches + suppresses
 // idle states), as two small fields:
@@ -75,8 +76,8 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       p.pirate.object.userData.smugglerCarry = Array.isArray(m.mc) && m.mc.length === 5 && m.mc[0] === 1;
       p.footPose = m.fp === 2 ? 2 : m.fp === 1 ? 1 : 0;
       if (Number.isFinite(m.fj) && m.fj !== p.fj) { if (p.fj !== undefined) p.jt = performance.now(); p.fj = m.fj; } // [v106] they jumped: play the arc here
-      const gw = cleanWire(m.gr), sk = knownGearSkin(m.sk) ? m.sk : 'classic', ec = Number.isInteger(m.ec) && m.ec > 0 && m.ec <= EYE_SWATCHES.length ? m.ec : 0, gk = gw + '|' + sk + '|' + ec; if (gk !== p.gw) { p.gw = gk; const g = gearFromWire(gw); p.petId = g.parrot; p.capG = g; p.ck = null; /* [crew-weapons] their crew re-reads the captain's weapons */ applyGear(p.pirate, { ...g, eyeColor: ec }, { skin: sk }); } // [v115] + eye colour ('ec') // validated; missing = shirtless; clothes = their ship skin ('sk')
-      { const ck = String(m.cr ?? '') + '|' + String(m.cc ?? ''); if (ck !== p.ck) { p.ck = ck; p.crewG = shoreCrewGear({ ...crewGear({ ...crewFromWire(m.cr), crewhatColor: crewColorFromWire(m.cc) }), ...crewWeaponsOf(p.capG) }); } p.sk = sk; } // [remote-crew] their Crew Shop loadout ('cr' / 'cc', already sent)
+      const gw = cleanWire(m.gr), sk = knownGearSkin(m.sk) ? m.sk : 'classic', ec = Number.isInteger(m.ec) && m.ec > 0 && m.ec <= EYE_SWATCHES.length ? m.ec : 0, nt=collectionTrimFromWire(m.nc),gk = gw + '|' + sk + '|' + ec+'|'+nt; if (gk !== p.gw) { p.gw = gk; const g = {...gearFromWire(gw),trim:nt}; p.petId = g.parrot; p.capG = g; p.ck = null; /* [crew-weapons] their crew re-reads the captain's weapons */ applyGear(p.pirate, { ...g, eyeColor: ec }, { skin: sk }); } // [v115] + eye colour ('ec') // validated; missing = shirtless; clothes = their ship skin ('sk')
+      { const ck = String(m.cr ?? '') + '|' + String(m.cc ?? '')+'|'+collectionTrimFromWire(m.ncc); if (ck !== p.ck) { p.ck = ck; p.crewG = shoreCrewGear({ ...crewGear({ ...crewFromWire(m.cr), crewtrim:collectionTrimFromWire(m.ncc),crewhatColor: crewColorFromWire(m.cc) }), ...crewWeaponsOf(p.capG) }); } p.sk = sk; } // [remote-crew] their Crew Shop loadout ('cr' / 'cc', already sent)
       { const lk = decodeWeaponLook(WSYNC_ON ? m.wl : 0); if (lk !== p.look) { p.look = lk; setObjLook(p.pirate.object, lk); } } // [weapon-sync] their look -> held + holstered weapons (battle.js / carryWeapons.js)
       p.cn = Array.isArray(m.cn) && m.cn.length === 3 && m.cn.every(Number.isFinite) && Math.abs(m.cn[0]) < 20 && Math.abs(m.cn[1]) < 1 && Math.abs(m.cn[2]) < 1 ? m.cn : null;
       p.ladder = ladderWeight(m.fp,m.fy);

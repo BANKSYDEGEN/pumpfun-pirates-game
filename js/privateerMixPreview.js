@@ -465,3 +465,13 @@ export function previewPiece(female,names,id,low,cut,piece,choice) {
   if (piece==='trim' && (choice<1 || choice>3)) return null;
   return pattern(female,names,id,low,privateerStyle(13+5*cut),false,piece,choice);
 }
+
+// Cached independent visual patterns (never combine hats/addons into the coat).
+const splitCache=new Map();
+export function collectionPiece(female,names,id,low,cut,piece,choice){
+ const key=[female,low,cut,piece,choice,...names].join('/');
+ let src=splitCache.get(key);if(!src){src=previewPiece(female,names,id,low,cut,piece,choice);if(!src)return null;
+  if(splitCache.size>=32)splitCache.delete(splitCache.keys().next().value);splitCache.set(key,src);
+ }
+ const geo=new THREE.BufferGeometry();for(const [n,a] of Object.entries(src.attributes))geo.setAttribute(n,a);geo.setIndex(src.index);geo.userData.sharedTop=true;geo.computeBoundingSphere();return geo;
+}

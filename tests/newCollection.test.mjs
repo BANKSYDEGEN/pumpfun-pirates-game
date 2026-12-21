@@ -14,10 +14,10 @@ test('new collection has four independent coats, four hats, three trims and a sc
  for(const i of NEW_COLLECTION){
   assert.ok(!GEAR_ITEMS.some(g=>g.id===i.key));
   assert.ok(!CREW_ITEMS.some(g=>g.id===i.key));
-  assert.ok(!Object.values(CREW_SLOTS).flat().includes(i.key));
-  assert.ok(!Object.values(GEAR_RENDERS).flat().includes(i.key));
-  assert.equal(gearRenders(i.slot,i.key),false);
-  assert.ok(!Object.values(gearFromWire(gearToWire({[i.slot]:i.key}))).includes(i.key));
+  assert.equal(Object.values(CREW_SLOTS).flat().includes(i.key),!i.scuba);
+  assert.ok(Object.values(GEAR_RENDERS).flat().includes(i.key));
+  assert.equal(gearRenders(i.slot,i.key),true);
+  assert.equal(Object.values(gearFromWire(gearToWire({[i.slot]:i.key}))).includes(i.key),i.slot==='hat'||i.slot==='outfit');
   for(const s of DRESS_SLOTS)assert.ok(!ownedCrewChoices({owner:true,owned:{gear:[s+':'+i.key]}},s).includes(i.key));
  }
 });
@@ -36,7 +36,7 @@ test('preview is opt-in, with real local card art; no provider/network or owners
   const names=i.scuba?['scuba-front.webp','scuba-back.webp']:[i.key+'-male.webp',i.key+'-female.webp'];
   for(const n of names)assert.ok(existsSync(new URL('../assets/pirates/thumbs/new-collection/'+n,import.meta.url)),n);
  }
- assert.match(ui,/Try on in 3D/);assert.match(ui,/awaiting the account catalogue/);
+ assert.match(ui,/Try on in 3D/);assert.match(ui,/account-approved items/);
  assert.match(ui,/await import\('\.\/privateerPreviewRig\.js'\)/);
  assert.match(ui,/closeRenderer/);assert.match(rig,/forceContextLoss\(\)/);
  for(const s of [ui,rig])assert.doesNotMatch(s,/\b(?:fetch\(|localStorage|sessionStorage|setLocalGear|setCrewLoadout|gearToWire|provider\.buy|provider\.equip|shop_buy|shop_equip)\b/);

@@ -1,3 +1,4 @@
+import {COLLECTION_ROWS,collectionItem,collectionEligible,parseCollection,collectionFromCatalog,serverCollectionGear,adoptCollection,confirmedCollection,confirmedCollectionOwner,sanitizeCollectionGear} from './collectionAuthority.js';
 // PUMPFUN PIRATES · PvP progress saving.
 //   ALWAYS on this device (localStorage, automatic, no prompt; a new device starts at zero).
 //   OPTIONAL "Connect wallet to save": READ-ONLY wallet sign-in (signMessage of a plain-text message, NEVER a
@@ -29,6 +30,7 @@ export const ownerReady = (async () => { try { const k = ls.get('pfp_pvp_dk_v1')
 export const GEAR_SLOTS = { hat: ['none', 'bandana', 'tricorn', 'bicorne', 'crown', 'crown_imperial', 'helmet_hq', 'mask_luchador'], outfit: ['shirtless', 'tank', 'tshirt', 'coat', 'shirt', 'suit', 'singlet'], eyes: ['plain', 'eyepatch', 'sunglasses', 'laser'], parrot: ['none', 'parrot_green', 'parrot_red', 'parrot_gold', 'parrot_blue', 'parrot_cockatoo', 'parrot_black', 'parrot_diamond', 'pet_monkey', 'pet_cat', 'pet_cat_black', 'pet_chimp', 'pet_gorilla', 'pet_gorilla_white', 'pet_tiger'], hook: ['none', 'hook_iron', 'hook_gold'], leg: ['none', 'peg', 'peg_gold', 'peg_kraken', 'peg_ghost'], face: ['none', 'facepaint_retardio'], beard: ['none', 'beard_moustache', 'beard_forked', 'beard_black'], ears: ['none', 'earring_hoop', 'earring_double', 'earring_skull'], teeth: ['none', 'tooth_gold', 'grill_gold', 'grill_diamond'], boots: ['none', 'boots_buckle', 'boots_cavalier', 'boots_gold', 'boots_classic', 'sandals', 'shoes_buckle', 'boots_sea'], cape: ['none', 'cape_tattered', 'cape_captain', 'cape_royal'], flag: ['none', 'flag_cutlass', 'flag_red', 'flag_gold'], figure: ['none', 'fig_mermaid', 'fig_kraken', 'fig_lion'],  // [Raul shop items 2] (lib.ts mirror)
   pants: ['none', 'classic_pants', 'canvas_pants', 'sailor_trousers', 'leather_breeches'], // [V6 store] PANTS (APPEND-ONLY; server lib.ts GEAR_SLOTS)
   crewhat: ['bandana', 'tricorn', 'bicorne', 'crown', 'crown_imperial', 'helmet_hq'], crewoutfit: ['tank', 'tshirt', 'coat', 'shirt', 'suit', 'singlet', 'tanktop'], crewbeard: ['none', 'beard_moustache', 'beard_forked', 'beard_black'], crewface: ['none', 'facepaint_retardio'], crewcape: ['none', 'cape_tattered', 'cape_captain', 'cape_royal'], crewboots: ['none', 'boots_buckle', 'boots_cavalier', 'boots_gold', 'boots_classic', 'sandals', 'shoes_buckle', 'boots_sea'], crewpants: ['none', 'classic_pants', 'canvas_pants', 'sailor_trousers', 'leather_breeches'], creweyes: ['plain', 'eyepatch', 'sunglasses', 'laser'], sword: ['rusty', 'cutlass', 'rapier', 'bone', 'sabre_gilded', 'blade_gold'], musket: ['rusty', 'navy', 'blunder', 'dragoon', 'bone', 'blunder_gold'] }; // [Timothy] WEAPON STORE sword + musket (js// [Timothy] CREW SHOP: the crew's own loadout (js/crewLoadout.js CREW_SLOTS, first = the free crew uniform) // [Timothy] + crown, shirt, suit, 4 parrots, leg slot (server lib.ts GEAR_SLOTS must match)
+for(const r of COLLECTION_ROWS){if(!GEAR_SLOTS[r.slot])GEAR_SLOTS[r.slot]=['none'];GEAR_SLOTS[r.slot].push(r.id);if(r.crewSlot){if(!GEAR_SLOTS[r.crewSlot])GEAR_SLOTS[r.crewSlot]=['none'];GEAR_SLOTS[r.crewSlot].push(r.id);}}
 export function cleanGear(g) { const o = {}; for (const [sl, ids] of Object.entries(GEAR_SLOTS)) o[sl] = ids.includes(g?.[sl]) ? g[sl] : ids[0];
   const h = Math.floor(+g?.hatColor); o.hatColor = Number.isFinite(h) && h >= 0 && h <= 12 ? h : 0;
   const ch = Math.floor(+g?.crewhatColor); if (Number.isFinite(ch) && ch > 0 && ch <= 12) o.crewhatColor = ch; for (const k of ['crewcapeColor', 'crewpantsColor', 'crewbootsColor']) { const cc = Math.floor(+g?.[k]); if (Number.isFinite(cc) && cc > 0 && cc <= 7) o[k] = cc; }   /* [v6-store-clothes] crew cape colour */ if (g?.v6legacy === 1 || g?.v6legacy === 2) o.v6legacy = g.v6legacy; return o; }   // [V6 store] 1 = checked, 2 = legacy pants + boots granted // [Raul gear colours] the crew's free hat colour (additive: only when picked) // [v105] free hat colour (HAT_SWATCHES index)
@@ -49,7 +51,7 @@ export function cleanProfile(p) {
   const eq = p.skins?.equipped; b.skins.equipped = eq === 'classic' || b.skins.owned.includes(eq) ? eq : 'classic';
   b.gear = cleanGear(p.gear); b.gearOwned = ownerAll ? ['*'] : normalizeGearOwned(shop.gear || (Array.isArray(p.gearOwned) ? p.gearOwned : []));
   addLegacyOwned(b.gear, b.gearOwned);   // [V6 store] (also granted by the server)
-  for (const [sl, ids] of Object.entries(GEAR_SLOTS)) if (b.gear[sl] !== ids[0] && !ownerAll && !b.gearOwned.includes(`${sl}:${b.gear[sl]}`) && !crewWearAllowed(b.gearOwned, sl, b.gear[sl])) b.gear[sl] = ids[0]; // CREW ROOM: owning pants:id (or outfit:tank for tanktop) keeps the crew slot
+  for (const [sl, ids] of Object.entries(GEAR_SLOTS)) if (b.gear[sl] !== ids[0] && !collectionItem(b.gear[sl]) && !ownerAll && !b.gearOwned.includes(`${sl}:${b.gear[sl]}`) && !crewWearAllowed(b.gearOwned, sl, b.gear[sl])) b.gear[sl] = ids[0]; // CREW ROOM: owning pants:id (or outfit:tank for tanktop) keeps the crew slot
   b.prestige = Math.max(n(p.prestige, 100), seenPrestige); // [prestige] never below what the server last said (a stale copy can't lower it)
   b.rev = Number.isFinite(p.rev) ? Math.max(0, p.rev | 0) : (shop.rev ?? 0); // the rev travels WITH the gold it was taken at (bumped only by a buy)
   return b;
@@ -87,7 +89,7 @@ export const kd = (k, d) => d ? (k / d).toFixed(2) : String(k);
 
 function session() { try { const s = JSON.parse(ls.get(SESSION_KEY) || 'null'); return s && s.token && Date.parse(s.expires_at) > Date.now() ? s : null; } catch { return null; } }
 export const walletSession = () => session();
-export function signOut() { const s = session(); ls.set(SESSION_KEY, null); claimAuth = null; signalProgressIdentityChange(); if (s) api('logout', { token: s.token }).catch(() => {}); }
+export function signOut() { clearCollectionAccount(); const s = session(); ls.set(SESSION_KEY, null); claimAuth = null; signalProgressIdentityChange(); if (s) api('logout', { token: s.token }).catch(() => {}); }
 
 // [cache-queue] JOIN GATE (js/netGate.js): a 429 / 5xx / no answer backs the pvp function off (6 s -> 60 s, jittered). Background
 // POLLS asked during that wait fail at once without a request (their callers already treat a failed poll as "try later");
@@ -156,11 +158,19 @@ export const isBlank = (p) => !p.gold && !p.stats.kills && !p.stats.deaths && !p
 // dev_sync sends the device save (~every 15 s while saving, right away before a purchase); the server keeps its own copy (same pace
 // caps as wallet saves) and answers with what this pirate OWNS + the shop revision. Gold the shop spends is the SERVER's copy.
 const DEV_SYNC_MS = 15000; let devPending = null, devTimer = 0, devChain = Promise.resolve(null);
-function takeShop(j) { if (!j) return;
+let serverCatalog=null, serverGear=null, serverOwner=false;
+function clearCollectionAccount(){serverCatalog=serverGear=null;serverOwner=false;adoptCollection(null);}
+function takeShop(j,ownerGear=null) { if (!j) return;
   const sk = j.owned?.skins || j.profile?.skins?.owned, gr = j.owned?.gear || j.profile?.gearOwned;
   if (Array.isArray(sk)) shop.skins = sk.filter(x => x !== 'classic'); if (Array.isArray(gr)) shop.gear = normalizeGearOwned(gr);
+  if ('catalog' in j){serverCatalog=j.catalog;serverOwner=j.owner===true;}
+  const echo=serverCollectionGear(j);
+  if(echo)serverGear=cleanGear(echo);
+  // Authenticated owner cosmetics use the existing group-local save; owner entitlement comes from shop_state.
+  else if(serverOwner&&ownerGear)serverGear=cleanGear(ownerGear);
+  if(Array.isArray(gr))adoptCollection(collectionFromCatalog(serverCatalog,serverGear,shop.gear,serverOwner),shop.gear,serverOwner);
   if (j.stats) shopStats = j.stats; if (Number.isFinite(j.gold)) shopGold = j.gold | 0; shopOwner = !!j.owner;
-  try { dispatchEvent(new CustomEvent('pfp-shop-sync', { detail: { owned: { skins: ['classic', ...(shop.skins || [])], gear: shop.gear || [] }, rev: shop.rev, gold: shopGold, stats: shopStats, owner: shopOwner, goals: j.goals || null, modes: j.modes || null, boosts: j.boosts || null } })); } catch {} } // [Emerly] + the server's boosts (supabase lib.ts boostsFor) // [v105] + Timothy's goals.ts progress
+  try { dispatchEvent(new CustomEvent('pfp-shop-sync', { detail: { owned: { skins: ['classic', ...(shop.skins || [])], gear: shop.gear || [] }, rev: shop.rev, gold: shopGold, stats: shopStats, owner: shopOwner, collection:confirmedCollection(),collectionOwner:confirmedCollectionOwner(), goals: j.goals || null, modes: j.modes || null, boosts: j.boosts || null } })); } catch {} } // [Emerly] + the server's boosts (supabase lib.ts boostsFor) // [v105] + Timothy's goals.ts progress
 let shopStats = null, shopGold = null, shopOwner = false;
 function devFlush(keepalive = false) {
   clearTimeout(devTimer); devTimer = 0;
@@ -169,16 +179,42 @@ function devFlush(keepalive = false) {
     catch (e) { return { ok: true, device: true, error: e.message }; } }));
 }
 async function devSyncNow(p, ms = 0) { devPending = p || readDevice(); const r = devFlush(); const out = ms ? await Promise.race([r, new Promise(res => setTimeout(() => res(null), ms))]) : await r; return out?.shop || null; }
-export const shopCache = () => ({ owned: { skins: ['classic', ...(shop.skins || [])], gear: shop.gear || [] }, rev: shop.rev, gold: shopGold, stats: shopStats, owner: shopOwner || ownerAll });
+export const shopCache = () => ({ owned: { skins: ['classic', ...(shop.skins || [])], gear: shop.gear || [] }, rev: shop.rev, gold: shopGold, stats: shopStats, owner: shopOwner || ownerAll, collection:confirmedCollection(),collectionOwner:confirmedCollectionOwner() });
 // fresh shop state from the server (device: syncs this save first so the gold is current). null = offline.
 export async function shopState(profile) {
   await ownerReady; const s = session();
-  try { if (!s && !group && !ownerAll && acct()) { const r = await acctSyncNow(profile); if (r) return shopCache(); } // [v106] logged in: the account's save
-    else if (!s && !group && !ownerAll) { const r = await devSyncNow(profile); if (r) return shopCache(); }
-    const j = await api('shop_state', s ? { token: s.token } : { dk: deviceKey() }); takeShop(j); return shopCache(); }
+  try { if (!s && !group && !ownerAll && acct()) { const r = await acctSyncNow(profile); if (r?.catalog) return shopCache(); } // [v106] logged in: the account's save
+    else if (!s && !group && !ownerAll) { const r = await devSyncNow(profile); if (r?.catalog) return shopCache(); }
+    const j = await api('shop_state', s ? { token: s.token } : { dk: deviceKey() }); if(!j?.catalog)clearCollectionAccount();takeShop(j,profile?.gear); return shopCache(); }
   catch (e) { console.warn('[shop] state', e.message); return null; }
 }
 const reqId = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return b64(a).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+// Grok uses ordinary save fitting, not a dedicated equip route. No new local grants.
+export async function collectionEquip(key,profile){
+ const [slot,id,...extra]=String(key).split(':');
+ const before={source:'live',...shopCache()};
+ if(extra.length||!profile||!collectionEligible(before,slot,id)||!GEAR_SLOTS[slot]?.includes(id))return {ok:false,error:'Collection item unavailable'};
+ const proposed={...profile,gear:cleanGear({...profile.gear,[slot]:id})};
+ try{
+  if(before.collectionOwner===true){
+    // Server explicitly grants owner catalog; existing owner group_sync only persists local cosmetic preference.
+    const saved=await saveProfile(proposed,{now:true});if(saved?.ok===false)return {ok:false,error:'Could not save'};
+    serverGear=proposed.gear;adoptCollection(collectionFromCatalog(serverCatalog,serverGear,shop.gear,true),shop.gear,true);
+  }else{
+   const sessionNow=session(),a=acct();
+   let reply;
+   if(sessionNow){if(inflight)await inflight;const result=await saveProfile(proposed,{now:true});if(!result?.ok)return {ok:false,error:'Save rejected'};reply={profile:result.profile};}
+   else if(a)reply=await acctSyncNow(proposed);
+   else reply=await devSyncNow(proposed);
+   const echo=serverCollectionGear(reply);
+   if(!echo||echo[slot]!==id)return {ok:false,error:'The server did not confirm this equip'};
+   // Normal sync took the real receipt. Write local cache only after confirmed server echo.
+   writeDevice({...readDevice(),gear:cleanGear(echo)});
+  }
+  const c=confirmedCollection();
+  return c?.equipped?.[slot]===id?{ok:true,collection:c}:{ok:false,error:'No confirmed equip receipt'};
+ }catch(e){return {ok:false,error:e.message||'Collection equip unavailable'};}
+}
 // buy one catalog item ('skin:blood'). The SERVER checks the price, the goal, the gold and ownership. Returns { ok, price, gold, rev } or { ok:false, error }.
 // [v122] TREASURE MAPS (migration 026, server-side drops): maps_state scans for new maps (boss kills from the stored save, confirmed BR
 // kills) + lists your undug ones; map_dig claims one at its spot. Like a shop buy the server credits the server copy, the CALLER adds the
@@ -197,16 +233,19 @@ export async function mapDig(map, spot, profile) {
     return j; }
   catch (e) { if (ac) acctUnhold(); return { ok: false, error: e.message, status: e.status }; } }
 export async function shopBuy(item, profile) {
+  const parts=String(item).split(':');
+  if(collectionItem(parts[2])&&!collectionEligible({source:'live',...shopCache()},parts[1],parts[2],{buy:true}))return {ok:false,error:'Collection item unavailable'};
   await ownerReady; const s = session(); const req = reqId(), ac = !s && !group && !ownerAll && acct();
   if (ac) await acctSyncNow(profile); else if (!s && !group && !ownerAll) await devSyncNow(profile);
   if (ac) acctHold(); // [v106] no sync until the caller has taken the price off this save (the server took it off this device's last sync)
   for (let i = 0; i < 2; i++) try {
     const j = await api('shop_buy', { ...(s ? { token: s.token } : { dk: deviceKey() }), item, req });
+    if(collectionItem(parts[2])&&(j?.ok!==true||j.item!==item)){acctUnhold();return {ok:false,error:j?.error||'Purchase not confirmed'};}
     if (j.owner) { acctUnhold(); return { ok: true, owner: true, price: 0 }; }
     if (ac && !j.retry) acctBoughtFor(j.price); else if (ac) acctUnhold();
     if (Number.isFinite(j.rev)) shop.rev = j.rev | 0; // the gold change is applied by the caller in the SAME tick (pvp.js), then saved
     const [kind, ...rest] = item.split(':'), id = rest.join(':');
-    if (kind === 'skin') shop.skins = [...new Set([...(shop.skins || []), id])]; else shop.gear = normalizeGearOwned([...(shop.gear || []), id]);
+    if (kind === 'skin') shop.skins = [...new Set([...(shop.skins || []), id])]; else if(!collectionItem(parts[2]))shop.gear = normalizeGearOwned([...(shop.gear || []), id]);else if(j.owned?.gear&&j.catalog)takeShop(j);
     shopGold = j.gold | 0; return { ok: true, price: j.price | 0, gold: j.gold | 0, rev: j.rev };
   } catch (e) { if (!e.status && i === 0) continue; acctUnhold(); return { ok: false, error: e.message || 'shop offline', status: e.status }; } // network blip: same req id = never charged twice
   acctUnhold(); return { ok: false, error: 'shop offline' };
@@ -267,7 +306,7 @@ export function harborEquippedSkinId() {
 export { V6_LEGACY };
 export const v6Legacy = (p) => v6Legacy0(p, isBlank(p), Object.fromEntries(Object.entries(GEAR_SLOTS).map(([k, v]) => [k, v[0]])));
 // Load: the device save, or (when a wallet is linked) the wallet's save if it has progress. Never throws.
-export async function loadProfile() { const r = await loadProfile0(); if (r?.profile && v6Legacy(r.profile) && r.source !== 'wallet') writeDevice(r.profile); return r; }
+export async function loadProfile() { const r = await loadProfile0(); if(r?.profile&&!confirmedCollection()&&Object.values(r.profile.gear||{}).some(collectionItem))await shopState(r.profile); if (r?.profile && v6Legacy(r.profile) && r.source !== 'wallet') writeDevice(r.profile); return r; }
 async function loadProfile0() {
   await ownerReady;
   const dev = readDevice(), s = session(); group = null;
@@ -500,12 +539,12 @@ function acctFlush(keepalive = false) {
 async function acctSyncNow(p, ms = 0) { if (p) acctPending = p; const r = acctFlush(); const o = ms ? await Promise.race([r, new Promise(res => setTimeout(() => res(null), ms))]) : await r; return o?.shop || null; }
 // this device leaves the account: its own save (kept aside at login) comes back, or a fresh start on a retired key
 function acctRestore() {
-  acctFreeze(); let g = null; try { g = JSON.parse(ls.get(GUEST_KEY) || 'null'); } catch {}
+  clearCollectionAccount();acctFreeze(); let g = null; try { g = JSON.parse(ls.get(GUEST_KEY) || 'null'); } catch {}
   ls.set(ACCT_KEY, null); ls.set(GUEST_KEY, null); ls.set('pfp_pvp_airdrop_sent', null); claimAuth = null;
   if (g && typeof g.dk === 'string') { ls.set(DK_KEY, g.dk); ls.set(DEVICE_KEY, g.save ?? null); ls.set('pfp_name', g.name ?? null); if (g.session) ls.set(SESSION_KEY, g.session); }
   else { ls.set(DK_KEY, newDk()); ls.set(DEVICE_KEY, null); ls.set('pfp_name', null); }
 }
-function acctDrop(why) { acctRestore(); if (why) ls.set(ACCT_NOTE_KEY, why); try { dispatchEvent(new CustomEvent('pfp-acct', { detail: { out: true, why } })); } catch {} }
+function acctDrop(why) { adoptCollection(null); acctRestore(); if (why) ls.set(ACCT_NOTE_KEY, why); try { dispatchEvent(new CustomEvent('pfp-acct', { detail: { out: true, why } })); } catch {} }
 export const acctNote = () => { const n = ls.get(ACCT_NOTE_KEY); if (n) ls.set(ACCT_NOTE_KEY, null); return n || ''; };
 // SET PASSWORD for this pirate's name (the device that owns the name). Returns { ok, name } or { ok: false, error, taken }.
 export async function acctSetPassword(pw, name = ls.get('pfp_name') || '') {

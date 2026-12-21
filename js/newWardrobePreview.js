@@ -24,7 +24,7 @@ export function openNewWardrobePreview({parent=null,context='clothes'}={}){
  const root=el('div');root.id='new-wardrobe-preview';root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-labelledby','nwp-title');const panel=el('section','nwp-panel');root.append(panel);
  const titles={crew:'Crew collection preview',wardrobe:'Wardrobe collection preview',accessories:'New accessory collection',clothes:'New clothing collection'};
  const header=el('header'),titlewrap=el('div'),title=el('h2','',titles[context]||'New collection preview');title.id='nwp-title';titlewrap.append(title,el('small','','Privateers · diving kit'));const done=el('button','','✕ Close');done.type='button';header.append(titlewrap,done);panel.append(header);
- panel.append(el('p','nwp-note','Preview only · these pieces are awaiting the account catalogue. Nothing can be bought, equipped or saved here; existing owned clothing remains in your shop, closet and crew room.'));
+ panel.append(el('p','nwp-note','Preview only · visit the regular shop for account-approved items. Nothing can be bought, equipped or saved here; existing owned clothing remains in your shop, closet and crew room.'));
  const tabs=el('div','nwp-tabs');tabs.setAttribute('aria-label','Collection categories');panel.append(tabs);
  const body=el('div','nwp-body'),grid=el('div','nwp-grid'),detail=el('section','nwp-detail');body.append(grid,detail);panel.append(body);
  const dtitle=el('h3'),desc=el('div','nwp-description'),stage=el('div','nwp-stage'),scubaViews=el('div','nwp-scuba-views'),controls=el('div','nwp-controls'),renderButton=el('button','nwp-render','Try on in 3D'),status=el('div','nwp-status');status.setAttribute('role','status');renderButton.type='button';

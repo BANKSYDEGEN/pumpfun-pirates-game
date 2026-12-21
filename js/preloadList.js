@@ -42,6 +42,7 @@ export const HARBOR_MODULES = [
   "js/dock/questPay.js",
   "js/dock/safe.js",
   "js/dock/safeZoneMarks.js",
+  "js/dock/scubaOxygen.js",
   "js/dock/shipHull.js",
   "js/dock/skinPicker.js",
   "js/dock/squadHall.js",

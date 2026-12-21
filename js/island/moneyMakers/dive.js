@@ -18,7 +18,7 @@ export function glintDirection(dx,dz,heading) {
   if(Math.abs(a)>2.68)return 'behind';
   return a>0?'right':'left';
 }
-export function createSalvageDive({ walker, world, pirate, camera, marker, ui, toast = () => {}, gather }) {
+export function createSalvageDive({ walker, world, pirate, camera, marker, ui, toast = () => {}, gather, oxygen=null }) {
   const w = walker.w;
   const s = { on: false, d: null, phase: '', o2: 100, stage: 0, cursor: 0 };
   let st, ride, look, pending = false;
@@ -32,7 +32,7 @@ export function createSalvageDive({ walker, world, pirate, camera, marker, ui, t
       w.jumpQ=false;
       if(pirate?.object)pirate.object.userData.swimK=st.swimK;
     }
-    st = null;
+    pirate?.setScuba?.(false);st = null;
     s.on = false; s.d = null; s.phase = ''; const m = marker?.(); if (m) m.visible=false; ui.show(false);
   }
   function stop() {
@@ -69,9 +69,11 @@ export function createSalvageDive({ walker, world, pirate, camera, marker, ui, t
         m.rotation.y = st.time * 1.7;
       }
     }
+    const receipt=oxygen?.(); if(oxygen)s.o2=receipt?Math.max(0,Math.min(100,receipt.airLeft/receipt.maxAir*100)):null;
     ui.set(s.o2, s.stage / st.sequence.length, t === 'descend' ? 'FOLLOW THE BUOY LINE' : t === 'search' ? (s.d.kind === 'chest' ? 'SEARCH THE WRECK' : 'SEARCH THE CLAM BED') : t === 'surface' ? 'RETURNING TO THE SURFACE' : name,
       { timing: t === 'release', cursor: s.cursor, center, width, name: st.site.where,
         underwater: w.y < (world.water(w.x,w.z) ?? w.y) - 1.8,
+        airLabel:oxygen?(receipt?(receipt.drowning?'OUT OF AIR · SURFACE':((receipt.entitled?'SCUBA · ':'')+'O₂ '+Math.ceil(receipt.airLeft)+'s / '+receipt.maxAir+'s')):'O₂ · SYNCING'):null,
         hint: t === 'descend' ? 'Descending to the seabed…' : t === 'search' ? (range() <= REACH ? 'Salvage within reach. Inspect it.' : `Glint ${glintDirection(st.site.x-w.x,st.site.z-w.z,w.camYaw??st.dir)} · ${range().toFixed(1)} m`) :
           t === 'surface' ? (st.success ? 'Salvage secured. Bringing it up…' : 'Heading back without salvage.') :
           st.miss > 0 ? 'The tool slipped. Wait for green.' : 'Act as the needle crosses the green band.' });
@@ -85,8 +87,8 @@ export function createSalvageDive({ walker, world, pirate, camera, marker, ui, t
       s.stage++; st.elapsed = 0; s.cursor = 0; st.miss = 0;
       if (s.stage === st.sequence.length) { ascent(true); return true; }
     } else {
-      s.o2 = Math.max(0, s.o2 - 8); st.miss = 1.2;
-      if (s.o2 <= 0) ascent(false, 'OUT OF BREATH · NO SALVAGE');
+      if(!oxygen)s.o2 = Math.max(0, s.o2 - 8); st.miss = 1.2;
+      if (!oxygen&&s.o2 <= 0) ascent(false, 'OUT OF BREATH · NO SALVAGE');
     }
     show();
     return true;
@@ -126,7 +128,7 @@ export function createSalvageDive({ walker, world, pirate, camera, marker, ui, t
     ride = w.ride = dt => {
       dt = Math.min(0.1, Math.max(dt, 0));
       st.elapsed += dt; st.time += dt; st.miss -= dt;
-      if (s.phase !== 'surface') {
+      if (!oxygen&&s.phase !== 'surface') {
         s.o2 = Math.max(0,s.o2-dt*3.6);
         if (s.o2 <= 0) ascent(false, 'OUT OF BREATH · NO SALVAGE');
       }
@@ -163,6 +165,7 @@ export function createSalvageDive({ walker, world, pirate, camera, marker, ui, t
           return 'done';
         }
       }
+      pirate?.setScuba?.(w.y < (world.water(w.x,w.z)??w.y)-1.8);
       w.yaw = st.dir;
       if (pirate?.object) pirate.object.userData.swimK = st.time*1.75;
       show();

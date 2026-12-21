@@ -1,16 +1,18 @@
+import {collectionItem,collectionRows,collectionEligible} from './collectionAuthority.js';
 // DOM-only hull dressing. All assignments use the existing server-owned gear/save path.
 import { CREW_SLOTS, CREW_BASE, CREW_DEFAULT, crewWearAllowed, crewDressOwned } from './crewLoadout.js';
 
-const SLOT_NAMES = { crewhat: 'Hat', crewoutfit: 'Shirt', crewpants: 'Pants', crewboots: 'Shoes', crewcape: 'Cape', crewbeard: 'Beard', crewface: 'Face paint', creweyes: 'Eyewear' };
+const SLOT_NAMES = { crewhat: 'Hat', crewoutfit: 'Shirt', crewpants: 'Pants', crewboots: 'Shoes', crewcape: 'Cape', crewbeard: 'Beard', crewface: 'Face paint', creweyes: 'Eyewear',crewtrim:'Jewelry & belts' };
 export const DRESS_SLOTS = ['crewhat', 'crewoutfit', 'crewpants', 'crewboots', 'crewcape', 'crewbeard', 'crewface', 'creweyes'];
 export function ownedCrewChoices(state, slot) {
   const ids = CREW_SLOTS[slot]; if (!ids) return [];
   const owned = crewDressOwned(state);
   // The first value is the server's free uniform / empty slot. No purchases, copies or inventory removals.
   // Worn player shirts (and gear: prefixed shop keys) count, so a bought tank top appears as crew tanktop.
-  return ids.filter((id, i) => i === 0 || state?.owner === true || crewWearAllowed(owned, slot, id, state?.owner === true));
+  return ids.filter((id, i) => collectionItem(id)?collectionEligible(state,slot,id):i === 0 || state?.owner === true || crewWearAllowed(owned, slot, id, state?.owner === true));
 }
 export function crewChoiceLabel(slot, id) {
+  if(collectionItem(id))return collectionItem(id).label;
   if (slot === 'crewhat' && id === CREW_DEFAULT.crewhat) return 'No hat'; // legacy save ID stays bandana
   if (slot === 'crewoutfit' && id === CREW_DEFAULT.crewoutfit) return 'Shirtless';
   if (slot === 'crewpants' && id === 'none') return 'None · Underwear';
@@ -50,7 +52,7 @@ export function openCrewWardrobe({ provider, member = 0 } = {}) {
   function render() {
     if (closed) return;
     const tabs = $('.cr-slots'); tabs.replaceChildren();
-    for (const s of DRESS_SLOTS) { const b = button(SLOT_NAMES[s], () => { if (!busy) { slot = s; render(); $('.cr-slots [aria-selected=true]')?.focus(); } }); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(slot === s)); b.disabled = busy; tabs.append(b); }
+    for (const s of [...DRESS_SLOTS,...(collectionRows(state,true).some(x=>x.slot==='crewtrim')?['crewtrim']:[])]) { const b = button(SLOT_NAMES[s], () => { if (!busy) { slot = s; render(); $('.cr-slots [aria-selected=true]')?.focus(); } }); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(slot === s)); b.disabled = busy; tabs.append(b); }
     $('h3').textContent = SLOT_NAMES[slot];
     const ids = state ? ownedCrewChoices(state, slot) : [], current = state?.equipped?.gear?.[slot] || CREW_DEFAULT[slot];
     $('.cr-owned').textContent = 'Owned items only · free uniform / empty slot always available';
@@ -78,7 +80,8 @@ export function openCrewWardrobe({ provider, member = 0 } = {}) {
       const fresh = await provider.load();
       if (closed) return;
       if (fresh?.source !== 'live' || !ownedCrewChoices(fresh, s).includes(id)) throw Error('That item is no longer available in your wardrobe.');
-      state = await provider.equip('gear', `${s}:${id}`);
+      const prior=state;state = await provider.equip('gear', `${s}:${id}`)||prior;
+      if((collectionItem(id)||collectionItem(prior.collection?.equipped?.[s])||s==='crewtrim')&&state.collection?.equipped?.[s]!==id)throw Error('The server did not confirm that outfit.');
       if (!closed) status.textContent = 'Crew uniform updated · your clothing stays in your inventory.';
     } catch (e) { if (!closed) status.textContent = e?.message || 'Could not dress the crew. Try again.'; }
     finally { busy = false; render(); if (!closed) choices.querySelector('[aria-pressed=true]')?.focus(); }

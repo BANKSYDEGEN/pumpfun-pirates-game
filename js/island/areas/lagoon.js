@@ -80,6 +80,8 @@ export default {
     h.addCirc(-206, GROTTO.z0 + 2.2, 0.75);                                    // the grotto chest
     h.INTERACT.push({ id: 'lagoon_fish', area: 'lagoon', x: DOCK.x, z: DOCK.z1 + 1.2, r: 2.6, label: 'E · CAST' });
     h.INTERACT.push({ id: 'lagoon_gill', area: 'lagoon', x: GILL.x, z: GILL.z + 1.4, r: 2.6, label: 'E · GRANDPA GILL' });
+    // Separate store counter from Gill’s story/journal waypoint.
+    h.INTERACT.push({ id: 'lagoon_gilly_shop', area: 'lagoon', x: DOCK.x, z: DOCK.z0 + 3, r: 1.8, label: 'E · GILLY’S FISHING SHOP' });
     h.INTERACT.push({ id: 'lagoon_grotto', area: 'lagoon', x: -206, z: GROTTO.z0 + 4, r: 2.6, y: GROTTO.y, yReach: 1.20, label: 'E · OPEN THE CHEST' });
     registerSummit(h);
   },
@@ -157,6 +159,10 @@ export default {
   label(q, b) { if (q.id === 'lagoon_fish' && FISH2) return b?.fishing?.label() || 'GETTING THE ROD…'; if (q.id === 'lagoon_fish') return st.mode === 'bite' ? 'REEL IN!' : st.mode === 'wait' ? 'WAIT FOR THE BITE…' : st.mode === 'land' ? 'LANDING IT…' : 'CAST YOUR LINE'; if (q.id === 'lagoon_grotto') return grottoInFlight?'CHECKING THE CHEST…':grottoOpened()?'GROTTO CHEST · OPENED TODAY':'OPEN THE GROTTO CHEST'; return null; },
   activate(q, t, api, b) {
     if (q.id === 'lagoon_fish') return FISH2 ? (b?.fishing?.press(t) ?? null) : fish(t, api);
+    if (q.id === 'lagoon_gilly_shop') {
+      return Promise.resolve(globalThis.openShop?.({vendor:'gilly',tab:'gear',slot:'scuba',item:'scuba:scuba_kit',from:'island'}))
+        .then(ok=>ok?null:'GILLY’S SHOP IS UNAVAILABLE<br><small>Check your connection and try again</small>');
+    }
     if (q.id === 'lagoon_gill') { const s = store.get(), j = s.fish || {}, n = Object.keys(j).length, big = Object.entries(j).sort((a, b) => b[1].cm - a[1].cm)[0], pearls = (s.pearls || []).length;
       return `GRANDPA GILL<br><small>"${n ? 'Not bad, young pirate!' : 'Grab the rod at the end of my dock, cast, and REEL IN when the float dips!'}"<br>FISH JOURNAL ${n}/${FISH.length} · RIVER PEARLS ${pearls}/${PEARLS.length}${big ? `<br>biggest: ${FISH.find(f => f[0] === big[0])[1]} ${big[1].cm} cm` : ''}<br>${AREA_GOLD_ON ? '' : 'the fish market opens soon'}</small>`; }
     if (q.id === 'lagoon_grotto') return claimGrottoPearl(api,b,t);

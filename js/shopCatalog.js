@@ -152,13 +152,14 @@ export const CREW_SLOT_LABELS = [['crewhat', 'CREW HATS'], ['crewoutfit', 'CREW 
 // Standard dress chips (Crew Room, clothes/gear shops, changing room). Slot ids and ownership stay the same.
 // Accessories groups eyewear / beard / face paint / cape and the same kind of extras (earrings, teeth, hook, peg legs).
 export const DRESS_CHIP_GROUPS = [
+ { key:'trim',label:'Jewelry & belts',slots:['trim','crewtrim'] },{key:'scuba',label:'Diving',slots:['scuba']},
   { key: 'hat', label: 'Hat', slots: ['hat', 'crewhat'] },
   { key: 'shirt', label: 'Shirt', slots: ['outfit', 'crewoutfit'] },
   { key: 'pants', label: 'Pants', slots: ['pants', 'crewpants'] },
   { key: 'shoes', label: 'Shoes', slots: ['boots', 'crewboots'] },
   { key: 'accessories', label: 'Accessories', slots: ['eyes', 'creweyes', 'beard', 'crewbeard', 'face', 'crewface', 'cape', 'crewcape', 'ears', 'teeth', 'hook', 'leg'] },
 ];
-export const ACCESSORY_SUBCHIP_LABELS = {
+export const ACCESSORY_SUBCHIP_LABELS = {trim:'Jewelry & belts',crewtrim:'Jewelry & belts',scuba:'Diving',
   eyes: 'Eyewear', creweyes: 'Eyewear', beard: 'Beard', crewbeard: 'Beard',
   face: 'Face paint', crewface: 'Face paint', cape: 'Cape', crewcape: 'Cape',
   ears: 'Earrings', teeth: 'Teeth', hook: 'Hook', leg: 'Peg legs',
@@ -219,7 +220,7 @@ export const STORE_HIDDEN = new Set();   // [v6-store-clothes] BANKSY 1:36 PM "A
 const CREW_DRESS = (() => { try { return !/[?&]crewdress=0(?:&|$)/.test(location.search); } catch { return true; } })();   // [v6-store-clothes] &crewdress=0 = the old CREW SHOP (crew items sold separately)
 export const CLOTHING_STORE_SLOTS = ['outfit', 'pants', 'boots'];
 export const ACCESSORIES_STORE_SLOTS = ['hat', 'eyes', 'ears', 'face', 'cape', 'teeth', 'beard', 'hook', 'leg'];
-export const gearStoreForSlot = slot => ACCESSORIES_STORE_SLOTS.includes(slot) ? 'accessories' : 'clothes';
+export const gearStoreForSlot = slot => slot==='trim'||ACCESSORIES_STORE_SLOTS.includes(slot) ? 'accessories' : 'clothes';
 export const VENDORS = {
   shop:       { name: 'SHOP', sub: 'Dock Town · Main Street', tabs: ['skins', 'gear'], slots: ['hat', 'outfit', 'eyes', 'parrot', 'hook', 'leg', 'face', 'beard', 'ears', 'teeth', 'boots', 'pants', 'cape', 'flag', 'figure'], awning: null },
   stall_red:  { name: 'RED STALL', sub: 'The Tailor · market square', tabs: ['gear', 'wardrobe'], slots: ['hat', 'outfit', 'eyes', 'face', 'cape', 'boots', 'pants'], awning: '#d8322f' },   // [shop-boosts] BANKSY: no parrots / pets here (PET STORE, SHOP, BLUE STALL still sell them; owned + equipped ones keep working)
@@ -229,6 +230,7 @@ export const VENDORS = {
   // shoes + pants are their own SHOES & PANTS tab (shoeSlots), not mixed into the clothing (PIRATE GEAR tab)
   clothes:    { name: 'CLOTHES SHOP', sub: 'Shirts & tops · pants · shoes', tabs: ['gear'], slots: CLOTHING_STORE_SLOTS, awning: '#d8322f' },
   accessories: { name: 'ACCESSORIES STORE', sub: 'Hats · earrings · makeup · capes · eyewear · teeth & grills', tabs: ['gear'], slots: ACCESSORIES_STORE_SLOTS, awning: '#6a4fb3' },
+  gilly:      { name: "GILLY’S FISHING SHOP", sub: 'Scuba kit · fishing poles not on sale yet', tabs: ['gear'], slots: ['scuba'], awning: '#236d78' },
   pets:       { name: 'PET STORE', sub: 'Parrots & Pilly · companions, levels & colors', tabs: ['gear'], slots: ['parrot'], awning: '#1f8a5a', pets: true },   // [Timothy] plaza PET STORE counter
   crew:       { name: 'CREW ROOM', sub: 'Ship hull · dress your crew in gear you own (free)', tabs: ['wardrobe'], slots: ['crewhat', 'crewoutfit', 'creweyes', 'crewbeard', 'crewface', 'crewcape', 'crewboots', 'crewpants'], awning: '#6a4fb3', crew: true, dress: true, ...(CREW_DRESS ? {} : { name: 'CREW SHOP', sub: 'Harbor plaza · outfits for your crew', tabs: ['gear', 'wardrobe'], dress: false }) },   // [v6-store-clothes] BANKSY 2:39/2:40 PM: CREW ROOM = dress-up only, never sells twice (&crewdress=0 = the old CREW SHOP)
   // [t1714u] SWORD SHOP / MUSKET SHOP / MUSKET UPGRADES are THREE separate menus (no mixed tabs).

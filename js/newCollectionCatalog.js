@@ -1,5 +1,4 @@
-// Preview-only display records. Names are stable art keys, NOT shop/ownership IDs.
-// Deliberately outside shopCatalog.js, gear normalization, crew ownership and inventory.
+// Shared art keys. Only the server capability in collectionAuthority exposes shop rows.
 export const NEW_COLLECTION=Object.freeze([
   {key:'privateer_admiral',slot:'outfit',label:'High Admiral coat',detail:'Navy split tails, scarlet waistcoat and gold braid.',cut:0},
   {key:'privateer_jade',slot:'outfit',label:'Jade Corsair coat',detail:'Teal jacket with gathered linen sleeves and neck ruffles.',cut:1},
@@ -12,7 +11,7 @@ export const NEW_COLLECTION=Object.freeze([
   {key:'privateer_belt',slot:'trim',label:'Compass belt',detail:'Wide belt with compass buckle.',trim:1},
   {key:'privateer_chain',slot:'trim',label:'Pearl chain',detail:'Separate pendant with pearl and gem detail.',trim:2},
   {key:'privateer_sash',slot:'trim',label:'Skull sash',detail:'Crimson sash with skull hardware.',trim:3},
-  {key:'scuba_kit',slot:'scuba',label:'Scuba kit',detail:'Mask, regulator, tanks, fins and suit. Ownership and diving benefit are not enabled.',scuba:true},
+  {key:'scuba_kit',slot:'scuba',label:'Scuba kit',detail:'Mask, regulator, tanks, fins and suit. Two minutes of air when equipped, replenishes on surfacing.',scuba:true},
 ].map(Object.freeze));
 export const COLLECTION_TABS=Object.freeze([['all','All pieces'],['outfit','Coats'],['hat','Hats'],['trim','Accessories'],['scuba','Diving']]);
 export const COLLECTION_KEYS=Object.freeze(NEW_COLLECTION.map(i=>i.key));

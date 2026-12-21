@@ -1,3 +1,5 @@
+import { createScubaOxygen, scubaExposure } from './scubaOxygen.js';
+import { confirmedScuba, confirmedCollectionOwner } from '../collectionAuthority.js';
 import {privateRoomWeather} from '../weatherRoofs.js';
 import { setCasinoFootProbe } from '../island/casinoLazy.js';
 import { createAmbientLocation } from './ambientLocation.js';
@@ -71,7 +73,7 @@ import { createPillyPatrol } from './pillyPatrol.js';
 import { buildSafeZoneMarks, buildDockBoundaryBuoys } from './safeZoneMarks.js'; // [backpack-pvp] sanctuary lanterns
 import { tickIsleSafe, graceLeft, SAFEZONES_ON, SAFE_GRACE_S, insideSafeZoneH, zoneAtH, isInsideColiseumH } from '../island/safeZones.js'; // [backpack-pvp]
 import { createCrewFight } from '../onfoot/crewFight.js'; // [backpack-pvp] t1706u crew mirror your attack on THEIR crew
-import { ownerAllSkins, shopCache, accountInfo } from '../pvpSave.js'; // [backpack-pvp] BANKSY unlimited
+import { ownerAllSkins, shopCache, accountInfo, invApi } from '../pvpSave.js'; // [backpack-pvp] BANKSY unlimited
 
 const CSS = `
 #dk-safe{position:fixed;left:50%;top:calc(var(--safe-t,0px) + 54px);transform:translateX(-50%);z-index:7;pointer-events:none;font:22px 'Just Another Hand',cursive;letter-spacing:.06em;color:#7cff6b;background:rgba(22,22,22,.72);border:2px solid #7cff6b;border-radius:999px;padding:2px 14px 0;white-space:nowrap;display:none}
@@ -86,6 +88,7 @@ const CSS = `
  pointer-events:none;border:1px solid #7dd3db;border-radius:20px;background:#102b36ea;color:#ddf7f5;
  padding:7px 13px;font:650 12px/1 system-ui,sans-serif;white-space:nowrap;letter-spacing:.065em}
 #dk-free-depth[hidden]{display:none}
+#dk-free-depth.drowning{color:#ffd4d4;border-color:#ff5c59;background:#5a1519ee}
 #dk-acts button{pointer-events:auto;font:26px 'Just Another Hand',cursive;letter-spacing:.05em;line-height:1;padding:10px 20px 7px;border-radius:14px;border:3px solid #ffcd77;background:rgba(22,22,22,.86);color:#ffcd77;cursor:pointer;white-space:nowrap;touch-action:none}
 #dk-acts button.primary{background:#fa0d0d;color:#fff;border-color:#ffcd77}
 #dk-acts button[disabled]{opacity:.75;background:rgba(22,22,22,.86);color:#ddd;border-color:#888}
@@ -366,6 +369,32 @@ export async function createDock(ctx) {
     isSquadMate: (id) => isSquadMateDock(id),
     respawnOnShip: () => respawnOnShip(),
   }); // [Timothy] + [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
+  // All equipment/air decisions come from pvp/scuba_state and scuba_tick.
+  // Only the server-confirmed owner branch sends the equipped piece profile.
+  const scuba=createScubaOxygen({
+    call:(action,body)=>invApi(action,{...body,...(confirmedCollectionOwner()?{profile:{gear:{scuba:confirmedScuba()?'scuba_kit':'none'}}}:{})}),
+    applyDamage:(n)=>battle.takeDrowningHit(n),
+    onChange:(state)=>{pirate.object.userData.scubaEntitled=state?.entitled===true;}
+  });
+  addEventListener('pfp-xp-identity',()=>scuba.invalidate());
+  const scubaSnapshot=()=>scuba.status==='ready'?scuba.state:null;
+  let priorKit=null;
+  function sampleScuba(){
+    const eligible=on&&inHarbor(),W=walker.w,free=eligible&&onFoot&&walker.freeSwim.active,
+      salvage=eligible&&onFoot&&!free&&!!mm?.diveActions?.();
+    const water=free||salvage?world.water(W.x,W.z):null;
+    const sample=scubaExposure({eligible,onFoot,free,salvage,water,y:W.y,
+      menu:game.state!=='playing',canoe:canoe?.mode==='canoe'});
+    if(eligible&&!sample.submerged){
+      const kit=confirmedScuba();
+      if(priorKit!==null&&priorKit!==kit)scuba.refreshSurface();
+      priorKit=kit;
+    }
+    scuba.step(sample);
+  }
+  // Hidden tabs throttle animation frames. One guarded heartbeat keeps an
+  // actual dive continuous; the controller is silent at full surface air.
+  setInterval(sampleScuba,1000);
   const harborOn = () => on && inHarbor() && game.state === 'playing' && !shipHull?.inHull && !houses?.inHouse;
   patrol = createPillyPatrol({ world, layout, low: LOW || touch, say: toast,
     actor: () => {
@@ -393,7 +422,9 @@ export async function createDock(ctx) {
   function showFreeSwim(show,depth=0) {
     if (freeDepth.hidden===show) freeDepth.hidden=!show;
     if (!show) return;
-    const title='UNDERWATER · '+Math.max(0,depth-1.1).toFixed(1)+' m';
+    const state=scubaSnapshot(); const air=state?(state.drowning?'OUT OF AIR · SURFACE':((state.entitled?'SCUBA · ':'')+'O₂ '+Math.ceil(state.airLeft)+'s / '+state.maxAir+'s')):scuba.status==='unavailable'?'O₂ · RECONNECTING':'O₂ · SYNCING';
+    const title='UNDERWATER · '+Math.max(0,depth-1.1).toFixed(1)+' m · '+air;
+    freeDepth.classList.toggle('drowning',!!state?.drowning);
     if (freeDepth.textContent!==title) freeDepth.textContent=title;
   }
   const joy = el('div', 'dk-joy', '<i></i>'), jumpB = el('button', 'dk-jump', 'JUMP'), boardX = el('button', 'dk-board-x', '✕ BACK');
@@ -468,7 +499,7 @@ export async function createDock(ctx) {
     saveGold: () => { try { ctx.pvp?.()?.save?.({ now: true, force: true }); } catch {} },
     inventory: () => inventory, pvp: () => ctx.pvp(), low: LOW, game, ocean, islands, openWardrobe: (from) => openWardrobe(from), // [t408u]
   }); } catch (e) { console.warn('[storage-houses]', e); } // [Emerly storage-houses]
-  const mmReady=import('../island/moneyMakers/index.js').then(m => m.createMoneyMakers({ scene, world, layout, walker, pirate, battle, houses, fnet, game, touch, camera, low: LOW, pvp: () => ctx.pvp(), sfx: ctx.sfx, updateHud: () => ctx.updateHud?.(), toast: (m2, ms, cue) => toast(m2, ms, cue), inventory: () => inventory, insideSafe: (x, z) => insideSafeZoneH(x, z), onFoot: () => on && onFoot })).then(x => { mm = x || null; try { api.mm = mm; } catch {} }).catch(e => console.warn('[money-makers]', e)); // [v349 money-makers] BANKSY t204u: bounties, coliseum, crates, diving / pots / mining, cottage rum
+  const mmReady=import('../island/moneyMakers/index.js').then(m => m.createMoneyMakers({ scene, world, layout, walker, pirate, battle, houses, fnet, game, touch, camera, low: LOW, pvp: () => ctx.pvp(), sfx: ctx.sfx, updateHud: () => ctx.updateHud?.(), toast: (m2, ms, cue) => toast(m2, ms, cue), inventory: () => inventory, insideSafe: (x, z) => insideSafeZoneH(x, z), onFoot: () => on && onFoot, oxygen:scubaSnapshot })).then(x => { mm = x || null; try { api.mm = mm; } catch {} }).catch(e => console.warn('[money-makers]', e)); // [v349 money-makers] BANKSY t204u: bounties, coliseum, crates, diving / pots / mining, cottage rum
   let shipHull = null; try {
     shipHull = createShipHull({
       scene, world, walker, pirate, crewF, petF, fnet, camera, renderer, game,
@@ -959,6 +990,7 @@ export async function createDock(ctx) {
     if (specFrom && ctx.pvp()?.where === 'arena') specFrom = null; // [fort-spectate-return] joined a battle: no castle return
     buildingMarker.update(imap.pin, on && !!P()?.alive);
     idolShards?.tick(dt, game.t); story?.tick(dt); // [story-missions] contacts, beacon, objective HUD (hides itself off the harbor)
+    sampleScuba();
     if (!on) { patrol?.clear(); stands.clear(); return; }
     const s = P(), now = game.t; uTime.value = now;
     // [Emerly sail-around] canoe / offshore-anchor tick (owns camera while paddling)
@@ -1225,6 +1257,7 @@ export async function createDock(ctx) {
     return viewSample;
   }
   const api = {
+    get scubaOxygen(){return scubaSnapshot();},
     get story() { return story; }, get idolShards() { return idolShards; }, // [story-missions]
     layout, world, zone, docking, walker, fnet, NO_TARGET, plaza, battery, battle, crewFight, toast: (m, ms) => toast(m, ms), // [v347] shore <-> sea combat toasts (pvp.js)
     get lootBags() { return lootBags; }, safeZone: { inside: (x, z) => insideSafeZoneH(x, z), zoneAt: (x, z) => zoneAtH(x, z), coliseum: (x, z) => isInsideColiseumH(x, z), hud: isleSafeHud },

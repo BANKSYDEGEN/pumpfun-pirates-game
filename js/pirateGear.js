@@ -1,3 +1,4 @@
+import {COLLECTION_ROWS,collectionItem,sanitizeCollectionGear} from './collectionAuthority.js';
 import { eyeGeometry } from './eyewearFit.js';
 import { fitHeadwear } from './headwearFit.js';
 import { syncFlyingParrot, isFlyingParrot } from './parrotFlight.js';
@@ -33,10 +34,10 @@ import { SWORD_IDS, MUSKET_IDS } from './onfoot/swords.js';
 import { carryPick, carryDigits, carryFromDigits } from './carryRules.js';
 import { equip as raulEquip, unequip as raulUnequip, equipped as raulEquipped, ITEM_BY_ID as RAUL_ITEMS } from './pirateItems.js'; // [Raul] his item models (not edited)
 
-export const GEAR_DEFAULTS = Object.freeze({ hat: 'none', outfit: 'shirtless', eyes: 'plain', parrot: 'none', hook: 'none', leg: 'none', face: 'none', beard: 'none', ears: 'none', teeth: 'none', boots: 'none', cape: 'none', flag: 'none', figure: 'none', pants: 'none' });   // [Raul shop items 2] + beard, earrings, gold teeth, boots, cape (the pirate) + flag, figurehead (your ship: js/shipGear.js)   // [v145] + face paint (own slot: worn with shades)
+export const GEAR_DEFAULTS = Object.freeze({ hat: 'none', outfit: 'shirtless', eyes: 'plain', parrot: 'none', hook: 'none', leg: 'none', face: 'none', beard: 'none', ears: 'none', teeth: 'none', boots: 'none', cape: 'none', flag: 'none', figure: 'none', pants: 'none', trim:'none',scuba:'none' });   // [Raul shop items 2] + beard, earrings, gold teeth, boots, cape (the pirate) + flag, figurehead (your ship: js/shipGear.js)   // [v145] + face paint (own slot: worn with shades)
 // catalog ids that actually show on the pirate (everything else in a slot draws nothing). APPEND-ONLY: the wire code is the index.
 export const GEAR_RENDERS = Object.freeze({
-  hat: ['bandana', 'tricorn', 'bicorne', 'crown', 'crown_imperial', 'helmet_hq', 'mask_luchador', 'santa_hat', 'elf_hat'], outfit: ['tank', 'tshirt', 'coat', 'shirt', 'suit', 'singlet'], eyes: ['eyepatch', 'sunglasses', 'laser'],
+  trim: COLLECTION_ROWS.filter(x=>x.slot==='trim').map(x=>x.id), scuba:COLLECTION_ROWS.filter(x=>x.slot==='scuba').map(x=>x.id), hat: ['bandana', 'tricorn', 'bicorne', 'crown', 'crown_imperial', 'helmet_hq', 'mask_luchador', 'santa_hat', 'elf_hat',...COLLECTION_ROWS.filter(x=>x.slot==='hat').map(x=>x.id)], outfit: ['tank', 'tshirt', 'coat', 'shirt', 'suit', 'singlet',...COLLECTION_ROWS.filter(x=>x.slot==='outfit').map(x=>x.id)], eyes: ['eyepatch', 'sunglasses', 'laser'],
   parrot: ['parrot_green', 'parrot_red', 'parrot_gold', 'parrot_blue', 'parrot_cockatoo', 'parrot_black', 'parrot_diamond', 'pet_monkey', 'pet_cat', 'pet_cat_black', 'pet_chimp', 'pet_gorilla', 'pet_gorilla_white', 'pet_tiger'], hook: ['hook_iron', 'hook_gold'],   // [Raul shop items 2] + shoulder pets (the parrot slot: one shoulder pet)
   leg: ['peg', 'peg_gold', 'peg_kraken', 'peg_ghost'],   // [Raul pegs 2] + the GHOST BONE PEG;   // [Raul shop items 2] + BANKSY's SPECIAL pegs (same side pick: legSide)   // one PEG LEG item; the side is gear.legSide
   face: ['facepaint_retardio'],   // [v145] Raul's Retardio face paint (v5 bodies only)
@@ -178,8 +179,16 @@ const RAUL5 = {
   'parrot:pet_monkey': ['shoulder', 'pet_monkey', null], 'parrot:pet_cat': ['shoulder', 'pet_cat', null], 'parrot:pet_cat_black': ['shoulder', 'pet_cat_black', null], 'parrot:pet_chimp': ['shoulder', 'pet_chimp', null], 'parrot:pet_gorilla': ['shoulder', 'pet_gorilla', null], 'parrot:pet_gorilla_white': ['shoulder', 'pet_gorilla_white', null], 'parrot:pet_tiger': ['shoulder', 'pet_tiger', null],
   'hat:mask_luchador': ['head', 'mask_luchador', (g) => (g.hatColor ? { recolor: hatColorHex('mask_luchador', g.hatColor) } : null)],   // [Raul gear colours] the hat colour = the hood; flames + trim auto-contrast (0 = his gold)
 };
-const raulOf = (p, key) => RAUL[key] || (p?.v5 ? RAUL5[key] : null);
-const RAUL_SLOTS = ['head', 'handL', 'handR', 'legL', 'legR', 'outfit', 'eyes', 'face', 'beard', 'ears', 'teeth', 'boots', 'cape', 'shoulder', 'base'];   // [V6 store] + 'base' = the pants (V6 bodies only; v5 keeps its auto base outfit)   // [Raul shop items 2] + his new slots
+const raulOf = (p, key) => {
+  const [slot,id]=key.split(':'),r=collectionItem(id);
+  if(r?.slot===slot && slot!=='scuba'){
+    if(p?.v7)return [slot==='hat'?'head':slot,id,slot==='trim'?(g)=>({cut:collectionItem(g.outfit)?.cut||0}):null];
+    if(slot==='outfit')return RAUL['outfit:suit']||RAUL5['outfit:suit'];
+    if(slot==='hat')return RAUL['hat:tricorn'];
+  }
+  return RAUL[key] || (p?.v5 ? RAUL5[key] : null);
+};
+const RAUL_SLOTS = ['head', 'handL', 'handR', 'legL', 'legR', 'outfit', 'eyes', 'face', 'beard', 'ears', 'teeth', 'boots', 'cape', 'shoulder', 'base', 'trim'];   // [V6 store] + 'base' = the pants (V6 bodies only; v5 keeps its auto base outfit)   // [Raul shop items 2] + his new slots
 const _bc = new THREE.Color();
 // [Raul items redo] BANKSY (3:14 PM 2026-11-04): every beard colour MATCHES the pirate's hair colour options. The keyed beards take the exact
 // HAIR + BEARD swatch the player picked (DEFAULT = the pirate's own baked hair colour, as the hair shows it; no honey default, no lift) and
@@ -204,7 +213,7 @@ const OUTFITS = {
 const clampIx = (v, n) => { const i = Math.floor(+v); return Number.isFinite(i) && i >= 0 && i <= n ? i : 0; };
 export function normalizeGear(g) {
   const s = (g && typeof g === 'object') ? g : {}, o = { ...GEAR_DEFAULTS, hatColor: 0, hookSide: 'R', legSide: 'R', skinColor: 0, hairColor: 0, outfitColor: 0, body: 0, eyeColor: 0, capeColor: 0, pantsColor: 0, bootsColor: 0 };
-  for (const k of Object.keys(GEAR_DEFAULTS)) if (typeof s[k] === 'string' && s[k]) o[k] = s[k];
+  for (const k of Object.keys(GEAR_DEFAULTS)) if (typeof s[k] === 'string' && s[k] && (!collectionItem(s[k])||collectionItem(s[k]).slot===k)) o[k] = s[k];
   if (s.eyes == null && typeof s.face === 'string' && s.face !== 'plain' && !GEAR_RENDERS.face.includes(s.face)) o.eyes = s.face;     // creator 'face' = shop 'eyes'
   if (!GEAR_RENDERS.face.includes(o.face)) o.face = 'none';   // [v145] old saves' 'face' is the eyewear
   if (s.eyepatch === true) o.eyes = 'eyepatch';
@@ -277,11 +286,11 @@ const holiday = id => id === 'santa_hat' || id === 'elf_hat';
 export function chooseHat(id) {
   setLocalGear({ hat: id, holidayChoice: true });
 }
-export function getLocalGear() { const g = localGear0(); g.carrySword = _carry.sword; g.carryMusket = _carry.musket; return g; }
+export function getLocalGear() { const g = sanitizeCollectionGear(localGear0(),['hat','outfit','trim','scuba']); g.carrySword = _carry.sword; g.carryMusket = _carry.musket; return g; }
 function localGear0() {
   const c = _mem || (_mem = readSave());
   if (!c || !c.gearV) return normalizeGear(c ? pickLook(c) : null);   // the look (skin / hair / sides) is kept even before any gear
-  return normalizeGear({ hat: c.hat === 'none' && holiday(c.winterHat) ? c.winterHat : c.hat, outfit: c.outfit, eyes: c.eyes ?? c.face, parrot: c.parrot, hook: c.hook, leg: c.leg, face: c.facePaint, ...Object.fromEntries([...EXTRA_SLOTS, 'pants'].map((k) => [k, c[k]])), ...pickLook(c) });
+  return normalizeGear({ hat: c.hat === 'none' && holiday(c.winterHat) ? c.winterHat : c.hat, outfit: c.outfit, eyes: c.eyes ?? c.face, parrot: c.parrot, hook: c.hook, leg: c.leg, face: c.facePaint, ...Object.fromEntries([...EXTRA_SLOTS, 'pants', 'trim', 'scuba'].map((k) => [k, c[k]])), ...pickLook(c) });
 }
 export const getLocalColors = () => ({ skin: _skin });
 const LOCAL = new Set();   // your own pirates (on-foot + captain at the wheel), re-dressed by setLocalGear / setLocalSkin
@@ -296,9 +305,9 @@ function redressLocal() {
 // after shop_equip / a hat colour pick: { hat, outfit, eyes, parrot, hook, hatColor } (missing keys keep what you wear)
 export function setLocalGear(gear) {
   if (gear && ('sword' in gear || 'musket' in gear)) setCarriedWeapons({ sword: gear.sword, musket: gear.musket }, 'profile');   // [Raul carry] js/pvp.js gearChanged passes the whole profile gear
-  const g = normalizeGear({ ...getLocalGear(), ...(gear || {}) }), c = { ...(readSave() || _mem || { v: 1 }) };
+  const g = sanitizeCollectionGear(normalizeGear({ ...getLocalGear(), ...(gear || {}) }),['hat','outfit','trim','scuba']), c = { ...(readSave() || _mem || { v: 1 }) };
   if (gear?.holidayChoice) c.winterHat = holiday(g.hat) ? g.hat : null;
-  c.v = 1; c.gearV = 1; c.hat = holiday(g.hat) ? 'none' : g.hat; c.outfit = g.outfit; c.eyes = g.eyes; c.face = g.eyes === 'plain' ? 'plain' : g.eyes; c.parrot = g.parrot; c.hook = g.hook; c.leg = g.leg; c.facePaint = g.face; for (const k of [...EXTRA_SLOTS, 'pants']) c[k] = g[k]; Object.assign(c, pickLook(g));
+  c.v = 1; c.gearV = 1; c.hat = holiday(g.hat) ? 'none' : g.hat; c.outfit = g.outfit; c.eyes = g.eyes; c.face = g.eyes === 'plain' ? 'plain' : g.eyes; c.parrot = g.parrot; c.hook = g.hook; c.leg = g.leg; c.facePaint = g.face; for (const k of [...EXTRA_SLOTS, 'pants', 'trim', 'scuba']) c[k] = g[k]; Object.assign(c, pickLook(g));
   _mem = c; try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* memory only */ }
   g.hat = redressLocal().hat;
   try { window.dispatchEvent(new CustomEvent('pfp-gear-local', { detail: g })); window.dispatchEvent(new CustomEvent('pfp-gear', { detail: g })); } catch {}   // 'pfp-gear' = v106 crew / followers re-bake

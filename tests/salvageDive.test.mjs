@@ -8,12 +8,12 @@ const { createSalvageDive } = await import('../js/island/moneyMakers/dive.js');
 const { SITES } = await import('../js/island/moneyMakers/index.js');
 const F = await import('../js/island/foot.js');
 const toF = F.CO.fromHarbor;
-const sim = () => {
+const sim = (oxygen=null) => {
   const world = { ground:(x,z)=>F.H(...toF(x,z)), water:(x,z)=>F.waterAt(...toF(x,z)), blocked:()=>false };
   const camera = new T.PerspectiveCamera(), canvas = dom.doc.createElement('canvas'), pirate = { object:new T.Group(), update(){} };
   const walker = createWalker({camera,canvas,world,pirate}), calls=[], messages=[];
   const ui = { visible:false, show(on){ this.visible=on; }, set(o,p,name,d){ Object.assign(this,{o,p,name,d}); } };
-  const dive = createSalvageDive({ walker,world,pirate,camera,ui,toast:m=>messages.push(m),gather:d=>calls.push(d.id) });
+  const dive = createSalvageDive({ walker,world,pirate,camera,ui,oxygen,toast:m=>messages.push(m),gather:d=>calls.push(d.id) });
   const step=(n=1)=>{ for(let i=0;i<n;i++)walker.update(1/60); };
   const wait=(f,n=2200)=>{ while(!f()&&n-->0)step(); assert.ok(f(),'timed out at '+dive.state.phase); };
   return { world,camera,walker,dive,ui,calls,messages,step,wait };
@@ -97,4 +97,17 @@ test('glint hints use current camera heading including left/right wrap', async (
   assert.equal(glintDirection(-2,0,0),'left');
   assert.equal(glintDirection(0,-2,0),'behind');
   assert.equal(glintDirection(.015,-1,-Math.PI+.01),'ahead');
+});
+
+test('server oxygen snapshot replaces local salvage air timer and miss penalty',()=>{
+ const site=SITES.dive[0];let receipt={airLeft:10,maxAir:10,drowning:false};
+ const {walker:w,dive:d,ui,step,wait,calls}=sim(()=>receipt);
+ w.enter(site.x,site.z,0);assert.equal(d.start(site),true);wait(()=>d.state.phase==='search');
+ w.onKey({code:'KeyW',preventDefault(){}},true);wait(()=>!!d.actions().a);w.onKey({code:'KeyW',preventDefault(){}},false);
+ d.actions().a.fn();d.actions().a.fn();
+ assert.equal(d.state.stage,0);assert.equal(d.state.o2,100,'miss never invents a server oxygen loss');
+ step(2200);assert.equal(d.state.on,true,'local wall clock does not force surfacing');
+ receipt={airLeft:0,maxAir:10,drowning:true};step();assert.equal(d.state.o2,0);assert.match(ui.d.airLabel,/OUT OF AIR/);
+ assert.equal(d.state.phase,'release');assert.deepEqual(calls,[]);
+ d.stop();
 });

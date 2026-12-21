@@ -1,3 +1,4 @@
+import {confirmedScuba} from '../collectionAuthority.js';
 // [Emerly] PUMPFUN PIRATES on-foot pirate: ONE loader (loadPirate) so the body can be swapped for Raul's Blender pirates
 // (assets/pirates/*_lo.glb, not on this branch yet: set PIRATE_GLB when they land) without touching the controller.
 // Placeholder = a shirtless chibi deckhand (BANKSY: new pirates start shirtless; clothes, hats, patches, parrots and hooks come
@@ -68,12 +69,13 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   const legL = add(g.leg, hips, new THREE.Vector3(-0.12, -0.16, 0)), legR = add(g.leg, hips, new THREE.Vector3(0.12, -0.16, 0));
   armL.rotation.z = 0.12; armR.rotation.z = -0.12;
   // [v100] Raul's v4 GLB body: swaps in when loaded (hides the placeholder), clips idle / walk / run by speed
+  let scuba=null,scubaPending=false,scubaFailed=false,salvageScuba=false;
   let v4 = null, costume = null, groundContact = null, groundedRig = null, fig = null, disposed = false;
   function prepare() {
     if (fig || disposed) return;
     fig = pirateFigure({ look, low, height: 1.75, gear: deferredGear ? deferredGear() : gear,
       local, bodyFromGear, onReady: (p) => {
-        costume?.dispose();
+        scuba?.dispose();scuba=null;scubaFailed=false;costume?.dispose();
         v4 = p; hips.visible = false;
         p.footMotion = makeFootMotion(p);
         costume = local || bodyFromGear ? makeFootSkin(p) : null;
@@ -86,6 +88,9 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
     if (!fig && root.visible) prepare();
     if (root.userData.canoeSeat) { state = 'canoe'; speed = 0; }
     if (v4) {
+      const wantScuba=local&&confirmedScuba()&&root.userData.scubaEntitled===true&&(salvageScuba||(root.userData.diveDepth||0)>1.8);
+      if(wantScuba&&!scuba&&!scubaPending&&!scubaFailed){const rig=v4;scubaPending=true;import('./scubaKit.js').then(({createScubaKit})=>{if(!disposed&&v4===rig){scuba=createScubaKit(v4);if(!scuba)scubaFailed=true;}}).catch(()=>{scubaFailed=true;}).finally(()=>{scubaPending=false;});}
+      scuba?.set(wantScuba);
       costume?.set(local ? currentFootSkin() : root.userData.footSkin);
       // Swim, tread, climb and hop use their own procedural
       // bone poses (js/onfoot/swimPose.js) over the idle clip, blended in and out
@@ -115,5 +120,5 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
     if (groundedRig !== v4) { groundedRig = v4; v4.addPost('localGroundContact', groundContact.update, 3); }
     groundContact.sample(world, w);
   }
-  return { object: root, update, prepare, groundFrame, height: 1.75, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { disposed = true; costume?.dispose(); fig?.userData.dispose?.(); root.removeFromParent(); } };
+  return { object: root, update, prepare, groundFrame,setScuba(on){salvageScuba=!!on;}, height: 1.75, emote: (e, delay = 0) => startEmote(root, e, delay), dispose() { disposed = true; scuba?.dispose();costume?.dispose(); fig?.userData.dispose?.(); root.removeFromParent(); } };
 }

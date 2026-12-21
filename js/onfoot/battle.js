@@ -791,6 +791,23 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (zone === Z_PIT) { const a = BA.PIT.gateA + (tm ? (tm === 1 ? 1 : -1) * Math.PI / 2 : 0) + (Math.random() - 0.5) * 0.6, [lx, lz] = BA.pitAt(a, BA.PIT.r - 2.2); return [...H(lx, lz), a + Math.PI]; }
     const R = BA.RANGE; if (tm === 2) return [...H(...BA.rangeTown(R.lx1 - 5 + (Math.random() - 0.5) * 3, R.lz0 + 5)), BA.RANGE_YAW];
     return [...H(...BA.rangeTown((tm === 1 ? R.divider + 4 : R.gate[0]) + (Math.random() - 0.5) * 4, R.lz1 - 2.5)), BA.RANGE_YAW + Math.PI]; }
+  function applyFootDamage(n) {
+    me.hp = Math.max(0,me.hp-n); me.lastHitT = t; me.repT = 0; me.repairing = false;
+    sfx?.playerHit?.(.7); if(PILLY_ENABLED)try{dispatchEvent(new Event('pfp-foot-hit'));}catch{}
+    flash.style.opacity=1;setTimeout(()=>{flash.style.opacity=0;},160);
+  }
+  // Server-confirmed drowning shares the existing health/hit path, but it
+  // is environmental: safe zones/guard and previous PvP killer do not apply.
+  function takeDrowningHit(n) {
+    if(!Number.isFinite(n)||n<=0||me.down>0)return false;
+    applyFootDamage(n);
+    if(me.hp>0)return false;
+    cancelAttack();walker.cancelCrouch?.();
+    if(!respawnOnShip?.())return false;
+    me.hp=ARENA.hp;me.repT=0;me.repairing=false;me.guard=ARENA.guardS;me.life=(me.life+1)%50000;me.down=0;walker.w.down=false;
+    say('OUT OF AIR<small>Respawned aboard your ship</small>',2400);
+    return true;
+  }
   function takeHit(n, by, byId = null) { if (ADM.god) { me.hp = ARENA.hp; return; } /* [admin-menu] GOD MODE */
     if (me.down > 0 || me.guard > 0 || (STANCES_ON ? !me.onFoot : !me.zone)) return;
     const W0 = walker.w;
@@ -798,7 +815,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (SAFEZONES_ON && !canFightOnFoot(isleSafe, ...layout.harborToFoot(W0.x, W0.z), performance.now() / 1000, { inHouse: !!inHouse?.() })) {
       say('🛡️ SAFE ZONE<small>you are protected here</small>', 1200); return;
     }
-    me.hp = Math.max(0, me.hp - n); me.lastBy = by; if (byId) me.lastById = byId; me.lastHitT = t; me.repT = 0; me.repairing = false; /* [t1724u] a hit restarts the 20 s wait */ sfx?.playerHit?.(0.7); if (PILLY_ENABLED) try { dispatchEvent(new Event('pfp-foot-hit')); } catch {} /* [Pilly] surprised face */ flash.style.opacity = 1; setTimeout(() => { flash.style.opacity = 0; }, 160);
+    applyFootDamage(n); me.lastBy = by; if (byId) me.lastById = byId;
     if (me.hp <= 0) {
       me.down = ARENA.downS; walker.w.down = true; walker.cancelCrouch?.(); me.downs++; try { dispatchEvent(new CustomEvent('pfp-pvp-down', { detail: { by: String(by || '') } })); } catch {} /* [v349] crate drop + prize fights */ me.downAt = [walker.w.x, walker.w.z]; cancelAttack();
       const coli = STANCES_ON ? !!me.arena || isInsideColiseumH(walker.w.x, walker.w.z) : false; me.downArena = STANCES_ON ? me.arena : (me.zone || me.lastZone);
@@ -1011,5 +1028,5 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function preview(obj, zone, id, act = null) { const R = { ...rig(obj), obj }; if (!hookBody(R)) return null; R.st.zone = zone; R.st.w = 1; R.st.act = act;
     dress(R, zone, zone === Z_PIT ? id : SWORD_DEFAULT, zone === Z_RANGE ? id : MUSKET_DEFAULT); return R; }
   return { hpState: () => ({ hp: me.hp, maxHp: ARENA.hp, repairing: !!me.repairing, onFoot: !!me.onFoot, down: me.down > 0 }), // [t1724u] main.js drives the captain-card #player-hp from this on foot
-    muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, tick, onPeer, netState, clear, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, takePatrolHit, patrolShotFx, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
+    muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, tick, onPeer, netState, clear, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, takeDrowningHit, takePatrolHit, patrolShotFx, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
 }

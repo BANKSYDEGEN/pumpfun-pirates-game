@@ -419,7 +419,7 @@ export function createMoneyMakers(ctx) {
     }
     ui.o2.show(on);
   } };
-  const diver = createSalvageDive({ walker, world, pirate, camera:ctx.camera, marker: () => diveMarker, ui:diveUi, toast:say,
+  const diver = createSalvageDive({ walker, world, pirate, camera:ctx.camera, marker: () => diveMarker, ui:diveUi, toast:say, oxygen:ctx.oxygen,
     async gather(d) {
       const r = await api.call('isl_gather', { src: 'dive', spot: d.id, kind: d.kind });
       if (r?.ok) { api.onKill('salvage'); say(`🤿 ${itemsTxt(r.items)}<small>in your inventory · sell at the Treasure Trader</small>`, 2600, awardedCrewCue('dive', r)); refreshInv(); }

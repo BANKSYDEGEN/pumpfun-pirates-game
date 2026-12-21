@@ -1,3 +1,4 @@
+import {COLLECTION_ROWS,collectionItem} from './collectionAuthority.js';
 import { finishCape } from './capeEmbroidery.js';
 import { eyeGeometry } from './eyewearFit.js';
 import { fitFace } from './faceFit.js';
@@ -30,7 +31,7 @@ import { recolorPixels } from './gearRecolor.js';
 import { BOOT_CUT, BOOT5, bootKeep, bootHides, fitV7MaleSole } from './bootPeg.js';   // [Raul items redo] boots x peg legs   // [Raul gear colours] helmet + mask hat colours
 
 const DIR = 'assets/pirates/items/', HY = 1.12;
-export const ITEM_SLOTS = ['head', 'handL', 'handR', 'legL', 'legR', 'outfit', 'shoulder', 'eyes', 'face', 'base', 'beard', 'ears', 'teeth', 'boots', 'cape'];   // [Raul shop items 2] + beard / ears / teeth / boots / cape
+export const ITEM_SLOTS = ['head', 'handL', 'handR', 'legL', 'legR', 'outfit', 'shoulder', 'eyes', 'face', 'base', 'beard', 'ears', 'teeth', 'boots', 'cape','trim'];   // [Raul shop items 2] + beard / ears / teeth / boots / cape
 // [v123] Raul's per-body v5 fits (raul_polish): assets/pirates/items/v5/<id>_<male|female>_<hi|lo>.glb, pre-fitted in the v5 bind space
 // (no v5Fwd / v5Hat), skinned or rigid on bone 'head'; v5hide = his hide rules (v4 space, evaluated through v5Inv like the rest)
 const V5DIR = DIR + 'v5/', v5files = (id) => Object.fromEntries(['male', 'female'].map((b) => [b, { hi: `${V5DIR}${id}_${b}_hi.glb`, lo: `${V5DIR}${id}_${b}_lo.glb` }]));
@@ -132,6 +133,7 @@ export const ITEMS = [
     { attach: { bone: 'spine', feet: [0.242, 0.916, -0.016], offset: { male: [0, 0, 0], female: [0.05, -0.034, 0.0] }, lean: { male: 0, female: -0.42 } }, clip: 'parrot_idle' }),
 ];
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((d) => [d.id, d]));
+for(const r of COLLECTION_ROWS)if(r.slot!=='scuba')ITEM_BY_ID[r.id]={id:r.id,name:r.label,slot:r.slot==='hat'?'head':r.slot,hide:[],v5:true,v5hide:[],longCoat:r.slot==='outfit',privateer:r,v5cloth:r.slot==='outfit'};
 export const itemsForSlot = (slot) => ITEMS.filter((d) => d.slot === slot && !d.v5only);
 
 // [Raul clothes v5] cover mask: body (or base-outfit) verts lying just behind a worn v5 garment, at least CLOTH.in from its hems (_HEM).
@@ -279,7 +281,7 @@ function applyHide(p) {
     if (!rules.length && !tops.length && !(bIt && !isCloth)) { if (isCloth && g.attributes.position !== g.userData.basePos) g.setAttribute('position', g.userData.basePos); g.setIndex(base); continue; }
     let P = g.userData.basePos; const Tt = g.attributes._tint, n = P.count, hid = new Uint8Array(n); let shr = null;
     if (isCloth) { const PP = p.items.outfit?.id === 'cloth_singlet' ? legPull(P, LEGPULL[p.female ? 'female' : 'male']) : bIt.nativeCut ? trouserBootFit(P, p.female, bIt.id, p.items.boots?.id) : P; if (g.attributes.position !== PP) g.setAttribute('position', PP); P = PP; }
-    if (isCloth && bIt.nativeCut && ['suit','cloth_coat'].includes(p.items.outfit?.id))
+    if (isCloth && bIt.nativeCut && (['suit','cloth_coat'].includes(p.items.outfit?.id)||ITEM_BY_ID[p.items.outfit?.id]?.privateer?.slot==='outfit'))
       hid.fill(1,g.userData.underCoat);
     if (bIt && !isCloth && Tt) hid.set(baseMask(o, P, Tt, p.female));
     for (const tp of tops) {
@@ -878,6 +880,19 @@ function remapped(url, src, names) {  // item skinIndex -> pirate skeleton bone 
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(a, 4)); g.setIndex(src.geometry.index); g.computeBoundingSphere(); _remap.set(url, g); return g;
 }
 async function build(p, def, opts) {
+  if(def.privateer){
+    const r=def.privateer, body=p.atlasMeshes[0], names=body.skeleton.bones.map(b=>b.name),low=p.lod==='lo'||!!p.forCrew;
+    if(!p.v7)throw Error('Privateers require native rig');
+    const art=await import('./privateerMixPreview.js');
+    const geo=r.slot==='outfit'?art.tailoredTop(p.female,names,'suit',low,{style:13+r.cut*5,hideHat:true})
+      :art.collectionPiece(p.female,names,'suit',low,opts.colors?.cut||0,r.slot==='hat'?'hat':'trim',r.hat??r.trim);
+    if(!geo)throw Error('Privateer item fit unavailable');
+    const mat=itemMaterial({},low,true); if(!low)finishGear(mat,r.slot+' '+r.id);
+    const m=new THREE.SkinnedMesh(geo,mat);m.name='item_'+r.id;m.frustumCulled=false;m.castShadow=!low&&body.castShadow;m.receiveShadow=!low&&body.receiveShadow;m.userData.ownGeo=true;
+    geo.userData.baseIndex=geo.index;body.parent.add(m);m.bind(body.skeleton,body.bindMatrix);
+    if(r.slot==='outfit'){const it={obj:m,cloth:true,nativeCut:true};tankBand(it,p.female?.852:.800,Number(p.female));return it;}
+    return {obj:m,nativeCut:true};
+  }
   // [v133] BANKSY "That male jacket is still bad": decimated Low tops tear (thin double-layer cloth); players on Low wear the High top
   // (one per pirate, Low material). Ship crews (crewV4 sets p.forCrew) still bake the light Low file.
   const base = p.female ? 'female' : 'male', low = p.lod === 'lo', url = def.files[base][low && def.slot === 'outfit' && !p.forCrew ? 'hi' : p.lod];
@@ -2588,7 +2603,7 @@ export async function equip(p, id, opts = {}) {
   const it = await build(p, def, opts);
   if (p._eqTok[def.slot] !== tok) { drop(it); return null; }   // a newer selection won while loading
   if (p.v7 && p.female && def.id === 'crown') it.obj?.traverse?.((o) => { if (o.isMesh && o.geometry?.attributes.position) { o.geometry = o.geometry.clone(); v7GrowHat(o.geometry, p); } });   // [v362] BANKSY t1920u: her hair poked out the crown's sides
-  if (p.v7 && def.slot === 'head') fitHeadwear(p, id, it.obj, p.atlasMeshes[0], it.decal);
+  if (p.v7 && def.slot === 'head' && !def.privateer) fitHeadwear(p, id, it.obj, p.atlasMeshes[0], it.decal);
   if (def.id === 'crown') openGoldCrown(p, it);
   if (p.v7 && !p.forCrew && !it.obj?.userData.fittedLimb && /^(hand|leg)/.test(def.slot)) {
     const cuts = fitLimbs(p, id, it.obj, p.atlasMeshes[0]);
