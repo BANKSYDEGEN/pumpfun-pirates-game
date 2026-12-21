@@ -765,7 +765,14 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     // short white core replaces one smoke puff. Hit resolution above stays
     // in the native weapon frame, independent of the cosmetic mesh.
     const relic = R.musket?.visible && R.musket.userData.forge;
-    const flashAt = relic ? new THREE.Vector3().fromArray(relic.muzzle).applyMatrix4(R.musket.matrixWorld) : mz;
+    let flashAt = relic ? new THREE.Vector3().fromArray(relic.muzzle).applyMatrix4(R.musket.matrixWorld) : mz;
+    const barrel = mine && walker.w.eyeView && walker.w.eyeRay?.barrel;
+    if (barrel) {
+      const tip = relic ? new THREE.Vector3().fromArray(relic.muzzle) : musketMuzzle(R.musketId);
+      tip.applyMatrix4(barrel);
+      // Never start a tracer behind the first obstruction, or at an old pre-teleport origin.
+      if (Math.hypot(tip.x-x,tip.z-z) < Math.min(best,1.8) && Math.abs(tip.y-mz.y)<1.7) flashAt=tip;
+    }
     tracer(flashAt, end, relic ? relic.spark : undefined);
     puff(flashAt.clone().addScaledVector(f, 0.1), relic ? relic.spark : 0xffd27a, 0.9, 0.09, new THREE.Vector3(), true);
     if (relic) puff(flashAt.clone().addScaledVector(f, 0.145), 0xfffaea, 0.29, 0.06, f.clone().multiplyScalar(4), true);
@@ -1065,5 +1072,6 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function preview(obj, zone, id, act = null) { const R = { ...rig(obj), obj }; if (!hookBody(R)) return null; R.st.zone = zone; R.st.w = 1; R.st.act = act;
     dress(R, zone, zone === Z_PIT ? id : SWORD_DEFAULT, zone === Z_RANGE ? id : MUSKET_DEFAULT); return R; }
   return { hpState: () => ({ hp: me.hp, maxHp: ARENA.hp, repairing: !!me.repairing, onFoot: !!me.onFoot, down: me.down > 0 }), // [t1724u] main.js drives the captain-card #player-hp from this on foot
+    swordTiming: ARENA.sword,
     muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, tick, onPeer, netState, clear, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, takeDrowningHit, takeSharkHit, takePatrolHit, patrolShotFx, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
 }

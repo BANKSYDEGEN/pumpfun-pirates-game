@@ -5,6 +5,7 @@ export const ACTIONS = [
   ['sailUp', 'Raise sails', ['KeyW', 'ArrowUp']], ['sailDown', 'Lower sails', ['KeyS', 'ArrowDown']],
   ['firePort', 'Fire port (left)', ['KeyQ', 'Mouse4']], ['fireStar', 'Fire starboard (right)', ['KeyE', 'MouseR']],
   ['anchor', 'Anchor', ['Space', '']], ['camera', 'Reset camera', ['KeyC', '']], ['shop', 'Shop', ['KeyU', 'KeyB']],
+  ['perspective', 'First / third person', ['KeyJ', '']],
   ['sprint', 'Sprint (on foot, hold)', ['ShiftLeft', 'ShiftRight']],
   ['crouch', 'Crouch / slide while sprinting', ['ControlLeft', '']],
   ['menu', 'Battle Royale menu', ['', '']], ['pause', 'Pause', ['KeyP', '']], ['sound', 'Sound on/off', ['KeyN', '']], ['full', 'Fullscreen', ['KeyF', '']],
@@ -86,7 +87,7 @@ export function installMouseBinds({ inGame, canvas }) {
 // [v339] modal / panel key isolation: Escape closes the topmost open panel; gameplay keys ignore the background while any is open
 export function anyModalOpen() {
   try {
-    if (document.documentElement.dataset.krakenGame === 'open') return true;
+    if (document.documentElement.dataset?.krakenGame === 'open') return true;
     const $ = (id) => document.getElementById(id);
     if ($('harbor-tut')?.classList.contains('on')) return true;
     if ($('pumpfun-panel')?.classList.contains('on')) return true;

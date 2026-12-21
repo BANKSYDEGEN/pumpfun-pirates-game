@@ -1319,6 +1319,24 @@ html:has(#pause:not(.hidden)) #bt-atk { visibility: hidden !important; pointer-e
 #pause #pause-sub { font-size: 16px; margin: 0; }
 #pause .controls-help { font-size: 15px; margin: 0; line-height: 1.1; }
 #pause .panel button { box-sizing: border-box; min-width: 0; min-height: 34px; height: auto; margin: 0; padding: 5px 7px; font-size: 19px; line-height: 1.1; border-radius: 10px; white-space: normal; }
+#pv-dot:not([hidden]) { position:fixed; z-index:6; top:50%; left:50%; width:5px; height:5px; border-radius:50%;
+  background:#fff4ce; transform:translate(-50%,-50%); box-shadow:0 0 0 1px #100c08ad,0 1px 5px #000; pointer-events:none; }
+#pv-dot[data-armed=reload]:not([hidden]) {width:34px;height:34px;background:conic-gradient(#ffce78 var(--pv-loaded,0deg),#36241cb3 0);
+  -webkit-mask:radial-gradient(circle closest-side,transparent 80%,black 85%);mask:radial-gradient(circle closest-side,transparent 80%,black 85%);box-shadow:none}
+#pv-dot[data-armed=blade]:not([hidden]) {width:6px;height:6px;border:1px solid #ffdf9d;background:#36241c72;transform:translate(-50%,-50%) rotate(45deg);border-radius:1px}
+body:has(#bt-impact[data-cue=hit]:not([hidden])) #pv-dot[data-armed=blade] {background:#ffdf9d;box-shadow:0 0 9px #ffca73}
+html.hud-hide #pv-dot, #pv-controls [hidden] {display:none!important}
+#pv-controls {margin:8px 0; text-align:left; color:#fff1cf; border:1px solid #cdac6745; border-radius:12px; padding:9px 12px;
+  background:#09131980; font:500 13px/1.4 system-ui,sans-serif; letter-spacing:normal}
+#pv-controls .pv-line {display:flex; align-items:center; flex-wrap:wrap; gap:6px}
+#pv-controls strong {margin-right:auto; font-size:14px}
+#pause #pv-controls .ghost {min-height:36px; padding:6px 12px; font:700 13px system-ui,sans-serif; letter-spacing:.02em}
+#pv-controls #pv-vr, #pv-controls button[aria-pressed=true] {color:#9ae7c6; border-color:#60b997}
+#pv-controls label {display:grid; grid-template-columns:6.8em minmax(46px,1fr) 3em; align-items:center; gap:8px; min-height:34px}
+#pv-controls input {width:100%; margin:0; min-width:0; accent-color:#ffcd77}
+#pv-controls output {text-align:right; font-variant-numeric:tabular-nums}
+#pv-controls .pv-note {font-size:12px; color:#efdbb5; margin-top:6px}
+#pv-status {color:#ffcd77}
 #pause #pause-quick-btns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; }
 #pause #btn-voice.voice-off { color: #aaa; }
 #pause .vol-box { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px 10px; margin: 2px 0; }
@@ -1912,3 +1930,11 @@ html.isle-map-open #rotate { display: none !important; }
   #title > .title-panel { max-height: none; }
   #title #home-board .board { max-height: calc(var(--lb-row) * 4); }
 }
+
+#pv-sea:not([hidden]){position:fixed;z-index:9;display:flex;gap:5px;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);pointer-events:none}
+#pv-sea button{min-height:38px;white-space:nowrap;border-radius:7px;background:#091c26e6;color:#ffe8bb;border:1px solid #c69c59aa;font:bold 12px system-ui;padding:6px 12px;pointer-events:auto;touch-action:manipulation}
+#pv-sea button:active{background:#775125}
+#pv-fade{pointer-events:none;position:fixed;z-index:20;inset:0;background:#08171d}
+#pv-options #pv-steady{width:20px;height:20px;accent-color:#edc782}
+html.hud-hide #pv-sea,#pv-sea [hidden]{display:none!important}
+@media(max-width:700px),(max-height:495px){#pv-sea:not([hidden]){top:max(6px,env(safe-area-inset-top))}#pv-sea button{font-size:11px;padding:6px 8px}}

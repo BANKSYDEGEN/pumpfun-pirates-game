@@ -32,6 +32,27 @@ const GOLD = 0xffc93c;
 // The map's terrain grid does not encompass the entire legal sailing disc.
 // Only deep, unblocked ocean can be swum in beyond that grid; preserve dry
 // borders, solid objects, legacy restricted sailing, decks and rock shelves.
+// A shallow-draft boat can follow the actual raised freshwater surface and
+// pass under sufficiently high structures, but never through dry ground.
+export function createCanoeHydro({FM,toF,foot,water,deckAt,isLighthouse=()=>false,restoreLayer=()=>null}) {
+  return function canoeHydro(x,z,probe=false) {
+    if (isLighthouse(x,z)) return null;
+    const [fx,fz]=toF(x,z), still=foot.waterAt?.(fx,fz);
+    if (!Number.isFinite(still)) return null;
+    const surface=water(x,z)??still;
+    if (!probe) return surface;
+    const bed=FM.H(fx,fz);
+    if (still-bed<.68) return null;
+    foot.setLayer?.(still);
+    try {
+      const floor=Math.max(deckAt(x,z)??-Infinity,foot.groundAt(fx,fz));
+      if (floor>=still-.35&&floor<still+2.18) return null;
+      if (FM.hitCollider(fx,fz,.32)) return null;
+    } finally { foot.setLayer?.(restoreLayer()); }
+    return surface;
+  };
+}
+
 export function openSeaOutsideTerrain(FM,hx,hz,fx,fz) {
   if(!SAIL_ALL||typeof FM.insideTerrainWalkGrid!=='function'||FM.insideTerrainWalkGrid(fx,fz)||
       !inSailSea(hx,hz)||FM.hitCollider?.(fx,fz))return false;
@@ -368,6 +389,8 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     if (k === 'sea') return FM.FOOT_SWIM.seaY + waveHeight(x, z, uTime?.value || 0);
     if (k === 'river' && (W.mouth || mouthSea(W.h) > 0)) return Math.max(mouthSink(s, W.h), FM.FOOT_SWIM.seaY + waveHeight(x, z, uTime?.value || 0));
     return s; }
+  const canoeHydro=createCanoeHydro({FM,toF,foot,water,deckAt,
+    isLighthouse:(x,z)=>!!lighthouse?.surface(x,z,lhLayer),restoreLayer:()=>lhLayer});
   const riverCurrent = createRiverCurrent(FM.MAP_PATHS().river, FM.LAKE, FM.FOOT_SWIM.depth);
   function current(x, z, feetY, out) {
     out.x = out.z = 0;
@@ -490,7 +513,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   return { root, foot, footGroup, atlas, tavernRoot, underwaterFloor,
     diveBlocked(x,y,z,cam=false){const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;},
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, water, current, stand, blocked, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, berthEnds };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, water, canoeHydro, current, stand, blocked, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, berthEnds };
 }
 
 // ship colliders -> props.js harbor zone sets (clustered, so each ship only scans the circles near it)

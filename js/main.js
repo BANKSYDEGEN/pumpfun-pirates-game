@@ -1,3 +1,6 @@
+import { createPlayerView } from './playerView.js';
+import { onBindsChange } from './keybinds.js';
+let playerView;
 import {writeRoofs} from './weatherRoofs.js';
 import { createUnderwaterLook } from './dock/underwaterLook.js';
 import { BUILD_VERSION } from './buildVersion.js';
@@ -652,6 +655,7 @@ function playerFire(side) {
   player.cd[side] = player.reload;
   if (game.mode === 'pvp') pvp.onLocalFire(); // [pvp] firing ends spawn protection
   fire(player, side);
+  playerView?.shot(side);
   game.shake = Math.max(game.shake, 0.35);
   $('hint').style.opacity = 0;
 }
@@ -988,6 +992,7 @@ holdButton($('fire-star'), () => playerFire('star'));
 function setSail(n) { if (shipLocked()) return; player.sail = clamp(n, 0, 3); if (player.sail > 0) player.anchor = false; updateHud(); }
 function toggleAnchor() { if (shipLocked()) return; player.anchor = !player.anchor; if (player.anchor) player.sail = 0; else if (player.sail === 0) player.sail = 1; updateHud(); }
 function resetCamera() {
+  playerView?.reset();
   const portrait = camera.aspect < 1, k = camScale(player.mesh.userData), dist = (portrait ? 46 : 34) * k, up = (portrait ? 24 : 16) * k; // [Raul] upgrade visuals: framing scales with hull
   const back = new THREE.Vector3(-Math.sin(player.yaw) * dist, up, -Math.cos(player.yaw) * dist);
   camera.position.copy(player.mesh.position).add(back);
@@ -1045,7 +1050,7 @@ function setSaveUi() {
 const _bsp = $('btn-set-pvpmenu'); if (_bsp) _bsp.onclick = () => { togglePause(); if (!$('pause').classList.contains('hidden')) $('pause').classList.add('hidden'); pvp?.toggleMenu(true); };
 const _bsh = $('btn-set-harbor'); if (_bsh) _bsh.onclick = () => { if (_bsh.disabled) return; togglePause(); $('pause').classList.add('hidden'); $('pvp-menu-return')?.click(); };
 installModalKeyIsolation(); installMouseBinds({ canvas, inGame: () => game.state === 'playing' || !!pvp?.spectating });
-const pad = initGamepad({ game: () => game, controls, camera, binds, spectating: () => !!pvp?.spectating, onActivity: () => worldAfk.touch() }); // [Emerly gamepad] js/gamepad.js
+const pad = initGamepad({ suspended:()=>playerView?.immersive, toggleView:()=>playerView?.toggle(), viewLook:(x,y)=>playerView?.look(x,y), game: () => game, controls, camera, binds, spectating: () => !!pvp?.spectating, onActivity: () => worldAfk.touch() }); // [Emerly gamepad] js/gamepad.js
 { const b = $('btn-ctl-title'); if (b) b.onclick = () => openControls(); }
 { const b = $('btn-ctl-pause'); if (b) b.onclick = () => openControls(); }
 $('btn-quit').onclick = () => { $('pause').classList.add('hidden'); if (WAVES_HOME && game.mode !== 'pvp') { wavesBank(); return returnToHarbor(); } toTitle(); }; // [v330] t1753u: quitting Storm Hunt banks 10% of the score so far and sails home
@@ -1699,6 +1704,15 @@ function adaptResolution() {
   if (up) { const [w, h] = viewSize(); up = renderPixelRatio(w, h, up, ULTRA); }
   if (up > renderer.getPixelRatio() + 0.01 && ADAPT.fast >= ADAPT.upWindows && now - ADAPT.downAt > ADAPT.upWaitMs) { ADAPT.fast = 0; renderer.setPixelRatio(up); onResize(); console.info('[gfx] smooth', fps.toFixed(1), 'fps -> pixel ratio', up); } // [sharp] back up after ~6 s of 55+ fps (was 20 s of 57+)
 }
+playerView=createPlayerView({
+  scene, camera, canvas, game, renderer, player:()=>player, dock:()=>dock,
+  blocked:anyModalOpen, spectating:()=>!!pvp?.spectating,
+  disabled:()=>glLost || (SHOT && window.__pfpShot?.locked) || ADM.noclip || dockCover?.style.display==='flex',
+  isToggle:code=>isKey('perspective',code), key:()=>binds('perspective').filter(Boolean).map(keyName).join(' / '),
+  activity:()=>worldAfk.touch(), releasePad:()=>pad.release?.(), resize:()=>queueResize(), resume:togglePause,
+  fire:playerFire, sail:setSail, anchor:toggleAnchor
+});
+onBindsChange(playerView.labels);
 const gameplayHint = createGameplayHint(document.documentElement);
 addEventListener('keydown', (e) => {
   if (['left', 'right', 'sailUp', 'sailDown', 'firePort', 'fireStar', 'anchor', 'jump', 'sprint', 'weapon'].some(a => isKey(a, e.code)) || ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) gameplayHint.input(game.state);
@@ -1706,14 +1720,19 @@ addEventListener('keydown', (e) => {
 addEventListener('pointerdown', (e) => { if (e.target === canvas || e.target.closest?.('#controls, #dk-joy, #dk-jump, #dk-acts')) gameplayHint.input(game.state); }, true);
 const _camTgt = new THREE.Vector3(), _camD = new THREE.Vector3(), _UP = new THREE.Vector3(0, 1, 0), _smokePos = new THREE.Vector3(), _hullList = []; // [v330 perf] frame() scratch
 function drawGameFrame() {
+  if (playerView.presenting) {
+    if(playerView.immersive)renderer.render(scene,playerView.xrCamera);
+    return;
+  }
   if (composer) { composer.readBuffer = composer.renderTarget2; composer.writeBuffer = composer.renderTarget1; composer.render(); } else renderer.render(scene, camera);
 }
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   try { pad.tick(dt); } catch (e) { console.warn('[pad]', e); } // [Emerly gamepad] poll the pads first: keys / sticks land before the ship + walker read them this frame
+  playerView.begin(dt,renderer.xr.getFrame());
   gameplayHint.update(game.state);
   if (!window.__pfpPlayable && game.state === 'playing') { window.__pfpPlayable = true; dispatchEvent(new Event('pfp-playable')); { const delays = [2000, 5000, 10000, 18000, 30000]; let idx = 0, idle = 0; const runOpt = () => { const m = mergeIslandKits(scene), c = HIGH ? trimSmallCasters(scene) : 0, f = OPT_ON ? freezeStaticWorlds(scene) : 0; window.__pfpKitMerged = (window.__pfpKitMerged || 0) + m; if (HIGH) window.__pfpCastTrim = (window.__pfpCastTrim || 0) + c; if (OPT_ON) window.__pfpFrozen = (window.__pfpFrozen || 0) + f; idle = (m + c + f === 0) ? idle + 1 : 0; if (++idx < delays.length && !(dock && idle >= 2)) setTimeout(runOpt, delays[idx]); }; setTimeout(runOpt, delays[0]); } } // [opt] decaying merge/trim/freeze passes (no 3-minute 4s stutter loop)
-  adaptResolution();
+  if(!playerView.presenting) adaptResolution();
   const running = game.state === 'playing' || game.state === 'over' || game.state === 'title' || (game.mode === 'pvp' && (game.state === 'shop' || game.state === 'paused')); // [pvp] the shared sea never pauses
   if (running) game.t += dt;
   const t = game.t;
@@ -1727,8 +1746,8 @@ function frame() {
     // player
     if (game.state === 'playing' && player.alive) {
       const helmOff = shipLocked(); // [v314] never steer / sail the big ship from the canoe or the beach
-      const turn = helmOff || seaMapOpen() ? 0 : ((heldKey('left', keys) || held.left) ? 1 : 0) - ((heldKey('right', keys) || held.right) ? 1 : 0);
-      moveShip(player, dt, player.anchor || helmOff ? 0 : player.sail * SAIL_SPEED * (player.speedMul || 1) * (ADM.noclip ? 1.6 * ADM.noclipMul : 1), turn); // [admin-menu] NOCLIP: boosted glide // [Raul] ship upgrades: sails
+      const turn = helmOff || seaMapOpen() ? 0 : playerView.immersive ? playerView.steering : ((heldKey('left', keys) || held.left) ? 1 : 0) - ((heldKey('right', keys) || held.right) ? 1 : 0);
+      moveShip(player, dt, player.anchor || (helmOff && (!dock?.deckAtSea || ADM.frozen)) ? 0 : player.sail * SAIL_SPEED * (player.speedMul || 1) * (ADM.noclip ? 1.6 * ADM.noclipMul : 1), turn); // [admin-menu] NOCLIP: boosted glide // [Raul] ship upgrades: sails
       const cdWas = player.cd.port + player.cd.star; // [Raul] sound upgrades: reload-ready ratchet (GUN CREW)
       for (const sd of ['port', 'star']) { const was = player.cd[sd]; player.cd[sd] = Math.max(0, was - dt); if (was > 0 && player.cd[sd] === 0 && cdWas > 0) sfx.reloadReady(); }
       updatePlayerRepair(dt); // [repair] game time only: pause / shop / tutorial don't count
@@ -1906,6 +1925,10 @@ function frame() {
   if (camera.position.y < minY) camera.position.y = minY;
   if (game.shake > 0) { camera.position.x += rnd(-1, 1) * game.shake * 0.4; camera.position.y += rnd(-1, 1) * game.shake * 0.4; game.shake = Math.max(0, game.shake - dt * 2.5); }
   } // [Emerly]
+  // The simulation and orbit camera keep their own state. Only the local
+  // display pass reads the player's eyes. Restore even on a failed draw.
+  try {
+  playerView.apply();
   sky.mesh.position.copy(camera.position);
   harborIslandTick(t);
   islands.update(t, camera.position, game.storm || 0);
@@ -1957,14 +1980,15 @@ function frame() {
   fogCull(); // [opt] skip >99.5% fogged static island meshes on both phone and PC (saves main + shadow draw calls)
   // Harbor is fully hidden behind the opaque cover until its mooring tick.
   if (!glLost && dockCover?.style.display !== 'flex') {
+    playerView.beforeDraw();
     underwaterLook.draw(underView, camera, dt, drawGameFrame);
-    underwaterLook.warm(dock?.getUnderwaterWarmup?.(), camera);
+    if(!playerView.presenting) underwaterLook.warm(dock?.getUnderwaterWarmup?.(), camera);
     graphicsLastFrame = performance.now(); graphicsFrameSeen = true;
     const state = dock?.inHull ? 'hull' : dock?.onFoot ? 'ashore' : 'ship';
     if (state !== graphicsState) { graphicsState = state; graphicsSample(state); }
   } // [v339] no draws while the GPU context is lost
+  } finally { playerView.restore(); }
   harborResumeTick();
-  requestAnimationFrame(frame);
 }
 
 // ---------- viewport (Safari / in-app browsers: size to the *visible* area) ----------
@@ -2007,6 +2031,7 @@ function applyCamLow() {
 const viewportSize = new THREE.Vector2();
 let postWidth = 0, postHeight = 0, postRatio = 0;
 function onResize() {
+  if(renderer.xr.isPresenting)return;
   const [w, h] = viewSize();
   const root = document.documentElement.style;
   root.setProperty('--app-w', `${w}px`); root.setProperty('--app-h', `${h}px`);
@@ -2078,7 +2103,7 @@ if (DOCK_ON && !appleTouchStartup && !/[?&]prefetch=0/.test(location.search)) se
     } catch {}
   } })();
 }, { timeout: 4000 }), 1500);
-requestAnimationFrame(frame);
+renderer.setAnimationLoop(frame);
 
 // PWA: offline cache
 // (skipped on portal CDNs: itch.io's html*.itch.zone (folder URLs 403, itch serves its own copy) and Newgrounds'

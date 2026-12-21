@@ -1,0 +1,102 @@
+import * as T from 'three';
+
+const {clamp,lerp,smoothstep:s}=T.MathUtils;
+const tau=2*Math.PI;
+const v=()=>new T.Vector3();
+const damp=(a,b,dt,k=11)=>lerp(a,b,1-Math.exp(-dt*k));
+export const broadsideTime=(p,side)=>Math.ceil(Math.max(0,p?.cd?.[side]||0)*10)/10;
+
+// Each hand rests on a fixed rung, arcs out, then catches the next one.
+// Using the fractional rung index makes a descent or reversal retrace the climb.
+export function rung(step,spacing,i,out) {
+  const n=(step-i)*.5, index=Math.floor(n), u=n-index;
+  const swing=s(u,.50,.99);
+  out.y=(2*swing-2*u)*spacing;
+  out.z=Math.sin(Math.PI*swing)*.125;
+  out.index=2*index+i+(swing>.97?2:0);
+  out.closed=swing<.03||swing>.97;
+  return out;
+}
+export function swimPose(h,i,m) {
+  const side=i?1:-1;
+  const a=m.stroke+(m.dive?0:i*Math.PI);
+  const reach=(1-Math.cos(a))*.5, pull=Math.sin(a);
+  const spread=m.dive?.16:.092;
+  const x=.219+spread*pull-.063*reach;
+  const y=-.245+.061*Math.sin(2*a)+.054*reach;
+  h.position.set(side*x, y+.09*m.vertical*reach, -.36-.32*reach-.09*m.drive*reach);
+  h.rotation.set(.37-.73*reach+.52*m.vertical,-side*(.32+.5*pull),side*(.46+.35*reach),'YXZ');
+}
+// Presentation only. The walker owns the floor, slide steering, air time and speed.
+export function createMotion(){
+  const m={time:0,stride:0,stroke:0,drive:0,run:0,air:0,slide:0,vertical:0,land:0,impact:0,
+    recoil:0,fireSide:'',step:0,eyes:0,water:null,waterOffset:0,wasAir:false,reach:[v(),v()],
+    contacts:[false,false],rungs:[{},{}],kind:'',heading:0,lean:0,grip:0,station:'',exit:0};
+  m.reset=()=>{
+    m.water=null;m.wasAir=false;m.impact=m.recoil=m.run=m.air=m.slide=m.eyes=m.grip=0;
+    m.waterOffset=m.lean=m.vertical=m.drive=0;m.kind='';m.station='';m.lastKind='';
+  };
+  m.tick=(dt,t,w,data,mode,vr,quiet)=>{
+    dt=clamp(dt,0,.08);
+    m.time=t;m.contacts.fill(false);m.lastKind=m.kind;
+    const foot=mode==='foot'||mode==='deck';
+    const swim=foot&&!!(w?.body?.swim||w?.freeSwimming);
+    const ladder=foot&&w?.ridePose==='ladder',zip=foot&&!!w?.ride?.isZipline;
+    const speed=foot?Math.min(10,Math.max(0,w?.speed||0)):0;
+    m.kind=ladder?'ladder':zip?'zip':swim?'swim':foot?'ground':mode;
+    m.dive=swim&&!!w.freeSwimming;
+    const air=foot&&!!w?.air&&!swim&&!w?.ride;
+    if(m.wasAir&&!air&&m.kind==='ground'){
+      m.land=0;m.impact=clamp((w?.body?.impact||5)/10,.22,1);
+      vr?.pulse(0,.28*m.impact,45);vr?.pulse(1,.28*m.impact,45);
+    }
+    m.land+=dt;m.wasAir=air;
+    if(m.kind!=='ground')m.impact=0;
+    m.knee=m.impact*Math.sin(Math.PI*clamp(m.land/.26,0,1))*Math.exp(-m.land*4);
+    m.air=damp(m.air,air?clamp((w.vy||0)/7,-1,1):0,dt,16);
+    m.slide=damp(m.slide,foot&&w?.slide?1:0,dt,16);
+    m.run=damp(m.run,m.kind==='ground'&&!air&&!w?.slide?s(speed,3.6,9.4):0,dt);
+    m.stride=(m.stride+dt*(air?1:speed*1.69))%tau;
+    m.drive=damp(m.drive,swim?clamp(speed/6.4,0,1):0,dt);
+    m.vertical=damp(m.vertical,swim?clamp((data?.diveVy||0)/2.45,-1,1):0,dt);
+    m.stroke=(m.stroke+dt*(1.45+3.2*m.drive+1.08*Math.abs(m.vertical)))%tau;
+    m.recoil=Math.max(0,m.recoil-dt*2.9);
+    const move=vr||quiet?0:1;
+    m.eyes=move*(.017*m.run*Math.sin(m.stride*2)-.085*m.knee-.018*m.slide);
+    m.lean=move*.008*m.slide;
+    if(foot&&m.water!==null&&m.water!==m.dive&&swim){
+      m.waterOffset=m.dive?.49:-.49;
+      vr?.pulse(0,.18,36);vr?.pulse(1,.18,36);
+    }
+    m.water=swim?m.dive:null;
+    m.waterOffset=swim?damp(m.waterOffset,0,dt,18):0;
+    m.eyes+=m.waterOffset;
+    if(swim&&!m.dive)m.eyes+=move*.016*Math.sin(m.stroke*2)*(.4+.6*m.drive);
+    if(ladder){
+      m.heading=w.yaw;m.grip=clamp(data?.ladderOver||0,0,1);
+      const gap=clamp(data?.ladderSpacing||.32,.18,.76);
+      const step=data?.ladderStep??w.y/gap;
+      for(let i=0;i<2;i++){
+        const idx=m.rungs[i].index;
+        const k=rung(step,gap,i,m.rungs[i]);
+        const side=i?1:-1, over=s(m.grip,.06,.92);
+        const cross=side*(.20+.052*over),ahead=.32-k.z*(1-over)+over*.072;
+        // +Z is the walker forward vector. Hands remain on the ladder during free look.
+        const h=gap*Math.round(1.38/gap)+k.y;
+        m.reach[i].set(-cross*Math.cos(w.yaw)+ahead*Math.sin(w.yaw),lerp(h,.97-side*.04,over),
+          cross*Math.sin(w.yaw)+ahead*Math.cos(w.yaw));
+        m.contacts[i]=true;
+        if(k.closed&&idx!==undefined&&idx!==k.index)vr?.pulse(i,.2,24);
+      }
+    }
+    return m;
+  };
+  return m;
+}
+export function groundPose(root,i,m){
+  const side=i?1:-1;
+  const a=Math.sin(m.stride)*side*m.run, brace=.09*m.knee;
+  root.position.set(side*(.252-.055*m.run+.061*m.slide),-.295+.094*m.run+.071*a+.055*m.air-brace+.077*m.slide,
+    -.46-.135*a-.062*m.run-.09*m.slide-.043*m.air);
+  root.rotation.set(.12+.38*m.run+.21*a-.36*m.slide+.33*m.air,-side*(.16+.42*m.run),side*(.29+.58*m.slide),'YXZ');
+}

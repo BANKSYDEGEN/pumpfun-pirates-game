@@ -83,7 +83,7 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
     const o = camera.position.toArray(), d = aimDir(w.camYaw, st.pitch + st.kick); if (pointers().some(p => angleTo(o, d, p) < TPS.assist.cone)) a *= TPS.assist.k;
     w.camYaw -= dx * a; st.pitch = clamp(st.pitch - dy * a, TPS.pitch[0], TPS.pitch[1]); w.look = performance.now(); }
   if (touch) {
-    addEventListener('pointerdown', (e) => { if (!st.on || e.target !== canvas || e.pointerType === 'mouse') return;
+    addEventListener('pointerdown', (e) => { if (!st.on || W().eyeView || e.target !== canvas || e.pointerType === 'mouse') return;
       if (e.clientX > innerWidth * 0.4 && !st.look) { e.stopImmediatePropagation(); st.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; } }, true);
     addEventListener('pointermove', (e) => { const L = st.look; if (!st.on || !L || L.id !== e.pointerId) return; look(e.clientX - L.x, e.clientY - L.y, TPS.sensTouch); L.x = e.clientX; L.y = e.clientY; }, true);
     const lookEnd = (e) => { if (st.look?.id === e.pointerId) st.look = null; }; addEventListener('pointerup', lookEnd, true); addEventListener('pointercancel', lookEnd, true);
@@ -137,7 +137,9 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
     const z = adsZoomAt(st.ads, gunAccLive()); if (Math.abs(camera.zoom - z) > 1e-4) { camera.zoom = z; camera.updateProjectionMatrix(); } } // [v351] phone + controller: same scope zoom as PC
   // ---------- aiming ----------
   // the aim point (+ the real part of the bloom): first target / pirate / cover / ground along the ray (PC: through the cursor, phone: the centre)
-  function aimPoint(bloom = true) { const w = W(), o = camera.position.toArray(); let d = pcAim() ? cursorRay() : aimDir(w.camYaw, st.pitch + st.kick);
+  function aimPoint(bloom = true) {
+    const w = W(), ray = w.eyeView && w.eyeRay, o = ray ? ray.origin : camera.position.toArray();
+    let d = ray ? ray.direction : pcAim() ? cursorRay() : aimDir(w.camYaw, st.pitch + st.kick);
     const dev = bloom ? spreadReal(st.spread, st.ads) * Math.PI / 180 : 0;
     if (dev > 0) { const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * dev, y0 = Math.atan2(d[0], d[2]), p0 = Math.asin(clamp(d[1], -1, 1)); d = aimDir(y0 + Math.cos(a) * r, p0 + Math.sin(a) * r); }
     let best = TPS.range + 8, kind = null; const A = aimables();
@@ -157,10 +159,10 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
     return { p: [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best], kind, t: best }; }
   // battle.js shoot(): the yaw your ball flies along (from your feet x, z through the aim point) + the aim point for the tracer
   function shotYaw(x, z) { const a = aimPoint(true); st.lastAim = a; const dx = a.p[0] - x, dz = a.p[2] - z;
-    if (Math.hypot(dx, dz) < 1.2) { const w = W(); return { yaw: pcAim() ? w.yaw : w.camYaw, aim: null }; } return { yaw: yawTo(x, z, a.p[0], a.p[2]), aim: a.p }; }
-  function onShot(hit) { st.fired = performance.now(); if (!pcAim()) st.kick += TPS.recoil.kick * (st.ads > 0.5 ? 0.6 : 1); st.spread += TPS.spread.kick * (st.ads > 0.5 ? 0.5 : 1);
-    if (pcAim()) { hm.style.left = st.mx + 'px'; hm.style.top = st.my + 'px'; } else hm.style.left = hm.style.top = '';
-    if (hit && (hit.kind === 'target' || hit.kind === 'pirate' || hit.kind === 'captain' || hit.kind === 'ship')) { /* [v347] + a ship / its captain */ hm.classList.toggle('ko', hit.kind === 'pirate' && (hit.r?.hpShown ?? 100) <= 0); hm.classList.remove('on'); void hm.offsetWidth; hm.classList.add('on'); if (hit.kind === 'target') sfx?.hit?.(0.55); } } // a pirate hit already plays battle.js's hit sound
+    if (Math.hypot(dx, dz) < (W().eyeView ? .1 : 1.2)) { const w = W(); return { yaw: pcAim() ? w.yaw : w.camYaw, aim: null }; } return { yaw: yawTo(x, z, a.p[0], a.p[2]), aim: a.p }; }
+  function onShot(hit) { st.fired = performance.now(); if (!pcAim() || W().eyeView) st.kick += TPS.recoil.kick * (st.ads > 0.5 ? 0.6 : 1); st.spread += TPS.spread.kick * (st.ads > 0.5 ? 0.5 : 1);
+    if (pcAim() && !W().eyeView) { hm.style.left = st.mx + 'px'; hm.style.top = st.my + 'px'; } else hm.style.left = hm.style.top = '';
+    if (hit && ((W().eyeView && hit.kind === 'pve') || hit.kind === 'target' || hit.kind === 'pirate' || hit.kind === 'captain' || hit.kind === 'ship')) { /* [v347] + a ship / its captain */ hm.classList.toggle('ko', hit.kind === 'pirate' && (hit.r?.hpShown ?? 100) <= 0); hm.classList.remove('on'); void hm.offsetWidth; hm.classList.add('on'); if (hit.kind === 'target') sfx?.hit?.(0.55); } } // a pirate hit already plays battle.js's hit sound
   // ---------- per frame (battle.tick) ----------
   function set(v) { if (v === st.on) return; st.on = v; doc.classList.toggle('tps-on', v); doc.classList.toggle('tps-pc', v && pcAim()); const w = W();
     if (v) { st.pitch = 0.04; st.kick = 0; st.ads = 0; st.camOk = false; st.side = st.sideK = 1; if (!pcAim()) w.camHook = camHook; }
@@ -183,12 +185,17 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
     const scoped = hasScope(acc) && st.ads > 0.55;
     scopeOv.classList.toggle('on', scoped && !blocked());
     doc.classList.toggle('tps-menu', blocked());
-    if (pcAim()) { zoomView();
+    st.eyeZoom = zoom;
+    if (w.eyeView) {
+      if (viewSet) { camera.clearViewOffset(); viewSet = false; }
+      st.pitch = -w.pitch; w.faceYaw = w.camYaw; w.look = now;
+      xh.style.left = xh.style.top = '50%'; xh.classList.remove('off');
+    } else if (pcAim()) { zoomView();
       // your pirate faces the point under the cursor
       const a = aimPoint(false); st.aim = a; const dx = a.p[0] - w.x, dz = a.p[2] - w.z; w.faceYaw = Math.hypot(dx, dz) > 1.2 ? yawTo(w.x, w.z, a.p[0], a.p[2]) : undefined;
       xh.style.left = (st.mx < 0 ? innerWidth / 2 : st.mx) + 'px'; xh.style.top = (st.my < 0 ? innerHeight / 2 : st.my) + 'px'; xh.classList.toggle('off', st.mx >= 0 && !st.over); } // PC keeps the cursor reticle under the scope vignette
     else { w.look = now; w.faceYaw = st.ads > 0.3 || now - st.fired < 700 ? w.camYaw : undefined; } // phone: no auto-drift while you aim; aiming / just fired = face the crosshair
-    const g = spreadPx(st.spread, camera.fov, zoom, innerHeight) + 3; parts.t.style.top = (-g - 10) + 'px'; parts.b.style.top = g + 'px'; parts.l.style.left = (-g - 10) + 'px'; parts.r.style.left = g + 'px';
+    const g = spreadPx(st.spread, w.eyeView ? (w.eyeRay?.fov || camera.fov) : camera.fov, zoom, innerHeight) + 3; parts.t.style.top = (-g - 10) + 'px'; parts.b.style.top = g + 'px'; parts.l.style.left = (-g - 10) + 'px'; parts.r.style.left = g + 'px';
     xh.classList.toggle('ads', st.ads > 0.5);
     if (scoped && !pcAim()) xh.classList.add('off'); // phone / pad: scope overlay carries the crosshair
     scopeOv.classList.toggle('pc', !!pcAim()); }

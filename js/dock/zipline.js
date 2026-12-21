@@ -740,6 +740,13 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     ends: { A: built[0] && [built[0].ax, built[0].az], B: built[0] && [built[0].bx, built[0].bz] },
     group: g, ZIP,
     get riding() { return !!R; },
+    // Convert the same two grips used by the full-body rig into world space.
+    viewGrip(i,point) {
+      const trolley=R?.line?.handle;
+      if(!trolley)return false;
+      trolley.localToWorld(point.set(i?-gripX:gripX,gripY,gripZ));
+      return true;
+    },
     get state() { return R ? { ph: R.ph, t: R.t, v: R.v, age: performance.now() / 1000 - R.t0, lineId: R.line.id, dir: R.dir } : null; },
   };
 }

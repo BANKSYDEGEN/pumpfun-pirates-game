@@ -77,7 +77,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     return false;
   };
   // ---- pointer look (canvas) + pinch ----
-  canvas.addEventListener('pointerdown', (e) => { if (!w.active) return; w.drags.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
+  canvas.addEventListener('pointerdown', (e) => { if (!w.active || w.eyeView) return; w.drags.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
   addEventListener('pointermove', (e) => { if (!w.active) return; const d = w.drags.get(e.pointerId); if (!d) return;
     if (w.drags.size >= 2) { const [a, b] = [...w.drags.values()], d0 = Math.hypot(a.x - b.x, a.y - b.y); d.x = e.clientX; d.y = e.clientY; const d1 = Math.hypot(a.x - b.x, a.y - b.y);
       w.dist = Math.min(WALK.camD[2], Math.max(WALK.camD[0], w.dist * (d0 / Math.max(1, d1)))); return; }
@@ -202,7 +202,10 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       const u = pirate.object.userData; u.air = false; u.airTime = u.airVy = u.landImpact = 0;
       w.pose = w.rest; pirate.update(dt, 0, w.rest); fovPush(dt, 0);
       if (w.camHook) w.camHook(dt); return; }
-    if (w.ride) { const r = w.ride(dt), B = w.body; // [Emerly zipline-v2] owns x/y/z while riding; 'drop' falls into air physics below
+    if (w.ride) {
+      // Optional tracked pull pauses on grip and never exceeds normal ladder speed.
+      const climb=w.eyeView && w.ridePose==='ladder' && Number.isFinite(w.xrClimb);
+      const r = w.ride(climb?dt*Math.max(0,Math.min(1,w.xrClimb)):dt), B = w.body; // [Emerly zipline-v2] owns x/y/z while riding; 'drop' falls into air physics below
       if (r === 'done') { placeBody(B, world, w.x, w.z, w.y); w.y = B.y; w.swim = B.swim; w.wade = B.wade; w.air = false; w.vy = 0; w.speed = 0; w.jumpQ = false; place(); pirate.update(dt, 0, w.pose); fovPush(dt, 0);
         if (w.faceYaw != null) w.yaw = w.faceYaw; // [zipline-shoot] keep aim facing through dismount
         if (w.camHook) { w.camHook(dt); return; } // [zipline-shoot] ADS camera survives the landing frame
@@ -292,13 +295,14 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       }
       if (got < 0.3) w.speed *= 0.5;
       // the camera drifts behind you while you walk (not while you are dragging / just dragged it)
-      if (!w.drags.size && performance.now() - w.look > 1200) { let c = w.yaw - w.camYaw; c = Math.atan2(Math.sin(c), Math.cos(c)); w.camYaw += c * Math.min(1, dt * 1.4 * mag); }
+      if (!w.eyeView && !w.drags.size && performance.now() - w.look > 1200) { let c = w.yaw - w.camYaw; c = Math.atan2(Math.sin(c), Math.cos(c)); w.camYaw += c * Math.min(1, dt * 1.4 * mag); }
     } else {
       vx = vz = 0;
       w.speed += (0 - w.speed) * Math.min(1, dt * 12);
       if (drift.x || drift.z) step(drift.x * dt, drift.z * dt);
     }
-    if (w.faceYaw !== undefined && w.faceYaw !== null) w.yaw = w.faceYaw; // [Timothy tps] aiming / just fired: face the crosshair
+    if (w.eyeView && !w.slide && !w.body.swim) w.yaw = w.camYaw;
+    else if (w.faceYaw !== undefined && w.faceYaw !== null) w.yaw = w.faceYaw; // [Timothy tps] aiming / just fired: face the crosshair
     // [Raul] vertical: exact ground on slopes (no smoothing lag), eased steps, gravity off ledges + jumps, swim at the surface
     const B = w.body;
     if (w.jumpQ) {

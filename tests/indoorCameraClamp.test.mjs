@@ -11,7 +11,7 @@ function roomWorld() {
   // Run the production room clamp with a low ceiling and an open doorway at z=0.
   const src=readFileSync(new URL('../js/dock/world.js',import.meta.url),'utf8');
   const code=src.slice(src.indexOf('  function camClamp(out,'),src.indexOf('  const _cf = new THREE.Vector3();'));
-  const camClamp=new Function('CAM_ROOMS','toF','lighthouse',`${code}\nreturn camClamp;`)(rooms,(x,z)=>[x,z],null);
+  const camClamp=new Function('CAM_ROOMS','toF','lighthouse','tavernRoot','FM',`${code}\nreturn camClamp;`)(rooms,(x,z)=>[x,z],null,null,{});
   return {
     ground:()=>0,
     blocked:(x,z)=>Math.abs(x)>2.1 || z>3 || (z<0&&Math.abs(x)>.65),

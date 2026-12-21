@@ -415,7 +415,10 @@ export function initGamepad(opts = {}) {
   function gameFrame(m, s, p, dt, now) {
     const ctx = context(), gameplay = m === 'foot' || m === 'sea';
     if (gameplay && opts.onActivity) stickActivity(s, now);
+    const chord = gameplay && s.b[BTN.L3] && s.b[BTN.R3];
+    if (chord && !(p.b[BTN.L3] && p.b[BTN.R3])) opts.toggleView?.();
     for (let i = 0; i < Math.max(18, s.b.length); i++) {
+      if (chord && (i === BTN.R3 || i === BTN.L3)) continue;
       const a = padAction(m, +i, s, ctx); if (!a) continue;
       if (s.b[i] && !p.b[i]) { const r = resolve(a, ctx); if (r) {
         if (gameplay) opts.onActivity?.();
@@ -430,11 +433,11 @@ export function initGamepad(opts = {}) {
       if (want !== steer) { if (steer) key(keyFor(steer < 0 ? 'left' : 'right', opts.binds), false); if (want) key(keyFor(want < 0 ? 'left' : 'right', opts.binds), true); steer = want; }
       if (rep('sail-up', s.ly < -0.7, now)) tap(keyFor('sailUp', opts.binds), true);
       if (rep('sail-dn', s.ly > 0.7, now)) tap(keyFor('sailDown', opts.binds), true);
-      if (s.rx || s.ry) orbit(curve(s.rx) * PAD.orbit[0] * dt, curve(s.ry) * PAD.orbit[1] * dt);
+      if ((s.rx || s.ry) && !opts.viewLook?.(curve(s.rx)*PAD.orbit[0]*dt, curve(s.ry)*PAD.orbit[1]*dt)) orbit(curve(s.rx) * PAD.orbit[0] * dt, curve(s.ry) * PAD.orbit[1] * dt);
     } else if (m === 'foot') {
       let mx = s.lx, my = s.ly; const mg = Math.hypot(mx, my); if (sprint && mg > 0.2) { mx /= mg; my /= mg; }
       D?.move?.(mx, my, mg > 0);
-      if (s.rx || s.ry) D?.look?.(curve(s.rx), curve(s.ry), dt);
+      if ((s.rx || s.ry) && !opts.viewLook?.(curve(s.rx)*PAD.look[0]*dt, curve(s.ry)*PAD.look[1]*dt)) D?.look?.(curve(s.rx), curve(s.ry), dt);
     } else if (m === 'spec') {
       for (const [k, on] of [['KeyW', s.ly < -0.4], ['KeyS', s.ly > 0.4], ['KeyA', s.lx < -0.4], ['KeyD', s.lx > 0.4]]) { const was = held.get('pan' + k); if (on && !was) { held.set('pan' + k, k); key(k, true); } else if (!on && was) { held.delete('pan' + k); key(k, false); } }
       if (s.rx || s.ry) orbit(s.rx * PAD.orbit[0] * dt, s.ry * PAD.orbit[1] * dt);
@@ -454,6 +457,7 @@ export function initGamepad(opts = {}) {
     cam.position.set(t.x + r * Math.sin(ph) * Math.sin(th), t.y + r * Math.cos(ph), t.z + r * Math.sin(ph) * Math.cos(th)); }
 
   function tick(dt = 1 / 60) {
+    if (opts.suspended?.()) return;
     if (!hasApi || (!connected && !prev)) { if (!connected && hasApi && ++tick.n % 60 === 0) recount(); return; } // some browsers only list a pad after its first press: re-check now and then
     const gp = pickPad(pads(), lastIdx); if (!gp) { if (prev) { leaveGame(); prev = null; } return; }
     const s = readPad(gp), now = performance.now(), p = prev && prev.index === s.index ? prev : { b: [], lx: 0, ly: 0, rx: 0, ry: 0 };
@@ -482,7 +486,7 @@ export function initGamepad(opts = {}) {
   { const box = document.querySelector('#pause .vol-box'); if (box) { const lab = document.createElement('label'); lab.id = 'pad-rumble'; lab.innerHTML = '<span class="label">RUMBLE</span><input type="checkbox" aria-label="Controller rumble">';
     box.appendChild(lab); const inp = lab.querySelector('input'); inp.checked = prefRumble(); inp.addEventListener('change', () => { try { localStorage.setItem('pfp_pad_rumble', inp.checked ? '1' : '0'); } catch {} if (inp.checked) rumble(0.4, 0.2, 120); }); } }
   addEventListener('blur', () => { leaveGame(); });
-  return { tick, on: true, get mode() { return lastMode; }, rumble };
+  return { tick, release:leaveGame, on: true, get mode() { return lastMode; }, rumble };
 }
 
 const CSS = `

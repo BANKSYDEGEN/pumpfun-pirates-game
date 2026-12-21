@@ -612,6 +612,14 @@ if(EAST_SPUR.length) for(const [x,bed] of [[484,3.10],[488,2.90]]) {
     Hg[q]+=(bed-Hg[q])*(1-sm(8,16,Math.abs(z+156)));
   }
 }
+// The mouth shelf used to come within centimetres of the surface. Keep a
+// narrow wet passage for canoes and feather into the original banks. Saved
+// terrain edits are applied after this authored bed grading.
+if(COASTM&&!(typeof location!=='undefined'&&/[?&]sailall=0(?:&|$)/.test(location.search)))for(let x=436;x<=512;x+=G)for(let z=-72;z<=-48;z+=G){
+  const q=IDX((x-X0)/G,(z-Z0)/G),d=RVg[q];
+  const w=sm(436,455,x)*(1-sm(491,512,x))*(1-sm(4,10,d));
+  Hg[q]+=(Math.min(Hg[q],-1.22)-Hg[q])*w;
+}
 // The switchback below Skull Hill is painted along the Yellow Trail, but
 // formerly followed the untouched mountain's short humps and cross-slope.
 // Use a gently filtered station profile on the existing 4m lattice, level

@@ -13,6 +13,20 @@ export const PLATFORMS=[
   ['lagoon_gilly_apron',-210,-191.5,-63,-59],
   ['lagoon_gilly_shop',-203.35,-191.5,-69.56,-63]
 ];
+// The casting pier, not the shop platforms, owns the quiet idle fishing UI.
+export function gillyCastingPierContains(x,z,dock) {
+  const [,x0,x1,z0,z1]=PLATFORMS[0];
+  const castingHead=LANDING_ON&&x>=x0&&x<=x1&&z>=z0&&z<=z1;
+  return castingHead||(Math.abs(x-dock.x)<=dock.hw&&z>=dock.z1&&z<=dock.z0);
+}
+// Facing east and slightly north toward the lagoon outlet, clear of the
+// casting-head deck and its ladder. This is a canoe point, not a ship berth.
+export const GILLY_CANOE = Object.freeze({ launch: [-205,-102], approach: [-205,-94.5], heading: [1,-.22] });
+export function gillyCastPresentation(kind,touch,hasDockCast) {
+  if (!kind) return 'label';
+  if (!touch || (kind==='pole'&&hasDockCast)) return 'hidden';
+  return 'icon';
+}
 export const FISH_PATHS=[
   {id:'fish_approach',pave:true,maxGrade:.24,hw:3.15,
     pts:[[-260,-58.6],[-245,-59.5],[-230,-60.8],[-216,-61],[-210,-61]]},

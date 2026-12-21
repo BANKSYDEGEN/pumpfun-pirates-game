@@ -1,5 +1,5 @@
-// A ship-local walking surface for Fleet geometry. This is a docked-only
-// client camera/input mode, not an on-shore player or new simulation owner.
+// A ship-local walking surface for Fleet geometry. Collision operates in
+// a fixed frame. Under sail the draw pass maps local feet to the live hull.
 const FOOT=.29, STEP=.52;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const hits=(r,x,z,p=FOOT)=>x>r[0]-p&&x<r[1]+p&&z>r[2]-p&&z<r[3]+p;

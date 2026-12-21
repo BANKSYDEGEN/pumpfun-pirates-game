@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pfp-build" content="v917">
+<meta name="pfp-build" content="v918">
 <!-- [security M4] CSP (GitHub Pages cannot send headers). Edit the sha256 if the importmap below changes: tools/csp_hash.py. Relay hosts go in connect-src once hosted. 'unsafe-eval' is only for three.js's Basis/KTX2 transcoder (emscripten embind runs new Function in a blob worker, which inherits this policy); inline scripts stay blocked. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LXzTczxyB2Afi/SYSZAT0K/+/odiHbF9suUf7UfppD0=' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.dexscreener.com https://dd.dexscreener.com https://assets.geckoterminal.com https://coin-images.coingecko.com https://images.pump.fun; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://qhandcjwlkmovjzwzqfk.supabase.co wss://qhandcjwlkmovjzwzqfk.supabase.co https://api.dexscreener.com https://api.geckoterminal.com wss://pumpportal.fun; frame-src https://dexscreener.com; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <script src="js/framebust.js"></script>
@@ -178,6 +178,7 @@
 <link rel="modulepreload" href="./js/pirateItems.js">
 <link rel="modulepreload" href="./js/pirates.js">
 <link rel="modulepreload" href="./js/pirateTailoring.js">
+<link rel="modulepreload" href="./js/playerView.js">
 <link rel="modulepreload" href="./js/pollScale.js">
 <link rel="modulepreload" href="./js/preloadList.js">
 <link rel="modulepreload" href="./js/prestige.js">
@@ -225,6 +226,9 @@
 <link rel="modulepreload" href="./js/v6Legacy.js">
 <link rel="modulepreload" href="./js/v7fFitData.js">
 <link rel="modulepreload" href="./js/v7mFitData.js">
+<link rel="modulepreload" href="./js/viewHands.js">
+<link rel="modulepreload" href="./js/viewMotion.js">
+<link rel="modulepreload" href="./js/viewStations.js">
 <link rel="modulepreload" href="./js/wake.js">
 <link rel="modulepreload" href="./js/wallet.js">
 <link rel="modulepreload" href="./js/weatherRoofs.js">
@@ -241,6 +245,12 @@
 </head>
 <body>
 <canvas id="game"></canvas>
+  <div id="pv-sea" hidden aria-label="First person ship controls">
+    <button type="button" id="pv-station">Helm</button>
+    <button type="button" id="pv-deck">Walk deck</button>
+  </div>
+  <div id="pv-fade" hidden></div>
+  <span id="pv-dot" aria-hidden="true" hidden></span>
 
 <!-- ============ HUD ============ -->
 <div id="hud" class="hidden">
@@ -464,7 +474,21 @@
         <button id="pause-camera" class="ghost" type="button">🎥 RESET CAMERA</button>
         <button id="pause-fullscreen" class="ghost" type="button">⛶ FULLSCREEN</button>
       </div>
-      <div class="settings-nav">
+      <div id="pv-controls">
+          <div class="pv-line"><strong>Camera</strong>
+            <button type="button" class="ghost" id="pv-toggle" aria-pressed="false">Third person</button>
+            <button type="button" class="ghost" id="pv-vr" hidden>Enter VR · Beta</button>
+          </div>
+          <div id="pv-options" hidden>
+            <label>Steady view <input id="pv-steady" type="checkbox"></label>
+            <label>Field of view <input id="pv-fov" type="range" min="60" max="100" step="1"><output id="pv-fov-value"></output></label>
+            <label>Look speed <input id="pv-sens" type="range" min="25" max="250" step="5"><output id="pv-sens-value"></output></label>
+          </div>
+          <div class="pv-note"><span id="pv-key">J</span> or L3 + R3 to switch · Drag to look · Shift + click to capture mouse · Alt to release<br>At sea · [ Port · ] Starboard · Z Walk deck · Q Return to helm</div>
+          <div class="pv-note" id="pv-help" hidden>VR · Left stick to move, right stick to snap turn, A to interact and Y for actions or exit. Screen menus return you to the browser.</div>
+          <div role="status" id="pv-status"></div>
+        </div>
+        <div class="settings-nav">
         <button id="btn-ctl-pause" class="ghost" type="button">KEY BINDINGS &amp; CONTROLS</button>
         <button id="btn-set-profile" class="ghost" type="button" aria-haspopup="dialog">CAPTAIN PROFILE</button>
         <button id="btn-friends" class="ghost" type="button" data-fr-open hidden>FRIENDS</button>
