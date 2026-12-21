@@ -180,16 +180,14 @@ export function createHall(parent,low,skullUrl){
   shadow(15*s,0,1.88,23,.65);shadow(0,13*s,27,2.1,.73);
  }
  shadow(0,-7.47,9.85,1.19,.84);
- // Open-sided patio
+ // Open-sided patio: retain lanterns and tall festoon supports, but
+ // leave all three outer deck edges open to the adjacent ground.
  for(const z of [2.12,12.88]){
   for(const x of [15.5,17.87,20.37,22.88]){
    post(x,z,x===22.88?4.02:1.13,.23);
    if(x!==22.88)lamp(x,1.16,z,.85);
   }
-  for(const y of [.37,1.05])box(19,y,z,8,.11,.16,honey);
  }
- for(const z of [5,7.5,10])post(22.88,z,1.16,.24);
- for(const y of [.4,1.06])box(22.88,y,7.5,.18,.125,11,honey);
  for(const [x,z] of pots){
   shadow(x,z,1.06,1.03);cyl(x,.39,z,.43,.28,.73,0x9a4d28);
   ring(x,.72,z,.42,.049,brz,'metal',H);
@@ -267,7 +265,7 @@ export function createHall(parent,low,skullUrl){
  }
  const down=new T.Vector3(0,-1,0),target=new T.Vector3();
  let last=-100;
- return {cast,update(t,b,music,dist){
+ return {cast,update(t,b,music,dist,x,z){
    body.visible=dist<(low?90:138);company.visible=dist<(low?36:55);
    if(!body.visible)return;
    glow.visible=dist<49;
@@ -281,7 +279,7 @@ export function createHall(parent,low,skullUrl){
    if(dist<50){
     glow.material.uniforms.time.value=t;j.light(t,b);
     art.update(t,b,music.title,music.playing);
-    if(company.visible&&(dist<25&&!low||t-last>1/(low?24:30))){cast.update(t,b);last=t}
+    if(company.visible&&(dist<25&&!low||t-last>1/(low?24:30))){cast.update(t,b,x,z);last=t}
    }
  }, dispose(){
    cast.dispose();company.removeFromParent();body.removeFromParent();

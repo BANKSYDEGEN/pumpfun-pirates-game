@@ -92,7 +92,7 @@ export function createPub({parent,low=false,myId,deliver,place,pose,skullUrl='as
    if(kind==='drink'&&t>=deadline)change(seat>=0?'sit':'idle');
    social.tick();
   }
-  hall.update(t,music.playing?music.beat:t*1.77,music,d);
+  hall.update(t,music.playing?music.beat:t*1.77,music,d,x,z);
  }
  return {tick,stand,reset,prompt,cast:hall.cast,music,social,
   use(i=0){const a=prompt()[i];if(a){a.fn?.();return true}return false},

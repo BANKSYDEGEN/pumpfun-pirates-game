@@ -30,7 +30,9 @@ rect(0,-10.52,12.8,3.9,7.5,6.2);
 for(const x of [-6.47,6.47])rect(x,-10.1,.28,5.55,1.4);
 rect(0,-12.34,13,1.12,7);
 for(const x of [-3.28,0,3.28])rect(x,-10,1.32,1.12,2.6);
-rect(22.9,7.5,.22,11);for(const z of [2.12,12.88])rect(19,z,8,.23);
+// Keep only the individual lantern/festoon supports; no perimeter barrier.
+for(const z of [2.12,12.88])for(const x of [15.5,17.87,20.37,22.88])
+ rect(x,z,.37,.37,x===22.88?4.02:1.9);
 rect(12.95,-.6,4.35,10.85,1.3);
 rect(14.35,-.6,1.25,10.85,5.5);
 rect(-14.71,-6.4,.49,2.6,3.45);

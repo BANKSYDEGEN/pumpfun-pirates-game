@@ -2,6 +2,10 @@
 // Axes are metres. +Z is forward. Beat position can come from a local instrument
 // or from the synchronized house clock.
 import * as T from 'three';
+import { PirateGLB } from '../pirateGLB.js';
+import { applyGear } from '../pirateGear.js';
+import { BONES, rig, arm, leg, eul } from '../onfoot/swimPose.js';
+import { EMOTE_POSES } from '../onfoot/emotePose.js';
 
 const {PI,sin,cos,abs,sqrt}=Math, TAU=PI*2;
 const GOLD=0xf6b749,LIGHT=0xffdf82,BRASS=0xb16c23,LEATHER=0x432520,BOOT=0x221820,
@@ -279,138 +283,103 @@ function prop(kind,low){
  return g.geometry();
 }
 
-const down=new T.Vector3(0,-1,0);
+// Reuse a bounded pool of the actual player rigs; no procedural humanoid
+// fallback and no new models fetched until a visitor is close to the tavern.
 export function makeCast(parent,low=false){
- const cast=[],models={},mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
- mat.name='House company';
- // One draw for every foot shadow. The layer follows moving players and dance steps.
+ const stations=[],pool=[],models={},mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
+ const cap=low?4:8,jig=EMOTE_POSES[7];
+ let pending=false,disposed=false,last=-1,retry=0;
  const opacity=new Uint8Array(32*32*4);
- for(let y=0;y<32;y++)for(let x=0;x<32;x++){
-    const w=Math.max(0,1-((x-15.5)**2+(y-15.5)**2)/236);
-    opacity[(y*32+x)*4+3]=154*w*w;
- }
- const soft=new T.DataTexture(opacity,32,32);
- soft.magFilter=soft.minFilter=T.LinearFilter;soft.needsUpdate=true;
+ for(let y=0;y<32;y++)for(let x=0;x<32;x++){const w=Math.max(0,1-((x-15.5)**2+(y-15.5)**2)/236);opacity[(y*32+x)*4+3]=154*w*w;}
+ const soft=new T.DataTexture(opacity,32,32);soft.magFilter=soft.minFilter=T.LinearFilter;soft.needsUpdate=true;
  const shades=new T.InstancedMesh(new T.PlaneGeometry(1.18,.82).rotateX(-PI/2),
-   new T.MeshBasicMaterial({map:soft,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),64);
+   new T.MeshBasicMaterial({map:soft,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),cap);
  shades.count=0;shades.frustumCulled=false;shades.userData.noMerge=true;
  shades.instanceMatrix.setUsage(T.DynamicDrawUsage);parent.add(shades);
- const v=new T.Vector3(),mShadow=new T.Matrix4();
- function add(x,y,z,yaw=0,initial='idle',seed=0){
-   const root=new T.Group();seed=Math.abs(seed|0);
-   const bones=[];
-   function joint(name,base){
-     const bone=new T.Bone();bone.name=name;
-     if(base!==undefined)bones[base].add(bone);
-     return bones.push(bone)-1;
-   }
-   const hip=joint('hip'),body=joint('coat',hip),head=joint('head',body),eyes=joint('eyes',head);
-   const limbs=[-1,1].map(s=>{
-     const arm=joint('sleeve'+s,body),lower=joint('cuff'+s,body),palm=joint('hand'+s,body);
-     const thigh=joint('breeches'+s,hip),leg=joint('boot'+s,hip),foot=joint('foot'+s,hip);
-     return {arm,lower,palm,thigh,leg,foot};
-   });
-   const g=shapes(low);
-   costume(g,{hip,body,head,eyes,limbs},seed,low,initial==='bar');
-   const mesh=new T.SkinnedMesh(g.geometry(true),mat),sk=new T.Skeleton(bones);
-   mesh.add(bones[hip]);mesh.bind(sk);mesh.boundingSphere=new T.Sphere(new T.Vector3(0,1,0),1.49);
-   mesh.name='Tavern performer';root.name='Patron '+seed;
-   root.userData.noMerge=mesh.userData.noMerge=true;
-   root.add(mesh);parent.add(root);root.position.set(x,y,z);root.rotation.y=yaw;
-   const trunk=bones[body],dome=bones[head],hips=bones[hip];
-   const sides=limbs.map(p=>Object.fromEntries(Object.entries(p).map(([k,i])=>[k,bones[i]])));
-   let role='',main=null,extra=null;
-   function equip(kind){
-     if(!models[kind])models[kind]=prop(kind,low);
-     const m=new T.Mesh(models[kind],mat);m.name=kind;m.userData.noMerge=true;
-     trunk.add(m);return m;
-   }
-   function pose(k){
-     if(k===role)return;
-     role=k;if(main)trunk.remove(main);if(extra)trunk.remove(extra);
-     main=extra=null;
-     if(k==='fiddle'||k==='lute'||k==='drum'){
-       main=equip(k);if(k==='fiddle')extra=equip('bow');
-     }
-     if(k==='drink'||k==='bar')main=equip('cup');
-   }
-   function link(b,x,y,z,tx,ty,tz,d){
-     b.position.set(x,y,z);v.set(tx-x,ty-y,tz-z);
-     const l=v.length();b.scale.y=l/d;
-     if(l>.0001)b.quaternion.setFromUnitVectors(down,v.multiplyScalar(1/l));
-   }
-   function arm(p,s,x,y,z,bend=.12){
-     const ax=s*.234,ay=.404;
-     const mx=(ax+x)*.5+s*bend,my=(ay+y)*.5-Math.min(.13,abs(z)*.47+.012),mz=z*.44-.066;
-     link(p.arm,ax,ay,0,mx,my,mz,.232);
-     link(p.lower,mx,my,mz,x,y,z,.218);p.palm.position.set(x,y,z);
-   }
-   const phase=seed*2.361,sign=seed%2?-1:1;
-   function animate(t,beat){
-     const sit=role==='sit',dance=role==='dance',playing=role==='drum'||role==='fiddle'||role==='lute',bar=role==='bar';
-     const q=beat*PI+(dance?sign*PI*.08:0);
-     const swing=sin(q),bob=sin(q*2),soft=sin(t*2.15+phase),turn=sin(t*.63+phase);
-     const lift=role==='drink'?Math.min(1,Math.max(0,2.42*cos(t*1.52+phase)+.05)):0;
-     const step=dance?.089*swing:0;
-     const rise=sit?.62:.591+(dance?.064*abs(swing):playing?.014*bob:.005*soft);
-     hips.position.set(step,rise,0);hips.rotation.y=dance?.14*cos(q):0;
-     trunk.rotation.set(sit?.06+.042*soft:playing?.037*bob:dance?.08*sin(q):.016*soft,
-       dance?.39*sign*cos(q):.041*turn, dance?-.17*swing:playing?.034*swing:.017*soft);
-     dome.position.set(0,.833+.006*soft,0);
-     dome.rotation.set(-lift*.14+(playing||dance?.068*bob:.034*soft),playing?.1*swing:.19*turn,(dance||playing?.066*swing:.02*turn));
-     bones[eyes].position.set(0,-.038,0);bones[eyes].scale.y=.086+.914*Math.min(1,abs(sin(.93*t+phase))*.55e2);
-     if(role==='fiddle'){
-       main.position.set(-.061,.399,.354);main.rotation.z=.206;
-       extra.position.set(-.221+.071*swing,.143+.132*swing,.493);extra.rotation.z=-.506;
-     }
-     if(role==='lute'){main.position.set(-.052,.209,.298);main.rotation.z=.464}
-     if(role==='drum'){main.position.set(0,.204,.315);main.rotation.x=-.25}
-     if(bar||role==='drink'){
-       main.position.set(.184-.151*lift,.24+.381*lift+.013*soft,.341+.111*lift);
-       main.rotation.x=-1.07*lift;
-     }
-     for(let i=0;i<2;i++){
-       const p=sides[i],s=i?1:-1,up=dance?.132*Math.max(0,-s*swing):0;
-       const x=s*(dance?.237:.121)-step,h=.106+up-rise,f=sit?.336:dance?.086*cos(q)*s:.026*sin(phase)*s;
-       const kx=sit?s*.153:x*.62+.045*s,ky=sit?-.021:h*.52,kz=sit?.266:f*.5+.061+up*.57;
-       link(p.thigh,s*.11,.003,0,kx,ky,kz,.242);
-       link(p.leg,kx,ky,kz,x,h,f,.246);p.foot.position.set(x,h,f);
-       p.foot.rotation.set(-up*.99,s*.139,0);
-       if(dance){
-         const a=.55+.45*sin(q+s*1.31);
-         arm(p,s,s*(.604-.142*a),.219+.57*a,.245+.077*cos(q),.092);
-       }else if(role==='fiddle'){
-         if(i)arm(p,s,.317+.056*soft,.467+.011*soft,.429,.056);
-         else arm(p,s,extra.position.x,extra.position.y,.493,.075);
-       }else if(role==='lute'){
-         if(i)arm(p,s,.319+.049*soft,.373+.031*soft,.364,.064);
-         else arm(p,s,-.13,.185+.081*bob,.421,.11);
-       }else if(role==='drum'){
-         arm(p,s,s*.117,.216+s*.074*swing,.392+.144*(.5+.5*s*bob),.108);
-       }else if((role==='drink'||bar)&&i===1){
-         arm(p,s,main.position.x+.142,main.position.y,main.position.z,.089);
-       }else if(bar){
-         arm(p,s,.053,.245+.073*soft,.371,.068);
-       }else if(sit)arm(p,s,s*.221,.112,.218,.071);
-       else arm(p,s,s*(.301+.026*soft),-.024+.018*s*soft,.054+.046*s*soft,.03);
-     }
-   }
-   const actor={root,pose,animate,shadow(i){
-      mShadow.makeRotationY(root.rotation.y);
-      const shift=role==='sit'?.24:.043;
-      mShadow.setPosition(root.position.x+shift*sin(root.rotation.y),root.position.y+.008,root.position.z+shift*cos(root.rotation.y));
-      shades.setMatrixAt(i,mShadow);
-   },dispose(){root.removeFromParent();mesh.geometry.dispose();sk.dispose()}};
-   pose(initial);animate(0,0);cast.push(actor);return actor;
+ const mShadow=new T.Matrix4();
+ function add(x,y,z,yaw=0,role='idle',seed=0){
+  const station={x,y,z,yaw,role,seed};stations.push(station);
+  return station;
  }
- return {add,update(t,beat=t*1.8){let n=0;
-    for(const a of cast){
-      a.animate(t,beat);
-      if(a.root.visible&&a.root.parent===parent&&n<64)a.shadow(n++);
+ function equip(kind){
+  if(!models[kind])models[kind]=prop(kind,low);
+  const m=new T.Mesh(models[kind],mat);m.name=kind;m.userData.noMerge=true;return m;
+ }
+ async function grow(){
+  const seed=pool.length, female=!!(seed%2);
+  pending=true;
+  let pirate;
+  try{
+   pirate=await PirateGLB.create({female,lod:'lo',v8Display:true});
+   if(!pirate.v7)throw Error('Native tavern pirate not available');
+   await applyGear(pirate,{body:+female,outfit:seed%3===0?'shirt':'suit',hat:seed%3===0?'tricorn':seed%3===1?'bandana':'none',
+     pants:'classic_pants',boots:'boots_classic',skinColor:1+(seed*3)%9,hairColor:1+(seed*2)%8,outfitColor:1+(seed*3)%12});
+   if(disposed){pirate.root.removeFromParent();return;}
+   const r=rig(pirate);if(!r)throw Error('Native tavern pose rig missing');
+   const bounds=new T.Box3().setFromObject(pirate.root);
+   const scale=1.75/Math.max(.01,bounds.max.y-bounds.min.y);
+   pirate.root.scale.setScalar(scale);
+   const root=new T.Group();root.name='Native pirate patron';root.userData.noMerge=true;
+   root.add(pirate.root);pirate.root.position.y=-bounds.min.y*scale;
+   parent.add(root);root.visible=false;pirate.play('idle');
+   pool.push({root,pirate,r,S:Object.fromEntries(BONES.map(n=>[n,new T.Quaternion()])),station:null,main:null,extra:null,baseY:pirate.root.position.y});
+  }catch(e){pirate?.root.removeFromParent();retry=last+3;console.warn('[tavern] native patron unavailable',e);}
+  finally{pending=false;}
+ }
+ function setStation(a,s){
+  if(a.station===s)return;
+  a.station=s;a.main?.removeFromParent();a.extra?.removeFromParent();a.main=a.extra=null;
+  if(!s)return;
+  const role=s.role;
+  if(['fiddle','lute','drum'].includes(role)){
+   a.main=equip(role);if(role==='fiddle')a.extra=equip('bow');
+  }else if(role==='drink'||role==='bar')a.main=equip('cup');
+  if(a.main)a.root.add(a.main);if(a.extra)a.root.add(a.extra);
+  a.root.position.set(s.x,s.y,s.z);a.root.rotation.y=s.yaw;
+ }
+ function animate(a,t,beat,dt){
+  const s=a.station,role=s.role,{r:{B,R,dir},S}=a;
+  const q=beat*PI, swing=sin(q),soft=sin(t*2.15+s.seed*2.361),sit=role==='sit';
+  a.pirate.update(dt);
+  if(role==='dance')jig.f(S,R,dir,(beat%4)*jig.dur/4,(beat%4)/4);
+  else{
+   const lift=role==='drink'?Math.max(0,Math.min(1,2.42*cos(t*1.52+s.seed)+.05)):0;
+   eul(S,R,'root',0,0,0);eul(S,R,'spine',sit?.10:.025*soft,0,.02*swing);
+   eul(S,R,'head',-.21*lift,.12*soft,0);
+   for(const side of ['L','R']){
+    const sign=side==='L'?1:-1;leg(S,R,side,sit?-1.50:0,sit?1.45:0,.06);
+    if(sit)arm(S,R,dir,side,.22,-.32,.92,.5);
+    else if(role==='drink'&&side==='R')arm(S,R,dir,side,.36,-.72+.73*lift,.66,.8+.94*lift);
+    else if(role==='fiddle')arm(S,R,dir,side,.35,.05+sign*.15*swing,.8,.85);
+    else if(role==='lute'||role==='drum'||role==='bar')arm(S,R,dir,side,.30,-.28+sign*.11*swing,.81,.85);
+    else arm(S,R,dir,side,.21,-1,.08,.12);
+   }
+   if(a.main){
+    a.main.position.set(role==='drink'?-.20:0,role==='drink'?.88+.43*lift:role==='fiddle'?1.05:.90,.38);
+    a.main.rotation.set(role==='drink'?-1.07*lift:role==='drum'?-.25:0,0,role==='lute'?.46:role==='fiddle'?.20:0);
+   }
+   if(a.extra){a.extra.position.set(-.22+.071*swing,.93+.132*swing,.49);a.extra.rotation.z=-.506;}
+  }
+  for(const n of BONES)B[n].quaternion.copy(S[n]);
+  a.pirate.root.position.y=a.baseY+(sit?.06:0);
+ }
+ return {add,update(t,beat=t*1.8,x=0,z=0){
+    const dt=Math.min(.12,Math.max(0,t-last));last=t;
+    if(!disposed&&Math.hypot(x,z)<31&&pool.length<cap&&!pending&&t>=retry)grow();
+    // Keep the nearest residents; retain assignments where possible to
+    // avoid wardrobe churn while walking between stations.
+    const selected=stations.map(s=>[s,Math.hypot(s.x-x,s.z-z)]).sort((a,b)=>a[1]-b[1]).slice(0,pool.length).map(a=>a[0]);
+    for(const a of pool)if(!selected.includes(a.station))setStation(a,null);
+    for(const s of selected)if(!pool.some(a=>a.station===s))setStation(pool.find(a=>!a.station),s);
+    let n=0;
+    for(const a of pool){a.root.visible=!!a.station;if(!a.station)continue;
+      animate(a,t,beat,dt);
+      mShadow.makeRotationY(a.root.rotation.y);mShadow.setPosition(a.root.position.x,a.root.position.y+.008,a.root.position.z);shades.setMatrixAt(n++,mShadow);
     }
     shades.count=n;shades.instanceMatrix.needsUpdate=true;
  },dispose(){
-    for(const a of cast)a.dispose();cast.length=0;
+    disposed=true;
+    for(const a of pool){a.root.removeFromParent();a.pirate.mixer?.stopAllAction();}
     for(const g of Object.values(models))g.dispose();mat.dispose();
     shades.removeFromParent();shades.geometry.dispose();shades.material.dispose();shades.dispose();soft.dispose();
  }};
