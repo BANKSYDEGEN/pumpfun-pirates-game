@@ -2,6 +2,8 @@
 // ever builds, requests or relays a transaction.
 import nacl from "npm:tweetnacl@1.0.3";
 import bs58 from "npm:bs58@6.0.0";
+import { SCUBA_CONFIG } from "./scuba.ts";
+export { SCUBA_CONFIG } from "./scuba.ts";
 
 // PvP upgrade cost by tier index (must match js/config.js pvpTierCost / HARBOR_*); TIER_COSTS = solo costs, used for tier counts
 const HARBOR_GOLD_BASE = 5, HARBOR_SCALE_PER_LV = 0.137, HARBOR_KILLS = { base: 40, amp: 10, growth: 1.55 };
@@ -171,9 +173,38 @@ export const SHOP_ITEMS: Record<string, { price: number; goal?: Goal }> = {
   // [V6 store] BANKSY-OK'd prices (Nov 4): Clothing Store pants + shoes (mirror js/shopCatalog.js)
   "gear:boots:sandals": { price: 120 }, "gear:boots:boots_classic": { price: 150 }, "gear:boots:shoes_buckle": { price: 250 }, "gear:boots:boots_sea": { price: 300 },
   "gear:pants:classic_pants": { price: 150 }, "gear:pants:canvas_pants": { price: 250 }, "gear:pants:sailor_trousers": { price: 300 }, "gear:pants:leather_breeches": { price: 400 }, "gear:cape:cape_tattered": { price: 800 }, "gear:cape:cape_captain": { price: 2000 }, "gear:cape:cape_royal": { price: 8000 }, "gear:parrot:pet_cat": { price: 3000 }, "gear:parrot:pet_monkey": { price: 4000 }, "gear:parrot:pet_cat_black": { price: 6000 }, "gear:parrot:pet_chimp": { price: 5000 }, "gear:parrot:pet_gorilla": { price: 8000 }, "gear:parrot:pet_gorilla_white": { price: 15000 }, "gear:parrot:pet_tiger": { price: 12000 } /* [Raul items redo 2] PROPOSED */, "gear:leg:peg_gold": { price: 30000 }, "gear:leg:peg_kraken": { price: 45000 }, "gear:leg:peg_ghost": { price: 60000 } /* [Raul pegs 2] PROPOSED, not OK'd yet */, "gear:flag:flag_cutlass": { price: 1000 }, "gear:flag:flag_red": { price: 2500 }, "gear:flag:flag_gold": { price: 7500 }, "gear:figure:fig_mermaid": { price: 5000 }, "gear:figure:fig_kraken": { price: 9000 }, "gear:figure:fig_lion": { price: 15000 },
+  // [privateers-scuba] 11 independent cosmetic Privateers pieces (4 coats, 4 hats, 3 trims; shared with crew for free once owned) + Scuba Kit (120s air, resets on surface)
+  "gear:outfit:privateer_admiral": { price: 2500 }, "gear:outfit:privateer_jade": { price: 1500 }, "gear:outfit:privateer_cinder": { price: 1800 }, "gear:outfit:privateer_pearl": { price: 2200 },
+  "gear:hat:privateer_bicorne": { price: 1400 }, "gear:hat:privateer_cavalier": { price: 1800 }, "gear:hat:privateer_skull": { price: 2200 }, "gear:hat:privateer_headdress": { price: 2500 },
+  "gear:trim:privateer_belt": { price: 600 }, "gear:trim:privateer_chain": { price: 1200 }, "gear:trim:privateer_sash": { price: 800 },
+  "gear:scuba:scuba_kit": { price: 3500 },
 };
 export const SHOP_SKINS = Object.keys(SHOP_ITEMS).filter((k) => k.startsWith("skin:")).map((k) => k.slice(5));
-export const GEAR_SLOTS: Record<string, string[]> = { hat: ["none", "bandana", "tricorn", "bicorne", "crown", "crown_imperial", "helmet_hq", "mask_luchador"], outfit: ["shirtless", "tank", "tshirt", "coat", "shirt", "suit", "singlet"], eyes: ["plain", "eyepatch", "sunglasses", "laser"],
+// [privateers-scuba] Versioned server shop capability & active SKU contract (read by shop_state / dev_sync / acct_sync).
+export const SHOP_CATALOG_VERSION = 2;
+export const SHOP_CATALOG_TAG = "privateers-scuba-v1";
+export const PRIVATEERS_SKUS = [
+  "gear:outfit:privateer_admiral", "gear:outfit:privateer_jade", "gear:outfit:privateer_cinder", "gear:outfit:privateer_pearl",
+  "gear:hat:privateer_bicorne", "gear:hat:privateer_cavalier", "gear:hat:privateer_skull", "gear:hat:privateer_headdress",
+  "gear:trim:privateer_belt", "gear:trim:privateer_chain", "gear:trim:privateer_sash",
+] as const;
+export const SCUBA_SKUS = ["gear:scuba:scuba_kit"] as const;
+export function shopCatalogView() {
+  const items: Record<string, { price: number; goal?: Goal }> = {};
+  for (const [k, v] of Object.entries(SHOP_ITEMS)) {
+    if (k.startsWith("gear:parrot:") && k !== "gear:parrot:parrot_green") continue;
+    items[k] = v.goal ? { price: v.price, goal: v.goal } : { price: v.price };
+  }
+  return {
+    version: SHOP_CATALOG_VERSION,
+    tag: SHOP_CATALOG_TAG,
+    collections: { privateers: true, scuba: true },
+    items,
+    slots: { trim: GEAR_SLOTS.trim, crewtrim: GEAR_SLOTS.crewtrim, scuba: GEAR_SLOTS.scuba },
+    scuba: SCUBA_CONFIG,
+  };
+}
+export const GEAR_SLOTS: Record<string, string[]> = { hat: ["none", "bandana", "tricorn", "bicorne", "crown", "crown_imperial", "helmet_hq", "mask_luchador", "privateer_bicorne", "privateer_cavalier", "privateer_skull", "privateer_headdress"], outfit: ["shirtless", "tank", "tshirt", "coat", "shirt", "suit", "singlet", "privateer_admiral", "privateer_jade", "privateer_cinder", "privateer_pearl"], eyes: ["plain", "eyepatch", "sunglasses", "laser"],
   parrot: ["none", "parrot_green", "parrot_red", "parrot_gold", "parrot_blue", "parrot_cockatoo", "parrot_black", "parrot_diamond", "pet_monkey", "pet_cat", "pet_cat_black", "pet_chimp", "pet_gorilla", "pet_gorilla_white", "pet_tiger"], hook: ["none", "hook_iron", "hook_gold"],
   leg: ["none", "peg", "peg_gold", "peg_kraken", "peg_ghost"], face: ["none", "facepaint_retardio"],
   // [Raul shop items 2] new slots (a row without them = none). APPEND-ONLY. The OWNER owns every id here (ownedLists).
@@ -182,7 +213,9 @@ export const GEAR_SLOTS: Record<string, string[]> = { hat: ["none", "bandana", "
   // the free uniform, ids[0]). The crew no longer copy the captain's hat + clothes. APPEND-ONLY (js/crewLoadout.js CREW_SLOTS).
   // [V6 store] PANTS (APPEND-ONLY, mirrors js/pvpSave.js). The V6 bodies are barefoot in white underwear by default.
   pants: ["none", "classic_pants", "canvas_pants", "sailor_trousers", "leather_breeches"],
-  crewhat: ["bandana", "tricorn", "bicorne", "crown", "crown_imperial", "helmet_hq"], crewoutfit: ["tank", "tshirt", "coat", "shirt", "suit", "singlet", "tanktop"],
+  crewhat: ["bandana", "tricorn", "bicorne", "crown", "crown_imperial", "helmet_hq", "privateer_bicorne", "privateer_cavalier", "privateer_skull", "privateer_headdress"], crewoutfit: ["tank", "tshirt", "coat", "shirt", "suit", "singlet", "tanktop", "privateer_admiral", "privateer_jade", "privateer_cinder", "privateer_pearl"],
+  // [privateers-scuba] Independent waist/chest trim (one at a time, shared with crew via CREW_BASE.crewtrim) + independent scuba slot (no crewscuba)
+  trim: ["none", "privateer_belt", "privateer_chain", "privateer_sash"], crewtrim: ["none", "privateer_belt", "privateer_chain", "privateer_sash"], scuba: ["none", "scuba_kit"],
   // [v6-store-clothes] the crew's own beard / face paint / cape / shoes / pants (APPEND-ONLY, js/crewLoadout.js CREW_SLOTS)
   crewbeard: ["none", "beard_moustache", "beard_forked", "beard_black"], crewface: ["none", "facepaint_retardio"], crewcape: ["none", "cape_tattered", "cape_captain", "cape_royal"], crewboots: ["none", "boots_buckle", "boots_cavalier", "boots_gold", "boots_classic", "sandals", "shoes_buckle", "boots_sea"], crewpants: ["none", "classic_pants", "canvas_pants", "sailor_trousers", "leather_breeches"], creweyes: ["plain", "eyepatch", "sunglasses", "laser"],
   // [Timothy] WEAPON STORE sword + musket (a row without them = the free rusty cutlass / flintlock). APPEND-ONLY (js/onfoot/swords.js).
@@ -202,7 +235,7 @@ export function cleanGear(g: any): Record<string, any> { const o: Record<string,
   const ch = Math.floor(Number(g?.crewhatColor)); if (Number.isFinite(ch) && ch > 0 && ch <= HAT_COLORS) o.crewhatColor = ch; for (const k of ['crewcapeColor', 'crewpantsColor', 'crewbootsColor']) { const cc = Math.floor(Number(g?.[k])); if (Number.isFinite(cc) && cc > 0 && cc <= 7) o[k] = cc; }   /* [v6-store-clothes] the crew's free cape colour (additive) */ if (g?.v6legacy === 1 || g?.v6legacy === 2) o.v6legacy = g.v6legacy; return o; }   // [V6 store] client legacy-grant marker // [Raul gear colours] the crew's free hat colour (additive: only when picked; js/crewLoadout.js)
 // owned list -> the equipped skin / gear a save may keep (free defaults always ok)
 // [v6-store-clothes] crew slot -> the player item it reuses (CREW ROOM dress-up: owning the item = your crew can wear it, never sold twice)
-export const CREW_BASE: Record<string, string> = { crewhat: "hat", crewoutfit: "outfit", crewbeard: "beard", crewface: "face", crewcape: "cape", crewboots: "boots", crewpants: "pants", creweyes: "eyes" };
+export const CREW_BASE: Record<string, string> = { crewhat: "hat", crewoutfit: "outfit", crewtrim: "trim", crewbeard: "beard", crewface: "face", crewcape: "cape", crewboots: "boots", crewpants: "pants", creweyes: "eyes" };
 // crewoutfit "tank" remains the free shirtless alias. Appended "tanktop" is the real tank top; ownership is the player item outfit:tank.
 export const CREW_PLAYER_ID: Record<string, string> = { tanktop: "tank" };
 const crewOwnedKey = (s: string, id: string) => `gear:${CREW_BASE[s]}:${CREW_PLAYER_ID[id] || id}`;

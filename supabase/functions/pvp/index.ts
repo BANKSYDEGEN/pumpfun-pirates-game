@@ -5,7 +5,8 @@ import { createClient } from "npm:@supabase/supabase-js@2.118.0"; // [security L
 import { cleanRework, isReworkId, stripRework, RW_MAX_FLAGS } from "./rework.ts"; // [v335] owner-only 🚩 rework flags
 import { acctAction, isAcctDevice, acctBump, nameHasAccount } from "./accounts.ts"; // [v106] player accounts (name + password)
 import { verifySignature, isWallet, cleanProfile, saveProblem, keepCounters, CAPS, BATTERY_GOLD, batteryCap, batteryDelta, tokenBalance, HOLDER_MINTS, HOLDER_MIN_TOKENS, HOLDER_DAILY_GOLD, HOLDER_CACHE_MS, type Profile,
-  OWNER_MAIN, OWNER_IDS, V6_LEGACY, v6LegacyDue, SHOP_ITEMS, SHOP_SKINS, GEAR_SLOTS, SEED_GOLD_CAP, goalMet, fitEquipped, cleanGear, value, pvpTierCost, TIER_COSTS, SKIN_KILLS, PRESTIGE_MAX, stalePrestige, prestigeSkins, WAVES_GOLD, wavesGold, wavesProblem, MAP_SPOTS, MAP_SPOTS_ALL, boostsFor, sellGold, playerError } from "./lib.ts";
+  OWNER_MAIN, OWNER_IDS, V6_LEGACY, v6LegacyDue, SHOP_ITEMS, SHOP_SKINS, GEAR_SLOTS, SEED_GOLD_CAP, goalMet, fitEquipped, cleanGear, value, pvpTierCost, TIER_COSTS, SKIN_KILLS, PRESTIGE_MAX, stalePrestige, prestigeSkins, WAVES_GOLD, wavesGold, wavesProblem, MAP_SPOTS, MAP_SPOTS_ALL, boostsFor, sellGold, playerError, shopCatalogView } from "./lib.ts";
+import { scubaAction, SCUBA_ACTIONS } from "./scuba.ts"; // [privateers-scuba] server-authorized Scuba oxygen & drowning
 import { goalsView, killsByMode } from "./goals.ts";
 import { chestDrop, chestItems, dupItem, WISH, type ChestDrop } from "./chest.ts"; // [v152] treasure chest items (server-picked) // [inventory] + items-only chests
 import { inventoryAction, INV_ACTIONS, gunDropRpc } from "./inventory.ts"; // [inventory] migration 036: inventory, NPC shops, gifts, Marketplace
@@ -163,7 +164,7 @@ async function shopView(who: { pid: string; owner: boolean }, gold: number, stat
   const own = who.owner ? new Set<string>() : await ownedSet(who.pid), bd = await boardKD(who.pid), prestige = await prestigeOf(who.pid);
   const st = { ...stats, kills: bd.kills, deaths: Math.max(stats.deaths, bd.deaths), prestige }; // [prestige] GOLDEN / DIAMOND goals; [security H3] kill goals = the both-sides-confirmed board only (a save's own count is client-reported)
   // [Timothy] goals = progress on the SAME stats shop_buy checks; modes = Solo / Squads split of the board (null until 025 runs)
-  return { ok: true, owner: who.owner, gold, rev, stats: st, owned: ownedLists(own, who.owner), goals: goalsView(st), modes: await killsByMode(db, who.pid), boosts: boostsFor(gear ?? (extra as any).equipped?.gear ?? null, own, who.owner), prestige, ...extra }; // [Emerly] + boosts; [prestige] + level
+  return { ok: true, owner: who.owner, gold, rev, stats: st, owned: ownedLists(own, who.owner), goals: goalsView(st), modes: await killsByMode(db, who.pid), boosts: boostsFor(gear ?? (extra as any).equipped?.gear ?? null, own, who.owner), prestige, catalog: shopCatalogView(), ...extra }; // [Emerly] + boosts; [prestige] + level
 }
 async function devSync(who: { pid: string; owner: boolean }, b: Record<string, unknown>) {
   const rep0 = cleanProfile(b.profile), crev = Math.max(0, Math.floor(Number(b.rev) || 0));
@@ -734,6 +735,12 @@ Deno.serve(async (req) => {
         if (FRIEND_ACTIONS.includes(String(b.action) as any)) return await friendAction({ db, whoAmI, json }, String(b.action), b); // [v356 friends]
         if (PET_ACTIONS.includes(String(b.action) as any)) return await petAction({ db, whoAmI, json }, String(b.action), b); // [pets R1]
         if (XP_ACTIONS.includes(String(b.action) as any)) return await xpAction({ db, whoAmI, json }, String(b.action) as any, b); // [xp-prestige]
+        if (SCUBA_ACTIONS.includes(String(b.action) as any)) return await scubaAction({ db, whoAmI, ownedSet, getGear: async (who, body) => {
+          if (who.owner) return cleanProfile(body.profile).gear ?? null;
+          if (who.wallet && who.pid.startsWith("wallet:")) return toProfile(await getRow(who.wallet)).gear ?? null;
+          const { data: r } = await db.from("pvp_dev_profiles").select("gear").eq("id", who.pid).maybeSingle();
+          return (r?.gear as Record<string, unknown> | null) ?? null;
+        }, json }, String(b.action) as any, b); // [privateers-scuba]
         return json(400, { error: "unknown action" });
     }
   } catch (e) { console.error(e); return json(500, { error: "server error" }); }
