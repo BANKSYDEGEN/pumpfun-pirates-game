@@ -7,6 +7,7 @@ import { acctAction, isAcctDevice, acctBump, nameHasAccount } from "./accounts.t
 import { verifySignature, isWallet, cleanProfile, saveProblem, keepCounters, CAPS, BATTERY_GOLD, batteryCap, batteryDelta, tokenBalance, HOLDER_MINTS, HOLDER_MIN_TOKENS, HOLDER_DAILY_GOLD, HOLDER_CACHE_MS, type Profile,
   OWNER_MAIN, OWNER_IDS, V6_LEGACY, v6LegacyDue, SHOP_ITEMS, SHOP_SKINS, GEAR_SLOTS, SEED_GOLD_CAP, goalMet, fitEquipped, resolveEquipRequest, cleanGear, value, pvpTierCost, TIER_COSTS, SKIN_KILLS, PRESTIGE_MAX, stalePrestige, prestigeSkins, WAVES_GOLD, wavesGold, wavesProblem, MAP_SPOTS, MAP_SPOTS_ALL, boostsFor, sellGold, playerError, shopCatalogView } from "./lib.ts";
 import { scubaAction, SCUBA_ACTIONS } from "./scuba.ts"; // [privateers-scuba] server-authorized Scuba oxygen & drowning
+import { deepTreasureAction, DEEP_TREASURE_ACTIONS } from "./deepTreasure.ts"; // [deep-treasure] server-authorized 8-wreck salvage claims
 import { goalsView, killsByMode } from "./goals.ts";
 import { chestDrop, chestItems, dupItem, WISH, type ChestDrop } from "./chest.ts"; // [v152] treasure chest items (server-picked) // [inventory] + items-only chests
 import { inventoryAction, INV_ACTIONS, gunDropRpc } from "./inventory.ts"; // [inventory] migration 036: inventory, NPC shops, gifts, Marketplace
@@ -778,6 +779,12 @@ Deno.serve(async (req) => {
           const { data: r } = await db.from("pvp_dev_profiles").select("gear").eq("id", who.pid).maybeSingle();
           return (r?.gear as Record<string, unknown> | null) ?? null;
         }, json }, String(b.action) as any, b); // [privateers-scuba]
+        if (DEEP_TREASURE_ACTIONS.includes(String(b.action) as any)) return await deepTreasureAction({ db, whoAmI, ownedSet, getGear: async (who, body) => {
+          if (who.owner) return cleanProfile(body.profile).gear ?? null;
+          if (who.wallet && who.pid.startsWith("wallet:")) return toProfile(await getRow(who.wallet)).gear ?? null;
+          const { data: r } = await db.from("pvp_dev_profiles").select("gear").eq("id", who.pid).maybeSingle();
+          return (r?.gear as Record<string, unknown> | null) ?? null;
+        }, json }, String(b.action) as any, b); // [deep-treasure]
         return json(400, { error: "unknown action" });
     }
   } catch (e) { console.error(e); return json(500, { error: "server error" }); }
