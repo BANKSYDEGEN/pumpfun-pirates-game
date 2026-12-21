@@ -38,7 +38,8 @@ export function crownPlan(gate, join, base, hw) {
 // One static vertex-colour stream per existing surface layer. No extra
 // materials, texture downloads, lights or frame callbacks. Local axes are
 // uphill, vertical and across. All shared joints use the same transform.
-function masonry(k, matrix) {
+export function masonry(k, matrix, low=false) {
+  const stone=11, gold=0xd4a355, ivory=0xf6e5bd;
   const batches=new Map(), palette=new Map();
   function tri(a,b,c,hex,mat=0){
     let g=batches.get(mat);
@@ -60,7 +61,34 @@ function masonry(k, matrix) {
       k.add(g,0xffffff,{mat,m:matrix,outline:false,keepPaint:true});
     }
   }
-  return {tri,quad,flush};
+  function top(a,b,l,r,h,c,m=stone){
+    quad([a,h,l],[a,h,r],[b,h,r],[b,h,l],c,m);
+  }
+  // Continuous chamfered coping, plinth and pier courses. No hidden boxes
+  // under the risers or pairs of intersecting corners up the incline.
+  function band(a,b,l,r,ya,yb,h,c,m=stone,caps=true,lid=true){
+    const p=[a,ya,l],q=[a,ya,r],v=[b,yb,r],w=[b,yb,l];
+    const A=[a,ya+h,l],B=[a,ya+h,r],C=[b,yb+h,r],D=[b,yb+h,l];
+    if(lid)quad(A,B,C,D,c,m);
+    quad(p,A,D,w,c,m);quad(q,v,C,B,c,m);
+    if(caps){quad(p,q,B,A,c,m);quad(w,D,C,v,c,m);}
+  }
+  function rose(s,o,h,r){
+    const p=(i,d)=>[s+Math.cos(i*Math.PI/16)*d,h,o+Math.sin(i*Math.PI/16)*d];
+    const ring=(a,b,c)=>{
+      const step=low || r<1 ? 2 : 1;
+      for(let j=0;j<32;j+=step){
+        const k=j+step;quad(p(j,a),p(k,a),p(k,b),p(j,b),c);
+      }
+    };
+    ring(r*.91,r,gold);ring(r*.71,r*.755,ivory);
+    for(let i=0;i<32;i+=4){
+      const tip=p(i,r*(i%8?.68:.9)),center=[s,h,o];
+      tri(center,p(i+2,.24*r),tip,ivory);
+      tri(center,tip,p(i-2,.24*r),gold);
+    }
+  }
+  return {tri,quad,flush,top,band,rose};
 }
 
 export function buildCrownStair({k,T,H,addBox,addDeck,low=false},stair) {
@@ -83,36 +111,11 @@ export function buildCrownStair({k,T,H,addBox,addDeck,low=false},stair) {
     const [x,z]=at((start+end)/2,sign*(hw+.295));
     addBox(x,z,end-start,.66,yaw);
   }
-  const art=masonry(k,matrix), {quad,tri}=art;
+  const art=masonry(k,matrix,low), {quad,tri,top,band,rose}=art;
   const stone=11, pale=0xe5d6b8, gold=0xd4a355, ivory=0xf6e5bd;
   const teal=0x154851, blue=0x183c48, iron=0x283a41, seam=0x554e47;
   const colors=[0xd5c5a7,0xc9b99b,0xd9ccaf,0xcabca7,0xd2c1a6,0xcdbfa4];
   const swatch=i=>colors[(i*17+Math.floor(i/3)*7)%colors.length];
-  function top(a,b,l,r,h,c,m=stone){
-    quad([a,h,l],[a,h,r],[b,h,r],[b,h,l],c,m);
-  }
-  // Continuous chamfered coping, plinth and pier courses. No hidden boxes
-  // under the risers or pairs of intersecting corners up the incline.
-  function band(a,b,l,r,ya,yb,h,c,m=stone,caps=true){
-    const p=[a,ya,l],q=[a,ya,r],v=[b,yb,r],w=[b,yb,l];
-    const A=[a,ya+h,l],B=[a,ya+h,r],C=[b,yb+h,r],D=[b,yb+h,l];
-    quad(A,B,C,D,c,m);quad(p,A,D,w,c,m);quad(q,v,C,B,c,m);
-    if(caps){quad(p,q,B,A,c,m);quad(w,D,C,v,c,m);}
-  }
-  function rose(s,o,h,r){
-    const p=(i,d)=>[s+Math.cos(i*Math.PI/16)*d,h,o+Math.sin(i*Math.PI/16)*d];
-    const ring=(a,b,c)=>{
-      for(let j=0;j<32;j+=low?2:1){
-        const k=j+(low?2:1);quad(p(j,a),p(k,a),p(k,b),p(j,b),c);
-      }
-    };
-    ring(r*.91,r,gold);ring(r*.71,r*.755,ivory);
-    for(let i=0;i<32;i+=4){
-      const tip=p(i,r*(i%8?.68:.9)),center=[s,h,o];
-      tri(center,p(i+2,.24*r),tip,ivory);
-      tri(center,tip,p(i-2,.24*r),gold);
-    }
-  }
   function landing(a,b,h,index){
     // The level breaks have staggered flags, a bordered blue inset and
     // a compass star facing the next flight.
@@ -217,11 +220,11 @@ export function buildCrownStair({k,T,H,addBox,addDeck,low=false},stair) {
         if(sign<0)quad(p,u,r,q,0x716959,stone);
         else quad(p,q,r,u,0x716959,stone);
       }
-      band(a,b,X(.27),Z(.27),ya-.33,yb-.33,.64,0x827767,stone,false);
+      band(a,b,X(.27),Z(.27),ya-.33,yb-.33,.64,0x827767,stone,false,false);
       band(a,b,X(.31),Z(.31),ya+.16,yb+.16,.129,0xb1a08a,stone,false);
-      band(a,b,X(.245),Z(.245),ya+.289,yb+.289,.51,j%2?0xa5967e:0xb0a289,stone,false);
-      band(a,b,X(.3),Z(.3),ya+.798,yb+.798,.078,iron,0,false);
-      band(a,b,X(.307),Z(.307),ya+.876,yb+.876,.032,gold,0,false);
+      band(a,b,X(.245),Z(.245),ya+.289,yb+.289,.51,j%2?0xa5967e:0xb0a289,stone,false,false);
+      band(a,b,X(.3),Z(.3),ya+.798,yb+.798,.078,iron,0,false,false);
+      band(a,b,X(.307),Z(.307),ya+.876,yb+.876,.032,gold,0,false,false);
       band(a,b,X(.345),Z(.345),ya+.908,yb+.908,.158,pale,stone,false);
       if(!low){
         for(let i=1;i<n;i++){
@@ -284,10 +287,10 @@ export function buildCrownStair({k,T,H,addBox,addDeck,low=false},stair) {
 }
 // Pier-top ship lantern. Split the octagonal panes at the rib rather than
 // layering dark strips on glass. The bright panes need no per-pier light.
-function marker(art, s, o, y, sign, flag, low) {
+export function marker(art, s, o, y, sign, flag, low) {
   const iron = 0x24343c, brass = 0xcd964b, gilt = 0xf2cb79;
   const at = (x, h, z) => [s + x, y + h, o + z];
-  const corners = (r, h, z = 0, n = 8) => Array.from({ length:n }, (_, i) => {
+  const corners = (r, h, z = 0, n = low ? 5 : 6) => Array.from({ length:n }, (_, i) => {
     const a = Math.PI * (2 * i + 1) / n;
     return at(r * Math.cos(a), h, z + r * Math.sin(a));
   });
@@ -338,10 +341,10 @@ function marker(art, s, o, y, sign, flag, low) {
   }
   art.quad(q[0], q[2 - sign], q[2], q[2 + sign], gilt);
 
-  // The swallowtail hangs away from the lane. Fold cloth and compass
-  // together across the centreline, with artwork readable from both gates.
+  // The yard holds the mark flat so the fine cutouts never disappear
+  // behind a fold. Trim and swallowtail share the same inclined plane.
   const crease = u => 1 - Math.abs(2 * u - 1);
-  const fabric = (u, h, d = 0) => at(sign * .105 * crease(u) + d, h, post + sign * .931 * u);
+  const fabric = (u, h, d = 0) => at(sign * .093 * u + d, h, post + sign * .931 * u);
   const cols = low ? [0, .5, 1] : [0, .044, .5, .956, 1];
   const levels = u => {
     const a = .884 + .517 * crease(u), b = 2.972 - .058 * crease(u);
@@ -357,22 +360,34 @@ function marker(art, s, o, y, sign, flag, low) {
       art.quad(D,C,B,A,c);
     }
   }
-  const n = low ? 8 : 16;
-  for (const face of [-1, 1]) {
-    const rose = i => {
-      const a = i * 2 * Math.PI / n;
-      const r = i % 2 ? .275 : !low && i % 4 ? .61 : 1;
-      return fabric(.5 + .399 * r * Math.sin(a), 2.158 + .604 * r * Math.cos(a), face * .009);
-    };
-    const center = fabric(.5, 2.158, face * .009);
-    for (let i = 0; i < n; i++)
-      art.tri(center, rose(i), rose(i + face * sign), i % 2 ? 0xfff0bf : 0xe5ae52);
+  for (const face of [-1,1]) {
+    pirateSkull(art,(u,v)=>fabric(.5 - face*sign*u*.79, 2.16+v*.736, face*.012));
   }
+}
+
+// Alpha contours of assets/skull_transparent.png (792 × 798), simplified
+// for sub-metre brasswork. Keep both eye openings and the stitched jaw.
+// Cache the triangulation for all three stairs and the gatehouse.
+const mark = [
+  [[170,0],[223,8],[227,76],[262,99],[513,99],[610,138],[675,104],[686,36],[750,31],[790,125],[671,176],[635,157],[684,204],[703,300],[703,388],[656,476],[719,558],[759,561],[750,631],[661,655],[665,572],[616,512],[544,578],[518,741],[490,793],[293,798],[269,593],[211,509],[134,571],[124,655],[91,643],[64,587],[12,589],[0,543],[16,511],[109,516],[157,476],[96,408],[72,260],[115,186],[183,125],[94,64],[110,38],[164,38]],
+  [[455,244],[427,275],[427,338],[474,380],[541,380],[576,328],[572,278],[529,251]],
+  [[219,249],[206,274],[218,366],[248,397],[304,396],[340,355],[338,287],[283,249]],
+  [[350,608],[350,680],[321,680],[308,618],[316,680],[299,684],[316,685],[319,720],[321,685],[351,687],[356,727],[356,685],[410,687],[419,744],[415,687],[459,689],[471,738],[472,693],[495,690],[472,684],[469,622],[467,685],[415,682],[413,615],[409,682],[355,680]]
+];
+let crest;
+export function pirateSkull(art,point,color=0xfff7dd) {
+  if (!crest) {
+    const rings=mark.map(r=>r.map(([x,y])=>new THREE.Vector2((x-396)/798,(399-y)/798)));
+    const triangles=THREE.ShapeUtils.triangulateShape(rings[0],rings.slice(1));
+    crest={vertices:rings.flat(),triangles};
+  }
+  const p=crest.vertices.map(v=>point(v.x,v.y));
+  for (const [a,b,c] of crest.triangles) art.tri(p[a],p[b],p[c],color);
 }
 
 // Bougainvillea rooted behind the coping. Mirrored winding keeps both
 // cascades facing the steps. The seed only changes this particular bush.
-function flowers(art, s, o, y, sign, low, seed) {
+export function flowers(art, s, o, y, sign, low, seed) {
   let state = (seed * 65537 | 0) ^ 0x62a7c5;
   const rnd = () => ((state = Math.imul(state, 1664525) + 1013904223 >>> 0) / 4294967296);
   const p = (x, h, d) => [s + x, y + h, o + sign * d];

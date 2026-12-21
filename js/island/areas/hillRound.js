@@ -13,13 +13,15 @@
 //     width), even grade, stone tower heads at both ends. Walkable ONLY for whoever is up at deck height (foot.js HIGH_BRIDGES + setLayer): the
 //     valley trail below keeps 12+ m of headroom and still runs to the beach. D3's gorge bridge is untouched.
 // &roundabout=0 (areas/index.js) = none of this: the old gate, steps and dip path exactly.
+import { buildCourtDetails, buildClimbInlay, courtSeats, yardFlag } from '../compassCourt.js';
+import { buildCottageClimb } from '../cottageClimb.js';
+import { buildCastleApron } from '../castleAscent.js';
 import { COLISEUM_ON, castleSample, CASTLE_RAMP_HW, inFoot } from '../coliseum.js';
 // BANKSY: the old castle stair / coli approach stays bare; &coliseum=0 restores all the dressing.
 const clearColiStair = (x,z) => COLISEUM_ON && (castleSample(z+90,-x-640).d < CASTLE_RAMP_HW+1.4 || inFoot(z+90,-x-640,-8));
 const clearCastleDressing = (x,z) => COLISEUM_ON && x > -443 && x < -418 && z > -79 && z < -36;
 import * as THREE from 'three';
 import { Kit, M, box, cyl, hash, jitter, W, C } from './common.js';
-const C2 = C;   // ([stairs2] buildClimb's C = CLIMB)
 import { _route as RT } from './route.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -138,11 +140,12 @@ export function layoutMatch(a, b) { if (!a || !b || a.length !== b.length) retur
   for (let i = 0; i < a.length; i++) { const p = a[i], q = b[i]; if (p.kind !== q.kind || Math.abs(p.w - q.w) > 0.02 || Math.abs(p.d - q.d) > 0.02 || Math.abs(p.h - q.h) > 0.6) return false;
     for (const j of [12, 14]) if (Math.abs(p.e[j] - q.e[j]) > 0.02) return false; if (Math.abs(p.e[13] - q.e[13]) > 0.35) return false; } return true; }
 function rbPlazaGLB(low, lay) {
-  if (!RBB_ON || HILLTOP_KIT || typeof window === 'undefined' || typeof fetch === 'undefined') return Promise.resolve(null);
+  if (COURT_ON || !RBB_ON || HILLTOP_KIT || typeof window === 'undefined' || typeof fetch === 'undefined') return Promise.resolve(null);
   if (!RBP) { const solid = libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp() }), low); solid.name = 'rb_plaza_solid';
     RBP = fetch('assets/island/rb_plaza_layout.json').then(r => r.json()).then(ref => {
       // Old baked models merge the retired hillside bands into the plaza.
       // Use the current structural kit rather than restoring those faces.
+      if (COLISEUM_ON && ref.pieces?.some(p => p.kind === 'apron')) return null;
       if (ref.pieces?.some(p => p.kind === 'terrace' || p.kind === 'tcap')) return null;
       if (!layoutMatch(ref.pieces, lay)) { console.warn('[hill_round] rb_plaza layout differs from this build: the kit stone stays'); RB_STATS.plazaMismatch = true; return null; }
       return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`assets/island/rb_plaza${low ? '_low' : ''}.glb`).then(gl => {
@@ -216,7 +219,11 @@ export const CLIMB = (() => { const P = [[-428.5, -100], [-414.6, -101.68], [-41
   const yawAt = (s) => { const a = at(Math.max(0, Math.min(L, s) - 0.15)), b = at(Math.min(L, Math.max(0, s) + 0.15)); return Math.atan2(b[0] - a[0], b[1] - a[1]); };
   return { P, L, at, yawAt, hw: 2.5, wall: 2.75, back: 5.5, y0: Y, rise: 0.155, n: 0, d: 0, yE: 0 }; })();
 CLIMB.side = (s, off) => { const [x, z] = CLIMB.at(s), a = CLIMB.yawAt(s); return [x + Math.cos(a) * off, z - Math.sin(a) * off]; };   // off > 0 = the outer (S / W) side
-CLIMB.walk = (s) => { const C = CLIMB; return Math.max(C.yE, Math.min(C.y0, C.y0 - C.rise * (s / C.d + 0.5))); };   // = every tread's top at its centre
+CLIMB.walk = (s) => {
+  const C = CLIMB;
+  // Descend from the flat landing to the first tread centre without a vertical snap.
+  if (s < C.d / 2) return C.y0 - C.rise * Math.max(0, 2*s/C.d);
+  return Math.max(C.yE, Math.min(C.y0, C.y0 - C.rise * (s / C.d + 0.5))); };   // = every tread's top at its centre
 // the trail falls ~7 cm/m across its width: the last 4 m of treads roll (about the stair's centre line) into that cross-fall, so the bottom tread meets
 // the trail flush edge to edge (no buried corner on the uphill side, no lip on the downhill side)
 CLIMB.roll = (s) => { const C = CLIMB, t = Math.min(1, Math.max(0, (s - (C.L - 4)) / 4)); return C.rE * t * t * (3 - 2 * t); };
@@ -402,11 +409,10 @@ export default {
       const xs = path.map(q => q[0]), zs = path.map(q => q[1]), m = C.hw + 0.5;
       h.addDeck({ id: 'rb_climb', path, ps, hw: C.hw, yAt: C.walk, yAtO: C.walkO, bb: [Math.min(...xs) - m, Math.max(...xs) + m, Math.min(...zs) - m, Math.max(...zs) + m], x: C.at(C.L / 2)[0], z: C.at(C.L / 2)[1], y: C.walk(C.L / 2) });
       // Match both solid landing slabs edge-to-edge, including under the wall corners.
-      // Keep the first half-tread overlap, which prevents a step at the first nosing.
       for (const [i, slab] of climbLandingSlabs().entries()) {
         const { x, z, hw, hl, yaw } = slab, c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
         const hx = c * hw + s * hl, hz = s * hw + c * hl;
-        h.addDeck({ id: i ? 'rb_climb_rim' : 'rb_climb_land', ...slab, hl: hl + (i ? 0 : C.d / 2), y: Y,
+        h.addDeck({ id: i ? 'rb_climb_rim' : 'rb_climb_land', ...slab, y: Y,
           editFloor: [x - hx, x + hx, z - hz, z + hz] });
       }
     } else { const last = ST[ST.length - 1]; last.y1 = H(last.x1, last.z1) + 0.03;
@@ -449,6 +455,7 @@ export default {
     for (const [x, z] of LAMPS) if(!clearCastleDressing(x,z)) h.addCirc(x, z, 0.3);
     for (const p of wallDress(H).pil) h.addBox(p.x, p.z, 0.62, 1.0, p.yaw);   // [v220] the pilasters on the walls' outer faces
     if (RBB_ON && CLIMB.bedEnd) { const b = CLIMB.bedEnd; h.addBox(b.x + 0.25, (b.z0 + b.z1) / 2, 0.5, b.z1 - b.z0 + 0.6, 0); }   // [stairs2] the planted bed's open end: you can't walk into the wedge
+    if(COURT_ON)for(const [x,z] of courtSeats)h.addBox(x,z,5.38,.9,0,{y0:Y,y1:Y+1.1});
     for (const b of BENCHES) h.addBox(b.x, b.z, 2.0, 0.7, b.yaw);
     for (const [x, z] of PLANTERS) h.addBox(x, z, 1.6, 1.6, 0);
     for (const t of [0, 1]) { const [x, z] = along(t), cs = Math.cos(HB.yaw), sn = Math.sin(HB.yaw); for (const s of [-1, 1]) h.addBox(x + cs * s * 3.25 - sn * (t ? -0.6 : 0.6), z - sn * s * 3.25 - cs * (t ? -0.6 : 0.6), 1.5, 1.5, HB.yaw); }
@@ -480,12 +487,17 @@ export default {
     for (const [dx, dy] of [[-1.1, 0.36], [-0.35, 0.18]]) SB('step', box(0.8, 0.5, RBB_ON ? WEST_HW * 2 : PZ1 - PZ0), 0xd2c9b6, M(PX0 + dx, Y - dy - 0.25, RBB_ON ? CZ : (PZ0 + PZ1) / 2), false);   // the two broad steps on the town side (walk = the ramp)
     // deck: a slab whose top is the walk height; cobble field (the library's cobble layer), dressed-stone border band, a paved ring round the fountain
     SB('deck', box(PX1 - PX0, 0.5, PZ1 - PZ0), 0x9f9585, M(CX, Y - 0.25, (PZ0 + PZ1) / 2), false);
-    for (const [x0, x1, z0, z1] of [[PX0, PX1, PZ0, PZ0 + 0.9], [PX0, PX1, PZ1 - 0.9, PZ1], [PX0, PX0 + 0.9, PZ0, PZ1], [PX1 - 0.9, PX1, PZ0, PZ1]])
-      SB('border', box(x1 - x0, 0.06, z1 - z0), 0xd2c9b6, M((x0 + x1) / 2, Y + 0.005, (z0 + z1) / 2), false);
-    yield;
-    W(ks, new THREE.CylinderGeometry(RB2.r, RB2.r, 0.05, 48), 0xc8bda7, M(CX, Y + (COURT_ON ? -.07 : .01), CZ), false);
-    for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2; W(ks, box(0.06, 0.06, RB2.r - FOUNTAIN.basinR - 0.3), 0x8f8676, M(CX + Math.sin(a) * (RB2.r + FOUNTAIN.basinR) / 2, Y + (COURT_ON ? -.07 : .02), CZ + Math.cos(a) * (RB2.r + FOUNTAIN.basinR) / 2, a), false); }
-    for (let i = 0; i < 48; i++) { const a = (i + 0.5) / 48 * Math.PI * 2; W(ks, box(0.42, 0.14, 1.28), 0x8a837a, M(CX + Math.sin(a) * (RB2.r + 0.2), Y + (COURT_ON ? -.1 : .07), CZ + Math.cos(a) * (RB2.r + 0.2), a + Math.PI / 2), false); }
+    // Keep editor identities stable while retiring the old cross-lapped
+    // frame and hidden ring. The new compass is a single surface.
+    if(COURT_ON)ks.pn+=4+1+32+48;
+    else {
+      for (const [x0, x1, z0, z1] of [[PX0, PX1, PZ0, PZ0 + 0.9], [PX0, PX1, PZ1 - 0.9, PZ1], [PX0, PX0 + 0.9, PZ0, PZ1], [PX1 - 0.9, PX1, PZ0, PZ1]])
+        SB('border', box(x1 - x0, 0.06, z1 - z0), 0xd2c9b6, M((x0 + x1) / 2, Y + 0.005, (z0 + z1) / 2), false);
+      yield;
+      W(ks, new THREE.CylinderGeometry(RB2.r, RB2.r, 0.05, 48), 0xc8bda7, M(CX, Y + (COURT_ON ? -.07 : .01), CZ), false);
+      for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2; W(ks, box(0.06, 0.06, RB2.r - FOUNTAIN.basinR - 0.3), 0x8f8676, M(CX + Math.sin(a) * (RB2.r + FOUNTAIN.basinR) / 2, Y + (COURT_ON ? -.07 : .02), CZ + Math.cos(a) * (RB2.r + FOUNTAIN.basinR) / 2, a), false); }
+      for (let i = 0; i < 48; i++) { const a = (i + 0.5) / 48 * Math.PI * 2; W(ks, box(0.42, 0.14, 1.28), 0x8a837a, M(CX + Math.sin(a) * (RB2.r + 0.2), Y + (COURT_ON ? -.1 : .07), CZ + Math.cos(a) * (RB2.r + 0.2), a + Math.PI / 2), false); }
+    }
     yield;
     const kfo = new Kit(); if(!COURT_ON){   // the stone fountain on its own kit: swapped for the Blender model (rb_fountain.glb) once that has loaded
     // ---- the fountain: a broad octagonal basin with a thick rim, a carved pedestal, two bowls, a gilded finial
@@ -519,7 +531,7 @@ export default {
       for (let j = 0; j < n; j++) { const t = (j + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, top = walkY(x, z) + 0.9, g = gmin(x, z, 0.8) - 0.3, hh = top - g;
         SB('parapet', box(0.5, hh, L / n + 0.02), j % 3 ? 0xb9b2a6 : 0xb0a99c, M(x, g + hh / 2, z, yaw), j % 2 === 0); SB('parapet', box(0.66, 0.12, L / n + 0.04), 0xd2c9b6, M(x, top + 0.06, z, yaw), false); } }
     yield;
-    if (RBB_ON) buildClimb({ SB, W, k, H, gmin, lampAt: lamp, low });
+    if (RBB_ON) buildClimb({ SB, W, k, H, gmin, lampAt: lamp, low, ks });
     yield;
     if (RBB_ON) { const D = wallDress(H);   // [v220] the walls' outer faces: plinth, string course, pilasters (+ caps, lanterns), ivy + shrubs in the bays
       for (const p of D.plinth) SB('plinth', box(0.22, 0.75, p.l), 0x8a837a, M(p.x, p.g + 0.12, p.z, p.yaw), false);
@@ -559,9 +571,15 @@ export default {
       for (let x=-419,i=0;x<-396;x+=2.6,i++) if (!low || i%2===0) k.pn+=5;
       // the castle approach: a dressed-flag runner across the paving from the fountain court to the fort stair (flush with the border band)
       { const ex = -434, ez = PZ1 - 0.9, L0 = Math.hypot(ex - CX, ez - CZ), ux = (ex - CX) / L0, uz = (ez - CZ) / L0, yaw = Math.atan2(ux, uz), ax = Math.cos(yaw), az = -Math.sin(yaw), s0 = RB2.r + 0.45;
-        const n = Math.max(2, Math.floor((L0 - s0) / 0.55)); for (let i = 0; i < n; i++) { const sc = s0 + (i + 0.5) * (L0 - s0) / n; for (let j = -1; j <= 1; j++) { const o = j * 1.1 + (i % 2 ? 0.28 : -0.28) * (j === 0 ? 0 : 1), x = CX + ux * sc + ax * o, z = CZ + uz * sc + az * o;
+        const n = Math.max(2, Math.floor((L0 - s0) / 0.55));
+        // The old diagonal cut through the new north runner. Keep editor slots only.
+        if(COURT_ON)ks.pn+=3*n+2;
+        else {
+          for (let i = 0; i < n; i++) { const sc = s0 + (i + 0.5) * (L0 - s0) / n; for (let j = -1; j <= 1; j++) { const o = j * 1.1 + (i % 2 ? 0.28 : -0.28) * (j === 0 ? 0 : 1), x = CX + ux * sc + ax * o, z = CZ + uz * sc + az * o;
           SB('runner', box(1.04, 0.06, (L0 - s0) / n - 0.05), [0xd2c9b6, 0xc8bda7, 0xbfb39c][(i + j + 3) % 3], M(x, Y + 0.005, z, yaw), false); } }
-        for (const sd of [-1, 1]) SB('runner', box(0.16, 0.06, L0 - s0), 0x8a837a, M(CX + ux * (s0 + L0) / 2 + ax * sd * 1.75, Y + 0.006, CZ + uz * (s0 + L0) / 2 + az * sd * 1.75, yaw), false); } }
+        for (const sd of [-1, 1]) SB('runner', box(0.16, 0.06, L0 - s0), 0x8a837a, M(CX + ux * (s0 + L0) / 2 + ax * sd * 1.75, Y + 0.006, CZ + uz * (s0 + L0) / 2 + az * sd * 1.75, yaw), false); }
+        }
+      }
     yield;
     // ---- the stairs: one solid stone tread per 0.2 m rise down to the ground (masonry under it), landings = paved slabs; a lamp at each landing
     if (!RBB_ON) for (const s of ST) { const ux = Math.sin(s.yaw), uz = Math.cos(s.yaw), drop = s.y0 - s.y1, n = s.flat ? 1 : Math.max(2, Math.round(drop / 0.2)), d = s.L / n;
@@ -577,12 +595,28 @@ export default {
       if (i % 2) k.add(jitter(new THREE.IcosahedronGeometry(r * 0.8, 0), 0.3, i + 1), 0x4e8a34, { m: M(x + 0.8, g + r * 0.35, z - 0.5, i), outline: false }); }
     yield;
     // ---- RIGHT: the castle approach: a paved apron to the fort stair foot, lanterns, two banners on tall poles flanking the stair
-    { const { x0, x1, z0, z1 } = CASTLE, cx = (x0 + x1) / 2; SB('apron', box(x1 - x0, 0.3, z1 - z0), 0x9f9585, M(cx, Y - 0.15 + 0.05, (z0 + z1) / 2), false);
-      for (let i = 0, n = 6; i < n; i++) SB('apron', box(x1 - x0 - 0.2, 0.06, (z1 - z0) / n - 0.06), i % 2 ? 0xc8bda7 : 0xb3a993, M(cx, Y + 0.03 + 0.1 * (i + 0.5) / n, z0 + (z1 - z0) * (i + 0.5) / n), false);
+    { const { x0, x1, z0, z1 } = CASTLE, cx = (x0 + x1) / 2;
+      if (COLISEUM_ON) {
+        // Keep the plaza and the complete fork on one level. The legacy
+        // six caps climbed 15 cm across a flat walking surface.
+        k.detail('castle_apron', () => buildCastleApron(k, low, CASTLE, Y));
+        ks.pn += 7;
+      } else {
+        SB('apron', box(x1 - x0, 0.3, z1 - z0), 0x9f9585, M(cx, Y - 0.15 + 0.05, (z0 + z1) / 2), false);
+        for (let i = 0, n = 6; i < n; i++) SB('apron', box(x1 - x0 - 0.2, 0.06, (z1 - z0) / n - 0.06), i % 2 ? 0xc8bda7 : 0xb3a993, M(cx, Y + 0.03 + 0.1 * (i + 0.5) / n, z0 + (z1 - z0) * (i + 0.5) / n), false);
+      }
       lamp(x1 + 0.6, H(x1 + 0.6, z0 + 0.8), z0 + 0.8);
       for (const bx of [-437.4, -430.6]) { const bz = -69.8, g = H(bx, bz); W(k, box(0.6, 0.4, 0.6), 0xb0a99c, M(bx, g + 0.2, bz)); W(k, cyl(0.07, 0.09, 6.2, 6), C.IRON, M(bx, g + 3.3, bz));
-        W(k, box(0.06, 0.06, 1.3), C.IRON, M(bx, g + 6.2, bz - 0.65), false); W(k, box(0.08, 2.4, 1.2), COURT_ON ? courtPalette.slate : 0xd8322f, M(bx, g + 4.9, bz - 0.7), false); W(k, box(0.09, 0.5, 0.5), C.GOLD, M(bx, g + 5.2, bz - 0.7), false);
-        W(k, new THREE.ConeGeometry(0.6, 0.6, 3), COURT_ON ? courtPalette.slate : 0xd8322f, M(bx, g + 3.5, bz - 0.7, 0, 0, Math.PI), false); W(k, new THREE.SphereGeometry(0.12, 8, 6), C.GOLD, M(bx, g + 6.45, bz), false); } }
+        W(k, box(0.06, 0.06, 1.3), C.IRON, M(bx, g + 6.2, bz - 0.65), false);
+        if(COURT_ON){
+          k.detail('court_flag_'+bx,()=>yardFlag(k,bx,bz,g,low));
+          k.pn+=3;
+        }else{
+          W(k,box(.08,2.4,1.2),0xd8322f,M(bx,g+4.9,bz-.7),false);
+          W(k,box(.09,.5,.5),C.GOLD,M(bx,g+5.2,bz-.7),false);
+          W(k,new THREE.ConeGeometry(.6,.6,3),0xd8322f,M(bx,g+3.5,bz-.7,0,0,Math.PI),false);
+        }
+        W(k, new THREE.SphereGeometry(0.12, 8, 6), C.GOLD, M(bx, g + 6.45, bz), false); } }
     yield;
     // castle stair foot: two gate piers with iron braziers, planters, and up the stair a lantern + a red banner on each parapet every 6 m
     const fireSpots = [];
@@ -672,13 +706,16 @@ export default {
         k.add(jitter(new THREE.IcosahedronGeometry(r, 0), 0.15, z * s), 0x3f7d2c, { m: M(x, g + r * 0.7, z, 0, 0, 0, [1, 0.85, 1.5]), outline: false });
         if (Math.round(z) % 3 === 0) bloomClump(k, x, g + r * 1.35 - 0.102, z, Math.round((z) * 7 + (x) * 3), 1.00, low); }
       for (const [x, z] of [[-439, -71.5], [-429, -71.5]]) { if(clearCastleDressing(x,z)) continue; const g = H(x, z); W(k, cyl(0.55, 0.65, 0.7, 8), 0xb0a99c, M(x, g + 0.35, z)); k.add(new THREE.SphereGeometry(0.85, 10, 8), 0x3f7d2c, { m: M(x, g + 1.5, z), outline: false }); k.add(new THREE.SphereGeometry(0.55, 10, 8), 0x4e8a34, { m: M(x, g + 2.6, z), outline: false }); }
-      // the plaza: a paved compass rose in the fountain ring's apron (flush inlay) + four tall twin-lantern standards on the corners
-      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, L = i % 2 ? 2.2 : 3.6, r0 = RB2.r + 0.6;
-        W(k, seatPlazaInlay(box(i % 2 ? 0.45 : 0.7, 0.01, L), M(CX + Math.sin(a) * (r0 + L / 2), Y + 0.01, CZ + Math.cos(a) * (r0 + L / 2), a)), i % 2 ? 0xd2c9b6 : 0x8f6a3a, M(), false); }
-      // [hilltop] the roundabout: an outer kerb ring + a second paved band (r 11.5 -> 14), 8 dark radial setts: reads as a roundabout from the street
-      W(k, seatPlazaInlay(new THREE.CylinderGeometry(14, 14, 0.02, 56), M(CX, Y + 0.005, CZ)), 0xc8bda7, M(), false); // shared stone -> cobble library layer, not untagged flat tan
-      for (let i = 0; i < 64; i++) { const a = (i + 0.5) / 64 * Math.PI * 2; W(k, seatPlazaInlay(box(0.5, 0.03, 1.45), M(CX + Math.sin(a) * 14.1, Y + 0.01, CZ + Math.cos(a) * 14.1, a + Math.PI / 2)), 0x8a837a, M(), false); }
-      for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; W(k, seatPlazaInlay(box(0.22, 0.01, 2.3), M(CX + Math.sin(a) * 12.75, Y + 0.03, CZ + Math.cos(a) * 12.75, a)), 0x8a837a, M(), false); }
+      if(COURT_ON)k.pn+=8+1+64+16;
+      else {
+        // the plaza: a paved compass rose in the fountain ring's apron (flush inlay) + four tall twin-lantern standards on the corners
+        for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, L = i % 2 ? 2.2 : 3.6, r0 = RB2.r + 0.6;
+          W(k, seatPlazaInlay(box(i % 2 ? 0.45 : 0.7, 0.01, L), M(CX + Math.sin(a) * (r0 + L / 2), Y + 0.01, CZ + Math.cos(a) * (r0 + L / 2), a)), i % 2 ? 0xd2c9b6 : 0x8f6a3a, M(), false); }
+        // [hilltop] the roundabout: an outer kerb ring + a second paved band (r 11.5 -> 14), 8 dark radial setts: reads as a roundabout from the street
+        W(k, seatPlazaInlay(new THREE.CylinderGeometry(14, 14, 0.02, 56), M(CX, Y + 0.005, CZ)), 0xc8bda7, M(), false); // shared stone -> cobble library layer, not untagged flat tan
+        for (let i = 0; i < 64; i++) { const a = (i + 0.5) / 64 * Math.PI * 2; W(k, seatPlazaInlay(box(0.5, 0.03, 1.45), M(CX + Math.sin(a) * 14.1, Y + 0.01, CZ + Math.cos(a) * 14.1, a + Math.PI / 2)), 0x8a837a, M(), false); }
+        for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; W(k, seatPlazaInlay(box(0.22, 0.01, 2.3), M(CX + Math.sin(a) * 12.75, Y + 0.03, CZ + Math.cos(a) * 12.75, a)), 0x8a837a, M(), false); }
+      }
       // The Climb already joins the cottage fork's terrain cobbles. The old
       // straight flag-box ribbon cut across the real bend and sat above it.
       // Keep its old editor slots, masonry newels, and lamp anchors.
@@ -784,17 +821,11 @@ export default {
       W(k,box(.5,top-base,run+.03),COURT_ON?courtPalette.ashlar:0xb9b2a6,m,false);
       W(k,box(.66,.18,run+.07),COURT_ON?courtPalette.coping:0xd2c9b6,M(w.x,top-.04,z),false);
     });
+    if(COURT_ON)k.detail('compass_court',()=>buildCourtDetails(k,low,RB2,CLIMB,FS,GPIERS));
     near.add(k.build(MATS, OUT));
     if(COURT_ON){
-      // Wayfinding is a flush inlay, not an extra object in the walking lane. It leads to the
-      // first nosing, and is visible on the return through the existing Climb opening.
-      const stepInk=new Kit(), n=low?4:7;
-      for(let i=0;i<n;i++){
-        const s=-3.35+(i+.5)*3.35/n,[x,z]=CLIMB.at(s);
-        const a=CLIMB.yawAt(s);
-        for(const o of [-1.55,1.55])W(stepInk,box(.13,.012,3.35/n-.034),courtPalette.slate,M(x+Math.cos(a)*o,Y+.043,z-Math.sin(a)*o,a),false);
-      }
-      for(const side of [-1,1])W(stepInk,box(.13,.012,1.62),courtPalette.slate,M(-431+side*1.23,Y+.043,-96.88),false);
+      const stepInk=new Kit();
+      stepInk.detail('climb_guide_compass',()=>buildClimbInlay(stepInk,low,CLIMB,Y));
       const stairGuide=stepInk.build(MATS,OUT);stairGuide.name='rb_climb_flush_guide';near.add(stairGuide);
     }
     const deck = bk.build(MATS, OUT); const sway = new THREE.Group(); sway.add(deck); near.add(sway);
@@ -902,8 +933,8 @@ function climbVerge(k,H,x,z,seed,low) {
 }
 // [stairs2] the curved Pirates' Climb (RBB_ON): treads, landing, walls + coping along the curve, the planted bed, lantern piers. Structural stone
 // goes through SB (recorded for the Blender bake: rb_plaza_layout.json), soil / plants / lanterns on the plain kit.
-function buildClimb({ SB, W, k, H, gmin, lampAt, low }) {
-  const C = CLIMB, T0 = [Math.sin(C.a0), Math.cos(C.a0)], A0 = [Math.cos(C.a0), -Math.sin(C.a0)], [x0, z0] = C.at(0);
+function buildClimb({ SB, k, H, gmin, low, ks }) {
+  const C = CLIMB;
   const samp = []; for (let s = -C.back - 1; s <= C.L; s += 0.2) samp.push([s, ...C.at(s)]);
   const sNear = (x, z) => { let b = 1e18, bs = 0; for (const [s, px, pz] of samp) { const d = (px - x) ** 2 + (pz - z) ** 2; if (d < b) { b = d; bs = s; } } return bs; };
   const offOf = (x, z, s) => { const [px, pz] = C.at(s), a = C.yawAt(s); return Math.max(-C.wall, Math.min(C.wall, (x - px) * Math.cos(a) - (z - pz) * Math.sin(a))); };
@@ -916,30 +947,30 @@ function buildClimb({ SB, W, k, H, gmin, lampAt, low }) {
       const h = Math.max(0.6, LY - g);
       SB('landing', box(2 * hw, h, 2 * hl), 0x9f9585, M(x, LY - h / 2, z, yaw), false);
     } }
-  // the treads: one solid stone block per riser (down to the ground: the flight stands on masonry where the hill falls away) + a dressed cap whose
-  // top IS the walk height at the tread centre (CLIMB.walk); blocks run under both walls (no gap at the wall foot) and back under the tread above
-  for (let i = 0; i < C.n; i++) { const sc = (i + 0.5) * C.d, top = C.y0 - C.rise * (i + 1), yaw = C.yawAt(sc), [bx, bz] = C.at(sc - C.d / 4);
-    let g = 1e9; const rl = C.roll(sc), lo = top - Math.abs(rl) * (C.wall + 0.25);
-    for (const o of [-C.wall - 0.25, -C.hw, 0, C.hw, C.wall + 0.25]) g = Math.min(g, H(...C.side(sc, o)) - 0.4); const hh = Math.max(0.3, lo - 0.06 - g);
-    SB('tread', box(C.wall * 2 + 0.5, hh, C.d * 1.5), i % 2 ? 0xb9b2a6 : 0xb0a99c, M(bx, lo - 0.06 - hh / 2, bz, yaw), i % 3 === 0);
-    const [cx, cz] = C.at(sc + 0.015); SB('tread_cap', box(C.hw * 2 + 0.04, 0.06, C.d + 0.03), 0xd2c9b6, M(cx, top - 0.03, cz, yaw, 0, Math.atan(rl)), false);
-    if (rl) SB('tread', box(C.hw * 2 + 0.04, Math.abs(rl) * C.hw * 2 + 0.02, C.d + 0.03), i % 2 ? 0xb9b2a6 : 0xb0a99c, M(cx, top - 0.06 - (Math.abs(rl) * C.hw * 2 + 0.02) / 2, cz, yaw, 0, Math.atan(rl)), false); }   // (the rolled treads: a riser block under the tilted cap)
-  // walls: short upright blocks (top = the lower end's coping line) under a pitched coping that follows the walk line + 0.9 m: one smooth sloping
-  // rail along the curve, its inner face flush with the tread ends (the blocks overlap the treads: no slot)
-  for (const pl of WALLS) for (let i = 1; i < pl.length; i++) { const [ax, az] = pl[i - 1], [bx, bz] = pl[i], L = Math.hypot(bx - ax, bz - az); if (L < 1e-3) continue;
-    const flat = Math.abs(wTop(ax, az) - wTop(bx, bz)) < 1e-3 && Math.abs(wTop((ax + bx) / 2, (az + bz) / 2) - wTop(ax, az)) < 1e-3, n = Math.max(1, Math.ceil(L / (flat ? 4 : 0.75))), yaw = Math.atan2(bx - ax, bz - az);   // level runs: 4 m blocks; sloping: 0.75 m
-    for (let j = 0; j < n; j++) { const pa = [ax + (bx - ax) * j / n, az + (bz - az) * j / n], pb = [ax + (bx - ax) * (j + 1) / n, az + (bz - az) * (j + 1) / n], l = L / n,
-        ta = wTop(...pa), tb = wTop(...pb), x = (pa[0] + pb[0]) / 2, z = (pa[1] + pb[1]) / 2, lo = Math.min(ta, tb), g = Math.min(ground(...pa, 0.6), ground(...pb, 0.6)) + 0.1, hh = Math.max(0.3, lo - g);
-      SB('cwall', box(0.5, hh, l + 0.03), (i + j) % 3 ? 0xb9b2a6 : 0xb0a99c, M(x, g + hh / 2, z, yaw), (i + j) % 2 === 0);   // (cwall: plain ashlar in the bake, no drip lips stepping under the pitched coping)
-      SB('coping', box(0.66, 0.42, l + 0.05), 0xd2c9b6, M(x, (ta + tb) / 2 + 0.06 - 0.21, z, yaw, Math.atan2(ta - tb, l)), false); } }
-  // lantern piers flanking the top + the foot of the flight (the lanterns of the old landing), small lanterns on the coping at the thirds
-  const pier = (s, o) => { const [x, z] = s === 0 ? climbHeadPier(Math.sign(o)) : C.side(s, o), y = (s <= 0 ? Y : C.walkO(s, o)) + 1.25, g = ground(x, z, 0.6) + 0.1, a = C.yawAt(s);
-    SB('gpier', box(0.86, y - g, 0.86), 0xb9b2a6, M(x, (y + g) / 2, z, a)); SB('gpier', box(1.02, 0.14, 1.02), 0xd2c9b6, M(x, y + 0.07, z, a), false);
-    W(k, cyl(0.05, 0.06, 0.35, 5), C2.IRON, M(x, y + 0.31, z), false); W(k, box(0.42, 0.52, 0.42), 0x2b2f36, M(x, y + 0.74, z, a)); W(k, box(0.3, 0.4, 0.44), 0xffd27a, M(x, y + 0.74, z, a), false); W(k, box(0.44, 0.4, 0.3), 0xffd27a, M(x, y + 0.74, z, a), false);
-    W(k, cyl(0.02, 0.33, 0.24, 4), C2.IRON, M(x, y + 1.1, z, a + Math.PI / 4), false); };
-  for (const o of [-C.wall, C.wall]) { pier(0, o); pier(C.L, o); }
-  for (const f of [1 / 3, 2 / 3]) for (const o of [-C.wall, C.wall]) { const s = C.L * f, [x, z] = C.side(s, o), y = C.walkO(s, o) + 0.96 + 0.06;
-    W(k, box(0.3, 0.36, 0.3), 0x2b2f36, M(x, y + 0.2, z), false); W(k, box(0.22, 0.28, 0.32), 0xffd27a, M(x, y + 0.2, z), false); W(k, box(0.32, 0.28, 0.22), 0xffd27a, M(x, y + 0.2, z), false); }
+  // Shared radial sections replace the overlapping boxes on this curve.
+  k.detail('cottage_climb',()=>buildCottageClimb({ k, C, walls:WALLS, H, low }));
+  // Preserve the numeric editor slots used by the old tread solids,
+  // coping blocks, four structural newels and eight lantern assemblies.
+  if (ks) {
+    ks.pn += 8 + 2*C.n;
+    for(let i=0;i<C.n;i++)if(C.roll((i+.5)*C.d))ks.pn++;
+    // Slot counts must follow the old pre-easing stair-height profile,
+    // not the new walk curve. Otherwise formerly sloped wall segments
+    // merge into longer slots and all following bridge IDs shift.
+    const legacyTop=(x,z)=>{
+      if(x>=PX0-.6&&x<=PX1+.6&&z>=PZ0-.6)return Y+.9;
+      const q=Math.max(0,sNear(x,z));
+      return Math.max(C.yE,Math.min(C.y0,C.y0-C.rise*(q/C.d+.5)))+C.roll(q)*offOf(x,z,q)+.9;
+    };
+    for(const line of WALLS)for(let i=1;i<line.length;i++){
+      const [ax,az]=line[i-1],[bx,bz]=line[i],len=Math.hypot(bx-ax,bz-az);
+      if(len<.001)continue;
+      const start=legacyTop(ax,az);
+      const flat=Math.abs(start-legacyTop(bx,bz))<.001 && Math.abs(start-legacyTop((ax+bx)/2,(az+bz)/2))<.001;
+      ks.pn+=2*Math.ceil(len/(flat?4:.75));
+    }
+  }
+  k.pn += 4*5 + 4*3;
   // the planted bed in the wedge between the plaza's S wall and the Climb's inner wall (a raised bank of soil + shrubs just under the stair's coping)
   for (const b of C.bed) { b.top = Math.min(Y - 0.25, wTop(b.x, b.z0 - 0.3) - 0.14); const g = ground(b.x, (b.z0 + b.z1) / 2, 0.8) + 0.1, hh = Math.max(0.3, b.top - g);
     SB('retain', box(0.52, hh, b.z1 - b.z0 + 0.04), 0xb0a99c, M(b.x, g + hh / 2, (b.z0 + b.z1) / 2), false);
