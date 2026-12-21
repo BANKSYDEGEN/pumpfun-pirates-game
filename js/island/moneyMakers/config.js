@@ -106,6 +106,23 @@ export function stillState(t0, now = Date.now(), brewS = STILL.brewS) {
 }
 export const COTTAGE_IDS = ['balcony', 'dormer', 'gabled', 'garden'];
 
+// Coordinates are foot-world metres. The factory uses the original
+// production order per land cottage, never a separate timer or payout.
+export const RUM_WORKS = Object.freeze({ x: 110, z: -315.7, r: 2.35 });
+// The same location check guards opening, switching, and any production or
+// collection click, including a panel left open while walking away.
+export function atRumWorks(site, actor, onFoot, inHouse, down, ground) {
+  if (!site || !actor || !onFoot || inHouse || down) return false;
+  return Math.hypot(actor.x-site.x,actor.z-site.z)<=site.r &&
+    Math.abs(actor.y-ground(site.x,site.z))<2.5;
+}
+export function rumOrders(owns, timers, now = Date.now()) {
+  const priority = {ready: 0, brewing: 1, idle: 2};
+  return COTTAGE_IDS.filter(id => owns(id))
+    .map(id => ({id, ...stillState(timers[`still:${id}`]?.t0, now)}))
+    .sort((a,b) => priority[a.phase]-priority[b.phase] || a.left-b.left);
+}
+
 // ---------------- daily caps the server also enforces (053 pvp_isl_daily) ----------------
 // gold caps per payout kind / day, item caps per gathered-goods source / day
 export const DAY_CAPS = { contract: CONTRACTS.reduce((a, c) => a + c.gold, 0), horde: hordeDayCap(), crate: CRATE.perDay * crateGold('cutthroat') };

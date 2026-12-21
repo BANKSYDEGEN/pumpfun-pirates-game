@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v874'; // Deck crew performance and musket arm clearance.
+const VERSION = 'pfp-v875'; // Gallows Valley, frontier and factory brewing.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -122,6 +122,12 @@ const SHELL = [
   "./js/seaLife.js", "./js/fishForms.js", "./js/marineForms.js", "./js/whaleForms.js", "./js/swimRig.js", "./js/breachSpray.js",
   "./js/coastalRig.js", "./js/coastalSwim.js", "./js/turtleForm.js", "./js/stingrayForm.js",
   "./js/island/gallowsLookout.js",
+  "./js/island/areas/frontierSurface.js",
+  "./js/island/areas/mossbeard.js",
+  "./js/island/areas/mossbeardOutpost.js",
+  "./js/island/areas/rumValley.js",
+  "./js/island/areas/rumWorks.js",
+  "./js/island/areas/sunkenRuins.js",
   "./js/preloadList.js", // [v330 perf] generated harbor module list (main.js imports it)
   "./js/onfoot/coliseumSpectators.js",
   "./js/onfoot/combatFeedback.js", "./js/captainChart.js", "./js/dock/ambientLocation.js",
@@ -250,7 +256,6 @@ const SHELL = [
   "./js/island/hillStreet.js", // [Timothy] Blender hill street loader
   "./js/island/terrainEdit.js", // [v183] owner build mode (terrain tools)
   "./js/island/libTex.js", // [Timothy] shared material library (KTX2 array + triplanar)
-  "./js/island/d2Blender.js", // [v185] D2 Jungle Ruins Blender loader
   "./js/island/hillShops.js", // [Timothy] hill street shop data (RENTABLE_SHOPS)
   "./js/island/harbor.js",
   "./js/island/kit.js",
@@ -552,7 +557,6 @@ const ASSETS = [
   "./assets/island/hill_sword_shop_low.glb",
   "./assets/island/hill_musket_shop_low.glb",
   "./assets/island/hill_big_shop_low.glb",
-  "./assets/island/d2_jungle_low.glb",
   "./assets/island/docks.glb",
   "./assets/island/docks_low.glb",
   "./assets/island/battery.glb",

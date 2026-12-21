@@ -321,7 +321,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       // does not admit isl: keys. This is only a hint, not a transfer action.
       if (isIsl(s) && (s.info.src === 'plot' || s.info.src === 'still')) {
         const use = s.info.src === 'plot'
-          ? 'Bring 2 Island Cane and 1 Island Spices to your cottage still, or sell extras at the Treasure Trader.'
+          ? 'Bring 2 Island Cane and 1 Island Spices to Gallows Rum Works, or sell extras at the Treasure Trader.'
           : 'Sell at the Harbor Rum Export Stall or the Treasure Trader.';
         note += `<small class="iv-note">Keep this in your backpack for now. Cottage and ship chests don’t accept it. ${use}</small>`;
       }

@@ -41,7 +41,7 @@ import { TREE_STYLE, trunkSize, trunkOverlaps, firstTrunkHit, removeTreesIn } fr
 import { buildLighthouse, tickLighthouse } from '../lighthouseKit.js';
 import { RBB_ON } from './areas/hillRound.js';
 import { inPlateauHub, retirePlateauTrace } from './plateauHub.js';
-import { addGallowsLookout, gallowsGrade, gallowsSurface, gallowsTrailZ } from './gallowsLookout.js';
+import { gallowsGrade, gallowsSurface, gallowsTrailZ } from './gallowsLookout.js';
 import { RIVER_FX, riverMouthAt, riverSurfaceY } from './riverWater.js';
 import { GROTTO } from './areas/lagoon.js';
 import { SUMMIT, summitPath, summitDistance, summitRect, summitWaterAt, basinHeight, inSummit } from './summit.js';
@@ -74,7 +74,7 @@ export const LAKE = { x: -205, z: -130, r: 58, y: 20 };                         
 const RIVER = [[-205, -130], [-120, -96], [-30, -86], [20, -82], [100, -60], [200, -48], [320, -70], [430, -62], [520, -60]];
 const FALLS_CLIFF = { x: -212, z: -236, h: 48, s: 2200 };
 const PEAK = { x: 90, z: 250 };                                                                                   // the skull peak (summit)
-const GALLOWS_HILL = { x: 110, z: -320, h: 34, s: 2600 };
+
 // pirate trails: two closed loops (catmull-rom) + the main street feeds them at the town gate
 const GATE = townToWorld(STREET.x, STREET.z1);
 // [bridge-path-fix] BANKSY 6:56 PM "the draw bridge is still not accessible on either end": trail A used to dive into the river gorge
@@ -157,7 +157,6 @@ function rawH(x, z, sd) {
   h += (fbm(x * 0.006, z * 0.006) - 0.45) * 26 * sm(40, 150, t);                    // rolling jungle hills + valleys
   h += rangeH(x, z) * sm(18, 120, t);                                               // ranges stop short of most beaches (cliffs on the north rim)
   h += 34 * gauss(x, z, PEAK, 2400) * sm(0, 80, t);                                 // skull peak summit spike
-  h = Math.max(h, (GALLOWS_HILL.h + 18) * Math.min(1, 1.5 * gauss(x, z, GALLOWS_HILL, GALLOWS_HILL.s)));  // flat-topped gallows hill
   h += FALLS_CLIFF.h * Math.min(1, 1.4 * gauss(x, z, FALLS_CLIFF, FALLS_CLIFF.s));  // the cliff the falls drop off
   return h;
 }
@@ -279,7 +278,7 @@ function paveAt(q, x, z, d = PVg[q]) { if (d > PAVE.out) return 0; let w = 1 - (
     // the marked throat may share its paving; firing floors are still dirt.
     if (BA.near(lx, lz) && (!COTTAGE_FORK_PAINT.length || !inCottageFork(x,z) || BA.inRange(lx,lz))) return 0;
     w *= sm(CO.SWIM_COVE.bank + 0.1, CO.SWIM_COVE.bank + 0.5, CO.coveQ(lx, lz)); }
-  // Gallows Climb uses worn gravel/stone instead of blanket town cobbles.
+  // The valley road turns to worn gravel outside the still house.
   const [track] = gallowsSurface(x, z);
   return w * (1 - track * .93); }
 // A narrow road can disappear between two 8 m terrain samples. Rasterize the
@@ -514,8 +513,8 @@ if (COASTM) {
     }
   }
 }
-// Gallows grades are applied before saved terrain edits, inside two approach envelopes.
-// This is well clear of the hostile patrol's basin and does not stamp the ruin stage.
+// Gallows grades are applied before saved terrain edits, on the works floor and both approaches.
+// The patrol basin and the temple are outside this blend.
 for (let j=Math.max(0,Math.floor((-397-Z0)/G));j<=Math.min(NZ,Math.ceil((-274-Z0)/G));j++)
   for(let i=Math.max(0,Math.floor((25-X0)/G));i<=Math.min(NX,Math.ceil((203-X0)/G));i++){
     const q=IDX(i,j); Hg[q]=gallowsGrade(X0+i*G,Z0+j*G,Hg[q]);
@@ -2404,19 +2403,9 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
     for (let i = 0; i < 3; i++) barrel(k, M(cx - 2 + i * 1.4, H(cx - 2, cz + 2), cz + 2 + hash(i, 6)));
     for (let i = 0; i < 6; i++) W(k, jitter(new THREE.IcosahedronGeometry(0.35, 0), 0.2, i), 0x7d766e, 3, M(cx + Math.cos(i) * 1.1, cy + 0.15, cz + 6 + Math.sin(i) * 1.1), false); F.push({ x: cx, y: cy + 0.3, z: cz + 6, fire: true });
     addCirc(cx + 3.5, cz - 6, 3.5); addCirc(cx - 0.6, cz + 2.5, 2.2); }
-  // gallows hill: gallows on a plank stage, ruined stone keep walls with arches, fallen column drums, torches
-  KPG = 'gallows';
-  { const g = GALLOWS_HILL, y = H(g.x, g.z); poi('gallows', 'Gallows hill + ruins', g.x, g.z, { clear: 34 });
-    W(k, box(9, 1.2, 7), WOOD, 2, M(g.x, y + 0.6, g.z)); for (let i = 0; i < 3; i++) W(k, box(2.4, 0.25, 0.9), WOOD_L, 2, M(g.x, y + 0.25 + i * 0.35, g.z + 4 + i * -0.5), false);
-    for (const s of [-1, 1]) W(k, box(0.55, 6.5, 0.55), WOOD_D, 2, M(g.x + s * 3, y + 4.2, g.z)); W(k, box(7.4, 0.55, 0.55), WOOD_D, 2, M(g.x, y + 7.3, g.z));
-    W(k, box(0.4, 0.4, 2.2), WOOD_D, 2, M(g.x - 2.4, y + 6.6, g.z, 0, 0.7), false); W(k, new THREE.TorusGeometry(0.38, 0.07, 5, 10), 0xc9a36b, 12, M(g.x, y + 4.6, g.z), false); W(k, cyl(0.05, 0.05, 2.1, 4), 0xc9a36b, 12, M(g.x, y + 6.0, g.z), false);
-    addBox(g.x, g.z, 9.4, 7.4, 0);
-    for (let i = 0; i < 12; i++) { const a = i * 0.55 + 0.3, r = 16 + hash(i, 9) * 9, x = g.x + Math.cos(a) * r, z = g.z + Math.sin(a) * r, yy = H(x, z), hh = 2.5 + hash(i, 8) * 6;
-      if (i % 3 === 1) { W(k, cyl(0.9, 1.0, hh, 10), STONE, 11, M(x, yy + hh / 2 - 0.3, z)); W(k, box(2.3, 0.5, 2.3), STONE_D, 11, M(x, yy + 0.1, z), false); addCirc(x, z, 1.1); }
-      else if (i % 3 === 2) { W(k, cyl(0.9, 0.9, 1.8, 10), STONE, 11, M(x, yy + 0.8, z, a, 0, Math.PI / 2)); addCirc(x, z, 1.0); }
-      else { const wl = 7, g2 = box(wl, hh, 1.4); const P = g2.attributes.position; for (let v = 0; v < P.count; v++) if (P.getY(v) > 0) P.setY(v, P.getY(v) - hash(Math.round(P.getX(v) * 3), i) * hh * 0.5);
-        W(k, g2, STONE, 11, M(x, yy + hh / 2 - 0.4, z, a)); if (hh > 5) W(k, box(1.6, 2.6, 1.6), 0x2a2a2a, 0, M(x, yy + 1.2, z, a), false); addBox(x, z, wl, 1.6, a); } }
-    for (const s of [-1, 1]) torchPost(k, F, g.x + s * 5.5, y, g.z + 4.5); }
+  // Stable signal and quest anchor at the market entrance. The area
+  // loader streams the distillery separately from the permanent island kit.
+  poi('gallows', 'Gallows Rum Works', 110, -320, { clear: 34 });
   // Waterfall landmark (the decorative pool boulders are retired).
   KPG = 'falls';
   { const fx = FALLS_CLIFF.x + 6, fz = LAKE.z - LAKE.r + 2; poi('falls', 'Waterfall + lagoon', fx, fz, { clear: 30 });
@@ -2432,7 +2421,7 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
   KPG = 'trail';
   // trail torches every ~45 m (flames + lights)
   for (const path of Object.values(TRAILS)) { let acc = 0; for (let i = 1; i < path.length; i++) { acc += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); if (acc > 45) { acc = 0;
-    const [x, z] = path[i], dx = path[i][0] - path[i - 1][0], dz = path[i][1] - path[i - 1][1], n = Math.hypot(dx, dz) || 1, tx = x + dz / n * 3.2, tz = z - dx / n * 3.2; if (H(tx, tz) > 1 && !(path === TRAILS.A && A_DEAD([x, z])) && !(Math.abs(tx - ROPE_BRIDGE.c[0]) < 5 && tz > -106 && tz < -61)) {
+    const [x, z] = path[i], dx = path[i][0] - path[i - 1][0], dz = path[i][1] - path[i - 1][1], n = Math.hypot(dx, dz) || 1, tx = x + dz / n * 3.2, tz = z - dx / n * 3.2; if (H(tx, tz) > 1 && !(tx>90 && tx<132 && tz> -342 && tz< -297) && !(path === TRAILS.A && A_DEAD([x, z])) && !(Math.abs(tx - ROPE_BRIDGE.c[0]) < 5 && tz > -106 && tz < -61)) {
       const y=H(tx,tz), kitIdx=KP ? (KP.trail?.length || 0) : -1, first=k.pieces.length, flame=F.length;
       torchPost(k,F,tx,y,tz);
       if (path===TRAILS.B && (x>=60&&x<=145&&z>=85&&z<=158)) terrainTorches?.push({x:tx,z:tz,y,kitIdx,pieces:k.pieces.slice(first).map(p=>p.key),flame});
@@ -2440,7 +2429,6 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
   poi('gate', 'Town gate (trailhead A + B)', GATE[0], GATE[1]);
   registerAreas({ H, poi, addCirc, addBox, addDeck, addHighBridge: (b) => HIGH_BRIDGES.push(b), AREA_DECKS, collidersOff, INTERACT, TRAILS, GATE, STREET, townToWorld }); // [island-rework] eager part of each area (POIs keep the foliage clear)
   for (const [id, ty, up, d0, d1] of [['skullpeak', 14, 2.2, 45, 120], ['gallows', 4, 1.7, 45, 120], ['falls', LAKE.y + 12 - H(-206, -186), 1.7, 60, 150]]) { const q = FOOT_POIS.find(p => p.id === id); q.view = vantage(q, q.y + ty, up, d0, d1); q.ty = q.y + ty; }
-  addGallowsLookout({ H, addBox, addDeck, W, box, cyl, M, k, low });
   return k;
 }
 // one dig site's interactive chest (separate small mesh group so it can animate)

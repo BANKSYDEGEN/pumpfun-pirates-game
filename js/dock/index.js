@@ -845,7 +845,10 @@ export async function createDock(ctx) {
     if (walker.freeSwim.active) return;
     const pv = ctx.pvp(), t = game.t;
     if ((q.id === JUNGLE_CHEST_ID || q.src?.id === JUNGLE_CHEST_ID) && !jungleRun.canOpen(t)) { toast(JUNGLE_LOCK_NOTE,3200); return; }
-    if (story?.interact(q)) return; // [story-missions] TALK to a contact / the chapter's dig
+    if (story?.interact(q)) {
+      if (q.id === 'jungle_mossbeard' || q.src?.id === 'jungle_mossbeard') world.foot?.areas?.greetCaptain?.(t);
+      return;
+    }
     if (q.kind === 'idol_shard') { idolShards?.pick(q); return; } // [story-missions] today's map shard -> pfp-find (the server decides)
     if (q.mm) { mm?.interact(q); return; } // [v349 money-makers]
     const casinoGame = casinoInteract(q.src || q.kind); if (casinoGame) { openCasino(casinoGame); return; }

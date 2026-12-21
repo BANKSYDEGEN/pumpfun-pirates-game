@@ -29,9 +29,9 @@ const LIST_LEGACY = () => [
   ['battery', 'fort', 'CANNON HEADLAND', 'town', BATTERY.lx, BATTERY.lz, true],
   ...(COLISEUM_ON ? [['coliseum', 'fort', 'BLOODSTONE COLOSSEUM', 'town', (FOOT.lx0 + FOOT.lx1) / 2, (FOOT.lz0 + FOOT.lz1) / 2, true]] : [['sword_pit', 'battle', 'SWORD PIT', 'town', PIT.lx, PIT.lz, true]]),
   ['musket_range', 'battle', COLISEUM_ON ? 'MUSKET PRACTICE RANGE' : 'MUSKET RANGE', 'town', ...RANGE_CENTER, true],
-  ['ruin_steps', 'ruins', 'ANCIENT STEPS', 'foot', 106, -332, true],
+  ['ruin_steps', 'ruins', 'SUNKEN RUINS', 'foot', 45, -454, true],
   ['jungle_idols', 'idol', 'IDOL GROVE', 'foot', 69, -357, true],
-  ['mossbeard', 'camp', "MOSSBEARD'S OUTPOST", 'foot', TH.x - 4.5, TH.z + 9.5, true],
+  ['mossbeard', 'camp', "MOSSBEARD'S OUTPOST", 'foot', TH.x + 2.5, TH.z + 5.5, true],
 ].filter(Boolean).filter(r => Number.isFinite(r[4]) && Number.isFinite(r[5]));
 // Default: no shop rows that layout.interact / battle already register (pets, crew, sword, musket). Landmarks only.
 const LIST = () => [
@@ -42,9 +42,9 @@ const LIST = () => [
   ['battery', 'fort', 'CANNON HEADLAND', 'town', BATTERY.lx, BATTERY.lz, true],
   ...(COLISEUM_ON ? [['coliseum', 'fort', 'BLOODSTONE COLOSSEUM', 'town', (FOOT.lx0 + FOOT.lx1) / 2, (FOOT.lz0 + FOOT.lz1) / 2, true]] : [['sword_pit', 'battle', 'SWORD PIT', 'town', PIT.lx, PIT.lz, true]]),
   ['musket_range', 'battle', COLISEUM_ON ? 'MUSKET PRACTICE RANGE' : 'MUSKET RANGE', 'town', ...RANGE_CENTER, true],
-  ['ruin_steps', 'ruins', 'ANCIENT STEPS', 'foot', 106, -332, true],
+  ['ruin_steps', 'ruins', 'SUNKEN RUINS', 'foot', 45, -454, true],
   ['jungle_idols', 'idol', 'IDOL GROVE', 'foot', 69, -357, true],
-  ['mossbeard', 'camp', "MOSSBEARD'S OUTPOST", 'foot', TH.x - 4.5, TH.z + 9.5, true],
+  ['mossbeard', 'camp', "MOSSBEARD'S OUTPOST", 'foot', TH.x + 2.5, TH.z + 5.5, true],
   ...(CASINO_ON ? [['casino', 'casino', 'CASINO', 'town', CASINO_HALL.lx, CASINO_HALL.lz]] : []),   // one icon (its four tables register none)
 ].filter(r => Number.isFinite(r[4]) && Number.isFinite(r[5]));
 export function mapLandmarks(FM) {

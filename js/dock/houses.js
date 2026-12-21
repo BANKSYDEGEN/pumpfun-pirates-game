@@ -1130,7 +1130,6 @@ export function createHouses({
     interior.position.set(ox, oy, oz);
     scene.add(interior);
     if (isLandCottage(d.id) && isOwned(d.id)) applyCottageChart(interior, cottageChart.get(d.id));
-    try { globalThis.PFP_MM?.houseRoom?.(interior, d); } catch {} // [v349 money-makers] the copper rum still
     return { ox, oy, oz, tier };
   }
 
@@ -1764,7 +1763,6 @@ export function createHouses({
         const a = { label: 'OPEN STORAGE', key: 'E', primary: true, tag: 'chest' };
         return { label: a.label, key: a.key, primary: a.primary, tag: a.tag, a: { ...a }, b: null };
       }
-      if (spots.still && Math.hypot(spots.still.x - lx, spots.still.z - lz) < spots.still.r && dExit > 1.2) { const a = globalThis.PFP_MM?.stillPrompt?.(activeId); if (a) return { ...a, a: { ...a }, b: null }; } // [v349 money-makers]
       if (dExit < (spots.exit.r || 2.4)) {
         const a = { label: 'EXIT TO ISLAND', key: 'E', primary: true, tag: 'exit' };
         return { label: a.label, key: a.key, primary: a.primary, tag: a.tag, a: { ...a }, b: null };
@@ -1806,7 +1804,6 @@ export function createHouses({
     if (tag === 'enter' && ctx?.door) return enterHouse(ctx.door);
     if (tag === 'exit') return exitHouse();
     if (tag === 'chest') return openStorage();
-    if (tag === 'still') return globalThis.PFP_MM?.stillAct?.(activeId); // [v349 money-makers]
     if (tag === 'bed' || tag === 'desk') { // [bed-desk]
       const w = walker?.w, sp = interior?.userData?.rest?.[tag]; if (!w || !sp || !roomOrigin || !inHouse) return false;
       closeStorage(); return rest.begin(tag, sp, w.x - roomOrigin.x, w.z - roomOrigin.z);

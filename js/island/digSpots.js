@@ -67,7 +67,7 @@ export const EXCLUDE_PAD = 8;
 // rework areas (plan footprints, foot frame) + the props each area will place (checked: >= spot.clear / 6 m from every dig spot)
 export const AREAS = [
   { id: 'jungle_ruins', name: 'Jungle Trail & Ruins', rect: [0, 260, -490, -215],
-    props: [{ id: 'temple', rect: [25, 65, -472, -436] }, { id: 'mossbeard_camp', rect: [1, 9, -392, -385] }, { id: 'idol_head', rect: [13, 19, -443, -437] }, { id: 'high_ledge', rect: [42, 48, -484, -479] }] },
+    props: [{ id: 'rum_works', rect: [94, 126, -319, -301] }, { id: 'temple', rect: [25, 65, -472, -436] }, { id: 'mossbeard_camp', rect: [-1.2, 11.8, -391, -381] }, { id: 'idol_head', rect: [13, 19, -443, -437] }, { id: 'high_ledge', rect: [42, 48, -484, -479] }] },
   { id: 'route_street', name: "Pirates' Climb: Main Street (R0 join at lz -58 + R1 to the gate)", rect: [-582, -433, -92, -76] },
   { id: 'route_low', name: "Pirates' Climb: gate -> the Overlook", rect: [-440, -235, -305, -80] },
   { id: 'route_high', name: "Pirates' Climb: ridge -> jungle trailhead", rect: [-250, 8, -405, -285] },

@@ -1,4 +1,3 @@
-import { installCottageStill } from '../../dock/cottageView.js';
 import { createSalvageDive } from './dive.js';
 import { batchShopFront } from './staticBatch.js';
 import { formatGoldAmount } from '../../goldFormat.js';
@@ -9,7 +8,7 @@ import { itemIconHtml } from '../../inventory/itemIcon.js';
 //   dock/index.js   interact (q.mm) · the 'bounties' case · tick · netState / onPeer (the smuggler crate others can see + loot)
 //   onfoot/battle.js  globalThis.PFP_PVE sword / musket checks · 'pfp-pvp-kill' / 'pfp-pvp-down' events
 //   onfoot/walker.js  w.carryK (80% speed while hauling) · dock/zipline.js  w.noZipline (no ziplines while hauling)
-//   dock/houses.js    globalThis.PFP_MM houseRoom / stillPrompt / stillAct (the copper rum still inside your cottage)
+//   Gallows Rum Works owns all brewing and bottling; cottages provide ingredients
 //   inventory/ui.js   'pfp-inv-render' (the ISLAND GOODS strip + SELL at the Fish Market / Treasure Trader)
 // Gold: api.js (server first via migration 053 + island.ts, practice mode on this device otherwise).
 import * as THREE from 'three';
@@ -161,6 +160,10 @@ export function createMoneyMakers(ctx) {
   const hordeArena=createHordeArena(layout,world);
   const hordeRing=hordeArena.boundary(); root.add(hordeRing);
   fitted(SITES.rum, () => put(P.rumStall(), SITES.rum.x, SITES.rum.z, SITES.rum.ry, SITES.rum.y)); spot('rum', 'rum', fx(SITES.rum, 1.4), fz(SITES.rum, 1.4), 3.0, 'HARBOR RUM EXPORT STALL · SELL RUM');
+  // Props stream with the valley. This entry lives on the same interaction
+  // list as Rum Export, in harbor coordinates, independent of visual LOD.
+  const works = COAST_ON && spot('rum_works', 'rum_works',
+    ...layout.footToHarbor(C.RUM_WORKS.x, C.RUM_WORKS.z), C.RUM_WORKS.r, 'GALLOWS RUM WORKS');
   for (const [k, s] of Object.entries(SITES.crates)) { put(P.crateStack(k === 'cove' ? "COVE CONTRABAND" : 'CANNON HILL CONTRABAND'), s.x, s.z, s.ry); spot('crate_' + k, 'crate', s.x, s.z, 3.2, `SMUGGLER CRATES · ${s.name.toUpperCase()}`, { from: k }); }
   const buyerMk = {};
   for (const [k, s] of Object.entries(SITES.buyers)) { fitted(s, () => put(P.buyerPost(s.name.toUpperCase(), k === 'fort' ? '#2a4a6a' : k === 'jungle' ? '#2a5a2a' : '#5a2a2a'), s.x, s.z, s.ry, s.y));
@@ -428,7 +431,7 @@ export function createMoneyMakers(ctx) {
     if (!t) { const r = await api.call('isl_timer_start', { kind: 'plot', slot: cid }); if (r?.ok) { if (!r.practice) api.st.timers[`plot:${cid}`] = { t0: Date.parse(r.started_at) || Date.now(), meta: {} }; api.save(); labels(); say(`🌱 CANE + SPICES PLANTED<small>Ready in ${C.fmtClock(C.PLOT.growS)}. Check back at this plot.</small>`); } else say(why(r)); return; }
     const s = C.plotStage(t.t0, Date.now());
     if (!s.ready) { say(`🌱 ${C.PLOT.stages[s.stage].toUpperCase()}<small>Harvest in ${C.fmtClock(s.left)}.</small>`); return; }
-    const r = await api.call('isl_timer_finish', { kind: 'plot', slot: cid }); if (r?.ok) { if (!r.practice) delete api.st.timers[`plot:${cid}`]; api.save(); labels(); say(`🎋 HARVESTED ${itemsTxt(r.items)}<small>Check Island Goods, then visit your cottage's copper still.</small>`, 3300); refreshInv(); } else say(why(r));
+    const r = await api.call('isl_timer_finish', { kind: 'plot', slot: cid }); if (r?.ok) { if (!r.practice) delete api.st.timers[`plot:${cid}`]; api.save(); labels(); say(`🎋 HARVESTED ${itemsTxt(r.items)}<small>Take your harvest to Gallows Rum Works.</small>`, 3300); refreshInv(); } else say(why(r));
   }
   const stillOut = (t) => t?.meta?.out || C.stillOutput(!!t?.meta?.homegrown);
   const stillBusy = new Set(), stillStatus = new Map();
@@ -441,23 +444,52 @@ export function createMoneyMakers(ctx) {
       : r?.error === 'no goods' || r?.error === 'not enough items' ? 'Not enough goods in the bag. Check your inventory.'
       : fallback);
   }
+  const orders = () => C.rumOrders(owns, api.timers());
+  const orderName = id => esc(houses?.cottages?.().find(c => c.id === id)?.name || id);
+  const atWorks = () => {
+    const w = W();
+    return C.atRumWorks(works, w, walkerOn(), !!houses?.inHouse, battle?.me?.down > 0, G);
+  };
+  function visitWorks() {
+    if (!atWorks()) return;
+    const first = orders()[0];
+    if (first) return ui.open(stillView(first.id));
+    ui.open({
+      works: true,
+      html: () => `<section class="mm-rum"><h2>Gallows Rum Works</h2>
+        <div class="mm-sub">Each cottage has a place at this copper still.</div>
+        <div class="mm-row"><div class="tx"><strong>Get a cottage on Lantern Lane</strong>
+        <small>Once you own a cottage, bring its ingredients here to brew and bottle your batch.</small></div></div>
+        <div class="mm-row"><div class="tx"><strong>Choose a recipe</strong>
+        <small>Buy mash for ${gfmt(C.STILL.mashGold)} or bring ${C.STILL.need.island_cane} cane and ${C.STILL.need.island_spices} spice from your garden for Reserve.</small></div></div>
+        <div class="mm-note">After ${C.fmtClock(C.STILL.brewS)}, bottle your rum and take it to Harbor Rum Export on Hill Street.</div></section>`,
+    });
+  }
   function stillView(cid) {
     const key = `still:${cid}`, state = () => C.stillState(api.timers()[key]?.t0, Date.now());
     let shownClock = '';
     const stamp = s => `${s.phase}:${s.phase==='brewing'?Math.ceil(s.left):''}`;
     const view = {
+      works: true,
       stillClock: () => stamp(state()) !== shownClock,
       html: () => {
         const t=api.timers()[key], s=state(), busy=stillBusy.has(cid), cane=api.qty('island_cane'), sp=api.qty('island_spices');
         shownClock=stamp(s);
         const need=C.STILL.need, dc=Math.max(0,need.island_cane-cane), ds=Math.max(0,need.island_spices-sp);
-        let h = `<section class="mm-rum"><h2>🥃 Copper Rum Still</h2><div class="mm-sub">${C.STILL.bottles} bottles per batch · ${C.fmtClock(C.STILL.brewS)} to brew</div>${rumPath(s.phase==='idle'?0:s.phase==='brewing'?1:2)}${practiceNote()}`;
+        let h = `<section class="mm-rum"><h2>Gallows Rum Works</h2><div class="mm-sub">${C.STILL.bottles} bottles per batch · ${C.fmtClock(C.STILL.brewS)} to brew</div>${rumPath(s.phase==='idle'?0:s.phase==='brewing'?1:2)}${practiceNote()}`;
+        {
+          const others = orders().filter(o => o.id !== cid);
+          h += `<div class="mm-rum-feedback">Production order for ${orderName(cid)}. Brew and bottle here at the works.</div>`;
+          if (others.length) h += '<div class="mm-rum-actions">' + others.map(o =>
+            `<button class="mm-btn" data-a="switch:${o.id}">${orderName(o.id)} · ${o.phase}</button>`
+          ).join('') + '</div>';
+        }
         h += rumLine(busy ? 'Waiting for the still…' : stillStatus.get(cid));
         if (s.phase === 'idle') {
           const recipe = (id, icon, note, action, btn, allowed) => `<div class="mm-row"><div class="ic">${rumIcon(id,icon)}</div><div class="tx"><strong>${ISLAND_GOODS[id].name}</strong><small>${note}</small><small>${gfmt(ISLAND_GOODS[id].sell.rum)} per bottle at Rum Export</small></div><button class="mm-btn ${action==='home'?'grn':''}" data-a="${action}" ${busy||!allowed?'disabled':''}>${btn}</button></div>`;
           h += recipe('cottage_spiced_rum','🍾',`Buy a ready-made mash · ${gfmt(C.STILL.mashGold)} per batch`,'mash',`Brew · ${gfmt(C.STILL.mashGold)}`,true)
             + recipe('reserve_spiced_rum','🥃',`Cane ${cane}/${need.island_cane} · spices ${sp}/${need.island_spices}`,'home','Brew Reserve',!dc&&!ds);
-          if (dc || ds) h += `<div class="mm-note">For Reserve, harvest ${[dc?`${dc} more cane`:'',ds?`${ds} more spices`:''].filter(Boolean).join(' and ')} from the cottage plot.</div>`;
+          if (dc || ds) h += `<div class="mm-note">For Reserve, harvest ${[dc?`${dc} more cane`:'',ds?`${ds} more spice`:''].filter(Boolean).join(' and ')} from the cottage plot.</div>`;
         } else if (s.phase === 'brewing') {
           const name=ISLAND_GOODS[stillOut(t)]?.name || 'Rum';
           const pct=Math.max(0,Math.min(100,Math.round(s.frac*100)));
@@ -468,6 +500,12 @@ export function createMoneyMakers(ctx) {
         return h + '<div class="mm-note">Finished bottles go to your inventory. Take them to Harbor Rum Export to sell.</div></section>';
       },
       act: async (a) => {
+        if (!atWorks()) return ui.close();
+        if (a.startsWith('switch:')) {
+          const next = orders().find(o => a === 'switch:' + o.id);
+          if (next) ui.open(stillView(next.id));
+          return;
+        }
         const {phase}=state(), homegrown=a==='home';
         if (stillBusy.has(cid) || !owns(cid)) return;
         if (a==='collect' ? phase!=='ready' : phase!=='idle' || (a!=='home' && a!=='mash')) return;
@@ -490,16 +528,8 @@ export function createMoneyMakers(ctx) {
     };
     return view;
   }
-  let stillMesh = null, stillCid = null;
   globalThis.PFP_MM = {
-    houseRoom(room, d) {
-      try {
-        stillMesh = installCottageStill(room, P.copperStill);
-        stillCid = d?.id || null;
-      } catch (e) { console.warn('[money-makers] still', e); }
-    },
-    stillPrompt(cid) { const t = api.timers()[`still:${cid}`], s = C.stillState(t?.t0, Date.now()); return { label: s.phase === 'idle' ? '🥃 COPPER RUM STILL · BREW' : s.phase === 'brewing' ? `🔥 BREWING · ${C.fmtClock(s.left)}` : '🍾 RUM READY · BOTTLE IT', key: 'E', primary: true, tag: 'still' }; },
-    stillAct(cid) { if (!owns(cid)) { say('NOT YOUR COTTAGE'); return; } ui.open(stillView(cid)); },
+    valleyPhase: () => orders()[0]?.phase || 'idle',
   };
   let rumBusy = false;
   function rumView() {
@@ -514,7 +544,7 @@ export function createMoneyMakers(ctx) {
             const q=counts[i], price=g.sell.rum;
             return `<div class="mm-row mm-rum-stock"><div class="ic">${rumIcon(id,'🍾')}</div><div class="tx"><strong>${g.name}</strong><small>${q} in bag · ${gfmt(price)} each</small></div>${q ? `<div class="mm-rum-actions"><button class="mm-btn grn" data-a="sell:${id}:1" ${rumBusy?'disabled':''}>Sell 1 · ${gfmt(price)}</button>${q>1 ? `<button class="mm-btn grn" data-a="sell:${id}:${q}" ${rumBusy?'disabled':''}>Sell all ${q} · ${gfmt(q*price)}</button>` : ''}</div>` : ''}</div>`;
           }).join('')
-          + (total ? '' : '<div class="mm-note">Start at your cottage still: buy mash for Cottage Rum, or grow cane and spices for Reserve. Bottle the finished batch before returning.</div>') + '</section>';
+          + (total ? '' : '<div class="mm-note">Brew at Gallows Rum Works. Buy mash for Cottage Rum, or grow cane and spices for Reserve. Bottle the finished batch before returning.</div>') + '</section>';
       },
       act: async (a) => {
         const [,id,n]=a.split(':'), qty=+n;
@@ -554,6 +584,7 @@ export function createMoneyMakers(ctx) {
       case 'board': openBoard(); break;
       case 'coliseum': openColiseum(); break;
       case 'rum': ui.open(rumView()); break;
+      case 'rum_works': visitWorks(); break;
       case 'crate': if (carry) say('YOU ARE ALREADY HAULING ONE'); else ui.open(crateView(q.from)); break;
       case 'buyer': deliver(q.to); break;
       case 'dive': startDive(q.d); break;
@@ -568,7 +599,12 @@ export function createMoneyMakers(ctx) {
       const s = C.potState(t.t0, now); M.o.userData.crab.visible = s.full; M.lb.userData.set(s.full ? 'FULL!' : C.fmtClock(s.left), s.full ? '#8acb4a' : '#ffcd77'); q.label = s.full ? '🦀 HAUL CRAB POT' : `🦀 CRAB POT · ${C.fmtClock(s.left)}`; }
     for (const [cid, M] of Object.entries(plotM)) { const t = T[`plot:${cid}`], q = spots.find(s => s.id === 'mm_plot_' + cid); const s = C.plotStage(t?.t0, now); M.running = !!t; M.o.userData.setStage(s.stage);
       M.lb.userData.set(!t ? '' : s.ready ? 'READY!' : C.fmtClock(s.left), s.ready ? '#8acb4a' : '#ffcd77'); q.label = !owns(cid) ? '🌱 SPICE PLOT · COTTAGE OWNERS' : !t ? '🌱 PLANT CANE + SPICES' : s.ready ? '🎋 HARVEST CANE + SPICES' : `🌱 GROWING · ${C.fmtClock(s.left)}`; }
-    if (stillMesh && stillCid) { const t = T[`still:${stillCid}`], s = C.stillState(t?.t0, now); stillMesh.userData.fire.visible = s.phase === 'brewing'; stillMesh.userData.bottles.visible = s.phase === 'ready'; }
+    if (works && Math.hypot(W().x - works.x, W().z - works.z) < 12) {
+      const order = orders()[0];
+      works.label = !order ? 'GALLOWS RUM WORKS · RECIPES' : order.phase === 'ready'
+        ? 'GALLOWS RUM WORKS · BOTTLE RUM' : order.phase === 'brewing'
+          ? `GALLOWS RUM WORKS · ${C.fmtClock(order.left)}` : 'GALLOWS RUM WORKS · BREW';
+    }
   }
   function tick(dt, onFoot) {
     // Only nearby planted plots get a world-space timer; the depth buffer handles real obstructions.
@@ -577,6 +613,7 @@ export function createMoneyMakers(ctx) {
       const M = plotM[id], dx = w.x-M.x, dy = w.y-M.o.position.y, dz = w.z-M.z;
       M.lb.visible = onFoot && M.running && dx*dx+dy*dy+dz*dz <= 24*24;
     }
+    if (ui.view?.works && (!onFoot || !atWorks())) ui.close();
     if (!onFoot) { diver.stop(); if (wasOn) { wasOn = false; if (carry) dropCrate('aboard'); endHorde(false, 'you went aboard'); pve.clear(); ui.setHud(''); } return; }
     if (!wasOn) { wasOn = true; api.refresh().then(() => labels()).catch(() => {}); }
     tickCamps(dt); pve.tick(dt); tickHorde(); tickCrate(dt); tickDrops(); swinging = Math.max(0, swinging - dt);
@@ -591,7 +628,7 @@ export function createMoneyMakers(ctx) {
   }
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && ui.isOpen) { ui.close(); e.preventDefault(); } });
   // ---------------- test / QA hooks (window.PFP_MM.t) ----------------
-  globalThis.PFP_MM.t = { api, ui, SITES, ROUTES, spots, houses, get still() { return stillMesh; }, pve, horde, duel, get carry() { return carry; }, dive, openBoard, openColiseum, openRum: () => ui.open(rumView()), openCrates: (f) => ui.open(crateView(f)), openStill: (cid) => ui.open(stillView(cid)),
+  globalThis.PFP_MM.t = { api, ui, SITES, ROUTES, spots, houses, pve, horde, duel, get carry() { return carry; }, dive, openBoard, openColiseum, openRum: () => ui.open(rumView()), openCrates: (f) => ui.open(crateView(f)), openStill: (cid) => { if (atWorks() && owns(cid)) ui.open(stillView(cid)); },
     takeCrate: (id) => takeCrate(ROUTES.find(r => r.id === id)), dropCrate, deliver, startHorde, endHorde, startDive, pryTap, usePot, usePlot, mineAt, interact, sell,
     setBoard(b) { board = { wanted: b.wanted || [], duels: b.duels || [], claims: b.claims || [] }; wanted.userData.setPosters(board.wanted.slice(0, 3)); },
     ff(sec) { for (const t of Object.values(api.st.timers)) t.t0 -= sec * 1000; api.save(); labels(); }, labels };

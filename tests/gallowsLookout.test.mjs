@@ -1,85 +1,62 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import * as THREE from '../vendor/three-0.165.0/build/three.module.min.js';
-register('./helpers/threeLoader.mjs', import.meta.url);
-const F = await import('../js/island/foot.js');
-const { addGallowsLookout, GALLOWS_LOOKOUT: site, GALLOWS_SPUR, GALLOWS_TRAILS, gallowsGrade, gallowsSurface } = await import('../js/island/gallowsLookout.js');
-const { zipLines } = await import('../js/dock/zipline.js');
-const { PATROL_SITE } = await import('../js/dock/pillyPatrol.js');
-const { x, stairIn, stairOut, end, half, stairHalf } = site;
-const ground = (a,b) => F.areaDeckAt(a,b) ?? F.H(a,b);
-F.buildInland(new Proxy({}, {get: () => [0,0,1,1]}), true, []);
+register('./helpers/threeLoader.mjs',import.meta.url);
+const F=await import('../js/island/foot.js');
+const {WORKS_Y, GALLOWS_SPUR, gallowsGrade, gallowsSurface}=await import('../js/island/gallowsLookout.js');
+const {RUM_WORKS}=await import('../js/island/moneyMakers/config.js');
+const {GEO_LABELS}=await import('../js/islandGeography.js');
+F.buildInland(new Proxy({}, {get:()=>[0,0,1,1]}),true,[]);
 
-test('dry, flat approach and traversable risers in both directions', () => {
-  for (const dx of [-0.6, 0, 0.6]) {
-    let previous = ground(x + dx, stairIn - 1);
-    for (let z = stairIn - 1; z <= end - 1.6; z += .05) {
-      const y = ground(x + dx,z);
-      assert.equal(F.hitCollider(x + dx,z),false,[x + dx,z]);
-      assert.equal(F.waterAt(x + dx,z),null);
-      assert.ok(Math.abs(y - previous) <= .065,[z,y,previous]);
-      previous = y;
+function walk(points,limit=.55) {
+  assert.ok(points.length>1);
+  for(let i=1;i<points.length;i++) {
+    const [a,b]=points[i-1], [u,v]=points[i], len=Math.hypot(u-a,v-b);
+    const n=Math.max(1,Math.ceil(len*5));
+    let last=F.Htri(a,b);
+    for(let j=0;j<=n;j++){
+      const x=a+(u-a)*j/n,z=b+(v-b)*j/n,y=F.Htri(x,z);
+      assert.equal(F.hitCollider(x,z,.45),false,'blocked at '+[x,z]);
+      assert.equal(F.waterAt(x,z),null,'submerged at '+[x,z]);
+      assert.ok(Math.abs(y-last)<limit*len/n+1e-5,'grade at '+[x,z]);
+      last=y;
     }
   }
-  assert.ok(Math.abs(ground(x, end - 2) - F.H(x, stairIn) - 1.68) < 1e-6);
-  for(const s of [-1,1]) {
-    assert.equal(F.hitCollider(x + s * (half - .3), stairOut + 1.5),true);
-    assert.equal(F.hitCollider(x + s * stairHalf, stairIn + 2),true);
-    assert.equal(F.areaDeckAt(x + s * (half + .05),stairOut + 1.5),null);
+}
+test('Gallows is the dry lowland floor including both sides of the still house',()=>{
+  assert.equal(WORKS_Y,20);
+  for(let x=82;x<=140;x+=1.5)for(let z=-344;z<=-296;z+=1.5){
+    assert.equal(F.Htri(x,z),20); assert.equal(F.H(x,z),20);
+    assert.equal(F.areaDeckAt(x,z),null); assert.equal(F.waterAt(x,z),null);
   }
-  assert.equal(F.hitCollider(x,end - .22),true);
+  const anchor=F.FOOT_POIS.find(q=>q.id==='gallows');
+  assert.deepEqual([anchor.x,anchor.z,anchor.y,anchor.label],[110,-320,20,'Gallows Rum Works']);
+  for(const id of ['rum_works','mossbeard','sunken_ruins']) assert.ok(GEO_LABELS.some(p=>p.id===id));
+  assert.ok(!GEO_LABELS.some(p=>p.name==='GALLOWS RIDGE'));
 });
-
-test('existing trail centerlines, clue areas, cables and patrol clear the added footprint', () => {
-  const box = [x - half, x + half, stairIn, end];
-  const distance = ([a,b]) => Math.hypot(Math.max(box[0]-a,0,a-box[1]),Math.max(box[2]-b,0,b-box[3]));
-  const {A,B,areas} = F.MAP_PATHS();
-  for (const p of [...A,...B,...areas.filter(a=>a.id!=='gallows_signal_path').flatMap(a => a.pts)]) assert.ok(distance(p) > 3.4, p);
-  assert.ok(distance(GALLOWS_SPUR.at(-1))<.01);
-  assert.deepEqual(areas.find(p=>p.id==='gallows_signal_path').pts.at(-1),GALLOWS_SPUR.at(-1));
-  const clue = F.FOOT_POIS.find(p => p.id === 'gallows');
-  assert.deepEqual([clue.x,clue.z],[110,-320]);
-  for (const p of [[clue.x,clue.z],[110.5,-327],[95,-335],[140,-312],[120,-342]]) assert.ok(distance(p)>6,p);
-  const {skullLine,castleLine} = zipLines(F);
-  for (const l of [skullLine,castleLine]) for (let i=0;i<=100;i++) {
-    const t=i/100;
-    assert.ok(distance([l.A[0]*(1-t)+l.B[0]*t,l.A[1]*(1-t)+l.B[1]*t])>5);
-  }
-  assert.ok(distance(PATROL_SITE.home)>PATROL_SITE.leash + 12);
+test('both approaches, still, shutter lamp, cargo aisle and page clear a walking capsule',()=>{
+  const paths=F.MAP_PATHS();
+  walk(paths.A.filter(([x,z])=>x>30&&x<190&&z< -278),.40);
+  assert.deepEqual(paths.areas.find(p=>p.id==='gallows_signal_path').pts.at(-1),[RUM_WORKS.x,RUM_WORKS.z]);
+  walk(GALLOWS_SPUR,0);walk([[110,-320],[107,-320]],0);
+  walk([[119.2,-319],[119.2,-307]],0);
+  walk([[110.5,-327],[110,-329],[120,-342]],0);
+  assert.ok(gallowsSurface(110,-324)[0]>.82);
 });
-
-test('merged, unlit ruin is bounded to under 450 Low / 600 High triangles and feet stay above bare terrain', () => {
-  for(const low of [true,false]) {
-    let tris=0;
-    addGallowsLookout({ H:F.H, addBox(){}, addDeck(){}, W(_k,g,_c,_mid,m,outline){
-      assert.equal(outline,false);
-      g.applyMatrix4(m); g.computeBoundingBox();
-      assert.ok(g.boundingBox.min.y>49);
-      assert.ok(g.boundingBox.max.y<57);
-      tris += (g.index?.count ?? g.attributes.position.count)/3;
-      g.dispose();
-    }, box:(...a)=>new THREE.BoxGeometry(...a),cyl:(...a)=>new THREE.CylinderGeometry(...a),M:(a,b,c)=>new THREE.Matrix4().makeTranslation(a,b,c),low });
-    assert.ok(tris>300 && tris<(low?450:600), tris);
-    for(let z=stairIn+.2;z<=end-.2;z+=.25) assert.ok(ground(x,z)>=F.Htri(x,z));
+test('patrol basin, temple and surrounding lands keep their own heights',()=>{
+  for(const p of [[206,-244],[198,-247],[211,-251],[216,-237],[203,-232],[12,-150],[105,-430],[45,-454]]){
+    assert.equal(gallowsGrade(...p,39),39);
+    assert.deepEqual(gallowsSurface(...p,1),[0,0]);
   }
+  assert.equal(F.H(45,-454),30);
 });
-
-test('authored west and east routes have no hard grade break and the patrol basin is untouched',()=>{
-  for (const P of GALLOWS_TRAILS) for(let i=1;i<P.length;i++){
-    const [ax,az]=P[i-1], [bx,bz]=P[i], n=Math.ceil(Math.hypot(bx-ax,bz-az)*4);
-    let y=F.Htri(ax,az);
-    for(let j=1;j<=n;j++){
-      const x=ax+(bx-ax)*j/n,z=az+(bz-az)*j/n,h=F.Htri(x,z);
-      assert.ok(Math.abs(h-y)/(Math.hypot(bx-ax,bz-az)/n)<.95,[x,z,h,y]);
-      assert.equal(F.waterAt(x,z),null);
-      y=h;
-    }
-  }
-  for(const p of [PATROL_SITE.home,...PATROL_SITE.stops,[12,-150],[105,-430],[110,-320]]) {
-    assert.equal(gallowsGrade(...p,39),39,p);
-    if(p[0]!==110)assert.deepEqual(gallowsSurface(...p,1),[0,0],p);
-  }
-  const [track,bank]=gallowsSurface(147,-312,.95);
-  assert.ok(track>.7&&bank>.85);
+test('trailhead, captain, outpost shard, trap gates, high ledge and moss chest remain reachable',()=>{
+  walk([[4.7,-395.9],[8,-391.6]]);
+  for(const x of [5.88,6.05,6.2])walk([[4.7,-395.9],[x,-391.45],[x,-386.5],[4,-386.5]]);
+  walk(F.MAP_PATHS().areas.find(p=>p.id==='jungle_trail').pts);
+  walk([[45,-435],[45,-467]]);
+  walk([[61,-441],[61.5,-468]]);
+  walk([[52,-479],[44,-482]]);
+  walk([[18,-435],[18,-436]]);
+  walk([[70,-446],[70,-455]]);
 });

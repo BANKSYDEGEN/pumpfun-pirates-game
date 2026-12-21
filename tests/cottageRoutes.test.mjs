@@ -74,17 +74,15 @@ for(const tier of ['cozy','captain','manor']) test(tier+' cottage routes, actual
   assert.equal(world.water(w.x,w.z),null);
   assert.equal(world.blocked(origin.x+stillAnchor.x,origin.z+stillAnchor.z),false);
   assert.equal(spots.still,undefined);
-  const count=U.colliders.length;
-  const still=installCottageStill(room,makeStill);
-  assert.equal(installCottageStill(room,makeStill),still);
-  assert.equal(still.position.y,.14);
-  assert.equal(U.colliders.length,count+1);
-  assert.ok(world.blocked(origin.x+still.position.x,origin.z+still.position.z));
-  assert.ok(Math.abs(still.position.z-rest.wardrobe.z)>3);
-  globalThis.PFP_MM={stillPrompt:()=>({tag:'still'})};
+  // Production is now at Gallows Rum Works, not the cottage. The
+  // former still alcove stays clear of a stale mesh, prompt or blocker.
+  assert.equal(room.getObjectByName('mm_rum_still'),undefined);
+  w.x=origin.x+stillAnchor.prompt.x; w.z=origin.z+stillAnchor.prompt.z;
+  assert.notEqual(prompt(),'still');
+  assert.equal(houses.act('still'),undefined);
   const canReach=reachable(world,origin,U);
   const targets=[
-    ['exit',spots.exit],['chest',spots.chest],['still',spots.still],
+    ['exit',spots.exit],['chest',spots.chest],
     ['bed',rest.bed.stand], ...rest.desk.seats.map(s=>['desk',s.stand]),
     ['wardrobe',rest.wardrobe],['cottageChart',{x:0,z:U.D/2-4.35}],
   ];

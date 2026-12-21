@@ -117,7 +117,7 @@ const RB_RULES = [[0xb9b2a6, 'stone_ashlar'], [0xb0a99c, 'stone_ashlar'], [0xa9a
   [0xffd27a, null], [0xffc93c, null], [0xd8322f, null], [0x4e8a34, null], [0x5f9a3a, null], [0x6fae45, null], [0xf4efe6, null]];
 export const LIB_AREA_STATS = {};
 export function libAreaBuilt(id, built, ctx = null) {
-  if (id === 'jungle_ruins') { import('./d2Blender.js').then(m => m.d2Built(built, ctx)).catch(e => console.warn('[d2]', e)); return; }   // [Timothy] D2 JUNGLE RUINS in Blender (&d2glb=0 = Post's kit)
+  // The streamed temple and chart house own their materials and LODs.
   if (!LIB_ON || !built) return;
   if (id === 'hill_round') { LIB_AREA_STATS[id] = [built.near, built.far].filter(Boolean).reduce((s, g) => s + libRetag(g, RB_RULES, { floor: [{ y0: 20.0, y1: 20.35, from: 'stone_ashlar', to: 'cobble' }, { from: 'stone_ashlar', to: 'stone_trim' }], wear: true }), 0); return; }
   if (id === 'hilltop_fort') LIB_AREA_STATS[id] = [built.near, built.far].filter(Boolean).reduce((s, g) => s + libRetag(g, FORT_RULES, { floor: { y0: 35.9, y1: 36.4, from: 'stone_ashlar', to: 'cobble' } }), 0);

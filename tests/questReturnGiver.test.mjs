@@ -16,7 +16,7 @@ test('after a mission the player must return to the giver (no auto-start)', () =
   assert.match(story, /st\.ch\.ret\s*=\s*true/);
   assert.match(story, /ret:\s*!!ch\.ret/);
   assert.match(story, /close:\s*CHAPTERS\.some/);
-  const save = story.slice(story.indexOf('function save()'), story.indexOf('function save()') + 400);
+  const save = story.match(/function save\s*\([^)]*\)\s*\{\s*storage\.write\(\{[^}]+\}/)?.[0] ?? '';
   assert.match(save, /ch:\s*st\.ch/, 'return / close persist with the rest of chapter state');
 });
 
@@ -30,7 +30,7 @@ test('START QUEST only when talking to the giver, never from the hub menu', () =
 });
 
 test('each chapter has its own reachable start giver, and every close is on the map', () => {
-  const start = { 1: 'redcoat', 2: 'goldie', 3: 'mossbeard', 4: 'gill', 5: 'wren', 6: 'redcoat' };
+  const start = { 1: 'redcoat', 2: 'goldie', 3: 'mossbeard', 4: 'gill', 5: 'wren', 6: 'redcoat', 7: 'wren', 8: 'wren' };
   const world = new Set(['redcoat', 'ned', 'goldie']);
   const reachable = (id) => world.has(id) || !!(NPCS[id]?.at);
   for (const c of CHAPTERS.filter(c => !c.soon && c.missions)) {
@@ -45,6 +45,18 @@ test('each chapter has its own reachable start giver, and every close is on the 
   const after1 = nextMission({ done: CHAPTERS[0].missions.map(m => m.id), cur: null, s: 0 });
   assert.equal(after1?.id, 'ch2_m1');
   assert.equal(after1?.giver, 'goldie');
+});
+
+test('Mossbeard remains the pirate contact at the outpost for the jungle chart and the rally', () => {
+  const captain=NPCS.mossbeard;
+  assert.equal(captain.name,'CAPTAIN MOSSBEARD');
+  assert.match(captain.role,/PIRATE/);
+  assert.equal(captain.at,'^jungle_mossbeard$');
+  const jungle=readFileSync(new URL('../js/island/areas/jungle.js',import.meta.url),'utf8');
+  assert.match(jungle,/id: 'jungle_mossbeard', area: 'jungle_ruins'/);
+  assert.match(dock,/greetCaptain\?\.\(t\)/);
+  const rally=CHAPTERS.find(c=>c.n===6).missions[0];
+  assert.ok(rally.steps.some(step=>step.npc===captain.id && step.at===captain.at));
 });
 
 test('one bold next-quest minimap icon, drawn on top, clamped to the edge', () => {

@@ -12,13 +12,13 @@ export const today = () => new Date().toISOString().slice(0, 10);
 
 // [name, fx, fz] foot frame. Names are the island's own place labels (the nearest POI / map landmark).
 export const SPAWNS = [
-  ['Sandbar lighthouse', -744.5, -442], ['Skull Peak treasure cave', 80.5, 175], ['Gallows hill + ruins', 110.5, -327], ['Waterfall + lagoon', -201.5, -189],
+  ['Sandbar lighthouse', -744.5, -442], ['Skull Peak treasure cave', 80.5, 175], ['Gallows Rum Works', 110.5, -327], ['Waterfall + lagoon', -201.5, -189],
   ['Dig site 1', -347, 170.5], ['Dig site 2', -21, 436], ['Dig site 3', 403, -460], ['Dig site 4', -325, -580], ['Dig site 5', 424.5, 94.5], ['Dig site 6', -619, -258],
   ['Dig site 16', -448, 418], ['Dig site 17', -318, 545], ['Dig site 18', 417, 548], ['Dig site 19', 555, -410], ['Dig site 20', -143, -755], ['Dig site 21', -489, 415],
   ['Dig site 22', -323, 588], ['Dig site 23', 432, 587], ['Dig site 24', 573, -441.5], ['Dig site 25', -471, 452], ['Dig site 26', -358, 555], ['Dig site 27', -278, 554],
   ['Town gate', -434, -81], ["Grandpa Gill's fishing dock", -200.5, -68.5], ['Grotto behind the falls', -208.5, -189], ['Stepping stones', -262, -154.5],
-  ['Jungle trailhead', 9, -401.5], ['Jungle temple ruins', 50, -447.5], ['High ledge', 52, -479], ['Ruin Steps (Gallows Hill, west)', 73, -357],
-  ['Ruin Steps (Gallows Hill, east)', 154, -307], ['The Overlook', -252.5, -290.5], ['Ridge View', -135.5, -350.5], ['Ruin Steps', -15, -400],
+  ['Jungle trailhead', 9, -401.5], ['Sunken Ruins', 50, -447.5], ['High ledge', 52, -479], ['Gallows Valley west gate', 73, -357],
+  ['Gallows Valley east gate', 154, -307], ['The Overlook', -252.5, -290.5], ['Ridge View', -135.5, -350.5], ['Ruin Steps', -15, -400],
   ['Rope bridge (north approach)', 14, -51], ['Hilltop Fort', -417.5, -55], ['Fort stair', -433.5, -62], ['Cottage neighborhood', -376, -135],
   ['High rope bridge: plateau path', -274, -71.5], ['Fountain plaza', -415.5, -77.5], ["Pirates' Climb stairs", -420, -105], ["Pirates' Climb stairs (lower)", -410.5, -111],
   ['High rope bridge: plateau end', -284, -72.5], ['Pumpfun Pirates HQ', -582, -105], ['Ship Store', -608, -64.5], ['Cannon Headland', -678, 70],

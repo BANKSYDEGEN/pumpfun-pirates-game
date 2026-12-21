@@ -20,7 +20,7 @@ export const ISLAND_GOODS = {
   // cottage spice plots (brew ingredients; spare ones sell cheap)
   island_cane:     { name: 'Island Cane',         icon: '🎋', rarity: 'common',    src: 'plot',  sell: { antiques: 12 } },
   island_spices:   { name: 'Island Spices',       icon: '🌶️', rarity: 'common',    src: 'plot',  sell: { antiques: 18 } },
-  // cottage copper rum still -> HARBOR RUM EXPORT STALL (best) or TREASURE TRADER
+  // Gallows Rum Works -> HARBOR RUM EXPORT STALL (best) or TREASURE TRADER
   cottage_spiced_rum: { name: 'Cottage Spiced Rum', icon: '🍾', rarity: 'rare',    src: 'still', sell: { rum: 140, antiques: 110 } },
   reserve_spiced_rum: { name: 'Reserve Spiced Rum', icon: '🥃', rarity: 'epic',    src: 'still', sell: { rum: 175, antiques: 135 } },
 };

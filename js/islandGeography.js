@@ -48,7 +48,8 @@ export const along = (pts, u) => {
 const GATE = tw(6, -205);
 const TRAIL_A_CTRL = [GATE, [-428, -100], [-380, -170], [-292, -262], [-170, -330], [-20, -400], [110, -330], [230, -262], [300, -150], [190, -100], [44, -149], [26, -151], [17, -150], [16, -144], [16, -110], [16, -82], [16, -56], [10, -44], [-30, -32], [-120, -40], [-300, -64]];
 const TRAIL_B_CTRL = [[-120, -40], [-150, 60], [-140, 170], [-100, 290], [-30, 400], [20, 500], [40, 540], [150, 420], [198, 292], [232, 252], [196, 150], [130, 150], [40, 60], [-30, -10]];
-const CRIMSON_PTS = catmull(TRAIL_A_CTRL, true, 8);
+import { gallowsTrailZ } from './island/gallowsLookout.js';
+const CRIMSON_PTS = catmull(TRAIL_A_CTRL, true, 8).map(([x,z])=>[x,gallowsTrailZ(x,z)]);
 const DOUBLOON_PTS = catmull(TRAIL_B_CTRL, true, 8);
 
 // plazaTown.js JETTY_LX / FACADE_LZ; cottages.js LANE; digSpots.js JUNGLE_TRAILHEAD; coliseum MAIN_GATE; fort LEG*; battery RAMP.
@@ -97,9 +98,11 @@ export const ISLAND_DISTRICTS = [
   { id: 'cannon_headland', name: 'CANNON HEADLAND', short: 'Cannon Headland', x: BAT_X, z: BAT_Z, r: 36, priority: 55 },
   { id: 'gills_lagoon', name: "GILL'S LAGOON", short: "Gill's Lagoon", x: -205, z: -130, r: 62, priority: 50 },
   { id: 'skull_peak', name: 'SKULL PEAK', short: 'Skull Peak', x: 90, z: 250, r: 70, priority: 45 },
-  { id: 'gallows_ridge', name: 'GALLOWS RIDGE', short: 'Gallows Ridge', x: 110, z: -320, r: 55, priority: 45 },
+  { id: 'gallows_ridge', name: 'GALLOWS VALLEY', short: 'Gallows Valley', x: 110, z: -320, r: 55, priority: 45 },
+  { id: 'rum_works', landmark: true, name: 'GALLOWS RUM WORKS', short: 'Gallows Rum Works', x: 110, z: -311, r: 17, priority: 62 },
+  { id: 'mossbeard', landmark: true, name: "MOSSBEARD'S OUTPOST", short: "Mossbeard's Outpost", x: 5, z: -388, r: 12, priority: 62 },
   { id: 'temple_jungle', name: 'TEMPLE JUNGLE', short: 'Temple Jungle', x: 45, z: -450, r: 90, priority: 40 },
-  { id: 'sunken_ruins', name: 'SUNKEN RUINS', short: 'Sunken Ruins', x: 45, z: -454, r: 40, priority: 58 },
+  { id: 'sunken_ruins', landmark: true, name: 'SUNKEN RUINS', short: 'Sunken Ruins', x: 45, z: -454, r: 40, priority: 58 },
   { id: 'smugglers_cove', name: "SMUGGLERS' COVE", short: "Smugglers' Cove", x: 262, z: 300, r: 50, priority: 45 },
   { id: 'dead_mans_cave', name: "DEAD MAN'S CAVE", short: "Dead Man's Cave", x: 270, z: 315, r: 32, priority: 52 },
   { id: 'north_bay', name: 'NORTH BAY', short: 'North Bay', x: -675, z: 80, r: 140, priority: 10, sea: true },
@@ -130,7 +133,10 @@ export const ISLAND_STREETS = [
 /** Landmark / district typography for Full Map + Treasure Chart (NO icons). */
 export const GEO_LABELS = [
   { id: 'skull_peak', name: 'SKULL PEAK', x: 90, z: 262, size: 15, kind: 'district' },
-  { id: 'gallows_ridge', name: 'GALLOWS RIDGE', x: 110, z: -300, size: 13, kind: 'district' },
+  { id: 'gallows_ridge', name: 'GALLOWS VALLEY', x: 110, z: -284, size: 13, kind: 'district' },
+  { id: 'rum_works', name: 'GALLOWS RUM WORKS', x: 110, z: -314, size: 11, kind: 'spot' },
+  { id: 'sunken_ruins', name: 'SUNKEN RUINS', x: 45, z: -454, size: 11, kind: 'spot' },
+  { id: 'mossbeard', name: "MOSSBEARD'S OUTPOST", x: 5, z: -388, size: 11, kind: 'spot' },
   { id: 'gills_lagoon', name: "GILL'S LAGOON", x: -205, z: -130, size: 13, kind: 'district' },
   { id: 'waterfall', name: 'WATERFALL', x: -206, z: -186, size: 11, kind: 'spot' },
   { id: 'hangmans_bridge', name: "HANGMAN'S BRIDGE", x: 16, z: -82, size: 11, kind: 'street' },
@@ -144,7 +150,7 @@ export const GEO_LABELS = [
   { id: 'harbor_quay', name: 'HARBOR QUAY', x: -675, z: -40, size: 13, kind: 'district' },
   { id: 'cottage_village', name: 'COTTAGE VILLAGE', x: COTTAGE_GREEN.x, z: COTTAGE_GREEN.z - 18, size: 12, kind: 'district' },
   { id: 'coral_swim', name: 'CORAL SWIM COVE', x: SWIM_X, z: SWIM_Z + 10, size: 11, kind: 'district' },
-  { id: 'temple_jungle', name: 'TEMPLE JUNGLE', x: 50, z: -460, size: 12, kind: 'district' },
+  { id: 'temple_jungle', name: 'TEMPLE JUNGLE', x: 50, z: -492, size: 12, kind: 'district' },
   { id: 'town_gate', name: 'TOWN GATE', x: GATE[0], z: GATE[1] + 14, size: 10, kind: 'spot' },
 ];
 
@@ -182,6 +188,9 @@ export function nearestDistrict(fx, fz, { onFoot = true, inCanoe = false } = {})
     if (d.sea && onFoot && !inCanoe) continue;
     if (!d.sea && sea && d.priority > 15) continue;
     const dist = Math.hypot(fx - d.x, fz - d.z);
+    // At a landmark, use its own name ahead of the surrounding district.
+    if (d.landmark && dist <= d.r) return d;
+    if (d.landmark) continue;
     const score = dist - d.r * 0.35 - d.priority * 0.15;
     if (dist <= d.r * (d.sea ? 1.4 : 1.15) && score < bd) { bd = score; best = d; }
   }
