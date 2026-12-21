@@ -47,6 +47,15 @@ function build() {
       <progress class="pf-progress" aria-label="Account XP toward next level" max="100" value="0" hidden></progress>
       <div class="pf-xp-detail" data-account-stats hidden></div>
       <div class="pf-xp-detail" data-detail role="status">Checking account XP…</div>
+      <div data-prestige-offer hidden>
+        <button type="button" class="pvp-btn" data-prestige-open>Prestige</button>
+        <div data-prestige-confirm hidden>
+          <p>Start at Level 1 and replay the missions with base ship upgrades. Keep your lifetime XP, Booty, clothes, items, ships and property.</p>
+          <button type="button" class="pvp-btn" data-prestige-cancel>Cancel</button>
+          <button type="button" class="pvp-btn" data-prestige-apply>Confirm Prestige</button>
+        </div>
+      </div>
+      <div data-prestige-result class="pf-xp-detail" role="status" hidden></div>
       <details data-xp-board hidden><summary>Lifetime XP leaderboard</summary><p data-board-status role="status"></p><ol data-board-list></ol></details>
     </section>
     <section class="pf-xp" id="pf-foot-skins" aria-labelledby="pf-skins-title">
@@ -94,6 +103,9 @@ function build() {
 #profile .pf-xp-head,#profile .pf-xp-score{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap}
 #profile .pf-xp h3{font:600 13px/1.25 system-ui,sans-serif;color:#ffe8b7;margin:0}
 #profile .pf-xp-head>span{font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.08em;background:#49371f;border-radius:4px;padding:3px 5px;color:#ffdc9e}
+#profile [data-prestige-offer] .pvp-btn{min-height:44px;margin:4px 5px 0 0}
+#profile [data-prestige-confirm]{padding:8px 0 1px}
+#profile [data-prestige-confirm] p{margin:2px 0 7px;font:500 13px/1.45 system-ui,sans-serif}
 #profile .pf-xp-score strong{font:700 24px/1.05 system-ui,sans-serif;color:#fff0ca}
 #profile .pf-xp-score small,#profile .pf-xp-detail{font:400 12px/1.35 system-ui,sans-serif;color:#e3cda3}
  #profile .pf-progress{width:100%;height:7px;border:0;border-radius:9px;overflow:hidden;appearance:none;-webkit-appearance:none;background:#3d3427;accent-color:#ffd17a}
@@ -193,6 +205,7 @@ export function openProfile() {
 export function closeProfile() {
   if (!isProfileOpen()) return; root.classList.add('hidden'); html.classList.remove('ui-profile');
   clearInterval(renderBR.t);
+  root.querySelector('[data-prestige-confirm]')?.setAttribute('hidden', '');
   const g = G(); if (pausedByUs && g && g.state === 'paused' && $('pause')?.classList.contains('hidden')) g.state = 'playing'; pausedByUs = false;
   if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true }); returnFocus = null;
   try { dispatchEvent(new CustomEvent('pfp-profile', { detail: { open: false } })); } catch {}

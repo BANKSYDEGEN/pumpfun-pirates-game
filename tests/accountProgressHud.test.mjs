@@ -95,3 +95,59 @@ test('uiProfile renders Account progression card with Prestige badge slot', () =
   assert.match(src, /id="pf-account-xp"/);
   assert.ok(src.includes('<span data-prestige hidden></span>'));
 });
+
+test('Level 50 offers an explicit confirmation; Level 1 shows Prestige 1 after success', async () => {
+  const sec = makeProfileSection();
+  const offer = sec.els['[data-prestige-offer]'] = makeEl();
+  const result = sec.els['[data-prestige-result]'] = makeEl();
+  const controls = Object.fromEntries(['open','confirm','cancel','apply'].map(k => [k, {...makeEl(), focus() {}}]));
+  offer.querySelector = sel => controls[sel.match(/prestige-(\w+)/)?.[1]];
+  const max = { ok:true, enabled:true, level:50, nextLevelXp:null, cycleXp:133875, lifetimeXp:142250, prestige:0, revision:9 };
+  const reset = { ...max, level:1, nextLevelXp:100, cycleXp:0, prestige:1, revision:10 };
+  let calls = 0;
+  globalThis.PFP_PRESTIGE = { canPrestige: () => true, async run(rev) {
+    assert.equal(rev, 9); calls++; stubProgress = reset;
+    return { ok:true, prestige:1 };
+  } };
+  try {
+    stubProgress = { ...max, level:49, cycleXp:133874, nextLevelXp:133875 };
+    await refreshProfileProgress(sec);
+    assert.equal(offer.hidden,true);
+    stubProgress = max;
+    await refreshProfileProgress(sec);
+    assert.equal(offer.hidden,false);
+    controls.open.onclick();
+    controls.cancel.onclick();
+    await controls.apply.onclick();
+    assert.equal(calls,0);
+    controls.open.onclick();
+    await Promise.all([controls.apply.onclick(),controls.apply.onclick()]);
+    await refreshProfileProgress(sec,{silent:true});
+    assert.equal(calls,1);
+    assert.equal(sec.els['[data-level]'].textContent,'Level 1');
+    assert.equal(sec.els['[data-prestige]'].textContent,'PRESTIGE 1');
+    assert.equal(sec.els['[data-total]'].textContent,'142,250 total XP');
+    assert.equal(offer.hidden,true);
+    assert.match(result.textContent,/Booty and items are safe/);
+  } finally { delete globalThis.PFP_PRESTIGE; }
+});
+
+test('the confirmed reset reaches a lazily loaded mission journal, but no unrelated storage', async () => {
+  const src = fs.readFileSync(path.join(root,'js/pvpSave.js'),'utf8');
+  const fn = src.slice(src.indexOf('export function resetVoyageForPrestige'), src.indexOf('function notePrestige'));
+  const { resetVoyageForPrestige } = await import('data:text/javascript;base64,'+Buffer.from(fn).toString('base64'));
+  const oldKey='pfp_story_v1', key='pfp_story_voyage_v1';
+  const old={v:1,ch:{done:['intro'],prestige:null},cave:{on:false,prize:'kept'},lq:{day:'2026-12-21',paid:3},kos:5};
+  const storage=new Map([[oldKey,JSON.stringify(old)],['inventory','rare'],['booty','1000']]);
+  assert.equal(resetVoyageForPrestige(1,{storage}),false);
+  assert.equal(resetVoyageForPrestige(1,{storage,accepted:true}),true);
+  assert.equal(resetVoyageForPrestige(1,{storage,accepted:true}),false);
+  const result=JSON.parse(storage.get(key));
+  assert.deepEqual(result.ch.done,[]);
+  assert.equal(result.ch.prestige,1);
+  assert.equal(result.cave.prize,'kept');
+  assert.equal(result.lq.day,'2026-12-21');
+  assert.equal(storage.get('inventory'),'rare');
+  assert.equal(storage.get('booty'),'1000');
+  assert.equal(storage.get(oldKey),JSON.stringify(old));
+});

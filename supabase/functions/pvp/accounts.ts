@@ -187,13 +187,13 @@ export async function acctAction(ctx: Ctx, action: string, b: Record<string, unk
       const R = cleanProfile(b.profile), L = { gold: Math.floor(Number(d.last?.gold) || 0), stats: d.last?.stats ?? {} } as { gold: number; stats: Record<string, number> };
       const m = Math.max(0.25, Math.min(60, (Date.now() - Date.parse(d.last_at)) / 60000));
       const who = { pid: d.main, owner: false };
-      if (stalePrestige(R.prestige, await ctx.prestigeOf(d.main))) for (const k of Object.keys(R.levels)) R.levels[k] = 0; // [prestige] this device hasn't seen the latest prestige: its old levels can't come back through the max merge
       for (let attempt = 0; attempt < 5; attempt++) {
         const { data: row } = await ctx.db.from("pvp_dev_profiles").select("*").eq("id", d.main).maybeSingle();
         if (!row) return out(409, { error: "no save yet" });
         const cur = ctx.devProfile(row), next = cleanProfile(cur);
-        // upgrades: the higher level of each (a level bought on either device counts once)
-        for (const k of Object.keys(next.levels)) next.levels[k] = Math.max(cur.levels[k] | 0, R.levels[k] | 0);
+        // Read after each save snapshot; the shop_rev CAS rejects a reset racing this update.
+        const oldShip = stalePrestige(R.prestige, await ctx.prestigeOf(d.main));
+        if (!oldShip) for (const k of Object.keys(next.levels)) next.levels[k] = Math.max(cur.levels[k] | 0, R.levels[k] | 0);
         // stats: only what THIS device added since its last sync, at the same pace caps as every save (the rest is dropped)
         const kc = CAPS.killsBase + CAPS.killsPerMin * m, cap: Record<string, number> = { kills: kc, deaths: CAPS.deathsBase + CAPS.deathsPerMin * m, botKills: kc, harborKills: kc, bossKills: CAPS.bossBase + CAPS.bossPerMin * m, batteryHits: CAPS.batteryBase + CAPS.batteryPerMin * m };
         for (const k of STAT_KEYS) next.stats[k] = (cur.stats[k] ?? 0) + Math.max(0, Math.min(Math.floor(cap[k]), (R.stats[k] ?? 0) - Math.floor(Number(L.stats[k]) || 0)));

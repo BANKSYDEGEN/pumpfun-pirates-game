@@ -5,7 +5,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.118.0"; // [security L
 import { cleanRework, isReworkId, stripRework, RW_MAX_FLAGS } from "./rework.ts"; // [v335] owner-only 🚩 rework flags
 import { acctAction, isAcctDevice, acctBump, nameHasAccount } from "./accounts.ts"; // [v106] player accounts (name + password)
 import { verifySignature, isWallet, cleanProfile, saveProblem, keepCounters, CAPS, BATTERY_GOLD, batteryCap, batteryDelta, tokenBalance, HOLDER_MINTS, HOLDER_MIN_TOKENS, HOLDER_DAILY_GOLD, HOLDER_CACHE_MS, type Profile,
-  OWNER_MAIN, OWNER_IDS, V6_LEGACY, v6LegacyDue, SHOP_ITEMS, SHOP_SKINS, GEAR_SLOTS, SEED_GOLD_CAP, goalMet, fitEquipped, resolveEquipRequest, cleanGear, value, pvpTierCost, TIER_COSTS, SKIN_KILLS, PRESTIGE_MAX, stalePrestige, prestigeSkins, WAVES_GOLD, wavesGold, wavesProblem, MAP_SPOTS, MAP_SPOTS_ALL, boostsFor, sellGold, playerError, shopCatalogView } from "./lib.ts";
+  OWNER_MAIN, OWNER_IDS, V6_LEGACY, v6LegacyDue, SHOP_ITEMS, SHOP_SKINS, GEAR_SLOTS, SEED_GOLD_CAP, goalMet, fitEquipped, resolveEquipRequest, cleanGear, value, pvpTierCost, TIER_COSTS, SKIN_KILLS, stalePrestige, prestigeSkins, WAVES_GOLD, wavesGold, wavesProblem, MAP_SPOTS, MAP_SPOTS_ALL, boostsFor, sellGold, playerError, shopCatalogView } from "./lib.ts";
 import { scubaAction, SCUBA_ACTIONS } from "./scuba.ts"; // [privateers-scuba] server-authorized Scuba oxygen & drowning
 import { deepTreasureAction, DEEP_TREASURE_ACTIONS } from "./deepTreasure.ts"; // [deep-treasure] server-authorized 8-wreck salvage claims
 import { goalsView, killsByMode } from "./goals.ts";
@@ -27,6 +27,7 @@ import { nftAuraAction, walletHolderAction } from "./nftAura.ts";
 import { pulseAction } from "./pulse.ts"; // [scale-free] batched fr_list + squad_invites + admin beat + walks
 import { joinGateAction } from "./joinGate.ts"; // [join-queue] title-screen world cap
 import { xpAction, XP_ACTIONS, awardPvpKillXp, awardTreasureMapXp } from "./xp.ts"; // [xp-prestige] account XP + player Prestige (flag-gated)
+import { isXpEnabled, dropXpBoardMemo } from "./xp.ts";
 import { trustedIp, siwsMessage, siwsFacts, allowedOrigin, SIWS_STATEMENTS, parseTopic, mintJwt, relayTicket, seatNetOk, NET_RE } from "./security.ts"; // [security] SECURITY_FIXES.md // [Timothy] shop goal progress (read-only)
 
 const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGINS") ?? "https://game.pumpfunpirates.com,https://banksydegen.github.io,http://localhost:8787,http://127.0.0.1:8787")
@@ -143,7 +144,6 @@ async function boostsOf(who: { pid: string; owner: boolean; wallet: string | nul
 // [wish] is a fountain wish still running for this player? (flag on + 039 run; anything missing = no luck, nothing else changes)
 async function wishLucky(pid: string) { try { const { data, error } = await db.rpc("pvp_wish_lucky", { p_player: pid }); return !error && data === true; } catch { return false; } }
 async function prestigeOf(pid: string) { try { const { data, error } = await db.from("pvp_prestige").select("level").eq("player_id", pid).maybeSingle(); return error ? 0 : Math.max(0, Number(data?.level) || 0); } catch { return 0; } }
-const zeroLevels = () => Object.fromEntries(Object.keys(PRESTIGE_MAX).map((k) => [k, 0]));
 async function boardKD(pid: string) { const { data } = await db.rpc("pvp_kills_me", { p_player: pid }); const r = Array.isArray(data) ? data[0] : data; return { kills: Number(r?.kills ?? 0), deaths: Number(r?.deaths ?? 0) }; }
 async function spendSince(pid: string, rev: number) { const { data } = await db.from("pvp_purchases").select("price").eq("player_id", pid).gt("rev", rev); return (data ?? []).reduce((a: number, r: any) => a + (r.price | 0), 0); }
 // device row <-> Profile
@@ -191,8 +191,9 @@ async function devSync(who: { pid: string; owner: boolean }, b: Record<string, u
     }
     await grantV6Legacy(who.pid, row.updated_at); // [V6 store] before the owned check below
     const cur = devProfile(row), rep = cleanProfile(rep0);
-    if (stalePrestige(rep0.prestige, await prestigeOf(who.pid))) { rep.levels = { ...cur.levels }; rep.gold = Math.min(rep.gold, cur.gold); } // [prestige] an old snapshot can't undo the reset or put wiped Booty back
-    if (crev < row.shop_rev) rep.gold = Math.max(0, rep.gold - await spendSince(who.pid, crev)); // an older save can't refund a purchase
+    const oldShip = stalePrestige(rep0.prestige, await prestigeOf(who.pid));
+    if (oldShip) { rep.levels = { ...cur.levels }; rep.gold = cur.gold; }
+    if (!oldShip && crev < row.shop_rev) rep.gold = Math.max(0, rep.gold - await spendSince(who.pid, crev)); // an older save can't refund a purchase
     const ownS = await ownedSet(who.pid), gfind = boostsFor(rep.gear, ownS, false).goldFind; // [Emerly boosts] PET gold find widens the pace
     const next = stepToward(cur, rep, (Date.now() - Date.parse(row.updated_at)) / 60000, gfind);
     // [syncfix] a save taken before a server gold credit (sale, quest, dig, Storm Hunt, holder claim, restore: older rev) can't wipe it
@@ -288,10 +289,11 @@ Deno.serve(async (req) => {
         const cur = toProfile(row), next = keepCounters(toProfile(row), cleanProfile(b.profile));
         const whoS = await whoAmI(b), isOwnerS = whoS?.owner === true;
         const pres = await prestigeOf(whoS?.pid ?? `wallet:${wallet}`);
-        if (stalePrestige(cleanProfile(b.profile).prestige, pres)) { next.levels = { ...cur.levels }; next.gold = Math.min(next.gold, cur.gold); } // [prestige] a pre-prestige save keeps the reset and the wiped Booty
+        const oldShip = stalePrestige(cleanProfile(b.profile).prestige, pres);
+        if (oldShip) { next.levels = { ...cur.levels }; next.gold = cur.gold; } // stale ship epochs cannot restore upgrades or change Booty
         // [v102] shop: a save from before a purchase (older shop_rev) can't refund it; equipped must be owned
         const crev = Math.max(0, Math.floor(Number(b.rev) || 0)), srev = row.shop_rev ?? 0;
-        if (b.rev !== undefined && crev < srev) next.gold = Math.max(0, next.gold - await spendSince(spid, crev));
+        if (!oldShip && b.rev !== undefined && crev < srev) next.gold = Math.max(0, next.gold - await spendSince(spid, crev));
         if (b.rev !== undefined && crev < srev && next.gold < cur.gold) next.gold = cur.gold; // [syncfix] an older save can't wipe a server gold credit
         const ownW = isOwnerS ? new Set<string>() : await ownedSet(spid); fitEquipped(next, ownW, isOwnerS);
         const gfind = boostsFor(next.gear, ownW, isOwnerS).goldFind; // [Emerly boosts] PET gold find widens the gold pace check
@@ -339,12 +341,10 @@ Deno.serve(async (req) => {
       case "group_sync": {
         const dev = await devId(b); if (!dev) return json(401, { error: "no device" });
         const p = cleanProfile(b.profile), delta = Math.max(-1e7, Math.min(1e7, Math.floor(Number(b.delta) || 0)));
-        const gw = await whoAmI({ dk: b.dk }), gpres = gw ? await prestigeOf(gw.pid) : 0;
-        if (stalePrestige(p.prestige, gpres)) p.levels = zeroLevels(); // [prestige] the group keeps the max of each level: a stale device sends none
-        const { data, error } = await db.rpc("pvp_group_sync", { p_dev: dev, p_gold: p.gold, p_delta: delta, p_levels: p.levels, p_gain_base: 1000000, p_gain_per_min: 100000 /* owner pot only: BANKSY t2152u raised gain cap */ });
+        const { data, error } = await db.rpc("pvp_campaign_group_sync", { p_dev: dev, p_gold: p.gold, p_delta: delta, p_levels: p.levels, p_gain_base: 1000000, p_gain_per_min: 100000, p_seen: p.prestige });
         if (error) throw error;
         if (!data?.ok) return data?.why === "not a group" || !data ? json(404, { error: "not a group" }) : json(422, { error: data.why });
-        return json(200, { gold: data.gold, levels: data.levels, seeded: !!data.seeded, devices: data.devices, prestige: gpres });
+        return json(200, { gold: data.gold, levels: data.levels, seeded: !!data.seeded, devices: data.devices, prestige: data.prestige ?? 0 });
       }
       case "logout": {
         if (typeof b.token === "string") await db.from("pvp_sessions").delete().eq("token_hash", await sha256(b.token));
@@ -523,11 +523,6 @@ Deno.serve(async (req) => {
         if (error) throw error;
         return json(200, await shopView(who, row.gold, next.stats, row.shop_rev, { equipped: { skin: next.skins.equipped, gear: next.gear } }, next.gear));
       }
-      // [prestige] PRESTIGE (BANKSY: "Add ability to prestige when max out ship"). Every upgrade track at its top level (checked on the
-      // SERVER's copy of the save) -> the prestige level goes up by one and ONLY the ship upgrades go back to base, in one transaction
-      // (migration 031 pvp_prestige_do, which also logs the old levels as a backup). `from` = the level the client saw (a double tap
-      // or a second device can't prestige twice). Gold, skins, gear, kills, deaths and the boards are not touched.
-      // The owner (BANKSYDEGEN) prestiges from the shared group save; everything is free for the owner anyway.
       // [terrain-edit] BANKSY's island terrain deltas: anyone reads them (every client applies them at startup); only the owner writes
       case "terrain_get": {
         const who = (b.token || b.dk) ? await whoAmI(b).catch(() => null) : null;
@@ -592,17 +587,28 @@ Deno.serve(async (req) => {
         terrainMemo.drop(); // [cache-queue] this isolate serves the new island at once
         return json(200, { ok: true, rev, n, np });
       }
-      case "prestige": {
+      case "prestige":
+        return json(409, { error: "refresh_for_campaign_prestige" });
+      case "campaign_prestige": {
         const who = await whoAmI(b); if (!who) return json(401, { error: "no identity" });
-        if (b.confirm !== true) return json(400, { error: "confirm first" });
-        const from = Math.floor(Number(b.from)); if (!Number.isFinite(from) || from < 0) return json(400, { error: "bad request" });
-        const store = who.wallet && who.pid.startsWith("wallet:") ? "wallet" : who.owner ? "group" : "dev", sid = who.wallet && who.pid.startsWith("wallet:") ? `wallet:${who.wallet}` : who.pid;
-        if (store === "dev" && !who.owner && !(await isAcctDevice(db, who.raw)) && b.profile) await devSync(who, b); // the latest device save first (levels bought a moment ago)
-        const { data, error } = await db.rpc("pvp_prestige_do", { p_player: who.pid, p_store: store, p_store_id: sid, p_max: PRESTIGE_MAX, p_from: from, p_force: false });
-        if (error) { if (/pvp_prestige/.test(error.message || "")) return json(503, { error: "prestige isn't switched on yet" }); throw error; }
-        if (!data?.ok) return json(data?.why === "not maxed" ? 403 : 409, { error: playerError(data?.why, "could not prestige"), prestige: data?.level ?? null, levels: data?.levels ?? null });
-        if (!who.owner) await grantPrestigeSkins(who.pid, data.level | 0); // [prestige] P1 GOLDEN / P2 DIAMOND given free (the owner owns everything)
-        return json(200, { ok: true, prestige: data.level | 0, levels: data.levels, owner: who.owner, granted: prestigeSkins(data.level | 0).map((i) => i.slice(5)), gold: data.gold ?? 0, rev: data.rev ?? null });
+        if (!isXpEnabled()) return json(409, { error: "xp_disabled" });
+        if (b.confirm !== true || typeof b.expectedRevision !== "number" || !Number.isSafeInteger(b.expectedRevision) || b.expectedRevision < 0) {
+          return json(400, { error: "confirm_current_level" });
+        }
+        // Wallets unified into an account use that account's device save; only a
+        // stand-alone wallet uses pvp_profiles. Signed-out owner aliases use the group pot.
+        const store = who.pid.startsWith("wallet:") ? "wallet" : !who.wallet && who.owner ? "group" : "dev";
+        const { data, error } = await db.rpc("pvp_campaign_prestige", {
+          p_player: who.pid, p_store: store, p_expected_revision: b.expectedRevision,
+        });
+        if (error) { if (error.code === "PGRST202" || error.code === "42883") return json(503, { error: "prestige_not_ready" }); throw error; }
+        if (!data?.ok) return json(data?.why === "not_max_level" ? 403 : 409, { error: data?.why ?? "prestige_not_ready" });
+        dropXpBoardMemo();
+        // Ship skin grants are additive. The regular shop also derives them from the committed ship Prestige.
+        if (!who.owner) { try { await grantPrestigeSkins(who.pid, data.ship_prestige | 0); } catch (e) { console.error("prestige skin grant", e); } }
+        return json(200, { ok: true, level: 1, prestige: data.prestige, cycleXp: data.cycle_xp, lifetimeXp: data.lifetime_xp,
+          revision: data.revision, shipPrestige: data.ship_prestige, levels: data.levels, owner: who.owner,
+          granted: prestigeSkins(data.ship_prestige | 0).map(i => i.slice(5)), skeletonUnlocked: true, rev: data.rev ?? null });
       }
       // [v103] WAVES PAYS GOLD FROM SCORE. waves_start: the server notes the run + its start time (one run at a time, max 1 / 10 s).
       // waves_claim: one payout per run id, the score checked against the server-measured run length, per-run + daily caps.

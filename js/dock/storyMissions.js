@@ -349,7 +349,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       since: ch.since || 0, hint: !!ch.hint, carry: !!ch.carry, drop: ch.drop || null, wager: ch.wager | 0, kills: ch.kills | 0, t0: ch.t0 || 0, hinted: !!ch.hinted,
       flags: ch.flags && typeof ch.flags === 'object' ? ch.flags : {}, got: Array.isArray(ch.got) ? ch.got : [], mg: ch.mg | 0,
       ret: !!ch.ret, close: CHAPTERS.some(c => c.id === ch.close) ? ch.close : null,
-      prestige: Number.isFinite(+ch.prestige) ? Math.max(0, Math.min(100, +ch.prestige)) : null });
+      prestige: ch.prestige != null && Number.isFinite(+ch.prestige) ? Math.max(0, Math.min(100, +ch.prestige)) : null });
     const active = currentStep(s.ch)?.s;
     if (!courseGate(active?.course, s.ch.gates)) s.ch.gates = 0;
     if (s.ch.cur && !currentStep(s.ch)) { s.ch.cur = null; s.ch.s = 0; }
@@ -919,10 +919,10 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     lv = Math.max(0, Math.min(100, lv | 0));
     const stored = st.ch.prestige;
     if (stored == null && !accepted) { st.ch.prestige = lv; save(false); return; }
-    if (accepted || lv > (stored ?? -1)) {
+    if (lv > (stored ?? -1)) {
       const keep = lv;
       invalidateStep(); if (cardOpen) closeCard('x');
-      st.ch = freshChapter(); st.ch.prestige = keep;
+      st.ch = freshChapter(); st.ch.prestige = keep; st.retries = st.kos = 0;
       st.lq = { cur: null, i: 0, day: st.lq?.day || '', paid: 0, n: 0 };
       if (st.fight) { st.fight = false; try { pve.clear('story'); unwrapPve(); } catch {} }
       save(); hudSig = '';

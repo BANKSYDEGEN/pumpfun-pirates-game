@@ -100,7 +100,7 @@ async function api(action, body = {}, opts = {}) {
   const r = await gateCall(netGate, 'api', POLL_ACTIONS.has(action), () => fetch(PVP_FN_URL, { method: 'POST', keepalive: !!opts.keepalive, headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY }, body: JSON.stringify({ action, ...body }) }), { keepalive: !!opts.keepalive });
   let j = null; try { j = await r.json(); } catch {}
   // Account Prestige is a separate cycle. It must never trigger a legacy ship-upgrade reset.
-  if (r.ok && j && Number.isFinite(j.prestige) && !['prestige', 'player_progress', 'player_prestige'].includes(action)) notePrestige(j.prestige);
+  if (r.ok && j && Number.isFinite(j.prestige) && !['prestige', 'campaign_prestige', 'player_progress', 'player_prestige'].includes(action)) notePrestige(j.prestige);
   if (!r.ok) { const e = new Error(j?.error || `pvp ${action} ${r.status}`); e.status = r.status; e.body = j; throw e; }
   return j;
 }
@@ -115,26 +115,56 @@ export async function joinGate(op = 'poll') {
 // The level lives on the server (pvp_prestige, migration 031). A HIGHER level than this device knew (prestiged on another device /
 // account / the wallet) = this device's upgrades were reset there: they go back to base here too, once ('pfp-prestige' tells pvp.js).
 export const prestigeLevel = () => seenPrestige;
+// The story controller lazily loads after landing. Persist the confirmed reset
+// here too so a captain who Prestiges at sea doesn't keep an old mission save.
+export function resetVoyageForPrestige(level, { accepted = false, storage = ls } = {}) {
+  const read = key => { try { return JSON.parse(storage.get(key) || 'null'); } catch { return null; } };
+  const voyageKey = 'pfp_story_voyage_v1', voyage = read(voyageKey);
+  const state = voyage?.v === 1 && voyage.ch?.voyage === 1 ? voyage : read('pfp_story_v1');
+  if (state?.v !== 1 || !Number.isSafeInteger(level) || level < 1) return false;
+  const prior = state.ch?.prestige;
+  if ((!accepted && !Number.isSafeInteger(prior)) || (Number.isSafeInteger(prior) && prior >= level)) return false;
+  storage.set(voyageKey, JSON.stringify({
+    ...state, retries: 0, kos: 0, fight: false,
+    ch: { voyage: 1, done: [], cur: null, s: 0, flags: {}, got: [], prestige: level },
+    lq: { cur: null, i: 0, day: state.lq?.day || '', paid: 0, n: 0 },
+  }));
+  return true;
+}
+
 function notePrestige(level) { const lv = Math.max(0, Math.min(100, level | 0)); if (lv <= seenPrestige) return;
   const d = readDevice(), reset = lv > (d.prestige | 0); seenPrestige = lv;
-  if (reset) writeDevice(cleanProfile({ ...d, prestige: lv, levels: Object.fromEntries(UPGRADES.map(u => [u.id, 0])) }));
+  if (reset) { writeDevice(cleanProfile({ ...d, prestige: lv, levels: Object.fromEntries(UPGRADES.map(u => [u.id, 0])) })); resetVoyageForPrestige(lv); }
   try { dispatchEvent(new CustomEvent('pfp-prestige', { detail: { level: lv, reset } })); } catch {} }
-// every track at its top level (the server checks its own copy again)
-export const isMaxed = (levels) => UPGRADES.every(u => (levels?.[u.id] | 0) >= u.tiers.length);
-// PRESTIGE now: the latest save goes up first (so a level bought a moment ago counts), then the server checks + resets in one step.
-// Returns { ok, prestige, levels } or { ok: false, error }. The CALLER puts the returned (base) levels on the ship and saves.
-export async function prestigeNow(profile) {
+// Only the new Level 50 action can reset a ship. An old tab's destructive
+// route is closed, and no local balance is set from a reset response.
+export async function prestigeNow(profile, expectedRevision) {
   if (!PVP_FN_URL) return { ok: false, error: 'offline' };
-  await ownerReady; const s = session(), p = cleanProfile(profile), ac = !s && !group && !ownerAll && acct();
+  if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) return { ok: false, error: 'stale_revision' };
+  await ownerReady;
+  const id = progressIdentity(), p = cleanProfile(profile), accountToken = acct()?.token;
+  const same = () => {
+    const current = progressIdentity();
+    return !acctFrozen && !!id && current?.token === id.token && current?.dk === id.dk && acct()?.token === accountToken;
+  };
+  if (!same()) return { ok: false, error: 'no identity' };
   try {
-    if (s) await saveProfile(p, { now: true }); else if (!s && group) { gPending = p; await groupFlush(); } else if (ac) await acctSyncNow(p, 5000); else await devSyncNow(p, 5000);
-    const j = await api('prestige', { ...(s ? { token: s.token } : { dk: deviceKey() }), confirm: true, from: p.prestige | 0, profile: p, rev: p.rev | 0 });
-    const lv = Math.max(0, Math.min(100, j.prestige | 0)); seenPrestige = Math.max(seenPrestige, lv);
-    writeDevice(cleanProfile({ ...readDevice(), prestige: lv, levels: Object.fromEntries(UPGRADES.map(u => [u.id, 0])), gold: 0 }));
-    try { dispatchEvent(new CustomEvent('pfp-prestige-accepted', { detail: { level: lv, gold: 0, rev: Number.isFinite(+j.rev) ? +j.rev : null } })); } catch {}
-    return { ok: true, prestige: lv, levels: j.levels || null, owner: !!j.owner, gold: 0, rev: Number.isFinite(+j.rev) ? +j.rev : null };
-  } catch (e) { if (Number.isFinite(e.body?.prestige)) notePrestige(e.body.prestige);
-    return { ok: false, status: e.status, error: ({ 'not maxed': 'max every upgrade first (the server copy is still catching up: try again in a few seconds)', 'prestige changed': 'already prestiged on another device', "prestige isn't switched on yet": "prestige isn't switched on yet" })[e.message] || e.message || 'offline' }; }
+    const flushed = await saveProfile(p, { now: true });
+    if (flushed?.ok === false || flushed?.frozen || flushed?.held || !same()) return { ok: false, error: 'save_not_ready' };
+    const j = await api('campaign_prestige', { ...id, confirm: true, expectedRevision });
+    if (!same()) return { ok: false, error: 'identity_changed' };
+    if (j?.ok !== true || !Number.isSafeInteger(j.shipPrestige) || !Number.isSafeInteger(j.prestige)) return { ok: false, error: 'prestige_not_ready' };
+    const lv = j.shipPrestige;
+    seenPrestige = Math.max(seenPrestige, lv);
+    writeDevice(cleanProfile({ ...readDevice(), prestige: lv, levels: Object.fromEntries(UPGRADES.map(u => [u.id, 0])) }));
+    resetVoyageForPrestige(lv, { accepted: true });
+    try { dispatchEvent(new CustomEvent('pfp-prestige-accepted', { detail: { level: lv } })); } catch {}
+    signalProgressRefresh();
+    return j;
+  } catch (e) {
+    if (e.message === 'stale_revision' || e.message === 'not_max_level') signalProgressRefresh();
+    return { ok: false, status: e.status, error: e.message || 'offline' };
+  }
 }
 const b64 = (u8) => { let s = ''; for (const b of u8) s += String.fromCharCode(b); return btoa(s); };
 

@@ -42,7 +42,7 @@ import { noteServerGold } from './pvpSave.js'; // [v342] casino: the server alre
 import { loadProfile, saveProfile, walletSignIn, linkWallet, walletSession, signOut, kd, cleanProfile, blankProfile, claimKill, holderStatus, holderClaim, saveAirdrop, confirmAirdrop, nameToast, pvpTicket, fetchMe, clearKillsTopCache, checkName, renameEverywhere, ownerAllSkins } from './pvpSave.js';
 import { setOwnedSkins } from './pvpSkins.js';
 import { BATTERY_GUNS, BATTERY_RANGE, shotRecent as batteryShotRecent } from './dock/battery.js'; // [v171] cliff guns: tagged hit validation
-import { shopState, shopBuy, collectionEquip, shopCache, cleanGear, mapsState, mapDig, prestigeNow, isMaxed, invApi, wishToss } from './pvpSave.js'; // [inventory] + invApi
+import { shopState, shopBuy, collectionEquip, shopCache, cleanGear, mapsState, mapDig, prestigeNow, invApi, wishToss } from './pvpSave.js'; // [inventory] + invApi
 import { ensurePulse } from './pulse.js'; // [scale-free] batch background pvp polls
 import { emblemSvg, emblemLabel, rewardFor } from './prestige.js'; // [prestige]
 import { muskLevels, setMuskLevels } from './musketUpgrades.js'; // [Emerly musket-upgrades]
@@ -402,27 +402,36 @@ export function createPvp(K) {
   function goalToast(before, after) { // a goal reached: that skin can now be BOUGHT at the shop (never free)
     for (const it of SKIN_ITEMS) { if (!it.goal || canUse(it.id)) continue; const a = goalProgress(it.goal, before), b = goalProgress(it.goal, after);
       if (b.done && !a.done) skinToast({ id: it.id, name: it.name, goal: true }); } }
-  // ---------------- [prestige] PRESTIGE (BANKSY: "Add ability to prestige when max out ship") ----------------
-  // The UPGRADE SHOP (js/shop.js) shows PRESTIGE once every track is maxed and asks to confirm; this does it: the server checks its own
-  // copy of the save, raises the level and resets ONLY the upgrades (gold, skins, gear, kills kept). P1 = GOLDEN GALLEON buyable,
-  // P2 = DIAMOND SHIP, both given free. A higher level from another device ('pfp-prestige') resets this device's upgrades the same way.
+  // Campaign Prestige is initiated from Profile, never the Shipwright. The
+  // server checks Level 50 and returns a separate ship save epoch.
   const BASE_LV = () => Object.fromEntries(UPGRADES.map(u => [u.id, 0]));
-  function prestigeApplied(lv, wipeGold = false) { profile.prestige = lv; profile.levels = BASE_LV();
-    if (wipeGold) { profile.gold = 0; game.gold = 0; }
-    if (active) setRunLevels(profile.levels); // = buying an upgrade: stats + model rebuilt once (shop.js), hull full
+  function prestigeApplied(lv) { profile.prestige = lv; profile.levels = BASE_LV();
+    if (active) setRunLevels(profile.levels);
     showRank(); K.updateHud(); if (!$('pvp-menu')?.classList.contains('hidden')) renderMenu(); }
   addEventListener('pfp-prestige', (e) => { const { level, reset } = e.detail || {}; if (!profile || !(level > (profile.prestige | 0))) return;
     if (reset) prestigeApplied(level); else { profile.prestige = level; showRank(); } });
   let prestBusy = false;
   window.PFP_PRESTIGE = Object.freeze({
     level: () => profile?.prestige | 0,
-    canPrestige: () => active && !!profile && isMaxed(getRunLevels()),
-    next: () => { const n = (profile?.prestige | 0) + 1; return { level: n, reward: rewardFor(n) }; },
-    async run() { if (prestBusy || !active) return { ok: false, error: 'busy' }; prestBusy = true;
-      try { const r = await prestigeNow(snapshot()); if (!r.ok) return r;
-        prestigeApplied(r.prestige, true); if (r.rev != null) profile.rev = r.rev | 0; { const rw0 = rewardFor(r.prestige); if (rw0) { profile.skins.owned = [...new Set([...profile.skins.owned, rw0.skin])]; setOwnedSkins(profile.skins.owned); } } save({ now: true, force: true }); sfx.equip?.();
-        const rw = rewardFor(r.prestige); K.banner(`PRESTIGE ${r.prestige}`, rw ? `${rw.name} UNLOCKED · FREE: equip it at the SHIP SKINS shop` : 'your ship starts fresh: upgrade it again');
-        return r; } finally { prestBusy = false; } },
+    canPrestige: () => active && where === 'harbor' && !!profile && !spec.on,
+    async run(expectedRevision) {
+      if (!active || where !== 'harbor' || !profile || spec.on) return { ok: false, error: 'harbor_required' };
+      if (prestBusy) return { ok: false, error: 'busy' };
+      prestBusy = true;
+      try {
+        const r = await prestigeNow(snapshot(), expectedRevision);
+        if (!r.ok) return r;
+        prestigeApplied(r.shipPrestige);
+        if (r.rev != null) profile.rev = Math.max(profile.rev | 0, r.rev | 0);
+        if (Array.isArray(r.granted)) {
+          profile.skins.owned = [...new Set([...profile.skins.owned, ...r.granted])];
+          setOwnedSkins(profile.skins.owned);
+        }
+        sfx.equip?.();
+        K.banner(`PRESTIGE ${r.prestige}`, 'Level 1 · a fresh campaign and ship · your Booty and items are safe');
+        return r;
+      } finally { prestBusy = false; }
+    },
   });
   addEventListener('pfp-save-now', () => { if (active) save({ now: true, force: true }); }); // [v106] right before LOG OUT: the latest gold lands on the account
   function save(opts = {}) { if (!active && !opts.force) return; profile = snapshot(); saveProfile(profile, opts).then(r => { if (r && r.ok === false && r.status === 401) { wallet = ''; renderMenu(); } }); }
