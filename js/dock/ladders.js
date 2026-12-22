@@ -4,6 +4,7 @@
 // ONE catalogue (ladderCatalog) of every ladder drawn in the game, same numbers as the art:
 //   - plaza v2 jetties J1..J5 (tools/plaza_blender/docks_blender.py): 2 at the outer end + 2 on the sides near the root  = 20
 //   - the boardwalk sea face between the jetties (docks_blender.py boardwalk chunk loop, one per chunk clear of a root)  =  7
+//   - one marked recovery ladder abreast of each live Harbor/Crimson berth
 //   - the stone Lighthouse Causeway (two matching ladders on each side, v2 harbor only)
 //   - the SWIM COVE jetty swim ladder (js/island/foot.js buildSwimCove)                                                    =  1
 //   - Grandpa Gill's fishing dock on the Freshwater Lagoon (js/island/areas/lagoon.js)                                    =  1
@@ -78,10 +79,28 @@ export function ladderCatalog({ PV = null, CO = null, lagoon = null, plazaV2 = t
   return out;
 }
 
+// Keep the original disembark square on dry land. Project it straight
+// out to the surveyed timber edge, even where a berth's edge datum and
+// its step-ashore marker sit at different points along the pier.
+export function berthRecoveryLadders(berths) {
+  return berths.flatMap(b => {
+    if (!b.ashore || !b.edge || !b.away || !Number.isFinite(b.ashore.y)) return [];
+    const { x, z, y } = b.ashore, n = Math.hypot(b.away.x, b.away.z);
+    if (!(n > .01)) return [];
+    const ox = b.away.x / n, oz = b.away.z / n;
+    const d = (b.edge.x - x) * ox + (b.edge.z - z) * oz;
+    if (!(d >= .65 && d <= 3.5)) return [];
+    return [{ id: 'berth_recovery_' + b.id, berth: b.id, kind: 'berth_recovery', frame: 'harbor',
+      climbable: true, out: [ox, oz], rung: [x + ox * (d + .20), z + oz * (d + .20)],
+      land: [x, z], yTop: y }];
+  });
+}
+
 /** Map the catalogue into a walk frame. town(lx, lz) -> [x, z], foot(x, z) -> [x, z] (both affine). Adds the grab point, the climb
  *  face point and the climb yaw (forward = (sin yaw, cos yaw), facing the rungs = into the dock). */
+const harborIdentity = (x, z) => [x, z];
 export function mapLadders(list, { town, foot }) {
-  return list.map(L => { const f = L.frame === 'foot' ? foot : town; if (!f) return null;
+  return list.map(L => { const f = L.frame === 'harbor' ? harborIdentity : L.frame === 'foot' ? foot : town; if (!f) return null;
     const [rx, rz] = f(...L.rung), [ax, az] = f(L.rung[0] + L.out[0], L.rung[1] + L.out[1]), [lx, lz] = f(...L.land);
     let ox = ax - rx, oz = az - rz; const n = Math.hypot(ox, oz) || 1; ox /= n; oz /= n;
     return { ...L, x: rx, z: rz, outX: ox, outZ: oz, landX: lx, landZ: lz, grabX: rx + ox * LADDER.grabOff, grabZ: rz + oz * LADDER.grabOff,
@@ -135,7 +154,7 @@ export function deckSpots(L, n, free) {
 export function createLadders({ world, layout, walker, pirate, crewF = null, petF = null, lagoon = null, sfx = null }) {
   const CO = layout.CO, FM = layout.FM, PV = FM?.PV || null, v2 = layout.decks.some(d => d.id === 'jetty_J1');
   const town = (lx, lz) => layout.footToHarbor(...CO.t2w(lx, lz)), foot = (x, z) => layout.footToHarbor(x, z);
-  const list = mapLadders(ladderCatalog({ PV, CO, lagoon, plazaV2: v2 }).concat(layout.east?.ladders||[]), { town, foot });
+  const list = mapLadders(ladderCatalog({ PV, CO, lagoon, plazaV2: v2 }).concat(layout.east?.ladders||[], layout.berthRescue||[]), { town, foot });
   const free = (x, z, yTop) => !world.blocked(x, z) && Math.abs(world.ground(x, z) - yTop) < 0.15;
   // resolve against the live walk world once (lagoon dock height, a landing nudged off a prop; a ladder whose top is not walkable is off)
   for (const L of list) {
@@ -185,7 +204,7 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
     const ud=pirate.object.userData, prior=ud.swimK;
     const spacing = L.kind === 'cove' ? .4 : L.kind === 'lagoon' ? .45 : L.kind === 'mole' ? .355 : .32;
     const datum = L.kind === 'cove' ? CO.SWIM_COVE.y-1.2 : L.kind === 'lagoon' ? L.yTop-.4 :
-      L.kind === 'mole' ? CO.FOOT_SWIM.seaY-1.05 : L.yTop;
+      L.kind === 'mole' ? CO.FOOT_SWIM.seaY-1.05 : L.kind === 'berth_recovery' ? FM.FOOT_SWIM.seaY-1.0 : L.yTop;
     w.jumpQ = false; w.speed = 0; w.ridePose='ladder'; st.ride = { L, t: k*T, T };
     function cancel() {
       delete ud.ladderStep; delete ud.ladderSpacing; delete ud.ladderOver;

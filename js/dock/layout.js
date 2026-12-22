@@ -1,5 +1,6 @@
 import { KING_OF_THE_HILL_TITLE } from '../captainBoard.js';
 import {eastPort,remoteOn} from './eastPort.js';
+import {berthRecoveryLadders} from './ladders.js';
 import { HQ, PET_SHOP } from '../pumpfun/site.js';
 import { APP_SIGN } from '../pumpfun/appSign.js';
 // [Emerly] PUMPFUN PIRATES docking + on-foot: the HARBOR LAYOUT CONFIG. Everything in js/dock/* and js/onfoot/* is driven by
@@ -127,5 +128,6 @@ async function buildLayout() {
   if(east){
     berths.push(...east.berths); decks.push(...east.decks); shipCircles.push(...east.circles);
   }
-  return { east, id: 'raul-coast-aa0fd43', shopInteract, berths, decks, safe, graceS: 4, interact, shipCircles, spawn, footToHarbor, harborToFoot, FM, CO, deckY: DECK_Y };
+  const berthRescue = berthRecoveryLadders(PVH ? berths : berths.filter(b => b.remote));
+  return { east, berthRescue, id: 'raul-coast-aa0fd43', shopInteract, berths, decks, safe, graceS: 4, interact, shipCircles, spawn, footToHarbor, harborToFoot, FM, CO, deckY: DECK_Y };
 }
