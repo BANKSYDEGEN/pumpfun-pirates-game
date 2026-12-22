@@ -112,6 +112,9 @@ export function signatureWake(ship, ctx, { c0 = 0xffffff, c1 = 0xffffff, n = 48,
   p.onBeforeRender = () => { const now = performance.now(); if (now - S.t < 12) return; const dt = Math.min(0.25, (now - S.t) / 1000);
     ship.getWorldPosition(_wp); const fed = ship.userData.pvpFx?.speed, v = typeof fed === 'number' ? fed : (typeof ship.userData.speed === 'number' ? ship.userData.speed : Math.hypot(_wp.x - S.x, _wp.z - S.z) / dt);
     S.x = _wp.x; S.z = _wp.z; S.t = now; u.value += (Math.min(1, Math.abs(v) / 10) - u.value) * Math.min(1, dt * 4); };
+  // The wake geometry and clock are borrowed; only this hull's material
+  // clone is private. Release its renderer program ref when the hull retires.
+  p.userData.dispose = () => { delete p.userData.dispose; m.dispose(); };
   ctx.add(p, ship); // on the ship (level with the water), not the bobbing body
   return p;
 }

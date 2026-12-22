@@ -286,7 +286,15 @@ const skullLocal=(x,z)=>[SKULL.x-x,SKULL.z-z];
 // Local weather roof matches the authored hall and tunnel floors; the
 // mountain and exterior cap above these ceiling heights stay exposed.
 export function skullWeatherRange(x,z){
-  if(Math.abs(x)<6.62&&z>-12.49&&z<5.42)return [-.55,7.02];
+  if(Math.abs(x)<6.62&&z>-12.49&&z<5.42){
+    // The real limestone ceiling rises above 7m toward the middle. Follow
+    // its inset arch conservatively: higher than both visual LOD ceilings,
+    // still inside the rock below the exterior cap (starts at 7.75m).
+    const arch=SKULL_VAULT
+      ? Math.cos(Math.PI*.5*Math.min(1,Math.abs(x)/6.5))*Math.sin(Math.PI*Math.min(1,(z+12.5)/17.9))
+      : 0;
+    return [-.55,SKULL_VAULT?7.10+1.12*arch:7.02];
+  }
   if(!SKULL_TUNNELS||!CAVE_ART.skullTunnelInside(x,z))return null;
   const f=CAVE_ART.skullExitFloor?.(x,z)??CAVE_ART.skullTunnelFloor(z);
   return [f-.55,f+3.48];

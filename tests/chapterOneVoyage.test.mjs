@@ -151,7 +151,8 @@ const values=new Map(),nodes=[];let actionReceiver=null
 const document={querySelector:()=>null,getElementById:()=>null,createElement:element}
 function element(tag=''){
  return {
-  tag,style:{},hidden:true,children:[],attrs:{},dataset:{},
+  tag,style:{},hidden:true,children:[],attrs:{},dataset:{},scrollTop:0,clientTop:0,clientHeight:800,
+  getBoundingClientRect(){return {top:0,bottom:40,left:0,right:252,width:252,height:40}},
   append(...children){this.children.push(...children)},
   contains(node){return this===node||this.children.some(child=>child.contains(node))},
   replaceChildren(...children){

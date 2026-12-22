@@ -206,6 +206,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   const st = document.createElement('style'); st.textContent = CSS + packStyle + tradeStyle + `
 #inv-panel .iv-rod-card{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto;margin:6px 14px;padding:8px 10px;background:#172a36;border:1px solid #967747;border-radius:9px;color:#ffe4a6}
 #inv-panel .iv-rod-card[hidden]{display:none!important}
+#inv-panel.iv-has-pole-result .iv-empty [data-pack-no-matches],#inv-panel.iv-has-pole-result .iv-act .ip-blank{display:none!important}
 #inv-panel .iv-rod-card small{display:block;color:#e0d2b2;font:12px/1.3 system-ui,sans-serif}
 #inv-panel .iv-rod-card button{max-width:52%;min-height:44px;padding:6px 10px;background:#14222b;color:#ffe4a6;border:1px solid #b19153;border-radius:8px;font:600 13px/1.2 system-ui,sans-serif;cursor:pointer}
 #inv-panel .iv-rod-card button[aria-disabled="true"]{opacity:.65;cursor:wait}
@@ -222,8 +223,11 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   const poleStatus=poleCard.querySelector('small'),poleButton=poleCard.querySelector('button');
   let poleBusy=false,poleEpoch=0,poleError='';
   function renderPole(){
-    const fits=mode==='bag'&&(group==='all'||group==='arms')&&(!query||'fishing pole rod'.includes(query.toLowerCase()));
+    const words=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const fits=mode==='bag'&&(group==='all'||group==='arms')&&words.every(word=>'fishing pole rod'.includes(word));
     poleCard.hidden=!fits||!confirmedRodOwned();
+    // The account-owned pole is a search result, not a tradable bag slot.
+    el.classList.toggle('iv-has-pole-result',!poleCard.hidden);
     if(poleCard.hidden)return;
     const equipped=confirmedRod();
     poleStatus.textContent=poleBusy?'Waiting for server confirmation…':poleError|| (equipped?'Equipped · ready to fish':'In inventory · equip to fish');
@@ -570,7 +574,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         g.classList.toggle('iv-has-eqs', !!eqRow);
         const cells=rows.map(({v,i}) => { const s = v?.s; const gInst = s?.info?.slot === 'musket' ? gunOfBag(i) : null; const leg = s?.info?.rarity === 'legendary' ? ' iv-leg' : '';
           return `<div class="iv-slot${s ? '' : ' iv-open'}${s && sel === s.key && selI === i ? ' sel' : ''}${moveFrom === i ? ' iv-from' : ''}${leg}"${s ? ` data-k="${s.key}"` : ''}${gInst ? ` data-gid="${gInst.gid}"` : ''} data-i="${i}" style="${s ? `--tier:${RARITY_COLOR[s.info.rarity]};border-color:${RARITY_COLOR[s.info.rarity] || '#6b4a24'}` : ''}"><u>${i + 1}</u>${s ? `${!EQS && s.info.kind === 'weapon' && data.equipped?.[s.info.slot] === s.key ? '<i class="iv-eq" title="primary">✓</i>' : ''}${rk(s.info)}${icoHtml(s.key, s.info)}<span>${s.chart?escHtml(s.chart.title):shortName(s.info)}</span>${accPip(gInst?.acc)}<aside>${pins.has(s.key)?icon('star'):''}${locks.has(s.key)?icon('lock'):''}</aside><b>${v.n > 1 ? '×' + v.n : ''}</b>` : ''}</div>`; }).join('');
-        g.innerHTML=eqRow+ (cells||(eqMatches.size?'':'<div class="iv-empty">No matches · <button type="button" data-pack="clear">Show all items</button></div>'));
+        g.innerHTML=eqRow+ (cells||(eqMatches.size?'':'<div class="iv-empty"><span data-pack-no-matches>No matches · </span><button type="button" data-pack="clear">Show all items</button></div>'));
         const clear=g.querySelector('[data-pack="clear"]');
         if(clear)clear.onclick=()=>{resetFilter();resetAction();render();};
         for(const d of g.querySelectorAll('[data-i],[data-e],[data-acc]')){

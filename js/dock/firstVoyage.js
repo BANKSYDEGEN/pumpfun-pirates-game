@@ -512,6 +512,16 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  for(const evt of ['pointerdown','mousedown','touchstart','touchend','pointerup'])b.addEventListener(evt,e=>e.stopPropagation())
  b.onclick=e=>{e.stopPropagation();fn()};panel.append(b);return b
  }
+ // Keep keyboard/controller focus readable without scrolling the game's
+ // viewport when the short-screen journal puts a control below the notes.
+ function focusJournalControl(control){
+  if(!control)return
+  control.focus({preventScroll:true})
+  const target=control.getBoundingClientRect(),box=panel.getBoundingClientRect()
+  const top=box.top+panel.clientTop,bottom=top+panel.clientHeight
+  if(target.top<top)panel.scrollTop+=target.top-top
+  else if(target.bottom>bottom)panel.scrollTop+=target.bottom-bottom
+ }
  function puzzleGauge(id){
   const bar=document.createElement('div')
   bar.style.cssText='display:flex;gap:4px;margin:8px 0 3px;align-items:center'
@@ -541,6 +551,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  if(last===sig)return
  const activeWithin=panel.contains(document.activeElement)?document.activeElement:null
  const priorChoice=activeWithin?.dataset.puzzleAction,priorJournal=activeWithin?.dataset.journalFocus
+ let puzzleTarget=null
  last=sig;panel.replaceChildren();panel.style.pointerEvents=near||book||!collapsed?'auto':'none';panel.setAttribute('data-puzzle-pad',puzzlePad?'1':'0')
  const [name,desc]=shirtNeedsOrder?['Confirm your shirt order','Return to Cap’n Redcoat to confirm your order before visiting the clothes shop.']:guide?[guide.title,guide.desc]:prompt(state),at=state.at
  const top=button('',()=>{collapsed=!collapsed;reading=false;if(collapsed){book=false;closePuzzle()}last=''})
@@ -675,15 +686,18 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
   const b=button(t,()=>press(a,at,i,step,puzzle,stamp))
   if(puzzle){b.setAttribute('data-puzzle-action',a);firstChoice??=b;if(a===priorChoice)priorButton=b}
  }
- if(puzzleFocus&&firstChoice){puzzleFocus=false;firstChoice.setAttribute('data-ok','yes');firstChoice.focus?.({preventScroll:true})}
- else if(priorChoice)(priorButton||firstChoice)?.focus?.({preventScroll:true})
- if(puzzlePad)button('Close puzzle controls',closePuzzle).setAttribute('data-ok','no')
+ if(puzzleFocus&&firstChoice){puzzleFocus=false;firstChoice.setAttribute('data-ok','yes');puzzleTarget=firstChoice}
+ else if(priorChoice)puzzleTarget=priorButton||firstChoice
+ if(puzzlePad){
+  const exit=button('Close puzzle controls',closePuzzle);exit.setAttribute('data-ok','no');exit.dataset.journalFocus='puzzle-close'
+ }
  const notes=button(book?'Close notes':state.map?'Chart':'Notes',()=>{book=!book;last=''})
  notes.dataset.journalFocus='notes';notes.setAttribute('aria-expanded',String(book))
  }
- if(priorJournal&&document.activeElement===document.body){
+ if(puzzleTarget)focusJournalControl(puzzleTarget)
+ else if(priorJournal&&document.activeElement===document.body){
   const target=priorJournal==='notes'&&panel.querySelector('[data-journal-focus=notes]')||top
-  target.focus({preventScroll:true})
+  focusJournalControl(target)
  }
  }
  function tick(dt){
