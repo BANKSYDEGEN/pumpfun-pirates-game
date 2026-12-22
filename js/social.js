@@ -251,11 +251,13 @@ export function createSocial(ctx) {
     let btn = null;
     function drawBtn() {
       if (!btn) return;
-      btn.textContent = `${on ? '🎙' : '🔇'} SQUAD VOICE ${on ? 'ON' : 'OFF'}`;
-      btn.setAttribute('aria-pressed', String(on));
-      btn.setAttribute('aria-label', `Squad voice chat ${on ? 'on' : 'off'}`);
-      btn.title = `Squad voice chat ${on ? 'ON' : 'OFF'} · tap to toggle`;
-      btn.classList.toggle('voice-off', !on);
+      const available = can(), live = available && on;
+      btn.disabled = !available;
+      btn.textContent = `${live ? '🎙' : '🔇'} SQUAD VOICE ${!available ? 'UNAVAILABLE' : on ? 'ON' : 'OFF'}`;
+      btn.setAttribute('aria-pressed', String(live));
+      btn.setAttribute('aria-label', `Squad voice chat ${!available ? 'unavailable' : on ? 'on' : 'off'}`);
+      btn.title = available ? `Squad voice chat ${on ? 'ON' : 'OFF'} · tap to toggle` : 'Squad voice requires browser voice and microphone support.';
+      btn.classList.toggle('voice-off', !live);
     }
     function mountButton() {
       if (!doc || btn) return; const after = doc.getElementById('pause-sound'); if (!after) return;

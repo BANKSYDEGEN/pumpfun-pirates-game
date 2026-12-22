@@ -703,4 +703,10 @@ export default [
   ["return to vr", "VR’a dön"],
   ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "Sol çubukla hareket et, sağ çubukla kademeli dön. A ile etkileşime geç, Y ile eylemleri aç veya çık. Envanter, dükkânlar ve ada haritası normal ekran görünümünde açılır. Menüyü kapat, ardından “VR’a dön”ü seç."],
   ["could not enter vr. try again or check headset permissions.", "VR başlatılamadı. Tekrar dene veya başlık izinlerini kontrol et."],
+  ["proximity voice · unavailable", "Yakınlık sesli sohbeti · Kullanılamıyor"],
+  ["proximity voice chat unavailable", "Yakınlık sesli sohbeti kullanılamıyor"],
+  ["this browser does not support proximity voice.", "Bu tarayıcı yakınlık sesli sohbetini desteklemiyor."],
+  ["squad voice unavailable", "Takım sesli sohbeti kullanılamıyor"],
+  ["squad voice chat unavailable", "Takım sesli sohbeti kullanılamıyor"],
+  ["squad voice requires browser voice and microphone support.", "Takım sesli sohbeti için sesli sohbeti ve mikrofonu destekleyen bir tarayıcı gerekir."],
 ];

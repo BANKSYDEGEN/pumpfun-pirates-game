@@ -703,4 +703,10 @@ export default [
   ["return to vr", "Torna in VR"],
   ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "La levetta sinistra muove il personaggio, quella destra ruota a scatti. Premi A per interagire e Y per aprire le azioni o uscire. Inventario, negozi e mappa dell’isola si aprono in modalità schermo. Chiudi il menu e seleziona «Torna in VR»."],
   ["could not enter vr. try again or check headset permissions.", "Impossibile entrare in VR. Riprova o controlla le autorizzazioni del visore."],
+  ["proximity voice · unavailable", "Chat vocale di prossimità · Non disponibile"],
+  ["proximity voice chat unavailable", "Chat vocale di prossimità non disponibile"],
+  ["this browser does not support proximity voice.", "Questo browser non supporta la chat vocale di prossimità."],
+  ["squad voice unavailable", "Chat vocale di squadra non disponibile"],
+  ["squad voice chat unavailable", "Chat vocale di squadra non disponibile"],
+  ["squad voice requires browser voice and microphone support.", "La chat vocale di squadra richiede un browser con supporto per la chat vocale e il microfono."],
 ];

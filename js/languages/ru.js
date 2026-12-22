@@ -703,4 +703,10 @@ export default [
   ["return to vr", "Вернуться в VR"],
   ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "Левый стик отвечает за движение, правый — за поворот рывками. Нажмите A для взаимодействия, а Y — чтобы открыть действия или выйти. Инвентарь, магазины и карта острова открываются в обычном режиме. Закройте меню и выберите «Вернуться в VR»."],
   ["could not enter vr. try again or check headset permissions.", "Не удалось запустить VR. Повторите попытку или проверьте разрешения для гарнитуры."],
+  ["proximity voice · unavailable", "Голосовой чат поблизости · Недоступен"],
+  ["proximity voice chat unavailable", "Голосовой чат поблизости недоступен"],
+  ["this browser does not support proximity voice.", "Этот браузер не поддерживает голосовой чат поблизости."],
+  ["squad voice unavailable", "Голосовой чат отряда недоступен"],
+  ["squad voice chat unavailable", "Голосовой чат отряда недоступен"],
+  ["squad voice requires browser voice and microphone support.", "Для голосового чата отряда нужен браузер с поддержкой голосовой связи и микрофона."],
 ];

@@ -160,7 +160,7 @@ export function createHarborDeckLookup(decks) {
   const cells = new Map();
   const cell = v => Math.floor(v / 16);
   const key = (i, j) => i * 65536 + j;
-  for (const src of decks) {
+  function addDeck(src) {
     const d = { ...src, c: Math.cos(src.yaw), s: Math.sin(src.yaw) };
     const section = d.section;
     // Splayed joins have offset edges instead of a centered half-width.
@@ -176,7 +176,8 @@ export function createHarborDeckLookup(decks) {
       }
     }
   }
-  return function deckAt(x, z, roof = false) {
+  for (const src of decks) addDeck(src);
+  function deckAt(x, z, roof = false) {
     const nearby = cells.get(key(cell(x), cell(z)));
     if (!nearby) return null;
     let y = null;
@@ -198,7 +199,9 @@ export function createHarborDeckLookup(decks) {
       }
     }
     return y;
-  };
+  }
+  deckAt.addDeck=addDeck;
+  return deckAt;
 }
 
 // Optional Harbor rock tops, in Harbor coordinates. Null means let the stock
@@ -350,6 +353,13 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   retainHarborTransforms(scene, root, footGroup);
   // ---- walk API (harbor coords) ----
   const deckAt = createHarborDeckLookup(layout.decks);
+  // The Skull station is built after this world. Add only its surveyed
+  // visible platform to the running index, without rebuilding other decks.
+  let skullZipLanding=false;
+  function registerSkullZipLanding(deck){
+    if(skullZipLanding||deck?.id!=='zip_waterfall_skull_B')return;
+    deckAt.addDeck(deck);skullZipLanding=true;
+  }
   const SEA_SWELL = !(typeof location !== 'undefined' && /[?&]seaswell=0(&|$)/.test(location.search));
   const DECK_COLL = !(typeof location !== 'undefined' && /[?&]deckcoll=0/.test(location.search));
   const toF = layout.harborToFoot;
@@ -627,7 +637,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;
     },
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, stairContact, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, stairContact, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerSkullZipLanding, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
 }
 
 // Extend the lazy bootstrap only around active neighborhoods, not across the island.

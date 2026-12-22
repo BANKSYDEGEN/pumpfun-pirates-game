@@ -703,4 +703,10 @@ export default [
   ["return to vr", "Kembali ke VR"],
   ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "Stik kiri untuk bergerak, stik kanan untuk berputar bertahap. Tekan A untuk berinteraksi, dan Y untuk membuka tindakan atau keluar. Inventaris, toko, dan peta pulau terbuka dalam tampilan layar biasa. Tutup menu, lalu pilih Kembali ke VR."],
   ["could not enter vr. try again or check headset permissions.", "Gagal masuk ke VR. Coba lagi atau periksa izin headset."],
+  ["proximity voice · unavailable", "Obrolan suara jarak dekat · Tidak tersedia"],
+  ["proximity voice chat unavailable", "Obrolan suara jarak dekat tidak tersedia"],
+  ["this browser does not support proximity voice.", "Browser ini tidak mendukung obrolan suara jarak dekat."],
+  ["squad voice unavailable", "Obrolan suara regu tidak tersedia"],
+  ["squad voice chat unavailable", "Obrolan suara regu tidak tersedia"],
+  ["squad voice requires browser voice and microphone support.", "Obrolan suara regu memerlukan browser yang mendukung obrolan suara dan mikrofon."],
 ];

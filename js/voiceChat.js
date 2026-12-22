@@ -338,12 +338,15 @@ export function createVoiceChat(ctx) {
   }
   let setBtn = null;
   function drawSet() {
-    if (!setBtn || settingsHUD===on) return;
-    settingsHUD=on;
-    setBtn.textContent = `Proximity voice · ${on ? 'On' : 'Off'}`;
-    setBtn.setAttribute('aria-pressed',String(on)); setBtn.classList.toggle('prox-off',!on);
-    setBtn.setAttribute('aria-label','Proximity voice chat');
-    setBtn.title='Talk with nearby pirates. This is separate from Squad Voice.';
+    if (!setBtn) return;
+    const available = supported(), key = `${available}:${on}`;
+    if(settingsHUD===key)return;
+    settingsHUD=key;
+    setBtn.disabled = !available;
+    setBtn.textContent = `Proximity voice · ${!available ? 'Unavailable' : on ? 'On' : 'Off'}`;
+    setBtn.setAttribute('aria-pressed',String(available&&on)); setBtn.classList.toggle('prox-off',!available||!on);
+    setBtn.setAttribute('aria-label',available?'Proximity voice chat':'Proximity voice chat unavailable');
+    setBtn.title=available?'Talk with nearby pirates. This is separate from Squad Voice.':'This browser does not support proximity voice.';
   }
   function mountSettings() {
     if (!doc || setBtn) return; const after = doc.getElementById('btn-voice') || doc.getElementById('pause-sound'); if (!after) return;

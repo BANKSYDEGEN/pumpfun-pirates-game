@@ -703,4 +703,10 @@ export default [
   ["return to vr", "VRに戻る"],
   ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "左スティックで移動し、右スティックで視点を段階的に回転します。Aで操作し、Yでアクションを開くか終了します。持ち物、ショップ、島の地図は通常の画面で開きます。メニューを閉じて「VRに戻る」を選んでください。"],
   ["could not enter vr. try again or check headset permissions.", "VRを開始できませんでした。もう一度試すか、ヘッドセットの権限を確認してください。"],
+  ["proximity voice · unavailable", "近接ボイスチャット · 利用不可"],
+  ["proximity voice chat unavailable", "近接ボイスチャットは利用できません"],
+  ["this browser does not support proximity voice.", "お使いのブラウザーは近接ボイスチャットに対応していません。"],
+  ["squad voice unavailable", "チームボイスチャットは利用できません"],
+  ["squad voice chat unavailable", "チームボイスチャットは利用できません"],
+  ["squad voice requires browser voice and microphone support.", "チームボイスチャットには、音声通話とマイクに対応したブラウザーが必要です。"],
 ];

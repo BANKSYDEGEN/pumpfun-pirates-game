@@ -499,10 +499,14 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
       g.add(summitStation({ x:ax, z:az, y:Z.gA, h:Z.hA, yaw:yawAB, low, skull:true, flagMaterial:pfpFlagMaterial() }));
       station(bx, bz, Z.gB, Z.hB, yawAB + Math.PI);
       if (layout.decks) {
+        // Center planks run to ±1.8m, with the timber thresholds ending
+        // at ±1.96m. No support extends over the loose outer stairs.
+        const skullDeck={ id: 'zip_' + Z.id + '_B', x: bx, z: bz, yaw: yawAB + Math.PI, hw: 2.1, hl: 1.96, y: Z.gB + 0.24 };
         layout.decks.push(
           { id: 'zip_' + Z.id + '_A', x: ax, z: az, yaw: yawAB, hw: 2.6, hl: 2.8, y: Z.gA + 0.16 },
-          { id: 'zip_' + Z.id + '_B', x: bx, z: bz, yaw: yawAB + Math.PI, hw: 2.1, hl: 2.4, y: Z.gB + 0.24 },
+          skullDeck,
         );
+        world.registerSkullZipLanding?.(skullDeck);
       }
     }
 
@@ -513,7 +517,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     const handle = makeTrolley(); handle.rotation.y = yawAB; handle.position.copy(P(0)); handle.userData.live = true; handle.matrixAutoUpdate = true; g.add(handle);
     const crewHandles = [];
 
-    function landAt(dir) {
+    function landAt(dir, crewScatter = false) {
       if (Z.landA === 'turret' && dir < 0) {
         // land inside round stone turret (harbor frame) with room to walk to N/E wall-walks
         const CT = Z.turret, ang = Z.zipA + Math.PI + (Math.random() - 0.5) * 0.4;
@@ -522,8 +526,14 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
         return { x: fx, z: fz, y: CT.y, yaw: yawAB + Math.PI };
       }
       const [lx, lz] = dir > 0 ? [bx, bz] : [ax, az], yaw = dir > 0 ? yawAB : yawAB + Math.PI;
-      const back = Z.id === 'castle_waterfall' && dir > 0 ? 4.2 : 3.6;
-      const fx = lx + Math.sin(yaw) * back, fz = lz + Math.cos(yaw) * back;
+      // The Skull brow's back stairs are taller than their outer terrain.
+      // Put the rider down on the side aisle of the actual supported planks,
+      // beside the stairs instead of lowering through them.
+      const skullBrow = Z.id === 'waterfall_skull' && dir > 0 && !crewScatter;
+      const back = skullBrow ? 1.60 : Z.id === 'castle_waterfall' && dir > 0 ? 4.2 : 3.6;
+      const side = skullBrow ? -1.26 : 0;
+      const fx = lx + Math.sin(yaw) * back + Math.cos(yaw) * side;
+      const fz = lz + Math.cos(yaw) * back - Math.sin(yaw) * side;
       return { x: fx, z: fz, y: world.stand ? world.stand(fx, fz) : world.ground(fx, fz), yaw };
     }
 
@@ -585,7 +595,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
   }
 
   function finishCrew(line, dir) {
-    const Lnd = line.landAt(dir);
+    const Lnd = line.landAt(dir,true);
     (crew?.list || []).forEach((c, i) => {
       if (!c.zip || c.zip.lineId !== line.id) return;
       const h = c.zip.handle; if (h) { h.visible = false; h.removeFromParent(); }

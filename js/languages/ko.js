@@ -703,4 +703,10 @@ export default [
   ["return to vr", "VR로 돌아가기"],
   ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "왼쪽 스틱으로 이동하고, 오른쪽 스틱으로 일정 각도씩 회전합니다. A로 상호작용하고, Y로 동작을 열거나 종료합니다. 인벤토리, 상점, 섬 지도는 일반 화면으로 열립니다. 메뉴를 닫고 ‘VR로 돌아가기’를 선택하세요."],
   ["could not enter vr. try again or check headset permissions.", "VR을 시작할 수 없습니다. 다시 시도하거나 헤드셋 권한을 확인하세요."],
+  ["proximity voice · unavailable", "근접 음성 채팅 · 사용 불가"],
+  ["proximity voice chat unavailable", "근접 음성 채팅을 사용할 수 없음"],
+  ["this browser does not support proximity voice.", "이 브라우저는 근접 음성 채팅을 지원하지 않습니다."],
+  ["squad voice unavailable", "스쿼드 음성 채팅 사용 불가"],
+  ["squad voice chat unavailable", "스쿼드 음성 채팅을 사용할 수 없음"],
+  ["squad voice requires browser voice and microphone support.", "스쿼드 음성 채팅에는 음성 채팅과 마이크를 지원하는 브라우저가 필요합니다."],
 ];

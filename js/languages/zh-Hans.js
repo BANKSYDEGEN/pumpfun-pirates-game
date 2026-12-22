@@ -703,4 +703,10 @@ export default [
   ["return to vr", "返回 VR"],
   ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "左摇杆控制移动，右摇杆分段转向。按 A 互动，按 Y 打开操作菜单或退出。背包、商店和岛屿地图会以平面模式打开。关闭菜单后，选择“返回 VR”。"],
   ["could not enter vr. try again or check headset permissions.", "无法进入 VR。请重试或检查头显权限。"],
+  ["proximity voice · unavailable", "附近语音聊天 · 不可用"],
+  ["proximity voice chat unavailable", "附近语音聊天不可用"],
+  ["this browser does not support proximity voice.", "此浏览器不支持附近语音聊天。"],
+  ["squad voice unavailable", "小队语音聊天不可用"],
+  ["squad voice chat unavailable", "小队语音聊天不可用"],
+  ["squad voice requires browser voice and microphone support.", "小队语音聊天需要浏览器支持语音聊天和麦克风。"],
 ];

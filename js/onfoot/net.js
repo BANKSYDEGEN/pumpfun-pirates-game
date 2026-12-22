@@ -33,6 +33,12 @@ function nameTag(text) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: true, transparent: true, fog: false })); s.scale.set(2.4, 0.6, 1); s.renderOrder = 8; return s;
 }
+function disposeNameTag(tag) {
+  if (!tag) return;
+  tag.removeFromParent();
+  tag.material.map.dispose();
+  tag.material.dispose();
+}
 // River canoes ride roughly +20m at Gilly's dock. Trust the existing
 // packet only for visuals and require the matching local water elevation
 // before rendering a canoe above the previous sea-height envelope.
@@ -50,7 +56,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
   const parked = new Map(), PARK_MS = 20000, spawnQ = new Map();
   function hidePeer(p) { arrivals.remove(p); p.queuedCrew = false; p.pirate.object.visible = false; if (p.tag) p.tag.visible = false; if (p.canoe) p.canoe.visible = false; try { p.crew?.exit?.(); } catch {} for (const c of p.crew?.list || []) c.p.object.visible = false; try { p.pet?.exit?.(); } catch {} }
   function park(id) { const p = peers.get(id); if (!p) return; peers.delete(id); hidePeer(p); p.parkedAt = performance.now(); const old = parked.get(id); if (old && old !== p) dropParked(old); parked.set(id, p); }
-  function dropParked(p) { if (p.canoe) { p.canoe.removeFromParent(); p.canoe.traverse(o => o.geometry?.dispose()); } p.pet?.dispose(); p.crew?.dispose(); p.pirate.object.removeFromParent(); p.pirate.dispose(); if (p.tag) p.tag.material.map.dispose(); }
+  function dropParked(p) { if (p.canoe) { p.canoe.removeFromParent(); p.canoe.traverse(o => o.geometry?.dispose()); } p.pet?.dispose(); p.crew?.dispose(); p.pirate.object.removeFromParent(); p.pirate.dispose(); disposeNameTag(p.tag); }
   const laterDrop = [];
   function cancelSpawn(id) {
     const task = spawnQ.get(id);
@@ -111,13 +117,13 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       if (typeof m.pc === 'string') p.pc = m.pc.slice(0, 8); // [v340] Harbor squad party tag for on-foot minimap colors
       p.tx = ft[0]; p.tz = ft[1]; p.tyaw = ft[2] / 100; p.tspeed = ft[3] / 10; p.heard = performance.now();
       const name = String(m.n ?? p.name ?? '').replace(/[<>&"'`\\]/g, '').slice(0, 20) || 'PIRATE';
-      if (name !== p.name) { p.name = name; if (p.tag) { p.tag.material.map.dispose(); p.tag.removeFromParent(); } p.tag = nameTag(name); p.pirate.object.add(p.tag); p.tag.position.y = 2.75; }
+      if (name !== p.name) { p.name = name; disposeNameTag(p.tag); p.tag = nameTag(name); p.pirate.object.add(p.tag); p.tag.position.y = 2.75; }
     } else if (p && ('ft' in m)) park(m.i); // they went back aboard (parked, reused if they step ashore again)
     else if (!p && ('ft' in m)) cancelSpawn(m.i);
     else if (p) p.heard = performance.now();
     return moved;
   }
-  function drop(id, forgetBerth=true) { if(forgetBerth)docking.dropPeer(id); spectatorRoster?.forget(id); cancelSpawn(id); arrivals.remove(peers.get(id)); const pk = parked.get(id); if (pk) { parked.delete(id); laterDrop.push(pk); } const p = peers.get(id); if (!p) return; if (p.canoe) { p.canoe.removeFromParent(); p.canoe.traverse(o => o.geometry?.dispose()); } p.pet?.dispose(); p.crew?.dispose(); p.pirate.dispose(); if (p.tag) p.tag.material.map.dispose(); peers.delete(id); }
+  function drop(id, forgetBerth=true) { if(forgetBerth)docking.dropPeer(id); spectatorRoster?.forget(id); cancelSpawn(id); arrivals.remove(peers.get(id)); const pk = parked.get(id); if (pk) { parked.delete(id); laterDrop.push(pk); } const p = peers.get(id); if (!p) return; if (p.canoe) { p.canoe.removeFromParent(); p.canoe.traverse(o => o.geometry?.dispose()); } p.pet?.dispose(); p.crew?.dispose(); p.pirate.dispose(); disposeNameTag(p.tag); peers.delete(id); }
   const fx = waterFX(scene, low);
   function crewCount() { let n = 0; for (const q of peers.values()) if (q.crew) n++; return n; }
   function tick(dt) {

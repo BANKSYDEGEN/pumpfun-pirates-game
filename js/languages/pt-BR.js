@@ -703,4 +703,10 @@ export default [
   ["return to vr", "Voltar à RV"],
   ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "Use o analógico esquerdo para se mover e o direito para girar em etapas. A interage e Y abre as ações ou sai. O inventário, as lojas e o mapa da ilha abrem no modo tela. Feche o menu e selecione “Voltar à RV”."],
   ["could not enter vr. try again or check headset permissions.", "Não foi possível iniciar a RV. Tente de novo ou verifique as permissões do headset."],
+  ["proximity voice · unavailable", "Chat de voz por proximidade · Indisponível"],
+  ["proximity voice chat unavailable", "Chat de voz por proximidade indisponível"],
+  ["this browser does not support proximity voice.", "Este navegador não oferece suporte ao chat de voz por proximidade."],
+  ["squad voice unavailable", "Chat de voz da equipe indisponível"],
+  ["squad voice chat unavailable", "Chat de voz da equipe indisponível"],
+  ["squad voice requires browser voice and microphone support.", "O chat de voz da equipe requer um navegador compatível com chat de voz e microfone."],
 ];
