@@ -70,15 +70,16 @@ vec2 walkPlane(vec3 local, bool boards) {
 export const WALK_FDECL = '\nvarying highp vec2 vWalkPlane;\n';
 export const LIB_FDECL = `
 uniform highp sampler2DArray uLib; uniform float uLibOn; uniform float uLibTile[12]; uniform float uLibBump[12];
-// Same warm cut stone on terrain paint, kit strips and packed GLBs.
+// Same grey cut stone on terrain paint, kit strips and packed GLBs.
 // Preserve baked contact shadows, coloured trim and the recessed joints.
+const vec3 plazaStone=vec3(.323,.321,.313);
 vec3 walkSetts(vec3 under, vec4 texel) {
   const vec3 lum=vec3(.2126,.7152,.0722);
   float value=dot(under,lum);
   float tintWeight=smoothstep(.13,.31,value)*(1.-smoothstep(.19,.42,max(under.r,under.b)-min(under.r,under.b)));
-  vec3 base=mix(under,vec3(.34,.31,.26),.79*tintWeight);
+  vec3 base=mix(under,plazaStone,.88*tintWeight);
   vec3 detail=texel.rgb*2.;
-  detail=mix(vec3(dot(lum,detail)),detail,.40);
+  detail=mix(vec3(dot(lum,detail)),detail,.22);
   float face=smoothstep(.12,.84,texel.a);
   return base*clamp(mix(vec3(1.),detail,.79),vec3(.54),vec3(1.39))*mix(.89,1.055,face);
 }

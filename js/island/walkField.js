@@ -130,3 +130,120 @@ export function seatBridgeTies(geo){
   }
   return geo;
 }
+
+// The three long walks share the terrain grid. Distances below are metres
+// along MAP_PATHS, measured from the gate, Gilly's fork or the foot of the
+// ascent. Heights are surveyed landings with gentler intervening grades.
+// A second surface on top of the terrain would leave the walker on the old
+// bank and introduce LOD seams. Fit the grid once, before editor deltas.
+const ease=(a,b,x)=>{const u=clamp((x-a)/(b-a));return u*u*(3-2*u);};
+
+// Round a grade change over the middle of the two adjacent runs. The
+// quadratic joins the straight slopes tangentially and never overshoots.
+function elevation(knots,s){
+  let k=1;
+  while(k<knots.length-1 && knots[k][0]<s)k++;
+  const [a,y]=knots[k-1],[b,h]=knots[k],g=(h-y)/(b-a);
+  let level=y+g*(s-a);
+  if(k>1){
+    const [u,v]=knots[k-2],r=Math.min(14,(a-u)*.5,(b-a)*.5);
+    if(s<a+r)level+=(g-(y-v)/(a-u))*(a+r-s)**2/(4*r);
+  }
+  if(k+1<knots.length){
+    const [u,v]=knots[k+1],r=Math.min(14,(u-b)*.5,(b-a)*.5);
+    if(s>b-r)level+=((v-h)/(u-b)-g)*(s-b+r)**2/(4*r);
+  }
+  return level;
+}
+
+export function gradeWalks({crimson,doubloon,wharf,ascent,connector,lake,grid,x0,z0,nx,nz,cell,shore}){
+  const previous=new Map(), blend=new Map(),stride=nx+1;
+  // A projection is computed only inside the expanded segment box. At a
+  // crossing each road supplies one height, regardless of station spacing.
+  function bed(path,knots,weight,flat=7.6,outer=16){
+    if(!path?.length)return;
+    const near=new Map();
+    let start=0;
+    for(let i=1;i<path.length;i++){
+      const [a,b]=path[i-1],[c,d]=path[i],u=c-a,v=d-b,len=Math.hypot(u,v);
+      const end=start+len;
+      if(len>.0001 && end>=knots[0][0] && start<=knots.at(-1)[0]){
+        const left=Math.max(0,Math.ceil((Math.min(a,c)-outer-x0)/cell));
+        const right=Math.min(nx,Math.floor((Math.max(a,c)+outer-x0)/cell));
+        const top=Math.max(0,Math.ceil((Math.min(b,d)-outer-z0)/cell));
+        const bottom=Math.min(nz,Math.floor((Math.max(b,d)+outer-z0)/cell));
+        for(let j=top;j<=bottom;j++)for(let l=left;l<=right;l++){
+          const x=x0+l*cell,z=z0+j*cell,q=j*stride+l;
+          const t=clamp(((x-a)*u+(z-b)*v)/(len*len));
+          const r2=(x-a-u*t)**2+(z-b-v*t)**2;
+          if(r2>=outer*outer || r2>=(near.get(q)?.r2??Infinity))continue;
+          near.set(q,{x,z,r2,s:start+len*t});
+        }
+      }
+      start=end;
+    }
+    for(const [q,{x,z,s,r2}] of near){
+      const d=Math.sqrt(r2),w=(1-ease(flat,outer,d))*weight(x,z,s,d);
+      if(w<=.0001)continue;
+      const y=elevation(knots,s),influence=w/(1+.012*d**4);
+      const p=blend.get(q)??{y:0,mass:0,w:0};
+      p.y+=y*influence;p.mass+=influence;p.w=Math.max(p.w,w);
+      blend.set(q,p);
+    }
+  }
+  // Do not fill the gorge, the slots occupied by the flights, or the
+  // valley beneath the high bridge. Pin the two turns next to the stairs.
+  const atSlot=(x,z)=>x>=12&&x<=20&&z>=-144&&z<=-48;
+  bed(crimson,[
+    [48,6.3],[64,6.05],[85,7.3],[106,8.9],[144,15],[180,16.6],
+    [224,19.8],[267,28.4],[289,29.7],[330,30.1],[374,40.6],
+    [404,43.4],[422,42],[467,32.7],[526,24.5],[550,25.1],
+    [566,25.5],[584,26.7],[611,26.1],[624,25.4],[651,20],[731,20],
+    [763,15.9],[791,16.2],[823,18.5],[851,17.4],[883,18.8],
+    [950,14.45],[966,14.65],[991,16.1],[1029,20],[1070,19.6],
+    [1118,22.5],[1147,26.7],[1190,39.7],[1234,55.2],[1260,60.22],[1275,60.22]
+  ],(x,z,s)=>atSlot(x,z)?0:ease(50,75,s)*(x< -375?ease(-410,-384,x):1));
+  bed(crimson,[
+    [1379,46.3],[1386,46.3],[1399,47.1],[1421,46.25],
+    [1474,28.7],[1499,23.9],[1517,22.65],[1534,21.8],
+    [1565,25.4],[1596,23.85],[1621,23.78],[1655,25.15],[1666,25.92]
+  ],(x,z,s)=>atSlot(x,z)?0:(1-ease(1651,1666,s))*
+      (x< -180&&x> -221?ease(-59,-54,z):1));
+  // Low coastal edge, Cape Ember saddle and the Skull Cave junction.
+  // Spread the old one-in-one ridge over both approaches; the east beach
+  // and the very tight turn at the cape stay low and dry.
+  bed(doubloon,[
+    [0,22.65],[14,20.9],[40,16.7],[85,14.8],[109,13.2],[157,6.35],
+    [220,3.8],[267,3.15],[321,1.88],[387,1.88],[452,3.14],[501,3.52],
+    [577,2.52],[618,2.05],[638,2.25],[652,6.5],[713,32.7],[729,34],
+    [786,21.4],[812,18.8],[851,9.6],[881,9],[915,4],[965,2.04],
+    [989,2.04],[1008,3.75],[1033,11.8],[1120,49.3],[1189,78.95],
+    [1214,87.2],[1248,98.7],[1269,98.5],[1298,90.7],[1340,76.7],
+    [1373,64.1],[1434,37.8],[1461,27.5],[1486,23.45],[1503,22.65]
+  ],()=>1,8,19);
+  bed(wharf,[[0,14.65],[21,14.02],[52,14.7],[70,13.15],[107,7.1],
+    [140,4.73],[180,3.2],[192,2.74]],(x,z,s)=>1-ease(171,185,s));
+  // Leave the hub ramp and the reservoir's outlet to their deck builders.
+  // Both dry banks reach the same level before the trestle takes over.
+  bed(ascent,[[0,25.9],[14,28.62],[36,33],[129,52.36],[163,59.3],
+    [196,67.23],[205,68.3],[211,68.3]],(x,z,s)=>ease(7,19,s)*
+    (x>=-244&&z>=-212?ease(-204,-208,z):1)*(1-ease(-226,-220,x)));
+  bed(connector,[[0,8.9],[23,11.72],[48,12.3],[103,23.85],[126,30.55],
+    [141,33]],(x,z,s)=>ease(0,8,s)*(1-ease(131,141,s)));
+  bed(lake,[[0,68.3],[36,68.5],[74,68.65],[111,68.36],[139,68.3]],
+    (x,z)=>ease(.35,3.25,shore(x,z))*ease(-208,-213,z),4.6,8.3);
+  // A short, nearly level apron between the high bridge ramp and the
+  // Waterfall fork. Both edges of the ramp land on the same contour.
+  for(const [q,p] of blend){
+    const x=x0+q%stride*cell,z=z0+Math.floor(q/stride)*cell,original=grid[q];
+    let height=original+(p.y/p.mass-original)*p.w;
+    if(x>=-280&&x<=-264&&z>=-80&&z<=-64){
+      const blendToRamp=ease(-280,-275,x)*(1-ease(-272,-265,x))*
+        ease(-79,-74,z)*(1-ease(-68,-63,z));
+      height+=(27.42+.093*(x+273)-height)*blendToRamp;
+    }
+    if(Math.abs(height-original)<.0001)continue;
+    previous.set(q,original);grid[q]=height;
+  }
+  return previous;
+}

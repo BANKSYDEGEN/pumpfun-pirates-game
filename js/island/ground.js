@@ -112,7 +112,7 @@ function declarations(low) {
   return `
 uniform highp sampler2DArray uGround;
 uniform float uGroundReady;
-varying vec2 vCrimson; varying vec3 vOP; varying vec3 vON; varying vec4 vW0; varying vec4 vW1;
+varying vec3 vOP; varying vec3 vON; varying vec4 vW0; varying vec4 vW1;
 struct Stratum { vec3 pigment; vec3 slope; float height; };
 vec3 groundFetch(vec2 p,float l,vec2 dx,vec2 dy){
   return textureGrad(uGround,vec3(p,l),dx,dy).rgb;
@@ -177,7 +177,10 @@ const vec3 X=vec3(1.,0.,0.), Y=vec3(0.,1.,0.), Z=vec3(0.,0.,1.);
 // in the fragment, with a footprint for shallow camera angles.
 vec2 pathField=${road?'texture2D(uRoad,(vOP.xz-uRoadUV.xy)*uRoadUV.zw).rg':'vec2(0.)'};
 vec2 pathAA=min(vec2(.18),.5*fwidth(pathField));
-float roadWeight=smoothstep(.429-pathAA.x,.571+pathAA.x,pathField.r)*smoothstep(.81,.90,n.y);
+// 8 cm edge, anti-aliased in screen space. Use the actual triangle
+// for the cliff cut so a steep bank normal cannot stain adjacent paving.
+float faceUp=abs(cross(gx,gy).y)/max(1.e-12,length(cross(gx,gy)));
+float roadWeight=smoothstep(.49-pathAA.x,.51+pathAA.x,pathField.r)*smoothstep(.74,.83,faceUp);
 float earthWeight=smoothstep(.335-pathAA.y,.635+pathAA.y,pathField.g)*smoothstep(.72,.88,n.y);
 float harbor=${harbor?'harborPaint(vOP)':'0.'};
 float shoreSand=harbor*(1.-smoothstep(-625.,-610.,vOP.x))*smoothstep(.05,.22,vOP.y)
@@ -204,14 +207,6 @@ if(uGroundReady>.5){
   float rock=vW1.x+vW1.y;
   float roadEdge=roadWeight;
   float pave=mix(vW1.z,1.,roadEdge);
-  // Cart wheels have polished two pale tracks through the iron-rich
-  // setts. Leaf mould and laterite break through at the softer edges.
-  float crossTrail=abs((vCrimson.x-.5)*25.5+.22*(stain.g-.5)+.08*speck);
-  float trail=vCrimson.y*(1.-smoothstep(2.55,4.18,crossTrail+scatter*.68))
-      *smoothstep(.15,.82,roadWeight)*smoothstep(.79,.95,up);
-  float rut=(1.-smoothstep(.09,.37,abs(crossTrail-.95)))*trail;
-  float bank=smoothstep(1.65,3.68,crossTrail+.68*scatter)*trail;
-  float worn=trail*smoothstep(.47,.74,.54*climate.b+.33*stain.r+.13*chip.b);
   // Sharpen the walk without the hard zigzags of the 4 m paint grid.
   float earthEdge=grit*(1.-grit)*(scatter+.20*(climate.b-.5));
   grit=max(0.,grit+earthEdge);
@@ -228,9 +223,6 @@ if(uGroundReady>.5){
   grit=mix(grit,1.,earthWeight);
   float free=1.-roadEdge;
   sand*=free;grit*=free;turf*=free;forest*=free;rock*=free;
-  float dust=clamp(.30*bank+.19*worn+.05*trail-.08*rut,0.,.42);
-  grit+=dust;
-  pave*=1.-dust;
   float moist=clamp(vW0.y/max(.001,vW0.x+vW0.y),0.,1.);
   float seep=1.-smoothstep(.34,1.41,vOP.y+.39*(stain.r-.5)+.19*speck);
   moist=max(moist,seep*smoothstep(-1.6,.06,vOP.y));
@@ -304,7 +296,7 @@ if(uGroundReady>.5){
     // Never vary tile frequency along a walk. Multiplying an absolute
     // coordinate by a changing scale used to stretch stones at the hill.
     Stratum s;
-    vec3 paving=vec3(.34,.31,.26);
+    vec3 paving=${lib?'plazaStone':'vec3(.323,.321,.313)'};
     ${lib?`
     if(uLibOn>.5){
       vec2 p=vOP.xz*.5;
@@ -328,11 +320,13 @@ if(uGroundReady>.5){
       s=Stratum(vec3(.5),relief,.5+(stone.a-.5)*.33);
     }else`:''}
     { s=groundTile(5.,vOP,gx,gy,X,Z,.5,0.); }
-    // Keep the red stone and paired wheel wear readable without erasing joints.
-    paving*=mix(vec3(1.),vec3(1.18,.68,.46),trail*(.72+.23*stain.g));
-    paving=mix(paving,vec3(.425,.285,.167),rut*.31);
-    paving=mix(paving,vec3(.119,.116,.051),bank*damp*.44);
-    addBed(sum,total,s,pave,paving,1.14-.28*rut);
+    // A flush dressed edge with a slim recessed joint. Derive the band
+    // from the union so no diagonal seams cut across intersections.
+    float aa=pathAA.x;
+    float rim=1.-smoothstep(.568-aa,.578+aa,pathField.x);
+    float seam=1.-smoothstep(.002+aa,.008+aa,abs(pathField.x-.579));
+    paving*=1.+(.074*rim-.235*seam)*(1.-smoothstep(.008,.042,aa));
+    addBed(sum,total,s,pave,paving,1.14);
   }
   float inv=1./max(.0001,total);
   float cavity=clamp(sum.height*inv,0.,1.);
@@ -369,7 +363,7 @@ if(uGroundReady>.5){
   ` : ''}
 } else if(roadWeight>.01||earthWeight>.01) {
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.376,.254,.165),earthWeight);
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.31,.26),roadWeight);
+  diffuseColor.rgb=mix(diffuseColor.rgb,${lib?'plazaStone':'vec3(.323,.321,.313)'},roadWeight);
 }
 ${swash ? `
 if(shoreSand>.001){
@@ -394,8 +388,6 @@ normal=normalize(normal+slope*min(1.,.91/max(length(slope),1.e-5)));
 export function shadeGround(s,options) {
   const {low,coast,caustics,light}=options;
   Object.assign(s.uniforms,s.islandGround);
-  s.vertexShader='attribute vec2 aCrimson; varying vec2 vCrimson;\n'+s.vertexShader
-    .replace('#include <begin_vertex>','#include <begin_vertex>\nvCrimson=aCrimson;');
   s.fragmentShader=s.fragmentShader
     .replace('#include <common>','#include <common>\n'+declarations(low)+(options.lib||'')+coast+caustics)
     .replace('#include <color_fragment>','#include <color_fragment>\n'+groundColor(options))

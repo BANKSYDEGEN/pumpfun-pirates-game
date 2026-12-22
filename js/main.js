@@ -2177,6 +2177,19 @@ function frame() {
   // display pass reads the player's eyes. Restore even on a failed draw.
   try {
   playerView.apply();
+  if(game.state==='playing'&&player.alive&&!pvp?.spectating){
+    const watch=scene.userData.deckAttention||(scene.userData.deckAttention={pos:new THREE.Vector3()});
+    const mode=dock?.crewAttentionMode?.();
+    watch.mode=mode||(!dock?.onFoot&&!dock?.deckWalking&&!dock?.canoeing&&!dock?.inHull?'helm':'');
+    if(mode&&dock?.pirate?.object){
+      dock.pirate.object.getWorldPosition(watch.pos);watch.pos.y+=1.12;
+      watch.activity=Math.min(1,(dock.walker?.w?.speed||0)/6);
+    }else{
+      watch.stand=player.mesh.userData.captainRoute?.stand;
+      watch.activity=Math.min(1,Math.abs(player.turn||0)+player.speed/12);
+      if(!watch.mode)scene.userData.deckAttention=null;
+    }
+  }else scene.userData.deckAttention=null;
   updateCannonSight();
   sky.mesh.position.copy(camera.position);
   harborIslandTick(t);

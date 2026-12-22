@@ -13,7 +13,7 @@ const rail = 2.06, width = 4.4;
 const cross = (x,z) => [cx+Math.cos(yaw)*x+Math.sin(yaw)*z,cz-Math.sin(yaw)*x+Math.cos(yaw)*z];
 function bridgeY(H) {
   // Match the ends to the bank and retain a dry threshold in the presence of shallow terrain edits.
-  return Math.max(SUMMIT.y+.56,Math.min(H(...A),H(...B))+.16);
+  return Math.max(SUMMIT.y+.56,Math.min(H(...A),H(...B))+.044);
 }
 export function registerSummit(h) {
   const y=bridgeY(h.H);
@@ -426,7 +426,7 @@ function shore(b,H){
       const off=(r()-.46)*2.8, along=(r()-.5)*3;
       const px=x+dx*off+dz*along,pz=z+dz*off-dx*along;
       const w=summitWaterY(px,pz),py=H(px,pz);
-      if(pathDistance(px,pz)<2.47 || py<w-.53)continue;
+      if(pathDistance(px,pz)<3.58 || py<w-.53)continue;
       if(stony||j===1){
         const radius=(.29+r()*.75)*(j?.64:1);
         rock(b,px,py-.05,pz,radius,radius*.69,radius*(.4+r()*.36),a+1.1+r()*.63,w);
@@ -437,7 +437,7 @@ function shore(b,H){
   const count=b.low?27:72;
   for(let i=0;i<count;i++){
     const z=-230+r()*21,x=-208+(r()<.5?-1:1)*(4.16+r()*2.55);
-    if(Math.abs((x-cx)*Math.cos(yaw)-(z-cz)*Math.sin(yaw))<2.42 || pathDistance(x,z)<2.3)continue;
+    if(Math.abs((x-cx)*Math.cos(yaw)-(z-cz)*Math.sin(yaw))<2.42 || pathDistance(x,z)<3.18)continue;
     const y=H(x,z),w=summitWaterY(x,z);if(y<w-.26||y>w+1.05)continue;
     if(r()<.52)clump(b,x,y,z,.5+r()*.73,true);
     else rock(b,x,y,z,.31+r()*.48,.42,.22+r()*.17,r()*2,w);
@@ -452,7 +452,7 @@ function path(b,H){
     // Low amber lamps follow alternate banks of the walk. Thin, worn stepping
     // stones sit just outside the traffic lane, with grasses banked behind.
     if(i%12===7) {
-      const q=(i%24<12?1:-1)*2.57;
+      const q=(i%24<12?1:-1)*2.94;
       const u=x+q*Math.sin(a),v=z-q*Math.cos(a),y=H(u,v);
       if(y>SUMMIT.y+.24) {
         b.rod(V(u,y-.33,v),V(u,y+.81,v),.104,oak,'timber',7);
@@ -461,9 +461,9 @@ function path(b,H){
       }
     }
     for(let j=0;j<(b.low?2:4);j++){
-      const side=r()>.5?1:-1, d=side*(1.64+r()*1.2),l=(r()-.5)*2.16;
+      const side=r()>.5?1:-1, d=side*(2.95+r()*1.0),l=(r()-.5)*2.16;
       const u=x+l*Math.cos(a)+d*Math.sin(a),v=z+l*Math.sin(a)-d*Math.cos(a),y=H(u,v);
-      if(y<SUMMIT.y+.23)continue;
+      if(y<SUMMIT.y+.23||pathDistance(u,v)<2.92)continue;
       if(j===0 && r()<.82)clump(b,u,y,v,.33+.54*r(),true);
       else if(r()<.57){
         const sz=.095+r()*.247;
@@ -479,7 +479,7 @@ function path(b,H){
     if(b.low)continue;
     for(let j=0;j<3;j++){
       const e=u+(r()-.5)*1.95,f=v+(r()-.5)*1.95;
-      clump(b,e,H(e,f),f,scale*(.33+r()*.33));
+      if(pathDistance(e,f)>3.15)clump(b,e,H(e,f),f,scale*(.33+r()*.33));
     }
   }
 }

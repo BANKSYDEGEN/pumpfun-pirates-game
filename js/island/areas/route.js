@@ -47,37 +47,38 @@ function prep(h) {
     const L = Math.hypot(p1.x - p0.x, p1.z - p0.z), ux = (p1.x - p0.x) / L, uz = (p1.z - p0.z) / L;
     RT.bridge = { a0, a1, x: (p0.x + p1.x) / 2, z: (p0.z + p1.z) / 2, L, ux, uz, yaw: Math.atan2(ux, uz), prof };
     if (FORD_BRIDGE) h.addDeck({ id: 'route_ford_bridge', x: RT.bridge.x, z: RT.bridge.z, hw: 1.3, hl: L / 2, yaw: RT.bridge.yaw, y: prof[0], prof, ya: H(p0.x, p0.z), yb: H(p1.x, p1.z) }); }
+  const survey=h.surveyHeight||H;
   // Survey the retired stair runs solely to keep existing map-editor piece and obstacle IDs stable.
   // The underlying terrain is already graded and paved; there is no separate raised walk deck.
   for (let i = 1; i < RT.pts.length; i++) { const a = RT.pts[i - 1], b = RT.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.5) continue;
-    const ya = H(a[0], a[1]), yb = H(b[0], b[1]), mid = (RT.acc[i - 1] + RT.acc[i]) / 2; let g = Math.abs(yb - ya) / L, gl = 0;
-    for (let u = 0; u < L - 0.25; u += 0.5) { const t0 = u / L, t1 = Math.min(1, (u + 0.5) / L); gl = Math.max(gl, Math.abs(H(lerp(a[0], b[0], t1), lerp(a[1], b[1], t1)) - H(lerp(a[0], b[0], t0), lerp(a[1], b[1], t0))) / ((t1 - t0) * L)); }
+    const ya = survey(a[0], a[1]), yb = survey(b[0], b[1]), mid = (RT.acc[i - 1] + RT.acc[i]) / 2; let g = Math.abs(yb - ya) / L, gl = 0;
+    for (let u = 0; u < L - 0.25; u += 0.5) { const t0 = u / L, t1 = Math.min(1, (u + 0.5) / L); gl = Math.max(gl, Math.abs(survey(lerp(a[0], b[0], t1), lerp(a[1], b[1], t1)) - survey(lerp(a[0], b[0], t0), lerp(a[1], b[1], t0))) / ((t1 - t0) * L)); }
     if (gl > 0.3) g = Math.max(g, ROUTE.stairG); // a short steep kink inside a gentle segment gets steps too
     if (g < ROUTE.stairG || (mid > RT.bridge.a0 - 1 && mid < RT.bridge.a1 + 1)) continue;
     const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, n = Math.max(2, Math.ceil(Math.max(Math.abs(yb - ya), gl * L * 0.5) / ROUTE.rise)), prof = [], low = [];
     for (let k = 0; k < n; k++) { let mx = -1e9, mn = 1e9; for (const u of [k / n, (k + 0.5) / n, (k + 1) / n]) for (const s of [-ROUTE.hw - 0.3, -1.2, 0, 1.2, ROUTE.hw + 0.3]) {
-      const x = a[0] + (b[0] - a[0]) * u + uz * s, z = a[1] + (b[1] - a[1]) * u - ux * s, y = H(x, z); if (Math.abs(s) < 1.5) mx = Math.max(mx, y); mn = Math.min(mn, y); } prof.push(mx + 0.04); low.push(mn); }
+      const x = a[0] + (b[0] - a[0]) * u + uz * s, z = a[1] + (b[1] - a[1]) * u - ux * s, y = survey(x, z); if (Math.abs(s) < 1.5) mx = Math.max(mx, y); mn = Math.min(mn, y); } prof.push(mx + 0.04); low.push(mn); }
     if (yb < ya) for (let k = n - 2; k >= 0; k--) prof[k] = Math.max(prof[k], prof[k + 1]); else for (let k = 1; k < n; k++) prof[k] = Math.max(prof[k], prof[k - 1]); // never a tread that dips
     const st = { i, a, b, L, ux, uz, g, prof, prof0: prof.slice(), low, along: mid, x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, yaw: Math.atan2(ux, uz) }; RT.stairs.push(st);
 
     // retaining wall on the uphill side where the trail cuts across the slope (> 1.2 m between the two edges)
-    const [lx, lz] = [st.x + uz * 3.6, st.z - ux * 3.6], [rx, rz] = [st.x - uz * 3.6, st.z + ux * 3.6], hl = H(lx, lz), hr = H(rx, rz);
+    const [lx, lz] = [st.x + uz * 3.6, st.z - ux * 3.6], [rx, rz] = [st.x - uz * 3.6, st.z + ux * 3.6], hl = survey(lx, lz), hr = survey(rx, rz);
     if (Math.abs(hl - hr) > 1.2) { const s = hl > hr ? 1 : -1, wx = st.x + uz * 2.95 * s, wz = st.z - ux * 2.95 * s; RT.walls.push({ s, x: wx, z: wz, L: L + 0.3, yaw: st.yaw, top: Math.max(hl, hr) + 0.3, base: Math.min(...low) - 0.4, along: mid });
       h.addBox(wx, wz, 0.7, L + 0.3, st.yaw, {off:true, retiredRouteStair:true}); } }
   // Keep the original survey's indices for editor identity only. Every route tread and cheek is
   // gone, and no route_stair_* collision deck is registered.
   // Retired Lamplighter posts: survey the old positions solely to preserve editor identities. Normal trail torches remain.
   for (let a = 15, k = 0; a < ROUTE.along - 4; a += ROUTE.lampEvery, k++) { const p = at(a), w = RT.walls.find(w => w.s < 0 && Math.abs(w.along - a) < w.L / 2 + 1.5), off = w ? 2.95 : ROUTE.lampOff; // on a retaining wall: stand on its cap
-    const [x, z] = side(p, -off); RT.lamps.push({ k, x, z, y: w ? w.top + 0.12 : H(x, z), along: a, yaw: Math.atan2(p.ux, p.uz), onWall: !!w });
+    const [x, z] = side(p, -off); RT.lamps.push({ k, x, z, y: w ? w.top + 0.12 : survey(x, z), along: a, yaw: Math.atan2(p.ux, p.uz), onWall: !!w });
     Object.assign(h.addCirc(x, z, 0.3), {off:true, retiredRouteProp:true}); }
   // landmarks (colliders + interact points)
-  { const p = at(RT.lm.overlook); const [ox, oz] = RT.lm.ovDir, cx = p.x + ox * 5.0, cz = p.z + oz * 5.0, yaw = Math.atan2(ox, oz), y = H(p.x + ox * 2.3, p.z + oz * 2.3) + 0.08; // level with the ground at the trail edge (the trail itself can tilt)
+  { const p = at(RT.lm.overlook); const [ox, oz] = RT.lm.ovDir, cx = p.x + ox * 6.15, cz = p.z + oz * 6.15, yaw = Math.atan2(ox, oz), y = H(p.x + ox * 3.4, p.z + oz * 3.4) + 0.08; // level with the ground at the trail edge (the trail itself can tilt)
     RT.lm.ov = { x: cx, z: cz, ox, oz, yaw, y }; h.addDeck({ id: 'route_overlook', x: cx, z: cz, hw: 2.6, hl: 2.75, yaw, y });
     h.addBox(cx + ox * 2.3, cz + oz * 2.3, 5.4, 0.3, yaw); for (const s of [-1, 1]) h.addBox(cx + oz * 2.55 * s, cz - ox * 2.55 * s, 0.3, 4.6, yaw);
     h.poi('route_overlook', 'The Overlook', cx, cz, { clear: 8 }); h.INTERACT.push({ id: 'route_overlook', area: 'route_low', x: cx, z: cz, r: 2.6, label: 'E · THE OVERLOOK' }); }
   { const p = at(RT.lm.ridge), [x, z] = side(p, 4.3); RT.lm.rv = { x, z, yaw: Math.atan2(p.ux, p.uz), y: H(x, z) }; h.addBox(x, z, 2.6, 0.8, RT.lm.rv.yaw + Math.PI / 2, {off:true, retiredRouteProp:true}); Object.assign(h.addCirc(x + p.ux * 2.4, z + p.uz * 2.4, 0.9), {off:true, retiredRouteProp:true});
     h.poi('route_ridge', 'Ridge View', x, z, { clear: 8 }); h.INTERACT.push({ id: 'route_ridge', area: 'route_high', x: x - p.uz * 1.4, z: z + p.ux * 1.4, r: 2.2, label: 'E · RIDGE VIEW' }); }
-  { RT.lm.pillars = []; for (const a of [RT.lm.ruin - 6, RT.lm.ruin, RT.lm.ruin + 6]) { const p = at(a); for (const s of [-1, 1]) { const [x, z] = side(p, 3.5 * s); RT.lm.pillars.push({ x, z, y: H(x, z), s, a }); h.addCirc(x, z, 0.75); } }
+  { RT.lm.pillars = []; for (const a of [RT.lm.ruin - 6, RT.lm.ruin, RT.lm.ruin + 6]) { const p = at(a); for (const s of [-1, 1]) { const [x, z] = side(p, 4.6 * s); RT.lm.pillars.push({ x, z, y: H(x, z), s, a }); h.addCirc(x, z, 0.75); } }
     const p = at(RT.lm.ruin); h.poi('route_ruin', 'Ruin Steps', p.x, p.z, { clear: 7 }); }
   { const p = at(4), [x, z] = side(p, -3.6); RT.lm.sign = { x, z, y: H(x, z), yaw: Math.atan2(p.ux, p.uz) }; h.addCirc(x, z, 0.25); }
   // R1 Main Street (town-local x 6, lz -64 -> -205): kerbs, landing bands, benches, the notice board, planters (walk = the terrain)

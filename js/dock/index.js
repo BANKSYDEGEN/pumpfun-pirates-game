@@ -2278,6 +2278,16 @@ export async function createDock(ctx) {
     get indoorWeatherBlocked(){return privateRoomWeather(on,houses,shipHull);},
     weatherShelter:camera=>on?world.weatherShelter(camera):null,
     setSurfaceWeather:world.setSurfaceWeather,
+    crewAttentionMode(){
+      const W=walker.w;
+      if(W.body.swim||walker.freeSwim.active||W.down||restPosed()||houses?.inHouse||shipHull?.inHull)return '';
+      if(deckWalk){
+        const {surface,frame}=deckWalk,[x,z]=surface.local(W.x,W.z);
+        const stage=surface.deck.at(x,z,(W.y-frame.y)/frame.scale)?.stage;
+        return stage&&stage!=='room'&&stage!=='hold'&&stage!=='cabin'&&stage!=='passage'?'deck':'';
+      }
+      return onFoot&&canoe?.mode!=='canoe'?'shore':'';
+    },
     get on() { return on; }, get onFoot() { return onFoot; }, get deckWalking() { return !!deckWalk; }, get canoeing() { return canoe?.mode === 'canoe'; }, get inHull() { return !!shipHull?.inHull; }, get posed() { return restPosed(); }, standUp, shipHull, canoe, pet: petF, pirate, goAshoreAt,
     ship, camera: cameraHook,
     ambience: () => ambientListener({on,onFoot,inHull:!!shipHull?.inHull,inHouse:!!houses?.inHouse,canoeing:canoe?.mode==='canoe',w:walker.w}),

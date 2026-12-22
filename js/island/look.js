@@ -248,8 +248,10 @@ if (isM > 0) {
     ` : ''}
 
     ${road ? `vec2 roadField=texture2D(uRoad,(vOP.xz-uRoadUV.xy)*uRoadUV.zw).rg;
-    float grade=smoothstep(.81,.90,normalize(vON).y);
-    float roadWeight = smoothstep(.429,.571,roadField.r)*grade;
+    vec3 groundFace=cross(dFdx(vOP),dFdy(vOP));
+    float grade=smoothstep(.74,.83,abs(groundFace.y)/max(1.e-12,length(groundFace)));
+    float aaRoad=min(.18,.5*fwidth(roadField.r));
+    float roadWeight = smoothstep(.49-aaRoad,.51+aaRoad,roadField.r)*grade;
     float bedWeight = smoothstep(.335,.635,roadField.g)*grade;
     bool onRoad = roadField.r>.28 && grade>.001;` : `bool onRoad = false;`}
     ${!low && DIVE_GARDEN_ON ? `vec2 reefP = vOP.xz-vec2(-663.,-316.); bool inDive = vOP.y<-.45 && dot(reefP,reefP)<384.0;` : `bool inDive = false;`}
@@ -406,7 +408,7 @@ if (isM > 0) {
     if (onRoad) {
       laid=roadWeight;
       d=mix(d,vec2(.5,L[6].y),laid);
-      diffuseColor.rgb=mix(diffuseColor.rgb,walkSetts(vec3(.34,.31,.26),cobbleMap),laid);
+      diffuseColor.rgb=mix(diffuseColor.rgb,walkSetts(plazaStone,cobbleMap),laid);
     }
     // Preserve off-path garden soil. No second cobble layer over the road.
     if(uCourtOn>.5 && dust<.999 && vOP.x>-459. && vOP.x< -342. && vOP.z>-173. && vOP.z< -23. && vOP.y>1.9){

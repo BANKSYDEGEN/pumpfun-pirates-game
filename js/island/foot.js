@@ -1,4 +1,4 @@
-import {walkField,plankPose} from './walkField.js';
+import {walkField,plankPose,gradeWalks} from './walkField.js';
 import { COAST_LIGHTS, STATIONS, southLight, sandbarSpec, gradeSouth, clearSouth } from './areas/southSites.js';
 import { southHit } from './areas/southCoast.js';
 import { TOWERS, towerGrade, atTower, towerFloor, towerHit } from './areas/roostSite.js';
@@ -329,9 +329,11 @@ if (EAST_SPUR.length) {
   TRAIL_A_PAINT.push(EAST_SPUR);
   stamp(EAST_SPUR,14,TRg);
 }
-// Branches share Crimson's ground material and wagon tracks at the junction.
+// Keep the verge and the terrain LOD clear of adjoining branch roads.
 const crimsonSide = crimsonField(LANDING_ON ? [...TRAIL_A_PAINT,
   ...FISH_PATHS.map(p=>catmull(p.pts,false,3))] : TRAIL_A_PAINT);
+const doubloonSide=crimsonField([TRAILS.B]);
+const lakeSide=crimsonField([summitPath]);
 const DEAD_A = []; { let cur = []; for (const p of TRAILS.A) { if (A_DEAD(p)) cur.push(p); else if (cur.length) { DEAD_A.push(cur); cur = []; } } if (cur.length > 1) DEAD_A.push(cur); }
 // [bridge-path-fix] BANKSY 6:59 PM "make the path stone paved all the way around island": the red (A) + yellow (B) trail loops get the
 // Main Street cobble splat layer (layer 6 + COBBLE colour, the same shader + material: 0 extra geometry / draw calls, no height change).
@@ -373,18 +375,25 @@ function paveAt(q, x, z, d = PVg[q]) { if (d > PAVE.out) return 0; let w = 1 - (
     // the marked throat may share its paving; firing floors are still dirt.
     if (BA.near(lx, lz) && (!COTTAGE_FORK_PAINT.length || !inCottageFork(x,z) || BA.inRange(lx,lz))) return 0;
     w *= sm(CO.SWIM_COVE.bank + 0.1, CO.SWIM_COVE.bank + 0.5, CO.coveQ(lx, lz)); }
-  // The valley road turns to worn gravel outside the still house.
-  const [track] = gallowsSurface(x, z);
-  return w * (1 - track * .93); }
+  // Keep the receiving bay gravel. The through road stays continuous.
+  if(x>25 && x<203 && z>-397 && z< -274){
+    const [track]=gallowsSurface(x,z);
+    w*=1-.93*track*sm(4.5,7,Math.abs(crimsonSide(x,z)));
+  }
+  return w;
+}
 // Draw each walk once, independent of the terrain triangle size. The other
 // consumers of TRg / PVg (navigation, foliage culling and charts) stay in metres.
 const _roadMaskCache = {};
 export function roadMask(low) {
-  const step = low ? (gfxFlags.compact ? 2 : 1.5) : 1;
+  const step = low ? 1.5 : 1;
   if (_roadMaskCache[step]) return _roadMaskCache[step];
   const field=walkField({x0:X0,z0:Z0,nx:NX,nz:NZ,cell:G,step,paint:PAINTM});
   const radius=(PAVE.full+PAVE.out)*.5;
   const widthAt=(x,z,w)=>{
+    // Taper into the existing parapets instead of painting over their sides.
+    if(Math.abs(x-16)<9 && z>=-155 && z<=-40)
+      w-=1.34*sm(-155,-145,z)*(1-sm(-50,-40,z));
     if(!RB_ON||!RBB_ON||!inPlateauHub(x,z))return w;
     const blend=sm(0,4,Math.min(x+292,-257-x,z+80,-51-z));
     return w+(2.225-w)*blend;
@@ -395,7 +404,12 @@ export function roadMask(low) {
   // Preserve the dirt continuations beyond paveTo, including Waterfall Hill.
   for(const p of AREA_TERRAIN.paths)if(!p.pave||p.paveTo)
     field.strip(catmull(p.pts,false,3),Math.min(3.12,p.hw||3.1),false);
-  field.strip(summitPath,2.8,false);
+  // The two trestle aprons meet at the water's edge, never beneath the span.
+  if(RB_ON && RBB_ON){
+    field.strip(summitPath,2.35);
+    field.strip([SUMMIT.castle,[-223.45,-212.51]],2.18);
+    field.strip([[-196.52,-215.50],SUMMIT.skull],2.18);
+  } else field.strip(summitPath,2.8,false);
   if(COASTM)for(const path of BA.PATHS)field.strip(path.map(p=>CO.t2w(...p)),2.55,false);
   if(!(typeof location!=='undefined' && /[?&]ramps=0/.test(location.search)))
     for(const r of RAMPS)field.strip([[r.ax,r.az],[r.bx,r.bz]],Math.min(r.hw,3.12),false);
@@ -764,6 +778,12 @@ if (PV2) {
     Hg[q]=TavernSite.ground(lx,lz,Hg[q]);
   }
 }
+// The walk, the ground mesh, lights and foliage now all sample this bed.
+const WALK_ORIGINAL = COASTM && RB_ON && RBB_ON ? gradeWalks({
+  crimson:CRIMSON_WALK, doubloon:TRAILS.B, wharf:EAST_SPUR,
+  ascent:WATERFALL_WALK[0], connector:WATERFALL_WALK[1], lake:summitPath,
+  grid:Hg,x0:X0,z0:Z0,nx:NX,nz:NZ,cell:G,shore:summitDistance
+}) : new Map();
 // [stairfix] the paint distance: = TRg, except near the dead leg of trail A, where only the live trails / area paths count
 const TRP_G = (() => { if (!DEAD_A.length) return TRg; const DG = new Float32Array(Hg.length).fill(99), OG = new Float32Array(Hg.length).fill(99), T = new Float32Array(TRg); for (const P of DEAD_A) stamp(P, 14, DG);
   for (const P of TRAIL_A_PAINT) stamp(P, 14, OG); stamp(TRAILS.B, 14, OG); for (const p of AREA_TERRAIN.paths) stamp(catmull(p.pts, false, 3), 12, OG);
@@ -799,7 +819,7 @@ const EMPTY_CHUNK_GEO = new THREE.BufferGeometry();
 function rebuild(dirty) { if (CHUNKS) for (const c of CHUNKS) if (dirty.has(c.ci + ',' + c.cj)) { for (const g of Object.values(c.geos)) if (g !== c.mesh.geometry) g.dispose(); const old = c.mesh.geometry; c.geos = {}; if (c.lod >= 0) { c.geos[c.lod] = chunkGeo(c.ci, c.cj, c.lod); c.mesh.geometry = c.geos[c.lod]; if (old && old !== EMPTY_CHUNK_GEO) old.dispose(); } } }
 export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
   // Keep the pre-cut reference for saved edits; zero delta uses the new authored floor.
-  base(q) { return MOUTH_OLD_HEIGHT.get(q) ?? GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? (Hb ? Hb[q] : Hg[q]); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
+  base(q) { return MOUTH_OLD_HEIGHT.get(q) ?? GROTTO_OLD_HEIGHT.get(q) ?? YELLOW_OLD_HEIGHT.get(q) ?? WALK_ORIGINAL.get(q) ?? (Hb ? Hb[q] : Hg[q]); }, delta: DELTA, cell(x, z) { return [Math.round((x - X0) / G), Math.round((z - Z0) / G)]; },
   // set some cells' deltas (Map / [[q, m]]): rewrites Hg there and rebuilds only the touched chunks (their LOD meshes regenerate lazily)
   rev: 0, // [minimap-themes] bumped by set / paint: the island map + treasure chart re-bake from the edited ground
   set(entries) { if (!Hb) Hb = Hg.slice(); const dirty = new Set(); this.rev++;
@@ -826,6 +846,14 @@ export const TERRAIN = { G, X0, Z0, NX, NZ, get CH() { return CH; }, IDX,
   replace(obj) { const next = new Map(Object.entries(obj || {}).map(([q, cm]) => [+q, (cm | 0) / 100]).filter(([q]) => q >= 0 && q < Hg.length)); const ch = [];
     for (const q of DELTA.keys()) if (!next.has(q)) ch.push([q, 0]); for (const [q, d] of next) if (DELTA.get(q) !== d) ch.push([q, d]); return ch.length ? this.set(ch) : 0; },
   dump() { const o = {}; for (const [q, d] of DELTA) o[q] = Math.round(d * 100); return o; } };
+// The retired stairs and walls still reserve editor identifiers. Use the
+// original samples solely for that survey, including saved owner changes.
+function surveyHeight(x,z){
+  const fx=(x-X0)/G,fz=(z-Z0)/G,i=Math.floor(fx),j=Math.floor(fz),u=fx-i,v=fz-j;
+  const at=q=>DELTA.has(q)?Hg[q]:(WALK_ORIGINAL.get(q)??Hg[q]);
+  const row=b=>at(IDX(i,b))*(1-u)+at(IDX(i+1,b))*u;
+  return row(j)*(1-v)+row(j+1)*v;
+}
 export function H(x, z) {
   const fx = Math.min(NX - 1e-3, Math.max(0, (x - X0) / G)), fz = Math.min(NZ - 1e-3, Math.max(0, (z - Z0) / G)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
   return (Hg[IDX(i, j)] * (1 - u) + Hg[IDX(i + 1, j)] * u) * (1 - v) + (Hg[IDX(i, j + 1)] * (1 - u) + Hg[IDX(i + 1, j + 1)] * u) * v;
@@ -1074,7 +1102,7 @@ export function chunkGeo(ci, cj, step) {
   const lagoonSeamTop=COASTM&&Z0+j0*G===-180, lagoonSeamBottom=COASTM&&Z0+j1*G===-180;
   const lagoonSeam=(x,z)=>COASTM&&z===-180&&x>=-300&&x<-108;
   const seam4=lagoonSeamTop||lagoonSeamBottom ? new Map() : null;
-  const crimson = [], pos = [], col = [], w0 = [], w1 = [], idx = [], at = (a, b) => [Math.min(i1, i0 + a * fine), Math.min(j1, j0 + b * fine)];
+  const pos = [], col = [], w0 = [], w1 = [], idx = [], at = (a, b) => [Math.min(i1, i0 + a * fine), Math.min(j1, j0 + b * fine)];
   // One extra neighboring tile gives both urban chunks the exact same
   // midpoint wherever the developed footprint crosses a chunk boundary.
   const townMask=townAdaptive?new Uint8Array((nx+1)*(nz+1)):null;
@@ -1110,12 +1138,6 @@ export function chunkGeo(ci, cj, step) {
       if (!traderShoulder(t[0], t[1])) y = paveCover(t[0], t[1], y);
     }
     pos.push(x, y, z);
-    const side=crimsonSide(x,z);
-    // Signed distance and influence in two normalized bytes. Fade in the
-    // rum yard, across intersecting roads and under saved editor paint.
-    const strength=Math.abs(side)<12 && x>-414 && !(x< -260 && z>-91)
-      ? (1-sm(6,12,Math.abs(side)))*(1-(PAINTM.get(IDX(ii,jj))?.[1]||0)) : 0;
-    crimson.push(Math.round(127.5+Math.max(-12,Math.min(12,side))*10),Math.round(255*strength));
     if(seam4 && lagoonSeam(x,z) && ((x+300)%G)===0)seam4.set(x,index);
     splatAt(ii, jj, _w8);
     const wetBank=inSummit(x,z) ? dressSummit(x,z,_w8) : 0;
@@ -1151,6 +1173,15 @@ export function chunkGeo(ci, cj, step) {
   const skullLip = { x0:76, x1:132, z0:140, z1:192 };
   const overlaps = r => X0+i0*G < r.x1 && X0+i1*G > r.x0 && Z0+j0*G < r.z1 && Z0+j1*G > r.z0;
   const lips = [];
+  // A few tight bends need the same 2 m surface on either tier.
+  // In particular the two roads fan out across one diagonal cell at the
+  // plateau, where a straight 4 m triangle can float above boot height.
+  if(COASTM && fine<=2)for(const bend of [
+    {x0:-284,x1:-252,z0:-84,z1:-52}, {x0:-292,x1:-260,z0:-108,z1:-84},
+    {x0:-292,x1:-252,z0:-228,z1:-188}, {x0:-68,x1:-36,z0:-44,z1:-12},
+    {x0:124,x1:204,z0:132,z1:172}, {x0:4,x1:28,z0:-60,z1:-36},
+    {x0:4,x1:28,z0:-164,z1:-140},
+  ])if(overlaps(bend))lips.push(bend);
   // Keep the outlet and the walkable rim on the same 2 m samples on Low
   // and High. Keep the existing grotto-floor correction below the lip.
   if (overlaps(summitRect)) lips.push(summitRect);
@@ -1179,11 +1210,10 @@ export function chunkGeo(ci, cj, step) {
   // high-resolution shoulder refinements retain their original resolution.
   const crimsonNear=fine===2 && (overlaps({x0:-415,x1:318,z0:-426,z1:-17}) ||
     EAST_SPUR.length && overlaps({x0:288,x1:508,z0:-172,z1:-132}));
-  // Resolve only the repaired Yellow Trail's actual road and shoulders to
-  // the native sample on compact LOD. No second road surface or more draws.
-  const yellowNear=COASTM&&fine===2&&overlaps({x0:-134,x1:145,z0:-55,z1:165});
+  // Keep the entire Doubloon loop on the native grade on compact devices.
+  const yellowNear=COASTM&&fine===2&&overlaps({x0:-168,x1:250,z0:-58,z1:560});
   const yellowTile=(a,b)=>yellowNear&&a>=0&&b>=0&&a<nx-1&&b<nz-1&&
-    skullLinkDist(X0+(i0+a*fine)*G+4,Z0+(j0+b*fine)*G+4)<16.5;
+    Math.abs(doubloonSide(X0+(i0+a*fine)*G+4,Z0+(j0+b*fine)*G+4))<11;
   // On compact and ship views a coarse triangle from the steep battery
   // parapet can cut through the tavern. Use the existing stitched tile path.
   const landingTiles=LANDING_ON&&fine>=2&&overlaps(GILLY_BOUNDS);
@@ -1242,7 +1272,7 @@ export function chunkGeo(ci, cj, step) {
       const m4 = appendVertex(i + 1, j + 1);
       idx.push(p,m2,m0,m0,m2,m4, m0,m4,qa,qa,m4,m3, m2,qb,m4,m4,qb,m1, m4,m1,m3,m3,m1,qc);
     } else if (jawRefine(a,b) || lipN && inLip(a,b)) {
-      const jaw=jawRefine(a,b),n=jaw?fine*4:crimsonTile(a,b)&&!legacyLip(a,b)?2:lipN,side=n+1;
+      const jaw=jawRefine(a,b),n=jaw?fine*4:(crimsonTile(a,b)||yellowTile(a,b))&&!legacyLip(a,b)?2:lipN,side=n+1;
       const vertices=jaw?new Uint32Array(side*side):lipVerts;
       const [i, j] = at(a, b), [ii, jj] = at(a + 1, b + 1);
       const top=jaw?jawRefine(a,b-1):inLip(a,b-1),bottom=jaw?jawRefine(a,b+1):inLip(a,b+1);
@@ -1287,7 +1317,7 @@ export function chunkGeo(ci, cj, step) {
   const cp = (arr, p, n) => arr.push(...arr.slice(p * n, p * n + n));
   const surf = idx.length, skirt = []; // skirt verts copy their top vertex normal (double-sided skirt tris cancel to a zero normal -> NaN -> black bloom)
   const edge = (list) => { for (let k = 0; k < list.length - 1; k++) { const p = list[k], r = list[k + 1], n = pos.length / 3; skirt.push(n, p, n + 1, r);
-    pos.push(pos[p * 3], pos[p * 3 + 1] - 6, pos[p * 3 + 2], pos[r * 3], pos[r * 3 + 1] - 6, pos[r * 3 + 2]); cp(col, p, 3); cp(col, r, 3); cp(w0, p, 4); cp(w0, r, 4); cp(w1, p, 4); cp(w1, r, 4); cp(crimson,p,2); cp(crimson,r,2);
+    pos.push(pos[p * 3], pos[p * 3 + 1] - 6, pos[p * 3 + 2], pos[r * 3], pos[r * 3 + 1] - 6, pos[r * 3 + 2]); cp(col, p, 3); cp(col, r, 3); cp(w0, p, 4); cp(w0, r, 4); cp(w1, p, 4); cp(w1, r, 4);
     idx.push(p, r, n, r, n + 1, n, p, n, r, r, n, n + 1); } };
   const row = (b) => Array.from({ length: nx }, (_, a) => b * nx + a), colm = (a) => Array.from({ length: nz }, (_, b) => b * nx + a);
   const townEdge=list=>{
@@ -1317,7 +1347,6 @@ export function chunkGeo(ci, cj, step) {
   edge(townEdge(skirtRow(0,lagoonSeamTop)));edge(townEdge(skirtRow(nz-1,lagoonSeamBottom)));edge(townEdge(colm(0)));edge(townEdge(colm(nx-1)));
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('aMat', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(13), 1)); // look.js on-foot splat
-  g.setAttribute('aCrimson',new THREE.Uint8BufferAttribute(crimson,2,true));
   g.setAttribute('aW0', new THREE.Float32BufferAttribute(w0, 4)); g.setAttribute('aW1', new THREE.Float32BufferAttribute(w1, 4));
   g.setIndex(idx.slice(0, surf)); g.computeVertexNormals(); const N = g.attributes.normal.array;
   // A rock scarp can cross a chunk or an LOD boundary. Its coincident
@@ -1579,7 +1608,8 @@ function foliageSpots() {
     // Ferns can be scattered several metres from their parent tree.
     if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),1)) return false;
     if(EAST_SPUR.length && x>=480 && x<510 && Math.abs(z+156)<6)return false;
-    if(Math.abs(crimsonSide(x,z))<margin)return false;
+    if(Math.abs(crimsonSide(x,z))<margin||Math.abs(doubloonSide(x,z))<margin||
+       Math.abs(lakeSide(x,z))<margin-.6)return false;
     if(d<=margin)return false;
     // Only the trail's immediate rocky verge: don't put trunks on a
     // steep face where a coarser rendered triangle leaves roots in air.
@@ -1596,7 +1626,9 @@ function foliageSpots() {
 const grassOK = (x, z) => { const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
   if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),.5)) return 0;
   if (EAST_SPUR.length && x>294 && x<504 && z> -166 && z< -136 && Math.abs(crimsonSide(x,z))<3.7)return 0;
-  if (inSummit(x,z) && summitDistance(x,z)<1.5) return 0;
+  if (inSummit(x,z) && (summitDistance(x,z)<1.5||Math.abs(lakeSide(x,z))<2.6)) return 0;
+  if(TRg[q]<8&&(Math.abs(doubloonSide(x,z))<3.65||Math.abs(crimsonSide(x,z))<3.65||
+      waterfallWalkDistance(x,z)<3.65))return 0;
   if (h < 3.2 || TRP_G[q] < 3.2 || STg[q] < STREET.half + 3.5 || slopeAt(fx, fz) > 0.65 || (RVg[q] < 9) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2) return 0;
   if (grottoFloorAt(x, z, h)) return 0;
   if (RB_ON && x > -440 && x < -405 && z > -130 && z < -60 && areaDeckAt(x, z) !== null) return 0;   // [v220] no grass tufts through the fountain plaza / Climb paving
@@ -2525,7 +2557,7 @@ export function mapPixel(x, z, out) {
 }
 export const MAP_PATHS = () => ({ A: CRIMSON_WALK, ASegments: RB_ON && RBB_ON ? (EAST_SPUR.length ? [CRIMSON_WALK,EAST_SPUR] : [CRIMSON_WALK]) : TRAIL_A_PAINT, B: TRAILS.B, roundabout: RB_ON, street: STREETP, ramps: RAMPS.map(r => [[r.ax, r.az], [r.bx, r.bz]]), lake: LAKE, river: RIVERP,
   areas: [...AREA_TERRAIN.paths.map(p => ({ id: p.id, pave: !!p.pave, pts: catmull(p.pts, false, 3) })),
-    {id:'wf_lakeside_walk',pave:false,pts:summitPath},
+    {id:'wf_lakeside_walk',pave:RB_ON&&RBB_ON,pts:summitPath},
     ...(COASTM && BA.COLISEUM_ON ? [{ id: 'musket_cottage_path', pave: false, pts: BA.PATHS[0].map(p => CO.t2w(...p)) }] : [])] }); // [minimap-themes] the rework cells' paths (Pirates' Climb, jungle trail, bridge approaches ...)
 // ---------- inland POIs ----------
 export const FOOT_POIS = [];
@@ -2841,19 +2873,37 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
     dressDigSpot(k,H,base,x,z,n);
   }
   KPG = 'trail';
-  // trail torches every ~45 m (flames + lights)
-  for (const path of Object.values(TRAILS)) { let acc = 0; for (let i = 1; i < path.length; i++) { acc += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); if (acc > 45) { acc = 0;
-    const [x, z] = path[i], dx = path[i][0] - path[i - 1][0], dz = path[i][1] - path[i - 1][1], n = Math.hypot(dx, dz) || 1, tx = x + dz / n * 3.2, tz = z - dx / n * 3.2; if (H(tx, tz) > 1 && !(tx>90 && tx<132 && tz> -342 && tz< -297) && !(path === TRAILS.A && A_DEAD([x, z])) && !(Math.abs(tx - ROPE_BRIDGE.c[0]) < 5 && tz > -106 && tz < -61)) {
-      const y=H(tx,tz), kitIdx=KP ? (KP.trail?.length || 0) : -1, first=k.pieces.length, flame=F.length;
-      // The original outer bend torch sits in the fork. Keep its kit slot
-      // and flame index, with the same post moved onto the north verge.
-      if(EAST_SPUR.length && path===TRAILS.A && x===300 && z===-150)
-        torchPost(k,F,305,H(305,-156),-156);
-      else torchPost(k,F,tx,y,tz);
-      if (path===TRAILS.B && ((x>=60&&x<=145&&z>=85&&z<=158)||skullLinkDist(tx,tz)<8) || path===TRAILS.A&&x>=-226&&x<=-120&&z>-75&&z<-32) terrainTorches?.push({x:tx,z:tz,y,kitIdx,pieces:k.pieces.slice(first).map(p=>p.key),flame});
-    } } } } // (no torch pole down in the gorge under the bridge)
+  // Preserve the original list/order of lamp slots but put the posts on
+  // dry verges, including forks where a fixed offset would block a branch.
+  for(const path of Object.values(TRAILS)){
+    let acc=0;
+    for(let i=1;i<path.length;i++){
+      const [x,z]=path[i], dx=x-path[i-1][0], dz=z-path[i-1][1], n=Math.hypot(dx,dz);
+      acc+=n;if(acc<=45||!n)continue;
+      acc=0;
+      const ox=x+dz/n*3.2,oz=z-dx/n*3.2;
+      if(surveyHeight(ox,oz)<=1||(ox>90&&ox<132&&oz>-342&&oz<-297)||
+          (path===TRAILS.A&&A_DEAD([x,z]))||(Math.abs(ox-16)<5&&oz>-106&&oz<-61))continue;
+      let tx=ox,tz=oz;
+      for(const offset of [4.04,-4.04,4.65,-4.65,5.2,-5.2]){
+        const a=x+dz/n*offset,b=z-dx/n*offset;
+        if(H(a,b)<1||Math.abs(H(a,b)-H(x,z))>1.38||
+          Math.min(Math.abs(crimsonSide(a,b)),Math.abs(doubloonSide(a,b)),
+            waterfallWalkDistance(a,b))<3.77)continue;
+        tx=a;tz=b;break;
+      }
+      if(EAST_SPUR.length&&path===TRAILS.A&&x===300&&z===-150){tx=305;tz=-156;}
+      const y=Math.min(H(tx,tz),Htri(tx,tz))-.075;
+      const kitIdx=KP?(KP.trail?.length||0):-1,first=k.pieces.length,flame=F.length;
+      torchPost(k,F,tx,y,tz);
+      // Re-seat only on the steep, LOD-sensitive verges.
+      if(path===TRAILS.B&&((x>=60&&x<=145&&z>=85&&z<=158)||skullLinkDist(tx,tz)<8||
+          (x>49&&x<155&&z>414))||path===TRAILS.A&&x>=-226&&x<=-120&&z>-75&&z<-32)
+        terrainTorches?.push({x:tx,z:tz,y,kitIdx,pieces:k.pieces.slice(first).map(p=>p.key),flame});
+    }
+  }
   poi('gate', 'Town gate (trailhead A + B)', GATE[0], GATE[1]);
-  registerAreas({ H, poi, addCirc, addBox, addDeck, retireRockCirc, addHighBridge: (b) => HIGH_BRIDGES.push(b), AREA_DECKS, collidersOff, INTERACT, TRAILS, GATE, STREET, townToWorld }); // [island-rework] eager part of each area (POIs keep the foliage clear)
+  registerAreas({ H, surveyHeight, poi, addCirc, addBox, addDeck, retireRockCirc, addHighBridge: (b) => HIGH_BRIDGES.push(b), AREA_DECKS, collidersOff, INTERACT, TRAILS, GATE, STREET, townToWorld }); // [island-rework] eager part of each area (POIs keep the foliage clear)
   for (const [id, ty, up, d0, d1] of [['skullpeak', 14, 2.2, 45, 120], ['gallows', 4, 1.7, 45, 120], ['falls', LAKE.y + 12 - H(-206, -186), 1.7, 60, 150]]) { const q = FOOT_POIS.find(p => p.id === id); q.view = vantage(q, q.y + ty, up, d0, d1); q.ty = q.y + ty; }
   return k;
 }
