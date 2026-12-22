@@ -207,6 +207,7 @@ export async function createDock(ctx) {
   for (const name of ['ground','stand','blocked','water','current','surface','layer','camClamp']) {
     walkWorld[name]=(...args)=>deckWalk?deckWalk.surface[name](...args):world[name]?.(...args);
   }
+  walkWorld.climb=(...args)=>!deckWalk&&!shipHull?.inHull&&!houses?.inHouse?world.climb?.(...args):null;
   const walker=createWalker({camera,canvas,world:walkWorld,pirate,touch,low:LOW,canExplore:(x,z)=>!deckWalk&&canExplore(x,z)});
   import('../island/terrainEdit.js').then(m => m.initTerrainEdit({ scene, camera, canvas, footRoot: world.foot.root, walker, touch, authoredDeckAt: (x, z) => world.deckAt(...layout.footToHarbor(x, z)), harborToFoot: layout.harborToFoot,
     floorProbe: { root: world.root, stand: world.stand, ground: world.ground, water: world.water, deckAt: world.deckAt,
@@ -775,6 +776,16 @@ export async function createDock(ctx) {
       // Keep R3 assigned to movement while jumping. The walker can reject
       // the press without unexpectedly swapping the camera in mid-air.
       canCrouch: () => on && onFoot && !deckWalk && !walker.w.ride && !inCanoe(), crouch: crouchInput.press,
+      noclipActive:()=>ADM.noclip&&on&&onFoot&&!inCanoe()&&walker.active,
+      noclipPad:(x,y,rx,ry,up,boost,dt)=>{
+        const w=walker.w;
+        if(!ADM.noclip||!on||!onFoot||!walker.active||inCanoe()||ADM.frozen||w.ride||w.rest||!dt){w.flyPad=null;return;}
+        const v=w.flyPad||(w.flyPad={x:0,y:0,up:0,boost:false,ready:false});
+        v.x=x;v.y=y;v.up=up;v.boost=boost;v.ready=true;
+        if(rx||ry){
+          w.camYaw-=rx*PAD.look[0]*dt;w.pitch=Math.min(1.1,Math.max(-.35,w.pitch+ry*PAD.look[1]*dt));w.look=performance.now();
+        }
+      },
       move: (x, y, act) => { const j = walker.w.joy; if (zip?.riding) act = false; /* [pad-parity] pulling the stick back on the zipline used to flip you round */ if (act && on && (onFoot || deckWalk || inCanoe())) { j.on = true; j.x = x; j.y = y; padJoy = true; } else if (padJoy) { padJoy = false; j.on = false; j.x = j.y = 0; } },
       look: (rx, ry, dt) => { if (inCanoe()) { canoe.padLook(rx, ry, dt, PAD.look); return; } if (!on || (!onFoot && !deckWalk)) return; const t = deckWalk ? null : battle?.tps; if (t?.on && t.padLook) { t.padLook(rx * PAD.aim * dt, ry * PAD.aim * dt); return; }
         const w = walker.w; w.camYaw -= rx * PAD.look[0] * dt; w.pitch = Math.min(1.1, Math.max(-0.35, w.pitch + ry * PAD.look[1] * dt)); w.look = performance.now(); },

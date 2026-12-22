@@ -150,6 +150,12 @@ test('client: pure rules: unlock, NOCLIP flight, landing, jump-to-player, ESP la
   M.noclipStep(w, { Space: true }, 1, 1); assert.ok(w.y > 5 + 6); const y = w.y; M.noclipStep(w, { KeyC: true }, 0.5, 2.5); assert.ok(w.y < y);
   const w2 = { x: 0, y: 5, z: 0, camYaw: Math.PI / 2, pitch: 0.28 + 0.5 }; M.noclipStep(w2, { KeyW: true }, 1, 5); assert.ok(w2.x > 30 && w2.y < 5, 'looking down flies down, 5× speed');
   const w3 = { x: 0, y: 5, z: 0, camYaw: 0, pitch: 0.28 }; M.noclipStep(w3, { KeyW: true, ShiftLeft: true }, 1, 1); assert.ok(Math.abs(w3.z - M.NOCLIP.speed * 2) < 1e-6, 'shift boost');
+  const pad={x:0,y:-.5,up:.5,boost:true}, w4={x:0,y:50,z:0,camYaw:0,pitch:.28};
+  M.noclipStep(w4,{},1,1,null,pad);
+  assert.ok(Math.abs(w4.z-M.NOCLIP.speed)<1e-6&&Math.abs(w4.y-(50+M.NOCLIP.up))<1e-6);
+  const w5={x:0,y:50,z:0,camYaw:0,pitch:.28};
+  M.noclipStep(w5,{},1,1,null,{x:0,y:0,up:-1,boost:false});
+  assert.deepEqual([w5.x,w5.y,w5.z],[0,50-M.NOCLIP.up,0],'left trigger descends without horizontal input');
   assert.match(SRC, /noclipStep\(w, w\.keys/); assert.ok(!/blocked/.test(M.noclipStep.toString()), 'noclip never asks world.blocked');
   assert.equal(M.landY(-3, 2.5), 2.5); assert.equal(M.landY(9, 2.5), 9);
   const t = M.tpSpot({ x: 10, z: 20 }, true); assert.deepEqual([t.x, t.z], [11.8, 21.8]); assert.ok(Math.abs(Math.atan2(10 - t.x, 20 - t.z) - t.yaw) < 1e-9, 'faces the target');

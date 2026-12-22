@@ -86,6 +86,25 @@ export function lighthouseWalk(tower) {
     if (b) return b.y <= baseY + 0.46 && layer >= baseY - 0.30 ? false : true;
     return null;
   }
+  function climb(px,pz,py,dx,dz) {
+    const from=surface(px,pz,py);
+    if(!from||Math.abs(from.y-py)>.30||from.kind==='approach'||from.y<baseY+1.35)return null;
+    const ax=px-x,az=pz-z,r=Math.hypot(ax,az);
+    if(r<.01||(dx*ax+dz*az)/r<.67)return null;
+    // The spiral overlaps itself in plan view. Only the exact floor under
+    // these feet owns the edge; never snap onto another winding.
+    const edge=from.kind==='gallery'?d.railR+.05:(q=>q.r+q.half)(spiralSection(d,from.p));
+    if(r<edge-.98||r>edge+.16)return null;
+    const n=ax*dx+az*dz;
+    const atR=radius=>-n+Math.sqrt(Math.max(0,n*n+radius*radius-r*r));
+    const seam=atR(edge+.03),end=atR(edge+.58);
+    if(end<=.15||end>1.68||seam<0)return null;
+    const eX=px+dx*end,eZ=pz+dz*end;
+    if(surface(eX,eZ,py)||surface(eX,eZ,py+1.14))return null;
+    if(!blocked(eX,eZ,px,pz,py))return null; // the stairs' legitimate opening stays normal
+    return {x:eX,z:eZ,top:from.y+1.18,land:null,
+      contactX:px+dx*seam,contactZ:pz+dz*seam,id:'lighthouse'};
+  }
   function camera(out,hx,hy,hz) {
     if(hy<baseY+.5 || hy>topY+4.2 || !inR(hx,hz,d.baseLand+1.8)) return;
     const r = hy >= topY+1.4 ? d.lanternR+0.16
@@ -97,7 +116,7 @@ export function lighthouseWalk(tower) {
     const t=(-B-Math.sqrt(disc))/A;
     if(t<1){const k=Math.max(0,t-.09/Math.sqrt(A));out.set(hx+dx*k,hy+(out.y-hy)*k,hz+dz*k);}
   }
-  return { base, top, point, surface, deck, blocked, camera };
+  return { base, top, point, surface, deck, blocked, climb, camera };
 }
 
 // Groups are spatially disjoint. Preserve the first tower's public
@@ -114,5 +133,6 @@ export function lighthouseWalks(towers){
     surface(x,z,y,m){for(const tower of active){const v=tower.surface(x,z,y,m);if(v)return v;}return null;},
     deck(x,z,y){for(const tower of active){if(tower.deck(x,z,y))return true;}return false;},
     blocked(x,z,px,pz,y){for(const tower of active){const v=tower.blocked(x,z,px,pz,y);if(v!==null)return v;}return null;},
+    climb(x,z,y,dx,dz){for(const tower of active){const plan=tower.climb(x,z,y,dx,dz);if(plan)return plan;}return null;},
     camera(out,x,y,z){for(const tower of active)tower.camera(out,x,y,z);}};
 }

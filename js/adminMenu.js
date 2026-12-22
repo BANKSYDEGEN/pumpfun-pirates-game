@@ -29,10 +29,13 @@ export function adminUnlocked({ serverOwner = false, prodHost = IS_PROD_HOST, se
 export const NOCLIP = { speed: 9, boost: 2, up: 7, levelPitch: 0.28 };
 export const SPEEDS = [1, 2.5, 5];
 // one noclip frame: fly along the camera (pitch 0.28 = level), Space up, C down, Shift boost. Ignores world.blocked / gravity / water.
-export function noclipStep(w, keys, dt, mul = 1, joy = null) {
+export function noclipStep(w, keys, dt, mul = 1, joy = null, pad = null) {
   const K = keys || {}; let f = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0), s = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0);
   if (joy?.on && Math.hypot(joy.x, joy.y) > 0.12) { f = -joy.y; s = joy.x; }
-  const up = (K.Space ? 1 : 0) - (K.KeyC ? 1 : 0), boost = K.ShiftLeft || K.ShiftRight ? NOCLIP.boost : 1, v = NOCLIP.speed * mul * boost;
+  let padSpeed=1;const stick=pad?Math.hypot(pad.x,pad.y):0;
+  if(stick>.001){f=-pad.y;s=pad.x;padSpeed=Math.min(1,stick);}
+  const up = Math.max(-1,Math.min(1,(K.Space ? 1 : 0) - (K.KeyC ? 1 : 0)+(pad?.up||0)));
+  const boost = K.ShiftLeft || K.ShiftRight || pad?.boost ? NOCLIP.boost : 1, v = NOCLIP.speed * mul * boost * padSpeed;
   const p = (w.pitch ?? NOCLIP.levelPitch) - NOCLIP.levelPitch, cp = Math.cos(p), sy = Math.sin(w.camYaw), cy = Math.cos(w.camYaw);
   const fwd = [sy * cp, -Math.sin(p), cy * cp], right = [-cy, 0, sy];
   let dx = fwd[0] * f + right[0] * s, dy = fwd[1] * f, dz = fwd[2] * f + right[2] * s; const n = Math.hypot(dx, dy, dz);
@@ -346,7 +349,8 @@ export function initAdminMenu(ctx) {
       const w = wk.w, B = w.body;
       const follow = () => { I.camPos(I.cam); I.camera.position.lerp(I.cam, Math.min(1, dt * 10)); I.tgt.set(w.x, w.y + 1.5, w.z); I.camera.lookAt(I.tgt); };
       if (ADM.frozen) { frozenLock(w, null); I.place(); I.pirate.update(dt, 0, w.pose); follow(); return true; }
-      if (ADM.noclip) { flyWas = true; noclipStep(w, w.keys, dt, ADM.noclipMul, w.joy); w.jumpQ = false;
+      if (ADM.noclip) { flyWas = true; const pad=w.flyPad;
+        noclipStep(w, w.keys, dt, ADM.noclipMul, w.joy,pad?.ready?pad:null); if(pad)pad.ready=false; w.jumpQ = false;
         Object.assign(B, { y: w.y, vy: 0, air: false, swim: false, hop: false, climb: 0, wade: 0, last: w.y }); w.air = false; w.swim = false; w.vy = 0;
         I.place(); I.pirate.update(dt, w.speed, w.pose); follow(); return true; }
       if (flyWas) { flyWas = false; landHere(); }
@@ -499,7 +503,7 @@ export function initAdminMenu(ctx) {
     if (k === 'invisible') {
       if (v && !ADM.invisible) { const id = myNet(); if (id) send('bye', { i: id }); ADM.invisible = true; ghostAll(true); toast('👻 GHOST CLOAK ON · nobody can see you'); }
       else if (!v && ADM.invisible) { ADM.invisible = false; ghostAll(false); const id = myNet(); if (id) send('hello', { i: id }); toast('👻 CLOAK OFF · you are visible again'); }
-    } else if (k === 'noclip') { ADM.noclip = !!v; if (!v) { landHere(); const s = player(); if (s && !dock()?.onFoot) s.speed = Math.min(s.speed, 12); } toast(v ? '🕊️ NOCLIP ON · Space up · C down · Shift boost' : '🕊️ NOCLIP OFF · landed'); }
+    } else if (k === 'noclip') { ADM.noclip = !!v; if (!v) { const w=dock()?.walker?.w;if(w)w.flyPad=null;landHere(); const s = player(); if (s && !dock()?.onFoot) s.speed = Math.min(s.speed, 12); } toast(v ? '🕊️ NOCLIP ON · Space/C altitude · Shift boost<br>Controller: RT/R2 up · LT/L2 down · RB/R1 boost' : '🕊️ NOCLIP OFF · landed'); }
     else if (k === 'god') { ADM.god = !!v; const s = player(); if (v && s) s.hp = s.maxHp; toast(v ? '⚡ GOD MODE ON · nothing can sink you' : '⚡ GOD MODE OFF'); }
     paint();
   }

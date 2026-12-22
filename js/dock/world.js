@@ -25,6 +25,7 @@ import { freezeStatic } from '../opt.js'; // [Emerly perf-v304]
 import { upgradeRiver, mouthSink, mouthSea } from '../island/riverWater.js';
 import { createRiverCurrent } from '../island/riverCurrent.js';
 import * as LH_CLIMB from './lighthouseClimb.js';
+import {towerClimb} from '../island/areas/roostSite.js';
 import { fortCameraFraction } from '../island/areas/fort.js';
 import { CAM_ROOMS, HQ_PLAZA_CLEAR, LAMPS } from '../island/plazaTown.js'; // [clothes-aaa] indoor camera boxes (walk-in shops) // [clean-water] AAA river/lagoon/falls (&riverfx=0 = old)
 
@@ -424,6 +425,39 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     if (fromDeck !== null) return foot.blocked(fx, fz) || foot.H(fx, fz) - fromDeck > 2.4; // stepping off a deck
     const [pfx, pfz] = toF(px, pz); return foot.blocked(fx, fz, pfx, pfz);
   }
+  function climb(x,z,y,dx,dz) {
+    const [fx,fz]=toF(x,z),[nx,nz]=toF(x+dx,z+dz);
+    const rail=lighthouse?.climb(x,z,y,dx,dz);
+    const rook=rail?null:towerClimb(fx,fz,y,nx-fx,nz-fz);
+    if(!rail&&!rook)return null;
+    const plan=rail||rook;
+    if(rook){
+      [plan.x,plan.z]=layout.footToHarbor(plan.x,plan.z);
+      [plan.contactX,plan.contactZ]=layout.footToHarbor(plan.contactX,plan.contactZ);
+    }
+    // Honor intervening blockers/terrain edits. Only the authored low solid
+    // may be crossed by the short ascent, not a wall or edited prop behind it.
+    const saved=lhLayer;
+    try {
+      layer(y);
+      if(!rail&&!blocked(plan.contactX,plan.contactZ,x,z))return null;
+      layer(plan.top);
+      for(let i=0;i<=10;i++){
+        const a=x+(plan.x-x)*i/10,b=z+(plan.z-z)*i/10;
+        const [c,d]=toF(a,b);
+        // The lighthouse's old solid map circle covers the gallery in plan
+        // view; its surveyed walking surface replaces that placeholder.
+        const custom=rail&&FM.ADMIN_COL?.cols.some(o=>FM.shapeHit(o,c,d,.45)&&
+          (o.y0==null||(plan.top<o.y1&&plan.top+1.8>o.y0)));
+        if(custom||(!rail&&FM.hitCollider?.(c,d))||ground(a,b)>plan.top+.024)return null;
+      }
+      if(plan.land!=null){
+        layer(plan.land+.03);
+        if(Math.abs(ground(plan.x,plan.z)-plan.land)>.055||blocked(plan.x,plan.z))return null;
+      }
+      return plan;
+    }finally{layer(saved);}
+  }
   // A companion can fly over open ocean. Use the existing spatial hash and
   // terrain, not the walker-only sea/step rules. Two conservative footprint
   // samples per approved short flight segment; no layer/terrain mutations.
@@ -513,7 +547,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   return { root, foot, footGroup, atlas, tavernRoot, underwaterFloor,
     diveBlocked(x,y,z,cam=false){const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;},
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, water, canoeHydro, current, stand, blocked, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, berthEnds };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, water, canoeHydro, current, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, berthEnds };
 }
 
 // ship colliders -> props.js harbor zone sets (clustered, so each ship only scans the circles near it)

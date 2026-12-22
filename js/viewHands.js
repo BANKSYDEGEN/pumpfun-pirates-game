@@ -137,7 +137,7 @@ export function createViewHands(scene) {
     wardrobe(appearance);
     group.visible=true;
     const rig=battle?.rig, st=rig?.st;
-    const busy=m?.kind==='ladder'||m?.kind==='boarding'||m?.kind==='gun'||m?.kind==='wheel';
+    const busy=m?.kind==='ladder'||m?.kind==='boarding'||m?.kind==='mantle'||m?.kind==='gun'||m?.kind==='wheel';
     const gun=!busy&&battle?.zone===2,blade=!busy&&battle?.zone===1;
     const equippedHook=appearance?.gear?.hook;
     const hook=equippedHook&&equippedHook!=='none'?(appearance.gear.hookSide==='L'?0:1):-1;
@@ -146,7 +146,7 @@ export function createViewHands(scene) {
     for(let i=0;i<2;i++){
       const h=hands[i],hasHook=i===hook&&!gun;
       const open=!hasHook&&(vr?!(i?vr.right:vr.left).b?.[1]:!gun&&!blade&&
-        (m?.kind==='swim'||(m?.slide>.2&&i===0)||((m?.kind==='ladder'||m?.kind==='boarding')&&!m.rungs[i].closed)));
+        (m?.kind==='swim'||m?.kind==='mantle'||(m?.slide>.2&&i===0)||((m?.kind==='ladder'||m?.kind==='boarding')&&!m.rungs[i].closed)));
       h.children[0].visible=!open&&!hasHook;h.children[2].visible=open;h.children[3].visible=hasHook;
       h.children[0].rotation.set(0,(i?1:-1)*.085,0);
       h.children[1].scale.set(1,1,1);
@@ -219,6 +219,10 @@ export function createViewHands(scene) {
             root.position.y+=.051*m.run*Math.sin(m.stride)-.075*m.knee-.045*m.slide;
             root.rotation.z-=gripSide*.36*m.slide;root.rotation.x-=.17*m.run;
           }
+        }else if(m?.kind==='mantle'){
+          const brace=Math.sin(Math.PI*m.mantle);
+          root.position.set(side*(.245-.018*brace),-.306+.117*brace,-.46-.215*brace);
+          root.rotation.set(.25-.73*brace,-side*.16,side*.33,'YXZ');
         }else if(m?.kind==='swim'){
           swimPose(root,i,m);
         }else if(m?.kind==='ground'&&!blade){

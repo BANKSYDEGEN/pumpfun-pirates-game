@@ -6,11 +6,12 @@ const embrasures=[[0,2.312],[-3.214,1.98],[3.214,1.98]];
 const pylons=[[-4.533,.658],[-1.69,1.068],[1.69,1.068],[4.533,.658]];
 const cover=[[-4.196,front,1.33,.284],[4.196,front,1.33,.284]];
 const lockers=[[-4.2,-5.716,1.21,.832],[4.2,-5.716,1.21,.832]];
+export const roostLockers=lockers.map(b=>[...b,0,0,.824]);
 export const roostHouseBoxes=[
   ...embrasures.map(([x,w])=>[x,rear,w,.308,0,0,sill]),
   ...pylons.map(([x,w])=>[x,rear,w,.346,0,0,2.963]),
   ...cover.map(b=>[...b,0,0,2.963]),
-  ...lockers.map(b=>[...b,0,0,.824])
+  ...roostLockers
 ];
 
 const tar=0x311e19, dark=0x4c2b1e, oak=0x975a32, ash=0xc2874e, timber=0x704022,

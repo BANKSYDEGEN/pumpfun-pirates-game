@@ -17,12 +17,14 @@ const local=(x,z,yaw,u,v)=>[x+cos(yaw)*u+sin(yaw)*v,z-sin(yaw)*u+cos(yaw)*v];
 // leaving unobstructed downward shots over the south and west edges.
 export const roostPosts=[[-6.84,-6.84],[6.84,-6.84],[-6.84,6.84],[6.84,6.84]];
 export const roostDeckBoxes=roostPosts.map(([x,z])=>[x,z,.58,.58,0,-20,0]);
+export const roostOuterVault=[];
 const outer=[],inner=[],stanchions=new Map(),uprights=new Map();
 function segment(list,a,b,h,t,posts){
   const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,dx=b[0]-a[0],dz=b[1]-a[1],len=hypot(dx,dz);
   const yaw=atan2(-dz,dx);
   list.push({x,z,yaw,len,h});
-  roostDeckBoxes.push([x,z,len+.036,t,yaw,-.04,h]);
+  const collider=[x,z,len+.036,t,yaw,-.04,h];
+  roostDeckBoxes.push(collider);if(list===outer)roostOuterVault.push(collider);
   // Deduplicate the post at each shared edge. Side-on firing gaps have
   // solid uprights to either side but no crossbar at muzzle height.
   for(const p of [a,b]){
@@ -60,7 +62,11 @@ const cargos=[
   [-6.78,-6.78,-3*PI/4,2.615,1.027,1.236,'cask'],
   [6.688,6.688,PI/4,2.904,1.073,1.314,'cask'],
 ];
-for(const [x,z,a,w,d,h,,y=0] of cargos)roostDeckBoxes.push([x,z,w,d,a,y,y+h]);
+export const roostCargoTops=[];
+for(const [x,z,a,w,d,h,,y=0] of cargos){
+  const collider=[x,z,w,d,a,y,y+h];roostDeckBoxes.push(collider);
+  if(y===0&&!cargos.some(b=>b[0]===x&&b[1]===z&&(b[7]||0)>0)) roostCargoTops.push(collider);
+}
 
 export function roostDeck(P,{low=false,far=false,blue:teamBlue=false}={}){
   const B=P.box,T=P.tri,Q=P.quad,R=P.rod,fine=!low&&!far;

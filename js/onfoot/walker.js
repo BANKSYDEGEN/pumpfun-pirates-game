@@ -87,8 +87,9 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   canvas.addEventListener('wheel', (e) => { if (!w.active) return; w.dist = Math.min(WALK.camD[2], Math.max(WALK.camD[0], w.dist * (e.deltaY > 0 ? 1.1 : 0.9))); }, { passive: true });
   addEventListener('blur', () => { for (const k in w.keys) w.keys[k] = false; w.jumpQ = false; resetMotion(); });
 
-  function enter(x, z, yaw) { pirate.groundFrame?.(null, null); freeSwim.reset(); resetMotion(); Object.assign(w, { x, z, yaw, camYaw: yaw, speed: 0, running: false, active: true, pitch: 0.28, jh: 0, vy: 0, air: false, jumpQ: false }); placeBody(w.body, world, x, z); w.y = w.body.y; w.swim = w.body.swim; w.wade = w.body.wade; for (const k in w.keys) w.keys[k] = false; w.drags.clear(); pirate.object.visible = true; pirate.object.rotation.order = 'YXZ'; pirate.object.rotation.set(0, yaw, 0); place(); snapCam(); }
-  function exit() { pirate.groundFrame?.(null, null); freeSwim.reset(); resetMotion(); fovReset(); w.active = false; pirate.object.visible = false; w.drags.clear(); w.joy.on = false; w.joy.x = w.joy.y = 0; }
+  function clearClimb(){ if(w.ride?.mantle){w.ride=null;w.ridePose=null;w.mantle=0;} }
+  function enter(x, z, yaw) { clearClimb(); pirate.groundFrame?.(null, null); freeSwim.reset(); resetMotion(); Object.assign(w, { x, z, yaw, camYaw: yaw, speed: 0, running: false, active: true, pitch: 0.28, jh: 0, vy: 0, air: false, jumpQ: false }); placeBody(w.body, world, x, z); w.y = w.body.y; w.swim = w.body.swim; w.wade = w.body.wade; for (const k in w.keys) w.keys[k] = false; w.drags.clear(); pirate.object.visible = true; pirate.object.rotation.order = 'YXZ'; pirate.object.rotation.set(0, yaw, 0); place(); snapCam(); }
+  function exit() { clearClimb(); pirate.groundFrame?.(null, null); freeSwim.reset(); resetMotion(); fovReset(); w.active = false; pirate.object.visible = false; w.drags.clear(); w.joy.on = false; w.joy.x = w.joy.y = 0; }
   function place(dt = 0, priorDepth = 0) {
     const data = pirate.object.userData;
     // Depth relative to the moving surface excludes wave heave. Keep the speed
@@ -109,6 +110,38 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       ? .025 * Math.min(1, w.body.impact / 13) * Math.sin(tl / .16 * Math.PI) : 0;
     pirate.object.scale.set(1 + sq / 2, 1 - sq, 1 + sq / 2); }
   function jump() { if (w.body.swim && SWIM_SURGE.on) w.surge = SWIM_SURGE.t; if (!jumpBody(w.body, JUMP.h)) return false; w.jumps++; w.landT = -9; return true; }
+  function beginClimb(f,s,mag) {
+    const b=w.body;
+    if(!world.climb||w.carryK||w.moveK||w.crouch||w.slide||w.down||w.ride||w.rest||
+       b.air||b.swim||b.climb||b.wade>.12)return false;
+    const yaw=mag>.01?w.camYaw:w.eyeView?w.camYaw:w.yaw;
+    const sin=Math.sin(yaw),cos=Math.cos(yaw),n=mag>.01?Math.hypot(f,s):1;
+    const dx=mag>.01?(sin*f-cos*s)/n:sin,dz=mag>.01?(cos*f+sin*s)/n:cos;
+    const plan=world.climb(w.x,w.z,w.y,dx,dz);
+    if(!plan)return false;
+    const x=w.x,z=w.z,y=w.y;
+    const ease=k=>{ k=Math.min(1,Math.max(0,k));return k*k*(3-2*k); };
+    let t=0;
+    function release(fall){
+      clearClimb();b.y=w.y;b.vy=0;b.air=fall;b.ledge=false;b.airT=0;b.last=null;
+      b.jumpBuffer=0;w.air=fall;w.jumpQ=false;
+      return fall?'drop':'done';
+    }
+    const climb=(dt)=>{
+      if(w.down){w.x=x;w.z=z;w.y=y;return release(false);}
+      t=Math.min(1,t+Math.min(dt,.05)/.62);
+      w.mantle=t;w.jumpQ=false;
+      const advance=ease((t-.31)/.47);
+      w.x=x+(plan.x-x)*advance;w.z=z+(plan.z-z)*advance;
+      w.y=y+(plan.top-y)*ease(t/.34);
+      if(plan.land!==null)w.y+=(plan.land-plan.top)*ease((t-.78)/.22);
+      return t<1?'climb':release(plan.land===null);
+    };
+    climb.mantle=true;
+    w.ride=climb;w.ridePose='climb';w.mantle=0;
+    w.yaw=Math.atan2(dx,dz);vx=vz=0;w.speed=0;b.jumpBuffer=0;
+    return true;
+  }
   function camPos(out) { const cp = Math.cos(w.pitch); out.set(w.x - Math.sin(w.camYaw) * w.dist * cp, w.y + 1.7 - w.cameraDrop + Math.sin(w.pitch) * w.dist, w.z - Math.cos(w.camYaw) * w.dist * cp);
     // [bridge-path-fix] (ported from post/island-rework-2) walls / cliff faces / slot walls (the walk ground jumps > 1.2 m between two samples)
     // between your head and the camera pull it in in front of them instead of popping it up over the top (the rope-bridge slots); smooth slopes still lift it
@@ -196,6 +229,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   function update(dt) {
     if (!w.active) return;
     if (freeSwim.active && (w.rest || w.ride || w.camHook)) freeSwim.reset();
+    if(w.rest&&w.ride?.mantle)clearClimb();
     if (w.rest || w.ride || freeSwim.active) { resetMotion(); pirate.groundFrame?.(null, null); }
     if (w.rest) { // [bed-desk] lying in a bunk / seated at a desk (js/dock/bedDesk.js owns the body + reads the keys / stick / jump to get up): no walking, jumping or falling
       const B = w.body; w.speed = 0; w.vy = 0; w.air = false; B.y = w.y; B.vy = 0; B.air = false; B.swim = false; B.hop = false; B.climb = 0;
@@ -210,7 +244,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
         if (w.faceYaw != null) w.yaw = w.faceYaw; // [zipline-shoot] keep aim facing through dismount
         if (w.camHook) { w.camHook(dt); return; } // [zipline-shoot] ADS camera survives the landing frame
         followCam(dt, 6); return; }
-      if (r !== 'drop') { B.y = w.y; B.vy = 0; B.air = false; B.swim = false; B.hop = false; B.climb = 0; w.air = false; w.swim = false; w.wade = 0; w.vy = 0; w.speed = 0; B.off = B.wade = 0; B.ev = null; place(); if (w.ridePose) w.pose = w.ridePose; pirate.update(dt, 0, w.pose); /* [dock-ladders] w.ridePose = 'ladder' while climbing (js/onfoot/swimPose.js) */ fovPush(dt, 0);
+      if (r !== 'drop') { B.y = w.y; B.vy = 0; B.air = false; B.swim = false; B.hop = false; B.climb = 0; w.air = false; w.swim = false; w.wade = 0; w.vy = 0; w.speed = 0; B.off = B.wade = 0; B.ev = null; place(); if (w.ridePose) w.pose = w.ridePose; if(w.ride?.mantle)pirate.object.userData.swimK=w.mantle; pirate.update(dt, 0, w.pose); /* [dock-ladders] w.ridePose = 'ladder' while climbing (js/onfoot/swimPose.js) */ fovPush(dt, 0);
         if (w.faceYaw != null) w.yaw = w.faceYaw; // [zipline-shoot] face the crosshair while sliding
         if (w.camHook) { w.camHook(dt); return; } // [zipline-shoot] musket ADS / over-the-shoulder while on the cable
         followCam(dt, 6); return; }
@@ -240,6 +274,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     if (w.crouch && !w.slide && sprint && !sprintHeld) cancelCrouch();
     sprintHeld = sprint;
     if (w.crouch) run = false;
+    if(w.jumpQ&&beginClimb(f,s,mag)){w.jumpQ=false;return;}
     { const B0 = w.body, on = SWIM_SURGE.on && B0.swim; if (on && held('jump', K)) w.surge = Math.max(w.surge || 0, 0.3); w.surge = Math.max(0, (w.surge || 0) - dt);   // [Emerly] swim surge (held jump on keys keeps it)
       const tk = on && w.surge > 0 ? SWIM_SURGE.kOf(run && !w.moveK) : 1; /* [v348] exact old jump-swim speeds */ w.sk = (w.sk || 1) + (tk - (w.sk || 1)) * Math.min(1, dt * (tk > (w.sk || 1) ? 5 : 2.5)); SWIM_SURGE.live = B0.swim ? w.sk : 1; }
     if (w.moveK) run = false; // [Timothy tps] aiming down the sights (js/onfoot/tps.js): no sprint

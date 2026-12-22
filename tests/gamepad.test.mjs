@@ -311,3 +311,34 @@ test('camera chord delivers one cycle per L3 and R3 press, never on hold or in U
     set([]);game.state='paused';set(both);assert.equal(count,2);
   },{toggleView:()=>count++});
 });
+
+test('authorized noclip routes stick/trigger flight, suppresses game actions, then clears pad state',async()=>{
+  let allowed=false,flight=null,actions=0;
+  await withDriver(async ({G,D,drv,game,plug,unplug,mk})=>{
+    G.registerPadDock({
+      onFoot:()=>true,noclipActive:()=>allowed,
+      noclipPad:(...args)=>{flight=args.length?args:null;},
+      move:(x,y,on)=>{if(on)actions++;},look:()=>actions++,ads:v=>{if(v)actions++;},
+      cycleWeapon:()=>actions++,jump:()=>actions++,zone:()=>true,
+    });
+    const step=(v={})=>{plug(mk(v));drv.tick(.016);};
+    step();allowed=true;
+    step({axes:[.45,-.78,.5,.2],rt:.8,press:[BTN.RB]});
+    assert.equal(drv.mode,'noclip');assert.equal(actions,0);
+    assert.ok(flight[0]>.25&&flight[1]<-.55&&flight[2]>0&&flight[3]>0);
+    near(flight[4],(.8-.12)/.88);assert.equal(flight[5],true);
+    step({lt:1,press:[BTN.A,BTN.X]});
+    assert.equal(actions,0);near(flight[4],-1);assert.equal(flight[5],false);
+    assert.ok(!D.sent.some(x=>/Space|Tab|MouseR|KeyR/.test(x)));
+    step({rt:.8,lt:.8});near(flight[4],0);
+    step({rt:.09});assert.equal(flight[4],0,'light trigger noise deadzone');
+    step({rt:1,press:[BTN.START]});assert.equal(flight,null);
+    assert.ok(D.sent.includes('+Escape'));
+    game.state='paused';step({rt:1});assert.equal(flight,null);
+    game.state='playing';step();step({rt:1});assert.ok(flight[4]>.99);
+    allowed=false;step({rt:1});assert.equal(flight,null);
+    assert.ok(!D.sent.some(x=>/MouseR|KeyR/.test(x)),'exit must not convert held throttle into attack');
+    allowed=true;step({lt:1});assert.ok(flight[4]<-.99);
+    unplug(0);assert.equal(flight,null);drv.tick(.016);assert.equal(flight,null);
+  });
+});

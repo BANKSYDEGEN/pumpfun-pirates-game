@@ -1,8 +1,8 @@
 // Foot coordinates (east, south). One shared floor profile for both towers.
 // +/- 90 degrees aims each open gallery directly across the island.
 import {rayTrunk} from '../treeCollision.js';
-import {roostDeckBoxes} from './roostDeck.js';
-import {roostHouseBoxes} from './roostHouse.js';
+import {roostDeckBoxes,roostCargoTops,roostOuterVault} from './roostDeck.js';
+import {roostHouseBoxes,roostLockers} from './roostHouse.js';
 export const TOWERS_ON=typeof location==='undefined'||!/[?&]rooks=0(?:&|$)/.test(location.search);
 export const RISE=17.28,TURN=5.76,STAIRS=90,STEP=RISE/STAIRS;
 const TAU=2*Math.PI;
@@ -25,12 +25,20 @@ export function towerGrade(t,x,z,h){
 const inside=(x,z)=>Math.max(Math.abs(x),Math.abs(z))<=9&&Math.abs(x)+Math.abs(z)<=15;
 const angle=(x,z)=>(Math.atan2(x,z)+TAU)%TAU;
 const deck=(x,z,r,a)=>inside(x,z)&&(r>=4.8||r>=1.88&&a<=Math.PI/3);
+const supports=[...roostLockers,...roostCargoTops];
+function includesBox(b,x,z,pad=0){
+  const dx=x-b[0],dz=z-b[1],c=Math.cos(b[4]),s=Math.sin(b[4]);
+  return Math.abs(dx*c-dz*s)<=b[2]/2+pad&&Math.abs(dx*s+dz*c)<=b[3]/2+pad;
+}
 // Several floors share x/z. Choose only surfaces at or below the current
 // walk layer plus the game's step allowance. Seam at a=0 has no discontinuity.
 export function localFloor(x,z,feet){
  if(!inside(x,z))return null;
  const r=Math.hypot(x,z),a=angle(x,z),limit=(feet??0)+.60;
- if(limit>=RISE&&deck(x,z,r,a))return RISE;
+ if(limit>=RISE&&deck(x,z,r,a)){
+   for(const b of supports)if((feet??0)>=RISE+b[6]-.07&&includesBox(b,x,z))return RISE+b[6];
+   return RISE;
+ }
  if(r<1.88||r>4.8)return null;
  const first=a*TURN/TAU,turn=Math.min(2,Math.floor((limit-first)/TURN));
  if(turn<0)return null;
@@ -65,6 +73,41 @@ export function localBlock(x,z,y,rad=.45){
   if(Math.abs(c*u-s*v)<w+rad&&Math.abs(s*u+c*v)<d+rad)return true;
  }
  return false;
+}
+
+// The player must deliberately jump toward one of these authored faces.
+// End inside a solid top, or outside the complete rail footprint for a real fall.
+export function towerClimb(x,z,y,dx,dz){
+  for(const tower of TOWERS){
+    const layer=y-tower.y;
+    if(Math.abs(layer-RISE)>.24||Math.abs(x-tower.x)>10||Math.abs(z-tower.z)>10)continue;
+    const [a,b]=local(tower,x,z),u=-tower.s*dz,v=tower.s*dx;
+    if(!deck(a,b,Math.hypot(a,b),angle(a,b)))continue;
+    for(let travel=.21;travel<=1.08;travel+=.047){
+      const m=a+u*travel,n=b+v*travel;
+      const block=supports.find(box=>includesBox(box,m,n));
+      const rail=block?null:roostOuterVault.find(box=>includesBox(box,m,n,.045)&&
+        (u*m+v*n)/Math.hypot(m,n)>.42);
+      if(!block&&!rail)continue;
+      const source=block??rail, high=RISE+source[6]+(rail?.[6]>.9?.18:.11);
+      for(let end=travel+.23;end<1.81;end+=.05){
+        const e=a+u*end,f=b+v*end;
+        if(block?!includesBox(block,e,f,-.15):inside(e,f)||includesBox(rail,e,f,.45))continue;
+        let clear=true;
+        for(let k=0;k<=10;k++){
+          const dist=end*k/10;
+          if(localBlock(a+u*dist,b+v*dist,high)){clear=false;break;}
+        }
+        if(!clear)break;
+        if(block&&localBlock(e,f,RISE+block[6]+.024))continue;
+        const at=inWorld(tower,e,f),contact=inWorld(tower,m,n);
+        return { x:at[0],z:at[1],top:tower.y+high,contactX:contact[0],contactZ:contact[1],
+          land:block?tower.y+RISE+block[6]:null, id:tower.id };
+      }
+      return null;
+    }
+  }
+  return null;
 }
 // Oriented solid parts only. The embrasures and the hollow stairwell remain open.
 // A direction can be a whole segment, so never assume that t is in metres.

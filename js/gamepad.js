@@ -259,6 +259,7 @@ function scrollLayer(root, dy) { let el = ring || root; while (el && el !== docu
 
 // ---------- the driver ----------
 // opts: { game() -> { state, mode }, controls (OrbitControls), camera, binds(id) -> codes, spectating() -> bool, onActivity() }
+const deadTrigger=v=>Math.max(0,(v-.12)/.88);
 export function initGamepad(opts = {}) {
   if (!PAD_ENABLED || typeof window === 'undefined') return { tick() {}, on: false };
   const doc = document.documentElement;
@@ -286,7 +287,7 @@ export function initGamepad(opts = {}) {
     t.dispatchEvent(event);
   }
   const tap = (code, repeated = false) => { key(code, true, repeated); key(code, false); };
-  function releaseAll() { for (const [, c] of held) if (c) key(c, false); held.clear(); btnHeld.clear(); const D = padHooks.dock; D?.move?.(0, 0, false); D?.ads?.(false); }
+  function releaseAll() { for (const [, c] of held) if (c) key(c, false); held.clear(); btnHeld.clear(); const D = padHooks.dock; D?.move?.(0, 0, false); D?.ads?.(false); D?.noclipPad?.(); }
   const rumble = (w = 0.25, s = 0.15, ms = 60) => { if (!PAD.rumble || !prefRumble()) return; try { const gp = pickPad(pads(), lastIdx); const va = gp?.vibrationActuator; va?.playEffect?.(va.type || 'dual-rumble', { duration: ms, weakMagnitude: w, strongMagnitude: s }); } catch {} };
   _rumble = rumble; // [fish2]
   const prefRumble = () => { try { return localStorage.getItem('pfp_pad_rumble') !== '0'; } catch { return true; } };
@@ -297,6 +298,7 @@ export function initGamepad(opts = {}) {
     if (top && top.id === 'isle-map') return 'map'; // [map-zoom] sticks pan/zoom the full map (not menu focus)
     if (top || (g.state && g.state !== 'playing' && !opts.spectating?.())) return 'ui';
     if (doc.classList.contains('pvp-spec') || opts.spectating?.()) return 'spec';
+    if(padHooks.dock?.noclipActive?.())return 'noclip';
     return padHooks.dock?.onFoot?.() ? 'foot' : 'sea';
   }
   function context() { const D = padHooks.dock; return { sharkPunch:!!D?.sharkPunch?.(),fishing:!!D?.fishing?.(),fishingActive:!!D?.fishingActive?.(),prompt: D?.prompts?.() || [false, false], area: !!D?.zone?.(), armed: !!D?.armed?.(), tps: !!D?.tps?.()?.on, harbor: !!D?.on?.(), invites: !!D?.hasInvites?.(), canEnterHull: !!D?.canEnterHull?.(), canGoAshore: !!D?.canGoAshore?.(), canLeaveHullDoor: !!D?.canLeaveHullDoor?.(), riding: !!D?.riding?.(), canCrouch: !!D?.canCrouch?.(), quests: !!D?.quests?.() }; }
@@ -457,7 +459,7 @@ export function initGamepad(opts = {}) {
     cam.position.set(t.x + r * Math.sin(ph) * Math.sin(th), t.y + r * Math.cos(ph), t.z + r * Math.sin(ph) * Math.cos(th)); }
 
   function tick(dt = 1 / 60) {
-    if (opts.suspended?.()) return;
+    if (opts.suspended?.()) { if(lastMode==='noclip'){leaveGame();lastMode='';}return; }
     if (!hasApi || (!connected && !prev)) { if (!connected && hasApi && ++tick.n % 60 === 0) recount(); return; } // some browsers only list a pad after its first press: re-check now and then
     const gp = pickPad(pads(), lastIdx); if (!gp) { if (prev) { leaveGame(); prev = null; } return; }
     const s = readPad(gp), now = performance.now(), p = prev && prev.index === s.index ? prev : { b: [], lx: 0, ly: 0, rx: 0, ry: 0 };
@@ -476,9 +478,14 @@ export function initGamepad(opts = {}) {
       return;
     }
     // which mode: re-read the page every 120 ms (getComputedStyle / rects), at once on any button change
-    let m = lastMode; if (!m || lastPadT === now || now - modeT > 120) { m = mode(); modeT = now; }
+    let m = lastMode; if (!m || m==='noclip' || padHooks.dock?.noclipActive?.() || lastPadT === now || now - modeT > 120) { m = mode(); modeT = now; }
     if (m !== lastMode) { if (lastMode && lastMode !== 'ui' && lastMode !== 'mini') leaveGame(); if (m !== 'ui') { clearFocusRing(); if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur(); } lastMode = m; }
-    if (m === 'ui') uiFrame(s, p, now); else { hintOff(); gameFrame(m, s, p, dt, now); }
+    if (m === 'ui') uiFrame(s, p, now);
+    else if(m==='noclip'){
+      hintOff();stickActivity(s,now);
+      if(s.b[BTN.START]&&!p.b[BTN.START]){doAction('pause',true,m);padHooks.dock?.noclipPad?.();}
+      else padHooks.dock?.noclipPad?.(s.lx,s.ly,curve(s.rx),curve(s.ry),deadTrigger(s.rt)-deadTrigger(s.lt),s.b[BTN.RB],dt);
+    }else { hintOff(); gameFrame(m, s, p, dt, now); }
     prev = s;
   }
   tick.n = 0; recount();

@@ -43,7 +43,9 @@ export function createMotion(){
     const swim=foot&&!!(w?.body?.swim||w?.freeSwimming);
     const ladder=foot&&w?.ridePose==='ladder',zip=foot&&!!w?.ride?.isZipline;
     const speed=foot?Math.min(10,Math.max(0,w?.speed||0)):0;
-    m.kind=ladder?'ladder':zip?'zip':swim?'swim':foot?'ground':mode;
+    const mantle=foot&&!!w?.ride?.mantle;
+    m.mantle=mantle?(w.mantle||0):0;
+    m.kind=mantle?'mantle':ladder?'ladder':zip?'zip':swim?'swim':foot?'ground':mode;
     m.dive=swim&&!!w.freeSwimming;
     const air=foot&&!!w?.air&&!swim&&!w?.ride;
     if(m.wasAir&&!air&&m.kind==='ground'){
