@@ -241,7 +241,26 @@ export function mountDeckSurface(meta,frame,w,seats){
     if(drop)return drop.y;
     const landing=jumpLanding(x,z);
     if(landing)return frame.y+landing.y*sy;
-    const {candidate,ref}=sample(x,z);return candidate&&Math.abs(candidate.y-ref)<STEP?frame.y+candidate.y*sy:frame.y+ref*sy;
+    const {candidate,ref}=sample(x,z);
+    if(candidate&&Math.abs(candidate.y-ref)<STEP)return frame.y+candidate.y*sy;
+    // A fast climb can leave animated feet more than STEP below their
+    // own tread. Keep that same authored floor until the normal step
+    // easing catches up; never change sideways or forward blockers.
+    const body=w()?.body,last=body?.last;
+    if(jumpFloor===null&&!body?.air&&Number.isFinite(last)){
+      const prev=(last-frame.y)/sy,lag=prev-ref,r=deck.route;
+      if(lag>=STEP&&lag<.86){
+        const [a,b]=local(x,z);
+        if(b>r.sternZ&&b<r.lower.fromZ+.40){
+          const q=deck.at(a,b,prev);
+          const apron=q?.stage==='helm'?r.upper:q?.stage==='quarter'?r.lower:null;
+          if(q&&Math.abs(q.y-prev)<.003&&
+             (q.stage==='stairs'||q.stage==='upperStairs'||apron&&Math.abs(b-apron.toZ)<.30&&Math.abs(q.y-apron.top)<.003))
+            return frame.y+q.y*sy;
+        }
+      }
+    }
+    return frame.y+ref*sy;
   };
   // The visible companionway has solid treads, not a ramp. Only cancel
   // foot-height easing on those treads and the real transitions off them.

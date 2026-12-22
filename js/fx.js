@@ -2,6 +2,26 @@ import * as THREE from 'three';
 import { waveHeight } from './ocean.js';
 import { toonRamp } from './toon.js';
 
+// Only active point/instance rows draw. Each private attribute has one
+// reusable range; a new update replaces it because every current active row
+// is already valid in the backing array, even when a frame was not rendered.
+function activeAttr(attr) {
+  const range = { start: 0, count: 0 };
+  attr.onUpload(() => attr.clearUpdateRanges());
+  return { attr, range };
+}
+function uploadActive(attrs, count) {
+  if (!count) return;
+  for (const { attr, range } of attrs) {
+    attr.clearUpdateRanges();
+    if (count < attr.count) {
+      range.count = count * attr.itemSize;
+      attr.updateRanges.push(range);
+    }
+    attr.needsUpdate = true;
+  }
+}
+
 // Pooled GPU point particles. Two pools: normal-blend (smoke, spray, foam) and additive (fire, flashes).
 class Pool {
   constructor(cap, additive, low = false) {
@@ -15,6 +35,7 @@ class Pool {
     g.setAttribute('aColor', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
+    this.uploads = Object.values(g.attributes).map(activeAttr);
     this.uniforms = { uScale: { value: 400 } };
     const m = new THREE.ShaderMaterial({
       uniforms: this.uniforms, transparent: true, depthWrite: false,
@@ -102,7 +123,7 @@ class Pool {
     }
     const g = this.points.geometry;
     g.setDrawRange(0, this.n);
-    for (const a of ['position', 'aColor', 'aSize', 'aAlpha']) g.attributes[a].needsUpdate = true;
+    uploadActive(this.uploads, this.n);
   }
   _kill(i) {
     const j = --this.n;
@@ -120,6 +141,7 @@ class Puffs {
     this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), material, cap);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.uploads = [this.mesh.instanceMatrix, this.mesh.instanceColor].map(activeAttr);
     this.mesh.count = 0; this.mesh.frustumCulled = false;
     this.p = new Float32Array(cap * 3); this.v = new Float32Array(cap * 3); this.s = new Float32Array(cap); this.life = new Float32Array(cap); this.max = new Float32Array(cap);
     this.rot = new Float32Array(cap); this.c = new Float32Array(cap * 3); this.drag = new Float32Array(cap); this.lift = new Float32Array(cap);
@@ -150,7 +172,7 @@ class Puffs {
       this.mesh.instanceColor.setXYZ(j, this.c[j * 3], this.c[j * 3 + 1], this.c[j * 3 + 2]);
     }
     this.mesh.count = this.n;
-    this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor.needsUpdate = true;
+    uploadActive(this.uploads, this.n);
   }
   _kill(i) {
     const j = --this.n; if (i === j) return;
