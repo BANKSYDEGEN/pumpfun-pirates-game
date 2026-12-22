@@ -25,14 +25,20 @@ addEventListener('keydown', (e) => {
     }
   }
 }, true);
+function syncPadHelp() {
+  const area = $('ctl-body')?.querySelector('[data-pad-help]');
+  if (!area) return;
+  const help = CONSOLE || padConnected() ? padHelpHtml() : '';
+  if (area._padHelp !== help) { area._padHelp = help; area.innerHTML = help; }
+}
 function render(target = null) {
   const body = $('ctl-body'); if (!body) return;
   const focused = document.activeElement;
   const prior = target || (body.contains(focused) && focused.matches('.ctl-key') ? { id: focused.dataset.id, slot: +focused.dataset.slot } : null);
   const resetFocused = focused?.id === 'ctl-reset';
   const touch = `<p class="ctl-touch"><b>◀ FIRE / FIRE ▶</b> broadsides · <b>◀ ▶</b> steer · <b>▲ ▼</b> sails · <b>⚓</b> anchor · drag the sea to look around · <b>🧰</b> shop · <b>🏴</b> Battle Royale menu · <b>II</b> pause</p>`;
-  const pad = CONSOLE || padConnected() ? padHelpHtml() : '';
-  if (!KEYBOARD.matches || CONSOLE) { body.innerHTML = (CONSOLE ? '' : touch) + pad; return; }
+  const padHelpSlot = '<div data-pad-help></div>';
+  if (!KEYBOARD.matches || CONSOLE) { body.innerHTML = (CONSOLE ? '' : touch) + padHelpSlot; syncPadHelp(); return; }
   let h = '<table class="ctl-table"><tbody>';
   for (const [id, label] of ACTIONS) {
     h += `<tr><td>${escHtml(tr(label))}</td>` + [0, 1].map(i => {
@@ -42,7 +48,8 @@ function render(target = null) {
     }).join('') + '</tr>';
   }
   h += '</tbody></table><p class="ctl-note muted">Click a key, then press the new one. A key already in use swaps over. Esc is reserved (pause / close). Drag the mouse to look around.</p><button id="ctl-reset" type="button" class="ghost">RESET TO DEFAULTS</button>';
-  body.innerHTML = h + pad;
+  body.innerHTML = h + padHelpSlot;
+  syncPadHelp();
   body.querySelectorAll('.ctl-key').forEach(b => b.onclick = () => { waiting = { id: b.dataset.id, slot: +b.dataset.slot }; render(waiting); });
   $('ctl-reset').onclick = () => { waiting = null; resetBinds(); render(); };
   const nextFocus = prior ? [...body.querySelectorAll('.ctl-key')].find(b => b.dataset.id === prior.id && +b.dataset.slot === prior.slot) : resetFocused ? $('ctl-reset') : null;
@@ -63,7 +70,11 @@ export function syncControlsText() {
     }
   }
   document.querySelectorAll('[data-ctl]').forEach(el => { el.textContent = pad ? padLine(el.dataset.ctl === 'short') : controlsLine(el.dataset.ctl === 'short'); }); } // [Emerly gamepad] pad buttons while a pad is in use (consoles: always)
-onPadMode(() => syncControlsText());
+onPadMode(() => { syncControlsText(); syncPadHelp(); });
+// The driver updates its controller list during these events. Defer until
+// listeners finish, and leave keyboard rebinding controls/focus intact.
+for (const event of ['gamepadconnected', 'gamepaddisconnected'])
+  addEventListener(event, () => queueMicrotask(syncPadHelp));
 onLanguageChange(() => {
   syncControlsText();
   if ($('ctl-ov') && !$('ctl-ov').classList.contains('hidden')) render();

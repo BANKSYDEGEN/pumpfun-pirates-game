@@ -1,30 +1,43 @@
 // Render-only weather exclusion volumes. Shared by rain and snow; no geometry, physics, or changes to weather authority.
 import { Vector4, Matrix3, DataTexture, RGBAFormat, UnsignedByteType, NearestFilter, ClampToEdgeWrapping, NoColorSpace } from 'three';
+import {GILLY_WEATHER_ROOM} from './island/areas/gillySite.js';
 export const ROOF_LIMIT=4;
 // Skull Cave is too irregular and high for the town's four roof rectangles.
 // One small immutable map of its authored floor and ceiling protects the
 // particles AND surface film, without shifting those rectangles or town maps.
 export function makeCaveWeatherUniforms(){
   return {uCaveEnabled:{value:0},uCaveMap:{value:null},uCaveUV:{value:new Matrix3()},uCaveBaseY:{value:0},
-    uGrottoEnabled:{value:0},uGrottoRoof:{value:new Vector4()},uGrottoBounds:{value:new Vector4()}};
+    uGrottoEnabled:{value:0},uGrottoRoof:{value:new Vector4()},uGrottoBounds:{value:new Vector4()},
+    uGillyEnabled:{value:0},uGillyRoof:{value:new Vector4()},uGillyBounds:{value:new Vector4()}};
 }
 // Interior volume inset from the actual lagoonArt vault's side walls,
 // back wall and scalloped mouth. Its top is inside the solid crown,
 // not above it, so the exterior rock crown still gathers weather.
 export function grottoWeatherVolume(g,worldToFoot){
-  if(!g||typeof worldToFoot!=='function')return null;
+  if(!g)return null;
+  const xmin=g.x0+.42,xmax=g.x1-.42,zmin=g.z0+.15,zmax=g.z1-.345;
+  return footWeatherVolume({x:(xmin+xmax)*.5,z:(zmin+zmax)*.5,hw:(xmax-xmin)*.5,hd:(zmax-zmin)*.5,y0:g.y-.105,ceil:g.y+6.90},worldToFoot);
+}
+export function footWeatherVolume(r,worldToFoot){
+  if(!r||typeof worldToFoot!=='function'||r.hw<=0||r.hd<=0)return null;
   const a=worldToFoot(0,0),b=worldToFoot(1,0),c=worldToFoot(0,1);
   const ux=b[0]-a[0],uz=c[0]-a[0];
   if(!Number.isFinite(ux)||!Number.isFinite(uz)||Math.abs(ux*ux+uz*uz-1)>1e-4)return null;
-  const xmin=g.x0+.42,xmax=g.x1-.42,zmin=g.z0+.15,zmax=g.z1-.345;
-  if(xmin>=xmax||zmin>=zmax)return null;
-  const fx=(xmin+xmax)*.5-a[0],fz=(zmin+zmax)*.5-a[1];
+  const fx=r.x-a[0],fz=r.z-a[1];
   const x=fx*ux+fz*(b[1]-a[1]),z=fx*uz+fz*(c[1]-a[1]);
-  if(![x,z,g.y].every(Number.isFinite))return null;
-  return {x,z,ux,uz,hw:(xmax-xmin)*.5,hd:(zmax-zmin)*.5,y0:g.y-.105,ceil:g.y+6.90};
+  if(![x,z,r.y0,r.ceil].every(Number.isFinite))return null;
+  return {...r,x,z,ux,uz};
 }
 export function createCaveWeather(FM,worldToFoot){
   const uniforms=makeCaveWeatherUniforms();
+  // Gill's is far from town. A bounded local volume avoids stretching the
+  // town surface-shelter atlas and leaves its texel density unchanged.
+  const gilly=footWeatherVolume(GILLY_WEATHER_ROOM,worldToFoot);
+  if(gilly){
+    uniforms.uGillyRoof.value.set(gilly.x,gilly.z,gilly.ux,gilly.uz);
+    uniforms.uGillyBounds.value.set(gilly.hw,gilly.hd,gilly.y0,gilly.ceil);
+    uniforms.uGillyEnabled.value=1;
+  }
   const grotto=grottoWeatherVolume(FM?.GROTTO,worldToFoot);
   if(grotto){
     const {x,z,ux,uz,hw,hd,y0,ceil}=grotto;
@@ -57,16 +70,21 @@ uniform mat3 uCaveUV;
 uniform float uCaveBaseY;
 uniform int uGrottoEnabled;
 uniform vec4 uGrottoRoof,uGrottoBounds;
-bool insideGrottoWeather(vec3 p){
-  if(uGrottoEnabled==0||p.y<uGrottoBounds.z||p.y>uGrottoBounds.w)return false;
-  vec2 q=p.xz-uGrottoRoof.xy;
+uniform int uGillyEnabled;
+uniform vec4 uGillyRoof,uGillyBounds;
+bool insideStaticWeatherBox(vec3 p,vec4 r,vec4 b){
+  if(p.y<b.z||p.y>b.w)return false;
+  vec2 q=p.xz-r.xy;
   if(any(greaterThan(abs(q),vec2(16.0))))return false;
-  return abs(dot(q,uGrottoRoof.zw))<uGrottoBounds.x &&
-    abs(dot(q,vec2(-uGrottoRoof.w,uGrottoRoof.z)))<uGrottoBounds.y;
+  return abs(dot(q,r.zw))<b.x && abs(dot(q,vec2(-r.w,r.z)))<b.y;
+}
+bool insideGrottoWeather(vec3 p){
+  return uGrottoEnabled!=0 && insideStaticWeatherBox(p,uGrottoRoof,uGrottoBounds);
 }
 float caveUnpack(vec2 v){return dot(floor(v*255.0+.5),vec2(256.0,1.0))*32.0/65535.0-16.0;}
 bool insideCaveWeather(vec3 p){
   if(insideGrottoWeather(p))return true;
+  if(uGillyEnabled!=0&&insideStaticWeatherBox(p,uGillyRoof,uGillyBounds))return true;
   if(uCaveEnabled==0)return false;
   // The packed map encodes heights only in [-16,+16] about the cave.
   // Almost every harbor fragment is far below it. Reject before the
@@ -124,8 +142,8 @@ export function writeRoofs(uniforms,selection){
  const n=selection?.len||0;
  uniforms.uRoofCount.value=n;
  const cave=selection?.caveWeather;
- for(const k of ['uCaveEnabled','uCaveMap','uCaveUV','uCaveBaseY','uGrottoEnabled','uGrottoRoof','uGrottoBounds'])
-   if(uniforms[k]){if(cave?.[k])uniforms[k].value=cave[k].value;else if(k==='uCaveEnabled'||k==='uGrottoEnabled')uniforms[k].value=0;}
+ for(const k of ['uCaveEnabled','uCaveMap','uCaveUV','uCaveBaseY','uGrottoEnabled','uGrottoRoof','uGrottoBounds','uGillyEnabled','uGillyRoof','uGillyBounds'])
+   if(uniforms[k]){if(cave?.[k])uniforms[k].value=cave[k].value;else if(k==='uCaveEnabled'||k==='uGrottoEnabled'||k==='uGillyEnabled')uniforms[k].value=0;}
  for(let i=0;i<n;i++){
   const r=selection.rooms[i];uniforms.uRoofFrame.value[i].set(r.x,r.z,r.ux,r.uz);
   uniforms.uRoofBound.value[i].set(r.hw,r.hd,r.y0,r.ceil);

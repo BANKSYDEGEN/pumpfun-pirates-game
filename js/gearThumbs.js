@@ -246,6 +246,27 @@ export function gearThumb(slot, id, opts = {}) {
   cache.set(k, pr); return pr;
 }
 export const gearThumbCached = (slot, id, opts = {}) => { const v = cache.get(keyOf(slot, id, opts)); return v && typeof v.then !== 'function' ? v : null; };
+// Lazy cards keep their original per-card intersection order, but need only
+// one cleanup timer. A hidden shop keeps its grid connected, so exit also
+// cancels watches explicitly instead of waiting for DOM removal.
+const lazyThumbs = new Set();
+let lazyThumbSweep = null;
+function stopLazyThumb(watch) {
+  if (!lazyThumbs.delete(watch)) return false;
+  watch.observer.disconnect();
+  if (!lazyThumbs.size && lazyThumbSweep !== null) {
+    clearTimeout(lazyThumbSweep); lazyThumbSweep = null;
+  }
+  return true;
+}
+function scheduleLazyThumbSweep() {
+  if (!lazyThumbs.size || lazyThumbSweep !== null) return;
+  lazyThumbSweep = setTimeout(() => {
+    lazyThumbSweep = null;
+    for (const watch of lazyThumbs) if (!watch.img.isConnected) stopLazyThumb(watch);
+    scheduleLazyThumbSweep();
+  }, 1600);
+}
 export function gearThumbEl(slot, id, opts = {}) {
   const img = new Image(); img.className = 'gear-thumb'; img.alt = ''; img.decoding = 'async'; img.draggable = false;
   const rid = raulItemOf(slot, id, opts), icon = rid && new URL(`../assets/pirates/items/icons/${rid}.png`, import.meta.url).href;   // Raul's 256 px icon (the chosen side)
@@ -254,11 +275,17 @@ export function gearThumbEl(slot, id, opts = {}) {
   // Catalog imagery first, high-quality 3D only for visible cards. Hidden/search-filtered
   // cards do not lock the shared renderer in a queue. No observer on Low/phone.
   if (opts.lazy && !PHONE_PNG_ONLY && typeof IntersectionObserver === 'function') {
-    let active = true; const observer = new IntersectionObserver(entries => { if (entries.some(e=>e.isIntersecting)) { active=false; observer.disconnect(); load(); } });
-    queueMicrotask(() => { if (img.isConnected) observer.observe(img.parentElement || img); else observer.disconnect(); });
-    // Element may be replaced on a category change before ever becoming visible.
-    const cancel = () => { if (!img.isConnected) { active=false; observer.disconnect(); } else if (active) setTimeout(cancel, 1600); };
-    setTimeout(cancel, 1600);
+    const watch = { img, observer: new IntersectionObserver(entries => {
+      if (!img.isConnected) { stopLazyThumb(watch); return; }
+      if (entries.some(e => e.isIntersecting) && stopLazyThumb(watch)) load();
+    }) };
+    lazyThumbs.add(watch);
+    queueMicrotask(() => {
+      if (!lazyThumbs.has(watch)) return;
+      if (img.isConnected) watch.observer.observe(img.parentElement || img);
+      else stopLazyThumb(watch);
+    });
+    scheduleLazyThumbSweep();
   } else load();
   return img;
 }
@@ -301,6 +328,7 @@ devHook('PFP_GEAR_THUMBS', { gearThumb, gearThumbEl, gearLive, thumbStats, cache
 // Drain the current async dress safely, then free the preview context on room exit.
 export function releaseGearPreviews() {
   const generation = ++previewGeneration;
+  for (const watch of lazyThumbs) stopLazyThumb(watch);
   for (const live of [...LIVE]) live.stop();
   for (const job of queue.splice(0)) job.res(null);
   const finish = () => {

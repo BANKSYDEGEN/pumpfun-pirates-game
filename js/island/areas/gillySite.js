@@ -3,6 +3,12 @@
 export const LANDING_ON=typeof location==='undefined'||!/[?&](gilly|gilldock)=0(?:&|$)/.test(location.search);
 export const LANDING_Y=22.72;
 export const PIER=[-205,-63], HOUSE=[-197.5,-65];
+// Match the actual loft ceiling. The open awning and exposed deck stay wet.
+export const GILLY_CEILING=Object.freeze({y:4.574,z:.016,w:9.70,h:.292,d:7.454});
+export const GILLY_WEATHER_ROOM=LANDING_ON?Object.freeze({
+  x:HOUSE[0],z:HOUSE[1]+GILLY_CEILING.z,hw:GILLY_CEILING.w*.5-.035,hd:GILLY_CEILING.d*.5-.047,
+  y0:LANDING_Y-.12,ceil:LANDING_Y+GILLY_CEILING.y-GILLY_CEILING.h*.5+.012,
+}):null;
 export const VENDOR=[HOUSE[0]+1.5,HOUSE[1]+.2];
 export const LADDER={x:PIER[0]+5.4,z:PIER[1]-30.5,out:[1,0],land:[PIER[0]+4.72,PIER[1]-30.5]};
 export const SIGN=[-209.55,-56.45];

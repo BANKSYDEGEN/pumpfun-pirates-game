@@ -503,12 +503,12 @@ export default {
     const { H } = h; Y20 = COLISEUM_ON ? 20.1 : H(LEG1.x, LEG1.z0);
     // the fort stair (2 legs + landing): treads of ~0.2 m
     const L1 = LEG1.z1 - LEG1.z0; P1 = stepProf(H, LEG1.x, LEG1.z0, LEG1.x, LEG1.z1, Y20, LEG1.y1, Math.ceil((LEG1.y1 - Y20) / 0.21));
-    const firstFlight = { id: 'fort_stair_1', x: LEG1.x, z: (LEG1.z0 + LEG1.z1) / 2, hw: LEG1.hw, hl: L1 / 2, yaw: 0, y: P1[0], prof: P1, ya: Y20, yb: LEG1.y1 };
+    const firstFlight = { id: 'fort_stair_1', exactContact: true, treadApron: COLISEUM_ON?F.y:null, treadBevel: COLISEUM_ON&&!h.low, x: LEG1.x, z: (LEG1.z0 + LEG1.z1) / 2, hw: LEG1.hw, hl: L1 / 2, yaw: 0, y: P1[0], prof: P1, ya: Y20, yb: LEG1.y1 };
     h.addDeck(firstFlight);
     const turnDeck = { id: 'fort_landing', x: LAND.x, z: LAND.z, hw: LAND.hw, hl: LAND.hw, yaw: 0, y: LEG1.y1 };
     h.addDeck(turnDeck);
     const L2 = LEG2.x1 - LEG2.x0; P2 = stepProf(H, LEG2.x0, LEG2.z, LEG2.x1, LEG2.z, LEG1.y1, LEG1.y1 + (F.y - LEG1.y1) * (LEG2.x1 - LEG2.x0) / (X0 - LEG2.x0), Math.ceil((F.y - LEG1.y1) / 0.21 * (LEG2.x1 - LEG2.x0) / (X0 - LEG2.x0))).map(y => Math.min(y, F.y)); // reaches the yard level AT the gate line, flat through the arch
-    const gateFlight = { id: 'fort_stair_2', x: (LEG2.x0 + LEG2.x1) / 2, z: LEG2.z, hw: LEG2.hw, hl: L2 / 2, yaw: Math.PI / 2, y: P2[0], prof: P2, ya: LEG1.y1, yb: F.y };
+    const gateFlight = { id: 'fort_stair_2', exactContact: true, treadApron: COLISEUM_ON?F.y:null, treadBevel: COLISEUM_ON&&!h.low, x: (LEG2.x0 + LEG2.x1) / 2, z: LEG2.z, hw: LEG2.hw, hl: L2 / 2, yaw: Math.PI / 2, y: P2[0], prof: P2, ya: LEG1.y1, yb: F.y };
     h.addDeck(gateFlight);
     approach = [firstFlight, turnDeck, gateFlight];
     // stair parapets (colliders): leg 1 both sides, the landing's west + north edges, leg 2 both sides
@@ -563,7 +563,7 @@ export default {
       }
     }
     // the north-wall stair (yard -> wall-walk)
-    h.addDeck({ id: 'fort_rampart_stair', x: (NSTAIR.x0 + NSTAIR.x1) / 2, z: NSTAIR.z, hw: NSTAIR.hw, hl: (NSTAIR.x1 - NSTAIR.x0) / 2, yaw: Math.PI / 2, y: F.y, prof: Array.from({ length: NSTAIR.treads }, (_, k) => stairTop(k)), ya: F.y, yb: WT });
+    h.addDeck({ id: 'fort_rampart_stair', exactContact: true, treadOverhang: .0105, x: (NSTAIR.x0 + NSTAIR.x1) / 2, z: NSTAIR.z, hw: NSTAIR.hw, hl: (NSTAIR.x1 - NSTAIR.x0) / 2, yaw: Math.PI / 2, y: F.y, prof: Array.from({ length: NSTAIR.treads }, (_, k) => stairTop(k)), ya: F.y, yb: WT });
     // [hilltop] BANKSY 10:11 PM "steps up to the spyglass must connect": the rampart stair ended in mid-air at x -404 (a 6 m drop to the yard
     // beyond the top tread, the wall-walk only reachable by a sideways step through the cheek wall); a level landing runs on at the top into the
     // north wall-walk, which leads east to the NE tower (the spyglass): one continuous walk
@@ -586,7 +586,7 @@ export default {
     const w=WEST_GALLERY;
     h.addDeck({id:'fort_battery_pass',x:(w.x0+w.x1)/2,z:F.z,hw:(w.x1-w.x0)/2,hl:(w.z1-w.z0)/2,y:WT,minLayer:WT-.57});
     h.addBox(w.x1-.10,F.z,.22,w.z1-w.z0-1.15,0,{y0:WT,y1:WT+1.03});
-    h.addDeck({id:'fort_grand_stair',x:(G.x0+G.x1)/2,z:(G.z0+G.z1)/2,hw:(G.z1-G.z0)/2,hl:(G.x1-G.x0)/2,yaw:Math.PI/2,y:F.y,ya:F.y,yb:WT,prof:Array.from({length:G.n},(_,i)=>grandTop(i))});
+    h.addDeck({id:'fort_grand_stair',exactContact:true,treadOverhang:.0045,x:(G.x0+G.x1)/2,z:(G.z0+G.z1)/2,hw:(G.z1-G.z0)/2,hl:(G.x1-G.x0)/2,yaw:Math.PI/2,y:F.y,ya:F.y,yb:WT,prof:Array.from({length:G.n},(_,i)=>grandTop(i))});
     // Keep wall caps, the ascent, and its layered gallery.
     const K = F.keep, kw = K.wall, kt = F.y + K.h;
     const rectDeck = (id,a,b,c,d,y,minLayer) => h.addDeck({ id, x:(a+b)/2, z:(c+d)/2, hw:(b-a)/2, hl:(d-c)/2, yaw:0, y, minLayer });

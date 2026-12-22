@@ -1845,6 +1845,7 @@ export function areaDeckAt(x, z, contact=null) {
   const tower=towerFloor(x,z,LAYER,contact);
   if(tower!==null)return tower;
   let y = nearTavern(x,z) ? TavernSite.walkY(...worldToTown(x,z)) : null;
+  let exactProfile=null,exactHeight=null;
   for (const d of decksNear(x, z)) { if (d.off || (d.minLayer !== undefined && (LAYER === null || LAYER < d.minLayer))) continue; const dx = x - d.x, dz = z - d.z;
   if (d.path) { const v = pathDeckY(d, x, z); if (v !== null) y = Math.max(y ?? -1e9, v); continue; }
   if (d.r) { if (dx * dx + dz * dz <= d.r * d.r) y = Math.max(y ?? -1e9, d.y); continue; }
@@ -1857,7 +1858,21 @@ export function areaDeckAt(x, z, contact=null) {
   const sk = out > 0 ? (d.skirt ? d.skirt[u0 < 0 ? 0 : 1] : 'join') : null; if (out > 0 && !sk) continue;
   let yy = d.prof ? profAt(d, u) : d.y1 !== undefined ? d.y + (d.y1 - d.y) * u : d.y;
   if (sk === 'join') yy -= out * 3; else if (sk === 'ground') { const t = out / d.pad, e = t * t * (3 - 2 * t); yy += (H(x, z) - yy) * e; }
-  y = Math.max(y ?? -1e9, yy); } return y; }
+  if (d.exactContact && contact && out===0 && (exactProfile===null||yy>=exactProfile)) {
+    // The old graded support still decides lane and layer selection. For
+    // foot contact only, sample the top of the authored stone tread.
+    const n=d.prof.length, run=2*hp/n, at=Math.min(n-1,Math.floor(u*n+(d.treadOverhang??0)/run));
+    const top=h=>h+(d.treadApron!=null&&h>=d.treadApron-1e-5?.025:0);
+    exactProfile=yy;exactHeight=top(d.prof[at]);
+    if(d.treadBevel){
+      const cap=Math.min(.041,Math.max(0,(exactHeight-top(at?d.prof[at-1]:d.ya))*.6)),lip=cap*.66;
+      const fromNose=(u*n-at)*run;
+      if(lip>0&&fromNose<lip)exactHeight-=cap*(1-fromNose/lip);
+    }
+  }
+  y = Math.max(y ?? -1e9, yy); }
+  if (exactProfile!==null&&exactProfile===y) { contact.y=exactHeight; return exactHeight; }
+  return y; }
 const addDeck = (d) => { AREA_DECKS.push({ ...d, c: Math.cos(d.yaw || 0), s: Math.sin(d.yaw || 0) }); };
 export const MAP_CIRCS = () => CIRC.filter(o=>!o.retiredRouteProp); // [v300] coli_check: wing props inside the kerb
 export const MAP_BOXES = () => BOXES.filter(o=>!o.retiredCurb&&!o.retiredSkullRear&&!o.retiredRouteStair&&!o.retiredRouteProp); // omit retired built-in obstacle IDs
@@ -3055,7 +3070,7 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
     }
   }
   poi('gate', 'Town gate (trailhead A + B)', GATE[0], GATE[1]);
-  registerAreas({ H, surveyHeight, poi, addCirc, addBox, addDeck, retireRockCirc, addHighBridge: (b) => HIGH_BRIDGES.push(b), AREA_DECKS, collidersOff, INTERACT, TRAILS, GATE, STREET, townToWorld }); // [island-rework] eager part of each area (POIs keep the foliage clear)
+  registerAreas({ H, low, surveyHeight, poi, addCirc, addBox, addDeck, retireRockCirc, addHighBridge: (b) => HIGH_BRIDGES.push(b), AREA_DECKS, collidersOff, INTERACT, TRAILS, GATE, STREET, townToWorld }); // [island-rework] eager part of each area (POIs keep the foliage clear)
   for (const [id, ty, up, d0, d1] of [['skullpeak', 14, 2.2, 45, 120], ['gallows', 4, 1.7, 45, 120], ['falls', LAKE.y + 12 - H(-206, -186), 1.7, 60, 150]]) { const q = FOOT_POIS.find(p => p.id === id); q.view = vantage(q, q.y + ty, up, d0, d1); q.ty = q.y + ty; }
   return k;
 }

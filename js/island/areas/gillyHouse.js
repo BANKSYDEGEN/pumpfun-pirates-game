@@ -1,3 +1,4 @@
+import {GILLY_CEILING} from './gillySite.js';
 // Gilly's open-front tackle loft. +Z faces the landing. The dock module owns
 // the finished floor and the five physical wall and post footprints.
 const pair=[-1,1], {sin,cos,PI}=Math, tau=PI*2;
@@ -101,7 +102,8 @@ export function gillyHouse(P,{low=false,far=false}={}){
   // Weatherboard shell. All three inside wall faces stay clear for the
   // counter and racks, up to the underside of the ceiling at 4.3 m.
   B('wood',oak,0,2.972,-3.85,9.68,5.944,.3);
-  B('wood',walnut,0,4.574,.016,9.70,.292,7.454);
+  const ceil=GILLY_CEILING;
+  B('wood',walnut,0,ceil.y,ceil.z,ceil.w,ceil.h,ceil.d);
   B('wood',walnut,0,4.477,3.82,10.272,.354,.342);
   B('paint',blue,0,5.292,3.824,9.684,1.504,.302);
   for(const s of pair){
