@@ -2,10 +2,17 @@
 // metres from the inside face of the stern, with the desktop facing +X.
 import * as THREE from 'three';
 
-export function buildChartDesk({ box, add, lite }, { half, length }) {
+export const CHART_STOOL_TOP=.47;
+export function chartDeskLayout(half,length) {
   const back = -half + 0.12, depth = Math.min(0.99, 0.8 + 0.12 * (half - 1.68));
   const aft = Math.min(0.72, length * 0.124), span = Math.min(2.26, length * 0.56);
   const front = back + depth, cx = back + depth / 2, cz = aft + span / 2, top = 0.805;
+  // Sit clear of the apron so both body rigs' knees have room.
+  const seat=Math.min(front+.39,-.61);
+  return {back,depth,aft,span,front,cx,cz,top,seat};
+}
+export function buildChartDesk({ box, add, lite }, { half, length }) {
+  const {back,depth,aft,span,front,cx,cz,top,seat:sx}=chartDeskLayout(half,length);
   const quarter = Math.PI / 2;
   const turn = (key, x, y, z, points, n) => add(key, new THREE.LatheGeometry(
     points.map(([radius, h]) => new THREE.Vector2(radius, h)), n), [x,y,z]);
@@ -55,12 +62,11 @@ export function buildChartDesk({ box, add, lite }, { half, length }) {
     }
   }
 
-  // Sliding the stool under the apron on narrow hulls leaves the aisle open.
-  const sx = Math.min(front+0.136, -0.815);
+  // Usable stool in front of the apron; its anchor is shared with the cabin.
   drum('walnut',sx,0.404,cz,0.192,0.046,lite ? 8 : 16);
-  if (lite) drum('leather',sx,0.444,cz,0.192,0.034,8);
+  if (lite) drum('leather',sx,CHART_STOOL_TOP-.017,cz,0.192,0.034,8);
   else {
-    turn('leather',sx,0.427,cz,[
+    turn('leather',sx,CHART_STOOL_TOP-.043,cz,[
       [0.191,0],[0.193,0.012],[0.187,0.028],[0.176,0.035],[0.12,0.041],[0.001,0.043]
     ],18);
     add('brass',new THREE.TorusGeometry(0.191,0.003,4,18),[sx,0.421,cz],[quarter,0,0]);

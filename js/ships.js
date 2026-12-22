@@ -732,7 +732,7 @@ export function* buildShipSteps(opts, work) {
   // Center the rope in the first double gap; other hulls keep their original
   // fitted bay. Only the boarding cut remains open where cannons were removed.
   const spareZ=ropeSlot<0?null:grouped?(zAt(GT[3])+zAt(GT[4]))*.5:zAt(GT[ropeSlot]);
-  const gunZ=(grouped?visibleGT:GT.filter((_,i)=>i!==ropeSlot)).map(zAt);
+  const gunZ=visibleGT.map(zAt);
   const nearZ=zAt(.57);
   const safe=z=>gunZ.every(g=>Math.abs(g-z)>=.91);
   const endClearance=Math.max(.97,gR+.43);
@@ -740,7 +740,7 @@ export function* buildShipSteps(opts, work) {
     .filter(z=>z>route?.door.z+1.2&&z<zAt(.84)-.66&&safe(z))
     .sort((a,b)=>Math.abs(a-nearZ)-Math.abs(b-nearZ));
   const boardZ=opts.ropeBoarding&&route?(spareZ??between[0]??null):null;
-  const half=boardZ==null?0:Math.min(.55,...gunZ.map(z=>Math.abs(z-boardZ)-.43));
+  const half=boardZ==null?0:Math.min(1.44,...gunZ.map(z=>Math.abs(z-boardZ)-.47));
   const boarding=half>=.34?{slot:ropeSlot,z:boardZ,half,
     edges:[-.09,0,2*half,2*half+.09].map(u=>ZM.t(boardZ-half+u))}:null;
   parts.add(K.hull,hullGeometry(len,beam,depth,ZM.z,stretch,ART,quarters,boarding).geo);
@@ -834,6 +834,39 @@ export function* buildShipSteps(opts, work) {
       if(boarding){
         const t=ZM.t(boarding.z), x0=shape.halfW(t)*.89, x1=hullX(t,.5)+.063;
         boarding.rim=x1; // matched by the exterior rope and rider path.
+        // Sit the mirrored lights on the solid aft cap, not on the
+        // authored aperture or floating over the boarding lane.
+        const lampZ=boarding.z-boarding.half-.27,lt=ZM.t(lampZ),ly=railY(lt)+.09;
+        const lx=sx*wallX(lt,railY(lt));
+        D.add(K.iron,cyl(.11,.13,.075,7),[lx,ly+.038,lampZ]);
+        D.add(K.gold,cyl(.068,.085,.19,7),[lx,ly+.15,lampZ]);
+        lantern([lx,ly+.36,lampZ],.60,D);
+        boarding.lamp={z:lampZ,y:ly,x:Math.abs(lx)};
+        // A structural deck plank beside, never over, the ladder. Only
+        // install the authored walk surface where the unchanged cannon
+        // stations leave room for two independent approaches.
+        if(boarding.half>=1.32){
+          const hw=.465,z=boarding.z+.83,t=ZM.t(z),start=shape.halfW(t)*.9-.43;
+          const rim=hullX(t,.5)+.063,end=rim+1.38,y=deckAt(t)+.012;
+          boarding.plank={z,start,rim,end,hw,y};
+          const middle=(a,b)=>sx*(a+b)*.5;
+          // The anchor end laps the deck. Steel runners and two braces
+          // connect to the existing side shell below the threshold.
+          for(let n=0;n<5;n++){
+            const zz=z+(n-2)*hw*2/5;
+            D.add(K.deck,new THREE.BoxGeometry(end-start,.13,hw*2/5-.006),[middle(start,end),y-.067,zz]);
+          }
+          for(const zz of [z-hw+.074,z+hw-.074]){
+            D.add(K.mast,new THREE.BoxGeometry(end-start,.105,.092),[middle(start,end),y-.158,zz]);
+            const a=new THREE.Vector3(sx*(rim-.12),y-.88,zz),b=new THREE.Vector3(sx*(end-.23),y-.16,zz);
+            const g=new THREE.CylinderGeometry(.046,.06,a.distanceTo(b),6);
+            g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(a).normalize()));
+            D.add(K.iron,g,a.add(b).multiplyScalar(.5).toArray());
+            for(const x of [start+.21,rim+.14,end-.12])
+              D.add(K.gold,cyl(.043,.043,.026,6),[sx*x,y+.006,zz]);
+          }
+          D.add(K.iron,new THREE.BoxGeometry(.074,.14,hw*2),[sx*(end-.026),y-.061,z]);
+        }
         // Thin flush threshold joins the existing deck plank edge to the cut hull.
         D.add(K.deck,new THREE.BoxGeometry(Math.max(.09,x1-x0),.095,2*boarding.half),
           [sx*(x0+x1)*.5,deckAt(t)-.034,boarding.z]);
@@ -1120,6 +1153,10 @@ export function* buildShipSteps(opts, work) {
   if (route) ship.userData.captainRoute = route;
   ship.userData.walkInfo = walkInfo; ship.userData.walkLanes = lanes; ship.userData.deckObs = obs; ship.userData.gunT = GT; ship.userData.rowFit = rowFit; ship.userData.gunSlots = gunSlots; ship.userData.room = route ? { ...route.room, z0:route.room.z, z1:zB, y0:route.room.floor, y1:route.lower.top } : { z0: zAt(0), z1: cabZ + cabL / 2, y0: cabY0, y1: cabY0 + cabH, w: cabW / 2 }; // [Raul] tests + upgrade layers
   placeCrew(ship); // [Raul] gunners by their guns + walker lanes round everything (upgrade builds re-run it with their deck parts)
+  // Immutable authored shell profile for exterior swim movement; build/skin
+  // transform is read from the live scene node, not the combat hit box.
+  ship.userData.swimHull={shape,tAt:ZM.t,z0:zAt(0),z1:zAt(1),maxReach:Math.hypot(fullLen*.5,beam*.5,depth)*1.36,
+    rim:(t,z)=>shape.top(t)-(boarding&&Math.abs(z-boarding.z)<=boarding.half+1e-6?.516:quarters?sillDrop(t):0)};
   ship.userData.layout = { shape, deckDrop, mastDefs, cab: { z: cabZ, l: cabL, w: cabW, h: cabH, y0: cabY0 }, bowY, bsL, flagPole, zAt, stretch };
   yield;
   if (SHIP_MERGE) { const mark = (v, d = 0) => { if (!v || d > 3) return; if (v.isObject3D) { v.traverse(o => { o.userData.noMerge = true; }); return; } if (Array.isArray(v)) v.forEach(x => mark(x, d + 1)); else if (typeof v === 'object' && !v.isMaterial && !v.isTexture && !v.isBufferGeometry) Object.values(v).forEach(x => mark(x, d + 1)); };

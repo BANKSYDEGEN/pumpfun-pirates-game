@@ -47,6 +47,7 @@ export function placeEye(out, d, player, mode) {
   }
   if (mode==='foot' || mode==='deck') {
     if(mode==='deck') {
+      if(d.viewRestEye?.(out))return out;
       d.pirate.object.getWorldPosition(out);
       out.y+=eyeHeight(w)-w.y;
       return out;
@@ -227,7 +228,7 @@ export function createPlayerView(ctx) {
   function reset(){
     offset=0; elevation=.09;stations.select('');
     const d=dock(),w=d?.walker?.w;
-    if(w?.active && (opts.first||xr())){ w.camYaw=w.yaw; w.pitch=0; }
+    if(w?.active && (opts.first||xr())){ w.camYaw=w.yaw; w.pitch=w.cabinRestPitch||0; }
     if(d?.canoeing)d.canoe.camBehind();
     vr?.recenter();
   }
@@ -412,7 +413,7 @@ export function createPlayerView(ctx) {
     const charging=!!(tps?.on && reload>0 && rig.st.reloadLength>0);
     const kind=charging?'reload':d?.battle?.zone===1?'blade':'dot';
     if(reticle.dataset.armed!==kind)reticle.dataset.armed=kind;
-    reticle.hidden=xr()||(!!tps?.on&&!charging)||sea||motion.kind==='ladder'||(motion.kind==='zip'&&!tps?.on);
+    reticle.hidden=xr()||(!!tps?.on&&!charging)||sea||!!w?.cabinRestPitch||motion.kind==='ladder'||(motion.kind==='zip'&&!tps?.on);
     if(charging&&!xr())reticle.style.setProperty('--pv-loaded',Math.round(360*limit(1-reload/rig.st.reloadLength,0,1))+'deg');
     if(!sea&&!canoe){
       if(!xr())camera.getWorldDirection(dir).toArray(eyeRay.direction);
@@ -433,6 +434,7 @@ export function createPlayerView(ctx) {
     const sea=mode==='helm';
     oldActor=sea?player().mesh.userData.captainMesh:d?.pirate?.object;
     if(oldActor){wasVisible=oldActor.visible;oldActor.visible=false;}
+    if(!sea&&d?.walker?.w?.cabinRestPitch){hands?.hide();if(xr())vr.hud(mode);return;}
     hands ||= createViewHands(scene);
     hands.update(camera,mode==='foot'?d?.battle:null,d?.walker?.w,mode,game.t,xr()?vr:null,motion,sea ? oldActor?.userData : d?.pirate?.viewLook || oldActor?.userData);
     if(xr())vr.hud(mode);

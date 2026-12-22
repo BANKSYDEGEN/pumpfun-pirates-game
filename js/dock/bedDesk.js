@@ -108,6 +108,7 @@ export function createRest({ walker, pirate, getOrigin = () => null, onChange = 
     for (const k of MOVE) if (w.keys) w.keys[k] = false;
     if (w.joy) { w.joy.x = w.joy.y = 0; }
     w.rest = kind;
+    if(spot.cabinRest&&pirate?.object?.userData)pirate.object.userData.cabinRest=kind;
     const c = spot.cam || {};
     if (kind === REST_LIE) { w.camYaw = c.yaw ?? tf.yaw + HALF_PI; }
     else { w.camYaw = tf.yaw + (c.side ?? 0.6); }
@@ -123,9 +124,10 @@ export function createRest({ walker, pirate, getOrigin = () => null, onChange = 
     if (w) {
       w.rest = null; w.jumpQ = false; w.speed = 0;
       const sp = s.kind === REST_LIE ? s.spot.stand : (s.seat?.stand || s.spot.stand);
-      if (o && sp && reason !== 'leave') { w.x = o.x + sp.x; w.z = o.z + sp.z; w.yaw = sp.yaw ?? w.yaw; }
+      if (o && sp && reason !== 'leave') { w.x = o.x + sp.x; w.z = o.z + sp.z; w.yaw = sp.yaw ?? w.yaw; if(Number.isFinite(sp.y)){w.camYaw=w.yaw;w.pitch=.17;w.y=o.y+sp.y;if(w.body){w.body.y=w.y;w.body.last=null;w.body.vy=0;w.body.air=false;}} }
       try { const p = pirate?.object; if (p) { p.rotation.order = 'YXZ'; p.rotation.set(0, w.yaw, 0); p.position.set(w.x, w.y, w.z); p.scale.set(1, 1, 1); } } catch {}
     }
+    if(pirate?.object?.userData)delete pirate.object.userData.cabinRest;
     onChange(null, reason);
     return true;
   }

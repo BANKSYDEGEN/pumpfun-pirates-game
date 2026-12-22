@@ -152,43 +152,6 @@ export function addBerthRecoveryArt(kit, L, seaY) {
   for(const v of [-.24,0,.24])part(lx,lz,0,.039,v,.40,.010,.059,gold);
 }
 
-// White guide marks at the ends of a moored hull. Keep the original kit
-// geometry, transforms and material, but don't draw a hull guide in an open
-// slip. One packed instance batch for every occupied berth (none when empty).
-export function createBerthEnds(root, berths, mats, outlines) {
-  if (!berths.length) return { sync() {}, clear() {} };
-  const kit = new Kit();
-  kit.add(new THREE.BoxGeometry(0.14, 0.05, 2.2), 0xffffff, { m: M(), mat: 0, outline: false });
-  const source = kit.build(mats, outlines).children[0];
-  const mesh = new THREE.InstancedMesh(source.geometry, source.material, berths.length * 2);
-  mesh.name = 'harbor-berth-slot-ends'; mesh.count = 0; mesh.visible = false;
-  mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  root.add(mesh);
-  const transforms = berths.map(b => {
-    const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
-    return [-1, 1].map(s => M(b.x + fx * s * b.len / 2, 0.35, b.z + fz * s * b.len / 2, b.yaw + Math.PI / 2));
-  });
-  const previous = new Uint8Array(berths.length);
-  function clear() {
-    mesh.count = 0; mesh.visible = false; previous.fill(0);
-  }
-  function sync(occupied) {
-    let changed = false;
-    for (let i = 0; i < berths.length; i++) {
-      if (occupied[i] !== previous[i]) { previous[i] = occupied[i]; changed = true; }
-    }
-    if (!changed) return;
-    let n = 0;
-    for (let i = 0; i < berths.length; i++) if (previous[i]) {
-      const [bow, stern] = transforms[i];
-      mesh.setMatrixAt(n++, bow); mesh.setMatrixAt(n++, stern);
-    }
-    mesh.count = n; mesh.visible = n > 0;
-    if (n) mesh.instanceMatrix.needsUpdate = true;
-  }
-  return { sync, clear };
-}
-
 // Walker substeps, crew, pets and the camera all sample the same static harbor
 // decks. Bin them once by conservative world bounds, then retain the exact
 // oriented floor tests and highest-surface rule for overlapping piers.
@@ -372,7 +335,6 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   }
   const paintStands=addPaintStands({root,kit:k,berths:layout.berths});
   const quay = k.build(MATS, OUT); quay.name = 'onfoot_berths'; root.add(quay);
-  const berthEnds = createBerthEnds(root, layout.berths, MATS, OUT);
   // [Emerly perf-v304] freeze the foot island root (named 'foot' by createFoot) + static berth markers; never the whole scene
   if (foot?.root) freezeStatic(foot.root);
   const tavernRoot=FM.CO?.COAST_ON && FM.PV?.PLAZA_V2 ? new THREE.Group() : null;
@@ -635,7 +597,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;
     },
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, water, canoeHydro, current, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, berthEnds, paintStands };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, water, canoeHydro, current, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
 }
 
 // Extend the lazy bootstrap only around active neighborhoods, not across the island.

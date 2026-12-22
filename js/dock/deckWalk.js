@@ -52,6 +52,9 @@ export function deckSurfaces(meta) {
   }
   function layers(x,z){
     const out=flights(x,z);
+    const plank=w.boardingBay?.plank;
+    if(plank&&Math.abs(x)>=plank.start-.12&&Math.abs(x)<=plank.end-.075&&Math.abs(z-plank.z)<=plank.hw-.12&&!solid.some(q=>hits(q,x,z)))
+      out.push({stage:'plank',y:plank.y});
     if(lookout){
       const z0=z-lookout.mast;
       // The visible basket uses a circle trimmed by a straight stern chord at

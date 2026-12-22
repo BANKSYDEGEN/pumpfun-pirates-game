@@ -39,6 +39,8 @@ for(let i=0;i<fixtures.length;i++)test('treads support both directions on hull '
  walk(bottom,top);assert.ok(Math.abs((W.y-frame.y)/frame.scale-f.top)<1e-8);
  assert.equal(actual.size,f.count+1);
  assert.equal(cabinLayer(meta.captainRoute,x,f.topZ-.26),null);
+ assert.ok(cabinLayer(meta.captainRoute,p.wakeX,p.head+1.46),'wake stands beside the rail, not over the stairwell');
+ assert.ok(cabinLayer(meta.captainRoute,p.crew.x,p.crew.z),'stern crew feet remain on cabin planks');
  assert.equal(cabinLayer(meta.captainRoute,-.19,p.end-.1).stage,'passage');
  assert.ok(inHold(p,0,p.hold.chest+.58));
  assert.ok(inHold(p,x,f.bottomZ-.32));
