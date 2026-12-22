@@ -1,5 +1,5 @@
-/* The globe stays visible in every script. Keep the platform's native menu
-   (touch, arrow keys and assistive tech) and use its own Latin/CJK fonts. */
+/* Keep a real select for touch, keyboard and assistive tech. The title can
+   theme the picker on supporting browsers; Settings keeps its own chrome. */
 .pfp-language[hidden], .pfp-language small[hidden] { display:none !important }
 .pfp-language {
   display:flex; align-items:center; justify-content:center; gap:8px;
@@ -46,6 +46,64 @@ html:not(:lang(en)) #pause #pause-sub { white-space:normal }
 @media (max-width:370px), (max-height:420px) {
   #title .pfp-language { gap:6px }
   #title .pfp-language span { min-width:0; overflow-wrap:anywhere }
+}
+
+/* Title: borrow the brass capsule, charcoal fill and lettering from the
+   adjacent menu controls, rather than the blue Settings-console palette. */
+#title .pfp-language {
+  color:var(--gold);
+  font:400 20px/1 'Just Another Hand',system-ui,sans-serif;
+}
+#title .pfp-language svg { width:17px; height:17px; color:currentColor }
+#pfp-lang-home {
+  width:10rem; flex:0 1 10rem;
+  padding-inline:12px 29px;
+  border-color:#ac8651; border-radius:999px;
+  background:#161616; color:var(--gold);
+  font:inherit;
+}
+#pfp-lang-home:hover { border-color:var(--gold); background:#2b2318 }
+#pfp-lang-home:focus-visible { outline-color:var(--gold) }
+/* Non-Latin names and Turkish text use their readable system face, including
+   when the rest of the title is in a different language. */
+html:is(:lang(ru),:lang(zh),:lang(ja),:lang(ko),:lang(tr)) #title .pfp-language,
+#pfp-lang-home option:is(:lang(ru),:lang(zh),:lang(ja),:lang(ko),:lang(tr)) {
+  font:600 16px/1.25 system-ui,sans-serif;
+}
+#title .pfp-language:has(option:checked:is(:lang(ru),:lang(zh),:lang(ja),:lang(ko),:lang(tr))) select {
+  font:600 16px/1.25 system-ui,sans-serif;
+}
+#pfp-lang-home option { background:#1c1915; color:#ffe7bb }
+@supports (appearance:base-select) and selector(::picker(select)) {
+  #pfp-lang-home, #pfp-lang-home::picker(select) { appearance:base-select }
+  #pfp-lang-home { display:inline-flex; align-items:center }
+  #pfp-lang-home:open { border-color:var(--gold); background:#2b2318 }
+  #pfp-lang-home::picker-icon { display:none } /* Same gold chevron as the fallback. */
+  #title .pfp-language:has(select:open)::after { top:calc(50% - 1px); transform:rotate(225deg) }
+  #pfp-lang-home::picker(select) {
+    box-sizing:border-box;
+    inline-size:10rem; inline-size:anchor-size(width, 10rem);
+    min-inline-size:0;
+    max-block-size:min(19rem, 47dvh);
+    margin-block:4px; padding:4px;
+    position-try-fallbacks:flip-block;
+    overscroll-behavior:contain;
+    background:#1c1915; color:#ffe7bb;
+    border:1px solid #ac8651; border-radius:11px;
+    box-shadow:0 8px 24px #000a;
+  }
+  #pfp-lang-home option {
+    min-block-size:30px; padding:4px 8px; border-radius:7px;
+    font:400 20px/1.15 'Just Another Hand',system-ui,sans-serif;
+  }
+  #pfp-lang-home option:is(:lang(ru),:lang(zh),:lang(ja),:lang(ko),:lang(tr)) {
+    font:600 16px/1.25 system-ui,sans-serif;
+  }
+  #pfp-lang-home option:is(:hover, :focus-visible) { background:#382c1c; color:#fff0cb }
+  #pfp-lang-home option:checked { background:var(--gold); color:#211709 }
+  @media (pointer:coarse) {
+    #pfp-lang-home option { min-block-size:44px }
+  }
 }
 
 /* Settings puts language first, at full width above VR, even on short screens. */

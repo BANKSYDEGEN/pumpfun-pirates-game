@@ -714,6 +714,8 @@ export function createPvp(K) {
     }
     if (hb.busy || now - hb.beatAt < HARBOR_NET.beat * 1000 || netGate.wait('harbor') > 0) return; // [cache-queue] full / error = exponential backoff, not every 6 s
     hb.beatAt = now; hb.busy = true; const g = hb.gen;
+    const startup = hb.firstStartupBeat && globalThis.navigator?.onLine !== false;
+    hb.firstStartupBeat = false;
     hbNet.call('beat', { seat: seatId, name, cap: HB_CAP, wantCopy: hb.wantCopy || null }).then(async (r) => {
       try {
         if (!active || g !== hb.gen || where !== 'harbor' || spec.on) return;
@@ -725,7 +727,7 @@ export function createPvp(K) {
         }
         hb.grace = false;
         if (r?.state !== 'play') { hb.copy = 0; hb.n = 0; if (room) hbDisconnect(); // [cache-queue] SEAS ARE CROWDED card + backoff (6 s -> 60 s, jittered); a 'full' seat keeps the private harbor
-          if (r?.state === 'full' || r?.state === 'error' || !r) netGate.fail('harbor', { full: r?.state === 'full', status: r?.status || 0, retryAfter: r?.retryAfter || 0 }); return; }
+          if (r?.state === 'full' || r?.state === 'error' || !r) netGate.fail('harbor', { full: r?.state === 'full', status: r?.status || 0, retryAfter: r?.retryAfter || 0, startup }); return; }
         netGate.ok('harbor');
         Object.assign(hb, { lastSeat: now, copy: r.copy | 0, n: r.n | 0, s: r.s | 0, pirates: r.pirates | 0, copies: Array.isArray(r.copies) ? r.copies : [], cap: r.cap || hb.cap, wantCopy: 0 });
         const want = hb.n + hb.s >= 2;
@@ -769,7 +771,7 @@ export function createPvp(K) {
     switchTo: switchServer, toast: (m) => K.banner?.('⚓ SERVER', String(m).slice(0, 60)),
   }) : null;
   try { const op = ownPrefix(localStorage.getItem('pfp_hb_server') || ''); if (hbNet && op && !QS.get('pvproom')) hbNet.setPrefix(op); } catch {} // your OWN server sticks until AUTO PUBLIC
-  function hbLeave(keepalive = false) { hb.grace = false; hb.gen++; if (where !== 'spec') hbDisconnect(); if (hbNet && (hb.copy || keepalive)) hbNet.call('leave', { seat: seatId, keepalive }); hb.copy = 0; hb.n = 0; hb.beatAt = 0; hb.busy = false; }
+  function hbLeave(keepalive = false) { hb.grace = false; hb.firstStartupBeat = false; hb.gen++; if (where !== 'spec') hbDisconnect(); if (hbNet && (hb.copy || keepalive)) hbNet.call('leave', { seat: seatId, keepalive }); hb.copy = 0; hb.n = 0; hb.beatAt = 0; hb.busy = false; }
   // host order in a copy: who joined it first (hj, their own clock: everyone compares the same numbers), then the lowest id
   function electHarborHost() {
     if (!spec.on && performance.now() < hb.listenUntil) return;
@@ -2423,6 +2425,7 @@ export function createPvp(K) {
     rk.at = t0 - 30000 + joinJ; me.lastInput = t0;
     if (spec.want) { const sm = ls0('pfp_spec_mode'); spec.harbor = sm === 'harbor' && !!hbNet; setNet(sm === 'squads' ? 'squads' : 'solo'); return specBegin(); } // [v98] the home switch picks the arena to watch; [v99] or the HARBOR
     document.documentElement.classList.add('pvp-harbor');
+    hb.firstStartupBeat = true;
     respawnHarbor(); hud(); harborUi();
     setTimeout(() => { if (active) refreshRank(true); }, joinJ);
     // [easy-account] BANKSY t3083u/t3084u/t3085u: no name card on ENTER GAME. Straight into the Harbor: a saved name stays; a brand-new

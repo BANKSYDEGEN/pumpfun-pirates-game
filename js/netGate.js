@@ -36,15 +36,18 @@ export function lineOf(v, translate = s => s) {
 // sources: 'harbor' (seat beat), 'lobby' (arena queue), 'api' (pvp edge function), 'join' (title-screen world cap).
 // Only 'harbor' / 'lobby' / 'join' and an api failure streak of GATE.apiStreak show the card; a single failed call just backs off quietly.
 export function createGate({ clock = () => Date.now(), rnd = Math.random, ui = null, cfg = GATE } = {}) {
-  const src = new Map(); let shown = null, folded = false;
-  const vis = () => { let best = null; for (const [k, s] of src) { if (!s.show) continue; if (!best || s.until > best.until) best = { k, ...s }; } return best; };
-  const view = (v) => v && ({ reason: v.reason, until: v.until, attempt: v.n, source: v.k, folded, pos: v.pos | 0, cap: v.cap | 0, in_world: v.in_world | 0, ahead: v.ahead | 0, queue: v.queue | 0, solo: v.solo !== false });
-  const sync = () => { const v = vis(); if (!ui) { shown = v; return; } if (v) { ui.show(view(v)); shown = v; } else if (shown) { ui.hide(); shown = null; folded = false; } };
+  const src = new Map(); let shown = null, folded = null; // null follows the source default; explicit player choice wins
+  const vis = () => { let best = null; for (const [k, s] of src) { if (!s.show) continue; if (!best || Number(s.compact) < Number(best.compact) || (s.compact === best.compact && s.until > best.until)) best = { k, ...s }; } return best; };
+  const view = (v) => v && ({ reason: v.reason, until: v.until, attempt: v.n, source: v.k, folded: folded ?? v.compact, pos: v.pos | 0, cap: v.cap | 0, in_world: v.in_world | 0, ahead: v.ahead | 0, queue: v.queue | 0, solo: v.solo !== false });
+  const sync = () => { const v = vis(); if (v) { ui?.show(view(v)); shown = v; } else if (shown) { ui?.hide(); shown = null; folded = null; } };
   return {
     // a failed / full answer: returns the wait (ms) before this source may ask again
-    fail(k, { status = 0, full = false, retryAfter = 0, quiet = false, pos = 0, cap = 0, in_world = 0, ahead = 0, queue = 0, solo } = {}) {
+    fail(k, { status = 0, full = false, retryAfter = 0, quiet = false, startup = false, pos = 0, cap = 0, in_world = 0, ahead = 0, queue = 0, solo } = {}) {
       const s = src.get(k) || { n: 0, until: 0 }; s.n++; const ms = backoffMs(s.n, { retryAfter, rnd, cfg });
       s.until = clock() + ms; s.reason = full ? 'full' : status ? 'busy' : 'offline'; s.show = !quiet && (k !== 'api' || s.n >= cfg.apiStreak);
+      // The world was already admitted: a single transient first heartbeat should not take input away.
+      // Retry timing and all explicit server responses stay the same.
+      s.compact = k === 'harbor' && startup && s.n === 1 && s.reason === 'offline';
       s.pos = pos | 0; s.cap = cap | 0; s.in_world = in_world | 0; s.ahead = ahead | 0; s.queue = queue | 0; s.solo = solo !== false;
       src.set(k, s); sync(); return ms;
     },
@@ -55,7 +58,7 @@ export function createGate({ clock = () => Date.now(), rnd = Math.random, ui = n
     attempts(k) { return src.get(k)?.n | 0; },
     retryNow(k) { const s = src.get(k); if (s) { s.until = Math.min(s.until, clock()); } }, // the TRY NOW button (the caller rate-limits it)
     fold(v = true) { folded = !!v; sync(); },
-    get folded() { return folded; },
+    get folded() { return folded ?? !!vis()?.compact; },
     get visible() { return vis(); },
   };
 }
@@ -131,6 +134,8 @@ function makeUi(doc, remaining) {
     put(chip.querySelector('span'), tr('Harbor retry'));
     chip.setAttribute('aria-label', tr('Show Harbor retry status'));
     const tx = GATE_TEXT[v.reason] || GATE_TEXT.busy;
+    const harborOffline = v.source === 'harbor' && v.reason === 'offline';
+    put(el.querySelector('.sc-title'), tr(harborOffline ? 'Connection unavailable' : 'Seas are crowded'));
     put(refs.reason, tr(v.reason === 'full' ? (v.source === 'join' ? 'World at capacity' : 'Shared harbors full') :
       v.reason === 'offline' ? 'Connection unavailable' : 'Servers busy'));
     put(refs.body,tr(v.source==='join'
