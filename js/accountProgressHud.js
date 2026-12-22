@@ -98,7 +98,12 @@ export async function refreshProfileProgress(section, { silent = false } = {}) {
     stats.textContent = pieces.join(' · ');
   }
   const board = section.querySelector('[data-xp-board]');
-  if (board) { if (m) board.hidden = false; else invalidateBoard(section); }
+  if (board) {
+    if (m) {
+      board.hidden = false;
+      if (silent && board.open) void boards.get(board)?.refresh();
+    } else invalidateBoard(section);
+  }
   if (!m) { bar.hidden = true; detail.textContent = 'Account XP isn’t available yet.'; return; }
   bar.hidden = !m.goal;
   if (m.goal) {
@@ -175,15 +180,14 @@ export function bindProgressBoard(section) {
   const status = board.querySelector('[data-board-status]'), list = board.querySelector('[data-board-list]');
   let revision = 0;
   const clear = () => { revision++; list.replaceChildren(); status.textContent = ''; };
-  boards.set(board, { clear });
-  board.addEventListener('toggle', async () => {
-    clear();
+  const refresh = async () => {
     if (!board.open || board.hidden) return;
-    const ticket = revision;
-    status.textContent = 'Checking lifetime XP…';
+    const ticket = ++revision;
+    if (!list.childElementCount) status.textContent = 'Checking lifetime XP…';
     const data = await readPlayerProgress({ board: true });
     if (revision !== ticket || !board.open || board.hidden || !board.isConnected) return;
     if (data?.enabled !== true || data.ok !== true || !Array.isArray(data.board)) {
+      list.replaceChildren();
       status.textContent = 'Leaderboard unavailable.'; return;
     }
     const rows = data.board.slice(0, 50).filter(r => r && xp(r.rank) && r.rank > 0 &&
@@ -197,7 +201,9 @@ export function bindProgressBoard(section) {
         fmt.format(r.kills) + ' K / ' + fmt.format(r.deaths) + ' D (' + r.kd.toFixed(2) + ' K/D)');
       return entry;
     }));
-  });
+  };
+  boards.set(board, { clear, refresh });
+  board.addEventListener('toggle', () => { clear(); void refresh(); });
 }
 if (typeof addEventListener === 'function') {
   addEventListener('pfp-xp-identity', () => {

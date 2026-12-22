@@ -348,7 +348,7 @@ const CANOE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDow
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const CANOE_DIM = { len: 5.6, halfBeam: 0.78, ride: 0.28, capLift: 0.42, bow: 2.5, side: 0.75 };
 
-export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPlayer, toast = () => {}, sfx = null, waveY = null, low = false, canvas = null, world = null, touch = false, gillyBusy = () => false }) {
+export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPlayer, toast = () => {}, sfx = null, waveY = null, low = false, canvas = null, world = null, touch = false, gillyBusy = () => false, swimHullAt = null }) {
   if (!SAIL_ALL) return null;
   const FM = layout.FM, toFoot = layout.harborToFoot;
   const stackAt = typeof world?.harborStackSurface === 'function' ? world.harborStackSurface : () => null;
@@ -702,11 +702,17 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
   function swimExitSpot(s) {
     if(st.mode!=='canoe' || st.script || !s?.alive || s.sinking>0 || Math.abs(st.cspd)>2.2 || !world)return null;
     const rightX=Math.cos(st.cyaw),rightZ=-Math.sin(st.cyaw),frontX=Math.sin(st.cyaw),frontZ=Math.cos(st.cyaw);
+    // Test the same feet-to-shoulder shell used by ordinary swimmers.
+    // Prepare nearby ships lazily, once per search, after the terrain checks.
+    let shipBlocked;
+    const clearHull=(x,z)=>!shipBlocked||!shipBlocked(x,world.water(x,z)-(FM.FOOT_SWIM?.float??1.12),z);
     for(const side of [1,-1])for(const forward of [0.55,-.55,1.55,-1.55]){
       const x=st.cx+frontX*forward+rightX*side*1.75,z=st.cz+frontZ*forward+rightZ*side*1.75;
       const edgeX=st.cx+frontX*forward+rightX*side*.87,edgeZ=st.cz+frontZ*forward+rightZ*side*.87;
-      if(clearSwimCell(x,z,s)&&clearSwimCell(edgeX,edgeZ,s)&&clearSwimCell((edgeX+x)*.5,(edgeZ+z)*.5,s))
-        return {x,z,yaw:st.cyaw+side*Math.PI*.5};
+      const mx=(edgeX+x)*.5,mz=(edgeZ+z)*.5;
+      if(!clearSwimCell(x,z,s)||!clearSwimCell(edgeX,edgeZ,s)||!clearSwimCell(mx,mz,s))continue;
+      if(shipBlocked===undefined)shipBlocked=swimHullAt?.(st.cx,st.cz) || null;
+      if(clearHull(x,z)&&clearHull(edgeX,edgeZ)&&clearHull(mx,mz))return {x,z,yaw:st.cyaw+side*Math.PI*.5};
     }
     return null;
   }

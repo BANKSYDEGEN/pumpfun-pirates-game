@@ -308,6 +308,9 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal, l
       }
       st.me = st.api = null;
       aimMark.removeFromParent(); aimMark.material.dispose();
+      // These effects own their materials per fishing-area visit; the area retires their geometries.
+      for (const r of rings) r.material.dispose();
+      dropMat.dispose(); shadowMat.dispose(); glow.material.dispose(); halo.material.dispose();
       ui.dispose(); lineGeo.dispose(); line.material.dispose();
     },
   };

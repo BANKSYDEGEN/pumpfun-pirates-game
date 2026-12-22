@@ -648,7 +648,14 @@ export async function createDock(ctx) {
   const petF = new URLSearchParams(location.search).get('pets') === '0' ? null : createPetFollower({ scene, world, low: LOW, keepOut: (x, z, i) => battle?.keepOut?.(x, z, i) }); // [Raul items redo 2] ?pets=0 = the pet stays by your boots
   const pillyF = !PILLY_ENABLED || new URLSearchParams(location.search).get('pilly') === '0' ? null : createPilly({ scene, world, low: LOW }); let pillyS = null; // [Pilly] own slot: walks beside you WITH your parrot / pet
   let ladders = null; try { if (LADDERS_ON) ladders = createLadders({ world, layout, walker, pirate, crewF, petF, lagoon: { ...LAGOON_LADDER, dock: LAGOON_DOCK, y: lagoonDockY() } }); } catch (e) { console.warn('[dock-ladders]', e); } // [dock-ladders]
-  const canoe = createCanoe({ scene, layout, walker, pirate, crewF, petF, getPlayer: () => ctx.getPlayer(), toast: (m, ms) => toast(m, ms), sfx: ctx.sfx, waveY: (x, z) => ctx.waveHeight?.(x, z, uTime?.value || 0) ?? 0, low: LOW, canvas, world, touch, gillyBusy:(x,z,r)=>{
+  const canoeExitHull=createShipSwimHull();
+  function canoeSwimHullAt(x,z){
+    const fleet=ctx.pvp();
+    if(!fleet?.peers?.size&&!fleet?.bots?.size)return null;
+    canoeExitHull.prepare(null,fleet.peers,x,z,fleet.bots);
+    return canoeExitHull.count?canoeExitHull.blocked:null;
+  }
+  const canoe = createCanoe({ scene, layout, walker, pirate, crewF, petF, getPlayer: () => ctx.getPlayer(), toast: (m, ms) => toast(m, ms), sfx: ctx.sfx, waveY: (x, z) => ctx.waveHeight?.(x, z, uTime?.value || 0) ?? 0, low: LOW, canvas, world, touch, swimHullAt:canoeSwimHullAt, gillyBusy:(x,z,r)=>{
     const now=performance.now();
     for(const p of fnet.peers.values())if(p.cn&&now-p.heard<6000&&Math.hypot(p.tx-x,p.tz-z)<r)return true;
     return false;
