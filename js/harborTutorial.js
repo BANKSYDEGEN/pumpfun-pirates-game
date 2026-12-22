@@ -33,6 +33,7 @@ const CANOE_TIMES = { launch: 0.9, toShore: 3.2, drop: 1.8, reboard: 1.1, back: 
 const CANOE_TOTAL = Object.values(CANOE_TIMES).reduce((a, b) => a + b, 0);
 
 let ctx = null, open = false, step = 0, phase = 'fly', t = 0, flyDur = FLY_S, from = null, to = null, returnCam = null, returnState = null, enteredHull = false, pinned = null;
+let tutorialOpener = null;
 let invHintOn = false, invOpened = false, canoeRun = null, canoeSnap = null;
 const PIN_IDS = {
   fish: ['fish_market', 'invshop_fish'],
@@ -83,6 +84,7 @@ function build() {
     </div>
   </div>`;
   document.body.appendChild(el);
+  for (const event of ['keydown', 'keyup']) el.addEventListener(event, e => e.stopPropagation());
   $('ht-skip').onclick = (e) => { e.stopPropagation(); closeHarborTutorial({ seen: true }); };
   $('ht-next').onclick = (e) => { e.stopPropagation(); next(); };
   for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev !== 'keydown' });
@@ -541,20 +543,37 @@ function next() {
 
 export function closeHarborTutorial({ seen = false } = {}) {
   if (!open && !$('harbor-tut')?.classList.contains('on')) { restore(); return; }
+  const opener = tutorialOpener, restoreFocus = $('harbor-tut')?.contains(document.activeElement);
+  tutorialOpener = null;
   open = false; phase = 'fly'; t = 0; globalThis.__pfpTutOpen = false;
   $('harbor-tut')?.classList.remove('on');
   document.documentElement.classList.remove('pfp-harbor-tut');
   removeLock();
   if (seen) markSeen();
   restore();
+  if (restoreFocus && opener?.isConnected && !opener.disabled && !opener.closest('[inert]') && opener.getClientRects().length)
+    opener.focus({preventScroll:true});
 }
 
 function onLockKey(e) {
   if (!open) return;
   const tag = e.target?.tagName;
+  if (e.code === 'Tab') {
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.type === 'keydown') $(document.activeElement === $('ht-next') ? 'ht-skip' : 'ht-next').focus({preventScroll:true});
+    return;
+  }
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeHarborTutorial({ seen: true }); return; }
-  if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopImmediatePropagation(); if (e.type === 'keydown' && !e.repeat) next(); return; }
+  if (e.code === 'Enter' || e.code === 'Space') {
+    // Preserve native activation for the actual button with focus (including
+    // Skip), rather than turning every activation into Next.
+    const button = e.target === $('ht-skip') || e.target === $('ht-next');
+    if (button && !e.repeat) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (!button && e.type === 'keydown' && !e.repeat) next();
+    return;
+  }
   e.stopPropagation();
   if (e.type === 'keydown') e.preventDefault();
 }
@@ -577,6 +596,7 @@ function removeLock() {
 
 export function showHarborTutorial() {
   if (!ctx) return;
+  if (!open) tutorialOpener = document.activeElement;
   try { $('pause')?.classList.add('hidden'); if (ctx.game?.state === 'paused') ctx.game.state = 'playing'; } catch {}
   build(); snapshot();
   open = true; step = 0; globalThis.__pfpTutOpen = true;   // [mobilecrash] casinoLazy: the cutscene camera never builds the 3D casino tables
@@ -585,6 +605,7 @@ export function showHarborTutorial() {
   try { if (ctx.controls) ctx.controls.enabled = false; } catch {}
   addLock();
   go(0);
+  $('ht-next').focus({preventScroll:true});
 }
 
 export function maybeShowHarborTutorial() {

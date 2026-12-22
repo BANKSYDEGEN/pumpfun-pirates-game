@@ -2464,9 +2464,12 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:' && !/(^|\.)(it
   const swReg = () => navigator.serviceWorker.register(swUrl) /* [mobile-perf] ?m=1: the sw precaches only the light art */
     .then(r => { if (!r) return; console.log('[pwa] service worker ready, scope', r.scope); if (navigator.serviceWorker.controller && !r.installing && !r.waiting) r.update().catch(() => {}); return r; })
     .catch(e => console.warn('[pwa] sw failed', e));
-  // [v669] a new release takes over an OPEN tab: reload once so it never keeps running old modules (BANKSY kept seeing pre-v668 casino code)
-  { const had = !!navigator.serviceWorker.controller; let once = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had || once) return; once = true; try { const t = +sessionStorage.getItem('pfp_swreload') || 0; if (Date.now() - t < 120000) return; sessionStorage.setItem('pfp_swreload', String(Date.now())); } catch {} location.reload(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {}); }); }
+  // A waiting worker stays dormant until old game tabs close. Never refresh
+  // a live or idle controlled tab from controllerchange; even on the title
+  // there may be a join, form entry or save in flight.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {});
+  });
   if (!LP || navigator.serviceWorker.controller) swReg(); // returning visitors: the update check is cheap and keeps phones current
   else { const later = () => setTimeout(() => (window.requestIdleCallback || ((f) => setTimeout(f, 1)))(swReg, { timeout: 8000 }), 6000); if (document.readyState === 'complete') later(); else addEventListener('load', later, { once: true }); }
 }

@@ -3,6 +3,7 @@ import { parrotUpgradeState } from './inventory/parrotUpgrade.js';
 import { frame, swatches, perks, escapeText as esc, colorName } from './parrotView.js';
 import { WALK_XP_S, tabHidden } from './pollScale.js';
 import { getPulse } from './pulse.js';
+import { onLanguageChange, tr } from './i18n.js';
 export { PARROT_COLORS } from './parrotView.js';
 
 // Existing parrot_list / parrot_treat / parrot_color contracts. In this
@@ -12,14 +13,27 @@ export function createParrotsPanel(ctx) {
   const call=async (a,b={})=>{try{return await ctx.call(a,b)||{ok:false,why:'offline'};}catch{return {ok:false,why:'offline'};}};
   const notify=p=>window.dispatchEvent(new CustomEvent('pfp-parrot',{detail:p||null}));
   const current=()=>birds.find(p=>p.id===selected);
+  let notice='', noticeIsRaw=false, stopLanguage=()=>{};
+  const setCopy=(node,label)=>{if(node&&node.textContent!==label)node.textContent=label;};
+  function localize(){
+    if(!ui)return;
+    root.setAttribute('aria-label',tr('Parrot Cage'));
+    setCopy(ui.q('.av-head h2'),tr('Parrot Cage'));
+    for(const node of ui.body.querySelectorAll('[data-cage-copy]'))setCopy(node,tr(node.dataset.cageCopy));
+    const name=ui.q('[data-name]');
+    if(name){name.setAttribute('aria-label',tr('Parrot name'));name.placeholder=tr('Name your macaw');}
+    setCopy(ui.q('[data-op="name"]'),tr('Rename'));
+    setCopy(ui.q('.av-notice'),noticeIsRaw?notice:tr(notice));
+  }
+  function status(value,raw=false){notice=value;noticeIsRaw=raw;localize();}
   function close(){
     if(!ui)return;
-    ++seq;root.hidden=true;ui.remove();ui=null;opener?.focus?.({preventScroll:true});
+    ++seq;stopLanguage();stopLanguage=()=>{};root.hidden=true;ui.remove();ui=null;opener?.focus?.({preventScroll:true});
   }
   function ensure(){
     if(root)return;
     root=document.createElement('div');root.id='parrot-cage-panel';root.hidden=true;
-    root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Parrot cage');
+    root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');
     root.addEventListener('pointerdown',e=>{e.stopPropagation();if(e.target===root)close();});
     for(const event of ['keyup','mousedown','touchstart','wheel'])root.addEventListener(event,e=>e.stopPropagation(),{passive:true});
     window.addEventListener('keydown',e=>{
@@ -39,7 +53,8 @@ export function createParrotsPanel(ctx) {
     ui.balance(ctx.balance?.());
     const p=current();
     if(!p){
-      ui.body.innerHTML='<h3>Empty perch</h3><p>Buy a macaw at the Pet Store or trade for one at the Marketplace.</p><button data-retry>Refresh</button>';
+      ui.body.innerHTML='<h3 data-cage-copy="Empty perch"></h3><p data-cage-copy="Buy a macaw at the Pet Store or trade for one at the Marketplace."></p><button data-retry data-cage-copy="Refresh"></button>';
+      localize();
       return;
     }
     const u=parrotUpgradeState(p.xp,0), lv=p.lv|0, on=equipped===p.id&&(!ctx.equipped||ctx.equipped()===p.color);
@@ -71,6 +86,7 @@ export function createParrotsPanel(ctx) {
       previous.nextElementSibling.replaceWith(actions);
     }else ui.body.innerHTML=content;
     ui.q('.av-fields').scrollTop=scroll;
+    localize();
     if(busy)setDisabled();
   }
   function setDisabled(){ui?.body.querySelectorAll('button,input,select').forEach(el=>el.disabled=true);}
@@ -78,7 +94,7 @@ export function createParrotsPanel(ctx) {
     const n=++seq, r=await call('parrot_list');
     if(n!==seq)return;
     if(!r.ok||!Array.isArray(r.parrots)){
-      if(ui){ui.body.innerHTML='<h3>Birds unavailable</h3><button data-retry>Retry</button>';ui.status('Could not load the cage. Try again.');}
+      if(ui){ui.body.innerHTML='<h3 data-cage-copy="Birds unavailable"></h3><button data-retry data-cage-copy="Retry"></button>';status('Could not load the cage. Try again.');}
       return;
     }
     birds=r.parrots;equipped=r.equipped||null;
@@ -91,7 +107,7 @@ export function createParrotsPanel(ctx) {
     const p=current(), color=b.dataset.paint, op=color?'color':b.dataset.op;
     if(!p||!op||(color&&(!p.colors?.includes(color)||color===p.color)))return;
     const name=ui.q('[data-name]')?.value;
-    busy=true;setDisabled();ui.status('Saving…');
+    busy=true;setDisabled();status('Saving…');
     try{
       if(op==='treat')await ctx.flush?.();
       const r=await call('parrot_'+op,{id:p.id,name,color});
@@ -102,13 +118,19 @@ export function createParrotsPanel(ctx) {
       busy=false;
       if(!ui)return;
       await load();
-      ui?.status(r.ok?'Saved.':r.why||r.error||'Could not save. Try again.');
-    }catch{busy=false;if(ui){draw();ui.status('Could not save. Check your connection.');}}
+      if(ui){
+        const why=r.why||r.error;
+        if(r.ok)status('Saved.');
+        else if(why==='offline')status('Could not connect. Try again.');
+        else if(why)status(String(why),true); // Unrecognized provider text stays literal.
+        else status('Could not save. Try again.');
+      }
+    }catch{busy=false;if(ui){draw();status('Could not save. Check your connection.');}}
   }
   function open(){
     if(ui)return;
     ensure();opener=document.activeElement;root.hidden=false;
-    ui=frame(root,'Parrot Cage',close);ui.status('Loading your birds…');selected=null;load().then(()=>{if(ui?.q('.av-fields'))ui.status('');});
+    ui=frame(root,'Parrot Cage',close);stopLanguage=onLanguageChange(localize);status('Loading your birds…');selected=null;load().then(()=>{if(ui?.q('.av-fields'))status('');});
   }
   function hookPulse(){
     const pulse=getPulse();if(!pulse||hookPulse.on)return pulse;

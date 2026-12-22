@@ -612,7 +612,7 @@ export async function createDock(ctx) {
       world.layer(y);try{return !world.blocked(x,z);}finally{world.layer(null);}
     }))walker.snapCam();
   }
-  walkWorld.jumpHeight=()=>deckWalk?.dockJump?.jumpHeight??shoreJump?.plan.height;
+  walkWorld.jumpHeight=()=>deckWalk?.dockJump?.jumpHeight??shoreJump?.plan.height??deckWalk?.surface.quarterJumpHeight?.();
   walkWorld.jumpPace=()=>deckWalk?.dockJump?.jumpPace??shoreJump?.plan.pace;
   walkWorld.climb=(...args)=>!deckWalk&&!shoreJump&&!shipHull?.inHull&&!houses?.inHouse?world.climb?.(...args):null;
   const walker=createWalker({camera,canvas,world:walkWorld,pirate,touch,low:LOW,canExplore:(x,z)=>!deckWalk&&canExplore(x,z)});

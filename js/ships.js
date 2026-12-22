@@ -461,7 +461,8 @@ class Parts {
   add(mat, geo, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1]) {
     const g = geo.index ? geo : geo; // all builders here are indexed
     const m = this._m.compose(new THREE.Vector3(...p), this._q.setFromEuler(this._e.set(...r)), new THREE.Vector3(...(Array.isArray(s) ? s : [s, s, s])));
-    const c = g.clone().applyMatrix4(m);
+    // This private merge input only needs BufferGeometry data, not a primitive constructor.
+    const c = new THREE.BufferGeometry().copy(g).applyMatrix4(m);
     for (const k of Object.keys(c.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) c.deleteAttribute(k); // [Timothy] colour = kit AO (kit materials only)
     if (!c.index) { const n = c.attributes.position.count, ix = new (n > 65535 ? Uint32Array : Uint16Array)(n); for (let i = 0; i < n; i++) ix[i] = i; c.setIndex(new THREE.BufferAttribute(ix, 1)); }
     if (!c.attributes.uv) c.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(c.attributes.position.count * 2), 2));

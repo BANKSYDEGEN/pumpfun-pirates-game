@@ -56,7 +56,7 @@ export function createSocial(ctx) {
   // ctx: { pvp() -> internal pvp api, friends: { request(n), relationOf(n) }, toast(m, ms) }
   const pv = () => { try { return ctx.pvp?.() || null; } catch { return null; } };
   const toast = (m, ms) => { try { ctx.toast?.(m, ms); } catch {} };
-  let panel = null, inv = null, mic = null, fold = ls.get('pfp_soc_fold', '0') === '1', sig = '', invAt = new Map(), sentAt = new Map(), invT = 0;
+  let panel = null, inv = null, mic = null, fold = ls.get('pfp_soc_fold', '0') === '1', sig = '', invAt = new Map(), sentAt = new Map(), invT = 0, joinSeq = 0;
   const doc = typeof document !== 'undefined' ? document : null;
   function css() { if (doc && !doc.getElementById('soc-css')) { const s = doc.createElement('style'); s.id = 'soc-css'; s.textContent = CSS; doc.head.appendChild(s); } }
   const stop = (n) => { for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel', 'keydown']) n.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }); };
@@ -160,7 +160,14 @@ export function createSocial(ctx) {
     inv.innerHTML = `<span>⚓ <b>${esc(n)}</b> wants you in their squad</span><button type="button" class="go">JOIN</button><button type="button">NO</button>`;
     inv.hidden = false; clearTimeout(invT); invT = setTimeout(() => { inv.hidden = true; }, 20000);
     const [go, no] = inv.querySelectorAll('button');
-    go.onclick = (e) => { e.stopPropagation(); inv.hidden = true; pv()?.partyJoin?.(code); toast(`⚓ Joined <b>${esc(n)}</b>'s squad`, 1800); };
+    go.onclick = async (e) => {
+      e.stopPropagation(); inv.hidden = true;
+      const seq = ++joinSeq, p = pv();
+      let outcome;
+      try { outcome = await p?.partyJoin?.(code); } catch { outcome = false; }
+      if (seq !== joinSeq || p !== pv() || outcome === null) return;
+      toast(outcome === true ? '⚓ Joined the squad channel' : 'Couldn’t join the squad. Try again if you get another invite.', outcome === true ? 1800 : 2600);
+    };
     no.onclick = (e) => { e.stopPropagation(); inv.hidden = true; const p = pv(); p?.room?.send?.('soc', { t: 'sn', to: id, i: p.myId, n: cleanN(p.name) }, { now: true }); };
   }
 

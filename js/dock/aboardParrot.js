@@ -1,6 +1,8 @@
 // Local cage bird only. The cage is part of the real walkable hull.
 import * as T from 'three';
 import {colorParrot,createFlightParrot,isFlyingParrot,perchParrot} from '../parrotFlight.js';
+import {CAPTAIN_PARROT_PERCH as ROOST} from '../shipAccess.js';
+const BIRD_SCALE=.28, TOE_DROP=.188;
 
 export function createAboardParrot({load=createFlightParrot,pose=perchParrot,paint=colorParrot}={}){
   let ship=null, walker=null, frame=null, bird=null, color='', ticket=0, loading=false, retryAt=0;
@@ -32,15 +34,17 @@ export function createAboardParrot({load=createFlightParrot,pose=perchParrot,pai
       Promise.resolve(load(color)).then(model=>{
         if(id!==ticket){model.userData.dispose?.();return;}
         loading=false;bird=model;bird.name='captain-caged-parrot';
-        bird.scale.setScalar(.28);
-        bird.position.set(p.closetX+.23,p.floor+1.425,p.closetZ-.59);
+        bird.scale.setScalar(BIRD_SCALE);
+        // Let the claws curl into the top by 2 mm, not through the whole bar.
+        const feet=ROOST.y+ROOST.thickness/2-.002;
+        bird.position.set(p.closetX+ROOST.x,p.floor+feet+BIRD_SCALE*TOE_DROP,p.closetZ+ROOST.z);
         paint(bird,color);pose(bird,0,1.73);frame.add(bird);
       }).catch(()=>{if(id===ticket){loading=false;retryAt=t+8;}});
     }
     if(bird&&(!camera||bird.getWorldPosition(point).distanceToSquared(camera.position)<144)){
       pose(bird,t,1.73);
       // Cage is narrower than the legacy bird room's open roost.
-      bird.position.z=p.closetZ-.59+(bird.userData.perchShuffle||0)*.35;
+      bird.position.z=p.closetZ+ROOST.z+(bird.userData.perchShuffle||0)*.35;
     }
   }
   return {step,clear};

@@ -1,10 +1,12 @@
 import {ladderAxis,ladderDrive,ladderLook} from '../ladderMotion.js';
 import {moveDir} from './ladders.js';
 import {held} from '../keybinds.js';
+import {FOOT_JUMP} from '../onfoot/physics.js';
 import { cabinLayer,inHold,holdStairLayer,cargoFloor,cargoAt } from '../shipAccess.js';
 // A ship-local walking surface for Fleet geometry. Collision operates in
 // a fixed frame. Under sail the draw pass maps local feet to the live hull.
 const FOOT=.23, STEP=.52;
+const ROOF_RAIL_BACK=-.13, ROOF_RAIL_FRONT=.07, ROOF_FORWARD_LIP=.095, ROOF_RAIL_CLEAR=.94;
 const OPEN_JUMP_DECK=new Set(['deck','stairs','quarter','quarterBridge','upperStairs','helm','forecastle','plank']);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Round the shoulders at corners instead of inflating a square around
@@ -175,7 +177,40 @@ export function mountDeckSurface(meta,frame,w,seats){
   const global=s===sz
     ?(x,y,z)=>[frame.x+s*(x*c+z*sn),frame.y+y*sy,frame.z+s*(-x*sn+z*c)]
     :(x,y,z)=>[frame.x+x*s*c+z*sz*sn,frame.y+y*sy,frame.z-x*s*sn+z*sz*c];
-  let layer=null, jumpFloor=null;
+  let layer=null, jumpFloor=null, quarterDrop=null;
+  // The forward cabin roof ends at the brass rail. Its ordinary walking
+  // inset and the closed door's opposite inset are not a mid-air wall.
+  // The narrow centre has a real roof then a real lower plank, but no
+  // post/lamp. The fixed rail rises .87m above the authored roof.
+  function freezeJump(y){
+    jumpFloor=y;
+    if(y==null){
+      if(quarterDrop&&w()?.body?.y<quarterDrop.top-.45*sy)quarterDrop.settled=true;
+      else quarterDrop=null;
+      return;
+    }
+    quarterDrop=null;
+    const actor=w(),r=deck.route,z0=r.door.z;
+    if(!actor||!r.plan)return;
+    const [a,b]=local(actor.x,actor.z),q=deck.at(a,b,(y-frame.y)/sy);
+    if(q?.stage==='quarterBridge'&&Math.abs(a)<=.30&&b>=z0-.67&&b<=z0-.19&&
+       deck.layers(a,z0+.52).some(f=>f.stage==='deck'))
+      quarterDrop={z:z0,top:frame.y+r.lower.top*sy,settled:false};
+  }
+  function quarterContact(x,z){
+    if(!quarterDrop)return null;
+    const actor=w(),[a,b]=local(x,z),{z:z0,top,settled}=quarterDrop,d=b-z0;
+    if(Math.abs(a)>.30||d<-.22||d>=.48||
+       !deck.layers(a,z0+.52).some(f=>f.stage==='deck'))return null;
+    if(settled){
+      const [u,v]=local(actor.x,actor.z);
+      // A landing inside the narrow door approach may walk out normally;
+      // ordinary approaches still use the original door/wall capsule.
+      if(Math.abs(u)>.30||v<z0+ROOF_FORWARD_LIP||v>=z0+.48){quarterDrop=null;return null;}
+      if(d<ROOF_FORWARD_LIP)return null;
+    }else if(!actor?.body?.air&&actor?.body?.y>=top-.08*sy)return null;
+    return {y:d<ROOF_FORWARD_LIP?top:frame.y+meta.walkInfo.deckY(b)*sy,d,top,settled};
+  }
   function sample(x,z){
     const [a,b]=local(x,z), actor=w(), F=deck.route.plan?.stair;
     let yy=jumpFloor??layer??actor?.y;
@@ -201,6 +236,8 @@ export function mountDeckSurface(meta,frame,w,seats){
     return q&&q.y<=feet+.075?q:null;
   }
   const ground=(x,z)=>{
+    const drop=quarterContact(x,z);
+    if(drop)return drop.y;
     const landing=jumpLanding(x,z);
     if(landing)return frame.y+landing.y*sy;
     const {candidate,ref}=sample(x,z);return candidate&&Math.abs(candidate.y-ref)<STEP?frame.y+candidate.y*sy:frame.y+ref*sy;
@@ -225,6 +262,16 @@ export function mountDeckSurface(meta,frame,w,seats){
     return Number.isFinite(ref)&&crewStationBlocks(gunners,a,ref/sy,b,pa,pb);
   };
   const blocked=(x,z,px,pz)=>{
+    const drop=quarterContact(x,z);
+    if(drop){
+      const prior=local(px,pz)[1]-quarterDrop.z;
+      const d=drop.d;
+      const rail=Number.isFinite(prior)
+        ? (d>=ROOF_RAIL_BACK&&d>prior&&prior<ROOF_RAIL_FRONT)||(d<ROOF_RAIL_FRONT&&prior>=ROOF_RAIL_FRONT)
+        : d>=ROOF_RAIL_BACK&&d<ROOF_RAIL_FRONT;
+      if(!drop.settled&&rail&&w().body.y<drop.top+ROOF_RAIL_CLEAR*sy)return true;
+      return crewBlocked(x,z,px,pz);
+    }
     const landing=jumpLanding(x,z);
     if(landing!==undefined)return !landing||crewBlocked(x,z,px,pz);
     const {candidate,ref}=sample(x,z);
@@ -361,7 +408,15 @@ export function mountDeckSurface(meta,frame,w,seats){
     return cancel;
   }
   const start=global(deck.start.x,deck.start.y,deck.start.z);
-  return {start,ground,stand:ground,blocked,stairContact,crewBlocked,lookoutNear,lookoutCanMount,lookoutRide,freezeJump:y=>{jumpFloor=y;},water:()=>null,current:()=>null,surface:()=>null,
+  return {start,ground,stand:ground,blocked,stairContact,crewBlocked,lookoutNear,lookoutCanMount,lookoutRide,freezeJump,
+    // An enlarged Golden rail needs the same brief horizontal clearance
+    // window as smaller hulls. Do not change any ordinary jump height.
+    quarterJumpHeight:()=>{
+      const body=w()?.body;
+      return quarterDrop&&!quarterDrop.settled&&body&&!body.air&&Math.abs(body.y-quarterDrop.top)<.07*sy
+        ? Math.max(FOOT_JUMP.h,1.09*sy):undefined;
+    },
+    water:()=>null,current:()=>null,surface:()=>null,
     layer:y=>{layer=y;},camClamp,nearHelm(){const W=w();const[x,z]=local(W.x,W.z);return deck.helm(x,(W.y-frame.y)/sy,z);},deck,local,global};
 }
 

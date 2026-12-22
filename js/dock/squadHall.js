@@ -108,7 +108,7 @@ export function createSquadHall({ pvp, toast, nearby = () => [] }) {
   const pill = note.querySelector('.sq-pill'), panel = note.querySelector('#sq-note-panel');
   for (const ev of ['pointerdown', 'touchstart', 'mousedown']) note.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
 
-  let online = null, loading = false, reqId = 0, busy = '', pollT = 0, inviteT = 0, invites = [], noteOpen = false, lastPulse = '';
+  let online = null, loading = false, reqId = 0, busy = '', pollT = 0, inviteT = 0, invites = [], noteOpen = false, lastPulse = '', joinSeq = 0;
   const $ = (sel, root = el) => root.querySelector(sel);
   const me = () => { try { return cleanName(pvp()?.name || ''); } catch { return ''; } };
   const party = () => { try { return pvp()?.partyInfo?.() || { code: '', mate: null, msg: '' }; } catch { return { code: '', mate: null, msg: '' }; } };
@@ -253,11 +253,23 @@ export function createSquadHall({ pvp, toast, nearby = () => [] }) {
   }
   async function ack(i, ok) {
     if (!i) return;
+    const seq = ok ? ++joinSeq : 0;
     invites = invites.filter(x => !(x.from === i.from && x.code === i.code));
     drawNote();
     try { await pvp()?.inv?.call('squad_invite_ack', { from: i.from, code: i.code, ok: !!ok }); } catch {}
-    if (ok) { pvp()?.partyJoin?.(i.code); toast?.(`JOINED ${esc(i.from)}'S PARTY`, 2200); if (el.classList.contains('on')) draw(); }
+    const p = ok ? pvp() : null;
+    let pending;
+    if (ok) {
+      try { pending = p?.partyJoin?.(i.code); } catch { pending = false; }
+      if (el.classList.contains('on')) draw();
+    }
     if (!invites.length) setNoteOpen(false);
+    if (ok) {
+      let outcome;
+      try { outcome = await pending; } catch { outcome = false; }
+      if (seq !== joinSeq || p !== pvp() || outcome === null) return;
+      toast?.(outcome === true ? '⚓ Joined the squad channel' : 'Couldn’t join the squad. Try again if you get another invite.', outcome === true ? 1800 : 2600);
+    }
   }
   // [invite-discreet] glyph + pill DOM only on invite / pad-mode changes — never from the per-frame dock tick
   let glyTxt = null, partySig = '';

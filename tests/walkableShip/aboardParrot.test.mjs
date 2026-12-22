@@ -3,6 +3,7 @@ import * as T from 'three';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createAboardParrot} from '../../js/dock/aboardParrot.js';
+import {CAPTAIN_PARROT_PERCH as ROOST} from '../../js/shipAccess.js';
 import {isParrotStowed} from '../../js/parrotFlight.js';
 const queue=()=>new Promise(r=>setImmediate(r));
 const mkShip=()=>{
@@ -21,7 +22,7 @@ test('only the equipped aboard parrot perches in the active captain cage; ashore
   const t={ship,walker:walk,slot:'parrot_red',aboard:true,t:3,camera:null};
   cage.step(t);assert.ok(isParrotStowed(helm)&&isParrotStowed(player));assert.ok(!isParrotStowed(other.helm));
   await queue();const bird=frame.getObjectByName('captain-caged-parrot');
-  assert.ok(bird?.visible);assert.equal(bird.position.z,-6.39);assert.equal(bird.position.y,2.625);
+  assert.ok(bird?.visible);assert.equal(bird.position.z,-6.39);assert.ok(Math.abs((bird.position.y-bird.scale.y*.188)-(1.2+ROOST.y+ROOST.thickness/2))<.0021,'toes contact the actual shared perch top');
   cage.step({...t,slot:'parrot_blue'});assert.equal(bird.userData.pose,3);
   assert.equal(frame.children.filter(o=>o.name==='captain-caged-parrot').length,1);
   assert.deepEqual(fx,[['load','parrot_red'],['paint','parrot_red'],['paint','parrot_blue']]);

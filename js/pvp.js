@@ -1715,17 +1715,22 @@ export function createPvp(K) {
     return !!(their && their === mine);
   }
   function partyMsg(t) { party.msg = t; harborUi(); }
+  // true = channel opened, false = refused/unavailable, null = superseded.
   async function partyJoin(code, made = false) {
-    code = cleanCode(code); if (code.length !== 5) { partyMsg('A party code is 5 letters / numbers'); return; }
+    code = cleanCode(code); if (code.length !== 5) { partyMsg('A party code is 5 letters / numbers'); return false; }
     partyLeave(true); party.code = code; party.t = Date.now(); party.mates.clear(); party.msg = made ? 'share this code with your friend' : 'joining…'; hbRepaintAll();
     const r = new Room('pfp-party-' + code.toLowerCase(), { ticket: rtTicket }); party.room = r;
     r.on('p', onPartyBeat).on('bye', (m) => { if (party.mates.delete(m?.i)) harborUi(); })
       .on('vc', (m) => { try { globalThis.PFP_SOCIAL_NET?.onSig?.(m); } catch {} }) // [Friends R2] squad voice signalling
       .on('go', (m) => { if (m?.i && party.mates.has(m.i) && mode === 'squads' && where === 'harbor' && lob.state === 'harbor' && !spec.on) { K.banner('YOUR MATE SET SAIL', 'queuing you together…'); joinBattle(true); } });
     harborUi();
-    try { await r.connect(); } catch { if (party.room === r) { partyLeave(true); partyMsg('could not open the party channel, try again'); } return; }
-    if (party.room !== r) { r.close(); return; }
+    try { await r.connect(); } catch {
+      if (party.room !== r) return null;
+      partyLeave(true); partyMsg('could not open the party channel, try again'); return false;
+    }
+    if (party.room !== r) { r.close(); return null; }
     if (!made) party.msg = 'waiting for your mate…'; partyBeat(); harborUi();
+    return true;
   }
   function partyLeave(silent = false) { if (party.room) { party.room.send('bye', { i: myId }); party.room.close(); } party.room = null; party.code = ''; party.mates.clear(); party.msg = ''; hbRepaintAll(); if (!silent) harborUi(); }
   function partyMake() { const c = newPartyCode(); partyJoin(c, true); return c; } // [squad-hall]

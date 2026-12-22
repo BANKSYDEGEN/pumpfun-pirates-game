@@ -1,7 +1,7 @@
 // The pier starts at the straight edge of the shore apron. +Z points to
 // shore. The planks, fender piles and rails share the same measured bents.
 const sides=[-1,1], piles=Array.from({length:8},(_,i)=>-.43-i*3.96);
-const head=piles[7], railX=1.605, wingX=5.21;
+const head=piles[7], railX=1.605, wingX=5.21, ladder=-30.5;
 const {sin,cos,PI}=Math, turn=2*PI;
 const oak=[0xac865f,0x9b7555,0xa47e5e,0xb2906e,0x956c4a,0xa48262,0xaf8964];
 const teak=0x815335,walnut=0x573523,wet=0x3a3028,ground=0x443425,coal=0x2b2c28,
@@ -141,7 +141,20 @@ export function gillyPier(P,{low=false,far=false,H=()=>-4,water=-2.6}={}){
   }
   B('wood',wet,0,-.38,-34.19,10.8,.257,.235);
   B('wood',teak,0,-.237,-34.418,10.8,.215,.157);
-  if(far)return;
+  const heel=Math.min(-1.4,water-.59),rungs=1+Math.floor((-heel-.4)/.45);
+  if(far){
+    // The streaming proxy is shown before detail and has the same solid
+    // wing boundaries and usable water ladder. Keep those boundaries visible.
+    for(const d of sides){
+      B('rope',hemp,d*(railX+wingX)*.5,.797,head,wingX-railX,.070,.078);
+      const z=ladder+d*.44;
+      B('iron',iron,5.537,(heel+.57)*.5,z,.086,.57-heel,.086);
+      B('iron',iron,5.194,.287,z,.09,.546,.09);
+      B('brass',brass,5.3655,.575,z,.39,.083,.085);
+    }
+    for(let i=0;i<rungs;i++)B('wood',wet,5.532,-.4-i*.45,ladder,.147,.071,.95);
+    return;
+  }
 
   // Each eased arris is a pair of narrow facets. Hairline seams read as
   // dark wood because a continuous underslab sits directly below the planks.
@@ -198,7 +211,6 @@ export function gillyPier(P,{low=false,far=false,H=()=>-4,water=-2.6}={}){
 
   // The side rails continue into the water. Two gooseneck grips turn
   // over the edge and leave the walk-on step at x=4.72 completely free.
-  const ladder=-30.5,heel=Math.min(-1.4,water-.59),rungs=1+Math.floor((-heel-.4)/.45);
   for(const d of sides){
     const z=ladder+d*.44;
     rise('iron',iron,5.537,heel,z,.53-heel,.043,low?5:8);

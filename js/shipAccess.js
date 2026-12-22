@@ -179,6 +179,8 @@ function buildCargoLoft({add,box,lite},p){
   }
 }
 
+export const CAPTAIN_PARROT_PERCH=Object.freeze({x:.23,z:-.59,y:1.38,thickness:.032,span:.435});
+
 export function fitOut({box,add,lite},room,door){
   const p=quartersPlan({room,door}),x=p.closetX,z=p.l-.45;
   box('walnut',x,.96,z,.71,1.92,.49);
@@ -217,7 +219,7 @@ export function fitOut({box,add,lite},room,door){
     }
   }
   // Perch, domed cage, ring and feed cup on a bracket beside the wardrobe.
-  const cx=x+.23,cz=z-.59;
+  const perch=CAPTAIN_PARROT_PERCH,cx=x+perch.x,cz=z+perch.z;
   box('teak',cx,1.16,cz,.56,.065,.64);
   for(const y of [1.22,1.72])add('brass',new T.CylinderGeometry(.24,.24,.045,16),[cx,y,cz]);
   for(let i=0,n=lite?8:16;i<n;i++){
@@ -226,7 +228,8 @@ export function fitOut({box,add,lite},room,door){
   }
   add('brass',new T.SphereGeometry(.217,12,5,0,Math.PI*2,0,Math.PI/2),[cx,1.73,cz]);
   add('iron',new T.TorusGeometry(.058,.012,5,12),[cx,1.98,cz]);
-  box('teak',cx,1.38,cz,.435,.032,.032);
+  // The macaw faces out into the room; the bar runs across both feet.
+  box('teak',cx,perch.y,cz,perch.thickness,perch.thickness,perch.span);
   add('brass',new T.CylinderGeometry(.063,.046,.08,8),[cx+.1,1.28,cz+.096]);
   const low=p.low-p.floor;
   if(p.hold.loft)buildCargoLoft({add,box,lite},p);

@@ -45,6 +45,20 @@ test('landing geometry stays finite, indexed and walkable at all three detail le
  }
 });
 
+test('streamed pier proxy exposes both solid wing boundaries and the real ladder without blocking the casting approach',()=>{
+ const pier=fisherySections(H).find(s=>s.id==='gilly_jetty');
+ const room=buildGuildHall(pier,true,true);
+ try{
+  const across=(position,direction,limit)=>ray(room,position,direction).some(hit=>hit.distance<limit);
+  for(const x of [-3,3]) assert.ok(across([x,.797,-28.9],[0,0,1],.9),'missing wing rail');
+  for(const z of [-30.94,-30.06])
+   assert.ok(across([5.35,.8,z],[0,-1,0],.4),'missing ladder grip');
+  assert.ok(across([5.61,-.85,-30.5],[-1,0,0],.2),'missing ladder rung');
+  assert.equal(across([0,.797,-28.9],[0,0,1],.9),false,'casting approach is blocked');
+  assert.ok(across([4.72,2,-30.5],[0,-1,0],2.04),'landing walk surface remains');
+ } finally { disposeGuildHall(room); }
+});
+
 test('on approach the compact shell is replaced, only the skiff rocks and unloading releases both roots',()=>{
  const near=new T.Group(),far=new T.Group();
  const landing=buildFishery({near,far,low:true,H,playableCanoe:false});
