@@ -11,7 +11,7 @@
 //   (the old v103 T-head piers P3 / P4 kept west of the berth fan have no ladder art: nothing to climb there)
 // Frames: 'town' = town-local (lx along the waterfront, +lz out to sea: js/island/coast.js t2w), 'foot' = the on-foot island world.
 // &ladders=0 = off (the old behaviour: no ladder climbs).
-import { ladderDrive,ladderLook } from '../ladderMotion.js';
+import { forwardLadderWalk,ladderDrive,ladderLook } from '../ladderMotion.js';
 import { ADM } from '../adminState.js';
 import { placeBody } from '../onfoot/physics.js';
 import { HQ_LADDER } from '../pumpfun/site.js';
@@ -277,6 +277,14 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
     if (B.swim || B.wade > .10) return;
     let best=null, bd=LADDER.topR;
     for(const L of list){
+      // Never convert a roof strafe into a hang. Deliberate full-stick
+      // travel still works when aimed straight at the dry ladder mouth.
+      if(L.yBase!=null&&!forwardLadderWalk(w,true)){
+        const f=ladderAxis(w),j=w.joy,k=w.keys||{};
+        const side=j?.on&&Math.hypot(j.x||0,j.y||0)>.12 ? j.x||0
+          : Number(!!(k.KeyD||k.ArrowRight))-Number(!!(k.KeyA||k.ArrowLeft));
+        if(f<=.22||Math.abs(side)>f*.45||Math.abs(m[0]*L.outX+m[1]*L.outZ)<.94)continue;
+      }
       if(L.climbable && L.yBase!=null && Math.abs(w.y-L.yBase)<.4){
         const dx=w.x-L.x,dz=w.z-L.z,dist=dx*L.outX+dz*L.outZ;
         if(dist>.12 && dist<1.05 && Math.abs(dx*L.outZ-dz*L.outX)<L.halfWidth &&

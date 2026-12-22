@@ -159,8 +159,11 @@ export function createPlayerView(ctx) {
     toggleBtn.textContent=label;
     toggleBtn.setAttribute('aria-pressed',String(opts.first));
     get('pv-options').hidden=!opts.first;
-    get('pv-fov-value').textContent=opts.fov+'°';
-    get('pv-sens-value').textContent=Math.round(opts.sensitivity*100)+'%';
+    const fovValue=opts.fov+'°', sensValue=Math.round(opts.sensitivity*100)+'%';
+    get('pv-fov-value').textContent=fovValue;
+    get('pv-sens-value').textContent=sensValue;
+    get('pv-fov').setAttribute('aria-valuetext',fovValue);
+    get('pv-sens').setAttribute('aria-valuetext',sensValue);
     get('pv-key').textContent=ctx.key() || 'Settings';
   }
   for (const [id,key,mul] of [['pv-fov','fov',1],['pv-sens','sensitivity',100]]) {

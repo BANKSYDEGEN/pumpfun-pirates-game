@@ -156,3 +156,20 @@ test('sideways, airborne and indoor movement cannot grab the ladder, a partial c
   w.keys={KeyS:true};run(65);
   assert.ok(!w.ride&&!w.body.swim);close(w.y,PV.STREET_Y);
 });
+
+test('dry ladder rejects lateral and glancing fast approaches but keeps straight forward input',()=>{
+  for(const top of [false,true])for(const mode of ['walk','strafe','diagonal','sprint','sprintAngle','stick','stickSprint','stickSprintAngle']){
+    const {w,live,controller,run}=setup();
+    const yaw=live.climbYaw+(top?Math.PI:0);
+    if(top){
+      w.x=live.landX;w.z=live.landZ;
+      placeBody(w.body,world,w.x,w.z,live.yTop);w.y=w.body.y;
+    }
+    w.camYaw=yaw+(mode==='strafe'?Math.PI/2:mode==='diagonal'?Math.PI/4:mode.endsWith('Angle')?Math.PI/5:0);
+    if(mode.startsWith('stick'))w.joy={on:true,x:0,y:mode.startsWith('stickSprint')?-1:-.72};
+    else if(mode==='strafe')w.keys={KeyD:true};
+    else w.keys={KeyW:true, KeyD:mode==='diagonal', ShiftLeft:mode.startsWith('sprint')};
+    run(3);
+    assert.equal(controller.climbing,['walk','sprint','stick','stickSprint'].includes(mode),`${top?'roof':'street'} ${mode}`);
+  }
+});

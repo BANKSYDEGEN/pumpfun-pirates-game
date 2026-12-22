@@ -50,7 +50,7 @@ export function createPumpfun({world,layout,camera,canvas,low=false}) {
   const {lx,lz}=PET_SHOP.keeper;
   if(low){const{addShopKeepers}=await import('../island/shopKeepers.js');addShopKeepers(petKeeper,[{x:lx,y:petFloor(),z:lz,yaw:Math.PI/2}],true,'pet_store_keeper_low');return;}
   const [{PirateGLB},{applyGear}]=await Promise.all([import('../pirateGLB.js'),import('../pirateGear.js')]);
-  const keeper=await PirateGLB.create({lod:'lo',v8Display:true});await applyGear(keeper,{outfit:'shirt',hat:'none',pants:'classic_pants',boots:'boots_classic'});
+  const keeper=await PirateGLB.create({lod:'lo',v8Display:true});keeper.worldLitWardrobe=true;await applyGear(keeper,{outfit:'shirt',hat:'none',pants:'classic_pants',boots:'boots_classic'});
   keeper.root.name='pet_store_keeper_desktop';keeper.root.position.set(lx,petFloor(),lz);keeper.root.rotation.y=Math.PI/2;keeper.root.scale.setScalar(1.1);keeper.mixer.setTime(.35);petKeeper.add(keeper.root);
  }
  async function loadPetBirds(){

@@ -1118,8 +1118,22 @@ export default {
         for (const [w, h, m] of list) { const pg = new THREE.PlaneGeometry(w, h); pg.applyMatrix4(m);
           pos.push(...pg.attributes.position.array); uv.push(...pg.attributes.uv.array); idx.push(...Array.from(pg.index.array, v => v + baseI)); baseI += pg.attributes.position.count; pg.dispose(); }
         const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); sg.setIndex(idx);
+        const font = '120px "Just Another Hand"', fonts = document.fonts;
+        const refresh = fonts?.load && !fonts.check?.(font);
         const tex = fortSignTex(title, sub); const sm = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); sm.name = 'fort_signs_' + key; near.add(sm);
-        document.fonts?.load?.('120px "Just Another Hand"').then(() => { const t2 = fortSignTex(title, sub); sm.material.map = t2; sm.material.needsUpdate = true; tex.dispose(); }).catch(() => {}); } }
+        if (!refresh) continue;
+        // Repaint a visible fallback only when the font arrives; the area can
+        // stream out before the promise settles, taking its private atlas.
+        let retired = false;
+        const retire = () => { retired = true; };
+        sg.addEventListener('dispose', retire);
+        fonts.load(font).then(() => {
+          if (retired) return;
+          const t2 = fortSignTex(title, sub);
+          sm.material.map = t2; sm.material.needsUpdate = true; tex.dispose();
+        }).catch(() => {}).finally(() => sg.removeEventListener('dispose', retire));
+      }
+    }
     // the flag mast: the pirate flag goes up when you RAISE THE COLOURS (today, local)
     const mast = new Kit(); W(mast, cyl(0.14, 0.18, 13, 6), C.WOOD_D, M(MAST.x, Y + 6.5, MAST.z)); W(mast, ball(0.28, 6, 4), C.GOLD, M(MAST.x, Y + 13.2, MAST.z), false); near.add(mast.build(MATS, OUT));
     const flag = new THREE.Group(); { const fm = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.85), pfpFlagMaterial()); fm.position.set(1.45, 0, 0); fm.name = 'fort_pfp_flag'; flag.add(fm); }   // [hilltop] the Pumpfun Pirates flag

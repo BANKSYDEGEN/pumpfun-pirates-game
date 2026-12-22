@@ -343,9 +343,13 @@ export function createStoragePanel(panel, callbacks) {
   input.oninput=()=>{if(!state||busy)return;confirming=false;render(true);};
   sort.onchange=()=>{
     if(!state||busy)return;confirming=false;
+    const entry=selected,draft=$('.hs-qty-input')?.value;
     setSort('storage',sort.value);
     try{localStorage.setItem('pfp_storage_sort_v1:'+String(state.who||'me').toLowerCase(),sort.value);}catch{}
     render(true);
+    // Reordering the same receipt does not create a new move draft.
+    const field=$('.hs-qty-input');
+    if(field&&selected===entry&&draft!=null){field.value=draft;preview();}
   };
   foot.addEventListener('input',e=>{if(e.target.matches('.hs-qty-input'))preview();});
 
