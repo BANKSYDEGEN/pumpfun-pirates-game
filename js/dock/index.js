@@ -4,7 +4,7 @@ import {createStory} from "./storyMissions.js";
 import { paintStandReach } from './paintStand.js';
 import { parkedPose } from './parkPose.js';
 import {ladderGrab,ladderReach} from '../ladderMotion.js';
-import { makeBoarding,climb,beginWetRopeMountDraw,wetRopeReleaseDraw,shipRailJump,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreBoardPose,rebaseShoreContact,planShoreJump,ropeMouthReach,ropeContactHeld,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX } from '../shipAccess.js';
+import { makeBoarding,climb,beginWetRopeMountDraw,wetRopeReleaseDraw,shipRailJump,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreBoardPose,rebaseShoreContact,planShoreJump,ropeMouthReach,ropeContactHeld,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX,ropeWaterLanding,ropeRoute } from '../shipAccess.js';
 import { applyShipCrewRoster, crewLodOf, createCrewRoomDisplay } from '../crew.js';
 import { crewGear } from '../crewLoadout.js';
 import { cleanRoster, changeRoster, rosterSeats } from '../shipCrewRoster.js';
@@ -128,7 +128,7 @@ const CSS = `
 #dk-acts button[disabled]{opacity:.75;background:rgba(22,22,22,.86);color:#ddd;border-color:#888}
 #dk-acts kbd{font:16px system-ui,sans-serif;background:#ffcd77;color:#161616;border-radius:5px;padding:1px 6px;margin-right:8px;vertical-align:3px}
 html.dk-touch #dk-acts kbd{display:none}
-html.pfp-onfoot #controls,html.pfp-onfoot #hint,html.pfp-onfoot #pvp-harbor:not(.hb-modal-open),html.pfp-onfoot .ehp,html.pfp-onfoot #pvp-boss-bar,html.pfp-canoe #controls,html.pfp-canoe #hint,html.pfp-canoe #pvp-harbor:not(.hb-modal-open),html.pfp-canoe #pvp-menu{display:none!important}
+html.pfp-onfoot #controls,html.pfp-onfoot #hint,html.pfp-onfoot #pvp-harbor:not(.hb-modal-open),html.pfp-onfoot .ehp,html.pfp-onfoot:not(.pfp-ondeck) #pvp-boss-bar,html.pfp-inhull #pvp-boss-bar,html.pfp-canoe #controls,html.pfp-canoe #hint,html.pfp-canoe #pvp-harbor:not(.hb-modal-open),html.pfp-canoe #pvp-menu{display:none!important}
 html.pfp-onfoot.dk-board #pvp-harbor{display:flex!important}
 #dk-board-x{position:fixed;right:14px;top:calc(var(--safe-t,0px) + 54px);z-index:9;display:none;font:22px 'Just Another Hand',cursive;padding:6px 14px 3px;border-radius:12px;border:2px solid #ffcd77;background:rgba(22,22,22,.86);color:#ffcd77}
 html.dk-board #dk-board-x{display:block}
@@ -332,17 +332,24 @@ export async function createDock(ctx) {
     const D=moored,B=D?.bridge,W=walker.w;
     if(!LADDERS_ON||!B||!onFoot||deckWalk||W.ride||W.rest||W.air||W.body?.air||W.jumpQ||houses?.inHouse||shipHull?.inHull||anyModalOpen())return null;
     return B.ladders.find(L=>{
-      const probe=wet&&W.swim?ropeExitX(D,L,world):L.R.x;
-      const [x,y,z]=D.surface.global(probe,L.R.y,L.R.z),reach=ROPE_BOTTOM_REACH*D.frame.scale;
-      if(!(pad?ladderReach(W,x,z,reach):ladderGrab(W,x,z,reach)))return false;
+      const [u,v]=D.surface.local(W.x,W.z),reach=ROPE_BOTTOM_REACH*D.frame.scale;
+      if(Math.abs(v-L.R.z)>ROPE_BOTTOM_REACH||L.side*u<Math.abs(L.R.x)-ROPE_BOTTOM_REACH)return false;
+      const old=ropeExitX(D,L,world),[ox,,oz]=D.surface.global(old,0,L.R.z);
+      const grab=pad?ladderReach:ladderGrab,[rx,,rz]=D.surface.global(L.R.x,L.R.y,L.R.z);
+      if(Math.hypot(W.x-ox,W.z-oz)>reach+.9||!grab(W,rx,rz,reach+.75))return false;
+      const landing=ropeWaterLanding(D,L,world);
+      if(!landing.valid)return false;
+      const [x,dock,z]=D.surface.global(landing.point.x,landing.point.y,L.R.z);
+      if(!grab(W,x,z,reach))return false;
       if(wet&&W.swim)return true;
-      const [bx,,bz]=D.surface.global(ropeExitX(D,L,world),0,L.R.z),dock=world.deckAt?.(bx,bz);
-      return Number.isFinite(dock)&&Math.abs(W.y-dock)<.46&&y-W.y>.72;
+      return landing.dry&&Math.abs(W.y-dock)<.46&&(L.R.y-landing.point.y)*(D.frame.scaleY??D.frame.scale)>.72;
     });
   }
   function stepOn(wet=false){
     const D=moored,W=walker.w,ladder=ropeFromBelow(wet);
     if(!ladder)return;
+    const landing=ropeWaterLanding(D,ladder,world);
+    if(!landing.valid)return;
     // Preserve wet contact before the ladder switches away from on-foot swim.
     // A quick turn back to the same rope starts where we last drew the
     // swimmer, not where the outgoing visual offset has just been undone.
@@ -356,18 +363,17 @@ export async function createDock(ctx) {
     crewF?.exit();petF?.exit();pillyF?.exit();onFoot=false;deckWalk=D;D.fromHelm=false;
     document.documentElement.classList.add('pfp-ondeck');
     D.surface.layer(W.y);
-    const a=ladder.R.clone();a.x=ropeExitX(D,ladder,world);
-    const ride=climb(D,W,pirate.object,[new THREE.Vector3(a.x,(W.y-D.frame.y)/(D.frame.scaleY??D.frame.scale),a.z),a,ladder.R,ladder.L],-ladder.side*Math.PI/2,null,{
-      manual:true,rope:true,faceCamera:!renderer.xr?.isPresenting,wetMountDraw,abort:()=>finishShipLadderToWater(D,W,D.frame.yaw+ladder.side*Math.PI/2,ladder)
+    const ride=climb(D,W,pirate.object,ropeRoute(D,ladder,landing),-ladder.side*Math.PI/2,null,{
+      manual:true,rope:true,faceCamera:!renderer.xr?.isPresenting,wetMountDraw,abort:()=>finishShipLadderToWater(D,W,D.frame.yaw+ladder.side*Math.PI/2,ladder,landing)
     });
     D.wetRopeLast=null;
     D.wetRopeMount=wetMountDraw&&ride?{ride,blend:wetMountDraw}:null;
   }
-  function finishShipLadderToWater(D,W,yaw=W.yaw,ladder=null){
+  function finishShipLadderToWater(D,W,yaw=W.yaw,ladder=null,landing=null){
     if(deckWalk!==D)return;
     let {x,z}=W;
     if(ladder){
-      const safe=ropeExitX(D,ladder,world),[u,v]=D.surface.local(x,z);
+      const safe=landing?.point.x??ropeExitX(D,ladder,world),[u,v]=D.surface.local(x,z);
       if(ladder.side*u<ladder.side*safe)[x,,z]=D.surface.global(safe,0,v);
       ropeSwimGuard={D,side:ladder.side,safe,expires:performance.now()+620};
     }
@@ -384,15 +390,10 @@ export async function createDock(ctx) {
   function descendShipLadder(D,dt){
     const W=walker.w,ladder=ropeFromAbove(D);
     if(!ropeContactHeld(D,ladder,dt))return;
-    const clear=ladder.R.clone(),exit=ladder.R.clone();
+    const landing=ropeWaterLanding(D,ladder,world);
+    if(!landing.valid)return;
     const ladderYaw=-ladder.side*Math.PI/2;
-    clear.x=ropeExitX(D,ladder,world);exit.x=clear.x;
-    const [x,,z]=D.surface.global(exit.x,0,exit.z),dry=world.deckAt?.(x,z);
-    // A rope fitted over a pier ends at its boards, not underneath them.
-    const wet=world.water(x,z);
-    const floor=Number.isFinite(dry)?dry:(Number.isFinite(wet)?wet-.56:-.56);
-    exit.y=Math.min(clear.y-.26,(floor-D.frame.y)/(D.frame.scaleY??D.frame.scale));
-    climb(D,W,pirate.object,[ladder.L,clear,exit],ladderYaw,()=>finishShipLadderToWater(D,W,D.frame.yaw-ladderYaw,ladder),{manual:true,down:true,rope:true,faceCamera:!renderer.xr?.isPresenting,jumpOffTop:true});
+    climb(D,W,pirate.object,ropeRoute(D,ladder,landing,true),ladderYaw,()=>finishShipLadderToWater(D,W,D.frame.yaw-ladderYaw,ladder,landing),{manual:true,down:true,rope:true,faceCamera:!renderer.xr?.isPresenting,jumpOffTop:true});
   }
   // Only the local captain edits this flag. A fresh explicit invitation from
   // the moored ship's own peer is required on the receiving client.
@@ -1721,7 +1722,7 @@ export async function createDock(ctx) {
     const trigger=buttons[0];
     try {
       const {openShipPaint}=await import('../shipPaintDialog.js');
-      if(game.state==='playing'&&!anyModalOpen()&&docking.berth?.id===berthId&&nearbyPaintStand(docking.berth))openShipPaint(trigger,{berth:true});
+      if(game.state==='playing'&&!anyModalOpen()&&docking.berth?.id===berthId&&nearbyPaintStand(docking.berth))openShipPaint(trigger,{berth:true,ship:P()?.mesh});
     }catch(e){console.warn('[ship paint stand]',e);toast('The paint stand could not open.');}
     finally{paintStandOpening=false;}
   }

@@ -1,5 +1,6 @@
 import { PAINT, PAINT_LABELS, PAINT_THEMES, freshPaint, loadPaint, savePaint, paintColors, loadAppliedPaint, writeAppliedPaint } from './shipPaint.js';
 
+import { standardPaintEligible } from './shipPaintLocal.js';
 import { walletSession } from './pvpSave.js';
 import { onLanguageChange, tr } from './i18n.js';
 
@@ -39,7 +40,7 @@ export function recolor(source, result, colors) {
 
 export const shipPaintOpen=()=>!!active;
 export function closeShipPaint(){active?.close();}
-export function openShipPaint(trigger,{berth=false}={}) {
+export function openShipPaint(trigger,{berth=false,ship=null}={}) {
   if(active) return;
   if(!style){
     style=document.createElement('link');style.rel='stylesheet';
@@ -48,16 +49,22 @@ export function openShipPaint(trigger,{berth=false}={}) {
   }
   let storage; try {storage=localStorage;}catch{}
   const wallet=walletSession()?.wallet;
+  // Match the renderer's existing gate; this describes what the current ship
+  // will show without changing which preset is saved or how paint is applied.
+  const lockCopy=!berth||!ship?'':ship.userData?.teamHex!=null?'Team colors stay in use. This saves paint for your standard ship.':
+    standardPaintEligible(ship)?'':ship.userData?.skinId&&ship.userData.skinId!=='classic'?
+    'Special skins keep their own paint. This saves paint for your standard ship.':
+    'This ship doesn’t show standard paint. Your standard colors can still be saved.';
   let draft=loadPaint(storage,wallet,loadAppliedPaint(wallet,storage)||freshPaint()), angle=0, raf=0, alive=true;
   const sources=new Map();
-  const el=document.createElement('dialog');el.className='ship-paint';el.setAttribute('aria-labelledby','paint-heading');el.setAttribute('aria-describedby','paint-about');
+  const el=document.createElement('dialog');el.className='ship-paint';el.setAttribute('aria-labelledby','paint-heading');el.setAttribute('aria-describedby',lockCopy?'paint-about paint-fit':'paint-about');
   el.innerHTML=`<header><div><small>THE SHIPWRIGHT’S WORKBENCH</small><h2 id="paint-heading">${berth?'Berth shipwright':'Design a ship skin'}</h2></div><button type="button" class="paint-close" aria-label="Close ship designer">✕</button></header>
     ${berth?`<div class="paint-views" role="tablist" aria-label="Berth shipwright"><button type="button" id="berth-tab-paint" data-section="paint" role="tab" aria-selected="true" aria-controls="berth-paint-panel">Paint</button><button type="button" id="berth-tab-upgrades" data-section="upgrades" role="tab" aria-selected="false" aria-controls="berth-upgrades-panel" tabindex="-1">Upgrades</button></div>`:''}
     <div class="paint-layout" id="berth-paint-panel"${berth?' role="tabpanel" aria-labelledby="berth-tab-paint"':''}><section class="paint-stage" aria-label="Ship preview"><div class="paint-waterline"></div>
     <canvas role="img" aria-label="Preview of a customized pirate ship"></canvas><p class="paint-loading" role="status">Preparing the ship preview…</p>
     <div class="paint-angles" aria-label="Preview angles">${views.map((x,i)=>`<button type="button" data-angle="${i}">${x.name}</button>`).join('')}</div></section>
     <section class="paint-tools" aria-label="Paint controls">
-    <p id="paint-about"><b>Free standard ship paint.</b> Only you see these colors, on this device. Special skins keep their own paint. Preview shows a sample hull.</p>
+    <p id="paint-about"><b>Free standard ship paint.</b> Only you see these colors, on this device. Special skins keep their own paint. Preview shows a sample hull.</p>${lockCopy?'<p id="paint-fit" data-paint-fit></p>':''}
     <div class="paint-themes" aria-label="Starter designs">${Object.keys(PAINT_THEMES).map(s=>`<button type="button" data-theme="${s}">${s}</button>`).join('')}</div>
     ${keys.map(k=>`<fieldset><legend>${PAINT_LABELS[k]} <span data-label="${k}"></span></legend><div class="paint-colors">${PAINT[k].map(c=>`<button type="button" data-area="${k}" data-color="${c.id}" style="--paint-chip:${c.hex}" aria-label="${PAINT_LABELS[k]}: ${c.label}" title="${c.label}"></button>`).join('')}</div></fieldset>`).join('')}
     </section></div>${berth?`<div id="berth-upgrades-panel" class="paint-upgrades" role="tabpanel" tabindex="0" aria-labelledby="berth-tab-upgrades" hidden><h3>Upgrade planner</h3><p class="paint-plan-note">Preview your current and next upgrades here. Upgrades are still handled at the Harbor Upgrade Shop. Installing with parts at the berth isn’t available yet.</p><div class="paint-tracks" role="status">Reading your ship’s upgrades…</div></div>`:''}<footer><div class="paint-commands"><button type="button" data-reset>Use original colors</button><button type="button" data-save>Save draft</button><button type="button" class="paint-save" data-apply>Apply paint</button></div><span class="paint-status" role="status"></span></footer>`;
@@ -107,6 +114,11 @@ export function openShipPaint(trigger,{berth=false}={}) {
     }).catch(()=>{if(alive&&request===planRequest){plan=null;localizeBerth();}});
   }
   function localizeBerth(){
+    if(lockCopy){
+      query('[data-paint-fit]').textContent=tr(lockCopy);
+      query('[data-apply]').textContent=tr('Save for standard ship');
+      query('[data-reset]').textContent=tr('Reset standard colors');
+    }
     query('#paint-heading').textContent=tr('Berth shipwright');
     query('.paint-views').setAttribute('aria-label',tr('Berth shipwright'));
     query('#berth-tab-paint').textContent=tr('Paint');

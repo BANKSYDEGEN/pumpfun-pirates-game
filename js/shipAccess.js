@@ -1,6 +1,8 @@
 import {forwardLadderWalk,ladderAxis,ladderDrive} from './ladderMotion.js';
 import { chartDeskLayout, CHART_STOOL_TOP } from './chartDesk.js';
 import { joineryMap } from './quartersFinish.js';
+import { createShipSwimHull } from './dock/shipSwimHull.js';
+import { floorAt } from './onfoot/physics.js';
 function weatheredBoards(m){
   m.customProgramCacheKey=()=> 'boarding-rungs-teak-v1';
   m.onBeforeCompile=s=>{
@@ -570,6 +572,60 @@ export function ropeExitX(D,L,world){
     if(Number.isFinite(world.deckAt?.(x,zz))&&!world.blocked?.(x,zz))return L.side*q;
   }
   return L.side*min;
+}
+
+// Keep the swimmer outside the real hull, not beyond an estimated maximum
+// beam. At the lip and along the rope the climbing pose follows the rungs.
+const ropeHull=createShipSwimHull();
+function measureRopeHull(D,L){
+  const [x,,z]=D.surface.global(L.R.x,L.R.y,L.R.z);
+  ropeHull.prepare({mesh:D.mesh,alive:true},null,x,z);
+}
+export function ropeWaterLanding(D,L,world){
+  const {R,side}=L,S=D.surface,F=D.frame,sy=F.scaleY??F.scale;
+  const old=ropeExitX(D,L,world),limit=Math.abs(old);
+  measureRopeHull(D,L);
+  const test=u=>{
+    const [x,,z]=S.global(side*u,0,R.z),dry=world.deckAt?.(x,z);
+    const f=floorAt(world,x,z);
+    const y=Number.isFinite(dry)?dry:f.floor;
+    const authoredDry=Number.isFinite(dry)&&Math.abs(f.floor-dry)<.22;
+    const valid=Number.isFinite(y)&&!world.blocked?.(x,z)&&
+      !ropeHull.blocked(x,y,z)&&!ropeHull.blocked(x,y+.08,z);
+    return {point:new T.Vector3(side*u,(y-F.y)/sy,R.z),
+      dry:authoredDry,valid:valid&&(authoredDry||f.swim||f.depth>.16)};
+  };
+  const [oldX,,oldZ]=S.global(old,0,R.z), wantsDry=Number.isFinite(world.deckAt?.(oldX,oldZ));
+  let nearest=null;
+  // If reachable, keep a legitimate pier. Otherwise release as soon as
+  // there is room for the whole body to swim without hitting the hull.
+  for(let u=Math.abs(R.x)+.24/F.scale;u<limit;u+=.045/F.scale){
+    const sample=test(u);
+    if(!sample.valid)continue;
+    if(sample.dry)return sample;
+    nearest ||= sample;
+    if(!wantsDry)return nearest;
+  }
+  const fallback=test(limit);
+  if(fallback.valid&&fallback.dry)return fallback;
+  return nearest??fallback;
+}
+export function ropeRoute(D,L,landing,down=false){
+  const {R,side,rung}=L,F=D.frame,S=D.surface,sy=F.scaleY??F.scale;
+  measureRopeHull(D,L);
+  const fit=(y)=>{
+    const grip=Math.max(rung.bottom,Math.min(rung.top,y+1.24/sy));
+    const x=ropeRungX(R,side,grip,rung.bottom);
+    for(const d of [.36,.41,.46,.51,.56]){
+      const p=new T.Vector3(x+side*d/F.scale,y,R.z);
+      if(!ropeHull.blocked(...S.global(p.x,p.y,p.z)))return p;
+    }
+    return new T.Vector3(side*Math.max(Math.abs(landing.point.x),Math.abs(x)+.56/F.scale),y,R.z);
+  };
+  const high=fit(R.y-.14/sy);
+  const low=fit(Math.min(high.y-.26/sy,Math.max(rung.bottom+.05/sy,landing.point.y+.13/sy)));
+  const end=landing.point.clone();if(!landing.dry)end.y=low.y;
+  return down?[L.L,high,low,end]:[low,high,L.L];
 }
 
 // Check the actual boarding mouth and travel intent. The standard generic

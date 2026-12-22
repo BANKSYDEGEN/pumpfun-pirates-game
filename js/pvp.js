@@ -619,9 +619,32 @@ export function createPvp(K) {
     bossBar();
   }
   function bossBar() {
-    let b = boss.bar; const show = bossAlive() && (where === 'harbor' || (spec.on && spec.harbor));
-    if (show && !b) { b = boss.bar = document.createElement('div'); b.id = 'pvp-boss-bar'; b.innerHTML = '<span>☠ THE COMMODORE</span><i><b></b></i>'; document.body.appendChild(b); }
-    if (b) { b.hidden = !show; if (show) b.querySelector('b').style.width = `${Math.max(0, boss.e.hp / boss.e.maxHp) * 100}%`; }
+    let b = boss.bar; const show = bossAlive() && (where === 'harbor' || (spec.on && spec.harbor)) &&
+      (!K.dock?.deckWalking || K.dock.crewAttentionMode?.() === 'deck'); // the cabin and roof share X/Z; use the actual supported layer
+    if (show && !b) {
+      b = boss.bar = document.createElement('div'); b.id = 'pvp-boss-bar';
+      b.innerHTML = '<div class="boss-status"><span>☠ THE COMMODORE</span><span class="boss-hp"></span></div><i role="meter" aria-label="Commodore hull health" aria-valuemin="0"><b></b></i>';
+      document.body.appendChild(b);
+    }
+    if (b) {
+      b.hidden = !show;
+      if (show) {
+        // Display the existing local/synchronized health; never infer damage.
+        const { hp: raw, maxHp: rawMax } = boss.e;
+        if (!Object.is(b.hp, raw) || !Object.is(b.maxHp, rawMax) || !b.healthDrawn) {
+          b.hp = raw; b.maxHp = rawMax; b.healthDrawn = true;
+          const max = Number.isFinite(rawMax) ? Math.max(0, Math.ceil(rawMax)) : 0;
+          const hp = max && Number.isFinite(raw) ? Math.ceil(Math.min(rawMax, Math.max(0, raw))) : null;
+          const meter = b.querySelector('i');
+          meter.hidden = hp === null;
+          if (hp !== null) {
+            meter.setAttribute('aria-valuenow', String(hp)); meter.setAttribute('aria-valuemax', String(max));
+            meter.querySelector('b').style.width = `${Math.min(100, Math.max(0, raw / rawMax * 100))}%`;
+          }
+          b.querySelector('.boss-hp').textContent = hp === null ? '— HP' : `${hp.toLocaleString()} / ${max.toLocaleString()} HP`;
+        }
+      }
+    }
     const bw = !!globalThis.PFP_STORY_BLACKWAKE?.(); for (const e of bots.values()) if (e.harborBoss && e.alive && !!e.bw !== bw) blackwakeFlag(e, bw);
     if (b && !!b.bw !== bw) { b.bw = bw; const sp = b.querySelector('span'); if (sp) sp.textContent = bw ? '☠ THE COMMODORE · BLACKWAKE' : '☠ THE COMMODORE'; }
   }
