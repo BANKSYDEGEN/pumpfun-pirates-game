@@ -2924,3 +2924,9 @@ html:is(.pfp-pad,.pfp-console,.pfp-desktop):is(.pfp-onfoot,.pfp-canoe) body #dk-
 .plaza-panel[data-leaderboards] .pz-list li:nth-child(1){background:#b99b5126}
 .plaza-panel[data-leaderboards] .pz-list li:nth-child(2){background:#abbccd24}
 .plaza-panel[data-leaderboards] .pz-list li:nth-child(3){background:#a76c4826}
+
+/* XR exits to browser UI; the note never intercepts a menu click. */
+#pv-return:not([hidden]){position:fixed;z-index:85;left:50%;top:calc(64px + var(--safe-t,0px));transform:translateX(-50%);max-width:calc(100vw - 24px);width:max-content;text-align:center;pointer-events:none;color:#f5e3b7;font:700 13px system-ui,sans-serif}
+#pv-return p:not([hidden]):not(:empty){margin:4px 0;padding:7px 12px;border:1px solid #997847;border-radius:8px;background:#101a26}
+#pv-return button:not([hidden]){margin:0;min-height:44px;pointer-events:auto;font:700 14px system-ui,sans-serif;color:#ffe5a4;background:#172637;border:1px solid #c09a5a}
+#pv-return button:focus-visible{outline:2px solid #ffe5a4;outline-offset:3px}

@@ -1,4 +1,4 @@
-import {ladderAxis,ladderDrive} from './ladderMotion.js';
+import {forwardLadderWalk,ladderAxis,ladderDrive} from './ladderMotion.js';
 import { chartDeskLayout, CHART_STOOL_TOP } from './chartDesk.js';
 import { joineryMap } from './quartersFinish.js';
 function weatheredBoards(m){
@@ -531,8 +531,8 @@ export function ropeMouthReach(D,W,ladder,{dpad=false}={}){
   if(Math.abs(z-L.z)>lane||inset<-.13||inset>.075||Math.abs(W.y-(F.y+L.y*sy))>.33*sy)return false;
   const theta=(W.camYaw??W.yaw??0)-F.yaw;
   if(Math.sin(theta)*side<.63)return false;
+  if(!dpad&&!forwardLadderWalk(W,true))return false;
   const f=dpad?1:ladderAxis(W);
-  if(f<.22)return false;
   const k=W.keys||{},j=W.joy;
   const lateral=dpad?0:j?.on&&Math.hypot(j.x||0,j.y||0)>.12?j.x||0:+!!(k.KeyD||k.ArrowRight)-+!!(k.KeyA||k.ArrowLeft);
   return (Math.sin(theta)*f-Math.cos(theta)*lateral)*side/Math.hypot(f,lateral)>=.65;

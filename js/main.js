@@ -570,8 +570,9 @@ if (!V4?.ready) crewV4P.then(crew => {
 let shipDressRev=0;
 addEventListener('pfp-gear', () => { shipDressRev++;try {
   if (!player?.mesh?.userData.harborModel) {
-    clearStandardShipPaint(player?.mesh);
-    applyShipGear(player?.mesh, getLocalGear()); applyMyShipPaint(player?.mesh);
+    // Profile sync may repeat the title's existing flag/figure. Keep its
+    // painted maps unless the normalized ship gear binding actually changes.
+    applyShipGear(player?.mesh, getLocalGear(), clearStandardShipPaint); applyMyShipPaint(player?.mesh);
   }
 } catch {} });
 addEventListener('pfp-ship-paint',e => { shipDressRev++;const applied=applyMyShipPaint(player?.mesh);if(e.detail&&typeof e.detail==='object')e.detail.applied=applied; });

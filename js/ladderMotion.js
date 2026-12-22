@@ -1,3 +1,4 @@
+import {held} from './keybinds.js';
 // One signed movement axis shared by ship ladders: +up, -down, idle holds the rung.
 export function ladderAxis(w){
   if(w?.joy?.on&&Math.hypot(w.joy.x||0,w.joy.y||0)>.12){
@@ -7,6 +8,17 @@ export function ladderAxis(w){
   const k=w?.keys||{};
   return +(!!(k.KeyW||k.ArrowUp))-(!!(k.KeyS||k.ArrowDown));
 }
+// Auto-entry requires walking, not running. A little stick drift is fine;
+// the top of a ladder must not turn a strafe into a descent.
+export function forwardLadderWalk(w, straight=false){
+  const k=w.keys||{},j=w.joy, m=j?.on?Math.hypot(j.x||0,j.y||0):0;
+  const forward=ladderAxis(w);
+  if(forward<.22||(m>.12?m>.88:held('sprint',k)))return false;
+  if(!straight)return true;
+  const lateral=m>.12?(j.x||0):+!!(k.KeyD||k.ArrowRight)-+!!(k.KeyA||k.ArrowLeft);
+  return Math.abs(lateral)<=forward*.45;
+}
+
 export function ladderStep(w,direction){
   const tracked=w?.vrClimbStrength??w?.xrClimb;
   return ladderAxis(w)||(w?.eyeView&&w.ridePose==='ladder'&&tracked>.04?direction*Math.min(1,tracked):0);

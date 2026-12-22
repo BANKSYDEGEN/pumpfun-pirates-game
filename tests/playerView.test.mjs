@@ -22,7 +22,7 @@ function setup(){
     e.querySelectorAll=sel=>sel==='i'?(e.id==='tps-x'?['d','t','b','l','r']:['','','','']).map(className=>Object.assign(new El('i',doc),{className})):[];
     return e;
   };
-  for(const id of ['status','toggle','vr','dot','options','fov','sens','key','help','fov-value','sens-value','sea','station','deck','fade']){
+  for(const id of ['status','toggle','vr','dot','options','fov','sens','key','help','fov-value','sens-value','sea','station','deck','fade','return','return-button','return-note','return-status','availability']){
     const el=doc.createElement('button');el.id='pv-'+id;
   }
   globalThis.localStorage={getItem(){return null;},setItem(){}};
@@ -553,4 +553,53 @@ test('docked first person owns the separate Exit Helm action and keeps the sea o
   display();assert.equal(onLeave,null);
   assert.equal(view.padLeaveHelm(),false);
   d.deckWalking=false;display();assert.equal(onLeave(),true);assert.equal(called,2);
+});
+
+
+test('flat inventory, island shop and map stop real simulated session once; only a fresh gesture returns',async()=>{
+  const {ctx,doc,p,d}=setup(); let starts=0, stops=0, denied=false, blocking=false, watched=false;
+  ctx.blocked=()=>blocking;ctx.spectating=()=>watched;
+  ctx.resume=()=>{ctx.game.state='playing';};ctx.resize=()=>{};
+  ctx.renderer.xr={getReferenceSpace:()=>new EventTarget(),setReferenceSpaceType(){},setFramebufferScaleFactor(){},setFoveation(){},async setSession(){}};
+  Object.defineProperty(globalThis,'isSecureContext',{value:true,configurable:true});
+  Object.defineProperty(navigator,'xr',{configurable:true,value:{
+    isSessionSupported:async()=>true,
+    requestSession:async()=>{
+      starts++;if(denied)throw Error('test blocked');
+      const session=new EventTarget();session.end=async()=>{stops++;session.dispatchEvent(new Event('end'));};return session;
+    },
+  }});
+  try{
+    const inv=doc.createElement('div'),shop=doc.createElement('div'); inv.id='inv-panel';shop.id='island-shop';shop.classList.add('hidden');
+    const vr=doc.getElementById('pv-vr'), card=doc.getElementById('pv-return'), button=doc.getElementById('pv-return-button'), note=doc.getElementById('pv-return-note');
+    const flush=()=>new Promise(setImmediate),view=createPlayerView(ctx);
+    for(let i=0;i<15 && vr.disabled;i++)await flush();
+    assert.equal(vr.disabled,false);
+    ctx.game.state='paused';await vr.onclick();assert.equal(starts,1);assert.equal(ctx.game.state,'playing');
+    const cases=[
+      ()=>{inv.classList.add('on');return ()=>inv.classList.remove('on');},
+      ()=>{shop.classList.remove('hidden');return ()=>shop.classList.add('hidden');},
+      ()=>{doc.documentElement.classList.add('isle-map-open');return ()=>doc.documentElement.classList.remove('isle-map-open');}
+    ];
+    for(const [index,open] of cases.entries()){
+      const close=open();view.begin(.016);view.begin(.016);await flush();view.begin(.016);
+      assert.equal(stops,index+1);assert.equal(starts,index+1);assert.equal(view.immersive,false);
+      assert.equal(note.hidden,false);assert.equal(button.hidden,true);
+      await button.onclick({isTrusted:true});assert.equal(starts,index+1);
+      close();view.begin(.016);assert.equal(card.hidden,false);assert.equal(button.hidden,false);
+      await button.onclick({isTrusted:false});assert.equal(starts,index+1);
+      blocking=true;await button.onclick({isTrusted:true});blocking=false;
+      d.viewSuspended=true;await button.onclick({isTrusted:true});d.viewSuspended=false;
+      assert.equal(starts,index+1);
+      await button.onclick({isTrusted:true});view.begin(.016);
+      assert.equal(starts,index+2);assert.equal(view.immersive,true);assert.equal(card.hidden,true);
+    }
+    const closeOther=cases[0]();view.begin(.016);await flush();closeOther();view.begin(.016);
+    denied=true;await button.onclick({isTrusted:true});assert.match(doc.getElementById('pv-return-status').textContent,/could not enter VR/i);
+    assert.equal(view.immersive,false);assert.equal(button.hidden,false);
+    watched=true;await button.onclick({isTrusted:true});view.begin(.016);assert.equal(card.hidden,true);assert.equal(starts,5);
+    watched=false;p.alive=false;view.begin(.016);assert.equal(card.hidden,true);
+  }finally{
+    delete navigator.xr;delete globalThis.isSecureContext;
+  }
 });

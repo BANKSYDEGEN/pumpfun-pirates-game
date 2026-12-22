@@ -267,12 +267,31 @@ export function createPlayerView(ctx) {
   const xrApi=navigator.xr, vrHelp=get('pv-help'), availability=get('pv-availability');
   const vrCard=availability?.closest('.settings-vr');
   const unavailable='Open the game in a WebXR-compatible headset browser to play in VR.';
-  let vrCheck=0;
+  const returnCard=get('pv-return'), returnButton=get('pv-return-button'), returnNote=get('pv-return-note');
+  let vrCheck=0, vrState='checking', returnArmed=false;
+  const flatMenu=()=>{
+    const shop=get('island-shop');
+    return get('inv-panel')?.classList.contains('on') ||
+      document.documentElement.classList.contains('isle-map-open') ||
+      (shop && !shop.classList.contains('hidden')) || game.state==='shop';
+  };
+  function returnUi(flat=false) {
+    if(!returnCard||!returnButton||!returnNote)return;
+    if(game.state==='title'||game.state==='over'||!player()?.alive||spectating())returnArmed=false;
+    const eligible=returnArmed&&!xr()&&!pending&&vrState==='ready';
+    const note=eligible&&flat;
+    const ready=eligible&&!flat&&canControl()&&!dock()?.viewSuspended&&!dock()?.posed&&!dock()?.walker?.w?.down;
+    returnCard.hidden=!(note||ready);
+    returnNote.hidden=!note;
+    returnButton.hidden=!ready;
+  }
   function showVr(state,message){
+    vrState=state;
     if(availability)availability.textContent=message;
     if(vrCard)vrCard.dataset.vr=state;
     enter.disabled=state!=='ready'||pending||xr();
-    vrHelp.hidden=state!=='ready';
+    if(vrHelp)vrHelp.hidden=state!=='ready';
+    returnUi(returnArmed&&flatMenu());
   }
   async function checkVr(){
     const check=++vrCheck;
@@ -288,7 +307,7 @@ export function createPlayerView(ctx) {
       if(!vr){
         const {createHeadset}=await import('./headset.js');
         if(check!==vrCheck)return;
-        vr=createHeadset(ctx,()=>{clearWalker();mode='';stations.reset();motion.reset();ctx.resize();},stations);
+        vr=createHeadset(ctx,()=>{clearWalker();mode='';stations.reset();motion.reset();ctx.resize();enter.disabled=vrState!=='ready'||pending;returnUi(returnArmed&&flatMenu());},stations);
       }
       showVr('ready','Headset ready. Enter VR while playing (not while spectating).');
     }catch{
@@ -297,19 +316,32 @@ export function createPlayerView(ctx) {
   }
   xrApi?.addEventListener?.('devicechange',checkVr);
   checkVr();
-  enter.onclick=async()=>{
-    if(!vr||pending||xr())return;
-    if(spectating()||!player()?.alive||game.state!=='paused'){status.textContent='Join a game to enter VR.';return;}
-    pending=true;enter.disabled=true;status.textContent='Connecting headset…';unlock();
+  async function connectVr(fromMenuReturn, event){
+    if(!vr||vrState!=='ready'||pending||xr())return;
+    const message=fromMenuReturn?get('pv-return-status'):status;
+    const d=dock();
+    if(fromMenuReturn){
+      if(event?.isTrusted!==true||!returnArmed||flatMenu()||!canControl()||d?.viewSuspended||d?.posed||d?.walker?.w?.down)return;
+    }else if(spectating()||!player()?.alive||game.state!=='paused'){
+      status.textContent='Join a game to enter VR.';return;
+    }
+    pending=true;enter.disabled=true;if(returnButton)returnButton.disabled=true;
+    message.textContent='Connecting headset…';unlock();
     try {
       await vr.start();
+      returnArmed=false;
       if (game.state==='paused')ctx.resume();
-      status.textContent='';
+      message.textContent='';
     }catch(err){
-      status.textContent='Could not enter VR. Check headset permissions and try again.';
+      message.textContent='Could not enter VR. Try again or check headset permissions.';
       console.warn('[view] VR session unavailable',err);
-    }finally{pending=false;enter.disabled=vrCard?.dataset.vr!=='ready';}
-  };
+    }finally{
+      pending=false;enter.disabled=vrState!=='ready'||xr();if(returnButton)returnButton.disabled=false;
+      returnUi(returnArmed&&flatMenu());
+    }
+  }
+  enter.onclick=()=>connectVr(false);
+  if(returnButton)returnButton.onclick=event=>connectVr(true,event);
   function begin(dt,frame){
     const d=dock(), w=d?.walker?.w;
     dtView=dt;
@@ -319,7 +351,9 @@ export function createPlayerView(ctx) {
     if(!desired&&play()&&!d?.viewSuspended)useDistance(d,viewMode(d));
     // Only the captain's physical cabin supplies a fitted resting eye in flat-screen view.
     const cabinEye=opts.first&&!xr()&&d?.ownCabinRestEye;
-    const next=desired&&play()&&!blocked()&&!d?.viewSuspended&&(!d?.posed||cabinEye)&&!w?.down;
+    const flat=(xr()||returnArmed)&&flatMenu();
+    const next=desired&&play()&&!blocked()&&!(xr()&&flat)&&!d?.viewSuspended&&(!d?.posed||cabinEye)&&!w?.down;
+    returnUi(flat);
     active=!!next;
     d?.viewSetDockHelm?.(active && !xr() && d.docking?.mode==='docked' && viewMode(d)==='helm' ? leaveDockWheel : null);
     if(!active){
@@ -329,7 +363,10 @@ export function createPlayerView(ctx) {
       if(reticle.dataset.armed)delete reticle.dataset.armed;
       if(ownLock||drag)unlock();
       clearWalker();mode='';lastBody=null;reticle.hidden=true;
-      if(xr()&&!pending)vr.stop();
+      if(xr()&&!pending){
+        if(flat&&!ctx.disabled()&&!spectating()&&player()?.alive&&!d?.viewSuspended&&!w?.down)returnArmed=true;
+        vr.stop();
+      }
       return;
     }
     const m=viewMode(d), isWalker=m==='foot'||m==='deck';

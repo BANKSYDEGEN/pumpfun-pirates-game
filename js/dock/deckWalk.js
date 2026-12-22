@@ -1,6 +1,5 @@
-import {ladderAxis,ladderDrive,ladderLook} from '../ladderMotion.js';
+import {forwardLadderWalk,ladderAxis,ladderDrive,ladderLook} from '../ladderMotion.js';
 import {moveDir} from './ladders.js';
-import {held} from '../keybinds.js';
 import {FOOT_JUMP} from '../onfoot/physics.js';
 import { cabinLayer,inHold,holdStairLayer,cargoFloor,cargoAt } from '../shipAccess.js';
 // A ship-local walking surface for Fleet geometry. Collision operates in
@@ -325,10 +324,7 @@ export function mountDeckSurface(meta,frame,w,seats){
   function lookoutCanMount(w,down){
     if(lookoutNear(w)!==(down?'lookoutDown':'lookoutUp')||
       w.jumpQ||w.air||w.slide||w.crouch||w.body?.jumpBuffer>0)return false;
-    // Match Walker's run input: Shift/rebind on keys, outside the
-    // walking ring on pad/touch. Neither runs onto a ladder automatically.
-    const joy=w.joy?.on?Math.hypot(w.joy.x||0,w.joy.y||0):0;
-    if((joy>.12?joy>.88:held('sprint',w.keys||{}))||ladderAxis(w)<.22)return false;
+    if(!forwardLadderWalk(w,down))return false;
     const look=ladderLook(w);
     if(look&&look!==(down?-1:1))return false;
     const L=deck.lookout, gate=L.path[down?2:0], rail=L.path[1];

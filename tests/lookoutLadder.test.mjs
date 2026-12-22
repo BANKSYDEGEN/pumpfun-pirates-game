@@ -63,5 +63,8 @@ for(const scale of [.6,1,2])for(const yaw of [-2.5,.75,2.4]){
  put(0,a.z-.18,a.y,0,{}, {on:true,x:.63,y:-.42});assert.ok(!s.lookoutCanMount(w,false),'analog sideways stays on deck');
  put(0,c.z+.23,c.y,Math.PI);assert.ok(s.lookoutCanMount(w,true),'top forward descent preserved');
  put(0,c.z+.23,c.y,Math.PI,{KeyW:true,ShiftLeft:true});assert.ok(!s.lookoutCanMount(w,true),'top sprint stays off rungs');
+ put(0,c.z+.23,c.y,Math.PI,{KeyW:true,KeyA:true});assert.ok(!s.lookoutCanMount(w,true),'top diagonal strafe stays on platform');
+ put(0,c.z+.23,c.y,Math.PI,{}, {on:true,x:.40,y:-.52});assert.ok(!s.lookoutCanMount(w,true),'top lateral stick stays on platform');
+ put(0,c.z+.23,c.y,Math.PI,{}, {on:true,x:.12,y:-.65},{pitch:.61});assert.ok(s.lookoutCanMount(w,true),'deliberate walk looking down keeps descent');
  put(0,c.z+.23,c.y,Math.PI*.5);assert.ok(!s.lookoutCanMount(w,true),'top tangential stays off rungs');
 }

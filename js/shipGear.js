@@ -234,9 +234,10 @@ export function seatFigure(body, m, u) {
   m.rotation.x = Math.atan(sl); m.position.z = mz + sl * (m.position.y - my) + Math.max(...keep) - EMBED * sc; m.userData.seat = { sl: +sl.toFixed(3), res: res.map((r) => +r.toFixed(2)) };
   if (u.key) _seats.set(key, [m.rotation.x, m.position.z, m.userData.seat, m.position.y, m.scale.x]);
 }
-export function applyShipGear(ship, gear) {
+export function applyShipGear(ship, gear, beforeChange = null) {
   if (!ship?.userData) return; const u = ship.userData, fl = SHIP_FLAGS.includes(gear?.flag) ? gear.flag : null, fg = SHIP_FIGURES.includes(gear?.figure) ? gear.figure : null;
-  const key = (fl || '') + '|' + (fg || ''); if (u.shipGearKey === key) return; u.shipGearKey = key;
+  const key = (fl || '') + '|' + (fg || ''); if (u.shipGearKey === key) return;
+  beforeChange?.(ship); u.shipGearKey = key;
   try {
     const F = u.flag; if (F?.children?.length >= 2) {
       const C = F.children; if (!F.userData.mats0) F.userData.mats0 = [C[0].userData.teamOrig || C[0].material, C[1].userData.teamOrig || C[1].material];
