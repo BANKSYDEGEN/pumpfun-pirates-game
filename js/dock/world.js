@@ -1,3 +1,4 @@
+import {SUMMIT,summitOutletCurrent} from '../island/summit.js';
 import { setWalkFrame } from '../island/libTex.js';
 import { lagoonTreasureAt } from './deepTreasure.js';
 import { SAIL_ALL, inSailSea } from './canoe.js';
@@ -431,21 +432,29 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const canoeHydro=createCanoeHydro({FM,toF,foot,water,deckAt,
     isLighthouse:(x,z)=>!!lighthouse?.surface(x,z,lhLayer),restoreLayer:()=>lhLayer});
   const riverCurrent = createRiverCurrent(FM.MAP_PATHS().river, FM.LAKE, FM.FOOT_SWIM.depth);
-  function current(x, z, feetY, out) {
-    out.x = out.z = 0;
-    if (!foot.waterAt || (deckAt(x,z) !== null && underRoof(x,z,feetY) === null) || lighthouse?.surface(x,z,feetY)) return out;
-    const [fx,fz]=toF(x,z), s=foot.waterAt(fx,fz), tag=FM.WATER_KIND;
-    if (s === null || tag?.k !== 'river' || tag.mouth) return out;
+  function current(x, z, feetY, out, outletOnly=false) {
+    out.x = out.z = 0;out.spill=false;
+    const [fx,fz]=toF(x,z), outlet=fx>=-215&&fx<=-197&&fz>=-226&&fz<=SUMMIT.lipZ;
+    if ((outletOnly&&!outlet)||!foot.waterAt||
+        (deckAt(x,z) !== null && underRoof(x,z,feetY) === null) || lighthouse?.surface(x,z,feetY)) return out;
+    const s=foot.waterAt(fx,fz), tag=FM.WATER_KIND;
+    const flume=outlet&&tag?.k==='lake';
+    if (s===null||(!flume&&(outletOnly||tag?.k!=='river'||tag.mouth))) return out;
     // Resolve deck/bridge height at the swimmer's layer without affecting later probes.
     let bottom;
     foot.setLayer?.(feetY);
     try { bottom=foot.groundAt(fx,fz); } finally { foot.setLayer?.(lhLayer); }
-    riverCurrent(fx,fz,s-bottom,out);
+    if(flume)summitOutletCurrent(fx,fz,s-bottom,out);
+    else riverCurrent(fx,fz,s-bottom,out);
     // The existing rigid rotation maps a foot-space direction back to Harbor space.
     const dx=out.x,dz=out.z;
     out.x=(b[0]-a[0])*dx+(b[1]-a[1])*dz;
     out.z=(c[0]-a[0])*dx+(c[1]-a[1])*dz;
     return out;
+  }
+  function summitSpillEdge(x,z) {
+    const [fx,fz]=toF(x,z);
+    return fz>SUMMIT.lipZ&&fz<SUMMIT.lipZ+.30&&Math.abs(fx-SUMMIT.lipX)<2.65;
   }
   function stand(x, z) { const g = ground(x, z), s = water(x, z); return s !== null && s - g > FM.FOOT_SWIM.depth ? s - FM.FOOT_SWIM.float : g; }
   function blocked(x, z, px, pz) {
@@ -618,7 +627,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;
     },
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, stairContact, water, canoeHydro, current, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, stairContact, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
 }
 
 // Extend the lazy bootstrap only around active neighborhoods, not across the island.

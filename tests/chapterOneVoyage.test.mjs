@@ -295,6 +295,23 @@ for(let n=18;n<route.length-1;n++){
  }
  assert.equal(read().at,n+1)
 }
+// Real production cave landmarks are distinct: the actor/puzzle is about
+// 17 m from the entrance. The old fixture used identical positions.
+who='tallow-cave'
+const mouth={id:'cave',x:980,z:330},inner={id:'skull_idol_altar',x:980,z:348.4}
+settings.world.footInteract.unshift(mouth,inner)
+settings.layout.FM.SKULL={y:1}
+const caveAt=route.findIndex(r=>r[0]==='cave')
+values.set('pfp.chapterOne.harbor.v1.'+who,JSON.stringify({...freshVoyage(),at:caveAt}))
+Object.assign(w,{x:mouth.x,z:mouth.z,y:1});tick()
+const tallowPin={x:inner.x+1.94,z:inner.z-1.58,letter:'!',name:'Tallow'}
+assert.deepEqual(ui.questStart(),tallowPin)
+assert.equal(ui.talk(),false,'no Tallow conversation at cave entrance')
+Object.assign(w,{x:tallowPin.x,z:tallowPin.z});tick()
+click('Talk to Tallow');click('Accept mission')
+assert.equal(ui.leg(),'cave');assert.equal(ui.questStart(),null)
+assert.equal(ui.target().x,tallowPin.x);assert.equal(ui.target().z,tallowPin.z)
+click('Read the receipt');assert.equal(read().at,caveAt+1)
 busy=true;tick();assert(box.hidden)
 ui.dispose();assert.equal(ui.target(),null)
 console.log('HUD, native bindings, character switch, scene hiding, Red Rook elevation and cleanup passed.')

@@ -205,10 +205,12 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  if(!giver||missionAccepted(state)||casePending(state))return null
  let [name,anchor,dialogue]=giver
  let goal=loc.goal,actor=loc.actor,shift=loc.shift,castId=id
- const innerEcho=id==='echo'&&anchor==='cave'
- if(anchor&&!innerEcho){
+ // Tallow waits at the inner grate for both chapters. Keep the actor's
+ // offer/map pin on that same anchor, not on the cave's travel waypoint.
+ const innerTallow=anchor==='cave'&&(id==='cave'||id==='echo')
+ if(innerTallow)goal=actor
+ else if(anchor){
   goal=spot(anchor);actor=null
-  if(anchor==='cave'&&goal)actor={...goal,y:goal.y??world.ground(goal.x,goal.z)}
   if(anchor==='pier'&&layout.CO?.t2w){const [x,z]=layout.footToHarbor(...layout.CO.t2w(-46,10));goal={x,z}}
   if(anchor==='pier'&&goal)({goal,shift}=worker('wages',walker.w,goal))
  }
@@ -221,7 +223,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  }
  const w=walker.w,y=goal.y??world.ground(goal.x,goal.z)
  const near=!!(foot()&&w.active&&!w.air&&!w.body?.air&&!w.swim&&!w.body?.swim&&!w.ride&&!w.rest&&!battle.me.down&&
-  (innerEcho?loc.near&&loc.inside:anchor?d(w,goal)<3.2&&Math.abs(w.y-y)<1.65:loc.near&&d(w,goal)<3.2&&Math.abs(w.y-y)<1.65))
+  (innerTallow?loc.near&&loc.inside&&d(w,goal)<3.2&&Math.abs(w.y-y)<1.65:anchor?d(w,goal)<3.2&&Math.abs(w.y-y)<1.65:loc.near&&d(w,goal)<3.2&&Math.abs(w.y-y)<1.65))
  return {name,dialogue,goal,actor,near,castId,mode:'offer'}
  }
  function starterAt(loc=locate()){

@@ -21,6 +21,19 @@ export function summitAxis(z) {
   return SUMMIT.x+6*ease(-234,-207,z)-1.35*Math.sin((z+236)*.24)*ease(-208,-220,z);
 }
 
+// The pool stays calm. Only the wet centre of the authored flume
+// pushes downstream, strengthening through the shallow spillway tail.
+export function summitOutletCurrent(x,z,depth,out) {
+  if(z<-226||z>SUMMIT.lipZ||x<-215||x>-197||depth<=.15)return out;
+  const axis=summitAxis(z),across=Math.abs(x-axis);
+  const traction=.76+.24*ease(1.0,1.65,depth);
+  const speed=2.32*traction*ease(-226,-209,z)*(1-ease(2.55,4.5,across))*ease(.15,.45,depth);
+  const slope=(summitAxis(z+.19)-axis)/.19, norm=Math.hypot(slope,1);
+  out.x=speed*slope/norm;out.z=speed/norm;
+  out.spill=z>=SUMMIT.lipZ-.30&&across<2.65&&speed>1.65;
+  return out;
+}
+
 // Negative distances are inside the basin. A shallow neck flares into
 // the rapids, then straightens into the full-width spillway at the edge.
 export function summitDistance(x,z) {

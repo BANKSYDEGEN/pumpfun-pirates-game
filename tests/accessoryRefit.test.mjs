@@ -5,7 +5,22 @@ import { fitLimbs } from '../js/limbFit.js';
 import { fitCape } from '../js/capeFit.js';
 import { eyeGeometry } from '../js/eyewearFit.js';
 import { GEAR_RENDERS, gearToWire, gearFromWire, normalizeGear } from '../js/pirateGear.js';
-const ACCESSORIES_STORE_SLOTS = ['hat', 'eyes', 'ears', 'face', 'cape', 'teeth', 'beard', 'hook', 'leg'];
+import { ACCESSORIES_STORE_SLOTS } from '../js/shopCatalog.js';
+
+// Independent append-only wire contract. Keep starter and event hats here
+// too: they render and serialize even when the shop does not sell them.
+const ACCESSORY_WIRE_IDS = {
+  hat: ['bandana', 'tricorn', 'bicorne', 'crown', 'crown_imperial', 'helmet_hq', 'mask_luchador',
+    'santa_hat', 'elf_hat', 'privateer_bicorne', 'privateer_cavalier', 'privateer_skull', 'privateer_headdress'],
+  eyes: ['eyepatch', 'sunglasses', 'laser'],
+  ears: ['earring_hoop', 'earring_double', 'earring_skull'],
+  face: ['facepaint_retardio'],
+  cape: ['cape_tattered', 'cape_captain', 'cape_royal'],
+  teeth: ['tooth_gold', 'grill_gold', 'grill_diamond'],
+  beard: ['beard_moustache', 'beard_forked', 'beard_black'],
+  hook: ['hook_iron', 'hook_gold'],
+  leg: ['peg', 'peg_gold', 'peg_kraken', 'peg_ghost'],
+};
 
 const names = ['root','spine','head','braid','tails','upperarmL','forearmL','upperarmR',
   'forearmR','thighL','shinL','thighR','shinR'];
@@ -87,18 +102,31 @@ for (const female of [false,true]) for (const lod of ['lo','hi']) {
   });
 }
 
-test('all 31 store accessories survive a simultaneous wardrobe round trip',()=>{
-  const all=ACCESSORIES_STORE_SLOTS.flatMap(slot=>GEAR_RENDERS[slot]);
-  assert.equal(new Set(all).size,31);
-  for(let i=0;i<9;i++){
-    const outfit={hairColor:i+1,capeColor:7,hatColor:3,hookSide:'L',legSide:'R'};
-    for(const key of ACCESSORIES_STORE_SLOTS){
-      const choices=GEAR_RENDERS[key];
-      outfit[key]=choices[i%choices.length];
-    }
-    const restored=gearFromWire(gearToWire(outfit));
-    for(const key in outfit)assert.equal(restored[key],outfit[key],key);
+test('canonical accessory slots and wire order match all renderable definitions',()=> {
+  assert.deepEqual([...ACCESSORIES_STORE_SLOTS].sort(), Object.keys(ACCESSORY_WIRE_IDS).sort());
+  for (const [slot, ids] of Object.entries(ACCESSORY_WIRE_IDS)) {
+    assert.deepEqual(GEAR_RENDERS[slot], ids, slot);
   }
+});
+
+test('every canonical accessory survives in a mixed wardrobe on both body rigs',()=> {
+  const rows=Object.entries(ACCESSORY_WIRE_IDS);
+  const coverage=new Set();
+  for (const body of [0,1]) {
+    for (let i=0; i<Math.max(...rows.map(([,ids])=>ids.length)); i++) {
+      const outfit={body,hairColor:i+1,capeColor:7,hatColor:3,hookSide:i%2?'R':'L',legSide:i%2?'L':'R'};
+      for (const [slot, ids] of rows) outfit[slot]=ids[i%ids.length];
+      const wire=gearToWire(outfit);
+      assert.match(wire,/^[0-9a-z]+$/);
+      assert.equal(wire[0],(i+1).toString(36),'append-only hat code');
+      const restored=gearFromWire(wire);
+      for (const [key,value] of Object.entries(outfit)) assert.equal(restored[key],value,key);
+      assert.equal(gearToWire(restored),wire);
+      for (const [slot] of rows) coverage.add(body+':'+slot+':'+restored[slot]);
+    }
+  }
+  const expected=[0,1].flatMap(body=>rows.flatMap(([slot,ids])=>ids.map(id=>body+':'+slot+':'+id)));
+  assert.deepEqual([...coverage].sort(),expected.sort());
 });
 
 test('cape thread coordinates follow the panel, with a blank corner reserved for fasteners',()=>{

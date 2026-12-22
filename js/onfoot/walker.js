@@ -24,9 +24,10 @@ const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown
 export function createWalker({ camera, canvas, world, pirate, touch, low = false, canExplore }) {
   let fx = null;
   const w = { body: newBody(), x: 0, z: 0, y: 0, yaw: 0, speed: 0, camYaw: 0, pitch: 0.28, dist: WALK.camD[1], keys: {}, joy: { x: 0, y: 0, on: false }, active: false, drags: new Map(), look: 0, jh: 0, vy: 0, air: false, jumps: 0, landT: -9, jumpQ: false, falls: 0, swim: false, wade: 0, pose: null };
-  const cam = new THREE.Vector3(), tgt = new THREE.Vector3(), drift = { x: 0, z: 0 }, freeSwim = createFreeSwim({ w,world,camera,low,swimSpeed:PHYS.swim[0],swimMultiplier:()=>adminMovementMul('swim'),canExplore });
+  const cam = new THREE.Vector3(), tgt = new THREE.Vector3(), drift = { x: 0, z: 0, spill: false }, freeSwim = createFreeSwim({ w,world,camera,low,swimSpeed:PHYS.swim[0],swimMultiplier:()=>adminMovementMul('swim'),canExplore });
   // Steering velocity belongs to this walker. Clear it whenever another controller
   // takes ownership, and after a teleport, a stopped stick or a blocked move.
+  let spillX=0,spillZ=0,spillTime=0;
   let vx = 0, vz = 0, slideYaw = 0, slideLeft = 0, sprintHeld = false, priorAdminMul = 1;
   w.down = false; w.cameraDrop = 0;
   function stance(crouch, slide = false) {
@@ -60,6 +61,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     return true;
   }
   function resetMotion() {
+    spillX=spillZ=spillTime=0;
     vx = vz = 0;
     cancelCrouch(); sprintHeld = false; w.cameraDrop = 0;
     w.body.jumpBuffer = 0; w.body.ledge = false; w.body.ev = null;
@@ -284,8 +286,11 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     if (w.moveK) run = false; // [Timothy tps] aiming down the sights (js/onfoot/tps.js): no sprint
     // The stream is world velocity, not input or facing. Both drifting and
     // resisting it still go through the same walk collision/substep path.
-    drift.x = drift.z = 0;
-    if (w.body.swim && !w.body.air && !w.body.climb && w.zipVx == null) world.current?.(w.x,w.z,w.y,drift);
+    drift.x = drift.z = 0;drift.spill=false;
+    if (!w.body.air && !w.body.climb && w.zipVx == null) {
+      if(w.body.swim)world.current?.(w.x,w.z,w.y,drift);
+      else if(w.body.wade>.15)world.current?.(w.x,w.z,w.y,drift,true);
+    }
     let want = 0;
     if (w.slide) slideMove(dt, f, s, mag);
     else if (mag > 0.01) {
@@ -356,7 +361,18 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     if (w.zipVx != null) { // [Emerly zipline-v2] leftover horizontal after a mid-ride drop
       step(w.zipVx * dt, w.zipVz * dt); w.zipVx *= Math.exp(-dt * 0.5); w.zipVz *= Math.exp(-dt * 0.5);
       if (!w.body.air || Math.hypot(w.zipVx, w.zipVz) < 0.5) w.zipVx = w.zipVz = null; }
+    if(drift.spill&&!B.air&&world.summitSpillEdge?.(w.x,w.z)) {
+      // Water carried us over the actual wet lip. Follow the normal fall
+      // arc instead of planting feet on the near-vertical next grid cell.
+      B.air=true;B.airT=0;B.ledge=false;B.off=0;B.last=null;B.vy=0;
+      const carry=2.74/Math.hypot(drift.x,drift.z);
+      spillX=drift.x*carry;spillZ=drift.z*carry;spillTime=1.8;
+    }else if(B.air&&spillTime>0){
+      const h=Math.min(dt,spillTime);step(spillX*h,spillZ*h);spillTime-=h;
+      const fade=Math.exp(-.22*h);spillX*=fade;spillZ*=fade;
+    }
     stepBody(B, world, w.x, w.z, dt, w.speed);
+    if(!B.air)spillX=spillZ=spillTime=0;
     if (B.ev === 'land' || B.ev === 'splash') { w.landT = B.landT; w.falls += B.impact > 9 ? 1 : 0; }
     if (B.jumpBuffer > 0) {
       // Compare against the actual contact time, including on a slow phone frame.

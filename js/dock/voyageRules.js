@@ -35,7 +35,7 @@ export const missionGivers={
  blade:["Swordsmith",null,"Three blades are missing from this order. Inspect the rack and get your own blade ready."],
  pit:["Fight Master",null,"Prove you can defend yourself in the ring. Clear a paid Pilly wave."],
  run:["Neon Ned","story_ned","The Gallows mill has a crate for me. Bring it here without losing the cargo."],
- cave:["Tallow","cave","The Fence's receipt is hidden through the cave mouth. Come inside and read it with me."],
+ cave:["Tallow","cave","The Fence’s receipt is hidden by this grate. Read it with me."],
  gun:["Musket salesman",null,"Time to practice with a musket. Equip one at my counter and hit a range target."],
  hunt:["Pip",null,"Three Pilly scouts have the missing sailing orders. I'll mark the patrol camps from the lookout."],
  refit:["Otto",null,"Read the sailing order and make sure your ship is ready for the voyage."],

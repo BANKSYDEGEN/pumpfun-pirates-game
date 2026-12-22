@@ -532,6 +532,10 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
   }
   function updateBuildingKey() {
     const key = el?.querySelector('.im-buildings'); if (!key) return;
+    const outline = key.closest('.im-building-key'), scroll = outline.scrollTop;
+    const active = document.activeElement, focused = key.contains(active);
+    const focusedBuilding = focused && active.dataset.building;
+    const focusedGroup = focused && active.closest('.im-key-group')?.dataset.group;
     const closed = new Set([...key.querySelectorAll('details:not([open])')].map(g=>g.dataset.group));
     key.replaceChildren();
     const groups = new Map();
@@ -552,6 +556,14 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       key.append(group);
     }
     const count=el.querySelector('.im-building-count'); if(count) count.textContent=String(buildings.length); syncPinUi();
+    outline.scrollTop = scroll;
+    if(focused){
+      // Late streamed landmarks can rebuild the legend while it has focus.
+      // Never substitute another landmark action for one that vanished.
+      const same = focusedBuilding ? [...key.querySelectorAll('[data-building]')].find(b=>b.dataset.building===focusedBuilding) : null;
+      const group = focusedGroup ? [...key.querySelectorAll('.im-key-group')].find(g=>g.dataset.group===focusedGroup) : null;
+      (same?.getClientRects().length ? same : group?.querySelector('summary') || outline.querySelector('summary'))?.focus({preventScroll:true});
+    }
 
   }
   function syncPinUi() {
