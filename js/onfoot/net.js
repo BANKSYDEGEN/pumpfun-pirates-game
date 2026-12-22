@@ -42,7 +42,7 @@ export function validatedPeerCanoe(cn,ft,world){
   if(Number.isFinite(water)&&water>2)return Math.abs(cn[0]-water)<=1.9?cn:null;
   return Math.abs(cn[0])<20?cn:null;
 }
-export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCamera = null, crewSeats = null, spectatorRoster = null }) {
+export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCamera = null, crewSeats = null, spectatorRoster = null, followerStance = null, crewSafe = null }) {
   const peers = new Map();
   // [dock-lag] BANKSY t3070u "lag when other players are loading in and out": a pirate going back aboard (or stepping off again) used to
   // dispose + rebuild their pirate, gear, name tag, shore crew and pet each time. Now they are PARKED (hidden, kept ~20 s) and reused when they
@@ -99,6 +99,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       p.pirate.object.userData.footSkin = skinName(m.fs);
       p.pirate.object.userData.smugglerCarry = Array.isArray(m.mc) && m.mc.length === 5 && m.mc[0] === 1;
       p.scuba=m.sc===1; // appearance only; never an entitlement or reward claim
+      if('ba' in m)p.crewStance=Array.isArray(m.ba)&&m.ba.length>=7&&!m.ba[6] ? (m.ba[0]===1?1:m.ba[0]===2?2:0) : 0;
       p.footPose = m.fp === 2 ? 2 : m.fp === 1 ? 1 : 0;
       if (Number.isFinite(m.fj) && m.fj !== p.fj) { if (p.fj !== undefined) p.jt = performance.now(); p.fj = m.fj; } // [v106] they jumped: play the arc here
       const gw = cleanWire(m.gr), sk = knownGearSkin(m.sk) ? m.sk : 'classic', ec = Number.isInteger(m.ec) && m.ec > 0 && m.ec <= EYE_SWATCHES.length ? m.ec : 0, nt=collectionTrimFromWire(m.nc),gk = gw + '|' + sk + '|' + ec+'|'+nt; if (gk !== p.gw) { p.gw = gk; const g = {...gearFromWire(gw),trim:nt}; p.petId = g.parrot; p.capG = g; p.ck = null; /* [crew-weapons] their crew re-reads the captain's weapons */ applyGear(p.pirate, { ...g, eyeColor: ec }, { skin: sk }); } // [v115] + eye colour ('ec') // validated; missing = shirtless; clothes = their ship skin ('sk')
@@ -171,7 +172,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
           p.queuedCrew = false;
           if (peers.get(id) !== p || !p.body || p.crew || crewCount() >= CREW_PEERS) return;
           const W = { get x() { return p.x; }, get z() { return p.z; }, get yaw() { return p.yaw; }, get y() { return p.body?.y ?? 0; }, get jumps() { return p.fj | 0; }, get speed() { return p.speed || 0; } };
-          p.crew = createFollowers({ scene, world, walker: { w: W }, low, count: CREW_N, gearOf: () => p.crewG, colorsOf: () => ({ skin: p.sk || 'classic' }) }); p.crew.enter();
+          p.crew = createFollowers({ scene, world, walker: { w: W }, low, count: CREW_N, gearOf: () => p.crewG, colorsOf: () => ({ skin: p.sk || 'classic' }), crewSafe, mirror:(obj,dt,suppress,fight=0)=>followerStance?.(obj,fight||(suppress||p.cn||p.ladder!=null?0:p.crewStance),dt,p.look,!!fight) }); p.crew.enter();
         }, () => nearRank(getCamera?.(), p) + 60);
       }
       if (!p.cn) for (const c of p.crew?.list || []) delete c.p.object.userData.canoeSeat;

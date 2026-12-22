@@ -544,7 +544,7 @@ export async function createDock(ctx) {
   // [v102] your equipped pirate gear (js/pvp.js 'pfp-gear'): drawn by window.applyPirateGear (Timothy's gear meshes; a no-op until then)
   // [v105] setLocalGear (js/pirateGear.js) re-dresses the local pirate itself (loadPirate local: true)
   const stands=coliseumSpectators(layout);
-  const fnet = createFootNet({ scene, low: LOW, world, docking, getCamera: () => camera, crewSeats: stands.seatsFor, spectatorRoster: stands });
+  const fnet = createFootNet({ scene, low: LOW, world, docking, getCamera: () => camera, crewSeats: stands.seatsFor, spectatorRoster: stands, followerStance:(...args)=>battle?.followerStance(...args), crewSafe:insideSafeZoneH });
   let auraWallet='', auraWalletRead=-Infinity;
   addEventListener('pfp-xp-identity',()=>{auraWalletWritten();});
   function auraWalletWritten(){auraWallet=walletSession()?.wallet||'';auraWalletRead=performance.now();}
@@ -555,7 +555,7 @@ export async function createDock(ctx) {
   const signs = createBerthSigns({ scene, berths: layout.berths, low: LOW }), peerNames = new Map();
   const berthNameForSign = b => berthOccupantRawName(b, docking, ctx.pvp()?.name, peerNames); // [berth-signs] peer id -> last synced name
   // [v335] BANKSY t1785u: the 3D street signs are removed (the 8 junction posts are gone)
-  const crewF = warmQs.get('followers') === '0' ? null : createFollowers({ scene, world, walker, low: LOW, stageLocal: warmQs.get('footwarm') !== '1', keepOut: (x, z, i) => battle?.keepOut?.(x, z, i) }); // [Emerly] the crew wait outside the SWORD PIT / MUSKET RANGE
+  const crewF = warmQs.get('followers') === '0' ? null : createFollowers({ scene, world, walker, low: LOW, stageLocal: warmQs.get('footwarm') !== '1', keepOut: (x, z, i) => battle?.keepOut?.(x, z, i), crewSafe:insideSafeZoneH, mirror:(obj,dt,suppress,fight=0)=>battle?.followerStance(obj,fight||(suppress||battle.me.down?0:battle.zone),dt,null,!!fight) }); // [Emerly] the crew wait outside the SWORD PIT / MUSKET RANGE
   const zip = createZipline({ scene, world, layout, walker, pirate, crew: crewF, toast: (m, ms) => toast(m, ms), low: LOW }); // [Emerly zipline-v2] pirate grip + crew train
   const petF = new URLSearchParams(location.search).get('pets') === '0' ? null : createPetFollower({ scene, world, low: LOW, keepOut: (x, z, i) => battle?.keepOut?.(x, z, i) }); // [Raul items redo 2] ?pets=0 = the pet stays by your boots
   const pillyF = !PILLY_ENABLED || new URLSearchParams(location.search).get('pilly') === '0' ? null : createPilly({ scene, world, low: LOW }); let pillyS = null; // [Pilly] own slot: walks beside you WITH your parrot / pet

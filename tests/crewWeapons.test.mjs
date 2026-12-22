@@ -15,13 +15,10 @@ test('crew mirror the captain sword + musket; hook side -> hand; &crewweap=0 off
   assert.equal(crewWeapOn('?a=1&crewweap=0'), false); assert.equal(crewWeapOn('?a=1'), true);
   assert.match(v4, /if \(gear\.carryCrew === 1\)/); assert.match(v4, /bakeCarry\(p, pose/);   // deck bake carries them
 });
-test('t2446u: placeCarryNow keeps sword in hand (not hip); musket still placeMusket on back', () => {
-  assert.match(cw, /setSwordSpot\(st, false\)/);
-  assert.doesNotMatch(cw, /setSwordSpot\(st, true\)/);
+test('deck pose bakes hip sheath, mount and strapless back musket', () => {
+  assert.match(cw, /function placeCarryNow[\s\S]*?setSwordSpot\(st, true\)/);
+  assert.match(cw, /\[st.sword, st.sheath, st.hipFrog, st.musket\]/);
   assert.match(cw, /placeMusket\(st\)/);
-  // live crew no longer force-holster to hip
-  assert.match(cw, /const hol = st\.crew \? false : swordHolstered/);
-  assert.doesNotMatch(cw, /const hol = st\.crew \|\| swordHolstered/);
 });
 test('t2446u: native V7 places carry after applyGear so near crew get the swap', () => {
   assert.match(nv, /placeCarryNow/);

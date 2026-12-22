@@ -67,47 +67,92 @@ export async function gateCall(gate, k, poll, doFetch, { keepalive = false } = {
   return r;
 }
 
-// ---------------- the card (DOM; brand: Just Another Hand, red #fa0d0d / gold #ffcd77 / dark #161616, real skull) ----------------
-function makeUi(doc) {
-  let el = null, chip = null, timer = 0, cur = null, tries = new Map(); const listeners = new Set();
-  const secs = () => Math.max(0, Math.ceil((cur.until - Date.now()) / 1000));
+// ---------------- the card (DOM only; all delays and requests live in the gate/callers) ----------------
+function makeUi(doc, remaining) {
+  let el = null, chip = null, timer = 0, cur = null, prior = null, refs, last = '';
+  const listeners = new Set();
+  const focus = (node) => node?.isConnected && node.focus({ preventScroll: true });
+  const actions = () => refs.solo.hidden ? [refs.now] : [refs.solo, refs.now];
+  const put = (node, value) => { if (node.textContent !== value) node.textContent = value; };
   const paint = () => {
-    if (!cur) return; const s = secs(), t = s ? `next try in ${s}s` : 'trying now…';
-    const n = el?.querySelector('.sc-next'); if (n) n.textContent = t;
-    const a = el?.querySelector('.sc-try'); if (a) a.textContent = `attempt ${cur.attempt} · we wait a little longer each time so the seas can clear`;
-    const line = lineOf(cur);
-    const p = el?.querySelector('.sc-pos'); if (p) { p.hidden = !line; if (line) p.textContent = line; }
-    if (chip) chip.innerHTML = line
-      ? `⚓ SEAS CROWDED · ${line.split(' · ')[0]} · retry <b>${s ? s + 's' : '…'}</b>`
-      : `⚓ SEAS CROWDED · retry <b>${s ? s + 's' : '…'}</b>`;
+    if (!cur) return;
+    const s = Math.ceil(remaining(cur.source) / 1000);
+    const time = s ? `${s}s` : 'Retry due';
+    put(refs.next, time);
+    put(refs.chipTime, time);
+    const status = `${refs.reason.textContent}. Attempt ${cur.attempt}.${refs.pos.hidden ? '' : ' ' + refs.pos.textContent}${s ? '' : ' Ready to retry.'}`;
+    if (status !== last) { last = status; put(refs.live, status); }
   };
+  const emit = (action) => { for (const f of listeners) f(action); paint(); };
   const build = () => {
     if (el) return;
-    el = doc.createElement('div'); el.id = 'seas-crowded'; el.className = 'hidden'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-live', 'polite'); el.setAttribute('aria-labelledby', 'sc-title');
-    el.innerHTML = `<div class="sc-card"><img class="sc-skull" src="assets/skull_transparent.png" alt="" draggable="false"><h2 id="sc-title" class="sc-title"></h2><p class="sc-body"></p>
-      <p class="sc-pos" hidden></p>
-      <div class="sc-wait"><span class="sc-dots"><i></i><i></i><i></i></span><span class="sc-next"></span></div><p class="sc-try"></p>
-      <div class="sc-btns"><button type="button" class="sc-solo">SAIL SOLO WHILE YOU WAIT</button><button type="button" class="sc-now">TRY NOW</button></div></div>`;
-    chip = doc.createElement('button'); chip.type = 'button'; chip.id = 'seas-crowded-chip'; chip.className = 'hidden'; chip.innerHTML = '⚓ SEAS CROWDED · retry <b></b>';
-    el.querySelector('.sc-solo').onclick = () => { for (const f of listeners) f('fold'); };
-    el.querySelector('.sc-now').onclick = () => { for (const f of listeners) f('now'); };
-    chip.onclick = () => { for (const f of listeners) f('unfold'); };
+    el = doc.createElement('div'); el.id = 'seas-crowded'; el.className = 'hidden';
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-labelledby', 'sc-title'); el.setAttribute('aria-describedby', 'sc-description');
+    el.innerHTML = `<div class="sc-card">
+      <header class="sc-header"><span class="sc-mark"><img class="sc-skull" src="assets/skull_transparent.png" alt="" draggable="false"></span><div>
+        <span class="sc-kicker">Harbor connection</span><h2 id="sc-title" class="sc-title">Seas are crowded</h2>
+      </div></header>
+      <div class="sc-status"><span aria-hidden="true"></span><span class="sc-reason"></span></div>
+      <p id="sc-description" class="sc-body"></p><p class="sc-pos" hidden></p>
+      <dl class="sc-metrics"><div class="sc-wait"><dt>Next retry</dt><dd class="sc-next"></dd></div>
+        <div class="sc-attempt"><dt>Attempt</dt><dd class="sc-try"></dd></div></dl>
+      <p class="sc-help">Retrying automatically.</p><p class="sc-live" role="status" aria-atomic="true"></p>
+      <div class="sc-btns"><button type="button" class="sc-solo">Sail Solo While You Wait</button><button type="button" class="sc-now">Try Now</button></div>
+    </div>`;
+    chip = doc.createElement('button'); chip.type = 'button'; chip.id = 'seas-crowded-chip'; chip.className = 'hidden';
+    chip.setAttribute('aria-label', 'Show Harbor retry status'); chip.setAttribute('aria-haspopup', 'dialog');
+    chip.setAttribute('aria-controls', el.id);
+    chip.innerHTML = '<span>Harbor retry</span><b></b>';
+    refs = Object.fromEntries(['reason','body','pos','next','try','live','solo','now'].map(k => [k, el.querySelector('.sc-' + k)]));
+    refs.chipTime = chip.querySelector('b');
+    refs.solo.onclick = () => emit('fold');
+    refs.now.onclick = () => emit('now');
+    chip.onclick = () => emit('unfold');
+    // Stay in the visible dialog. Do not let a Tab scroll/pointer target fall through to the game.
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const list = actions(), i = list.indexOf(doc.activeElement);
+      e.preventDefault();
+      focus(list[(i < 0 ? (e.shiftKey ? list.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + list.length) % list.length)]);
+    });
     (doc.body || doc.documentElement).append(el, chip);
   };
   return {
-    show(v) { build(); cur = v; const tx = GATE_TEXT[v.reason] || GATE_TEXT.busy; el.querySelector('.sc-title').textContent = tx.title;
-      el.querySelector('.sc-body').textContent = (v.source === 'join' && v.reason === 'full')
-        ? "The world is at capacity right now. Hold your place here and we'll let you in automatically when a spot opens."
-        : tx.body;
-      const solo = el.querySelector('.sc-solo'); if (solo) solo.hidden = v.solo === false;
-      el.classList.toggle('hidden', !!v.folded); chip.classList.toggle('hidden', !v.folded); paint(); if (!timer) timer = setInterval(paint, 500); },
-    hide() { cur = null; el?.classList.add('hidden'); chip?.classList.add('hidden'); clearInterval(timer); timer = 0; },
+    show(v) {
+      build();
+      const wasOpen = cur && !cur.folded, previous = doc.activeElement;
+      if (!cur) prior = previous;
+      cur = v;
+      const tx = GATE_TEXT[v.reason] || GATE_TEXT.busy;
+      put(refs.reason, v.reason === 'full' ? (v.source === 'join' ? 'World at capacity' : 'Shared harbors full') :
+        v.reason === 'offline' ? 'Connection unavailable' : 'Servers busy');
+      put(refs.body, (v.source === 'join' && v.reason === 'full')
+        ? "The world is at capacity right now. Hold your place here and you’ll enter automatically when a spot opens."
+        : tx.body);
+      const line = lineOf(v);
+      refs.pos.hidden = !line;
+      put(refs.pos, line);
+      put(refs.try, String(v.attempt));
+      refs.solo.hidden = v.solo === false;
+      el.classList.toggle('hidden', !!v.folded); chip.classList.toggle('hidden', !v.folded);
+      if (!v.folded && (!wasOpen || (previous === refs.solo && refs.solo.hidden))) focus(actions()[0]);
+      if (v.folded && wasOpen && el.contains(previous)) focus(chip);
+      paint();
+      if (!timer) timer = setInterval(paint, 500);
+    },
+    hide() {
+      const hadFocus = el?.contains(doc.activeElement) || doc.activeElement === chip;
+      cur = null; last = '';
+      el?.classList.add('hidden'); chip?.classList.add('hidden'); clearInterval(timer); timer = 0;
+      if (hadFocus) focus(prior);
+      prior = null;
+    },
     on(f) { listeners.add(f); },
-    get el() { return el; },
   };
 }
 const doc = globalThis.document;
-const ui = doc ? makeUi(doc) : null;
+const ui = doc ? makeUi(doc, (source) => netGate.wait(source)) : null;
 export const netGate = createGate({ ui });
 const gateHooks = new Set();
 export const onGate = (f) => { gateHooks.add(f); return () => gateHooks.delete(f); };

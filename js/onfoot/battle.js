@@ -497,7 +497,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const LK = R === mineR ? localWeaponLook() : (R.look || R.obj?.userData?.wlook || COMMON_LOOK); if (R.obj) setObjLook(R.obj, LK);
     if (!R.v4 || !R.bones) return;
     const wantSword = zone === Z_PIT, wantMusket = zone === Z_RANGE;
-    const hd = swordHand(R.fig?.userData?.gear);   // [Emerly sword-hand] same hand as the carried sword (no hook / left hook: right)
+    const hd = R.followerHand || swordHand(R.fig?.userData?.gear);   // [Emerly sword-hand] same hand as the carried sword (no hook / left hook: right)
     if (wantSword && (R.swordId !== swordId || !R.sword || R.swordHand !== hd || R.swordLook !== LK.sw)) { R.sword?.removeFromParent(); R.swordHand = hd; R.swordLook = LK.sw;
       const s = weaponMesh(swordGeo(swordId), shellSword, swordId === 'blade_gold' ? goldM : lookMat(swordTint(LK)));
       decorateSword(s, swordId, LK);
@@ -523,6 +523,29 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
         R.musket.rotation.set(-.04 - rc*.22 + .34*settle, .04 + .12*settle, -.21*settle);
         R.musket.position.y -= .048*settle;
       } else { R.musket.position.set(-0.13, 0.9 + rc * 0.04, 0.1 - rc * 0.07); R.musket.rotation.set(-0.04 - rc * 0.22, 0.04, 0); } }
+  }
+  // Appearance-only rig for followers. Never register with player battle,
+  // aim assist, damage, authority or networking.
+  const followerRigs=new WeakMap();
+  function followerStance(obj,requested,dt,look=null,external=false){
+    const gear=obj?.userData?.gear;
+    if(!obj)return false;
+    let r=followerRigs.get(obj);
+    const zone=(requested===Z_PIT&&SWORD_IDS.includes(gear?.carrySword))?Z_PIT:
+      (requested===Z_RANGE&&MUSKET_IDS.includes(gear?.carryMusket))?Z_RANGE:0;
+    if(!r&&(!zone||external)){
+      carryArmed(obj,external&&requested===Z_PIT,external&&requested===Z_RANGE);
+      return false;
+    }
+    if(!r){r={...rig(obj),obj};followerRigs.set(obj,r);}
+    if(!hookBody(r))return false;
+    r.look=look||localWeaponLook();
+    r.followerHand=gear?.carryHand==='L'?'L':'R';
+    r.st.zone=external?0:zone;
+    r.st.w=r.st.zone ? r.st.w+(1-r.st.w)*Math.min(1,dt*10) : 0;
+    dress(r,r.st.zone,gear?.carrySword,gear?.carryMusket);
+    if(external)carryArmed(obj,requested===Z_PIT,requested===Z_RANGE);
+    return !!r.st.zone;
   }
   function muzzleWorld(R, out) { if (!R.musket) return out.set(0, 0, 0); R.musket.updateWorldMatrix(true, false); return out.copy(musketMuzzle(R.musketId)).applyMatrix4(R.musket.matrixWorld); }
   function bladeTip(R, out) { if (!R.sword) return null; R.sword.updateWorldMatrix(true, false); const tip = R.sword.userData.forge?.tip; if (tip) return out.fromArray(tip).applyMatrix4(R.sword.matrixWorld); const e = weaponEmpty('sword', R.swordId, 'tip'); return (e ? out.copy(e) : out.set(0, 0.8, 0)).applyMatrix4(R.sword.matrixWorld); } // [Emerly] the model's tip empty (rapier ~1.0 m)
@@ -1124,5 +1147,5 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     dress(R, zone, zone === Z_PIT ? id : SWORD_DEFAULT, zone === Z_RANGE ? id : MUSKET_DEFAULT); return R; }
   return { hpState: () => ({ hp: me.hp, maxHp: ARENA.hp, repairing: !!me.repairing, onFoot: !!me.onFoot, down: me.down > 0 }), // [t1724u] main.js drives the captain-card #player-hp from this on foot
     swordTiming: ARENA.sword,
-    muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, tick, onPeer, netState, clear, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, get swimSword() { return !!swimBlade(); }, swingAtShark, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, takeDrowningHit, takeSharkHit, takePatrolHit, patrolShotFx, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
+    muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, tick, onPeer, netState, clear, followerStance, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, get swimSword() { return !!swimBlade(); }, swingAtShark, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, takeDrowningHit, takeSharkHit, takePatrolHit, patrolShotFx, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
 }

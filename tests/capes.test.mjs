@@ -12,6 +12,11 @@ test('capes: captain keyed (cloth + fold shade), boosts unchanged, builder prese
   assert.match(b, /'cape:cape_tattered': \{ hp: 0\.01 \}, 'cape:cape_captain': \{ hp: 0\.02 \}, 'cape:cape_royal': \{ hp: 0\.04 \}/);
   assert.ok(existsSync('tools/blender/capes/build_capes.py'));
 });
-test('carry: the legacy crew-only route retains its original cape fit', () => {
-  const s = readFileSync('js/carryWeapons.js', 'utf8'); assert.match(s, /if\(st\.crew\)return placeCrewMusket\(st\)/); assert.match(s, /HAIR_SQUASH = 0\.45/); assert.match(s, /import \{ TINTS \} from '\.\/pirateGLB\.js'/);
+test('carry: player and crew share the coat-aware fitted musket route', () => {
+  const s=readFileSync('js/carryWeapons.js', 'utf8');
+  const fit=s.slice(s.indexOf('function placeMusket(st)'),s.indexOf('function placeMusket(st)')+4000);
+  assert.doesNotMatch(fit,/if\(st\.crew\)return placeCrewMusket\(st\)/);
+  assert.match(fit,/o\.getVertexPosition\(i,p0\)/);
+  assert.match(fit,/SLING_TRIES/);
+  assert.match(s,/import \{ TINTS \} from '\.\/pirateGLB\.js'/);
 });

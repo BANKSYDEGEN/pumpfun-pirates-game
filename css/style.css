@@ -1726,34 +1726,58 @@ html.isle-map-open #rotate { display: none !important; }
 }
 
 
-/* [cache-queue] BANKSY t2486u: SEAS ARE CROWDED join-gate card (js/netGate.js). Brand: Just Another Hand, red / gold / dark, the real skull. */
-#seas-crowded { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; overflow-y: auto; padding: calc(16px + var(--safe-t)) calc(14px + var(--safe-r)) calc(16px + var(--safe-b)) calc(14px + var(--safe-l));
-  background: radial-gradient(ellipse at center, rgba(22,22,22,0.35), rgba(22,22,22,0.82)); backdrop-filter: blur(3px); pointer-events: auto; touch-action: manipulation; }
-#seas-crowded .sc-card { position: relative; width: min(500px, 94vw); text-align: center; color: #fff;
-  background: linear-gradient(180deg, rgba(36,26,14,0.94), rgba(22,22,22,0.96)); border: 2px solid var(--gold); border-radius: 22px; padding: 64px 26px 20px;
-  box-shadow: 0 0 0 4px rgba(22,22,22,0.9), 0 0 32px rgba(255,205,119,0.25), 0 24px 70px rgba(0,0,0,0.7); margin-top: 40px; }
-#seas-crowded .sc-skull { position: absolute; left: 50%; top: -46px; width: 104px; height: 104px; transform: translateX(-50%) rotate(-6deg); object-fit: contain;
-  filter: drop-shadow(0 4px 0 #161616) drop-shadow(0 0 14px rgba(250,13,13,0.45)); animation: sc-bob 3.2s ease-in-out infinite; }
-#seas-crowded .sc-title { margin: 0 0 6px; font-weight: normal; font-size: clamp(44px, 11vw, 64px); line-height: 0.9; letter-spacing: 0.05em; color: var(--red);
-  text-shadow: 2px 2px 0 #161616, -2px 2px 0 #161616, 2px -2px 0 #161616, -2px -2px 0 #161616, 0 0 18px rgba(250,13,13,0.45); }
-#seas-crowded .sc-body { margin: 0 auto 14px; max-width: 420px; font-size: clamp(22px, 5.6vw, 27px); line-height: 1.05; color: #f3e6cc; }
-#seas-crowded .sc-wait { display: inline-flex; align-items: center; gap: 12px; padding: 6px 18px 4px; border-radius: 999px; border: 1px solid var(--line); background: rgba(0,0,0,0.35);
-  font-size: clamp(28px, 7vw, 34px); color: var(--gold); line-height: 1; }
-#seas-crowded .sc-dots { display: inline-flex; gap: 5px; }
-#seas-crowded .sc-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); animation: sc-dot 1.2s ease-in-out infinite; }
-#seas-crowded .sc-dots i:nth-child(2) { animation-delay: 0.2s; } #seas-crowded .sc-dots i:nth-child(3) { animation-delay: 0.4s; }
-#seas-crowded .sc-pos { margin: 0 auto 10px; max-width: 420px; font-size: clamp(22px, 5.2vw, 26px); line-height: 1.1; color: var(--gold); }
+/* Harbor retry: the same navy and brass controls as Voyage HUD. */
+#seas-crowded { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; overflow: hidden;
+  padding: calc(12px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b)) calc(12px + var(--safe-l));
+  background: rgba(5,13,20,.68); pointer-events: auto; touch-action: manipulation; }
+#seas-crowded.hidden, #seas-crowded-chip.hidden { display: none; }
+#seas-crowded .sc-card { box-sizing: border-box; width: min(100%,480px); max-height: 100%; min-height: 0; overflow: auto;
+  overscroll-behavior: contain; padding: clamp(14px,4vw,24px); background: var(--chrome-panel);
+  color: var(--chrome-ink); border: 1px solid var(--chrome-line); border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0,0,0,.5); font: 15px/1.45 var(--action-face); text-shadow: none; }
+#seas-crowded .sc-header { display: flex; align-items: center; gap: 12px; margin-bottom: 13px; }
+#seas-crowded .sc-mark { display: grid; place-items: center; width: 44px; height: 44px; flex: none;
+  background: var(--chrome-base); border: 1px solid var(--action-line); border-radius: 12px; }
+#seas-crowded .sc-skull { width: 30px; height: 30px; object-fit: contain; }
+#seas-crowded .sc-kicker { display: block; color: var(--chrome-muted); font-size: 11px; font-weight: 750;
+  letter-spacing: .1em; text-transform: uppercase; }
+#seas-crowded .sc-title { margin: 2px 0 0; color: var(--chrome-title); font: 700 clamp(23px,5vw,29px)/1.12 var(--chrome-serif); }
+#seas-crowded .sc-status { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; border: 1px solid var(--action-line);
+  border-radius: 999px; background: var(--chrome-base); color: var(--chrome-title); font-size: 12px; font-weight: 750; }
+#seas-crowded .sc-status > span:first-child { width: 6px; height: 6px; background: var(--gold); border-radius: 50%; }
+#seas-crowded .sc-body { margin: 9px 0 12px; }
+#seas-crowded .sc-pos { margin: 0 0 11px; padding: 7px 10px; border-left: 2px solid var(--gold);
+  background: var(--chrome-base); color: var(--chrome-title); font-size: 13px; font-weight: 700; }
+#seas-crowded .sc-metrics { display: grid; grid-template-columns: 1.35fr 1fr; gap: 8px; margin: 0; }
+#seas-crowded .sc-metrics > div { min-width: 0; padding: 7px 10px; border: 1px solid var(--action-line);
+  border-radius: 10px; background: var(--chrome-base); }
+#seas-crowded .sc-metrics dt, #seas-crowded .sc-help { color: var(--chrome-muted); font-size: 12px; }
+#seas-crowded .sc-metrics dd { margin: 0; color: var(--chrome-title); font-size: 19px; font-weight: 750; font-variant-numeric: tabular-nums; }
+#seas-crowded .sc-help { margin: 7px 0 11px; }
+#seas-crowded .sc-live { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#seas-crowded .sc-btns { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(0,1fr); gap: 8px; }
+#seas-crowded .sc-btns button, #seas-crowded-chip { min-height: 44px; padding: 8px 12px; border-radius: var(--action-radius);
+  background: var(--chrome-base); color: var(--chrome-ink); border: 1px solid var(--action-line); cursor: pointer;
+  font: 750 14px/1.2 var(--action-face); text-shadow: none; }
+#seas-crowded .sc-solo, #seas-crowded .sc-solo[hidden] + .sc-now { background: var(--action-primary); color: var(--action-primary-ink);
+  border-color: var(--action-primary-line); }
 #seas-crowded .sc-solo[hidden] { display: none; }
-#seas-crowded .sc-try { margin: 8px 0 14px; font-size: 19px; color: rgba(255,255,255,0.55); letter-spacing: 0.05em; }
-#seas-crowded .sc-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-#seas-crowded .sc-btns button { min-height: 52px; padding: 4px 22px 0; border-radius: 999px; font-size: 26px; cursor: pointer; line-height: 1; }
-#seas-crowded .sc-solo { border: 2px solid #161616; background: var(--gold); color: #161616; box-shadow: 0 4px 0 #8a5d17; flex: 1 1 260px; max-width: 340px; }
-#seas-crowded .sc-solo:active { transform: translateY(2px); box-shadow: 0 2px 0 #8a5d17; }
-#seas-crowded .sc-now { border: 2px solid var(--red); background: rgba(22,22,22,0.8); color: #fff; flex: 0 1 140px; }
-#seas-crowded .sc-now:active { background: rgba(250,13,13,0.35); }
-#seas-crowded-chip { position: fixed; z-index: 900; top: calc(64px + var(--safe-t)); left: 50%; transform: translateX(-50%); padding: 5px 16px 2px; border-radius: 999px;
-  border: 1px solid var(--gold); background: rgba(22,22,22,0.85); color: var(--gold); font-size: 22px; cursor: pointer; pointer-events: auto; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,0.5); }
-#seas-crowded-chip b { color: #fff; font-weight: normal; }
+#seas-crowded .sc-solo[hidden] + .sc-now { grid-column: 1/-1; }
+#seas-crowded .sc-btns button:focus-visible, #seas-crowded-chip:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+#seas-crowded .sc-btns button:hover, #seas-crowded-chip:hover { border-color: var(--gold); }
+#seas-crowded-chip { position: fixed; z-index: 900; top: calc(64px + var(--safe-t)); left: 50%; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 10px; box-shadow: 0 4px 18px rgba(0,0,0,.5); }
+#seas-crowded-chip b { color: var(--chrome-title); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 365px) {
+  #seas-crowded .sc-btns { grid-template-columns: 1fr; }
+}
+@media (max-height: 410px) {
+  #seas-crowded .sc-card { padding: 11px 14px; }
+  #seas-crowded .sc-header { margin-bottom: 7px; }
+  #seas-crowded .sc-body { margin: 6px 0 8px; }
+  #seas-crowded .sc-pos { margin-bottom: 6px; }
+  #seas-crowded .sc-help { margin: 5px 0 8px; }
+}
 
 /* [gear-corner] BANKSY t2755u: on phones the SEAS CROWDED · retry chip sits
    centred below the INVENTORY / NO FIRING / PLAY · HARBOR row and above the
@@ -1768,7 +1792,6 @@ html.isle-map-open #rotate { display: none !important; }
     right: auto;
     transform: translateX(-50%);
     max-width: calc(100vw - 24px - var(--safe-l, 0px) - var(--safe-r, 0px));
-    font-size: 20px;
   }
 }
 @media (orientation: portrait) and (max-width: 760px), (orientation: portrait) and (pointer: coarse) {
@@ -1838,9 +1861,6 @@ html.isle-map-open #rotate { display: none !important; }
   #hud-tl { max-width: min(200px, calc(100vw - 8px - 92px - 14px - var(--safe-l, 0px) - var(--safe-r, 0px))) !important; }
   #hud-icons > #btn-pause { width: 30px; height: 30px; font-size: 17px; }
 }
-@keyframes sc-bob { 0%, 100% { transform: translateX(-50%) rotate(-6deg) translateY(0); } 50% { transform: translateX(-50%) rotate(-3deg) translateY(-5px); } }
-@keyframes sc-dot { 0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); } 40% { opacity: 1; transform: scale(1.1); } }
-@media (prefers-reduced-motion: reduce) { #seas-crowded .sc-skull, #seas-crowded .sc-dots i { animation: none; } }
 
 
 /* Common treatment for named HUD/menu actions only. Icon-only controls, motion

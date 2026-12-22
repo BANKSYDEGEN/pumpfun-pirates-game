@@ -66,5 +66,6 @@ test('cache: boards / terrain / feed are shared and fetched less, never invented
   assert.match(src('supabase/functions/pvp/island.ts'), /islBoardMemo\.get\("b"/);
   const bf = src('supabase/functions/boardfeed/index.ts'); assert.match(bf, /'Retry-After':'15'/); assert.match(bf, /status:304/); assert.match(bf, /cachedRead\(\)/);
   assert.match(src('sw.js'), /"\.\/js\/netGate\.js",/);
-  const css = src('css/style.css'); assert.match(css, /#seas-crowded \.sc-title \{[^}]*var\(--red\)/); assert.match(css, /#seas-crowded-chip/);
+  const css = src('css/style.css'); assert.match(css, /#seas-crowded \.sc-title \{[^}]*var\(--chrome-title\)/); assert.match(css, /#seas-crowded-chip/);
+  const gate = src("js/netGate.js"); assert.match(gate, /aria-modal.*true/); assert.match(gate, /sc-live" role="status"/);
 });

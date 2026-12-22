@@ -308,12 +308,13 @@ function bakeCarry(p, pose, T, placeNow) {
   if (clip) { const a = p.mixer.clipAction(clip); a.reset().play(); p.mixer.update(0); }
   p.scene.updateMatrixWorld(true); const out = [];
   for (const m of placeNow(p)) { m.updateWorldMatrix(true, false); const g = m.geometry, P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, idx = g.index ? g.index.array : null, n = idx ? idx.length : P.count;
-    const part = PARTN[bn(m.parent?.name)] || 0, pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2), pt = new Float32Array(n).fill(part), vel = new Float32Array(n);
+    let bone=m.parent;while(bone&&!bone.isBone)bone=bone.parent;
+    const part = PARTN[bn(bone?.name)] || 0, pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2), pt = new Float32Array(n).fill(part), vel = new Float32Array(n);
     _n3.getNormalMatrix(m.matrixWorld); const gold = m.material?.emissive && m.material.emissive.r > 0.1;
     for (let q = 0; q < n; q++) { const i = idx ? idx[q] : q; _v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld);
       pos[q * 3] = _v.x * T.k; pos[q * 3 + 1] = (_v.y - T.y0) * T.k; pos[q * 3 + 2] = _v.z * T.k;
       if (N) { _n.fromBufferAttribute(N, i).applyMatrix3(_n3).normalize(); nrm[q * 3] = _n.x; nrm[q * 3 + 1] = _n.y; nrm[q * 3 + 2] = _n.z; } else nrm[q * 3 + 1] = 1;
-      const k = gold ? 1.35 : 1; col[q * 3] = (C ? C.getX(i) : 0.6) * k; col[q * 3 + 1] = (C ? C.getY(i) : 0.6) * k; col[q * 3 + 2] = (C ? C.getZ(i) : 0.6) * (gold ? 0.8 : 1);
+      const k = gold ? 1.35 : 1, shade=m.material?.color; col[q * 3] = (C ? C.getX(i) : shade?.r??.6) * k; col[q * 3 + 1] = (C ? C.getY(i) : shade?.g??.6) * k; col[q * 3 + 2] = (C ? C.getZ(i) : shade?.b??.6) * (gold ? 0.8 : 1);
       uv[q * 2] = 8.75; }
     out.push({ pos, nrm, col, uv, part: pt, vel }); }
   return out;

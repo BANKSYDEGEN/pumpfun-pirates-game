@@ -63,7 +63,7 @@ const DEFLECT = typeof location !== 'undefined' && /[?&]deflect=0/.test(location
 // [Emerly] keepOut(x, z, i) -> null | [x, z]: places the crew must not walk into (the SWORD PIT / MUSKET RANGE, js/onfoot/battle.js);
 // a target inside one becomes that place's waiting spot for follower i (outside the gate), and they never step across its edge.
 // [remote-crew] count / gearOf / colorsOf: another pirate's shore crew (js/onfoot/net.js): their Crew Shop loadout from the wire, fewer of them
-export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, stageLocal = false }) {
+export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, stageLocal = false, mirror = null, crewSafe = null }) {
   const n = count ?? (low ? 2 : 3), base = [], crew = [];
   let seats = null, scubaOutfit=false;
   const TR = makeTrail(STEP, TRAIL_N), trail = TR.trail; // [x, z] newest first, ~STEP m apart
@@ -156,13 +156,15 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
   function update(dt, camera) {
     if (!active) return;
     if ((chkT -= dt) <= 0) { chkT = 0.5; redress(); } // ship skin / colour changes (cheap string compare, re-dress only on a change)
-    if (seats) { shorePaintTick = null; for (let i=0;i<crew.length;i++) if (seats[i]) seatCrew(crew[i],seats[i],camera,dt); return; }
+    if (seats) { shorePaintTick = null; for (let i=0;i<crew.length;i++) if (seats[i]) {mirror?.(crew[i].p.object,dt,true);seatCrew(crew[i],seats[i],camera,dt);} return; }
     const W = walker.w, now = performance.now();
     // breadcrumbs
     TR.push(W.x, W.z);
     if (W.jumps !== lastJumps) { lastJumps = W.jumps; base.forEach((c, i) => setTimeout(() => { if (active && !seats) jumpBody(c.body, JUMP.h); }, 120 + i * 140)); }
     base.forEach((c, i) => {
       env.back = BACK[i]; env.side = SIDE[i]; env.i = i;
+      const suppress=c.zip||c.body.swim||c.p.object.userData.canoeSeat||crewSafe?.(c.x,c.z);
+      mirror?.(c.p.object,dt,!!suppress,c.fight==='sword'?1:c.fight==='gun'?2:0);
       if (c.zip) { // [Emerly zipline-v2] riding the cable: zipline.js owns x/y/z + grip; no trail / no 40 m teleport
         const far = camera ? camera.position.distanceToSquared(c.p.object.position) > 4900 : false; c.p.object.visible = !far;
         place(c); if (!far) c.p.update(dt, 0, c.pose); return;
