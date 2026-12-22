@@ -19,6 +19,14 @@ const DECK_Y = 35.24, CUT_S = [RB.x, -104, DECK_Y + 0.06, RB.x, -114, 41.6], CUT
 // physical walking and the underlying slot. Upper endpoints meet the
 // original terrain about 2 m beyond the old cut's abrupt join.
 const LAND_Y=DECK_Y+.12;
+const APRON_DEPTH=.20, APRON_CENTER=DECK_Y-.063;
+// The rendered end boards cover the existing one-meter bridge support.
+// Keep the nominal deck unchanged for movement; this is visual foot contact.
+export function ropeApronContact(x,z) {
+  if (Math.abs(x-RB.x)>=1.345) return null;
+  if (z>=RB.s0&&z<RB.zS || z>RB.zN&&z<=RB.n0) return APRON_CENTER+APRON_DEPTH/2;
+  return null;
+}
 const LAND_S={join:RB.s0,topZ:-116,topY:42.16};
 const LAND_N={join:RB.n0,topZ:-51,topY:43.40};
 const landing = (z) => z < -82 ? LAND_S : LAND_N;
@@ -63,8 +71,8 @@ export default {
     const { H } = h, BY = DECK_Y + 0.12; // = foot.js bridge deck end height (+ the 0.12 the walker stands on)
     // decks: z runs from the bridge end outwards; the deck's u = 0 end is its -z end (yaw 0), so the south profile is stored reversed
     PS = prof(H, RB.s1, RB.s0); PN = prof(H, RB.n0, RB.n1);
-    h.addDeck({ id: 'rope_bridge_steps_s', x: RB.x, z: (RB.s0 + RB.s1) / 2, hw: RB.hw, hl: Math.abs(RB.s0 - RB.s1) / 2, yaw: 0, y: PS[0], prof: PS, ya: H(RB.x, RB.s1), yb: BY });
-    h.addDeck({ id: 'rope_bridge_steps_n', x: RB.x, z: (RB.n0 + RB.n1) / 2, hw: RB.hw, hl: Math.abs(RB.n1 - RB.n0) / 2, yaw: 0, y: PN[0], prof: PN, ya: BY, yb: H(RB.x, RB.n1) });
+    h.addDeck({ id: 'rope_bridge_steps_s', x: RB.x, z: (RB.s0 + RB.s1) / 2, hw: RB.hw, hl: Math.abs(RB.s0 - RB.s1) / 2, yaw: 0, y: PS[0], prof: PS, exactContact: true, ya: H(RB.x, RB.s1), yb: BY });
+    h.addDeck({ id: 'rope_bridge_steps_n', x: RB.x, z: (RB.n0 + RB.n1) / 2, hw: RB.hw, hl: Math.abs(RB.n1 - RB.n0) / 2, yaw: 0, y: PN[0], prof: PN, exactContact: true, ya: BY, yb: H(RB.x, RB.n1) });
     h.poi('rope_bridge_s', 'Rope bridge (south approach)', RB.x, RB.s1, { clear: 8 }); h.poi('rope_bridge_n', 'Rope bridge (north approach)', RB.x, -58, { clear: 8 });
     for (const [x, z] of [[RB.x - 3.4, RB.s1 + 1.5], [RB.x + 3.4, -57]]) h.addCirc(x, z, 0.35); // signposts
   },
@@ -146,8 +154,8 @@ export default {
     // Existing 1m deck collision apron now has matching visible planking.
     // Keep the exact end posts clear (lanes narrower than the bridge kit).
     for(const z of [(RB.zS+RB.s0)*.5,(RB.zN+RB.n0)*.5]){
-      put(k,box(2.69,.20,1.07),0xac8a64,M(RB.x,DECK_Y-.063,z),'planks_weathered');
-      put(farKit,box(2.69,.20,1.07),0xac8a64,M(RB.x,DECK_Y-.063,z),'planks_weathered');
+      put(k,box(2.69,APRON_DEPTH,1.07),0xac8a64,M(RB.x,APRON_CENTER,z),'planks_weathered');
+      put(farKit,box(2.69,APRON_DEPTH,1.07),0xac8a64,M(RB.x,APRON_CENTER,z),'planks_weathered');
     }
     // Existing sign locations and colliders, recognizable silhouettes and
     // raised directional marks without a font, texture or interaction.

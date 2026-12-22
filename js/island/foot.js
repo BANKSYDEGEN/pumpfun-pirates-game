@@ -38,7 +38,7 @@ import { buildHarborPaving } from './harborPaving.js';
 import * as TavernSite from '../tavern/parcel.js';
 import * as PV from './plazaTown.js'; // [Timothy] ?plaza=2 harbor town blockout (off by default)
 import { FORT_BATTERY, fortRidgeRock } from './areas/fort.js';
-import { ropeLandingGround } from './areas/ropeBridge.js';
+import { ropeApronContact, ropeLandingGround } from './areas/ropeBridge.js';
 import { TRADE_ROW_ON } from './tradeConfig.js';
 import { createTradeRow } from './tradeRow.js';
 import { fishMarketStreamEnabled, createFishMarketStream } from './plazaShops.js';
@@ -3637,7 +3637,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     return BT.stairTreadAt(...worldToTown(x,z));
   }
   const VROAD = !!(COASTM && PV.VILLAGE_ON && PV.villageRoadY);   // [village-opt] false in production (village paused)
-  function groundAt(x, z, contact=null) { const cave=skullTunnelGround(x,z,LAYER);if(cave!==null)return cave;const hb = highBridgeAt(x, z); if (hb) return hb.y + 0.12; const b = bridgeAt(x, z); if (b) return b.y + 0.12; const ad = AREA_DECKS.length ? areaDeckAt(x, z, contact) : null; if (ad !== null) return ad; // [island-rework] area decks (docks, stairs, ramps, ramparts) ARE the floor
+  function groundAt(x, z, contact=null) { const cave=skullTunnelGround(x,z,LAYER);if(cave!==null)return cave;const hb = highBridgeAt(x, z); if (hb) return hb.y + 0.12; const b = bridgeAt(x, z); if (b) { if (contact&&b.inside) { const apron=ropeApronContact(x,z); if (apron!==null) { contact.y=apron; return apron; } } return b.y + 0.12; } const ad = AREA_DECKS.length ? areaDeckAt(x, z, contact) : null; if (ad !== null) return ad; // [island-rework] area decks (docks, stairs, ramps, ramparts) ARE the floor
     const tread = batteryTreadAt(x,z);
     // An owner may still build terrain above the stair. Lowering the ground
     // beneath freestanding stone must not lower the solid treads with it.

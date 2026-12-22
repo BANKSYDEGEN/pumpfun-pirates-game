@@ -13,11 +13,20 @@ import { softRamp } from './look.js';
 
 function toFloat(src, m) { // quantized glTF attributes -> plain float geometry in the node's frame
   const g = new THREE.BufferGeometry();
-  for (const k of ['position', 'normal', 'uv', 'color']) { const a = src.attributes[k]; if (!a) continue; const n = a.itemSize, out = new Float32Array(a.count * n);
+  for (const k of ['position', 'normal', 'uv', 'color']) { const a = src.attributes[k]; if (!a) continue;
+    // Nature's surface tag still reads alpha from src; the render color is RGB.
+    const n = k === 'color' && a.itemSize === 4 ? 3 : a.itemSize, out = new Float32Array(a.count * n);
     for (let i = 0; i < a.count; i++) { out[i * n] = a.getX(i); if (n > 1) out[i * n + 1] = a.getY(i); if (n > 2) out[i * n + 2] = a.getZ(i); if (n > 3) out[i * n + 3] = a.getW(i); }
     g.setAttribute(k, new THREE.BufferAttribute(out, k === 'color' ? Math.min(n, 4) : n)); }
-  if (g.attributes.color && g.attributes.color.itemSize === 4) { const c = g.attributes.color, o = new Float32Array(c.count * 3); for (let i = 0; i < c.count; i++) { o[i * 3] = c.getX(i); o[i * 3 + 1] = c.getY(i); o[i * 3 + 2] = c.getZ(i); } g.setAttribute('color', new THREE.BufferAttribute(o, 3)); }
-  if (src.index) g.setIndex(Array.from(src.index.array)); g.applyMatrix4(m); return g;
+  if (src.index) {
+    // Match Three.setIndex(Array)'s fixed primitive-restart cutoff without the
+    // intermediate JS number array. The new attribute still owns its copy.
+    const a = src.index.array;
+    let i = a.length - 1;
+    while (i >= 0 && !(a[i] >= 65535)) i--;
+    g.setIndex(new (i >= 0 ? THREE.Uint32BufferAttribute : THREE.Uint16BufferAttribute)(a, 1));
+  }
+  g.applyMatrix4(m); return g;
 }
 // KTX2 (Basis) textures: transcoded to the GPU's compressed format (BC / ETC / ASTC); falls back to the webp twin files
 let _ktx = null;
