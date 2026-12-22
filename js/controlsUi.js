@@ -6,7 +6,7 @@ import { ACTIONS, binds, setBind, resetBinds, keyName, controlsLine, onBindsChan
 import { padGlyph, CONSOLE, padConnected, padHelpHtml, padActive, padLine, onPadMode } from './gamepad.js'; // [Emerly gamepad] the controller map (a pad plugged in, or a console)
 const $ = (id) => document.getElementById(id);
 const KEYBOARD = matchMedia('(hover: hover) and (pointer: fine)');
-let waiting = null, onClose = null;
+let waiting = null, onClose = null, launcher = null;
 // registered at import time, before any game key listener: while waiting for a key nothing else sees it
 addEventListener('keydown', (e) => {
   const ov = $('ctl-ov'); if (!ov || ov.classList.contains('hidden')) return;
@@ -16,7 +16,14 @@ addEventListener('keydown', (e) => {
     if (e.code !== 'Escape') setBind(target.id, target.slot, e.code);
     waiting = null; render(target); return;
   }
-  if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeControls(); }
+  if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeControls(); return; }
+  if (e.code === 'Tab') {
+    const buttons = [...ov.querySelectorAll('button:not(:disabled)')].filter(b => b.tabIndex >= 0 && b.getClientRects().length);
+    const first = buttons[0], last = buttons.at(-1), active = document.activeElement;
+    if (first && (!buttons.includes(active) || active === (e.shiftKey ? first : last))) {
+      e.preventDefault(); e.stopImmediatePropagation(); (e.shiftKey ? last : first).focus();
+    }
+  }
 }, true);
 function render(target = null) {
   const body = $('ctl-body'); if (!body) return;
@@ -61,8 +68,17 @@ onLanguageChange(() => {
   syncControlsText();
   if ($('ctl-ov') && !$('ctl-ov').classList.contains('hidden')) render();
 });
-export function openControls(close) { onClose = close || null; waiting = null; render(); $('ctl-ov').classList.remove('hidden'); $('ctl-close').focus(); }
-export function closeControls() { waiting = null; $('ctl-ov').classList.add('hidden'); const f = onClose; onClose = null; f?.(); }
+export function openControls(close, trigger = document.activeElement) {
+  const ov = $('ctl-ov');
+  if (ov.classList.contains('hidden')) launcher = trigger;
+  onClose = close || null; waiting = null; render(); ov.classList.remove('hidden'); $('ctl-close').focus();
+}
+export function closeControls() {
+  const target = launcher, f = onClose;
+  waiting = null; launcher = null; onClose = null;
+  $('ctl-ov').classList.add('hidden'); f?.();
+  if (target?.isConnected && target.tabIndex >= 0 && !target.disabled && target.getClientRects().length) target.focus({ preventScroll: true });
+}
 export function initControlsUi() {
   const ov = $('ctl-ov'); if (!ov) return;
   $('ctl-close').onclick = closeControls;

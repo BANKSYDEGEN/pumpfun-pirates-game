@@ -32,8 +32,38 @@ export function openNewWardrobePreview({parent=null,context='clothes'}={}){
  let filter=context==='accessories'?'hat':'all',selection={body:0,cut:0,hat:-1,trim:0,pants:'classic_pants',boots:'boots_classic',detail:'lo',pose:'idle'},picked=NEW_COLLECTION.find(x=>x.slot===filter)||NEW_COLLECTION[0],renderer=null,rendering=false,closed=false,revision=0;
  const say=t=>status.textContent=t, showPhoto=(path)=>{stage.replaceChildren();const i=el('img');i.alt=picked.label+' preview';i.src=path;stage.append(i)};
  function closeRenderer(){revision++;renderer?.close();renderer=null;rendering=false;renderButton.disabled=false;renderButton.textContent='Try on in 3D'}
- function drawTabs(){tabs.replaceChildren();for(const [v,label] of COLLECTION_TABS){const b=el('button','',label);b.type='button';b.setAttribute('aria-pressed',String(filter===v));b.onclick=()=>{filter=v;drawTabs();drawGrid();if(v!=='all'&&picked.slot!==v)pick(NEW_COLLECTION.find(x=>x.slot===v));};tabs.append(b)}}
- function drawGrid(){grid.replaceChildren();for(const i of NEW_COLLECTION.filter(i=>filter==='all'||i.slot===filter)){const b=el('button','nwp-card');b.type='button';b.setAttribute('aria-pressed',String(picked.key===i.key));const p=el('img');p.loading='lazy';p.decoding='async';p.alt='';p.src=thumb(i,selection.body);b.append(p,el('strong','',i.label),el('small','','PREVIEW'));b.onclick=()=>pick(i);grid.append(b)}}
+ const categoryButtons=new Map(), cards=new Map();
+ let gridFilter=null;
+ function drawTabs(){
+  for(const [v,label] of COLLECTION_TABS){
+   const b=el('button','',label);b.type='button';categoryButtons.set(v,b);
+   b.onclick=()=>{
+    filter=v;
+    for(const [key,button] of categoryButtons)button.setAttribute('aria-pressed',String(key===filter));
+    if(v!=='all'&&picked.slot!==v)pick(NEW_COLLECTION.find(x=>x.slot===v));
+    else drawGrid();
+   };
+   b.setAttribute('aria-pressed',String(filter===v));tabs.append(b);
+  }
+ }
+ function drawGrid(){
+  // Only a new category changes the card list. Keep the focused card in
+  // place when selecting an item or refreshing its body thumbnail.
+  if(gridFilter!==filter){
+   gridFilter=filter;cards.clear();grid.replaceChildren();
+   for(const i of NEW_COLLECTION.filter(i=>filter==='all'||i.slot===filter)){
+    const b=el('button','nwp-card');b.type='button';
+    const p=el('img');p.loading='lazy';p.decoding='async';p.alt='';
+    b.append(p,el('strong','',i.label),el('small','','PREVIEW'));b.onclick=()=>pick(i);
+    cards.set(i,{button:b,photo:p});grid.append(b);
+   }
+  }
+  for(const [i,{button,photo}] of cards){
+   button.setAttribute('aria-pressed',String(picked.key===i.key));
+   const src=thumb(i,selection.body);
+   if(photo.src!==src)photo.src=src;
+  }
+ }
  function drawControls(){
  controls.replaceChildren();
  if(picked.scuba)return;

@@ -1260,8 +1260,8 @@ const _bsp = $('btn-set-pvpmenu'); if (_bsp) _bsp.onclick = () => { togglePause(
 const _bsh = $('btn-set-harbor'); if (_bsh) _bsh.onclick = () => { if (_bsh.disabled) return; togglePause(); $('pause').classList.add('hidden'); $('pvp-menu-return')?.click(); };
 installModalKeyIsolation(); installMouseBinds({ canvas, inGame: () => game.state === 'playing' || !!pvp?.spectating });
 const pad = initGamepad({ suspended:()=>playerView?.immersive, toggleView:()=>playerView?.cycleView(), leaveHelm:()=>playerView?.padLeaveHelm(), viewLook:(x,y)=>playerView?.look(x,y), game: () => game, controls, camera, binds, spectating: () => !!pvp?.spectating, onActivity: () => worldAfk.touch() }); // [Emerly gamepad] js/gamepad.js
-{ const b = $('btn-ctl-title'); if (b) b.onclick = () => openControls(); }
-{ const b = $('btn-ctl-pause'); if (b) b.onclick = () => openControls(); }
+{ const b = $('btn-ctl-title'); if (b) b.onclick = () => openControls(null, b); }
+{ const b = $('btn-ctl-pause'); if (b) b.onclick = () => openControls(null, b); }
 $('btn-quit').onclick = () => { $('pause').classList.add('hidden'); if (WAVES_HOME && game.mode !== 'pvp') { wavesBank(); return returnToHarbor(); } toTitle(); }; // [v330] t1753u: quitting Storm Hunt banks 10% of the score so far and sails home
 
 function togglePause() { // [v71] ⚙ settings: Waves pauses underneath; Battle Royale + spectate keep the shared sea running (just a menu)

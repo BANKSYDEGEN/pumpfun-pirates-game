@@ -140,7 +140,9 @@ export function playMiniGame(kind, o = {}) {
     <div class="mg-b q" data-k="b">B · Quit</div><div class="mg-b sk" data-k="skip" hidden>X · Skip +1:00</div></div></div>`;
   document.body.appendChild(el); document.documentElement.classList.add('mg-on');
   const cv = el.querySelector('canvas'), g = cv.getContext('2d'), sEl = el.querySelector('.mg-s'), skip = el.querySelector('[data-k=skip]');
-  let game = makeGame(kind, o), edge = {}, held = false, last = performance.now(), raf = 0, pad = null, wait = 0, done = false;
+  let game = makeGame(kind, o), edge = {}, last = performance.now(), raf = 0, pad = null, padHeld = false, wait = 0, done = false;
+  // Releases are owned by the input source that started the hold.
+  const keysHeld = new Set(), pointersHeld = new Set();
   skip.hidden = fails < MAX_FAILS;
   const press = (k) => {
     if (done || !k) return;
@@ -148,43 +150,54 @@ export function playMiniGame(kind, o = {}) {
     if (k === 'skip') return skip.hidden ? null : finish('skip');
     if (wait > 0) return;
     edge[k] = true;
-    if (k === 'a') held = true;
+    return true;
   };
   const kmap = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', Space: 'a', Enter: 'a', KeyE: 'a', Escape: 'b', Backspace: 'b', KeyX: 'skip' };
-  const kd = (e) => { const k = kmap[e.code]; e.preventDefault(); e.stopPropagation(); if (k && !e.repeat) press(k); };
-  const ku = (e) => { if (kmap[e.code] === 'a') held = false; e.stopPropagation(); };
-  addEventListener('keydown', kd, true); addEventListener('keyup', ku, true);
+  const kd = (e) => { const k = kmap[e.code]; e.preventDefault(); e.stopPropagation(); if (k && !e.repeat && press(k) && k === 'a') keysHeld.add(e.code); };
+  const ku = (e) => { keysHeld.delete(e.code); e.stopPropagation(); };
+  const releasePointer = (e) => pointersHeld.delete(e.pointerId);
+  const blur = () => { keysHeld.clear(); pointersHeld.clear(); pad = null; padHeld = false; };
+  const input = [['keydown', kd], ['keyup', ku], ['pointerup', releasePointer], ['pointercancel', releasePointer]];
+  for (const [type, fn] of input) addEventListener(type, fn, true);
+  addEventListener('blur', blur);
   el.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     const b = e.target.closest('.mg-b');
-    if (b) { e.preventDefault(); press(b.dataset.k); }
+    let k;
+    if (b) { e.preventDefault(); k = b.dataset.k; }
     else if (e.target === cv) {
       const rect = cv.getBoundingClientRect();
-      press(game.tap ? game.tap((e.clientX - rect.left - cv.clientLeft) * cv.width / cv.clientWidth,
-        (e.clientY - rect.top - cv.clientTop) * cv.height / cv.clientHeight) : 'a');
+      k = game.tap ? game.tap((e.clientX - rect.left - cv.clientLeft) * cv.width / cv.clientWidth,
+        (e.clientY - rect.top - cv.clientTop) * cv.height / cv.clientHeight) : 'a';
+    }
+    if (press(k) && k === 'a') {
+      pointersHeld.add(e.pointerId);
+      try { el.setPointerCapture(e.pointerId); } catch {}
     }
   });
-  el.addEventListener('pointerup', () => { held = false; }); el.addEventListener('pointercancel', () => { held = false; });
+  el.addEventListener('lostpointercapture', releasePointer);
   let resolve; const out = new Promise(r => { resolve = r; });
   function finish(r) {
     if (done && r !== 'win') return;
     done = true; cancelAnimationFrame(raf);
-    removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true);
+    for (const [type, fn] of input) removeEventListener(type, fn, true);
+    removeEventListener('blur', blur);
     el.remove(); document.documentElement.classList.remove('mg-on'); resolve(r);
   }
   function pollPad() {
     let p;
     try { p = Array.from(navigator.getGamepads?.() || []).find(x => x?.connected); }
     catch { /* Embedded browsers may disable gamepads. Keep touch and keyboard active. */ }
-    if (!p) { pad = null; return; }
+    if (!p) { pad = null; padHeld = false; return; }
     const B = (i) => !!p.buttons[i]?.pressed;
     const now = { a: B(0), b: B(1), u: B(12) || p.axes[1] < -0.6, d: B(13) || p.axes[1] > 0.6, l: B(14) || p.axes[0] < -0.6, r: B(15) || p.axes[0] > 0.6, skip: B(2) };
     // Discard the held button that opened the overlay.
-    if (pad) {
-      for (const k in now) if (now[k] && !pad[k]) press(k);
-      if (pad.a && !now.a) held = false;
-    }
-    pad = now;
+    const key = p.index + ':' + p.id;
+    if (pad?.key === key) {
+      for (const k in now) if (now[k] && !pad.buttons[k] && press(k) && k === 'a') padHeld = true;
+      if (!now.a) padHeld = false;
+    } else padHeld = false;
+    pad = { key, buttons: now };
   }
   function loop(t) {
     if (done) return;
@@ -199,7 +212,7 @@ export function playMiniGame(kind, o = {}) {
         else game = makeGame(kind, o);
       }
     } else {
-      const r = game.step(dt, { ...edge, aHeld: held }); edge = {};
+      const r = game.step(dt, { ...edge, aHeld: keysHeld.size > 0 || pointersHeld.size > 0 || padHeld }); edge = {};
       if (r === 'win') {
         sEl.textContent = '✔ DONE!'; game.draw(g, W, H);
         done = true; setTimeout(() => finish('win'), 700); return;
