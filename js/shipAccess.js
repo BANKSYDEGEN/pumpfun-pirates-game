@@ -603,7 +603,32 @@ export const canJumpOffRopeTop=(D,W)=>!!(D&&!D.visit&&!D.scope&&W?.ride?.canJump
 
 const easeRopeTurn=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 const yawDifference=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
-export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rope=false,faceCamera=false,jumpOffTop=false}={}){
+// Wet rope boarding keeps the native route, but initially draws the rider
+// where they actually swam up. Correct rung phase from that same drawn node.
+export function beginWetRopeMountDraw(D,W,shown=null){
+  if(!D?.deckFrame||!W?.swim)return null;
+  const [u,v]=D.surface.local(W.x,W.z),F=D.frame;
+  const stable=new T.Vector3(u,(W.y-F.y)/(F.scaleY??F.scale),v);
+  const draw=D.deckFrame.worldToLocal(shown?.clone()??new T.Vector3(W.x,W.y,W.z));
+  const delta=draw.clone().sub(stable);
+  let age=0;
+  return {draw,local(q,dt){
+    age=Math.min(.36,age+Math.min(.05,dt));
+    if(age>=.36){this.draw=null;return null;}
+    return this.draw.copy(q).addScaledVector(delta,1-easeRopeTurn(age/.36));
+  }};
+}
+// Hands have left the rungs at this point. Let the existing swim pose ease
+// away from the last pictured rope position; never move the actual swimmer.
+export function wetRopeReleaseDraw(state,feet,dt,out){
+  if(!state.offset)state.offset=state.from.clone().sub(feet);
+  const t=state.age/.33;
+  if(t>=1){out.set(0,0,0);return false;}
+  out.copy(state.offset).multiplyScalar(1-easeRopeTurn(t));
+  state.age+=Math.min(.05,dt);
+  return true;
+}
+export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rope=false,faceCamera=false,jumpOffTop=false,wetMountDraw=null}={}){
   if(W.ride)return;
   const S=D.surface,F=D.frame,[x,z]=S.local(W.x,W.z),sy=F.scaleY??F.scale;
   const path=[new T.Vector3(x,(W.y-F.y)/sy,z),...points.map(p=>new T.Vector3(p.x,p.y,p.z))];
@@ -647,15 +672,16 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
       W.yaw=startYaw+yawDifference(startYaw,targetYaw)*blend;
       if(faceCamera&&W.look===lookAtMount)W.camYaw=startCam+yawDifference(startCam,targetYaw)*blend;
     }else W.yaw=targetYaw;
-    ud.ladderStep=q.y/.305;ud.ladderSpacing=.305*sy;ud.ladderOver=0;
+    const drawn=wetMountDraw?.local(q,dt)??q;
+    ud.ladderStep=drawn.y/.305;ud.ladderSpacing=.305*sy;ud.ladderOver=0;
     // Only fit the visible third-person shaft grip. Keep the ride path,
     // lip transfer, first-person/VR descriptors and safe water offsets.
-    if(ropeModel&&rungSegment(pos)&&Math.abs(q.z-ropeModel.R.z)<.19&&q.y<ropeModel.rung.top-.90/sy){
+    if(ropeModel&&rungSegment(pos)&&Math.abs(drawn.z-ropeModel.R.z)<.19&&drawn.y<ropeModel.rung.top-.90/sy){
       const {R,side,rung}=ropeModel;
-      const gripY=Math.max(rung.bottom,Math.min(rung.top,q.y+1.24/sy));
-      const reach=(q.x-ropeRungX(R,side,gripY,rung.bottom))*side*F.scale;
+      const gripY=Math.max(rung.bottom,Math.min(rung.top,drawn.y+1.24/sy));
+      const reach=(drawn.x-ropeRungX(R,side,gripY,rung.bottom))*side*F.scale;
       if(reach>.20&&reach<.68){
-        fitted.step=(q.y-rung.top)/ROPE_RUNG_STEP;
+        fitted.step=(drawn.y-rung.top)/ROPE_RUNG_STEP;
         fitted.reach=Math.min(.535,Math.max(.255,reach));
         ud.ladderRungFit=fitted;
       }else delete ud.ladderRungFit;

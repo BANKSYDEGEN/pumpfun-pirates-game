@@ -519,12 +519,26 @@ function foundationSkirt(k, c, H) {
 }
 
 // ---- foliage / grass clearance (foot.js foliageSpots + grassOK) ----
+// Only the four authored cottages are in this mask. The walk, palms and
+// well retain their own original checks, as do all terrain/build edits.
+const houseClearBounds = COTTAGES.reduce((b, c) => {
+  const [bw, bd] = COL_SIZES[c.kind] || [8, 7];
+  const localX = Math.max(bw / 2 + 3.5, 3);
+  const localZ = Math.max(Math.max(bd / 2, c.frontZ || 4.5) + 3.5,
+    Math.abs(c.frontZ + 3.95) + 2.25);
+  // A rotation cannot move a corner outside its original radius.
+  const r = Math.hypot(localX, localZ) + .01;
+  return [Math.min(b[0], c.x - r), Math.max(b[1], c.x + r),
+    Math.min(b[2], c.z - r), Math.max(b[3], c.z + r)];
+}, [Infinity, -Infinity, Infinity, -Infinity]);
 // Oriented AABB in cottage local space: walls + 3.5 m margin (porch / apron / eaves).
 export function clearAt(x, z) {
   if (!COTTAGES_ON) return false;
   if (courtOn && x>-401 && x<-347 && z>-160 && z<-103 && palms.some(([a,b])=>(a-x)**2+(b-z)**2<15)) return true;
   if (courtOn && onWalk(x,z,1.0)) return true;
   if (Math.hypot(x - WELL.x, z - WELL.z) < 4.0) return true;
+  if (x < houseClearBounds[0] || x > houseClearBounds[1] ||
+      z < houseClearBounds[2] || z > houseClearBounds[3]) return false;
   for (const c of COTTAGES) {
     const [bw, bd] = COL_SIZES[c.kind] || [8, 7];
     const dx = x - c.x, dz = z - c.z;

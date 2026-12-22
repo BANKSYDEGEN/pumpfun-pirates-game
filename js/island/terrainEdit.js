@@ -707,7 +707,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   const tags = document.createElement('div'); tags.id = 'te-rw-tags'; document.body.appendChild(tags);
   const RWG = { pole: new THREE.CylinderGeometry(0.07, 0.09, 3.4, 8).translate(0, 1.7, 0), cap: new THREE.CylinderGeometry(0.13, 0.13, 0.12, 10), fin: new THREE.OctahedronGeometry(0.2), disc: new THREE.RingGeometry(0.35, 0.75, 32).rotateX(-Math.PI / 2), hitG: new THREE.CylinderGeometry(0.7, 0.7, 4, 6).translate(0, 2, 0),
     pen: (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 3.3, 0, 1.6, 2.9, 0, 0, 2.45, 0], 3)); g.computeVertexNormals(); return g; })() };
-  const RWM = new Map(), brass = new THREE.MeshBasicMaterial({ color: 0xc9a14a, toneMapped: false }), goldM = new THREE.MeshBasicMaterial({ color: 0xffd34d, toneMapped: false }), poleM = new THREE.MeshBasicMaterial({ color: 0x2a1c10 }), hitM = new THREE.MeshBasicMaterial({ visible: false });
+  const RWM = new Map(), rwGhostMaterials = new WeakSet(), brass = new THREE.MeshBasicMaterial({ color: 0xc9a14a, toneMapped: false }), goldM = new THREE.MeshBasicMaterial({ color: 0xffd34d, toneMapped: false }), poleM = new THREE.MeshBasicMaterial({ color: 0x2a1c10 }), hitM = new THREE.MeshBasicMaterial({ visible: false });
   const rwMat = (c, ghost) => { const k = c + (ghost ? ':g' : ''); let m = RWM.get(k); if (!m) { const col = new THREE.Color(rwHex(c)); m = { pen: new THREE.MeshBasicMaterial({ color: col, toneMapped: false, side: THREE.DoubleSide, transparent: !!ghost, opacity: ghost ? 0.55 : 1 }),
       disc: new THREE.MeshBasicMaterial({ color: col, toneMapped: false, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }),
       line: new THREE.LineBasicMaterial({ color: col, depthTest: false, transparent: true, opacity: ghost ? 0.6 : 0.95, toneMapped: false }),
@@ -715,7 +715,7 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
   const gy = (x, z) => H(x, z) + 0.18;
   function rwFlag(rec, id, ghost) { const g = new THREE.Group(), m = rwMat(rec.color, ghost); g.userData.rwId = id; g.position.set(rec.x, rec.y, rec.z);
     const pole = new THREE.Mesh(RWG.pole, poleM), cap = new THREE.Mesh(RWG.cap, brass), pen = new THREE.Mesh(RWG.pen, m.pen), fin = new THREE.Mesh(RWG.fin, goldM), disc = new THREE.Mesh(RWG.disc, m.disc), hp = new THREE.Mesh(RWG.hitG, hitM);
-    cap.position.y = 3.42; fin.position.y = 3.62; disc.position.y = 0.06; pen.name = 'rw_pennant'; disc.name = 'rw_disc'; for (const o of [pole, cap, pen, fin, disc]) { o.renderOrder = 996; if (ghost) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.55; } } hp.userData.rwId = id;
+    cap.position.y = 3.42; fin.position.y = 3.62; disc.position.y = 0.06; pen.name = 'rw_pennant'; disc.name = 'rw_disc'; for (const o of [pole, cap, pen, fin, disc]) { o.renderOrder = 996; if (ghost) { o.material = o.material.clone(); rwGhostMaterials.add(o.material); o.material.transparent = true; o.material.opacity = 0.55; } } hp.userData.rwId = id;
     g.add(pole, cap, pen, fin, disc); if (!ghost) g.add(hp);
     const r = +rec.r || 0; if (r > 0) { const S = 96, pts = new Float32Array(S * 3), W = Math.max(0.45, Math.min(3, r * 0.02)), band = new Float32Array(S * 2 * 3), idx = [];
       for (let k = 0; k < S; k++) { const a = k / S * Math.PI * 2, cx = Math.cos(a), sz = Math.sin(a), x = rec.x + cx * r, z = rec.z + sz * r; pts.set([x - rec.x, gy(x, z) - rec.y, z - rec.z], k * 3);
@@ -725,7 +725,12 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
       const sp = []; for (const [dx, dz] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) for (let i = 0; i < 12; i++) for (const t of [i / 12, (i + 1) / 12]) { const x = rec.x + dx * r * t, z = rec.z + dz * r * t; sp.push(x - rec.x, gy(x, z) - rec.y, z - rec.z); } // N / E / S / W spokes
       const sl = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)), m.line); sl.renderOrder = 997; sl.frustumCulled = false; sl.name = 'rw_spokes'; g.add(loop, bm, sl); }
     return g; }
-  function rwDispose(g) { g.traverse(o => { if (o.geometry && !Object.values(RWG).includes(o.geometry)) o.geometry.dispose(); }); }
+  function rwDispose(g) { g.traverse(o => {
+    if (o.geometry && !Object.values(RWG).includes(o.geometry)) o.geometry.dispose();
+    // Cursor flags borrow their meshes and range materials, but own the
+    // transparent clones on the flag itself.
+    if (rwGhostMaterials.delete(o.material)) o.material.dispose();
+  }); }
   function rwDraw() { for (const c of [...rwRoot.children]) { rwRoot.remove(c); rwDispose(c); }
     if (selReworkId && !PIECES.has(selReworkId)) selReworkId = null;
     for (const id of rwIds()) { const rec = PIECES.get(id); if (rec && Number.isFinite(+rec.x)) rwRoot.add(rwFlag(rec, id, false)); }

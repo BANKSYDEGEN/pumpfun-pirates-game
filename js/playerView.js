@@ -147,7 +147,7 @@ export function createPlayerView(ctx) {
   function save(){try{localStorage.setItem(storageKey,JSON.stringify({...opts,distance}));}catch{}}
   let vr=null, pending=false, active=false, mode='', lastW=null, lastBody=null, hands=null, drag=null;
   let nextCoverCheck=0,offset=0, elevation=.09, ownLock=false, lookRequested=false;
-  const pos=new THREE.Vector3(), dir=new THREE.Vector3(), original=new THREE.Vector3(), rotation=new THREE.Quaternion();
+  const pos=new THREE.Vector3(), ropeAim=new THREE.Vector3(), dir=new THREE.Vector3(), original=new THREE.Vector3(), rotation=new THREE.Quaternion();
   const eyeRay={ origin:[0,0,0], direction:[0,0,1] };
   const status=get('pv-status'), toggleBtn=get('pv-toggle'), enter=get('pv-vr'), reticle=get('pv-dot');
   const xr=()=>!!vr?.active;
@@ -400,10 +400,14 @@ export function createPlayerView(ctx) {
     if(xr()) vr.input(frame,dt,mode);
     if(isWalker)ray(d,w);
   }
+  function storeEyeOrigin(d){
+    const origin=mode==='deck'?d.viewWetRopeAim?.(pos,ropeAim)??pos:pos;
+    origin.toArray(eyeRay.origin);
+  }
   function ray(d,w){
     placeEye(pos,d,player(),mode);
     pos.y+=motion.eyes;
-    pos.toArray(eyeRay.origin);
+    storeEyeOrigin(d);
     const pitch=w.pitch-(d.battle?.tps?.st?.kick||0), cp=Math.cos(pitch);
     dir.set(Math.sin(w.camYaw)*cp,-Math.sin(pitch),Math.cos(w.camYaw)*cp);
     if(xr())vr.aim(dir);
@@ -453,7 +457,10 @@ export function createPlayerView(ctx) {
     camera.fov=motion.kind==='wheel'&&!vrNow?wheelFov(opts.fov,camera.aspect):opts.fov;
     camera.view=null;
     camera.zoom=tps?.on?(tps.st.eyeZoom||1):1;
-    camera.position.copy(pos);camera.rotation.set(-pitch,Math.PI+yaw,motion.lean,'YXZ');
+    camera.position.copy(pos);
+    // Only the displayed eye releases from the rope. `pos` still feeds aim.
+    if(mode==='foot'&&!vrNow)d.viewWetRopeEye?.(camera.position);
+    camera.rotation.set(-pitch,Math.PI+yaw,motion.lean,'YXZ');
     if(xr())vr.place(pos,camera,mode,station.fade);
     camera.updateProjectionMatrix();camera.updateMatrixWorld();
     if(!vrNow&&!sea&&!canoe)w?.casinoLens?.(); // blackjack reserves room beside the physical view
@@ -465,7 +472,7 @@ export function createPlayerView(ctx) {
     if(charging&&!xr())reticle.style.setProperty('--pv-loaded',Math.round(360*limit(1-reload/rig.st.reloadLength,0,1))+'deg');
     if(!sea&&!canoe){
       if(!xr())camera.getWorldDirection(dir).toArray(eyeRay.direction);
-      pos.toArray(eyeRay.origin);
+      storeEyeOrigin(d);
     }
   }
   function beforeDraw(){

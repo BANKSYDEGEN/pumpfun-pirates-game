@@ -4,7 +4,7 @@ import {createStory} from "./storyMissions.js";
 import { paintStandReach } from './paintStand.js';
 import { parkedPose } from './parkPose.js';
 import {ladderGrab,ladderReach} from '../ladderMotion.js';
-import { makeBoarding,climb,shipRailJump,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreBoardPose,rebaseShoreContact,planShoreJump,ropeMouthReach,ropeContactHeld,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX } from '../shipAccess.js';
+import { makeBoarding,climb,beginWetRopeMountDraw,wetRopeReleaseDraw,shipRailJump,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreBoardPose,rebaseShoreContact,planShoreJump,ropeMouthReach,ropeContactHeld,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX } from '../shipAccess.js';
 import { applyShipCrewRoster, crewLodOf, createCrewRoomDisplay } from '../crew.js';
 import { crewGear } from '../crewLoadout.js';
 import { cleanRoster, changeRoster, rosterSeats } from '../shipCrewRoster.js';
@@ -283,7 +283,22 @@ export async function createDock(ctx) {
   function dressCabinCrew(){deckWalk?.cabinCrew?.userData.dressCrew(crewGear(),getLocalColors());}
   addEventListener('pfp-crew',dressCabinCrew);
   let moored=null, shoreJump=null;
-  const mooringMeshPos=new THREE.Vector3();
+  const mooringMeshPos=new THREE.Vector3(),wetRopeDrawOffset=new THREE.Vector3();
+  let wetRopeRelease=null;
+  function undoWetRopeDraw(){
+    const pose=wetRopeRelease;
+    if(!pose?.applied)return;
+    pose.applied=false;
+    // A spawn/teleport or modal can already have placed a new camera or body.
+    // Only undo the additive correction while we still own that rendered pose.
+    const feet=pirate.object.position;
+    const ownFeet=pose.drawn.distanceToSquared(feet)<1e-8;
+    const ownEye=pose.eye.distanceToSquared(camera.position)<1e-8;
+    if(ownFeet)feet.sub(wetRopeDrawOffset);
+    if(ownEye)camera.position.sub(wetRopeDrawOffset);
+    wetRopeDrawOffset.set(0,0,0);
+    if(!ownFeet||!ownEye)wetRopeRelease=null;
+  }
   function clearPlank(){moored?.bridge?.remove();moored=null;shoreJump=null;}
   function accessFrame(s,atSea){
     const mesh=s.mesh,body=mesh.userData.body;
@@ -328,15 +343,24 @@ export async function createDock(ctx) {
     const D=moored,W=walker.w,ladder=ropeFromBelow(wet);
     if(!ladder)return;
     // Preserve wet contact before the ladder switches away from on-foot swim.
+    // A quick turn back to the same rope starts where we last drew the
+    // swimmer, not where the outgoing visual offset has just been undone.
+    const release=wetRopeRelease;
+    const shown=release&&Math.hypot(W.x-release.x,W.z-release.z)<1.25
+      ?release.drawn??release.from:null;
+    const wetMountDraw=wet&&!renderer.xr?.isPresenting?beginWetRopeMountDraw(D,W,shown):null;
+    if(wetMountDraw)wetRopeRelease=null;
     syncScubaLook();
     skinPick.close();mm?.cancelDive();walker.freeSwim.reset();showFreeSwim(false);
     crewF?.exit();petF?.exit();pillyF?.exit();onFoot=false;deckWalk=D;D.fromHelm=false;
     document.documentElement.classList.add('pfp-ondeck');
     D.surface.layer(W.y);
     const a=ladder.R.clone();a.x=ropeExitX(D,ladder,world);
-    climb(D,W,pirate.object,[new THREE.Vector3(a.x,(W.y-D.frame.y)/(D.frame.scaleY??D.frame.scale),a.z),a,ladder.R,ladder.L],-ladder.side*Math.PI/2,null,{
-      manual:true,rope:true,faceCamera:!renderer.xr?.isPresenting,abort:()=>finishShipLadderToWater(D,W,D.frame.yaw+ladder.side*Math.PI/2,ladder)
+    const ride=climb(D,W,pirate.object,[new THREE.Vector3(a.x,(W.y-D.frame.y)/(D.frame.scaleY??D.frame.scale),a.z),a,ladder.R,ladder.L],-ladder.side*Math.PI/2,null,{
+      manual:true,rope:true,faceCamera:!renderer.xr?.isPresenting,wetMountDraw,abort:()=>finishShipLadderToWater(D,W,D.frame.yaw+ladder.side*Math.PI/2,ladder)
     });
+    D.wetRopeLast=null;
+    D.wetRopeMount=wetMountDraw&&ride?{ride,blend:wetMountDraw}:null;
   }
   function finishShipLadderToWater(D,W,yaw=W.yaw,ladder=null){
     if(deckWalk!==D)return;
@@ -346,7 +370,10 @@ export async function createDock(ctx) {
       if(ladder.side*u<ladder.side*safe)[x,,z]=D.surface.global(safe,0,v);
       ropeSwimGuard={D,side:ladder.side,safe,expires:performance.now()+620};
     }
-    stopDeckWalk();goSwimAt(x,z,yaw);
+    const lastDraw=D.wetRopeLast?.clone();
+    stopDeckWalk();
+    if(goSwimAt(x,z,yaw)&&lastDraw&&W.swim&&!renderer.xr?.isPresenting)
+      wetRopeRelease={from:lastDraw,age:0,x:W.x,z:W.z};
   }
   function ropeFromAbove(D,pad=false){
     const W=walker.w,B=D?.bridge;
@@ -1487,6 +1514,7 @@ export async function createDock(ctx) {
     if(!deckWalk)return false;
     deckWaterOcclusion.restore();
     shipRest.end('leave');deckWalk.climbOff?.();deckWalk.offset.set(0,0,0);
+    deckWalk.wetRopeMount=deckWalk.wetRopeLast=null;
     clearHoldWater(ocean?.uniforms);
     walkableParrotPanel?.close();removeCabinCrew(deckWalk);
     leaveDeckScope();deckWalk.cancelLadder?.();delete deckWalk.dockJump;delete deckWalk.dockJumpReady;delete deckWalk.deckHop;delete deckWalk.ropeContact;deckWalk.surface.freezeJump?.(null);deckWalk=null;
@@ -2018,6 +2046,7 @@ export async function createDock(ctx) {
   function pill(el, show, cls = '', txt = null) { if (!el) return; const d = show ? 'block' : 'none'; if (el.style.display !== d) el.style.display = d; if (!show) return;
     if (el.className !== cls) el.className = cls; if (txt !== null && el.textContent !== txt) el.textContent = txt; }
   function ship(dt) {
+    undoWetRopeDraw();
     if (on) tickHarborTutorialStart();
     const want = inHarbor() || (on && game.mode === 'pvp' && ctx.pvp()?.where === 'harbor' && game.state !== 'title'); const was = on; setOn(want);
     if(landScope){
@@ -2346,6 +2375,7 @@ export async function createDock(ctx) {
   // [v476] the PumpFun hall / pet store can never take the frame loop down: 3 errors and it switches itself off.
   let pfOk = true, pfN = 0; const pfErr = (e) => { console.warn('[pumpfun] update', e); if (++pfN >= 3) { pfOk = false; try { pumpfun.update(false); } catch {} } };
   function cameraHook(dt) {
+    undoWetRopeDraw(); // The camera can also draw while movement is suspended.
     let tut = false;
     try { tut = !!harborTutCamera(dt); } catch (e) { console.warn('[harbor-tut] camera', e); }
     const cam = camera?.position;
@@ -2353,7 +2383,7 @@ export async function createDock(ctx) {
     const shown = on && !shipHull?.inHull && !houses?.inHouse;
     if (pfOk) try { pumpfun.update(shown, pos, game.t); } catch (e) { pfErr(e); }
     try { plaza.update(shown, {position:pos, nearHQ:pfOk&&(pumpfun.approach??pumpfun.near), hqOpen:pfOk&&pumpfun.openNow, worldOn:on}); } catch (e) { console.warn('[plaza] update', e); }
-    if (!on){deckWaterOcclusion.restore();clearHoldWater(ocean?.uniforms);return !!tut;}
+    if (!on){wetRopeRelease=null;deckWaterOcclusion.restore();clearHoldWater(ocean?.uniforms);return !!tut;}
     if(landScope)renderLandScope();
     const captain=P();
     aboardParrot.step({ship:captain?.mesh,walker:pirate.object,slot:getLocalGear()?.parrot,
@@ -2364,9 +2394,28 @@ export async function createDock(ctx) {
     showQuartersWake(P()); // The ship's final mooring/buoyancy transform is ready now.
     deckWaterOcclusion.update(deckWalk,walker.w,!tut);
     holdMask(deckWalk,walker.w);
+    if(wetRopeRelease){
+      const W=walker.w;
+      if(!onFoot||deckWalk||!W.swim||W.ride||renderer.xr?.isPresenting||
+         Math.hypot(W.x-wetRopeRelease.x,W.z-wetRopeRelease.z)>=1.25||
+         !wetRopeReleaseDraw(wetRopeRelease,pirate.object.position,dt,wetRopeDrawOffset))wetRopeRelease=null;
+      else{
+        pirate.object.position.add(wetRopeDrawOffset);
+        camera.position.add(wetRopeDrawOffset);
+        (wetRopeRelease.drawn??=new THREE.Vector3()).copy(pirate.object.position);
+        (wetRopeRelease.eye??=new THREE.Vector3()).copy(camera.position);
+        wetRopeRelease.x=W.x;wetRopeRelease.z=W.z;wetRopeRelease.applied=true;
+      }
+    }
     if(deckWalk) {
       const W=walker.w, D=deckWalk;
-      liveShipPoint(D,W.x,W.y,W.z,D.offset);
+      const entry=D.wetRopeMount, draw=entry?.ride===W.ride?entry?.blend.draw:null;
+      if(draw)D.deckFrame.localToWorld(D.offset.copy(draw));
+      else liveShipPoint(D,W.x,W.y,W.z,D.offset);
+      if(W.ride?.exteriorRope){
+        D.wetRopeLast??=new THREE.Vector3();
+        D.wetRopeLast.copy(D.offset);
+      }else D.wetRopeLast=null;
       if(D.overboardPending){
         // Switch at the same position we would have rendered using the
         // *current* floating hull. Only the walker leaves the ship frame;
@@ -2481,7 +2530,8 @@ export async function createDock(ctx) {
     // while the climber's head/body may already be dry. Never use the deck's
     // flat water=null movement world for an exterior view.
     const rope=outsideRope();
-    if(!on||houses?.inHouse||shipHull?.inHull||(!rope&&(!onFoot||!(walker.freeSwim.active||mm?.diveActions?.()))))return null;
+    const ropeRelease=wetRopeRelease&&walker.w.body.swim;
+    if(!on||houses?.inHouse||shipHull?.inHull||(!rope&&(!onFoot||!(ropeRelease||walker.freeSwim.active||mm?.diveActions?.()))))return null;
     const {x,y,z}=camera.position,h=world.waterAtHeight(x,z,y);
     if(!Number.isFinite(h))return null;
     viewSample.depth=h-y;viewSample.kind=layout.FM.WATER_KIND.k;
@@ -2539,6 +2589,14 @@ export async function createDock(ctx) {
   const api = {
     getSharkTarget,isSharkSafe,sharkHit,sharkWarn,
     get viewBoard(){return viewBoard;},
+    viewWetRopeEye(out){if(wetRopeRelease)out.add(wetRopeDrawOffset);},
+    viewWetRopeAim(eye,out){
+      const D=deckWalk,W=walker.w, entry=D?.wetRopeMount;
+      if(!entry||entry.ride!==W.ride||!entry.blend.draw)return null;
+      // The visible rider blends onto the rope. Gameplay rays still use the
+      // point the unchanged Walker/ship transform would have supplied.
+      return liveShipPoint(D,W.x,W.y,W.z,out).sub(pirate.object.position).add(eye);
+    },
     get ownCabinRestEye(){return !!(deckWalk&&!deckWalk.visit&&shipRest.state?.spot.cabinRest);},
     get deckWake(){return !!deckWalk?.deathWake;},
     viewRestEye(out){const q=shipRest.state?.spot.cabinRest;if(!deckWalk||!q)return false;deckWalk.deckFrame.localToWorld(out.fromArray(q.eye));return true;},
