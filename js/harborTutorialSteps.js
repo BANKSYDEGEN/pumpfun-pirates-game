@@ -41,6 +41,7 @@ html.pfp-harbor-tut.ht-show-inv #tm-btn{display:block!important;z-index:91;posit
 #harbor-tut .ht-bar{flex:1;height:6px;border-radius:99px;background:rgba(255,205,119,.18);overflow:hidden;min-width:80px}
 #harbor-tut .ht-bar i{display:block;height:100%;width:0;background:var(--gold,#ffcd77);border-radius:99px}
 #harbor-tut button{font:22px 'Just Another Hand',cursive;letter-spacing:.05em;padding:4px 16px 2px;min-height:40px;border-radius:12px;border:2px solid var(--gold,#ffcd77);background:#3a240f;color:var(--gold,#ffcd77);cursor:pointer}
+#harbor-tut #ht-pause{min-height:44px}
 #harbor-tut button.ht-next{background:#7a4a10;color:#fff}
 #harbor-tut button:focus-visible{outline:3px solid #ffcd77;outline-offset:2px}
 html.pfp-harbor-tut #dk-acts,html.pfp-harbor-tut #joy,html.pfp-harbor-tut #hint,html.pfp-harbor-tut #btn-emote{visibility:hidden!important}

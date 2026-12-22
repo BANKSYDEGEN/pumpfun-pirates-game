@@ -8,6 +8,7 @@ import {
   HARBOR_TUT_KEY, HARBOR_TUT_CSS, harborTutSteps, mountHarborTutPreview, HARBOR_TUT_IDS, harborTutDevice, harborTutInvHint,
 } from './harborTutorialSteps.js';
 import { onPadMode, padConnected, padGlyph } from './gamepad.js';
+import { onLanguageChange, tr } from './i18n.js';
 
 export { HARBOR_TUT_KEY, harborTutSteps, mountHarborTutPreview, HARBOR_TUT_IDS, harborTutDevice };
 
@@ -33,7 +34,7 @@ const CANOE_TIMES = { launch: 0.9, toShore: 3.2, drop: 1.8, reboard: 1.1, back: 
 const CANOE_TOTAL = Object.values(CANOE_TIMES).reduce((a, b) => a + b, 0);
 
 let ctx = null, open = false, step = 0, phase = 'fly', t = 0, flyDur = FLY_S, from = null, to = null, returnCam = null, returnState = null, enteredHull = false, pinned = null;
-let tutorialOpener = null;
+let tutorialOpener = null, tourPaused = false;
 let invHintOn = false, invOpened = false, canoeRun = null, canoeSnap = null;
 const PIN_IDS = {
   fish: ['fish_market', 'invshop_fish'],
@@ -79,17 +80,26 @@ function build() {
     <div class="ht-body" id="ht-body"></div>
     <div class="ht-row">
       <div class="ht-bar" aria-hidden="true"><i id="ht-bar"></i></div>
+      <button type="button" id="ht-pause" class="ghost">Pause</button>
       <button type="button" id="ht-skip" class="ghost">SKIP</button>
       <button type="button" id="ht-next" class="ht-next">NEXT</button>
     </div>
   </div>`;
   document.body.appendChild(el);
   for (const event of ['keydown', 'keyup']) el.addEventListener(event, e => e.stopPropagation());
+  $('ht-pause').onclick = (e) => { e.stopPropagation(); tourPaused = !tourPaused; syncTourPause(); };
+  syncTourPause(); onLanguageChange(syncTourPause);
   $('ht-skip').onclick = (e) => { e.stopPropagation(); closeHarborTutorial({ seen: true }); };
   $('ht-next').onclick = (e) => { e.stopPropagation(); next(); };
   for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev !== 'keydown' });
 }
 
+function syncTourPause() {
+  const button = $('ht-pause');
+  if (!button) return;
+  button.textContent = tr(tourPaused ? 'Continue' : 'Pause');
+  button.setAttribute('aria-controls', 'ht-body');
+}
 function renderCard() {
   const list = steps(), s = list[step]; if (!s) return;
   $('ht-kicker').textContent = `HARBOR TUTORIAL · ${step + 1} / ${list.length}`;
@@ -531,13 +541,13 @@ function go(i) {
     // Hull is a private pocket far from the harbor — don't lerp across the void; ease from the new room instead.
     if (now && from && distCam(from, now) > 180) from = now;
     flyDur = reduced() ? 0.01 : flyTime(from, to);
-    if (reduced()) { applyCam(to); phase = 'hold'; t = 0; }
+    if (reduced() || tourPaused) { applyCam(to); phase = 'hold'; t = 0; }
   });
 }
 
 function next() {
   if (!open) return;
-  if (phase === 'fly' && to) { applyCam(to); phase = 'hold'; t = 0; return; }
+  if (!tourPaused && phase === 'fly' && to) { applyCam(to); phase = 'hold'; t = 0; return; }
   go(step + 1);
 }
 
@@ -560,7 +570,11 @@ function onLockKey(e) {
   const tag = e.target?.tagName;
   if (e.code === 'Tab') {
     e.preventDefault(); e.stopImmediatePropagation();
-    if (e.type === 'keydown') $(document.activeElement === $('ht-next') ? 'ht-skip' : 'ht-next').focus({preventScroll:true});
+    if (e.type === 'keydown') {
+      const controls = [$('ht-pause'), $('ht-skip'), $('ht-next')], current = controls.indexOf(document.activeElement);
+      const nextIndex = current < 0 ? (e.shiftKey ? controls.length - 1 : 0) : (current + (e.shiftKey ? -1 : 1) + controls.length) % controls.length;
+      controls[nextIndex].focus({preventScroll:true});
+    }
     return;
   }
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -568,7 +582,7 @@ function onLockKey(e) {
   if (e.code === 'Enter' || e.code === 'Space') {
     // Preserve native activation for the actual button with focus (including
     // Skip), rather than turning every activation into Next.
-    const button = e.target === $('ht-skip') || e.target === $('ht-next');
+    const button = e.target === $('ht-skip') || e.target === $('ht-next') || e.target === $('ht-pause');
     if (button && !e.repeat) return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (!button && e.type === 'keydown' && !e.repeat) next();
@@ -599,7 +613,7 @@ export function showHarborTutorial() {
   if (!open) tutorialOpener = document.activeElement;
   try { $('pause')?.classList.add('hidden'); if (ctx.game?.state === 'paused') ctx.game.state = 'playing'; } catch {}
   build(); snapshot();
-  open = true; step = 0; globalThis.__pfpTutOpen = true;   // [mobilecrash] casinoLazy: the cutscene camera never builds the 3D casino tables
+  open = true; step = 0; tourPaused = false; syncTourPause(); globalThis.__pfpTutOpen = true;   // [mobilecrash] casinoLazy: the cutscene camera never builds the 3D casino tables
   document.documentElement.classList.add('pfp-harbor-tut');
   $('harbor-tut').classList.add('on');
   try { if (ctx.controls) ctx.controls.enabled = false; } catch {}
@@ -629,6 +643,7 @@ export function maybeShowHarborTutorial() {
 /** Drive the camera this frame. Returns true when the cutscene owns it (main.js / hull skip their cameras). */
 export function harborTutCamera(dt) {
   if (!open) return false;
+  if (tourPaused) return true;
   const id = steps()[step]?.id;
   const canoeLive = id === 'canoe' && canoeRun;
   const hold = reduced() ? 4 : (canoeLive ? CANOE_TOTAL : HOLD_S); const fly = reduced() ? 0.01 : flyDur;

@@ -12,8 +12,11 @@ const BASE_SKIN = '#d99b6c', BASE_HAIR = '#2b1b12';   // Raul's baked defaults (
 let _open = null;
 export function openGearColorPicker({ kind = 'hat', onPick = null, onClose = null, parent = document.body, title = null } = {}) {
   _open?.();
+  const opener=document.activeElement;
   const g = getLocalGear(), hat = g.hat !== 'none' ? g.hat : 'tricorn';
   const wrap = document.createElement('div'); wrap.className = kind === 'look' ? 'pfp-hatcolor pfp-lookcolor' : 'pfp-hatcolor';
+  wrap.setAttribute('role','dialog');wrap.setAttribute('aria-modal','true');
+  wrap.setAttribute('aria-label',title||(kind==='look'?'Body, skin, hair and eyes':kind==='cloth'?'Clothes colour':'Hat colour'));
   wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);font:700 13px/1.2 system-ui,sans-serif;color:#fff2c4';
   const box = document.createElement('div');
   box.style.cssText = 'box-sizing:border-box;background:#2a1a0e;border:3px solid #e9b949;border-radius:12px;padding:12px 12px 10px;width:min(92vw,440px);max-height:92vh;overflow-y:auto;box-shadow:0 8px 30px rgba(0,0,0,.6)';
@@ -51,8 +54,23 @@ export function openGearColorPicker({ kind = 'hat', onPick = null, onClose = nul
   const done = document.createElement('button'); done.type = 'button'; done.textContent = 'DONE';
   done.style.cssText = 'display:block;margin:4px auto 0;padding:8px 26px;border-radius:8px;border:0;background:#e9b949;color:#2a1a0e;font:inherit;cursor:pointer;min-height:40px';
   box.append(done); parent.appendChild(wrap);
-  const key = (e) => { if (e.code === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); close(); } };
-  function close() { if (!wrap.isConnected) return; wrap.remove(); removeEventListener('keydown', key, true); _open = null; try { onClose?.(); } catch (err) { console.warn(err); } }
+  const key = (e) => {
+    if(e.code==='Escape'){e.stopImmediatePropagation();e.preventDefault();close();return;}
+    if(e.key!=='Tab')return;
+    const stops=[...box.querySelectorAll('button:not(:disabled)')], i=stops.indexOf(document.activeElement);
+    if(i<0||i===(e.shiftKey?0:stops.length-1)){
+      e.preventDefault();(e.shiftKey?stops.at(-1):stops[0])?.focus();
+    }
+    e.stopImmediatePropagation();
+  };
+  function close() {
+    if(!wrap.isConnected)return;
+    const restore=wrap.contains(document.activeElement);
+    wrap.remove();removeEventListener('keydown',key,true);_open=null;
+    try{onClose?.();}catch(err){console.warn(err);}
+    if(restore&&document.activeElement===document.body&&opener?.isConnected)opener.focus?.();
+  }
   done.onclick = close; wrap.onclick = (e) => { if (e.target === wrap) close(); }; addEventListener('keydown', key, true);
+  (box.querySelector('button[aria-pressed=true]')||done).focus();
   return (_open = close);
 }

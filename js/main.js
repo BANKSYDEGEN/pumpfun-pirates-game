@@ -1521,7 +1521,14 @@ async function wavesGo() {
   we.classList.add('hidden'); startGame();
 }
 if (we) {
-  weName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); weAddr ? weAddr.focus() : wavesGo(); } });
+  weName.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    if (!weAddr) { wavesGo(); return; }
+    // Public builds retain the optional address field but may hide its whole row.
+    if (weAddr.getClientRects().length) weAddr.focus();
+    else $('we-go')?.focus();
+  });
   if (weAddr) {
     weAddr.addEventListener('input', weCheck);
     weAddr.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!weAddr.value.trim() || weCheck()) wavesGo(); } });

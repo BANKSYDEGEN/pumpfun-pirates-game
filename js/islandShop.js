@@ -356,7 +356,12 @@ function render() {
   { const on = chips.querySelector('button.on'); if (on && !chips.hidden) requestAnimationFrame(() => { const l = on.offsetLeft - chips.offsetLeft, w = on.offsetWidth; if (l < chips.scrollLeft || l + w > chips.scrollLeft + chips.clientWidth) chips.scrollLeft = Math.max(0, l - (chips.clientWidth - w) / 2); }); }   // [v6-store-clothes] phone: the picked chip (SHOES / PANTS) scrolled into view
   if (V.slots.includes('outfit') && (view.tab === 'wardrobe' || !V.tabs.includes('wardrobe'))) chips.insertAdjacentHTML('beforeend', '<button type="button" class="ishop-look" title="Body, skin tone, hair + eye colour (free)">👤 BODY · SKIN · HAIR · EYES</button>'); // [Timothy] captain look
   chips.querySelectorAll('button[data-chip]').forEach(b => b.onclick = () => { const g = groups.find((x) => x.key === b.dataset.chip); view.slot = g.slots.includes(view.slot) ? view.slot : g.slots[0]; view.sel = null; renderCategory(chips,'chip',g.key); });
-  { const lb = $('.ishop-look', chips); if (lb) lb.onclick = () => openGearColorPicker({ kind: 'look', parent: root, onClose: () => { if (open) render(); } }); }
+  { const lb = $('.ishop-look', chips); if (lb) lb.onclick = () => {
+    const visit=shopVisit;
+    openGearColorPicker({kind:'look',parent:root,onClose:()=>{
+      if(!open)return;render();if(visit===shopVisit)($('.ishop-look',root)||$('.ishop-x',root))?.focus();
+    }});
+  }; }
   const subSlots = activeGroup?.key === 'accessories' && activeGroup.slots.length > 1 ? activeGroup.slots : [];
   sub.hidden = !subSlots.length;
   sub.innerHTML = subSlots.map((s) => `<button type="button" role="tab" data-slot="${s}" class="${s === view.slot ? 'on' : ''}" aria-selected="${s === view.slot}">${ACCESSORY_SUBCHIP_LABELS[s] || s}</button>`).join('');
@@ -531,7 +536,13 @@ function detail(x) {
     const oc = getLocalGear().outfitColor | 0;
     d.insertAdjacentHTML('beforeend', `<div class="ishop-gl">${oc ? 'Your clothes colour (free) · trim from your ship skin' : 'Takes your ship skin\'s colours'}</div>`);
     const b = document.createElement('button'); b.type = 'button'; b.className = 'ishop-act ghost ishop-clothcol'; b.textContent = '🎨 CLOTHES COLOUR';
-    b.onclick = () => openGearColorPicker({ kind: 'cloth', parent: root, onClose: () => { if (open) render(); } }); d.append(b); }
+    b.onclick = () => {
+      const visit=shopVisit;
+      openGearColorPicker({kind:'cloth',parent:root,onClose:()=>{
+        if(!open)return;render();
+        if(visit===shopVisit)((view.sel===x.key&&$('.ishop-clothcol',root))||$('.ishop-x',root))?.focus();
+      }});
+    }; d.append(b); }
   if (x.kind === 'gear' && x.it.side) { // [Timothy] hook / peg leg: LEFT or RIGHT arm / leg (free, any time; saved + sent to other players)
     const cur = getLocalGear()[x.it.side] === 'L' ? 'L' : 'R', w = document.createElement('div'); w.className = 'ishop-side'; w.setAttribute('role', 'radiogroup'); w.setAttribute('aria-label', 'Side');
     w.innerHTML = ['L', 'R'].map(k => `<button type="button" role="radio" data-side="${k}" aria-checked="${k === cur}" class="${k === cur ? 'on' : ''}">${k === 'L' ? '◀ LEFT' : 'RIGHT ▶'}</button>`).join('');
