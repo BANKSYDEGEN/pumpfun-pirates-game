@@ -2499,7 +2499,7 @@ const pvpCtx = { skullImg, scene, game, enemies, balls, loot, fx, sfx, get dock(
     const seg = box.querySelector('.gfx-seg'), note = box.querySelector('.gfx-note');
     for (const [id, label] of opts) {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.dataset.q = id; b.setAttribute('role', 'radio');
-      b.title = id === 'ultra' ? 'ULTRA: for strong desktop GPUs (bloom, SMAA, 4K shadows, sharper water, more particles)' : (nativePhone || phoneModeAuto) ? (id === 'auto' ? (appleTouchStartup ? 'AUTO: compact iPhone/iPad graphics, up to 1.25× resolution.' : 'AUTO: selects a budget for your phone.') : id === 'low' ? 'LOW: reduces graphics load.' : 'HIGH: more detail; uses more memory.') : id === 'auto' ? `AUTO (now ${autoQ.toUpperCase()}; resolution stays maxed and only dips if FPS drops below 50)` : id.toUpperCase();
+      b.title = id === 'ultra' ? 'ULTRA: highest detail, higher graphics load. Try HIGH or LOW if play feels choppy.' : (nativePhone || phoneModeAuto) ? (id === 'auto' ? (appleTouchStartup ? 'AUTO: compact iPhone/iPad graphics, up to 1.25× resolution.' : 'AUTO: selects a budget for your phone.') : id === 'low' ? 'LOW: reduces graphics load.' : 'HIGH: more detail; uses more memory.') : id === 'auto' ? `AUTO (now ${autoQ.toUpperCase()}; resolution stays maxed and only dips if FPS drops below 50)` : id.toUpperCase();
       b.classList.toggle('on', id === cur); b.setAttribute('aria-checked', id === cur);
       b.onclick = () => {
         try { id === 'auto' ? localStorage.removeItem(GFX_KEY) : localStorage.setItem(GFX_KEY, id); } catch {}
@@ -2523,16 +2523,6 @@ const pvpCtx = { skullImg, scene, game, enemies, balls, loot, fx, sfx, get dock(
       b.onclick = () => { setMapStyle(id); seg.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }); };
       seg.appendChild(b); } } }
   try { wireHudHide({ isSpectating: () => !!pvp?.spectating, isTyping: () => document.documentElement.classList.contains('pfp-chat-open') }); } catch (e) { console.warn('[hud]', e); } // [gold-hud]
-  // suggest ULTRA (never auto-pick it): desktop + high-end GPU string + a smooth HIGH title screen
-  if (!isMobile && quality === 'high' && !ULTRA && !qp && !localStorage.getItem('pfp_gfx_hint')) setTimeout(() => {
-    let gpu = ''; try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ''; } catch {}
-    const strong = /RTX\s?[2-9]0|RTX\s?A\d|RX\s?[67]\d{3}|RX\s?9\d{3}|Radeon Pro W|Apple M[1-9] (Pro|Max|Ultra)|Arc A7/i.test(gpu);
-    const t0 = performance.now(); let n = 0;
-    const probe = () => { n++; if (performance.now() - t0 < 2000) return requestAnimationFrame(probe);
-      const ms = (performance.now() - t0) / n;
-      if (strong && ms < 11 && game.state === 'title') { const note = $('gfx-title')?.querySelector('.gfx-note'); if (note) note.textContent = 'Your GPU can run ULTRA. Tap it to try.'; try { localStorage.setItem('pfp_gfx_hint', '1'); } catch {} } };
-    requestAnimationFrame(probe);
-  }, 6000);
 }
 try { initHarborCard(); } catch (e) { console.warn('[harbor card]', e); }
 // [security L] the full debug object only on a local dev server; the live game exposes a tiny facade (what uiProfile.js / portal.js / pvp.js read)

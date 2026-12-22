@@ -65,3 +65,22 @@
   .ship-paint .paint-loading{padding:20px 8px}
   .ship-paint .paint-tools,.ship-paint .paint-upgrades{min-height:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:8px}
 }
+
+/* Short landscape screens keep the live preview and commands alongside the
+   swatches; only the palette or the read-only planner needs to scroll. */
+@media (max-width:900px) and (max-height:450px) and (orientation:landscape){
+  .ship-paint[open]{display:flex;flex-direction:column;max-height:96dvh;overflow:hidden}
+  .ship-paint header,.ship-paint .paint-views,.ship-paint footer{flex:none;padding:4px 12px}
+  .ship-paint header h2{font-size:20px}
+  .ship-paint .paint-close{min-width:44px}
+  .ship-paint .paint-close,.ship-paint .paint-views button,.ship-paint .paint-angles button,.ship-paint .paint-commands button{min-height:44px}
+  .ship-paint .paint-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);flex:1 1 auto;min-height:0}
+  .ship-paint .paint-stage{min-height:0;padding:4px 8px;overflow:hidden;border-right:1px solid #665339;border-bottom:0}
+  .ship-paint .paint-stage canvas{width:100%;height:auto;max-height:calc(100% - 48px);min-height:0}
+  .ship-paint .paint-loading{padding:4px 8px}
+  .ship-paint .paint-angles{flex:none}
+  .ship-paint .paint-tools,.ship-paint .paint-upgrades{min-height:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:8px}
+  .ship-paint .paint-tools{padding:8px 10px}
+  .ship-paint .paint-colors{grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
+  .ship-paint .paint-colors button{min-height:44px}
+}

@@ -34,6 +34,7 @@ import { OUTFIT_STORE, outfitWalls, outfitRooms } from './outfitStore.js';   // 
 //   lz -14 ..   0  quay promenade: STORM HUNT + ARENA boards (unchanged, face the berths), palms, cargo between jetty roots
 //   lz   0 ..  56  5 JETTIES x 2 = 10 BERTHS (full-size ships side by side, bows to sea), approach lane lz 66+
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ON_PORTAL } from '../config.js';
 import { TOKENX_ON, HALL_BOARDS_ON, hallTokenHidden } from './coast.js';   // [v240] kill switches: &tokenx=1 kiosk, &hallboards=1 hall posters + TRENDING row
 import { SHOPS_KIT, SHOP_PLACES, SHIP_STORE_PLACES, DOCKS_KIT, DOCK_PLACES } from './plazaShops.js';   // [Timothy] Blender storefront models (loaded before createFoot)
@@ -450,6 +451,27 @@ export function buildPlazaDressing(h) {
   k.pn += 5;
 }
 
+// Low retains the original decagonal candle positions, with an iron
+// suspension in the existing plaza batch rather than another light or mesh.
+export function hqChandelierFrame() {
+  const radius=1.25, rise=1.04, parts=[], up=new THREE.Vector3(0,1,0);
+  for(let i=0;i<10;i++){
+    const a=i*Math.PI/5;
+    parts.push(new THREE.BoxGeometry(.82,.1,.12).rotateY(Math.PI/2-a).translate(radius*Math.cos(a),0,radius*Math.sin(a)));
+  }
+  const end=new THREE.Vector3(0,rise,0);
+  for(const i of [0,3,7]){
+    const a=i*Math.PI/5, start=new THREE.Vector3(radius*Math.cos(a),.015,radius*Math.sin(a));
+    const delta=end.clone().sub(start), q=new THREE.Quaternion().setFromUnitVectors(up,delta.clone().normalize());
+    const m=start.lerp(end,.5);
+    parts.push(new THREE.BoxGeometry(.06,delta.length()+.08,.06).applyQuaternion(q).translate(m.x,m.y,m.z));
+  }
+  const height=HQ.ceil-7-rise+.08;
+  parts.push(new THREE.BoxGeometry(.07,height,.07).translate(0,rise-.04+height/2,0));
+  const combined=mergeGeometries(parts);
+  parts.forEach(g=>g.dispose());
+  return combined;
+}
 export function buildPlazaV2(h) {
   const { k, W, box, cyl, M, at, torchPost, addBox, addCirc, T, F, A, low, C, yaw0, deckY } = h, Y0 = STREET_Y;   // everything stands on the slab top
   const signs = [], MASON = 11, TRIM = 22, TIMBER = 26, ROPE = 31, CLOTH = 32, STONES = [0xc9bfae, 0xb9b2a6, 0xd6c7a8, 0xa99f90], QUOIN = 0x8a837a;
@@ -689,12 +711,15 @@ export function buildPlazaV2(h) {
   }
   SHOP_PLACES.length = 0; CAM_ROOMS.length = 0;
   // Use the EXACT shared W/box/M stone kit and masonry/trim/tile library layers as stoneHouse.
-  for(const p of [...hqParts(),...hqLadderParts(),...(PET_REWORK&&!GUILD_PET?petShellParts():[])]) { if((low&&p.detail)||p.glow)continue; // glow flames: render.js buildHQ (unlit, near only)
+  for(const p of [...hqParts(),...hqLadderParts(),...(PET_REWORK&&!GUILD_PET?petShellParts():[])]) { if((low&&p.detail)||(!low&&p.lowOnly)||p.glow)continue; // glow flames: render.js buildHQ (unlit, near only)
     const [x,z]=T(p.x,p.z); let geo;
-    if(p.kind==='gable'){geo=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(gableVertices(p),3));geo.computeVertexNormals();}
+    if(p.kind==='chandelier')geo=hqChandelierFrame();
+    else if(p.kind==='gable'){geo=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(gableVertices(p),3));geo.computeVertexNormals();}
     else if(p.kind==='cyl'){const n=low?Math.max(8,p.n>>1):p.n;geo=p.half?new THREE.CylinderGeometry(p.r,p.r1,p.h,Math.max(4,n>>1),1,false,-Math.PI/2,Math.PI):cyl(p.r,p.r1,p.h,n);}else geo=box(p.w,p.h,p.d);   // half: exterior half-drum (towers)
     const add=()=>W(k,geo,Number(p.c.replace('#','0x')),p.mat||0,M(x,p.y,z,yaw0+(p.ry||0),p.rx||0,p.rz||0),false);
-    if(p.ladder) k.detail('hq_roof_ladder',add); else add();
+    if(p.ladder) k.detail('hq_roof_ladder',add);
+    else if(p.kind==='chandelier')k.detail('hq_chandelier_supports',add);
+    else add();
   }
   // [post-hq-castle] one floor over the WHOLE footprint (the old rear mass is gone), the back dais (0.4 m: a step), and the
   // Hill Street door threshold, which meets the street flush (street H at lz -48 is ~2.7 = HQ.floor)

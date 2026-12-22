@@ -709,4 +709,5 @@ export default [
   ["squad voice unavailable", "Голосовой чат отряда недоступен"],
   ["squad voice chat unavailable", "Голосовой чат отряда недоступен"],
   ["squad voice requires browser voice and microphone support.", "Для голосового чата отряда нужен браузер с поддержкой голосовой связи и микрофона."],
+  ["ultra: highest detail, higher graphics load. try high or low if play feels choppy.", "Ультра: максимальная детализация и повышенная нагрузка. Если игра дёргается, попробуйте «Высоко» или «Низко»."],
 ];

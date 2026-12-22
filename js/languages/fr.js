@@ -709,4 +709,5 @@ export default [
   ["squad voice unavailable", "Chat vocal d’équipe indisponible"],
   ["squad voice chat unavailable", "Chat vocal d’équipe indisponible"],
   ["squad voice requires browser voice and microphone support.", "Le chat vocal d’équipe nécessite un navigateur compatible avec le chat vocal et le microphone."],
+  ["ultra: highest detail, higher graphics load. try high or low if play feels choppy.", "Ultra : détails au maximum et charge graphique accrue. Si le jeu saccade, essayez Élevé ou Faible."],
 ];

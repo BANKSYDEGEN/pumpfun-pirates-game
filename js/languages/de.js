@@ -709,4 +709,5 @@ export default [
   ["squad voice unavailable", "Team-Sprachchat nicht verfügbar"],
   ["squad voice chat unavailable", "Team-Sprachchat nicht verfügbar"],
   ["squad voice requires browser voice and microphone support.", "Der Team-Sprachchat erfordert einen Browser mit Sprachchat- und Mikrofonunterstützung."],
+  ["ultra: highest detail, higher graphics load. try high or low if play feels choppy.", "Ultra: höchste Detailstufe, höhere Grafiklast. Wenn das Spiel ruckelt, versuche es mit Hoch oder Niedrig."],
 ];

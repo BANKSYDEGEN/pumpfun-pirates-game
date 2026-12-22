@@ -709,4 +709,5 @@ export default [
   ["squad voice unavailable", "小队语音聊天不可用"],
   ["squad voice chat unavailable", "小队语音聊天不可用"],
   ["squad voice requires browser voice and microphone support.", "小队语音聊天需要浏览器支持语音聊天和麦克风。"],
+  ["ultra: highest detail, higher graphics load. try high or low if play feels choppy.", "极高：细节最多，图形负载也更高。如果游戏卡顿，请试试高或低画质。"],
 ];

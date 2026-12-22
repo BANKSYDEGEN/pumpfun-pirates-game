@@ -150,6 +150,8 @@ export function hqParts() {
   // three iron ring chandeliers on chains (flames = glow parts drawn unlit in render.js, no realtime lights)
   for(const z of HQ_CHANDELIERS) { B(-18.5,CEIL-1.6,z,.06,3.0,.06,iron,true); B(-18.5,Y+7.6,z,.35,.3,.35,gold,true);
     for(let i=0;i<10;i++){const a=i/10*Math.PI*2; B(-18.5+Math.cos(a)*1.25,Y+7.0,z+Math.sin(a)*1.25,.82,.1,.12,iron,true,{ry:-a+Math.PI/2}); B(-18.5+Math.cos(a)*1.25,Y+7.2,z+Math.sin(a)*1.25,.09,.32,.09,candle,true,{glow:true}); B(-18.5+Math.cos(a)*1.25,Y+7.45,z+Math.sin(a)*1.25,.07,.16,.07,flame,true,{glow:true}); } }
+  // Compact fixture supports use the same candle coordinates and iron finish.
+  for(const z of HQ_CHANDELIERS)p.push({kind:'chandelier',x:-18.5,y:Y+7,z,c:iron,lowOnly:true});
   // wall torches (iron bracket + glow flame) and pirate dressing: barrels, chest of gold, ship's wheel, anchor
   // BANKSY t303u: wall lanterns removed; iron lanterns hang on chains from the ceiling over each board row (glow core unlit, pools in render.js)
   // Low keeps the chain, lid, base and a rear corner upright. The core

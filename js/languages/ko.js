@@ -709,4 +709,5 @@ export default [
   ["squad voice unavailable", "스쿼드 음성 채팅 사용 불가"],
   ["squad voice chat unavailable", "스쿼드 음성 채팅을 사용할 수 없음"],
   ["squad voice requires browser voice and microphone support.", "스쿼드 음성 채팅에는 음성 채팅과 마이크를 지원하는 브라우저가 필요합니다."],
+  ["ultra: highest detail, higher graphics load. try high or low if play feels choppy.", "울트라: 디테일과 그래픽 부하가 가장 높습니다. 게임이 끊기면 높음이나 낮음을 사용해 보세요."],
 ];
