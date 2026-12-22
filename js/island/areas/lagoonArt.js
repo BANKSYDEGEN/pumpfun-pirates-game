@@ -458,6 +458,8 @@ export { signTexture };
 // ctx: { MATS, OUT, low, H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, avoid, lanterns } -> { tick(t) }
 export function buildLagoonArt(ctx) {
   const { MATS, OUT, low, H, waterfallHeight = H, uTime, near, far, LAKE, DOCK, DOCK_Y, GROTTO, STONES, lanterns = [], dockHasSign = false } = ctx; const mats = [], t0 = performance.now(); let dead = false, F = null, dressing = null, rev = -1;
+  const plantBatches = [];
+  const addPlantBatch = group => { plantBatches.push(group); near.add(group); };
   const px = () => { try { return Math.min(2, window.devicePixelRatio || 1); } catch { return 1; } };
   // Match both the lake and the crest at the area streaming boundary.
   const fx = waterfallFX({ H: waterfallHeight, LAKE, low, uTime, ocean:ctx.ocean }); near.add(fx.grp); mats.push(...fx.mats);
@@ -476,8 +478,8 @@ export function buildLagoonArt(ctx) {
       const s = 0.6 + hash(i, ci + 7) * 0.9; pads.push(new THREE.Matrix4().compose(new THREE.Vector3(x, LAKE.y + 0.06 + (i % 3) * 0.004, z), _q.setFromAxisAngle(up, hash(ci + 2, i) * 6.28).clone(), new THREE.Vector3(s, 1, s)));
       if (hash(i, ci + 11) < 0.28) lotus.push(new THREE.Matrix4().compose(new THREE.Vector3(x + 0.1 * s, LAKE.y + 0.1, z), _q.setFromAxisAngle(up, a).clone(), new THREE.Vector3(s * 0.9, s * 0.9, s * 0.9))); } });
     const padGeo = () => { const g = new THREE.CircleGeometry(0.62, 12, 0.35, Math.PI * 2 - 0.55); g.rotateX(-Math.PI / 2); return g; };
-    near.add(instanced(MATS, OUT, (q) => { W(q, padGeo(), (p) => Math.hypot(p.x, p.z) < 0.18 ? 0x6fbf4a : 0x3f9a3a, M(0, 0, 0), false); W(q, cyl(0.62, 0.6, 0.03, 12), 0x2f7a30, M(0, -0.02, 0), false); }, pads, 'lagoon_pads2'));
-    near.add(instanced(MATS, OUT, (q) => { for (let j = 0; j < 7; j++) { const a = j / 7 * 6.28; W(q, cyl(0, 0.09, 0.28, 3), j % 2 ? 0xffd0ea : 0xffffff, M(Math.cos(a) * 0.1, 0.11, Math.sin(a) * 0.1, -a, 0, 0.6, [1, 1, 0.35]), false); }
+    addPlantBatch(instanced(MATS, OUT, (q) => { W(q, padGeo(), (p) => Math.hypot(p.x, p.z) < 0.18 ? 0x6fbf4a : 0x3f9a3a, M(0, 0, 0), false); W(q, cyl(0.62, 0.6, 0.03, 12), 0x2f7a30, M(0, -0.02, 0), false); }, pads, 'lagoon_pads2'));
+    addPlantBatch(instanced(MATS, OUT, (q) => { for (let j = 0; j < 7; j++) { const a = j / 7 * 6.28; W(q, cyl(0, 0.09, 0.28, 3), j % 2 ? 0xffd0ea : 0xffffff, M(Math.cos(a) * 0.1, 0.11, Math.sin(a) * 0.1, -a, 0, 0.6, [1, 1, 0.35]), false); }
       W(q, ball(0.06, 6, 4), 0xffd23a, M(0, 0.12, 0), false); }, lotus, 'lagoon_lotus'));
     ART_STATS.pads = pads.length; ART_STATS.lotus = lotus.length; }
   // Primary terrain is already rendered. The detached strata overlay could
@@ -504,7 +506,13 @@ export function buildLagoonArt(ctx) {
     weatherBound=true;
   }
   let tEdit = 0;
-  return { stats: ART_STATS, dispose() { dead = true; },
+  return { stats: ART_STATS, dispose() {
+    if (dead) return;
+    dead = true;
+    // Geometry is handled by the area streamer. Each water-plant mesh also
+    // owns an instance upload; its terrain-kit materials stay borrowed.
+    for (const group of plantBatches) for (const mesh of group.children) mesh.dispose();
+  },
     tick(t,cam) { bindWeather(); const p = px(); for (const m of mats) { m.uniforms.uTime.value = t; if (m.uniforms.uPx) m.uniforms.uPx.value = p; }
       if (F?.TERRAIN && dressing && F.TERRAIN.rev !== rev) { if (!tEdit) tEdit = t + 2.5; else if (t > tEdit) { tEdit = 0; rev = F.TERRAIN.rev; buildHill(); } } } };
 }

@@ -718,4 +718,8 @@ export default [
   ["match live", "試合中"],
   ["match live · open slots", "試合中 · 空きあり"],
   ["match live · full", "試合中 · 満員"],
+  ["listen only", "聞くのみ"],
+  ["microphone unavailable in this browser. you can still hear nearby pirates.", "このブラウザーではマイクを使用できません。近くの海賊の声は聞けます。"],
+  ["proximity voice · listen only", "近接ボイス · 聞くのみ"],
+  ["proximity voice chat (listen only)", "近接ボイスチャット（聞くのみ）"],
 ];

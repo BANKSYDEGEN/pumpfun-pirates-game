@@ -718,4 +718,8 @@ export default [
   ["match live", "比赛进行中"],
   ["match live · open slots", "比赛进行中 · 有空位"],
   ["match live · full", "比赛进行中 · 已满员"],
+  ["listen only", "仅收听"],
+  ["microphone unavailable in this browser. you can still hear nearby pirates.", "此浏览器无法使用麦克风。你仍可听到附近海盗的声音。"],
+  ["proximity voice · listen only", "附近语音 · 仅收听"],
+  ["proximity voice chat (listen only)", "附近语音聊天（仅收听）"],
 ];

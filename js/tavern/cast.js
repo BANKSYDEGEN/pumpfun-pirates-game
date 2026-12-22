@@ -341,6 +341,9 @@ export function makeCast(parent,low=false){
   try{
    pirate=await PirateGLB.create({female,lod:'lo',v8Display:true});
    if(!pirate.v7)throw Error('Native tavern pirate not available');
+   // Patrons use the same lit wardrobe as Harbor residents. Their shared
+   // Low wardrobe meshes otherwise stay full-bright even on the patio at night.
+   pirate.worldLitWardrobe=true;
    await applyGear(pirate,{body:+female,outfit:seed%3===0?'shirt':'suit',hat:seed%3===0?'tricorn':seed%3===1?'bandana':'none',
      pants:'classic_pants',boots:'boots_classic',skinColor:1+(seed*3)%9,hairColor:1+(seed*2)%8,outfitColor:1+(seed*3)%12});
    if(disposed){pirate.root.removeFromParent();return;}

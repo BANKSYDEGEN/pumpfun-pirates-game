@@ -7,6 +7,7 @@
 // Mic starts MUTED every session; the on-screen button (or V) unmutes. Per-player mutes = the map page's ON THIS SERVER mute list (js/social.js).
 // Settings -> PROXIMITY CHAT on/off (localStorage). No server / database changes.
 import { isMuted } from './social.js';
+import { tr, language, onLanguageChange } from './i18n.js';
 
 const KEY = 'pfp_proxchat_v1';
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
@@ -265,6 +266,7 @@ export function createVoiceChat(ctx) {
 
   // ---------- main loop ----------
   function tick() {
+    drawSet();
     const p = pv(), now = performance.now();
     const r = inRoom() ? p.room : null;
     if (r !== room) { // changed / left room: drop everything from the old one
@@ -315,14 +317,17 @@ export function createVoiceChat(ctx) {
     if (btn.hidden === show) btn.hidden = !show;
     if (!show) return;
     const live = micOn && !!stream, wait = !!busy || !!asking;
+    const listenOnly = !live && !wait && !micSupported();
     const n = [...links.values()].filter(c=>c.pc.connectionState==='connected').length;
-    const label = wait ? 'WAITING' : live ? 'MIC ON' : micProblem || 'MUTED';
-    const talk = live && talking(), key = `${label}:${n}:${live}:${talk}`;
+    const label = wait ? 'WAITING' : live ? 'MIC ON' : listenOnly ? tr('Listen only').toLocaleUpperCase(language()) : micProblem || 'MUTED';
+    const talk = live && talking(), key = `${label}:${n}:${live}:${talk}:${listenOnly?language():''}`;
     if (key === micHUD) return;
     micHUD = key;
+    btn.disabled = listenOnly;
     btn.classList.toggle('live',live);btn.classList.toggle('talk',talk);
     btn.classList.toggle('busy',wait);btn.classList.toggle('mic-problem',!wait&&!live&&!!micProblem);
     const desc = wait ? 'Waiting for the browser microphone prompt.' : live ? 'Mic on. Nearby pirates can hear you. Press to mute.' :
+      listenOnly ? tr('Microphone unavailable in this browser. You can still hear nearby pirates.') :
       micProblem === 'NO MIC' ? 'No microphone detected. Connect one and try again.' :
       micProblem === 'BLOCKED' ? 'Microphone blocked. Check this site’s microphone permission and try again.' :
       'Mic muted. Press to unmute and talk to nearby pirates.';
@@ -333,20 +338,20 @@ export function createVoiceChat(ctx) {
     if (parts.desc.textContent!==help) parts.desc.textContent=help;
     if(btn.getAttribute('aria-pressed')!==String(live))btn.setAttribute('aria-pressed',String(live));
     if(btn.getAttribute('aria-busy')!==String(wait))btn.setAttribute('aria-busy',String(wait));
-    const hint = `${help} Shortcut: V.`;
+    const hint = listenOnly ? help : `${help} Shortcut: V.`;
     if(btn.title!==hint)btn.title=hint;
   }
   let setBtn = null;
   function drawSet() {
     if (!setBtn) return;
-    const available = supported(), key = `${available}:${on}`;
+    const available = supported(), listenOnly = available && !micSupported(), key = `${available}:${on}:${listenOnly}:${listenOnly?language():''}`;
     if(settingsHUD===key)return;
     settingsHUD=key;
     setBtn.disabled = !available;
-    setBtn.textContent = `Proximity voice · ${!available ? 'Unavailable' : on ? 'On' : 'Off'}`;
+    setBtn.textContent = listenOnly && on ? tr('Proximity voice · Listen only') : `Proximity voice · ${!available ? 'Unavailable' : !on ? 'Off' : 'On'}`;
     setBtn.setAttribute('aria-pressed',String(available&&on)); setBtn.classList.toggle('prox-off',!available||!on);
-    setBtn.setAttribute('aria-label',available?'Proximity voice chat':'Proximity voice chat unavailable');
-    setBtn.title=available?'Talk with nearby pirates. This is separate from Squad Voice.':'This browser does not support proximity voice.';
+    setBtn.setAttribute('aria-label',!available?'Proximity voice chat unavailable':listenOnly?tr('Proximity voice chat (listen only)'):'Proximity voice chat');
+    setBtn.title=!available?'This browser does not support proximity voice.':listenOnly?tr('Microphone unavailable in this browser. You can still hear nearby pirates.'):'Talk with nearby pirates. This is separate from Squad Voice.';
   }
   function mountSettings() {
     if (!doc || setBtn) return; const after = doc.getElementById('btn-voice') || doc.getElementById('pause-sound'); if (!after) return;
@@ -363,6 +368,7 @@ export function createVoiceChat(ctx) {
   }
 
   if (doc) {
+    onLanguageChange(()=>{drawSet();if(btn&&!btn.hidden)drawBtn();});
     mountSettings(); setTimeout(mountSettings, 1500); // squad voice mounts its own settings button lazily
     for (const ev of ['pointerdown', 'touchend', 'keydown']) doc.addEventListener(ev, unlock, { passive: true, capture: true });
     doc.addEventListener('keydown', (e) => {

@@ -1113,7 +1113,13 @@ export async function createDock(ctx) {
   }
   if (touch) { addEventListener('resize', () => requestAnimationFrame(placeActs)); setInterval(placeActs, 600); } // controls come and go (battle areas, chat)
   const press = (s) => { if (!story?.showing?.() && s && !s.disabled && (s.tag!=='dockFish'&&s.tag!=='portableFish'||confirmedRod())) s.fn(); };
-  for (const [i,btn] of buttons.entries()) btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press([actA,actB,actC,actD][i]); });
+  for (const [i,btn] of buttons.entries()) {
+    const activate=()=>press([actA,actB,actC,actD][i]);
+    btn.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();activate();});
+    // Native Enter/Space and assistive activation produce a trusted click with
+    // no pointer count. Pointer/gamepad events already activate on pointerdown.
+    btn.addEventListener('click',e=>{if(e.isTrusted&&e.detail===0)activate();});
+  }
   const chatter = createCrewChatter(), crewStatus = el('div', 'dk-crew-status');
   crewStatus.setAttribute('role', 'status'); crewStatus.setAttribute('aria-live', 'polite'); crewStatus.setAttribute('aria-atomic', 'true');
   let toastT = 0;
@@ -1834,6 +1840,10 @@ export async function createDock(ctx) {
   // capture-phase keys: E = the main prompt, W = SET SAIL while moored; on foot the walker eats movement / fire keys
   const onKeyDown = (e) => {
     if (e.target?.closest?.('.pfp-language')) return;
+    if (e.isTrusted && (e.code==='Space'||e.code==='Enter') && e.target?.closest?.('#dk-acts button:not([hidden]):not(:disabled)')) {
+      if(e.repeat)e.preventDefault();
+      return; // the focused native action button owns its activation key
+    }
     if(!landScope&&landScopeKeys.has(e.code)){
       if(e.repeat){e.preventDefault();e.stopImmediatePropagation();return;}
       landScopeKeys.delete(e.code); // fresh press after focus loss

@@ -718,4 +718,8 @@ export default [
   ["match live", "Pertandingan berlangsung"],
   ["match live · open slots", "Pertandingan berlangsung · Ada slot"],
   ["match live · full", "Pertandingan berlangsung · Penuh"],
+  ["listen only", "Hanya dengar"],
+  ["microphone unavailable in this browser. you can still hear nearby pirates.", "Mikrofon tidak tersedia di peramban ini. Kamu masih bisa mendengar bajak laut di dekatmu."],
+  ["proximity voice · listen only", "Obrolan suara sekitar · Hanya dengar"],
+  ["proximity voice chat (listen only)", "Obrolan suara sekitar (hanya dengar)"],
 ];

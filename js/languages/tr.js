@@ -718,4 +718,8 @@ export default [
   ["match live", "Maç sürüyor"],
   ["match live · open slots", "Maç sürüyor · Boş yer var"],
   ["match live · full", "Maç sürüyor · Dolu"],
+  ["listen only", "Yalnızca dinle"],
+  ["microphone unavailable in this browser. you can still hear nearby pirates.", "Bu tarayıcıda mikrofon kullanılamıyor. Yakındaki korsanları yine de duyabilirsin."],
+  ["proximity voice · listen only", "Yakınlık sesi · Yalnızca dinle"],
+  ["proximity voice chat (listen only)", "Yakınlık sesli sohbeti (yalnızca dinle)"],
 ];

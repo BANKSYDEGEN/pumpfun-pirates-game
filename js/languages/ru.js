@@ -718,4 +718,8 @@ export default [
   ["match live", "Матч идёт"],
   ["match live · open slots", "Матч идёт · Есть места"],
   ["match live · full", "Матч идёт · Мест нет"],
+  ["listen only", "Только слушать"],
+  ["microphone unavailable in this browser. you can still hear nearby pirates.", "Микрофон в этом браузере недоступен. Вы всё равно можете слышать пиратов поблизости."],
+  ["proximity voice · listen only", "Голос рядом · Только слушать"],
+  ["proximity voice chat (listen only)", "Голосовой чат поблизости (только слушать)"],
 ];

@@ -718,4 +718,8 @@ export default [
   ["match live", "경기 진행 중"],
   ["match live · open slots", "경기 진행 중 · 자리 있음"],
   ["match live · full", "경기 진행 중 · 자리 없음"],
+  ["listen only", "듣기 전용"],
+  ["microphone unavailable in this browser. you can still hear nearby pirates.", "이 브라우저에서는 마이크를 사용할 수 없습니다. 근처 해적들의 목소리는 들을 수 있습니다."],
+  ["proximity voice · listen only", "근거리 음성 · 듣기 전용"],
+  ["proximity voice chat (listen only)", "근거리 음성 채팅 (듣기 전용)"],
 ];

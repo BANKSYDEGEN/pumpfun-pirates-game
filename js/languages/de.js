@@ -718,4 +718,8 @@ export default [
   ["match live", "Partie läuft"],
   ["match live · open slots", "Partie läuft · Plätze frei"],
   ["match live · full", "Partie läuft · Voll"],
+  ["listen only", "Nur zuhören"],
+  ["microphone unavailable in this browser. you can still hear nearby pirates.", "In diesem Browser ist kein Mikrofon verfügbar. Du kannst Piraten in deiner Nähe trotzdem hören."],
+  ["proximity voice · listen only", "Umgebungschat · Nur zuhören"],
+  ["proximity voice chat (listen only)", "Umgebungssprachchat (nur zuhören)"],
 ];
