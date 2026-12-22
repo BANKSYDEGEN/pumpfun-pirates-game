@@ -1,11 +1,4 @@
-// [backpack-pvp] BANKSY t1693u…t1727u: Island Safe Zone — ONE continuous smooth sanctuary.
-//   t1727u "Make all this safe zone": a single FOOT-world polygon matching BANKSY's pink+blue outline on the
-//   parchment Full Island Map — Harbor docks + cottages + Harbor Town + Lighthouse + Cliff Battery + Coliseum
-//   + Musket Range + Hilltop Fort + Waterfall / Gill's Fishing Lagoon. Sandbar Light (NW), Rope / Hangman's
-//   Bridge (E), and everything east/north of that loop stay contested.
-//   NO Coliseum carve-out hole, NO DIG_CARVE swiss-cheese, NO "⚔ COLISEUM · PvP ON" label.
-//   Battle pads (sword pit / musket range) still let you swing at dummies / shoot targets via me.arena —
-//   open-world PvP haul drops stay OFF across the whole polygon.
+// Harbor sanctuary. On-foot protection, markers and the island map share one trace.
 // Kill switch: &safezones=0. Pure data (no three.js): unit tests + the island map import it.
 // FRAMES: FOOT-world (x, z) = the island map / digSpots frame. Scene / walker use HARBOR: use the *H helpers.
 import { t2w, w2t, toHarbor, fromHarbor } from './coast.js';
@@ -39,30 +32,20 @@ export function inColiDirt(x, z) { const [lx, lz] = w2t(x, z);
 /** Foot-world: anywhere in / on the Coliseum (or a battle pad). Used by arena logic — NOT a Safe Zone hole. */
 export function isInsideColiseum(x, z) { const [lx, lz] = w2t(x, z); return inColiTown(lx, lz); }
 
-// ---- BANKSY t1727u: ONE continuous FOOT-world control polygon (clockwise from NW) ----
-// Tuned 1:1 against BANKSY's pink+blue outline on the parchment Full Island Map:
-//   NW wraps SE of SANDBAR LIGHT, west of Harbor piers, around LIGHTHOUSE + CLIFF BATTERY,
-//   south of COLISEUM / MUSKET RANGE / HILLTOP FORT, around WATERFALL lagoon east bank
-//   (west of ROPE / HANGMAN'S BRIDGE), then the northern U-dip south of "Harbor Town" woods
-//   back along Coral Swim Cove to the NW start.
+// The owner's red outline from the parchment chart (2026-12-21), calibrated
+// using the five evenly spaced harbor jetty icons and the lighthouse.
+// Coordinates are FOOT-world meters, +x east and +z south.
 export const SAFE_CTRL = Object.freeze([
-  // 1. NW — start north of Coral Swim Cove / Dock 1, SE of Sandbar Light (OUTSIDE to NW).
-  //    Go WEST first so the outer arc wraps cove + Pier 4 / Dock 1..3, then south through Harbor water.
-  [-610, -425], [-650, -420], [-690, -405], [-725, -375], [-745, -340],
-  [-760, -280], [-770, -200], [-780, -110], [-785, -20],
-  // 2. Lighthouse mole tip (LIGHTHOUSE INSIDE) → south around Cliff Battery headland
-  [-792, 25], [-785, 60], [-760, 100], [-725, 130], [-680, 148], [-620, 142],
-  // 3. South / SE — south of Coliseum, Musket Range, Hilltop Fort along south bay
-  [-570, 118], [-510, 78], [-450, 50], [-390, 34], [-330, 18], [-270, -5],
-  // 4. Wrap south + east bank of Waterfall / Gill's Fishing Lagoon (LAKE -205,-130 r=58);
-  //    stop WEST of Rope / Hangman's Bridge (~[16,-82] stays OUTSIDE)
-  [-220, -45], [-170, -72], [-140, -100], [-118, -130], [-114, -162], [-126, -195],
-  // 5. North rim of lagoon → west, staying north of Town Gate / Trail A / Cottage Village
-  [-160, -210], [-220, -218], [-290, -210], [-350, -202], [-410, -196],
-  // 6. U-dip south of the "Harbor Town" northern jungle label (x≈-500, z≈-215..-195)
-  [-460, -200], [-500, -218], [-530, -238], [-555, -262],
-  // 7. East side of Coral Swim Cove / north piers → close north of cove
-  [-565, -300], [-555, -340], [-560, -380], [-580, -410], [-610, -425],
+  [-685.4, -271.4], [-713.2, -247.2], [-715.9, -198.8], [-718.6, -158.4],
+  [-719.4, -112.7], [-722.1, -62.5], [-722.1, -15.9], [-722.1, 29.9],
+  [-722.1, 80.1], [-716.8, 114.1], [-701.5, 138.3], [-665.7, 144.6],
+  [-644.1, 128.5], [-620.8, 105.2], [-595.7, 79.2], [-570.6, 52.3],
+  [-535.7, 40.6], [-496.2, 28.1], [-434.3, 26.3], [-410.1, 18.2],
+  [-394.9, -1.5], [-377.0, -15.0], [-368.9, -39.2], [-361.7, -74.1],
+  [-358.1, -108.2], [-354.6, -135.1], [-359.9, -163.8], [-370.7, -184.4],
+  [-394.0, -199.7], [-422.7, -211.3], [-456.8, -225.7], [-488.1, -239.1],
+  [-506.1, -240.9], [-495.3, -245.4], [-528.5, -256.1], [-565.2, -265.1],
+  [-599.3, -269.6], [-634.3, -270.5],
 ]);
 
 /** Chaikin corner-cutting: organic smooth border from the control polygon (closed). */
@@ -100,13 +83,13 @@ export const TRAIL_A_LINK = Object.freeze([[-446, -88], [-435, -84], [-428, -100
 export const SAFE_PARTS = Object.freeze([
   Object.freeze({ part: 'island_sanctuary', name: CORRIDOR_NAME, kind: 'poly', pts: SAFE_POLY }),
 ]);
-export const EXTRA_ZONES = Object.freeze([]); // folded into SAFE_POLY (cove + fishing lagoon + battery + coli …)
+export const EXTRA_ZONES = Object.freeze([]); // one contiguous Harbor sanctuary
 export const LAKE = Object.freeze({ x: -205, z: -130, r: 58 });
 export const DIG_CARVE = Object.freeze([]); // t1727u: no swiss-cheese holes inside the sanctuary
 
 const ZONE = Object.freeze({ id: CORRIDOR_ID, name: CORRIDOR_NAME, part: 'island_sanctuary', label: CORRIDOR_NAME });
 
-/** Foot-world: the Safe Zone object across the whole interior, or null. No coli / dig carve-outs. */
+/** Foot-world: the Safe Zone object across the interior, except the established Coliseum dirt PvP floor. */
 export function zoneAt(x, z) {
   if (!SAFEZONES_ON) return null;
   if (inColiDirt(x, z)) return null; // t2117u/t2118u: only the coliseum DIRT floor is PvP; red track + rest stay safe
@@ -131,8 +114,7 @@ export function graceLeft(state, now, graceS = SAFE_GRACE_S) {
   return 0;
 }
 /** Can this pirate deal / take on-foot open-world PvP damage at FOOT (x, z)?
- *  Whole sanctuary = no. Cottage interior = never. Arena pads still practice via me.arena (dummies/targets),
- *  but open-world haul-drop PvP is OFF everywhere inside the polygon (t1727u). */
+ *  The sanctuary protects its interior except the established arena floor. Cottages stay protected. */
 export function canFightOnFoot(state, x, z, now, opts = {}) {
   if (opts.inHouse) return false;
   if (!SAFEZONES_ON) return true;
@@ -167,18 +149,17 @@ export function wardPosts(step = 14) {
     if (x < -720 && z > -50) return; // west of mole / open harbor approaches
     out.push([x, z]);
   };
+  if (!(step > 0)) return out;
+  let traversed = 0, next = step / 2;
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i], b = poly[(i + 1) % poly.length];
-    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const n = Math.max(1, Math.round(L / step));
-    const nx = (b[1] - a[1]) / L, nz = -(b[0] - a[0]) / L;
-    for (let k = 0; k < n; k++) {
-      const t = (k + 0.5) / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
-      // keep only true perimeter samples (one side outside the union)
-      if (!pointInPoly(x + nx * 1.5, z + nz * 1.5) || !pointInPoly(x - nx * 1.5, z - nz * 1.5)) {
-        if (pointInPoly(x + nx * 0.4, z + nz * 0.4) || pointInPoly(x - nx * 0.4, z - nz * 0.4)) on(x, z);
-      }
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (!len) continue;
+    for (; next < traversed + len; next += step) {
+      const t = (next - traversed) / len;
+      on(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
     }
+    traversed += len;
   }
   return out;
 }

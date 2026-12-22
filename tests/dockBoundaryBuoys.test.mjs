@@ -27,10 +27,10 @@ test('real dock samples stay on the exact vessel protection line; outside water 
   const ALL=dockBoundarySamples(safe,()=>true);
   assert.ok(points.length<ALL.length,'must omit dry land');
   const zone=createSafeZone(safe,layout.graceS);
-  // The sea just east of the mole is inside the old land polygon but
-  // already outside the full-size ship dock exclusion line.
+  // This offshore location left the red foot ward, but the independent
+  // vessel exclusion line, marker placement and grace stay unchanged.
   assert.ok(predicate(105,190));
-  assert.equal(insideSafeZoneH(105,190),true);
+  assert.equal(insideSafeZoneH(105,190),false);
   assert.equal(zone.canFire({x:105,z:190},10),true);
   const [x,z]=safe.pts[1], [r,w]=safe.pts[2], mx=(x+r)/2,mz=(z+w)/2;
   const s={x:mx+2,z:mz}; zone.tick(s,10);assert.equal(s._safe,true);

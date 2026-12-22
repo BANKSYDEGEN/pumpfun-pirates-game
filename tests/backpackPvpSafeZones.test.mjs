@@ -133,12 +133,12 @@ test('server loot.ts exports countSlots / splitForCap / BACKPACK_CAP / LOOT_TTL_
   ], eq), 2);
 });
 
-test('Island Safe Zones t1727u: unified polygon covers harbor/coli/fort/lagoon; sandbar+bridge outside', () => {
+test('red trace protects Harbor and town while leaving lagoon, swim cove and lighthouse tip outside', () => {
   assert.ok(SAFEZONES_ON);
   assert.ok(SAFE_POLY.length > 64, 'Chaikin-smoothed polygon');
   assert.ok(SAFE_CTRL.length >= 20);
   assert.equal(SAFE_PARTS.length, 1);
-  assert.equal(EXTRA_ZONES.length, 0, 'cove + lagoon folded into the one polygon');
+  assert.equal(EXTRA_ZONES.length, 0, 'one continuous Harbor polygon');
   for (const c of COTTAGES) {
     const d = cottageDoorstep(c);
     assert.ok(inIslandSafeZone(d.x, d.z), c.id + ' doorstep safe');
@@ -147,11 +147,12 @@ test('Island Safe Zones t1727u: unified polygon covers harbor/coli/fort/lagoon; 
   assert.ok(inIslandSafeZone(-612, -70), 'harbor plaza');
   assert.ok(inIslandSafeZone(-690, -180), 'harbor dock spawn');
   assert.ok(inIslandSafeZone(-555, -76), 'hill shops / squad');
-  assert.ok(inIslandSafeZone(-592, -334), 'swim cove');
-  assert.ok(inIslandSafeZone(-504, -29), 'coli center INSIDE sanctuary (t1727u)');
+  assert.equal(inIslandSafeZone(-592, -334), false, 'swim cove');
+  assert.equal(inIslandSafeZone(-504, -29), false, 'preserve the preexisting dirt-floor PvP exception');
+  assert.ok(pointInPoly(-504, -29), 'the outer polygon still wraps the Coliseum');
   assert.ok(inIslandSafeZone(-408, -44), 'hilltop fort');
-  assert.ok(inIslandSafeZone(-205, -130), 'fishing lagoon');
-  assert.ok(inIslandSafeZone(-758, 18), 'lighthouse');
+  assert.equal(inIslandSafeZone(-205, -130), false, 'fishing lagoon');
+  assert.equal(inIslandSafeZone(-758, 18), false, 'lighthouse tip');
   assert.ok(inIslandSafeZone(-682, 70), 'cliff battery');
   assert.equal(zoneAt(-745, -435), null, 'sandbar light OUTSIDE');
   assert.equal(zoneAt(16, -82), null, 'rope / hangman bridge OUTSIDE');
@@ -159,10 +160,10 @@ test('Island Safe Zones t1727u: unified polygon covers harbor/coli/fort/lagoon; 
   assert.ok(rings.some((r) => /Safe Zone|Sanctuary|Harbor/i.test(r.name)));
 });
 
-test('canFightOnFoot blocks inside Safe Zone + 3s exit grace + inHouse (coli now safe too)', () => {
+test('canFightOnFoot blocks inside Safe Zone + 3s exit grace + inHouse; arena floor unchanged', () => {
   const st = {};
   assert.equal(canFightOnFoot(st, -612, -70, 0), false);
-  assert.equal(canFightOnFoot(st, -504, -29, 0), false, 'coli inside unified sanctuary = no open-world PvP');
+  assert.equal(canFightOnFoot(st, -504, -29, 0), true, 'Coliseum dirt floor remains available for PvP');
   assert.equal(canFightOnFoot(st, -504, -29, 0, { inHouse: true }), false);
   tickIsleSafe(st, -612, -70, 10);
   assert.equal(st._isleSafe, true);
@@ -239,34 +240,32 @@ test('t1695u corridor: Cottage Village -> Trail A -> Main Street -> Harbor Plaza
   assert.ok(n > 900, 'sampled every 0.5 m');
   // jetties J1..J5 (town lx -150..58, lz 8..59) + old piers P3 / P4 + Trail A gate
   for (const lx of [-150, -100, -48, 0, 58]) for (const lz of [8, 30, 59]) assert.ok(zoneAt(...t2w(lx, lz)), `jetty ${lx},${lz}`);
-  assert.ok(zoneAt(...t2w(-210, 30)) && zoneAt(...t2w(-270, 30)), 'old piers P3 / P4');
+  assert.equal(zoneAt(...t2w(-210, 30)), null, 'north swim-cove piers outside the new trace');
+  assert.equal(zoneAt(...t2w(-270, 30)), null, 'north swim-cove piers outside the new trace');
   assert.ok(zoneAt(-435, -84), 'Trail A gate');
   // harbor-frame wrapper: the spawn berth in the scene frame
   assert.ok(zoneAtH(...footToHarbor(-690, -84)), 'spawn berth (harbor frame)');
 });
 
-test('t1727u Coliseum is INSIDE the unified Safe Zone (no carve-out, no open-world PvP)', () => {
+test('Coliseum keeps its existing dirt-floor PvP carve-out inside the new perimeter', () => {
   let n = 0;
-  for (let lx = COLI.lx0 - 6; lx <= COLI.lx1 + 6; lx += 1) for (let lz = COLI.lz0 - 6; lz <= COLI.lz1 + 6; lz += 1) {
+  for (let lx = COLI.lx0; lx <= COLI.lx1; lx += 1) for (let lz = COLI.lz0; lz <= COLI.lz1; lz += 1) {
     const [x, z] = t2w(lx, lz);
-    if (!isInsideColiseum(x, z)) continue; n++;
-    assert.ok(zoneAt(x, z), `coli town (${lx}, ${lz}) must be safe`);
-    assert.equal(canFightOnFoot({}, x, z, 0), false);
+    if (!isInsideColiseum(x, z) || !pointInPoly(x, z)) continue;
+    n++;
+    assert.equal(canFightOnFoot({}, x, z, 0), !zoneAt(x, z));
   }
-  assert.ok(n > 5000, 'whole shell sampled');
-  for (const [lx, lz] of [[20, -114.761], [40, -114.761], [61, -101], [61, -150]]) {
-    const [x, z] = t2w(lx, lz); assert.ok(isInsideColiseum(x, z)); assert.ok(zoneAt(x, z));
-  }
-  // staying inside sanctuary: no exit grace fired when walking plaza → coli
-  const st = {}; tickIsleSafe(st, -555, -76, 10); assert.equal(st._isleSafe, true);
-  const [cx, cz] = t2w(61, -136); tickIsleSafe(st, cx, cz, 10.5);
-  assert.equal(st._isleSafe, true); assert.equal(graceLeft(st, 10.6), 0);
-  assert.equal(canFightOnFoot(st, cx, cz, 10.6), false);
-  assert.equal(isInsideColiseumH(...footToHarbor(cx, cz)), true);
+  assert.ok(n > 5000);
+  const st = {};
+  tickIsleSafe(st, -555, -76, 10);
+  tickIsleSafe(st, ...t2w(61, -136), 10.5);
+  assert.equal(st._isleSafe, false);
+  assert.ok(graceLeft(st, 10.6) > 0);
+  assert.equal(canFightOnFoot(st, ...t2w(61, -136), 14), true);
+  assert.equal(isInsideColiseumH(...footToHarbor(...t2w(61, -136))), true);
   const ex = coliseumExclusion(); assert.ok(ex.shell.length >= 48 && ex.gallery.length === 4);
-  const posts = wardPosts(14); assert.ok(posts.length > 20);
-  assert.equal(safeShapes().length, 1, 'single sanctuary polygon');
-  assert.ok(pointInPoly(cx, cz, SAFE_POLY));
+  assert.ok(wardPosts().length > 20);
+  assert.equal(safeShapes().length, 1);
 });
 
 test('t1695u Coliseum constants mirror js/island/coliseum.js FOOT / p / MAIN_GATE', () => {
@@ -413,7 +412,7 @@ test('t1710u open-island cross-stance hits + Safe-Zone sniper protection', () =>
   assert.equal(openHitOk(A, plaza, { now: 100 }), false, 'cannot snipe INTO a Safe Zone');
   assert.equal(openHitOk(plaza, A, { now: 100 }), false, 'cannot fire OUT of a Safe Zone');
   assert.equal(openHitOk(A, V, { inHouse: true }), false);
-  const [cx, cz] = t2w(61, -136); assert.equal(openHitOk([cx, cz], [cx + 2, cz], {}), false, 'coli inside sanctuary = no open-world PvP');
+  const [cx, cz] = t2w(61, -136); assert.equal(openHitOk([cx, cz], [cx + 2, cz], {}), true, 'the existing dirt-floor PvP exception remains');
   const B = read('js/onfoot/battle.js');
   assert.match(B, /const canHitPeer = \(r, p, need, id\) => .*!isMate\(id, r\).*STANCES_ON \? \(me\.pvpOk && victimOpen\(p\)\) : r\.ba\[0\] === need/);
   assert.match(B, /if \(!canHitPeer\(r, p, Z_PIT, id\)\) continue;/); assert.match(B, /if \(!canHitPeer\(r, p, Z_RANGE, id\)\) continue;/);
