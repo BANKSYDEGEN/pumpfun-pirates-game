@@ -60,7 +60,7 @@ export function updateHoldWater(u,D,W){
     clearHoldWater(u);return;
   }
   const [x,z]=D.surface.local(W.x,W.z);
-  const y=(W.y-D.frame.y)/D.frame.scale;
+  const y=(W.y-D.frame.y)/(D.frame.scaleY??D.frame.scale);
   const stage=D.surface.deck.at(x,z,y)?.stage;
   if(!CARGO_VIEW.has(stage)){clearHoldWater(u);return;}
   // Use the pose the camera and mesh actually draw this frame, with current

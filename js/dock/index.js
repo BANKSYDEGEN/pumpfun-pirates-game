@@ -287,7 +287,9 @@ export async function createDock(ctx) {
     const mesh=s.mesh,body=mesh.userData.body;
     const deckFrame=body?.getObjectByName('pvpLift')||body;if(!deckFrame)return null;
     const p=deckFrame.getWorldPosition(new THREE.Vector3());
-    const frame={x:p.x,y:p.y,z:p.z,yaw:s.yaw,scale:deckFrame.getWorldScale(new THREE.Vector3()).x};
+    const axes=deckFrame.getWorldScale(new THREE.Vector3());
+    const axis=k=>Math.abs(k-axes.x)<1e-9?axes.x:k;
+    const frame={x:p.x,y:p.y,z:p.z,yaw:s.yaw,scale:axes.x,scaleY:axis(axes.y),scaleZ:axis(axes.z)};
     const surface=mountDeckSurface(mesh.userData,frame,()=>walker.w,crewLodOf(body)?.userData.seats);
     if(!surface)return null;
     return {surface,frame,deckFrame,mesh,shipX:s.x,shipZ:s.z,atSea,berth:docking.berth?.id,offset:new THREE.Vector3()};
@@ -330,7 +332,7 @@ export async function createDock(ctx) {
     document.documentElement.classList.add('pfp-ondeck');
     D.surface.layer(W.y);
     const a=ladder.R.clone();a.x=ropeExitX(D,ladder,world);
-    climb(D,W,pirate.object,[new THREE.Vector3(a.x,(W.y-D.frame.y)/D.frame.scale,a.z),a,ladder.R,ladder.L],-ladder.side*Math.PI/2,null,{
+    climb(D,W,pirate.object,[new THREE.Vector3(a.x,(W.y-D.frame.y)/(D.frame.scaleY??D.frame.scale),a.z),a,ladder.R,ladder.L],-ladder.side*Math.PI/2,null,{
       manual:true,rope:true,faceCamera:!renderer.xr?.isPresenting,abort:()=>finishShipLadderToWater(D,W,D.frame.yaw+ladder.side*Math.PI/2,ladder)
     });
   }
@@ -359,7 +361,7 @@ export async function createDock(ctx) {
     // A rope fitted over a pier ends at its boards, not underneath them.
     const wet=world.water(x,z);
     const floor=Number.isFinite(dry)?dry:(Number.isFinite(wet)?wet-.56:-.56);
-    exit.y=Math.min(clear.y-.26,(floor-D.frame.y)/D.frame.scale);
+    exit.y=Math.min(clear.y-.26,(floor-D.frame.y)/(D.frame.scaleY??D.frame.scale));
     climb(D,W,pirate.object,[ladder.L,clear,exit],ladderYaw,()=>finishShipLadderToWater(D,W,D.frame.yaw-ladderYaw,ladder),{manual:true,down:true,rope:true,faceCamera:!renderer.xr?.isPresenting,jumpOffTop:true});
   }
   // Only the local captain edits this flag. A fresh explicit invitation from
@@ -418,7 +420,7 @@ export async function createDock(ctx) {
     if(deckWalk.visit&&!visitorShip(deckWalk.visit.id,deckWalk.visit.b))return leaveVisit();
     const {surface:S,frame:F}=deckWalk,W=walker.w;
     const r=S.deck.route,d=r.door,[x,z]=S.local(W.x,W.z);
-    if(Math.abs(x)>.91||Math.abs((W.y-F.y)/F.scale-d.y)>.47||Math.abs(z-d.z)>1.26)return;
+    if(Math.abs(x)>.91||Math.abs((W.y-F.y)/(F.scaleY??F.scale)-d.y)>.47||Math.abs(z-d.z)>1.26)return;
     if(d.closed&&game.t-lastHitT<HULL_COMBAT_LOCK_S){toast('HATCH LOCKED DURING COMBAT');return;}
     if(!d.closed&&Math.abs(z-d.z)<.62){toast('STEP CLEAR OF THE DOOR');return;}
     d.closed=!d.closed;
@@ -455,7 +457,7 @@ export async function createDock(ctx) {
   function rideForecastle(D,W){
     const S=D.surface,F=D.frame,C=S.deck.castle;
     if(!LADDERS_ON||W.ride||!C)return;
-    const localY=(W.y-F.y)/F.scale;
+    const localY=(W.y-F.y)/(F.scaleY??F.scale);
     for(const L of C.ladders){
       const down=Math.abs(localY-L.top.y)<.38;
       if(!down&&Math.abs(localY-L.foot.y)>.46)continue;
@@ -469,7 +471,7 @@ export async function createDock(ctx) {
   }
   function shipActions(D,W,x,z){
     const {frame:F,surface:S}=D,r=S.deck.route,p=r.plan;
-    const y=(W.y-F.y)/F.scale;
+    const y=(W.y-F.y)/(F.scaleY??F.scale);
     const action=(label,fn,key='E')=>({label,key,primary:key==='E',fn});
     const out=(a,b=null)=>{setActs(a,b);return true;};
     if(D.visit){
@@ -530,7 +532,7 @@ export async function createDock(ctx) {
         // walkable companionway retains that same captain-only boundary.
         if(deckWalk.visit&&name==='blocked'){
           const [x,z]=deckWalk.surface.local(args[0],args[1]), F=deckWalk.frame;
-          if(deckWalk.surface.deck.at(x,z,(W.y-F.y)/F.scale)?.stage==='holdStairs')return true;
+          if(deckWalk.surface.deck.at(x,z,(W.y-F.y)/(F.scaleY??F.scale))?.stage==='holdStairs')return true;
         }
         if(J){
           if(name==='blocked'&&W.body.air){
@@ -1209,7 +1211,7 @@ export async function createDock(ctx) {
     if(!D||D.scope||W.ride||W.rest||W.down)return false;
     if(D.dockJump||D.deckHop)return true;
     const [x,z]=D.surface.local(W.x,W.z);
-    return ['deck','stairs','quarter','quarterBridge','upperStairs','helm','forecastle','plank'].includes(D.surface.deck.at(x,z,(W.y-D.frame.y)/D.frame.scale)?.stage);
+    return ['deck','stairs','quarter','quarterBridge','upperStairs','helm','forecastle','plank'].includes(D.surface.deck.at(x,z,(W.y-D.frame.y)/(D.frame.scaleY??D.frame.scale))?.stage);
   }
   const deckCanJump=()=>deckMobility()||canJumpOffRopeTop(deckWalk,walker.w);
   jumpB.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (on && (onFoot || deckCanJump())) { if (zip?.riding) walker.w.jumpQ = true; else walker.jump(); } }); // [v106] phone JUMP; [zipline-v2] JUMP = drop mid-ride
@@ -1425,9 +1427,9 @@ export async function createDock(ctx) {
     if(!atBed)toast(atSea?'ON DECK · HOLDING COURSE · Q TO HELM':fromHelm?'ON DECK · Q TO HELM':'ON DECK · WALK TO THE WHEEL',1800);
     return true;
   }
-  function liveShipPoint(D,x,y,z){
+  function liveShipPoint(D,x,y,z,out=new THREE.Vector3()){
     const [a,b]=D.surface.local(x,z);
-    return D.deckFrame.localToWorld(new THREE.Vector3(a,(y-D.frame.y)/D.frame.scale,b));
+    return D.deckFrame.localToWorld(out.set(a,(y-D.frame.y)/(D.frame.scaleY??D.frame.scale),b));
   }
   function stopDeckWalk() { return endDeckWalk(false); }
   function endDeckWalk(ashore) {
@@ -2041,7 +2043,7 @@ export async function createDock(ctx) {
           const deckMotion=deckMobility();
           document.documentElement.classList.toggle('dk-deck-mobility',deckCanJump());
           const [launchX,launchZ]=deckWalk.surface.local(W.x,W.z);
-          const plankStage=deckWalk.surface.deck.at(launchX,launchZ,(W.y-deckWalk.frame.y)/deckWalk.frame.scale)?.stage==='plank';
+          const plankStage=deckWalk.surface.deck.at(launchX,launchZ,(W.y-deckWalk.frame.y)/(deckWalk.frame.scaleY??deckWalk.frame.scale))?.stage==='plank';
           const canExit=!deckWalk.scope&&!deckWalk.visit&&(deckWalk===moored||deckWalk.atSea&&plankStage);
           deckWalk.dockJumpReady=canExit&&shipRailJump(deckWalk,W,world,{preview:true});
           document.documentElement.classList.toggle('dk-dock-jump',!!deckWalk.dockJumpReady);
@@ -2296,9 +2298,8 @@ export async function createDock(ctx) {
     deckWaterOcclusion.update(deckWalk,walker.w,!tut);
     holdMask(deckWalk,walker.w);
     if(deckWalk) {
-      const W=walker.w, D=deckWalk, [x,z]=D.surface.local(W.x,W.z);
-      const y=(W.y-D.frame.y)/D.frame.scale;
-      D.deckFrame.localToWorld(D.offset.set(x,y,z));
+      const W=walker.w, D=deckWalk;
+      liveShipPoint(D,W.x,W.y,W.z,D.offset);
       if(D.overboardPending){
         // Switch at the same position we would have rendered using the
         // *current* floating hull. Only the walker leaves the ship frame;
@@ -2501,7 +2502,7 @@ export async function createDock(ctx) {
       if(W.body.swim||walker.freeSwim.active||W.down||restPosed()||houses?.inHouse||shipHull?.inHull)return '';
       if(deckWalk){
         const {surface,frame}=deckWalk,[x,z]=surface.local(W.x,W.z);
-        const stage=surface.deck.at(x,z,(W.y-frame.y)/frame.scale)?.stage;
+        const stage=surface.deck.at(x,z,(W.y-frame.y)/(frame.scaleY??frame.scale))?.stage;
         return stage&&stage!=='room'&&stage!=='hold'&&stage!=='holdStairs'&&stage!=='cabin'&&stage!=='passage'?'deck':'';
       }
       return onFoot&&canoe?.mode!=='canoe'?'shore':'';

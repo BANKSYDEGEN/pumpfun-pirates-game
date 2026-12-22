@@ -184,11 +184,17 @@ export function wrecks(g,variant=0,low=false){
   }
   const top=4.56+tiers*1.24;
   const stern=-7.6-(tiers-1)*.17;
+  // The rail and its lower edge must both use the ship frame. Use the
+  // upper gallery's rear roof edge so the carved crest meets its own roof
+  // even when the hull is heeled or has settled nose-down.
+  const crown=[[0,.61],[.71,.47],[1.32,.21],[1.7,.38]];
+  const roofU=-7.41-(tiers-1)*.17-.105*1.24;
   for(const s of [-1,1]){
-    const points=[[0,.61],[.71,.47],[1.32,.21],[1.7,.38]].map(([w,h])=>P(stern,top+h,s*w));
+    const points=crown.map(([w,h])=>P(stern,top+h,s*w));
+    const foot=crown.map(([w])=>P(roofU,top,s*w*(1.75/1.7)*(1-.035*1.24)));
     for(let j=0;j<3;j++){
       const a=points[j],b=points[j+1];
-      quad(a,b,[b[0],top-.12,b[2]],[a[0],top-.12,a[2]],stripe);
+      quad(a,b,foot[j+1],foot[j],stripe);
       beam(a,b,.102,.102,ochre);
     }
     const lamp=h=>P(stern-.04,top+h,s*1.65);

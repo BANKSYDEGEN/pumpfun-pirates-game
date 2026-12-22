@@ -164,11 +164,17 @@ export function crewStationBlocks(gunners,x,y,z,px,pz){
 
 export function mountDeckSurface(meta,frame,w,seats){
   const deck=deckSurfaces(meta);if(!deck)return null;
-  const s=frame.scale??1;
-  if(!(s>0)||![frame.x,frame.y,frame.z,frame.yaw].every(Number.isFinite))return null;
+  const s=frame.scale??1, sy=frame.scaleY??s, sz=frame.scaleZ??s;
+  if(![s,sy,sz].every(k=>Number.isFinite(k)&&k>0)||![frame.x,frame.y,frame.z,frame.yaw].every(Number.isFinite))return null;
   const c=Math.cos(frame.yaw),sn=Math.sin(frame.yaw),gunners=stationaryGunners(seats,deck.lookout,meta.walkInfo.half);
-  const local=(x,z)=>{const a=(x-frame.x)/s,b=(z-frame.z)/s;return [a*c-b*sn,a*sn+b*c];};
-  const global=(x,y,z)=>[frame.x+s*(x*c+z*sn),frame.y+y*s,frame.z+s*(-x*sn+z*c)];
+  // Stable yaw-only collision space under way: retain each rendered axis
+  // scale, while pitch, roll and heave still belong to the draw transform.
+  const local=s===sz
+    ?(x,z)=>{const a=(x-frame.x)/s,b=(z-frame.z)/s;return [a*c-b*sn,a*sn+b*c];}
+    :(x,z)=>{const a=x-frame.x,b=z-frame.z;return [(a*c-b*sn)/s,(a*sn+b*c)/sz];};
+  const global=s===sz
+    ?(x,y,z)=>[frame.x+s*(x*c+z*sn),frame.y+y*sy,frame.z+s*(-x*sn+z*c)]
+    :(x,y,z)=>[frame.x+x*s*c+z*sz*sn,frame.y+y*sy,frame.z-x*s*sn+z*sz*c];
   let layer=null, jumpFloor=null;
   function sample(x,z){
     const [a,b]=local(x,z), actor=w(), F=deck.route.plan?.stair;
@@ -179,15 +185,15 @@ export function mountDeckSurface(meta,frame,w,seats){
     // resolve from the last grounded surface, not that cosmetic easing.
     const last=actor?.body?.last;
     if(jumpFloor==null&&!actor?.body?.air&&F&&Number.isFinite(last)&&Number.isFinite(yy)&&
-       Math.abs(last-yy)<.60*s&&Math.abs(a-F.x)<=F.hx+.24&&b>=F.topZ-.23&&b<=F.bottomZ+.43)yy=last;
-    const ref=Number.isFinite(yy)?(yy-frame.y)/s:deck.start.y;
+       Math.abs(last-yy)<.60*sy&&Math.abs(a-F.x)<=F.hx+.24&&b>=F.topZ-.23&&b<=F.bottomZ+.43)yy=last;
+    const ref=Number.isFinite(yy)?(yy-frame.y)/sy:deck.start.y;
     return {candidate:deck.at(a,b,ref),ref};
   }
   function jumpLanding(x,z){
     const body=w()?.body;
     // Keep lower support after impact for any remaining physics substeps.
-    if(jumpFloor===null||!Number.isFinite(body?.y)||(!body.air&&body.y>=jumpFloor-.08*s))return undefined;
-    const [a,b]=local(x,z),feet=(body.y-frame.y)/s;
+    if(jumpFloor===null||!Number.isFinite(body?.y)||(!body.air&&body.y>=jumpFloor-.08*sy))return undefined;
+    const [a,b]=local(x,z),feet=(body.y-frame.y)/sy;
     // Only authored exterior support counts. Do not jump through a roof,
     // into an interior/hold, outside the hull, or into a cannon's solid lane.
     let q=null;
@@ -196,8 +202,8 @@ export function mountDeckSurface(meta,frame,w,seats){
   }
   const ground=(x,z)=>{
     const landing=jumpLanding(x,z);
-    if(landing)return frame.y+landing.y*s;
-    const {candidate,ref}=sample(x,z);return candidate&&Math.abs(candidate.y-ref)<STEP?frame.y+candidate.y*s:frame.y+ref*s;
+    if(landing)return frame.y+landing.y*sy;
+    const {candidate,ref}=sample(x,z);return candidate&&Math.abs(candidate.y-ref)<STEP?frame.y+candidate.y*sy:frame.y+ref*sy;
   };
   // The visible companionway has solid treads, not a ramp. Only cancel
   // foot-height easing on those treads and the real transitions off them.
@@ -207,8 +213,8 @@ export function mountDeckSurface(meta,frame,w,seats){
     if(!F)return false;
     const [a,b]=local(x,z);
     if(Math.abs(a-F.x)>F.hx-.075||b<F.topZ-.18||b>F.bottomZ+.18)return false;
-    const q=deck.at(a,b,(floor-frame.y)/s);
-    if(!q||Math.abs(frame.y+q.y*s-floor)>.002)return false;
+    const q=deck.at(a,b,(floor-frame.y)/sy);
+    if(!q||Math.abs(frame.y+q.y*sy-floor)>.002)return false;
     return q.stage==='holdStairs'||
       (q.stage==='room'&&b<=F.topZ&&Math.abs(q.y-F.top)<.01)||
       (q.stage==='hold'&&b>=F.bottomZ&&Math.abs(q.y-F.low)<.01);
@@ -216,7 +222,7 @@ export function mountDeckSurface(meta,frame,w,seats){
   const crewBlocked=(x,z,px,pz)=>{
     if(!gunners.length||!Number.isFinite(px)||!Number.isFinite(pz))return false;
     const [a,b]=local(x,z),[pa,pb]=local(px,pz),ref=(w()?.body?.y??w()?.y)-frame.y;
-    return Number.isFinite(ref)&&crewStationBlocks(gunners,a,ref/s,b,pa,pb);
+    return Number.isFinite(ref)&&crewStationBlocks(gunners,a,ref/sy,b,pa,pb);
   };
   const blocked=(x,z,px,pz)=>{
     const landing=jumpLanding(x,z);
@@ -228,13 +234,13 @@ export function mountDeckSurface(meta,frame,w,seats){
   };
   function camClamp(out,hx,hy,hz){
     if(!w())return;
-    const [a,b]=local(hx,hz),current=deck.at(a,b,(w().y-frame.y)/s);
+    const [a,b]=local(hx,hz),current=deck.at(a,b,(w().y-frame.y)/sy);
     if(!current)return;
     const route=deck.route,p=route.plan,upper=route.upper;
     const low=p&&current.stage==='hold',stair=p&&current.stage==='holdStairs';
     if(p&&(low||stair||current.stage==='room'||current.stage==='passage')){
-      out.y=Math.min(out.y,frame.y+s*(low?(cargoAt(p.hold,b)?.roof??p.floor)-.25:deck.route.lower.top-.42));
-      out.y=Math.max(out.y,frame.y+s*(current.y+.26));
+      out.y=Math.min(out.y,frame.y+sy*(low?(cargoAt(p.hold,b)?.roof??p.floor)-.25:deck.route.lower.top-.42));
+      out.y=Math.max(out.y,frame.y+sy*(current.y+.26));
     }
     let f=1;
     for(let i=1;i<=12;i++){
@@ -244,7 +250,7 @@ export function mountDeckSurface(meta,frame,w,seats){
       const behindDoor=!low&&!stair&&portal.closed&&(lz-portal.z)*side<.25;
       const inside=low||stair||current.stage==='room'||current.stage==='passage';
       const blocked=inside&&!deck.layers(lx,lz).some(q=>Math.abs(q.y-current.y)<.46);
-      const localY=(hy+(out.y-hy)*t-frame.y)/s;
+      const localY=(hy+(out.y-hy)*t-frame.y)/sy;
       const clipsPlinth=(current.stage==='quarter'||current.stage==='quarterBridge')&&upper&&
         lz>=(route.plinthAft??route.sternZ)-.10&&lz<=upper.toZ&&Math.abs(lx)<route.upperWidth*.5+.04&&
         localY>=route.lower.top-.08&&localY<upper.top+.065;
@@ -257,7 +263,7 @@ export function mountDeckSurface(meta,frame,w,seats){
   let lookoutBottomLatch=false;
   function lookoutNear(w){
     const L=deck.lookout;if(!L||!w||w.ride||w.body.air||w.body.swim)return null;
-    const [x,z]=local(w.x,w.z), y=(w.y-frame.y)/s;
+    const [x,z]=local(w.x,w.z), y=(w.y-frame.y)/sy;
     const dist=p=>Math.hypot(x-p.x,z-p.z);
     // Arrival with Forward still held must not immediately grab the ladder
     // again. Re-arm when the player lets go/reverses or walks clear of its foot.
@@ -300,7 +306,7 @@ export function mountDeckSurface(meta,frame,w,seats){
   function lookoutRide(w,object,down,controlled=false){
     const L=deck.lookout;
     if(!L||!w||w.ride||w.body.air||w.body.swim||lookoutNear(w)!==(down?'lookoutDown':'lookoutUp'))return false;
-    const [lx,lz]=local(w.x,w.z), ly=(w.y-frame.y)/s;
+    const [lx,lz]=local(w.x,w.z), ly=(w.y-frame.y)/sy;
     // Retain the surveyed ladder endpoints and reversible path on every
     // hull scale; the new rung animation follows that path rather than
     // relocating the deck landing or introducing a clipping offset.
@@ -333,7 +339,7 @@ export function mountDeckSurface(meta,frame,w,seats){
         // Use the same rung coordinate in either direction, including TURN BACK.
         const ud=object.userData, u=lip?1:down?1-k:k;
         const spacing=L.spacing || .32;
-        ud.ladderSpacing=spacing*s;
+        ud.ladderSpacing=spacing*sy;
         ud.ladderStep=u*(L.top-L.floor)/spacing;
         ud.ladderOver=lip?(down?1-k:k):0;
         w.ridePose='ladder';
@@ -356,14 +362,14 @@ export function mountDeckSurface(meta,frame,w,seats){
   }
   const start=global(deck.start.x,deck.start.y,deck.start.z);
   return {start,ground,stand:ground,blocked,stairContact,crewBlocked,lookoutNear,lookoutCanMount,lookoutRide,freezeJump:y=>{jumpFloor=y;},water:()=>null,current:()=>null,surface:()=>null,
-    layer:y=>{layer=y;},camClamp,nearHelm(){const W=w();const[x,z]=local(W.x,W.z);return deck.helm(x,(W.y-frame.y)/s,z);},deck,local,global};
+    layer:y=>{layer=y;},camClamp,nearHelm(){const W=w();const[x,z]=local(W.x,W.z);return deck.helm(x,(W.y-frame.y)/sy,z);},deck,local,global};
 }
 
 // Fishing uses the same physical floor as the walker. The stern roof and
 // the cabin can share X/Z, so a footprint or the door's open bit is not enough.
 const FISHING_DECK = new Set(['deck','quarter','quarterBridge','helm','forecastle','stairs','upperStairs','lookout']);
 export function isExposedFishingDeck({surface,frame}, W){
-  const [x,z]=surface.local(W.x,W.z), y=(W.y-frame.y)/frame.scale;
+  const [x,z]=surface.local(W.x,W.z), y=(W.y-frame.y)/(frame.scaleY??frame.scale);
   const floor=surface.deck.at(x,z,y);
   return !!floor&&Math.abs(y-floor.y)<.43&&FISHING_DECK.has(floor.stage);
 }
@@ -380,7 +386,7 @@ export function createDeckWaterOcclusion(){
   function update(D,W,enabled=true){
     if(!enabled||!D?.mesh||D.visit||D.scope||!W||W.rest||W.ride){restore();return;}
     const [x,z]=D.surface.local(W.x,W.z);
-    const y=(W.y-D.frame.y)/D.frame.scale;
+    const y=(W.y-D.frame.y)/(D.frame.scaleY??D.frame.scale);
     const stage=D.surface.deck.at(x,z,y)?.stage;
     if(!OPEN_DECK_WATER.has(stage)){restore();return;}
     let lid=lids.get(D.mesh);

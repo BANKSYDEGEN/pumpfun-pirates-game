@@ -524,8 +524,8 @@ export function ropeMouthReach(D,W,ladder,{dpad=false}={}){
   const {surface:S,frame:F}=D,{side,L}=ladder,[x,z]=S.local(W.x,W.z);
   const mouth=D.mesh?.userData.walkInfo?.boardingBay;
   const lane=mouth?Math.min(.28,mouth.half-.15):.25;
-  const inset=(L.x-x)*side;
-  if(Math.abs(z-L.z)>lane||inset<-.13||inset>.075||Math.abs(W.y-(F.y+L.y*F.scale))>.33*F.scale)return false;
+  const inset=(L.x-x)*side, sy=F.scaleY??F.scale;
+  if(Math.abs(z-L.z)>lane||inset<-.13||inset>.075||Math.abs(W.y-(F.y+L.y*sy))>.33*sy)return false;
   const theta=(W.camYaw??W.yaw??0)-F.yaw;
   if(Math.sin(theta)*side<.63)return false;
   const f=dpad?1:ladderAxis(W);
@@ -550,14 +550,14 @@ const easeRopeTurn=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 const yawDifference=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rope=false,faceCamera=false,jumpOffTop=false}={}){
   if(W.ride)return;
-  const S=D.surface,F=D.frame,[x,z]=S.local(W.x,W.z);
-  const path=[new T.Vector3(x,(W.y-F.y)/F.scale,z),...points.map(p=>new T.Vector3(p.x,p.y,p.z))];
+  const S=D.surface,F=D.frame,[x,z]=S.local(W.x,W.z),sy=F.scaleY??F.scale;
+  const path=[new T.Vector3(x,(W.y-F.y)/sy,z),...points.map(p=>new T.Vector3(p.x,p.y,p.z))];
   const lengths=path.slice(1).map((p,i)=>Math.max(.18,p.distanceTo(path[i])));
   const total=lengths.reduce((t,n)=>t+n,0);
   let pos=0;
-  const viaDeck=jumpOffTop&&manual&&down&&rope&&S.deck?.at(x,z,(W.y-F.y)/F.scale);
-  const launch=viaDeck?.stage==='deck'&&Math.abs(W.y-(F.y+viaDeck.y*F.scale))<.16
-    ?{x:W.x,y:F.y+viaDeck.y*F.scale,z:W.z,speed:W.speed}:null;
+  const viaDeck=jumpOffTop&&manual&&down&&rope&&S.deck?.at(x,z,(W.y-F.y)/sy);
+  const launch=viaDeck?.stage==='deck'&&Math.abs(W.y-(F.y+viaDeck.y*sy))<.16
+    ?{x:W.x,y:F.y+viaDeck.y*sy,z:W.z,speed:W.speed}:null;
   const ud=obj.userData;
   const targetYaw=F.yaw+yaw, startYaw=W.yaw??targetYaw, startCam=W.camYaw??startYaw, lookAtMount=W.look;
   const dir=down?-1:1, drive=ladderDrive({direction:dir,forward:down&&rope?-1:1,trackedDirection:dir});
@@ -590,7 +590,7 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
       W.yaw=startYaw+yawDifference(startYaw,targetYaw)*blend;
       if(faceCamera&&W.look===lookAtMount)W.camYaw=startCam+yawDifference(startCam,targetYaw)*blend;
     }else W.yaw=targetYaw;
-    ud.ladderStep=q.y/.305;ud.ladderSpacing=.305*F.scale;ud.ladderOver=0;
+    ud.ladderStep=q.y/.305;ud.ladderSpacing=.305*sy;ud.ladderOver=0;
     S.layer(W.y);
     if(motion>0&&pos===total){clear();done?.();return 'done';}
     if(motion<0&&pos===0){clear();abort?.();return 'done';}
@@ -651,9 +651,9 @@ export function dryRopeReach(W,world,dx,dz,toMouth,feetY,assistBeyond=1.9){
 export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
   const S=D?.surface,F=D?.frame,U=D?.mesh?.userData,P=U?.walkInfo?.overboard;
   if(!P||D.visit||!W||W.air||W.body?.air||W.swim||W.body?.swim||W.ride||W.rest||W.crouch||W.slide||W.down)return null;
-  const [x,z]=S.local(W.x,W.z), s=F.scale, base=(W.y-F.y)/s;
+  const [x,z]=S.local(W.x,W.z), sy=F.scaleY??F.scale, sz=F.scaleZ??F.scale, base=(W.y-F.y)/sy;
   const deck=S.deck.at(x,z,base);
-  if(!deck||!['deck','quarter','helm','forecastle','plank'].includes(deck.stage)||Math.abs(deck.y-base)*s>.26)return null;
+  if(!deck||!['deck','quarter','helm','forecastle','plank'].includes(deck.stage)||Math.abs(deck.y-base)*sy>.26)return null;
   const keys=W.keys||{},joy=W.joy,yaw=W.camYaw??W.yaw??0;
   const stick=joy?.on&&Math.hypot(joy.x||0,joy.y||0)>.12;
   const f=stick?-joy.y:+!!(keys.KeyW||keys.ArrowUp)-+!!(keys.KeyS||keys.ArrowDown);
@@ -661,13 +661,13 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
   const n=Math.hypot(f,side);
   if(!preview&&n<.18)return null;
   const [dx,dz]=n>.18?S.local(W.x+(Math.sin(yaw)*f-Math.cos(yaw)*side)/n,W.z+(Math.cos(yaw)*f+Math.sin(yaw)*side)/n):[x,z];
-  const dirs=[['side',Math.sign(x)||1],['cap',1],['cap',-1]], margin=.16/s;
+  const dirs=[['side',Math.sign(x)||1],['cap',1],['cap',-1]];
   const sample=(u,v)=>P.sample(Math.max(P.stern,Math.min(P.bow,v)));
   const plank=U.walkInfo.boardingBay?.plank;
   const onPlank=(u,v)=>!!plank&&Math.abs(v-plank.z)<plank.hw-.10&&Math.abs(u)>=plank.start-.14;
   const open=(u,v)=>{const b=U.walkInfo.boardingBay;return !!b&&Math.abs(v-b.z)<b.half-.13;};
   for(const [axis,sign] of dirs){
-    const isSide=axis==='side', end=sign===1?P.bow:P.stern;
+    const isSide=axis==='side', end=sign===1?P.bow:P.stern, s=isSide?F.scale:sz, across=isSide?sz:F.scale, margin=.16/s;
     if(P.apertureOnly&&(!isSide||!open(x,z)))continue;
     if(!isSide&&(sign===1?deck.stage!=='forecastle':!['quarter','helm'].includes(deck.stage)))continue;
     const point=(u,v)=>isSide?u:v;
@@ -690,11 +690,11 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
     if(preview)return true;
     // The jumping player still collides with deck props on the way to the
     // edge. Only bridge the last strip beyond the deck's capsule boundary.
-    const edgeInset=.48/s, drift=.58/s;
+    const edgeInset=.48/s, drift=.58/across;
     const landingRadius=.26/s;
     const validDeck=(u,v)=>{
       const hit=S.deck.at(u,v,base);
-      return hit&&hit.stage===deck.stage&&Math.abs(hit.y-deck.y)*s<.34?hit:null;
+      return hit&&hit.stage===deck.stage&&Math.abs(hit.y-deck.y)*sy<.34?hit:null;
     };
     const pad=(u,v)=>{
       if(isSide&&Math.abs(v-z)>drift || !isSide&&Math.abs(u-x)>drift)return false;
@@ -709,7 +709,7 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
     if(!pad(x,z))continue;
     // Rail top is from the rendered cap (not a guessed global jump height).
     const launchY=W.y;
-    const height=(u,v)=>isSide&&(onPlank(u,v)||open(u,v))?launchY: F.y+sample(u,isSide?v:end).y*s;
+    const height=(u,v)=>isSide&&(onPlank(u,v)||open(u,v))?launchY: F.y+sample(u,isSide?v:end).y*sy;
     const h0=height(x,z);
     if(h0-launchY>1.75)continue;
     let jumpedOutside=false;
@@ -727,7 +727,7 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
       jumpHeight:Math.max(1.10,h0-launchY+.40,dry?.height??0),
       jumpPace:dry,
       outside,
-      floor(a,b){const [u,v]=S.local(a,b),hit=validDeck(u,v);return hit?F.y+hit.y*s:launchY;},
+      floor(a,b){const [u,v]=S.local(a,b),hit=validDeck(u,v);return hit?F.y+hit.y*sy:launchY;},
       onDeck(a,b){const [u,v]=S.local(a,b);return !!validDeck(u,v);},
       permits(a,b,pa,pb){
         if(outside(pa,pb))jumpedOutside=true;

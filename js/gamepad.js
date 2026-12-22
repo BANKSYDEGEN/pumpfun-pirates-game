@@ -401,6 +401,11 @@ export function initGamepad(opts = {}) {
         root.dispatchEvent(new Event('pfp-dismiss-item-menu'));
         if(!root.isConnected)setRing(document.activeElement);
       }
+      else if(root.id==='mm-modal'&&root.querySelector('.rc-shop')){
+        // Rum review uses Escape to edit the order, not dismiss the whole shop.
+        // Scope Back to the active counter and skip the generic delayed close fallback.
+        root.querySelector('.rc-shop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+      }
       else { if (ring?.tagName === 'INPUT' && document.activeElement === ring && ring.type !== 'range') ring.blur(); tap('Escape'); closeFallback(root); }
     }
     if (root.id === 'casino-ui') { // [pad-parity] casino: X = the table's main button (DEAL / SPIN / ROLL / PULL), LB / RB = bet chip down / up

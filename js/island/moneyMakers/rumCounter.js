@@ -19,8 +19,9 @@ const headerArt = `<svg viewBox="0 0 32 32" aria-hidden="true" stroke="currentCo
 
 // Inserted with this view only, so the other MM dialogs retain their themes.
 const style = `<style>
-#mm-card{width:min(800px,96vw);max-height:94vh;max-height:calc(100dvh - 20px - env(safe-area-inset-bottom,0px) - env(safe-area-inset-top,0px));padding:0;overflow:auto;overscroll-behavior:contain;color:#f5eedf;background:#0d1b23;border:1px solid #997f52;border-radius:14px;box-shadow:0 26px 80px #0009,0 0 0 4px #081116d9,0 0 0 5px #ae966550;scrollbar-width:thin;scrollbar-color:#3f6268 #0c1a22}
-#mm-x{top:12px;right:12px;width:38px;height:38px;background:#0a191d77;border:1px solid #6c818355;color:#d0dede;font:400 18px system-ui;border-radius:7px}
+#mm-card{width:min(800px,96vw);max-height:94vh;max-height:calc(100dvh - 20px - env(safe-area-inset-bottom,0px) - env(safe-area-inset-top,0px));padding:0;overflow:hidden;color:#f5eedf;background:#0d1b23;border:1px solid #997f52;border-radius:14px;box-shadow:0 26px 80px #0009,0 0 0 4px #081116d9,0 0 0 5px #ae966550}
+#mm-body{max-height:94vh;max-height:calc(100dvh - 22px - env(safe-area-inset-bottom,0px) - env(safe-area-inset-top,0px));overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#3f6268 #0c1a22}
+#mm-x{z-index:1;top:8px;right:8px;width:44px;height:44px;background:#0a191d77;border:1px solid #6c818355;color:#d0dede;font:400 18px system-ui;border-radius:7px}
 .rc-shop,.rc-shop *{box-sizing:border-box}
 .rc-shop{font:500 14px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums;--gold:#f0cc8b;--muted:#a1b8bf;--line:#304349;--mint:#78d8c1}
 .rc-shop button,.rc-shop input{font:inherit;font-weight:650;color:inherit;text-shadow:none;letter-spacing:normal;text-transform:none;touch-action:manipulation}
@@ -82,7 +83,7 @@ const style = `<style>
 @media(max-width:566px){
 #mm-card{width:min(95vw,450px)}
 #mm-card .rc-shop h2{font-size:20px}
-.rc-shop header{padding:10px 53px 10px 12px;min-height:55px;gap:6px}
+.rc-shop header{padding:10px 59px 10px 12px;min-height:55px;gap:6px}
 .rc-shop header>svg,.rc-shop header span,.rc-bag .rc-hint{display:none}
 #mm-x{top:8px;right:8px}
 .rc-body{grid-template-columns:1fr}
@@ -101,7 +102,7 @@ const style = `<style>
 }
 @media(orientation:landscape) and (max-height:465px){
 .rc-shop header{min-height:44px;padding-block:6px}
-#mm-x{height:34px;top:5px}
+#mm-x{top:0}
 .rc-shop header>svg{width:26px}
 #mm-card .rc-shop h2{font-size:22px}
 .rc-bag,.rc-order{padding:10px 14px;gap:6px}
