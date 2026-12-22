@@ -13,13 +13,13 @@ import {route,freshVoyage,restoreVoyage,prompt,controls,reduceVoyage,missionGive
 
 export function installVoyage({layout,world,battle,walker,camera,scope,live,blocked,foot,hero,gear,crate,activity=()=>({}),toast,watchState,anchors}){
  const panel=document.createElement('section'),pin=document.createElement('span')
- panel.style.cssText='position:fixed;z-index:24;top:calc(135px + env(safe-area-inset-top));left:12px;color:#fff4d8;font:14px/1.35 system-ui;max-width:min(286px,68vw);border-radius:12px;border-left:3px solid #ffc67b;background:#071c22ef;padding:10px;pointer-events:none'
+ panel.style.cssText='position:fixed;z-index:24;top:calc(135px + env(safe-area-inset-top));left:12px;color:#fff4d8;font:14px/1.35 system-ui;width:min(var(--vh-rail,252px),63vw);box-sizing:border-box;max-width:calc(100vw - 24px);border-radius:12px;border:1px solid #b69a63aa;box-shadow:0 4px 14px #0006;background:#091d29f5;padding:8px;pointer-events:none'
  panel.id='first-voyage-journal';panel.setAttribute('aria-label','Chapter One · First Voyage')
  panel.style.maxHeight='calc(100dvh - 140px - env(safe-area-inset-top))'
  panel.style.overflowY='auto';panel.style.overscrollBehavior='contain'
  pin.style.cssText='position:fixed;z-index:23;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:none;padding:4px 8px;border-radius:9px;font:600 13px system-ui;background:#061b22df;color:#ffe2a0'
  panel.hidden=pin.hidden=true;document.body.append(panel,pin)
- let state=freshVoyage(),owner='',last='',collapsed=false,clock=0,destination=null,stopped=false,book=false
+ let state=freshVoyage(),owner='',last='',collapsed=true,lastNear=null,clock=0,destination=null,stopped=false,book=false
  const projected=new Vector3()
  let tracked=-1,reading=false,offerOpen=false,offerNear=false,available=null
  const offerQ={id:'voyage_offer',kind:'voyage_offer',x:0,z:0,r:3.2,mapHidden:true,src:{hidden:()=>!offerNear||offerOpen},get label(){return 'TALK TO '+(available?.name||'MISSION GIVER').toUpperCase()}}
@@ -33,7 +33,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  function account(){
  const next=chapterKey(scope())
  if(next===owner)return
- owner=next;last='';destination=null;collapsed=false;book=false;tracked=-1;reading=false;state=freshVoyage();offerOpen=offerNear=false;available=null
+ owner=next;last='';destination=null;collapsed=true;lastNear=null;book=false;tracked=-1;reading=false;state=freshVoyage();offerOpen=offerNear=false;available=null
  films?.account(owner);cast?.clear()
  try{state=restoreVoyage(JSON.parse(localStorage.getItem(owner)))}catch{}
  }
@@ -190,11 +190,13 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
   (anchor?d(w,goal)<3.2&&Math.abs(w.y-y)<1.65:loc.near&&d(w,goal)<3.2&&Math.abs(w.y-y)<1.65))
  return {name,dialogue,goal,actor,near,castId}
  }
+ function dismissOffer(){offerOpen=false;panel.setAttribute('data-offer-open','0');last=''}
  function openOffer(at,expectedOwner){
  if(!live()||blocked()||films?.guard())return false
  account()
  if(at!==state.at||owner!==expectedOwner||!offerAt()?.near)return false
  offerOpen=true;last='';cast?.speak()
+ const o=offerAt();renderOffer(o)
  return true
  }
  function acceptOffer(at,expectedOwner){
@@ -202,20 +204,20 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  account()
  if(!offerOpen||at!==state.at||owner!==expectedOwner||!offerAt()?.near)return
  emit('accept',{near:true})
- offerOpen=offerNear=false;available=null;destination=null;last=''
+ dismissOffer();offerNear=false;available=null;destination=null;collapsed=true;lastNear=null;last=''
  toast('MISSION ACCEPTED · '+route[state.at][1],2200)
  }
  function renderOffer(o){
  const sig=['offer',owner,state.at,o.near,offerOpen].join('/')
  if(last===sig)return
- last=sig;panel.replaceChildren();panel.style.pointerEvents='auto'
+ last=sig;panel.replaceChildren();panel.style.pointerEvents='auto';panel.setAttribute('data-offer-open',offerOpen?'1':'0')
  const title=document.createElement('strong');title.textContent='! '+o.name
  title.style.cssText='display:block;color:#ffe29c;font:700 16px system-ui;margin:2px 0 6px';panel.append(title)
  const at=state.at,expectedOwner=owner
  const info=document.createElement('div');info.textContent=offerOpen?o.dialogue:'Mission available';panel.append(info)
  if(offerOpen){
-  button('Accept mission',()=>acceptOffer(at,expectedOwner))
-  button('Not now',()=>{offerOpen=false;last=''})
+  button('Accept mission',()=>acceptOffer(at,expectedOwner)).setAttribute('data-ok','yes')
+  button('Not now',dismissOffer).setAttribute('data-ok','no')
  }else button('Talk to '+o.name,()=>openOffer(at,expectedOwner))
  }
  function emit(action,extra={}){
@@ -228,7 +230,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  films?.enqueue(sceneFor(prev,state,route[prev.at][0]))
  if(action==='patrol')toast(state.encounters.length===3?'OUTER CHANNEL · 04:00 · Take the order to Otto':'Order strip '+state.encounters.length+'/3 · '+['OUTER','CHANNEL'][state.encounters.length-1],2800)
  else if(prev.at!==state.at)toast('FIRST VOYAGE · '+route[state.at][1],2300)
- if(prev.at!==state.at){book=reading=false;destination=null;offerOpen=offerNear=false;available=null;collapsed=false}
+ if(prev.at!==state.at){book=reading=false;destination=null;offerOpen=offerNear=false;available=null;collapsed=true;lastNear=null}
  last=''
  }
  function press(action,at,tower,expectedStep){
@@ -277,15 +279,20 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  const b=document.createElement('button');b.type='button';b.textContent=text
  b.style.cssText='font:600 13px system-ui;min-height:42px;background:#23413f;color:#ffdf9f;border:1px solid #69847b;border-radius:8px;margin:4px 4px 0 0;padding:6px 10px;pointer-events:auto'
  for(const evt of ['pointerdown','mousedown','touchstart','touchend','pointerup'])b.addEventListener(evt,e=>e.stopPropagation())
- b.onclick=e=>{e.stopPropagation();fn()};panel.append(b)
+ b.onclick=e=>{e.stopPropagation();fn()};panel.append(b);return b
  }
  function render(near,i,options,shift,guide){
  const sig=[state.orderRead,guide?.camp,guide?.inside,guide?.title,guide?.desc,owner,state.at,state.step,near,i,state.kit.work,state.kit.lens,state.fill,state.tapped,shift,state.wage,state.scouted,state.visited,state.encounters.length,collapsed,book,reading,films?.pending,films?.disabled].join('/')
  if(last===sig)return
- last=sig;panel.replaceChildren();panel.style.pointerEvents=book||near?'auto':'none'
+ last=sig;panel.replaceChildren();panel.style.pointerEvents=near||book||!collapsed?'auto':'none'
  const [name,desc]=guide?[guide.title,guide.desc]:prompt(state),at=state.at
- const top=document.createElement('strong');top.textContent=(at===route.length-1?'✓ ':String(at+1).padStart(2,'0')+'  ')+name
- top.style.cssText='display:block;color:#ffe29c;font:600 16px Georgia;margin:2px 0 6px';panel.append(top)
+ const top=button('',()=>{collapsed=!collapsed;reading=false;if(collapsed)book=false;last=''})
+ top.style.cssText='display:grid;width:100%;box-sizing:border-box;text-align:left;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px;background:transparent;border:0;color:#ffe29c;min-height:38px;padding:0 2px;margin:0;pointer-events:auto;cursor:pointer'
+ top.setAttribute('aria-expanded',String(!collapsed));top.setAttribute('aria-label',(collapsed?'Expand':'Collapse')+' mission '+name)
+ const kicker=document.createElement('span');kicker.textContent='MISSION · '+(at===route.length-1?'COMPLETE':String(at+1)+'/'+(route.length-1));kicker.style.cssText='font:750 10px system-ui;letter-spacing:.08em;color:#f3cf88;grid-column:1'
+ const title=document.createElement('span');title.textContent=name;title.style.cssText='font:750 13px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;grid-column:1'
+ const chev=document.createElement('span');chev.textContent=collapsed?'⌄':'⌃';chev.style.cssText='grid-column:2;grid-row:1/3;font:750 15px system-ui;color:#e5c687'
+ top.append(kicker,title,chev)
  if(!collapsed){const track=document.createElement('div');track.style.cssText='background:#36525b;height:3px;margin:7px 0 9px;border-radius:3px'
  const progress=document.createElement('div');progress.style.cssText='background:#86e0bf;height:3px;width:'+Math.min(100,100*at/route.findIndex(x=>x[0]==='dispatch'))+'%';track.append(progress);panel.append(track)}
  if(!collapsed){
@@ -384,18 +391,17 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  if(near)for(const [a,t] of controls(state))button(t,()=>press(a,at,i,step))
  button(book?'Close notes':state.map?'Chart':'Notes',()=>{book=!book;last=''})
  }
- button(collapsed?'Show':'Hide',()=>{collapsed=!collapsed;reading=false;last=''})
  }
  function tick(dt){
  if(stopped)return
- if(!live()){films?.finish();cast?.clear();panel.hidden=pin.hidden=true;destination=null;available=null;offerOpen=offerNear=false;return}
+ if(!live()){films?.finish();cast?.clear();panel.hidden=pin.hidden=true;destination=null;available=null;dismissOffer();offerNear=false;return}
   if(films&&(films.pending||films.guard())){account();films.tick();if(films.guard()){panel.hidden=pin.hidden=true;return}}
  clock-=dt;if(clock>0)return;clock=.09
  account()
  const loc=locate(),{goal,near,inside,climbed,i,options,actor,shift,guide}=loc,[id,title]=route[state.at]
  if(!missionAccepted(state)&&id!=='end'){
   const o=offerAt(loc);available=o;destination=null
-  offerNear=!!(o?.near&&!blocked());if(!offerNear)offerOpen=false
+  offerNear=!!(o?.near&&!blocked());if(!offerNear&&offerOpen)dismissOffer()
   if(o){offerQ.x=o.goal.x;offerQ.z=o.goal.z}
   cast?.tick(o?.castId||id,o?.actor,walker.w)
   panel.hidden=!offerNear;pin.hidden=true
@@ -411,6 +417,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
   return
  }
  available=null;offerNear=offerOpen=false
+ if(lastNear!==near){lastNear=near;collapsed=!near&&!book;last=''}
  cast?.tick(id,actor,walker.w)
  const name=guide?.place||beacons[i]?.title||(id==='gun'&&state.visited?'Musket range':title)
  destination=goal?{x:goal.x,z:goal.z,kind:'quest',name,r:guide?.camp!=null?goal.leash:3}:null
@@ -431,7 +438,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  if(route[state.at][0]!==id)return
  render(near,i,options,shift,guide)
  const who=foot()?walker.w:hero()
- if(!who||!goal||near||collapsed||guide?.inside)return
+ if(!who||!goal||near||guide?.inside)return
  projected.set(goal.x,(goal.y??world.ground(goal.x,goal.z))+2.65,goal.z).project(camera)
  if(!Number.isFinite(projected.x+projected.y))return
  const back=projected.z>1,dx=back?-projected.x:projected.x
@@ -446,8 +453,8 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  function dispose(){stopped=true;unsubscribe();films?.dispose();cast?.clear();panel.remove();pin.remove();destination=null;available=null;offerNear=false;const q=world.footInteract.indexOf(offerQ);if(q>=0)world.footInteract.splice(q,1)}
  return {tick,dispose,active:()=>live()&&(missionAccepted(state)||offerNear),showing:()=>!!films?.guard(),
   padTracker:()=>{if(!missionAccepted(state)){if(offerNear)openOffer(state.at,owner);return}collapsed=false;book=!book;last='';panel.querySelector('button')?.focus()},
-  talk:()=>openOffer(state.at,owner),
+  talk:()=>openOffer(state.at,owner),dismissOffer,get offerOpen(){return offerOpen&&offerNear},
   get cardOpen(){return films?.guard()||false},get mission(){return missionAccepted(state)?route[state.at][0]:null},
-  suspend:()=>{films?.finish();cast?.clear();offerNear=offerOpen=false;available=null;destination=null},target:()=>live()?destination:null,
+  suspend:()=>{films?.finish();cast?.clear();offerNear=false;dismissOffer();available=null;destination=null},target:()=>live()?destination:null,
   questStart:()=>live()&&!missionAccepted(state)&&available?{x:available.goal.x,z:available.goal.z,letter:'!',name:available.name}:null,blips:()=>null,leg:()=>!stopped&&live()&&owner===chapterKey(scope())&&missionAccepted(state)?route[state.at][0]:null}
 }

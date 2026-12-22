@@ -39,7 +39,7 @@ const palette = {
   walnut:[0x63371f,0], teak:[0xa56a3e,0], ebony:[0x321c14,0], brass:[0xc49957,1], iron:[0x534d46,1],
   leather:[0x754431,2], green:[0x1e4841,2], blue:[0x213951,2], ivory:[0xe0d1ae,2], red:[0x902f22,2],
   parchment:[0xe3c998,3], map:[0xffffff,4], candle:[0xffda91,5], floor:[0x98704f,6], carpet:[0x992e23,7],
-  gilding:[0xc89951,1], paint:[0x1b343b,0], glass:[0xb9dded,8]
+  islandChart:[0xffffff,9], gilding:[0xc89951,1], paint:[0x1b343b,0], glass:[0xb9dded,8]
 };
 export function finishPiece(g,key,size) {
   const [hex,mode]=palette[key];
@@ -117,6 +117,7 @@ varying vec2 qUV;
 varying float qKind;`;
 const surf=`
 uniform sampler2D qChart;
+uniform sampler2D qIslandChart;
 float qNoise(vec2 p){
   vec2 f=fract(p);f=f*f*(3.-2.*f);vec2 i=floor(p);
   vec3 a=fract(vec3(i.xyx)*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);
@@ -151,8 +152,8 @@ if(kind==0.||kind==6.){
     float nail=length(vec2((abs(fract(u+.5)-.5)-.023)*2.7,(abs(fract(C.y*6.1)-.5)-.31)/6.1));
     diffuseColor.rgb*=.27+.73*smoothstep(.003,.009,nail);
   }
-}else if(kind==4.){
-  diffuseColor.rgb=texture2D(qChart,qUV).rgb;
+}else if(kind==4.||kind==9.){
+  diffuseColor.rgb=kind==9.?texture2D(qIslandChart,qUV).rgb:texture2D(qChart,qUV).rgb;
 }else if(kind==2.||kind==7.){
   float thread=sin(C.x*1530.)*cos(C.y*1770.);
   diffuseColor.rgb*=.85+.12*k+closeUp*(.18*rough+.045*thread);
@@ -262,6 +263,19 @@ if(kind==1.){
 }
 if(kind==5.)outgoingLight=vec3(2.6,1.17,.33);
 `;
+let wallChart;
+function islandChartTexture(fallback){
+  if(wallChart)return wallChart;
+  if(typeof location==='undefined'||!('Image' in globalThis))return fallback;
+  // One compact image, baked directly from the in-game Treasure Map sheet.
+  // Set the same sampler object before downloading, avoiding shader recompiles.
+  wallChart=new THREE.Texture(fallback.image);
+  wallChart.colorSpace=THREE.SRGBColorSpace;wallChart.anisotropy=2;wallChart.needsUpdate=true;
+  const im=new Image();
+  im.onload=()=>{wallChart.image=im;wallChart.needsUpdate=true;};
+  im.src=new URL('../assets/ships/kit/cabin-island-chart.webp',import.meta.url).href;
+  return wallChart;
+}
 const cache=new Map();
 export function cabinSurface(glass,lite){
   const key=glass?'glass':lite?'low':'fine';
@@ -270,7 +284,8 @@ export function cabinSurface(glass,lite){
     vertexColors:true,transparent:glass,opacity:glass ? .14 : 1,depthWrite:!glass});
   if(glass) mat.forceSinglePass=true;
   const chart=glass?null:seaChart();
-  mat.customProgramCacheKey=()=> 'quarters-v3-'+key;
+  const island=glass?null:islandChartTexture(chart);
+  mat.customProgramCacheKey=()=> 'quarters-v4-'+key;
   mat.onBeforeCompile=s=>{
     s.vertexShader=vertex+'\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       qP=position;qN=normal;qSize=aRoom;qKind=floor(uv.x*.5);qUV=vec2(uv.x-qKind*2.,uv.y);`);
@@ -283,6 +298,7 @@ export function cabinSurface(glass,lite){
         #include <opaque_fragment>`);
     }else{
       s.uniforms.qChart={value:chart};
+      s.uniforms.qIslandChart={value:island};
       if(!lite)s.uniforms.qPatina={value:joineryMap()};
       if(!lite)s.fragmentShader='uniform sampler2D qPatina;\n'+s.fragmentShader
         .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=kind==1.?.25+.24*speck.b:kind==0.||kind==6.?.39+.32*pores.b:.84;')

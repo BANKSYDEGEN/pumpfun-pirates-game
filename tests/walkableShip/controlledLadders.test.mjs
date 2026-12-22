@@ -83,14 +83,14 @@ test('lookout descent starts only on a deliberate forward approach to the openin
    put(0,L.mast+.05,Math.PI);move(0);assert.equal(S.lookoutCanMount(w,true),false,'idle');
    move(0,1);assert.equal(S.lookoutCanMount(w,true),false,'strafe');
    move(-1);assert.equal(S.lookoutCanMount(w,true),false,'backwards does not capture');
-   move(1);assert.equal(S.lookoutCanMount(w,true),true);
+   move(.65);assert.equal(S.lookoutCanMount(w,true),true);
    assert.ok(S.lookoutRide(w,p,true,true));advance(w,125);const y=w.y,rung=p.userData.ladderStep;
    assert.ok(y<S.global(0,L.top,0)[1]);assert.ok(rung>0&&w.ride);
    move(0);advance(w,32);assert.equal(w.y,y);assert.equal(p.userData.ladderStep,rung);
    move(-1);advance(w,20);assert.ok(w.y>y);assert.ok(p.userData.ladderStep>rung);
    move(1);advance(w,950);assert.equal(w.ride,null);assert.equal(w.y,S.global(a.x,a.y,a.z)[1]);
    assert.equal(S.lookoutCanMount(w,false),false,'holding Forward on dismount cannot reattach');
-   move(0);assert.equal(S.lookoutNear(w),'lookoutUp');move(1);assert.equal(S.lookoutCanMount(w,false),true,'intent re-arms after release');
+   move(0);assert.equal(S.lookoutNear(w),'lookoutUp');move(.65);assert.equal(S.lookoutCanMount(w,false),false,'no regrab facing aft');w.camYaw=yaw;assert.equal(S.lookoutCanMount(w,false),true,'intent re-arms after release and facing the ladder');
    assert.ok(S.lookoutRide(w,p,false,true));advance(w,950);
    assert.equal(w.ride,null);assert.equal(w.y,S.global(0,L.top,0)[1]);
   }

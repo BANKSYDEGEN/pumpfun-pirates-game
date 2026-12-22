@@ -448,20 +448,6 @@ export async function createDock(ctx) {
       return;
     }
   }
-  function holdLadder(down){
-    const D=deckWalk,W=walker.w,r=D.surface.deck.route,p=r.plan;
-    const h=p.hold,S=D.surface;
-    const t=new THREE.Vector3(h.nearX,p.floor+.02,h.near),lip=new THREE.Vector3(h.mouthX,p.floor+.02,h.mouth);
-    const bottom=new THREE.Vector3(h.lowerX,p.low,h.mouth),foot=new THREE.Vector3(h.footX,p.low,h.foot);
-    const [x,,z]=S.global(down?h.mouthX:Math.min(h.lowerX,h.footX+.60),down?p.floor:p.low,h.mouth);
-    const [lx,lz]=S.local(W.x,W.z),startX=down?h.nearX:h.footX;
-    if(Math.abs(lz-h.mouth)>.24||lx<startX-.23||lx>h.mouthX+.12||
-      !LADDERS_ON||!ladderGrab(W,x,z,1.02*D.frame.scale,down))return;
-
-    r.cover.visible=false;
-    const close=()=>{r.cover.visible=true;};
-    return climb(D,W,pirate.object,down?[t,lip,bottom,foot]:[foot,bottom,lip,t],Math.PI/2,close,{manual:true,down,abort:close});
-  }
   function shipActions(D,W,x,z){
     const {frame:F,surface:S}=D,r=S.deck.route,p=r.plan;
     const y=(W.y-F.y)/F.scale;
@@ -475,6 +461,7 @@ export async function createDock(ctx) {
     }
     if(shipRest.posed)return out(action('GET UP',()=>shipRest.end()));
     if(!p)return false;
+    if(S.deck.at(x,z,y)?.stage==='holdStairs')return out(null);
     if(Math.abs(y-p.low)<.42){
       const nearChest=Math.hypot(x-p.hold.x,z-p.hold.chest)<1.02;
       return out(nearChest?action('HULL STORAGE',()=>{
@@ -517,7 +504,7 @@ export async function createDock(ctx) {
     u.uHoldAxis.value.set(axis.x,axis.z).normalize();
     if(u.uHoldSide){
       const {inner,outer,halfZ}=h.side;
-      const q=D.deckFrame.localToWorld(new THREE.Vector3((inner+outer)/2,p.low,p.hatch));
+      const q=D.deckFrame.localToWorld(new THREE.Vector3((inner+outer)/2,p.low,h.side.z));
       u.uHoldSide.value.set(q.x,q.z,(outer-inner)*D.frame.scale/2,halfZ*D.frame.scale);
     }
   }
@@ -1372,7 +1359,6 @@ export async function createDock(ctx) {
     if(!deckWalk)return false;
     deckWaterOcclusion.restore();
     shipRest.end('leave');deckWalk.climbOff?.();deckWalk.offset.set(0,0,0);
-    const r=deckWalk.surface.deck.route;if(r.cover)r.cover.visible=true;
     holdMask(null);
     walkableParrotPanel?.close();removeCabinCrew(deckWalk);
     leaveDeckScope();deckWalk.cancelLadder?.();delete deckWalk.dockJump;delete deckWalk.dockJumpReady;delete deckWalk.deckHop;delete deckWalk.ropeContact;deckWalk.surface.freezeJump?.(null);deckWalk=null;
@@ -1681,6 +1667,7 @@ export async function createDock(ctx) {
   // capture-phase keys: E = the main prompt, W = SET SAIL while moored; on foot the walker eats movement / fire keys
   const onKeyDown = (e) => {
     if(story?.showing?.())return;
+    if(story?.offerOpen&&e.code==='Escape'){story.dismissOffer();e.preventDefault();e.stopImmediatePropagation();return;}
     if (rosterPanel?.open || tavern?.modal) return;
     if (sideStory?.cardOpen || document.documentElement.classList.contains('mg-on')) return;
     if (!on || (!casinoUi?.isOpen && e.target?.tagName === 'INPUT') || treasure.isOpen || ADM.frozen) return; // [admin-menu] frozen: no E / Q // [v145] the treasure map closes on its own keys (Esc / M)
@@ -1887,6 +1874,7 @@ export async function createDock(ctx) {
         if(game.state==='playing'&&!anyModalOpen?.()){
           shipRest.update();holdMask(deckWalk);
           if(W.jumpQ&&canJumpOffRopeTop(deckWalk,W))W.ride.jumpOffTop();
+          const lookoutJump=!!W.jumpQ;
           const deckMotion=deckMobility();
           document.documentElement.classList.toggle('dk-deck-mobility',deckCanJump());
           const canExit=!deckWalk.scope&&!deckWalk.visit&&deckWalk===moored; // Underway handoff awaits native QA.
@@ -1917,17 +1905,13 @@ export async function createDock(ctx) {
             if(u===target)roomRoute.swing=null;
           }
           if(!deckWalk.scope&&!W.ride&&!W.rest&&!W.air&&!W.body?.air&&!W.body?.swim&&!deckWalk.visit){
-            const D=deckWalk,S=D.surface,p=S.deck.route.plan;
+            const D=deckWalk,S=D.surface;
             const tool=S.lookoutNear(W);
-            if(tool==='lookoutUp'||tool==='lookoutDown')rideDeckLookout(tool==='lookoutDown');
+            if(!lookoutJump&&!D.dockJump&&!D.deckHop&&(tool==='lookoutUp'||tool==='lookoutDown'))rideDeckLookout(tool==='lookoutDown');
             if(!W.ride)rideForecastle(D,W);
             if(!W.ride&&!D.dockJump&&!D.deckHop)descendShipLadder(D,dt);
             else ropeContactHeld(D,null,0);
-            if(!W.ride&&p){
-              const y=(W.y-D.frame.y)/D.frame.scale;
-              if(Math.abs(y-p.low)<.40)holdLadder(false);
-              else if(Math.abs(y-p.floor)<.40)holdLadder(true);
-            }
+
           }
           else ropeContactHeld(deckWalk,null,0);
           if(!deckWalk.scope)walker.update(dt);
@@ -2327,7 +2311,7 @@ export async function createDock(ctx) {
       if(deckWalk){
         const {surface,frame}=deckWalk,[x,z]=surface.local(W.x,W.z);
         const stage=surface.deck.at(x,z,(W.y-frame.y)/frame.scale)?.stage;
-        return stage&&stage!=='room'&&stage!=='hold'&&stage!=='cabin'&&stage!=='passage'?'deck':'';
+        return stage&&stage!=='room'&&stage!=='hold'&&stage!=='holdStairs'&&stage!=='cabin'&&stage!=='passage'?'deck':'';
       }
       return onFoot&&canoe?.mode!=='canoe'?'shore':'';
     },

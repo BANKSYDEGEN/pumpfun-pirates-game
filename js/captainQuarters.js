@@ -41,10 +41,10 @@ export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,holdWidth,af
     releaseCabin(cabin);
   };
   route.leaves=[];
-  for(let i=0;i<5;i++){
+  for(let i=0;i<4;i++){
     const material=cabinSurface(i===1,lite);
     const mesh=new THREE.Mesh(cabin.geometries[i],material);
-    mesh.name=['quarters.fittings','quarters.glass','portLeaf','starboardLeaf','holdCover'][i];
+    mesh.name=['quarters.fittings','quarters.glass','portLeaf','starboardLeaf'][i];
     mesh.castShadow=!i&&shadows;mesh.receiveShadow=!i&&shadows;
     mesh.userData.cabinMaterial=material;
     mesh.userData.noMerge=true;
@@ -55,14 +55,13 @@ export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,holdWidth,af
       mesh.position.copy(hinge.position).multiplyScalar(-1);
       group.add(hinge);hinge.add(mesh);route.leaves.push({hinge,sign});
     }else group.add(mesh);
-    if(i===4)route.cover=mesh;
   }
 }
 
 function bakeCabin(room,B,door,lite){
   const {z:aft,floor:base,length:L,half:W,height:H,windows}=room;
   const size=[W,L,H], zero=[0,0,0], unit=new THREE.BoxGeometry(1,1,1);
-  const bins=[[],[],[],[],[]], m=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler();
+  const bins=[[],[],[],[]], m=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler();
   let batch=0;
   // Bake positions, normals and finish selectors into two indexed batches.
   function add(key,src,pos=zero,rot=zero,scale=[1,1,1]){
@@ -309,21 +308,21 @@ function bakeCabin(room,B,door,lite){
     cord([[s*(B-.1),y+.08,.154],[s*(B-.237),y,.293],[s*(B-.32),y,.195],[s*(B-.292),y-.05,.282],[s*(B-.289),y-.19,.278]],.019);
     add('brass',new THREE.CylinderGeometry(.012,.046,.093,7),[s*(B-.287),y-.21,.278]);
   }
-  // Cabinet-mounted marine clock, enamel face and a brass bezel.
+  // Real island survey in the old clock's place. The gilded oak frame
+  // shares the existing fitting batch and uses no cabin lights or collider.
+  {
+    const x=(B+.69)/2,z=L-.146,y=1.54,w=1.19,h=.96;
+    box('walnut',x,y,z,w+.16,h+.17,.14,zero,.025);
+    box('ebony',x,y,z-.077,w+.06,h+.055,.036);
+    add('islandChart',new THREE.PlaneGeometry(w,h),[x,y,z-.103],[0,Math.PI,0]);
+    for(const t of [-1,1]){
+      box('brass',x,y+t*(h/2+.021),z-.111,w+.097,.034,.027);
+      box('brass',x+t*(w/2+.023),y,z-.111,.036,h+.067,.027);
+      for(const k of [-1,1])
+        add('gilding',new THREE.OctahedronGeometry(.035),[x+t*(w/2+.022),y+k*(h/2+.021),z-.13],zero,[1,1,.40]);
+    }
+  }
   if(!lite){
-    const x=(B+.69)/2,z=L-.146;
-    box('ebony',x,1.57,z,.67,.86,.103,zero,.03);
-    for(const [key,r,d] of [['brass',.38,.064],['walnut',.345,.105],['ivory',.295,.116]]){
-      add(key,new THREE.CylinderGeometry(r,r,.049,36),[x,1.57,z-d],[Math.PI/2,0,0]);
-    }
-    for(let i=0;i<12;i++){
-      const a=i*Math.PI/6;
-      box('ebony',x+Math.sin(a)*.249,1.57+Math.cos(a)*.249,z-.145,.016,.05,.008,[0,0,-a]);
-    }
-    for(const [a,len] of [[-.99,.19],[1.21,.244]]){
-      box('iron',x+Math.sin(a)*len*.42,1.57+Math.cos(a)*len*.42,z-.152,.022,len,.014,[0,0,-a]);
-    }
-    add('brass',new THREE.SphereGeometry(.032,8,6),[x,1.57,z-.17]);
     // Carved relief above the central compass echoes the stern rail.
     for(const s of [-1,1]){
       const crown=[[0,H+.74,-.25],[.43*s,H+.93,-.23],[1.29*s,H+.72,-.19],[s*(B-.63),H+.82,-.18],[s*(B-.10),H+1.08,-.18]];
@@ -334,19 +333,10 @@ function bakeCabin(room,B,door,lite){
     }
   }
   fitOut(kit,room,door);
-  batch=4;
-  // The cabin aperture is flush with its own floor, not the higher doorway.
-  for(const s of [-1,1]){
-    box('walnut',o.x+s*(o.hx-.018),.02,hatch,.052,.071,2*o.hz);
-    box('brass',o.x,.024,hatch+s*(o.hz-.023),2*o.hx,.037,.054);
-  }
-  for(let i=-2;i<=2;i++)box('iron',o.x+i*(o.hx/2.5),.011,hatch,.043,.059,2*o.hz-.067);
-  box('brass',o.x,.025,hatch,2*o.hx,.025,.039);
-  batch=0;
   buildChartDesk(kit,room);
   buildBerth(kit,room);
   const runnerWidth=Math.min(1.48,2*(W-1.22));
-  for(const [a,b] of [[.34,Math.min(L-.34,hatch-.65)],[Math.max(.34,hatch+.69),L-.34]]){
+  for(const [a,b] of [[.34,Math.min(L-.34,hatch-hatchHalf-.035)],[Math.max(.34,hatch+hatchHalf+.035),L-.34]]){
     if(b-a>.08)add('carpet',new THREE.PlaneGeometry(runnerWidth,b-a),[0,.019,(a+b)/2],[-Math.PI/2,0,0]);
   }
   return {geometries:bins.map(list=>mergeGeometries(list,false)), windows, refs:1};

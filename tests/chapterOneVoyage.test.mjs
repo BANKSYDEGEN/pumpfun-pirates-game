@@ -92,7 +92,7 @@ const rules=await import('../js/dock/voyageRules.js')
 const {PATROL_SITES}=await import('../js/dock/pillyPatrol.js')
 const stubs={...rules,PATROL_SITES,Vector3:class{set(){return this}project(){this.x=.2;this.y=.3;this.z=0;return this}},getRunLevels:()=>({armor:1}),TOWERS:[{id:'red_rook',x:240,y:72.5,z:-432,entry:{x:237,z:-438}}],RISE:17.28}
 const values=new Map(),nodes=[];let actionReceiver=null
-function element(){return {style:{},hidden:true,children:[],append(...c){this.children.push(...c)},replaceChildren(){this.children=[]},setAttribute(){},addEventListener(){},remove(){}}}
+function element(){return {style:{},hidden:true,children:[],attrs:{},append(...c){this.children.push(...c)},replaceChildren(){this.children=[]},setAttribute(key,value){this.attrs[key]=value},addEventListener(){},remove(){}}}
 Object.assign(stubs,{document:{querySelector:()=>null,getElementById:()=>null,createElement:element,body:{append(...children){nodes.push(...children)}}},localStorage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)},receiveVoyage:fn=>{actionReceiver=fn;return ()=>actionReceiver=null},chapterKey:key=>'pfp.chapterOne.harbor.v1.'+key,innerWidth:375,innerHeight:667})
 Object.assign(stubs,lights,watch,{lighthouseGallery,sceneFor,arrivalCue})
 const factory=Function(...Object.keys(stubs),src+'; return installVoyage')(...Object.values(stubs))
@@ -104,6 +104,7 @@ world:{footInteract:[spot('skull_idol_altar')],ground:()=>1},battle,walker:{w},c
 const ui=factory(settings),[box,pin]=nodes
 const tick=()=>ui.tick(.11),read=()=>JSON.parse(values.get('pfp.chapterOne.harbor.v1.'+who)||'{"at":0}')
 function click(text){const b=box.children.find(x=>x.textContent===text);assert(b,text);b.onclick({stopPropagation(){}});tick()}
+function expand(){const b=box.children.find(x=>x.attrs?.['aria-expanded']==='false');if(b){b.onclick({stopPropagation(){}});tick()}}
 const action=(action,extra={})=>{actionReceiver?.(action,extra);tick()}
 const bea={def:{id:'bea'},duty:'shop',active:true,visible:true,fig:{visible:true},position:{x:18,z:20},y:1}
 const barnaby={def:{id:'barnaby'},duty:'work',active:true,visible:true,fig:{visible:true},position:{x:38,z:20},y:1}
@@ -111,10 +112,11 @@ settings.world.harborLife={residents:[bea,barnaby]}
 settings.layout.CO={t2w:(x,z)=>[x+76,z+10]}
 w.x=51;tick();assert.equal(ui.target(),null);assert.equal(ui.questStart().name,'Cap’n Redcoat');assert.equal(pin.textContent,"! Cap’n Redcoat")
 w.x=10;w.z=12;tick();assert.equal(ui.leg(),null);action('wear',{near:true});assert.equal(read().at,0)
-click('Talk to Cap’n Redcoat');click('Not now');assert.equal(ui.leg(),null)
+click('Talk to Cap’n Redcoat');assert.equal(box.attrs['data-offer-open'],'1');assert(ui.offerOpen);assert.equal(box.children.find(b=>b.textContent==='Accept mission').attrs['data-ok'],'yes');click('Not now');assert.equal(box.attrs['data-offer-open'],'0');assert.equal(ui.leg(),null)
+assert(fs.readFileSync(new URL('../js/gamepad.js',import.meta.url),'utf8').includes('#first-voyage-journal[data-offer-open="1"]'))
 click('Talk to Cap’n Redcoat');w.x=60;tick();assert.equal(ui.leg(),null);assert.equal(ui.target(),null)
 w.x=10;tick();click('Talk to Cap’n Redcoat');click('Accept mission');assert.equal(ui.leg(),'shirt')
-w.x=51;tick();assert.equal(ui.target().x,18)
+w.x=51;tick();assert.equal(ui.target().x,18);assert.equal(box.children[0].attrs['aria-expanded'],'false');assert.equal(pin.hidden,false)
 bea.duty='off';tick();assert.equal(ui.target().x,10)
 bea.duty='shop';w.x=19;w.z=20;bea.fig.visible=false;tick();assert.equal(ui.target().x,10)
 bea.fig.visible=true;tick();assert.equal(ui.target().x,18)
@@ -140,7 +142,7 @@ active=true;tick();click('Talk to Fight Master');click('Accept mission');action(
 battle.stance=2;tick();click('Talk to Musket salesman');click('Accept mission');action('target');assert.equal(read().at,9)
 w.x=240;w.z=-432;w.y=72.5;tick();assert.equal(read().scouted,false)
 w.y+=17.28;w.z-=5.9;tick();click('Talk to Pip');click('Accept mission');click('Ask Pip to mark the patrols');assert.equal(read().scouted,true)
-const fixed=read().camp;click('Next camp');assert.notEqual(read().camp,fixed);click('Nearest camp');assert.equal(read().camp,fixed)
+const fixed=read().camp;expand();click('Next camp');assert.notEqual(read().camp,fixed);click('Nearest camp');assert.equal(read().camp,fixed)
 assert.equal(restoreVoyage({version:2,at:9,scouted:true,camp:999}).camp,null)
 assert.equal(restoreVoyage({version:2,at:11}).orderRead,true)
 for(const key of ['a','a','b','c'])action('patrol',{key})
@@ -150,7 +152,7 @@ tick();assert.equal(read().at,13);click('Talk to Grandpa Gill');click('Accept mi
 click('Beyond stake 4');click('Reel it in');click('Lift the middle seat')
 click('Talk to Silas Wick');click('Accept mission');action('signal',{station:'cape_ember'});assert.equal(read().at,16);click('Talk to Silas Wick');click('Accept mission')
 const sites=settings.layout.FM={LIGHTHOUSES:lights.beacons.map((b,i)=>({id:b.id,x:80*i,z:200,y:2,opts:i?{height:14,base:'apron',sandWalk:{entryY:.035}}:{height:20,climbable:true}}))}
-tick();assert.equal(ui.target().name,'Causeway')
+tick();assert.equal(ui.target().name,'Causeway');expand()
 click('Change tower');assert.equal(ui.target().name,'Sandbar')
 click('Choose a lighthouse');click('IV  Southstar · Southeast point');assert.equal(ui.target().name,'Southstar')
 for(const i of [3,1,2,0]){

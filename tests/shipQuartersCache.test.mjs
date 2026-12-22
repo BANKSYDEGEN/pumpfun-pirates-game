@@ -15,7 +15,7 @@ function quarters({lite=true,shadows=false,wall=2.45,doorZ=-1.25}={}){
   const group=ship.getObjectByName('captain-quarters');
   const meshes=[];
   group.traverse(m=>{if(m.isMesh)meshes.push(m);});
-  assert.deepEqual(meshes.map(m=>m.name),['quarters.fittings','quarters.glass','portLeaf','starboardLeaf','holdCover']);
+  assert.deepEqual(meshes.map(m=>m.name),['quarters.fittings','quarters.glass','portLeaf','starboardLeaf']);
   return {ship,room:route.room,route,group,meshes};
 }
 
@@ -27,9 +27,9 @@ test('same cabin reuses the finished buffers and keeps shadows and routes local 
   assert.notEqual(a.room,b.room);
   assert.notEqual(a.route.leaves[0].hinge,b.route.leaves[0].hinge);
   a.route.leaves[0].hinge.rotation.y=.4;
-  a.route.cover.visible=false;
+  assert.notEqual(a.route.plan.stair,b.route.plan.stair);
   assert.equal(b.route.leaves[0].hinge.rotation.y,0);
-  assert.equal(b.route.cover.visible,true);
+  assert.equal(b.route.cover,undefined);
   assert.equal(b.room.windows[0].x,windowX);
   assert.deepEqual(b.group.position.toArray(),[0,1.2,-8]);
   for(const [i,m] of a.meshes.entries()){
@@ -56,13 +56,13 @@ test('two-layout cache evicts by recency and frees all shared batches only after
   assert.equal(freed.length,0);
   const shifted=quarters({wall:2.15,doorZ:-.85});
   assert.notEqual(shifted.meshes[0].geometry,a.meshes[0].geometry);
-  assert.deepEqual(freed,Array(5).fill(b));
+  assert.deepEqual(freed,Array(4).fill(b));
   const other=quarters({wall:2.35});
   disposeShip(a.ship);
   disposeShip(a.ship);
-  assert.equal(freed.length,5);
+  assert.equal(freed.length,4);
   disposeShip(twin.ship);
-  assert.deepEqual(freed,[...Array(5).fill(b),...Array(5).fill(a)]);
+  assert.deepEqual(freed,[...Array(4).fill(b),...Array(4).fill(a)]);
   disposeShip(shifted.ship);
   disposeShip(other.ship);
 });

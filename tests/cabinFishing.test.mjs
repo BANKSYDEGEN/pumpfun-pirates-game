@@ -26,14 +26,14 @@ test('physical cabins and cargo holds reject fishing, roofs and helm decks above
      for(const {stage,y} of floors){
        const [px,py,pz]=surface.global(x,y,z),[sx,sz]=surface.local(px,pz);
        if(surface.deck.at(sx,sz,(py-frame.y)/frame.scale)?.stage!==stage)continue; // coincident layers resolve to one real floor
-       if(['room','passage','hold','cabin'].includes(stage)){assert.equal(tryFloor(x,z,y),false,stage);inside=true;}
+       if(['room','passage','hold','holdStairs','cabin'].includes(stage)){assert.equal(tryFloor(x,z,y),false,stage);inside=true;}
        else {assert.equal(tryFloor(x,z,y),true,stage);roof ||= stage==='quarter'||stage==='helm';}
        found.add(stage);
      }
      above ||= inside&&roof;
    }
   }
-  for(const stage of ['room','passage','hold','deck','quarter'])assert.ok(found.has(stage),stage);
+  for(const stage of ['room','passage','hold','holdStairs','deck','quarter'])assert.ok(found.has(stage),stage);
   assert.ok(above,'same X/Z has an indoor and an outdoor walkable floor');
  }
 });
