@@ -23,13 +23,16 @@ export function createPetFollower({ scene, world, low = false, keepOut = null, l
   const ko = (x, z, i) => { try { return keepOut ? keepOut(x, z, i) : null; } catch { return null; } };
   const blocked = (x, z, fx, fz) => world.blocked(x, z, fx, fz) || (!!keepOut && !ko(fx, fz, 0) && !!ko(x, z, 0));
   const env = { trail: TR, move: makeMover(blocked, DEFLECT), ko, free: (x, z, fx, fz) => !world.blocked(x, z, fx, fz), i: 3, lost, deflect: true,
-    place: (q) => { placeBody(q.body, world, q.x, q.z); q.y = q.body.y; }, cap: (q, w) => (q.body.swim ? Math.min(w, 3.2) : w * wadeFactor(q.body)), back: 1.3, side: PET_FOLLOW.side, sp: null };
+    place: (q) => { placeBody(q.body, world, q.x, q.z); q.y = q.body.y; }, cap: (q, w) => (q.body.swim ? Math.min(w, 3.2) : Math.min(w, q.body.wade ? 10.2 : PET_FOLLOW.run) * wadeFactor(q.body)), back: 1.3, side: PET_FOLLOW.side, sp: null };
   function setPet(nid, fem) {
-    if (nid === id && fem === female) return; id = nid; female = fem; const t = ++ticket;
+    if (nid === id && fem === female) return;
+    // A new pet must start on the owner's current path, including after a swim.
+    if(active) exit();
+    TR.clear(); id = nid; female = fem; const t = ++ticket;
     if (mesh) { mesh.removeFromParent(); mesh = null; }
     const R = PET_RIG[id]; if (!GROUND_PETS[id] || !R) return;
     const k = R.kind; env.back = (PET_FOLLOW.back[k] || 1.3) * 1.15; const sc = R.h * 1.25 / 0.3;   // follow distances at the pet's drawn size
-    env.sp = { far: 7, run: PET_FOLLOW.run, near: PET_FOLLOW.near + 0.15 * sc, walk: PET_FOLLOW.run, base: 1.6, k: 2.4 };   // a smooth catch-up (no walk cap): a steady ~1.5-3 m behind you at a walk or a run
+    env.sp = { far: 7, run: PET_FOLLOW.run, near: PET_FOLLOW.near + 0.15 * sc, walk: PET_FOLLOW.run, base: 1.6, k: 3.2 };   // a smooth catch-up (no walk cap): a steady ~1.5-3 m behind you at a walk or a run
     petMesh(id, female, low).then((m) => { if (t !== ticket || !m) return; mesh = m; m.visible = active; scene.add(m); place(); }).catch((e) => console.warn('[pets]', e));
   }
   function bound(show) { const s = fig?.items?.shoulder?.obj; if (s && GROUND_PETS[id]) s.visible = show; }
@@ -43,6 +46,7 @@ export function createPetFollower({ scene, world, low = false, keepOut = null, l
     mesh.scale.setScalar(k); mesh.position.set(c.x, s != null ? s - 0.32 * (R?.h || 0.3) * k : c.y, c.z); mesh.rotation.order = 'YXZ'; mesh.rotation.set(0, c.yaw, 0); }   // [v320] upright: no stale pitch/roll from the canoe   // swimming: head + back above the water
   // o = the pirate you follow { x, z, yaw }; pirateObj = their loadPirate object (finds the bound copy); petId = their parrot-slot id
   function update(dt, o, { camera = null, pirateObj = null, petId = 'none' } = {}) {
+    dt=Math.max(0,Math.min(.1,dt||0));
     fig = figOf(pirateObj) || fig; setPet(petId, !!fig?.female);
     if (!GROUND_PETS[id]) { if (mesh) { mesh.removeFromParent(); mesh = null; } return; }
     if (!active) enter(o);
@@ -51,6 +55,11 @@ export function createPetFollower({ scene, world, low = false, keepOut = null, l
     bound(!mesh);   // the bound copy stays until the follower has loaded
     if (!mesh) return;
     const far = camera ? camera.position.distanceToSquared(mesh.position) > 4900 : false; mesh.visible = !far; place();
+    if(c.body.swim){
+      // Stay buoyant at the actual surface. Keep the head above the bow ripple.
+      mesh.position.y+=.012*Math.sin((c.swimTime=(c.swimTime||0)+dt)*4);
+      mesh.rotation.x=-.082;
+    }
     if (!far) petLayerTick(mesh.userData.layer, dt, c.speed);
   }
   function dispose() { ticket++; if (mesh) mesh.removeFromParent(); mesh = null; bound(true); active = false; }

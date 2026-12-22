@@ -1,3 +1,6 @@
+import { TRADE_ROW_ON } from '../island/tradeConfig.js';
+import { SHIPWRIGHT_SERVICE } from '../island/shipwrightHall.js';
+import { SHIP_STORE } from '../island/shipStore.js';
 import { KING_OF_THE_HILL_TITLE } from '../captainBoard.js';
 import {eastPort,remoteOn} from './eastPort.js';
 import {berthRecoveryLadders} from './ladders.js';
@@ -104,6 +107,15 @@ async function buildLayout() {
   if (CO.TOKENX_ON) P('exchange', 'exchange', PP.exchange.lx, PP.exchange.lz + 4.2, 'TOKEN EXCHANGE'); // [v240] kiosk + prompt hidden unless &tokenx=1 (dock/index.js 'exchange' case kept)
   // [v103] the old HARBOR MARKET: CLOTHES SHOP + SHIP SKINS / UPGRADES shops and the three token billboards (foot.js PLAZA_*)
   for (const sp of (FM.PLAZA_SHOPS_ON || FM.PLAZA_SHOPS)) { if (!sp.vendor && !sp.soon) continue;
+    // Keep Otto's stable mission target ID while replacing both live desks.
+    if(PV2 && TRADE_ROW_ON && SHIP_STORE.counters.some(c=>c.id===sp.id)){
+      const S=SHIPWRIGHT_SERVICE;
+      if(sp.id===S.id){
+        const [x,z]=L(SHIP_STORE.lx+S.x,SHIP_STORE.lz+S.promptZ);
+        interact.push({id:S.id,kind:'shop',vendor:S.vendor,mapHidden:true,x,z,r:S.promptR,label:S.label});
+      }
+      continue;
+    }
     const [x, z] = L(sp.lx, sp.promptLz != null ? sp.promptLz : sp.lz + 3.8); // [v250] walk-in: STOREFRONTS.promptLz on the shop floor; old v1 plaza keeps street lz+3.8
     interact.push(sp.vendor ? { id: sp.id, kind: 'shop', vendor: sp.vendor, slot: sp.slot, open: sp.open, ...(sp.mapHidden ? { mapHidden: true } : {}), x, z, r: 3.4, label: sp.label } : { id: sp.id, kind: 'soon', x, z, r: 3.4, label: sp.soon }); }
   if (PV2) { P(HQ.id, 'pumpfun', HQ.prompt.lx, HQ.prompt.lz, 'PUMPFUN PIRATES · LIVE TOKEN BOARDS', HQ.prompt.r);

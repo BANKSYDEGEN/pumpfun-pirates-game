@@ -1,5 +1,6 @@
 import {collectionRows,collectionItem,collectionEligible,parseCollection,canShowPersonalAura,showAdminOwnAura,setAdminOwnAura} from './collectionAuthority.js';
 import { PILLY_ENABLED } from './features.js';
+import { createPetCounter } from './parrotView.js';
 import { parrotPreviewEl, isFlyingParrot, releaseParrotPreviews } from './parrotFlight.js';
 // [Timothy] PUMPFUN PIRATES · ISLAND SHOP panel. [v102 live, Emerly] the REAL provider comes from js/pvp.js (setShopProvider): every
 // buy goes to the `pvp` Edge Function (shop_buy), which checks price, goal, gold and ownership server-side. The mock stays for tests.
@@ -21,29 +22,14 @@ import { openGearColorPicker } from './gearColorPicker.js';
 import { MUSK_TRACKS, MUSK_SKIN, muskKey, muskLevels, setMuskLevels, muskUpgOn, gunAccOn, GUN_ACC, RANK_CAP } from './musketUpgrades.js'; // The walk-in pet counter has exactly two purchases. Management stays in the hull.
 function renderPetStore() {
   stopPreview();
-  root.classList.add('pets'); root.classList.remove('wardrobe', 'crewshop');
-  for (const sel of ['.ishop-tabs', '.ishop-chips', '.ishop-subchips', '.ishop-detail', '.ishop-actbar', '.ishop-foot']) $(sel, root).hidden = true;
-  // CSS on other vendors uses these elements; remove hidden again on their next render.
-  const grid = $('.ishop-grid', root); grid.innerHTML = '';
+  root.classList.add('pets'); root.classList.remove('wardrobe','crewshop');
   const it = GEAR_ITEMS.find(it => it.slot === 'parrot' && it.id === 'parrot_green');
-  const x = { kind: 'gear', key: gearKey(it), it, name: it.label };
-  const card = document.createElement('div'); card.className = 'ishop-card ishop-pet-purchase'; card.dataset.id = x.key;
-  card.append(gearThumb(it));
-  card.insertAdjacentHTML('beforeend', `<b class="ishop-name">PARROT</b><span class="ishop-badge">${fmtGold(it.price)}</span>`);
-  const buy = document.createElement('button'); buy.type = 'button'; buy.className = 'ishop-act big';
-  buy.textContent = `BUY PARROT · ${fmtGold(it.price)}`;
-  buy.disabled = !state || (!state.owner && state.gold < it.price);
-  buy.onclick = () => { if (state) confirmBuy(x); }; card.appendChild(buy);
-  if (!state) {
-    const note = document.createElement('small'); note.className = 'muted'; note.setAttribute('role', 'status');
-    note.textContent = petFailed ? 'Could not load your Booty balance.' : 'Checking your Booty balance…';
-    card.appendChild(note);
-    if (petFailed) {
-      const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'ishop-act ghost';
-      retry.textContent = 'RETRY'; retry.onclick = () => loadPetBalance(); card.appendChild(retry);
-    }
-  }
-  grid.append(card); // [t2348u] Pilly is free for everyone: the counter only sells the parrot
+  petCounter ||= createPetCounter(root, { close: closeShop, retry: loadPetBalance, purchase: async () => {
+    const visit=shopVisit, source=provider, r=await source.buy('gear',gearKey(it),{price:it.price});
+    if (open && visit===shopVisit && source===provider && view.vendor==='pets') state=r?.state||state;
+    return r;
+  }});
+  petCounter.update(state,petFailed,it.price);
 }
 // [Emerly musket-upgrades + gunacc]
 import { GUN_ITEMS } from './inventory/catalog.js';
@@ -90,10 +76,11 @@ export function mockProvider(seed = {}) {
 let provider = null, state = null, open = false, view = { vendor: 'shop', tab: 'skins', slot: 'hat', sel: null }, root = null, skinMod = null;
 let previewStop = null, gridKey = '', filterText = '', filterMode = 'all', newPreview = null;
 const stopPreview = () => { previewStop?.(); previewStop = null; };
-let shopVisit = 0, petFailed = false, petBalance = null;
+let shopVisit = 0, petFailed = false, petBalance = null, petCounter = null;
+const disposePetCounter = () => { petCounter?.remove(); petCounter = null; };
 export const setShopProvider = (p) => {
   provider = p; state = null; shopVisit++; petBalance = null;
-  if (open && view.vendor === 'pets') { petFailed = false; render(); loadPetBalance(); }
+  if (open && view.vendor === 'pets') { disposePetCounter(); petFailed = false; render(); loadPetBalance(); }
 };
 function loadPetBalance() {
   if (petBalance || !open || view.vendor !== 'pets') return;
@@ -278,13 +265,14 @@ function render() {
   $('.ishop-toolbar',root).hidden = !!V.pets || view.tab === 'muskupg';
   $('.ishop-empty',root).hidden = true;
   if (V.pets) return renderPetStore();
-  // [Timothy] V.upgrades adds an UPGRADES tab (opens the ship upgrades panel); no vendor sets it now: SHIP SKINS and the UPGRADE SHOP are separate
+  disposePetCounter();
+  // [Timothy] V.upgrades adds an UPGRADES tab (opens the ship upgrades panel); Otto offers Ship Skins and opens the existing upgrade panel
   // [t1714u] never mix menus: muskupg only appears for legacy vendor 'weapons' (combined) OR vendor musket_upgrades (tabs already ['muskupg']).
   const upg = !!(V.upgrades && window.PFP_OPEN_UPGRADES), tabList0 = upg ? [...V.tabs, 'upgrades'] : [...V.tabs];
   const tabList = (V.weapons && view.vendor === 'weapons' && (muskUpgOn() || gunAccOn()) && !tabList0.includes('muskupg'))
     ? [...tabList0, 'muskupg'] : tabList0;
-  const tabName = (t) => t === 'muskupg' ? 'MUSKET UPGRADES' : t === 'wardrobe' ? 'CHANGING ROOM' : t === 'gear' && V.tabs.includes('wardrobe') ? (V.crew ? 'BUY CREW GEAR' : 'BUY GEAR') : t === 'upgrades' ? 'UPGRADES' : t === 'skins' ? (V.upgrades ? 'SKINS' : 'SHIP SKINS') : V.crew ? 'CREW OUTFITS' : V.pets ? 'PETS' : t === 'swords' ? 'SWORDS' : t === 'muskets' ? 'MUSKETS' : t === 'shoes' ? 'SHOES & PANTS' : 'PIRATE GEAR';   // [V6 store] SHOES & PANTS tab (V.shoeSlots)
-  const tabs = $('.ishop-tabs', root); tabs.hidden = tabList.length < 2 || !/[?&]shoptabs=1(&|$)/.test(location.search); /* [v377] BANKSY t1983u: each store opens only its own counter, no tabs to the others (?shoptabs=1 = old tabs) */ tabs.setAttribute('aria-label', upg ? 'Ship shop' : 'Shop');
+  const tabName = (t) => t === 'muskupg' ? 'MUSKET UPGRADES' : t === 'wardrobe' ? 'CHANGING ROOM' : t === 'gear' && V.tabs.includes('wardrobe') ? (V.crew ? 'BUY CREW GEAR' : 'BUY GEAR') : t === 'upgrades' ? 'UPGRADES' : t === 'skins' ? 'SHIP SKINS' : V.crew ? 'CREW OUTFITS' : V.pets ? 'PETS' : t === 'swords' ? 'SWORDS' : t === 'muskets' ? 'MUSKETS' : t === 'shoes' ? 'SHOES & PANTS' : 'PIRATE GEAR';   // [V6 store] SHOES & PANTS tab (V.shoeSlots)
+  const tabs = $('.ishop-tabs', root); tabs.hidden = tabList.length < 2 || (!V.alwaysTabs && !/[?&]shoptabs=1(&|$)/.test(location.search)); /* [v377] BANKSY t1983u: each store opens only its own counter, no tabs to the others (?shoptabs=1 = old tabs) */ tabs.setAttribute('aria-label', upg ? 'Ship shop' : 'Shop');
   tabs.innerHTML = tabList.map(t => `<button type="button" role="tab" data-tab="${t}" class="${t === view.tab ? 'on' : ''}" aria-selected="${t === view.tab}">${tabName(t)}</button>`).join('');
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.tab === 'upgrades') return openUpgrades(); view.tab = b.dataset.tab; try { localStorage.setItem('pfp_shop_tab_' + view.vendor, view.tab); } catch {} if (TAB_SLOT[view.tab]) view.slot = TAB_SLOT[view.tab]; const ss = tabSlots(V, view.tab); if (ss.length && !ss.includes(view.slot)) view.slot = ss[0]; view.sel = null; render(); });
   const chips = $('.ishop-chips', root), sub = $('.ishop-subchips', root); root.classList.toggle('wardrobe', view.tab === 'wardrobe');
@@ -514,7 +502,7 @@ export async function openShop(opts = {}) {
   if (V.pets) {
     state = null; petFailed = false; petBalance = null;
     open = true; root.classList.remove('hidden'); document.documentElement.classList.add('shop-open'); render();
-    $('.ishop-x', root)?.focus({ preventScroll: true });
+    root.querySelector('.av-close')?.focus({preventScroll:true});
     try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: true, vendor: v } })); } catch {}
     loadPetBalance();
     return true;
@@ -529,7 +517,7 @@ export async function openShop(opts = {}) {
   return true;
 }
 export function closeShop() {
-  if (!open) return; shopVisit++; petBalance = null; newPreview?.closeNewWardrobePreview?.(); newPreview = null; stopPreview(); releaseParrotPreviews(root); open = false; root.classList.add('hidden'); hideConfirm(); document.documentElement.classList.remove('shop-open');
+  if (!open) return; shopVisit++; petBalance = null; disposePetCounter(); newPreview?.closeNewWardrobePreview?.(); newPreview = null; stopPreview(); releaseParrotPreviews(root); open = false; root.classList.add('hidden'); hideConfirm(); document.documentElement.classList.remove('shop-open');
   releaseGearPreviews();
   if (skinMod) try { import('./skinPreview.js').then(m => m.pausePreviews?.()); } catch {}
   try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: false } })); } catch {}

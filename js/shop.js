@@ -236,12 +236,9 @@ function repair() {
   ctx.sfx?.coin?.(); ctx.updateHud(); render(); ctx.onRunChange?.(run);
 }
 
-// [Timothy] BANKSY: "Remove other ways to upgrade ship or change skins, make them go to the shop on island" + "ship skins and ship
-// upgrades must be separate shops". In BATTLE ROYALE (permanent, saved upgrades) this panel only opens from the island UPGRADE SHOP
-// storefront (plazaTown shop_upgrades, open: 'upgrades' -> js/dock/index.js -> PFP_OPEN_UPGRADES -> open({ island: true }), no skins
-// tab); skins are the separate SHIP SKINS shop (shopCatalog vendor 'ships'). Island / harbor only, never in battle: the chest button /
-// U / B show a pointer instead. Waves (per-run upgrades, gone when the run ends) is unchanged.
-const ISLE_MSG = '⛵ Ship upgrades: visit the UPGRADE SHOP on the island · skins: the SHIP SKINS shop';
+// Permanent upgrades still require a harbor counter (PFP_OPEN_UPGRADES).
+// Otto routes to the same saved-upgrade panel; storm/run upgrades are separate.
+const ISLE_MSG = '⛵ Visit Otto at the harbor Ship Store for ship upgrades and skins';
 export function islandPointer(msg = ISLE_MSG) {
   let t = $('shop-pointer'); if (!t) { t = document.createElement('div'); t.id = 'shop-pointer'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); document.body.appendChild(t); }
   t.textContent = msg; t.classList.remove('show'); void t.offsetWidth; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3200);

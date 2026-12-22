@@ -15,7 +15,7 @@ export function cageBird(state, gearParrot) {
 function nameTag(text) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
   const x = c.getContext('2d'); x.fillStyle = '#21160fd9'; x.fillRect(0, 8, 256, 48); x.strokeStyle = '#ffcd77'; x.lineWidth = 3; x.strokeRect(2, 10, 252, 44);
-  x.fillStyle = '#ffcd77'; x.font = 'bold 30px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(text).slice(0, 16), 128, 33);
+  x.fillStyle = '#ffcd77'; x.font = 'bold 30px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(text).slice(0, 26), 128, 33, 234);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
   s.scale.set(.6, .15, 1); s.position.set(0, 2.2, 0); s.name = 'parrot_cage_tag'; return s;
@@ -34,12 +34,12 @@ export function addParrotCage(room, floor = .14) {
     g.userData.bird = p ? p.id : null;
     if (!p) { if (bird) bird.visible = false; dropTag(); return; }
     const color = isFlyingParrot(p.color) ? p.color : 'parrot_green';
-    if (bird) { bird.visible = true; colorParrot(bird, color); }
+    if (bird) { bird.visible = true; if(bird.userData.paint !== color) { colorParrot(bird, color); bird.userData.paint=color; } }
     else if (!loading) loading = createFlightParrot(color).then(model => {
       if (dead || room.userData.disposed) { model.userData.dispose?.(); return; }
       bird = model; bird.scale.setScalar(.76); bird.position.set(-.02, 1.763, 0); perchParrot(bird, 0); g.add(bird); sync();
     }).catch(() => { loading = null; });
-    const t = p.name || 'Parrot';
+    const t = (p.name || 'Parrot') + '  ·  LV ' + (p.lv|0);
     if (t !== tagText && typeof document !== 'undefined' && document.createElement) { dropTag(); try { tag = nameTag(t); tagText = t; g.add(tag); } catch {} }
   };
   const onState = e => { state = e?.detail || null; sync(); };

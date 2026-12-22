@@ -31,6 +31,7 @@ function walk(...path) {
   for (let i = 1; i < path.length; i++) {
     const [ax, az] = path[i - 1], [bx, bz] = path[i];
     const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / .1);
+    if (!steps) continue;
     for (let j = 0; j <= steps; j++) {
       const lx = ax + (bx - ax) * j / steps, lz = az + (bz - az) * j / steps;
       const p = CO.t2w(lx, lz), where = 'town ' + lx.toFixed(2) + ', ' + lz.toFixed(2);
@@ -52,10 +53,8 @@ const stops = [
     path:[[-49,-27], [-49,-33.6], [-47,-33.6], [-47,-42], [-49,-43.4]]},
   {id:'shop_crew', vendor:'accessories', desk:-45.2,
     path:[[-39,-27], [-39,-32], [-38.5,-43.4]]},
-  {id:'shop_upgrades', vendor:'ships', room:'ship_store', desk:-39.6,
-    path:[[19.5,-27], [19.5,-32], [20.5,-38]]},
-  {id:'shop_ships', vendor:'ships', room:'ship_store', desk:-39.6,
-    path:[[32.5,-27], [32.5,-32], [32,-38]]},
+  {id:'shop_upgrades', vendor:'shipwright', room:'ship_store', desk:-39.49,
+    path:[[26,-27], [26,-32], [26,-38.06]]},
   {id:'invshop_market', room:'marketplace', desk:-39.55, path:[[47,-27], [47,-35.5]]},
   {id:'invshop_fish', room:'fishmarket', desk:-38.35, path:[[73.2,-27], [73.2,-35.5]]},
 ];
@@ -68,7 +67,7 @@ for (const {id, vendor, desk, path} of stops) {
     assert.deepEqual(active.map(q => q.id), [id]);
     const [q] = active;
     assert.equal(q.vendor, vendor);
-    assert.equal(q.open, id === 'shop_upgrades' ? 'upgrades' : undefined);
+    assert.equal(q.open, undefined);
     if (id === 'invshop_market') assert.match(q.label, /TRADE/);
     if (id === 'invshop_fish') assert.match(q.label, /SELL FISH/);
     const [x, z] = CO.t2w(lx, lz);
@@ -78,7 +77,7 @@ for (const {id, vendor, desk, path} of stops) {
 }
 
 test('a continuous street route links all seven thresholds past the outdoor stands', () => {
-  const doors = [...stops.map(({path}) => path[0][0]), 26].sort((a, b) => a - b);
+  const doors = [...stops.map(({path}) => path[0][0]), 19.5, 32.5].sort((a, b) => a - b);
   walk(...doors.flatMap(x => [[x,-26], [x,-27], [x,-26]]));
 });
 
@@ -88,8 +87,14 @@ test('the shared fitting rooms connect only through the divider arch', () => {
   assert.ok(F.hitCollider(...CO.t2w(-49, -37)), 'display plinth is solid');
 });
 
-test('the middle shipyard arch and both market cross aisles stay open', () => {
-  walk([26,-27], [26,-38], [20.5,-38], [32,-38], [26,-38], [26,-27]);
+test('all three shipyard arches reach Otto without a second interaction', () => {
+  for(const x of [19.5,26,32.5])walk([x,-27],[x,-35.2],[26,-35.2],[26,-38.06],[26,-35.2],[x,-35.2],[x,-27]);
+  assert.equal(prompts.filter(p=>p.id==='shop_upgrades').length,1);
+  assert.equal(prompts.filter(p=>p.id==='shop_ships').length,0);
+  assert.deepEqual(activeAt(20.5,-38),[]);
+  assert.deepEqual(activeAt(32,-38),[]);
+});
+test('both market cross aisles stay open', () => {
   walk([41.5,-35.5], [52.5,-35.5]);
   walk([61.2,-35.5], [85.2,-35.5]);
 });

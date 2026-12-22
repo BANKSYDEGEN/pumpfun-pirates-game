@@ -6,7 +6,7 @@ import { SHIP_STORE, shipRoom, shipWalls } from './shipStore.js';
 import { atelierHall, atelierProps } from './atelierHall.js';
 import { fishHall, fishProps } from './fishHall.js';
 import { exchangeHall, exchangeProps } from './exchangeHall.js';
-import { shipwrightHall, shipwrightProps } from './shipwrightHall.js';
+import { shipwrightHall, shipwrightProps, SHIPWRIGHT_SERVICE } from './shipwrightHall.js';
 
 export const TRADE_ROW_ON = !HALL_BOARDS_ON && !(typeof location !== 'undefined' &&
   /[?&](tradehalls=0|plaza=[01]|coast=0)(&|$)/.test(location.search));
@@ -14,7 +14,7 @@ export const TRADE_ROW_ON = !HALL_BOARDS_ON && !(typeof location !== 'undefined'
 // [x, z, wood deck height above the room floor, depth]
 export const workDecks = {
   outfit_store:[[-5,-10.53,.28,.78],[5.5,-10.53,.28,.78]],
-  ship_store:[[-5.5,-4.54,.255,.79],[6,-4.54,.255,.79]],
+  ship_store:[[SHIPWRIGHT_SERVICE.x,SHIPWRIGHT_SERVICE.stepZ,SHIPWRIGHT_SERVICE.stepH,SHIPWRIGHT_SERVICE.stepD]],
   fishmarket:[[0,-3.95,.37,1.03]],
   marketplace:[[0,-4.81,.32,.85]],
 };

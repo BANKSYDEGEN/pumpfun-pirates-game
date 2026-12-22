@@ -18,7 +18,7 @@ test('the waterfront plots retain their original centers and widths',()=>{
   assert.equal(plots[3].lx,MARKET_DOOR.lx);
   assert.deepEqual(TRADE_SITES.map(p=>[p.lx,p.w]),plots.map(p=>[p.lx,p.w]));
 });
-const titles=[['CLOTHING','ACCESSORIES'],['SHIP STORE','UPGRADES','SHIP SKINS'],['FISH MARKET','SELL FISH'],['MARKETPLACE','TRADE']];
+const titles=[['CLOTHING','ACCESSORIES'],['SHIP STORE','OTTO · SHIPWRIGHT','HULL TIMBER','CANVAS & RIGGING','FITTINGS','YARD SUPPLIES'],['FISH MARKET','SELL FISH'],['MARKETPLACE','TRADE']];
 for(const low of [true,false])test('single-batch shop surfaces load in stages, low='+low,()=>{
   const root=new T.Group(),row=createTradeRow(root,low,STREET_Y);
   assert.equal(root.children.length,4);

@@ -14,10 +14,8 @@ const staff = {
       gear: { outfit: 'coat', hat: 'bicorne', skinColor: 4, hairColor: 8, eyeColor: 3 } },
   ],
   ship_store: [
-    { role: 'shipwright', cloth: '#c5d6d6',
-      gear: { outfit: 'shirt', hat: 'bandana', skinColor: 7, hairColor: 1, eyeColor: 2 } },
-    { role: 'captain', cloth: '#1a3952',
-      gear: { outfit: 'suit', hat: 'tricorn', hatColor: 2, skinColor: 3, hairColor: 9, eyeColor: 4 } },
+    { role: 'shipwright', cloth: '#899e93',
+      gear: { outfit: 'shirt', hat: 'bandana', hatColor: 1, skinColor: 7, hairColor: 1, eyeColor: 2 } },
   ],
   fishmarket: [
     { role: 'fishmonger', cloth: '#235269',

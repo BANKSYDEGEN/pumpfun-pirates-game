@@ -1,10 +1,23 @@
 // The shipwright's loft. One local frame for the floor, service desks and
 // solid furniture. The street is at +6 and the north wall at -6.
-const desks=[-5.5,6];
+// Layout shared by solid furnishings, sole keeper and interaction.
+export const SHIPWRIGHT_SERVICE=Object.freeze({
+  id:'shop_upgrades', vendor:'shipwright', label:'OTTO · SHIPWRIGHT',
+  x:0, z:-3.49, w:6.24, d:1.22, promptZ:-2.06, promptR:1.70,
+  stepZ:-4.60, stepH:.255, stepD:.79,
+});
+const stock=[
+  [-7.43,-4.52,4.04,1.18,'HULL TIMBER'],
+  [ 7.43,-4.52,4.04,1.18,'CANVAS & RIGGING'],
+  [-9.61,-1.06,1.08,3.07,'FITTINGS'],
+  [ 9.61,-1.06,1.08,3.07,'YARD SUPPLIES'],
+];
+const service=SHIPWRIGHT_SERVICE;
 export const shipwrightProps=[
-  ...desks.map(x=>[x,-3.60,7.22,1.04]),
+  [service.x,service.z,service.w,service.d],
+  ...stock.map(([x,z,w,d])=>[x,z,w,d]),
   ...[-1,1].map(s=>[10.23*s,0,.62,10.7]),
-  [0,-5.28,20.8,.45]
+  [0,-5.28,20.8,.45],
 ];
 
 export function shipwrightHall(P,{low,far,facade=false}){
@@ -237,23 +250,10 @@ export function shipwrightHall(P,{low,far,facade=false}){
         panel('window',0x496778,x,5.778,-5.259,1.53,3.285);
         for(let k=-1;k<=1;k++)panel('brass',gold,x,5.78+k*.786,-5.229,1.53,.064);
       }
-      helm(0,2.318,-4.973,1.2,false);
     }
-    for(const x of desks){
-      B('wood',oak,x,.535,-3.6,7.2,1.04,1.0);
-      if(facade){
-        const col=x>0?0x195373:0x7f3824;
-        B('wood',teak,x,1.069,-3.6,7.184,.138,.995);
-        for(let i=-2;i<=2;i++){
-          const X=x+i*1.379;
-          panel('paint',col,X,.568,-3.126,1.104,.543);
-          panel('brass',gold,X,.307,-3.116,1.095,.025);
-          panel('brass',gold,X,.829,-3.116,1.095,.025);
-        }
-        lantern(x,5.88,-2.47,true);
-        board(x>0?'SHIP SKINS':'UPGRADES',x,2.99,-5.239,5.977,.938,col);
-      }
-    }
+    B('wood',brown,service.x,.531,service.z,service.w-.12,.995,service.d-.1);
+    B('wood',teak,service.x,1.069,service.z,service.w,.137,service.d);
+    if(facade)board('SHIPWRIGHT',0,3.09,-5.239,5.62,.83);
     return;
   }
 
@@ -350,51 +350,114 @@ export function shipwrightHall(P,{low,far,facade=false}){
     }
   }
   B('wood',teak,0,3.889,-5.243,20.75,.21,.306);
-  helm(0,2.318,-4.973,1.2,true);
-  for(const x of desks){
-    const right=x>0,z=-3.60,col=right?0x195373:0x7f3824;
-    B('wood',brown,x,.513,z,6.978,.993,.902);
-    B('wood',teak,x,1.069,z,7.184,.138,.995);
-    B('brass',gold,x,1.03,z+.503,7.206,.031,.03);
-    B('wood',tar,x,.09,z,7.178,.14,1.019);
-    for(let i=-2;i<=2;i++){
-      const X=x+i*1.379;
-      panel('wood',oak,X,.568,z+.467,1.236,.68);
-      panel('paint',col,X,.568,z+.474,1.104,.543);
-      for(const s of sides)panel('brass',gold,X,.568+s*.261,z+.483,1.095,.025);
-      if(fine)B('brass',gold,X,.568,z+.504,.226,.226,.056,0,0,PI/4);
-    }
-    flat('velvet',col,x,1.144,z,3.012,.8);
-    B('wood',tar,x,2.99,-5.358,5.944,.837,.136);
-    board(right?'SHIP SKINS':'UPGRADES',x,2.99,-5.239,5.977,.938,col);
+  // One staffed counter, centered on the street's middle opening.
+  // Tall stock stays against the walls; the original door lanes stay clear.
+  const z=service.z, cap=service.w*.5;
+  B('wood',brown,0,.527,z,service.w-.12,.985,service.d-.09);
+  B('wood',teak,0,1.05,z,service.w,.15,service.d);
+  B('wood',tar,0,.09,z,service.w-.04,.14,service.d-.02);
+  B('brass',edge,0,.992,z+service.d*.5+.011,service.w-.06,.027,.024);
+  for(let i=-2;i<=2;i++){
+    const x=i*1.137;
+    panel('wood',oak,x,.551,z+.578,1.03,.665);
+    panel('paint',green,x,.552,z+.582,.93,.538);
+    for(const s of sides)panel('brass',gold,x,.551+s*.259,z+.589,.93,.028);
+    if(fine) B('brass',gold,x,.552,z+.60,.128,.128,.037,0,0,PI*.25);
+  }
+  for(const s of sides){
+    B('brass',gold,s*(cap-.127),.572,z+.588,.043,.826,.028);
+    B('wood',tar,s*2.07,1.142,z-.042,.47,.047,.381);
+    R('brass',gold,[s*2.07,1.161,z-.042],[s*2.07,1.503,z-.042],.114,6,.066);
+    R('light',flame,[s*2.07,1.235,z-.042],[s*2.07,1.46,z-.042],.095,6);
+    if(fine)P.lamp(s*2.07,1.43,z-.04,.67);
+  }
+  flat('velvet',navy,0,1.13,z,2.31,.821);
+  B('wood',tar,.26,1.157,z+.074,1.06,.042,.495,0,.05);
+  for(const s of sides){
+    B('cloth',cream,.26+.237*s,1.181,z+.075,.453,.03,.449,0,.05,.034*s);
+    for(let i=0;i<(fine?7:4);i++)flat('ink',brown,.26+.237*s,1.213,z-.071+i*.050,.345,.009);
+  }
+  board('OTTO · SHIPWRIGHT',0,3.12,-5.238,5.68,.878,green);
+  for(const s of sides)R('brass',gold,[s*3.13,2.88,-5.188],[s*3.13,3.34,-5.188],.047,5);
+  // Yard samples. None of the fixtures are a second checkout point.
+  function crate(x,y,z,w=.69,d=.63,h=.46){
+    B('wood',oak,x,y+h*.5,z,w,h,d);
+    B('wood',teak,x,y+h+.027,z,w+.051,.071,d+.05);
     for(const s of sides){
-      const X=x+s*2.922;
-      B('wood',brown,X,1.171,z,.684,.07,.621);
-      R('brass',gold,[X,1.205,z],[X,1.29,z],.164,6);
-      R('light',flame,[X,1.291,z],[X,1.574,z],.116,6,.147);
-      R('brass',gold,[X,1.573,z],[X,1.68,z],.179,6,.035);
-      if(fine)P.lamp(X,1.471,z,.61);
+      B('iron',black,x+s*w*.34,y+h*.47,z+d*.5+.007,.039,h*.92,.027);
+      if(fine)for(const yy of [y+.106,y+h-.104])B('brass',gold,x+s*w*.34,yy,z+d*.5+.031,.04,.04,.023);
     }
-    // Open folio with vellum and ruled records in front of the merchant.
-    B('wood',tar,x,1.168,z,.838,.046,.499);
-    for(const s of sides){
-      B('cloth',cream,x+.195*s,1.195,z,.37,.038,.446,0,0,.058*s);
-      for(let j=0;j<4;j++)flat('iron',brown,x+.195*s,1.227,z-.117+j*.077,.247,.013);
+  }
+  function shelf(x,z,w,d,rows){
+    for(const s of sides) {
+      B('wood',brown,x+s*(w/2-.065),1.39,z,.108,2.742,d-.006);
+      B('brass',gold,x+s*(w/2-.064),2.775,z,.157,.088,d+.014);
     }
-    if(fine){
-      // Tied rolls of vellum and a pair of brass chart dividers.
-      for(const s of sides){
-        const roll=t=>[x+.726+.08*s+.062*t,1.214,z+t];
-        R('cloth',s<0?stone:cream,roll(-.309),roll(.315),.068,9);
-        R('wood',oak,roll(.307),roll(.319),.046,9);
-        R('shadow',brown,roll(.318),roll(.322),.029,9);
-        for(const t of [-.134,.103])R('velvet',col,roll(t),roll(t+.039),.073,9);
+    B('wood',tar,x,1.39,z-d/2+.078,w-.14,2.67,.072);
+    for(const y of rows){
+      B('wood',teak,x,y-.045,z,w-.20,.09,d-.038);
+      B('wood',oak,x,y-.007,z+d/2-.009,w-.18,.106,.045);
+      if(fine)B('brass',gold,x,y+.034,z+d/2+.023,w-.31,.019,.021);
+    }
+  }
+  const rears=[.23,1.05,1.88,2.67];
+  for(const [x,z,w,d,label] of stock.slice(0,2)){
+    shelf(x,z,w,d,rears);
+    board(label,x,3.164,z+d*.5-.065,w-.37,.351);
+  }
+  // Staggered ends, batten straps and exposed end grain on timber samples.
+  for(let i=0;i<(fine?11:7);i++){
+    const row=i%3,u=(i%2===0?1:-1);
+    B('wood',[oak,teak,0xaf6a3d,0x986343][i%4],-7.44+u*(i%4)*.105,.298+Math.floor(i/3)*.101,-4.865+row*.246,2.99-.107*i,.096,.205);
+  }
+  for(const s of sides){
+    B('iron',black,-7.43+s*.97,.486,-4.61,.051,.047,.894);
+    crate(-7.43+s*.59,1.054,-4.48,1.0,.741,.572);
+  }
+  for(let i=0;i<(fine?6:4);i++){
+    const x=-8.61+i*.455,y=2.23+(i%2)*.034;
+    R('wood',[oak,teak,brown][i%3],[x,1.93,-4.76],[x,y+.309,-4.39],.067+(i%3)*.022,low?5:8);
+    if(fine)R('brass',gold,[x,y+.276,-4.41],[x,y+.335,-4.375],.094,7);
+  }
+  // Rolled canvas, blocks and coils lean into the far shelf, not the aisle.
+  for(let i=0;i<(fine?9:6);i++){
+    const x=6.02+i*.342, y=.359+(i%2)*.087, c=[cream,rope,stone,0x8f6050,0x4d6661][i%5];
+    R('cloth',c,[x,y,-4.997],[x+.052,y+.014,-4.109],.113,low?7:11);
+    R('rope',brown,[x+.036,y+.008,-4.36],[x+.040,y+.010,-4.315],.119,low?7:11);
+  }
+  for(let i=0;i<4;i++){
+    const x=6.051+.878*i;
+    const n=fine?20:11;
+    for(let j=0;j<n;j++){
+      const a=j*PI*2/n,b=(j+1)*PI*2/n,pt=(t)=>[x+.231*cos(t),1.073+.025*cos(2*t),-4.47+.218*sin(t)];
+      R('rope',i%2?rope:stone,pt(a),pt(b),.062,low?4:6);
+    }
+    B('brass',gold,x,1.146,-4.464,.167,.156,.113,0,PI/8);
+    B('wood',tar,x,2.006,-4.495,.53,.23,.631);
+    R('wood',teak,[x,2.123,-4.496],[x,2.444,-4.496],.239,low?6:10,.193);
+    R('brass',gold,[x,2.158,-4.495],[x,2.185,-4.495],.247,low?6:10);
+  }
+  // Shallow side racks. Parts face the clear center aisle.
+  for(const s of sides){
+    const x=s*9.61, z=-1.06;
+    for(const dz of [-1.49,1.49])B('wood',brown,x,1.14,z+dz,1.05,2.266,.103);
+    B('wood',tar,x+s*.493,1.123,z,.083,2.23,2.95);
+    for(const y of [.27,1.098,1.92])B('wood',teak,x,y-.033,z,1.04,.069,2.918);
+    P.sign(s<0?'FITTINGS':'YARD SUPPLIES',x-s*.541,2.104,z,2.863,.304,edge,navy,-s*PI/2);
+    for(let i=0;i<3;i++){
+      const u=z+(i-1)*.875;
+      crate(x,.28,u,.712,.683,.505);
+      if(s>0){
+        R('wood',oak,[x,1.119,u],[x,1.577,u],.283,low?7:11,.234);
+        for(const h of [1.221,1.451]) R('iron',black,[x,h,u],[x,h+.055,u],.28,low?7:11);
+      }else{
+        B('wood',tar,x,1.154,u,.514,.103,.643);
+        for(let j=0;j<3;j++){
+          const zz=u+(j-1)*.184;
+          R('brass',j%2?edge:gold,[x-s*.227,1.224,zz],[x+s*.201,1.446,zz],.04,low?5:7,.062);
+          if(fine)B('iron',black,x-s*.222,1.232,zz,.099,.073,.10);
+        }
       }
-      flat('cloth',cream,x-.739,1.148,z,.522,.577);
-      for(const s of sides){
-        R('brass',gold,[x-.744,1.171,z-.193],[x-.744+s*.142,1.171,z+.207],.024,6,.009);
-      }
-      R('brass',edge,[x-.744,1.154,z-.193],[x-.744,1.201,z-.193],.046,8);
     }
   }
 
@@ -516,32 +579,6 @@ export function shipwrightHall(P,{low,far,facade=false}){
     }
   }
   frigate(0,4.023,-.48,.996,navy,0xe6ce9a,true);
-  for(const s of sides){
-    const x=6+1.762*s,z=-3.604;
-    B('wood',tar,x,1.183,z,1.577,.091,.628);
-    B('brass',gold,x,1.242,z,1.486,.047,.586);
-    for(const u of sides)B('wood',teak,x+u*.217,1.297,z,.134,.113,.252);
-    frigate(x,1.336,z,.198,s<0?green:0x762e23,s<0?0x2c7d7c:0xac4031,false);
-  }
-  // A brass deck gun and a spare helm on the upgrade bench.
-  const z=-3.615;
-  B('wood',brown,-7.169,1.19,z,1.389,.104,.698);
-  for(const side of sides){
-    const a=z+.227*side;
-    B('wood',oak,-7.234,1.419,a,1.01,.275,.132);
-    for(const x of [-7.633,-6.84]){
-      R('wood',tar,[x,1.343,a-.076],[x,1.343,a+.076],.152,10);
-      R('brass',gold,[x,1.343,a-.088],[x,1.343,a+.088],.062,8);
-    }
-  }
-  const bore=t=>[-7.762+t,1.568+t*.127,z];
-  R('brass',0xbe863a,bore(0),bore(1.391),.196,12,.144);
-  for(const t of [0,.225,.555,1.30])R('brass',edge,bore(t),bore(t+.071),.226-t*.043,12);
-  R('iron',ink,bore(1.385),bore(1.402),.104,10);
-  B('wood',oak,-3.775,1.214,z,1.342,.147,.593);
-  B('brass',gold,-3.775,1.524,z-.077,.184,.615,.169);
-  helm(-3.775,1.811,z+.062,.474,fine);
-
   // Woven tarred chain motif over the gallery rails.
   if(fine)for(const s of sides){
     const x=7.726*s;

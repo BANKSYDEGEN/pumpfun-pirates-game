@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v971'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v972'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -200,7 +200,7 @@ const SHELL = [
   "./js/dock/houses.js",
   "./js/dock/shipHull.js",
   "./js/dock/parrotCage.js",
-  "./js/parrotsPanel.js",
+  "./js/parrotsPanel.js", "./js/parrotView.js", "./js/inventory/parrotUpgrade.js", "./css/parrotView.css",
   "./js/dock/houseStorage.js", // [v324] cottage chest drag-full-stack + split UI
   "./js/adminState.js",
   "./js/adminMenu.js",

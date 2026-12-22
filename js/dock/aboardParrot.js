@@ -1,14 +1,14 @@
-// Local equipped bird only. The cage is part of the real walkable hull.
+// Local cage bird only. The cage is part of the real walkable hull.
 import * as T from 'three';
 import {colorParrot,createFlightParrot,isFlyingParrot,perchParrot} from '../parrotFlight.js';
 
 export function createAboardParrot({load=createFlightParrot,pose=perchParrot,paint=colorParrot}={}){
-  let ship=null, walker=null, frame=null, bird=null, color='', ticket=0, loading=false;
+  let ship=null, walker=null, frame=null, bird=null, color='', ticket=0, loading=false, retryAt=0;
   const point=new T.Vector3();
   const mark=(o,v)=>{if(o?.userData)o.userData.parrotStowed=v;};
   function clear(){
     mark(ship,false);mark(walker,false);++ticket;
-    bird?.userData.dispose?.();ship=walker=frame=bird=null;color='';loading=false;
+    bird?.userData.dispose?.();ship=walker=frame=bird=null;color='';loading=false;retryAt=0;
   }
   function step({ship:next,walker:actor,slot,aboard,t,camera}){
     const meta=next?.userData,p=meta?.captainRoute?.plan;
@@ -27,7 +27,7 @@ export function createAboardParrot({load=createFlightParrot,pose=perchParrot,pai
     }
     // Match the built-in cage in fitOut. The rig is never attached to the
     // captain's actor or to someone else's vessel.
-    if(!bird&&!loading){
+    if(!bird&&!loading&&(!retryAt||t>=retryAt)){
       const id=++ticket;loading=true;
       Promise.resolve(load(color)).then(model=>{
         if(id!==ticket){model.userData.dispose?.();return;}
@@ -35,7 +35,7 @@ export function createAboardParrot({load=createFlightParrot,pose=perchParrot,pai
         bird.scale.setScalar(.28);
         bird.position.set(p.closetX+.23,p.floor+1.425,p.closetZ-.59);
         paint(bird,color);pose(bird,0,1.73);frame.add(bird);
-      }).catch(()=>{}); // retry only on a different aboard context, not every frame
+      }).catch(()=>{if(id===ticket){loading=false;retryAt=t+8;}});
     }
     if(bird&&(!camera||bird.getWorldPosition(point).distanceToSquared(camera.position)<144)){
       pose(bird,t,1.73);

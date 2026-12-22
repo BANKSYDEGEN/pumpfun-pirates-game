@@ -652,7 +652,7 @@ export async function createDock(ctx) {
       setInterval(() => pillyS.tick(1), 1000); { let tries = 0; const t = setInterval(() => { if (++tries > 30 || pillyS.state.avail === true) return clearInterval(t); if (pv()?.inv?.call) pillyS.refresh(); }, 4000); }
       }
       import('../parrotsPanel.js').then(m => {
-        const pc = m.createParrotsPanel({ flush: () => pv()?.flushNow?.(), call: (a, b) => pv()?.inv?.call?.(a, b),
+        const pc = m.createParrotsPanel({ balance: () => pv()?.gold, flush: () => pv()?.flushNow?.(), call: (a, b) => pv()?.inv?.call?.(a, b),
           equipped: () => getLocalGear()?.parrot || '', out: () => on && onFoot && !shipHull?.inHull,
           equip: color => import('../islandShop.js').then(m => m.getShopProvider()?.equip?.('gear', 'parrot:' + color)),
           gold: r => { if (r.gold != null) pv()?.serverGold?.(r.gold, { rev: r.rev, owner: !!r.owner }); } });

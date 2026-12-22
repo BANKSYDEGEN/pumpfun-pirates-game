@@ -23,7 +23,7 @@ test('unavailable and loading cannot offer a purchase', () => {
 test('walk-in counter sells only the parrot (Pilly is free, t2348u)', () => {
   const text = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
   assert.match(text('js/dock/layout.js'), /vendor:'pets'/);
-  assert.match(text('js/islandShop.js'), /grid.append\(card\);/); assert.doesNotMatch(text('js/islandShop.js'), /petPillyCard|pillyShopCard/);
+  assert.match(text('js/islandShop.js'), /createPetCounter\(root/); assert.match(text('js/islandShop.js'), /source\.buy\('gear',gearKey\(it\),\{price:it.price\}\)/); assert.match(text('js/islandShop.js'), /it.id === 'parrot_green'/); assert.doesNotMatch(text('js/islandShop.js'), /petPillyCard|pillyShopCard/);
   assert.match(text('js/islandShop.js'), /if \(V.pets\) return renderPetStore\(\)/);
   assert.match(text('js/dock/index.js'), /openStore: \(\) => pillyS.open\(\{ storeOnly: true \}\)/);
   assert.match(text('js/islandShop.js'), /opts.vendor === 'pets'.*PFP_PILLY\?\.refresh/);

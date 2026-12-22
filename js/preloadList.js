@@ -309,6 +309,7 @@ export const HARBOR_MODULES = [
   "js/onfoot/tpsMath.js",
   "js/onfoot/v7Sword.js",
   "js/onfoot/walker.js",
+  "js/parrotView.js",
   "js/pillyEntries.js",
   "js/plazaBoardArt.js",
   "js/pulse.js",

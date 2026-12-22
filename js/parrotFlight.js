@@ -1,4 +1,4 @@
-// One texture-free, Meshopt skinned macaw per companion. No pirate bone attachment.
+// One textured, Meshopt skinned macaw per companion. No pirate bone attachment.
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { loadPirateGLB } from './pirateGLB.js';
@@ -8,13 +8,13 @@ export const PARROT_COLORS = { parrot_green: '#3fd16a', parrot_red: '#e8231d', p
 export const isFlyingParrot = id => Object.hasOwn(PARROT_COLORS, id);
 // Chest/body, wing coverts, dark flight tips, crown: tuned independently for light and dark birds.
 const FLIGHT_PALETTES = {
- parrot_green: ['#68c940','#36945d','#1b4c74','#c75836','#afd659',.38],
- parrot_blue: ['#f3b63b','#419edd','#153b82','#299a87','#69d5ed',.65],
- parrot_red: ['#dc3829','#bd281e','#174f91','#dc2c25','#f3c343',.73],
+ parrot_green: ['#a4dc46','#0a995f','#173d7c','#04b47c','#f2bc28',.49],
+ parrot_blue: ['#f9b023','#148bd7','#102863','#04ac9b','#56dfdd',.59],
+ parrot_red: ['#f03424','#cc1425','#134cae','#ff4827','#ffca2a',.54],
  parrot_cockatoo: ['#f5eee3','#e8e4dd','#a3adb6','#fff1d4','#edc752',.35],
- parrot_black: ['#666974','#394453','#141e2a','#783638','#586c7e',.23],
- parrot_gold: ['#f5cd5b','#d79529','#7c542c','#ffe29a','#ffe191',.59],
- parrot_diamond: ['#dbf1f4','#8ccedc','#4979a3','#e3fcff','#bbedef',.84]
+ parrot_black: ['#414457','#202738','#0f182a','#533342','#d95131',.55],
+ parrot_gold: ['#ffdb60','#ff9619','#994008','#ffb633','#fff0a4',.56],
+ parrot_diamond: ['#e0f7ff','#5fcee9','#4554b8','#9eeaff','#fcfaff',.56]
 };
 let featherMask = null, featherMaskReady = null;
 function sharedFeatherMask() {
@@ -41,16 +41,27 @@ export function flightPose(t, phase = 0) {
   return { x: Math.cos(a) * r, y: 1.0 + .055 * Math.sin(t * 1.4 + phase), z: Math.sin(a) * r * .74,
     yaw: -a, bank: -.22 - .10 * Math.sin(t * .47 + phase), pitch: .06 * Math.cos(t * 1.4 + phase) };
 }
-export function animateParrot(bird, t, { cage = false, glide: g = null, phase = t * 21, effort = 1 } = {}) {
-  bird.userData.flightBones.body?.scale.setScalar(1);
-  const glide = cage ? 0 : g ?? Math.pow(Math.max(0, Math.sin(t * .63)), 8);
-  const flap = Math.sin(phase) * (1 - glide * .91) * (cage ? .20 : .59 * effort);
-  for (const s of [-1, 1]) {
-    rotateBone(bird, s < 0 ? 'wing_L' : 'wing_R', 'z', s * (flap + .10));
-    rotateBone(bird, s < 0 ? 'tip_L' : 'tip_R', 'z', s * Math.sin(phase - .65) * (1-glide) * (cage ? .10 : .22 * effort));
+export function animateParrot(bird, t, { cage=false, glide:g=null, phase=t*21, effort=1, bank=0, drive=.85, brake=0 }={}) {
+  if(cage) return perchParrot(bird,t);
+  const bones=bird.userData.flightBones;
+  if(bird.userData.toes) bird.userData.toes.value=drive*(1-brake);
+  bones.body?.scale.setScalar(1);
+  const glide=g ?? Math.pow(Math.max(0,Math.sin(t*.63)),8);
+  const power=(1-.94*glide)*effort;
+  // A quicker loaded downstroke, then a flexed, trailing wrist on recovery.
+  const cycle=phase+.19*Math.cos(phase);
+  const stroke=Math.sin(cycle), recover=(1+Math.cos(cycle))*.5;
+  const lean=.28+.78*drive-.22*brake;
+  rotateBone(bird,'body','x',lean+.023*power*Math.sin(cycle-.9));
+  for (const s of [-1,1]) {
+    const lift=-.28+.65*power*stroke+.06*glide+.10*brake;
+    foldBone(bird,s<0?'wing_L':'wing_R',s*(.055+.20*recover*power),
+      s*lift-.12*bank, -.14*power*stroke);
+    foldBone(bird,s<0?'tip_L':'tip_R',s*(.08+.26*power*recover),
+      s*(-.23+.27*power*Math.sin(cycle-.8)-.26*power*recover));
   }
-  rotateBone(bird, 'tail', 'x', .08 + .10 * Math.sin(t * 2.4));
-  rotateBone(bird, 'head', 'y', .13 * Math.sin(t * 1.3));
+  foldBone(bird,'tail',-.30*bank,.13*bank,.12+.055*Math.sin(cycle-.65)*power-.25*brake);
+  foldBone(bird,'head',-.38*bank+.08*Math.sin(t*1.8),-.7*bank,-.67*lean+.045*Math.cos(t*2.1));
 }
 // The GLB is already Y-up and upright in its rest pose. A large root pitch and
 // Y-axis wing sweep tipped it backwards and fanned the feathers instead of folding them.
@@ -63,6 +74,7 @@ function foldBone(bird, name, ay, az, ax = 0) {
 }
 export const PERCH_PITCH = .12;
 export function perchParrot(bird, t, seed = 0) {
+  rotateBone(bird,'body','x',0); if(bird.userData.toes) bird.userData.toes.value=0;
   // Smooth, varied five-second beats; all movement remains anchored to the upper perch.
   const beat = Math.floor((t + seed) / 5), u = ((t + seed) % 5) / 5;
   const action = Math.floor((Math.sin(beat * 127.1 + seed * 311.7) * 43758.5453 % 1 + 1) % 1 * 6);
@@ -76,11 +88,11 @@ export function perchParrot(bird, t, seed = 0) {
   bird.userData.perchShuffle = action === 2 ? .065 * envelope : 0;
   for (const s of [-1, 1]) {
     const open = stretch + flick + (s === -1 ? preen * .45 : 0);
-    foldBone(bird, s < 0 ? 'wing_L' : 'wing_R', s * .20, s * (-1.45 + open + .045 * shake));
-    foldBone(bird, s < 0 ? 'tip_L' : 'tip_R', s * .10, s * -.20 * (1 - stretch));
+    foldBone(bird, s < 0 ? 'wing_L' : 'wing_R', s * .23, s * (-1.96 + open + .045 * shake), .22);
+    foldBone(bird, s < 0 ? 'tip_L' : 'tip_R', s * .03, s * -.29 * (1 - stretch));
   }
-  foldBone(bird, 'head', .35 * Math.sin(t * .85 + seed) - preen * .85,
-    .10 * Math.sin(t * 1.7) + preen * .45, .07 * Math.sin(t * 2.3) + preen * .55);
+  foldBone(bird, 'head', .24 * Math.tanh(3*Math.sin(t*.66+seed)) - preen * .85,
+    .10 * Math.sin(t * 1.7) + preen * .45, .05 * Math.sin(t * 2.3) + preen * .55);
   rotateBone(bird, 'tail', 'x', -.10 + (action === 5 ? envelope * .22 * Math.sin(u * 42) : 0));
   const breathe = 1 + .006 * Math.sin(t * 2.6); bird.userData.flightBones.body?.scale.setScalar(breathe);
 }
@@ -108,21 +120,55 @@ export async function createFlightParrot(id = 'parrot_green') {
   if (featherMaskReady) await featherMaskReady;
   return bird;
 }
+// The source scan is upright. Restore head and tail weights on the entire
+// feather groups, keeping feet and tail out of the wing stroke. Work in bind
+// units (the packed positions are quantized), once per source geometry.
+const reweighted = new WeakMap();
+function flightWeights(mesh, source) {
+  const sk = mesh.skeleton, geom = mesh.geometry;
+  if (!sk || !geom.attributes.skinWeight || !geom.attributes.skinIndex) return;
+  const hit = reweighted.get(source);
+  if (hit) {
+    geom.setAttribute('skinIndex',hit[0].clone());
+    geom.setAttribute('skinWeight',hit[1].clone());
+    return;
+  }
+  const index = name => sk.bones.findIndex(b => b.name === name);
+  const [body,head,tail,left,right,tipL,tipR] = ['body','head','tail','wing_L','wing_R','tip_L','tip_R'].map(index);
+  if (Math.min(body,head,tail,left,right,tipL,tipR)<0) return;
+  const {position,skinIndex:i,skinWeight:w}=geom.attributes;
+  const v=new THREE.Vector3(), smooth=THREE.MathUtils.smoothstep;
+  for(let n=0;n<position.count;n++) {
+    v.fromBufferAttribute(position,n).applyMatrix4(mesh.bindMatrix).applyMatrix4(sk.boneInverses[body]);
+    const x=Math.abs(v.x), y=v.y, z=v.z;
+    const crown=smooth(y,.065,.144)*(1-smooth(x,.065,.108))*smooth(z,-.046,.008);
+    const fan=(1-smooth(y,-.16,-.074))*(1-smooth(z,-.043,.008));
+    const wing=smooth(x,.063,.126)*smooth(y,-.124,-.054);
+    const tip=smooth(x,.19,.32);
+    const neck=crown*(1-wing), t=fan*(1-wing);
+    i.setXYZW(n,body,v.x<0?left:right,v.x<0?tipL:tipR,neck>0?head:tail);
+    w.setXYZW(n,Math.max(0,1-wing-neck-t),wing*(1-tip),wing*tip,neck+t);
+  }
+  mesh.normalizeSkinWeights();
+  reweighted.set(source,[i,w]);
+}
 export function instantiateFlightParrot(gltf, id = 'parrot_green') {
   const bird = clone(gltf.scene), bones = {};
   bird.traverse(o => {
     if (o.isBone) bones[o.name] = o;
     if (!o.isMesh) return;
+    const sourceGeometry = o.geometry;
     o.geometry = o.geometry.clone(); o.geometry.userData = {};
+    flightWeights(o,sourceGeometry);
     const source = Array.isArray(o.material) ? o.material[0] : o.material;
     o.material = new THREE.MeshLambertMaterial({ map: source.map || null, vertexColors: !source.map && !!o.geometry.attributes.color, side: THREE.DoubleSide });
     if (source.map) {
-      const U = { parrotMask: { value: sharedFeatherMask() }, parrotBlue: { value: new THREE.Color() }, parrotYellow: { value: new THREE.Color() }, parrotTips: { value: new THREE.Color() }, parrotCrown: { value: new THREE.Color() }, parrotBar: { value: new THREE.Color() }, parrotBarAt: { value: .5 }, parrotTintOn: { value: 1 } };
-      o.userData.flightTint = U;
+      const U = { parrotTuck: { value: 0 }, parrotMask: { value: sharedFeatherMask() }, parrotBlue: { value: new THREE.Color() }, parrotYellow: { value: new THREE.Color() }, parrotTips: { value: new THREE.Color() }, parrotCrown: { value: new THREE.Color() }, parrotBar: { value: new THREE.Color() }, parrotBarAt: { value: .5 }, parrotTintOn: { value: 1 } };
+      o.userData.flightTint = U; bird.userData.toes = U.parrotTuck;
       o.material.onBeforeCompile = shader => {
         Object.assign(shader.uniforms, U);
-        shader.vertexShader = 'varying vec3 vParrotRest;\n' + shader.vertexShader;
-        shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vParrotRest = position;');
+        shader.vertexShader = 'uniform float parrotTuck; varying vec3 vParrotRest;\n' + shader.vertexShader;
+        shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vParrotRest = position;\n float toes = (1.-smoothstep(-.27,-.105,position.y))*smoothstep(-.025,.05,position.z)*(1.-smoothstep(.14,.24,abs(position.x))); transformed.yz += vec2(.05,-.145)*parrotTuck*toes;');
         shader.fragmentShader = 'varying vec3 vParrotRest; uniform sampler2D parrotMask; uniform vec3 parrotBlue, parrotYellow, parrotTips, parrotCrown, parrotBar; uniform float parrotTintOn, parrotBarAt;\n' + shader.fragmentShader;
         shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
           vec3 featherRegion = texture2D(parrotMask, vMapUv).rgb * parrotTintOn;
@@ -134,7 +180,7 @@ export function instantiateFlightParrot(gltf, id = 'parrot_green') {
           // Keep the texture and soft painted masks. A band of coverts follows the
           // skinned wings in bind space; each palette has its own placement and contrast.
           float crossWing = abs(vParrotRest.x) + .26 * vParrotRest.z + .055 * vParrotRest.y;
-          float outerWing = smoothstep(.43,.91,crossWing);
+          float outerWing = smoothstep(.52,.90,crossWing);
           float tail = smoothstep(.27,.60,-vParrotRest.y) * (1.-smoothstep(.28,.55,abs(vParrotRest.x)));
           vec3 featherTone = mix(parrotBlue,parrotTips,max(outerWing,tail));
           float band = 1.-smoothstep(.045,.13,abs(crossWing-parrotBarAt));
@@ -143,11 +189,17 @@ export function instantiateFlightParrot(gltf, id = 'parrot_green') {
           vec3 target = featherTone * featherRegion.r + parrotYellow * featherRegion.g + parrotCrown * featherRegion.b;
           float coverage = min(1.,dot(featherRegion,vec3(1.)));
           float referenceLight = max(.035, dot(featherRegion,vec3(.12,.50,.11)) / max(.001,coverage));
-          float detail = clamp(pow(featherLight/referenceLight,.7),.35,1.55);
-          diffuseColor.rgb = mix(original,target/max(.001,dot(featherRegion,vec3(1.))) * detail,coverage);
+          float detail = clamp(pow(featherLight/referenceLight,.86),.23,1.65);
+          float wingMask = smoothstep(.16,.29,abs(vParrotRest.x))*smoothstep(-.20,-.02,vParrotRest.y);
+          float fanMask = smoothstep(.32,.54,-vParrotRest.y);
+          vec3 fanTone = mix(parrotBlue,parrotTips,smoothstep(.34,.65,-vParrotRest.y));
+          vec3 paint = mix(target/max(.001,dot(featherRegion,vec3(1.))),featherTone,wingMask);
+          paint = mix(paint,fanTone,fanMask);
+          paint = mix(paint,parrotCrown,smoothstep(.48,.58,vParrotRest.y)*(1.-wingMask));
+          diffuseColor.rgb = mix(original,paint * detail,coverage);
 `);
       };
-      o.material.customProgramCacheKey = () => 'macaw-feather-coverts-v3';
+      o.material.customProgramCacheKey = () => 'macaw-feather-coverts-v4';
     }
     o.castShadow = false; o.frustumCulled = false;
     const a = o.geometry.attributes.color; if (!a) return; const base = new Float32Array(a.count * 3);
@@ -169,6 +221,10 @@ export function disposeFlyingParrot(p) {
   p._flight?.bird.userData.dispose(); p._flight = null; p._flightId = null;
 }
 export function syncFlyingParrot(p, id, create = createFlightParrot) {
+  if (isFlyingParrot(id) && p._flight?.bird && id!==p._flightId) {
+    colorParrot(p._flight.bird,id); p._flightId=id;
+    return Promise.resolve();
+  }
   if (p._flightId === id) return p._flightReady || Promise.resolve();
   disposeFlyingParrot(p);
   if (!isFlyingParrot(id)) return Promise.resolve();
@@ -289,7 +345,7 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
     const obstructed = !preview && blocked(_me.x+dx,_me.z+dz,_me.x,_me.z,y);
     b.wpos.set(_me.x+(obstructed ? 0 : dx), y+(obstructed ? .52 : 0), _me.z+(obstructed ? 0 : dz));
     b.vel.set(0,0,0); b.approvedV.set(0,0,0); b.ownerV.set(0,0,0); b.lastOwner.copy(_me);
-    b.heading = out; b.bank = b.pitch = b.glide = b.flapPhase = b.avoidIn = b.avoidT = 0;
+    b.fold=0; b.drive=.58; b.brake=0; b.heading = out; b.bank = b.pitch = b.glide = b.flapPhase = b.avoidIn = b.avoidT = 0;
     b.avoidSide = b.seed % 2 ? 1 : -1; b.launch = .85; b.catchup = false; b.initialized = true;
     b.gy = b.wpos.y - 1.1; b.perch = null; b.idleFor = b.perchRetry = 0;
     b.trail?.clear(); b.trailHold = 0; b.trailYaw = null;
@@ -320,11 +376,11 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
   if (!preview) {
     b.idleFor = ownerSpeed < .28 ? b.idleFor+dt : 0;
     b.perchRetry = Math.max(0,b.perchRetry-dt);
-    if (!b.perch && !b.perchRetry && !b.launch && b.idleFor>2.2) {
+    if (!b.perch && !b.perchRetry && !b.launch && b.idleFor>2.75+.75*Math.sin(b.phase)) {
       b.perch=pickPerch(b,_me,yaw);
       b.perchRetry=3.2;
     }
-    const perch=b.perch;
+    const perch=b.perch; // wait for safe, level ground before folding
     if (perch) {
       perch.age+=dt; perch.check-=dt;
       const moved=ownerSpeed>.68 || Math.hypot(_me.x-perch.ownerX,_me.z-perch.ownerZ)>.58
@@ -337,10 +393,20 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
       if (perch.stage==='approach' && (moved || unsafe || perch.age>7)) b.perch=null;
       else if (perch.stage!=='approach') {
         if (moved || unsafe) perch.stage='takeoff';
+        else if (perch.stage==='rest' && perch.age>perch.depart) {
+          perch.stage='takeoff'; b.perchRetry=6+4*rnd(b);
+          pickGoal(b,_me,yaw);
+        }
+        if (perch.stage==='rest') {
+          const gaze = Math.atan2(_me.x-perch.x,_me.z-perch.z);
+          b.heading += angleBetween(gaze,b.heading)*ease(dt,2.4);
+        }
         const above=perch.y+1.18;
-        const contact=perch.y+.317*b.h*p.root.getWorldScale(_nx).y*.672+.012;
+        // Lowest toes on the reweighted rig, measured in unscaled macaw space.
+        const contact=perch.y+.188*b.h*p.root.getWorldScale(_nx).y*.672+.004;
         if (perch.stage==='takeoff') {
-          b.wpos.y=Math.min(above,b.wpos.y+dt*2.8);
+          b.fold=Math.max(0,b.fold-dt*4.8);
+          b.wpos.y=Math.min(above,b.wpos.y+dt*(1-b.fold)*3.25);
           if (b.wpos.y>=above-1e-5) {
             b.perch=null; b.gy=perch.y; b.vel.set(0,0,0); b.approvedV.set(0,0,0); b.avoidIn=0;
             b.launch=.52;
@@ -348,15 +414,18 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
         } else if (perch.stage==='settle') {
           b.wpos.x+=(perch.x-b.wpos.x)*ease(dt,14);
           b.wpos.z+=(perch.z-b.wpos.z)*ease(dt,14);
-          b.wpos.y=Math.max(contact,b.wpos.y-dt*1.65);
+          b.wpos.y=Math.max(contact,b.wpos.y-dt*clamp((b.wpos.y-contact)*4.8,.32,1.85));
+          b.fold=clamp(1-(b.wpos.y-contact)/.34,0,1);
           if (b.wpos.y<=contact+1e-5) {
-            b.wpos.x=perch.x; b.wpos.z=perch.z; perch.stage='rest';
+            b.wpos.x=perch.x; b.wpos.z=perch.z; perch.stage='rest'; perch.depart=perch.age+18+14*rnd(b);
           }
         }
+        b.drive*=1-ease(dt,8); b.brake=perch.stage==='settle'?1:0;
+        b.glide*=1-ease(dt,10);
         b.bank*=1-ease(dt,6); b.pitch*=1-ease(dt,6);
         b.flapPhase+=dt*20; b.waterY=waterHeight(b.wpos.x,b.wpos.z);
         if (b.waterY!==null) b.wpos.y=Math.max(b.wpos.y,b.waterY+WATER_CLEAR);
-        presentParrot(p,b,camera,preview,perch.stage==='rest'||b.wpos.y<contact+.28);
+        presentParrot(p,b,camera,preview,b.fold);
         return;
       }
     }
@@ -421,8 +490,16 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
   }
   _to.y = clamp(_to.y,-2.5,3.75); _to.clampLength(0,A.sprint);
   b.vel.lerp(_to,ease(dt,trailDrive ? 4.4 : A.turn));
-  if (preview || b.avoidIn <= 1e-6) {
-    const step = .1, nx=b.wpos.x+b.vel.x*step, nz=b.wpos.z+b.vel.z*step;
+  // Finish the previous approved segment before sampling the next one.
+  // At uneven frame rates discarding the remainder causes a regular hitch.
+  let travel=dt;
+  if(!preview && b.avoidIn>0){
+    const used=Math.min(travel,b.avoidIn);
+    b.wpos.addScaledVector(b.approvedV,used);
+    b.avoidIn-=used;travel-=used;
+  }
+  if (preview || travel>1e-7) {
+    const step = preview ? dt : .1, nx=b.wpos.x+b.vel.x*step, nz=b.wpos.z+b.vel.z*step;
     b.avoidIn = step;
     if (!preview) {
       const hit = blocked(nx,nz,b.wpos.x,b.wpos.z,b.wpos.y);
@@ -439,8 +516,7 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
     } else b.approvedV.set(b.vel.x,0,b.vel.z);
   }
   const h = Math.hypot(b.approvedV.x,b.approvedV.z);
-  const travel = Math.min(dt,b.avoidIn);
-  b.wpos.addScaledVector(b.approvedV,travel); b.avoidIn -= travel;
+  if(travel>1e-7){b.wpos.addScaledVector(b.approvedV,travel);b.avoidIn=Math.max(0,b.avoidIn-travel);}
   b.wpos.y = Math.max(b.wpos.y + b.vel.y*dt,(b.gy ?? _me.y-1)+1.1,_me.y+.80);
   if (Math.hypot(b.wpos.x-_me.x,b.wpos.z-_me.z)<A.clear) {
     b.wpos.y = Math.max(b.wpos.y,_me.y+clamp(b.h*1.65,2.8,3.8));
@@ -457,32 +533,41 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
   b.bank += (clamp(-turn/Math.max(dt,.001)*.42,-.65,.65) - b.bank)*ease(dt,6.2);
   const pitch = clamp(-Math.atan2(b.vel.y,Math.max(.85,h))*.62,-.44,.36);
   b.pitch += (pitch-b.pitch)*ease(dt,6);
-  const steady = (b.vel.y < -.48 || (Math.abs(turn)<dt*.35 && h>3.25)) && !b.launch && !b.avoidT && (followTrail || b.mode!=='hover');
+  b.drive += (clamp(h/4.4,0,1)-b.drive)*ease(dt,5.3);
+  b.brake += ((b.perch?.stage==='approach' ? clamp(1-d/2,0,1):0)-b.brake)*ease(dt,5);
+  // Re-engage the primaries between glides even during an uninterrupted sprint.
+  const coast = Math.sin(b.t*2.08+b.phase)+.35*Math.sin(b.t*.87+b.phase) > -.36;
+  const steady = coast && b.brake<.05 && (b.vel.y < -.48 || (Math.abs(turn)<dt*.35 && h>3.25)) && !b.launch && !b.avoidT && (followTrail || b.mode!=='hover');
   b.glide += ((steady ? 1:0)-b.glide)*ease(dt,steady ? 2.2:4.8);
-  b.flapPhase = (b.flapPhase + dt*(18+5*clamp(b.vel.y/3.2,0,1)+3*clamp(.8-h,0,1))) % (Math.PI*2);
+  b.flapPhase = (b.flapPhase + dt*(17+6*clamp(b.vel.y/3.2,0,1)+4*clamp(.8-h,0,1)+1.2*Math.sin(b.t*2.4+b.phase)+b.launch*4)) % (Math.PI*2);
   presentParrot(p,b,camera,preview,false);
 }
-function presentParrot(p,b,camera,preview,rest) {
+function presentParrot(p,b,camera,preview,fold) {
   const parent = b.bird.parent || p.root; parent.updateWorldMatrix(true,false);
   b.position.copy(b.wpos); parent.worldToLocal(b.position);
   if (camera && !preview) {
-    if (b.wpos.distanceToSquared(camera.position)<.42) { b.bird.visible=false; return; }
+    if (b.wpos.distanceToSquared(camera.position)<.64) { b.bird.visible=false; return; }
     projected.copy(b.wpos).project(camera);
     if (projected.z>1 || projected.z<-1 || Math.abs(projected.x)>1.15 || Math.abs(projected.y)>1.15) { b.bird.visible=false; return; }
   }
   b.bird.visible=true; b.bird.position.copy(b.position); b.target.copy(b.position);
-  if (rest) {
+  const rest = fold*fold*(3-2*fold);
+  const bones=b.bird.userData.flightBones;
+  if (rest<1) animateParrot(b.bird,b.t,{glide:b.glide,phase:b.flapPhase,bank:b.bank,drive:b.drive,brake:b.brake,effort:.95+.18*b.launch/.85});
+  if (rest>0) {
+    // Blend in joint space on landing and departure. Never pop the wing tips
+    // between a full stroke and a folded pose when the toes touch down.
+    const from=b.from ||= Object.fromEntries(Object.keys(bones).map(k=>[k,new THREE.Quaternion()]));
+    if(rest<1) for(const k in bones) from[k].copy(bones[k].quaternion);
     perchParrot(b.bird,b.t,b.phase);
-    // Rest on the existing toes but lift the tail clear of a broad floor;
-    // the higher isolated cage bar intentionally uses its own stock pose.
-    rotateBone(b.bird,'tail','x',1.57);
-    const {flightBones,flightAxes}=b.bird.userData;
+    rotateBone(b.bird,'tail','x',1.27);
     for(const k of ['wing_L','wing_R'])
-      if (flightBones[k]) flightBones[k].quaternion.premultiply(qa.setFromAxisAngle(flightAxes[k].x,.81));
+      if (bones[k]) bones[k].quaternion.premultiply(qa.setFromAxisAngle(b.bird.userData.flightAxes[k].x,.91));
+    if(rest<1)for(const k in bones)bones[k].quaternion.slerp(from[k],1-rest);
   }
-  _bq.setFromEuler(_e.set(rest ? 0 : b.pitch,b.heading,rest ? 0 : b.bank,'YXZ')); parent.getWorldQuaternion(_pq).invert();
+  _bq.setFromEuler(_e.set((1-rest)*b.pitch,b.heading,(1-rest)*b.bank,'YXZ'));
+  parent.getWorldQuaternion(_pq).invert();
   b.bird.quaternion.copy(_pq.multiply(_bq));
-  if (!rest) animateParrot(b.bird,b.t,{glide:b.glide*.89,phase:b.flapPhase,effort:.91+.19*b.launch/.85});
 }
 
 export function parrotPreviewEl(id) {
