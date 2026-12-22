@@ -1082,7 +1082,16 @@ export function* buildShipSteps(opts, work) {
   if (art) for (const sx of [1, -1]) { const runF = (art.Fc(art.tF) - deckAt(art.tF)) * 0.55 + 0.1;
     dob.push([sx * 0.9 - 0.36, sx * 0.9 + 0.36, zF - runF, zF]); }
   const aftMast=mastDefs.find(([t])=>route&&zAt(t)<zB);
-  const walkInfo = { aftMastFoot:aftMast?{z:zAt(aftMast[0]),y:route.lower.top,r:.54}:null, boardingBay:boarding, ropePassage:ropeSlot<0?null:{slot:ropeSlot,z:spareZ}, z0: zB + 0.4, z1: zF - 0.4, half: (z) => shape.halfW(ZM.t(z)) * 0.9 - 0.12, base: dob, obs: [...dob, ...gunSlots.map(g => { const a = g.x + g.sx * 1.2, b = g.gx - g.sx * 0.32, h = Math.max(g.r, 0.32); return [Math.min(a, b), Math.max(a, b), g.z - h, g.z + h]; })], n: 3, deckY: (z) => deckAt(ZM.t(z)) };
+  // The plank can run underneath the old broad crew-station exclusion,
+  // which includes space to work around the mount. Use the source mesh's
+  // actual envelope for this one support surface, on both sides.
+  const plankGunBox = boarding?.plank && gun.geometry.boundingBox;
+  const plankGunObstacles = plankGunBox ? gunSlots.map(g => {
+    const {min,max}=plankGunBox;
+    const a=g.x+g.sx*min.x,b=g.x+g.sx*max.x;
+    return [Math.min(a,b),Math.max(a,b),g.z+(g.sx>0?min.z:-max.z),g.z+(g.sx>0?max.z:-min.z)];
+  }).filter(q=>q[2]<boarding.plank.z+boarding.plank.hw+.25&&q[3]>boarding.plank.z-boarding.plank.hw-.25) : null;
+  const walkInfo = { aftMastFoot:aftMast?{z:zAt(aftMast[0]),y:route.lower.top,r:.54}:null, boardingBay:boarding, plankGunObstacles, ropePassage:ropeSlot<0?null:{slot:ropeSlot,z:spareZ}, z0: zB + 0.4, z1: zF - 0.4, half: (z) => shape.halfW(ZM.t(z)) * 0.9 - 0.12, base: dob, obs: [...dob, ...gunSlots.map(g => { const a = g.x + g.sx * 1.2, b = g.gx - g.sx * 0.32, h = Math.max(g.r, 0.32); return [Math.min(a, b), Math.max(a, b), g.z - h, g.z + h]; })], n: 3, deckY: (z) => deckAt(ZM.t(z)) };
   if(lookoutClearance)walkInfo.lookoutClearance=lookoutClearance;
   if(overboard)walkInfo.overboard=overboard;
   if(art){

@@ -1263,6 +1263,10 @@ export function chunkGeo(ci, cj, step) {
   // The 8 m near mesh skips the native grade at the Jungle Trail turn.
   // Only stitch these six tiles; High, distant LODs and collision stay put.
   if (COASTM && fine === 2 && overlaps(JUNGLE_TURN_LIP)) lips.push(JUNGLE_TURN_LIP);
+  // On the Doubloon ascent the near Low diagonals cut triangular dirt notches
+  // into the paved edge. Only this slope/shoulder needs the 2 m render lattice.
+  const doubloonAscent={x0:-12,x1:20,z0:-4,z1:28};
+  if(COASTM&&fine===2&&overlaps(doubloonAscent))lips.push(doubloonAscent);
   // Keep the outlet and the walkable rim on the same 2 m samples on Low
   // and High. Keep the existing grotto-floor correction below the lip.
   if (overlaps(summitRect)) lips.push(summitRect);

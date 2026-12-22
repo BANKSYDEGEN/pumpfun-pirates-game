@@ -29,6 +29,7 @@ export function deckSurfaces(meta) {
   const solid=(w.base||w.obs||[]).filter(q=>q!==r.reserved && !(q[0]===-.53&&q[1]===.53&&q[2]===door.z))
     .map(q=>q[0]===-.58&&q[1]===.58?[-.53,.53,q[2]+.05,q[3]-.05]:q);
   solid.push(...(meta.playerDeckProps||[]));
+  const plankSolid=w.plankGunObstacles ? [...solid,...w.plankGunObstacles] : solid;
   if (w.base) for (const g of meta.gunSlots||[]) {
     const muzzle=g.x+g.sx*1.2, breech=g.inner, half=Math.max(g.r,.32);
     solid.push([Math.min(muzzle,breech),Math.max(muzzle,breech),g.z-half,g.z+half]);
@@ -63,7 +64,7 @@ export function deckSurfaces(meta) {
   function layers(x,z){
     const out=flights(x,z);
     const plank=w.boardingBay?.plank;
-    if(plank&&Math.abs(x)>=plank.start-.12&&Math.abs(x)<=plank.end-.075&&Math.abs(z-plank.z)<=plank.hw-.12&&!solid.some(q=>hits(q,x,z)))
+    if(plank&&Math.abs(x)>=plank.start-.12&&Math.abs(x)<=plank.end-.075&&Math.abs(z-plank.z)<=plank.hw-.12&&!plankSolid.some(q=>hits(q,x,z)))
       out.push({stage:'plank',y:plank.y});
     if(lookout){
       const z0=z-lookout.mast;
