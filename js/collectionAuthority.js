@@ -109,6 +109,36 @@ export function confirmedRodOwned(){return !!confirmed?.collection.portableFishi
 export const canShowPersonalAura=(vendor,reply,verified=false)=>
  (vendor==='clothes'&&reply?.source==='live'&&reply.owner===true) ||
  (verified&&['clothes','wardrobe'].includes(vendor));
+// Local render permission, never the signed-holder proof or an admin grant.
+// A fresh same-identity server reply is required to turn on or refresh.
+export function createOwnerAuraPreview({verify,capture,hasWallet,now=()=>performance.now(),notify=()=>{}}){
+ let current=null, until=0, refreshAt=0, generation=0, pending=false;
+ const available=()=>!hasWallet();
+ const visible=()=>until>now()&&available()&&current?.()===true;
+ function clear(){const changed=until>0||pending;generation++;until=refreshAt=0;current=null;pending=false;if(changed)notify();}
+ async function check(){
+  const same=capture(), epoch=++generation;pending=true;notify();
+  try{
+   const r=await verify();
+   if(epoch!==generation)return false;
+   if(!same()||!available()||r?.ok!==true||r.owner!==true||r.mock===true){clear();return false;}
+   current=same;const t=now();until=t+75000;refreshAt=t+60000;return true;
+  }catch{if(epoch===generation)clear();return false;}
+  finally{if(epoch===generation){pending=false;notify();}}
+ }
+ async function toggle(){
+  if(!available()||pending)return false;
+  if(visible()){clear();return true;}
+  return check();
+ }
+ function tick(){
+  if(!until)return;
+  if(!visible()){clear();return;}
+  if(!pending&&now()>=refreshAt)void check();
+ }
+ return {available,visible,pending:()=>pending,toggle,tick,clear};
+}
+
 const SELF_AURA_KEY='pfp-admin-my-aura-v1';
 let selfAura=true;
 try { selfAura=globalThis.localStorage?.getItem(SELF_AURA_KEY)!=='off'; } catch {}

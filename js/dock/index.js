@@ -56,6 +56,7 @@ import { getLocalGear, getLocalColors, gearToWire } from '../pirateGear.js';
 import { loadPirate } from '../onfoot/pirate.js';
 import { createFootNet } from '../onfoot/net.js';
 import { createNftAura } from './nftAura.js';
+import { localOwnerAura } from '../pvpSave.js';
 import { createBerthSigns, berthOccupantRawName } from './berthSigns.js'; // [berth-signs] captain name over each occupied berth
 import { locatePoint } from '../islandGeography.js'; // [map-streets] HUD callout
 import { showEmote } from '../emotes.js'; // [Raul emotes] the 2-tab test channel's bubbles
@@ -692,7 +693,7 @@ export async function createDock(ctx) {
   const nftAura=createNftAura({low:LOW,scene,local:auraActor,peers:()=>fnet.peers,net:myId,
     wallet:()=>{if(performance.now()-auraWalletRead>=3000)auraWalletWritten();return auraWallet;},
     room:()=>ctx.pvp()?.harborInstance||'',enabled:()=>!ON_PORTAL,showSelf:()=>auraOptions().on,
-    selfColor:()=>auraOptions().color,signedProof:auraProof,acceptProof:rememberSignedAura,verifySelf:()=>holderStatus(),call:invApi});
+    selfColor:()=>auraOptions().color,ownerPreview:localOwnerAura.visible,signedProof:auraProof,acceptProof:rememberSignedAura,verifySelf:()=>holderStatus(),call:invApi});
   addEventListener('pfp-xp-identity',()=>{auraWalletWritten();nftAura.recheck();});
 
   addEventListener('pfp-wallet-rescan',()=>nftAura.recheck());
@@ -1403,7 +1404,7 @@ export async function createDock(ctx) {
     if(!v)story?.suspend();
     if (v === on) return; on = v; world.root.visible = v;
     setZone(v || viewing);
-    if (!v) { aboardParrot.clear();if(P())P()._wakeInQuarters=false;allowVisitors=false;invitations.clear();clearPlank(); viewBoard=null; nftAura.clear(); ctf?.exit(); tavern?.reset(); if(deckWalk) stopDeckWalk(); deckReturn=false; digVisual.clear(); imap.clearPin(); buildingMarker.clear(); casinoUi?.close?.(); canoe?.clearAll?.(P()); shipHull?.clear?.(); houses?.clear?.(); lootBags?.clear?.(); isleSafeTag.style.display = 'none'; skinPick.close(); imap.close(); radarEl?.classList.remove('isle-tap'); if (onFoot) goAboard(true); docking.release(); fnet.clear(); docking.clearPeers(); signs.clear(); peerNames.clear(); safeTag.style.display = 'none'; setActs(null, null); closeBoard(); squadHall?.close?.(); battery?.clear(); battle?.clear(); }
+    if (!v) { aboardParrot.clear();if(P())P()._wakeInQuarters=false;allowVisitors=false;invitations.clear();clearPlank(); viewBoard=null; localOwnerAura.clear(); nftAura.clear(); ctf?.exit(); tavern?.reset(); if(deckWalk) stopDeckWalk(); deckReturn=false; digVisual.clear(); imap.clearPin(); buildingMarker.clear(); casinoUi?.close?.(); canoe?.clearAll?.(P()); shipHull?.clear?.(); houses?.clear?.(); lootBags?.clear?.(); isleSafeTag.style.display = 'none'; skinPick.close(); imap.close(); radarEl?.classList.remove('isle-tap'); if (onFoot) goAboard(true); docking.release(); fnet.clear(); docking.clearPeers(); signs.clear(); peerNames.clear(); safeTag.style.display = 'none'; setActs(null, null); closeBoard(); squadHall?.close?.(); battery?.clear(); battle?.clear(); }
     syncDockHud();
     harborExtras(v || viewing); // [v330] t1754u
   }
@@ -2357,6 +2358,7 @@ export async function createDock(ctx) {
     mm?.tick(dt, onFoot && !shipHull?.inHull); // [v349 money-makers]
     if (onFoot) lootBags?.tick?.(dt, { walker: walker.w }); // [backpack-pvp]
     fnet.tick(dt);
+    if(on&&inHarbor()&&!document.hidden) localOwnerAura.tick();
     nftAura.tick(on&&inHarbor(),camera);
     ctf?.tick(on&&inHarbor());
     tavern?.after(dt);

@@ -13,7 +13,7 @@ import { itemIconHtml } from './inventory/itemIcon.js';
 import { IS_PROD_HOST, DEV } from './env.js';
 import { escHtml, isNetId } from './safe.js';
 import { ADM, MOVEMENT_SPEEDS } from './adminState.js';
-import { invApi, ownerReady, ownerAllSkins, accountInfo, walletSession, shopCache } from './pvpSave.js';
+import { invApi, ownerReady, ownerAllSkins, accountInfo, walletSession, shopCache, localOwnerAura } from './pvpSave.js';
 import { FISH, VALUABLES, GUN_ITEMS, WEAPON_BASES, WEAPON_TIERS, itemInfo, RARITY_COLOR } from './inventory/catalog.js';
 import { giveCatalog, spawnCatalog, maxKeyOf, mapExclusive, relicSelfSpawnAllowed, spawnQuantity, filterSpawnCatalog } from './adminSpawn.js'; // [admin-spawn t2149u]
 import { placeBody } from './onfoot/physics.js';
@@ -555,6 +555,8 @@ export function initAdminMenu(ctx) {
         <button data-p="invisible">👻 INVISIBLE</button><button data-p="esp">👁️ 3D ESP</button></div>
         <div class="spd"><span class="spd-label">FLY SPEED</span> ${SPEEDS.map(v => `<button data-s="${v}">${v}×</button>`).join('')}</div>
         ${['run','swim'].map(kind => `<div class="spd" data-movement="${kind}" role="group" aria-label="${kind} speed"><span class="spd-label">${kind.toUpperCase()} SPEED</span>${MOVEMENT_SPEEDS.map(v => `<button type="button" data-ms="${kind}" data-mv="${v}" aria-label="${kind} speed ${v} times" aria-pressed="false">${v}×</button>`).join('')}</div>`).join('')}
+        <button type="button" class="act" data-a="self-aura" aria-pressed="false">MY LOCAL AURA: OFF</button>
+        <p class="adm-note">Local aura is a private preview on this owner device, not NFT ownership.</p>
         <p class="adm-note">Run boost applies to sprinting. Swim boost applies on the surface and underwater. 1× restores normal speed; collisions and air remain unchanged.</p>
         <div class="pills" aria-live="polite"></div>
         </section>
@@ -626,6 +628,19 @@ export function initAdminMenu(ctx) {
     if (req !== speedReq[kind]) return false;
     ADM[key] = value; paint(); toast(`${kind.toUpperCase()} SPEED · ${value}×`); return true;
   }
+  function paintLocalAura() {
+    const b=panel?.querySelector('[data-a="self-aura"]');if(!b)return;
+    const on=localOwnerAura.visible(), pending=localOwnerAura.pending();
+    b.disabled=mockOn||pending||!localOwnerAura.available();
+    b.textContent=!localOwnerAura.available()?'MY AURA: USE CLOTHING':pending&&!on?'MY LOCAL AURA: CHECKING…':`MY LOCAL AURA: ${on?'ON':'OFF'}`;
+    b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
+  }
+  addEventListener('pfp-owner-aura-preview',paintLocalAura);
+  addEventListener('pfp-xp-identity',paintLocalAura);
+  async function toggleLocalAura() {
+    if(!st.owner||mockOn||st.how!=='server'||!localOwnerAura.available()||localOwnerAura.pending())return;
+    if(!await localOwnerAura.toggle())toast('Local aura requires a verified owner device.');
+  }
   function pills() { const a = []; if (ADM.noclip) a.push('🕊️ NOCLIP'); if (ADM.god) a.push('⚡ GOD'); if (ADM.invisible) a.push('👻 CLOAKED'); if (st.esp) a.push('👁️ ESP'); if (ADM.runMul > 1) a.push(`RUN ${ADM.runMul}×`); if (ADM.swimMul > 1) a.push(`SWIM ${ADM.swimMul}×`); return a; }
   function paint() {
     if (!panel) return;
@@ -636,7 +651,7 @@ export function initAdminMenu(ctx) {
     panel.querySelectorAll('.spd button[data-s]').forEach(b => b.classList.toggle('on', +b.dataset.s === ADM.noclipMul));
     panel.querySelectorAll('[data-ms]').forEach(b => { const on = +b.dataset.mv === ADM[b.dataset.ms + 'Mul']; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     panel.querySelector('.pills').innerHTML = pills().map(p => `<span class="pill">${escHtml(p)}</span>`).join(' · ');
-    paintRoster(); paintPocket(); paintSpawn();
+    paintRoster(); paintPocket(); paintSpawn(); paintLocalAura();
   }
   function paintRoster() {
     const box = panel?.querySelector('.ros'); if (!box) return;
@@ -839,6 +854,7 @@ export function initAdminMenu(ctx) {
     if (b.dataset.ms) return setMovementPower(b.dataset.ms, +b.dataset.mv);
     if (b.dataset.s) { ADM.noclipMul = +b.dataset.s; return paint(); }
     const a = b.dataset.a, row = b.closest('.pl'), net = row?.dataset.net, p = net ? st.roster.find(r => r.net === net) : null;
+    if (a === 'self-aura') return toggleLocalAura();
     if (a === 'shop') return openAdminShop(b.dataset.shop);
     if (a === 'x') return setOpen(false);
     if (a === 'tab') return switchTab(b.dataset.tab);

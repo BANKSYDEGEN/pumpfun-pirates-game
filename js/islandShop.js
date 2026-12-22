@@ -293,7 +293,7 @@ function renderPersonalAura(){
  if(row.hidden){b.onclick=select.onchange=null;return;}
  const pref=auraPreference(wallet,{owner});
  b.textContent='MY AURA: '+(pref.on?'ON':'OFF');
- b.setAttribute('aria-pressed',String(pref.on));b.disabled=!verified&&!owner;
+ b.setAttribute('aria-pressed',String(pref.on));b.disabled=!verified&&(!owner||!wallet);
  label.hidden=!verified;
  if(!select.options.length) for(const [id,p] of Object.entries(AURA_COLORS)){
    select.add(new Option(p.label,id));
@@ -306,7 +306,7 @@ function renderPersonalAura(){
  b.onclick=()=>apply({on:!pref.on});
  select.onchange=()=>apply({color:select.value});
  note.textContent=verified?'Color is saved on this device. Other players see default gold.'
-   :status==='unlinked'?'Link a wallet with a Pirate NFT to show your aura.'
+   :status==='unlinked'?owner?'For your private preview, use Admin Menu → Powers → My Local Aura.':'Link a wallet with a Pirate NFT to show your aura.'
    :status==='none'?'No Pirate NFT found in your linked wallet. Rescan Wallet after adding one.'
    :status==='unavailable'?'NFT check unavailable. Try Rescan Wallet from your profile.'
    :'Checking your linked wallet for a Pirate NFT…';

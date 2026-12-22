@@ -1,4 +1,4 @@
-import {COLLECTION_ROWS,collectionItem,collectionEligible,parseCollection,collectionFromCatalog,serverCollectionGear,adoptCollection,confirmedCollection,confirmedCollectionOwner,sanitizeCollectionGear,rememberSignedAura,clearAuraProof} from './collectionAuthority.js';
+import {COLLECTION_ROWS,collectionItem,collectionEligible,parseCollection,collectionFromCatalog,serverCollectionGear,adoptCollection,confirmedCollection,confirmedCollectionOwner,sanitizeCollectionGear,rememberSignedAura,clearAuraProof,createOwnerAuraPreview} from './collectionAuthority.js';
 // PUMPFUN PIRATES · PvP progress saving.
 //   ALWAYS on this device (localStorage, automatic, no prompt; a new device starts at zero).
 //   OPTIONAL "Connect wallet to save": READ-ONLY wallet sign-in (signMessage of a plain-text message, NEVER a
@@ -816,6 +816,11 @@ export async function readPlayerProgress({ board = false } = {}) {
 }
 // [inventory] migration 036: one call for every inventory / shop / gift / Marketplace action. The SERVER decides everything (what you
 // hold, prices, the sell multiplier, recipients); this only carries the request. inv_pot = the owner's sales landing on his save.
+export const localOwnerAura=createOwnerAuraPreview({
+ verify:()=>invApi('admin_status'),capture:captureInventoryOwner,hasWallet:()=>!!walletSession(),
+ notify:()=>globalThis.dispatchEvent?.(new Event('pfp-owner-aura-preview')),
+});
+addEventListener('pfp-xp-identity',localOwnerAura.clear);
 export async function invApi(action, body = {}) {
   if (!PVP_FN_URL) return { ok: false, error: 'offline' };
   const same=captureInventoryOwner(), stale={ok:false,error:'identity_changed'};
