@@ -1,0 +1,155 @@
+import { PAINT, PAINT_LABELS, PAINT_THEMES, freshPaint, loadPaint, savePaint, paintColors, loadAppliedPaint, writeAppliedPaint } from './shipPaint.js';
+
+import { walletSession } from './pvpSave.js';
+
+const keys = Object.keys(PAINT);
+let style, active;
+const views = [
+  { name:'Bow quarter', file:'bow' },
+  { name:'Stern quarter', file:'stern' },
+];
+function image(file) {
+  const im = new Image(); im.decoding = 'async';
+  const loaded = new Promise((resolve,reject) => { im.onload=() => resolve(im); im.onerror=reject; });
+  im.src = new URL('../assets/ships/paint/'+file+'.png', import.meta.url).href;
+  return loaded;
+}
+function decode(im) {
+  const c = document.createElement('canvas'); c.width=im.naturalWidth; c.height=im.naturalHeight;
+  const g=c.getContext('2d',{willReadFrequently:true}); g.drawImage(im,0,0);
+  return g.getImageData(0,0,c.width,c.height);
+}
+// The mask encodes hue group in RGB dominance, not transparent geometry.
+// Preserve original line work, shading and official white skull throughout.
+export function recolor(source, result, colors) {
+  const d = source.data, out = result.data;
+  const palette = keys.map(key => colors[key].match(/[\da-f]{2}/gi).map(h => parseInt(h,16)));
+  for(let i=0;i<d.length;i+=4) {
+    const [r,g,b] = [d[i],d[i+1],d[i+2]];
+    const region = r>=g && g>=b ? 0 : g>r && g>b ? 1 : b>r && g>r ? 2 : r>g && b>g ? 3 : -1;
+    if(region<0 || !d[i+3]) {out[i]=r;out[i+1]=g;out[i+2]=b;out[i+3]=d[i+3];continue;}
+    const hi=Math.max(r,g,b), lo=Math.min(r,g,b), span=hi-lo;
+    const chroma = Math.min(1, Math.max(0,(span-(region===0?52:18))/(region===0?49:45)));
+    const shade=hi/[154,173,172,167][region];
+    for(let j=0;j<3;j++)out[i+j]=d[i+j]*(1-chroma) + palette[region][j]*shade*chroma;
+    out[i+3]=d[i+3];
+  }
+}
+
+export const shipPaintOpen=()=>!!active;
+export function closeShipPaint(){active?.close();}
+export function openShipPaint(trigger,{berth=false}={}) {
+  if(active) return;
+  if(!style){
+    style=document.createElement('link');style.rel='stylesheet';
+    style.href=new URL('../css/shipPaint.css',import.meta.url).href;
+    document.head.append(style);
+  }
+  let storage; try {storage=localStorage;}catch{}
+  const wallet=walletSession()?.wallet;
+  let draft=loadPaint(storage,wallet,loadAppliedPaint(wallet,storage)||freshPaint()), angle=0, raf=0, alive=true;
+  const sources=new Map();
+  const el=document.createElement('dialog');el.className='ship-paint';el.setAttribute('aria-labelledby','paint-heading');el.setAttribute('aria-describedby','paint-about');
+  el.innerHTML=`<header><div><small>THE SHIPWRIGHT’S WORKBENCH</small><h2 id="paint-heading">${berth?'Berth shipwright':'Design a ship skin'}</h2></div><button type="button" class="paint-close" aria-label="Close ship designer">✕</button></header>
+    ${berth?`<div class="paint-views" role="tablist" aria-label="Berth shipwright"><button type="button" id="berth-tab-paint" data-section="paint" role="tab" aria-selected="true" aria-controls="berth-paint-panel">Paint</button><button type="button" id="berth-tab-upgrades" data-section="upgrades" role="tab" aria-selected="false" aria-controls="berth-upgrades-panel" tabindex="-1">Upgrades</button></div>`:''}
+    <div class="paint-layout" id="berth-paint-panel"${berth?' role="tabpanel" aria-labelledby="berth-tab-paint"':''}><section class="paint-stage" aria-label="Ship preview"><div class="paint-waterline"></div>
+    <canvas role="img" aria-label="Preview of a customized pirate ship"></canvas><p class="paint-loading" role="status">Preparing the ship preview…</p>
+    <div class="paint-angles" aria-label="Preview angles">${views.map((x,i)=>`<button type="button" data-angle="${i}">${x.name}</button>`).join('')}</div></section>
+    <section class="paint-tools" aria-label="Paint controls">
+    <p id="paint-about"><b>Free standard ship paint.</b> Only you see these colors, on this device. Special skins keep their own paint. Preview shows a sample hull.</p>
+    <div class="paint-themes" aria-label="Starter designs">${Object.keys(PAINT_THEMES).map(s=>`<button type="button" data-theme="${s}">${s}</button>`).join('')}</div>
+    ${keys.map(k=>`<fieldset><legend>${PAINT_LABELS[k]} <span data-label="${k}"></span></legend><div class="paint-colors">${PAINT[k].map(c=>`<button type="button" data-area="${k}" data-color="${c.id}" style="--paint-chip:${c.hex}" aria-label="${PAINT_LABELS[k]}: ${c.label}" title="${c.label}"></button>`).join('')}</div></fieldset>`).join('')}
+    </section></div>${berth?`<div id="berth-upgrades-panel" class="paint-upgrades" role="tabpanel" aria-labelledby="berth-tab-upgrades" hidden><h3>Upgrade planner</h3><p>Preview your current and next upgrades here. Upgrades are still handled at the Harbor Upgrade Shop. Installing with parts at the berth isn’t available yet.</p><div class="paint-tracks" role="status">Reading your ship’s upgrades…</div></div>`:''}<footer><div class="paint-commands"><button type="button" data-reset>Use original colors</button><button type="button" data-save>Save draft</button><button type="button" class="paint-save" data-apply>Apply paint</button></div><span class="paint-status" role="status"></span></footer>`;
+  const canvas=el.querySelector('canvas'), g=canvas.getContext('2d'), loading=el.querySelector('.paint-loading');
+  const query=(selector)=>el.querySelector(selector);
+  const status=(s)=>{query('.paint-status').textContent=s;};
+  function close(){
+    if(!alive) return; alive=false; active=null; cancelAnimationFrame(raf); sources.clear();
+    el.close?.();el.remove();
+    if(trigger?.isConnected && trigger.offsetWidth) trigger.focus({preventScroll:true});
+  }
+  active={close};
+  function displayPreview() {
+    if(!alive) return;
+    const src=sources.get(angle);
+    if(src===false){fallback(angle);return;}
+    if(!src){ loading.hidden=false;loading.textContent='Preparing the ship preview…';canvas.hidden=true;return; }
+
+    loading.hidden=true;canvas.hidden=false;
+    if(canvas.width!==src.width||canvas.height!==src.height){canvas.width=src.width;canvas.height=src.height;}
+    const pixels=g.createImageData(src.width,src.height);
+    recolor(src,pixels,paintColors(draft));
+    g.putImageData(pixels,0,0);
+  }
+  function render() {
+    keys.forEach(k=>{query('[data-label="'+k+'"]').textContent=PAINT[k].find(c=>c.id===draft[k]).label;});
+    el.querySelectorAll('[data-area]').forEach(b=>b.setAttribute('aria-pressed',String(draft[b.dataset.area]===b.dataset.color)));
+    el.querySelectorAll('[data-theme]').forEach(b=>b.setAttribute('aria-pressed',String(keys.every(k=>draft[k]===PAINT_THEMES[b.dataset.theme][k]))));
+    el.querySelectorAll('[data-angle]').forEach(b=>b.setAttribute('aria-pressed',String(angle===Number(b.dataset.angle))));
+    cancelAnimationFrame(raf);raf=requestAnimationFrame(displayPreview);
+  }
+  function setSection(upgrade){
+    query('#berth-paint-panel').hidden=upgrade;query('#berth-upgrades-panel').hidden=!upgrade;query('footer').hidden=upgrade;
+    el.querySelectorAll('[data-section]').forEach(tab=>{
+      const on=(tab.dataset.section==='upgrades')===upgrade;
+      tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;
+    });
+    if(!upgrade){prepare(angle);render();return;}
+    const tracks=query('.paint-tracks');tracks.textContent='Reading your ship’s upgrades…';
+    import('./shop.js').then(x=>{
+      if(!alive)return;
+      const state=x.berthUpgradePreview();
+      if(!state){tracks.textContent='Ship progress is not available here.';return;}
+      tracks.replaceChildren(...state.tracks.map(t=>{
+        const it=document.createElement('article'), h=document.createElement('strong'), p=document.createElement('p');
+        h.textContent=t.name+' · '+t.owned+' / '+t.steps.at(-1).label;
+        const next=t.nextLabel ? ' → '+t.nextLabel+' · '+t.next[0].value : ' · Fully upgraded';
+        p.textContent=t.base[0].name+' · '+t.base[0].value+next;
+        it.append(h,p);return it;
+      }));
+    }).catch(()=>{if(alive)tracks.textContent='Ship progress is not available here.';});
+  }
+  const pending=new Set();
+  function prepare(i){
+    if(pending.has(i)||sources.has(i))return;pending.add(i);
+    if(!g){fallback(i);return;}
+    image(views[i].file).then(im=>{if(!alive)return;sources.set(i,decode(im));if(i===angle)displayPreview();}).catch(()=>fallback(i));
+  }
+  function fallback(i){if(!alive)return;sources.set(i,false); if(i===angle){canvas.hidden=true;loading.hidden=false; loading.textContent='Preview unavailable. You can still save your colors.';} }
+  el.addEventListener('click',e=>{
+    const b=e.target.closest('button');
+    if(!b)return;
+    e.stopPropagation();
+    if(b.matches('.paint-close'))return close();
+    if(b.dataset.section)return setSection(b.dataset.section==='upgrades');
+    if(walletSession()?.wallet!==wallet){close();return;}
+    if(b.hasAttribute('data-save'))return status(savePaint(storage,draft,wallet)?'Draft saved on this device.':'Could not save to this device.');
+    if(b.hasAttribute('data-apply')||b.hasAttribute('data-reset')){
+      const reset=b.hasAttribute('data-reset');
+      if(!writeAppliedPaint(wallet,reset?null:draft,storage))return status('Could not save to this device.');
+      if(reset)draft=freshPaint();
+      savePaint(storage,draft,wallet);
+      const detail={};
+      dispatchEvent(new CustomEvent('pfp-ship-paint',{detail}));
+      status(reset?'Original standard colors restored.':detail.applied?'Paint applied on this device.':'Saved for your standard ship on this device.');
+    }
+    if(b.dataset.area){draft[b.dataset.area]=b.dataset.color;status('');}
+    if(b.dataset.theme){draft={...PAINT_THEMES[b.dataset.theme]};status('');}
+    if(b.dataset.angle!==undefined){angle=Number(b.dataset.angle);prepare(angle);}
+    render();
+  });
+  el.addEventListener('keydown',e=>{
+    e.stopPropagation();
+    if(e.key==='Escape'){e.preventDefault();close();}
+    if(e.target.matches('[data-section]')&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
+      e.preventDefault();
+      const choose=e.key==='Home'?'paint':e.key==='End'?'upgrades':e.target.dataset.section==='paint'?'upgrades':'paint';
+      const button=query('[data-section="'+choose+'"]');button.focus();setSection(choose==='upgrades');
+    }
+  });
+  el.addEventListener('cancel',e=>{e.preventDefault();close();});
+  document.body.append(el);
+  if(typeof el.showModal==='function'){try{el.showModal();}catch{el.setAttribute('open','');}}else el.setAttribute('open','');
+  query('.paint-close').focus({preventScroll:true});
+  prepare(0);render();
+}

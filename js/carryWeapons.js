@@ -1,6 +1,6 @@
 // [Raul carry] BANKSY 12:02 PM (via Emerly): "if they have a sword item it's carried in their no hook hand & if they have a musket it is on
 // their back, make sure didn't overlap with jacket or cape". ON FOOT ONLY (ships draw nothing new: ship perf unchanged), v5 bodies, never crews.
-//  - idle sword: leather scabbard on the hip opposite the draw hand (players and crew).
+//  - idle sword: display the complete blade at the hip opposite the draw hand (players and crew).
 //  - musket: slung diagonally across the back (muzzle up over the RIGHT shoulder, away from the parrot on the left), rides the spine. Its
 //    distance off the back is measured from the displayed body and outfit along the candidate sling
 //    line, so every jacket and cape gets its own lift automatically (no table to keep in sync); re-measured when your items change.
@@ -17,12 +17,11 @@ import { toon } from './toon.js';
 import { carryHand, carryShows, holsterOn, holsterSide, swordHolstered } from './carryRules.js';
 import { TINTS } from './pirateGLB.js';
 import { weaponSections, fitSling, BINS } from './carryFit.js';
-import { setScabbard } from './carryScabbard.js';
 import { objLook, COMMON_LOOK, wsyncOn } from './onfoot/weaponLook.js';   // [weapon-sync] the pirate's rarity + attachments look
 import { decorateSword, decorateMusket, swordTint, musketTint } from './onfoot/weaponDecor.js';
 
 export const CARRY = {
-  holster: { x: 0.36, y: 0.37, z: 0.18, tilt: 0.38, out: 0.06 },   // [musket-holster] forward hip point, below the sleeve; blade falls behind along the thigh
+  holster: { x: 0.38, y: 0.43, z: 0.18, tilt: 0.77, out: 0.15 },   // Exposed blade falls rearward, outside the sleeve and clear of the deck.
   sword: { at: 0.15, scale: 0.8, down: 0.95, out: 0.25 },       // grip along the forearm (world m), blade length scale, blade tilt down (rad) from the forearm's normal, and outwards
   musket: { scale: 0.55, tilt: 0.85, y: 0.63, clear: 0.009, half: 0.028, maxTilt: 0.7 },   // world scale, sling angle from vertical (rad), centre height (of the bind height), clearance + half thickness (bind m)
 };
@@ -49,6 +48,32 @@ function mats() {
 const _lookM = new Map();
 function lookMat(lk) { if (!lk) return mats().m; let m = _lookM.get(lk.id); if (!m) { m = toon(lk.c, null, { vertexColors: true, emissive: lk.e, emissiveIntensity: lk.ei, key: 'carry-look-' + lk.id }); _lookM.set(lk.id, m); } return m; }
 const WSYNC_ON = wsyncOn();
+const bladeShineCache = new WeakMap();
+function stowedBladeMaterial(base) {
+  // Gold and forged blades already carry their game-authored lighting.
+  if (base === mats().g) return base;
+  let m=bladeShineCache.get(base);
+  if(m)return m;
+  m=base.clone();
+  m.onBeforeCompile=sh=>{
+    sh.vertexShader='varying float vCarryBladeHeight;\n'+sh.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvCarryBladeHeight = position.y;');
+    sh.fragmentShader='varying float vCarryBladeHeight;\n'+sh.fragmentShader
+      .replace('#include <opaque_fragment>',`
+        float bladeOnly = smoothstep(.115,.19,vCarryBladeHeight);
+        float facing = clamp(dot(normal, normalize(vViewPosition)),0.0,1.0);
+        outgoingLight += (vec3(.046,.052,.057)+vec3(.19,.21,.235)*pow(1.0-facing,3.0))*bladeOnly;
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey=()=>base.customProgramCacheKey()+'-exposed-hip-blade';
+  bladeShineCache.set(base,m);
+  return m;
+}
+function syncSwordMaterial(st) {
+  const base=st.swordBaseMat;
+  if(base)st.sword.material=st.holstered?stowedBladeMaterial(base):base;
+}
+
 function weaponMesh(geo, low, gold) { const M = mats(), m = new THREE.Mesh(geo, gold ? M.g : M.m); m.name = 'carry-weapon'; m.castShadow = !low; m.userData.carry = true;
   if (!low) { const o = new THREE.Mesh(geo, M.s); o.userData.outline = true; m.add(o); } return m; }
 const boneOf = (body, n) => body.skeleton.bones.find((b) => b.name === n) || null;
@@ -70,18 +95,18 @@ export function syncCarry(p, gear, body) {
   body.userData.carryState = st; if (p.scene) p.scene.userData.carryState = st;
   if (st.key === key) return; st.key = key; const low = p.lod === 'lo';
   if (sw || mu) loadWeaponModels(low, { sword: sw, musket: mu });
-  if (st.sword) { st.sword.removeFromParent(); st.sword = null; st.sheath=null;st.hipFrog=null; }
+  if (st.sword) { st.sword.removeFromParent(); st.sword = null; st.swordBaseMat=null; }
   if (st.musket) { st.musket.removeFromParent(); st.musket = null; }
-  if (sw) { const fb = boneOf(body, 'forearm' + hand); if (fb) { const m = weaponMesh(swordGeo(sw), low, sw === 'blade_gold'); m.visible = false; m.userData.side = hand; m.userData.id = sw; fb.add(m); st.sword = m; st.swordPlaced = false; st.hand = fb; st.hip = boneOf(body, 'root'); st.holstered = false; st.holsterT = null; st.handT = null; } }
+  if (sw) { const fb = boneOf(body, 'forearm' + hand); if (fb) { const m = weaponMesh(swordGeo(sw), low, sw === 'blade_gold'); m.visible = false; m.userData.side = hand; m.userData.id = sw; fb.add(m); st.sword = m; st.swordBaseMat=m.material; st.swordPlaced = false; st.hand = fb; st.hip = boneOf(body, 'root'); st.holstered = false; st.holsterT = null; st.stowLowT = null; st.stowSlideT = null; st.stowPose = 0; st.stowBlend = false; st.handT = null; } }
   if (mu) { const sb = boneOf(body, 'spine'); if (sb) { const m = weaponMesh(musketGeo(mu), low, false); m.visible = false; m.userData.id = mu; sb.add(m); st.musket = m; st.sig = null; st.t = 0; } }
   st.swV = -1; st.muV = -1;   // [weapon-sync] fresh meshes: re-dress with the look on the next post
   st.body = body; st.crew = crew; p.addPost?.('carry', carryPost, 4);
 }
 // Ship stations do not use ashore weapon stances: bake the full stowed kit.
 export function placeCarryNow(p) { const st = p?.carry; if (!st?.body) return [];
-  if (st.sword) { if (!st.swordPlaced) placeSword(st); setSwordSpot(st, true); setScabbard(st); st.sword.visible = true; }
+  if (st.sword) { if (!st.swordPlaced) placeSword(st); setSwordSpot(st, true); st.sword.visible = true; }
   if (st.musket) { placeMusket(st); st.musket.visible = true; }
-  return [st.sword, st.sheath, st.hipFrog, st.musket].filter(o=>o?.visible); }
+  return [st.sword, st.musket].filter(o=>o?.visible); }
 
 // the sword in the hand: the SWORD PIT's grip frame (forearm -X = towards the hand), the blade turned down + forward
 function placeSword(st) {
@@ -91,35 +116,50 @@ function placeSword(st) {
   const blade = new THREE.Vector3(sx * Math.sin(C.down), C.out, Math.cos(C.down)).normalize();
   m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), blade); st.swordPlaced = true;
 }
-// [musket-holster] the sword sheathed at the hip opposite its hand: bind space -> root bone space (like placeMusket), hilt up at the belt,
+// The exposed sword sits at the hip opposite its hand: bind space -> root bone space (like placeMusket), hilt up at the belt,
 // blade down + back + a little out so the held musket (right side, chest high) and the legs never cut it. Computed once per dress.
-const frogGeo=new THREE.BoxGeometry(1,.048,.059);
-const frogMat=new THREE.MeshStandardMaterial({color:0x3d2924,roughness:.84});
-function holsterXform(st) {
+function holsterXform(st, pose = 0) {
   const body = st.body, sk = body.skeleton, hb = st.hip, bi = hb && sk.boneInverses[sk.bones.indexOf(hb)]; if (!bi) return null;
   const g = body.geometry; if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox, H = bb.max.y - bb.min.y, C = CARRY.holster;
   const sx = holsterSide(st.sword.userData.side) === 'L' ? 1 : -1;   // bind space: +x = the pirate's left
-  const blade = new THREE.Vector3(sx * Math.sin(C.out), -Math.cos(C.tilt), -Math.sin(C.tilt)).normalize();
+  const tilt=C.tilt+(pose===2?.43:pose===1?.24:0);
+  const lift=pose===2?.073:pose===1?.037:0;
+  const blade = new THREE.Vector3(sx * Math.sin(C.out), -Math.cos(tilt), -Math.sin(tilt)).normalize();
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), blade), s = CARRY.sword.scale * H / 1.75;
-  const D = new THREE.Matrix4().compose(new THREE.Vector3(sx * C.x * H / 1.75, bb.min.y + C.y * H, C.z * H / 1.75), q, _v.setScalar(s));
+  const D = new THREE.Matrix4().compose(new THREE.Vector3(sx * C.x * H / 1.75, bb.min.y + (C.y+lift) * H, C.z * H / 1.75), q, _v.setScalar(s));
   const M = new THREE.Matrix4().copy(bi).multiply(body.bindMatrix).multiply(D), t = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() };
   M.decompose(t.p, t.q, t.s);
-  // Short leather belt frog on the sword only: bridge the space left by
-  // moving the scabbard outside the moving sleeve, not a hanging gun strap.
-  const end=new THREE.Vector3(.135*sx,0,.042).applyQuaternion(q.clone().invert()).negate();
-  const frog=st.hipFrog||(st.hipFrog=new THREE.Mesh(frogGeo,frogMat));
-  frog.name='carry-hip-frog';frog.userData.carry=true;st.sword.add(frog);
-  frog.scale.x=end.length();
-  frog.position.set(0,.112,-.024).addScaledVector(end,.46);
-  frog.quaternion.setFromUnitVectors(new THREE.Vector3(1,0,0),end.normalize());
   return t;
 }
 function setSwordSpot(st, hol) {   // only when it changes (no per-frame work / allocation)
-  const m = st.sword; st.holstered = hol; if(st.hipFrog)st.hipFrog.visible=hol;
+  const m = st.sword; st.holstered = hol;
   if (hol) { if (!st.holsterT) st.holsterT = holsterXform(st); const t = st.holsterT; if (!t) { st.holstered = false; return; }
     if (!st.handT) st.handT = { p: m.position.clone(), q: m.quaternion.clone(), s: m.scale.clone() };
-    st.hip.add(m); m.position.copy(t.p); m.quaternion.copy(t.q); m.scale.copy(t.s); }
+    st.hip.add(m); m.position.copy(t.p); m.quaternion.copy(t.q); m.scale.copy(t.s); st.stowPose=0; st.stowBlend=false; }
   else if (st.handT) { st.hand.add(m); m.position.copy(st.handT.p); m.quaternion.copy(st.handT.q); m.scale.copy(st.handT.s); }
+  syncSwordMaterial(st);
+}
+// While the hips lower, roll the same full-length sword out of the floor.
+// Blend the physical belt pose; never shrink the blade, change the hand
+// weapon, or modify animation or collisions.
+function blendHipSword(st,p,dt) {
+  if(!st.holsterT||!st.holstered)return;
+  let stance=0;
+  for(let a=p.root?.parent,i=0;a&&i<4;a=a.parent,i++){
+    const u=a.userData;
+    if(u?.slide||u?.crouch){stance=u.slide?2:1;break;}
+    if(u?.slide===false||u?.crouch===false)break;
+  }
+  if(stance!==st.stowPose){st.stowPose=stance;st.stowBlend=true;}
+  if(!st.stowBlend)return;
+  const t=stance===2?(st.stowSlideT ||= holsterXform(st,2)):
+    stance===1?(st.stowLowT ||= holsterXform(st,1)):st.holsterT;
+  if(!t)return;
+  const m=st.sword, f=1-Math.exp(-25*dt);
+  m.position.lerp(t.p,f);m.quaternion.slerp(t.q,f);
+  if(m.position.distanceToSquared(t.p)<.000001&&1-Math.abs(m.quaternion.dot(t.q))<.000002){
+    m.position.copy(t.p);m.quaternion.copy(t.q);st.stowBlend=false;
+  }
 }
 // the musket on the back: bind space (y up, +z front) -> spine bone space (L = boneInverse * bindMatrix * D), lifted off whatever you wear
 const HAIR = TINTS.indexOf('hair'), HAIR_SQUASH = 0.45, HAIR_R2 = 0.03 * 0.03;
@@ -247,7 +287,8 @@ function placeMusket(st) {
 function lookCarry(st) {
   const lk = (WSYNC_ON && objLook(st.body)) || COMMON_LOOK;
   if (st.sword && st.swV !== lk.sw) { st.swV = lk.sw; const m = st.sword, id = m.userData.id;
-    m.material = id === 'blade_gold' ? mats().g : lookMat(swordTint(lk)); decorateSword(m, id, lk); }
+    st.swordBaseMat = id === 'blade_gold' ? mats().g : lookMat(swordTint(lk));
+    syncSwordMaterial(st); decorateSword(m, id, lk); }
   if (st.musket && st.muV !== lk.mu) {
     const m = st.musket; st.muV = lk.mu;
     m.material = lookMat(musketTint(lk)); decorateMusket(m, m.userData.id, lk);
@@ -264,12 +305,7 @@ function carryPost(dt) {
     const hol=swordHolstered({on:HOLSTER_ON,armedSword:st.armedSword});
     if (hol !== st.holstered) setSwordSpot(st, hol);
     st.sword.visible=show.sword;
-    if(show.sword){
-      const source=(st.sword.userData.forge?st.sword.getObjectByName('legendarySwordOrn')?.geometry:st.sword.geometry)?.attributes.position;
-      if(source!==st.sheathSource||hol!==st.sheathOn||st.swV!==st.sheathLook){
-        st.sheathSource=source;st.sheathOn=hol;st.sheathLook=st.swV;setScabbard(st);
-      }
-    }
+    if(show.sword)blendHipSword(st,this,dt);
   }
   if (st.musket) {
     // The lightweight art is shared by all players. NPC/crew copies and

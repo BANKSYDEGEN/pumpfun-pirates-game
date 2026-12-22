@@ -72,8 +72,8 @@ export function gunDimensions(cs,bigS,inset,gR) {
 
 // Make a source once per hull/tier/quality shape. Parts clones it into the
 // existing hull batches, so no gear attachment owns the shared source.
-export function deckGun(d,lite,gold){
-  const id=[d.rear,d.front,d.r,d.width,d.axis,lite,gold].join(',');
+export function deckGun(d,lite,gold,articulated=false){
+  const id=[d.rear,d.front,d.r,d.width,d.axis,lite,gold,articulated].join(',');
   if(meshes.has(id))return meshes.get(id);
   const {rear,front,axis,r,width}=d;
   const span=front-rear, tau=Math.PI/2, zero=[0,0,0];
@@ -117,11 +117,20 @@ export function deckGun(d,lite,gold){
       add('brass',new THREE.CylinderGeometry(.016,.022,.013,7),[center,axis,side*.811*width],[side*tau,0,0]);
     }
   }
+  // Fort guns rotate the identical casting around its trunnions. Keep the
+  // ship batch unchanged, without copying or splitting it on any hull.
+  const barrel=articulated ? mergeGeometries(pieces.splice(0),false) : null;
   addCarriage({box,add,lite},d);
   const geometry=mergeGeometries(pieces,false);
   if(!geometry)throw Error('Incompatible carriage geometry');
   geometry.computeBoundingBox();
   const result={geometry,material:finish(lite)};
+  if(articulated){
+    result.barrel=barrel.translate(-center,-axis,0);
+    result.geometry.translate(-center,0,0);
+    result.tip=front-center;
+    result.axis=axis;
+  }
   if(meshes.size>=12)meshes.delete(meshes.keys().next().value);
   meshes.set(id,result);return result;
 }

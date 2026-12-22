@@ -97,6 +97,16 @@ export const packStyle=`
 #inv-panel .ip-stats .up{color:var(--teal)}#inv-panel .ip-stats .down{color:#ffab93}
 #inv-panel .ip-body p,#inv-panel .ip-tip{font:500 13px/1.45 var(--body);color:#d5e0de;margin:10px 0 0}
 #inv-panel .ip-body .ip-small,#inv-panel .ip-tip{color:var(--dim);font-size:12px;margin-top:6px}
+#inv-panel .fit-panel{margin:12px 16px;padding:11px 13px;display:grid;gap:7px;border:1px solid var(--line);border-radius:8px;background:#15313373;color:#e2eae8;font:500 12px/1.4 var(--body)}
+#inv-panel .fit-head,#inv-panel .fit-line{display:flex;align-items:center;gap:8px;justify-content:space-between}
+#inv-panel .fit-panel strong{color:#f9d991}
+#inv-panel .fit-panel progress{width:100%;height:8px;accent-color:#efbd65}
+#inv-panel .fit-panel [data-a="level"]{margin:0;padding:8px;min-height:36px;width:100%}
+#inv-panel .fit-panel .fit-need{color:#ffd0a0}
+#inv-panel .fit-rows{display:grid;gap:5px;padding-top:7px;border-top:1px solid var(--line)}
+#inv-panel .fit-line{display:grid;grid-template-columns:30px minmax(38px,1fr) minmax(0,1.5fr);font-size:11px}
+#inv-panel .fit-line select{width:100%;min-width:0;min-height:37px;color:#f4e5c5;border:1px solid #675d43;border-radius:4px;background:#19292a;padding-inline:5px;font:inherit}
+#inv-panel .fit-rows small{color:#c5d1cb}
 #inv-panel .ip-tip{margin:12px 21px 0;padding-top:12px;border-top:1px solid var(--line)}
 #inv-panel .ip-body .ip-locknote{color:#edcc98}
 #inv-panel .ip-progress{display:flex;align-items:center;gap:12px;margin:13px 0}

@@ -106,7 +106,9 @@ export function confirmedRod(){return confirmed?.collection.equipped.rod==='fish
 export function confirmedRodOwned(){return !!confirmed?.collection.portableFishing&&confirmed.collection.items.some(x=>x.key===ROD_ROW.canonical)&&collectionOwned(confirmed.owned.gear,ROD_ROW,confirmed.collectionOwner);}
 
 // Personal admin visibility only; this cannot create an NFT entitlement.
-export const canShowPersonalAura=(vendor,reply)=>vendor==='clothes'&&reply?.source==='live'&&reply.owner===true;
+export const canShowPersonalAura=(vendor,reply,verified=false)=>
+ (vendor==='clothes'&&reply?.source==='live'&&reply.owner===true) ||
+ (verified&&['clothes','wardrobe'].includes(vendor));
 const SELF_AURA_KEY='pfp-admin-my-aura-v1';
 let selfAura=true;
 try { selfAura=globalThis.localStorage?.getItem(SELF_AURA_KEY)!=='off'; } catch {}
@@ -116,4 +118,57 @@ export function setAdminOwnAura(on,owner=confirmedCollectionOwner()){
  selfAura=on;
  try{globalThis.localStorage?.setItem(SELF_AURA_KEY,on?'on':'off');}catch{}
  return true;
+}
+
+
+// Presets are cosmetic and local to a linked wallet. Neither storage nor the
+// UI supplies any ownership proof or remote player color.
+export const AURA_COLORS = Object.freeze({
+ gold:Object.freeze({label:'Sun Gold',rgb:0xffbd50}),
+ tide:Object.freeze({label:'Sea Glass',rgb:0x76f4d0}),
+ sapphire:Object.freeze({label:'Sapphire',rgb:0x729ff9}),
+ violet:Object.freeze({label:'Amethyst',rgb:0xc381ff}),
+ ember:Object.freeze({label:'Ember',rgb:0xff7152}),
+ pearl:Object.freeze({label:'Moon Pearl',rgb:0xf2e8d1})
+});
+const walletKey=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const preferenceKey=w=>'pfp-aura-wallet-v1:'+w;
+const preferenceMemo=new Map();
+const safeColor=c=>Object.prototype.hasOwnProperty.call(AURA_COLORS,c)?c:'gold';
+export function auraPreference(wallet,{owner=false}={}) {
+ if(!walletKey.test(wallet||''))return {on:showAdminOwnAura(owner),color:'gold'};
+ let p=preferenceMemo.get(wallet);
+ if(!p){
+   try {
+     const v=JSON.parse(globalThis.localStorage?.getItem(preferenceKey(wallet))||'null');
+     if(typeof v?.on==='boolean')p={on:v.on,color:safeColor(v.color)};
+   }catch{}
+   if(p)preferenceMemo.set(wallet,p);
+ }
+ return p||{on:showAdminOwnAura(owner),color:'gold'};
+}
+export function setAuraPreference(wallet,p,{owner=false,verified=false}={}) {
+ if(!owner&&!verified)return false;
+ if(!walletKey.test(wallet||''))return owner&&setAdminOwnAura(p.on,true);
+ const cur=auraPreference(wallet,{owner});
+ const v={on:typeof p.on==='boolean'?p.on:cur.on,color:verified?safeColor(p.color??cur.color):cur.color};
+ preferenceMemo.set(wallet,v);
+ try{globalThis.localStorage?.setItem(preferenceKey(wallet),JSON.stringify(v));}catch{}
+ return true;
+}
+let localAuraProof=null;
+export function clearAuraProof(){
+ if(!localAuraProof)return;
+ localAuraProof=null;globalThis.dispatchEvent?.(new Event('pfp-aura-proof'));
+}
+export function rememberSignedAura(wallet,result,t=performance.now(),verifiedMs=150000){
+ if(!walletKey.test(wallet||'')||typeof result?.nftChecked!=='boolean')return;
+ const before=auraProof(wallet,t);
+ localAuraProof={wallet,status:result.nftChecked?result.nftHolder===true?'held':'none':'unavailable',
+   until:t+(result.nftChecked?Math.max(0,Math.min(150000,verifiedMs)):25000)};
+ if(before!==localAuraProof.status)globalThis.dispatchEvent?.(new Event('pfp-aura-proof'));
+}
+export function auraProof(wallet,t=performance.now()) {
+ if(!walletKey.test(wallet||''))return 'unlinked';
+ return localAuraProof?.wallet===wallet&&localAuraProof.until>t?localAuraProof.status:'checking';
 }

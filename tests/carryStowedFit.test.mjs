@@ -3,7 +3,8 @@ import * as T from 'three';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {weaponSections,fitSling} from '../js/carryFit.js';
-import {scabbardFor,setSlingKeepers} from '../js/carryScabbard.js';
+import {setSlingKeepers} from '../js/carryScabbard.js';
+import {readFileSync} from 'node:fs';
 import {swordGeo} from '../js/onfoot/swords.js';
 import {carryShows,swordHolstered} from '../js/carryRules.js';
 
@@ -34,14 +35,16 @@ test('fit clears every occupied bin but does not float because of an empty bin p
   for(const [k,z] of target.entries())assert.ok(fit.z0+fit.slope*(k+.5)/target.length<=z+1e-9);
   assert.ok(fit.gap<.04);assert.ok(fit.z0>-.22);
 });
-test('authored ordinary and ornate sheath covers the blade but leaves the grip exposed',()=>{
+test('no sword case or leather bag is allocated for the authored full-length blades',()=>{
+  const carry=readFileSync(new URL('../js/carryWeapons.js',import.meta.url),'utf8');
+  const accessories=readFileSync(new URL('../js/carryScabbard.js',import.meta.url),'utf8');
+  assert.doesNotMatch(carry+accessories,/setScabbard|scabbardFor|hipFrog|sword.*\.sheath/);
+  assert.match(carry,/st\.hip\.add\(m\)/);
+  assert.match(carry,/stowedBladeMaterial/);
   for(const id of ['rusty','cutlass','rapier','bone','sabre_gilded','blade_gold']){
-    const sword=new T.Mesh(swordGeo(id));
-    const g=scabbardFor(sword);assert.ok(g?.index&&g.attributes.color);
-    g.computeBoundingBox();sword.geometry.computeBoundingBox();
-    assert.ok(g.boundingBox.min.y>.10);
-    assert.ok(g.boundingBox.max.y>sword.geometry.boundingBox.max.y);
-    assert.ok(g.attributes.position.count<=100);assert.equal(scabbardFor(sword),g);
+    const blade=swordGeo(id);blade.computeBoundingBox();
+    assert.ok(blade.boundingBox.min.y<.0);
+    assert.ok(blade.boundingBox.max.y>.32);
   }
 });
 

@@ -19,6 +19,7 @@ import { toon } from '../toon.js';
 import { makeAtlas } from '../island/art.js';
 import { islandSurface, grassMaterial } from '../island/look.js';
 import * as ShoreLook from '../island/look.js';
+import { addPaintStands, paintStandBlocked } from './paintStand.js';
 import { Kit, M, outlineMaterial } from '../island/kit.js';
 import { loadTownKit, loadNatureKit } from '../island/townkit.js';
 import { freezeStatic } from '../opt.js'; // [Emerly perf-v304]
@@ -369,6 +370,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       k.add(new THREE.CylinderGeometry(0.26, 0.32, 0.62, 8), 0x2b2b30, { m: M(bx, y + 0.31, bz, 0), mat: 0 });
       k.add(new THREE.CylinderGeometry(0.4, 0.4, 0.12, 8), 0x3a3a40, { m: M(bx, y + 0.66, bz, 0), mat: 0 }); }
   }
+  const paintStands=addPaintStands({root,kit:k,berths:layout.berths});
   const quay = k.build(MATS, OUT); quay.name = 'onfoot_berths'; root.add(quay);
   const berthEnds = createBerthEnds(root, layout.berths, MATS, OUT);
   // [Emerly perf-v304] freeze the foot island root (named 'foot' by createFoot) + static berth markers; never the whole scene
@@ -478,6 +480,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       if ((swimming ? Math.max(lhLayer,surf-FM.FOOT_SWIM.float)+.94 : Math.max(lhLayer,bed)+1.65)>ceiling)
         return true;
     }
+    if (d !== null && DECK_COLL) for(const p of paintStands.values())if(paintStandBlocked(p,x,z,lhLayer))return true;
     if (d !== null && DECK_COLL && FM.hitCollider?.(...toF(x, z))) return true; // [Timothy collisions] props ON a deck block too (bollards, coils, posts, rails, crates, stalls on the boardwalk / jetties / plaza deck zones were walk-through); ?deckcoll=0 = old
     if (d !== null) { if (px === undefined) return false; const from = stand(px, pz); return d - from > 2.4; } // up a step / stairs ([Raul] from the water: where you float)
     const [fx, fz] = toF(x, z);
@@ -632,7 +635,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;
     },
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, water, canoeHydro, current, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, berthEnds };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, water, canoeHydro, current, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, berthEnds, paintStands };
 }
 
 // Extend the lazy bootstrap only around active neighborhoods, not across the island.

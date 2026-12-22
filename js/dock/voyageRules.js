@@ -1,8 +1,9 @@
+import {PATROL_SITES} from './pillyPatrol.js'
 import {lampKit, checkKit, lampCount, serviceLamp, bulbs, beacons} from './lights.js'
 import {watchRoute,challenge,attempt} from './watchRoute.js'
 // Device-only objectives. No authority to grant items, gold, XP or kill credit.
 export const route=[
- ['shirt','Bea · Outfitter','At the clothes shop, wear a top or borrow the trainee shirt.','shop_clothes'],
+ ['shirt','Bea · Clothes Shop','At the clothes shop, wear a top or borrow the trainee shirt.','shop_clothes'],
  ['wages','Barnaby · Cargo shift','Sort the sugar and rope on the pier. A paid island sale also counts.','pier'],
  ['brew','Gallows Rum Works','Bottle a batch. Without a cottage, fill a training cask here.','mm_rum_works'],
  ['delivery','Gilded Kraken','Take the sealed rum to the rear bar. Deliver the training cask or sell the bottled rum.','bar'],
@@ -22,16 +23,55 @@ export const route=[
  ['report','Silas Wick · Cape Ember','All four lights answer. Return to Silas with the burnt bulbs.','cape_ember'],
  ...watchRoute
 ]
-export const freshVoyage=()=>({version:2,at:0,step:0,wage:0,fill:0,tapped:false,loan:false,practice:false,visited:false,scouted:false,encounters:[],map:false,kit:lampKit()})
+
+// A mission starts with a conversation at a character, never an automatic task.
+// An optional anchor overrides the work location when the objective is elsewhere.
+export const missionGivers={
+ shirt:["Cap’n Redcoat","story_redcoat","You look ready to sail, but a pirate needs a proper shirt. Bea will help you get outfitted."],
+ wages:["Barnaby",null,"I could use a hand sorting the cargo. Earn your first wages down on the pier."],
+ brew:["Barnaby","pier","The rum works needs a fresh batch. Take the order to Gallows."],
+ delivery:["Kraken bartender",null,"The tavern is short of rum. Bring a sealed cask to my bar."],
+ blade:["Swordsmith",null,"Three blades are missing from this order. Inspect the rack and get your own blade ready."],
+ pit:["Fight Master",null,"Prove you can defend yourself in the ring. Clear a paid Pilly wave."],
+ run:["Neon Ned","story_ned","The Gallows mill has a crate for me. Bring it here without losing the cargo."],
+ cave:["Tallow",null,"The Fence's receipt is hidden inside Skull Cave. Come in and read it with me."],
+ gun:["Musket salesman",null,"Time to practice with a musket. Equip one at my counter and hit a range target."],
+ hunt:["Pip",null,"Three Pilly scouts have the missing sailing orders. I'll mark the patrol camps from the lookout."],
+ refit:["Otto",null,"Read the sailing order and make sure your ship is ready for the voyage."],
+ brief:["Goldie",null,"I've been watching the outer channel. Come read my log and find the Commodore."],
+ boss:["Goldie","story_goldie","Take your ship into the outer channel and defeat the Commodore."],
+ map:["Grandpa Gill",null,"Let me see the chart you recovered. There is something familiar about that bell."],
+ bell:["Grandpa Gill","lagoon_gill","Follow the towline at the end of my fishing pier and find what it leads to."],
+ signal:["Silas Wick",null,"Bring that bell's call to my signal station. We'll identify the pattern."],
+ lights:["Silas Wick","cape_ember","Four lighthouses need new bulbs. Carry these spares to their galleries and test each light."],
+ report:["Silas Wick",null,"Come back with the burnt bulbs. We need to compare the marks."],
+ seal:["Boone",null,"I've seen that red wax before. Inspect these seals with me."],
+ echo:["Tallow",null,"The bell answers from inside the cave. Help me trace the echo."],
+ lookout:["Pip",null,"I spotted a torn pennant from up here. Help me read the signal."],
+ splice:["Otto",null,"Look closely at this backwards knot. Help me trace the splice."],
+ steps:["Otto","shop_upgrades","The tag on the splice points to berth B6. Follow the wet footprints."],
+ supper:["Kraken bartender",null,"Six suppers were untouched. Help me reassemble the watch table."],
+ stage:["Kraken fiddler",null,"The watch left a musical clue. Play back the call with me."],
+ reverse:["Goldie",null,"Two flashes appeared at sea. Help me work out the reverse bearing."],
+ dispatch:["Kraken bartender",null,"One last supper remains. Help me get it to the family on Hill Street."],
+ ribbon:["Neon Ned",null,"The family is waiting. Help me find the right door."]
+}
+export const missionAccepted=s=>s.acceptedAt===s.at&&route[s.at][0]!=='end'
+const isCamp=id=>Number.isInteger(id)&&PATROL_SITES.some(site=>site.firstId===id)
+export const freshVoyage=()=>({version:2,at:0,acceptedAt:-1,step:0,wage:0,fill:0,tapped:false,loan:false,practice:false,visited:false,scouted:false,camp:null,orderRead:false,encounters:[],map:false,kit:lampKit()})
 export function restoreVoyage(raw){
  const s=freshVoyage()
  if(!raw||!Number.isInteger(raw.at)||!route[raw.at])return s
  s.at=raw.at+(raw.version!==2&&raw.at>=14?1:0)
  if(!route[s.at])return freshVoyage()
+ // Preserve already-started legacy missions, but never auto-start a fresh account.
+ s.acceptedAt=Number.isInteger(raw.acceptedAt)?(raw.acceptedAt===raw.at?s.at:-1):(s.at>0?s.at:-1)
  for(const k of ['loan','practice','visited','scouted'])s[k]=raw[k]===true
  s.wage=raw.wage===1?1:0
  s.fill=Number.isInteger(raw.fill)&&raw.fill>=0&&raw.fill<=6?raw.fill:0
  s.tapped=raw.tapped===true&&s.fill===4
+ s.camp=isCamp(raw.camp)?raw.camp:null
+ s.orderRead=s.at>10||s.at===10&&raw.orderRead===true
  s.encounters=[...new Set((Array.isArray(raw.encounters)?raw.encounters:[]).filter(v=>typeof v==='string'&&v.length>0&&v.length<=128))].slice(0,3)
  s.map=s.at>=13
  if(s.at>=16){
@@ -48,11 +88,13 @@ export function prompt(s){
  if(id==='wages')return [title,s.wage?'Coiled rope · keep it on the pier.':'Cane sugar · send it to the factory.']
  if(id==='brew')return [title,s.tapped?'The order in Nell’s name calls for red wax. Match its seal.':s.fill>4?'Above the brass line. Drain back to four marks.':s.fill===4?'Right on the brass line. Close the tap.':'Bottle real rum here or fill a training cask to the fourth mark.']
  if(id==='delivery'&&s.practice)return [title,'Carry your practice cask to the bar and hand it over.']
+ if(id==='refit'&&!s.orderRead)return [title,'Read the Commodore’s sailing time to Otto. The completed order is in Notes.']
  if(id==='hunt'&&s.scouted)return ['Pilly patrols · '+s.encounters.length+'/3','Defeat hostile patrols. Other pirates and arena waves do not count.']
  if(id==='gun'&&s.visited)return ['Musket range','Hit a range target with your musket.']
  return [title,desc]
 }
 export function controls(s){
+ if(!missionAccepted(s))return []
  const task=challenge(route[s.at][0])?.[s.step]
  if(task)return task[1].map((label,i)=>['choice-'+i,label])
  switch(route[s.at][0]){
@@ -62,6 +104,7 @@ export function controls(s){
  case 'brew':return s.tapped?[['blue','Blue wax'],['seal','Red wax']]:
  [...(s.fill<6?[['fill','Fill +1']]:[]),...(s.fill<5?[['double','Fill +2']]:[]),...(s.fill?[['drain','Drain −1']]:[]),['close','Close tap']]
  case 'delivery':return s.practice?[['handoff','Deliver practice cask']]:[]
+ case 'refit':return s.orderRead?[]:[['early-watch','02:00'],['watch','04:00'],['late-watch','06:00']]
  case 'hunt':return s.scouted?[]:[['scout','Ask Pip to mark the patrols']]
  case 'cave':return [['receipt','Read the receipt']]
  case 'brief':return [['bearing','Read Goldie’s log']]
@@ -72,6 +115,9 @@ export function controls(s){
 export function reduceVoyage(s,e){
  if(!e||e.stage!==s.at)return s
  const [id]=route[s.at],a=e.action
+ if(!missionAccepted(s)){
+  return a==='accept'&&e.near===true&&id!=='end'?{...s,acceptedAt:s.at}:s
+ }
  const next=(extra={})=>({...s,...extra,at:s.at+1})
  const near=e.near===true
  if(challenge(id))return near&&e.step===s.step?attempt(s,id,a):s
@@ -107,11 +153,14 @@ export function reduceVoyage(s,e){
  case 'gun':if(!s.visited&&near&&a==='draw')return {...s,visited:true}
  if(s.visited&&a==='target')return next();break
  case 'hunt':
- if(!s.scouted&&near&&a==='scout')return {...s,scouted:true}
+ if(!s.scouted&&near&&a==='scout')return {...s,scouted:true,camp:isCamp(e.camp)?e.camp:null}
+ if(s.scouted&&a==='trackCamp'&&isCamp(e.camp)&&e.camp!==s.camp)return {...s,camp:e.camp}
  if(s.scouted&&a==='patrol'&&typeof e.key==='string'&&e.key.length&&e.key.length<=128&&!s.encounters.includes(e.key)){
  const encounters=[...s.encounters,e.key];return encounters.length===3?next({encounters}):{...s,encounters}}
  break
- case 'refit':if(near&&a==='refitted')return next();break
+ case 'refit':
+ if(near&&!s.orderRead&&a==='watch')return {...s,orderRead:true}
+ if(near&&s.orderRead&&a==='refitted')return next();break
  case 'brief':if(near&&a==='bearing')return next();break
  case 'boss':if(a==='sunk'&&e.boss===true)return next({map:true});break
  case 'map':if(near&&s.map&&a==='show')return next();break

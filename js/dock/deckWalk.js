@@ -112,11 +112,39 @@ export function deckSurfaces(meta) {
 // Coordinates remain in the native walker world while moored. One affine
 // projection applies scale + yaw + visual hull lift exactly once. Ship
 // replacement or a revoked berth exits this session instead of reusing it.
-export function mountDeckSurface(meta,frame,w){
+export function stationaryGunners(seats,lookout,half){
+  const base=lookout?.path?.[0];
+  if(!base)return [];
+  // Compact hulls have narrower aisles beside these stations. Keep the
+  // inner lookout approach open while blocking the gunner's body.
+  const radius=clamp(.31+.25*((half?.(base.z)??3)-2.2),.31,.46);
+  const stations=(seats||[]).filter(c=>c?.info?.[0]===0&&c.o?.length===3&&c.o.every(Number.isFinite));
+  return [-1,1].flatMap(side=>{
+    let best=null, nearest=Infinity;
+    for(const {o} of stations)if(o[0]*side>0){
+      const gap=Math.hypot(o[0]-base.x,o[2]-base.z);
+      if(gap<nearest){nearest=gap;best=o;}
+    }
+    return best?[[...best,radius]]:[];
+  });
+}
+export function crewStationBlocks(gunners,x,y,z,px,pz){
+  if(!Number.isFinite(px)||!Number.isFinite(pz))return false;
+  return gunners.some(([cx,cy,cz,r=.46])=>{
+    // Visible gunner's root in the actual ship frame (same position for the
+    // instanced near model and baked crew). Don't block another hull tier.
+    if(y<cy-.50||y>cy+1.30)return false;
+    const d=(x-cx)**2+(z-cz)**2, from=(px-cx)**2+(pz-cz)**2;
+    // An avatar loaded inside the capsule can always step out.
+    return d<r*r&&d<from-1e-7;
+  });
+}
+
+export function mountDeckSurface(meta,frame,w,seats){
   const deck=deckSurfaces(meta);if(!deck)return null;
   const s=frame.scale??1;
   if(!(s>0)||![frame.x,frame.y,frame.z,frame.yaw].every(Number.isFinite))return null;
-  const c=Math.cos(frame.yaw),sn=Math.sin(frame.yaw);
+  const c=Math.cos(frame.yaw),sn=Math.sin(frame.yaw),gunners=stationaryGunners(seats,deck.lookout,meta.walkInfo.half);
   const local=(x,z)=>{const a=(x-frame.x)/s,b=(z-frame.z)/s;return [a*c-b*sn,a*sn+b*c];};
   const global=(x,y,z)=>[frame.x+s*(x*c+z*sn),frame.y+y*s,frame.z+s*(-x*sn+z*c)];
   let layer=null, jumpFloor=null;
@@ -127,8 +155,13 @@ export function mountDeckSurface(meta,frame,w){
   const ground=(x,z)=>{
     const {candidate,ref}=sample(x,z);return candidate&&Math.abs(candidate.y-ref)<STEP?frame.y+candidate.y*s:frame.y+ref*s;
   };
-  const blocked=(x,z)=>{
-    const {candidate,ref}=sample(x,z);return !candidate||Math.abs(candidate.y-ref)>STEP;
+  const crewBlocked=(x,z,px,pz)=>{
+    if(!gunners.length||!Number.isFinite(px)||!Number.isFinite(pz))return false;
+    const [a,b]=local(x,z),[pa,pb]=local(px,pz),ref=(w()?.body?.y??w()?.y)-frame.y;
+    return Number.isFinite(ref)&&crewStationBlocks(gunners,a,ref/s,b,pa,pb);
+  };
+  const blocked=(x,z,px,pz)=>{
+    const {candidate,ref}=sample(x,z);return !candidate||Math.abs(candidate.y-ref)>STEP||crewBlocked(x,z,px,pz);
   };
   function camClamp(out,hx,hy,hz){
     if(!w())return;
@@ -241,7 +274,7 @@ export function mountDeckSurface(meta,frame,w){
     return cancel;
   }
   const start=global(deck.start.x,deck.start.y,deck.start.z);
-  return {start,ground,stand:ground,blocked,lookoutNear,lookoutCanMount,lookoutRide,freezeJump:y=>{jumpFloor=y;},water:()=>null,current:()=>null,surface:()=>null,
+  return {start,ground,stand:ground,blocked,crewBlocked,lookoutNear,lookoutCanMount,lookoutRide,freezeJump:y=>{jumpFloor=y;},water:()=>null,current:()=>null,surface:()=>null,
     layer:y=>{layer=y;},camClamp,nearHelm(){const W=w();const[x,z]=local(W.x,W.z);return deck.helm(x,(W.y-frame.y)/s,z);},deck,local,global};
 }
 

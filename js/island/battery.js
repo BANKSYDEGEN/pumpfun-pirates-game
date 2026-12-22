@@ -1,21 +1,16 @@
-// [Timothy] PUMPFUN PIRATES headland battery (BANKSY: "clear the trees around the cannons, add a way up there, and allow players
-// to shoot the cannons"). Pure data + art for the cliff-top fort battery on Raul's coast headland (coast.js HEADLAND), town-local
-// frame (lx along the waterfront, +lz out to sea). js/island/foot.js calls four hooks (terrain, paint, foliage clear, art) and
-// createGuns(); the firing (prompt, aim, FX, cosmetic balls, peers) lives in js/dock/battery.js.
-//   gun deck: a flat paved disc on the headland top (y 21) with a parapet arc and 6 guns facing the open sea
-//   way up: a stone ramp (grade ~1:3, 8 m wide) along the headland's landward foot from the quay's east end, then a flat landing
-// Every walkable surface is the terrain itself (stamped into foot.js Hg), so feet sit on the drawn ground; walls are colliders.
+// Cannon Hill. Town-local x runs along the quay, +z points to sea.
+// The visual stair nosings straddle the continuous character grade.
+import { deckGun,gunDimensions } from '../navalGuns.js';
+import { RAMP,rampY,hillWorks } from './batteryWorks.js';
+export { RAMP,rampY,HILL_BOUNDS } from './batteryWorks.js';
 import * as THREE from 'three';
-import { Kit, M } from './kit.js';
+import { M } from './kit.js';
 import { gfxFlags } from '../phoneMode.js';
 import * as CO from './coast.js';
 import { BATTERY_KIT, buildBatteryStatic } from './plazaShops.js';   // [Timothy] Blender battery art + gun models (null = procedural)
 
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const BATTERY = { lx: 160, lz: 42, ring: 15, y: 21, deckR: 22, paveR: 20 };
-// edges sit on foot.js's 4 m terrain grid lines (town lx = 2 mod 4, lz = 0 mod 4), so every walkable cell is planar: the drawn
-// triangles and the bilinear walk height H() agree to the millimetre (feet never sink at a ramp edge or the ramp -> landing kink)
-export const RAMP = { lx0: 122, lx1: 174, lz0: -4, lz1: 4, y0: 2.6, y1: 21 };   // rises along +lx (west -> east), grade 0.35
 export const FOOT = { lx0: 110, lx1: 122, lz0: -4, lz1: 4 };                    // flat paved apron at the ramp foot (RAMP.y0), off the quay's east end
 export const LANDING = { lx0: 174, lx1: 186, lz0: -4, lz1: 20 };                // flat at BATTERY.y, joins the gun deck
 const DECK_JOIN = [[180,8],[176,22],[169,30],[165,36]];
@@ -46,15 +41,20 @@ export const MAG_COLLIDERS = [{ box: magAt(0, 0), w: MAG.w + 0.5, d: MAG.d + 0.5
 export const AIM = { yaw: 0.5, pitch: [0.03, 0.45], rest: 0.1, reload: 5 };    // [v171] live shots: up to 0.45 rad (long range), 5 s reload    // radians either side of the embrasure; elevation range
 
 const rectD = (lx, lz, R) => Math.hypot(Math.max(R.lx0 - lx, 0, lx - R.lx1), Math.max(R.lz0 - lz, 0, lz - R.lz1));
-export const rampY = (lx) => RAMP.y0 + (RAMP.y1 - RAMP.y0) * Math.min(1, Math.max(0, (lx - RAMP.lx0) / (RAMP.lx1 - RAMP.lx0)));
 const near = (lx, lz) => lx > 96 && lx < 214 && lz > -24 && lz < 80;
 // terrain stamp (foot.js coastH): gun deck + landing flat at BATTERY.y, the ramp a straight grade; 4.5-5 m feathers into the hill
 export function ground(lx, lz, h) {
   if (!near(lx, lz)) return h;
   const B = BATTERY, d = Math.min(Math.max(0, Math.hypot(lx - B.lx, lz - B.lz) - B.deckR), rectD(lx, lz, LANDING));
   if (d < 5) { const w = 1 - sm(0, 5, d); h = h * (1 - w) + B.y * w; }
+  // Flatten the whole turning pad including both edges of the diagonal
+  // connection. Keep the apron out of the shipping channel.
+  if (deckJoinDistance(lx,lz)<3.2) h=B.y;
   const df = rectD(lx, lz, FOOT); if (df < 4.5) { const w = 1 - sm(0, 4.5, df); h = h * (1 - w) + RAMP.y0 * w; }
   const dr = rectD(lx, lz, RAMP); if (dr < 4.5) { const w = 1 - sm(0, 4.5, dr); h = h * (1 - w) + rampY(lx) * w; }
+  // Reserve a pocket for the risers. The four-metre lattice under a
+  // landing can otherwise cut across its two slope changes.
+  if (dr<.001 && lx>122.01 && lx<173.99) h-=.64;
   return h;
 }
 // cobble paint weight (foot.js colorAt / splatAt): ramp, landing, gun deck
@@ -72,18 +72,9 @@ export function clearAt(lx, lz) {
 }
 
 // Dressed signal-gate stonework, weathered painted plaques and ramp mile bands.
-const HILL_LETTERS = {
-  C: [[[.84,.38],[.70,.5],[.25,.5],[.1,.33],[.1,-.33],[.25,-.5],[.70,-.5],[.84,-.38]]],
-  A: [[[.07,-.5],[.47,.5],[.91,-.5]], [[.25,-.09],[.73,-.09]]],
-  N: [[[.11,-.5],[.11,.5],[.84,-.5],[.84,.5]]],
-  O: [[[.29,.5],[.66,.5],[.85,.32],[.85,-.32],[.66,-.5],[.29,-.5],[.10,-.32],[.10,.32],[.29,.5]]],
-  H: [[[.11,-.5],[.11,.5]], [[.85,-.5],[.85,.5]], [[.11,0],[.85,0]]],
-  I: [[[.21,.5],[.72,.5]], [[.47,-.5],[.47,.5]], [[.21,-.5],[.72,-.5]]],
-  L: [[[.12,.5],[.12,-.5],[.83,-.5]]],
-};
 function buildSignalGate({ k, W, box, T }) {
   const yaw0 = CO.t2wYaw(0);
-  const ochre = 0xbd9661, limestone = 0xcbb395, worn = 0xac9378, coal = 0x312820;
+  const ochre = 0xbd9661, limestone = 0xcbb395, worn = 0xac9378;
   const gateY = rampY(GATE.lx);
   const put = (lx, y, lz, dx, dy, dz, color, mat) => {
     const [x, z] = T(lx, lz); W(k, box(dx, dy, dz), color, mat, M(x, y, z, yaw0), false);
@@ -98,41 +89,6 @@ function buildSignalGate({ k, W, box, T }) {
       put(lx, gateY + 4.23, z, 0.20, 0.18, 1.45, ochre, 11);
       for (let h = 0; h < 4; h++)
         put(lx, gateY + 1.05 + 0.55 * h, z, 0.12, 0.42, 0.74 + (h & 1) * 0.3, h & 1 ? worn : limestone, 11);
-    }
-    // Two panels leave a clear gap for the official skull plaque between them.
-    for (const [word, offset, width] of [['CANNON', -2.68, 3.3], ['HILL', 2.25, 2.5]]) {
-      const centre = -face * offset, y = gateY + 5.49;
-      const signX = GATE.lx + face * 0.848;
-      put(signX, y, centre, 0.15, 0.81, width, worn, 11);
-      put(signX + face * 0.08, y, centre, 0.045, 0.66, width - 0.15, coal, 2);
-      put(signX + face * 0.09, y + 0.276, centre, 0.049, 0.045, width - 0.23, ochre, 0);
-      put(signX + face * 0.09, y - 0.276, centre, 0.049, 0.045, width - 0.23, ochre, 0);
-
-      // Engraved stencil, built as one coplanar part instead of a new texture.
-      const pts = [], normals = [], advance = 0.40, pen0 = -word.length * advance * 0.5;
-      [...word].forEach((ch, i) => HILL_LETTERS[ch].forEach(line => {
-        for (let j = 1; j < line.length; j++) {
-          const a = pen0 + i * advance + .37 * line[j - 1][0], b = line[j - 1][1] * .38;
-          const c = pen0 + i * advance + .37 * line[j][0], d = line[j][1] * .38;
-          const len = Math.hypot(c - a, d - b), x = (b - d) * .029 / len, yy = (c - a) * .029 / len;
-          pts.push(a+x,b+yy,0,a-x,b-yy,0,c-x,d-yy,0,a+x,b+yy,0,c-x,d-yy,0,c+x,d+yy,0);
-          for (let m = 0; m < 6; m++) normals.push(0, 0, 1);
-        }
-      }));
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-      const [x, z] = T(signX + face * 0.12, centre);
-      W(k, geo, 0xe7c98c, 0, M(x, y, z, CO.t2wYaw(face * Math.PI / 2)), false);
-    }
-  }
-
-  // Short dressed caps follow existing parapet tops, visible up the whole ramp.
-  for (let lx = RAMP.lx0 + 1.5; lx < RAMP.lx1 - 4; lx += 6) {
-    for (const side of [-1, 1]) {
-      const z = side * 4.4, y = rampY(lx);
-      put(lx, y + 1.223, z, 1.24, 0.09, 0.81, limestone, 11);
-      put(lx, y + 1.270, z, 0.84, 0.02, 0.71, ochre, 0);
     }
   }
 }
@@ -188,7 +144,7 @@ function buildBatteryWaymarks({ k, W, T, H, walkY = H, plazaLink = false }) {
       }
     }
   }
-  // Span the original grassy break between the Blender landing and circular deck.
+  // Trace the shoulder of the paved connection between the Blender landing and circular deck.
   // The two halves share a centre line and closely sample the same walk surface.
   const shoulders = DECK_JOIN.map(([x,z],i) => {
     const [ax,az]=DECK_JOIN[Math.max(0,i-1)], [bx,bz]=DECK_JOIN[Math.min(i+1,DECK_JOIN.length-1)];
@@ -209,7 +165,7 @@ function buildBatteryWaymarks({ k, W, T, H, walkY = H, plazaLink = false }) {
     lane([fork,bend,seam],.82,1.45,.012);
     lane([seam,[CO.MOLE.lx,CO.MOLE_RUN.lzFlat],end],.82,.012);
   }
-  lane(BATTERY_GUIDE.slice(0,3),1.16);
+  lane(BATTERY_GUIDE.slice(0,2),1.16);
   lane(BATTERY_GUIDE.slice(2),1.16,2.1,1.2);
   // One continuous stone promenade around the signal mast, with six spokes terminating
   // at the existing stand points, not across carriage or powder-magazine footprints.
@@ -221,7 +177,7 @@ function buildBatteryWaymarks({ k, W, T, H, walkY = H, plazaLink = false }) {
   for(const gun of GUNS){
     const dx=Math.sin(gun.a),dz=Math.cos(gun.a);
     const p=(r,k)=>[BATTERY.lx+dx*r-dz*k,BATTERY.lz+dz*r+dx*k];
-    quad(p(8.69,-.38),p(8.69,.38),p(11.0,.38),p(11.0,-.38));
+    quad(p(8.69,-.38),p(8.69,.38),p(12.0,.38),p(12.0,-.38));
   }
   flush(0xb99c74, 11);
   const tick=(x,z,dx,dz,len,wid)=>{
@@ -229,7 +185,7 @@ function buildBatteryWaymarks({ k, W, T, H, walkY = H, plazaLink = false }) {
     quad(p(-len,-wid),p(len,-wid),p(len,wid),p(-len,wid),0.045);
   };
   // One brass mark at each end of the ascent.
-  for(const x of [RAMP.lx0+1.5,GATE.lx])tick(x,0,1,0,.31,.075);
+  for(const x of [RAMP.lx0-1.5,LANDING.lx0+1])tick(x,0,1,0,.31,.075);
   for(const gun of GUNS){
     const dx=Math.sin(gun.a),dz=Math.cos(gun.a);
     tick(gun.slx-dx*.91,gun.slz-dz*.91,dx,dz,.14,.78);
@@ -265,14 +221,14 @@ export function buildArt(o) {
   for (let lx = LANDING.lx0 + 1.5; lx < LANDING.lx1 + 0.8; lx += 3) wall(lx, LANDING.lz0 - 0.4, 3.02, B.y + 1.0);
   for (let lz = LANDING.lz0 + 1.5; lz < LANDING.lz1 - 4; lz += 3) wall(LANDING.lx1 + 0.4, lz, 3.02, B.y + 1.0, true);
   // gun deck: parapet arc round the seaward rim, low in front of each gun (embrasure), a little higher between them
-  for (let a = -1.05; a <= 1.051; a += 0.15) { const g = GUNS.some(q => Math.abs(q.a - a) < 0.08), r = B.ring + 4.4, [x, z] = T(B.lx + Math.sin(a) * r, B.lz + Math.cos(a) * r), top = B.y + (g ? 0.75 : 1.35);
+  for (let a = -1.05; a <= 1.051; a += 0.15) { const g = GUNS.some(q => Math.abs(q.a - a) < 0.08), r = 19.4, [x, z] = T(B.lx + Math.sin(a) * r, B.lz + Math.cos(a) * r), top = B.y + (g ? .09 : .23);
     W(k, box(3.2, 8, 1.2), C.STONE, 11, M(x, top - 4, z, CO.t2wYaw(a))); W(k, box(3.3, 0.22, 1.4), C.STONE_D, 11, M(x, top + 0.08, z, CO.t2wYaw(a)), false);
     addBox(x, z, 3.2, 1.2, CO.t2wYaw(a)); }
   // shot piles + powder kegs beside each gun; the guns' own carriages are solid (createGuns draws them)
   for (const q of GUNS) { const side = q.a < 0 ? -1 : 1, px = Math.cos(q.a) * side, pz = -Math.sin(q.a) * side;
-    const [bx, bz] = T(q.lx + px * 2.4 - Math.sin(q.a) * 1.2, q.lz + pz * 2.4 - Math.cos(q.a) * 1.2), y = B.y;
+    const [bx, bz] = T(B.lx + 15*Math.sin(q.a) + px * 2.4 - Math.sin(q.a) * 1.2, B.lz + 15*Math.cos(q.a) + pz * 2.4 - Math.cos(q.a) * 1.2), y = B.y;
     for (const [dx, dy, dz] of [[-0.3, 0.2, -0.3], [0.3, 0.2, -0.3], [-0.3, 0.2, 0.3], [0.3, 0.2, 0.3], [0, 0.62, 0]]) W(k, new THREE.SphereGeometry(0.24, 8, 6), C.IRON, 0, M(bx + dx, y + dy, bz + dz), false);
-    const [kx, kz] = T(q.lx + px * 2.4 - Math.sin(q.a) * 3.2, q.lz + pz * 2.4 - Math.cos(q.a) * 3.2);
+    const [kx, kz] = T(B.lx + 15*Math.sin(q.a) + px * 2.4 - Math.sin(q.a) * 3.2, B.lz + 15*Math.cos(q.a) + pz * 2.4 - Math.cos(q.a) * 3.2);
     W(k, cyl(0.42, 0.42, 0.95, 10), C.WOOD, 2, M(kx, y + 0.47, kz)); W(k, cyl(0.44, 0.44, 0.08, 10), C.IRON, 0, M(kx, y + 0.75, kz), false);
     addCirc(bx, bz, 0.55); addCirc(kx, kz, 0.5);
     const [gx, gz] = T(q.lx, q.lz); addCirc(gx, gz, 1.45);
@@ -284,47 +240,54 @@ export function buildArt(o) {
     [LANDING.lx0 + 1, LANDING.lz0 - 0.4, B.y + 1.1], [B.lx, B.lz - 14, B.y], [135.5, RAMP.lz1 + 0.4, rampY(135.5) + 1.1], [161.5, RAMP.lz1 + 0.4, rampY(161.5) + 1.1]]) { const [x, z] = T(lx, lz); torchPost(k, F, x, y === null ? H(x, z) : y, z); }
 }
 
-// the 6 guns: carriage + barrel, each ONE instanced mesh + its outline (4 draw calls in all), aim + recoil per gun.
-// Built by foot.js createFoot into the foot-world root; positions / yaws are foot-world (= harbor world + HC, no rotation).
-export function createGuns(root, MATS, OUT, low, H) {
-  const geo = (fn) => { const k = new Kit(); fn(k); const g = k.build({ toon: MATS.toon }, OUT); const m = g.children.find(c => c.name === 'island_toon'), o = g.children.find(c => c.userData.outline);
-    return [m.geometry, o ? o.geometry : null]; };
-  const WOOD_D = 0x6b4527, WOOD = 0xa86a3a, IRON = 0x2b2f36, GOLD = 0xffc93c;
-  const [cG, cO] = geo(k => { k.add(new THREE.BoxGeometry(1.5, 0.55, 2.4), WOOD_D, { m: M(0, 0.55, -0.1), mat: 2 });
-    for (const s of [-1, 1]) { k.add(new THREE.BoxGeometry(0.22, 0.75, 2.0), WOOD, { m: M(s * 0.62, 1.0, 0.0), mat: 2 });                     // cheeks
-      for (const zz of [-0.85, 0.75]) k.add(new THREE.CylinderGeometry(0.4, 0.4, 0.2, 10), WOOD, { m: M(s * 0.86, 0.4, zz, 0, 0, Math.PI / 2), mat: 2 }); }
-    k.add(new THREE.CylinderGeometry(0.07, 0.07, 1.9, 6), IRON, { m: M(0, 0.4, 0.75, 0, 0, Math.PI / 2), mat: 0, outline: false }); });
-  const [bG, bO] = geo(k => { k.add(new THREE.CylinderGeometry(0.3, 0.44, 3.0, 12), IRON, { m: M(0, 0, 0.85, 0, Math.PI / 2), mat: 0 });   // tube (pivot = trunnions)
-    k.add(new THREE.CylinderGeometry(0.4, 0.4, 0.22, 12), IRON, { m: M(0, 0, 2.3, 0, Math.PI / 2), mat: 0 });                                    // muzzle swell
-    k.add(new THREE.CylinderGeometry(0.47, 0.47, 0.12, 12), GOLD, { m: M(0, 0, -0.25, 0, Math.PI / 2), mat: 0, outline: false });              // brass band
-    k.add(new THREE.SphereGeometry(0.2, 8, 6), IRON, { m: M(0, 0, -0.75), mat: 0 }); });
-  const KB = BATTERY_KIT; let [cG2, bG2, cO2, bO2, mat2] = [cG, bG, cO, bO, MATS.toon];
-  if (KB && KB.carriage && KB.barrel) { [cG2, bG2, cO2, bO2, mat2] = [KB.carriage, KB.barrel, null, null, KB.mat];   // same frames: carriage on the deck, barrel origin = PIV
-    const st = buildBatteryStatic(new THREE.Vector3(...((p) => [p[0], 0, p[1]])(CO.t2w(BATTERY.lx, BATTERY.lz))), CO.t2wYaw(0)); if (st) root.add(st); }
-  root.add(buildPfpFlag(low, !(KB && KB.carriage && KB.barrel)));   // [cannon-hill] the REAL PUMPFUN PIRATES flag on the signal mast (+ the gate's skull plaques)
-  const mk = (g, mat, name, sh) => { const m = new THREE.InstancedMesh(g, mat, GUNS.length); m.name = name; m.frustumCulled = false; m.castShadow = sh && !low; m.receiveShadow = !low; root.add(m); return m; };
-  const meshes = [[mk(cG2, mat2, 'battery_carriage', true), 'c'], [mk(bG2, mat2, 'battery_barrel', true), 'b']];
-  if (cO2) { const o = mk(cO2, OUT.plain, 'battery_carriage_outline', false); o.userData.outline = true; meshes.push([o, 'c']); }
-  if (bO2) { const o = mk(bO2, OUT.plain, 'battery_barrel_outline', false); o.userData.outline = true; meshes.push([o, 'b']); }
-  const PIV = new THREE.Vector3(0, 1.2, 0.15), TIP = 2.45;
-  const guns = GUNS.map(q => { const [x, z] = CO.t2w(q.lx, q.lz), [sx, sz] = CO.t2w(q.slx, q.slz), rest = CO.t2wYaw(q.a);
-    return { ...q, x, y: BATTERY.y, z, sx, sz, rest, yaw: rest, pitch: AIM.rest, recoil: 0, ty: rest, tp: AIM.rest, cool: 0 }; });
-  const _m = new THREE.Matrix4(), _r = new THREE.Matrix4(), _p = new THREE.Matrix4(), _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
-  function pose(g) { // carriage: slides back with the shot; barrel: pivots on the trunnions (yaw, then elevation)
-    const back = g.recoil * 0.9, sy = Math.sin(g.yaw), cy = Math.cos(g.yaw);
-    _m.makeRotationY(g.yaw).setPosition(g.x - sy * back, g.y, g.z - cy * back);
-    _e.set(-g.pitch, g.yaw, 0, 'YXZ'); _q.setFromEuler(_e); _v.copy(PIV).applyAxisAngle(_up, g.yaw); _p.compose(_v.set(g.x + _v.x - sy * back, g.y + _v.y, g.z + _v.z - cy * back), _q, _one);
-    for (const [m, w] of meshes) { m.setMatrixAt(g.i, w === 'c' ? _m : _p); m.instanceMatrix.needsUpdate = true; } }
-  const _up = new THREE.Vector3(0, 1, 0), _one = new THREE.Vector3(1, 1, 1);
+// Reuse the ship casting with identical old station and muzzle geometry.
+// The stock cannon range, aim response, reload and network payload remain in dock/battery.
+export function createGuns(root,MATS,OUT,low){
+  const model=deckGun(gunDimensions(1.18,1,.61,.505),!!low,true,true);
+  const tip=2.45,pivotY=1.2,pivotZ=.15;
+  const size=new THREE.Vector3(tip/model.tip,pivotY/model.axis,pivotY/model.axis);
+  const [cx,cz]=CO.t2w(BATTERY.lx,BATTERY.lz);
+  const st=buildBatteryStatic(new THREE.Vector3(cx,0,cz),CO.t2wYaw(0));
+  if(st)root.add(st);
+  const works=hillWorks(low,GUNS,DECK_JOIN,true);
+  const [ox,oz]=CO.t2w(0,0);works.position.set(ox,0,oz);works.rotation.y=CO.t2wYaw(0);
+  root.add(works,buildPfpFlag(low,!st));
+  function batch(geometry,name){
+    const m=new THREE.InstancedMesh(geometry,model.material,GUNS.length);
+    m.name=name;m.castShadow=m.receiveShadow=!low;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.boundingSphere=new THREE.Sphere(new THREE.Vector3(cx,BATTERY.y,cz),24);
+    root.add(m);return m;
+  }
+  const trucks=batch(model.geometry,'battery_carriage'),barrel=batch(model.barrel,'battery_barrel');
+  const guns=GUNS.map(q=>{
+    const [x,z]=CO.t2w(q.lx,q.lz),[sx,sz]=CO.t2w(q.slx,q.slz),rest=CO.t2wYaw(q.a);
+    return {...q,x,y:BATTERY.y,z,sx,sz,rest,yaw:rest,pitch:AIM.rest,recoil:0,ty:rest,tp:AIM.rest,cool:0};
+  });
+  const base=new THREE.Matrix4(),tube=new THREE.Matrix4(),turn=new THREE.Matrix4();
+  function pose(g){
+    const sy=Math.sin(g.yaw),cy=Math.cos(g.yaw),z=pivotZ-g.recoil*.9;
+    base.makeRotationY(g.yaw-Math.PI/2).setPosition(g.x+sy*z,g.y,g.z+cy*z);
+    tube.copy(base);tube.elements[13]+=pivotY;
+    tube.multiply(turn.makeRotationZ(g.pitch)).scale(size);
+    trucks.setMatrixAt(g.i,base.scale(size));barrel.setMatrixAt(g.i,tube);
+    trucks.instanceMatrix.needsUpdate=barrel.instanceMatrix.needsUpdate=true;
+  }
+  function muzzle(g,outP,outD){
+    const s=Math.sin(g.yaw),c=Math.cos(g.yaw),cp=Math.cos(g.pitch);
+    outD.set(s*cp,Math.sin(g.pitch),c*cp);
+    return outP.set(g.x+pivotZ*s,g.y+pivotY,g.z+pivotZ*c).addScaledVector(outD,tip);
+  }
+  function update(dt){
+    for(const g of guns){
+      const r0=g.recoil;g.recoil=Math.max(0,g.recoil-dt*1.6);
+      let dy=g.ty-g.yaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));const k=Math.min(1,dt*4),oy=g.yaw,op=g.pitch;
+      g.yaw+=dy*k;g.pitch+=(g.tp-g.pitch)*k;g.cool=Math.max(0,g.cool-dt);
+      if(r0!==g.recoil||Math.abs(oy-g.yaw)>1e-5||Math.abs(op-g.pitch)>1e-5)pose(g);
+    }
+  }
   guns.forEach(pose);
-  // muzzle tip + forward direction in foot-world coords
-  function muzzle(g, outP, outD) { const cp = Math.cos(g.pitch); outD.set(Math.sin(g.yaw) * cp, Math.sin(g.pitch), Math.cos(g.yaw) * cp);
-    _v.copy(PIV).applyAxisAngle(_up, g.yaw); outP.set(g.x + _v.x, g.y + _v.y, g.z + _v.z).addScaledVector(outD, TIP); return outP; }
-  function update(dt) { for (const g of guns) { const r0 = g.recoil; g.recoil = Math.max(0, g.recoil - dt * 1.6);
-    let dy = g.ty - g.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const k = Math.min(1, dt * 4), oy = g.yaw, op = g.pitch;
-    g.yaw += dy * k; g.pitch += (g.tp - g.pitch) * k; g.cool = Math.max(0, g.cool - dt);
-    if (r0 !== g.recoil || Math.abs(oy - g.yaw) > 1e-5 || Math.abs(op - g.pitch) > 1e-5) pose(g); } }
-  return { guns, meshes: meshes.map(m => m[0]), update, muzzle, pose };
+  return {guns,meshes:[trucks,barrel],update,muzzle,pose};
 }
 
 // ---- [cannon-hill] the REAL PUMPFUN PIRATES flag (BANKSY "make the flag real pumpfun pirate flag"): the project's Jolly Roger

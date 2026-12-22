@@ -340,3 +340,6 @@
 .ishop-self-aura{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px;padding:7px 12px;background:#172329;border-bottom:1px solid #d8ad6640}
 .ishop-self-aura[hidden]{display:none}
 .ishop-self-aura small{color:#c5d1d0;font-size:11px;line-height:1.4}
+.ishop-aura-color{display:inline-flex;align-items:center;gap:6px;color:#ffe8b5;font-size:11px;font-weight:700;letter-spacing:.05em}
+.ishop-aura-color[hidden]{display:none}
+.ishop-aura-color select{min-height:28px;padding:2px 7px;background:#0d171e;color:#f6ddaa;border:1px solid #8d774e;border-radius:5px}

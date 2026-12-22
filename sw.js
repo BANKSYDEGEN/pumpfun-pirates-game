@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v972'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v973'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -243,6 +243,7 @@ const SHELL = [
   "./js/dock/digVisual.js",
   "./js/inventory/packPreferences.js", "./js/inventory/storagePanel.js", "./js/inventory/storageStyle.js",
   "./js/inventory/trade.js", "./js/inventory/tradePanel.js", "./js/inventory/tradeStyle.js",
+  "./js/musketFittingArt.js", "./js/inventory/fittingPanel.js",
   "./js/inventory/itemGuide.js", "./js/inventory/pack.js", "./js/inventory/packPanel.js", "./js/inventory/packStyle.js",
   "./js/inventory/catalog.js", "./js/inventory/ui.js", "./js/inventory/shopSpots.js", "./js/island/areas/invShops.js", "./js/island/areas/bldNums.js", "./assets/island/plaza_shops.json", "./assets/island/building_numbers.json", // [inventory] + [v212] stalls in the plaza, building numbers
   "./js/dock/treasureMap.js",
@@ -311,6 +312,7 @@ const SHELL = [
   "./js/island/tradeConfig.js", "./js/island/tradeFigures.js", "./js/island/tradeKit.js", "./js/island/tradeRow.js",
   "./js/island/plazaTown.js", // [Timothy] ?plaza=2 harbor town blockout (foot.js imports it)
   "./js/island/battery.js", // [Timothy] headland battery: ramp, gun deck, guns (foot.js imports it)
+  "./js/island/batteryWorks.js",
   "./js/island/plazaShops.js", "./js/island/plazaMannequins.js", "./js/island/casino.js", "./js/island/casinoArt.js", "./js/island/casinoClub.js", "./js/island/casinoDoor.js", "./js/island/clubPlay.js", "./js/island/doubloonFinish.js", "./js/casino/parlorUi.js", "./js/island/casinoLazy.js", "./js/island/casinoData.js", "./js/casino/engine.js", "./js/casino/ui.js", "./js/casino/liveRoulette.js", "./js/casino/liveView.js", "./js/casino/liveStore.js", "./js/casino/liveTable.js", "./js/island/liveWheel.js", "./js/island/decorChips.js", "./js/island/table3d.js", "./js/casino/slotCabinet.js", "./js/casino/slotMarks.js", "./js/casino/wheelPhysics.js", "./js/casino/theme.js", // [Timothy] Blender storefronts + battery loader
   "./js/island/hillStreet.js", // [Timothy] Blender hill street loader
   "./js/island/terrainEdit.js", // [v183] owner build mode (terrain tools)
@@ -786,7 +788,7 @@ self.addEventListener('fetch', (e) => {
   // The browser owns byte ranges for optional loading movies. Let cancellation
   // reach the network, and never substitute the offline HTML shell for video.
   if (/\/assets\/passage\/(?:sails|harbor)-(?:compact|wide)\.(?:mp4|webm)$/.test(url.pathname)) return;
-  if (/\/assets\/first-voyage\/(?:fight-night\/)?reel-0[0-4]\.mp4$/.test(url.pathname)) return; // Optional cinematic: browser owns range requests.
+  if (/\/assets\/first-voyage\/(?:reel-0[0-4]|fight-night\/(?:reel-0[0-4]|three-green-coats))\.mp4$/.test(url.pathname)) return; // Optional cinematic: browser owns range requests.
   // [perf v461] pages, sw.js and Range (media) requests: network-first as before (fresh when online), cache fallback offline
   let stored;
   const live = () => fetch(req, { cache: 'no-cache' }).then(res => { // revalidate (cheap 304s)

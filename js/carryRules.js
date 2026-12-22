@@ -9,7 +9,7 @@ export const carryFromDigits = (a, b, swordIds, musketIds) => ({ carrySword: a >
 // battle / swim visibility: on foot, not swimming (sword), not holding the arena's own copy
 export const SWORD_AWAY = ['swim', 'tread', 'climb', 'hop'];
 export const carryShows = ({ onFoot, state, armedSword, armedMusket }) => ({ sword: !!onFoot && !armedSword && !SWORD_AWAY.includes(state), musket: !!onFoot && !armedMusket });
-// The idle/musket stance leaves the player's sword sheathed on the hip
+// The idle/musket stance leaves the player's full blade at the hip
 // opposite its drawn hand. Drawn combat copies and crewmates are independent.
 // &holster=0 retains the old presentation for comparisons.
 export const holsterOn = (search = '') => !/[?&]holster=0(&|$)/.test(search || '');

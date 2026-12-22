@@ -30,13 +30,22 @@ export function skinList() {
 export function createSkinPicker({ current, onClose }) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const root = document.createElement('div'); root.id = 'dk-skins';
-  root.innerHTML = '<div class="ds-box"><h3><span>SHIPYARD · CHOOSE YOUR SKIN</span><button type="button" class="ds-x">✕</button></h3><div class="ds-grid"></div><div class="ds-msg"></div></div>';
+  root.innerHTML = '<div class="ds-box"><h3><span>SHIPYARD · CHOOSE YOUR SKIN</span><button type="button" class="ds-x">✕</button></h3><button type="button" class="ds-paint">Design a skin</button><div class="ds-grid"></div><div class="ds-msg"></div></div>';
   document.body.appendChild(root);
   const grid = root.querySelector('.ds-grid'), msg = root.querySelector('.ds-msg'); let busy = false;
   // [dock-skin previews] BANKSY 8:49 PM: real rendered ships, not swatches. js/skinPreview.js (the Ship Shop's): one shared offscreen
   // renderer draws each skin once into a cached 2D bitmap (idle, one at a time); its GL context is released when the panel closes.
+  let paintUI=null;
   let prev = null; const loadPrev = () => prev || (prev = import('../skinPreview.js').catch(() => null));
-  const close = () => { if (!root.classList.contains('on')) return; root.classList.remove('on'); document.documentElement.classList.remove('dk-skins-open'); grid.innerHTML = ''; prev?.then(m => m?.releaseRenderer?.()); onClose?.(); };
+  const close = () => { if (!root.classList.contains('on')) return; paintUI?.closeShipPaint(); root.classList.remove('on'); document.documentElement.classList.remove('dk-skins-open'); grid.innerHTML = ''; prev?.then(m => m?.releaseRenderer?.()); onClose?.(); };
+  root.querySelector('.ds-paint').onclick=async(e)=>{
+    e.stopPropagation();const trigger=e.currentTarget;
+    try{
+      const mod=await import('../shipPaintDialog.js');
+      if(!root.classList.contains('on'))return;
+      paintUI=mod;mod.openShipPaint(trigger);
+    }catch{msg.textContent='The design bench could not open.';}
+  };
   root.querySelector('.ds-x').onclick = (e) => { e.stopPropagation(); close(); };
   root.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target === root) close(); });
   function render() {
@@ -61,5 +70,5 @@ export function createSkinPicker({ current, onClose }) {
     try { await p.equip('skin', id); } catch (e) { console.warn('[dock-skin]', e); msg.textContent = 'could not change skin'; }
     busy = false; if (current() !== id && !msg.textContent) msg.textContent = 'not yours yet'; render();
   }
-  return { open() { msg.textContent = ''; render(); root.classList.add('on'); document.documentElement.classList.add('dk-skins-open'); }, close, get isOpen() { return root.classList.contains('on'); } };
+  return { open() { msg.textContent = ''; render(); root.classList.add('on'); document.documentElement.classList.add('dk-skins-open'); }, close, get designerOpen() { return !!paintUI?.shipPaintOpen(); }, get isOpen() { return root.classList.contains('on'); } };
 }

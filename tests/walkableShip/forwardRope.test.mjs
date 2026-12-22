@@ -2,16 +2,16 @@ import '../helpers/threeRegister.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {climb,ropeMouthReach} from '../../js/shipAccess.js';
+import {climb,ropeMouthReach,ropeContactHeld,canJumpOffRopeTop,ropeExitX,ROPE_BOTTOM_REACH,ROPE_EXIT_OFFSET} from '../../js/shipAccess.js';
 
 function fit(side){
  const yaw=.83, c=Math.cos(yaw),s=Math.sin(yaw), frame={x:20,y:4,z:-12,yaw,scale:1.2};
  const local=(x,z)=>{const X=(x-frame.x)/frame.scale,Z=(z-frame.z)/frame.scale;return [X*c-Z*s,X*s+Z*c];};
  const global=(x,y,z)=>[frame.x+frame.scale*(x*c+z*s),frame.y+y*frame.scale,frame.z+frame.scale*(-x*s+z*c)];
- const D={frame,surface:{local,global,layer(){}},mesh:{userData:{walkInfo:{boardingBay:{half:.53,z:3}}}}};
+ const D={frame,surface:{local,global,layer(){},deck:{at:()=>({stage:"deck",y:1})}},mesh:{userData:{walkInfo:{boardingBay:{half:.53,z:3}}}}};
  const L=new T.Vector3(side*2,1,3),R=new T.Vector3(side*2.55,1.05,3),rope={L,R,side};
  const W={keys:{},joy:{},look:0,camYaw:yaw+side*Math.PI/2,yaw:yaw+side*Math.PI/2};
- function place(x=L.x-.11*side,y=L.y,z=L.z){[W.x,W.y,W.z]=global(x,y,z);}place();
+ function place(x=L.x-.04*side,y=L.y,z=L.z){[W.x,W.y,W.z]=global(x,y,z);}place();
  return {D,W,rope,place};
 }
 test('forward mounts exactly through both rope openings, not from adjacent rail, cross-traffic, or a queued jump',()=>{
@@ -21,6 +21,7 @@ test('forward mounts exactly through both rope openings, not from adjacent rail,
    assert.equal(ropeMouthReach(D,W,rope),true);W.keys={KeyS:true};assert.equal(ropeMouthReach(D,W,rope),false);
    assert.equal(ropeMouthReach(D,W,rope,{dpad:true}),true,'prospective D-pad up');
    W.keys={KeyW:true};place(rope.L.x,rope.L.y,rope.L.z+.34);assert.equal(ropeMouthReach(D,W,rope),false,'adjacent rail');
+   place(rope.L.x-side*.11);assert.equal(ropeMouthReach(D,W,rope),false,'no early grab before feet reach the lip');
    place(rope.L.x-side*.61);assert.equal(ropeMouthReach(D,W,rope),false,'not yet at lip');
    place();const yaw=W.camYaw;W.camYaw=D.frame.yaw;assert.equal(ropeMouthReach(D,W,rope),false,'parallel walking');
    W.camYaw=yaw;W.jumpQ=true;assert.equal(ropeMouthReach(D,W,rope),false,'forward plus jump is a jump');
@@ -41,5 +42,45 @@ test('rope route takes forward at either entry, holds released position, reverse
    assert.ok(down?W.y>hold:W.y<hold);
    for(let n=0;n<120&&W.ride;n++)W.ride(1/60);
    assert.equal(aborted,1);assert.equal(W.ride,null);
+ }
+});
+
+test('continuous lip contact, not a pass; a delayed jump wins only before rope descent commits',()=>{
+ for(const side of [-1,1]){
+  const {D,W,rope}=fit(side),p=new T.Group(),{L,R}=rope,B=new T.Vector3(R.x,-2.5,R.z);
+  const xyz=[W.x,W.y,W.z],yaw=W.camYaw;W.body={y:W.y};W.keys.KeyW=true;
+  for(let i=0;i<10;i++)assert.equal(ropeContactHeld(D,rope,1/60),false);
+  ropeContactHeld(D,null,0);assert.equal(ropeContactHeld(D,rope,.08),false);
+  assert.equal(ropeContactHeld(D,rope,.08),false);assert.equal(ropeContactHeld(D,rope,.03),true);
+  climb(D,W,p,[L,R,B],-side*Math.PI/2,()=>{}, {manual:true,down:true,rope:true,faceCamera:true,jumpOffTop:true});
+  for(let i=0;i<5;i++)W.ride(1/60);
+  assert.ok(canJumpOffRopeTop(D,W));W.jumpQ=true;
+  assert.ok(W.ride.jumpOffTop());assert.equal(W.ride,null);assert.equal(W.jumpQ,true);
+  assert.deepEqual([W.x,W.y,W.z],xyz);assert.equal(W.body.y,W.y);assert.equal(W.camYaw,yaw);
+  climb(D,W,p,[L,R,B],-side*Math.PI/2,()=>{}, {manual:true,down:true,rope:true,faceCamera:true,jumpOffTop:true});
+  for(let i=0;i<19;i++)W.ride(1/60);
+  assert.equal(canJumpOffRopeTop(D,W),false);assert.equal(W.ride.jumpOffTop(),false);
+ }
+});
+test('neither the lower rope nor unrelated ladders can replant onto the deck',()=>{
+ const {D,W,rope}=fit(1);
+ climb(D,W,new T.Group(),[rope.R,rope.L],0,()=>{}, {manual:true,down:false,rope:true,jumpOffTop:true});
+ assert.equal(canJumpOffRopeTop(D,W),false);
+ D.climbOff();
+ climb(D,W,new T.Group(),[rope.R,rope.L],0,()=>{}, {manual:true,down:true,rope:false,jumpOffTop:true});
+ assert.equal(canJumpOffRopeTop(D,W),false);
+});
+
+test('short step-off on both ropes with real wider dry landing kept when necessary',()=>{
+ for(const side of [-1,1]){
+  const {D,rope}=fit(side);
+  const [sx,,sz]=D.surface.global(rope.R.x+side*.16,0,rope.R.z);
+  const [wx,,wz]=D.surface.global(rope.R.x+side*.27,0,rope.R.z);
+  const near=(x,z,a,b)=>Math.hypot(x-a,z-b)<1e-6;
+  assert.equal(ROPE_BOTTOM_REACH,.68);assert.equal(ROPE_EXIT_OFFSET,.16);
+  assert.equal(ropeExitX(D,rope,{deckAt:()=>null}),rope.R.x+side*.16);
+  assert.equal(ropeExitX(D,rope,{deckAt:(x,z)=>near(x,z,wx,wz)?1.5:null}),rope.R.x+side*.27);
+  assert.equal(ropeExitX(D,rope,{deckAt:()=>1.5}),rope.R.x+side*.16);
+  assert.equal(ropeExitX(D,rope,{deckAt:()=>1.5,blocked:(x,z)=>near(x,z,sx,sz)}),rope.R.x+side*.27);
  }
 });

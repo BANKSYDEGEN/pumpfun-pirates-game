@@ -101,6 +101,28 @@ function makeHorn() {
   return g;
 }
 
+// Fittings reuse the same cached geometry and palette on every model.
+export function styleFitting(o,id){
+  if(!id)return o;
+  const resize={
+    deck:[1,.96,.76],lookout:[1,1,1.14],horizon:[1.06,1,1.32],
+    pike:[.88,.94,1.17],hook:[1.18,1,.73],fang:[1.14,1.1,1.06],
+    whaler:[1.08,1,1.14],walnut:[1,.96,.93],anchor:[1.14,1.04,1.26],
+    runner:[.9,.93,.9],watch:[1,1,1.09],tempest:[1.08,1.08,1.18]
+  }[id];
+  if(resize)o.scale.set(...resize);
+  if(!o.isGroup||!M)return o;
+  const recolor=(from,to)=>o.children.forEach(p=>{if(p.material===M[from])p.material=M[to]});
+  if(id==='lookout'||id==='anchor')recolor('brass','iron');
+  if(id==='horizon'){recolor('iron','brassHot');recolor('glass','glassR');}
+  if(id==='whaler')recolor('leather','ivory');
+  if(id==='walnut')recolor('leather','mahogany');
+  if(id==='anchor')recolor('leather','iron');
+  if(id==='tempest'||id==='watch'){recolor('ivory',id==='watch'?'mahogany':'iron');recolor('ivory2','brassHot');}
+  if(id==='fang')recolor('steel','brassHot');
+  if(id==='hook'){recolor('steel','brass');o.children.slice(-2).forEach(p=>{p.position.y-=.022;p.rotation.x=.11;});}
+  return o;
+}
 function cloneAcc(kind) {
   init();
   if (!built[kind]) {
@@ -210,10 +232,10 @@ export function accMeshes(m, acc, id) {
   }
   init();
   const mz = musketMuzzle(id), L = Math.max(0.6, mz.z || 1.38), y = mz.y || 0.06;
-  if (acc?.scope) { const o = cloneAcc('scope'); o.position.set(0, y + 0.01, L * 0.55); m.add(o); }
-  if (acc?.bayonet) { const o = cloneAcc('bayonet'); o.position.set(0, y - 0.01, L + 0.02); m.add(o); }
-  if (acc?.stock) { const o = cloneAcc('stock'); o.position.set(0, -0.01, 0.02); m.add(o); }
-  if (acc?.horn) { const o = cloneAcc('horn'); o.position.set(0.02, y - 0.06, L * 0.28); m.add(o); }
+  if (acc?.scope) { const o = styleFitting(cloneAcc('scope'),acc.styles?.scope); o.position.set(0, y + 0.01, L * 0.55); m.add(o); }
+  if (acc?.bayonet) { const o = styleFitting(cloneAcc('bayonet'),acc.styles?.bayonet); o.position.set(0, y - 0.01, L + 0.02); m.add(o); }
+  if (acc?.stock) { const o = styleFitting(cloneAcc('stock'),acc.styles?.stock); o.position.set(0, -0.01, 0.02); m.add(o); }
+  if (acc?.horn) { const o = styleFitting(cloneAcc('horn'),acc.styles?.horn); o.position.set(0.02, y - 0.06, L * 0.28); m.add(o); }
   return m;
 }
 

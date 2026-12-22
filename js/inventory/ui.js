@@ -1,3 +1,5 @@
+import { chooseFittingArt, confirmFittingArt } from '../musketFittingArt.js';
+import { fittingPanel } from './fittingPanel.js';
 import {captureVoyage} from '../dock/voyageEvents.js';
 import { createTradePanel } from './tradePanel.js';
 import { tradeStyle } from './tradeStyle.js';
@@ -17,7 +19,7 @@ import { parrotUpgradeState, parrotUpgradeFeedback } from './parrotUpgrade.js';
 // weapon), GIVE (a player + a quantity), and at a plaza shop SELL (Fish Stand / Antiques) or LIST (Marketplace). The server does every
 // move (migration 036); this only shows what it says. Used items leave the grid (a dug / sold / given map, a sold fish...).
 import { getSort, setSort } from './raritySort.js'; // [rarity-sort]
-import { itemInfo, RARITY_COLOR, FLAGS, MARKET, KEY_RE, RARITIES, muskLevelCost, muskTierOf, musketLevelMul, MUSKET_MAX_LV, muskTierStart } from './catalog.js'; // [musket-levels]
+import { itemInfo, RARITY_COLOR, FLAGS, MARKET, KEY_RE, RARITIES, muskLevelCost, muskTierOf } from './catalog.js'; // [musket-levels]
 import { wstackOn, muskRankOn, RANK_UP, RANKS, SALVAGE_PARTS, PARTS_KEY, RANK_CAP, GUN_ACC, gunAccOn, loadGunAcc, setGunAcc, gunAcc, pruneGunAcc, setGunInstances, gunInstances, applyLocalAcc } from '../musketUpgrades.js'; // [Emerly wstack / eqslots / musket-rank / gunacc / v332 per-gun]
 import './islandGoods.js'; // [v375] island goods as bag items (BANKSY t1978u)
 import { createGivePick } from './givePick.js'; // [give-dropdown] GIVE: pick an online pirate (or type a name), then confirm
@@ -307,7 +309,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   const EQS = !/[?&]eqslots=0(&|$)/.test(Q), ACC_ON = EQS && gunAccOn(Q), RANK_ON = muskRankOn(Q);
   const eqKey = (slot) => { const k = data.equipped?.[slot]; return k && slots().some(s => s.key === k) ? k : null; };
   let selE = '', accFor = ''; // the picked EQUIPPED slot ('sword' / 'musket' / 'acc:<sub>')
-  const accWho = () => { const w = who(); if (accFor !== w) { accFor = w; loadGunAcc(w); } return w; };
+  const accWho = () => { const w = who(); if (accFor !== w) { accFor = w; confirmFittingArt(null); loadGunAcc(w); } return w; };
 
   const accPip = (acc) => { if (!acc) return ''; const n = ['scope','bayonet','stock','horn'].filter((s) => acc[s]).length; return n ? `<b class="iv-accpip">${n}/4</b>` : ''; };
   const gunOfBag = (i) => { // match bag slot musket copy → gun instance (bag place, same item, by order among bag muskets)
@@ -323,11 +325,9 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   const rk = (info) => info?.kind === 'parrot' ? `<i class="iv-rk" title="Parrot level ${info.lv}" style="background:${RARITY_COLOR[info.rarity] || '#3fd16a'}">L${info.lv}</i>` : info?.kind === 'weapon' && info.slot === 'musket' && info.level && LV_ON() ? `<i class="iv-rk" title="${info.rarity} · level ${info.level}" style="background:${RARITY_COLOR[info.rarity] || '#c9c9c9'}">L${info.level}</i>`
     : RANK_ON && info?.kind === 'weapon' && info.slot === 'musket' && RK_BG[info.rarity] ? `<i class="iv-rk" style="background:${RK_BG[info.rarity]}">${info.rarity[0].toUpperCase()}</i>` : '';
   function lvUi(info) { // [musket-levels] the LEVEL UP button + the level line for one musket (bag slot or the EQUIPPED slot)
-    const lv = info.level, c = muskLevelCost(lv), gold=pvp()?.gold??pvp()?.profile?.gold, parts = qtyOf(PARTS_KEY), own = !!data.owner, nx = lv + 1, nt = c && muskTierOf(nx), nextBand = muskTierStart(info.rarity) + 5;
+    const lv = info.level, c = muskLevelCost(lv), gold=pvp()?.gold??pvp()?.profile?.gold, parts = qtyOf(PARTS_KEY), own = !!data.owner, nx = lv + 1, nt = c && muskTierOf(nx);
     return { btn: c ? `<button data-a="level"${own || (parts>=c.parts&&(!Number.isFinite(gold)||gold>=c.gold)) ? '' : ' disabled'}>LEVEL UP → LV ${nx}${nt !== info.rarity ? ` · ${nt.toUpperCase()}` : ''} · ${own ? 'FREE' : `${formatGoldAmount(c.gold)} Booty${c.parts ? ` + ${c.parts} 🔩` : ''}`}</button>` : '<button disabled>MAX LEVEL</button>',
-      note: `<small class="iv-note"><b style="color:${RARITY_COLOR[info.rarity]}">LV ${lv} ${info.rarity.toUpperCase()}</b> · ${lvStats(lv)} vs LV 1${nextBand <= MUSKET_MAX_LV ? ` · ${muskTierOf(nextBand).toUpperCase()} at LV ${nextBand}` : ''} · you have ${parts} musket parts</small>` }; }
-  const pct = (m) => `${m >= 1 ? '+' : '-'}${Math.abs(Math.round((m - 1) * 1000) / 10)}%`;
-  const lvStats = (lv) => { const m = musketLevelMul(lv); return `dmg ${Math.round(19 * m.dmg)} · reload ${pct(m.reload)} · range ${pct(m.range)} · accuracy ${pct(m.acc)}`; }; // vs LV 1 (battle.js ARENA musket 19 dmg)
+      note: '' }; }
   const qtyOf = (k) => slots().find(x => x.key === k)?.qty | 0;
   const freeBag = () => (order || []).findIndex(e => !e);
   const who = () => String(pvp()?.name || 'me').toLowerCase();
@@ -412,7 +412,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         limits=marketLimits(m.limits);
         rows=sortListings(normalizeListings(m.listings,itemInfo));
       }
-      if(dataFor!==identity){restored=false;legacyMigrated=false;setGunInstances([]);resetAction();}
+      if(dataFor!==identity){restored=false;legacyMigrated=false;setGunInstances([]);confirmFittingArt(null);resetAction();}
       else if(arranging()||dr||menu)resetAction();
       dataFor=identity;revision++;
       data={...r,flags:r.flags||{},equipped:r.equipped||{}};
@@ -422,6 +422,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       if(ACC_ON){
         const prior=eqGun();accWho();setGunInstances(r.guns||[]);
         const eq=eqGun();
+        confirmFittingArt(eq?.item===r.equipped?.musket?eq:null,LV_ON());
         if(eq||r.guns?.length||(prior&&!r.equipped?.musket)){
           // Server-issued fittings already left the loose inventory in migration 047.
           for(const a of GUN_ACC)setGunAcc(accWho(),a.slot,eq?.acc?.[a.slot]||null);
@@ -587,7 +588,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     }
     if(mode==='bag'&&s&&!arranging()){
       const n=selI>=0?view[selI]?.n||1:1, eq=selI===-2;
-      const acc=s.info.slot==='musket'?(eq?eqGun():gunOfBag(selI))?.acc:null;
+      const gun=s.info.slot==='musket'?(eq?eqGun():gunOfBag(selI)):null, acc=gun?.acc;
       const art=icoHtml(s.key,s.info,true);
       const primary=itemInfo(data.equipped?.[s.info.slot]);
       const card=itemCard({s,n,pinned:pins.has(sel),locked:guarded,eq,art,flags:data.flags,acc,primary,worn:gunAcc(),all:slots()});
@@ -595,6 +596,20 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       const buttons=document.createElement('div');buttons.className='ip-actions';
       while(a.firstChild)buttons.appendChild(a.firstChild);
       a.innerHTML=card;a.appendChild(buttons);
+      if(s.info.slot==='musket'&&s.info.level&&LV_ON()){
+        const box=document.createElement('div');
+        box.innerHTML=fittingPanel({gun,info:s.info,parts:qtyOf(PARTS_KEY),gold:pvp()?.gold??pvp()?.profile?.gold,
+          owner:!!data.owner,accessories:ACC_ON,loose:qtyOf,ready:canAct()&&dataFor===who()});
+        const panel=box.firstElementChild;
+        a.insertBefore(panel,buttons);
+        const level=buttons.querySelector('[data-a="level"]');
+        if(level)panel.insertBefore(level,panel.querySelector('.fit-rows'));
+        panel.onchange=event=>{
+          const control=event.target,slot=control.dataset.fitArt,current=eq?eqGun():gunOfBag(selI);
+          if(!slot||!canAct()||dataFor!==who()||!gun?.gid||current?.gid!==gun.gid||current.item!==s.key||picked()?.key!==s.key)return;
+          chooseFittingArt(current,slot,control.value);
+        };
+      }
       const tip=document.createElement('p');tip.className='ip-tip';tip.textContent=itemGuide(s).tip;
       if(tip.textContent&&!relicForKey(s.key)&&!musketForKey(s.key))a.appendChild(tip);
       for(const b of a.querySelectorAll('[data-pack]'))b.onclick=()=>{

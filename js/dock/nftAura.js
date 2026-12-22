@@ -1,6 +1,7 @@
 // Purely cosmetic. No network-declared ownership, no lights/shadows/postprocessing.
 // One shared sprite sheet/material and at most one extra draw per verified nearby pirate.
 import * as THREE from 'three';
+import { AURA_COLORS } from '../collectionAuthority.js';
 const MAX_TTL=180000, NET=/^[a-z0-9]{6,20}$/;
 const ttl=n=>Math.max(0,Math.min(MAX_TTL,Number.isFinite(n)?n:0));
 function makeGlow(low){
@@ -11,72 +12,134 @@ function makeGlow(low){
  // Broad feather, open center so gold doesn't veil the pirate's face.
  a.translate(64,66);a.scale(.68,1);
  const g=a.createRadialGradient(0,0,0,0,0,63);
- g.addColorStop(0,'rgba(239,153,22,0)');g.addColorStop(.35,'rgba(247,168,38,0)');
- g.addColorStop(.66,'rgba(255,177,49,.22)');g.addColorStop(.78,'rgba(255,215,111,.30)');
- g.addColorStop(.94,'rgba(255,182,53,.055)');g.addColorStop(1,'rgba(255,163,0,0)');
+ g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.35,'rgba(255,255,255,0)');
+ g.addColorStop(.60,'rgba(255,255,255,.30)');g.addColorStop(.75,'rgba(255,255,255,.49)');
+ g.addColorStop(.94,'rgba(255,255,255,.055)');g.addColorStop(1,'rgba(255,255,255,0)');
  a.fillStyle=g;a.fillRect(-64,-64,128,128);
  for(const [x,y,r] of [[-38,23,2.5],[39,10,2],[31,-37,2],[-25,-47,1.6],[-38,-13,1.3],[26,44,2]]){
   const s=a.createRadialGradient(x,y,0,x,y,r*3);
-  s.addColorStop(0,'rgba(255,240,168,.9)');s.addColorStop(.37,'rgba(255,199,65,.45)');s.addColorStop(1,'rgba(255,173,35,0)');
+  s.addColorStop(0,'rgba(255,255,255,.9)');s.addColorStop(.37,'rgba(255,255,255,.45)');s.addColorStop(1,'rgba(255,255,255,0)');
   a.fillStyle=s;a.fillRect(x-r*3,y-r*3,r*6,r*6);
  }
  const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
- return new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.9,toneMapped:false});
+ return new THREE.SpriteMaterial({color:AURA_COLORS.gold.rgb,map,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.9,toneMapped:false});
 }
-export function createNftAura({low=false,local,peers,net,wallet,room,enabled,showSelf=()=>true,call,now=()=>performance.now(),makeMaterial=makeGlow}){
- let key='', selfOn=true, ownUntil=0, remote=new Map(), pending=false, next=-Infinity, asked=[], epoch=0, material, ornaments=new Map();
- const far2=(low?24:42)**2;
- const hide=()=>{for(const s of ornaments.values())s.visible=false;};
+// A peripheral first-person glimmer, not an on-screen icon or a gold wash
+// over the crosshair. Clip-space vertices work with both eye cameras in XR.
+function viewGlow(scene){
+ const geometry=new THREE.PlaneGeometry(2,2);
+ const material=new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false,
+  uniforms:{uTint:{value:new THREE.Color(AURA_COLORS.gold.rgb)},uPhase:{value:0}},
+  vertexShader:`varying vec2 vAuraUV;
+    void main(){vAuraUV=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+  fragmentShader:`uniform vec3 uTint;uniform float uPhase;varying vec2 vAuraUV;
+    void main(){
+      float side=smoothstep(.35,.5,abs(vAuraUV.x-.5));
+      float low=1.-smoothstep(.06,.51,vAuraUV.y);
+      float veil=side*low*(.22+.028*sin(uPhase));
+      gl_FragColor=vec4(uTint,veil);
+      #include <colorspace_fragment>
+    }`
+ });
+ const m=new THREE.Mesh(geometry,material);m.name='personal-nft-aura-periphery';m.renderOrder=950;
+ m.frustumCulled=false;m.visible=false;scene.add(m);return m;
+}
+export function createNftAura({low=false,local,peers,net,wallet,room,enabled,showSelf=()=>true,selfColor=()=> 'gold',
+ signedProof=()=> 'checking',acceptProof=null,verifySelf=null,scene=null,call,now=()=>performance.now(),makeMaterial=makeGlow}){
+ let key='', selfOn=true, ownUntil=0, remote=new Map(), pending=false,next=-Infinity,asked=[],epoch=0,material,ornaments=new Map();
+ let localSprite=null,localMat=null,screen=null,active=false,proofWallet='',proofNext=0,proofPending=false;
+ const origin=new THREE.Vector3(),far2=(low?24:42)**2;
+ function hideSelf(){if(localSprite)localSprite.visible=false;if(screen)screen.visible=false;}
+ const hide=()=>{hideSelf();for(const s of ornaments.values())s.visible=false;};
+ function closeTo(obj,camera){
+  return !!obj?.visible&&!!camera&&camera.position.distanceToSquared(obj.getWorldPosition(origin))<=far2;
+ }
+ function scaled(s,t,id){const b=1+.022*Math.sin(t*.0028+(id%7));s.scale.set(3.15*b,2.72*b,1);}
  function paint(obj,allowed,camera,t){
   let s=ornaments.get(obj);
-  if(!allowed||!obj?.visible||!camera||camera.position.distanceToSquared(obj.position)>far2){
-   if(s)s.visible=false;return;
-  }
+  if(!allowed||!closeTo(obj,camera)){if(s)s.visible=false;return;}
   if(!s){
    material??=makeMaterial(low);if(!material)return;
    s=new THREE.Sprite(material);s.name='verified-pirate-nft-aura';s.position.y=1.14;s.renderOrder=2;
    obj.add(s);ornaments.set(obj,s);
   }
-  const b=1+.022*Math.sin(t*.0028+(obj.id%7));
-  s.scale.set(3.15*b,2.72*b,1);s.visible=true;
+  scaled(s,t,obj.id);s.visible=true;
  }
  function reset(k){key=k;ownUntil=0;remote.clear();asked=[];next=-Infinity;epoch++;hide();}
- function tick(on,camera,t=now()){
-  const id=net(), w=wallet(), region=room();
-  if(!on||!NET.test(id||'')||!region||!enabled()){
-   if(key)reset('');return;
+ function verified(w,t){const p=signedProof(w,t);return !!w&&(p==='held'||p!=='none'&&ownUntil>t);}
+ function presentSelf(camera,first=false,t=now()){
+  hideSelf();
+  if(!scene||!active||!enabled()||!showSelf()||!verified(wallet(),t))return;
+  const o=local();
+  if(!o?.visible||!camera)return;
+  const colorKey=selfColor();
+  const color=(Object.prototype.hasOwnProperty.call(AURA_COLORS,colorKey)?AURA_COLORS[colorKey]:AURA_COLORS.gold).rgb;
+  if(first){
+   screen??=viewGlow(scene);
+   screen.material.uniforms.uTint.value.setHex(color);screen.material.uniforms.uPhase.value=t*.003;
+   screen.visible=true;return;
   }
-  const k=id+'|'+region+'|'+(w||'');
+  o.getWorldPosition(origin);
+  // The local captain is always relevant, even at the wider default helm zoom.
+  if(!localSprite){
+   material??=makeMaterial(low);if(!material)return;
+   localMat=material.clone();
+   localSprite=new THREE.Sprite(localMat);localSprite.name='local-verified-pirate-aura';localSprite.renderOrder=2;
+   scene.add(localSprite);
+  }
+  localMat.color.setHex(color);localSprite.position.copy(origin);localSprite.position.y+=1.14;
+  scaled(localSprite,t,o.id);localSprite.visible=true;
+ }
+ function tick(on,camera,t=now()){
+  const id=net(),w=wallet(),region=room();
+  active=!!on&&enabled();
+  if(!active){if(key)reset('');hideSelf();return;}
+  if(w!==proofWallet){proofWallet=w;proofNext=0;ownUntil=0;hideSelf();}
+  if(w&&verifySelf&&signedProof(w,t)==='checking'&&!proofPending&&t>=proofNext){
+    proofPending=true;proofNext=t+25000;
+    Promise.resolve().then(verifySelf).catch(()=>{}).finally(()=>{proofPending=false;});
+  }
+  // Local appearance can use signed wallet proof before the Harbor presence
+  // record is live. Peers still use only server-marked same-copy IDs.
+  const canPoll=NET.test(id||'')&&!!region;
+  const k=(id||'')+'|'+(region||'')+'|'+(w||'');
   if(k!==key)reset(k);
   const selfVisible=showSelf()!==false;
   if(selfVisible!==selfOn){selfOn=selfVisible;ownUntil=0;next=-Infinity;}
-  const live=peers(), localObj=local(), current=new Set(localObj?[localObj]:[]);
+  const live=peers(),localObj=local(),current=new Set(!scene&&localObj?[localObj]:[]);
   for(const [pid,p] of live){
-   const obj=p?.pirate?.object;if(!obj)continue;current.add(obj);
+   const obj=p?.pirate?.object;if(!obj||obj===localObj)continue;current.add(obj);
    paint(obj,(remote.get(pid)||0)>t,camera,t);
   }
-  if(localObj)paint(localObj,selfVisible&&!!w&&ownUntil>t,camera,t);
-  // Detached/parked pirates cannot retain decorations or leak a mesh.
+  if(!scene&&localObj)paint(localObj,selfVisible&&verified(w,t),camera,t);
   for(const [obj,s] of ornaments)if(!current.has(obj)){s.removeFromParent();ornaments.delete(obj);}
-  if(pending||next>t)return;
+  if(!canPoll||pending||next>t)return;
   const list=[];
   for(const [pid,p] of live){
-   const o=p?.pirate?.object;
-   if(o?.visible&&camera&&camera.position.distanceToSquared(o.position)<=far2&&NET.test(pid)&&pid!==id)list.push(pid);
+   if(closeTo(p?.pirate?.object,camera)&&NET.test(pid)&&pid!==id)list.push(pid);
    if(list.length>=8)break;
   }
-  // Guests with nobody nearby have nothing to check once the sign-out clear is sent.
   if(!w&&!list.length&&!asked.length&&next!==-Infinity){next=t+30000;return;}
   asked=list;pending=true;next=t+30000;const e=epoch;
   return Promise.resolve().then(()=>call('nft_aura',{net_id:id,peers:list,...(selfVisible?{}:{showSelf:false})})).then(r=>{
    if(e!==epoch||!enabled()||wallet()!==w||room()!==region||net()!==id)return;
    if(!r?.ok){if(r?.status!==429&&selfVisible===(showSelf()!==false))next=now()+22000;return;}
    const when=now();
-   if(selfVisible===(showSelf()!==false))ownUntil=selfVisible&&r.holder===true&&w?when+ttl(r.selfTtl):0;
+   if(selfVisible===(showSelf()!==false)){
+    ownUntil=selfVisible&&r.holder===true&&w?when+ttl(r.selfTtl):0;
+    const state=signedProof(w,when);
+    if(ownUntil>when&&state!=='none'&&state!=='held')acceptProof?.(w,{nftChecked:true,nftHolder:true},when,ownUntil-when);
+   }
    remote=new Map(list.map(pid=>[pid,when+ttl(r.peers?.[pid])]));
   },()=>{}).finally(()=>{pending=false;});
  }
- function clear(){reset('');for(const s of ornaments.values())s.removeFromParent();ornaments.clear();material?.map?.dispose();material?.dispose();material=null;}
- function recheck(){ownUntil=0;next=-Infinity;epoch++;}
- return {tick,clear,recheck};
+ function clear(){
+  active=false;reset('');
+  for(const s of ornaments.values())s.removeFromParent();
+  ornaments.clear();localSprite?.removeFromParent();localSprite=null;localMat?.dispose();localMat=null;
+  screen?.removeFromParent();screen?.geometry.dispose();screen?.material.dispose();screen=null;
+  material?.map?.dispose();material?.dispose();material=null;
+ }
+ function recheck(){ownUntil=0;next=-Infinity;proofNext=0;epoch++;hideSelf();}
+ return {tick,presentSelf,clear,recheck};
 }

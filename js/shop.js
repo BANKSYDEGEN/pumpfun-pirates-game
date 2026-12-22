@@ -286,13 +286,18 @@ export function setRunLevels(lv = {}) {
   setLoadout(run.levels); if (ctx) { const p = ctx.getPlayer(); p.maxHp = 0; applyStats(p, shipStats(run)); p.hp = p.maxHp; ctx.rebuildShip?.(run.levels); if(ctx.game.state==='shop')render(); }
 }
 export const getRunLevels = () => ({ ...run.levels });
+// Read-only planner at the berth: no purchase, part, price or install calls.
+export function berthUpgradePreview(){
+  if(!ctx)return null;
+  return shipProgression(run,ctx.game.gold,{pvp:PVP(),statsOf:shipStats,costOf});
+}
 // [Emerly] boosts changed (gear equipped / bought, harbor <-> Battle Royale, the SWORD PIT): re-apply the stats, keep the hull's damage
 addEventListener('pfp-boosts', () => { if (!ctx) return; const p = ctx.getPlayer(); if (!p) return; const dead = !(p.hp > 0) || p.alive === false, lost = Math.max(0, (p.maxHp || 0) - (p.hp || 0)); applyStats(p, shipStats(run)); p.hp = dead ? 0 : Math.max(1, Math.min(p.maxHp, p.maxHp - lost)); if (ctx.game.state === 'shop') render(); });
 
 export function initShop(c) {
   ctx = c; setStatsSource((b) => applyBoosts(modeStats(run, PVP() ? PVP_HULL : null), b)); injectCss(); buildDom(); initSkinPreview(c.previewBase || {}); // [Emerly] boosts: the island shop's '2.20 s → 2.07 s' preview. [v164] FIX: v161 had put injectCss / buildDom / initSkinPreview inside this comment (no UPGRADE SHOP DOM)
   addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT') return;
+    if (e.target.tagName === 'INPUT' || document.querySelector('.ship-paint[open]')) return;
     if (isKey('shop', e.code)) toggle();
     else if (e.code === 'Escape' && ctx.game.state === 'shop') { e.stopImmediatePropagation(); close(); }
   }, true);

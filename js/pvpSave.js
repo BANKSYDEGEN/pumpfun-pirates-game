@@ -1,4 +1,4 @@
-import {COLLECTION_ROWS,collectionItem,collectionEligible,parseCollection,collectionFromCatalog,serverCollectionGear,adoptCollection,confirmedCollection,confirmedCollectionOwner,sanitizeCollectionGear} from './collectionAuthority.js';
+import {COLLECTION_ROWS,collectionItem,collectionEligible,parseCollection,collectionFromCatalog,serverCollectionGear,adoptCollection,confirmedCollection,confirmedCollectionOwner,sanitizeCollectionGear,rememberSignedAura,clearAuraProof} from './collectionAuthority.js';
 // PUMPFUN PIRATES · PvP progress saving.
 //   ALWAYS on this device (localStorage, automatic, no prompt; a new device starts at zero).
 //   OPTIONAL "Connect wallet to save": READ-ONLY wallet sign-in (signMessage of a plain-text message, NEVER a
@@ -63,7 +63,17 @@ export function cleanProfile(p) {
 const OWNER_DAY_KEY = 'pfp_owner_daily_v1', indyDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Indiana/Indianapolis' }).format(new Date());
 export async function holderStatus({rescan=false}={}) { const s = session(); await ownerReady;
   if (!s && ownerAll) return { holder: true, claimed: ls.get(OWNER_DAY_KEY) === indyDay(), daily: HOLDER_DAILY_GOLD, owner: true };
-  if (!s) return { holder: false }; try { return await api('holder', { token: s.token, ...(rescan?{rescan:true}:{}) }); } catch (e) { if(rescan)throw e;return { holder: false }; } }
+  if(!s)return {holder:false};
+  try{
+    const r=await api('holder', { token: s.token, ...(rescan?{rescan:true}:{}) });
+    if(session()?.token===s.token)rememberSignedAura(s.wallet,r);
+    return r;
+  }catch(e){
+    if(rescan)throw e;
+    if(session()?.token===s.token)rememberSignedAura(s.wallet,{nftChecked:false});
+    return {holder:false};
+  }
+}
 export async function holderClaim() { const s = session();
   if (!s && ownerAll) { const d = indyDay(); if (ls.get(OWNER_DAY_KEY) === d) { const e = new Error('already claimed today'); e.status = 409; throw e; }
     ls.set(OWNER_DAY_KEY, d); return { ok: true, gold: HOLDER_DAILY_GOLD, day: d, owner: true }; } if (!s) throw new Error('connect a wallet first'); return api('holder_claim', { token: s.token }); }
@@ -722,6 +732,7 @@ function invalidateProgress() {
 }
 function signalProgressIdentityChange() {
   invalidateProgress();
+  clearAuraProof();
   try { dispatchEvent(new Event('pfp-xp-identity')); } catch {}
 }
 function signalProgressRefresh() {

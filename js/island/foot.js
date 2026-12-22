@@ -778,6 +778,11 @@ if (PV2) {
     Hg[q]=TavernSite.ground(lx,lz,Hg[q]);
   }
 }
+// Close the low sand pocket on the landward half of the lighthouse fork.
+if(COASTM && PV2)for(const lx of [102,106])for(const lz of [-4,0]){
+  const [x,z]=CO.t2w(lx,lz);
+  Hg[IDX(Math.round((x-X0)/G),Math.round((z-Z0)/G))]=CO.moleJoinY(lx,PV.bwY(100));
+}
 // The walk, the ground mesh, lights and foliage now all sample this bed.
 const WALK_ORIGINAL = COASTM && RB_ON && RBB_ON ? gradeWalks({
   crimson:CRIMSON_WALK, doubloon:TRAILS.B, wharf:EAST_SPUR,
@@ -855,6 +860,15 @@ function surveyHeight(x,z){
   return row(j)*(1-v)+row(j+1)*v;
 }
 export function H(x, z) {
+  // Walk the real stair flight profile, without overriding saved build edits.
+  if(COASTM && x>=-644.001 && x<=-635.999 && z>=31.999 && z<=84.001) {
+    const i=Math.floor((x-X0)/G),j=Math.floor((z-Z0)/G);
+    if(!DELTA.has(IDX(i,j))&&!DELTA.has(IDX(i+1,j))&&!DELTA.has(IDX(i,j+1))&&!DELTA.has(IDX(i+1,j+1)))
+      return BT.rampY(z+90);
+  }
+  return gridHeight(x,z);
+}
+function gridHeight(x,z){
   const fx = Math.min(NX - 1e-3, Math.max(0, (x - X0) / G)), fz = Math.min(NZ - 1e-3, Math.max(0, (z - Z0) / G)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
   return (Hg[IDX(i, j)] * (1 - u) + Hg[IDX(i + 1, j)] * u) * (1 - v) + (Hg[IDX(i, j + 1)] * (1 - u) + Hg[IDX(i + 1, j + 1)] * u) * v;
 }
@@ -1131,7 +1145,7 @@ export function chunkGeo(ci, cj, step) {
     const x = X0 + i * G, z = Z0 + j * G, index = pos.length / 3;
     if(key!==null)urbanVertices.set(key,index);
     const ii = Math.round(i), jj = Math.round(j);
-    let y = override ?? ((Math.abs(i - ii) < 1e-9 && Math.abs(j - jj) < 1e-9) ? Hg[IDX(ii, jj)] : H(x, z));
+    let y = override ?? ((Math.abs(i - ii) < 1e-9 && Math.abs(j - jj) < 1e-9) ? Hg[IDX(ii, jj)] : gridHeight(x, z));
     { const t = worldToTown(x, z);
       // Keep subdivision vertices on the same already-graded shoulder as H().
       // A second plaza-floor cut here would recreate the side dip on Low.
@@ -1217,8 +1231,9 @@ export function chunkGeo(ci, cj, step) {
   // On compact and ship views a coarse triangle from the steep battery
   // parapet can cut through the tavern. Use the existing stitched tile path.
   const landingTiles=LANDING_ON&&fine>=2&&overlaps(GILLY_BOUNDS);
+  const hillTiles=COASTM && fine>=2 && overlaps(BT.HILL_BOUNDS);
   const tavernTiles=PV2 && fine>=2 && overlaps(TAVERN_LOT);
-  const lipN = summitFar || skullFar || eastFar || ((tavernTiles||landingTiles) && fine>=4) ? fine : !landingTiles && !tavernTiles && !lips.length && !skullTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
+  const lipN = summitFar || skullFar || eastFar || ((hillTiles||tavernTiles||landingTiles) && fine>=4) ? fine : !hillTiles && !landingTiles && !tavernTiles && !lips.length && !skullTrace && !wfTrace && !crimsonNear && !yellowNear && !townAdaptive ? 0 : fine === 2 ? 4 : fine === 1 ? 2 : 0;
   // Include the adjoining stitched tiles just outside the 9 m plank lip.
   // Otherwise an 8 m shoulder chord can lift one corner off the sand.
   const crimsonTile=(a,b)=>crimsonNear && a>=0 && b>=0 && a<nx-1 && b<nz-1 &&
@@ -1228,6 +1243,7 @@ export function chunkGeo(ci, cj, step) {
   const legacyLip = (a, b) => {
     if (!lipN || a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return false;
     const x = X0 + (i0 + a * fine) * G, z = Z0 + (j0 + b * fine) * G;
+    if(hillTiles && farTile(x,z,BT.HILL_BOUNDS))return true;
     if(landingTiles && farTile(x,z,GILLY_BOUNDS))return true;
     if(tavernTiles && farTile(x,z,TAVERN_LOT))return true;
     if(eastFar)return farTile(x,z,eastLanding);
@@ -3064,7 +3080,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const coast = COASTM ? buildCoast(atlas.R, low, F, decorHulls, fishStreamOn).build(MATS, OUT) : null; if (coast) { coast.name = 'foot_coast'; root.add(coast); }
   const tradeRow=coast && PV2 && TRADE_ROW_ON ? createTradeRow(root,low,PV.STREET_Y) : null;
   const fishStream=coast && fishStreamOn ? createFishMarketStream(coast,low,PV.FISH_MARKET.lx,PV.FISH_MARKET.lz,PV.STREET_Y) : null;
-  const battery = coast ? BT.createGuns(root, MATS, OUT, low) : null; // [Timothy] the headland battery's 6 playable guns (4 draw calls)
+  const battery = coast ? BT.createGuns(root, MATS, OUT, low) : null; // [Timothy] the headland battery's 6 playable guns (two moving batches)
   if (coast && PLAZA_V2_SIGNS) { const sg = PV.buildPlazaSigns(PLAZA_V2_SIGNS); if (sg) root.add(sg); const sh = PV.buildBerthPreview(); if (sh) root.add(sh); } // [Timothy] v2 sign labels (1 draw call)
   if (coast && PLAZA_V2_SIGNS && PV.buildVillagePools) { const vp = PV.buildVillagePools(); if (vp) root.add(vp); } if (coast && PV.buildVillageArt) { const va = PV.buildVillageArt(MATS, OUT, { low, sync: typeof location !== "undefined" && /[?&]villagesync=1/.test(location.search) }); if (va) { root.add(va.group); va.done.then(g => { globalThis.__villageArt = g.userData.build; }); } }   // [village-opt] village art + near-only interiors, built in time slices after the coast // [post-village v3] painted light pools
   if (coast && PLAZA_V2_SIGNS) { const ps = PV.buildPlazaShops((x,z) => streetGravelY(...worldToTown(x,z))); if (ps) root.add(ps); } // [Timothy] Blender storefront models (plazaShops.js; null = blockout shells)

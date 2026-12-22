@@ -1,4 +1,5 @@
-import {collectionRows,collectionItem,collectionEligible,parseCollection,canShowPersonalAura,showAdminOwnAura,setAdminOwnAura} from './collectionAuthority.js';
+import {collectionRows,collectionItem,collectionEligible,parseCollection,canShowPersonalAura,AURA_COLORS,auraPreference,auraProof,setAuraPreference} from './collectionAuthority.js';
+import { walletSession } from './pvpSave.js';
 import { PILLY_ENABLED } from './features.js';
 import { createPetCounter } from './parrotView.js';
 import { parrotPreviewEl, isFlyingParrot, releaseParrotPreviews } from './parrotFlight.js';
@@ -74,6 +75,7 @@ export function mockProvider(seed = {}) {
 }
 
 let provider = null, state = null, open = false, view = { vendor: 'shop', tab: 'skins', slot: 'hat', sel: null }, root = null, skinMod = null;
+let paintUI = null;
 let previewStop = null, gridKey = '', filterText = '', filterMode = 'all', newPreview = null;
 const stopPreview = () => { previewStop?.(); previewStop = null; };
 let shopVisit = 0, petFailed = false, petBalance = null, petCounter = null;
@@ -219,9 +221,13 @@ function build() {
   root.innerHTML = `<div class="ishop-panel">
     <div class="ishop-awning" aria-hidden="true"></div>
     <header class="ishop-head"><div class="ishop-title"><b></b><small></small></div><div class="ishop-purse" aria-live="polite"></div><button class="ishop-x faq-x" type="button" aria-label="Close shop">✕</button></header>
-    <div class="ishop-self-aura" hidden><button type="button" class="ishop-act ghost" aria-pressed="true">MY GOLD AURA: ON</button><small>Only affects your pirate. Requires a verified NFT in your linked wallet.</small></div>
+    <div class="ishop-self-aura" hidden>
+      <button type="button" class="ishop-act ghost" aria-pressed="true">MY AURA: ON</button>
+      <label class="ishop-aura-color" hidden>AURA COLOR <select aria-label="Aura color"></select></label>
+      <small role="status"></small>
+    </div>
     <nav class="ishop-tabs" role="tablist"></nav><div class="ishop-chips" role="tablist" aria-label="Gear"></div><div class="ishop-subchips" role="tablist" aria-label="Accessories" hidden></div>
-    <div class="ishop-body"><aside class="ishop-detail" aria-live="polite"></aside><div class="ishop-browse"><div class="ishop-toolbar"><div class="ishop-count" role="status"></div><input class="ishop-search" type="search" placeholder="Find in category…" aria-label="Search this category"><select class="ishop-filter" aria-label="Show items"><option value="all">All</option><option value="owned">Owned</option><option value="available">Can buy</option><option value="locked">Locked</option></select><button type="button" class="ishop-new" hidden>NEW COLLECTION · PREVIEW</button></div><div class="ishop-grid"></div><p class="ishop-empty" role="status" hidden></p></div></div>
+    <div class="ishop-body"><aside class="ishop-detail" aria-live="polite"></aside><div class="ishop-browse"><div class="ishop-toolbar"><div class="ishop-count" role="status"></div><input class="ishop-search" type="search" placeholder="Find in category…" aria-label="Search this category"><select class="ishop-filter" aria-label="Show items"><option value="all">All</option><option value="owned">Owned</option><option value="available">Can buy</option><option value="locked">Locked</option></select><button type="button" class="ishop-paint ishop-act ghost" hidden>Design a skin</button><button type="button" class="ishop-new" hidden>NEW COLLECTION · PREVIEW</button></div><div class="ishop-grid"></div><p class="ishop-empty" role="status" hidden></p></div></div>
     <div class="ishop-actbar" aria-live="polite"></div>
     <footer class="ishop-foot"></footer>
     <div class="ishop-confirm hidden" role="alertdialog" aria-modal="true"><div class="ishop-cbox"></div></div></div>`;
@@ -230,7 +236,16 @@ function build() {
   for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }); // like #pvp-menu: taps on the shop never steer / fire
   $('.ishop-x', root).onclick = closeShop;
   $('.ishop-search', root).addEventListener('input', e => { filterText = e.target.value; filterCards(); });
+  addEventListener('pfp-aura-proof',()=>{if(open)renderPersonalAura();});
   $('.ishop-filter', root).onchange = e => { filterMode = e.target.value; filterCards(); };
+  $('.ishop-paint', root).onclick = async (e) => {
+    const trigger=e.currentTarget, visit=shopVisit;
+    try {
+      const mod=await import('./shipPaintDialog.js');
+      if(!open||visit!==shopVisit||view.tab!=='skins')return;
+      paintUI=mod;mod.openShipPaint(trigger);
+    } catch { if(open&&visit===shopVisit)toast('The design bench could not open.'); }
+  };
   $('.ishop-new',root).onclick = async () => {
     const visit = shopVisit;
     try {
@@ -240,19 +255,36 @@ function build() {
       await mod.openNewWardrobePreview({parent:root, context: ['wardrobe','crew'].includes(view.vendor) ? view.vendor : view.tab === 'wardrobe' ? 'wardrobe' : view.vendor});
     } catch { if (open && visit === shopVisit) toast('Collection previews are not ready yet'); }
   };
-  addEventListener('keydown', (e) => { if (open && e.key === 'Escape' && !document.querySelector('.pfp-hatcolor, #new-wardrobe-preview')) { // [Timothy] a colour picker on top closes itself first
+  addEventListener('keydown', (e) => { if (open && e.key === 'Escape' && !document.querySelector('.pfp-hatcolor, #new-wardrobe-preview, .ship-paint[open]')) { // [Timothy] a colour picker on top closes itself first
     e.stopPropagation(); if (!$('.ishop-confirm', root).classList.contains('hidden')) hideConfirm(); else closeShop(); } }, true);
 }
 // Personal visual opt-out only, independent of the global admin World panel.
 function renderPersonalAura(){
  const row=$('.ishop-self-aura',root), b=$('button',row);
- const eligible=canShowPersonalAura(view.vendor,state);
- row.hidden=!eligible;
- if(!eligible){b.onclick=null;return;}
- const shown=showAdminOwnAura(true);
- b.textContent='MY GOLD AURA: '+(shown?'ON':'OFF');
- b.setAttribute('aria-pressed',String(shown));
- b.onclick=()=>{if(canShowPersonalAura(view.vendor,state)&&setAdminOwnAura(!showAdminOwnAura(true),true))renderPersonalAura();};
+ const wallet=walletSession()?.wallet||'', status=auraProof(wallet), verified=status==='held';
+ const owner=state?.source==='live'&&state.owner===true;
+ row.hidden=!canShowPersonalAura(view.vendor,state,verified);
+ const select=$('select',row), label=$('label',row), note=$('small',row);
+ if(row.hidden){b.onclick=select.onchange=null;return;}
+ const pref=auraPreference(wallet,{owner});
+ b.textContent='MY AURA: '+(pref.on?'ON':'OFF');
+ b.setAttribute('aria-pressed',String(pref.on));b.disabled=!verified&&!owner;
+ label.hidden=!verified;
+ if(!select.options.length) for(const [id,p] of Object.entries(AURA_COLORS)){
+   select.add(new Option(p.label,id));
+ }
+ select.value=pref.color;
+ const apply=patch=>{
+   if((walletSession()?.wallet||'')!==wallet)return;
+   if(setAuraPreference(wallet,patch,{owner:state?.source==='live'&&state.owner===true,verified:auraProof(wallet)==='held'}))renderPersonalAura();
+ };
+ b.onclick=()=>apply({on:!pref.on});
+ select.onchange=()=>apply({color:select.value});
+ note.textContent=verified?'Color is saved on this device. Other players see default gold.'
+   :status==='unlinked'?'Link a wallet with a Pirate NFT to show your aura.'
+   :status==='none'?'No Pirate NFT found in your linked wallet. Rescan Wallet after adding one.'
+   :status==='unavailable'?'NFT check unavailable. Try Rescan Wallet from your profile.'
+   :'Checking your linked wallet for a Pirate NFT…';
 }
 function render() {
   const V = VENDORS[view.vendor] || VENDORS.shop;
@@ -263,6 +295,7 @@ function render() {
   $('.ishop-purse', root).innerHTML = `<i class="coin"></i>${state ? (state.owner ? 'OWNER · ' : '') + fmtGold(state.gold) : '—'}`;
   for (const sel of ['.ishop-detail', '.ishop-actbar', '.ishop-foot']) $(sel, root).hidden = false;
   $('.ishop-toolbar',root).hidden = !!V.pets || view.tab === 'muskupg';
+  $('.ishop-paint',root).hidden=view.tab!=='skins';
   $('.ishop-empty',root).hidden = true;
   if (V.pets) return renderPetStore();
   disposePetCounter();
@@ -376,8 +409,8 @@ function renderMuskUpg() {
   if(!cards.some(c=>c.key===view.sel)) view.sel = cards[0]?.key;
   const x = cards.find(c => c.key === view.sel);
   grid.scrollTop=prevScroll;
-  det.innerHTML = `<h3>MUSKET UPGRADES</h3><p class="muted">Reload ${lv.reload}/3 · Range ${lv.range}/3 · Accuracy ${lv.acc}/3${skinOn ? ' · ✨ GILDED skin on' : ''}</p><p class="muted">Damage never changes (5-6 hits = KO). Your musket's rank caps the tiers that apply: common ${RANK_CAP.common} · rare ${RANK_CAP.rare} · epic+ ${RANK_CAP.epic}.</p>` +
-    (x ? `<p><b>${esc(x.kind === 'acc' ? x.it.name : x.t.name + ' ' + 'I'.repeat(x.n))}</b> · ${esc(x.kind === 'acc' ? (GUN_ACC.find(a => a.slot === x.it.acc)?.fx || '') + ' · goes in your INVENTORY, fit it on the EQUIPPED musket' : x.t.fmt(x.t.mul[x.n - 1]))}</p>${st(x) === 'buy' ? `<button type="button" class="ishop-act big" data-mb>${state.owner ? 'GET · FREE' : 'BUY · ' + fmtGold(x.price)}</button>` : ''}` : '<p class="muted">pick an upgrade or accessory</p>');
+  det.innerHTML = `<h3>MUSKET UPGRADES</h3><p class="muted">Reload ${lv.reload}/3 · Range ${lv.range}/3 · Accuracy ${lv.acc}/3${skinOn ? ' · ✨ GILDED skin on' : ''}</p><p class="muted">These shop tiers don’t add damage. Your musket’s rank caps the tiers that apply: common ${RANK_CAP.common} · rare ${RANK_CAP.rare} · epic+ ${RANK_CAP.epic}.</p>` +
+    (x ? `<p><b>${esc(x.kind === 'acc' ? x.it.name : x.t.name + ' ' + 'I'.repeat(x.n))}</b> · ${esc(x.kind === 'acc' ? (GUN_ACC.find(a => a.slot === x.it.acc)?.fx || '') + ' · Fit on the equipped musket from Inventory. Appearance styles shown there do not change this effect.' : x.t.fmt(x.t.mul[x.n - 1]))}</p>${st(x) === 'buy' ? `<button type="button" class="ishop-act big" data-mb>${state.owner ? 'GET · FREE' : 'BUY · ' + fmtGold(x.price)}</button>` : ''}` : '<p class="muted">pick an upgrade or accessory</p>');
   const b = $('[data-mb]', det); if (b) b.onclick = async () => { b.disabled = true; b.textContent = '…';
     const r = x.kind === 'acc' ? await provider.buyAcc?.(x.key) : await provider.buy('gear', x.key); if (r?.state) state = r.state;
     if (!r?.ok) toast(String(({ 'not enough gold': 'not enough Booty', 'not enough Booty': 'not enough Booty' }[r?.error] || r?.error || 'could not buy')).toUpperCase()); else toast(x.kind === 'acc' ? `${x.it.name} · IN YOUR INVENTORY` : 'UPGRADED'); renderMuskUpg(); };
@@ -517,7 +550,7 @@ export async function openShop(opts = {}) {
   return true;
 }
 export function closeShop() {
-  if (!open) return; shopVisit++; petBalance = null; disposePetCounter(); newPreview?.closeNewWardrobePreview?.(); newPreview = null; stopPreview(); releaseParrotPreviews(root); open = false; root.classList.add('hidden'); hideConfirm(); document.documentElement.classList.remove('shop-open');
+  if (!open) return; paintUI?.closeShipPaint(); shopVisit++; petBalance = null; disposePetCounter(); newPreview?.closeNewWardrobePreview?.(); newPreview = null; stopPreview(); releaseParrotPreviews(root); open = false; root.classList.add('hidden'); hideConfirm(); document.documentElement.classList.remove('shop-open');
   releaseGearPreviews();
   if (skinMod) try { import('./skinPreview.js').then(m => m.pausePreviews?.()); } catch {}
   try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: false } })); } catch {}

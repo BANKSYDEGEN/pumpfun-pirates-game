@@ -1,6 +1,7 @@
 import {createKeeper} from '../island/areas/mossbeard.js'
 // One near-field mission character at a time, sharing Silas Wick's rig loader and fallback.
 const styles={
+ foreman:['foreman','Dock foreman','Cargo watch',0x4e6540,'bandana','beard_forked',4],
  seal:['boone','Boone','Berth master',0x702436,'tricorn','beard_forked',3],
  echo:['tallow','Tallow','Cave runner',0x1d5e5a,'bandana','beard_forked',5],
  lookout:['pip','Pip','Red Rook lookout',0x204071,'bicorne',null,2]

@@ -10,6 +10,8 @@
 // Pure (no three.js): unit-tested in tests/weaponSync.test.mjs. &wsync=0 = kill switch (nothing sent, peers' 'wl' ignored, plain holsters).
 import { RANKS, gunAccBits, muskGilded } from '../musketUpgrades.js';
 
+import { activeFittingArt } from '../musketFittingArt.js';
+
 export const WL_MAX = 511;
 export const wsyncOn = (s = typeof location !== 'undefined' ? location.search : '') => !/[?&]wsync=0(&|$)/.test(s || '');
 const rk = (r) => { const i = RANKS.indexOf(r); return i > 0 ? i : 0; };
@@ -39,7 +41,20 @@ export function localWireLook() {
   const W = typeof window !== 'undefined' ? window.PFP_WEAPON_RARITY : null;
   return rk(W?.sword) | rk(W?.musket) << 2 | gunAccBits() << 4 | (muskGilded() ? 256 : 0);
 }
-export const localWeaponLook = () => decodeWeaponLook(localWireLook());
+// Keep local styling out of the nine-bit wire payload and shared decode cache.
+let lastLook,lastArt,localStyled;
+export function localWeaponLook() {
+  const look=decodeWeaponLook(localWireLook()), art=activeFittingArt();
+  if(!look.accBits)return look;
+  if(look!==lastLook||art!==lastArt){
+    lastLook=look;lastArt=art;
+    const styles=Object.entries(art).filter(([slot])=>look.acc[slot]);
+    localStyled=styles.length
+      ? Object.freeze({...look,mu:look.mu+'|'+styles.map(([s,id])=>s+':'+id).join('|'),acc:Object.freeze({...look.acc,styles:Object.freeze(Object.fromEntries(styles))})})
+      :look;
+  }
+  return localStyled;
+}
 
 /** where a pirate's look lives: obj.userData.wlook on its root (js/onfoot/net.js per peer, battle.js dress for you); carryWeapons.js reads it */
 export function setObjLook(obj, look) { if (obj?.userData) obj.userData.wlook = look || COMMON_LOOK; return obj; }

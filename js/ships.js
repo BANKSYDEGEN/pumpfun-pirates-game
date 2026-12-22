@@ -1,3 +1,4 @@
+import { clearStandardShipPaint } from './shipPaintLocal.js';
 import {spareBoardingGunSlot} from './boardingGunSlot.js';
 import { cutDeck } from './shipAccess.js';
 // Procedural hulls, deck structures, canvas and rigging.
@@ -1105,6 +1106,11 @@ export function* buildShipSteps(opts, work) {
   // (merged into the same crew mesh, visual only; player ships add theirs from js/upgradeVisuals.js with SPYGLASS)
   if (opts.lookout && nestAt && crewLodOf(body)) addLookout(ship, body, { mergedCrew: !!opts.mergedCrew, at: { x: 0, y: nestAt.y + 0.3, z: nestAt.z }, r: 0.5, size: boss ? 1.0 : 0.9, aiPilly: !!opts.aiPilly });
   if (SCHEME_OUTFIT[scheme]) dressCrew(body, opts.outfit || SCHEME_OUTFIT[scheme]); // [v97] enemy crews in enemy colours
+  // Map identity survives material clones, rig animation and local mesh merges.
+  // Only standard kit colours are tagged; no material/texture is changed here.
+  if (scheme==='player'&&!boss) ship.userData.defaultPaintMaps=Object.fromEntries(
+    [[K.hull,'hull'],[K.upper,'upper'],[K.gold,'trim'],[K.goldK,'trim'],[K.sail,'sails'],[K.sailBack,'sails']]
+      .filter(([m])=>m?.map).map(([m,role])=>[m.map.uuid,role]));
   ship.userData.buildOpts = opts; ship.userData.gunGap = Math.min(0.07, 0.5 / Math.max(1, cannonsPerSide));
   if (ship.userData.crew?.uGap) ship.userData.crew.uGap.value = ship.userData.gunGap;
   ship.userData.jibPts = jibPts; ship.userData.figure = figInfo; ship.userData.kitMats = ART ? { lid: K.lid, band2: K.band2, upper: K.upper, gold: K.gold, winArt: K.winArt, hull: K.hull, deck: K.deck } : null; ship.userData.anchors = anchors; ship.userData.hullDress = hullDress; ship.userData.hullLegacy = hullLegacy; ship.userData.art = art;
@@ -1161,4 +1167,4 @@ export function flagMats(map) {
   return _flagMats.get(map);
 }
 // free a removed ship's GPU geometry (materials/textures are shared per scheme and kept)
-export function disposeShip(ship) { releaseShadowProxies(ship); ship.traverse(o => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); if (typeof o.userData.dispose === 'function') try { o.userData.dispose(); } catch {} }); unmarkLocalIn(ship); } // [shop-exit-crash] + its shadow proxies + its captain figure (js/pirates.js LIVE / local-gear lists held the whole old ship)
+export function disposeShip(ship) { clearStandardShipPaint(ship); releaseShadowProxies(ship); ship.traverse(o => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); if (typeof o.userData.dispose === 'function') try { o.userData.dispose(); } catch {} }); unmarkLocalIn(ship); } // [shop-exit-crash] + its shadow proxies + its captain figure (js/pirates.js LIVE / local-gear lists held the whole old ship)

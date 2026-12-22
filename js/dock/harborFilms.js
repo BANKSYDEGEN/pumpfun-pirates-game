@@ -3,15 +3,16 @@ import {movieParts,unloadMovie} from './voyageMedia.js'
 import {beacons} from './lights.js'
 
 // The opener is queued on arrival. Later cues are earned by objective changes.
-export const arrivalCue=(state,near)=>near&&state.at===0?'shirtA':null
+export const arrivalCue=(state,near)=>near&&state.at===0&&state.acceptedAt===0?'shirtA':null
 export function sceneFor(before,after,id){
  if(before===after)return null
  if(id==='lights'){
   const index=after.kit.work.findIndex((v,i)=>v===3&&before.kit.work[i]!==3)
   return index<0?null:beacons[index].key+'B'
  }
+ if(id==='hunt'&&!before.scouted&&after.scouted)return 'huntA'
  if(after.at===before.at)return null
- return ({shirt:'shirtB',wages:'wagesB',brew:'brewB',delivery:'deliveryB',blade:'bladeB',pit:'pitB',run:'runA',cave:'runB',brief:'bossA',boss:'bossB',
+ return ({shirt:'shirtB',wages:'wagesB',brew:'brewB',delivery:'deliveryB',blade:'bladeB',pit:'pitB',run:'runA',cave:'runB',gun:'gunB',hunt:'huntB',refit:'refitB',brief:'bossA',boss:'bossB',
  map:'gillA',bell:'gillB',signal:'wickB',report:'lampsB',seal:'berthB',echo:'caveB',lookout:'shipA',splice:'shipB',
  steps:'cookA',supper:'cookB',stage:'musicA',reverse:'hillB',dispatch:'mealA',ribbon:'mealB'})[id]||null
 }
@@ -98,7 +99,7 @@ export function makeHarborFilms({ready,reset,position,notify,doc=document,win=wi
   if(!prep&&!active)return
   if(prep){queue.shift();persist()}
   finish()
-  try{notify(reason+' · Available in Chapter 1 films',2300)}catch{}
+  try{notify(reason+' · Chapter progress saved',2300)}catch{}
  }
  function begin(){
   if(!prep||!canPlay())return

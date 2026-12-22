@@ -1,3 +1,5 @@
+import { dressHeadland, lowerBraziers } from './batteryWorks.js';
+import { coat } from './courtFinish.js';
 import { TRADE_ROW_ON } from './tradeConfig.js';
 // [Timothy] PUMPFUN PIRATES plaza v2: the five STOREFRONTS as Blender-made models (BANKSY "make it in blender now, need quality put
 // detail into the shops"). Source: tools/plaza_blender/plaza_shops_blender.py -> assets/island/plaza_shops.glb (desktop: LOD0-2) and
@@ -266,6 +268,8 @@ export function loadBattery(low) {   // [cannon-hill] exported for tests/cannonH
       if (i === 1) dressBatteryPaving(s);
       dressBatteryBoulders(s, rocks); // preserve the current tint on untouched neighboring faces
       if (removed) s.setIndex(settled);
+      dressHeadland(s);
+      if(lv[j].g)lowerBraziers(lv[j].g);
     }
     BATTERY_KIT = { low, mat: solid, glow, lods, glows, carriage: merged('gun_carriage'), barrel: merged('gun_barrel'), flag,
       rocks: removed ? [] : rocks, retiredRocks: removed ? rocks : [] };
@@ -275,7 +279,7 @@ export function loadBattery(low) {   // [cannon-hill] exported for tests/cannonH
 export function buildBatteryStatic(pos, yaw) {
   const K = BATTERY_KIT; if (!K || !K.lods.length) return null;
   const lod = new THREE.LOD(); lod.name = 'battery_blender'; lod.position.copy(pos); lod.rotation.y = yaw;
-  K.lods.forEach((g, i) => { const m = new THREE.Mesh(g, K.mat); m.name = 'battery_static_lod' + i; m.castShadow = !K.low; m.receiveShadow = !K.low;
+  K.lods.forEach((g, i) => { const m = new THREE.Mesh(g, K.mat); coat(m,K.low,'fort'); m.name = 'battery_static_lod' + i; m.castShadow = !K.low; m.receiveShadow = !K.low;
     if (K.glows && K.glows[i]) { const gm = new THREE.Mesh(K.glows[i], K.glow); gm.name = 'battery_glow_lod' + i; m.add(gm); }   // [cannon-hill] brazier coals + lanterns
     lod.addLevel(m, i === 0 ? 0 : 90); });
   return lod;

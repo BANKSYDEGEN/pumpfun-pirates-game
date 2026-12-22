@@ -309,6 +309,22 @@ export function dockBoardLanding(D,W){
   return options.sort((a,b)=>a.distance-b.distance)[0]||null;
 }
 
+export const ROPE_BOTTOM_REACH=.68;
+export const ROPE_EXIT_OFFSET=.16;
+const priorRopeExit=.27;
+
+// Step off at the real bottom of the ropes. Keep the former, wider
+// landing if it is what puts both feet on an authored dock.
+export function ropeExitX(D,L,world){
+  const short=L.R.x+L.side*ROPE_EXIT_OFFSET,wide=L.R.x+L.side*priorRopeExit;
+  const [sx,,sz]=D.surface.global(short,0,L.R.z);
+  if(world.blocked?.(sx,sz))return wide;
+  const top=world.deckAt?.(sx,sz);
+  if(Number.isFinite(top))return short;
+  const [wx,,wz]=D.surface.global(wide,0,L.R.z);
+  return Number.isFinite(world.deckAt?.(wx,wz))?wide:short;
+}
+
 // Check the actual boarding mouth and travel intent. The standard generic
 // ladder radius alone would also catch somebody walking past an adjacent rail.
 export function ropeMouthReach(D,W,ladder,{dpad=false}={}){
@@ -317,7 +333,7 @@ export function ropeMouthReach(D,W,ladder,{dpad=false}={}){
   const mouth=D.mesh?.userData.walkInfo?.boardingBay;
   const lane=mouth?Math.min(.28,mouth.half-.15):.25;
   const inset=(L.x-x)*side;
-  if(Math.abs(z-L.z)>lane||inset<-.17||inset>.34||Math.abs(W.y-(F.y+L.y*F.scale))>.33*F.scale)return false;
+  if(Math.abs(z-L.z)>lane||inset<-.13||inset>.075||Math.abs(W.y-(F.y+L.y*F.scale))>.33*F.scale)return false;
   const theta=(W.camYaw??W.yaw??0)-F.yaw;
   if(Math.sin(theta)*side<.63)return false;
   const f=dpad?1:ladderAxis(W);
@@ -327,15 +343,29 @@ export function ropeMouthReach(D,W,ladder,{dpad=false}={}){
   return (Math.sin(theta)*f-Math.cos(theta)*lateral)*side/Math.hypot(f,lateral)>=.65;
 }
 
+// The feet can stop on the real deck edge. An intent held at that contact
+// starts the downward transfer; a brush past the bay never starts climbing.
+export function ropeContactHeld(D,ladder,dt){
+  if(!ladder){D.ropeContact=null;return false;}
+  const contact=D.ropeContact?.ladder===ladder?D.ropeContact:(D.ropeContact={ladder,held:0});
+  contact.held+=Math.min(.08,Math.max(0,dt));
+  if(contact.held<.18)return false;
+  D.ropeContact=null;return true;
+}
+export const canJumpOffRopeTop=(D,W)=>!!(D&&!D.visit&&!D.scope&&W?.ride?.canJumpOffTop?.());
+
 const easeRopeTurn=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 const yawDifference=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
-export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rope=false,faceCamera=false}={}){
+export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rope=false,faceCamera=false,jumpOffTop=false}={}){
   if(W.ride)return;
   const S=D.surface,F=D.frame,[x,z]=S.local(W.x,W.z);
   const path=[new T.Vector3(x,(W.y-F.y)/F.scale,z),...points.map(p=>new T.Vector3(p.x,p.y,p.z))];
   const lengths=path.slice(1).map((p,i)=>Math.max(.18,p.distanceTo(path[i])));
   const total=lengths.reduce((t,n)=>t+n,0);
   let pos=0;
+  const viaDeck=jumpOffTop&&manual&&down&&rope&&S.deck?.at(x,z,(W.y-F.y)/F.scale);
+  const launch=viaDeck?.stage==='deck'&&Math.abs(W.y-(F.y+viaDeck.y*F.scale))<.16
+    ?{x:W.x,y:F.y+viaDeck.y*F.scale,z:W.z,speed:W.speed}:null;
   const ud=obj.userData;
   const targetYaw=F.yaw+yaw, startYaw=W.yaw??targetYaw, startCam=W.camYaw??startYaw, lookAtMount=W.look;
   const dir=down&&!rope?-1:1;
@@ -367,6 +397,21 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
   };
   if(manual)W.ride.manualLadder=true;
   if(rope)W.ride.exteriorRope=true;
+  if(launch){
+    // During the first hand-reach, Jump wins. Replant at most 0.30 m on
+    // the same supported boards, never snap a climber up from the ladder.
+    const canJump=()=>pos*F.scale<=.30&&!W.rest&&!W.down;
+    W.ride.canJumpOffTop=canJump;
+    W.ride.jumpOffTop=()=>{
+      if(!canJump())return false;
+      clear();
+      Object.assign(W,launch,{air:false,vy:0,jumpQ:true,yaw:startYaw});
+      if(W.look===lookAtMount)W.camYaw=startCam;
+      if(W.body)Object.assign(W.body,{y:launch.y,last:launch.y,air:false,vy:0,off:0,climb:0});
+      S.layer(launch.y);
+      return true;
+    };
+  }
   return W.ride;
 }
 

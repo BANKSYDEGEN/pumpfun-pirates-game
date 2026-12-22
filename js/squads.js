@@ -1,5 +1,6 @@
 // PUMPFUN PIRATES · [v98] SQUADS (2v2) helpers: team making, team colours on a ship (sails + flag only, the hull keeps its
 // skin), the ring under a teammate. The round itself (host-run phases, spawns, win, gold) lives in js/pvp.js.
+import { clearStandardShipPaint } from './shipPaintLocal.js';
 import * as THREE from 'three';
 import { clothTexture } from './toon.js';
 import { sailMaterial, mirror, flagMats, makeSkullTexture } from './ships.js';
@@ -43,6 +44,7 @@ function teamKit(hex, skullImg) {
 // big main sail keeps a skull, in team colours).
 export function teamPaint(mesh, hex, { skullImg = null, mainImg = null } = {}) {
   const ud = mesh?.userData; if (!ud || ud.teamHex === hex) return;
+  if(ud.pfpLocalShip)clearStandardShipPaint(mesh);
   ud.teamHex = hex;
   const K = hex == null ? null : teamKit(hex, skullImg);
   const flagParts = new Set(ud.flag ? ud.flag.children : []);
@@ -60,6 +62,7 @@ export function teamPaint(mesh, hex, { skullImg = null, mainImg = null } = {}) {
     const main = mainImg && base.map?.image === mainImg;
     o.material = main ? (back ? K.mainBack : K.main) : (back ? K.sailBack : K.sail);
   });
+  if(ud.pfpLocalShip&&hex==null)dispatchEvent(new Event('pfp-ship-paint'));
 }
 // a soft ring on the water under a teammate's ship
 const ringGeo = new THREE.RingGeometry(0.86, 1, 48); ringGeo.rotateX(-Math.PI / 2);

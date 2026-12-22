@@ -23,6 +23,7 @@ import { createWakes } from './wake.js'; // [aaa water] Kelvin wake trails
 import { initKit } from './shipKit.js'; // [Timothy] Blender ship art kit
 import { attachCaptain, localCaptain, registerCaptainBuilder, setLocalCaptain } from './captainSlot.js'; // [Timothy v2] your captain pirate at the wheel
 import { setLocalSkin } from './pirateGear.js'; // [Timothy] shop clothes follow your ship skin
+import { applyStandardShipPaint, clearStandardShipPaint } from './shipPaintLocal.js';
 import { applyShipGear } from './shipGear.js'; // [Raul shop items 2] your shop FLAG + FIGUREHEAD on your ship
 import { buildCaptainV4, tickPirates } from './pirates.js'; // [v100] Raul's v4 pirates: you are the captain at your wheel + the on-foot pirate
 import { initCrewV4, V4 } from './crewV4.js'; import { pirateBodyLod } from './pirateGLB.js';
@@ -46,7 +47,7 @@ import { requestJoin, cancelJoin } from './joinQueue.js'; // [join-queue] title-
 import { QUALITY, WORLD_AFK_S } from './config.js';
 import { supportedGraphicsChoice, compactAdaptPlan, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.js'; // [phone-mode] t2514u: AUTO stays sharp; cheaper FX + adaptive res
 import { createWorldAfk, inMenuOrShop, showWorldAfkNote, clearWorldAfkNote, AFK_NOTE } from './worldAfk.js'; // [scale-afk] t2512u
-import { ownerAllSkins, shopCache, readDevice, loadEntryProfile } from './pvpSave.js';
+import { ownerAllSkins, shopCache, readDevice, loadEntryProfile, walletSession } from './pvpSave.js';
 import './tokenChip.js'; // title screen $SUNK CA chip + socials
 import './uiProfile.js'; import './accountUi.js'; import './easyAccount.js'; // [easy-account] PROFILE name + save-progress nudge // [v106] player accounts: name + password (PROFILE > ACCOUNT, home LOG IN) // [v103] PROFILE panel: tap / click the captain card (top left) (Timothy c3c09f1)
 // Score-card rendering is needed only at game over, not while loading the title/harbor.
@@ -528,10 +529,12 @@ const PLAYER_SHIP = { mainSailMap: sailTex, flagMap: flagTex, light: true, shado
 let pvp = null; // [pvp] PvP ARENA controller (js/pvp.js), loaded on first PVP tap; null = solo only
 // [t1716u] Waves/Daily wear whatever skin was chosen in Harbor (same partsOverride / look as BR). Never fall back to Waves-only pfp_skins_v1.
 const harborSkinObj = () => (pvp ? pvp.skinObj() : pvpSkin(harborEquippedSkinId()));
+function applyMyShipPaint(mesh) { return applyStandardShipPaint(mesh,walletSession()?.wallet,quality==='low'); }
 const shipOpts = () => ({ ...PLAYER_SHIP, skin: harborSkinObj(), pvp: true });
 function makePlayer() {
   const mesh = compileShip({}, shipOpts());
   attachCaptain(mesh, localCaptain()); applyShipGear(mesh, getLocalGear()); // [Raul shop items 2]
+  applyMyShipPaint(mesh);
   mesh.userData.pfpLocalShip = true; scene.add(mesh);
   return freshPlayer(mesh);
 }
@@ -546,6 +549,7 @@ await shipKitReady;
 function makeTitlePlayer() {
   const mesh = compileShip(titleLevels, shipOpts());
   attachCaptain(mesh, localCaptain()); applyShipGear(mesh, getLocalGear());
+  applyMyShipPaint(mesh);
   mesh.userData.pfpLocalShip = true;
   scene.add(mesh);
   return freshPlayer(mesh);
@@ -562,12 +566,19 @@ if (!V4?.ready) crewV4P.then(crew => {
   if (window.requestIdleCallback) window.requestIdleCallback(finish, { timeout: 900 });
   else requestAnimationFrame(finish);
 });
-addEventListener('pfp-gear', () => { try { if (!player?.mesh?.userData.harborModel) applyShipGear(player?.mesh, getLocalGear()); } catch {} }); // [Raul shop items 2] a flag / figurehead bought or swapped: at once
+addEventListener('pfp-gear', () => { try {
+  if (!player?.mesh?.userData.harborModel) {
+    clearStandardShipPaint(player?.mesh);
+    applyShipGear(player?.mesh, getLocalGear()); applyMyShipPaint(player?.mesh);
+  }
+} catch {} });
+addEventListener('pfp-ship-paint',e => { const applied=applyMyShipPaint(player?.mesh);if(e.detail&&typeof e.detail==='object')e.detail.applied=applied; });
+addEventListener('pfp-xp-identity',() => applyMyShipPaint(player?.mesh)); // [Raul shop items 2] a flag / figurehead bought or swapped: at once
 // [Raul] upgrade visuals: swap in a freshly compiled ship for new upgrade levels (same pose, old one freed)
 const PHONE_MQ = matchMedia('(max-width: 600px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape)');
 const PHONE_MQ_LAND = matchMedia('(orientation: landscape)');
 let camLow = false;
-function buildPlayerShip(levels) { const mesh = compileShip(levels, shipOpts()); attachCaptain(mesh, localCaptain()); applyShipGear(mesh, getLocalGear()); return mesh; } // [Raul shop items 2]
+function buildPlayerShip(levels) { const mesh = compileShip(levels, shipOpts()); attachCaptain(mesh, localCaptain()); applyShipGear(mesh, getLocalGear()); applyMyShipPaint(mesh); return mesh; } // [Raul shop items 2]
 // [v677] BANKSY "glitch where my ship loads twice": one local ship in the scene, ever. Any other mesh tagged as the
 // local player's ship (a rebuild / skin swap / restart that lost track of the previous mesh) is removed + freed.
 function dropStrayLocalShips(keep) {
@@ -1185,6 +1196,12 @@ $('pause-sound').onclick = () => $('btn-sound').click();
 $('pause-camera').onclick = () => { $('btn-cam').click(); if (!$('pause').classList.contains('hidden')) togglePause(); };
 $('pause-fullscreen').onclick = () => $('btn-full').click();
 $('btn-pause').onclick = togglePause; $('btn-resume').onclick = togglePause;
+{const b=$('btn-standard-ship-paint');if(b&&!ON_PORTAL){b.hidden=false;b.onclick=async()=>{
+  try{
+    const m=await import('./shipPaintDialog.js');
+    if(!$('pause').classList.contains('hidden'))m.openShipPaint(b);
+  }catch{b.title='The design bench could not open.';}
+};}}
 let settingsFocus = null;
 function setSettingsOpen(open) {
   const pane = $('pause'); if (!pane || open === !pane.classList.contains('hidden')) return;
@@ -1692,10 +1709,7 @@ function arrivalMark(name) {
   if (enteredAt != null) window.__pfpLoad[name] = Math.round(performance.now() - enteredAt);
 }
 let pvpModulePromise = null, pvpJoinPending = false;
-// Only the disconnected title can replay arbitrary scenes.
-import('./dock/voyageCinema.js').then(({installTheater})=>installTheater(
-  ()=>game.state==='title'&&!pvpJoinPending&&enteredAt==null&&game.mode!=='pvp'&&!document.getElementById('title')?.classList.contains('hidden')
-)).catch(err=>console.warn('Chapter films unavailable',err));
+// Chapter cinematics play through the active story, not the loading/title menu.
 function loadPvpModule() {
   if (!pvpModulePromise) {
     pvpModulePromise = import('./pvp.js').catch(error => { pvpModulePromise = null; throw error; });
@@ -2242,6 +2256,7 @@ function frame() {
   fogCull(); // [opt] skip >99.5% fogged static island meshes on both phone and PC (saves main + shadow draw calls)
   // Harbor is fully hidden behind the opaque cover until its mooring tick.
   if (!glLost && dockCover?.style.display !== 'flex') {
+    dock?.presentAura?.(camera,playerView.firstPerson||playerView.presenting);
     playerView.beforeDraw();
     underwaterLook.draw(underView, camera, dt, drawGameFrame);
     if(!playerView.presenting) underwaterLook.warm(dock?.getUnderwaterWarmup?.(), camera);
