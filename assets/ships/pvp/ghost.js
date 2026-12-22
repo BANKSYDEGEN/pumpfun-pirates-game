@@ -110,6 +110,7 @@ function mist(ud, low, F) {
   const m = _mistMat.clone(); m.uniforms.uT = wind.uTime; m.uniforms.uBox.value.set(ud.beam, ud.len, 0);
   F.uSpeed = m.uniforms.uSpeed; F.uAlive = m.uniforms.uAlive;
   const p = new THREE.Points(_mistGeo.get(n), m); p.frustumCulled = false; p.renderOrder = 4; p.userData.sharedGeo = true;
+  p.userData.dispose = () => { delete p.userData.dispose; m.dispose(); };
   return p;
 }
 let _hullMat = null, _ribMat = null;

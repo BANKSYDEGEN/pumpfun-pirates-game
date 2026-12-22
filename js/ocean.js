@@ -599,12 +599,14 @@ export function createOcean(quality, stormLook = false) {
         col += vec3(0.04,0.38,0.34) * sss * 0.85 * (1.0 - 0.42 * st);
         #endif
         // Bathymetry, not camera distance, controls reef colour, see-through clarity, and shore break.
-        float depth = 50.0;
+        float depth = 50.0, bedY = -30.0;
         bool hasCoast = false;
         if(uHarbor){
           vec2 uv = (uCoastUV*vec3(p,1.0)).xy;
           if(all(greaterThanEqual(uv,vec2(0.0))) && all(lessThanEqual(uv,vec2(1.0)))){
-            depth = max(0.0,vH+30.0-texture2D(uCoast,uv).r*70.0);
+            float coastHeight = texture2D(uCoast,uv).r*70.0;
+            depth = max(0.0,vH+30.0-coastHeight);
+            bedY = coastHeight-30.0;
             hasCoast = true;
           }
         }
@@ -1115,6 +1117,16 @@ ${low ? `        wash += (1.0-smoothstep(0.09,0.44,abs(depth-1.55+fn*0.65)))*bub
           fresh.rgb=mix(mix(fresh.rgb,foamCol,wake),uFogColor,fog);
           fresh.a=max(fresh.a,wake*.91);
           gl_FragColor=mix(gl_FragColor,fresh,flow);
+        }
+        // The exposed estuary shoulders are steep enough for a wave crest
+        // to cut a detached sheet through dry sand. Stop visually breaking
+        // water on the upper bank; keep the connected shoreline wash below.
+        if(hasCoast && reach.x>10. && reach.x<84. && abs(reach.y)>17. && abs(reach.y)<34. && bedY>.58){
+          float reachMargin=smoothstep(10.,23.,reach.x)*(1.-smoothstep(65.,84.,reach.x));
+          float bankMargin=smoothstep(17.,21.,abs(reach.y))*(1.-smoothstep(29.,34.,abs(reach.y)));
+          float dryBank=smoothstep(.58,1.18,bedY)*reachMargin*bankMargin;
+          if(dryBank>.995)discard;
+          gl_FragColor.a*=1.-dryBank;
         }
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

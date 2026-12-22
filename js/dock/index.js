@@ -121,6 +121,7 @@ const CSS = `
  padding:7px 13px;font:650 12px/1 system-ui,sans-serif;white-space:nowrap;letter-spacing:.065em}
 #dk-free-depth[hidden]{display:none}
 #dk-free-depth.drowning{color:#ffd4d4;border-color:#ff5c59;background:#5a1519ee}
+@media(max-width:390px){#dk-free-depth.drowning{width:max-content;white-space:normal;overflow-wrap:anywhere;text-align:center;line-height:1.2}}
 #dk-acts button{pointer-events:auto;font:26px 'Just Another Hand',cursive;letter-spacing:.05em;line-height:1;padding:10px 20px 7px;border-radius:14px;border:3px solid #ffcd77;background:rgba(22,22,22,.86);color:#ffcd77;cursor:pointer;white-space:nowrap;touch-action:none}
 #dk-acts button.primary{background:#fa0d0d;color:#fff;border-color:#ffcd77}
 #dk-acts button[disabled]{opacity:.75;background:rgba(22,22,22,.86);color:#ddd;border-color:#888}

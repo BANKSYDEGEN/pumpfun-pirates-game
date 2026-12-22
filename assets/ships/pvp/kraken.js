@@ -143,6 +143,7 @@ export function krakenPartsOverride(ship, ctx) {
   };
   eye.customProgramCacheKey = () => 'kraken-iris';
   const e = new THREE.Mesh(G.eyes, eye); e.userData.sharedGeo = true; ctx.add(e); flesh.userData.kraken = e.userData.kraken = true; ctx.ud.krakenFx = F;
+  e.userData.dispose = () => { delete e.userData.dispose; eye.dispose(); };
   signatureWake(ship, ctx, { c0: 0xe0a0ff, c1: 0x7a20ff, n: 44, size: 330, rise: 0.3 }); // bioluminescent wake
   liftRig(ctx, { lift: 0.5, sx: 1.1, sy: 1.2, sz: 1.1 });
 }

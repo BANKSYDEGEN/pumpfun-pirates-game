@@ -269,6 +269,7 @@ function trail(ud, quality) {
   const m = _trailMat.clone(); m.uniforms.uT = wind.uTime; // clone() copies uniforms: each ship owns uSpeed / uBox
   m.uniforms.uBox.value.set(ud.beam, ud.len * 0.9, -ud.len * 0.46);
   const p = new THREE.Points(_trailGeo.get(n), m); p.frustumCulled = false; p.userData.sharedGeo = true; p.userData.diamondTrail = true;
+  p.userData.dispose = () => { delete p.userData.dispose; m.dispose(); };
   p.onBeforeRender = () => trailSpeed(p, m.uniforms.uSpeed);
   return p;
 }
@@ -329,6 +330,7 @@ function flares(ud, quality) {
   }
   const m = _flareMat.clone(); m.uniforms.uT = wind.uTime; m.uniforms.uLen.value = len;
   const p = new THREE.Points(_flareGeo.get(key), m); p.frustumCulled = false; p.renderOrder = 3; p.userData.sharedGeo = true; p.userData.diamondFlare = true;
+  p.userData.dispose = () => { delete p.userData.dispose; m.dispose(); };
   p.onBeforeRender = (r) => { m.uniforms.uPR.value = r.getPixelRatio(); };
   return p;
 }
