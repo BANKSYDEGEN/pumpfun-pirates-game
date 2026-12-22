@@ -1,9 +1,9 @@
 // [Raul carry] BANKSY 12:02 PM (via Emerly): "if they have a sword item it's carried in their no hook hand & if they have a musket it is on
-// their back, make sure didn't overlap with jacket or cape". ON FOOT ONLY (ships draw nothing new: ship perf unchanged), v5 bodies, never crews.
+// their back, clear of the jacket and cape. Fitted for walking figures and the existing baked crew loadout.
 //  - idle sword: display the complete blade at the hip opposite the draw hand (players and crew).
 //  - musket: slung diagonally across the back (muzzle up over the RIGHT shoulder, away from the parrot on the left), rides the spine. Its
 //    distance off the back is measured from the displayed body and outfit along the candidate sling
-//    line, so every jacket and cape gets its own lift automatically (no table to keep in sync); re-measured when your items change.
+//    line. Refit after gear changes, with a small local clearance pass for moving capes.
 //  - in the SWORD PIT / MUSKET RANGE the arena dresses its own weapon in your hands: js/onfoot/battle.js calls carryArmed() and the carried
 //    copy hides (the musket "moves to the hands" while you aim / fire). No aim code is touched.
 //  - what you carry: gear.carrySword / gear.carryMusket (ids from js/onfoot/swords.js SWORD_IDS / MUSKET_IDS), synced to other players as
@@ -15,15 +15,14 @@ import { swordGeo, musketGeo, musketMuzzle, loadWeaponModels, SWORD_IDS, MUSKET_
 import { musketDisplay } from './onfoot/musketDisplay.js';
 import { toon } from './toon.js';
 import { carryHand, carryShows, holsterOn, holsterSide, swordHolstered } from './carryRules.js';
-import { TINTS } from './pirateGLB.js';
-import { weaponSections, fitSling, BINS } from './carryFit.js';
+import { weaponSections, displayedGunSpan, fitSling, BINS } from './carryFit.js';
 import { objLook, COMMON_LOOK, wsyncOn } from './onfoot/weaponLook.js';   // [weapon-sync] the pirate's rarity + attachments look
 import { decorateSword, decorateMusket, swordTint, musketTint } from './onfoot/weaponDecor.js';
 
 export const CARRY = {
   holster: { x: 0.38, y: 0.43, z: 0.18, tilt: 0.77, out: 0.15 },   // Exposed blade falls rearward, outside the sleeve and clear of the deck.
   sword: { at: 0.15, scale: 0.8, down: 0.95, out: 0.25 },       // grip along the forearm (world m), blade length scale, blade tilt down (rad) from the forearm's normal, and outwards
-  musket: { scale: 0.55, tilt: 0.85, y: 0.63, clear: 0.009, half: 0.028, maxTilt: 0.7 },   // world scale, sling angle from vertical (rad), centre height (of the bind height), clearance + half thickness (bind m)
+  musket: { scale: 0.55, tilt: 0.85, y: 0.63, clear: 0.009 },   // world scale, sling angle from vertical (rad), centre height (of the bind height), base clearance (bind m)
 };
 const HOLSTER_ON = holsterOn(typeof location !== 'undefined' ? location.search : '');   // &holster=0 = kill switch
 export const carryIds = { sword: SWORD_IDS, musket: MUSKET_IDS };
@@ -96,7 +95,7 @@ export function syncCarry(p, gear, body) {
   if (st.key === key) return; st.key = key; const low = p.lod === 'lo';
   if (sw || mu) loadWeaponModels(low, { sword: sw, musket: mu });
   if (st.sword) { st.sword.removeFromParent(); st.sword = null; st.swordBaseMat=null; }
-  if (st.musket) { st.musket.removeFromParent(); st.musket = null; }
+  if (st.musket) { st.musket.removeFromParent(); st.musket = null; st.cape=null; st.capeSling=null; }
   if (sw) { const fb = boneOf(body, 'forearm' + hand); if (fb) { const m = weaponMesh(swordGeo(sw), low, sw === 'blade_gold'); m.visible = false; m.userData.side = hand; m.userData.id = sw; fb.add(m); st.sword = m; st.swordBaseMat=m.material; st.swordPlaced = false; st.hand = fb; st.hip = boneOf(body, 'root'); st.holstered = false; st.holsterT = null; st.stowLowT = null; st.stowSlideT = null; st.stowPose = 0; st.stowBlend = false; st.handT = null; } }
   if (mu) { const sb = boneOf(body, 'spine'); if (sb) { const m = weaponMesh(musketGeo(mu), low, false); m.visible = false; m.userData.id = mu; sb.add(m); st.musket = m; st.sig = null; st.t = 0; } }
   st.swV = -1; st.muV = -1;   // [weapon-sync] fresh meshes: re-dress with the look on the next post
@@ -161,64 +160,6 @@ function blendHipSword(st,p,dt) {
     m.position.copy(t.p);m.quaternion.copy(t.q);st.stowBlend=false;
   }
 }
-// the musket on the back: bind space (y up, +z front) -> spine bone space (L = boneInverse * bindMatrix * D), lifted off whatever you wear
-const HAIR = TINTS.indexOf('hair'), HAIR_SQUASH = 0.45, HAIR_R2 = 0.03 * 0.03;
-// [Raul items redo] BANKSY via Emerly: the musket stood a hand off big / long hair (hers: ~20 cm off the back at the butt). Now (1) only hair right
-// under the gun counts (3 cm either side of it, was the 5 cm window that caught the middle of a big head of hair), (2) the line is the best fit
-// over all tilts (least total gap, never inside anything) instead of a line through two bins, (3) a big head of hair can lower the sling a
-// little and lay it flatter (up to 4 heights x 2 angles, the muzzle still over the shoulder) when that hugs the back better
-const SLING_DY = [0, -0.05, -0.1, -0.15], SLING_DT = [0, 0.22];
-// A wide bell must clear the coat without floating the entire stock off it.
-// Measure only the side facing the back, once per shared legendary geometry.
-const slingShapes = new WeakMap(), SLING_BINS = 12;
-function slingDepth(m) {
-  const muzzle = m.userData.forge?.muzzle?.[2] || musketMuzzle(m.userData.id).z;
-  const geo = m.getObjectByName('legendaryMusketOrn')?.geometry || (m.userData.display ? m.geometry : null);
-  if (!geo) return null;
-  let depths = slingShapes.get(geo);
-  if (!depths) {
-    depths = new Float32Array(SLING_BINS);
-    const p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const bin = Math.max(0, Math.min(SLING_BINS - 1, (SLING_BINS * p.getZ(i) / muzzle) | 0));
-      depths[bin] = Math.max(depths[bin], -p.getX(i));
-    }
-    slingShapes.set(geo, depths);
-  }
-  return depths;
-}
-function placeCrewMusket(st) {
-  const body = st.body, m = st.musket, sb = m.parent, sk = body.skeleton, bi = sk.boneInverses[sk.bones.indexOf(sb)]; if (!bi) return;
-  const g = body.geometry; if (!g.boundingBox) g.computeBoundingBox(); const H = g.boundingBox.max.y - g.boundingBox.min.y, C = CARRY.musket;
-  const s = C.scale * H / 1.75, len = musketMuzzle(m.userData.id).z * s, NB = SLING_BINS, depth = slingDepth(m), meshes = []; body.parent.traverse((o) => { if (o.isSkinnedMesh && !/^pet/.test(o.name) && !o.userData.carry) meshes.push(o); });
-  // [capes 2] long / big hair below the shoulders only counts at HAIR_SQUASH of its depth (the gun presses into the hanging hair instead of
-  // floating a hand off it); hair above the shoulders (the head) counts in full, so the muzzle never cuts into a head of hair
-  const ua = sk.bones.findIndex((b) => /upperarm/i.test(b.name)), ySh = ua >= 0 ? _m.copy(sk.boneInverses[ua]).invert().elements[13] : Infinity;
-  const tk = Array.from({ length: NB }, (_, k) => (k + 0.5) / NB);
-  // the back's furthest point (min z) in NB bins along a sling line, over the body + every item / gear mesh it wears (not pets, not the parrot)
-  const measure = (dir, butt) => { const zb = new Array(NB).fill(0);
-    for (const o of meshes) { const P = o.geometry.attributes.position, B = o.geometry.attributes.aBird, T = o === body ? o.geometry.attributes._tint : null; if (!P) continue;
-      for (let i = 0; i < P.count; i++) { if (B && B.getX(i) > 0.5) continue; let z = P.getZ(i); const hr = !!T && Math.round(T.getX(i)) === HAIR; if (hr && P.getY(i) < ySh) z *= HAIR_SQUASH; if (z > -0.02) continue;
-        const x = P.getX(i) - butt.x, y = P.getY(i) - butt.y, t = (x * dir.x + y * dir.y) / len; if (t < 0 || t > 1) continue;
-        const dx = x - dir.x * t * len, dy = y - dir.y * t * len; if (dx * dx + dy * dy > (hr ? HAIR_R2 : 0.0025)) continue; const k = Math.min(NB - 1, (t * NB) | 0); if (z < zb[k]) zb[k] = z; } }
-    const need = zb.map((z, k) => z - C.clear - (depth && z < 0 ? Math.max(C.half, depth[k] * s) : C.half)); need.hit = zb.map((z) => z < 0); return need; };
-  // the straight line just outside every bin with the least total gap (slopes within maxTilt)
-  const fit = (need) => { let best = null; for (let q = 0; q <= 24; q++) { const sl = (q / 12 - 1) * C.maxTilt * len; let z0 = Infinity; for (let k = 0; k < NB; k++) z0 = Math.min(z0, need[k] - sl * tk[k]);
-    let gap = 0, n = 0; for (let k = 0; k < NB; k++) if (need.hit[k]) { gap += need[k] - (z0 + sl * tk[k]); n++; } gap /= Math.max(1, n); if (!best || gap < best.gap - 1e-9) best = { z0, slope: sl, gap }; } return best; };   // the gap only where something is under the gun (not the air past the shoulder)
-  let pick = null;
-  sling: for (const dt of SLING_DT) for (const dy of SLING_DY) {
-    const tl = C.tilt + dt, dir = new THREE.Vector3(-Math.sin(tl), Math.cos(tl), 0), cy = g.boundingBox.min.y + (C.y + dy) * H, butt = new THREE.Vector3(0, cy, 0).addScaledVector(dir, -len / 2);
-    if ((dt || dy) && cy + dir.y * len / 2 < ySh + 0.06 * H) continue;   // the muzzle stays well over the shoulder
-    const f = fit(measure(dir, butt)), cost = f.gap + 0.006 * (dy ? 1 : 0) + 0.006 * (dt ? 1 : 0);   // the base sling wins unless the other clearly hugs better
-    if (!pick || cost < pick.cost) pick = { ...f, cost, dir, butt, dy, dt };
-    if (!pick.gap || (!dt && !dy && f.gap < 0.03)) break sling; }   // already snug (every bare / short-hair pirate): keep the base sling
-  const { dir, butt, slope, z0 } = pick;
-  const zMin = z0, dir3 = new THREE.Vector3(dir.x * len, dir.y * len, slope).normalize();
-  const Xg = new THREE.Vector3(0, 0, -1).addScaledVector(dir3, dir3.z).normalize(), Zg = dir3, Yg = new THREE.Vector3().crossVectors(Zg, Xg);
-  const D = new THREE.Matrix4().makeBasis(Xg, Yg, Zg).scale(_v.setScalar(s)); D.setPosition(butt.x, butt.y, z0);
-  _m.copy(bi).multiply(body.bindMatrix).multiply(D); _m.decompose(m.position, m.quaternion, m.scale);
-  st.zMin = zMin; st.sling = [+pick.gap.toFixed(3), pick.dy, pick.dt, +slope.toFixed(3)];
-}
 // Fit along the actual torso line, trying shoulder routes next to bulky
 // hair/capes without deliberately pushing through either.
 const SLING_TRIES=[[0,0,0],[.12,-.04,-.038],[-.12,-.03,-.034],[.15,-.075,.046],[-.08,-.07,.056],[.29,-.08,.025],[-.20,-.015,-.06],[.14,-.025,-.085],
@@ -229,11 +170,12 @@ function placeMusket(st) {
   const g=body.geometry;if(!g.boundingBox)g.computeBoundingBox();
   const bb=g.boundingBox,H=bb.max.y-bb.min.y,C=CARRY.musket,s=C.scale*H/1.75;
   const muzzle=m.userData.forge?.muzzle?.[2]||musketMuzzle(m.userData.id).z;
-  const len=muzzle*s,shape=weaponSections(m,'gun',0,muzzle),points=[];
+  const [lo,hi]=displayedGunSpan(m,muzzle),len=(hi-lo)*s,shape=weaponSections(m,'gun',lo,hi),points=[];
+  const cape=st.cape=body.parent.children.find(o=>o.visible&&o.isSkinnedMesh&&(o.userData.layer?.kind==='CAPE'||/^item_cape_/.test(o.name)));
   // Capture the displayed silhouette in the gun's own reference pose.
   // Long animated hair and fitted clothing no longer act like their bind
   // mesh sits in a different place from the body seen by the player.
-  sb.updateWorldMatrix(true,false);
+  if(cape)body.skeleton.bones[0]?.updateWorldMatrix(true,true);else sb.updateWorldMatrix(true,false);
   const ref=new THREE.Matrix4().copy(body.bindMatrix).invert().multiply(new THREE.Matrix4().copy(bi).invert())
     .multiply(new THREE.Matrix4().copy(sb.matrixWorld).invert());
   const model=new THREE.Matrix4(),p0=new THREE.Vector3();
@@ -242,11 +184,11 @@ function placeMusket(st) {
     if(o===body&&st.overlay?.visible)return;
     const P=o.geometry.attributes.position,B=o.geometry.attributes.aBird;
     if(!P)return;
-    o.updateWorldMatrix(true,false);model.copy(ref).multiply(o.matrixWorld);
+    o.updateMatrixWorld(true);model.copy(ref).multiply(o.matrixWorld);
     for(let i=0;i<P.count;i++){
-      if(P.getY(i)<bb.min.y+.23*H||P.getY(i)>bb.min.y+.98*H||(B&&B.getX(i)>.5))continue;
+      if((o!==cape&&(P.getY(i)<bb.min.y+.23*H||P.getY(i)>bb.min.y+.995*H))||(B&&B.getX(i)>.5))continue;
       (o.skeleton&&o.geometry.attributes.skinIndex&&o.geometry.attributes.skinWeight?o.getVertexPosition(i,p0):p0.fromBufferAttribute(P,i)).applyMatrix4(model);
-      if(p0.y<bb.min.y+.27*H||p0.y>bb.min.y+.96*H||p0.z>=-.016)continue;
+      if((o!==cape&&(p0.y<bb.min.y+.27*H||p0.y>bb.min.y+.99*H))||p0.z>=-.016)continue;
       points.push(p0.x,p0.y,p0.z);
     }
   });
@@ -260,9 +202,9 @@ function placeMusket(st) {
       const x=points[i]-butt.x,y=points[i+1]-butt.y,t=(x*dir.x+y*dir.y)/len;
       if(t<0||t>=1)continue;
       const k=Math.floor(t*BINS),profile=shape[k],cross=x*dir.y-y*dir.x;
-      const width=Math.max(.019,Math.abs(profile.z0===Infinity?0:profile.z0)*s,Math.abs(profile.z1===-Infinity?0:profile.z1)*s);
+      const width=sectionWidth(profile,s);
       if(Math.abs(cross)>width+.024)continue;
-      const toward=Math.max(.015,profile.x0===Infinity?0:-profile.x0*s);
+      const toward=sectionFront(profile,s);
       need[k]=Math.min(need[k],points[i+2]-C.clear-toward);
     }
     const f=fitSling(need,len,.24);if(!f)continue;
@@ -275,12 +217,57 @@ function placeMusket(st) {
     if(!pick||cost<pick.cost)pick={...f,cost,dir,butt,dy,dt};
     if(!dt&&!dy&&!dx&&f.gap<.015&&center>-.088*H&&muzzleY<bb.min.y+.675*H)break;
   }
-  if(!pick)pick={dir:new THREE.Vector3(-Math.sin(C.tilt),Math.cos(C.tilt),0),butt:new THREE.Vector3(0,bb.min.y+C.y*H,0),slope:0,z0:-.16*H,gap:0,dy:0,dt:0};
+  if(!pick){
+    const dir=new THREE.Vector3(-Math.sin(C.tilt),Math.cos(C.tilt),0);
+    pick={dir,butt:new THREE.Vector3(0,bb.min.y+C.y*H,0).addScaledVector(dir,-len/2),slope:0,z0:-.16*H,gap:0,dy:0,dt:0};
+  }
   const {dir,butt,slope,z0}=pick,dir3=new THREE.Vector3(dir.x*len,dir.y*len,slope).normalize();
   const Xg=new THREE.Vector3(0,0,-1).addScaledVector(dir3,dir3.z).normalize(),Yg=new THREE.Vector3().crossVectors(dir3,Xg);
-  const D=new THREE.Matrix4().makeBasis(Xg,Yg,dir3).scale(_v.setScalar(s));D.setPosition(butt.x,butt.y,z0);
-  _m.copy(bi).multiply(body.bindMatrix).multiply(D);_m.decompose(m.position,m.quaternion,m.scale);
+  const D=new THREE.Matrix4().makeBasis(Xg,Yg,dir3).scale(_v.setScalar(s));
+  D.setPosition(butt.x,butt.y,z0).multiply(new THREE.Matrix4().makeTranslation(0,0,-lo));
+  const bindToSpine=new THREE.Matrix4().copy(bi).multiply(body.bindMatrix);
+  _m.copy(bindToSpine).multiply(D);_m.decompose(m.position,m.quaternion,m.scale);
   st.zMin=z0;st.sling=[+pick.gap.toFixed(3),pick.dy,pick.dt,+slope.toFixed(3)];
+  st.capeSling=cape?{s,len,shape,dir,butt,z0,slope,base:m.position.clone(),ref:bindToSpine.clone().invert(),
+    rear:new THREE.Vector3(0,0,-1).applyMatrix4(bindToSpine).sub(new THREE.Vector3().setFromMatrixPosition(bindToSpine)),
+    mat:new THREE.Matrix4(),p:new THREE.Vector3(),shift:0,want:0,until:0,pose:'',lift:-1}:null;
+  if(st.capeSling)clearCape(st,0,'bake',true);
+}
+const sectionWidth=(sec,s)=>Math.max(.019,Math.abs(sec.z0===Infinity?0:sec.z0)*s,Math.abs(sec.z1===-Infinity?0:sec.z1)*s);
+const sectionFront=(sec,s)=>Math.max(.015,sec.x0===Infinity?0:-sec.x0*s);
+const ss=THREE.MathUtils.smoothstep;
+// Lower cape rows follow the thigh bones and receive a shader-side lift.
+// Recheck only caped, visible weapons while animated, not the rest of the
+// crowd/art. Bind rear direction keeps the gun's orientation and hand-off intact.
+function clearCape(st,dt,pose,force=false){
+  const o=st.cape,b=st.capeSling,m=st.musket;
+  if(!b||!o?.visible||!o.parent)return;
+  const layer=o.userData.layer?.U,lift=layer?.uLyT.value||0,collar=layer?.uLyB.value.y??0;
+  if(force||pose!==b.pose||Math.abs(lift-b.lift)>.009||(b.until-=dt)<=0){
+    b.pose=pose;b.lift=lift;
+    b.until=(pose==='idle'||pose==='cannon')?.20:st.crew?.11:.072;
+    o.skeleton.bones[0]?.updateWorldMatrix(true,true);
+    o.updateMatrixWorld(true);
+    b.mat.copy(b.ref).multiply(_m.copy(m.parent.matrixWorld).invert()).multiply(o.matrixWorld);
+    const P=o.geometry.attributes.position,p=b.p,{butt,dir,len,shape,z0,slope,s}=b;
+    const step=force?1:Math.max(1,Math.floor(P.count/250));let offset=0;
+    for(let i=0;i<P.count;i+=step){
+      p.fromBufferAttribute(P,i);
+      if(p.z>=-.012)continue;
+      if(lift){const w=(1-ss(p.y,collar-.18,collar))*(1-ss(p.z,-.08,-.015))*lift;p.z-=w;p.x*=1+.6*w;}
+      o.applyBoneTransform(i,p).applyMatrix4(b.mat);
+      const x=p.x-butt.x,y=p.y-butt.y,t=(x*dir.x+y*dir.y)/len;
+      if(t<-.04||t>1.04)continue;
+      const sec=shape[Math.max(0,Math.min(BINS-1,Math.floor(t*BINS)))];
+      if(Math.abs(x*dir.y-y*dir.x)>sectionWidth(sec,s)+.038)continue;
+      offset=Math.max(offset,z0+slope*t+sectionFront(sec,s)+.029-p.z);
+    }
+    b.want=offset;
+  }
+  // Always clear immediately; settle inward smoothly rather than oscillating
+  // frame-to-frame as the opposite thigh moves.
+  b.shift=Math.max(b.want,b.shift-1.65*dt);
+  m.position.copy(b.base).addScaledVector(b.rear,b.shift);
 }
 // [weapon-sync] the holstered / carried copies wear the pirate's synced look (Legendary ornaments, rank tint, 3D attachments on the back
 // musket). Read from the pirate root each frame (a few parent hops, no allocation); re-dressed only when the int key changes.
@@ -326,6 +313,7 @@ function carryPost(dt) {
       const art=(mesh.userData.forge?mesh.getObjectByName('legendaryMusketOrn')?.geometry:mesh.geometry)?.attributes.position;
       if(sig!==st.sig||art!==st.musketArt){st.sig=sig;st.musketArt=art;placeMusket(st);}
     }
+    if(show.musket&&st.capeSling)clearCape(st,dt,this.footState);
     st.musket.visible = show.musket;
   }
 }

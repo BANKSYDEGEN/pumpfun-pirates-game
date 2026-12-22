@@ -83,7 +83,7 @@ export function createIslandPirates({world,layout,low,actor,hurt,say,scope,weath
     a.y=world.ground(a.x,a.z);a.goal=pose.back?start:end;
     a.wait=pose.wait;a.yaw=Math.atan2(end.x-start.x,end.z-start.z)+(pose.back?Math.PI:0);
     s.a=a;active.add(s);
-    const fig=makeFigure({low:true,v8Display:!low,female:def.female,height:1.74+(i%3)*.04,clip:'idle',
+    const fig=makeFigure({worldLitWardrobe:true,low:true,v8Display:!low,female:def.female,height:1.74+(i%3)*.04,clip:'idle',
       gear:{outfit:['coat','shirt','tshirt','tank'][i%4],hat:['tricorn','bandana','none','bicorne'][i%4],
         pants:'classic_pants',boots:'boots_classic',outfitColor:1+(i*7)%12},
       onReady(p,dressed){

@@ -29,7 +29,7 @@ export function addShopKeepers(parent, list, low = false, name = 'shop_keepers')
   lod.update = (cam) => { upd(cam); if (!started && lod.getCurrentLevel() === 0) { started = true; build(); } };
   const build = () => import('../pirates.js').then(({ pirateFigure }) => import('../pirateGear.js').then(({ setBodyLook }) => list.forEach((d, i) => {
     const L = d.look || KEEPER_LOOKS[(base + i) % KEEPER_LOOKS.length], female = !!d.female;
-    const fig = pirateFigure({ low: true, v8Display: !low, height: 1.78, female, clip: 'idle', gear: { outfit: L.outfit, hat: L.hat, pants: 'classic_pants', boots: 'boots_classic' },
+    const fig = pirateFigure({ worldLitWardrobe: true, low: true, v8Display: !low, height: 1.78, female, clip: 'idle', gear: { outfit: L.outfit, hat: L.hat, pants: 'classic_pants', boots: 'boots_classic' },
       onReady: (p, dressed) => {
         const lit = new WeakMap();
         const keeperMaterial = (mat) => {

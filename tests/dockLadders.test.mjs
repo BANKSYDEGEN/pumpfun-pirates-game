@@ -182,7 +182,7 @@ test('the climb path: onto the rung face, straight up, over the top hoop, ending
 test('NO clickable ladder: no CLIMB LADDER prompt / button anywhere (BANKSY t1723u), the E button stays free', () => {
   const { lad } = rig(); assert.equal(lad.prompt, undefined);
   for (const f of ['js/dock/ladders.js', 'js/dock/index.js']) assert.doesNotMatch(src(f).replace(/\/\/.*$/gm, ''), /CLIMB LADDER|ladders\.prompt|ladders\?\.prompt/);
-  const ix = src('js/dock/index.js'); assert.match(ix, /ladders\?\.tick\(dt\);\s*(?:\/\*[^*]*\*\/\s*)?walker\.update\(dt\)/); assert.match(ix, /else if \(ladders\?\.climbing\) setActs\(null, null\)/);
+  const ix = src('js/dock/index.js'); assert.match(ix, /ladders\?\.tick\(dt\);\s*(?:\/\*[^*]*\*\/\s*)?(?:updateHullContact\(\);\s*)?walker\.update\(dt\)/); assert.match(ix, /else if \(ladders\?\.climbing\) setActs\(null, null\)/);
   const wk = src('js/onfoot/walker.js'); assert.match(wk, /if \(w\.ridePose\) w\.pose = w\.ridePose;/);
   assert.match(src('js/onfoot/swimPose.js'), /else if \(sw\.st === 'ladder'\) ladder\(S, r, sw, this\.root\?\.scale\?\.x \|\| 1\)/);
 });
@@ -198,7 +198,7 @@ test('BOARD SHIP 360 deg round your moored ship (bow / stern / port / starboard)
   for (const [k, [x, z]] of Object.entries(SIDES(s, 7))) assert.ok(!boardReach({ x, z }, b, s), k + ' too far');
   assert.ok(boardReach({ x: b.ashore.x + 3, z: b.ashore.z }, b, s), 'the old step-ashore spot still works');
   assert.ok(!boardReach({ x: SIDES(s, 1).bow[0], z: SIDES(s, 1).bow[1] }, b, { ...s, alive: false }), 'sunk: no');
-  const ix = src('js/dock/index.js'); assert.match(ix, /docking\.mode === 'docked' && boardReach\(W, b, s\)\) \{ const wet = !!W\.swim;/); assert.match(ix, /canoe\?\.clearAll\?\.\(s\); if\(wet\)boardLocal\(true\);else boardFromDock\(s,b\)/);
+  const ix = src('js/dock/index.js'); assert.match(ix, /docking.mode==='docked' && boardReach\(W,b,s\)/); assert.doesNotMatch(ix, /label:\s*'BOARD SHIP'/);
 });
 
 test('un-moored ship: BOARD SHIP swimming / on the shore round its hull, and from the canoe anywhere round the (long) hull', () => {

@@ -113,7 +113,7 @@ export function gillyPirate({near,low,H,GILL,MATS,OUT}){
      if(dead)return;
      const {gearOnReady,normalizeGear,setBodyLook}=await import('../../pirateGear.js');if(dead)return;
      const gear=normalizeGear({outfit:'shirt',outfitColor:3,pants:'sailor_trousers',boots:'boots_classic',beard:'beard_forked',hairColor:9});
-     fig=pirateFigure({low:true,v8Display:!low,height:1.78,look:{skin:2,hair:3},clip:'idle',onReady:async p=>{
+     fig=pirateFigure({worldLitWardrobe:true,low:true,v8Display:!low,height:1.78,look:{skin:2,hair:3},clip:'idle',onReady:async p=>{
        if(dead)return;setBodyLook(p,gear);
        try{await gearOnReady({userData:{gear}},p);}catch{return;}
        if(dead)return;

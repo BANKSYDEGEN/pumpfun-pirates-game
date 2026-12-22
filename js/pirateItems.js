@@ -758,7 +758,7 @@ export function finishProsthetic(m, kind, low) {
   return m;
 }
 
-function itemMaterial(src, low, two = false) { const m = itemMaterial0(src, low); if (two) m.side = THREE.DoubleSide; return m; }   // [v124] v5 hats / eyewear / hooks: solid from inside too (tops have their own lining)
+function itemMaterial(src, low, two = false, lit = false) { const m = itemMaterial0(src, low, lit); if (two) m.side = THREE.DoubleSide; return m; }   // [v124] v5 hats / eyewear / hooks: solid from inside too (tops have their own lining)
 // [v139] BANKSY "black bits on the male phone shoulder line": the warped coat folds a few cloth triangles over at the shoulder / collar,
 // so their inside (dark lining texels) faced out as black shards. Inside faces of the male tops now draw in the cloth colour, shaded.
 function backCloth(m, hex, low) {
@@ -800,8 +800,8 @@ function repairFemaleStripeBake(m, low) {
   };
   m.customProgramCacheKey=()=>key()+'|female-tee-atlas-v1';
 }
-function itemMaterial0(src, low) {
-  if (low) return new THREE.MeshBasicMaterial({ name: 'item_lo', map: src.map || null, vertexColors: true });
+function itemMaterial0(src, low, lit) {
+  if (low) return new (lit ? THREE.MeshLambertMaterial : THREE.MeshBasicMaterial)({ name: 'item_lo', map: src.map || null, vertexColors: true });
   return new THREE.MeshToonMaterial({ name: 'item_hi', map: src.map || null, normalMap: src.normalMap || null, vertexColors: true, gradientMap: gradient() });
 }
 function retint(geo, colors) {
@@ -880,6 +880,7 @@ function remapped(url, src, names) {  // item skinIndex -> pirate skeleton bone 
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(a, 4)); g.setIndex(src.geometry.index); g.computeBoundingSphere(); _remap.set(url, g); return g;
 }
 async function build(p, def, opts) {
+  const wardrobeMaterial = (src, low, two) => itemMaterial(src, low, two, p.worldLitWardrobe && !def.meshy && !def.id.includes('_ghost_'));
   if(def.privateer){
     const r=def.privateer, body=p.atlasMeshes[0], names=body.skeleton.bones.map(b=>b.name),low=p.lod==='lo'||!!p.forCrew;
     if(!p.v7)throw Error('Privateers require native rig');
@@ -887,7 +888,7 @@ async function build(p, def, opts) {
     const geo=r.slot==='outfit'?art.tailoredTop(p.female,names,'suit',low,{style:13+r.cut*5,hideHat:true})
       :art.collectionPiece(p.female,names,'suit',low,opts.colors?.cut||0,r.slot==='hat'?'hat':'trim',r.hat??r.trim);
     if(!geo)throw Error('Privateer item fit unavailable');
-    const mat=itemMaterial({},low,true); if(!low)finishGear(mat,r.slot+' '+r.id);
+    const mat=wardrobeMaterial({},low,true); if(!low)finishGear(mat,r.slot+' '+r.id);
     const m=new THREE.SkinnedMesh(geo,mat);m.name='item_'+r.id;m.frustumCulled=false;m.castShadow=!low&&body.castShadow;m.receiveShadow=!low&&body.receiveShadow;m.userData.ownGeo=true;
     geo.userData.baseIndex=geo.index;body.parent.add(m);m.bind(body.skeleton,body.bindMatrix);
     if(r.slot==='outfit'){const it={obj:m,cloth:true,nativeCut:true};tankBand(it,p.female?.852:.800,Number(p.female));return it;}
@@ -899,7 +900,7 @@ async function build(p, def, opts) {
   const body = p.atlasMeshes[0], skel = body.skeleton, names = skel.bones.map((b) => b.name);
   if (p.v7 && !p.forCrew && def.slot === 'cape' &&
       ['spine','thighL','thighR'].every(b => names.some(name => name.replace(/[^a-zA-Z0-9]/g,'') === b))) {
-    const m = new THREE.SkinnedMesh(new THREE.BufferGeometry(), itemMaterial({}, low, true));
+    const m = new THREE.SkinnedMesh(new THREE.BufferGeometry(), wardrobeMaterial({}, low, true));
     m.name = 'item_' + def.id;
     m.frustumCulled = false;
     m.userData.capePalette = opts.colors;
@@ -917,7 +918,7 @@ async function build(p, def, opts) {
   if (p.v7 && def.slot === 'eyes' && (def.id === 'eyes_vr' || def.id === 'eyes_eyepatch')) {
     const geo = eyeGeometry(p, def.id, body);
     if (geo) {
-      const m = new THREE.SkinnedMesh(geo, itemMaterial({}, low, true));
+      const m = new THREE.SkinnedMesh(geo, wardrobeMaterial({}, low, true));
       m.name = 'item_' + def.id;
       m.frustumCulled = false;
       if (!low) finishGear(m.material, 'eyes ' + def.id);
@@ -929,7 +930,7 @@ async function build(p, def, opts) {
   if (p.v7 && !p.forCrew && /^peg(?:_gold|_ghost|_kraken)?_[lr]$/.test(def.id)) {
     // The turned socket and stem are cut on the shin. Skip the old GLB
     // entirely on supported rigs, including the lightweight phone rig.
-    const mat = itemMaterial({}, low);
+    const mat = wardrobeMaterial({}, low);
     const m = new THREE.SkinnedMesh(new THREE.BufferGeometry(), mat);
     const cuts = fitLimbs(p, def.id, m, body);
     if (cuts) {
@@ -957,7 +958,7 @@ async function build(p, def, opts) {
     const geo = def.pants ? new THREE.BufferGeometry() : tailoredTop(p.female,names,def.id,low,palette);
     const ready = def.pants ? tailorTrousers(geo, p.female, names, def.id, low) : !!geo;
     if (ready) {
-      const mat=itemMaterial({}, low, true);
+      const mat=wardrobeMaterial({}, low, true);
       const m = new THREE.SkinnedMesh(geo, mat);
       m.name = 'item_' + def.id;
       m.frustumCulled = false;
@@ -1034,7 +1035,7 @@ async function build(p, def, opts) {
   if (p.v5 && def.v5) return buildV5(p, def, opts, low, body, skel, names);
   const gltf = await loadPirateGLB(url);
   if (def.attach) {  // parrot: own rig + clip, rides a pirate bone (bind space -> bone space via that bone's inverse bind matrix)
-    const sc = SkeletonUtils.clone(gltf.scene); sc.traverse((o) => { if (o.isMesh) { const g = o.geometry.clone(); retint(g, opts.colors); o.geometry = g; o.material = itemMaterial(o.material, low); o.frustumCulled = false; } });
+    const sc = SkeletonUtils.clone(gltf.scene); sc.traverse((o) => { if (o.isMesh) { const g = o.geometry.clone(); retint(g, opts.colors); o.geometry = g; o.material = wardrobeMaterial(o.material, low); o.frustumCulled = false; } });
     const A = def.attach, bi = names.indexOf(A.bone), off0 = A.offset?.[base] || [0, 0, 0], off = p.warp ? (() => { const f0 = A.feet || [0, 0, 0], q = v5Fwd(p.warp, f0[0] + off0[0], f0[1] + off0[1], f0[2] + off0[2]); return [q[0] - f0[0], q[1] - f0[1], q[2] - f0[2]]; })() : off0, f = A.feet || [0, 0, 0], holder = new THREE.Group(); holder.name = 'item_' + def.id; holder.matrixAutoUpdate = false;
     const M = new THREE.Matrix4(), lean = new THREE.Matrix4().makeTranslation(f[0], f[1], f[2]).multiply(M.makeRotationZ(A.lean?.[base] || 0)).multiply(new THREE.Matrix4().makeTranslation(-f[0], -f[1], -f[2]));
     holder.matrix.copy(skel.boneInverses[bi]).multiply(new THREE.Matrix4().makeTranslation(off[0], off[1], off[2])).multiply(lean).multiply(body.bindMatrix); holder.add(sc); skel.bones[bi].add(holder);
@@ -1052,12 +1053,12 @@ async function build(p, def, opts) {
     geo.computeBoundingSphere();
   }
   if (def.skull && !p.warp && geo === remapped(url, src, names)) geo = geo.clone();   // the decal repaints the old skull: own colours
-  const UC = underOn(p, def.id) ? UNDER[def.id] : null, m = new THREE.SkinnedMesh(geo, UC ? backCloth(itemMaterial(src.material, low, true), opts.colors?.[UC.tint] || def.tint?.[UC.tint], low) : itemMaterial(src.material, low)); m.name = 'item_' + def.id; m.frustumCulled = false;   // [v136] tops: single cloth layer (lining stripped), both sides
+  const UC = underOn(p, def.id) ? UNDER[def.id] : null, m = new THREE.SkinnedMesh(geo, UC ? backCloth(wardrobeMaterial(src.material, low, true), opts.colors?.[UC.tint] || def.tint?.[UC.tint], low) : wardrobeMaterial(src.material, low)); m.name = 'item_' + def.id; m.frustumCulled = false;   // [v136] tops: single cloth layer (lining stripped), both sides
   recolorItem(m, def, opts.colors);
   if (!low && !def.decal && !def.paint && !PET_IDLE[def.id]) finishGear(m.material,(def.pants ? 'pants' : def.slot)+' '+def.id);
   body.parent.add(m); m.bind(skel, body.bindMatrix);
   const under = p.warp && underOn(p, def.id) ? underShell(p, body, UNDER[def.id], opts.colors?.[UNDER[def.id].tint] || def.tint?.[UNDER[def.id].tint], low) : null;   // [v136]
-  if (under) { const u = new THREE.SkinnedMesh(under, itemMaterial({}, low)); u.name = 'item_' + def.id + '_under'; u.frustumCulled = false; m.add(u); u.bind(skel, body.bindMatrix); }
+  if (under) { const u = new THREE.SkinnedMesh(under, wardrobeMaterial({}, low)); u.name = 'item_' + def.id + '_under'; u.frustumCulled = false; m.add(u); u.bind(skel, body.bindMatrix); }
   return { obj: m, decal: def.skull ? skullDecal(geo, skel, body, low) : null };
 }
 // [v136] BANKSY "That male jacket is still bad": the v5 body (broader male chest / shoulders) poked through the v4 coat warped onto
@@ -2206,6 +2207,7 @@ function v8MarinerPeg(p,id) {
   return `assets/pirates/items/v8_mariner_peg_r1/${id}_${p.female ? 'female' : 'male'}_${p.lod}.glb`;
 }
 async function buildV5(p, def, opts, low, body, skel, names) {
+  const wardrobeMaterial = (src, low, two) => itemMaterial(src, low, two, p.worldLitWardrobe && !def.meshy && !def.id.includes('_ghost_'));
   if (def.meshy) { const o = await meshyScene(def.meshy, def.id); o.name = 'item_' + def.id; o.position.fromArray(PET_RIG[def.id].anchor); body.parent.add(o); if (o.userData.layer) p.addPost?.('items', itemsPost, 2); return { obj: o }; }   // [v360] beside your foot (bind space)
   const base = p.female ? 'female' : 'male', sourceURL = def.v5[base][p.lod];
   const url = p.forCrew && p.v7 ? CREW_ITEM_LODS[sourceURL] || sourceURL : sourceURL;
@@ -2240,7 +2242,7 @@ async function buildV5(p, def, opts, low, body, skel, names) {
   if (def.pants) dropPantsSash(geo, g0, mat?.map);   // [clothes v626] BANKSY t2825u "all the pants don't need that red ribbon": the hip sash tails (accent-tinted) go
   if (def.paint && p.lod === 'lo' && !(p.v7 && mat?.map)) paintLo(geo);
   const bt = def.backTint || 'shirt', hex = def.v5cloth ? opts.colors?.[bt] ?? def.tint?.[bt] : null;   // [Raul coats v5] coats: the inside in the coat colour   // [Raul clothes v5] single-layer cloth: both sides drawn, the inside in the cloth colour (shaded)
-  const m = new THREE.SkinnedMesh(geo, def.v5cloth && !def.base ? clothMat(itemMaterial(mat || {}, low, true), hex, low, def.cream) : def.keyed && def.cream ? clothMat(itemMaterial(mat || {}, low, true), opts.colors?.[1] || '#c8302c', low, def.cream) : itemMaterial(mat || {}, low, (def.slot !== 'outfit' || !!def.v5cloth) && !/^(hook|peg)_/.test(def.id) && !def.single)); m.name = 'item_' + def.id; m.frustumCulled = false;   // [Timothy] hooks + pegs single-sided: their black ink outline shell drew over the whole item when double-sided (black hook / peg)
+  const m = new THREE.SkinnedMesh(geo, def.v5cloth && !def.base ? clothMat(wardrobeMaterial(mat || {}, low, true), hex, low, def.cream) : def.keyed && def.cream ? clothMat(wardrobeMaterial(mat || {}, low, true), opts.colors?.[1] || '#c8302c', low, def.cream) : wardrobeMaterial(mat || {}, low, (def.slot !== 'outfit' || !!def.v5cloth) && !/^(hook|peg)_/.test(def.id) && !def.single)); m.name = 'item_' + def.id; m.frustumCulled = false;   // [Timothy] hooks + pegs single-sided: their black ink outline shell drew over the whole item when double-sided (black hook / peg)
   if (p.female && def.id === 'cloth_tshirt') repairFemaleStripeBake(m.material, low);
   if (def.pants && m.material.map) { m.material = m.material.clone(); m.material.map = cleanPantsTex(m.material.map); }
   else if (p.female && p.v7 && def.slot === 'outfit' && !def.keyed && !def.recolor && def.id !== 'cloth_tshirt' && m.material.map) { m.material = m.material.clone(); m.material.map = cleanPantsTex(m.material.map, false); }   // [clothes v627] her tops: unbaked black texel holes filled   // [clothes v626] no red sash, no black texel holes

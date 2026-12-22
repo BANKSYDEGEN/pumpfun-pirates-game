@@ -68,7 +68,7 @@ export function mountTradeFigures(parent, id, low = false) {
       if(gone)return;
       const [x, z, step] = workDecks[id][index];
       const figure = pirateFigure({
-        low: true, v8Display: !low, height: 1.78, female: gear.body === 1, clip: 'idle',
+        worldLitWardrobe: true, low: true, v8Display: !low, height: 1.78, female: gear.body === 1, clip: 'idle',
         gear: { pants: 'classic_pants', boots: 'boots_classic', ...gear },
         gearColors: { cloth, trim: '#d6ab59' },
         onReady(p, dressed) {

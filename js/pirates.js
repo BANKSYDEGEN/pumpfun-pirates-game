@@ -24,7 +24,7 @@ export const lookColors = (look = {}) => ({ skin: SKIN[(look.skin || 0) % SKIN.l
 // opts: { look, low, height (m), clip, female, onReady(p), gear ({ hat, outfit, eyes, parrot, hook, hatColor }, see js/pirateGear.js), gearColors ({ skin }), local }
 // [v112] bodyFromGear: this figure is a PLAYER (yours, a remote player's captain / on-foot pirate, the shop thumbs): its body
 // (male / female) = gear.body, the free BODY pick, and applyGear swaps it live (js/pirateGear.js). Crew + followers keep their seat look.
-export function pirateFigure({ look = {}, low = false, height = PIRATE_STANDING_HEIGHT, clip = 'idle', female = !!look.female, onReady = null, gear = null, local = false, gearColors = null, bodyFromGear = local, v8Display = false } = {}) {
+export function pirateFigure({ look = {}, low = false, height = PIRATE_STANDING_HEIGHT, clip = 'idle', female = !!look.female, onReady = null, gear = null, local = false, gearColors = null, bodyFromGear = local, v8Display = false, worldLitWardrobe = false } = {}) {
   const root = new THREE.Group(); root.name = 'pirate-v4'; root.userData.v4 = null;
   if (gear) { root.userData.gear = normalizeGear(gear); root.userData.gearColors = local ? getLocalColors() : gearColors; } if (local) markLocal(root);
   root.userData.bodyFromGear = bodyFromGear;
@@ -53,6 +53,8 @@ export function pirateFigure({ look = {}, low = false, height = PIRATE_STANDING_
         p.syncHelmSkin();
       }
       if (old) { LIVE.delete(old); disposeFlyingParrot(old); old.root.removeFromParent(); try { old.dispose?.(); } catch {} }   // the old body goes once the new one is in (no blank frame)
+      // Island actors share display geometry with player Low, not its full-bright wardrobe.
+      p.worldLitWardrobe = worldLitWardrobe && !local;
       const dressed = gearOnReady(root, p);
       onReady?.(p, dressed);
       return Promise.resolve(dressed).then(() => p);

@@ -451,7 +451,7 @@ export function v7Dealers(g, list, low = false) {
   }
   function spawn(row, i, [{pirateFigure},{setBodyLook}]) {
     const w=new THREE.Group();w.name='casino_dealer_v7';
-    const fig=pirateFigure({ low:true,v8Display:!low,height:1.78,female:female(row,i),clip:'idle',
+    const fig=pirateFigure({ worldLitWardrobe:true, low:true,v8Display:!low,height:1.78,female:female(row,i),clip:'idle',
       gear:{outfit:'suit',pants:'classic_pants',boots:'shoes_buckle'},onReady:p=>paintDealer(w,p,setBodyLook) });
     w.add(fig); placeDealer(w,row,i); return w;
   }

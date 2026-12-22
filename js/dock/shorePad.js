@@ -32,7 +32,7 @@ export function shorePadPlan({
     return { stick: 'PADDLE' };
   }
   if (onFoot && (beached || nearCanoe)) return { A: 'BOARD CANOE', stick: 'WALK' };
-  if (onFoot && nearShip) return { A: 'BOARD SHIP', stick: 'WALK' };
+  if (onFoot && nearShip && !docked) return { A: 'BOARD SHIP', stick: 'WALK' };
   if (docked && !onFoot) return { Y: 'GO ASHORE', A: 'ENTER HULL', X: 'SET SAIL' };
   if (atSea && !onFoot) {
     if (canDock) return { A: 'DOCK', Y: 'ANCHOR & CANOE', X: 'DROP ANCHOR', down: 'SAILS DOWN' };

@@ -104,6 +104,8 @@ test('anchor decel eases the ship to a stop inside ANCHOR_DECEL_S', () => {
   assert.ok(ANCHOR_DECEL_S <= 0.6, 'quick');
   assert.equal(shorePadPlan({ atSea: true }).A, 'ANCHOR & HULL'); assert.equal(shorePadPlan({ atSea: true }).Y, 'ANCHOR & CANOE');
   assert.equal(shorePadPlan({ atSea: true, anchored: true }).X, 'WEIGH ANCHOR');
+  assert.equal(shorePadPlan({ docked: true, onFoot: true, nearShip: true }).A, undefined);
+  assert.equal(shorePadPlan({ atSea: true, onFoot: true, nearShip: true }).A, 'BOARD SHIP');
 });
 
 test('dock/index.js has the real prompts the mock mirrors', () => {

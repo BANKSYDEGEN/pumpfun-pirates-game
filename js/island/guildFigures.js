@@ -67,7 +67,7 @@ export function mountGuildFigures(parent,s,low=false,preview=false){
     for(const {role,at,cloth,gear} of roster[s.id]){
       const [x,step,z=-s.d/2+1.30]=at;
       const figure=pirateFigure({
-        low:true,v8Display:!low,height:1.78,female:gear.body===1,clip:'idle',
+        worldLitWardrobe:true,low:true,v8Display:!low,height:1.78,female:gear.body===1,clip:'idle',
         gear:{pants:'classic_pants',boots:'boots_classic',...gear},
         gearColors:{cloth,trim:'#d6ab59'},
         onReady(p,dressed){

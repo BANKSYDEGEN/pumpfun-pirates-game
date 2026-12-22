@@ -409,9 +409,9 @@ function gradient() {
   _grad.minFilter = _grad.magFilter = THREE.NearestFilter; _grad.needsUpdate = true; return _grad;
 }
 const _mats = {};
-function gearMat(low, stripe = '#222c4e') {   // High: toon like Raul's body; Low: unlit (light baked into the vertex colours like Raul's Low atlas). One per stripe colour (<= 1 per skin)
-  return (_mats[(low ? 'lo' : 'hi') + stripe] ||= low
-    ? new THREE.MeshBasicMaterial({ name: 'pirate_gear_lo', vertexColors: true, map: stripeTex(stripe) })
+function gearMat(low, stripe = '#222c4e', lit = false) {   // High: toon like Raul's body; Low: unlit (light baked into the vertex colours like Raul's Low atlas). One per stripe colour (<= 1 per skin)
+  return (_mats[(low ? (lit ? 'world-lo' : 'lo') : 'hi') + stripe] ||= low
+    ? new (lit ? THREE.MeshLambertMaterial : THREE.MeshBasicMaterial)({ name: 'pirate_gear_lo', vertexColors: true, map: stripeTex(stripe) })
     : finishGear(new THREE.MeshToonMaterial({ name: 'pirate_gear', vertexColors: true, map: stripeTex(stripe), gradientMap: gradient() })));
 }
 const LDIR = new THREE.Vector3(0.35, 0.8, 0.5).normalize();
@@ -806,7 +806,7 @@ function dressClothes(p, gear, colors) {
     if (p.gearMesh) { p.gearMesh.removeFromParent(); p.gearMesh.geometry.dispose(); if (p.gearMesh.userData.bird) p.gearMesh.material.dispose(); p.gearMesh = null; }
     const rj = syncRaul(p, gear, colors, ticket);
     const geo = buildGearGeometry(p, body, gear, lib, colors); if (!geo) return rj.then(() => null);
-    const m = new THREE.SkinnedMesh(geo, gearMat(p.lod === 'lo', geo.userData.stripe)); m.name = 'pirate-gear'; m.userData.isGear = true;
+    const m = new THREE.SkinnedMesh(geo, gearMat(p.lod === 'lo', geo.userData.stripe, p.worldLitWardrobe)); m.name = 'pirate-gear'; m.userData.isGear = true;
     if (geo.userData.bird) { birdLayer(m, geo.userData.bird.c); p.addPost?.('bird', birdPost, 3); }   // [Raul items redo 2] the parrot flies a loop + lands back
     m.frustumCulled = false; m.castShadow = p.lod !== 'lo';
     body.parent.add(m); m.bind(body.skeleton, body.bindMatrix); p.gearMesh = m; return rj.then(() => m);

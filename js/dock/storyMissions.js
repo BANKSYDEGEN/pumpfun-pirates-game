@@ -209,7 +209,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       const redcoat = c.id === 'redcoat';
       if (redcoat) { redcoatWinter = !!isWinter(); redcoatDress = applyGear; }
       const gear = redcoat && redcoatWinter ? redcoatWardrobe(c, true) : { ...c.gear };
-      const fig = pirateFigure({ low, height: 1.8, female: false, clip: 'idle', gear,
+      const fig = pirateFigure({ worldLitWardrobe: true, low, height: 1.8, female: false, clip: 'idle', gear,
         onReady: (p) => { c.p = p; try { setBodyLook(p, c.look); } catch (e) { console.warn('[story] look', e); } } });
       fig.name = 'story_contact_v7'; c.near.add(fig); c.fig = fig;
     }).catch(e => console.warn('[story] contact', c.id, e));

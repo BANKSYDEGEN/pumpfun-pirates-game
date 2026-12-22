@@ -333,6 +333,20 @@ export function dockBoardLanding(D,W){
   return options.sort((a,b)=>a.distance-b.distance)[0]||null;
 }
 
+// Only a real dry-shore jump can use this landing surface. A plank or the
+// clear inboard bay must be underneath the feet; neither the hull walls,
+// rails, cannons nor a lower hold can be used as a shortcut.
+export function shoreJumpFloor(D,W,x,z){
+  const S=D?.surface,F=D?.frame,bay=D?.mesh?.userData?.walkInfo?.boardingBay;
+  if(!S||!F||!bay||!W||W.swim||W.body?.swim||!Number.isFinite(W.body?.y))return null;
+  const [u,v]=S.local(x,z), side=Math.sign(u);
+  if(!side||Math.abs(v-bay.z)>bay.half-.12||Math.abs(u)<Math.max(.45,bay.rim-1.75))return null;
+  const layer=S.deck.layers(u,v).find(q=>q.stage==='plank'||q.stage==='deck');
+  if(!layer)return null;
+  const y=S.global(u,layer.y,v)[1];
+  return W.body.y>=y-.06?y:null;
+}
+
 export const ROPE_BOTTOM_REACH=.68;
 export const ROPE_EXIT_OFFSET=.16;
 const priorRopeExit=.27;

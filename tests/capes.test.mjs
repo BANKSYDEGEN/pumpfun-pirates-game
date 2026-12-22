@@ -18,5 +18,7 @@ test('carry: player and crew share the coat-aware fitted musket route', () => {
   assert.doesNotMatch(fit,/if\(st\.crew\)return placeCrewMusket\(st\)/);
   assert.match(fit,/o\.getVertexPosition\(i,p0\)/);
   assert.match(fit,/SLING_TRIES/);
-  assert.match(s,/import \{ TINTS \} from '\.\/pirateGLB\.js'/);
+  assert.match(s,/displayedGunSpan\(m,muzzle\)/);
+  assert.match(s,/if\(show\.musket&&st\.capeSling\)clearCape/);
+  assert.match(s,/o\.applyBoneTransform\(i,p\)\.applyMatrix4\(b\.mat\)/);
 });

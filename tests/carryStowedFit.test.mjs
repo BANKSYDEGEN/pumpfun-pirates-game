@@ -2,7 +2,7 @@ import './helpers/threeRegister.mjs';
 import * as T from 'three';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {weaponSections,fitSling} from '../js/carryFit.js';
+import {weaponSections,displayedGunSpan,fitSling} from '../js/carryFit.js';
 import {setSlingKeepers} from '../js/carryScabbard.js';
 import {readFileSync} from 'node:fs';
 import {swordGeo} from '../js/onfoot/swords.js';
@@ -28,6 +28,19 @@ test('stock, visible attachments and scope transforms contribute together; inact
   gun.userData.forge={};gun.add(relic);
   const forged=weaponSections(gun,'gun',0,1.14);
   assert.equal(forged[0].x0,Infinity);assert.ok(forged[10].x0<-.08);assert.ok(forged[4].x0<-.13);
+});
+test('relocated ornament and real stock beyond cosmetic muzzle both constrain the sling',()=>{
+  const body=new T.Mesh(new T.BoxGeometry(.07,.10,1.35).translate(0,0,.58));
+  const tip=new T.Mesh(new T.BoxGeometry(.10,.13,.15));
+  tip.position.set(-.09,0,1.36);body.add(tip);
+  const ignored=new T.Mesh(new T.BoxGeometry(.30,.30,8));ignored.userData.outline=true;body.add(ignored);
+  const a=displayedGunSpan(body,1.2);
+  assert.ok(a[0]<-.08);assert.ok(a[1]>1.42&&a[1]<1.46);
+  assert.equal(displayedGunSpan(body,1.2),a);
+  const section=weaponSections(body,'gun',...a);
+  assert.ok(section[0].x0<-.01&&section.at(-1).x0<-.12);
+  tip.visible=false;
+  assert.ok(displayedGunSpan(body,1.2)[1]<1.26);
 });
 test('fit clears every occupied bin but does not float because of an empty bin past the shoulder',()=>{
   const target=[Infinity,-.12,-.14,-.13,Infinity,Infinity];

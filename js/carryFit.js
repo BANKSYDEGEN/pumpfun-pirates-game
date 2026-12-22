@@ -1,11 +1,11 @@
 import * as T from 'three';
 export const BINS=14;
-const envelopeCache=new WeakMap();
+const envelopeCache=new WeakMap(),spanCache=new WeakMap();
 const v=new T.Vector3(),mat=new T.Matrix4();
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 // Measure every displayed component (base, muzzle trim, scope, etc.) in the
 // root weapon frame. Authored relics can hide the streamed body via layers.
-export function weaponSections(m,kind,lo,hi,n=BINS){
+function displayedParts(m){
   const parts=[];
   const walk=(o,parent)=>{
     if(o!==m&&(!o.visible||o.userData.outline||o.userData.carry))return;
@@ -14,7 +14,30 @@ export function weaponSections(m,kind,lo,hi,n=BINS){
     if(o.isMesh&&o.geometry?.attributes.position&&!(o===m&&m.userData.forge))parts.push([o.geometry,x]);
     for(const c of o.children)walk(c,x);
   };
-  walk(m,mat.identity());const signature=parts.map(([g,M])=>[g.id,g.attributes.position.id??g.attributes.position.count,M.elements.join('/')].join(':')).join('|');
+  walk(m,mat.identity());
+  const signature=parts.map(([g,M])=>[g.id,g.attributes.position.count,g.attributes.position.version,M.elements.join('/')].join(':')).join('|');
+  return {parts,signature};
+}
+// The muzzle locator is not the end of the drawn art: forged cages,
+// buttplates and attachments may extend past either end of that interval.
+export function displayedGunSpan(m,muzzle){
+  const {parts,signature}=displayedParts(m);
+  const cached=spanCache.get(m);
+  if(cached?.signature===signature&&cached.muzzle===muzzle)return cached.span;
+  let lo=0,hi=muzzle;
+  for(const [g,M] of parts){
+    const P=g.attributes.position;
+    for(let i=0;i<P.count;i++){
+      const z=v.fromBufferAttribute(P,i).applyMatrix4(M).z;
+      lo=Math.min(lo,z);hi=Math.max(hi,z);
+    }
+  }
+  const span=[lo,hi];
+  spanCache.set(m,{signature,muzzle,span});
+  return span;
+}
+export function weaponSections(m,kind,lo,hi,n=BINS){
+  const {parts,signature}=displayedParts(m);
   const cached=envelopeCache.get(m);
   if(cached&&cached.signature===signature&&cached.geo===parts[0]?.[0]?.attributes.position&&cached.lo===lo&&cached.hi===hi&&cached.n===n)return cached.value;
   const value=Array.from({length:n},()=>({x0:Infinity,x1:-Infinity,z0:Infinity,z1:-Infinity}));

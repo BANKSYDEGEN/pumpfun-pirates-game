@@ -125,7 +125,7 @@ export function createHarborLife({parent,layout,quality,ground,water,blocked,mak
  const chosen=[];
  function release(a){if(a.fig){a.fig.userData.dispose?.();a.fig.removeFromParent();a.props?.dispose();a.fig=a.props=null;}a.visible=false;}
  function build(a){props??=createProps();const [outfit,hat,skin,hair]=a.def.look;const prop=props();a.props=prop;
-  a.fig=makeFigure({low:true,v8Display:quality!=='low',female:!!a.def.female,height:1.7+(a.def.id.length%3)*.045,clip:'idle',gear:{outfit,hat,pants:'classic_pants',boots:'boots_classic',outfitColor:1+(a.def.id.charCodeAt(0)%12)},onReady:(p,dressed)=>{if(!a.fig||a.props!==prop)return;setBodyLook(p,{skinColor:skin,hairColor:hair,eyeColor:2});installActivity(p,a.fig,a,prop);const trim=()=>p.root.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=false;});trim();Promise.resolve(dressed).then(trim).catch(()=>{});}});
+  a.fig=makeFigure({worldLitWardrobe:true,low:true,v8Display:quality!=='low',female:!!a.def.female,height:1.7+(a.def.id.length%3)*.045,clip:'idle',gear:{outfit,hat,pants:'classic_pants',boots:'boots_classic',outfitColor:1+(a.def.id.charCodeAt(0)%12)},onReady:(p,dressed)=>{if(!a.fig||a.props!==prop)return;setBodyLook(p,{skinColor:skin,hairColor:hair,eyeColor:2});installActivity(p,a.fig,a,prop);const trim=()=>p.root.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=false;});trim();Promise.resolve(dressed).then(trim).catch(()=>{});}});
   a.fig.name='harbor_resident_'+a.def.id;a.fig.userData.harborResident=true;a.fig.add(prop.root);group.add(a.fig);a.fig.visible=false;
  }
  function update(cam,t){if(!cam||!Number.isFinite(t))return;const dt=last<0?0:Math.max(0,Math.min(.1,t-last));last=t;
