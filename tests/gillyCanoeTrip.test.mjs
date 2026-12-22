@@ -22,6 +22,21 @@ const ground=(x,z)=>Math.max(deckAt(x,z)??-Infinity,foot.groundAt(...toF(x,z)));
 const water=(x,z)=>deckAt(x,z)===null?F.waterAt(...toF(x,z)):null;
 const world={ground,water,deckAt,blocked:(x,z)=>F.hitCollider(...toF(x,z))};
 world.canoeHydro=createCanoeHydro({FM:F,toF,foot,water,deckAt});
+// Exercise the B14 / B13 trip under the physical current. coastLayout
+// translates coordinates only, so the component directions are unchanged.
+const {createRiverCurrent}=await import('../js/island/riverCurrent.js');
+const sample=createRiverCurrent(F.MAP_PATHS().river,F.LAKE,F.FOOT_SWIM.depth);
+let sawCurrent=false;
+world.current=(x,z,y,out)=>{
+ const [fx,fz]=toF(x,z),surface=water(x,z);
+ out.x=out.z=0;
+ if(surface===null||F.WATER_KIND.k!=='river'||F.WATER_KIND.mouth)return out;
+ F.setLayer(y);
+ try { sample(fx,fz,surface-foot.groundAt(fx,fz),out); }
+ finally { F.setLayer(null); }
+ if(Math.hypot(out.x,out.z)>1)sawCurrent=true;
+ return out;
+};
 const scene=()=>new T.Scene();
 const walker={w:{active:true,x:0,y:0,z:0,joy:{on:false,x:0,y:0}},freeSwim:{active:false}};
 const place=(x,z,y)=>{const w=walker.w;Object.assign(w,{active:true,x,y,z,air:false,swim:false});};
@@ -113,6 +128,7 @@ test('real canoe controller launches, paddles the surveyed river to B14, and lea
  follow(route.slice(0,1));
  assert.ok(reserve.visible,'new canoe spawns at the pier when the boarded hull clears it');
  follow(route.slice(1));
+ assert.ok(sawCurrent,'sampled the flowing channel on the way to B14');
  assert.ok(sailed>2000);
  assert.ok(c.mesh.position.y<2);
  assert.match(prompts().a.label,/B14/);

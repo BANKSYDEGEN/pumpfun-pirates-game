@@ -6,6 +6,8 @@ import { ULTRA_WATER_GLINT, WATER_FOOTPRINT_FILTER } from '../ocean.js';
 import { gfxFlags } from '../phoneMode.js';
 import * as SeaLife from '../seaLife.js';
 import { FISH_CM } from '../inventory/catalog.js';
+import { riverSpeed } from './riverCurrent.js';
+import { FOOT_SWIM } from './coast.js';
 import { SUMMIT } from './summit.js';
 
 export const RIVER_FX = typeof location === 'undefined' || new URLSearchParams(location.search).get('riverfx') !== '0';
@@ -35,7 +37,7 @@ export function riverSurfaceY(s, length, lakeRadius, lakeY) {
 
 // Dense Catmull-Rom strip (≈120 × 8) + polar lagoon disc. River half-width 11.5 m covers the ~20 m bed.
 export function riverGeometry({ H, LAKE, RIVERP, low, w = 11.5, discR = LAKE.r + 3.5 }) {
-  const NA = low ? 4 : 8, pos = [], flow = [], dir = [], dep = [], idx = [];
+  const NA = low ? 4 : 8, pos = [], flow = [], dir = [], dep = [], speed = [], idx = [];
   let L = 0; for (let i = 1; i < RIVERP.length; i++) L += Math.hypot(RIVERP[i][0] - RIVERP[i - 1][0], RIVERP[i][1] - RIVERP[i - 1][1]);
   // Resample denser along the polyline so curves stay silky (~120 rows on desktop)
   const step = low ? 6 : Math.max(3.2, L / 120);
@@ -64,7 +66,9 @@ export function riverGeometry({ H, LAKE, RIVERP, low, w = 11.5, discR = LAKE.r +
       const h = H(x, z); // [v348] t1829u/t1830u: the mouth over the sea floor
       const yv = isMouth ? mouthSink(y, h) : y;   // sinks under the ocean's troughs: no flat river tongue on the sea
       pos.push(x, yv, z); flow.push(sRaw, c, 0); dir.push(tx, tz);
-      dep.push(isFinite(h) ? Math.max(0, yv - h) : 3);
+      const depth = isFinite(h) ? Math.max(0, yv - h) : 3;
+      dep.push(depth);
+      speed.push(riverSpeed(Math.hypot(x-LAKE.x,z-LAKE.z), LAKE.r, L-sRaw, c*w, depth, FOOT_SWIM.depth));
     }
   }
   const nRows = n - i0;
@@ -102,6 +106,9 @@ export function riverGeometry({ H, LAKE, RIVERP, low, w = 11.5, discR = LAKE.r +
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 3));
   g.setAttribute('aDir', new THREE.Float32BufferAttribute(dir, 2));
+  const speeds=new Float32Array(pos.length/3); // untouched lake vertices have no drift
+  speeds.set(speed);
+  g.setAttribute('aSpeed',new THREE.BufferAttribute(speeds,1));
   g.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1));
   g.setIndex(idx); g.computeBoundingSphere();
   g.userData.len = L; g.userData.mouth = MOUTH; g.userData.halfW = w; g.userData.discR = discR;
@@ -129,21 +136,24 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r, 
       } : {}),
       uTime, uSun: sun, uStorm: ocean?.uStorm || { value: 0 }, uFlash: ocean?.uFlash || { value: 0 },
     },
-    vertexShader: /* glsl */`attribute vec3 aFlow; attribute vec2 aDir; attribute float aDepth;
-      varying vec3 vF; varying vec2 vDir; varying float vD; varying vec3 vW; varying vec3 vL;
+    vertexShader: /* glsl */`attribute vec3 aFlow; attribute vec2 aDir; attribute float aDepth; attribute float aSpeed;
+      varying vec3 vF; varying vec2 vDir; varying float vD,vSpeed; varying vec3 vW; varying vec3 vL;
       uniform float uTime; uniform vec2 uFalls; uniform float uLakeR;
       #ifdef ULTRA_Q
         varying vec2 vWorldX; // foot mesh uses a yaw-rotated frame in Harbor
       #endif
       #include <fog_pars_vertex>
       void main(){
-        vF = aFlow; vDir = aDir; vD = aDepth; vL = position;
+        vF = aFlow; vDir = aDir; vD = aDepth; vSpeed = aSpeed; vL = position;
         vec3 p = position;
         if (aFlow.z > 0.5) {
-          float rf = length(p.xz - uFalls);
+          vec2 hit=p.xz-uFalls;
+          hit.x-=clamp(hit.x,-6.8,6.8);
+          float rf=length(hit);
+          rf+=.55*sin(p.x*.89+rf*.42);
           float ring = sin(rf * 0.55 - uTime * 2.4) * exp(-rf * 0.085) * 0.11;
           float ring2 = sin(rf * 1.15 - uTime * 3.6) * exp(-rf * 0.14) * 0.045;
-          p.y += (ring + ring2) * smoothstep(26.0, 0.0, rf);
+          p.y += (ring + ring2) * (1.0 - smoothstep(0.0, 26.0, rf));
         }
         #ifdef ULTRA_Q
           vWorldX = normalize(modelMatrix[0].xz);
@@ -154,7 +164,7 @@ export function riverMaterial({ uTime, ocean = null, low, LAKE, discR = LAKE.r, 
       }`,
     fragmentShader: /* glsl */`uniform float uTime; uniform vec3 uSun; uniform float uStorm; uniform float uFlash;
       uniform vec2 uFalls; uniform float uLakeR; uniform float uDiscR; uniform vec2 uMouth; uniform vec2 uLakeC;
-      varying vec3 vF; varying vec2 vDir; varying float vD; varying vec3 vW; varying vec3 vL;
+      varying vec3 vF; varying vec2 vDir; varying float vD,vSpeed; varying vec3 vW; varying vec3 vL;
       #include <common>
       #include <fog_pars_fragment>
       #ifdef ULTRA_Q
@@ -190,14 +200,25 @@ ${low ? `        ${WATER_FOOTPRINT_FILTER}` : `        uniform vec3 uSkyZenith; 
         if (lake < 0.5 && rLake <= uDiscR) discard;
         vec2 fd = normalize(vDir + 1e-4);
         vec2 outThroat = uLakeC + vec2(54.0, 22.0);
-        float outBlend = lake > 0.5 ? smoothstep(34.0, 6.0, length(p - outThroat)) : 1.0;
-        float sp = mix(0.32, 1.0, outBlend);
+        float outBlend = lake > 0.5 ? 1.0-smoothstep(6.0,34.0,length(p-outThroat)) : 1.0;
+        // Blend two short intervals of advection. Multiplying a spatially varying
+        // speed by the entire session time would tear foam across bends and banks.
+        float a0=fract(uTime/5.0), a1=fract(a0+.5);
+        float fade=smoothstep(.0,1.,abs(2.*a0-1.));
+        vec2 velocity=fd*vSpeed;
+        vec2 p0=p-velocity*(a0-.5)*5., p1=p-velocity*(a1-.5)*5.;
+        // Use fixed directions in the lake. dot(worldPosition, varyingDirection)
+        // magnifies tiny direction changes into dense spokes at the plunge.
+        const vec2 wind=vec2(.92,.392);
         vec3 V = normalize(cameraPosition - vW); float dist = length(cameraPosition - vW), rf = 1.0 - smoothstep(30.0, 170.0, dist);
-        vec2 g = rip(p, fd, 1.55, 0.048, 3.1 * sp) + rip(p, rot(fd, 0.55), 2.65, 0.028, 4.3 * sp) + rip(p, rot(fd, -0.7), 4.0, 0.016, 5.5 * sp);
-        #ifndef LOW_Q
+        vec2 g = rip(p,wind,1.55,.031,1.33) + rip(p,rot(wind,.55),2.65,.019,1.84)
+               + rip(p,rot(wind,-.7),4.,.011,2.39);
+        #ifdef LOW_Q
+          g*=mix(.5,1.,outBlend);
+        #else
           g *= waterBand(footprint, 3.4);
-          g += (rip(p, rot(fd, 0.25), 6.6, 0.009, 7.4 * sp) + rip(p, rot(fd, -0.3), 9.2, 0.0055, 8.8 * sp)) * waterBand(footprint, 8.3);
-          vec2 q = p * 0.68 - fd * uTime * 1.35 * sp; float e = 0.35, n0 = vn(q);
+          g += (rip(p,rot(wind,.25),6.6,.008,3.12)+rip(p,rot(wind,-.3),9.2,.005,3.83))*waterBand(footprint,8.3);
+          vec2 q=p*.68-vec2(.21,.15)*uTime; float e=.35, n0=vn(q);
           vec2 chop = vec2(vn(q + vec2(e, 0.0)) - n0, vn(q + vec2(0.0, e)) - n0) / e;
           #ifdef ULTRA_Q
             // The lake isn't an outwards stripe field. Small irregular normals
@@ -210,10 +231,12 @@ ${low ? `        ${WATER_FOOTPRINT_FILTER}` : `        uniform vec3 uSkyZenith; 
           #endif
         #endif
         // Plunge rings add chop on the lagoon near the falls
-        float pr = length(p - uFalls);
+        vec2 hit=p-uFalls;
+        hit.x-=clamp(hit.x,-6.8,6.8);
+        float pr=length(hit);
         if (lake > 0.5) {
-          float ang = atan(p.y - uFalls.y, p.x - uFalls.x);
-          g += normalize(p - uFalls + 1e-4) * (0.04 * sin(pr * 0.7 - uTime * 2.6 + ang * 2.0) * exp(-pr * 0.09));
+          float ang=sin(p.x*.89+pr*.42);
+          g += normalize(hit + vec2(.0001,.01)) * (0.04 * sin(pr * 0.7 - uTime * 2.6 + ang * 2.0) * exp(-pr * 0.09));
         }
         #ifdef ULTRA_Q
           // Derivatives broaden glints rather than aliasing across distant small ripples.
@@ -264,7 +287,7 @@ ${low ? `        col = mix(col, sky, 0.04 + fres * 0.40);` : `        #ifdef LOW
           col += vec3(1.0, 0.9, 0.75) * smoothstep(0.6, 0.95, pow(ndh, 700.0)) * 0.30 * rf * rf * waterBand(footprint, 8.0) * (1.0 - 0.9 * st);
         #endif
         #endif
-        float fn = vn(p * 0.55 - fd * uTime * 0.9 * sp) * 0.6 + vn(p * 1.7 - fd * uTime * 1.8 * sp) * 0.4;
+        float fn=mix(vn(p0*.82),vn(p1*.82),fade);
         #ifndef LOW_Q
           fn = mix(.5, fn, waterNoiseWeight(footprint, 1.55));
         #endif
@@ -276,21 +299,28 @@ ${low ? `        col = mix(col, sky, 0.04 + fres * 0.40);` : `        #ifdef LOW
           float shallowLight = smoothstep(0.14, 0.73, d) * (1.0 - smoothstep(1.0, 3.8, d));
           col += vec3(0.030, 0.043, 0.029) * shallowLight * fn * rf * (1.0 - st * 0.82);
         #else
-          float bank = smoothstep(0.55, 0.0, d + (fn - 0.5) * 0.5) * smoothstep(0.25, 0.6, fn + 0.15);
+          float bank = (1.-smoothstep(0.,.55,d+(fn-.5)*.5)) * smoothstep(0.25, 0.6, fn + 0.15);
         #endif
-        // Aerated plunge boil (r 0..8.5) -> broken frothy wakes (8.5..22), never rigid circles
-        float boil = 0.0, wake = 0.0;
-        if (lake > 0.5) {
-          float angN = vn(vec2(atan(p.y - uFalls.y, p.x - uFalls.x) * 2.2 + uTime * 0.4, pr * 0.15));
-          float churn = vn(p * 0.85 - vec2(uTime * 1.1, uTime * 0.7)) * 0.55 + vn(p * 2.1 + uTime * 0.9) * 0.45;
-          #ifdef ULTRA_Q
-            churn = mix(.5, churn, waterNoiseWeight(footprint, 1.75));
-          #endif
-          boil = smoothstep(8.5, 0.0, pr) * smoothstep(0.25, 0.75, churn + 0.2) * (0.75 + 0.25 * angN);
-          wake = smoothstep(22.0, 8.5, pr) * smoothstep(7.5, 10.0, pr)
-               * smoothstep(0.35, 0.8, churn + 0.15 * sin(pr * 0.9 - uTime * 2.4 + angN * 6.0));
+        // An elongated impact along the full curtain, with irregular wakes
+        // travelling away from the cliff into the quiet lake.
+        float boil=0., wake=0.;
+        if(lake>.5 && pr<21.){
+          float advect=pr+1.4*(fn-.5)-uTime*1.66;
+          float breakup=vn(vec2(p.x*.63,advect*.81))*.62+vn(vec2(p.x*1.7,advect*2.3))*.38;
+          float froth=smoothstep(.32,.76,breakup+.12*sin(2.12*advect+fn*3.));
+          float forward=smoothstep(-4.,-.3,hit.y);
+          boil=(1.-smoothstep(.5,6.6,pr+fn-.5))*(.51+.46*froth)*forward;
+          wake=(1.-smoothstep(4.,20.,pr))*smoothstep(2.,5.,pr)*froth*forward*.78;
         }
-        float streak = (1.0 - lake) * smoothstep(uDiscR, uDiscR + 16.0, rLake) * smoothstep(0.62, 0.9, vn(vec2(vF.x * 0.12 - uTime * 1.6, vF.y * 5.0)) * vn(vec2(vF.x * 0.05 - uTime * 0.7, vF.y * 2.0 + 3.0)) * 1.6) * 0.32 * rf;
+        float streak=0.;
+        if(lake<.5 && vSpeed>.005){
+          // vF.x is actual distance downriver, so streaks now follow the bend
+          // at metres per second instead of racing along at 13-14 m/s.
+          vec2 band=vec2(vF.x*.39,vF.y*12.+fn*.56);
+          vec2 shift=vec2(vSpeed*5.*.39,0.);
+          float thread=mix(vn(band-shift*(a0-.5)),vn(band-shift*(a1-.5)),fade);
+          streak=smoothstep(.585,.85,thread*.78+fn*.22)*smoothstep(.02,.94,vSpeed)*.47*rf;
+        }
 ${low ? `        float foam = clamp(bank * 0.72 + boil * 0.85 + wake * 0.55 + streak, 0.0, 1.0);` : `        #ifndef LOW_Q
         // Calm coves leave a shoreline, not a white ring; river/boil stay aerated.
         bank *= 1.0 - calm*.73;
@@ -304,11 +334,11 @@ ${low ? `        float foam = clamp(bank * 0.72 + boil * 0.85 + wake * 0.55 + st
         float freshSun = smoothstep(0.06, 0.42, uSun.y) * (1.0 - st * 0.78) * rf;
         float cFade = smoothstep(0.04, 0.45, d) * (1.0 - smoothstep(1.8, 5.2, d)) * freshSun;
         if (cFade > 0.004) {
-          vec2 c1 = p * 1.15 - fd * uTime * 0.72 * sp + g * 2.2;
+          vec2 c1 = p * 1.15 - vec2(.13,.17) * uTime + g * 2.2;
           float n1 = vn(c1);
           float r1 = 1.0 - smoothstep(0.025, 0.16, abs(n1 - 0.49));
           #ifndef LOW_Q
-            vec2 c2 = p * 1.58 + rot(fd, 1.2) * uTime * 0.54 * sp - g * 1.6;
+            vec2 c2 = p * 1.58 + vec2(.09,-.16) * uTime - g * 1.6;
             float n2 = vn(c2);
             float r2 = 1.0 - smoothstep(0.025, 0.16, abs(n2 - 0.51));
             float web = (r1 * 0.62 + r2 * 0.54 + r1 * r2 * 0.75) * waterNoiseWeight(footprint, 2.2);
@@ -331,7 +361,7 @@ ${low ? `        a -= (1.0 - smoothstep(0.35, 2.6, d)) * downView * 0.14 * (1.0 
         float bedWindow = smoothstep(.35,.80,V.y) * (1.0-smoothstep(4.3,7.8,d)) *
           (1.0-smoothstep(.24,.77,st)) * (1.0-clamp(boil+wake,0.0,1.0));
         a = clamp(a - .26 * bedWindow, 0.14, 0.96);
-        a = max(a, foam * 0.82) * smoothstep(-0.12, 0.10, vD);
+        a = max(a, foam * 0.91) * smoothstep(-0.12, 0.10, vD);
         a *= 1.0 - (1.0 - lake) * smoothstep(uMouth.x - uMouth.y * 0.75, uMouth.x - 4.0, vF.x);
         gl_FragColor = vec4(col, a);
         #include <tonemapping_fragment>
@@ -387,7 +417,7 @@ export function waterfallGeometry({ H, LAKE, low }) {
 export function waterfallMaterial({ uTime, low }) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime }]),
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime },
     vertexShader: /* glsl */`varying vec2 vUv; varying float vY; varying vec3 vW;
       #include <fog_pars_vertex>
       void main(){ vUv = uv; vY = position.y; vec4 wp = modelMatrix * vec4(position,1.0); vW = wp.xyz;
@@ -402,19 +432,19 @@ export function waterfallMaterial({ uTime, low }) {
         return mix(mix(hsh(i), hsh(i + vec2(1,0)), f.x), mix(hsh(i + vec2(0,1)), hsh(i + vec2(1,1)), f.x), f.y); }
       void main(){
         // Accelerating vertical flow (v stretched by gravity)
-        float speed = 1.2 + (1.0 - vUv.y) * 2.8;
-        float flow = fract(vUv.y * (2.4 + (1.0 - vUv.y) * 3.5) - uTime * speed + sin(vUv.x * 22.0 + uTime) * 0.03);
-        float streak = smoothstep(0.12, 0.5, flow) * smoothstep(1.0, 0.65, flow);
-        float lace = vn(vec2(vUv.x * 18.0, vUv.y * 8.0 - uTime * 2.8));
+        float transit = sqrt(max(.0,1.-vUv.y)+.025)*3.12-uTime;
+        float flow = fract(transit*1.42 + sin(vUv.x * 22.0 + uTime) * 0.03);
+        float streak = smoothstep(0.12, 0.5, flow) * (1.-smoothstep(0.65, 1., flow));
+        float lace = vn(vec2(vUv.x * 18.0, transit * 3.4));
         // Translucent deep-aqua core between lacy whitewater streams
         vec3 core = vec3(0.12, 0.38, 0.42);
         vec3 white = vec3(0.72, 0.78, 0.80);
         vec3 col = mix(core, white, clamp(streak * 0.75 + lace * 0.35, 0.0, 1.0));
         // Mist brightening near bottom third
-        col = mix(col, vec3(0.65, 0.72, 0.74), smoothstep(0.55, 0.0, vUv.y) * 0.35);
+        col = mix(col, vec3(0.65, 0.72, 0.74), (1.-smoothstep(0.,.55,vUv.y)) * 0.35);
         col = min(col, vec3(0.80));
-        float sideN = vn(vec2(vUv.y * 6.5 - uTime * 1.4, 2.3)) * 0.13 + vn(vec2(vUv.y * 14.0 - uTime * 2.2, 7.1)) * 0.06;
-        float edge = smoothstep(0.02 + sideN, 0.18 + sideN, vUv.x) * smoothstep(0.98 - sideN, 0.82 - sideN, vUv.x);
+        float sideN = vn(vec2(transit * 2.1, 2.3)) * 0.13 + vn(vec2(transit * 4.5, 7.1)) * 0.06;
+        float edge = smoothstep(0.02 + sideN, 0.18 + sideN, vUv.x) * (1.-smoothstep(.82-sideN,.98-sideN,vUv.x));
         float crest = smoothstep(0.88, 1.0, vUv.y + (lace - 0.5) * 0.08);
         float a = (0.45 + 0.45 * streak + 0.2 * lace) * edge * (1.0 - crest * 0.25);
         gl_FragColor = vec4(col, clamp(a, 0.0, 0.92));
@@ -796,11 +826,11 @@ export function upgradeRiver(footRoot, { FM, low, uTime, ocean = null }) {
   if (oldMist) { oldMist.visible = false; }
   const curtain = new THREE.Mesh(
     waterfallGeometry({ H: FM.waterfallHeight || FM.H, LAKE: FM.LAKE, low }),
-    waterfallMaterial({ uTime: uTime || { value: 0 }, low }),
+    waterfallMaterial({ uTime: m.uniforms.uTime, low }),
   );
   curtain.name = 'foot_waterfall_fx'; curtain.renderOrder = 4; curtain.frustumCulled = false;
   parent.add(curtain);
-  const plunge = plungeFX({ uTime: uTime || { value: 0 }, LAKE: FM.LAKE, low });
+  const plunge = plungeFX({ uTime: m.uniforms.uTime, LAKE: FM.LAKE, low });
   parent.add(plunge);
   mesh.userData.curtain = curtain; mesh.userData.plunge = plunge;
   if (typeof SeaLife.freshwaterFishMesh === 'function' && FM.waterAt

@@ -687,15 +687,51 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     }
   }
 
+  // Keep the paddling speed relative to the water. The current moves an
+  // occupied river canoe without driving the paddles, steering or dismount limit.
+  const drift={x:0,z:0};
+  function pierSteer(dt,turn,want) {
+    if (!(dt>0)) return;
+    dt=Math.min(dt,.2);
+    const y=st.snap?wy(st.cx,st.cz):st.y;
+    drift.x=drift.z=0;
+    world?.current?.(st.cx,st.cz,y,drift);
+    const flow=Math.hypot(drift.x,drift.z);
+    if(!turn&&!flow&&!want&&!st.cspd)return;
+    // Bound bow travel as well as centre travel during a slow frame.
+    const vmax=Math.max(Math.abs(st.cspd),Math.abs(want))+flow+2.1*Math.abs(turn);
+    const steps=Math.max(1,Math.ceil(vmax*dt/.46)), h=dt/steps;
+    const response=-Math.expm1(-3*h);
+    for(let i=0;i<steps;i++){
+      const yaw=wrapA(st.cyaw-turn*h);
+      const delta=(want-st.cspd)*response;
+      const travel=want*h-delta/3; // exact integral of the 3/s paddle response
+      st.cspd+=delta;
+      if(!want&&Math.abs(st.cspd)<.001)st.cspd=0;
+      const px=st.cx+Math.sin(yaw)*travel,pz=st.cz+Math.cos(yaw)*travel;
+      const x=px+drift.x*h,z=pz+drift.z*h;
+      if(pierHullFits(x,z,yaw)){
+        st.cx=x;st.cz=z;st.cyaw=yaw;
+      }else if(flow>0&&travel!==0&&pierHullFits(px,pz,yaw)){
+        // A cross-current against a piling must still let the player back out.
+        st.cx=px;st.cz=pz;st.cyaw=yaw;
+      }else{
+        if(turn&&pierHullFits(st.cx,st.cz,yaw))st.cyaw=yaw;
+        st.cspd*=.2;
+        break;
+      }
+    }
+  }
   function canoeSteer(dt, input) {
     if (st.mode !== 'canoe') return;
     const { f = 0, s = 0, run = false } = input || {};
-    st.cyaw = wrapA(st.cyaw - s * 1.8 * dt); // D / stick right = turn right (yaw decreases, same as the ship's helm)
     const want = f > 0.05 ? (run ? SAIL.canoeSpd[1] : SAIL.canoeSpd[0]) * f : f < -0.05 ? SAIL.canoeRev * f : 0;
+    if(st.pierTrip)return pierSteer(dt,s*1.8,want);
+    st.cyaw = wrapA(st.cyaw - s * 1.8 * dt); // D / stick right = turn right (yaw decreases, same as the ship's helm)
     st.cspd += (want - st.cspd) * Math.min(1, dt * 3);
     let nx = st.cx + Math.sin(st.cyaw) * st.cspd * dt, nz = st.cz + Math.cos(st.cyaw) * st.cspd * dt;
     // don't drive up onto dry land
-    if (st.pierTrip ? !pierHullFits(nx,nz,st.cyaw) : H(nx, nz) > -0.05) { st.cspd *= 0.2; nx = st.cx; nz = st.cz; }
+    if (H(nx, nz) > -0.05) { st.cspd *= 0.2; nx = st.cx; nz = st.cz; }
     [nx, nz] = clampSail(nx, nz);
     st.cx = nx; st.cz = nz;
   }

@@ -6,6 +6,16 @@ const smooth = (a, b, t) => {
   return u * u * (3 - 2 * u);
 };
 
+// Shared by the simulation and the static river vertex attributes. Distances
+// are in metres along/across the channel. Fade before the 100 m tidal reach.
+export function riverSpeed(radius,lakeRadius,remaining,cross,depth,swimDepth) {
+  const inlet=smooth(lakeRadius+4,lakeRadius+30,radius);
+  const outlet=smooth(106,147,remaining);
+  const banks=1-smooth(3.4,10.4,Math.abs(cross));
+  const wetted=smooth(swimDepth,swimDepth+1.05,depth);
+  return MAX_RIVER_CURRENT*inlet*outlet*banks*wetted;
+}
+
 export function createRiverCurrent(path, lake, swimDepth) {
   const parts=[];
   let s=0;
@@ -24,8 +34,8 @@ export function createRiverCurrent(path, lake, swimDepth) {
   return function at(x,z,depth,out){
     out.x=out.z=0;
     if (!(depth>swimDepth)) return out;
-    const inlet=smooth(lake.r+4,lake.r+30,Math.hypot(x-lake.x,z-lake.z));
-    if (inlet===0) return out;
+    const radius=Math.hypot(x-lake.x,z-lake.z);
+    if (radius<=lake.r+4) return out;
     let best=10.4**2, at=-1, u=0;
     for(let i=0;i<parts.length;i++){
       const p=parts[i], dx=x-p.x,dz=z-p.z;
@@ -35,12 +45,7 @@ export function createRiverCurrent(path, lake, swimDepth) {
     }
     if(at<0) return out;
     const p=parts[at], a=ends[at], b=ends[at+1];
-    // Stop a little before the existing 100 m river-mouth transition, so a tag
-    // flip / ocean swell can never add or subtract a sudden lateral velocity.
-    const outlet=smooth(106,147,s-(p.s+p.len*u));
-    const banks=1-smooth(3.4,10.4,Math.sqrt(best));
-    const wetted=smooth(swimDepth,swimDepth+1.05,depth);
-    const speed=MAX_RIVER_CURRENT*inlet*outlet*banks*wetted;
+    const speed=riverSpeed(radius,lake.r,s-(p.s+p.len*u),Math.sqrt(best),depth,swimDepth);
     const vx=a[0]+(b[0]-a[0])*u, vz=a[1]+(b[1]-a[1])*u, d=Math.hypot(vx,vz)||1;
     out.x = vx/d*speed; out.z = vz/d*speed;
     return out;

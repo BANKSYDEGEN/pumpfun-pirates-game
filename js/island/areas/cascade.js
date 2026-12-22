@@ -1,13 +1,26 @@
 // Waterfall Hill. The reservoir and the spilling sheet share their lip vertices.
 // Everything is built in foot coordinates, including the animated effects.
 import * as T from 'three';
-import { SUMMIT as S, summitWaterY, summitDistance } from '../summit.js';
+import { SUMMIT as S, summitWaterY, summitDistance, summitAxis } from '../summit.js';
 
 const clamp = x => Math.max(0, Math.min(1, x));
 const ease = (a,b,v) => { const t=clamp((v-a)/(b-a));return t*t*(3-2*t); };
 const rand = i => { const a=Math.sin(748.91*i+19.38)*3542.2301;return a-Math.floor(a); };
 const lipY=summitWaterY(S.lipX,S.lipZ);
 const flowWidth=low=>low?12:24;
+// Signed travel time in seconds. The derivative on the last metre of the
+// chute matches the jet's initial horizontal speed dz/dt at release.
+const flightTime=lakeY=>Math.sqrt(2*(lipY-lakeY+.6)/9.81);
+export function spillTime(d,lakeY){
+  return d*(flightTime(lakeY)/24.35-.010*d+.00015*d*d);
+}
+function crestNormals(g){
+  const {position,normal}=g.attributes;
+  for(let i=0;i<position.count;i++){
+    if(Math.abs(position.getZ(i)-S.lipZ)<.0001)normal.setXYZ(i,0,1,0);
+  }
+  return g;
+}
 
 // Four independent periodic fields on a tiny, filtered tile. The GPU performs
 // the interpolation and mip filtering. No screen captures or refraction pass.
@@ -44,20 +57,15 @@ export function headwaterGeometry(H,low,far=false){
   const at=new Int32Array((rows+1)*(cols+1)).fill(-1);
   for(let j=0;j<=rows;j++){
     const z=S.lipZ+(j-rows)*dz;
-    // Approximate the flow axis from the carved channel, so foam bends with it.
-    let mid=S.x, deepest=Infinity;
-    for(let x=S.x-6;x<S.lipX+5;x+=.5){
-      const d=summitDistance(x,z);
-      if(d<deepest){mid=x;deepest=d;}
-    }
     const channel=ease(-241,-224,z);
+    const mid=S.x+(summitAxis(z)-S.x)*channel;
     for(let i=0;i<=cols;i++){
       const x=S.x-24+i*dx,d=summitDistance(x,z);
       if(d>(far?3.5:2.4)||j===rows&&Math.abs(x-S.lipX)>S.lipWidth/2)continue;
       const y=summitWaterY(x,z),depth=y-H(x,z);
       at[j*(cols+1)+i]=p.length/3;
       p.push(x,y,z);
-      uv.push(x-(S.x+(mid-S.x)*channel), z-S.lipZ);
+      uv.push(x-mid, z-S.lipZ);
       attributes.push(depth,d,channel);
     }
   }
@@ -67,7 +75,7 @@ export function headwaterGeometry(H,low,far=false){
     if(nw>=0&&sw>=0&&ne>=0)idx.push(nw,sw,ne);
     if(ne>=0&&sw>=0&&se>=0)idx.push(ne,sw,se);
   }
-  return surface(p,uv,idx,attributes);
+  return crestNormals(surface(p,uv,idx,attributes));
 }
 
 // Gravity increases the distance travelled between successive rows. Side
@@ -75,11 +83,11 @@ export function headwaterGeometry(H,low,far=false){
 function jet(lakeY,u,t,side=0){
   const lane=2*u-1, fan=ease(0,.75,t);
   let x=lane*(S.lipWidth*.5+3*fan);
-  if(side)x=side*(4.45+6.4*fan)+lane*(.97+fan*.85);
+  if(side)x=side*(4.45+3.9*fan+.46*Math.sin(7*t+side)*fan)+lane*(.87+fan*.56);
   const gust=Math.sin(t*5.3+x*.58)*.29*t;
   const flute=(Math.sin(1.7*x)+.6*Math.sin(3.52*x+1.45))*ease(0,.31,t);
   const y=lipY-(lipY-lakeY+.6)*t*t;
-  const z=S.lipZ+(21*t+3.35*t*(1-t)) + .42*flute + (side ? 3.7*ease(.11,.6,t)*(1-.88*ease(.64,1,t)) : 0);
+  const z=S.lipZ+(21*t+3.35*t*(1-t)) + .42*flute + (side ? 1.95*ease(.11,.6,t)*(1-ease(.64,1,t)) : 0);
   return [S.lipX+x+gust,y,z];
 }
 function fallGeometry(lakeY,low,sides=false){
@@ -95,7 +103,7 @@ function fallGeometry(lakeY,low,sides=false){
       }
     }
   }
-  return surface(p,uv,idx);
+  return crestNormals(surface(p,uv,idx));
 }
 
 const atm=`
@@ -117,7 +125,7 @@ const finish=`
   }`;
 const waterVS=`
   #include <fog_pars_vertex>
-  uniform float uTime;
+  uniform float uTime,uFlight;
   varying vec2 vUv;
   varying vec3 vW;
   varying mat3 vBasis;
@@ -131,12 +139,13 @@ const waterVS=`
     #ifdef RESERVOIR
       vWater=water;
       float chop=sin(p.x*1.15+p.z*1.7-uTime*1.43)+.45*sin(p.x*1.9-p.z*3.5+.93*uTime);
-      p.y+=.035*chop*smoothstep(.0,.68,water.x)*(1.-smoothstep(-3.,0.,uv.y));
+      p.y+=.023*chop*smoothstep(.0,.68,water.x)*(1.-smoothstep(-4.,0.,uv.y));
     #else
       float t=1.-uv.y;
-      float swell=.19*sin(uv.x*38.+t*9.-uTime*3.)+.08*sin(uv.x*61.-t*12.+uTime*5.2);
+      float phase=t*uFlight-uTime;
+      float swell=.16*sin(uv.x*38.+phase*3.)+.065*sin(uv.x*61.+phase*5.2);
       p.z+=swell*smoothstep(0.,.25,t);
-      p.x+=.18*sin(t*15.-uTime*3.)*t;
+      p.x+=.13*sin(phase*4.8)*t;
     #endif
     vec3 n=normalize(mat3(modelMatrix)*normal);
     vec3 b=normalize(cross(mat3(modelMatrix)*vec3(1.,0.,0.),n));
@@ -147,123 +156,133 @@ const waterVS=`
     gl_Position=projectionMatrix*mvPosition;
     #include <fog_vertex>
   }`;
+
+// The two meshes use the SAME optics and moving samples at time zero.
+// A streak keeps its identity and stretches as the sheet falls. Only the
+// aerated portion becomes opaque, leaving green channels between the plumes.
 const waterFS=atm+`
-  varying vec2 vUv;
-  varying vec3 vW,vWater;
-  varying mat3 vBasis;
-  void main(){
-    float t=uTime;
-    vec2 p=vUv;
-    float depth=max(vWater.x,0.),neck=vWater.z;
-    float lip=smoothstep(-13.,.0,p.y);
-    // The current accelerates into the spillway. The horizontal coordinate
-    // follows the bends, while phase and speed remain bounded over a session.
-    vec2 q=vec2(p.x,p.y*.40-.017*sq(min(p.y,0.)));
-    vec4 flow=field(q*vec2(1.7,.50)-vec2(0.,.94*t));
-    vec4 curl=field(p*vec2(.40,1.44)+vec2(.43*t,-.62*t)+.42*flow.xy);
-    vec4 fine=field(p*vec2(3.8,6.7)+vec2(.72*t,-1.12*t)+1.1*curl.xy);
-    vec2 g=(flow.xy-.5)*(.087+.25*neck)+(curl.zw-.5)*.135+(fine.xy-.5)*.085;
-    #ifndef MOBILE
-      vec4 glint=field(p*vec2(10.2,18.1)+vec2(.87*t,1.81*t)+fine.zw);
-      g+=(glint.xy-.5)*.052;
-    #endif
-    vec3 N=normalize(vBasis*vec3(g.x,1.,g.y)), V=normalize(cameraPosition-vW);
-    float cosV=abs(dot(N,V)), fres=.036+.84*pow(1.-min(1.,cosV),4.);
-    vec3 refl=reflect(-V,N);
-    float edge=1.-smoothstep(.0,.57,depth+.095*(curl.z-.5));
-    float rocks=smoothstep(.11,.65,depth);
-    vec3 sky=mix(uSkyHorizon,uSkyZenith,smoothstep(.03,.73,refl.y));
-    vec3 mirror=mix(vec3(.014,.062,.054),sky,
-                      smoothstep(.05,.34,refl.y+.07*(flow.w-.5)+neck*.1));
-    float sun=clamp(dot(normalize(V+uSun),N),0.,1.);
-    float spec=pow(sun,64.)*.66+pow(sun,520.)*5.;
-    float optical=depth/(.74+.26*cosV);
-    vec3 bed=mix(vec3(.16,.38,.31),vec3(.009,.20,.196),smoothstep(.0,1.8,optical));
-    bed=mix(bed,vec3(.006,.060,.087),smoothstep(1.,4.3,optical));
-    #ifndef MOBILE
-      vec2 ray=p*1.95+g*.88;
-      vec2 lattice=field(ray+vec2(t*.27,0.)).rg+field(ray.yx*1.35-vec2(t*.21,.3)).ba;
-      bed+=vec3(.11,.27,.23)*exp(-38.*sq(1.-lattice.x)-19.*sq(.9-lattice.y))*
-          (.27+curl.y*.72)*exp(-depth*.6);
-    #endif
-    bed*=.74+.31*curl.y+.13*fine.y;
-    vec3 col=mix(bed,mirror,fres)*daylight()+uSunColor*spec*(1.-uStorm)*smoothstep(.0,.21,uSun.y);
-    float foam=smoothstep(.43,.79,flow.a*.38+curl.r*.27+fine.b*.35+.17*lip);
-    foam*=clamp(lip*.87+neck*.26+edge*.66,0.,1.);
-    foam*=.52+.48*rocks;
-    col=mix(col,vec3(.85,.99,.96)*daylight(),foam);
-    float opacity=mix(.20,.93,smoothstep(.0,2.35,optical));
-    opacity=max(opacity,fres*.94+foam*.8+spec*.67+neck*.21+lip*.37);
-    float bank=1.-smoothstep(.65,2.35,vWater.y);
-    gl_FragColor=vec4(col,clamp(opacity,.0,.99)*bank);
-`+finish;
-
-
-const veilFS=atm+`
+  uniform float uFlight;
   varying vec2 vUv;
   varying vec3 vW;
   varying mat3 vBasis;
+  #ifdef RESERVOIR
+    varying vec3 vWater;
+  #endif
   void main(){
-    float u=vUv.x, flight=1.-vUv.y, t=uTime;
-    float x=u+flight*(.013*sin(4.1*flight+21.*u)+.012*sin(t*1.7+flight*9.));
-    float plume=smoothstep(.75,.985,flight);
-    float rate=flight*3.08-t;
-    #ifdef SIDE
-      x=x*.31+.51;
+    #ifdef RESERVOIR
+      float x=vUv.x, d=vUv.y;
+      float travel=d*(uFlight/24.35-.010*d+.00015*d*d);
+      float neck=vWater.z, depth=max(.0,vWater.x);
+      float bank=1.-smoothstep(.5,2.3,vWater.y);
+      float proximity=smoothstep(-10.,0.,d);
+      float edge=1.-smoothstep(.08,.56,depth);
+      float flight=0.;
+    #else
+      float x=(vUv.x-.5)*${S.lipWidth.toFixed(1)}, flight=1.-vUv.y;
+      float travel=flight*uFlight;
+      float neck=1., depth=.55, bank=1., proximity=1., edge=0.;
     #endif
-    vec4 sheet=field(vec2(11.7*x,rate*1.75));
-    vec4 strand=field(vec2(43.*x+.64*sheet.x,rate*4.25));
-    vec4 spray=field(vec2(113.*x,rate*12.)+strand.xy*.92);
-    vec4 lane=field(vec2(21.*x,flight*1.35));
-    float lace=.48*sheet.x+.33*strand.y+.19*spray.x;
-    float density=clamp(.3+.55*lane.x+.52*(lane.z-.5)+plume*.25,.1,1.);
-    float breaks=smoothstep(.13,.77,flight);
-    float air=smoothstep(.18,.74,lace-.13+.27*breaks+.17*density+.18*plume);
-    vec3 V=normalize(cameraPosition-vW);
-    vec3 N=normalize(vBasis*vec3((strand.w-.5)*.71,1.,(sheet.r-.5)*.43));
-    float sky=abs(dot(normalize(V+uSun),N));
-    vec3 stream=mix(vec3(.013,.22,.26),vec3(.32,.58,.66),sheet.r*.53+air*.45);
-    float shadow=.69+.24*lane.z+.13*spray.z;
-    vec3 froth=mix(vec3(.51,.79,.88),vec3(1.),smoothstep(.14,.77,lace));
-    vec3 col=mix(stream,froth,air)*daylight()*shadow+uSunColor*.42*pow(sky,85.)*smoothstep(.0,.22,uSun.y);
+    float fall=smoothstep(.0,.36,flight), plunge=smoothstep(.73,.985,flight);
+    float rush=smoothstep(-6.5,-.35,travel);
+    float phase=travel-uTime;
+    // A few slower lanes separate into filaments. All moving coordinates
+    // depend on travel - time, avoiding accumulating UV shear on long runs.
+    #ifdef SIDE
+      x=x*.29+2.6;
+    #endif
+    vec4 lane=field(vec2(x*.81,travel*.24));
+    vec4 body=field(vec2(x*.91,phase*1.46));
+    float warp=(.32+.26*fall)*(body.g-.5)+.19*(lane.b-.5);
+    vec4 curl=field(vec2((x+warp)*2.65,phase*3.96)+.61*body.zw);
+    vec4 fine=field(vec2((x+warp*.8)*8.8,phase*11.6)+curl.xy*1.07);
+    vec2 g=(body.xy-.5)*(.074+.18*neck)+(curl.zw-.5)*(.086+.21*rush)+(fine.xy-.5)*(.07+.12*rush);
+    float fizz=fine.z;
     #ifndef MOBILE
-      float spindrift=field(vec2(x*319.,rate*35.)+spray.rb).a;
-      col+=daylight()*smoothstep(.64,1.,spindrift)*(.08+.45*strand.y);
+      vec4 silk=field(vec2((x+warp*.78)*24.,phase*29.)+fine.rb);
+      g+=(silk.xy-.5)*(.042+.09*rush);
+      fizz=mix(fizz,silk.w,.38);
     #endif
-    float edge=smoothstep(.0,.09,min(u,1.-u)+(.15*spray.b+.12*sheet.y-.117)*flight);
-    float a=mix(.88,.49+.36*air,breaks)*(.36+.76*density);
+    float envelope=mix(1.,.40+.37*lane.g+.34*body.x,fall);
+    vec3 V=normalize(cameraPosition-vW);
+    vec3 N=normalize(vBasis*vec3(g.x,1.,g.y));
+    float nv=clamp(abs(dot(N,V)),.0,1.);
+    float fres=.034+.85*pow(1.-nv,4.);
+    vec3 R=reflect(-V,N);
+    vec3 sky=mix(uSkyHorizon,uSkyZenith,smoothstep(.03,.78,R.y));
+    vec3 mirror=mix(vec3(.010,.049,.054),sky,smoothstep(-.09,.32,R.y+.14*(body.g-.5)));
+    float h=max(.0,dot(N,normalize(V+uSun)));
+    float spec=(.33*pow(h,72.)+2.9*pow(h,530.))*(1.-uStorm)*smoothstep(.0,.21,uSun.y);
+    float optical=mix(depth/(.74+.26*nv),1.4+.3*body.z,proximity);
+    vec3 bed=mix(vec3(.11,.32,.237),vec3(.009,.172,.169),smoothstep(.0,1.85,optical));
+    bed=mix(bed,vec3(.006,.055,.082),smoothstep(1.,4.3,optical));
+    #if defined(RESERVOIR) && !defined(MOBILE)
+      vec2 ray=vUv*1.93+g*.92;
+      vec2 lattice=field(ray+vec2(uTime*.27,0.)).rg+field(ray.yx*1.35-vec2(uTime*.21,.3)).ba;
+      bed+=vec3(.095,.23,.18)*exp(-38.*sq(1.-lattice.x)-19.*sq(.9-lattice.y))*
+          (.25+curl.y*.7)*exp(-depth*.72)*(1.-proximity);
+    #endif
+    bed*=.69+.36*body.x+.13*fine.y;
+    vec3 water=mix(bed,vec3(.025,.25,.29)*(.51+.78*body.y),fall);
+    vec3 lit=daylight();
+    vec3 col=mix(water,mirror,fres*(1.-.6*fall))*lit+uSunColor*spec;
+    float turbulence=.28*body.a+.30*curl.r+.24*fizz+.18*lane.x;
+    float contact=edge*(1.-proximity);
+    float seam=1.-smoothstep(.025,.16,abs(.5-curl.g+.14*(fine.y-.5)));
+    float bubbles=smoothstep(.58,.82,turbulence+.08*rush+.088*contact+.092*fall+.16*plunge);
+    float foam=(bubbles+seam*.24*smoothstep(.42,.76,turbulence))*
+               clamp(.09*neck+.55*contact+.66*rush+.21*proximity+.51*fall,.0,1.);
+    foam=clamp(foam+fall*(.075+.26*fizz)+.29*plunge,0.,1.);
+    vec3 froth=mix(vec3(.44,.73,.75),vec3(.96,.99,1.),.22+.58*fizz+.2*foam);
+    col=mix(col,froth*lit*(.79+.27*body.g),foam);
+    float opacity=mix(.17,.90,smoothstep(.0,2.35,optical));
+    opacity=max(opacity,clamp(fres*.88+.74*foam+spec*.7,.0,.99));
+    opacity=mix(opacity,.81+.16*foam,proximity);
+    vec2 sides=vec2(vUv.x,1.-vUv.x);
+    #ifdef RESERVOIR
+      sides=vec2(.5+x/${S.lipWidth.toFixed(1)},.5-x/${S.lipWidth.toFixed(1)});
+    #endif
+    float edgeFade=smoothstep(.0,.068,min(sides.x,sides.y)+(.17*body.r+.14*fizz-.155)*flight);
+    float coverage=mix(bank,edgeFade,smoothstep(.89,1.,proximity));
     #ifdef SIDE
-      a*=.76*smoothstep(.015,.17,flight);
+      coverage*=.72*smoothstep(.09,.29,flight)*smoothstep(.33,.73,.44*curl.r+.36*body.b+.2*fizz);
     #endif
-    gl_FragColor=vec4(col,clamp(a,.0,.99)*edge);
+    #ifndef RESERVOIR
+      // Disperse in the splash line before the transparent sheet can show
+      // its squared underwater edge through the surface of the pool.
+      coverage*=1.-smoothstep(.969,.998,flight+.017*(fine.g-.5));
+    #endif
+    gl_FragColor=vec4(col,min(.99,opacity*envelope)*coverage);
 `+finish;
-
 const poolFS=atm+`
   varying vec2 vP;
   void main(){
     float t=uTime;
-    vec2 p=vP;
+    // The plane's +Y points toward the cliff after its -PI/2 rotation.
+    vec2 p=vec2(vP.x,-vP.y);
     vec2 origin=vec2(clamp(p.x,-6.8,6.8),0.);
-    vec2 q=p-origin;
+    vec2 q=(p-origin)*vec2(1.03,.91);
     float d=length(q);
     float norm=d/14.;
     vec4 sway=field(p*.54+vec2(t*.13,-t*.51));
-    vec2 local=p+(.8+.25*d)*(sway.xy-.5);
-    vec4 boil=field(local*1.95-vec2(.36*t,t*1.2));
-    vec4 fine=field(local*6.7+boil.xy-vec2(.21*t,3.4*t));
+    vec2 outward=normalize(q+vec2(.001,1.45));
+    vec2 local=p+(.7+.11*d)*(sway.xy-.5);
+    float advect=d+.95*(sway.r-.5)-t*1.66;
+    vec4 boil=field(vec2(local.x*1.45,advect*1.58)+.41*sway.zw);
+    vec4 fine=field(vec2(local.x*5.4,advect*5.77)+boil.xy+.28*outward);
     float border=d+2.3*(boil.y-.5)+3.5*(sway.r-.5);
-    float ring=sin(2.6*border-t*3.6+.39*fine.x);
-    float aeration=1.-smoothstep(.4,7.5,border+.83*ring);
+    float ring=sin(2.12*advect+1.9*(boil.x-.5)+.6*fine.x);
+    float aeration=1.-smoothstep(.3,5.,border+.58*ring);
     float flakes=smoothstep(.42,.83,.34*boil.r+.38*sway.b+.28*fine.g+.13*ring);
     float foam=clamp(aeration+flakes*.75,0.,1.);
     vec3 col=mix(vec3(.08,.65,.68),vec3(.96,.99,1.),foam)*daylight();
-    float alpha=(sway.g*.21+.55+.24*fine.r)*(.89*foam+.23*aeration)*(1.-smoothstep(.48,.98,norm));
+    float alpha=(sway.g*.19+.5+.27*fine.r)*(.83*foam+.28*aeration)
+      *(1.-smoothstep(.26,.94,norm))*(1.-smoothstep(1.5,4.,-p.y));
     gl_FragColor=vec4(col,alpha);
 `+finish;
 
-function weather({uTime,ocean,map}) {
+function weather({uTime,ocean,map,uFlight}) {
   return {
-    ...T.UniformsUtils.clone(T.UniformsLib.fog),uTime,uMap:{value:map},
+    ...T.UniformsUtils.clone(T.UniformsLib.fog),uTime,uFlight,uMap:{value:map},
     uSun:ocean?.uSun||{value:new T.Vector3(-.45,.61,.61).normalize()},
     uSunColor:ocean?.uSunColor||{value:new T.Color(1.,.94,.82)},
     uSkyHorizon:ocean?.uSkyHorizon||{value:new T.Color(.65,.83,.92)},
@@ -294,19 +313,19 @@ const poolVS=`
 export function waterfallFX({H,LAKE,low=false,uTime={value:0},ocean}){
   const grp=new T.Group(),mats=[],map=noiseTile();
   grp.name='lagoon_falls_fx';
-  const shared={low,uTime,ocean,map};
+  const shared=weather({uTime,ocean,map,uFlight:{value:flightTime(LAKE.y)}});
   const shader=(vs,fs,mode='')=>new T.ShaderMaterial({
     fog:true,transparent:true,depthWrite:false,forceSinglePass:true,side:T.DoubleSide,
-    uniforms:weather(shared),defines:{...(low?{MOBILE:1}:{}),...(mode?{[mode]:1}:{})},
+    uniforms:{...shared},defines:{...(low?{MOBILE:1}:{}),...(mode?{[mode]:1}:{})},
     vertexShader:vs,fragmentShader:fs
   });
   const g=headwaterGeometry(H,low);
   g.addEventListener('dispose',()=>map.dispose());
   attach(grp,mats,g,shader(waterVS,waterFS,'RESERVOIR'),'summit_lake',4);
-  attach(grp,mats,fallGeometry(LAKE.y,low),shader(waterVS,veilFS),'lagoon_falls_veil',5);
+  attach(grp,mats,fallGeometry(LAKE.y,low),shader(waterVS,waterFS),'lagoon_falls_veil',5);
   // On Low the coarse side ribbons clip into the cliff in visibly jagged strips.
   // Preserve the continuous main veil while avoiding two overdrawn curtains.
-  if(!low)attach(grp,mats,fallGeometry(LAKE.y,low,true),shader(waterVS,veilFS,'SIDE'),'lagoon_falls_braids',5);
+  if(!low)attach(grp,mats,fallGeometry(LAKE.y,low,true),shader(waterVS,waterFS,'SIDE'),'lagoon_falls_braids',5);
   const pool=attach(grp,mats,new T.PlaneGeometry(42,28),shader(poolVS,poolFS),'lagoon_falls_rings',6);
   pool.rotation.x=-Math.PI/2;pool.position.set(S.lipX,LAKE.y+.112,-182.86);
   attach(grp,mats,spindrift(LAKE.y,low),shader(sprayVS,sprayFS),'lagoon_falls_spray',7);

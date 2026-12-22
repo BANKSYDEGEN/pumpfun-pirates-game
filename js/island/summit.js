@@ -16,6 +16,11 @@ export function summitWaterY(x,z) {
   return SUMMIT.y - .14*ease(-234,-205,z) - .21*ease(-212,SUMMIT.lipZ,z);
 }
 
+// Both the carved bed and the moving surface use this centreline.
+export function summitAxis(z) {
+  return SUMMIT.x+6*ease(-234,-207,z)-1.35*Math.sin((z+236)*.24)*ease(-208,-220,z);
+}
+
 // Negative distances are inside the basin. A shallow neck flares into
 // the rapids, then straightens into the full-width spillway at the edge.
 export function summitDistance(x,z) {
@@ -24,7 +29,7 @@ export function summitDistance(x,z) {
   const inset=1.25*Math.sin(3*a+.5)+.87*Math.sin(5*a+1.6)+.42*Math.cos(8*a-.5);
   const pool=(Math.hypot(u,v)-1)*15+inset;
   if(z<-244)return pool;
-  const x0=-212+6*ease(-234,-207,z)-1.35*Math.sin((z+236)*.24)*ease(-208,-220,z);
+  const x0=summitAxis(z);
   const radius=4.4 + 1.6*ease(-217,-204,z) + .4*Math.sin((z+227)*.36)*ease(-209,-222,z);
   const chute=Math.hypot(x-x0,Math.max(0,z-SUMMIT.lipZ))-radius;
   return blend(pool,chute,4);
