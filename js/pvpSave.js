@@ -107,7 +107,7 @@ export function signOut() { clearCollectionAccount(); const s = session(); ls.se
 // saves, buys and every other action still go out, and any good answer clears the wait.
 export const POLL_ACTIONS = new Set(['squad_invites', 'fr_list', 'admin_register_net', 'admin_my_state', 'pilly_walk', 'pet_walk', 'parrot_walk', 'top', 'me', 'isl_board', 'isl_state', 'pulse', 'join_gate', 'player_progress']);
 async function api(action, body = {}, opts = {}) {
-  const r = await gateCall(netGate, 'api', POLL_ACTIONS.has(action), () => fetch(PVP_FN_URL, { method: 'POST', keepalive: !!opts.keepalive, headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY }, body: JSON.stringify({ action, ...body }) }), { keepalive: !!opts.keepalive });
+  const r = await gateCall(netGate, 'api', POLL_ACTIONS.has(action)&&!opts.skipPoll, () => fetch(PVP_FN_URL, { method: 'POST', keepalive: !!opts.keepalive, headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY }, signal:opts.signal, body: JSON.stringify({ action, ...body }) }), { keepalive: !!opts.keepalive, signal:opts.signal });
   let j = null; try { j = await r.json(); } catch {}
   if (opts.beforeApply) await opts.beforeApply();
   if (opts.receiptCurrent&&!opts.receiptCurrent())throw new Error('identity_changed');
@@ -117,11 +117,12 @@ async function api(action, body = {}, opts = {}) {
   return j;
 }
 // [join-queue] title-screen world cap (extends the v577 SEAS ARE CROWDED card). op: poll | beat | leave.
-export async function joinGate(op = 'poll') {
+export async function joinGate(op = 'poll', signal) {
   if (!PVP_FN_URL) return { ok: true, state: 'enter', offline: true };
   await ownerReady;
   const s = session();
-  return api('join_gate', { ...(s ? { token: s.token } : { dk: deviceKey() }), op: String(op || 'poll') });
+  if(signal?.aborted)throw new DOMException('Join stopped','AbortError');
+  return api('join_gate', { ...(s ? { token: s.token } : { dk: deviceKey() }), op: String(op || 'poll') }, {signal,skipPoll:op==='leave'});
 }
 // ---------- [prestige] PRESTIGE (BANKSY: "Add ability to prestige when max out ship") ----------
 // The level lives on the server (pvp_prestige, migration 031). A HIGHER level than this device knew (prestiged on another device /

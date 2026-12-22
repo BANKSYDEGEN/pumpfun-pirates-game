@@ -60,9 +60,10 @@ export function createGate({ clock = () => Date.now(), rnd = Math.random, ui = n
 
 // one HTTP call through the gate: a background POLL asked while source k waits fails at once without a request (e.status 503,
 // e.gated); anything else still goes out. 429 / 5xx / no answer -> fail(k) (backoff); any other answer -> ok(k).
-export async function gateCall(gate, k, poll, doFetch, { keepalive = false } = {}) {
+export async function gateCall(gate, k, poll, doFetch, { keepalive = false, signal } = {}) {
   if (poll && gate.wait(k) > 0) { const e = new Error('seas are crowded · try again soon'); e.status = 503; e.gated = true; throw e; }
-  let r; try { r = await doFetch(); } catch (e) { if (!keepalive) gate.fail(k); throw e; }
+  let r; try { r = await doFetch(); } catch (e) { if (!keepalive&&!signal?.aborted) gate.fail(k); throw e; }
+  if(signal?.aborted)throw new DOMException('Request stopped','AbortError');
   if (isOverload(r.status)) gate.fail(k, { status: r.status, retryAfter: retryAfterOf(r) }); else gate.ok(k);
   return r;
 }
@@ -72,7 +73,7 @@ function makeUi(doc, remaining) {
   let el = null, chip = null, timer = 0, cur = null, prior = null, refs, last = '';
   const listeners = new Set();
   const focus = (node) => node?.isConnected && node.focus({ preventScroll: true });
-  const actions = () => refs.solo.hidden ? [refs.now] : [refs.solo, refs.now];
+  const actions = () => [refs.solo,refs.now,refs.cancel].filter(button=>!button.hidden);
   const put = (node, value) => { if (node.textContent !== value) node.textContent = value; };
   const paint = () => {
     if (!cur) return;
@@ -98,19 +99,21 @@ function makeUi(doc, remaining) {
       <dl class="sc-metrics"><div class="sc-wait"><dt>Next retry</dt><dd class="sc-next"></dd></div>
         <div class="sc-attempt"><dt>Attempt</dt><dd class="sc-try"></dd></div></dl>
       <p class="sc-help">Retrying automatically.</p><p class="sc-live" role="status" aria-atomic="true"></p>
-      <div class="sc-btns"><button type="button" class="sc-solo">Sail Solo While You Wait</button><button type="button" class="sc-now">Try Now</button></div>
+      <div class="sc-btns"><button type="button" class="sc-solo">Sail Solo While You Wait</button><button type="button" class="sc-now">Try Now</button><button type="button" class="sc-cancel" hidden>Cancel</button></div>
     </div>`;
     chip = doc.createElement('button'); chip.type = 'button'; chip.id = 'seas-crowded-chip'; chip.className = 'hidden';
     chip.setAttribute('aria-label', 'Show Harbor retry status'); chip.setAttribute('aria-haspopup', 'dialog');
     chip.setAttribute('aria-controls', el.id);
     chip.innerHTML = '<span>Harbor retry</span><b></b>';
-    refs = Object.fromEntries(['reason','body','pos','next','try','live','solo','now'].map(k => [k, el.querySelector('.sc-' + k)]));
+    refs = Object.fromEntries(['reason','body','pos','next','try','live','solo','now','cancel'].map(k => [k, el.querySelector('.sc-' + k)]));
     refs.chipTime = chip.querySelector('b');
     refs.solo.onclick = () => emit('fold');
     refs.now.onclick = () => emit('now');
+    refs.cancel.onclick = () => emit('cancelJoin');
     chip.onclick = () => emit('unfold');
     // Stay in the visible dialog. Do not let a Tab scroll/pointer target fall through to the game.
     el.addEventListener('keydown', (e) => {
+      if(e.key==='Escape'&&!refs.cancel.hidden){e.preventDefault();e.stopPropagation();emit('cancelJoin');return;}
       if (e.key !== 'Tab') return;
       const list = actions(), i = list.indexOf(doc.activeElement);
       e.preventDefault();
@@ -127,16 +130,20 @@ function makeUi(doc, remaining) {
       const tx = GATE_TEXT[v.reason] || GATE_TEXT.busy;
       put(refs.reason, v.reason === 'full' ? (v.source === 'join' ? 'World at capacity' : 'Shared harbors full') :
         v.reason === 'offline' ? 'Connection unavailable' : 'Servers busy');
-      put(refs.body, (v.source === 'join' && v.reason === 'full')
-        ? "The world is at capacity right now. Hold your place here and you’ll enter automatically when a spot opens."
+      put(refs.body,v.source==='join'
+        ? v.reason==='full'?"The world is at capacity right now. Hold your place here and you’ll enter automatically when a spot opens."
+          : v.reason==='offline'?"The Harbor didn’t answer. Stay here to retry automatically, or cancel."
+          :"The Harbor is busy. Stay here to retry automatically, or cancel."
         : tx.body);
       const line = lineOf(v);
       refs.pos.hidden = !line;
       put(refs.pos, line);
       put(refs.try, String(v.attempt));
       refs.solo.hidden = v.solo === false;
+      refs.cancel.hidden=v.source!=='join';
       el.classList.toggle('hidden', !!v.folded); chip.classList.toggle('hidden', !v.folded);
       if (!v.folded && (!wasOpen || (previous === refs.solo && refs.solo.hidden))) focus(actions()[0]);
+      if (!v.folded && previous===refs.cancel && refs.cancel.hidden)focus(actions()[0]);
       if (v.folded && wasOpen && el.contains(previous)) focus(chip);
       paint();
       if (!timer) timer = setInterval(paint, 500);
@@ -160,7 +167,7 @@ export const onGate = (f) => { gateHooks.add(f); return () => gateHooks.delete(f
 let tryNowAt = 0;
 ui?.on((what) => {
   if (what === 'fold') netGate.fold(true); else if (what === 'unfold') netGate.fold(false);
-  else if (what === 'now' && Date.now() - tryNowAt > 5000) { tryNowAt = Date.now(); for (const k of ['harbor', 'lobby', 'api', 'join']) netGate.retryNow(k); }
+  else if (what === 'now') { if(Date.now()-tryNowAt<=5000)return;tryNowAt = Date.now(); for (const k of ['harbor', 'lobby', 'api', 'join']) netGate.retryNow(k); }
   for (const f of gateHooks) try { f(what); } catch {}
 });
 devHook('PFP_NET_GATE', netGate); // dev servers only (QA / screenshots): PFP_NET_GATE.fail('harbor', { full: true })

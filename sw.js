@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v989'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v990'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -802,7 +802,7 @@ self.addEventListener('fetch', (e) => {
   // The browser owns byte ranges for optional loading movies. Let cancellation
   // reach the network, and never substitute the offline HTML shell for video.
   if (/\/assets\/passage\/(?:sails|harbor)-(?:compact|wide)\.(?:mp4|webm)$/.test(url.pathname)) return;
-  if (/\/assets\/first-voyage\/(?:borrowed-seal|bell-on-the-chart|two-knocks|empty-watch|reel-0[0-4]|fight-night\/(?:reel-0[0-4]|three-green-coats))\.mp4$/.test(url.pathname)) return; // Optional cinematic: browser owns range requests.
+  if (/\/assets\/first-voyage\/(?:borrowed-seal|bell-on-the-chart|two-knocks|empty-watch|seventh-bowl|reel-0[0-4]|fight-night\/(?:reel-0[0-4]|three-green-coats))\.mp4$/.test(url.pathname)) return; // Optional cinematic: browser owns range requests.
   // [perf v461] pages, sw.js and Range (media) requests: network-first as before (fresh when online), cache fallback offline
   let stored;
   const live = () => fetch(req, { cache: 'no-cache' }).then(res => { // revalidate (cheap 304s)

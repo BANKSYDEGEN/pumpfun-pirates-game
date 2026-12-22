@@ -1099,6 +1099,7 @@ function chunkIsUrban(ci, cj) { const [a, b] = worldToTown(X0 + ci * CH * G, Z0 
 // strip down to 2m, using the SAME height as the walker and the existing mesh.
 const FALLS_LIP = { x0:-292, x1:-244, z0:-228, z1:-184 };
 const FALLS_LIP_ON = COASTM && QS.get('roundedlip') !== '0';
+const SKULL_EXIT_LIP = { x0:100, x1:124, z0:180, z1:212 };
 // Exposing the old stair floor requires the 8 m mobile grid to resolve
 // the grade at native 4 m samples. Only tiles beside the first trail leg
 // are split; no new meshes, draw calls, or authoritative terrain writes.
@@ -1223,6 +1224,11 @@ export function chunkGeo(ci, cj, step) {
     {x0:124,x1:204,z0:132,z1:172}, {x0:4,x1:28,z0:-60,z1:-36},
     {x0:4,x1:28,z0:-164,z1:-140},
   ])if(overlaps(bend))lips.push(bend);
+  // The open east ledge beside Skull Cave rides the native walking grade.
+  // These few near tiles otherwise skip the crest on Low, letting feet
+  // appear metres above the drawn trail. Stitch in 2 m samples without
+  // moving the trail, modifying collision, or touching sea-view LODs.
+  if (SKULL_EXIT && fine<=2 && overlaps(SKULL_EXIT_LIP)) lips.push(SKULL_EXIT_LIP);
   // Keep the outlet and the walkable rim on the same 2 m samples on Low
   // and High. Keep the existing grotto-floor correction below the lip.
   if (overlaps(summitRect)) lips.push(summitRect);

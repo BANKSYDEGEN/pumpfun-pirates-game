@@ -44,7 +44,7 @@ import { leaderboard, PERIODS, LB_SIZE, DAILY_TAB } from './leaderboard.js';
 import { dailySeed, waveRng, untilNextDaily } from './daily.js'; // [daily] seeded run per UTC day
 import { isValidSolanaAddress, shortWallet, getSavedWallet, saveWallet, getSavedName, saveName, syncName } from './wallet.js';
 import { WALLET_VERIFY_ENABLED, WALLET_SAVE_ENABLED, ON_PORTAL, PVP_ENABLED } from './config.js'; // [wallet verify] off = walletVerify.js is never loaded
-import { requestJoin, cancelJoin } from './joinQueue.js'; // [join-queue] title-screen world cap (same SEAS ARE CROWDED card)
+import { requestJoin, cancelJoin, joinEpoch } from './joinQueue.js'; // [join-queue] title-screen world cap (same SEAS ARE CROWDED card)
 import { QUALITY, WORLD_AFK_S } from './config.js';
 import { supportedGraphicsChoice, compactAdaptPlan, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.js'; // [phone-mode] t2514u: AUTO stays sharp; cheaper FX + adaptive res
 import { createWorldAfk, inMenuOrShop, showWorldAfkNote, clearWorldAfkNote, AFK_NOTE } from './worldAfk.js'; // [scale-afk] t2512u
@@ -1751,7 +1751,10 @@ async function startPvp(watch = false) { // [pvp] watch = SPECTATE (receive-only
     window.__pfpLoad = { titleMs: window.__pfpLoad.titleMs, titleShipMs: window.__pfpLoad.titleShipMs, targetMs: PLAY_TARGET_MS };
   }
   const b = $(watch ? 'btn-spectate' : 'btn-pvp');
-  b?.setAttribute('aria-busy', 'true');
+  const label=b?Array.from(b.childNodes):[];
+  let checking=!!b;
+  const restore=()=>{if(checking){checking=false;b.replaceChildren(...label);}};
+  if(b){b.setAttribute('aria-busy','true');b.textContent='CHECKING HARBOR…';}
   try {
     // Start fetching code on the user's click and overlap it with admission;
     // world/account initialization still waits for the existing join gate.
@@ -1759,13 +1762,15 @@ async function startPvp(watch = false) { // [pvp] watch = SPECTATE (receive-only
     const admission = requestJoin({ spectate: watch, enter: (w) => startPvpEnter(w) });
     if (!watch) { warmDockEntry(); prepareHarborArt(); }
     const admitted = await admission;
+    restore();
     if (admitted === 'enter') await startPvpEnter(watch);
   } finally {
-    pvpJoinPending = false;
+    restore();pvpJoinPending = false;
     b?.removeAttribute('aria-busy');
   }
 }
 async function startPvpEnter(watch = false) {
+  const generation=joinEpoch();
   const b = $(watch ? 'btn-spectate' : 'btn-pvp'); if (b?.disabled) return; const label = b ? Array.from(b.childNodes) : []; if (b) { b.disabled = true; b.textContent = 'LOADING…'; }
   try {
     if (!watch) { arrivalMark('admittedMs'); prepareHarborLayout(); }
@@ -1776,6 +1781,7 @@ async function startPvpEnter(watch = false) {
     } else await pvp.prepare();
     arrivalMark('profileMs');
     await shipKitReady;
+    if(joinEpoch()!==generation)return;
     pvp.spectate(watch);
     startGame('pvp');
     arrivalMark('shipMs');

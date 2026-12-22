@@ -19,6 +19,6 @@ test('Empty Watch retains old saved route positions and requires play to earn th
 })
 test('Empty Watch is range-served on demand, never prefetched or precached',()=>{
  const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8')
- assert.match(sw,/two-knocks\|empty-watch\|reel/)
+ assert.match(sw,/two-knocks\|empty-watch\|seventh-bowl\|reel/)
  assert.doesNotMatch(sw,/['"].*\/empty-watch\.mp4['"]/)
 })

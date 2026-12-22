@@ -52,7 +52,7 @@ test('createGate passes place-in-line + hides solo for the title join source', (
 
 test('wiring: same card, startPvp waits on the title, pulse refreshes the lease, edge action, sw + cache', () => {
   const main = src('js/main.js');
-  assert.match(main, /import \{ requestJoin, cancelJoin \} from '\.\/joinQueue\.js'/);
+  assert.match(main, /import \{ requestJoin, cancelJoin, joinEpoch \} from '\.\/joinQueue\.js'/);
   assert.match(main, /requestJoin\(\{ spectate: watch, enter: \(w\) => startPvpEnter\(w\) \}\)/);
   assert.match(main, /if \(admitted === 'enter'\) await startPvpEnter\(watch\);/);
   assert.match(main, /cancelJoin\(\);/);
@@ -73,4 +73,48 @@ test('wiring: same card, startPvp waits on the title, pulse refreshes the lease,
   assert.match(sw, /const VERSION = 'pfp-v\d+'/);
   assert.match(sw, /"\.\/js\/joinQueue\.js"/);
   assert.match(src('css/style.css'), /#seas-crowded \.sc-pos/);
+});
+
+
+const queueSource=src('js/joinQueue.js').replace(/^import .*$/gm,'').replace(/export /g,'');
+function fakeJoin(){
+ let t=0,n=0;
+ const tasks=new Map(),ops=[],notifications=[];
+ const gate=createGate({clock:()=>t,rnd:()=>.5,ui:{show:v=>notifications.push(v),hide:()=>{}}});
+ const queue=Function('netGate','onGate','tabHidden','burstMs','JOIN_BURST_MS','joinGateApi','setTimeout','clearTimeout','globalThis',
+  queueSource+'; return {requestJoin,cancelJoin,joinEpoch,isJoinWaiting};')(
+ gate,()=>{},()=>false,()=>0,4000,(op,signal)=>new Promise(resolve=>ops.push({op,signal,resolve})),
+ (f,dt)=>{const id=++n;tasks.set(id,{t:t+dt,f});return id;},id=>tasks.delete(id),{});
+ function advance(target){for(;;){const first=[...tasks.entries()].sort((a,b)=>a[1].t-b[1].t)[0];if(!first||first[1].t>target)break;tasks.delete(first[0]);t=first[1].t;first[1].f();}t=target;}
+ return {...queue,advance,ops,notifications};
+}
+test('a silently hanging first gate leaves the title in an honest retry state',async()=>{
+ const f=fakeJoin(),result=f.requestJoin();
+ assert.equal(f.ops.length,1);
+ f.advance(9000);assert.equal(await result,'wait');
+ assert.ok(f.ops[0].signal.aborted);
+ assert.equal(f.notifications[0].reason,'offline');
+ assert.equal(f.isJoinWaiting(),true);
+ f.cancelJoin();
+ assert.equal(f.ops[1].op,'leave');
+ assert.equal(f.isJoinWaiting(),false);
+});
+test('late entry after cancel cannot reopen the Harbor and cancel waits briefly for release before later entry',async()=>{
+ const f=fakeJoin(),admit=f.requestJoin();
+ f.cancelJoin();
+ f.ops[0].resolve({ok:true,state:'enter'});
+ assert.equal(await admit,'cancelled');
+ assert.equal(f.ops[1].op,'leave');
+ const again=f.requestJoin();
+ assert.equal(f.ops.length,2);
+ f.ops[1].resolve({ok:true,state:'leave'});
+ await new Promise(r=>setImmediate(r));
+ assert.equal(f.ops[2].op,'poll');
+ f.ops[2].resolve({ok:true,state:'enter'});assert.equal(await again,'enter');
+});
+test('ordinary bad/missing endpoint does not offer a slot',async()=>{
+ const f=fakeJoin(),admit=f.requestJoin();
+ f.ops[0].resolve({ok:false,state:'enter'});
+ assert.equal(await admit,'wait');
+ assert.equal(f.notifications[0].reason,'offline');
 });

@@ -49,13 +49,13 @@ export const missionGivers={
  seal:["Boone",null,"I stamped one crate. Silas found four matching plugs. Compare my presses and check who signed the manifest."],
  echo:["Tallow","cave","I signed for a crate of clean bulbs. Then Nell’s bell sounded through solid rock. Read the returns in the two alcoves."],
  lookout:["Pip",null,"Nell left a fragment of my pennant. Match its edge and read the signal posts in my journal."],
- splice:["Otto",null,"Look closely at this backwards knot. Help me trace the splice."],
- steps:["Barnaby","pier","A boat came in at B6 without cargo. Check the wet prints at the landward end."],
- supper:["Kraken bartender",null,"Six suppers were untouched. Help me reassemble the watch table."],
- stage:["Kraken fiddler",null,"The watch left a musical clue. Play back the call with me."],
- reverse:["Goldie",null,"Two flashes appeared at sea. Help me work out the reverse bearing."],
- dispatch:["Kraken bartender",null,"One last supper remains. Help me get it to the family on Hill Street."],
- ribbon:["Neon Ned",null,"The family is waiting. Help me find the right door."]
+ splice:["Otto",null,"I tie every eye toward the pier. This one faces the water. Start at the loose end and find the tag they hid."],
+ steps:["Barnaby","pier","I remember you from the sugar run. The last boat came in at B6 with a broken seal. Check the wet prints before the sun dries them."],
+ supper:["Kraken bartender",null,"That ticket paid for six. I kept the stew warm all night. Match their places and we might find out where they went."],
+ stage:["Kraken fiddler",null,"I know that mark. Nell used to tap it on my fiddle case. Play it back to me, then ask Goldie who answered."],
+ reverse:["Goldie",null,"My log says two flashes. You heard three notes. Turn my sight inland and find out who played the third."],
+ dispatch:["Kraken bartender",null,"Six places, seven paid. Nell always remembered his boy. Take this up to Ned on Hill Street."],
+ ribbon:["Neon Ned",null,"See that blue house between the yellow and red ones? Leave supper on the step and ring the chipped bell. His boy knows the call."]
 }
 export const missionAccepted=s=>s.acceptedAt===s.at&&route[s.at][0]!=='end'
 export const STARTER_SHIRTS=Object.freeze({'gear:outfit:tank':'Tank top','gear:outfit:tshirt':'T-shirt','gear:outfit:shirt':'Pirate Shirt'})
@@ -65,7 +65,7 @@ export function hasStarterShirtReceipt(r){
  return r?.ok===true&&Object.hasOwn(STARTER_SHIRTS,r.item)&&r.price===0&&r.receipt===STARTER_SHIRT_RECEIPT&&r.owned===true
 }
 const isCamp=id=>Number.isInteger(id)&&PATROL_SITES.some(site=>site.firstId===id)
-export const freshVoyage=()=>({version:2,at:0,acceptedAt:-1,step:0,wage:0,fill:0,tapped:false,shirtPickedUp:false,loan:false,practice:false,visited:false,scouted:false,camp:null,orderRead:false,encounters:[],map:false,caseStep:null,castMark:1,pull:0,leadMark:0,kit:lampKit()})
+export const freshVoyage=()=>({version:2,at:0,acceptedAt:-1,step:0,wage:0,fill:0,tapped:false,shirtPickedUp:false,loan:false,practice:false,visited:false,scouted:false,camp:null,orderRead:false,encounters:[],map:false,caseStep:null,castMark:1,pull:0,leadMark:0,bearing:0,kit:lampKit()})
 export function restoreVoyage(raw){
  const s=freshVoyage()
  if(!raw||!Number.isInteger(raw.at)||!route[raw.at])return s
@@ -92,6 +92,7 @@ export function restoreVoyage(raw){
  else if(s.at===16)s.at=17
  }
  const id=route[s.at][0]
+ if(restoreFinal(s,id,raw))return s
  if(restoreLead(s,id,raw))return s
  if(id==='bell'){
   // A legacy player who had already cast/reled keeps that completed phase.
@@ -110,7 +111,7 @@ export function towPrompt(s){
  if(s.step===1)return 'Pull '+(s.pull+1)+' of 6 · '+(stroke[s.pull]==='reel'?'The line is slack.':'The rope is tight.')
  return 'Count from the bow. Look for the blue binding Nell used on the crew shirts.'
 }
-export function dockPuzzle(s){return casePending(s)||missionAccepted(s)&&(route[s.at][0]==='bell'||leadStepCap(route[s.at][0])!==null)}
+export function dockPuzzle(s){return casePending(s)||missionAccepted(s)&&(!!finalTrial(s)||route[s.at][0]==='bell'||leadStepCap(route[s.at][0])!==null)}
 function towControls(s){
  if(s.step===0)return [['tow-left','Hook left'],['tow-right','Hook right'],['tow-cast','Cast line']]
  if(s.step===1)return [['tow-ease','Ease line'],['tow-reel','Reel in']]
@@ -145,6 +146,8 @@ export function prompt(s){
  return [title,desc]
 }
 export function controls(s){
+ const last=finalTrial(s)
+ if(last)return last.buttons
  if(casePending(s))return dialOptions[s.caseStep].map(n=>['case-'+n,String(n)])
  if(!missionAccepted(s))return []
  const lead=leadTrial(route[s.at][0],s)
@@ -180,6 +183,7 @@ export function reduceVoyage(s,e){
  const near=e.near===true
  if(id==='bell')return near&&e.step===s.step&&e.castMark===s.castMark&&e.pull===s.pull?towMove(s,a):s
  if(leadStepCap(id)!==null)return near&&e.step===s.step&&e.leadMark===s.leadMark&&(id!=='echo'||e.inside===true)?leadMove(id,s,a):s
+ if(finalTrial(s))return finalMove(s,e)
  if(challenge(id))return near&&e.step===s.step?attempt(s,id,a):s
  switch(id){
  case 'lights':{
@@ -230,4 +234,54 @@ export function reduceVoyage(s,e){
  case 'signal':if(a==='signal'&&e.station==='cape_ember')return next();break
  }
  return s
+}
+
+// The last sighting and optional Hill Street delivery. Store only the current
+// detent or window. Every input also carries the phase shown on its button.
+const finalSteps={reverse:1,dispatch:1,ribbon:4}
+function restoreFinal(s,id,raw){
+ if(!Object.hasOwn(finalSteps,id))return false
+ if(!missionAccepted(s))return true
+ if(Number.isInteger(raw.step)&&raw.step>=0&&raw.step<=finalSteps[id])s.step=raw.step
+ if(id==='reverse'&&Number.isInteger(raw.bearing)&&raw.bearing>=0&&raw.bearing<(s.step?4:24))s.bearing=raw.bearing
+ return true
+}
+const panes=['One long flash','Two short flashes','Two short, one long','Three long flashes']
+export function finalTrial(s){
+ const id=route[s.at][0]
+ if(!missionAccepted(s)||!Object.hasOwn(finalSteps,id))return null
+ const card=(art,line,detail,hint,options)=>({art,line,detail,hint,buttons:options.map(([key,label])=>['last-'+key,label])})
+ if(id==='reverse'){
+  if(s.step===0)return card('dial','Goldie sighted 065° at sea. Turn the brass pointer half a circle to look inland.',
+   String((65+15*s.bearing)%360).padStart(3,'0')+'°  ·  Sea log 065°','The opposite bearing lies 180° from the sea log.',
+   [['back','−15°'],['turn','+15°'],['swing','+45°'],['lock','Lock bearing']])
+  return card('window','Scan the shutters for the fiddler’s call.',
+   'Window '+(s.bearing+1)+' of 4  ·  '+panes[s.bearing],'Listen for two short notes followed by a held note.',
+   [['left','Pan left'],['right','Pan right'],['mark','Mark light']])
+ }
+ if(id==='dispatch')return s.step===0?
+  card('tin','Nell paid for seven. Pack the last supper for the watchman’s child.','Tin VII  ·  Open','Keep the spray out with the waxed cloth.',
+   [['wrap','Wrap the tin'],['cloth','Leave it open']]):
+  card('tin','Choose a route to Ned. The wind drives spray across the square.','Tin VII  ·  Sealed','The lane behind the tavern stays dry.',
+   [['square','Open square'],['lane','Covered lane']])
+ if(!s.step)return card('door','Find the knocker marked in the watch register.','Salt blue  ·  Hill Street','Look for a brass bell with a chip out of the lip.',
+  [['anchor','Anchor'],['bell','Bell'],['shell','Shell']])
+ if(s.step===1)return card('door','Set down the supper. Tie Nell’s blue thread where the child can ring it.','The loose end goes on the moving part.','The clapper swings inside the bell.',
+  [['frame','Tie to frame'],['tie','Tie to clapper']])
+ return card('door','Send the call the fiddler taught you.',
+  ['Two taps and a held note','One tap sent','Two taps sent'][s.step-2],'Two short notes. Let the last one carry.',
+  [['short','Short'],['long','Long']])
+}
+function finalMove(s,e){
+ if(e.near!==true||e.step!==s.step||e.bearing!==s.bearing)return s
+ const id=route[s.at][0],a=e.action
+ const step=()=>s.step===finalSteps[id]?{...s,step:0,bearing:0,at:s.at+1}:{...s,step:s.step+1,bearing:0}
+ if(id==='reverse'){
+  const n=s.step?4:24
+  const delta=(s.step?{'last-left':-1,'last-right':1}:{'last-back':-1,'last-turn':1,'last-swing':3})[a]
+  if(Number.isInteger(delta))return {...s,bearing:(s.bearing+delta+n)%n}
+  return s.step?(a==='last-mark'&&s.bearing===2?step():s):(a==='last-lock'&&s.bearing===12?step():s)
+ }
+ const sequence=id==='dispatch'?['wrap','lane']:['bell','tie','short','short','long']
+ return a==='last-'+sequence[s.step]?step():s
 }

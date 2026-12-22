@@ -1771,8 +1771,8 @@ html.isle-map-open #rotate { display: none !important; }
   font: 750 14px/1.2 var(--action-face); text-shadow: none; }
 #seas-crowded .sc-solo, #seas-crowded .sc-solo[hidden] + .sc-now { background: var(--action-primary); color: var(--action-primary-ink);
   border-color: var(--action-primary-line); }
-#seas-crowded .sc-solo[hidden] { display: none; }
-#seas-crowded .sc-solo[hidden] + .sc-now { grid-column: 1/-1; }
+#seas-crowded .sc-solo[hidden], #seas-crowded .sc-cancel[hidden] { display: none; }
+#seas-crowded .sc-solo[hidden] + .sc-now { grid-column: auto; }
 #seas-crowded .sc-btns button:focus-visible, #seas-crowded-chip:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 #seas-crowded .sc-btns button:hover, #seas-crowded-chip:hover { border-color: var(--gold); }
 #seas-crowded-chip { position: fixed; z-index: 900; top: calc(64px + var(--safe-t)); left: 50%; transform: translateX(-50%);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import {freshVoyage,reduceVoyage,restoreVoyage,route,missionAccepted,missionGivers,casePending} from '../js/dock/voyageRules.js'
+import {freshVoyage,reduceVoyage,restoreVoyage,route,missionAccepted,missionGivers,casePending,finalTrial} from '../js/dock/voyageRules.js'
 import * as lights from '../js/dock/lights.js'
 import * as watch from '../js/dock/watchRoute.js'
 import * as leads from '../js/dock/borrowedSeal.js'
@@ -117,7 +117,21 @@ for(const [id,actions] of Object.entries(trail)){
   send(a,good,{near:true,inside:true,step:state.step,leadMark:state.leadMark})
  }
 }
-while(state.at<route.length-1)task()
+const ending={
+ reverse:[['+45°','swing'],['+45°','swing'],['+45°','swing'],['+45°','swing'],['Lock bearing','lock'],['Pan right','right'],['Pan right','right'],['Mark light','mark']],
+ dispatch:[['Wrap the tin','wrap'],['Covered lane','lane']],
+ ribbon:[['Bell','bell'],['Tie to clapper','tie'],['Short','short'],['Short','short'],['Long','long']]
+}
+while(state.at<route.length-1){
+ const list=ending[route[state.at][0]]
+ if(!list){task();continue}
+ for(const [_,command] of list){
+  const action='last-'+command
+  send(action,false,{near:false,step:state.step,bearing:state.bearing})
+  send(action,false,{near:true,step:state.step,bearing:state.bearing+5})
+  send(action,true,{near:true,step:state.step,bearing:state.bearing})
+ }
+}
 assert(issued.has('berthB'));assert(issued.has('caveB'));assert(issued.has('pennantB'));
 assert(issued.has('bossB'));assert(issued.has('caseB'));assert(issued.has('gillA'));assert(issued.has('gillB'));assert(!issued.has('shirtA'))
 assert.equal(route[restoreVoyage({at:15}).at][0],'lights')
@@ -132,7 +146,7 @@ const src=fs.readFileSync(new URL('../js/dock/firstVoyage.js',import.meta.url),'
 const rules=await import('../js/dock/voyageRules.js')
 const {PATROL_SITES}=await import('../js/dock/pillyPatrol.js')
 const {language,tr}=await import('../js/i18n.js')
-const stubs={...rules,PATROL_SITES,language,tr,Vector3:class{set(){return this}project(){this.x=.2;this.y=.3;this.z=0;return this}},getRunLevels:()=>({armor:1}),TOWERS:[{id:'red_rook',x:240,y:72.5,z:-432,entry:{x:237,z:-438}}],RISE:17.28}
+const stubs={...rules,PATROL_SITES,watchPlate:id=>id,language,tr,Vector3:class{set(){return this}project(){this.x=.2;this.y=.3;this.z=0;return this}},getRunLevels:()=>({armor:1}),TOWERS:[{id:'red_rook',x:240,y:72.5,z:-432,entry:{x:237,z:-438}}],RISE:17.28}
 const values=new Map(),nodes=[];let actionReceiver=null
 function element(){return {style:{},hidden:true,children:[],attrs:{},append(...c){this.children.push(...c)},replaceChildren(){this.children=[]},querySelector(){return null},setAttribute(key,value){this.attrs[key]=value},addEventListener(){},remove(){}}}
 Object.assign(stubs,{document:{querySelector:()=>null,getElementById:()=>null,createElement:element,body:{append(...children){nodes.push(...children)}}},localStorage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)},receiveVoyage:fn=>{actionReceiver=fn;return ()=>actionReceiver=null},chapterKey:key=>'pfp.chapterOne.harbor.v1.'+key,innerWidth:375,innerHeight:667})
@@ -243,7 +257,9 @@ for(let n=18;n<route.length-1;n++){
   click('Talk to Dock foreman');click('Accept mission')
   ;[w.x,w.z,w.y]=target;tick()
  }else{click('Talk to '+missionGivers[id][0]);click('Accept mission')}
- if(trail[id])for(const [text] of trail[id])click(text)
+ if(id==='ribbon'){const [x,z]=settings.layout.CO.t2w(-.42,-146.065);w.x=x;w.z=z;tick()}
+ if(ending[id])for(const [text] of ending[id])click(text)
+ else if(trail[id])for(const [text] of trail[id])click(text)
  else for(const [,choices,good] of watch.challenge(id)){
   click(choices[(good+1)%choices.length]);click(choices[good])
  }

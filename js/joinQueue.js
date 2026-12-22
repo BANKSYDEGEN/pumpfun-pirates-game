@@ -12,14 +12,21 @@ import { joinGate as joinGateApi } from './pvpSave.js';
 export const JOIN_STALE_S = 135; // must match supabase/migrations/20261114220000_join_queue.sql
 export const WORLD_CAP_DEFAULT = 120; // docs only; the live cap is the server config row
 
-let waiting = false, held = false, timer = 0, onAdmit = null, watch = false, inflight = false;
+export const JOIN_TIMEOUT_MS=9000;
+let waiting = false, held = false, mayHold = false, timer = 0, onAdmit = null, watch = false, poll = null, leaving = null, epoch = 0;
+export const joinEpoch=()=>epoch;
 
 export const isJoinWaiting = () => waiting;
 
 export async function requestJoin({ spectate = false, enter } = {}) {
+  if(waiting||poll)return 'wait';
+  const generation=++epoch;
   onAdmit = typeof enter === 'function' ? enter : null;
   watch = !!spectate;
+  if(leaving)await leaving;
+  if(generation!==epoch)return 'cancelled';
   const r = await ask('poll');
+  if(generation!==epoch)return 'cancelled';
   if (r?.state === 'enter') { if (!r.fallback) held = true; clearWait(); return 'enter'; }
   if (r?.state === 'wait') held = true;
   showWait(r);
@@ -28,10 +35,10 @@ export async function requestJoin({ spectate = false, enter } = {}) {
 }
 
 export function cancelJoin() {
-  const was = held;
-  held = false;
-  clearWait();
-  if (was) ask('leave').catch(() => {});
+  const was=held||mayHold||!!poll;
+  epoch++; held=false;mayHold=false; onAdmit=null; clearWait();
+  poll?.stop();
+  if(was&&!leaving)leaving=ask('leave').finally(()=>{leaving=null;});
 }
 
 function clearWait() {
@@ -51,9 +58,10 @@ function armTimer() {
 async function tick() {
   if (!waiting) return;
   if (tabHidden()) { armTimer(); return; }
-  if (inflight) { armTimer(); return; }
+  if (poll) { armTimer(); return; }
+  const generation=epoch;
   const r = await ask('poll');
-  if (!waiting) return;
+  if (!waiting||generation!==epoch) return;
   if (r?.state === 'enter') {
     if (!r.fallback) held = true;
     const enter = onAdmit;
@@ -82,23 +90,30 @@ function showWait(r) {
 }
 
 async function ask(op) {
-  inflight = true;
-  try {
-    const r = await joinGateApi(op);
-    if (r && r.state === 'enter') return r;
-    if (r && r.state === 'wait') return r;
-    if (r && r.state === 'leave') return r;
-    return r || { state: 'error', status: 0 };
-  } catch (e) {
-    // Old edge function (unknown action) must not brick ENTER GAME.
-    if (e && (e.status === 404 || (e.status === 400 && /unknown action/i.test(e.body?.error || e.message || '')))) {
-      return { state: 'enter', fallback: true };
-    }
-    return { state: 'error', status: e?.status || 0 };
-  } finally { inflight = false; }
+  const abort=new AbortController();
+  let end, timer;
+  const deadline=new Promise(resolve=>{
+    const stop=()=>{resolve({state:'error',status:0});abort.abort();};
+    end={stop};timer=setTimeout(stop,op==='poll'?JOIN_TIMEOUT_MS:2200);
+  });
+  if(op==='poll'){poll=end;mayHold=true;}
+  try{
+    const r=await Promise.race([joinGateApi(op,abort.signal),deadline]);
+    return r?.ok===true&&['enter','wait','leave'].includes(r.state)?r:{state:'error',status:0};
+  }catch(e){
+    // Missing endpoint or an ordinary HTTP error isn't a granted seat.
+    // Only an explicit server enter response may start the game.
+    return {state:'error',status:e?.status||0};
+  }finally{
+    clearTimeout(timer);
+    if(poll===end)poll=null;
+  }
 }
 
-onGate((what) => { if (what === 'now' && waiting) { netGate.retryNow('join'); tick(); } });
+onGate(what=>{
+  if(what==='cancelJoin')cancelJoin();
+  else if(what==='now'&&waiting)tick();
+});
 const doc = globalThis.document;
 doc?.addEventListener('visibilitychange', () => {
   if (!waiting || tabHidden()) return;

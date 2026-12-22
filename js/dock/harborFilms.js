@@ -34,9 +34,9 @@ export const filmText=Object.freeze({
  cookA:['Twelve prints','Take the paid ticket to the Kraken bartender.'],
  cookB:['Two dots and a line','The table’s place settings record a signal.'],
  musicA:['Nell’s tune','Two short notes and one long. Take the reply to Goldie on Cannon Hill.'],
- hillB:['The light behind Hill Street','Goldie’s reverse bearing points back toward the houses.'],
- mealA:['One more supper','The last order needs to reach the family on Hill Street.'],
- mealB:['A ribbon for Nell’s bell','The ribbon identifies which bell to follow.'],
+ hillB:['Goldie’s third flash','The first two lights came from the sea. The third came from a window on Hill Street.'],
+ mealA:['The seventh bowl','Nell paid for a child’s supper. Take the covered lane to Neon Ned.'],
+ mealB:['The answering light','A child leaves his lamp burning. Offshore, his father answers the call.'],
 })
 const finished=Object.freeze({wages:'wagesB',brew:'brewB',delivery:'deliveryB',pit:'pitB',
  cave:'runB',hunt:'huntB',refit:'refitB',brief:'bossA',boss:'bossB',bell:'gillB',
