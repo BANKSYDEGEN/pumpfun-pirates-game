@@ -4,10 +4,13 @@ const V=(...a)=>new T.Vector3(...a), Y=V(0,1,0), X=V(1,0,0),PI=Math.PI;
 const vs=`
  varying vec3 p, norm, rgb, eye;
  varying vec2 tx;
+ #include <fog_pars_vertex>
  void main(){
    p=position;norm=normal;rgb=color;tx=uv;
-   eye=transpose(mat3(modelViewMatrix))*(-(modelViewMatrix*vec4(position,1.)).xyz);
-   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   vec4 mvPosition=modelViewMatrix*vec4(position,1.);
+   eye=transpose(mat3(modelViewMatrix))*(-mvPosition.xyz);
+   gl_Position=projectionMatrix*mvPosition;
+   #include <fog_vertex>
  }`;
 // Lantern light, window bounce, edge darkening and two orbiting gobo lights.
 // Position varies in tavern axes regardless of the town frame or world yaw.
@@ -16,6 +19,8 @@ const fs=`
  uniform sampler2D shade;
  uniform float time,beat,brass;
  varying vec3 p, norm, rgb, eye; varying vec2 tx;
+ #include <common>
+ #include <fog_pars_fragment>
  float sq(vec2 v){return dot(v,v);}
  float spot(vec2 v,float w){float a=max(0.,1.-sq(v)/w);return a*a;}
  void main(){
@@ -53,6 +58,7 @@ const fs=`
    col+=brass*(.045+.35*pow(.5+.5*sin(height*3.6+n.x*5.+p.z*.6),4.))*vec3(1.,.61,.22);
    gl_FragColor=vec4(col,1.);
    #include <colorspace_fragment>
+   #include <fog_fragment>
  }`;
 export function joinery(parent,low){
  let seed=11283;
@@ -126,7 +132,7 @@ export function joinery(parent,low){
    else{
     const tex=mat==='plain'?white:mat==='dial'?parquet(low):surface(mat,low);
     tex.anisotropy=low?1:4;loaded.push(tex);
-    m=new T.ShaderMaterial({vertexColors:true,side:T.DoubleSide,uniforms:{albedo:{value:tex},shade:{value:shade},time:clock,beat:pulse,brass:{value:mat==='metal'?1:0}},vertexShader:vs,fragmentShader:fs});
+    m=new T.ShaderMaterial({fog:true,vertexColors:true,side:T.DoubleSide,uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),albedo:{value:tex},shade:{value:shade},time:clock,beat:pulse,brass:{value:mat==='metal'?1:0}},vertexShader:vs,fragmentShader:fs});
    }
    const mesh=new T.Mesh(g,m);mesh.name='Kraken • '+mat;mesh.matrixAutoUpdate=false;parent.add(mesh);
   }

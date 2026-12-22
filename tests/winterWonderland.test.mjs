@@ -72,7 +72,9 @@ for(const low of [true,false]){
     const mats=new Set(),geos=new Set();
     let removed=0,disposed=0;
     parent.traverse(m=>{if(m.isMesh){mats.add(m.material);geos.add(m.geometry);}});
-    assert.equal(mats.size,2);
+    const krakenGlass=parent.getObjectByName("winter_gilded-kraken")?.children[1].material;
+    assert.equal(mats.size,krakenGlass?3:2);
+    if(krakenGlass)assert.equal(krakenGlass.fog,true);
     for(const m of mats)m.addEventListener('dispose',()=>disposed++);
     for(const g of geos)g.addEventListener('dispose',()=>removed++);
     art.update(cam,7);
@@ -88,7 +90,7 @@ for(const low of [true,false]){
     assert.equal(parent.children.length,0);
     assert.equal(removed,geos.size);
     art.update(cam,9);art.dispose();art.dispose();art.update(cam,10);
-    assert.equal(parent.children.length,0);assert.equal(disposed,2);
+    assert.equal(parent.children.length,0);assert.equal(disposed,mats.size);
   });
 }
 
@@ -110,4 +112,24 @@ test('weather-only dynamic import ignores late completion when the snow preset i
   on=true;frame({},4);frame({},5);assert.equal(starts,1);
   on=false;weather(0,false,.01);frame({},6);assert.equal(stops,1);
   on=true;frame({},7);assert.equal(starts,2);assert.equal(loads,1);
+});
+
+test('only Kraken holiday lights use a fog-aware shorter reach',()=>{
+  for(const low of [true,false]){
+    const o=options(low),sites=winterSites(o),site=sites.find(s=>s.id==='gilded-kraken');
+    assert.deepEqual(sites.filter(s=>s.tavernLights).map(s=>s.id),[site.id]);
+    const snow=createWinterWonderland(o);
+    for(let i=0;i<140;i++)snow.update({x:site.x,z:site.z},0);
+    const hall=o.parent.children.find(g=>g.name.includes(site.id));
+    const glass=hall.children[1].material;
+    let disposed=0;
+    glass.addEventListener("dispose",()=>disposed++);
+    assert.equal(glass.fog,true);
+    assert.equal(glass.uniforms.uReach.value,low?66:114);
+    // Already-built lamps are removed with a boat well offshore.
+    snow.update({x:site.x+200,z:site.z},0);
+    assert.equal(hall.parent,null);
+    snow.dispose();
+    assert.equal(disposed,1);
+  }
 });

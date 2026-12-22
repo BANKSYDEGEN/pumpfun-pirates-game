@@ -40,8 +40,8 @@ const cottageTrim = { balcony:7.35, dormer:6.84, gabled:7.35, garden:4.65 };
 
 export function winterDistricts({FM, CO, foot, ground, low}) {
   const groups = [];
-  function district(id, center, r, build) {
-    groups.push({id, x:center[0], z:center[1], r, build});
+  function district(id, center, r, build, tavernLights=false) {
+    groups.push({id, x:center[0], z:center[1], r, build, tavernLights});
   }
   const town = (lx,y,lz) => {
     const [x,z] = CO.t2w(lx,lz);
@@ -139,7 +139,7 @@ export function winterDistricts({FM, CO, foot, ground, low}) {
           {sag:.49,spacing:step,palette:'ruby',pine:side<0});
       }
     }
-  });
+  }, true);
 
   district('cannon-hill',CO.t2w(148,0),31,b => {
     // The uneven rows are the parapet torch stations in battery.buildArt.

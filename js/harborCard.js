@@ -1,7 +1,6 @@
 // [v339] PLAY & SERVERS hub (BANKSY t1793u/t1795u): one sleek top HUD pill launches the full #pvp-harbor
 // card as a popup modal (Battle Royale / Storm Hunt / Spectate / Switch Server). The sprawling multi-row
 // card is no longer always on screen. Desktop + mobile share the same hub.
-const KEY = 'pfp_hhub';
 export function initHarborCard() {
   const card = document.getElementById('pvp-harbor'); if (!card) return;
   card.classList.add('hb-hub');
@@ -16,39 +15,67 @@ export function initHarborCard() {
   // Keep the launcher in the radar column so it follows every radar size.
   const radar = document.getElementById('radar');
   if (radar) radar.insertAdjacentElement('afterend', hub);
-  // modal chrome (header + close) once
-  if (!card.querySelector('.hb-hub-head')) {
-    const head = document.createElement('div'); head.className = 'hb-hub-head';
-    head.innerHTML = '<b>⚔ PLAY &amp; SERVERS</b><button type="button" class="hb-hub-x" aria-label="Close">✕</button>';
-    card.prepend(head);
-  }
-  // harbor server strip (holds / hosts #srv-btn when the picker mounts into .ph-btns)
-  if (!card.querySelector('.hb-srv')) {
-    const srv = document.createElement('div'); srv.className = 'hb-srv';
-    srv.innerHTML = '<span class="hb-srv-lab">⚓ HARBOR SERVER</span><span class="hb-srv-name" id="hb-srv-name">HARBOR #1</span>';
+  // Mount real controls in a single scrollable, named dialog. Keep their
+  // original nodes/IDs so PvP, touch and controller bindings stay intact.
+  if (!card.querySelector('.hb-dialog')) {
+    const dialog = document.createElement('section');
+    dialog.className = 'hb-dialog';
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', 'hb-hub-title');
+    dialog.innerHTML = `<header class="hb-hub-head">
+      <div><span class="hb-kicker">HARBOR CHARTER</span><h2 id="hb-hub-title">Play &amp; Servers</h2></div>
+      <button type="button" class="hb-hub-x" aria-label="Close Play and Servers">×</button>
+    </header>
+    <div class="hb-dialog-body">
+      <div class="hb-srv"><div><span class="hb-srv-lab">CURRENT SERVER</span>
+        <strong class="hb-srv-name" id="hb-srv-name">HARBOR</strong></div>
+        <span class="hb-srv-count" id="hb-srv-count" hidden></span></div>
+    </div>`;
+    const body = dialog.querySelector('.hb-dialog-body');
+    // Game choices first, then queue/holder status and the current action.
+    for (const id of ['pvp-tab', 'pvp-harbor-t', 'pvp-mode', 'pvp-party', 'pvp-waves']) {
+      const el = card.querySelector('#' + id);
+      if (el) body.appendChild(el);
+    }
     const btns = card.querySelector('.ph-btns');
-    if (btns) card.insertBefore(srv, btns); else card.appendChild(srv);
+    if (btns) body.appendChild(btns);
+    card.appendChild(dialog);
   }
-  const fold = card.querySelector('.ph-fold'); if (fold) fold.hidden = true; // old phone fold handle unused
+  const fold = card.querySelector('.ph-fold'); if (fold) fold.hidden = true;
   card.classList.remove('ph-compact');
-
-  const open = () => { card.classList.add('hb-modal-open'); card.classList.remove('hidden'); document.documentElement.classList.add('hb-hub-open'); };
-  const close = () => { card.classList.remove('hb-modal-open'); document.documentElement.classList.remove('hb-hub-open'); };
+  hub.setAttribute('aria-controls', 'pvp-harbor');
+  hub.setAttribute('aria-haspopup', 'dialog');
+  hub.setAttribute('aria-expanded', String(card.classList.contains('hb-modal-open')));
+  const open = () => {
+    card.classList.add('hb-modal-open'); card.classList.remove('hidden');
+    document.documentElement.classList.add('hb-hub-open');
+    hub.setAttribute('aria-expanded', 'true');
+  };
+  const close = () => {
+    const restore = card.contains(document.activeElement);
+    card.classList.remove('hb-modal-open'); document.documentElement.classList.remove('hb-hub-open');
+    hub.setAttribute('aria-expanded', 'false');
+    if (restore) hub.focus({ preventScroll: true });
+  };
   const toggle = () => { if (card.classList.contains('hb-modal-open')) close(); else open(); };
 
   hub.onclick = (e) => { e.preventDefault(); e.stopPropagation(); toggle(); };
   card.querySelector('.hb-hub-x')?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); close(); });
-  // click outside (backdrop via ::before) closes
+  card.addEventListener('keydown', (e) => { if (e.key === 'Escape' && card.classList.contains('hb-modal-open')) { e.preventDefault(); e.stopPropagation(); close(); } });
+  // Click the backdrop to close.
   card.addEventListener('pointerdown', (e) => { if (e.target === card && card.classList.contains('hb-modal-open')) close(); });
 
   // live label: "⚔ PLAY · HARBOR #1" / "⚔ QUEUED" / player count
   const lab = hub.querySelector('.hb-lab'), chip = hub.querySelector('.hb-chip'), nameEl = () => document.getElementById('hb-srv-name');
   const paint = (info = {}) => {
     const label = info.label || info.serverLabel || 'HARBOR';
-    const n = info.n | info.pirates | 0, queued = !!info.queued;
+    const n = Math.max(0, (info.n ?? info.pirates) | 0), queued = !!info.queued;
     if (lab) lab.textContent = queued ? 'QUEUED' : `PLAY · ${label}`;
     if (chip) { if (queued) { chip.hidden = false; chip.textContent = info.pos ? `#${info.pos}` : '…'; } else if (n > 0) { chip.hidden = false; chip.textContent = `${n}`; } else chip.hidden = true; }
-    const nm = nameEl(); if (nm) nm.textContent = label + (n > 0 ? ` · ${n} pirates` : '');
+    const nm = nameEl(); if (nm) nm.textContent = label;
+    const count = document.getElementById('hb-srv-count');
+    if (count) { count.hidden = info.n == null && info.pirates == null; count.textContent = `${n} ${n === 1 ? 'pirate' : 'pirates'}`; }
     hub.classList.toggle('queued', queued);
     hub.title = queued ? 'In Battle Royale queue — tap to manage' : `Play & Servers · ${label}`;
   };

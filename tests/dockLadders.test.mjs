@@ -198,7 +198,7 @@ test('BOARD SHIP 360 deg round your moored ship (bow / stern / port / starboard)
   for (const [k, [x, z]] of Object.entries(SIDES(s, 7))) assert.ok(!boardReach({ x, z }, b, s), k + ' too far');
   assert.ok(boardReach({ x: b.ashore.x + 3, z: b.ashore.z }, b, s), 'the old step-ashore spot still works');
   assert.ok(!boardReach({ x: SIDES(s, 1).bow[0], z: SIDES(s, 1).bow[1] }, b, { ...s, alive: false }), 'sunk: no');
-  const ix = src('js/dock/index.js'); assert.match(ix, /docking\.mode === 'docked' && boardReach\(W, b, s\)\) \{ const wet = !!W\.swim;/); assert.match(ix, /canoe\?\.clearAll\?\.\(s\); boardLocal\(wet\)/);
+  const ix = src('js/dock/index.js'); assert.match(ix, /docking\.mode === 'docked' && boardReach\(W, b, s\)\) \{ const wet = !!W\.swim;/); assert.match(ix, /canoe\?\.clearAll\?\.\(s\); if\(wet\)boardLocal\(true\);else boardFromDock\(s,b\)/);
 });
 
 test('un-moored ship: BOARD SHIP swimming / on the shore round its hull, and from the canoe anywhere round the (long) hull', () => {

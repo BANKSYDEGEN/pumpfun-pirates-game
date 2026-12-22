@@ -29,13 +29,14 @@ export function winterMaterials(clock,low){
   const trim=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false});
   const glass=new T.ShaderMaterial({
     transparent:true,depthWrite:false,premultipliedAlpha:true,toneMapped:false,vertexColors:true,
-    uniforms:{uClock:clock,uReach:{value:low?155:248}},
+    uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),uClock:clock,uReach:{value:low?155:248}},
     vertexShader:`
       uniform float uClock,uReach;
       attribute vec3 aLamp;
       varying vec2 vUv;
       varying vec3 vTint;
       varying vec3 vLight;
+      #include <fog_pars_vertex>
       void main(){
         vec4 at=modelViewMatrix*vec4(position,1.);
         float d=length(at.xyz);
@@ -51,7 +52,9 @@ export function winterMaterials(clock,low){
           at.xy+=uv*scale;
           at.z+=aLamp.x*.4;
         }
-        gl_Position=projectionMatrix*at;
+        vec4 mvPosition=at;
+        gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
         vLight=vec3((twinkle+flare*.23)*aLamp.z,flare,1.-smoothstep(uReach*.67,uReach,d));
         vUv=uv;vTint=color;
       }`,
@@ -59,6 +62,8 @@ export function winterMaterials(clock,low){
       varying vec2 vUv;
       varying vec3 vTint;
       varying vec3 vLight;
+      #include <common>
+      #include <fog_pars_fragment>
       void main(){
         float r2=dot(vUv,vUv);
         if(r2>=1.)discard;
@@ -74,7 +79,16 @@ export function winterMaterials(clock,low){
           lamp=0.;
           rgb=vTint*.051*(1.-r2)*(1.-r2);
         }
-        gl_FragColor=vec4(rgb*vLight.z,lamp*vLight.z);
+        // Premultiplied bulb halos fade to transparent, not opaque fog discs.
+        float clarity=vLight.z;
+        #ifdef USE_FOG
+          #ifdef FOG_EXP2
+            clarity*=exp(-pow(fogDensity*vFogDepth,2.));
+          #else
+            clarity*=1.-smoothstep(fogNear,fogFar,vFogDepth);
+          #endif
+        #endif
+        gl_FragColor=vec4(rgb*clarity,lamp*clarity);
         #include <colorspace_fragment>
       }`,
   });

@@ -84,7 +84,9 @@ test('v339 Play & Servers hub pill + modal; #srv-btn never display:none in compa
   assert.match(css, /#pvp-harbor\.ph-compact #srv-btn/);
   assert.match(css, /max-width:\s*330px/);
   assert.doesNotMatch(src('js/serverPicker.js'), /#pvp-harbor\.ph-compact #srv-btn\{display:none/);
-  assert.match(src('js/serverPicker.js'), /SWITCH \/ PRIVATE SERVER/);
+  assert.match(src('js/serverPicker.js'), /Switch \/ private servers/);
+  assert.match(hc, /aria-haspopup', 'dialog'/);
+  assert.match(hc, /hb-srv-count/);
 });
 
 test('v339 casino mobile CSS: no backdrop blur on coarse, fluid 13-col board, landscape compact', () => {

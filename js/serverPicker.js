@@ -59,22 +59,28 @@ const CSS = `
 #srv-btn:hover,#srv-btn:focus-visible{border-color:var(--gold,#ffcd77);color:var(--gold,#ffcd77);background:rgba(26,15,7,0.88);outline:none}
 #srv-btn.pad-focus{box-shadow:0 0 0 2px #000,0 0 0 4px var(--gold,#ffcd77)}
 #pvp-harbor.ph-compact #srv-btn{display:inline-flex!important}/* [v339] hub modal: never hide Switch Server */
-#srv-modal{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);font-family:'Just Another Hand',cursive}
+#srv-modal{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;box-sizing:border-box;
+  background:#070f18bb;padding:calc(10px + var(--safe-t,0px)) calc(10px + var(--safe-r,0px)) calc(10px + var(--safe-b,0px)) calc(10px + var(--safe-l,0px));font:14px/1.35 var(--action-face)}
 #srv-modal.on{display:flex}
-#srv-modal .sv-box{width:min(560px,94vw);max-height:90vh;overflow:auto;background:linear-gradient(#2e1c0d,#1d1208);border:3px solid #ffcd77;border-radius:16px;box-shadow:0 12px 40px #000;color:#f4e2bb;padding:12px 16px 16px}
-#srv-modal h2{margin:0;font-size:34px;letter-spacing:.08em;color:#ffcd77;display:flex;align-items:center;gap:10px}
-#srv-modal h2 button{margin-left:auto;width:40px;height:40px;border-radius:50%;border:2px solid #ffcd77;background:#1a0f07;color:#ffcd77;font-size:20px;cursor:pointer}
-#srv-modal .sv-cur{display:inline-block;margin:4px 0 10px;padding:2px 12px;border-radius:999px;border:2px solid #34d399;color:#a7f3d0;background:#0b1f16;font-size:22px;letter-spacing:.05em}
-#srv-modal h3{margin:10px 0 4px;font-size:24px;color:#ffcd77;letter-spacing:.06em;border-bottom:2px solid rgba(255,205,119,.25)}
-#srv-modal .sv-row{display:flex;align-items:center;gap:8px;padding:5px 8px;margin:4px 0;border:2px solid #6b4a24;border-radius:10px;background:#1a1008;font-size:22px}
-#srv-modal .sv-row.here{border-color:#34d399}
-#srv-modal .sv-row span{flex:1}
-#srv-modal button.sv{font:20px 'Just Another Hand',cursive;letter-spacing:.05em;padding:4px 14px 2px;border-radius:10px;border:2px solid #ffcd77;background:#3a240f;color:#ffcd77;cursor:pointer}
-#srv-modal button.sv.big{width:100%;font-size:24px;margin:6px 0;background:#4a2e12}
-#srv-modal button.sv:disabled{opacity:.45;cursor:default}
+html.hb-hub-open #srv-modal.on{z-index:201}
+#srv-modal .sv-box{width:min(100%,530px);max-height:100%;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;
+  background:var(--chrome-panel);border:1px solid var(--chrome-line);border-radius:16px;box-shadow:0 24px 72px #000b;color:var(--chrome-ink);padding:13px 16px}
+#srv-modal h2{margin:0 0 7px;font:700 25px/1.1 var(--chrome-serif);color:var(--chrome-title);display:flex;align-items:center;gap:8px}
+#srv-modal h2 button,#srv-modal button.sv{box-sizing:border-box;min-height:44px;border-radius:var(--action-radius);border:1px solid var(--action-line);
+  background:var(--action-fill);color:var(--action-ink);font:750 13px/1.25 var(--action-face);padding:6px 10px;cursor:pointer}
+#srv-modal h2 button{margin-left:auto;flex:0 0 44px;font-size:18px}
+#srv-modal button:focus-visible,#srv-modal input:focus-visible{outline:2px solid var(--action-focus);outline-offset:-3px}
+#srv-modal .sv-cur{display:inline-block;padding:4px 8px;border-radius:6px;border:1px solid var(--action-selected-line);color:var(--action-selected-ink);background:var(--action-selected);font-weight:750}
+#srv-modal h3{margin:12px 0 5px;color:var(--chrome-caption);font-size:12px;letter-spacing:.08em}
+#srv-modal .sv-row{display:flex;align-items:center;gap:8px;padding:5px 8px;margin:4px 0;border:1px solid var(--chrome-divider);border-radius:8px;background:var(--chrome-inset);overflow-wrap:anywhere}
+#srv-modal .sv-row.here{border-color:var(--action-selected-line)}
+#srv-modal .sv-row span{flex:1;min-width:0}
+#srv-modal button.sv.big{width:100%;margin:6px 0}
+#srv-modal button.sv:disabled{opacity:.55;cursor:default}
 #srv-modal .sv-own{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-#srv-modal input{font:bold 18px system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;width:150px;padding:6px 8px;border-radius:8px;border:2px solid #6b4a24;background:#120b05;color:#ffcd77}
-#srv-modal .sv-note{font:13px system-ui,sans-serif;color:#cdb68c;margin:4px 0 0}
+#srv-modal input{box-sizing:border-box;min-height:44px;max-width:100%;font:750 16px var(--action-face);text-transform:uppercase;width:136px;
+  padding:5px 8px;border-radius:var(--action-radius);border:1px solid var(--action-line);background:var(--chrome-inset);color:var(--chrome-ink)}
+#srv-modal .sv-note{font:13px/1.35 var(--action-face);color:var(--chrome-muted);margin:8px 0 0}
 `;
 
 /**
@@ -98,7 +104,7 @@ export function createServerPicker(api) {
     if (!SERVER_PICKER_ON || btn || typeof document === 'undefined') return;
     ensureStyle(); // [v328] style BEFORE first paint — never wait for open()
     const host = document.querySelector('#pvp-harbor .ph-btns') || document.getElementById('pvp-harbor'); if (!host) return;
-    btn = document.createElement('button'); btn.id = 'srv-btn'; btn.type = 'button'; btn.className = 'ghost'; btn.textContent = '⚓ SWITCH / PRIVATE SERVER'; btn.title = 'Choose / create a server';
+    btn = document.createElement('button'); btn.id = 'srv-btn'; btn.type = 'button'; btn.className = 'ghost'; btn.textContent = 'Switch / private servers'; btn.title = 'Choose / create a server';
     btn.addEventListener('click', (e) => { e.stopPropagation(); open(); }); host.appendChild(btn);
   }
   function render() {

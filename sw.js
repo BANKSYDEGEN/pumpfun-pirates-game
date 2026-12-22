@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v957'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v958'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -177,7 +177,7 @@ const SHELL = [
   "./js/bootPeg.js", // [v191] Raul: shop boots x peg legs (boot hide rule + the peg-side drop)
   "./js/petRig.js", "./js/petMotion.js", "./js/onfoot/pets.js", "./js/features.js", "./js/graphicsBudget.js", "./js/onfoot/followPath.js", // [v198] Raul: ground pets that follow you (rig + gait), parrot flight
   "./js/onfoot/musketDisplay.js",
-  "./js/carryWeapons.js", "./js/carryRules.js", // [v202] Raul: the carried sword + back musket
+  "./js/carryWeapons.js", "./js/carryRules.js", "./js/carryFit.js", "./js/carryScabbard.js", // [v202] Raul: the carried sword + back musket
   "./js/pirateItems.js", // [Raul] pirate items (crown, tricorn, hooks, peg legs, shirt, suit) behind js/pirateGear.js
   "./js/capeEmbroidery.js", "./js/capeFit.js", "./js/eyewearFit.js", "./js/faceFit.js", "./js/headwearFit.js", "./js/limbFit.js",
   "./js/pirateTailoring.js", "./js/trouserFit.js",
@@ -235,7 +235,7 @@ const SHELL = [
   "./js/dock/world.js", "./js/dock/weatherShelter.js", "./js/island/harborLife.js",
   "./js/npc/encounter.js", "./js/npc/people.js", "./js/npc/islandPirates.js",
   "./js/dock/plaza.js", "./js/plazaBoardArt.js",
-  "./js/dock/storyMissions.js", // [story-missions] chapter 1 contacts + missions (local only)
+  "./js/dock/storyMissions.js", "./js/dock/missionTracker.js", // [story-missions] chapter 1 contacts + missions (local only)
   "./js/dock/chapters.js", "./js/dock/storyCourse.js", "./js/dock/storyJournal.js", "./js/dock/questPay.js",
   "./js/dock/questHub.js", "./js/dock/idolShards.js", "./js/island/shardSpawns.js", // [story-missions] quest hub rules, daily map shards
   "./js/dock/treasure.js", // [v145] treasure maps + the parchment chart / drop reveal

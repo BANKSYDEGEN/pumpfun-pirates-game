@@ -30,7 +30,21 @@ export function createWinterWonderland(options) {
   const sites=winterSites(options);
   const clock={value:0},materials=winterMaterials(clock,low);
   const reach=low?155:248, trimReach=low?74:112;
-  let disposed=false;
+  // Tavern winter strings belong to the building silhouette, not to the distant
+  // harbor navigation lights. Share the trim; only its glass needs a second variant.
+  const tavernReach=low?66:114;
+  let tavernMaterials=null, disposed=false;
+  function materialsFor(site){
+    if(!site.tavernLights)return materials;
+    if(!tavernMaterials){
+      const glass=materials.glass.clone();
+      glass.fog=true;
+      glass.uniforms.uClock=clock;
+      glass.uniforms.uReach.value=tavernReach;
+      tavernMaterials={trim:materials.trim,glass};
+    }
+    return tavernMaterials;
+  }
   function update(camera,time){
     if(disposed)return;
     clock.value=time;
@@ -39,7 +53,7 @@ export function createWinterWonderland(options) {
       const d=Math.hypot(camera.x-site.x,camera.z-site.z);
       const edge=d-site.r;
       // Keep the captain's lantern with his hand at the detail boundary.
-      const range=site.detailOnly?trimReach:reach;
+      const range=site.tavernLights?tavernReach:site.detailOnly?trimReach:reach;
       if(edge>range+36){
         if(site.group||site.job)removeSite(site);
         continue;
@@ -63,7 +77,7 @@ export function createWinterWonderland(options) {
       job.batch[key](...args);
       if(performance.now()>=until)return;
     }
-    const group=job.batch.finish(next.id,materials);
+    const group=job.batch.finish(next.id,materialsFor(next));
     next.job=null;
     next.group=group;
     if(group.children[0]?.material===materials.trim)
@@ -76,6 +90,7 @@ export function createWinterWonderland(options) {
     for(const site of sites)removeSite(site);
     materials.trim.dispose();
     materials.glass.dispose();
+    tavernMaterials?.glass.dispose();
   }
   return {update,dispose};
 }

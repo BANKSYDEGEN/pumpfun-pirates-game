@@ -9,12 +9,12 @@ export const carryFromDigits = (a, b, swordIds, musketIds) => ({ carrySword: a >
 // battle / swim visibility: on foot, not swimming (sword), not holding the arena's own copy
 export const SWORD_AWAY = ['swim', 'tread', 'climb', 'hop'];
 export const carryShows = ({ onFoot, state, armedSword, armedMusket }) => ({ sword: !!onFoot && !armedSword && !SWORD_AWAY.includes(state), musket: !!onFoot && !armedMusket });
-// [Emerly musket-holster] BANKSY 11:00 AM Nov 5: "Make it so when using musket the sword gets holstered". While the musket is in your hands
-// (armedMusket) the carried sword sits sheathed at the hip OPPOSITE its hand (cross-draw: right-hand sword -> left hip; a right-hook pirate's
-// left-hand sword -> right hip) and goes back to that hand after. &holster=0 = the old look (sword stays in the hand).
+// The idle/musket stance leaves the player's sword sheathed on the hip
+// opposite its drawn hand. Drawn combat copies and crewmates are independent.
+// &holster=0 retains the old presentation for comparisons.
 export const holsterOn = (search = '') => !/[?&]holster=0(&|$)/.test(search || '');
 export const holsterSide = (hand) => (hand === 'L' ? 'R' : 'L');
-export const swordHolstered = ({ on = true, armedMusket } = {}) => !!on && !!armedMusket;
+export const swordHolstered = ({ on = true, armedSword = false, crew = false } = {}) => !!on && !armedSword && !crew;
 // [Emerly pitsword] BANKSY 12:05 PM Nov 5: "Also in sword pit why can't I use my rare sword". Inventory rare-equip
 // (USE AS PRIMARY) owns the carried pick via setCarriedWeapons; the Sword Pit / Musket Range must draw THAT look (and peers see
 // its ba index), not only the WEAPON STORE gear.sword / gear.musket. &pitsword=0 = old store-only behaviour.

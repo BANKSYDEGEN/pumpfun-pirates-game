@@ -1,0 +1,54 @@
+import './helpers/threeRegister.mjs';
+import * as T from 'three';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {weaponSections,fitSling} from '../js/carryFit.js';
+import {scabbardFor,setSlingKeepers} from '../js/carryScabbard.js';
+import {swordGeo} from '../js/onfoot/swords.js';
+import {carryShows,swordHolstered} from '../js/carryRules.js';
+
+test('stow keeps idle and aiming swords on the hip; drawn sword, crew and swimming keep their previous copies',()=>{
+  assert.ok(swordHolstered());assert.ok(swordHolstered({armedMusket:true}));
+  assert.ok(!swordHolstered({armedSword:true}));assert.ok(!swordHolstered({crew:true}));
+  assert.deepEqual(carryShows({onFoot:true,state:'idle',armedSword:true}),{sword:false,musket:true});
+  assert.deepEqual(carryShows({onFoot:true,state:'swim'}),{sword:false,musket:true});
+  assert.deepEqual(carryShows({onFoot:false,state:'idle'}),{sword:false,musket:false});
+});
+test('stock, visible attachments and scope transforms contribute together; inactive base and ghost outline do not',()=>{
+  const gun=new T.Mesh(new T.BoxGeometry(.07,.13,1.14));gun.geometry.translate(0,0,.57);
+  const scope=new T.Mesh(new T.BoxGeometry(.04,.07,.26));scope.position.set(-.117,0,.35);
+  const ghost=new T.Mesh(new T.BoxGeometry(.8,.8,2));ghost.userData.outline=true;
+  gun.add(scope,ghost);
+  const out=weaponSections(gun,'gun',0,1.14);
+  assert.ok(out[0].x0>-.038&&out[0].x0<-.031);
+  assert.ok(out[4].x0<-.13&&out[4].x0>-.144);
+  assert.equal(weaponSections(gun,'gun',0,1.14),out);
+  const relic=new T.Mesh(new T.BoxGeometry(.19,.04,.21));relic.name='legendaryMusketOrn';relic.position.z=.94;
+  gun.userData.forge={};gun.add(relic);
+  const forged=weaponSections(gun,'gun',0,1.14);
+  assert.equal(forged[0].x0,Infinity);assert.ok(forged[10].x0<-.08);assert.ok(forged[4].x0<-.13);
+});
+test('fit clears every occupied bin but does not float because of an empty bin past the shoulder',()=>{
+  const target=[Infinity,-.12,-.14,-.13,Infinity,Infinity];
+  const fit=fitSling(target,1.17);
+  for(const [k,z] of target.entries())assert.ok(fit.z0+fit.slope*(k+.5)/target.length<=z+1e-9);
+  assert.ok(fit.gap<.04);assert.ok(fit.z0>-.22);
+});
+test('authored ordinary and ornate sheath covers the blade but leaves the grip exposed',()=>{
+  for(const id of ['rusty','cutlass','rapier','bone','sabre_gilded','blade_gold']){
+    const sword=new T.Mesh(swordGeo(id));
+    const g=scabbardFor(sword);assert.ok(g?.index&&g.attributes.color);
+    g.computeBoundingBox();sword.geometry.computeBoundingBox();
+    assert.ok(g.boundingBox.min.y>.10);
+    assert.ok(g.boundingBox.max.y>sword.geometry.boundingBox.max.y);
+    assert.ok(g.attributes.position.count<=100);assert.equal(scabbardFor(sword),g);
+  }
+});
+
+test('the leather sling is a single reusable draw that reaches the fitted coat surface',()=>{
+ const st={musket:new T.Group()};
+ setSlingKeepers(st,[{z:.37,cross:.08,depth:.22},{z:.71,cross:-.02,depth:.14}]);
+ const o=st.keepers;assert.ok(o?.visible&&o.parent===st.musket);
+ o.geometry.computeBoundingBox();assert.ok(o.geometry.boundingBox.min.x<-.20);
+ setSlingKeepers(st,[]);assert.ok(!o.visible);
+});

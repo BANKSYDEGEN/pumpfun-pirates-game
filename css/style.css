@@ -1164,42 +1164,62 @@ html.hb-mobile-foot #hb-hub-btn { display: none !important; }
 #hb-hub-btn.queued { border-color: #ffcd77; box-shadow: 0 0 12px rgba(255,205,119,.45); }
 #hb-hub-btn:hover, #hb-hub-btn:focus-visible { border-color: var(--gold,#ffcd77); color: var(--gold,#ffcd77); outline: none; }
 
-/* hide the sprawling harbor card until the hub opens it as a modal */
+/* Voyage console: a real bounded panel, not a stack of outlined strips. */
 html.pvp #pvp-harbor.hb-hub:not(.hb-modal-open) { display: none !important; }
-#pvp-harbor.hb-hub.hb-modal-open { display: flex !important; position: fixed; inset: 0; left: 0; right: 0; top: 0; bottom: 0; transform: none;
-  z-index: 200; align-items: center; justify-content: center; pointer-events: auto; background: rgba(6,3,1,.55); /* [v340] above #dk-islesafe / #dk-safe / #bt-stance / combat HUD */
-  backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); padding: calc(12px + var(--safe-t,0px)) 12px calc(12px + var(--safe-b,0px));
-  max-width: none; flex-direction: column; gap: 0; }
-#pvp-harbor.hb-hub.hb-modal-open > *:not(.hb-hub-head) { position: relative; z-index: 1; }
-#pvp-harbor.hb-hub.hb-modal-open { /* inner panel look via children wrapper simulation */ }
-#pvp-harbor.hb-hub.hb-modal-open .hb-hub-head,
-#pvp-harbor.hb-hub.hb-modal-open .ph-tab,
-#pvp-harbor.hb-hub.hb-modal-open #pvp-mode,
-#pvp-harbor.hb-hub.hb-modal-open #pvp-party,
-#pvp-harbor.hb-hub.hb-modal-open .ph-btns,
-#pvp-harbor.hb-hub.hb-modal-open #pvp-waves,
-#pvp-harbor.hb-hub.hb-modal-open .hb-srv,
-#pvp-harbor.hb-hub.hb-modal-open #pvp-harbor-t { width: min(420px, 94vw); box-sizing: border-box; background: linear-gradient(180deg,#2a1a0c,#1a0f07); border: 2px solid #ffcd77; }
-#pvp-harbor.hb-hub.hb-modal-open { gap: 0; }
-#pvp-harbor.hb-hub.hb-modal-open .hb-hub-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 8px; border-radius: 16px 16px 0 0; border-bottom: 0; color: #ffcd77; font: 26px 'Just Another Hand',cursive; }
-#pvp-harbor.hb-hub.hb-modal-open .hb-hub-head b { font-weight: normal; letter-spacing: .04em; }
-#pvp-harbor.hb-hub.hb-modal-open .hb-hub-x { width: 36px; height: 36px; border-radius: 50%; border: 2px solid #ffcd77; background: #1a0f07; color: #ffcd77; font-size: 18px; cursor: pointer; }
-#pvp-harbor.hb-hub.hb-modal-open .ph-tab,
-#pvp-harbor.hb-hub.hb-modal-open #pvp-mode,
-#pvp-harbor.hb-hub.hb-modal-open #pvp-party,
-#pvp-harbor.hb-hub.hb-modal-open .ph-btns,
-#pvp-harbor.hb-hub.hb-modal-open #pvp-waves,
-#pvp-harbor.hb-hub.hb-modal-open #pvp-harbor-t { border-left: 2px solid #ffcd77; border-right: 2px solid #ffcd77; border-top: 0; border-bottom: 0; border-radius: 0; margin: 0; padding: 8px 12px; background: #1a0f07; max-width: none; }
-#pvp-harbor.hb-hub.hb-modal-open .hb-srv { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-left: 2px solid #ffcd77; border-right: 2px solid #ffcd77; background: #24160c; width: min(420px,94vw); box-sizing: border-box; }
-#pvp-harbor.hb-hub.hb-modal-open .hb-srv-lab { color: #ffcd77; font: 18px 'Just Another Hand',cursive; }
-#pvp-harbor.hb-hub.hb-modal-open .hb-srv-name { flex: 1; color: #f4e2bb; font: 16px system-ui,sans-serif; }
-#pvp-harbor.hb-hub.hb-modal-open .ph-btns { border-radius: 0 0 16px 16px; border-bottom: 2px solid #ffcd77; padding-bottom: 12px; justify-content: center; flex-wrap: wrap; }
-#pvp-harbor.hb-hub.hb-modal-open #srv-btn { display: inline-flex !important; margin-top: 6px; }
-#pvp-harbor.hb-hub .hb-hub-head { display: none; }
-#pvp-harbor.hb-hub.hb-modal-open .hb-hub-head { display: flex; }
-#pvp-harbor.hb-hub .hb-srv { display: none; }
-#pvp-harbor.hb-hub.hb-modal-open .hb-srv { display: flex; }
+#pvp-harbor.hb-hub.hb-modal-open { display: grid !important; position: fixed; inset: 0; transform: none;
+  z-index: 200; place-items: center; pointer-events: auto; background: #070f18aa; backdrop-filter: blur(3px);
+  padding: calc(12px + var(--safe-t,0px)) calc(12px + var(--safe-r,0px)) calc(12px + var(--safe-b,0px)) calc(12px + var(--safe-l,0px));
+  box-sizing: border-box; width: 100%; max-width: none; border: 0; border-radius: 0; }
+#pvp-harbor .hb-dialog { width: min(100%, 460px); max-height: 100%; min-height: 0; overflow: auto; overscroll-behavior: contain; box-sizing: border-box;
+  background: var(--chrome-panel); color: var(--chrome-ink); border: 1px solid var(--chrome-line); border-radius: 16px;
+  box-shadow: 0 24px 72px #000b; text-shadow: none; font: 14px/1.35 var(--action-face); }
+#pvp-harbor .hb-hub-head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 14px 18px; background: var(--chrome-raised); border-bottom: 1px solid var(--chrome-divider); }
+#pvp-harbor .hb-kicker,#pvp-harbor .hb-srv-lab { display: block; color: var(--chrome-caption); font-size: 10px; font-weight: 750; letter-spacing: .13em; }
+#pvp-harbor #hb-hub-title { margin: 2px 0 0; font: 700 clamp(21px,5vw,27px)/1.08 var(--chrome-serif); color: var(--chrome-title); letter-spacing: 0; }
+#pvp-harbor .hb-dialog-body { display: grid; gap: 12px; padding: 14px 18px 18px; }
+#pvp-harbor .hb-srv { display: flex; min-width: 0; flex-wrap: wrap; gap: 6px 14px; justify-content: space-between; align-items: center;
+  padding: 9px 11px; background: var(--chrome-inset); border: 1px solid var(--chrome-divider); border-radius: 9px; }
+#pvp-harbor .hb-srv-name { display: block; margin-top: 2px; color: var(--chrome-title); overflow-wrap: anywhere; font-size: 15px; }
+#pvp-harbor .hb-srv-count:not([hidden]),#pvp-harbor .hb-dialog #pvp-arena-n:not(:empty) { background: #23333b; color: var(--chrome-ink);
+  border-radius: 6px; padding: 3px 7px; font: 650 11px/1.25 var(--action-face); text-shadow: none; }
+#pvp-harbor .hb-dialog #pvp-harbor-t { border-radius: 8px; padding: 5px 8px; margin: 0; max-width: none; background: var(--chrome-inset);
+  text-align: left; font: 650 13px/1.35 var(--action-face); text-shadow: none; color: var(--chrome-ink); }
+#pvp-harbor .hb-dialog .pvp-holder { font: 750 11px/1.4 var(--action-face); letter-spacing: .06em; }
+#pvp-harbor .hb-dialog :is(.mode-sw:not([hidden]),.ph-btns) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; align-items: stretch; min-width: 0; }
+#pvp-harbor .hb-dialog .mode-sw:not([hidden]) { padding: 4px; border-radius: 10px; background: var(--chrome-inset); border: 1px solid var(--chrome-divider); }
+#pvp-harbor .hb-dialog button { min-height: 44px; min-width: 0; max-width: 100%; box-sizing: border-box;
+  border: 1px solid var(--action-line); border-radius: var(--action-radius); background: var(--action-fill);
+  color: var(--action-ink); text-shadow: none; font: 750 13px/1.25 var(--action-face) !important;
+  letter-spacing: .025em; white-space: normal; padding: 8px !important; margin: 0 !important; cursor: pointer; }
+#pvp-harbor .hb-dialog button:focus-visible { outline: 2px solid var(--action-focus); outline-offset: -3px; }
+#pvp-harbor .hb-dialog button:hover:not(:disabled) { filter: brightness(1.14); }
+#pvp-harbor .hb-dialog button:disabled { opacity: .55; cursor: default; }
+#pvp-harbor .hb-dialog .hb-hub-x { flex: 0 0 44px; font-size: 24px !important; }
+#pvp-harbor .hb-dialog .mode-sw button:not(.on) { color: var(--chrome-muted); border-color: transparent; background: transparent; }
+#pvp-harbor .hb-dialog .mode-sw button.on { color: var(--action-primary-ink); background: var(--action-primary); border-color: var(--action-primary-line); }
+#pvp-harbor .hb-dialog :is(#pvp-join,#pvp-waves-go) { background: var(--action-primary) !important; border: 1px solid var(--action-primary-line) !important; color: var(--action-primary-ink) !important; box-shadow: var(--action-shadow) !important; }
+#pvp-harbor .hb-dialog .ph-btns { gap: 8px; }
+#pvp-harbor .hb-dialog :is(#pvp-join,#srv-btn) { grid-column: 1/-1; width: 100%; }
+#pvp-harbor .hb-dialog .ph-spec { grid-column: 1/-1; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; align-items: center; }
+#pvp-harbor .hb-dialog #pvp-harbor-spec { grid-column: 1/-1; width: 100%; }
+#pvp-harbor .hb-dialog #pvp-arena-n { order: 1; grid-column: 1/-1; justify-self: start; }
+#pvp-harbor .hb-dialog #pvp-spec-pick { grid-column: 1/-1; }
+#pvp-harbor .hb-dialog #pvp-harbor-spec .w-lg { display: inline; }
+#pvp-harbor .hb-dialog #pvp-harbor-spec .w-sm { display: none; }
+#pvp-harbor .hb-dialog #srv-btn { background: var(--action-fill); border-color: var(--action-line); color: var(--action-ink); display: inline-flex; justify-content: center; align-items: center; }
+#pvp-harbor .hb-dialog #pvp-party:not([hidden]) { display: grid; gap: 5px; padding: 9px; overflow-wrap: anywhere; background: var(--chrome-inset);
+  border: 1px solid var(--chrome-divider); border-radius: 9px; }
+#pvp-harbor .hb-dialog #pvp-party .pp-row { display: flex; flex-wrap: wrap; gap: 5px; }
+#pvp-harbor .hb-dialog #pvp-party input { box-sizing: border-box; min-height: 44px; width: 6em; padding: 5px;
+  background: var(--chrome-base); color: var(--chrome-ink); border: 1px solid var(--action-line); border-radius: var(--action-radius); font: 16px var(--action-face); }
+#pvp-harbor .hb-dialog #pvp-waves:not([hidden]) { display: grid; gap: 8px; align-items: stretch; }
+#pvp-harbor .hb-dialog .ph-wsub { color: var(--chrome-muted); text-shadow: none; font: 13px/1.35 var(--action-face); }
 #pvp-harbor.hb-hub .ph-fold { display: none !important; }
+@media (max-width: 360px), (max-height: 450px) {
+  #pvp-harbor .hb-hub-head { padding: 8px 11px; }
+  #pvp-harbor .hb-dialog-body { padding: 9px 11px 11px; gap: 8px; }
+}
 
 /* Storm Hunt SCORE/WAVE/SUNK is clutter in Harbor */
 html.pvp-harbor #hud-top { display: none !important; }

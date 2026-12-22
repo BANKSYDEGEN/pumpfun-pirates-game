@@ -12,6 +12,6 @@ test('capes: captain keyed (cloth + fold shade), boosts unchanged, builder prese
   assert.match(b, /'cape:cape_tattered': \{ hp: 0\.01 \}, 'cape:cape_captain': \{ hp: 0\.02 \}, 'cape:cape_royal': \{ hp: 0\.04 \}/);
   assert.ok(existsSync('tools/blender/capes/build_capes.py'));
 });
-test('carry: the musket squashes long hair below the shoulders', () => {
-  const s = readFileSync('js/carryWeapons.js', 'utf8'); assert.match(s, /HAIR_SQUASH = 0\.45/); assert.match(s, /import \{ TINTS \} from '\.\/pirateGLB\.js'/);
+test('carry: the legacy crew-only route retains its original cape fit', () => {
+  const s = readFileSync('js/carryWeapons.js', 'utf8'); assert.match(s, /if\(st\.crew\)return placeCrewMusket\(st\)/); assert.match(s, /HAIR_SQUASH = 0\.45/); assert.match(s, /import \{ TINTS \} from '\.\/pirateGLB\.js'/);
 });

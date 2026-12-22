@@ -1,3 +1,4 @@
+import {createMissionTracker} from './missionTracker.js';
 // [story-missions] BANKSY t388u/t389u (Nov 29): "How can we add more of a story line to pirate game? Missions like gta online" ->
 // "Start those, for now make the npc pirate characters". ONE module, flag: STORY_ON (?story=0 = off, nothing built, no prompts).
 // [chapters] Dec 7 2026 (BANKSY 2:21-2:32 AM "Top priority is getting quests ready" · "We will release more chapters over time" · "Make all
@@ -66,30 +67,6 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const fmtB = (n) => Math.round(+n || 0).toLocaleString('en-US');
 
 const CSS = `
-#story-obj{position:fixed;z-index:9;left:calc(var(--safe-l,0px) + 8px);top:100px;max-width:min(300px,58vw);display:none;pointer-events:auto;cursor:pointer;
-  background:rgba(22,22,22,.86);border:1.5px solid #ffcd77;border-radius:12px;padding:4px 11px 5px 10px;color:#fff;font-family:'Just Another Hand',cursive;
-  box-shadow:0 3px 12px rgba(0,0,0,.35);line-height:1.02;-webkit-tap-highlight-color:transparent;transition:opacity .25s}
-#story-obj.on{display:block}
-#story-obj .so-h{display:block;width:100%;background:none;border:0;padding:0;text-align:left;font:inherit;cursor:pointer;font-size:15px;letter-spacing:.06em;color:#ffcd77;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#story-obj button:focus-visible{outline:2px solid #fff;outline-offset:2px}
-#story-obj .so-o{font-size:20px;letter-spacing:.02em;margin-top:1px}
-#story-obj .so-o b{color:#ffcd3c;font-weight:400}#story-obj .so-o i{font-style:normal;color:#fff;background:#7b1515;border-radius:6px;padding:0 5px;margin-left:3px}
-#story-obj .so-d{color:#ffcd77;font-size:16px;margin-left:4px;white-space:nowrap}
-#story-obj.pulse{animation:soPulse 1s ease-in-out 3}@keyframes soPulse{50%{box-shadow:0 0 16px #ffcd3c;border-color:#fff}}
-html.hud-hide #story-obj,html.pfp-inhull #story-obj{display:none!important}
-@media (max-width:600px),(max-height:520px){#story-obj .so-h{font-size:13px}#story-obj .so-o{font-size:17px}#story-obj .so-d{font-size:14px}}
-/* [shrink-missions] BANKSY t3087u/t3088u: − on the box shrinks it to a one-line MISSIONS ▸ pill; tap the pill to expand */
-#story-obj:not(.shrunk){padding-right:38px}
-#story-obj .so-min{position:absolute;top:1px;right:1px;width:34px;height:34px;padding:0;margin:0;border:0;border-radius:9px;background:transparent;color:#ffcd77;
-  font:700 20px/1 system-ui,-apple-system,sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-#story-obj .so-min:hover,#story-obj .so-min:active{background:rgba(255,205,119,.18);color:#fff}
-#story-obj .so-pill{display:none;font-size:16px;letter-spacing:.06em;color:#ffcd77;white-space:nowrap;line-height:1.15}
-#story-obj .so-pill .so-px{color:#fff;margin-left:2px}
-#story-obj.on.shrunk{padding:4px 12px 4px 11px;border-radius:999px;min-height:32px;box-sizing:border-box;display:flex;align-items:center}
-#story-obj.shrunk .so-h,#story-obj.shrunk .so-o,#story-obj.shrunk .so-min{display:none}
-#story-obj.shrunk .so-pill{display:block}
-@media (max-width:600px),(max-height:520px){#story-obj .so-pill{font-size:14px}#story-obj:not(.shrunk){padding-right:36px}}
-html.story-talk #seas-crowded-chip,html.story-talk #rotate-hint{visibility:hidden!important}
 #story-card{position:fixed;inset:0;z-index:66;display:none;align-items:flex-end;justify-content:center;pointer-events:none;font-family:'Just Another Hand',cursive}
 #story-card.on{display:flex}
 #story-card .sc-in{pointer-events:auto;position:relative;display:flex;gap:14px;width:min(640px,96vw);margin:0 0 calc(var(--safe-b,0px) + 18px);background:#f1e2bd;
@@ -359,20 +336,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
 
   // ---------------- UI: objective HUD, briefing card, banners ----------------
   const css = document.createElement('style'); css.textContent = CSS; document.head.appendChild(css);
-  const obj = document.createElement('div'); obj.id = 'story-obj'; obj.setAttribute('role', 'status'); obj.innerHTML = '<button type="button" class="so-h" title="Open mission log"></button><div class="so-o"></div><button type="button" class="so-min" aria-label="Shrink missions" aria-expanded="true" title="Shrink missions">▾</button><div class="so-pill">📜 MISSIONS <span class="so-px">▸</span></div>'; document.body.appendChild(obj);
-  // [shrink-missions] BANKSY t3087u/t3088u: shrink the top-left mission box to a one-line MISSIONS ▸ pill; remembered in localStorage
-  const SHRINK_KEY = 'pfp_missions_shrunk_v1', minBtn = obj.querySelector('.so-min');
-  let shrunk = false; try { shrunk = localStorage.getItem(SHRINK_KEY) === '1'; } catch {}
-  function applyShrink() { obj.classList.toggle('shrunk', shrunk); minBtn.setAttribute('aria-expanded', String(!shrunk));
-    obj.setAttribute('aria-label', shrunk ? 'Missions shrunk: tap to expand' : 'Missions');
-    if (shrunk) { obj.setAttribute('role', 'button'); obj.tabIndex = 0; } else { obj.setAttribute('role', 'status'); obj.removeAttribute('tabindex'); } }
-  function setShrink(v) { shrunk = !!v; try { localStorage.setItem(SHRINK_KEY, shrunk ? '1' : '0'); } catch {} applyShrink(); }
-  applyShrink();
-  for (const ev of ['pointerdown', 'touchstart', 'mousedown']) minBtn.addEventListener(ev, (x) => x.stopPropagation(), { passive: true });
-  minBtn.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); setShrink(true); });
-  for (const ev of ['pointerdown', 'touchstart', 'mousedown']) obj.addEventListener(ev, (x) => x.stopPropagation(), { passive: true });
-  obj.addEventListener('click', (e) => { e.stopPropagation(); if (shrunk) { setShrink(false); return; } missionMenu(); }); // [shrink-missions] a shrunk pill tap expands it
-  obj.addEventListener('keydown', (e) => { if (shrunk && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); setShrink(false); } });
+  const tracker=createMissionTracker({openLog:()=>missionMenu(),onHint:()=>hintAlt()?.on?.()});
+  const {obj}=tracker;
   // [pad-parity] ⚙ SETTINGS > 📜 QUESTS: the quest log / hint card for a pad (the objective box is a tap target); shown only while something is on
   let qBtn = null; { const pz = document.querySelector('#pause .panel'), res = document.getElementById('btn-resume');
     if (pz && !document.getElementById('btn-quest-log')) { qBtn = document.createElement('button'); qBtn.id = 'btn-quest-log'; qBtn.type = 'button'; qBtn.className = 'ghost'; qBtn.textContent = '📜 QUESTS'; qBtn.hidden = true; pz.insertBefore(qBtn, res || null);
@@ -877,14 +842,19 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     const portable = m === 'ch' && (step()?.s.type === 'choice' || (step()?.s.type === 'game' && !step()?.s.at));
     const travel = portable ? '' : galleryJob && foot ? (onGallery(W) ? 'Read the keeper’s signal table' : 'Follow the Causeway Light’s outside stairs') :
       missionTravelHint(m === 'ch' ? step()?.s.type : null, foot, st.ch.carry);
-    const sig = [m, st.ch.cur, st.ch.s, st.ch.ret, st.ch.close, (st.ch.got || []).length, st.ch.wave | 0, st.ch._tl | 0, st.ch.kills, st.ch.wager, st.ch.carry, st.ch.hint, st.ch.hinted, st.fight, st.lq.cur, st.cave.phase, st.cave.msg, st.ch.gates, heading, travel, d ?? ''].join('|');
-    if (sig !== hudSig) { hudSig = sig; let h = '', o = '';
-      if (m === 'ch') { const S = step(); h = `${S.m.title} · ${stageLabel(S, st.ch)}`; o = objLine(true); }
-      else if (m === 'ret') { h = 'QUEST'; o = returnLine(); }
-      else if (m === 'lq') { const q = curQuest(); h = `QUEST · ${q.place.toUpperCase()}`; o = q.objective; }
-      else { h = 'THE GOLDEN IDOL · SKULL CAVE'; o = st.cave.phase === 'altar' ? `Use the <b>Idol Altar</b> at the back of the cave` : `Take your <b>${IDOL_NEED} idol shards</b> to the <b>Skull Cave</b>`; if (st.cave.msg) o += ` <span class="so-d">· ${esc(st.cave.msg)}</span>`; }
-      obj.querySelector('.so-h').textContent = h;
-      obj.querySelector('.so-o').innerHTML = `${o}${d !== null && d > 4 && !st.fight ? `<span class="so-d">· ${heading ? heading + ' ' : ''}${d} m</span>` : ''}${travel ? `<span class="so-d">· ${travel}</span>` : ''}`; }
+    const S=m==='ch'?step():null, hintLabel=S?hintAlt()?.label||'':'';
+    const sig = [m, st.ch.cur, st.ch.s, st.ch.ret, st.ch.close, (st.ch.got || []).length, st.ch.wave | 0, st.ch._tl | 0, st.ch.kills, st.ch.wager, st.ch.carry, st.ch.hint, st.ch.hinted, st.fight, st.lq.cur, st.cave.phase, st.cave.msg, st.ch.gates, heading, travel, hintLabel, d ?? ''].join('|');
+    if (sig !== hudSig) {
+      hudSig=sig;let name='',stage='',html='',logLabel='Mission log',message='';
+      if(S){name=S.m.title;stage=stageLabel(S,st.ch);html=objLine(true);
+        if(S.s.type==='choice')logLabel='Choose route';
+        else if(S.s.type==='game'&&!S.s.at)logLabel='Play challenge';
+      }else if(m==='ret'){name='Return to your contact';html=returnLine();}
+      else if(m==='lq'){const q=curQuest();name=q.title;stage=q.place;html=q.objective;}
+      else{name='The Golden Idol';stage='Skull Cave';html=st.cave.phase==='altar'?'Use the <b>Idol Altar</b> at the back of the cave':'Take your <b>'+IDOL_NEED+' idol shards</b> to the <b>Skull Cave</b>';message=st.cave.msg||'';}
+      const range=d!==null&&d>4&&!st.fight?(heading?heading+' ':'')+d+' m':'';
+      tracker.draw({name,stage,html,hintLabel,logLabel,note:[range,travel,message].filter(Boolean).join(' · ')});
+    }
     // sit right under the top-left HUD stack (captain card + INVENTORY / ⚙ row), whatever its height on this screen
     const tl = document.getElementById('hud-inv-row') || document.getElementById('hud-tl'); const r = tl?.getBoundingClientRect?.();
     const top = r && r.bottom > 0 ? Math.round(r.bottom + 8) : 100, left = r && r.width ? Math.round(r.left) : 8;
@@ -897,8 +867,6 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       const gate = courseGate(s.course, st.ch.gates);
       if (gate) o = `Steer between the buoys · <b>${esc(gate.name)}</b> <i>${st.ch.gates+1}/${COURSES[s.course].length}</i>`;
     }
-    if (tracker && ((s.type === 'game' && !s.at) || s.type === 'choice'))
-      o += ` <span class="so-d">· tap to ${s.type === 'choice' ? 'choose' : 'play'}</span>`;
     if (s.type === 'wager') o += ` <i>${fmtB(st.ch.wager)}/${fmtB(s.need)}</i>`;
     if (s.type === 'fight' && st.fight) o = `Beat the <b>Blackwake raiders</b> in the pit <i>${st.ch.kills | 0}/${s.n || NEED}</i>`;
     if ((s.type === 'sink' || s.type === 'seagold') && (s.n || 1) > 1) o += ` <i>${st.ch.kills | 0}/${s.n}</i>`;
@@ -908,7 +876,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     if (st.fight && s.type === 'fight' && Array.isArray(s.waves) && s.waves.length > 1) o = `PHASE ${(st.ch.wave | 0) + 1}/${s.waves.length} · beat the <b>${esc(s.foe || 'Blackwake raiders')}</b> <i>${st.ch.kills | 0}/${fightNeed(s)}</i>`;
     if (s.type === 'cask' && !st.ch.carry) o = `The cask went down with your ship: get another from <b>${esc(C[s.from]?.name || 'the fence')}</b>`;
     if (s.type === 'deliver' && !st.ch.carry) o = `You dropped <b>${esc(String(s.item || 'it').toLowerCase())}</b>: pick it back up where you fell`;
-    if ((tracker || !firstDig(S)) && hintAvailable(S)) o += ' <span class="so-d">· tap for a hint</span>';
+    if (!tracker && !firstDig(S) && hintAvailable(S)) o += ' <span class="so-d">· tap for a hint</span>';
     return o; }
   function pitOn() { const S = step(); if (!S) return false; const s = S.s; return s.type === 'fight' || (s.type === 'search' && Array.isArray(s.at) && Math.hypot(s.at[0] - PIT.x, s.at[1] - PIT.z) < PIT.r + 2); }
   if (pay.pending().length) setTimeout(() => toast('💰 FINISHING AN UNPAID QUEST REWARD…', 2000), 15500);
@@ -931,7 +899,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   addEventListener('pfp-prestige', (e) => { const lv = e.detail?.level; if (Number.isFinite(+lv)) applyQuestPrestige(+lv, false); });
   addEventListener('pfp-prestige-accepted', (e) => { const lv = e.detail?.level; if (Number.isFinite(+lv)) applyQuestPrestige(+lv, true); });
 
-  const api = { tick, interact, label, target, blips, questStart, contacts: CONTACTS, menu: () => missionMenu(), active: () => anyActive(), /* [pad-parity] quest log from a pad (LB on foot / pause menu) */ get mission() { return st.ch.cur; }, get cardOpen() { return !!cardOpen; },
+  const api = { tick, interact, label, target, blips, questStart, contacts: CONTACTS, menu: () => missionMenu(), padTracker: () => tracker.fromPad(), active: () => anyActive(), /* [pad-parity] quest log from a pad (LB on foot / pause menu) */ get mission() { return st.ch.cur; }, get cardOpen() { return !!cardOpen; },
     // dev / screenshot hooks (local only: nothing here touches the server except _dev.pay, which goes through the normal client)
     _dev: { hub: () => hubState({ mission: missionOn(), quest: !!curQuest(), cave: !!st.cave.on }), st, step, start: (id) => startMission(MISSIONS.find(m => m.id === id) || nextMission(st.ch)), done: () => stepDone(), clue: () => showClue(),
       hint: () => { st.ch.hint = true; hudSig = ''; }, stuck: () => { st.ch.since = Date.now() - HINT_AFTER_S * 1000 - 1; hudSig = ''; }, invShards: (n) => { invOverride = n === undefined || n === null ? null : +n; hudSig = ''; return invShards(); },

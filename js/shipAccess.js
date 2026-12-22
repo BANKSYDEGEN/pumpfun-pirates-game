@@ -232,6 +232,32 @@ export function makeBoarding(D,berth,world){
   };
 }
 
+// Explicit dock boarding lands just inside the nearest usable rope top.
+export function dockBoardLanding(D,W){
+  const S=D?.surface;
+  if(!S||!Number.isFinite(W?.x)||!Number.isFinite(W?.z))return null;
+  const options=[];
+  for(const rope of D.bridge?.ladders||[]){
+    const {L,R,side}=rope;
+    if(side!==1&&side!==-1)continue;
+    const [rx,,rz]=S.global(R.x,R.y,R.z);
+    const distance=Math.hypot(W.x-rx,W.z-rz);
+    // Confirm a footprint on the actual main-deck layer, not on a cannon,
+    // rail, lower hold, or roof. Check the closest clear inboard slot first.
+    for(const inset of [.20,.34,.48,.62]){
+      const x=L.x-side*inset,z=L.z;
+      if(side*x<.38)break;
+      const samples=[[0,0],[-.15,0],[.15,0],[0,-.15],[0,.15]];
+      const deckAt=(a,b)=>S.deck.layers(a,b).find(p=>p.stage==='deck'&&Math.abs(p.y-L.y)<.20);
+      const top=deckAt(x,z);
+      if(!top||!samples.every(([a,b])=>{const q=deckAt(x+a,z+b);return q&&Math.abs(q.y-top.y)<.12;}))continue;
+      options.push({position:S.global(x,top.y,z),yaw:D.frame.yaw-side*Math.PI/2,distance});
+      break;
+    }
+  }
+  return options.sort((a,b)=>a.distance-b.distance)[0]||null;
+}
+
 export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort}={}){
   if(W.ride)return;
   const S=D.surface,F=D.frame,[x,z]=S.local(W.x,W.z);

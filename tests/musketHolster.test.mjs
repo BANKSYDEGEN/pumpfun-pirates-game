@@ -3,8 +3,9 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { holsterOn, holsterSide, swordHolstered, carryHand, carryShows } from '../js/carryRules.js';
 const src = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
-test('holster: musket in hands -> sword sheathed; sword / nothing -> in the hand; &holster=0 kill switch', () => {
-  assert.equal(swordHolstered({ armedMusket: true }), true); assert.equal(swordHolstered({ armedMusket: false }), false);
+test('holster: idle/musket -> hip, drawn sword and crew -> original grip; &holster=0 kill switch', () => {
+  assert.equal(swordHolstered({ armedMusket: true }), true); assert.equal(swordHolstered({ armedMusket: false }), true);
+  assert.equal(swordHolstered({ armedSword: true }), false);assert.equal(swordHolstered({ crew: true }), false);
   assert.equal(swordHolstered({ on: false, armedMusket: true }), false);
   assert.equal(holsterOn(''), true); assert.equal(holsterOn('?holster=0'), false); assert.equal(holsterOn('?a=1&holster=0&b=2'), false); assert.equal(holsterOn('?holster=1'), true); assert.equal(holsterOn('?holster=05'), true);
   assert.equal(carryShows({ onFoot: true, state: 'idle', armedMusket: true }).sword, true);   // still drawn, at the hip
