@@ -26,12 +26,12 @@
 #title .lb-modes button, #title .start-row button { white-space:normal; overflow-wrap:anywhere; line-height:1.15 }
 #title .gfx-seg { max-width:100%; flex-wrap:wrap; justify-content:center; border-radius:15px }
 #title .spec-row { flex-wrap:wrap }
-html:is(:lang(ru),:lang(zh)) :is(#title, #pvp-entry, #pause, #waves-entry, #ctl-ov, #gameover, #pvp-harbor, #acct-login) :is(button, h1, h2, h3, .board-title, .field>span, .label, .acct-who, .acct-note, .muted, .controls-help) {
+html:is(:lang(ru),:lang(zh),:lang(ja),:lang(ko),:lang(tr)) :is(#title, #pvp-entry, #pause, #waves-entry, #ctl-ov, #gameover, #pvp-harbor, #acct-login) :is(button, h1, h2, h3, .board-title, .field>span, .label, .acct-who, .acct-note, .muted, .controls-help) {
   font-family:system-ui,sans-serif; letter-spacing:0; line-height:1.2;
 }
-html:is(:lang(ru),:lang(zh)) #title :is(.board-title,button) { font-size:14px }
-html:is(:lang(ru),:lang(zh)) #title .start-row button.big { font-size:20px }
-html:is(:lang(ru),:lang(zh)) #title .controls-help { font-size:12px }
+html:is(:lang(ru),:lang(zh),:lang(ja),:lang(ko),:lang(tr)) #title :is(.board-title,button) { font-size:14px }
+html:is(:lang(ru),:lang(zh),:lang(ja),:lang(ko),:lang(tr)) #title .start-row button.big { font-size:20px }
+html:is(:lang(ru),:lang(zh),:lang(ja),:lang(ko),:lang(tr)) #title .controls-help { font-size:12px }
 html:not(:lang(en)) #pause .settings-head { flex-wrap:wrap }
 html:not(:lang(en)) #pause #pause-sub { white-space:normal }
 @media (pointer:coarse), (max-width:600px) {

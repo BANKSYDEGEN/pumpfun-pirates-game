@@ -1,17 +1,21 @@
 // Text only. English source strings are also the fallback keys. Never rewrite
 // RPCs, inventory IDs, input values, user names or chat to change languages.
 export const languages = Object.freeze({
-  en: 'English', es: 'Español', 'pt-BR': 'Português (Brasil)', fr: 'Français',
-  de: 'Deutsch', ru: 'Русский', 'zh-Hans': '简体中文'
+  en: 'English', id: 'Bahasa Indonesia', de: 'Deutsch', es: 'Español', fr: 'Français',
+  it: 'Italiano', 'pt-BR': 'Português (Brasil)', tr: 'Türkçe', ru: 'Русский',
+  ja: '日本語', ko: '한국어', 'zh-Hans': '简体中文', 'zh-Hant': '繁體中文'
 });
 export const languageKey = 'pfp_language_v1';
 export function resolveLanguage(tags = []) {
   for (const tag of tags) {
     const [base, ...parts] = String(tag).replaceAll('_','-').toLowerCase().split('-');
+    if (base === 'in') return 'id'; // Legacy Indonesian locale.
     if (base === 'pt') return 'pt-BR';
     if (base === 'zh') {
-      if (!parts.includes('hans') && parts.some(x => ['hant','hk','mo','tw'].includes(x))) continue;
-      return 'zh-Hans';
+      // An explicit writing system takes precedence over the region.
+      if (parts[0] === 'hant') return 'zh-Hant';
+      if (parts[0] === 'hans') return 'zh-Hans';
+      return ['hk','mo','tw'].includes(parts[0]) ? 'zh-Hant' : 'zh-Hans';
     }
     if (Object.hasOwn(languages, base)) return base;
   }
@@ -59,7 +63,8 @@ export function tr(source) {
   const key = source.toLowerCase();
   const value = words.get(key);
   if (!value) return source;
-  return source === source.toUpperCase() ? value.toUpperCase() : value;
+  if (source !== source.toUpperCase()) return value;
+  return active === 'tr' ? value.toLocaleUpperCase('tr') : value.toUpperCase();
 }
 // Only pass game-authored labels, never a chat message or other free text.
 export function label(source) {

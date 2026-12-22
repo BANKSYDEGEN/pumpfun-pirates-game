@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v994'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v995'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -122,6 +122,8 @@ const SHELL = [
   "./js/i18n.js", "./js/languageUi.js", "./css/language.css",
   "./js/languages/es.js", "./js/languages/pt-BR.js", "./js/languages/fr.js",
   "./js/languages/de.js", "./js/languages/ru.js", "./js/languages/zh-Hans.js",
+  "./js/languages/it.js", "./js/languages/ja.js", "./js/languages/ko.js",
+  "./js/languages/tr.js", "./js/languages/id.js", "./js/languages/zh-Hant.js",
   "./js/playerView.js", "./js/headset.js", "./js/viewHands.js", "./js/viewMotion.js", "./js/viewStations.js",
   "./js/seaLife.js", "./js/fishForms.js", "./js/marineForms.js", "./js/whaleForms.js", "./js/swimRig.js", "./js/breachSpray.js",
   "./js/coastalRig.js", "./js/coastalSwim.js", "./js/turtleForm.js", "./js/stingrayForm.js",

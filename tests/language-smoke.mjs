@@ -4,11 +4,21 @@ import { readFile } from 'node:fs/promises';
 import { languages, setLanguage, resolveLanguage, language, tr, label, savedLanguage } from '../js/i18n.js';
 import { CHAPTERS } from '../js/dock/chapters.js';
 import { ACTIONS, controlsLine } from '../js/keybinds.js';
+import { harborTutInvHint, harborTutSteps } from '../js/harborTutorialSteps.js';
+const slots = text => (text.match(/\{[\w-]+\}/g) || []).sort();
 assert.equal(resolveLanguage(['pt-PT']), 'pt-BR');
 assert.equal(resolveLanguage(['zh-Hans-SG']), 'zh-Hans');
-assert.equal(resolveLanguage(['zh-TW','de-DE']), 'de');
-assert.equal(resolveLanguage(['ja','es-MX']), 'es');
-assert.equal(resolveLanguage(['ja-JP']), 'en');
+assert.equal(resolveLanguage(['zh-TW','de-DE']), 'zh-Hant');
+assert.equal(resolveLanguage(['zh-Hans-TW']), 'zh-Hans');
+assert.equal(resolveLanguage(['zh-Hant-CN']), 'zh-Hant');
+assert.equal(resolveLanguage(['zh-CN-u-rg-twzzzz']), 'zh-Hans');
+assert.equal(resolveLanguage(['zh_HK']), 'zh-Hant');
+assert.equal(resolveLanguage(['zh-MO']), 'zh-Hant');
+assert.equal(resolveLanguage(['in-ID']), 'id');
+for (const tag of ['it-IT','ja-JP','ko-KR','tr-TR','id-ID']) assert.equal(resolveLanguage([tag]),tag.slice(0,2));
+assert.equal(resolveLanguage(['sv-SE','es-MX']), 'es');
+assert.equal(resolveLanguage(['sv-SE']), 'en');
+assert.equal(Object.keys(languages).length,13);
 assert.equal(savedLanguage(),'auto');
 const sw = await readFile(new URL('../sw.js',import.meta.url),'utf8');
 const shell = await readFile(new URL('../index.html',import.meta.url),'utf8');
@@ -23,6 +33,8 @@ for (const id of Object.keys(languages).slice(1)) {
   assert.ok(sw.includes('js/languages/'+id+'.js'));
   for(const [k,v] of pack) {
     assert.ok(v.trim() && k === k.toLowerCase());
+    // Preserve the NPC name or any later substitution exactly once per slot.
+    assert.deepEqual(slots(v), slots(k), id + ' / ' + k);
     assert.ok(!/[<>]/.test(v.replace(/<\/?b>|<br>/g,'')), k);
     assert.equal((v.match(/<b>/g)||[]).length,(v.match(/<\/b>/g)||[]).length);
   }
@@ -30,7 +42,12 @@ for (const id of Object.keys(languages).slice(1)) {
   assert.equal(language(),id);
   assert.equal(tr('PUMPFUN PIRATES'),'PUMPFUN PIRATES');
   assert.equal(tr('101.125'),'101.125');
-  assert.equal(tr('ENTER GAME'),map.get('enter game').toUpperCase());
+  for (const key of ['talk to {name}','accept mission','a shirt for the voyage','chapter complete · the false light']) {
+    assert.ok(map.has(key), id + ' / ' + key);
+  }
+  assert.equal(tr('ENTER GAME'),map.get('enter game').toLocaleUpperCase(id));
+  if (id === 'tr') assert.equal(tr('ENTER GAME'), 'OYUNA GİR');
+  if (id === 'zh-Hant') assert.equal(tr('ENTER GAME'), '進入遊戲');
   assert.equal(label('⚓ HARBOR'),'⚓ '+tr('HARBOR'));
   for(const [,title] of ACTIONS) assert.ok(map.has(title.toLowerCase()),title);
   for(const m of CHAPTERS[0].missions){
@@ -45,6 +62,15 @@ for (const id of Object.keys(languages).slice(1)) {
   assert.equal(label('⚔ 7/14 in arena · ⚓ 1 in queue'),'⚔ 7/14 '+tr('in arena')+' · ⚓ 1 '+tr('in queue'));
   assert.ok(controlsLine().includes('A/D'));
   assert.ok(controlsLine().includes(tr('steer')));
+  for (const mode of ['pc', 'pad', 'touch']) {
+    const hint = harborTutSteps(mode).find(step => step.id === 'inventory').body;
+    const { key, phrase } = harborTutInvHint(mode);
+    assert.ok(hint.includes(phrase) && hint.includes(tr('to equip.')));
+    if (mode !== 'touch') {
+      assert.ok(hint.includes(key));
+      if (['ja','ko','tr'].includes(id)) assert.ok(hint.startsWith(key));
+    }
+  }
   assert.ok(shell.includes('pfp-lang-home')&&shell.includes('pfp-lang-settings'));
   console.log(id,map.size,'strings,',CHAPTERS[0].missions.length,'missions checked');
 }

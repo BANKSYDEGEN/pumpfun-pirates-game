@@ -6,7 +6,7 @@ import {collectionTrimFromWire} from '../collectionAuthority.js';
 // Keep the existing walking-model budget independent of room occupancy.
 import { arrivals, nearRank } from '../dock/remoteWork.js';
 import * as THREE from 'three';
-import { seatCanoeRider, CANOE_CREW_BENCHES } from './canoeSeat.js';
+import { alignRemoteCanoe, seatCanoeRider, CANOE_CREW_BENCHES } from './canoeSeat.js';
 import { makeCanoeMesh } from '../dock/canoe.js';
 import { currentFootSkin } from './skinChoice.js';
 import { skinCode, skinName } from './footSkin.js';
@@ -159,12 +159,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       p.pirate.update(dt, p.cn || p.fy != null ? 0 : p.speed, p.cn ? 'canoe' : ladder ? 'ladder' : st);
       if (p.cn) {
         if (!p.canoe) { p.canoe = makeCanoeMesh(); scene.add(p.canoe); }
-        const o = p.pirate.object; let hip = null;
-        o.traverse(b => { if (b.isBone && b.name === 'root') hip = b; });
-        o.updateWorldMatrix(true, true);
-        const h = hip ? o.worldToLocal(hip.getWorldPosition(new THREE.Vector3())).y * o.scale.y : .8;
-        p.canoe.visible = true; p.canoe.quaternion.copy(o.quaternion);
-        p.canoe.position.copy(o.position).add(new THREE.Vector3(0, h - .425, -.55).applyQuaternion(o.quaternion));
+        alignRemoteCanoe(p.pirate.object, p.canoe);
       } else if (p.canoe) p.canoe.visible = false;
       if (CREW_N && !p.crew && !p.queuedCrew && p.body && crewCount() < CREW_PEERS) {
         p.queuedCrew = true;
