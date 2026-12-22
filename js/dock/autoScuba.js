@@ -14,3 +14,24 @@ export function createAutoScuba({ equip, now=()=>performance.now(), retryMs=8000
 export function scubaOutfitWanted({eligible,onFoot,owned,equipped,free=false,salvage=false,swim=false,swimHop=false,wade=0,aboard=false,indoor=false}={}){
   return !!(eligible&&onFoot&&owned&&equipped&&!aboard&&!indoor&&(free||salvage||swim||swimHop||wade>=.23));
 }
+
+
+// This only keeps the currently owned/equipped visual outfit on. It never
+// changes a dive receipt, the server budget, or the inventory itself.
+export function createScubaOutfitGrace({now=()=>performance.now(), dryMs=3000}={}) {
+  let wasWet=false, dryUntil=-Infinity;
+  function reset(){wasWet=false;dryUntil=-Infinity;}
+  function step({eligible,owned,equipped,wet}){
+    if(!eligible||!owned||!equipped){reset();return false;}
+    const t=now();
+    if(wet){wasWet=true;dryUntil=-Infinity;return true;}
+    if(wasWet){wasWet=false;dryUntil=t+dryMs;}
+    return t<dryUntil;
+  }
+  return {step,reset};
+}
+
+export function exteriorRopeWet(ride, feet, water) {
+  return !!ride?.exteriorRope && Number.isFinite(feet) &&
+    Number.isFinite(water) && feet<=water;
+}

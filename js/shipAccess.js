@@ -315,9 +315,39 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
     return 'active';
   };
   if(manual)W.ride.manualLadder=true;
+  if(rope)W.ride.exteriorRope=true;
   return W.ride;
 }
 
+
+// A dry target is an authored deck with enough clear surface for both feet,
+// not the texture/mesh bounds or an extension of the ship's floor.
+export function dryRopeReach(W,world,dx,dz,toMouth,feetY){
+  if(!world.deckAt||toMouth<0||toMouth>2.72)return null;
+  const probe=(t,side=0)=>[W.x+dx*t-dz*side,W.z+dz*t+dx*side];
+  for(let t=toMouth+.20;t<=toMouth+4.4;t+=.12){
+    const a=probe(t), y=world.deckAt(...a);
+    // First obstacle really is a blocker. Do not place a target through it.
+    if(world.blocked(...a))return null;
+    if(!Number.isFinite(y))continue;
+    const reach=t+.36;
+    if(t-toMouth<1.9)return null; // a normal short hop is already sufficient
+    const feet=[probe(reach),probe(reach,-.25),probe(reach,.25)];
+    if(feet.some(p=>Math.abs((world.deckAt(...p)??-1e6)-y)>.18||world.blocked(...p)))continue;
+    const rise=y-feetY;
+    if(rise>1.05||rise< -1.85)return null;
+    const speed=Math.min(9.6,Math.max(6.4,reach/.52));
+    const g=32, time=reach/speed;
+    if(time>.75)return null;
+    // Include room for acceleration and a collision sample at the far lip;
+    // otherwise the descending foot can hit the front face one step early.
+    const flight=time+.085, vy=(rise+.13)/flight+g*flight*.5;
+    const height=Math.max(1.10,vy*vy/(2*g));
+    if(height>1.72)return null;
+    return {speed,height,dx,dz};
+  }
+  return null;
+}
 
 // Intentional jumps may clear the real outside rail, but never ordinary
 // walking, doors, cabins, stairs, masts, or someone else's moving hull.
@@ -348,8 +378,12 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
     const projectedZ=outward>.15?z+(dz-z)*toMouth/outward:z;
     // Let a running jump begin several steps inboard of the real opening.
     // A lateral jump toward uncut rail keeps the old edge-only window.
-    const runway=isSide&&deck.stage==='deck'&&open(x,z)&&open(x,projectedZ)&&outward>.4&&(W.speed||0)>4.5;
+    const ropeLine=isSide&&deck.stage==='deck'&&open(x,z)&&open(x,projectedZ)&&outward>.60;
     const gap=-raw(x,z)*s;
+    const dry=!preview&&ropeLine&&!D.atSea&&gap>=-.04&&gap<=2.72
+      ?dryRopeReach(W,world,(Math.sin(yaw)*f-Math.cos(yaw)*side)/n,(Math.cos(yaw)*f+Math.sin(yaw)*side)/n,Math.max(0,gap/(outward*s)),W.y)
+      :null;
+    const runway=ropeLine&&(dry||(W.speed||0)>4.5);
     if(gap<-.04||gap>(runway?2.72:1.16))continue;
     if(!preview&&((point(dx,dz)-point(x,z))*sign*s<.42))continue;
     if(preview)return true;
@@ -389,7 +423,8 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
     };
     const [outX,,outZ]=S.global(isSide?sign*((open(x,z)?bay.rim:sample(x,z).x)+1.0/s):x,deck.y,isSide?z:end+sign*1.0/s);
     return {crossed:false,outX,outZ,
-      jumpHeight:Math.max(1.10,h0-launchY+.40),
+      jumpHeight:Math.max(1.10,h0-launchY+.40,dry?.height??0),
+      jumpPace:dry,
       outside,
       floor(a,b){const [u,v]=S.local(a,b),hit=validDeck(u,v);return hit?F.y+hit.y*s:launchY;},
       onDeck(a,b){const [u,v]=S.local(a,b);return !!validDeck(u,v);},

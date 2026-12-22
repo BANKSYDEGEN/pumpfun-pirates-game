@@ -291,6 +291,10 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       // Preserve normal camera, carry, sights, climb and swept-collision rules.
       const mul = w.body.swim ? adminMovementMul('swim') : run && !w.body.wade && !w.body.climb && w.zipVx == null ? adminMovementMul('run') : 1;
       if (mul > 1) want = Math.min(want * mul, WALK.run * 5);
+      // A deliberate dock-gap jump adds a running takeoff only while the
+      // player continues to push in its launch direction. No drift/teleport.
+      const gapPace=world.jumpPace?.();
+      if (gapPace && dx*gapPace.dx+dz*gapPace.dz>.87) want=Math.max(want,gapPace.speed);
       if (w.crouch) want = LOW_MOVE.crouch * (w.joy.on ? Math.max(.35, mag) : 1);
       if (w.moveK) want *= w.moveK; // [Timothy tps] ADS: half speed
       if (w.carryK) want *= w.carryK; // [v349 money-makers] hauling a smuggler crate: 80% speed

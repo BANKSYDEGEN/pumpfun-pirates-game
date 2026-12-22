@@ -14,7 +14,7 @@ import { confirmedRod, confirmedRodOwned } from '../collectionAuthority.js';
 import {createDeepTreasure, diveTelemetry} from './deepTreasure.js';
 import { createScubaOxygen, scubaExposure } from './scubaOxygen.js';
 import { confirmedScuba, confirmedScubaOwned, confirmedCollectionOwner, confirmedCollection, showAdminOwnAura } from '../collectionAuthority.js';
-import { createAutoScuba, scubaOutfitWanted } from './autoScuba.js';
+import { createAutoScuba, scubaOutfitWanted, createScubaOutfitGrace, exteriorRopeWet } from './autoScuba.js';
 import {privateRoomWeather} from '../weatherRoofs.js';
 import { setCasinoFootProbe } from '../island/casinoLazy.js';
 import { createAmbientLocation } from './ambientLocation.js';
@@ -314,6 +314,8 @@ export async function createDock(ctx) {
   function stepOn(wet=false){
     const D=moored,W=walker.w,ladder=ropeFromBelow(wet);
     if(!ladder)return;
+    // Preserve wet contact before the ladder switches away from on-foot swim.
+    syncScubaLook();
     skinPick.close();mm?.cancelDive();walker.freeSwim.reset();showFreeSwim(false);
     crewF?.exit();petF?.exit();pillyF?.exit();onFoot=false;deckWalk=D;D.fromHelm=false;
     document.documentElement.classList.add('pfp-ondeck');
@@ -535,6 +537,7 @@ export async function createDock(ctx) {
     };
   }
   walkWorld.jumpHeight=()=>deckWalk?.dockJump?.jumpHeight;
+  walkWorld.jumpPace=()=>deckWalk?.dockJump?.jumpPace;
   walkWorld.climb=(...args)=>!deckWalk&&!shipHull?.inHull&&!houses?.inHouse?world.climb?.(...args):null;
   const walker=createWalker({camera,canvas,world:walkWorld,pirate,touch,low:LOW,canExplore:(x,z)=>!deckWalk&&canExplore(x,z)});
   const shipRest=createRest({walker,pirate,getOrigin:()=>deckWalk?{x:0,y:0,z:0}:null});
@@ -737,14 +740,22 @@ export async function createDock(ctx) {
   addEventListener('pfp-xp-identity',()=>deepTreasure.reset());
   const autoScuba=createAutoScuba({equip:async()=>{const m=await import('../islandShop.js'); if(confirmedScubaOwned()&&!confirmedScuba()) await m.getShopProvider()?.equip?.('gear','scuba:scuba_kit');}});
   let scubaLook=false, equipmentShopChecked=false;
+  const scubaLookGrace=createScubaOutfitGrace();
   function syncScubaLook(){
-    const W=walker.w;
-    scubaLook=scubaOutfitWanted({eligible:on&&inHarbor(),onFoot,owned:confirmedScubaOwned(),equipped:confirmedScuba(),
-      free:walker.freeSwim.active,salvage:!!mm?.diveActions?.(),swim:W.swim||W.body?.swim,swimHop:W.body?.air&&W.body?.hop,wade:W.wade||0,
-      aboard:!!deckWalk||canoe?.mode==='canoe',indoor:!!shipHull?.inHull||!!houses?.inHouse});
+    const W=walker.w, eligible=on&&inHarbor(),owned=confirmedScubaOwned(),equipped=confirmedScuba();
+    const indoor=!!shipHull?.inHull||!!houses?.inHouse;
+    const aboard=!!deckWalk||canoe?.mode==='canoe';
+    const rope=!!(deckWalk&&W.ride?.exteriorRope&&!indoor);
+    const pt=rope?liveShipPoint(deckWalk,W.x,W.y,W.z):null;
+    const water=pt?world.waterAtHeight(pt.x,pt.z,pt.y):null;
+    const wet=exteriorRopeWet(W.ride,pt?.y,water)||scubaOutfitWanted({
+      eligible,onFoot,owned,equipped,free:walker.freeSwim.active,salvage:!!mm?.diveActions?.(),
+      swim:W.swim||W.body?.swim,swimHop:W.body?.air&&W.body?.hop,wade:W.wade||0,aboard,indoor
+    });
+    scubaLook=scubaLookGrace.step({eligible,owned,equipped,wet});
     pirate.setScubaOutfit(scubaLook);crewF?.setScubaOutfit(scubaLook);
   }
-  addEventListener('pfp-xp-identity',()=>{autoScuba.reset();equipmentShopChecked=false;scubaLook=false;pirate.setScubaOutfit(false);crewF?.setScubaOutfit(false);});
+  addEventListener('pfp-xp-identity',()=>{autoScuba.reset();scubaLookGrace.reset();equipmentShopChecked=false;scubaLook=false;pirate.setScubaOutfit(false);crewF?.setScubaOutfit(false);});
   let priorKit=null;
   function sampleScuba(){
     const eligible=on&&inHarbor(),W=walker.w,free=eligible&&onFoot&&walker.freeSwim.active,
@@ -1858,6 +1869,7 @@ export async function createDock(ctx) {
             }
           }
           if(!deckWalk.scope)walker.update(dt);
+          if(scubaLook||W.ride?.exteriorRope)syncScubaLook();
           if(!deckWalk)return; // A physical ladder can complete and hand over to swimming this frame.
           const jump=deckWalk.dockJump;
           if(jump){
@@ -2129,9 +2141,12 @@ export async function createDock(ctx) {
   const freshWater=replacement?.isMesh ? replacement : legacyFreshWater;
   const coveWater=world.footGroup.getObjectByName('cove_water');
   const viewSample={depth:0,kind:'',freshWater,coveWater}, warmSample={kind:'',freshWater,coveWater};
+  function outsideRope(){return !!(deckWalk&&walker.w.ride?.exteriorRope);}
   function getUnderwaterWarmup(){
-    if(!on||!onFoot||houses?.inHouse||shipHull?.inHull||!walker.w.body.swim)return null;
-    if(!Number.isFinite(world.waterAtHeight(walker.w.x,walker.w.z,walker.w.y)))return null;
+    const rope=outsideRope(),W=walker.w;
+    if(!on||(!rope&&(!onFoot||!W.body.swim))||houses?.inHouse||shipHull?.inHull)return null;
+    const p=rope?liveShipPoint(deckWalk,W.x,W.y,W.z):W;
+    if(!Number.isFinite(world.waterAtHeight(p.x,p.z,p.y)))return null;
     warmSample.kind=layout.FM.WATER_KIND.k;
     return warmSample;
   }
@@ -2143,7 +2158,12 @@ export async function createDock(ctx) {
     return tidalWeight(...layout.harborToFoot(w.x,w.z))===1;
   }
   function getUnderwaterView(){
-    if(!on||!onFoot||houses?.inHouse||shipHull?.inHull||!(walker.freeSwim.active||mm?.diveActions?.()))return null;
+    // The ladder owns locomotion, not optics. Sample the displayed camera
+    // after the live hull transform, including a third-person eye below water
+    // while the climber's head/body may already be dry. Never use the deck's
+    // flat water=null movement world for an exterior view.
+    const rope=outsideRope();
+    if(!on||houses?.inHouse||shipHull?.inHull||(!rope&&(!onFoot||!(walker.freeSwim.active||mm?.diveActions?.()))))return null;
     const {x,y,z}=camera.position,h=world.waterAtHeight(x,z,y);
     if(!Number.isFinite(h))return null;
     viewSample.depth=h-y;viewSample.kind=layout.FM.WATER_KIND.k;
