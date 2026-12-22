@@ -1,3 +1,4 @@
+import { tr, language, onLanguageChange } from './i18n.js';
 import { createPlayerView } from './playerView.js';
 import { onBindsChange } from './keybinds.js';
 let playerView;
@@ -1130,7 +1131,7 @@ const held = { left: false, right: false };
 const shipLocked = () => !!(dock?.onFoot || dock?.deckWalking || dock?.canoeing || dock?.inHull || ADM.frozen); // [admin-menu] + frozen by the owner // [v314]/[v333] canoe / walker / hull own the input
 const seaMapOpen = () => typeof document !== 'undefined' && document.documentElement.classList.contains('isle-map-open'); // [sea-map] full map open at sea: no steer / sail / anchor / fire from the keyboard
 addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT') return;
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   keys[e.code] = true;
   if (game.state === 'playing') {
     const helmOff = shipLocked() || seaMapOpen(); // [v314] in the canoe / ashore: no stray sail / fire / anchor input to the big ship // [sea-map] nor while the full map is open
@@ -1176,8 +1177,16 @@ function resetCamera() {
 function toggleSound() { initAudio(); setMuted(!muted); } // [Raul] sound upgrades: button state follows onAudioState below
 function toggleFull() { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); else document.exitFullscreen?.(); }
 // [Raul] sound upgrades: clear sound button state + volume sliders in the pause menu
+function paintSoundButton(off) {
+  const quick = $('pause-sound');
+  if (!quick) return;
+  const label = off ? '🔇 ' + tr('MUTED') : '🔊 ' + tr('SOUND ON');
+  if (quick.textContent !== label) quick.textContent = label;
+  quick.setAttribute('aria-pressed', String(off));
+}
+onLanguageChange(() => paintSoundButton(muted));
 onAudioState((a) => {
-  const quick = $('pause-sound'); if (quick) { const label = a.muted ? '🔇 MUTED' : '🔊 SOUND ON'; if (quick.textContent !== label) quick.textContent = label; quick.setAttribute('aria-pressed', String(a.muted)); }
+  paintSoundButton(a.muted);
   const b = $('btn-sound'); { const ic = a.muted ? '🔇' : '🔊'; if (b.textContent !== ic) b.textContent = ic; }
   b.classList.toggle('off', a.muted); b.classList.toggle('locked', !a.muted && !a.running);
   b.title = a.muted ? `Sound OFF (tap to turn on, ${keyName(binds('sound')[0])})` : a.running ? `Sound ON (tap to mute, ${keyName(binds('sound')[0])})` : 'Tap anywhere to enable sound';
@@ -1220,11 +1229,12 @@ function setSaveUi() {
   if (br) w = window.PFP_PVP_SAVE?.walletSession?.()?.wallet || '';
   else { try { const s = JSON.parse(localStorage.getItem('pfp_session_v1') || 'null'); if (s?.token && Date.parse(s.expires_at) > Date.now()) w = s.wallet || ''; } catch {} }
   $('set-save-t').textContent = w ? `Progress saved to wallet ${shortWallet(w)}` : 'Progress saved on this device';
+  $('set-save-btn').dataset.connected = String(!!w);
   $('set-save-btn').textContent = w ? 'DISCONNECT' : 'CONNECT WALLET';
   const src = br ? $('pvp-wallet-state') : $('wallet-note'); $('set-save-msg').textContent = src && setSaveUi.watch ? src.textContent : '';
 }
 { const b = $('set-save-btn'); if (b) b.onclick = () => {
-  const br = game.mode === 'pvp' && !!pvp, connected = b.textContent === 'DISCONNECT';
+  const br = game.mode === 'pvp' && !!pvp, connected = b.dataset.connected === 'true';
   if (br) { pvp.renderMenu?.(); $('pvp-wallet')?.click(); } else (connected ? $('wc-out') : $('btn-wallet'))?.click();
   setSaveUi.watch = true; clearInterval(setSaveUi.t); let n = 0; setSaveUi.t = setInterval(() => { setSaveUi(); if (++n > 240) { clearInterval(setSaveUi.t); setSaveUi.watch = false; } }, 500);
 }; }
@@ -1279,13 +1289,13 @@ function updateHud() {
   syncHpBar(); // [t1724u] ship HP at sea, your pirate's HP on foot
   updateFireButtons();
   const alive = enemies.filter(e => e.alive).length;
-  $('enemies-left').textContent = alive ? `${alive} rug ship${alive > 1 ? 's' : ''} left` : '';
+  $('enemies-left').textContent = alive ? (language() === 'en' ? `${alive} rug ship${alive > 1 ? 's' : ''} left` : `${tr('Enemies left')} · ${alive}`) : '';
   if (game.mode === 'pvp') pvp?.hud(); // [pvp] KILLS / DEATHS / GOLD / K/D
 }
 function addScore(n) { game.score += n; }
 let bannerTimer = 0;
 function banner(text, sub = '') {
-  const b = $('banner'); b.innerHTML = `${escHtml(text)}${sub ? `<div style="font-size:0.38em;color:#fff;text-align:center">${escHtml(sub)}</div>` : ''}`; // [security H5] banners can carry pirate names: always plain text
+  const b = $('banner'); b.innerHTML = `${escHtml(tr(text))}${sub ? `<div style="font-size:0.38em;color:#fff;text-align:center">${escHtml(sub)}</div>` : ''}`; // [security H5] banners can carry pirate names: always plain text
   b.classList.remove('hidden'); b.style.animation = 'none'; void b.offsetWidth; b.style.animation = '';
   clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.add('hidden'), 2600);
 }
@@ -1639,7 +1649,7 @@ function showNextWave(t) {
   if (n === nextWaveN) return; nextWaveN = n;
   if (!nextWaveEl) { nextWaveEl = document.createElement('div'); nextWaveEl.id = 'next-wave'; document.body.appendChild(nextWaveEl); }
   nextWaveEl.style.display = n > 0 ? '' : 'none';
-  if (n > 0) nextWaveEl.textContent = `NEXT WAVE IN ${n}...`;
+  if (n > 0) nextWaveEl.textContent = `${tr('NEXT WAVE IN')} ${n}...`;
 }
 function clearWorld() {
   showNextWave(-1);
@@ -1739,7 +1749,7 @@ async function startPvp(watch = false) { // [pvp] watch = SPECTATE (receive-only
   }
 }
 async function startPvpEnter(watch = false) {
-  const b = $(watch ? 'btn-spectate' : 'btn-pvp'); if (b?.disabled) return; const label = b ? b.innerHTML : ''; if (b) { b.disabled = true; b.textContent = 'LOADING…'; }
+  const b = $(watch ? 'btn-spectate' : 'btn-pvp'); if (b?.disabled) return; const label = b ? Array.from(b.childNodes) : []; if (b) { b.disabled = true; b.textContent = 'LOADING…'; }
   try {
     if (!watch) { arrivalMark('admittedMs'); prepareHarborLayout(); }
     if (!pvp) {
@@ -1757,7 +1767,7 @@ async function startPvpEnter(watch = false) {
       else dockLoad();
     }
   } catch (e) { console.warn('[pvp] could not start', e); banner('PVP UNAVAILABLE', 'try again in a moment'); }
-  finally { if (b) { b.disabled = false; b.innerHTML = label; } }
+  finally { if (b) { b.disabled = false; b.replaceChildren(...label); } }
 }
 
 function toTitle() {

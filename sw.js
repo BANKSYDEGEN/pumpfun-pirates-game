@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v984'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v985'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -119,6 +119,9 @@ const SHELL = [
   "./css/islandShop.css",
   "./css/account.css",
   "./js/main.js", "./js/buildVersion.js",
+  "./js/i18n.js", "./js/languageUi.js", "./css/language.css",
+  "./js/languages/es.js", "./js/languages/pt-BR.js", "./js/languages/fr.js",
+  "./js/languages/de.js", "./js/languages/ru.js", "./js/languages/zh-Hans.js",
   "./js/playerView.js", "./js/headset.js", "./js/viewHands.js", "./js/viewMotion.js", "./js/viewStations.js",
   "./js/seaLife.js", "./js/fishForms.js", "./js/marineForms.js", "./js/whaleForms.js", "./js/swimRig.js", "./js/breachSpray.js",
   "./js/coastalRig.js", "./js/coastalSwim.js", "./js/turtleForm.js", "./js/stingrayForm.js",
@@ -774,6 +777,16 @@ function releaseCache() {
   return fetchCache;
 }
 
+// A missing offline script, model, image or range must be a network error,
+// not an apparently successful HTML document. Only page navigations can use
+// the offline shell. A cached response for the requested asset still wins.
+async function offlineResponse(req) {
+  const hit = await caches.match(req, { ignoreSearch: true }).catch(() => undefined);
+  if (hit) return hit;
+  if (req.mode !== 'navigate') return Response.error();
+  return (await caches.match('./index.html').catch(() => undefined)) || Response.error();
+}
+
 // A title prefetch and a GLB loader can request the same file before
 // Cache.put finishes. Share only the write barrier. Each reader gets its
 // own Cache.match response (including Vary checks), never a consumed body.
@@ -797,7 +810,7 @@ self.addEventListener('fetch', (e) => {
     return res;
   });
   if (req.mode === 'navigate' || req.headers.has('range') || /\/sw\.js$/.test(url.pathname) || /[?&]nocache=1(&|$)/.test(url.search)) {
-    e.respondWith(live().catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('./index.html'))));
+    e.respondWith(live().catch(() => offlineResponse(req)));
     return;
   }
   // The release check is the worker update, not hundreds of synchronized
@@ -808,7 +821,7 @@ self.addEventListener('fetch', (e) => {
   const pending = longCache && filling.get(req.url);
   const handle = pending ? pending.then(releaseCache) : releaseCache();
   const reply = handle.then(c => c.match(req)).catch(() => null).then(hit => {
-    if (!hit) return live().catch(() => caches.match(req, { ignoreSearch: true }).then(h => h || caches.match('./index.html')));
+    if (!hit) return live().catch(() => offlineResponse(req));
     if (!longCache && !REVAL.has(req.url)) { REVAL.add(req.url); e.waitUntil(new Promise(r => setTimeout(r, 4000)).then(() => fetch(req, { cache: 'no-cache', priority: 'low' })).then(res => {
       if (res.ok && res.status === 200) return releaseCache().then(c => c.put(req, res)); }).catch(() => {})); }
     return hit;

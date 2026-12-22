@@ -373,5 +373,5 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     if (w.camHook) { w.camHook(dt); return; } // [Timothy tps] the musket's over-the-shoulder camera (js/onfoot/tps.js)
     followCam(dt, 10);
   }
-  return { w, world, freeSwim, enter, exit, update, onKey, snapCam, canCrouch, canSlide, toggleCrouch, cancelCrouch, jump: () => { w.jumpQ = true; }, get active() { return w.active; } };
+  return { w, world, freeSwim, enter, exit, clearPlanarMotion:()=>{vx=vz=0;},update, onKey, snapCam, canCrouch, canSlide, toggleCrouch, cancelCrouch, jump: () => { w.jumpQ = true; }, get active() { return w.active; } };
 }

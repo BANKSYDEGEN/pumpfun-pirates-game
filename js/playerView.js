@@ -1,3 +1,4 @@
+import { tr, onLanguageChange } from './i18n.js';
 import * as THREE from 'three';
 import {createMotion,broadsideTime} from './viewMotion.js';
 import {createStations,wheelFov} from './viewStations.js';
@@ -133,12 +134,12 @@ export function createPlayerView(ctx) {
     const cd=side?broadsideTime(p,side):0;
     if(cycle){
       cycle.hidden=!stationAvailable;
-      const label=stations.boarding?'Skip climb':side?(side==='port'?'Port · Q':'Starboard · E')+(cd?' · '+cd.toFixed(1)+' s':' · Ready'):'Cannon view';
+      const label=stations.boarding?tr('Skip climb'):side?(side==='port'?tr('Port')+' · Q':tr('Starboard')+' · E')+(cd?' · '+cd.toFixed(1)+' s':' · '+tr('Ready')):tr('Cannon view');
       if(cycle.textContent!==label)cycle.textContent=label;
     }
     if(deckButton){
       deckButton.hidden=!walkAvailable;
-      const button=!side&&ctx.padDeckGlyph?.(),label='Walk deck · '+(button||'Z');
+      const button=!side&&ctx.padDeckGlyph?.(),label=tr('Walk deck')+' · '+(button||'Z');
       if(deckButton.textContent!==label)deckButton.textContent=label;
       deckButton.title=ownLock?'Press Z, or press Alt to free the mouse.':'Walk the deck without stopping the ship · Z';
     }
@@ -152,8 +153,9 @@ export function createPlayerView(ctx) {
   const xr=()=>!!vr?.active;
   const play=()=>game.state==='playing' && player()?.alive && !spectating() && !ctx.disabled();
   const canControl=()=>play()&&!blocked()&&!editable(document.activeElement);
+  onLanguageChange(() => labels());
   function labels(){
-    const label=opts.first ? first : distance<0 ? third : third+' · '+presets[distance];
+    const label=opts.first ? tr(first) : distance<0 ? tr(third) : tr(third)+' · '+tr(presets[distance]);
     toggleBtn.textContent=label;
     toggleBtn.setAttribute('aria-pressed',String(opts.first));
     get('pv-options').hidden=!opts.first;
@@ -331,7 +333,10 @@ export function createPlayerView(ctx) {
     const m=viewMode(d), isWalker=m==='foot'||m==='deck';
     if(m!==mode || (isWalker&&lastBody!==w?.body)){
       mode=m;lastBody=w?.body;offset=0;elevation=.09;drag=null;motion.reset();
-      if(isWalker && !poolEye && !w.ride && !w.freeSwimming)w.pitch=0;
+      if(isWalker && !poolEye && !w.ride && !w.freeSwimming){
+        if(!(w.scopeLookUntil>performance.now()))w.pitch=0;
+        delete w.scopeLookUntil;
+      }
       if(m==='canoe')d.canoe.cam.pitch=.08;
       vr?.recenter();
     }
@@ -409,6 +414,7 @@ export function createPlayerView(ctx) {
     camera.position.copy(pos);camera.rotation.set(-pitch,Math.PI+yaw,motion.lean,'YXZ');
     if(xr())vr.place(pos,camera,mode,station.fade);
     camera.updateProjectionMatrix();camera.updateMatrixWorld();
+    if(!vrNow&&!sea&&!canoe)w?.casinoLens?.(); // blackjack reserves room beside the physical view
     const rig=d?.battle?.rig, reload=rig?.st?.reloadTime;
     const charging=!!(tps?.on && reload>0 && rig.st.reloadLength>0);
     const kind=charging?'reload':d?.battle?.zone===1?'blade':'dot';

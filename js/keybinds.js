@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // [keybinds] desktop rebindable keys (localStorage 'pfp_keys_v1'). Two slots per action (main + alt). Esc is reserved (pause / close).
 // Duplicates are swapped: binding a key another action uses gives that action your old key. Touch controls are unaffected.
 export const ACTIONS = [
@@ -60,10 +61,10 @@ export const fishingKeyLabel=()=>keyName(fishingKeyFor());
 const both = (id) => binds(id).filter(Boolean).map(keyName).join('/');
 // one-line summary used by the title, pause and in-game hint
 export function controlsLine(short = false) {
-  const steer = `${keyName(binds('left')[0])}/${keyName(binds('right')[0])}${binds('left')[1] && binds('right')[1] ? ` or ${keyName(binds('left')[1])}/${keyName(binds('right')[1])}` : ''}`;
+  const steer = `${keyName(binds('left')[0])}/${keyName(binds('right')[0])}${binds('left')[1] && binds('right')[1] ? ` ${tr('or')} ${keyName(binds('left')[1])}/${keyName(binds('right')[1])}` : ''}`;
   const sail = `${keyName(binds('sailUp')[0])}/${keyName(binds('sailDown')[0])}`, fire = `${both('firePort')}/${both('fireStar')}`;
-  return short ? `${steer} steer · ${sail} sails · ${fire} broadsides · ${both('anchor')} anchor · drag to look · wheel zoom`
-    : `${steer} steer · ${sail} raise/lower sails · ${fire} fire port/starboard · ${both('anchor')} anchor · ${fishingKeyLabel()} fish with equipped pole · H enter anchored hull · ${both('camera')} camera · ${both('sound')} sound · ${both('map')} island map · ${both('jump')} jump (on foot) · hold ${both('sprint')} sprint (on foot) · ${both('crouch')} crouch / slide · drag mouse to orbit · wheel to zoom`;
+  return short ? `${steer} ${tr('steer')} · ${sail} ${tr('sails')} · ${fire} ${tr('broadsides')} · ${both('anchor')} ${tr('anchor')} · ${tr('drag to look')} · ${tr('wheel zoom')}`
+    : `${steer} ${tr('steer')} · ${sail} ${tr('raise/lower sails')} · ${fire} ${tr('fire port/starboard')} · ${both('anchor')} ${tr('anchor')} · ${fishingKeyLabel()} ${tr('fish with equipped pole')} · H ${tr('enter anchored hull')} · ${both('camera')} ${tr('camera')} · ${both('sound')} ${tr('sound')} · ${both('map')} ${tr('island map')} · ${both('jump')} ${tr('jump (on foot)')} · ${tr('hold')} ${both('sprint')} ${tr('sprint (on foot)')} · ${both('crouch')} ${tr('crouch / slide')} · ${tr('drag mouse to orbit')} · ${tr('wheel to zoom')}`;
 }
 
 // [mouse binds] mouse buttons (not left) act as keys: a synthetic keydown / keyup with code 'MouseR' etc., so every key handler

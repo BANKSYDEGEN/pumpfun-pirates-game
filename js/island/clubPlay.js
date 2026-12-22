@@ -118,15 +118,25 @@ function badge(t,text,x,z,w,highlight=false){
  });
  t.transient.push(m);const label=slab(t.group,surface(),m,x,.006,z);label.scale.set(w,1,w/6);
 }
-function hand(t,cards,x,z,w,own,deal,selection=[]){
+export function sharedBlackjackCardSpot(i,count,x,z,maxWidth,preferred){
+ const cols=Math.min(6,count),rows=Math.ceil(count/cols);
+ const w=Math.min(preferred,maxWidth/cols-.009,.23/(rows*1.4));
+ const row=Math.floor(i/cols),inRow=Math.min(cols,count-row*cols);
+ return {x:x+(i%cols-(inRow-1)/2)*(w+.009),
+   z:z+(row-(rows-1)/2)*(w*1.4+.009),w};
+}
+function hand(t,cards,x,z,w,own,deal,selection=[],laneWidth=0){
+ if(laneWidth)cards=cards.slice(0,21);
  const gap=cards.length<2?0:Math.min(w*.88,(own?.91:w<.11?.26:.48)/Math.max(1,cards.length-1));
  const middle=(cards.length-1)/2;
  if(!cards.length)return;
- shadow(t.group,x,z,gap*cards.length*1.45+w,w*2);
+ shadow(t.group,x,z,laneWidth||gap*cards.length*1.45+w,laneWidth?.20:w*2);
  cards.forEach((c,i)=>{
-   const k=i-middle,bend=.075*k;
-   const m=slab(t.group,surface(),paper(c),x+k*gap,.013+.003*i,z+Math.min(.086,.017*k*k));
-   m.rotation.y=-bend;m.scale.set(w,1,w*1.4);
+   const k=i-middle,bend=laneWidth?0:.075*k;
+   const at=laneWidth?sharedBlackjackCardSpot(i,cards.length,x,z,laneWidth,w):{x:x+k*gap,z:z+Math.min(.086,.017*k*k),w};
+   const m=slab(t.group,surface(),paper(c),at.x,.013+.003*i,at.z);
+   if(laneWidth)m.name='shared-blackjack-card';
+   m.rotation.y=-bend;m.scale.set(at.w,1,at.w*1.4);
    if(own){m.userData.index=i;t.cards.push(m);}
    if(selection.includes(i)){m.position.z-=.088;m.position.y+=.025;}
    if(deal){
@@ -193,11 +203,12 @@ export function presentRoom(room,selection=[]){
    });
    if(room.pot||room.award)badge(t,'POT   '+(room.pot||room.award),0,0,.49,true);
  }else if(t.game==='blackjack'){
-   hand(t,room.dealer,0,.32,.139,false,deal||room.phase==='show');
+   // Keep the entire dealer pack forward of the raised chip tray (z=.32).
+   hand(t,room.dealer,0,.52,.139,false,deal||room.phase==='show',[],.96);
    const spots=[[0,1.04],[-.54,.925],[.54,.925],[-.94,.594],[.94,.594]];
    order.forEach((p,i)=>{
      const [x,z]=spots[i],w=i===0?.137:.104;
-     hand(t,p.cards,x,z,w,false,deal);
+     hand(t,p.cards,x,z,w,false,deal,[],i<3?.39:.28);
      badge(t,(p.me?'You':p.name)+' · '+p.move,x,z+.16,.43,p.won>0);
    });
  }else if(t.game==='bar'){

@@ -1,5 +1,5 @@
-// Town coordinates. The surveyed apron and crown are fixed endpoints. A pawn
-// rides the line through the middle of each tread instead of snapping 100 times.
+// Town coordinates. The surveyed apron and crown are fixed endpoints.
+// Terrain follows the nominal grade; feet use the authored tread tops.
 import { buildGuildHall } from './guildFinish.js';
 import { moleJoinY } from './coast.js';
 export const RAMP = { lx0:122, lx1:174, lz0:-4, lz1:4, y0:2.6, y1:21 };
@@ -7,10 +7,26 @@ export const ASCENT = { flights:4, steps:25, rest:2 };
 const { flights,steps,rest }=ASCENT;
 const run=(RAMP.lx1-RAMP.lx0-(flights-1)*rest)/flights;
 const rise=(RAMP.y1-RAMP.y0)/flights;
+const tread=run/steps, riser=rise/steps, nose=.032, chamfer=.033;
+const flightStart=f=>RAMP.lx0+f*(run+rest);
+const flightBase=f=>RAMP.y0+f*rise;
+const treadY=(f,i)=>flightBase(f)+(i+.5)*riser;
 const clamp=t=>Math.max(0,Math.min(1,t));
 export function rampY(x){
   const d=Math.max(0,x-RAMP.lx0),i=Math.min(flights-1,Math.floor(d/(run+rest)));
   return RAMP.y0+rise*(i+clamp((d-i*(run+rest))/run));
+}
+// Walkable surface only inside the actual eight-metre stone stair lane. The
+// small brass inlays are decoration, not floor. Keep the bevel and three flat
+// intermediate landings in sync with the visible mesh at both quality tiers.
+export function stairTreadAt(lx,lz) {
+  if (lx < RAMP.lx0 || lx > RAMP.lx1 || lz < RAMP.lz0 || lz > RAMP.lz1) return null;
+  if (lx >= RAMP.lx1) return RAMP.y1;
+  const f=Math.min(flights-1,Math.floor((lx-RAMP.lx0)/(run+rest)));
+  const along=lx-flightStart(f);
+  if (along>=run) return flightBase(f)+rise;
+  const i=Math.min(steps-1,Math.floor(along/tread+1e-10));
+  return treadY(f,i)-chamfer*(1-clamp((along-i*tread)/nose));
 }
 export const TRACK = { radius:17.5, height:.73, width:1.53 };
 export const HILL_BOUNDS = { x0:-712,x1:-632,z0:8,z1:100 };
@@ -67,13 +83,12 @@ export function dressHeadland(g) {
 const lime=[0xc7af8a,0xd5c19d,0xcfb996,0xbfa88a,0xdac7a7];
 const slate=0x454749,iron=0x333538,gilt=0xc3934c,oak=0x815033;
 function stair(P,low){
-  const tread=run/steps,h=rise/steps;
   for(let f=0;f<flights;f++){
-    const start=122+f*(run+rest),base=RAMP.y0+rise*f;
+    const start=flightStart(f),base=flightBase(f);
     for(let i=0;i<steps;i++){
-      const x=start+i*tread,y=base+(i+.5)*h;
+      const x=start+i*tread,y=treadY(f,i);
       // A closed riser, recessed bed joint and splayed, light-catching nose.
-      const profile=[[x,y-h-.04],[x,y-.033],[x+.032,y],[x+tread,y]];
+      const profile=[[x,y-riser-.04],[x,y-chamfer],[x+nose,y],[x+tread,y]];
       const bands=low?[-4,4]:[-4,-3.65,-1.52,1.52,3.65,4];
       for(let j=1;j<bands.length;j++){
         const edge=!low&&(j===1||j===5);
@@ -102,7 +117,7 @@ function stair(P,low){
   for(const s of [-1,1]){
     const z=4.003*s;
     for(let f=0;f<flights;f++){
-      const start=122+f*(run+rest);
+      const start=flightStart(f);
       for(let i=0;i<=4;i++){
         const x=start+run*i/4,top=rampY(x)+1.66;
         P.rod('iron',iron,[x,top-1.85,z],[x,top+.07,z],.071,8);

@@ -332,7 +332,54 @@ const SLOT_HUD_CSS = `
  .cas-ov.t3d[data-game=slots] .cas-btn[data-a=spin]{min-height:44px!important}
 }
 `;
-function injectCss() { if (typeof document === 'undefined' || document.getElementById('cas-css')) return; const st = document.createElement('style'); st.id = 'cas-css'; st.textContent = T3D_CSS + CSS + CASINO_THEME + WAIT3D_CSS + NOPANEL_CSS + EYE_CSS + SLOT_HUD_CSS; document.head.appendChild(st); }
+// Blackjack's actual felt is on the other side of the lens, not behind
+// the results, timer, or touch controls. Only this game gets the layout.
+const BLACKJACK_HUD_CSS=`
+.cas-ov.t3d[data-game=blackjack]{padding:0 8px max(8px,env(safe-area-inset-bottom))!important;box-sizing:border-box}
+.cas-ov.t3d[data-game=blackjack] .cas-box{
+ width:min(100%,450px)!important;max-height:47dvh!important;overflow:auto!important;
+ margin:0!important;padding:8px 10px 10px!important;background:linear-gradient(145deg,#172b38f7,#0c1822fb)!important;
+ border:1px solid #bd9659!important;border-radius:12px!important;outline:none!important;box-shadow:0 6px 25px #0009!important;
+ overscroll-behavior:contain;scrollbar-width:thin;
+}
+.cas-ov.t3d[data-game=blackjack] .cas-eye-banner{display:flex!important;background:none!important;position:static;justify-content:space-between}
+.cas-ov.t3d[data-game=blackjack] .cas-eye-banner strong{color:#fff1ca;font:750 13px/1.3 system-ui}
+.cas-ov.t3d[data-game=blackjack] .cas-eye-banner span{color:#ddc9a3}
+.cas-ov.t3d[data-game=blackjack]:not(.world-eye) .cas-eye-banner span{display:none}
+.cas-ov.t3d[data-game=blackjack] .cas-head{position:fixed;top:8px;right:8px}
+.cas-ov.t3d[data-game=blackjack] .cas-felt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:start;overflow:visible}
+.cas-ov.t3d[data-game=blackjack] .cas-felt>.cas-hand{
+ width:auto!important;min-width:0;display:flex;align-items:center;padding:3px 6px;min-height:32px!important;margin:0!important;
+ background:#0c1e2a;border:1px solid #96774e;border-radius:7px;box-sizing:border-box;
+}
+.cas-ov.t3d[data-game=blackjack] .cas-felt>.cas-hand>h4{
+ margin:0!important;display:flex;width:100%;align-items:center;justify-content:space-between;gap:2px;
+ color:#f5e4ba!important;font:650 11px/1.2 system-ui;text-shadow:none!important;letter-spacing:.03em
+}
+.cas-ov.t3d[data-game=blackjack] .cas-tot{margin:0;padding:4px 7px;background:#26394a;color:#ffde9c;min-width:24px;text-align:center;font-variant-numeric:tabular-nums}
+.cas-ov.t3d[data-game=blackjack] .cas-felt>:not(.cas-hand){grid-column:1/-1}
+.cas-ov.t3d[data-game=blackjack] .cas-acts{margin:0;gap:4px}
+.cas-ov.t3d[data-game=blackjack] .cas-btn{min-width:0;min-height:36px!important;max-width:none;flex:1;padding:5px 8px!important;letter-spacing:.04em}
+.cas-ov.t3d[data-game=blackjack] .cas-bets{gap:5px!important;margin:0;padding:4px 0!important}
+.cas-ov.t3d[data-game=blackjack] .cas-bets .cas-chip{width:44px;height:44px;margin:0!important;transform:none!important;font-size:11px}
+.cas-ov.t3d[data-game=blackjack] .cas-bj-timer:not([hidden]){
+ width:100%;box-sizing:border-box;background:#122430;border:1px solid #876943;color:#f5e4ba;
+ border-radius:7px;margin:0;justify-content:space-between;padding:3px 5px 3px 8px;font:600 11px/1.3 system-ui;
+}
+.cas-ov.t3d[data-game=blackjack] .cas-bj-restart{min-height:30px;background:#192f3b;white-space:nowrap;border-color:#a0804a}
+.cas-ov.t3d[data-game=blackjack] .cas-res:empty,.cas-ov.t3d[data-game=blackjack] .cas-err:empty{display:none!important}
+.cas-ov.t3d[data-game=blackjack] .cas-res{min-height:0;margin:0;color:#ffeec2!important;font:700 14px/1.3 system-ui!important;text-shadow:none!important}
+.cas-ov.t3d[data-game=blackjack]:has(.cas-btn[data-a=hit]:not([hidden])) .cas-bets{display:none!important}
+.cas-ov.t3d[data-game=blackjack]:has(.cas-btn[data-a=hit]:not([hidden])) .cas-ticket{display:block!important}
+@media(min-aspect-ratio:1/1){
+ .cas-ov.t3d[data-game=blackjack]{justify-content:flex-end!important;align-items:center!important;padding:48px max(12px,env(safe-area-inset-right)) 8px 8px!important}
+ .cas-ov.t3d[data-game=blackjack] .cas-box{width:min(342px,42vw)!important;max-height:calc(100dvh - 58px)!important}
+}
+@media(pointer:coarse){
+ .cas-ov.t3d[data-game=blackjack] .cas-btn,.cas-ov.t3d[data-game=blackjack] .cas-adj,.cas-ov.t3d[data-game=blackjack] .cas-bj-restart{min-height:44px!important}
+}
+`;
+function injectCss() { if (typeof document === 'undefined' || document.getElementById('cas-css')) return; const st = document.createElement('style'); st.id = 'cas-css'; st.textContent = T3D_CSS + CSS + CASINO_THEME + WAIT3D_CSS + NOPANEL_CSS + EYE_CSS + SLOT_HUD_CSS + BLACKJACK_HUD_CSS; document.head.appendChild(st); }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -542,18 +589,19 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     bets(live || S.busy);
     paintBlackjackTimer();
   }
+  function focusBlackjack(a){if(!S.open||S.game!=='blackjack')return;const f=q('felt');(f.querySelector('[data-a='+a+']:not(:disabled):not([hidden])')||f.querySelector('.cas-btn:not(:disabled):not([hidden])'))?.focus({preventScroll:true});}
   async function bjAct(a) {
-    if (S.busy || (a !== 'deal' && !S.bj) || (a === 'deal' && S.bj)) return; if (a === 'deal' && !betOk()) return; S.busy = true; err(''); bjView(S.bj); result(a === 'deal' ? 'DEALING…' : a === 'stand' ? 'DEALER REVEAL…' : 'DRAWING…');
+    if (S.busy || (a !== 'deal' && !S.bj) || (a === 'deal' && S.bj)) return; if (a === 'deal' && !betOk()) return; const returnFocus=q('felt').contains(document.activeElement); S.busy = true; err(''); bjView(S.bj); result(a === 'deal' ? 'DEALING…' : a === 'stand' ? 'DEALER REVEAL…' : 'DRAWING…');
     const bet = S.bj?.bet || S.bet.blackjack, stake = a === 'deal' ? bet : a === 'double' ? bet : 0, total = a === 'double' ? bet * 2 : bet, T = S.t3d?.table;
     hold(stake); if (stake) { try { T?.bet?.(stake, a === 'double'); } catch {} }
     const res = await call('blackjack', a === 'deal' ? { bet, action: 'deal' } : { action: a, stateId: S.bj?.stateId, bet: S.bj?.bet || bet });
-    if (!res.ok) { if (stake) chipsBack(T); release(); S.busy = false; if (/no hand|bad state|hand is over/i.test(res.error || '')) S.bj = null; bjView(S.bj); return; }
+    if (!res.ok) { if (stake) chipsBack(T); release(); S.busy = false; if (/no hand|bad state|hand is over/i.test(res.error || '')) S.bj = null; bjView(S.bj); if(returnFocus)focusBlackjack(a); return; }
     play('card'); await settled();   // every card is on the felt (and the hole card turned) before anything is shown
     S.bj = res.finished ? null : { ...res, bet: res.bet || total };
     if (res.finished) { const d = res.delta || 0, paid = Math.max(0, total + d); try { T?.settle?.(res.outcome, Math.max(0, d)); } catch {} await settled();
       release(Math.sign(d)); if (paid > 0 && d >= 0) pop('+' + fmtGold(paid), true); }
     else release();
-    S.busy = false; bjView(res);
+    S.busy = false; bjView(res);if(returnFocus)focusBlackjack(a);
     if (res.finished) { const [t, k] = settleText(res, res.bet || total); result(t, k); hist(res.delta || 0, res.bet || total); play(k === 'win' ? 'win' : 'lose'); }
   }
 
@@ -718,7 +766,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     // [v668] no 2D fallback: keep retrying ("SETTING UP THE TABLE…") for up to 30 s, then close
     const t0 = performance.now();
     const attempt = () => { if (!stillOpen()) return; tablesReady().then(() => import('../island/table3d.js')).then(m => { if (!stillOpen() || S.t3d) return; S.t3dMod = m; const T = m.getTable3d(id);
-      if (T && T.game === game) S.t3d = m.enterTable3dView({ id, tableView: { ...tableView, worldEye: S.worldEye }, insetBottom: 0.5 });
+      if (T && T.game === game) S.t3d = m.enterTable3dView({ id, tableView: { ...tableView, worldEye: S.worldEye, panel: game==='blackjack'?ov.querySelector('.cas-box'):null }, insetBottom: 0.5 });
       if (S.t3d) { ov.classList.remove('wait3d'); ov.classList.add('t3d'); paintBlackjackTimer(); return; }
       console.warn('[casino] 3D table not ready yet, retrying:', id, T ? 'wrong game ' + T.game : 'not built');
       if (performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); }).catch(e => { if (!stillOpen()) return; console.warn('[casino] 3d table', e); if (performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); }); };

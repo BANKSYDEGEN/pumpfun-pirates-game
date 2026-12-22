@@ -73,7 +73,7 @@ export function mapBuildings(FM, interactions = []) {
   }
   // Current walk-in fort is in foot coordinates (NOT the old coast.FORT prompt).
   add('castle','CROWN CITADEL','castle',[rectangle(FORT.x,FORT.z,FORT.half*2,FORT.half*2),...[-1,1].flatMap(x=>[-1,1].map(z=>ring(FORT.x+x*FORT.half,FORT.z+z*FORT.half,3.6)))],[FORT.x,FORT.z]);
-  const k=FORT.keep; add('castle_keep','CITADEL KEEP · WAR ROOM','castle',[rectangle(k.x,k.z,k.half*2,k.half*2)],[k.x,k.z],['fort_table']);
+  const k=FORT.keep; add('castle_keep','CITADEL KEEP · GRAND STAIR','castle',[rectangle(k.x,k.z,k.half*2,k.half*2)],[k.x,k.z],['fort_table']);
   if (COTTAGES_ON) for (const c of COTTAGES) add('cottage_'+c.id,c.kind.toUpperCase()+' COTTAGE','camp',[rectangle(c.x,c.z,...COL_SIZES[c.kind],c.ry)],[c.x,c.z]);
   const [mx,mz]=MAG_COLLIDERS[0].box;
   add('powder_magazine','CANNON HEADLAND · POWDER MAGAZINE','fort',[rectangle(mx,mz,MAG.w,MAG.d,MAG.a).map(town)],town([mx,mz]));

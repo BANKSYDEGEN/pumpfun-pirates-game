@@ -13,7 +13,7 @@ const {KIT}=await import('../../js/shipKit.js');
 KIT.ready=true; // Exercise the authored player structure; optional hero art renders procedural defaults.
 const {compilePreview,TRAITS}=await import('../../js/upgradeVisuals.js');
 const {pvpSkin}=await import('../../js/pvpSkins.js');
-const {makeBoarding,ropeExitX,ropeMouthReach,shipRailJump,dryRopeReach}=await import('../../js/shipAccess.js');
+const {makeBoarding,ropeExitX,ropeMouthReach,shipRailJump,dryRopeReach,planShoreJump,shoreJumpFloor}=await import('../../js/shipAccess.js');
 const {deckSurfaces,mountDeckSurface}=await import('../../js/dock/deckWalk.js');
 const {disposeShip}=await import('../../js/ships.js');
 const {gunList}=await import('../../js/upgrades.js');
@@ -84,4 +84,44 @@ test('wider plank uses the real dry-lip assist at a shorter measured gap without
  assert.equal(dryRopeReach(W,world,1,0,.15,2),null,'legacy rope assist threshold remains');
  assert.ok(dryRopeReach(W,world,1,0,.15,2,1.3),'plank can clear the shorter verified dry lip');
  assert.equal(dryRopeReach(W,{...world,deckAt:()=>null},1,0,.15,2,1.3),null,'no fabricated pad over water');
+});
+
+
+for(const quality of ['high','low'])
+test(quality+' modeled hulls 0–6: walk-speed ledge jump uses the real deck or plank on both sides',async()=>{
+ const {newBody,jumpBody,stepBody}=await import('../../js/onfoot/physics.js');
+ for(let tier=0;tier<=6;tier++){
+  const ship=compilePreview({hull:tier,cannons:8,sails:6,range:6,armor:6,reload:6},
+   {quality,flagMap:new T.Texture(),skin:pvpSkin('sunking'),pvp:true});
+  try{
+   const U=ship.userData,info=U.walkInfo,bay=info.boardingBay,frame={x:7,y:1.15,z:-11,yaw:.77,scale:1.12};
+   const W={body:newBody(),swim:false};
+   const surface=mountDeckSurface(U,frame,()=>W),D={surface,frame,mesh:ship};
+   assert.ok(surface&&bay);
+   for(const side of [-1,1])for(const rise of [.35,1.54]){
+    const p=bay.plank,z=p?.z??bay.z,rim=p?.end??info.half(z)-.23,dryU=rim+2.17/frame.scale;
+    [W.x,W.y,W.z]=surface.global(side*dryU,0,z);
+    const dir=[-side*Math.cos(frame.yaw),side*Math.sin(frame.yaw)];
+    const y=frame.y+(p?.y??info.deckY(z))*frame.scale-rise;
+    const dock={deckAt:(x,z)=>side*surface.local(x,z)[0]>=dryU-.02?y:null,blocked:()=>false};
+    W.y=y;W.body=newBody();W.body.y=y;
+    const plan=planShoreJump(D,W,dock,dir);
+    assert.ok(plan,'approach should resolve for tier '+tier+' side '+side);
+    const world={ground:(x,z)=>shoreJumpFloor(D,W,x,z,plan)??dock.deckAt(x,z)??-4,
+                 water:(x,z)=>shoreJumpFloor(D,W,x,z,plan)!==null||dock.deckAt(x,z)!==null?null:0};
+    assert.equal(jumpBody(W.body,plan.height),true);
+    let dist=0,vel=0;
+    for(let frames=0;frames<90&&W.body.air;frames++){
+      const dt=1/60, blend=1-Math.exp(-9*dt);
+      const delta=plan.pace.speed*dt+(vel-plan.pace.speed)*blend/9;
+      dist+=delta;vel+=(plan.pace.speed-vel)*blend;
+      let [x,,z0]=surface.global(side*(dryU-dist/frame.scale),0,z);
+      if(shoreJumpFloor(D,W,x,z0,plan)!==null)plan.entered=true;
+      stepBody(W.body,world,x,z0,dt,vel);
+    }
+    assert.ok(plan.entered&&!W.body.air&&!W.body.swim&&W.body.y>y,
+      JSON.stringify({tier,side,quality,rise,dist,y,b:W.body.y}));
+   }
+  }finally{disposeShip(ship);}
+ }
 });

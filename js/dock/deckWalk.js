@@ -1,7 +1,7 @@
 import {ladderAxis,ladderDrive,ladderLook} from '../ladderMotion.js';
 import {moveDir} from './ladders.js';
 import {held} from '../keybinds.js';
-import { cabinLayer,inHold,holdStairLayer } from '../shipAccess.js';
+import { cabinLayer,inHold,holdStairLayer,cargoFloor,cargoAt } from '../shipAccess.js';
 // A ship-local walking surface for Fleet geometry. Collision operates in
 // a fixed frame. Under sail the draw pass maps local feet to the live hull.
 const FOOT=.23, STEP=.52;
@@ -81,7 +81,7 @@ export function deckSurfaces(meta) {
       if(approach)out.push({stage:'cabin',y:w.deckY(z)});
     }
     const companion=holdStairLayer(r.plan,x,z);if(companion)out.push(companion);
-    if(r.plan&&inHold(r.plan,x,z))out.push({stage:'hold',y:r.plan.low});
+    if(r.plan&&inHold(r.plan,x,z))out.push({stage:'hold',y:cargoFloor(r.plan,x,z)??r.plan.low});
     const deck=z>=door.z+(door.closed && byDoor ? .48 : .12)&&z<=(castle?castle.start-.16:w.z1-.06)&&Math.abs(x)<=w.half(z)-FOOT;
     if(castle&&z>=castle.start+.04&&z<=castle.finish-.18&&Math.abs(x)<=castle.width(z)-FOOT)
       out.push({stage:'forecastle',y:castle.deckY(z)});
@@ -219,7 +219,7 @@ export function mountDeckSurface(meta,frame,w,seats){
     const route=deck.route,p=route.plan,upper=route.upper;
     const low=p&&current.stage==='hold',stair=p&&current.stage==='holdStairs';
     if(p&&(low||stair||current.stage==='room'||current.stage==='passage')){
-      out.y=Math.min(out.y,frame.y+s*(low?p.floor-.33:deck.route.lower.top-.42));
+      out.y=Math.min(out.y,frame.y+s*(low?(cargoAt(p.hold,b)?.roof??p.floor)-.25:deck.route.lower.top-.42));
       out.y=Math.max(out.y,frame.y+s*(current.y+.26));
     }
     let f=1;
@@ -227,7 +227,7 @@ export function mountDeckSurface(meta,frame,w,seats){
       const t=i/12,x=hx+(out.x-hx)*t,z=hz+(out.z-hz)*t,[lx,lz]=local(x,z);
       const portal=deck.route.door;
       const side=Math.sign(b-portal.z)||1;
-      const behindDoor=portal.closed&&(lz-portal.z)*side<.25;
+      const behindDoor=!low&&!stair&&portal.closed&&(lz-portal.z)*side<.25;
       const inside=low||stair||current.stage==='room'||current.stage==='passage';
       const blocked=inside&&!deck.layers(lx,lz).some(q=>Math.abs(q.y-current.y)<.46);
       const localY=(hy+(out.y-hy)*t-frame.y)/s;

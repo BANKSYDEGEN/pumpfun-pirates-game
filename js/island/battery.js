@@ -1,8 +1,8 @@
 // Cannon Hill. Town-local x runs along the quay, +z points to sea.
-// The visual stair nosings straddle the continuous character grade.
+// The static stonework and foot contacts share the stair tread profile.
 import { deckGun,gunDimensions } from '../navalGuns.js';
 import { RAMP,rampY,hillWorks } from './batteryWorks.js';
-export { RAMP,rampY,HILL_BOUNDS } from './batteryWorks.js';
+export { RAMP,rampY,stairTreadAt,HILL_BOUNDS } from './batteryWorks.js';
 import * as THREE from 'three';
 import { M } from './kit.js';
 import { gfxFlags } from '../phoneMode.js';
@@ -242,7 +242,7 @@ export function buildArt(o) {
 
 // Reuse the ship casting with identical old station and muzzle geometry.
 // The stock cannon range, aim response, reload and network payload remain in dock/battery.
-export function createGuns(root,MATS,OUT,low){
+export function createGuns(root,MATS,OUT,low,roof=[]){
   const model=deckGun(gunDimensions(1.18,1,.61,.505),!!low,true,true);
   const tip=2.45,pivotY=1.2,pivotZ=.15;
   const size=new THREE.Vector3(tip/model.tip,pivotY/model.axis,pivotY/model.axis);
@@ -252,26 +252,33 @@ export function createGuns(root,MATS,OUT,low){
   const works=hillWorks(low,GUNS,DECK_JOIN,true);
   const [ox,oz]=CO.t2w(0,0);works.position.set(ox,0,oz);works.rotation.y=CO.t2wYaw(0);
   root.add(works,buildPfpFlag(low,!st));
-  function batch(geometry,name){
-    const m=new THREE.InstancedMesh(geometry,model.material,GUNS.length);
+  function batch(geometry,name,count,x,y,z,r){
+    const m=new THREE.InstancedMesh(geometry,model.material,count);
     m.name=name;m.castShadow=m.receiveShadow=!low;
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.boundingSphere=new THREE.Sphere(new THREE.Vector3(cx,BATTERY.y,cz),24);
+    m.boundingSphere=new THREE.Sphere(new THREE.Vector3(x,y,z),r);
     root.add(m);return m;
   }
-  const trucks=batch(model.geometry,'battery_carriage'),barrel=batch(model.barrel,'battery_barrel');
+  const trucks=batch(model.geometry,'battery_carriage',GUNS.length,cx,BATTERY.y,cz,24);
+  const barrel=batch(model.barrel,'battery_barrel',GUNS.length,cx,BATTERY.y,cz,24);
+  const roofBatch=roof.length ? [
+    batch(model.geometry,'fort_battery_carriage',roof.length,roof[0].x,roof[0].y,roof[0].z,16),
+    batch(model.barrel,'fort_battery_barrel',roof.length,roof[0].x,roof[0].y,roof[0].z,16),
+  ] : [];
   const guns=GUNS.map(q=>{
     const [x,z]=CO.t2w(q.lx,q.lz),[sx,sz]=CO.t2w(q.slx,q.slz),rest=CO.t2wYaw(q.a);
     return {...q,x,y:BATTERY.y,z,sx,sz,rest,yaw:rest,pitch:AIM.rest,recoil:0,ty:rest,tp:AIM.rest,cool:0};
   });
+  guns.push(...roof.map(q=>({...q,yaw:q.rest,pitch:.12,recoil:0,ty:q.rest,tp:.12,cool:0})));
   const base=new THREE.Matrix4(),tube=new THREE.Matrix4(),turn=new THREE.Matrix4();
   function pose(g){
     const sy=Math.sin(g.yaw),cy=Math.cos(g.yaw),z=pivotZ-g.recoil*.9;
     base.makeRotationY(g.yaw-Math.PI/2).setPosition(g.x+sy*z,g.y,g.z+cy*z);
     tube.copy(base);tube.elements[13]+=pivotY;
     tube.multiply(turn.makeRotationZ(g.pitch)).scale(size);
-    trucks.setMatrixAt(g.i,base.scale(size));barrel.setMatrixAt(g.i,tube);
-    trucks.instanceMatrix.needsUpdate=barrel.instanceMatrix.needsUpdate=true;
+    const a=g.roof?roofBatch[0]:trucks,b=g.roof?roofBatch[1]:barrel,i=g.roof?g.i-GUNS.length:g.i;
+    a.setMatrixAt(i,base.scale(size));b.setMatrixAt(i,tube);
+    a.instanceMatrix.needsUpdate=b.instanceMatrix.needsUpdate=true;
   }
   function muzzle(g,outP,outD){
     const s=Math.sin(g.yaw),c=Math.cos(g.yaw),cp=Math.cos(g.pitch);
@@ -287,7 +294,7 @@ export function createGuns(root,MATS,OUT,low){
     }
   }
   guns.forEach(pose);
-  return {guns,meshes:[trucks,barrel],update,muzzle,pose};
+  return {guns,meshes:[trucks,barrel,...roofBatch],update,muzzle,pose};
 }
 
 // ---- [cannon-hill] the REAL PUMPFUN PIRATES flag (BANKSY "make the flag real pumpfun pirate flag"): the project's Jolly Roger

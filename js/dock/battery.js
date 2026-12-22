@@ -25,6 +25,10 @@ const AIM = LH_HIT
   ? { yaw: 0.85, pitch: [-0.30, 0.36], rest: -0.02, reload: AIM0.reload ?? 5 }
   : { ...AIM0 };
 const BALL = LH_HIT ? { speed: 122, g: 9.8, life: 18 } : { speed: 104, g: 14, life: 18 };
+// Keep the rampart barrels on their open sea bearing, above the roof coping and town.
+const ROOF_AIM = { yaw: .12, pitch: LH_HIT ? [.075,.167] : [.18,.30], rest: LH_HIT ? .12 : .23, reload: AIM.reload };
+const aimFor=g=>g.roof?ROOF_AIM:AIM;
+const roofReach=(q,W)=>Math.abs(q.y-W.y)<.8 && Math.hypot(q.x-W.x,q.z-W.z)<q.r;
 const STEP = 0.012; // s: sub-step so 122 m/s balls can't tunnel a ~4 m tower
 const LH_R = 4.2;   // harbor-frame hit cylinder radius (tower + lantern room)
 
@@ -51,13 +55,13 @@ const _shardMat = new THREE.MeshBasicMaterial({ color: 0xffdd88, transparent: tr
 const _sparkMat = new THREE.MeshBasicMaterial({ color: 0xff4411, transparent: true, opacity: 0.9, depthWrite: false, fog: false });
 const _bits = [];
 
-export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hitShip = null, hitFoot = null, myId = () => null, toast = () => {} }) { // [v347] hitFoot(p, by, impact): a peer's cliff ball kills YOU on foot
+export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hitShip = null, hitFoot = null, roofProtected = () => true, myId = () => null, toast = () => {} }) { // [v347] hitFoot(p, by, impact): a peer's cliff ball kills YOU on foot
   const B = world.foot?.battery; if (!B) return null;
   // muzzle() supplies foot-space coordinates. Only this transform and its
   // ancestors are needed, not a forced update of the entire island.
   const root = world.footGroup; root.updateWorldMatrix(true, false);
   const toW = (v) => v.applyMatrix4(root.matrixWorld);                         // foot world -> harbor (scene) world
-  const pts = B.guns.map(g => { const [x, z] = layout.footToHarbor(g.sx, g.sz); const q = { id: 'gun' + g.i, kind: 'cannon', gun: g.i, x, z, r: 2.3, label: 'FIRE CANNON' }; layout.interact.push(q); BATTERY_GUNS[g.i] = { x, z }; return q; });
+  const pts = B.guns.map(g => { const [x, z] = layout.footToHarbor(g.sx, g.sz); const q = { id: 'gun' + g.i, kind: 'cannon', gun: g.i, x, z, r: 2.3, label: 'FIRE CANNON' }; if(g.roof) Object.assign(q,{r:1.18,y:g.y,yReach:.8}); layout.interact.push(q); BATTERY_GUNS[g.i] = { x, z }; return q; });
   const ballGeo = new THREE.SphereGeometry(.34, 14, 10);
   const ballMat = fx?.roundShotMaterial?.(.34, 3.8) || new THREE.MeshBasicMaterial({ color: 0x1a1a1e });
   const balls = [], seen = new Map(); let seq = 0, mine = null, t = 0, manned = -1;
@@ -123,18 +127,18 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
     const g = B.guns[i]; if (!g) return false;
     if (local && g.cool > 0) return false;
     if (yaw !== undefined) { g.yaw = g.ty = yaw; g.pitch = g.tp = pitch; }
-    g.cool = AIM.reload; g.recoil = 1; B.pose(g);
+    g.cool = aimFor(g).reload; g.recoil = 1; B.pose(g);
     B.muzzle(g, _p, _d); toW(_p); _w.set(_d.x, 0, _d.z).normalize();          // no rotation in the frame: directions carry over
     fx?.muzzle(_p.clone(), _w.clone()); // same pooled plume as the ships; no extra damage smoke at the firing point
     sfx?.cannon?.(vol(_p));
     const m = new THREE.Mesh(ballGeo, ballMat); m.position.copy(_p); m.name = 'battery_ball'; scene.add(m);
     // full 3D muzzle direction (includes pitch) for the flatter arc
-    balls.push({ m, v: _d.clone().multiplyScalar(BALL.speed), life: BALL.life, live: !!local, gun: i, by: local ? null : by });
+    balls.push({ m, v: _d.clone().multiplyScalar(BALL.speed), life: BALL.life, live: !!local, gun: i, roof: g.roof, maxD: g.roof ? BATTERY_RANGE : null, x0: pts[i].x, z0: pts[i].z, by: local ? null : by });
     const who = local ? myId() : by; if (who) SHOTS.set(who, { gun: i, t: performance.now() });
     if (local) { seq = (seq + 1) % 1000; mine = [seq, i, Math.round(g.yaw * 100), Math.round(g.pitch * 100)]; }
     return true;
   }
-  function fire(q) { return shoot(q.gun, undefined, undefined, true); }
+  function fire(q,W) { return (!B.guns[q.gun]?.roof || (W && roofReach(pts[q.gun],W))) && shoot(q.gun, undefined, undefined, true); }
   // Manual aim only. Use the barrel's eased pose, not the camera's demand.
   const blocked = p => p.y < waveHeight(p.x, p.z, t) || p.y < world.ground(p.x, p.z) - .2;
   function showSight() {
@@ -149,13 +153,13 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
   // per frame (on foot or not): aim the gun you stand at, ease the rest home, fly the balls, prompt text
   function tick(dt, walker, onFoot) {
     t += dt; manned = -1;
-    if (onFoot && walker) { const W = walker.w; let bd = 1e9; for (const q of pts) { const d = Math.hypot(q.x - W.x, q.z - W.z); if (d < q.r && d < bd) { bd = d; manned = q.gun; } } }
+    if (onFoot && walker) { const W = walker.w; let bd = 1e9; for (const q of pts) { const d = Math.hypot(q.x - W.x, q.z - W.z); if (d < q.r && d < bd && (q.yReach == null || roofReach(q,W))) { bd = d; manned = q.gun; } } }
     for (const g of B.guns) {
       if (g.i === manned) {
-        const a=batteryAim(g.rest,walker.w.camYaw,walker.w.pitch,AIM,LH_HIT?.85:.6);
+        const a=batteryAim(g.rest,walker.w.camYaw,walker.w.pitch,aimFor(g),LH_HIT?.85:.6);
         g.ty=a.yaw;g.tp=a.pitch;
       }
-      else if (g.cool <= 0) { g.ty = g.rest; g.tp = AIM.rest; }
+      else if (g.cool <= 0) { g.ty = g.rest; g.tp = aimFor(g).rest; }
       pts[g.i].label = g.cool > 0 ? `RELOADING · ${Math.ceil(g.cool)}` : 'FIRE CANNON';
     }
     B.update(dt);
@@ -177,12 +181,13 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
         stepShot(p, b.v, step, BALL.g); b.life -= step;
         fx?.shotTrail?.(b, p, step, BALL.g);
         if (b.life <= 0) { done = true; break; }
-        const lh = hitLhSeg(_prev, p);
+        if (b.maxD && Math.hypot(p.x-b.x0,p.z-b.z0)>b.maxD) { done=true; break; }
+        const lh = b.roof ? null : hitLhSeg(_prev, p);
         if (lh) { spawnLhFx(lh); done = true; break; }
-        if (b.live && hitShip) { try { if (hitShip(p, b.gun)) { done = true; break; } } catch (e) { console.warn('[battery] hit', e); } }
-        if (!b.live && hitFoot) { try { if (hitFoot(p, b.by, false)) { fx?.hit(p.clone()); done = true; break; } } catch (e) { console.warn('[battery] foot', e); } } // [v347] t1823u
+        if (b.live && hitShip && (!b.roof || !roofProtected(p.x,p.z))) { try { if (hitShip(p, b.gun)) { done = true; break; } } catch (e) { console.warn('[battery] hit', e); } }
+        if (!b.roof && !b.live && hitFoot) { try { if (hitFoot(p, b.by, false)) { fx?.hit(p.clone()); done = true; break; } } catch (e) { console.warn('[battery] foot', e); } } // [v347] t1823u
         if (p.y < waveHeight(p.x, p.z, t)) { fx?.splash(p.clone()); ocean?.addSplash?.(p.x, p.z, 2.8, t); sfx?.splash?.(vol(p) * 0.8); done = true; break; }
-        if (p.y < world.ground(p.x, p.z) - 0.2) { fx?.hit(p.clone()); for (let k = 0; k < 2; k++) fx?.smoke(p.clone(), false); if (!b.live) try { hitFoot?.(p, b.by, true); } catch {} done = true; break; } // [v347] lands on the coast: dust + splash kill
+        if (p.y < world.ground(p.x, p.z) - 0.2) { fx?.hit(p.clone()); for (let k = 0; k < 2; k++) fx?.smoke(p.clone(), false); if (!b.roof && !b.live) try { hitFoot?.(p, b.by, true); } catch {} done = true; break; } // [v347] lands on the coast: dust + splash kill
       }
       if (done) { b.m.removeFromParent(); balls.splice(i, 1); }
     }
@@ -191,7 +196,7 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
   function onPeer(m) { // a harbor mate's shot: replay it (first sighting only records their counter, so joining never replays an old one)
     if (!m || !isNetId(m.i) || !Array.isArray(m.bc) || m.bc.length !== 4 || !m.bc.every(Number.isFinite)) return;
     const [s, i, y, p] = m.bc, last = seen.get(m.i); seen.set(m.i, s); if (last === undefined || last === s || !B.guns[i | 0]) return;
-    const g = B.guns[i | 0]; shoot(i | 0, g.rest + Math.max(-AIM.yaw, Math.min(AIM.yaw, Math.atan2(Math.sin(y / 100 - g.rest), Math.cos(y / 100 - g.rest)))), Math.max(AIM.pitch[0], Math.min(AIM.pitch[1], p / 100)), false, m.i);
+    const g = B.guns[i | 0], a=aimFor(g); shoot(i | 0, g.rest + Math.max(-a.yaw, Math.min(a.yaw, Math.atan2(Math.sin(y / 100 - g.rest), Math.cos(y / 100 - g.rest)))), Math.max(a.pitch[0], Math.min(a.pitch[1], p / 100)), false, m.i);
   }
   function clear() { for (const b of balls) b.m.removeFromParent(); balls.length = 0; for (const b of _bits) b.m.removeFromParent(); _bits.length = 0; }
   return { guns: B.guns, points: pts, fire, showSight, tick, netState, onPeer, clear, get manned() { return manned; }, get balls() { return balls.length; }, get lastBall() { return balls[balls.length - 1]?.m.position || null; }, AIM, BALL, LH_HIT };

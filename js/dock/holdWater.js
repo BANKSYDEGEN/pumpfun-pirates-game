@@ -2,14 +2,31 @@
 // world X/Z, so projecting only the bottom of a pitched/rolled compartment
 // leaves water slivers through its upper walls. Never suppress adjacent sea for
 // an exposed deck or exterior ladder camera.
+export const HOLD_MASK_SAMPLES=25;
 const CARGO_VIEW = new Set(['room','passage','cabin','hold','holdStairs']);
 export function clearHoldWater(u){
   if(!u?.uHold)return;
+  if(u.uCargoRange)u.uCargoRange.value.y=0;
   u.uHold.value.z=0;
   if(u.uHoldSide)u.uHoldSide.value.z=0;
 }
 export function projectHoldWater(u,p,matrix){
   if(!u?.uHold||!p?.hold||!matrix){clearHoldWater(u);return false;}
+  const loft=p.hold.loft;
+  if(loft&&u.uCargoRange){
+    clearHoldWater(u);
+    if(!Number.isFinite(matrix.determinant())||Math.abs(matrix.determinant())<1e-8)return false;
+    u.uCargoLocal.value.copy(matrix).invert();
+    u.uCargoRange.value.set(loft.a,(loft.b-loft.a)/(HOLD_MASK_SAMPLES-1),loft.b);
+    const box=u.uCargoProfile.value;
+    for(let i=0;i<HOLD_MASK_SAMPLES;i++){
+      const q=loft.samples[i];box[i].set(q.w+.015,q.y-.035,q.roof+.045,0);
+    }
+    const f=p.stair;
+    u.uCargoHatch.value.set(f.x,f.hx+.018,f.topZ-.009,f.bottomZ+.02);
+    return true;
+  }
+  if(u.uCargoRange)u.uCargoRange.value.y=0;
   const e=matrix.elements,n=Math.hypot(e[0],e[2]);
   if(!Number.isFinite(n)||n<.001){clearHoldWater(u);return false;}
   const ax=e[0]/n,az=e[2]/n;

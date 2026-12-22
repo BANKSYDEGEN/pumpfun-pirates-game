@@ -642,6 +642,7 @@ export function* buildShipSteps(opts, work) {
   if (route) {
     buildCaptainDeck(parts, K, route, { body, shadows, lite: LITE, art: ART, deckY: z => floorAt(ZM.t(z)),
       holdWidth: (y,z) => {const t=ZM.t(z);return shellX(shape,t,shape.top(t)-y);},
+      holdShell:{start:zAt(0),end:zAt(1),keel:z=>shape.keel(ZM.t(z))},
       wallAt: z => {
         const t = ZM.t(z);
         return shellX(shape, t, 0) - 0.06 * Math.max(0, route.lower.top - shape.top(t));

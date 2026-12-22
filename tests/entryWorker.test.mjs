@@ -18,10 +18,13 @@ function harness(search = '') {
     const entries = new Map(), reads = [];
     return {
       entries, reads,
-      async match(req) {
+      async match(req, options) {
         const url = urlOf(req);
         reads.push(url);
-        return entries.get(url)?.clone();
+        if (!options?.ignoreSearch) return entries.get(url)?.clone();
+        const withoutSearch = s => { const u = new URL(s); u.search = ''; return u.href; };
+        const hit = [...entries].find(([key]) => withoutSearch(key) === withoutSearch(url));
+        return hit?.[1].clone();
       },
       async put(req, res) { entries.set(urlOf(req), res); },
       async keys() { return [...entries.keys()].map(url => ({url})); },
@@ -34,11 +37,13 @@ function harness(search = '') {
       return saved.get(name);
     },
     async keys() { return [...saved.keys()]; },
-    async match() {},
+    async match(req, options) {
+      for (const c of saved.values()) { const hit = await c.match(req, options); if (hit) return hit; }
+    },
     async delete(k) { removed.push(k); return saved.delete(k); }
   };
   const ctx = vm.createContext({
-    URL, self, caches,
+    URL, Response, self, caches,
     async fetch(req) {
       network.push(urlOf(req));
       return new Response('fresh ' + urlOf(req));
@@ -147,4 +152,42 @@ test('legacy plaza and street GLBs are fetched only on request, even with offlin
   await h.request(path).done;
   await h.request(path).done;
   assert.equal(h.network.filter(u=>u===urlOf(path)).length,1);
+});
+
+
+test('the installed offline shell is a navigation fallback, never a missing module/model/image response', async () => {
+  const h = harness(), c = await h.release();
+  await c.put('./index.html', new Response('offline shell', {headers:{'content-type':'text/html'}}));
+  await c.put('./island.html', new Response('cached island', {headers:{'content-type':'text/html'}}));
+  await c.put('./assets/island/resident.glb', new Response('cached mesh', {headers:{'content-type':'model/gltf-binary'}}));
+  h.ctx.fetch = async () => { throw Error('offline'); };
+  const cachedPage = await h.request('island.html?quality=low', {mode:'navigate'}).reply;
+  assert.equal(await cachedPage.text(), 'cached island');
+  const fallback = await h.request('new-page.html', {mode:'navigate'}).reply;
+  assert.equal(await fallback.text(), 'offline shell');
+  const resident = await h.request('assets/island/resident.glb?v=2').reply;
+  assert.equal(resident.headers.get('content-type'), 'model/gltf-binary');
+  assert.equal(await resident.text(), 'cached mesh');
+  for (const [path,options] of [
+    ['js/missing.js',{}], ['css/missing.css',{}], ['assets/missing.glb',{}],
+    ['assets/missing.jpg',{}], ['assets/missing.bin',{headers:{has:k=>k==='range'}}],
+    ['js/missing.js?nocache=1',{}],
+  ]) {
+    const reply = await h.request(path,options).reply;
+    assert.equal(reply.type,'error',path);
+    assert.equal(reply.status,0,path);
+  }
+  assert.equal(h.request('assets/first-voyage/empty-watch.mp4').reply, undefined);
+});
+
+test('offline with inaccessible caches fails cleanly and online 404 remains a 404', async () => {
+  const h = harness();
+  h.caches.match = async () => { throw Error('storage unavailable'); };
+  h.ctx.fetch = async () => { throw Error('offline'); };
+  assert.equal((await h.request('lost.html',{mode:'navigate'}).reply).type,'error');
+  assert.equal((await h.request('assets/unloaded.glb').reply).type,'error');
+  h.ctx.fetch = async () => new Response('not found',{status:404});
+  const r=await h.request('assets/unloaded.glb').reply;
+  assert.equal(r.status,404);
+  assert.equal(await r.text(),'not found');
 });

@@ -143,7 +143,18 @@ export function whenSettled(id) { const T = TABLES.get(id); return new Promise(r
 // [casino2] real dealing order (player, dealer, player, dealer face down), every card slides out of the shoe face down and turns over
 // as it lands; the hole card turns over when you stand, then the dealer draws one card at a time. Cards sit between your betting
 // circle and the dealer's tray; your chips sit in the circle. busyUntil = the moment the last card / chip is at rest.
-export const BJ_SPOT = { bet: [0, 1.0], player: [-0.07, 0.8], dealer: [-0.07, 0.47], step: 0.085, discard: [-1.0, 0.22], tray: [0, 0.2], home: [0, 1.6] };
+export const BJ_SPOT = { bet: [0, 1.0], player: [0, 0.755], dealer: [0, 0.435], discard: [-1.0, 0.22], tray: [0, 0.2], home: [0, 1.6] };
+// Separate bounded lanes; count changes re-centre the same cards. Larger
+// hands gain a second row instead of covering ranks or invading the other lane.
+const BJ_COLUMNS=7, BJ_VISUAL_LIMIT=21, BJ_ROW_SPACE=.268;
+export function blackjackCardSpot(who,index,total){
+ const count=Math.max(1,Math.min(BJ_VISUAL_LIMIT,total|0)), rows=Math.ceil(count/BJ_COLUMNS);
+ const row=Math.floor(index/BJ_COLUMNS), cols=Math.min(BJ_COLUMNS,count-row*BJ_COLUMNS);
+ const scale=rows===1?1:Math.min(1,(BJ_ROW_SPACE/rows-.012)/BJ.ch);
+ const [x,z]=who==='p'?BJ_SPOT.player:BJ_SPOT.dealer;
+ return {x:x+(index%BJ_COLUMNS-(cols-1)/2)*(BJ.cw*scale+.018),
+  y:BJ.felt+.003,z:z+(row-(rows-1)/2)*(BJ.ch*scale+.012),scale};
+}
 export function bjPlan(prev, next) {   // which cards are new / turned over, in dealing order: [{ who, i, flip }]
   const P0 = prev?.player || [], D0 = prev?.dealer || [], P = next.player || [], D = next.dealer || [], out = [];
   const fresh = !P0.length && !D0.length;
@@ -162,11 +173,15 @@ function buildBlackjack(T, low) {
   const geo = new THREE.PlaneGeometry(BJ.cw, BJ.ch); geo.rotateX(-Math.PI / 2);
   const back = cardMat(null, low, THREE.BackSide);
   const mkCard = () => { const g = new THREE.Group(), f = new THREE.Mesh(geo, cardMat(null, low, THREE.FrontSide)), b = new THREE.Mesh(geo, back);
-    f.renderOrder = b.renderOrder = 2; g.add(f, b); g.userData.face = f; g.visible = false; T.group.add(g); return g; };
-  const pool = []; for (let i = 0; i < 14; i++) pool.push(mkCard());
+    f.renderOrder = b.renderOrder = 2; g.name = 'blackjack-card'; g.add(f, b); g.userData.face = f; g.visible = false; T.group.add(g); return g; };
+  const pool = []; for (let i = 0; i < 8; i++) pool.push(mkCard());
   const chips = T.chips = chipLayer(T, BJ.felt + 0.001);
-  let shown = { player: [], dealer: [] }, cards = { p: [], d: [] }, anims = [], free = [...pool];
-  const spot = (who, i) => { const [x, z] = who === 'p' ? BJ_SPOT.player : BJ_SPOT.dealer; return new THREE.Vector3(x + i * BJ_SPOT.step, BJ.felt + 0.002 + i * 0.0012, z + (who === 'p' ? -i * 0.012 : 0)); };
+  let shown = { player: [], dealer: [] }, cards = { p: [], d: [] }, anims = [];
+  function spot(m,who,i,n){
+    const {x,y,z,scale}=blackjackCardSpot(who,i,n);
+    m.userData.at=new THREE.Vector3(x,y,z);m.userData.lane=who;
+    return scale;
+  }
   const setFace = (m, c) => { const f = m.userData.face; f.material.map = f.material.emissiveMap = cardTex(c, low); f.material.needsUpdate = true; m.userData.card = c; };
   T.collect = (delay = 0) => {   // the dealer picks the cards up into the discard rack
     const now = performance.now(), all = [...cards.p, ...cards.d]; cards = { p: [], d: [] }; shown = { player: [], dealer: [] };
@@ -174,17 +189,34 @@ function buildBlackjack(T, low) {
     T.busyUntil = Math.max(T.busyUntil, now + delay + all.length * 40 + 440);
   };
   T.show = (st) => {   // st: { player: [...], dealer: [...] }; null = a face-down hole card
-    const P = st.player || [], D = st.dealer || [];
+    const P=(st.player||[]).slice(0,BJ_VISUAL_LIMIT), D=(st.dealer||[]).slice(0,BJ_VISUAL_LIMIT);
     const sameHand = shown.player.length && P.length >= shown.player.length && P.slice(0, shown.player.length).every((c, i) => String(c) === String(shown.player[i]));
     let t = Math.max(performance.now(), T.busyUntil);
     if (!sameHand && (cards.p.length || cards.d.length)) { T.collect(Math.max(0, t - performance.now())); t += 600; }
     const plan = bjPlan(sameHand ? shown : null, { player: P, dealer: D });
+    // Existing cards slide to their new lane spots, except a card that flips
+    // this turn (its flip animation takes it directly to the new spot).
+    if(sameHand)for(const [who,next] of [['p',P],['d',D]]){
+      for(const [i,m] of cards[who].entries()){
+        if(!m||plan.some(a=>a.who===who&&a.i===i&&a.flip))continue;
+        const r=m.userData.card==null?Math.PI:0, from=m.userData.at?.clone()||m.position.clone();
+        const scale=spot(m,who,i,next.length),to=m.userData.at.clone();
+        if(from.distanceToSquared(to)>1e-6||Math.abs(m.scale.x-scale)>.0001)
+          anims.push({m,from,to,r0:r,r1:r,s0:m.scale.x,s1:scale,t0:t,d:240,lift:.008});
+      }
+    }
     for (const s of plan) {
-      const list = s.who === 'p' ? cards.p : cards.d, c = (s.who === 'p' ? P : D)[s.i];
-      if (s.flip) { const m = list[s.i]; if (!m) continue; setFace(m, c); const at = m.userData.at || m.position; anims.push({ m, from: at.clone(), to: at.clone(), r0: Math.PI, r1: 0, t0: t, d: 360, lift: 0.05 }); t += 420; continue; }
-      const m = free.find(x => !x.visible) || pool.find(x => !x.visible); if (!m) break;
-      setFace(m, c); list[s.i] = m; m.visible = true; m.userData.at = spot(s.who, s.i); m.position.set(BJ.shoe[0] - 0.05, BJ.felt + 0.06, BJ.shoe[1] + 0.08); m.rotation.set(0, 0.3, Math.PI);
-      anims.push({ m, from: m.position.clone(), to: m.userData.at.clone(), r0: Math.PI, r1: c == null ? Math.PI : 0, ry0: 0.3, t0: t, d: 430 }); t += 330;
+      const list=cards[s.who],next=s.who==='p'?P:D,c=next[s.i];
+      if(s.flip){
+        const m=list[s.i];if(!m)continue;setFace(m,c);const from=m.userData.at?.clone()||m.position.clone();
+        const scale=spot(m,s.who,s.i,next.length);
+        anims.push({m,from,to:m.userData.at.clone(),r0:Math.PI,r1:0,s0:m.scale.x,s1:scale,t0:t,d:360,lift:.05});t+=420;continue;
+      }
+      let m=pool.find(x=>!x.visible);
+      if(!m){m=mkCard();pool.push(m);}
+      setFace(m,c);list[s.i]=m;m.visible=true;m.scale.setScalar(spot(m,s.who,s.i,next.length));
+      m.position.set(BJ.shoe[0]-.05,BJ.felt+.06,BJ.shoe[1]+.08);m.rotation.set(0,.3,Math.PI);
+      anims.push({m,from:m.position.clone(),to:m.userData.at.clone(),r0:Math.PI,r1:c==null?Math.PI:0,ry0:.3,t0:t,d:430});t+=330;
     }
     shown = { player: [...P], dealer: [...D] };
     T.busyUntil = Math.max(T.busyUntil, t + 160);
@@ -193,6 +225,7 @@ function buildBlackjack(T, low) {
   T.step = (now) => { chips.step(now);
     for (let i = anims.length - 1; i >= 0; i--) { const a = anims[i]; if (now < a.t0) continue; const k = ease((now - a.t0) / a.d);
       a.m.position.lerpVectors(a.from, a.to, k); a.m.position.y += Math.sin(k * Math.PI) * (a.lift ?? 0.03);
+      if(a.s1!=null)a.m.scale.setScalar(a.s0+(a.s1-a.s0)*k);
       a.m.rotation.z = a.r0 + (a.r1 - a.r0) * Math.min(1, Math.max(0, (now - a.t0) / a.d * 1.15)); a.m.rotation.y = (a.ry0 || 0) * (1 - k);
       if (k >= 1) { anims.splice(i, 1); if (a.hide) a.m.visible = false; } } };
   T.bet = (amount, extra) => chips.place(amount, BJ_SPOT.bet[0] + (extra ? 0.1 : 0), BJ_SPOT.bet[1] - (extra ? 0.02 : 0));
@@ -358,13 +391,56 @@ export function applyFeed(plays, now) {
 }
 
 // ---------- the table view (camera over the real table; taps on the table = the main button) ----------
+// Keep the actual table in the viewport area not occupied by the companion
+// controls. This is a lens shift + optional widening, not a teleport or a new
+// camera. Save and restore any previous projection on exit.
+function blackjackLens(T,cam,canvas,panel){
+ if(!panel)return {fit(){},dispose(){}};
+ const zoom=cam.zoom, saved=cam.view?{...cam.view}:null, v=new THREE.Vector3();
+ let bounds=null;
+ const measure=()=>{
+  const screen=canvas.getBoundingClientRect(),hud=panel.getBoundingClientRect();
+  if(screen.width<1||screen.height<1||!hud.width)return;
+  const W=screen.width,H=screen.height,side=screen.width>=screen.height;
+  const x1=(side?hud.left-screen.left:W)-12,y1=(side?H:hud.top-screen.top)-12;
+  if(x1<96||y1<96)return;
+  bounds={W,H,l:12,r:x1,t:12,b:y1};
+ };
+ const obs=typeof ResizeObserver!=='undefined'?new ResizeObserver(measure):null;
+ obs?.observe(panel);obs?.observe(canvas);addEventListener('resize',measure);measure();
+ function fit(){
+  if(!bounds)measure();if(!bounds)return;
+  const {W,H,l,r,t,b}=bounds;
+  cam.zoom=zoom;cam.view=null;cam.updateProjectionMatrix();cam.updateMatrixWorld();
+  T.group.updateWorldMatrix(true,false);
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  // Bounds cover the card lanes plus headroom for dealer draws and chips,
+  // without wasting portrait width on the unused side seats.
+  for(const x of [-.69,.69])for(const z of [.23,.95]){
+    v.set(x,BJ.felt+.025,z);T.group.localToWorld(v);v.project(cam);
+    if(!Number.isFinite(v.x)||!Number.isFinite(v.y)||v.z>1||v.z< -1)return;
+    minX=Math.min(minX,v.x);maxX=Math.max(maxX,v.x);
+    minY=Math.min(minY,v.y);maxY=Math.max(maxY,v.y);
+  }
+  const width=(r-l)/W*2,height=(b-t)/H*2;
+  const scale=Math.min(1,width/Math.max(.05,maxX-minX),height/Math.max(.05,maxY-minY));
+  const x=(l+r)/W-1-(minX+maxX)*scale/2;
+  const y=1-(t+b)/H-(minY+maxY)*scale/2;
+  cam.zoom=zoom*scale;
+  cam.view={enabled:true,fullWidth:W,fullHeight:H,width:W,height:H,offsetX:-x*W/2,offsetY:y*H/2};
+  cam.updateProjectionMatrix();
+ }
+ return {fit,dispose(){obs?.disconnect();removeEventListener('resize',measure);cam.zoom=zoom;cam.view=saved;cam.updateProjectionMatrix();}};
+}
 export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
   try { globalThis.__ensureCasinoTables?.(); } catch {}   // [v659]
   const T = TABLES.get(id), cam = tableView?.camera, W = tableView?.walker?.w, canvas = tableView?.canvas; if (!T || !cam || !W || !canvas) return null;
+  const lens=T.game==='blackjack'?blackjackLens(T,cam,canvas,tableView.panel):null;
   // First person stays at the physical station. Only the HUD can submit a play.
   if (tableView.worldEye) {
     let active=true;
-    const originalZoom=cam.zoom;
+    const originalZoom=cam.zoom,priorLens=W.casinoLens;
+    if(lens)W.casinoLens=lens.fit;
     const fitSlotWindow=()=>{
       if(T.game!=='slots')return;
       // Widen the lens on portrait phones without moving the player's eyes
@@ -380,6 +456,7 @@ export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
     return {table:T,exit(){
       if(!active)return;active=false;
       if(T.game==='slots'){removeEventListener('resize',fitSlotWindow);cam.zoom=originalZoom;cam.updateProjectionMatrix();}
+      if(lens){if(W.casinoLens===lens.fit)W.casinoLens=priorLens;lens.dispose();}
       T.setView(false);tableView.lock?.(false);document.body.classList.remove('pfp-seated');
     }};
 
@@ -398,7 +475,7 @@ export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
     dummy.position.copy(pos); dummy.up.set(0, 1, 0); dummy.lookAt(tgt);
   };
   W.camHook = (dt) => { if (!alive) return; goal(); const k = 1 - Math.exp(-Math.min(0.1, dt || 0.016) * 5); cam.position.lerp(pos, k); cam.quaternion.slerp(dummy.quaternion, k);
-    if (W.joy) { W.joy.on = false; W.joy.x = 0; W.joy.y = 0; } if (W.keys) for (const c in W.keys) W.keys[c] = false; };
+    lens?.fit();if (W.joy) { W.joy.on = false; W.joy.x = 0; W.joy.y = 0; } if (W.keys) for (const c in W.keys) W.keys[c] = false; };
   tableView.lock?.(true); T.setView(true); document.body.classList.add('pfp-seated');
   const body = W.body && W.body.isObject3D ? W.body : null, bodyVis = body ? body.visible : true; if (body) body.visible = false;   // [v669] your own pirate stood between the camera and the felt
   let down = null; const own = (e) => e.target === canvas;
@@ -409,5 +486,5 @@ export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
   const stop = (e) => { if (own(e)) e.stopImmediatePropagation(); };
   const ev = [['pointerdown', onDown], ['pointerup', onUp], ['pointermove', stop], ['mousedown', stop], ['mouseup', stop], ['click', stop], ['touchstart', stop], ['touchend', stop], ['wheel', stop], ['contextmenu', stop]];
   for (const [n, fn] of ev) addEventListener(n, fn, { capture: true, passive: false });
-  return { table: T, exit() { if (!alive) return; alive = false; for (const [n, fn] of ev) removeEventListener(n, fn, { capture: true }); W.camHook = prev; if (body) body.visible = bodyVis; document.body.classList.remove('pfp-seated'); T.setView(false); tableView.lock?.(false); } };
+  return { table: T, exit() { if (!alive) return; alive = false; for (const [n, fn] of ev) removeEventListener(n, fn, { capture: true }); W.camHook = prev;lens?.dispose(); if (body) body.visible = bodyVis; document.body.classList.remove('pfp-seated'); T.setView(false); tableView.lock?.(false); } };
 }

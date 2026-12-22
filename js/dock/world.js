@@ -397,6 +397,10 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     // Authored wreck floors remain solid. Never change
     // the ocean wave or its sailing collisions/safe boundaries.
     return Math.max(d ?? -Infinity, g, wrecks?.floor(fx, fz) ?? -Infinity); }
+  function stairContact(x,z,floor) {
+    const tread=foot.batteryTreadAt(...toF(x,z));
+    return tread !== null && Math.abs(tread-floor)<.001;
+  }
   // Use the same diminishing swell across both sides of the river/sea tag.
   // Unbound legacy water retains its own fallback. Collision stays on the still bed.
   function water(x, z) { const stack = stacks.water(x, z); if (stack !== undefined) return stack; if (lighthouse?.surface(x, z, lhLayer)) return null; if (activeDeck(x, z) !== null || !foot.waterAt) return null; const [fx, fz] = toF(x, z), s = foot.waterAt(fx, fz);
@@ -598,7 +602,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;
     },
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, water, canoeHydro, current, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, stairContact, water, canoeHydro, current, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
 }
 
 // Extend the lazy bootstrap only around active neighborhoods, not across the island.

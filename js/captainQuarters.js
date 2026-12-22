@@ -16,12 +16,12 @@ function releaseCabin(cabin){
   if(--cabin.refs===0)for(const geometry of cabin.geometries)geometry.dispose();
 }
 
-export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,holdWidth,aft,split}){
+export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,holdWidth,holdShell,aft,split}){
   const base=deckY(aft), L=split-aft, H=route.lower.top-base;
   const B=wallAt(split)+.09,W=B-.20;
   const {door}=route;
-  const key=[!!lite,base,aft,L,H,B,door.z,door.y,door.height].join('|');
-  const room=route.room={z:aft, floor:base, length:L, half:W, height:H, windows:[], aisle:1.1, holdWidth};
+  const key=[!!lite,base,aft,L,H,B,door.z,door.y,door.height,holdShell?.start,holdShell?.end].join('|');
+  const room=route.room={z:aft, floor:base, length:L, half:W, height:H, windows:[], aisle:1.1, holdWidth, holdShell, deckY};
   route.plan=quartersPlan(route);
   let cabin=cabins.get(key);
   if(cabin)cabins.delete(key);

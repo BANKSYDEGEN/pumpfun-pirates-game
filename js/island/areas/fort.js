@@ -3,15 +3,15 @@ import { masonry, pirateSkull } from '../crownStair.js';
 import { formatGoldAmount } from '../../goldFormat.js';
 // [island-rework] HILLTOP FORT walk-in (BANKSY 2:46 PM "the inaccessible castle at top of hill"; 5:33 PM "fix those 3 first").
 // [v252] BANKSY 8:28 PM "redo the castle": plaza-shop quality keep / gatehouse / walls / towers / courtyard (concept B3_fort.jpg);
-//        fort spyglass = arena spectate (same as the mole spyglass). Plan: PLAN.md §1c
+//        fort spyglass = local optical lookout. Plan: PLAN.md §1c
 // Was: foot.js built CO.FORT (lx 46, lz -232 = foot (-408, -44), knoll top y 36) as one solid 27 x 27 collider: no door, no path, a 1.6:1 knoll.
 // Now (this module replaces that block; foot.js skips it while FORT_WALKIN):
 //   - THE FORT STAIR from the town gate: leg 1 north along x -434 (y 20 -> 31), a landing, leg 2 east (31 -> 36) through the
 //     GATEHOUSE arch in the west wall (portcullis up), stone parapets both sides (colliders), masonry down to the ground
 //   - the COURTYARD: a flat 22.8 x 22.8 yard at y 36 (terrain pad), the well, crates, the training dummy, the flag mast (RAISE THE COLOURS)
-//   - the KEEP (roofless WAR ROOM, door on the west face): the map table (E: reads your treasure map / the fort chronicle)
+//   - the KEEP (roofless stair hall, door on the west face): the map table (E: reads your treasure map / the fort chronicle)
 //   - RAMPARTS: a stair up the inside of the north wall to the wall-walk (y 42) round all four walls + the four corner towers,
-//     outer parapets (colliders), the 4 cannons on the south wall, the SPYGLASS on the NE tower
+//     outer parapets (colliders), the sea-facing rampart battery, the SPYGLASS on the NE tower
 // Deck axes (foot.js areaDeckAt): yaw 0 = hw across x, hl along z; yaw PI/2 = hw across z, hl along x.
 // Walls / towers / keep are WALK DECKS at their top height, not colliders: from the yard or the knoll they are > 0.6 m up, so the
 // walker can't step into them (same rule as any deck), and the wall-walk on top is the same deck. Only the outer parapet strips
@@ -33,17 +33,19 @@ export const UPPER = Object.freeze({
   linkN: -36.18, linkE: -398.02, top: 45.40,
 });
 const U = UPPER;
+// Keep stair rises straight through the previous war-room footprint. Decks
+// and stone treads share the same riser profile and never overlap its well.
+export const GRAND = Object.freeze({ x0:-408.79,x1:-401.34,z0:-45.60,z1:-42.40,n:29 });
+const G=GRAND;
 export const galleryFloor = [
-  ['west', U.x0+U.wall,U.hx0, U.z0+U.wall,U.z1-U.wall],
-  ['east', U.hx1,U.x1-U.wall, U.z0+U.wall,U.z1-U.wall],
-  ['south', U.hx0,U.hx1, U.z0+U.wall,U.hz0],
-  ['north', U.hx0,U.hx1, U.hz1,U.z1-U.wall],
+  ['south', U.x0+U.wall, G.x1, U.z0+U.wall, G.z0],
+  ['north', U.x0+U.wall, G.x1, G.z1, U.z1-U.wall],
+  ['head_landing', G.x1,U.x1-U.wall, U.z0+U.wall,U.z1-U.wall],
   ['north_walk', U.nx0,U.nx1, U.z1-U.wall-.13,U.linkN],
   ['east_walk', U.x1-U.wall-.13,U.linkE, U.ez0,U.ez1],
 ];
 export const galleryRails = [
-  [U.hx0,U.hx1,U.hz0-.12,U.hz0+.12], [U.hx0,U.hx1,U.hz1-.12,U.hz1+.12],
-  [U.hx0-.12,U.hx0+.12,U.hz0,U.hz1], [U.hx1-.12,U.hx1+.12,U.hz0,U.hz1],
+  [G.x0,G.x1-.09,G.z0-.12,G.z0+.03], [G.x0,G.x1-.09,G.z1-.03,G.z1+.12],
   [U.nx0-.12,U.nx0+.12,U.z1,U.linkN], [U.nx1-.12,U.nx1+.12,U.z1,U.linkN],
   [U.x1,U.linkE,U.ez0-.12,U.ez0+.12], [U.x1,U.linkE,U.ez1-.12,U.ez1+.12],
 ];
@@ -59,8 +61,8 @@ export const galleryWalls = [
 const cameraSolids = [
   ...galleryWalls,
   [U.x0,U.x1,U.z0,U.z0+U.wall,35,U.top],
-  [U.x0,U.x0+U.wall,U.z0,-45.3,35,U.top], [U.x0,U.x0+U.wall,-42.7,U.z1,35,U.top],
-  [U.x0,U.x0+U.wall,-45.3,-42.7,39.98,U.top],
+  [U.x0,U.x0+U.wall,U.z0,-45.65,35,U.top], [U.x0,U.x0+U.wall,-42.35,U.z1,35,U.top],
+  [U.x0,U.x0+U.wall,-45.65,-42.35,39.98,U.top],
   ...galleryFloor.map(([,a,b,c,d])=>[a,b,c,d,U.y-.32,U.y]),
   ...galleryRails.map(([a,b,c,d])=>[a,b,c,d,U.y,U.y+1.02]),
 ];
@@ -84,16 +86,23 @@ export function fortCameraFraction(x,y,z, bx,by,bz) {
 }
 
 export const FORT_WALKIN = true;
-export const FORT = { x: -408, z: -44, y: 36, half: 13, wall: 1.6, wallTop: 42, gateHW: 2.0, keep: { x: -404.6, z: -44, half: 5, wall: 0.8, h: 9, doorHW: 1.3 } }; // [fort-upper] keep nudged west so east wall-walk clears SE turret
+export const FORT = { x: -408, z: -44, y: 36, half: 13, wall: 1.6, wallTop: 42, gateHW: 2.0, keep: { x: -404.6, z: -44, half: 5, wall: 0.8, h: 9, doorHW: 1.65 } }; // [fort-upper] keep nudged west so east wall-walk clears SE turret
 const F = FORT, X0 = F.x - F.half, X1 = F.x + F.half, Z0 = F.z - F.half, Z1 = F.z + F.half, WT = F.wallTop;
 // Begin the uphill flight at the end of hillRound.CASTLE. The old 0.4 m
 // overlap put a raised tread across the side entrance from the Coliseum.
 const LEG1 = { x: -434, z0: COLISEUM_ON ? -63.6 : -72, z1: -46.5, hw: 2.0, y1: 31 }, LAND = { x: -434, z: -44, hw: 2.5 }, LEG2 = { z: -44, x0: -431.5, x1: X0 + 2.5, hw: F.gateHW }; // runs on through the gate arch onto the yard (covers the cut edge)
+// Four west-wall embrasures, paired between the merlons either side of the gate.
+export const FORT_BATTERY = Object.freeze([-5.72,5.72,-8.32,8.32].map((dz,k)=>Object.freeze({
+  i: 6+k, x: X0+1.03, z: F.z+dz, y: WT, sx: X0+2.30, sz: F.z+dz,
+  rest: -Math.PI/2, roof: true,
+})));
+const WEST_GALLERY={x0:X0+2.63,x1:X0+4.26,z0:F.z-10.1,z1:F.z+10.1};
+const grandTop=i=>F.y+(WT-F.y)*(i+1)/G.n;
 const RAMP = 1.5;                                                              // [fort-upper] WW = wall+RAMP = 3.1 m generous walkway
 const NSTAIR = { z: Z1 - (F.wall + RAMP) - 1.1 - 0.05, x0: -416, x1: -404, hw: 1.1, treads: 32 };
 const stairTop = i => F.y + (WT - F.y) * (i + 1) / NSTAIR.treads; // [fort-upper] z=-35.25 alongside hz1=-34.1; top tread reaches WT
-const SPY = { x: X1 + 0.3, z: Z1 + 0.3 }, TABLE = { x: F.keep.x, z: F.keep.z }, MAST = { x: F.x - 6, z: F.z - 6 }; // [fort-upper] spyglass centred on NE bastion
-const GOLD_D = 0xd4a355, TRIM = 0xf6e5bd, ROOF = 0x9a3a2a, ROOF_D = 0x7a2a1a, RED_B = 0x9b2335, PARCH = 0xe8d6a8;
+const SPY = { x: X1 + 0.3, z: Z1 + 0.3 }, CHART = { x: U.x0-.23, z: -41.15 }, MAST = { x: F.x - 6, z: F.z - 6 }; // [fort-upper] spyglass centred on NE bastion
+const GOLD_D = 0xd4a355, TRIM = 0xf6e5bd, ROOF = 0x9a3a2a, ROOF_D = 0x7a2a1a, RED_B = 0x9b2335;
 // Original authored Breakwater Fort family: ashlar, salt-pale coping, weathered
 // blue slate, dark oak and muted copper. Shapes use the existing island atlas/batch.
 const KEEP_WARM = 0xd1c2a5, FOOT_STONE = 0x93846e, SALT_EDGE = 0xe5d6b8;
@@ -373,20 +382,10 @@ function citadel(k,low,H){
     strip(facade,-1.36,1.36,5.14,5.57,.056,blue);
     strip(facade,-1.36,1.36,5.57,5.64,.061,gold);
     lancet((u,v,d)=>facade(u,v+6.08,d),.46,1.17);
-    if(!low){
-      // Joined brass corners on the chart cabinets and compass tapestry.
-      const inside=face(K.x+.92,F.y+2.53,K.z+side*(K.half-K.wall-.092),-side*Math.PI/2);
-      bezel(inside,.613);
-      for(const u of [-1.39,1.39])strip(inside,u-.043,u+.043,-.74,.74,.018,gold);
-    }
   }
-  const wood=F.y+.109;
-  top(K.x-3.82,K.x+3.82,K.z-2.59,K.z+2.59,wood,ink,0);
-  for(const side of [-1,1]){
-    top(K.x-3.8,K.x+3.8,K.z+side*2.46-.032,K.z+side*2.46+.032,wood+.006,gold,0);
-    top(K.x+side*3.65-.032,K.x+side*3.65+.032,K.z-2.48,K.z+2.48,wood+.006,gold,0);
-  }
-  rose(K.x-2.66,K.z,wood+.009,.765);
+  const chart=face(CHART.x-.156,F.y+1.56,CHART.z,Math.PI);
+  strip(chart,-.61,.61,-.43,-.38,.014,blue);
+  strip(chart,-.61,.61,.37,.42,.014,gold);
   a.flush();
 }
 
@@ -582,7 +581,13 @@ export default {
       // blocked the north-hug lane (z≈-34.4) — Attachment 1 stuck ~2-3 treads from the top when hugging the north wall.
       // NSTAIR sits fully in the courtyard south of fort_wall_n; no north fall-off collider needed.
       h.addBox(cx, NSTAIR.z - (NSTAIR.hw + 0.35), len, 0.4, 0); }
-    // Keep wall caps, protected lower War Room, and layered gallery above it.
+    // The west battery keeps its original parapet, and gains a sheltered inner
+    // bypass and turning room. Leave both ends open to the round corner walks.
+    const w=WEST_GALLERY;
+    h.addDeck({id:'fort_battery_pass',x:(w.x0+w.x1)/2,z:F.z,hw:(w.x1-w.x0)/2,hl:(w.z1-w.z0)/2,y:WT,minLayer:WT-.57});
+    h.addBox(w.x1-.10,F.z,.22,w.z1-w.z0-1.15,0,{y0:WT,y1:WT+1.03});
+    h.addDeck({id:'fort_grand_stair',x:(G.x0+G.x1)/2,z:(G.z0+G.z1)/2,hw:(G.z1-G.z0)/2,hl:(G.x1-G.x0)/2,yaw:Math.PI/2,y:F.y,ya:F.y,yb:WT,prof:Array.from({length:G.n},(_,i)=>grandTop(i))});
+    // Keep wall caps, the ascent, and its layered gallery.
     const K = F.keep, kw = K.wall, kt = F.y + K.h;
     const rectDeck = (id,a,b,c,d,y,minLayer) => h.addDeck({ id, x:(a+b)/2, z:(c+d)/2, hw:(b-a)/2, hl:(d-c)/2, yaw:0, y, minLayer });
     // The two new thresholds must not inherit the old keep-wall-top collision floor.
@@ -602,20 +607,20 @@ export default {
     band(U.nx1,-399.1,landEdge-.12,landEdge+.12,WT,WT+1.02);
     h.addDeck({ id: 'fort_keep_s', x: K.x, z: K.z - K.half + kw / 2, hw: K.half, hl: kw / 2, yaw: 0, y: kt });
     const kg = (K.half * 2 - K.doorHW * 2) / 2; for (const s of [-1, 1]) h.addDeck({ id: 'fort_keep_w' + s, x: K.x - K.half + kw / 2, z: K.z + s * (K.doorHW + kg / 2), hw: kw / 2, hl: kg / 2, yaw: 0, y: kt });
-    // props: well, table, mast, dummy, crates, cannons (on the south wall-walk, outer side)
-    h.addCirc(F.x - 4, F.z + 6, 1.5); h.addCirc(TABLE.x, TABLE.z, 1.4); h.addCirc(MAST.x, MAST.z, 0.4); h.addCirc(F.x - 9, F.z - 8, 0.5);
-    for (let i = 0; i < 4; i++) h.addCirc(F.x - 6 + i * 4, Z0 + 0.55, 0.45); // [fort-upper] outer south rim; clear walk on inner half of WW
+    // props: well, table, mast, dummy, crates and west rampart carriages
+    h.addCirc(F.x - 4, F.z + 6, 1.5); h.addCirc(MAST.x, MAST.z, 0.4); h.addCirc(F.x - 9, F.z - 8, 0.5);
+    for (const g of FORT_BATTERY) h.addBox(g.x,g.z,1.25,1.31,0,{y0:WT,y1:WT+1.54}); // outer lane only
     h.addBox(F.x + 2.3, F.z - 8.7, 4.0, 2.6, 0);                                               // crates
     // [fort-upper] gatehouse flanking towers proud WEST of the curtain (clear of wall-walk + LEG2)
     for (const s of [-1, 1]) { const gx = X0 - 1.9, gz = F.z + s * (F.gateHW + 1.55);
       h.addBox(gx, gz, 3.0, 2.8, 0);
       h.addDeck({ id: 'fort_gatetower_' + s, x: gx, z: gz, hw: 1.5, hl: 1.4, yaw: 0, y: WT + 4.45 }); }
     h.poi('fort', 'Hilltop Fort', F.x, F.z, { clear: 22 }); h.poi('fort_stair', 'Fort stair', LEG1.x, (LEG1.z0 + LEG1.z1) / 2, { clear: 6 });
-    h.INTERACT.push({ id: 'fort_table', area: 'hilltop_fort', x: TABLE.x - 2.2, z: TABLE.z, r: 2.4, label: 'E · WAR-ROOM MAP TABLE' });
+    h.INTERACT.push({ id: 'fort_table', area: 'hilltop_fort', x: CHART.x-.8, z: CHART.z, r: 1.5, label: 'E · COURTYARD CHART' });
     h.INTERACT.push({ id: 'fort_flag', area: 'hilltop_fort', x: MAST.x + 1.2, z: MAST.z, r: 2.4, label: 'E · RAISE THE COLOURS' });
-    // [fort-upper] spacious NE spectate bastion — spyglass centred, large pad + interact
+    // [fort-upper] spacious NE lookout bastion — spyglass centred, large pad + interact
     h.addDeck({ id: 'fort_spy_pad', x: SPY.x, z: SPY.z, r: 2.6, y: WT });
-    h.INTERACT.push({ id: 'fort_spyglass', area: 'hilltop_fort', x: SPY.x, z: SPY.z, r: 2.6, label: 'E · SPYGLASS · SPECTATE' });
+    h.INTERACT.push({ id: 'fort_spyglass', area: 'hilltop_fort', x: SPY.x, z: SPY.z, r: 2.6, y: WT, yReach: 1.05, scopeFloor: WT, scopeZ: -0.95, scopeEye: 1.55, scopeYaw: Math.PI, scopePitch: -0.15, label: 'E · USE SPYGLASS' });
   },
   buildFar: buildFortFar,
   farShowFloor: 300, // [harbor-skyline] keep this one very cheap proxy readable on Phone Auto
@@ -697,11 +702,31 @@ export default {
     // bridging slab across the west gate at walk height (arch below stays open; soffit ~40.7)
     W(k, box(wd, walkH + 0.55, F.gateHW * 2 + 0.5), 0xd5c5a7, M(X0 + wd / 2, WT - walkH / 2 - 0.1, F.z), false);
     // outer parapet + merlons stop short of all 4 corner towers
-    const para = (x, z, w, d) => { W(k, box(w, 1.25, d), 0xb3a186, M(x, WT + 0.62, z)); };
+    const para = (x, z, w, d, h = 1.25) => { W(k, box(w, h, d), 0xb3a186, M(x, WT + h/2 - .005, z)); };
     para(F.x, Z1 - 0.28, paraSpan, 0.55); para(F.x, Z0 + 0.28, paraSpan, 0.55);
     para(X1 - 0.28, F.z, 0.55, paraSpan);
     // [v304] west outer parapet + TRIM + arrow slits SPLIT around the gate — never float bars across the arch (Attachment 2)
-    for (const s of [-1, 1]) para(X0 + 0.28, F.z + s * (F.gateHW + gs / 2), 0.55, gs);
+    for (const s of [-1,1]){
+      let cursor=F.z+s*F.gateHW;const finish=F.z+s*(F.gateHW+gs);
+      for(const g of FORT_BATTERY.filter(g=>Math.sign(g.z-F.z)===s)){
+        const a=g.z-s*.70,b=g.z+s*.70;
+        para(X0+.28,(cursor+a)/2,.55,Math.abs(a-cursor));
+        para(X0+.28,g.z,.55,1.4,.76);cursor=b;
+      }
+      para(X0+.28,(cursor+finish)/2,.55,Math.abs(finish-cursor));
+    }
+    { const w=WEST_GALLERY,len=w.z1-w.z0,oldInner=X0+F.wall+RAMP,x=(oldInner+w.x1)/2;
+      // Physical decks overlap for stable feet; art meets at the exact existing edge.
+      art(k,box(w.x1-oldInner,.32,len),KEEP_WARM,M(x,WT-.16,F.z),A.ashlar);
+      art(k,box(.22,.23,len-1.15),FOOT_STONE,M(w.x1-.10,WT+.113,F.z),A.ashlar);
+      art(k,box(.25,.11,len-1.15),SALT_EDGE,M(w.x1-.10,WT+.994,F.z),A.trim);
+      for(let i=0,n=hi?23:11;i<n;i++){
+        const z=w.z0+.58+(len-1.16)*(i+.5)/n;
+        art(k,box(.116,.80,.116),COPPER,M(w.x1-.10,WT+.56,z),A.iron);
+      }
+      for(const z of [F.z-8,F.z-4,F.z+4,F.z+8])
+        art(k,box(1.65,.42,.31),FOOT_STONE,M(x,WT-.5,z,0,0,-.28),A.ashlar);
+    }
     // horizontal banding + arrow slots (outer faces); west uses gs strips either side of the gate
     for (const yy of [Y + 1.6, Y + 3.8]) {
       W(k, box(paraSpan + 0.08, 0.22, 0.18), TRIM, M(F.x, yy, Z1 + 0.05), false); W(k, box(paraSpan + 0.08, 0.22, 0.18), TRIM, M(F.x, yy, Z0 - 0.05), false);
@@ -910,7 +935,7 @@ export default {
         W(k, box(0.7, WT - Y - 0.15, ld), 0xb3a186, M(sx1 - 0.25, (WT + Y) / 2 - 0.05, lz), false); } // east face
     }
     yield;
-    // the keep: taller dress, quoins, windows, WAR ROOM door, beams, map table, corner lookout turret (concept round tower)
+    // the keep: taller dress, quoins, windows, stair-hall doorway, landings, corner lookout turret (concept round tower)
     { const K = F.keep, kw = K.wall, kt = Y + K.h, kg = (K.half * 2 - K.doorHW * 2) / 2;
       const solid = (a,b,c,d,bot,top,col,mat=A.ashlar) => art(k,box(b-a,top-bot,d-c),col,M((a+b)/2,(top+bot)/2,(c+d)/2),mat);
       for(const [a,b,c,d,bot,top] of galleryWalls)solid(a,b,c,d,bot,top,KEEP_WARM);
@@ -960,8 +985,8 @@ export default {
       // [hilltop] BANKSY 10:11 PM "the door has been closed": the frame was one solid 3.3 m board across the doorway; now two jambs + a lintel, the doorway open
       for (const s of [-1, 1]) W(k, box(0.3, 4.0, 0.32), C.WOOD_D, M(K.x - K.half - 0.08, Y + 2.0, K.z + s * (K.doorHW + 0.12)), false);
       W(k, box(0.3, 0.34, K.doorHW * 2 + 0.7), C.WOOD_D, M(K.x - K.half - 0.08, Y + 4.05, K.z), false);
-      for (const s of [-1, 1]) { W(k, box(0.16, 2.9, 1.15), C.WOOD, M(K.x - K.half + 0.55, Y + 1.45, K.z + s * 1.35), false); for (const yy of [0.6, 1.45, 2.3]) W(k, box(0.2, 0.12, 1.2), C.IRON, M(K.x - K.half + 0.55, Y + yy, K.z + s * 1.35), false); }
-      // WAR ROOM board over the raised door
+      for (const s of [-1, 1]) { W(k, box(0.16, 2.9, 1.15), C.WOOD, M(K.x - K.half + 0.55, Y + 1.45, K.z + s * 2.23), false); for (const yy of [0.6, 1.45, 2.3]) W(k, box(0.2, 0.12, 1.2), C.IRON, M(K.x - K.half + 0.55, Y + yy, K.z + s * 2.23), false); }
+      // Ramparts wayfinding over the raised door
       W(k, box(0.12, 0.7, 2.6), C.WOOD_D, M(K.x - K.half - 0.2, Y + 5.0, K.z)); W(k, box(0.14, 0.1, 2.7), C.GOLD, M(K.x - K.half - 0.18, Y + 5.4, K.z), false);
       signs.push([2.4, 0.5, new THREE.Matrix4().compose(new THREE.Vector3(K.x - K.half - 0.28, Y + 5.0, K.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2), new THREE.Vector3(1, 1, 1)), 'war']);
       // The same Jolly Roger as the mast, carried above the war room door.
@@ -976,41 +1001,27 @@ export default {
       // The former fake crossbeams cut the new passage at head height; the open lightwell keeps the roofline unchanged.
       for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { W(k, box(0.85, 0.95, 0.85), 0xd5c5a7, M(K.x + s * (K.half - 0.4), kt + 1.0, K.z - K.half + 0.8 + i * 2.8), false); W(k, box(0.95, 0.14, 0.95), TRIM, M(K.x + s * (K.half - 0.4), kt + 1.55, K.z - K.half + 0.8 + i * 2.8), false); }
       yield;
-      // floor planks inside the war room
-      W(k, box(K.half * 2 - 1.6, 0.08, K.half * 2 - 1.6), C.WOOD, M(K.x, Y + 0.06, K.z), false);
-      // map table: chunky trestles, the chart, a dagger + compass + ink + candle
-      W(k, box(2.8, 0.2, 1.85), C.WOOD, M(TABLE.x, Y + 1.02, TABLE.z)); for (const s of [-1, 1]) W(k, box(0.22, 0.98, 1.5), C.WOOD_D, M(TABLE.x + s * 1.05, Y + 0.5, TABLE.z), false);
-      W(k, box(2.35, 0.03, 1.5), PARCH, M(TABLE.x, Y + 1.14, TABLE.z), false); W(k, box(0.45, 0.04, 0.07), C.RED, M(TABLE.x + 0.45, Y + 1.17, TABLE.z + 0.25, 0.7), false); W(k, box(0.07, 0.04, 0.45), C.RED, M(TABLE.x + 0.45, Y + 1.17, TABLE.z + 0.25, 0.7), false);
-      W(k, cyl(0.16, 0.16, 0.05, 10), C.GOLD, M(TABLE.x - 0.7, Y + 1.16, TABLE.z - 0.35), false); W(k, cyl(0.06, 0.08, 0.12, 8), C.IRON, M(TABLE.x + 0.9, Y + 1.18, TABLE.z - 0.45), false); W(k, cyl(0.03, 0.03, 0.18, 5), C.WHITE, M(TABLE.x + 0.9, Y + 1.32, TABLE.z - 0.45), false); W(k, ball(0.05, 6, 4), 0xffd27a, M(TABLE.x + 0.9, Y + 1.42, TABLE.z - 0.45), false);
-      W(k, box(0.55, 1.25, 0.45), C.WOOD_D, M(K.x + 2.8, Y + 0.62, K.z + 3.2)); W(k, box(0.75, 0.08, 0.55), PARCH, M(K.x + 2.8, Y + 1.3, K.z + 3.2, 0, 0.3), false);
-      k.detail('fort_war_room_chart_suite',()=>{
-        const tx=TABLE.x,tz=TABLE.z,y=Y+1.107;
-        art(k,box(2.62,.065,1.59),OAK,M(tx,y-.045,tz),A.wood);
-        for(const s of [-1,1]){
-          art(k,box(.14,.34,1.41),COPPER,M(tx+s*1.24,Y+.90,tz),A.iron);
-          art(k,box(2.54,.042,.053),COPPER,M(tx,y+.015,tz+s*.76),A.iron);
+      // Grand stair: real stone treads, dressed nosings, start piers and
+      // bronze rail. Keep the old map hint as a flush courtyard chart.
+      art(k,box(K.half*2-1.6,.12,K.half*2-1.6),FOOT_STONE,M(K.x,Y-.058,K.z),A.ashlar);
+      const tread=(G.x1-G.x0)/G.n,w=G.z1-G.z0,cz=(G.z0+G.z1)/2;
+      for(let i=0;i<G.n;i++){
+        const x=G.x0+(i+.5)*tread,y=grandTop(i);
+        art(k,box(tread+.009,y-Y,w),QUAY_TILE[i%4],M(x,(y+Y)/2,cz),A.ashlar);
+        art(k,box(.073,.047,w+.016),SALT_EDGE,M(x-tread*.5+.035,y-.027,cz),A.trim);
+        if(hi)for(const side of [-1,1])art(k,box(tread-.016,.01,.095),GOLD_D,M(x,y+.006,cz+side*(w*.5-.38)),A.trim);
+      }
+      for(const side of [-1,1]){
+        const z=cz+side*(w*.5+.07),x0=G.x0+.25,x1=G.x1-.23,a=Y+1.04,b=WT+.86;
+        art(k,box(Math.hypot(x1-x0,b-a),.115,.16),SALT_EDGE,M((x0+x1)/2,(a+b)/2,z,0,0,Math.atan2(b-a,x1-x0)),A.trim);
+        for(let i=0,n=hi?12:7;i<=n;i++){
+          const t=i/n,x=x0+(x1-x0)*t,y=a+(b-a)*t;
+          art(k,box(i===0?.34:.112,.86,i===0?.34:.112),i===0?FOOT_STONE:COPPER,M(x,y-.43,z),i===0?A.ashlar:A.iron);
         }
-        art(k,box(1.60,.047,1.02),0xc4b38c,M(tx-.07,y+.049,tz),0);
-        const contours=[[[-.65,-.3],[-.33,-.42],[.07,-.26],[.20,-.05],[.09,.26],[-.28,.36],[-.57,.12]],
-                        [[.30,.1],[.55,.09],[.67,.22],[.48,.41],[.25,.35]]];
-        for(const poly of contours)for(let i=0;i<poly.length;i++){
-          const a=poly[i],b=poly[(i+1)%poly.length],dx=b[0]-a[0],dz=b[1]-a[1];
-          art(k,box(Math.hypot(dx,dz),.009,.016),0x57727b,M(tx+(a[0]+b[0])/2,y+.081,tz+(a[1]+b[1])/2,-Math.atan2(dz,dx)),0);
-        }
-        compass(k,tx+.47,y+.083,tz-.24,.17,0);
-        // Fabric charts recessed into the existing walls and end joinery, not new room furniture colliders.
-        for(const s of [-1,1]){
-          const z=K.z+s*(K.half-kw-.035);
-          art(k,box(3.0,1.70,.084),OX,M(K.x+.92,Y+2.53,z),A.cloth);
-          art(k,box(3.18,.105,.12),COPPER,M(K.x+.92,Y+3.41,z),A.iron);
-          art(k,box(3.12,.074,.12),SALT_EDGE,M(K.x+.92,Y+1.69,z),A.trim);
-        }
-        art(k,box(.16,1.72,3.87),OAK,M(K.x+K.half-kw-.10,Y+1.25,K.z),A.wood);
-        for(const z of [-1.38,0,1.38])
-          art(k,box(.18,.12,.89),COPPER,M(K.x+K.half-kw-.21,Y+1.52,K.z+z),A.iron);
-        compass(k,K.x-2.83,Y+.105,K.z,.67,A.trim);
-      });
-      yield;
+      }
+      art(k,box(.19,1.13,1.52),OAK,M(CHART.x,Y+1.57,CHART.z),A.wood);
+      art(k,box(.045,.91,1.29),0xc8b58c,M(CHART.x-.113,Y+1.57,CHART.z),0);
+      for(const dz of [-.39,0,.39])art(k,box(.017,.018,.27),OX,M(CHART.x-.144,Y+1.6+dz*.45,CHART.z+dz,0,0,dz*.6),A.trim);
       // wall banners inside + lanterns
       for (const [dx, dz] of [[-3.6, 3.4], [-3.6, -3.4], [3.4, 3.4], [3.4, -3.4]]) { W(k, cyl(0.05, 0.05, 1.5, 4), C.IRON, M(K.x + dx, Y + 2.5, K.z + dz), false); W(k, box(0.32, 0.42, 0.32), 0xffd27a, M(K.x + dx, Y + 3.35, K.z + dz), false); }
       if (hi) { W(k, box(0.06, 2.2, 1.1), C.RED, M(K.x + 0.2, Y + 4.5, K.z + K.half - 0.5), false); W(k, box(0.06, 2.2, 1.1), 0x1a1a1a, M(K.x + 0.2, Y + 4.5, K.z - K.half + 0.5), false); }
@@ -1052,10 +1063,6 @@ export default {
       }
     });
     yield;
-    // the 4 cannons on the south wall-walk, pointing out over the bay (carriages + iron barrels + balls)
-    for (let i = 0; i < 4; i++) { const x = F.x - 6 + i * 4, z = Z0 + 0.55; // [fort-upper] outer rim; walk clear inward
-      W(k, box(1.15, 0.55, 1.55), C.WOOD_D, M(x, WT + 0.28, z)); for (const s of [-1, 1]) W(k, cyl(0.22, 0.22, 0.18, 8), C.WOOD, M(x + s * 0.55, WT + 0.22, z + 0.35, 0, Math.PI / 2), false);
-      W(k, cyl(0.28, 0.36, 2.35, 10), C.IRON, M(x, WT + 0.78, z - 0.55, 0, Math.PI / 2 - 0.08)); W(k, ball(0.14, 6, 4), C.IRON, M(x + 0.55, WT + 0.35, z + 0.5), false); }
     // the spyglass on its tripod (NE tower top) — brass tube aimed at the bay; [v267b] iron legs (no timber on the stone upper deck)
     { const x = SPY.x, z = SPY.z;
       for (const a of [0, 2.1, 4.2]) W(k, cyl(0.05, 0.05, 1.35, 5), C.IRON, M(x + Math.cos(a) * 0.45, WT + 0.55, z + Math.sin(a) * 0.45, 0, 0.55), false);
@@ -1074,11 +1081,11 @@ export default {
       const mesh=new THREE.Mesh(g,m);mesh.name='fort_walk_floor';near.add(mesh);
     }
     yield;
-    // sign boards (shared HILLTOP FORT / WAR ROOM canvas) — 0 on phones for the landing fingerboard already gated by hi
+    // sign boards (shared HILLTOP FORT / GRAND STAIR canvas) — 0 on phones for the landing fingerboard already gated by hi
     if (typeof document !== 'undefined' && signs.length) {
       const groups = { fort: [], war: [] };
       for (const s of signs) (s[3] === 'war' ? groups.war : groups.fort).push(s);
-      for (const [key, title, sub] of [['fort', 'HILLTOP FORT', 'WAR ROOM · RAMPARTS'], ['war', 'WAR ROOM', 'MAP TABLE · COLOURS']]) {
+      for (const [key, title, sub] of [['fort', 'HILLTOP FORT', 'GRAND STAIR · RAMPARTS'], ['war', 'GRAND STAIR', 'RAMPARTS · LOOKOUT']]) {
         const list = groups[key]; if (!list.length) continue;
         const pos = [], uv = [], idx = []; let baseI = 0;
         for (const [w, h, m] of list) { const pg = new THREE.PlaneGeometry(w, h); pg.applyMatrix4(m);
@@ -1110,8 +1117,8 @@ export default {
       return first ? `THE JOLLY ROGER FLIES OVER THE FORT!<br><small>raised ${store.get().fortFlags} day${store.get().fortFlags > 1 ? 's' : ''} · come back tomorrow</small>` : 'THE COLOURS ARE ALREADY FLYING<br><small>come back tomorrow</small>';
     }
     if (q.id === 'fort_table') { const m = api?.mapSpot?.() || null;
-      return `THE WAR-ROOM TABLE<br><small>${m ? 'your treasure map: X marks ' + m : 'an old chart of the island: the cove, the lagoon falls, the jungle temple…'}<br>"Held by the Brethren since the Siege of the Skull: the guns face the bay, the stair faces the town."${AREA_GOLD_ON ? '' : ''}</small>`; }
-    if (q.id === 'fort_spyglass') return null; // [v252] handled in dock/index.js interact() (arena spectate)
+      return `THE COURTYARD CHART<br><small>${m ? 'your treasure map: X marks ' + m : 'an old chart of the island: the cove, the lagoon falls, the jungle temple…'}<br>"Held by the Brethren since the Siege of the Skull: the guns face the bay, the stair faces the town."${AREA_GOLD_ON ? '' : ''}</small>`; }
+    if (q.id === 'fort_spyglass') return null; // [v252] handled in dock/index.js interact() (local optical view)
     return null;
   },
 };

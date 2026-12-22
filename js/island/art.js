@@ -521,7 +521,7 @@ export function makeAtlas(skull) {
     reg(key,512,y,512,h);
   };
   standingsSign('arena',KING_OF_THE_HILL_TITLE,1274,104,'#142b32');
-  board(0, 1962, 512, 84, '#5a3219'); text('SPECTATE', 256, 2006, 76, '#ffcd77'); reg('spectate', 0, 1962, 512, 84);
+  board(0, 1962, 512, 84, '#5a3219'); text('SPYGLASS', 256, 2006, 76, '#ffcd77'); reg('spectate', 0, 1962, 512, 84);
   board(512, 1962, 512, 84, '#5a3219'); text('SQUAD HALL', 768, 2006, 76, '#ffcd77'); reg('squad', 512, 1962, 512, 84);
   // [v103] plaza (BANKSY): CLOTHES SHOP + SHIP SHOP signs, one token billboard per token (brand: Just Another Hand, red / gold / dark)
   board(0, 2048, 512, 132, '#5a3219'); text('CLOTHES SHOP', 256, 2116, 104, '#ffcd77'); reg('clothesShop', 0, 2048, 512, 132);
@@ -915,7 +915,7 @@ export const ISLAND_POIS = [
   { id: 'spawn', label: 'Spawn (pier 1)', ...pierPt(0, 0, 80), r: 3, yaw: PIER_ANGLES[0] + Math.PI, action: null },
   { id: 'sail', label: 'Board your ship / sail to the harbor', ...pierPt(0, 0, 88), r: 3, action: null },
   { id: 'arena', label: KING_OF_THE_HILL_TITLE, x: 17, z: 51, r: 3.5, yaw: Math.atan2(-17, -27), action: null },
-  { id: 'spectate', label: 'Spectate spyglass (pier 4 end platform)', ...pierPt(PIER_ANGLES.length - 1, PIER.headHalf + 3.5, (PIER.head0 + PIER.head1) / 2), r: 3, action: null },
+  { id: 'spectate', label: 'Spyglass (pier 4 end platform)', ...pierPt(PIER_ANGLES.length - 1, PIER.headHalf + 3.5, (PIER.head0 + PIER.head1) / 2), r: 3, action: null },
 ];
 const poi = (id) => ISLAND_POIS.find(q => q.id === id);
 function poiBoard(kit, A, q, region, low) {

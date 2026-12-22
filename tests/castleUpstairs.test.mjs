@@ -24,12 +24,15 @@ test('war room banding is exterior strips not full-slab ceiling', () => {
   assert.match(src, /Exterior face strips only|exterior strips only|low ceiling/);
   assert.doesNotMatch(src, /for \(const yy of \[Y \+ 2\.2, Y \+ 5\.0, kt - 0\.4\]\) W\(k, box\(K\.half \* 2/);
 });
-test('keeps moundSkip gate + fort EXIT return', () => {
+test('keeps moundSkip gate and makes the fort lens optical, not spectate', () => {
   const hill = readFileSync(new URL('../js/island/areas/hillRound.js', import.meta.url), 'utf8');
   const dock = readFileSync(new URL('../js/dock/index.js', import.meta.url), 'utf8');
   assert.match(hill, /moundSkip/);
-  assert.match(dock, /function fortReturn/);
-  assert.match(dock, /specFrom\s*=\s*\{\s*src:\s*'fort'/);
+  assert.match(dock, /fort_spyglass'\)\{useLandScope\(q\);return;/);
+  assert.doesNotMatch(dock, /fortReturn|specFrom/);
+  assert.doesNotMatch(dock.slice(dock.indexOf('function interact(q)'),dock.indexOf('const onKeyDown')), /harborSpectate/);
+  assert.match(readFileSync(new URL('../js/pvp.js',import.meta.url),'utf8'), /function harborSpectate/);
+  assert.match(src, /scopeZ: -0\.95, scopeEye: 1\.55/);
 });
 test('upper floor is one seamless ExtrudeGeometry stone (no overlapping stoneFloor boxes)', () => {
   assert.match(src, /ShapeGeometry/);
@@ -51,7 +54,7 @@ test('wall-walk WW=3.1, west split + gate highBridge, gatehouse west of curtain,
 test('mound rings leave the full fort footprint clear', () => {
   const hill = readFileSync(new URL('../js/island/areas/hillRound.js', import.meta.url), 'utf8');
   const skip = hill.match(/const moundSkip = [^;]+;/)[0];
-  const rings = hill.slice(hill.indexOf('export function moundRings'), hill.indexOf('export default')).replace('export function', 'function');
+  const rings = hill.slice(hill.indexOf('export function moundRings'), hill.indexOf('export default')).replaceAll('export function', 'function');
   const { inside, outside, walls } = runInNewContext(`
     const PZ1=-80, PX1=-403, MC=[-408,-44], RBB_ON=true; let MOUND=null;
     ${skip}
@@ -88,4 +91,12 @@ test('west gate: no continuous west parapet/deck/trim across arch; highBridge fo
   assert.doesNotMatch(src, /TRIM,\s*M\(X0\s*-\s*0\.05,\s*yy,\s*F\.z\)/);
   assert.match(src, /fort_gate_bridge/);
   assert.match(src, /for \(const s of \[-1, 1\]\) h\.addBox\(X0\s*\+\s*0\.25,\s*F\.z\s*\+\s*s\s*\*\s*\(F\.gateHW/);
+});
+
+test('the rooftop spyglass prompt does not steal interactions on the level below',()=>{
+ const dock = readFileSync(new URL('../js/dock/index.js',import.meta.url),'utf8');
+ const select=runInNewContext(dock.slice(dock.indexOf('function nearestHarborPrompt('))+';nearestHarborPrompt');
+ const scope={x:5,z:8,r:2.6,yReach:1.05,scopeFloor:42,id:'fort_spyglass'}, hall={x:5.3,z:8.4,r:2.6,id:'war_room'};
+ assert.equal(select({x:5,z:8,y:37},[hall],[scope],[],true),hall);
+ assert.equal(select({x:5,z:8,y:42},[hall],[scope],[],true),scope);
 });

@@ -643,6 +643,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       : (touch ? 'SWITCH weapon · aim and tap FIRE' : keyName(binds('weapon')[0] || 'KeyQ') + ' switches weapon · aim and fire')) + '</small>';
   const climbingRide = w => !!w.ride && (w.ridePose === 'ladder' || !w.ride.isZipline);
   function setStance(s, auto = false) {
+    if(walker.w.spyglass&&!auto)return false;
     if (!STANCES_ON) return false; s = s | 0; if (s < 0 || s > 2 || me.down > 0) return false;
     if (s && walker.w.carryK) { if (!auto) say('📦 YOUR HANDS ARE FULL',1100); return false; }
     if (s && (inHouse?.() || posed?.() || climbingRide(walker.w))) return false;
@@ -725,6 +726,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   // ---------- attacking ----------
   const fwd = (yaw, out) => out.set(Math.sin(yaw), 0, Math.cos(yaw));
   function attack() {
+    if(walker.w.spyglass)return false;
     if(inWater())return swingAtShark();
     if (walker.w.carryK) { say('📦 YOUR HANDS ARE FULL',1100); return false; }
     if (ADM.frozen) return false; // [admin-menu] frozen by the owner (server-checked)

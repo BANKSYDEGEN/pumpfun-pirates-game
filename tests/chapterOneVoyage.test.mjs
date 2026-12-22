@@ -131,7 +131,8 @@ const src=fs.readFileSync(new URL('../js/dock/firstVoyage.js',import.meta.url),'
  .replace(/^import .*$/gm,'').replace('export function installVoyage','function installVoyage')
 const rules=await import('../js/dock/voyageRules.js')
 const {PATROL_SITES}=await import('../js/dock/pillyPatrol.js')
-const stubs={...rules,PATROL_SITES,Vector3:class{set(){return this}project(){this.x=.2;this.y=.3;this.z=0;return this}},getRunLevels:()=>({armor:1}),TOWERS:[{id:'red_rook',x:240,y:72.5,z:-432,entry:{x:237,z:-438}}],RISE:17.28}
+const {language,tr}=await import('../js/i18n.js')
+const stubs={...rules,PATROL_SITES,language,tr,Vector3:class{set(){return this}project(){this.x=.2;this.y=.3;this.z=0;return this}},getRunLevels:()=>({armor:1}),TOWERS:[{id:'red_rook',x:240,y:72.5,z:-432,entry:{x:237,z:-438}}],RISE:17.28}
 const values=new Map(),nodes=[];let actionReceiver=null
 function element(){return {style:{},hidden:true,children:[],attrs:{},append(...c){this.children.push(...c)},replaceChildren(){this.children=[]},querySelector(){return null},setAttribute(key,value){this.attrs[key]=value},addEventListener(){},remove(){}}}
 Object.assign(stubs,{document:{querySelector:()=>null,getElementById:()=>null,createElement:element,body:{append(...children){nodes.push(...children)}}},localStorage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)},receiveVoyage:fn=>{actionReceiver=fn;return ()=>actionReceiver=null},chapterKey:key=>'pfp.chapterOne.harbor.v1.'+key,innerWidth:375,innerHeight:667})
@@ -143,7 +144,8 @@ const battle={me:{},stance:0,targets:[spot('range')]}
 const settings={layout:{berths:[{ashore:spot('steps')}],interact:[...route.map(v=>spot(v[3])),spot('story_redcoat'),spot('story_ned'),spot('story_goldie')],footToHarbor:(x,z)=>[x,z]},
 world:{footInteract:[spot('skull_idol_altar')],ground:()=>1},battle,walker:{w},camera:{},scope:()=>who,live:()=>active,blocked:()=>busy,foot:()=>true,hero:()=>null,
 starterShirt:async (item,op)=>item?{...receipt,outfit:'tshirt'}:op==='return'?returned:op==='accept'?{ok:true,receipt:'first_voyage_redcoat_accepted_v1'}:{ok:true,accepted:true,choices:[receipt.item]},crate:()=>null,mooredBerth:()=>moored?{id:'B1',ashore:spot('berth')}:null,toast:()=>calls++}
-const ui=factory(settings),[box,pin]=nodes
+const ui=factory(settings),[box]=nodes
+assert.equal(nodes.length,1,'the journal does not allocate a world-space marker')
 const tick=()=>ui.tick(.11),read=()=>JSON.parse(values.get('pfp.chapterOne.harbor.v1.'+who)||'{"at":0}')
 function click(text){const b=box.children.find(x=>x.textContent===text);assert(b,text);b.onclick({stopPropagation(){}});tick()}
 function expand(){const b=box.children.find(x=>x.attrs?.['aria-expanded']==='false');if(b){b.onclick({stopPropagation(){}});tick()}}
@@ -152,13 +154,13 @@ const bea={def:{id:'bea'},duty:'shop',active:true,visible:true,fig:{visible:true
 const barnaby={def:{id:'barnaby'},duty:'work',active:true,visible:true,fig:{visible:true},position:{x:38,z:20},y:1}
 settings.world.harborLife={residents:[bea,barnaby]}
 settings.layout.CO={t2w:(x,z)=>[x+76,z+10]}
-w.x=51;tick();assert.equal(ui.target(),null);assert.equal(ui.questStart().name,'Cap’n Redcoat');assert.equal(pin.textContent,"! Cap’n Redcoat")
+w.x=51;tick();assert.equal(ui.target(),null);assert.equal(ui.questStart().name,'Cap’n Redcoat');assert.equal(ui.questStart().letter,'!')
 w.x=10;w.z=12;tick();assert.equal(ui.leg(),null);action('wear',{near:true});assert.equal(read().at,0)
 click('Talk to Cap’n Redcoat');assert.equal(box.attrs['data-offer-open'],'1');assert(ui.offerOpen);assert.equal(box.children.find(b=>b.textContent==='Accept mission').attrs['data-ok'],'yes');click('Not now');assert.equal(box.attrs['data-offer-open'],'0');assert.equal(ui.leg(),null)
 assert(fs.readFileSync(new URL('../js/gamepad.js',import.meta.url),'utf8').includes('#first-voyage-journal[data-offer-open="1"]'))
 click('Talk to Cap’n Redcoat');w.x=60;tick();assert.equal(ui.leg(),null);assert.equal(ui.target(),null)
 w.x=10;tick();click('Talk to Cap’n Redcoat');click('Accept mission');await Promise.resolve();await Promise.resolve();tick();assert.equal(ui.leg(),'shirt')
-w.x=51;tick();assert.equal(ui.target().x,10);assert.equal(box.children[0].attrs['aria-expanded'],'false');assert.equal(pin.hidden,false)
+w.x=51;tick();assert.equal(ui.target().x,10);assert.equal(box.children[0].attrs['aria-expanded'],'false');assert.equal(nodes.length,1)
 bea.duty='off';tick();assert.equal(ui.target().x,10)
 w.x=10;w.z=12;tick();action('shirt-pickup',{near:true,receipt});assert.equal(read().shirtPickedUp,false)
 click('Talk to Bea · Clothes Shop');await Promise.resolve();await Promise.resolve();tick()
@@ -178,7 +180,7 @@ for(const [x,z] of [[274,185.9],[280.4,188],[268.6,189],[275,189.4]]){
  w.x=x;w.z=z;tick();assert(!box.children.some(x=>x.textContent==='Deliver practice cask'))
 }
 active=false;assert.equal(ui.leg(),null);active=true
-who='rival';w.x=85;tick();assert.equal(read().at,0);assert.equal(pin.hidden,true);assert.equal(ui.leg(),null)
+who='rival';w.x=85;tick();assert.equal(read().at,0);assert.equal(nodes.length,1);assert.equal(ui.leg(),null)
 who='test';w.x=274.5;w.z=187.6;tick();click('Talk to Kraken bartender');click('Accept mission');w.x=268.7;w.z=186;tick();click('Deliver practice cask')
 w.x=10;w.z=12;battle.stance=1;tick();click('Talk to Swordsmith');click('Accept mission');assert.equal(read().at,5)
 active=false;action('wave');assert.equal(read().at,5);assert(box.hidden)

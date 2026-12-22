@@ -35,3 +35,28 @@ test('feed: polled only near a drawn table, server clock, a deal is not shown as
   const t = src('js/island/table3d.js');
   assert.match(t, /FEED\.skew = r\.now - Date\.now\(\)/); assert.match(t, /finished: p\.outcome !== 'deal'/); assert.match(t, /distanceTo\(cam\.position\) < 16\) feedSeen\(\)/);
 });
+test('full hands stay in distinct fit-to-count lanes with readable gaps, up to 21 cards', { skip: !M }, () => {
+ for(let pn=1;pn<=21;pn++)for(let dn=1;dn<=21;dn++){
+  const layout=[...Array.from({length:pn},(_,i)=>M.blackjackCardSpot('p',i,pn)),...Array.from({length:dn},(_,i)=>M.blackjackCardSpot('d',i,dn))];
+  for(let i=0;i<layout.length;i++)for(let j=i+1;j<layout.length;j++){
+   const a=layout[i],b=layout[j],s=(a.scale+b.scale)/2;
+   assert.ok(Math.abs(a.x-b.x)>M.BJ.cw*s||Math.abs(a.z-b.z)>M.BJ.ch*s);
+  }
+  for(const p of layout)assert.ok(Math.abs(p.x)+p.scale*.08<=.69&&p.z+p.scale*.115<=.95&&p.z-p.scale*.115>=.23);
+ }
+});
+test('the five shared seats retain distinct readable tile groups as cards accumulate', { skip: !M }, async()=>{
+ const {sharedBlackjackCardSpot}=await import('../js/island/clubPlay.js');
+ const spots=[[0,1.04,.39],[-.54,.925,.39],[.54,.925,.39],[-.94,.594,.28],[.94,.594,.28],[0,.52,.96]];
+ for(let n=1;n<=21;n++)for(let i=0;i<n;i++){
+  const c=sharedBlackjackCardSpot(i,n,0,.52,.96,.139);
+  assert.ok(c.z-c.w*.7>.375,'dealer card fully clears raised tray and chip stacks');
+ }
+ for(const n of [2,3,5,9,12,21]){
+  const all=spots.flatMap(([x,z,width])=>Array.from({length:n},(_,i)=>sharedBlackjackCardSpot(i,n,x,z,width,.139)));
+  for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){
+   const a=all[i],b=all[j],w=(a.w+b.w)/2;
+   assert.ok(Math.abs(a.x-b.x)>w||Math.abs(a.z-b.z)>w*1.4);
+  }
+ }
+});

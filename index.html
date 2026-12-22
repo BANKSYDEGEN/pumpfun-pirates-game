@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pfp-build" content="v984">
+<meta name="pfp-build" content="v985">
 <!-- [security M4] CSP (GitHub Pages cannot send headers). Edit the sha256 if the importmap below changes: tools/csp_hash.py. Relay hosts go in connect-src once hosted. 'unsafe-eval' is only for three.js's Basis/KTX2 transcoder (emscripten embind runs new Function in a blob worker, which inherits this policy); inline scripts stay blocked. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LXzTczxyB2Afi/SYSZAT0K/+/odiHbF9suUf7UfppD0=' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.dexscreener.com https://dd.dexscreener.com https://assets.geckoterminal.com https://coin-images.coingecko.com https://images.pump.fun; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://qhandcjwlkmovjzwzqfk.supabase.co wss://qhandcjwlkmovjzwzqfk.supabase.co https://api.dexscreener.com https://api.geckoterminal.com wss://pumpportal.fun; frame-src https://dexscreener.com; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <script src="js/framebust.js"></script>
@@ -42,6 +42,7 @@
 <link rel="preload" href="assets/skull_transparent.png" as="image">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/account.css">
+<link rel="stylesheet" href="css/language.css">
 <!-- Discover a single opening poster before the module graph. Keep its
      media queries in sync with the passage screens in css/style.css. -->
 <link rel="preload" as="image" type="image/webp" href="assets/passage/sails-tall.webp" media="(orientation: portrait)">
@@ -124,6 +125,7 @@
 <link rel="modulepreload" href="./js/deviceXp.js">
 <link rel="modulepreload" href="./js/dive/seabedLight.js">
 <link rel="modulepreload" href="./js/dock/deepTreasure.js">
+<link rel="modulepreload" href="./js/dock/holdWater.js">
 <link rel="modulepreload" href="./js/dock/lighthouseClimb.js">
 <link rel="modulepreload" href="./js/dock/shorePad.js">
 <link rel="modulepreload" href="./js/dock/underwaterLook.js">
@@ -151,6 +153,7 @@
 <link rel="modulepreload" href="./js/hudHide.js">
 <link rel="modulepreload" href="./js/hullDetails.js">
 <link rel="modulepreload" href="./js/hullReach.js">
+<link rel="modulepreload" href="./js/i18n.js">
 <link rel="modulepreload" href="./js/inventory/catalog.js">
 <link rel="modulepreload" href="./js/island/coast.js">
 <link rel="modulepreload" href="./js/joinBurst.js">
@@ -442,6 +445,7 @@
       <button id="btn-start" class="big mode-btn" type="button" title="STORM HUNT: solo, survive the waves and top the leaderboard">STORM HUNT</button>
     </div>
     <div class="row spec-row"><button id="btn-spectate" class="ghost spec-btn" type="button" title="Watch without playing: the Battle Royale arena (Solo / Squads) or the Harbor (no ship, invisible to pirates)">👁 SPECTATE</button><div class="mode-sw spec-sw" id="spec-mode-sw" role="group" aria-label="Arena to watch"><button type="button" data-m="solo">SOLO</button><button type="button" data-m="squads">SQUADS</button><button type="button" data-m="harbor">HARBOR</button></div><div id="home-live" class="hidden"></div></div>
+    <label class="pfp-language" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.25" ry="9.5"/><path d="M2.5 12h19M4 7h16M4 17h16"/></svg><span>Language</span><select id="pfp-lang-home" data-pad-language></select><small role="status" hidden></small></label>
     <p id="title-afk" class="title-afk" hidden role="status"></p>
 
 
@@ -497,6 +501,7 @@
       <p id="pause-sub">game paused</p>
     </header>
     <div class="settings-body">
+      <label class="pfp-language settings-language-card" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.25" ry="9.5"/><path d="M2.5 12h19M4 7h16M4 17h16"/></svg><span id="settings-language-label">Language</span><select id="pfp-lang-settings" aria-labelledby="settings-language-label" data-pad-language></select><small role="status" hidden></small></label>
       <section class="settings-section settings-vr" aria-labelledby="settings-vr-title" data-vr="checking">
         <div class="settings-vr-intro">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-4l-4-3-4 3H4a2 2 0 0 1-2-2Z"/><circle cx="7" cy="11" r="1.5"/><circle cx="17" cy="11" r="1.5"/></svg>
@@ -653,6 +658,7 @@
 <!-- solid status-bar plate (iOS PWA only): stops the OS top-edge blur -->
 <div id="status-plate" aria-hidden="true"></div>
 
+<script type="module" src="js/languageUi.js"></script>
 <script type="module" src="js/main.js"></script>
 <script type="module" src="js/portal.js"></script>
 </body>

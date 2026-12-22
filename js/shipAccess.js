@@ -26,6 +26,52 @@ function weatheredBoards(m){
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+// One fitted loft supplies geometry, foot support, cameras and water. Tight
+// taper at the stem is solid timber behind the forward service bulkhead.
+export const CARGO_STATIONS=25;
+function expandCargo(room,hold,low,stair){
+  const {holdShell:shape,holdWidth:width,deckY,floor}=room;
+  if(!shape||!width||!deckY)return;
+  function at(z){
+    const roof=Math.min(z<room.z+room.length?floor-.225:Infinity,deckY(z)-.265);
+    // The sole may follow rising forward bilge, while the existing stair,
+    // landing and storage still meet their original fixed vertical datum.
+    const y=Math.max(low,shape.keel(z)+.22);
+    const w=Math.max(0,Math.min(width(y-.055,z),width(roof,z))-.12);
+    return {z,y,roof,w};
+  }
+  let a=shape.start+.29,b=shape.end-.29;
+  const valid=p=>p.w>.72&&p.roof-p.y>1.78;
+  while(a<stair.topZ&&!valid(at(a)))a+=.12;
+  while(b>stair.bottomZ+.8&&!valid(at(b)))b-=.12;
+  if(b-a<4||!valid(at(a))||!valid(at(b)))return;
+  // A small chord allowance keeps straight boards inside the curved shell.
+  const samples=Array.from({length:CARGO_STATIONS},(_,i)=>at(i===CARGO_STATIONS-1?b:a+(b-a)*i/(CARGO_STATIONS-1)));
+  if(samples.some(v=>!valid(v)))return;
+  hold.loft={a,b,samples};
+  hold.aft=a;hold.fore=b;
+}
+export function cargoAt(hold,z){
+  const L=hold?.loft;if(!L||z<L.a||z>L.b)return null;
+  const f=(z-L.a)/(L.b-L.a)*(CARGO_STATIONS-1),i=Math.min(CARGO_STATIONS-2,Math.floor(f)),t=f-i;
+  const a=L.samples[i],b=L.samples[i+1], lerp=k=>a[k]+(b[k]-a[k])*t;
+  return {y:lerp('y'),roof:lerp('roof'),w:lerp('w')};
+}
+export function cargoFloor(p,x,z){
+  const h=p?.hold,L=h?.loft,v=cargoAt(h,z);
+  if(!v||z<L.a+.24||z>L.b-.24||Math.abs(x)>v.w-.26)return null;
+  const F=p.stair;
+  if(Math.abs(x)<.59&&Math.abs(z-h.chest)<.34)return null;
+  // The high part can be walked beneath; the last rising structure is
+  // solid where head clearance falls below a standing pirate.
+  const along=(z-F.topZ)/(F.bottomZ-F.topZ);
+  if(along>.16&&along<.974&&Math.abs(x-F.x)<F.hx+.13)return null;
+  // Neither a bilge-floor transition nor a tight taper may pass a modeled
+  // timber beam, visible end cap or the storage chest.
+  if(v.roof-v.y<1.66)return null;
+  return v.y;
+}
+
 // All dimensions are in the same metres as captainRoute, including on stretched ships.
 export function quartersPlan(r){
   const {half:w,length:l,z,floor}=r.room, d=r.door;
@@ -53,6 +99,7 @@ export function quartersPlan(r){
   // forward enough that its solid front doesn't sit on the new landing.
   const hold={x:0,z:holdZ,aft,fore,chest:Math.max(holdZ-1.64,bottomZ+.86),side,turnEnd,
     nearX:x,near:topZ-.10,mouth:topZ,footX:x,foot:bottomZ+.29};
+  expandCargo(r.room,hold,low,stair);
 
 
   return {w,l,z,floor,end,head:z+head,bedX:w-.02-width/2,inside:w-.02-width,
@@ -65,6 +112,73 @@ export function quartersPlan(r){
     crew:{x:z+.62>topZ-.19?Math.min(.04,x-hx-.24):.04,y:floor,z:z+.62,yaw:.15},
     hold};
 }
+function buildCargoLoft({add,box,lite},p){
+  const S=p.hold.loft.samples,F=p.stair;
+  // Board UVs measure metres, independent of hull tier. Keep flat normals
+  // per span and reversed faces on both inward-facing lining walls.
+  const bins={floor:[],walnut:[],teak:[]};
+  const face=(m,a,b,c,d,map)=>{
+    const list=bins[m];for(const v of [a,b,c,a,c,d])list.push([v,map(v)]);
+  };
+  for(let i=1;i<S.length;i++){
+    const [a,b]=[S[i-1],S[i]],az=a.z-p.z,bz=b.z-p.z,ay=a.y-p.floor,by=b.y-p.floor;
+    const mapFloor=v=>[v[0]/.31,v[2]/2.5];
+    // The shared cabin shader already draws physically scaled board seams,
+    // grain and nails; a continuous sole avoids needless extra triangles.
+    face('floor',[-a.w,ay,az],[-b.w,by,bz],[b.w,by,bz],[a.w,ay,az],mapFloor);
+    // Oak deckhead, split on the exact same fore/aft cut lines as the
+    // real cabin hatch. There is no panel floating over the staircase.
+    const cuts=[a.z,...[F.topZ,F.bottomZ].filter(q=>q>a.z&&q<b.z),b.z];
+    const roofAt=(z,s)=>[s,z===a.z?a.roof-p.floor:z===b.z?b.roof-p.floor:
+      a.roof-p.floor+(b.roof-a.roof)*(z-a.z)/(b.z-a.z),z-p.z];
+    for(let k=1;k<cuts.length;k++){
+      const u=cuts[k-1],v=cuts[k],av=cargoAt(p.hold,u),bv=cargoAt(p.hold,v);
+      const h=(u+v)*.5>F.topZ&&(u+v)*.5<F.bottomZ;
+      for(const part of h?[-1,1]:[0]){
+        const span=w=>part<0?[-w,Math.min(w,F.x-F.hx)]:part>0?[Math.min(w,F.x+F.hx),w]:[-w,w];
+        const [al,ar]=span(av.w),[bl,br]=span(bv.w);
+        face('floor',roofAt(u,al),roofAt(u,ar),roofAt(v,br),roofAt(v,bl),mapFloor);
+      }
+    }
+    const wallMap=v=>[v[2]/2.4,v[1]/.34];
+    for(const q of [-1,1]){
+      const al=[q*a.w,ay,az],bl=[q*b.w,by,bz],ah=[q*a.w,a.roof-p.floor,az],bh=[q*b.w,b.roof-p.floor,bz];
+      if(q<0)face('walnut',al,ah,bh,bl,wallMap);
+      else face('walnut',bl,bh,ah,al,wallMap);
+      for(const offset of [.32,1.25]){
+        const e=[q*(a.w-.028),ay+offset,az],f=[q*(b.w-.028),by+offset,bz];
+        const g=[e[0],e[1]+.085,e[2]],h=[f[0],f[1]+.085,f[2]];
+        if(q<0)face('teak',e,g,h,f,wallMap);else face('teak',f,h,g,e,wallMap);
+      }
+    }
+    if(i%2===0 && i<S.length-1){
+      const top=a.roof-p.floor;
+      for(const q of [-1,1]){
+        box('ebony',q*(a.w-.035),(ay+top)/2,az,.065,top-ay,.126);
+        if(!lite)for(const y of [ay+.38,top-.19])box('iron',q*(a.w-.074),y,az,.019,.056,.065);
+      }
+      if(a.z<F.topZ-.21||a.z>F.bottomZ+.21)
+        box('teak',0,top-.04,az,a.w*2,.078,.16);
+      if(i%4===2){
+        const q=(i%8===2?1:-1),x=q*(a.w-.11),y=top-.44;
+        box('candle',x,y,az,.107,.245,.115);
+        for(const side of [-1,1])box('brass',x,y+side*.132,az,.153,.044,.167);
+      }
+    }
+  }
+  for(const [i,dir] of [[0,1],[S.length-1,-1]]){
+    const a=S[i],mid=(a.roof+a.y)*.5-p.floor;
+    box('teak',0,mid,a.z-p.z,a.w*2,a.roof-a.y,.08);
+    box('ebony',0,mid,a.z-p.z+dir*.041,.14,a.roof-a.y,.043);
+  }
+  for(const [m,list] of Object.entries(bins)){
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(list.flatMap(v=>v[0]),3));
+    g.setAttribute('uv',new T.Float32BufferAttribute(list.flatMap(v=>v[1]),2));
+    g.computeVertexNormals();add(m,g);
+  }
+}
+
 export function fitOut({box,add,lite},room,door){
   const p=quartersPlan({room,door}),x=p.closetX,z=p.l-.45;
   box('walnut',x,.96,z,.71,1.92,.49);
@@ -114,10 +228,12 @@ export function fitOut({box,add,lite},room,door){
   add('iron',new T.TorusGeometry(.058,.012,5,12),[cx,1.98,cz]);
   box('teak',cx,1.38,cz,.435,.032,.032);
   add('brass',new T.CylinderGeometry(.063,.046,.08,8),[cx+.1,1.28,cz+.096]);
-  const o=p.opening,h=p.hold.z-p.z;
+  const low=p.low-p.floor;
+  if(p.hold.loft)buildCargoLoft({add,box,lite},p);
+  else{
+  const h=p.hold.z-p.z;
   const [aft,fore]=[p.hold.aft-p.z,p.hold.fore-p.z];
   const mid=(aft+fore)/2,span=fore-aft;
-  const low=p.low-p.floor;
   box('floor',0,low-.04,mid,2.72,.08,span);
   const {inner,outer,halfZ,z:sideZ}=p.hold.side,shaftZ=sideZ-p.z;
   const addSide=outer>1.39;
@@ -146,6 +262,7 @@ export function fitOut({box,add,lite},room,door){
       box('teak',s*.89,low+.35,crate,.64,.7,.72);
       for(const y of [.08,.61])box('iron',s*.89,low+y,crate,.66,.048,.735);
     }
+  }
   }
   // Same run and rise as the cut deck and walker layer. The only pieces
   // alongside the treads are the two load-bearing under-step stringers.
@@ -217,6 +334,7 @@ export function cabinLayer(r,x,z){
 export function inHold(p,x,z){
   const h=p.hold;
   if(!h)return false;
+  if(h.loft)return cargoFloor(p,x,z)!==null;
   const F=p.stair;
   if(Math.abs(x)<.58&&Math.abs(z-h.chest)<.31)return false;
   // The turning space and its floor are built to the same coordinates.
@@ -321,18 +439,63 @@ export function dockBoardLanding(D,W){
   return options.sort((a,b)=>a.distance-b.distance)[0]||null;
 }
 
-// Only a real dry-shore jump can use this landing surface. A plank or the
-// clear inboard bay must be underneath the feet; neither the hull walls,
-// rails, cannons nor a lower hold can be used as a shortcut.
-export function shoreJumpFloor(D,W,x,z){
+// The boarding bay defines the cut in the gunwale, but the authored plank
+// sits alongside it and can extend beyond the cutout's z interval.
+function shoreBoardSupport(D,x,z,side=null,passedSill=false){
   const S=D?.surface,F=D?.frame,bay=D?.mesh?.userData?.walkInfo?.boardingBay;
-  if(!S||!F||!bay||!W||W.swim||W.body?.swim||!Number.isFinite(W.body?.y))return null;
-  const [u,v]=S.local(x,z), side=Math.sign(u);
-  if(!side||Math.abs(v-bay.z)>bay.half-.12||Math.abs(u)<Math.max(.45,bay.rim-1.75))return null;
-  const layer=S.deck.layers(u,v).find(q=>q.stage==='plank'||q.stage==='deck');
-  if(!layer)return null;
-  const y=S.global(u,layer.y,v)[1];
-  return W.body.y>=y-.06?y:null;
+  if(!S||!F||!bay)return null;
+  const [u,v]=S.local(x,z);
+  if(side&&side*u<0&&!passedSill)return null;
+  const bayOpen=Math.abs(v-bay.z)<=bay.half-.09;
+  const closeInboard=Math.abs(u)>=Math.max(.45,bay.rim-1.75);
+  let floor=null;
+  for(const layer of S.deck.layers(u,v)){
+    if(layer.stage!=='plank'&&!(layer.stage==='deck'&&(passedSill||bayOpen&&closeInboard)))continue;
+    if(floor===null||layer.y>floor.y)floor=layer;
+  }
+  return floor?{stage:floor.stage,y:S.global(u,floor.y,v)[1]}:null;
+}
+
+// Find a real dry-to-ship lane along the player's input before offering the
+// small running jump assist. No teleport, automatic motion or solid new floor.
+export function planShoreJump(D,W,world,dir){
+  if(!D?.surface||D.atSea||D.visit||!dir||!W||W.swim||W.body?.swim||W.crouch||W.slide||W.body?.climb)return null;
+  const [dx,dz]=dir, S=D.surface;
+  const [u]=S.local(W.x,W.z), [near]=S.local(W.x+dx,W.z+dz);
+  const side=Math.sign(u);
+  if(!side||-side*(near-u)*D.frame.scale<.52)return null;
+  const dock=world.deckAt?.(W.x,W.z),y0=W.body?.y;
+  if(!Number.isFinite(dock)||!Number.isFinite(y0)||Math.abs(y0-dock)>.25||world.blocked?.(W.x,W.z))return null;
+  let leftDock=false;
+  for(let d=.12;d<=4.65;d+=.12){
+    const x=W.x+dx*d,z=W.z+dz*d;
+    if(Number.isFinite(world.deckAt?.(x,z))&&world.blocked?.(x,z))return null;
+    const nextDock=world.deckAt?.(x,z);
+    if(!Number.isFinite(nextDock)||nextDock<dock-.38)leftDock=true;
+    const hit=shoreBoardSupport(D,x,z,side);
+    if(!hit||!leftDock&&hit.y<nextDock+.22)continue;
+    // At the first board, allow a little margin for feet, input ramp-up
+    // and a slower render frame, while capping the lift to a short leap.
+    const rise=hit.y-y0;
+    if(rise>1.85||rise< -1.2)return null;
+    const speed=Math.min(10.4,Math.max(7.6,(d+.26)/.41)+Math.max(0,rise-.72)*1.85);
+    const time=(d+.25)/speed+.106;
+    const vy=(rise+.16)/time+16*time;
+    const height=Math.max(1.3,rise+.24,vy*vy/64);
+    if(height>2.12)return null;
+    return {side,height,pace:{speed,dx,dz},entered:false};
+  }
+  return null;
+}
+
+// Only arming from a real dock can contribute this surface. Sample the same
+// board layer that will walk the player after impact; don't catch a foot that
+// arrives below the timber. After entering the opening, keep the open main
+// deck solid on diagonal landings and when crossing the plank/deck seam.
+export function shoreJumpFloor(D,W,x,z,jump=null){
+  if(!W||W.swim||W.body?.swim||!Number.isFinite(W.body?.y))return null;
+  const top=shoreBoardSupport(D,x,z,jump?.side,jump?.entered);
+  return top&&W.body.y>=top.y-.06?top.y:null;
 }
 
 export const ROPE_BOTTOM_REACH=.68;

@@ -37,7 +37,7 @@ import { AREA_TERRAIN, registerAreas, createAreas, FORT_WALKIN, RB_ON } from './
 import { buildHarborPaving } from './harborPaving.js';
 import * as TavernSite from '../tavern/parcel.js';
 import * as PV from './plazaTown.js'; // [Timothy] ?plaza=2 harbor town blockout (off by default)
-import { fortRidgeRock } from './areas/fort.js';
+import { FORT_BATTERY, fortRidgeRock } from './areas/fort.js';
 import { ropeLandingGround } from './areas/ropeBridge.js';
 import { TRADE_ROW_ON } from './tradeConfig.js';
 import { createTradeRow } from './tradeRow.js';
@@ -871,12 +871,12 @@ function surveyHeight(x,z){
 }
 export function H(x, z) {
   // Walk the real stair flight profile, without overriding saved build edits.
-  if(COASTM && x>=-644.001 && x<=-635.999 && z>=31.999 && z<=84.001) {
-    const i=Math.floor((x-X0)/G),j=Math.floor((z-Z0)/G);
-    if(!DELTA.has(IDX(i,j))&&!DELTA.has(IDX(i+1,j))&&!DELTA.has(IDX(i,j+1))&&!DELTA.has(IDX(i+1,j+1)))
-      return BT.rampY(z+90);
-  }
+  if(COASTM && x>=-644.001 && x<=-635.999 && z>=31.999 && z<=84.001 && !editedGroundAt(x,z)) return BT.rampY(z+90);
   return gridHeight(x,z);
+}
+function editedGroundAt(x,z){
+  const i=Math.floor((x-X0)/G),j=Math.floor((z-Z0)/G);
+  return DELTA.has(IDX(i,j))||DELTA.has(IDX(i+1,j))||DELTA.has(IDX(i,j+1))||DELTA.has(IDX(i+1,j+1));
 }
 function gridHeight(x,z){
   const fx = Math.min(NX - 1e-3, Math.max(0, (x - X0) / G)), fz = Math.min(NZ - 1e-3, Math.max(0, (z - Z0) / G)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
@@ -3097,7 +3097,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const coast = COASTM ? buildCoast(atlas.R, low, F, decorHulls, fishStreamOn).build(MATS, OUT) : null; if (coast) { coast.name = 'foot_coast'; root.add(coast); }
   const tradeRow=coast && PV2 && TRADE_ROW_ON ? createTradeRow(root,low,PV.STREET_Y) : null;
   const fishStream=coast && fishStreamOn ? createFishMarketStream(coast,low,PV.FISH_MARKET.lx,PV.FISH_MARKET.lz,PV.STREET_Y) : null;
-  const battery = coast ? BT.createGuns(root, MATS, OUT, low) : null; // [Timothy] the headland battery's 6 playable guns (two moving batches)
+  const battery = coast ? BT.createGuns(root, MATS, OUT, low, FORT_WALKIN ? FORT_BATTERY : []) : null; // [Timothy] the headland battery's 6 playable guns (two moving batches)
   if (coast && PLAZA_V2_SIGNS) { const sg = PV.buildPlazaSigns(PLAZA_V2_SIGNS); if (sg) root.add(sg); const sh = PV.buildBerthPreview(); if (sh) root.add(sh); } // [Timothy] v2 sign labels (1 draw call)
   if (coast && PLAZA_V2_SIGNS && PV.buildVillagePools) { const vp = PV.buildVillagePools(); if (vp) root.add(vp); } if (coast && PV.buildVillageArt) { const va = PV.buildVillageArt(MATS, OUT, { low, sync: typeof location !== "undefined" && /[?&]villagesync=1/.test(location.search) }); if (va) { root.add(va.group); va.done.then(g => { globalThis.__villageArt = g.userData.build; }); } }   // [village-opt] village art + near-only interiors, built in time slices after the coast // [post-village v3] painted light pools
   if (coast && PLAZA_V2_SIGNS) { const ps = PV.buildPlazaShops((x,z) => streetGravelY(...worldToTown(x,z))); if (ps) root.add(ps); } // [Timothy] Blender storefront models (plazaShops.js; null = blockout shells)
@@ -3458,8 +3458,16 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     if(!Number.isFinite(fx)||!Number.isFinite(fz))return true;
     return !intersects(...skullLocal(fx,fz)); // permit recovery if an edit already enclosed the player
   }
+  function batteryTreadAt(x,z) {
+    if (!COASTM || x < -644.001 || x > -635.999 || z < 31.999 || z > 84.001) return null;
+    return BT.stairTreadAt(...worldToTown(x,z));
+  }
   const VROAD = !!(COASTM && PV.VILLAGE_ON && PV.villageRoadY);   // [village-opt] false in production (village paused)
   function groundAt(x, z) { const cave=skullTunnelGround(x,z,LAYER);if(cave!==null)return cave;const hb = highBridgeAt(x, z); if (hb) return hb.y + 0.12; const b = bridgeAt(x, z); if (b) return b.y + 0.12; const ad = AREA_DECKS.length ? areaDeckAt(x, z) : null; if (ad !== null) return ad; // [island-rework] area decks (docks, stairs, ramps, ramparts) ARE the floor
+    const tread = batteryTreadAt(x,z);
+    // An owner may still build terrain above the stair. Lowering the ground
+    // beneath freestanding stone must not lower the solid treads with it.
+    if (tread !== null) return editedGroundAt(x,z) ? Math.max(tread,gridHeight(x,z)) : tread;
     const mole = mainMoleDeckAt(x, z); if (mole !== null) return mole;
     const h0 = H(x, z), w = COASTM ? BA.onPath(...CO.w2t(x, z)) : 0; // [Emerly] battle-area paths: walk on the drawn triangles
     let h = moundAt(x, z, w > 0 ? h0 + (Htri(x, z) - h0) * w : h0); const c = coveDeckAt(x, z); if (c !== null && c > h) h = c;
@@ -3481,6 +3489,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     if (rise <= 0.02) return false;                                                                  // level / down: walk on, or drop off the edge (gravity)
     if (fs !== null && fs - fromG > 0.5 && toS <= fs + FOOT_SWIM.climb) return false;              // climbing out of the water
     if (mainMoleDeckAt(x, z) !== null || mainMoleDeckAt(fx, fz) !== null) return rise > FOOT_SWIM.step;
+    if (batteryTreadAt(x,z) !== null || batteryTreadAt(fx,fz) !== null) return rise > FOOT_SWIM.step;
     const cd = coveDeckAt(x, z); if (cd !== null && cd >= h) return rise > FOOT_SWIM.step;          // onto the cove jetty: steps only
     if (AREA_DECKS.length) { if (areaDeckAt(x, z) !== null) return rise > DECK_STEP;                  // [island-rework] onto / along an area deck: steps only
       if (areaDeckAt(fx, fz) !== null && rise <= DECK_STEP) return false; }                         // deck -> ground
@@ -3497,7 +3506,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const q = INTERACT.find(q => q.id === id); if (q) q.used = false; } // [v122] a dug site fills back in: another map can point here
   function activate(q, t) { if (q.id.startsWith('dig')) { const d = digs.find(d => d.id === q.id); if (d && d.t < 0) { d.t = t; q.used = true; } return 'dig'; } return q.id; }
   const stats = { buildMs: BUILD_MS, chunks: chunks.length, trees: spots.trees.length, palms: spots.palms.length, ferns: spots.ferns.length, rocks: spots.rocks.length, torches: F.length, kitPieces: kitN, kitTris, kitTexBytes: kit ? kit.texBytes : 0, kitKtx2: kit ? kit.ktx2 : false, natPieces: natN, natTris, natTexBytes: nat ? nat.texBytes : 0, natKtx2: nat ? nat.ktx2 : false, cliffs: spots.cliffs.length, groups: groups.map(g => g.name), trailA: Math.round(pathLen(CRIMSON_WALK)), trailB: Math.round(pathLen(TRAILS.B)), street: Math.round(Math.abs(STREET.z1 - STREET.z0)), texBytes: 0 }; // [v348] no foot_shallows height texture by default
-  return { areas, root, update, battery, lighthouses: lhs, H, groundAt, waterAt, blocked, whyBlocked, setLayer, addDockPile(x,z,r,y0,y1){addCirc(x,z,r,0,{y0,y1,dockPile:true});}, spots, rayTrees, removeTrees, nearInteract, activate, rearm, stats, pois: FOOT_POIS, digs, street, inland, IM, flames, lights, groups, areaDeckAt, AREA_DECKS, townToWorld, worldToTown, streetGravel };
+  return { areas, root, update, battery, lighthouses: lhs, H, groundAt, batteryTreadAt, waterAt, blocked, whyBlocked, setLayer, addDockPile(x,z,r,y0,y1){addCirc(x,z,r,0,{y0,y1,dockPile:true});}, spots, rayTrees, removeTrees, nearInteract, activate, rearm, stats, pois: FOOT_POIS, digs, street, inland, IM, flames, lights, groups, areaDeckAt, AREA_DECKS, townToWorld, worldToTown, streetGravel };
 }
 // ---------- 2D review map (canvas) ----------
 export function drawMap(cv, extraPois = []) {

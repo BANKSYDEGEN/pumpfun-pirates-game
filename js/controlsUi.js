@@ -1,3 +1,4 @@
+import { onLanguageChange, tr } from './i18n.js';
 // [controls] the CONTROLS overlay (home ⌨, in-game ⌨, pause): keyboard list with click-then-press rebinding on desktop, touch list on phones.
 // Every controls line on the page ([data-ctl]) follows the current binds.
 import { ACTIONS, binds, setBind, resetBinds, keyName, controlsLine, onBindsChange } from './keybinds.js';
@@ -41,11 +42,12 @@ export function syncControlsText() {
     const button = cap.closest('button');
     if (button) {
       const name = key === 'anchor' ? 'Toggle anchor' : key === 'firePort' ? 'Fire port broadside' : 'Fire starboard broadside';
-      button.title = label ? name + ' (' + label + ')' : name;
+      button.title = label ? tr(name) + ' (' + label + ')' : tr(name);
     }
   }
   document.querySelectorAll('[data-ctl]').forEach(el => { el.textContent = pad ? padLine(el.dataset.ctl === 'short') : controlsLine(el.dataset.ctl === 'short'); }); } // [Emerly gamepad] pad buttons while a pad is in use (consoles: always)
 onPadMode(() => syncControlsText());
+onLanguageChange(syncControlsText);
 export function openControls(close) { onClose = close || null; waiting = null; render(); $('ctl-ov').classList.remove('hidden'); $('ctl-close').focus(); }
 export function closeControls() { waiting = null; $('ctl-ov').classList.add('hidden'); const f = onClose; onClose = null; f?.(); }
 export function initControlsUi() {

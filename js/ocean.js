@@ -1,3 +1,4 @@
+import { HOLD_MASK_SAMPLES } from './dock/holdWater.js';
 import {makeRoofUniforms,roofGLSL} from './weatherRoofs.js';
 import * as THREE from 'three';
 import { gfxFlags } from './phoneMode.js';
@@ -240,6 +241,9 @@ export function createOcean(quality, stormLook = false) {
   noiseMap.needsUpdate = true;
   const uniforms = {
     uHold:{value:new THREE.Vector4()},uHoldSide:{value:new THREE.Vector4()},uHoldAxis:{value:new THREE.Vector2()},
+    uCargoLocal:{value:new THREE.Matrix4()},uCargoRange:{value:new THREE.Vector3()},
+    uCargoProfile:{value:Array.from({length:HOLD_MASK_SAMPLES},()=>new THREE.Vector4())},
+    uCargoHatch:{value:new THREE.Vector4()},
     uNoise: { value: noiseMap },
     uSkirt: { value: new THREE.Vector4(gridStep, size / 2, gridBand, 3 * (SEA_REACH - size / 2 - gridBand) / gridBand) },
     ...(ultra ? {
@@ -393,8 +397,24 @@ export function createOcean(quality, stormLook = false) {
       ${!low && stormLook ? 'uniform vec4 uTempestLight;\n' + TEMPEST_LIGHT : ''}
       ${RIVER_LIGHT}
       uniform vec4 uHold,uHoldSide; uniform vec2 uHoldAxis;
+      uniform mat4 uCargoLocal;
+      uniform vec3 uCargoRange;
+      uniform vec4 uCargoHatch,uCargoProfile[${HOLD_MASK_SAMPLES}];
       void main() {
         vec2 p = vWorld.xz; float dist = vFogDepth; float st = uStorm;
+        if(uCargoRange.y>0.0){
+          vec3 q=(uCargoLocal*vec4(vWorld,1.0)).xyz;
+          if(q.z>=uCargoRange.x && q.z<=uCargoRange.z){
+            float f=min(${HOLD_MASK_SAMPLES-1}.0-.0001,(q.z-uCargoRange.x)/uCargoRange.y);
+            vec3 wall=vec3(0.0);
+            // Constant-bound fragment loop keeps uniform indexing portable.
+            for(int i=0;i<${HOLD_MASK_SAMPLES-1};i++){
+              if(f>=float(i)&&f<float(i+1))wall=mix(uCargoProfile[i].xyz,uCargoProfile[i+1].xyz,f-float(i));
+            }
+            bool hatch=abs(q.x-uCargoHatch.x)<uCargoHatch.y&&q.z>uCargoHatch.z&&q.z<uCargoHatch.w;
+            if(abs(q.x)<wall.x && q.y>wall.y && q.y<wall.z+(hatch?.11:.0))discard;
+          }
+        }
         if(uHold.z>0.0){
           vec2 delta=p-uHold.xy;
           vec2 crossAxis=vec2(-uHoldAxis.y,uHoldAxis.x);

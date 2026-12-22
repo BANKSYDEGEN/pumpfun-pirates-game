@@ -33,7 +33,7 @@ export function wireHudHide({ isSpectating, isTyping } = {}) {
     // [v339] ENTER HULL keeps H while moored/anchored (tests pin key:'H'); never also Hide HUD
     try {
       const acts = document.getElementById('dk-acts');
-      if (acts && acts.style.display !== 'none' && [...acts.querySelectorAll('button:not([hidden])')].some(b => /ENTER HULL/i.test(b.textContent || '') && /\bH\b/.test(b.textContent || ''))) return;
+      if (acts && acts.style.display !== 'none' && [...acts.querySelectorAll('button:not([hidden])')].some(b => b.dataset.enterHull === 'true')) return;
       if (document.documentElement.classList.contains('pfp-inhull')) return;
       if (typeof anyModalOpen === 'function' && anyModalOpen()) return;
     } catch {}

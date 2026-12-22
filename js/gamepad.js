@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // [Emerly gamepad] PUMPFUN PIRATES · CONTROLLERS (BANKSY 2:31 PM Nov 4: "work on control if they plug one in or try to play from
 // PlayStation / Xbox web browser"). The standard Gamepad API (navigator.getGamepads, polled once per frame from main.js frame()).
 // A pad drives the SAME input paths the keyboard / mouse / touch use: buttons send the bound key (js/keybinds.js binds, as a synthetic
@@ -101,8 +102,8 @@ export const MAP_HELP = {
 };
 // the one-line hint (title, pause, the HUD) while a pad is in use
 export function padLine(short = false, b = brand) { const g = (k) => glyphFor(b, k);
-  return short ? `left stick steer · ▲▼ sails · ${g('LT')}/${g('RT')} broadsides · ${g('X')} anchor · right stick look`
-    : `left stick steer / walk · ▲▼ sails · ${g('LT')}/${g('RT')} broadsides (on foot ${g('RT')} swing / fire) · ${g('A')} enter hull / dock / interact · ${g('X')} anchor / change weapon · ${g('Y')} canoe / shore · ${g('B')} inventory / back · right stick look · TOUCHPAD / ${g('START')} map · ${g('VIEW')} settings without touchpad`; }
+  return short ? `${tr('left stick steer')} · ▲▼ ${tr('sails')} · ${g('LT')}/${g('RT')} ${tr('broadsides')} · ${g('X')} ${tr('anchor')} · ${tr('right stick look')}`
+    : `${tr('left stick steer / walk')} · ▲▼ ${tr('sails')} · ${g('LT')}/${g('RT')} ${tr('broadsides')} (${tr('on foot')} ${g('RT')} ${tr('swing / fire')}) · ${g('A')} ${tr('enter hull / dock / interact')} · ${g('X')} ${tr('anchor / change weapon')} · ${g('Y')} ${tr('canoe / shore')} · ${g('B')} ${tr('inventory / back')} · ${tr('right stick look')} · TOUCHPAD / ${g('START')} ${tr('map')} · ${g('VIEW')} ${tr('settings without touchpad')}`; }
 // the CONTROLS overlay's controller section (button names follow the pad in use: Xbox A/B/X/Y, PlayStation ✕/○/□/△)
 export function padHelpHtml(b = brand) {
   const g = (t) => t.replace(/\b(LT|RT|LB|RB|TOUCHPAD|VIEW|MENU|A|B|X|Y)\b/g, (m) => glyphFor(b, m === 'MENU' ? 'START' : m));
@@ -369,6 +370,11 @@ export function initGamepad(opts = {}) {
     if (wheel && Math.hypot(s.lx, s.ly) > 0.6) { const opts = [...root.querySelectorAll('.ew-opt')], n = opts.length; if (n) { const a = Math.atan2(s.ly, s.lx) + Math.PI / 2, i = ((Math.round(a / (2 * Math.PI) * n) % n) + n) % n; if (opts[i]) setRing(opts[i]); } }
     const dir = [['up', s.b[BTN.UP] || (sk && s.ly < -PAD.dig)], ['down', s.b[BTN.DOWN] || (sk && s.ly > PAD.dig)], ['left', s.b[BTN.LEFT] || (sk && s.lx < -PAD.dig)], ['right', s.b[BTN.RIGHT] || (sk && s.lx > PAD.dig)]];
     for (const [d, on] of dir) if (rep('nav-' + d, on, now)) {
+      if (ring?.matches('select[data-pad-language]') && (d === 'left' || d === 'right')) {
+        const i=clamp(ring.selectedIndex+(d==='left'?-1:1),0,ring.options.length-1);
+        if(i!==ring.selectedIndex){ring.selectedIndex=i;ring.dispatchEvent(new Event('change',{bubbles:true}));}
+        continue;
+      }
       if (ring?.tagName === 'INPUT' && ring.type === 'range' && (d === 'left' || d === 'right')) { nudgeRange(ring, d === 'left' ? -1 : 1); continue; }
       const cur = ring && L().includes(ring) ? ring : null; if (!cur) { setRing(startFocus(L())); continue; }
       if (cur.matches(GRID)) { // [pad-shore] item grids: move by visual row / column, held direction auto-repeats (rep above), never by DOM order
@@ -423,7 +429,23 @@ export function initGamepad(opts = {}) {
     const y = [...root.querySelectorAll('button, [role=button], .ghost, a')].reverse().find(b => shown(b) && !b.disabled && (re.test(b.textContent || '') || re.test(b.getAttribute('aria-label') || '') || re.test(b.title || '')));
     if (y) activate(y); }, 60); }
 
+  let scopeNeedsNeutral=false;
   function gameFrame(m, s, p, dt, now) {
+    const scope=padHooks.dock;
+    if(m==='foot'&&scope?.landScope?.()){
+      scopeNeedsNeutral=true;
+      if(btnHeld.size||held.size||sprint)leaveGame();
+      const pr=i=>s.b[i]&&!p.b[i];
+      const leave=pr(BTN.A)||pr(BTN.B)||pr(BTN.START),zoom=Number(pr(BTN.Y))-Number(pr(BTN.X));
+      const x=curve(s.rx)*PAD.look[0]*dt,y=curve(s.ry)*PAD.look[1]*dt;
+      scope.landScopeInput?.({leave,zoom,x,y});
+      if(leave||zoom||x||y)opts.onActivity?.();
+      return;
+    }
+    if(scopeNeedsNeutral){
+      if(m==='foot'&&(Math.hypot(s.lx,s.ly,s.rx,s.ry)>.16||s.b.some(Boolean)))return;
+      scopeNeedsNeutral=false;
+    }
     // Only a successful first-person wheel release claims Triangle/Y.
     // Otherwise run the usual berth/shore/canoe binding.
     if(m==='sea'&&s.b[BTN.Y]&&!p.b[BTN.Y]&&opts.leaveHelm?.()){

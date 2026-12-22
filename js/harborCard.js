@@ -1,3 +1,4 @@
+import { tr, onLanguageChange } from './i18n.js';
 // [v339] PLAY & SERVERS hub (BANKSY t1793u/t1795u): one sleek top HUD pill launches the full #pvp-harbor
 // card as a popup modal (Battle Royale / Storm Hunt / Spectate / Switch Server). The sprawling multi-row
 // card is no longer always on screen. Desktop + mobile share the same hub.
@@ -68,18 +69,22 @@ export function initHarborCard() {
 
   // live label: "⚔ PLAY · HARBOR #1" / "⚔ QUEUED" / player count
   const lab = hub.querySelector('.hb-lab'), chip = hub.querySelector('.hb-chip'), nameEl = () => document.getElementById('hb-srv-name');
+  let latest = {};
   const paint = (info = {}) => {
+    latest = info;
     const label = info.label || info.serverLabel || 'HARBOR';
     const n = Math.max(0, (info.n ?? info.pirates) | 0), queued = !!info.queued;
-    if (lab) lab.textContent = queued ? 'QUEUED' : `PLAY · ${label}`;
+    if (lab) lab.textContent = queued ? tr('QUEUED') : `${tr('PLAY')} · ${tr(label)}`;
     if (chip) { if (queued) { chip.hidden = false; chip.textContent = info.pos ? `#${info.pos}` : '…'; } else if (n > 0) { chip.hidden = false; chip.textContent = `${n}`; } else chip.hidden = true; }
-    const nm = nameEl(); if (nm) nm.textContent = label;
+    const nm = nameEl(); if (nm) nm.textContent = tr(label);
     const count = document.getElementById('hb-srv-count');
-    if (count) { count.hidden = info.n == null && info.pirates == null; count.textContent = `${n} ${n === 1 ? 'pirate' : 'pirates'}`; }
+    if (count) { count.hidden = info.n == null && info.pirates == null; count.textContent = `${n} ${tr(n === 1 ? 'pirate' : 'pirates')}`; }
     hub.classList.toggle('queued', queued);
-    hub.title = queued ? 'In Battle Royale queue — tap to manage' : `Play & Servers · ${label}`;
+    hub.setAttribute('aria-label',tr('Play and servers'));
+    hub.title = queued ? tr('QUEUED') : `${tr('Play & Servers')} · ${tr(label)}`;
   };
   // [v340] BANKSY t1804u: on mobile the pill is a ship-only control — hide it (and close the modal) the moment you go on foot
+  onLanguageChange(() => paint(latest));
   const isMobile = () => document.documentElement.classList.contains('dk-touch') || matchMedia('(pointer: coarse), (hover: none)').matches;
   const FOOT = ['pfp-onfoot', 'pfp-inhull', 'pfp-inhouse', 'pfp-canoe'];
   let wasFoot = false;

@@ -1,10 +1,10 @@
+import {language, tr} from '../i18n.js'
 import {leadTrial,markEvidence} from './borrowedSeal.js'
 import {PATROL_SITES} from './pillyPatrol.js'
 import {receiveVoyage} from './voyageEvents.js';
 import {chapterKey} from './voyageStorage.js';
 import {watchCast} from './watchCast.js'
 import {challenge,guideClue} from './watchRoute.js'
-import {Vector3} from 'three'
 import {sceneFor,makeHarborFilms,fitToWatch,clearWalk,filmText} from './harborFilms.js'
 import {lighthouseGallery} from './lighthouseClimb.js'
 import {beacons, lampActions, instructions, lampCount} from './lights.js'
@@ -12,18 +12,16 @@ import {getRunLevels} from '../shop.js'
 import {TOWERS,RISE} from '../island/areas/roostSite.js'
 import {route,freshVoyage,restoreVoyage,prompt,controls,reduceVoyage,missionGivers,missionAccepted,casePending,caseClues,dockPuzzle,towPrompt,STARTER_SHIRTS,hasStarterShirtReceipt} from './voyageRules.js'
 
-export function installVoyage({layout,world,battle,walker,camera,scope,live,blocked,foot,hero,starterShirt,shirtFit,crate,activity=()=>({}),mooredBerth=()=>null,bellSound,toast,watchState,anchors}){
- const panel=document.createElement('section'),pin=document.createElement('span')
+export function installVoyage({layout,world,battle,walker,scope,live,blocked,foot,hero,starterShirt,shirtFit,crate,activity=()=>({}),mooredBerth=()=>null,bellSound,toast,watchState,anchors}){
+ const panel=document.createElement('section')
  panel.style.cssText='position:fixed;z-index:24;top:calc(135px + env(safe-area-inset-top));left:12px;color:#fff4d8;font:14px/1.35 system-ui;width:min(var(--vh-rail,252px),63vw);box-sizing:border-box;max-width:calc(100vw - 24px);border-radius:12px;border:1px solid #b69a63aa;box-shadow:0 4px 14px #0006;background:#091d29f5;padding:8px;pointer-events:none'
  panel.id='first-voyage-journal';panel.setAttribute('aria-label','Chapter One · First Voyage')
  panel.style.maxHeight='calc(100dvh - 140px - env(safe-area-inset-top))'
  panel.style.overflowY='auto';panel.style.overscrollBehavior='contain'
- pin.style.cssText='position:fixed;z-index:23;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:none;padding:4px 8px;border-radius:9px;font:600 13px system-ui;background:#061b22df;color:#ffe2a0'
- panel.hidden=pin.hidden=true;document.body.append(panel,pin)
+ panel.hidden=true;document.body.append(panel)
  let state=freshVoyage(),owner='',last='',collapsed=true,lastNear=null,clock=0,destination=null,stopped=false,book=false
- const projected=new Vector3()
  let tracked=-1,reading=false,offerOpen=false,offerNear=false,available=null,shirtOptions=null,shirtSelected=null,shirtWork=null,shirtError='',shirtNeedsOrder=false,puzzlePad=false,puzzleFocus=false
- const offerQ={id:'voyage_offer',kind:'voyage_offer',x:0,z:0,r:3.2,mapHidden:true,src:{hidden:()=>!offerNear||offerOpen},get label(){return (available?.mode==='pickup'?'TALK TO BEA':available?.mode==='turnin'?'REPORT TO CAP’N REDCOAT':'TALK TO '+(available?.name||'MISSION GIVER').toUpperCase())}}
+ const offerQ={id:'voyage_offer',kind:'voyage_offer',x:0,z:0,r:3.2,mapHidden:true,src:{hidden:()=>!offerNear||offerOpen},get label(){return (available?.mode==='pickup'?'TALK TO BEA':available?.mode==='turnin'?'REPORT TO CAP’N REDCOAT':tr('TALK TO {NAME}').replace('{NAME}',()=>String(available?.name||'MISSION GIVER').toUpperCase()))}}
  world.footInteract.push(offerQ)
  const cast=anchors?watchCast(anchors,(x,z)=>world.ground(x,z)):null
  const films=watchState?makeHarborFilms({
@@ -277,13 +275,13 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  toast('MISSION ACCEPTED · '+route[state.at][1],2200)
  }
  function renderOffer(o){
- const sig=[o.mode,owner,state.at,o.name,o.dialogue,o.near,offerOpen,shirtOptions,shirtSelected,!!shirtWork,shirtError,films?.pending,films?.loading].join('/')
+ const sig=[language(),o.mode,owner,state.at,o.name,o.dialogue,o.near,offerOpen,shirtOptions,shirtSelected,!!shirtWork,shirtError,films?.pending,films?.loading].join('/')
  if(last===sig)return
  last=sig;panel.replaceChildren();panel.style.pointerEvents='auto';panel.setAttribute('data-offer-open',offerOpen?'1':'0')
  const title=document.createElement('strong');title.textContent=(o.mode==='offer'?'! ':'')+o.name
  title.style.cssText='display:block;color:#ffe29c;font:700 16px system-ui;margin:2px 0 6px';panel.append(title)
  const at=state.at,expectedOwner=owner
- const info=document.createElement('div');info.textContent=offerOpen?o.dialogue:o.mode==='offer'?'Mission available':o.mode==='pickup'?'Choose your one free shirt':o.mode==='reissue'?'Confirm your shirt order':'Bring Bea’s receipt to Redcoat';panel.append(info)
+ const info=document.createElement('div');info.textContent=tr(offerOpen?o.dialogue:o.mode==='offer'?'Mission available':o.mode==='pickup'?'Choose your one free shirt':o.mode==='reissue'?'Confirm your shirt order':'Bring Bea’s receipt to Redcoat');panel.append(info)
  if(offerOpen){
   if(o.mode==='offer'||o.mode==='reissue'){
    if(shirtError){const err=document.createElement('div');err.setAttribute('role','status');err.textContent=shirtError;panel.append(err)}
@@ -331,7 +329,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
    handIn.disabled=!!shirtWork;handIn.setAttribute('data-ok','yes')
   }
   button(o.mode==='offer'?'Not now':'Close conversation',dismissOffer).setAttribute('data-ok','no')
- }else button(o.mode==='turnin'?'Report to Cap’n Redcoat':'Talk to '+o.name,()=>openOffer(at,expectedOwner))
+ }else button(o.mode==='turnin'?'Report to Cap’n Redcoat':tr('Talk to {name}').replace('{name}',()=>o.name),()=>openOffer(at,expectedOwner))
  if(!offerOpen)addSceneButton()
  }
  function earnedScenes(){
@@ -449,7 +447,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  emit(action,{near,inside,...(action==='scout'?{camp:nearestCamp(walker.w)?.id}:{})})
  }
  function button(text,fn){
- const b=document.createElement('button');b.type='button';b.textContent=text
+ const b=document.createElement('button');b.type='button';b.textContent=tr(text)
  b.style.cssText='font:600 13px system-ui;min-height:42px;background:#23413f;color:#ffdf9f;border:1px solid #69847b;border-radius:8px;margin:4px 4px 0 0;padding:6px 10px;pointer-events:auto'
  for(const evt of ['pointerdown','mousedown','touchstart','touchend','pointerup'])b.addEventListener(evt,e=>e.stopPropagation())
  b.onclick=e=>{e.stopPropagation();fn()};panel.append(b);return b
@@ -479,7 +477,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
   panel.append(bar)
  }
  function render(near,i,options,shift,guide){
- const sig=[state.caseStep,state.castMark,state.pull,state.leadMark,puzzlePad,state.orderRead,guide?.camp,guide?.inside,guide?.title,guide?.desc,owner,state.at,state.step,near,i,state.kit.work,state.kit.lens,state.fill,state.tapped,shift,state.wage,state.scouted,state.visited,state.encounters.length,collapsed,book,reading,films?.pending,films?.loading,films?.disabled].join('/')
+ const sig=[language(),state.caseStep,state.castMark,state.pull,state.leadMark,puzzlePad,state.orderRead,guide?.camp,guide?.inside,guide?.title,guide?.desc,owner,state.at,state.step,near,i,state.kit.work,state.kit.lens,state.fill,state.tapped,shift,state.wage,state.scouted,state.visited,state.encounters.length,collapsed,book,reading,films?.pending,films?.loading,films?.disabled].join('/')
  if(last===sig)return
  const priorChoice=document.activeElement?.getAttribute?.('data-puzzle-action')
  last=sig;panel.replaceChildren();panel.style.pointerEvents=near||book||!collapsed?'auto':'none';panel.setAttribute('data-puzzle-pad',puzzlePad?'1':'0')
@@ -487,8 +485,8 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  const top=button('',()=>{collapsed=!collapsed;reading=false;if(collapsed){book=false;closePuzzle()}last=''})
  top.style.cssText='display:grid;width:100%;box-sizing:border-box;text-align:left;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px;background:transparent;border:0;color:#ffe29c;min-height:38px;padding:0 2px;margin:0;pointer-events:auto;cursor:pointer'
  top.setAttribute('aria-expanded',String(!collapsed));top.setAttribute('aria-label',(collapsed?'Expand':'Collapse')+' mission '+name)
- const kicker=document.createElement('span');kicker.textContent='MISSION · '+(at===route.length-1?'COMPLETE':String(at+1)+'/'+(route.length-1));kicker.style.cssText='font:750 10px system-ui;letter-spacing:.08em;color:#f3cf88;grid-column:1'
- const title=document.createElement('span');title.textContent=name;title.style.cssText='font:750 13px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;grid-column:1'
+ const kicker=document.createElement('span');kicker.textContent=tr('MISSION')+' · '+(at===route.length-1?'COMPLETE':String(at+1)+'/'+(route.length-1));kicker.style.cssText='font:750 10px system-ui;letter-spacing:.08em;color:#f3cf88;grid-column:1'
+ const title=document.createElement('span');title.textContent=tr(name);title.style.cssText='font:750 13px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;grid-column:1'
  const chev=document.createElement('span');chev.textContent=collapsed?'⌄':'⌃';chev.style.cssText='grid-column:2;grid-row:1/3;font:750 15px system-ui;color:#e5c687'
  top.append(kicker,title,chev)
  if(!collapsed){const track=document.createElement('div');track.style.cssText='background:#36525b;height:3px;margin:7px 0 9px;border-radius:3px'
@@ -501,7 +499,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
   point.textContent=shift==='desk'?(at?'Barnaby’s cargo station · Jetty 3':'Bea’s counter · Clothes Shop'):(at?'Find Barnaby on Jetty 3':'Meet Bea by the clothes shop')
   panel.append(point)
  }
- const info=document.createElement('div');info.textContent=near&&lead?lead.line:near&&id==='bell'?towPrompt(state):near&&task?'Step '+(step+1)+'/'+task.length+' · '+task[step][0]:desc;panel.append(info)
+ const info=document.createElement('div');info.textContent=tr(near&&lead?lead.line:near&&id==='bell'?towPrompt(state):near&&task?'Step '+(step+1)+'/'+task.length+' · '+task[step][0]:desc);panel.append(info)
  if(near&&lead){
   const card=document.createElement('div')
   card.innerHTML=markEvidence(lead.mode,state.leadMark,lead.n,lead.i,lead.seen)
@@ -605,37 +603,29 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  }
  function tick(dt){
  if(stopped)return
- if(!live()){closePuzzle();films?.finish();cast?.clear();panel.hidden=pin.hidden=true;destination=null;available=null;dismissOffer();offerNear=false;return}
-  if(films&&(films.pending||films.guard())){account();films.tick(state.at);if(films.guard()){panel.hidden=pin.hidden=true;return}}
+ if(!live()){closePuzzle();films?.finish();cast?.clear();panel.hidden=true;destination=null;available=null;dismissOffer();offerNear=false;return}
+  if(films&&(films.pending||films.guard())){account();films.tick(state.at);if(films.guard()){panel.hidden=true;return}}
  clock-=dt;if(clock>0)return;clock=.09
  account()
- const loc=locate(),{goal,near,inside,climbed,i,options,actor,shift,guide}=loc,[id,title]=route[state.at]
+ const loc=locate(),{goal,near,i,options,actor,shift,guide}=loc,[id,title]=route[state.at]
  if(puzzlePad&&(!near||blocked()||!dockPuzzle(state)))closePuzzle()
  if(!missionAccepted(state)&&!casePending(state)&&id!=='end'){
   const o=offerAt(loc);available=o;destination=null
   offerNear=!!(o?.near&&!blocked());if(!offerNear&&offerOpen)dismissOffer()
   if(o){offerQ.x=o.goal.x;offerQ.z=o.goal.z}
   cast?.tick(o?.castId||id,o?.actor,walker.w)
-  panel.hidden=!offerNear;pin.hidden=true
+  panel.hidden=!offerNear
   if(offerNear)renderOffer(o)
   else if(films&&foot()&&!blocked()){
    const replays=earnedScenes()
    if(films.pending||replays.length){
     panel.hidden=false
-    const signature=['scene',owner,state.at,films.pending,films.loading,films.disabled,book].join('/')
+    const signature=['scene',language(),owner,state.at,films.pending,films.loading,films.disabled,book].join('/')
     if(last!==signature){
      last=signature;panel.replaceChildren();panel.style.pointerEvents='auto';addSceneButton()
      if(replays.length)button(book?'Close scene replays':'Scene replays',()=>{book=!book;last=''})
      if(book){replayScenes(replays);button(films.disabled?'Enable films':'Skip all films',()=>{films.setSkip(!films.disabled);last=''})}
     }
-   }
-  }
-  if(!offerNear&&o&&foot()&&!blocked()&&d(walker.w,o.goal)<48){
-   projected.set(o.goal.x,(o.goal.y??world.ground(o.goal.x,o.goal.z))+2.65,o.goal.z).project(camera)
-   if(Number.isFinite(projected.x+projected.y)&&projected.z<=1){
-    pin.style.left=Math.max(65,Math.min(innerWidth-65,(1+projected.x)*innerWidth*.5))+'px'
-    pin.style.top=Math.max(55,Math.min(innerHeight-100,(1-projected.y)*innerHeight*.5))+'px'
-    pin.textContent='! '+o.name;pin.hidden=false
    }
   }
   return
@@ -649,7 +639,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  const base=document.querySelector('#story-obj.on')||document.getElementById('hud-inv-row')||document.getElementById('hud-tl');
  const bottom=base?.getBoundingClientRect().bottom;
  if(bottom&&bottom+8<innerHeight)panel.style.top=Math.round(bottom+8)+'px';
- panel.hidden=blocked();pin.hidden=true
+ panel.hidden=blocked()
  if(panel.hidden)return
  if(offerNear){
   offerQ.x=available.goal.x;offerQ.z=available.goal.z
@@ -663,20 +653,10 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  }
  if(route[state.at][0]!==id)return
  render(near,i,options,shift,guide)
- const who=foot()?walker.w:hero()
- if(!who||!goal||(available?available.near:near)||guide?.inside)return
- projected.set(goal.x,(goal.y??world.ground(goal.x,goal.z))+2.65,goal.z).project(camera)
- if(!Number.isFinite(projected.x+projected.y))return
- const back=projected.z>1,dx=back?-projected.x:projected.x
- pin.style.left=Math.max(65,Math.min(innerWidth-65,(1+dx)*innerWidth*.5))+'px'
- pin.style.top=Math.max(55,Math.min(innerHeight-100,(1-projected.y)*innerHeight*.5))+'px'
- const distance=d(who,goal),rise=(goal.y??world.ground(goal.x,goal.z))-who.y
- const place=available?available.name:guide?guide.place:shift?(id==='shirt'?(shift==='desk'?'Clothes Shop':'Bea'):(shift==='desk'?'Jetty 3':'Barnaby')):options?name:actor&&goal===actor?name.split(' · ')[0]:id==='lookout'||id==='hunt'?'Red Rook':id==='echo'||id==='cave'?'Cave mouth':''
- pin.textContent=(back||Math.abs(dx)>1?(dx<0?'◀ ':'▶ '):'◆ ')+(place?place+' · ':'')+Math.round(distance)+' m'+(distance<12&&Math.abs(rise)>.7?' · '+(rise>0?'↑ ':'↓ ')+Math.ceil(Math.abs(rise))+' m':'')
- pin.hidden=false
+
  }
  const unsubscribe=receiveVoyage((action,extra)=>{if(typeof action==='string'&&!/^(accept$|shirt-|case-|tow-|lead-)/.test(action))emit(action,extra)},()=>chapterKey(scope()))
- function dispose(){stopped=true;unsubscribe();films?.dispose();cast?.clear();panel.remove();pin.remove();destination=null;available=null;offerNear=false;const q=world.footInteract.indexOf(offerQ);if(q>=0)world.footInteract.splice(q,1)}
+ function dispose(){stopped=true;unsubscribe();films?.dispose();cast?.clear();panel.remove();destination=null;available=null;offerNear=false;const q=world.footInteract.indexOf(offerQ);if(q>=0)world.footInteract.splice(q,1)}
  return {tick,dispose,active:()=>live()&&(missionAccepted(state)||casePending(state)||offerNear),showing:()=>!!films?.guard(),
   padTracker:()=>{if(offerNear){openOffer(state.at,owner);return}if(dockPuzzle(state)&&locate().near&&!blocked()){collapsed=false;puzzlePad=puzzleFocus=true;last='';return}if(!missionAccepted(state)&&!casePending(state))return;collapsed=false;book=!book;last='';panel.querySelector('button')?.focus()},
   talk:()=>openOffer(state.at,owner),dismissOffer,get offerOpen(){return offerOpen&&offerNear},

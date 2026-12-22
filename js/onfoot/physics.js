@@ -83,6 +83,11 @@ function step1(b, world, x, z, dt, speed, fdt) { // fdt = the whole frame (the h
       b.off = -b.climbD * (1 - u); if (k >= 1) { b.climb = 0; b.off = 0; } }
     // [v348] t1833u: swimming on the live sea swell (js/dock/world.js water()) the surface moves up to ~3 m/s: ride it exactly (no step ease
     // lagging under a crest / hanging over a trough). Real jumps in the water surface (> PHYS.rideMax, e.g. cove <-> sea) still ease.
+    else if (!f.swim && world.stairContact?.(x,z,f.floor)) {
+      // Stone stair treads are solid at their own elevation. The generic step
+      // animation would leave both player and crew below the next visible nose.
+      b.off = 0;
+    }
     else { const ride = b.swim && f.swim && Math.abs(d) < PHYS.rideMax;
       if (!ride && Math.abs(d) > Math.max(0.05, speed * fdt * PHYS.stepRate)) b.off -= d;   // a step, not a slope: ease it
       b.off *= Math.exp(-dt * PHYS.stepEase); if (Math.abs(b.off) < 1e-3) b.off = 0; }

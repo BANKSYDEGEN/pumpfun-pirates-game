@@ -1,0 +1,83 @@
+// Text only. English source strings are also the fallback keys. Never rewrite
+// RPCs, inventory IDs, input values, user names or chat to change languages.
+export const languages = Object.freeze({
+  en: 'English', es: 'Español', 'pt-BR': 'Português (Brasil)', fr: 'Français',
+  de: 'Deutsch', ru: 'Русский', 'zh-Hans': '简体中文'
+});
+export const languageKey = 'pfp_language_v1';
+export function resolveLanguage(tags = []) {
+  for (const tag of tags) {
+    const [base, ...parts] = String(tag).replaceAll('_','-').toLowerCase().split('-');
+    if (base === 'pt') return 'pt-BR';
+    if (base === 'zh') {
+      if (!parts.includes('hans') && parts.some(x => ['hant','hk','mo','tw'].includes(x))) continue;
+      return 'zh-Hans';
+    }
+    if (Object.hasOwn(languages, base)) return base;
+  }
+  return 'en';
+}
+export function savedLanguage() {
+  try {
+    const id = localStorage.getItem(languageKey);
+    if (Object.hasOwn(languages, id)) return id;
+  } catch {} // Private browsing may block storage.
+  return 'auto';
+}
+let active = 'en', words = new Map(), request = 0;
+const listeners = new Set();
+export const language = () => active;
+export function onLanguageChange(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+export async function setLanguage(choice, persist = true) {
+  if (choice !== 'auto' && !Object.hasOwn(languages, choice)) return false;
+  const id = choice === 'auto' ? resolveLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]) : choice;
+  const ticket = ++request;
+  let next;
+  try {
+    next = id === 'en' ? new Map() : new Map((await import('./languages/' + id + '.js')).default);
+  } catch (err) {
+    if (ticket === request) console.warn('[language] Could not load', id, err);
+    return false;
+  }
+  if (ticket !== request) return false;
+  if (persist) {
+    try {
+      if (choice === 'auto') localStorage.removeItem(languageKey);
+      else localStorage.setItem(languageKey, id);
+    } catch {} // Session choice still works.
+  }
+  active = id;
+  words = next;
+  for (const fn of listeners) fn(id, choice);
+  return true;
+}
+export function tr(source) {
+  if (active === 'en' || typeof source !== 'string' || !source) return source;
+  const key = source.toLowerCase();
+  const value = words.get(key);
+  if (!value) return source;
+  return source === source.toUpperCase() ? value.toUpperCase() : value;
+}
+// Only pass game-authored labels, never a chat message or other free text.
+export function label(source) {
+  if (active === 'en' || !source) return source;
+  const exact = tr(source);
+  if (exact !== source) return exact;
+  // Generated title counts, quality, and hint text retain server numbers and
+  // input bindings. Keep the English value in the UI binding for switching back.
+  if (/^⚔ \d+\/\d+ in arena · ⚓ \d+ in queue/.test(source))
+    return source.replace('in arena',tr('in arena')).replace('in queue',tr('in queue'));
+  if (/^⚓ \d+ in the harbor/.test(source))
+    return source.replace('in the harbor',tr('in the harbor')).replace(/(\d+) shared cop(?:y|ies)/, (_,n)=>tr('Shared servers')+' '+n);
+  if (/^v\d+ · (LOW|HIGH|ULTRA)$/.test(source)) return source.replace(/[A-Z]+$/, tr);
+  if (source.endsWith(' ·')) return tr(source.slice(0,-2))+' ·';
+  if (/^\d+ (?:pirates?|in queue)$/.test(source)) return source.replace(/^[0-9]+ (.+)$/,(_,v)=>source.split(' ')[0]+' '+tr(v));
+  const match = /^(.*?)( \([^()]*\)| · .+|!| ⇄|…)$/.exec(source);
+  if (match && tr(match[1]) !== match[1]) return tr(match[1]) + match[2];
+  const icon = /^([^a-z0-9]+ )(.+)$/i.exec(source);
+  if (icon && tr(icon[2]) !== icon[2]) return icon[1] + tr(icon[2]);
+  return source;
+}

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Caption copy + card CSS for the first-run harbor cutscene. No 3D imports (preview page can load this alone).
 import { binds, keyName } from './keybinds.js';
 import { SHOP_NAMES } from './inventory/shopSpots.js';
@@ -109,13 +110,13 @@ function controlsBody(input) {
 
 export function harborTutInvHint(input = 'pc') {
   const mode = input === true ? 'touch' : input === false ? 'pc' : (input || 'pc');
-  if (mode === 'touch') return { key: 'TAP', phrase: 'Tap INVENTORY' };
+  if (mode === 'touch') return { key: 'TAP', phrase: tr('Tap INVENTORY') };
   if (mode === 'pad') {
     const g = (() => { try { return padGlyph('B'); } catch { return 'B'; } })();
-    return { key: g, phrase: `Press ${g}` };
+    return { key: g, phrase: `${tr('Press')} ${g}` };
   }
   const inv = k('inventory');
-  return { key: inv, phrase: `Press ${inv}` };
+  return { key: inv, phrase: `${tr('Press')} ${inv}` };
 }
 
 /** Short title + one tiny line (or a row of control icons). `input` is 'pc' | 'touch' | 'pad'. */
@@ -127,7 +128,7 @@ export function harborTutSteps(input = 'pc') {
     { id: 'profile', title: 'YOUR PIRATE NAME', body: 'Tap your <b>captain card</b> (top left) to open <b>PROFILE</b>: pick your Pirate Name and set a Password there to save your progress on any device.' },
     { id: 'hull_clothes', title: 'YOUR CLOTHES', body: 'Change clothes at the chest.' },
     { id: 'hull_crew', title: "YOUR CREW'S CLOTHES", body: 'Dress your crew here.' },
-    { id: 'inventory', title: 'INVENTORY', body: `${inv.phrase} to equip.` },
+    { id: 'inventory', title: 'INVENTORY', body: `${inv.phrase} ${tr('to equip.')}` },
     { id: 'fish', title: SHOP_NAMES.fish, body: 'Sell fish here.' },
     { id: 'market', title: SHOP_NAMES.market, body: 'Trade with other pirates.' },
     { id: 'pumpfun', title: 'PUMP.FUN HQ', body: 'Live token and squad boards.' },

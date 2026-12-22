@@ -29,7 +29,6 @@ export const HARBOR_MODULES = [
   "js/dock/docking.js",
   "js/dock/eastPort.js",
   "js/dock/gpuWarmup.js",
-  "js/dock/holdWater.js",
   "js/dock/houses.js",
   "js/dock/houseStorage.js",
   "js/dock/idolShards.js",
