@@ -610,8 +610,8 @@ setRenderContext({ renderer, scene, camera, warmOnSet: false, canWork: () => gam
 const prebuildShips = (levels, gold) => prebuildNext(levels, { gold });
 const enemies = [], balls = [], loot = [];
 // Presentation scale only; collision does not read the pooled sphere radius.
-const ballGeo = new THREE.SphereGeometry(0.22, 10, 8);
-const ballMat = new THREE.MeshStandardMaterial({ color: 0x211e1b, roughness: 0.78, metalness: 0.18 });
+const ballGeo = new THREE.SphereGeometry(0.22, 14, 10);
+const ballMat = fx.roundShotMaterial(.22, 1.45);
 const ballPool = []; // [escorts] pooled cannonballs: meshes stay in the scene, hidden when idle
 function getBall() { const m = ballPool.pop() || (() => { const b = new THREE.Mesh(ballGeo, ballMat); scene.add(b); return b; })(); m.visible = false; return m; }
 function freeBall(m) { m.visible = false; ballPool.push(m); }
@@ -716,6 +716,59 @@ function startWave() {
 function sideDir(s, side) { const sx = side === 'port' ? 1 : -1; return new THREE.Vector3(Math.cos(s.yaw) * sx, 0, -Math.sin(s.yaw) * sx); }
 function toLocal(s, x, z) { const dx = x - s.x, dz = z - s.z, c = Math.cos(s.yaw), n = Math.sin(s.yaw); return [dx * c - dz * n, dx * n + dz * c]; }
 
+// A short, depth-tested sight appears only along the broadside in view.
+// Sight and trigger sample exactly the same row, never a stored target.
+const gunCentre = new THREE.Vector3(), gunPoint = new THREE.Vector3();
+const checkPoint = new THREE.Vector3(), sightView = new THREE.Vector3();
+let lastSight = -Infinity, sightSide = '';
+function solidAt(p) {
+  const ground = dock?.on && p.y < 70 ? dock.world.ground(p.x, p.z) : -1e9;
+  return (ground > .05 && p.y <= ground) || islands.hitBall(p, ground > -1e8);
+}
+function visibleShip(s) {
+  if (game.mode === 'pvp' && !pvp.canRangeShip(s)) return false;
+  const dx = s.x - gunCentre.x, dz = s.z - gunCentre.z;
+  const steps = Math.ceil(Math.hypot(dx, dz) / 6);
+  const dy = BA.hullAimY(s) - gunCentre.y;
+  for (let i = 1; i < steps; i++) {
+    const f = i / steps;
+    if (solidAt(checkPoint.set(gunCentre.x + dx * f, gunCentre.y + dy * f, gunCentre.z + dz * f))) return false;
+  }
+  return true;
+}
+function aimRow(dir, row, positions) {
+  gunCentre.set(0, 0, 0);
+  for (let i = 0; i < row.length; i++) gunCentre.add(positions ? positions[i] : row[i].getWorldPosition(gunPoint));
+  gunCentre.multiplyScalar(1 / Math.max(1, row.length));
+  return BA.broadsideShot(player, dir, gunCentre, row.length, enemies, visibleShip);
+}
+function sightBlocked(p) { return p.y <= waveHeight(p.x, p.z, game.t) || solidAt(p); }
+function updateCannonSight() {
+  if (game.state !== 'playing' || !player?.alive || pvp?.spectating ||
+      document.documentElement.classList.contains('hud-hide')) {
+    fx.hideSight(); return;
+  }
+  // The camera-operated shore gun supplies its actual pitch and muzzle.
+  if (dock?.onFoot) {
+    sightSide = '';
+    const gun = dock.battery;
+    if (!gun || gun.manned < 0 || anyModalOpen() || !gun.showSight()) fx.hideSight();
+    return;
+  }
+  if (shipLocked()) { fx.hideSight(); return; }
+  sightView.set(0, 0, -1).applyQuaternion(camera.quaternion);
+  const abeam = Math.cos(player.yaw) * sightView.x - Math.sin(player.yaw) * sightView.z;
+  const side = abeam > 0 ? 'port' : 'star';
+  if (Math.abs(abeam) < .55 || player.cd[side] > 0) { fx.hideSight(); return; }
+  if (dock?.gunsLocked?.(player) || anyModalOpen()) { fx.hideSight(); sightSide = ''; return; }
+  if (sightSide === side && fx.sight.visible && game.t >= lastSight && game.t - lastSight < .05) return;
+  lastSight = game.t; sightSide = side;
+  const row = gunList(player, side);
+  if (!row.length) { fx.hideSight(); return; }
+  const v = aimRow(sideDir(player, side), row);
+  fx.showSight(gunCentre, v, BA.AIM.G, v.t * .91, sightBlocked);
+}
+
 function fire(shooter, side, target = null, accuracy = 1) {
   if (dock && !dock.canFire(shooter)) return; // [Emerly] SAFE HARBOR: nobody fires inside it (or for a few s after leaving)
   const muzzles = gunList(shooter, side); // [Raul] ship upgrades: cannon count
@@ -726,46 +779,36 @@ function fire(shooter, side, target = null, accuracy = 1) {
   // that was spraying balls aft when snaking / just after a turn.
   const fv = BA.forwardVel(shooter.yaw, shooter.speed);
   const vel0 = new THREE.Vector3(fv.x, 0, fv.z);
-  const H = 42; // horizontal muzzle speed
-  // assisted ranging: aim at a target on that side, else default ~45 m
-  let range = (shooter.range || 90) / 2, aimPt = null; // [Raul] ship upgrades: range
+  const H = BA.AIM.H;
+  const range = (shooter.range || 90) / 2;
   const isPlayer = shooter === player;
-  if (!target && isPlayer) {
-    let best = null, bd = 1e9;
-    for (const e of enemies) {
-      if (!e.alive) continue;
-      const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz);
-      if (d > (shooter.range || 90)) continue; // [Raul] ship upgrades: range
-      if (BA.inCone(dir, dx, dz) && d < bd) { bd = d; best = e; } // [cannon-snake] player heat-seek lock ~±43° (pre-v347)
-    }
-    target = best;
-  }
-  // [v651] t2896u: the ORIGINAL Storm Hunt targeting for every ship (player, AI, PvP, Storm Hunt): full lead on the locked target,
-  // ONE volley velocity solved from the ship centre (BA.origVolley), the same arc out of every current muzzle. No homing, no intercept solve, no per-gun spread or jitter.
-  let vol = null, aimY = 2;
-  if (target) {
-    const lp = BA.leadPoint(shooter.x, shooter.z, target, isPlayer ? BA.AIM.lead : BA.AIM.aiLead);
+  let vol = null, aimPt = null, aimY = 2;
+  // AI and hired ships retain their own accuracy, lead and muzzle speed.
+  if (target && !isPlayer) {
+    const lp = BA.leadPoint(shooter.x, shooter.z, target, BA.AIM.aiLead);
     aimPt = new THREE.Vector3(lp.x, 0, lp.z);
     const err = (1 - accuracy) * 14;
     aimPt.x += rnd(-err, err); aimPt.z += rnd(-err, err);
     aimY = BA.hullAimY(target); // hull / deck height (never sails); shore targets: footY + 0.6
   }
-  const gap = Math.min(0.07, 0.5 / Math.max(1, muzzles.length)); // [v95] ripple fire: up to 12 guns a side still fire within ~0.5 s
+  const gap = BA.rippleGap(muzzles.length);
   shooter.mesh?.updateMatrixWorld(true); // [v348] t1827u: a keydown between frames reads the barrels where they are NOW
   const ps = muzzles.map(m => { const p = new THREE.Vector3(); m.getWorldPosition(p); return p; });
-  const gunY = ps.length ? ps.reduce((a, p) => a + p.y, 0) / ps.length : 2;
-  // [v348] the ball keeps the ship's own forward way (leaves straight out of the moving barrel); the aim is pulled back by that drift
-  if (aimPt) { const tf = Math.hypot(aimPt.x - shooter.x, aimPt.z - shooter.z) / H;
+  if (isPlayer) vol = aimRow(dir, muzzles, ps);
+  else if (aimPt) {
+    const gunY = ps.length ? ps.reduce((a, p) => a + p.y, 0) / ps.length : 2;
+    const tf = Math.hypot(aimPt.x - shooter.x, aimPt.z - shooter.z) / H;
     const g = BA.origVolley(shooter.x, shooter.z, gunY, dir, aimPt.x - vel0.x * tf, aimPt.z - vel0.z * tf, aimY, H);
-    if (g) { vol = { x: g.x + vel0.x, y: g.y, z: g.z + vel0.z }; range = g.d; } }
+    if (g) vol = { x: g.x + vel0.x, y: g.y, z: g.z + vel0.z };
+  }
   if (!vol) vol = BA.plainVolley(dir, vel0, range, H);
   muzzles.forEach((m, i) => {
     const p = ps[i];
-    const v = new THREE.Vector3(vol.x, vol.y, vol.z), home = null; // same arc for every gun
+    const v = new THREE.Vector3(vol.x, vol.y, vol.z);
     // [v95] the ball is LAUNCHED from its muzzle when its turn in the ripple comes (updateBalls, after this frame's ship moves):
     // spawning it here left delayed balls hanging where the gun WAS (up to ~8 m behind a ship at full speed) and a frame stale
     const mesh = getBall(); mesh.position.copy(p); mesh.visible = false;
-    balls.push({ mesh, v, owner: shooter, life: 6, delay: i * gap, muzzle: m, gi: i, side, p0: p.clone(), home });
+    balls.push({ mesh, v, owner: shooter, life: 6, delay: i * gap, muzzle: m, gi: i, side, p0: p.clone() });
     if (shot) shot.push({ p: p.clone(), v: v.clone(), delay: i * gap, side, i }); // [pvp]
   });
   const dist = Math.hypot(shooter.x - player.x, shooter.z - player.z);
@@ -989,7 +1032,7 @@ function updateEnemy(e, dt) {
 }
 
 // ---------- cannonballs ----------
-const G = 20;
+const G = BA.AIM.G;
 const _mp = new THREE.Vector3();
 // Keep old/unsocketed spawns clear of the hull, and launch every shot outward.
 function clearOfOwnHull(b, atBarrel) {
@@ -1040,13 +1083,9 @@ function updateBalls(dt) {
     if (b.delay > 0) { b.delay -= dt; if (b.delay > 0) { b.mesh.visible = false; continue; } }
     if (b.muzzle) { launchBall(b); continue; } // [v95] appears exactly at the barrel tip this frame, flies from the next
     b.mesh.visible = true;
-    const p = b.mesh.position; // drawn = simulated (player heat-seek steers the TRUE path smoothly; no dual b.tp/b.ex)
-    if (b.home && (b.home.ft = (b.home.ft || 0) + dt) <= b.home.until) { // [cannon-snake] gradual curve onto predicted aim
-      const s = BA.steerHoriz(b.v.x, b.v.z, p.x, p.z, b.home.x, b.home.z, b.home.rate, dt);
-      b.v.x = s.x; b.v.z = s.z;
-    }
-    b.v.y -= G * dt; p.addScaledVector(b.v, dt); b.life -= dt;
-    fx.trail(b.mesh.position);
+    const p = b.mesh.position;
+    BA.stepShot(p, b.v, dt, G); b.life -= dt;
+    fx.shotTrail(b, p, dt, G);
     let done = false;
     const ownAlly = b.owner === player || b.owner.ally;
     if (game.mode === 'pvp') done = pvp.ballStep(b, p); // [pvp] free-for-all hits, shooter decides / victim applies
@@ -2134,6 +2173,7 @@ function frame() {
   // display pass reads the player's eyes. Restore even on a failed draw.
   try {
   playerView.apply();
+  updateCannonSight();
   sky.mesh.position.copy(camera.position);
   harborIslandTick(t);
   islands.update(t, camera.position, game.storm || 0);
@@ -2291,7 +2331,7 @@ function onResize() {
     composer.userData.fxaa?.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
   }
   // point sprites scale with screen height AND field of view, so portrait (wide FOV) doesn't bloat particles
-  fx.setScale(h * renderer.getPixelRatio() * 0.286 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  fx.setScale(h * renderer.getPixelRatio() * 0.286 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), h, pr);
   // iOS sometimes scrolls the layout viewport (toolbars / keyboard); pin it back unless typing
   if (document.activeElement?.tagName !== 'INPUT') window.scrollTo(0, 0);
   updateRotateHint();

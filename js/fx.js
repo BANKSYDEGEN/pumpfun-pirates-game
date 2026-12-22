@@ -194,7 +194,17 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 export class FX {
   constructor(scene, quality) {
     const cap = quality === 'low' ? 1400 : quality === 'ultra' ? 6000 : 3500; // [ultra] more spray / embers
+    this.shotHeight = { value: 800 };
+    this.sightPixelRatio = { value: 1 };
+    this.sight = this.createSight();
+    this.sightPoint = new THREE.Vector3();
     this.soft = new Pool(cap, false, quality === 'low'); this.glow = new Pool(Math.floor(cap / 2), true);
+    // The transparent, depth-writing ocean is drawn at order 2. Submit ash
+    // and sights afterwards, with the normal depth test against hulls/land.
+    this.soft.points.renderOrder = 3;
+    this.glow.points.renderOrder = 4;
+    this.sight.renderOrder = 5;
+    scene.add(this.sight);
     this.cannonPuffs = quality === 'low' ? 3 : quality === 'ultra' ? 7 : 5;
     scene.add(this.soft.points, this.glow.points);
     this.q = quality === 'low' ? 0.5 : quality === 'ultra' ? 1.6 : 1;
@@ -207,7 +217,90 @@ export class FX {
     scene.add(this.puff.mesh, this.fire.mesh, ...this.rings.items.map(i => i.m));
     this._pv = new THREE.Vector3(); this._vv = new THREE.Vector3();
   }
-  setScale(s) { this.soft.uniforms.uScale.value = this.glow.uniforms.uScale.value = s; }
+  setScale(s, height = 800, ratio = 1) {
+    this.soft.uniforms.uScale.value = this.glow.uniforms.uScale.value = s;
+    this.shotHeight.value = height;
+    this.sightPixelRatio.value = ratio;
+  }
+  // Keep the physical mesh at the barrel. Once its projection gets very
+  // small, preserve a few pixels of iron and sky reflection, in the same
+  // opaque, depth-tested draw. No halo, extra lights or collider scaling.
+  roundShotMaterial(radius, maxRadius) {
+    return new THREE.ShaderMaterial({
+      uniforms: { uHeight: this.shotHeight, uRadius: { value: radius }, uMax: { value: maxRadius } },
+      vertexShader: `
+        uniform float uHeight, uRadius, uMax;
+        varying vec3 vNormalEye;
+        varying float vFar;
+        void main(){
+          vec4 eye = modelViewMatrix[3];
+          float depth = max(.01, -eye.z);
+          float pixel = 2. * depth / (max(1.,uHeight) * projectionMatrix[1][1]);
+          float desired = pixel * clamp(uHeight * .0048, 3.9, 5.2);
+          float r = clamp(desired, uRadius, uMax);
+          vFar = smoothstep(uRadius * .45, uRadius * 1.4, desired);
+          vNormalEye = normalMatrix * normal;
+          gl_Position = projectionMatrix * (eye + modelViewMatrix * vec4(position * (r/uRadius), 0.));
+        }`,
+      fragmentShader: `
+        varying vec3 vNormalEye;
+        varying float vFar;
+        void main(){
+          vec3 n = normalize(vNormalEye);
+          float sky = smoothstep(-.12, .90, n.y);
+          float glint = pow(max(0.,dot(n,normalize(vec3(-.42,.66,.66)))), 13.);
+          float rim = 1. - smoothstep(.23, .64 + .24*vFar, n.z);
+          vec3 iron = mix(vec3(.009,.008,.009),vec3(.13,.16,.19),sky);
+          vec3 light = mix(vec3(.49,.52,.55),vec3(.98,.82,.57),sky);
+          gl_FragColor = vec4(iron + light * (rim * (.37+.49*vFar) + glint*.67), 1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+    });
+  }
+  createSight() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 16), 3).setUsage(THREE.DynamicDrawUsage));
+    const fade = new Float32Array(16);
+    for (let i = 0; i < 16; i++) fade[i] = .74 - .52 * (i / 15) ** 2;
+    g.setAttribute('aFade', new THREE.BufferAttribute(fade, 1));
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthTest: true, depthWrite: false,
+      uniforms: { uRatio: this.sightPixelRatio },
+      vertexShader: `
+        uniform float uRatio; attribute float aFade; varying float vFade;
+        void main(){
+          vFade = aFade;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+          gl_PointSize = (3.6 + 3.1*aFade) * uRatio;
+        }`,
+      fragmentShader: `
+        varying float vFade;
+        void main(){
+          float r = length(gl_PointCoord - .5);
+          vec3 c = mix(vec3(1.,.89,.62), vec3(.09,.07,.05), smoothstep(.19,.37,r));
+          gl_FragColor = vec4(c, vFade * (1.-smoothstep(.32,.50,r)));
+          #include <colorspace_fragment>
+        }`
+    });
+    const points = new THREE.Points(g, m);
+    points.name = 'cannon_sight'; points.frustumCulled = false; points.visible = false;
+    return points;
+  }
+  hideSight() { this.sight.visible = false; }
+  showSight(p, v, gravity, duration, blocked, shore = false) {
+    const g = this.sight.geometry, attr = g.attributes.position, q = this.sightPoint;
+    const n = Math.min(16, Math.max(5, Math.ceil(duration * 14)));
+    let count = 0;
+    for (let i = 1; i <= n; i++) {
+      const f = i / n, t = duration * (shore ? f * (.15 + .85 * f) : f);
+      q.set(p.x + t * v.x, p.y + t * (v.y - .5 * gravity * t), p.z + t * v.z);
+      if (blocked(q)) break;
+      attr.setXYZ(count++, q.x, q.y, q.z);
+    }
+    attr.needsUpdate = true; g.setDrawRange(0, count);
+    this.sight.visible = count > 0;
+  }
   n(c) { return Math.max(1, Math.round(c * this.q)); }
   muzzle(p, dir) {
     // A compact flash + warm sparks in the existing additive pool. The old
@@ -292,7 +385,27 @@ export class FX {
   bubbles(p) {
     if (Math.random() < 0.05) this.rings.emit(V(p.x + rnd(-3, 3), 0, p.z + rnd(-4, 4)), 1, 6, 1.6); this.soft.emit(V(p.x + rnd(-3, 3), p.y, p.z + rnd(-5, 5)), V(0, 0, 0), { color: [0.8, 0.88, 0.9], size: rnd(1, 2.5), grow: 1, life: rnd(1, 2), float: true, alpha: 0.7 }); }
   sparkle(p) { this.glow.emit(V(p.x + rnd(-1, 1), p.y + rnd(0, 1.5), p.z + rnd(-1, 1)), V(0, rnd(0.5, 1.5), 0), { color: [1, 0.8, 0.45], size: rnd(0.4, 0.9), life: rnd(0.4, 0.9) }); }
+  // Place ash along the short section just flown, independent of frame
+  // rate or shore-gun physics substeps. Age out before it obscures the next
+  // ripple. The existing particle buffer bounds memory even in large fights.
+  shotTrail(b, p, dt, gravity) {
+    const v = b.v, speed = Math.hypot(v.x, v.z);
+    if (!(speed > 0) || !Number.isFinite(speed)) return;
+    const spacing = (this.q < 1 ? .81 : .54) * (speed > 90 ? 1.85 : 1);
+    const stride = spacing / speed;
+    let t = b.ashDelay ?? stride;
+    for (; t <= dt; t += stride) {
+      const a = dt - t;
+      const x = p.x - v.x * a, z = p.z - v.z * a;
+      const y = p.y - a * (v.y + .5 * gravity * a);
+      const w = speed > 90 ? 1.95 : 1.28;
+      this.soft.emitRaw(x, y, z, rnd(-.16,.16), rnd(.12,.48), rnd(-.16,.16),
+        .85, .81, .73, w * rnd(.91,1.16), rnd(.21,.32), -.24, 1.9,
+        this.q < 1 ? .42 : .34, false, .7);
+    }
+    b.ashDelay = t - dt;
+  }
   trail(p) { this.soft.emit(p, V(rnd(-0.3, 0.3), rnd(0, 0.5), rnd(-0.3, 0.3)), { color: [0.78, 0.78, 0.76], size: rnd(0.6, 1.0), grow: 1.5, life: rnd(0.5, 0.9), alpha: 0.4 }); if (Math.random() < 0.5) this.glow.emit(p, V(0, 0, 0), { color: [1, 0.55, 0.2], size: 0.7, life: 0.12 }); }
   update(dt, t) { this.soft.update(dt, t); this.glow.update(dt, t); this.puff.update(dt); this.fire.update(dt); this.rings.update(dt, t); }
-  clear() { this.soft.clear(); this.glow.clear(); this.puff.clear(); this.fire.clear(); this.rings.clear(); }
+  clear() { this.hideSight(); this.soft.clear(); this.glow.clear(); this.puff.clear(); this.fire.clear(); this.rings.clear(); }
 }

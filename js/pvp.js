@@ -1217,6 +1217,14 @@ export function createPvp(K) {
     && !isSquadMate(shipIdOf(target)) && !isSquadMate(shipIdOf(shooter))
     && !shipProtectedHarbor(shooter) && !shipProtectedHarbor(target)
     && !(K.dock?.canFire && shooter === P() && !K.dock.canFire(shooter)) && !(shooter !== P() && K.dock?.zone?.inside?.(shooter.x, shooter.z));
+  // Read-only for the local sight. Do not trigger the safe-zone fire toast,
+  // consume protection, or aim at non-hostiles while lining up the guns.
+  function canRangeShip(s) {
+    if (!s?.alive || spec.on || s.prot || K.dock?.invuln?.(s)) return false;
+    if (where === 'harbor' && s.net?.kind === 'player')
+      return HB_PVP_ON && !isSquadMate(shipIdOf(s)) && !shipProtectedHarbor(s);
+    return !isSq() || sqCanHit(myId, shipIdOf(s));
+  }
   function ballStep(b, p) { // returns true when the ball is spent
     const pl = P(), hbm = where === 'harbor' || (spec.on && spec.harbor), ownerBot = b.owner?.net?.kind === 'bot';
     if (K.dock?.onFoot && ballShore(b, p, false)) return true; // [v347] t1823u: a cannonball through a pirate on foot = dead
@@ -2379,7 +2387,7 @@ export function createPvp(K) {
     const lab = document.querySelectorAll('#hud-top .label'); if (lab.length >= 3) { lab[0].textContent = 'SCORE'; lab[1].textContent = 'WAVE'; lab[2].textContent = 'SUNK'; }
   }
 
-  const api = { gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, hud, skinObj,
+  const api = { gunAimCyls, gunShipTest, gunShipHit, shoreImpact, shoreBattery, shoreTarget, flushNow, serverGold, emote, myId, rankTxt, refreshRank, showRank, prepare, applyProfile, begin, leave, update, updateRemote, botTarget, botSteer, botLoot, canRangeShip, ballStep, batteryStep, onFire, onLocalFire, onLocalSunk, onBotSunk, lootStep, hud, skinObj,
     get active() { return active; }, get isHost() { return isHost; }, get hostId() { return hostId; }, get room() { return room; }, get roomIdx() { return roomIdx; }, spectate, get specHarbor() { return !!(spec.on && spec.harbor); }, get spectating() { return spec.on; }, get spec() { return spec; }, specFollow, specCycle, setBoard, setHudOff, get lastClaim() { return lastClaim; },
     get gold() { return active ? game.gold : profile.gold; }, get profile() { return profile; }, get me() { return me; }, peers, bots, piles, get name() { return name; }, set name(v) { setName(v); }, pickSkin, renderMenu, toggleMenu,
     get where() { return where; }, lob, get net() { return net; }, get mode() { return mode; }, setMode, partyJoin, partyLeave, partyMake, partyInfo, joinWorld, joinFriend, sq, party, get skinId() { return skinId(); }, holder, refreshHolder, holderUi, claimHolderGold, joinBattle, acceptOffer, declineOffer, leaveQueue, harborSpectate, idleMs, maps, inv,

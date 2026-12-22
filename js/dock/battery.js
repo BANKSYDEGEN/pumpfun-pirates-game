@@ -14,6 +14,7 @@
 // fields; older clients ignore it), and theirs replay here. No new service, no extra messages.
 import * as THREE from 'three';
 import { waveHeight } from '../ocean.js';
+import { stepShot } from '../broadsideAim.js';
 import { AIM as AIM0 } from '../island/battery.js';
 import { isNetId } from '../safe.js';
 import { triggerLighthouseHit } from '../lighthouseKit.js';
@@ -45,7 +46,8 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
   const root = world.footGroup; root.updateWorldMatrix(true, false);
   const toW = (v) => v.applyMatrix4(root.matrixWorld);                         // foot world -> harbor (scene) world
   const pts = B.guns.map(g => { const [x, z] = layout.footToHarbor(g.sx, g.sz); const q = { id: 'gun' + g.i, kind: 'cannon', gun: g.i, x, z, r: 2.3, label: 'FIRE CANNON' }; layout.interact.push(q); BATTERY_GUNS[g.i] = { x, z }; return q; });
-  const ballGeo = new THREE.SphereGeometry(0.34, 10, 8), ballMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1e });
+  const ballGeo = new THREE.SphereGeometry(.34, 14, 10);
+  const ballMat = fx?.roundShotMaterial?.(.34, 3.8) || new THREE.MeshBasicMaterial({ color: 0x1a1a1e });
   const balls = [], seen = new Map(); let seq = 0, mine = null, t = 0, manned = -1;
   const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _w = new THREE.Vector3(), _prev = new THREE.Vector3();
   const vol = (p) => Math.max(0.05, Math.min(1, 1 - p.distanceTo(camera.position) / 180));
@@ -121,6 +123,17 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
     return true;
   }
   function fire(q) { return shoot(q.gun, undefined, undefined, true); }
+  // Manual aim only. Use the barrel's eased pose, not the camera's demand.
+  const blocked = p => p.y < waveHeight(p.x, p.z, t) || p.y < world.ground(p.x, p.z) - .2;
+  function showSight() {
+    const g = B.guns[manned];
+    if (!g || g.cool > 0 || !fx?.showSight) return false;
+    B.muzzle(g, _p, _d); toW(_p); _d.multiplyScalar(BALL.speed);
+    const seaTime = (_d.y + Math.sqrt(_d.y ** 2 + 2 * BALL.g * Math.max(0, _p.y))) / BALL.g;
+    const reachTime = BATTERY_RANGE / Math.max(1, Math.hypot(_d.x, _d.z));
+    fx.showSight(_p, _d, BALL.g, Math.min(seaTime, reachTime) * .98, blocked, true);
+    return true;
+  }
   // per frame (on foot or not): aim the gun you stand at, ease the rest home, fly the balls, prompt text
   function tick(dt, walker, onFoot) {
     t += dt; manned = -1;
@@ -143,7 +156,8 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
       while (left > 0 && !done) {
         const step = Math.min(STEP, left); left -= step;
         _prev.copy(p);
-        b.v.y -= BALL.g * step; p.addScaledVector(b.v, step); b.life -= step; fx?.trail(p);
+        stepShot(p, b.v, step, BALL.g); b.life -= step;
+        fx?.shotTrail?.(b, p, step, BALL.g);
         if (b.life <= 0) { done = true; break; }
         const lh = hitLhSeg(_prev, p);
         if (lh) { spawnLhFx(lh); done = true; break; }
@@ -162,5 +176,5 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
     const g = B.guns[i | 0]; shoot(i | 0, g.rest + Math.max(-AIM.yaw, Math.min(AIM.yaw, Math.atan2(Math.sin(y / 100 - g.rest), Math.cos(y / 100 - g.rest)))), Math.max(AIM.pitch[0], Math.min(AIM.pitch[1], p / 100)), false, m.i);
   }
   function clear() { for (const b of balls) b.m.removeFromParent(); balls.length = 0; for (const b of _bits) b.m.removeFromParent(); _bits.length = 0; }
-  return { guns: B.guns, points: pts, fire, tick, netState, onPeer, clear, get manned() { return manned; }, get balls() { return balls.length; }, get lastBall() { return balls[balls.length - 1]?.m.position || null; }, AIM, BALL, LH_HIT };
+  return { guns: B.guns, points: pts, fire, showSight, tick, netState, onPeer, clear, get manned() { return manned; }, get balls() { return balls.length; }, get lastBall() { return balls[balls.length - 1]?.m.position || null; }, AIM, BALL, LH_HIT };
 }

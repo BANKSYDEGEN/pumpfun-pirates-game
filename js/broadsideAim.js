@@ -1,10 +1,5 @@
-// PUMPFUN PIRATES · broadside ballistics (js/main.js fire + tests).
-// [v347] turned down auto-aim / killed heat-seeking look. [cannon-assist] nudged player cone.
-// [cannon-snake / t2434u]: restore PLAYER heat-seeking lock+lead (pre-v347 ~±43° + full lead),
-// but FIX THE LOOK — leave the barrel roughly along the broadside (clamped launch steer), then a
-// smooth limited-rate horizontal curve onto the predicted aim point. True path = drawn path.
-// Gravity stays on. No extreme bow/stern snaps. AI assist stays on the v347 fireLine path.
-// Post-turn: ship velocity inherited by balls is FORWARD-ONLY (no yaw-rate / tangential sideways).
+// Live player guns use broadsideShot below. AI and escorts use origVolley.
+// Earlier aim models are retained for the historical comparison harness.
 
 export const AIM = Object.freeze({
   // Player heat-seek (pre-v347 lock width restored; launch soft; in-flight curve)
@@ -287,4 +282,67 @@ export function origVolley(sx, sz, gunY, dir, ax, az, aimY = 2, H = AIM.H, G = A
 export function plainVolley(dir, vel0, range, H = AIM.H, G = AIM.G) {
   const t = Math.max(0.3, range / H);
   return { x: dir.x * H + (vel0?.x || 0), y: 0.5 * G * t, z: dir.z * H + (vel0?.z || 0), t };
+}
+
+// One solution per player broadside, shared by the sight and all live barrels.
+// The ship's bearing is the manual control. The crew handles elevation and
+// most of our own forward way even when shooting into empty water.
+const DEG = Math.PI / 180;
+export const BROADSIDE = Object.freeze({
+  speed: 48, fullRangeAngle: 10 * DEG, outerAngle: 18 * DEG,
+  maxTurn: 5.5 * DEG, correction: .46, drift: .15
+});
+export function rippleGap(count) { return Math.min(.07, .5 / Math.max(1, count)); }
+
+export function broadsideShot(ship, dir, muzzle, count, ships, eligible = null) {
+  const { speed, outerAngle, fullRangeAngle, drift, maxTurn, correction } = BROADSIDE;
+  const limit = ship.range || 90;
+  const way = forwardVel(ship.yaw, ship.speed);
+  const across = (x, z) => dir.x * z - dir.z * x;
+  const along = (x, z) => dir.x * x + dir.z * z;
+  const own = across(way.x, way.z), carry = own * drift;
+  const mid = .5 * Math.max(0, count - 1) * rippleGap(count);
+  let best = Infinity, mark = null, angle = 0;
+  for (const s of ships) {
+    if (!s?.alive || s === ship || s.ally || s.sinking || s.prot || s._safe || s._unmanned ||
+        s.mesh?.visible === false || Number.isFinite(s.footY)) continue;
+    const x = s.x - ship.x, z = s.z - ship.z, d = Math.hypot(x, z);
+    if (!(d > 1 && d <= limit)) continue;
+    const a = Math.abs(Math.atan2(across(x, z), along(x, z)));
+    // A nearer hull gets only a small tie-break. Never let a ship off the
+    // bow steal ranging from the one the captain has put abeam.
+    const score = a + 2.5 * DEG * d / limit;
+    if (a >= outerAngle || score >= best || (eligible && !eligible(s))) continue;
+    best = score; mark = s; angle = a;
+  }
+
+  const plain = Math.max(.2, limit * .5 / speed);
+  let t = plain, turn = 0, y = muzzle.y;
+  if (mark) {
+    const f = Math.min(1, (outerAngle - angle) / (outerAngle - fullRangeAngle));
+    const weight = f * f * (3 - 2 * f);
+    const v = forwardVel(mark.yaw, mark.speed);
+    const dx = mark.x - muzzle.x, dz = mark.z - muzzle.z;
+    const radial = along(v.x, v.z), d = along(dx, dz);
+    // Estimate closing speed for range, bounded so a fleeing ship cannot
+    // pull the elevation out past our upgraded reach.
+    const travel = Math.min(limit, Math.max(8, d + radial * (mid + d / speed) * .86));
+    const flight = travel / speed;
+    const lateral = across(dx, dz) + across(v.x, v.z) * (flight + mid) - own * mid - carry * flight;
+    // Only pay down part of the error. A correct manual lead remains intact.
+    const nudge = correction * Math.atan2(lateral, travel);
+    turn = weight * Math.max(-maxTurn, Math.min(maxTurn, nudge));
+    t += weight * (flight / Math.cos(turn) - plain);
+    y += weight * (hullAimY(mark) - y);
+  }
+  const out = Math.cos(turn) * speed, cross = Math.sin(turn) * speed + carry;
+  return { x: dir.x * out - dir.z * cross, z: dir.z * out + dir.x * cross,
+    y: .5 * AIM.G * t + Math.max(-10, Math.min(8, (y - muzzle.y) / t)), t };
+}
+
+// Exact constant-gravity integration. Lateral velocity is immutable in flight.
+export function stepShot(p, v, dt, g = AIM.G) {
+  p.x += v.x * dt; p.z += v.z * dt;
+  p.y += (v.y - .5 * g * dt) * dt;
+  v.y -= g * dt;
 }
