@@ -1633,6 +1633,7 @@ function startGame(mode = null) {
   $('hud').classList.remove('hidden'); $('hint').style.opacity = 1;
   resetShop(); // [Raul] ship upgrades: fresh run, base stats
   if (game.mode === 'pvp') { game.wave = 3; pvp.applyProfile(); pvp.showRank(); } // '#' = Battle Royale kills rank // [pvp] saved upgrades + gold; AI ships at wave-3 strength
+  if (game.mode === 'pvp') playerView?.startAtHelm();
   resetCamera();
   updateHud();
   rotateTimer = 0; updateRotateHint();
@@ -1885,12 +1886,45 @@ addEventListener('keydown', (e) => {
 }, true);
 addEventListener('pointerdown', (e) => { if (e.target === canvas || e.target.closest?.('#controls, #dk-joy, #dk-jump, #dk-acts')) gameplayHint.input(game.state); }, true);
 const _camTgt = new THREE.Vector3(), _camD = new THREE.Vector3(), _UP = new THREE.Vector3(0, 1, 0), _smokePos = new THREE.Vector3(), _hullList = []; // [v330 perf] frame() scratch
+// Remote player hulls have no local light. Reject an entire moored group
+// (rigging, sail, crew and shadow draws) when even a generous sphere misses
+// the camera. Never change a warming hull or the gameplay/minimap state.
+const dockFrustum = new THREE.Frustum(), dockVP = new THREE.Matrix4();
+const dockSphere = new THREE.Sphere(), skippedHulls = [];
+function skipOffscreenMoorings() {
+  if (enemies.length < 3 || !camera.isPerspectiveCamera) return;
+  let ready = false;
+  for (const e of enemies) {
+    if (!e.remote || e.net?.kind !== 'player' || !e.alive || !e._safe || !e.anchor ||
+        e.sinking || !e.mesh?.visible || e.speed > .05) continue;
+    const m = e.mesh, reach = Math.max(95, (m.userData.len || 40) * 2.5 * Math.max(1, m.scale.y));
+    // Keep nearby hulls and their shadow casters even if the camera turns away.
+    if (m.position.distanceToSquared(camera.position) <= (reach + 42) ** 2) continue;
+    if (!ready) {
+      camera.updateMatrixWorld();
+      dockFrustum.setFromProjectionMatrix(dockVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      ready = true;
+    }
+    dockSphere.center.copy(m.position); dockSphere.radius = reach;
+    const fogRange = scene.fog?.isFogExp2 && scene.fog.density > 0 ? 2.5 / scene.fog.density : Infinity;
+    if (!dockFrustum.intersectsSphere(dockSphere) ||
+        m.position.distanceToSquared(camera.position) > (fogRange + reach) ** 2) {
+      m.visible = false; skippedHulls.push(m);
+    }
+  }
+}
 function drawGameFrame() {
   if (playerView.presenting) {
     if(playerView.immersive)renderer.render(scene,playerView.xrCamera);
     return;
   }
-  if (composer) { composer.readBuffer = composer.renderTarget2; composer.writeBuffer = composer.renderTarget1; composer.render(); } else renderer.render(scene, camera);
+  try {
+    skipOffscreenMoorings();
+    if (composer) { composer.readBuffer = composer.renderTarget2; composer.writeBuffer = composer.renderTarget1; composer.render(); } else renderer.render(scene, camera);
+  } finally {
+    for (const m of skippedHulls) m.visible = true;
+    skippedHulls.length = 0;
+  }
 }
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -1992,7 +2026,8 @@ function frame() {
     }
     healthDrops.update(dt, t, player, escorts.list); // [health drops] bob, blink, pickup
     animateShip(player.mesh, t, player.anchor ? 0 : player.sail / 3);
-    for (const e of enemies) animateShip(e.mesh, t + 1.3, e.alive ? 0.8 : 0.3);
+    // The same distant mooring cadence drives the sails. Animation uses absolute time.
+    for (const e of enemies) if (!e._visualDt) animateShip(e.mesh, t + 1.3, e.alive ? 0.8 : 0.3);
     crewSteer(player.mesh, player.alive ? player.turn : 0, dt); for (const e of enemies) if (e.alive) crewSteer(e.mesh, e.turn, dt); for (const e of escorts.list) if (e.alive) crewSteer(e.mesh, e.turn, dt); // [v95] wheel + captain
     escorts.animate(t, animateShip); // [escorts]
     fx.update(dt, t);

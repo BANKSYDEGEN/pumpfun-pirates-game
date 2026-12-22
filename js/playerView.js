@@ -219,6 +219,11 @@ export function createPlayerView(ctx) {
   addEventListener('keydown',e=>{if(e.key==='Alt' || e.key==='Escape')unlock();},true);
   addEventListener('blur',unlock);
   canvas.addEventListener('pointerdown',()=>{ if(ownLock)drag=null; });
+  // The selected view is per voyage. Do not discard FOV, sensitivity or chase distance.
+  function startAtHelm(){
+    opts.first=false;unlock();clearWalker();appliedDistance=-1;
+    reset();labels();
+  }
   function reset(){
     offset=0; elevation=.09;stations.select('');
     const d=dock(),w=d?.walker?.w;
@@ -306,7 +311,7 @@ export function createPlayerView(ctx) {
     const d=dock(), w=d?.walker?.w;
     dtView=dt;
     const desired=opts.first||xr();
-    if(!desired&&d?.deckAtSea)d.viewWalkDeck();
+    if(!desired&&d?.deckAtSea&&!d?.deckWake)d.viewWalkDeck();
     if(!desired&&play()&&!d?.viewSuspended)useDistance(d,viewMode(d));
     const next=desired&&play()&&!blocked()&&!d?.viewSuspended&&!d?.posed&&!w?.down;
     active=!!next;
@@ -440,7 +445,7 @@ export function createPlayerView(ctx) {
     camera.fov=oldFov;camera.near=oldNear;camera.zoom=oldZoom;camera.view=oldView;
     camera.updateProjectionMatrix();camera.updateMatrixWorld();applied=false;
   }
-  return { begin,apply,beforeDraw,restore,reset,look,toggle,cycleView,labels,padLeaveHelm:()=>deckAction(true),
+  return { begin,apply,beforeDraw,restore,reset,startAtHelm,look,toggle,cycleView,labels,padLeaveHelm:()=>deckAction(true),
     shot(side){if(active&&mode==='helm'){stations.shot(side,xr()?vr:null);stationLabels(dock(),player(),true);}},
     get station(){return stations.side;},get movement(){return motion.kind;},
     get immersive(){return xr();},get xrCamera(){return vr?.camera;},

@@ -1,3 +1,4 @@
+import { icon as slotIcon, names as slotNames } from './slotMarks.js';
 import { createParlor, sharedStation } from './parlorUi.js';
 import { lastCasinoStation } from '../island/casinoData.js';   // [Emerly casino3d]
 import { formatGoldAmount, setGoldText } from '../goldFormat.js';
@@ -37,7 +38,7 @@ export const SYM = {
   seven: SVG('<text x="32" y="54" text-anchor="middle" font-family="Georgia, serif" font-weight="900" font-size="58" fill="#c0262d" stroke="#ffc93c" stroke-width="2.5" paint-order="stroke">7</text>'),
 };
 const COIN = SYM.doubloon;
-const GAME_ICON = { blackjack: '<span class="cas-mini-card">A<i>♠</i></span>', roulette: SVG('<circle cx="32" cy="32" r="26" fill="#3e170f" stroke="#ffc93c" stroke-width="3"/><circle cx="32" cy="32" r="18" fill="none" stroke="#c0262d" stroke-width="7" stroke-dasharray="7 7"/><circle cx="32" cy="32" r="6" fill="#ffc93c"/>'), dice: SVG('<rect x="8" y="14" width="34" height="34" rx="7" fill="#f2efe6" stroke="#5a4a3a" stroke-width="2"/><circle cx="17" cy="23" r="3.4" fill="#1c1c22"/><circle cx="25" cy="31" r="3.4" fill="#1c1c22"/><circle cx="33" cy="39" r="3.4" fill="#1c1c22"/><rect x="30" y="24" width="26" height="26" rx="6" fill="#e9e2d0" stroke="#5a4a3a" stroke-width="2" transform="rotate(14 43 37)"/>'), slots: SYM.seven };
+const GAME_ICON = { blackjack: '<span class="cas-mini-card">A<i>♠</i></span>', roulette: SVG('<circle cx="32" cy="32" r="26" fill="#3e170f" stroke="#ffc93c" stroke-width="3"/><circle cx="32" cy="32" r="18" fill="none" stroke="#c0262d" stroke-width="7" stroke-dasharray="7 7"/><circle cx="32" cy="32" r="6" fill="#ffc93c"/>'), dice: SVG('<rect x="8" y="14" width="34" height="34" rx="7" fill="#f2efe6" stroke="#5a4a3a" stroke-width="2"/><circle cx="17" cy="23" r="3.4" fill="#1c1c22"/><circle cx="25" cy="31" r="3.4" fill="#1c1c22"/><circle cx="33" cy="39" r="3.4" fill="#1c1c22"/><rect x="30" y="24" width="26" height="26" rx="6" fill="#e9e2d0" stroke="#5a4a3a" stroke-width="2" transform="rotate(14 43 37)"/>'), slots: slotIcon('seven') };
 
 const CSS = `
 .cas-ov{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(20,8,4,.55),rgba(6,2,1,.86));backdrop-filter:blur(3px);font-family:Georgia,'Times New Roman',serif;color:#f6e7c1;-webkit-user-select:none;user-select:none}
@@ -135,6 +136,8 @@ const CSS = `
 .cas-dbets .cas-pick{height:54px;font-size:15px;letter-spacing:.06em;background:rgba(0,0,0,.35)}
 .cas-dbets .cas-pick small{display:block;font-size:11px;color:#ffe08a;margin-top:3px}
 /* slots */
+.cas-reel img{height:72%;width:auto;max-width:92%;object-fit:contain}
+.cas-payguide img,[data-k=emblem] img{width:28px;height:28px;object-fit:contain}
 .cas-slot{display:flex;align-items:center;justify-content:center;gap:16px}
 .cas-cab{position:relative;padding:18px 18px 16px;border-radius:26px 26px 14px 14px;background:linear-gradient(180deg,#7a3322,#3e170f);border:4px solid #ffc93c;box-shadow:0 0 0 3px #3e170f,0 12px 30px rgba(0,0,0,.6),inset 0 0 22px rgba(0,0,0,.5)}
 .cas-cab:before{content:'';position:absolute;left:50%;top:-30px;width:140px;height:44px;transform:translateX(-50%);border-radius:70px 70px 0 0;background:radial-gradient(ellipse at 50% 100%,#ffe9a0,#ffb347 55%,#c8961e);border:4px solid #ffc93c;border-bottom:0;box-shadow:0 0 22px rgba(255,180,70,.7)}
@@ -312,7 +315,24 @@ const EYE_CSS = `
  .cas-ov.world-eye.t3d .cas-btn,.cas-ov.world-eye.t3d .cas-adj,.cas-ov.world-eye.t3d .cas-chip{min-height:44px!important}
 }
 `;
-function injectCss() { if (typeof document === 'undefined' || document.getElementById('cas-css')) return; const st = document.createElement('style'); st.id = 'cas-css'; st.textContent = T3D_CSS + CSS + CASINO_THEME + WAIT3D_CSS + NOPANEL_CSS + EYE_CSS; document.head.appendChild(st); }
+// Only the existing companion controls, restacked below the cabinet glass.
+const SLOT_HUD_CSS = `
+.cas-ov.t3d[data-game=slots] .cas-box{position:relative}
+.cas-ov.t3d[data-game=slots] .cas-eye-banner,.cas-ov.t3d[data-game=slots] .cas-ticket{display:none!important}
+.cas-ov.t3d[data-game=slots] .cas-felt{padding:2px 0!important}
+.cas-ov.t3d[data-game=slots] .cas-acts{margin:2px 0 0}
+.cas-ov.t3d[data-game=slots] .cas-payline{font-size:11px;line-height:1.3;margin:4px 0}
+.cas-ov.t3d[data-game=slots] .cas-payguide{padding:2px 8px;margin:2px auto;max-width:min(100%,350px)}
+.cas-ov.t3d[data-game=slots] .cas-payguide[open]{max-height:28dvh;overflow:auto;overscroll-behavior:contain}
+@media(min-width:1080px){
+ .cas-ov.t3d[data-game=slots]{justify-content:flex-end!important;padding-right:16px}
+ .cas-ov.t3d[data-game=slots] .cas-box{width:360px!important}
+}
+@media(pointer:coarse){
+ .cas-ov.t3d[data-game=slots] .cas-btn[data-a=spin]{min-height:44px!important}
+}
+`;
+function injectCss() { if (typeof document === 'undefined' || document.getElementById('cas-css')) return; const st = document.createElement('style'); st.id = 'cas-css'; st.textContent = T3D_CSS + CSS + CASINO_THEME + WAIT3D_CSS + NOPANEL_CSS + EYE_CSS + SLOT_HUD_CSS; document.head.appendChild(st); }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -607,12 +627,12 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   // ---- TREASURE SLOTS ----
   const randSym = () => SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)];   // filler symbols on the moving strip (visual only)
   function slView(reels = S.lastReels || ['seven', 'crown', 'chest']) {
-    const f = q('felt'), guideOpen = f.querySelector('.cas-payguide')?.open, label = s => ({ seven: '7', chest: 'Chest', crown: 'Crown', doubloon: 'Doubloon', ruby: 'Ruby', anchor: 'Anchor', skull: 'Skull' })[s] || 'Unknown';
+    const f = q('felt'), guideOpen = f.querySelector('.cas-payguide')?.open, label = s => slotNames[s] || 'Unknown';
     const names = reels.map(label), mult = S.lastReels ? slotsMult(reels) : 0;
     const match = mult > 0 ? reels.find(s => reels.filter(r => r === s).length >= 2) : null;
-    const pays = Object.entries(SLOT_PAYS).map(([s, m]) => `<li>${SYM[s]}<span>3 × ${label(s)}</span><b>${m}×</b></li>`).join('') +
-      `<li>${SYM.crown}<span>2 × Crown</span><b>${SLOT_PAIR}×</b></li><li>${SYM.doubloon}<span>2 × Doubloon</span><b>1.5×</b></li>`;
-    f.innerHTML = `<div class="cas-gname">TREASURE SLOTS</div><div class="cas-slot"><div class="cas-cab"><div class="cas-reels" data-k="reels" role="group" aria-label="Centre payline">${reels.map((s,i) => `<div class="cas-reel${match === s ? ' win' : ''}" role="img" aria-label="${names[i]}"><div class="cas-strip"><div>${SYM[randSym()]}</div><div>${SYM[s]}</div><div>${SYM[randSym()]}</div></div></div>`).join('')}</div></div>
+    const pays = Object.entries(SLOT_PAYS).map(([s, m]) => `<li>${slotIcon(s)}<span>3 × ${label(s)}</span><b>${m}×</b></li>`).join('') +
+      `<li>${slotIcon('crown')}<span>2 × Crown</span><b>${SLOT_PAIR}×</b></li><li>${slotIcon('doubloon')}<span>2 × Doubloon</span><b>1.5×</b></li>`;
+    f.innerHTML = `<div class="cas-gname">TREASURE SLOTS</div><div class="cas-slot"><div class="cas-cab"><div class="cas-reels" data-k="reels" role="group" aria-label="Centre payline">${reels.map((s,i) => `<div class="cas-reel${match === s ? ' win' : ''}" role="img" aria-label="${names[i]}"><div class="cas-strip"><div>${slotIcon(randSym())}</div><div>${slotIcon(s)}</div><div>${slotIcon(randSym())}</div></div></div>`).join('')}</div></div>
       <button class="cas-lever" type="button" data-k="lever" aria-label="Spin slots"></button></div>
       <div class="cas-acts"><button class="cas-btn primary" data-a="spin">SPIN</button></div>
       <p class="cas-payline" data-k="payline">${S.lastReels ? `Centre line: ${names.join(' · ')}${match ? ' · ' + mult + '× return' : ' · no payout'}` : 'The centre row is the only payline.'}</p>
@@ -624,16 +644,16 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     bets(S.busy);
   }
   async function slSpin() {
-    if (S.busy || !betOk()) return; const returnFocus = document.activeElement?.matches('.cas-lever, [data-a=spin]'); S.busy = true; try { S.t3d?.table?.pullLever?.(); } catch {} const lever = q('lever', q('felt')); lever.classList.add('pull'); setTimeout(() => lever.classList.remove('pull'), 380);
+    if (S.busy || ov.classList.contains('wait3d') || !betOk()) return; const returnFocus = document.activeElement?.matches('.cas-lever, [data-a=spin]'); S.busy = true; try { S.t3d?.table?.pullLever?.(); } catch {} const lever = q('lever', q('felt')); lever.classList.add('pull'); setTimeout(() => lever.classList.remove('pull'), 380);
     q('felt').querySelectorAll('button').forEach(b => { b.disabled = true; }); bets(true);
     result('REELS SPINNING…'); const bet = S.bet.slots; hold(bet); const res = await call('slots', { bet, choice: null });
     if (!res.ok || !res.reels) { release(); S.busy = false; slView(); if (returnFocus && S.open) q('felt').querySelector('[data-a=spin]')?.focus({ preventScroll: true }); return; }
     play('spin'); const reels = [...q('reels', q('felt')).children], cell = reels[0].clientHeight / 3 || 96, N = 22;
     const prev = S.lastReels || ['seven', 'crown', 'chest'];
-    if (!reducedMotion()) reels.forEach((r, k) => { const strip = r.firstElementChild, syms = [randSym(), prev[k], ...Array.from({ length: N }, randSym), res.reels[k], randSym()], fi = syms.length - 2;   // starts on what is showing, stops with the result on the pay line
-      strip.innerHTML = syms.map(s => `<div>${SYM[s]}</div>`).join(''); strip.style.transition = 'none'; strip.style.transform = 'translateY(0)';
+    if (!S.t3d && !reducedMotion()) reels.forEach((r, k) => { const strip = r.firstElementChild, syms = [randSym(), prev[k], ...Array.from({ length: N }, randSym), res.reels[k], randSym()], fi = syms.length - 2;   // starts on what is showing, stops with the result on the pay line
+      strip.innerHTML = syms.map(s => `<div>${slotIcon(s)}</div>`).join(''); strip.style.transition = 'none'; strip.style.transform = 'translateY(0)';
       void strip.offsetWidth; strip.style.transition = `transform ${900 + k * 450}ms cubic-bezier(.25,.1,.25,1.08)`; strip.style.transform = `translateY(${-(fi - 1) * cell}px)`; });
-    if (!reducedMotion()) await sleep(900 + 2 * 450 + 120); await settled();   // [casino2] the 3D reels have stopped (and settled back onto the line)
+    if (!S.t3d && !reducedMotion()) await sleep(900 + 2 * 450 + 120); await settled();   // [casino2] the 3D reels have stopped (and settled back onto the line)
     { const dl = res.delta || 0; release(Math.sign(dl)); if (dl > 0) pop('+' + fmtGold(bet + dl), true); }
     S.lastReels = res.reels; S.busy = false; slView(res.reels);
     if (returnFocus && S.open) q('felt').querySelector('[data-a=spin]')?.focus({ preventScroll: true });

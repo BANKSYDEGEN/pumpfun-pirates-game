@@ -261,7 +261,7 @@ function lineCurve(A, sx, d, out, t0 = 0.04, t1 = 0.95) {
   return new THREE.CatmullRomCurve3(pts);
 }
 function sailPair(geo, front, back, furl = true) { const g = new THREE.Group(); g.add(new THREE.Mesh(geo, front), new THREE.Mesh(geo, back)); g.userData.upgSail = furl; return g; }
-function muzzle(Ly, side, p, order) { const m = new THREE.Object3D(); m.position.set(...p); m.userData.upgMuzzle = side; m.userData.order = order; Ly.group.add(m); }
+function muzzle(Ly, side, p, order, boardingOpening=false) { const m = new THREE.Object3D(); m.position.set(...p); m.userData.upgMuzzle = side; m.userData.order = order; if(boardingOpening)m.userData.boardingOpening=true; Ly.group.add(m); }
 
 // [Raul] v2 hull deck layout helpers (kept next to the parts they place, so the crew walk-lane obstacles match them)
 function lockerAt(A, sx) {
@@ -661,7 +661,7 @@ const PARTS = {
     const { k } = A;
     let order = 0;
     if (T.big) for(const [side,start] of [['port',0],['star',1]]) {
-      ship.userData.muzzles[side].forEach((marker,i) => muzzle(Ly,side,marker.position.toArray(),2*i+start));
+      ship.userData.muzzles[side].forEach((marker,i) => muzzle(Ly,side,marker.position.toArray(),2*i+start,marker.userData.boardingOpening));
     }
     if (!PV && (T.lowerDeck || T.swivels)) { // Visual secondary guns in Waves.
       const barrel = lathe(LO ? CANNON_LOW : CANNON, seg(16,9));
@@ -1100,7 +1100,7 @@ function planHull(lv, opts, skin, look) {
   const kitArt = skin?.shipOpts ? null : { ram: !!TRAITS.armor[lv.armor].ram };
   const makeOpts = stretch => ({ len: H.len, beam: H.beam, depth: H.depth, scheme: 'player',
     cannonsPerSide: nV, bigGun: W.big || 0, masts: 3, stretch,
-    hitLen: H.len * (opts.pvp ? Math.min(1.1, fG) : 1), kitArt, captainDeck, sailTrim: S, ...bopts, ...look });
+    hitLen: H.len * (opts.pvp ? Math.min(1.1, fG) : 1), kitArt, captainDeck, sailTrim: S, ropeBoarding:!!opts.pvp, liveBroadsideGuns:nG, ...bopts, ...look });
   // Fit the gun row against the hull profile before generating geometry. Keep
   // the original stretch trials, including retries with fewer decorative guns.
   const f0 = fOf(nV);

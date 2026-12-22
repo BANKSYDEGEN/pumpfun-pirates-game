@@ -5,8 +5,9 @@
 // Bystanders: every table near you polls the read-only pvp casino_feed (feed.ts, live since v660) and replays other players' plays. Cheap: one onBeforeRender per table, canvases
 // drawn once, nothing runs off screen. ?table3d=0 = the old static tables.
 import * as THREE from 'three';
+import { machines, order, PITCH, stopAngle, displayedKeys } from '../casino/slotCabinet.js';
 import { CLUB_SLOTS } from './casinoClub.js';
-import { readCard, slotsMult, TABLE_CHIP_COLORS } from '../casino/engine.js';
+import { readCard, TABLE_CHIP_COLORS } from '../casino/engine.js';
 import { CASINO_TABLES, CASINO_WING_TABLES } from './casinoData.js';
 
 export const TABLE3D_ON = !(typeof location !== 'undefined' && /[?&]table3d=0(?![^&])/.test(location.search));
@@ -31,7 +32,7 @@ export function matchStations(placements, stations = [...CASINO_TABLES, ...CASIN
       const offs = st.game === 'slots' ? [-1, 0, 1] : [0];
       for (const o of offs) { const c = Math.cos(p[3]), s = Math.sin(p[3]), lx = o * SLOT_PITCH, wx = p[1] + lx * c, wz = p[2] - lx * s, d = Math.hypot(wx - sx, wz - sz); if (d < bd) { bd = d; best = p; slot = o; } }
     }
-    if (best && bd < 3) out.push({ id: st.id, game: st.game, title: st.title, p: best, slot });
+    if (best && bd < 3) out.push({ id: st.id, game: st.game, title: st.title, p: best, slot, station:st });
   }
   return out;
 }
@@ -76,20 +77,6 @@ function dieMats(low) {
   const P = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
   return [3, 4, 1, 6, 2, 5].map(v => { const k = cvs(64, 64), g = k.getContext('2d'); g.fillStyle = '#f3ead2'; g.fillRect(0, 0, 64, 64); g.fillStyle = v === 1 ? '#b3202a' : '#1a1414';
     for (const [x, y] of P[v]) { g.beginPath(); g.arc(32 + x * 17, 32 + y * 17, v === 1 ? 9 : 6.5, 0, 7); g.fill(); } return new THREE.MeshBasicMaterial({ map: tex(k, low) }); });
-}
-let reelImg = null;
-function reelCanvas() {
-  if (reelImg) return reelImg; const k = reelImg = cvs(128, 7 * 128), g = k.getContext('2d'); g.fillStyle = '#fbf3df'; g.fillRect(0, 0, 128, 7 * 128);
-  SLOT_SYMS.forEach((s, i) => { const y = i * 128 + 64; g.save(); g.translate(64, y); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 4;
-    if (s === 'seven') { g.fillStyle = '#c0202a'; g.font = '900 96px Georgia'; g.fillText('7', 0, 6); }
-    else if (s === 'chest') { g.fillStyle = '#7a4a26'; g.fillRect(-40, -14, 80, 44); g.fillStyle = '#6a3e20'; g.fillRect(-40, -36, 80, 22); g.fillStyle = '#e2b43a'; g.fillRect(-8, -18, 16, 18); }
-    else if (s === 'crown') { g.fillStyle = '#d9a520'; g.beginPath(); g.moveTo(-42, 26); g.lineTo(-42, -22); g.lineTo(-20, 2); g.lineTo(0, -34); g.lineTo(20, 2); g.lineTo(42, -22); g.lineTo(42, 26); g.closePath(); g.fill(); }
-    else if (s === 'doubloon') { g.fillStyle = '#e2b43a'; g.beginPath(); g.arc(0, 0, 40, 0, 7); g.fill(); g.strokeStyle = '#9a7316'; g.beginPath(); g.arc(0, 0, 30, 0, 7); g.stroke(); }
-    else if (s === 'ruby') { g.fillStyle = '#c4162e'; g.beginPath(); g.moveTo(0, -40); g.lineTo(34, -8); g.lineTo(0, 40); g.lineTo(-34, -8); g.closePath(); g.fill(); }
-    else if (s === 'anchor') { g.strokeStyle = '#1f4e8a'; g.lineWidth = 9; g.beginPath(); g.moveTo(0, -30); g.lineTo(0, 34); g.moveTo(-18, -18); g.lineTo(18, -18); g.moveTo(-32, 10); g.quadraticCurveTo(-28, 36, 0, 36); g.quadraticCurveTo(28, 36, 32, 10); g.stroke(); g.beginPath(); g.arc(0, -38, 8, 0, 7); g.stroke(); }
-    else { g.fillStyle = '#ece6d6'; g.beginPath(); g.arc(0, -6, 32, 0, 7); g.fill(); g.fillRect(-18, 18, 36, 18); g.fillStyle = '#1a1414'; g.beginPath(); g.arc(-12, -6, 9, 0, 7); g.arc(12, -6, 9, 0, 7); g.fill(); }
-    g.restore(); g.fillStyle = '#d8c79a'; g.fillRect(0, i * 128, 128, 2); });
-  return k;
 }
 function signFor(T, low) {
   const c = cvs(384, 96), g = c.getContext('2d'), t = tex(c, low);
@@ -248,39 +235,43 @@ function buildDice(T, low) {
   T.settle = (outcome, profit) => settleChips(T, chips, outcome, profit, DICE_SPOT.tray, DICE_SPOT.home);
 }
 // ---------- slots ----------
-function buildSlots(T, low) {
-  const img = reelCanvas(), base = tex(img, low); base.wrapS = base.wrapT = THREE.RepeatWrapping; base.repeat.set(1, 3 / 7);
-  const geo = new THREE.PlaneGeometry(REEL.w, REEL.h), mx = T.slot * SLOT_PITCH;
-  const reels = [0, 1, 2].map(k => { const t = base.clone(); t.needsUpdate = true; t.offset.y = reelOffset([0, 2, 3][k]); const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t })); m.position.set(mx + (k - 1) * REEL.dx, REEL.y, REEL.z); T.group.add(m); return m; });
-  // Shared edge rails mark only the middle row. Illuminate a paid result
-  // after all three reels have come to rest, including two-symbol returns.
-  const frame=new THREE.Group(), rail=new THREE.BoxGeometry(.754,.009,.009);
-  const brass=new THREE.MeshBasicMaterial({color:0xe9b550,toneMapped:false});
-  for(const v of [-1,1]){
-    const edge=new THREE.Mesh(rail,brass);
-    edge.position.set(mx,REEL.y+v*REEL.h/6,REEL.z+.009);frame.add(edge);
-  }
-  frame.name='centre_payline';T.group.add(frame);
-  let spin = null, paid=false;
-  // [v669] BANKSY pt2960u: a real 3D lever on the machine's right side: tap it to play; it swings down and back, THEN the reels spin
-  const lever = new THREE.Group(); lever.name = 'slot_lever'; lever.position.set(mx + 0.37, REEL.y - 0.12, REEL.z + 0.06);
-  { const gold = new THREE.MeshBasicMaterial({ color: 0xc9a14a }), arm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 8), gold); arm.position.y = 0.17; lever.add(arm);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.04, low ? 10 : 14, low ? 8 : 10), new THREE.MeshBasicMaterial({ color: 0xc0262d })); knob.position.y = 0.35; lever.add(knob);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 10), gold); hub.rotation.z = Math.PI / 2; lever.add(hub);
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.46, 0.16), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.002, depthWrite: false })); hit.position.y = 0.2; lever.add(hit); }   // hit box opacity not 0: the tap ray skips fully clear meshes
-  T.group.add(lever); T.lever = lever; let pull = 0;
-  T.pullLever = () => { pull = performance.now(); };
-  T.show = (st) => {   // st: { reels: ['seven', ...] }
-    paid=slotsMult(st.reels||[])>0;
-    brass.color.setHex(0xe9b550);
-    const want = (st.reels || []).map(s => Math.max(0, SLOT_SYMS.indexOf(String(s).toLowerCase()))); if (want.length < 3) return; if (performance.now() - pull > 700) pull = performance.now(); const t0 = pull + 420;   // the reels start once the lever is down
-    spin = reels.map((m, k) => { const from = m.material.map.offset.y, to = reelOffset(want[k]), turns = 3 + k; let d = ((from - to) % 1 + 1) % 1; return { m, from, dist: turns + d, t0: t0 + k * 60, dur: 1200 + k * 480 }; });
-    T.busyUntil = t0 + 2 * 60 + 1200 + 2 * 480 + 80; T.want = want;
+export function cabinetPose(s) {
+  const [x,z]=stationPoint(s.station);
+  const [aimX,aimZ]=stationPoint({at:s.station.e});
+  return {id:s.id,x,z,y:s.p[4]||0,yaw:Math.atan2(aimX-x,aimZ-z)};
+}
+function buildSlots(T) {
+  const {reels,lever}=T.group.userData.treasure;
+  let spin=null,pull=-10000;
+  T.pullLever=()=>{pull=performance.now();};
+  T.show=st=>{
+    if(st.reels?.length!==3||!st.reels.every(k=>order.includes(k)))return;
+    const now=performance.now();if(now-pull>700)pull=now;
+    const t0=Math.max(now,pull+370), reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    spin=reels.map((m,i)=>{
+      const from=m.rotation.x,to=stopAngle(st.reels[i]);
+      const dist=((to-from)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)+(2+i)*Math.PI*2;
+      return {m,from,to,dist,t0:t0+i*40,dur:reduced?0:1080+i*360};
+    });
+    T.busyUntil=reduced?now:t0+80+1800;
+    if(reduced)T.step(Infinity);
   };
-  T.step = (now) => { { const u = (now - pull) / 700; lever.rotation.x = u > 0 && u < 1 ? 1.1 * Math.sin(Math.PI * Math.min(1, u * 1.15)) : 0; }
-    if (!spin) return; let done = true; for (const s of spin) { const t = Math.max(0, (now - s.t0) / s.dur); if (t < 1) done = false; s.m.material.map.offset.y = (((s.from - s.dist * reelEase(t, s.dist)) % 1) + 1) % 1; } if (done) {spin = null;brass.color.setHex(paid?0x65ffbd:0xe9b550);} };
-  T.reelSyms = () => reels.map(m => { const o = m.material.map.offset.y; let bi = 0, bd = 9; for (let i = 0; i < 7; i++) { const d = Math.abs(((reelOffset(i) - o + 1.5) % 1) - 0.5); if (d < bd) { bd = d; bi = i; } } return SLOT_SYMS[bi]; });
-  T.focus = [mx, REEL.y - 0.2, 0];
+  T.step=now=>{
+    const u=(now-pull)/650;
+    lever.rotation.x=.29+(u>0&&u<1?1.19*Math.sin(Math.PI*u):0);
+    lever.updateMatrix();
+    if(!spin)return;
+    let done=true;
+    for(const {m,from,to,dist,t0,dur} of spin) {
+      const p=dur?Math.min(1,Math.max(0,(now-t0)/dur)):1;
+      if(p<1)done=false;
+      m.rotation.x=p===1?to:from+dist*reelEase(p,dist/(PITCH*7));
+      m.updateMatrix();
+    }
+    if(done)spin=null;
+  };
+  T.reelSyms=()=>displayedKeys(reels);
+  T.focus=[.033,1.38,.23];
 }
 
 // the hall calls this once (after the kit is placed): one 3D table per blackjack / dice / slots station
@@ -288,15 +279,18 @@ export function addTables3d(K, parent, opts) {   // [v659] opts.jobs = true: ret
   if (!TABLE3D_ON || (TABLES.size && !(opts && opts.jobs))) return TABLES.size;
   try {
     const low = !!K?.low, list = matchStations(K?.placements || [], K?.club?[...CASINO_TABLES,...CASINO_WING_TABLES,...CLUB_SLOTS]:undefined);
+    const groups=new Map();
     const jobs = list.map(s => () => { if (TABLES.has(s.id)) return;
       // Shared rooms have their own server snapshots. Never replay a private game on their felt.
       if(K.club && (s.id==='casino_blackjack_2'||s.id==='casino_dice_2'))return;
-      const [, px, pz, yaw] = s.p, group = new THREE.Group(); group.name = 'table3d_' + s.id; group.position.set(px, s.p[4] || 0, pz); group.rotation.y = yaw;
+      const [, px, pz, yaw] = s.p, group = s.game==='slots'?groups.get(s.id):new THREE.Group();
+      if(!group)return;
+      if(s.game!=='slots'){group.name='table3d_'+s.id;group.position.set(px,s.p[4]||0,pz);group.rotation.y=yaw;}
       const T = { id: s.id, game: s.game, title: s.title, slot: s.slot, group, view: false, busyUntil: 0, sayUntil: 0, lastPlay: 0, setView(on) { T.view = !!on; if (T.sign) T.sign.visible = !on && performance.now() < T.sayUntil; } };
       if (s.game === 'blackjack') { buildBlackjack(T, low); T.focus = [0, BJ.felt, 0.68]; T.span = 1.6; /* [casino2] closer: the cards read on a phone */ }
       else if (s.game === 'dice') { buildDice(T, low); T.focus = [0, DICE.felt, 0.0]; T.span = 2.2; }
       else { buildSlots(T, low); T.span = 1.45; }   // [v669] wide enough to show the lever
-      T.sign = signFor(T, low); T.sign.position.set(s.game === 'slots' ? T.slot * SLOT_PITCH : 0, s.game === 'slots' ? 2.95 : 1.75, s.game === 'slots' ? 0.3 : 0.2); group.add(T.sign);
+      T.sign = signFor(T, low); T.sign.position.set(0, s.game === 'slots' ? 2.95 : 1.75, s.game === 'slots' ? 0.3 : 0.2); group.add(T.sign);
       // the per-frame hook rides an invisible 1-triangle mesh (onBeforeRender only fires while the table is in view)
       const hook = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.001, 0, 0, 0, 0.001, 0], 3)), new THREE.MeshBasicMaterial({ visible: true, transparent: true, opacity: 0, depthWrite: false }));
       hook.position.set(T.focus[0], (T.focus[1] || 1) + 0.3, T.focus[2]); hook.frustumCulled = false; hook.renderOrder = 9;
@@ -306,7 +300,12 @@ export function addTables3d(K, parent, opts) {   // [v659] opts.jobs = true: ret
         if (!T.group.matrixAutoUpdate || !T._sent || !T._sent.matrixAutoUpdate) { T.group.userData.live = true; let last = null; T.group.traverse(o => { o.matrixAutoUpdate = true; last = o; }); T._sent = last; }
         T.step?.(now); if (T.sign.visible && now > T.sayUntil) T.sign.visible = false;
         if (now - (T._near || 0) > 1000) { T._near = now; group.getWorldPosition(v); if (v.distanceTo(cam.position) < 16) feedSeen(); } };
-      group.add(hook); (parent || K.lods[0]).add(group); TABLES.set(s.id, T);
+      group.add(hook); if(s.game!=='slots')(parent||K.lods[0]).add(group); TABLES.set(s.id,T);
+    });
+    const slots=list.filter(s=>s.game==='slots'&&!TABLES.has(s.id));
+    if(slots.length)jobs.unshift(()=>{
+      const bank=machines(parent||K.lods[0],slots.map(cabinetPose),low);
+      for(const root of bank.children)if(root.userData.treasure)groups.set(root.name,root);
     });
     if (opts && opts.jobs) return jobs;
     for (const j of jobs) j();
@@ -361,8 +360,26 @@ export function enterTable3dView({ id, tableView, onTap, insetBottom = 0.46 }) {
   const T = TABLES.get(id), cam = tableView?.camera, W = tableView?.walker?.w, canvas = tableView?.canvas; if (!T || !cam || !W || !canvas) return null;
   // First person stays at the physical station. Only the HUD can submit a play.
   if (tableView.worldEye) {
-    let active = true; tableView.lock?.(true); T.setView(true); document.body.classList.add('pfp-seated');
-    return { table: T, exit() { if (!active) return; active = false; T.setView(false); tableView.lock?.(false); document.body.classList.remove('pfp-seated'); } };
+    let active=true;
+    const originalZoom=cam.zoom;
+    const fitSlotWindow=()=>{
+      if(T.game!=='slots')return;
+      // Widen the lens on portrait phones without moving the player's eyes
+      // or taking over looking. Leave enough width for all three result cells.
+      const a=cam.aspect;
+      const local=T.group.worldToLocal(cam.position.clone());
+      const halfWidth=Math.max(.72,local.z-.46)*Math.tan(THREE.MathUtils.degToRad(cam.fov*.5))*a;
+      cam.zoom=a<1?Math.min(originalZoom,Math.max(.51,halfWidth/.425)):originalZoom;
+      cam.updateProjectionMatrix();
+    };
+    if(T.game==='slots'){fitSlotWindow();addEventListener('resize',fitSlotWindow);}
+    tableView.lock?.(true);T.setView(true);document.body.classList.add('pfp-seated');
+    return {table:T,exit(){
+      if(!active)return;active=false;
+      if(T.game==='slots'){removeEventListener('resize',fitSlotWindow);cam.zoom=originalZoom;cam.updateProjectionMatrix();}
+      T.setView(false);tableView.lock?.(false);document.body.classList.remove('pfp-seated');
+    }};
+
   }
   const dummy = new THREE.PerspectiveCamera(), tgt = new THREE.Vector3(), pos = new THREE.Vector3(), ez = new THREE.Vector3(), ray = new THREE.Raycaster();
   const prev = W.camHook || null; let alive = true;

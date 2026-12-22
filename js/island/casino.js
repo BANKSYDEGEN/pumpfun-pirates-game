@@ -141,6 +141,7 @@ function tableKit(gl, low, solid, glow) {
 function kitLevel(K, lv) {
   const g = new THREE.Group(); g.name = 'casino_tables_LOD' + lv; const mm = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
   for (const [kind, levels] of Object.entries(K.kit.kinds)) {
+    if (kind === 'slots' && TABLE3D_ON) continue; // the real cabinets are built with the lazy 3D table jobs
     const list = K.placements.filter(p => p[0] === kind), parts = levels[lv]; if (!list.length || !parts) continue;
     for (const [geo, mat, loc] of parts) { const im = new THREE.InstancedMesh(geo, mat, list.length); im.name = `casino_${kind}_LOD${lv}_${mat === K.mats.glow ? 'glow' : 'solid'}`;
       list.forEach(([, x, z, yaw, lift=0], i) => { q.setFromAxisAngle(up, yaw); mm.compose(new THREE.Vector3(x, lift, z), q, one).multiply(loc); im.setMatrixAt(i, mm); });

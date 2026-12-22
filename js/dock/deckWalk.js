@@ -65,14 +65,12 @@ export function deckSurfaces(meta) {
       if(approach)out.push({stage:'cabin',y:w.deckY(z)});
     }
     if(r.plan&&inHold(r.plan,x,z))out.push({stage:'hold',y:r.plan.low});
-    const ramp=api.plank?.(x,z);
-    if(ramp)out.push(ramp);
     const deck=z>=door.z+(door.closed && byDoor ? .48 : .12)&&z<=(castle?castle.start-.16:w.z1-.06)&&Math.abs(x)<=w.half(z)-FOOT;
     if(castle&&z>=castle.start+.04&&z<=castle.finish-.18&&Math.abs(x)<=castle.width(z)-FOOT)
       out.push({stage:'forecastle',y:castle.deckY(z)});
     const foot=w.fourthMastFoot;
     const mastBlocks=foot&&Math.hypot(x-foot.x,z-foot.z)<foot.r+FOOT;
-    if(deck&&!mastBlocks&&!rampSide(lower,x,z,true)&&(!ramp||Math.abs(x)<1.24)&&!solid.some(q=>hits(q,x,z)))out.push({stage:'deck',y:w.deckY(z)});
+    if(deck&&!mastBlocks&&!rampSide(lower,x,z,true)&&!solid.some(q=>hits(q,x,z)))out.push({stage:'deck',y:w.deckY(z)});
     const qZ0=upper?upper.toZ+.02:aft;
     if(z>=qZ0&&z<=lower.toZ+.08&&Math.abs(x)<=width(z)&&!rampSide(upper,x,z))
       out.push({stage:'quarter',y:lower.top});

@@ -28,7 +28,7 @@ function fixture({slots=['board','skin',null,'fish'],hidden=-1,modal=false,chat=
     game:{state:'playing'},anyModalOpen:()=>modal,skinPick:picker,sharkPunchPrompt:()=>null,
     portableRod:{label:()=>slots.includes('fish'),press:()=>counts.fish++},portableContext:()=>true,deckWalk:deck?{surface:{nearHelm:()=>true}}:null,
     leaveDeckScope:()=>false,stopDeckWalk:()=>counts.helm++,canoe:null,shipHull:null,onFoot:!firstHelm,zip:null,
-    takeHelm:()=>counts.helm++,firstDockHelm:()=>firstHelm,leaveFirstDockHelm:()=>counts.exitHelm++,docking:{mode:firstHelm?'docked':'sea'},
+    takeHelm:()=>counts.helm++,firstDockHelm:()=>firstHelm,exitDockHelm:()=>counts.exitHelm++,docking:{mode:firstHelm?'docked':'sea'},
     setSail:()=>counts.sail++,enterHull:()=>counts.hull++,
     actA,actB,actC,actD,buttons,getComputedStyle:()=>({visibility:'visible'}),press:a=>a?.fn(),
     crouchInput:{keyDown:()=>false},walker:{active:true,w:{},onKey:()=>false},
@@ -76,7 +76,7 @@ test('dive and return to helm retain Q precedence; fishing still uses F',()=>{
   const deck=fixture({deck:true,slots:[null,null,null,null]});deck.emit('KeyQ');assert.equal(deck.counts.helm,1);assert.equal(deck.counts.skin,0);assert.equal(deck.counts.stance,0);
 });
 
-test('docked first-person wheel claims exit, blocks legacy shore/hull shortcuts, and honors remapped sail',()=>{
+test('docked wheel in either perspective claims exit, blocks legacy shore/hull shortcuts, and honors remapped sail',()=>{
   const {emit,counts}=fixture({slots:[null,null,null,null],firstHelm:true,sail:'KeyV'});
   assert.equal(emit('KeyQ').stopped,true);
   emit('KeyQ',undefined,true);
@@ -93,4 +93,20 @@ test('docked deck walk no longer displays the redundant Ship View button',()=>{
   assert.doesNotMatch(source,/['"]SHIP VIEW['"]/);
   assert.match(source,/surf\.nearHelm\(\)\?\{label:'TAKE HELM'/);
   assert.match(source,/deckWalk\.atSea\?\{label:'RETURN TO HELM'/);
+});
+
+test('third-person helm exits at the physical stand with no legacy shore or hull buttons',()=>{
+  const helmFn=dockSource.match(/const firstDockHelm = (.+?);/s)[1];
+  const exitFn=dockSource.match(/const exitDockHelm = (.+?);/s)[1];
+  let calls=[];
+  for(const first of [false,true]){
+    const release=first?()=>calls.push('first-view-release'):null;
+    const context={on:true,docking:{mode:'docked'},deckWalk:null,onFoot:false,canoe:null,shipHull:null,leaveFirstDockHelm:release,startDeckWalk:(...args)=>calls.push(args)};
+    assert.equal(make('return ('+helmFn+')',context)(),true);
+    make('return ('+exitFn+')',context)();
+  }
+  assert.deepEqual(calls,[[false,true],'first-view-release']);
+  const branch=dockSource.slice(dockSource.indexOf('else if (firstDockHelm()) {'),dockSource.indexOf("else if (docking.mode === 'sea' && s.alive"));
+  assert.match(branch,/SET SAIL/);assert.match(branch,/EXIT HELM/);
+  assert.doesNotMatch(branch,/GO ASHORE|ENTER HULL|WALK DECK/);
 });

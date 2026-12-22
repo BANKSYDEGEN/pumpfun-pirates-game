@@ -16,6 +16,7 @@ const {pvpSkin}=await import('../../js/pvpSkins.js');
 const {makeBoarding}=await import('../../js/shipAccess.js');
 const {deckSurfaces,mountDeckSurface}=await import('../../js/dock/deckWalk.js');
 const {disposeShip}=await import('../../js/ships.js');
+const {gunList}=await import('../../js/upgrades.js');
 
 function trace(S,start,points){
  let a=start;
@@ -53,6 +54,17 @@ for(const quality of ['low','high'])for(let level=0;level<TRAITS.hull.length;lev
   try {
    const S=deckSurfaces(ship.userData),r=S.route,C=S.castle,W=ship.userData.walkInfo;
    assert.ok(r?.plan&&C);
+   for(const side of ['port','star']){
+     const guns=gunList({cannons:ship.userData.fireGuns,mesh:ship},side);
+     assert.equal(guns.length,ship.userData.fireGuns);
+     assert.ok(guns.every(m=>!m.userData.boardingOpening));
+   }
+   const reserved=W.ropePassage;
+   if(reserved){
+     assert.ok(!ship.userData.gunSlots.some(s=>s.i===reserved.slot),'no cannon nor gunner left at the ladder bay');
+     assert.equal(ship.userData.muzzles.port[reserved.slot].userData.boardingOpening,true);
+     assert.equal(ship.userData.muzzles.star[reserved.slot].userData.boardingOpening,true);
+   }
    const exit=trace(S,r.stand,r.path.slice().reverse());
    assert.ok(Math.abs(exit.y-r.path[0].y)<.25);
    for(const sign of [-1,1]){
@@ -96,15 +108,22 @@ for(const quality of ['low','high'])for(let level=0;level<TRAITS.hull.length;lev
     assert.equal(makeBoarding(D,{ashore:{x:side*99,z:99}},{ground:()=>1.3}),null,'reject a remote stale transform');
     const x=side*(ship.userData.beam*.5+4.3), z=r.path[0].z+.20;
     const B=makeBoarding(D,{ashore:{x,z}},{ground:()=>1.3});
-    assert.ok(B,'fitted hull needs both a dry gangway and a reachable water-side ladder');
-    const model=visible.getObjectByName('berth-gangway').children[0];
+    assert.ok(B,'fitted hull keeps two reachable side ladders, without a gangway');
+    assert.deepEqual(B.ladders.map(l=>l.side),[-1,1]);
+    for(const l of B.ladders){
+      assert.ok(surface.deck.layers(l.L.x,l.L.z).some(p=>p.stage==='deck'),'top ladder endpoint lands on actual deck');
+      assert.ok(!surface.deck.layers(l.R.x,l.R.z).length,'outside rope has no invisible walk surface');
+      assert.equal(Math.sign(l.R.x),l.side);
+    }
+    if(quality==='low'&&side===1)console.log('placement',ship.userData.hullName,
+      JSON.stringify({fire:ship.userData.fireGuns,visual:ship.userData.deckGuns,slot:reserved?.slot??null,
+        slotZ:reserved?.z??null,ropeZ:B.ropeZ,portX:B.ladders[1].R.x,starX:B.ladders[0].R.x}));
+    const model=visible.getObjectByName('ship-rope-boarding-ladders').children[0];
     model.geometry.computeBoundingBox();
     assert.ok(model.geometry.boundingBox.min.y<0,'actual visible ladder reaches water');
-    assert.ok(model.geometry.boundingBox.max.x>B.L.x||model.geometry.boundingBox.min.x<B.L.x);
-    for(const point of [B.A,B.B,B.C,B.R,B.L])assert.ok(B.plank(point.x,point.z),'support under physical approach');
-    const end=trace(surface.deck,{...B.A},[B.B,B.C]);
-    assert.ok(Math.abs(end.y-B.C.y)<.10);
-    assert.equal(B.dock(B.A),true);assert.equal(B.onRamp(B.B),true);
+    assert.ok(model.geometry.boundingBox.max.x>B.ladders[1].R.x&&model.geometry.boundingBox.min.x<B.ladders[0].R.x);
+    assert.equal(visible.getObjectByName('berth-gangway'),undefined);
+    assert.equal(B.plank,undefined);assert.equal(surface.deck.plank,undefined);
     B.remove();assert.equal(visible.children.length,0);
    }
    for(const f of [r.lower,r.upper].filter(Boolean)){
@@ -144,3 +163,28 @@ for(const [skin,level,quality] of [['classic',0,'low'],['classic',6,'high'],['po
   }finally{disposeShip(ship);}
  });
 }
+
+test('max-cannon Golden Man-o’-War keeps all twelve live muzzle points and its real rope bay is unfired',()=>{
+ const ship=compilePreview({hull:6,cannons:8,sails:6,reload:5,range:6},{quality:'high',flagMap:new T.Texture(),skin:pvpSkin('golden'),pvp:true});
+ try {
+  const U=ship.userData,w=U.walkInfo,slot=w.ropePassage;
+  assert.ok(slot&&U.deckGuns>U.fireGuns);
+  assert.equal(U.fireGuns,12);
+  for(const side of ['port','star']){
+   const row=U.muzzles[side],selected=gunList({cannons:U.fireGuns,mesh:ship},side);
+   assert.equal(selected.length,12);
+   assert.ok(!selected.includes(row[slot.slot]));
+   assert.ok(row[slot.slot].userData.boardingOpening);
+   const expected=Array.from({length:12},(_,i)=>row[Math.round(i*(U.deckGuns-1)/11)]);
+   assert.deepEqual(selected,expected,'no existing shot origin moved');
+  }
+  assert.ok(!U.gunSlots.some(s=>s.i===slot.slot));
+  const frame={x:0,y:0,z:0,yaw:0,scale:1};
+  const surface=mountDeckSurface(U,frame,()=>({})),visible=new T.Group();
+  const B=makeBoarding({surface,frame,mesh:ship,deckFrame:visible},{ashore:{x:U.beam*.5+4.5,z:U.captainRoute.path[0].z}},{ground:()=>1.3});
+  assert.ok(B&&B.ladders.length===2);
+  assert.equal(B.ropeZ,slot.z);
+  console.log('max-cannon rope placement',JSON.stringify({slot:slot.slot,z:slot.z,shots:U.fireGuns,visualSlots:U.deckGuns}));
+  B.remove();
+ }finally{disposeShip(ship);}
+});

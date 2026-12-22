@@ -592,13 +592,15 @@ function salon(low){
   B(-27.24,4.62,6.602,4.62,2.77,.353,oak);
   for(let i=0;i<5;i++)B(-28.82+.792*i,4.06,6.405,.55,.795,.05,ivory,0,0,.04*(2-i));
   B(-15,6.61,-21.8,7.2,1.9,.19,walnut);
-  // Distinguish the gallery cabinets and the older banks in both rooms.
-  for(let k=0;k<3;k++){
+  // Old banks keep their fitted decoration only in legacy static-table mode.
+  // Standing 3D cabinets have their own sign and brass furniture.
+  const oldSlots=typeof location!=='undefined' && new URLSearchParams(location.search).get('table3d')==='0';
+  if(oldSlots)for(let k=0;k<3;k++){
     const x=BANK[0]+(k-1)*1.3,z=BANK[1];
     B(x,Y+2.764,z,1.227,.43,.79,walnut);
     for(const s of [-1,1])B(x+.599*s,Y+1.43,z+.412,.041,2.82,.06,[0xde6554,ivory,green][k]);
   }
-  for(const [x,z] of [[7.3,-4.2],[-6.95,-27.4],[6.95,-27.4]]){
+  if(oldSlots)for(const [x,z] of [[7.3,-4.2],[-6.95,-27.4],[6.95,-27.4]]){
     B(x,2.773,z,.47,.179,3.957,walnut);
     for(let k=-7;k<=7;k++)ball(x-Math.sign(x)*.26,2.784,z+k*.25,.047,k%2?light:warm);
   }

@@ -120,9 +120,16 @@ export function gunList(ship, side) {
   // [Raul] player rows carry more barrels than guns (BANKSY: the old bow / stern chasers are side barrels now, visual only): the
   // volley keeps its n shots, launched from real barrel tips spread evenly along the deck row (first and last barrel included)
   const D = Math.min(m.length, ship.mesh.userData.deckGuns || 0);
-  if (n > 0 && n < D) return Array.from({ length: n }, (_, i) => m[n > 1 ? Math.round(i * (D - 1) / (n - 1)) : D >> 1]);
-  if (n <= m.length || !m.length) return m.slice(0, Math.max(1, n));
-  const out = [];
-  for (let i = 0; i < n; i++) out.push(m[i % m.length]);
-  return out;
+  const original=n>0&&n<D
+    ?Array.from({length:n},(_,i)=>m[n>1?Math.round(i*(D-1)/(n-1)):D>>1])
+    :n<=m.length||!m.length?m.slice(0,Math.max(1,n)):Array.from({length:n},(_,i)=>m[i%m.length]);
+  if(!original.some(g=>g?.userData?.boardingOpening))return original;
+  const used=new Set(original.filter(g=>!g.userData?.boardingOpening)),usable=m.filter(g=>g&&!g.userData?.boardingOpening);
+  if(!usable.length)return [];
+  return original.map((g,i)=>{
+    if(!g?.userData?.boardingOpening)return g;
+    const next=usable.find(a=>!used.has(a))||usable[i%usable.length];
+    used.add(next);
+    return next;
+  });
 }

@@ -129,47 +129,12 @@ test('battle.js: isSquadMate + isMate block sword/musket + incoming bh; ship res
   assert.match(BAT, /if \(respawnOnShip\?\.\(\)\) return/);
 });
 
-test('dock/index.js: respawnOnShip moored OR offshore-anchored; canoe cleared on ship-sink', () => {
+test('dock/index.js: Harbor KO stows the canoe and schedules the real cabin wake', () => {
   assert.match(DOCK, /function respawnOnShip\(\)/);
-  assert.match(DOCK, /canoe\.mode === 'canoe' \|\| canoe\.mode === 'beached'/);
-  assert.match(DOCK, /docking\.mode === 'sea' && s\.alive/);
-  assert.match(DOCK, /docking\.mode === 'docked' && s\.alive/);
-  assert.match(DOCK, /RESPAWNED ON YOUR SHIP · HARBOR/);
-  assert.match(DOCK, /RESPAWNED ON YOUR ANCHORED SHIP/);
+  assert.match(DOCK, /\['canoe','beached','afloat'\]\.includes\(canoe\?\.mode\)/);
+  assert.match(DOCK, /canoe\?\.clearAll\?\.\(s,controls\);goAboard\(true\);queueQuartersWake\(s\)/);
   assert.match(DOCK, /isSquadMate: \(id\) => isSquadMateDock\(id\)/);
   assert.match(DOCK, /respawnOnShip: \(\) => respawnOnShip\(\)/);
-  assert.match(DOCK, /canoe\?\.clearAll\?\.\(s, controls\); spawnNow\(s\)/);
-});
-
-test('respawnOnShip pure: offshore canoe → snap to (ax,az,ayaw); docked keeps berth', () => {
-  function sim({ mode, canoeMode, ax, az, ayaw, alive = true }) {
-    const s = { x: 1, z: 2, yaw: 0.1, speed: 5, sail: 1, turn: 0.2, anchor: false, alive, sinking: 0, hp: 10, maxHp: 100, mesh: { visible: false }, _offshore: true, _canoeAway: true };
-    const docking = { mode, release() { docking.mode = 'free'; }, berth: mode === 'docked' ? { id: 'b0' } : null };
-    const canoe = { mode: canoeMode, state: { ax, az, ayaw }, cleared: false, clearAll() { canoe.cleared = true; canoe.mode = 'stowed'; } };
-    const toast = [];
-    const away = canoe && (canoe.mode === 'canoe' || canoe.mode === 'beached') && Number.isFinite(ax) && Number.isFinite(az);
-    if (away) {
-      canoe.clearAll();
-      s.x = ax; s.z = az; s.yaw = ayaw; s.speed = 0; s.sail = 0; s.turn = 0; s.anchor = true; s._offshore = false; s._canoeAway = false;
-    } else if (docking.mode === 'sea' && s.alive) {
-      canoe.clearAll(); s.speed = 0; s.sail = 0; s.turn = 0; s.anchor = true; s._offshore = false; s._canoeAway = false;
-    } else if (docking.mode === 'docked' && s.alive) {
-      canoe.clearAll();
-    } else {
-      canoe.clearAll(); s.alive = true; s.sinking = 0; s.hp = s.maxHp; s.mesh.visible = true; docking.release(); s.x = 99; s.z = 99; // spawnNow stand-in
-    }
-    toast.push(docking.mode === 'docked' ? 'HARBOR' : 'ANCHORED');
-    return { s, canoe, docking, toast };
-  }
-  const off = sim({ mode: 'sea', canoeMode: 'beached', ax: -120, az: 40, ayaw: 1.2 });
-  assert.equal(off.s.x, -120); assert.equal(off.s.z, 40); assert.equal(off.s.yaw, 1.2);
-  assert.equal(off.s.anchor, true); assert.equal(off.canoe.cleared, true);
-  assert.deepEqual(off.toast, ['ANCHORED']);
-
-  const moored = sim({ mode: 'docked', canoeMode: 'stowed', ax: NaN, az: NaN, ayaw: 0 });
-  assert.equal(moored.s.x, 1); // berth position kept
-  assert.equal(moored.docking.mode, 'docked');
-  assert.deepEqual(moored.toast, ['HARBOR']);
 });
 
 test('crewFight: engage/remote/tick refuse squadmate targets', () => {

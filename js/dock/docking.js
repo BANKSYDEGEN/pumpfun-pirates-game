@@ -81,8 +81,8 @@ export function createDocking({ berths, myId }) {
   // lowest displayed open berth for auto-arrivals only; never shuffle established/manual ships.
   // Simultaneous claims retain the existing fresh-claim/id tie-break below (not a server-side reservation).
   const SPAWN_GRACE = 6000, fresh = () => st.mode === 'docked' && st.spawnAt > 0 && performance.now() - st.spawnAt < SPAWN_GRACE;
-  function spawnPick(skip = null) {
-    for (const b of spawnOrder) if (b !== skip && !takenBy(b.id) && st.berth !== b) return b; return null;
+  function spawnPick(skip = null, accept = () => true) {
+    for (const b of spawnOrder) if (b !== skip && !takenBy(b.id) && st.berth !== b && accept(b)) return b; return null;
   }
   function moor(s, b) { Object.assign(st, { mode: 'docked', berth: b, t: 0, dur: 0, from: null, ctl: null, spawnAt: performance.now(), moveFrom: null }); const p = parkedPose(s, b); pose(s, p.x, p.z, b.yaw, 0); s.anchor = true; s.sail = 0; }
   // [berth-move] BANKSY t2329u "if berth is open can move ship to different one": your moored ship re-moors at another OPEN berth.

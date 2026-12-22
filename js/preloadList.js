@@ -46,6 +46,7 @@ export const HARBOR_MODULES = [
   "js/dock/pumpfun.js",
   "js/dock/questHub.js",
   "js/dock/questPay.js",
+  "js/dock/remoteWork.js",
   "js/dock/rookCTF.js",
   "js/dock/safe.js",
   "js/dock/safeZoneMarks.js",

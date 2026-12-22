@@ -23,6 +23,7 @@ import { isKey } from './keybinds.js';
 import { setAvatar, nftSrc } from './avatar.js';
 import * as THREE from 'three';
 import { crewFire, crewHit, crewLodOf } from './crew.js'; // [Raul] remote broadsides animate their gun crews
+import { arrivals, nearRank, mooredStep, canKeepSeat } from './dock/remoteWork.js';
 import { createNet, createHarborNet } from './transport.js';
 import { netGate } from './netGate.js'; // [cache-queue] SEAS ARE CROWDED: harbor seat + lobby backoff
 import { JOIN_BURST_MS, burstMs } from './joinBurst.js'; // [scale-burst] first beat / lobby / rank jitter
@@ -520,8 +521,10 @@ export function createPvp(K) {
       yaw = Math.atan2(-x, -z); me.life++;
     }
     Object.assign(pl, { alive: true, sinking: 0, hp: pl.maxHp, x, z, yaw, speed: 0, sail: 1, anchor: false, calm: 0, repT: 0 });
-    pl.cd.port = pl.cd.star = 0; K.resetCamera(); K.updateHud();
-    if (afterDeath) K.banner('BACK AT SEA', `harbor spawn protection ${PVP_HARBOR_PROTECT} s (ends when you fire)`);
+    pl.cd.port = pl.cd.star = 0;
+    pl._wakeInQuarters = afterDeath && where === 'harbor';
+    K.resetCamera(); K.updateHud();
+    if (afterDeath) K.banner(pl._wakeInQuarters ? 'BACK IN THE HARBOR' : 'BACK AT SEA', `harbor spawn protection ${PVP_HARBOR_PROTECT} s (ends when you fire)`);
   }
   function lobbyTick(dt) {
     const now = performance.now();
@@ -681,15 +684,25 @@ export function createPvp(K) {
   function hbTick(now) {
     if (!hbNet || where !== 'harbor' || spec.on || !active) { netGate.mute('harbor'); return; }
     if (document.hidden || now - Math.max(me.lastInput || 0, hb.moveAt || 0) > HARBOR_NET.afk * 1000) { netGate.mute('harbor'); if (room || hb.copy) hbLeave(); return; } // (a held joystick / mouse steering counts as here)
+    if (hb.grace && now - hb.lastSeat >= 17500) {
+      hb.grace = false; hb.copy = hb.n = 0; if (room) hbDisconnect();
+    }
     if (hb.busy || now - hb.beatAt < HARBOR_NET.beat * 1000 || netGate.wait('harbor') > 0) return; // [cache-queue] full / error = exponential backoff, not every 6 s
     hb.beatAt = now; hb.busy = true; const g = hb.gen;
     hbNet.call('beat', { seat: seatId, name, cap: HB_CAP, wantCopy: hb.wantCopy || null }).then(async (r) => {
       try {
         if (!active || g !== hb.gen || where !== 'harbor' || spec.on) return;
+        if (room?.open && room.hbCopy === hb.copy && hb.copy &&
+            canKeepSeat(r, performance.now() - hb.lastSeat)) {
+          hb.grace = true;
+          netGate.fail('harbor', { quiet: true, status: r.status, retryAfter: r.retryAfter || 0 });
+          return;
+        }
+        hb.grace = false;
         if (r?.state !== 'play') { hb.copy = 0; hb.n = 0; if (room) hbDisconnect(); // [cache-queue] SEAS ARE CROWDED card + backoff (6 s -> 60 s, jittered); a 'full' seat keeps the private harbor
           if (r?.state === 'full' || r?.state === 'error' || !r) netGate.fail('harbor', { full: r?.state === 'full', status: r?.status || 0, retryAfter: r?.retryAfter || 0 }); return; }
         netGate.ok('harbor');
-        Object.assign(hb, { copy: r.copy | 0, n: r.n | 0, s: r.s | 0, pirates: r.pirates | 0, copies: Array.isArray(r.copies) ? r.copies : [], cap: r.cap || hb.cap, wantCopy: 0 });
+        Object.assign(hb, { lastSeat: now, copy: r.copy | 0, n: r.n | 0, s: r.s | 0, pirates: r.pirates | 0, copies: Array.isArray(r.copies) ? r.copies : [], cap: r.cap || hb.cap, wantCopy: 0 });
         const want = hb.n + hb.s >= 2;
         if (room && (!want || room.hbCopy !== hb.copy)) hbDisconnect(); // alone again, or moved to another copy (budget)
         if (want && !room) await hbConnect(hb.copy, g);
@@ -731,7 +744,7 @@ export function createPvp(K) {
     switchTo: switchServer, toast: (m) => K.banner?.('⚓ SERVER', String(m).slice(0, 60)),
   }) : null;
   try { const op = ownPrefix(localStorage.getItem('pfp_hb_server') || ''); if (hbNet && op && !QS.get('pvproom')) hbNet.setPrefix(op); } catch {} // your OWN server sticks until AUTO PUBLIC
-  function hbLeave(keepalive = false) { hb.gen++; if (where !== 'spec') hbDisconnect(); if (hbNet && (hb.copy || keepalive)) hbNet.call('leave', { seat: seatId, keepalive }); hb.copy = 0; hb.n = 0; hb.beatAt = 0; hb.busy = false; }
+  function hbLeave(keepalive = false) { hb.grace = false; hb.gen++; if (where !== 'spec') hbDisconnect(); if (hbNet && (hb.copy || keepalive)) hbNet.call('leave', { seat: seatId, keepalive }); hb.copy = 0; hb.n = 0; hb.beatAt = 0; hb.busy = false; }
   // host order in a copy: who joined it first (hj, their own clock: everyone compares the same numbers), then the lowest id
   function electHarborHost() {
     if (!spec.on && performance.now() < hb.listenUntil) return;
@@ -875,30 +888,71 @@ export function createPvp(K) {
   // OLD ship on screen until the new one is compiled, then swaps in one frame and frees the old one after (was: old ship removed + disposed at once,
   // new one hidden until compiled = a blank gap + a dispose stall on the rebuild frame).
   const later = (fn) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(() => { try { fn(); } catch {} }, { timeout: 1500 }); else setTimeout(() => { try { fn(); } catch {} }, 250); };
-  function buildRemoteMesh(p, lv, sk) {
-    const mesh = compilePreview(lv, shipOptsFor(sk)); scene.add(mesh);
-    applyShipGear(mesh, p.captain?.gear); // [Raul shop items 2]
-    if (p.captain) attachCaptain(mesh, p.captain); // [Timothy v2] remote player's captain JSON (pfp_captain_v1) when the netcode sends it
-    const old = p.ship?.mesh || null;
-    if (old) mesh.position.copy(old.position);
-    if (SHIP_WARM && K.warmShip) {
-      mesh.visible = false;
-      K.warmShip(mesh).then(() => {
-        if (!mesh.parent || p.ship?._dropped || (p.ship?.mesh !== mesh && !(old && p.ship?.mesh === old))) { if (mesh.parent && p.ship?.mesh !== mesh) { scene.remove(mesh); later(() => K.disposeShip(mesh)); } return; } // dropped / rebuilt again meanwhile
-        mesh.visible = true;
-        if (old && p.ship?.mesh === old) { p.ship.mesh = mesh; scene.remove(old); later(() => K.disposeShip(old)); }
-      });
-      if (old) return old; // keep the old ship until the new one is ready
-    } else if (old) { scene.remove(old); K.disposeShip(old); p.ship.mesh = mesh; }
-    return mesh;
+  // Process each incoming state exactly once. Only the expensive visual work waits.
+  function showPeer(p, transfer = false) {
+    const e = p.ship, st = p.st;
+    if (!e) return;
+    if (e._peerLabel !== p.label) { e.nameEl.innerHTML = p.label; e._peerLabel = p.label; }
+    if (transfer) { e.x = st.x; e.z = st.z; e.yaw = st.y; e.speed = e.turn = 0; }
+    e.netState = st; e.peerName = p.name; e.cannons = p.guns;
+    e.anchor = e._safe = p.inHarbor && !!p.dk;
+    e._unmanned = p.inHarbor && (p.um || !!p.dk);
+    hbPaint(p, p.inHarbor);
   }
-  // [dock-lag] deferred remote ship builds (one per frame)
-  let remoteBuildFrame = -1; const pendingShips = new Set(); let shipsScheduled = false;
-  let frameCtr = 0; const frameNo = () => frameCtr;
-  const countFrame = () => { frameCtr++; requestAnimationFrame(countFrame); }; if (typeof requestAnimationFrame === 'function') requestAnimationFrame(countFrame);
-  function scheduleShips() { if (shipsScheduled) return; shipsScheduled = true; requestAnimationFrame(() => { shipsScheduled = false; const q = [...pendingShips]; pendingShips.clear();
-    for (const p of q) { const m = p.pend; p.pend = null; if (m && peers.get(p.id) === p && !p.ship) { try { onState(m); } catch (e) { console.warn('[pvp] deferred ship', e); } } }
-    if (pendingShips.size) scheduleShips(); }); }
+  function dressPeer(p, mesh) {
+    const t = performance.now();
+    if (p.dressed === mesh && p.uniform === p.look && t - p.dressedAt < 16000) return;
+    syncCrewGear(mesh, p.outfit, { skin: p.sk }, p.captain?.gear);
+    p.dressed = mesh; p.uniform = p.look; p.dressedAt = t;
+  }
+  function buildPeer(p) {
+    if (peers.get(p.id) !== p || !p.heard || performance.now() - p.heard >= PEER_TIMEOUT) return;
+    const st = p.st, key = p.want;
+    if (p.ship && p.key === key) { dressPeer(p, p.ship.mesh); return; }
+    const old = p.ship?.mesh;
+    const mesh = compilePreview(p.lv, shipOptsFor(p.sk));
+    mesh.position.set(st.x, 0, st.z);
+    if (old) { mesh.position.copy(old.position); mesh.quaternion.copy(old.quaternion); }
+    scene.add(mesh);
+    applyShipGear(mesh, p.captain?.gear);
+    if (p.captain) attachCaptain(mesh, p.captain);
+    dressPeer(p, mesh);
+    const token = ++p.buildToken, builtGear = p.gk;
+    if (!old) {
+      const obj = { mesh, x:st.x, z:st.z, yaw:st.y, speed:0, turn:0, hp:st.h, maxHp:st.m,
+        alive:st.a, roll:0, pitch:0, y:0, sinking:st.a ? 0 : 99, state:'roam',
+        net:{id:p.id,kind:'player'}, remote:true, cannons:p.guns };
+      p.ship = obj; p.key = key; makeBar(obj, p.name); enemies.push(obj); showPeer(p);
+    }
+    p.building = key;
+    const retire = m => { scene.remove(m); later(() => K.disposeShip(m)); };
+    function ready() {
+      if (p.buildToken === token) p.building = '';
+      const e = p.ship;
+      if (peers.get(p.id) !== p || !e || e._dropped || !mesh.parent ||
+          (old && (p.want !== key || e.mesh !== old || token !== p.buildToken))) {
+        if (mesh.parent && e?.mesh !== mesh) retire(mesh);
+        return;
+      }
+      if (old) {
+        mesh.position.copy(old.position); mesh.quaternion.copy(old.quaternion);
+        if (builtGear !== p.gk) {
+          applyShipGear(mesh, p.captain?.gear);
+          if (p.captain) attachCaptain(mesh, p.captain);
+        }
+        e.mesh = mesh; p.key = key; retire(old);
+      }
+      mesh.visible = true;
+      if (p.want === key) dressPeer(p, mesh);
+    }
+    if (!SHIP_WARM || !K.warmShip) { ready(); return; }
+    mesh.visible = false;
+    // A lost WebGL context must not permanently consume the only phone slot.
+    let timer;
+    const timeout = new Promise(done => { timer = setTimeout(done, 5000); });
+    const compiled = Promise.resolve().then(() => K.warmShip(mesh));
+    return Promise.race([compiled, timeout]).then(ready, ready).finally(() => clearTimeout(timer));
+  }
   function lvFrom(arr) { const lv = {}; UPGRADES.forEach((u, i) => lv[u.id] = clamp(Math.floor(arr?.[i] || 0), 0, u.tiers.length)); return lv; }
   const nameKey = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
   function isOwnOtherSession(m) { const mine = nameKey(name); if (!mine || mine === 'PIRATE' || typeof m?.n !== 'string') return false; return nameKey(m.n) === mine; }
@@ -908,11 +962,11 @@ export function createPvp(K) {
     // restart whose old socket has not dropped yet, or the same profile open on a second device / tab) used to be drawn as another
     // pirate: a second copy of your ship moored at its berth. Pirate names are unique per pirate, so a peer reporting your name is you:
     // never draw its ship / walking pirate (and free one drawn before your name was known). Blank names / the 'PIRATE' placeholder never match.
-    if (isOwnOtherSession(m)) { const q = peers.get(m.i); if (q) { if (q.ship) dropShip(q.ship); peers.delete(m.i); } try { K.dock?.fnet?.drop?.(m.i); } catch {} return; }
+    if (isOwnOtherSession(m)) { const q = peers.get(m.i); if (q) { arrivals.remove(q); if (q.ship) dropShip(q.ship); peers.delete(m.i); } try { K.dock?.fnet?.drop?.(m.i); } catch {} return; }
     if (where === 'harbor') window.PFP?.dock?.onPeerState?.(m); // [Emerly] other pirates' berth + on-foot pose (harbor room only)
     let p = peers.get(m.i);
     const now = performance.now();
-    if (!p) { p = { id: m.i, heard: now, st: null, ship: null, key: '' }; peers.set(m.i, p); }
+    if (!p) { p = { id: m.i, heard: now, st: null, ship: null, key: '', buildToken: 0 }; peers.set(m.i, p); }
     const lv = lvFrom(m.lv), sk = knownSkin(m.sk) ? m.sk : 'classic', key = JSON.stringify(lv) + sk; // [v98] + unlock skins (COMMODORE)
     p.fz = m.fz === 1; // [admin-menu] frozen by the owner (icy tint)
     p.pc = typeof m.pc === 'string' ? m.pc.slice(0, 8) : ''; p.hj = +m.hj || 0; // [v99] harbor host order
@@ -936,45 +990,52 @@ export function createPvp(K) {
     // GEAR_RENDERS; even default gear gets the owner's actual V7 captain at the wheel.
     // Their clothes take the colours of the ship skin they already send ('sk', validated above): no extra field.
     const gw = cleanWire(m.gr), ec = eyeOf(m.ec), nt=collectionTrimFromWire(m.nc),gk = gw + '|' + sk + '|' + ec+'|'+nt;
-    if (gk !== (p.gk ?? '|classic')) { const gNew = gw + '|' + ec+'|'+nt !== (p.gw ?? '|0'); p.gw = gw + '|' + ec+'|'+nt; p.gk = gk;
+    const changed = p.gk !== gk;
+    if (changed) { p.gk = gk;
       // their chosen skin + hair colour ride in the wire (gear.skinColor / hairColor, validated) and applyGear paints them (setBodyLook);
       // DEFAULT colours stay the canonical owner defaults, never an id-hashed crew look.
       const gg = { ...gearFromWire(gw), eyeColor: ec,trim:nt };
       // Empty gr is the owner's DEFAULT character, not a random crew captain.
       p.captain = { v: 1, remote: true, gear: gg, skin: sk, look: {} };
-      if (p.ship?.mesh) applyShipGear(p.ship.mesh, p.captain?.gear); // [Raul shop items 2]
-      if (p.ship?.mesh && (gNew || p.key === key)) { if (p.captain) attachCaptain(p.ship.mesh, p.captain); else detachCaptain(p.ship.mesh); } }   // a new skin rebuilds the ship below (it re-attaches)
-    // [dock-lag] several other pirates arriving together (join / room snapshot): build at most ONE new remote ship per frame, the rest next frames
-    if (!p.ship && p.pend) { p.pend = m; return; }
-    if (!p.ship && remoteBuildFrame === frameNo()) { p.pend = m; pendingShips.add(p); scheduleShips(); return; }
-    if (!p.ship) remoteBuildFrame = frameNo();
-    if (!p.ship) {
-      const obj = { mesh: null, x, z, yaw: p.st.y, speed: 0, turn: 0, hp: p.st.h, maxHp: p.st.m, alive: p.st.a, roll: 0, pitch: 0, y: 0, sinking: p.st.a ? 0 : 99, state: 'roam', net: { id: p.id, kind: 'player' }, remote: true, cannons: stats.cannons };
-      obj.mesh = buildRemoteMesh(p, lv, sk); obj.mesh.position.set(x, 0, z); p.ship = obj; p.key = key; makeBar(obj, p.name); enemies.push(obj);
-    } else if (p.key !== key) { p.key = key; buildRemoteMesh(p, lv, sk); p.ship.cannons = stats.cannons; }
+      if (p.ship?.mesh && p.key === key) {
+        applyShipGear(p.ship.mesh, p.captain.gear);
+        attachCaptain(p.ship.mesh, p.captain);
+      }
+    }
+    p.guns = stats.cannons;
+    const look = JSON.stringify([gk, m.cr, m.ncc, m.cc]);
+    if (p.look !== look) {
+      p.look = look;
+      p.outfit = crewGear({ ...crewFromWire(m.cr), crewtrim:collectionTrimFromWire(m.ncc), crewhatColor:crewColorFromWire(m.cc) });
+    }
     const bt = clamp(m.bt | 0, 0, PVP_BOUNTY.cap);
     if (bt >= PVP_BOUNTY.announce && (p.bt || 0) < PVP_BOUNTY.announce) addFeed(`☠ <b>${esc(p.name)}</b> has a <b>${formatGoldAmount(bt)} Booty</b> bounty!`);
     else if (bt >= PVP_BOUNTY.cap && (p.bt || 0) < PVP_BOUNTY.cap) addFeed(`☠ <b>${esc(p.name)}</b> is at the MAX <b>${formatGoldAmount(bt)} Booty</b> bounty!`);
     p.bt = bt;
-    p.ship.nameEl.innerHTML = `${esc(p.name)} · ${kd(p.K, p.D)}${bt ? ` <span class="pvp-bounty">☠${formatGoldAmount(bt)}</span>` : ''}`;
-    if (transfer) {
-      p.ship.x = x; p.ship.z = z; p.ship.yaw = ny;
-      p.ship.speed = 0; p.ship.turn = 0;
-    }
-    p.ship.netState = p.st;
-    p.ship.peerName = p.name; // [v678] minimap nametag
-    if (typeof m.dk === 'string') p.dk = m.dk; p.ship.anchor = p.ship._safe = hbv && !!p.dk;
-    p.um = !!m.um; p.ship._unmanned = hbv && (p.um || !!p.dk); // [backpack-pvp] Option B: their parked / unmanned ship is shielded // [dock-waterline] a peer moored at a berth rides the moored waterline too
-    // [v340] BANKSY t1801u/t1802u: Harbor map colors — squadmates GREEN, other players BLACK (AI stay RED elsewhere)
-    hbPaint(p, hbv);
+    p.label = `${esc(p.name)} · ${kd(p.K, p.D)}${bt ? ` <span class="pvp-bounty">☠${formatGoldAmount(bt)}</span>` : ''}`;
+    if (typeof m.dk === 'string') p.dk = m.dk;
+    p.um = !!m.um; p.inHarbor = hbv; p.want = key;
+    showPeer(p, transfer);
     if (hbv && m.i === hostId && m.ai !== undefined) syncBots(m.ai);
-    syncCrewGear(p.ship.mesh, crewGear({ ...crewFromWire(m.cr), crewtrim:collectionTrimFromWire(m.ncc),crewhatColor: crewColorFromWire(m.cc) }), { skin: sk }, p.captain?.gear); // [Raul shop2 fixes] + their captain's shop-items-2 extras // [Timothy] their crew in THEIR CREW loadout ('cr'; old builds: the uniform), never their captain's clothes
+    if (p.key !== key && p.building !== key) {
+      arrivals.add(p, () => buildPeer(p), () => nearRank(K.camera, p.st), true);
+    } else if (p.key === key && p.ship) {
+      arrivals.remove(p);
+      dressPeer(p, p.ship.mesh);
+    }
   }
+  let rateRoom, rateAt = -Infinity, sampleStep = .25;
   function updateRemote(e, dt) {
     const st = e.netState;
     if (st) {
       // [v339] t1800u: scale dead-reckon clamps with the live tick interval so 1.2 Hz (8-ship) arcs stay smooth (4 Hz unchanged)
-      const step = 1 / Math.max(1, room?.hz?.() || 4);
+      // Avoid rescanning every peer for every ship on every render frame.
+      const t = performance.now();
+      if (rateRoom !== room || t - rateAt >= 50) {
+        sampleStep = 1 / Math.max(1, room?.hz?.() || 4);
+        rateAt = t; rateRoom = room;
+      }
+      const step = sampleStep;
       const age = Math.min((performance.now() - st.at) / 1000, Math.max(1, step * 1.35));
       // [v87] dead-reckon heading with the measured turn rate (capped at 0.6 s @ 4 Hz), and move along the turning arc (mid heading)
       const ta = Math.min(age, Math.max(0.6, step * 1.1)), ty = st.y + (st.yr || 0) * ta, my = st.y + (st.yr || 0) * ta * 0.5;
@@ -988,9 +1049,10 @@ export function createPvp(K) {
       } else e.speed *= 0.98;
       e.hp = st.h; e.maxHp = st.m; e.prot = st.p;
     }
-    K.floatShip(e, dt); farCrew(e);
+    const visualDt = mooredStep(e, dt, K.camera, SHIP_LOD && where === 'harbor' && peers.size >= 3);
+    if (visualDt) { K.floatShip(e, visualDt); farCrew(e); }
     shield(e, e.alive && (e.prot || (HB_PVP_ON && where === 'harbor' && e._unmanned))); // [backpack-pvp] rivals SEE the unmanned-ship bubble
-    if (e.net?.kind === 'player') skinFx(e, dt);
+    if (visualDt && e.net?.kind === 'player') skinFx(e, visualDt);
   }
   // per-ship skin hook: skin.tick(mesh, { speed, alive, dt, t }) (+ global shipTick hooks) runs for EVERY PvP ship (yours and remote ones),
   // driven by that ship's (synced) speed. GPU effects on wind.uTime (flames, Raul's diamond glints / trail) animate on their own.
@@ -1014,7 +1076,7 @@ export function createPvp(K) {
     if (obj.mesh) { scene.remove(obj.mesh); K.disposeShip(obj.mesh); }
     obj.bar?.remove(); if (obj.shield) scene.remove(obj.shield); if (obj.ring) scene.remove(obj.ring);
   }
-  function clearPeers() { for (const p of peers.values()) if (p.ship) dropShip(p.ship); peers.clear(); }
+  function clearPeers() { for (const p of peers.values()) { arrivals.remove(p); if (p.ship) dropShip(p.ship); } peers.clear(); }
 
   // ---------------- host (loot only) ----------------
   function electHost() {

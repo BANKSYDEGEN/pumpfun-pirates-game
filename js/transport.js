@@ -15,10 +15,12 @@ import { isNetId, safeMerge } from './safe.js'; // [security] peer ids are white
 import { SUPABASE_URL, SUPABASE_ANON_KEY, PVP_NET, PVP_RELAY_URL, HARBOR_NET } from './config.js';
 
 const STATIC = ['n', 'lv', 'sk', 'K', 'D', 'm', 'k', 'd', 'g', 'pc', 'hj', 'gr', 'ec', 'cr', 'cc', 'fs', 'wl','nc','ncc','sc']; // fs = on-foot cosmetic only. // [Raul weapon-sync] wl = weapon rarity + musket attachments (js/onfoot/weaponLook.js) // [Raul gear colours] cc = the crew's hat colour (js/crewLoadout.js crewColorToWire) // [Timothy] cr = the crew's own loadout (js/crewLoadout.js crewToWire) // [v98] pc = squads party tag; [v99] hj = when you joined this harbor copy (host order) // [Timothy] gr = equipped shop gear (js/pirateGear.js gearToWire)
+const HARBOR_FIELDS = ['x','z','y','v','t','l','h','a','p','bt','bK','bD','dk','ds','fp','um','ft','ai'];
 const DYN_EPS = { x: 0.25, z: 0.25, y: 0.015, v: 0.15, t: 0.05 };
 
 export class Batcher { // exported for tests
   constructor(myId, cfg, rawSend) {
+    this.harbor = cfg === HARBOR_NET; this.checkedAt = -Infinity;
     this.myId = myId; this.cfg = cfg; this.rawSend = rawSend; this.handlers = new Map(); this.q = []; this.provider = null;
     this.last = 0; this.lastDyn = null; this.lastStatic = ''; this.lastStaticT = 0; this.full = new Map(); this.heardAt = new Map();
     this.sent = 0; this.recv = 0; this.bytes = 0; this.byEv = {}; this.t0 = performance.now(); this.forceStatic = true; this.specs = 0; // [v339] spectator count (synced from lob.specs)
@@ -27,17 +29,17 @@ export class Batcher { // exported for tests
   on(ev, fn) { this.handlers.set(ev, fn); return this; }
   setState(fn) { this.provider = fn; }
   heard() { const now = performance.now(); let n = 0; for (const [id, t] of this.heardAt) { if (now - t < 6000) n++; else { this.heardAt.delete(id); this.full.delete(id); } } return n; }
-  hz() { if (!(this.heard() > 0)) return this.cfg.soloHz; // [Emerly] boost: an optional () => Hz (harbor rooms: the battle areas' fight rate, 0 = off)
+  hz() { const heard = this.heard(); if (!heard) return this.cfg.soloHz; // [Emerly] boost: an optional () => Hz (harbor rooms: the battle areas' fight rate, 0 = off)
     // [v339] t1800u Solo Arena auto-scale: N·r·(N+S) <= scaleBudget (76.8); 2-4p stay at 4 Hz, 8p drops to 1.2 Hz. Cannon volleys still flush via { now: true }.
     let r;
     if (this.cfg.scaleBudget) {
-      const n = Math.max(2, this.heard() + 1), m = n + Math.max(0, this.specs | 0);
+      const n = Math.max(2, heard + 1), m = n + Math.max(0, this.specs | 0);
       r = Math.max(this.cfg.minHz || 1, Math.min(this.cfg.hz, +(this.cfg.scaleBudget / (n * m)).toFixed(3)));
     } else {
       let b = 0; if (this.boost) try { b = Math.min(this.cfg.fight?.max || 10, Math.max(0, +this.boost() || 0)); } catch { b = 0; }
       r = Math.max(this.cfg.hz, b);
     }
-    return this.distanceHz(r); }
+    return this.distanceHz(r, heard); }
   // [scale-dist] BANKSY t2512u "Do 2 3 4": nearby peers (within nearM metres) keep the room's full rate so close fights
   // stay smooth; if every heard peer is farther, drop to farHz. Broadcast is still all-to-all, so this cuts
   // Realtime msgs/s (N·r·(N+S)) whenever the room is spread out. Unknown / missing positions stay at full rate
@@ -49,39 +51,76 @@ export class Batcher { // exported for tests
     for (const f of this.full.values()) {
       if (!Number.isFinite(+f.x) || !Number.isFinite(+f.z)) continue;
       seen++;
-      const d = Math.hypot((+f.x) - me.x, (+f.z) - me.z);
+      // Two pirates can be shoulder to shoulder even with ships at opposite ports.
+      let d = Math.hypot((+f.x) - me.x, (+f.z) - me.z);
+      if (this.harbor && Array.isArray(me.ft) && Array.isArray(f.ft)) {
+        const walking = Math.hypot(f.ft[0] - me.ft[0], f.ft[1] - me.ft[1]);
+        if (Number.isFinite(walking)) d = Math.min(d, walking);
+      }
       if (d < best) best = d;
     }
     return seen ? best : 0;
   }
-  distanceHz(r) {
+  distanceHz(r, heard = this.heard()) {
     const nearM = +this.cfg.nearM || 0;
-    if (!nearM || !(this.heard() > 0)) return r;
+    if (!nearM || !heard) return r;
     const floor = Math.max(this.cfg.minHz || 0, this.cfg.farHz ?? this.cfg.soloHz ?? 1);
     return this.nearestM() > nearM ? Math.min(r, floor) : r;
   }
   send(ev, payload, o = {}) { this.q.push([ev, payload]); if (o.now) this.flush(true); return true; }
-  tick() { if (performance.now() - this.last >= 1000 / this.hz() - 8) this.flush(false); }
+  tick() {
+    const now = performance.now();
+    // Once an idle send is suppressed, don't rebuild the entire state at 20 Hz.
+    if (this.harbor && !this.q.length && !this.forceStatic && now - this.checkedAt < 95) return;
+    if (now - this.last >= 1000 / this.hz() - 8) this.flush(false);
+  }
   flush(force) {
     const now = performance.now(), st = this.provider ? this.provider() : null;
-    let s;
+    this.checkedAt = now;
+    let s, sig, dyn, full;
     if (st) {
-      const stat = {}; for (const k of STATIC) if (k in st) stat[k] = st[k];
-      const sig = JSON.stringify(stat), dyn = { ...st }; for (const k of STATIC) delete dyn[k];
-      const moved = !this.lastDyn || Object.keys(dyn).some(k => DYN_EPS[k] ? Math.abs((dyn[k] ?? 0) - (this.lastDyn[k] ?? 0)) > DYN_EPS[k] : JSON.stringify(dyn[k]) !== JSON.stringify(this.lastDyn[k]));
-      const staticDue = this.forceStatic || sig !== this.lastStatic || now - this.lastStaticT > 3000;
-      if (!force && !this.q.length && !moved && !staticDue && now - this.last < this.cfg.keepalive * 1000) return; // idle suppression
-      s = staticDue ? st : dyn; s.i = this.myId;
-      if (staticDue) { this.lastStatic = sig; this.lastStaticT = now; this.forceStatic = false; }
-      this.lastDyn = dyn;
+      const stat = {};
+      for (const k of STATIC) if (k in st) stat[k] = st[k];
+      sig = JSON.stringify(stat);
+      dyn = { ...st };
+      for (const k of STATIC) delete dyn[k];
+      const prev = this.lastDyn;
+      const moved = !prev || Object.keys(dyn).some(k => DYN_EPS[k]
+        ? Math.abs((dyn[k] ?? 0) - (prev[k] ?? 0)) > DYN_EPS[k]
+        : dyn[k] !== prev[k] && (typeof dyn[k] !== 'object' || JSON.stringify(dyn[k]) !== JSON.stringify(prev[k])));
+      // Combine the idle heartbeat with the periodic full snapshot. Two intervals
+      // still fit inside the 6s peer and berth expiry. Active fights retain their Hz.
+      const idle = this.harbor && !moved && !force && !this.q.length;
+      full = this.forceStatic || sig !== this.lastStatic || now - this.lastStaticT > 3000;
+      if (idle && !this.forceStatic && sig === this.lastStatic) {
+        if (now - this.last < 2750) return;
+        full = true;
+      }
+      if (!force && !this.q.length && !moved && !full && now - this.last < this.cfg.keepalive * 1000) return;
+      s = { ...(full ? st : dyn), i: this.myId };
+      if (this.harbor && !full && prev) {
+        // Existing receivers merge by id. Only omit unchanged, persistent fields.
+        // Clear transitions (0, false, empty berth/pose) always travel.
+        for (const k of HARBOR_FIELDS) if (s[k] === prev[k]) delete s[k];
+      }
     } else if (!this.q.length) return;
-    const msg = { i: this.myId }; if (s) msg.s = s; if (this.q.length) msg.e = this.q.splice(0, 40);
+    const msg = { i: this.myId };
+    if (s) msg.s = s;
+    if (this.q.length) msg.e = this.q.splice(0, 40);
     this.last = now;
-    if (this.rawSend(msg)) { this.sent++; for (const [ev] of msg.e || []) this.byEv['s:' + ev] = (this.byEv['s:' + ev] || 0) + 1; if (s) this.byEv['s:s'] = (this.byEv['s:s'] || 0) + 1; }
+    if (!this.rawSend(msg)) { this.forceStatic = true; return; }
+    if (s) {
+      if (full) { this.lastStatic = sig; this.lastStaticT = now; this.forceStatic = false; }
+      this.lastDyn = dyn;
+      this.byEv['s:s'] = (this.byEv['s:s'] || 0) + 1;
+    }
+    this.sent++;
+    for (const [ev] of msg.e || []) this.byEv['s:' + ev] = (this.byEv['s:' + ev] || 0) + 1;
   }
   receive(m) { // one batched message from another client
     if (!m || !isNetId(m.i) || m.i === this.myId) return; // [security H5] only base36 ids (6-20): an id is never markup
     this.recv++; this.heardAt.set(m.i, performance.now());
+    if (this.harbor && Array.isArray(m.e) && m.e.slice(0,40).some(e => e?.[0] === 'hello')) this.forceStatic = true;
     if (m.s && typeof m.s === 'object' && !Array.isArray(m.s)) {
       const f = safeMerge(this.full.get(m.i) || Object.create(null), m.s); f.i = m.i; this.full.set(m.i, f); // [security] null prototype, no __proto__ keys
       if ('n' in f) this.dispatch('s', { ...f }, m.i); // wait for the first full state (≤ 3 s) before showing a ship
@@ -115,7 +154,7 @@ async function openBatched(name, myId, cfg, ticket) { // one Realtime channel + 
   const link = new Batcher(myId, cfg, (msg) => room.send('b', msg));
   room.on('b', (m) => link.receive(m));
   link.open = false; link.onStatus = () => {};
-  room.onStatus = (s) => { link.open = room.open; link.onStatus(s); };
+  room.onStatus = (s) => { link.open = room.open; if (room.open) link.forceStatic = true; link.onStatus(s); };
   link.close = () => { link.stop(); room.close(); link.open = false; };
   try { await room.connect(); } catch (e) { link.stop(); room.close(); throw e; }
   link.open = true; link.room = room;
@@ -135,11 +174,12 @@ export function createHarborNet({ prefix, myId, ticket }) {
   async function call(op, o = {}) {
     try {
       const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/pvp_harbor`, { method: 'POST', keepalive: !!o.keepalive,
+        ...(op === 'beat' && typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(5000) } : {}),
         headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
         body: JSON.stringify({ p_seat: o.seat, p_prefix: o.prefix || pfx, p_op: op, p_name: o.name || null, p_cap: o.cap ?? null, p_want_copy: o.wantCopy ?? null }) });
       if (!r.ok) return { state: 'error', status: r.status, retryAfter: retryAfterOf(r) }; // [cache-queue] callers back off (js/netGate.js)
       return await r.json();
-    } catch { return { state: 'error' }; }
+    } catch { return { state: 'error', status: 0 }; }
   }
   const setPrefix = (p) => { pfx = HARBOR_PREFIX_RE.test(String(p || '')) ? String(p) : base; return pfx; };
   return { kind: 'harbor', cfg, get prefix() { return pfx; }, base, setPrefix, call, openRoom: (copy) => openBatched(`${pfx}-${copy}`, myId, cfg, ticket) };

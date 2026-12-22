@@ -1,3 +1,4 @@
+import {spareBoardingGunSlot} from './boardingGunSlot.js';
 import { cutDeck } from './shipAccess.js';
 // Procedural hulls, deck structures, canvas and rigging.
 import { SHIP_MERGE, mergeShipBody, atlasCandidate, shipAtlas, releaseShadowProxies } from './staticMerge.js';
@@ -698,6 +699,8 @@ export function* buildShipSteps(opts, work) {
     cabY0 + cabH + 0.15 - deckAt(cabT + cabL / len));
   const GT = route ? Array.from({ length: cannonsPerSide }, (_, i) =>
     ZM.t(zs + (cannonsPerSide > 1 ? i / (cannonsPerSide - 1) : 0) * (ze - zs))) : gunT(cannonsPerSide);
+  const ropeSlot=opts.ropeBoarding&&route?spareBoardingGunSlot(cannonsPerSide,opts.liveBroadsideGuns):-1;
+  const visibleGT=GT.filter((_,i)=>i!==ropeSlot);
   const fitted = gunDimensions(cs, bigS, gIn, gR);
   const gun = deckGun(fitted, LITE, !!opts.captainDeck?.giltGuns);
   for (let i = 0; i < cannonsPerSide; i++) {
@@ -708,11 +711,12 @@ export function* buildShipSteps(opts, work) {
       const cx = sx * (w - 0.45);
       // Exactly one gun per position. The deck gun and the muzzle marker
       // share the same origin on all skins, including the wider Commodore.
-      parts.add(gun.material,gun.geometry,[cx,y,z],[0,sx>0?0:Math.PI,0]);
+      if(i!==ropeSlot)parts.add(gun.material,gun.geometry,[cx,y,z],[0,sx>0?0:Math.PI,0]);
       const m = new THREE.Object3D();
       m.position.set(cx+sx*(fitted.front+.04), y+fitted.axis, z); body.add(m);
-      muzzles[side].push(m);
-      guns.push({ x: cx, y, z, sx, i });
+      if(i===ropeSlot)m.userData.boardingOpening=true;
+      muzzles[side].push(m); // Keep the original indices, including the deliberately unused spare.
+      if(i!==ropeSlot)guns.push({ x: cx, y, z, sx, i });
     }
   }
   yield;
@@ -731,7 +735,7 @@ export function* buildShipSteps(opts, work) {
     const wallX = (t, y) => Math.max(0.08, hullX(t, 0.0) - 0.06 * Math.max(0, y - top(t))); // topsides lean in (tumblehome)
     const NS = (LITE ? 44 : 72) + Math.round((stretch - 1) * (LITE ? 8 : 14));
     const ts = new Set(); for (let i = 0; i <= NS; i++) ts.add(0.003 + i / NS * 0.99);
-    const gaps = GT.map(t => [ZM.t(zAt(t)-.38), ZM.t(zAt(t)+.38)]);
+    const gaps = visibleGT.map(t => [ZM.t(zAt(t)-.38), ZM.t(zAt(t)+.38)]);
     for (const [a, b] of gaps) { ts.add(a); ts.add(b); }
     for (const t of [tB - 0.005, tB + 0.035, tF - 0.035, tF + 0.005]) ts.add(t);
     const cabinFront = ZM.t(route.lower.toZ); ts.add(cabinFront);
@@ -765,7 +769,7 @@ export function* buildShipSteps(opts, work) {
       D.add(K.gold, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(gun), NS, 0.09, 5));
       D.add(K.gold, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wale), NS, LITE ? 0.11 : 0.13, 5));
     }
-    framePorts(D,K,GT,shape,zAt,ZM.t,LITE);
+    framePorts(D,K,visibleGT,shape,zAt,ZM.t,LITE);
     if (ART) {
     // a flat deck strip between the walls at y(t) over t0..t1
     const floor = (t0, t1, yf, n) => { const pos = [], uv = [], idx = [];
@@ -966,7 +970,7 @@ export function* buildShipSteps(opts, work) {
   }
   if (art) for (const sx of [1, -1]) { const runF = (art.Fc(art.tF) - deckAt(art.tF)) * 0.55 + 0.1;
     dob.push([sx * 0.9 - 0.36, sx * 0.9 + 0.36, zF - runF, zF]); }
-  const walkInfo = { z0: zB + 0.4, z1: zF - 0.4, half: (z) => shape.halfW(ZM.t(z)) * 0.9 - 0.12, base: dob, obs: [...dob, ...gunSlots.map(g => { const a = g.x + g.sx * 1.2, b = g.gx - g.sx * 0.32, h = Math.max(g.r, 0.32); return [Math.min(a, b), Math.max(a, b), g.z - h, g.z + h]; })], n: 3, deckY: (z) => deckAt(ZM.t(z)) };
+  const walkInfo = { ropePassage:ropeSlot<0?null:{slot:ropeSlot,z:zAt(GT[ropeSlot])}, z0: zB + 0.4, z1: zF - 0.4, half: (z) => shape.halfW(ZM.t(z)) * 0.9 - 0.12, base: dob, obs: [...dob, ...gunSlots.map(g => { const a = g.x + g.sx * 1.2, b = g.gx - g.sx * 0.32, h = Math.max(g.r, 0.32); return [Math.min(a, b), Math.max(a, b), g.z - h, g.z + h]; })], n: 3, deckY: (z) => deckAt(ZM.t(z)) };
   if(art){
     const start=zAt(art.tF), finish=zAt(.99), y0=deckAt(art.tF), y1=art.Fc(art.tF);
     walkInfo.forecastle={start,finish,deckY:z=>art.Fc(ZM.t(z)),
