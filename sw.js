@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v947'; // Use the authored Prestige Skeleton rig.
+const VERSION = 'pfp-v948'; // Use the authored Prestige Skeleton rig.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -779,7 +779,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
   // The browser owns byte ranges for optional loading movies. Let cancellation
   // reach the network, and never substitute the offline HTML shell for video.
-  if (/\/assets\/passage\/(?:sails|harbor)-(?:compact|wide)\.mp4$/.test(url.pathname)) return;
+  if (/\/assets\/passage\/(?:sails|harbor)-(?:compact|wide)\.(?:mp4|webm)$/.test(url.pathname)) return;
   // [perf v461] pages, sw.js and Range (media) requests: network-first as before (fresh when online), cache fallback offline
   let stored;
   const live = () => fetch(req, { cache: 'no-cache' }).then(res => { // revalidate (cheap 304s)

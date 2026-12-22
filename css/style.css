@@ -2203,6 +2203,24 @@ html.hud-hide #pv-sea,#pv-sea [hidden]{display:none!important}
   transition: opacity .16s ease-out;
 }
 .passage-art video.playing { opacity: 1; }
+.passage-art video { position: relative; z-index: 1; }
+#loading.passage[data-passage-quality="wide"] { --art:url('../assets/passage/sails-wide.webp'); }
+#dk-cover.passage[data-passage-quality="wide"] { --art:url('../assets/passage/harbor-wide.webp'); }
+/* Keep the loading cover alive until the first decoded video frame, even when
+   autoplay, network conditions or a missing codec prevent the film. */
+@media (prefers-reduced-motion:no-preference) {
+  .passage-art { background:none; overflow:hidden; }
+  .passage-art::before {
+    content:""; position:absolute; inset:-1%; z-index:0;
+    background:var(--art) center / cover no-repeat;
+    animation:passage-poster-drift 10s ease-in-out infinite alternate;
+    transform-origin:50% 47%;
+  }
+  @keyframes passage-poster-drift {
+    from { transform:scale(1.005); }
+    to { transform:scale(1.045) translateX(-.5%); }
+  }
+}
 .passage-title {
   color: #ffefd1;
   margin: 0;
