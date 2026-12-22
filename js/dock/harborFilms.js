@@ -30,22 +30,22 @@ export const filmText=Object.freeze({
  berthB:['Boone recognizes the seal','The seal points back to Tallow in Skull Cave.'],
  caveB:['The blue thread in Skull Cave','Take the clue to Pip at the Red Rook.'],
  pennantB:['Pip’s reversed pennant','Nell tore the flag to warn ships away from the false channel. Take the splice to Otto.'],
- shipB:['The tag marked B6','The splice identifies the next berth.'],
- cookA:['Six untouched suppers','The watch left a table set at the Gilded Kraken.'],
+ shipB:['The tag marked B6','Find Barnaby on Jetty 3. The foreman covers his shift.'],
+ cookA:['Twelve prints','Take the paid ticket to the Kraken bartender.'],
  cookB:['Two dots and a line','The table’s place settings record a signal.'],
- musicA:['The fiddler’s call','Two taps and a sustained note repeat the watch signal.'],
+ musicA:['Nell’s tune','Two short notes and one long. Take the reply to Goldie on Cannon Hill.'],
  hillB:['The light behind Hill Street','Goldie’s reverse bearing points back toward the houses.'],
  mealA:['One more supper','The last order needs to reach the family on Hill Street.'],
  mealB:['A ribbon for Nell’s bell','The ribbon identifies which bell to follow.'],
 })
 const finished=Object.freeze({wages:'wagesB',brew:'brewB',delivery:'deliveryB',pit:'pitB',
  cave:'runB',hunt:'huntB',refit:'refitB',brief:'bossA',boss:'bossB',bell:'gillB',
- signal:'wickB',report:'lampsB',seal:'berthB',echo:'caveB',lookout:'pennantB',splice:'shipB',steps:'cookA',supper:'cookB',reverse:'hillB',ribbon:'mealB'})
+ signal:'wickB',report:'lampsB',seal:'berthB',echo:'caveB',lookout:'pennantB',splice:'shipB',steps:'cookA',supper:'cookB',stage:'musicA',reverse:'hillB',ribbon:'mealB'})
 export function sceneFor(before,after,id,action){
  if(before===after||!before||!after)return null
  if(action==='accept'){
   if(before.acceptedAt===before.at||after.acceptedAt!==after.at||before.at!==after.at)return null
-  return ({run:'runA',bell:'gillA',stage:'musicA',dispatch:'mealA'})[id]||null
+  return ({run:'runA',bell:'gillA',dispatch:'mealA'})[id]||null
  }
  if(id==='map'&&/^case-/.test(action)&&!before.map&&after.map)return 'caseB'
  if(before.acceptedAt!==before.at)return null

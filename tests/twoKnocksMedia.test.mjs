@@ -8,8 +8,8 @@ import {route,freshVoyage,reduceVoyage,restoreVoyage,casePending} from '../js/do
 const at=id=>route.findIndex(r=>r[0]===id)
 const bytes=name=>readFileSync(new URL('../assets/first-voyage/'+name,import.meta.url))
 test('fast-start native film files and every authored cue fit their exact single-reel range',()=>{
- assert.equal(REEL_FRAMES.at(-1),4661)
- for(const [name,count] of [['bell-on-the-chart.mp4',576],['two-knocks.mp4',969],['borrowed-seal.mp4',842]]){
+ assert.equal(REEL_FRAMES.at(-1),5022)
+ for(const [name,count] of [['bell-on-the-chart.mp4',576],['two-knocks.mp4',969],['borrowed-seal.mp4',842],['empty-watch.mp4',840]]){
   const b=bytes(name),m=b.indexOf('moov'),data=b.indexOf('mdat'),sizes=b.indexOf('stsz')
   assert.ok(m>=0&&m<data&&sizes>=0)
   assert.equal(b.readUInt32BE(sizes+12),count)
@@ -24,9 +24,11 @@ test('fast-start native film files and every authored cue fit their exact single
  assert.ok(movieParts(...cuts.caseB)[0].src.endsWith('bell-on-the-chart.mp4'))
  for(const id of ['gillA','gillB','wickB','causewayB','sandbarB','crimsonB','southstarB','lampsB'])
   assert.ok(movieParts(...cuts[id])[0].src.endsWith('two-knocks.mp4'),id)
- for(const id of ['berthB','caveB','pennantB','shipB'])
+ for(const id of ['berthB','caveB','pennantB'])
   assert.ok(movieParts(...cuts[id])[0].src.endsWith('borrowed-seal.mp4'),id)
- assert.equal(movieParts(...cuts.cookA)[0].start,490/24)
+ for(const [id,start] of [['shipB',0],['cookA',9],['cookB',18],['musicA',27]])
+  assert.equal(movieParts(...cuts[id])[0].start,start),assert.match(movieParts(...cuts[id])[0].src,/empty-watch\.mp4$/)
+ assert.equal(movieParts(...cuts.hillB)[0].start,90/24)
  const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8')
  assert.match(sw,/first-voyage\\\/\(\?:borrowed-seal\|bell-on-the-chart\|two-knocks/)
  assert.doesNotMatch(sw,/[\"']\.\/assets\/first-voyage\/(?:bell-on-the-chart|two-knocks)\.mp4[\"']/)

@@ -230,7 +230,17 @@ for(let n=18;n<route.length-1;n++){
  const target={seal:[182,8,3],lookout:[239.64,-437.9,89.78],steps:[50,7,2],supper:[274.5,187.6,1],dispatch:[274.5,187.6,1],stage:[281.5,178,1]}[id]||[10,12,1]
  ;[w.x,w.z,w.y]=target
  tick()
- if(id==='steps'){w.x=10;w.z=12;w.y=1;tick();click('Talk to Otto');click('Accept mission');[w.x,w.z,w.y]=target;tick()}else{click('Talk to '+missionGivers[id][0]);click('Accept mission')}
+ if(id==='steps'){
+  // The tag sends players to the active cargo contact before they inspect B6.
+  assert.equal(ui.questStart().name,'Barnaby')
+  assert(!box.children.some(x=>x.textContent==='Accept mission'))
+  w.x=39;w.z=20;w.y=1;tick()
+  click('Talk to Barnaby');click('Not now')
+  barnaby.shelter=true;w.x=30;tick()
+  assert.equal(ui.questStart().name,'Dock foreman')
+  click('Talk to Dock foreman');click('Accept mission')
+  ;[w.x,w.z,w.y]=target;tick()
+ }else{click('Talk to '+missionGivers[id][0]);click('Accept mission')}
  if(trail[id])for(const [text] of trail[id])click(text)
  else for(const [,choices,good] of watch.challenge(id)){
   click(choices[(good+1)%choices.length]);click(choices[good])

@@ -50,7 +50,7 @@ export const missionGivers={
  echo:["Tallow","cave","I signed for a crate of clean bulbs. Then Nell’s bell sounded through solid rock. Read the returns in the two alcoves."],
  lookout:["Pip",null,"Nell left a fragment of my pennant. Match its edge and read the signal posts in my journal."],
  splice:["Otto",null,"Look closely at this backwards knot. Help me trace the splice."],
- steps:["Otto","shop_upgrades","The tag on the splice points to berth B6. Follow the wet footprints."],
+ steps:["Barnaby","pier","A boat came in at B6 without cargo. Check the wet prints at the landward end."],
  supper:["Kraken bartender",null,"Six suppers were untouched. Help me reassemble the watch table."],
  stage:["Kraken fiddler",null,"The watch left a musical clue. Play back the call with me."],
  reverse:["Goldie",null,"Two flashes appeared at sea. Help me work out the reverse bearing."],

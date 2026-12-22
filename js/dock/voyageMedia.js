@@ -2,8 +2,8 @@
 // Preserve the old reels and Three Green Coats; the new ranges replace
 // only the flagship, chart, and Gilly/Cape Ember media in the timeline.
 const layout=[[0,'fight-night/reel-00'],[626,'fight-night/reel-01'],[1119,'fight-night/three-green-coats'],
- [1647,'bell-on-the-chart'],[2223,'two-knocks'],[3192,'borrowed-seal'],[4034,'fight-night/reel-03',490],[4229,'fight-night/reel-04']]
-export const REEL_FRAMES=Object.freeze([...layout.map(row=>row[0]),4661])
+ [1647,'bell-on-the-chart'],[2223,'two-knocks'],[3192,'borrowed-seal'],[3840,'empty-watch'],[4680,'fight-night/reel-04',90]]
+export const REEL_FRAMES=Object.freeze([...layout.map(row=>row[0]),5022])
 export function movieParts(first,last){
  const out=[]
  for(const [i,[base,file,trim=0]] of layout.entries()){

@@ -191,12 +191,15 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
   goal=spot(anchor);actor=null
   if(anchor==='cave'&&goal)actor={...goal,y:goal.y??world.ground(goal.x,goal.z)}
   if(anchor==='pier'&&layout.CO?.t2w){const [x,z]=layout.footToHarbor(...layout.CO.t2w(-46,10));goal={x,z}}
-  if(anchor==='pier')({goal,shift}=worker('wages',walker.w,goal))
+  if(anchor==='pier'&&goal)({goal,shift}=worker('wages',walker.w,goal))
  }
  if(!goal)return null
  // Barnaby follows a real day/night schedule; the distinct watch foreman
  // covers the cargo station when he is away, never duplicating Barnaby.
- if((id==='wages'||id==='brew')&&shift==='desk'){name='Dock foreman';actor=goal;castId='foreman'}
+ if((id==='wages'||id==='brew'||id==='steps')&&shift==='desk'){
+  name='Dock foreman';actor=goal;castId='foreman'
+  if(id==='steps')dialogue='Barnaby left me his tally. One boat at B6, no cargo. Check the wet prints near the mooring.'
+ }
  const w=walker.w,y=goal.y??world.ground(goal.x,goal.z)
  const near=!!(foot()&&w.active&&!w.air&&!w.body?.air&&!w.swim&&!w.body?.swim&&!w.ride&&!w.rest&&!battle.me.down&&
   (innerEcho?loc.near&&loc.inside:anchor?d(w,goal)<3.2&&Math.abs(w.y-y)<1.65:loc.near&&d(w,goal)<3.2&&Math.abs(w.y-y)<1.65))
@@ -274,7 +277,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  toast('MISSION ACCEPTED · '+route[state.at][1],2200)
  }
  function renderOffer(o){
- const sig=[o.mode,owner,state.at,o.near,offerOpen,shirtOptions,shirtSelected,!!shirtWork,shirtError,films?.pending,films?.loading].join('/')
+ const sig=[o.mode,owner,state.at,o.name,o.dialogue,o.near,offerOpen,shirtOptions,shirtSelected,!!shirtWork,shirtError,films?.pending,films?.loading].join('/')
  if(last===sig)return
  last=sig;panel.replaceChildren();panel.style.pointerEvents='auto';panel.setAttribute('data-offer-open',offerOpen?'1':'0')
  const title=document.createElement('strong');title.textContent=(o.mode==='offer'?'! ':'')+o.name
@@ -343,7 +346,10 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
    ...(after('seal')?['berthB']:[]),
    ...(after('echo')?['caveB']:[]),
    ...(after('lookout')?['pennantB']:[]),
-   ...(after('splice')?['shipB']:[])
+   ...(after('splice')?['shipB']:[]),
+   ...(after('steps')?['cookA']:[]),
+   ...(after('supper')?['cookB']:[]),
+   ...(after('stage')?['musicA']:[])
   ]
  }
  function replayScenes(ids){
