@@ -441,7 +441,7 @@ export function initGamepad(opts = {}) {
     const y = [...root.querySelectorAll('button, [role=button], .ghost, a')].reverse().find(b => shown(b) && !b.disabled && (re.test(b.textContent || '') || re.test(b.getAttribute('aria-label') || '') || re.test(b.title || '')));
     if (y) activate(y); }, 60); }
 
-  let scopeNeedsNeutral=false;
+  let scopeNeedsNeutral=false, noclipMoveNeedsNeutral=false;
   function gameFrame(m, s, p, dt, now) {
     const scope=padHooks.dock;
     const landScoped=m==='foot'&&scope?.landScope?.();
@@ -470,7 +470,11 @@ export function initGamepad(opts = {}) {
     if (gameplay && opts.onActivity) stickActivity(s, now);
     const chord = gameplay && s.b[BTN.L3] && s.b[BTN.R3];
     if (chord && !(p.b[BTN.L3] && p.b[BTN.R3])) opts.toggleView?.();
-    const verticalDpad=manualLadderDpad(m,s.b,padHooks.dock?.manualLadderPad),onLadderPad=verticalDpad!==null;
+    // A held flight direction must not move the pirate as solid footing returns.
+    // Keep the right stick live and let the next deliberate ground input through.
+    const waitForWalkNeutral=m==='foot'&&noclipMoveNeedsNeutral;
+    if(waitForWalkNeutral&&Math.hypot(s.lx,s.ly)<=.12&&!s.b[BTN.UP]&&!s.b[BTN.DOWN])noclipMoveNeedsNeutral=false;
+    const verticalDpad=waitForWalkNeutral?null:manualLadderDpad(m,s.b,padHooks.dock?.manualLadderPad),onLadderPad=verticalDpad!==null;
     for (let i = 0; i < Math.max(18, s.b.length); i++) {
       if (chord && (i === BTN.R3 || i === BTN.L3)) continue;
       if (onLadderPad&&(i===BTN.UP||i===BTN.DOWN))continue;
@@ -490,7 +494,7 @@ export function initGamepad(opts = {}) {
       if (rep('sail-dn', s.ly > 0.7, now)) tap(keyFor('sailDown', opts.binds), true);
       if ((s.rx || s.ry) && !opts.viewLook?.(curve(s.rx)*PAD.orbit[0]*dt, curve(s.ry)*PAD.orbit[1]*dt)) orbit(curve(s.rx) * PAD.orbit[0] * dt, curve(s.ry) * PAD.orbit[1] * dt);
     } else if (m === 'foot') {
-      let mx=onLadderPad?0:s.lx,my=onLadderPad?-verticalDpad:s.ly;const mg=Math.hypot(mx,my); if (sprint && mg > 0.2) { mx /= mg; my /= mg; }
+      let mx=waitForWalkNeutral||onLadderPad?0:s.lx,my=waitForWalkNeutral?0:onLadderPad?-verticalDpad:s.ly;const mg=Math.hypot(mx,my); if (sprint && mg > 0.2) { mx /= mg; my /= mg; }
       D?.move?.(mx, my, mg > 0);
       if ((s.rx || s.ry) && !opts.viewLook?.(curve(s.rx)*PAD.look[0]*dt, curve(s.ry)*PAD.look[1]*dt)) D?.look?.(curve(s.rx), curve(s.ry), dt);
     } else if (m === 'spec') {
@@ -535,6 +539,7 @@ export function initGamepad(opts = {}) {
     if (m !== lastMode) { if (lastMode && lastMode !== 'ui' && lastMode !== 'mini') leaveGame(); if (m !== 'ui') { clearFocusRing(); if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur(); } lastMode = m; }
     if (m === 'ui') uiFrame(s, p, now);
     else if(m==='noclip'){
+      noclipMoveNeedsNeutral=true;
       hintOff();stickActivity(s,now);
       if(s.b[BTN.START]&&!p.b[BTN.START]){doAction('pause',true,m);padHooks.dock?.noclipPad?.();}
       else padHooks.dock?.noclipPad?.(s.lx,s.ly,curve(s.rx),curve(s.ry),deadTrigger(s.rt)-deadTrigger(s.lt),s.b[BTN.RB],dt);

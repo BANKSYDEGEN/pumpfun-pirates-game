@@ -229,7 +229,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
   const mode=state.shirtPickedUp?'turnin':shirtNeedsOrder?'reissue':'pickup'
   const w=walker.w,y=loc.goal.y??world.ground(loc.goal.x,loc.goal.z)
   const near=loc.near&&d(w,loc.goal)<2.9&&Math.abs(w.y-y)<1.5
-  return {mode,near,goal:loc.goal,name:mode==='pickup'?'Bea · Clothes Shop':'Cap’n Redcoat',dialogue:mode==='pickup'?
+  return {mode,near,goal:loc.goal,name:mode==='pickup'?'Bea · '+tr('Clothes Shop'):'Cap’n Redcoat',dialogue:mode==='pickup'?
    'Redcoat’s voucher covers one shirt. Pick yours, then claim and wear it for 0 Booty.':
    mode==='reissue'?'Let me confirm your order. Bea can then issue the free shirt I promised.':
    'Good. You’re ready to work. Barnaby is waiting at Jetty 3. Tell him I sent you for the cargo shift.'}
@@ -317,7 +317,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
    panel.append(status)
   }
   if(o.mode==='offer'||o.mode==='reissue'){
-   if(shirtError){const err=document.createElement('div');err.setAttribute('role','status');err.textContent=shirtError;panel.append(err)}
+   if(shirtError){const err=document.createElement('div');err.setAttribute('role','status');err.textContent=tr(shirtError);panel.append(err)}
    const accept=button(shirtWork?'Checking order…':o.mode==='offer'?'Accept mission':'Confirm my shirt order',async()=>{
     if(o.mode==='offer')return acceptOffer(at,expectedOwner)
     if(await confirmRedcoatOrder(starterAt(),at,expectedOwner)){dismissOffer();toast('Shirt order confirmed · Visit Bea’s counter',2400)}
@@ -326,7 +326,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
   }
   if(o.mode==='pickup'){
    const pickup=()=>starterAt()
-   if(shirtError){const err=document.createElement('div');err.setAttribute('role','status');err.textContent=shirtError;err.style.color='#ffd98b';panel.append(err)}
+   if(shirtError){const err=document.createElement('div');err.setAttribute('role','status');err.textContent=tr(shirtError);err.style.color='#ffd98b';panel.append(err)}
    const body=shirtFit?.()===1?'_f':''
    for(const key of shirtOptions||[]){
     const pick=button(STARTER_SHIRTS[key],()=>{if(!shirtWork){shirtSelected=key;last='';renderOffer(o);panel.querySelector('[data-ok=yes]')?.focus({preventScroll:true})}})
@@ -345,7 +345,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
    else if(!shirtWork&&!shirtOptions?.length)button('Retry the shirt counter',()=>{shirtSelected=null;starterRequest(pickup())}).setAttribute('data-ok','yes')
   }
   if(o.mode==='turnin'){
-   if(shirtError){const err=document.createElement('div');err.setAttribute('role','status');err.textContent=shirtError;panel.append(err)}
+   if(shirtError){const err=document.createElement('div');err.setAttribute('role','status');err.textContent=tr(shirtError);panel.append(err)}
    const handIn=button(shirtWork?'Checking receipt…':'Hand in receipt & get next job',async()=>{
     if(!live()||blocked()||shirtWork)return
     account();if(!offerOpen||at!==state.at||owner!==expectedOwner||!starterAt()?.near)return

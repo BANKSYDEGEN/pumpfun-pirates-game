@@ -417,6 +417,9 @@ export function goldenPartsOverride(ship, ctx) {
       n = dressGoldenBroadHull(m, F);
     }
     else if (flagship && !crew) n = dressFlagship(m,K,F);
+    // Low's authored cloth shares the same ink and red hem. Keep its original
+    // sail shader instead of sweeping metallic glints across the printed crest.
+    else if (art && !crew && m.isMeshToonMaterial && m.map && m.customProgramCacheKey?.().startsWith('sail')) n = dressFlagship(m,K,F);
     else if (m.side === THREE.BackSide && m.isMeshBasicMaterial) { n = m.clone(); n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey; n.color.set(0x3a2200); }
     else if (m.isMeshToonMaterial) { const sourceKey = m.customProgramCacheKey?.() || '', sail = sourceKey.startsWith('sail');
       const finish = ultra && !crew ? goldenFinishMode(ctx.quality, true, KIT.lo, sourceKey, sail) : 'legacy';

@@ -207,6 +207,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
 #inv-panel .iv-rod-card[hidden]{display:none!important}
 #inv-panel .iv-rod-card small{display:block;color:#e0d2b2;font:12px/1.3 system-ui,sans-serif}
 #inv-panel .iv-rod-card button{max-width:52%;min-height:44px;padding:6px 10px;background:#14222b;color:#ffe4a6;border:1px solid #b19153;border-radius:8px;font:600 13px/1.2 system-ui,sans-serif;cursor:pointer}
+#inv-panel .iv-rod-card button[aria-disabled="true"]{opacity:.65;cursor:wait}
 #inv-panel .iv-rod-card button:focus-visible{outline:2px solid #ffe3a0;outline-offset:2px}
 `; document.head.appendChild(st);
   const el = document.createElement('div'); el.id = 'inv-panel'; el.innerHTML = panelHtml();
@@ -224,8 +225,10 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     poleCard.hidden=!fits||!confirmedRodOwned();
     if(poleCard.hidden)return;
     const equipped=confirmedRod();
-    poleStatus.textContent=poleError|| (equipped?'Equipped · ready to fish':'In inventory · equip to fish');
-    poleButton.disabled=poleBusy;poleButton.textContent=poleBusy?'Confirming…':equipped?'Unequip Fishing Pole':'Equip Fishing Pole';
+    poleStatus.textContent=poleBusy?'Waiting for server confirmation…':poleError|| (equipped?'Equipped · ready to fish':'In inventory · equip to fish');
+    // Keep the same focus target while awaiting a receipt. The click guard
+    // below still blocks duplicate activation without moving focus.
+    poleButton.setAttribute('aria-disabled',String(poleBusy));poleButton.textContent=poleBusy?'Confirming…':equipped?'Unequip Fishing Pole':'Equip Fishing Pole';
   }
   const shopProvider=()=>import('../islandShop.js').then(m=>m.getShopProvider());
   poleButton.onclick=async()=>{
@@ -240,7 +243,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
       if(receipt?.collection?.equipped?.rod!==id||confirmedCollection()?.equipped.rod!==id)
         poleError='The server did not confirm the change. Try again.';
     }catch{if(epoch===poleEpoch)poleError='Could not confirm the fishing pole. Try again.';}
-    finally{if(epoch===poleEpoch){poleBusy=false;renderPole();poleButton.focus({preventScroll:true});}}
+    finally{if(epoch===poleEpoch){poleBusy=false;renderPole();}}
   };
   addEventListener('pfp-shop-sync',renderPole);
   const invalidatePole=()=>{poleEpoch++;poleBusy=false;poleError='';renderPole();};

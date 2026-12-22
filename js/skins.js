@@ -109,7 +109,7 @@ export function skinBuildOpts(skin) {
 const _fx = new Map();
 export function skinMaterialFx(skin) {
   if (!skin.fx && !skin.matFx) return null;
-  if (!_fx.has(skin.id)) _fx.set(skin.id, new Map());
+  if (!_fx.has(skin.id)) _fx.set(skin.id, new WeakMap());
   const cache = _fx.get(skin.id);
   return (m) => {
     if (!m || m.colorWrite === false) return m; // never touch the depth-only water lid
