@@ -59,3 +59,38 @@ test('indexed contact probes retain original first-vertex ties and never update 
  }
  assert.equal(redundant,0);
 });
+
+test('authored adjacent tread clears the intruding sole without moving the grounded body or other leg',()=>{
+ const over=new T.Group(), root=new T.Group();over.add(root);
+ const upperL=new T.Bone(),upperR=new T.Bone(),shinL=new T.Bone(),shinR=new T.Bone();
+ root.add(upperL,upperR);upperL.add(shinL);upperR.add(shinR);
+ upperL.position.set(.12,.42,0);upperR.position.set(-.12,.42,0);
+ shinL.position.set(0,-.19,.055);shinR.position.copy(shinL.position);
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute([.12,0,.14,-.12,0,.14,-.12,0,.12],3));
+ g.setAttribute('skinIndex',new T.Uint16BufferAttribute([0,0,0,0,1,0,0,0,1,0,0,0],4));
+ g.setAttribute('skinWeight',new T.Float32BufferAttribute([1,0,0,0,1,0,0,0,1,0,0,0],4));
+ g.setIndex([0,1,2]);
+ const m=new T.SkinnedMesh(g,new T.MeshBasicMaterial());root.add(m);root.updateMatrixWorld(true);
+ m.bind(new T.Skeleton([shinL,shinR]));
+ const p={v7:true,clip:'run',root,atlasMeshes:[m],_swRig:{B:{'thigh.L':upperL,'shin.L':shinL,'thigh.R':upperR,'shin.R':shinR}}};
+ const probe=i=>m.applyBoneTransform(i,new T.Vector3().fromBufferAttribute(g.attributes.position,i)).applyMatrix4(m.matrixWorld);
+ const c=makeGroundContact(), W={...active,x:0,y:0,z:0,speed:9.9}, world={ground:()=>0,batteryFooting:x=>x>0?.184:0};
+ const q=[upperL,upperR,shinL,shinR].map(k=>k.quaternion.clone());
+ const l=[upperL,upperR,shinL,shinR].map(k=>k.position.clone());
+ const before=probe(0);
+ c.sample(world,W,true);c.update.call(p,1/30);
+ const after=probe(0);
+ assert.ok(after.y>.16&&after.y<.212&&Math.hypot(after.x-before.x,after.z-before.z)<.008);
+ assert.ok(probe(1).distanceTo(new T.Vector3(-.12,0,.14))<1e-7,'other sole is unmodified');
+ assert.deepEqual([upperL,upperR,shinL,shinR].map(k=>k.position.toArray()),l.map(k=>k.toArray()));
+ assert.equal(root.position.y,0);assert.equal(over.position.y,0);assert.equal(W.y,0);
+ // Simulate the existing main mixer restoring original leg rotations. An
+ // ordinary sprint off the stair cannot reintroduce the correction.
+ [upperL,upperR,shinL,shinR].forEach((k,i)=>k.quaternion.copy(q[i]));root.updateMatrixWorld(true);
+ c.sample(world,W);c.update.call(p,1/30);
+ assert.ok(before.distanceTo(probe(0))<1e-7);
+ p.clip='idle';
+ c.sample(world,W,true,true);c.update.call(p,1/30);
+ assert.ok(before.distanceTo(probe(0))<1e-7,'ordinary follower idle pose is untouched');
+});

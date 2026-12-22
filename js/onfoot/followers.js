@@ -66,6 +66,7 @@ const DEFLECT = typeof location !== 'undefined' && /[?&]deflect=0/.test(location
 // [remote-crew] count / gearOf / colorsOf: another pirate's shore crew (js/onfoot/net.js): their Crew Shop loadout from the wire, fewer of them
 export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, stageLocal = false, mirror = null, crewSafe = null }) {
   const n = count ?? (low ? 2 : 3), base = [], crew = [];
+  const treadCrew=!gearOf&&!!world.batteryFooting;
   let seats = null, scubaOutfit=false;
   const TR = makeTrail(STEP, TRAIL_N), trail = TR.trail; // [x, z] newest first, ~STEP m apart
   // [v109b] the crew wears YOUR resolved clothes colours: your picked clothes colour (outfitColor) or your ship skin's when it's 0 / SHIP,
@@ -128,10 +129,11 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     restFrame = true;
   }
   function setScubaOutfit(on){on=!!on;if(scubaOutfit===on)return;scubaOutfit=on;for(const c of crew)c.p.setScubaOutfit(on);}
-  function exit() { setScubaOutfit(false); active = false; shorePaintTick = null; seats=null; for (const c of crew) { c.spectating=false; c.p.object.visible=false; } }
+  function exit() { setScubaOutfit(false); if(treadCrew)for(const c of crew)c.p.groundFrame?.(null,null,true); active = false; shorePaintTick = null; seats=null; for (const c of crew) { c.spectating=false; c.p.object.visible=false; } }
   function setSeats(next) {
     if (!active || seats===next) return;
     const was=seats; seats=next;
+    if(treadCrew)for(const c of crew)c.p.groundFrame?.(null,null,true);
     if (next) { for (let i=crew.length;i<CREW_PER_BENCH;i++) addCrew(i); return; }
     if (was) {
       for (const c of crew) {
@@ -176,7 +178,7 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
       env.back = BACK[i]; env.side = SIDE[i]; env.i = i;
       const suppress=c.zip||c.body.swim||c.p.object.userData.canoeSeat||crewSafe?.(c.x,c.z);
       mirror?.(c.p.object,dt,!!suppress,c.fight==='sword'?1:c.fight==='gun'?2:0);
-      if (c.zip) { // [Emerly zipline-v2] riding the cable: zipline.js owns x/y/z + grip; no trail / no 40 m teleport
+      if (c.zip) { if(treadCrew)c.p.groundFrame?.(null,null,true); // [Emerly zipline-v2] riding the cable: zipline.js owns x/y/z + grip; no trail / no 40 m teleport
         const far = camera ? camera.position.distanceToSquared(c.p.object.position) > 4900 : false; c.p.object.visible = !far;
         place(c); if (!far) c.p.update(dt, 0, c.pose); return;
       }
@@ -184,11 +186,17 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
         c.x += c.zipVx * dt; c.z += c.zipVz * dt; c.zipVx *= Math.exp(-dt * 0.55); c.zipVz *= Math.exp(-dt * 0.55);
         if (!c.body.air || Math.hypot(c.zipVx, c.zipVz) < 0.4) { c.zipVx = c.zipVz = null; }
       }
-      if (c.fight) { stepBody(c.body, world, c.x, c.z, dt, c.speed); c.y = c.body.y; const far0 = camera ? camera.position.distanceToSquared(c.p.object.position) > 4900 : false; c.p.object.visible = !far0; place(c); if (!far0) c.p.update(dt, c.speed, c.pose); return; } // [backpack-pvp] crewFight.js owns x / z / yaw while they fight
-      if (followStep(c, W, dt, env) === 'tp') return place(c); // lost (> 40 m behind): regroup on your trail
+      if (c.fight) { if(treadCrew)c.p.groundFrame?.(null,null,true); stepBody(c.body, world, c.x, c.z, dt, c.speed); c.y = c.body.y; const far0 = camera ? camera.position.distanceToSquared(c.p.object.position) > 4900 : false; c.p.object.visible = !far0; place(c); if (!far0) c.p.update(dt, c.speed, c.pose); return; } // [backpack-pvp] crewFight.js owns x / z / yaw while they fight
+      if (followStep(c, W, dt, env) === 'tp') { if(treadCrew)c.p.groundFrame?.(null,null,true); return place(c); } // lost (> 40 m behind): regroup on your trail
       stepBody(c.body, world, c.x, c.z, dt, c.speed); c.y = c.body.y; bodyFX(fx, c.body, c.x, c.z, c.speed, dt, world.water); fx?.update();
       const far = camera ? camera.position.distanceToSquared(c.p.object.position) > 4900 : false; c.p.object.visible = !far;
-      place(c); if (!far) c.p.update(dt, c.speed, c.pose);
+      place(c);
+      if (!far) {
+        // Followers share the one authored stair correction, not the
+        // captain's general visual ground probe on every surface.
+        if(treadCrew)c.p.groundFrame?.(world,c,true);
+        c.p.update(dt,c.speed,c.pose);
+      }
     });
     if (shorePaintTick !== null) {
       const shown = Math.floor(++shorePaintTick / 2);

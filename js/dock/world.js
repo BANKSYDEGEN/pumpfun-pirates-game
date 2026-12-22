@@ -422,6 +422,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     // Authored wreck floors remain solid. Never change
     // the ocean wave or its sailing collisions/safe boundaries.
     return Math.max(d ?? -Infinity, g, wrecks?.floor(fx, fz) ?? -Infinity); }
+  function batteryFooting(x,z){return foot.batteryTreadAt(...toF(x,z));}
   function stairContact(x,z,floor) {
     if(beaconFloor&&beaconX===x&&beaconZ===z&&beaconLayer===lhLayer&&Math.abs(floor-beaconFloor.y)<.001)return true;
     if(rookFloor.y!==null&&rookX===x&&rookZ===z&&rookLayer===lhLayer&&Math.abs(floor-rookFloor.y)<.001)return true;
@@ -637,7 +638,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;
     },
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, stairContact, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerSkullZipLanding, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, stairContact, batteryFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerSkullZipLanding, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
 }
 
 // Extend the lazy bootstrap only around active neighborhoods, not across the island.

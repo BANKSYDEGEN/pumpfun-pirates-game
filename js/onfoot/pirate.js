@@ -135,11 +135,16 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
     body.rotation.x = 0.08 * blend + 0.14 * run; body.rotation.y = -sw * 0.08 * blend;
     body.scale.set(1, 1 + breathe * 1.5, 1);
   }
-  function groundFrame(world, w) {
+  function groundFrame(world, w, stairsOnly=false) {
     if (!v4 || (!world && !groundContact)) return;
+    const q=world?.batteryFooting && w && !w.pose && !w.air && !w.body?.air &&
+      !w.body?.swim && !w.body?.wade && !w.body?.climb && !w.slide && !w.crouch &&
+      !w.rest && !w.ride && !w.fight && !w.zip && !w.camHook ? world.batteryFooting(w.x,w.z) : null;
+    const tread=q!==null&&Math.abs(q-w.y)<.045;
+    if(stairsOnly&&!tread&&!groundContact)return;
     groundContact ||= makeGroundContact();
     if (groundedRig !== v4) { groundedRig = v4; v4.addPost('localGroundContact', groundContact.update, 3); }
-    groundContact.sample(world, w);
+    groundContact.sample(stairsOnly&&!tread?null:world,w,tread,stairsOnly);
   }
   return { object: root, update, prepare, groundFrame,
     get viewLook(){
