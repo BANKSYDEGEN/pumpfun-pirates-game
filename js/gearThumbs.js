@@ -24,11 +24,12 @@ const LOW = (() => { try { return /quality=low/.test(location.search) || matchMe
 // [v6-store-clothes] <slot>_<id>.png = male V6, <slot>_<id>_f.png = female V6 (tools: /tmp bake on the live V6 bodies)
 const PNG = (slot, id) => new URL(`../assets/pirates/thumbs/${slot}_${id}.png`, import.meta.url).href;
 export const thumbFallback = PNG;
+const SHIP_SLOTS = new Set(['flag', 'figure']);   // [Raul shop items 2] ship items: the pre-baked PNG only (no pirate to dress)
 const legacyFallbackOf = (slot, id, o) => o.png
   ? new URL(`../assets/pirates/thumbs/${o.png}.png`, import.meta.url).href
   : slot === 'outfit' && id === 'shirt' && (o.body | 0) === 1
     ? PNG('r2/outfit', 'shirt_f') // baked once with the real V7 Low garment, not the legacy V6 sash
-    : PNG(slot, (o.body | 0) && slot !== 'beard' ? id + '_f' : id);
+    : PNG(slot, (o.body | 0) && slot !== 'beard' && !SHIP_SLOTS.has(slot) ? id + '_f' : id);
 const refittedShirt = id => id === 'shirt' || id === 'tshirt' || id === 'tank';
 const fallbackOf = (slot, id, o) => !o.png && slot === 'outfit' && refittedShirt(id)
   ? PNG('refit807/outfit', id + ((o.body | 0) === 1 ? '_f' : ''))
@@ -230,7 +231,6 @@ function pump() {
   };
   requestAnimationFrame(step);
 }
-const SHIP_SLOTS = new Set(['flag', 'figure']);   // [Raul shop items 2] ship items: the pre-baked PNG only (no pirate to dress)
 // [v368] BANKSY t1950u "crew shop crashes game on mobile": phones never open this 2nd WebGL context (a 2048 px V7 body next to the game's
 // own context = iOS kills the tab). They show the pre-baked PNGs only. ?livethumbs=1 forces the live renders back on.
 const PHONE_PNG_ONLY = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !(typeof location !== 'undefined' && /[?&]livethumbs=1(?:&|$)/.test(location.search));

@@ -14,10 +14,21 @@ let forcedPhase = null; // number 0..1 OR 'storm' OR null (auto clock)
 let forcedStorm = null; // number 0..1 OR null
 let forcedRun = null; // [v346] admin RUN CLOCK: { phase, t } = the clock runs at the 20-min rate from `phase` at epoch ms `t`
 
+let parsedSearch, parsedSky;
+function querySky() {
+  if (typeof location === 'undefined') return null;
+  const search = location.search;
+  // Shared callers ask once or more per frame. Only replace the snapshot
+  // when the actual URL changes (including in-page history navigation).
+  if (search !== parsedSearch) {
+    parsedSky = new URLSearchParams(search).get('sky');
+    parsedSearch = search;
+  }
+  return parsedSky ?? null;
+}
 function readQuery() {
   try {
-    if (typeof location === 'undefined') return null;
-    const q = new URLSearchParams(location.search).get('sky');
+    const q = querySky();
     if (!q) return null;
     const key = String(q).toLowerCase();
     if (key in PHASE_ALIAS) return PHASE_ALIAS[key];
@@ -70,7 +81,7 @@ export const skyOverride = () => (forcedPhase != null ? { mode: 'hold', phase: f
 export function isStormForced() {
   if (forcedStorm != null) return forcedStorm;
   try {
-    const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sky') : null;
+    const q = querySky();
     if (String(q || '').toLowerCase() === 'storm') return 1;
     if (typeof window !== 'undefined' && String(window.__pfpSkyPhase || '').toLowerCase() === 'storm') return 1;
   } catch {}
@@ -132,6 +143,34 @@ export function moonDir(phase, out = { x: 0, y: 1, z: 0 }) {
 function col(r, g, b) { return { r, g, b }; }
 function mixC(a, b, t) { return col(lerp(a.r, b.r, t), lerp(a.g, b.g, t), lerp(a.b, b.b, t)); }
 
+// Private palette inputs: mixed outputs remain independent mutable samples.
+// --- sky palette (linear-ish working space; renderer ACES + sRGB handles display)
+const zenithDay = col(0.22, 0.52, 0.95);      // rich azure-cobalt (ACES-bright)
+const midDay = col(0.42, 0.68, 0.98);         // cerulean
+const horizDay = col(0.48, 0.74, 0.96);       // tropical turquoise-blue haze (not washed white)
+
+const zenithRise = col(0.10, 0.12, 0.38);     // twilight indigo
+const midRise = col(0.42, 0.22, 0.48);        // violet / plum
+const horizRise = col(1.0, 0.52, 0.28);       // coral / tangerine
+
+const zenithSet = col(0.08, 0.08, 0.28);
+const midSet = col(0.48, 0.18, 0.42);         // magenta
+const horizSet = col(1.0, 0.42, 0.14);        // molten amber
+
+const zenithNight = col(0.008, 0.018, 0.055);  // midnight indigo / abyssal sapphire
+const midNight = col(0.03, 0.055, 0.12);
+const horizNight = col(0.06, 0.09, 0.16);
+
+const stormZen = col(0.012, 0.016, 0.03);
+const stormMid = col(0.05, 0.07, 0.09);
+const stormHoriz = col(0.07, 0.10, 0.13);
+const sunColDay = col(1.0, 0.92, 0.78);
+const sunColGold = col(1.0, 0.62, 0.28);
+const hemiSkyN = col(0.18, 0.28, 0.48);
+const hemiSkyDim = col(0.35, 0.45, 0.7), hemiSkyBright = col(0.55, 0.72, 0.95);
+const hemiGroundDim = col(0.08, 0.12, 0.14), hemiGroundBright = col(0.22, 0.28, 0.22);
+const hemiStorm = col(0.25, 0.32, 0.4);
+
 /**
  * Evaluate full lighting / sky state for a phase + storm factor.
  * storm 0 = fair weather day/night; storm 1 = full tempest (stars off, dark sky).
@@ -152,23 +191,6 @@ export function evalSky(phase, storm = 0, nowMs = Date.now()) {
   const sunsetW = name === 'sunset' ? 1 : (p > 0.60 && p < 0.86 ? smoothstep(0.60, 0.72, p) * smoothstep(0.86, 0.78, p) : 0);
   const goldenW = Math.max(sunriseW, sunsetW, golden * 0.85);
 
-  // --- sky palette (linear-ish working space; renderer ACES + sRGB handles display)
-  const zenithDay = col(0.22, 0.52, 0.95);      // rich azure-cobalt (ACES-bright)
-  const midDay = col(0.42, 0.68, 0.98);         // cerulean
-  const horizDay = col(0.48, 0.74, 0.96);       // tropical turquoise-blue haze (not washed white)
-
-  const zenithRise = col(0.10, 0.12, 0.38);     // twilight indigo
-  const midRise = col(0.42, 0.22, 0.48);        // violet / plum
-  const horizRise = col(1.0, 0.52, 0.28);       // coral / tangerine
-
-  const zenithSet = col(0.08, 0.08, 0.28);
-  const midSet = col(0.48, 0.18, 0.42);         // magenta
-  const horizSet = col(1.0, 0.42, 0.14);        // molten amber
-
-  const zenithNight = col(0.008, 0.018, 0.055);  // midnight indigo / abyssal sapphire
-  const midNight = col(0.03, 0.055, 0.12);
-  const horizNight = col(0.06, 0.09, 0.16);
-
   let zenith = mixC(zenithNight, zenithDay, dayAmt);
   let mid = mixC(midNight, midDay, dayAmt);
   let horiz = mixC(horizNight, horizDay, dayAmt);
@@ -177,9 +199,6 @@ export function evalSky(phase, storm = 0, nowMs = Date.now()) {
   horiz = mixC(horiz, mixC(horizRise, horizSet, sunsetW / Math.max(1e-6, sunriseW + sunsetW || 1)), Math.min(1, goldenW * 1.15));
 
   // storm darkens everything toward STORM_FOG-ish
-  const stormZen = col(0.012, 0.016, 0.03);
-  const stormMid = col(0.05, 0.07, 0.09);
-  const stormHoriz = col(0.07, 0.10, 0.13);
   zenith = mixC(zenith, stormZen, st);
   mid = mixC(mid, stormMid, st);
   horiz = mixC(horiz, stormHoriz, st);
@@ -190,8 +209,6 @@ export function evalSky(phase, storm = 0, nowMs = Date.now()) {
   const starVis = clamp01(nightAmt * nightAmt) * (1 - st) * (1 - dayAmt * 0.15);
 
   // light colors
-  const sunColDay = col(1.0, 0.92, 0.78);
-  const sunColGold = col(1.0, 0.62, 0.28);
   const sunCol = mixC(sunColDay, sunColGold, goldenW);
   const moonCol = col(0.72, 0.82, 0.98);
 
@@ -203,10 +220,9 @@ export function evalSky(phase, storm = 0, nowMs = Date.now()) {
   const keyColor = sunVis > moonVis ? sunCol : moonCol;
   const keyDir = sunVis > 0.15 ? sd : md;
 
-  const hemiSky = mixC(col(0.35, 0.45, 0.7), col(0.55, 0.72, 0.95), dayAmt);
-  const hemiSkyN = col(0.18, 0.28, 0.48);
-  const hemiGnd = mixC(col(0.08, 0.12, 0.14), col(0.22, 0.28, 0.22), dayAmt);
-  const hemiSkyF = mixC(mixC(hemiSkyN, hemiSky, dayAmt), col(0.25, 0.32, 0.4), st);
+  const hemiSky = mixC(hemiSkyDim, hemiSkyBright, dayAmt);
+  const hemiGnd = mixC(hemiGroundDim, hemiGroundBright, dayAmt);
+  const hemiSkyF = mixC(mixC(hemiSkyN, hemiSky, dayAmt), hemiStorm, st);
   const hemiIntensity = lerp(0.55, 1.35, dayAmt) * (1 - 0.2 * goldenW) * (1 - 0.35 * st) + moonVis * 0.35;
 
   // fog / horizon match sky horizon

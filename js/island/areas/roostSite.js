@@ -44,11 +44,20 @@ export function localFloor(x,z,feet){
  if(turn<0)return null;
  return first+turn*TURN;
 }
-export function towerFloor(x,z,feet){
+export function towerFloor(x,z,feet,contact=null){
  for(const t of TOWERS){
   if(Math.abs(t.x-x)>9||Math.abs(t.z-z)>9)continue;
   const h=localFloor(-t.s*(z-t.z),t.s*(x-t.x),feet==null?0:feet-t.y);
-  if(h!==null)return t.y+h;
+  if(h!==null){
+   // Keep the smooth winding selector for route/collision probes. The live
+   // walker can request the solid top of that winding's wooden tread.
+   if(contact&&Number.isFinite(feet)&&h<RISE){
+    const tread=Math.min(STAIRS,Math.floor(h/STEP+1e-8)+1);
+    contact.y=t.y+tread*STEP;
+    return contact.y;
+   }
+   return t.y+h;
+  }
  }
  return null;
 }

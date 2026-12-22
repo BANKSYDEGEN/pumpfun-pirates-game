@@ -1811,8 +1811,8 @@ function decksNear(x, z) { if (!DG.on) return AREA_DECKS;
     AREA_DECKS.forEach((d) => { const b = deckBounds(d); for (let i = Math.floor(b[0] / C); i <= Math.floor(b[1] / C); i++) for (let j = Math.floor(b[2] / C); j <= Math.floor(b[3] / C); j++) { const k = i * 100003 + j; let L = DG.map.get(k); if (!L) DG.map.set(k, L = []); L.push(d); } }); }
   return DG.map.get(Math.floor(x / DG.cell) * 100003 + Math.floor(z / DG.cell)) || NO_DECKS; }
 const NO_DECKS = [];
-export function areaDeckAt(x, z) {
-  const tower=towerFloor(x,z,LAYER);
+export function areaDeckAt(x, z, contact=null) {
+  const tower=towerFloor(x,z,LAYER,contact);
   if(tower!==null)return tower;
   let y = nearTavern(x,z) ? TavernSite.walkY(...worldToTown(x,z)) : null;
   for (const d of decksNear(x, z)) { if (d.off || (d.minLayer !== undefined && (LAYER === null || LAYER < d.minLayer))) continue; const dx = x - d.x, dz = z - d.z;
@@ -3592,7 +3592,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     return BT.stairTreadAt(...worldToTown(x,z));
   }
   const VROAD = !!(COASTM && PV.VILLAGE_ON && PV.villageRoadY);   // [village-opt] false in production (village paused)
-  function groundAt(x, z) { const cave=skullTunnelGround(x,z,LAYER);if(cave!==null)return cave;const hb = highBridgeAt(x, z); if (hb) return hb.y + 0.12; const b = bridgeAt(x, z); if (b) return b.y + 0.12; const ad = AREA_DECKS.length ? areaDeckAt(x, z) : null; if (ad !== null) return ad; // [island-rework] area decks (docks, stairs, ramps, ramparts) ARE the floor
+  function groundAt(x, z, contact=null) { const cave=skullTunnelGround(x,z,LAYER);if(cave!==null)return cave;const hb = highBridgeAt(x, z); if (hb) return hb.y + 0.12; const b = bridgeAt(x, z); if (b) return b.y + 0.12; const ad = AREA_DECKS.length ? areaDeckAt(x, z, contact) : null; if (ad !== null) return ad; // [island-rework] area decks (docks, stairs, ramps, ramparts) ARE the floor
     const tread = batteryTreadAt(x,z);
     // An owner may still build terrain above the stair. Lowering the ground
     // beneath freestanding stone must not lower the solid treads with it.

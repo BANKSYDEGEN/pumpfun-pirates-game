@@ -685,7 +685,12 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   if(isPool())strike();else throwDart(reticle());
  }
  function keys(e){
-  if(e.altKey||e.metaKey||e.ctrlKey)return;
+  if(e.altKey||e.metaKey||e.ctrlKey){
+   // A modifier can be pressed after walking starts. Honor that key release
+   // without absorbing browser shortcuts or starting a modified movement key.
+   if(worldMode&&e.type==='keyup'&&WALK_KEYS.has(e.code))walk.keys[e.code]=false;
+   return;
+  }
   e.stopImmediatePropagation();
   if(worldMode&&WALK_KEYS.has(e.code)){
    if(shadow.activeElement?.tagName!=='INPUT'||e.type==='keyup')walk.keys[e.code]=e.type==='keydown';

@@ -394,8 +394,10 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     return top!==null && underRoof(x,z)!==null ? null : top;
   }
   let beaconFloor=null, beaconX, beaconZ, beaconLayer;
+  const rookFloor={y:null};let rookX,rookZ,rookLayer;
   function ground(x, z) {
     if(beaconFloor)beaconFloor=null;
+    if(rookFloor.y!==null)rookFloor.y=null;
     const stack = stacks.height(x, z); if (stack !== null) return stack;
     const stair = lighthouse?.surface(x, z, lhLayer);
     if(stair){
@@ -404,12 +406,14 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       if(stair.kind!=='approach'){beaconFloor=stair;beaconX=x;beaconZ=z;beaconLayer=lhLayer;}
       return stair.y;
     }
-    const d = activeDeck(x, z), [fx, fz] = toF(x, z), g = foot.groundAt(fx, fz);
+    const d = activeDeck(x, z), [fx, fz] = toF(x, z), g = foot.groundAt(fx, fz, rookFloor);
+    if(rookFloor.y!==null){rookX=x;rookZ=z;rookLayer=lhLayer;}
     // Authored wreck floors remain solid. Never change
     // the ocean wave or its sailing collisions/safe boundaries.
     return Math.max(d ?? -Infinity, g, wrecks?.floor(fx, fz) ?? -Infinity); }
   function stairContact(x,z,floor) {
     if(beaconFloor&&beaconX===x&&beaconZ===z&&beaconLayer===lhLayer&&Math.abs(floor-beaconFloor.y)<.001)return true;
+    if(rookFloor.y!==null&&rookX===x&&rookZ===z&&rookLayer===lhLayer&&Math.abs(floor-rookFloor.y)<.001)return true;
     const tread=foot.batteryTreadAt(...toF(x,z));
     return tread !== null && Math.abs(tread-floor)<.001;
   }
