@@ -11,6 +11,7 @@
 //   (the old v103 T-head piers P3 / P4 kept west of the berth fan have no ladder art: nothing to climb there)
 // Frames: 'town' = town-local (lx along the waterfront, +lz out to sea: js/island/coast.js t2w), 'foot' = the on-foot island world.
 // &ladders=0 = off (the old behaviour: no ladder climbs).
+import { ladderDrive,ladderLook } from '../ladderMotion.js';
 import { ADM } from '../adminState.js';
 import { placeBody } from '../onfoot/physics.js';
 
@@ -201,6 +202,7 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
     // Continuing to walk over the lip only seats you on the highest rung.
     // Once there, Down descends. Releasing and pressing Up backs out to deck.
     let topEntry=fromTop;
+    const drive=ladderDrive({axis:ladderAxis,trackingThreshold:.18});
     const ud=pirate.object.userData, prior=ud.swimK;
     const spacing = L.kind === 'cove' ? .4 : L.kind === 'lagoon' ? .45 : L.kind === 'mole' ? .355 : .32;
     const datum = L.kind === 'cove' ? CO.SWIM_COVE.y-1.2 : L.kind === 'lagoon' ? L.yTop-.4 :
@@ -214,8 +216,7 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
     }
     const ride = (dt) => {
       if(w.down||ADM.frozen||ADM.noclip){cancel();return 'done';}
-      let axis=ladderAxis(w);
-      if(!axis&&w.eyeView&&Number.isFinite(w.xrClimb)&&w.xrClimb>.18)axis=Math.min(1,w.xrClimb);
+      const axis=drive(w,k>0&&k<LADDER.upK);
       const rate = Math.min(Math.max(0,dt), .1)/T;
       if(topEntry){
         if(axis>0)k=Math.max(LADDER.upK,k-rate*axis);
@@ -248,7 +249,7 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
     if (w.ride || w.rest || w.down || w.slide || w.carryK || ADM.frozen || ADM.noclip || air || st.cool>0) return;
     const m = moveDir(w);if(!m)return;
     const n = near();
-    if(n && climbWanted({ d:n.d, dot:-m[0]*n.L.outX-m[1]*n.L.outZ, cool:st.cool, inWater:true })){climb(n.L);return;}
+    if(n && !(ladderAxis(w)>.22&&ladderLook(w)<0) && climbWanted({ d:n.d, dot:-m[0]*n.L.outX-m[1]*n.L.outZ, cool:st.cool, inWater:true })){climb(n.L);return;}
     if (B.swim || B.wade > .10) return;
     let best=null, bd=LADDER.topR;
     for(const L of list){

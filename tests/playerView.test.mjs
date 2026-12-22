@@ -109,6 +109,18 @@ test('simulated XR session moves, turns, attacks once per press, steers, fires a
   const dir=new T.Vector3();vr.aim(dir);near(dir.length(),1);assert.equal(vr.right.tracked,true);
   pose.transform.position.x=1;tick();vr.place(new T.Vector3(4,3,5),ctx.camera);
   near(ctx.camera.position.distanceTo(new T.Vector3(4,3,5)),.18);
+  // Actual simulated headset pose + left stick feed the ordinary diver.
+  Object.assign(d.world,{ground:()=>-14,water:()=>0});
+  d.walker.enter(0,0,-Math.PI/6);d.walker.update(1/60);
+  assert.equal(d.walker.freeSwim.enter(),true);
+  for(let i=0;i<55;i++)d.walker.update(1/60);
+  right.gamepad.axes[2]=0;right.gamepad.buttons[0].pressed=false;
+  const stroke=angle=>{pose.transform.orientation.setFromAxisAngle(new T.Vector3(1,0,0),angle);
+    for(let i=0;i<32;i++){tick();d.walker.update(1/60);}};
+  const shallow=d.walker.freeSwim.depth;stroke(-.85);
+  const deep=d.walker.freeSwim.depth;assert.ok(deep>shallow+.6);
+  stroke(.85);assert.ok(d.walker.freeSwim.depth<deep-.6);
+  d.walker.freeSwim.reset();pose.transform.orientation.identity();
   left.gamepad.buttons[0].pressed=true;left.gamepad.axes[2]=1;tick('helm');tick('helm');
   assert.deepEqual(shots,['port']);assert.equal(sail,p.sail+1);assert.equal(vr.steering,-1);
   assert.equal(d.walker.w.joy.on,false);await vr.stop();await Promise.resolve();

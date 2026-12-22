@@ -11,9 +11,31 @@ export function ladderStep(w,direction){
   const tracked=w?.vrClimbStrength??w?.xrClimb;
   return ladderAxis(w)||(w?.eyeView&&w.ridePose==='ladder'&&tracked>.04?direction*Math.min(1,tracked):0);
 }
+// + means look up, - means look down. The default 3P boom is already
+// pitched 0.28 rad downward; only a deliberate look past it changes travel.
+// Immersive hand-over-hand keeps its existing tracked direction.
+export const LADDER_SLIDE_RATE=1.65;
+export function ladderLook(w){
+  if(w?.eyeRay?.immersive||!Number.isFinite(w?.pitch))return 0;
+  return w.pitch>=.48?-1:w.pitch<=-.16?1:0;
+}
+// Each ride can have an authored route that advances upward or downward, and an
+// existing neutral-camera forward direction. Preserve both, including Back.
+export function ladderDrive({direction=1,forward=1,trackedDirection=direction,trackingThreshold=.04,axis=ladderAxis}={}){
+  let intent=0;
+  return (w,rungs=false)=>{
+    const a=axis(w),look=a>.22?ladderLook(w):0;
+    if(a<=.22||w?.eyeRay?.immersive)intent=0;
+    else if(look)intent=look;
+    if(a)return a*(intent||forward)*direction*(look<0&&rungs?LADDER_SLIDE_RATE:1);
+    // Existing XR pull path. Camera direction never changes the tracked pull.
+    const tracked=w?.vrClimbStrength??w?.xrClimb;
+    return w?.eyeView&&w.ridePose==='ladder'&&tracked>trackingThreshold?trackedDirection*direction*Math.min(1,tracked):0;
+  };
+}
 export function ladderGrab(w,x,z,r,down=false){
   const axis=ladderAxis(w);
-  if((down?-axis:axis)<.22)return false;
+  if((down?-axis:axis)<.22&&!(down&&axis>=.22&&ladderLook(w)<0))return false;
   return ladderReach(w,x,z,r);
 }
 export function ladderReach(w,x,z,r){

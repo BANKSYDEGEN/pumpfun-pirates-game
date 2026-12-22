@@ -1,4 +1,4 @@
-import {ladderGrab,ladderStep} from '../ladderMotion.js';
+import {ladderGrab,ladderAxis,ladderDrive} from '../ladderMotion.js';
 import { addParrotCage, CAGE_SPOT } from './parrotCage.js';
 // [v333+] Walk-in Ship Captain's Quarters (ship_quarters): sculpted 14-kit naval cabin + storage + dock/sea return.
 // Modular: room + enter/leave live here; storage reuses houses.js with cottage_id = 'ship_quarters'.
@@ -1470,11 +1470,13 @@ export function createShipHull({
     const lengths=route.slice(1).map(([x2,z2],i)=>Math.hypot(x2-route[i][0],z2-route[i][1]));
     const distance=lengths.reduce((a,b)=>a+b,0), approachTime=Math.max(.25,distance/3);
     const total=approachTime+lift+exit;
+    const dir=down?-1:1, drive=ladderDrive({direction:dir,trackedDirection:dir});
     const bend=(a,b,u)=>a+(b-a)*(u*u*(3-2*u)); let t=0;
     w.jumpQ=false; w.speed=0; w.zipVx=w.zipVz=null;
     w.ridePose=null; hatchKBefore=pirate.object.userData.swimK; hatchKLast=undefined;
     w.ride=hatchRide=(dt)=>{
-      const dir=down?-1:1,motion=ladderStep(w,dir)*dir;
+      let motion=drive(w,t>=approachTime&&t<approachTime+lift);
+      if(t===0&&motion<0&&ladderAxis(w)>.22)motion=0;
       dt=Math.min(Math.max(0,dt),.1);t=Math.max(0,Math.min(total,t+dt*motion));
       hatchedFrame(t,dt);
       w.jumpQ=false;

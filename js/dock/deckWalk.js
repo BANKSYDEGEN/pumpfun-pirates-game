@@ -1,4 +1,4 @@
-import {ladderAxis,ladderStep} from '../ladderMotion.js';
+import {ladderAxis,ladderDrive,ladderLook} from '../ladderMotion.js';
 import {moveDir} from './ladders.js';
 import {held} from '../keybinds.js';
 import { cabinLayer,inHold,holdStairLayer,holdRailBlocks } from '../shipAccess.js';
@@ -222,6 +222,8 @@ export function mountDeckSurface(meta,frame,w,seats){
     // walking ring on pad/touch. Neither runs onto a ladder automatically.
     const joy=w.joy?.on?Math.hypot(w.joy.x||0,w.joy.y||0):0;
     if((joy>.12?joy>.88:held('sprint',w.keys||{}))||ladderAxis(w)<.22)return false;
+    const look=ladderLook(w);
+    if(look&&look!==(down?-1:1))return false;
     const L=deck.lookout, gate=L.path[down?2:0], rail=L.path[1];
     const [lx,lz]=local(w.x,w.z), motion=moveDir(w);
     if(!motion)return false;
@@ -253,6 +255,8 @@ export function mountDeckSurface(meta,frame,w,seats){
     const verticalStart=down?2:1;
     const durations=route.slice(1).map((p,i)=>i===verticalStart?clamp((L.top-L.floor)/1.8,1.25,11):Math.max(.16,Math.hypot(p.x-route[i].x,p.z-route[i].z)/2.3));
     const T=durations.reduce((a,b)=>a+b,0);
+    const shaft=durations.slice(0,verticalStart).reduce((a,b)=>a+b,0);
+    const progressDir=down?-1:1, drive=ladderDrive({direction:progressDir,forward:progressDir,trackedDirection:progressDir});
     const prior=object.userData.swimK;let owned=null,t=0,direction=1;
     const clean=()=>{
       if(owned!==null&&object.userData.swimK===owned){
@@ -264,7 +268,8 @@ export function mountDeckSurface(meta,frame,w,seats){
     };
     w.jumpQ=false;w.speed=0;w.zipVx=w.zipVz=null;
     const ride=dt=>{
-      const slide=controlled?ladderStep(w,1):direction;
+      let slide=controlled?drive(w,t>=shaft&&t<shaft+durations[verticalStart]):direction;
+      if(controlled&&t===0&&slide<0&&ladderAxis(w)>.22)slide=0;
       t=clamp(t+slide*clamp(dt,0,.10),0,T);
       let head=t,i=0;
       while(i<durations.length-1&&head>durations[i])head-=durations[i++];

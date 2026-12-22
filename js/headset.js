@@ -234,7 +234,11 @@ export function createHeadset(ctx,onEnd,stations){
     look.applyQuaternion(origin.quaternion);
     const heading=Math.atan2(look.x,look.z);
     if(m==='canoe')d.canoe.cam.yaw=heading;
-    else if(!sea){w.camYaw=heading-deckDelta;w.look=performance.now();}
+    else if(!sea){w.camYaw=heading-deckDelta;w.look=performance.now();
+      // Free-swim uses the same pitch convention as desktop. Do not use
+      // controller pointing or the rendered XR array camera as swim heading.
+      if(m==='foot'&&w.freeSwimming)w.pitch=-Math.asin(clamp(look.y,-1,1));
+    }
     if(right.ray)pointing.copy(forward).applyQuaternion(r.copy(right.ray.orientation)).applyQuaternion(origin.quaternion);
     else pointing.copy(look);
     if(neutral){clear();return;}

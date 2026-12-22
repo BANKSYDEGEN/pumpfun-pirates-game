@@ -128,3 +128,38 @@ test('Joining a shared combat room while submerged starts vertical-only ascent a
  for(let i=0;i<100&&d.active;i++){g.run();assert.deepEqual([w.x,w.z],[x,z]);}
  assert.equal(d.active,false);assert.equal(d.canEnter(),false);
 });
+
+for (const kind of ['keyboard','stick']) test(`${kind}: view pitches the forward stroke, strafing holds depth, and up swims naturally to the surface`,()=>{
+ const world={ground:()=>-30,water:()=>0,blocked:()=>false};
+ const g=game(kind==='stick',world),w=g.walker.w,d=g.walker.freeSwim;
+ const stroke=(f,s=0)=>{if(kind==='stick')Object.assign(w.joy,{on:!!(f||s),x:s,y:-f});
+   else for(const [k,v] of [['KeyW',f>0],['KeyS',f<0],['KeyD',s>0],['KeyA',s<0]])g.key(k,v);};
+ g.walker.enter(0,0,0);w.pitch=.9;g.run(1);
+ // Looking down + pushing forward in ordinary surface swim does not auto-dive.
+ stroke(1);g.run(25);assert.equal(d.active,false);
+ stroke(0);assert.equal(d.enter(),true);g.run(70);assert.ok(d.depth>2);
+ const start=d.depth,z0=w.z;stroke(1);g.run(60);
+ assert.ok(d.depth>start+1.8&&w.z>z0+1.1,'down and forward translate along the down-facing camera');
+ const dir=g.camera.getWorldDirection(new T.Vector3());
+ assert.ok(Math.abs(dir.y+Math.sin(w.pitch))<1e-6,'third-person lens follows exact pitch');
+ const deep=d.depth;
+ stroke(0,1);g.run(36);assert.ok(Math.abs(d.depth-deep)<1e-6&&w.x<-.4,'strafe does not dive');
+ stroke(-1);g.run(17);assert.ok(d.depth<deep-.2,'back swims in the opposite direction');
+ const beforeRise=d.depth;
+ w.pitch=-.92;stroke(1);g.run(12);assert.ok(d.depth<beforeRise-.2,'view upward ascends immediately');
+ g.run(150);assert.equal(d.active,false);assert.equal(w.body.swim,true);
+});
+
+test('pitch cannot bypass physical roof, seabed, vertical limits or manual dive/surface buttons',()=>{
+ let roof=true;
+ const world={ground:()=>-5,water:()=>0,blocked:()=>false,
+    diveBlocked:(_,y)=>roof&&y>-2.2&&y<-.7};
+ const g=game(false,world),w=g.walker.w,d=g.walker.freeSwim;
+ roof=false;g.walker.enter(0,0,0);g.run();assert.equal(d.enter(),true);g.run(80);roof=true;
+ w.pitch=-1.3;g.key('KeyW');g.run(100);assert.ok(d.active&&d.depth>=2.19,'cannot pierce overhead with view stroke');
+ d.prompts().b.fn();g.run(32);assert.ok(d.depth>3.2,'explicit down wins over looking up');
+ w.pitch=1.29;g.run(150);assert.ok(d.depth<=4.861&&d.depth>4.8,'bottom clearance retained');
+ g.key('KeyW',false);assert.equal(d.rise(),true);g.run(130);
+ assert.ok(d.active&&d.rising&&d.depth>=2.19);assert.equal(d.prompts().a.label,'SWIM OUT TO SURFACE');
+ roof=false;g.run(130);assert.equal(d.active,false,'manual surface still exits when clear');
+});

@@ -1,4 +1,4 @@
-import {ladderAxis,ladderStep} from './ladderMotion.js';
+import {ladderAxis,ladderDrive} from './ladderMotion.js';
 import { chartDeskLayout, CHART_STOOL_TOP } from './chartDesk.js';
 import { joineryMap } from './quartersFinish.js';
 function weatheredBoards(m){
@@ -409,7 +409,15 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
     ?{x:W.x,y:F.y+viaDeck.y*F.scale,z:W.z,speed:W.speed}:null;
   const ud=obj.userData;
   const targetYaw=F.yaw+yaw, startYaw=W.yaw??targetYaw, startCam=W.camYaw??startYaw, lookAtMount=W.look;
-  const dir=down&&!rope?-1:1;
+  const dir=down?-1:1, drive=ladderDrive({direction:dir,forward:down&&rope?-1:1,trackedDirection:dir});
+  // Preserve mount, lip and exit timing; apply faster travel only where the
+  // authored route actually moves vertically along the rungs.
+  function rungSegment(at){
+    let i=0;
+    while(i<lengths.length-1&&at>=lengths[i])at-=lengths[i++];
+    const a=path[i], b=path[i+1];
+    return Math.abs(b.y-a.y)>.15&&Math.hypot(b.x-a.x,b.z-a.z)<.42;
+  }
   function clear(){
     W.ride=W.ridePose=null;W.pose='idle';
     delete ud.ladderStep;delete ud.ladderSpacing;delete ud.ladderOver;
@@ -417,7 +425,8 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
   }
   D.climbOff=clear;W.ridePose='ladder';W.speed=0;W.jumpQ=false;
   W.ride=dt=>{
-    const motion=manual?ladderStep(W,dir)*dir:1;
+    let motion=manual?drive(W,rungSegment(pos)):1;
+    if(manual&&pos===0&&motion<0&&ladderAxis(W)>.22)motion=0;
     pos=Math.max(0,Math.min(total,pos+Math.min(.08,Math.max(0,dt))*1.75*motion));
     let i=0,remaining=pos;
     while(i<lengths.length-1&&remaining>lengths[i])remaining-=lengths[i++];

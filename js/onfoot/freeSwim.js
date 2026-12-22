@@ -1,5 +1,6 @@
 // Local exploration, not the salvage ride: no claims, damage, breath clock or changes to water levels.
 import { FOOT_SWIM } from '../island/coast.js';
+export const DIVE_LOOK_LIMIT=1.35;
 const MIN_DEPTH=1.96, EYE_UNDER=1.82, BED_GAP=.14, MAX_DEPTH=22;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const toward=(v,target,delta)=>v+clamp(target-v,-delta,delta);
@@ -7,10 +8,10 @@ const key=(k,a,b)=>Number(!!(k[a]||k[b]));
 export const FREE_SWIM_ON=!(typeof location!=='undefined'&&/[?&]freeswim=0(?:&|$)/.test(location.search));
 export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplier = () => 1, canExplore = () => true }) {
   const a={water:0,bed:0}, trial={water:0,bed:0}, path={water:0,bed:0}, current={x:0,z:0};
-  let depth=0,target=0,surfacing=false,overhead=false,priorMul=1;
+  let depth=0,target=0,surfacing=false,overhead=false,priorMul=1,manualDeep=false;
   const solid=(x,y,z,eye=false)=>!!world.diveBlocked?.(x,y,z,eye);
   function reset() {
-    w.freeSwimming=false;depth=0;target=0;surfacing=false;overhead=false;priorMul=1;
+    w.freeSwimming=false;depth=0;target=0;surfacing=false;overhead=false;priorMul=1;manualDeep=false;
   }
   function waterCell(x,z,out) {
     const water=world.water?.(x,z);
@@ -33,11 +34,11 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplie
   }
   function rise() {
     if(!w.freeSwimming)return false;
-    surfacing=true;target=FOOT_SWIM.float;return true;
+    surfacing=true;manualDeep=false;target=FOOT_SWIM.float;return true;
   }
   function diveDeeper() {
     if(!w.freeSwimming||!canExplore(w.x,w.z))return false;
-    surfacing=false;target=Math.min(MAX_DEPTH,Math.max(EYE_UNDER,depth)+1.65);return true;
+    surfacing=false;manualDeep=true;target=Math.min(MAX_DEPTH,Math.max(EYE_UNDER,depth)+1.65);return true;
   }
   function swimStep(dt) {
     if(!w.freeSwimming)return false;
@@ -58,7 +59,14 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplie
       if(mul<priorMul)w.speed=Math.min(w.speed,swimSpeed*mul);priorMul=mul;
       w.speed=toward(w.speed,mag>.09?Math.min(1,mag)*swimSpeed*mul:0,dt*9*mul);
       const move=mag>.09&&w.speed>.02;
-      const tx=move?(cx*f-cz*s)/mag:0,tz=move?(cz*f+cx*s)/mag:0;
+      // Positive camera pitch looks down. Only forward/back adds depth; pure
+      // strafing remains level. Manual Surface/Dive Deeper owns vertical motion
+      // until its step settles, including when swimming under a pier.
+      const pitch=clamp(w.pitch||0,-DIVE_LOOK_LIMIT,DIVE_LOOK_LIMIT);
+      const tilt=allowed&&move&&!surfacing&&!manualDeep ? f*Math.sin(pitch)/mag : 0;
+      const steer=Math.abs(tilt)>.055;
+      const forward=steer?f*Math.cos(pitch):f;
+      const tx=move?(cx*forward-cz*s)/mag:0,tz=move?(cz*forward+cx*s)/mag:0;
       current.x=current.z=0;
       if (allowed&&world.current) {
         world.current(w.x,w.z,w.y,current);
@@ -88,7 +96,10 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplie
         }
       }
       const bottom=a.water-a.bed-BED_GAP,maxDepth=Math.min(bottom,MAX_DEPTH);
-      depth=toward(depth,clamp(target,surfacing?FOOT_SWIM.float:EYE_UNDER,maxDepth),(surfacing?3.4:2.45)*dt*mul);
+      const minDepth=FOOT_SWIM.float;
+      const limit=clamp(target,minDepth,maxDepth);
+      depth=steer?clamp(depth+tilt*w.speed*dt,minDepth,maxDepth)
+        :toward(depth,limit,(surfacing?3.4:2.45)*dt*mul);
       depth=Math.min(maxDepth,depth);
       // The roof is a volume above the diver, never a fake rise in the seabed.
       // Check vertical substeps too, including swell displacement and camera motion.
@@ -101,7 +112,11 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplie
         nextY=y;
       }
       w.y=nextY;depth=a.water-nextY;w.body.surf=a.water;
-      if(surfacing&&depth<=FOOT_SWIM.float+.018){ reset();return 'surface'; }
+      if(steer||manualDeep&&(nextY!==wantY||Math.abs(depth-limit)<.002)){
+        // Hold the depth actually reached, not an unfulfilled look/bed target.
+        target=depth;manualDeep=false;
+      }
+      if((surfacing||steer&&tilt<0)&&depth<=FOOT_SWIM.float+.018){ reset();return 'surface'; }
       return 'swim';
     } finally {world.layer?.(null);}
   }
@@ -114,16 +129,17 @@ export function createFreeSwim({ w, world, camera, low, swimSpeed, swimMultiplie
       // Shorten the boom at walls / banks rather than lifting the lens above them.
       const ax=w.x,az=w.z, eye=clamp(w.y+.89,a.bed+.26,a.water-.17);
       const heading=w.camYaw, dx=Math.sin(heading),dz=Math.cos(heading), n=low?8:12;
-      const pitch=clamp(w.pitch,-.5,.85), len=clamp(w.dist*.37,1.55,3.1);
-      let bx=ax,bz=az,cy=eye,seen=0;
+      const pitch=clamp(w.pitch||0,-DIVE_LOOK_LIMIT,DIVE_LOOK_LIMIT), cp=Math.cos(pitch), len=clamp(w.dist*.37,1.55,3.1);
+      let bx=ax,bz=az,cy=eye;
       for(let i=1;i<=n;i++){
-        const r=len*i/n, x=ax-dx*r,z=az-dz*r,y=eye+Math.sin(pitch)*r*.60;
+        const r=len*i/n, x=ax-dx*r*cp,z=az-dz*r*cp,y=eye+Math.sin(pitch)*r;
         if(!canExplore(x,z)||!waterCell(x,z,path)||world.blocked(x,z)||y<path.bed+.20||y>path.water-.13||solid(x,y,z,true))break;
-        bx=x;bz=z;cy=y;seen=i;
+        bx=x;bz=z;cy=y;
       }
       camera.position.set(bx,cy,bz);
-      if(seen)camera.lookAt(ax,eye,az);
-      else camera.lookAt(ax+dx*.9,eye+clamp(-Math.sin(pitch)*.52,-.5,.5),az+dz*.9);
+      // Point along the same yaw/pitch as the swim command, even if a
+      // tight under-deck channel shortens the camera boom.
+      camera.lookAt(bx+dx*cp,cy-Math.sin(pitch),bz+dz*cp);
     } finally{world.layer?.(null);}
   }
   function prompts() {

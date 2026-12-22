@@ -1,4 +1,4 @@
-import { createFreeSwim } from './freeSwim.js';
+import { createFreeSwim, DIVE_LOOK_LIMIT } from './freeSwim.js';
 import { stanceDrop } from './stanceMotion.js';
 import { PILLY_ENABLED } from '../features.js';
 import { adminMovementMul } from '../adminState.js';
@@ -84,7 +84,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   addEventListener('pointermove', (e) => { if (!w.active) return; const d = w.drags.get(e.pointerId); if (!d) return;
     if (w.drags.size >= 2) { const [a, b] = [...w.drags.values()], d0 = Math.hypot(a.x - b.x, a.y - b.y); d.x = e.clientX; d.y = e.clientY; const d1 = Math.hypot(a.x - b.x, a.y - b.y);
       w.dist = Math.min(WALK.camD[2], Math.max(WALK.camD[0], w.dist * (d0 / Math.max(1, d1)))); return; }
-    const k = (touch ? 0.0075 : 0.0055) * (w.lookK ?? 1); w.camYaw -= (e.clientX - d.x) * k; w.pitch = Math.min(WALK.pitch[1], Math.max(WALK.pitch[0], w.pitch + (e.clientY - d.y) * k * 0.8)); // [v351] lookK from tps ADS / scope
+    const k = (touch ? 0.0075 : 0.0055) * (w.lookK ?? 1); w.camYaw -= (e.clientX - d.x) * k; const [lo,hi]=w.freeSwimming?[-DIVE_LOOK_LIMIT,DIVE_LOOK_LIMIT]:WALK.pitch; w.pitch = Math.min(hi, Math.max(lo, w.pitch + (e.clientY - d.y) * k * 0.8)); // [v351] lookK from tps ADS / scope
     d.x = e.clientX; d.y = e.clientY; w.look = performance.now(); });
   const up = (e) => w.drags.delete(e.pointerId); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (e) => { if (!w.active) return; w.dist = Math.min(WALK.camD[2], Math.max(WALK.camD[0], w.dist * (e.deltaY > 0 ? 1.1 : 0.9))); }, { passive: true });
@@ -145,7 +145,8 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     w.yaw=Math.atan2(dx,dz);vx=vz=0;w.speed=0;b.jumpBuffer=0;
     return true;
   }
-  function camPos(out) { const cp = Math.cos(w.pitch); out.set(w.x - Math.sin(w.camYaw) * w.dist * cp, w.y + 1.7 - w.cameraDrop + Math.sin(w.pitch) * w.dist, w.z - Math.cos(w.camYaw) * w.dist * cp);
+  function camPos(out,free=false) { const cp = Math.cos(w.pitch); out.set(w.x - Math.sin(w.camYaw) * w.dist * cp, w.y + 1.7 - w.cameraDrop + Math.sin(w.pitch) * w.dist, w.z - Math.cos(w.camYaw) * w.dist * cp);
+    if(free)return out; // The owner-only noclip hook uses the unoccluded orbit.
     // [bridge-path-fix] (ported from post/island-rework-2) walls / cliff faces / slot walls (the walk ground jumps > 1.2 m between two samples)
     // between your head and the camera pull it in in front of them instead of popping it up over the top (the rope-bridge slots); smooth slopes still lift it
     world.layer?.(w.y); { const hx = w.x, hy = w.y + 1.5 - w.cameraDrop, hz = w.z, N = 10; let pg = world.ground(hx, hz), cut = 1;
