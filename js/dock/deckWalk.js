@@ -226,6 +226,15 @@ export function mountDeckSurface(meta,frame,w){
     layer:y=>{layer=y;},camClamp,nearHelm(){const W=w();const[x,z]=local(W.x,W.z);return deck.helm(x,(W.y-frame.y)/s,z);},deck,local,global};
 }
 
+// Fishing uses the same physical floor as the walker. The stern roof and
+// the cabin can share X/Z, so a footprint or the door's open bit is not enough.
+const FISHING_DECK = new Set(['deck','quarter','quarterBridge','helm','forecastle','stairs','upperStairs','lookout']);
+export function isExposedFishingDeck({surface,frame}, W){
+  const [x,z]=surface.local(W.x,W.z), y=(W.y-frame.y)/frame.scale;
+  const floor=surface.deck.at(x,z,y);
+  return !!floor&&Math.abs(y-floor.y)<.43&&FISHING_DECK.has(floor.stage);
+}
+
 // The depth-only gunwale lid is a useful interior safeguard, but from a
 // walking camera above deck it can project past the hull and hide adjacent
 // ocean through the open gunports / boarding bay. Keep the vertex water cap

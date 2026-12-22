@@ -9,7 +9,7 @@ const dockKey = dockSource.slice(dockSource.indexOf('const onKeyDown = (e) => {'
 const stanceKeys = battleSource.slice(battleSource.indexOf("  addEventListener('keydown', (e) => {\n    if (!STANCES_ON"), battleSource.indexOf('  let msgT = 0;'));
 const make = (src, globals) => new Function(...Object.keys(globals), src)(...Object.values(globals));
 
-function fixture({slots=['board','skin',null,'fish'],hidden=-1,modal=false,chat=false,map=false,deck=false,weapon='KeyQ',firstHelm=false,sail='KeyW'}={}) {
+function fixture({slots=['board','skin',null,'fish'],hidden=-1,modal=false,chat=false,map=false,deck=false,weapon='KeyQ',firstHelm=false,offshore=false,sail='KeyW'}={}) {
   const counts={board:0,skin:0,dive:0,fish:0,helm:0,stance:0,close:0,exitHelm:0,sail:0,hull:0};
   const el = (hidden=false) => ({hidden,getClientRects:()=>hidden?[]:[{}]});
   const buttons = [0,1,2,3].map(i=>el(i===hidden));
@@ -18,17 +18,18 @@ function fixture({slots=['board','skin',null,'fish'],hidden=-1,modal=false,chat=
     board:['E','board',()=>counts.board++],
     skin:['Q','dockSkin',()=>{counts.skin++;picker.isOpen=true;}],
     dive:['Q','swimUnder',()=>counts.dive++],
+    hull:['H','hull',()=>counts.hull++],
     fish:['F','portableFish',()=>counts.fish++],
   };
   const [actA,actB,actC,actD] = slots.map(k=>data[k]&&({key:data[k][0],tag:data[k][1],fn:data[k][2]}));
   const doc={getElementById:()=>null,querySelector:()=>null,documentElement:{classList:{contains:n=>n==='pfp-chat-open'&&chat}}};
   const context = {
-    rosterPanel:null,tavern:null,islandPirates:null,story:null,on:true,casinoUi:null,treasure:{isOpen:false},ADM:{frozen:false},window:{},document:doc,
+    rosterPanel:null,tavern:null,sideStory:null,islandPirates:null,story:null,on:true,casinoUi:null,treasure:{isOpen:false},ADM:{frozen:false},window:{},document:doc,
     squadHall:null,houses:null,inventory:null,imap:{isOpen:map},isKey:(act,key)=>(act==='weapon'&&key===weapon)||(act==='sailUp'&&key===sail),
     game:{state:'playing'},anyModalOpen:()=>modal,skinPick:picker,sharkPunchPrompt:()=>null,
     portableRod:{label:()=>slots.includes('fish'),press:()=>counts.fish++},portableContext:()=>true,deckWalk:deck?{surface:{nearHelm:()=>true}}:null,
-    leaveDeckScope:()=>false,stopDeckWalk:()=>counts.helm++,canoe:null,shipHull:null,onFoot:!firstHelm,zip:null,
-    takeHelm:()=>counts.helm++,firstDockHelm:()=>firstHelm,exitDockHelm:()=>counts.exitHelm++,docking:{mode:firstHelm?'docked':'sea'},
+    leaveDeckScope:()=>false,stopDeckWalk:()=>counts.helm++,canoe:null,shipHull:null,onFoot:!firstHelm&&!offshore,zip:null,
+    takeHelm:()=>counts.helm++,firstDockHelm:()=>firstHelm,exitDockHelm:()=>counts.exitHelm++,docking:{mode:firstHelm?'docked':'sea'},P:()=>({anchor:offshore}),
     setSail:()=>counts.sail++,enterHull:()=>counts.hull++,
     actA,actB,actC,actD,buttons,getComputedStyle:()=>({visibility:'visible'}),press:a=>a?.fn(),
     crouchInput:{keyDown:()=>false},walker:{active:true,w:{},onKey:()=>false},
@@ -109,4 +110,18 @@ test('third-person helm exits at the physical stand with no legacy shore or hull
   const branch=dockSource.slice(dockSource.indexOf('else if (firstDockHelm()) {'),dockSource.indexOf("else if (docking.mode === 'sea' && s.alive"));
   assert.match(branch,/SET SAIL/);assert.match(branch,/EXIT HELM/);
   assert.doesNotMatch(branch,/GO ASHORE|ENTER HULL|WALK DECK/);
+});
+
+
+test('F fishes without stealing E starboard at the offshore helm or H hull; deck E never casts',()=>{
+  const sea=fixture({offshore:true,slots:['hull',null,null,'fish']});
+  assert.equal(sea.emit('KeyE').stopped,false,'fall through to gameplay starboard binding');
+  assert.equal(sea.emit('KeyF').stopped,true);
+  assert.equal(sea.counts.fish,1); assert.equal(sea.counts.hull,0);
+  assert.equal(sea.emit('KeyH').stopped,true); assert.equal(sea.counts.hull,1);
+  const deck=fixture({deck:true,slots:['fish',null,null,null]});
+  deck.emit('KeyE'); assert.equal(deck.counts.fish,0);
+  deck.emit('KeyF'); assert.equal(deck.counts.fish,1);
+  const shore=fixture({slots:['board',null,null,'fish']});
+  shore.emit('KeyE'); shore.emit('KeyF'); assert.equal(shore.counts.board,1); assert.equal(shore.counts.fish,1);
 });

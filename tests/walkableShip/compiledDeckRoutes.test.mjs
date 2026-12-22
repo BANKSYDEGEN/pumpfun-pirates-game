@@ -232,7 +232,7 @@ for(let tier=0;tier<7;tier++)test('maximum cannon/armor/reload preserves a clear
   B.remove();
  }finally{disposeShip(ship);}
 });
-test('max-cannon Golden Man-o’-War keeps all twelve live muzzle points and its real rope bay is unfired',()=>{
+test('max-cannon Golden Man-o’-War fires twelve from surviving muzzle points, never lookout gaps or rope bay',()=>{
  const ship=compilePreview({hull:6,cannons:8,sails:6,reload:5,range:6,armor:6},{quality:'high',flagMap:new T.Texture(),skin:pvpSkin('golden'),pvp:true});
  try {
   const U=ship.userData,w=U.walkInfo,slot=w.ropePassage;
@@ -241,10 +241,14 @@ test('max-cannon Golden Man-o’-War keeps all twelve live muzzle points and its
   for(const side of ['port','star']){
    const row=U.muzzles[side],selected=gunList({cannons:U.fireGuns,mesh:ship},side);
    assert.equal(selected.length,12);
-   assert.ok(!selected.includes(row[slot.slot]));
-   assert.ok(row[slot.slot].userData.boardingOpening);
-   const expected=Array.from({length:12},(_,i)=>row[Math.round(i*(U.deckGuns-1)/11)]);
-   assert.deepEqual(selected,expected,'no existing shot origin moved');
+   const rope=row.find(q=>q.userData.station===slot.slot);
+   assert.equal(rope,undefined);
+   const gone=w.lookoutClearance.slots;
+   const active=row.filter(m=>!m.userData.boardingOpening);
+   assert.ok(active.every(m=>!gone.includes(m.userData.station)));
+   assert.deepEqual(active.map(q=>q.userData.station),[0,1,2,5,6,7,10,11,12]);
+   const expected=Array.from({length:12},(_,i)=>active[i%active.length]);
+   assert.deepEqual(selected,expected,'same volley from only actual remaining barrel tips');
   }
   assert.ok(!U.gunSlots.some(s=>s.i===slot.slot));
   const frame={x:0,y:0,z:0,yaw:0,scale:1};

@@ -296,7 +296,7 @@ export const CHAPTERS = [
         steps: [
           { type: 'game', game: 'reel', diff: 1, at: '^lagoon_fish$', title: 'LAND OLD WHISKERS', clue: { kind: 'riddle', title: 'GILL\'S FISHING RHYME', who: 'gill',
             text: 'Cast where the planks run out over the green water,<br>where my chair waits and my bait goes missing.<br>When he bites, don\'t yank. <b>Hold, ease, hold.</b>' },
-            obj: '<b>Land Old Whiskers</b> from Gill\'s dock', tip: 'Press E where you cast a line on Grandpa Gill\'s dock at the lagoon.' },
+            obj: '<b>Land Old Whiskers</b> from Gill\'s dock', tip: 'Use F, Square / Xbox X, or the cast button at Grandpa Gill\'s dock.' },
           { type: 'use', at: '^lagoon_gill$', npc: 'gill', say: 'Forty years back, the old crew hid the <b>Golden Idol</b> under Skull Peak and locked the altar with a <b>key</b>. Then they cursed themselves to guard it. The cursed captains still walk the Coliseum, and one of them carries that key. Blackwake knows it too.',
             clue: { kind: 'note', title: 'GILL, WAVING', who: 'gill', text: 'Bring that fish here, then.<br>Gill keeps his promises, and he keeps his stories behind his teeth until he gets paid.' },
             obj: 'Hear <b>Grandpa Gill\'s tale</b>' } ] },

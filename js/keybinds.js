@@ -56,7 +56,7 @@ export function controlsLine(short = false) {
   const steer = `${keyName(binds('left')[0])}/${keyName(binds('right')[0])}${binds('left')[1] && binds('right')[1] ? ` or ${keyName(binds('left')[1])}/${keyName(binds('right')[1])}` : ''}`;
   const sail = `${keyName(binds('sailUp')[0])}/${keyName(binds('sailDown')[0])}`, fire = `${both('firePort')}/${both('fireStar')}`;
   return short ? `${steer} steer · ${sail} sails · ${fire} broadsides · ${both('anchor')} anchor · drag to look · wheel zoom`
-    : `${steer} steer · ${sail} raise/lower sails · ${fire} fire port/starboard · ${both('anchor')} anchor · ${both('camera')} camera · ${both('sound')} sound · ${both('map')} island map · ${both('jump')} jump (on foot) · hold ${both('sprint')} sprint (on foot) · ${both('crouch')} crouch / slide · drag mouse to orbit · wheel to zoom`;
+    : `${steer} steer · ${sail} raise/lower sails · ${fire} fire port/starboard · ${both('anchor')} anchor · F fish when available · H enter anchored hull · ${both('camera')} camera · ${both('sound')} sound · ${both('map')} island map · ${both('jump')} jump (on foot) · hold ${both('sprint')} sprint (on foot) · ${both('crouch')} crouch / slide · drag mouse to orbit · wheel to zoom`;
 }
 
 // [mouse binds] mouse buttons (not left) act as keys: a synthetic keydown / keyup with code 'MouseR' etc., so every key handler

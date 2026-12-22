@@ -277,9 +277,10 @@ function lineCurve(A, sx, d, out, t0 = 0.04, t1 = 0.95) {
   return new THREE.CatmullRomCurve3(pts);
 }
 function sailPair(geo, front, back, furl = true) { const g = new THREE.Group(); g.add(new THREE.Mesh(geo, front), new THREE.Mesh(geo, back)); g.userData.upgSail = furl; return g; }
-function muzzle(Ly, side, p, order, boardingOpening=false) { const m = new THREE.Object3D(); m.position.set(...p); m.userData.upgMuzzle = side; m.userData.order = order; if(boardingOpening)m.userData.boardingOpening=true; Ly.group.add(m); }
+function muzzle(Ly, side, p, order, boardingOpening=false, station=null) { const m = new THREE.Object3D(); m.position.set(...p); m.userData.upgMuzzle = side; m.userData.order = order; if(station!=null)m.userData.station=station; if(boardingOpening)m.userData.boardingOpening=true; Ly.group.add(m); }
 
 // [Raul] v2 hull deck layout helpers (kept next to the parts they place, so the crew walk-lane obstacles match them)
+function clearLookout(ship,z,pad=0){const b=ship?.userData.walkInfo?.lookoutClearance;return !b||Math.abs(z-b.z)>b.half+pad;}
 function lockerAt(A, ship, sx) {
   const U=ship.userData,r=U.captainRoute,w=U.walkInfo;
   // The old 2.68 m banks were planted right in the widened stair landing.
@@ -289,7 +290,7 @@ function lockerAt(A, ship, sx) {
   const from=r.lower.fromZ+1.50,to=w.z1-.73;
   const guns=U.gunSlots.filter(g=>g.sx===sx), clearance=.60;
   for(let z=from;z<=to;z+=.19){
-    if(!clearBoarding(A,z,.80)||guns.some(g=>Math.abs(g.z-z)<g.r+clearance))continue;
+    if(!clearBoarding(A,z,.80)||!clearLookout(ship,z,.80)||guns.some(g=>Math.abs(g.z-z)<g.r+clearance))continue;
     const x=w.half(z)-.59;
     if(x<2.31||w.base.some(q=>q&&z+.59>q[2]&&z-.59<q[3]&&sx*x+.67>q[0]&&sx*x-.67<q[1]))continue;
     return {x:sx*x,z,y:w.deckY(z)};
@@ -298,23 +299,26 @@ function lockerAt(A, ship, sx) {
 }
 // shot rack / linstock spot for gun i: on its gunner's line, half way to the next gun (the last gun: half way back); null = no room
 function rackAt(A, ship, i, sx) { const G = ship?.userData?.gunSlots?.filter(g => g.sx === sx); if (!G?.length) return null;
-  const g = G[i], n = G[i + 1] || null, p = G[i - 1] || null; if (!g) return null;
+  const cut=ship.userData.walkInfo.lookoutClearance;
+  const at=j=>cut?G.find(q=>q.i===j):G[j];
+  const g = at(i), n = at(i+1)||null, p = at(i-1)||null; if (!g) return null;
   const z = n ? (g.z + n.z) / 2 : p ? (g.z + p.z) / 2 : g.z + 0.9, x = g.gx;
   const bay=ship.userData.walkInfo?.boardingBay;
   if(bay&&Math.abs(z-bay.z)<bay.half+.65)return null;
+  if(!clearLookout(ship,z,.38))return null;
   const atMast = (q) => q && A.masts.some((m, mi) => !(mi === 2 && A.zB != null) && Math.abs(q.inner) - 0.38 < 0.88 && Math.abs(q.z - m.z) < 0.88); // that gunner has to stand beside his gun (where the rack would go)
   if (Math.abs((n || p || { z: z + 2 }).z - g.z) < 1.45 || rackBlocked(A, x, z) || atMast(g) || atMast(n || p)) return null; return { x, z }; }
 // [Raul] the centreline keg line only where the gunners abreast of it still have room behind their breeches (narrow hull 0 with a full row: no magazine)
 // Keep the middle passage open. Store powder to port only when a whole
 // rack fits behind the gun crews and clear of the mainmast.
 const magazineX = 0.90;
-const magFits = (A, ship) => { const z = A.zAt(A.fourthT); return z - 1.9 > A.zB + A.runB && z + 1.9 < A.masts[0].z - 1.52 && (ship?.userData?.gunSlots || []).every(g => Math.abs(g.z - z) > 2.15 || g.sx < 0 || Math.abs(g.inner) - 0.38 >= magazineX + 0.68); };
+const magFits = (A, ship) => { const z = A.zAt(A.fourthT); return clearLookout(ship,z,1.90) && z - 1.9 > A.zB + A.runB && z + 1.9 < A.masts[0].z - 1.52 && (ship?.userData?.gunSlots || []).every(g => Math.abs(g.z - z) > 2.15 || g.sx < 0 || Math.abs(g.inner) - 0.38 >= magazineX + 0.68); };
 // [Raul] mortar spot: the clearest main-deck t (off the masts + the magazine), sized so its bed stays clear of the gunners behind the
 // breeches either side (it sat at t 0.68 between big-gun breeches, inside the gun crews)
 function mortarAt(A, ship) { const S = ship?.userData?.gunSlots || [], s0 = 1.15 * A.k; let best = null;
   for (let t = 0.54; t <= 0.8; t += 0.01) { const z = A.zAt(t); let s = s0;
     for (const g of S) if (Math.abs(g.z - z) < g.r + 0.95 * s0 + 0.45) s = Math.min(s, (Math.abs(g.inner) - 0.38 - 0.3 - 0.12) / 0.95);
-    const h = 0.95 * s + 0.1, clear = z - h > A.masts[0].z && A.masts.every((m, i) => i === 2 || Math.abs(m.z - z) > 0.72 + h + 0.15) && Math.abs(z - A.zAt(A.fourthT)) > 2.0 + h + 0.1;
+    const h = 0.95 * s + 0.1, clear = clearLookout(ship,z,h+.45*s) && z - h > A.masts[0].z && A.masts.every((m, i) => i === 2 || Math.abs(m.z - z) > 0.72 + h + 0.15) && Math.abs(z - A.zAt(A.fourthT)) > 2.0 + h + 0.1;
     const sc = (clear ? 0 : -9) + s - Math.abs(t - 0.68) * 0.2; if (!best || sc > best.sc) best = { t, z, y: A.deckAt(t), s, sc }; }
   return best && best.sc > -1 && best.s >= 0.3 * A.k ? best : null; } // null: no room on this deck (small hull + big guns): no mortar
 function rackBlocked(A, cx, z) {
@@ -328,7 +332,7 @@ function deckObstacles(A, lv, ship, crewReserve) {
   if (R.magazine && magFits(A, ship)) { const z = A.zAt(A.fourthT); out.push([magazineX - 0.28, magazineX + 0.28, z - 1.85, z + 1.85]); } // keg line (keg r 0.25, hoops 0.28)
   out.push(crewReserve);
   if (C.mortar && mortarAt(A, ship)) { const M0 = mortarAt(A, ship), h = 0.95 * M0.s + 0.1; out.push([-h, h, M0.z - h, M0.z + h + 0.45 * M0.s]); }
-  if (C.swivels) A.midT.forEach(t => { if(!clearBoarding(A,A.zAt(t),.45))return; const w = A.shape.halfW(t) * 0.92, z = A.zAt(t); for (const sx of [1, -1]) out.push([sx * w - 0.4, sx * w + 0.4, z - 0.4, z + 0.4]); }); // rail swivels
+  if (C.swivels) A.midT.forEach(t => { if(!clearBoarding(A,A.zAt(t),.45)||!clearLookout(ship,A.zAt(t),.45))return; const w = A.shape.halfW(t) * 0.92, z = A.zAt(t); for (const sx of [1, -1]) out.push([sx * w - 0.4, sx * w + 0.4, z - 0.4, z + 0.4]); }); // rail swivels
   if (R.racks) A.gunT.forEach((t, i) => { for (const sx of [1, -1]) { const P = rackAt(A, ship, i, sx); if (!P) continue;
     if (i % 2 === 0) sq(P.x, P.z, 0.36); if (R.linstocks && !LO && i % 2 === 1) sq(P.x, P.z, 0.2); } });
   if (R.lockers) for (const sx of [1,-1]) { const locker=lockerAt(A,ship,sx);
@@ -697,7 +701,7 @@ const PARTS = {
     const { k } = A;
     let order = 0;
     if (T.big) for(const [side,start] of [['port',0],['star',1]]) {
-      ship.userData.muzzles[side].forEach((marker,i) => muzzle(Ly,side,marker.position.toArray(),2*i+start,marker.userData.boardingOpening));
+      ship.userData.muzzles[side].forEach((marker,i) => muzzle(Ly,side,marker.position.toArray(),2*i+start,marker.userData.boardingOpening,marker.userData.station));
     }
     if (!PV && (T.lowerDeck || T.swivels)) { // Visual secondary guns in Waves.
       const barrel = lathe(LO ? CANNON_LOW : CANNON, seg(16,9));
@@ -727,6 +731,7 @@ const PARTS = {
       if (T.swivels) for (const t of A.midT) for (const sx of [1,-1]) {
         // A fork and through-pin support each lighter rail piece.
         const w=A.shape.halfW(t)*0.92, y=A.shape.top(t)+0.7, z=A.zAt(t);
+        if(!clearLookout(ship,z,.45))continue;
         const x=sx*w, tip=w+1.2, h=y+0.26, pivot=x+sx*0.06;
         Ly.add(M.oak,cyl(0.077,0.097,0.65,7),[x,y-0.29,z]);
         Ly.add(trim,cyl(0.104,0.106,0.097,8),[x,y+0.046,z]);
@@ -790,7 +795,7 @@ const PARTS = {
             Ly.add(M.ball,shot,[x,y+0.192+0.104*Math.SQRT2,R.z]);
           }
         }
-        if (T.litPorts && ship.userData.walkInfo.boardingBay?.slot!==i) {
+        if (T.litPorts && ship.userData.walkInfo.boardingBay?.slot!==i && !ship.userData.walkInfo.lookoutClearance?.slots.includes(i)) {
           // Thin iron or brass straps lie on the outer face of the timber
           // jambs. Their inner edges clear the 0.76 m opening.
           const x=sx*(A.sideX(t,0)+0.089);
@@ -1133,7 +1138,7 @@ function planHull(lv, opts, skin, look) {
   const { quality, skin: _s, pvp: _pvp, ...bopts } = opts;
   const nG = gunCount(lv, opts.pvp); let nV = nG + sideExtra(lv); const fG = stretchFor(nG, H.len, 1.55, 1.06);
   const fOf = (n) => stretchFor(n + 0.3 * (n - nG), H.len, GUN_GAP, 1.06); // [v97] the waist grows with the gun row (modest at 4, ~2x at 12); [Raul] nV visual barrels a side, fG = the gameplay stretch (hit box)
-  const captainDeck = { giltGuns: !!W.gold, fourth: !!S.fourthMast, upperRise: H.poop ? 1.3 * H.depth / 3.1 : 0 };
+  const captainDeck = { giltGuns: !!W.gold, fourth: !!S.fourthMast, lookoutGroups:lv.hull===TRAITS.hull.length-1&&lv.cannons===TRAITS.cannons.length-1, upperRise: H.poop ? 1.3 * H.depth / 3.1 : 0 };
   const kitArt = skin?.shipOpts ? null : { ram: !!TRAITS.armor[lv.armor].ram };
   const makeOpts = stretch => ({ len: H.len, beam: H.beam, depth: H.depth, scheme: 'player',
     cannonsPerSide: nV, bigGun: W.big || 0, masts: 3, stretch,

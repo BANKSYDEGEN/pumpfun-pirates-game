@@ -5,7 +5,7 @@ const RARITY={common:'#c8d5db',uncommon:'#7de29b',rare:'#72b8ff',epic:'#d4a0ff',
 export function portableFishingPromptVisible(action, frame, phase) {
  return !(action?.tag==='portableFish' && frame && phase!=='idle' && phase!=='equipping');
 }
-export function createPortableFishingHud({press=()=>{},key=()=> 'F / E'}={}){
+export function createPortableFishingHud({press=()=>{},key=()=> 'F'}={}){
  let root=null,card=null,nodes=null,catchNodes=null,hideTimer=0;
  const put=(el,value)=>{if(el.textContent!==String(value))el.textContent=value;};
  const lastStyle=new WeakMap();

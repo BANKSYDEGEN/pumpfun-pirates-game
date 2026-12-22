@@ -84,7 +84,7 @@ import { ADM } from '../adminState.js'; // [admin-menu] frozen = no interact
 import { boardReach } from '../hullReach.js'; // [board-anywhere] BOARD SHIP from anywhere round your docked hull
 import { createShipHull, SHIP_QUARTERS_ID, HULL_COMBAT_LOCK_S } from './shipHull.js'; // [v333] Captain's Quarters ENTER HULL
 import { initHarborTutorial, harborTutCamera, tickHarborTutorialStart } from '../harborTutorial.js';
-import { mountDeckSurface, createDeckWaterOcclusion } from './deckWalk.js';
+import { mountDeckSurface, createDeckWaterOcclusion, isExposedFishingDeck } from './deckWalk.js';
 import { createLadders, LADDERS_ON } from './ladders.js'; // [dock-ladders] swim back up the jetty / boardwalk / cove / lagoon ladders (&ladders=0 = off)
 import { LAGOON_LADDER, LAGOON_DOCK, lagoonDockY } from '../island/areas/lagoon.js';
 import { gillyCastingPierContains, gillyCastPresentation } from '../island/areas/gillySite.js';
@@ -898,7 +898,7 @@ export async function createDock(ctx) {
       const q=canoe.state,y=world.water(q.cx,q.cz)??world.canoeHydro?.(q.cx,q.cz);if(!Number.isFinite(y))return null;
       me={x:q.cx,z:q.cz,y:y+.45,yaw:q.cyaw+Math.PI/2,speed:q.cspd,platform:'canoe'};
     }else if(deckWalk){
-      if(deckWalk.scope||W.air||W.ride||W.swim)return null;
+      if(deckWalk.scope||W.air||W.ride||W.swim||!isExposedFishingDeck(deckWalk,W))return null;
       me={x:W.x,z:W.z,y:W.y,yaw:W.camYaw,speed:W.speed||0,platform:'ship_deck'};
     }else if(onFoot){
       if(W.air||W.ride||W.swim||W.carryK)return null;
@@ -957,21 +957,20 @@ export async function createDock(ctx) {
       const quiet=portableRod.phase==='idle'&&me.platform==='dock'&&
         gillyCastingPierContains(...toFoot(me.x,me.z),LAGOON_DOCK);
       const rod={label,key:'F',tag:'portableFish',quietCast:quiet?'pole':null,pad:'X',primary:!a||portableRod.phase!=='idle',fn:()=>portableRod.press()};
-      // Controller fishing owns only Square / Xbox X. Keep keyboard F / E and touch
-      // available while other gamepad prompts retain their own buttons.
-      if(portableRod.phase!=='idle'){if(!d)d=a;a={...rod,key:'E'};}
-      else if(!a)a={...rod,key:'E'};
+      // Never promote a fishing action to the E interaction slot's key. Keep
+      // deck/helm/door actions intact even while the dedicated reel HUD is visible.
+      if(!a)a=rod;
       else if(!d)d=rod;
       else if(!b)b=rod;
       else if(!c)c=rod;
     }
     actA = a; actB = b; actC = c; actD = d;
     const actions = [a,b,c,d], pd = padActive();
-    // Presentation only: E/F and the controller still use actA–actD directly.
+    // Presentation only: F and the controller still use actA–actD directly.
     // A touch-only player sees one accessible cast icon rather than two captions.
     const hasDockCast=actions.some(s => s?.quietCast==='dock');
     // The dedicated reel panel owns casting/waiting/hook/fight/landing feedback.
-    // Hide only its duplicated action; actA and F/controller routes remain live.
+    // Hide only its duplicated action; F/controller routes remain live.
     const visible=actions.map(s => !!s&&portableFishingPromptVisible(s,fishingFrame,portableRod?.phase)&&gillyCastPresentation(s.quietCast,touch&&!pd,hasDockCast)!=='hidden');
     const sig = JSON.stringify([actions.map(s => s && [s.label,s.key,s.disabled,s.primary,s.pad,s.padLabel,s.noPadHint,s.quietCast]), visible, pd && padGlyph('A')]);
     if (sig === uiSig) return; uiSig = sig;
@@ -1703,7 +1702,9 @@ export async function createDock(ctx) {
       }
     }
     if((e.code==='KeyF'||e.code==='KeyR')&&sharkPunchPrompt()){if(!e.repeat)defendShark();e.preventDefault();e.stopImmediatePropagation();return;}
-    if(e.code==='KeyF'&&!anyModalOpen()){
+    if(e.code==='KeyF'&&!anyModalOpen()&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&
+       e.target?.tagName!=='TEXTAREA'&&!e.target?.isContentEditable&&!e.target?.closest?.('[role="textbox"]')&&
+       !document.documentElement.classList.contains('pfp-chat-open')){
       const legacy=[actA,actB,actC,actD].find(a=>a?.tag==='dockFish'&&!a.disabled);
       const pole=portableRod?.label()&&portableContext();
       if(pole||legacy){
@@ -1728,7 +1729,7 @@ export async function createDock(ctx) {
       }
       if(deckWalk.cancelLadder&&!deckWalk.cancelLadder.controlled&&walker.w.ride&&['KeyV','KeyS','ArrowDown'].includes(e.code)){if(!e.repeat)reverseDeckLadder();used=true;}
       else if(e.repeat&&(e.code==='KeyE'||e.code==='KeyQ'||e.code==='KeyH'))used=true;
-      else if(e.code==='KeyE'){press(actA);used=true;}
+      else if(e.code==='KeyE'){if(actA?.tag!=='portableFish')press(actA);used=true;}
       else if(e.code==='KeyQ'){
         if(!leaveDeckScope()){
           if(actB?.key==='Q')press(actB);
@@ -2027,12 +2028,12 @@ export async function createDock(ctx) {
         // [v333] BANKSY t1768u: anchored at sea → ENTER HULL / LAUNCH CANOE / WEIGH ANCHOR
         const run = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goAboard, docking, walkerExit: () => { onFoot = false; mm?.cancelDive(); showFreeSwim(false); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); document.documentElement.classList.remove('pfp-onfoot'); }, walker });
         const canoeAct = cp.a.disabled ? cp.a : { label: (cp.a.tag === 'launchCanoe' ? 'LAUNCH CANOE' : cp.a.label), tag: cp.a.tag, key: 'Q', pad: 'Y', padLabel: 'GO TO SHORE · CANOE', primary: false, fn: () => run(cp.a.tag) };
-        setActs({ label: 'ENTER HULL', key: 'E', pad: 'A', primary: true, fn: enterHull }, canoeAct, { label: 'WEIGH ANCHOR', key: 'W', pad: 'X', fn: weighAnchor }); // [shore-pad] pad glyph = X (Y is the canoe) [v349] pad Cross / A = ENTER HULL (LAUNCH CANOE stays X / □, WEIGH ANCHOR keeps W)
+        setActs({ label: 'ENTER HULL', key: 'H', pad: 'A', primary: true, fn: enterHull }, canoeAct, { label: 'WEIGH ANCHOR', key: 'W', pad: 'X', fn: weighAnchor }); // [shore-pad] pad glyph = X (Y is the canoe) [v349] pad Cross / A = ENTER HULL (LAUNCH CANOE stays X / □, WEIGH ANCHOR keeps W)
       } else if (cp?.a) {
         const run = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goAboard, docking, walkerExit: () => { onFoot = false; mm?.cancelDive(); showFreeSwim(false); walker.exit(); crewF?.exit(); petF?.exit(); pillyF?.exit(); document.documentElement.classList.remove('pfp-onfoot'); }, walker });
         setActs(cp.a.disabled ? cp.a : { label: cp.a.label, key: cp.a.key || 'E', primary: !!cp.a.primary, fn: () => run(cp.a.tag) }, null);
       } else if (s.anchor) {
-        setActs({ label: 'ENTER HULL', key: 'E', pad: 'A', primary: true, fn: enterHull }, null, { label: 'WEIGH ANCHOR', key: 'W', pad: 'X', fn: weighAnchor }); // Cross / A enters hull
+        setActs({ label: 'ENTER HULL', key: 'H', pad: 'A', primary: true, fn: enterHull }, null, { label: 'WEIGH ANCHOR', key: 'W', pad: 'X', fn: weighAnchor }); // Cross / A enters hull
       } else if (seaPend) setActs({ label: '⚓ ANCHORING…', disabled: true }, null);
       else if (padActive() && !shipHull?.inHull && (!canoe || canoe.mode === 'sea')) setActs({ label: 'ANCHOR & HULL', key: 'E', pad: 'A', primary: true, fn: () => anchorAnd('hull') }, seaCanoeAct(s)); // [shore-pad] underway on a pad
       else setActs(null, null);

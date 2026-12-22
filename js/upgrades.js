@@ -117,6 +117,15 @@ function fmtMain(u, v) {
 export function gunList(ship, side) {
   const m = ship.mesh.userData.muzzles[side];
   const n = ship.cannons || m.length;
+  // The opened player deck still fires its existing volley count. Use only
+  // actual surviving tips; if fewer than shots, their follow-up ripple
+  // launches from those same real barrels, never from the removed slots.
+  if(ship.mesh.userData.walkInfo?.lookoutClearance){
+    const live=m.filter(g=>!g.userData?.boardingOpening);
+    if(!live.length)return [];
+    return n<live.length ? Array.from({length:n},(_,i)=>live[n>1?Math.round(i*(live.length-1)/(n-1)):live.length>>1])
+      : Array.from({length:n},(_,i)=>live[i%live.length]);
+  }
   // [Raul] player rows carry more barrels than guns (BANKSY: the old bow / stern chasers are side barrels now, visual only): the
   // volley keeps its n shots, launched from real barrel tips spread evenly along the deck row (first and last barrel included)
   const D = Math.min(m.length, ship.mesh.userData.deckGuns || 0);

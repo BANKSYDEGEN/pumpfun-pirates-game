@@ -38,7 +38,10 @@ export function createPortableFishing({context,request=requestFishing,toast=()=>
   function lose(message){onSignal('snap');reset();toast(message,2300);}
   function tick(){
     const n=now(),c=context();
-    if(phase!=='idle'&&phase!=='equipping'&&!validActive(c?.me)){reset();preview=null;return;}
+    if(!c||(phase!=='idle'&&phase!=='equipping'&&!validActive(c.me))){
+      if(phase!=='idle')reset();
+      preview=null;return;
+    }
     if(phase==='wait'&&n>=biteAt){setPhase('bite',n);biteAt=n;onSignal('bite');}
     if(phase==='bite'&&n>biteAt+BITE_S*1000){lose('THE FISH GOT AWAY · HOOK FASTER NEXT TIME');return;}
     if(phase==='fight'){
@@ -46,7 +49,7 @@ export function createPortableFishing({context,request=requestFishing,toast=()=>
       stepReel(fight,n/1000,Math.max(0,(n-lastFrame)/1000));lastFrame=n;
     }
     if(phase!=='idle'&&phase!=='equipping')frame(n);
-    if(!owned()||!c){preview=null;return;}
+    if(!owned()){preview=null;return;}
     if(phase==='idle'&&n-lastScan>=(preview?300:650)){lastScan=n;preview=findPortableCast(c.me,c);}
   }
   async function land(){
@@ -56,6 +59,7 @@ export function createPortableFishing({context,request=requestFishing,toast=()=>
     setPhase('landing',n);frame(n);onSignal('landing');const serial=seq,cast=active.cast,landTicket=ticket;ticket=null;
     const reply=await request('inv_fish_land',{mode:'pole',ticket:landTicket,cast:{zone:cast.zone,platform:cast.platform,sessionId:cast.sessionId}});
     if(seq!==serial||phase!=='landing')return;
+    if(!context()){reset();preview=null;return;}
     reset();const fish=reply?.mode==='pole'&&reply.zone===cast.zone&&reply.platform===cast.platform?confirmedFish(reply,FISH):null;
     if(!fish){toast('CATCH NOT CONFIRMED · CHECK INVENTORY',2400);return;}
     onCatch({...fish,name:FISH[fish.id].name,rarity:FISH[fish.id].rarity});toast(FISH[fish.id].name.toUpperCase()+' · '+fish.cm+' CM · IN YOUR INVENTORY',3500);

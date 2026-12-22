@@ -698,14 +698,38 @@ export function* buildShipSteps(opts, work) {
   const muzzles = { port: [], star: [] }, guns = []; // guns: deck slots for the crew
   const { cs, bigS, gIn, gR, zs, ze, rowFit } = broadsideRow(opts, ZM, shape, route?.door.z,
     cabY0 + cabH + 0.15 - deckAt(cabT + cabL / len));
-  const GT = route ? Array.from({ length: cannonsPerSide }, (_, i) =>
-    ZM.t(zs + (cannonsPerSide > 1 ? i / (cannonsPerSide - 1) : 0) * (ze - zs))) : gunT(cannonsPerSide);
-  const ropeSlot=opts.ropeBoarding&&route?spareBoardingGunSlot(cannonsPerSide,opts.liveBroadsideGuns):-1;
-  const visibleGT=GT.filter((_,i)=>i!==ropeSlot);
-  // Pick the same ship-local access bay for geometry, props and boarding motion.
-  // Existing firing stations are always left intact; smaller vessels use an inter-port gap.
-  const spareZ=ropeSlot<0?null:zAt(GT[ropeSlot]);
-  const gunZ=visibleGT.map(zAt);
+  // Port and starboard share the same station map. On the fully fitted
+  // Man-o'-War keep the long existing hull, but put 9 guns into 13 positions.
+  const grouped=!!(opts.captainDeck?.lookoutGroups&&opts.ropeBoarding&&route);
+  const stationCount=grouped?13:cannonsPerSide;
+  const mastDefs = masts >= 3 ? [[opts.captainDeck?.fourth ? 0.635 : 0.57, 1.0], [0.79, 0.78], [0.32, 0.72]] : [[0.55, 1.0], [0.8, 0.78]];
+  const lookoutZ=zAt(mastDefs[0][0]), close=Math.max(1.48,gR+.63);
+  const GT=route?Array.from({length:stationCount},(_,i)=>ZM.t(grouped
+    ? (i<=8.5 ? zs+(lookoutZ-zs)*i/8.5 : lookoutZ+(ze-lookoutZ)*(i-8.5)/3.5)
+    : zs+(stationCount>1?i/(stationCount-1):0)*(ze-zs))):gunT(stationCount);
+  const ropeSlot=grouped?3:opts.ropeBoarding&&route?spareBoardingGunSlot(stationCount,opts.liveBroadsideGuns):-1;
+  const nearby=opts.ropeBoarding&&route&&!grouped?GT.map((t,i)=>({i,dz:zAt(t)-lookoutZ}))
+    .filter(g=>g.i!==ropeSlot&&Math.abs(g.dz)<=close)
+    .sort((a,b)=>Math.abs(a.dz)-Math.abs(b.dz)):[];
+  const ahead=nearby.find(g=>g.dz>=0),aft=nearby.find(g=>g.dz<0);
+  const mastSlots=grouped?[8,9]:(ahead&&aft?[ahead,aft]:nearby.slice(0,2)).map(g=>g.i);
+  // A compact hull carrying late-game guns can have another breech reach
+  // into the same passage. Omit that existing obstruction rather than
+  // moving guns into a gangway, widening the hull, or narrowing the player.
+  if(!grouped&&mastSlots.length&&shape.halfW(ZM.t(lookoutZ))*.9-.12<2.70){
+    GT.forEach((t,i)=>{
+      if(i===ropeSlot||mastSlots.includes(i))return;
+      if(Math.abs(zAt(t)-lookoutZ)<1.11+gR+.22&&shape.halfW(t)-.45-gIn<1.10)mastSlots.push(i);
+    });
+  }
+  mastSlots.sort((a,b)=>a-b);
+  const gone=new Set(grouped?[3,4,...mastSlots]:mastSlots);
+  const lookoutClearance=gone.size?{z:lookoutZ,half:1.30,slots:[...gone].sort((a,b)=>a-b),mastSlots,ropeSlots:grouped?[3,4]:[]}:null;
+  const visibleGT=GT.filter((_,i)=>i!==ropeSlot&&!gone.has(i));
+  // Center the rope in the first double gap; other hulls keep their original
+  // fitted bay. Only the boarding cut remains open where cannons were removed.
+  const spareZ=ropeSlot<0?null:grouped?(zAt(GT[3])+zAt(GT[4]))*.5:zAt(GT[ropeSlot]);
+  const gunZ=(grouped?visibleGT:GT.filter((_,i)=>i!==ropeSlot)).map(zAt);
   const nearZ=zAt(.57);
   const safe=z=>gunZ.every(g=>Math.abs(g-z)>=.91);
   const endClearance=Math.max(.97,gR+.43);
@@ -719,7 +743,8 @@ export function* buildShipSteps(opts, work) {
   parts.add(K.hull,hullGeometry(len,beam,depth,ZM.z,stretch,ART,quarters,boarding).geo);
   const fitted = gunDimensions(cs, bigS, gIn, gR);
   const gun = deckGun(fitted, LITE, !!opts.captainDeck?.giltGuns);
-  for (let i = 0; i < cannonsPerSide; i++) {
+  for (let i = 0; i < stationCount; i++) {
+    if(gone.has(i))continue; // no geometry, collision, muzzle or assigned crew
     const t = GT[i];
     const w = shape.halfW(t), y = deckAt(t), z = zAt(t);
     for (const side of ['port', 'star']) {
@@ -729,9 +754,9 @@ export function* buildShipSteps(opts, work) {
       // share the same origin on all skins, including the wider Commodore.
       if(i!==ropeSlot)parts.add(gun.material,gun.geometry,[cx,y,z],[0,sx>0?0:Math.PI,0]);
       const m = new THREE.Object3D();
-      m.position.set(cx+sx*(fitted.front+.04), y+fitted.axis, z); body.add(m);
+      m.position.set(cx+sx*(fitted.front+.04), y+fitted.axis, z);m.userData.station=i; body.add(m);
       if(i===ropeSlot)m.userData.boardingOpening=true;
-      muzzles[side].push(m); // Keep the original indices, including the deliberately unused spare.
+      muzzles[side].push(m); // Stable station ID is metadata, not array index.
       if(i!==ropeSlot)guns.push({ x: cx, y, z, sx, i });
     }
   }
@@ -875,6 +900,7 @@ export function* buildShipSteps(opts, work) {
     const x = xf*beam, r = i===2 ? 0.58 : 0.37;
     if (route && guns.some(g => Math.abs(g.z-z)<gR+r+0.08 && Math.sign(x)===g.sx && Math.abs(x)+r>Math.abs(g.x)-gIn-0.8)) return;
     if(boarding&&Math.abs(z-boarding.z)<boarding.half+r+.23)return;
+    if(lookoutClearance&&Math.abs(z-lookoutZ)<lookoutClearance.half+r)return;
     stowed.push([x-r,x+r,z-r,z+r]);
     if (i < 2) parts.add(K.cabin, keg, [xf * beam, y, z], [0, i, 0], s * 2.4);
     else parts.add(K.cabin, new RoundedBoxGeometry(0.8, 0.7, 0.8, 2, 0.08), [xf * beam, y + 0.35, z], [0, 0.4, 0]);
@@ -882,7 +908,6 @@ export function* buildShipSteps(opts, work) {
 
   yield;
   // masts, gold bands, yards, crow's nest, sails, rigging
-  const mastDefs = masts >= 3 ? [[opts.captainDeck?.fourth ? 0.635 : 0.57, 1.0], [0.79, 0.78], [0.32, 0.72]] : [[0.55, 1.0], [0.8, 0.78]];
   const sails = [], rig = [];
   let flagPole = null, nestAt = null;
   for (const [mi, [tf, hf]] of mastDefs.entries()) {
@@ -1024,7 +1049,8 @@ export function* buildShipSteps(opts, work) {
   if (art) for (const sx of [1, -1]) { const runF = (art.Fc(art.tF) - deckAt(art.tF)) * 0.55 + 0.1;
     dob.push([sx * 0.9 - 0.36, sx * 0.9 + 0.36, zF - runF, zF]); }
   const aftMast=mastDefs.find(([t])=>route&&zAt(t)<zB);
-  const walkInfo = { aftMastFoot:aftMast?{z:zAt(aftMast[0]),y:route.lower.top,r:.54}:null, boardingBay:boarding, ropePassage:ropeSlot<0?null:{slot:ropeSlot,z:zAt(GT[ropeSlot])}, z0: zB + 0.4, z1: zF - 0.4, half: (z) => shape.halfW(ZM.t(z)) * 0.9 - 0.12, base: dob, obs: [...dob, ...gunSlots.map(g => { const a = g.x + g.sx * 1.2, b = g.gx - g.sx * 0.32, h = Math.max(g.r, 0.32); return [Math.min(a, b), Math.max(a, b), g.z - h, g.z + h]; })], n: 3, deckY: (z) => deckAt(ZM.t(z)) };
+  const walkInfo = { aftMastFoot:aftMast?{z:zAt(aftMast[0]),y:route.lower.top,r:.54}:null, boardingBay:boarding, ropePassage:ropeSlot<0?null:{slot:ropeSlot,z:spareZ}, z0: zB + 0.4, z1: zF - 0.4, half: (z) => shape.halfW(ZM.t(z)) * 0.9 - 0.12, base: dob, obs: [...dob, ...gunSlots.map(g => { const a = g.x + g.sx * 1.2, b = g.gx - g.sx * 0.32, h = Math.max(g.r, 0.32); return [Math.min(a, b), Math.max(a, b), g.z - h, g.z + h]; })], n: 3, deckY: (z) => deckAt(ZM.t(z)) };
+  if(lookoutClearance)walkInfo.lookoutClearance=lookoutClearance;
   if(overboard)walkInfo.overboard=overboard;
   if(art){
     const start=zAt(art.tF), finish=zAt(.99), y0=deckAt(art.tF), y1=art.Fc(art.tF);
