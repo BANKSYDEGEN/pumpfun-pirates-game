@@ -27,6 +27,6 @@ test('fight expiry and denied landing do not invent a catch',async()=>{
  let g=game();await g.hook();g.advance(15000);assert.equal(g.f.phase,'idle');assert.equal(g.requests.length,1);
  g=game('common',false);await g.hook();for(let i=0;i<1450&&g.f.phase==='fight';i++){g.advance(10);const f=g.state()?.fight;if(f&&Math.abs(f.p-f.zc)<=f.zone/2&&g.now()/1000-f.lastPull>=.21)await g.f.press();}assert.equal(g.requests.length,2);assert.equal(g.caught.length,0);
 });
-test('controller contextual fishing overrides hull/crouch only when available; normal routing unchanged',()=>{
- for(const mode of ['foot','sea']){assert.equal(padAction(mode,BTN.R3,{}, {fishing:true}),'fish');assert.equal(padAction(mode,BTN.A,{}, {fishingActive:true}),'fish');assert.notEqual(padAction(mode,BTN.R3,{}, {}),'fish');assert.notEqual(padAction(mode,BTN.A,{}, {}),'fish');}
+test('D-pad Right fishes; face buttons, anchor and crouch retain their mappings',()=>{
+ for(const mode of ['foot','sea']){assert.equal(padAction(mode,BTN.RIGHT,{}, {fishing:true}),'fish');assert.equal(padAction(mode,BTN.RIGHT,{}, {fishingActive:true}),'fish');for(const button of [BTN.X,BTN.A,BTN.R3,BTN.LEFT,BTN.RT,BTN.LT])assert.equal(padAction(mode,button,{}, {fishing:true,fishingActive:true}),padAction(mode,button,{},{}));assert.notEqual(padAction(mode,BTN.RIGHT,{}, {}),'fish');}
 });

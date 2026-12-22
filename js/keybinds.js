@@ -50,13 +50,20 @@ export function keyName(code) {
   const n = { MouseL: 'MOUSE L', MouseM: 'MOUSE M', MouseR: 'MOUSE R', Mouse4: 'MOUSE 4', Mouse5: 'MOUSE 5', Space: 'SPACE', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Tab: 'TAB', Enter: 'ENTER', ShiftLeft: 'L-SHIFT', ShiftRight: 'R-SHIFT', ControlLeft: 'L-CTRL', ControlRight: 'R-CTRL', AltLeft: 'L-ALT', AltRight: 'R-ALT', Backspace: 'BKSP', CapsLock: 'CAPS' }[code];
   return n || code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'NUM ').toUpperCase();
 }
+// F is contextual over the default fullscreen shortcut, never over a
+// movement, interaction, firing or custom weapon bind. Saved binds win.
+export function fishingKeyFor(get=binds){
+  return ['KeyF','KeyK','Digit6','Digit7','Digit8','Digit9'].find(code=>
+    !ACTIONS.some(([id])=>get(id)?.includes(code)&&(id!=='full'||code!=='KeyF'))) || '';
+}
+export const fishingKeyLabel=()=>keyName(fishingKeyFor());
 const both = (id) => binds(id).filter(Boolean).map(keyName).join('/');
 // one-line summary used by the title, pause and in-game hint
 export function controlsLine(short = false) {
   const steer = `${keyName(binds('left')[0])}/${keyName(binds('right')[0])}${binds('left')[1] && binds('right')[1] ? ` or ${keyName(binds('left')[1])}/${keyName(binds('right')[1])}` : ''}`;
   const sail = `${keyName(binds('sailUp')[0])}/${keyName(binds('sailDown')[0])}`, fire = `${both('firePort')}/${both('fireStar')}`;
   return short ? `${steer} steer · ${sail} sails · ${fire} broadsides · ${both('anchor')} anchor · drag to look · wheel zoom`
-    : `${steer} steer · ${sail} raise/lower sails · ${fire} fire port/starboard · ${both('anchor')} anchor · F fish when available · H enter anchored hull · ${both('camera')} camera · ${both('sound')} sound · ${both('map')} island map · ${both('jump')} jump (on foot) · hold ${both('sprint')} sprint (on foot) · ${both('crouch')} crouch / slide · drag mouse to orbit · wheel to zoom`;
+    : `${steer} steer · ${sail} raise/lower sails · ${fire} fire port/starboard · ${both('anchor')} anchor · ${fishingKeyLabel()} fish with equipped pole · H enter anchored hull · ${both('camera')} camera · ${both('sound')} sound · ${both('map')} island map · ${both('jump')} jump (on foot) · hold ${both('sprint')} sprint (on foot) · ${both('crouch')} crouch / slide · drag mouse to orbit · wheel to zoom`;
 }
 
 // [mouse binds] mouse buttons (not left) act as keys: a synthetic keydown / keyup with code 'MouseR' etc., so every key handler

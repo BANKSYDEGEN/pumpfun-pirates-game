@@ -27,7 +27,7 @@ function fixture({slots=['board','skin',null,'fish'],hidden=-1,modal=false,chat=
     rosterPanel:null,tavern:null,sideStory:null,islandPirates:null,story:null,on:true,casinoUi:null,treasure:{isOpen:false},ADM:{frozen:false},window:{},document:doc,
     squadHall:null,houses:null,inventory:null,imap:{isOpen:map},isKey:(act,key)=>(act==='weapon'&&key===weapon)||(act==='sailUp'&&key===sail),
     game:{state:'playing'},anyModalOpen:()=>modal,skinPick:picker,sharkPunchPrompt:()=>null,
-    portableRod:{label:()=>slots.includes('fish'),press:()=>counts.fish++},portableContext:()=>true,deckWalk:deck?{surface:{nearHelm:()=>true}}:null,
+    fishingKeyFor:()=>weapon==='KeyF'?'KeyK':'KeyF',confirmedRod:()=>true,portableRod:{label:()=>slots.includes('fish'),press:()=>counts.fish++},portableContext:()=>true,deckWalk:deck?{surface:{nearHelm:()=>true}}:null,
     leaveDeckScope:()=>false,stopDeckWalk:()=>counts.helm++,canoe:null,shipHull:null,onFoot:!firstHelm&&!offshore,zip:null,
     takeHelm:()=>counts.helm++,firstDockHelm:()=>firstHelm,exitDockHelm:()=>counts.exitHelm++,docking:{mode:firstHelm?'docked':'sea'},P:()=>({anchor:offshore}),
     setSail:()=>counts.sail++,enterHull:()=>counts.hull++,
@@ -125,3 +125,5 @@ test('F fishes without stealing E starboard at the offshore helm or H hull; deck
   const shore=fixture({slots:['board',null,null,'fish']});
   shore.emit('KeyE'); shore.emit('KeyF'); assert.equal(shore.counts.board,1); assert.equal(shore.counts.fish,1);
 });
+
+test('Custom F weapon binding cannot steal the manual fishing key',()=>{ const c=fixture({weapon:'KeyF',slots:['board',null,null,'fish']});c.emit('KeyF');assert.equal(c.counts.fish,0);c.emit('KeyK');assert.equal(c.counts.fish,1);});

@@ -1,3 +1,4 @@
+import { confirmedRod, confirmedRodOwned, confirmedCollection } from '../collectionAuthority.js';
 import { chooseFittingArt, confirmFittingArt } from '../musketFittingArt.js';
 import { fittingPanel } from './fittingPanel.js';
 import {captureVoyage} from '../dock/voyageEvents.js';
@@ -201,10 +202,50 @@ async function uncarry(slot, eq) { // [rare-equip] back to your WEAPON STORE pic
     if (!eq[other] && G.restoreStoreWeapons) G.restoreStoreWeapons();
     else G.setCarriedWeapons({ ...cur, [slot]: st[slot] ?? null }, eq[other] ? 'inventory' : 'profile'); } catch {} }
 export function createInventory({ pvp, toast, manualDrop = () => null, treasure = null, nearbyPlayers = () => [] }) {
-  const st = document.createElement('style'); st.textContent = CSS + packStyle + tradeStyle; document.head.appendChild(st);
+  const st = document.createElement('style'); st.textContent = CSS + packStyle + tradeStyle + `
+#inv-panel .iv-rod-card{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto;margin:6px 14px;padding:8px 10px;background:#172a36;border:1px solid #967747;border-radius:9px;color:#ffe4a6}
+#inv-panel .iv-rod-card[hidden]{display:none!important}
+#inv-panel .iv-rod-card small{display:block;color:#e0d2b2;font:12px/1.3 system-ui,sans-serif}
+#inv-panel .iv-rod-card button{max-width:52%;min-height:44px;padding:6px 10px;background:#14222b;color:#ffe4a6;border:1px solid #b19153;border-radius:8px;font:600 13px/1.2 system-ui,sans-serif;cursor:pointer}
+#inv-panel .iv-rod-card button:focus-visible{outline:2px solid #ffe3a0;outline-offset:2px}
+`; document.head.appendChild(st);
   const el = document.createElement('div'); el.id = 'inv-panel'; el.innerHTML = panelHtml();
   document.body.appendChild(el); for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev !== 'keydown' });
   const $ = (s) => el.querySelector(s); let data = { items: [], maps: [], flags: {}, equipped: {} }, mode = 'bag', sel = null, selI = -1, listings = [], busy = false, limits = marketLimits();
+  // Utility ownership lives in the authenticated gear catalog, not the
+  // stackable/giftable item list. Never fabricate a bag item or local equip.
+  const poleCard=document.createElement('section');poleCard.className='iv-rod-card';poleCard.hidden=true;
+  poleCard.innerHTML='<div><strong>Fishing Pole</strong><small role="status"></small></div><button type="button"></button>';
+  $('.iv-grid').before(poleCard);
+  const poleStatus=poleCard.querySelector('small'),poleButton=poleCard.querySelector('button');
+  let poleBusy=false,poleEpoch=0,poleError='';
+  function renderPole(){
+    const fits=mode==='bag'&&(group==='all'||group==='arms')&&(!query||'fishing pole rod'.includes(query.toLowerCase()));
+    poleCard.hidden=!fits||!confirmedRodOwned();
+    if(poleCard.hidden)return;
+    const equipped=confirmedRod();
+    poleStatus.textContent=poleError|| (equipped?'Equipped · ready to fish':'In inventory · equip to fish');
+    poleButton.disabled=poleBusy;poleButton.textContent=poleBusy?'Confirming…':equipped?'Unequip Fishing Pole':'Equip Fishing Pole';
+  }
+  const shopProvider=()=>import('../islandShop.js').then(m=>m.getShopProvider());
+  poleButton.onclick=async()=>{
+    if(poleBusy||!confirmedRodOwned()||!el.classList.contains('on')||mode!=='bag')return;
+    const epoch=poleEpoch,player=who(),id=confirmedRod()?'none':'fishing_pole';
+    poleBusy=true;poleError='';renderPole();
+    try{
+      const provider=await shopProvider();
+      if(epoch!==poleEpoch||player!==who()||!el.classList.contains('on'))return;
+      const receipt=await provider?.equip?.('gear','rod:'+id);
+      if(epoch!==poleEpoch||player!==who())return;
+      if(receipt?.collection?.equipped?.rod!==id||confirmedCollection()?.equipped.rod!==id)
+        poleError='The server did not confirm the change. Try again.';
+    }catch{if(epoch===poleEpoch)poleError='Could not confirm the fishing pole. Try again.';}
+    finally{if(epoch===poleEpoch){poleBusy=false;renderPole();poleButton.focus({preventScroll:true});}}
+  };
+  addEventListener('pfp-shop-sync',renderPole);
+  const invalidatePole=()=>{poleEpoch++;poleBusy=false;poleError='';renderPole();};
+  addEventListener('pfp-acct',invalidatePole);
+  addEventListener('storage',e=>{if(!e.key||/^pfp_(pvp_.*|acct_|session_)/.test(e.key))invalidatePole();});
   function infoOf(key) {
     const info = itemInfo(key); if (info?.kind !== 'parrot') return info;
     const p = (data.parrots || []).find(p => 'par:' + p.id === key) || listings.find(l => l.item === key)?.parrot;
@@ -445,7 +486,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     return slots().find(x=>x.key===sel);
   }
   function render() {
-    loadPrefs();showStatus();
+    loadPrefs();showStatus();renderPole();
     const focus=document.activeElement, within=el.contains?.(focus), active=within?focus.dataset:{};
     const lastTop=$('.iv-grid').scrollTop;
     el.dataset.shopMode = mode;
@@ -856,7 +897,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     menu.addEventListener('pointerdown', (e) => e.stopPropagation()); setTimeout(() => addEventListener('pointerdown', menuClose, { once: true }), 0); }
   function menuClose() { menu?.remove(); menu = null; }
   function open(m='bag'){
-    mode=m;prefFor='';trade.reset();
+    mode=m;prefFor='';trade.reset();poleError='';
     resetFilter();resetAction();loadPrefs();
     if(dataFor&&dataFor!==who()){
       data={items:[],maps:[],flags:{},equipped:{}};listings=[];view=[];order=null;
@@ -865,6 +906,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     if(!el.classList.contains('on'))previousFocus=document.activeElement;
     el.classList.add('on');render();$('.iv-grid').scrollTop=0;
     $('.iv-box').setAttribute('tabindex','-1');$('.iv-box').focus({preventScroll:true});refresh();
+    if(mode==='bag')shopProvider().then(p=>p?.load?.()).then(()=>{if(el.classList.contains('on'))renderPole();}).catch(()=>{});
   }
   function close(){
     trade.closed();picker.close();resetAction();el.classList.remove('on');
@@ -876,10 +918,10 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   window.addEventListener('pfp-parrot-equipped', () => { if (el.classList.contains('on')) refresh(); });
   window.addEventListener('pfp-shop', (e) => { const m = e.detail?.shop; if (m === 'fish' || m === 'antiques' || m === 'market') open(m); });
   // island earnings -> the server (it decides what lands in the bag): a reeled-in fish (server-rolled species), an idol shard / river pearl
-  window.addEventListener('pfp-catch', async () => { const r = await pvp()?.inv?.call('inv_fish'); if (r?.ok) { const i = infoOf(r.item); setTimeout(() => toast(`${itemIconHtml(i, '❔', r.item)} ${i.name.toUpperCase()} · IN YOUR INVENTORY`, 2000), 2600); refresh(); } });
+  window.addEventListener('pfp-catch', async () => { if(!confirmedRod())return; const r = await pvp()?.inv?.call('inv_fish'); if (r?.ok&&confirmedRod()) { const i = infoOf(r.item); setTimeout(() => toast(`${itemIconHtml(i, '❔', r.item)} ${i.name.toUpperCase()} · IN YOUR INVENTORY`, 2000), 2600); refresh(); } });
   // [fish2] the fishing dock's server calls (js/island/areas/fishing2.js): it shows the fish the SERVER put in the bag (its own catch card, no toast here)
-  window.addEventListener('pfp-fish', async (e) => { const d = e.detail || {}; if (!['inv_fish', 'inv_fish_bite', 'inv_fish_land'].includes(d.action)) return d.done?.(null);
-    let r = null; try { r = await pvp()?.inv?.call(d.action, d.body || {}); } catch { r = null; } d.done?.(r || null); if (r?.ok && d.action !== 'inv_fish_bite') refresh(); });
+  window.addEventListener('pfp-fish', async (e) => { const d = e.detail || {}; if (!confirmedRod()||!['inv_fish', 'inv_fish_bite', 'inv_fish_land'].includes(d.action)) return d.done?.(null);
+    let r = null; try { r = await pvp()?.inv?.call(d.action, d.body || {}); } catch { r = null; } d.done?.(confirmedRod()?r||null:null); if (r?.ok && d.action !== 'inv_fish_bite') refresh(); });
   window.addEventListener('pfp-find', async (e) => { let r = null; try { r = await pvp()?.inv?.call('inv_find', e.detail || {}); } catch { r = null; } if (r?.ok) refresh();
     window.dispatchEvent(new CustomEvent('pfp-find-done', { detail: { ...(e.detail || {}), r: r || null } })); });   // [story-missions] read-only echo of the SERVER's answer (quests show the truth: in the bag / found today / not signed in)
   // [ruins] jungle ruin chests: the SERVER rolls the valuable (once per chest per day); idol altar: 21 shards -> Golden Idol

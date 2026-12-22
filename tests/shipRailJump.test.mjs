@@ -50,14 +50,15 @@ test('forecastle bow, stern and moving own ship authorize only real open-deck ed
  assert.ok(shipRailJump(D,{...W,keys:{},joy:{x:0,y:-1,on:true}},world));
 });
 
-test('Square/X alone handles cast/reel; Cross/A still jumps and R3 remains crouch', async()=>{
+test('D-pad Right handles cast/reel; Square/X, Cross/A and R3 keep their actions', async()=>{
  const {padAction,resolve,BTN,padBrand,glyphFor}=await import('../js/gamepad.js');
  for(const [id,key] of [['DualSense','□'],['Xbox Wireless','X'],['Nintendo Pro Controller','Y']]){
    const brand=padBrand(id);
    assert.equal(glyphFor(brand,'X'),key);
    const ctx={fishing:true,fishingActive:true,overboard:true,prompt:[true,true],canCrouch:true};
    assert.equal(resolve(padAction('foot',BTN.A,{},ctx),ctx),'jump');
-   assert.equal(resolve(padAction('foot',BTN.X,{},ctx),ctx),'fish');
+   assert.equal(resolve(padAction('foot',BTN.RIGHT,{},ctx),ctx),'fish');
+   assert.equal(resolve(padAction('foot',BTN.X,{},ctx),ctx),'promptB');
    assert.equal(resolve(padAction('foot',BTN.R3,{},ctx),ctx),'crouch');
    const ashore={...ctx,overboard:false,fishing:false,fishingActive:false};
    assert.equal(resolve(padAction('foot',BTN.X,{},ashore),ashore),'promptB');
@@ -91,4 +92,18 @@ test('deck interaction never steals controller Cross; Triangle keeps the helm or
  assert.equal(resolve(padAction('foot',BTN.Y,{},ctx),ctx),'promptA');
  const climbing={...ctx,deckMotion:false,riding:true};
  assert.equal(resolve(padAction('foot',BTN.Y,{},climbing),climbing),'zipTurn');
+});
+
+test('only a running, aligned approach gets the extended takeoff window through the open rope bay',()=>{
+ const {D,W,world}=fixture();
+ D.mesh.userData.walkInfo.boardingBay={rim:3.04,z:0,half:.54};
+ W.x=1.00;W.speed=8.9;W.jumpQ=true;
+ const J=shipRailJump(D,W,world);assert.ok(J);
+ assert.equal(J.jumpHeight,1.1,'keeps normal opening jump height instead of boosting over a phantom rail');
+ assert.equal(shipRailJump(D,{...W,z:.49},world),null,'adjacent closed rail has old takeoff window');
+ assert.equal(shipRailJump(D,{...W,camYaw:Math.PI*.35},world),null,'diagonal path misses physical opening');
+ assert.equal(shipRailJump(D,{...W,speed:4},world),null,'no early launch when moving too slowly');
+ W.body.y=3.2;assert.equal(J.permits(3.25,0,3.12,0),true,'feet above the open lip can cross without hitting an invisible rail');
+ const solid=shipRailJump(D,W,{...world,blocked:(x)=>x>3.20});
+ assert.equal(solid.permits(3.25,0,3.12,0),false,'real obstacle still blocks an early opening launch');
 });

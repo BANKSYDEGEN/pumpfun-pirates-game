@@ -355,7 +355,7 @@ function render() {
   detail(items.find(x => x.key === view.sel));
   $('.ishop-foot', root).textContent = state.source === 'mock' ? `PREVIEW · mock data, nothing is spent${view.tab === 'skins' ? ' · cosmetic only' : ''}` : `Paid from your Battle Royale Booty${view.tab === 'skins' ? ' · ship skins are cosmetic only' : ''}${state.behind ? ' · some Booty is still syncing' : ''}`;
   if (view.vendor === 'gilly') {
-    $('.ishop-foot', root).textContent = 'Equip a fishing pole to cast into nearby water while stationary. You can still borrow the free dock rod.';
+    $('.ishop-foot', root).textContent = 'Buy the Fishing Pole here, then equip or unequip it in Inventory. A pole is required even on Gill’s fishing pier.';
   }
   if (skinMod && view.tab === 'skins') try { skinMod.previewCards(grid, sortShipSkins(SKIN_ITEMS).map(i => ({ id: i.id, skin: skinMod.pvpSkin(i.id) })), {}, { pvp: true }); } catch {}
 }
@@ -434,14 +434,15 @@ function detail(x) {
   const btn = x.it.slot==='scuba'&&s.owned?'<button type="button" class="ishop-act ghost" disabled>AUTO WORN IN WATER</button>':{ equipped: '<button type="button" class="ishop-act ghost" disabled>EQUIPPED ✓</button>', owned: '<button type="button" class="ishop-act big" data-a="equip">EQUIP</button>',
     locked: `<button type="button" class="ishop-act" disabled>${x.it.grant === 'prestige' ? 'PRESTIGE TO UNLOCK · FREE' : 'REACH THE GOAL FIRST'}</button>`, poor: `<button type="button" class="ishop-act" disabled>NEED ${fmtGold(x.it.price - state.gold)} MORE</button>`,
     buy: `<button type="button" class="ishop-act big" data-a="buy">BUY · ${fmtGold(x.it.price)}</button>`, soon: '<button type="button" class="ishop-act" disabled>COMING SOON</button>', found: '<button type="button" class="ishop-act" disabled>FOUND IN TREASURE CHESTS ONLY</button>', needbuy: `<button type="button" class="ishop-act" data-a="goto">🔒 BUY IN ${VENDORS[gearStoreForSlot(x.it.base || x.it.slot)].name}</button>` }[s.k];
+  const utilityText=x.it.slot==='rod'&&x.it.id==='fishing_pole'&&s.owned;
   d.insertAdjacentHTML('beforeend', `<div class="ishop-info"><h4>${esc(displayName(x.name))}</h4>
     <div class="ishop-pr">${x.it.price ? fmtGold(x.it.price) : 'FREE'}${s.owned ? ' · <b>OWNED</b>' : ''}${s.k === 'soon' ? ' · <b>COMING SOON</b>' : ''}</div>
     ${s.k === 'soon' ? '<div class="ishop-gl">Goes on sale when it shows on your pirate.</div>' : ''}
     ${s.g ? `<div class="ishop-gl">${x.it.grant === 'prestige' ? (s.g.done ? '<b>UNLOCKED · FREE</b>: your prestige reward' : `Prestige reward · <b>FREE</b> at <b>${esc(goalLine(x, s.g))}</b>`) : s.g.done ? (s.owned ? 'Goal reached' : 'Goal reached: you can buy it') : s.g.nostats ? `Goal unlocks buying · <b>${esc(s.g.rows.map(r => r.fmt === 'prestige' ? `PRESTIGE ${r.need}` : r.fmt === 'kd' ? `K/D ${r.need}` : `${r.need.toLocaleString('en-US')} ${r.label}`).join(' + '))}</b>` : `Goal unlocks buying · <b>${esc(goalLine(x, s.g))}</b>`}${s.g.proposed ? ' <em class="ishop-prop">proposed goal</em>' : ''}</div>${rows}` : ''}
     ${x.kind === 'skin' && x.key === 'commodore' && !s.owned && s.k !== 'equipped' ? '<div class="ishop-gl"><b>Harbor only.</b> Land the final hit on the Commodore. Assists and Storm Hunt do not count.</div>' : ''}
     ${x.it.use === 'once' && s.k !== 'soon' ? `<div class="ishop-gl">One use: marks ${esc(x.it.dig)} on your island map</div>` : ''}
-    ${btn}</div>`);
-  if (view.tab === 'wardrobe' && s.k === 'equipped' && x.kind === 'gear' && x.it.slot!=='scuba') { const off = itemsFor().find(y => y.it.slot === x.it.slot && y.it.price === 0 && y.it.free && y.key !== x.key);   // [v6-store-clothes] take it off = the slot's free default
+    ${utilityText?'<button type="button" class="ishop-act ghost" disabled>MANAGE IN INVENTORY</button>':btn}</div>`);
+  if (x.it.slot!=='rod'&&view.tab === 'wardrobe' && s.k === 'equipped' && x.kind === 'gear' && x.it.slot!=='scuba') { const off = itemsFor().find(y => y.it.slot === x.it.slot && y.it.price === 0 && y.it.free && y.key !== x.key);   // [v6-store-clothes] take it off = the slot's free default
     if (off) { const b = document.createElement('button'); b.type = 'button'; b.className = 'ishop-act ghost'; b.textContent = 'TAKE OFF'; b.onclick = () => doEquip(off); $('.ishop-info', d)?.append(b); } }
   const a = $('[data-a]', d); if (a) a.onclick = () => a.dataset.a === 'goto' ? openShop({ vendor: gearStoreForSlot(x.it.base), tab: 'gear', slot: x.it.base, item: `${x.it.base}:${x.it.id}` }) : a.dataset.a === 'buy' ? confirmBuy(x) : doEquip(x);
   { const bar = $('.ishop-actbar', root), main = $('.ishop-info > .ishop-act', d); bar.innerHTML = ''; // [Emerly] phones: the same EQUIP / BUY button pinned under the detail, always on screen (CSS shows it on phones only)
@@ -454,7 +455,7 @@ function detail(x) {
   if (x.kind === 'gear' && x.it.levels) $('.ishop-pr', d)?.insertAdjacentHTML('afterend', `<div class="ishop-gl"><i class="ishop-rar r-common">LV 1 · COMMON</i>${x.it.findOnly ? 'Find the base model in <b>treasure chests</b>.' : 'Sold at <b>LV 1</b>.'} A legendary treasure map can yield a unique <b>LV 16 collectible relic</b>; ordinary upgraded guns keep their own appearance. Upgrade in your <b>INVENTORY</b> with Booty and musket parts. Rarity rises every 5 levels. ${MUSK_BANDS}.</div>`); // [musket-levels]
   if (x.kind === 'gear' && x.it.id === 'scuba_kit' && x.it.slot === 'scuba') {
     $('.ishop-pr', d)?.insertAdjacentHTML('afterend', '<div class="ishop-gl"><b>Diving outfit</b> · automatically worn in water by you and your crew when owned. Up to 2 minutes of underwater air for the captain. Surface to refill.</div>');
-  } else if (x.it.slot==='rod') { if(x.it.id==='fishing_pole') $('.ishop-pr', d)?.insertAdjacentHTML('afterend','<div class="ishop-gl">Equip to fish from shore, a stationary canoe or an anchored ship. Cast into visible water; reel in when a fish bites.</div>'); }
+  } else if (x.it.slot==='rod') { if(x.it.id==='fishing_pole') $('.ishop-pr', d)?.insertAdjacentHTML('afterend','<div class="ishop-gl">Equip this pole in Inventory to fish from shore, a stationary canoe or an anchored ship. Cast into visible water; reel in when a fish bites.</div>'); }
   if (x.it.crew) { // [Timothy] CREW SHOP
     $('.ishop-pr', d)?.insertAdjacentHTML('afterend', `<div class="ishop-gl">For your <b>whole crew</b> · deck crew, gunners + the crew ashore. Your own pirate is not changed.${VENDORS.crew.dress ? ' Free in the CREW ROOM for any gear you own.' : x.it.price ? '' : ' Part of the free crew uniform.'}</div><div class="ishop-gl">Crew now wear: <b>${esc((CREW_ITEMS.find(i => i.slot === 'crewhat' && i.id === eqGear('crewhat')) || {}).label || '')}</b> + <b>${esc((CREW_ITEMS.find(i => i.slot === 'crewoutfit' && i.id === eqGear('crewoutfit')) || {}).label || '')}</b></div>`); }
   if (x.kind === 'gear' && x.it.maleOnly) $('.ishop-pr', d)?.insertAdjacentHTML('afterend', `<div class="ishop-gl">Male pirates only${getLocalGear().body ? ' · <b>not shown on your female pirate</b>' : ''}</div>`); // [Raul shop2 fixes]
@@ -507,6 +508,7 @@ function confirmBuy(x) {
 }
 const hideConfirm = () => $('.ishop-confirm', root).classList.add('hidden');
 async function doEquip(x) {
+  if(x.it?.slot==='rod'){toast('Equip or unequip your fishing pole in Inventory.');return;}
   const before=state; state = await provider.equip(x.kind, x.it?.winter ? 'hat:none' : x.key) || before;
   if ((x.it?.collection || collectionItem(before.collection?.equipped?.[x.it?.slot])) && state.collection?.equipped?.[x.it.slot]!==x.it.id){toast('The server did not confirm that outfit.');render();return;}
   if (x.it?.slot === 'hat' && !x.it.collection) chooseHat(x.it.id);

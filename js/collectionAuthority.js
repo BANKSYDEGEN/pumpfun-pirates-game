@@ -97,7 +97,7 @@ export const collectionTrimFromWire=w=>typeof w==='string'&&/^[1-3]$/.test(w)?['
 
 function validPortableConfig(v){
  const z=['ocean','shoreline','lagoon','lake','river','cove','ship_deck','canoe'],p=['shore','dock','ship_deck','canoe'];
- if(v?.version!==1||v.sku!==ROD_ROW.canonical||v.slot!=='rod'||!Number.isSafeInteger(v.price)||v.price<1||!v.requiresOwnedAndEquipped||!v.dockBorrowedRodUnchanged||!Array.isArray(v.modes)||!v.modes.includes('pole')||!Array.isArray(v.allowedZones)||!z.every(x=>v.allowedZones.includes(x))||!Array.isArray(v.allowedPlatforms)||!p.every(x=>v.allowedPlatforms.includes(x)))return null;
+ if(v?.version!==1||v.sku!==ROD_ROW.canonical||v.slot!=='rod'||!Number.isSafeInteger(v.price)||v.price<1||!v.requiresOwnedAndEquipped||typeof v.dockBorrowedRodUnchanged!=='boolean'||!Array.isArray(v.modes)||!v.modes.includes('pole')||!Array.isArray(v.allowedZones)||!z.every(x=>v.allowedZones.includes(x))||!Array.isArray(v.allowedPlatforms)||!p.every(x=>v.allowedPlatforms.includes(x)))return null;
  if(v.maxCastRangeM!==18||v.minCastRangeM!==1.5||v.maxPlatformSpeedMps!==.35||v.maxElevationAboveWaterM!==14||v.minElevationAboveWaterM!==-.35||v.ticketMinMs!==1200||v.ticketTtlMs!==30000)return null;
  return {...v};
 }

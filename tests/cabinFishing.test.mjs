@@ -63,5 +63,6 @@ test('real prompt, controller and keyboard routes share the same context guard',
  assert.match(src,/const canFishPole=\(\)=>[^\n]*portableContext\(\)/);
  assert.match(src,/const pole=portableRod\?\.label\(\)&&portableContext\(\)/);
  assert.equal(padAction('foot',BTN.X,{}, {fishing:false,fishingActive:false}),'promptB|weapon');
- assert.equal(padAction('foot',BTN.X,{}, {fishing:true}),'fish');
+ assert.equal(padAction('foot',BTN.X,{}, {fishing:true}),'promptB|weapon');
+ assert.equal(padAction('foot',BTN.RIGHT,{}, {fishing:true}),'fish');
 });

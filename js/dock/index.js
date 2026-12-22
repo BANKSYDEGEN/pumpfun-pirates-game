@@ -13,7 +13,7 @@ import { ON_PORTAL } from '../config.js';
 import { tidalWeight } from '../ocean.js';
 import { createPortableFishing } from './portableFishing.js';
 import { createPortableFishingHud, portableFishingPromptVisible } from './portableFishingHud.js';
-import { confirmedRod, confirmedRodOwned } from '../collectionAuthority.js';
+import { confirmedRod } from '../collectionAuthority.js';
 import {createDeepTreasure, diveTelemetry} from './deepTreasure.js';
 import { createScubaOxygen, scubaExposure } from './scubaOxygen.js';
 import { confirmedScuba, confirmedScubaOwned, confirmedCollectionOwner, confirmedCollection, auraPreference, auraProof, rememberSignedAura } from '../collectionAuthority.js';
@@ -62,7 +62,7 @@ import { createPetFollower } from '../onfoot/pets.js';
 // Disabled Pilly must not even load / parse its renderer module. No peer path creates it.
 const { createPilly, createPillyState } = PILLY_ENABLED ? await import('../onfoot/pilly.js') : {};
 // // [Raul items redo 2] your cat / monkey / chimp / gorilla follows you ashore
-import { binds, keyName, isKey, anyModalOpen } from '../keybinds.js';
+import { binds, keyName, isKey, anyModalOpen, fishingKeyFor, fishingKeyLabel } from '../keybinds.js';
 import { createIslandMap } from '../islandMap.js';
 import { createTreasure } from './treasure.js';
 import { createDigVisual } from './digVisual.js';
@@ -111,7 +111,7 @@ const CSS = `
 @media (max-width:600px){#dk-islesafe{top:calc(var(--safe-t,0px) + 112px);font-size:18px}}
 #dk-acts{position:fixed;left:50%;bottom:calc(var(--safe-b,0px) + 168px);transform:translateX(-50%);z-index:8;display:none;gap:10px;align-items:center;pointer-events:none}
 #dk-acts button[hidden]{display:none!important}
-#dk-acts button[data-cast-icon]{min-width:44px;min-height:44px;display:grid;place-items:center}
+#dk-acts button[data-cast-icon]{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:4px}
 #dk-acts button[data-cast-icon] svg{width:19px;height:19px;display:block}
 #dk-free-depth{position:fixed;top:calc(var(--safe-t,0px) + 66px);left:50%;transform:translateX(-50%);z-index:8;
  pointer-events:none;border:1px solid #7dd3db;border-radius:20px;background:#102b36ea;color:#ddf7f5;
@@ -989,9 +989,9 @@ export async function createDock(ctx) {
     if(q===1)b.position.y=y+(s.phase==='bite'?-.22-.10*Math.sin(s.age*25):s.phase==='fight'?-.07+.14*Math.sin(s.age*12):.12+.05*Math.sin(s.age*3));
     const a=v.line.geometry.attributes.position;a.setXYZ(0,tip.x,tip.y,tip.z);a.setXYZ(1,b.position.x,b.position.y,b.position.z);a.needsUpdate=true;v.line.geometry.computeBoundingSphere();
   }
-  const portableHud=()=>fishingHud ||= createPortableFishingHud({press:()=>portableRod?.press(),key:()=>padActive()?padGlyph('X'):touch?'TAP':'F'});
+  const portableHud=()=>fishingHud ||= createPortableFishingHud({press:()=>portableRod?.press(),key:()=>padActive()?'▶':touch?'TAP':fishingKeyLabel()});
   function portableSignal(name){ctx.sfx?.fish?.(name);if(name==='bite')padRumble(.6,.5,210);else if(name==='strain'||name==='snap')padRumble(.3,.6,160);else if(name==='reel'||name==='hook')padRumble(.25,.1,60);}
-  const portable=()=>portableRod ||= createPortableFishing({context:portableContext,eligible:confirmedRod,owned:confirmedRodOwned,equip:async()=>{const provider=(await import('../islandShop.js')).getShopProvider();await provider?.equip?.('gear','rod:fishing_pole');return confirmedRod();},ready:()=>{if(battle?.stance)battle.setStance(0,true);return !battle?.stance;},getIdentity:()=>{const id=ctx.pvp?.()?.myId;return typeof id==='function'?id():id;},toast,onCast:showPortableVisual,onClear:clearPortableVisual,onFrame:s=>{fishingFrame=s;portableHud().show(s);updatePortableVisual(s);},onSignal:portableSignal,onCatch:c=>{portableHud().catch(c);ctx.sfx?.fish?.('catch',Math.max(0,['common','uncommon','rare','epic','legendary'].indexOf(c.rarity)));padRumble(.35,.22,150);}});
+  const portable=()=>portableRod ||= createPortableFishing({context:portableContext,eligible:confirmedRod,ready:()=>{if(battle?.stance)battle.setStance(0,true);return !battle?.stance;},getIdentity:()=>{const id=ctx.pvp?.()?.myId;return typeof id==='function'?id():id;},toast,onCast:showPortableVisual,onClear:clearPortableVisual,onFrame:s=>{fishingFrame=s;portableHud().show(s);updatePortableVisual(s);},onSignal:portableSignal,onCatch:c=>{portableHud().catch(c);ctx.sfx?.fish?.('catch',Math.max(0,['common','uncommon','rare','epic','legendary'].indexOf(c.rarity)));padRumble(.35,.22,150);}});
   const castIcon = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 16 4c2-2 5-1 5 2v9m0 0v3a3 3 0 0 1-6 0v-2m0 0-2 2m2-2 2 2M3 21l3-2"/></svg>';
   function setActs(a, b, c = null, d = null) {
     // Keep Surface / Dive and boarding actions intact. The third prompt is
@@ -1007,7 +1007,7 @@ export async function createDock(ctx) {
       const {me,toFoot}=poleContext;
       const quiet=portableRod.phase==='idle'&&me.platform==='dock'&&
         gillyCastingPierContains(...toFoot(me.x,me.z),LAGOON_DOCK);
-      const rod={label,key:'F',tag:'portableFish',quietCast:quiet?'pole':null,pad:'X',primary:!a||portableRod.phase!=='idle',fn:()=>portableRod.press()};
+      const rod={label,key:fishingKeyLabel(),tag:'portableFish',quietCast:quiet?'pole':null,pad:'▶',primary:!a||portableRod.phase!=='idle',fn:()=>portableRod.press()};
       // Never promote a fishing action to the E interaction slot's key. Keep
       // deck/helm/door actions intact even while the dedicated reel HUD is visible.
       if(!a)a=rod;
@@ -1035,7 +1035,7 @@ export async function createDock(ctx) {
       btn.hidden = !s; if (!s) { btn.innerHTML = ''; btn.disabled = false; btn.classList.remove('primary'); continue; } // [v350 t1838u] clear stale LEAVE HULL / OPEN STORAGE text when mid-room
       const showKbd = !(pd && s.noPadHint) && (s.key || (pd && s.fn)) && (!touch || pd);
       const kbd = !showKbd ? '' : `<kbd>${s.key && !pd ? s.key : promptKey(s.key || 'E', i, s.pad || (s.label === 'ENTER HULL' ? 'A' : null))}</kbd>`; // [v349] ENTER HULL → ✕ / A on pad
-      btn.innerHTML = icon ? castIcon : kbd + (pd && s.padLabel ? s.padLabel : s.label); btn.disabled = !!s.disabled; btn.classList.toggle('primary', !!s.primary);
+      btn.innerHTML = icon ? kbd + castIcon : kbd + (pd && s.padLabel ? s.padLabel : s.label); btn.disabled = !!s.disabled; btn.classList.toggle('primary', !!s.primary);
     }
     placeActs();
   }
@@ -1069,7 +1069,7 @@ export async function createDock(ctx) {
     const allTop = Math.min(H, ...ctrls.map(c => c.top)); tryAt({ right: `${Math.max(sr + 22, stanceR)}px`, bottom: `${H - allTop + pad}px` });
   }
   if (touch) { addEventListener('resize', () => requestAnimationFrame(placeActs)); setInterval(placeActs, 600); } // controls come and go (battle areas, chat)
-  const press = (s) => { if (!story?.showing?.() && s && !s.disabled) s.fn(); };
+  const press = (s) => { if (!story?.showing?.() && s && !s.disabled && (s.tag!=='dockFish'&&s.tag!=='portableFish'||confirmedRod())) s.fn(); };
   for (const [i,btn] of buttons.entries()) btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press([actA,actB,actC,actD][i]); });
   const chatter = createCrewChatter(), crewStatus = el('div', 'dk-crew-status');
   crewStatus.setAttribute('role', 'status'); crewStatus.setAttribute('aria-live', 'polite'); crewStatus.setAttribute('aria-atomic', 'true');
@@ -1196,8 +1196,8 @@ export async function createDock(ctx) {
     onPadMode(() => { uiSig = ''; setActs(actA, actB, actC, actD); if (battle) battle.padHud?.(); });
     const inCanoe = () => on && canoe?.mode === 'canoe'; // [v314] the canoe paddles on the walker stick + looks on the right stick
     const fishOnly=a=>a?.tag==='portableFish'||a?.tag==='dockFish';
-    const dockFish=()=>[actA,actB,actC,actD].find(a=>a?.tag==='dockFish'&&!a.disabled);
-    const canFishPole=()=>!deckWalk?.scope&&!!portableRod?.label()&&!!portableContext();
+    const dockFish=()=>confirmedRod()&&[actA,actB,actC,actD].find(a=>a?.tag==='dockFish'&&!a.disabled);
+    const canFishPole=()=>confirmedRod()&&!deckWalk?.scope&&!!portableRod?.label()&&!!portableContext();
     const padPrompt=(a)=>!!(a&&!a.disabled&&a.fn&&!fishOnly(a));
     registerPadDock({ on: () => on, onFoot: () => on && (onFoot || !!deckWalk || inCanoe()),
       overboard:()=>!!deckWalk?.dockJumpReady||canJumpOffRopeTop(deckWalk,walker.w),
@@ -1653,9 +1653,9 @@ export async function createDock(ctx) {
   // [fish2] + your pirate for the fishing dock (js/island/areas/fishing2.js): where you stand / face in the foot frame, turn you, a body pose, its sounds
   const FOOT_YAW = (() => { const a = layout.footToHarbor(0, 0), b = layout.footToHarbor(1, 0); return Math.atan2(-(b[1] - a[1]), b[0] - a[0]); })();
   const areaFish = { me: () => (onFoot ? { y: walker.w.y, grounded: !walker.w.air && !walker.w.swim && !walker.w.ride, yaw: walker.w.yaw - FOOT_YAW,
-    fishAllowed: !walker.w.swim && !walker.w.air && !walker.w.ride && !houses?.inHouse && !shipHull?.inHull && !(battle.me.down > 0) } : null), face(yaw) { if (onFoot && Number.isFinite(yaw)) walker.w.yaw = yaw + FOOT_YAW; },
+    fishAllowed: confirmedRod()&&!anyModalOpen()&&!walker.w.swim && !walker.w.air && !walker.w.ride && !houses?.inHouse && !shipHull?.inHull && !(battle.me.down > 0) } : null), face(yaw) { if (onFoot && Number.isFinite(yaw)) walker.w.yaw = yaw + FOOT_YAW; },
     camYaw: () => walker.w.camYaw - FOOT_YAW, emote(e) { if (!onFoot) return; if (e < 0) { const m = pirate.object.userData.emote; if (m) m.live = false; } else pirate.emote?.(e); }, sfx: (k, a) => ctx.sfx?.fish?.(k, a),
-    rumble: (w, s, ms) => padRumble(w, s, ms), key: () => (padActive() ? padGlyph('X') : touch ? 'TAP' : 'F') }; // [fish2] the reel bar says the button you use
+    rumble: (w, s, ms) => padRumble(w, s, ms), key: () => (padActive() ? '▶' : touch ? 'TAP' : fishingKeyLabel()) }; // [fish2] the reel bar says the button you use
   const areaApi = { ...areaFish, toast: (m, ms) => toast(m, ms), teleport(fx, fz, yaw) { const [x, z] = layout.footToHarbor(fx, fz), w = walker.w; w.x = x; w.z = z; if (yaw !== undefined) { w.yaw = yaw; w.camYaw = yaw; } w.y = world.ground(x, z); walker.snapCam?.(); },
     findReceiptIdentity:()=>ctx.pvp?.()?.myId??null,
     async claimGrottoPearl() {
@@ -1682,6 +1682,7 @@ export async function createDock(ctx) {
     }).catch(e => { console.warn('[casino] ui failed', e); const why = String((e && e.message) || e || '').replace(/[<>&]/g, '').slice(0, 70); toast('THE CASINO IS CLOSED RIGHT NOW' + (why ? '<br><small>' + why + '</small>' : ''), 3600); });
   }
   function interact(q) {
+    if (q.src?.id==='lagoon_fish'&&!confirmedRod())return;
     if (walker.freeSwim.active) return;
     const pv = ctx.pvp(), t = game.t;
     if ((q.id === JUNGLE_CHEST_ID || q.src?.id === JUNGLE_CHEST_ID) && !jungleRun.canOpen(t)) { toast(JUNGLE_LOCK_NOTE,3200); return; }
@@ -1772,8 +1773,8 @@ export async function createDock(ctx) {
       }
     }
     if((e.code==='KeyF'||e.code==='KeyR')&&sharkPunchPrompt()){if(!e.repeat)defendShark();e.preventDefault();e.stopImmediatePropagation();return;}
-    if(e.code==='KeyF'&&!anyModalOpen()&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&
-       e.target?.tagName!=='TEXTAREA'&&!e.target?.isContentEditable&&!e.target?.closest?.('[role="textbox"]')&&
+    if(e.code===fishingKeyFor()&&confirmedRod()&&!anyModalOpen()&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&
+       !['INPUT','TEXTAREA','SELECT'].includes(e.target?.tagName)&&!e.target?.isContentEditable&&!e.target?.closest?.('[role="textbox"]')&&
        !document.documentElement.classList.contains('pfp-chat-open')){
       const legacy=[actA,actB,actC,actD].find(a=>a?.tag==='dockFish'&&!a.disabled);
       const pole=portableRod?.label()&&portableContext();
@@ -1799,7 +1800,7 @@ export async function createDock(ctx) {
       }
       if(deckWalk.cancelLadder&&!deckWalk.cancelLadder.controlled&&walker.w.ride&&['KeyV','KeyS','ArrowDown'].includes(e.code)){if(!e.repeat)reverseDeckLadder();used=true;}
       else if(e.repeat&&(e.code==='KeyE'||e.code==='KeyQ'||e.code==='KeyH'))used=true;
-      else if(e.code==='KeyE'){if(actA?.tag!=='portableFish')press(actA);used=true;}
+      else if(e.code==='KeyE'){if(actA?.tag!=='portableFish'&&actA?.tag!=='dockFish')press(actA);used=true;}
       else if(e.code==='KeyQ'){
         if(!leaveDeckScope()){
           if(actB?.key==='Q')press(actB);
@@ -1907,7 +1908,7 @@ export async function createDock(ctx) {
     }
     tickPiratesOnFoot(dt);
     // prompts
-    if(confirmedRodOwned()||portableRod)portable().tick();
+    if(confirmedRod()||portableRod)portable().tick();
     if (!onFoot) showFreeSwim(false);
     if(deckWalk){
       if(deckWalk.visit){
@@ -2052,12 +2053,12 @@ export async function createDock(ctx) {
         if (!best&&!battle.me.down) best=ctf?.prompt()||null;
         if (!best) { const mb = moveBerthNear(W); if (mb) best = { label: `MOVE SHIP HERE · ${berthLabel(mb)}`, pad: 'A', fn: () => moveShipTo(mb) }; }   // [berth-move]
         if (!best) {
-          const q = nearestHarborPrompt(W, layout.interact, world.footInteract, zip?.spots);
+          const q = nearestHarborPrompt(W, layout.interact, world.footInteract, zip?.spots, confirmedRod());
           if (q && !(world.tavernRoot && q.kind === 'tavern')) {
             const label=(q.src?.area&&world.foot.areas?.label(q.src))||treasure.label(q)||q.label;
             const nativeFish=q.src?.id==='lagoon_fish';
             const quiet=nativeFish&&['CAST YOUR LINE','CAST AGAIN'].includes(label);
-            best={label,quietCast:quiet?'dock':null,...(nativeFish?{tag:'dockFish',key:'F',pad:'X'}:{}),fn:()=>interact(q)};
+            best={label,quietCast:quiet?'dock':null,...(nativeFish?{tag:'dockFish',key:fishingKeyLabel(),pad:'▶'}:{}),fn:()=>interact(q)};
           }
         }
         if (!best && lootBags?.on) { const lp = lootBags.prompts({ onFoot: true, W }); if (lp) best = { label: lp.label, primary: true, key: 'E', fn: () => lootBags.act() }; }
@@ -2497,13 +2498,13 @@ export async function createDock(ctx) {
 
 // Read the live lists directly. Quest steps and zipline spots change while
 // walking, and a snapshot or a cached nearest object would go stale.
-function nearestHarborPrompt(W, dock, foot, spots) {
+function nearestHarborPrompt(W, dock, foot, spots, hasRod) {
   let winner = null, bestDistance = 1e9;
   for (let i = 0; i < 3; i++) {
     const list = i === 0 ? dock : i === 1 ? foot : spots;
     if (!list) continue;
     for (const q of list) {
-      if (q.used || q.src?.hidden?.() || (q.src?.id === 'lagoon_grotto' &&
+      if (q.used || (!hasRod&&q.src?.id==='lagoon_fish') || q.src?.hidden?.() || (q.src?.id === 'lagoon_grotto' &&
           Number.isFinite(q.src.yReach) && Math.abs(W.y - q.src.y) > q.src.yReach)) continue;
       const r = q.r || 3, dx = q.x - W.x, dz = q.z - W.z;
       if (Math.abs(dx) >= r || Math.abs(dz) >= r) continue;

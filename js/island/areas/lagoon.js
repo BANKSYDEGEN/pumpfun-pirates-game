@@ -1,3 +1,4 @@
+import { confirmedRod } from '../../collectionAuthority.js';
 import { LANDING_ON, LANDING_Y, VENDOR, LADDER, FISH_PATHS } from './gillySite.js';
 import { registerFishery, buildFishery } from './gillyLanding.js';
 // [island-rework] AREA 4: FRESHWATER LAGOON (central lake under the falls). Plan: docs/island_rework/PLAN.md §1.4
@@ -170,21 +171,23 @@ export default {
   },
   label(q, b) { if (q.id === 'lagoon_fish' && FISH2) return b?.fishing?.label() || 'GETTING THE ROD…'; if (q.id === 'lagoon_fish') return st.mode === 'bite' ? 'REEL IN!' : st.mode === 'wait' ? 'WAIT FOR THE BITE…' : st.mode === 'land' ? 'LANDING IT…' : 'CAST YOUR LINE'; if (q.id === 'lagoon_grotto') return grottoInFlight?'CHECKING THE CHEST…':grottoOpened()?'GROTTO CHEST · OPENED TODAY':'OPEN THE GROTTO CHEST'; return null; },
   activate(q, t, api, b) {
-    if (q.id === 'lagoon_fish') return FISH2 ? (b?.fishing?.press(t) ?? null) : fish(t, api);
+    if (q.id === 'lagoon_fish') return confirmedRod()&&api?.me?.()?.fishAllowed ? (FISH2 ? (b?.fishing?.press(t) ?? null) : fish(t, api)) : null;
     if (q.id === 'lagoon_gilly_shop') {
       return Promise.resolve(globalThis.openShop?.({vendor:'gilly',tab:'gear',slot:'scuba',item:'scuba:scuba_kit',from:'island'}))
         .then(ok=>ok?null:'GILLY’S SHOP IS UNAVAILABLE<br><small>Check your connection and try again</small>');
     }
     if (q.id === 'lagoon_gill') { const s = store.get(), j = s.fish || {}, n = Object.keys(j).length, big = Object.entries(j).sort((a, b) => b[1].cm - a[1].cm)[0], pearls = (s.pearls || []).length;
-      return `GRANDPA GILL<br><small>"${n ? 'Not bad, young pirate!' : 'The gear is inside. Head down the pier to cast your line!'}"<br>FISH JOURNAL ${n}/${FISH.length} · RIVER PEARLS ${pearls}/${PEARLS.length}${big ? `<br>biggest: ${FISH.find(f => f[0] === big[0])[1]} ${big[1].cm} cm` : ''}<br>${AREA_GOLD_ON ? '' : 'the fish market opens soon'}</small>`; }
+      return `GRANDPA GILL<br><small>"${n ? 'Not bad, young pirate!' : 'Get a pole at my shop and equip it in Inventory before casting!'}"<br>FISH JOURNAL ${n}/${FISH.length} · RIVER PEARLS ${pearls}/${PEARLS.length}${big ? `<br>biggest: ${FISH.find(f => f[0] === big[0])[1]} ${big[1].cm} cm` : ''}<br>${AREA_GOLD_ON ? '' : 'the fish market opens soon'}</small>`; }
     if (q.id === 'lagoon_grotto') return claimGrottoPearl(api,b,t);
     return null;
   },
   onPlayer(p, t, api, b) { syncGrottoReceipt(api,b); if (FISH2) { const me = api?.me?.(); b?.fishing?.player(me ? { ...me, x: p[0], z: p[1] } : null, api); return; }
-    if (st.mode !== 'idle' && Math.hypot(p[0] - DOCK.x, p[1] - DOCK.z1) > 6) { st.token++; st.mode = 'idle'; if (st.bob) st.bob.visible = false; } },
+    if (st.mode !== 'idle' && (!api?.me?.()?.fishAllowed || Math.hypot(p[0] - DOCK.x, p[1] - DOCK.z1) > 6)) cancelOldCast(); },
 };
 let _now = 0;
+function cancelOldCast(){st.token++;st.mode='idle';if(st.bob)st.bob.visible=false;if(st.ring)st.ring.material.opacity=0;}
 function fishTick(t) { _now = t; const b = st.bob; if (!b) return;
+  if(!confirmedRod()&&st.mode!=='idle')cancelOldCast();
   if (st.mode === 'idle') { b.visible = false; return; }
   b.visible = true; const u = t - st.t0, x = DOCK.x + Math.sin(st.t0 * 3.1) * 2.5, z = DOCK.z1 - 7 - Math.cos(st.t0 * 1.7) * 2, fly = Math.min(1, u / 0.7);
   b.position.set(DOCK.x + (x - DOCK.x) * fly, LAKE.y + 0.05 + Math.sin(fly * Math.PI) * 3 + (st.mode === 'bite' ? -0.18 - 0.1 * Math.sin(t * 30) : 0.04 * Math.sin(t * 2.4)), DOCK.z1 + (z - DOCK.z1) * fly);

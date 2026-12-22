@@ -27,7 +27,7 @@ export function findPortableCast(me, {water,ground,blocked,toFoot,zone}){
 }
 // Same skill rules as the legacy dock, but a portable cast always requires a
 // signed pole-mode ticket. No fallback to the old catch endpoint.
-export function createPortableFishing({context,request=requestFishing,toast=()=>{},now=()=>performance.now(),random=Math.random,onCast=()=>{},onClear=()=>{},onFrame=()=>{},onSignal=()=>{},onCatch=()=>{},eligible=()=>false,owned=eligible,equip=async()=>false,ready=()=>true,getIdentity=()=>null}){
+export function createPortableFishing({context,request=requestFishing,toast=()=>{},now=()=>performance.now(),random=Math.random,onCast=()=>{},onClear=()=>{},onFrame=()=>{},onSignal=()=>{},onCatch=()=>{},eligible=()=>false,ready=()=>true,getIdentity=()=>null}){
   let phase='idle',seq=0,lastScan=-Infinity,preview=null,active=null,ticket=null,started=0,biteAt=0,identity=null,cooldown=0,fight=null,tier=null,lastFrame=0,feedback='',feedbackUntil=0,phaseAt=0;
   const reset=()=>{seq++;phase='idle';ticket=null;active=null;identity=null;fight=null;tier=null;feedback='';onClear();};
   function validActive(me){
@@ -38,7 +38,7 @@ export function createPortableFishing({context,request=requestFishing,toast=()=>
   function lose(message){onSignal('snap');reset();toast(message,2300);}
   function tick(){
     const n=now(),c=context();
-    if(!c||(phase!=='idle'&&phase!=='equipping'&&!validActive(c.me))){
+    if(!c||(phase!=='idle'&&!validActive(c.me))){
       if(phase!=='idle')reset();
       preview=null;return;
     }
@@ -48,8 +48,8 @@ export function createPortableFishing({context,request=requestFishing,toast=()=>
       if(n/1000-fight.t0>FIGHT_S||n-started>=28000){lose('THE FISH SHOOK THE HOOK');return;}
       stepReel(fight,n/1000,Math.max(0,(n-lastFrame)/1000));lastFrame=n;
     }
-    if(phase!=='idle'&&phase!=='equipping')frame(n);
-    if(!owned()){preview=null;return;}
+    if(phase!=='idle')frame(n);
+    if(!eligible()){preview=null;return;}
     if(phase==='idle'&&n-lastScan>=(preview?300:650)){lastScan=n;preview=findPortableCast(c.me,c);}
   }
   async function land(){
@@ -59,7 +59,7 @@ export function createPortableFishing({context,request=requestFishing,toast=()=>
     setPhase('landing',n);frame(n);onSignal('landing');const serial=seq,cast=active.cast,landTicket=ticket;ticket=null;
     const reply=await request('inv_fish_land',{mode:'pole',ticket:landTicket,cast:{zone:cast.zone,platform:cast.platform,sessionId:cast.sessionId}});
     if(seq!==serial||phase!=='landing')return;
-    if(!context()){reset();preview=null;return;}
+    if(!validActive(context()?.me)){reset();preview=null;return;}
     reset();const fish=reply?.mode==='pole'&&reply.zone===cast.zone&&reply.platform===cast.platform?confirmedFish(reply,FISH):null;
     if(!fish){toast('CATCH NOT CONFIRMED · CHECK INVENTORY',2400);return;}
     onCatch({...fish,name:FISH[fish.id].name,rarity:FISH[fish.id].rarity});toast(FISH[fish.id].name.toUpperCase()+' · '+fish.cm+' CM · IN YOUR INVENTORY',3500);
@@ -67,9 +67,8 @@ export function createPortableFishing({context,request=requestFishing,toast=()=>
   async function press(){
     const n=now(),c=context();
     if(phase==='idle'){
-      if(!owned()||!c||n<cooldown)return;
+      if(!eligible()||!c||n<cooldown)return;
       const found=findPortableCast(c.me,c);if(!found)return;
-      if(!eligible()){setPhase('equipping',n);identity=getIdentity();active={...c.me};const serial=++seq;const ok=await equip();if(seq!==serial)return;reset();if(ok&&eligible())toast('FISHING POLE EQUIPPED · CAST AGAIN',1800);else toast('EQUIP NOT CONFIRMED · CHECK YOUR CONNECTION',2200);return;}
       if(!ready())return;
       identity=getIdentity();if(!identity)return;
       active={...c.me,cast:{...found.cast,sessionId:'rod_'+Math.random().toString(36).slice(2,13)}};
@@ -77,7 +76,7 @@ export function createPortableFishing({context,request=requestFishing,toast=()=>
       const reply=await request('inv_fish_bite',{mode:'pole',cast:active.cast});
       if(seq!==serial||phase!=='casting')return;
       if(!validActive(context()?.me)){reset();return;}
-      if(reply?.ok!==true||reply.mode!=='pole'||reply.zone!==active.cast.zone||reply.platform!==active.platform||typeof reply.ticket!=='string'||!reply.ticket||!Object.hasOwn(TIERS,reply.rarity)){reset();toast(reply?.error==='fishing pole required'?'FISHING POLE NOT CONFIRMED · RE-EQUIP IN WARDROBE':reply?.code==='moving_platform'?'STOP MOVING TO CAST':reply?.code==='dry_land'||reply?.code==='zone_mismatch'?'CAST INTO OPEN WATER · ADJUST POSITION':'CAST NOT CONFIRMED · TRY AGAIN',2400);return;}
+      if(reply?.ok!==true||reply.mode!=='pole'||reply.zone!==active.cast.zone||reply.platform!==active.platform||typeof reply.ticket!=='string'||!reply.ticket||!Object.hasOwn(TIERS,reply.rarity)){reset();toast(reply?.error==='fishing pole required'?'FISHING POLE NOT CONFIRMED · EQUIP IN INVENTORY':reply?.code==='moving_platform'?'STOP MOVING TO CAST':reply?.code==='dry_land'||reply?.code==='zone_mismatch'?'CAST INTO OPEN WATER · ADJUST POSITION':'CAST NOT CONFIRMED · TRY AGAIN',2400);return;}
       ticket=reply.ticket;tier=reply.rarity;started=now();biteAt=started+1800+random()*1200;setPhase('wait',started);frame(started);return;
     }
     if(phase==='bite'){
@@ -94,5 +93,5 @@ export function createPortableFishing({context,request=requestFishing,toast=()=>
     feedbackUntil=n+650;frame(n);
     if(result==='land')return land();
   }
-  return {tick,press,reset,get phase(){return phase;},label(){return phase==='idle'?(preview&&now()>=cooldown?(eligible()?'CAST FISHING POLE':'EQUIP FISHING POLE'):null):phase==='equipping'?'EQUIPPING FISHING POLE…':phase==='casting'?'CASTING…':phase==='wait'?'WAIT FOR A BITE…':phase==='bite'?'HOOK IT!':phase==='fight'?'REEL IN · HIT GREEN':'LANDING FISH…';}};
+  return {tick,press,reset,get phase(){return phase;},label(){return phase==='idle'?(preview&&eligible()&&now()>=cooldown?'CAST FISHING POLE':null):phase==='casting'?'CASTING…':phase==='wait'?'WAIT FOR A BITE…':phase==='bite'?'HOOK IT!':phase==='fight'?'REEL IN · HIT GREEN':'LANDING FISH…';}};
 }

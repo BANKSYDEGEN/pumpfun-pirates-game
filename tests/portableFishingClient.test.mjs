@@ -8,6 +8,8 @@ test('rod price and entitlement only from advertised deployed contract',()=>{
  assert.equal(c.equipped.rod,'fishing_pole');const st={source:'live',collection:c,owned:{gear:own}};
  assert.equal(collectionRows(st).find(x=>x.id==='fishing_pole').price,1500);assert.equal(collectionRows(st,true).some(x=>x.id==='fishing_pole'),false);
  assert.equal(collectionEligible(st,'rod','none'),true);adoptCollection(c,own);assert.equal(confirmedRod(),true);adoptCollection(c,[]);assert.equal(confirmedRod(),false);
+ const restrictive=collectionFromCatalog({...cat,portableFishing:{...cat.portableFishing,dockBorrowedRodUnchanged:false}},gear,own);
+ adoptCollection(restrictive,own);assert.equal(confirmedRod(),true);
  const old=collectionFromCatalog({...cat,portableFishing:null},gear,own);adoptCollection(old,own);assert.equal(confirmedRod(),false);assert.equal(collectionRows({...st,collection:old}).some(x=>x.id==='fishing_pole'),false);
  adoptCollection(null);
 });
@@ -28,4 +30,20 @@ test('confirmed bite, real green-zone fight and one matching landing',async()=>{
 });
 test('missing or denied ticket never falls back to dock catch',async()=>{
  let c=fake(-205,-72,20.8),n=0;const f=createPortableFishing({context:()=>c,eligible:()=>true,getIdentity:()=> 'pirate',now:()=>0,request:async()=>{n++;return {ok:false};}});await f.press();assert.equal(f.phase,'idle');await f.press();assert.equal(n,1);
+});
+test('owned but unequipped equipment cannot auto-equip, cast or paint a prompt; revoke ignores delayed bite',async()=>{
+ let at=0,allowed=false,requests=[],frames=[],release;
+ const c=fake(-205,-72,20.8);
+ const rod=createPortableFishing({context:()=>c,eligible:()=>allowed,getIdentity:()=> 'player',now:()=>at,onFrame:s=>frames.push(s.phase),request:(a)=>{requests.push(a);return new Promise(r=>release=r);}});
+ rod.tick();await rod.press();assert.deepEqual(requests,[]);assert.equal(rod.label(),null);
+ allowed=true;at=1000;rod.tick();assert.equal(rod.label(),'CAST FISHING POLE');
+ const cast=rod.press();allowed=false;rod.tick();assert.equal(rod.phase,'idle');assert.equal(rod.label(),null);
+ release({ok:true,mode:'pole',zone:'lake',platform:'shore',ticket:'late',rarity:'common'});await cast;
+ assert.deepEqual(requests,['inv_fish_bite']);assert.deepEqual(frames,['casting']);
+});
+test('keyboard uses F unless another configured action besides fullscreen already owns it',async()=>{
+ const {fishingKeyFor}=await import('../js/keybinds.js');
+ assert.equal(fishingKeyFor(k=>k==='full'?['KeyF']:[]),'KeyF');
+ assert.equal(fishingKeyFor(k=>k==='weapon'?['KeyF']:k==='camera'?['KeyG']:[]),'KeyK');
+ for(const alt of ['KeyQ','KeyE','KeyX','Space','KeyR','KeyH'])assert.notEqual(fishingKeyFor(k=>k==='weapon'?['KeyF',alt]:[]),alt);
 });
