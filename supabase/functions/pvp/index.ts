@@ -767,7 +767,7 @@ Deno.serve(async (req) => {
       default:
         if (String(b.action) === "pulse") return await pulseAction({ db, whoAmI, json }, b); // [scale-free]
         if (String(b.action) === "join_gate") return await joinGateAction({ db, whoAmI, json }, b); // [join-queue]
-        if (INV_ACTIONS.includes(String(b.action))) return await inventoryAction({ db, whoAmI, boostsOf, ownedSet, getGear: async (who, body) => {
+        if (INV_ACTIONS.includes(String(b.action))) return await inventoryAction({ db, xpEnabled: isXpEnabled(), whoAmI, boostsOf, ownedSet, getGear: async (who, body) => {
           if (who.owner) return cleanProfile(body.profile).gear ?? null;
           if (who.wallet && who.pid.startsWith("wallet:")) return toProfile(await getRow(who.wallet)).gear ?? null;
           const { data: r } = await db.from("pvp_dev_profiles").select("gear").eq("id", who.pid).maybeSingle();
@@ -779,7 +779,7 @@ Deno.serve(async (req) => {
         if (ROULETTE_ACTIONS.includes(String(b.action) as any)) return await rouletteAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [Emerly] LIVE ROULETTE
         if (ADMIN_ACTIONS.includes(String(b.action) as any)) return await adminAction({ db, whoAmI, json }, String(b.action), b); // [admin-menu] who.owner checked inside
         if (LOOT_ACTIONS.includes(String(b.action) as any)) return await lootAction({ db, whoAmI, json }, String(b.action), b); // [backpack-pvp]
-        if (ISLAND_ACTIONS.includes(String(b.action) as any)) return await islandAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [v349 money-makers]
+        if (ISLAND_ACTIONS.includes(String(b.action) as any)) return await islandAction({ db, xpEnabled: isXpEnabled(), whoAmI, json, acctBump }, String(b.action), b); // [v349 money-makers]
         if (FRIEND_ACTIONS.includes(String(b.action) as any)) return await friendAction({ db, whoAmI, json }, String(b.action), b); // [v356 friends]
         if (PET_ACTIONS.includes(String(b.action) as any)) return await petAction({ db, whoAmI, json }, String(b.action), b); // [pets R1]
         if (XP_ACTIONS.includes(String(b.action) as any)) return await xpAction({ db, whoAmI, json }, String(b.action) as any, b); // [xp-prestige]
@@ -789,7 +789,7 @@ Deno.serve(async (req) => {
           const { data: r } = await db.from("pvp_dev_profiles").select("gear").eq("id", who.pid).maybeSingle();
           return (r?.gear as Record<string, unknown> | null) ?? null;
         }, json }, String(b.action) as any, b); // [privateers-scuba]
-        if (DEEP_TREASURE_ACTIONS.includes(String(b.action) as any)) return await deepTreasureAction({ db, whoAmI, ownedSet, getGear: async (who, body) => {
+        if (DEEP_TREASURE_ACTIONS.includes(String(b.action) as any)) return await deepTreasureAction({ db, xpEnabled: isXpEnabled(), whoAmI, ownedSet, getGear: async (who, body) => {
           if (who.owner) return cleanProfile(body.profile).gear ?? null;
           if (who.wallet && who.pid.startsWith("wallet:")) return toProfile(await getRow(who.wallet)).gear ?? null;
           const { data: r } = await db.from("pvp_dev_profiles").select("gear").eq("id", who.pid).maybeSingle();

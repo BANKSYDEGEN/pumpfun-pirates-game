@@ -1,3 +1,4 @@
+import { earnedActivityXp } from "./xp.ts";
 // [v349 money-makers] BANKSY t203u/t204u "Add the first 5": the island gold loops (migration 053_island_money_makers.sql). Wired from index.ts.
 // Every gold move is ONE definer RPC (pvp_isl_move inside): wallet / device profile or the OWNER's pot (gold + save.gold), and every reply
 // carries gold (+ rev + owner) so the client re-bases through pvp.serverGold (052 rule: no later save overwrites earned / staked gold).
@@ -42,6 +43,7 @@ export const ISLAND_PRICES: [string, string, number][] = [
 ];
 
 type Ctx = {
+  xpEnabled?: boolean;
   db: any;
   whoAmI: (b: Record<string, unknown>) => Promise<any>;
   json: (status: number, body: Record<string, unknown>) => Response;
@@ -136,7 +138,10 @@ export async function islandAction(c: Ctx, action: string, b: Record<string, unk
           p_team: team, p_match: match, p_req: req || null, p_x: pos(b.x), p_y: pos(b.y), p_z: pos(b.z),
           p_ground: b.ground === true, p_alive: b.alive !== false });
         if (!data?.ok) return c.json(200, { ok: false, error: playerError(data?.error || data?.why), state: data?.state });
-        return Number(data.delta) > 0 ? goldReply(c, who, data) : c.json(200, { ...data, ok: true });
+        const xp = op === "capture" && data.capture === true && Number(data.delta) > 0
+          ? await earnedActivityXp(c, pid, "ctf_capture", req, data) : {};
+        const out = { ...data, ...xp };
+        return Number(data.delta) > 0 ? goldReply(c, who, out) : c.json(200, { ...out, ok: true });
       }
       case "isl_patrol_start":
       case "isl_patrol_hit": {
@@ -167,7 +172,10 @@ export async function islandAction(c: Ctx, action: string, b: Record<string, unk
           if (why === "bad request") return c.json(400, { error: why });
           return c.json(200, { ok: false, error: why, hp: data?.hp, encounter: data?.encounter, dead: data?.dead, left_s: data?.left_s });
         }
-        return Number(data.delta) > 0 ? goldReply(c, who, data) : c.json(200, { ...data, ok: true });
+        const xp = !start && data.dead === true && Number(data.delta) > 0
+          ? await earnedActivityXp(c, pid, "patrol_defeat", data.receipt, data) : {};
+        const out = { ...data, ...xp };
+        return Number(data.delta) > 0 ? goldReply(c, who, out) : c.json(200, { ...out, ok: true });
       }
       case "isl_gather": {
         const src = String(b.src || ""), spot = slotOf(b.spot), kind = String(b.kind || "");
@@ -188,7 +196,10 @@ export async function islandAction(c: Ctx, action: string, b: Record<string, unk
       case "isl_sell": {
         const item = String(b.item || ""), shop = String(b.shop || ""), qty = intOf(b.qty);
         if (!/^isl:[a-z_]{2,24}$/.test(item) || !ISLAND_SHOPS.includes(shop) || qty < 1 || qty > 999) return c.json(400, { error: "bad request" }); if (!req) return needReq()!;
-        return goldReply(c, who, await rpc(c, "pvp_isl_sell", { p_player: pid, p_item: item, p_qty: qty, p_shop: shop, p_req: req }));
+        const data = await rpc(c, "pvp_isl_sell", { p_player: pid, p_item: item, p_qty: qty, p_shop: shop, p_req: req });
+        if (shop !== "tavern" || !data?.ok || !["isl:cottage_spiced_rum", "isl:reserve_spiced_rum"].includes(data.item) ||
+            Number(data.sold) < 1 || Number(data.delta) <= 0) return goldReply(c, who, data);
+        return goldReply(c, who, { ...data, ...await earnedActivityXp(c, pid, "tavern_rum", req, data) });
       }
     }
     return c.json(400, { error: "bad action" });

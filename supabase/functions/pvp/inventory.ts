@@ -4,6 +4,7 @@
 import { sellItem, OWNER_MAIN } from "./lib.ts";
 import { FISH, FISH_WEIGHT, FISH_CM, VALUABLES, WEAPON_BASES, WEAPON_TIERS, KEY_RE, itemInfo, MARKET, CHEST_VALUABLES, RUIN_CHESTS, IDOL_SHARDS, muskLevelOf, muskTierOf, isMapExclusiveRelic } from "./invCatalog.ts";
 import { chestRoll } from "./chest.ts";
+import { earnedActivityXp } from "./xp.ts";
 import { acctBump } from "./accounts.ts";
 import { onlineAction } from "./online.ts"; // [give-dropdown] the GIVE picker's online list
 import { squadAction, SQUAD_ACTIONS } from "./squad.ts"; // [squad-hall]
@@ -17,6 +18,7 @@ type Ctx = {
   getGear?: (who: Who, b: Record<string, unknown>) => Promise<Record<string, unknown> | null>;
   json: (s: number, o: unknown) => Response;
   mapSpots: string[];
+  xpEnabled?: boolean;
 };
 // [security H2 2026-11-09] the island's real find spots: 7 idol shards (js/island/areas/jungle.js SHARDS) and 6 river pearls
 // (js/island/areas/lagoon.js PEARLS). Each spot still pays once per day per player (pvp_inv_find / pvp_inv_once).
@@ -193,7 +195,8 @@ export async function inventoryAction(c: Ctx, action: string, b: Record<string, 
         const { error: dup } = await db.from("pvp_inv_once").insert({ player_id: pid, k: "fishq:" + t.n }); if (dup) return json(409, { error: "used" });
         const d = await rpc("pvp_fish_catch", { p_player: pid, p_fish: t.f });
         const extra = d?.ok ? await gunDropRpc(db, pid, "f:" + t.n, "fish") : [];
-        return reply(d?.ok ? { ...d, cm: t.cm, extra, mode: "pole", zone: t.z, platform: t.pf } : d);
+        const xp = await earnedActivityXp(c, pid, "fish_landed", t.n, d);
+        return reply(d?.ok ? { ...d, ...xp, cm: t.cm, extra, mode: "pole", zone: t.z, platform: t.pf } : d);
       }
 
       if (action === "inv_fish_bite") { if (!(await rpc("pvp_rl_hit", { p_key: "fishb:" + pid, p_window_s: 4, p_max: 1 }))) return json(409, { error: "slow down" });
@@ -201,7 +204,9 @@ export async function inventoryAction(c: Ctx, action: string, b: Record<string, 
         return json(200, { ok: true, rarity: (FISH as any)[f.slice(5)].rarity, ticket: await signFishTicket(secret, { p: pid, f, cm, n, at: Date.now(), m: "dock" }) }); }
       const t = await readFishTicket(secret, b.ticket, pid, Date.now(), { mode: "dock" }); if (!t.ok) return json(409, { error: t.why });
       const { error: dup } = await db.from("pvp_inv_once").insert({ player_id: pid, k: "fishq:" + t.n }); if (dup) return json(409, { error: "used" }); // one landing per ticket
-      const d = await rpc("pvp_fish_catch", { p_player: pid, p_fish: t.f }); const extra = d?.ok ? await gunDropRpc(db, pid, "f:" + t.n, "fish") : []; return reply(d?.ok ? { ...d, cm: t.cm, extra } : d); }
+      const d = await rpc("pvp_fish_catch", { p_player: pid, p_fish: t.f }); const extra = d?.ok ? await gunDropRpc(db, pid, "f:" + t.n, "fish") : [];
+      const xp = await earnedActivityXp(c, pid, "fish_landed", t.n, d);
+      return reply(d?.ok ? { ...d, ...xp, cm: t.cm, extra } : d); }
     case "inv_find": { const item = b.item === "val:river_pearl" ? "val:river_pearl" : b.item === "val:idol_shard" ? "val:idol_shard" : null; const spot = String(b.spot ?? "");
       if (!item || !findSpotOk(item, spot)) return json(400, { error: "bad find" });   // [security H2] only the 7 shard / 6 pearl spots that exist
       if (!(await rpc("pvp_rl_hit", { p_key: "find:" + pid, p_window_s: 60, p_max: 15 }))) return json(409, { error: "slow down" });

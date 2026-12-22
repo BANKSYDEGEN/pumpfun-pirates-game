@@ -1,3 +1,4 @@
+import { earnedActivityXp } from "./xp.ts";
 // PUMPFUN PIRATES · Server-authoritative Deep Treasure salvage claims (8 submerged wrecks).
 // Mirrors migration 20261221020000_deep_treasure_claims.sql (pvp_deep_treasure_sites / claims / claim RPC).
 // Pure TypeScript with zero npm: imports so Node v24 & Deno unit tests can import directly.
@@ -248,6 +249,7 @@ export function evaluateDeepTreasureClaim(
 }
 
 type DeepTreasureCtx = {
+  xpEnabled?: boolean;
   db: any;
   whoAmI: (b: Record<string, unknown>) => Promise<{ pid: string; raw: string; owner: boolean; wallet: string | null } | null>;
   ownedSet: (pid: string) => Promise<Set<string>>;
@@ -304,6 +306,7 @@ export async function deepTreasureAction(
       ok: true,
       site: data.site,
       receipt: data.receipt,
+      ...await earnedActivityXp(ctx, who.pid, "deep_salvage", data.receipt, data),
       nextClaimAt: Number(data.nextClaimAt),
       items: data.items ?? {},
       goods: data.goods ?? {},

@@ -32,7 +32,16 @@ export const TREASURE_MAP_XP: Readonly<Record<string, number>> = Object.freeze({
 });
 
 // Authoritative server-verified sources currently enabled (all others stay disabled until a durable server-verified source exists)
-export const TRUSTED_XP_SOURCES = new Set<string>(["pvp_kill", "treasure_map"]);
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+export const ACTIVITY_XP = Object.freeze({
+  fish_landed: { amount: 10, max: 12, event: UUID },
+  deep_salvage: { amount: 100, max: 4, event: /^dt_[a-f0-9]{32}$/ },
+  ctf_capture: { amount: 50, max: 4, event: /^[A-Za-z0-9_:-]{8,64}$/ },
+  patrol_defeat: { amount: 25, max: 12, event: UUID },
+  tavern_rum: { amount: 30, max: 4, event: /^[A-Za-z0-9_:-]{8,64}$/ },
+} as const);
+export type ActivityXpSource = keyof typeof ACTIVITY_XP;
+export const TRUSTED_XP_SOURCES = new Set<string>(["pvp_kill", "treasure_map", ...Object.keys(ACTIVITY_XP)]);
 
 export type XpCtx = {
   db: any;
@@ -146,6 +155,37 @@ export async function awardTrustedXp(
     awardedXp: Number(data.awarded_xp) || 0,
     data,
   };
+}
+
+// Runs only after a fresh existing game transaction succeeds. XP is incidental:
+// a capped/unavailable award never turns a paid gameplay receipt into an error.
+export async function earnedActivityXp(
+  ctx: Pick<XpCtx, "db" | "xpEnabled">,
+  playerId: string,
+  source: ActivityXpSource,
+  eventId: unknown,
+  receipt: { ok?: boolean; retry?: boolean } | null,
+): Promise<{ xpEarned?: number }> {
+  const rule = ACTIVITY_XP[source];
+  if (!rule || !isXpEnabled(ctx.xpEnabled) || receipt?.ok !== true || receipt.retry === true ||
+      typeof eventId !== "string" || !rule.event.test(eventId)) return {};
+  try {
+    // Rate-limit the XP independently of loot. The atomic award ledger still
+    // dedupes a receipt if it reaches this helper twice in the same window.
+    const { data, error } = await ctx.db.rpc("pvp_rl_hit", {
+      p_key: "xp:" + source + ":" + playerId, p_window_s: 3600, p_max: rule.max,
+    });
+    if (error) throw error;
+    if (data !== true) return {};
+    const award = await awardTrustedXp(ctx, { playerId, source, eventId, amount: rule.amount });
+    if (award.ok && !award.duplicate && award.awardedXp) {
+      dropXpBoardMemo();
+      return { xpEarned: award.awardedXp };
+    }
+  } catch (e: any) {
+    console.warn("[activity_xp]", source, e?.code || "award unavailable");
+  }
+  return {};
 }
 
 // Trusted hook #1: confirmed new PvP player kill (75 XP, deduped by stored pvp_kills.id).
