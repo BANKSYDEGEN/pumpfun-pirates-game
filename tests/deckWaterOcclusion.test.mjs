@@ -27,3 +27,13 @@ test('hold, cabin, lookout, ladder, visitors and disabled camera restore the int
  gate.update(D,W);gate.update(D,W,false);assert.equal(lid.visible,true);
  lid.visible=false;gate.update(D,W);gate.restore();assert.equal(lid.visible,false,'external visibility decisions are not overwritten');
 });
+
+
+test('standing on a visible gangplank keeps the exposed water open, without dropping interior protection',()=>{
+ const {D,W,lid,set}=fixture(),gate=createDeckWaterOcclusion();
+ set('plank');gate.update(D,W);assert.equal(lid.visible,false);
+ set('holdStairs');gate.update(D,W);assert.equal(lid.visible,true);
+ set('plank');gate.update(D,W);assert.equal(lid.visible,false);
+ gate.update(D,{...W,ride:()=>{}});assert.equal(lid.visible,true);
+ assert.ok(lid.geometry&&lid.userData.waterMask,'only visibility changes; the surface cap keeps its geometry');
+});

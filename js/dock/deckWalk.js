@@ -489,7 +489,9 @@ export function isExposedFishingDeck({surface,frame}, W){
 // walking camera above deck it can project past the hull and hide adjacent
 // ocean through the open gunports / boarding bay. Keep the vertex water cap
 // (it reads the same lid's geometry even while it isn't drawn).
-const OPEN_DECK_WATER = new Set(['deck','quarter','quarterBridge','helm','forecastle']);
+// The gangplank is outside the gunwale too; restoring the lid on this
+// layer makes a straight strip of water disappear along the open flank.
+const OPEN_DECK_WATER = new Set(['deck','quarter','quarterBridge','helm','forecastle','plank']);
 export function createDeckWaterOcclusion(){
   const lids=new WeakMap();
   let active=null;

@@ -2,7 +2,7 @@ import {forwardLadderWalk,ladderAxis,ladderDrive} from './ladderMotion.js';
 import { chartDeskLayout, CHART_STOOL_TOP } from './chartDesk.js';
 import { joineryMap } from './quartersFinish.js';
 import { createShipSwimHull } from './dock/shipSwimHull.js';
-import { floorAt } from './onfoot/physics.js';
+import { floorAt, PHYS } from './onfoot/physics.js';
 function weatheredBoards(m){
   m.customProgramCacheKey=()=> 'boarding-rungs-teak-v1';
   m.onBeforeCompile=s=>{
@@ -396,9 +396,20 @@ export function makeBoarding(D,berth,world){
     for(let i=0;i<g.attributes.position.count;i++)arr.push(c.r,c.g,c.b);
     g.setAttribute('color',new T.Float32BufferAttribute(arr,3));pieces.push(g);
   }
-  const bottom=(-F.y-.82)/F.scale;
+  const read=new T.Vector3(), sy=F.scaleY??F.scale;
+  const sampleBottom=(L,y)=>{
+    root.localToWorld(read.set(L.R.x+L.side*.10,y,L.R.z));
+    const current=world.waterAtHeight?.(read.x,read.z,read.y)??world.water?.(read.x,read.z);
+    const vertical=root.matrixWorld.elements[5];
+    if(!Number.isFinite(current)||vertical<.1)return y;
+    // Allow a small tail for the wet grab, not a second underwater flight.
+    return Math.min(L.R.y-.53,Math.max(y-1.3/sy,Math.min(y+1.3/sy,y+(current-.05-read.y)/vertical)));
+  };
+  let vertexOffset=0;
   for(const ladder of ladders){
     const {R,side}=ladder,z=R.z,half=Math.min(.36,bay.half-.065);
+    const nominal=Math.min(R.y-.53,(PHYS.seaY-.05-F.y)/sy);
+    const bottom=sampleBottom(ladder,nominal),start=vertexOffset,pieceStart=pieces.length;
     for(const j of [-half,half]){
       const y=R.y, g=new T.TubeGeometry(new T.CatmullRomCurve3([
         at(R.x-side*.222,y-.027,z+j),at(R.x-side*.117,y+.012,z+j),
@@ -409,16 +420,35 @@ export function makeBoarding(D,berth,world){
       g.setAttribute('color',new T.Float32BufferAttribute(colors,3));pieces.push(g);
     }
     const top=R.y-ROPE_RUNG_INSET;
-    ladder.rung={top,bottom};
+    ladder.rung={top,bottom,base:bottom,step:ROPE_RUNG_STEP};
     for(let y=top;y>bottom;y-=ROPE_RUNG_STEP){
       const x=ropeRungX(R,side,y,bottom);
       bar(at(x,y,z-half-.034),at(x,y,z+half+.034),.115,.055,0x825535);
     }
+    for(let i=pieceStart;i<pieces.length;i++)vertexOffset+=pieces[i].attributes.position.count;
+    ladder.vertices=[start,vertexOffset];
   }
   const geo=mergeGeometries(pieces),mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.76});
+  const pos=geo.attributes.position, bindY=new Float32Array(pos.count);
+  for(let i=0;i<pos.count;i++)bindY[i]=pos.getY(i);
+  pos.setUsage(T.DynamicDrawUsage);geo.computeBoundingSphere();geo.boundingSphere.radius+=1.3/sy;
+  const waterline=()=>{
+    let changed=false;
+    for(const L of ladders){
+      const rung=L.rung, bottom=sampleBottom(L,rung.base);
+      if(Math.abs(bottom-rung.bottom)<.035/sy)continue;
+      rung.bottom=bottom;
+      const span=Math.max(.15,rung.top-rung.base), delta=(bottom-rung.base)/span;
+      rung.step=ROPE_RUNG_STEP*(1-delta);
+      const [a,b]=L.vertices;
+      for(let i=a;i<b;i++)pos.setY(i,bindY[i]+Math.max(0,rung.top-bindY[i])*delta);
+      changed=true;
+    }
+    if(changed)pos.needsUpdate=true;
+  };
   weatheredBoards(mat);const obj=new T.Mesh(geo,mat);obj.receiveShadow=true;group.add(obj);
   const dist=(w,p)=>{const [x,z]=local(w.x,w.z);return Math.hypot(x-p.x,z-p.z);};
-  return {ladders,ropeZ,dist,
+  return {ladders,ropeZ,dist,waterline,
     remove(){group.removeFromParent();geo.dispose();mat.dispose();}
   };
 }
@@ -618,6 +648,10 @@ export function ropeWaterLanding(D,L,world){
   if(fallback.valid&&fallback.dry)return fallback;
   return nearest??fallback;
 }
+export function wetRopeSurfaceReach(W,f,diving=false){
+  return !diving&&W.swim&&!W.freeSwimming&&Number.isFinite(f?.surf)&&
+    Math.abs(W.y-(f.surf-PHYS.float))<=.28;
+}
 export function ropeRoute(D,L,landing,down=false){
   const {R,side,rung}=L,F=D.frame,S=D.surface,sy=F.scaleY??F.scale;
   measureRopeHull(D,L);
@@ -631,7 +665,7 @@ export function ropeRoute(D,L,landing,down=false){
     return new T.Vector3(side*Math.max(Math.abs(landing.point.x),Math.abs(x)+.56/F.scale),y,R.z);
   };
   const high=fit(R.y-.14/sy);
-  const low=fit(Math.min(high.y-.26/sy,Math.max(rung.bottom+.05/sy,landing.point.y+.13/sy)));
+  const low=fit(Math.min(high.y-.26/sy,landing.dry?landing.point.y+.13/sy:rung.bottom-(PHYS.float-.10)/sy));
   const end=landing.point.clone();if(!landing.dry)end.y=low.y;
   return down?[L.L,high,low,end]:[low,high,L.L];
 }
@@ -642,16 +676,23 @@ export function ropeMouthReach(D,W,ladder,{dpad=false}={}){
   if(W.jumpQ||D.dockJump||D.deckHop||W.crouch||W.slide||W.down)return false;
   const {surface:S,frame:F}=D,{side,L}=ladder,[x,z]=S.local(W.x,W.z);
   const mouth=D.mesh?.userData.walkInfo?.boardingBay;
-  const lane=mouth?Math.min(.28,mouth.half-.15):.25;
+  // Use the walkable width of this actual opening instead of requiring
+  // the player to line up at the center of a single rung.
+  const wide=mouth?Math.max(0,Math.min(1,(mouth.half-.53)/.50)):0;
+  const lane=mouth?Math.min(.28+.16*wide,mouth.half-(.15+.07*wide)):.25;
   const inset=(L.x-x)*side, sy=F.scaleY??F.scale;
-  if(Math.abs(z-L.z)>lane||inset<-.13||inset>.075||Math.abs(W.y-(F.y+L.y*sy))>.33*sy)return false;
+  if(Math.abs(z-L.z)>lane||inset<-.13||inset>.075+.125*wide||Math.abs(W.y-(F.y+L.y*sy))>.33*sy)return false;
   const theta=(W.camYaw??W.yaw??0)-F.yaw;
   if(Math.sin(theta)*side<.63)return false;
   if(!dpad&&!forwardLadderWalk(W,true))return false;
   const f=dpad?1:ladderAxis(W);
   const k=W.keys||{},j=W.joy;
   const lateral=dpad?0:j?.on&&Math.hypot(j.x||0,j.y||0)>.12?j.x||0:+!!(k.KeyD||k.ArrowRight)-+!!(k.KeyA||k.ArrowLeft);
-  return (Math.sin(theta)*f-Math.cos(theta)*lateral)*side/Math.hypot(f,lateral)>=.65;
+  const toward=(Math.sin(theta)*f-Math.cos(theta)*lateral)*side,
+    along=Math.cos(theta)*f+Math.sin(theta)*lateral;
+  if(toward/Math.hypot(f,lateral)<.65)return false;
+  // At the deck's edge accept only a trajectory through the opening.
+  return Math.abs(z-L.z+Math.max(0,inset)*along/toward*(F.scale/(F.scaleZ??F.scale)))<=lane;
 }
 
 // The feet can stop on the real deck edge. An intent held at that contact
@@ -669,10 +710,10 @@ const easeRopeTurn=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 const yawDifference=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 // Wet rope boarding keeps the native route, but initially draws the rider
 // where they actually swam up. Correct rung phase from that same drawn node.
-export function beginWetRopeMountDraw(D,W,shown=null){
+export function beginWetRopeMountDraw(D,W,shown=null,waterY=null){
   if(!D?.deckFrame||!W?.swim)return null;
   const [u,v]=D.surface.local(W.x,W.z),F=D.frame;
-  const stable=new T.Vector3(u,(W.y-F.y)/(F.scaleY??F.scale),v);
+  const stable=new T.Vector3(u,waterY??(W.y-F.y)/(F.scaleY??F.scale),v);
   const draw=D.deckFrame.worldToLocal(shown?.clone()??new T.Vector3(W.x,W.y,W.z));
   const delta=draw.clone().sub(stable);
   let age=0;
@@ -692,10 +733,10 @@ export function wetRopeReleaseDraw(state,feet,dt,out){
   state.age+=Math.min(.05,dt);
   return true;
 }
-export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rope=false,faceCamera=false,jumpOffTop=false,wetMountDraw=null}={}){
+export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rope=false,faceCamera=false,jumpOffTop=false,wetMountDraw=null,wetWaterline=false,wetStartY=null}={}){
   if(W.ride)return;
   const S=D.surface,F=D.frame,[x,z]=S.local(W.x,W.z),sy=F.scaleY??F.scale;
-  const path=[new T.Vector3(x,(W.y-F.y)/sy,z),...points.map(p=>new T.Vector3(p.x,p.y,p.z))];
+  const path=[new T.Vector3(x,wetStartY??(W.y-F.y)/sy,z),...points.map(p=>new T.Vector3(p.x,p.y,p.z))];
   const lengths=path.slice(1).map((p,i)=>Math.max(.18,p.distanceTo(path[i])));
   const total=lengths.reduce((t,n)=>t+n,0);
   let pos=0;
@@ -704,6 +745,8 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
     ?{x:W.x,y:F.y+viaDeck.y*sy,z:W.z,speed:W.speed}:null;
   const ud=obj.userData;
   const ropeModel=rope&&D.bridge?.ladders?.find(L=>L.side===-Math.sign(yaw)&&L.rung);
+  const wetTip=wetWaterline?ropeModel?.rung.bottom:null;
+  const wetWeight=down?[0,0,0,1,1]:[0,1,0,0];
   const fitted={step:0,spacing:ROPE_RUNG_STEP*sy,reach:0};
   const targetYaw=F.yaw+yaw, startYaw=W.yaw??targetYaw, startCam=W.camYaw??startYaw, lookAtMount=W.look;
   const dir=down?-1:1, drive=ladderDrive({direction:dir,forward:down&&rope?-1:1,trackedDirection:dir});
@@ -727,7 +770,13 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
     pos=Math.max(0,Math.min(total,pos+Math.min(.08,Math.max(0,dt))*1.75*motion));
     let i=0,remaining=pos;
     while(i<lengths.length-1&&remaining>lengths[i])remaining-=lengths[i++];
-    const q=path[i].clone().lerp(path[i+1],remaining/lengths[i]);
+    const blendAt=remaining/lengths[i],q=path[i].clone().lerp(path[i+1],blendAt);
+    if(Number.isFinite(wetTip)){
+      // Only the bottom end follows the live water line. Distance along the
+      // rope and the center/top controls never advance while input is paused.
+      const weight=wetWeight[i]+(wetWeight[i+1]-wetWeight[i])*blendAt;
+      q.y+=(ropeModel.rung.bottom-wetTip)*weight;
+    }
     [W.x,W.y,W.z]=S.global(q.x,q.y,q.z);
     if(rope){
       // Turn to the hull before passing the lip, with the camera only if
@@ -745,7 +794,8 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
       const gripY=Math.max(rung.bottom,Math.min(rung.top,drawn.y+1.24/sy));
       const reach=(drawn.x-ropeRungX(R,side,gripY,rung.bottom))*side*F.scale;
       if(reach>.20&&reach<.68){
-        fitted.step=(drawn.y-rung.top)/ROPE_RUNG_STEP;
+        fitted.spacing=(rung.step??ROPE_RUNG_STEP)*sy;
+        fitted.step=(drawn.y-rung.top)/(rung.step??ROPE_RUNG_STEP);
         fitted.reach=Math.min(.535,Math.max(.255,reach));
         ud.ladderRungFit=fitted;
       }else delete ud.ladderRungFit;

@@ -4,7 +4,7 @@ import {createStory} from "./storyMissions.js";
 import { paintStandReach } from './paintStand.js';
 import { parkedPose } from './parkPose.js';
 import {ladderGrab,ladderReach} from '../ladderMotion.js';
-import { makeBoarding,climb,beginWetRopeMountDraw,wetRopeReleaseDraw,shipRailJump,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreBoardPose,rebaseShoreContact,planShoreJump,ropeMouthReach,ropeContactHeld,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX,ropeWaterLanding,ropeRoute } from '../shipAccess.js';
+import { makeBoarding,climb,beginWetRopeMountDraw,wetRopeReleaseDraw,shipRailJump,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreBoardPose,rebaseShoreContact,planShoreJump,ropeMouthReach,ropeContactHeld,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX,ropeWaterLanding,ropeRoute,wetRopeSurfaceReach } from '../shipAccess.js';
 import { applyShipCrewRoster, crewLodOf, createCrewRoomDisplay } from '../crew.js';
 import { crewGear } from '../crewLoadout.js';
 import { cleanRoster, changeRoster, rosterSeats } from '../shipCrewRoster.js';
@@ -341,13 +341,15 @@ export async function createDock(ctx) {
       if(!landing.valid)return false;
       const [x,dock,z]=D.surface.global(landing.point.x,landing.point.y,L.R.z);
       if(!grab(W,x,z,reach))return false;
-      if(wet&&W.swim)return true;
+      if(wet&&W.swim)return wetRopeSurfaceReach(W,{surf:world.waterAtHeight?.(W.x,W.z,W.y)??world.water?.(W.x,W.z)},
+        walker.freeSwim?.active||!!mm?.diveActions?.());
       return landing.dry&&Math.abs(W.y-dock)<.46&&(L.R.y-landing.point.y)*(D.frame.scaleY??D.frame.scale)>.72;
     });
   }
   function stepOn(wet=false){
     const D=moored,W=walker.w,ladder=ropeFromBelow(wet);
     if(!ladder)return;
+    D.bridge.waterline?.();
     const landing=ropeWaterLanding(D,ladder,world);
     if(!landing.valid)return;
     // Preserve wet contact before the ladder switches away from on-foot swim.
@@ -356,7 +358,10 @@ export async function createDock(ctx) {
     const release=wetRopeRelease;
     const shown=release&&Math.hypot(W.x-release.x,W.z-release.z)<1.25
       ?release.drawn??release.from:null;
-    const wetMountDraw=wet&&!renderer.xr?.isPresenting?beginWetRopeMountDraw(D,W,shown):null;
+    // Use the visible hull's current vertical frame. The deck collision frame
+    // is stable, but the floating ship may have heaved a metre since mooring.
+    const wetStartY=wet?D.deckFrame.worldToLocal(new THREE.Vector3(W.x,W.y,W.z)).y:null;
+    const wetMountDraw=wet&&!renderer.xr?.isPresenting?beginWetRopeMountDraw(D,W,shown,wetStartY):null;
     if(wetMountDraw)wetRopeRelease=null;
     syncScubaLook();
     skinPick.close();mm?.cancelDive();walker.freeSwim.reset();showFreeSwim(false);
@@ -364,7 +369,7 @@ export async function createDock(ctx) {
     document.documentElement.classList.add('pfp-ondeck');
     D.surface.layer(W.y);
     const ride=climb(D,W,pirate.object,ropeRoute(D,ladder,landing),-ladder.side*Math.PI/2,null,{
-      manual:true,rope:true,faceCamera:!renderer.xr?.isPresenting,wetMountDraw,abort:()=>finishShipLadderToWater(D,W,D.frame.yaw+ladder.side*Math.PI/2,ladder,landing)
+      manual:true,rope:true,faceCamera:!renderer.xr?.isPresenting,wetMountDraw,wetStartY,wetWaterline:!landing.dry,abort:()=>finishShipLadderToWater(D,W,D.frame.yaw+ladder.side*Math.PI/2,ladder,landing)
     });
     D.wetRopeLast=null;
     D.wetRopeMount=wetMountDraw&&ride?{ride,blend:wetMountDraw}:null;
@@ -390,10 +395,11 @@ export async function createDock(ctx) {
   function descendShipLadder(D,dt){
     const W=walker.w,ladder=ropeFromAbove(D);
     if(!ropeContactHeld(D,ladder,dt))return;
+    D.bridge.waterline?.();
     const landing=ropeWaterLanding(D,ladder,world);
     if(!landing.valid)return;
     const ladderYaw=-ladder.side*Math.PI/2;
-    climb(D,W,pirate.object,ropeRoute(D,ladder,landing,true),ladderYaw,()=>finishShipLadderToWater(D,W,D.frame.yaw-ladderYaw,ladder,landing),{manual:true,down:true,rope:true,faceCamera:!renderer.xr?.isPresenting,jumpOffTop:true});
+    climb(D,W,pirate.object,ropeRoute(D,ladder,landing,true),ladderYaw,()=>finishShipLadderToWater(D,W,D.frame.yaw-ladderYaw,ladder,landing),{manual:true,down:true,rope:true,faceCamera:!renderer.xr?.isPresenting,wetWaterline:!landing.dry,jumpOffTop:true});
   }
   // Only the local captain edits this flag. A fresh explicit invitation from
   // the moored ship's own peer is required on the receiving client.
@@ -2400,6 +2406,8 @@ export async function createDock(ctx) {
     if (!shipHull?.inHull && !houses?.inHouse) try { world.update(camera.position, game.t, game.storm || 0, camera); } catch (e) { console.warn('[world] update', e); }
     if(tut&&!(P()?._wakeInQuarters||deckWalk?.deathWake)){deckWaterOcclusion.restore();clearHoldWater(ocean?.uniforms);return true;}
     showQuartersWake(P()); // The ship's final mooring/buoyancy transform is ready now.
+    if(moored?.bridge&&(deckWalk===moored||(onFoot&&Math.hypot(walker.w.x-moored.frame.x,walker.w.z-moored.frame.z)<32)))
+      moored.bridge.waterline?.();
     deckWaterOcclusion.update(deckWalk,walker.w,!tut);
     holdMask(deckWalk,walker.w);
     if(wetRopeRelease){
