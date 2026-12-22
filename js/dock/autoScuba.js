@@ -11,6 +11,6 @@ export function createAutoScuba({ equip, now=()=>performance.now(), retryMs=8000
   }
   return {step,reset(){nextAt=0;},get busy(){return busy;}};
 }
-export function scubaOutfitWanted({eligible,onFoot,owned,equipped,free=false,salvage=false,swim=false,wade=0,aboard=false,indoor=false}={}){
-  return !!(eligible&&onFoot&&owned&&equipped&&!aboard&&!indoor&&(free||salvage||swim||wade>=.23));
+export function scubaOutfitWanted({eligible,onFoot,owned,equipped,free=false,salvage=false,swim=false,swimHop=false,wade=0,aboard=false,indoor=false}={}){
+  return !!(eligible&&onFoot&&owned&&equipped&&!aboard&&!indoor&&(free||salvage||swim||swimHop||wade>=.23));
 }

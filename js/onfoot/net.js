@@ -138,7 +138,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
       zipGrip(p.pirate, riding && !ladder, dt); // [Emerly zipline-v2] both arms up on the bar
       p.pirate.object.userData.canoeSeat = !!p.cn;
       if (p.cn) { p.pirate.object.position.y = p.cn[0]; p.pirate.object.rotation.set(p.cn[1], p.yaw, p.cn[2], 'YXZ'); }
-      const peerScuba=!!(p.scuba&&!p.cn&&!riding&&(p.body.swim||p.body.wade>=.23));
+      const peerScuba=!!(p.scuba&&!p.cn&&!riding&&(p.body.swim||(p.body.air&&p.body.hop)||p.body.wade>=.23));
       p.pirate.setScubaOutfit(peerScuba);
       p.pirate.update(dt, p.cn || p.fy != null ? 0 : p.speed, p.cn ? 'canoe' : ladder ? 'ladder' : st);
       if (p.cn) {

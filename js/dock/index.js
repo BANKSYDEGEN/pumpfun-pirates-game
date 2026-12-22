@@ -439,7 +439,7 @@ export async function createDock(ctx) {
   function syncScubaLook(){
     const W=walker.w;
     scubaLook=scubaOutfitWanted({eligible:on&&inHarbor(),onFoot,owned:confirmedScubaOwned(),equipped:confirmedScuba(),
-      free:walker.freeSwim.active,salvage:!!mm?.diveActions?.(),swim:W.swim||W.body?.swim,wade:W.wade||0,
+      free:walker.freeSwim.active,salvage:!!mm?.diveActions?.(),swim:W.swim||W.body?.swim,swimHop:W.body?.air&&W.body?.hop,wade:W.wade||0,
       aboard:!!deckWalk||canoe?.mode==='canoe',indoor:!!shipHull?.inHull||!!houses?.inHouse});
     pirate.setScubaOutfit(scubaLook);crewF?.setScubaOutfit(scubaLook);
   }
