@@ -25,6 +25,14 @@ export function makeFootSkin(p, factory = build) {
     if (!p.footMesh) return;
     // Items are loaded individually and may be replaced after the body appears.
     for (const o of p.atlasMeshes) conceal(o);
+    if (p.footSkin === 'skeleton') {
+      // Use the skull's actual teeth in place of the living face's flat decal.
+      const teeth=p.items?.teeth;
+      if (teeth && ['tooth_gold','grill_gold','grill_diamond'].includes(teeth.id)) conceal(teeth.obj);
+      p.footMesh.geometry.syncWardrobe?.(p);
+      for (const node of hidden.keys()) if (!node.parent) hidden.delete(node);
+      return;
+    }
     for (const slot in p.items) {
       if (slot !== 'shoulder') conceal(p.items[slot]?.obj);
     }

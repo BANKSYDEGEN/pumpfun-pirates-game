@@ -708,6 +708,7 @@ export function createViewHands(scene) {
     const avatar=data?.v4, item=avatar?.items?.outfit;
     const standard=avatar?.atlasMeshes?.find(o=>o.isSkinnedMesh&&o.geometry.attributes.uv);
     const mesh=diving?standard:avatar?.footMesh||standard;
+    const skeleton=avatar?.footSkin==='skeleton'||data?.pirateSkin==='skeleton';
     const real=data?.pirateSkin==='skeleton'||data?.pirateSkin==='pilly' ? (diving?mesh:avatar?.footMesh) : mesh;
     const cut=item?.nativeCut?item.obj?.geometry:null, version=cut?.attributes?.color?.version;
     const female=!!(avatar?.female??gear?.body);
@@ -725,7 +726,7 @@ export function createViewHands(scene) {
       lastRed=tint?.r;lastGreen=tint?.g;lastBlue=tint?.b;
       const picked=SKIN_SWATCHES[(gear?.skinColor||0)-1]?.[1];
       const tone=picked??tint??(lastSkin==='skeleton'||lastSkin==='pilly'||diving?null:paintedTone(avatar))??(female?'#e8b48a':'#d99b6c');
-      const skin=lastSkin==='skeleton'?'#e5dfcd':lastSkin==='pilly'?'#57a64e':tone;
+      const skin=skeleton?'#e5dfcd':lastSkin==='pilly'?'#57a64e':tone;
       const bare=!gear?.outfit||/^(shirtless|tank|singlet|tshirt)$/.test(gear.outfit);
       palette[0].set(diving?'#1c282a':skin);
       palette[1].set(diving?'#263c42':bare?skin:cloth.cloth);
@@ -748,7 +749,7 @@ export function createViewHands(scene) {
         style.native=native;style.skinMat=native?(diving?diveMat:atlasMat):mat;
         if(refit){
           style.fitted?.dispose();
-          style.fitted=cut&&!avatar?.footMesh?wornSleeve(item,i?1:-1,female,native?.bare||style.bare):null;
+          style.fitted=cut&&(!avatar?.footMesh||skeleton)?wornSleeve(item,i?1:-1,female,native?.bare||style.bare):null;
         }
         const fore=diving?(native?.bare||style.dive):style.fitted||((bare||avatar?.footMesh)?native?.bare||style.bare:style.coat);
         style.fore=fore;h.children[1].geometry=fore;

@@ -34,7 +34,8 @@ function part(mesh,side,female){
   const upper=bones.findIndex(b=>key(b.name)==='upperarm'+suffix);
   if(lower<0||upper<0)return null;
   const flags=new Uint8Array(p.count),xSign=-side;
-  const low=female?.156:.171,wrist=female?.385:.354;
+  const cuff=geo.userData.boneWrists?.[suffix];
+  const low=female?.156:.171,wrist=cuff?Math.abs(cuff.x):(female?.385:.354);
   let tip=0;
   for(let i=0;i<p.count;i++){
     const x=xSign*p.getX(i),y=p.getY(i);
@@ -42,7 +43,7 @@ function part(mesh,side,female){
     flags[i]=1;tip=Math.max(tip,x);
   }
   if(tip<wrist+.055||tip>wrist+.31)return null;
-  const y0=female?.785:.715,z0=female?-.012:.007;
+  const y0=cuff?.y??(female?.785:.715),z0=cuff?.z??(female?-.012:.007);
   const handScale=Math.min(1.30,.148/(tip-wrist)),crossScale=female?.98:.88;
   const skinMat=Array.isArray(mesh.material)?mesh.material[0]:mesh.material;
   const nativeMap=skinMat?.map||null, coloured=!nativeMap&&!!c;
