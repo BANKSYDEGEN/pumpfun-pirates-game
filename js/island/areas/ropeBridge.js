@@ -111,10 +111,15 @@ export default {
           const base=Math.min(y-.48,H(x,z)-.04);
           put(k,box(.46,y+.20-base,Math.abs(d)*span),cutStone[(i/3+1)%3],M(x,(y+.20+base)*.5,z),'stone_ashlar');
           put(k,walkSlab(.54,.105,Math.abs(d)*span,0,low?0:.01),0xa49d8b,M(x,y+.245,z),'stone_trim');
+          // One box combines the visible cap and body at distance;
+          // use the exact near footprint and foot on each stone course.
+          put(farKit,box(.49,y+.292-base,Math.abs(d)*span),cutStone[(i/3+1)%3],
+            M(x,(y+.292+base)*.5,z),'stone_ashlar');
           if(i%6===0 || i+span===n){
             const px=RB.x+s*(RB.hw+.20);
             posts.push([px,y,z]);
             put(k,box(.16,.98,.16),timber,M(px,y+.58,z),'timber');
+            put(farKit,box(.16,.92,.16),timber,M(px,y+.61,z),'timber');
             if(i%18===0 && s>0){
               put(k,box(.19,.92,.19),timber,M(px,y+1.39,z),'timber');
               put(k,box(.26,.087,.26),dark,M(px,y+1.85,z),'iron');
@@ -122,12 +127,18 @@ export default {
               W(k,box(.224,.20,.249),0xf3b868,M(px,y+2.05,z),false);
               W(k,box(.249,.20,.224),0xf3b868,M(px,y+2.05,z),false);
               put(k,box(.29,.09,.29),dark,M(px,y+2.23,z),'iron');
+              put(farKit,box(.19,.96,.19),timber,M(px,y+1.38,z),'timber');
+              put(farKit,box(.25,.33,.25),dark,M(px,y+2.04,z),'iron');
+              // Keep the warm lantern face in the stone draw batch.
+              put(farKit,box(.237,.18,.255),0xd89b52,M(px,y+2.05,z),'iron');
             }
           }
         }
         for(let j=1;j<posts.length;j++){
           const [xa,ya,za]=posts[j-1], [xb,yb,zb]=posts[j], f=(ya+yb)/2+.94, z=(za+zb)/2;
-          put(k,cyl(.047,.047,Math.hypot(zb-za,yb-ya),5),0xb39a69,M((xa+xb)/2,f,z,0,Math.atan2(zb-za,yb-ya)),'rope');
+          const length=Math.hypot(zb-za,yb-ya),mat=M((xa+xb)/2,f,z,0,Math.atan2(zb-za,yb-ya));
+          put(k,cyl(.047,.047,length,5),0xb39a69,mat,'rope');
+          put(farKit,box(.062,length,.062),0xb39a69,mat,'rope');
         }
       }
     };
@@ -144,6 +155,8 @@ export default {
       const y=H(x,z);
       put(k,box(.23,2.6,.23),timber,M(x,y+1.28,z),'timber');
       put(k,box(1.48,.43,.115),timber,M(x,y+2.14,z,a),'planks_weathered');
+      put(farKit,box(.23,2.6,.23),timber,M(x,y+1.28,z),'timber');
+      put(farKit,box(1.48,.43,.115),timber,M(x,y+2.14,z,a),'planks_weathered');
       put(k,box(1.38,.047,.151),dark,M(x,y+2.36,z,a),'iron');
       const n=[Math.sin(a)*.078,Math.cos(a)*.078];
       W(k,box(.77,.052,.045),0xe4c68e,M(x+n[0],y+2.15,z+n[1],a),false);
@@ -155,6 +168,8 @@ export default {
     const sx=23.6,sz=-147.25,sy=H(sx,sz);
     put(k,box(.18,2.13,.18),timber,M(sx,sy+1.06,sz),'timber');
     put(k,box(.12,.51,1.28),timber,M(sx+.035,sy+1.94,sz),'planks_weathered');
+    put(farKit,box(.18,2.13,.18),timber,M(sx,sy+1.06,sz),'timber');
+    put(farKit,box(.12,.51,1.28),timber,M(sx+.035,sy+1.94,sz),'planks_weathered');
     W(k,box(.018,.055,.73),0xe4c68e,M(sx+.104,sy+1.94,sz),false);
     for (const v of [-1,1]) W(k,box(.022,.054,.26),0xe4c68e,
       M(sx+.105,sy+1.94+.067*v,sz+.31,0,v*.60,0),false);

@@ -1845,6 +1845,7 @@ export async function createDock(ctx) {
       e.stopImmediatePropagation(); e.preventDefault(); return;
     }
     if (e.code === 'Escape' && inventory?.isOpen) { // [v350 t1840u] B/Esc cancels MOVE/SPLIT first, then closes the panel
+      if (inventory.dismissItemMenu?.()) { e.stopImmediatePropagation(); e.preventDefault(); return; }
       const cancel = document.querySelector('#inv-panel.on [data-a="cancelmove"]');
       if (cancel) { cancel.click(); e.stopImmediatePropagation(); e.preventDefault(); return; }
       inventory.close(); e.stopImmediatePropagation(); e.preventDefault(); return; }

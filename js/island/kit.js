@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { outlineFor } from '../toon.js';
 
 const _c = new THREE.Color(), _v = new THREE.Vector3();
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3();
+const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3();
 
 // [look] palette colour -> surface layer: 2 wood, 3 rock / stone, 4 roof tiles, 5 palm bark, 6 leaf, 7 plaster
 const PAL = new Map([[0xb06a36, 2], [0x7b4524, 2], [0xd99a5b, 2], [0xc98a4c, 2], [0xe7c08d, 2], [0xa36a3c, 2], [0xb07a30, 2], [0xa9b4c2, 3], [0x7f8a99, 3], [0x8d97a5, 3], [0x95a3b5, 3], [0xc3ccd8, 3], [0xc6cdd6, 3],
@@ -24,7 +24,7 @@ function matFor(hex) {
 export function M(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, s = 1) {
   _e.set(rx, ry, rz, 'YXZ'); _q.setFromEuler(_e);
   if (Array.isArray(s)) _s.set(s[0], s[1], s[2]); else _s.set(s, s, s);
-  return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _q.clone(), _s.clone());
+  return new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s);
 }
 
 export class Kit {
@@ -54,9 +54,19 @@ export class Kit {
     if (bucket !== 'atlas') {
       if (!keepPaint || !g.attributes.color) {
         const col = new Float32Array(n * 3);
-        for (let i = 0; i < n; i++) {
-          _c.set(typeof color === 'function' ? color(_v.fromBufferAttribute(P, i), i) : color);
-          col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b;
+        if (typeof color === 'function') {
+          for (let i = 0; i < n; i++) {
+            _c.set(color(_v.fromBufferAttribute(P, i), i));
+            col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b;
+          }
+        } else {
+          // Solid timber, stone and hardware use one colour. Three's set()
+          // performs the sRGB conversion; repeating it per vertex costs the
+          // dock/town kit build without changing a single output value.
+          const { r, g, b } = _c.set(color);
+          for (let i = 0; i < col.length; i += 3) {
+            col[i] = r; col[i + 1] = g; col[i + 2] = b;
+          }
         }
         g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       }

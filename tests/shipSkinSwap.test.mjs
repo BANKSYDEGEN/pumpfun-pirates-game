@@ -91,3 +91,41 @@ test('an upgrade or respawn between compile and display wins',async()=>{
   assert.equal(h.events.at(-1),'a dispose');
   assert.ok(!h.events.includes('a display'));
 });
+
+test('live skin entry preserves current ship, deduplicates builds, and drops stale owner/palette',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const src=readFileSync(new URL('../js/main.js',import.meta.url),'utf8');
+ const main=src.slice(src.indexOf('function rebuildPlayerShip(levels)'),src.indexOf('// Let the shop request upgrades'));
+ const run=new Function('fixture',`
+  let player=fixture.player,shipDressRev=0;
+  const location={search:''}, scene={},camera={},renderer={compileAsync(){}},PHONE_MQ={matches:true},console={warn:fixture.warn};
+  const {shipOpts,skinBuildKey,compileSkinSteps,disposeShip,runShipSkinSwap,buildPlayerShip,dressPlayerShip,clearStandardShipPaint,applyShipGear,applyMyShipPaint,getLocalGear}=fixture;
+  const swapPlayerShip=m=>(player.mesh=m);
+  ${main}
+  return {rebuildPlayerShipSkin,rebuildPlayerShip,replacePlayer:()=>{player={mesh:{userData:{key:'new-owner'}}};return player},retint:()=>shipDressRev++};
+ `);
+ const callbacks=[],disposed=[],events=[];
+ const player={mesh:{userData:{key:'classic'}}};let selected='silver';
+ const game=run({
+  player,shipOpts:()=>({skin:selected}),skinBuildKey:(_,o)=>o.skin,disposeShip:m=>disposed.push(m),
+  compileSkinSteps:()=>null,runShipSkinSwap:(opts)=>{callbacks.push(opts);return Promise.resolve(null);},
+  buildPlayerShip:()=>({}),dressPlayerShip:()=>events.push('dress'),
+  clearStandardShipPaint:()=>events.push('clear'),applyShipGear:()=>events.push('gear'),
+  applyMyShipPaint:()=>events.push('paint'),getLocalGear:()=>({}),warn:()=>assert.fail('unexpected error'),
+ });
+ const first=player.mesh;
+ assert.equal(game.rebuildPlayerShipSkin({}),first);
+ assert.equal(game.rebuildPlayerShipSkin({}),first);
+ assert.equal(callbacks.length,1);
+ assert.equal(callbacks[0].budget,2.5);
+ assert.ok(callbacks[0].current());
+ selected='classic';assert.equal(game.rebuildPlayerShipSkin({}),first);
+ assert.equal(callbacks[0].current(),false,'back selection cancels detached work');
+ selected='gold'; game.rebuildPlayerShipSkin({});assert.ok(callbacks[1].current());
+ callbacks[1].prepare({});game.retint();
+ const gold={userData:{key:'gold'}};callbacks[1].commit(gold);
+ assert.equal(player.mesh,gold);assert.deepEqual(events,['dress','clear','gear','paint']);
+ selected='sapphire';game.rebuildPlayerShipSkin({});assert.ok(callbacks[2].current());
+ game.replacePlayer();assert.equal(callbacks[2].current(),false,'new owner cannot get an old hull');
+ assert.deepEqual(disposed,[]);
+});

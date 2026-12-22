@@ -396,12 +396,18 @@ export function initGamepad(opts = {}) {
       else if (pr(BTN.A)) { activate(ring); rumble(0.12, 0, 30); }
     } else {
     if (pr(BTN.A)) { if (active && isPadKbField(ring)) { openPadKeyboard(ring); rumble(0.12, 0, 30); } else { activate(ring); rumble(0.12, 0, 30); } }
-    if (pr(BTN.B) || pr(BTN.START)) { if (ring?.tagName === 'INPUT' && document.activeElement === ring && ring.type !== 'range') ring.blur(); tap('Escape'); closeFallback(root); }
+    if (pr(BTN.B) || pr(BTN.START)) {
+      if(root.classList.contains('iv-menu')){
+        root.dispatchEvent(new Event('pfp-dismiss-item-menu'));
+        if(!root.isConnected)setRing(document.activeElement);
+      }
+      else { if (ring?.tagName === 'INPUT' && document.activeElement === ring && ring.type !== 'range') ring.blur(); tap('Escape'); closeFallback(root); }
+    }
     if (root.id === 'casino-ui') { // [pad-parity] casino: X = the table's main button (DEAL / SPIN / ROLL / PULL), LB / RB = bet chip down / up
       if (pr(BTN.X)) { const b = root.querySelector('.cas-btn.primary:not(:disabled):not([hidden])') || root.querySelector('.cas-felt .cas-btn:not(:disabled):not([hidden])'); if (b) { activate(b); rumble(0.12, 0, 30); } }
       const chips = [...root.querySelectorAll('.cas-chip')].filter(shown); if (chips.length && (pr(BTN.LB) || pr(BTN.RB))) { const cur = Math.max(0, chips.findIndex(c => c.classList.contains('on'))), n = chips[clamp(cur + (pr(BTN.RB) ? 1 : -1), 0, chips.length - 1)]; if (n) activate(n); }
     } else {
-      if (pr(BTN.Y) && ring?.matches?.('.iv-slot[data-k]')) { const r = ring.getBoundingClientRect(); ring.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); rumble(0.1, 0, 25); } // [pad-shore] Y = the item's action menu (equip, split, give, drop...)
+      if (pr(BTN.Y) && ring?.matches?.('.iv-slot[data-k]')) { const r = ring.getBoundingClientRect(); ring.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); if(document.activeElement?.closest('.iv-menu'))setRing(document.activeElement); rumble(0.1, 0, 25); } // [pad-shore] Y = the item's action menu (equip, split, give, drop...)
       if (pr(BTN.Y) && ring?.classList?.contains('hs-slot')) { ring.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })); rumble(0.12, 0, 30); } // [pad-parity] cottage / ship storage: Y = move the whole stack (double-tap)
       if (pr(BTN.LB)) tabStep(root, -1); if (pr(BTN.RB)) tabStep(root, 1);
     }
@@ -420,7 +426,7 @@ export function initGamepad(opts = {}) {
   }
   const hintOff = () => { hintEl?.classList.remove('on'); }
   // B on a menu that ignores Esc: its own ✕ / CLOSE / BACK button
-  function closeFallback(root) { if (root?.classList?.contains('iv-menu')) { root.remove(); return; } // [pad-shore] the item action menu has no Esc / close button of its own
+  function closeFallback(root) {
     setTimeout(() => { if (topLayer() !== root || !shown(root)) return; // [v350 t1840u] cancel move / confirm BACK / give-picker ✕ before closing the layer under it
     const x = root.querySelector('[data-a="cancelmove"], [data-ok="no"], [data-b="back"], .gp-x, [data-x], .faq-x, .iv-x, [aria-label^="Close"], .ew-back, button.ok, [role=button].ok, #pvp-menu-close, #btn-resume, .close, [data-c="no"], [data-a="x"], [data-a="close"], [data-sp-cancel], .hs-x, .ds-close, .po-no'); if (x && shown(x)) { activate(x); return; }
     // [pad-parity] last resort: any visible button that reads like CLOSE / BACK / CANCEL / DONE / ✕ (not on screens that can't be dismissed)

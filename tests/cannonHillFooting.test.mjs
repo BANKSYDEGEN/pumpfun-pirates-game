@@ -1,9 +1,13 @@
-import './helpers/threeRegister.mjs';
+import {register} from 'node:module';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as THREE from 'three';
-import { ASCENT,RAMP,hillWorks,rampY,stairTreadAt } from '../js/island/batteryWorks.js';
-import { newBody,placeBody,stepBody } from '../js/onfoot/physics.js';
+register('./helpers/threeLoader.mjs',import.meta.url);
+// COAST_ON is fixed when the coast module is first evaluated. Match a real
+// Harbor tab before importing the island or its stair module.
+globalThis.location=new URL('http://localhost/?coast=1');
+const THREE=await import('three');
+const {ASCENT,RAMP,hillWorks,rampY,stairTreadAt}=await import('../js/island/batteryWorks.js');
+const {newBody,placeBody,stepBody}=await import('../js/onfoot/physics.js');
 
 test('Cannon Hill rendered High/Low treads and landings match solid contact, including bevels', () => {
   let samples=0;
@@ -72,7 +76,8 @@ test('real island floor and stair blocking carry every lane in both directions, 
         const lx=(sign===1?121.0:175.1)+sign*i*.05, q=CO.t2w(lx,side);
         assert.equal(floor.blocked(...q,...p),false,`stage blocker at ${lx}, ${side} in dir ${sign}: ${floor.whyBlocked(...q,...p)}`);
         const tread=stairTreadAt(lx,side);
-        if(tread!==null)assert.ok(Math.abs(floor.groundAt(...q)-tread)<.001);
+        if(tread!==null)assert.ok(Math.abs(floor.groundAt(...q)-tread)<.001,
+          `native coast floor at ${lx}, ${side} in dir ${sign}: ${floor.groundAt(...q)} vs ${tread}`);
         p=q;
       }
     }

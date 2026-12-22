@@ -91,7 +91,7 @@ const CSS = `
 #inv-panel .iv-slot{position:relative;width:100%;height:100%;min-height:0;aspect-ratio:auto;box-sizing:border-box;border-radius:12px;border:3px solid #6b4a24;background:radial-gradient(#4a3018,#24160a);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;padding:2px;overflow:hidden}
 #inv-panel .iv-slot.sel{outline:3px solid #fff;outline-offset:1px}
 #inv-panel .iv-slot.iv-open{border-style:dashed;border-color:#4a3420;background:rgba(36,22,10,.55)}#inv-panel .iv-slot.iv-from{opacity:.35}#inv-panel .iv-slot.iv-over{outline:3px dashed #ffcd3c;outline-offset:1px}#inv-panel.iv-moving .iv-slot{cursor:copy}#inv-panel .iv-slot u{position:absolute;left:5px;top:2px;font:bold 11px system-ui,sans-serif;text-decoration:none;color:rgba(232,211,166,.55)}
-.iv-menu{position:fixed;z-index:99999;min-width:150px;background:#24160a;border:2px solid #d9a441;border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;box-shadow:0 8px 24px rgba(0,0,0,.6)}.iv-menu .iv-mt{font-size:13px;color:#ffcd3c;padding:2px 4px 4px}.iv-menu button{background:#3d2a1c;color:#fff1d2;border:1px solid #6b4a24;border-radius:7px;padding:7px 10px;text-align:left;font:inherit;cursor:pointer}.iv-menu button:disabled{opacity:.45}
+.iv-menu{position:fixed;z-index:99999;min-width:150px;background:#24160a;border:2px solid #d9a441;border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;box-shadow:0 8px 24px rgba(0,0,0,.6)}.iv-menu .iv-mt{font-size:13px;color:#ffcd3c;padding:2px 4px 4px}.iv-menu button{background:#3d2a1c;color:#fff1d2;border:1px solid #6b4a24;border-radius:7px;padding:7px 10px;text-align:left;font:inherit;cursor:pointer}.iv-menu button:disabled{opacity:.45}.iv-menu button:focus-visible{outline:2px solid #ffe3a0;outline-offset:1px}
 .iv-ghost{position:fixed;z-index:99999;pointer-events:none;width:72px;height:72px;transform:translate(-50%,-60%) scale(1.08);opacity:.9;box-shadow:0 8px 20px rgba(0,0,0,.6)}.iv-ghost{border-radius:12px;border:3px solid #6b4a24;background:radial-gradient(#4a3018,#24160a);display:flex;align-items:center;justify-content:center;overflow:hidden}.iv-ghost i{font-style:normal;font-size:30px;width:70%;aspect-ratio:1;display:flex;align-items:center;justify-content:center}.iv-ghost img{width:100%;height:100%;object-fit:contain}.iv-ghost span,.iv-ghost u{display:none}.iv-ghost b{position:absolute;right:4px;bottom:2px;font:bold 13px system-ui,sans-serif;color:#fff}
 #inv-panel .iv-slot i{font-style:normal;font-size:32px;line-height:1;display:flex;align-items:center;justify-content:center;width:60%;aspect-ratio:1;flex:none}
 #inv-panel .iv-slot i img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 2px rgba(0,0,0,.55));pointer-events:none}
@@ -296,7 +296,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     if(e.key==='Escape'){
       e.preventDefault();
       if(mode!=='bag'&&trade.escape())return;
-      if(menu)menuClose();
+      if(menu)menuClose(true);
       else if(arranging()){resetAction();render();}
       else if(mode==='bag'&&(query||group!=='all')){resetFilter();resetAction();render();}
       else close();
@@ -310,6 +310,10 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     if(mode!=='bag'&&e.key==='/'){e.preventDefault();$('.tr-tools input')?.focus();}
     if(mode==='bag'&&e.key==='/'&&!arranging()){e.preventDefault();$('.ip-find input').focus();}
     const node=e.target.closest?.('.iv-slot[data-i],.iv-slot[data-e],.iv-slot[data-acc],.tr-tile');
+    if(mode==='bag'&&node?.matches('[data-k][data-i]')&&
+       (e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){
+      e.preventDefault();const box=node.getBoundingClientRect();itemMenu(+node.dataset.i,box.right,box.top);return;
+    }
     if(node&&(e.key==='Enter'||e.key===' ')){e.preventDefault();node.click();return;}
     if(!/^Arrow(Left|Right|Up|Down)$/.test(e.key))return;
     const tab=e.target.closest?.('[data-group]');
@@ -863,7 +867,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   }
   // [inv-arrange] drag: mouse after 6 px (SHIFT held = split into an empty slot), touch after a 300 ms hold (a quick swipe still scrolls);
   // a touch hold released without moving = the item menu (the phone's right-click)
-  let dr = null, menu = null;
+  let dr = null, menu = null, menuSlot = -1;
   function dragSetup(g) { if (g._dragOn) return; g._dragOn = true;
     g.addEventListener('pointerdown', (e) => { const d = e.target.closest?.('[data-k][data-i], [data-k][data-e], [data-k][data-acc]'); if (!d || !canAct() || mode !== 'bag' || arranging() || e.button > 0) return; menuClose();
       dr = { id: e.pointerId, d, i: d.dataset.i != null ? +d.dataset.i : -2, e: d.dataset.e || (d.dataset.acc ? 'acc:' + d.dataset.acc : ''), x: e.clientX, y: e.clientY, on: false, held: false, shift: e.shiftKey, touch: e.pointerType !== 'mouse', t: 0, over: null };
@@ -891,11 +895,38 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   function itemMenu(i, x, y) { if(!canAct()||arranging())return;selE='';const v = view[i]; if (!v) return; sel = v.s.key; selI = i; splitAsk = false; render(); menuClose();
     const acts = [...$('.iv-act').querySelectorAll('button[data-a]')].filter(b => b.dataset.a !== 'move'); if (!acts.length) return;
     const LBL = { open: 'USE · OPEN MAP', equip: 'EQUIP', unequip: 'UNEQUIP', split: 'SPLIT', drop: 'DROP…', give: 'GIVE…' };
-    menu = document.createElement('div'); menu.className = 'iv-menu'; menu.innerHTML = `<div class="iv-mt">${v.s.info.name}${v.n > 1 ? ' ×' + v.n : ''}</div>` + acts.map((b, k) => `<button data-m="${k}"${b.disabled ? ' disabled' : ''}>${LBL[b.dataset.a] || b.textContent}</button>`).join('');
+    menu = document.createElement('div'); menu.className = 'iv-menu'; menuSlot=i;
+    menu.setAttribute('role','dialog');menu.setAttribute('aria-label','Item actions');
+    menu.tabIndex=-1;
+    menu.innerHTML = `<div class="iv-mt">${v.s.info.name}${v.n > 1 ? ' ×' + v.n : ''}</div>` + acts.map((b, k) => `<button type="button" data-m="${k}"${b.disabled ? ' disabled' : ''}>${LBL[b.dataset.a] || b.textContent}</button>`).join('');
     document.body.appendChild(menu); const r = menu.getBoundingClientRect(); menu.style.left = Math.max(6, Math.min(innerWidth - r.width - 6, x)) + 'px'; menu.style.top = Math.max(6, Math.min(innerHeight - r.height - 6, y)) + 'px';
-    menu.querySelectorAll('[data-m]').forEach(b => b.onclick = (e) => { e.stopPropagation(); const t = acts[+b.dataset.m]; menuClose(); t?.click(); });
-    menu.addEventListener('pointerdown', (e) => e.stopPropagation()); setTimeout(() => addEventListener('pointerdown', menuClose, { once: true }), 0); }
-  function menuClose() { menu?.remove(); menu = null; }
+    const enabled=()=>[...menu.querySelectorAll('button:not(:disabled)')];
+    menu.querySelectorAll('[data-m]').forEach(b => b.onclick = (e) => { e.stopPropagation(); const t = acts[+b.dataset.m]; menuClose(true); t?.click(); });
+    menu.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();menuClose(true);return;}
+      if(!['ArrowUp','ArrowDown','Home','End','Tab'].includes(e.key))return;
+      e.preventDefault();e.stopPropagation();
+      const buttons=enabled(),at=buttons.indexOf(document.activeElement);
+      const step=e.key==='ArrowUp'||(e.key==='Tab'&&e.shiftKey)?-1:1;
+      const i=e.key==='Home'?0:e.key==='End'?buttons.length-1:at<0?(step<0?buttons.length-1:0):(at+step+buttons.length)%buttons.length;
+      buttons[i]?.focus({preventScroll:true});
+    });
+    menu.addEventListener('pfp-dismiss-item-menu',()=>menuClose(true));
+    menu.addEventListener('pointerdown', (e) => e.stopPropagation());
+    addEventListener('pointerdown',hideOutside);
+    (enabled()[0]||menu).focus({preventScroll:true});
+  }
+  function hideOutside(){menuClose();}
+  function menuClose(restore=false) {
+    if(!menu)return false;
+    const i=menuSlot;
+    menu.remove();menu=null;menuSlot=-1;removeEventListener('pointerdown',hideOutside);
+    if(restore&&el.classList.contains('on')){
+      const slot=$(`.iv-slot[data-i="${i}"][data-k]`);
+      (slot||$('.iv-box')).focus({preventScroll:true});
+    }
+    return true;
+  }
   function open(m='bag'){
     mode=m;prefFor='';trade.reset();poleError='';
     resetFilter();resetAction();loadPrefs();
@@ -933,7 +964,7 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     if (r?.ok) { refresh(); lootOf('val:golden_idol', 'THE GOLDEN IDOL IS WHOLE!'); }
     else toast(r?.why === 'need shards' ? `THE ALTAR WANTS ${r.need} IDOL SHARDS<br><small>you have ${r.have | 0} · 5 turn up around the island every day + 1 per quest</small>` : 'THE ALTAR IS SILENT<br><small>sign in to the pirate network first</small>', 2600); });
   return { invSlots: () => (view || []).map(v => v ? { key: v.s.key, qty: v.n } : null), onSlotsChange: (f) => { _slotFns.push(f); }, // [inv-arrange] HOTBAR hook (not built): slot i -> item; fires on every move
-    open, close, refresh, get isOpen() { return el.classList.contains('on'); }, get count() { return count(); }, get data() { return data; }, slots, haulUsed: () => countBackpackSlots(data.items || [], data.equipped || {}), isOwnerBag: () => isUnlimitedBag({ owner: !!data.owner, name: pvp()?.name }), render, _setData(d) { data = { ...data, ...d }; render(); }, _setListings(l) { listings = sortListings(l); render(); } };
+    open, close, refresh, dismissItemMenu:()=>menuClose(true), get isOpen() { return el.classList.contains('on'); }, get count() { return count(); }, get data() { return data; }, slots, haulUsed: () => countBackpackSlots(data.items || [], data.equipped || {}), isOwnerBag: () => isUnlimitedBag({ owner: !!data.owner, name: pvp()?.name }), render, _setData(d) { data = { ...data, ...d }; render(); }, _setListings(l) { listings = sortListings(l); render(); } };
 }
 export const INV_FLAGS = FLAGS;
 // [v240] every shop list cheapest first: the Marketplace FOR SALE grid by price, then oldest listing first (the server sent newest first)

@@ -74,8 +74,8 @@ import { createHealthDrops } from './healthDrops.js'; // [health drops]
 import { initTutorial, maybeShowTutorial, close as closeTutorial } from './tutorial.js'; // [tutorial]
 import { getMapStyle, setMapStyle, THEMES } from './mapIcons.js'; // [v153] MINIMAP STYLE setting // [minimap-themes] + NIGHT / GOLD / BLUEPRINT
 import { wireHudHide } from './hudHide.js'; // [gold-hud] stats under captain + Hide HUD (H) · &goldhud=0
-import { compileShip, skinBuildKey, setRenderContext, prebuildNext } from './upgradeVisuals.js';
-import { compileShipForScene } from './shipCompile.js'; // [skin-lag] compile a not-yet-shown ship with the scene's real light count
+import { compileShip, compileSkinSteps, skinBuildKey, setRenderContext, prebuildNext } from './upgradeVisuals.js';
+import { compileShipForScene, runShipSkinSwap } from './shipCompile.js'; // [skin-lag] compile a not-yet-shown ship with the scene's real light count
 // [t1716u] Waves uses shipTick from pvpSkins.js (Harbor animated skins); wavesShipTick no longer needed
 import { touchesGold } from './hullReach.js'; // [big-hitbox]
 import * as ShipCollide from './shipCollide.js'; // [ship-collide] t2435u hull bounce
@@ -567,19 +567,21 @@ if (!V4?.ready) crewV4P.then(crew => {
   if (window.requestIdleCallback) window.requestIdleCallback(finish, { timeout: 900 });
   else requestAnimationFrame(finish);
 });
-addEventListener('pfp-gear', () => { try {
+let shipDressRev=0;
+addEventListener('pfp-gear', () => { shipDressRev++;try {
   if (!player?.mesh?.userData.harborModel) {
     clearStandardShipPaint(player?.mesh);
     applyShipGear(player?.mesh, getLocalGear()); applyMyShipPaint(player?.mesh);
   }
 } catch {} });
-addEventListener('pfp-ship-paint',e => { const applied=applyMyShipPaint(player?.mesh);if(e.detail&&typeof e.detail==='object')e.detail.applied=applied; });
-addEventListener('pfp-xp-identity',() => applyMyShipPaint(player?.mesh)); // [Raul shop items 2] a flag / figurehead bought or swapped: at once
+addEventListener('pfp-ship-paint',e => { shipDressRev++;const applied=applyMyShipPaint(player?.mesh);if(e.detail&&typeof e.detail==='object')e.detail.applied=applied; });
+addEventListener('pfp-xp-identity',() => {shipDressRev++;applyMyShipPaint(player?.mesh);}); // [Raul shop items 2] a flag / figurehead bought or swapped: at once
 // [Raul] upgrade visuals: swap in a freshly compiled ship for new upgrade levels (same pose, old one freed)
 const PHONE_MQ = matchMedia('(max-width: 600px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape)');
 const PHONE_MQ_LAND = matchMedia('(orientation: landscape)');
 let camLow = false;
-function buildPlayerShip(levels) { const mesh = compileShip(levels, shipOpts()); attachCaptain(mesh, localCaptain()); applyShipGear(mesh, getLocalGear()); applyMyShipPaint(mesh); return mesh; } // [Raul shop items 2]
+function dressPlayerShip(mesh) { attachCaptain(mesh, localCaptain()); applyShipGear(mesh, getLocalGear()); applyMyShipPaint(mesh); return mesh; }
+function buildPlayerShip(levels) { return dressPlayerShip(compileShip(levels, shipOpts())); } // [Raul shop items 2]
 // [v677] BANKSY "glitch where my ship loads twice": one local ship in the scene, ever. Any other mesh tagged as the
 // local player's ship (a rebuild / skin swap / restart that lost track of the previous mesh) is removed + freed.
 function dropStrayLocalShips(keep) {
@@ -601,20 +603,35 @@ function syncRunShip(levels) {
   if (player.mesh.userData.key === key) return player.mesh;
   return rebuildPlayerShip(levels);
 }
-function rebuildPlayerShip(levels) { _swapTok++; return swapPlayerShip(buildPlayerShip(levels)); }
-// [skin-swap-perf] BANKSY 10:27 PM "optimize the ship skin change it gets very slow": a new skin's materials meant ~15-20 new shader
-// programs compiled synchronously on the next frame (1-10 s frozen on desktop, swiftshader). Skin swaps now compile the new ship with
-// renderer.compileAsync (KHR_parallel_shader_compile where the GPU has it) while the old ship stays on screen, then swap in one frame.
-// A newer swap (or any normal rebuild) wins; &skinasync=0 = the old synchronous swap.
+function rebuildPlayerShip(levels) { _swapTok++; pendingSkin=null; return swapPlayerShip(buildPlayerShip(levels)); }
+// Keep the current hull playable while the replacement's CPU build, new
+// texture uploads and shader compilation are spread over multiple frames.
 const SKIN_ASYNC = !/[?&]skinasync=0(&|$)/.test(location.search);
-let _swapTok = 0;
+let _swapTok=0, pendingSkin=null;
 function rebuildPlayerShipSkin(levels) {
   if (!SKIN_ASYNC || typeof renderer.compileAsync !== 'function') return rebuildPlayerShip(levels);
-  const tok = ++_swapTok, mesh = buildPlayerShip(levels), t0 = performance.now();
-  const done = () => { if (tok !== _swapTok) { disposeShip(mesh); return; } swapPlayerShip(mesh); rebuildPlayerShipSkin.lastMs = performance.now() - t0; };
-  let p; try { p = compileShipForScene(renderer, mesh, camera, scene); } catch (e) { p = null; } // [skin-lag] its own lantern light hidden while compiling (was: +1 point light = recompile on the swap frame)
-  if (p?.then) p.then(done, done); else done();
-  return mesh;
+  const owner=player, old=owner.mesh, opts=shipOpts(), key=skinBuildKey(levels,opts);
+  if (key===old.userData.key) { _swapTok++;pendingSkin=null;return old; }
+  if (pendingSkin?.key===key&&pendingSkin.old===old) return old;
+  const tok=++_swapTok, t0=performance.now(), captured={...levels};
+  const request=pendingSkin={key,old};let dressedRev=-1;
+  // A fresh player (restart/title), an ordinary rebuild, a different skin
+  // or another published hull wins over every detached build.
+  const current=()=>tok===_swapTok&&player===owner&&player.mesh===old;
+  void runShipSkinSwap({
+    build: work=>compileSkinSteps(captured,opts,work), current,
+    prepare(mesh) { dressPlayerShip(mesh);dressedRev=shipDressRev; },
+    commit(mesh) {
+      // The settings/shop can change flag, figure or paint during warm-up.
+      if(dressedRev!==shipDressRev){clearStandardShipPaint(mesh);applyShipGear(mesh,getLocalGear());applyMyShipPaint(mesh);}
+      swapPlayerShip(mesh);rebuildPlayerShipSkin.lastMs=performance.now()-t0;
+    },
+    dispose:disposeShip, renderer,camera,scene,
+    budget:PHONE_MQ.matches?2.5:4
+  }).catch(error=>console.warn('[ship] skin swap',error)).finally(()=>{
+    if(pendingSkin===request)pendingSkin=null;
+  });
+  return old;
 }
 // Let the shop request upgrades when the player opens it. Building two to
 // four speculative ships on the title competes with a quick Enter click.

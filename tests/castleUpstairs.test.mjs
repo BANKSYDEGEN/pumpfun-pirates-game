@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { register } from 'node:module';
+register('./helpers/threeLoader.mjs',import.meta.url);
 const src = readFileSync(new URL('../js/island/areas/fort.js', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 test('sw is at or past pfp-v273', () => { const v = +(sw.match(/const VERSION = 'pfp-v(\d+)'/) || [])[1]; assert.ok(v >= 273, 'sw ' + v); });
@@ -51,22 +53,20 @@ test('wall-walk WW=3.1, west split + gate highBridge, gatehouse west of curtain,
   assert.match(src, /TOWER_CLEAR\s*=\s*5\.0/);
   assert.match(src, /paraSpan/);
 });
-test('mound rings leave the full fort footprint clear', () => {
-  const hill = readFileSync(new URL('../js/island/areas/hillRound.js', import.meta.url), 'utf8');
-  const skip = hill.match(/const moundSkip = [^;]+;/)[0];
-  const rings = hill.slice(hill.indexOf('export function moundRings'), hill.indexOf('export default')).replaceAll('export function', 'function');
-  const { inside, outside, walls } = runInNewContext(`
-    const PZ1=-80, PX1=-403, MC=[-408,-44], RBB_ON=true; let MOUND=null;
-    ${skip}
-    ${rings}
-    ({inside:[[-421,-57],[-405,-32.4],[-401,-32.4],[-396.6,-32.4],[-422,-44],[-395,-31],[-421,-57]].map(([x,z])=>moundSkip(x,z)),
-      outside:moundSkip(-380,-44),
-      walls:moundRings((x,z)=>65-Math.hypot(x+408,z+44)*2)})
-  `);
-  assert.ok(inside.every(Boolean), 'fort footprint must skip mound rings');
-  assert.equal(outside, false);
-  assert.ok(walls.length > 0);
-  assert.ok(walls.every(t => !(t.x > -426 && t.x < -390 && t.z > -62 && t.z < -26)), 'no ring under fort upper');
+test('native mound rings leave the full fort footprint and gate lane clear', async () => {
+  const {moundRings}=await import('../js/island/areas/hillRound.js');
+  const walls=moundRings((x,z)=>65-Math.hypot(x+408,z+44)*2);
+  assert.ok(walls.length > 0,'the mound still has wall segments outside the fort');
+  for (const w of walls) {
+    assert.ok(Number.isFinite(w.x+w.z+w.L+w.yaw) && w.L>0);
+    // Check the whole wall, not only its midpoint. Each sample is no more
+    // than 14cm apart, including both endpoints near the gate.
+    for(let i=0;i<=40;i++){
+      const t=(i/40-.5)*w.L, x=w.x+Math.sin(w.yaw)*t,z=w.z+Math.cos(w.yaw)*t;
+      assert.ok(!(x>-426&&x<-390&&z>-62&&z<-26), JSON.stringify({x,z}));
+      assert.ok(!(x>-440&&x<-418&&Math.abs(z+44)<4.5),JSON.stringify({x,z}));
+    }
+  }
 });
 test('no waist-high kerb across north wall-walk / NSTAIR exit', () => {
   assert.doesNotMatch(src, /kerb\(F\.x,\s*F\.z\s*\+\s*ki,\s*F\.half \* 2/);

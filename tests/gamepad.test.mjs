@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { PAD, BTN, MAP, padOn, consoleKind, deadzone, padBrand, glyphFor, readPad, pickPad, anyInput, resolve, keyFor, spatialPick, repeater, padHelpHtml, padLine } from '../js/gamepad.js';
 import { binds } from '../js/keybinds.js';
 
@@ -194,7 +195,16 @@ test('t1734u Square weapon cycle + armed RT: MAP_HELP, resolve, dock hooks, batt
 
 test('wiring: main.js polls in frame(), consoles are never phones, touch sticks off on consoles, sw precaches + bumps, crew untouched', () => {
   const main = src('js/main.js'), dock = src('js/dock/index.js'), sw = src('sw.js'), tps = src('js/onfoot/tps.js'), crew = src('js/crewV4.js');
-  assert.ok(/function frame\(\) \{\n  const dt = [^\n]+\n  try \{ pad\.tick\(dt\); \}/.test(main), 'pad.tick at the top of frame()');
+  const begin=main.indexOf('function frame() {'), stop=main.indexOf('playerView.begin(',begin);
+  assert.ok(begin>=0&&stop>begin);
+  const body=main.slice(begin,stop)+'}';
+  for(const film of [false,true]) {
+    const calls=[],dock={voyageFilm:film},frame=runInNewContext(body+'; frame',{
+      dock,pad:{tick:dt=>calls.push(dt)},clock:{getDelta:()=>.08},game:{state:'playing'},console
+    });
+    frame();
+    assert.deepEqual(calls,film?[]:[.05], 'gamepad ticks before the frame can be skipped except in a playing film');
+  }
   assert.ok(main.includes("const isMobile = !CONSOLE && ("));
   assert.ok(dock.includes("const touch = !CONSOLE && ("));
   assert.ok(dock.includes('registerPadDock({') && dock.includes('promptKey('));
@@ -234,7 +244,16 @@ test('[pad-parity2] quest log on LB, zipline V key (Q stays weapon), casino/stor
   assert.equal(resolve(MAP.foot[BTN.LB], { area: false, quests: false }), null);
   const g = src('js/gamepad.js'), d = src('js/dock/index.js'), z = src('js/dock/zipline.js'), sm = src('js/dock/storyMissions.js');
   assert.match(g, /root\.id === 'casino-ui'/); assert.match(g, /dispatchEvent\(new MouseEvent\('dblclick'/); assert.match(g, /root\.id === 'emote-wheel'/); assert.match(g, /data-padpos/); assert.match(g, /id = 'pad-hint'/);
-  assert.match(d, /e\.code === 'KeyV' && onFoot && zip\?\.riding/); assert.match(d, /key: 'V', pad: 'Y'/); assert.match(d, /questLog: \(\) => story\?\.menu/);
+  assert.match(d, /e\.code === 'KeyV' && onFoot && zip\?\.riding/); assert.match(d, /key: 'V', pad: 'Y'/);
+  const hooks=d.match(/questLog: (.*?), quests: (.*?),\n/);
+  assert.ok(hooks,'dock still registers a quest tracker and an active-quests gate');
+  const calls=[],story={active:()=>true,padTracker:()=>calls.push('main')};
+  let sideActive=false;
+  const sideStory={active:()=>sideActive,padTracker:()=>calls.push('side')};
+  const routes=runInNewContext('({questLog:'+hooks[1]+',quests:'+hooks[2]+'})',{story,sideStory});
+  assert.equal(routes.quests(),true);routes.questLog();
+  sideActive=true;routes.questLog();
+  assert.deepEqual(calls,['main','side']);
   assert.ok(!/W\.keys\.KeyQ/.test(z), 'Q no longer turns the zipline rider round'); assert.match(sm, /btn-quest-log/); assert.match(sm, /menu: \(\) => missionMenu\(\)/);
 });
 
