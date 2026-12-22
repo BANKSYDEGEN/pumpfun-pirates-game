@@ -28,6 +28,18 @@ const BALL = LH_HIT ? { speed: 122, g: 9.8, life: 18 } : { speed: 104, g: 14, li
 const STEP = 0.012; // s: sub-step so 122 m/s balls can't tunnel a ~4 m tower
 const LH_R = 4.2;   // harbor-frame hit cylinder radius (tower + lantern room)
 
+// Keep the current traverse/elevation limits and neutral pose. A shallow
+// response near center lets the player fine-tune manually with mouse or stick;
+// outside that range the curve preserves the full existing traverse.
+export function batteryAim(rest,cameraYaw,cameraPitch,aim,sensitivity){
+  const d=cameraYaw-rest, yaw=Math.atan2(Math.sin(d),Math.cos(d));
+  const raw=(.28-cameraPitch)*sensitivity;
+  const limit=raw<0?aim.rest-aim.pitch[0]:aim.pitch[1]-aim.rest;
+  const u=Math.min(1,Math.abs(raw)/limit);
+  return {yaw:rest+Math.max(-aim.yaw,Math.min(aim.yaw,yaw)),
+    pitch:aim.rest+Math.sign(raw)*limit*u*(.55+.45*u)};
+}
+
 // [v171] who fired which gun when (local + replayed peers): a tagged battery hit is only accepted from a pirate whose shot from that gun we saw
 const SHOTS = new Map(); export const BATTERY_GUNS = [];
 export const shotRecent = (id, gun, ms = 9000) => { const r = SHOTS.get(id); return !!r && r.gun === gun && performance.now() - r.t < ms; };
@@ -139,13 +151,19 @@ export function createBattery({ scene, world, layout, fx, ocean, sfx, camera, hi
     t += dt; manned = -1;
     if (onFoot && walker) { const W = walker.w; let bd = 1e9; for (const q of pts) { const d = Math.hypot(q.x - W.x, q.z - W.z); if (d < q.r && d < bd) { bd = d; manned = q.gun; } } }
     for (const g of B.guns) {
-      if (g.i === manned) { let dy = walker.w.camYaw - g.rest; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); g.ty = g.rest + Math.max(-AIM.yaw, Math.min(AIM.yaw, dy));
-        // [lh-hit] x0.85 so look-down reaches pitch[0] (-0.30) and look-up reaches pitch[1]
-        g.tp = Math.max(AIM.pitch[0], Math.min(AIM.pitch[1], AIM.rest + (0.28 - walker.w.pitch) * (LH_HIT ? 0.85 : 0.6))); }
+      if (g.i === manned) {
+        const a=batteryAim(g.rest,walker.w.camYaw,walker.w.pitch,AIM,LH_HIT?.85:.6);
+        g.ty=a.yaw;g.tp=a.pitch;
+      }
       else if (g.cool <= 0) { g.ty = g.rest; g.tp = AIM.rest; }
       pts[g.i].label = g.cool > 0 ? `RELOADING · ${Math.ceil(g.cool)}` : 'FIRE CANNON';
     }
     B.update(dt);
+    const active=B.guns[manned];
+    if(active&&active.cool<=0){
+      const angle=Math.round(active.pitch*180/Math.PI);
+      pts[manned].label=`FIRE CANNON · ${angle>0?'+':''}${angle}°`;
+    }
     tickBits(dt);
     // Towers stay fixed during a tick. Keep the full swept test for every
     // projectile substep, but sample the towers just once per active tick.

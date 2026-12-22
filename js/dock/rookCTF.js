@@ -12,6 +12,11 @@ export function ctfBases(layout,towers=TOWERS){
   const side=t.blue?'blue':'red';return [side,{side,name:t.name,home:p(t.flagHome),entry:p(t.entry),yaw:t.yaw}];
  }));
 }
+// The scoreboard is distinct from the queue prompt, flag meshes and polling
+// radius. Proximity must be to the actual upper flag in all three dimensions.
+export function ctfHudVisible(active,state,p,bases){
+ return !!(active&&state&&(state.phase==='live'||SIDES.some(side=>nearCTF(p,bases[side]?.home))));
+}
 export function ctfPrompt(state,pos,bases,selfId){
  if(!pos?.ground||!pos.alive||pos.air)return null;
  if(!state?.side||state.phase==='finished'){
@@ -81,7 +86,7 @@ export function createRookCTF({world,layout,call,refreshPresence=()=>{},selfId,p
   drawHUD();
  }
  function drawHUD(){
-  if(!ui)return;ui.h.hidden=!shown||!state;if(ui.h.hidden)return;
+  if(!ui)return;ui.h.hidden=!ctfHudVisible(active,state,position(),bases);if(ui.h.hidden)return;
   const s=state,c=s.counts||{},score=s.score||{},side=s.side,enemy=otherSide(side),sig=JSON.stringify([s.phase,s.paused,s.waiting,c,score,side,s.flags?.red?.state,s.flags?.blue?.state,s.winner,s.reason,s.restartIn,s.ready,localDrop]);
   if(sig===lastSig)return;lastSig=sig;
   ui.red.textContent='RED '+(score.red||0)+' · '+(c.red||0)+'/4';ui.blue.textContent='BLUE '+(score.blue||0)+' · '+(c.blue||0)+'/4';
@@ -166,8 +171,11 @@ export function createRookCTF({world,layout,call,refreshPresence=()=>{},selfId,p
   if(!active||busy||queued)return;
   // One cold state read on every Harbor join to recover a brief reconnect;
   // no idle per-frame or global poll when away from the Rooks.
-  if(!shown&&lastPoll!==-Infinity)return;
-  const gap=state?.side?4000:near?10000:30000;
+  // Keep known live scores fresh even if a spectator walks away. Once the
+  // round ends, remote idle players again make no extra polls.
+  const live=state?.phase==='live';
+  if(!shown&&!live&&lastPoll!==-Infinity)return;
+  const gap=state?.side?4000:near||live?10000:30000;
   if(now()-lastPoll<gap)return;
   if(pendingCapture&&pendingCapture.match===state?.match){enqueue('capture',null,p,pendingCapture.req,pendingCapture.match);return;}
   return enqueue('state',null,p,null,state?.match);

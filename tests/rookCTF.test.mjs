@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './helpers/threeRegister.mjs';
 const THREE=await import('three');
-const {createRookCTF,ctfBases,ctfPrompt}=await import('../js/dock/rookCTF.js');
+const {createRookCTF,ctfBases,ctfPrompt,ctfHudVisible}=await import('../js/dock/rookCTF.js');
 const {toHarbor}=await import('../js/island/coast.js');
 const layout={footToHarbor:toHarbor},b=ctfBases(layout), red=b.red.home,blue=b.blue.home;
 const me='aaaaaa',peer='bbbbbb',mid='00000000-0000-0000-0000-000000000001';
@@ -76,4 +76,28 @@ test('HUD DOM fixture updates scoreboard, assigned team, capture and leave',asyn
  p=at(red);await c.act(c.prompt());assert.match(h.querySelector('.red').textContent,/RED 1/);
  h.querySelector('button').click();await new Promise(resolve=>setImmediate(resolve));assert.equal(h.querySelector('button').hidden,true);
  c.exit();assert.equal(h.hidden,true);
+});
+
+
+test('scoreboard is only shown at either upper flag when queueing or finished, and anywhere during a live match',()=>{
+ const q=state({phase:'queue'}), ended=state({phase:'finished'});
+ const away=at({x:red.x+300,y:red.y,z:red.z}),under=at({...red,y:red.y-6});
+ for(const inactive of [false,null])assert.equal(ctfHudVisible(inactive,state(),at(red),b),false);
+ assert.equal(ctfHudVisible(true,null,at(red),b),false);
+ for(const s of [q,ended]){
+   assert.equal(ctfHudVisible(true,s,at(red),b),true);
+   assert.equal(ctfHudVisible(true,s,at(blue),b),true);
+   assert.equal(ctfHudVisible(true,s,at(b.red.entry),b),false);
+   assert.equal(ctfHudVisible(true,s,under,b),false);
+   assert.equal(ctfHudVisible(true,s,away,b),false);
+ }
+ assert.equal(ctfHudVisible(true,state(),away,b),true);
+});
+test('current live spectator keeps receiving results away from rooks, then idle polls stop again',async()=>{
+ let p=at({x:red.x+300,y:red.y,z:red.z}),clock=0,count=0,sv=state({side:null});
+ const c=createRookCTF({world:{root:new THREE.Group()},layout,selfId:()=>me,position:()=>p,peerPosition:()=>null,makeUi:null,now:()=>clock,
+ call:async(a,x)=>{assert.equal(x.op,'state');count++;return {ok:true,state:sv};}});
+ await c.tick(true);assert.equal(count,1);
+ sv=state({phase:'finished',side:null});clock=10001;await c.tick(true);assert.equal(count,2);
+ clock=90000;await c.tick(true);assert.equal(count,2);
 });

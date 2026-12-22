@@ -68,8 +68,17 @@ test('panel uses real costs and inventory requirements, never promises combat ch
   assert.match(p,/Next level · 1,500 Booty \+ 3 musket parts/);
   assert.match(p,/Still need 100 Booty and 1 musket part</);
   assert.match(p,/value="lookout" disabled>Lookout · Lv 9/);
-  assert.match(p,/Appearance only/);
-  assert.doesNotMatch(p,/(less spread|more kick|zoom|new range)/i);
+  assert.match(p,/Finish choices don’t change fitting effects/);
+  assert.doesNotMatch(p.match(/<select[^>]*>[\s\S]*?<\/select>/g).join(''),/(less spread|more kick|zoom|new range)/i);
   assert.doesNotMatch(fittingPanel({...opts,ready:false}),/data-fit-art/);
   assert.match(fittingPanel({...opts,info:{level:20,rarity:'legendary'}}),/Maximum level reached/);
+});
+
+test('fitting panel shows existing effects only for exact confirmed fitted accessories',()=>{
+  const opts={gun:{...make(19),acc:{scope:fittingKey('scope'),stock:fittingKey('horn')}},info:{level:19,rarity:'legendary'},parts:0,gold:0,owner:false,accessories:true,loose:()=>1,ready:true};
+  const equipped=fittingPanel(opts);
+  assert.match(equipped,/Scope · Fitted effect: scope zoom 3x/);
+  assert.doesNotMatch(equipped,/recoil -30%|reload -5%|\+3 dmg/);
+  assert.match(fittingPanel({...opts,gun:{...opts.gun,place:'bag'}}),/Scope · Effect when equipped/);
+  assert.doesNotMatch(fittingPanel({...opts,ready:false}),/Fitted effect/);
 });

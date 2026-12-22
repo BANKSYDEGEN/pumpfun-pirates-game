@@ -1,5 +1,6 @@
 import { FITTING_ART, fittingSlots, fittingKey, fittingLabel, fittingArtId, supportsFittingArt } from '../musketFittingArt.js';
 import { GUN_ITEMS, MUSKET_MAX_LV, muskTierOf, muskTierStart, muskLevelCost } from './catalog.js';
+import { GUN_ACC } from '../musketUpgrades.js';
 import { formatGoldAmount as fmt } from '../goldFormat.js';
 
 const costText=c=>fmt(c.gold)+' Booty'+(c.parts?' + '+c.parts+' musket part'+(c.parts===1?'':'s'):'');
@@ -17,6 +18,7 @@ export function fittingPanel({gun,info,parts,gold,owner,accessories,loose,ready}
     ...(next.parts>parts?[next.parts-parts+' musket part'+(next.parts-parts===1?'':'s')]:[])
   ]:[];
   const styles=ready&&supportsFittingArt(gun);
+  const effectHeading=gun?.place==='equip'?'Fitted effect':'Effect when equipped';
   const rows=accessories&&gun?.gid?fittingSlots.map(slot=>{
     const label=fittingLabel[slot], key=fittingKey(slot), fitted=gun.acc?.[slot]===key;
     const image='<img loading="lazy" src="./assets/items/val_acc_'+slot+'.webp" width="30" height="30" alt="">';
@@ -25,13 +27,15 @@ export function fittingPanel({gun,info,parts,gold,owner,accessories,loose,ready}
     const active=fittingArtId(gun,slot);
     const select='<select aria-label="'+label+' appearance" data-fit-art="'+slot+'">'+entries.map(([id,name,at])=>
       '<option value="'+id+'"'+(at>lv?' disabled':'')+(id===active?' selected':'')+'>'+name+(at>lv?' · Lv '+at:'')+'</option>').join('')+'</select>';
-    return '<div class="fit-line">'+image+'<b>'+label+'</b>'+(fitted&&styles?select:'<span>'+fallback+'</span>')+'</div>';
+    const effect=ready&&fitted?GUN_ACC.find(a=>a.slot===slot)?.fx:null;
+    return '<div class="fit-line">'+image+'<b>'+label+'</b>'+(fitted&&styles?select:'<span>'+fallback+'</span>')+'</div>'+
+      (effect?'<small>'+label+' · '+effectHeading+': '+effect+'</small>':'');
   }).join(''):'';
   return '<section class="fit-panel" aria-label="Musket progression">'+
     '<div class="fit-head"><strong>Level '+lv+' / '+MUSKET_MAX_LV+'</strong><span>'+parts+' musket parts in bag</span></div>'+
     '<progress value="'+lv+'" max="'+MUSKET_MAX_LV+'" aria-label="Musket level"></progress>'+
     (next?'<span>Next level · '+(owner?'Free':costText(next))+'</span>':'<span>Maximum level reached</span>')+
     (missing.length?'<span class="fit-need">Still need '+missing.join(' and ')+'</span>':'')+milestone+
-    (rows?'<div class="fit-rows"><strong>Fittings</strong>'+rows+'<small>'+(styles?'Appearance only. Changes are saved for this musket on this device.':'Your musket keeps its original fitting finishes.')+'</small></div>':'')+
+    (rows?'<div class="fit-rows"><strong>Fittings</strong>'+rows+'<small>'+(styles?'Finish choices don’t change fitting effects. Appearance is saved for this musket on this device.':'Your musket keeps its original fitting finishes.')+'</small></div>':'')+
     '</section>';
 }
