@@ -92,6 +92,19 @@ SCHEMES.rammer = { seed: 61, wood: 0x3b2a22, band: 0x121212, stripe: 0xfa0d0d, b
 SCHEMES.runner = { seed: 71, wood: 0x8a6038, band: 0xffcd77, stripe: 0x161616, band2: 0xb8862f, tar: 0x2a1c10, trim: 0xffcd77, sail: 0xf3dc9e, patch: [0xffcd77, 0xe8cf95], hem: 0xb8862f, lantern: 0xffe08a, window: 0xffe08a, stripes: 0xffcd77 };
 
 const _kits = new Map();
+let fixedMastTile;
+function mastTexture() {
+  // Fixed grain across kits. Reuse its untouched canvas but keep a distinct
+  // texture source/sampler for each kit, including its finish role name.
+  const base = fixedMastTile ||= woodTexture({ base: 0x714128, rows: 1, seed: 61, w: 512, h: 128, nails: false, vertical: true, solid: true });
+  const tile = new THREE.CanvasTexture(base.image);
+  tile.name = base.name;
+  tile.colorSpace = base.colorSpace;
+  tile.anisotropy = base.anisotropy;
+  tile.wrapS = base.wrapS;
+  tile.wrapT = base.wrapT;
+  return tile;
+}
 function* kit(name, mainSailMap, art = false) {
   art = art && kitOn(); // [Timothy] art: the Blender kit look (player ships); false = the original procedural look
   const finish = art && gfxFlags.ultra && !KIT.lo;
@@ -120,7 +133,7 @@ function* kit(name, mainSailMap, art = false) {
     hull: toon(0xffffff, hullTex, { side: THREE.DoubleSide }),
     cabin: toon(0xffffff, cabinTex),
     deck: toon(0xffffff, deckTex),
-    mast: toon(0xffffff, woodTexture({ base: 0x714128, rows: 1, seed: 61, w: 512, h: 128, nails: false, vertical: true, solid: true })),
+    mast: toon(0xffffff, mastTexture()),
     iron: Object.assign(toon(0xffffff, ironTex), { name: 'ship-iron' }), // [Raul] named: tools/ship_tests/crew_walk.py finds the guns by it
     gold: toon(0xffffff, goldTex),
     dark: toon(0x1a1410),

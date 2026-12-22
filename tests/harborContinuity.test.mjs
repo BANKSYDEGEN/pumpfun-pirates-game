@@ -32,6 +32,11 @@ const floor=(x,z)=>{
   const p=T(x,z), deck=F.areaDeckAt(...p)??F.mainMoleDeckAt(...p)??Math.max(F.H(...p),PV.villageRoadY(x,z)??-Infinity);
   return Math.max(deck,pier(...CO.toHarbor(...p))??-Infinity);
 };
+function terrainHit(x,z,y){
+  F.setLayer(y);
+  try { return F.hitCollider(...T(x,z)); }
+  finally { F.setLayer(null); }
+}
 function path(label,points,limit=.05){
  test(label,()=>{
   let last,n=0,worst=0,bad,blocked;
@@ -40,7 +45,7 @@ function path(label,points,limit=.05){
    for(let j=0;j<=m;j++){
     const x=u+(a-u)*j/m,z=v+(b-v)*j/m, y=floor(x,z), delta=Math.abs(y-(last??y));
     assert.ok(Number.isFinite(y)&&y>2.2,'floor at '+[x,z,y]);
-    if(!blocked&&(F.hitCollider(...T(x,z))||dockHit(x,z)||hit(x-118,z+24)))blocked=[x,z];
+    if(!blocked&&(terrainHit(x,z,y)||dockHit(x,z)||hit(x-118,z+24)))blocked=[x,z];
     if(delta>worst){worst=delta;bad=[x,z,last,y]} last=y;n++;
    }
   }
@@ -50,6 +55,12 @@ function path(label,points,limit=.05){
  });
 }
 for(const j of PV.JETTIES)path('Berths '+j.id,[[j.lx,54],[j.lx,4],[6,4]]);
+test('J4 submerged pier post stays solid below, but not across the boardwalk',()=>{
+  const x=6.62,z=7.70;
+  assert.equal(terrainHit(x,z,2.59),true,'support pile still solid below decking');
+  assert.equal(terrainHit(x,z,floor(x,z)),false,'real feet clear the submerged pile');
+  assert.equal(dockHit(x,z),false,'dock art has no above-deck obstacle across this lane');
+});
 path('Pier to village',[[6,4],[6,-6],[2,-12],[2,-15.5],[-116.5,-15.5],[-116.5,-114.7],[-42,-114.7],[-42,-80],[-67.75,-80],[-67.75,-15.5]]);
 path('Main square to bar',[[2,-15.5],[95.55,-15.5],[95.55,-24],[118,-24],[127,-24]]);
 path('Market to lighthouse',[[95.55,-24],[95.55,-15.5],[100.5,-15.5],[100.5,-2],[108,-2],[108,2],[108,109]]);

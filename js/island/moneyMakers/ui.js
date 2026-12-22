@@ -95,6 +95,11 @@ const CSS = `
 #mm-card .mm-countdown{display:block;color:#f6d195;font:700 23px/1.3 system-ui,sans-serif;margin-top:5px}
 #mm-card .mm-bar{height:12px;border:1px solid #6d877c;background:#10191f;margin:8px 0 3px}
 #mm-card .mm-bar i{background:linear-gradient(90deg,#519968,#badd95)}
+/* Keep Close above a scrollable job/crafting body. Rum Counter already owns
+   its scrolling layout and keeps its own existing treatment. */
+#mm-modal:not([data-rum-counter]) #mm-card{display:flex;flex-direction:column;overflow:hidden}
+#mm-modal:not([data-rum-counter]) #mm-body{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#mm-modal:not([data-rum-counter]) #mm-x{z-index:1}
 #mm-card button:focus-visible,#mm-card input:focus-visible,#mm-card select:focus-visible{outline:2px solid #f6d195;outline-offset:2px}
 @media(max-width:600px){#mm-card{align-self:center;width:95vw;padding:12px;border-radius:13px}#mm-card .mm-row{padding:8px;gap:7px}#mm-card .mm-ingredient{padding:7px;gap:6px}#mm-card .mm-ingredient .ic{width:33px;height:33px}}
 
@@ -131,7 +136,7 @@ export function createMMUi({ onClose } = {}) {
   function open(view) {
     const firstOpen = !modal.classList.contains('on');
     if (firstOpen) opener = document.activeElement;
-    cur = view; modal.classList.add('on');
+    cur = view; modal.toggleAttribute('data-rum-counter',view?.rumExport===true);modal.classList.add('on');
     if (firstOpen) closeButton.focus({preventScroll:true});
     draw();
   }

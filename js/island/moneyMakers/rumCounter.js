@@ -126,10 +126,11 @@ export function createRumCounter({ui,api,who,balance,sell}) {
     const best = () => bottles.find(b=>quantity(b.id) && !prefs().locks.has(b.key)) || bottles.find(b=>quantity(b.id)) || bottles[0];
     let chosen = best(), amount = '1', review = null, loading = false, failed = false, status = '', success = false, focus = '';
     const same = () => ui.view===view && identity===who();
+    const tavernOffline = () => bar && api.live===false;
     const limit = () => Math.min(quantity(chosen.id),999);
     const count = () => intInRange(amount,1,limit());
     const redraw = target => { if(same()){focus=target;ui.draw();} };
-    async function load() {
+    async function load(keepBottle=false) {
       loading=true; failed=false; review=null; redraw();
       let ok;
       try {
@@ -138,14 +139,14 @@ export function createRumCounter({ui,api,who,balance,sell}) {
       } catch { ok=false; }
       if(!same())return;
       loading=false;failed=!ok;
-      chosen=best();amount='1';
-      redraw('pick:'+chosen.id);
+      if(!keepBottle)chosen=best();amount='1';
+      redraw(keepBottle?(failed?'retry':tavernOffline()?'availability':'pick:'+chosen.id):'pick:'+chosen.id);
     }
     const view = {
       rumExport:true,
       html(){
         const {locks,pins}=prefs(), stock=quantity(chosen.id), n=count(), total=bottles.reduce((s,b)=>s+quantity(b.id),0);
-        const locked=locks.has(chosen.key), blocked=loading||paying||failed, gold=balance();
+        const locked=locks.has(chosen.key), blocked=loading||paying||failed, offline=tavernOffline(), gold=balance();
         const message = loading?'Checking your inventory…':paying?'Confirming sale…':failed?'Couldn’t check your inventory. Try again.':status;
         const stockCard = b => `<button type="button" class="rc-stock" style="--tint:${b.color}" data-a="pick:${b.id}" aria-pressed="${b===chosen}" ${blocked?'disabled':''}>
           <span class="rc-art">${b.art}</span><span>${locks.has(b.key)?icon('lock')+' ':''}${pins.has(b.key)?icon('star')+' ':''}<strong>${b.label}</strong>
@@ -161,14 +162,15 @@ export function createRumCounter({ui,api,who,balance,sell}) {
           <div><span class="rc-label">${bar?'Premium rum deliveries':'Bottled rum'}</span><small>${fmt(total)} in bag</small></div>
           <div class="rc-grid">${bottles.map(stockCard).join('')}</div>
           <p class="${total?'rc-hint':''}">${icon('goods')}Brew and bottle rum at Gallows Rum Works. Reserve batches use your cottage cane and spices.</p>
-          ${api.live===false?(bar?'<p>Connect to Harbor to earn the tavern premium.</p>':'<p>Practice mode · Earnings stay on this device.</p>'):''}</div>
+          ${api.live===false&&!bar?'<p>Practice mode · Earnings stay on this device.</p>':''}</div>
           <div class="rc-order">
           <div class="rc-preview"><div class="rc-art">${chosen.art}</div><div>
             <span class="rc-label" style="color:${chosen.color}">◆ ${chosen.rarity}</span><b>${chosen.label}</b><small>${fmt(stock)} in bag${pins.has(chosen.key)?' · Pinned':''}</small>
           </div></div>
-          <div class="rc-unit">Price per bottle <span class="rc-gold">${coin}${fmt(price(chosen))} Booty</span></div>
+          <div class="rc-unit">${offline?'Live price per bottle':'Price per bottle'} <span class="rc-gold">${coin}${fmt(price(chosen))} Booty</span></div>
           ${message?`<p class="rc-note ${success&&!blocked?'good':''}" role="status">${message}</p>`:''}
-          ${failed?'<button data-a="retry">Retry</button>':blocked?'':locked?`<div class="rc-note">${icon('lock')} Protected · Unlock in your inventory to sell.</div>`:
+          ${failed?'<button data-a="retry">Retry</button>':blocked?'':offline?
+            '<p class="rc-note" role="status">Tavern deliveries are unavailable offline. Reconnect to Harbor to sell here.</p><button type="button" data-a="availability">Recheck connection</button>':locked?`<div class="rc-note">${icon('lock')} Protected · Unlock in your inventory to sell.</div>`:
             !stock?'<p class="rc-note">No bottles of this rum in your bag.</p>':
             review?`<div>Sell <strong>${fmt(review.qty)} × ${chosen.label}</strong>?</div>${quote}
               <div class="rc-actions"><button data-a="edit">Edit</button><button class="rc-primary" data-a="sell">Confirm sale</button></div>`:
@@ -210,6 +212,10 @@ export function createRumCounter({ui,api,who,balance,sell}) {
           chosen=pick;amount='1';review=null;status='';redraw(a);return;
         }
         if(a==='edit'){review=null;redraw('review');return;}
+        if(tavernOffline()){
+          if(a==='availability')await load(true);
+          return;
+        }
         if(prefs().locks.has(chosen.key)){review=null;redraw();return;}
         if(!review&&['less','more','max'].includes(a)){
           const n=count()||0, input=body.querySelector('#rc-count');
