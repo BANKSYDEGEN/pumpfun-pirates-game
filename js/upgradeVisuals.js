@@ -189,10 +189,17 @@ function anchors(ud, lv) {
   const gunT = ud.gunT || shipGunT(n); // same slots buildShip uses ([Raul] v2 hull: the row starts ahead of the stern room)
   // Clip in metres along the actual stretched shell. The last stations
   // may straddle the end of the stretched waist, so t offsets are unsafe.
-  const tAt = zMap(rigLen, L.stretch).t, bays = [];
+  const tAt = zMap(rigLen, L.stretch).t, bays = [], boardingBay=ud.walkInfo?.boardingBay;
   let cursor = zAt(0.38);
   const end = zAt(0.84);
   function bay(z0,z1) {
+    if(boardingBay){
+      const a=boardingBay.z-boardingBay.half,b=boardingBay.z+boardingBay.half;
+      if(z0<b&&z1>a){fillBay(z0,Math.min(z1,a));fillBay(Math.max(z0,b),z1);return;}
+    }
+    fillBay(z0,z1);
+  }
+  function fillBay(z0,z1) {
     if (z1-z0 < 0.055) return;
     const n = Math.ceil((z1-z0)/1.22);
     for (let i=0;i<n;i++) bays.push([z0+(z1-z0)*i/n+0.006,z0+(z1-z0)*(i+1)/n-0.006]);
@@ -211,7 +218,7 @@ function anchors(ud, lv) {
   const mainTop = masts[0].y + masts[0].h + (S.top ? masts[0].h * S.top : 0);
   const zB = route.door.z, runB = route.reserved[3] - zB;
   const fourthT = Math.max(0.445, 0.37 + 1.80 / (rigLen * L.stretch));
-  return { L, shape, len, rigLen, dz, beam, depth, tAt, bays, k: depth / 3.1, zAt, deckAt, sideX, sideYaw, gunT, midT, masts, fourthT, foreT0, foreY, hull: H, sails: S, mainTop, zB, runB };
+  return { L, shape, len, rigLen, dz, beam, depth, tAt, bays, boardingBay, k: depth / 3.1, zAt, deckAt, sideX, sideYaw, gunT, midT, masts, fourthT, foreT0, foreY, hull: H, sails: S, mainTop, zB, runB };
 }
 // Box ends are cut on constant-Z planes, so the curved bow cannot swing
 // a corner through a jamb. The steel facing follows the timber beneath it.
@@ -256,6 +263,15 @@ function sideCurve(A, t, sx, d0, d1, out) {
   const pts = []; for (let i = 0; i <= 8; i++) { const d = d0 + (d1 - d0) * i / 8; pts.push(new THREE.Vector3(sx * (A.sideX(t, d) + out), A.shape.top(t) - d, A.zAt(t))); }
   return new THREE.CatmullRomCurve3(pts);
 }
+// Only sill-height metal/wood needs splitting; lower protective belts remain intact.
+function clearBoarding(A,z,margin=0){
+  return !A.boardingBay||Math.abs(z-A.boardingBay.z)>=A.boardingBay.half+margin;
+}
+function splitBoarding(A,a,b,margin=0){
+  if(!A.boardingBay)return [[a,b]];
+  const {z,half}=A.boardingBay,L=A.tAt(z-half-margin),R=A.tAt(z+half+margin);
+  return [[a,Math.min(b,L)],[Math.max(a,R),b]].filter(([x,y])=>y-x>.001);
+}
 function lineCurve(A, sx, d, out, t0 = 0.04, t1 = 0.95) {
   const pts = []; for (let i = 0; i <= 20; i++) { const t = t0 + (t1 - t0) * i / 20; pts.push(new THREE.Vector3(sx * (A.sideX(t, d) + out), A.shape.top(t) - d, A.zAt(t))); }
   return new THREE.CatmullRomCurve3(pts);
@@ -274,6 +290,8 @@ function lockerAt(A, sx) {
 function rackAt(A, ship, i, sx) { const G = ship?.userData?.gunSlots?.filter(g => g.sx === sx); if (!G?.length) return null;
   const g = G[i], n = G[i + 1] || null, p = G[i - 1] || null; if (!g) return null;
   const z = n ? (g.z + n.z) / 2 : p ? (g.z + p.z) / 2 : g.z + 0.9, x = g.gx;
+  const bay=ship.userData.walkInfo?.boardingBay;
+  if(bay&&Math.abs(z-bay.z)<bay.half+.65)return null;
   const atMast = (q) => q && A.masts.some((m, mi) => !(mi === 2 && A.zB != null) && Math.abs(q.inner) - 0.38 < 0.88 && Math.abs(q.z - m.z) < 0.88); // that gunner has to stand beside his gun (where the rack would go)
   if (Math.abs((n || p || { z: z + 2 }).z - g.z) < 1.45 || rackBlocked(A, x, z) || atMast(g) || atMast(n || p)) return null; return { x, z }; }
 // [Raul] the centreline keg line only where the gunners abreast of it still have room behind their breeches (narrow hull 0 with a full row: no magazine)
@@ -300,7 +318,7 @@ function deckObstacles(A, lv, ship, crewReserve) {
   if (R.magazine && magFits(A, ship)) { const z = A.zAt(A.fourthT); out.push([magazineX - 0.28, magazineX + 0.28, z - 1.85, z + 1.85]); } // keg line (keg r 0.25, hoops 0.28)
   out.push(crewReserve);
   if (C.mortar && mortarAt(A, ship)) { const M0 = mortarAt(A, ship), h = 0.95 * M0.s + 0.1; out.push([-h, h, M0.z - h, M0.z + h + 0.45 * M0.s]); }
-  if (C.swivels) A.midT.forEach(t => { const w = A.shape.halfW(t) * 0.92, z = A.zAt(t); for (const sx of [1, -1]) out.push([sx * w - 0.4, sx * w + 0.4, z - 0.4, z + 0.4]); }); // rail swivels
+  if (C.swivels) A.midT.forEach(t => { if(!clearBoarding(A,A.zAt(t),.45))return; const w = A.shape.halfW(t) * 0.92, z = A.zAt(t); for (const sx of [1, -1]) out.push([sx * w - 0.4, sx * w + 0.4, z - 0.4, z + 0.4]); }); // rail swivels
   if (R.racks) A.gunT.forEach((t, i) => { for (const sx of [1, -1]) { const P = rackAt(A, ship, i, sx); if (!P) continue;
     if (i % 2 === 0) sq(P.x, P.z, 0.36); if (R.linstocks && !LO && i % 2 === 1) sq(P.x, P.z, 0.2); } });
   if (R.lockers && lockerAt(A, 1)) for (const sx of [1, -1]) { const { x, z } = lockerAt(A, sx); out.push([x - 0.5, x + 0.5, z - 0.3, z + 0.3]); }
@@ -395,7 +413,8 @@ const PARTS = {
       }
     }
     if (T.fenders && !LO) for (const sx of [1, -1]) for (const t of [0.12, 0.24, ...A.midT.filter((_, i) => i % 2 === 0), 0.76, 0.86]) Ly.add(M.oak, tube(sideCurve(A, t, sx, 0.54, 1.6 * k, 0.1), 10, 0.13 * k, 6));
-    if (T.gold) for (const sx of [1, -1]) Ly.add(M.gold, tube(lineCurve(A, sx, 0.45 * k, 0.12, 0.08, 0.9), 40, 0.08, 5));
+    if (T.gold) for (const sx of [1, -1]) for(const [a,b] of splitBoarding(A,.08,.9,.04))
+      Ly.add(M.gold, tube(lineCurve(A,sx,.45*k,.12,a,b),Math.max(4,Math.ceil((b-a)*48)),.08,5));
     const F = ship?.userData?.art && ship.userData.figure;
     if (F && T.gold) { // [Timothy v2] max HULL: the figurehead is crowned, winged and gem-eyed
       Ly.curTag = 'fig';   // [Raul shop2 fixes] hidden with the skull under a shop figurehead (js/shipGear.js)
@@ -447,12 +466,17 @@ const PARTS = {
     for (const sx of [1, -1]) {
       for (let i = 0; i < segs; i++) { // Lower armour, rivets and trim stay below the sill.
         const a = t0s + i / segs * (t1s - t0s) + 0.003, b = t0s + (i + 1) / segs * (t1s - t0s) - 0.003;
-        Ly.add(I, hullPanel(A, a, b, 0.355, toWater, sx, 0.08, 5, 5));
-        for (const d of (LO ? [0.54] : [0.54, 0.81 * k])) for (const f of (LO ? [0.5] : [0.18, 0.5, 0.82])) { const t = a + (b - a) * f; Ly.add(M.rivet, RIVET, [sx * (A.sideX(t, d) + 0.13), A.shape.top(t) - d, A.zAt(t)], [0, 0, 0], RV); }
+        // Continuous lower armour stays; its proud upper lip ends at the ladder sides.
+        Ly.add(I,hullPanel(A,a,b,.56,toWater,sx,.08,5,5));
+        for(const [za,zb] of splitBoarding(A,a,b)){
+          Ly.add(I,hullPanel(A,za,zb,.355,.56,sx,.08,5,2));
+        }
+        for (const d of (LO ? [0.54] : [0.54, 0.81 * k])) for (const f of (LO ? [0.5] : [0.18, 0.5, 0.82])) { const t = a + (b - a) * f; if(d<.60&&!clearBoarding(A,A.zAt(t),.1))continue; Ly.add(M.rivet, RIVET, [sx * (A.sideX(t, d) + 0.13), A.shape.top(t) - d, A.zAt(t)], [0, 0, 0], RV); }
       }
       if (T.rail) fitGunBays(A,Ly,sx,I,true);
       if (T.gold) { // legendary trim: gold edging along the top of the armour and a gold band at the waterline
-        Ly.add(M.gold, tube(lineCurve(A, sx, 0.43, 0.14, t0s, t1s), 48, 0.052, 6));
+        for(const [a,b] of splitBoarding(A,t0s,t1s,.03))
+          Ly.add(M.gold,tube(lineCurve(A,sx,.43,.14,a,b),Math.max(4,Math.ceil((b-a)*50)),.052,6));
         Ly.add(M.gold, tube(lineCurve(A, sx, 1.05 * k, 0.14, 0.05, 0.93), 48, 0.09, 6));
       }
     }
@@ -754,7 +778,7 @@ const PARTS = {
             Ly.add(M.ball,shot,[x,y+0.192+0.104*Math.SQRT2,R.z]);
           }
         }
-        if (T.litPorts) {
+        if (T.litPorts && ship.userData.walkInfo.boardingBay?.slot!==i) {
           // Thin iron or brass straps lie on the outer face of the timber
           // jambs. Their inner edges clear the 0.76 m opening.
           const x=sx*(A.sideX(t,0)+0.089);

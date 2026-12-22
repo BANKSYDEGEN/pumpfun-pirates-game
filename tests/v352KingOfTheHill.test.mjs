@@ -8,13 +8,14 @@ import { createKdTally } from '../js/kdCounter.js';
 
 const R = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
-test('Captain Rankings replaces kill standings; JOIN BATTLE and BATTLE ROYALE stay', () => {
+test('physical King of the Hill ranks lifetime XP; JOIN BATTLE and BATTLE ROYALE stay', () => {
   const plaza = R('js/dock/plaza.js'), layout = R('js/dock/layout.js'), html = R('index.html');
-  assert.match(plaza, /CAPTAIN RANKINGS · LIFETIME XP/);
+  assert.match(R('js/captainBoard.js'), /KING_OF_THE_HILL_TITLE = 'KING OF THE HILL'/);
+  assert.match(R('js/plazaBoardArt.js'), /fillText\(KING_OF_THE_HILL_TITLE/);
   assert.doesNotMatch(plaza, /BATTLE ROYALE · TOP KILLS/);
   assert.match(plaza, /confirmed PvP kills shown/);
-  assert.match(plaza, /⚔ JOIN BATTLE \/ SPECTATE/); // CTA unchanged
-  assert.match(layout, /CAPTAIN RANKINGS · JOIN BATTLE/);
+  assert.match(plaza, /Join Arena \/ Spectate/); // CTA unchanged
+  assert.match(layout, /KING_OF_THE_HILL_TITLE\+' · STANDINGS \/ JOIN'/);
   assert.doesNotMatch(layout, /BATTLE ROYALE LEADERBOARD/);
   assert.match(html, />CAPTAIN RANKINGS</); // lb-modes tab
   assert.match(html, />BATTLE ROYALE</); // mode button unchanged

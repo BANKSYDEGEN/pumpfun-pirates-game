@@ -1,3 +1,4 @@
+import { KING_OF_THE_HILL_TITLE } from '../captainBoard.js';
 // [Raul] PUMPFUN PIRATES island art: a bright, toy-like lobby island (future dockable island / social lobby).
 // Everything static is merged by Kit into a few meshes: terrain + props (vertex colours, toon), palm fronds (sway),
 // glow (windows, lanterns, runes), atlas (signs, posters, flags) and ONE outline shell.
@@ -510,8 +511,16 @@ export function makeAtlas(skull) {
     reg('tok' + t.sym, x, y, w, h);
     const qx = i * 340 + 4, qy = 1810; g.fillStyle = t.color; g.fillRect(qx, qy, 332, 150); text('$' + t.sym, qx + 166, qy + 78, 110, '#ffffff'); reg('pen' + t.sym, qx, qy, 332, 150);
   });
-  board(512, 1174, 512, 100, '#5a3219'); text('STORM HUNT', 768, 1226, 72, '#ffcd77'); reg('waves', 512, 1174, 512, 100);
-  board(512, 1274, 512, 104, '#5a3219'); text('ARENA:  SOLO | SQUADS', 768, 1328, 76, '#fa0d0d'); reg('arena', 512, 1274, 512, 104);
+  const standingsSign=(key,title,y,h,fill)=>{
+    g.fillStyle=fill;g.fillRect(512,y,512,h);
+    g.strokeStyle='#a38554';g.lineWidth=4;g.strokeRect(521,y+8,494,h-16);
+    g.strokeStyle='#4b392b';g.lineWidth=2;g.strokeRect(529,y+15,478,h-30);
+    g.fillStyle='#e9cca0';g.font='bold 43px Georgia, serif';
+    g.textAlign='center';g.textBaseline='middle';g.fillText(title,768,y+h/2+1,433);
+    g.fillRect(540,y+h/2-2,5,5);g.fillRect(991,y+h/2-2,5,5);
+    reg(key,512,y,512,h);
+  };
+  standingsSign('arena',KING_OF_THE_HILL_TITLE,1274,104,'#142b32');
   board(0, 1962, 512, 84, '#5a3219'); text('SPECTATE', 256, 2006, 76, '#ffcd77'); reg('spectate', 0, 1962, 512, 84);
   board(512, 1962, 512, 84, '#5a3219'); text('SQUAD HALL', 768, 2006, 76, '#ffcd77'); reg('squad', 512, 1962, 512, 84);
   // [v103] plaza (BANKSY): CLOTHES SHOP + SHIP SHOP signs, one token billboard per token (brand: Just Another Hand, red / gold / dark)
@@ -905,8 +914,7 @@ const pierPt = (k, t, d) => { const { u, v } = pierUV(PIER_ANGLES[k]); return { 
 export const ISLAND_POIS = [
   { id: 'spawn', label: 'Spawn (pier 1)', ...pierPt(0, 0, 80), r: 3, yaw: PIER_ANGLES[0] + Math.PI, action: null },
   { id: 'sail', label: 'Board your ship / sail to the harbor', ...pierPt(0, 0, 88), r: 3, action: null },
-  { id: 'waves', label: 'Storm Hunt board + captain', x: -17, z: 51, r: 3.5, yaw: Math.atan2(17, -27), action: null },
-  { id: 'arena', label: 'Arena queue: Solo | Squads', x: 17, z: 51, r: 3.5, yaw: Math.atan2(-17, -27), action: null },
+  { id: 'arena', label: KING_OF_THE_HILL_TITLE, x: 17, z: 51, r: 3.5, yaw: Math.atan2(-17, -27), action: null },
   { id: 'spectate', label: 'Spectate spyglass (pier 4 end platform)', ...pierPt(PIER_ANGLES.length - 1, PIER.headHalf + 3.5, (PIER.head0 + PIER.head1) / 2), r: 3, action: null },
 ];
 const poi = (id) => ISLAND_POIS.find(q => q.id === id);
@@ -920,7 +928,7 @@ function poiBoard(kit, A, q, region, low) {
   });
 }
 function poiProps(kit, A, low) {
-  poiBoard(kit, A, poi('waves'), 'waves', low); poiBoard(kit, A, poi('arena'), 'arena', low);
+  poiBoard(kit, A, poi('arena'), 'arena', low);
   // the Waves captain (NPC stand-in): a chibi pirate captain in a blue coat beside the board
   { const x = -12.6, z = 52.5, y = groundY(x, z); kit.at(M(x, y, z, Math.atan2(-12.6, -28.5), 0, 0, 1.15), () => {
     for (const sx of [-0.17, 0.17]) kit.add(cyl(0.17, 0.2, 0.75, 8), 0x2b2f36, { m: M(sx, 0.37, 0) });

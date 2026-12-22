@@ -1510,7 +1510,7 @@ export async function createDock(ctx) {
     if (q.src?.area) { const m = world.foot.areas?.activate(q.src, t, areaApi); Promise.resolve(m).then(msg => { if (msg) toast(msg, 3200); }).catch(() => {}); return; } // [island-rework] area activities (+ [castle-flag-daily] async holder claim at fort_flag)
     if (q.kind === 'zipline') { zip?.start(q); return; } // [Emerly zipline]
     switch (q.kind) {
-      case 'waves': case 'arena': plaza.openBoard(q.kind); break; // [v103] live leaderboard; START WAVES / JOIN BATTLE buttons in the panel
+      case 'arena': plaza.openBoard(); break; // One board; Storm Hunt and Arena entry remain separate.
       case 'pumpfun': pumpfun.open(); break;
       case 'referral': openReferral(); break; // [pumpfun-app-sign] Get the pump.fun app plaques
       case 'token': plaza.openToken(q.sym); break;

@@ -1,3 +1,4 @@
+export const KING_OF_THE_HILL_TITLE = 'KING OF THE HILL';
 // Shared presentation for the public fields in the server's lifetime XP board.
 export const CAPTAIN_BOARD_OFFLINE = 'Leaderboard unavailable. Try again once you’ve entered the game or signed in.';
 export const CAPTAIN_BOARD_EMPTY = 'No ranked captains yet.';

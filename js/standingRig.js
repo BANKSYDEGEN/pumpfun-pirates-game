@@ -45,8 +45,15 @@ const mix = (a,b,t) => a.map((n,i)=>n+(b[i]-n)*t);
 
 // In the ship frame, +Z is forward. Keep the chocks outboard of the crew,
 // the channel above the ports and all chain plates above the cabin windows.
-export function fitShrouds(parts,K,kit,{lite,shape,tAt,art,route,aboveCabin,mz,my,mh,topWidth}) {
-  const aft = mz-1.14, fore = mz-0.12, cz = (aft+fore)*0.5;
+export function fitShrouds(parts,K,kit,{lite,shape,tAt,art,route,aboveCabin,mz,my,mh,topWidth,boarding}) {
+  const normal=mz-.63;
+  let cz=normal;
+  if(boarding&&Math.abs(cz-boarding.z)<boarding.half+.83){
+    const margin=boarding.half+.86, before=boarding.z-margin,after=boarding.z+margin;
+    const aftRake=before<mz-.22,foreRake=after<mz-.22;
+    cz=foreRake&&Math.abs(after-normal)<Math.abs(before-normal)?after:aftRake?before:after;
+  }
+  const aft=cz-.51,fore=cz+.51;
   const t = tAt(cz);
   const rail = art ? art.railY(t) : aboveCabin ? route.lower.top+0.68 : shape.top(t)+0.62;
 

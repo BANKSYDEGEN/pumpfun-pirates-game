@@ -1,3 +1,4 @@
+import { KING_OF_THE_HILL_TITLE } from '../captainBoard.js';
 import {eastPort,remoteOn} from './eastPort.js';
 import { HQ, PET_SHOP } from '../pumpfun/site.js';
 import { APP_SIGN } from '../pumpfun/appSign.js';
@@ -97,10 +98,8 @@ async function buildLayout() {
   // ---- interact points ----
   const interact = [], PP = Object.fromEntries(CO.PLAZA_POIS.map(q => [q.id, q]));
   const P = (id, kind, lx, lz, label, r = 3.2) => { const [x, z] = L(lx, lz); interact.push({ id, kind, x, z, r, label }); };
-  for (const id of ['waves', 'arena']) {
-    const q = CO.boardApproach(PP[id]);
-    P(id, id, q.lx, q.lz, id === 'waves' ? 'STORM HUNT LEADERBOARD · START STORM HUNT' : 'CAPTAIN RANKINGS · JOIN BATTLE', 3.6);
-  }
+  const standingPoint=CO.boardApproach(PP.arena);
+  P('arena','arena',standingPoint.lx,standingPoint.lz,KING_OF_THE_HILL_TITLE+' · STANDINGS / JOIN',3.6);
   if (CO.TOKENX_ON) P('exchange', 'exchange', PP.exchange.lx, PP.exchange.lz + 4.2, 'TOKEN EXCHANGE'); // [v240] kiosk + prompt hidden unless &tokenx=1 (dock/index.js 'exchange' case kept)
   // [v103] the old HARBOR MARKET: CLOTHES SHOP + SHIP SKINS / UPGRADES shops and the three token billboards (foot.js PLAZA_*)
   for (const sp of (FM.PLAZA_SHOPS_ON || FM.PLAZA_SHOPS)) { if (!sp.vendor && !sp.soon) continue;

@@ -1,3 +1,4 @@
+import { KING_OF_THE_HILL_TITLE } from '../captainBoard.js';
 // [Raul] PUMPFUN PIRATES harbor coast (BLOCKOUT, island.html?coast=1). BANKSY: "I don't want dock island just build something
 // into the side of main island." The round Dock Town island is gone: the town, quay and 8 berths are built INTO the harbor-facing
 // (west) coast of the main on-foot island, and that coast is the east side of the Battle Royale harbor.
@@ -112,7 +113,7 @@ export const hallTokenHidden = (sym) => !HALL_BOARDS_ON && HALL_TOKENS.includes(
 // The old lx -4.2 / 14.8 anchors buried the backing in the solid shop footprint; &coliseum=0 restores the quay.
 const _coliBoards = !(typeof location !== 'undefined' && /[?&]coliseum=0(&|$)/.test(location.search));
 export const PLAZA_POIS = [                                                        // town-local
-  { id: 'waves', label: 'STORM HUNT board', lx: _coliBoards ? -2.6 : -10, lz: _coliBoards ? -36 : -12, yaw: _coliBoards ? Math.PI / 2 : 0 }, { id: 'arena', label: 'ARENA board', lx: _coliBoards ? 13.4 : 22, lz: _coliBoards ? -36 : -12, yaw: _coliBoards ? -Math.PI / 2 : 0 },
+  { id: 'arena', label: KING_OF_THE_HILL_TITLE + ' board', lx: _coliBoards ? 14.82 : 22, lz: _coliBoards ? -36 : -12, yaw: _coliBoards ? -Math.PI / 2 : 0, wall:_coliBoards },
   { id: 'exchange', label: 'Token exchange', lx: 62, lz: -30 }, { id: 'market', label: 'Harbor market', lx: -36, lz: -32 },
   { id: 'tower', label: 'Harbor tower', lx: 86, lz: -44 },
   { id: 'arrive', label: 'Step ashore (P1 head)', lx: -90, lz: 42 },

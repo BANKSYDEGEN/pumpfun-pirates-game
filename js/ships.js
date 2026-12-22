@@ -306,7 +306,7 @@ const stations = (N, f) => { if (f <= 1.001) return [...Array(N + 1)].map((_, i)
 // The game datum stays at the old sheer. The outside planking stops at
 // the gunport sill, leaving a clear opening all the way through the rail.
 const sillDrop=t=>.30*Math.max(0,Math.min(1,(t-.35)/.03,(.875-t)/.035));
-function hullGeometry(len, beam, depth, zf = (t) => (t - 0.5) * len, f = 1, art = false, quarters = false) {
+function hullGeometry(len, beam, depth, zf = (t) => (t - 0.5) * len, f = 1, art = false, quarters = false, boarding = null) {
   const { halfW, top, keel } = hullShape(len, beam, depth, quarters);
   const TS = stations(22, f);
   if (art || quarters) {
@@ -315,6 +315,8 @@ function hullGeometry(len, beam, depth, zf = (t) => (t - 0.5) * len, f = 1, art 
     }
     TS.sort((a, b) => a - b);
   }
+  if(boarding)for(const t of boarding.edges)if(!TS.includes(t))TS.push(t);
+  TS.sort((a,b)=>a-b);
   const N = TS.length - 1, M = art && !LITE ? 48 : 16;
   const pos = [], uv = [], idx = [], sections = [];
   for (let i = 0; i <= N; i++) {
@@ -323,7 +325,7 @@ function hullGeometry(len, beam, depth, zf = (t) => (t - 0.5) * len, f = 1, art 
     for (let j = 0; j <= M; j++) {
       const phi = (j / M) * Math.PI, c = Math.cos(phi), u = Math.sin(phi);
       const x = w * Math.sign(c) * Math.pow(Math.abs(c), 0.42) * (1 - 0.08 * Math.pow(1 - u, 3));
-      const d = quarters ? sillDrop(t) : 0;
+      const d = boarding&&Math.abs(z-boarding.z)<=boarding.half+1e-6 ? .516 : quarters ? sillDrop(t) : 0;
       const y = yd - d - (yd - d - yk) * Math.pow(u, 1.1);
       ring.push([x, y, z]);
     }
@@ -583,8 +585,7 @@ export function* buildShipSteps(opts, work) {
   const legacy = ART ? new Parts() : parts, dress = ART ? new Parts() : null;
 
   const quarters = ART || !!opts.captainDeck;
-  const { geo: hullGeo, sections, shape } = hullGeometry(len, beam, depth, ZM.z, stretch, ART, quarters);
-  parts.add(K.hull, hullGeo);
+  const shape = hullShape(len, beam, depth, quarters);
   const deckDrop = 0.5;
   const cut=g=>quarters?cutDeck(g,ZM.z(.37)-1.20):g;
   parts.add(K.deck, cut(deckGeometry(len, shape, deckDrop, 0.9, null, ZM.z, stretch, true)));
@@ -701,6 +702,21 @@ export function* buildShipSteps(opts, work) {
     ZM.t(zs + (cannonsPerSide > 1 ? i / (cannonsPerSide - 1) : 0) * (ze - zs))) : gunT(cannonsPerSide);
   const ropeSlot=opts.ropeBoarding&&route?spareBoardingGunSlot(cannonsPerSide,opts.liveBroadsideGuns):-1;
   const visibleGT=GT.filter((_,i)=>i!==ropeSlot);
+  // Pick the same ship-local access bay for geometry, props and boarding motion.
+  // Existing firing stations are always left intact; smaller vessels use an inter-port gap.
+  const spareZ=ropeSlot<0?null:zAt(GT[ropeSlot]);
+  const gunZ=visibleGT.map(zAt);
+  const nearZ=zAt(.57);
+  const safe=z=>gunZ.every(g=>Math.abs(g-z)>=.91);
+  const endClearance=Math.max(.97,gR+.43);
+  const between=[gunZ[0]-endClearance,...gunZ.slice(1).map((z,i)=>(z+gunZ[i])*.5),gunZ.at(-1)+endClearance]
+    .filter(z=>z>route?.door.z+1.2&&z<zAt(.84)-.66&&safe(z))
+    .sort((a,b)=>Math.abs(a-nearZ)-Math.abs(b-nearZ));
+  const boardZ=opts.ropeBoarding&&route?(spareZ??between[0]??null):null;
+  const half=boardZ==null?0:Math.min(.55,...gunZ.map(z=>Math.abs(z-boardZ)-.43));
+  const boarding=half>=.34?{slot:ropeSlot,z:boardZ,half,
+    edges:[-.09,0,2*half,2*half+.09].map(u=>ZM.t(boardZ-half+u))}:null;
+  parts.add(K.hull,hullGeometry(len,beam,depth,ZM.z,stretch,ART,quarters,boarding).geo);
   const fitted = gunDimensions(cs, bigS, gIn, gR);
   const gun = deckGun(fitted, LITE, !!opts.captainDeck?.giltGuns);
   for (let i = 0; i < cannonsPerSide; i++) {
@@ -736,6 +752,8 @@ export function* buildShipSteps(opts, work) {
     const NS = (LITE ? 44 : 72) + Math.round((stretch - 1) * (LITE ? 8 : 14));
     const ts = new Set(); for (let i = 0; i <= NS; i++) ts.add(0.003 + i / NS * 0.99);
     const gaps = visibleGT.map(t => [ZM.t(zAt(t)-.38), ZM.t(zAt(t)+.38)]);
+    const access=boarding&&[boarding.edges[1],boarding.edges[2]];
+    if(access)gaps.push(access);
     for (const [a, b] of gaps) { ts.add(a); ts.add(b); }
     for (const t of [tB - 0.005, tB + 0.035, tF - 0.035, tF + 0.005]) ts.add(t);
     const cabinFront = ZM.t(route.lower.toZ); ts.add(cabinFront);
@@ -762,11 +780,36 @@ export function* buildShipSteps(opts, work) {
       g.setIndex(idx); g.computeVertexNormals(); D.add(K.upper || K.hull, g);
       // gold sheer rail on the wall top, gold gunwale + main wale mouldings
       const cap = [], gun = [], wale = [];
-      for (let i = 0; i <= NS; i++) { const t = 0.004 + i / NS * 0.99, z = zAt(t), y = railY(t);
-        cap.push(new THREE.Vector3(sx * (t < cabinFront ? route.room.half+.2 : wallX(t, y)), y + 0.03, z));
-        if (t > 0.015 && t < 0.975) { gun.push(new THREE.Vector3(sx * (hullX(t, 0.03) + 0.05), top(t) - sillDrop(t) - 0.053, z)); wale.push(new THREE.Vector3(sx * (hullX(t, 0.98) + 0.06), top(t) - 0.98, z)); } }
-      D.add(K.gold, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cap), NS * 2, LITE ? 0.12 : 0.14, LITE ? 5 : 6));
-      D.add(K.gold, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(gun), NS, 0.09, 5));
+      const railPoints=new Set(Array.from({length:NS+1},(_,i)=>.004+i/NS*.99));
+      if(access)for(const t of access)railPoints.add(t);
+      for(const t of [...railPoints].sort((a,b)=>a-b)){
+        const z=zAt(t), y=railY(t);
+        cap.push(new THREE.Vector3(sx*(t<cabinFront?route.room.half+.2:wallX(t,y)),y+.03,z));
+        if(t>.015&&t<.975){
+          gun.push(new THREE.Vector3(sx*(hullX(t,.03)+.05),top(t)-sillDrop(t)-.053,z));
+          wale.push(new THREE.Vector3(sx*(hullX(t,.98)+.06),top(t)-.98,z));
+        }
+      }
+      const rail=(points,r)=>{
+        const segments=access?[points.filter(p=>p.z<=boarding.z-boarding.half+1e-6),
+          points.filter(p=>p.z>=boarding.z+boarding.half-1e-6)]:[points];
+        for(const segment of segments)if(segment.length>1){
+          const curve=new THREE.CatmullRomCurve3(segment);
+          D.add(K.gold,new THREE.TubeGeometry(curve,segment.length*2,r,5));
+          if(access){
+            const p=segment[0].z<boarding.z?segment.at(-1):segment[0];
+            D.add(K.gold,new THREE.SphereGeometry(r,7,5),p.toArray());
+          }
+        }
+      };
+      rail(cap,LITE?.12:.14);rail(gun,.09);
+      if(boarding){
+        const t=ZM.t(boarding.z), x0=shape.halfW(t)*.89, x1=hullX(t,.5)+.063;
+        boarding.rim=x1; // matched by the exterior rope and rider path.
+        // Thin flush threshold joins the existing deck plank edge to the cut hull.
+        D.add(K.deck,new THREE.BoxGeometry(Math.max(.09,x1-x0),.095,2*boarding.half),
+          [sx*(x0+x1)*.5,deckAt(t)-.034,boarding.z]);
+      }
       D.add(K.gold, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wale), NS, LITE ? 0.11 : 0.13, 5));
     }
     framePorts(D,K,visibleGT,shape,zAt,ZM.t,LITE);
@@ -822,6 +865,7 @@ export function* buildShipSteps(opts, work) {
     const y = deckAt(t), z = zAt(t);
     const x = xf*beam, r = i===2 ? 0.58 : 0.37;
     if (route && guns.some(g => Math.abs(g.z-z)<gR+r+0.08 && Math.sign(x)===g.sx && Math.abs(x)+r>Math.abs(g.x)-gIn-0.8)) return;
+    if(boarding&&Math.abs(z-boarding.z)<boarding.half+r+.23)return;
     stowed.push([x-r,x+r,z-r,z+r]);
     if (i < 2) parts.add(K.cabin, keg, [xf * beam, y, z], [0, i, 0], s * 2.4);
     else parts.add(K.cabin, new RoundedBoxGeometry(0.8, 0.7, 0.8, 2, 0.08), [xf * beam, y + 0.35, z], [0, 0.4, 0]);
@@ -857,7 +901,7 @@ export function* buildShipSteps(opts, work) {
       if (mi === 0) lantern([tw * 0.28, ty + 0.55, tz - td * 0.35], 0.85);
     }
     const channel = route && fitShrouds(parts,K,kg,{
-      lite:LITE,shape,tAt:ZM.t,art,route,aboveCabin,mz,my,mh,topWidth:tw
+      lite:LITE,shape,tAt:ZM.t,art,route,aboveCabin,mz,my,mh,topWidth:tw,boarding
     });
     const trim = opts.sailTrim || {};
     const forward = mi === 0 ? zAt(mastDefs[1][0]) - mz - 0.66
@@ -970,7 +1014,7 @@ export function* buildShipSteps(opts, work) {
   }
   if (art) for (const sx of [1, -1]) { const runF = (art.Fc(art.tF) - deckAt(art.tF)) * 0.55 + 0.1;
     dob.push([sx * 0.9 - 0.36, sx * 0.9 + 0.36, zF - runF, zF]); }
-  const walkInfo = { ropePassage:ropeSlot<0?null:{slot:ropeSlot,z:zAt(GT[ropeSlot])}, z0: zB + 0.4, z1: zF - 0.4, half: (z) => shape.halfW(ZM.t(z)) * 0.9 - 0.12, base: dob, obs: [...dob, ...gunSlots.map(g => { const a = g.x + g.sx * 1.2, b = g.gx - g.sx * 0.32, h = Math.max(g.r, 0.32); return [Math.min(a, b), Math.max(a, b), g.z - h, g.z + h]; })], n: 3, deckY: (z) => deckAt(ZM.t(z)) };
+  const walkInfo = { boardingBay:boarding, ropePassage:ropeSlot<0?null:{slot:ropeSlot,z:zAt(GT[ropeSlot])}, z0: zB + 0.4, z1: zF - 0.4, half: (z) => shape.halfW(ZM.t(z)) * 0.9 - 0.12, base: dob, obs: [...dob, ...gunSlots.map(g => { const a = g.x + g.sx * 1.2, b = g.gx - g.sx * 0.32, h = Math.max(g.r, 0.32); return [Math.min(a, b), Math.max(a, b), g.z - h, g.z + h]; })], n: 3, deckY: (z) => deckAt(ZM.t(z)) };
   if(art){
     const start=zAt(art.tF), finish=zAt(.99), y0=deckAt(art.tF), y1=art.Fc(art.tF);
     walkInfo.forecastle={start,finish,deckY:z=>art.Fc(ZM.t(z)),

@@ -8,7 +8,8 @@ const run = qs => JSON.parse(execFileSync(process.execPath, ['--import', './reg.
   cwd: new URL('tools/roundabout_blender/node/', root), env: { ...process.env, QS: qs }, encoding: 'utf8'
 }).trim().split('\n').pop());
 const on = run('?coast=1');
-test('both relocated boards are reachable with the real player radius; backing stays solid', () => {
+test('the single Ship Shop wall board is reachable with the real player radius; backing stays solid', () => {
+  assert.equal(on.length,1);
   for (const b of on) {
     assert.equal(b.pathHits, 0, b.id + ' approach blocked');
     assert.equal(b.promptHit, false, b.id + ' prompt blocked');
@@ -17,32 +18,35 @@ test('both relocated boards are reachable with the real player radius; backing s
     assert.equal(b.prompt.kind, b.id);
   }
 });
-test('side-wall board backing clears shop footprint + plinth instead of intersecting it', () => {
-  // #4 east edge -3.7, #5 west edge 14.7, including the solid 0.3 m plinth allowance.
-  assert.ok(on[0].anchor.lx - .3 > -3.7);
-  assert.ok(on[1].anchor.lx + .3 < 14.7);
+test('wall mount covers the side span without blocking the walk-up or extending beyond the pilasters', () => {
+  assert.equal(on[0].anchor.wall,true);
+  assert.equal(on[0].anchor.lx,14.82);
+  assert.equal(on[0].anchor.lz,-36);
+  const foot=readFileSync(new URL('js/island/foot.js',root),'utf8');
+  const metres=+(/PLAZA_BOARD = \{ w:([\d.]+)/.exec(foot)?.[1]||0);
+  assert.ok(metres>10.5&&metres+.20<11.04);
 });
-test('coliseum=0 keeps the original quay board anchors and forward walk-up', () => {
-  const off = run('?coast=1&coliseum=0');
-  for (const [i, lx] of [-10, 22].entries()) {
-    assert.equal(off[i].anchor.lx, lx); assert.equal(off[i].anchor.lz, -12);
-    assert.equal(off[i].anchor.yaw, 0); assert.equal(off[i].approach.lz, -9.4);
-  }
+test('coliseum=0 keeps the surviving board at the original quay anchor and a clear prompt', () => {
+  const off=run('?coast=1&coliseum=0');
+  assert.equal(off.length,1);
+  assert.equal(off[0].anchor.lx,22);assert.equal(off[0].anchor.lz,-12);
+  assert.equal(off[0].anchor.yaw,0);assert.equal(off[0].approach.lz,-9.4);
+  assert.equal(off[0].promptHit,false);
 });
 test('frame, live screen and collision use shared yaw (no stale hard-coded transform)', () => {
   const foot = readFileSync(new URL('js/island/foot.js', root), 'utf8');
   const plaza = readFileSync(new URL('js/dock/plaza.js', root), 'utf8');
   const coli = readFileSync(new URL('js/island/coliseum.js', root), 'utf8');
-  assert.match(foot, /at\(P\[id\]\.lx, P\[id\]\.lz, P\[id\]\.yaw/);
-  assert.match(foot, /addBox\(x, z, PLAZA_BOARD\.w \+ 1, 0\.6, CO\.t2wYaw\(P\[id\]\.yaw\)\)/);
-  assert.match(plaza, /yaw = CO\.t2wYaw\(q\.yaw\)/);
+  assert.match(foot, /at\(P\.arena\.lx,P\.arena\.lz,P\.arena\.yaw/);
+  assert.match(foot, /addBox\(x,z,PLAZA_BOARD\.w\+\.2,\.34,CO\.t2wYaw\(P\.arena\.yaw\)\)/);
+  assert.match(plaza, /yaw=CO\.t2wYaw\(q\.yaw\)/);
   assert.match(coli, /BOARD_POIS = CO\.PLAZA_POIS\.filter/);
   assert.doesNotMatch(plaza, /q\.lz === -36/);
 });
 test('Storm Hunt screen and full panel retain the read-only all-time leaderboard path', () => {
   const plaza = readFileSync(new URL('js/dock/plaza.js', root), 'utf8');
-  assert.match(plaza, /leaderboard\.getTop\(n, 'all'\)/);
-  assert.match(plaza, /rowsFor\(b\.id, 10\)/);
-  assert.match(plaza, /rowsFor\(id, 50\)/);
+  assert.match(plaza, /leaderboard\.getTop\(n,'all'\)/);
+  assert.match(plaza, /boardRead\(b\.id,10\)/);
+  assert.match(plaza, /boardRead\(id,50\)/);
   assert.doesNotMatch(plaza, /leaderboard\.submit|method:\s*['"](?:POST|DELETE|PATCH)/);
 });

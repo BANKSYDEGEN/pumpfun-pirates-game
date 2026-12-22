@@ -2847,3 +2847,30 @@ html:is(.pfp-pad,.pfp-console,.pfp-desktop):is(.pfp-onfoot,.pfp-canoe) body #dk-
   --vg-low:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round' d='M3 20h18M5 8l7 7 7-7M12 3v12'/%3E%3C/svg%3E");
 }
 
+
+/* The King of the Hill opened view shows three simultaneous standings.
+   The lists scroll independently; the place titles and mode actions stay visible. */
+.plaza-panel[data-leaderboards]{width:min(1110px,96vw);height:min(640px,88dvh);max-height:88dvh;box-sizing:border-box;background:#14232c;border-color:#bc9e70}
+.pz-board-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;flex:1;min-height:0}
+.pz-board-grid section{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #61757a;border-radius:8px;background:#192833}
+.pz-board-grid h3{font:750 16px/1.3 system-ui,sans-serif;color:#f1d7aa;margin:0;padding:6px 8px 3px}
+.plaza-panel[data-leaderboards] .pz-list{min-height:0;font:650 14px/1.2 system-ui,sans-serif;overscroll-behavior:contain}
+.plaza-panel[data-leaderboards] .pz-list li{gap:5px;padding:3px 5px}
+.plaza-panel[data-leaderboards] .pz-list small,.plaza-panel[data-leaderboards] .pz-foot{font:550 11px/1.2 system-ui,sans-serif;opacity:.9;color:#c3d0d3}
+.plaza-panel[data-leaderboards] .pz-foot{text-align:left;padding:0 8px 5px}
+.plaza-panel[data-leaderboards] .pz-board-actions .pz-go{flex:1;min-height:44px;padding:6px 7px;background:#234c50;color:#eee1c4;border:1px solid #a99167;border-radius:8px;font:650 13px/1.2 system-ui,sans-serif;cursor:pointer}
+.plaza-panel[data-leaderboards] .pz-go:focus-visible{outline:2px solid #fbe3b7;outline-offset:2px}
+@media(max-width:750px){
+ .pz-board-grid{grid-template-columns:1fr;grid-template-rows:repeat(3,minmax(0,1fr));gap:5px}
+ .plaza-panel[data-leaderboards] .pz-head b{font-size:25px}
+ .pz-board-grid h3{font-size:15px;padding:4px 8px 2px}
+ .plaza-panel[data-leaderboards] .pz-foot{padding-bottom:3px}
+ .plaza-panel[data-leaderboards] .pz-board-actions{gap:5px}
+}
+
+/* Warm border hierarchy to match the gilded wall, not a live light source. */
+.plaza-panel[data-leaderboards] .pz-head{background:linear-gradient(110deg,#324953,#1c3340 55%,#263c47);border:1px solid #b79968;color:#ffe7b1}
+.plaza-panel[data-leaderboards] .pz-board-grid section{border-top-color:#c49f64}
+.plaza-panel[data-leaderboards] .pz-list li:nth-child(1){background:#b99b5126}
+.plaza-panel[data-leaderboards] .pz-list li:nth-child(2){background:#abbccd24}
+.plaza-panel[data-leaderboards] .pz-list li:nth-child(3){background:#a76c4826}

@@ -48,6 +48,22 @@ function district(S,origin,stage){
  }
  return res;
 }
+function assertOpening(ship,W,{L,R,side}){
+ ship.updateMatrixWorld(true);
+ const meshes=[];
+ ship.traverseVisible(m=>{if(m.isMesh&&!m.name.includes('outline'))meshes.push(m);});
+ // Trace out from the clear deck centre to the rope. The actual merged art
+ // must leave body room at shin/waist/head height, not just logical input.
+ const ray=new T.Raycaster(), frame=ship.userData.body.getObjectByName("pvpLift")||ship.userData.body;
+ for(const dz of [-.20,0,.20])for(const dy of [.20,.48,.72,1.03,1.29]){
+   const y=W.deckY(R.z)+dy;
+   const a=frame.localToWorld(new T.Vector3(L.x-side*.055,y,R.z+dz));
+   const b=frame.localToWorld(new T.Vector3(R.x+side*.14,y,R.z+dz));
+   ray.set(a,b.clone().sub(a).normalize());ray.far=a.distanceTo(b);
+   const hit=ray.intersectObjects(meshes,false)[0];
+   assert.ok(!hit,'visible blockage '+JSON.stringify({dz,dy,side,point:hit&&frame.worldToLocal(hit.point.clone()).toArray(),mesh:hit?.object?.material?.name,parents:[hit?.object?.parent?.name,hit?.object?.parent?.parent?.name],bay:W.boardingBay,near:ship.userData.gunSlots.filter(g=>g.sx===side&&Math.abs(g.z-R.z)<1.7).map(g=>[g.z,g.r])}));
+ }
+}
 for(const quality of ['low','high'])for(let level=0;level<TRAITS.hull.length;level++){
  test(quality+' '+TRAITS.hull[level].name+' connects stern, mirrored stairs, both deck lanes and raised bow',()=>{
   const ship=compilePreview({hull:level,cannons:level,sails:level},{quality,flagMap:new T.Texture(),skin:pvpSkin('classic'),pvp:true});
@@ -115,6 +131,8 @@ for(const quality of ['low','high'])for(let level=0;level<TRAITS.hull.length;lev
       assert.ok(!surface.deck.layers(l.R.x,l.R.z).length,'outside rope has no invisible walk surface');
       assert.equal(Math.sign(l.R.x),l.side);
     }
+    assert.equal(W.boardingBay.z,B.ropeZ);
+    for(const l of B.ladders)assertOpening(ship,W,l);
     if(quality==='low'&&side===1)console.log('placement',ship.userData.hullName,
       JSON.stringify({fire:ship.userData.fireGuns,visual:ship.userData.deckGuns,slot:reserved?.slot??null,
         slotZ:reserved?.z??null,ropeZ:B.ropeZ,portX:B.ladders[1].R.x,starX:B.ladders[0].R.x}));
@@ -164,8 +182,19 @@ for(const [skin,level,quality] of [['classic',0,'low'],['classic',6,'high'],['po
  });
 }
 
+for(let tier=0;tier<7;tier++)test('maximum cannon/armor/reload preserves a clear rope bay on hull '+tier,()=>{
+ const ship=compilePreview({hull:tier,cannons:8,reload:5,armor:6,sails:6,range:6},{quality:'low',flagMap:new T.Texture(),skin:pvpSkin('classic'),pvp:true});
+ try{
+  const U=ship.userData,frame={x:0,y:0,z:0,yaw:0,scale:1};
+  const surface=mountDeckSurface(U,frame,()=>({}));
+  const deckFrame=new T.Group();
+  const B=makeBoarding({surface,frame,mesh:ship,deckFrame},{ashore:{x:U.beam*.5+4,z:U.captainRoute.path[0].z}},{ground:()=>1.25});
+  assert.ok(B,'working ropes on the tightest gun/armor layout');for(const l of B.ladders)assertOpening(ship,U.walkInfo,l);
+  B.remove();
+ }finally{disposeShip(ship);}
+});
 test('max-cannon Golden Man-o’-War keeps all twelve live muzzle points and its real rope bay is unfired',()=>{
- const ship=compilePreview({hull:6,cannons:8,sails:6,reload:5,range:6},{quality:'high',flagMap:new T.Texture(),skin:pvpSkin('golden'),pvp:true});
+ const ship=compilePreview({hull:6,cannons:8,sails:6,reload:5,range:6,armor:6},{quality:'high',flagMap:new T.Texture(),skin:pvpSkin('golden'),pvp:true});
  try {
   const U=ship.userData,w=U.walkInfo,slot=w.ropePassage;
   assert.ok(slot&&U.deckGuns>U.fireGuns);
@@ -184,6 +213,7 @@ test('max-cannon Golden Man-o’-War keeps all twelve live muzzle points and its
   const B=makeBoarding({surface,frame,mesh:ship,deckFrame:visible},{ashore:{x:U.beam*.5+4.5,z:U.captainRoute.path[0].z}},{ground:()=>1.3});
   assert.ok(B&&B.ladders.length===2);
   assert.equal(B.ropeZ,slot.z);
+  for(const l of B.ladders)assertOpening(ship,w,l);
   console.log('max-cannon rope placement',JSON.stringify({slot:slot.slot,z:slot.z,shots:U.fireGuns,visualSlots:U.deckGuns}));
   B.remove();
  }finally{disposeShip(ship);}

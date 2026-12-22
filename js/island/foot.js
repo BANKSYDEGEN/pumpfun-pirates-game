@@ -1806,7 +1806,9 @@ function stall(k, x, y, z, yaw, c) { k.at(M(x, y, z, yaw), () => { W(k, box(3.2,
 const tw = (lx, lz) => townToWorld(lx, lz), twy = (lyaw) => lyaw + TOWN.yaw;
 // [v103] plaza (town-local): live leaderboard frame size, the two shops, the token billboards. js/dock/layout.js puts the interact
 // points on them, js/dock/plaza.js lays the live leaderboard screens on PLAZA_BOARD.
-export const PLAZA_BOARD = { w: 6.0, h: 4.4, y: 3.5, face: 0.2 };
+// West wall of the 22 × 12 m Ship Shop: use 10.70 m of its 11.04 m
+// solid side, staying inside the end pilasters and below the eaves.
+export const PLAZA_BOARD = { w:10.62,h:6.38,y:4.24,face:.18 };
 export const PLAZA_SHOPS = [{ id: 'shop_clothes', vendor: 'clothes', lx: -50, lz: -32, sign: 'clothesShop', wall: 0xc9a27a, roof: 0xd8322f, label: 'CLOTHES SHOP · PIRATE GEAR' },
   { id: 'shop_ships', vendor: 'ships', lx: -22, lz: -32, sign: 'shipShop', wall: 0x9db7c9, roof: 0x2a6df4, label: 'SHIP SKINS' }]; // [Timothy] skins + upgrades are separate shops (upgrades: the plaza v2 UPGRADE SHOP)
 export const PLAZA_TOKENS_TITLE = { SUNK: '$SUNK', AHOY: '$AHOY', PUMP: '$PUMP', HQ: '$HQ', RETARDIO: '$RETARDIO' }; // [v108] billboard titles (config ISLAND_TOKENS)
@@ -2232,38 +2234,33 @@ export function buildCoast(A, low, F, decorHulls = true, fishMarketStream = fals
   // shacks on stilts at the waterline + on the beach behind the boardwalk, barrels / crates / nets between them
   for (let i = 0; i < 9; i++) { const lx = -70 - i * 26 - hash(i, 2) * 6, onW = i % 3 === 1; if (PV2 && lx > PV.BOARDWALK.lx0 - 14 && lx < PV.BOARDWALK.lx1) continue; shack(lx, onW ? 12 : -8 - hash(i, 5) * 8, onW ? Math.PI / 2 : 0, 5 + hash(i, 1) * 2, 4.5 + hash(i, 3) * 1.5, onW ? PY : H(...T(lx, -8)) + 1.6, [0xa86a3a, 0x8a5a2b, 0xb98a5a, 0x7a5232][i % 4]);
     if (PV2 && lx + 12 > PV.DOCK.deckEnd) continue; const [x, z] = T(lx + 9, -1); barrel(k, M(x, PY + 0.16, z)); const [x2, z2] = T(lx + 11, 1.5); crate(k, M(x2, PY + 0.16, z2, i)); }
-  // plaza: WAVES + ARENA boards facing the harbor, token exchange, harbor market, the tall stone harbor tower framing it
+  // plaza: the King of the Hill board facing the harbor, token exchange, harbor market, the tall stone harbor tower framing it
   const P = Object.fromEntries(CO.PLAZA_POIS.map(q => [q.id, q]));
-  // [v103] WAVES + ARENA boards are LIVE LEADERBOARDS (BANKSY): a bigger frame; js/dock/plaza.js lays one live canvas screen
-  // (both boards in one texture, 1 draw call) on the front at PLAZA_BOARD.face; the painted title sign rides on top + on the back
-  for (const [id, sg, c] of [['waves', 'waves', 0xd8322f], ['arena', 'arena', 0x2a6df4]]) at(P[id].lx, P[id].lz, P[id].yaw, () => { const B = PLAZA_BOARD;
-    for (const s of [-1, 1]) W(k, box(0.34, B.y + B.h / 2 + 1.3, 0.34), WOOD_D, 2, M(s * (B.w / 2 + 0.25), (B.y + B.h / 2 + 1.3) / 2, 0));
-    // Live canvas stays at B.face. Brass corner plates sit entirely outside it.
-    if (PV2) k.detail('plaza_board_'+id, () => {
-      const gold=0xc39955, dark=0x473125, paint=id==='arena'?0x264f58:0x713329;
-      const trim=(x,y,z,w,h,d,t,m=0)=>W(k,box(w,h,d),t,m,M(x,y,z),false);
-      for (const s of [-1,1]) {
-        const x=s*(B.w/2+.25);
-        trim(x,.43,0,.49,.62,.49,0xb8a78b,11);
-        for (const y of [.79,1.16,5.91,6.86])trim(x,y,0,.39,.082,.39,gold);
-        trim(x,3.55,.192,.22,4.44,.065,paint,26);
-        trim(s*(B.w/2+.056),B.y,.202,.067,B.h+.12,.041,gold);
-        trim(0,B.y+s*(B.h/2+.055),.202,B.w+.18,.068,.041,gold);
-        for(const v of [-1,1]){
-          const y=B.y+v*(B.h/2-.24);
-          W(k,box(.15,.15,.046),gold,0,M(x,y,.238,0,0,Math.PI/4),false);
-        }
+  // The whole Ship Shop side is the display. The existing shop wall
+  // supplies collision; a thin dark mount never creates a new walkway obstacle.
+  at(P.arena.lx,P.arena.lz,P.arena.yaw,()=>{
+    const B=PLAZA_BOARD;
+    W(k,box(B.w+.20,B.h+.20,.18),0x1b292e,26,M(0,B.y,0),false);
+    W(k,box(B.w+.04,B.h+.04,.045),0x141c23,0,M(0,B.y,.104),false);
+    for(const side of [-1,1]){
+      W(k,box(.069,B.h+.19,.055),0xb79966,0,M(side*(B.w/2+.055),B.y,.152),false);
+      W(k,box(B.w+.19,.069,.055),0xb79966,0,M(0,B.y+side*(B.h/2+.055),.152),false);
+      // Thin beveled brass inlays and quatrefoil corner pins: keep every
+      // ornament outside the picture, and reuse the baked metal batch.
+      W(k,box(.022,B.h+.18,.034),0xe1ba76,0,M(side*(B.w/2+.082),B.y,.184),false);
+      W(k,box(B.w+.18,.022,.034),0xe1ba76,0,M(0,B.y+side*(B.h/2+.082),.184),false);
+      for(const v of [-1,1]){
+        const x=side*(B.w/2+.055),y=B.y+v*(B.h/2+.055);
+        W(k,box(.091,.091,.038),0xae7442,0,M(x,y,.193,0,0,Math.PI/4),false);
+        W(k,box(.049,.049,.019),0xe9c688,0,M(x,y,.216,0,0,Math.PI/4),false);
       }
-      trim(0,1.13,0,B.w+.77,.17,.47,dark,26);
-      trim(0,6.99,0,B.w+.74,.15,.51,paint,26);
-      trim(0,7.085,0,B.w+.86,.061,.56,gold);
-    });
-    W(k, box(B.w + 0.4, B.h + 0.4, 0.3), PV2 ? 0x472f23 : c, 2, M(0, B.y, 0)); W(k, box(B.w + 0.1, B.h + 0.1, 0.05), 0x161616, 0, M(0, B.y, 0.16), false);
-    W(k, box(B.w * 0.84, 1.1, 0.2), WOOD_D, 2, M(0, B.y + B.h / 2 + 0.85, 0), false);
-    if (A[sg]) { atlasQuad(k, B.w * 0.8, 0.95, A[sg], M(0, B.y + B.h / 2 + 0.85, 0.11)); atlasQuad(k, B.w * 0.8, 0.95, A[sg], M(0, B.y + B.h / 2 + 0.85, -0.11, Math.PI));
-      atlasQuad(k, B.w * 0.9, 1.1, A[sg], M(0, B.y, -0.17, Math.PI)); }
-    W(k, box(B.w + 0.6, 0.3, 0.5), WOOD_D, 2, M(0, B.y + B.h / 2 + 0.2, 0), false); }, Y0);
-  for (const id of ['waves', 'arena']) { const [x, z] = T(P[id].lx, P[id].lz); addBox(x, z, PLAZA_BOARD.w + 1, 0.6, CO.t2wYaw(P[id].yaw)); }
+      if(!P.arena.wall)W(k,box(.27,B.y+B.h/2,.32),WOOD_D,2,
+        M(side*(B.w/2-.28),(B.y+B.h/2)/2,0),false);
+    }
+  },CO.QUAY.y);
+  if(!P.arena.wall){
+    const [x,z]=T(P.arena.lx,P.arena.lz);addBox(x,z,PLAZA_BOARD.w+.2,.34,CO.t2wYaw(P.arena.yaw));
+  }
   if (CO.TOKENX_ON) at(P.exchange.lx, P.exchange.lz, 0, () => { W(k, box(6, 3.4, 4.5), CREAM, 7, M(0, 1.7, 0)); W(k, new THREE.ConeGeometry(5.0, 2.2, 4), GOLD, 4, M(0, 4.5, 0, Math.PI / 4)); W(k, box(4.5, 1.1, 0.8), WOOD, 2, M(0, 0.55, 2.6));
     if (A.exchange) atlasQuad(k, 3.4, 0.9, A.exchange, M(0, 2.9, 2.27)); }, Y0); if (CO.TOKENX_ON) { const [x, z] = T(P.exchange.lx, P.exchange.lz); addBox(x, z, 6.4, 5, yaw0); }   // [v240] the kiosk is hidden unless &tokenx=1 (the FISH MARKET stands there)
   // [v103] the HARBOR MARKET stalls are now two proper shops (BANKSY): CLOTHES SHOP + SHIP SKINS / UPGRADES, and between them
@@ -2468,7 +2465,8 @@ export function drawCoastMap(cv) {
       for (const [id, lab] of [['shop', 'SHOP door (Timothy)'], ['stall_red', 'red stall'], ['stall_blue', 'blue stall']]) { const s = SHOP_SPOTS[id]; if (!s) continue; const [lx, lz] = CO.w2t(s.x, s.z), [a, b] = L(lx, lz);
         g.fillStyle = id === 'shop' ? '#ffc93c' : id === 'stall_red' ? '#ff3b3b' : '#3b82f6'; g.strokeStyle = '#111'; g.lineWidth = 2; g.beginPath(); g.arc(a, b, 6, 0, 7); g.fill(); g.stroke(); }
       for (const q of CO.PLAZA_POIS) { const [a, b] = L(q.lx, q.lz); g.fillStyle = '#fff'; g.strokeStyle = '#111'; g.lineWidth = 2; g.beginPath(); g.arc(a, b, 5, 0, 7); g.fill(); g.stroke(); }
-      TL('STORM HUNT + ARENA boards', -10, -12, -40, 70, 13); TL('Token exchange', CO.PLAZA_POIS[2].lx, CO.PLAZA_POIS[2].lz, 30, 90, 13); TL('Harbor market', -36, -32, -60, 30, 13);
+      const standing=CO.PLAZA_POIS.find(q=>q.id==='arena'),exchange=CO.PLAZA_POIS.find(q=>q.id==='exchange');
+      TL('KING OF THE HILL',standing.lx,standing.lz,-40,70,13); TL('Token exchange',exchange.lx,exchange.lz,30,90,13); TL('Harbor market', -36, -32, -60, 30, 13);
       TL('Causeway lighthouse', CO.MOLE.lx, CO.MOLE.lz1, 40, -10, 13); TL('Stone harbor tower', 86, -44, 50, 40, 13); TL('Step ashore (P1)', -90, 42, -20, -40, 13, '#67e8f9');
       TL('Cliff headland: FORT BATTERY (6 guns)', CO.HEADLAND.lx, CO.HEADLAND.lz, 30, 30, 13); TL('FORT (top of Main Street)', CO.FORT.lx, CO.FORT.lz, -20, 70, 13);
       TL('STONE QUAY + PLAZA', 20, -40, -80, 150, 14, '#fde68a'); TL('Wooden piers on stilts, shacks, rowboats', -180, 0, -10, 110, 13); TL('Sandbar islet', CO.ISLET.lx, CO.ISLET.lz, -10, -40, 13);

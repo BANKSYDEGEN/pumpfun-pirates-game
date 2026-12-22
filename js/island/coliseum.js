@@ -191,7 +191,7 @@ export const NEW_STORES = [
   { id: 'coli_store_46', n: 46, lx: 22.0, lz: -56.5, w: 16, d: 21, storeys: 2, maxRoof: 0, yaw: -Math.PI / 2, label: 'EMPTY SHOP' },
 ];
 export const COLI_STORES_ON = typeof location !== 'undefined' && /[?&]colirent=1(&|$)/.test(location.search || '');
-export const BOARD_POIS = CO.PLAZA_POIS.filter(q => q.id === 'waves' || q.id === 'arena');
+export const BOARD_POIS = CO.PLAZA_POIS.filter(q => q.id === 'arena');
 
 // Most terrain and foliage samples are nowhere near the stair. Its whole
 // swept path fits in the control-point bounds expanded by the stamp radius.

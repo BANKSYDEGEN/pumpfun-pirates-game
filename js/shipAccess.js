@@ -161,50 +161,22 @@ export function inHold(p,x,z){
 
 export function makeBoarding(D,berth,world){
   const {surface:S,frame:F,deckFrame:root,mesh}=D;
-  const {deck,local,global}=S, info=mesh.userData.walkInfo;
-  const {x,z}=berth.ashore,[ax,az]=local(x,z),side=Math.sign(ax)||1;
-  const y=(world.ground(x,z)-F.y)/F.scale;
-  const start=deck.route.door.z+.96;
-  if(!Number.isFinite(y)||Math.abs(ax)>38||Math.abs(az)>42)return null;
-  // Choose a clear transverse landing with access to the foot of the stairs.
-  let best=null;
-  for(let n=0;n<75;n++){
-    const b=start+n*.10;
-    if(b>=info.z1-.5)break;
-    const edge=info.half(b)/.9+.39;
-    if(Math.abs(ax)<=edge+.25)continue;
-    const clear=(u,v)=>deck.layers(u,v).some(a=>a.stage==='deck');
-    if(![1,-1].every(s=>[-.24,0,.24].every(j=>clear(s*1.09,b+j))))continue;
-    let score=n*.07+Math.abs(b-az)*.1;
-    if(info.ropePassage&&Math.abs(b-info.ropePassage.z)<1.2)score+=36;
-    // Prefer a landing with a connected fore-and-aft aisle, even on big gun tiers.
-    for(let k=0;k<n;k++){
-      if(!clear(side*1.09,start+k*.1))score+=3;
-      if(!clear(-side*1.09,start+k*.1))score+=3;
-    }
-    for(const g of mesh.userData.gunSlots||[])if(Math.abs(g.z-b)<.68+g.r)score+=8;
-    if(!best||score<best.score)best={score,b,edge};
-  }
-  if(!best)return null;
-  const {b}=best;
+  const {deck,local}=S, bay=mesh.userData.walkInfo?.boardingBay;
+  if(!bay)return null;
+  const {x,z}=berth.ashore,[ax,az]=local(x,z);
+  if(!Number.isFinite(world.ground(x,z))||Math.abs(ax)>38||Math.abs(az)>42)return null;
+  const info=mesh.userData.walkInfo,ropeZ=bay.z, deckY=info.deckY(ropeZ);
   const at=(u,v,w)=>new T.Vector3(u,v,w);
-  const ropeLand=(s,z)=>{
-    if(z>=info.z1-.24)return null;
-    // Upgraded racks and the mortar can occupy the default aisle. Land in
-    // the cleared cannon bay itself, then use whatever clear inboard aisle
-    // the particular hull still has rather than relocating the ladder.
-    const room=info.half(z)-.33;
-    const candidates=[1.09,.86,1.32,1.55,1.77,2.00,2.21,2.44,2.65,2.87,3.10,3.31,3.55,3.77];
-    const x=candidates.find(x=>x<room&&[0,-.13,.13].every(j=>deck.layers(s*x,z+j).some(q=>q.stage==='deck')));
-    return x==null?null:s*x;
-  };
-  const ropeFits=z=>[-1,1].every(s=>ropeLand(s,z)!=null);
-  const spare=info.ropePassage?.z;
-  const ropeZ=Number.isFinite(spare)&&ropeFits(spare)?spare:
-    [b+1.18,b-1.18,b+.84,b-.84,b+.54,b-.54,b].find(ropeFits)??b;
-  const ropeEdge=info.half(ropeZ)/.9+.39;
-  const ladders=[-1,1].map(side=>({side,R:at(side*ropeEdge,info.deckY(ropeZ)+1.55,ropeZ),
-    L:at(ropeLand(side,ropeZ)??side*1.09,info.deckY(ropeZ)+.025,ropeZ)}));
+  const ladders=[-1,1].map(side=>{
+    const edge=info.half(ropeZ)-.29;
+    let land=null;
+    for(let x=edge;x>=.84;x-=.13){
+      if([-.13,0,.13].every(j=>deck.layers(side*x,ropeZ+j).some(q=>q.stage==='deck'))){land=x;break;}
+    }
+    return land==null?null:{side,R:at(side*(bay.rim+.14),deckY+.10,ropeZ),
+      L:at(side*land,deckY+.025,ropeZ)};
+  });
+  if(ladders.some(l=>!l))return null;
   const group=new T.Group();group.name='ship-rope-boarding-ladders';root.add(group);
   const pieces=[];
   function bar(a,b,w,h,color,board=false){
@@ -222,11 +194,11 @@ export function makeBoarding(D,berth,world){
   }
   const bottom=(-F.y-.82)/F.scale;
   for(const ladder of ladders){
-    const {R,L,side}=ladder,z=R.z;
-    for(const j of [-.39,.39]){
+    const {R,side}=ladder,z=R.z,half=Math.min(.36,bay.half-.065);
+    for(const j of [-half,half]){
       const y=R.y, g=new T.TubeGeometry(new T.CatmullRomCurve3([
-        at(L.x,y+.49,z+j),at(R.x-side*.21,y+.57,z+j),at(R.x,y+.35,z+j),
-        at(R.x,y,z+j),at(R.x+side*.04,(y+bottom)*.53,z+j),at(R.x+side*.105,bottom,z+j)
+        at(side*(bay.rim-.082),y-.027,z+j),at(side*(bay.rim+.023),y+.012,z+j),
+        at(R.x,y-.10,z+j),at(R.x+side*.04,(y+bottom)*.5,z+j),at(R.x+side*.105,bottom,z+j)
       ]),18,.038,6,false);
       const color=new T.Color(0xaf905b),colors=[];
       for(let i=0;i<g.attributes.position.count;i++)colors.push(color.r,color.g,color.b);
@@ -234,7 +206,7 @@ export function makeBoarding(D,berth,world){
     }
     for(let y=R.y-.17;y>bottom;y-=.29){
       const dx=side*.10*(R.y-y)/Math.max(.1,R.y-bottom);
-      bar(at(R.x+dx,y,z-.42),at(R.x+dx,y,z+.42),.13,.059,0x825535);
+      bar(at(R.x+dx,y,z-half-.034),at(R.x+dx,y,z+half+.034),.115,.055,0x825535);
     }
   }
   const geo=mergeGeometries(pieces),mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.76});
