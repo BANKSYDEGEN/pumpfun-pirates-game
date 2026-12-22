@@ -246,15 +246,39 @@ export function createPlayerView(ctx) {
     if(lastW){lastW.eyeWall=0;eyeRay.barrel=null;}
     if(lastW){lastW.eyeView=false;lastW.eyeRay=null;lastW=null;}
   }
-  if(globalThis.isSecureContext && navigator.xr?.isSessionSupported){
-    navigator.xr.isSessionSupported('immersive-vr').then(async supported=>{
-      if(!supported)return;
-      const {createHeadset}=await import('./headset.js');
-      vr=createHeadset(ctx,()=>{clearWalker();mode='';stations.reset();motion.reset();ctx.resize();},stations);
-      enter.hidden=false;
-      get('pv-help').hidden=false;
-    }).catch(()=>{status.textContent='VR unavailable in this browser.';});
+  const xrApi=navigator.xr, vrHelp=get('pv-help'), availability=get('pv-availability');
+  const vrCard=availability?.closest('.settings-vr');
+  const unavailable='Open the game in a WebXR-compatible headset browser to play in VR.';
+  let vrCheck=0;
+  function showVr(state,message){
+    if(availability)availability.textContent=message;
+    if(vrCard)vrCard.dataset.vr=state;
+    enter.disabled=state!=='ready'||pending||xr();
+    vrHelp.hidden=state!=='ready';
   }
+  async function checkVr(){
+    const check=++vrCheck;
+    if(!globalThis.isSecureContext||!xrApi?.isSessionSupported){
+      showVr('unavailable',unavailable);
+      return;
+    }
+    showVr('checking','Checking headset support…');
+    try {
+      const supported=await xrApi.isSessionSupported('immersive-vr');
+      if(check!==vrCheck)return;
+      if(!supported){showVr('unavailable',unavailable);return;}
+      if(!vr){
+        const {createHeadset}=await import('./headset.js');
+        if(check!==vrCheck)return;
+        vr=createHeadset(ctx,()=>{clearWalker();mode='';stations.reset();motion.reset();ctx.resize();},stations);
+      }
+      showVr('ready','Headset ready. Enter VR while playing (not while spectating).');
+    }catch{
+      if(check===vrCheck)showVr('unavailable','Headset support could not be verified. Check browser permissions and reconnect your headset.');
+    }
+  }
+  xrApi?.addEventListener?.('devicechange',checkVr);
+  checkVr();
   enter.onclick=async()=>{
     if(!vr||pending||xr())return;
     if(spectating()||!player()?.alive||game.state!=='paused'){status.textContent='Join a game to enter VR.';return;}
@@ -266,7 +290,7 @@ export function createPlayerView(ctx) {
     }catch(err){
       status.textContent='Could not enter VR. Check headset permissions and try again.';
       console.warn('[view] VR session unavailable',err);
-    }finally{pending=false;enter.disabled=false;}
+    }finally{pending=false;enter.disabled=vrCard?.dataset.vr!=='ready';}
   };
   function begin(dt,frame){
     const d=dock(), w=d?.walker?.w;

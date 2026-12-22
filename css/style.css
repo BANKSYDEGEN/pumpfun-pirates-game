@@ -1876,14 +1876,100 @@ html.isle-map-open #rotate { display: none !important; }
 
 /* Captain profile and settings: readable sections without changing stored options. */
 #captain:focus-visible { outline: 2px solid #ffcf7a; outline-offset: 3px; border-radius: var(--ui-r-in, 8px); }
-#pause .settings-section { min-width: 0; padding: 8px 10px; border: 1px solid var(--ui-trim-soft, #604625); border-radius: 10px; background: var(--ui-inset, #201813); text-align: left; }
-#pause .settings-section h2 { margin: 0 0 7px; font: 750 12px/1.25 system-ui, sans-serif; color: #ffe1a4; letter-spacing: .08em; text-transform: uppercase; }
-#pause .settings-nav { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-#pause .settings-nav button { flex: 1 1 122px; }
-#pause .settings-nav button[hidden] { display: none; }
-#pause .vol-box label { display: grid; grid-template-columns: auto minmax(0,1fr) auto; }
-#pause .vol-box output { min-width: 4ch; text-align: right; color: #fff0cc; font: 650 11px/1.1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-#pause button:focus-visible, #pause input:focus-visible, #profile button:focus-visible, #profile input:focus-visible { outline: 2px solid #ffda87; outline-offset: 2px; }
+#pause { padding: max(8px,var(--safe-t)) max(8px,var(--safe-r)) max(8px,var(--safe-b)) max(8px,var(--safe-l)); }
+#pause .panel {
+  --settings-ink: #f6e8ca; --settings-muted: #c7c0af; --settings-line: #69563e;
+  width: min(908px,100%); padding: 0 12px 10px; display: grid; gap: 6px;
+  grid-template-columns: repeat(3,minmax(0,1fr)); grid-template-rows: auto minmax(0,1fr) auto auto;
+  overflow: hidden;
+  color: var(--settings-ink); background: #121b21; border: 1px solid #8a704c; border-radius: 17px;
+  font: 500 14px/1.4 system-ui,sans-serif; text-align: left; letter-spacing: normal;
+}
+#pause .settings-head {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 18px;
+  background: #17242d; margin-inline: -12px;
+}
+#pause .settings-head { justify-content: space-between; border-bottom: 1px solid var(--settings-line); }
+#pause .settings-kicker, #pause .settings-section h2 {
+  color: #eac78a; font: 750 12px/1.3 system-ui,sans-serif; letter-spacing: .09em; text-transform: uppercase;
+}
+#pause .settings-head h1 { margin: 0; color: #fff0cb; font: 650 clamp(26px,4vw,34px)/1.04 Georgia,serif; }
+#pause #pause-sub { margin: 0; padding: 4px 10px; border: 1px solid var(--settings-line); border-radius: 999px; color: var(--settings-muted); font-size: 12px; text-transform: capitalize; }
+#pause .settings-body {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 10px;
+  min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-y;
+  scrollbar-color: #987c52 #121b21; scrollbar-width: thin; padding: 6px 4px; scroll-padding: 6px;
+}
+#pause .settings-section {
+  min-width: 0; padding: 11px 12px; background: #1b2730; border: 1px solid var(--settings-line); border-radius: 11px;
+}
+#pause .settings-section h2 { margin: 0 0 8px; }
+#pause .settings-vr {
+  grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center;
+  gap: 6px 14px; background: #1e3036; border-color: #8c795b;
+}
+#pause .settings-vr-intro { display: flex; align-items: center; gap: 11px; min-width: 0; }
+#pause .settings-vr svg { flex: none; width: 27px; height: 27px; color: #f1cf93; }
+#pause .settings-vr h2 { margin: 0 0 3px; }
+#pause .settings-beta { margin-inline-start: 3px; color: #ffecd0; background: #30291f; border: 1px solid #9c7f54; border-radius: 4px; padding: 1px 4px; font-size: 10px; letter-spacing: .04em; }
+#pause :is(#pv-availability,#pv-help,#pv-status) { margin: 0; font-size: 12px; }
+#pause :is(#pv-availability,#pv-help) { color: var(--settings-muted); }
+#pause :is(#pv-help,#pv-status) { grid-column: 1 / -1; }
+#pause :is(#pv-help[hidden],#pv-status:empty,.settings-nav button[hidden],.panel > button[hidden]) { display: none; }
+#pause .settings-vr[data-vr=ready] { border-color: #77ab98; }
+#pause .settings-vr[data-vr=ready] #pv-vr {
+  --button-surface: var(--action-selected); --button-border: var(--action-selected-line); --button-color: var(--action-selected-ink);
+}
+#pause .settings-vr #pv-vr { min-width: 104px; }
+#pause .settings-side { min-width: 0; display: grid; gap: 10px; }
+#pause #pause-quick-btns, #pause .settings-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+#pause :is(#pause-quick-btns,.settings-nav) > button { flex: 1 1 104px; }
+#pause .settings-nav { margin-top: 9px; }
+#pause #pv-controls { margin: 9px 0 0; padding: 8px; background: #121d24; color: var(--settings-ink); }
+#pause #pv-options { margin-block: 4px; }
+#pause #pv-options label { grid-template-columns: 6.1em minmax(36px,1fr) 3em; }
+#pause #pv-options input[type=checkbox] { justify-self: end; width: 20px; height: 20px; }
+#pause .settings-camera-help summary { cursor: pointer; color: var(--settings-muted); font-size: 12px; margin-top: 5px; padding: 3px 3px; }
+#pause .settings-camera-help .pv-note { margin-bottom: 0; }
+#pause .settings-camera-help dt { color: var(--settings-ink); font-weight: 700; }
+#pause .settings-camera-help dd { color: var(--settings-muted); margin: 0 0 4px; }
+#pause .vol-box { display: grid; grid-template-columns: 1fr; margin: 0; gap: 5px; }
+#pause .vol-box label { display: grid; grid-template-columns: 66px minmax(0,1fr) 4ch; align-items: center; gap: 8px; }
+#pause .vol-box .label, #pause .gfx-box > .label { color: var(--settings-ink); font: 650 11px/1.3 system-ui,sans-serif; letter-spacing: .035em; }
+#pause .vol-box input { accent-color: #efc67c; margin: 0; }
+#pause #pad-rumble input { width: 20px; height: 20px; }
+#pause .vol-box output { text-align: right; color: var(--settings-muted); font: 650 12px/1.2 system-ui,sans-serif; font-variant-numeric: tabular-nums; }
+#pause .gfx-box { justify-content: flex-start; margin: 0; gap: 5px 8px; }
+#pause .gfx-box + .gfx-box { margin-top: 8px; padding-top: 8px; border-top: 1px solid #344550; }
+#pause .gfx-box > .label { min-width: 65px; }
+#pause .gfx-box > .label small { display: block; margin-top: 2px; color: var(--settings-muted); }
+#pause .gfx-seg { display: inline-flex; flex-wrap: wrap; min-width: 0; max-width: 100%; background: #111c22; border-color: #59604e; border-radius: 8px; }
+#pause .panel .gfx-box button {
+  min-height: 32px; padding: 4px 8px; border-radius: 5px; color: #e9e2d1; font: 700 11px/1.2 system-ui,sans-serif;
+}
+#pause .panel .gfx-box button.on { color: #1a1206; background: var(--action-primary); }
+#pause .gfx-note { flex-basis: 100%; color: var(--settings-muted); font-size: 12px; }
+/* Keep the existing action buttons in their original direct-child slots. */
+#pause .panel > :is(#btn-resume,#btn-quit,#btn-set-harbor) { grid-row: 4; height: auto; margin: 0; }
+#pause .panel > #btn-resume { grid-column: 1; }
+#pause .panel > #btn-quit { grid-column: 2; }
+#pause .panel > #btn-set-harbor { grid-column: 3; }
+#pause :is(button,input,summary):focus-visible, #profile :is(button,input):focus-visible { outline: 2px solid #ffda87; outline-offset: 2px; }
+@media (max-width: 655px) {
+  #pause .settings-body { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 520px), (pointer: coarse) {
+  #pause .panel :is(button,.gfx-box button,#pv-controls .ghost) { min-height: 44px; }
+  #pause .settings-camera-help summary { min-height: 36px; padding: 7px 3px; box-sizing: border-box; }
+}
+@media (max-width: 460px) {
+  #pause .settings-head { padding-inline: 10px; }
+  #pause .settings-vr #pv-vr { grid-column: 1 / -1; }
+}
+@media (max-height: 450px) {
+  #pause .settings-head { padding-block: 6px; }
+  #pause .settings-body { padding-block: 8px; }
+}
 #profile .pf-card { box-sizing: border-box; inset: calc(12px + var(--safe-t, 0px)) auto auto calc(14px + var(--safe-l, 0px)); width: min(430px, calc(100vw - 28px - var(--safe-l, 0px) - var(--safe-r, 0px))); max-height: calc(var(--app-h, 100dvh) - 24px - var(--safe-t, 0px) - var(--safe-b, 0px)); overscroll-behavior: contain; }
 #profile h2 { margin: 0 44px 9px 0; font: 750 14px/1.3 system-ui, sans-serif; color: #ffe1a4; letter-spacing: .09em; text-transform: uppercase; }
 #profile .pf-head { margin-bottom: 9px; }
@@ -1900,13 +1986,8 @@ html.isle-map-open #rotate { display: none !important; }
 #profile .pf-sec .pvp-btn, #profile .faq-x { min-height: 44px; }
 #profile .faq-x { min-width: 44px; }
 @media (max-width: 520px), (pointer: coarse) {
-  #pause .panel button { min-height: 44px; }
   #pause .vol-box input[type=range] { min-height: 34px; }
   #profile .field input { font-size: 17px; }
-}
-@media (max-width: 390px) {
-  #pause .settings-section { padding-inline: 7px; }
-  #pause .vol-box { grid-template-columns: 1fr; }
 }
 
 /* Profile readability: one surface, clear sections, controls stay above the fold. */
