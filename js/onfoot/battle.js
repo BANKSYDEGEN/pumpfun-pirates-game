@@ -613,7 +613,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const hauling = !!walker.w.carryK;
     const pd = padActive();
     const lv = me.stance === Z_RANGE ? myLv() : 0; // [musket-levels] the drawn musket's level, in its rarity colour
-    const sig = show ? `${me.stance}|${me.arena}|${me.down > 0}|${safeLock ? 1 : 0}|${hauling ? 1 : 0}|${inWater() ? 1 : 0}|${pd ? padGlyph('X') : weaponKeyLabel()}|${lv}` : '';
+    const sig = show ? `${me.stance}|${me.arena}|${me.down > 0}|${safeLock ? 1 : 0}|${hauling ? 1 : 0}|${inWater() ? 1 : 0}|${pd ? padGlyph('RB') : weaponKeyLabel()}|${lv}` : '';
     if (sig === stanceSig) return; stanceSig = sig;
     stanceBar.classList.toggle('on', !!show); if (!show) return;
     stanceBar.classList.toggle('safe-locked', safeLock);
@@ -623,9 +623,9 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     stanceBar.querySelector('.bt-ico').textContent = hauling ? '📦' : (STANCE_ICON[me.stance] || '🤚');
     { const b = stanceBar.querySelector('.bt-lv'); stanceBar.classList.toggle('lv', lv > 0); if (b && lv > 0) { const t = muskTierOf(lv); b.textContent = 'LV ' + lv; b.style.background = RARITY_COLOR[t] || '#c9c9c9'; b.title = `${t} musket · level ${lv}`; } }
     const tab = stanceBar.querySelector('.bt-tab');
-    if (tab) tab.textContent = hauling ? 'HAUL' : pd ? padGlyph('X') : weaponKeyLabel(); stanceBar.title = `${pd ? padGlyph('X') : weaponKeyLabel()} · cycle Unarmed → Musket → Sword`; // [v340] keybind label // [t1734u] □ / X while a pad is in use
+    if (tab) tab.textContent = hauling ? 'HAUL' : pd ? padGlyph('RB') : weaponKeyLabel(); stanceBar.title = `${pd ? padGlyph('RB') : weaponKeyLabel()} · cycle Unarmed → Musket → Sword`; // R1/RB switches weapons unless aiming to swap shoulder.
     if(hauling) stanceBar.title='Hands full — deliver or drop the crate to use weapons';
-    if(inWater()&&!hauling){if(tab)tab.textContent=pd?'◀':'2';stanceBar.title='2 / D-pad Left: draw equipped swim sword';}
+    if(inWater()&&!hauling){if(tab)tab.textContent=pd?padGlyph('RB'):'2';stanceBar.title='2 / '+padGlyph('RB')+': draw equipped swim sword';}
     stanceBar.disabled = me.down > 0 || hauling;
   }
   // Equip rules only. The existing outgoing/incoming hit validators still own

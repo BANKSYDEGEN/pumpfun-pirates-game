@@ -7,7 +7,7 @@ import { createViewHands } from './viewHands.js';
 const limit = THREE.MathUtils.clamp;
 const storageKey = 'pfp_perspective_1';
 const get = id => document.getElementById(id);
-const editable = el => el?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName || '');
+const editable = el => el?.isContentEditable || !!el?.closest?.('[role="textbox"]') || /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName || '');
 const first = 'First person', third = 'Third person';
 const presets=['Near','Medium','Far'];
 const distances={foot:[3.8,7,12.8],deck:[3.8,7,12.8],canoe:[6.2,10.5,17.5],helm:[.71,1,1.49]};
@@ -212,10 +212,10 @@ export function createPlayerView(ctx) {
   function showPerspective(){
     dock()?.toast?.(opts.first?(ctx.desktopMouse?.()?'FIRST PERSON · ALT TO FREE MOUSE':'FIRST PERSON'):distance<0?'THIRD PERSON':'THIRD PERSON · '+presets[distance].toUpperCase(),1100);
   }
-  function cycleView(){
-    if(xr()||pending||!canControl())return;
+  function cycleView(capture=false,settings=false){
+    if(xr()||pending||(!settings&&!canControl()))return;
     if(opts.first){opts.first=false;distance=0;appliedDistance=-1;unlock();clearWalker();}
-    else if(distance===2){opts.first=true;cursorFree=false;hover=null;}
+    else if(distance===2){opts.first=true;cursorFree=false;hover=null;if(capture)lock();}
     else distance++;
     save();labels();showPerspective();
   }
@@ -227,7 +227,7 @@ export function createPlayerView(ctx) {
     else owner.dist=distances[m][distance];
     appliedDistance=distance;distanceMode=m;distanceOwner=owner;
   }
-  toggleBtn.onclick=()=>toggle();
+  toggleBtn.onclick=()=>cycleView(false,true);
   addEventListener('keydown',e=>{
     if(e.repeat||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||editable(e.target))return;
     if(active&&mode==='helm'&&!xr()&&canControl()){
@@ -237,7 +237,7 @@ export function createPlayerView(ctx) {
         stations.select(stations.side===side?'':side);e.preventDefault();return;
       }
     }
-    if(ctx.isToggle(e.code)&&canControl()){e.preventDefault();toggle(true);}
+    if(ctx.isToggle(e.code)&&canControl()&&!ctx.cursorBlocked?.()){e.preventDefault();cycleView(true);}
   });
   addEventListener('keydown',e=>{if(e.key==='Alt' || e.key==='Escape')unlock(true);},true);
   addEventListener('blur',()=>unlock(true));

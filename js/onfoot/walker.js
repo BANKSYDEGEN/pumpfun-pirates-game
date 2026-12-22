@@ -7,6 +7,7 @@ import { ADM, adminMovementMul } from '../adminState.js';
 // Phone / tablet: virtual joystick (left thumb: push far = run), drag anywhere else to look, pinch zooms. Interact = E / the
 // action button (js/onfoot/interact.js). Keys are swallowed while on foot so the ship never steers or fires underneath.
 import * as THREE from 'three';
+import { padActive } from '../gamepad.js';
 import { held, isKey } from '../keybinds.js'; // [v102] sprint = the rebindable 'sprint' key (default hold Shift)
 import { PHYS, FOOT_JUMP, newBody, placeBody, jumpBody, stepBody, wadeFactor, poseBody, waterFX, bodyFX, climbing, SWIM_SURGE } from './physics.js'; // [Raul] falls + swimming
 
@@ -361,7 +362,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       }
       if (got < 0.3) w.speed *= 0.5;
       // the camera drifts behind you while you walk (not while you are dragging / just dragged it)
-      if (!w.eyeView && !w.drags.size && performance.now() - w.look > 1200) { let c = w.yaw - w.camYaw; c = Math.atan2(Math.sin(c), Math.cos(c)); w.camYaw += c * Math.min(1, dt * 1.4 * mag); }
+      if (!w.eyeView && !padActive() && !w.drags.size && performance.now() - w.look > 1200) { let c = w.yaw - w.camYaw; c = Math.atan2(Math.sin(c), Math.cos(c)); w.camYaw += c * Math.min(1, dt * 1.4 * mag); }
     } else {
       vx = vz = 0;
       w.speed += (0 - w.speed) * Math.min(1, dt * 12);

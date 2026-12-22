@@ -14,7 +14,8 @@ import { buildCrimsonVerge } from './crimsonVerge.js';
 import { buildCrimsonPennants } from './crimsonPennants.js';
 import { coastalShrub, shoreWildflowers, coastCanopy, shadeTreeLod, bakeTreeTiles, collectTreeTiles, TREE_TILE, COVER_TREE_RADIUS } from './coastalBotany.js';
 import * as CAVE_ART from './skullCaveArt.js';
-import { createVault, vaultBlocked, vaultCameraLimit } from './skullVault.js';
+import { createDescent, lowerApproaches, gradeMouths, portalTile, portalCut, portalClear } from './skullDescent.js';
+import { createVault, vaultBlocked, vaultCameraLimit, createLowerGallery } from './skullVault.js';
 import { SKULL_FOOTPATH } from './skullApproach.js';
 import { COAST_TONES, HARBOR_SURFACE_ON, harborSurfaceBlend } from './harborTerrainLook.js';
 import { westLandingGeometry } from './westBeachLanding.js';
@@ -287,6 +288,10 @@ const SKULL_TUNNELS=typeof CAVE_ART.skullTunnelBuild==='function'&&typeof CAVE_A
 // Old material debug switches also restore the original interior.
 const SKULL_VAULT=typeof CAVE_ART.caveEnvelope==='function'&&
   !(typeof location!=='undefined'&&/[?&](?:skullVault|caveLight|caveStrata)=0(?:&|$)/.test(location.search));
+export const SKULL_DESCENT=SKULL_TUNNELS&&COASTM&&
+  !(typeof location!=='undefined'&&/[?&]skullDescent=0(?:&|$)/.test(location.search))
+  ?createDescent(SKULL,CAVE_ART.skullForkLip):null;
+if(SKULL_DESCENT)AREA_TERRAIN.paths.push(...lowerApproaches(TRAILS.B));
 const skullLocal=(x,z)=>[SKULL.x-x,SKULL.z-z];
 // Local weather roof matches the authored hall and tunnel floors; the
 // mountain and exterior cap above these ceiling heights stay exposed.
@@ -300,7 +305,15 @@ export function skullWeatherRange(x,z){
       : 0;
     return [-.55,SKULL_VAULT?7.10+1.12*arch:7.02];
   }
-  if(!SKULL_TUNNELS||!CAVE_ART.skullTunnelInside(x,z))return null;
+  if(SKULL_DESCENT&&z< -39){
+    const bed=SKULL_DESCENT.floor(x,z)??SKULL_DESCENT.mouth(x,z,0,.19);
+    if(bed!==null){
+      const [a,,b]=SKULL_DESCENT.hub;
+      return [bed-.55,bed+(Math.abs(x-a)<4.2&&Math.abs(z-b)<4.2?5.28:SKULL_DESCENT.mineRoof(x,z)||4.28)];
+    }
+    if(z< -44.1)return null;
+  }
+  if(!SKULL_TUNNELS||x>11||!CAVE_ART.skullTunnelInside(x,z))return null;
   const f=CAVE_ART.skullExitFloor?.(x,z)??CAVE_ART.skullTunnelFloor(z);
   return [f-.55,f+3.48];
 }
@@ -308,11 +321,25 @@ export function skullWeatherRange(x,z){
 const SKULL_EXIT=SKULL_TUNNELS&&CAVE_ART.SKULL_EXIT_ON;
 if(SKULL_EXIT)AREA_TERRAIN.paths.push({id:'skull_east_ledge',pave:false,grade:false,hw:1.6,pts:CAVE_ART.SKULL_EXIT_TRAIL.map(([x,z])=>[SKULL.x-x,SKULL.z-z])});
 
-const skullClose=(x,z)=>x>SKULL.x-22&&x<SKULL.x+(SKULL_EXIT?30:22)&&z>SKULL.z-12&&z<SKULL.z+47;
+const lowerClose=(x,z)=>SKULL_DESCENT&&z>226&&z<478&&x>17&&x<166;
+const skullClose=(x,z)=>lowerClose(x,z)||x>SKULL.x-22&&x<SKULL.x+(SKULL_EXIT?30:22)&&z>SKULL.z-12&&z<SKULL.z+47;
+export function skullJumpCeiling(x,z,y){
+  if(!lowerClose(x,z))return null;
+  const bed=SKULL_DESCENT.floor(SKULL.x-x,SKULL.z-z);
+  if(bed===null||Math.abs(y-SKULL.y-bed)>3.2)return null;
+  return SKULL.y+bed+3.55;
+}
 function skullTunnelGround(x,z,y){
-  if(!SKULL_TUNNELS||!Number.isFinite(y)||!skullClose(x,z))return null;
+  if(!SKULL_TUNNELS||!skullClose(x,z))return null;
+  if(!Number.isFinite(y))return SKULL_DESCENT?.crown(x,z)??null;
   const [a,b]=skullLocal(x,z);
   const localY=y-SKULL.y;
+  if(lowerClose(x,z)){
+    const bed=SKULL_DESCENT.floor(a,b);
+    if(bed!==null&&localY>=bed-1.18&&localY<=bed+3.2)return SKULL.y+bed;
+    const top=SKULL_DESCENT.crown(x,z);
+    if(top!==null)return top;
+  }
   if(Math.abs(a)<3&&b>=5.30&&b<7.0&&localY<2.4){
     const natural=H(x,z), landing=H(x,SKULL.z-7.0);
     const threshold=SKULL.y+(landing-SKULL.y)*sm(5.30,7.0,b);
@@ -330,13 +357,14 @@ function skullDressingBlocks(x,z,px,pz,y){
 }
 function skullTunnelBlock(x,z,px,pz,y){
   if(!SKULL_TUNNELS||!Number.isFinite(y)||(!skullClose(x,z)&&!skullClose(px,pz)))return null;
+  if(SKULL_DESCENT&&SKULL_DESCENT.jamb(x,y,z)&&!SKULL_DESCENT.jamb(px,y,pz))return true;
   const [a,b]=skullLocal(x,z),[c,e]=skullLocal(px,pz);
-  return CAVE_ART.skullTunnelMove(a,y-SKULL.y,b,c,e);
+  return CAVE_ART.skullTunnelMove(a,y-SKULL.y,b,c,e,SKULL_DESCENT);
 }
 export function skullTunnelCam(fx,hy,fz,tx,ty,tz){
   if(!SKULL_TUNNELS||!skullClose(fx,fz))return null;
   const ray=[SKULL.x-fx,hy-SKULL.y,SKULL.z-fz,SKULL.x-tx,ty-SKULL.y,SKULL.z-tz];
-  const limit=CAVE_ART.skullTunnelCamera(...ray);
+  const limit=CAVE_ART.skullTunnelCamera(...ray,SKULL_DESCENT);
   return SKULL_VAULT?vaultCameraLimit(...ray,limit):limit;
 }
 const t0 = performance.now();
@@ -821,6 +849,12 @@ const WALK_ORIGINAL = COASTM && RB_ON && RBB_ON ? gradeWalks({
   ascent:WATERFALL_WALK[0], connector:WATERFALL_WALK[1], lake:summitPath,
   grid:Hg,x0:X0,z0:Z0,nx:NX,nz:NZ,cell:G,shore:summitDistance
 }) : new Map();
+// Keep the terrain editor's original height reference on the two cuts.
+if(SKULL_DESCENT)gradeMouths(H,(x,z,h)=>{
+  const q=IDX((x-X0)/G,(z-Z0)/G);
+  if(!WALK_ORIGINAL.has(q))WALK_ORIGINAL.set(q,Hg[q]);
+  Hg[q]=h;
+});
 // [stairfix] the paint distance: = TRg, except near the dead leg of trail A, where only the live trails / area paths count
 const TRP_G = (() => { if (!DEAD_A.length) return TRg; const DG = new Float32Array(Hg.length).fill(99), OG = new Float32Array(Hg.length).fill(99), T = new Float32Array(TRg); for (const P of DEAD_A) stamp(P, 14, DG);
   for (const P of TRAIL_A_PAINT) stamp(P, 14, OG); stamp(TRAILS.B, 14, OG); for (const p of AREA_TERRAIN.paths) stamp(catmull(p.pts, false, 3), 12, OG);
@@ -1367,12 +1401,13 @@ export function chunkGeo(ci, cj, step) {
   const jawRefine=(a,b)=>{
     if(!SKULL_TUNNELS||fine>2||a<0||b<0||a>=nx-1||b>=nz-1)return false;
     const [i,j]=at(a,b),x=X0+i*G,z=Z0+j*G,d=fine*G;
-    return (x<97.50&&x+d>82.5&&z<195.50&&z+d>181.5) || (SKULL_EXIT&&x<118&&x+d>109.5&&z<219.5&&z+d>211.8);
+    return (SKULL_DESCENT&&portalTile(x,z,d)) || (x<97.50&&x+d>82.5&&z<195.50&&z+d>181.5) || (SKULL_EXIT&&x<118&&x+d>109.5&&z<219.5&&z+d>211.8);
   };
   const underJaw=(a,b,c)=>{
     const x=SKULL.x-(pos[a*3]+pos[b*3]+pos[c*3])/3;
     const z=SKULL.z-(pos[a*3+2]+pos[b*3+2]+pos[c*3+2])/3;
     const A=pos[a*3+1]-SKULL.y,B=pos[b*3+1]-SKULL.y,C=pos[c*3+1]-SKULL.y;
+    if(SKULL_DESCENT&&portalCut(SKULL.x-x,SKULL.z-z))return true;
     if(SKULL_EXIT&&CAVE_ART.skullExitCutsTerrain(x,z,Math.min(A,B,C),Math.max(A,B,C)))return true;
     if(Math.abs(x)>=7.16||z<=-6.8||z>=5.9)return false;
     return Math.max(A,B,C)>.13&&Math.min(A,B,C)<7.76;
@@ -1719,7 +1754,7 @@ function foliageSpots() {
   for (let j = 1; j < NZ; j += 2) for (let i = 1; i < NX; i += 2) {
     const x = X0 + i * G + (hash(i, j) - 0.5) * 7, z = Z0 + j * G + (hash(j, i) - 0.5) * 7, h = H(x, z), q = IDX(i, j), r = hash(i * 3.1, j * 1.7);
     // Skip the old trunk and any saved move of its collider together.
-    if (atTower(x,z)||clearSouth(x,z)) { retireRockCirc(x,z); continue; }
+    if (atTower(x,z)||clearSouth(x,z)||(SKULL_DESCENT&&portalClear(x,z))) { retireRockCirc(x,z); continue; }
     if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),4)) {
       retireRockCirc(x,z);
       continue;
@@ -1818,6 +1853,7 @@ export function makeFoliageIndex() {
 }
 // Terrain grass stays on the surface shader. Only small wildflowers use instancing.
 const grassOK = (x, z) => { const fx = Math.round((x - X0) / G), fz = Math.round((z - Z0) / G); if (fx < 1 || fz < 1 || fx >= NX || fz >= NZ) return 0; const q = IDX(fx, fz), h = Hg[q];
+  if(SKULL_DESCENT&&portalClear(x,z))return 0;
   if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),.5)) return 0;
   if (EAST_SPUR.length && x>294 && x<504 && z> -166 && z< -136 && Math.abs(crimsonSide(x,z))<3.7)return 0;
   if (inSummit(x,z) && (summitDistance(x,z)<1.5||Math.abs(lakeSide(x,z))<2.6)) return 0;
@@ -3028,7 +3064,7 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
         const oldAO=k.ao;
         const localAO=(x,y,z)=>.78+.22*sm(0,1.9,y-SKULL.y-(CAVE_ART.skullExitFloor?.(SKULL.x-x,SKULL.z-z)??CAVE_ART.skullTunnelFloor(SKULL.z-z)));
         try {
-          for(const {g,kind} of CAVE_ART.skullTunnelBuild(low)){
+          for(const {g,kind} of CAVE_ART.skullTunnelBuild(low,SKULL_DESCENT)){
             if(vault&&kind!=='cap'){vault.collect(g,kind);continue;}
             k.ao=kind==='cap'?oldAO:localAO;
             if(kind==='cap')skullRock?.add(g);
@@ -3336,6 +3372,8 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const vault = SKULL_VAULT ? createVault(low,SKULL_TUNNELS,uTime,SKULL) : null;
   const inland = buildInland(atlas.R, low, F, terrainTorches, skullRock, vault).build(MATS, OUT); inland.name = 'foot_pois'; root.add(inland);
   if(vault){vault.finish(inland);root.add(vault.root);}
+  const lower=SKULL_DESCENT&&createLowerGallery(SKULL_DESCENT,low,uTime,F);
+  if(lower)root.add(lower.root);
   let goldStatueStarted = false;
   if (!low) { goldStatueStarted = true; goldPirateStatue(root, low); } // [opt] on mobile/low, lazy-load when approaching Skull Cave
   const fishStreamOn=!!renderer && PV2 && !TRADE_ROW_ON && fishMarketStreamEnabled();
@@ -3697,6 +3735,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     for (const g of groups) { const bs = g.geometry.boundingSphere, d = Math.hypot(bs.center.x - cam.x, bs.center.z - cam.z) - bs.radius, on = all || d < GROUP_R, far = g.userData.far;
       if (far) { const useFar = all || d > (g.visible ? 178 : 170); g.visible = on && !useFar; far.visible = on && useFar; } else g.visible = on; }
     vault?.update(cam,all);
+    lower?.update(cam,all);
     if (!goldStatueStarted && ((cam.x - SKULL.x) ** 2 + (cam.z - SKULL.z) ** 2 < 140 * 140 || all)) { goldStatueStarted = true; goldPirateStatue(root, low); }
     if (terrainTorches.length) seatTrailTorches();
     if (lights.length) {
@@ -3806,7 +3845,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     const q = INTERACT.find(q => q.id === id); if (q) q.used = false; } // [v122] a dug site fills back in: another map can point here
   function activate(q, t) { if (q.id.startsWith('dig')) { const d = digs.find(d => d.id === q.id); if (d && d.t < 0) { d.t = t; q.used = true; } return 'dig'; } return q.id; }
   const stats = { buildMs: BUILD_MS, chunks: chunks.length, trees: spots.trees.length, palms: spots.palms.length, ferns: spots.ferns.length, rocks: spots.rocks.length, torches: F.length, kitPieces: kitN, kitTris, kitTexBytes: kit ? kit.texBytes : 0, kitKtx2: kit ? kit.ktx2 : false, natPieces: natN, natTris, natTexBytes: nat ? nat.texBytes : 0, natKtx2: nat ? nat.ktx2 : false, cliffs: spots.cliffs.length, groups: groups.map(g => g.name), trailA: Math.round(pathLen(CRIMSON_WALK)), trailB: Math.round(pathLen(TRAILS.B)), street: Math.round(Math.abs(STREET.z1 - STREET.z0)), texBytes: 0 }; // [v348] no foot_shallows height texture by default
-  return { areas, root, update, battery, lighthouses: lhs, H, groundAt, batteryTreadAt, curvedTreadAt, waterAt, blocked, whyBlocked, setLayer, addDockPile(x,z,r,y0,y1){addCirc(x,z,r,0,{y0,y1,dockPile:true});}, spots, rayTrees, removeTrees, nearInteract, activate, rearm, stats, pois: FOOT_POIS, digs, street, inland, IM, flames, lights, groups, areaDeckAt, AREA_DECKS, townToWorld, worldToTown, streetGravel };
+  return { areas, root, update, battery, lighthouses: lhs, H, groundAt, jumpCeiling:skullJumpCeiling, batteryTreadAt, curvedTreadAt, waterAt, blocked, whyBlocked, setLayer, addDockPile(x,z,r,y0,y1){addCirc(x,z,r,0,{y0,y1,dockPile:true});}, spots, rayTrees, removeTrees, nearInteract, activate, rearm, stats, pois: FOOT_POIS, digs, street, inland, IM, flames, lights, groups, areaDeckAt, AREA_DECKS, townToWorld, worldToTown, streetGravel };
 }
 // ---------- 2D review map (canvas) ----------
 export function drawMap(cv, extraPois = []) {

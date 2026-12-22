@@ -42,7 +42,7 @@ test('freshwater telemetry is limited to real lagoon region, never an offshore f
 test('controller keeps treasure Y and shark defense RT usable at the same time',async()=>{
   const {padAction,BTN}=await import('../js/gamepad.js');
   assert.equal(padAction('foot',BTN.RT,{}, {sharkPunch:true}),'sharkPunch');
-  assert.equal(padAction('foot',BTN.Y,{}, {sharkPunch:true}),'zipTurn|leaveHullDoor|promptC');
+  assert.equal(padAction('foot',BTN.Y,{}, {sharkPunch:true}),'zipTurn|leaveHullDoor|promptC|weapon');
   assert.equal(padAction('foot',BTN.RT,{}, {sharkPunch:false}),'attack');
   assert.equal(padAction('sea',BTN.RT,{}, {sharkPunch:true}),'fireStar');
 });

@@ -13,7 +13,7 @@ function fixture({slots=['board','skin',null,'fish'],hidden=-1,modal=false,chat=
   const counts={board:0,skin:0,dive:0,fish:0,helm:0,stance:0,close:0,exitHelm:0,sail:0,hull:0};
   const el = (hidden=false) => ({hidden,getClientRects:()=>hidden?[]:[{}]});
   const buttons = [0,1,2,3].map(i=>el(i===hidden));
-  const picker = {isOpen:false,close(){counts.close++;this.isOpen=false;}};
+  const picker = {isOpen:false,close(){counts.close++;this.isOpen=false;},handleKeyDown(e){if(!this.isOpen)return false;e.stopImmediatePropagation();e.preventDefault();if(!e.repeat&&['Escape','KeyQ'].includes(e.code))this.close();return true;}};
   const data = {
     board:['E','board',()=>counts.board++],
     skin:['Q','dockSkin',()=>{counts.skin++;picker.isOpen=true;}],
@@ -24,7 +24,7 @@ function fixture({slots=['board','skin',null,'fish'],hidden=-1,modal=false,chat=
   const [actA,actB,actC,actD] = slots.map(k=>data[k]&&({key:data[k][0],tag:data[k][1],fn:data[k][2]}));
   const doc={getElementById:()=>null,querySelector:()=>null,documentElement:{classList:{contains:n=>n==='pfp-chat-open'&&chat}}};
   const context = {
-    rosterPanel:null,tavern:null,sideStory:null,islandPirates:null,story:null,on:true,casinoUi:null,treasure:{isOpen:false},ADM:{frozen:false},window:{},document:doc,
+    landScope:null,landScopeKeys:new Set(),rosterPanel:null,tavern:null,sideStory:null,islandPirates:null,story:null,on:true,casinoUi:null,treasure:{isOpen:false},ADM:{frozen:false},window:{},document:doc,
     squadHall:null,houses:null,inventory:null,imap:{isOpen:map},isKey:(act,key)=>(act==='weapon'&&key===weapon)||(act==='sailUp'&&key===sail),
     game:{state:'playing'},anyModalOpen:()=>modal,skinPick:picker,sharkPunchPrompt:()=>null,
     fishingKeyFor:()=>weapon==='KeyF'?'KeyK':'KeyF',confirmedRod:()=>true,portableRod:{label:()=>slots.includes('fish'),press:()=>counts.fish++},portableContext:()=>true,deckWalk:deck?{surface:{nearHelm:()=>true}}:null,
@@ -62,9 +62,9 @@ test('visible berth prompt consumes Q before weapon even with other prompts and 
 });
 test('hidden prompts do not take Q; normal weapons respect their actual binding',()=>{
   const hidden=fixture({hidden:1}); hidden.emit('KeyQ');assert.equal(hidden.counts.skin,0);assert.equal(hidden.counts.stance,1);
-  const remapped=fixture({slots:['board',null,null,null],weapon:'KeyV'});
+  const remapped=fixture({slots:['board',null,null,null],weapon:'KeyK'});
   remapped.emit('KeyQ'); assert.equal(remapped.counts.stance,0);
-  remapped.emit('KeyV'); assert.equal(remapped.counts.stance,1);
+  remapped.emit('KeyK'); assert.equal(remapped.counts.stance,1);
 });
 test('typing is not a skin or weapon shortcut, including textarea and generic textbox',()=>{
   for(const target of [{tagName:'INPUT'},{tagName:'TEXTAREA'},{isContentEditable:true},{closest:s=>s==='[role="textbox"]'?{}:null}]){
@@ -78,10 +78,10 @@ test('dive and return to helm retain Q precedence; fishing still uses F',()=>{
 });
 
 test('docked wheel in either perspective claims exit, blocks legacy shore/hull shortcuts, and honors remapped sail',()=>{
-  const {emit,counts}=fixture({slots:[null,null,null,null],firstHelm:true,sail:'KeyV'});
-  assert.equal(emit('KeyQ').stopped,true);
-  emit('KeyQ',undefined,true);
-  emit('KeyH'); emit('KeyE'); emit('KeyW'); emit('KeyV');
+  const {emit,counts}=fixture({slots:[null,null,null,null],firstHelm:true,sail:'KeyK'});
+  assert.equal(emit('KeyE').stopped,true);
+  emit('KeyE',undefined,true);
+  emit('KeyH'); emit('KeyQ'); emit('KeyW'); emit('KeyK');
   assert.equal(counts.exitHelm,1);
   assert.equal(counts.hull,0);
   assert.equal(counts.board,0);

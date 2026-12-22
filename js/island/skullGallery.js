@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { skullTunnelFloor as floor } from './skullCaveArt.js';
 
 const TAU=Math.PI*2;
-export function dressStone(emit,low,deep,tunnels,flames){
+export function dressStone(emit,low,deep,tunnels,flames,part=null){
   let seed=deep?786:1996;
   const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const rock=[0x756e66,0x615957,0x716d68,0x68635b,0x665c52];
@@ -66,6 +66,42 @@ export function dressStone(emit,low,deep,tunnels,flames){
       emit(new THREE.BoxGeometry(.042,.41,.05).rotateX(.54).rotateY(m)
         .translate(x+Math.sin(m)*.253,foot+H-.112,z+Math.cos(m)*.253),0x9b6f3d,'metal');
     }
+  }
+  if(part){
+    if(part.mine){
+      const {rim,center}=part.mine;
+      for(const [x,y,z] of rim.slice(1,-2)){
+        relief(x,y-.22,z,.84,1.13,.8,ledge);
+        relief(x,y+2.52,z,1.08,1.79,.94,ledge);
+        teeth(x*.78+center[0]*.22,y+5.06,z*.78+center[2]*.22,1.12+rand()*.95,.47);
+        if(!low)relief(x,y+1.57,z,.61,1.61,.63,ledge);
+      }
+    }
+    if(part.hub){
+      const [x,y,z]=part.hub;
+      // Split bedding and pendants around the three door heads.
+      for(const sign of [-1,1]){
+        for(const i of [-1,1]){
+          const a=x+sign*3.09,b=z+i*3.08;
+          relief(a,y-.25,b,.61,3.94,.64,ledge);
+          relief(a,y+2.65,b,1.05,1.55,.95,ledge);
+          teeth(a-.68*sign,y+4.6,b-.52*i,1.48,.35);
+        }
+        for(let i=-2;i<=2;i++){
+          relief(x+sign*3.97,y+3.24+.1*Math.cos(i),z+i,.81,1.42,.89,ledge);
+          if(i%2)teeth(x+sign*3.74,y+4,z+i,.82,.22);
+        }
+        relief(x+sign*1.8,y+2.87,z-3.99,1.37,1.47,.98,ledge);
+        teeth(x+sign*1.39,y+4.14,z-3.53,1.17,.31);
+      }
+    }
+    for(const [x,y,z] of part.gems)crystal(x,y,z,.69+.19*rand());
+    for(const [x,y,z] of part.teeth){
+      teeth(x,y+3.99,z,1.02+rand()*.54,.33);
+      relief(x,y+2.88,z,.64,1.25,.67,ledge);
+      if(!low)relief(x,y-.19,z,.29,.43,.33,ledge);
+    }
+    return;
   }
   if(deep){
     // Mineral seams alternate with the lamps, so the two walks around the

@@ -43,7 +43,7 @@ for(const low of [false,true])test(`${low?'Low':'High'} actual canoe + Walker ex
  assert.equal(F.insideTerrainWalkGrid(...CO.fromHarbor(...boat.slice(0,2))),false,'boat is outside authored terrain grid');
  for(let n=0;n<3;n++){
    const a=find(prompts(),'leaveCanoeSwim');assert.ok(a&&!a.disabled);
-   assert.equal(resolve(padAction('foot',a.key==='E'?BTN.A:a.key==='Q'?BTN.X:BTN.Y),{prompt:[true,true,true]}),a.key==='E'?'promptA':a.key==='Q'?'promptB':'promptC');
+   assert.equal(resolve(padAction('foot',a.key==='E'?BTN.A:a.key==='Q'?BTN.X:BTN.Y,{}, {alternateFoot:true}),{prompt:[true,true,true]}),a.key==='E'?'promptA':a.key==='Q'?'promptB':'promptC');
    assert.equal(canoe.act(a.tag,ctx),true);assert.equal(canoe.mode,'afloat');assert.equal(g.onFoot,true);assert.ok(w.body.swim);
    assert.ok(canoe.mesh.visible);assert.ok(canoe.hullCap());assert.ok(canoe.hullCap().speed===0);
    const start=[w.x,w.z];assert.ok(d.canEnter());assert.ok(d.enter());run(70);

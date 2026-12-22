@@ -58,10 +58,10 @@ test('D-pad Right handles cast/reel; Square/X, Cross/A and R3 keep their actions
    const ctx={fishing:true,fishingActive:true,overboard:true,prompt:[true,true],canCrouch:true};
    assert.equal(resolve(padAction('foot',BTN.A,{},ctx),ctx),'jump');
    assert.equal(resolve(padAction('foot',BTN.RIGHT,{},ctx),ctx),'fish');
-   assert.equal(resolve(padAction('foot',BTN.X,{},ctx),ctx),'promptB');
+   assert.equal(resolve(padAction('foot',BTN.X,{},ctx),ctx),'promptA');
    assert.equal(resolve(padAction('foot',BTN.R3,{},ctx),ctx),'crouch');
    const ashore={...ctx,overboard:false,fishing:false,fishingActive:false};
-   assert.equal(resolve(padAction('foot',BTN.X,{},ashore),ashore),'promptB');
+   assert.equal(resolve(padAction('foot',BTN.X,{},ashore),ashore),'promptA');
  }
 });
 

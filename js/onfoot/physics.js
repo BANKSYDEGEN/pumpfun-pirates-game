@@ -63,6 +63,9 @@ function step1(b, world, x, z, dt, speed, fdt) { // fdt = the whole frame (the h
     b.y += (b.vy - .5 * PHYS.g * dt) * dt;
     b.vy -= PHYS.g * dt;
     if (roof != null && b.hop && b.y+.94>roof && b.vy>0) { b.y=roof-.94; b.vy=0; }
+    // Jumping down a steep passage must not let a head pass through the vault.
+    const ceiling=b.hop?null:world.jumpCeiling?.(x,z,b.y);
+    if(ceiling!=null&&b.y+1.76>ceiling){b.y=ceiling-1.76;b.vy=Math.min(0,b.vy);}
     if (b.y <= f.floor) {
       // Resolve speed at contact, before the remainder of this substep. A raised floor
       // catching an ascending foot never produces a negative impact or upward splash.

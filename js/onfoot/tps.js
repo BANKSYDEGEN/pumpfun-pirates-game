@@ -167,8 +167,8 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
     if (hit && ((W().eyeView && hit.kind === 'pve') || hit.kind === 'target' || hit.kind === 'pirate' || hit.kind === 'captain' || hit.kind === 'ship')) { /* [v347] + a ship / its captain */ hm.classList.toggle('ko', hit.kind === 'pirate' && (hit.r?.hpShown ?? 100) <= 0); hm.classList.remove('on'); void hm.offsetWidth; hm.classList.add('on'); if (hit.kind === 'target') sfx?.hit?.(0.55); } } // a pirate hit already plays battle.js's hit sound
   // ---------- per frame (battle.tick) ----------
   function set(v) { if (v === st.on) return; st.on = v; doc.classList.toggle('tps-on', v); doc.classList.toggle('tps-pc', v && pcAim()); const w = W();
-    if (v) { st.pitch = 0.04; st.kick = 0; st.ads = 0; st.camOk = false; st.side = st.sideK = 1; if (!pcAim()) w.camHook = camHook; }
-    else { w.camHook = null; w.moveK = undefined; w.lookK = undefined; w.faceYaw = undefined; st.adsHeld = false; st.ads = 0; st.look = null; st.click = null; adsB.classList.remove('on'); scopeOv.classList.remove('on');
+    if (v) { st.pitch = padActive() ? clamp(-w.pitch,TPS.pitch[0],TPS.pitch[1]) : 0.04; st.kick = 0; st.ads = 0; st.camOk = false; st.side = st.sideK = 1; if (!pcAim()) w.camHook = camHook; }
+    else { if(padActive()&&!w.eyeView&&!w.freeSwimming)w.pitch=clamp(-st.pitch,-.35,1.1); w.camHook = null; w.moveK = undefined; w.lookK = undefined; w.faceYaw = undefined; st.adsHeld = false; st.ads = 0; st.look = null; st.click = null; adsB.classList.remove('on'); scopeOv.classList.remove('on');
       if (camera.zoom !== 1) { camera.zoom = 1; camera.updateProjectionMatrix(); } if (viewSet) { camera.clearViewOffset(); viewSet = false; } } }
   const blocked = () => { const pz = document.getElementById('pause'); return (!!pz && !pz.classList.contains('hidden')) || doc.classList.contains('pfp-tedit') || doc.classList.contains('dk-board'); };
   { const mo = new MutationObserver(() => { if (st.on && blocked()) set(false); }); mo.observe(doc, { attributes: true, attributeFilter: ['class'] }); const pz = document.getElementById('pause'); if (pz) mo.observe(pz, { attributes: true, attributeFilter: ['class'] }); }
@@ -176,7 +176,7 @@ export function createTps({ walker, camera, canvas, touch, world, sfx, attack, a
   function padSwitch() { const p = pc && padActive(); if (p === st.pad) return; st.pad = p; if (!st.on) return; const w = W();
     doc.classList.toggle('tps-pc', !p); xh.style.left = xh.style.top = ''; xh.classList.remove('off'); st.anchor = null; if (!p) st.adsHeld = false;
     if (viewSet) { camera.clearViewOffset(); viewSet = false; } if (camera.zoom !== 1) { camera.zoom = 1; camera.updateProjectionMatrix(); }
-    if (p) { st.pitch = 0.04; st.camOk = false; w.camYaw = w.yaw; w.camHook = camHook; } else { w.camHook = null; w.faceYaw = undefined; } }
+    if (p) { st.pitch = clamp(-w.pitch,TPS.pitch[0],TPS.pitch[1]); st.camOk = false; w.camHook = camHook; } else { w.camHook = null; w.faceYaw = undefined; } }
   function tick(dt, want) { 
     padSwitch(); set(!!want && !blocked() && walker.active); if (!st.on) return; const w = W(), now = performance.now();
     st.ads = approach(st.ads, st.adsHeld ? 1 : 0, 12, dt); st.kick = approach(st.kick, 0, TPS.recoil.rec, dt);

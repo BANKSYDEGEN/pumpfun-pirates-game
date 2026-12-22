@@ -39,8 +39,8 @@ for(const low of [true,false])for(const p of points)test(`${p.id} · ${low?'Low'
    assert.ok(g.camera.position.y>world.ground(g.camera.position.x,g.camera.position.z)+.12);
    const a=d.prompts();
    assert.equal(a.a.key,'E');assert.equal(a.b.key,'Q');
-   const padA=resolve(padAction('foot',BTN.A),{prompt:[!!a.a,!!a.b]});
-   const padX=resolve(padAction('foot',BTN.X),{prompt:[!!a.a,!!a.b]});
+   const padA=resolve(padAction('foot',BTN.A,{}, {alternateFoot:true}),{prompt:[!!a.a,!!a.b]});
+   const padX=resolve(padAction('foot',BTN.X,{}, {alternateFoot:true}),{prompt:[!!a.a,!!a.b]});
    assert.equal(padA,'promptA');assert.equal(padX,'promptB');
    a.b.fn(); // also the actual second touch action
    if(low)Object.assign(w.joy,{on:true,x:0,y:-.84});else g.key('KeyW',true);

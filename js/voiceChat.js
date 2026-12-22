@@ -4,10 +4,11 @@
 //   vc_offer {f,to,s}   vc_answer {f,to,s}   (SDP with gathered ICE, like the squad voice in js/social.js)
 // Connections are made only with peers whose heartbeat we heard and who are within CONNECT_M, and torn down past DROP_M (hysteresis),
 // when they leave, turn proximity off, or go quiet. Volume follows distance: full within FULL_M, smooth rolloff to 0 at SILENT_M.
-// Mic starts MUTED every session; the on-screen button (or V) unmutes. Per-player mutes = the map page's ON THIS SERVER mute list (js/social.js).
+// Mic starts MUTED every session; the on-screen button (or the configured microphone key) unmutes. Per-player mutes = the map page's ON THIS SERVER mute list (js/social.js).
 // Settings -> PROXIMITY CHAT on/off (localStorage). No server / database changes.
 import { isMuted } from './social.js';
 import { tr, language, onLanguageChange } from './i18n.js';
+import { isKey, binds, keyName, onBindsChange, anyModalOpen } from './keybinds.js';
 
 const KEY = 'pfp_proxchat_v1';
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
@@ -338,7 +339,8 @@ export function createVoiceChat(ctx) {
     if (parts.desc.textContent!==help) parts.desc.textContent=help;
     if(btn.getAttribute('aria-pressed')!==String(live))btn.setAttribute('aria-pressed',String(live));
     if(btn.getAttribute('aria-busy')!==String(wait))btn.setAttribute('aria-busy',String(wait));
-    const hint = listenOnly ? help : `${help} Shortcut: V.`;
+    const shortcut=binds('voice').filter(Boolean).map(keyName).join(' / ');
+    const hint = listenOnly || !shortcut ? help : `${help} Shortcut: ${shortcut}.`;
     if(btn.title!==hint)btn.title=hint;
   }
   let setBtn = null;
@@ -369,13 +371,13 @@ export function createVoiceChat(ctx) {
 
   if (doc) {
     onLanguageChange(()=>{drawSet();if(btn&&!btn.hidden)drawBtn();});
+    onBindsChange(()=>{micHUD='';if(btn&&!btn.hidden)drawBtn();});
     mountSettings(); setTimeout(mountSettings, 1500); // squad voice mounts its own settings button lazily
     for (const ev of ['pointerdown', 'touchend', 'keydown']) doc.addEventListener(ev, unlock, { passive: true, capture: true });
     doc.addEventListener('keydown', (e) => {
-      if (e.code !== 'KeyV' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
-      if (!on || !inRoom()) return;
-      const d = dk(); if (d?.onFoot && d.zipline?.riding) return; // V = zipline TURN BACK while riding
+      if (!isKey('voice', e.code) || e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target; if (t && (t.isContentEditable || t.closest?.('[role="textbox"]') || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
+      if (!on || !inRoom() || anyModalOpen() || doc.documentElement.classList.contains('pfp-chat-open') || doc.querySelector('#pfp-admin.on, #seas-crowded:not(.hidden)')) return;
       e.preventDefault(); toggleMic();
     });
     addEventListener('pagehide', () => { try { if (room && on) send('vc_bye', { f: pv()?.myId }); dropAll(); stopMic(); } catch {} });

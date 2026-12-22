@@ -2,7 +2,7 @@ import { onLanguageChange, tr } from './i18n.js';
 import { escHtml } from './safe.js';
 // [controls] the CONTROLS overlay (home ⌨, in-game ⌨, pause): keyboard list with click-then-press rebinding on desktop, touch list on phones.
 // Every controls line on the page ([data-ctl]) follows the current binds.
-import { ACTIONS, binds, setBind, resetBinds, keyName, controlsLine, onBindsChange } from './keybinds.js';
+import { ACTIONS, binds, setBind, fixedBind, resetBinds, keyName, controlsLine, onBindsChange } from './keybinds.js';
 import { padGlyph, CONSOLE, padConnected, padHelpHtml, padActive, padLine, onPadMode } from './gamepad.js'; // [Emerly gamepad] the controller map (a pad plugged in, or a console)
 const $ = (id) => document.getElementById(id);
 const KEYBOARD = matchMedia('(hover: hover) and (pointer: fine)');
@@ -44,10 +44,10 @@ function render(target = null) {
     h += `<tr><td>${escHtml(tr(label))}</td>` + [0, 1].map(i => {
       const w = waiting && waiting.id === id && waiting.slot === i, key = w ? tr('press a key…') : keyName(binds(id)[i]);
       const labelForSlot = `${tr(label)} · ${i + 1}/2 · ${key}`;
-      return `<td><button type="button" class="ctl-key${w ? ' wait' : ''}" data-id="${id}" data-slot="${i}" aria-label="${escHtml(labelForSlot)}" aria-pressed="${Boolean(w)}">${escHtml(key)}</button></td>`;
+      return `<td><button type="button" class="ctl-key${w ? ' wait' : ''}" data-id="${id}" data-slot="${i}" ${fixedBind(id,i) ? 'disabled title="V is reserved for camera"' : ''} aria-label="${escHtml(labelForSlot)}" aria-pressed="${Boolean(w)}">${escHtml(key)}</button></td>`;
     }).join('') + '</tr>';
   }
-  h += '</tbody></table><p class="ctl-note muted">Click a key, then press the new one. A key already in use swaps over. Esc is reserved (pause / close). Drag the mouse to look around.</p><button id="ctl-reset" type="button" class="ghost">RESET TO DEFAULTS</button>';
+  h += '</tbody></table><p class="ctl-note muted">Click a key, then press the new one. A key already in use swaps over. Esc is reserved (pause / close); V is reserved for camera. Drag the mouse to look around.</p><button id="ctl-reset" type="button" class="ghost">RESET TO DEFAULTS</button>';
   body.innerHTML = h + padHelpSlot;
   syncPadHelp();
   body.querySelectorAll('.ctl-key').forEach(b => b.onclick = () => { waiting = { id: b.dataset.id, slot: +b.dataset.slot }; render(waiting); });

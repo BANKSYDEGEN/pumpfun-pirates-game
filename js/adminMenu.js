@@ -3,7 +3,7 @@ import { formatGoldAmount } from './goldFormat.js';
 import { itemIconHtml } from './inventory/itemIcon.js';
 // PUMPFUN PIRATES · [admin-menu] BANKSY's owner-only ADMIN MENU (t1700u / t1701u / t1702u). Kill switch: &admin=0.
 //   ⚙ SETTINGS > 👑 ADMIN MENU (owner only; nothing on the HUD, nothing in the DOM for anyone else) or F8 opens #pfp-admin:
-//   🕊️ NOCLIP (fly through everything on foot, glide through rocks at sea; V) · ⚡ GOD MODE · 👻 INVISIBLE (ghost cloak) · 👁️ 3D ESP +
+//   🕊️ NOCLIP (fly through everything on foot, glide through rocks at sea; menu toggle) · ⚡ GOD MODE · 👻 INVISIBLE (ghost cloak) · 👁️ 3D ESP +
 //   LIVE PLAYERS (TP · ❄️ FREEZE · 🎒 POCKETS: take / slip in items + gold).
 // SECURITY: the panel mounts only when the SERVER says owner (admin_status -> owner: true; every owner action is re-checked server-side
 // and returns 403 otherwise). URL params never unlock it on the live hosts; ?banksy=1 works on 127.0.0.1 / localhost only (tests).
@@ -513,8 +513,7 @@ export function initAdminMenu(ctx) {
       setBtn.addEventListener('click', () => { const pause = document.getElementById('pause'); if (pause && !pause.classList.contains('hidden')) { res?.click(); pause.classList.add('hidden'); } setOpen(true); }); }
     addEventListener('keydown', (e) => { if (st.open && e.key==='Escape' && panel?.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); setOpen(false); return; }
       if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'SELECT') return;
-      if (e.code === 'F8') { e.preventDefault(); setOpen(!st.open); return; }
-      if (st.open && e.code === 'KeyV' && !e.repeat) { setPower('noclip', !ADM.noclip); } }, true);
+      if (e.code === 'F8') { e.preventDefault(); setOpen(!st.open); return; } }, true);
     st.how = how;
   }
   const mobilePanel = () => matchMedia('(max-width:600px),(pointer:coarse)').matches;

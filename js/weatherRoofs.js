@@ -58,8 +58,11 @@ export function createCaveWeather(FM,worldToFoot){
     }
   }
   if(!FM?.SKULL||!FM.skullWeatherRange||!worldToFoot)return uniforms;
-  const {x,y,z}=FM.SKULL,x0=-27,z0=-45,sx=38,sz=51,w=128,h=170;
-  const bytes=new Uint8Array(w*h*4),enc=v=>Math.max(0,Math.min(65535,Math.round((v+16)*65535/32)));
+  const {x,y,z}=FM.SKULL,x0=FM.SKULL_DESCENT?-80:-27;
+  // Keep ~30 cm texels, including the deep fork. Use the compact atlas
+  // on maps without the southern gallery.
+  const [z0,sx,sz,w,h]=FM.SKULL_DESCENT?[-288,149,294,497,980]:[-45,38,51,128,170];
+  const bytes=new Uint8Array(w*h*4),enc=v=>Math.max(0,Math.min(65535,Math.round((v+112)*65535/128)));
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     const r=FM.skullWeatherRange(x0+(i+.5)*sx/w,z0+(j+.5)*sz/h);
     if(!r)continue;
@@ -104,16 +107,14 @@ bool insideStaticWeatherBox(vec3 p,vec4 r,vec4 b){
 bool insideGrottoWeather(vec3 p){
   return uGrottoEnabled!=0 && insideStaticWeatherBox(p,uGrottoRoof,uGrottoBounds);
 }
-float caveUnpack(vec2 v){return dot(floor(v*255.0+.5),vec2(256.0,1.0))*32.0/65535.0-16.0;}
+float caveUnpack(vec2 v){return dot(floor(v*255.0+.5),vec2(256.0,1.0))*128.0/65535.0-112.0;}
 bool insideCaveWeather(vec3 p){
   if(insideGrottoWeather(p)||insideFortGalleryWeather(p))return true;
   if(uGillyEnabled!=0&&insideStaticWeatherBox(p,uGillyRoof,uGillyBounds))return true;
   if(uCaveEnabled==0)return false;
-  // The packed map encodes heights only in [-16,+16] about the cave.
-  // Almost every harbor fragment is far below it. Reject before the
-  // world-to-map matrix and sampler work; same answer even at the endpoints.
+  // The deep floor reaches roughly -106 m below the skull.
   float y=p.y-uCaveBaseY;
-  if(y< -16.0||y>16.0)return false;
+  if(y< -112.0||y>16.0)return false;
   vec2 uv=(uCaveUV*vec3(p.xz,1.0)).xy;
   if(any(lessThan(uv,vec2(0.0)))||any(greaterThanEqual(uv,vec2(1.0))))return false;
   vec4 r=texture2D(uCaveMap,uv);

@@ -682,6 +682,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     waterAtHeight(x,z,y){return heightProbe(this,'water',x,z,y);},
     groundAtHeight(x,z,y){return heightProbe(this,'ground',x,z,y);},
     swimCeiling(x,z,y){return underRoof(x,z,y);},
+    jumpCeiling(x,z,y){return foot.jumpCeiling?.(...toF(x,z),y);},
     diveBlocked(x,y,z,cam=false){
       const roof=deckAt(x,z,true), extent=cam ? .12 : .94;
       if(roof!==null && y<roof+1 && y+extent>=roof) return true;

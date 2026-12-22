@@ -38,10 +38,11 @@ function setup(){
   const d={walker,world,pirate,on:true,docking:{mode:'sea'},onFoot:true,battle:{zone:2,attack:()=>attacks++,tps,me:{hp:83,onFoot:true}},
     viewAction:()=>'',viewCycle(){},viewCrouch(){}};
   const p={mesh:new T.Group(),alive:true,hp:100,yaw:0,sail:1};scene.add(p.mesh);
-  const ctx={scene,camera,canvas,dock:()=>d,player:()=>p,blocked:()=>false,key:()=>'J',isToggle:k=>k==='KeyJ',
+  const ctx={scene,camera,canvas,dock:()=>d,player:()=>p,blocked:()=>false,key:()=>'V',isToggle:k=>k==='KeyV',
     disabled:()=>false,spectating:()=>false,game:{state:'playing',t:1},renderer:{shadowMap:{enabled:true},xr:{}},
     activity(){},releasePad(){},anchor(){},fire(){},sail(){}};
-  return {ctx,d,p,key,doc,win,attacks:()=>attacks};
+  const toggleViaV=()=>{const wasFirst=doc.getElementById('pv-toggle').textContent==='First person';for(let i=0;i<4;i++){key('KeyV');if((doc.getElementById('pv-toggle').textContent==='First person')!==wasFirst)break;}};
+  return {ctx,d,p,key,toggleViaV,doc,win,attacks:()=>attacks};
 }
 test('settings sanitize bad saved values and default to third person',()=>{
   assert.deepEqual(viewSettings({first:1,fov:NaN,sensitivity:-5}),{first:false,fov:78,sensitivity:.25});
@@ -61,11 +62,11 @@ test('eye follows the player through crouch, surface swim, diving, deck and helm
   p.mesh.userData={body,captainRoute:{stand:{x:-1,y:4,z:-5}}};p.mesh.add(body);p.mesh.position.x=4;body.scale.setScalar(2);
   placeEye(v,d,p,viewMode(d));near(v.x,2);near(v.y,18.08);near(v.z,-10);
 });
-test('switch camera with J, aim at the visible target, render the actual held weapon, restore camera and pirate',()=>{
-  const {ctx,d,key}=setup(),{camera}=ctx,view=createPlayerView(ctx),w=d.walker.w;
+test('switch camera with V, aim at the visible target, render the actual held weapon, restore camera and pirate',()=>{
+  const {ctx,d,key,toggleViaV}=setup(),{camera}=ctx,view=createPlayerView(ctx),w=d.walker.w;
   const peer=new T.Group();ctx.scene.add(peer);
   const frame=()=>{view.begin(.016);d.walker.update(.016);d.battle.tps.tick(.016,true);};
-  frame();assert.equal(view.firstPerson,false);key('KeyJ');frame();
+  frame();assert.equal(view.firstPerson,false);toggleViaV();frame();
   assert.equal(view.firstPerson,true);assert.ok(w.eyeRay);assert.equal(d.battle.tps.aimPoint(false).kind,'target');
   for(const [zone,geo] of [[1,swordGeo('cutlass')],[2,musketGeo('navy')]]){
     const weapon=new T.Mesh(geo,new T.MeshStandardMaterial());
@@ -77,12 +78,12 @@ test('switch camera with J, aim at the visible target, render the actual held we
     view.restore();assert.equal(d.pirate.object.visible,true);assert.ok(camera.position.equals(pre));
     assert.ok(camera.quaternion.equals(q));assert.equal(camera.near,near0);
   }
-  key('KeyJ');frame();assert.equal(w.eyeRay,null);assert.equal(view.firstPerson,false);
+  toggleViaV();frame();assert.equal(w.eyeRay,null);assert.equal(view.firstPerson,false);
 });
 test('menus and text input never capture the toggle or leave the local rig hidden',()=>{
-  const {ctx,d,doc,key}=setup();let blocked=false;ctx.blocked=()=>blocked;const view=createPlayerView(ctx);
-  doc.activeElement=doc.createElement('input');key('KeyJ');assert.equal(view.requested,false);
-  doc.activeElement=null;key('KeyJ');view.begin(.016);assert.equal(d.walker.w.eyeView,true);
+  const {ctx,d,doc,key,toggleViaV}=setup();let blocked=false;ctx.blocked=()=>blocked;const view=createPlayerView(ctx);
+  doc.activeElement=doc.createElement('input');toggleViaV();assert.equal(view.requested,false);
+  doc.activeElement=null;toggleViaV();view.begin(.016);assert.equal(d.walker.w.eyeView,true);
   blocked=true;view.begin(.016);assert.equal(d.walker.w.eyeView,false);assert.equal(view.firstPerson,false);
   blocked=false;view.begin(.016);assert.ok(view.firstPerson);
   d.viewSuspended=true;view.begin(.016);assert.equal(view.firstPerson,false);
@@ -176,8 +177,8 @@ import {strokeInput} from '../js/headset.js';
 import {mountDeckSurface} from '../js/dock/deckWalk.js';
 
 test('continuous walker camera from sprint through slide, landing, dive and resurfacing',()=>{
-  const {ctx,d,key}=setup(),view=createPlayerView(ctx),w=d.walker.w;
-  d.battle.zone=0;key('KeyJ');
+  const {ctx,d,key,toggleViaV}=setup(),view=createPlayerView(ctx),w=d.walker.w;
+  d.battle.zone=0;toggleViaV();
   function frames(n){
     let max=-Infinity,y,impact=false;
     while(n--){
@@ -222,8 +223,8 @@ test('a gripping wrist stays on a world rung and retraces it on reversal',()=>{
     assert.ok(rung(i+1.5,.3,i,{}).z>.1);
     assert.deepEqual(rung(i+.9,.3,i,{}),b);
   }
-  const {ctx,d,key}=setup(),view=createPlayerView(ctx),w=d.walker.w;
-  key('KeyJ');d.battle.zone=0;
+  const {ctx,d,key,toggleViaV}=setup(),view=createPlayerView(ctx),w=d.walker.w;
+  toggleViaV();d.battle.zone=0;
   const data=d.pirate.object.userData;
   Object.assign(data,{ladderStep:.2,ladderSpacing:.3});
   let elapsed=0;w.ride=dt=>{elapsed+=dt;w.y+=dt;return 'active';};
@@ -235,8 +236,8 @@ test('a gripping wrist stays on a world rung and retraces it on reversal',()=>{
   delete w.xrClimb;d.walker.update(.02);near(elapsed,.04);
 });
 test('both hands stay on moving trolley grips, shooting releases only the right hand',()=>{
-  const {ctx,d,key}=setup(),view=createPlayerView(ctx),w=d.walker.w;
-  key('KeyJ');d.battle.zone=0;
+  const {ctx,d,key,toggleViaV}=setup(),view=createPlayerView(ctx),w=d.walker.w;
+  toggleViaV();d.battle.zone=0;
   w.ride=Object.assign(()=> 'active',{isZipline:true});
   const at=[new T.Vector3(3.36,1.14,5.08),new T.Vector3(2.64,1.14,5.08)];
   d.zipline={viewGrip(i,out){out.copy(at[i]);return true;}};
@@ -249,13 +250,13 @@ test('both hands stay on moving trolley grips, shooting releases only the right 
   view.restore();w.ride=null;d.battle.zone=0;frame();assert.equal(view.movement,'ground');view.restore();
 });
 function shipSetup(){
-  const {ctx,p,d,key,doc,win}=setup();d.onFoot=false;d.battle.zone=0;d.walker.exit();
+  const {ctx,p,d,key,toggleViaV,doc,win}=setup();d.onFoot=false;d.battle.zone=0;d.walker.exit();
   const body=new T.Group();p.mesh.add(body);
   Object.assign(p.mesh.userData,{body,crew:{uS:{value:1.35},uSteer:{value:.38}},
     anchors:[{role:'captain',wheel:new T.Vector3(0,1.28,0),pos:new T.Vector3(0,0,-.54)}],
     gunSlots:[-1,1].map(sx=>({sx,x:sx*2,gx:sx*1.1,y:0,z:1,r:.32,i:0})),
     walkInfo:{z0:-4,z1:4,half:()=>2.22,deckY:()=>0}});
-  p.reload=5;p.cd={port:0,star:0};return {ctx,p,d,key,body,doc,win};
+  p.reload=5;p.cd={port:0,star:0};return {ctx,p,d,key,toggleViaV,body,doc,win};
 }
 test('helm contacts follow the visible rotating rim through either turn and ship transforms',()=>{
   const {ctx,p,d,body}=shipSetup();
@@ -329,7 +330,7 @@ test('tracked pulling uses hand movement relative to the head and never exceeds 
 
 import {captainRoute} from '../js/captainRoute.js';
 test('walking on a sailing deck keeps collision local while feet follow the displaced and turning ship',()=>{
-  const {ctx,d,p,key,body}=shipSetup();
+  const {ctx,d,p,key,toggleViaV,body}=shipSetup();
   const route=captainRoute({zAt:t=>t*28-14,tAt:z=>(z+14)/28,beam:8,deckAt:()=>0,roomTop:2.5,upperRise:1,boss:false});
   const frame={x:4,y:3,z:1,yaw:.38,scale:1.2};
   Object.assign(p.mesh.userData,{captainRoute:route,walkInfo:{half:()=>4,z0:-6,z1:11,deckY:()=>0,base:[]},gunSlots:[]});
@@ -338,7 +339,7 @@ test('walking on a sailing deck keeps collision local while feet follow the disp
   d.walker.enter(x,z,frame.yaw);w.y=y;w.body.y=y;w.body.swim=false;w.camYaw=frame.yaw;
   assert.ok(deck.nearHelm());assert.ok(!deck.blocked(x,z));
   const [lx,lz]=deck.local(x,z);near(lx,a.x);near(lz,a.z);
-  const view=createPlayerView(ctx);key('KeyJ');d.deckWalking=true;
+  const view=createPlayerView(ctx);toggleViaV();d.deckWalking=true;
   for(const turn of [0,.5,2.7,-2.2]){
     p.mesh.position.set(48*turn,1+turn,123.4);p.mesh.rotation.y=frame.yaw+turn;
     body.scale.setScalar(frame.scale);
@@ -387,8 +388,8 @@ test('VR handles both guns, a water stroke, grip ascent, lost tracking and relea
   }finally{await vr.stop();delete navigator.xr;}
 });
 
-test('controller cycles Near, Medium, Far, then first person with J retaining the last distance',()=>{
-  const {ctx,d,key,doc}=setup(),w=d.walker.w,view=createPlayerView(ctx);
+test('controller and keyboard cycle Near, Medium, Far, then First person',()=>{
+  const {ctx,d,key,toggleViaV,doc}=setup(),w=d.walker.w,view=createPlayerView(ctx);
   const label=()=>doc.getElementById('pv-toggle').textContent;
   for(const [n,name] of [[3.8,'Near'],[7,'Medium'],[12.8,'Far']]){
     view.cycleView();view.begin(.016);d.walker.update(.016);
@@ -396,8 +397,8 @@ test('controller cycles Near, Medium, Far, then first person with J retaining th
     assert.equal(view.firstPerson,false);
   }
   view.cycleView();view.begin(.016);assert.equal(label(),'First person');assert.ok(view.firstPerson);
-  key('KeyJ');view.begin(.016);assert.equal(label(),'Third person · Far');assert.equal(w.dist,12.8);
-  key('KeyJ');view.begin(.016);assert.ok(view.firstPerson);
+  for(const [dist,name] of [[3.8,'Near'],[7,'Medium'],[12.8,'Far']]){key('KeyV');view.begin(.016);assert.equal(label(),'Third person · '+name);assert.equal(w.dist,dist);}
+  key('KeyV');view.begin(.016);assert.ok(view.firstPerson);
   view.cycleView();view.begin(.016);assert.equal(w.dist,3.8);assert.equal(label(),'Third person · Near');
   w.dist=4.2;view.begin(.016);assert.equal(w.dist,4.2,'manual wheel zoom remains usable');
   d.canoeing=true;d.canoe={cam:{dist:10.5}};view.begin(.016);assert.equal(d.canoe.cam.dist,6.2);
@@ -406,7 +407,7 @@ test('controller cycles Near, Medium, Far, then first person with J retaining th
 });
 
 test('first-person helm offers Walk deck even without cannon stations and retains capture on deck transitions',()=>{
-  const {ctx,d,p,key,doc,win}=shipSetup();ctx.padDeckGlyph=()=> '△';
+  const {ctx,d,p,key,toggleViaV,doc,win}=shipSetup();ctx.padDeckGlyph=()=> '△';
   p.mesh.userData.gunSlots=[];
   const button=doc.getElementById('pv-deck'), events={};
   doc.addEventListener=(name,fn)=>{events[name]=fn;};
@@ -425,7 +426,7 @@ test('first-person helm offers Walk deck even without cannon stations and retain
   };
   const view=createPlayerView(ctx),display=()=>{view.begin(.016);view.apply();view.restore();};
   assert.equal(view.padLeaveHelm(),false);
-  key('KeyJ');display();assert.equal(locks,1,'J captures the mouse on desktop');
+  toggleViaV();display();assert.equal(locks,1,'V captures the mouse on desktop');
   assert.ok(!doc.getElementById('pv-sea').hidden&&!button.hidden);
   assert.ok(doc.getElementById('pv-station').hidden);
   assert.equal(button.textContent,'Walk deck · △');
@@ -442,9 +443,9 @@ test('first-person helm offers Walk deck even without cannon stations and retain
   assert.equal(view.padLeaveHelm(),true);assert.equal(unlocks,1,'locked mouse stays captured on the deck');assert.equal(calls,2);
 });
 test('Triangle leaves only the active wheel, not a cannon station or a blocked panel',()=>{
-  const {ctx,d,key}=shipSetup();let blocked=false,called=0;
+  const {ctx,d,key,toggleViaV}=shipSetup();let blocked=false,called=0;
   ctx.blocked=()=>blocked;d.canViewDeck=true;d.viewWalkDeck=()=>{called++;return true;};
-  const view=createPlayerView(ctx);key('KeyJ');view.begin(.016);key('BracketLeft');
+  const view=createPlayerView(ctx);toggleViaV();view.begin(.016);key('BracketLeft');
   assert.equal(view.padLeaveHelm(),false);assert.equal(view.station,'port');
   key('BracketLeft');blocked=true;assert.equal(view.padLeaveHelm(),false);
   blocked=false;d.viewSuspended=true;assert.equal(view.padLeaveHelm(),false);
@@ -522,13 +523,13 @@ test('PC ADS view offsets survive a zero-length orbit boom and clear exactly on 
 });
 
 test('surface-swim view clears the drawn sea after pose, but preserves diving, jumps and dry cameras',()=>{
-  const {ctx,d,key}=setup(), {camera}=ctx, w=d.walker.w, view=createPlayerView(ctx);
+  const {ctx,d,key,toggleViaV}=setup(), {camera}=ctx, w=d.walker.w, view=createPlayerView(ctx);
   const outside=camera.position.clone();
   let sea=true, calls=0;
   d.isSurfaceSeaSwim=()=>sea;
   ctx.drawnSeaSurface=()=>{calls++;return 1.1;};
   w.body.swim=true;w.body.surf=.1;w.y=-1;
-  key('KeyJ');view.begin(.016);view.apply();
+  toggleViaV();view.begin(.016);view.apply();
   near(camera.position.y,1.35);near(w.body.surf,.1);near(w.y,-1);
   view.restore();assert.ok(camera.position.equals(outside));
   assert.equal(calls,1);
@@ -538,19 +539,19 @@ test('surface-swim view clears the drawn sea after pose, but preserves diving, j
   assert.ok(camera.position.y<1);assert.equal(calls,1);view.restore();
   w.body.hop=false;sea=false;view.begin(.016);view.apply();
   assert.ok(camera.position.y<1);assert.equal(calls,1);view.restore();
-  sea=true;key('KeyJ');view.begin(.016);view.apply();
+  sea=true;toggleViaV();view.begin(.016);view.apply();
   assert.ok(camera.position.equals(outside));assert.equal(calls,1);
 });
 
 test('docked first person owns the separate Exit Helm action and keeps the sea overlay hidden',()=>{
-  const {ctx,d,key,doc}=shipSetup();
+  const {ctx,d,key,toggleViaV,doc}=shipSetup();
   d.docking={mode:'docked'};let onLeave=null,called=0;
   d.viewSetDockHelm=fn=>{onLeave=fn};
   Object.defineProperty(d,'canViewDeck',{get:()=>!!onLeave&&!d.deckWalking});
   d.viewWalkDeck=()=>{d.deckWalking=true;called++;return true;};
   const view=createPlayerView(ctx),display=()=>{view.begin(.016);view.apply();view.restore();};
   display();assert.equal(onLeave,null);
-  key('KeyJ');display();assert.equal(typeof onLeave,'function');
+  toggleViaV();display();assert.equal(typeof onLeave,'function');
   assert.ok(doc.getElementById('pv-sea').hidden,'no duplicate Walk deck control');
   assert.equal(view.padLeaveHelm(),true);assert.equal(called,1);
   display();assert.equal(onLeave,null);
@@ -608,14 +609,14 @@ test('flat inventory, island shop and map stop real simulated session once; only
 });
 
 test('desktop first-person mouse look works without a held button, releases and recaptures safely',()=>{
- const {ctx,d,doc,win,key}=setup(), events={};let locks=0,unlocks=0,menu=false,desktop=true,table=false;
+ const {ctx,d,doc,win,key,toggleViaV}=setup(), events={};let locks=0,unlocks=0,menu=false,desktop=true,table=false;
  doc.addEventListener=(name,fn)=>{events[name]=fn;};
  ctx.blocked=()=>menu;ctx.cursorBlocked=()=>table;ctx.desktopMouse=()=>desktop;
  ctx.canvas.requestPointerLock=()=>{locks++;doc.pointerLockElement=ctx.canvas;events.pointerlockchange();};
  doc.exitPointerLock=()=>{unlocks++;doc.pointerLockElement=null;events.pointerlockchange();};
  const view=createPlayerView(ctx),w=d.walker.w,frame=()=>view.begin(.016);
  const ev=(name,fields)=>{for(const fn of win.ls[name]||[])fn({target:ctx.canvas,preventDefault(){},stopImmediatePropagation(){},...fields});};
- key('KeyJ');frame();assert.equal(locks,1);
+ toggleViaV();frame();assert.equal(locks,1);
  const y=w.camYaw,p=w.pitch;ev('mousemove',{movementX:-450,movementY:-250,buttons:0});near(w.camYaw,y);near(w.pitch,p);ev('mousemove',{movementX:140,movementY:50,buttons:0});
  near(w.camYaw,y-.308);near(w.pitch,p+.11);
  // World eye reuses the first-person camera but a table needs a normal cursor.
@@ -634,13 +635,13 @@ test('desktop first-person mouse look works without a held button, releases and 
  ev('pointermove',{pointerType:'mouse',buttons:0,clientX:100,clientY:40});near(w.camYaw,prior);
  ev('pointerdown',{pointerType:'mouse',button:0,clientX:100,clientY:40});assert.equal(locks,4);
  desktop=false;frame();assert.equal(unlocks,3);
- key('KeyJ');frame();assert.equal(view.firstPerson,false);
- key('KeyJ');frame();assert.ok(view.firstPerson);assert.equal(locks,4,'controller/touch never locks');
+ toggleViaV();frame();assert.equal(view.firstPerson,false);
+ toggleViaV();frame();assert.ok(view.firstPerson);assert.equal(locks,4,'controller/touch never locks');
 });
 test('unavailable pointer lock falls back to mouse hover while preserving touch drag',()=>{
- const {ctx,d,doc,win,key}=setup(),view=createPlayerView(ctx),w=d.walker.w;
+ const {ctx,d,doc,win,key,toggleViaV}=setup(),view=createPlayerView(ctx),w=d.walker.w;
  const ev=(name,fields)=>{for(const fn of win.ls[name]||[])fn({target:ctx.canvas,preventDefault(){},stopImmediatePropagation(){},...fields});};
- key('KeyJ');view.begin(.016);const y=w.camYaw,p=w.pitch;
+ toggleViaV();view.begin(.016);const y=w.camYaw,p=w.pitch;
  ev('pointermove',{pointerType:'mouse',buttons:0,clientX:40,clientY:45});
  ev('pointermove',{pointerType:'mouse',buttons:0,clientX:90,clientY:65});
  near(w.camYaw,y-.11);near(w.pitch,p+.044);
@@ -653,11 +654,11 @@ test('unavailable pointer lock falls back to mouse hover while preserving touch 
 });
 
 test('a late browser capture after a menu opens is immediately released',()=>{
- const {ctx,doc,key}=setup(), events={};let blocked=false,exits=0;
+ const {ctx,doc,key,toggleViaV}=setup(), events={};let blocked=false,exits=0;
  doc.addEventListener=(name,fn)=>{events[name]=fn;};
  ctx.blocked=()=>blocked;ctx.canvas.requestPointerLock=()=>{};
  doc.exitPointerLock=()=>{exits++;doc.pointerLockElement=null;events.pointerlockchange();};
- const view=createPlayerView(ctx);key('KeyJ');view.begin(.016);
+ const view=createPlayerView(ctx);toggleViaV();view.begin(.016);
  blocked=true;view.begin(.016);
  doc.pointerLockElement=ctx.canvas;events.pointerlockchange();
  assert.equal(exits,1);assert.equal(doc.pointerLockElement,null);assert.equal(view.firstPerson,false);

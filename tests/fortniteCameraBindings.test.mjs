@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {BTN,padAction,resolve,glyphFor} from '../js/gamepad.js';
+import {readFileSync} from 'node:fs';
+const src=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
+test('legacy saved camera and V bindings migrate without losing an ordinary key',async()=>{
+ let saved={perspective:['KeyJ',''],weapon:['KeyV',''],sailUp:['KeyW','ArrowUp'],firePort:['KeyQ','Mouse4'],fireStar:['KeyE','MouseR']};
+ globalThis.localStorage={getItem:()=>JSON.stringify(saved),setItem:(_k,v)=>{saved=JSON.parse(v)}};
+ const m=await import('../js/keybinds.js?migration='+Math.random());
+ assert.deepEqual(m.binds('perspective'),['KeyV','']);
+ assert.deepEqual(m.binds('weapon'),['KeyQ','']);
+ assert.deepEqual(m.binds('voice'),['KeyJ','']);
+ assert.equal(m.setBind('weapon',0,'KeyV'),false);
+ assert.equal(m.setBind('perspective',0,'KeyL'),false);
+ assert.equal(m.setBind('perspective',1,'KeyV'),false);
+ assert.equal(m.setBind('perspective',1,'KeyL'),true);
+ assert.deepEqual(m.binds('perspective'),['KeyV','KeyL']);
+ m.resetBinds();assert.deepEqual(m.binds('perspective'),['KeyV','']);
+ assert.equal(m.ACTIONS.filter(([id])=>m.binds(id).includes('KeyV')).length,1);
+ delete globalThis.localStorage;
+});
+test('camera V has no application competition from voice, admin, dock/zipline',()=>{
+ for(const path of ['js/dock/index.js','js/adminMenu.js','js/voiceChat.js','js/dock/zipline.js'])assert.doesNotMatch(src(path),/['"]KeyV['"]/);
+ assert.match(src('index.html'),/R3 at helm \/ D-pad ◀ on foot/);
+ assert.match(src('js/onfoot/walker.js'),/!w.eyeView && !padActive\(\)/);
+});
+test('PlayStation Cross means A, Square X; moored Cross sails and Triangle leaves, no Square double-command',()=>{
+ const context={mooredHelm:true,harbor:true,prompt:[false,true,false]};
+ assert.equal(glyphFor('ps','A'),'✕');assert.equal(glyphFor('ps','Y'),'△');
+ assert.equal(padAction('sea',BTN.A,{},context),'setSailMoored');
+ assert.equal(padAction('sea',BTN.X,{},context),null);
+ assert.equal(padAction('sea',BTN.R3,{},context),'viewPreset');
+ assert.equal(padAction('sea',BTN.A,{},{}),'enterHull|promptA');
+ assert.match(src('js/dock/index.js'),/exitMooredHelm:\s*\(\)/);
+ assert.match(src('js/dock/index.js'),/label:'SET SAIL'.*pad:'A'/);
+ assert.match(src('js/dock/index.js'),/label:'EXIT HELM', key:'E', pad:'Y'/);
+});
+test('Fortnite ground controls keep Cross jump, Square interact, R3 crouch and camera isolated',()=>{
+ const ctx={canCrouch:true,prompt:[true,true,false],tps:true};
+ const action=(n,s={},x=ctx)=>resolve(padAction('foot',n,s,x),x);
+ assert.equal(action(BTN.A),'jump');assert.equal(action(BTN.X),'promptA');
+ assert.equal(action(BTN.R3),'crouch');assert.equal(action(BTN.LEFT),'viewPreset');
+ assert.equal(action(BTN.L3),'+sprint');assert.equal(action(BTN.RB),'weapon');
+ const aim=[];aim[BTN.LT]=true;assert.equal(action(BTN.RB,{b:aim}),'swap');
+ assert.equal(action(BTN.R3,{}, {...ctx,canCrouch:false}),null);
+ assert.equal(action(BTN.RIGHT,{}, {...ctx,fishing:true}),'fish');
+ assert.equal(action(BTN.Y,{}, {...ctx,fishing:true}),'promptB');
+ assert.equal(action(BTN.X,{}, {...ctx,alternateFoot:true}),'promptB');
+ assert.equal(action(BTN.A,{}, {...ctx,alternateFoot:true}),'promptA');
+});

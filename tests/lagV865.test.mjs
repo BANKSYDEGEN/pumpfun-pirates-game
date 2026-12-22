@@ -11,17 +11,17 @@ test('native resolution backs off for sustained sub-45 fps; compact phone behavi
   assert.equal(3840*2160*(1-.875**2),1944000);
 });
 test('height reject is mathematically safe for all encodable cave weather values',()=>{
-  const unpack=v=>v*32/65535-16;
+  const unpack=v=>v*128/65535-112;
   for(let n=0;n<65536;n+=17){
     const a=unpack(n),b=unpack(65535);
-    for(const y of [-100,-16.0001,-16,-1,0,16,16.0001,100]){
+    for(const y of [-115,-112.0001,-112,-100,-16,-1,0,16,16.0001,100]){
       const was=b>a+.01&&y>=a&&y<=b;
-      const now=y>=-16&&y<=16&&was;
+      const now=y>=-112&&y<=16&&was;
       assert.equal(was,now);
     }
   }
   const source=readFileSync(new URL('../js/weatherRoofs.js',import.meta.url),'utf8');
-  assert.ok(source.indexOf('if(y< -16.0||y>16.0)return false;')<source.indexOf('texture2D(uCaveMap,uv)'));
+  assert.ok(source.indexOf('if(y< -112.0||y>16.0)return false;')<source.indexOf('texture2D(uCaveMap,uv)'));
 });
 test('cave lamps reject only when old attenuation is exactly zero',()=>{
   for(const r of [3.56,4.1,5.4,8.5,19])for(let i=0;i<300;i++){

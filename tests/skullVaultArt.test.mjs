@@ -52,8 +52,9 @@ for(const low of [false,true])test('batched '+(low?'low':'high')+' cave geometry
   }
   console.log('Cave-only triangle count:',triangles);
   assert.ok(triangles<(low?20000:50000));
+  assert.equal(v.root.getObjectByName('skull_shipwreck'),undefined);
   v.update(far);
-  for(const name of ['skull_treasury','skull_shipwreck','skull_firelight'])assert.equal(v.root.getObjectByName(name).visible,false);
+  for(const name of ['skull_treasury','skull_loop_stone','skull_firelight'])assert.equal(v.root.getObjectByName(name).visible,false);
   v.update(far,true);assert.ok(v.root.children.every(o=>o.visible));
   const pt=v.root.localToWorld(new T.Vector3(-4.1,0,-12.46));
   assert.ok(pt.distanceTo(new T.Vector3(94.1,30,200.46))<1e-6);
@@ -68,7 +69,7 @@ test('no lower gallery when the tunnel switch is off',()=>{
 
 test('new art files are present in the service worker shell',()=>{
   const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
-  for(const name of ['Vault','VaultLook','Gallery','Reliquary','Ribs','Hoard','Wreck']){
+  for(const name of ['Vault','VaultLook','Gallery','Reliquary','Ribs','Hoard','Mines']){
     assert.ok(sw.includes('./js/island/skull'+name+'.js'),name);
   }
 });

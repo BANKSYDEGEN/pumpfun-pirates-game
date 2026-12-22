@@ -868,7 +868,7 @@ export async function createDock(ctx) {
         });
       });
     }).catch((e) => console.warn('[pets]', e));
-    import('../voiceChat.js').then((m) => { // [proxchat] BANKSY t3053u: proximity voice chat (mic button, V, Settings PROXIMITY CHAT, map-page mutes)
+    import('../voiceChat.js').then((m) => { // [proxchat] BANKSY t3053u: proximity voice chat (mic button, configurable J, Settings PROXIMITY CHAT, map-page mutes)
       const vc = m.createVoiceChat({ pvp: () => ctx.pvp?.(), dock: () => api, toast: (...a) => toast(...a) });
       try { Object.defineProperty(globalThis, 'PFP_VOICE', { value: vc, configurable: true }); } catch {}
     }).catch((e) => console.warn('[proxchat]', e));
@@ -1171,7 +1171,9 @@ export async function createDock(ctx) {
     // The dedicated reel panel owns casting/waiting/hook/fight/landing feedback.
     // Hide only its duplicated action; F/controller routes remain live.
     const visible=actions.map(s => !!s&&portableFishingPromptVisible(s,fishingFrame,portableRod?.phase)&&gillyCastPresentation(s.quietCast,touch&&!pd,hasDockCast)!=='hidden');
-    const sig = JSON.stringify([language(), actions.map(s => s && [s.label,s.key,s.disabled,s.primary,s.pad,s.padLabel,s.noPadHint,s.quietCast]), visible, pd && padGlyph('A')]);
+    const standardFoot = (onFoot || deckWalk) && !walker.w.swim && !walker.w.freeSwimming && !walker.w.ride && !zip?.riding && !landScope && !deckWalk?.scope;
+    const secondPad=standardFoot?(a?(hasDockCast||poleContext)&&(!c||c.tag==='portableFish'||c.tag==='dockFish')&&!deckWalk?'Y':'▶':'X'):null;
+    const sig = JSON.stringify([language(), !!standardFoot,secondPad, actions.map(s => s && [s.label,s.key,s.disabled,s.primary,s.pad,s.padLabel,s.noPadHint,s.quietCast]), visible, pd && padGlyph('A')]);
     if (sig === uiSig) return; uiSig = sig;
     acts.style.display = visible.some(Boolean) ? 'flex' : 'none';
     acts.classList.toggle('berth-four', visible[3]);
@@ -1183,7 +1185,9 @@ export async function createDock(ctx) {
       if(icon)btn.setAttribute('aria-label',localLabel(s.label));else btn.removeAttribute('aria-label');
       btn.hidden = !s; if (!s) { btn.innerHTML = ''; btn.disabled = false; btn.classList.remove('primary'); continue; } // [v350 t1838u] clear stale LEAVE HULL / OPEN STORAGE text when mid-room
       const showKbd = !(pd && s.noPadHint) && (s.key || (pd && s.fn)) && (!touch || pd);
-      const kbd = !showKbd ? '' : `<kbd>${s.key && !pd ? s.key : promptKey(s.key || 'E', i, s.pad || (s.label === 'ENTER HULL' ? 'A' : null))}</kbd>`; // [v349] ENTER HULL → ✕ / A on pad
+      const footButton=standardFoot ? (i===0?'X':i===1?secondPad:i===2?'Y':null) : null;
+      const contextualPad = standardFoot && s.pad==='A' ? 'X' : s.pad;
+      const kbd = !showKbd ? '' : `<kbd>${s.key && !pd ? s.key : promptKey(s.key || 'E', i, contextualPad || footButton || (s.label === 'ENTER HULL' ? 'A' : null))}</kbd>`; // [v349] ENTER HULL → ✕ / A on pad
       btn.innerHTML = icon ? kbd + castIcon : kbd + localLabel(pd && s.padLabel ? s.padLabel : s.label); btn.disabled = !!s.disabled; btn.classList.toggle('primary', !!s.primary);
     }
     placeActs();
@@ -1371,11 +1375,15 @@ export async function createDock(ctx) {
         if(x||y)panLandScope(x,y);
         return true;
       },
+      deckMotion:()=>deckMobility(),
       overboard:()=>!!deckWalk?.dockJumpReady||canJumpOffRopeTop(deckWalk,walker.w),
       sharkPunch:()=>!!sharkPunchPrompt(),punchShark:()=>defendShark(),
       fishing:()=>canFishPole()||!!dockFish(),fishingActive:()=>canFishPole()&&portableRod.phase!=='idle',
       fish:()=>{const legacy=dockFish();if(canFishPole()&&(portableRod.phase!=='idle'||!legacy))portableRod.press();else if(legacy)press(legacy);},
       prompts: () => [padPrompt(actA), padPrompt(actB) && actB.pad !== 'Y', padPrompt(actC)], /* [shore-pad] a Y-only second prompt (LAUNCH CANOE / ANCHOR & CANOE) never answers X: X stays the anchor */ press: (i) => { if (game.state === 'playing' && !seaPend) press(i === 2 ? actC : i ? actB : actA); },
+      mooredHelm: firstDockHelm,
+      setSailMoored: () => { if(firstDockHelm() && game.state==='playing' && !seaPend && !story?.showing?.()) setSail(); },
+      alternateFoot: () => !!(inCanoe() || walker.w.body?.swim || walker.w.swim || walker.w.freeSwimming || zip?.riding || walker.w.ride),
       exitMooredHelm: () => {
         if (!firstDockHelm()) return false;
         if (!seaPend && !story?.showing?.() && canDeckWalk()) exitDockHelm();
@@ -1425,7 +1433,7 @@ export async function createDock(ctx) {
         if(W.ride)return false;
         return dy>0&&(!!ropeFromAbove(deckWalk,true)||!!ropeFromBelow(!!W.swim,true));
       },
-      riding: () => !!(zip?.riding || (deckWalk?.cancelLadder && walker.w.ride)), zipTurn: () => { if (zip?.riding) zip.reverse?.(); else reverseDeckLadder(); }, // [pad-parity] zipline TURN BACK = Y / △ (its own button; X stays the weapon switch)
+      riding: () => !!(zip?.riding || (deckWalk?.cancelLadder && walker.w.ride)), zipTurn: () => { if (zip?.riding) zip.reverse?.(); else reverseDeckLadder(); }, // [pad-parity] zipline TURN BACK = Y / △, independent of camera.
       islandMap: imap }); } // [map-zoom] [invite-discreet] VIEW → invite pill; islandMap = pad pan/zoom/close
   function openBoard() { document.documentElement.classList.add('dk-board'); ctx.pvp()?.harborUi?.(); }
   function closeBoard() { document.documentElement.classList.remove('dk-board'); }
@@ -2058,7 +2066,7 @@ export async function createDock(ctx) {
           e.preventDefault();e.stopImmediatePropagation();return;
         }
       }
-      if(deckWalk.cancelLadder&&!deckWalk.cancelLadder.controlled&&walker.w.ride&&['KeyV','KeyS','ArrowDown'].includes(e.code)){if(!e.repeat)reverseDeckLadder();used=true;}
+      if(deckWalk.cancelLadder&&!deckWalk.cancelLadder.controlled&&walker.w.ride&&['KeyS','ArrowDown'].includes(e.code)){if(!e.repeat)reverseDeckLadder();used=true;}
       else if(e.repeat&&(e.code==='KeyE'||e.code==='KeyQ'||e.code==='KeyH'))used=true;
       else if(e.code==='KeyE'){if(actA?.tag!=='portableFish'&&actA?.tag!=='dockFish')press(actA);used=true;}
       else if(e.code==='KeyQ'){
@@ -2079,11 +2087,11 @@ export async function createDock(ctx) {
       if (target?.matches?.('textarea, select, [role="textbox"]') || target?.isContentEditable ||
           document.documentElement.classList.contains('pfp-chat-open') || anyModalOpen()) return;
       e.preventDefault(); e.stopImmediatePropagation();
-      if (e.code === 'KeyQ') { if (!e.repeat) exitDockHelm(); }
+      if (e.code === 'KeyE') { if (!e.repeat) exitDockHelm(); }
       else if (isKey('sailUp', e.code)) setSail();
       return;
     }
-    if (e.code === 'KeyV' && onFoot && zip?.riding) { if (!e.repeat) zip.reverse?.(); used = true; } else // [pad-parity] zipline TURN BACK = V (S / Down still work); Q stays the weapon switch
+    // [pad-parity] S / Down reverse on the zipline; V belongs only to view.
     if (e.code === 'KeyQ' && actD?.key === 'Q' && actD.tag !== 'dockSkin') { if (!e.repeat) press(actD); used = true; } else
     if (e.code === 'KeyQ' && (onFoot || inCanoe || inHull) && actB?.key === 'Q' && actB.tag !== 'dockSkin') { if (!e.repeat) press(actB); used = true; } else
     if (e.code === 'KeyE') { if (!e.repeat && actA && actA.key === 'E') { press(actA); used = true; } else if (onFoot || inCanoe || inHull) used = true; }
@@ -2271,7 +2279,7 @@ export async function createDock(ctx) {
           frameShipRest();
           if(deckWalk.scope){showDeckScopeActions();return;}
           if(W.ride){
-            setActs(null,deckWalk.cancelLadder&&!deckWalk.cancelLadder.controlled ? {label:'TURN BACK',key:'V',pad:'Y',primary:true,fn:reverseDeckLadder} : null);return;
+            setActs(null,deckWalk.cancelLadder&&!deckWalk.cancelLadder.controlled ? {label:'TURN BACK',key:'S',pad:'Y',primary:true,fn:reverseDeckLadder} : null);return;
           }
           deckWalk.cancelLadder=null;
           const surf=deckWalk.surface, [x,z]=surf.local(W.x,W.z);
@@ -2346,7 +2354,7 @@ export async function createDock(ctx) {
       if (diveActs) setActs(diveActs.a, diveActs.b);
       else if (tavernActs) setActs(...tavernActs);
       else if (swimming) setActs(swimming.a,swimming.b,deepTreasure.prompt());
-      else if (zip?.riding) { setActs({ label: 'JUMP / E · DROP OFF', padLabel: 'DROP OFF', key: 'E', primary: true, fn: () => { walker.w.zipDrop = true; } }, { label: 'S / V · TURN BACK', padLabel: 'TURN BACK', key: 'V', pad: 'Y', fn: () => zip.reverse?.() }); }
+      else if (zip?.riding) { setActs({ label: 'JUMP / E · DROP OFF', padLabel: 'DROP OFF', key: 'E', primary: true, fn: () => { walker.w.zipDrop = true; } }, { label: 'TURN BACK', padLabel: 'TURN BACK', key: 'S', pad: 'Y', fn: () => zip.reverse?.() }); }
       else if (ladders?.climbing) setActs(null, null); // [dock-ladders] mid-climb: no prompts (the climb itself never has one)
       else if (shipHull?.inHull) {
         shipHull.tick?.();
@@ -2398,10 +2406,10 @@ export async function createDock(ctx) {
       setActs(mk(cp?.a, 'E'), mk(cp?.b, 'Q'), mk(cp?.c, 'H'));
     }
     else if (firstDockHelm()) {
-      const sailKey = binds('sailUp').find(code => code && code !== 'KeyQ');
+      const sailKey = binds('sailUp').find(code => code && !['KeyQ','KeyE'].includes(code));
       setActs(null,
-        { label:'SET SAIL', key:sailKey ? keyName(sailKey).replace(/[<>&"']/g, '') : '', pad:'X', primary:true, fn:setSail },
-        null, { label:'EXIT HELM', key:'Q', pad:'Y', disabled:!canDeckWalk(s), fn:exitDockHelm });
+        { label:'SET SAIL', key:sailKey ? keyName(sailKey).replace(/[<>&"']/g, '') : '', pad:'A', primary:true, fn:setSail },
+        null, { label:'EXIT HELM', key:'E', pad:'Y', disabled:!canDeckWalk(s), fn:exitDockHelm });
     }
     else if (docking.mode === 'sea' && s.alive && game.state === 'playing') {
       // [v314] BANKSY t1675u: the dock approach ALWAYS wins; the canoe prompt only shows when you anchored with the on-screen ⚓ offshore

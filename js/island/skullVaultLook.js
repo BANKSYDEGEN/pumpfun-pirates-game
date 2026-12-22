@@ -37,9 +37,16 @@ export function vaultMaterial(low,uTime,origin){
     vertexShader:`
       uniform vec3 uOrigin;
       attribute float aSurface;
+      #ifdef LOWER_GALLERY
+        attribute float aClearance;
+        varying float floorDistance;
+      #endif
       varying vec3 p, n, eye, pigment;
       varying float kind;
       void main(){
+        #ifdef LOWER_GALLERY
+          floorDistance=aClearance;
+        #endif
         kind=aSurface; p=position; n=normal; pigment=color;
         // Rigid, uniformly scaled group. Keep all lighting in cave-local space.
         eye=(cameraPosition-(modelMatrix*vec4(position,1.)).xyz)*mat3(modelMatrix);
@@ -52,6 +59,10 @@ export function vaultMaterial(low,uTime,origin){
       }`,
     fragmentShader:`
       uniform sampler2D tStone;
+      #ifdef LOWER_GALLERY
+        uniform vec4 uSeams[10];
+        varying float floorDistance;
+      #endif
       uniform float uTime;
       varying vec3 p, n, eye, pigment;
       varying float kind;
@@ -175,7 +186,11 @@ export function vaultMaterial(low,uTime,origin){
         #endif
         float fres=pow(1.-sat(dot(N,V)),3.);
         gloss=mix(16.,79.,metal);
-        float yBed=p.y-min(0.,.29*(p.z+12.46));
+        #ifdef LOWER_GALLERY
+          float yBed=floorDistance;
+        #else
+          float yBed=p.y-min(0.,.29*(p.z+12.46));
+        #endif
         if(id<9.5)ao*=.29+.71*smoothstep(.04,.79,yBed);
         // Soft contact and occlusion behind the props. Baked in local space
         // so that even the phone path needs no shadow render passes.
@@ -197,14 +212,21 @@ export function vaultMaterial(low,uTime,origin){
             ao*=1.-.66*smoothstep(12.23,12.55,-p.z)*(1.-smoothstep(1.82,2.53,abs(p.x)));
           }
         }else if(id==11.){
-          float wreck=length(max(abs(p.xz-vec2(0.,-42.13))-vec2(3.32,1.12),0.));
-          ao*=.13+.87*smoothstep(.0,1.18,wreck);
           ao*=.48+.52*smoothstep(.04,.69,length(p.xz-vec2(6.87,-39.17)));
         }
         light=vec3(.034,.066,.082)*(.77+.37*N.y);spec=vec3(0.);
         float flick=1.+.045*sin(7.8*uTime)+.027*sin(14.1*uTime+.9);
         vec3 fire=vec3(1.,.335,.068)*flick;
         vec3 pool=vec3(.035,.58,.76);
+        #ifdef LOWER_GALLERY
+        // Only local lamps, the jade seams and daylight at each mouth.
+        for(int i=0;i<10;i++){
+          vec4 s=uSeams[i];
+          if(s.w>1.5)lamp(s.xyz,vec3(24.,33.,38.),12.);
+          else if(s.w>0.)lamp(s.xyz,fire*9.3,8.2);
+          else lamp(s.xyz,pool*8.6,7.7);
+        }
+        #else
         if(p.z>-18.){
           lamp(vec3(0.,4.5,5.8),vec3(13.,19.,23.),19.);
           lamp(vec3(0.,5.,-3.),vec3(1.,3.8,5.45),11.);
@@ -227,13 +249,13 @@ export function vaultMaterial(low,uTime,origin){
           lamp(vec3(-8.58,-4.42,-33.79),pool*7.,7.);
           lamp(vec3(3.78,-3.61,-31.29),pool*10.,7.);
           lamp(vec3(-3.55,-5.81,-39.78),pool*8.,7.);
-          lamp(vec3(.5,-6.43,-39.28),fire*7.8,7.);
           if(p.x< -11.){
             lamp(vec3(-17.5,-2.58,-29.83),fire*6.8,5.4);
             lamp(vec3(-22.9,-3.04,-27.62),fire*6.8,5.4);
             lamp(vec3(-25.,-2.54,-24.),vec3(13.,19.,22.),10.);
           }
         }
+        #endif
         vec3 refl=reflect(-V,N);
         vec3 result=light*base*ao;
         vec3 tint=mix(vec3(1.),base,metal);

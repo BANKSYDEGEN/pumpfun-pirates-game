@@ -695,7 +695,7 @@ export function createZipline({ scene, world, layout, walker, pirate = null, cre
     const age = performance.now() / 1000 - R.t0;
     if (age >= ZIP.grace && R.ph !== 'lower') {
       if (W.jumpQ || W.zipDrop) { W.jumpQ = false; W.zipDrop = false; return drop(); }
-      // edge-triggered reverse: V (dock keydown -> W.zipRev) / S / ArrowDown / pull stick back; Q stays the weapon switch ([pad-parity])
+      // edge-triggered reverse: S / ArrowDown / pad Triangle (or pull stick back); Q stays the weapon switch ([pad-parity])
       const wantS = !!(W.keys.KeyS || W.keys.ArrowDown);
       const wantQ = !!W.zipRev;
       const joyBack = W.joy?.on && W.joy.y > 0.65;

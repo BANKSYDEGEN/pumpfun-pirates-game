@@ -45,14 +45,14 @@ test('walk the whole loop on a pad (anchor & canoe, canoe, shore, back, hull sta
     W.enterHull = () => { W.st = 'hull'; W.station = null; log.push('enterHull'); };
     const slot = (i) => { const a = acts()[i]; return a && !a.disabled ? a : null; };
     GP.registerPadDock({
-      on: () => true, onFoot: () => W.st === 'ashore' || W.st === 'canoe' || W.st === 'hull',
+      on: () => true, onFoot: () => W.st === 'ashore' || W.st === 'canoe' || W.st === 'hull', alternateFoot:()=>W.st==='canoe', mooredHelm:()=>W.st==='moored', setSailMoored:()=>{W.st='underway';log.push('setSail');}, exitMooredHelm:()=>{if(W.st!=='moored')return false;W.st='ashore';log.push('exitHelm');return true;},
       prompts: () => [!!slot(0), !!(slot(1) && slot(1).pad !== 'Y'), !!slot(2)], press: (i) => slot(i)?.fn(),
       canEnterHull: () => W.st === 'moored' || W.st === 'anchored',
       canGoAshore: () => !!((slot(0)?.label === 'GO ASHORE') || (slot(1)?.tag === 'launchCanoe' || slot(1)?.tag === 'anchorCanoe')),
       goAshore: () => { if (slot(0)?.label === 'GO ASHORE') slot(0).fn(); else if (slot(1)?.tag === 'launchCanoe' || slot(1)?.tag === 'anchorCanoe') slot(1).fn(); },
       enterHull: () => W.enterHull(),
       canLeaveHullDoor: () => W.st === 'hull' && slot(0)?.tag === 'leave', leaveHullDoor: () => { if (slot(0)?.tag === 'leave') slot(0).fn(); },
-      zone: () => false, armed: () => false, tps: () => null, riding: () => false, jump: () => log.push('JUMP'), move: () => {}, look: () => {}, ads: () => {},
+      cycleWeapon:()=>{}, zone: () => false, armed: () => false, tps: () => null, riding: () => false, jump: () => log.push('JUMP'), move: () => {}, look: () => {}, ads: () => {},
     });
     const drv = GP.initGamepad({ game: () => ({ state: 'playing', mode: 'pvp' }), binds, controls: null, camera: null, spectating: () => false });
     const mk = ({ press = [], axes = [0, 0, 0, 0] } = {}) => ({ index: 0, id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', connected: true, mapping: 'standard', axes,
@@ -77,7 +77,7 @@ test('walk the whole loop on a pad (anchor & canoe, canoe, shore, back, hull sta
     // 3. row to land: A = GO TO ISLAND
     W.ship = false; assert.deepEqual(tap(BTN.A), ['land']); assert.equal(W.st, 'ashore');
     // 4. beach: A = BOARD CANOE; near shore AND ship: A = GO TO ISLAND, X = BOARD SHIP
-    assert.deepEqual(prompt(), ['BOARD CANOE', null, null]); assert.deepEqual(tap(BTN.A), ['boardCanoe']);
+    assert.deepEqual(prompt(), ['BOARD CANOE', null, null]); assert.deepEqual(tap(BTN.X), ['boardCanoe']);
     W.shore = true; W.ship = true; assert.deepEqual(prompt().slice(0, 2), ['GO TO ISLAND', 'BOARD SHIP']);
     assert.deepEqual(tap(BTN.X), ['boardShip'], 'X boards the ship even with the island prompt up'); assert.equal(W.st, 'anchored');
     // 5. anchored: A enters hull, Y launches canoe, X weighs anchor - three different buttons
@@ -85,8 +85,8 @@ test('walk the whole loop on a pad (anchor & canoe, canoe, shore, back, hull sta
     assert.deepEqual(tap(BTN.Y), ['launchCanoe']); W.st = 'anchored';
     sent.length = 0; assert.deepEqual(tap(BTN.A), ['enterHull'], 'A = enter hull, never the canoe'); assert.equal(W.st, 'hull');
     // 6. hull stations: A opens each, door leaves with A or Y
-    for (const st of ['chest', 'crew_0', 'parrot_cage', 'pilly_companion', 'wardrobe', 'bed', 'desk']) { W.station = st; assert.deepEqual(tap(BTN.A), ['open:' + st]); }
-    W.station = 'exit'; assert.deepEqual(tap(BTN.A), ['leave']); assert.equal(W.st, 'anchored');
+    for (const st of ['chest', 'crew_0', 'parrot_cage', 'pilly_companion', 'wardrobe', 'bed', 'desk']) { W.station = st; assert.deepEqual(tap(BTN.X), ['open:' + st]); }
+    W.station = 'exit'; assert.deepEqual(tap(BTN.X), ['leave']); assert.equal(W.st, 'anchored');
     W.st = 'hull'; W.station = 'exit'; assert.deepEqual(tap(BTN.Y), ['leave'], 'door: Y also leaves');
     W.st = 'hull'; W.station = null; assert.deepEqual(tap(BTN.Y), [], 'Y mid-room does nothing (door-only leave)');
     // 7. weigh anchor (X), sail on; A at sea = ANCHOR & HULL
@@ -95,7 +95,7 @@ test('walk the whole loop on a pad (anchor & canoe, canoe, shore, back, hull sta
     // 8. near a berth the dock prompt keeps A; Y still anchors for the canoe; moored: Y ashore, A hull, X set sail
     W.st = 'underway'; W.anchor = false; W.nearBerth = true; assert.deepEqual(tap(BTN.A), ['dock']); assert.equal(W.st, 'moored');
     assert.deepEqual(prompt(), ['GO ASHORE', 'SET SAIL', 'ENTER HULL']);
-    assert.deepEqual(tap(BTN.X), ['setSail']); W.st = 'moored'; assert.deepEqual(tap(BTN.Y), ['goAshore']);
+    assert.deepEqual(tap(BTN.A), ['setSail']); W.st = 'moored'; assert.deepEqual(tap(BTN.Y), ['exitHelm']);
   } finally { for (const [k, d] of Object.entries(keep)) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; } }
 });
 

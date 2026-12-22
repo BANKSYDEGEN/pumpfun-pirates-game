@@ -6,7 +6,8 @@ export const ACTIONS = [
   ['sailUp', 'Raise sails', ['KeyW', 'ArrowUp']], ['sailDown', 'Lower sails', ['KeyS', 'ArrowDown']],
   ['firePort', 'Fire port (left)', ['KeyQ', 'Mouse4']], ['fireStar', 'Fire starboard (right)', ['KeyE', 'MouseR']],
   ['anchor', 'Anchor', ['Space', '']], ['camera', 'Reset camera', ['KeyC', '']], ['shop', 'Shop', ['KeyU', 'KeyB']],
-  ['perspective', 'First / third person', ['KeyJ', '']],
+  ['perspective', 'Cycle camera (Near / Medium / Far / First person)', ['KeyV', '']],
+  ['voice', 'Proximity microphone', ['KeyJ', '']],
   ['sprint', 'Sprint (on foot, hold)', ['ShiftLeft', 'ShiftRight']],
   ['crouch', 'Crouch / slide while sprinting', ['ControlLeft', '']],
   ['menu', 'Battle Royale menu', ['', '']], ['pause', 'Pause', ['KeyP', '']], ['sound', 'Sound on/off', ['KeyN', '']], ['full', 'Fullscreen', ['KeyF', '']],
@@ -21,10 +22,21 @@ const KEY = 'pfp_keys_v1', RESERVED = new Set(['Escape', 'MouseL']); // left cli
 export const MOUSE_CODES = ['MouseL', 'MouseM', 'MouseR', 'Mouse4', 'Mouse5'];
 export const mouseCode = (button) => MOUSE_CODES[button] || '';
 const defaults = () => Object.fromEntries(ACTIONS.map(([id, , d]) => [id, [...d]]));
-const allowed = (id, code) => !RESERVED.has(code) && !(id === 'menu' && code === 'Tab');
+const allowed = (id, code) => !RESERVED.has(code) && !(id === 'menu' && code === 'Tab') && (code !== 'KeyV' || id === 'perspective');
+export const fixedBind = (id, slot) => id === 'perspective' && slot === 0;
 let map = defaults();
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) {
   for (const id in map) if (Array.isArray(s[id])) map[id] = [0, 1].map(i => typeof s[id][i] === 'string' && allowed(id, s[id][i]) ? s[id][i] : '');
+  // V has exactly one owner. Preserve an intentional alternate camera key but migrate the old default J.
+  const priorCamera = map.perspective;
+  map.perspective = ['KeyV', priorCamera.find(c => c && c !== 'KeyV' && c !== 'KeyJ') || ''];
+  for (const [id,,d] of ACTIONS) if(id!=='perspective'&&Array.isArray(s[id])) {
+    for(let i=0;i<2;i++) if(s[id][i]==='KeyV') {
+      // Replace a displaced V with the action's own default only if free in its context.
+      const c=d[i];
+      map[id][i]=c&&!map[id].includes(c)&&!Object.entries(map).some(([k,v])=>k!==id&&clash(k,id)&&v.includes(c))?c:'';
+    }
+  }
   // saved binds stay; the new mouse defaults only fill an EMPTY slot, and only if no other action already uses that button
   const used = new Set(Object.values(map).flat());
   for (const [id, , d] of ACTIONS) d.forEach((c, i) => { if (c.startsWith('Mouse') && !map[id][i] && !used.has(c)) { map[id][i] = c; used.add(c); } });
@@ -40,7 +52,7 @@ export const binds = (id) => map[id] || [];
 export const isKey = (id, code) => !!code && (map[id] || []).includes(code);
 export const held = (id, keys) => (map[id] || []).some(c => c && keys[c]);
 export function setBind(id, slot, code) {
-  if (!map[id] || !allowed(id, code)) return false;
+  if (!map[id] || fixedBind(id,slot) || !allowed(id, code) || code === 'KeyV') return false;
   const old = map[id][slot];
   for (const k in map) for (let i = 0; i < 2; i++) if (map[k][i] === code && !(k === id && i === slot) && clash(k, id)) map[k][i] = old && allowed(k, old) ? old : ''; // swap with the action that had it
   map[id][slot] = code; save(); return true;
@@ -64,7 +76,7 @@ export function controlsLine(short = false) {
   const steer = `${keyName(binds('left')[0])}/${keyName(binds('right')[0])}${binds('left')[1] && binds('right')[1] ? ` ${tr('or')} ${keyName(binds('left')[1])}/${keyName(binds('right')[1])}` : ''}`;
   const sail = `${keyName(binds('sailUp')[0])}/${keyName(binds('sailDown')[0])}`, fire = `${both('firePort')}/${both('fireStar')}`;
   return short ? `${steer} ${tr('steer')} · ${sail} ${tr('sails')} · ${fire} ${tr('broadsides')} · ${both('anchor')} ${tr('anchor')} · ${tr('drag to look')} · ${tr('wheel zoom')}`
-    : `${steer} ${tr('steer')} · ${sail} ${tr('raise/lower sails')} · ${fire} ${tr('fire port/starboard')} · ${both('anchor')} ${tr('anchor')} · ${fishingKeyLabel()} ${tr('fish with equipped pole')} · H ${tr('enter anchored hull')} · ${both('camera')} ${tr('camera')} · ${both('sound')} ${tr('sound')} · ${both('map')} ${tr('island map')} · ${both('jump')} ${tr('jump (on foot)')} · ${tr('hold')} ${both('sprint')} ${tr('sprint (on foot)')} · ${both('crouch')} ${tr('crouch / slide')} · ${tr('drag mouse to orbit')} · ${tr('wheel to zoom')}`;
+    : `${steer} ${tr('steer')} · ${sail} ${tr('raise/lower sails')} · ${fire} ${tr('fire port/starboard')} · ${both('anchor')} ${tr('anchor')} · ${fishingKeyLabel()} ${tr('fish with equipped pole')} · H ${tr('enter anchored hull')} · ${both('perspective')} ${tr('Switch view')} · ${both('camera')} ${tr('camera')} · ${both('sound')} ${tr('sound')} · ${both('map')} ${tr('island map')} · ${both('jump')} ${tr('jump (on foot)')} · ${tr('hold')} ${both('sprint')} ${tr('sprint (on foot)')} · ${both('crouch')} ${tr('crouch / slide')} · ${tr('drag mouse to orbit')} · ${tr('wheel to zoom')}`;
 }
 
 // [mouse binds] mouse buttons (not left) act as keys: a synthetic keydown / keyup with code 'MouseR' etc., so every key handler

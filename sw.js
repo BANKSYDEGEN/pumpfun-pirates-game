@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v1073'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v1074'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -272,16 +272,17 @@ const SHELL = [
   "./js/island/skullCarvingCoarse.js",
   "./js/island/skullCarvingFine.js",
   "./js/island/skullDentition.js",
+  "./js/island/skullDescent.js",
   "./js/island/skullGallery.js",
   "./js/island/skullGate.js",
   "./js/island/skullHoard.js",
+  "./js/island/skullMines.js",
   "./js/island/skullReliquary.js",
   "./js/island/skullRibs.js",
   "./js/island/skullSconces.js",
   "./js/island/skullVault.js",
   "./js/island/skullVaultLook.js",
   "./js/island/skullWeathering.js",
-  "./js/island/skullWreck.js",
   "./js/dock/cottageFinishes.js",
   "./js/dock/cottageHall.js",
   "./js/dock/cottageHearth.js",

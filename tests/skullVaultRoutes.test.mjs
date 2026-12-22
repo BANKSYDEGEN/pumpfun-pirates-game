@@ -45,13 +45,13 @@ test('the pillar stops a walker approaching its eastern edge', () => {
   assert.equal(skullTunnelMove(2.7, floor(3.5,-28), -28, 3.5, -28), true);
 });
 
-test('footings, braziers, hoard and wreck only obstruct the cave layer', () => {
+test('footings, braziers and hoard only obstruct the cave layer', () => {
   for (const [x,z] of [[-5.85,1.5],[5.85,1.5],[-5.85,-5.98],[5.85,-5.98],
-    [-4,-6],[4,-6],[2.6,-11.8],[4.8,-10],[0,-41]]) {
+    [-4,-6],[4,-6],[2.6,-11.8],[4.8,-10]]) {
     assert.equal(vaultBlocked(x,floor(x,z),z), true, `missing prop at ${x},${z}`);
     assert.equal(vaultBlocked(x,10,z), false, `blocked hill at ${x},${z}`);
   }
-  assert.equal(vaultBlocked(0,floor(0,-41),-41,false), false);
+  assert.equal(vaultBlocked(0,floor(0,-41),-41,true), false);
 });
 
 test('the exit ramps and the main gallery seat all lamp stands on walkable ground',()=>{
@@ -61,10 +61,10 @@ test('the exit ramps and the main gallery seat all lamp stands on walkable groun
     assert.equal(vaultBlocked(x,floor(x,z)+6,z),false);
   }
 });
-test('camera stays clear of the wreck and respects shorter rock limits',()=>{
+test('camera crosses the cleared floor and respects shorter rock limits',()=>{
   const behind=[0,floor(0,-38)+1.42,-38,0,floor(0,-42)+2,-42];
   const hit=vaultCameraLimit(...behind,1);
-  assert.ok(hit>.40&&hit<.55);
+  assert.equal(hit,1);
   assert.equal(vaultCameraLimit(...behind,.24),.24);
   assert.equal(vaultCameraLimit(...behind,null),null);
 });

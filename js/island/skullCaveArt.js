@@ -195,6 +195,10 @@ const T_PILLAR=[[-4.32,-23.96],[-.78,-23.5],[2.25,-24.75],[2.94,-28.47],[1.9,-31
 export const SKULL_TUNNEL_LAMPS=[[-5.48,-17.6],[-5.55,-26.63],[7.9,-26.46],[6.87,-39.17]];
 export const skullTunnelFloor=z=>Math.min(0,(z-T_Z)*T_SLOPE);
 const tunEdgeData=rows=>rows.map(([x,z],i)=>{const [a,b]=rows[(i+1)%rows.length];return [x,z,a-x,b-z];});
+// Open exactly one panel on the south wall of the loop. Its end vertices
+// remain part of the old floor and roof, at their original heights.
+const forkEdge=9;
+export const skullForkLip=T_RING.slice(forkEdge,forkEdge+2).map(([x,z])=>[x,skullTunnelFloor(z),z]);
 const T_OUT=tunEdgeData(T_RING), T_IN=tunEdgeData(T_PILLAR);
 const isExitJoint=([x,z])=>x===-14.05&&z===-29.7;
 function tCross(x,z,list){
@@ -214,6 +218,7 @@ export const SKULL_EXIT_ON=!(typeof location!=='undefined'&&/[?&]skullExit=0(?:&
 // The exit begins at an existing 2.69 m section of the lower chamber.
 // Its last shoulder meets a traversable contour instead of the peak's steep face.
 const T_WALL=T_OUT.filter(e=>e!==T_OUT[0]&&(!SKULL_EXIT_ON||!isExitJoint(e)));
+const T_FORK_WALL=T_WALL.filter(e=>e!==T_OUT[forkEdge]);
 const E_ROWS_SRC=[[-14.285,-28.375,-4.615,1.35],[-17.35,-29.18,-4.8,1.5],[-20.06,-28.65,-5.02,1.57],[-21.92,-27.42,-5.22,1.58],[-23.0,-26.56,-5.34,1.51],[-24.0,-25.72,-5.46,1.44],[-25.23,-24.85,-5.55,1.38]];
 export const SKULL_EXIT_ROUTE=E_ROWS_SRC.map(q=>q.slice(0,2));
 export const SKULL_EXIT_TRAIL=[[-25.23,-24.85],[-25.14,-24.0],[-24.9,-23.5],[-24.4,-23.08],[-23.45,-21.08],[-22.5,-19.08],[-21,-16],[-21,-10],[-21,-6],[-21,-2],[-20,2],[-19,6],[-18,10],[-15,14],[-10,18],[-7,20],[-4,22]];
@@ -320,32 +325,38 @@ function skullExitBuild(low){
   return parts;
 }
 
-export function skullTunnelInside(x,z,pad=0){
+export function skullTunnelInside(x,z,pad=0,lower=null){
+  if(lower&&z< -39&&lower.floor(x,z,pad)!==null)return true;
   if(skullExitFloor(x,z,pad)!==null)return true;
   if(x< -14.54||x>9.64||z< -44.08||z>T_Z+1e-5)return false;
   return tCross(x,z,T_OUT)&&!tCross(x,z,T_IN)&&
-    (!pad||(tEdgeDist(x,z,T_WALL)>=pad&&tEdgeDist(x,z,T_IN)>=pad));
+    (!pad||(tEdgeDist(x,z,lower?T_FORK_WALL:T_WALL)>=pad&&tEdgeDist(x,z,T_IN)>=pad));
 }
 export function skullTunnelMouth(x,z,pad=0){
   return z>=T_Z-.03&&z<=-10.8&&x>=T_MOUTH[0]+pad&&x<=T_MOUTH[1]-pad;
 }
 // Reuse the exact walk height and test the same ring for the player's wall
 // margin. Rock and pillar remain solid, but the hill above remains normal.
-export function skullTunnelLayer(x,y,z,pad=0){
+export function skullTunnelLayer(x,y,z,pad=0,lower=null){
+  if(lower&&z< -39){
+    const bed=lower.floor(x,z);
+    if(bed!==null)return Number.isFinite(y)&&y>=bed-1.18&&y<=bed+3.2&&(!pad||lower.floor(x,z,pad)!==null);
+  }
   const f=tunnelFloor(x,z);
-  return Number.isFinite(y)&&y>=f-1.18&&y<=f+1.58&&skullTunnelInside(x,z,pad);
+  return Number.isFinite(y)&&y>=f-1.18&&y<=f+1.58&&skullTunnelInside(x,z,pad,lower);
 }
-export function skullTunnelMove(x,y,z,fx,fz){
+export function skullTunnelMove(x,y,z,fx,fz,lower=null){
   const start=Number.isFinite(fx)&&Number.isFinite(fz);
-  const a=start&&skullTunnelLayer(fx,y,fz);
-  const b=skullTunnelLayer(x,y,z);
+  const a=start&&skullTunnelLayer(fx,y,fz,0,lower);
+  const b=skullTunnelLayer(x,y,z,0,lower);
+  if((a||b)&&lower?.blocked(x,y,z)&&!(start&&lower.blocked(fx,y,fz)))return true;
   if(a){
-    if(skullTunnelMouth(x,z,.42)||exitMouth(x,z,.42))return false;
-    return !skullTunnelLayer(x,y,z,.42);
+    if(skullTunnelMouth(x,z,.42)||exitMouth(x,z,.42)||(lower&&lower.mouth(x,z,.42)!==null))return false;
+    return !skullTunnelLayer(x,y,z,.42,lower);
   }
   if(b) {
-    if(!start)return !skullTunnelLayer(x,y,z,.42);
-    return !((skullTunnelMouth(fx,fz,.36)||exitMouth(fx,fz,.36))&&skullTunnelLayer(x,y,z,.42));
+    if(!start)return !skullTunnelLayer(x,y,z,.42,lower);
+    return !((skullTunnelMouth(fx,fz,.36)||exitMouth(fx,fz,.36)||(lower&&lower.mouth(fx,fz,.36)!==null))&&skullTunnelLayer(x,y,z,.42,lower));
   }
   return null;
 }
@@ -362,17 +373,24 @@ export function skullTunnelBank(x,z){
   const y=9.74+.22*Math.cos(.42*x+.25*z)+.09*Math.sin(.81*x-.49*z);
   return y*across*face*rear;
 }
-export function skullTunnelCamera(ax,ay,az,bx,by,bz){
-  const f=tunnelFloor(ax,az);
-  const desc=ay>=f-.12&&ay<=f+3.32&&skullTunnelInside(ax,az);
+export function skullTunnelCamera(ax,ay,az,bx,by,bz,lower=null){
+  const f=lower?.floor(ax,az)??tunnelFloor(ax,az);
+  const desc=ay>=f-.12&&ay<=f+3.48&&skullTunnelInside(ax,az,0,lower);
   const join=skullTunnelMouth(ax,az,.12)&&ay>=0&&ay<=3.30;
-  if(!desc&&!join)return null;
+  const outside=lower?.mouth(ax,az,.12,3.5);
+  const approach=outside!=null&&ay>=outside&&ay<=outside+3.45;
+  if(!desc&&!join&&!approach)return null;
   const dx=bx-ax,dy=by-ay,dz=bz-az,L=Math.hypot(dx,dy,dz),n=Math.max(1,Math.min(80,Math.ceil(L/.17)));
   let keep=0;
   for(let i=1;i<=n;i++){
     const t=i/n,x=ax+dx*t,y=ay+dy*t,z=az+dz*t;
     let good;
-    if(skullTunnelInside(x,z,.18)){
+    const bed=lower?.floor(x,z,.18);
+    const open=lower?.mouth(x,z,.18,12);
+    if(bed!=null)good=y>=bed+.28&&y<=bed+3.35&&!lower.blocked(x,y,z);
+    else if(open!=null)good=y>=open+.28;
+    else if(approach&&lower.mouth(x,z,-10,14)!=null)good=true;
+    else if(skullTunnelInside(x,z,.18,lower)){
       const fl=tunnelFloor(x,z);
       good=y>=fl+.28&&y<=fl+3.35&&(z>-20.62||y<-.12);
     }else if(exitMouth(x,z,.18))good=y>E_OUT[2]+.28&&y<E_OUT[2]+3.38;
@@ -409,12 +427,13 @@ function tDeck(kind,low){
   }
   original.dispose();return tMesh(vertices,indices);
 }
-export function skullTunnelBuild(low){
+export function skullTunnelBuild(low,lower=null){
   const parts=[{g:tDeck(0,low),kind:'floor'},{g:tDeck(1,low),kind:'vault'},{g:tDeck(2,low),kind:'cap'}];
   // Panel sides face the actual walk volumes. The exposed top of the
   // daylight connector is closed in the opposite direction as stone.
   for(const [loop,outer] of [[T_OUT,true],[T_IN,false]]){
     for(let i=Number(outer);i<loop.length;i++){
+      if(outer&&lower&&i===forkEdge)continue;
       if(outer&&SKULL_EXIT_ON&&isExitJoint(loop[i]))continue;
       const [ax,az,dx,dz]=loop[i],L=Math.hypot(dx,dz),nx=-dz/L,nz=dx/L;
       const mid=[ax+.5*dx,az+.5*dz],flipped=!skullTunnelInside(mid[0]+nx*.07,mid[1]+nz*.07);

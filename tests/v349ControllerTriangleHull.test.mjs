@@ -15,7 +15,7 @@ test('v349 MAP.sea: Cross / A enters hull; Triangle / Y goes ashore', () => {
   assert.equal(BTN.Y, 3, 'standard Gamepad Y / Triangle index');
   assert.equal(MAP.sea[BTN.Y], 'goAshore|promptC');
   assert.equal(MAP.sea[BTN.A], 'enterHull|promptA');
-  assert.equal(MAP.foot[BTN.Y], 'zipTurn|leaveHullDoor|promptC', 'on foot Y = leave at cabin door, else island map (A also leaves at the door)');
+  assert.equal(MAP.foot[BTN.Y], 'zipTurn|leaveHullDoor|promptC|weapon', 'on foot Triangle exits the cabin door, or changes weapon');
 });
 
 test('v349 resolve: enterHull only when canEnterHull; else map when harbor', () => {
@@ -35,7 +35,8 @@ test('t2343u contextual swap preserves prompt, jump and UI fallbacks', () => {
   assert.equal(resolve(MAP.sea[BTN.Y], { canGoAshore: false, harbor: true }), null);
   assert.equal(resolve(MAP.sea[BTN.Y], { canGoAshore: false, harbor: false }), null);
   assert.equal(resolve(MAP.foot[BTN.A], { prompt: [false], canEnterHull: true }), 'jump');
-  assert.equal(resolve(MAP.foot[BTN.A], { prompt: [true], canEnterHull: true }), 'promptA');
+  assert.equal(resolve(MAP.foot[BTN.A], { prompt: [true], canEnterHull: true }), 'jump');
+  assert.equal(resolve(MAP.foot[BTN.X],{prompt:[true]}),'promptA');
   assert.equal(MAP.ui[BTN.A], 'click');
   assert.match(D, /label: 'GO ASHORE', key: 'E', pad: 'Y'/);
 });
