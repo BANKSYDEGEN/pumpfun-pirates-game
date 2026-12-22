@@ -32,7 +32,7 @@ export function pirateFigure({ look = {}, low = false, height = PIRATE_STANDING_
   const build = (fem) => { const tk = ++ticket; root.userData.bodyF = fem;
     return PirateGLB.create({ female: fem, lod: low ? 'lo' : 'hi', v8Display, lowPlaitLocal: local, colors: bodyFromGear ? null : lookColors(look) }).then((p) => { // [v121] players keep the v5 drawn skin / hair as DEFAULT (picks: setBodyLook)
       if (root.userData.disposed || tk !== ticket) { try { p.dispose?.(); } catch {} return null; }   // a newer pick won
-      const box = new THREE.Box3().setFromObject(p.root), h = Math.max(0.01, box.max.y - box.min.y);
+      const box = p.copyStandingBounds(new THREE.Box3()), h = Math.max(0.01, box.max.y - box.min.y);
       p.root.scale.setScalar(height / h); p.root.position.y = -box.min.y * height / h;
       p.root.traverse((o) => { if (o.isMesh) { o.castShadow = !low; o.frustumCulled = false; } });
       const old = root.userData.v4; p.play(old?.clip || clip, { fade: 0 }); root.add(p.root); root.userData.v4 = p; LIVE.add(p);

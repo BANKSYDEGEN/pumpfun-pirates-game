@@ -710,6 +710,10 @@ function femaleV8HairGeometry(src, motionOnly = false) {
   return geometry;
 }
 
+// GLTF source objects already live in the loader cache. A cloned rig starts
+// in the same authored pose, so measure that bare body once per asset/look,
+// not once per hull captain and crew wardrobe. No animated bounds use this.
+const standingBoundsByBody = new WeakMap();
 export class PirateGLB {
   // opts: { female, lod: 'hi'|'lo', colors }
   static async create(opts = {}) { const p = new PirateGLB(opts); await p.ready; return p; }
@@ -725,6 +729,7 @@ export class PirateGLB {
     this.ready = loadPirateGLB(this._url).then((g) => this._init(g, colors));
   }
   async _init(gltf, colors) {
+    this._standingBody = gltf.scene;
     const scene = SkeletonUtils.clone(gltf.scene); const low = this.lod === 'lo';
     this.v7 = false; scene.traverse(o => { if (o.userData?.v7) this.v7 = true; });
     this.v8 = this.v7 && this._look === 8;
@@ -780,6 +785,19 @@ export class PirateGLB {
     this.mixer = new THREE.AnimationMixer(scene); this.clips = Object.fromEntries(animations.map((a) => [a.name, this.v7 && (a.name === 'walk' || a.name === 'run') ? locomotionClip(a) : a]));
     this.play('idle');
     return this;
+  }
+  copyStandingBounds(target) {
+    let variants=standingBoundsByBody.get(this._standingBody);
+    if (!variants) standingBoundsByBody.set(this._standingBody, variants=new Map());
+    // High V8 can change the braid geometry. Legacy/alternate URL fallbacks
+    // use their own actual glTF source and never borrow another body's height.
+    const key=this.lod+':'+this._look+':'+this._url;
+    let box=variants.get(key);
+    if (!box) {
+      box=new THREE.Box3().setFromObject(this.root);
+      variants.set(key,box);
+    }
+    return target.copy(box);
   }
   // Low (exported from Blender already merged): 'pirate_lo_body' = ONE smooth-skinned mesh (T-pose bind), ONE atlas with baked AO + soft light in
   // the albedo, COLOR_0 = tint colour, '_tint' = tint key index (TINTS) -> unlit material, retint = rewrite COLOR_0.

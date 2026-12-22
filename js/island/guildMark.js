@@ -1,15 +1,15 @@
 // One decode of the game's own skull for the cast medallions and printed notices.
 let url='assets/skull_transparent.png', source,ready=false;
-const queue=[];
+const queue=new Set();
 export function setGuildMark(path){if(!source)url=path;}
 export function onGuildMark(cb){
   if(typeof Image==='undefined')return;
   if(ready){cb(source);return;}
-  queue.push(cb);
+  queue.add(cb);
   if(source)return;
   source=new Image();
-  source.onload=()=>{ready=true;for(const fn of queue.splice(0))fn(source);};
-  source.onerror=()=>{queue.length=0;source=null;};
+  source.onload=()=>{ready=true;const pending=[...queue];queue.clear();for(const fn of pending)fn(source);};
+  source.onerror=()=>{queue.clear();source=null;};
   source.src=url;
 }
 const masks=new Map();

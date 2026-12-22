@@ -85,7 +85,7 @@ function sample(ctx,key){
 
 export function createMusic(){
  const doc=globalThis.document;
- let ctx=null,master,room,scoreBus,fx,interval=0,idle=0,disposed=false;
+ let ctx=null,master,room,scoreBus,fx,interval=0,idle=0,resuming=null,disposed=false;
  let track=0,playing=false,running=false,epoch=0,offset=0,tick=0;
  let near=1,gain=1,muted=false;
  const samples=new Map();
@@ -97,6 +97,26 @@ export function createMusic(){
    p.cancelScheduledValues(now);p.setTargetAtTime(value,now,seconds);
  }
  function group(parent,n=1){const g=ctx.createGain();g.gain.value=n;g.connect(parent);return g}
+ function requestResume(){
+   if(!ctx||ctx.state==='running'||ctx.state==='closed'||resuming)return;
+   const current=ctx;
+   // One asynchronous resume at a time. A rejected resume (autoplay policy,
+   // or a continuing OS interruption) waits for another gesture/state change.
+   try{
+     const attempt=current.resume();
+     resuming=Promise.resolve(attempt).then(()=>{
+       if(ctx!==current||disposed)return;
+       resuming=null;sync(false);
+     },()=>{
+       if(ctx===current)resuming=null;
+     });
+   }catch{}
+ }
+ function audioState(){
+   if(disposed||!ctx)return;
+   if(ctx.state!=='running')stop(); // preserve the beat while its clock is stopped
+   sync();
+ }
  function unlock(){
    if(disposed||doc?.hidden||(!ctx&&globalThis.navigator?.userActivation?.hasBeenActive===false))return false;
    const WebAudio=globalThis.AudioContext||globalThis.webkitAudioContext;
@@ -110,10 +130,11 @@ export function createMusic(){
      for(const [t,a] of [[.047,.125],[.103,.074],[.159,.043]]){
        const d=ctx.createDelay(.2);d.delayTime.value=t;room.connect(d);d.connect(group(master,a));
      }
+     ctx.addEventListener('statechange',audioState);
     }catch{ctx?.close?.().catch(()=>{});ctx=null;return false}
    }
    clearTimeout(idle);idle=0;
-   if(ctx.state!=='running')ctx.resume().catch(()=>{});
+   requestResume();
    return true;
  }
  function release(ms){
@@ -186,11 +207,18 @@ export function createMusic(){
    const bus=scoreBus;scoreBus=null;volume(bus,0,.018);
    setTimeout(()=>bus.disconnect(),195);release(330);
  }
- function sync(){
+ function sync(mayResume=true){
    if(disposed||!ctx)return;
    const vol=level();volume(master,.58*vol);
-   if(!playing||vol<.002){stop();return}
-   if(running||!unlock())return;
+   if(!playing||vol<.002){stop();if(!idle&&ctx.state==='running')release(330);return}
+   if(ctx.state!=='running'){
+     if(mayResume&&ctx.state==='suspended'){
+       clearTimeout(idle);idle=0;requestResume();
+     }
+     return;
+   }
+   if(running)return;
+   clearTimeout(idle);idle=0;
    const t=tune();
    for(const key of ['pluck','bass','bow','kick'])if(!samples.has(key))samples.set(key,sample(ctx,key));
    scoreBus=group(room,.78);tick=Math.ceil(offset*t.divide-.0001);
@@ -231,7 +259,7 @@ export function createMusic(){
    if(disposed)return;
    pause();disposed=true;clearTimeout(idle);
    doc?.removeEventListener('visibilitychange',sync);samples.clear();
-   if(ctx){const c=ctx;volume(master,0,.013);ctx=null;setTimeout(()=>c.close().catch(()=>{}),125)}
+   if(ctx){const c=ctx;volume(master,0,.013);c.removeEventListener('statechange',audioState);ctx=null;resuming=null;setTimeout(()=>c.close().catch(()=>{}),125)}
  }
  doc?.addEventListener('visibilitychange',sync);
  return {play,pause,next,update,cue,dispose,get playing(){return playing},get title(){return tune().title},get beat(){return beat()},get bpm(){return tune().bpm}};
