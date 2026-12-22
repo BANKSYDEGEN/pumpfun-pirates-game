@@ -448,10 +448,10 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
     const note=$('.ip-notice');
     note.hidden=!failed&&!loading&&!busy;
     note.innerHTML=failed?'Inventory unavailable. <button type="button">Retry</button>':busy?'Saving changes…':loading?'Checking your haul…':'';
-    if(failed)note.querySelector('button').onclick=()=>refresh();
+    if(failed)note.querySelector('button').onclick=e=>refresh(e.currentTarget===document.activeElement);
     el.setAttribute('aria-busy',String(loading||busy));
   }
-  async function refresh(){
+  async function refresh(restoreRetryFocus=false){
     const request=++seq, identity=who(), same=receiptIsCurrent(), market=mode==='market';
     const stale=()=>request!==seq||!same();
     loading=true; failed=false;showStatus();
@@ -493,6 +493,12 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
         loading=false;
         if(!same()){failed=true;close();}
         render();
+        // Removing the focused Retry button while checking the haul sends
+        // focus to the page. Restore only for this explicit retry, never a
+        // passive refresh, changed account, closed panel or newer focus.
+        if(restoreRetryFocus===true&&same()&&el.classList.contains('on')&&document.activeElement===document.body){
+          (failed?$('.ip-notice button'):$('.iv-box'))?.focus({preventScroll:true});
+        }
       }
     }
   }

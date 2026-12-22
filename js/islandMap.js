@@ -2,6 +2,7 @@ import { drawPublicCartography } from './mapCartography.js';
 import { atlasPlan } from './mapSurvey.js';
 import { chartStyle, CHART_BOUNDS as B, newSurvey, sampleSurvey, paintRows, drawPlan, drawAtlasPlaces, ATLAS_INK } from './mapAtlas.js';
 import { createCaptainChart, chartRouteLabel, drawChartRoute } from './captainChart.js';
+import { onPadMode, padActive, padGlyph } from './gamepad.js';
 import { createBuildingWaypoint, buildingPinButton, waypointOutsideView, drawBuildingPin } from './mapWaypoint.js';
 // HUD and expanded chart share one native terrain survey and a bounded
 // cache of finished maps. Player, reveal and navigation layers stay live.
@@ -102,6 +103,16 @@ function diveLayer(c,project,k,dpr,zoom,hit,pushBox,inkLabel,cursor) {
 export function mapOverlayViewport(width, height, left = 0, right = 0) {
   const x0 = Math.min(Math.max(0,left),width*0.48), x1 = Math.max(x0+1,width-Math.max(0,right));
   return { x:(x0+x1)/2, y:height/2, width:Math.max(1,x1-x0), height:Math.max(1,height) };
+}
+function bindChartPadHint(root) {
+  const hint = root.querySelector('.im-padhint');
+  if (!hint) return;
+  const sync = () => {
+    hint.hidden = !padActive();
+    if (!hint.hidden) hint.textContent = `L-stick pan · ${padGlyph('LT')}/${padGlyph('RT')} zoom · ▲/▼ choose stop · ${padGlyph('X')} pin/clear · ${padGlyph('Y')} players · ${padGlyph('A')} recentre · ${padGlyph('B')} close`;
+  };
+  onPadMode(sync);
+  sync();
 }
 export function createIslandMap({ world, layout, low, islands = null, paperSheet = null }) { // paperSheet() = the MAPS parchment chart (js/dock/treasureMap.js sheet())
   const waypoint = createBuildingWaypoint(); let revealPin = false;
@@ -521,7 +532,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       `<button class="im-x" aria-label="Close">✕</button></div><details class="im-building-key" open><summary aria-label="Toggle building key"><span class="im-key-toggle" aria-hidden="true">≡</span><span class="im-key-heading"><small>PLACES & LANDMARKS</small><strong>Places &amp; Routes</strong></span><span class="im-building-count"></span></summary><div class="im-pin-status"><span class="im-pin-label" role="status" aria-live="polite">Choose a place to pin it privately.</span><span class="im-chart-route" style="display:block;color:#f6daa4;font:12px/1.32 system-ui"></span><button type="button" class="im-pin-clear" disabled>Clear pin</button></div><div class="im-buildings" aria-label="Building key"></div></details><canvas tabindex="0" role="img" aria-label="Island chart. Arrow keys or drag to pan. Plus and minus or pinch to zoom. Home to recentre." aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"></canvas>` +
       '<details class="im-key"><summary class="im-legend-toggle">Legend</summary><span class="im-legend-item"><i style="background:#fff"></i>you </span><span class="im-legend-item"><i style="background:#ffcd77"></i>your ship </span><span class="im-legend-item"><i class="im-k-other" style="background:#0d0d10;box-shadow:0 0 0 2px #f5efe0,0 0 0 3px #161616"></i>other pirates </span><span class="im-legend-item"><i class="im-k-squad" style="background:#2fd866;box-shadow:0 0 0 2px #fff,0 0 0 3px #161616"></i>squad </span><span class="im-legend-item"><i class="im-k-crew" style="background:#2fd866;transform:rotate(45deg);border-radius:1px;box-shadow:0 0 0 1px #082412"></i>crew </span><span class="im-legend-item"><i style="background:#ffcd00"></i>Commodore </span><span class="im-legend-item"><i class="im-k-ai" style="background:#fa0d0d;box-shadow:0 0 0 1px #161616"></i>AI ships </span><span class="im-legend-item"><b style="color:#ff3b3b">✕</b> treasure </span><span class="im-legend-item"><i class="im-tr" style="background:#fa0d0d"></i>crimson trail </span><span class="im-legend-item"><i class="im-tr" style="background:#ffc93c"></i>doubloon trail </span><span class="im-legend-item"><i class="im-st"></i>steep (no way up) </span><span class="im-legend-item"><i style="background:rgba(94,178,246,.35);border:1.5px solid #14273f"></i>safe zone</span>' +
       (dives ? '<span class="im-legend-item"><i style="background:#073a40;box-shadow:0 0 0 1px #edc578"></i>scuba sites</span>' : '') +
-      (MAPZOOM_ON ? '<span class="im-padhint" hidden>L-stick pan · LT/RT zoom · D-pad choose stop · X pin/clear · Y players · A recentre · B close</span>' : '') + '</details>';
+      '</details>' + (MAPZOOM_ON ? '<span class="im-padhint" hidden></span>' : '');
     document.body.appendChild(el); fc = el.querySelector('canvas'); locEl = el.querySelector('#im-you-loc'); curEl = el.querySelector('#im-cur-loc');
     if (innerWidth <= 900) el.querySelector('.im-building-key').open = false;
     const legend = el.querySelector('.im-key');
@@ -553,7 +564,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
     el.querySelector('.im-x').addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); close(); });
     if (!MAPZOOM_ON) {
       el.addEventListener('pointerdown', (e) => { if(e.target.closest('.im-building-key')) return; e.preventDefault(); e.stopPropagation(); setTimeout(close, 0); });
-    } else wireZoom(el, fc);
+    } else { wireZoom(el, fc); bindChartPadHint(el); }
   }
   function updateBuildingKey() {
     const key = el?.querySelector('.im-buildings'); if (!key) return;
@@ -742,10 +753,7 @@ export function createIslandMap({ world, layout, low, islands = null, paperSheet
       else if (e.code === 'Minus' || e.code === 'NumpadSubtract' || e.key === '-') { e.preventDefault(); zoomAt(1 / 1.2); }
       else if (e.code === 'Digit0' || e.code === 'Numpad0' || (e.target === canvas && e.key === 'Home')) { e.preventDefault(); resetView(); }
     });
-    // show pad hints when a pad is connected
-    const hint = root.querySelector('.im-padhint');
-    if (hint) { const sync = () => { hint.hidden = !document.documentElement.classList.contains('pfp-padc'); }; sync();
-      new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); }
+
   }
   function frame() {
     if (!open) return; raf = requestAnimationFrame(frame); if (!done) bakeRows(40);

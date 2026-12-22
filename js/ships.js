@@ -469,6 +469,18 @@ export function setTagHidden(root, tag, hide) {
     if (hide && !S[tag]) { S[tag] = R.map(([a, c]) => I.slice(a, a + c)); for (const [a, c] of R) I.fill(I[a], a, a + c); A.needsUpdate = true; }   // zero-area triangles
     else if (!hide && S[tag]) { R.forEach(([a], k) => I.set(S[tag][k], a)); delete S[tag]; A.needsUpdate = true; } });
 }
+// Each flattened bucket belongs to this build only. The art/gradient and
+// material kits stay shared; only these buckets and their own skin clones retire.
+const flatShipMaterials = new WeakMap(), flatMaterialOwners = new WeakMap();
+function ownFlatShipMaterial(ship, material) {
+  let owned = flatShipMaterials.get(ship);
+  if (!owned) flatShipMaterials.set(ship, owned = new Set());
+  owned.add(material); flatMaterialOwners.set(material, owned);
+}
+export function inheritFlatShipMaterial(source, material) {
+  const owned = flatMaterialOwners.get(source);
+  if (owned) { owned.add(material); flatMaterialOwners.set(material, owned); }
+}
 class Parts {
   constructor() { this.by = new Map(); this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); }
   add(mat, geo, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1]) {
@@ -487,7 +499,7 @@ class Parts {
   // plain toon, glow), textures baked to their mean colour (the grain is sub-pixel on a phone). `keep` (base hull, mast: skins
   // look those up), sails, double-sided, transparent and emissive materials stay as they are. Adds the merged outlined
   // material to `outlined`. Same colours, far fewer draw calls.
-  flatten(outlined = new Set(), keep = new Set()) { // MEAN_RGB: module-level cache (below)
+  flatten(ship, outlined = new Set(), keep = new Set()) { // MEAN_RGB: module-level cache (below)
     const ok = (m) => !keep.has(m) && !m.transparent && m.side === THREE.FrontSide && !m.customProgramCacheKey?.().startsWith?.('sail') &&
       (m.isMeshToonMaterial ? !(m.emissive && m.emissive.getHex()) : m.isMeshBasicMaterial && !m.map);
     const G = { ol: [], toon: [], basic: [] }; let gm = null;
@@ -516,9 +528,9 @@ class Parts {
     // every merged list needs the same attributes: drop any stray ones, add missing uv
     const norm = (L) => L.forEach(g => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
       if (!g.attributes.normal) g.computeVertexNormals(); });
-    if (G.ol.length) { norm(G.ol); const m = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: gm }); m.name = 'flat-ol'; this.by.set(m, G.ol); outlined.add(m); }
-    if (G.toon.length) { norm(G.toon); const m = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: gm }); m.name = 'flat'; this.by.set(m, G.toon); }
-    if (G.basic.length) { norm(G.basic); const m = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }); m.name = 'flat-glow'; this.by.set(m, G.basic); }
+    if (G.ol.length) { norm(G.ol); const m = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: gm }); m.name = 'flat-ol'; ownFlatShipMaterial(ship, m); this.by.set(m, G.ol); outlined.add(m); }
+    if (G.toon.length) { norm(G.toon); const m = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: gm }); m.name = 'flat'; ownFlatShipMaterial(ship, m); this.by.set(m, G.toon); }
+    if (G.basic.length) { norm(G.basic); const m = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }); m.name = 'flat-glow'; ownFlatShipMaterial(ship, m); this.by.set(m, G.basic); }
     return this;
   }
   build(parent, outlined = new Set(), thickness = 0.05, shadows = false) {
@@ -1068,14 +1080,14 @@ export function* buildShipSteps(opts, work) {
 
   yield;
   { const ol = new Set([K.hull, K.cabin, K.mast, K.iron, K.gold, ...(ART ? [K.ironK] : [])]);
-    (ART && LITE ? parts.flatten(ol, new Set([K.hull, K.mast])) : parts).build(body, ol, boss ? 0.07 : 0.05, shadows); } // [Timothy v2] phone Low: merged // [Timothy] + kit barrels (kit wood / gold pieces skip the outline: tri budget)
+    (ART && LITE ? parts.flatten(ship, ol, new Set([K.hull, K.mast])) : parts).build(body, ol, boss ? 0.07 : 0.05, shadows); } // [Timothy v2] phone Low: merged // [Timothy] + kit barrels (kit wood / gold pieces skip the outline: tri budget)
 
   yield;
   // [Raul] PUMPFUN PIRATES crew: gunners at every gun + a few walkers in the waist (one draw call, LOD-culled)
   let hullDress = null, hullLegacy = null;
   if (ART) { // [Timothy v2] new upper works (hidden together with the base hull by shape-changing skins) + the old dressing for those skins
     const ol = new Set([K.upper, ...(LITE ? [] : [K.gold])]);
-    hullDress = new THREE.Group(); hullDress.name = 'hull-dress'; (LITE ? dress.flatten(ol, new Set([K.upper])) : dress).build(hullDress, ol, 0.05, shadows); body.add(hullDress);
+    hullDress = new THREE.Group(); hullDress.name = 'hull-dress'; (LITE ? dress.flatten(ship, ol, new Set([K.upper])) : dress).build(hullDress, ol, 0.05, shadows); body.add(hullDress);
     hullLegacy = new THREE.Group(); hullLegacy.name = 'hull-legacy'; legacy.build(hullLegacy, new Set([K.hull, K.cabin, K.mast, K.gold]), 0.05, shadows); hullLegacy.visible = false; body.add(hullLegacy);
   }
   yield;
@@ -1229,4 +1241,4 @@ export function flagMats(map) {
   return _flagMats.get(map);
 }
 // free a removed ship's GPU geometry (materials/textures are shared per scheme and kept)
-export function disposeShip(ship) { clearStandardShipPaint(ship); releaseShadowProxies(ship); ship.traverse(o => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); if (typeof o.userData.dispose === 'function') try { o.userData.dispose(); } catch {} }); unmarkLocalIn(ship); } // [shop-exit-crash] + its shadow proxies + its captain figure (js/pirates.js LIVE / local-gear lists held the whole old ship)
+export function disposeShip(ship) { clearStandardShipPaint(ship); releaseShadowProxies(ship); ship.traverse(o => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); if (typeof o.userData.dispose === 'function') try { o.userData.dispose(); } catch {} }); const owned = flatShipMaterials.get(ship); if (owned) { flatShipMaterials.delete(ship); for (const m of owned) { flatMaterialOwners.delete(m); m.dispose(); } owned.clear(); } unmarkLocalIn(ship); } // [shop-exit-crash] + its shadow proxies + its captain figure (js/pirates.js LIVE / local-gear lists held the whole old ship)

@@ -7,7 +7,7 @@
 // localStorage ('pfp_skins_v1') and survive game over / reloads. Gold itself stays per-run.
 // Art rules: only the official skull logo appears on sails / flags; brand gold #ffcd77, red #fa0d0d, dark #161616.
 import * as THREE from 'three';
-import { SCHEMES } from './ships.js';
+import { SCHEMES, inheritFlatShipMaterial } from './ships.js';
 
 export const SKINS = [
   { id: 'classic', name: 'CLASSIC', price: 0, blurb: 'Weathered flax sails and a carved timber stern.',
@@ -114,7 +114,7 @@ export function skinMaterialFx(skin) {
   return (m) => {
     if (!m || m.colorWrite === false) return m; // never touch the depth-only water lid
     if (cache.has(m)) return cache.get(m);
-    const n = m.clone(); n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey;
+    const n = m.clone(); inheritFlatShipMaterial(m, n); n.onBeforeCompile = m.onBeforeCompile; n.customProgramCacheKey = m.customProgramCacheKey;
     if (skin.matFx) { skin.matFx(n, m, THREE); cache.set(m, n); return n; } // [pvp skins] data-defined material look (js/pvpSkins.js)
     if (skin.fx === 'ghost') {
       if (m.side === THREE.BackSide && m.isMeshBasicMaterial) n.color.set(0x1aff7a); // toon outlines glow green

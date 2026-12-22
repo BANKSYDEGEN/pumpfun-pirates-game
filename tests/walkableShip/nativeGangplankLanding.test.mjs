@@ -22,7 +22,7 @@ const {createHarborDeckLookup}=await import('../../js/dock/world.js');
 const {parkedPose}=await import('../../js/dock/parkPose.js');
 const {boardReach}=await import('../../js/hullReach.js');
 const {deckSurfaces,mountDeckSurface}=await import('../../js/dock/deckWalk.js');
-const {makeBoarding,planShoreJump,shoreJumpContact,shoreBoardPose,rebaseShoreContact,shipRailJump,beginDryPlankDraw,dryPlankDraw}=await import('../../js/shipAccess.js');
+const {makeBoarding,planShoreJump,shoreJumpContact,shoreBoardPose,rebaseShoreContact,shipRailJump,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw}=await import('../../js/shipAccess.js');
 const {createShipSwimHull}=await import('../../js/dock/shipSwimHull.js');
 const dock=readFileSync(new URL('../../js/dock/index.js',import.meta.url),'utf8');
 const mount=new Function('THREE','mountDeckSurface','walker','crewLodOf','docking',
@@ -207,7 +207,7 @@ test(`${quality} ${skin}: jump off both planks without a dry touchdown camera or
     const worldFeet=new T.Vector3(W.x,W.y,W.z),land=J.crossed&&!W.body.air;
     const draw=land?worldFeet.clone():live();
     const floor=!J.crossed&&J.onDeck(W.x,W.z)?live(J.floor(W.x,W.z)).y:null;
-    if(apply)dryPlankDraw(draw,J,W,floor);
+    if(apply)plankExitDraw(draw,J,W,floor);
     if(Number.isFinite(floor))gaps.push(draw.y-floor);
     if(feet.length)max=Math.max(max,draw.y-feet.at(-1).y);
     feet.push(draw);
@@ -238,4 +238,25 @@ test(`${quality} ${skin}: jump off both planks without a dry touchdown camera or
   const [x,z]=[after[0],after[2]];
   assert.ok(Math.abs(deckAt(x,z)-fixed.feet.at(-1).y)<.01,'feet land on real authored berth elevation');
  }}finally{disposeShip(mesh);mesh.removeFromParent();}
+});
+
+test('only an airborne moored-plank exit over real water takes on the wet render fade',()=>{
+ const W={x:5,y:2,z:7,swim:false,body:{air:true,airT:.2,vy:-2.4}},J={drawWet:true,crossed:true};
+ const live=new T.Vector3(5.12,4.1,6.85),out=new T.Vector3(),deep={deckAt:()=>null,water:()=>.2};
+ assert.equal(beginWetPlankDraw({...J,crossed:false},W,deep,live),null);
+ assert.equal(beginWetPlankDraw({...J,drawWet:false},W,deep,live),null);
+ assert.equal(beginWetPlankDraw(J,W,{...deep,deckAt:()=>2.9},live),null);
+ assert.equal(beginWetPlankDraw(J,W,{...deep,water:()=>null},live),null);
+ assert.equal(beginWetPlankDraw(J,{...W,swim:true},deep,live),null);
+ J.draw=beginWetPlankDraw(J,W,deep,live);assert.ok(J.draw);
+ assert.ok(plankExitDraw(out,J,W));
+ assert.ok(out.distanceTo(live)<1e-9,'leave the last hull-drawn pose without a pop');
+ const w0={...W,body:{...W.body}};
+ W.body.airT+=J.draw.horizon*.5;
+ assert.ok(plankExitDraw(out,J,W));
+ assert.ok(Math.abs(out.y-(live.y+w0.y)/2)<1e-9,'ease the render offset only');
+ W.body.airT+=J.draw.horizon*.5+.001;
+ assert.ok(plankExitDraw(out,J,W));
+ assert.ok(out.distanceTo(new T.Vector3(w0.x,w0.y,w0.z))<1e-9,'reach the swimmer frame before splash');
+ assert.deepEqual([W.x,W.y,W.z,W.body.vy,W.body.air],[w0.x,w0.y,w0.z,w0.body.vy,w0.body.air],'no Walker state change');
 });

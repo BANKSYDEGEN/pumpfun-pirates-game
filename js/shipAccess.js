@@ -729,16 +729,32 @@ export function beginDryPlankDraw(J,W,live){
   if(!Number.isFinite(horizon)||horizon<.25)return null;
   return {horizon,x:live.x-W.x,y:live.y-W.y,z:live.z-W.z};
 }
-export function dryPlankDraw(out,J,W,liveFloor=null){
+// Short berth launches that actually clear the plank over water also leave
+// the render frame before contact. Keep ordinary jumps, at-sea departures,
+// swimmers and ladders out of this path. The sample just times the fade.
+export function beginWetPlankDraw(J,W,world,live){
+  if(!J?.drawWet||!J.crossed||!W.body.air||W.swim||Number.isFinite(world.deckAt(W.x,W.z)))return null;
+  const water=world.water(W.x,W.z);
+  if(!Number.isFinite(water))return null;
+  const vy=W.body.vy,g=32;
+  const disc=vy*vy+2*g*(W.y-water+.78);
+  if(disc<0)return null;
+  const horizon=Math.min(.40,.76*(vy+Math.sqrt(disc))/g);
+  if(!Number.isFinite(horizon)||horizon<.14)return null;
+  return {began:W.body.airT,horizon,x:live.x-W.x,y:live.y-W.y,z:live.z-W.z};
+}
+export function plankExitDraw(out,J,W,liveFloor=null){
   if(!J?.draw||!W.body.air)return false;
-  const {horizon,x,y,z}=J.draw;
-  const t=Math.min(1,Math.max(0,W.body.airT/horizon)),w=1-t*t*(3-2*t);
+  const {began=0,horizon,x,y,z}=J.draw;
+  const t=Math.min(1,Math.max(0,(W.body.airT-began)/horizon)),w=1-t*t*(3-2*t);
   out.set(W.x+x*w,W.y+y*w,W.z+z*w);
   // Don't sink into a visibly rising board during the last on-plank part of
   // the initial lift. Outside the plank no make-believe floor is introduced.
   if(Number.isFinite(liveFloor)&&!J.crossed)out.y=Math.max(out.y,liveFloor);
   return true;
 }
+// The preceding client build may still have its dock module cached.
+export const dryPlankDraw=plankExitDraw;
 
 // Intentional jumps may clear the real outside rail, but never ordinary
 // walking, doors, cabins, stairs, masts, or someone else's moving hull.
@@ -821,6 +837,7 @@ export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
       jumpHeight:Math.max(1.10,h0-launchY+.40,dry?.height??0),
       jumpPace:dry,
       drawDryY:plankLine?dry?.landingY:null,
+      drawWet:plankLine&&!D.atSea&&!dry,
       outside,
       floor(a,b){const [u,v]=S.local(a,b),hit=validDeck(u,v);return hit?F.y+hit.y*sy:launchY;},
       onDeck(a,b){const [u,v]=S.local(a,b);return !!validDeck(u,v);},

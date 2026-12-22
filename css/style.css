@@ -1568,7 +1568,7 @@ html.hud-hide #pv-dot, #pv-controls [hidden] {display:none!important}
 #isle-map .im-key { grid-column:1; grid-row:3; gap:7px 14px; padding:1px 4px; max-height:15vh; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; opacity:1; color:#b9c3c6; font:400 11px/1.4 system-ui,sans-serif; }
 #isle-map .im-legend-item { display:inline-flex; align-items:center; gap:7px; white-space:nowrap; }
 #isle-map .im-legend-item i { margin:0; flex-shrink:0; }
-#isle-map .im-padhint { margin:0; padding:3px 8px; border-color:var(--im-edge); font-size:10px; }
+#isle-map .im-padhint { grid-column:1; grid-row:4; min-width:0; width:max-content; max-width:100%; box-sizing:border-box; margin:0; padding:3px 8px; border-color:var(--im-edge); font:600 10px/1.35 system-ui,sans-serif; white-space:normal; overflow-wrap:anywhere; pointer-events:none; }
 /* Existing live social UI, restyled only while this page is open. Text stays opaque. */
 html.isle-map-open #soc-panel { top:calc(100px + var(--safe-t,0px)); right:calc(28px + var(--safe-r,0px)); bottom:calc(78px + var(--safe-b,0px)); width:236px; background:rgba(12,23,31,.82); border:1px solid rgba(217,184,120,.24); border-radius:16px; backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); box-shadow:0 12px 32px #0005; color:#eee6d6; font:500 12px/1.5 system-ui,sans-serif; overflow:hidden; }
 html.isle-map-open #soc-panel .sp-h { gap:8px; padding:15px 13px; border-color:rgba(217,184,120,.24); background:rgba(14,27,36,.6); color:#d9b878; font-size:10px; letter-spacing:.07em; }

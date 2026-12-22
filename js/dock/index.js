@@ -4,7 +4,7 @@ import {createStory} from "./storyMissions.js";
 import { paintStandReach } from './paintStand.js';
 import { parkedPose } from './parkPose.js';
 import {ladderGrab,ladderReach} from '../ladderMotion.js';
-import { makeBoarding,climb,shipRailJump,beginDryPlankDraw,dryPlankDraw,shoreJumpContact,shoreBoardPose,rebaseShoreContact,planShoreJump,ropeMouthReach,ropeContactHeld,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX } from '../shipAccess.js';
+import { makeBoarding,climb,shipRailJump,beginDryPlankDraw,beginWetPlankDraw,plankExitDraw,shoreJumpContact,shoreBoardPose,rebaseShoreContact,planShoreJump,ropeMouthReach,ropeContactHeld,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX } from '../shipAccess.js';
 import { applyShipCrewRoster, crewLodOf, createCrewRoomDisplay } from '../crew.js';
 import { crewGear } from '../crewLoadout.js';
 import { cleanRoster, changeRoster, rosterSeats } from '../shipCrewRoster.js';
@@ -2381,10 +2381,12 @@ export async function createDock(ctx) {
         return true;
       }
       const jump=D.dockJump;
+      if(jump?.drawWet&&jump.crossed&&W.body.air&&!jump.draw)
+        jump.draw=beginWetPlankDraw(jump,W,world,D.offset);
       if(jump?.draw&&W.body.air){
         const ground=!jump.crossed&&jump.onDeck(W.x,W.z)
           ?liveShipPoint(D,W.x,jump.floor(W.x,W.z),W.z).y:null;
-        dryPlankDraw(D.offset,jump,W,ground);
+        plankExitDraw(D.offset,jump,W,ground);
       }
       const rest=shipRest.state?.spot.cabinRest;
       if(rest){shipRest.apply();physicalCabinRest(D,rest);}
