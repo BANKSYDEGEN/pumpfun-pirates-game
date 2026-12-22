@@ -4,7 +4,8 @@ import { isKey } from './keybinds.js';
 // [Raul] ship upgrades — SHOP button (top HUD row) + shipwright overlay.
 // Tap SHOP (or press U / B) to pause and open the shop; close (or U / B / Esc) to resume.
 // In-game gold only. Nothing here touches a wallet, token, NFT or the leaderboard.
-import { UPGRADES, REPAIR, newRun, modeStats, applyStats, fmtStat, ROMAN, BASE_SHIP } from './upgrades.js';
+import { UPGRADES, REPAIR, newRun, modeStats, applyStats, ROMAN } from './upgrades.js';
+import { shipProgression } from './shipProgression.js';
 import { sortByPrice } from './shopCatalog.js'; // [v157] shops sorted by price
 import { applyBoosts, activeBoosts, setStatsSource } from './boosts.js'; // [Emerly] ITEM SKILL BOOSTS: worn gear adds a capped % after the upgrade tiers
 import { celebrateUpgrade } from './upgradeVisuals.js'; // [Raul] upgrade visuals
@@ -20,7 +21,7 @@ const PVP_HULL = { base: PVP_BASE_HP, mul: PVP_HULL_MUL, boost: true }, shipStat
 const repairCost = () => PVP() ? PVP_REPAIR_COST : REPAIR.cost; // [pvp]
 const SUB_UPG = () => PVP() ? 'Spend PvP Booty on your ship. Upgrades are kept after you sink (and saved if you chose a save).' : 'Spend looted Booty on your ship. Upgrades last this voyage only.';
 
-let ctx = null, run = newRun(), lastBuy = null, fromIsland = false; // [Timothy] fromIsland: opened from the island UPGRADE SHOP (BR) // [Raul] lastBuy replays the purchase moment on the ship when the shop closes
+let ctx = null, run = newRun(), lastBuy = null, fromIsland = false, selectedTrack='hull', progression=null; // [Timothy] fromIsland: opened from the island UPGRADE SHOP (BR) // [Raul] lastBuy replays the purchase moment on the ship when the shop closes
 const $ = (id) => document.getElementById(id);
 
 const CHEST_SVG = `<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true">
@@ -55,7 +56,16 @@ function buildDom() {
     <div id="shop-escort" class="shop-hp shop-escort" title="An allied ship that sails with you and fights until it sinks. Up to 5 at once."><span class="esc-ico" aria-hidden="true">⚓</span><span class="label">ESCORTS</span><span id="esc-count" class="esc-count">0/5</span>
       <button id="shop-hire" class="buy">HIRE ESCORT · ${formatGoldAmount(1500)} Booty</button></div>
     <div class="shop-tabs" role="tablist"><button id="tab-upg" class="shop-tab on" role="tab">UPGRADES</button><button id="tab-skins" class="shop-tab" role="tab">SKINS</button></div>
-    <div id="shop-grid" class="shop-grid"></div>
+    <div class="ship-plan" aria-label="Ship upgrade planner">
+      <div id="shop-progress" class="ship-plan-status" aria-live="polite"></div>
+      <div id="shop-grid" class="shop-grid"></div>
+      <section id="shop-details" class="ship-detail" aria-label="Selected upgrade">
+        <header><div class="ship-detail-label"></div><h2></h2><p class="ship-detail-tip"></p></header>
+        <div class="ship-metrics"></div>
+        <div class="ship-buy-row"><span class="ship-buy-status" id="shop-buy-readiness"></span><button id="shop-install" type="button" class="buy" aria-describedby="shop-buy-readiness"></button></div>
+        <details class="ship-roadmap"><summary>All tiers and costs</summary><div class="ship-tier-rows"></div><p class="ship-tier-total"></p></details>
+      </section>
+    </div>
     <div id="skin-grid" class="shop-grid skin-grid hidden"></div>
     <button id="shop-close" class="big">BACK TO BATTLE</button>
     <div class="shop-keys muted">U / B / Esc to close</div>
@@ -68,14 +78,17 @@ function buildDom() {
   $('shop-repair').onclick = repair;
   $('shop-hire').onclick = hire; // [escorts]
   const grid = $('shop-grid');
-  for (const u of UPGRADES) {
-    const c = document.createElement('div'); c.className = 'shop-card'; c.dataset.id = u.id; c.title = u.desc; // [Raul] upgrade buffs: desc as a hover hint
-    c.innerHTML = `<div class="sc-top"><span class="sc-ico txt">${u.icon}</span><span class="sc-name">${u.name}</span></div>
-      <div class="sc-pips">${u.tiers.map(() => '<i></i>').join('')}</div>
-      <div class="sc-stat"></div><button class="buy"></button>`;
-    c.querySelector('.buy').onclick = () => buy(u.id);
+  for (const id of ['hull','armor','cannons','reload','range','sails','rudder']) {
+    const u=UPGRADES.find(c=>c.id===id);
+    const c = document.createElement('button'); c.type='button';c.className = 'shop-card ship-track'; c.dataset.id = u.id;
+    c.setAttribute('aria-pressed','false');
+    c.innerHTML = `<div class="sc-top"><span class="sc-ico txt" aria-hidden="true">${u.icon}</span><span class="sc-name">${u.name}</span></div>
+      <div class="ship-track-level"></div><div class="sc-pips" aria-hidden="true">${u.tiers.map(() => '<i></i>').join('')}</div>
+      <div class="ship-track-next"></div>`;
+    c.onclick=()=>{selectedTrack=u.id;renderUpgradeDetail();};
     grid.appendChild(c);
   }
+  $('shop-install').onclick=()=>buy(selectedTrack);
   // [Raul] ship skins: permanent cosmetic unlocks bought with in-game gold
   $('tab-upg').onclick = () => setTab('upg'); $('tab-skins').onclick = () => setTab('skins');
   const sg = $('skin-grid');
@@ -134,22 +147,47 @@ function render() {
   const rb = $('shop-repair'); rb.disabled = p.hp >= p.maxHp || game.gold < repairCost();
   rb.textContent = p.hp >= p.maxHp ? 'HULL IS SOUND' : `REPAIR HULL +${repairHp()} HP · ${formatGoldAmount(repairCost())} Booty`;
   $('shop-escort').classList.toggle('pvp-hide', PVP()); $('tab-skins')?.classList.add('pvp-hide'); $('tab-skins')?.setAttribute('hidden', ''); document.querySelector('.shop-tabs')?.classList.add('waves-upg-only'); // [t1716u] Waves: upgrades only
-  const stats = shipStats(run);
-  for (const u of UPGRADES) {
-    const c = $('shop-grid').querySelector(`[data-id="${u.id}"]`), lv = run.levels[u.id];
-    c.querySelectorAll('.sc-pips i').forEach((el, i) => el.classList.toggle('on', i < lv));
-    const b = c.querySelector('.buy'), next = u.tiers[lv];
-    if (!next) { c.querySelector('.sc-stat').innerHTML = `<b>${fmtStat(u, stats[u.stat], stats.gunDmg)}</b>`; b.textContent = PVP() ? `MAX ${ROMAN[u.tiers.length - 1]}` : 'MAXED'; b.disabled = true; c.classList.add('max'); continue; } // [pvp] hard cap: MAX, more gold buys no power
-    c.classList.remove('max');
-    const ns = shipStats({ ...run, levels: { ...run.levels, [u.id]: lv + 1 } }); // [v93] next level with the same mode boosts
-    c.querySelector('.sc-stat').innerHTML = `${fmtStat(u, stats[u.stat], stats.gunDmg)} <span class="arrow">→</span> <b>${fmtStat(u, ns[u.stat], ns.gunDmg)}</b>`;
-    b.textContent = `${formatGoldAmount(costOf(next))} Booty`; b.disabled = game.gold < costOf(next);
+  progression=shipProgression(run,game.gold,{pvp:PVP(),statsOf:shipStats,costOf});
+  $('shop-progress').textContent=`${progression.installed} / ${progression.cap} tiers installed · ${progression.affordable} affordable now`;
+  for(const t of progression.tracks){
+    const c=$('shop-grid').querySelector(`[data-id="${t.id}"]`);
+    c.classList.toggle('max',t.next===null);
+    c.classList.toggle('can-buy',t.short===0);
+    c.querySelectorAll('.sc-pips i').forEach((el,i)=>el.classList.toggle('on',i<t.level));
+    c.querySelector('.ship-track-level').textContent=`${t.label} · ${t.owned} / ${ROMAN[t.cap-1]}`;
+    c.querySelector('.ship-track-next').textContent=t.next?`Next ${t.nextLabel} · ${formatGoldAmount(t.cost)} Booty`:'Track complete';
   }
-  // [v157] cheapest next level first; maxed upgrades last; ties keep the catalogue order
-  const g = $('shop-grid'), nx = (u) => { const t = u.tiers[run.levels[u.id]]; return t ? costOf(t) : Infinity; };
-  UPGRADES.map((u, i) => [u, i]).sort((a, b) => (nx(a[0]) - nx(b[0])) || (a[1] - b[1])).forEach(([u]) => g.appendChild(g.querySelector(`[data-id="${u.id}"]`)));
+  renderUpgradeDetail();
   renderEscorts();
   renderSkins();
+}
+function renderUpgradeDetail(){
+  if(!progression)return;
+  const t=progression.byId[selectedTrack], box=$('shop-details');
+  if(!t||!box)return;
+  for(const c of $('shop-grid').querySelectorAll('.ship-track'))c.setAttribute('aria-pressed',String(c.dataset.id===selectedTrack));
+  box.querySelector('h2').textContent=t.name;
+  box.querySelector('.ship-detail-label').textContent=t.next?`${t.label} · ${t.owned} → Tier ${t.nextLabel}`:`${t.label} · Tier ${t.owned} · Complete`;
+  box.querySelector('.ship-detail-tip').textContent=t.tip;
+  const metric=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};
+  box.querySelector('.ship-metrics').replaceChildren(...t.base.map((cur,i)=>{
+    const row=metric('div','ship-metric','');
+    row.append(metric('span','ship-metric-name',cur.name),metric('span','ship-metric-value',cur.value));
+    if(t.next)row.append(metric('span','ship-metric-arrow','→'),metric('b','ship-metric-next',t.next[i].value));
+    return row;
+  }));
+  const b=$('shop-install');b.disabled=t.short!==0;
+  b.textContent=t.next?`Install ${t.nextLabel} · ${formatGoldAmount(t.cost)} Booty`:'Fully upgraded';
+  $('shop-buy-readiness').textContent=!t.next?'This track is complete.':t.short?`Need ${formatGoldAmount(t.short)} more Booty`:'Ready to install the next tier';
+  const roadmap=box.querySelector('.ship-tier-rows');
+  roadmap.replaceChildren(...t.steps.map(step=>{
+    const row=metric('div',`ship-tier-row${step.level===t.level+1?' is-next':''}`,'');
+    const state=step.level<=t.level?'Installed':step.level===t.level+1?'Next':`Requires ${ROMAN[step.level-2]}`;
+    row.append(metric('b','ship-tier-number',step.label),metric('span','ship-tier-result',step.value),
+      metric('span','ship-tier-price',`${formatGoldAmount(step.cost)} Booty`),metric('small','ship-tier-lock',state));
+    return row;
+  }));
+  box.querySelector('.ship-tier-total').textContent=t.remaining?`${formatGoldAmount(t.remaining)} Booty to finish this track. Tiers install in order.`:'All tiers installed.';
 }
 // [escorts] HIRE ESCORT: 1500g, up to 5 afloat; they stay until sunk (rest of the run)
 function renderEscorts() {
@@ -175,7 +213,7 @@ function canAfford() {
 
 function buy(id) {
   const u = UPGRADES.find(x => x.id === id), lv = run.levels[id], t = u && u.tiers[lv];
-  if (!t || ctx.game.gold < costOf(t)) return;
+  if (!t || ctx.game.gold < costOf(t)) { if(ctx.game.state==='shop')render(); return; }
   const cost = costOf(t); ctx.game.gold -= cost; ctx.game.goldSpent = (ctx.game.goldSpent || 0) + cost; run.spent += cost;
   run.levels[id]++; setLoadout(run.levels);
   applyStats(ctx.getPlayer(), shipStats(run));
@@ -213,10 +251,12 @@ export function open(opts = {}) {
   if (PVP() && !opts.island) { islandPointer(); return false; }
   fromIsland = PVP() && !!opts.island;
   $('shop').classList.toggle('from-island', fromIsland);
+  $('shop-pointer')?.classList.remove('show');
+  selectedTrack=UPGRADES.find(u=>run.levels[u.id]<u.tiers.length)?.id||'hull';
   $('shop-close').textContent = fromIsland ? 'BACK TO THE ISLAND' : 'BACK TO BATTLE';
   ctx.game.state = 'shop';
   if (PVP()) setTab('upg'); else if (tab === 'upg') document.querySelector('#shop .shop-sub').textContent = SUB_UPG(); // [pvp]
-  render(); $('shop').classList.remove('hidden'); ctx.sfx?.shopOpen?.(); // [Raul] sound upgrades
+  render(); $('shop').classList.remove('hidden'); $('shop').querySelector('.shop-panel').scrollTop=0; ctx.sfx?.shopOpen?.(); // [Raul] sound upgrades
   refreshPreviews(); // [Raul] skin previews: idle-rendered, only builds missing ones
   ctx.prebuildShips?.(run.levels, ctx.game.gold); // [Raul] pre-compile next purchases so buying is instant
   return true;
@@ -246,7 +286,7 @@ export function resetShop() {
 // [pvp] load / read the upgrade levels (PvP keeps them across lives and saves them)
 export function setRunLevels(lv = {}) {
   for (const u of UPGRADES) run.levels[u.id] = Math.max(0, Math.min(u.tiers.length, Math.floor(lv[u.id] || 0)));
-  setLoadout(run.levels); if (ctx) { const p = ctx.getPlayer(); p.maxHp = 0; applyStats(p, shipStats(run)); p.hp = p.maxHp; ctx.rebuildShip?.(run.levels); }
+  setLoadout(run.levels); if (ctx) { const p = ctx.getPlayer(); p.maxHp = 0; applyStats(p, shipStats(run)); p.hp = p.maxHp; ctx.rebuildShip?.(run.levels); if(ctx.game.state==='shop')render(); }
 }
 export const getRunLevels = () => ({ ...run.levels });
 // [Emerly] boosts changed (gear equipped / bought, harbor <-> Battle Royale, the SWORD PIT): re-apply the stats, keep the hull's damage

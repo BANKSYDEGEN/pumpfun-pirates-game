@@ -231,3 +231,57 @@ html.pvp #btn-shop { display: none !important; }
 #shop button:focus-visible{outline:2px solid #f4d396;outline-offset:2px}
 @media (orientation:portrait){#shop .shop-panel{padding:12px}#shop .shop-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}}
 @media (orientation:landscape) and (max-height:520px){#shop .shop-panel{padding:9px}#shop .shop-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#shop .shop-card{padding:7px}#shop .shop-hp{padding:5px}#shop .shop-panel button.buy,#shop-close{min-height:36px}}
+
+/* Upgrade planner: stable track order, one explicit purchase and an optional
+   cost ladder. Scoped so stock skin, tutorial and escort styles stay intact. */
+#shop .shop-panel { width:min(860px,96vw); max-height:calc(100dvh - 18px); overflow:auto; }
+#shop .ship-plan { display:grid; grid-template-columns:minmax(210px,.82fr) minmax(300px,1.18fr); gap:8px 12px; margin:10px 0; text-align:left; }
+#shop .ship-plan-status { grid-column:1/-1; padding:7px 10px; color:#f7d88e; border:1px solid #6e5640; border-radius:8px; background:#182833; font:650 13px/1.35 system-ui,sans-serif; }
+#shop #shop-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; gap:7px; }
+#shop .ship-track { width:100%; min-height:71px; justify-content:center; overflow-wrap:anywhere; background:#172630; color:#f1e4ba; border-color:#665336; cursor:pointer; }
+#shop .ship-track[aria-pressed="true"] { border-color:#f6c970; background:#383022; box-shadow:inset 0 0 0 1px #ae814c; }
+#shop .ship-track:hover:not([aria-pressed="true"]) { background:#203541; border-color:#ad874b; }
+#shop .ship-track:focus-visible,#shop .ship-roadmap summary:focus-visible,#shop #shop-install:focus-visible { outline:2px solid #f5d690; outline-offset:2px; }
+#shop .ship-track .sc-name { font:750 13px/1.12 system-ui,sans-serif; }
+#shop .ship-track .sc-ico { font:13px/1 system-ui,sans-serif; }
+#shop .ship-track-level,#shop .ship-track-next { font:550 11px/1.3 system-ui,sans-serif; }
+#shop .ship-track-level { color:#d3c7ab; }
+#shop .ship-track.can-buy .ship-track-next { color:#f8d590; }
+#shop .ship-detail { min-width:0; min-height:0; padding:12px; border:1px solid #7a6039; border-radius:10px; background:#111d24; color:#f0e6ce; font:550 13px/1.35 system-ui,sans-serif; }
+#shop .ship-detail h2 { margin:2px 0 3px; color:#ffda8b; font:750 clamp(17px,2vw,25px)/1.13 system-ui,sans-serif; letter-spacing:.025em; }
+#shop .ship-detail-label { color:#f9d693; font-size:12px; }
+#shop .ship-detail-tip { margin:4px 0 9px;color:#e1d6bc; }
+#shop .ship-metrics { display:grid; }
+#shop .ship-metric { display:grid; grid-template-columns:minmax(80px,1fr) auto auto auto; gap:6px; align-items:center; padding:6px 0; border-bottom:1px solid #3e4a52; }
+#shop .ship-metric-arrow { color:#d49b4e; }
+#shop .ship-metric-next { color:#ffe5a8; }
+#shop .ship-buy-row { display:grid; gap:3px; margin:8px 0; }
+#shop .ship-buy-status { color:#ead29d; min-height:1.35em; }
+#shop #shop-install { min-height:39px; border:1px solid #e6bf6f; border-radius:8px; color:#15110d; background:linear-gradient(#f4d891,#d0a35c); box-shadow:none; font:760 13px/1.2 system-ui,sans-serif; }
+#shop #shop-install:disabled { border-color:#566069; background:#222d35; color:#cbc5b1; cursor:not-allowed; }
+#shop .ship-roadmap summary { color:#efd496; cursor:pointer; font-weight:700; padding:5px 0; }
+#shop .ship-tier-rows { display:grid; border-top:1px solid #5e523f; }
+#shop .ship-tier-row { display:grid; grid-template-columns:minmax(24px,.32fr) minmax(55px,.75fr) minmax(70px,1fr) minmax(62px,.8fr); gap:5px; align-items:center; padding:5px 4px; border-bottom:1px solid #34434e; }
+#shop .ship-tier-row.is-next { background:#393020; }
+#shop .ship-tier-lock { color:#e0cda4; font-size:11px; }
+#shop .ship-tier-total { margin:7px 0 0; color:#e0cda4; font-size:12px; }
+@media (max-width:570px) {
+  #shop .shop-panel { width:min(550px,97vw); }
+  #shop .ship-plan { grid-template-columns:1fr; gap:7px; }
+  #shop #shop-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  #shop .ship-track { min-height:60px; }
+  #shop #shop-install { min-height:44px; }
+}
+@media (orientation:landscape) and (max-height:520px) {
+  #shop .shop-panel { width:min(960px,100%); display:block; padding:9px 12px; }
+  #shop .ship-plan { margin:6px 0; grid-template-columns:minmax(200px,1fr) minmax(255px,1.2fr); }
+  #shop .ship-track { min-height:59px; }
+  #shop #shop-close { margin-top:0; }
+}
+@media (prefers-reduced-motion:reduce) {
+ #shop .ship-track.tierup,#shop .ship-track .sc-stamp { animation:none; }
+}
+@media (max-width:570px) {
+ #shop .shop-head { position:sticky; z-index:2; top:-2px; padding-bottom:5px; background:#101e27; }
+ #shop .shop-head h1 {font-size:25px;}
+}
