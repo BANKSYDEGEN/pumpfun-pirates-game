@@ -1546,6 +1546,14 @@ if (PVP_ENABLED) { $('btn-pvp').onclick = () => startPvp(); $('btn-spectate').on
   const faq = $('faq'), show = (on) => { faq.classList.toggle('hidden', !on); if (on) $('faq-close').focus(); else $('btn-faq').focus(); };
   $('btn-faq').onclick = () => show(true); $('faq-close').onclick = () => show(false);
   faq.addEventListener('click', e => { if (e.target === faq) show(false); });
+  faq.addEventListener('keydown', e => {
+    if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return;
+    const controls = [...faq.querySelectorAll('button:not(:disabled),a[href]')].filter(el=>el.getClientRects().length);
+    if (!controls.length) return;
+    const edge = e.shiftKey ? controls[0] : controls.at(-1);
+    if (document.activeElement !== edge) return;
+    e.preventDefault(); (e.shiftKey ? controls.at(-1) : controls[0]).focus({ preventScroll: true });
+  });
   addEventListener('keydown', e => { if (e.key === 'Escape' && !faq.classList.contains('hidden')) { e.stopImmediatePropagation(); show(false); } }, true);
 }
 // [daily] DAILY mode is hidden from the UI (no button, no board tab). The seeded-run code below stays dormant.

@@ -311,6 +311,12 @@ function renderPersonalAura(){
    :status==='unavailable'?'NFT check unavailable. Try Rescan Wallet from your profile.'
    :'Checking your linked wallet for a Pirate NFT…';
 }
+// A direct category change rebuilds its strip. Keep keyboard/touch focus
+// on that exact category, not a different card or purchase action.
+function renderCategory(row, field, key) {
+  render();
+  [...row.querySelectorAll('button')].find(b=>b.dataset[field]===key)?.focus({preventScroll:true});
+}
 function render() {
   shopResults = null;
   const V = VENDORS[view.vendor] || VENDORS.shop;
@@ -335,7 +341,7 @@ function render() {
   const tabName = (t) => t === 'muskupg' ? 'MUSKET UPGRADES' : t === 'wardrobe' ? 'CHANGING ROOM' : t === 'gear' && V.tabs.includes('wardrobe') ? (V.crew ? 'BUY CREW GEAR' : 'BUY GEAR') : t === 'upgrades' ? 'UPGRADES' : t === 'skins' ? 'SHIP SKINS' : V.crew ? 'CREW OUTFITS' : V.pets ? 'PETS' : t === 'swords' ? 'SWORDS' : t === 'muskets' ? 'MUSKETS' : t === 'shoes' ? 'SHOES & PANTS' : 'PIRATE GEAR';   // [V6 store] SHOES & PANTS tab (V.shoeSlots)
   const tabs = $('.ishop-tabs', root); tabs.hidden = tabList.length < 2 || (!V.alwaysTabs && !/[?&]shoptabs=1(&|$)/.test(location.search)); /* [v377] BANKSY t1983u: each store opens only its own counter, no tabs to the others (?shoptabs=1 = old tabs) */ tabs.setAttribute('aria-label', upg ? 'Ship shop' : 'Shop');
   tabs.innerHTML = tabList.map(t => `<button type="button" role="tab" data-tab="${t}" class="${t === view.tab ? 'on' : ''}" aria-selected="${t === view.tab}">${tabName(t)}</button>`).join('');
-  tabs.querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.tab === 'upgrades') return openUpgrades(); view.tab = b.dataset.tab; try { localStorage.setItem('pfp_shop_tab_' + view.vendor, view.tab); } catch {} if (TAB_SLOT[view.tab]) view.slot = TAB_SLOT[view.tab]; const ss = tabSlots(V, view.tab); if (ss.length && !ss.includes(view.slot)) view.slot = ss[0]; view.sel = null; render(); });
+  tabs.querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.tab === 'upgrades') return openUpgrades(); view.tab = b.dataset.tab; try { localStorage.setItem('pfp_shop_tab_' + view.vendor, view.tab); } catch {} if (TAB_SLOT[view.tab]) view.slot = TAB_SLOT[view.tab]; const ss = tabSlots(V, view.tab); if (ss.length && !ss.includes(view.slot)) view.slot = ss[0]; view.sel = null; renderCategory(tabs,'tab',view.tab); });
   const chips = $('.ishop-chips', root), sub = $('.ishop-subchips', root); root.classList.toggle('wardrobe', view.tab === 'wardrobe');
   const extra=collectionRows(state,view.vendor==='crew').map(r=>r.slot).filter(slot=>view.vendor==='crew'?slot==='crewtrim':view.vendor==='accessories'?slot==='trim':view.vendor==='clothes'?slot==='scuba':view.vendor==='wardrobe'?['trim','scuba','rod'].includes(slot):false);
   const slotList = [...new Set([...tabSlots(V, view.tab),...(['gear','wardrobe'].includes(view.tab)?extra:[])])], groups = view.vendor === 'accessories' ? accessoryChipsFor(slotList) : dressChipsFor(slotList);
@@ -349,12 +355,12 @@ function render() {
   chips.innerHTML = groups.map((g) => `<button type="button" role="tab" data-chip="${g.key}" data-slot="${g.slots.includes(view.slot) ? view.slot : g.slots[0]}" class="${activeGroup && g.key === activeGroup.key ? 'on' : ''}" aria-selected="${activeGroup?.key === g.key}">${labels[g.key] || g.label}</button>`).join('');
   { const on = chips.querySelector('button.on'); if (on && !chips.hidden) requestAnimationFrame(() => { const l = on.offsetLeft - chips.offsetLeft, w = on.offsetWidth; if (l < chips.scrollLeft || l + w > chips.scrollLeft + chips.clientWidth) chips.scrollLeft = Math.max(0, l - (chips.clientWidth - w) / 2); }); }   // [v6-store-clothes] phone: the picked chip (SHOES / PANTS) scrolled into view
   if (V.slots.includes('outfit') && (view.tab === 'wardrobe' || !V.tabs.includes('wardrobe'))) chips.insertAdjacentHTML('beforeend', '<button type="button" class="ishop-look" title="Body, skin tone, hair + eye colour (free)">👤 BODY · SKIN · HAIR · EYES</button>'); // [Timothy] captain look
-  chips.querySelectorAll('button[data-chip]').forEach(b => b.onclick = () => { const g = groups.find((x) => x.key === b.dataset.chip); view.slot = g.slots.includes(view.slot) ? view.slot : g.slots[0]; view.sel = null; render(); });
+  chips.querySelectorAll('button[data-chip]').forEach(b => b.onclick = () => { const g = groups.find((x) => x.key === b.dataset.chip); view.slot = g.slots.includes(view.slot) ? view.slot : g.slots[0]; view.sel = null; renderCategory(chips,'chip',g.key); });
   { const lb = $('.ishop-look', chips); if (lb) lb.onclick = () => openGearColorPicker({ kind: 'look', parent: root, onClose: () => { if (open) render(); } }); }
   const subSlots = activeGroup?.key === 'accessories' && activeGroup.slots.length > 1 ? activeGroup.slots : [];
   sub.hidden = !subSlots.length;
   sub.innerHTML = subSlots.map((s) => `<button type="button" role="tab" data-slot="${s}" class="${s === view.slot ? 'on' : ''}" aria-selected="${s === view.slot}">${ACCESSORY_SUBCHIP_LABELS[s] || s}</button>`).join('');
-  sub.querySelectorAll('button[data-slot]').forEach(b => b.onclick = () => { view.slot = b.dataset.slot; view.sel = null; render(); });
+  sub.querySelectorAll('button[data-slot]').forEach(b => b.onclick = () => { view.slot = b.dataset.slot; view.sel = null; renderCategory(sub,'slot',view.slot); });
   if (view.tab === 'muskupg') return renderMuskUpg(); // [Emerly musket-upgrades]
   const items = view.tab === 'wardrobe' ? itemsFor().filter(x => statusOf(x).owned) : itemsFor(); if (!items.some(x => x.key === view.sel)) view.sel = (items.find(x => statusOf(x).k === 'equipped') || items[0])?.key;
   const grid = $('.ishop-grid', root), currentKey = [view.vendor,view.tab,view.slot].join(':');

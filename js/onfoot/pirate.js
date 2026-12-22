@@ -72,7 +72,7 @@ function scheduleScubaBuild(){if(scubaBuildScheduled)return;scubaBuildScheduled=
 function queueScubaBuild(fn){return new Promise((resolve,reject)=>{scubaBuildQueue.push(()=>{try{resolve(fn());}catch(e){reject(e);}});scheduleScubaBuild();});}
 
 // returns { object, update(dt, speed, state), dispose, height }
-export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline = !low, gear = null, local = false, bodyFromGear = local, deferredGear = null } = {}) {
+export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline = !low, gear = null, local = false, bodyFromGear = local, deferredGear = null, worldLitWardrobe = false } = {}) {
   // Raul's GLB path goes here (load once, clone per pirate, drive its idle / walk / run clips); placeholder below meanwhile
   const g = geos(look, low), m = mat(), root = new THREE.Group(); root.name = 'pirate';
   const hips = new THREE.Group(); hips.position.y = 0.78; root.add(hips);
@@ -89,7 +89,7 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   function prepare() {
     if (fig || disposed) return;
     fig = pirateFigure({ look, low, height: PIRATE_STANDING_HEIGHT, gear: deferredGear ? deferredGear() : gear,
-      local, bodyFromGear, onReady: (p) => {
+      local, bodyFromGear, worldLitWardrobe, onReady: (p) => {
         scuba?.dispose();scuba=null;scubaFailed=false;costume?.dispose();
         v4 = p; hips.visible = false;
         p.footMotion = makeFootMotion(p);

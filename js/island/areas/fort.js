@@ -599,6 +599,18 @@ export default {
     h.addDeck({id:'fort_battery_pass',x:(w.x0+w.x1)/2,z:F.z,hw:(w.x1-w.x0)/2,hl:(w.z1-w.z0)/2,y:WT,minLayer:WT-.57});
     h.addBox(w.x1-.10,F.z,.22,w.z1-w.z0-1.15,0,{y0:WT,y1:WT+1.03});
     h.addDeck({id:'fort_grand_stair',exactContact:true,treadOverhang:.0045,x:(G.x0+G.x1)/2,z:(G.z0+G.z1)/2,hw:(G.z1-G.z0)/2,hl:(G.x1-G.x0)/2,yaw:Math.PI/2,y:F.y,ya:F.y,yb:WT,prof:Array.from({length:G.n},(_,i)=>grandTop(i))});
+    // Fit collision to the existing sloped handrails. Short height bands
+    // leave the lower courtyard and both open mouths on their own layers.
+    {
+      const x0=G.x0+.25,x1=G.x1-.23,run=x1-x0,n=12;
+      const e0=F.y+1.04,e1=WT+.86;
+      for(const z of [G.z0-.07,G.z1+.07])for(let i=0;i<n;i++){
+        const t=i/n,u=(i+1)/n;
+        h.addBox(x0+run*(t+u)*.5,z,run/n,.16,0,{
+          y0:e0+(e1-e0)*t-.86,y1:e0+(e1-e0)*u+.06
+        });
+      }
+    }
     // Keep wall caps, the ascent, and its layered gallery.
     const K = F.keep, kw = K.wall, kt = F.y + K.h;
     const rectDeck = (id,a,b,c,d,y,minLayer) => h.addDeck({ id, x:(a+b)/2, z:(c+d)/2, hw:(b-a)/2, hl:(d-c)/2, yaw:0, y, minLayer });

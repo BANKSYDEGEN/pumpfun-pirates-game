@@ -553,6 +553,8 @@ html.ios-pwa #status-plate::after {
 .faq.hidden { display: none; }
 .faq-card { position: relative; box-sizing: border-box; width: min(520px, 100%); max-height: calc(100% - 8px); overflow-y: auto; padding: 18px 22px 16px; border-radius: 18px; background: rgba(22,22,22,0.96); border: 2px solid var(--gold); color: #fff; font-family: 'Just Another Hand', cursive; letter-spacing: 0.03em; text-align: left; }
 .faq-card h3 { margin: 10px 34px 2px 0; font-size: 28px; font-weight: normal; color: var(--gold); line-height: 1; }
+#faq #faq-close { position: sticky; top: 0; right: auto; float: right; width: 44px; height: 44px; z-index: 1; margin: -5px -4px 0 4px; }
+#faq #faq-close:focus-visible { outline: 2px solid var(--action-focus); outline-offset: -3px; }
 .faq-card h3:first-of-type { margin-top: 0; }
 .faq-card p { margin: 0 0 6px; font-size: 22px; line-height: 1.05; }
 .faq-x { position: absolute; top: 8px; right: 10px; width: 32px; height: 32px; border-radius: 50%; border: none; background: var(--red, #e10600); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
