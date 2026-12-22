@@ -641,16 +641,17 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function cycleStance() { return setStance(inWater() ? (me.stance===Z_PIT?0:Z_PIT) : nextStance(me.stance)); }
   // keys 1 / 2 / 3 + X + Tab (bubble phase: the emote wheel's capture handler owns 1..8 while it is open)
   addEventListener('keydown', (e) => {
-    if (!STANCES_ON || !me.onFoot || !walker.active || e.repeat) return;
+    if (!STANCES_ON || !me.onFoot || !walker.active || e.repeat || e.defaultPrevented) return;
     if (anyModalOpen?.()) return;
-    const tg = e.target?.tagName; if (tg === 'INPUT' || tg === 'TEXTAREA' || e.target?.isContentEditable) return;
+    const tg = e.target?.tagName; if (tg === 'INPUT' || tg === 'TEXTAREA' || e.target?.isContentEditable || e.target?.closest?.('[role="textbox"]')) return;
     // ignore when a modal / map / shop is up
-    if (document.documentElement.classList.contains('isle-map-open')) return;
+    if (document.documentElement.classList.contains('isle-map-open') ||
+        document.documentElement.classList.contains('pfp-chat-open') ||
+        document.documentElement.classList.contains('pfp-tedit')) return;
     const shop = document.getElementById('shop'); if (shop && shop.style.display !== 'none' && !shop.hidden && shop.offsetParent) return;
     const ew = document.getElementById('emote-wheel'); if (ew && !ew.classList.contains('hidden') && ew.style.display !== 'none' && ew.offsetParent) return;
     // [v339] Tab = PvP menu only (js/pvp.js isKey('menu')); Q = switch weapon on foot (unless a secondary Q prompt is up — dock capture owns that)
     if (isKey('weapon', e.code)) {
-      if (document.querySelector('#dk-acts button:not([hidden]) kbd') && [...document.querySelectorAll('#dk-acts button:not([hidden])')].some(b => /\bQ\b/.test(b.textContent || ''))) return; // actB KeyQ prompt wins
       e.preventDefault(); e.stopPropagation(); cycleStance(); return;
     }
     const k = stanceForKey(e.code); if (k !== null) { setStance(k); e.preventDefault(); return; }

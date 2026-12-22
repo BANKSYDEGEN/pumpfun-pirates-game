@@ -1,0 +1,75 @@
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const read = path => readFileSync(new URL('../js/' + path, import.meta.url), 'utf8');
+const dockSource = read('dock/index.js');
+const battleSource = read('onfoot/battle.js');
+const dockKey = dockSource.slice(dockSource.indexOf('const onKeyDown = (e) => {') + 'const onKeyDown = '.length, dockSource.indexOf('\n  const onKeyUp')).trim().replace(/;$/, '');
+const stanceKeys = battleSource.slice(battleSource.indexOf("  addEventListener('keydown', (e) => {\n    if (!STANCES_ON"), battleSource.indexOf('  let msgT = 0;'));
+const make = (src, globals) => new Function(...Object.keys(globals), src)(...Object.values(globals));
+
+function fixture({slots=['board','skin',null,'fish'],hidden=-1,modal=false,chat=false,map=false,deck=false,weapon='KeyQ'}={}) {
+  const counts={board:0,skin:0,dive:0,fish:0,helm:0,stance:0,close:0};
+  const el = (hidden=false) => ({hidden,getClientRects:()=>hidden?[]:[{}]});
+  const buttons = [0,1,2,3].map(i=>el(i===hidden));
+  const picker = {isOpen:false,close(){counts.close++;this.isOpen=false;}};
+  const data = {
+    board:['E','board',()=>counts.board++],
+    skin:['Q','dockSkin',()=>{counts.skin++;picker.isOpen=true;}],
+    dive:['Q','swimUnder',()=>counts.dive++],
+    fish:['F','portableFish',()=>counts.fish++],
+  };
+  const [actA,actB,actC,actD] = slots.map(k=>data[k]&&({key:data[k][0],tag:data[k][1],fn:data[k][2]}));
+  const doc={getElementById:()=>null,querySelector:()=>null,documentElement:{classList:{contains:n=>n==='pfp-chat-open'&&chat}}};
+  const context = {
+    tavern:null,story:null,on:true,casinoUi:null,treasure:{isOpen:false},ADM:{frozen:false},window:{},document:doc,
+    squadHall:null,houses:null,inventory:null,imap:{isOpen:map},isKey:(act,key)=>act==='weapon'&&key===weapon,
+    game:{state:'playing'},anyModalOpen:()=>modal,skinPick:picker,sharkPunchPrompt:()=>null,
+    portableRod:{label:()=>slots.includes('fish'),press:()=>counts.fish++},portableContext:()=>true,deckWalk:deck,
+    leaveDeckScope:()=>false,stopDeckWalk:()=>counts.helm++,canoe:null,shipHull:null,onFoot:true,zip:null,
+    actA,actB,actC,actD,buttons,getComputedStyle:()=>({visibility:'visible'}),press:a=>a?.fn(),
+    crouchInput:{keyDown:()=>false},walker:{active:true,onKey:()=>false},
+  };
+  const dock=make('return ('+dockKey+')',context);
+  const battle=make('let fn; const addEventListener=(_type,listener)=>fn=listener;'+stanceKeys+'\nreturn fn;',{
+    ...context,STANCES_ON:true,me:{onFoot:true},cycleStance:()=>counts.stance++,stanceForKey:()=>null,
+  });
+  const emit=(code,target={tagName:'BODY'},repeat=false)=>{
+    const event={code,target,repeat,stopped:false,defaultPrevented:false,
+      stopImmediatePropagation(){this.stopped=true;},stopPropagation(){this.stopped=true;},preventDefault(){this.defaultPrevented=true;}};
+    dock(event);
+    if (!event.stopped) battle(event);
+    return event;
+  };
+  return {emit,counts,picker};
+}
+
+test('visible berth prompt consumes Q before weapon even with other prompts and holds only open once',()=>{
+  for(let i=0;i<4;i++){
+    const slots=[null,null,null,null];slots[i]='skin';slots[(i+1)%4]='board';slots[(i+2)%4]='fish';
+    const {emit,counts,picker}=fixture({slots});
+    assert.equal(emit('KeyQ').stopped,true);
+    assert.equal(picker.isOpen,true);
+    emit('KeyQ',undefined,true);
+    assert.equal(counts.skin,1); assert.equal(counts.stance,0); assert.equal(counts.close,0);
+    emit('KeyQ'); assert.equal(counts.close,1); assert.equal(picker.isOpen,false);
+    emit('KeyF'); assert.equal(counts.fish,1);
+  }
+});
+test('hidden prompts do not take Q; normal weapons respect their actual binding',()=>{
+  const hidden=fixture({hidden:1}); hidden.emit('KeyQ');assert.equal(hidden.counts.skin,0);assert.equal(hidden.counts.stance,1);
+  const remapped=fixture({slots:['board',null,null,null],weapon:'KeyV'});
+  remapped.emit('KeyQ'); assert.equal(remapped.counts.stance,0);
+  remapped.emit('KeyV'); assert.equal(remapped.counts.stance,1);
+});
+test('typing is not a skin or weapon shortcut, including textarea and generic textbox',()=>{
+  for(const target of [{tagName:'INPUT'},{tagName:'TEXTAREA'},{isContentEditable:true},{closest:s=>s==='[role="textbox"]'?{}:null}]){
+    const {emit,counts}=fixture();assert.equal(emit('KeyQ',target).defaultPrevented,false);assert.equal(counts.skin,0);assert.equal(counts.stance,0);
+  }
+  for(const blockers of [{modal:true},{chat:true}]) { const {emit,counts}=fixture(blockers);emit('KeyQ');assert.equal(counts.skin,0);assert.equal(counts.stance,0); }
+});
+test('dive and return to helm retain Q precedence; fishing still uses F',()=>{
+  const dive=fixture({slots:['board','dive',null,'fish']});dive.emit('KeyQ');dive.emit('KeyF');assert.equal(dive.counts.dive,1);assert.equal(dive.counts.fish,1);assert.equal(dive.counts.stance,0);
+  const deck=fixture({deck:true});deck.emit('KeyQ');assert.equal(deck.counts.helm,1);assert.equal(deck.counts.skin,0);assert.equal(deck.counts.stance,0);
+});

@@ -1185,6 +1185,23 @@ export async function createDock(ctx) {
     }
     let used = false;
     if (skinPick.isOpen) { if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyQ')) skinPick.close(); e.stopImmediatePropagation(); e.preventDefault(); return; } // [dock-skin] no walking while the shipyard panel is up
+    if (e.code === 'KeyQ') {
+      const target = e.target;
+      if (target?.tagName === 'TEXTAREA' || target?.isContentEditable || target?.closest?.('[role="textbox"]') ||
+          document.documentElement.classList.contains('pfp-chat-open') || anyModalOpen()) return;
+      // Action identity is independent of slot, key glyph, HUD text and weapon bindings.
+      // Claim the key before the walker and on-foot stance listeners can see it.
+      if (onFoot && !deckWalk) {
+        const choices = [actA, actB, actC, actD];
+        const slot = choices.findIndex(a => a?.tag === 'dockSkin' && a.key === 'Q' && !a.disabled && a.fn);
+        if (slot >= 0 && !buttons[slot].hidden && buttons[slot].getClientRects().length &&
+            getComputedStyle(buttons[slot]).visibility === 'visible') {
+          e.stopImmediatePropagation(); e.preventDefault();
+          if (!e.repeat) press(choices[slot]);
+          return;
+        }
+      }
+    }
     if((e.code==='KeyF'||e.code==='KeyR')&&sharkPunchPrompt()){if(!e.repeat)defendShark();e.preventDefault();e.stopImmediatePropagation();return;}
     if(e.code==='KeyF'&&portableRod?.label()&&portableContext()){if(!e.repeat)portableRod.press();e.preventDefault();e.stopImmediatePropagation();return;}
     const inCanoe = canoe?.mode === 'canoe'; // [v314] in the canoe the big ship never hears these keys
@@ -1200,8 +1217,8 @@ export async function createDock(ctx) {
       return;
     }
     if (e.code === 'KeyV' && onFoot && zip?.riding) { if (!e.repeat) zip.reverse?.(); used = true; } else // [pad-parity] zipline TURN BACK = V (S / Down still work); Q stays the weapon switch
-    if (e.code === 'KeyQ' && actD?.key === 'Q') { if (!e.repeat) press(actD); used = true; } else
-    if (e.code === 'KeyQ' && (onFoot || inCanoe || inHull) && actB?.key === 'Q') { if (!e.repeat) press(actB); used = true; } else
+    if (e.code === 'KeyQ' && actD?.key === 'Q' && actD.tag !== 'dockSkin') { if (!e.repeat) press(actD); used = true; } else
+    if (e.code === 'KeyQ' && (onFoot || inCanoe || inHull) && actB?.key === 'Q' && actB.tag !== 'dockSkin') { if (!e.repeat) press(actB); used = true; } else
     if (e.code === 'KeyE') { if (!e.repeat && actA && actA.key === 'E') { press(actA); used = true; } else if (onFoot || inCanoe || inHull) used = true; }
     else if (e.code === 'KeyH' && !e.repeat && ((actC && actC.key === 'H') || (!onFoot && !inCanoe && (docking.mode === 'docked' || (docking.mode === 'sea' && P()?.anchor))))) { if (actC?.key === 'H') press(actC); else enterHull(); used = true; }
     else if ((e.code === 'KeyW' || e.code === 'ArrowUp') && !onFoot && !inCanoe && !inHull && docking.mode === 'docked') { setSail(); used = true; }
@@ -1328,7 +1345,7 @@ export async function createDock(ctx) {
       // [board-anywhere] BANKSY t1722u "make it so they can board their ship anywhere around it": the berth's step-ashore spot, OR within
       // BOARD_REACH.hull m of your moored hull (js/hullReach.js oriented box: bow, stern, port, starboard), on the pier or swimming beside it
       if (!houses?.inHouse && b && docking.mode === 'docked' && boardReach(W, b, s)) { const wet = !!W.swim; best = { label: 'BOARD SHIP', fn: () => { skinPick.close(); canoe?.clearAll?.(s); boardLocal(wet); } };
-        if (!wet) skinAct = { label: 'CHANGE SKIN', key: 'Q', fn: () => (skinPick.isOpen ? skinPick.close() : skinPick.open()) }; }
+        if (!wet) skinAct = { label: 'CHANGE SKIN', key: 'Q', tag: 'dockSkin', fn: () => (skinPick.isOpen ? skinPick.close() : skinPick.open()) }; }
       if (FLAG_DAILY) { try { const h = ctx.pvp?.()?.holder; globalThis.__pfpFlagDailyHolder = h ? { on: !!h.on, claimed: !!h.claimed, checked: !!h.checked } : null; } catch { globalThis.__pfpFlagDailyHolder = null; } } // [castle-flag-daily] fort.label reads this
       const free=walker.freeSwim, diveActs=mm?.diveActions?.(), swimming=free.prompts();
       showFreeSwim(free.active&&free.depth>1.65,free.depth);

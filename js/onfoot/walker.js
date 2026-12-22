@@ -73,7 +73,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   const onKey = (e, down) => {
     if (!w.active || e.target?.tagName === 'INPUT') return false;
     if (isKey('jump', e.code)) { if (down && !e.repeat) w.jumpQ = true; w.keys[e.code] = down; e.preventDefault?.(); return true; }
-    if (MOVE_KEYS.has(e.code) || isKey('sprint', e.code) || ['KeyQ', 'Space', 'KeyC'].includes(e.code)) { w.keys[e.code] = down; e.preventDefault?.(); return true; }
+    if (MOVE_KEYS.has(e.code) || isKey('sprint', e.code) || ['Space', 'KeyC'].includes(e.code)) { w.keys[e.code] = down; e.preventDefault?.(); return true; }
     return false;
   };
   // ---- pointer look (canvas) + pinch ----
