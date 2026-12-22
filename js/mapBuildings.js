@@ -77,7 +77,7 @@ export function mapBuildings(FM, interactions = []) {
   if (COTTAGES_ON) for (const c of COTTAGES) add('cottage_'+c.id,c.kind.toUpperCase()+' COTTAGE','camp',[rectangle(c.x,c.z,...COL_SIZES[c.kind],c.ry)],[c.x,c.z]);
   const [mx,mz]=MAG_COLLIDERS[0].box;
   add('powder_magazine','CANNON HEADLAND · POWDER MAGAZINE','fort',[rectangle(mx,mz,MAG.w,MAG.d,MAG.a).map(town)],town([mx,mz]));
-  for(const s of STATIONS)if(FM.FOOT_POIS?.some(p=>p.id===s.id)){
+  for(const s of STATIONS)if(FM.CO?.COAST_ON||FM.FOOT_POIS?.some(p=>p.id===s.id)){
     add(s.id,s.name.toUpperCase(),s.icon,[rectangle(s.x,s.z,s.w,s.d)],[s.x+s.entry[0],s.z+s.entry[1]]);
   }
   for(const l of FM.LIGHTHOUSES||[]){
@@ -86,19 +86,43 @@ export function mapBuildings(FM, interactions = []) {
     add(l.id,name,'fort',[ring(l.x,l.z,l.opts.baseR || (l.opts.height || 18)*0.16+0.2)],
         site?[l.x+site.entry[0],l.z+site.entry[1]]:[l.x,l.z]);
   }
-  // The keeper's cottage is built alongside the primary lighthouse in foot.buildInland.
-  const l = FM.LIGHTHOUSES?.find(l=>l.id==='lighthouse');
-  if(l) add('keeper_cottage',"LIGHTHOUSE KEEPER'S COTTAGE",'camp',[rectangle(l.x+11,l.z+6,6,5,-1.2)],[l.x+11,l.z+6]);
+  // The main beacon now opens onto a stone forecourt.
   return out;
 }
 
 // Same screen-space path on fit, zoomed, and rotating maps. Never inflate the world footprint to fit a badge.
 export function drawBuildingFootprints(ctx, buildings, project, {theme={}, dpr=1}={}) {
   ctx.save(); ctx.lineJoin='round'; ctx.lineWidth= Math.max(0.8,dpr);
-  ctx.fillStyle=theme.badge==='line'?'#244c73':theme.badge==='paper'?'#ae8d61':'#b68357';
-  ctx.strokeStyle=theme.badge==='line'?'#d3e8ff':'#35271e';
+  ctx.fillStyle=theme.badge==='night'?'#51658e':theme.badge==='gold'?'#a05c17':theme.badge==='line'?'#244c73':theme.badge==='paper'?'#ae8d61':'#b68357';
+  ctx.strokeStyle=theme.badge==='night'?'#f7d28b':theme.badge==='gold'?'#ffe09a':theme.badge==='line'?'#d3e8ff':'#35271e';
   for(const b of buildings) for(const polygon of b.polygons) {
-    ctx.beginPath(); polygon.forEach(([x,z],i)=>{const [a,c]=project(x,z); i?ctx.lineTo(a,c):ctx.moveTo(a,c);}); ctx.closePath(); ctx.fill(); ctx.stroke();
+    const pts=polygon.map(([x,z])=>project(x,z));
+    const trace=ps=>{ctx.beginPath();ps.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();};
+    trace(pts);ctx.fill();ctx.stroke();
+    if(!b.id||!pts.length)continue;
+    const [a,c,d,e]=pts;
+    if(!e)continue;
+    const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+    const tone=theme.badge,sky=tone==='line'?'#a5ecff':tone==='night'?'#b0d7ff':tone==='gold'?'#f4c655':'#f8d3a1';
+    if(b.id==='coliseum'){
+      const [cx,cy]=project(b.x,b.z);
+      ctx.save();
+      for(const f of [.88,.72,.59]){
+        trace(pts.map(([x,y])=>[cx+(x-cx)*f,cy+(y-cy)*f]));
+        if(f===.59){ctx.fillStyle=sky;ctx.fill();}
+        ctx.globalAlpha=.74;ctx.lineWidth=.85*dpr;ctx.stroke();
+      }ctx.restore();
+    }
+    if(pts.length!==4||Math.min(dist(a,c),dist(c,d))<5*dpr||b.id==='castle'||b.id==='musket_range')continue;
+    const [A,B,C,D]=dist(a,c)>dist(c,d)?[a,c,d,e]:[c,d,e,a];
+    const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+    const m=lerp(A,D,.5),n=lerp(B,C,.5),u=lerp(m,n,.18),v=lerp(m,n,.82);
+    ctx.save();ctx.fillStyle=sky;ctx.globalAlpha=.46;trace([A,B,v,u]);ctx.fill();
+    ctx.fillStyle='#301d1a';ctx.globalAlpha=.25;trace([C,D,u,v]);ctx.fill();
+    ctx.globalAlpha=.72;ctx.lineWidth=.85*dpr;
+    ctx.beginPath();
+    for(const [a,b] of [[A,u],[D,u],[u,v],[B,v],[C,v]]){ctx.moveTo(...a);ctx.lineTo(...b);}ctx.stroke();
+    ctx.restore();
   }
   ctx.restore();
 }

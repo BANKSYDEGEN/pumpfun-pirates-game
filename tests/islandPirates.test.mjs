@@ -131,20 +131,21 @@ test('real Pilly patrol initiates a fight on sight with no shot or sword input',
     assert(warnings.some(s=>s.includes('TAKING AIM')));c.clear();
   }finally{if(old===undefined)delete globalThis.document;else globalThis.document=old;}
 });
-test('actual runtime streams and releases models, pauses to talk and cancels stale prompts',()=>{
+test('runtime streams and releases pirates, moves near the player and has no chat entry point',()=>{
   const layout={footToHarbor:coast.toHarbor,harborToFoot:coast.fromHarbor};
   const world={ground:()=>1,blocked:()=>false,water:()=>null,root:new T.Group()};
-  let ms=0,disposed=0,speaker=null,shown=0;
+  let ms=0,disposed=0;
   const [x,z]=coast.toHarbor(-5,-95),p={x,z,y:1,alive:true};
-  const npc=createIslandPirates({world,layout,low:true,actor:()=>p,canTalk:()=>true,story:()=>null,
-    weather:()=>({}),scope:()=>'t',hurt:()=>{},say:()=>{},now:()=>ms,
+  const npc=createIslandPirates({world,layout,low:true,actor:()=>p,weather:()=>({}),
+    scope:()=>'t',hurt:()=>{},say:()=>{},now:()=>ms,
     makeFigure:()=>{const f=new T.Group();f.userData.dispose=()=>disposed++;return f;},
-    makeDialog:({onClose,book})=>({open:false,show(id,ref){book();speaker=ref;shown++;this.id=id;this.ref=ref;this.open=true;},close(){if(this.open)onClose(speaker);this.open=false;}})});
-  npc.tick(.05,true);assert.equal(npc.fights.actors.size,1);assert(!npc.prompt());
-  const a=npc.sites[0].a;a.dressed=true;npc.tick(.05,true);const hold=a.x;
-  const action=npc.prompt();assert.match(action.label,/FLINT/);action.fn();assert(a.talking);
-  npc.tick(.05,true);assert.equal(a.x,hold);npc.close();assert(!a.talking);
-  p.x+=15;action.fn();assert.equal(shown,1);ms=400;p.x+=150;npc.tick(.05,true);assert.equal(disposed,1);
+    makeDialog:()=>{throw Error('Generic conversation must not be constructed');}});
+  npc.tick(.05,true);assert.equal(npc.fights.actors.size,1);
+  const a=npc.sites[0].a;a.dressed=true;
+  const hold=[a.x,a.z];npc.tick(.05,true);
+  assert.notDeepEqual([a.x,a.z],hold);assert(a.fig.visible);
+  assert.equal(npc.prompt,undefined);assert.equal(npc.open,undefined);
+  ms=400;p.x+=165;npc.tick(.05,true);assert.equal(disposed,1);
   npc.dispose();assert.equal(world.root.children.length,0);
   assert.deepEqual(routePose(2,10101),routePose(2,10101));
 });

@@ -11,12 +11,15 @@ import { SAIL, SAIL_ALL } from './canoe.js';
 //   - reveal(): the drop moment: a scroll unrolls with this chart on it, gold light rays, sparkles, fanfare (audio.js
 //     sfx.treasureMap). It never takes input from the game (pointer-events: none except the scroll / VIEW MAP).
 // Everything is in the FOOT frame (north = -z up, like js/islandMap.js); the spots + you come in harbor coords (toF converts).
-import { mapLandmarks, mapDocks } from '../mapLandmarks.js'; // [minimap-themes] the chart's new landmarks (fort, battery, battle areas, shops, D2 ruins, docks)
-import { SHOP_ICONS, drawShopIcon } from '../mapIcons.js';
-import { GEO_LABELS, ISLAND_STREETS, streetLabelPose } from '../islandGeography.js'; // [map-streets]
-const B = { x0: -940, x1: 700, z0: -820, z1: 780 }; // the on-foot grid (same box as js/islandMap.js)
+import * as THREE from 'three';
+import { THEMES, SHOP_ICONS, drawShopIcon } from '../mapIcons.js';
+import { mapBuildings, drawBuildingFootprints } from '../mapBuildings.js';
+import { drawPublicCartography } from '../mapCartography.js';
+import { atlasPlan } from '../mapSurvey.js';
+import { mapDocks, mapLandmarks } from '../mapLandmarks.js';
+import { newSurvey, sampleSurvey, drawPlan, paintRows, drawAtlasPlaces, CHART_BOUNDS as B } from '../mapAtlas.js';
+import { GEO_LABELS, ISLAND_STREETS, streetLabelPose } from '../islandGeography.js';
 const INK = '#3b2410', INK_S = 'rgba(59,36,16,', RED = '#b5150d';
-const LABELS = { skullpeak: 'SKULL PEAK', falls: 'WATERFALL', gallows: 'GALLOWS VALLEY', bridge: "HANGMAN'S BRIDGE", lighthouse: 'LIGHTHOUSE', sandbar_lh: 'SANDBAR LIGHT', southstar_lh: 'SOUTHSTAR LIGHT', crimson_lh: 'CRIMSON LIGHT', cove: "SMUGGLERS' COVE", gate: 'TOWN GATE' };
 const FONT = "'Just Another Hand', cursive";
 const hash2 = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 // North is -Z; these are straight-line bearings, not terrain/pathfinding.
@@ -115,12 +118,22 @@ export function createTreasureMap({ FM, toF, decks = [], spots = null, low = fal
   let SH = null; // { cv, x0, z0, k, w, h }
   let SHI = null; // expanded Island Map only; the HUD radar keeps its original sheet/range
   let SHB = null; // [minimap-fix] the BARE chart (no ink labels / shop badges): the TREASURE MAP radar draws its own icons, the names cluttered the small disc
-  function sheet(bare = false) {
-    { const C = bare === 'island' ? SHI : bare ? SHB : SH; if (C && C.rev === (FM.TERRAIN?.rev || 0)) return C; } // [minimap-themes] build-mode edits re-ink the chart (next time it's shown)
-    const t0 = performance.now(), S = 5, nx = Math.floor((B.x1 - B.x0) / S) + 1, nz = Math.floor((B.z1 - B.z0) / S) + 1, G = new Float32Array(nx * nz);
-    let lx0 = 1e9, lx1 = -1e9, lz0 = 1e9, lz1 = -1e9;
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = B.x0 + i * S, z = B.z0 + j * S, h = FM.H(x, z); G[j * nx + i] = h;
-      if (h > 0.3) { if (x < lx0) lx0 = x; if (x > lx1) lx1 = x; if (z < lz0) lz0 = z; if (z > lz1) lz1 = z; } }
+  let survey=null,plan=null,buildings=null,lastKey='';
+  function sheet(bare=false) {
+    const key=[FM.TERRAIN?.rev||0,FM.FOOT_POIS?.length,FM.LIGHTHOUSES?.length,FM.LOTS_MAP?.length,decks.length].join('/');
+    if(key!==lastKey){
+      SH=SHI=SHB=null;survey=null;lastKey=key;
+    }
+    const cached=bare==='island'?SHI:bare?SHB:SH;
+    if(cached)return cached;
+    const t0=performance.now();
+    if(!survey){
+      buildings=mapBuildings(FM,FM.INTERACT||[]);
+      plan=atlasPlan(FM,{...layout,decks,harborToFoot:toF},spots,{},buildings);
+      survey=sampleSurvey(newSurvey(B,FM.TERRAIN?.G||4),FM,new THREE.Color());
+    }
+    const {heights:G,w:nx,h:nz,step:S}=survey;
+    let {x0:lx0,x1:lx1,z0:lz0,z1:lz1}=Number.isFinite(survey.x0)?survey:B;
     for (const d of decks) { const [fx, fz] = toF(d.x, d.z); lx0 = Math.min(lx0, fx - 30); lx1 = Math.max(lx1, fx + 30); lz0 = Math.min(lz0, fz - 30); lz1 = Math.max(lz1, fz + 30); }
     const pad = 70; let x0 = Math.max(B.x0, lx0 - pad), x1 = Math.min(B.x1, lx1 + pad), z0 = Math.max(B.z0, lz0 - pad - 40), z1 = Math.min(B.z1, lz1 + pad);
     if (bare === 'island' && SAIL_ALL) {
@@ -129,22 +142,22 @@ export function createTreasureMap({ FM, toF, decks = [], spots = null, low = fal
     }
     const LONG = low ? 1150 : 1700, k = LONG / Math.max(x1 - x0, z1 - z0), w = Math.round((x1 - x0) * k), h = Math.round((z1 - z0) * k);
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
-    const P = (x, z) => [(x - x0) * k, (z - z0) * k], u = k / 1.0; // px per metre
+    const P = (x, z) => [(x - x0) * k, (z - z0) * k]; // px per metre
     const lw = (px) => px * LONG / 1700; // line widths scale with the sheet
     const wob = (x, z, a) => [(hash2(x * 0.05, z * 0.05) - 0.5) * a, (hash2(z * 0.05 + 7, x * 0.05) - 0.5) * a]; // hand wobble, continuous in world space
     // parchment
     g.fillStyle = '#ead6a4'; g.fillRect(0, 0, w, h);
     { const r = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.hypot(w, h) * 0.55); r.addColorStop(0, 'rgba(255,246,214,0.35)'); r.addColorStop(1, 'rgba(255,246,214,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); }
     g.fillStyle = 'rgba(64,118,122,0.16)'; g.fillRect(0, 0, w, h); // sea wash
-    // land: one pixel per grid cell, coloured by height, scaled up smooth (the ink coastline covers the soft edge)
-    { const lm = document.createElement('canvas'); lm.width = nx; lm.height = nz; const lg = lm.getContext('2d'), im = lg.createImageData(nx, nz), d = im.data;
-      for (let q = 0; q < nx * nz; q++) {
-        const hh=G[q], o=q*4, j=Math.floor(q/nx);
-        const wet=FM.mapFreshWaterAt?.(B.x0+(q-j*nx)*S,B.z0+j*S);
-        if(wet){ d[o]=wet===1?106:119; d[o+1]=154; d[o+2]=153; d[o+3]=255; continue; }
-        if(hh<=0.3)continue; const f=Math.min(1,hh/110);
-        d[o] = 236 - 40 * f; d[o + 1] = 214 - 48 * f; d[o + 2] = 160 - 50 * f; d[o + 3] = 255; }
-      lg.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(lm, (B.x0 - x0) * k - S * k / 2, (B.z0 - z0) * k - S * k / 2, nx * S * k, nz * S * k); }
+    // The shared survey supplies HANGMAN'S BRIDGE and the elevated crossing.
+    // Paint only the authored terrain rectangle. The parchment extends past
+    // this rectangle to the full sailing disc when requested by the M map.
+    const lm=document.createElement('canvas');
+    lm.width=Math.round((B.x1-B.x0)*k);lm.height=Math.round((B.z1-B.z0)*k);
+    const lg=lm.getContext('2d'),im=lg.createImageData(lm.width,lm.height);
+    paintRows(im,survey,'treasure');lg.putImageData(im,0,0);
+    g.drawImage(lm,...P(B.x0,B.z0),(B.x1-B.x0)*k,(B.z1-B.z0)*k);
+    lm.width=lm.height=1;
     // marching squares -> segments (world), drawn with a hand wobble
     function contour(L, width, color, dash, wobA = 2.2) {
       g.beginPath();
@@ -162,64 +175,33 @@ export function createTreasureMap({ FM, toF, decks = [], spots = null, low = fal
     // offshore ripple lines (classic chart hachure), faint hill contours
     [[-1.6, 1.5, 0.55], [-4.5, 1.2, 0.4], [-9, 1.0, 0.28], [-15, 0.9, 0.18]].forEach(([L, wd, a], n) => contour(L, lw(wd), `rgba(40,70,74,${a})`, n > 1 ? [lw(9), lw(6)] : null, 3));
     for (const L of [14, 32, 55, 82, 115]) contour(L, lw(0.9), INK_S + '0.28)', null, 1.6);
-    // lagoon + river
-    const MP = FM.MAP_PATHS ? FM.MAP_PATHS() : null;
-    const poly = (pts, width, color, dash) => { if (!pts || pts.length < 2) return; g.setLineDash(dash || []); g.lineWidth = width; g.strokeStyle = color; g.lineJoin = 'round'; g.lineCap = 'round'; g.beginPath();
-      pts.forEach((p, i) => { const [a, b] = P(p[0], p[1]); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); g.setLineDash([]); };
-    if (!FM.mapFreshWaterAt && MP?.river) { poly(MP.river, lw(5), 'rgba(70,128,138,0.6)'); poly(MP.river, lw(1.2), INK_S + '0.7)'); }
-    // coastline: a heavy ink line + a thin second pass (hand inked)
-    contour(0.3, lw(3.2), INK, null, 2.4); contour(0.3, lw(1), INK_S + '0.5)', null, 5);
-    // forests (the real tree spots, one glyph per 15 m cell) + palms
-    const sp = spots; const cell = new Set(), glyphs = [];
-    for (const [list, kind, C] of [[sp?.trees, 0, 15], [sp?.palms, 1, 20]]) for (const t of list || []) { const key = kind + ':' + Math.floor(t[0] / C) + ':' + Math.floor(t[2] / C); if (cell.has(key)) continue; cell.add(key); glyphs.push([t[0], t[2], kind]); }
-    glyphs.sort((a, b) => a[1] - b[1]);
-    const tr = Math.max(2.2, 4.2 * k);
-    for (const [x, z, kind] of glyphs) { const [a, b] = P(x, z);
-      if (kind === 0) { g.fillStyle = 'rgba(92,110,52,0.75)'; g.strokeStyle = INK_S + '0.8)'; g.lineWidth = lw(0.9); g.beginPath(); g.arc(a, b - tr * 0.4, tr, 0, 7); g.fill(); g.stroke(); g.beginPath(); g.moveTo(a, b + tr * 0.55); g.lineTo(a, b + tr * 1.15); g.stroke(); }
-      else { g.strokeStyle = INK_S + '0.75)'; g.lineWidth = lw(1); g.beginPath(); g.moveTo(a, b + tr); g.quadraticCurveTo(a + tr * 0.2, b, a, b - tr * 0.6); for (const s of [-1, 1]) { g.moveTo(a, b - tr * 0.6); g.quadraticCurveTo(a + s * tr * 0.6, b - tr * 1.1, a + s * tr, b - tr * 0.3); } g.stroke(); } }
-    // peaks: local highs above 45 m on a 30 m grid, drawn as inked mountains
-    { const pk = []; for (let z = z0; z < z1; z += 30) for (let x = x0; x < x1; x += 30) { const hh = FM.H(x, z); if (hh < 45) continue; let top = true;
-        for (const [dx, dz] of [[30, 0], [-30, 0], [0, 30], [0, -30], [21, 21], [-21, -21], [21, -21], [-21, 21]]) if (FM.H(x + dx, z + dz) > hh) { top = false; break; } if (top || hh > 80) pk.push([x, z, hh]); }
-      pk.sort((a, b) => a[1] - b[1]);
-      for (const [x, z, hh] of pk) { const [a, b] = P(x, z), s = Math.max(7, (10 + hh * 0.12) * k * 1.4);
-        g.fillStyle = 'rgba(214,186,128,0.95)'; g.strokeStyle = INK; g.lineWidth = lw(1.4); g.beginPath(); g.moveTo(a - s, b + s * 0.45); g.lineTo(a - s * 0.1, b - s * 0.75); g.lineTo(a + s, b + s * 0.45); g.fill(); g.stroke();
-        g.lineWidth = lw(0.8); g.beginPath(); for (let i = 1; i <= 3; i++) { const f = i / 4; g.moveTo(a - s * 0.1 + f * s * 0.55, b - s * 0.75 + f * s * 1.2); g.lineTo(a - s * 0.1 + f * s * 0.55 - s * 0.18, b - s * 0.75 + f * s * 1.2); } g.stroke(); } }
-    // town: roofs, street, piers + boardwalk
-    if (MP?.street) { poly(MP.street, lw(5), INK_S + '0.55)'); poly(MP.street, lw(3), 'rgba(236,220,180,0.9)'); }
-    for (const o of !bare && FM.MAP_BOXES ? FM.MAP_BOXES() : []) { if (o.hx * o.hz < 3) continue; const [a, b] = P(o.x, o.z); g.save(); g.translate(a, b); g.rotate(-Math.atan2(o.s, o.c));
-      g.fillStyle = 'rgba(150,72,40,0.85)'; g.strokeStyle = INK; g.lineWidth = lw(0.8); const W2 = Math.max(1.2, o.hx * k), H2 = Math.max(1.2, o.hz * k); g.fillRect(-W2, -H2, 2 * W2, 2 * H2); g.strokeRect(-W2, -H2, 2 * W2, 2 * H2); g.restore(); }
-    for (const dk of decks) { const [fx, fz] = toF(dk.x, dk.z), [a, b] = P(fx, fz); g.save(); g.translate(a, b); g.rotate(-(dk.yaw || 0));
-      g.fillStyle = '#b07a46'; g.strokeStyle = INK; g.lineWidth = lw(1.1); g.fillRect(-dk.hw * k, -dk.hl * k, 2 * dk.hw * k, 2 * dk.hl * k); g.strokeRect(-dk.hw * k, -dk.hl * k, 2 * dk.hw * k, 2 * dk.hl * k); g.restore(); }
-    // trails + bridge
-    // [minimap-themes] the red / yellow loop is a paved road now (cobbles + kerbs): inked double line, the trail colour between
-    if (MP) { for (const [pts, col] of [...(MP.ASegments || [MP.A]).map(p=>[p,'rgba(160,32,18,0.85)']), [MP.B, 'rgba(176,120,18,0.9)']]) { poly(pts, lw(5.2), INK_S + '0.8)'); poly(pts, lw(3.4), 'rgba(226,206,160,0.95)'); poly(pts, lw(1.4), col, [lw(7), lw(4)]); }
-      for (const r of MP.ramps || []) poly(r, lw(3), INK_S + '0.6)');
-      for (const a of MP.areas || []) { poly(a.pts, lw(a.pave ? 4.4 : 2.6), INK_S + (a.pave ? '0.8)' : '0.6)')); if (a.pave) poly(a.pts, lw(2.6), 'rgba(226,206,160,0.95)'); else poly(a.pts, lw(1.2), 'rgba(236,220,180,0.9)', [lw(4), lw(3)]); } }
-    const BR = FM.BRIDGE; if (BR && BR.L) { poly([[BR.ax, BR.az], [BR.bx, BR.bz]], lw(4), INK); poly([[BR.ax, BR.az], [BR.bx, BR.bz]], lw(1.6), '#c48a50'); }
-    // labels
-    const label = (txt, x, z, size, color = INK, align = 'center', rot = 0) => { if (bare) return; const [a, b] = P(x, z); g.save(); g.translate(a, b); g.rotate(rot); g.font = `${Math.round(lw(size))}px ${FONT}`; g.textAlign = align; g.textBaseline = 'middle';
-      g.lineWidth = lw(size) * 0.16; g.strokeStyle = 'rgba(240,224,182,0.85)'; g.strokeText(txt, 0, 0); g.fillStyle = color; g.fillText(txt, 0, 0); g.restore(); };
-    // [map-streets] clean cartographic labels only (no landmark icons). Shop/dock badges stay compact.
-    if (!bare) {
-      for (const p of FM.FOOT_POIS || []) {
-        if (!/lighthouse|_lh$/.test(p.id)) continue; // lights keep a tiny tower mark; peaks/bridges/coves = typography only
-        const t = LABELS[p.id]; if (!t) continue; const [a, b] = P(p.x, p.z);
-        g.fillStyle = '#f3e3b5'; g.strokeStyle = INK; g.lineWidth = lw(1.3); g.beginPath(); g.moveTo(a - lw(4), b + lw(6)); g.lineTo(a - lw(2.4), b - lw(7)); g.lineTo(a + lw(2.4), b - lw(7)); g.lineTo(a + lw(4), b + lw(6)); g.closePath(); g.fill(); g.stroke();
-        g.fillStyle = 'rgba(255,190,60,.9)'; g.beginPath(); g.arc(a, b - lw(9), lw(2.6), 0, 7); g.fill(); label(t, p.x + 14 / k * lw(1), p.z, 34, INK, 'left');
+    contour(.3,lw(2.4),INK,null,1.4);contour(.3,lw(.9),INK_S+'0.52)',null,4);
+    g.save();g.scale(k,k);g.translate(-x0,-z0);drawPlan(g,plan,'treasure',k,{survey});g.restore();
+    if(!bare){
+      drawPublicCartography(g,plan.publicMap,plan.flow,P,{theme:THEMES.treasure,scale:k,dpr:lw(1)});
+      drawBuildingFootprints(g,buildings,P,{theme:THEMES.treasure,dpr:lw(1)});
+      const boxes=[[w*.22,0,w*.78,lw(166)],[0,h*.69,w*.24,h],[w-lw(208),h-lw(108),w,h]];
+      const {hits}=drawAtlasPlaces(g,plan.places,P,'treasure',{k,dpr:lw(1),mode:'sheet',boxes,width:w,height:h});
+      const label=(name,x,z,size)=>{
+        const [a,b]=P(x,z);g.font='bold '+Math.round(lw(size))+'px Georgia,serif';
+        const r=(g.measureText(name)?.width||lw(size)*name.length*.62)/2+lw(4),t=lw(size)*.71;
+        const box=[a-r,b-t,a+r,b+t];if(hits(box)||box[0]<20||box[1]<20||box[2]>w-20||box[3]>h-20)return;
+        boxes.push(box);g.textAlign='center';g.textBaseline='middle';g.strokeStyle='#fae3ad';
+        g.lineWidth=lw(4);g.strokeText(name,a,b);g.fillStyle=INK;g.fillText(name,a,b);
+      };
+      for(const q of GEO_LABELS.filter(t=>['skull_peak','gills_lagoon','merchant_plaza','temple_jungle','armory_hill','coral_swim','gallows_ridge'].includes(t.id)))
+        label(q.name,q.x,q.z,17);
+      for(const st of ISLAND_STREETS.filter(s=>s.primary)){
+        const p=streetLabelPose(st);label(st.name,p.x,p.z,15);
       }
-      for (const gl of GEO_LABELS) label(gl.name, gl.x, gl.z, Math.round((gl.size || 12) * 2.6), gl.id === 'harbor_quay' || gl.id === 'merchant_plaza' ? '#5a1a0c' : INK);
-      for (const st of ISLAND_STREETS.filter(q => q.primary && (q.id === 'crimson_trail' || q.id === 'doubloon_trail' || q.id === 'market_row' || q.id === 'boardwalk' || q.id === 'lantern_lane' || q.id === 'gunpowder_row'))) {
-        const pose = streetLabelPose(st); label(st.name, pose.x, pose.z, 28, st.color || INK, 'center', pose.ang - Math.PI / 2);
+      for(const q of [...mapLandmarks(FM),...(layout?mapDocks(layout):[])]){
+        const ic=SHOP_ICONS[q.icon];if(q.geo||!ic||plan.places.some(t=>t.id===q.id))continue;
+        const [x,z]=P(q.x,q.z),r=lw(10),box=[x-r,z-r,x+r,z+r];
+        if(!hits(box)){boxes.push(box);drawShopIcon(g,ic,x,z,r,'paper');}
       }
-      { const L = [...mapLandmarks(FM).filter(l => !l.geo), ...(layout ? mapDocks(layout) : [])];
-        const sq = (FM.INTERACT || []).find(q => q.id === 'squadhall'); if (sq) L.push({ id: 'squadhall', icon: 'squadhall', label: 'SQUAD HALL', x: sq.x, z: sq.z });
-        for (const l of L) { const ic = SHOP_ICONS[l.icon]; if (!ic) continue; const [a, b] = P(l.x, l.z), r = lw(13);
-          drawShopIcon(g, ic, a, b, r, 'paper'); } }
-      { const near = decks.filter(d=>!d.remote).map(d => toF(d.x, d.z)); if (near.length) { const cx = near.reduce((s, p) => s + p[0], 0) / near.length, cz = near.reduce((s, p) => s + p[1], 0) / near.length;
-          label('HARBOR QUAY', cx - 40, cz + 120, 40, 'rgba(30,62,66,.9)', 'center', -Math.PI / 2); } }
     }
     // compass rose (top-left corner of the sea) + title cartouche + scale bar
-    { const R = Math.min(w, h) * 0.08, cx = R * 1.7, cy = h - R * 2.0; g.save(); g.translate(cx, cy);
+    if(!bare){const R=Math.min(w,h)*.077,cx=R*1.7,cy=h-R*2.0;g.save();g.translate(cx,cy);
       g.strokeStyle = INK; g.lineWidth = lw(1); g.beginPath(); g.arc(0, 0, R * 1.08, 0, 7); g.stroke(); g.beginPath(); g.arc(0, 0, R * 0.98, 0, 7); g.stroke();
       for (let i = 0; i < 16; i++) { g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.sin(i * Math.PI / 8) * R * 1.08, -Math.cos(i * Math.PI / 8) * R * 1.08); g.strokeStyle = INK_S + '0.35)'; g.stroke(); }
       const star = (n, r0, r1, rot, fa, fb) => { for (let i = 0; i < n; i++) { const a = rot + i * Math.PI * 2 / n, a1 = a - Math.PI / n, a2 = a + Math.PI / n;
@@ -233,7 +215,7 @@ export function createTreasureMap({ FM, toF, decks = [], spots = null, low = fal
       g.lineWidth = lw(0.8); g.strokeRect(-tw / 2 + lw(6), -th / 2 + lw(6), tw - lw(12), th - lw(12));
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#8e2a14'; g.font = `${Math.round(th * 0.62)}px ${FONT}`; g.fillText('PUMPFUN PIRATES', 0, -th * 0.08);
       g.fillStyle = INK; g.font = `${Math.round(th * 0.3)}px ${FONT}`; g.fillText('~ chart of the isle & harbor · X marks the spot ~', 0, th * 0.32); g.restore(); }
-    { const L = 100 * k, bx = w - L - lw(60), by = h - lw(56); g.fillStyle = INK; g.strokeStyle = INK; g.lineWidth = lw(1.2);
+    if(!bare){ const L = 100 * k, bx = w - L - lw(60), by = h - lw(56); g.fillStyle = INK; g.strokeStyle = INK; g.lineWidth = lw(1.2);
       for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#f0dfb0' : INK; g.fillRect(bx + i * L / 4, by, L / 4, lw(6)); } g.strokeRect(bx, by, L, lw(6));
       g.fillStyle = INK; g.font = `${Math.round(lw(30))}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText('100 m', bx + L / 2, by - lw(3)); }
     // age: speckle, stains, folds, burnt torn edge

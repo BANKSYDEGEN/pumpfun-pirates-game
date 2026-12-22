@@ -4,17 +4,14 @@ import { setBodyLook } from '../pirateGear.js';
 import { arm, rig, eul } from '../onfoot/swimPose.js';
 import { swordGeo } from '../onfoot/swords.js';
 import { pointInPoly } from '../island/safeZones.js';
-import { skyPhase } from '../skyCycle.js';
-import { FREEBOOTERS, PEOPLE, journal } from './people.js';
+import { FREEBOOTERS, journal } from './people.js';
 import { createEncounter, DUEL } from './encounter.js';
-import { createConversation } from './talk.js';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-const person=(id,x,z,y,ref)=>({id,x,z,y,ref});
 
 const wrap=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 
-// Both clients start from the same clock position. Fights, talking and
+// Both clients start from the same clock position. Fights and
 // collision corrections stay local, like the game's land Pilly encounters.
 export function routePose(i,ms){
   const len=Math.hypot(FREEBOOTERS[i].start[0]-FREEBOOTERS[i].end[0],FREEBOOTERS[i].start[1]-FREEBOOTERS[i].end[1]);
@@ -49,12 +46,12 @@ function attachBlade(a,p,fig,material){
   },8);
 }
 
-export function createIslandPirates({world,layout,low,actor,canTalk,story,hurt,say,call,scope,weather,
-  now=Date.now,makeFigure=pirateFigure,makeDialog=createConversation}){
+export function createIslandPirates({world,layout,low,actor,hurt,say,scope,weather,
+  now=Date.now,makeFigure=pirateFigure}){
   const root=new T.Group();root.name='freebooters';root.userData.live=true;world.root.add(root);
   const material=new T.MeshLambertMaterial({vertexColors:true});
   const safe=(x,z)=>pointInPoly(...layout.harborToFoot(x,z));
-  let stormActive=null,lastLife=null,log=null,owner='',speech=null,lastHitAt=-Infinity,available=false,nextScan=0;
+  let stormActive=null,lastLife=null,log=null,owner='',lastHitAt=-Infinity,nextScan=0;
   function book(){
     const k='pfp.npc.1.'+scope();
     if(!log||owner!==k){
@@ -64,9 +61,7 @@ export function createIslandPirates({world,layout,low,actor,canTalk,story,hurt,s
     return log;
   }
   function remember(id,ev){
-    const m=book().record(id,ev);
-    if(ev==='attack')speech?.close();
-    return m;
+    return book().record(id,ev);
   }
   const fights=createEncounter({world,safe,player:actor,hurt,remember,
     notice(a,kind){
@@ -129,49 +124,6 @@ export function createIslandPirates({world,layout,low,actor,canTalk,story,hurt,s
     f.userData.v4?.play(a.moving?(a.anger?'run':'walk'):'idle',{fade:.12});
     f.userData.disposition=a.down?'down':a.anger?'hostile':'neutral';
   }
-  function find(id){
-    if(!available)return null;
-    const free=sites.find(s=>s.def.id===id)?.a;
-    if(free?.ready&&!free.anger)return person(id,free.x,free.z,free.y,free);
-    const r=world.harborLife?.residents.find(a=>a.def.id===id);
-    if(r?.fig?.visible&&r.fig.userData.v4&&r.active)return person(id,r.position.x,r.position.z,r.y,r);
-    const c=story()?.contacts?.find(a=>a.id===id);
-    if(c?.q&&c.g?.visible!==false&&c.fig?.userData.v4)return person(id,c.q.x,c.q.z,c.y,c);
-    return null;
-  }
-  function reachable(q,p,range){
-    if(!q||!p||distance(q,p)>range||Math.abs(q.y-p.y)>1.35)return false;
-    const n=Math.ceil(distance(q,p)/.35);
-    for(let i=1;i<n;i++)if(world.blocked(p.x+(q.x-p.x)*i/n,p.z+(q.z-p.z)*i/n))return false;
-    return true;
-  }
-  function prompt(contact) {
-    if(!available||speech?.open)return null;
-    if(!contact&&!active.size&&!world.harborLife?.group?.children.length)return null;
-    const p=actor();if(!p?.alive)return null;
-    let best=null,d=2.85;
-    function consider(id){
-      const q=find(id);if(reachable(q,p,d)){best=q;d=distance(p,q);}
-    }
-    if(contact)consider(contact);
-    else{
-      for(const s of active)consider(s.def.id);
-      for(const a of world.harborLife?.residents||[])if(a.visible&&a.fig?.visible)consider(a.def.id);
-    }
-    if(!best||!canTalk())return null;
-    const id=best.id,c=PEOPLE.get(id);
-    if(!c)return null;
-    const label=(contact?'CHAT · ':'TALK · ')+c.name.toUpperCase();
-    return {label,fn(){
-      const q=find(id);
-      if(!canTalk()||speech?.open||!reachable(q,actor(),2.9))return;
-      speech??=makeDialog({book,call,conditions:()=>({...weather(),hour:skyPhase()*24,
-        story:!!story()?.active?.(),deliveries:!!story()?.contacts?.length,ms:now()}),onClose(ref){ref.talking=false;ref.lookAt=null;}});
-      q.ref.talking=true;q.ref.lookAt=actor();
-      speech.show(id,q.ref);
-    }};
-  }
-  function close(){speech?.close();}
   function tick(dt,on){
     const p=on&&actor(),ms=now();
     const life=world.harborLife,storm=!!weather().storm;
@@ -179,22 +131,18 @@ export function createIslandPirates({world,layout,low,actor,canTalk,story,hurt,s
       lastLife=life;stormActive=storm;
       for(const a of life.residents)a.shelter=storm;
     }
-    available=!!p?.alive;
-    if(!available){close();for(const s of active)release(s);nextScan=0;return;}
+    if(!p?.alive){for(const s of active)release(s);nextScan=0;return;}
     if(ms>=nextScan||ms<nextScan-350){scan(p,ms);nextScan=ms+320;}
-    if(speech?.open&&(!reachable(find(speech.id),p,3.55)||!canTalk(true)||owner!=='pfp.npc.1.'+scope()))close();
-    if(speech?.open&&speech.ref?.def?.path)speech.ref.lookAt=p;
     for(const s of active){
       const a=s.a;
       fights.step(a,dt);place(a,dt);
-      if(a.anger&&speech?.open)close();
     }
   }
   function reset(){
-    close();for(const s of active){s.respawnAt=0;s.a.down=0;release(s);}
+    for(const s of active){s.respawnAt=0;s.a.down=0;release(s);}
     for(const s of sites)s.respawnAt=0;
     log=null;owner='';nextScan=0;
   }
-  return {fights,tick,prompt,close,reset,get open(){return !!speech?.open;},sites,
+  return {fights,tick,reset,sites,
     dispose(){reset();material.dispose();root.removeFromParent();}};
 }
