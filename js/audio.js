@@ -762,7 +762,9 @@ function startShanty() {
   const lead = Math.max(0, Math.min(0.06, b.duration - SHANTY_LEN)); // encoder padding (if the decoder kept any)
   if (b.duration >= SHANTY_LEN) { s.loopStart = lead; s.loopEnd = lead + SHANTY_LEN; }
   const g = ctx.createGain(), t = ctx.currentTime; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(LVL.shanty, t + 1.5);
-  s.connect(g).connect(musicBus); s.start(t, lead); music.src = s; music.srcG = g; return true;
+  s.connect(g).connect(musicBus); s.start(t, lead); music.src = s; music.srcG = g;
+  clearInterval(music.timer); music.timer = 0; // The recorded source now loops on the audio clock.
+  return true;
 }
 function stopShanty() { if (!music.src) return; const t = ctx.currentTime; music.srcG.gain.setTargetAtTime(0.0001, t, 0.3); music.src.stop(t + 1.5); music.src = null; music.srcG = null; }
 function schedMusic() {

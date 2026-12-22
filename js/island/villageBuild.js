@@ -28,6 +28,7 @@ const USA_HOOD = 0xcdbb94, USA_WHITE = 0xf2eee6, USA_TRIM = 0xe6e1d6, USA_SAND =
 // interior corner daises (front corners, both sides of the hall): a two-step marble dais with a full-height column. They also cover the coarse
 // coast-terrain triangle that pokes ~0.1-0.5 m through the floor in the NE (Powder Lane / lot 20) corner of this lot.
 export const USA_DAIS = Object.freeze({ u0: 5.4, v0: 3.05, lo: .42, hi: .67, inset: .6, col: Object.freeze({ u: 7.6, v: 5.75 }) });
+const usaStairTop=(rise,count,i)=>.12-rise*(i+1)/(count+1);
 function usaHall({ k, WI, W, M, box, cyl, w, d, Hh, t, door, du, DH, SD, gY, low }) {
   const P = USA_PORTICO, PLASTER = 24, TRIM = 22, seg = low ? 10 : 16, L = (fn) => ({ lazy: fn });
   const prism = (half, rise, depth) => L(() => { const sh = new THREE.Shape(); sh.moveTo(-half, 0); sh.lineTo(half, 0); sh.lineTo(0, rise); sh.closePath(); return new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false }); });
@@ -222,7 +223,7 @@ export function buildVillage(h, { camRoom, Y0, C }) {
           W(k, box(.55, .45, SD.w + 1.0), quoin, TRIM, M(s * (w / 2 + .02), DH + .22, SD.v), false);
           W(k, box(t + .15, .2, SD.w), quoin, TRIM, M(s * (w / 2 - (t - .15) / 2), .02, SD.v), false);                  // stone threshold (top = floor + 0.12)
           const R = y + .12 - Y0, n = SD.steps, L = n * SD.run, x0 = s * (w / 2 + .15);                                    // stair down to the plaza paving (Y0)
-          for (let q = 0; q < n; q++) { const top = .12 - R * (q + 1) / (n + 1), hh = top - (.12 - R) + .06; W(k, box(SD.run, hh, SD.w + .6), USA_SAND, TRIM, M(x0 + s * (q + .5) * SD.run, top - hh / 2, SD.v), false); }
+          for (let q = 0; q < n; q++) { const top = usaStairTop(R,n,q), hh = top - (.12 - R) + .06; W(k, box(SD.run, hh, SD.w + .6), USA_SAND, TRIM, M(x0 + s * (q + .5) * SD.run, top - hh / 2, SD.v), false); }
           for (const e of [-1, 1]) { const hh = R + .55; W(k, box(L, hh, .4), quoin, TRIM, M(x0 + s * L / 2, .12 + .45 - hh / 2, SD.v + e * (SD.w / 2 + .5))); W(k, box(L + .1, .12, .5), USA_TRIM, TRIM, M(x0 + s * L / 2, .63, SD.v + e * (SD.w / 2 + .5)), false); }
         } else W(k, box(t, Hh, d), stone, WM, M(s * (w / 2 - t / 2), Hh / 2, 0)); }                                 // party walls
       { const pl = dl + w / 2, pr = w / 2 - dr; if (pl > .05) W(k, box(pl, Hh, t), stone, WM, M(-w / 2 + pl / 2, Hh / 2, d / 2 - t / 2));
@@ -250,14 +251,16 @@ export function buildVillage(h, { camRoom, Y0, C }) {
       for (const e of [-1, 1]) wallBox(f, x0 + SD.s * L / 2, SD.v + e * (SD.w / 2 + .5), L, .4);                                   // [usa250] stair cheek walls (match the art)
       for (const e of [-1, 1]) { wallBox(f, SD.s * (w / 2 + .02), SD.v + e * (SD.w / 2 + .25), .55, .5); wallBox(f, du + e * (door / 2 + .25), d / 2 + .02, .5, .55); }   // [usa250] both doorways' stone jambs
       const yawS = Math.atan2(bx - ax, bz - az), mx = (ax + bx) / 2, mz = (az + bz) / 2;
-      h.addDeck?.({ id: 'village_' + o.n + '_stair', x: mx, z: mz, hw: SD.w / 2 + .25, hl: L / 2, yaw: yawS, y: y + .12, y1: y + .12 - R });   // walk height: floor -> plaza, smooth
+      h.addDeck?.({ id: 'village_' + o.n + '_stair', x: mx, z: mz, hw: SD.w / 2 + .25, hl: L / 2, yaw: yawS, y: y + .12, y1: y + .12 - R,
+        // Keep the graded walking plane; boot contacts use the actual stones.
+        exactContact: true, contactTreads: Array.from({length:SD.steps},(_,i)=>y+usaStairTop(R,SD.steps,i)) });
       { const PO = USA_PORTICO, FP = PO.front, SP = PO.side;   // [usa250] portico columns (plinth size) + plaza pedestals; the Powder Lane stylobate is a walkable deck
         for (const c of FP.cols) wallBox(f, c, d / 2 + FP.at, PO.plinth, PO.plinth);
         for (const c of SP.cols) wallBox(f, SD.s * (w / 2 + SP.at), SD.v + c, SP.pedestal, SP.pedestal);
         { const D = USA_DAIS, iu = w / 2 - t, iv = d / 2 - t; for (const s of [-1, 1]) wallBox(f, s * (D.u0 + iu) / 2, (D.v0 + iv) / 2, iu - D.u0, iv - D.v0); }   // corner daises
         const [px, pz] = T(...rot(f, 0, d / 2)), [qx, qz] = T(...rot(f, 0, d / 2 + FP.out));
         h.addDeck?.({ id: 'village_' + o.n + '_portico', x: (px + qx) / 2, z: (pz + qz) / 2, hw: FP.span, hl: FP.out / 2 + .05, yaw: Math.atan2(qx - px, qz - pz), y: y + .12 }); }
-      h.addDeck?.({ id: 'village_' + o.n + '_sill', x: (ax + tx) / 2, z: (az + tz) / 2, hw: SD.w / 2 + .25, hl: Math.hypot(ax - tx, az - tz) / 2 + .05, yaw: yawS, y: y + .12 }); }   // the doorway floor through the wall
+      h.addDeck?.({ id: 'village_' + o.n + '_sill', x: (ax + tx) / 2, z: (az + tz) / 2, hw: SD.w / 2 + .25, hl: Math.hypot(ax - tx, az - tz) / 2 + .05, yaw: yawS, y: y + .12, contactEndInset: .05 }); }   // the doorway floor through the wall
     { const pl = dl + w / 2, pr = w / 2 - dr; if (pl > .05) wallBox(f, -w / 2 + pl / 2, d / 2 - t / 2, pl, t); if (pr > .05) wallBox(f, w / 2 - pr / 2, d / 2 - t / 2, pr, t); }
     { const sw = Math.abs(Math.cos(f.yaw)) > .5, [lx, lz] = rot(f, 0, .35), c = T(lx, lz); h.addDeck?.({ id: 'village_' + o.n, x: c[0], z: c[1], hw: (sw ? w : d + .7) / 2 - .3, hl: (sw ? d + .7 : w) / 2 - .3, yaw: yaw0, y: y + .12 }); }
     { const a = rot(f, -w / 2 + t + .2, -d / 2 + t + .2), b = rot(f, w / 2 - t - .2, d / 2 - t - .2);

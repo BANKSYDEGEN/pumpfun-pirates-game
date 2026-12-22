@@ -1850,6 +1850,9 @@ export function areaDeckAt(x, z, contact=null) {
   if (d.path) { const v = pathDeckY(d, x, z); if (v !== null) y = Math.max(y ?? -1e9, v); continue; }
   if (d.r) { if (dx * dx + dz * dz <= d.r * d.r) y = Math.max(y ?? -1e9, d.y); continue; }
   const l = dx * d.s + dz * d.c; if (Math.abs(dx * d.c - dz * d.s) > d.hw || Math.abs(l) > d.hl) continue;
+  // Keep the graded overlap, but don't seat boots on the invisible
+  // outer skirt of a higher threshold when they are already on a tread.
+  if (contact && d.contactEndInset && l>d.hl-d.contactEndInset+1e-6) continue;
   // pad: the footprint runs pad m past both ends as a skirt that falls away 1:1 from the end height, so where two stair decks overlap
   // (a join, the outside wedge of a turn) the max of the two is the one you are really on: no plateau, no lip when you leave the other
   // skirt: [a end, b end]: 'join' = falls away 3:1 (another stair deck carries on: steeper than any stair, so the max is always the deck you are on), 'ground' = eases from the end height into the terrain
@@ -1861,11 +1864,11 @@ export function areaDeckAt(x, z, contact=null) {
   if (d.exactContact && contact && out===0 && (exactProfile===null||yy>=exactProfile)) {
     // The old graded support still decides lane and layer selection. For
     // foot contact only, sample the top of the authored stone tread.
-    const n=d.prof.length, run=2*hp/n, at=Math.min(n-1,Math.floor(u*n+(d.treadOverhang??0)/run));
+    const treads=d.contactTreads??d.prof, n=treads.length, run=2*hp/n, at=Math.min(n-1,Math.floor(u*n+(d.treadOverhang??0)/run));
     const top=h=>h+(d.treadApron!=null&&h>=d.treadApron-1e-5?.025:0);
-    exactProfile=yy;exactHeight=top(d.prof[at]);
+    exactProfile=yy;exactHeight=top(treads[at]);
     if(d.treadBevel){
-      const cap=Math.min(.041,Math.max(0,(exactHeight-top(at?d.prof[at-1]:d.ya))*.6)),lip=cap*.66;
+      const cap=Math.min(.041,Math.max(0,(exactHeight-top(at?treads[at-1]:d.ya))*.6)),lip=cap*.66;
       const fromNose=(u*n-at)*run;
       if(lip>0&&fromNose<lip)exactHeight-=cap*(1-fromNose/lip);
     }

@@ -1284,7 +1284,7 @@ export async function createDock(ctx) {
         const v=w.flyPad||(w.flyPad={x:0,y:0,up:0,boost:false,ready:false});
         v.x=x;v.y=y;v.up=up;v.boost=boost;v.ready=true;
         if(rx||ry){
-          w.camYaw-=rx*PAD.look[0]*dt;w.pitch=Math.min(1.1,Math.max(-.35,w.pitch+ry*PAD.look[1]*dt));w.look=performance.now();
+          w.camYaw-=rx*PAD.look[0]*dt;w.pitch=Math.min(DIVE_LOOK_LIMIT,Math.max(-DIVE_LOOK_LIMIT,w.pitch+ry*PAD.look[1]*dt));w.look=performance.now();
         }
       },
       move: (x, y, act) => { const j = walker.w.joy; if (zip?.riding) act = false; /* [pad-parity] pulling the stick back on the zipline used to flip you round */ if (act && on && (onFoot || deckWalk || inCanoe())) { j.on = true; j.x = x; j.y = y; padJoy = true; } else if (padJoy) { padJoy = false; j.on = false; j.x = j.y = 0; } },

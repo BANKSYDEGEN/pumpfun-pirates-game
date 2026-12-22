@@ -1,3 +1,4 @@
+import { restorePadFocus } from '../gamepad.js';
 import { SAIL, SAIL_ALL } from './canoe.js';
 // [v145] PUMPFUN PIRATES · THE TREASURE MAP (BANKSY: "make it more of a moment when they get a treasure map, also when they open it
 // a treasure map needs to pop up with island map on it with the treasure hunt").
@@ -305,7 +306,7 @@ export function createTreasureMap({ FM, toF, decks = [], spots = null, low = fal
       if(e.code==='Escape'||e.code==='KeyM'){e.stopImmediatePropagation();e.preventDefault();close();return;}
       if(e.key==='Tab'){
         const buttons=[...el.querySelectorAll('button,canvas')].filter(q=>!q.disabled&&q.offsetParent);
-        if(!buttons.length)return;const i=buttons.indexOf(document.activeElement);if(e.shiftKey&&i<=0||!e.shiftKey&&i===buttons.length-1){e.preventDefault();(e.shiftKey?buttons.at(-1):buttons[0]).focus();}return;
+        if(!buttons.length)return;const i=buttons.indexOf(document.activeElement);if(i<0||i===(e.shiftKey?0:buttons.length-1)){e.preventDefault();(e.shiftKey?buttons.at(-1):buttons[0]).focus();}return;
       }
       const k=scale(),move=48/k;
       if(e.key==='+'||e.key==='=')zoomAt(zoom*1.4);else if(e.key==='-')zoomAt(zoom/1.4);else if(e.key==='Home')focusView('overview');
@@ -367,7 +368,18 @@ export function createTreasureMap({ FM, toF, decks = [], spots = null, low = fal
   }
   function close(){if(!isOpen)return;isOpen=false;pointers.clear();cv.classList.remove('tm-drag');cancelAnimationFrame(raf);el.classList.remove('on');document.documentElement.classList.remove('tm-map-open');if(oldFocus?.isConnected)oldFocus.focus?.({preventScroll:true});oldFocus=null;onClose?.();}
   function setUi(chipHtml,hintHtml){
-    if(!el)build();if(chips.innerHTML!==chipHtml){const id=document.activeElement?.dataset?.id;chips.innerHTML=chipHtml;if(id)[...chips.querySelectorAll('[data-id]')].find(q=>q.dataset.id===id)?.focus({preventScroll:true});}chips.style.display=chipHtml?'flex':'none';el.querySelector('.tm-chips-label').hidden=!chipHtml;hint.innerHTML=hintHtml;
+    if(!el)build();
+    const active=document.activeElement;
+    if(chips.innerHTML!==chipHtml){
+      const id=isOpen&&chips.contains(active)?active.dataset.id:null;
+      chips.innerHTML=chipHtml;chips.style.display=chipHtml?'flex':'none';
+      if(id){
+        // A removed chart must not hand its controller action to a nearby chip.
+        const next=[...chips.querySelectorAll('button[data-id]:not(:disabled)')].find(q=>q.dataset.id===id)||cv;
+        if(!restorePadFocus(active,next))next.focus({preventScroll:true});
+      }
+    }else chips.style.display=chipHtml?'flex':'none';
+    el.querySelector('.tm-chips-label').hidden=!chipHtml;hint.innerHTML=hintHtml;
     if(isOpen)syncInfo(state());
   }
 
