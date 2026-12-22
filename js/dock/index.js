@@ -451,15 +451,16 @@ export async function createDock(ctx) {
   function holdLadder(down){
     const D=deckWalk,W=walker.w,r=D.surface.deck.route,p=r.plan;
     const h=p.hold,S=D.surface;
-    const t=new THREE.Vector3(h.x,p.floor+.02,h.near),lip=new THREE.Vector3(h.x,p.floor+.02,h.mouth);
-    const bottom=new THREE.Vector3(h.x,p.low,h.mouth),foot=new THREE.Vector3(h.x,p.low,h.foot);
-    const [x,,z]=S.global(h.x,down?p.floor:p.low,h.mouth);
-    if(!LADDERS_ON||!ladderGrab(W,x,z,(down?1.12:1.0)*D.frame.scale,down))return;
-    const [,atZ]=S.local(W.x,W.z);
-    if(down&&atZ>h.mouth)t.z=h.mouth+.90;
+    const t=new THREE.Vector3(h.nearX,p.floor+.02,h.near),lip=new THREE.Vector3(h.mouthX,p.floor+.02,h.mouth);
+    const bottom=new THREE.Vector3(h.lowerX,p.low,h.mouth),foot=new THREE.Vector3(h.footX,p.low,h.foot);
+    const [x,,z]=S.global(down?h.mouthX:Math.min(h.lowerX,h.footX+.60),down?p.floor:p.low,h.mouth);
+    const [lx,lz]=S.local(W.x,W.z),startX=down?h.nearX:h.footX;
+    if(Math.abs(lz-h.mouth)>.24||lx<startX-.23||lx>h.mouthX+.12||
+      !LADDERS_ON||!ladderGrab(W,x,z,1.02*D.frame.scale,down))return;
+
     r.cover.visible=false;
     const close=()=>{r.cover.visible=true;};
-    return climb(D,W,pirate.object,down?[t,lip,bottom,foot]:[foot,bottom,lip,t],0,close,{manual:true,down,abort:close});
+    return climb(D,W,pirate.object,down?[t,lip,bottom,foot]:[foot,bottom,lip,t],Math.PI/2,close,{manual:true,down,abort:close});
   }
   function shipActions(D,W,x,z){
     const {frame:F,surface:S}=D,r=S.deck.route,p=r.plan;
@@ -508,11 +509,17 @@ export async function createDock(ctx) {
   function holdMask(D){
     const u=ocean?.uniforms;if(!u?.uHold)return;
     const p=D?.surface.deck.route.plan;
-    if(!p){u.uHold.value.z=0;return;}
-    const c=D.deckFrame.localToWorld(new THREE.Vector3(0,p.low,p.hatch));
-    const axis=D.deckFrame.localToWorld(new THREE.Vector3(1,p.low,p.hatch)).sub(c);
-    u.uHold.value.set(c.x,c.z,1.42*D.frame.scale,2.27*D.frame.scale);
+    if(!p){u.uHold.value.z=0;if(u.uHoldSide)u.uHoldSide.value.z=0;return;}
+    const h=p.hold,mid=(h.aft+h.fore)/2;
+    const c=D.deckFrame.localToWorld(new THREE.Vector3(h.x,p.low,mid));
+    const axis=D.deckFrame.localToWorld(new THREE.Vector3(h.x+1,p.low,mid)).sub(c);
+    u.uHold.value.set(c.x,c.z,1.42*D.frame.scale,((h.fore-h.aft)/2+.05)*D.frame.scale);
     u.uHoldAxis.value.set(axis.x,axis.z).normalize();
+    if(u.uHoldSide){
+      const {inner,outer,halfZ}=h.side;
+      const q=D.deckFrame.localToWorld(new THREE.Vector3((inner+outer)/2,p.low,p.hatch));
+      u.uHoldSide.value.set(q.x,q.z,(outer-inner)*D.frame.scale/2,halfZ*D.frame.scale);
+    }
   }
   const walkWorld=Object.create(world);
   for (const name of ['ground','stand','blocked','water','current','surface','layer','camClamp']) {
@@ -1417,11 +1424,8 @@ export async function createDock(ctx) {
   function rideDeckLookout(down){
     if(!deckWalk||!canDeckWalk()||anyModalOpen?.())return false;
     if(!LADDERS_ON)return false;
-    const D=deckWalk,W=walker.w,L=D.surface.deck.lookout;
-    if(!L)return false;
-    const gate=L.path[down?2:0], rail=L.path[1];
-    const [x,,z]=D.surface.global(rail.x,gate.y,rail.z);
-    if(!ladderGrab(W,x,z,(down?.86:1.22)*D.frame.scale,down))return false;
+    const D=deckWalk,W=walker.w;
+    if(!D.surface.lookoutCanMount(W,down))return false;
     const stop=D.surface.lookoutRide(W,pirate.object,down,true);
     if(stop){stop.controlled=true;D.cancelLadder=stop;}
     return !!stop;

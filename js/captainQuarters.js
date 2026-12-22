@@ -16,12 +16,12 @@ function releaseCabin(cabin){
   if(--cabin.refs===0)for(const geometry of cabin.geometries)geometry.dispose();
 }
 
-export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,aft,split}){
+export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,holdWidth,aft,split}){
   const base=deckY(aft), L=split-aft, H=route.lower.top-base;
   const B=wallAt(split)+.09,W=B-.20;
   const {door}=route;
   const key=[!!lite,base,aft,L,H,B,door.z,door.y,door.height].join('|');
-  const room=route.room={z:aft, floor:base, length:L, half:W, height:H, windows:[], aisle:1.1};
+  const room=route.room={z:aft, floor:base, length:L, half:W, height:H, windows:[], aisle:1.1, holdWidth};
   route.plan=quartersPlan(route);
   let cabin=cabins.get(key);
   if(cabin)cabins.delete(key);
@@ -81,15 +81,15 @@ function bakeCabin(room,B,door,lite){
   const kit={box,add,lite};
   // The floor covers the projecting wings of the gallery as well as the
   // regular hull planking. The ceiling follows the underside of the helm.
-  const hatch=quartersPlan({room,door}).hatch-aft;
+  const o=quartersPlan({room,door}).opening,hatch=o.z-aft;
   // Remove the top floor itself as well as the ship's already-cut deck.
-  const openingHalf=.51,hatchHalf=.59,edge=B+.1;
+  const openingHalf=o.hx,hatchHalf=o.hz,edge=B+.1;
   const front=Math.min(L+.105,hatch-hatchHalf),back=Math.max(-.105,hatch+hatchHalf);
   for(const [a,b] of [[-.105,front],[back,L+.105]])
     if(b>a)box('floor',0,-.052,(a+b)/2,2*edge,.13,b-a);
   const innerA=Math.max(-.105,hatch-hatchHalf),innerB=Math.min(L+.105,hatch+hatchHalf);
-  if(innerB>innerA)for(const sign of [-1,1])
-    box('floor',sign*(edge+openingHalf)/2,-.052,(innerA+innerB)/2,edge-openingHalf,.13,innerB-innerA);
+  if(innerB>innerA)for(const [a,b] of [[-edge,o.x-openingHalf],[o.x+openingHalf,edge]])
+    box('floor',(a+b)/2,-.052,(innerA+innerB)/2,b-a,.13,innerB-innerA);
   box('teak',0,H-.082,L/2,2*B+.19,.145,L+.19);
   box('floor',0,H-.012,L/2,2*B+.23,.018,L+.21);
   const beams=Math.max(3,Math.round(L/.89));
@@ -335,14 +335,13 @@ function bakeCabin(room,B,door,lite){
   }
   fitOut(kit,room,door);
   batch=4;
-  // A see-through grate keeps the only cabin passage walkable. It clears
-  // automatically while the captain is on the ladder, exposing the shaft.
-  for(const sign of [-1,1]){
-    box('walnut',sign*.55,dy+.028,hatch,.075,.08,1.2);
-    box('brass',0,dy+.024,hatch+sign*.57,1.04,.036,.06);
+  // The cabin aperture is flush with its own floor, not the higher doorway.
+  for(const s of [-1,1]){
+    box('walnut',o.x+s*(o.hx-.018),.02,hatch,.052,.071,2*o.hz);
+    box('brass',o.x,.024,hatch+s*(o.hz-.023),2*o.hx,.037,.054);
   }
-  for(let i=-2;i<=2;i++)box('iron',i*.196,dy-.02,hatch,.067,.075,1.12);
-  for(const z of [-.32,.32])box('brass',0,dy+.022,hatch+z,1.04,.026,.045);
+  for(let i=-2;i<=2;i++)box('iron',o.x+i*(o.hx/2.5),.011,hatch,.043,.059,2*o.hz-.067);
+  box('brass',o.x,.025,hatch,2*o.hx,.025,.039);
   batch=0;
   buildChartDesk(kit,room);
   buildBerth(kit,room);

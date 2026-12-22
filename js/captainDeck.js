@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { buildQuarters } from './captainQuarters.js';
 
-export function buildCaptainDeck(parts, K, route, { body, shadows, lite, art, wallAt, deckY }) {
+export function buildCaptainDeck(parts, K, route, { body, shadows, lite, art, wallAt, deckY, holdWidth }) {
   const { lower, upper, sternZ, door, helm } = route;
   const plank = K.cabin, oak = K.mast, brass = K.gold, lamp = K.winArt || K.window;
   const unit = new THREE.BoxGeometry(1, 1, 1);
@@ -92,7 +92,7 @@ export function buildCaptainDeck(parts, K, route, { body, shadows, lite, art, wa
   roof(split,zB,()=>-inner,()=>inner);
   // Visible overhead planking and the full-height passage between the stairs.
   box(plank,0,Q-0.078,(split+zB)/2,2*inner,0.15,zB-split);
-  buildQuarters(body, route, { lite, shadows, wallAt, deckY, aft, split });
+  buildQuarters(body, route, { lite, shadows, wallAt, deckY, holdWidth, aft, split });
   for (const s of [-1,1]) {
     box(plank,s*(inner-0.056),(Q+door.y)/2-0.10,(split+zB)/2,0.11,Q-door.y+0.18,zB-split);
     // Interior bulkheads and the solid backs of both stairs are part of the room.

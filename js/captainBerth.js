@@ -133,12 +133,15 @@ export function buildBerth({ add, box, lite }, { half, length }) {
   // Cambered sea chest. Leather straps follow the same arc as the lid.
   const d = min(0.55,length-foot-0.275);
   if (d < 0.31) return;
-  const cz = foot+0.08+d/2, w = width-0.10;
-  box('walnut', x,0.173,cz,w,0.346,d);
-  box('ebony', x,0.036,cz,w+0.022,0.05,d+0.015);
-  box('teak',x,0.342,cz,w+0.018,0.034,d+0.015);
+  // The compact berth keeps the real wardrobe chest but fits a slimmer
+  // case hard against the bed-side wall to clear the nearby hatch lip.
+  const trim=half<2.23?.29:0;
+  const cx=x+trim/2,cz=foot+.08+d/2,w=width-.10-trim;
+  box('walnut', cx,0.173,cz,w,0.346,d);
+  box('ebony', cx,0.036,cz,w+0.022,0.05,d+0.015);
+  box('teak',cx,0.342,cz,w+0.018,0.034,d+0.015);
   function lid(u,v) {
-    return [x+(u-0.5)*w,0.356+0.098*(1-(2*v-1)**2),cz+(v-0.5)*d];
+    return [cx+(u-0.5)*w,0.356+0.098*(1-(2*v-1)**2),cz+(v-0.5)*d];
   }
   cloth('walnut',1,lite?4:12,lid);
   for (const sx of [-1,1]) {
@@ -146,7 +149,7 @@ export function buildBerth({ add, box, lite }, { half, length }) {
       const [xx,yy,zz] = lid((sx+1)/2,v);
       return [xx,0.345+(yy-0.345)*u,zz];
     },sx>0);
-    const strap = x + sx*w*0.34;
+    const strap = cx + sx*w*0.34;
     cloth('leather',1,lite?4:12,(u,v) => {
       const [,yy,zz] = lid(u,v);
       return [strap+(u-0.5)*0.063,yy+0.007,zz];
@@ -159,17 +162,17 @@ export function buildBerth({ add, box, lite }, { half, length }) {
     }
     if (!lite) {
       for (const sign of [-1,1]) {
-        const px=x+sx*(w/2-0.021), pz=cz+sign*(d/2-0.019);
+        const px=cx+sx*(w/2-0.021), pz=cz+sign*(d/2-0.019);
         box('brass',px,0.299,pz+sign*0.019,0.063,0.068,0.011);
         box('brass',px+sx*0.021,0.299,pz,0.011,0.068,0.057);
         box('brass',px,0.092,pz+sign*0.019,0.063,0.059,0.011);
         box('brass',px+sx*0.021,0.092,pz,0.011,0.059,0.057);
       }
-      box('iron', x+sx*w/2,0.225,cz,0.024,0.05,0.143);
+      box('iron', cx+sx*w/2,0.225,cz,0.024,0.05,0.143);
       add('brass',new THREE.TorusGeometry(0.051,0.009,5,14),
-        [x+sx*(w/2+0.018),0.179,cz], [0,PI/2,0]);
+        [cx+sx*(w/2+0.018),0.179,cz], [0,PI/2,0]);
     }
   }
-  box('brass',x,0.295,cz+d/2+0.010,0.103,0.154,0.025);
-  if (!lite) box('ebony',x,0.268,cz+d/2+0.025,0.017,0.042,0.008);
+  box('brass',cx,0.295,cz+d/2+0.010,0.103,0.154,0.025);
+  if (!lite) box('ebony',cx,0.268,cz+d/2+0.025,0.017,0.042,0.008);
 }

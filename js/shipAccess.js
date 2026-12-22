@@ -32,14 +32,35 @@ export function quartersPlan(r){
   const foot=head+2.13, width=Math.min(1.22,w-.68);
   const front=-w+.12+Math.min(.99,.8+.12*(w-1.68));
   const deskZ=z+Math.min(.72,l*.124)+Math.min(2.26,l*.56)/2;
-  const end=z+l, hatch=d.z-1.20;
+  const end=z+l, holdZ=d.z-1.20;
+  // Positive local X is the clock-wall corner. Keep the cargo bay on the
+  // centreline and carve only a short access shaft through its aft shoulder.
+  const compact=w<2.23, hatch=end-.45;
+  const low=floor-2.38;
+  // Compact bunks share this corner. Wider hulls carry the hatch under the
+  // clock toward the window, with the lower rungs tipping inward as needed.
+  const x=compact?.77:Math.min(w-.60,.5*w+.55);
+  const opening={x,z:hatch,hx:.345,hz:.325};
+  const hullClear=(y,z)=>{
+    const width=r.room.holdWidth?.(y,z)??w;
+    return Math.max(.94,width);
+  };
+  const mouthX=x+.07;
+  const outer=Math.max(1.32,Math.min(x+.38,hullClear(low-.045,hatch-.35)-.10));
+  const lowerX=Math.min(mouthX,outer-.34),footX=Math.min(.56,.23+Math.max(0,x-.77)*.20);
+  const side={inner:1.285,outer:Math.max(1.285,outer),halfZ:.365};
+  const hold={x:0,z:holdZ,aft:Math.min(holdZ-2.22,hatch-.71),fore:holdZ+2.22,
+    nearX:opening.x-.70, near:hatch, mouth:hatch, mouthX, lowerX,
+    footX,foot:hatch,chest:holdZ-1.64,side};
+
+
   return {w,l,z,floor,end,head:z+head,bedX:w-.02-width/2,inside:w-.02-width,
     chestZ:z+foot+Math.max(.08,Math.min(.35,(l-foot)/2)),front,deskZ,
     seat:Math.min(front+.136,-.815),closetX:-w+.43,closetZ:end-.45,
-    hatch,low:floor-2.38,
+    hatch,opening,low,
     // Crew greet the captain from the stern window, facing into the room.
     crew:{x:.04,y:floor,z:z+.62,yaw:.15},
-    hold:{x:0,near:hatch-.91,mouth:hatch+.01,foot:hatch-.76,chest:hatch-1.64}};
+    hold};
 }
 export function fitOut({box,add,lite},room,door){
   const p=quartersPlan({room,door}),x=p.closetX,z=p.l-.45;
@@ -97,24 +118,48 @@ export function fitOut({box,add,lite},room,door){
     box(['red','paint','ivory'][i],a,1.26,p.l-.21,.15,.22,.14);
     box('brass',a,1.4,p.l-.21,.084,.064,.08);
   }
-  const h=p.hatch-p.z;
+  const o=p.opening,h=p.hold.z-p.z;
+  const [aft,fore]=[p.hold.aft-p.z,p.hold.fore-p.z];
+  const mid=(aft+fore)/2,span=fore-aft;
   const low=p.low-p.floor;
-  box('floor',0,low-.04,h,2.72,.08,4.44);
+  box('floor',0,low-.04,mid,2.72,.08,span);
+  const {inner,outer,halfZ}=p.hold.side,shaftZ=o.z-p.z;
+  const addSide=outer>1.40;
+  if(addSide){
+    box('floor',(inner+outer)/2,low-.04,shaftZ,outer-inner,.08,2*halfZ);
+    for(const side of [-1,1])box('walnut',(inner+outer)/2,low/2,shaftZ+side*halfZ,outer-inner,.4,.08);
+  }
+  const wall=(s,a,b)=>{if(b>a)box('walnut',s*1.36,low/2,(a+b)/2,.08,-low,b-a);};
   for(const s of [-1,1]){
-    box('walnut',s*1.36,low/2,h,.08,-low,4.5);
-    box('teak',0,low/2,h+s*2.22,2.76,-low,.09);
-    for(let i=-2;i<=2;i++)box('ebony',s*1.28,low/2,h+i*.97,.095,-low,.09);
-    for(let i=0;i<3;i++)box('teak',s*1.27,low+.36+i*.71,h,.06,.085,4.41);
+    if(s===1&&addSide){wall(s,aft,shaftZ-halfZ);wall(s,shaftZ+halfZ,fore);}
+    else wall(s,aft,fore);
+    box('teak',0,low/2,s<0?aft:fore,2.76,-low,.09);
+    for(let i=-2;i<=2;i++)if(s<0||!addSide||Math.abs(h+i*.97-shaftZ)>halfZ+.07)
+      box('ebony',s*1.28,low/2,h+i*.97,.095,-low,.09);
+    for(let i=0;i<3;i++){
+      const a=h-2.205,b=h+2.205,rail=(c,d)=>{if(d>c)box('teak',s*1.27,low+.36+i*.71,(c+d)/2,.06,.085,d-c);};
+      if(s===1&&addSide){rail(a,shaftZ-halfZ);rail(Math.max(a,shaftZ+halfZ),b);}
+      else rail(a,b);
+    }
     box('teak',s*.45,low/2,h+.47,.072,-low,.08);
-    box('brass',s*.535,.022,h,.07,.04,1.24);
     box('candle',s*1.18,-.54,h-1.33,.1,.28,.115);
     for(const y of [-.7,-.38])box('brass',s*1.18,y,h-1.33,.16,.045,.165);
     for(const t of [-1,1]){
-      box('teak',s*.89,low+.35,h+t*1.67,.64,.7,.72);
-      for(const y of [.08,.61])box('iron',s*.89,low+y,h+t*1.67,.66,.048,.735);
+      const crate=h+(t<0&&s>0?-1.08:t*1.67);
+      box('teak',s*.89,low+.35,crate,.64,.7,.72);
+      for(const y of [.08,.61])box('iron',s*.89,low+y,crate,.66,.048,.735);
     }
   }
-  for(let i=1;i<=7;i++)box('teak',0,-i*.31,h+.47,.9,.08,.11);
+  // Transverse opening: face the clock-side wall during the climb, then
+  // step inboard at the bottom before walking along the existing hold.
+  const topRung=o.x+o.hx-.055,bottomRung=Math.min(topRung,p.hold.lowerX+.22);
+  const run=topRung-bottomRung, rise=-low;
+  for(const side of [-1,1]){
+    box('teak',(topRung+bottomRung)/2,low/2,shaftZ+side*(o.hz-.04),.075,Math.hypot(rise,run),.077,[0,0,-Math.atan2(run,rise)]);
+    box('brass',o.x,.022,shaftZ+side*(o.hz+.021),2*o.hx,.041,.048);
+  }
+  for(let i=1;i<=7;i++)box('teak',topRung-run*(i*.31/rise),-i*.31,shaftZ,.105,.078,2*o.hz-.08);
+  if(addSide)box('walnut',outer-.028,low+.45,shaftZ,.056,.90,2*halfZ);
   // Visible lower-hold cargo chest: the same real storage is opened here.
   const chest=p.hold.chest-p.z;
   box('ebony',0,low+.23,chest,.93,.46,.46);
@@ -127,21 +172,21 @@ export function fitOut({box,add,lite},room,door){
   box('brass',0,low+.37,chest+.26,.15,.16,.045);
 }
 // Split each crossing deck strip at both edges of the companion hatch.
-export function cutDeck(g,z){
+export function cutDeck(g,{x,z,hx,hz}){
   const pos=[],uv=[],idx=[],a=g.attributes.position,t=g.attributes.uv;
   const mix=(x,y,k)=>x+(y-x)*k;
   for(let i=0;i<a.count-2;i+=2){
     const a0=a.getZ(i),a1=a.getZ(i+2);
-    const splits=[a0,...[z-.59,z+.59].filter(k=>k>a0&&k<a1),a1];
+    const splits=[a0,...[z-hz,z+hz].filter(k=>k>a0&&k<a1),a1];
     for(let j=1;j<splits.length;j++){
-      const l=splits[j-1],r=splits[j],hole=Math.abs((l+r)/2-z)<.59;
+      const l=splits[j-1],r=splits[j],hole=Math.abs((l+r)/2-z)<hz;
       for(const side of hole?[1,-1]:[0]){
         const offset=pos.length/3;
         for(const b of [l,r]){
           const k=(b-a0)/(a1-a0),w=mix(a.getX(i),a.getX(i+2),k);
-          for(const x of [side<0?-.51:w,side>0?.51:-w]){
-            pos.push(x,mix(a.getY(i),a.getY(i+2),k),b);
-            uv.push(mix(t.getX(i),t.getX(i+2),k),x/1.4);
+          for(const edge of [side<0?Math.min(w,x-hx):w,side>0?Math.max(-w,x+hx):-w]){
+            pos.push(edge,mix(a.getY(i),a.getY(i+2),k),b);
+            uv.push(mix(t.getX(i),t.getX(i+2),k),edge/1.4);
           }
         }
         for(let u=0;u<6;u++)idx.push(offset+g.index.getX(i*3+u)-i);
@@ -160,6 +205,9 @@ export function cabinLayer(r,x,z){
     return {stage:'passage',y:p.floor+.015};
   }
   if(z<p.z+.35||z>p.end-.31||ax>p.w-.32)return null;
+  if(r.cover?.visible===false&&Math.abs(x-p.opening.x)<p.opening.hx&&Math.abs(z-p.hatch)<p.opening.hz)return null;
+  const hatchApproach=x>=p.hold.nearX-.03&&x<=p.opening.x+p.opening.hx-.06&&Math.abs(z-p.hatch)<.13;
+  if(hatchApproach)return {stage:'room',y:p.floor+.02};
   if(x>p.inside-.27&&z>p.head-.28&&z<p.chestZ+.55)return null;
   if(x<p.front+.29&&z<p.deskZ+1.36)return null;
   if(Math.hypot(x-p.seat,z-p.deskZ)<.44)return null;
@@ -167,11 +215,14 @@ export function cabinLayer(r,x,z){
   return {stage:'room',y:p.floor+.02};
 }
 export function inHold(p,x,z){
-  const chest=p.hold?.chest??p.hatch-1.64;
-  return Math.abs(x)<.95&&Math.abs(z-p.hatch)<1.85&&
-    !(Math.abs(x)<.58&&Math.abs(z-chest)<.31)&&
-    !(Math.abs(x)>.29&&Math.abs(z-p.hatch)>1.02)&&
-    !(Math.abs(x)<.76&&Math.abs(z-p.hatch-.47)<.29);
+  const h=p.hold;
+  if(!h)return false;
+  const ladderLanding=x>=.03&&x<=Math.max(.96,h.side.outer-.18)&&Math.abs(z-p.hatch)<.28;
+  if(ladderLanding)return true;
+  return Math.abs(x)<.95&&z>h.aft+.26&&z<h.z+1.85&&
+    !(Math.abs(x)<.58&&Math.abs(z-h.chest)<.31)&&
+    !(Math.abs(x)>.29&&Math.abs(z-h.z)>1.02)&&
+    !(Math.abs(x)<.76&&Math.abs(z-h.z-.47)<.29);
 }
 
 export function makeBoarding(D,berth,world){

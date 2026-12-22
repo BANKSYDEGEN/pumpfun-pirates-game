@@ -449,8 +449,70 @@ export function goldenPartsOverride(ship, ctx) {
   ship.traverse(o => { if (o.isPointLight) o.intensity *= 0.4; }); // stern lantern light washed the gold out under bloom
   // premium: gold-dust wake, then a taller, bigger galleon (more freeboard; the whole rig rides up with the deck)
   signatureWake(ship, ctx, { c0: 0xfff0b0, c1: 0xffa818, n: 44, size: 320, rise: 0.6 });
-  liftRig(ctx, { lift: 0.55, sx: 1.08, sy: 1.2, sz: 1.1 });
+  const rig=liftRig(ctx, { lift: 0.55, sx: 1.08, sy: 1.2, sz: 1.1 });
+  clearGoldenCabinView(ctx,rig);
 }
+// The larger cabin fits over the moulded stern. Some original wales,
+// outline shells and armour cross the *inside* of its timber spandrels.
+// Keep those meshes intact outside (and in shadows/reflections). From a
+// camera in the cabin, hide only fragments inside the opaque low walls.
+function clearGoldenCabinView(ctx,L){
+  const room=ctx.ud.captainRoute?.room;
+  if(!room||!L)return;
+  const {half,floor,z,length,height}=room;
+  const X=half+.115,end=z+length;
+  const bounds={value:new THREE.Vector4(X,floor+.023,Math.min(floor+.883,floor+height-.14),z+.065)};
+  const aftBound={value:end-.035},inside={value:0},sources=new Map(),localCam=new THREE.Vector3();
+  let lastRenderer=null,lastCam=null,lastFrame=-1;
+  const updateInside=(renderer,camera)=>{
+    const frame=renderer.info.render.frame;
+    if(renderer===lastRenderer&&frame===lastFrame&&camera===lastCam)return;
+    lastRenderer=renderer;lastFrame=frame;lastCam=camera;
+    camera.getWorldPosition(localCam);L.worldToLocal(localCam);
+    inside.value=+(Math.abs(localCam.x)<half+.14&&localCam.y>floor+.05&&localCam.y<floor+height+.03&&localCam.z>z+.025&&localCam.z<end+.13);
+  };
+  function material(m){
+    if(sources.has(m))return sources.get(m);
+    const n=m.clone(),compile=m.onBeforeCompile,key=m.customProgramCacheKey();
+    n.onBeforeCompile=(shader,renderer)=>{
+      compile.call(n,shader,renderer);
+      shader.uniforms.uGoldenCabinInterior=inside;
+      shader.uniforms.uGoldenCabinBounds=bounds;
+      shader.uniforms.uGoldenCabinAft=aftBound;
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vGoldenCabinPoint;')
+        // The outline pass has already pushed transformed along its normals.
+        .replace('#include <project_vertex>','vGoldenCabinPoint = transformed;\n#include <project_vertex>');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vGoldenCabinPoint; uniform float uGoldenCabinInterior,uGoldenCabinAft; uniform vec4 uGoldenCabinBounds;')
+        .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+          if (uGoldenCabinInterior > .5
+            && abs(vGoldenCabinPoint.x) < uGoldenCabinBounds.x
+            && vGoldenCabinPoint.y > uGoldenCabinBounds.y
+            && vGoldenCabinPoint.y < uGoldenCabinBounds.z
+            && vGoldenCabinPoint.z > uGoldenCabinBounds.w
+            && vGoldenCabinPoint.z < uGoldenCabinAft) discard;`);
+    };
+    n.customProgramCacheKey=()=>key+'|gold-cabin-interior';
+    sources.set(m,n);return n;
+  }
+  const identity=q=>q.position.lengthSq()<1e-12&&Math.abs(q.quaternion.w-1)<1e-9&&
+    Math.abs(q.scale.x-1)+Math.abs(q.scale.y-1)+Math.abs(q.scale.z-1)<1e-9;
+  const roots=[...L.children.filter(o=>o.isMesh),ctx.ud.hullDress,ctx.ud.traitsMesh].filter(Boolean);
+  for(const root of roots)root.traverse(o=>{
+    if(!o.isMesh||o.userData.waterMask||o.userData.goldenCabinMasked||Array.isArray(o.material)||o.material.transparent)return;
+    // Only rigid meshes baked in the cabin's coordinate frame. Excludes
+    // the cabin, moving hardware, gear, and any hull meshes out of range.
+    for(let q=o;q!==L;q=q.parent)if(!q||!identity(q))return;
+    const g=o.geometry;if(!g.boundingBox)g.computeBoundingBox();
+    const b=g.boundingBox;if(!b||b.min.x>X||b.max.x< -X||b.max.y<floor-.06||
+      b.min.y>bounds.value.z+.06||b.max.z<z||b.min.z>end)return;
+    o.material=material(o.material);o.userData.goldenCabinMasked=true;
+    const before=o.onBeforeRender;
+    o.onBeforeRender=function(renderer,scene,camera,...rest){
+      before?.call(this,renderer,scene,camera,...rest);updateInside(renderer,camera);
+    };
+  });
+}
+
 // per-frame (local + remote): the glint sweep runs faster with the ship's speed. No-op on other skins.
 export function goldenTick(mesh, { speed = 0, dt = 1 / 60 } = {}) { // (sweeps also run without it, on the shared clock)
   if (mesh?.userData?.skinId !== 'golden') return;

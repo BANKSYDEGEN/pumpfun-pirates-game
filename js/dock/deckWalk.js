@@ -1,4 +1,5 @@
-import {ladderStep} from '../ladderMotion.js';
+import {ladderAxis,ladderGrab,ladderStep} from '../ladderMotion.js';
+import {moveDir} from './ladders.js';
 import { cabinLayer,inHold } from '../shipAccess.js';
 // A ship-local walking surface for Fleet geometry. Collision operates in
 // a fixed frame. Under sail the draw pass maps local feet to the live hull.
@@ -157,17 +158,34 @@ export function mountDeckSurface(meta,frame,w){
     }
     out.set(hx+(out.x-hx)*f,hy+(out.y-hy)*f,hz+(out.z-hz)*f);
   }
+  let lookoutBottomLatch=false;
   function lookoutNear(w){
     const L=deck.lookout;if(!L||!w||w.ride||w.body.air||w.body.swim)return null;
     const [x,z]=local(w.x,w.z), y=(w.y-frame.y)/s;
     const dist=p=>Math.hypot(x-p.x,z-p.z);
-    if(Math.abs(y-L.floor)<.42&&dist(L.path[0])<.84)return 'lookoutUp';
+    // Arrival with Forward still held must not immediately grab the ladder
+    // again. Re-arm when the player lets go/reverses or walks clear of its foot.
+    if(lookoutBottomLatch&&(ladderAxis(w)<=.12||dist(L.path[0])>.97))lookoutBottomLatch=false;
+    if(!lookoutBottomLatch&&Math.abs(y-L.floor)<.42&&dist(L.path[0])<.84)return 'lookoutUp';
     if(Math.abs(y-L.top)<.38){
       if(L.scope&&dist(L.station)<.64)return 'spyglass';
       if(dist(L.path[2])<.62)return 'lookoutDown';
     }
     return null;
   }
+  function lookoutCanMount(w,down){
+    if(lookoutNear(w)!==(down?'lookoutDown':'lookoutUp'))return false;
+    const L=deck.lookout, gate=L.path[down?2:0], rail=L.path[1];
+    const [x,,z]=global(rail.x,gate.y,down?L.rungZ:rail.z);
+    if(!down)return ladderGrab(w,x,z,1.22*s);
+    const [lx,lz]=local(w.x,w.z);
+    // Only take over when the player walks forward toward the actual gap.
+    // The viewing station, a sideways pass and standing near the lip are safe.
+    if(Math.abs(lx-rail.x)>L.opening*.5-.12||Math.abs(lz-gate.z)>.39||ladderAxis(w)<.22)return false;
+    const d=Math.hypot(x-w.x,z-w.z), motion=moveDir(w);
+    return d>.08*s&&d<=.86*s&&!!motion&&((x-w.x)*motion[0]+(z-w.z)*motion[1])/d>.66;
+  }
+
   function lookoutRide(w,object,down,controlled=false){
     const L=deck.lookout;
     if(!L||!w||w.ride||w.body.air||w.body.swim||lookoutNear(w)!==(down?'lookoutDown':'lookoutUp'))return false;
@@ -191,7 +209,7 @@ export function mountDeckSurface(meta,frame,w){
     };
     w.jumpQ=false;w.speed=0;w.zipVx=w.zipVz=null;
     const ride=dt=>{
-      const slide=controlled?ladderStep(w,down?-1:1)*(down?-1:1):direction;
+      const slide=controlled?ladderStep(w,1):direction;
       t=clamp(t+slide*clamp(dt,0,.10),0,T);
       let head=t,i=0;
       while(i<durations.length-1&&head>durations[i])head-=durations[i++];
@@ -213,6 +231,7 @@ export function mountDeckSurface(meta,frame,w){
       w.yaw=frame.yaw+(!lip&&Math.hypot(dx,dz)>.02?Math.atan2(dx,dz):0);
       w.jumpQ=false;
       if(slide===0||(slide>0?t<T:t>0))return 'active';
+      if(controlled&&down&&slide>0)lookoutBottomLatch=true;
       w.ride=null;clean();return 'done';
     };
     if(controlled)ride.manualLadder=true;
@@ -222,7 +241,7 @@ export function mountDeckSurface(meta,frame,w){
     return cancel;
   }
   const start=global(deck.start.x,deck.start.y,deck.start.z);
-  return {start,ground,stand:ground,blocked,lookoutNear,lookoutRide,freezeJump:y=>{jumpFloor=y;},water:()=>null,current:()=>null,surface:()=>null,
+  return {start,ground,stand:ground,blocked,lookoutNear,lookoutCanMount,lookoutRide,freezeJump:y=>{jumpFloor=y;},water:()=>null,current:()=>null,surface:()=>null,
     layer:y=>{layer=y;},camClamp,nearHelm(){const W=w();const[x,z]=local(W.x,W.z);return deck.helm(x,(W.y-frame.y)/s,z);},deck,local,global};
 }
 

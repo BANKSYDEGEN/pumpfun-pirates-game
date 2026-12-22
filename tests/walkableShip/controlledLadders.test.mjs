@@ -63,3 +63,36 @@ test('collision follows both hull-width stair wings and stops at their actual ra
   assert.ok(S.layers(sign*2.38,-1.15).some(q=>q.stage==='quarter'),'landing extends beyond the narrower helm platform');
  }
 });
+
+test('lookout descent starts only on a deliberate forward approach to the opening, reverses, and cannot immediately regrab at bottom',()=>{
+ for(const source of ['keyboard','stick']){
+  for(const scale of [.72,1,1.38]){
+   const L=lookoutRoute({mast:4,floor:1,top:13,tower:true,scope:true}),a=L.path[0],p={userData:{}};
+   const yaw=.73,frame={x:60,y:2,z:-20,yaw,scale},w={body:{},keys:{},joy:{on:false}};
+   const meta={captainRoute:{lower:{},path:[a],stand:a,door:{width:2,z:-5}},walkInfo:{deckY:()=>1,half:()=>3},lookoutRoute:L};
+   const S=mountDeckSurface(meta,frame,()=>w);
+   const put=(x,z,facing)=>{[w.x,w.y,w.z]=S.global(x,L.top,z);w.camYaw=yaw+facing;};
+   const move=(v,side=0)=>{
+    w.keys={};w.joy={on:false};if(source==='stick'){w.joy={on:true,y:-v,x:side};return;}
+    w.keys={KeyW:v>0,KeyS:v<0,KeyD:side>0,KeyA:side<0};
+   };
+   move(1);put(...[L.station.x,L.station.z],Math.PI);assert.equal(S.lookoutCanMount(w,true),false,'no station capture');
+   put(0,L.mast+.54,Math.PI);assert.equal(S.lookoutCanMount(w,true),false,'not yet at opening');
+   put(.54,L.mast,Math.PI);assert.equal(S.lookoutCanMount(w,true),false,'outside opening rail');
+   put(0,L.mast+.05,0);assert.equal(S.lookoutCanMount(w,true),false,'facing away');
+   put(0,L.mast+.05,Math.PI);move(0);assert.equal(S.lookoutCanMount(w,true),false,'idle');
+   move(0,1);assert.equal(S.lookoutCanMount(w,true),false,'strafe');
+   move(-1);assert.equal(S.lookoutCanMount(w,true),false,'backwards does not capture');
+   move(1);assert.equal(S.lookoutCanMount(w,true),true);
+   assert.ok(S.lookoutRide(w,p,true,true));advance(w,125);const y=w.y,rung=p.userData.ladderStep;
+   assert.ok(y<S.global(0,L.top,0)[1]);assert.ok(rung>0&&w.ride);
+   move(0);advance(w,32);assert.equal(w.y,y);assert.equal(p.userData.ladderStep,rung);
+   move(-1);advance(w,20);assert.ok(w.y>y);assert.ok(p.userData.ladderStep>rung);
+   move(1);advance(w,950);assert.equal(w.ride,null);assert.equal(w.y,S.global(a.x,a.y,a.z)[1]);
+   assert.equal(S.lookoutCanMount(w,false),false,'holding Forward on dismount cannot reattach');
+   move(0);assert.equal(S.lookoutNear(w),'lookoutUp');move(1);assert.equal(S.lookoutCanMount(w,false),true,'intent re-arms after release');
+   assert.ok(S.lookoutRide(w,p,false,true));advance(w,950);
+   assert.equal(w.ride,null);assert.equal(w.y,S.global(0,L.top,0)[1]);
+  }
+ }
+});

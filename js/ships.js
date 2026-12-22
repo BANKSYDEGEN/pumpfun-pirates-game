@@ -587,13 +587,8 @@ export function* buildShipSteps(opts, work) {
   const quarters = ART || !!opts.captainDeck;
   const shape = hullShape(len, beam, depth, quarters);
   const deckDrop = 0.5;
-  const cut=g=>quarters?cutDeck(g,ZM.z(.37)-1.20):g;
-  parts.add(K.deck, cut(deckGeometry(len, shape, deckDrop, 0.9, null, ZM.z, stretch, true)));
   const deckAt = (t) => shape.top(t) - deckDrop;
   const zAt = ZM.z;
-  // [Raul] solid deck: a hull-coloured sole 0.16 under the planks (below its own toon outline) reaches the hull walls (closes the waterway gap
-  // between the deck edge and the side), so the interior is closed at any angle
-  parts.add(K.hull, cut(deckGeometry(len, shape, deckDrop + 0.16, 1.0, 0.975, ZM.z, stretch)));
 
   // Legacy rails are only used on vessels without a captain route.
   if (!quarters) for (const sx of [1, -1]) {
@@ -645,6 +640,7 @@ export function* buildShipSteps(opts, work) {
   }) : null;
   if (route) {
     buildCaptainDeck(parts, K, route, { body, shadows, lite: LITE, art: ART, deckY: z => floorAt(ZM.t(z)),
+      holdWidth: (y,z) => {const t=ZM.t(z);return shellX(shape,t,shape.top(t)-y);},
       wallAt: z => {
         const t = ZM.t(z);
         return shellX(shape, t, 0) - 0.06 * Math.max(0, route.lower.top - shape.top(t));
@@ -659,6 +655,12 @@ export function* buildShipSteps(opts, work) {
     }
     legacy.add(K.mast, cyl(0.06, 0.06, cabW, 5), [0, cabY0 + cabH + 0.62, cabZ - cabL / 2], [0, 0, Math.PI / 2]);
   }
+  const cut=g=>route?.plan ? cutDeck(g,route.plan.opening) : g;
+  parts.add(K.deck, cut(deckGeometry(len, shape, deckDrop, 0.9, null, ZM.z, stretch, true)));
+  // [Raul] solid deck: a hull-coloured sole 0.16 under the planks (below its own toon outline) reaches the hull walls (closes the waterway gap
+  // between the deck edge and the side), so the interior is closed at any angle
+  parts.add(K.hull, cut(deckGeometry(len, shape, deckDrop + 0.16, 1.0, 0.975, ZM.z, stretch)));
+
   if (!route) { // Simple distant enemy cabins only.
   const winG = new THREE.PlaneGeometry(0.5, 0.62), frameG = new RoundedBoxGeometry(0.7, 0.82, 0.08, 1, 0.04);
   const nW = boss ? 4 : 3;
