@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { compileShipForScene } from './shipCompile.js'; // [skin-lag]
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { buildShip, disposeShip, zMap, gunT as shipGunT, stretchFor, triSail, sailGeometry, placeCrew, mergedTags } from './ships.js';
+import { buildShipSteps, finishBuild, shipRowFit, shipDeckHeight, disposeShip, zMap, gunT as shipGunT, stretchFor, triSail, sailGeometry, placeCrew, mergedTags } from './ships.js';
 import { CANNON, CANNON_LOW } from './navalGuns.js';
 import { addLookout, dressCrew } from './crew.js'; // [v84] spy tower lookout · [v85] crew outfits follow the skin
 import { toon, glowMat, outlineFor } from './toon.js';
@@ -73,7 +73,7 @@ export const TRAITS = {
 // Starting number of firing positions per broadside in Battle Royale.
 export const DECK_GUNS = 4;
 // [v97] guns a side: Battle Royale = 4 + CANNONS level, all in ONE deck row along a longer hull; Waves = its tier count (visual = stat)
-const gunCount = (lv) => PV ? DECK_GUNS + (lv.cannons | 0) : TRAITS.cannons[lv.cannons || 0].perSide; // GAMEPLAY guns a side (shots per volley)
+const gunCount = (lv, pvp = PV) => pvp ? DECK_GUNS + (lv.cannons | 0) : TRAITS.cannons[lv.cannons || 0].perSide; // GAMEPLAY guns a side (shots per volley)
 // [Raul] BANKSY "only have them as side cannons, just make ship longer": the bow chaser (III+) and the two stern chasers (IV+) are
 // now extra barrels in each broadside row. Visual only: shots per volley stay gunCount (js/upgrades.js gunList spreads them along
 // the row), hit box / colliders keep the gameplay length.
@@ -89,7 +89,7 @@ const foreNestY = (A) => { const f = A.masts[1]; return f.y + f.h + (A.sails.top
 const extraScale = (lv) => 1 + 0.0028 * TRAIT_IDS.reduce((a, id) => a + (id === 'hull' ? 0 : (lv[id] || 0)), 0);
 
 // ---------- quality ----------
-let LO = false, PV = false; // set per compile (compile is synchronous)
+let LO = false, PV = false; // restored around each cooperative skin-build step
 const seg = (hi, lo) => (LO ? lo : hi);
 
 // ---------- materials per skin (brand: gold #ffcd77, red #fa0d0d, dark #161616) ----------
@@ -161,7 +161,10 @@ class Layer {
       const geo = mergeGeometries(list, false); if (geo) geo.userData.tagRanges = mergedTags(list); list.forEach(g => g.dispose());
       if (!geo) continue;
       geo.computeBoundingBox(); box3.union(geo.boundingBox);
-      parts.push({ mat, geo });
+      // The shape is independent of paint. Rebind the palette slot on use
+      // so a previously cached brig never lends its gold or wood to a rival.
+      const slot = Object.keys(M).find(name => M[name] === mat);
+      parts.push({ slot, mat, geo });
       if (outlined.has(mat)) { const o = outlineFor(new THREE.Mesh(geo, mat), 0.05); o.geometry.userData.tagRanges = geo.userData.tagRanges; outlines.push({ mat: o.material, geo: o.geometry }); }
     }
     this.by.clear();
@@ -865,7 +868,13 @@ const PARTS = {
 
 // ---------- compiler ----------
 const _parts = new Map(), PARTS_MAX = 64; // trait part templates, keyed by everything that shapes them
-function partKey(id, lv, skin, art) { return `${id}:${lv[id] || 0}|h${lv.hull}s${lv.sails}c${lv.cannons}|${skin.id}|${LO ? 'L' : 'H'}${PV ? '|pv' : ''}${art ? '|a' : ''}`; }
+function partKey(id, lv, skin, art) {
+  // Upgraded sails include actual cloth materials. Special hull options
+  // (e.g. Commodore) can also change shape. All other slots are geometry.
+  const variant = id === 'sails' || skin.shipOpts ? skin.id : 'standard';
+  const ram = !!TRAITS.armor[lv.armor].ram;
+  return [id, lv[id], lv.hull, lv.sails, lv.cannons, ram, variant, LO, PV, !!art].join('|');
+}
 function partSet(id, A, lv, ship, skin) {
   const key = partKey(id, lv, skin, ship?.userData?.art);
   let tpl = _parts.get(key);
@@ -1088,22 +1097,63 @@ function classicSloopArt(ship,lv,opts,skin){
 }
 
 function buildCompiled(lv, opts, skin) {
-  LO = opts.quality === 'low'; PV = !!opts.pvp; // [v95] PV: Battle Royale gun rows
-  mats(skin);
+  return finishBuild(buildCompiledSteps(lv, opts, skin));
+}
+
+// Resolve gun rows and physical dimensions identically for both levels of
+// detail. The compact model must not bake skin textures, materials or crew.
+function planHull(lv, opts, skin, look) {
   const H = TRAITS.hull[lv.hull], W = TRAITS.cannons[lv.cannons], S = TRAITS.sails[lv.sails];
   const { quality, skin: _s, pvp: _pvp, ...bopts } = opts;
-  const nG = gunCount(lv); let nV = nG + sideExtra(lv); const fG = stretchFor(nG, H.len, 1.55, 1.06);
+  const nG = gunCount(lv, opts.pvp); let nV = nG + sideExtra(lv); const fG = stretchFor(nG, H.len, 1.55, 1.06);
   const fOf = (n) => stretchFor(n + 0.3 * (n - nG), H.len, GUN_GAP, 1.06); // [v97] the waist grows with the gun row (modest at 4, ~2x at 12); [Raul] nV visual barrels a side, fG = the gameplay stretch (hit box)
   const captainDeck = { giltGuns: !!W.gold, fourth: !!S.fourthMast, upperRise: H.poop ? 1.3 * H.depth / 3.1 : 0 };
   const kitArt = skin?.shipOpts ? null : { ram: !!TRAITS.armor[lv.armor].ram };
-  const mk = (f) => buildShip({ len: H.len, beam: H.beam, depth: H.depth, scheme: 'player', cannonsPerSide: nV, bigGun: W.big || 0, masts: 3, stretch: f, hitLen: H.len * (PV ? Math.min(1.1, fG) : 1), kitArt, captainDeck, sailTrim: S, ...bopts, ...(skinBuildOpts(skin) || {}) });
-  const grow = (f) => { let ship = mk(f); // [Raul] rows with the added barrels that run into the narrow bow: a little more waist (visual; the hit box keeps fG)
-  for (let k = 0, ff = f; k < 3 && ship.userData.rowFit < 0.4; k++) { ff *= 1.05; const t = mk(ff); // only while it actually frees the bow guns
-    if (t.userData.rowFit > ship.userData.rowFit + 0.1) { disposeShip(ship); ship = t; } else { disposeShip(t); break; } }
-    return ship; };
-  const f0 = fOf(nV); let ship = grow(f0); // a small hull that still can't fit the extra barrels (gunners back to back at the bow): one barrel less a side on the same hull
-  while (nV > nG && ship.userData.rowFit < 0.3) { disposeShip(ship); nV--; ship = grow(f0); } // never below the gameplay guns (one ball per barrel)
-  for (let k = 0, ff = f0; k < 4 && ship.userData.rowFit < 0.3; k++) { ff *= 1.06; disposeShip(ship); ship = mk(ff); } // still no room at the bow: a bit more waist
+  const makeOpts = stretch => ({ len: H.len, beam: H.beam, depth: H.depth, scheme: 'player',
+    cannonsPerSide: nV, bigGun: W.big || 0, masts: 3, stretch,
+    hitLen: H.len * (opts.pvp ? Math.min(1.1, fG) : 1), kitArt, captainDeck, sailTrim: S, ...bopts, ...look });
+  // Fit the gun row against the hull profile before generating geometry. Keep
+  // the original stretch trials, including retries with fewer decorative guns.
+  const f0 = fOf(nV);
+  function grow() {
+    let f = f0, fit = shipRowFit(makeOpts(f));
+    for (let k = 0; k < 3 && fit < .4; k++) {
+      const next = shipRowFit(makeOpts(f * 1.05));
+      if (next <= fit + .1) break;
+      f *= 1.05;
+      fit = next;
+    }
+    return { f, fit };
+  }
+  let row = grow();
+  while (nV > nG && row.fit < .3) { nV--; row = grow(); }
+  for (let k = 0, f = f0; k < 4 && row.fit < .3; k++) {
+    f *= 1.06;
+    row = { f, fit: shipRowFit(makeOpts(f)) };
+  }
+  return { H, S, nG, nV, hull: makeOpts(row.f) };
+}
+
+export function remoteHullSpec(levels, skin) {
+  const lv = normLevels(levels);
+  const { H, S, nG, nV, hull } = planHull(lv, { pvp: true }, skin, { boss: !!skin?.shipOpts });
+  const s = extraScale(lv), baseLen = H.len * s;
+  return {
+    levels: lv, baseLen, len: zMap(H.len, hull.stretch).L * s,
+    hitLen: hull.hitLen * s, beam: H.beam * s, depth: H.depth * s,
+    deckY: shipDeckHeight(hull), shipScale: baseLen / TRAITS.hull[0].len,
+    fireGuns: nG, deckGuns: nV, sailTrim: S
+  };
+}
+
+function* buildCompiledSteps(lv, opts, skin, work) {
+  LO = opts.quality === 'low'; PV = !!opts.pvp; // [v95] PV: Battle Royale gun rows
+  mats(skin);
+  yield;
+  const { H, S, nG, nV, hull } = planHull(lv, opts, skin, skinBuildOpts(skin) || {});
+  yield;
+  const ship = yield* buildShipSteps(hull, work);
+  yield;
   const ud = ship.userData, A = anchors(ud, lv);
   const R = TRAITS.range[lv.range], main = A.masts[0];
   const top = R.watchtower ? A.mainTop + 0.4 + WATCH_H + 0.275 : railCY(A) + 0.25;
@@ -1124,15 +1174,21 @@ function buildCompiled(lv, opts, skin) {
   const buckets = new Map(), extraMuzzles = [];
   ud.traitBoxes = {};
   for (const id of TRAIT_IDS) {
+    yield;
     const tpl = partSet(id, A, lv, ship, skin);
     ud.traitBoxes[id] = tpl.box;
-    for (const p of [...tpl.parts, ...tpl.outlines]) { if (!buckets.has(p.mat)) buckets.set(p.mat, []); buckets.get(p.mat).push(p.geo); }
+    for (const p of [...tpl.parts, ...tpl.outlines]) {
+      const mat = p.slot ? M[p.slot] : p.mat;
+      if (!buckets.has(mat)) buckets.set(mat, []);
+      buckets.get(mat).push(p.geo);
+    }
     for (const x of tpl.extras.children) {
       const c = x.clone(); c.traverse(o => { if (o.geometry) o.userData.sharedGeo = true; });
       ud.body.add(c);
       c.traverse(o => { if (o.userData.upgSail) ud.sails.push(o); if (o.userData.upgMuzzle) extraMuzzles.push(o); });
     }
   }
+  yield;
   const traits = new THREE.Group(); traits.name = 'upg-traits';
   for (const [mat, list] of buckets) {
     const geo = list.length === 1 ? list[0].clone() : mergeGeometries(list, false);
@@ -1141,16 +1197,18 @@ function buildCompiled(lv, opts, skin) {
     if (mat.side === THREE.BackSide && mat.isMeshBasicMaterial) { mesh.userData.outline = true; mesh.renderOrder = 0; }
     else mesh.castShadow = mesh.receiveShadow = !!opts.shadows && !mat.isMeshBasicMaterial;
     traits.add(mesh);
+    yield;
   }
   ud.body.add(traits); ud.traitsMesh = traits;
   if (extraMuzzles.some(m => m.userData.order < 100)) { ud.muzzles.port = []; ud.muzzles.star = []; } // [v95] big deck guns: their own tip markers replace buildShip's
   extraMuzzles.sort((a, b) => a.userData.order - b.userData.order).forEach(m => ud.muzzles[m.userData.upgMuzzle].push(m));
   ud.deckGuns = nV; ud.fireGuns = nG; // [Raul] the first nV muzzles a side are the deck row (stern -> bow); a volley fires nG of them spread along it
+  yield;
   // The lookout patrols the starboard side, leaving the ladder and
   // the port-side spyglass clear. Keep the unupgraded bonus-free nest.
   if (R.lookout || ud.art) {
     const at = { x: -0.85, y: top, z: main.z + 0.88 };
-    addLookout(ship, ud.body, { at, r: 0.29, size: R.watchtower ? 1.1 : 0.95 });
+    addLookout(ship, ud.body, { mergedCrew: !!opts.mergedCrew, at, r: 0.29, size: R.watchtower ? 1.1 : 0.95 });
     ud.anchors?.push({ role: 'lookout', index: 0, pos: new THREE.Vector3(at.x,at.y,at.z), facing: 0, radius: 0.29, platformR: climb.radius });
   }
   if (ud.art && TRAIT_IDS.some(id => lv[id] && lv[id] >= TRAITS[id].length - 1)) { // [Timothy v2] any upgrade at MAX: gold-edged crimson swallowtail streamer over the flag
@@ -1165,6 +1223,7 @@ function buildCompiled(lv, opts, skin) {
     const back = new THREE.Mesh(mk(0.18), gold), front = new THREE.Mesh(mk(0), red); front.position.x = 0.03; back.position.z = 0.06; back.scale.set(1, 1, 1.04);
     if (LO) st.add(front); else st.add(back, front); fp.add(st); ud.maxStreamer = st;
   }
+  yield;
   const crewReserve = [-0.51, 0.51, A.zB, A.masts[0].z - 0.4];
   const deckObstaclesForCrew = deckObstacles(A, lv, ship, crewReserve);
   // The player uses the actual parts, not the aisle reserved to keep crew out.
@@ -1173,6 +1232,7 @@ function buildCompiled(lv, opts, skin) {
   dressCrew(ud.body, skin?.crewOutfit || skin?.id || 'classic'); // [v85] crew + lookout wear the skin's colours (recolours this ship's crew buffer only)
   // Keep the glass and interior timber out of all exterior material
   // passes. This also avoids filling skin caches with per-cabin copies.
+  yield;
   const quarters = ud.body.getObjectByName('captain-quarters');
   if (quarters) quarters.removeFromParent();
   try {
@@ -1180,7 +1240,9 @@ function buildCompiled(lv, opts, skin) {
     if (fx) ship.traverse(o => { if ((o.isMesh || o.isLineSegments) && !o.userData.waterMask) o.material = fx(o.material); });
     ud.skinId = skin?.id || 'classic';
     classicSloopArt(ship, lv, opts, skin);
+    yield;
     if (opts.pvp || skin?.wavesLooks) runPartsOverride(ship, skin, { quality: opts.quality, levels: lv });
+    yield;
     bindShipMotion(ship);
     finishShip(ship, LO);
   } finally {
@@ -1211,15 +1273,74 @@ export function compileShip(levels = {}, opts = {}) {
   return ship;
 }
 
+// The player can change direction midway through a build. Retain only its
+// detached, partially assembled mesh so the caller can clean it up on cancel.
+export function skinBuildKey(levels, opts) {
+  return shipKey(normLevels(levels), opts.skin, opts.quality, opts.shadows, opts.pvp);
+}
+export function* compileSkinSteps(levels, opts, work) {
+  const lv = normLevels(levels), skin = opts.skin;
+  const key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp);
+  _queue = _queue.filter(q => q.key !== key);
+  if (_ready.has(key)) {
+    work.mesh = _ready.get(key);
+    _ready.delete(key);
+  } else {
+    yield* isolatedSteps(lv, opts, skin, work);
+  }
+  lastOpts = opts;
+  return work.mesh;
+}
+
+// A peer must never consume a local upgrade preview or change lastOpts.
+export function* compileRemoteSteps(levels, opts, work) {
+  return yield* isolatedSteps(normLevels(levels), opts, opts.skin, work);
+}
+function* isolatedSteps(lv, opts, skin, work) {
+  const steps = buildCompiledSteps(lv, opts, skin, work);
+  // A preview, upgrade or remote spawn may run between steps. Isolate
+  // this compiler's palette and quality from all synchronous callers.
+  let lo, pv, palette;
+  try {
+    while (true) {
+      const oldLo = LO, oldPv = PV, oldM = M;
+      let step;
+      try {
+        LO = lo; PV = pv; M = palette;
+        step = steps.next();
+        lo = LO; pv = PV; palette = M;
+      } finally {
+        LO = oldLo; PV = oldPv; M = oldM;
+      }
+      if (step.done) { work.mesh = step.value; return step.value; }
+      yield;
+    }
+  } finally { steps.return(); }
+}
+
 // [Raul] skin previews: build a ship for an offscreen preview without touching the game's pre-build queue / options
 export function compilePreview(levels = {}, opts = {}) { return buildCompiled(normLevels(levels), opts, opts.skin || equippedSkin()); }
 
 // ---------- pre-build + shader warm-up (makes purchase swaps instant) ----------
 let R = null; // { renderer, scene, camera, canWork }
 const _ready = new Map(); let _queue = [], _pump = 0;
-const MAX_READY = 8, PREBUILD_N = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 2 : 4; // phones: the 2 cheapest affordable next buys
+const PREBUILD_N = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 2 : 4; // phones: the 2 cheapest affordable next buys
+const MAX_READY = PREBUILD_N;
+// Three r165 polls the material state during compileAsync. An evicted
+// upgrade must remain valid until that poll ends even when the menu closes.
+const warming = new WeakMap();
+function discardPrebuilt(ship) {
+  const pending = warming.get(ship);
+  if (pending) pending.then(() => disposeShip(ship));
+  else disposeShip(ship);
+}
 export function setRenderContext(ctx) { R = ctx; if (ctx?.warmOnSet !== false) warmUp(); }
-function warm(obj) { if (!R?.renderer) return; try { if (SKIN_PREWARM && R.renderer.compileAsync) compileShipForScene(R.renderer, obj, R.camera, R.scene).catch(() => {}); else compileShipForScene(R.renderer, obj, R.camera, R.scene, false).catch(() => {}); } catch { /* older three: skipped */ } } // [skin-swap-perf] async (parallel compile) where the GPU has it
+function warm(obj) {
+  if (!R?.renderer) return;
+  const pending = compileShipForScene(R.renderer, obj, R.camera, R.scene, SKIN_PREWARM).catch(() => {});
+  warming.set(obj, pending);
+  pending.then(() => warming.delete(obj));
+}
 // compile shader programs for every material the trait parts / purchase effect can use (once per skin + quality)
 const _warmed = new Set();
 export function warmUp(skin = equippedSkin()) {
@@ -1248,31 +1369,32 @@ export function prebuildNext(levels = {}, { gold = Infinity } = {}) {
     want.add(key);
     if (!_ready.has(key)) _queue.push({ key, lv: nl, skin, opts: lastOpts });
   }
-  for (const [k, sh] of [..._ready]) if (!want.has(k)) { _ready.delete(k); disposeShip(sh); } // free stale pre-builds
+  for (const [k, sh] of [..._ready]) if (!want.has(k)) { _ready.delete(k); discardPrebuilt(sh); } // free stale pre-builds
   pump();
 }
-// [skin-swap-perf] BANKSY 10:27 PM "ship skin change gets very slow": every skin look is its own shader set (assets/ships/pvp/tierLooks.js etc.,
-// ~15-30 programs) plus a 0.3-2 s ship build, all on the frame you pick it. While the dock skin picker / SKINS tab is open the likeliest picks
-// are pre-built + their shaders compiled (one per idle slot, even on foot), so the pick itself pops a ready ship. &skinwarm=0 = off.
+// Explicit preview tooling can still warm a single choice. Normal browsing
+// uses the baked cards and never queues a catalog of playable ships.
 const SKIN_PREWARM = !(typeof location !== 'undefined' && /[?&]skinwarm=0(&|$)/.test(location.search));
 export function prebuildSkin(levels, opts, skin) {
   if (!SKIN_PREWARM || !skin) return false; const lv = normLevels(levels), key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp);
   if (_ready.has(key) || _queue.some(q => q.key === key)) return true;
+  _queue = _queue.filter(q => !q.force);
   _queue.unshift({ key, lv, skin, opts, force: true }); pump(); return true;
 }
-export function dropPrebuilt() { for (const s of _ready.values()) disposeShip(s); _ready.clear(); _queue = []; }
+export function dropPrebuilt() { for (const s of _ready.values()) discardPrebuilt(s); _ready.clear(); _queue = []; }
 function pump() {
   if (_pump || !_queue.length) return;
   const idle = window.requestIdleCallback || ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 60));
   _pump = idle(() => {
     _pump = 0;
+    if (!_queue.length) return;
     if (R?.canWork && !R.canWork() && !_queue[0]?.force) { setTimeout(pump, 400); return; } // never during active sailing (a skin the picker asked for: yes, it is a menu)
     const job = _queue.shift();
     if (job && !_ready.has(job.key)) {
       const ship = buildCompiled(job.lv, job.opts, job.skin);
       warm(ship);
       _ready.set(job.key, ship);
-      while (_ready.size > MAX_READY) { const [k, s] = _ready.entries().next().value; _ready.delete(k); disposeShip(s); }
+      while (_ready.size > MAX_READY) { const [k, s] = _ready.entries().next().value; _ready.delete(k); discardPrebuilt(s); }
     }
     pump();
   }, { timeout: 300 });

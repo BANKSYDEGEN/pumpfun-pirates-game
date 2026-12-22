@@ -24,7 +24,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { softRamp } from './look.js';
 import { armoryFillMaterial, markArmoryFill } from './weaponShopFinish.js';
 import { libMaterial } from './libTex.js';   // [Timothy] the shared material library (TEXCOORD_0 = layer code)
-import { SQUAD_HALL } from './hillShops.js';  // [Timothy v312] the widened Squad Hall (R0) footprint / door / E · SQUAD HALL point (generated)
+import { RENTABLE_SHOPS, SQUAD_HALL } from './hillShops.js';  // [Timothy v312] the widened Squad Hall (R0) footprint / door / E · SQUAD HALL point (generated)
 
 const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
 const PET_REWORK_HILL = !(Q && Q.get('petold') === '1');
@@ -76,6 +76,28 @@ function armoryMaterialMetres(mesh) {
   mesh.scale.setScalar(1);
 }
 const SIGN_MERGE = (() => { try { return !/[?&]signmerge=0/.test(location.search); } catch { return true; } })();
+// Default guilds own every staffed lot. For the remaining homes we need
+// only the original door position and front wall center, not a full decode
+// of the retired rental models. harborArtEntry verifies both GLB surveys.
+const HOME_DOORS = {
+  L4: [-0.699999988079071, -0.07699999958276749, 4.118508815765381, 0.0],
+  L5: [0, 0, 4.597529411315918, 0.0],
+  L6: [1.399999976158142, 0.15399999916553497, 4.884892463684082, 0.0],
+  L7: [1.7000000476837158, 0.18700000643730164, 4.047045707702637, 0.0],
+  L8: [-1.899999976158142, -0.20900000631809235, 4.1924052238464355, 0.0],
+  L9: [0, 0, 4.235525131225586, 0.0],
+  L10: [-1.899999976158142, -0.20900000631809235, 4.194087028503418, 0.0],
+  L11: [0, 0, 4.840007305145264, 0.0],
+  L12: [-0.7256441116333008, -0.07982084900140762, 4.086394786834717, -2.2255],
+  R6: [0.5, -0.054999999701976776, 4.869900703430176, 0.0],
+  R7: [-1.7000000476837158, 0.18700000643730164, 4.804487228393555, 0.0],
+  R8: [2.5, -0.2750000059604645, 4.74755334854126, 0.0],
+  R9: [0, 0, 4.438100814819336, 0.0],
+  R10: [-2, 0.2199999988079071, 4.487703323364258, 0.0],
+  R11: [1.600000023841858, -0.17599999904632568, 4.366058349609375, 0.0],
+  R12: [2.225644111633301, -0.24482084810733795, 4.389613628387451, 2.2255],
+};
+
 export function loadHill(low) {
   if (!HILL_GLB_ON) return Promise.resolve(null);
   const solid = libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), low); solid.name = 'hill_solid'; armoryFillMaterial(solid);   // shop floors lie 1 cm over the terrain
@@ -91,6 +113,33 @@ export function loadHill(low) {
     armory ? (armorySolid ||= makeArmorySolid()) : solid, lots = {};
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const load = stem => loader.loadAsync(`assets/island/${stem}${low ? '_low' : ''}.glb`);
+  function addHome(key,empty,profile) {
+    const home=hillHouse(key,empty.position,profile.boxCenter);
+    const lods=(low?[1]:[0,1]).map(level=>{
+      const g=new THREE.Group(); g.name='hill_'+key+'_LOD'+level;
+      const mesh=new THREE.Mesh(houseGeometry(home,level===1),solid);
+      mesh.name=g.name+'_solid';
+      mesh.position.set(home.offset,empty.position.y-home.du*home.slope,0);
+      mesh.castShadow=mesh.receiveShadow=!low;
+      g.add(mesh);return g;
+    });
+    // One filled footprint prevents entry through the doors or party walls.
+    // Keep the old external 30 cm wall allowance without blocking the street.
+    const colliders=[['b',home.offset,0,home.w+.60,home.d+.60]];
+    lots[key]={lods,sign:null,empty,colliders,profile,home,kind:'house',span:null,merged:null};
+  }
+  function placeHomes() {
+    for (const { lot, empty: name } of RENTABLE_SHOPS) {
+      const door = HOME_DOORS[lot];
+      if (!door) continue;
+      const empty = new THREE.Object3D();
+      empty.name = name;
+      empty.position.fromArray(door);
+      const profile = hillDoorProfile(lot,empty.position);
+      profile.boxCenter = door[3];
+      addHome(lot,empty,profile);
+    }
+  }
   const one = (f) => loadHillArmoryArt(f,low,load,Q?.get('hillarmories')==='0').then(gl => {
     gl.scene.updateMatrixWorld(true); const inv = new THREE.Matrix4(), rel = new THREE.Matrix4();
     gl.scene.traverse(o => { if (!/^hill_[LR]\d+$/.test(o.name) || o.isMesh) return; inv.copy(o.matrixWorld).invert(); const ex = o.userData || {}, lods = []; let sign = null, empty = null, armoryRoom = null;
@@ -103,19 +152,7 @@ export function loadHill(low) {
         empty=new THREE.Object3D(); empty.name=ex.empty;
         rel.multiplyMatrices(inv,marker.matrixWorld).decompose(empty.position,empty.quaternion,empty.scale);
         const profile=hillDoorProfile(key,empty.position,old);
-        const home=hillHouse(key,empty.position,profile.boxCenter);
-        const lods=(low?[1]:[0,1]).map(level=>{
-          const g=new THREE.Group(); g.name=o.name+'_LOD'+level;
-          const mesh=new THREE.Mesh(houseGeometry(home,level===1),solid);
-          mesh.name=g.name+'_solid';
-          mesh.position.set(home.offset,empty.position.y-home.du*home.slope,0);
-          mesh.castShadow=mesh.receiveShadow=!low;
-          g.add(mesh);return g;
-        });
-        // One filled footprint prevents entry through the doors or party walls.
-        // Keep the old external 30 cm wall allowance without blocking the street.
-        const colliders=[['b',home.offset,0,home.w+.60,home.d+.60]];
-        lots[key]={lods,sign:null,empty,colliders,profile,home,kind:'house',span:null,merged:null};
+        addHome(key,empty,profile);
         return;
       }
       if ((ex.kind === 'musket' && o.name === 'hill_R2') || (ex.kind === 'sword' && o.name === 'hill_R3')) {
@@ -136,7 +173,11 @@ export function loadHill(low) {
       });
       let colliders = [], span = null; try { colliders = JSON.parse(ex.colliders || '[]'); span = ex.span ? JSON.parse(ex.span) : null; } catch (e) { /* none */ }
       lots[o.name.slice(5)] = { lods: lods.filter(Boolean), sign, empty, colliders, kind: ex.kind || 'rent', merged: ex.merged || null, span }; }); });   // [Raul hill-weapons] merged / span: the R1+R2 MUSKET SHOP
-  return Promise.all(FILES.filter(f=>(!CLUB_ON||f!=='hill_big_shop')&&(!GUILD_ON||!ARMORY_ART[f])).map(one)).then(() => { HILL_KIT = { low, lots, mats: { solid, glow } }; return HILL_KIT; })
+  // Launch all required GLB requests before assembling the procedural homes.
+  const requests = FILES.filter(f => (!CLUB_ON || f !== 'hill_big_shop') &&
+    (!GUILD_ON || (!ARMORY_ART[f] && f !== 'hill_street'))).map(one);
+  if (GUILD_ON) requests.push(Promise.resolve().then(placeHomes));
+  return Promise.all(requests).then(() => { HILL_KIT = { low, lots, mats: { solid, glow } }; return HILL_KIT; })
     .catch(e => { console.warn('[hill] Blender hill street failed, the colonial houses instead', e); HILL_KIT = null; return null; });
 }
 

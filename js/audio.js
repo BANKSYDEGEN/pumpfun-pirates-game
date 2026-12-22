@@ -1,5 +1,5 @@
 // Sound kit: WebAudio synthesis + (v101) recorded samples from Post's sound overhaul (assets/audio/, CC0 / CC-BY, see
-// assets/audio/CREDITS.md). Samples load lazily after the first tap; until a sample has decoded (or if it fails, or with
+// assets/audio/CREDITS.md). Recordings stream after the first uncovered gameplay frame; until a sample has decoded (or if it fails, or with
 // ?oldaudio=1) every event falls back to the original synth sound, so nothing is ever silent.
 // [Raul] sound upgrades: rebuilt for mobile + richer sounds that change with the Shipwright upgrades.
 //
@@ -51,9 +51,9 @@ function create() {
   voiceBus = ctx.createGain(); voiceBus.gain.value = 1.8; vc.connect(voiceBus).connect(sfxBus); voiceBus.in = vc;
   applyLevels();
   noiseBuf = makeNoise(ctx);
-  ctx.onstatechange = () => { if (ctx.state !== 'running') arm(); notify(); };
+  ctx.onstatechange = () => { if (ctx.state !== 'running') arm(); else pumpSamples(); notify(); };
   startAmbient();
-  loadSamples();
+  if (EAGER_SAMPLES) loadSamples();
   return true;
 }
 // two stages: gentle glue compression, then a fast high-ratio limiter just under 0 dBFS
@@ -89,7 +89,7 @@ arm();
 document.addEventListener('visibilitychange', () => {
   if (!ctx) return;
   if (document.hidden) { ctx.suspend?.().catch(() => {}); htmlAudio?.pause(); }
-  else { ctx.resume().catch(() => {}); if (!muted) htmlAudio?.play().catch(() => {}); arm(); } // resume may need the next tap on iOS
+  else { ctx.resume().catch(() => {}); pumpSamples(); if (!muted) htmlAudio?.play().catch(() => {}); arm(); } // resume may need the next tap on iOS
 });
 addEventListener('pageshow', () => { if (ctx && ctx.state !== 'running') { ctx.resume().catch(() => {}); arm(); } });
 
@@ -104,6 +104,7 @@ function applyLevels() {
   sfxBus.gain.setTargetAtTime(settings.sfx, t, 0.03);
   musicBus.gain.setTargetAtTime(settings.music * 0.55, t, 0.05);
   ambBus.gain.setTargetAtTime(Math.min(1, settings.sfx * 1.1), t, 0.05);
+  pumpSamples();
 }
 export function setMuted(m) {
   muted = m; try { localStorage.setItem('pfp_muted', m ? '1' : '0'); } catch { /* private mode */ }
@@ -134,7 +135,10 @@ function voice(prio = 1, dur = 1) {
 
 // ---------- synth primitives (work on any context, also OfflineAudioContext for clip renders) ----------
 let C = null; // { c, noise, out } current target
-const live = () => (ctx ? (C = { c: ctx, noise: noiseBuf, out: sfxBus, verb: _liveVerb || (_liveVerb = makeVerb(ctx, sfxBus)) }) : null);
+// Reuse one live mix and let verbOf build its stereo impulse on the first
+// cannon. The gesture that unlocks iOS sound only needs the ambient loops.
+let liveMix = null;
+const live = () => ctx ? (C = liveMix ||= { c: ctx, noise: noiseBuf, out: sfxBus }) : null;
 function env(g, t, a, peak, d, end = 0.0008) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a); g.gain.exponentialRampToValueAtTime(end, t + a + d); }
 function noise({ t, dur, f0, f1, vol, type = 'lowpass', q = 0.7, a = 0.004, out = C.out, rate = 1 }) {
   const { c } = C, s = c.createBufferSource(); s.buffer = C.noise; s.loop = true; s.playbackRate.value = rate;
@@ -183,33 +187,61 @@ const SAMPLES = {
   // round 5: phone-first thunder (3 strikes), wave + boss horns (real conch / alpenhorn / horn + frame drums), legendary fanfare
   thunder: ['thunder_1', 'thunder_2', 'thunder_3'], hornWave: ['horn_wave'], hornBoss: ['horn_boss'], legendary: ['upgrade_legendary'],
 };
-// load order: combat core first, then voices, then the stinger + music (largest file last)
-const LOAD_ORDER = [['cannon', 'impact', 'impactLight', 'impactMedium', 'impactHeavy', 'splashNear', 'splashMid', 'splashFar'],
-  ['arrM', 'arrF', 'fireM', 'fireF', 'laughM', 'laughF', 'attackM', 'attackF', 'followM', 'followF', 'bossM', 'bossF', 'helpM', 'helpF', 'retreatM', 'retreatF', 'ggM', 'ggF', 'debris', 'sink', 'sinkBig', 'lowBeat', 'lowBell', 'victory', 'defeat', 'hornWave', 'hornBoss', 'legendary'], ['ambSea', 'thunder', 'shanty']];
+const EAGER_SAMPLES = typeof location !== 'undefined' && /[?&]musicdefer=0\b/.test(location.search);
 // per-slot trims (linear), loudness-matched against the synth they replace (see the v101 notes in the commit)
 const LVL = { cannon: 0.83, enemy: 1.9, impact: 0.85, splashNear: 0.3, splash: 0.6, voice: 1, /* [v145] was 0.45: see voiceBus */ victory: 0.55, shanty: 0.30,
   light: 1.894, medium: 1.831, heavy: 2.606, debris: 0.937, sink: 0.579, sinkBig: 0.983, beat: 0.642, bell: 0.688, amb: 10.995, defeat: 0.495,
   thunder: 0.719, hornWave: 0.556, hornBoss: 1.122, legendary: 0.589 };
 // [ocean-vol] BANKSY t2750u "lower the ocean sound effects volume": looping sea wash + wind-on-water bed is 45% quieter (×0.55). One-shot splashes, rain, cannons, UI, music, and the master/SFX sliders are unchanged.
 const OCEAN_AMB = 0.55;
-const bufs = {}; let _loading = false;
+const bufs = {};
+let queue = null, loading = 0, idleScheduled = false, shantyQueued = true;
 function decode(ab) { return new Promise((res, rej) => { try { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); } catch (e) { rej(e); } }); }
 async function loadOne(n) {
-  try { const r = await fetch(AUD + n + '.mp3'); if (!r.ok) throw new Error(r.status); bufs[n] = await decode(await r.arrayBuffer()); }
+  try { const r = await fetch(AUD + n + '.mp3', { priority: 'low' }); if (!r.ok) throw new Error(r.status); bufs[n] = await decode(await r.arrayBuffer()); }
   catch (e) { console.debug?.('[audio] sample unavailable, synth fallback:', n, e?.message || e); }
 }
 function loadSamples() {
-  if (_loading || NO_SAMPLES || !ctx) return; _loading = true;
-  // [perf3] BANKSY "optimize music": the shanty (largest file) waits until the game is playable ('pfp-playable' from main.js, or 45 s),
-  // then loads when the main thread is idle, so it never competes with the harbor's own downloads. The synth loop covers the gap. ?musicdefer=0 = old order
-  const DEFER = !/[?&]musicdefer=0/.test(location.search), late = DEFER ? ['music_shanty'] : [];
-  (async () => { for (const g of LOAD_ORDER) await Promise.all(g.flatMap(k => SAMPLES[k]).filter(n => !late.includes(n)).map(loadOne));
-    if (!late.length) return; await new Promise(r => { if (window.__pfpPlayable) return r(); addEventListener('pfp-playable', r, { once: true }); setTimeout(r, 45000); });
-    await new Promise(r => (window.requestIdleCallback || ((f) => setTimeout(f, 300)))(r, { timeout: 3000 })); await Promise.all(late.map(loadOne)); })();
+  if (queue || NO_SAMPLES || !ctx) return;
+  // One recording of each cue before alternate takes. The shanty has its
+  // own slot so music still works when effects are disabled, and vice versa.
+  const groups = Object.values(SAMPLES).filter(g => g !== SAMPLES.shanty && g !== SAMPLES.ambSea);
+  queue = [...SAMPLES.ambSea, ...groups.map(g => g[0]).filter(Boolean), ...groups.flatMap(g => g.slice(1))];
+  pumpSamples();
+}
+function pumpSamples() {
+  if (!queue || idleScheduled || muted || document.hidden || ctx.state !== 'running' || !settings.master) return;
+  const cap = audioQ.phone || audioQ.lite || navigator.connection?.saveData ? 1 : 2;
+  const song = shantyQueued && settings.music > 0;
+  if (loading >= cap || (!song && (!queue.length || !settings.sfx))) return;
+  if (!EAGER_SAMPLES) {
+    idleScheduled = true;
+    const idle = () => { idleScheduled = false; drainSamples(cap); };
+    if (window.requestIdleCallback) window.requestIdleCallback(idle, { timeout: 700 });
+    else setTimeout(idle, 32);
+  } else drainSamples(cap);
+}
+function drainSamples(cap) {
+  if (muted || document.hidden || ctx.state !== 'running' || !settings.master) return;
+  while (loading < cap) {
+    let n;
+    if (shantyQueued && settings.music > 0) { n = SAMPLES.shanty[0]; shantyQueued = false; }
+    else if (settings.sfx > 0) n = queue.shift();
+    if (!n) break;
+    loading++;
+    loadOne(n).finally(() => { loading--; pumpSamples(); });
+  }
+}
+// A cue in use jumps ahead of speculative downloads. Repeated shots cannot
+// requeue a file already loading, and synth feedback is always immediate.
+function requestSample(k) {
+  if (!queue?.length || offline) return;
+  const index = queue.indexOf(SAMPLES[k][0]);
+  if (index > 0) queue.unshift(queue.splice(index, 1)[0]);
 }
 const _last = {};
 function pick(k) { // round-robin-ish: random, never the same file twice in a row
-  const L = SAMPLES[k].filter(n => bufs[n]); if (!L.length) return null;
+  const L = SAMPLES[k].filter(n => bufs[n]); if (!L.length) { requestSample(k); return null; }
   let i = Math.floor(Math.random() * L.length); if (L.length > 1 && L[i] === _last[k]) i = (i + 1) % L.length;
   _last[k] = L[i]; return bufs[L[i]];
 }
@@ -263,8 +295,8 @@ function voiceNorm(buf) {
 // that line is bubble only for her, never a male take). crew = your deck crew's voices in seat order ('m' | 'f' from each crew
 // member's body), so the chorus behind you matches who is on deck; without it the crew mix (~42% women) is guessed.
 function crewCall(key, n, lead, v, rate0 = 1, crew = null) {
-  const kM = key + 'M', kF = key + 'F', hm = has(kM), hf = has(kF); if (!hm && !hf) return false;
-  if (lead === 'f' ? !hf : !hm) return false;
+  const kM = key + 'M', kF = key + 'F', hm = has(kM), hf = has(kF);
+  if (lead === 'f' ? !hf : !hm) { requestSample(lead === 'f' ? kF : kM); return false; }
   const comp = Math.sqrt(Math.pow(n, Math.log(2) / Math.log(6)) / n); // 1 -> 6 voices grows ~+3 LU, not +8
   const t0 = ctx.currentTime + 0.02; let tt = t0, played = 0;
   for (let i = 0; i < n; i++) {
@@ -306,7 +338,6 @@ function makeVerb(c, out) {
 let _sat = null;
 const satCurve = () => _sat || (_sat = Float32Array.from({ length: 1024 }, (_, i) => Math.tanh((i / 511.5 - 1) * 3.2) / Math.tanh(3.2)));
 const verbOf = (X) => X.verb || (X.verb = makeVerb(X.c, X.out));
-let _liveVerb = null;
 // one muzzle-loader shot. P = SOUND_TIERS.cannons[tier]; dist 0 (close) .. 1 (far): far = darker, wetter, longer echo
 function boom(P, t, v = 1, dist = 0) {
   const { c } = C, pitch = 0.92 + Math.random() * 0.16; // every gun a little different
@@ -624,6 +655,9 @@ function startAmbient() {
 // call every frame: speed (m/s), sail 0..3, playing (bool), hpFrac 0..1, roll (rad)
 export function updateAmbient({ speed = 0, sail = 1, playing = false, hpFrac = 1, roll = 0, location } = {}) {
   if (!amb || !ctx || ctx.state !== 'running') return;
+  // Queue recordings only when the current frame is uncovered. This also
+  // works on subsequent visits after the one-time playable event has fired.
+  if (!NO_SAMPLES && !queue && playing && document.getElementById?.('dk-cover')?.style.display !== 'flex') loadSamples();
   live();
   const t = ctx.currentTime, S = profile.sails, H = profile.hull;
   if (typeof location === 'function') {

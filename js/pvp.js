@@ -238,8 +238,8 @@ export function createPvp(K) {
   if (!name) name = pirateName(); // not saved: Waves keeps its own (empty) name until you type one
 
   // ---------------- profile / save ----------------
-  async function prepare() {
-    const r = await loadProfile(); profile = r.profile;adoptCollectionEquipped(shopCache()); wallet = r.wallet || ''; setOwnedSkins(profile.skins.owned); gearChanged();
+  async function prepare(entry) {
+    const r = await loadProfile(entry); profile = r.profile;adoptCollectionEquipped(shopCache()); wallet = r.wallet || ''; setOwnedSkins(profile.skins.owned); gearChanged();
     refreshHolder();
     return profile;
   }

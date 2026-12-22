@@ -89,7 +89,7 @@ SCHEMES.rammer = { seed: 61, wood: 0x3b2a22, band: 0x121212, stripe: 0xfa0d0d, b
 SCHEMES.runner = { seed: 71, wood: 0x8a6038, band: 0xffcd77, stripe: 0x161616, band2: 0xb8862f, tar: 0x2a1c10, trim: 0xffcd77, sail: 0xf3dc9e, patch: [0xffcd77, 0xe8cf95], hem: 0xb8862f, lantern: 0xffe08a, window: 0xffe08a, stripes: 0xffcd77 };
 
 const _kits = new Map();
-function kit(name, mainSailMap, art = false) {
+function* kit(name, mainSailMap, art = false) {
   art = art && kitOn(); // [Timothy] art: the Blender kit look (player ships); false = the original procedural look
   const finish = art && gfxFlags.ultra && !KIT.lo;
   const k = name + (LITE ? '+low' : '') + (mainSailMap && name !== 'player' ? '+main' : '') + (art ? '+art' : '') + (finish ? '+finish' : '');
@@ -102,11 +102,14 @@ function kit(name, mainSailMap, art = false) {
   ] }) : woodTexture({ base: S.wood, rows: 10, seed: S.seed, bands: [
     { from: 0, to: 0.2, color: S.band, stripe: S.stripe, flat: true }, { from: 0.2, to: 0.3, color: S.band2, flat: true }, { from: 0.82, to: 1.01, color: S.tar },
   ] });
+  yield;
   const cabinTex = woodTexture({ base: S.wood, rows: 6, seed: S.seed + 1, bands: [{ from: 0, to: 0.17, color: S.band, flat: true }] });
+  yield;
   const deckTex = saltDeck(deckPlankTexture(art)); // single shared deck albedo; same UVs and existing normal map
   const sailTex = name === 'player' ? flaxCanvas() : clothTexture({ base: S.sail, seed: S.seed + 2, patchColors: S.patch, border: S.hem, stripes: S.stripes ? { color: S.stripes, n: 6 } : null });
   // Keep the black skull flag independent of the unpainted working canvas.
   if (name === 'player') mainSailMap = null;
+  yield;
   const ironTex = metalTexture({ base: name === 'boss' ? 0x1e2a24 : 0x2b2f36, highlight: name === 'boss' ? 0x6fe39a : 0x9aa6b8 });
   const goldTex = goldTexture({ base: art ? (S.artTrim ?? 0xffcd77) : S.trim }); // [Timothy v2] new hull: gold trim on every skin (its own colour stays in the wales / bands)
   const kitObj = {
@@ -126,6 +129,7 @@ function kit(name, mainSailMap, art = false) {
     lantern: glowMat(S.lantern, 2.6),
     window: glowMat(S.window, 1.9),
   };
+  yield;
   if (art) { // [Timothy v2] upper works (castles, bulwarks): gold cap moulding, red frieze, dark planking, gold mid moulding (v = metres below the rail / 3.2)
     kitObj.upper = toon(0xffffff, woodTexture({ base: body, rows: 16, seed: S.seed + 5, w: 512, h: 512, bands: [
       { from: 0, to: 0.0625, color: S.stripe, flat: true }, { from: 0.0625, to: 0.1875, color: S.band2, stripe: S.stripe, flat: true },
@@ -133,10 +137,14 @@ function kit(name, mainSailMap, art = false) {
     kitObj.lid = toon(S.band2); // gun-port lids, painted inside
     kitObj.winArt = glowMat(S.artWindow ?? S.window, S.artGlowK ?? 1.2); kitObj.lanArt = glowMat(S.artLantern ?? S.lantern, 1.6 * (S.artGlowK ? S.artGlowK / 1.2 : 1)); // softer glow: the bloom no longer washes the dark transom out
   }
+  yield;
   if (art) { // [Timothy] baked plank / cloth detail multiplied into the scheme's own paint + baked normal maps; kit meshes get AO twins
     const K = kitObj;
     dressMaterial(K.hull, 'hull', { strength: 1.1 }); dressMaterial(K.deck, 'deck', { strength: 0.9 }); dressMaterial(K.cabin, 'deck', { strength: 0.8 });
-    for (const m of [K.sail, K.sailBack, K.main, K.mainBack]) if (m) dressMaterial(m, 'sail', { strength: 0.8 });
+    for (const m of [K.sail, K.sailBack, K.main, K.mainBack]) if (m) {
+      yield;
+      dressMaterial(m, 'sail', { strength: 0.8 });
+    }
     dressMaterial(K.upper, 'hull', { strength: 0.9 });
     dressWoodFinish(K.hull, 'hull', finish);
     for (const m of [K.deck, K.cabin, K.upper]) dressWoodFinish(m, 'timber', finish);
@@ -147,6 +155,8 @@ function kit(name, mainSailMap, art = false) {
   }
   for (const n of LITE ? ['mast','iron','dark','ironK','darkK','ropeK'] : ['mast','dark','darkK','ropeK']) if (kitObj[n]) kitObj[n].userData.atlasOK = true; // [perf4] js/staticMerge.js shipAtlas (gold / lid / upper stay: skins recolour them via kitMats)
   if (art) for (const m of Object.values(kitObj)) if (m?.isMaterial && m.customProgramCacheKey?.() !== 'sail') m.userData.art = true; // [Timothy v2] skins tone their glow down on the big flat castle walls
+  // A synchronous spawn can finish the same kit while a skin change yields.
+  if (_kits.has(k)) return _kits.get(k);
   _kits.set(k, kitObj);
   return kitObj;
 }
@@ -505,16 +515,65 @@ class Parts {
   }
 }
 
+// Candidate rows need only the hull profile. The visible ship uses the same
+// calculation so its gun ports, muzzles and crew all agree with the fit test.
+function broadsideRow({ len = 16, depth = 3, stretch = 1, cannonsPerSide: n = 3, boss, bigGun },
+                      ZM, shape, doorZ, rise) {
+  const cs = boss ? 1.25 : 1;
+  const bigS = (bigGun || 0) * depth / 3.1;
+  const gIn = Math.max(0.1 + 0.43 * cs, 0.35 + 0.31 * 1.25 * cs, bigS ? 0.3 - 1.525 * cs + 1.281 * bigS + 0.326 * bigS : 0);
+  const gR = Math.max(0.4 * cs, 0.305 * 1.1 * cs, 0.46 * bigS);
+  if (doorZ == null) return { cs, bigS, gIn, gR, rowFit: 9 };
+
+  // Start clear of the quarterdeck ladders. Keep the original order of
+  // operations here, including the 5 cm search along the narrowing bow.
+  const gRow = Math.max(0.4 * cs, 0.305 * 1.1 * cs, 0.305 * bigS);
+  const runB = rise * 0.55 + 0.1;
+  const zs = doorZ + runB + 0.42, zOld = doorZ + 1.0 + 0.34 * len * stretch;
+  const room = z => shape.halfW(ZM.t(z)) - 0.45 - gIn - 0.38;
+  let ze = Math.min(zOld, ZM.z(0.84) - 0.9);
+  while (ze > zs && room(ze) < 0.72) ze -= 0.05;
+  ze = Math.min(zOld, Math.max(ze, zs + (n - 1) * (2 * gRow + 0.12)));
+  return { cs, bigS, gIn, gR, zs, ze, rowFit: room(ze) };
+}
+
+// Match buildShip's cabin datum without generating planks, crew or textures.
+export function shipDeckHeight({ len, beam, depth }) {
+  return hullShape(len, beam, depth, true).top(0.5) - 0.5;
+}
+export function shipRowFit(opts) {
+  if (!opts.captainDeck && !(opts.kitArt && kitOn())) return 9;
+  const { len = 16, beam = 5.2, depth = 3, stretch = 1, boss } = opts;
+  const ZM = zMap(len, stretch), shape = hullShape(len, beam, depth, true);
+  const deckAt = t => shape.top(t) - 0.5;
+  const cabY0 = hullShape(len, beam, depth, false).top(0.13) - 0.55;
+  const cabH = 1.9 + (boss && !opts.captainDeck ? 0.4 : 0);
+  const roomTop = cabY0 + cabH + 0.15;
+  const { door } = captainRoute({ zAt: ZM.z, tAt: ZM.t, deckAt, beam, roomTop, boss });
+  return broadsideRow(opts, ZM, shape, door.z, roomTop - deckAt(0.13 + len * 0.24 / len)).rowFit;
+}
+
 // ---------- ship builder ----------
-export function buildShip(opts) {
+// Spawns and shop upgrades retain the synchronous API. Only skin changes
+// pause between stages. Never expose an unfinished hull to the scene.
+export function finishBuild(steps) {
+  let step;
+  do { step = steps.next(); } while (!step.done);
+  return step.value;
+}
+export function buildShip(opts) { return finishBuild(buildShipSteps(opts)); }
+
+export function* buildShipSteps(opts, work) {
   const {
     len = 16, beam = 5.2, depth = 3, scheme = 'player', mainSailMap = null, flagMap, flagScale = 1,
     cannonsPerSide = 3, masts = 2, light = false, shadows = false, boss = false, stretch = 1,
   } = opts;
   const ZM = zMap(len, stretch), fullLen = ZM.L; // [v97] len = the design length (rig, cabin, flag); fullLen = the stretched hull
-  const K = kit(scheme, mainSailMap, !!opts.kitArt);
+  const K = yield* kit(scheme, mainSailMap, !!opts.kitArt);
+  yield;
   const ART = !!K.art, kg = (n) => (ART ? kitGeo(n) : null); // [Timothy] kit mesh or null (procedural part)
   const ship = new THREE.Group();
+  if (work) work.mesh = ship;
   const body = new THREE.Group(); ship.add(body); // body gets bob/tilt
   const parts = new Parts();
   // [Timothy v2] ART (player ships): the old rails / cabin / stern dressing go to `legacy` (hidden; shown again if a shape-changing
@@ -561,6 +620,7 @@ export function buildShip(opts) {
   } else parts.add(K.gold, new THREE.SphereGeometry(0.32, 10, 8), [0, bowY + 0.32, zAt(1) - 0.24]);
   parts.add(K.mast, cyl(0.12, 0.17, 0.75, 6), [0, bowY - 0.05, zAt(1) - 0.22]);
 
+  yield;
   // The player stern houses the glazed great cabin beneath the helm.
   const cabT = 0.13, cabZ = zAt(cabT), cabL = len * 0.24, cabW = beam * 0.74, cabH = 1.9 + (boss && !opts.captainDeck ? 0.4 : 0);
   const deckY = deckAt(0.5);
@@ -613,6 +673,7 @@ export function buildShip(opts) {
     legacy.add(K.goldK, kg('stern_gold'), [0, top, cabZ - cabL / 2 - 0.01], [0, 0, 0], sc); legacy.add(K.woodK, kg('stern_wood'), [0, top, cabZ - cabL / 2 - 0.01], [0, 0, 0], sc);
   }
   }
+  yield;
   // lanterns: stern pair, bow, crow's nest; brass cage + glowing core
   const lanterns = [];
   const lantern = (p, s = 1, P = parts) => {
@@ -628,25 +689,13 @@ export function buildShip(opts) {
   if (light) { const pl = new THREE.PointLight(K.S.lantern, ART ? 6 : 14, 32, 1.6); // [Timothy v2] ART: over the quarterdeck, to port (away from the helm): lights the deck + captain, not the transom face (it keeps its dark paint)
     if (ART) pl.position.set(cabW * 0.3, cabY0 + cabH + 1.6, cabZ - cabL * 0.1); else pl.position.set(0, cabY0 + cabH + 1.4, cabZ - cabL / 2 - 0.6); body.add(pl); }
 
+  yield;
   // Broadside stations, port +X and starboard -X.
   const muzzles = { port: [], star: [] }, guns = []; // guns: deck slots for the crew
-  const cs = boss ? 1.25 : 1;
-  let GT = gunT(cannonsPerSide), rowFit = 9; // rowFit: gunner room (m) behind the bow-most breech (< 0.72: the row ran into the narrow bow)
-  // [Raul] BANKSY: no guns in the stern room. On the v2 hull (ART) the quarterdeck runs to tB, so the whole gun row starts 1 m ahead of
-  // its break bulkhead, same spacing as before (0.34 of the stretched waist), and ends clear of the forecastle break. Muzzles, gunners,
-  // ports, lids and upgrade guns all follow GT. Procedural / enemy hulls (cabin ends at t 0.25) keep their slots.
-  // gun footprint (base gun, or the upgrade's big gun when opts.bigGun = its TRAITS.cannons 'big' scale): gIn = breech inboard of cx
-  const bigS = (opts.bigGun || 0) * depth / 3.1;
-  const gIn = Math.max(0.1 + 0.43 * cs, 0.35 + 0.31 * 1.25 * cs, bigS ? 0.3 - 1.525 * cs + 1.281 * bigS + 0.326 * bigS : 0); // breech, inboard of cx
-  const gR = Math.max(0.4 * cs, 0.305 * 1.1 * cs, 0.46 * bigS); // preserve the original gunner reservation
-  const gRow = Math.max(0.4 * cs, 0.305 * 1.1 * cs, 0.305 * bigS); // original minimum spacing
-  // [Raul] the row runs from just ahead of the quarterdeck ladders to where the hull is still wide enough for a gunner behind each
-  // breech (port + starboard gunners clear of each other and of the centreline), so no big gun's breech meets its twin at the bow.
-  if (route) { const zB0 = route.door.z, runB = (cabY0 + cabH + 0.15 - deckAt(cabT + cabL / len)) * 0.55 + 0.1, n = cannonsPerSide;
-    const zs = zB0 + runB + 0.42, zOld = zB0 + 1.0 + 0.34 * len * stretch, room = (z) => shape.halfW(ZM.t(z)) - 0.45 - gIn - 0.38;
-    let ze = Math.min(zOld, zAt(0.84) - 0.9); while (ze > zs && room(ze) < 0.72) ze -= 0.05;
-    ze = Math.min(zOld, Math.max(ze, zs + (n - 1) * (2 * gRow + 0.12))); // never closer than two gun widths
-    GT = [...Array(n)].map((_, i) => ZM.t(zs + (n > 1 ? i / (n - 1) : 0) * (ze - zs))); rowFit = room(ze); }
+  const { cs, bigS, gIn, gR, zs, ze, rowFit } = broadsideRow(opts, ZM, shape, route?.door.z,
+    cabY0 + cabH + 0.15 - deckAt(cabT + cabL / len));
+  const GT = route ? Array.from({ length: cannonsPerSide }, (_, i) =>
+    ZM.t(zs + (cannonsPerSide > 1 ? i / (cannonsPerSide - 1) : 0) * (ze - zs))) : gunT(cannonsPerSide);
   const fitted = gunDimensions(cs, bigS, gIn, gR);
   const gun = deckGun(fitted, LITE, !!opts.captainDeck?.giltGuns);
   for (let i = 0; i < cannonsPerSide; i++) {
@@ -664,6 +713,7 @@ export function buildShip(opts) {
       guns.push({ x: cx, y, z, sx, i });
     }
   }
+  yield;
   // [Timothy v2] NEW PLAYER HULL SILHOUETTE (ART only, visual only: every position the game reads still comes from `shape` / zAt above).
   // Raised quarterdeck + forecastle on real castle walls, a sweeping sheer rail, tumblehome topsides, open gun ports in the bulwark,
   // a lit stern gallery transom with gold mouldings and big stern lanterns, red gun-port lids, a raised helm dais.
@@ -755,6 +805,7 @@ export function buildShip(opts) {
     art = { Q, tB, tF, Fc, railY, helm: route.helm };
     }
   }
+  yield;
   // a few barrels + crates on deck for detail
   const keg = lathe([[0.001, 0], [0.3, 0], [0.36, 0.25], [0.36, 0.45], [0.3, 0.7], [0.001, 0.7]], 10);
   const stowed = [];
@@ -767,11 +818,12 @@ export function buildShip(opts) {
     else parts.add(K.cabin, new RoundedBoxGeometry(0.8, 0.7, 0.8, 2, 0.08), [xf * beam, y + 0.35, z], [0, 0.4, 0]);
   });
 
+  yield;
   // masts, gold bands, yards, crow's nest, sails, rigging
   const mastDefs = masts >= 3 ? [[opts.captainDeck?.fourth ? 0.635 : 0.57, 1.0], [0.79, 0.78], [0.32, 0.72]] : [[0.55, 1.0], [0.8, 0.78]];
   const sails = [], rig = [];
   let flagPole = null, nestAt = null;
-  mastDefs.forEach(([tf, hf], mi) => {
+  for (const [mi, [tf, hf]] of mastDefs.entries()) {
     const mz = zAt(tf), my = deckAt(tf), mh = len * 0.98 * hf;
     // [Raul] BANKSY: a mast over the stern room (the mizzen) is stepped ON the quarterdeck roof, not on the main deck inside the room.
     // Its head, yards and sails stay where they were (rig, sails and upgrade layers all key off my / mh).
@@ -835,7 +887,8 @@ export function buildShip(opts) {
       lantern([0.75, ny + 0.75, mz], 0.75); } // [Timothy v2] ART: the top above replaces this drum (it sat inside the topsail)
       flagPole = new THREE.Object3D(); flagPole.position.set(0, my + mh, mz); body.add(flagPole);
     }
-  });
+    yield;
+  }
   // bowsprit + jib
   const bsL = len * 0.34;
   parts.add(K.mast, ART ? cyl(0.16, 0.3, bsL, 10) : cyl(0.1, 0.2, bsL, 8), [0, bowY + 0.5 + Math.sin(0.35) * bsL * 0.4, zAt(1) + bsL * 0.32], [Math.PI / 2 - 0.35, 0, 0]);
@@ -874,9 +927,11 @@ export function buildShip(opts) {
   sails.push(jib);
   rig.push(jTop.toArray(), jTip.toArray());
 
+  yield;
   { const ol = new Set([K.hull, K.cabin, K.mast, K.iron, K.gold, ...(ART ? [K.ironK] : [])]);
     (ART && LITE ? parts.flatten(ol, new Set([K.hull, K.mast])) : parts).build(body, ol, boss ? 0.07 : 0.05, shadows); } // [Timothy v2] phone Low: merged // [Timothy] + kit barrels (kit wood / gold pieces skip the outline: tri budget)
 
+  yield;
   // [Raul] PUMPFUN PIRATES crew: gunners at every gun + a few walkers in the waist (one draw call, LOD-culled)
   let hullDress = null, hullLegacy = null;
   if (ART) { // [Timothy v2] new upper works (hidden together with the base hull by shape-changing skins) + the old dressing for those skins
@@ -884,6 +939,7 @@ export function buildShip(opts) {
     hullDress = new THREE.Group(); hullDress.name = 'hull-dress'; (LITE ? dress.flatten(ol, new Set([K.upper])) : dress).build(hullDress, ol, 0.05, shadows); body.add(hullDress);
     hullLegacy = new THREE.Group(); hullLegacy.name = 'hull-legacy'; legacy.build(hullLegacy, new Set([K.hull, K.cabin, K.mast, K.gold]), 0.05, shadows); hullLegacy.visible = false; body.add(hullLegacy);
   }
+  yield;
   // [Timothy v2] CREW ANCHORS: named stand points the crew is placed from (today's chibi crew = placeholders; new pirate models drop in
   // per anchor later). { role: 'gunner'|'captain'|'deck'|'lookout', index, side, pos: Vector3 (body space, feet), facing: yaw (0 = +Z bow) }
   const helm = route ? route.helm : { x: 0, y: cabY0 + cabH + 0.15, z: cabZ + cabL / 2 - 0.75 }, capS = boss ? 1.6 : 1.35;
@@ -913,8 +969,9 @@ export function buildShip(opts) {
   if (art) deckPts.push([1.0, art.Fc(0.852), zAt(0.852)], [-1.0, art.Fc(0.852), zAt(0.852)]); // forecastle spots aft of the bow chasers
   deckPts.forEach((p, i) => anchors.push({ role: 'deck', index: i, pos: new THREE.Vector3(...p), facing: 0 }));
   const deck = { zA: zAt(STRETCH_T0), zB: zAt(STRETCH_T1), lf: len * stretch, l: len, depth, drop: deckDrop }; // walkers follow the deck sheer (crew.js)
-  { const cr = addCrew(ship, { anchors, walk: { z0: zAt(0.3), z1: zAt(0.74), y: deckAt(0.52), lanes, deck }, boss, aiPilly: !!opts.aiPilly }); if (cr) body.add(cr); } // [v95] + captain; AI-only Pilly (opts.aiPilly) — never skin_* player schemes
+  { const cr = addCrew(ship, { mergedCrew: !!opts.mergedCrew, anchors, walk: { z0: zAt(0.3), z1: zAt(0.74), y: deckAt(0.52), lanes, deck }, boss, aiPilly: !!opts.aiPilly }); if (cr) body.add(cr); } // [v95] + captain; AI-only Pilly (opts.aiPilly) — never skin_* player schemes
 
+  yield;
   // Water mask: an invisible depth-only lid over the hull opening at gunwale height. It renders after the
   // ship (so the deck stays visible) but before the ocean (renderOrder 2), so wave crests that rise above
   // the deck can never show inside the hull. Scales with the ship (frigates / galleons / boss).
@@ -946,7 +1003,7 @@ export function buildShip(opts) {
   // [Raul] upgrade visuals: hull/mast/cabin layout so js/upgradeVisuals.js can attach upgrade layers (no visual change here)
   // [v97] enemy ships get the spyglass lookout like yours: a pirate with a telescope patrolling the main crow's nest
   // (merged into the same crew mesh, visual only; player ships add theirs from js/upgradeVisuals.js with SPYGLASS)
-  if (opts.lookout && nestAt && crewLodOf(body)) addLookout(ship, body, { at: { x: 0, y: nestAt.y + 0.3, z: nestAt.z }, r: 0.5, size: boss ? 1.0 : 0.9, aiPilly: !!opts.aiPilly });
+  if (opts.lookout && nestAt && crewLodOf(body)) addLookout(ship, body, { mergedCrew: !!opts.mergedCrew, at: { x: 0, y: nestAt.y + 0.3, z: nestAt.z }, r: 0.5, size: boss ? 1.0 : 0.9, aiPilly: !!opts.aiPilly });
   if (SCHEME_OUTFIT[scheme]) dressCrew(body, opts.outfit || SCHEME_OUTFIT[scheme]); // [v97] enemy crews in enemy colours
   ship.userData.buildOpts = opts; ship.userData.gunGap = Math.min(0.07, 0.5 / Math.max(1, cannonsPerSide));
   if (ship.userData.crew?.uGap) ship.userData.crew.uGap.value = ship.userData.gunGap;
@@ -958,6 +1015,7 @@ export function buildShip(opts) {
   ship.userData.walkInfo = walkInfo; ship.userData.walkLanes = lanes; ship.userData.deckObs = obs; ship.userData.gunT = GT; ship.userData.rowFit = rowFit; ship.userData.gunSlots = gunSlots; ship.userData.room = route ? { ...route.room, z0:route.room.z, z1:zB, y0:route.room.floor, y1:route.lower.top } : { z0: zAt(0), z1: cabZ + cabL / 2, y0: cabY0, y1: cabY0 + cabH, w: cabW / 2 }; // [Raul] tests + upgrade layers
   placeCrew(ship); // [Raul] gunners by their guns + walker lanes round everything (upgrade builds re-run it with their deck parts)
   ship.userData.layout = { shape, deckDrop, mastDefs, cab: { z: cabZ, l: cabL, w: cabW, h: cabH, y0: cabY0 }, bowY, bsL, flagPole, zAt, stretch };
+  yield;
   if (SHIP_MERGE) { const mark = (v, d = 0) => { if (!v || d > 3) return; if (v.isObject3D) { v.traverse(o => { o.userData.noMerge = true; }); return; } if (Array.isArray(v)) v.forEach(x => mark(x, d + 1)); else if (typeof v === 'object' && !v.isMaterial && !v.isTexture && !v.isBufferGeometry) Object.values(v).forEach(x => mark(x, d + 1)); };
     for (const [k, v] of Object.entries(ship.userData)) if (k !== 'body') mark(v);
     ship.userData.merged = mergeShipBody(body); } // [perf4] same-material body parts -> one mesh (&shipmerge=0)
@@ -966,6 +1024,7 @@ export function buildShip(opts) {
 }
 
 export function animateShip(ship, t, sailLevel = 1) {
+  if (ship.userData.harborModel) return;
   const { flag, flagBase, sails } = ship.userData;
   const p = flag.geometry.attributes.position;
   const flow = currentFlow(ship);

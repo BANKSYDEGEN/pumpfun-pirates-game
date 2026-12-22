@@ -99,6 +99,7 @@ export const POLL_ACTIONS = new Set(['squad_invites', 'fr_list', 'admin_register
 async function api(action, body = {}, opts = {}) {
   const r = await gateCall(netGate, 'api', POLL_ACTIONS.has(action), () => fetch(PVP_FN_URL, { method: 'POST', keepalive: !!opts.keepalive, headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY }, body: JSON.stringify({ action, ...body }) }), { keepalive: !!opts.keepalive });
   let j = null; try { j = await r.json(); } catch {}
+  if (opts.beforeApply) await opts.beforeApply();
   // Account Prestige is a separate cycle. It must never trigger a legacy ship-upgrade reset.
   if (r.ok && j && Number.isFinite(j.prestige) && !['prestige', 'campaign_prestige', 'player_progress', 'player_prestige'].includes(action)) notePrestige(j.prestige);
   if (!r.ok) { const e = new Error(j?.error || `pvp ${action} ${r.status}`); e.status = r.status; e.body = j; throw e; }
@@ -203,13 +204,34 @@ function takeShop(j,ownerGear=null) { if (!j) return;
   if (j.stats) shopStats = j.stats; if (Number.isFinite(j.gold)) shopGold = j.gold | 0; shopOwner = !!j.owner;
   try { dispatchEvent(new CustomEvent('pfp-shop-sync', { detail: { owned: { skins: ['classic', ...(shop.skins || [])], gear: shop.gear || [] }, rev: shop.rev, gold: shopGold, stats: shopStats, owner: shopOwner, collection:confirmedCollection(),collectionOwner:confirmedCollectionOwner(), goals: j.goals || null, modes: j.modes || null, boosts: j.boosts || null } })); } catch {} } // [Emerly] + the server's boosts (supabase lib.ts boostsFor) // [v105] + Timothy's goals.ts progress
 let shopStats = null, shopGold = null, shopOwner = false;
+async function syncDeviceBody(body, keepalive, beforeApply) {
+  try {
+    const j = await api('dev_sync', { dk: deviceKey(), profile: body, rev: body.rev ?? 0 }, { keepalive, beforeApply });
+    takeShop(j);
+    adoptServerCredit(j, body);
+    return { ok: true, device: true, shop: j };
+  } catch (e) { return { ok: true, device: true, error: e.message }; }
+}
 function devFlush(keepalive = false) {
   clearTimeout(devTimer); devTimer = 0;
-  return (devChain = devChain.then(async () => { const body = devPending; devPending = null; if (!body || !PVP_FN_URL || session() || group || acct()) return { ok: true, device: true };
-    try { const j = await api('dev_sync', { dk: deviceKey(), profile: body, rev: body.rev ?? 0 } /* the rev the snapshot was taken at */, { keepalive }); takeShop(j); adoptServerCredit(j, body); return { ok: true, device: true, shop: j }; }
-    catch (e) { return { ok: true, device: true, error: e.message }; } }));
+  return (devChain = devChain.then(() => {
+    const body = devPending;
+    devPending = null;
+    if (!body || !PVP_FN_URL || session() || group || acct()) return { ok: true, device: true };
+    return syncDeviceBody(body, keepalive);
+  }));
 }
-async function devSyncNow(p, ms = 0) { devPending = p || readDevice(); const r = devFlush(); const out = ms ? await Promise.race([r, new Promise(res => setTimeout(() => res(null), ms))]) : await r; return out?.shop || null; }
+async function deviceShopResult(pending, ms) {
+  let timer;
+  try {
+    const out = ms ? await Promise.race([pending, new Promise(res => { timer = setTimeout(() => res(null), ms); })]) : await pending;
+    return out?.shop || null;
+  } finally { if (timer) clearTimeout(timer); }
+}
+function devSyncNow(p, ms = 0) {
+  devPending = p || readDevice();
+  return deviceShopResult(devFlush(), ms);
+}
 export const shopCache = () => ({ owned: { skins: ['classic', ...(shop.skins || [])], gear: shop.gear || [] }, rev: shop.rev, gold: shopGold, stats: shopStats, owner: shopOwner || ownerAll, collection:confirmedCollection(),collectionOwner:confirmedCollectionOwner() });
 // fresh shop state from the server (device: syncs this save first so the gold is current). null = offline.
 export async function shopState(profile) {
@@ -353,8 +375,49 @@ export function harborEquippedSkinId() {
 // [V6 store] LEGACY GRANT (js/v6Legacy.js): once, on load, a pre-V6 save gets + wears classic pants + classic boots
 export { V6_LEGACY };
 export const v6Legacy = (p) => v6Legacy0(p, isBlank(p), Object.fromEntries(Object.entries(GEAR_SLOTS).map(([k, v]) => [k, v[0]])));
+// The caller has passed admission. Start the ordinary device sync while
+// pvp.js loads. Only the controller can consume this one-use ticket. A wallet,
+// shared save or pending local write still takes the normal serialized path.
+const entrySyncs = new WeakMap();
+export async function loadEntryProfile(ready) {
+  await ownerReady;
+  if (!PVP_FN_URL || session() || acct() || ownerAll || group || devPending || acctFrozen) return null;
+  const dk = deviceKey();
+  if (ls.get(DK_KEY) !== dk) return null; // storage disabled
+  const body = readDevice(), ticket = {};
+  let snapshot = ls.get(DEVICE_KEY), released = false;
+  const current = () => !session() && !acct() && !group && !ownerAll && !acctFrozen &&
+    ls.get(DK_KEY) === dk && (released || (!devPending && ls.get(DEVICE_KEY) === snapshot));
+  const beforeApply = async () => {
+    // Prestige, shop and credit events need the real controller listeners.
+    await ready;
+    if (!current()) throw new Error('Entry profile changed');
+  };
+  const pending = devChain = devChain.then(async () => {
+    if (!current()) return null;
+    const out = await syncDeviceBody(body, false, beforeApply);
+    if (out.shop) snapshot = ls.get(DEVICE_KEY); // includes any credit just adopted
+    return out;
+  });
+  entrySyncs.set(ticket, async () => {
+    const shop = await deviceShopResult(pending, 4000);
+    if (!current()) return null;
+    // A slow response can still reconcile a live player's later earnings.
+    released = true;
+    return { profile: readDevice(), source: 'device', shop };
+  });
+  return ticket;
+}
+
 // Load: the device save, or (when a wallet is linked) the wallet's save if it has progress. Never throws.
-export async function loadProfile() { const r = await loadProfile0(); if(r?.profile&&!confirmedCollection()&&Object.values(r.profile.gear||{}).some(collectionItem))await shopState(r.profile); if (r?.profile && v6Legacy(r.profile) && r.source !== 'wallet') writeDevice(r.profile); return r; }
+export async function loadProfile(ticket) {
+  const started = entrySyncs.get(ticket);
+  entrySyncs.delete(ticket);
+  const r = (started && await started()) || await loadProfile0();
+  if (r?.profile && !confirmedCollection() && Object.values(r.profile.gear || {}).some(collectionItem)) await shopState(r.profile);
+  if (r?.profile && v6Legacy(r.profile) && r.source !== 'wallet') writeDevice(r.profile);
+  return r;
+}
 async function loadProfile0() {
   await ownerReady;
   const dev = readDevice(), s = session(); group = null;

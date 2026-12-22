@@ -25,7 +25,7 @@ import { attachCaptain, localCaptain, registerCaptainBuilder, setLocalCaptain } 
 import { setLocalSkin } from './pirateGear.js'; // [Timothy] shop clothes follow your ship skin
 import { applyShipGear } from './shipGear.js'; // [Raul shop items 2] your shop FLAG + FIGUREHEAD on your ship
 import { buildCaptainV4, tickPirates } from './pirates.js'; // [v100] Raul's v4 pirates: you are the captain at your wheel + the on-foot pirate
-import { initCrewV4 } from './crewV4.js'; import { pirateBodyLod } from './pirateGLB.js';
+import { initCrewV4, V4 } from './crewV4.js'; import { pirateBodyLod } from './pirateGLB.js';
 import { syncCrewGear } from './crewGear.js';
 import { crewGear } from './crewLoadout.js'; // [Timothy] CREW SHOP: the crew's own loadout
 import { initHarborCard } from './harborCard.js'; // [v106] compact phone harbor card // [v106] your crew wears your hat + clothes
@@ -46,7 +46,7 @@ import { requestJoin, cancelJoin } from './joinQueue.js'; // [join-queue] title-
 import { QUALITY, WORLD_AFK_S } from './config.js';
 import { supportedGraphicsChoice, compactAdaptPlan, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.js'; // [phone-mode] t2514u: AUTO stays sharp; cheaper FX + adaptive res
 import { createWorldAfk, inMenuOrShop, showWorldAfkNote, clearWorldAfkNote, AFK_NOTE } from './worldAfk.js'; // [scale-afk] t2512u
-import { ownerAllSkins, shopCache } from './pvpSave.js';
+import { ownerAllSkins, shopCache, readDevice, loadEntryProfile } from './pvpSave.js';
 import './tokenChip.js'; // title screen $SUNK CA chip + socials
 import './uiProfile.js'; import './accountUi.js'; import './easyAccount.js'; // [easy-account] PROFILE name + save-progress nudge // [v106] player accounts: name + password (PROFILE > ACCOUNT, home LOG IN) // [v103] PROFILE panel: tap / click the captain card (top left) (Timothy c3c09f1)
 // Score-card rendering is needed only at game over, not while loading the title/harbor.
@@ -72,8 +72,9 @@ import { createHealthDrops } from './healthDrops.js'; // [health drops]
 import { initTutorial, maybeShowTutorial, close as closeTutorial } from './tutorial.js'; // [tutorial]
 import { getMapStyle, setMapStyle, THEMES } from './mapIcons.js'; // [v153] MINIMAP STYLE setting // [minimap-themes] + NIGHT / GOLD / BLUEPRINT
 import { wireHudHide } from './hudHide.js'; // [gold-hud] stats under captain + Hide HUD (H) · &goldhud=0
-import { compileShip, setRenderContext, prebuildNext, prebuildSkin } from './upgradeVisuals.js';
-import { compileShipForScene } from './shipCompile.js'; // [skin-lag] compile a not-yet-shown ship with the scene's real light count
+import { harborShipModel } from './dock/harborShipModel.js';
+import { compileShip, remoteHullSpec, compileSkinSteps, skinBuildKey, setRenderContext, prebuildNext } from './upgradeVisuals.js';
+import { compileShipForScene, stageTitleShip } from './shipCompile.js'; // [skin-lag] compile a not-yet-shown ship with the scene's real light count
 // [t1716u] Waves uses shipTick from pvpSkins.js (Harbor animated skins); wavesShipTick no longer needed
 import { touchesGold } from './hullReach.js'; // [big-hitbox]
 import * as ShipCollide from './shipCollide.js'; // [ship-collide] t2435u hull bounce
@@ -133,11 +134,10 @@ gfxFlags.lodBias = PHONE_MODE || phoneLow || (isMobile && ctxSafe) ? 1.2 : 1; //
 const FXQ = ULTRA ? 'ultra' : (PHONE_MODE || isMobile ? 'low' : quality); // [opt] phones always use low water / wakes / FX even if HIGH is saved
 setCrewQuality(quality, isMobile); setAudioQuality({ phone: isMobile, lite: gfxPick === 'low' }); // [v101] crew voice caps (phone 3, LOW 2) // [Raul] crew budget: high / phone (medium) / low = off
 setShipDetail(quality === 'low' || isMobile); // [v97][opt] LOW / phones: lighter cannon + carriage geometry
-// [load-speed] BANKSY 4:53 PM "work on loading speed": the crew bodies (~0.85-1.6 MB of pirate GLBs + the bake), the skull flag image and the
-// brand font used to start only AFTER the ship kit + figureheads had finished; they don't depend on each other, so all of them load at once now
-// (same awaits, same order of use: only the downloads overlap).
+// Fetch the mandatory hull, flag and optional crew together. Build the
+// renderer, sea and camera during those requests instead of waiting first.
 const bootArt = Promise.all([loadImage('assets/skull_transparent.png'), document.fonts.load('40px "Just Another Hand"')]); bootArt.catch(() => {});
-const crewV4P = initCrewV4({ lod: pirateBodyLod({ low: quality === 'low' || isMobile, many: true, quality }) }); let crewV4Late = false;
+const crewV4P = initCrewV4({ lod: pirateBodyLod({ low: quality === 'low' || isMobile, many: true, quality }) });
 const HIGH = quality === 'high' && !isMobile; // Phones never allocate shadow maps or the HDR/bloom pipeline, even with HIGH selected.
 // Desktop can fetch the post stack while the crew and ship kit load.
 // Keep evaluation independent of the renderer and the direct-render fallback.
@@ -149,11 +149,7 @@ const postModules = HIGH ? Promise.all([
   ULTRA ? import('three/addons/postprocessing/SMAAPass.js') : useFXAA ? import('three/addons/shaders/FXAAShader.js') : null,
 ]) : null;
 postModules?.catch(() => {}); // handled below, even when a module fails before the kit finishes
-await initKit((quality === 'low' || isMobile) && !gfxFlags.nativeTex); // [sharp] phone AUTO keeps the full-res kit; figureheads still load on first use
-// [crew holes] HIGH desktops bake the High body (the v128 walking-crew fix): crewV4P is started above, before the kit
-await Promise.race([crewV4P, new Promise(r => setTimeout(() => { crewV4Late = true; r(); }, 8000))]); // [v101] crew bodies baked before the first ship is built (procedural crew if slow / failed)
-// [v112] Raul: a late bake (slow phone) re-bakes every crew built meanwhile (rebakeCrewV4) and re-dresses yours, instead of keeping the placeholder crew forever
-Promise.resolve(crewV4P).then(() => { if (!crewV4Late) return; const go = () => { try { const n = rebakeCrewV4(scene); crewGearT = 0; console.info('[crew] v4 bake landed late: re-baked', n, 'crews'); } catch (e) { setTimeout(go, 500); } }; go(); }, () => {});
+const shipKitReady = initKit((quality === 'low' || isMobile) && !gfxFlags.nativeTex);
 registerCaptainBuilder(buildCaptainV4(quality === 'low' || isMobile)); setLocalCaptain({ v: 1, look: { skin: 0, hair: 0 }, local: true }); // [Timothy] local: true = wears your shop gear (js/pirateGear.js) // [v100] your pirate (v4 GLB) steers your ship
 // [v106] your equipped gear for the crew (setLocalGear fires 'pfp-gear'); colours follow your pirate's rules (Timothy's getLocalColors when present)
 let localGear = getLocalGear(), crewGearT = 1, PGmod = null;
@@ -328,12 +324,67 @@ function warmDockEntry() {
     'js/island/plazaTown.js', 'js/island/townkit.js']) hintHarborModule(path);
 }
 let dock = null, dockLoading = false, dockFailed = false;
+// Use real single-flight loaders for eligible desktops. On constrained
+// devices wait for the click and preserve serial loading on Apple touch.
+function warmDesktop() {
+  return !isMobile && !CONSOLE && !ctxSafe && !(navigator.deviceMemory <= 2);
+}
+const harborArtHints = new Set();
+function hintHarborArt(low, params) {
+  // Issue these from the click or first desktop idle slice, not after the
+  // GLTF loader graph. Match Three FileLoader's anonymous CORS request so
+  // the browser can pass the same response directly to the loader.
+  const names = ['town_kit'];
+  if (params.get('nature') !== '0') names.push('nature_kit');
+  if (!/^[01]$/.test(params.get('plaza')) && params.get('docksglb') !== '0') names.push('docks');
+  if (params.get('batteryglb') !== '0') names.push('battery');
+  for (const name of names) {
+    const path = 'assets/island/' + name + (low ? '_low' : '') + '.glb';
+    if (harborArtHints.has(path)) continue;
+    const link = document.createElement('link');
+    link.rel = 'preload'; link.as = 'fetch'; link.crossOrigin = 'anonymous';
+    link.fetchPriority = 'low'; link.href = path;
+    document.head.appendChild(link);
+    harborArtHints.add(path);
+  }
+}
+function prepareHarborArt() {
+  if (!DOCK_ON || dock || dockLoading || document.hidden) return;
+  const params = new URLSearchParams(location.search);
+  const net = navigator.connection || {};
+  if (params.get('prefetch') === '0' || params.get('warmart') === '0' ||
+      params.get('parworld') === '0' || (appleTouchStartup && params.get('parworld') !== '1') ||
+      net.saveData || /(^|-)2g$|^3g$/.test(net.effectiveType || '')) return;
+  const low = quality === 'low' || isMobile;
+  if (warmDesktop()) hintHarborArt(low, params);
+  // The same single-flight loaders are used by createDock and buildWorld.
+  import('./island/townkit.js').then(m => {
+    m.loadTownKit(low, renderer).catch(() => {});
+    if (params.get('nature') !== '0') m.loadNatureKit(low, renderer).catch(() => {});
+  }).catch(() => {});
+  if (warmDesktop()) import('./island/plazaShops.js').then(m => m.plazaShopsReady(low, renderer)).catch(() => {});
+  return true;
+}
+// Start the terrain survey during profile sync. Admission has succeeded,
+// but the dock, crew, controls and player stay unmounted until after sync.
+function prepareHarborLayout() {
+  if (!DOCK_ON || dock || dockLoading || dockFailed || document.hidden ||
+      appleTouchStartup || lowMemPhone || ctxSafe || navigator.connection?.saveData ||
+      /(?:2g|3g)$/.test(navigator.connection?.effectiveType || '') ||
+      /[?&](prefetch|parworld)=0(&|$)/.test(location.search)) return;
+  // Fetch the small survey module directly. The dock's UI graph can load
+  // in parallel and shares the same ES module instances.
+  import('./dock/layout.js').then(m => {
+    if (!dock && !dockLoading) return m.prepareDockLayout();
+  }).catch(() => {});
+  import('./dock/index.js').catch(() => {});
+}
 function dockLoad() { if (dock || dockLoading || dockFailed) return; dockLoading = true;
-  import('./dock/index.js').then(m => m.createDock({ scene, camera, controls, renderer, ocean, islands, game, quality, canvas, islets: HARBOR_ISLETS.filter(i => i[1] < 200), getPlayer: () => player, pvp: () => pvp, sfx, fx, waveHeight, /* [v314] the canoe rides the real swell */ /* [Timothy] battery muzzle / smoke / splash */
+  import('./dock/index.js').then(m => m.createDock({ scene, camera, controls, renderer, ocean, islands, game, quality, canvas, skullImg, islets: HARBOR_ISLETS.filter(i => i[1] < 200), getPlayer: () => player, pvp: () => pvp, sfx, fx, waveHeight, /* [v314] the canoe rides the real swell */ /* [Timothy] battery muzzle / smoke / splash */
     canPunchShark: (target,safe) => updateWildlife.canPunchShark(game.t,target,safe),
     punchShark: (target,safe) => updateWildlife.punchShark(game.t,target,safe),
     openWaves: () => openWavesEntry(), camReset: () => { resetCamera(); lastTarget.set(player.x, player.y + 4 * camScale(player.mesh.userData) + 2.2 * ((player.mesh.userData.frameK || 1) - 1), player.z); } }))
-    .then(d => { dock = d; }).catch(e => { dockFailed = true; console.warn('[dock] failed', e); }).finally(() => { dockLoading = false; }); }
+    .then(d => { dock = d; arrivalMark('worldMs'); }).catch(e => { dockFailed = true; console.warn('[dock] failed', e); }).finally(() => { dockLoading = false; }); }
 // [v157] BANKSY "Start them at dock": while the harbor world is still loading, a dark cover hides the sea spawn (under the name card),
 // so the first ship frame you see is already moored at your berth (js/dock/index.js spawnNow)
 let dockCover = null, dockCoverStatus = null, dockRetry = null, dockRetryShown = false;
@@ -420,7 +471,9 @@ if (HIGH) {
 
 // ---------- assets ----------
 function loadImage(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
-const [skullImg] = await bootArt; // [load-speed] started at the top, next to the kit
+// Compact title art has no dependency on the detailed kit. PvP still
+// requires the kit or its normal procedural fallback before constructing.
+const [skullImg] = await bootArt;
 const flagTex = makeSkullTexture(skullImg, { w: 512, h: 340, pad: 0.1 });
 const sailTex = makeSkullTexture(skullImg, { w: 512, h: 400, bg: '#121212', pad: 0.14 });
 const pillTex = makePillTexture();
@@ -441,10 +494,54 @@ function makePlayer() {
   const mesh = compileShip({}, shipOpts());
   attachCaptain(mesh, localCaptain()); applyShipGear(mesh, getLocalGear()); // [Raul shop items 2]
   mesh.userData.pfpLocalShip = true; scene.add(mesh);
+  return freshPlayer(mesh);
+}
+function freshPlayer(mesh) {
   return { mesh, x: 0, z: 0, yaw: 0, speed: 0, sail: 2, anchor: false, hp: 100, maxHp: 100, cd: { port: 0, star: 0 }, reload: 2.2, roll: 0, pitch: 0, y: 0, sinking: 0, alive: true, turn: 0 };
 }
-let player = makePlayer();
-addEventListener('pfp-gear', () => { try { applyShipGear(player?.mesh, getLocalGear()); } catch {} }); // [Raul shop items 2] a flag / figurehead bought or swapped: at once
+// The title needs a moving silhouette immediately. The detailed ship is
+// built after the first paint, outside the blocking module evaluation.
+// A local snapshot is only a hint for the title. syncRunShip verifies the
+// entire key against the admitted profile before adopting any detailed ship.
+const titleLevels = readDevice().levels;
+function makeTitlePlayer() {
+  const skin = harborSkinObj();
+  const mesh = harborShipModel(remoteHullSpec(titleLevels, skin), skin);
+  mesh.userData.pfpLocalShip = true;
+  scene.add(mesh);
+  return freshPlayer(mesh);
+}
+let player = makeTitlePlayer(), titleBuild = null;
+function finishTitleShip(mesh) {
+  if (V4?.ready) rebakeCrewV4(mesh);
+  attachCaptain(mesh, localCaptain());
+  applyShipGear(mesh, getLocalGear());
+  crewGearT = 0;
+  return swapPlayerShip(mesh);
+}
+async function stageTitleDetail() {
+  await shipKitReady;
+  if (game.state !== 'title' || !player.mesh.userData.harborModel) return;
+  const preview = player.mesh, opts = shipOpts();
+  titleBuild = stageTitleShip({
+    key: skinBuildKey(titleLevels, opts), budget: isMobile ? 2 : 4,
+    current: () => game.state === 'title' && player.mesh === preview && harborSkinObj().id === opts.skin.id,
+    build: work => compileSkinSteps(titleLevels, opts, work),
+    publish: finishTitleShip, dispose: disposeShip
+  });
+}
+// The first deck can use its normal procedural crew. Generic garments may
+// arrive long after the ship is ready. Refresh only decks still in the scene.
+if (!V4?.ready) crewV4P.then(crew => {
+  if (!crew?.ready) return;
+  const finish = () => {
+    try { rebakeCrewV4(scene); crewGearT = 0; }
+    catch (err) { console.warn('[crew] delayed deck appearance', err); }
+  };
+  if (window.requestIdleCallback) window.requestIdleCallback(finish, { timeout: 900 });
+  else requestAnimationFrame(finish);
+});
+addEventListener('pfp-gear', () => { try { if (!player?.mesh?.userData.harborModel) applyShipGear(player?.mesh, getLocalGear()); } catch {} }); // [Raul shop items 2] a flag / figurehead bought or swapped: at once
 // [Raul] upgrade visuals: swap in a freshly compiled ship for new upgrade levels (same pose, old one freed)
 const PHONE_MQ = matchMedia('(max-width: 600px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape)');
 const PHONE_MQ_LAND = matchMedia('(orientation: landscape)');
@@ -463,6 +560,16 @@ function swapPlayerShip(mesh) {
   dropStrayLocalShips(mesh); // [v677] never leave an older copy of YOUR ship in the scene
   return mesh;
 }
+// The shop applies stats even when the saved profile already matches the
+// title model. Rebuild only for a different hull, upgrade or equipped skin.
+// Explicit skin swaps and repairs retain their normal rebuild path.
+function syncRunShip(levels) {
+  const key = skinBuildKey(levels, shipOpts());
+  if (player.mesh.userData.key === key) return player.mesh;
+  const staged = titleBuild?.take(key);
+  if (staged) return finishTitleShip(staged);
+  return rebuildPlayerShip(levels);
+}
 function rebuildPlayerShip(levels) { _swapTok++; return swapPlayerShip(buildPlayerShip(levels)); }
 // [skin-swap-perf] BANKSY 10:27 PM "optimize the ship skin change it gets very slow": a new skin's materials meant ~15-20 new shader
 // programs compiled synchronously on the next frame (1-10 s frozen on desktop, swiftshader). Skin swaps now compile the new ship with
@@ -478,10 +585,10 @@ function rebuildPlayerShipSkin(levels) {
   if (p?.then) p.then(done, done); else done();
   return mesh;
 }
-// [Raul] pre-compile likely next purchases + warm shaders, only while not actively sailing (title / shop / pause)
-setRenderContext({ renderer, scene, camera, warmOnSet: !appleTouchStartup, canWork: () => game.state !== 'playing' });
+// Let the shop request upgrades when the player opens it. Building two to
+// four speculative ships on the title competes with a quick Enter click.
+setRenderContext({ renderer, scene, camera, warmOnSet: false, canWork: () => game.state !== 'playing' });
 const prebuildShips = (levels, gold) => prebuildNext(levels, { gold });
-if (!appleTouchStartup) prebuildShips({}, 0); // title screen idle time: first-tier ships ready before the first shop visit
 const enemies = [], balls = [], loot = [];
 // Presentation scale only; collision does not read the pooled sphere radius.
 const ballGeo = new THREE.SphereGeometry(0.22, 10, 8);
@@ -1479,7 +1586,7 @@ function startGame(mode = null) {
   clearEmotes(); // [v96]
   const leftPvp = game.mode === 'pvp' && mode !== 'pvp'; // [v330] Harbor / Island -> Storm Hunt (t1752u)
   if (leftPvp) pvp?.leave(); // [pvp]
-  if (mode !== 'pvp') harborResumeClear(); // [v339] Storm Hunt: never resume into the Harbor
+  if (mode !== 'pvp') { enteredAt = null; harborResumeClear(); } // [v339] Storm Hunt: never resume into the Harbor
   player.calm = 0; player.repT = 0; // [repair]
   // [set sail first] no name / wallet needed to sail; use whatever was saved last time (may be empty)
   game.wallet = (pirate?.account.connected && pirate.account.wallet) || getSavedWallet(); game.name = getSavedName();
@@ -1490,9 +1597,18 @@ function startGame(mode = null) {
   if (game.mode === 'pvp') stepSeaWeather(0, null); // before allocation, spawning, buoyancy or joining a room
   initAudio(); setMusic(true); // [Raul] sound upgrades: shanty loop (Music slider in pause menu)
   clearWorld();
-  scene.remove(player.mesh); disposeShip(player.mesh); player = makePlayer();
-  // makePlayer already builds the same base skin/loadout. Keep swap invalidation
-  // and stray cleanup without instantiating and disposing an identical hull.
+  // Keep the title mesh through profile application. Fresh gameplay state
+  // prevents menu movement, health or cooldowns leaking into the room.
+  if (game.mode === 'pvp' && game.state === 'title') {
+    player = freshPlayer(player.mesh);
+    player.mesh.position.set(0, 0, 0);
+    player.mesh.rotation.set(0, 0, 0);
+    player.mesh.userData.body.rotation.set(0, 0, 0);
+    crewGearT = 0;
+  } else {
+    titleBuild?.cancel();
+    scene.remove(player.mesh); disposeShip(player.mesh); player = makePlayer();
+  }
   ++_swapTok; dropStrayLocalShips(player.mesh);
   Object.assign(game, { escortSunk: 0, storm: 0, state: 'playing', score: 0, gold: 0, wave: 0, sunk: 0, saved: false, startTime: performance.now(), waveTimer: 1.2, clearAck: false });
   game.captain = CAPTAINS[Math.floor(Math.random() * CAPTAINS.length)];
@@ -1503,6 +1619,7 @@ function startGame(mode = null) {
   $('hud').classList.remove('hidden'); $('hint').style.opacity = 1;
   resetShop(); // [Raul] ship upgrades: fresh run, base stats
   if (game.mode === 'pvp') { game.wave = 3; pvp.applyProfile(); pvp.showRank(); } // '#' = Battle Royale kills rank // [pvp] saved upgrades + gold; AI ships at wave-3 strength
+  titleBuild?.cancel(); titleBuild = null;
   resetCamera();
   updateHud();
   rotateTimer = 0; updateRotateHint();
@@ -1514,6 +1631,13 @@ function startGame(mode = null) {
   maybeShowTutorial(); // [tutorial] how-to-play card, game paused until closed
 }
 // [pvp] PVP (BETA) button: load the PvP module + save, then sail straight into a room
+// Local timing only. Stop after the first visible harbor frame, including
+// time spent in admission, profile loading and the mooring cover.
+let enteredAt = null;
+const PLAY_TARGET_MS = 3000;
+function arrivalMark(name) {
+  if (enteredAt != null) window.__pfpLoad[name] = Math.round(performance.now() - enteredAt);
+}
 let pvpModulePromise = null, pvpJoinPending = false;
 function loadPvpModule() {
   if (!pvpModulePromise) {
@@ -1524,13 +1648,19 @@ function loadPvpModule() {
 async function startPvp(watch = false) { // [pvp] watch = SPECTATE (receive-only, no ship)
   if (pvpJoinPending) return;
   pvpJoinPending = true;
+  if (!watch) {
+    enteredAt = performance.now();
+    window.__pfpLoad = { titleMs: window.__pfpLoad.titleMs, targetMs: PLAY_TARGET_MS };
+  }
   const b = $(watch ? 'btn-spectate' : 'btn-pvp');
   b?.setAttribute('aria-busy', 'true');
   try {
     // Start fetching code on the user's click and overlap it with admission;
     // world/account initialization still waits for the existing join gate.
     if (!pvp) loadPvpModule().catch(() => {});
-    const admitted = await requestJoin({ spectate: watch, enter: (w) => startPvpEnter(w) });
+    const admission = requestJoin({ spectate: watch, enter: (w) => startPvpEnter(w) });
+    if (!watch) { warmDockEntry(); prepareHarborArt(); }
+    const admitted = await admission;
     if (admitted === 'enter') await startPvpEnter(watch);
   } finally {
     pvpJoinPending = false;
@@ -1540,16 +1670,28 @@ async function startPvp(watch = false) { // [pvp] watch = SPECTATE (receive-only
 async function startPvpEnter(watch = false) {
   const b = $(watch ? 'btn-spectate' : 'btn-pvp'); if (b?.disabled) return; const label = b ? b.innerHTML : ''; if (b) { b.disabled = true; b.textContent = 'LOADING…'; }
   try {
-    if (!pvp) { const m = await loadPvpModule(); pvp = m.createPvp(pvpCtx); }
-    if (!watch) warmDockEntry();
-    await pvp.prepare(); pvp.spectate(watch);
+    if (!watch) { arrivalMark('admittedMs'); prepareHarborLayout(); }
+    if (!pvp) {
+      const ready = loadPvpModule().then(m => (pvp = m.createPvp(pvpCtx)));
+      const [, entry] = await Promise.all([ready, loadEntryProfile(ready)]);
+      await pvp.prepare(entry);
+    } else await pvp.prepare();
+    arrivalMark('profileMs');
+    await shipKitReady;
+    pvp.spectate(watch);
     startGame('pvp');
+    arrivalMark('shipMs');
+    if (!watch && DOCK_ON) {
+      if (dock) arrivalMark('worldMs');
+      else dockLoad();
+    }
   } catch (e) { console.warn('[pvp] could not start', e); banner('PVP UNAVAILABLE', 'try again in a moment'); }
   finally { if (b) { b.disabled = false; b.innerHTML = label; } }
 }
 
 function toTitle() {
   worldAfk.stop();
+  enteredAt = null;
   harborResumeClear(); // [v339] MAIN MENU = a deliberate exit: no auto-resume
   clearEmotes(); // [v96]
   closeTutorial(); // [tutorial]
@@ -1739,9 +1881,12 @@ function drawGameFrame() {
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   try { pad.tick(dt); } catch (e) { console.warn('[pad]', e); } // [Emerly gamepad] poll the pads first: keys / sticks land before the ship + walker read them this frame
+  // Keep title controls responsive during admission, leaving graphics work
+  // for entry. Never throttle the first image, a game frame or a VR headset.
+  if (game.state === 'title' && pvpJoinPending && graphicsFrameSeen &&
+      !renderer.xr.isPresenting && performance.now() - graphicsLastFrame < 100) return;
   playerView.begin(dt,renderer.xr.getFrame());
   gameplayHint.update(game.state);
-  if (!window.__pfpPlayable && game.state === 'playing') { window.__pfpPlayable = true; dispatchEvent(new Event('pfp-playable')); { const delays = [2000, 5000, 10000, 18000, 30000]; let idx = 0, idle = 0; const runOpt = () => { const m = mergeIslandKits(scene), c = HIGH ? trimSmallCasters(scene) : 0, f = OPT_ON ? freezeStaticWorlds(scene) : 0; window.__pfpKitMerged = (window.__pfpKitMerged || 0) + m; if (HIGH) window.__pfpCastTrim = (window.__pfpCastTrim || 0) + c; if (OPT_ON) window.__pfpFrozen = (window.__pfpFrozen || 0) + f; idle = (m + c + f === 0) ? idle + 1 : 0; if (++idx < delays.length && !(dock && idle >= 2)) setTimeout(runOpt, delays[idx]); }; setTimeout(runOpt, delays[0]); } } // [opt] decaying merge/trim/freeze passes (no 3-minute 4s stutter loop)
   if(!playerView.presenting) adaptResolution();
   const running = game.state === 'playing' || game.state === 'over' || game.state === 'title' || (game.mode === 'pvp' && (game.state === 'shop' || game.state === 'paused')); // [pvp] the shared sea never pauses
   if (running) game.t += dt;
@@ -1786,7 +1931,7 @@ function frame() {
     dockCoverTick(); // [v157] hide the sea spawn until the dock is on (it moors you on that frame)
     floatShip(player, dt);
     setLocalSkin(player.mesh?.userData?.skinId); // [Timothy] your shop clothes follow your ship skin (no-op unless it changed)
-    if (game.mode !== 'pvp') shipTick(player.mesh, { speed: player.speed || 0, alive: player.alive, dt, t: game.t }); // [t1716u] Harbor skins (Flaming/Diamond/Ghost/Golden/Kraken/tierLooks)
+    if (game.mode !== 'pvp' && !player.mesh.userData.harborModel) shipTick(player.mesh, { speed: player.speed || 0, alive: player.alive, dt, t: game.t }); // [t1716u] Harbor skins (Flaming/Diamond/Ghost/Golden/Kraken/tierLooks)
     for (const e of enemies) updateEnemy(e, dt);
     escorts.update(dt); // [escorts]
     // [ship-collide] t2435u: bounce local ships off each other / remotes / moored hulls (no damage). Skip under NOCLIP.
@@ -1985,7 +2130,7 @@ function frame() {
   if (game.state !== 'title') { updateBars(); updateEscortBars(); try { drawRadar(); } catch (e) { if (!drawRadar.warned) { drawRadar.warned = true; console.warn('[radar] minimap draw failed (rendering continues)', e); } } updateFireButtons(); emoteTick(); }   // [village-opt] a minimap error must never stop the frame (it froze the game with the v3 village)
   updateAmbient({ speed: player.speed, sail: player.anchor ? 0 : player.sail, playing: game.state === 'playing' && player.alive, hpFrac: player.hp / player.maxHp, roll: player.roll || 0, location: dock?.ambience, dt }); // sea / wind / creaks / low-hp + local Harbor mix
   { const cm = player.mesh.userData.captainMesh; if (cm) cm.visible = !dock?.onFoot && !dock?.deckWalking && !dock?.canoeing && !dock?.inHull; } // [Emerly sail-around]/[v333] hide captain while paddling / in hull
-  { crewGearT -= dt; if (crewGearT <= 0) { crewGearT = 0.5; syncCrewGear(player.mesh, crewGear(), localGearColors(), getLocalGear()); } } // [Timothy] the crew's OWN loadout (Crew Shop), not your clothes (was getLocalGear(), v106); colours = your ship skin; [Raul shop2 fixes] + your beard / earrings / teeth / boots / cape
+  { crewGearT -= dt; if (crewGearT <= 0 && !player.mesh.userData.harborModel) { crewGearT = 0.5; syncCrewGear(player.mesh, crewGear(), localGearColors(), getLocalGear()); } } // [Timothy] the crew's OWN loadout (Crew Shop), not your clothes (was getLocalGear(), v106); colours = your ship skin; [Raul shop2 fixes] + your beard / earrings / teeth / boots / cape
   tickPirates(dt, camera); // [v100] v4 pirate clips (captain steer, on-foot idle / walk / run)
   fogCull(); // [opt] skip >99.5% fogged static island meshes on both phone and PC (saves main + shadow draw calls)
   // Harbor is fully hidden behind the opaque cover until its mooring tick.
@@ -1998,7 +2143,37 @@ function frame() {
     if (state !== graphicsState) { graphicsState = state; graphicsSample(state); }
   } // [v339] no draws while the GPU context is lost
   } finally { playerView.restore(); }
+  // No background merge scans or playable signals during the opaque cover.
+  if (!glLost && !document.hidden && game.state === 'playing' && dockCover?.style.display !== 'flex') {
+    if (!window.__pfpPlayable) announcePlayable();
+    if (enteredAt != null && dock?.on && pvp?.where === 'harbor' && !pvp.spectating) recordDockArrival();
+  }
   harborResumeTick();
+}
+
+function announcePlayable() {
+  window.__pfpPlayable = true;
+  dispatchEvent(new Event('pfp-playable'));
+  const delays = [2000, 5000, 10000, 18000, 30000];
+  let idx = 0, idle = 0;
+  const runOpt = () => {
+    const m = mergeIslandKits(scene), c = HIGH ? trimSmallCasters(scene) : 0, f = OPT_ON ? freezeStaticWorlds(scene) : 0;
+    window.__pfpKitMerged = (window.__pfpKitMerged || 0) + m;
+    if (HIGH) window.__pfpCastTrim = (window.__pfpCastTrim || 0) + c;
+    if (OPT_ON) window.__pfpFrozen = (window.__pfpFrozen || 0) + f;
+    idle = (m + c + f === 0) ? idle + 1 : 0;
+    if (++idx < delays.length && !(dock && idle >= 2)) setTimeout(runOpt, delays[idx]);
+  };
+  setTimeout(runOpt, delays[0]);
+}
+
+function recordDockArrival() {
+  const now = performance.now();
+  window.__pfpLoad.dockMs = Math.round(now);
+  window.__pfpLoad.enterToDockMs = Math.round(now - enteredAt);
+  window.__pfpLoad.metTarget = now - enteredAt <= PLAY_TARGET_MS;
+  window.__pfpLoad.pageToDockMetTarget = now <= PLAY_TARGET_MS;
+  enteredAt = null;
 }
 
 // ---------- viewport (Safari / in-app browsers: size to the *visible* area) ----------
@@ -2077,17 +2252,20 @@ renderBoard($('board-title'));
 initHomeBoard(); // [pvp]
 addEventListener('pfp-renamed', () => { if (!$('title').classList.contains('hidden')) renderBoard($('board-title')); }); // [v74] Waves board too
 document.documentElement.classList.add('pfp-booted'); // [v167] BANKSY: "on refresh it shows the OLD home screen then the NEW one": index.html ships the old home markup and the code above reshapes it (ENTER GAME, no STORM HUNT, portal / account bits) after the GLB awaits; css/style.css keeps #title's panel hidden until here
+window.__pfpLoad = { titleMs: Math.round(performance.now()) };
 $('loading').classList.add('hidden'); try { sessionStorage.removeItem('pfp_boot_retry'); } catch {}
 setTimeout(() => harborResumeArm(), 0); // [no-autoreload] BANKSY t3080u "If refresh tab don't auto load into game make them click to join again": PC now also keeps the title after a refresh / SW-update reload; the saved Harbor spot is used only when the player clicks ENTER GAME (was PC-only instant resume). // [lowcrash] phones: wait for the player's ENTER GAME tap (a crash reload no longer drops you straight back in) // [v339] a phone reload / OS tab eviction inside the Harbor drops you straight back in (no title, no name card)
-// [perf2] BANKSY "fast to load": while the title screen is up, warm the harbor's code (fetch / parse only, nothing runs) so tapping in
-// doesn't wait on the network. ?prefetch=0 = off.
-// [v330 perf] BANKSY "Optimized load time ... first": the WHOLE harbor module graph (js/preloadList.js, generated from the real imports: was 7
-// entry files whose ~85 dependencies still waterfalled 5 hops deep on SET SAIL), then the harbor's first-build art for THIS device's tier
-// (town / nature kits, storefronts, docks, battery, material library) one file at a time at low priority while the title is still up.
+// Desktop can evaluate the PvP module on idle. Its controller, profile and
+// room still wait for admission. ?prefetch=0 disables title prefetch.
+// Warm the harbor graph in small batches. Desktops start the actual town
+// and plaza decoders when idle on the title. Phones only warm the HTTP
+// cache, at low priority, before Enter to limit peak graphics memory.
 // Art is skipped on Save-Data / 2G-3G connections and stops the moment you leave the title (the loaders fetch whatever is left).
 if (DOCK_ON && !appleTouchStartup && !/[?&]prefetch=0/.test(location.search)) setTimeout(() => (window.requestIdleCallback || ((f) => setTimeout(f, 1)))(() => {
   const net = navigator.connection || {}, slow = net.saveData || /(^|-)2g$|^3g$/.test(net.effectiveType || '');
-  if (slow || document.hidden) return;
+  if (slow || document.hidden || game.state !== 'title' || pvpJoinPending || dock || dockLoading) return;
+  if (warmDesktop()) loadPvpModule().catch(() => {});
+  else hintHarborModule('js/pvp.js');
   // [v339 mobile-stability] phones: the ~140 modulepreloads go in batches of 12 per idle slice (one burst spiked fetch + compile memory on iOS)
   const previousHints = harborHints.size;
   warmDockEntry();
@@ -2095,16 +2273,17 @@ if (DOCK_ON && !appleTouchStartup && !/[?&]prefetch=0/.test(location.search)) se
   const todo = [];
   for (const m of HARBOR_MODULES) if (!harborHints.has(m)) todo.push(m);
   const step = () => {
-    if (game.state !== 'title' || dock || dockLoading || document.hidden) return;
+    if (game.state !== 'title' || pvpJoinPending || dock || dockLoading || document.hidden) return;
     todo.splice(0, batch).forEach(hintHarborModule);
     batch = 12;
     if (todo.length) (window.requestIdleCallback || ((f) => setTimeout(f, 60)))(step, { timeout: 1500 });
   };
   step();
   if (slow || /[?&]warmart=0/.test(location.search)) return;
+  if (warmDesktop() && prepareHarborArt()) return;
   const lo = quality === 'low' || isMobile, sfx2 = lo ? '_low' : '';
-  const art = [`assets/island/town_kit${sfx2}.glb`, `assets/island/nature_kit${sfx2}.glb`, `assets/island/tex/lib${lo ? '_lo' : ''}.ktx2`, `assets/island/docks${sfx2}.glb`, `assets/island/battery${sfx2}.glb`, `assets/island/plaza_shops${sfx2}.glb`];
-  (async () => { for (const u of art) { if (game.state !== 'title' || dock || dockLoading) return;
+  const art = [`assets/island/town_kit${sfx2}.glb`, ...(/[?&]nature=0(&|$)/.test(location.search) ? [] : [`assets/island/nature_kit${sfx2}.glb`]), `assets/island/tex/lib${lo ? '_lo' : ''}.ktx2`, `assets/island/docks${sfx2}.glb`, `assets/island/battery${sfx2}.glb`];
+  (async () => { for (const u of art) { if (game.state !== 'title' || pvpJoinPending || enteredAt != null || dock || dockLoading) return;
     try {
       const r = await fetch(u, { priority: 'low', credentials: 'same-origin' });
       // Fill the HTTP cache without copying the entire GLB to a JS buffer.
@@ -2112,8 +2291,9 @@ if (DOCK_ON && !appleTouchStartup && !/[?&]prefetch=0/.test(location.search)) se
       else if (r.ok) await r.arrayBuffer();
     } catch {}
   } })();
-}, { timeout: 4000 }), 1500);
+}, { timeout: 600 }), warmDesktop() ? 0 : 450);
 renderer.setAnimationLoop(frame);
+requestAnimationFrame(stageTitleDetail);
 
 // PWA: offline cache
 // (skipped on portal CDNs: itch.io's html*.itch.zone (folder URLs 403, itch serves its own copy) and Newgrounds'
@@ -2123,7 +2303,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:' && !/(^|\.)(it
   // game's own downloads; register only after the page has loaded and gone idle. &loadperf=0 = the old register-at-boot (and the old sw timing).
   const LP = !/[?&]loadperf=0(&|$)/.test(location.search), swUrl = (isMobile ? './sw.js?m=1' : './sw.js') + (LP ? '' : (isMobile ? '&' : '?') + 'lp=0');
   const swReg = () => navigator.serviceWorker.register(swUrl) /* [mobile-perf] ?m=1: the sw precaches only the light art */
-    .then(r => { console.log('[pwa] service worker ready, scope', r.scope); try { r.update(); } catch {} /* [v328] pick up pfp-v328+ on refresh, no stale HUD/radar */ return r; })
+    .then(r => { if (!r) return; console.log('[pwa] service worker ready, scope', r.scope); if (navigator.serviceWorker.controller && !r.installing && !r.waiting) r.update().catch(() => {}); return r; })
     .catch(e => console.warn('[pwa] sw failed', e));
   // [v669] a new release takes over an OPEN tab: reload once so it never keeps running old modules (BANKSY kept seeing pre-v668 casino code)
   { const had = !!navigator.serviceWorker.controller; let once = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had || once) return; once = true; try { const t = +sessionStorage.getItem('pfp_swreload') || 0; if (Date.now() - t < 120000) return; sessionStorage.setItem('pfp_swreload', String(Date.now())); } catch {} location.reload(); });
@@ -2133,7 +2313,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:' && !/(^|\.)(it
 }
 
 // [Raul] ship upgrades: SHOP button (top HUD row) + shipwright overlay
-initShop({ game, escorts, getPlayer: () => player, updateHud, sfx, camera, rebuildShip: rebuildPlayerShip, prebuildShips, previewBase: { mainSailMap: sailTex, flagMap: flagTex, quality } }); // [Raul] skin previews: classic sail/flag + quality // [Raul] upgrade visuals: camera + ship rebuild
+initShop({ game, escorts, getPlayer: () => player, updateHud, sfx, camera, rebuildShip: syncRunShip, prebuildShips, previewBase: { mainSailMap: sailTex, flagMap: flagTex, quality } }); // [Raul] skin previews: classic sail/flag + quality // [Raul] upgrade visuals: camera + ship rebuild
 
 // Debug / test hooks (harmless; the leaderboard can't trust the client anyway, see README)
 initTutorial({ game }); // [tutorial] after initShop so the shop '?' button can be added

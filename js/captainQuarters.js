@@ -7,15 +7,53 @@ import { buildBerth } from './captainBerth.js';
 import { buildChartDesk } from './chartDesk.js';
 import { cabinSurface, finishPiece } from './quartersFinish.js';
 
+// Both batches are independent of the exterior skin. Keep only the two most
+// recent layouts. Each layout has one cache reference and one per live ship,
+// so an eviction never frees buffers still drawn by a player or a preview.
+const cabins=new Map();
+function releaseCabin(cabin){
+  if(--cabin.refs===0)for(const geometry of cabin.geometries)geometry.dispose();
+}
+
 export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,aft,split}){
   const base=deckY(aft), L=split-aft, H=route.lower.top-base;
   const B=wallAt(split)+.09,W=B-.20;
-  const size=[W,L,H], zero=[0,0,0], unit=new THREE.BoxGeometry(1,1,1);
-  const bins=[[],[]], m=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler();
+  const {door}=route;
+  const key=[!!lite,base,aft,L,H,B,door.z,door.y,door.height].join('|');
+  const room=route.room={z:aft, floor:base, length:L, half:W, height:H, windows:[], aisle:1.1};
+  let cabin=cabins.get(key);
+  if(cabin)cabins.delete(key);
+  else cabin=bakeCabin(room,B,door,lite);
+  cabins.set(key,cabin);
+  if(cabins.size>2){
+    const [oldest,expired]=cabins.entries().next().value;
+    cabins.delete(oldest);
+    releaseCabin(expired);
+  }
+  room.windows=cabin.windows.map(w=>({...w}));
   const group=new THREE.Group();
   group.name='captain-quarters';group.position.set(0,base,aft);body.add(group);
-  const windows=[];
-  const room=route.room={z:aft, floor:base, length:L, half:W, height:H, windows, aisle:1.1};
+  cabin.refs++;
+  group.userData.dispose=function(){
+    delete this.dispose;
+    releaseCabin(cabin);
+  };
+  for(let i=0;i<2;i++){
+    const material=cabinSurface(i===1,lite);
+    const mesh=new THREE.Mesh(cabin.geometries[i],material);
+    mesh.name=i?'quarters.glass':'quarters.fittings';
+    mesh.castShadow=!i&&shadows;mesh.receiveShadow=!i&&shadows;
+    mesh.userData.cabinMaterial=material;
+    mesh.userData.noMerge=true;
+    mesh.userData.sharedGeo=true;
+    group.add(mesh);
+  }
+}
+
+function bakeCabin(room,B,door,lite){
+  const {z:aft,floor:base,length:L,half:W,height:H,windows}=room;
+  const size=[W,L,H], zero=[0,0,0], unit=new THREE.BoxGeometry(1,1,1);
+  const bins=[[],[]], m=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler();
   // Bake positions, normals and finish selectors into two indexed batches.
   function add(key,src,pos=zero,rot=zero,scale=[1,1,1]){
     const g=src.clone();
@@ -191,7 +229,7 @@ export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,aft,split}){
   add('brass',new THREE.SphereGeometry(.095,10,6),[0,sy,-.351]);
   // Closed teak companionway between the stairs. It is a portal to the
   // existing quarters interior, with a landing on the main-deck side.
-  const dz=route.door.z-aft, dy=route.door.y-base, dh=route.door.height;
+  const dz=door.z-aft, dy=door.y-base, dh=door.height;
   box('ebony',0,dy+dh/2,dz,1.29,dh+.045,.10);
   for(const s of [-1,1]){
     const x=s*.314;
@@ -280,13 +318,5 @@ export function buildQuarters(body,route,{lite,shadows,wallAt,deckY,aft,split}){
   buildBerth(kit,room);
   const runnerWidth=Math.min(1.48,2*(W-1.22));
   add('carpet',new THREE.PlaneGeometry(runnerWidth,L-.68),[0,.019,L/2],[-Math.PI/2,0,0]);
-  for(let i=0;i<2;i++){
-    const geometry=mergeGeometries(bins[i],false),material=cabinSurface(i===1,lite);
-    const mesh=new THREE.Mesh(geometry,material);
-    mesh.name=i?'quarters.glass':'quarters.fittings';
-    mesh.castShadow=!i&&shadows;mesh.receiveShadow=!i&&shadows;
-    mesh.userData.cabinMaterial=material;
-    mesh.userData.noMerge=true;
-    group.add(mesh);
-  }
+  return {geometries:bins.map(list=>mergeGeometries(list,false)), windows, refs:1};
 }

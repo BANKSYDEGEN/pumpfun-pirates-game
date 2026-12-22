@@ -115,12 +115,38 @@ function polygonDistance(points) {
     const dx = bx - ax, dz = bz - az;
     return { ax, az, bz, dx, dz, len2: dx * dx + dz * dz };
   });
-  return (x, z) => {
-    let best2 = Infinity, bestX = 0, bestZ = 0, inside = false;
-    for (let i = 0; i < edges.length; i++) {
-      const { ax, az, bz, dx, dz, len2 } = edges[i];
+  // A segment's distance changes by at most the distance travelled. An
+  // edge farther than the best by a tile diagonal at the centre therefore
+  // cannot win anywhere in that tile. Keep the original order for ties.
+  // A ray can cross distant edges, so give it its own unpruned row list.
+  const size = 64, radius = 32, tiles = [], rows = [];
+  function shortlist(i, j) {
+    const x = (i + 0.5) * size, z = (j + 0.5) * size;
+    const distances = edges.map(({ ax, az, dx, dz, len2 }) => {
       const u = x - ax, v = z - az;
-      if ((az > z) !== (bz > z) && x < dx * v / dz + ax) inside = !inside;
+      const t = len2 ? Math.max(0, Math.min(1, (u * dx + v * dz) / len2)) : 0;
+      return Math.hypot(u - dx * t, v - dz * t);
+    });
+    const limit = Math.min(...distances) + size * Math.SQRT2 + 1e-6;
+    return edges.filter((_, k) => distances[k] <= limit);
+  }
+  return (x, z) => {
+    const ix = Math.floor(x / size), iz = Math.floor(z / size);
+    let near = edges, crossings = edges;
+    if (Math.abs(ix) <= radius && Math.abs(iz) <= radius) {
+      const key = (iz + radius) * (2 * radius + 1) + ix + radius;
+      near = tiles[key] ??= shortlist(ix, iz);
+      crossings = rows[iz + radius] ??= edges.filter(({az, bz}) =>
+        Math.max(az, bz) >= iz * size && Math.min(az, bz) <= (iz + 1) * size);
+    }
+    let best2 = Infinity, bestX = 0, bestZ = 0, inside = false;
+    for (let i = 0; i < crossings.length; i++) {
+      const { ax, az, bz, dx, dz } = crossings[i];
+      if ((az > z) !== (bz > z) && x < dx * (z - az) / dz + ax) inside = !inside;
+    }
+    for (let i = 0; i < near.length; i++) {
+      const { ax, az, dx, dz, len2 } = near[i];
+      const u = x - ax, v = z - az;
       const t = len2 ? Math.max(0, Math.min(1, (u * dx + v * dz) / len2)) : 0;
       const rx = u - dx * t, rz = v - dz * t, d2 = rx * rx + rz * rz;
       if (d2 < best2) { best2 = d2; bestX = rx; bestZ = rz; }
@@ -131,6 +157,9 @@ function polygonDistance(points) {
 }
 const mainShore = polygonDistance(COAST), harborShore = polygonDistance(CO.APRON);
 const outerIslands = [...ISLETS, ...HEADLANDS];
+const apronX = CO.APRON.map(p => p[0]), apronZ = CO.APRON.map(p => p[1]);
+const apronX0 = Math.min(...apronX), apronX1 = Math.max(...apronX);
+const apronZ0 = Math.min(...apronZ), apronZ1 = Math.max(...apronZ);
 const hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
 function vnoise(x, z) { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
   return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; }
@@ -162,12 +191,31 @@ const STREETP = [townToWorld(STREET.x, STREET.z0), GATE];
 // ---------- the heightmap ----------
 export function coastSD(x, z) {
   let d = mainShore(x, z) + 9 * Math.sin(x * 0.021 + z * 0.013) + 5 * Math.sin(x * 0.047 - z * 0.039 + 1.3); // ragged coast
-  const radiusScale = 0.85 + 0.25 * vnoise(x * 0.03, z * 0.03);
-  for (const [cx, cz, r] of outerIslands) d = Math.min(d, Math.hypot(x - cx, z - cz) - r * radiusScale);
-  for (const [cx, cz, r] of COVES) d = Math.max(d, r - Math.hypot(x - cx, z - cz));
-  if (COASTM) { const [lx, lz] = CO.w2t(x, z), rag = 1 - sm(-330, -300, lx) * (1 - sm(110, 140, lx)) * sm(-60, -20, lz);   // straight quay, ragged elsewhere
-    d = Math.min(d, harborShore(lx, lz) + rag * (7 * Math.sin(x * 0.03 + z * 0.017) + 4 * Math.sin(x * 0.07 - z * 0.05)));
-    d = Math.min(d, Math.hypot(lx - CO.ISLET.lx, lz - CO.ISLET.lz) - CO.ISLET.r * (0.8 + 0.4 * vnoise(x * 0.05, z * 0.05))); }
+  // An axis distance bounds hypot from below. Only evaluate the actual
+  // noise and radius where the feature can change the current distance.
+  let radiusScale = 0;
+  for (let i = 0; i < outerIslands.length; i++) {
+    const p = outerIslands[i], dx = x - p[0], dz = z - p[1];
+    if (Math.max(Math.abs(dx), Math.abs(dz)) > d + p[2] * (0.85 + 0.25) + 1e-6) continue;
+    if (!radiusScale) radiusScale = 0.85 + 0.25 * vnoise(x * 0.03, z * 0.03);
+    d = Math.min(d, Math.hypot(dx, dz) - p[2] * radiusScale);
+  }
+  for (let i = 0; i < COVES.length; i++) {
+    const p = COVES[i], dx = x - p[0], dz = z - p[1];
+    if (Math.max(Math.abs(dx), Math.abs(dz)) <= p[2] - d + 1e-6) d = Math.max(d, p[2] - Math.hypot(dx, dz));
+  }
+  if (COASTM) {
+    const [lx, lz] = CO.w2t(x, z);
+    // The apron lies inside its box and the two shoreline waves can
+    // displace it by at most 7 + 4 metres.
+    if (Math.max(apronX0 - lx, lx - apronX1, apronZ0 - lz, lz - apronZ1) <= d + 11 + 1e-6) {
+      const rag = 1 - sm(-330, -300, lx) * (1 - sm(110, 140, lx)) * sm(-60, -20, lz);
+      d = Math.min(d, harborShore(lx, lz) + rag * (7 * Math.sin(x * 0.03 + z * 0.017) + 4 * Math.sin(x * 0.07 - z * 0.05)));
+    }
+    const dx = lx - CO.ISLET.lx, dz = lz - CO.ISLET.lz;
+    if (Math.max(Math.abs(dx), Math.abs(dz)) <= d + CO.ISLET.r * (0.8 + 0.4) + 1e-6)
+      d = Math.min(d, Math.hypot(dx, dz) - CO.ISLET.r * (0.8 + 0.4 * vnoise(x * 0.05, z * 0.05)));
+  }
   return d;
 }
 function rangeH(x, z) { let h = 0;
@@ -179,8 +227,8 @@ function rawH(x, z, sd) {
   if (sd > 0) return -2 - Math.min(sd, 70) * 0.22;                                  // sandy shelf -> deep
   const t = -sd;
   let h = 0.8 + 2.4 * sm(0, 26, t) + 16 * sm(26, 190, t);                           // beach (~25 m of sand) -> lowland plateau ~19
-  h += (fbm(x * 0.006, z * 0.006) - 0.45) * 26 * sm(40, 150, t);                    // rolling jungle hills + valleys
-  h += rangeH(x, z) * sm(18, 120, t);                                               // ranges stop short of most beaches (cliffs on the north rim)
+  if (t > 40) h += (fbm(x * 0.006, z * 0.006) - 0.45) * 26 * sm(40, 150, t);       // rolling jungle hills + valleys
+  if (t > 18) h += rangeH(x, z) * sm(18, 120, t);                                  // ranges stop short of most beaches (cliffs on the north rim)
   h += 34 * gauss(x, z, PEAK, 2400) * sm(0, 80, t);                                 // skull peak summit spike
   h += FALLS_CLIFF.h * Math.min(1, 1.4 * gauss(x, z, FALLS_CLIFF, FALLS_CLIFF.s));  // the cliff the falls drop off
   return h;
@@ -390,7 +438,14 @@ for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
     h = lz > STREET.z1 ? Math.max(h, bridge) * (1 - w) + ys * w : h * (1 - along * w) + Math.max(h, ys) * along * w;
   }
   // the dock town keeps its own terrain disc: the big terrain sits just under it (no seams, no z-fight)
-  if (COASTM) { coastH(); h = coveH(lx, lz, h); } else { const rT = Math.hypot(lx, lz); if (rT < 104) { const gy = groundY(lx, lz) - 0.6; h = rT < 90 ? Math.max(Math.min(h, gy), lz < -50 && sx < STREET.half + 14 ? h : gy) : Math.max(h, gy); } }
+  if (COASTM) {
+    // The town stamps, fort, battle courts and swim cove lie within the
+    // apron span. Leave the seaward end open for the dredged channel.
+    // The headland's zero-weight land clamp also applies outside town.
+    if (lx >= apronX0 && lx <= apronX1 && lz >= apronZ0) {
+      coastH(); h = coveH(lx, lz, h);
+    } else if (sd < 0) h = Math.max(h, 0);
+  } else { const rT = Math.hypot(lx, lz); if (rT < 104) { const gy = groundY(lx, lz) - 0.6; h = rT < 90 ? Math.max(Math.min(h, gy), lz < -50 && sx < STREET.half + 14 ? h : gy) : Math.max(h, gy); } }
   function coastH() { // [coast] stone quay + plaza flat, mole, cliff headland, fort knoll
     const e = sm(-64, -52, lz) * sm(CO.PLAZA.lx0 - 12, CO.PLAZA.lx0, lx) * (1 - sm(CO.PLAZA.lx1, CO.PLAZA.lx1 + 12, lx));
     if (lz <= 0.5) h = h * (1 - e) + CO.QUAY.y * e;

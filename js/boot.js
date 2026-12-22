@@ -3,16 +3,44 @@
 // game portals (itch.io / Newgrounds iframes): offline, crypto-free build, see js/portal.js
 if (/(^|\.)(itch\.zone|ungrounded\.net|crazygames\.com)$/.test(location.hostname)) document.documentElement.classList.add('portal');
 // iOS 27 home-screen web apps draw a system blur over the top of the page unless a solid fixed bar sits at the very top.
-// [boot failsafe] an update can briefly mix old + new files (browser cache), and a start-up error used to leave
-// "Hoisting the sails…" up forever. If start-up fails or takes over 30 s: clear the offline cache and reload (twice max),
-// then show a RELOAD button instead of hanging.
+// Start just the selected art kit while the browser parses the module graph.
+// This classic script precedes the import map, so it cannot import main.js.
+// Keep the tier selection covered by tests alongside the renderer settings.
+(function preloadShipKit() {
+  if (!document.head || !document.head.appendChild) return;
+  var ua = navigator.userAgent, search = location.search;
+  var consoleDevice = !/[?&]pad=0(&|$)/.test(search) && /\bXbox\b|PlayStation|Nintendo (Switch|WiiU)/i.test(ua);
+  var phone = !consoleDevice && (matchMedia('(pointer: coarse)').matches || /iPhone|iPad|iPod|Android/i.test(ua) ||
+    (/\bMacintosh\b/i.test(ua) && navigator.maxTouchPoints > 1));
+  var choice = new URLSearchParams(search).get('quality'), safe = false;
+  if (!/^(auto|low|high|ultra)$/.test(choice)) {
+    try { choice = localStorage.getItem('pfp_gfx'); } catch (e) {}
+  }
+  try {
+    var recovery = JSON.parse(sessionStorage.getItem('pfp_ctx_recovery') || 'null');
+    safe = recovery && recovery.n >= 1 && Date.now() - recovery.ts < 300000;
+  } catch (e) {}
+  var autoLow = (navigator.hardwareConcurrency || 8) <= 4 || (consoleDevice && !/Xbox Series/i.test(ua));
+  var suffix = phone || safe || choice === 'low' || (autoLow && choice !== 'high' && choice !== 'ultra') ? '_lo' : '';
+  function hint(name, kind) {
+    var link = document.createElement('link');
+    link.rel = 'preload'; link.as = kind;
+    if (kind === 'fetch') link.crossOrigin = 'anonymous';
+    link.href = 'assets/ships/kit/' + name + suffix + (kind === 'fetch' ? '.glb' : '.jpg');
+    document.head.appendChild(link);
+  }
+  hint('player_kit', 'fetch');
+  ['hull_d','hull_n','deck_d','deck_n','sail_d','sail_n'].forEach(function (k) { hint(k, 'image'); });
+})();
+
+// Recover from real startup errors. Slow downloads keep their progress.
 (function () {
   var KEY = 'pfp_boot_retry', booted = function () { var l = document.getElementById('loading'); return (!!l && l.classList.contains('hidden')) || (function () { try { return document.documentElement.classList.contains('pfp-booted'); } catch (e) { return false; } })(); };
   var fail = function () {
     if (booted() || window.__pfpBootFail) return; window.__pfpBootFail = 1;
     var n = 0; try { n = +(sessionStorage.getItem(KEY) || 0); sessionStorage.setItem(KEY, n + 1); } catch (e) {}
     var go = function () { location.reload(); };
-    if (n < 2) { var w = window.caches ? caches.keys().then(function (k) { return Promise.all(k.map(function (x) { return caches.delete(x); })); }) : Promise.resolve(); w.then(go, go); return; }
+    if (n < 2) { var w = window.caches ? caches.keys().then(function (k) { return Promise.all(k.filter(function (x) { return /^pfp-v\d+$/.test(x); }).map(function (x) { return caches.delete(x); })); }) : Promise.resolve(); w.then(go, go); return; }
     var p = document.querySelector('#loading .panel'); if (p) { p.innerHTML = '<h1>Ship needs a refresh</h1><p>Could not load the latest version.</p><button class="big" type="button" id="boot-reload">RELOAD</button>';
       var b = document.getElementById('boot-reload'); if (b) b.addEventListener('click', function () { try { sessionStorage.removeItem(KEY); } catch (e) {} location.reload(); }); }
   };
@@ -46,6 +74,17 @@ if (/(^|\.)(itch\.zone|ungrounded\.net|crazygames\.com)$/.test(location.hostname
   var benign = function (r) { var n = (r && r.name) || '', m = String((r && r.message) || r || '');
     return /^(NotAllowedError|AbortError|NotSupportedError|SecurityError)$/.test(n) || /autoplay|play\(\)|user gesture|wallet|phantom|solana|ethereum|metamask|Failed to fetch|NetworkError|Load failed|network|timeout|supabase|realtime/i.test(m); };
   addEventListener('unhandledrejection', function (e) { if (booted() || benign(e && e.reason)) return; setTimeout(fail, 400); });
-  setTimeout(function () { if (!booted()) fail(); }, 30000);
+  // A timeout alone used to throw away the whole download twice. Let a slow
+  // device keep working. The normal ready path hides this panel on success.
+  setTimeout(function slowBoot() {
+    if (booted() || window.__pfpBootFail) return;
+    var panel = document.querySelector('#loading .panel');
+    if (!panel || !panel.appendChild) return;
+    var status = document.createElement('p'), retry = document.createElement('button');
+    status.textContent = 'Still loading. You can keep waiting or try again.';
+    retry.className = 'big'; retry.type = 'button'; retry.textContent = 'RELOAD';
+    retry.addEventListener('click', function () { if (!booted()) location.reload(); });
+    panel.appendChild(status); panel.appendChild(retry);
+  }, 30000);
 })();
 if (navigator.standalone === true || (/iPhone|iPad|iPod/.test(navigator.userAgent) && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches)) document.documentElement.classList.add('ios-pwa');

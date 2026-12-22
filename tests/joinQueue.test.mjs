@@ -54,7 +54,7 @@ test('wiring: same card, startPvp waits on the title, pulse refreshes the lease,
   const main = src('js/main.js');
   assert.match(main, /import \{ requestJoin, cancelJoin \} from '\.\/joinQueue\.js'/);
   assert.match(main, /requestJoin\(\{ spectate: watch, enter: \(w\) => startPvpEnter\(w\) \}\)/);
-  assert.match(main, /if \(admitted !== 'enter'\) return;/);
+  assert.match(main, /if \(admitted === 'enter'\) await startPvpEnter\(watch\);/);
   assert.match(main, /cancelJoin\(\);/);
   const save = src('js/pvpSave.js');
   assert.match(save, /export async function joinGate/);

@@ -7,11 +7,12 @@ const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
 
 test('Harbor cover skips only invisible drawing and resumes drawing as soon as it clears', () => {
   const start = main.indexOf('  if (!glLost && dockCover');
-  const end = main.indexOf('  harborResumeTick();', start);
+  const end = main.indexOf('  } finally { playerView.restore(); }', start);
   assert.ok(start >= 0 && end > start);
   assert.match(main, /dock\?\.ship\(dt\);[^\n]*\n\s*dockCoverTick\(\)/, 'the cover should use the current frame mooring state');
   let draws = 0, warmups = 0;
-  const context = { glLost: false, dockCover: null, dock: null, camera: {}, dt: 0.02,
+  const context = { glLost: false, dockCover: null, dock: null, camera: {}, dt: 0.02, underView: null,
+    playerView: { beforeDraw() {}, presenting: false },
     underwaterLook: { draw: (_view, _camera, _dt, next) => next(), warm: () => warmups++ }, drawGameFrame: () => draws++,
     graphicsFrameSeen: false, graphicsState: 'ship', performance, graphicsLastFrame: 0 };
   const draw = () => vm.runInNewContext(main.slice(start, end), context);
@@ -22,6 +23,8 @@ test('Harbor cover skips only invisible drawing and resumes drawing as soon as i
   context.glLost = true; draw();
   assert.equal(draws, 2);
   assert.equal(warmups, 2);
+  context.glLost = false; context.playerView.presenting = true; draw();
+  assert.equal(draws, 3); assert.equal(warmups, 2);
 });
 
 test('new launch builds the base ship only once and keeps profile-specific upgrades and stale-swap cleanup', () => {
@@ -67,8 +70,14 @@ test('Harbor import failure keeps the sea hidden and offers one explicit reload'
 });
 
 test('context loss recovery keeps the compact mobile rendering budget without writing the graphics preference', () => {
-  assert.match(main, /const compact = isMobile && \(ctxSafe \|\| \(PHONE_MODE && compactIOS\(navigator\.userAgent\)\)\)/);
-  assert.match(main, /gfxFlags\.lodBias = PHONE_MODE \|\| \(isMobile && ctxSafe\) \? 1\.2 : 1/);
+  const getCompact = main.match(/^const compact = (.*);$/m)[1];
+  const getBias = main.match(/^gfxFlags.lodBias = (.*);/m)[1];
+  for (const isMobile of [true, false]) {
+    const ctx = { isMobile, ctxSafe: true, appleAuto: false, phoneLow: false,
+      lowMemPhone: false, PHONE_MODE: false, gfxPick: 'low' };
+    assert.equal(vm.runInNewContext(getCompact, ctx), isMobile);
+    assert.equal(vm.runInNewContext(getBias, ctx), isMobile ? 1.2 : 1);
+  }
   const handler = main.slice(main.indexOf('function graphicsRecovery()'), main.indexOf('// Keep numeric-only'));
   assert.doesNotMatch(handler, /localStorage|GFX_KEY/);
 });

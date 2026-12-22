@@ -233,7 +233,7 @@ export function createHarborStackWalk(sample, swim, slope, seaAt) {
   return { height, water, blocked };
 }
 
-export async function buildWorld({ layout, scene, quality, ocean, renderer, uTime, stackSurface = null, isWinter = null }) {
+export async function buildWorld({ layout, scene, quality, ocean, renderer, uTime, stackSurface = null, skullImg = null, isWinter = null }) {
   const mobileDev = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
   const LOW = quality === 'low' || mobileDev, FM = layout.FM;
   const t0 = performance.now();
@@ -264,13 +264,15 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
   const bootSearch = typeof location === 'undefined' ? '' : location.search;
   const PAR = !/[?&]parworld=0(&|$)/.test(bootSearch) && (!appleTouch || new URLSearchParams(bootSearch).get('parworld') === '1');
   const NAT_ON = new URLSearchParams(location.search).get('nature') !== '0';
-  const skullP = new Promise(res => { const i = new Image(); i.decoding = 'async'; i.onload = () => res(i); i.onerror = () => res(null); i.src = 'assets/skull_transparent.png'; });
-  const fontP = Promise.resolve(document.fonts?.load('40px "Just Another Hand"')).catch(() => {});
+  // main's bootArt has already loaded both the skull and the matching font.
+  // A standalone world still needs its own load and fallback.
+  const skullP = skullImg || new Promise(res => { const i = new Image(); i.decoding = 'async'; i.onload = () => res(i); i.onerror = () => res(null); i.src = 'assets/skull_transparent.png'; });
+  const fontP = skullImg ? null : Promise.resolve(document.fonts?.load('40px "Just Another Hand"')).catch(() => {});
   const kitP = PAR ? loadTownKit(LOW, renderer).catch(e => { console.warn('[onfoot] town kit failed', e); return null; }) : null;
   const natP = PAR && NAT_ON ? loadNatureKit(LOW, renderer).catch(e => { console.warn('[onfoot] nature kit failed', e); return null; }) : null;
   const shopsP = PAR ? Promise.resolve(FM.PV?.plazaShopsReady?.(LOW, renderer)).catch(() => null) : null;
   const skull = await skullP;
-  await fontP;
+  if (fontP) await fontP;
   const atlas = makeAtlas(skull);
   // The two actual plaza lamps above the first-contact lane, in Foot metres.
   // Skip legacy plaza and debug lighting so the old real lamps aren't doubled.

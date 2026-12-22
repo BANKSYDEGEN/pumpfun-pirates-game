@@ -16,12 +16,17 @@ test('looping sea wash, swell, recorded amb_sea and wind-on-water bed all scale 
   assert.match(src, /seaG\.gain\.value = 0\.08 \* OCEAN_AMB;/);
   assert.match(src, /swellG\.gain\.value = 0\.05 \* OCEAN_AMB;/);
   assert.match(src, /windG\.gain\.value = 0\.02 \* OCEAN_AMB;/);
-  assert.match(src, /windG\.gain\.setTargetAtTime\(\(0\.018 \+ sp \* 0\.05 \* S\.wind\) \* \(0\.6 \+ sail \* 0\.2\) \* OCEAN_AMB,/);
-  assert.match(src, /seaG\.gain\.setTargetAtTime\(\(0\.07 \+ sp \* 0\.05\) \* \(amb\.rec \? 0\.4 : 1\) \* OCEAN_AMB,/);
-  assert.match(src, /recG\.gain\.setTargetAtTime\(\(0\.07 \+ sp \* 0\.05\) \* LVL\.amb \* OCEAN_AMB,/);
+  // The current mixer applies shelter, falls and location before the final ramps.
+  assert.match(src, /const wind = \(atSea\?\(0\.018\+sp\*\.05\*S\.wind\)\*\(\.6\+sail\*\.2\):\.018\*shoreWind\)\*OCEAN_AMB;/);
+  assert.match(src, /windG\.gain\.setTargetAtTime\(wind\*outside\*\(1-\.65\*falls\),/);
+  assert.match(src, /const seaFactor = sea\*OCEAN_AMB\*outside\*\(1-falls\);/);
+  assert.match(src, /seaG\.gain\.setTargetAtTime\(\(\.07\+sp\*\.05\)\*\(amb\.rec \? \.4 : 1\)\*seaFactor,/);
+  assert.match(src, /swellG\.gain\.setTargetAtTime\(\.05\*seaFactor,/);
+  assert.match(src, /const wash=\(\.07\+sp\*\.05\)\*LVL\.amb\*sea\*\(1-falls\)\+\.055\*LVL\.amb\*falls;/);
+  assert.match(src, /recG\.gain\.setTargetAtTime\(wash\*outside\*OCEAN_AMB,/);
 });
 
-test('recorded amb_sea trim and example bed gains are 45% of the old values', () => {
+test('recorded amb_sea trim and example bed gains are 45% quieter than the old values', () => {
   const amb = num(/amb: ([0-9.]+)/);
   assert.equal(amb, 10.995);
   const scale = 0.55;

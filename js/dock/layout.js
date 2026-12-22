@@ -34,7 +34,25 @@ const rect = (id, lx0, lx1, lz0, lz1, y = DECK_Y) => { const [x, z] = L((lx0 + l
 const hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
 function streetLots(S) { const lots = []; for (let z = S.z0 - 10, n = 0; z > S.z1 + 8; n++) { const w = 7 + hash(n, 3) * 4; lots.push([z - w / 2, w, n]); z -= w + 1.6; } return lots; }
 
-export async function coastLayout() {
+// Admission can overlap the terrain import and shore survey with the profile.
+// Keep the prepared layout only until its first world takes ownership. That
+// world appends interactions and other runtime data to these arrays.
+let preparedLayout = null;
+export function prepareDockLayout() {
+  if (!preparedLayout) {
+    const task = buildLayout();
+    preparedLayout = task;
+    task.catch(() => { if (preparedLayout === task) preparedLayout = null; });
+  }
+  return preparedLayout;
+}
+export function coastLayout() {
+  const task = preparedLayout;
+  preparedLayout = null;
+  return task || buildLayout();
+}
+
+async function buildLayout() {
   const FM = await import('../island/foot.js'); // the on-foot island (heightmap built on import; coast mode follows ?coast=1)
   const footToHarbor = CO.toHarbor, harborToFoot = CO.fromHarbor;
   const sea = (() => { const [a, b] = L(0, 0), [c, d] = L(0, 1); return { x: c - a, z: d - b }; })(); // town +lz = out to sea
@@ -65,11 +83,16 @@ export async function coastLayout() {
     for (let lx = J.lx0 + 2; lx <= J.lx1 - 1; lx += 3) ring(lx, J.lz1 - 2.25, 2.25, J.hillY + 3);
   }
   if (CO.ISLET) ring(CO.ISLET.lx, CO.ISLET.lz, 5.8, 20); // [v108] the sandbar lighthouse (tower + stone apron): ships bump it, cannonballs stop on it
-  const SAMPLE = 8, land = (x, z) => FM.H(...harborToFoot(x, z)) > -0.8;
+  // The harbor frame is translation-only. Avoid allocating a coordinate
+  // pair for every height lookup in the shoreline survey.
+  const SAMPLE = 8, [ox, oz] = harborToFoot(0, 0);
+  const land = (x, z) => FM.H(x + ox, z + oz) > -0.8;
   for (let x = -480; x <= 560; x += SAMPLE) for (let z = -480; z <= 480; z += SAMPLE) {
-    if (Math.hypot(x, z) > 560 || !land(x, z)) continue;
+    if (x * x + z * z > 560 * 560) continue;
+    const height = FM.H(x + ox, z + oz);
+    if (!(height > -0.8)) continue;
     if (land(x + SAMPLE, z) && land(x - SAMPLE, z) && land(x, z + SAMPLE) && land(x, z - SAMPLE)) continue; // interior
-    shipCircles.push({ x, z, r: SAMPLE * 0.78, h: Math.max(4, FM.H(...harborToFoot(x, z)) + 6) });
+    shipCircles.push({ x, z, r: SAMPLE * 0.78, h: Math.max(4, height + 6) });
   }
   // ---- interact points ----
   const interact = [], PP = Object.fromEntries(CO.PLAZA_POIS.map(q => [q.id, q]));

@@ -538,11 +538,15 @@ function stripShipDoorImpostors(geometry, toShop) {
 }
 
 export function plazaShopsReady(low, renderer = null) {
-  const bat = Promise.all([loadBattery(low), (Q && /^[01]$/.test(Q.get('plaza') || '')) ? null : loadDocks(low), initLib(low, renderer)]);   // [Timothy] + the material library (KTX2 array)
-  if (!SHOPS_GLB_ON || (Q && /^[01]$/.test(Q.get('plaza') || ''))) return bat.then(() => null);   // ?plaza=1/0 = the old v103 plaza
+  // A renderer-less first pass can still initialize its texture library later.
+  const library = initLib(low, renderer);
   if (_p) return _p;
+  const bat = Promise.all([loadBattery(low), (Q && /^[01]$/.test(Q.get('plaza') || '')) ? null : loadDocks(low), library]);   // [Timothy] + the material library (KTX2 array)
+  if (!SHOPS_GLB_ON || (Q && /^[01]$/.test(Q.get('plaza') || ''))) return (_p = bat.then(() => null));   // ?plaza=1/0 = the old v103 plaza
+  // Trade Row owns both active stores. The other two meshes in this file
+  // are a retired house and the old pet shop, now replaced by the aviary.
   const url = `assets/island/plaza_shops${low ? '_low' : ''}.glb`;
-  _p = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url).then(gl => {
+  const storefronts = TRADE_ROW_ON ? null : new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url).then(gl => {
     const solid = libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp() }), low); solid.name = 'plaza_shops_solid';
     const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'plaza_shops_glow';
     const glass = new THREE.MeshBasicMaterial({ color: 0xd8eef6, transparent: true, opacity: 0.22, depthWrite: false }); glass.name = 'plaza_shops_glass';
@@ -564,7 +568,6 @@ export function plazaShopsReady(low, renderer = null) {
     const shops = {};
     gl.scene.updateMatrixWorld(true); const inv = new THREE.Matrix4(), rel = new THREE.Matrix4();
     gl.scene.traverse(o => { if (!/^(shop|house|ship)_[a-z]+$/.test(o.name) || o.isMesh) return;   // [ship-aaa] + ship_store
-      if (TRADE_ROW_ON && (o.name === 'shop_clothes' || o.name === 'ship_store')) return;
       inv.copy(o.matrixWorld).invert();
       const ex = o.userData || {}, lods = [];
       for (const c of o.children) { const lv = +(/_LOD(\d)$/.exec(c.name) || [])[1]; if (isNaN(lv)) continue;
@@ -584,7 +587,7 @@ export function plazaShopsReady(low, renderer = null) {
     SHOPS_KIT = { low, shops, url };
     return SHOPS_KIT;
   }).catch(e => { console.warn('[plaza] shop models failed, blockout shells instead', e); SHOPS_KIT = null; return null; });
-  _p = Promise.all([_p, bat, loadHill(low), loadCasinoReady(low)]).then(([s]) => s);   // [Timothy] + the hill street + the casino (only with the Blender plaza: buildPlazaShops places them)
+  _p = Promise.all([storefronts, bat, loadHill(low), loadCasinoReady(low)]).then(([s]) => s);   // [Timothy] + the hill street + the casino (only with the Blender plaza: buildPlazaShops places them)
   return _p;
 }
 

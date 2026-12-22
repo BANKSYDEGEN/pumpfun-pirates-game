@@ -24,3 +24,117 @@ export function compileShipForScene(renderer, obj, camera, scene, asyncCompile =
     renderer.compile(obj, camera, scene); restore(); return Promise.resolve();
   } catch (e) { restore(); return Promise.reject(e); }
 }
+
+// Texture uploads are separate from shader compilation. Spread new, visible
+// maps over the build frames instead of uploading them all on the first draw.
+function* uploadSkinMaps(renderer, mesh) {
+  if (!renderer?.initTexture) return;
+  const maps = new Set();
+  mesh.traverseVisible(o => {
+    if (!o.material) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!m?.visible) continue;
+      for (const tex of [m.map, m.normalMap, m.emissiveMap, m.alphaMap]) {
+        if (tex?.isCanvasTexture && tex.image?.width && tex.image.height) maps.add(tex);
+      }
+    }
+  });
+  for (const map of maps) {
+    // Three skips data transfer for textures already at the requested version.
+    renderer.initTexture(map);
+    yield;
+  }
+}
+
+// Keep the current ship playable until its replacement is complete. Each
+// yield is a cancellation point, including before the first expensive step.
+// Returning the iterator runs the compiler's cleanup (including reattaching
+// the cabin) before disposing a partially constructed hull.
+const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+export async function runShipSkinSwap({ build, current, prepare, commit, dispose,
+  renderer, camera, scene, frame = nextFrame, budget = 4 }) {
+  const work = { mesh: null };
+  function* stages() {
+    const mesh = yield* build(work);
+    yield;
+    prepare(mesh);
+    yield;
+    try { yield* uploadSkinMaps(renderer, mesh); }
+    catch (e) { console.warn('[ship] deferred texture upload', e); }
+    return mesh;
+  }
+  const steps = stages();
+  try {
+    let result;
+    do {
+      await frame();
+      if (!current()) return null;
+      const until = performance.now() + budget;
+      do { result = steps.next(); } while (!result.done && performance.now() < until);
+    } while (!result.done);
+    const mesh = result.value;
+    if (!current()) return null;
+    // compileAsync polls program state. Never dispose a superseded ship
+    // while the renderer can still be polling its materials.
+    try { await compileShipForScene(renderer, mesh, camera, scene); }
+    catch (e) { console.warn('[ship] shader warm-up skipped', e); }
+    if (!current()) return null;
+    await frame();
+    if (!current()) return null;
+    commit(mesh);
+    work.mesh = null;
+    return mesh;
+  } finally {
+    steps.return();
+    if (work.mesh) dispose(work.mesh);
+  }
+}
+
+// Advance the title ship between paints. A quick Enter can finish the same
+// iterator synchronously once the loadout is known. The only other outcome
+// is cancellation, which never publishes a partial deck.
+export function stageTitleShip({ build, key, current, publish, dispose,
+  frame = requestAnimationFrame, now = () => performance.now(), budget = 3,
+  warn = e => console.warn('[ship] title detail deferred until play', e) }) {
+  const work = { mesh: null };
+  let pending = true, steps;
+  function cancel() {
+    if (!pending) return;
+    pending = false;
+    try { steps?.return(); }
+    finally { if (work.mesh) dispose(work.mesh); work.mesh = null; }
+  }
+  function advance(drain) {
+    if (!pending) return null;
+    try {
+      steps ||= build(work);
+      const deadline = now() + budget;
+      do {
+        const step = steps.next();
+        if (step.done) {
+          pending = false;
+          work.mesh = null;
+          return step.value;
+        }
+      } while (drain || now() < deadline);
+    } catch (e) { cancel(); throw e; }
+    return null;
+  }
+  function run() {
+    if (!pending) return;
+    if (!current()) return cancel();
+    try {
+      const ship = advance(false);
+      if (ship) publish(ship);
+      else frame(run);
+    } catch (e) { warn(e); }
+  }
+  frame(run);
+  return {
+    cancel,
+    take(requested) {
+      if (requested !== key) { cancel(); return null; }
+      return advance(true);
+    }
+  };
+}

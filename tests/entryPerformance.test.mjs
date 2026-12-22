@@ -16,12 +16,13 @@ test('compact iOS can reduce resolution sooner without changing other presets', 
 
 test('Harbor starts downloading once on click but never enters before admission', async () => {
   const src = readFileSync(new URL('../js/main.js',import.meta.url),'utf8');
-  const entry = src.slice(src.indexOf('let pvpModulePromise'),src.indexOf('async function startPvpEnter'));
+  const entry = src.slice(src.indexOf('let enteredAt = null'),src.indexOf('async function startPvpEnter'));
   const events=[];
   let resolveGate, completeImport;
   const button={setAttribute(){events.push('busy');},removeAttribute(){events.push('idle');}};
   const context={
-    pvp:null, $:()=>button,
+    pvp:null, $:()=>button, performance, window:{__pfpLoad:{}}, PLAY_TARGET_MS:3000,
+    warmDockEntry:()=>{}, prepareHarborArt:()=>{},
     warm:()=>{events.push('download');return new Promise(r=>completeImport=r);},
     requestJoin:()=>{events.push('gate');return new Promise(r=>resolveGate=r);},
     startPvpEnter:()=>{events.push('enter');},

@@ -30,6 +30,7 @@ import { coastLayout } from './layout.js';
 import { toLocal as tavernLocal } from '../tavern/layout.js';
 import { FLAG_DAILY } from '../config.js'; // [castle-flag-daily]
 import { buildWorld, colliderSets } from './world.js';
+import { plazaShopsReady } from '../island/plazaTown.js';
 import { loadTownKit, loadNatureKit } from '../island/townkit.js'; // [v330 perf] early kit downloads
 import { createSafeZone, dockWeaponStanceAllowed } from './safe.js';
 import { createDocking } from './docking.js';
@@ -181,8 +182,20 @@ export async function createDock(ctx) {
   // [v330 perf] start the island art downloads (town + nature kits) before coastLayout imports / builds the island heightmap; world.js awaits the same promises
   const appleTouch = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1));
   const bootSearch = typeof location === 'undefined' ? '' : location.search;
-  const PAR = !/[?&]parworld=0(&|$)/.test(bootSearch) && (!appleTouch || new URLSearchParams(bootSearch).get('parworld') === '1');
-  if (PAR) { loadTownKit(LOW, renderer).catch(() => {}); if (new URLSearchParams(location.search).get('nature') !== '0') loadNatureKit(LOW, renderer).catch(() => {}); }
+  const warmQs = new URLSearchParams(bootSearch);
+  const PAR = !/[?&]parworld=0(&|$)/.test(bootSearch) && (!appleTouch || warmQs.get('parworld') === '1');
+  if (PAR) {
+    loadTownKit(LOW, renderer).catch(() => {});
+    if (warmQs.get('nature') !== '0') loadNatureKit(LOW, renderer).catch(() => {});
+    // Overlap the active dock, battery and material requests with the terrain
+    // import. buildWorld awaits the same promise before placing the geometry.
+    // Keep the lower peak on phones and constrained connections.
+    const net = navigator.connection;
+    if (!mobileDev && !CONSOLE && !(navigator.deviceMemory <= 2) &&
+        !net?.saveData && !/(?:2g|3g)$/.test(net?.effectiveType || '')) {
+      plazaShopsReady(LOW, renderer).catch(() => {});
+    }
+  }
   // Don't decode a second local outfit and rig while a phone is still
   // loading the harbor and displaying its captain at the helm. Keep the
   // off-ship controller and light fallback ready; start the dressed rig
@@ -192,7 +205,7 @@ export async function createDock(ctx) {
   const layout = await coastLayout();
   const uTime = { value: 0 };
   const stackSurface = typeof islands?.harborStackSurface === 'function' ? islands.harborStackSurface.bind(islands) : null;
-  const world = await buildWorld({ layout, scene, quality, ocean, renderer, uTime, stackSurface, isWinter: () => !!game.snow });
+  const world = await buildWorld({ layout, scene, quality, ocean, renderer, uTime, stackSurface, skullImg: ctx.skullImg, isWinter: () => !!game.snow });
   setParrotWorld(world);
   const zone = createSafeZone(layout.safe, layout.graceS);
   const myId = () => ctx.pvp()?.myId || 'me';
@@ -230,7 +243,7 @@ export async function createDock(ctx) {
   const signs = createBerthSigns({ scene, berths: layout.berths, low: LOW }), peerNames = new Map();
   const berthNameForSign = b => berthOccupantRawName(b, docking, ctx.pvp()?.name, peerNames); // [berth-signs] peer id -> last synced name
   // [v335] BANKSY t1785u: the 3D street signs are removed (the 8 junction posts are gone)
-  const crewF = new URLSearchParams(location.search).get('followers') === '0' ? null : createFollowers({ scene, world, walker, low: LOW, keepOut: (x, z, i) => battle?.keepOut?.(x, z, i) }); // [Emerly] the crew wait outside the SWORD PIT / MUSKET RANGE
+  const crewF = warmQs.get('followers') === '0' ? null : createFollowers({ scene, world, walker, low: LOW, stageLocal: warmQs.get('footwarm') !== '1', keepOut: (x, z, i) => battle?.keepOut?.(x, z, i) }); // [Emerly] the crew wait outside the SWORD PIT / MUSKET RANGE
   const zip = createZipline({ scene, world, layout, walker, pirate, crew: crewF, toast: (m, ms) => toast(m, ms), low: LOW }); // [Emerly zipline-v2] pirate grip + crew train
   const petF = new URLSearchParams(location.search).get('pets') === '0' ? null : createPetFollower({ scene, world, low: LOW, keepOut: (x, z, i) => battle?.keepOut?.(x, z, i) }); // [Raul items redo 2] ?pets=0 = the pet stays by your boots
   const pillyF = !PILLY_ENABLED || new URLSearchParams(location.search).get('pilly') === '0' ? null : createPilly({ scene, world, low: LOW }); let pillyS = null; // [Pilly] own slot: walks beside you WITH your parrot / pet
@@ -1218,6 +1231,10 @@ export async function createDock(ctx) {
     if (seaPend) stepSeaPend(dt);
     const canoeCam = canoe?.tick(dt, { s, onFoot, W: walker.w, joy: walker.w.joy, camera, controls, pirateObj: pirate.object }); // [v314] the canoe reads its own keys
     if ((!was || (s.alive && !wasAlive)) && s.alive) { canoe?.clearAll?.(s, controls); spawnNow(s); if (!was) fortReturn(); } wasAlive = !!s.alive; // [v152]/[v157] + [v328] stow offshore canoe before berth snap
+    // Leave the first visible mooring frame to the ship. A hidden tab,
+    // spectator, other room or destroyed ship cannot keep spawning followers.
+    if (was && s.alive && !s.sinking && !document.hidden && game.state === 'playing' &&
+        (crewF?.active || docking.mode === 'docked')) crewF?.prepareNext();
     if (hidden() && docking.fresh()) docking.st.spawnAt = performance.now(); // [v157] the clash grace starts when the name card closes
     { const cd = Math.max(s.cd?.port || 0, s.cd?.star || 0); if (lastHp !== null && s.hp < lastHp - 0.01) { combatT = now; lastHitT = now; } else if (cd > lastCd + 0.05) combatT = now; lastHp = s.hp; lastCd = cd;
       const b = (mapSt.ai || []).some(e => e.boss); if (bossOn && !b) treasure.soon(6000); bossOn = b; } // a boss just sank: its map drop shows soon
@@ -1618,7 +1635,6 @@ export async function createDock(ctx) {
   // Enter the Harbor before optional shader warmups. HQ renders lazily when
   // approached; neither its boards nor remote building materials should gate play.
   // Keep the old eager behavior available for controlled profiling.
-  const warmQs = new URLSearchParams(location.search);
   if(warmQs.get('gpuwarm') === '1')try{
     await mmReady;
     const hqWarm=(navigator.deviceMemory&&navigator.deviceMemory<=2)?{skipped:'low-memory'}:await pumpfun.prepare(renderer,scene);

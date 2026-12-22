@@ -63,7 +63,7 @@ const DEFLECT = typeof location !== 'undefined' && /[?&]deflect=0/.test(location
 // [Emerly] keepOut(x, z, i) -> null | [x, z]: places the crew must not walk into (the SWORD PIT / MUSKET RANGE, js/onfoot/battle.js);
 // a target inside one becomes that place's waiting spot for follower i (outside the gate), and they never step across its edge.
 // [remote-crew] count / gearOf / colorsOf: another pirate's shore crew (js/onfoot/net.js): their Crew Shop loadout from the wire, fewer of them
-export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null }) {
+export function createFollowers({ scene, world, walker, low, keepOut = null, count = null, gearOf = null, colorsOf = null, stageLocal = false }) {
   const n = count ?? (low ? 2 : 3), base = [], crew = [];
   let seats = null, scubaOutfit=false;
   const TR = makeTrail(STEP, TRAIL_N), trail = TR.trail; // [x, z] newest first, ~STEP m apart
@@ -81,7 +81,11 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     const c = { p, body: newBody(), x: 0, z: 0, y: 0, yaw: 0, speed: 0, jt: 0, idleT: 0, look: 0, stuck: 0 };
     crew.push(c); if (i<n) base.push(c);
   }
-  for (let i=0;i<n;i++) addCrew(i);
+  // The dock already has an equipped captain and a complete ship crew. Do
+  // not clone their on-foot companions while the first mooring is blocked.
+  // Remote peers and non-harbor callers keep their normal immediate seats.
+  let staging = stageLocal && !gearOf;
+  if (!staging) for (let i=0;i<n;i++) addCrew(i);
   // [v112] BANKSY "why are my crew members shirtless": a dress that failed once (gear library / item load error, or a dress started
   // before the pirate GLB arrived and lost) was never retried, because the wanted gear key hadn't changed. Now every check also looks
   // at what each follower ACTUALLY wears and re-dresses the ones that are off (failed = gearKey null, or holding other gear).
@@ -98,11 +102,29 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
     shorePaintTick = paceFirstPaint === true && low && !gearOf ? 0 : null;
     redress(); // Keep unchanged gear: forced re-equips cloned GPU meshes on every shore visit. Failed / changed gear still retries.
     const W = walker.w; TR.clear(); lastJumps = W.jumps;
-    const bx = -Math.sin(W.yaw), bz = -Math.cos(W.yaw);
-    base.forEach((c, i) => { // start just behind you (on the gangway / quay), on free ground
-      let x = W.x + bx * (1.2 + i * 0.9), z = W.z + bz * (1.2 + i * 0.9); if (world.blocked(x, z, W.x, W.z)) { x = W.x; z = W.z; }
-      Object.assign(c, { x, z, yaw: W.yaw, speed: 0, jt: 0, idleT: 0, stuck: 0 }); placeBody(c.body, world, x, z, W.y); c.y = c.body.y; c.p.object.visible = shorePaintTick === null; place(c); }); // [path-fix2] W.y: land on a high bridge with you
+    base.forEach(startFollower);
     active = true;
+  }
+  function startFollower(c, i) {
+    const W = walker.w, distance = 1.2 + i * 0.9;
+    let x = W.x - Math.sin(W.yaw) * distance, z = W.z - Math.cos(W.yaw) * distance;
+    if (world.blocked(x, z, W.x, W.z)) { x = W.x; z = W.z; }
+    Object.assign(c, { x, z, yaw: W.yaw, speed: 0, jt: 0, idleT: 0, stuck: 0 });
+    placeBody(c.body, world, x, z, W.y); // use the captain's current bridge/deck layer
+    c.y = c.body.y;
+    c.p.object.visible = shorePaintTick === null;
+    place(c);
+  }
+  // Called by an active harbor tick, never a persistent RAF or timer.
+  // An immediate landing must still add the remaining crew at the latest pose.
+  let restFrame = false;
+  function prepareNext() {
+    if (!staging || base.length >= n) return;
+    if (restFrame) { restFrame = false; return; }
+    const i = base.length;
+    addCrew(i);
+    if (active) startFollower(base[i], i);
+    restFrame = true;
   }
   function setScubaOutfit(on){on=!!on;if(scubaOutfit===on)return;scubaOutfit=on;for(const c of crew)c.p.setScubaOutfit(on);}
   function exit() { setScubaOutfit(false); active = false; shorePaintTick = null; seats=null; for (const c of crew) { c.spectating=false; c.p.object.visible=false; } }
@@ -161,6 +183,6 @@ export function createFollowers({ scene, world, walker, low, keepOut = null, cou
       if (shown >= base.length) shorePaintTick = null;
     }
   }
-  function dispose() { active = false; for (const c of crew) { c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; base.length = 0; seats=null; } // [remote-crew] a remote pirate left / went aboard
-  return { enter, exit, update, dispose, setSeats, setScubaOutfit, get list() { return seats ? crew : base; }, get active() { return active; } };
+  function dispose() { staging = false; active = false; for (const c of crew) { c.p.object.removeFromParent(); try { c.p.dispose?.(); } catch {} } crew.length = 0; base.length = 0; seats=null; } // [remote-crew] a remote pirate left / went aboard
+  return { enter, exit, update, dispose, prepareNext, setSeats, setScubaOutfit, get list() { return seats ? crew : base; }, get active() { return active; } };
 }

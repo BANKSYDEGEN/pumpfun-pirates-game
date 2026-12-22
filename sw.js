@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v927'; // Reuse the release cache and stream equipped gear first.
+const VERSION = 'pfp-v928'; // Prioritize playable harbor arrival.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -152,7 +152,7 @@ const SHELL = [
   "./js/island/coast.js", // [Emerly] main.js + pvp.js import the coast flag (pure data)
   // [v100] ships v2 kit, v4 pirates, the coast harbor town, docking + on foot
   "./js/captainSlot.js",
-  "./js/shipKit.js",
+  "./js/shipKit.js", "./js/dock/harborShipModel.js",
   "./js/femaleHair.js",
   "./js/pirateGLB.js",
   "./js/onfoot/locomotion.js",
@@ -670,6 +670,30 @@ const isPhone = () => new URL(self.location.href).searchParams.get('m') === '1' 
 const heavy = (u) => /_hi\.glb$/.test(u) || (/\/island\/[a-z_]+(\.webp)?\.glb$/.test(u) && !/_low/.test(u)) || (/\/kit\/[a-z_]+\.(glb|jpg)$/.test(u) && !/_lo\.(glb|jpg)$/.test(u)) || /captains_quarters\.glb$/.test(u);
 async function pool(list, n, fn) { let i = 0; const run = async () => { while (i < list.length) { const u = list[i++]; try { await fn(u); } catch {} } }; await Promise.all(Array.from({ length: Math.min(n, list.length) }, run)); }
 const POOL = 8;
+const oldRelease = k => k !== VERSION && /^pfp-v\d+$/.test(k);
+
+// The art catalog includes several generations and quality tiers. Most
+// devices only have a handful of those files. Ask for keys once per release,
+// then open only the matching bodies. Never migrate application modules.
+async function migrateArt(oldCaches, target, phone) {
+  const wanted = new Map();
+  for (const path of ASSETS) {
+    if (phone && heavy(path)) continue;
+    wanted.set(new URL(path, self.location.href).href, path);
+  }
+  for (const old of oldCaches) {
+    if (!wanted.size) break;
+    let urls;
+    try { urls = new Set((await old.keys()).map(r => r.url).filter(url => wanted.has(url))); }
+    catch { urls = [...wanted.keys()]; } // storage enumeration unavailable
+    await pool([...urls], phone ? 3 : POOL, async url => {
+      const path = wanted.get(url);
+      if (await target.match(path)) { wanted.delete(url); return; }
+      const hit = await old.match(path);
+      if (hit) { await target.put(path, hit); wanted.delete(url); }
+    });
+  }
+}
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
@@ -680,7 +704,7 @@ self.addEventListener('install', (e) => {
     await pool(SHELL, isPhone() ? 3 : POOL, async (u) => { try { const r = await fetch(u, { cache: 'no-cache', priority: 'low' }); if (!r.ok) throw 0; await c.put(u, r); } catch { shellFail = u; } });
     if (shellFail) throw new Error('shell ' + shellFail); // same contract as cache.addAll: a broken shell never installs
     // [v176] load fix: carry the art over from the previous version's cache HERE (install), not in activate (activating holds every page fetch).
-    const oldCaches = await Promise.all((await caches.keys()).filter(k => k !== VERSION).map(k => caches.open(k)));
+    const oldCaches = await Promise.all((await caches.keys()).filter(oldRelease).reverse().map(k => caches.open(k)));
     await pool(VENDOR_FILES, POOL, async (u) => {
       // URL includes the Three.js version. Never carry over changed app modules.
       if (/^\.\/vendor\/three-[\d.]+\//.test(u)) {
@@ -689,10 +713,7 @@ self.addEventListener('install', (e) => {
       await c.add(u);
     });
     const phone = isPhone();
-    if (oldCaches.length) await pool(ASSETS.filter(u => !(phone && heavy(u))), POOL, async (u) => {
-      if (await c.match(u)) return;
-      for (const oc of oldCaches) { const hit = await oc.match(u); if (hit) { await c.put(u, hit).catch(() => {}); return; } }
-    });
+    if (oldCaches.length) await migrateArt(oldCaches, c, phone);
     self.skipWaiting();
   })());
 });
@@ -701,7 +722,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     await self.clients.claim(); // [v176] nothing slow before claim: the page's fetches are never held up
     const c = await caches.open(VERSION);
-    for (const k of await caches.keys()) if (k !== VERSION) await caches.delete(k);
+    for (const k of await caches.keys()) if (oldRelease(k)) await caches.delete(k);
     // [mobile-perf] phones only precache the light (_lo / _low) art they actually use (the hi copies were ~2/3 of the 32 MB)
     const phone = isPhone();
     const LP = new URL(self.location.href).searchParams.get('lp') !== '0'; // [v276 load-perf]
@@ -709,7 +730,13 @@ self.addEventListener('activate', (e) => {
     // ?lp=0 remains the explicit legacy/offline-prefill opt-in.
     if (LP) return;
     (async () => { if (LP) await new Promise(r => setTimeout(r, 45000)); const net = self.navigator?.connection || {}; if (phone && (net.saveData || /(^|-)2g$|^3g$/.test(net.effectiveType || ''))) return; // [v330 perf] no 33 MB art fill on Save-Data / slow phone links (the fetch handler still caches what you play)
-      for (const u of ASSETS) { if (phone && heavy(u)) continue; if (await c.match(u)) continue; try { const r = await fetch(u, { priority: 'low', cache: 'no-cache' }); if (r.ok) await c.put(u, r); } catch {} } })(); // [v100] background, best effort, one at a time // [v330 perf] low fetch priority: never outruns the game's own downloads
+      for (const u of ASSETS) {
+        // Legacy street meshes remain cacheable for players who opt in.
+        if (/\/(plaza_shops|hill_street)(_low)?\.glb$/.test(u) || (phone && heavy(u))) continue;
+        if (await c.match(u)) continue;
+        try { const r = await fetch(u, { priority: 'low', cache: 'no-cache' }); if (r.ok) await c.put(u, r); } catch {}
+      }
+    })(); // [v100] background, best effort, one at a time // [v330 perf] low fetch priority: never outruns the game's own downloads
   })());
 });
 
@@ -725,6 +752,10 @@ function releaseCache() {
   return fetchCache;
 }
 
+// A title prefetch and a GLB loader can request the same file before
+// Cache.put finishes. Share only the write barrier. Each reader gets its
+// own Cache.match response (including Vary checks), never a consumed body.
+const filling = new Map();
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -734,8 +765,9 @@ self.addEventListener('fetch', (e) => {
   // [security M4] only same-origin files are cached (no third-party script is ever served from the cache)
   if (url.origin !== self.location.origin) return;
   // [perf v461] pages, sw.js and Range (media) requests: network-first as before (fresh when online), cache fallback offline
+  let stored;
   const live = () => fetch(req, { cache: 'no-cache' }).then(res => { // revalidate (cheap 304s)
-    if (res.ok && res.status === 200) { const copy = res.clone(); releaseCache().then(c => c.put(req, copy)).catch(() => {}); }
+    if (res.ok && res.status === 200) { const copy = res.clone(); stored = releaseCache().then(c => c.put(req, copy)).catch(() => {}); }
     return res;
   });
   if (req.mode === 'navigate' || req.headers.has('range') || /\/sw\.js$/.test(url.pathname) || /[?&]nocache=1(&|$)/.test(url.search)) {
@@ -746,12 +778,22 @@ self.addEventListener('fetch', (e) => {
   // module revalidations four seconds into a session. A new VERSION installs
   // a fresh shell, then claims clients. Navigation and explicit refresh still
   // go through the network-first branch above.
-  e.respondWith(releaseCache().then(c => c.match(req)).then(hit => {
+  const longCache = /\/(assets|vendor)\//.test(url.pathname) || /\.(m?js|css)$/.test(url.pathname);
+  const pending = longCache && filling.get(req.url);
+  const handle = pending ? pending.then(releaseCache) : releaseCache();
+  const reply = handle.then(c => c.match(req)).catch(() => null).then(hit => {
     if (!hit) return live().catch(() => caches.match(req, { ignoreSearch: true }).then(h => h || caches.match('./index.html')));
-    const longCache = /\/(assets|vendor)\//.test(url.pathname) || /\.(m?js|css)$/.test(url.pathname);
     if (!longCache && !REVAL.has(req.url)) { REVAL.add(req.url); e.waitUntil(new Promise(r => setTimeout(r, 4000)).then(() => fetch(req, { cache: 'no-cache', priority: 'low' })).then(res => {
       if (res.ok && res.status === 200) return releaseCache().then(c => c.put(req, res)); }).catch(() => {})); }
     return hit;
-  }).catch(() => live()));
+  });
+  e.respondWith(reply);
+  if (longCache) {
+    const done = reply.then(() => stored, () => {}).finally(() => {
+      if (filling.get(req.url) === done) filling.delete(req.url);
+    });
+    filling.set(req.url, done);
+    e.waitUntil(done);
+  }
 });
 const REVAL = new Set(); // [perf v461] urls revalidated by this worker instance

@@ -78,9 +78,19 @@ function orientTimber(geo, grain, seed = 0) {
   return geo;
 }
 
+// Remote snapshots already need a visible canoe. Local controllers can
+// prepare the same components incrementally on approach to a launch point.
 export function makeCanoeMesh() {
-  // Hollowed wooden jolly-boat / pirate canoe: +Z = bow, -Z = stern. Truly open interior (no closed top).
+  const g = canoeRoot();
+  for (const _ of canoeParts(g)) { /* build this visible boat immediately */ }
+  return g;
+}
+function canoeRoot() {
   const g = new THREE.Group(); g.name = 'canoe';
+  return g;
+}
+function* canoeParts(g) {
+  // Hollowed wooden jolly-boat / pirate canoe: +Z = bow, -Z = stern. Truly open interior (no closed top).
   const {wood,dark,gunw}=canoeWoodMaterials();
   const brass = toon(0xc89b54, null, { key: 'canoe-brass' });
   const glass = toon(0xffcf66, null, { key: 'canoe-lantern' });
@@ -191,6 +201,7 @@ export function makeCanoeMesh() {
   woodGeos.push(loftHull({ inset: 0 }));
   woodGeos.push(loftHull({ inset: 0.07, yLift: 0.02, flip: true })); // inner hollow skin
 
+  yield;
   // Floor duckboards
   {
     const pos = [], idx = [], uv = [];
@@ -223,6 +234,7 @@ export function makeCanoeMesh() {
     darkGeos.push(orientTimber(k,2,.91));
   }
 
+  yield;
   // 5 curved interior ribs (approx as thick U slabs via boxes on each side + floor bar)
   for (const z of [-1.9, -0.95, 0, 0.95, 1.9]) {
     const w = halfW(z) - 0.12;
@@ -235,6 +247,7 @@ export function makeCanoeMesh() {
     }
   }
 
+  yield;
   // 4 sturdy thwart benches
   for (const z of [-1.65, -0.55, 0.55, 1.55]) {
     const w = Math.max(0.5, halfW(z) * 1.55 - 0.2);
@@ -275,6 +288,7 @@ export function makeCanoeMesh() {
     const glassMesh = new THREE.Mesh(bulb, glass); glassMesh.castShadow = false; g.add(glassMesh);
   }
 
+  yield;
   // Merge static wood / dark / gunwale / brass into few draw calls
   const merge = (geos) => {
     if (!geos.length) return null;
@@ -302,6 +316,7 @@ export function makeCanoeMesh() {
   addMerged(gunwGeos, gunw);
   addMerged(brassGeos, brass, false);
 
+  yield;
   // Real wooden paddles (animated separately — left & right)
   function makePaddle(side) {
     const pg = new THREE.Group(); pg.name = side < 0 ? 'padL' : 'padR';
@@ -338,7 +353,15 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
   const FM = layout.FM, toFoot = layout.harborToFoot;
   const stackAt = typeof world?.harborStackSurface === 'function' ? world.harborStackSurface : () => null;
   const H = (x, z) => { const y = stackAt(x,z); return Number.isFinite(y) ? y : FM.H(...toFoot(x, z)); };
-  const mesh = makeCanoeMesh(); mesh.visible = false; mesh.rotation.order = 'YXZ'; scene.add(mesh);
+  const mesh = canoeRoot(); mesh.visible = false; mesh.rotation.order = 'YXZ'; scene.add(mesh);
+  let parts = canoeParts(mesh);
+  function prepareCanoe() {
+    if (parts && parts.next().done) parts = null;
+  }
+  function ensureCanoe() {
+    // Instant launch, teleport or tutorial. No partially visible boats.
+    while (parts) prepareCanoe();
+  }
   const st = {
     mode: 'sea', // sea | canoe | beached | afloat (empty floating canoe)  ([v314] no separate 'anchored' state: the on-screen ⚓ button sets s.anchor)
     ax: 0, az: 0, ayaw: 0, // anchored ship pose (saved on GO TO ISLAND · CANOE)
@@ -396,6 +419,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     if(!gillySpare){
       // Clone the actual canoe's geometry and materials. No duplicate GPU buffers,
       // per-frame builds, or decorative prop that stays once someone boards.
+      ensureCanoe();
       gillySpare=mesh.clone(true);gillySpare.name='gilly_waiting_canoe';scene.add(gillySpare);
     }
     gillySpare.visible=true;
@@ -550,6 +574,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
   const nearMainDock = (s, docking) => !!s && ((s.x > 135 && s.x < 240 && Math.abs(s.z) < 95) // the main harbor dock berth corridor
     || (docking?.berths || []).some(b => Math.hypot(s.x - b.x, s.z - b.z) < 90)); // + every berth (B1..B10 run z -103..131)
   function placeFloat(dt, snap) {
+    if (parts) ensureCanoe();
     const fx = Math.sin(st.cyaw), fz = Math.cos(st.cyaw), px = Math.cos(st.cyaw), pz = -Math.sin(st.cyaw), L = CANOE_DIM.bow, B = CANOE_DIM.side;
     const hC = wy(st.cx, st.cz), hF = wy(st.cx + fx * L, st.cz + fz * L), hA = wy(st.cx - fx * L, st.cz - fz * L);
     const hP = wy(st.cx + px * B, st.cz + pz * B), hS = wy(st.cx - px * B, st.cz - pz * B);
@@ -641,6 +666,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     if (ship) ship._canoeAway = true; goAshoreAt?.(x, z, spot.yaw); uprightRiders(); sfx?.coin?.(); return true;
   }
   function placeBeached() {
+    if (parts) ensureCanoe();
     const g = H(st.bx, st.bz), w = wy(st.bx, st.bz);
     mesh.visible = true;
     mesh.position.set(st.bx, st.stackMoor ? w + CANOE_DIM.ride : Math.max(g + 0.08, Math.min(w + CANOE_DIM.ride, g + 0.6), 0.05), st.bz);
@@ -791,6 +817,13 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
   }
   function tick(dt, { s, joy, camera, controls, pirateObj } = {}) {
     bobT += dt;
+    if (parts && st.mode === 'sea') {
+      const cam = camera?.position;
+      // Begin outside Gilly's 125 m display range, or during an offshore
+      // anchoring maneuver. No build on the way into an ordinary berth.
+      if ((s?.anchor && !s._safe) || (cam && gillyLaunch &&
+          Math.hypot(cam.x - gillyLaunch.x, cam.z - gillyLaunch.z) < 170)) prepareCanoe();
+    }
     if(st.mode==='afloat'&&!s?.alive)clearAll(s,controls);
     if ((st.mode === 'canoe' || st.mode === 'beached' || st.mode === 'afloat') && s) lockShip(s); // locked only while you are off the ship
     if (st.mode === 'canoe') {
@@ -1006,6 +1039,7 @@ export function createCanoe({ scene, layout, walker, pirate, crewF, petF, getPla
     return true;
   }
   function tutPlace(x, z, yaw, spd = 0) {
+    ensureCanoe();
     st.script = true; st.mode = 'canoe'; st.cx = x; st.cz = z;
     if (Number.isFinite(yaw)) st.cyaw = yaw;
     st.cspd = spd; mesh.visible = true;

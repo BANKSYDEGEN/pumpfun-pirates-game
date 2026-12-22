@@ -5,8 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { hillDoorProfile, dressHillDoor } from '../js/island/hillDoorDress.js';
 import { RENTABLE_SHOPS, MAIN_ST_SHOPS, SQUAD_HALL } from '../js/island/hillShops.js';
 
-// Original GLB corridor and exact rollback still matter with Guilds shipped.
-globalThis.location = new URL('http://localhost/?guilds=0');
+// Restore both the original GLB corridor and Squad Hall R0 for this rollback test.
+globalThis.location = new URL('http://localhost/?guilds=0&club=0');
 const { loadHill, HILL_PLACES, buildHill, hillLot } = await import('../js/island/hillStreet.js');
 globalThis.ProgressEvent ??= class extends Event { constructor(t,o={}) { super(t);Object.assign(this,o); } };
 THREE.DefaultLoadingManager.setURLModifier(u=>/^assets\//.test(u)?'http://local.test/'+u:u);

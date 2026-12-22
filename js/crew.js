@@ -486,14 +486,20 @@ export function setWalkLanes(body, lanes) {
 // crew forever. When initCrewV4 resolves late, every crew mesh built without it is rebuilt here: new v4 geometry + a v4-pivot shader
 // (same uniforms object, so ship.userData.crew / fire / hit anims keep working), still one draw call. Gear re-dress follows (crewGear.js).
 export function rebakeCrewV4(root) {
-  if (!V4 || !root) return 0; const lods = []; _scope = null;
+  if (!V4 || !root) return 0; const lods = [];
+  root.traverse((o) => { if (o.isLOD && o.userData.seats && !o.userData.v4) lods.push(o); });
+  if (!lods.length) return 0;
+  _scope = null;
   // A ship can exist before V7 finishes loading. Do not retain its cached procedural helm pirate.
   _cap?.dispose(); _cap = null;
   _capLite?.dispose(); _capLite = null;
-  root.traverse((o) => { if (o.isLOD && o.userData.seats && !o.userData.v4) lods.push(o); });
   for (const lod of lods) {
     const mesh = lod.children[0]; if (!mesh?.isMesh) continue; const om = mesh.material, nm = crewMaterial();
-    nm.uniforms = om.uniforms; mesh.material = nm; om.dispose();
+    // Retain live pose/light bindings and add the atlas samplers that the
+    // early procedural material did not have. Keep the object identity too.
+    for (const [key, uniform] of Object.entries(nm.uniforms)) om.uniforms[key] ??= uniform;
+    om.vertexShader = nm.vertexShader; om.needsUpdate = true;
+    nm.dispose();
     const old = mesh.geometry, geo = crewGeo(lod.userData.seats, null, ''); geo.boundingSphere = old.boundingSphere ? old.boundingSphere.clone() : new THREE.Sphere(new THREE.Vector3(0, 1, 0), 30);
     mesh.geometry = geo; old.dispose(); lod.userData.gearTag = ''; lod.userData.v4 = true;
     if (lod.userData.outfit) dressCrew(lod.parent, lod.userData.outfit);
