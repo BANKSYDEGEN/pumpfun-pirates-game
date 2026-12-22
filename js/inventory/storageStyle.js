@@ -1,6 +1,6 @@
 // Scoped to both storage locations. The two source panes become tabs in portrait.
 export const storageStyle=`
-#hs-panel{--gold:#f0cc8b;--dim:#a1b8bf;--paper:#f5eedf;--teal:#78d8c1;--line:#304349;--body:system-ui,-apple-system,"Segoe UI",sans-serif;--serif:Georgia,"Times New Roman",serif;position:fixed;inset:0;z-index:64;display:none;align-items:center;justify-content:center;background:radial-gradient(ellipse at 65% 35%,#091b265a,#01090ed9),#0414194f;color:var(--paper);font:500 13px/1.4 var(--body);overscroll-behavior:contain;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#hs-panel{--gold:var(--chrome-caption);--dim:var(--chrome-muted);--paper:var(--chrome-ink);--teal:#78d8c1;--line:#304349;--body:system-ui,-apple-system,"Segoe UI",sans-serif;--serif:Georgia,"Times New Roman",serif;position:fixed;inset:0;z-index:64;display:none;align-items:center;justify-content:center;background:radial-gradient(ellipse at 65% 35%,#091b265a,#01090ed9),#0414194f;color:var(--paper);font:500 13px/1.4 var(--body);overscroll-behavior:contain;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 #hs-panel.on{display:flex}
 #hs-panel *,#hs-panel *::before,#hs-panel *::after{box-sizing:border-box}
 #hs-panel [hidden]{display:none!important}
@@ -12,7 +12,7 @@ export const storageStyle=`
 #hs-panel input::placeholder{color:#91a7ae}
 #hs-panel button:focus-visible,#hs-panel input:focus-visible,#hs-panel select:focus-visible{outline:2px solid #ffdc88;outline-offset:1px}
 #hs-panel .ip-ico{width:18px;height:18px;flex:none;display:inline-block;vertical-align:middle;pointer-events:none}
-#hs-panel .hs-head{display:flex;align-items:center;gap:12px;min-height:76px;padding:0 var(--pad);border-bottom:1px solid #a0834a66;background:linear-gradient(95deg,#263939,#182b30 45%,#101e24)}
+#hs-panel .hs-head{display:flex;align-items:center;gap:12px;min-height:76px;padding:0 var(--pad);border-bottom:1px solid var(--chrome-divider);background:linear-gradient(95deg,#263939,#182b30 45%,#101e24)}
 #hs-panel .hs-view{flex:1;min-width:0;display:grid;place-items:center;overflow:hidden;align-self:stretch;position:relative}
 #hs-panel .hs-horizon{position:absolute;inset:auto auto 0;max-width:100%;height:100%;opacity:.56;color:#dbbd88;mask-image:linear-gradient(90deg,transparent,#000 26%,#000 74%,transparent)}
 #hs-panel .hs-emblem .ip-ico{width:32px;height:32px;color:var(--gold);stroke-width:1.35}

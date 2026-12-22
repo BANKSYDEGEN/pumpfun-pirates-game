@@ -13,8 +13,8 @@ const lvXp = (lv) => lv * lv * 100;
 const CSS = `
 #pet-panel{position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;background:#0008}
 #pet-panel[hidden]{display:none}
-#pet-panel .pp-box{width:min(460px,94vw);max-height:86vh;display:flex;flex-direction:column;background:rgba(12,20,28,.97);border:2px solid #c9a24a;border-radius:12px;color:#fff;font:600 13px/1.3 system-ui,sans-serif;box-shadow:0 8px 24px #000a}
-#pet-panel .pp-h{display:flex;align-items:center;padding:10px 14px;border-bottom:1px solid #c9a24a66;color:#ffcd77;font-size:15px;letter-spacing:.05em}
+#pet-panel .pp-box{width:min(460px,94vw);max-height:86vh;display:flex;flex-direction:column;background:var(--chrome-panel);border:1px solid var(--chrome-line);border-radius:14px;color:#fff;font:600 13px/1.3 system-ui,sans-serif;box-shadow:0 8px 24px #000a}
+#pet-panel .pp-h{display:flex;align-items:center;padding:10px 14px;background:var(--chrome-raised);border-bottom:1px solid var(--chrome-divider);color:var(--chrome-caption);font-size:15px;letter-spacing:.05em}
 #pet-panel .pp-h b{flex:1}#pet-panel .pp-x{background:none;border:0;color:#fff;font-size:18px;cursor:pointer}
 #pet-panel .pp-list{overflow-y:auto;padding:8px 12px}
 #pet-panel .pp-sec{color:#ffcd77;font-size:11px;letter-spacing:.08em;margin:10px 0 4px}

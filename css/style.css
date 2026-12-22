@@ -33,6 +33,20 @@
   --action-face: system-ui, sans-serif;
   --action-shadow: inset 0 1px #ffffff10, 0 2px 4px #0005;
   --action-hit: 44px;
+  /* Shared console chrome. Status colors and diegetic art are independent. */
+  --chrome-base: #121b21;
+  --chrome-raised: #17242d;
+  --chrome-card: #1b2730;
+  --chrome-inset: #0e1a22;
+  --chrome-panel: linear-gradient(145deg,var(--chrome-raised),var(--chrome-base) 65%);
+  --chrome-hud: #101e29e8;
+  --chrome-line: #8a704c;
+  --chrome-divider: #69563e;
+  --chrome-ink: #f6e8ca;
+  --chrome-muted: #c7c0af;
+  --chrome-title: #fff0cb;
+  --chrome-caption: #eac78a;
+  --chrome-serif: Georgia, serif;
 
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
@@ -2364,4 +2378,96 @@ html.pfp-spawn-pending #rotate { display: none; }
   .passage .passage-needle, .passage .passage-rule i { animation: none; }
   .passage-rule i { opacity: 0; }
   .passage-art video { display: none; }
+}
+
+/* Explicit game chrome only: retain placement, visibility, motion controls,
+   gameplay status colors, title branding, map art and in-world elements. */
+#pause .panel { background: var(--chrome-base); border-color: var(--chrome-line); }
+#pause :is(.settings-head,.settings-footer) { background: var(--chrome-raised); }
+#pause .settings-section:not(.settings-vr) { background: var(--chrome-card); border-color: var(--chrome-divider); }
+
+#hud :is(#captain,#hud-top,#hud-gold,#map-loc-hud,#pill,#btn-showhud),
+#hud-icons > #btn-pause,#hud-inv-row #tm-btn,#hud-tr #radar,
+#hud-tr #hb-hub-btn:not(.queued),#dk-free-depth:not(.drowning) {
+  background: var(--chrome-hud);
+  border-color: var(--chrome-line);
+}
+#hud :is(#captain-name,#hud-gold .gold,#map-loc-hud .ml-dist) { color: var(--chrome-caption); }
+#hud #map-loc-hud .ml-street { color: var(--chrome-ink); }
+#hud :is(#btn-showhud,#btn-pause,#tm-btn) { color: var(--action-ink); }
+#dk-safe,html #pad-hint { background: var(--chrome-hud); }
+
+#gameover .panel,#pvp-dead .pd-card,
+#pvp-menu .pvp-card,#pvp-offer .po-card,#pvp-entry .pe-card,
+#waves-entry .pe-card,#waves-skins .pe-card,
+#faq .faq-card,#ctl-ov .ctl-card,#profile .pf-card,#plaza-panel.plaza-panel {
+  background: var(--chrome-panel);
+  border-color: var(--chrome-line);
+  color: var(--chrome-ink);
+}
+#profile .pf-top,#isle-map :is(.im-head,.im-building-key),html.isle-map-open #isle-map #soc-panel {
+  background: var(--chrome-raised);
+  border-color: var(--chrome-divider);
+}
+#profile :is(#pf-stats > div,.pf-private-body,#pf-savecall) {
+  background: var(--chrome-inset);
+  border-color: var(--chrome-divider);
+}
+#profile #pf-stats dt { color: var(--chrome-muted); }
+#profile #pf-stats dd { color: var(--chrome-title); }
+#profile :is(.pf-note,#pf-mode) { color: var(--chrome-ink); }
+
+:is(#gameover,#pvp-offer,#pvp-entry,#waves-entry,#waves-skins,#acct-login,#acct-setpw) :is(h1:not(.red),h2) {
+  color: var(--chrome-title);
+  font-family: var(--chrome-serif);
+  font-weight: 700;
+}
+:is(#pvp-offer,#pvp-entry,#waves-entry,#waves-skins,#acct-login,#acct-setpw) h2 {
+  padding-inline: 16px;
+  font-size: clamp(22px,4vw,32px);
+}
+:is(#pvp-entry,#waves-entry,#gameover) .field > span,
+:is(#acct-login,#acct-setpw,#profile) .acct-field > span:first-child {
+  color: var(--chrome-caption);
+  font: 700 12px/1.35 var(--action-face);
+  letter-spacing: .065em;
+}
+:is(#pvp-entry,#waves-entry,#gameover) .field input,
+:is(#acct-login,#acct-setpw,#profile) .acct-field input {
+  background: var(--chrome-inset);
+  border-color: var(--chrome-divider);
+  color: var(--chrome-ink);
+  font: 500 16px/1.3 var(--action-face);
+}
+#pvp-entry #pvp-entry-go,#pvp-offer #pvp-offer-yes,
+#waves-entry #we-go,#waves-skins #ws-done,#gameover #btn-again,
+:is(#acct-login,#acct-setpw) button.pvp-btn.big {
+  /* Legacy .pvp-btn sets these three paint properties with !important. */
+  background: var(--action-primary) !important;
+  color: var(--action-primary-ink) !important;
+  border: 1px solid var(--action-primary-line) !important;
+  border-radius: var(--action-radius);
+  box-shadow: var(--action-shadow);
+  text-shadow: none;
+  font: 750 14px/1.25 var(--action-face);
+  letter-spacing: .025em;
+  min-height: var(--action-hit);
+}
+:is(#pvp-entry #pvp-entry-go,#pvp-offer #pvp-offer-yes,#waves-entry #we-go,#waves-skins #ws-done,#gameover #btn-again,
+    :is(#acct-login,#acct-setpw) button.pvp-btn.big):disabled {
+  background: var(--action-disabled) !important;
+  color: var(--action-disabled-ink) !important;
+  border-color: var(--action-disabled-line) !important;
+}
+#gameover :is(#btn-menu,#btn-share),#pvp-offer #pvp-offer-no,#pvp-menu #pvp-menu-return,
+:is(#faq,#ctl-ov,#waves-entry,#waves-skins,#acct-login,#acct-setpw) .faq-x {
+  background: var(--action-fill);
+  color: var(--action-ink);
+  border-color: var(--action-line);
+  border-radius: var(--action-radius);
+}
+:is(#hud,#gameover,#pvp-menu,#pvp-entry,#pvp-offer,#waves-entry,#waves-skins,#profile,#ctl-ov,
+  #acct-login,#acct-setpw,#pet-panel,#parrot-cage-panel,#isle-map,#rook-ctf) :is(button,input,select,summary):focus-visible {
+  outline: 2px solid var(--action-focus);
+  outline-offset: 2px;
 }

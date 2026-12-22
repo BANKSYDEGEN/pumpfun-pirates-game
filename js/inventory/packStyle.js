@@ -1,15 +1,15 @@
 // Inventory-only style layer. Prefix the bag selectors so the shop keeps its own responsive tables.
 export const packStyle=`
-#inv-panel{--ink:#0c1a22;--line:#304349;--gold:#f0cc8b;--dim:#a1b8bf;--paper:#f5eedf;--teal:#78d8c1;--body:system-ui,-apple-system,"Segoe UI",sans-serif;--serif:Georgia,"Times New Roman",serif; background:radial-gradient(ellipse at 65% 35%,#091b265a,#01090ed9),#0414194f;overscroll-behavior:contain;color:var(--paper);font:500 13px/1.4 var(--body)}
+#inv-panel{--ink:#0c1a22;--line:#304349;--gold:var(--chrome-caption);--dim:var(--chrome-muted);--paper:var(--chrome-ink);--teal:#78d8c1;--body:system-ui,-apple-system,"Segoe UI",sans-serif;--serif:Georgia,"Times New Roman",serif; background:radial-gradient(ellipse at 65% 35%,#091b265a,#01090ed9),#0414194f;overscroll-behavior:contain;color:var(--paper);font:500 13px/1.4 var(--body)}
 #inv-panel *,#inv-panel *:before,#inv-panel *:after{box-sizing:border-box}
 #inv-panel button,#inv-panel input,#inv-panel select{font:inherit;color:inherit;letter-spacing:normal;margin:0;text-shadow:none;text-transform:none;cursor:pointer;touch-action:manipulation}
 #inv-panel input{cursor:text}
 #inv-panel button:disabled{opacity:.45;cursor:default}
 #inv-panel button:focus-visible,#inv-panel input:focus-visible,#inv-panel select:focus-visible{outline:2px solid #ffdc88;outline-offset:1px}
 #inv-panel .ip-ico{width:18px;height:18px;flex:none;display:inline-block;vertical-align:middle;pointer-events:none}
-#inv-panel .iv-box{border:1px solid #997f52;background:#0d1b23;color:var(--paper);border-radius:14px;box-shadow:0 30px 90px #0009,0 0 0 4px #081116d9,0 0 0 5px #ae966550;position:relative}
-#inv-panel[data-shop-mode=bag] .iv-box{width:min(1120px,95vw);height:min(796px,91vh);height:min(796px,calc(100dvh - 68px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));max-height:96vh;max-height:96dvh;display:grid;grid-template-columns:minmax(0,1fr) clamp(330px,32%,368px);grid-template-rows:auto auto auto minmax(0,1fr);background:radial-gradient(ellipse at 14% -20%,#1d363f80,transparent 70%),linear-gradient(120deg,#101e25,#0c181f)}
-#inv-panel .iv-head{grid-column:1/-1;gap:14px;font:normal 30px/1 var(--serif);padding:15px 22px;border-bottom:1px solid #a0834a66;letter-spacing:0;background:linear-gradient(95deg,#263939,#182b30 45%,#101e24);color:var(--paper)}
+#inv-panel .iv-box{border:1px solid var(--chrome-line);background:var(--chrome-base);color:var(--paper);border-radius:14px;box-shadow:0 30px 90px #0009,0 0 0 4px #081116d9,0 0 0 5px #ae966550;position:relative}
+#inv-panel[data-shop-mode=bag] .iv-box{width:min(1120px,95vw);height:min(796px,91vh);height:min(796px,calc(100dvh - 68px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));max-height:96vh;max-height:96dvh;display:grid;grid-template-columns:minmax(0,1fr) clamp(330px,32%,368px);grid-template-rows:auto auto auto minmax(0,1fr);background:radial-gradient(ellipse at 14% -20%,#1d363f80,transparent 70%),var(--chrome-panel)}
+#inv-panel .iv-head{grid-column:1/-1;gap:14px;font:normal 30px/1 var(--serif);padding:15px 22px;border-bottom:1px solid var(--chrome-divider);letter-spacing:0;background:linear-gradient(95deg,#263939,#182b30 45%,#101e24);color:var(--paper)}
 #inv-panel .ip-brand{width:38px;height:38px;display:grid;place-items:center;color:var(--gold)}
 #inv-panel .ip-brand .ip-ico{width:31px;height:31px;stroke-width:1.25}
 #inv-panel .iv-title{font-weight:normal;letter-spacing:.01em;white-space:nowrap}

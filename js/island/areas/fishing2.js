@@ -254,7 +254,7 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal, l
   function makeUI() { let bar = null, card = null, fl = null; const doc = typeof document !== 'undefined' ? document : null;
     const css = () => { if (!doc || doc.getElementById('fs2-css')) return; const s = doc.createElement('style'); s.id = 'fs2-css'; s.textContent = `
 #fs2-bar{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);width:min(74vw,340px);z-index:60;pointer-events:none;font:700 13px/1.2 'Trebuchet MS',system-ui,sans-serif;color:#fff;text-align:center;text-shadow:0 2px 0 #0008}
-#fs2-bar .tr{position:relative;height:22px;border-radius:12px;background:#0b1e2be6;border:3px solid #f3e3b5;box-shadow:0 4px 0 #0006;overflow:hidden;margin-top:6px}
+#fs2-bar .tr{position:relative;height:22px;border-radius:12px;background:var(--chrome-hud);border:3px solid var(--chrome-caption);box-shadow:0 4px 0 #0006;overflow:hidden;margin-top:6px}
 #fs2-bar .z{position:absolute;top:0;bottom:0;background:linear-gradient(#7dff8a,#2fbf4a);border-left:2px solid #eaffea;border-right:2px solid #eaffea}
 #fs2-bar .m{position:absolute;top:-3px;bottom:-3px;width:6px;margin-left:-3px;background:#fff;border-radius:3px;box-shadow:0 0 6px #fff}
 #fs2-bar .cue{min-height:1.15em;color:#dcf9dd;font-size:12px;margin-top:4px}
@@ -262,7 +262,7 @@ export function createFishing2({ MATS, OUT, near, lakeY, dockY, dock, journal, l
 #fs2-bar .pp{display:flex;gap:4px;justify-content:center;margin-top:6px;font-size:15px} #fs2-bar .pp i{font-style:normal;opacity:.35} #fs2-bar .pp i.on{opacity:1}
 @keyframes fs2shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 #fs2-card{position:fixed;left:50%;top:12%;transform:translate(-50%,-30px) scale(.9);opacity:0;transition:all .35s cubic-bezier(.2,1.4,.4,1);z-index:61;pointer-events:none;
- width:min(82vw,300px);padding:12px 14px 14px;border-radius:16px;background:linear-gradient(#20394b,#10202d);border:4px solid var(--rc,#ccc);box-shadow:0 0 0 3px #0007,0 0 28px var(--rc,#000);text-align:center;color:#fff;font:700 14px/1.25 'Trebuchet MS',system-ui,sans-serif}
+ width:min(82vw,300px);padding:12px 14px 14px;border-radius:16px;background:var(--chrome-panel);border:4px solid var(--rc,#ccc);box-shadow:0 0 0 3px #0007,0 0 28px var(--rc,#000);text-align:center;color:#fff;font:700 14px/1.25 'Trebuchet MS',system-ui,sans-serif}
 #fs2-card.on{opacity:1;transform:translate(-50%,0) scale(1)} #fs2-card img{width:min(42vw,150px);height:min(42vw,150px);object-fit:contain;filter:drop-shadow(0 6px 6px #0008);margin:-4px 0 0}
 #fs2-card .rr{display:inline-block;padding:2px 10px;border-radius:9px;background:var(--rc);color:#111;font-size:12px;letter-spacing:1px} #fs2-card .nm{font-size:20px;margin:4px 0 2px;letter-spacing:.5px}
 #fs2-card .ms{font-size:16px;color:#ffe9a8} #fs2-card .tg{color:#7dff8a;font-size:13px;margin-top:3px} #fs2-card small{display:block;opacity:.8;font-size:12px;margin-top:5px}

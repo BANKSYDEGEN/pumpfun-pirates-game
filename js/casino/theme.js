@@ -1,8 +1,8 @@
 // Golden Doubloon presentation layer. CSS/SVG only: no texture allocations or WebGL work.
 export const CASINO_THEME = `
-.cas-ov{--brass:#d6b16b;--ivory:#fff0ce;--ink:#081c1b;background:radial-gradient(ellipse at 50% 35%,#12332dcc,#030b0cf5);color:var(--ivory);font-family:system-ui,-apple-system,'Segoe UI',sans-serif}
+.cas-ov{--brass:var(--chrome-caption);--ivory:var(--chrome-title);--ink:#081c1b;background:radial-gradient(ellipse at 50% 35%,#12332dcc,#030b0cf5);color:var(--ivory);font-family:system-ui,-apple-system,'Segoe UI',sans-serif}
 .cas-box{width:min(1060px,95vw);padding:22px 26px 18px;border:1px solid #e0bf7b;border-radius:16px;
- background:repeating-linear-gradient(94deg,#ffffff02 0 2px,#00000003 2px 7px),linear-gradient(135deg,#30251c,#191b19 48%,#292018);
+ background:repeating-linear-gradient(94deg,#ffffff02 0 2px,#00000003 2px 7px),var(--chrome-panel);
  box-shadow:0 0 0 4px #1a110c,0 0 0 5px #896b3d,0 30px 100px #000c,inset 0 0 0 5px #d6b16b12}
 .cas-box:before,.cas-box:after{width:28px;height:28px;top:9px;border-radius:0;background:none;border-top:2px solid var(--brass);box-shadow:none;pointer-events:none}
 .cas-box:before{left:9px;border-left:2px solid var(--brass)}.cas-box:after{right:9px;border-right:2px solid var(--brass)}
@@ -11,7 +11,7 @@ export const CASINO_THEME = `
 .cas-brand b{font:700 clamp(19px,2.6vw,30px)/1.12 Georgia,serif;letter-spacing:.035em;color:#ffe9b4;background:none;text-shadow:0 2px 3px #0009}
 .cas-mode{font:700 9px/1.2 system-ui,sans-serif;letter-spacing:.12em;border-color:#76bfa667;color:#b7ead3;background:#13392e;padding:7px 9px}
 .cas-mode.prac{color:#ffdca5;background:#49351c;border-color:#b6965b}
-.cas-pill{border:1px solid #b99859;border-radius:9px;padding:8px 13px 8px 9px;gap:9px;background:linear-gradient(160deg,#162b28,#0b1716);box-shadow:inset 0 1px #ffedbd20;color:#ffe3a0;font:700 19px/1.1 Georgia,serif;white-space:nowrap}
+.cas-pill{border:1px solid #b99859;border-radius:9px;padding:8px 13px 8px 9px;gap:9px;background:var(--chrome-inset);box-shadow:inset 0 1px #ffedbd20;color:#ffe3a0;font:700 19px/1.1 Georgia,serif;white-space:nowrap}
 .cas-pill small{display:block;font:700 9px/1.3 system-ui,sans-serif;color:#c4d0c8;letter-spacing:.2em;margin-bottom:3px}.cas-pill svg{width:34px;height:34px}
 .cas-x{width:42px;height:42px;border:1px solid #b9985980;background:#0b1716;border-radius:9px;font:400 25px/1 system-ui,sans-serif;color:#edd2a2}
 .cas-table-label{display:flex;align-items:center;gap:8px;margin:12px 4px 10px;font:600 9px/1.3 system-ui,sans-serif;letter-spacing:.19em;color:#d2bd97}

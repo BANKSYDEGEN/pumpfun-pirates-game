@@ -128,7 +128,7 @@ const CSS = `
 #pfp-admin.min .adm-tabs,#pfp-admin [hidden]{display:none!important}
 #pfp-admin .adm-tabs button{border:1px solid transparent;border-radius:8px;padding:7px 1px;background:none;color:#deceaa;font:600 12px system-ui;cursor:pointer;min-height:36px}
 #pfp-admin .adm-tabs button[aria-selected="true"]{background:#31270f;border-color:#d9a93c88;color:#ffe498}
-#pfp-admin button:focus-visible,#pfp-admin input:focus-visible,#pfp-admin select:focus-visible{outline:2px solid #9de1e7;outline-offset:2px}
+#pfp-admin button:focus-visible,#pfp-admin input:focus-visible,#pfp-admin select:focus-visible{outline:2px solid var(--action-focus);outline-offset:2px}
 #pfp-admin .adm-shoplinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 12px}
 #pfp-admin .adm-shoplinks button{white-space:normal;overflow-wrap:anywhere;min-height:40px}
 #pfp-admin .adm-note{margin:8px 0 3px;padding:8px 10px;border-left:2px solid #d9a93c77;background:#2a231a;color:#e1d0ac;font:12px/1.4 system-ui}
@@ -162,22 +162,23 @@ html.pfp-frozen body:after{content:'';position:fixed;inset:0;pointer-events:none
 #btn-set-admin{border-color:#d9a93c!important;color:#ffd36b!important}
 ` + WORLD_CSS + `
 /* Captain's console: a compact utility panel rather than a modal shop. */
-#pfp-admin{width:min(500px,calc(100vw - 28px));background:linear-gradient(155deg,#232b2c,#0e1419 58%);border:1px solid #ad874b;box-shadow:0 18px 54px #000c,0 0 0 1px #171b1d inset;color:#eee6d6;border-radius:17px}
-#pfp-admin .hd{background:linear-gradient(120deg,#3a3020,#151b1d);padding:12px 14px;border-color:#b98f4866}
+#pfp-admin{width:min(500px,calc(100vw - 28px));background:var(--chrome-panel);border:1px solid var(--chrome-line);box-shadow:0 18px 54px #000c,0 0 0 1px #171b1d inset;color:#eee6d6;border-radius:17px}
+#pfp-admin .hd{background:var(--chrome-raised);padding:12px 14px;border-color:var(--chrome-divider)}
 #pfp-admin .adm-title{flex:1;min-width:0;display:grid;gap:3px}
 #pfp-admin .adm-title small{color:#d8ba7a;font:700 9px system-ui;letter-spacing:.13em}
 #pfp-admin .adm-title b{font:700 21px Georgia,serif;letter-spacing:.065em}
 #pfp-admin .hd button{background:#ffffff07}
-#pfp-admin .adm-tabs{background:#11181c;padding:7px;gap:6px}
+#pfp-admin .adm-tabs{background:var(--chrome-inset);padding:7px;gap:6px}
 #pfp-admin .adm-tabs button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px;color:#b7c3c5;min-height:52px;font-size:12px}
 #pfp-admin .adm-tabs button span{color:#e1bf7b;font-size:16px;line-height:1}
-#pfp-admin .adm-tabs button[aria-selected=true]{background:#d3a75c21;color:#ffe0a0;border-color:#d3a75c99}
+#pfp-admin .adm-tabs button[aria-selected=true]{background:var(--action-primary);color:var(--action-primary-ink);border-color:var(--action-primary-line)}
+#pfp-admin .adm-tabs button[aria-selected=true] span{color:inherit}
 #pfp-admin .bd{padding:12px 14px 16px;scrollbar-color:#957748 #10181b}
 #pfp-admin .adm-intro{margin:0 0 12px}
 #pfp-admin .adm-intro>b{font:700 21px Georgia,serif;color:#f1d59b}
 #pfp-admin .adm-intro p,#pfp-admin .spawn-upgrade p{font:12px/1.45 system-ui;color:#b9c2c0;margin:4px 0}
 #pfp-admin h4{color:#e0bc7d;margin:11px 0 6px;letter-spacing:.105em}
-#pfp-admin .act,#pfp-admin .pw button,#pfp-admin .tw button,#pfp-admin .pl .bt button,#pfp-admin .spd button{background:#202c30;border-color:#8f855f66;color:#efe6d4}
+#pfp-admin .act,#pfp-admin .pw button,#pfp-admin .tw button,#pfp-admin .pl .bt button,#pfp-admin .spd button{background:var(--action-fill);border-color:var(--action-line);color:var(--action-ink)}
 #pfp-admin .act:disabled,#pfp-admin .spawn-quantity button:disabled,#pfp-admin .spawn-quantity input:disabled{opacity:.48;cursor:default}
 #pfp-admin .pw button{position:relative;min-height:83px;display:grid;text-align:left;padding:12px;gap:5px;align-content:center;border-radius:12px}
 #pfp-admin .pw button strong{font:700 13px system-ui}
@@ -185,7 +186,7 @@ html.pfp-frozen body:after{content:'';position:fixed;inset:0;pointer-events:none
 #pfp-admin .pw button span{color:#aaa;font-size:10px;letter-spacing:.07em}
 #pfp-admin .pw button.on{background:linear-gradient(160deg,#54411c,#2b291b);color:#ffdda0;box-shadow:none}
 #pfp-admin .pw button.on span,#pfp-admin .pw button.on small{color:#e9ce99}
-#pfp-admin .spd{background:#11191d;border:1px solid #ffffff12;border-radius:10px;padding:8px;margin-top:8px}
+#pfp-admin .spd{background:var(--chrome-inset);border:1px solid #ffffff12;border-radius:10px;padding:8px;margin-top:8px}
 #pfp-admin .spd-label{font-size:10px;min-width:76px;letter-spacing:.02em}
 #pfp-admin .spd button{min-height:34px}
 #pfp-admin .spd button.on,#pfp-admin .tw button.on{background:#e3b96a;color:#181b1a}

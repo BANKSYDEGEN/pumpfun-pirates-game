@@ -3,7 +3,7 @@ const scope='#inv-panel[data-shop-mode]:not([data-shop-mode=bag])';
 export const tradeStyle=`
 & .iv-box{--pad:20px;display:grid;grid-template-columns:minmax(0,1fr) clamp(305px,31%,382px);grid-template-rows:auto auto minmax(0,1fr);width:min(1150px,95vw);height:min(798px,92vh);height:min(798px,calc(100dvh - 60px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));max-height:96vh;max-height:96dvh;font:500 14px/1.38 var(--body);font-variant-numeric:tabular-nums}
 & .iv-head{grid-area:1/1/2/-1}
-& .iv-x{display:grid;place-items:center;padding:0;flex:none;width:40px;height:40px;border-radius:9px;border:1px solid var(--line);background:#09151b99;color:var(--dim)}
+& .iv-x{display:grid;place-items:center;padding:0;flex:none;width:40px;height:40px;border-radius:9px;border:1px solid var(--line);background:var(--action-fill);color:var(--action-ink)}
 & .iv-head .ip-money:not([hidden]){display:flex!important;color:var(--gold);padding-left:17px;border-left:1px solid var(--line)}
 & .iv-head .ip-money .ip-ico,& .tr-price .ip-ico,& .tr-line .ip-ico{color:#ffc751;fill:#af680c66;stroke-width:2}
 & .iv-head .iv-slots{font-size:13px}
@@ -16,7 +16,7 @@ export const tradeStyle=`
 & .tr-nav .tr-count{margin-left:auto;color:var(--dim);font-size:12px;white-space:nowrap}
 & .tr-nav button.tr-refresh{height:36px;width:36px;justify-content:center;border:1px solid var(--line);border-radius:8px}
 & .tr-tools label,& .tr-tools select,& .tr-tools button,& .iv-act button,& .iv-act input,& .tr-empty button{min-width:0;min-height:40px;padding:0 11px;color:var(--paper);border:1px solid #38505a;background:#0a181f;border-radius:8px;font:600 13px/1 var(--body)}
-& .tr-tools button[aria-pressed=true]{background:#31453e;border-color:#d8b779;color:var(--gold)}
+& .tr-tools button[aria-pressed=true]{background:var(--action-selected);border-color:var(--action-selected-line);color:var(--action-selected-ink)}
 & .tr-tools label{flex:1;color:var(--dim)}
 & .tr-tools label:focus-within{border-color:var(--gold)}
 & .tr-tools select{max-width:26%;padding:0 5px;color-scheme:dark}

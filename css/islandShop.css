@@ -220,7 +220,7 @@
 
 /* Harbour counter redesign: brass ledger and navy display cases. Keep world visible; 
    only the shop panel changes, with independently scrolling catalogue and preview. */
-#island-shop { --s-panel: linear-gradient(145deg,#293536 0%,#1b2428 38%,#121b20 100%); --s-inset:#10191f; --s-trim:#b38749; --s-trim-soft:#98734c80; --s-gold:#f6d195; --s-r:14px; --s-r-in:9px; background:linear-gradient(90deg,transparent 20%,#0910159c); }
+#island-shop { --s-panel:var(--chrome-panel); --s-inset:var(--chrome-inset); --s-trim:var(--chrome-line); --s-trim-soft:var(--chrome-divider); --s-gold:var(--chrome-title); --s-r:14px; --s-r-in:9px; background:linear-gradient(90deg,transparent 20%,#0910159c); }
 #island-shop .ishop-panel { width:min(1030px,72vw); gap:10px; padding:16px; box-sizing:border-box; min-width:0; box-shadow:inset 0 0 0 3px #10191d,0 18px 45px #0009; }
 #island-shop.stall .ishop-awning { height:7px; flex:none; margin:-16px -16px 0; background:repeating-linear-gradient(90deg,var(--ishop-awning) 0 54px,#e5cda1 54px 108px); }
 #island-shop .ishop-head { flex:none; padding:2px 0 8px; border-bottom:1px solid #c4a26735; }
@@ -232,7 +232,7 @@
 #island-shop .ishop-tabs,#island-shop .ishop-chips,#island-shop .ishop-subchips { flex:none; min-width:0; padding:4px; gap:5px; border:1px solid #b6945a42;background:#10191e;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin; }
 #island-shop .ishop-tabs button,#island-shop .ishop-chips button,#island-shop .ishop-subchips button { font:650 13px/1.1 system-ui,sans-serif; letter-spacing:.015em; flex:0 0 auto; min-height:36px; padding:8px 13px; color:#d6e0df; border:1px solid transparent; text-transform:none; }
 #island-shop .ishop-subchips button { min-height:33px;font-size:12px; }
-#island-shop .ishop-tabs button.on,#island-shop .ishop-chips button.on,#island-shop .ishop-subchips button.on { background:linear-gradient(#f2d39b,#cf9f58); color:#1b211f;border-color:#f8ddaa;box-shadow:0 2px 5px #0005; }
+#island-shop .ishop-tabs button.on,#island-shop .ishop-chips button.on,#island-shop .ishop-subchips button.on { background:var(--action-primary); color:var(--action-primary-ink);border-color:var(--action-primary-line);box-shadow:0 2px 5px #0005; }
 #island-shop .ishop-chips .ishop-look { margin-left:auto;box-shadow:none;border-color:#b38850;color:#efcd93; }
 #island-shop .ishop-body { grid-template-columns:minmax(0,1fr) minmax(240px,33%);gap:12px; min-height:0; }
 #island-shop .ishop-browse { grid-area:grid;display:flex;flex-direction:column;min-height:0;min-width:0;gap:8px;overflow:hidden; }
@@ -262,7 +262,7 @@
 #island-shop .ishop-card.has-goal::before { z-index:2;left:11px;top:11px; }
 #island-shop .ishop-gt,#island-shop .ishop-metl { white-space:normal;font:600 11px/1.25 system-ui,sans-serif; }
 #island-shop .ishop-grid .ishop-bst { justify-content:start; }
-#island-shop .ishop-detail { min-width:0;min-height:0;padding:12px;gap:10px;background:linear-gradient(145deg,#213039,#121d24);border-color:#ab8c5370;scrollbar-gutter:stable; }
+#island-shop .ishop-detail { min-width:0;min-height:0;padding:12px;gap:10px;background:var(--chrome-panel);border-color:#ab8c5370;scrollbar-gutter:stable; }
 #island-shop .ishop-detail > .ishop-sw { flex:none;aspect-ratio:4/3;width:100%; }
 #island-shop .ishop-detail > .full-preview { aspect-ratio:1/1.1; }
 #island-shop .ishop-info { gap:8px;min-width:0; }
