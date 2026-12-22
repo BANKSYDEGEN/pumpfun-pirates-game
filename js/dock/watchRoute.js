@@ -8,7 +8,7 @@ export const watchRoute=[
  ['supper','Six suppers · Gilded Kraken','Six pairs of boots. Six untouched suppers. Reassemble the watch table at the rear bar.','bar'],
  ['stage','The fiddler · Kraken stage','The plates form a tower over two dots and a line. Take the call to the fiddler.','stage'],
  ['reverse','Goldie · Cannon Hill','Only two flashes appeared at sea. Use Goldie’s reverse bearing to find the long one.','story_goldie'],
- ['dispatch','Optional · The seventh bowl','Chapter clear. Six missing sailors and a light on Hill Street. The cook has one last supper for a sailor’s child.','bar'],
+ ['dispatch','Epilogue · The seventh bowl','The missing watch is ashore. A light still burns on Hill Street. The cook has one last supper for a sailor’s child.','bar'],
  ['ribbon','A blue ribbon · Hill Street','Take the covered lane to Neon Ned on Hill Street. Find the family waiting for the last watch.','story_ned'],
  ['end','Chapter complete · The False Light','The shutters answered from land. The watch left a message and Nell’s bell wears a blue ribbon. All four lights are burning.',null]
 ]

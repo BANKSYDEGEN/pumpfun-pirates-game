@@ -14,7 +14,7 @@ import {createMissionTracker} from './missionTracker.js';
 //   a small collider, a nameplate, and a TALK prompt through the dock's own prompt list (world.footInteract, like the money-makers).
 // Pay: every finished mission / board quest = 1,000 REAL Booty from the server (js/dock/questPay.js -> pvp isl_quest, live edge v99) + 1 idol
 // shard through pfp-find -> inv_find with a per-mission spot. The voyage save is local to this device; the previous campaign snapshot is read-only.
-import { COURSES, courseGate, courseBearing, createStoryCourse } from './storyCourse.js';
+import { COURSES, courseGate, createStoryCourse } from './storyCourse.js';
 import { deviceXp } from '../deviceXp.js';
 import { journalClues } from './storyJournal.js';
 import { MOLE, t2w } from '../island/coast.js';
@@ -245,8 +245,6 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
   const beamTex = (() => { const cv = document.createElement('canvas'); cv.width = 4; cv.height = 128; const g = cv.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(255,205,60,0)'); gr.addColorStop(0.6, 'rgba(255,205,60,.35)'); gr.addColorStop(1, 'rgba(255,205,60,.75)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 128); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.2, 22, 20, 1, true), new THREE.MeshBasicMaterial({ map: beamTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
   beam.position.y = 11; bc.add(beam);
-  const chev = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.48, 4), new THREE.MeshBasicMaterial({ color: 0xffcd3c })); chev.rotation.x = Math.PI; chev.position.y = 3.1; bc.add(chev);
-  const chevEdge = new THREE.Mesh(new THREE.ConeGeometry(0.31, 0.56, 4), new THREE.MeshBasicMaterial({ color: 0x161616, side: THREE.BackSide })); chev.add(chevEdge);
 
   // ---------------- the fight pit (M3): a roped pirate pit, painted + scuffed into the battery floor ----------------
   const pit = new THREE.Group(); pit.name = 'story_pit'; pit.visible = false; root.add(pit); const torches = [], posts = [];
@@ -800,7 +798,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     setTimeout(() => { if (r?.ok) toast('🔶 IDOL SHARD', 1600); else if (r && r.why !== 'already paid' && r.why !== 'found today') toast("Couldn't add the shard, try again", 2000); }, 4800); });
 
   // ---------------- per frame ----------------
-  let t0 = performance.now(), hudAcc = 0, wasOn = false;
+  let hudAcc = 0, wasOn = false;
   function tick(dt) {
     const on = !!isOn(), foot = on && onFoot(); const W = walker.w;
     if (campaign && on && !wasOn && !st.greeted && foot) { st.greeted = true; save(false); setTimeout(() => toast('📜 NEW CONTACT<br><small>CAP\'N REDCOAT is waiting on Harbor Plaza · look for the <b style="color:#ffcd3c">R</b> on your map</small>', 3600), 2600); }
@@ -840,9 +838,8 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     else bang.visible = false;
     const T = on ? target() : null;
     if (T && T.kind !== 'course') { bc.visible = true; const y = (T.kind === 'contact' && C[T.id]?.y != null) ? C[T.id].y : world.ground(T.x, T.z); bc.position.set(T.x, y, T.z);
-      const d = Math.hypot(W.x - T.x, W.z - T.z), tt = (performance.now() - t0) / 1000;
-      ringM.visible = T.kind !== 'contact' && T.kind !== 'fight'; beam.visible = d > 9; beam.material.opacity = Math.min(1, (d - 9) / 12);
-      chev.position.y = (T.kind === 'contact' ? 3.05 : 2.4) + Math.sin(tt * 2.4) * 0.12; chev.rotation.y = tt * 1.5; chev.visible = T.kind === 'contact' ? d > 7 : T.kind !== 'fight'; }
+      const d = Math.hypot(W.x - T.x, W.z - T.z);
+      ringM.visible = T.kind !== 'contact' && T.kind !== 'fight'; beam.visible = d > 9; beam.material.opacity = Math.min(1, (d - 9) / 12); }
     else bc.visible = false;
     // the fight
     if (st.fight || pve.list.length) pve.tick(dt, now());
@@ -860,23 +857,19 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
     { const S = step(); if (S && foot && !cardOpen && !mgBusy && !st.ch.hinted && hintAvailable(S) && hintReady(st.ch.since, Date.now())) { st.ch.hinted = true; save(false); hudSig = ''; toast(`🧭 STUCK?<br><small>open your objective for a map hint (${HINT_AFTER_S} s on this clue)</small>`, 3200); } }
     if (on && !W.freeSwimming) questTick(foot);
     drawWreckBuoy(foot && !!step()?.s.gallery, W, now());
-    hud(on, foot, T);
+    hud(on, foot);
   }
-  function hud(on, foot, T) {
+  function hud(on, foot) {
     if (qBtn) { const v = !!on && anyActive(); if (qBtn.hidden === v) qBtn.hidden = !v; }
     const m = mode(), show = on && !!m && !cardOpen && !mgBusy && !topLayer() && !document.documentElement.classList.contains('hud-hide');
     if (!show) { if (obj.classList.contains('on')) obj.classList.remove('on'); return; }
     const W = walker.w;
-    const pos = foot ? W : ship();
-    const heading = !foot && T?.kind === 'course' ? courseBearing(T, pos) : '';
-    const raw = T && pos && (foot || heading || step()?.s.type === 'cask') ? Math.round(Math.hypot(pos.x - T.x, pos.z - T.z)) : null;
-    const d = raw > 99 ? Math.round(raw / 10) * 10 : raw;
     const galleryJob = m === 'ch' && step()?.s.gallery && causewayLight?.top;
     const portable = m === 'ch' && (step()?.s.type === 'choice' || (step()?.s.type === 'game' && !step()?.s.at));
     const travel = portable ? '' : galleryJob && foot ? (onGallery(W) ? 'Read the keeper’s signal table' : 'Follow the Causeway Light’s outside stairs') :
       missionTravelHint(m === 'ch' ? step()?.s.type : null, foot, st.ch.carry);
     const S=m==='ch'?step():null, hintLabel=S?hintAlt()?.label||'':'';
-    const sig = [language(), m, st.ch.cur, st.ch.s, st.ch.ret, st.ch.close, (st.ch.got || []).length, st.ch.wave | 0, st.ch._tl | 0, st.ch.kills, st.ch.wager, st.ch.carry, st.ch.hint, st.ch.hinted, st.fight, st.lq.cur, st.cave.phase, st.cave.msg, st.ch.gates, heading, travel, hintLabel, d ?? ''].join('|');
+    const sig = [language(), m, st.ch.cur, st.ch.s, st.ch.ret, st.ch.close, (st.ch.got || []).length, st.ch.wave | 0, st.ch._tl | 0, st.ch.kills, st.ch.wager, st.ch.carry, st.ch.hint, st.ch.hinted, st.fight, st.lq.cur, st.cave.phase, st.cave.msg, st.ch.gates, travel, hintLabel].join('|');
     if (sig !== hudSig) {
       hudSig=sig;let name='',stage='',html='',logLabel='Mission log',message='';
       if(S){name=tr(S.m.title);stage=stageLabel(S,st.ch).replace('STEP', tr('STEP'));html=objLine(true);
@@ -885,8 +878,7 @@ export function createStory({ scene, camera = null, world, layout, walker, pirat
       }else if(m==='ret'){name=tr('Return to your contact');html=returnLine();}
       else if(m==='lq'){const q=curQuest();name=q.title;stage=q.place;html=q.objective;}
       else{name='The Golden Idol';stage='Skull Cave';html=st.cave.phase==='altar'?'Use the <b>Idol Altar</b> at the back of the cave':'Take your <b>'+IDOL_NEED+' idol shards</b> to the <b>Skull Cave</b>';message=st.cave.msg||'';}
-      const range=d!==null&&d>4&&!st.fight?(heading?heading+' ':'')+d+' m':'';
-      tracker.draw({name,stage,html,hintLabel,logLabel,note:[range,tr(travel),message].filter(Boolean).join(' · ')});
+      tracker.draw({name,stage,html,hintLabel,logLabel,note:[tr(travel),message].filter(Boolean).join(' · ')});
     }
     // sit right under the top-left HUD stack (captain card + INVENTORY / ⚙ row), whatever its height on this screen
     const tl = document.getElementById('hud-inv-row') || document.getElementById('hud-tl'); const r = tl?.getBoundingClientRect?.();
