@@ -3,17 +3,14 @@ import fs from 'node:fs'
 import {freshVoyage,reduceVoyage,restoreVoyage,route,missionAccepted,missionGivers} from '../js/dock/voyageRules.js'
 import * as lights from '../js/dock/lights.js'
 import * as watch from '../js/dock/watchRoute.js'
-import {sceneFor,arrivalCue} from '../js/dock/harborFilms.js'
+import {sceneFor} from '../js/dock/harborFilms.js'
 import {cuts} from '../js/dock/voyageCuts.js'
 import {lighthouseGallery} from '../js/dock/lighthouseClimb.js'
 let state=freshVoyage()
-assert.equal(arrivalCue(state,false),null)
-assert.equal(arrivalCue(state,true),null)
 assert.equal(reduceVoyage(state,{stage:0,action:'wear',near:true}),state)
 assert.equal(reduceVoyage(state,{stage:0,action:'accept',near:false}),state)
 state=reduceVoyage(state,{stage:0,action:'accept',near:true})
-assert.equal(arrivalCue(state,true),'shirtA')
-const issued=new Set([arrivalCue(state,true)])
+const issued=new Set()
 function send(action,mustChange=true,extra={}){
  if(!missionAccepted(state)&&route[state.at][0]!=='end'){
   assert(missionGivers[route[state.at][0]])
@@ -22,16 +19,21 @@ function send(action,mustChange=true,extra={}){
  }
  const s=reduceVoyage(state,{stage:state.at,action,...extra})
  assert.equal(s!==state,mustChange,action+' at '+route[state.at][0])
- const film=sceneFor(state,s,route[state.at][0])
+ const film=sceneFor(state,s,route[state.at][0],action)
  if(film){assert(cuts[film]);issued.add(film)}
  state=restoreVoyage(JSON.parse(JSON.stringify(s)))
 }
-const close={near:true}
-send('loan',false);send('wear',true,close);send('sale');send('bottled');send('soldRum')
+const close={near:true},receipt={ok:true,owned:true,price:0,item:'gear:outfit:tshirt',receipt:'first_voyage_shirt_v1'},returned={...receipt,receipt:'first_voyage_redcoat_v1'}
+send('loan',false);send('wear',false,close);send('shirt-turnin',false,close)
+send('shirt-pickup',false,{...close,receipt:{...receipt,price:300}})
+send('shirt-pickup',false,{...close,receipt:{...receipt,item:'gear:outfit:privateer_admiral'}})
+send('shirt-pickup',true,{...close,receipt})
+assert(state.shirtPickedUp);assert.equal(state.at,0)
+send('shirt-turnin',false);send('shirt-turnin',true,{...close,receipt:returned})
+send('sale');send('bottled');send('soldRum')
 assert.equal(state.at,4)
-assert.equal(arrivalCue(state,true),null)
 state=freshVoyage()
-send('loan',true,close);send('keep',false,close);send('send',true,close);send('keep',true,close)
+send('shirt-pickup',true,{...close,receipt});send('shirt-turnin',true,{...close,receipt:returned});send('keep',false,close);send('send',true,close);send('keep',true,close)
 send('seal',false,close);send('drain',false,close);send('close',false,close)
 send('double',false);send('double',true,close);send('double',true,close)
 send('seal',false,close);send('double',true,close);send('fill',false,close)
@@ -78,7 +80,7 @@ for(const order of permute([0,1,2,3])){
 }
 assert.equal(route[state.at][0],'seal')
 while(state.at<route.length-1)task()
-assert.deepEqual([...issued].sort(),Object.keys(cuts).sort())
+assert(issued.has('bossB'));assert(issued.has('gillB'));assert(!issued.has('shirtA'))
 assert.equal(route[restoreVoyage({at:15}).at][0],'lights')
 assert.equal(route[restoreVoyage({at:17,kit:{work:[3,3,3,3]}}).at][0],'seal')
 assert.equal(state.at,route.length-1)
@@ -92,15 +94,16 @@ const rules=await import('../js/dock/voyageRules.js')
 const {PATROL_SITES}=await import('../js/dock/pillyPatrol.js')
 const stubs={...rules,PATROL_SITES,Vector3:class{set(){return this}project(){this.x=.2;this.y=.3;this.z=0;return this}},getRunLevels:()=>({armor:1}),TOWERS:[{id:'red_rook',x:240,y:72.5,z:-432,entry:{x:237,z:-438}}],RISE:17.28}
 const values=new Map(),nodes=[];let actionReceiver=null
-function element(){return {style:{},hidden:true,children:[],attrs:{},append(...c){this.children.push(...c)},replaceChildren(){this.children=[]},setAttribute(key,value){this.attrs[key]=value},addEventListener(){},remove(){}}}
+function element(){return {style:{},hidden:true,children:[],attrs:{},append(...c){this.children.push(...c)},replaceChildren(){this.children=[]},querySelector(){return null},setAttribute(key,value){this.attrs[key]=value},addEventListener(){},remove(){}}}
 Object.assign(stubs,{document:{querySelector:()=>null,getElementById:()=>null,createElement:element,body:{append(...children){nodes.push(...children)}}},localStorage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)},receiveVoyage:fn=>{actionReceiver=fn;return ()=>actionReceiver=null},chapterKey:key=>'pfp.chapterOne.harbor.v1.'+key,innerWidth:375,innerHeight:667})
-Object.assign(stubs,lights,watch,{lighthouseGallery,sceneFor,arrivalCue})
+Object.assign(stubs,lights,watch,{lighthouseGallery,sceneFor})
 const factory=Function(...Object.keys(stubs),src+'; return installVoyage')(...Object.values(stubs))
 const w={x:10,z:12,y:1,active:true},spot=id=>({id,x:10,z:12,r:3})
 let who='test',active=true,busy=false,gear={},calls=0
 const battle={me:{},stance:0,targets:[spot('range')]}
 const settings={layout:{berths:[{ashore:spot('steps')}],interact:[...route.map(v=>spot(v[3])),spot('story_redcoat'),spot('story_ned'),spot('story_goldie')],footToHarbor:(x,z)=>[x,z]},
-world:{footInteract:[spot('skull_idol_altar')],ground:()=>1},battle,walker:{w},camera:{},scope:()=>who,live:()=>active,blocked:()=>busy,foot:()=>true,hero:()=>null,gear:()=>gear,crate:()=>null,toast:()=>calls++}
+world:{footInteract:[spot('skull_idol_altar')],ground:()=>1},battle,walker:{w},camera:{},scope:()=>who,live:()=>active,blocked:()=>busy,foot:()=>true,hero:()=>null,
+starterShirt:async (item,op)=>item?{...receipt,outfit:'tshirt'}:op==='return'?returned:op==='accept'?{ok:true,receipt:'first_voyage_redcoat_accepted_v1'}:{ok:true,accepted:true,choices:[receipt.item]},crate:()=>null,toast:()=>calls++}
 const ui=factory(settings),[box,pin]=nodes
 const tick=()=>ui.tick(.11),read=()=>JSON.parse(values.get('pfp.chapterOne.harbor.v1.'+who)||'{"at":0}')
 function click(text){const b=box.children.find(x=>x.textContent===text);assert(b,text);b.onclick({stopPropagation(){}});tick()}
@@ -115,15 +118,17 @@ w.x=10;w.z=12;tick();assert.equal(ui.leg(),null);action('wear',{near:true});asse
 click('Talk to Cap’n Redcoat');assert.equal(box.attrs['data-offer-open'],'1');assert(ui.offerOpen);assert.equal(box.children.find(b=>b.textContent==='Accept mission').attrs['data-ok'],'yes');click('Not now');assert.equal(box.attrs['data-offer-open'],'0');assert.equal(ui.leg(),null)
 assert(fs.readFileSync(new URL('../js/gamepad.js',import.meta.url),'utf8').includes('#first-voyage-journal[data-offer-open="1"]'))
 click('Talk to Cap’n Redcoat');w.x=60;tick();assert.equal(ui.leg(),null);assert.equal(ui.target(),null)
-w.x=10;tick();click('Talk to Cap’n Redcoat');click('Accept mission');assert.equal(ui.leg(),'shirt')
-w.x=51;tick();assert.equal(ui.target().x,18);assert.equal(box.children[0].attrs['aria-expanded'],'false');assert.equal(pin.hidden,false)
+w.x=10;tick();click('Talk to Cap’n Redcoat');click('Accept mission');await Promise.resolve();await Promise.resolve();tick();assert.equal(ui.leg(),'shirt')
+w.x=51;tick();assert.equal(ui.target().x,10);assert.equal(box.children[0].attrs['aria-expanded'],'false');assert.equal(pin.hidden,false)
 bea.duty='off';tick();assert.equal(ui.target().x,10)
-bea.duty='shop';w.x=19;w.z=20;bea.fig.visible=false;tick();assert.equal(ui.target().x,10)
-bea.fig.visible=true;tick();assert.equal(ui.target().x,18)
-click('Borrow practice shirt');assert.equal(ui.target(),null);assert.equal(ui.questStart().name,'Barnaby')
+w.x=10;w.z=12;tick();action('shirt-pickup',{near:true,receipt});assert.equal(read().shirtPickedUp,false)
+click('Talk to Bea · Clothes Shop');await Promise.resolve();await Promise.resolve();tick()
+click('T-shirt');click('Claim & wear · 0 Booty');await Promise.resolve();await Promise.resolve();tick()
+assert.equal(read().at,0);assert.equal(read().shirtPickedUp,true)
+click('Report to Cap’n Redcoat');click('Hand in receipt & get next job');await Promise.resolve();await Promise.resolve();tick();assert.equal(ui.target(),null);assert.equal(ui.questStart().name,'Barnaby')
 barnaby.position.x=39;tick();assert.equal(ui.questStart().x,39)
 barnaby.shelter=true;tick();assert.equal(ui.questStart().x,30)
-barnaby.shelter=false;w.x=39;tick();click('Talk to Barnaby');click('Accept mission');click('Pier');assert(!read().wage)
+barnaby.shelter=false;w.x=39;w.z=20;tick();click('Talk to Barnaby');click('Accept mission');click('Pier');assert(!read().wage)
 click('Factory');click('Pier');tick();click('Talk to Barnaby');click('Accept mission')
 w.x=10;w.z=12;tick()
 click('Fill +2');click('Close tap');assert(!read().tapped)

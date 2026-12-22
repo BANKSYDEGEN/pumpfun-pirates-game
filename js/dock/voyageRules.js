@@ -3,7 +3,7 @@ import {lampKit, checkKit, lampCount, serviceLamp, bulbs, beacons} from './light
 import {watchRoute,challenge,attempt} from './watchRoute.js'
 // Device-only objectives. No authority to grant items, gold, XP or kill credit.
 export const route=[
- ['shirt','Bea · Clothes Shop','At the clothes shop, wear a top or borrow the trainee shirt.','shop_clothes'],
+ ['shirt','A Shirt for the Voyage','Choose one free shirt at the clothing counter in Harbor Plaza.','shop_clothes'],
  ['wages','Barnaby · Cargo shift','Sort the sugar and rope on the pier. A paid island sale also counts.','pier'],
  ['brew','Gallows Rum Works','Bottle a batch. Without a cottage, fill a training cask here.','mm_rum_works'],
  ['delivery','Gilded Kraken','Take the sealed rum to the rear bar. Deliver the training cask or sell the bottled rum.','bar'],
@@ -27,14 +27,14 @@ export const route=[
 // A mission starts with a conversation at a character, never an automatic task.
 // An optional anchor overrides the work location when the objective is elsewhere.
 export const missionGivers={
- shirt:["Cap’n Redcoat","story_redcoat","You look ready to sail, but a pirate needs a proper shirt. Bea will help you get outfitted."],
+ shirt:["Cap’n Redcoat","story_redcoat","Tell Bea at the Harbor Plaza Clothes Shop that I sent you. Choose any shirt at her counter, free of charge, one time. Bring the receipt back here before you take your next job."],
  wages:["Barnaby",null,"I could use a hand sorting the cargo. Earn your first wages down on the pier."],
  brew:["Barnaby","pier","The rum works needs a fresh batch. Take the order to Gallows."],
  delivery:["Kraken bartender",null,"The tavern is short of rum. Bring a sealed cask to my bar."],
  blade:["Swordsmith",null,"Three blades are missing from this order. Inspect the rack and get your own blade ready."],
  pit:["Fight Master",null,"Prove you can defend yourself in the ring. Clear a paid Pilly wave."],
  run:["Neon Ned","story_ned","The Gallows mill has a crate for me. Bring it here without losing the cargo."],
- cave:["Tallow",null,"The Fence's receipt is hidden inside Skull Cave. Come in and read it with me."],
+ cave:["Tallow","cave","The Fence's receipt is hidden through the cave mouth. Come inside and read it with me."],
  gun:["Musket salesman",null,"Time to practice with a musket. Equip one at my counter and hit a range target."],
  hunt:["Pip",null,"Three Pilly scouts have the missing sailing orders. I'll mark the patrol camps from the lookout."],
  refit:["Otto",null,"Read the sailing order and make sure your ship is ready for the voyage."],
@@ -46,7 +46,7 @@ export const missionGivers={
  lights:["Silas Wick","cape_ember","Four lighthouses need new bulbs. Carry these spares to their galleries and test each light."],
  report:["Silas Wick",null,"Come back with the burnt bulbs. We need to compare the marks."],
  seal:["Boone",null,"I've seen that red wax before. Inspect these seals with me."],
- echo:["Tallow",null,"The bell answers from inside the cave. Help me trace the echo."],
+ echo:["Tallow","cave","The bell answers from inside the cave. Help me trace the echo."],
  lookout:["Pip",null,"I spotted a torn pennant from up here. Help me read the signal."],
  splice:["Otto",null,"Look closely at this backwards knot. Help me trace the splice."],
  steps:["Otto","shop_upgrades","The tag on the splice points to berth B6. Follow the wet footprints."],
@@ -57,8 +57,14 @@ export const missionGivers={
  ribbon:["Neon Ned",null,"The family is waiting. Help me find the right door."]
 }
 export const missionAccepted=s=>s.acceptedAt===s.at&&route[s.at][0]!=='end'
+export const STARTER_SHIRTS=Object.freeze({'gear:outfit:tank':'Tank top','gear:outfit:tshirt':'T-shirt','gear:outfit:shirt':'Pirate Shirt'})
+export const STARTER_SHIRT_RECEIPT='first_voyage_shirt_v1'
+// No generic gear, shop or reward events can stand in for Bea's receipt.
+export function hasStarterShirtReceipt(r){
+ return r?.ok===true&&Object.hasOwn(STARTER_SHIRTS,r.item)&&r.price===0&&r.receipt===STARTER_SHIRT_RECEIPT&&r.owned===true
+}
 const isCamp=id=>Number.isInteger(id)&&PATROL_SITES.some(site=>site.firstId===id)
-export const freshVoyage=()=>({version:2,at:0,acceptedAt:-1,step:0,wage:0,fill:0,tapped:false,loan:false,practice:false,visited:false,scouted:false,camp:null,orderRead:false,encounters:[],map:false,kit:lampKit()})
+export const freshVoyage=()=>({version:2,at:0,acceptedAt:-1,step:0,wage:0,fill:0,tapped:false,shirtPickedUp:false,loan:false,practice:false,visited:false,scouted:false,camp:null,orderRead:false,encounters:[],map:false,kit:lampKit()})
 export function restoreVoyage(raw){
  const s=freshVoyage()
  if(!raw||!Number.isInteger(raw.at)||!route[raw.at])return s
@@ -67,6 +73,7 @@ export function restoreVoyage(raw){
  // Preserve already-started legacy missions, but never auto-start a fresh account.
  s.acceptedAt=Number.isInteger(raw.acceptedAt)?(raw.acceptedAt===raw.at?s.at:-1):(s.at>0?s.at:-1)
  for(const k of ['loan','practice','visited','scouted'])s[k]=raw[k]===true
+ s.shirtPickedUp=s.at===0&&raw.shirtPickedUp===true
  s.wage=raw.wage===1?1:0
  s.fill=Number.isInteger(raw.fill)&&raw.fill>=0&&raw.fill<=6?raw.fill:0
  s.tapped=raw.tapped===true&&s.fill===4
@@ -84,6 +91,7 @@ export function restoreVoyage(raw){
 }
 export function prompt(s){
  const [id,title,desc]=route[s.at]
+ if(id==='shirt'&&s.shirtPickedUp)return ['Return to Cap’n Redcoat','Bea issued your chosen shirt. Return to Harbor Plaza and show Redcoat the receipt.']
  if(id==='lights')return [title+' · '+lampCount(s.kit)+'/4',bulbs(s.kit)+' spares. Climb the outside stairs to each lantern in any order.']
  if(id==='wages')return [title,s.wage?'Coiled rope · keep it on the pier.':'Cane sugar · send it to the factory.']
  if(id==='brew')return [title,s.tapped?'The order in Nell’s name calls for red wax. Match its seal.':s.fill>4?'Above the brass line. Drain back to four marks.':s.fill===4?'Right on the brass line. Close the tap.':'Bottle real rum here or fill a training cask to the fourth mark.']
@@ -99,7 +107,6 @@ export function controls(s){
  if(task)return task[1].map((label,i)=>['choice-'+i,label])
  switch(route[s.at][0]){
  case 'report':return [['report','Show Silas the burnt bulbs']]
- case 'shirt':return [['loan','Borrow practice shirt']]
  case 'wages':return [['send','Factory'],['keep','Pier']]
  case 'brew':return s.tapped?[['blue','Blue wax'],['seal','Red wax']]:
  [...(s.fill<6?[['fill','Fill +1']]:[]),...(s.fill<5?[['double','Fill +2']]:[]),...(s.fill?[['drain','Drain −1']]:[]),['close','Close tap']]
@@ -130,7 +137,10 @@ export function reduceVoyage(s,e){
  return lampCount(kit)===4?next({kit}):{...s,kit}
  }
  case 'report':if(a==='report'&&near&&lampCount(s.kit)===4)return next();break
- case 'shirt':if(near&&(a==='wear'||a==='loan'))return next({loan:a==='loan'});break
+ case 'shirt':
+ if(!s.shirtPickedUp&&a==='shirt-pickup'&&near&&hasStarterShirtReceipt(e.receipt))return {...s,shirtPickedUp:true}
+ if(s.shirtPickedUp&&a==='shirt-turnin'&&near&&e.receipt?.ok===true&&e.receipt.receipt==='first_voyage_redcoat_v1'&&Object.hasOwn(STARTER_SHIRTS,e.receipt.item))return next({shirtPickedUp:false})
+ break
  case 'wages':if(a==='sale')return next()
  if(near&&a==='send'&&!s.wage)return {...s,wage:1}
  if(near&&a==='keep'&&s.wage)return next()

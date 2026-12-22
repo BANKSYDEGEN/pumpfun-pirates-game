@@ -4,14 +4,14 @@ import {chapterKey} from './voyageStorage.js';
 import {watchCast} from './watchCast.js'
 import {challenge,guideClue} from './watchRoute.js'
 import {Vector3} from 'three'
-import {arrivalCue,sceneFor,makeHarborFilms,fitToWatch,clearWalk} from './harborFilms.js'
+import {sceneFor,makeHarborFilms,fitToWatch,clearWalk} from './harborFilms.js'
 import {lighthouseGallery} from './lighthouseClimb.js'
 import {beacons, lampActions, instructions, lampCount} from './lights.js'
 import {getRunLevels} from '../shop.js'
 import {TOWERS,RISE} from '../island/areas/roostSite.js'
-import {route,freshVoyage,restoreVoyage,prompt,controls,reduceVoyage,missionGivers,missionAccepted} from './voyageRules.js'
+import {route,freshVoyage,restoreVoyage,prompt,controls,reduceVoyage,missionGivers,missionAccepted,STARTER_SHIRTS,hasStarterShirtReceipt} from './voyageRules.js'
 
-export function installVoyage({layout,world,battle,walker,camera,scope,live,blocked,foot,hero,gear,crate,activity=()=>({}),toast,watchState,anchors}){
+export function installVoyage({layout,world,battle,walker,camera,scope,live,blocked,foot,hero,starterShirt,shirtFit,crate,activity=()=>({}),toast,watchState,anchors}){
  const panel=document.createElement('section'),pin=document.createElement('span')
  panel.style.cssText='position:fixed;z-index:24;top:calc(135px + env(safe-area-inset-top));left:12px;color:#fff4d8;font:14px/1.35 system-ui;width:min(var(--vh-rail,252px),63vw);box-sizing:border-box;max-width:calc(100vw - 24px);border-radius:12px;border:1px solid #b69a63aa;box-shadow:0 4px 14px #0006;background:#091d29f5;padding:8px;pointer-events:none'
  panel.id='first-voyage-journal';panel.setAttribute('aria-label','Chapter One · First Voyage')
@@ -21,19 +21,19 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  panel.hidden=pin.hidden=true;document.body.append(panel,pin)
  let state=freshVoyage(),owner='',last='',collapsed=true,lastNear=null,clock=0,destination=null,stopped=false,book=false
  const projected=new Vector3()
- let tracked=-1,reading=false,offerOpen=false,offerNear=false,available=null
- const offerQ={id:'voyage_offer',kind:'voyage_offer',x:0,z:0,r:3.2,mapHidden:true,src:{hidden:()=>!offerNear||offerOpen},get label(){return 'TALK TO '+(available?.name||'MISSION GIVER').toUpperCase()}}
+ let tracked=-1,reading=false,offerOpen=false,offerNear=false,available=null,shirtOptions=null,shirtSelected=null,shirtWork=null,shirtError='',shirtNeedsOrder=false
+ const offerQ={id:'voyage_offer',kind:'voyage_offer',x:0,z:0,r:3.2,mapHidden:true,src:{hidden:()=>!offerNear||offerOpen},get label(){return (available?.mode==='pickup'?'TALK TO BEA':available?.mode==='turnin'?'REPORT TO CAP’N REDCOAT':'TALK TO '+(available?.name||'MISSION GIVER').toUpperCase())}}
  world.footInteract.push(offerQ)
  const cast=anchors?watchCast(anchors,(x,z)=>world.ground(x,z)):null
  const films=watchState?makeHarborFilms({
-  ready:()=>!stopped&&live()&&!blocked()&&owner===chapterKey(scope())&&fitToWatch(watchState()),
+  ready:()=>!stopped&&live()&&!blocked()&&!offerOpen&&!shirtWork&&owner===chapterKey(scope())&&fitToWatch(watchState()),
   reset:()=>{clearWalk(walker.w)},
   position:()=>walker.w,notify:toast
  }):null
  function account(){
  const next=chapterKey(scope())
  if(next===owner)return
- owner=next;last='';destination=null;collapsed=true;lastNear=null;book=false;tracked=-1;reading=false;state=freshVoyage();offerOpen=offerNear=false;available=null
+ owner=next;last='';destination=null;collapsed=true;lastNear=null;book=false;tracked=-1;reading=false;state=freshVoyage();offerOpen=offerNear=false;available=null;shirtOptions=shirtSelected=shirtWork=null;shirtError='';shirtNeedsOrder=false
  films?.account(owner);cast?.clear()
  try{state=restoreVoyage(JSON.parse(localStorage.getItem(owner)))}catch{}
  }
@@ -108,7 +108,9 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  }
  if(id==='shirt'&&!goal)goal=layout.interact.find(q=>q.vendor==='clothes')
  let shift=''
- if(id==='shirt'||id==='wages')({goal,shift}=worker(id,w,goal))
+ // The first job is the real counter, not a moving target at Bea's roaming schedule.
+ if(id==='wages')({goal,shift}=worker(id,w,goal))
+ if(id==='shirt'&&(state.shirtPickedUp||shirtNeedsOrder))goal=spot('story_redcoat')
 
  let guide=null
  if(id==='pit'||id==='run'){
@@ -175,9 +177,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  let goal=loc.goal,actor=loc.actor,shift=loc.shift,castId=id
  if(anchor){
   goal=spot(anchor);actor=null
-  if(anchor==='story_redcoat'&&!goal)goal={x:270.5,z:66.5}
-  if(anchor==='story_goldie'&&!goal)goal={x:219.5,z:212}
-  if(anchor==='story_ned'&&!goal)goal={x:317.5,z:61.6}
+  if(anchor==='cave'&&goal)actor={...goal,y:goal.y??world.ground(goal.x,goal.z)}
   if(anchor==='pier'&&layout.CO?.t2w){const [x,z]=layout.footToHarbor(...layout.CO.t2w(-46,10));goal={x,z}}
   if(anchor==='pier')({goal,shift}=worker('wages',walker.w,goal))
  }
@@ -188,37 +188,146 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  const w=walker.w,y=goal.y??world.ground(goal.x,goal.z)
  const near=!!(foot()&&w.active&&!w.air&&!w.body?.air&&!w.swim&&!w.body?.swim&&!w.ride&&!w.rest&&!battle.me.down&&
   (anchor?d(w,goal)<3.2&&Math.abs(w.y-y)<1.65:loc.near&&d(w,goal)<3.2&&Math.abs(w.y-y)<1.65))
- return {name,dialogue,goal,actor,near,castId}
+ return {name,dialogue,goal,actor,near,castId,mode:'offer'}
  }
+ function starterAt(loc=locate()){
+  if(route[state.at][0]!=='shirt'||!missionAccepted(state)||!loc.goal)return null
+  const mode=state.shirtPickedUp?'turnin':shirtNeedsOrder?'reissue':'pickup'
+  const w=walker.w,y=loc.goal.y??world.ground(loc.goal.x,loc.goal.z)
+  const near=loc.near&&d(w,loc.goal)<2.9&&Math.abs(w.y-y)<1.5
+  return {mode,near,goal:loc.goal,name:mode==='pickup'?'Bea · Clothes Shop':'Cap’n Redcoat',dialogue:mode==='pickup'?
+   'Redcoat’s voucher covers one shirt. Pick yours, then claim and wear it for 0 Booty.':
+   mode==='reissue'?'Let me confirm your order. Bea can then issue the free shirt I promised.':
+   'Good. You’re ready to work. Barnaby is waiting at Jetty 3. Tell him I sent you for the cargo shift.'}
+ }
+ const conversation=()=>starterAt()||offerAt()
  function dismissOffer(){offerOpen=false;panel.setAttribute('data-offer-open','0');last=''}
+ async function starterRequest(o){
+  if(shirtWork||!o?.near||o.mode!=='pickup'||!offerOpen)return
+  const initialOwner=owner,item=shirtSelected
+  const task={};shirtWork=task;shirtError='';last='';renderOffer(o)
+  let reply;try{reply=await starterShirt(item)}catch{}
+  if(shirtWork!==task)return
+  shirtWork=null;last='';account()
+  if(owner!==initialOwner||route[state.at][0]!=='shirt'||!missionAccepted(state)||!live())return
+  if(item){
+   if(!hasStarterShirtReceipt(reply)||reply.outfit!==reply.item.split(':')[2]){
+    shirtError='The shop couldn’t confirm your shirt. Try again. You won’t be charged.';return
+   }
+   // The request was made at the counter. A late receipt must not be lost if the
+   // customer closes the card or steps away; identity and stage are still checked.
+   emit('shirt-pickup',{near:true,receipt:reply})
+   dismissOffer();destination=null;toast(STARTER_SHIRTS[reply.item].toUpperCase()+' COLLECTED · Return to Cap’n Redcoat',2700)
+  }else if(reply?.ok===true&&Array.isArray(reply.choices)){
+   if(!reply.accepted){
+    shirtNeedsOrder=true;dismissOffer();toast('Check in with Cap’n Redcoat to confirm your shirt order',2500);return
+   }
+   shirtOptions=reply.choices.filter((key,index,all)=>Object.hasOwn(STARTER_SHIRTS,key)&&all.indexOf(key)===index)
+   shirtSelected=shirtOptions.includes(reply.claimed)?reply.claimed:null
+   if(!shirtOptions.length)shirtError='Your shirt choices could not be loaded. Try again.'
+  }else shirtError='The shirt counter is temporarily unavailable. Try again. You won’t be charged.'
+ }
+
  function openOffer(at,expectedOwner){
  if(!live()||blocked()||films?.guard())return false
  account()
- if(at!==state.at||owner!==expectedOwner||!offerAt()?.near)return false
- offerOpen=true;last='';cast?.speak()
- const o=offerAt();renderOffer(o)
+ const o=conversation()
+ if(at!==state.at||owner!==expectedOwner||!o?.near)return false
+ offerOpen=true;last='';if(o.mode==='turnin')shirtError='';cast?.speak();renderOffer(o)
+ if(o.mode==='pickup'&&!shirtOptions&&!shirtWork)starterRequest(o)
+ panel.querySelector('button:not(:disabled)')?.focus({preventScroll:true})
  return true
  }
- function acceptOffer(at,expectedOwner){
+ async function confirmRedcoatOrder(o,at,expectedOwner){
+  if(shirtWork||!o?.near)return false
+  const task={};shirtWork=task;shirtError='';last='';renderOffer(o)
+  let receipt;try{receipt=await starterShirt(null,'accept')}catch{}
+  if(shirtWork!==task)return false
+  shirtWork=null;last='';account()
+  if(owner!==expectedOwner||at!==state.at||!live())return false
+  if(!receipt?.ok||receipt.receipt!=='first_voyage_redcoat_accepted_v1'){
+   shirtError='Redcoat couldn’t confirm the order. Try again when connected.';return false
+  }
+  shirtNeedsOrder=false;return true
+ }
+ async function acceptOffer(at,expectedOwner){
  if(!live()||blocked()||films?.guard())return
  account()
- if(!offerOpen||at!==state.at||owner!==expectedOwner||!offerAt()?.near)return
+ const o=offerAt()
+ if(!offerOpen||at!==state.at||owner!==expectedOwner||!o?.near)return
+ if(route[at][0]==='shirt'&&!(await confirmRedcoatOrder(o,at,expectedOwner)))return
+ if(route[at][0]==='shirt'&&!live())return
  emit('accept',{near:true})
  dismissOffer();offerNear=false;available=null;destination=null;collapsed=true;lastNear=null;last=''
  toast('MISSION ACCEPTED · '+route[state.at][1],2200)
  }
  function renderOffer(o){
- const sig=['offer',owner,state.at,o.near,offerOpen].join('/')
+ const sig=[o.mode,owner,state.at,o.near,offerOpen,shirtOptions,shirtSelected,!!shirtWork,shirtError,films?.pending,films?.loading].join('/')
  if(last===sig)return
  last=sig;panel.replaceChildren();panel.style.pointerEvents='auto';panel.setAttribute('data-offer-open',offerOpen?'1':'0')
- const title=document.createElement('strong');title.textContent='! '+o.name
+ const title=document.createElement('strong');title.textContent=(o.mode==='offer'?'! ':'')+o.name
  title.style.cssText='display:block;color:#ffe29c;font:700 16px system-ui;margin:2px 0 6px';panel.append(title)
  const at=state.at,expectedOwner=owner
- const info=document.createElement('div');info.textContent=offerOpen?o.dialogue:'Mission available';panel.append(info)
+ const info=document.createElement('div');info.textContent=offerOpen?o.dialogue:o.mode==='offer'?'Mission available':o.mode==='pickup'?'Choose your one free shirt':o.mode==='reissue'?'Confirm your shirt order':'Bring Bea’s receipt to Redcoat';panel.append(info)
  if(offerOpen){
-  button('Accept mission',()=>acceptOffer(at,expectedOwner)).setAttribute('data-ok','yes')
-  button('Not now',dismissOffer).setAttribute('data-ok','no')
- }else button('Talk to '+o.name,()=>openOffer(at,expectedOwner))
+  if(o.mode==='offer'||o.mode==='reissue'){
+   if(shirtError){const err=document.createElement('div');err.setAttribute('role','status');err.textContent=shirtError;panel.append(err)}
+   const accept=button(shirtWork?'Checking order…':o.mode==='offer'?'Accept mission':'Confirm my shirt order',async()=>{
+    if(o.mode==='offer')return acceptOffer(at,expectedOwner)
+    if(await confirmRedcoatOrder(starterAt(),at,expectedOwner)){dismissOffer();toast('Shirt order confirmed · Visit Bea’s counter',2400)}
+   })
+   accept.disabled=!!shirtWork;accept.setAttribute('data-ok','yes')
+  }
+  if(o.mode==='pickup'){
+   const pickup=()=>starterAt()
+   if(shirtError){const err=document.createElement('div');err.setAttribute('role','status');err.textContent=shirtError;err.style.color='#ffd98b';panel.append(err)}
+   const body=shirtFit?.()===1?'_f':''
+   for(const key of shirtOptions||[]){
+    const pick=button(STARTER_SHIRTS[key],()=>{if(!shirtWork){shirtSelected=key;last='';renderOffer(o);panel.querySelector('[data-ok=yes]')?.focus({preventScroll:true})}})
+    const tile=document.createElement('span'),art=document.createElement('img')
+    tile.style.cssText='position:relative;display:block;width:44px;height:34px;overflow:hidden;order:-1;justify-self:center'
+    art.alt='';art.decoding='async';art.setAttribute('aria-hidden','true')
+    art.src='./assets/pirates/thumbs/refit807/outfit_'+key.split(':')[2]+body+'.png'
+    art.style.cssText='position:absolute;top:-20px;left:50%;transform:translateX(-50%);width:108px;height:60px;max-width:none'
+    art.addEventListener('error',()=>{tile.hidden=true;tile.style.display='none'})
+    tile.append(art);pick.append(tile)
+    pick.style.cssText+=';display:inline-grid;vertical-align:top;width:31%;min-width:0;min-height:65px;margin:5px 2px 4px 0;box-sizing:border-box;justify-items:center;align-content:start;gap:3px;text-align:center;font-size:11px;line-height:12px;padding:3px 1px'
+    pick.setAttribute('aria-pressed',String(key===shirtSelected));pick.disabled=!!shirtWork
+    if(key===shirtSelected)pick.style.borderColor='#ffcf65'
+   }
+   if(shirtWork)button('Checking with the shop…',()=>{}).disabled=true
+   else if(shirtSelected)button('Claim & wear · 0 Booty',()=>starterRequest(pickup())).setAttribute('data-ok','yes')
+   else if(!shirtOptions?.length)button('Retry the shirt counter',()=>{shirtSelected=null;starterRequest(pickup())}).setAttribute('data-ok','yes')
+  }
+  if(o.mode==='turnin'){
+   if(shirtError){const err=document.createElement('div');err.setAttribute('role','status');err.textContent=shirtError;panel.append(err)}
+   const handIn=button(shirtWork?'Checking receipt…':'Hand in receipt & get next job',async()=>{
+    if(!live()||blocked()||shirtWork)return
+    account();if(!offerOpen||at!==state.at||owner!==expectedOwner||!starterAt()?.near)return
+    const task={};shirtWork=task;last='';shirtError='';renderOffer(o)
+    let receipt;try{receipt=await starterShirt(null,'return')}catch{}
+    if(shirtWork!==task)return
+    shirtWork=null;last='';account()
+    if(at!==state.at||owner!==expectedOwner||!live())return
+    emit('shirt-turnin',{near:true,receipt})
+    if(at===state.at){shirtError='Redcoat couldn’t verify your receipt. Try again when connected.';return}
+    dismissOffer();toast('NEXT JOB · Meet Barnaby at Jetty 3',2700)
+   })
+   handIn.disabled=!!shirtWork;handIn.setAttribute('data-ok','yes')
+  }
+  button(o.mode==='offer'?'Not now':'Close conversation',dismissOffer).setAttribute('data-ok','no')
+ }else button(o.mode==='turnin'?'Report to Cap’n Redcoat':'Talk to '+o.name,()=>openOffer(at,expectedOwner))
+ if(!offerOpen)addSceneButton()
+ }
+ function addSceneButton(){
+  if(!films?.pending)return
+  const text=films.loading?'Cancel loading scene':'Watch scene · '+films.title
+  const next=button(text,()=>{
+   if(films.loading)films.finish()
+   else films.watch()
+   last=''
+  })
+  next.setAttribute('data-scene-watch','1')
  }
  function emit(action,extra={}){
  if(stopped||!live()||films?.guard())return
@@ -227,7 +336,9 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  state=reduceVoyage(prev,{stage:state.at,action,...extra})
  if(prev===state)return
  try{localStorage.setItem(owner,JSON.stringify(state))}catch{}
- films?.enqueue(sceneFor(prev,state,route[prev.at][0]))
+ if(action==='accept')films?.finish()
+ const film=sceneFor(prev,state,route[prev.at][0],action)
+ if(film)films?.offer(film,state.at,{immediate:action==='accept'&&!offerOpen})
  if(action==='patrol')toast(state.encounters.length===3?'OUTER CHANNEL · 04:00 · Take the order to Otto':'Order strip '+state.encounters.length+'/3 · '+['OUTER','CHANNEL'][state.encounters.length-1],2800)
  else if(prev.at!==state.at)toast('FIRST VOYAGE · '+route[state.at][1],2300)
  if(prev.at!==state.at){book=reading=false;destination=null;offerOpen=offerNear=false;available=null;collapsed=true;lastNear=null}
@@ -282,10 +393,10 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  b.onclick=e=>{e.stopPropagation();fn()};panel.append(b);return b
  }
  function render(near,i,options,shift,guide){
- const sig=[state.orderRead,guide?.camp,guide?.inside,guide?.title,guide?.desc,owner,state.at,state.step,near,i,state.kit.work,state.kit.lens,state.fill,state.tapped,shift,state.wage,state.scouted,state.visited,state.encounters.length,collapsed,book,reading,films?.pending,films?.disabled].join('/')
+ const sig=[state.orderRead,guide?.camp,guide?.inside,guide?.title,guide?.desc,owner,state.at,state.step,near,i,state.kit.work,state.kit.lens,state.fill,state.tapped,shift,state.wage,state.scouted,state.visited,state.encounters.length,collapsed,book,reading,films?.pending,films?.loading,films?.disabled].join('/')
  if(last===sig)return
  last=sig;panel.replaceChildren();panel.style.pointerEvents=near||book||!collapsed?'auto':'none'
- const [name,desc]=guide?[guide.title,guide.desc]:prompt(state),at=state.at
+ const [name,desc]=shirtNeedsOrder?['Confirm your shirt order','Return to Cap’n Redcoat to confirm your order before visiting the clothes shop.']:guide?[guide.title,guide.desc]:prompt(state),at=state.at
  const top=button('',()=>{collapsed=!collapsed;reading=false;if(collapsed)book=false;last=''})
  top.style.cssText='display:grid;width:100%;box-sizing:border-box;text-align:left;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px;background:transparent;border:0;color:#ffe29c;min-height:38px;padding:0 2px;margin:0;pointer-events:auto;cursor:pointer'
  top.setAttribute('aria-expanded',String(!collapsed));top.setAttribute('aria-label',(collapsed?'Expand':'Collapse')+' mission '+name)
@@ -315,11 +426,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
   }
   panel.append(gauge)
  }
- if(films?.pending){
-  const note=document.createElement('small')
-  note.textContent=guide&&route[at][0]!=='gun'?'Film waiting · Finish the fight or delivery first.':'Film waiting · Moor, step ashore inside the safe zone and holster your weapon. Stay out of combat.'
-  note.style.color='#9ae1d4';panel.append(note)
- }
+ addSceneButton()
  if(options){
  const tower=beacons[i],line=document.createElement('div')
  line.style.cssText='margin:5px 0;color:#9af6da;font-weight:600'
@@ -395,6 +502,7 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  function tick(dt){
  if(stopped)return
  if(!live()){films?.finish();cast?.clear();panel.hidden=pin.hidden=true;destination=null;available=null;dismissOffer();offerNear=false;return}
+  if(films&&(films.pending||films.guard())){account();films.tick(state.at);if(films.guard()){panel.hidden=pin.hidden=true;return}}
   if(films&&(films.pending||films.guard())){account();films.tick();if(films.guard()){panel.hidden=pin.hidden=true;return}}
  clock-=dt;if(clock>0)return;clock=.09
  account()
@@ -406,7 +514,12 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
   cast?.tick(o?.castId||id,o?.actor,walker.w)
   panel.hidden=!offerNear;pin.hidden=true
   if(offerNear)renderOffer(o)
-  else if(o&&foot()&&!blocked()&&d(walker.w,o.goal)<48){
+  else if(films?.pending&&foot()&&!blocked()){
+   panel.hidden=false
+   const signature=['scene',owner,state.at,films.pending,films.loading].join('/')
+   if(last!==signature){last=signature;panel.replaceChildren();panel.style.pointerEvents='auto';addSceneButton()}
+  }
+  if(!offerNear&&o&&foot()&&!blocked()&&d(walker.w,o.goal)<48){
    projected.set(o.goal.x,(o.goal.y??world.ground(o.goal.x,o.goal.z))+2.65,o.goal.z).project(camera)
    if(Number.isFinite(projected.x+projected.y)&&projected.z<=1){
     pin.style.left=Math.max(65,Math.min(innerWidth-65,(1+projected.x)*innerWidth*.5))+'px'
@@ -416,20 +529,22 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
   }
   return
  }
- available=null;offerNear=offerOpen=false
+ available=starterAt(loc);offerNear=!!(available?.near&&!blocked())
+ if(!offerNear&&offerOpen)dismissOffer()
  if(lastNear!==near){lastNear=near;collapsed=!near&&!book;last=''}
  cast?.tick(id,actor,walker.w)
- const name=guide?.place||beacons[i]?.title||(id==='gun'&&state.visited?'Musket range':title)
+ const name=available?.name||guide?.place||beacons[i]?.title||(id==='gun'&&state.visited?'Musket range':title)
  destination=goal?{x:goal.x,z:goal.z,kind:'quest',name,r:guide?.camp!=null?goal.leash:3}:null
  const base=document.querySelector('#story-obj.on')||document.getElementById('hud-inv-row')||document.getElementById('hud-tl');
  const bottom=base?.getBoundingClientRect().bottom;
  if(bottom&&bottom+8<innerHeight)panel.style.top=Math.round(bottom+8)+'px';
  panel.hidden=blocked();pin.hidden=true
  if(panel.hidden)return
- const outfit=gear()?.outfit
+ if(offerNear){
+  offerQ.x=available.goal.x;offerQ.z=available.goal.z
+  renderOffer(available);return
+ }
  if(near){
- if(id==='shirt')films?.enqueue(arrivalCue(state,near))
- if(id==='shirt'&&outfit&&outfit!=='shirtless')emit('wear',{near})
  if(id==='blade'&&battle.stance===1)emit('sword',{near})
  if(id==='gun'&&battle.stance===2)emit('draw',{near})
 
@@ -438,21 +553,21 @@ export function installVoyage({layout,world,battle,walker,camera,scope,live,bloc
  if(route[state.at][0]!==id)return
  render(near,i,options,shift,guide)
  const who=foot()?walker.w:hero()
- if(!who||!goal||near||guide?.inside)return
+ if(!who||!goal||(available?available.near:near)||guide?.inside)return
  projected.set(goal.x,(goal.y??world.ground(goal.x,goal.z))+2.65,goal.z).project(camera)
  if(!Number.isFinite(projected.x+projected.y))return
  const back=projected.z>1,dx=back?-projected.x:projected.x
  pin.style.left=Math.max(65,Math.min(innerWidth-65,(1+dx)*innerWidth*.5))+'px'
  pin.style.top=Math.max(55,Math.min(innerHeight-100,(1-projected.y)*innerHeight*.5))+'px'
  const distance=d(who,goal),rise=(goal.y??world.ground(goal.x,goal.z))-who.y
- const place=guide?guide.place:shift?(id==='shirt'?(shift==='desk'?'Clothes Shop':'Bea'):(shift==='desk'?'Jetty 3':'Barnaby')):options?name:actor&&goal===actor?name.split(' · ')[0]:id==='lookout'||id==='hunt'?'Red Rook':id==='echo'||id==='cave'?'Cave mouth':''
+ const place=available?available.name:guide?guide.place:shift?(id==='shirt'?(shift==='desk'?'Clothes Shop':'Bea'):(shift==='desk'?'Jetty 3':'Barnaby')):options?name:actor&&goal===actor?name.split(' · ')[0]:id==='lookout'||id==='hunt'?'Red Rook':id==='echo'||id==='cave'?'Cave mouth':''
  pin.textContent=(back||Math.abs(dx)>1?(dx<0?'◀ ':'▶ '):'◆ ')+(place?place+' · ':'')+Math.round(distance)+' m'+(distance<12&&Math.abs(rise)>.7?' · '+(rise>0?'↑ ':'↓ ')+Math.ceil(Math.abs(rise))+' m':'')
  pin.hidden=false
  }
- const unsubscribe=receiveVoyage((action,extra)=>{if(action!=='accept')emit(action,extra)},()=>chapterKey(scope()))
+ const unsubscribe=receiveVoyage((action,extra)=>{if(action!=='accept'&&action!=='shirt-pickup'&&action!=='shirt-turnin')emit(action,extra)},()=>chapterKey(scope()))
  function dispose(){stopped=true;unsubscribe();films?.dispose();cast?.clear();panel.remove();pin.remove();destination=null;available=null;offerNear=false;const q=world.footInteract.indexOf(offerQ);if(q>=0)world.footInteract.splice(q,1)}
  return {tick,dispose,active:()=>live()&&(missionAccepted(state)||offerNear),showing:()=>!!films?.guard(),
-  padTracker:()=>{if(!missionAccepted(state)){if(offerNear)openOffer(state.at,owner);return}collapsed=false;book=!book;last='';panel.querySelector('button')?.focus()},
+  padTracker:()=>{if(offerNear){openOffer(state.at,owner);return}if(!missionAccepted(state))return;collapsed=false;book=!book;last='';panel.querySelector('button')?.focus()},
   talk:()=>openOffer(state.at,owner),dismissOffer,get offerOpen(){return offerOpen&&offerNear},
   get cardOpen(){return films?.guard()||false},get mission(){return missionAccepted(state)?route[state.at][0]:null},
   suspend:()=>{films?.finish();cast?.clear();offerNear=false;dismissOffer();available=null;destination=null},target:()=>live()?destination:null,

@@ -312,6 +312,42 @@ export async function mapDig(map, spot, profile) {
     if (j && j.ok !== false && !j.error) signalProgressRefresh();
     return j; }
   catch (e) { if (ac) acctUnhold(); return { ok: false, error: e.message, status: e.status }; } }
+// Welcome allowance: the server decides and remembers the chosen shirt. The
+// regular shop path is never called to buy it, even after a timeout or an old reply.
+export async function voyageStarterShirt(profile,item,op='') {
+  if(!PVP_FN_URL)return null;
+  const authSession=session(); if(!authSession)deviceKey();
+  const identity=equipIdentity();
+  await ownerReady;
+  if(equipIdentity()!==identity)return null;
+  const s=session();
+  try {
+    if((item||op==='accept')&&!ownerAll){
+      if(s){if(inflight)await inflight;if(pending)await saveProfile(profile,{now:true});}
+      else if(!group&&acct())await acctSyncNow(profile,4000);
+      else if(!group)await devSyncNow(profile,4000);
+    }
+    if(equipIdentity()!==identity)return null;
+    const auth=s?{token:s.token}:{dk:deviceKey()};
+    const reply=await api('voyage_starter_shirt',{...auth,...(item?{item}:op==='return'?{turnIn:true}:op==='accept'?{accept:true}:{})});
+    if(equipIdentity()!==identity)return null;
+    if(!item)return reply;
+    if(!reply?.ok||!['gear:outfit:shirt','gear:outfit:tshirt','gear:outfit:tank'].includes(reply.item)||reply.price!==0||reply.receipt!=='first_voyage_shirt_v1'||reply.owned!==true)return null;
+    const [slot,id]=reply.item.slice(5).split(':');
+    // After an ambiguous claim recover the exact server choice, never grant the
+    // second requested item. Equip is separately confirmed by the normal shop.
+    shop.gear=normalizeGearOwned([...(shop.gear||[]),slot+':'+id]);
+    const equipped=await api('shop_equip',{...auth,slot,id,...(ownerAll?{profile}:{})});
+    if(equipIdentity()!==identity)return null;
+    const gear=equipped?.equipped?.gear;
+    if(equipped?.ok!==true||gear?.outfit!==id)return null;
+    // Prevent a locally queued unrelated snapshot reverting the worn top.
+    for(const q of [pending,devPending,acctPending,gPending])if(q?.gear)q.gear={...q.gear,[slot]:id};
+    takeShop(equipped);
+    return {...reply,outfit:id};
+  }catch{}
+  return null;
+}
 export async function shopBuy(item, profile) {
   const parts=String(item).split(':');
   if(collectionItem(parts[2])&&!collectionEligible({source:'live',...shopCache()},parts[1],parts[2],{buy:true}))return {ok:false,error:'Collection item unavailable'};
