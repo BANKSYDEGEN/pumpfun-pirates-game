@@ -1503,7 +1503,8 @@ export async function createDock(ctx) {
   const legacyFreshWater=world.footGroup.getObjectByName('foot_freshwater');
   const replacement=legacyFreshWater?.userData?.replacedBy;
   const freshWater=replacement?.isMesh ? replacement : legacyFreshWater;
-  const viewSample={depth:0,kind:'',freshWater}, warmSample={kind:'',freshWater};
+  const coveWater=world.footGroup.getObjectByName('cove_water');
+  const viewSample={depth:0,kind:'',freshWater,coveWater}, warmSample={kind:'',freshWater,coveWater};
   function getUnderwaterWarmup(){
     if(!on||!onFoot||houses?.inHouse||shipHull?.inHull||!walker.w.body.swim)return null;
     if(!Number.isFinite(world.water(walker.w.x,walker.w.z)))return null;

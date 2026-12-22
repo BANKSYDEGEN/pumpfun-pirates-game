@@ -163,7 +163,7 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
       dropletEl.style.opacity = '0';
     }
   }
-  function underside(mesh,sea){
+  function underside(mesh,sea,cove){
     let m=under.get(mesh.material);
     if(m)return m;
     const src=mesh.material,tint=new Color();
@@ -175,7 +175,7 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
       uniforms:{...src.uniforms,uUnderTint:{value:tint},uUnderClarity:{value:0},uCamDepth:{value:0}},
       fragmentShader:[
         'uniform float uTime,uUnderClarity,uCamDepth; uniform vec3 uUnderTint;',
-        'varying vec3 ' + p + '; ' + (hasFogDepth ? 'varying float vFogDepth;' : ''),
+        'varying vec3 ' + p + '; ' + (hasFogDepth ? 'varying float vFogDepth;' : '') + (cove ? 'varying vec2 vD;' : ''),
         'void main(){',
         '  float viewZ=' + viewDepth + ';',
         '  float up=uCamDepth/max(viewZ,.001), lim=smoothstep(.05,.73,up);',
@@ -183,7 +183,9 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
         '  float rip=sin(q.x*1.28+q.y*.83+uTime*1.4)*sin(q.y*1.66-q.x*.49-uTime*.9);',
         '  float haze=exp(-viewZ*viewZ*.004);',
         '  vec3 col=uUnderTint*(1.0+haze*(.13+.48*lim+.12*rip));',
-        '  gl_FragColor=vec4(col,uUnderClarity*(.68+.24*lim));',
+        '  float alpha=uUnderClarity*(.68+.24*lim);',
+        ...(cove ? ['  alpha *= smoothstep(0.,.14,vD.x)*(1.-smoothstep(.987,1.02,vD.y));'] : []),
+        '  gl_FragColor=vec4(col,alpha);',
         '  #include <tonemapping_fragment>',
         '  #include <colorspace_fragment>',
         '}'
@@ -192,8 +194,9 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
   }
   function warm(sample,camera){
     if(!renderer?.compileAsync||!sample||typeof requestIdleCallback!=='function')return;
-    const sea=sample.kind==='sea', mesh=sea?ocean:sample.freshWater;
-    if(!mesh||sample.kind==='cove')return;
+    const sea=sample.kind==='sea', cove=sample.kind==='cove';
+    const mesh=sea?ocean:cove?sample.coveWater:sample.freshWater;
+    if(!mesh)return;
     const src=mesh.material;
     if(warming.has(src)||ready.has(src))return;
     warming.add(src);
@@ -204,7 +207,7 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
       if(!renderer.extensions.has('KHR_parallel_shader_compile')&&deadline.timeRemaining()<10){
         warming.delete(src);return;
       }
-      const stub=new Mesh(mesh.geometry,underside(mesh,sea));
+      const stub=new Mesh(mesh.geometry,underside(mesh,sea,cove));
       try{
         renderer.compileAsync(stub,camera,scene).then(()=>{readyForContext.add(src);},()=>pendingForContext.delete(src));
       }catch{warming.delete(src);}
@@ -233,7 +236,7 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
     const fog=scene.fog,density=fog.density,oldBg=scene.background,skyVisible=sky.visible;
     const D=clamp(sample.depth/11,0,.92);
     const fresh=sample.kind==='lake'?lakeColor:riverColor;
-    const salt=sample.kind==='sea'||sample.kind==='cove';
+    const sea=sample.kind==='sea', cove=sample.kind==='cove', salt=sea||cove;
     base.copy(salt?seaColor:fresh).lerp(deep,D);
     originalFog.copy(fog.color);
     fog.color.lerp(base,amount);fog.density=blend(density,(salt ? .040+D*.026 : .078+D*.052),amount);
@@ -245,8 +248,8 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
     hemi.color.lerp(light,amount*.88);hemi.groundColor.lerp(bounced,amount*.95);
     hemi.intensity*=1-amount*(.27+.12*D);
     sun.color.lerp(coolSun,amount*.86);sun.intensity*=1-amount*(salt?(.44+.22*D):(.59+.33*D));
-    const water=salt?ocean:sample.freshWater;
-    const prev=water?.material;
+    const water=sea?ocean:cove?sample.coveWater:sample.freshWater;
+    const prev=water?.material, oceanWasVisible=ocean?.visible;
     const openFloor=salt?sample.floor:null;
     if(salt)beginSeabedLight(surface,amount,lightState.day,clock,lightState.sx,lightState.sz);
     if (fxGroup && amount > 0.12) {
@@ -269,9 +272,13 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
       }
     }
     try{
+      // The raised, sealed swimming pond is not connected to the global
+      // wave plane below it. At trough-to-crest transitions the latter can
+      // intersect the carved bed, presenting rolling seawater inside the pond.
+      if(cove&&ocean)ocean.visible=false;
       if(openFloor)openFloor.visible=true;
-      if(prev&&sample.kind!=='cove'&&(!renderer||ready.has(prev))){
-        const m=underside(water,salt);
+      if(prev&&(!renderer||ready.has(prev))){
+        const m=underside(water,sea,cove);
         m.uniforms.uUnderTint.value.copy(base);m.uniforms.uUnderClarity.value=amount;m.uniforms.uCamDepth.value=sample.depth;
         water.material=m;
       }
@@ -281,6 +288,7 @@ export function createUnderwaterLook({scene,sky,ocean,hemi,sun,renderer,quality=
       if(openFloor)openFloor.visible=false;
       endSeabedLight();
       if(prev)water.material=prev;
+      if(cove&&ocean)ocean.visible=oceanWasVisible;
       sky.visible=skyVisible;scene.background=oldBg;fog.color.copy(originalFog);fog.density=density;
       hemi.color.copy(originalHemi);hemi.groundColor.copy(originalGround);sun.color.copy(originalSun);
       hemi.intensity=a;sun.intensity=b;

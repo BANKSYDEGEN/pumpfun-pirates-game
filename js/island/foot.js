@@ -2337,7 +2337,7 @@ function buildSwimCove(k, at, low) {
 
 }
 // Swim Cove: still water over the real carved bed; visual optics only. Same surface, one draw on each tier.
-function coveWater(uTime, low) {
+export function coveWater(uTime, low) {
   const C = CO.SWIM_COVE, NR = low ? 6 : 10, NS = low ? 24 : 40, pos = [], dep = [], idx = [];
   pos.push(...(([x, z]) => [x, C.y + 0.03, z])(CO.t2w(C.lx, C.lz))); dep.push(C.y - H(...CO.t2w(C.lx, C.lz)), 0);
   for (let r = 1; r <= NR; r++) for (let s = 0; s < NS; s++) { const u = r / NR * 1.02, a = s / NS * Math.PI * 2, [x, z] = CO.t2w(C.lx + Math.cos(a) * C.ax * u, C.lz + Math.sin(a) * C.az * u); pos.push(x, C.y + 0.03, z); dep.push(C.y - H(x, z), u); }
