@@ -1327,6 +1327,11 @@ export async function createDock(ctx) {
       fishing:()=>canFishPole()||!!dockFish(),fishingActive:()=>canFishPole()&&portableRod.phase!=='idle',
       fish:()=>{const legacy=dockFish();if(canFishPole()&&(portableRod.phase!=='idle'||!legacy))portableRod.press();else if(legacy)press(legacy);},
       prompts: () => [padPrompt(actA), padPrompt(actB) && actB.pad !== 'Y', padPrompt(actC)], /* [shore-pad] a Y-only second prompt (LAUNCH CANOE / ANCHOR & CANOE) never answers X: X stays the anchor */ press: (i) => { if (game.state === 'playing' && !seaPend) press(i === 2 ? actC : i ? actB : actA); },
+      exitMooredHelm: () => {
+        if (!firstDockHelm()) return false;
+        if (!seaPend && !story?.showing?.() && canDeckWalk()) exitDockHelm();
+        return true;
+      },
       // [v349] Cross / A = ENTER HULL while moored at a berth OR anchored at sea (not on foot / canoe / already inside)
       canEnterHull: () => !!(on && !firstDockHelm() && !seaPend && !onFoot && !deckWalk && !inCanoe() && !shipHull?.inHull && (docking.mode === 'docked' || (docking.mode === 'sea' && !!P()?.anchor))),
       canGoAshore: () => !!(on && !firstDockHelm() && !seaPend && !onFoot && !inCanoe() && !shipHull?.inHull && ((actA?.label === 'GO ASHORE' && !actA.disabled && actA.fn) || ((actB?.tag === 'launchCanoe' || actB?.tag === 'anchorCanoe') && !actB.disabled && actB.fn))),
