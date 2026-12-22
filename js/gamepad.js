@@ -444,13 +444,16 @@ export function initGamepad(opts = {}) {
   let scopeNeedsNeutral=false;
   function gameFrame(m, s, p, dt, now) {
     const scope=padHooks.dock;
-    if(m==='foot'&&scope?.landScope?.()){
+    const landScoped=m==='foot'&&scope?.landScope?.();
+    const deckScoped=m==='foot'&&!landScoped&&scope?.deckScope?.();
+    if(landScoped||deckScoped){
+      if((deckScoped&&!scopeNeedsNeutral)||btnHeld.size||held.size||sprint)leaveGame();
       scopeNeedsNeutral=true;
-      if(btnHeld.size||held.size||sprint)leaveGame();
       const pr=i=>s.b[i]&&!p.b[i];
       const leave=pr(BTN.A)||pr(BTN.B)||pr(BTN.START),zoom=Number(pr(BTN.Y))-Number(pr(BTN.X));
       const x=curve(s.rx)*PAD.look[0]*dt,y=curve(s.ry)*PAD.look[1]*dt;
-      scope.landScopeInput?.({leave,zoom,x,y});
+      if(landScoped)scope.landScopeInput?.({leave,zoom,x,y});
+      else scope.deckScopeInput?.({leave,zoom,x,y});
       if(leave||zoom||x||y)opts.onActivity?.();
       return;
     }

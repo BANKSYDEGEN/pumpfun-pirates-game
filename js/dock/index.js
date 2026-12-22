@@ -1235,6 +1235,14 @@ export async function createDock(ctx) {
     const canFishPole=()=>confirmedRod()&&!deckWalk?.scope&&!landScope&&!!portableRod?.label()&&!!portableContext();
     const padPrompt=(a)=>!!(a&&!a.disabled&&a.fn&&!fishOnly(a));
     registerPadDock({ on: () => on, onFoot: () => on && (onFoot || !!deckWalk || inCanoe()),
+      deckScope:()=>!!deckWalk?.scope,
+      deckScopeInput({leave,zoom,x,y}){
+        if(!deckWalk?.scope)return false;
+        if(leave)return leaveDeckScope();
+        if(zoom)zoomDeckScope(zoom);
+        if(x||y)panDeckScope(x,y);
+        return true;
+      },
       landScope:()=>!!landScope,
       landScopeInput({leave,zoom,x,y}){
         if(!landScope)return false;
@@ -1543,6 +1551,13 @@ export async function createDock(ctx) {
   const deckScopeXR=()=>!!renderer.xr?.isPresenting;
   function canAdjustDeckScope(){
     return !!deckWalk?.scope&&game.state==='playing'&&!deckScopeXR()&&!anyModalOpen();
+  }
+  function panDeckScope(dx,dy){
+    if(!canAdjustDeckScope())return;
+    const W=walker.w;
+    W.camYaw-=dx;
+    W.pitch=Math.min(1.1,Math.max(-.35,W.pitch+dy));
+    W.look=performance.now();
   }
   function showDeckScopeActions(){
     const q=deckWalk?.scope;if(!q)return;
