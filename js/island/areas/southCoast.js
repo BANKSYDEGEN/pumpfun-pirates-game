@@ -30,7 +30,7 @@ export function southHit(o,d,min,max){
  }
  return result;
 }
-export const keeperStyle={id:'signal_master',yaw:0,coat:0x932c20,hair:0x683417,shadow:0x422315,
+export const keeperStyle={id:'silas_wick',name:'Silas Wick',role:'Signal keeper',yaw:0,coat:0x932c20,hair:0x683417,shadow:0x422315,
  gear:{body:0,skinColor:3,eyeColor:1,hairColor:2,hat:'tricorn',beard:'beard_forked',outfit:'coat',pants:'classic_pants',boots:'boots_classic'},
  colors:{cloth:'#96291f',trim:'#ffcb68'}};
 export function stationArt(s){
@@ -55,7 +55,7 @@ function register(s,h){
  }
  if(s===EMBER)h.addCirc(s.x,s.z,.43);
  h.INTERACT.push({id:s.id,area:s.id,x:s.x+s.entry[0],y:s.y,z:s.z+s.entry[1],r:2.25,
-  label:s===EMBER?'E · SILAS WICK · SIGNAL DRILL':'E · BELL & BONE · SALVAGE WINCH'});
+  label:s===EMBER?'E · TALK TO SILAS WICK · SIGNAL DRILL':'E · BELL & BONE · SALVAGE WINCH'});
 }
 // Automatic stamps use the actual grounded height and annulus. Walking beneath
 // the tower or approaching by sea never signs the lightkeeper's book.
@@ -72,12 +72,19 @@ function instantiated(s,ctx,near,far){
  if(keeper){
   keeper.near.position.set(0,0,0);near.add(keeper.near);
  }
- let live=false,logged=false,scope=null,closed=false;
+ let live=false,logged=false,scope=null,closed=false,greeted=false;
  const base=s.light?southLight(ctx.H,s).y:s.y;
  return {near,far,keeper,lamp,
   tick(t,cam){tickGuild(t);keeper?.tick(t,cam);},
   player(p,t,api){
-   keeper?.face(...p);
+   if(keeper){
+    keeper.face(...p);
+    const dist=Math.hypot(p[0]-s.x,p[1]-s.z);
+    if(dist>9)greeted=false;
+    if(!greeted&&!live&&dist<5&&api.me?.()?.grounded){
+     greeted=true;keeper.talk(t);
+    }
+   }
    if(s===EMBER||s===BELL){
     if(live&&(Math.hypot(p[0]-s.x-s.entry[0],p[1]-s.z-s.entry[1])>2.65||api.me?.()?.fishAllowed===false)){
      closeCoastPanel(s.id);live=false;
@@ -94,9 +101,11 @@ function instantiated(s,ctx,near,far){
   play(t,api){
    const me=api?.me?.();
    if(closed||!me?.grounded||me.fishAllowed===false||Math.abs(me.y-s.y)>.65)return 'Step onto the landing first.';
-   keeper?.talk(t);
+   if(keeper)greeted=true;
    live=true;
-   openCoastPanel(s.id,voyage(api.findReceiptIdentity?.()),{flash:i=>lamp?.flash(i),finish:()=>{live=false;}});
+   openCoastPanel(s.id,voyage(api.findReceiptIdentity?.()),{
+    speak:()=>keeper?.talk(),flash:i=>lamp?.flash(i),finish:()=>{live=false;}
+   });
   },
   onDispose(){
    closed=true;if(live)closeCoastPanel(s.id);

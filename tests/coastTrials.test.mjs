@@ -256,3 +256,28 @@ test('all coastal area modules appear once in the harbor preload and offline she
     for(const s of [preload,shell])assert.equal(s.split(path).length,2,path);
   }
 });
+
+test('Silas is a named, animated keeper who faces the visitor and hails once per approach',async()=>{
+  const {coastAreas,keeperStyle}=await import('../js/island/areas/southCoast.js');
+  const {EMBER}=await import('../js/island/areas/southSites.js');
+  const a=coastAreas.find(a=>a.id===EMBER.id);
+  const model=a.build({low:true,H:()=>EMBER.y});
+  const k=model.keeper,me={grounded:true,fishAllowed:true,y:EMBER.y},api={me:()=>me};
+  assert.deepEqual(k.near.userData.npc,{id:'silas_wick',name:'Silas Wick',role:'Signal keeper'});
+  assert.ok(k.near.userData.live);
+  assert.equal(k.near.parent,model.near);
+  assert.deepEqual(k.near.position.toArray(),[0,0,0]);
+  assert.equal(keeperStyle.gear.hat,'tricorn');
+  const talk=k.talk.bind(k);let calls=0;
+  k.talk=t=>{calls++;talk(t);};
+  const visit=(x,z,t)=>{
+    const pos=[EMBER.x+x,EMBER.z+z];
+    a.onPlayer(pos,t,api,model);model.tick(t,{x:pos[0],z:pos[1]});
+  };
+  visit(0,12,0);me.grounded=false;visit(2,2,1);assert.equal(calls,0);
+  me.grounded=true;visit(2,2,2);visit(2,2,3);
+  assert.ok(k.near.rotation.y>0);assert.equal(calls,1);
+  visit(0,10,4);visit(-2,2,5);visit(-2,2,6);
+  assert.ok(k.near.rotation.y<0);assert.equal(calls,2);
+  model.onDispose();assert.equal(k.near.parent,null);
+});

@@ -13,14 +13,14 @@ const delta = (a,b) => Math.atan2(Math.sin(a-b), Math.cos(a-b));
 const smooth = THREE.MathUtils.smoothstep;
 const speaking = u => smooth(u,0,.27)*(1-smooth(u,2.55,3.1));
 
-function animateCaptain(p, pose, state) {
+function animateCaptain(p, pose, state, id) {
   // Same bind-space helpers and post-mixer layering as player emotes. Never
   // write into a cached animation clip or fight the global pirate mixer.
   const sk = pose.rig(p);
   if (!sk) return;
   const {B,R,dir} = sk, keys = ['upperarm.R','forearm.R','spine','head'];
   const targets = Object.fromEntries(keys.map(k => [k,new THREE.Quaternion()]));
-  p.addPost('mossbeard', () => {
+  p.addPost(id, () => {
     const {t,look} = state, u=t-state.start, w=speaking(u);
     const beat = Math.sin(t*1.23);
     const sweep = smooth(u,.32,1.18)*(1-smooth(u,1.85,2.58));
@@ -58,16 +58,19 @@ export function createKeeper({H,low},MB,uniformSpec=null) {
   const heading=uniformSpec?.yaw??rest;
   const near = new THREE.Group(), proxy = lookout(uniformSpec);
   near.name=uniformSpec?.id||'mossbeard_keeper';
+  near.userData.live=near.userData.noMerge=true;
+  if(uniformSpec?.name)near.userData.npc={id:uniformSpec.id,name:uniformSpec.name,role:uniformSpec.role};
   near.position.set(MB.x,H(MB.x,MB.z),MB.z);
   near.rotation.y=heading;
   near.add(proxy.root);
   const state={t:0,look:0,start:-10};
   const fullDistance = low ? 22 : 36;
   let disposed=false, started=false, ready=false, figure=null, waiting=false;
-  let target=null, dt=0, last;
+  let target=null, dt=0, last, unequip, attempts=0, retryAt=Infinity;
   function releaseFigure() {
     if (!figure) return;
     const p=figure.userData.v4;
+    if (p && !waiting) for (const slot of Object.keys(p.items||{})) unequip?.(p,slot);
     figure.userData.dispose?.(); // unregister from tickPirates
     figure.removeFromParent();
     // Skeleton textures and garment buffers belong to this figure. Atlases
@@ -81,14 +84,19 @@ export function createKeeper({H,low},MB,uniformSpec=null) {
         if (o.isMesh && !o.userData.v7) o.geometry.dispose();
       });
     }
-    figure=null;
+    figure=null;ready=false;
   }
-  async function load() {
+  async function load(compact=low) {
     started=true;
+    const ticket=++attempts;
+    // A failed GLB request can end without onReady. Allow one lean-rig
+    // retry on a later near tick, even when the original request went silent.
+    retryAt=uniformSpec&&ticket===1?state.t+24:Infinity;
     try {
-      const [{pirateFigure},pose]=await Promise.all([import('../../pirates.js'),import('../../onfoot/swimPose.js')]);
-      if (disposed) return;
-      figure=pirateFigure({ low, v8Display:true, height:1.84, female:false, clip:'idle', gear:uniformSpec?.gear??LOOK, gearColors:uniformSpec?.colors??uniform,
+      const [{pirateFigure},pose,items]=await Promise.all([import('../../pirates.js'),import('../../onfoot/swimPose.js'),import('../../pirateItems.js')]);
+      if (disposed||ticket!==attempts) return;
+      unequip=items.unequip;
+      figure=pirateFigure({ low:compact, v8Display:true, height:1.84, female:false, clip:'idle', gear:uniformSpec?.gear??LOOK, gearColors:uniformSpec?.colors??uniform,
         onReady(p,dressed) {
           waiting=true;
           Promise.resolve(dressed).then(() => {
@@ -100,19 +108,21 @@ export function createKeeper({H,low},MB,uniformSpec=null) {
               releaseFigure(); return;
             }
             if(!uniformSpec)ageBeard(p);
-            animateCaptain(p,pose,state);
+            animateCaptain(p,pose,state,uniformSpec?.id??'mossbeard');
             p.root.traverse(o=>{if(o.isMesh){o.castShadow=!low;o.receiveShadow=!low;}});
             p.mixer.update(.01);
             if (state.t-state.start<3) p.talk(3-(state.t-state.start));
-            ready=true;
+            ready=true;retryAt=Infinity;
           }).catch(()=>{ waiting=false;releaseFigure(); });
         }
       });
+      if(uniformSpec?.id)figure.name=uniformSpec.id+'_pirate';
       figure.visible=false;
       near.add(figure);
     } catch { /* the dressed lookout remains available offline */ }
   }
   return { near,
+    get actor(){return ready?figure?.userData.v4:null;},
     face(x,z) {
       const dx=x-MB.x, dz=z-MB.z, d2=dx*dx+dz*dz;
       target=d2<100 && d2>.09 ? Math.atan2(dx,dz) : null;
@@ -125,6 +135,9 @@ export function createKeeper({H,low},MB,uniformSpec=null) {
       near.visible=d<(low?66:98);
       if (!near.visible) return;
       if (d<fullDistance+8 && !started && typeof document!=='undefined') load();
+      if(d<fullDistance+8&&started&&!ready&&!waiting&&t>=retryAt){
+        releaseFigure();load(true);
+      }
       const show=ready && d<fullDistance+(figure?.visible?4:0);
       if (figure) figure.visible=show;
       proxy.root.visible=!show;

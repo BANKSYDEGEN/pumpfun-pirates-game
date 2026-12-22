@@ -35,6 +35,13 @@ li{flex:1;text-align:center;border-top:3px solid #60767588;padding-top:6px;color
 li.sealed{color:#ffe1a4;border-color:#ecbb6d}#key{font-size:11px;color:#adc6c3;text-align:center;margin:10px 0 0}
 @media(max-height:570px){header,main,footer{padding-block:10px}.lamp{min-height:86px}svg{max-width:90px}h2{font-size:23px}p,.scores{margin-bottom:8px}#status{margin:5px 0}}
 @media(max-width:390px){li{font-size:10px}#tools{gap:5px}#tools button{min-width:54px}.wheel div{gap:3px}#exit{min-width:34px;min-height:34px;padding:5px}}
+dialog.chat{width:min(450px,94vw);margin:auto max(3vw,12px) max(5dvh,16px) auto;box-shadow:0 8px 32px #04131177}
+dialog.chat::backdrop{background:linear-gradient(0deg,#04141b55,transparent 42%);backdrop-filter:none}
+.chat header{padding:14px 20px 0;border:0}.chat h2{font-size:29px}
+.chat main{padding:10px 20px 17px}.chat #line{color:#fff2d5;font:17px/1.4 Georgia,serif}
+.chat .scores,.chat #board,.chat #status,.chat footer,.chat #key{display:none}
+.chat #tools{justify-content:start}.chat #tools button{font-size:13px;padding:10px 13px}
+@media(max-width:760px){dialog.chat{margin:auto auto max(12px,env(safe-area-inset-bottom)) auto}.chat main{padding:9px 14px 14px}.chat header{padding:13px 14px 0}.chat #tools button{padding:10px;font-size:12px}.chat #line{font-size:16px}}
 `;
 const hues=['#d64732','#ec9a20','#008e84','#2474d7'],names=['Red','Amber','Teal','Blue'];
 function dial(n,i){
@@ -56,7 +63,7 @@ export function openCoastPanel(id,book,hooks={}){
  ui.innerHTML=`<style>${theme}</style><dialog aria-labelledby="title">
  <header><button id="exit" aria-label="Leave challenge">×</button><small>${signal?'Cape Ember · Silas Wick':'Bell & Bone · Salvage yard'}</small>
  <h2 id="title">${signal?'Call and response':'Raise the bell'}</h2></header>
- <main><p>${signal?'“The south light answers in colors. Watch my lamps, then tap them in the same order.”':'Turn all three pointers to the gold marks at the top. Each handle also moves the drum to its right. The last handle turns the first drum twice.'}</p>
+ <main><p id="line">${signal?'Watch my lamps, then tap them in the same order.':'Turn all three pointers to the gold marks at the top. Each handle also moves the drum to its right. The last handle turns the first drum twice.'}</p>
  <div class="scores"><span id="total"></span><span id="record"></span></div>
  <div id="board" class="${signal?'lamps':'wheels'}"></div>
  <div id="status" role="status"></div><div id="tools"></div>
@@ -94,6 +101,10 @@ export function openCoastPanel(id,book,hooks={}){
   if(finished)return;finished=true;
   const value=signal?Math.round(performance.now()-started):w.count;
   book.stamp(id,assist?undefined:value);log();
+  if(signal){
+   hooks.speak?.();
+   el('#line').textContent='“Every flash came back clean. I’d trust you on the night watch.”';
+  }
   status((signal?'Signal received · '+(value/1000).toFixed(1)+' s':'Bell raised · '+value+' turns')+(assist?' · Practice':' · Stamped'));
   tools(['Play again',reset],['Finish',close,true]);hooks.win?.(id);
  }
@@ -113,8 +124,28 @@ export function openCoastPanel(id,book,hooks={}){
   all('.lamp').forEach((b,j)=>b.classList.toggle('lit',i===j));hooks.flash?.(i);
  }
  function enable(v){for(const b of all('.lamp'))b.disabled=!v;}
+ function greet(){
+  dlg.classList.add('chat');
+  el('header small').textContent='Cape Ember · Signal keeper';
+  el('#title').textContent='Silas Wick';
+  const line=el('#line');line.setAttribute('aria-live','polite');
+  line.textContent=book.has(id)
+   ?'“Back for another watch? Let’s see if you can beat your last run.”'
+   :'“Silas Wick. I keep the lights talking when fog rolls in. I’ll flash a signal. Can you send it back?”';
+  hooks.speak?.();
+  tools(['Start signal',show,true],['Where are the lights?',()=>{
+   line.textContent='“Southstar’s on the islet off Skull Peak. For Crimson Light, sail north from Crimson Berth. Climb both and get your watch stamps.”';
+   hooks.speak?.();
+   tools(['Start signal',show,true],['Leave',close]);
+   el('#tools .go').focus();
+  }]);
+ }
  function show(){
   if(finished||g.stage==='watch')return;
+  dlg.classList.remove('chat');
+  el('header small').textContent='Cape Ember · Silas Wick';
+  el('#title').textContent='Call and response';
+  el('#line').textContent='“Watch my lamps, then tap them in the same order.”';
   if(!started)started=performance.now();
   clear();enable(false);light(-1);tools();
   const list=g.play();
@@ -137,7 +168,7 @@ export function openCoastPanel(id,book,hooks={}){
   if(signal){
    g=makeSignal();el('#total').textContent='Round 1 / 3';
    names.forEach((n,i)=>{const b=document.createElement('button');b.className='lamp';b.style.setProperty('--hue',hues[i]);b.innerHTML='<i>'+(i+1)+'</i>'+n;b.onclick=()=>tap(i);root.append(b);});
-   enable(false);status('Three rounds · 3, 4, then 5 flashes');tools(['Start signal',show,true]);
+   enable(false);status('Three rounds · 3, 4, then 5 flashes');greet();
   }else{
    w=makeWinch();
    for(let i=0;i<3;i++){
