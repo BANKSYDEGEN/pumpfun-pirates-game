@@ -15,6 +15,7 @@ const {Texture}=await import('three');
 const {compilePreview,compileSkinSteps,skinBuildKey}=await import('../js/upgradeVisuals.js');
 const {disposeShip,setShipDetail}=await import('../js/ships.js');
 const {SKINS}=await import('../js/skins.js');
+const {crewU}=await import("../js/crew.js");
 const opts = {quality:'low',pvp:true,flagMap:new Texture(),skin:SKINS.find(s=>s.id==='classic')};
 const levels = {hull:2,armor:2,range:2,sails:3,cannons:3,reload:2,rudder:2};
 function shape(ship) {
@@ -51,4 +52,33 @@ test('interleaved skin and preview keep the correct rig, palette, quality, gun r
   assert.notEqual(trim(ship).geometry.index.array,trim(control).geometry.index.array);
   assert.equal(ship.getObjectByName('quarters.fittings').geometry,first.getObjectByName('quarters.fittings').geometry);
   for (const m of [first,ship,control])disposeShip(m);
+});
+test('helm uses the mounted deck and ship-specific trim without texture or draw duplication',()=>{
+  setShipDetail(true);
+  const first=compilePreview({},opts);
+  const skin=SKINS.find(s=>s.id==='midnight');
+  const other=compilePreview({}, {...opts,skin});
+  const read=ship=>{
+    let crew,hasDeckMap=false,hasTrimMap=false;
+    ship.traverse(o=>{if(o.userData?.crewMesh)crew=o;});
+    const U=crew.material.uniforms;
+    ship.traverse(o=>{
+      if(o.material?.map===U.uHelmDeckMap.value)hasDeckMap=true;
+      if(o.material?.map===U.uHelmTrimMap.value)hasTrimMap=true;
+    });
+    assert.equal(crewU(ship),U);
+    assert.equal(U.uHelmDeckMap.value.name,'ship.deck');
+    assert.ok(hasDeckMap,'same texture object used by the ship deck');
+    assert.ok(hasTrimMap,'same texture object used on the base ship gold trim');
+    assert.deepEqual(U.uHelmFinish.value.toArray(),[1,1]);
+    return [U,crew.geometry.index.count];
+  };
+  const [a,countA]=read(first),[b,countB]=read(other);
+  assert.equal(countA,countB,'no new wheel geometry or material draws');
+  assert.equal(a.uHelmDeckMap.value,b.uHelmDeckMap.value,'existing shared ship deck');
+  assert.equal(a.uHelmMetal.value.getHex(),0xd2a257);
+  assert.equal(b.uHelmMetal.value.getHex(),skin.parts.gold);
+  assert.equal(b.uHelmTimber.value.getHex(),skin.parts.deck);
+  assert.notEqual(a.uHelmTrimMap.value,b.uHelmTrimMap.value);
+  disposeShip(first);disposeShip(other);
 });

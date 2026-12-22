@@ -2564,7 +2564,7 @@ function goldPirateStatue(root, low) {
 }
 export function buildInland(A, low, F, terrainTorches = null, skullRock = null, vault = null) {
   const k = new Kit(); k.ao = (x, y, z) => 0.6 + 0.4 * sm(0, 2.6, y - H(x, z));
-  // lighthouse: dressed-stone base, banded tower with stone trim rings, gallery + rail, lantern room, keeper's hut
+  // Lighthouse: banded tower, gallery, optics, and the open stone forecourt.
   KPG = 'lighthouse';
   { const p = poi('lighthouse', 'Lighthouse', ...(COASTM ? CO.t2w(CO.MOLE.lx, CO.MOLE.lz1) : [-556, -236]));
     // [v108] the shared lighthouse kit (island / rock / sandbar): tower + working light, door facing back along the mole
@@ -2582,7 +2582,6 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
       LIGHTHOUSES.push(southLight(H,s));
     }
     addCirc(p.x, p.z, COASTM && PV2 ? 4.7 : 7.4);
-    colonial(k, F, p.x + 11, COASTM && PV2 ? CO.MOLE_KEEPER.y : H(p.x + 11, p.z + 6), p.z + 6, -1.2, 6, 5, 1, 5, low); addBox(p.x + 11, p.z + 6, 6.6, 5.6, -1.2);
   }
   // rope bridge over the gorge: jittered planks, rope rails + hangers, side netting, anchor posts with rope wraps
   { const c = ROPE_BRIDGE.c, deckY = H(c[0], c[1]) + 24, out = (dz) => { let z = c[1]; while (H(c[0], z) < deckY && Math.abs(z - c[1]) < 90) z += dz; return [c[0], z]; };

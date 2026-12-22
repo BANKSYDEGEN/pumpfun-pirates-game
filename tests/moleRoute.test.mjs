@@ -108,8 +108,13 @@ test('saved terrain and paint remain additive and round-trip unchanged in the af
   assert.ok(Math.abs(F.H(...world)-base) < 1e-6);
 });
 
-test('chamfered keeper forecourt is dry and flat at the unchanged door approach without cutting off the sea', () => {
+test('the open lighthouse forecourt remains dry and walkable, without the former house collider', () => {
   const K=CO.MOLE_KEEPER;
+  const tower=F.LIGHTHOUSES.find(l=>l.id==='lighthouse');
+  const formerHouse=[tower.x+11,tower.z+6];
+  assert.equal(F.hitCollider(...formerHouse),false,'no invisible keeper house wall');
+  const [houseX,houseZ]=CO.w2t(...formerHouse);
+  route([[houseX,houseZ-1.1],[houseX,houseZ],[houseX,houseZ+1.1]]);
   const pts=[[108,101],[109,111.75],[113.3,111.75],[116.65,110.2]];
   route(pts);
   route(pts.slice().reverse());

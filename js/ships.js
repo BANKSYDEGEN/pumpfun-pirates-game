@@ -969,7 +969,8 @@ export function* buildShipSteps(opts, work) {
   if (art) deckPts.push([1.0, art.Fc(0.852), zAt(0.852)], [-1.0, art.Fc(0.852), zAt(0.852)]); // forecastle spots aft of the bow chasers
   deckPts.forEach((p, i) => anchors.push({ role: 'deck', index: i, pos: new THREE.Vector3(...p), facing: 0 }));
   const deck = { zA: zAt(STRETCH_T0), zB: zAt(STRETCH_T1), lf: len * stretch, l: len, depth, drop: deckDrop }; // walkers follow the deck sheer (crew.js)
-  { const cr = addCrew(ship, { mergedCrew: !!opts.mergedCrew, anchors, walk: { z0: zAt(0.3), z1: zAt(0.74), y: deckAt(0.52), lanes, deck }, boss, aiPilly: !!opts.aiPilly }); if (cr) body.add(cr); } // [v95] + captain; AI-only Pilly (opts.aiPilly) — never skin_* player schemes
+  { const cr = addCrew(ship, { mergedCrew: !!opts.mergedCrew, anchors,
+    helmKit: { deck: K.deck.map, gold: K.gold.map, wood: K.S.wood, trim: K.S.artTrim ?? K.S.trim }, walk: { z0: zAt(0.3), z1: zAt(0.74), y: deckAt(0.52), lanes, deck }, boss, aiPilly: !!opts.aiPilly }); if (cr) body.add(cr); } // [v95] + captain; AI-only Pilly (opts.aiPilly) — never skin_* player schemes
 
   yield;
   // Water mask: an invisible depth-only lid over the hull opening at gunwale height. It renders after the

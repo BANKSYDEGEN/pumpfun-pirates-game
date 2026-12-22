@@ -169,6 +169,25 @@ const HELM_LIGHTING = `float helmDapple(vec2 uv) {
   p += dot(p,p.yzx + 19.19);
   return fract((p.x+p.y)*p.z);
 }
+uniform sampler2D uHelmDeckMap, uHelmTrimMap;
+uniform vec3 uHelmTimber, uHelmMetal;
+uniform vec2 uHelmFinish;
+vec3 helmAlbedo(vec3 color,vec2 grain,float surface){
+  if(surface < -2.5){
+    if(uHelmFinish.y<.5)return color;
+    vec3 patina=texture2D(uHelmTrimMap,vec2(.52+.31*grain.x,.45+.39*grain.y)).rgb;
+    float k=dot(patina,vec3(.2126,.7152,.0722));
+    float trimWear=clamp(dot(color,vec3(.2126,.7152,.0722))*1.45,.40,1.02);
+    return uHelmMetal*trimWear*(.71+.62*k);
+  }
+  if(uHelmFinish.x<.5)return color;
+  // Reuse the current deck's real oak map, sampling through a plank's grain
+  // instead of pasting a floorboard butt joint on the curved felloe.
+  vec2 source=vec2(.33+.17*sin(2.9*grain.y),.249+.063*sin(3.4*grain.x));
+  vec3 oak=texture2D(uHelmDeckMap,source).rgb;
+  float v=clamp(dot(color,vec3(.2126,.7152,.0722))*3.7,.39,1.14);
+  return (oak*.58+uHelmTimber*.64)*v;
+}
 vec3 helmLighting(vec3 albedo, vec3 N, vec3 V, vec3 L, vec2 grain, float surface) {
   bool metal = surface < -2.5;
   float coarse = length(fwidth(grain));
@@ -232,7 +251,8 @@ void main(){ vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; /* [v122] doub
     if ((vK > 1.5 && vK < 3.5) || vK > 4.5) { if (tx.a < 0.5) discard; base = tx.rgb; rim = 0.0; } else base = vC * tx.rgb; // [v106] slot 4 = captain's gear (stripe tex x colour)
     band = mix(1.0, band, 0.55); }
   vec3 col = base * band * (rim > 0.78 ? 0.25 : 1.0); // inked silhouette edge (bold-outline NFT look) without an outline mesh
-  if (vK < -1.5) col = helmLighting(vC, N, normalize(vV), normalize(uSunV), vUv, vK);
+  if (vK < -1.5) col = helmLighting(helmAlbedo(vC,vUv,vK), N, normalize(vV),
+    normalize(uDeckLight > 0.5 ? uDeckKeyDir : uSunV), vUv, vK);
   else if (uDeckLight > 0.5) {
     // Match the near Lambert crew's irradiance and exposure. Helm hardware
     // shares this batch but retains its independent art lighting.
@@ -274,7 +294,9 @@ function crewMaterial() {
   const m = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uNativeCrew: { value: 0 }, uFireP: { value: -99 }, uFireS: { value: -99 }, uHit: { value: -99 }, uHitK: { value: 0 }, uSteer: { value: 0 }, uGap: { value: 0.07 }, uCapOff: { value: 0 }, uDk: { value: new THREE.Vector4(0, 0, 1, 1) }, uDk2: { value: new THREE.Vector4(0, 0, 0, 0) }, uS: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uDeckLight: { value: 0 },
       uDeckKeyDir: { value: new THREE.Vector3() }, uDeckUp: { value: new THREE.Vector3() },
-      uDeckKey: { value: new THREE.Color() }, uDeckSky: { value: new THREE.Color() }, uDeckGround: { value: new THREE.Color() } }]),
+      uDeckKey: { value: new THREE.Color() }, uDeckSky: { value: new THREE.Color() }, uDeckGround: { value: new THREE.Color() },
+      uHelmDeckMap: { value: null }, uHelmTrimMap: { value: null }, uHelmTimber: { value: new THREE.Color() },
+      uHelmMetal: { value: new THREE.Color() }, uHelmFinish: { value: new THREE.Vector2() } }]),
     vertexShader: V4 ? VERT.replaceAll('vec3(0.0, 0.36, 0.0)', `vec3(0.0, ${V4.hipY.toFixed(3)}, 0.0)`).replaceAll('vec3(0.0, 0.72, 0.0)', `vec3(0.0, ${V4.shY.toFixed(3)}, 0.0)`)
       .replaceAll('vec3(0.0, 0.92, 0.25)', `vec3(0.0, ${(V4.eyeY - 0.05).toFixed(3)}, 0.25)`) : VERT, fragmentShader: FRAG, fog: true, side: THREE.DoubleSide,
   });
@@ -383,7 +405,7 @@ function captainGeo(lite = false) {
   return merged;
 }
 // ship: buildShip group. gunSlots: [{x, y, z, sx}] gun positions on the deck (body space). deck: {z0, z1, y, x}
-export function addCrew(ship, { guns = [], walk = null, boss = false, helm = null, anchors = null, aiPilly = false } = {}) {
+export function addCrew(ship, { guns = [], walk = null, boss = false, helm = null, anchors = null, aiPilly = false, helmKit = null } = {}) {
   if (anchors) { // [Timothy v2] placed from the ship's crew anchors (same spots as before: gunner 0.95 inboard + 0.42 aft of its gun, captain behind the wheel)
     const s0 = boss ? 1.6 : 1.35, cap = anchors.find(a => a.role === 'captain');
     guns = anchors.filter(a => a.role === 'gunner').map(a => { const sx = a.side === 'port' ? 1 : -1; return { x: a.pos.x + sx * 0.95, y: a.pos.y, z: a.pos.z - 0.42, sx, i: a.index }; });
@@ -411,6 +433,7 @@ export function addCrew(ship, { guns = [], walk = null, boss = false, helm = nul
   const lod = new THREE.LOD(); lod.addLevel(mesh, 0); lod.addLevel(new THREE.Object3D(), lite || PHONE ? 80 : med ? 55 : 95); lod.userData.seats = crew; lod.userData.v4 = !!V4?.ready; // phones zoom out to ~120: keep your own gunners in view lod.userData.crew = true;
   // AI ships: Pilly pirate SKIN at V7 height (same seats). Player ships keep canonical V7.
   lod.userData.nativeV7 = (aiPilly && AI_PILLY_CREW) ? attachAiPillyCrew(lod,mesh,crew,crewLow()) : attachNativeCrew(lod,mesh,crew,crewLow());
+  if(helmKit){helmKits.set(lod,helmKit);applyHelmFinish(lod);}
   ship.userData.crew = mat.uniforms;
   return lod;
 }
@@ -440,6 +463,19 @@ export function crewLodOf(body) {
   for (const g of ch) if (!g.isLOD && g.children?.length) for (const o of g.children) if (isCrewLod(o)) return o;
   return null;
 }
+// The kit is mounted with its current ship, not the equipped-skin global.
+// Crew rebuilds and skinned ship swaps do not create extra textures/draws.
+const helmKits=new WeakMap();
+function applyHelmFinish(lod, skin){
+  const k=helmKits.get(lod),u=lod?.children[0]?.material?.uniforms;
+  if(!k||!u?.uHelmFinish)return;
+  const parts=skin?.parts;
+  u.uHelmDeckMap.value=k.deck;u.uHelmTrimMap.value=k.gold;
+  u.uHelmTimber.value.set(parts?.deck??parts?.oak??skin?.palette?.wood??k.wood);
+  u.uHelmMetal.value.set(parts?.gold??skin?.palette?.artTrim??skin?.palette?.trim??k.trim);
+  u.uHelmFinish.value.set(+!!k.deck,+!!k.gold);
+}
+export function dressHelm(body,skin){applyHelmFinish(crewLodOf(body),skin);}
 // [v106] every seat (+ lookouts) -> ONE merged geometry; chunks = the captain's baked gear (js/crewV4.js crewGearV4) or null
 // Cache an indexed copy of each baked seat. Exact shared vertices, including UV/part/colour,
 // use one buffer entry; triangle positions and locked traits stay unchanged. No per-frame work.

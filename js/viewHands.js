@@ -577,17 +577,19 @@ function helmMaterial(source,u){
   const mat=source.userData.armUniforms?new T.MeshStandardMaterial({
     vertexColors:true,roughness:source.roughness,side:source.side
   }):source.clone(),compile=source.onBeforeCompile;
-  mat.customProgramCacheKey=()=>'helm-bend-2/'+source.customProgramCacheKey();
+  mat.customProgramCacheKey=()=>'helm-bend-3/'+source.customProgramCacheKey();
   mat.onBeforeCompile=(shader,renderer)=>{
     compile.call(source,shader,renderer);
-    shader.uniforms.elbowTurn=u.elbowTurn;
-    shader.vertexShader='uniform mat3 elbowTurn;\n'+shader.vertexShader
+    shader.uniforms.elbowTurn=u.elbowTurn;shader.uniforms.helmSleeveFit=u.helmSleeveFit;
+    shader.vertexShader='uniform mat3 elbowTurn; uniform float helmSleeveFit;\n'+shader.vertexShader
       .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
         float bend=smoothstep(.215,.335,position.z);
+        float taper=1.-helmSleeveFit*smoothstep(.065,.31,position.z);
         objectNormal=normalize(mix(objectNormal,elbowTurn*objectNormal,bend));`)
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         vec3 pivot=vec3(0.,0.,.278);
-        transformed=mix(position,pivot+elbowTurn*(position-pivot),bend);`);
+        vec3 fitted=vec3(position.xy*taper,position.z);
+        transformed=mix(fitted,pivot+elbowTurn*(fitted-pivot),bend);`);
   };
   return mat;
 }
@@ -595,40 +597,64 @@ function helmMaterial(source,u){
 // The crew wheel's timber section is .060 x .052 before the 1.35 helm
 // scale. Seat the metal on the outer chamfer, not the cuff in the rim.
 const wheelHookFits=new WeakMap();
-function helmHookPose(tip,size,lift){
-  const geo=tip.geometry;
-  let fit=wheelHookFits.get(geo);
-  if(!fit){
-    const {aperture}=geo.userData.hookFit,attr=geo.attributes.position;
-    // Point the opening back toward the hub on either authored hook, whose
-    // bends vary by side and rig. Tilt down into contact from above the hoop.
-    const roll=-Math.PI/2-Math.atan2(aperture.y,aperture.x);
-    const q=new T.Quaternion().setFromEuler(new T.Euler(-.27,0,roll,'XYZ'));
-    const point=new T.Vector3();
-    const crown=.031*1.35,centerDepth=-.022*1.35;
-    // Match the top of the curved felloe at each point's tangent offset:
-    // a point off the center of the grip sits on a subtly lower section.
-    const radius=.419*1.35;
-    let seat=-Infinity;
-    for(let i=0;i<attr.count;i++){
-      point.fromBufferAttribute(attr,i).applyQuaternion(q);
-      // Test only the curved nose, not the cuff behind the wood. The
-      // contact plane slopes into the front/rear chamfer outside the band.
-      if(point.z>=-.043)continue;
-      const z=point.z+.076+centerDepth;
-      if(Math.abs(z-centerDepth)>.047*1.35)continue;
-      const bevel=Math.max(0,Math.abs(z-centerDepth)-.018*1.35)*.93;
-      const sag=Math.min(.012,point.x*point.x/(2*radius));
-      seat=Math.max(seat,crown-bevel-sag-point.y);
-    }
-    fit={q,y:Number.isFinite(seat)?seat+.001:.062,z:.076+centerDepth};
-    wheelHookFits.set(geo,fit);
+function fitWheelHook(geo){
+  const {aperture}=geo.userData.hookFit,attr=geo.attributes.position;
+  const roll=Math.PI/2-Math.atan2(aperture.y,aperture.x);
+  const q=new T.Quaternion(),point=new T.Vector3(),points=[];
+  const radius=.419*1.35,centerDepth=-.022*1.35;
+  // Work only once per authored item. Try seats with the metal opening
+  // facing inward, sat around the chamfer rather than on top of its crown.
+  const seen=new Set();
+  for(let i=0;i<attr.count;i++){
+    point.fromBufferAttribute(attr,i);
+    const key=[point.x,point.y,point.z].map(x=>Math.round(x*640)).join(',');
+    if(!seen.has(key)){seen.add(key);points.push(point.clone());}
   }
-  // The handover path already lifts the grip away from the wheel. Roll
-  // the hook out of contact during this motion, with no discontinuous snap.
+  const coarse=points.filter((_,i)=>i%3===0);
+  let best=null;
+  function sweep(samples,p0,p1,dp,y0,y1,dy,z0,z1,dz,prior=null){
+    const count=samples.length,X=new Float32Array(count),Y=X.slice(),Z=X.slice();
+    let found=prior;
+    for(let pitch=p0;pitch<=p1+.00001;pitch+=dp){
+      q.setFromEuler(new T.Euler(pitch,0,roll,'XYZ'));
+      for(let i=0;i<count;i++){
+        point.copy(samples[i]).applyQuaternion(q);
+        X[i]=point.x;Y[i]=point.y;Z[i]=point.z;
+      }
+      for(let y=y0;y<=y1+.00001;y+=dy)for(let z=z0;z<=z1+.00001;z+=dz){
+        let pen=0,near=.12,cupPen=0,front=Infinity,contactCount=0;
+        for(let i=0;i<count;i++){
+          const depth=Z[i]+z-centerDepth,radial=Math.hypot(X[i],radius+Y[i]+y);
+          const bevel=Math.max(0,Math.abs(depth)-.018*1.35)*.93;
+          const d=Math.max(.39*1.35+bevel-radial,radial-.45*1.35+bevel,Math.abs(depth)-.026*1.35);
+          if(samples[i].z>-.024){cupPen=Math.max(cupPen,.00035-d);continue;}
+          if(radial>radius-.050&&radial<radius+.055)front=Math.min(front,depth);
+          near=Math.min(near,d);pen+=Math.max(0,.00035-d);
+          if(d<.0055)contactCount++;
+        }
+        // Reject intrusion, favour a positively seated metal-to-wood
+        // contact, then put the tip where it actually spans the section.
+        const score=Math.max(0,.00035-near)*130+pen*2+cupPen*160+
+          Math.abs(near-.0008)*3+Math.max(0,front+.020)*.55+Math.max(0,6-contactCount)*.005+
+          Math.abs(y+.033)*.09+Math.abs(pitch)*.002;
+        if(!found||score<found.score){found={q:q.clone(),y,z,pitch,score};}
+      }
+    }
+    return found;
+  }
+  best=sweep(coarse,-.45,.67,.14,-.066,0,.006,.033,.111,.006);
+  let {pitch,y,z}=best;
+  best=sweep(points,pitch-.10,pitch+.10,.05,y-.007,y+.007,.002,z-.007,z+.007,.002);
+  ({pitch,y,z}=best);
+  best=sweep(points,pitch-.02,pitch+.02,.02,y-.0018,y+.0018,.0006,z-.0018,z+.0018,.0006,best);
+  return best;
+}
+function helmHookPose(tip,size,lift){
+  let fit=wheelHookFits.get(tip.geometry);
+  if(!fit){fit=fitWheelHook(tip.geometry);wheelHookFits.set(tip.geometry,fit);}
   tip.quaternion.copy(fit.q);
-  tip.rotateX(-.24*lift);
-  tip.position.set(0,fit.y+.022*lift,fit.z+.018*lift).multiplyScalar(size);
+  tip.rotateX(-.20*lift*lift);
+  tip.position.set(0,fit.y+.015*lift*lift,fit.z+.051*ease(.012,.76,lift)).multiplyScalar(size);
   tip.scale.setScalar(size);
 }
 function helmPose(){
@@ -639,12 +665,13 @@ function helmPose(){
     const sleeve=root.children[1],style=root.userData.style;
     if(style.joint?.source!==sleeve.material){
       style.joint?.material.dispose();
-      const uniforms={elbowTurn:{value:new T.Matrix3()}},source=sleeve.material;
+      const uniforms={elbowTurn:{value:new T.Matrix3()},helmSleeveFit:{value:0}},source=sleeve.material;
       style.joint={source,uniforms,material:helmMaterial(source,uniforms),wrist:v(),elbow:v(),shoulder:v()};
     }
     const link=style.joint,u=link.uniforms;
     sleeve.material=link.material;sleeve.frustumCulled=false;
     const size=m.rimSize,base=m.helmFrame;
+    u.helmSleeveFit.value=hook?.215:.085;
     if(hook)sleeve.position.copy(root.children[3].position);
     else if(style.native)sleeve.position.copy(root.children[0].position);
     else {

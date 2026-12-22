@@ -15,7 +15,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { buildShipSteps, finishBuild, shipRowFit, shipDeckHeight, disposeShip, zMap, gunT as shipGunT, stretchFor, triSail, sailGeometry, placeCrew, mergedTags } from './ships.js';
 import { CANNON, CANNON_LOW } from './navalGuns.js';
-import { addLookout, dressCrew } from './crew.js'; // [v84] spy tower lookout · [v85] crew outfits follow the skin
+import { addLookout, dressHelm, dressCrew } from './crew.js'; // [v84] spy tower lookout · [v85] crew outfits follow the skin
 import { toon, glowMat, outlineFor } from './toon.js';
 import { shipWood as woodTexture, shipBrass as goldTexture, shipIron as metalTexture, finishShip } from './shipFinish.js';
 import { UPGRADES, BASE_SHIP } from './upgrades.js';
@@ -1237,11 +1237,12 @@ function* buildCompiledSteps(lv, opts, skin, work) {
   if (quarters) quarters.removeFromParent();
   try {
     const fx = skinMaterialFx(skin);
-    if (fx) ship.traverse(o => { if ((o.isMesh || o.isLineSegments) && !o.userData.waterMask) o.material = fx(o.material); });
+    if (fx) ship.traverse(o => { if ((o.isMesh || o.isLineSegments) && !o.userData.waterMask && !o.userData.crewMesh) o.material = fx(o.material); });
     ud.skinId = skin?.id || 'classic';
     classicSloopArt(ship, lv, opts, skin);
     yield;
     if (opts.pvp || skin?.wavesLooks) runPartsOverride(ship, skin, { quality: opts.quality, levels: lv });
+    dressHelm(ud.body,skin);
     yield;
     bindShipMotion(ship);
     finishShip(ship, LO);

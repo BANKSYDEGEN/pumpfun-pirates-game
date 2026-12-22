@@ -1,7 +1,7 @@
 import { ON_PORTAL } from '../config.js';
 import { tidalWeight } from '../ocean.js';
 import { createPortableFishing } from './portableFishing.js';
-import { createPortableFishingHud } from './portableFishingHud.js';
+import { createPortableFishingHud, portableFishingPromptVisible } from './portableFishingHud.js';
 import { confirmedRod, confirmedRodOwned } from '../collectionAuthority.js';
 import {createDeepTreasure, diveTelemetry} from './deepTreasure.js';
 import { createScubaOxygen, scubaExposure } from './scubaOxygen.js';
@@ -558,6 +558,9 @@ export async function createDock(ctx) {
   const joy = el('div', 'dk-joy', '<i></i>'), jumpB = el('button', 'dk-jump', 'JUMP'), boardX = el('button', 'dk-board-x', '✕ BACK');
   const buttons = Array.from({length:4}, () => document.createElement('button')); acts.append(...buttons);
   let actA = null, actB = null, actC = null, actD = null, uiSig = '';
+  let leaveFirstDockHelm = null;
+  const firstDockHelm = () => !!(leaveFirstDockHelm && on && docking.mode === 'docked' && !deckWalk &&
+    !onFoot && canoe?.mode !== 'canoe' && !shipHull?.inHull);
   function portableContext(){
     if(!on||game.state!=='playing'||anyModalOpen?.()||houses?.inHouse||shipHull?.inHull||ladders?.climbing||zip?.riding||restPosed()||battle?.me?.down>0||battle?.arena)return null;
     const W=walker.w,s=P();if(!s?.alive||s.sinking||walker.freeSwim.active)return null;
@@ -638,7 +641,9 @@ export async function createDock(ctx) {
     // Presentation only: E/F and the controller still use actA–actD directly.
     // A touch-only player sees one accessible cast icon rather than two captions.
     const hasDockCast=actions.some(s => s?.quietCast==='dock');
-    const visible=actions.map(s => !!s&&gillyCastPresentation(s.quietCast,touch&&!pd,hasDockCast)!=='hidden');
+    // The dedicated reel panel owns casting/waiting/hook/fight/landing feedback.
+    // Hide only its duplicated action; actA and F/controller routes remain live.
+    const visible=actions.map(s => !!s&&portableFishingPromptVisible(s,fishingFrame,portableRod?.phase)&&gillyCastPresentation(s.quietCast,touch&&!pd,hasDockCast)!=='hidden');
     const sig = JSON.stringify([actions.map(s => s && [s.label,s.key,s.disabled,s.primary,s.pad,s.padLabel,s.noPadHint,s.quietCast]), visible, pd && padGlyph('A')]);
     if (sig === uiSig) return; uiSig = sig;
     acts.style.display = visible.some(Boolean) ? 'flex' : 'none';
@@ -809,14 +814,14 @@ export async function createDock(ctx) {
       fishing:()=>!!portableRod?.label()&&!!portableContext(),fishingActive:()=>!!portableRod&&portableRod.phase!=='idle'&&!!portableContext(),fish:()=>{if(portableRod?.label()&&portableContext())portableRod.press();},
       prompts: () => [!!(actA && !actA.disabled && actA.fn), !!(actB && !actB.disabled && actB.fn && actB.pad !== 'Y'), !!(actC && !actC.disabled && actC.fn)], /* [shore-pad] a Y-only second prompt (LAUNCH CANOE / ANCHOR & CANOE) never answers X: X stays the anchor */ press: (i) => { if (game.state === 'playing' && !seaPend) press(i === 2 ? actC : i ? actB : actA); },
       // [v349] Cross / A = ENTER HULL while moored at a berth OR anchored at sea (not on foot / canoe / already inside)
-      canEnterHull: () => !!(on && !seaPend && !onFoot && !deckWalk && !inCanoe() && !shipHull?.inHull && (docking.mode === 'docked' || (docking.mode === 'sea' && !!P()?.anchor))),
-      canGoAshore: () => !!(on && !seaPend && !onFoot && !inCanoe() && !shipHull?.inHull && ((actA?.label === 'GO ASHORE' && !actA.disabled && actA.fn) || ((actB?.tag === 'launchCanoe' || actB?.tag === 'anchorCanoe') && !actB.disabled && actB.fn))),
+      canEnterHull: () => !!(on && !firstDockHelm() && !seaPend && !onFoot && !deckWalk && !inCanoe() && !shipHull?.inHull && (docking.mode === 'docked' || (docking.mode === 'sea' && !!P()?.anchor))),
+      canGoAshore: () => !!(on && !firstDockHelm() && !seaPend && !onFoot && !inCanoe() && !shipHull?.inHull && ((actA?.label === 'GO ASHORE' && !actA.disabled && actA.fn) || ((actB?.tag === 'launchCanoe' || actB?.tag === 'anchorCanoe') && !actB.disabled && actB.fn))),
       goAshore: () => {
-        if (game.state !== 'playing') return;
+        if (game.state !== 'playing' || firstDockHelm()) return;
         if (actA?.label === 'GO ASHORE' && !actA.disabled) press(actA);
         else if ((actB?.tag === 'launchCanoe' || actB?.tag === 'anchorCanoe') && !actB.disabled) press(actB);
       },
-      enterHull: () => { if (game.state === 'playing') enterHull(); },
+      enterHull: () => { if (game.state === 'playing' && !firstDockHelm()) enterHull(); },
       // [v350 t1838u] Triangle / Y (or A) leaves only when standing at the exit door prompt
       canLeaveHullDoor: () => !!(shipHull?.inHull && actA && !actA.disabled && actA.tag === 'leave' && actA.fn),
       leaveHullDoor: () => { if (game.state === 'playing' && actA?.tag === 'leave') press(actA); },
@@ -919,7 +924,7 @@ export async function createDock(ctx) {
     if(deckWalk?.atSea)return seaDeck(s);
     return !!(on&&!onFoot&&!shipHull?.inHull&&game.state==='playing'&&docking.mode==='docked'&&docking.berth&&s?.alive&&!s.sinking&&s.mesh?.userData?.captainRoute);
   }
-  function startDeckWalk(atSea=false) {
+  function startDeckWalk(atSea=false, fromHelm=false) {
     atSea=atSea===true;
     const s=P();if(deckWalk||!(atSea?seaDeck(s):canDeckWalk(s))||anyModalOpen?.())return false;
     const mesh=s.mesh, body=mesh.userData.body;
@@ -928,16 +933,16 @@ export async function createDock(ctx) {
     const frame={x:p.x,y:p.y,z:p.z,yaw:s.yaw,scale:deckFrame.getWorldScale(new THREE.Vector3()).x};
     const surface=mountDeckSurface(mesh.userData,frame,()=>walker.w);
     if(!surface)return false;
-    deckWalk={surface,frame,deckFrame,mesh,shipX:s.x,shipZ:s.z,atSea,berth:docking.berth?.id,offset:new THREE.Vector3()};
+    deckWalk={surface,frame,deckFrame,mesh,shipX:s.x,shipZ:s.z,atSea,fromHelm,berth:docking.berth?.id,offset:new THREE.Vector3()};
     pirate.prepare();
     controls.enabled=false;
     skinPick.close();closeBoard();
     document.documentElement.classList.add('pfp-onfoot','pfp-ondeck');
     const stand=surface.deck.route.stand;
-    const [x,y,z]=atSea?surface.global(stand.x,stand.y,stand.z):surface.start;
+    const [x,y,z]=atSea||fromHelm?surface.global(stand.x,stand.y,stand.z):surface.start;
     walker.w.y=y;walker.enter(x,z,s.yaw);
     walker.w.dist=2.30;walker.snapCam();
-    toast(atSea?'ON DECK · HOLDING COURSE · Q TO HELM':'ON DECK · WALK TO THE WHEEL',1800);
+    toast(atSea?'ON DECK · HOLDING COURSE · Q TO HELM':fromHelm?'ON DECK · Q TO HELM':'ON DECK · WALK TO THE WHEEL',1800);
     return true;
   }
   function stopDeckWalk() {
@@ -971,7 +976,7 @@ export async function createDock(ctx) {
   }
   function takeHelm() {
     if(!deckWalk||!canDeckWalk()||!deckWalk.surface.nearHelm())return false;
-    const underway=deckWalk.atSea;stopDeckWalk();if(!underway)setSail();return true;
+    const keepCourse=deckWalk.atSea||deckWalk.fromHelm;stopDeckWalk();if(!keepCourse)setSail();return true;
   }
   function deckToQuarters() {
     if(deckWalk?.atSea)return;
@@ -1248,12 +1253,21 @@ export async function createDock(ctx) {
       if(used){e.preventDefault();e.stopImmediatePropagation();}
       return;
     }
+    if (firstDockHelm() && (e.code === 'KeyQ' || e.code === 'KeyE' || e.code === 'KeyH' || isKey('sailUp', e.code))) {
+      const target = e.target;
+      if (target?.matches?.('textarea, select, [role="textbox"]') || target?.isContentEditable ||
+          document.documentElement.classList.contains('pfp-chat-open') || anyModalOpen()) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (e.code === 'KeyQ') { if (!e.repeat) leaveFirstDockHelm?.(); }
+      else if (isKey('sailUp', e.code)) setSail();
+      return;
+    }
     if (e.code === 'KeyV' && onFoot && zip?.riding) { if (!e.repeat) zip.reverse?.(); used = true; } else // [pad-parity] zipline TURN BACK = V (S / Down still work); Q stays the weapon switch
     if (e.code === 'KeyQ' && actD?.key === 'Q' && actD.tag !== 'dockSkin') { if (!e.repeat) press(actD); used = true; } else
     if (e.code === 'KeyQ' && (onFoot || inCanoe || inHull) && actB?.key === 'Q' && actB.tag !== 'dockSkin') { if (!e.repeat) press(actB); used = true; } else
     if (e.code === 'KeyE') { if (!e.repeat && actA && actA.key === 'E') { press(actA); used = true; } else if (onFoot || inCanoe || inHull) used = true; }
     else if (e.code === 'KeyH' && !e.repeat && ((actC && actC.key === 'H') || (!onFoot && !inCanoe && (docking.mode === 'docked' || (docking.mode === 'sea' && P()?.anchor))))) { if (actC?.key === 'H') press(actC); else enterHull(); used = true; }
-    else if ((e.code === 'KeyW' || e.code === 'ArrowUp') && !onFoot && !inCanoe && !inHull && docking.mode === 'docked') { setSail(); used = true; }
+    else if ((e.code === 'KeyW' || e.code === 'ArrowUp') && !onFoot && !inCanoe && !inHull && docking.mode === 'docked' && !firstDockHelm()) { setSail(); used = true; }
     else if ((e.code === 'KeyW' || e.code === 'ArrowUp') && !onFoot && !inHull && docking.mode === 'sea' && P()?.anchor && actC?.key === 'W') { press(actC); used = true; }
     else if (inCanoe) { if (canoe.onKey(e, true)) used = true; }
     else if (onFoot && crouchInput.keyDown(e)) used = true;
@@ -1350,7 +1364,7 @@ export async function createDock(ctx) {
             :tool==='spyglass'?{label:'USE SPYGLASS',key:'E',primary:true,fn:useDeckScope}
             :surf.nearHelm()?{label:'TAKE HELM',key:'E',primary:true,fn:takeHelm}
             :cabin?{label:'ENTER QUARTERS',key:'E',primary:true,fn:deckToQuarters}:null,
-            {label:deckWalk.atSea?'RETURN TO HELM':'SHIP VIEW',key:'Q',fn:stopDeckWalk});
+            deckWalk.atSea||deckWalk.fromHelm?{label:'RETURN TO HELM',key:'Q',fn:stopDeckWalk}:null);
         } else {
           for(const k in W.keys)W.keys[k]=false;
           W.speed=0;W.jumpQ=false;W.joy.on=false;W.joy.x=W.joy.y=0;
@@ -1442,6 +1456,12 @@ export async function createDock(ctx) {
       const run = (tag) => canoe.act(tag, { s, controls, goAshoreAt, goSwimAt, goAboard: boardLocal, docking, walker });
       const mk = (q, k) => (!q ? null : q.disabled ? q : { label: q.label, key: q.key || k, primary: !!q.primary, fn: () => run(q.tag) });
       setActs(mk(cp?.a, 'E'), mk(cp?.b, 'Q'), mk(cp?.c, 'H'));
+    }
+    else if (firstDockHelm()) {
+      const sailKey = binds('sailUp').find(code => code && code !== 'KeyQ');
+      setActs(null,
+        { label:'SET SAIL', key:sailKey ? keyName(sailKey).replace(/[<>&"']/g, '') : '', pad:'X', primary:true, fn:setSail },
+        null, { label:'EXIT HELM', key:'Q', pad:'Y', disabled:!canDeckWalk(s), fn:() => leaveFirstDockHelm?.() });
     }
     else if (docking.mode === 'docked') setActs({ label: 'GO ASHORE', key: 'E', pad: 'Y', primary: true, fn: goAshore }, { label: 'SET SAIL', key: 'W', pad: 'X', fn: setSail }, { label: 'ENTER HULL', key: 'H', pad: 'A', fn: enterHull }, canDeckWalk(s) ? { label: 'WALK DECK', key: 'Q', noPadHint: true, fn: startDeckWalk } : null); // at a port berth, Triangle walks directly ashore; no canoe
     else if (docking.mode === 'sea' && s.alive && game.state === 'playing') {
@@ -1640,8 +1660,9 @@ export async function createDock(ctx) {
     get viewBoard(){return viewBoard;},
     get deckAtSea(){return !!deckWalk?.atSea;},
     get deckYaw(){return deckWalk?.atSea?P().yaw-deckWalk.frame.yaw:0;},
-    get canViewDeck(){return !deckWalk&&seaDeck();},
-    viewWalkDeck(){return deckWalk?.atSea?stopDeckWalk():startDeckWalk(true);},
+    viewSetDockHelm(release){leaveFirstDockHelm=release;},
+    get canViewDeck(){return !deckWalk&&(seaDeck() || (firstDockHelm() && canDeckWalk()));},
+    viewWalkDeck(){return deckWalk?.atSea?stopDeckWalk():(firstDockHelm()?startDeckWalk(false,true):startDeckWalk(true));},
     get viewSuspended(){
       return !!(islandPirates?.open || deckWalk?.scope || imap.isOpen || treasure.isOpen || skinPick.isOpen ||
         story?.cardOpen || (casinoUi?.isOpen && !casinoUi.worldEye) || houses?.storageOpen || window.PFP_PETS?.isOpen ||

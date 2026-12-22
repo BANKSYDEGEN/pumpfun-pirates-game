@@ -113,18 +113,19 @@ export function createPlayerView(ctx) {
   function deckAction(wheelOnly=false){
     const d=dock();
     if(!active||mode!=='helm'||xr()||d?.viewSuspended||!canControl()||stations.boarding||
-      (wheelOnly&&stations.side)||!d?.canViewDeck)return false;
+      (wheelOnly&&stations.side&&d?.docking?.mode!=='docked')||!d?.canViewDeck)return false;
     if(!d.viewWalkDeck?.())return false;
     unlock();
     return true;
   }
+  const leaveDockWheel=()=>deckAction(true);
   if(cycle){cycle.onclick=cycleStation;cycle.title='Cycle port, starboard and helm';}
   if(deckButton)deckButton.onclick=()=>deckAction();
   function stationLabels(d,p,sea){
     if(!seaUI)return;
     const hasCannons=!!p.mesh.userData.gunSlots?.length;
     const stationAvailable=stations.boarding||d?.docking?.mode!=='docked'&&hasCannons;
-    const walkAvailable=!!d?.canViewDeck&&!stations.boarding;
+    const walkAvailable=!!d?.canViewDeck&&!stations.boarding&&d?.docking?.mode!=='docked';
     const show=sea&&!xr()&&(stationAvailable||walkAvailable);
     seaUI.hidden=!show;if(!show)return;
     const side=stations.side;
@@ -309,6 +310,7 @@ export function createPlayerView(ctx) {
     if(!desired&&play()&&!d?.viewSuspended)useDistance(d,viewMode(d));
     const next=desired&&play()&&!blocked()&&!d?.viewSuspended&&!d?.posed&&!w?.down;
     active=!!next;
+    d?.viewSetDockHelm?.(active && !xr() && d.docking?.mode==='docked' && viewMode(d)==='helm' ? leaveDockWheel : null);
     if(!active){
       if(seaUI)seaUI.hidden=true;
       if(fade)fade.hidden=true;

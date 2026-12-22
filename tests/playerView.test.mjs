@@ -426,7 +426,7 @@ test('first-person helm offers Walk deck even without cannon stations and does n
   assert.equal(locks,1);
   assert.equal(view.padLeaveHelm(),true);assert.equal(unlocks,1,'locked mouse released on successful dismount');assert.equal(calls,2);
 });
-test('Triangle leaves only the active wheel, not a cannon station, docked ship or a blocked panel',()=>{
+test('Triangle leaves only the active wheel, not a cannon station or a blocked panel',()=>{
   const {ctx,d,key}=shipSetup();let blocked=false,called=0;
   ctx.blocked=()=>blocked;d.canViewDeck=true;d.viewWalkDeck=()=>{called++;return true;};
   const view=createPlayerView(ctx);key('KeyJ');view.begin(.016);key('BracketLeft');
@@ -525,4 +525,20 @@ test('surface-swim view clears the drawn sea after pose, but preserves diving, j
   assert.ok(camera.position.y<1);assert.equal(calls,1);view.restore();
   sea=true;key('KeyJ');view.begin(.016);view.apply();
   assert.ok(camera.position.equals(outside));assert.equal(calls,1);
+});
+
+test('docked first person owns the separate Exit Helm action and keeps the sea overlay hidden',()=>{
+  const {ctx,d,key,doc}=shipSetup();
+  d.docking={mode:'docked'};let onLeave=null,called=0;
+  d.viewSetDockHelm=fn=>{onLeave=fn};
+  Object.defineProperty(d,'canViewDeck',{get:()=>!!onLeave&&!d.deckWalking});
+  d.viewWalkDeck=()=>{d.deckWalking=true;called++;return true;};
+  const view=createPlayerView(ctx),display=()=>{view.begin(.016);view.apply();view.restore();};
+  display();assert.equal(onLeave,null);
+  key('KeyJ');display();assert.equal(typeof onLeave,'function');
+  assert.ok(doc.getElementById('pv-sea').hidden,'no duplicate Walk deck control');
+  assert.equal(view.padLeaveHelm(),true);assert.equal(called,1);
+  display();assert.equal(onLeave,null);
+  assert.equal(view.padLeaveHelm(),false);
+  d.deckWalking=false;display();assert.equal(onLeave(),true);assert.equal(called,2);
 });
