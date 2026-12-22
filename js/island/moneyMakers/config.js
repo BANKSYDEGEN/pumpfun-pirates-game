@@ -8,7 +8,13 @@ export const MM_ON = !(typeof location !== 'undefined' && /[?&]moneymakers=0(&|$
 // ?mmfast=1 (tests / Playwright / QA): every timer x 1/60 (15:00 crab pot = 15 s). Never on by default.
 export const MM_FAST = typeof location !== 'undefined' && /[?&]mmfast=1(&|$)/.test(location.search || '');
 export const DAY_TZ = 'America/Indiana/Indianapolis';
-export const dayKey = (t = Date.now()) => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: DAY_TZ }).format(new Date(t)); } catch { return new Date(t).toISOString().slice(0, 10); } };
+let dayFormatter;
+export const dayKey = (t = Date.now()) => {
+  try {
+    dayFormatter ??= new Intl.DateTimeFormat('en-CA', { timeZone: DAY_TZ });
+    return dayFormatter.format(new Date(t));
+  } catch { return new Date(t).toISOString().slice(0, 10); }
+};
 
 // ---------------- 1. WANTED & BOUNTY BOARDS ----------------
 // Daily PvE contracts: progress from real on-foot enemy kills (event 'pfp-pve-kill' { kind }), 1 claim / contract / day.

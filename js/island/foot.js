@@ -68,6 +68,7 @@ import { gallowsGrade, gallowsSurface } from './gallowsLookout.js';
 import { riverGrade, tidalWeight } from '../ocean.js';
 import { RIVER_FX, riverMouthAt, riverSurfaceY } from './riverWater.js';
 import { GROTTO } from './areas/lagoon.js';
+export { GROTTO };
 import { SUMMIT, summitPath, summitDistance, summitRect, summitWaterAt, basinHeight, inSummit } from './summit.js';
 
 // ---------- layout ----------

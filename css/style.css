@@ -804,7 +804,16 @@ html.pvp-spec #pvp-return, html.pvp-harbor #pvp-return { display: none !importan
 @media (max-height: 420px) and (orientation: landscape) { .title-panel .board { height: calc(var(--lb-row) * 7); } }
 /* [controls] ⌨ buttons + overlay */
 .ctl-btn { left: 98px; font-family: system-ui, sans-serif; font-size: 17px; padding: 0; display: grid; place-items: center; }
-.ctl-card { width: min(560px, 100%); }
+/* Keep the dismissal action reachable after scrolling the full controls list. */
+.ctl-card { width: min(560px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+.ctl-card .ctl-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 0 0 auto; padding-bottom: 6px; }
+.ctl-card .ctl-head h3 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.ctl-card .ctl-head .faq-x { position: static; flex: 0 0 44px; min-width: 44px; min-height: 44px; }
+.ctl-card #ctl-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scroll-padding-block: 8px; }
+@media (max-width: 460px) {
+  .ctl-card #ctl-body .ctl-table { table-layout: fixed; }
+  .ctl-card #ctl-body .ctl-key { min-width: min(92px,100%); max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+}
 .ctl-table { width: 100%; border-collapse: collapse; font-size: 21px; }
 .ctl-table td { padding: 2px 4px; } .ctl-table td:first-child { color: #fff; }
 .ctl-key { min-width: 92px; padding: 3px 10px; border-radius: 10px; border: 1px solid rgba(255,205,119,0.55); background: #161616; color: var(--gold); font: inherit; font-size: 20px; cursor: pointer; transition: background-color 150ms, color 150ms; }

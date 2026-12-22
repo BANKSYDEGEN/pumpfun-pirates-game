@@ -5,10 +5,32 @@ export const ROOF_LIMIT=4;
 // One small immutable map of its authored floor and ceiling protects the
 // particles AND surface film, without shifting those rectangles or town maps.
 export function makeCaveWeatherUniforms(){
-  return {uCaveEnabled:{value:0},uCaveMap:{value:null},uCaveUV:{value:new Matrix3()},uCaveBaseY:{value:0}};
+  return {uCaveEnabled:{value:0},uCaveMap:{value:null},uCaveUV:{value:new Matrix3()},uCaveBaseY:{value:0},
+    uGrottoEnabled:{value:0},uGrottoRoof:{value:new Vector4()},uGrottoBounds:{value:new Vector4()}};
+}
+// Interior volume inset from the actual lagoonArt vault's side walls,
+// back wall and scalloped mouth. Its top is inside the solid crown,
+// not above it, so the exterior rock crown still gathers weather.
+export function grottoWeatherVolume(g,worldToFoot){
+  if(!g||typeof worldToFoot!=='function')return null;
+  const a=worldToFoot(0,0),b=worldToFoot(1,0),c=worldToFoot(0,1);
+  const ux=b[0]-a[0],uz=c[0]-a[0];
+  if(!Number.isFinite(ux)||!Number.isFinite(uz)||Math.abs(ux*ux+uz*uz-1)>1e-4)return null;
+  const xmin=g.x0+.42,xmax=g.x1-.42,zmin=g.z0+.15,zmax=g.z1-.345;
+  if(xmin>=xmax||zmin>=zmax)return null;
+  const fx=(xmin+xmax)*.5-a[0],fz=(zmin+zmax)*.5-a[1];
+  const x=fx*ux+fz*(b[1]-a[1]),z=fx*uz+fz*(c[1]-a[1]);
+  if(![x,z,g.y].every(Number.isFinite))return null;
+  return {x,z,ux,uz,hw:(xmax-xmin)*.5,hd:(zmax-zmin)*.5,y0:g.y-.105,ceil:g.y+6.90};
 }
 export function createCaveWeather(FM,worldToFoot){
   const uniforms=makeCaveWeatherUniforms();
+  const grotto=grottoWeatherVolume(FM?.GROTTO,worldToFoot);
+  if(grotto){
+    const {x,z,ux,uz,hw,hd,y0,ceil}=grotto;
+    uniforms.uGrottoRoof.value.set(x,z,ux,uz);uniforms.uGrottoBounds.value.set(hw,hd,y0,ceil);
+    uniforms.uGrottoEnabled.value=1;
+  }
   if(!FM?.SKULL||!FM.skullWeatherRange||!worldToFoot)return uniforms;
   const {x,y,z}=FM.SKULL,x0=-27,z0=-45,sx=38,sz=51,w=128,h=170;
   const bytes=new Uint8Array(w*h*4),enc=v=>Math.max(0,Math.min(65535,Math.round((v+16)*65535/32)));
@@ -33,8 +55,18 @@ uniform int uCaveEnabled;
 uniform sampler2D uCaveMap;
 uniform mat3 uCaveUV;
 uniform float uCaveBaseY;
+uniform int uGrottoEnabled;
+uniform vec4 uGrottoRoof,uGrottoBounds;
+bool insideGrottoWeather(vec3 p){
+  if(uGrottoEnabled==0||p.y<uGrottoBounds.z||p.y>uGrottoBounds.w)return false;
+  vec2 q=p.xz-uGrottoRoof.xy;
+  if(any(greaterThan(abs(q),vec2(16.0))))return false;
+  return abs(dot(q,uGrottoRoof.zw))<uGrottoBounds.x &&
+    abs(dot(q,vec2(-uGrottoRoof.w,uGrottoRoof.z)))<uGrottoBounds.y;
+}
 float caveUnpack(vec2 v){return dot(floor(v*255.0+.5),vec2(256.0,1.0))*32.0/65535.0-16.0;}
 bool insideCaveWeather(vec3 p){
+  if(insideGrottoWeather(p))return true;
   if(uCaveEnabled==0)return false;
   // The packed map encodes heights only in [-16,+16] about the cave.
   // Almost every harbor fragment is far below it. Reject before the
@@ -92,8 +124,8 @@ export function writeRoofs(uniforms,selection){
  const n=selection?.len||0;
  uniforms.uRoofCount.value=n;
  const cave=selection?.caveWeather;
- for(const k of ['uCaveEnabled','uCaveMap','uCaveUV','uCaveBaseY'])
-   if(uniforms[k]){if(cave?.[k])uniforms[k].value=cave[k].value;else if(k==='uCaveEnabled')uniforms[k].value=0;}
+ for(const k of ['uCaveEnabled','uCaveMap','uCaveUV','uCaveBaseY','uGrottoEnabled','uGrottoRoof','uGrottoBounds'])
+   if(uniforms[k]){if(cave?.[k])uniforms[k].value=cave[k].value;else if(k==='uCaveEnabled'||k==='uGrottoEnabled')uniforms[k].value=0;}
  for(let i=0;i<n;i++){
   const r=selection.rooms[i];uniforms.uRoofFrame.value[i].set(r.x,r.z,r.ux,r.uz);
   uniforms.uRoofBound.value[i].set(r.hw,r.hd,r.y0,r.ceil);

@@ -17,8 +17,9 @@ export function createMMApi({ pvp, game, updateHud, sfx } = {}) {
   let live = null;              // null = not asked yet, true = 053 answered, false = practice mode
   const st = load();
   function load() { let s = null; try { s = JSON.parse(localStorage.getItem(LS) || 'null'); } catch {} s ||= {};
-    s.goods ||= {}; s.timers ||= {}; s.nodes ||= {}; s.day ||= dayKey(); s.prog ||= {}; s.claimed ||= {}; s.horde ||= 0; s.crates ||= 0; s.paid ||= {};
-    if (s.day !== dayKey()) { s.day = dayKey(); s.prog = {}; s.claimed = {}; s.horde = 0; s.crates = 0; s.paid = {}; s.hordeRuns = 0; } return s; }
+    const today = dayKey();
+    s.goods ||= {}; s.timers ||= {}; s.nodes ||= {}; s.day ||= today; s.prog ||= {}; s.claimed ||= {}; s.horde ||= 0; s.crates ||= 0; s.paid ||= {};
+    if (s.day !== today) { s.day = today; s.prog = {}; s.claimed = {}; s.horde = 0; s.crates = 0; s.paid = {}; s.hordeRuns = 0; } return s; }
   function save() { try { localStorage.setItem(LS, JSON.stringify(st)); } catch {} }
   const pv = () => { try { return pvp?.() || null; } catch { return null; } };
   const gold = () => game?.gold | 0;

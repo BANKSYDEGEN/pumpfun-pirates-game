@@ -2639,16 +2639,18 @@ function nearestHarborPrompt(W, dock, foot, spots, hasRod) {
     for (const q of list) {
       if (Number.isFinite(q.scopeFloor)&&Math.abs(W.y-q.scopeFloor)>(q.yReach??1.05))continue;
       if (q.kind==='cannon' && q.yReach!=null && Math.abs(W.y-q.y)>=q.yReach) continue;
-      if (q.used || (!hasRod&&q.src?.id==='lagoon_fish') || q.src?.hidden?.() || (q.src?.id === 'lagoon_grotto' &&
-          Number.isFinite(q.src.yReach) && Math.abs(W.y - q.src.y) > q.src.yReach)) continue;
       const r = q.r || 3, dx = q.x - W.x, dz = q.z - W.z;
       if (Math.abs(dx) >= r || Math.abs(dz) >= r) continue;
+      if (q.used || (!hasRod&&q.src?.id==='lagoon_fish')) continue;
       const distance = Math.hypot(dx, dz);
       const step = q.kind === 'story_step'||q.kind === 'voyage_offer';
-      if (distance < r && (distance < bestDistance || step)) {
-        winner = q;
-        bestDistance = step ? -1 : distance;
-      }
+      if (!(distance < r && (distance < bestDistance || step))) continue;
+      // Hidden callbacks query live quest/mission state. Only run one if
+      // this spot can win; keep the source order, tie and floor rules.
+      if (q.src?.hidden?.() || (q.src?.id === 'lagoon_grotto' &&
+          Number.isFinite(q.src.yReach) && Math.abs(W.y - q.src.y) > q.src.yReach)) continue;
+      winner = q;
+      bestDistance = step ? -1 : distance;
     }
   }
   return winner;

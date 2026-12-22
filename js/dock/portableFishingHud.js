@@ -1,6 +1,10 @@
 // Lightweight portable fishing overlay; the dock's own skill HUD remains intact.
 import {STRIKES, fishKg, fmtKg} from '../island/areas/fishTune.js';
 const RARITY={common:'#c8d5db',uncommon:'#7de29b',rare:'#72b8ff',epic:'#d4a0ff',legendary:'#ffd479'};
+// Reel on contact for timing, but ignore alternate buttons and extra touches.
+export function isPrimaryFishingPress(e) {
+ return e.button===0 && e.isPrimary!==false && !(e.pointerType==='mouse' && e.ctrlKey);
+}
 // Keep the interaction in the input dispatcher; suppress only its duplicate visual caption.
 export function portableFishingPromptVisible(action, frame, phase) {
  return !(action?.tag==='portableFish' && frame && phase!=='idle' && phase!=='equipping');
@@ -37,8 +41,13 @@ export function createPortableFishingHud({press=()=>{},key=()=> 'F'}={}){
   root.innerHTML='<div class="pfh-title"></div><div class="pfh-meter"><div class="pfh-zone"></div><div class="pfh-marker"></div></div><div class="pfh-line"><span class="pfh-progress"></span><span class="pfh-strikes"></span><span class="pfh-time"></span></div><div class="pfh-cue" role="status" aria-live="polite"></div><button type="button" hidden>REEL IN</button><span class="pfh-key"></span>';
   nodes=Object.fromEntries(['title','meter','zone','marker','line','progress','strikes','time','cue','key'].map(k=>[k,root.querySelector('.pfh-'+k)]));
   const btn=nodes.btn=root.querySelector('button');
-  btn.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();press();});
-  btn.addEventListener('click',e=>{e.stopPropagation();if(e.detail===0)press();});
+  btn.addEventListener('pointerdown',e=>{
+   e.preventDefault();e.stopPropagation();
+   if(!btn.hidden&&isPrimaryFishingPress(e))press();
+  });
+  btn.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();});
+  // The pointer has already acted. A keyboard or assistive click still reels.
+  btn.addEventListener('click',e=>{e.stopPropagation();if(!btn.hidden&&e.detail===0)press();});
   document.body.append(root);card=document.createElement('aside');card.id='portable-fish-catch';card.hidden=true;card.setAttribute('role','status');card.innerHTML='<div class="pfc-rarity"></div><img alt=""><div class="pfc-name"></div><div class="pfc-size"></div><small>IN YOUR INVENTORY · SELL AT THE FISH STAND</small>';document.body.append(card);catchNodes={rarity:card.querySelector('.pfc-rarity'),img:card.querySelector('img'),name:card.querySelector('.pfc-name'),size:card.querySelector('.pfc-size')};
  }
  function show(s){

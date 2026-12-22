@@ -78,3 +78,34 @@ test('battery updates its own frame and samples a lighthouse once per active tic
   b.tick(.05);assert.equal(samples,2);assert.equal(b.balls,0);
   b.clear();
 });
+
+test('remote quest visibility and shard storage lookups are skipped without caching live prompts',()=>{
+ const W={x:0,y:1,z:0};
+ let reads=0,hidden=true;
+ const scout={kind:'story_step',x:1,z:0,src:{hidden(){reads++;return hidden;}}};
+ const ordinary={x:.1,z:0};
+ const distant=Array.from({length:240},(_,i)=>({x:10+i,z:15,src:{hidden(){throw Error('out-of-range lookup');}}}));
+ const losing={x:1.5,z:0,src:{hidden(){throw Error('cannot win');}}};
+ assert.equal(select(W,[ordinary],distant.concat(scout,losing)),ordinary);
+ assert.equal(reads,1);
+ hidden=false;
+ assert.equal(select(W,[ordinary],distant.concat(scout,losing)),scout);
+ scout.x=20;
+ assert.equal(select(W,[ordinary],distant.concat(scout,losing)),ordinary);
+ assert.equal(reads,2);
+});
+
+test('shared formatter agrees with native calendar boundaries, including both DST shifts',async()=>{
+ const {dayKey,DAY_TZ}=await import('../js/island/moneyMakers/config.js');
+ const saved=Intl.DateTimeFormat;
+ let constructed=0;
+ Intl.DateTimeFormat=function(...a){constructed++;return new saved(...a);};
+ try{
+   const sample=['2026-03-08T04:59:59.999Z','2026-03-08T05:00:00Z','2026-03-08T07:00:00Z',
+    '2026-11-01T03:59:59.999Z','2026-11-01T04:00:00Z','2026-11-01T06:00:00Z',
+    '2026-12-31T23:59:59.999Z','2027-01-01T05:00:00Z'].map(Date.parse);
+   for(const t of sample)assert.equal(dayKey(t),new saved('en-CA',{timeZone:DAY_TZ}).format(new Date(t)));
+   assert.equal(constructed,1);
+   assert.throws(()=>dayKey(NaN),RangeError);
+ } finally {Intl.DateTimeFormat=saved;}
+});
