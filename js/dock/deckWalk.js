@@ -312,9 +312,9 @@ export function mountDeckSurface(meta,frame,w,seats){
     }
     return null;
   }
-  const crewBlocked=(x,z,px,pz)=>{
+  const crewBlocked=(x,z,px,pz,feet=w()?.body?.y??w()?.y)=>{
     if(!gunners.length||!Number.isFinite(px)||!Number.isFinite(pz))return false;
-    const [a,b]=local(x,z),[pa,pb]=local(px,pz),ref=(w()?.body?.y??w()?.y)-frame.y;
+    const [a,b]=local(x,z),[pa,pb]=local(px,pz),ref=feet-frame.y;
     return Number.isFinite(ref)&&crewStationBlocks(gunners,a,ref/sy,b,pa,pb);
   };
   const blocked=(x,z,px,pz)=>{

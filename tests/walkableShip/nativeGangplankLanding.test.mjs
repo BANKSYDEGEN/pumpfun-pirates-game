@@ -22,16 +22,16 @@ const {createHarborDeckLookup}=await import('../../js/dock/world.js');
 const {parkedPose}=await import('../../js/dock/parkPose.js');
 const {boardReach}=await import('../../js/hullReach.js');
 const {deckSurfaces,mountDeckSurface}=await import('../../js/dock/deckWalk.js');
-const {makeBoarding,planShoreJump,shoreJumpFloor}=await import('../../js/shipAccess.js');
+const {makeBoarding,planShoreJump,shoreJumpContact,shoreBoardPose,rebaseShoreContact}=await import('../../js/shipAccess.js');
 const {createShipSwimHull}=await import('../../js/dock/shipSwimHull.js');
 const dock=readFileSync(new URL('../../js/dock/index.js',import.meta.url),'utf8');
 const mount=new Function('THREE','mountDeckSurface','walker','crewLodOf','docking',
   dock.slice(dock.indexOf('  function accessFrame('),dock.indexOf('  function maintainPlank('))+';return accessFrame;');
-const hooks=new Function('world','get','P','moored','shoreJumpFloor','createShipSwimHull',`let deckWalk=null,onFoot=true,shoreJump=null,ropeSwimGuard=null;
+const hooks=new Function('world','get','P','moored','shoreJumpContact','createShipSwimHull',`let deckWalk=null,onFoot=true,shoreJump=null,ropeSwimGuard=null;
 const walker={get w(){return get().w;},snapCam(){get().snapCam()}};
 const ctx={pvp:()=>null},ADM={},houses=null,shipHull=null;
 `+dock.slice(dock.indexOf('  function shoreContact('),dock.indexOf('  walkWorld.climb=('))+
-';return {world:walkWorld,updateHullContact,arm:j=>shoreJump=j,setDeck:D=>{deckWalk=D;onFoot=!D;}};');
+';return {world:walkWorld,updateHullContact,contact:shoreContactHit,armed:()=>shoreJump,arm:j=>shoreJump=j,setDeck:D=>{deckWalk=D;onFoot=!D;}};');
 
 const layout=await coastLayout(),F=layout.FM, deckAt=createHarborDeckLookup(layout.decks);
 const world={deckAt,ground:(x,z)=>Math.max(deckAt(x,z)??-Infinity,F.H(...layout.harborToFoot(x,z))),
@@ -55,7 +55,7 @@ for(const quality of ['low','high'])for(const skin of ['classic','golden']){
     const D=mount(T,mountDeckSurface,{get w(){return pilot?.w;}},()=>null,{berth:b})(s,false), S=D.surface;
     D.bridge=makeBoarding(D,b,world);assert.ok(D.bridge);
     mesh.updateMatrixWorld(true);
-    const h=hooks(world,()=>pilot,()=>s,D,shoreJumpFloor,createShipSwimHull);
+    const h=hooks(world,()=>pilot,()=>s,D,shoreJumpContact,createShipSwimHull);
     pilot=createWalker({camera:new T.PerspectiveCamera(),canvas:{addEventListener(){}},world:h.world,
       pirate:{object:new T.Group(),update(){}},low:quality==='low'});
     const z=P.z+.26, x=side*(P.rim+.62);
@@ -100,3 +100,73 @@ for(const quality of ['low','high'])for(const skin of ['classic','golden']){
   }finally{disposeShip(mesh);mesh.removeFromParent();}
  });
 }
+
+
+const {waveHeight,stepSeaWeather}=await import('../../js/ocean.js');
+const main=readFileSync(new URL('../../js/main.js',import.meta.url),'utf8');
+const game={t:0};
+const floatShip=new Function('game','waveHeight',
+  main.slice(main.indexOf('const HULL_LIFT ='),main.indexOf('function moveShip('))+';return floatShip;')(game,waveHeight);
+
+for(const quality of ['low','high'])for(const skin of ['classic','golden'])
+test(`${quality} ${skin}: an aged mooring lands on both live planks without moving world feet or camera at handoff`,()=>{
+ const dt=quality==='low'?1/30:1/60;
+ const mesh=compilePreview({hull:6,cannons:8,sails:6},{quality,flagMap,skin:pvpSkin(skin),pvp:true});
+ group.add(mesh);
+ try{for(const [bid,side] of [['B1',1],['B2',-1]]){
+  const berth=layout.berths.find(b=>b.id===bid),P=mesh.userData.walkInfo.boardingBay.plank;
+  const s={...parkedPose({mesh},berth),mesh,alive:true,anchor:true,_safe:true,speed:0,y:0,pitch:0,roll:0};
+  const bob=()=>{game.t+=dt;floatShip(s,dt);mesh.updateMatrixWorld(true);};
+  stepSeaWeather(0,null);game.t=14;
+  for(let i=0;i<60;i++)bob();
+  let pilot;
+  const D=mount(T,mountDeckSurface,{get w(){return pilot?.w;}},()=>null,{berth})(s,false),S=D.surface;
+  const until=game.t+2.4;while(game.t<until)bob();
+  const camera=new T.PerspectiveCamera(),h=hooks(world,()=>pilot,()=>s,D,shoreJumpContact,createShipSwimHull);
+  pilot=createWalker({camera,canvas:{addEventListener(){}},world:h.world,pirate:{object:new T.Group(),update(){}},low:quality==='low'});
+  const W=pilot.w,z=P.z+.18, aim=s.yaw-side*Math.PI/2,dx=Math.sin(aim),dz=Math.cos(aim);
+  const [lx,,lz]=S.global(side*(P.end-.18),0,z);let start;
+  for(let d=.17;d<4.1;d+=.055){
+   const x=lx-dx*d,z=lz-dz*d,y=deckAt(x,z);
+   if(Number.isFinite(y)&&Math.abs((deckAt(x-.28*dx,z-.28*dz)??-99)-y)<.18){start=[x,z];break;}
+  }
+  assert.ok(start);
+  pilot.enter(...start,aim);W.eyeView=true;W.look=Infinity;
+  pilot.onKey({code:'KeyW'},true);
+  const pose=shoreBoardPose(D),plan=planShoreJump(D,W,world,[dx,dz],pose);
+  assert.ok(plan,'real timber is reachable from this dry lane');
+  h.arm({D,seq:W.jumps,plan,pose});
+  pilot.onKey({code:'Space'},true);
+  let n=0;while(n++<90){
+   bob();h.armed().pose=shoreBoardPose(D);h.updateHullContact();pilot.update(dt);
+   if(!W.body.air)break;
+  }
+  pilot.onKey({code:'Space'},false);pilot.onKey({code:'KeyW'},false);
+  assert.ok(plan.entered&&!W.swim&&!W.body.air);
+  const landed=h.contact(W.x,W.z),before=new T.Vector3(W.x,W.y,W.z),oldCam=camera.position.clone();
+  assert.ok(landed&&Math.abs(before.y-landed.y)<.005);
+  const oldGhost=S.global(landed.u,landed.localY,landed.v)[1];
+  assert.ok(Math.abs(oldGhost-before.y)>.10,'test actually distinguishes the old frozen mooring floor');
+  const ray=new T.Raycaster(before.clone().add(new T.Vector3(0,.14,0)),new T.Vector3(0,-1,0),0,.28);
+  const hit=ray.intersectObject(mesh,true).find(q=>q.object.isMesh&&!q.object.userData.outline&&q.object.material?.colorWrite!==false);
+  assert.ok(hit&&Math.abs(hit.point.y-before.y)<.005,'first visible surface is the exact timber');
+  // Near misses cannot use imaginary support or climb up from underneath.
+  const under={body:{y:before.y-.18}}, clear={body:{y:before.y+1}};
+  assert.equal(shoreJumpContact(D,under,before.x,before.z,plan,h.armed().pose),null);
+  const out=D.deckFrame.localToWorld(new T.Vector3(side*(P.end+.22),P.y,z));
+  assert.equal(shoreJumpContact(D,clear,out.x,out.z,{side},h.armed().pose),null);
+  const uncut=D.deckFrame.localToWorld(new T.Vector3(side*(P.rim+.3),P.y,P.z+P.hw+.20));
+  assert.equal(shoreJumpContact(D,clear,uncut.x,uncut.z,{side},h.armed().pose),null);
+  rebaseShoreContact(D,W,landed,camera);h.arm(null);h.setDeck(D);
+  const at=()=>{const [x,z]=S.local(W.x,W.z);return D.deckFrame.localToWorld(new T.Vector3(x,(W.y-D.frame.y)/D.frame.scaleY,z));};
+  const actual=at(),body=new T.Vector3(W.x,W.y,W.z);
+  assert.ok(actual.distanceTo(before)<1e-7,'no visual foot jump when moving into the deck frame');
+  assert.ok(camera.position.clone().add(actual.clone().sub(body)).distanceTo(oldCam)<1e-7,'no eye jump');
+  assert.ok(Math.abs(h.world.ground(W.x,W.z)-W.y)<.005&&W.body.last===W.y,'stable deck keeps real contact after rebase');
+  W.camYaw=aim;pilot.onKey({code:'KeyW'},true);
+  const startLocal=S.local(W.x,W.z)[0];
+  for(let i=0;i<(quality==='low'?5:10);i++){bob();pilot.update(dt);assert.ok(!W.air&&!W.swim);}
+  assert.ok((startLocal-S.local(W.x,W.z)[0])*side>.2,'can keep walking inboard');
+  pilot.onKey({code:'KeyW'},false);
+ }}finally{disposeShip(mesh);mesh.removeFromParent();}
+});

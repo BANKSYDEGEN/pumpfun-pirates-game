@@ -4,7 +4,7 @@ import {createStory} from "./storyMissions.js";
 import { paintStandReach } from './paintStand.js';
 import { parkedPose } from './parkPose.js';
 import {ladderGrab,ladderReach} from '../ladderMotion.js';
-import { makeBoarding,climb,shipRailJump,shoreJumpFloor,planShoreJump,ropeMouthReach,ropeContactHeld,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX } from '../shipAccess.js';
+import { makeBoarding,climb,shipRailJump,shoreJumpContact,shoreBoardPose,rebaseShoreContact,planShoreJump,ropeMouthReach,ropeContactHeld,canJumpOffRopeTop,ROPE_BOTTOM_REACH,ropeExitX } from '../shipAccess.js';
 import { applyShipCrewRoster, crewLodOf, createCrewRoomDisplay } from '../crew.js';
 import { crewGear } from '../crewLoadout.js';
 import { cleanRoster, changeRoster, rosterSeats } from '../shipCrewRoster.js';
@@ -520,10 +520,13 @@ export async function createDock(ctx) {
   function holdMask(D,W){updateHoldWater(ocean?.uniforms,D,W);}
   let ropeSwimGuard=null;
   function shoreContact(x,z){
-    const y=shoreJumpFloor(moored,walker.w,x,z,shoreJump.plan);
-    if(y===null)return null;
+    return shoreContactHit(x,z)?.y??null;
+  }
+  function shoreContactHit(x,z){
+    const hit=shoreJumpContact(moored,walker.w,x,z,shoreJump.plan,shoreJump.pose);
+    if(!hit)return null;
     const dock=world.deckAt(x,z);
-    return Number.isFinite(dock)&&dock>y+.05?null:y;
+    return Number.isFinite(dock)&&dock>hit.y+.05?null:hit;
   }
   const walkWorld=Object.create(world);
   for (const name of ['ground','stand','blocked','water','current','surface','layer','camClamp']) {
@@ -580,15 +583,27 @@ export async function createDock(ctx) {
   };
   walkWorld.blocked=(x,z,px,pz)=>{
     if(shoreJump?.D===moored&&onFoot&&walker.w.body.air&&walker.w.jumps>shoreJump.seq){
-      if(shoreContact(x,z)!==null){
-        if(moored.surface.crewBlocked(x,z,px,pz))return true;
+      const hit=shoreContactHit(x,z);
+      if(hit){
+        const S=moored.surface;
+        if(Number.isFinite(hit.localY)){
+          const [u,,v]=S.global(hit.u,hit.localY,hit.v),pose=shoreJump.pose;
+          // Apply the same hull-frame correction to the capsule approach.
+          const [x0,z0]=S.local(x,z),[px0,pz0]=S.local(px,pz);
+          const [a,,b]=S.global(hit.u+px0-x0,hit.localY,hit.v+pz0-z0);
+          const feet=pose[1]*x+pose[5]*walker.w.body.y+pose[9]*z+pose[13];
+          if(S.crewBlocked(u,v,a,b,S.global(hit.u,feet,hit.v)[1]))return true;
+        }else if(S.crewBlocked(x,z,px,pz))return true;
         shoreJump.plan.entered=true;
         return false;
       }
       // After crossing timber, keep the ship's solid props and internal
       // hatches solid even before the feet settle into deck walking.
       if(shoreJump.plan.entered){
-        const [u,v]=moored.surface.local(x,z),U=moored.mesh.userData.walkInfo;
+        const pose=shoreJump.pose, y=walker.w.body.y;
+        const [u,v]=pose?[pose[0]*x+pose[4]*y+pose[8]*z+pose[12],
+                          pose[2]*x+pose[6]*y+pose[10]*z+pose[14]]:moored.surface.local(x,z);
+        const U=moored.mesh.userData.walkInfo;
         if(v>=U.z0&&v<=U.z1&&Math.abs(u)<=U.half(v))return true;
       }
     }
@@ -2161,9 +2176,10 @@ export async function createDock(ctx) {
         const W=walker.w,b=docking.berth;
         if(W.jumpQ&&!W.air&&!W.body.air&&!W.swim&&!W.ride&&!W.rest&&!W.down&&!W.crouch&&!W.slide&&moored?.surface&&
            !houses?.inHouse&&!shipHull?.inHull&&!anyModalOpen()&&boardReach(W,b,s)&&Number.isFinite(world.deckAt(W.x,W.z))){
-          const plan=planShoreJump(moored,W,world,moveDir(W))||{side:Math.sign(moored.surface.local(W.x,W.z)[0]),entered:false};
-          shoreJump={D:moored,seq:W.jumps,left:1.5,plan};
-        }
+          const pose=shoreBoardPose(moored);
+          const plan=planShoreJump(moored,W,world,moveDir(W),pose)||{side:Math.sign(moored.surface.local(W.x,W.z)[0]),entered:false};
+          shoreJump={D:moored,seq:W.jumps,left:1.5,plan,pose};
+        }else if(shoreJump)shoreJump.pose=shoreBoardPose(shoreJump.D);
         if(shoreJump&&(shoreJump.D!==moored||(shoreJump.left-=dt)<=0||W.swim||W.ride))shoreJump=null;
       }
       if(moored?.bridge&&!walker.w.air&&!walker.w.jumpQ){stepOn(!!walker.w.swim);if(deckWalk)return;}
@@ -2174,10 +2190,12 @@ export async function createDock(ctx) {
       if(shoreJump){
         const W=walker.w,D=shoreJump.D;
         if(shoreJump.plan.entered&&W.jumps>shoreJump.seq&&!W.body.air&&!W.swim){
-          const y=shoreContact(W.x,W.z);
+          const hit=shoreContactHit(W.x,W.z);
+          const y=hit?.y??null;
           if(y!==null&&Math.abs(W.y-y)<.08&&D===moored){
             skinPick.close();canoe?.clearAll?.(s);mm?.cancelDive();showFreeSwim(false);
             crewF?.exit();petF?.exit();pillyF?.exit();viewBoard=null;deckReturn=false;
+            rebaseShoreContact(D,W,hit,camera);
             onFoot=false;deckWalk=D;D.fromHelm=false;D.surface.layer(W.y);
             document.documentElement.classList.add('pfp-ondeck');setActs(null,null);shoreJump=null;return;
           }

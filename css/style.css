@@ -1595,6 +1595,13 @@ html.isle-map-open, html.isle-map-open body, #isle-map { touch-action:auto; }
   html.isle-map-open #soc-panel { top:calc(88px + var(--safe-t,0px)); right:calc(18px + var(--safe-r,0px)); bottom:calc(94px + var(--safe-b,0px)); width:min(188px,42vw); }
   html.isle-map-open #soc-panel .sp-h { padding:10px 8px; font-size:9px; } html.isle-map-open #soc-panel .sp-row { padding:10px 2px; } html.isle-map-open #soc-panel .sp-b button { flex:1 1 44%; font-size:10px; } html.isle-map-open #soc-panel .sp-foot { padding:9px; }
 }
+/* Preserve all four chart controls on 320–380px phone screens. */
+@media (max-width:380px) {
+  #isle-map .im-head { gap:6px; }
+  #isle-map .im-title { flex:1 1 auto; min-width:0; }
+  #isle-map .im-title b { font-size:24px; letter-spacing:1px; white-space:normal; overflow-wrap:anywhere; }
+  #isle-map .im-zoom, #isle-map .im-x { flex:0 0 auto; }
+}
 @media (prefers-reduced-motion:reduce) { #isle-map *, html.isle-map-open #soc-panel * { transition:none !important; } }
 /* Personal building waypoint: native buttons retain touch/Enter/Space behavior. */
 #isle-map button.im-building { width:100%; border:1px solid transparent; background:transparent; text-align:left; cursor:pointer; appearance:none; }
@@ -1718,7 +1725,11 @@ html.isle-map-open #rotate { display: none !important; }
   html.isle-map-open #soc-panel .sp-list { max-height: min(40vh, 360px); flex: 1 1 auto; }
   html.isle-map-open #soc-panel.fold { max-height: none; }
   /* Sit the ☰ buildings tab fully below the ON THIS SERVER drop-down, not half-covered by it. */
-  html.isle-map-open #isle-map .im-building-key { margin-top: 60px; }
+  html.isle-map-open #isle-map .im-building-key {
+    margin-top: 60px;
+    /* Subtract the roster clearance and lower margin from the map row. */
+    max-height: calc(100% - 70px);
+  }
   #isle-map .im-legend-toggle {
     display: flex;
     align-items: center;

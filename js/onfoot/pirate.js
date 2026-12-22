@@ -135,7 +135,10 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
     fig = pirateFigure({ look, low, height: PIRATE_STANDING_HEIGHT, gear: deferredGear ? deferredGear() : gear,
       local, bodyFromGear, worldLitWardrobe, onReady: (p) => {
         scuba?.dispose();scuba=null;scubaFailed=false;costume?.dispose();releaseCabinSeatShirt(v4);
-        v4 = p; hips.visible = false;
+        v4 = p;
+        // Once the real rig is active, Three would still visit the hidden
+        // procedural fallback on every scene matrix walk.
+        hips.visible = false; hips.removeFromParent();
         p.footMotion = makeFootMotion(p);
         sharkPunchPose=local?makeSharkPunchPose(p):null;
         costume = local || bodyFromGear ? makeFootSkin(p) : null;

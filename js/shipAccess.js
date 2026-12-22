@@ -449,7 +449,8 @@ export function dockBoardLanding(D,W){
 
 // The boarding bay defines the cut in the gunwale, but the authored plank
 // sits alongside it and can extend beyond the cutout's z interval.
-function shoreBoardSupport(D,x,z,side=null,passedSill=false){
+function shoreBoardSupport(D,x,z,side=null,passedSill=false,pose=null){
+  if(pose)return liveBoardSupport(D,x,z,side,passedSill,pose);
   const S=D?.surface,F=D?.frame,bay=D?.mesh?.userData?.walkInfo?.boardingBay;
   if(!S||!F||!bay)return null;
   const [u,v]=S.local(x,z);
@@ -464,9 +465,52 @@ function shoreBoardSupport(D,x,z,side=null,passedSill=false){
   return floor?{stage:floor.stage,y:S.global(u,floor.y,v)[1]}:null;
 }
 
+// A shore jumper is in world space until landing. Project onto the same
+// current tilted timber that the ship draws, not its stable walk frame.
+export function shoreBoardPose(D){
+  const body=D?.deckFrame;
+  if(!body||!D.mesh?.userData?.walkInfo?.boardingBay?.plank)return null;
+  body.updateWorldMatrix(true,false);
+  return body.matrixWorld.clone().invert().elements;
+}
+function boardProject(p,x,z,localY){
+  const y=(localY-p[1]*x-p[9]*z-p[13])/p[5];
+  return {y,u:p[0]*x+p[4]*y+p[8]*z+p[12],v:p[2]*x+p[6]*y+p[10]*z+p[14],localY};
+}
+function liveBoardSupport(D,x,z,side,entered,p){
+  const S=D.surface,U=D.mesh.userData.walkInfo,b=U.boardingBay;
+  if(!b||!Number.isFinite(p[5])||p[5]<.25)return null;
+  // Cheap distant rejection before refining the curved main deck's local z.
+  const [u,z0]=S.local(x,z);
+  if(z0<U.z0-2||z0>U.z1+2||Math.abs(u)>(b.plank?.end??U.half(z0))+2)return null;
+  let first=null;
+  const fits=({u,v},type)=>{
+    if(side&&side*u<0&&!entered)return null;
+    if(type==='deck'&&!entered&&(Math.abs(v-b.z)>b.half-.09||Math.abs(u)<Math.max(.45,b.rim-1.75)))return null;
+    return S.deck.layers(u,v).find(q=>q.stage===type);
+  };
+  if(b.plank){
+    const at=boardProject(p,x,z,b.plank.y);
+    if(fits(at,'plank'))first={...at,stage:'plank'};
+  }
+  let height=U.deckY(z0);
+  for(let i=0;i<3;i++)height=U.deckY(boardProject(p,x,z,height).v);
+  const at=boardProject(p,x,z,height),floor=fits(at,'deck');
+  if(floor&&Math.abs(floor.y-height)<.002&&(!first||at.y>first.y))return {...at,stage:'deck'};
+  return first;
+}
+// Keep world position on the exact first contact when switching to the
+// stable deck-local walking frame. The standard per-frame draw transform
+// takes the inverse offset straight back out, including for the camera.
+export function rebaseShoreContact(D,W,hit,camera){
+  if(!Number.isFinite(hit?.localY))return;
+  const [x,y,z]=D.surface.global(hit.u,hit.localY,hit.v);
+  camera.position.x+=x-W.x;camera.position.y+=y-W.y;camera.position.z+=z-W.z;
+  W.x=x;W.y=W.body.y=W.body.last=y;W.z=z;
+}
 // Find a real dry-to-ship lane along the player's input before offering the
 // small running jump assist. No teleport, automatic motion or solid new floor.
-export function planShoreJump(D,W,world,dir){
+export function planShoreJump(D,W,world,dir,pose=null){
   if(!D?.surface||D.atSea||D.visit||!dir||!W||W.swim||W.body?.swim||W.crouch||W.slide||W.body?.climb)return null;
   const [dx,dz]=dir, S=D.surface;
   const [u]=S.local(W.x,W.z), [near]=S.local(W.x+dx,W.z+dz);
@@ -480,7 +524,7 @@ export function planShoreJump(D,W,world,dir){
     if(Number.isFinite(world.deckAt?.(x,z))&&world.blocked?.(x,z))return null;
     const nextDock=world.deckAt?.(x,z);
     if(!Number.isFinite(nextDock)||nextDock<dock-.38)leftDock=true;
-    const hit=shoreBoardSupport(D,x,z,side);
+    const hit=shoreBoardSupport(D,x,z,side,false,pose);
     if(!hit||!leftDock&&hit.y<nextDock+.22)continue;
     // At the first board, allow a little margin for feet, input ramp-up
     // and a slower render frame, while capping the lift to a short leap.
@@ -500,10 +544,13 @@ export function planShoreJump(D,W,world,dir){
 // board layer that will walk the player after impact; don't catch a foot that
 // arrives below the timber. After entering the opening, keep the open main
 // deck solid on diagonal landings and when crossing the plank/deck seam.
-export function shoreJumpFloor(D,W,x,z,jump=null){
+export function shoreJumpContact(D,W,x,z,jump=null,pose=null){
   if(!W||W.swim||W.body?.swim||!Number.isFinite(W.body?.y))return null;
-  const top=shoreBoardSupport(D,x,z,jump?.side,jump?.entered);
-  return top&&W.body.y>=top.y-.06?top.y:null;
+  const top=shoreBoardSupport(D,x,z,jump?.side,jump?.entered,pose);
+  return top&&W.body.y>=top.y-.06?top:null;
+}
+export function shoreJumpFloor(D,W,x,z,jump=null){
+  return shoreJumpContact(D,W,x,z,jump)?.y??null;
 }
 
 export const ROPE_BOTTOM_REACH=.68;

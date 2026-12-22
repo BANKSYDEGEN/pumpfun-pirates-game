@@ -613,8 +613,8 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  line.textContent=tower?tower.mark+' · '+tower.title+' · '+(near?instructions(state.kit,i):tower.side):'Enable the island and sandbar stairs to reach the remaining lights.'
  panel.append(line)
  if(near)for(const [action,t] of lampActions(state.kit,i))button(t,()=>press(action,at,i))
- else if(options.length>1)button('Change tower',()=>{tracked=options[(options.findIndex(x=>x.i===i)+1)%options.length].i;last=''})
- if(!near)button(reading?'Close tower list':'Choose a lighthouse',()=>{reading=!reading;last=''})
+ else if(options.length>1)button('Change tower',()=>{tracked=options[(options.findIndex(x=>x.i===i)+1)%options.length].i;last=''}).dataset.journalFocus='tower-cycle'
+ if(!near)button(reading?'Close tower list':'Choose a lighthouse',()=>{reading=!reading;last=''}).dataset.journalFocus='tower-list'
  if(reading&&!near){
   const where=document.createElement('div')
   where.style.cssText='margin:6px 0 2px;color:#b3e3e2;font-size:13px'
@@ -624,8 +624,8 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
    const candidate=options.find(q=>q.i===idx)
    const label=b.mark+'  '+b.title+' · '+b.side
    if(candidate){
-    button(label,()=>{tracked=idx;reading=false;last=''})
-    const chosen=panel.children[panel.children.length-1]
+    const chosen=button(label,()=>{tracked=idx;reading=false;last=''})
+    chosen.dataset.journalFocus='tower:'+b.id
     chosen.style.width='100%';chosen.style.textAlign='left'
     chosen.setAttribute('aria-pressed',String(i===idx))
     if(i===idx)chosen.style.borderColor='#ffc67b'
@@ -696,8 +696,11 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  }
  if(puzzleTarget)focusJournalControl(puzzleTarget)
  else if(priorJournal&&document.activeElement===document.body){
-  const target=priorJournal==='notes'&&panel.querySelector('[data-journal-focus=notes]')||top
-  focusJournalControl(target)
+  const controls=[...panel.querySelectorAll('[data-journal-focus]')]
+  const same=controls.find(el=>el.dataset.journalFocus===priorJournal&&!el.disabled)
+  // A chosen route closes the list; return to its opener, never another route.
+  const list=priorJournal.startsWith('tower:')&&controls.find(el=>el.dataset.journalFocus==='tower-list')
+  focusJournalControl(same||list||top)
  }
  }
  function tick(dt){
