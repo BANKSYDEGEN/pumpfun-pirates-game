@@ -51,6 +51,14 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
    filmFocus={replay,watch,owner};return true
   }
  }):null
+ // These local journal choices use their original action handlers, but use
+ // the same gamepad focus layer as the other journal-driven puzzles.
+ function localPadChoices(){
+  if(!missionAccepted(state))return false
+  const id=route[state.at][0]
+  return id==='brew'||id==='wages'||(id==='delivery'&&state.practice)||(id==='refit'&&!state.orderRead)
+ }
+ const padPuzzle=()=>localPadChoices()||dockPuzzle(state)
  function closePuzzle(){puzzlePad=puzzleFocus=false;panel.setAttribute('data-puzzle-pad','0');last=''}
  function account(){
  const next=chapterKey(scope())
@@ -684,12 +692,12 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  let firstChoice=null,priorButton=null
  if(near)for(const [a,t] of controls(state)){
   const b=button(t,()=>press(a,at,i,step,puzzle,stamp))
-  if(puzzle){b.setAttribute('data-puzzle-action',a);firstChoice??=b;if(a===priorChoice)priorButton=b}
+  if(puzzle||localPadChoices()){b.setAttribute('data-puzzle-action',a);firstChoice??=b;if(a===priorChoice)priorButton=b}
  }
  if(puzzleFocus&&firstChoice){puzzleFocus=false;firstChoice.setAttribute('data-ok','yes');puzzleTarget=firstChoice}
  else if(priorChoice)puzzleTarget=priorButton||firstChoice
  if(puzzlePad){
-  const exit=button('Close puzzle controls',closePuzzle);exit.setAttribute('data-ok','no');exit.dataset.journalFocus='puzzle-close'
+  const exit=button(id==='brew'?'Close cask controls':localPadChoices()?'Close mission controls':'Close puzzle controls',closePuzzle);exit.setAttribute('data-ok','no');exit.dataset.journalFocus='puzzle-close'
  }
  const notes=button(book?'Close notes':state.map?'Chart':'Notes',()=>{book=!book;last=''})
  notes.dataset.journalFocus='notes';notes.setAttribute('aria-expanded',String(book))
@@ -732,7 +740,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
   if(top)panel.style.setProperty('--voyage-top',top)
   else panel.style.removeProperty('--voyage-top')
  }
- if(puzzlePad&&(!near||blocked()||!dockPuzzle(state)))closePuzzle()
+ if(puzzlePad&&(!near||blocked()||!padPuzzle()))closePuzzle()
  if(!missionAccepted(state)&&!casePending(state)&&id!=='end'){
   const o=offerAt(loc);available=o;destination=null
   offerNear=!!(o?.near&&!blocked());if(!offerNear&&offerOpen)dismissOffer()
@@ -787,7 +795,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  const unsubscribe=receiveVoyage((action,extra)=>{if(typeof action==='string'&&!/^(accept$|shirt-|case-|tow-|lead-|last-)/.test(action))emit(action,extra)},()=>chapterKey(scope()))
  function dispose(){clearSignal();stopped=true;unsubscribe();films?.dispose();cast?.clear();panel.remove();destination=null;available=null;offerNear=false;const q=world.footInteract.indexOf(offerQ);if(q>=0)world.footInteract.splice(q,1)}
  return {tick,dispose,active:()=>live()&&(missionAccepted(state)||casePending(state)||offerNear),showing:()=>!!films?.guard(),
-  padTracker:()=>{if(offerNear){openOffer(state.at,owner);return}if(dockPuzzle(state)&&locate().near&&!blocked()){collapsed=false;puzzlePad=puzzleFocus=true;last='';return}if(!missionAccepted(state)&&!casePending(state))return;collapsed=false;book=!book;last='';panel.querySelector('button')?.focus()},
+  padTracker:()=>{if(offerNear){openOffer(state.at,owner);return}if(padPuzzle()&&locate().near&&!blocked()){collapsed=false;puzzlePad=puzzleFocus=true;last='';return}if(!missionAccepted(state)&&!casePending(state))return;collapsed=false;book=!book;last='';panel.querySelector('button')?.focus()},
   talk:()=>openOffer(state.at,owner),dismissOffer:()=>dismissOffer(true),get offerOpen(){return offerOpen&&offerNear},
   get cardOpen(){return films?.guard()||false},get mission(){return missionAccepted(state)?route[state.at][0]:null},
   suspend:()=>{clearSignal();closePuzzle();films?.finish();cast?.clear();offerNear=false;dismissOffer();available=null;destination=null},target:()=>live()?destination:null,

@@ -3,7 +3,7 @@
 // prism shaders, star glints, masthead brilliant and sparkle trail.
 import { shellX } from '../../../js/hullDetails.js';
 import * as THREE from 'three';
-import { wind } from '../../../js/ships.js';
+import { wind, inheritFlatShipMaterial } from '../../../js/ships.js';
 import { toon, outlineFor, outlineMat } from '../../../js/toon.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { liftRig, signatureWake, sealGeometry } from './pvpKit.js';
@@ -145,7 +145,7 @@ const mats = () => MAT.shell ? MAT : Object.assign(MAT, {
   edges: new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95 }),
 });
 
-const _fx = new Map();
+const _fx = new WeakMap();
 // (material) => material: gem-colours every base material + adds the shine. Never touches the water lid.
 export function diamondMaterialFx(m) {
   if (!m || m.colorWrite === false) return m;
@@ -163,6 +163,7 @@ export function diamondMaterialFx(m) {
   } else if (m.isMeshBasicMaterial) { // lanterns / glows: cold white-blue
     n = m.clone(); n.color.set(0xbff0ff).multiplyScalar(1.3);
   } else if (m.isLineBasicMaterial) { n = m.clone(); n.color.set(0x8fc8ff); } // rigging: silver-blue
+  if (n !== m) inheritFlatShipMaterial(m, n);
   _fx.set(m, n); return n;
 }
 

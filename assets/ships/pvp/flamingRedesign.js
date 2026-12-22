@@ -1,6 +1,7 @@
 // Flaming uses the fitted rails of the detailed hull or the horned fallback
 // hull. Both feed the same two fire draws and the existing ship wake.
 import { fireGeometry, attachFire } from './flameFlow.js';
+import { inheritFlatShipMaterial } from '../../../js/ships.js';
 import { THREE, toon, outlineFor, place, merge, loftHull, injectShine, fxOf, hash, wind, liftRig, signatureWake, sealGeometry } from './pvpKit.js';
 
 export const FLAMING_KILLS = 200; // [prestige] BANKSY (was 2500); tier lives in config.js 'flaming'; mirrored here for the harness skin only
@@ -46,7 +47,7 @@ const SAIL = `#ifdef USE_MAP
   vec3 fc = mix(vec3(1.0, 0.045, 0.004), vec3(1.22, 0.52, 0.034), fire * fire);
   totalEmissiveRadiance = fc * fire * (0.94 + 0.06 * sin(uKT * 10.0 + u.x * 30.0)) + vec3(1.0, 0.28, 0.03) * rim; }
 #endif`;
-const _fx = new Map();
+const _fx = new WeakMap();
 export function flamingRedesignMaterialFx(m) {
   if (!m?.isMeshToonMaterial || m.userData.fzDone) return m;
   if (_fx.has(m)) return _fx.get(m);
@@ -56,6 +57,7 @@ export function flamingRedesignMaterialFx(m) {
   else if (m.userData.art || m.userData.kitRole) { // [Timothy v2 fix] new hull: charred black, only the cracks glow (no orange heat wash / rim that read as bronze)
     n.color.multiplyScalar(0.21).lerp(new THREE.Color(0x100a0a), 0.44); if (n.emissive) n.emissive.set(0); objSpace(n, 'fz-charA', LAVA('1.22', '0.04', '0.06')); }
   else { n.color.multiplyScalar(0.22).lerp(new THREE.Color(0x1a0d0a), 0.5); if (n.emissive) n.emissive.set(0); objSpace(n, 'fz-char', LAVA('0.9')); }
+  inheritFlatShipMaterial(m, n);
   n.userData.fzDone = true; _fx.set(m, n); return n;
 }
 

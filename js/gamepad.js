@@ -441,6 +441,11 @@ export function initGamepad(opts = {}) {
         activate(root.querySelector('.av-cta [data-cancel]'));
         setRing(document.activeElement);
       }
+      else if(root.matches('#first-voyage-journal[data-puzzle-pad="1"]')){
+        // Short journals can put the close button below the viewport.
+        // Back exits only the active controls, without a spatial hit test.
+        root.querySelector('[data-journal-focus="puzzle-close"]')?.click();
+      }
       else if(root.id==='mm-modal'&&root.querySelector('.rc-shop')){
         // Rum review uses Escape to edit the order, not dismiss the whole shop.
         // Scope Back to the active counter and skip the generic delayed close fallback.

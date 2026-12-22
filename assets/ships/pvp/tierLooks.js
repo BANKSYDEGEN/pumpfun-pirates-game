@@ -22,7 +22,7 @@
 //
 import { shellX } from '../../../js/hullDetails.js';
 import * as THREE from 'three';
-import { wind } from '../../../js/ships.js';
+import { wind, inheritFlatShipMaterial } from '../../../js/ships.js';
 import { toon, outlineFor, outlineMat } from '../../../js/toon.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -165,7 +165,7 @@ const LOOK = {
         + vec3(1.0, 0.84, 0.58) * sw * (0.09 + fres * 0.13);` },
 };
 function makeFx(id) {
-  const L = LOOK[id], cache = new Map();
+  const L = LOOK[id], cache = new WeakMap();
   return (m) => {
     if (!m || m.colorWrite === false) return m; // never the depth-only water lid
     if (cache.has(m)) return cache.get(m);
@@ -184,6 +184,7 @@ function makeFx(id) {
       addLook(n, m, isSail ? L.sail : art ? L.hull.replace(/totalEmissiveRadiance \+=([^;]*);/g, `totalEmissiveRadiance += ${ak.toFixed(2)} * ($1);`) : L.hull, id + (isSail ? 's' : art ? 'ha' : 'h'));
       if (id === 'storm') n.userData.tlStorm = true;
     } else if (m.isMeshBasicMaterial) { n = m.clone(); if (m.userData.art && L.artGlow != null) n.color.set(L.artGlow); else n.color.set(L.glow).multiplyScalar(1.8); } // [Timothy v2 fix] STORM v2 windows/lanterns: electric blue, not white
+    if (n !== m) inheritFlatShipMaterial(m, n);
     cache.set(m, n); return n;
   };
 }
