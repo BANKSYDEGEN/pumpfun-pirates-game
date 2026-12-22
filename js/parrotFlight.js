@@ -256,6 +256,12 @@ function trailGoal(b,me,ownerSpeed,dt,yaw,camera) {
     me.y+2.72+.16*run+.15*Math.sin(b.t*2.6+b.phase),
     (z0+p1[1])*.5-Math.sin(b.trailYaw)*side);
 }
+// Suppress only the owner's live ship/foot duplicates; shop previews bypass
+// this state and a remote pirate's ship is never marked by the local dock.
+export function isParrotStowed(root){
+  for(let o=root;o;o=o.parent)if(o.userData?.parrotStowed)return true;
+  return false;
+}
 export function updateFlyingParrot(p, dt, camera = null, preview = false) {
   const b = p._flight; if (!b) return;
   if (typeof document !== 'undefined' && !preview) {
@@ -263,7 +269,7 @@ export function updateFlyingParrot(p, dt, camera = null, preview = false) {
     // The ship's authored cage still owns the perched model. Neither companion
     // flies through the hull or a walk-in house; exiting restarts its launch.
     const cls = document.documentElement?.classList;
-    if (cls?.contains('pfp-inhull') || cls?.contains('pfp-inhouse')) {
+    if (isParrotStowed(p.root) || cls?.contains('pfp-inhull') || cls?.contains('pfp-inhouse')) {
       b.bird.visible = false; b.initialized = false; return;
     }
   }

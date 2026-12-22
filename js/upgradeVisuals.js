@@ -280,11 +280,21 @@ function sailPair(geo, front, back, furl = true) { const g = new THREE.Group(); 
 function muzzle(Ly, side, p, order, boardingOpening=false) { const m = new THREE.Object3D(); m.position.set(...p); m.userData.upgMuzzle = side; m.userData.order = order; if(boardingOpening)m.userData.boardingOpening=true; Ly.group.add(m); }
 
 // [Raul] v2 hull deck layout helpers (kept next to the parts they place, so the crew walk-lane obstacles match them)
-function lockerAt(A, sx) {
-  // Two short banks outside the lower stair rails on the wider hulls.
-  const x = 2.68;
-  if (A.shape.halfW(0.37) * 0.9 < x + 0.52) return null;
-  return { x: sx * x, z: A.zB + 0.42, y: A.deckAt(0.37) };
+function lockerAt(A, ship, sx) {
+  const U=ship.userData,r=U.captainRoute,w=U.walkInfo;
+  // The old 2.68 m banks were planted right in the widened stair landing.
+  // Store the same covered racks ahead of the flight, or leave them stowed
+  // below deck on hulls whose gun row leaves no safe outside pocket.
+  if(A.shape.halfW(.37)*.9<3.2)return null;
+  const from=r.lower.fromZ+1.50,to=w.z1-.73;
+  const guns=U.gunSlots.filter(g=>g.sx===sx), clearance=.60;
+  for(let z=from;z<=to;z+=.19){
+    if(!clearBoarding(A,z,.80)||guns.some(g=>Math.abs(g.z-z)<g.r+clearance))continue;
+    const x=w.half(z)-.59;
+    if(x<2.31||w.base.some(q=>q&&z+.59>q[2]&&z-.59<q[3]&&sx*x+.67>q[0]&&sx*x-.67<q[1]))continue;
+    return {x:sx*x,z,y:w.deckY(z)};
+  }
+  return null;
 }
 // shot rack / linstock spot for gun i: on its gunner's line, half way to the next gun (the last gun: half way back); null = no room
 function rackAt(A, ship, i, sx) { const G = ship?.userData?.gunSlots?.filter(g => g.sx === sx); if (!G?.length) return null;
@@ -310,7 +320,7 @@ function mortarAt(A, ship) { const S = ship?.userData?.gunSlots || [], s0 = 1.15
 function rackBlocked(A, cx, z) {
   if (Math.abs(cx) < 0.87 && z < A.masts[0].z) return true;
   if (A.zB == null) return false; // the castle ladders (x 0.6..1.2 off centre) + the shot lockers next to them
-  return Math.abs(cx) - 0.3 < 2.25 && z - 0.3 < A.zB + A.runB; }
+  return z>=A.zB-.27&&z<A.zB+A.runB+.34&&Math.abs(cx)>.51; }
 // main-deck boxes [x0, x1, z0, z1] of this build's upgrade parts (body space): the deck walkers keep clear of them
 function deckObstacles(A, lv, ship, crewReserve) {
   const out = [], C = TRAITS.cannons[lv.cannons || 0], R = TRAITS.reload[lv.reload || 0];
@@ -321,7 +331,9 @@ function deckObstacles(A, lv, ship, crewReserve) {
   if (C.swivels) A.midT.forEach(t => { if(!clearBoarding(A,A.zAt(t),.45))return; const w = A.shape.halfW(t) * 0.92, z = A.zAt(t); for (const sx of [1, -1]) out.push([sx * w - 0.4, sx * w + 0.4, z - 0.4, z + 0.4]); }); // rail swivels
   if (R.racks) A.gunT.forEach((t, i) => { for (const sx of [1, -1]) { const P = rackAt(A, ship, i, sx); if (!P) continue;
     if (i % 2 === 0) sq(P.x, P.z, 0.36); if (R.linstocks && !LO && i % 2 === 1) sq(P.x, P.z, 0.2); } });
-  if (R.lockers && lockerAt(A, 1)) for (const sx of [1, -1]) { const { x, z } = lockerAt(A, sx); out.push([x - 0.5, x + 0.5, z - 0.3, z + 0.3]); }
+  if (R.lockers) for (const sx of [1,-1]) { const locker=lockerAt(A,ship,sx);
+    if(locker){const {x,z}=locker;out.push([x-.5,x+.5,z-.3,z+.3]);}
+  }
   return out;
 }
 
@@ -818,8 +830,9 @@ const PARTS = {
         }
       }
     }
-    if (T.lockers && lockerAt(A,1)) for (const sx of [1,-1]) {
-      const {x,z,y}=lockerAt(A,sx);
+    if (T.lockers) for (const sx of [1,-1]) {
+      const locker=lockerAt(A,ship,sx);if(!locker)continue;
+      const {x,z,y}=locker;
       Ly.add(M.oak,box(0.88,0.456,0.53,0.026),[x,y+0.228,z]);
       Ly.add(M.plank,batten,[x,y+0.47,z],[0,0,0],[0.92,0.064,0.56]);
       for(const dx of [-0.356,0.356])

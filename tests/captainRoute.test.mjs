@@ -33,8 +33,8 @@ function checkStairs(f, radius, path, start) {
   assert.ok(f.width / 2 - 0.097 >= radius, 'clear the stair stringers');
   near(f.y + f.count * f.riser, f.top);
   near(f.fromZ - f.count * f.tread, f.toZ);
-  assert.deepEqual(path[start], { x: f.x, y: f.y, z: f.fromZ });
-  assert.deepEqual(path[start + 1], { x: f.x, y: f.top, z: f.toZ });
+  assert.deepEqual(path[start], { x: f.walkX??f.x, y: f.y, z: f.fromZ });
+  assert.deepEqual(path[start + 1], { x: f.walkX??f.x, y: f.top, z: f.toZ });
 }
 
 function checkCaptain(p, boss) {
@@ -62,10 +62,11 @@ function checkCaptain(p, boss) {
   assert.equal(!!upper, p.upperRise > 0);
   if (upper) {
     checkStairs(upper, radius, path, exit + 4);
-    near(upper.x, lower.x);
+    near(upper.width,r.upperWidth);near(upper.x,0);
+    assert.ok(lower.x > upper.x-upper.width/2+radius && lower.x < upper.x+upper.width/2-radius,'shared clear lower landing');
     near(upper.y, lower.top);
     assert.ok(lower.toZ - upper.fromZ > 2 * radius, 'level landing between flights');
-    assert.ok(upper.x + upper.width / 2 < r.upperWidth / 2);
+    near(upper.x + upper.width / 2,r.upperWidth / 2);
   }
 
   const last = upper || lower, cross = path.at(-2), scale = boss ? 1.6 : 1.35;
@@ -73,7 +74,7 @@ function checkCaptain(p, boss) {
   near(helm.y, last.top);
   assert.ok(helm.x < 0 && helm.z < last.toZ);
   assert.deepEqual(path.at(-1), stand);
-  assert.deepEqual(cross, { x: last.x, y: helm.y, z: stand.z });
+  assert.deepEqual(cross, { x: last.walkX??last.x, y: helm.y, z: stand.z });
   assert.ok(stand.z - r.sternZ > radius + 0.07, 'clear stern rail posts');
   near(stand.x, helm.x);
   near(stand.y, helm.y);

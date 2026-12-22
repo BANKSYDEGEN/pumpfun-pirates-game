@@ -21,6 +21,12 @@ export const PAD = {
 export const padOn = (search = '') => !/[?&]pad=0(&|$)/.test(String(search));
 // standard mapping (https://w3c.github.io/gamepad/#remapping)
 export const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15, HOME: 16, TOUCHPAD: 17 };
+export function manualLadderDpad(mode,buttons,canUse){
+  if(mode!=='foot'||!(buttons[BTN.UP]||buttons[BTN.DOWN]))return null;
+  const dir=+(!!buttons[BTN.UP])-(!!buttons[BTN.DOWN]);
+  return canUse?.(dir)?dir:null;
+}
+
 
 // ---------- consoles ----------
 // Xbox Edge: '... (Windows NT 10.0; Win64; x64; Xbox; Xbox Series X) ... Edg/...'. PS5: 'Mozilla/5.0 (PlayStation; PlayStation 5/10.20) AppleWebKit/...'
@@ -72,8 +78,11 @@ export const MAP = {
 export function padAction(mode, button, snapshot = {}, ctx = {}) {
   if (mode === 'sea' || mode === 'foot') {
     if(mode==='foot'&&button===BTN.RT&&ctx.sharkPunch)return 'sharkPunch';
-    // R3 is the contextual fishing action near water; A hooks/reels an active cast.
-    if ((button===BTN.R3&&ctx.fishing)||(button===BTN.A&&ctx.fishingActive)) return 'fish';
+    // Fishing owns only Square / Xbox X, including while a line is active. Cross/A
+    // remains jump, and a directional jump at the outer rail beats prompts.
+    if (mode==='foot'&&(ctx.deckMotion||ctx.overboard)&&button===BTN.A) return 'jump';
+    if (mode==='foot'&&ctx.deckMotion&&!ctx.riding&&button===BTN.Y&&ctx.prompt?.[0]) return 'promptA';
+    if (button===BTN.X&&(ctx.fishing||ctx.fishingActive)) return 'fish';
     if (button === BTN.TOUCHPAD) return snapshot.hasTouchpad ? 'map' : null;
     if (button === BTN.START) return snapshot.hasTouchpad ? 'pause' : 'map|pause';
     // On pads using Start for the map, View/Create keeps settings reachable in Harbor.
@@ -85,7 +94,7 @@ export function padAction(mode, button, snapshot = {}, ctx = {}) {
 export const MAP_HELP = {
   sea: [['LEFT STICK', 'steer · push up / down = more / less sail'], ['RIGHT STICK', 'look around (R3 = reset camera)'], ['RT / RB', 'fire starboard (right)'], ['LT / LB', 'fire port (left)'],
     ['A', 'ANCHOR & HULL at sea (drops anchor, slows, enters the hull from any speed) · enter hull (moored / anchored) · dock (near a berth)'], ['X', 'drop / weigh anchor (stay at the helm) · SET SAIL when moored'], ['Y', 'First-person wheel: walk deck · otherwise ANCHOR & CANOE at sea (drops anchor, slows, launches the canoe from any speed) · go ashore (port berth) · take canoe to shore (anchored at sea) · 3rd prompt (change skin…)'], ['B', 'inventory (harbor)'], ['D-PAD', '▲▼ sails · ◀▶ steer'], ['L3', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
-  foot: [['LEFT STICK', 'walk (push all the way = sprint, or hold L3)'], ['RIGHT STICK', 'look / aim'], ['A', 'the prompt (shop, door, fountain, dig, fish…) · else jump'], ['X', 'change weapon (Unarmed → Musket → Sword) · 2nd prompt when one is up (not on the zipline)'], ['Y', 'leave hull (at cabin door) · TURN BACK on the zipline · 3rd prompt'], ['LB', 'quest log / hint (while a quest is on, outside battle areas)'], ['D-PAD ◀', 'change weapon (always)'], ['D-PAD ▶', '2nd prompt (same as X)'],
+  foot: [['LEFT STICK', 'walk (push all the way = sprint, or hold L3)'], ['RIGHT STICK', 'look / aim'], ['A', 'jump on deck; stick + jump at the outer rail · ashore: use prompt or jump'], ['X', 'fish when available · else 2nd prompt / change weapon (Unarmed → Musket → Sword)'], ['Y', 'use deck prompt (helm, spyglass) · leave cabin · turn back on zipline'], ['LB', 'quest log / hint (while a quest is on, outside battle areas)'], ['D-PAD ◀', 'change weapon (always)'], ['D-PAD ▶', '2nd prompt (same as X)'],
     ['RT', 'swing sword / fire musket'], ['LT', 'aim down the sights (musket range)'], ['R3', 'crouch / stand · slide while sprinting'], ['RB', 'swap shoulder with musket · otherwise recenter camera'], ['LB', 'team FFA / RED / BLUE (in an area)'], ['B / D-PAD ▼', 'inventory'], ['D-PAD ▲', 'quick chat'], ['VIEW', 'squad invite (when pending) · otherwise settings without touchpad / Battle Royale menu with touchpad'], ['TOUCHPAD', 'island map (PlayStation with touchpad click)'], ['MENU', 'island map without touchpad · otherwise settings'], ['GUIDE', 'hide / show HUD']],
   ui: [['D-PAD / LEFT STICK', 'move'], ['A', 'select / press'], ['B / MENU', 'back / close (every menu)'], ['LB / RB', 'switch tabs'], ['RIGHT STICK', 'scroll'], ['◀ ▶ on a slider', 'change it']],
   map: [['LEFT STICK', 'pan the island map'], ['RIGHT STICK / LT·RT', 'zoom out / in'], ['LB / RB', 'zoom out / in (tap)'], ['A', 'recentre (fit whole island)'], ['D-PAD ↑ / ↓', 'choose a charted landmark'], ['X', 'pin / clear the selected landmark'], ['B', 'close map']],
@@ -301,7 +310,7 @@ export function initGamepad(opts = {}) {
     if(padHooks.dock?.noclipActive?.())return 'noclip';
     return padHooks.dock?.onFoot?.() ? 'foot' : 'sea';
   }
-  function context() { const D = padHooks.dock; return { sharkPunch:!!D?.sharkPunch?.(),fishing:!!D?.fishing?.(),fishingActive:!!D?.fishingActive?.(),prompt: D?.prompts?.() || [false, false], area: !!D?.zone?.(), armed: !!D?.armed?.(), tps: !!D?.tps?.()?.on, harbor: !!D?.on?.(), invites: !!D?.hasInvites?.(), canEnterHull: !!D?.canEnterHull?.(), canGoAshore: !!D?.canGoAshore?.(), canLeaveHullDoor: !!D?.canLeaveHullDoor?.(), riding: !!D?.riding?.(), canCrouch: !!D?.canCrouch?.(), quests: !!D?.quests?.() }; }
+  function context() { const D = padHooks.dock; return { deckMotion:!!D?.deckMotion?.(),overboard:!!D?.overboard?.(),sharkPunch:!!D?.sharkPunch?.(),fishing:!!D?.fishing?.(),fishingActive:!!D?.fishingActive?.(),prompt: D?.prompts?.() || [false, false], area: !!D?.zone?.(), armed: !!D?.armed?.(), tps: !!D?.tps?.()?.on, harbor: !!D?.on?.(), invites: !!D?.hasInvites?.(), canEnterHull: !!D?.canEnterHull?.(), canGoAshore: !!D?.canGoAshore?.(), canLeaveHullDoor: !!D?.canLeaveHullDoor?.(), riding: !!D?.riding?.(), canCrouch: !!D?.canCrouch?.(), quests: !!D?.quests?.() }; }
 
   function doAction(a, down, m) {
     const hold = a.startsWith('+'), n = hold ? a.slice(1) : a, D = padHooks.dock;
@@ -424,8 +433,10 @@ export function initGamepad(opts = {}) {
     if (gameplay && opts.onActivity) stickActivity(s, now);
     const chord = gameplay && s.b[BTN.L3] && s.b[BTN.R3];
     if (chord && !(p.b[BTN.L3] && p.b[BTN.R3])) opts.toggleView?.();
+    const verticalDpad=manualLadderDpad(m,s.b,padHooks.dock?.manualLadderPad),onLadderPad=verticalDpad!==null;
     for (let i = 0; i < Math.max(18, s.b.length); i++) {
       if (chord && (i === BTN.R3 || i === BTN.L3)) continue;
+      if (onLadderPad&&(i===BTN.UP||i===BTN.DOWN))continue;
       const a = padAction(m, +i, s, ctx); if (!a) continue;
       if (s.b[i] && !p.b[i]) { const r = resolve(a, ctx); if (r) {
         if (gameplay) opts.onActivity?.();
@@ -442,7 +453,7 @@ export function initGamepad(opts = {}) {
       if (rep('sail-dn', s.ly > 0.7, now)) tap(keyFor('sailDown', opts.binds), true);
       if ((s.rx || s.ry) && !opts.viewLook?.(curve(s.rx)*PAD.orbit[0]*dt, curve(s.ry)*PAD.orbit[1]*dt)) orbit(curve(s.rx) * PAD.orbit[0] * dt, curve(s.ry) * PAD.orbit[1] * dt);
     } else if (m === 'foot') {
-      let mx = s.lx, my = s.ly; const mg = Math.hypot(mx, my); if (sprint && mg > 0.2) { mx /= mg; my /= mg; }
+      let mx=onLadderPad?0:s.lx,my=onLadderPad?-verticalDpad:s.ly;const mg=Math.hypot(mx,my); if (sprint && mg > 0.2) { mx /= mg; my /= mg; }
       D?.move?.(mx, my, mg > 0);
       if ((s.rx || s.ry) && !opts.viewLook?.(curve(s.rx)*PAD.look[0]*dt, curve(s.ry)*PAD.look[1]*dt)) D?.look?.(curve(s.rx), curve(s.ry), dt);
     } else if (m === 'spec') {

@@ -36,7 +36,10 @@ export function quartersPlan(r){
   return {w,l,z,floor,end,head:z+head,bedX:w-.02-width/2,inside:w-.02-width,
     chestZ:z+foot+Math.max(.08,Math.min(.35,(l-foot)/2)),front,deskZ,
     seat:Math.min(front+.136,-.815),closetX:-w+.43,closetZ:end-.45,
-    hatch,low:floor-2.38};
+    hatch,low:floor-2.38,
+    // Crew greet the captain from the stern window, facing into the room.
+    crew:{x:.04,y:floor,z:z+.62,yaw:.15},
+    hold:{x:0,near:hatch-.91,mouth:hatch+.01,foot:hatch-.76,chest:hatch-1.64}};
 }
 export function fitOut({box,add,lite},room,door){
   const p=quartersPlan({room,door}),x=p.closetX,z=p.l-.45;
@@ -111,7 +114,17 @@ export function fitOut({box,add,lite},room,door){
       for(const y of [.08,.61])box('iron',s*.89,low+y,h+t*1.67,.66,.048,.735);
     }
   }
-  for(let i=1;i<=7;i++)box('teak',0,-i*.31,h+.47,.9,.065,.095);
+  for(let i=1;i<=7;i++)box('teak',0,-i*.31,h+.47,.9,.08,.11);
+  // Visible lower-hold cargo chest: the same real storage is opened here.
+  const chest=p.hold.chest-p.z;
+  box('ebony',0,low+.23,chest,.93,.46,.46);
+  box('teak',0,low+.34,chest,.95,.22,.48);
+  box('walnut',0,low+.465,chest,.96,.10,.50);
+  for(const x of [-.29,.29]){
+    box('iron',x,low+.51,chest,.088,.024,.51);
+    box('iron',x,low+.26,chest+.241,.082,.43,.026);
+  }
+  box('brass',0,low+.37,chest+.26,.15,.16,.045);
 }
 // Split each crossing deck strip at both edges of the companion hatch.
 export function cutDeck(g,z){
@@ -154,7 +167,9 @@ export function cabinLayer(r,x,z){
   return {stage:'room',y:p.floor+.02};
 }
 export function inHold(p,x,z){
+  const chest=p.hold?.chest??p.hatch-1.64;
   return Math.abs(x)<.95&&Math.abs(z-p.hatch)<1.85&&
+    !(Math.abs(x)<.58&&Math.abs(z-chest)<.31)&&
     !(Math.abs(x)>.29&&Math.abs(z-p.hatch)>1.02)&&
     !(Math.abs(x)<.76&&Math.abs(z-p.hatch-.47)<.29);
 }
@@ -246,4 +261,82 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort}={}
   };
   if(manual)W.ride.manualLadder=true;
   return W.ride;
+}
+
+
+// Intentional jumps may clear the real outside rail, but never ordinary
+// walking, doors, cabins, stairs, masts, or someone else's moving hull.
+export function shipRailJump(D,W,world,{preview=false,outsideClear=null}={}){
+  const S=D?.surface,F=D?.frame,U=D?.mesh?.userData,P=U?.walkInfo?.overboard;
+  if(!P||D.visit||!W||W.air||W.body?.air||W.swim||W.body?.swim||W.ride||W.rest||W.crouch||W.slide||W.down)return null;
+  const [x,z]=S.local(W.x,W.z), s=F.scale, base=(W.y-F.y)/s;
+  const deck=S.deck.at(x,z,base);
+  if(!deck||!['deck','quarter','helm','forecastle'].includes(deck.stage)||Math.abs(deck.y-base)*s>.26)return null;
+  const keys=W.keys||{},joy=W.joy,yaw=W.camYaw??W.yaw??0;
+  const stick=joy?.on&&Math.hypot(joy.x||0,joy.y||0)>.12;
+  const f=stick?-joy.y:+!!(keys.KeyW||keys.ArrowUp)-+!!(keys.KeyS||keys.ArrowDown);
+  const side=stick?joy.x:+!!(keys.KeyD||keys.ArrowRight)-+!!(keys.KeyA||keys.ArrowLeft);
+  const n=Math.hypot(f,side);
+  if(!preview&&n<.18)return null;
+  const [dx,dz]=n>.18?S.local(W.x+(Math.sin(yaw)*f-Math.cos(yaw)*side)/n,W.z+(Math.cos(yaw)*f+Math.sin(yaw)*side)/n):[x,z];
+  const dirs=[['side',Math.sign(x)||1],['cap',1],['cap',-1]], margin=.16/s;
+  const sample=(u,v)=>P.sample(Math.max(P.stern,Math.min(P.bow,v)));
+  const open=(u,v)=>{const b=U.walkInfo.boardingBay;return !!b&&Math.abs(v-b.z)<b.half-.13;};
+  for(const [axis,sign] of dirs){
+    const isSide=axis==='side', end=sign===1?P.bow:P.stern;
+    if(!isSide&&(sign===1?deck.stage!=='forecastle':!['quarter','helm'].includes(deck.stage)))continue;
+    const point=(u,v)=>isSide?u:v;
+    const raw=(u,v)=>isSide?sign*u-(open(u,v)?U.walkInfo.boardingBay.rim:sample(u,v).x):sign*(v-end);
+    const gap=-raw(x,z)*s;
+    if(gap<-.04||gap>1.16)continue;
+    if(!preview&&((point(dx,dz)-point(x,z))*sign*s<.42))continue;
+    if(preview)return true;
+    // The jumping player still collides with deck props on the way to the
+    // edge. Only bridge the last strip beyond the deck's capsule boundary.
+    const edgeInset=.48/s, drift=.58/s;
+    const landingRadius=.26/s;
+    const validDeck=(u,v)=>{
+      const hit=S.deck.at(u,v,base);
+      return hit&&hit.stage===deck.stage&&Math.abs(hit.y-deck.y)*s<.34?hit:null;
+    };
+    const pad=(u,v)=>{
+      if(isSide&&Math.abs(v-z)>drift || !isSide&&Math.abs(u-x)>drift)return false;
+      const p=isSide?sample(u,v).x-edgeInset:end*sign-edgeInset;
+      return !!(isSide?validDeck(sign*p,v):validDeck(u,sign*p)) ||
+        !!(isSide?validDeck(sign*(p-.26/s),v):validDeck(u,sign*(p-.26/s)));
+    };
+    if(!pad(x,z))continue;
+    // Rail top is from the rendered cap (not a guessed global jump height).
+    const launchY=W.y;
+    const height=(u,v)=>isSide&&open(u,v)?launchY: F.y+sample(u,isSide?v:end).y*s;
+    const h0=height(x,z);
+    if(h0-launchY>1.75)continue;
+    let jumpedOutside=false;
+    const outside=(a,b)=>raw(...S.local(a,b))>margin;
+    const clear=(a,b)=>{
+      const feet=W.body?.y??W.y;
+      if(outsideClear)return outsideClear(a,feet,b);
+      if(world.blocked(a,b))return false;
+      const deckY=world.deckAt?.(a,b);
+      const floor=Number.isFinite(deckY)?deckY:(world.water?.(a,b)==null?world.ground(a,b):null);
+      return !Number.isFinite(floor)||feet+.08>=floor;
+    };
+    const [outX,,outZ]=S.global(isSide?sign*(sample(x,z).x+1.0/s):x,deck.y,isSide?z:end+sign*1.0/s);
+    return {crossed:false,outX,outZ,
+      jumpHeight:Math.max(1.10,h0-launchY+.40),
+      outside,
+      floor(a,b){const [u,v]=S.local(a,b),hit=validDeck(u,v);return hit?F.y+hit.y*s:launchY;},
+      onDeck(a,b){const [u,v]=S.local(a,b);return !!validDeck(u,v);},
+      permits(a,b,pa,pb){
+        if(outside(pa,pb))jumpedOutside=true;
+        if(jumpedOutside)return outside(a,b)&&clear(a,b);
+        const [u,v]=S.local(a,b),[pu,pv]=S.local(pa,pb);
+        if(!pad(u,v)||raw(u,v)<-edgeInset)return false;
+        const cleartop=height(u,v),feet=W.body?.y??W.y;
+        if((raw(u,v)>-landingRadius||raw(pu,pv)>-landingRadius)&&feet<cleartop+.025)return false;
+        return !outside(a,b)||clear(a,b);
+      }
+    };
+  }
+  return null;
 }

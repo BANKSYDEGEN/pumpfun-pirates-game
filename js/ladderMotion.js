@@ -14,6 +14,9 @@ export function ladderStep(w,direction){
 export function ladderGrab(w,x,z,r,down=false){
   const axis=ladderAxis(w);
   if((down?-axis:axis)<.22)return false;
+  return ladderReach(w,x,z,r);
+}
+export function ladderReach(w,x,z,r){
   const dx=x-w.x,dz=z-w.z,d=Math.hypot(dx,dz);
   if(d>r)return false;
   if(d<.22)return true;

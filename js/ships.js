@@ -854,7 +854,15 @@ export function* buildShipSteps(opts, work) {
     for (const sx of [1, -1]) { const x = sx * (route.room.half + .10), y = railY(0.004);
       D.add(K.iron, cyl(0.06, 0.06, 0.9, 5), [x, y + 0.4, z0 - 0.15]); lantern([x, y + 0.95, z0 - 0.2], 1.05, D); }
     lantern([wallX(0.95, Fc(0.95)) * 0.7, Fc(0.95) + 1.3, zAt(0.95)], 1.2, D); // bow lantern on the forecastle head, to PORT: clear of the captain's eye line (helm to starboard)
-    art = { Q, tB, tF, Fc, railY, helm: route.helm };
+    art = { Q, tB, tF, Fc, railY, helm: route.helm,
+      overboard: {
+        stern: zAt(.008), bow: zAt(.982),
+        sample(z) {
+          const t=ZM.t(z), y=railY(t);
+          const x=t<cabinFront ? Math.max(route.room.half+.20,hullX(t,0)) : Math.max(wallX(t,y),hullX(t,0));
+          return {x,y:y+.14};
+        }
+      } };
     }
   }
   yield;
@@ -1014,8 +1022,10 @@ export function* buildShipSteps(opts, work) {
   }
   if (art) for (const sx of [1, -1]) { const runF = (art.Fc(art.tF) - deckAt(art.tF)) * 0.55 + 0.1;
     dob.push([sx * 0.9 - 0.36, sx * 0.9 + 0.36, zF - runF, zF]); }
-  const walkInfo = { boardingBay:boarding, ropePassage:ropeSlot<0?null:{slot:ropeSlot,z:zAt(GT[ropeSlot])}, z0: zB + 0.4, z1: zF - 0.4, half: (z) => shape.halfW(ZM.t(z)) * 0.9 - 0.12, base: dob, obs: [...dob, ...gunSlots.map(g => { const a = g.x + g.sx * 1.2, b = g.gx - g.sx * 0.32, h = Math.max(g.r, 0.32); return [Math.min(a, b), Math.max(a, b), g.z - h, g.z + h]; })], n: 3, deckY: (z) => deckAt(ZM.t(z)) };
+  const aftMast=mastDefs.find(([t])=>route&&zAt(t)<zB);
+  const walkInfo = { aftMastFoot:aftMast?{z:zAt(aftMast[0]),y:route.lower.top,r:.54}:null, boardingBay:boarding, ropePassage:ropeSlot<0?null:{slot:ropeSlot,z:zAt(GT[ropeSlot])}, z0: zB + 0.4, z1: zF - 0.4, half: (z) => shape.halfW(ZM.t(z)) * 0.9 - 0.12, base: dob, obs: [...dob, ...gunSlots.map(g => { const a = g.x + g.sx * 1.2, b = g.gx - g.sx * 0.32, h = Math.max(g.r, 0.32); return [Math.min(a, b), Math.max(a, b), g.z - h, g.z + h]; })], n: 3, deckY: (z) => deckAt(ZM.t(z)) };
   if(art){
+    walkInfo.overboard=art.overboard;
     const start=zAt(art.tF), finish=zAt(.99), y0=deckAt(art.tF), y1=art.Fc(art.tF);
     walkInfo.forecastle={start,finish,deckY:z=>art.Fc(ZM.t(z)),
       width:z=>Math.max(.08,Math.abs(shellX(shape,ZM.t(z),0))-.065*Math.max(0,art.Fc(ZM.t(z))-shape.top(ZM.t(z)))),

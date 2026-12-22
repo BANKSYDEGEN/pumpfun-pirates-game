@@ -70,10 +70,49 @@ for(const quality of ['low','high'])for(let level=0;level<TRAITS.hull.length;lev
   try {
    const S=deckSurfaces(ship.userData),r=S.route,C=S.castle,W=ship.userData.walkInfo;
    assert.ok(r?.plan&&C);
+   if(W.aftMastFoot){
+     const m=W.aftMastFoot;
+     assert.ok(!S.layers(0,m.z).some(q=>q.y>=m.y-.02&&['quarter','quarterBridge','upperStairs','helm'].includes(q.stage)),'do not walk through the mast visible between flights');
+   }
+   if(r.upper){
+     const f=r.upper,l=f.x-f.width*.5;
+     assert.equal(f.width,r.upperWidth);assert.equal(f.x,0);
+     for(const x of [l+.35,f.x,l+f.width-.35]){
+       for(let n=0;n<f.count;n++){
+         const z=f.fromZ-(n+.5)*f.tread;
+         const mast=W.aftMastFoot,occluded=mast&&Math.abs(x)<mast.r+.23&&Math.abs(z-mast.z)<mast.r+.23;
+         if(!occluded)assert.ok(S.layers(x,z).some(q=>q.stage==='upperStairs'&&q.y>=f.y+f.riser*(n+1)-1e-7));
+       }
+     }
+   }
    for(const side of ['port','star']){
      const guns=gunList({cannons:ship.userData.fireGuns,mesh:ship},side);
      assert.equal(guns.length,ship.userData.fireGuns);
      assert.ok(guns.every(m=>!m.userData.boardingOpening));
+   }
+   if(r.upper){
+     const aft=r.sternZ+.16, rearMax=r.plinthAft-.105-.23;
+     const sideMin=r.upperWidth*.5+.28,sideMax=r.room.half+.14-.23;
+     assert.ok(rearMax-aft>=.28 && sideMax-sideMin>=.19,'supported rear and side centre lines are walkable');
+     const x=(sideMin+sideMax)*.5,z=(aft+rearMax)*.5;
+     const choose=Array.from({length:15},(_,i)=>r.upper.fromZ+.13+i*.062).find(zp=>S.layers(0,zp).some(q=>q.stage==='quarter'));
+     assert.ok(choose,'find clear fore crossover beside the upper stair foot');
+     const start={x,z:choose,y:r.lower.top};
+     const loop=[{x,z},{x:-x,z},{x:-x,z:choose},start];
+     assert.ok(trace(S,start,loop));
+     assert.ok(!S.layers(0,(r.plinthAft+r.upper.toZ)*.5).some(q=>q.stage==='quarter'),'plinth interior is solid');
+     assert.ok(!S.layers(sideMax+.05,z).some(q=>q.stage==='quarter'),'outer guard still blocks the drop');
+     assert.ok(!S.layers(0,aft-.05).some(q=>q.stage==='quarter'),'aft guard still blocks the drop');
+     ship.updateMatrixWorld(true);
+     const m=ship.userData.body,frame=m.getObjectByName('pvpLift')||m,meshes=[];
+     ship.traverseVisible(o=>{if(o.isMesh&&!o.userData.outline)meshes.push(o);});
+     const ray=new T.Raycaster();
+     for(const pt of [{x,z},{x:0,z},{x:-x,z},{x:-x,z:choose},{x,z:choose}]){
+       const a=frame.localToWorld(new T.Vector3(pt.x,r.lower.top+.095,pt.z));
+       const b=frame.localToWorld(new T.Vector3(pt.x,r.lower.top-.12,pt.z));
+       ray.set(a,b.clone().sub(a).normalize());ray.far=a.distanceTo(b);
+       assert.ok(ray.intersectObjects(meshes,false).length,'actual rendered timber below each route point');
+     }
    }
    const reserved=W.ropePassage;
    if(reserved){

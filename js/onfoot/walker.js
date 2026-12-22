@@ -109,7 +109,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     const sq = !w.air && !w.body.swim && tl >= 0 && tl < .16
       ? .025 * Math.min(1, w.body.impact / 13) * Math.sin(tl / .16 * Math.PI) : 0;
     pirate.object.scale.set(1 + sq / 2, 1 - sq, 1 + sq / 2); }
-  function jump() { if (w.body.swim && SWIM_SURGE.on) w.surge = SWIM_SURGE.t; if (!jumpBody(w.body, JUMP.h)) return false; w.jumps++; w.landT = -9; return true; }
+  function jump() { if (w.body.swim && SWIM_SURGE.on) w.surge = SWIM_SURGE.t; if (!jumpBody(w.body, world.jumpHeight?.() ?? JUMP.h)) return false; w.jumps++; w.landT = -9; return true; }
   function beginClimb(f,s,mag) {
     const b=w.body;
     if(!world.climb||w.carryK||w.moveK||w.crouch||w.slide||w.down||w.ride||w.rest||

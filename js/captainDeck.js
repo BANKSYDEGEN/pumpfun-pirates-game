@@ -130,25 +130,26 @@ export function buildCaptainDeck(parts, K, route, { body, shadows, lite, art, wa
   }
 
   if (upper) {
-    // A second stair joins the quarterdeck to the raised helm. Its offset
-    // keeps both the centreline and the wheel's working side clear.
+    // Full-width stair and the raised deck use the same rail-to-rail width.
+    // Only the rear face is shortened; the cabin roof is the rear crosswalk.
     steps(upper,1);
     const half=route.upperWidth/2, end=upper.toZ, top=upper.top;
-    const len=end-sternZ, mid=(end+sternZ)/2;
+    const plinthAft=route.plinthAft??sternZ;
+    const len=end-plinthAft, mid=(end+plinthAft)/2;
     box(plank,0,(top+Q)/2-0.06,mid,2*half,top-Q-0.08,len);
     box(brass,0,top-0.1,mid,2*half+0.06,0.07,len+0.025);
     box(K.deck,0,top-0.035,mid,2*half,0.07,len);
     for (const s of [-1,1]) {
-      rail(brass,[s*half,top+0.86,sternZ],[s*half,top+0.86,end],0.052);
-      for (let i=0;i<=4;i++) post(s*half,top,sternZ+len*i/4);
+      rail(brass,[s*half,top+0.86,plinthAft],[s*half,top+0.86,end],0.052);
+      for (let i=0;i<=4;i++) post(s*half,top,plinthAft+len*i/4);
     }
-    rail(brass,[-half,top+0.86,sternZ],[half,top+0.86,sternZ],0.052);
+    rail(brass,[-half,top+0.86,plinthAft],[half,top+0.86,plinthAft],0.052);
     for (const i of [-1,0,1]) {
       const x=i*half*0.61;
-      post(x,top,sternZ);
+      post(x,top,plinthAft);
       // This is a helm plinth, not a second storey of false windows.
-      box(oak,x,Q+(top-Q)/2,sternZ-0.035,0.115,top-Q,0.09);
-      box(brass,x,top-0.17,sternZ-0.079,0.164,0.085,0.045);
+      box(oak,x,Q+(top-Q)/2,plinthAft-0.035,0.115,top-Q,0.09);
+      box(brass,x,top-0.17,plinthAft-0.079,0.164,0.085,0.045);
     }
   }
   // Level wheel stand. The game's crew rig supplies the working wheel.

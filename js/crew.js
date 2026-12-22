@@ -449,7 +449,7 @@ export function createCrewRoomDisplay(spots) {
   const p = spots[0];
   const figure = pirateFigure({ height: PIRATE_STANDING_HEIGHT, low: true, bodyFromGear: true,
     gear: { ...CREW_LOOK, ...crewGear() }, clip: 'idle' });
-  figure.position.set(p.x, p.y || 0, p.z); group.add(figure);trackDeckFigure(figure);
+  figure.position.set(p.x, p.y || 0, p.z); figure.rotation.y = p.yaw ?? 0; group.add(figure);trackDeckFigure(figure);
   group.userData.dressCrew = (gear, colors) => {
     if (!group.userData.disposed) return applyGear(figure, { ...CREW_LOOK, ...gear }, colors);
   };

@@ -81,7 +81,15 @@ function bakeCabin(room,B,door,lite){
   const kit={box,add,lite};
   // The floor covers the projecting wings of the gallery as well as the
   // regular hull planking. The ceiling follows the underside of the helm.
-  box('floor',0,-.052,L/2,2*B+.20,.13,L+.21);
+  const hatch=quartersPlan({room,door}).hatch-aft;
+  // Remove the top floor itself as well as the ship's already-cut deck.
+  const openingHalf=.51,hatchHalf=.59,edge=B+.1;
+  const front=Math.min(L+.105,hatch-hatchHalf),back=Math.max(-.105,hatch+hatchHalf);
+  for(const [a,b] of [[-.105,front],[back,L+.105]])
+    if(b>a)box('floor',0,-.052,(a+b)/2,2*edge,.13,b-a);
+  const innerA=Math.max(-.105,hatch-hatchHalf),innerB=Math.min(L+.105,hatch+hatchHalf);
+  if(innerB>innerA)for(const sign of [-1,1])
+    box('floor',sign*(edge+openingHalf)/2,-.052,(innerA+innerB)/2,edge-openingHalf,.13,innerB-innerA);
   box('teak',0,H-.082,L/2,2*B+.19,.145,L+.19);
   box('floor',0,H-.012,L/2,2*B+.23,.018,L+.21);
   const beams=Math.max(3,Math.round(L/.89));
@@ -327,12 +335,20 @@ function bakeCabin(room,B,door,lite){
   }
   fitOut(kit,room,door);
   batch=4;
-  box('walnut',0,dy-.033,dz-1.20,1.018,.092,1.18);
-  for(const s of [-1,1])box('brass',0,dy+.019,dz-1.2+s*.43,1.01,.012,.05);
+  // A see-through grate keeps the only cabin passage walkable. It clears
+  // automatically while the captain is on the ladder, exposing the shaft.
+  for(const sign of [-1,1]){
+    box('walnut',sign*.55,dy+.028,hatch,.075,.08,1.2);
+    box('brass',0,dy+.024,hatch+sign*.57,1.04,.036,.06);
+  }
+  for(let i=-2;i<=2;i++)box('iron',i*.196,dy-.02,hatch,.067,.075,1.12);
+  for(const z of [-.32,.32])box('brass',0,dy+.022,hatch+z,1.04,.026,.045);
   batch=0;
   buildChartDesk(kit,room);
   buildBerth(kit,room);
   const runnerWidth=Math.min(1.48,2*(W-1.22));
-  add('carpet',new THREE.PlaneGeometry(runnerWidth,L-.68),[0,.019,L/2],[-Math.PI/2,0,0]);
+  for(const [a,b] of [[.34,Math.min(L-.34,hatch-.65)],[Math.max(.34,hatch+.69),L-.34]]){
+    if(b-a>.08)add('carpet',new THREE.PlaneGeometry(runnerWidth,b-a),[0,.019,(a+b)/2],[-Math.PI/2,0,0]);
+  }
   return {geometries:bins.map(list=>mergeGeometries(list,false)), windows, refs:1};
 }

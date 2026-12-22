@@ -22,7 +22,9 @@ export function deckSurfaces(meta) {
     const muzzle=g.x+g.sx*1.2, breech=g.inner, half=Math.max(g.r,.32);
     solid.push([Math.min(muzzle,breech),Math.max(muzzle,breech),g.z-half,g.z+half]);
   }
-  const sill=door.width*.5-FOOT, aft=r.sternZ+.16, span=r.upperWidth*.5-FOOT;
+  const sill=door.width*.5-FOOT, aft=r.sternZ+.16, tierHalf=r.upperWidth*.5, span=tierHalf-FOOT;
+  const plinthAft=r.plinthAft??r.sternZ;
+  const innerWall=tierHalf+.035, rearWall=plinthAft-.105;
   const width=z=>Math.max(0,r.room&&z<=lower.toZ+.08?r.room.half+.14-FOOT:Math.min(w.half(z)-FOOT,span));
   const stairBounds=(f,z)=>f.stairBounds?.(z)??[f.x-f.width*.5,f.x+f.width*.5];
   const rampSide=(f,x,z,both=false)=>{
@@ -71,14 +73,23 @@ export function deckSurfaces(meta) {
     const foot=w.fourthMastFoot;
     const mastBlocks=foot&&Math.hypot(x-foot.x,z-foot.z)<foot.r+FOOT;
     if(deck&&!mastBlocks&&!rampSide(lower,x,z,true)&&!solid.some(q=>hits(q,x,z)))out.push({stage:'deck',y:w.deckY(z)});
-    const qZ0=upper?upper.toZ+.02:aft;
-    if(z>=qZ0&&z<=lower.toZ+.08&&Math.abs(x)<=width(z)&&!rampSide(upper,x,z))
+    // The cabin roof is rendered at this same level over the entire
+    // stern, all the way to both gunwales; never add support outside it.
+    const inPlinth=upper&&z>=rearWall-FOOT&&z<=upper.toZ+.04&&Math.abs(x)<innerWall+FOOT;
+    const onSideOfStairs=upper&&Math.abs(x)>tierHalf+.27;
+    if(z>=aft&&z<=lower.toZ+.08&&Math.abs(x)<=width(z)&&!inPlinth&&
+       (!rampSide(upper,x,z)||onSideOfStairs))
       out.push({stage:'quarter',y:lower.top});
     if(Number.isFinite(lower.width)&&z>lower.toZ-.07&&z<=door.z-.20&&Math.abs(x)<=Math.max(0,lower.x-lower.width*.5-.20))
       out.push({stage:'quarterBridge',y:lower.top});
-    if(upper&&z>=aft&&z<=upper.toZ+.035&&Math.abs(x)<=span)
+    if(upper&&z>=plinthAft+FOOT&&z<=upper.toZ+.035&&Math.abs(x)<=span)
       out.push({stage:'helm',y:upper.top});
     return out.filter(q=>{
+      const mast=w.aftMastFoot;
+      // The aft mast sits above the cabin, not inside it. Its visible
+      // partner blocks the quarter landing and any elevated tread it meets.
+      if(mast&&q.y>=mast.y-.02&&['quarter','quarterBridge','upperStairs','helm'].includes(q.stage)&&
+        hits([-mast.r,mast.r,mast.z-mast.r,mast.z+mast.r],x,z))return false;
       if(!upper?q.stage!=='quarter':q.stage!=='helm')return true;
       // Wheel hub and binnacle occupy the raised level, not the cabin below.
       return !hits([r.helm.x-.18,r.helm.x+.18,r.helm.z-.10,r.helm.z+.11],x,z,.20) &&
@@ -107,9 +118,9 @@ export function mountDeckSurface(meta,frame,w){
   const c=Math.cos(frame.yaw),sn=Math.sin(frame.yaw);
   const local=(x,z)=>{const a=(x-frame.x)/s,b=(z-frame.z)/s;return [a*c-b*sn,a*sn+b*c];};
   const global=(x,y,z)=>[frame.x+s*(x*c+z*sn),frame.y+y*s,frame.z+s*(-x*sn+z*c)];
-  let layer=null;
+  let layer=null, jumpFloor=null;
   function sample(x,z){
-    const [a,b]=local(x,z),yy=layer??w()?.y, refs=Number.isFinite(yy)?(yy-frame.y)/s:deck.start.y;
+    const [a,b]=local(x,z),yy=jumpFloor??layer??w()?.y, refs=Number.isFinite(yy)?(yy-frame.y)/s:deck.start.y;
     return {candidate:deck.at(a,b,refs),ref:refs};
   }
   const ground=(x,z)=>{
@@ -122,7 +133,7 @@ export function mountDeckSurface(meta,frame,w){
     if(!w())return;
     const [a,b]=local(hx,hz),current=deck.at(a,b,(w().y-frame.y)/s);
     if(!current)return;
-    const p=deck.route.plan;
+    const route=deck.route,p=route.plan,upper=route.upper;
     const low=p&&current.stage==='hold';
     if(p&&(low||current.stage==='room'||current.stage==='passage')){
       out.y=Math.min(out.y,frame.y+s*(low?p.floor-.33:deck.route.lower.top-.42));
@@ -136,7 +147,11 @@ export function mountDeckSurface(meta,frame,w){
       const behindDoor=portal.closed&&(lz-portal.z)*side<.25;
       const inside=low||current.stage==='room'||current.stage==='passage';
       const blocked=inside&&!deck.layers(lx,lz).some(q=>Math.abs(q.y-current.y)<.46);
-      if(behindDoor&&Math.abs(lx)<1&&current.y<portal.y+.55||blocked){
+      const localY=(hy+(out.y-hy)*t-frame.y)/s;
+      const clipsPlinth=(current.stage==='quarter'||current.stage==='quarterBridge')&&upper&&
+        lz>=(route.plinthAft??route.sternZ)-.10&&lz<=upper.toZ&&Math.abs(lx)<route.upperWidth*.5+.04&&
+        localY>=route.lower.top-.08&&localY<upper.top+.065;
+      if(behindDoor&&Math.abs(lx)<1&&current.y<portal.y+.55||blocked||clipsPlinth){
         f=Math.max(.045,(i-1)/12);break;
       }
     }
@@ -207,6 +222,6 @@ export function mountDeckSurface(meta,frame,w){
     return cancel;
   }
   const start=global(deck.start.x,deck.start.y,deck.start.z);
-  return {start,ground,stand:ground,blocked,lookoutNear,lookoutRide,water:()=>null,current:()=>null,surface:()=>null,
+  return {start,ground,stand:ground,blocked,lookoutNear,lookoutRide,freezeJump:y=>{jumpFloor=y;},water:()=>null,current:()=>null,surface:()=>null,
     layer:y=>{layer=y;},camClamp,nearHelm(){const W=w();const[x,z]=local(W.x,W.z);return deck.helm(x,(W.y-frame.y)/s,z);},deck,local,global};
 }
