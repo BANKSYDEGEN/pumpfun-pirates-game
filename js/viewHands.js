@@ -415,6 +415,79 @@ function viewFinish(firearm=false){
   };
   return m;
 }
+// The close-up finish keeps original colours, maps and fittings. It modifies
+// only a cached view material, never the equipped render material in the world.
+const sculptedFinish=new WeakMap();
+function eyeFinish(src){
+  if(!src||(src.type!=='MeshToonMaterial'&&src.type!=='MeshStandardMaterial'))return src;
+  let m=sculptedFinish.get(src);if(m)return m;
+  m=src.clone();
+  const shaderKey=src.customProgramCacheKey();
+  m.customProgramCacheKey=()=>shaderKey+'#view-craft-928';
+  m.onBeforeCompile=(s,r)=>{
+    src.onBeforeCompile(s,r);
+    s.vertexShader='varying vec3 vForge;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvForge=position;');
+    s.fragmentShader='varying vec3 vForge;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec3 alloy=diffuseColor.rgb;
+      float lum=dot(alloy,vec3(.21,.72,.07));
+      float wood=smoothstep(.042,.086,alloy.r-alloy.g)*(1.-smoothstep(.13,.25,alloy.g))*
+                 smoothstep(.012,.05,alloy.g-alloy.b);
+      float metallic=(1.-wood)*smoothstep(.024,.095,lum);
+      float detail=1.-smoothstep(.003,.013,length(fwidth(vForge)));
+      float pr=sin(662.*(vForge.x+.5*vForge.y)+2.7*sin(13.*vForge.z+38.*vForge.x));
+      float grain=sin(173.*(vForge.x+vForge.y)+2.5*sin(vForge.z*17.));
+      float struck=sin(vForge.z*760.+2.9*sin(vForge.y*63.+vForge.x*89.));
+      diffuseColor.rgb*=1.+detail*(wood*(.09*pr+.11*grain)+metallic*.038*struck);`)
+      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      roughnessFactor=mix(roughnessFactor,mix(.70,.36,metallic),.7);`)
+      .replace('#include <opaque_fragment>',`
+      vec3 eyes=normalize(vViewPosition);
+      float grazing=pow(1.-max(0.,dot(normal,eyes)),2.7);
+      vec3 refl=reflect(-eyes,normal);
+      float stripe=smoothstep(.09,.26,refl.y+.24*refl.x)*(1.-smoothstep(.28,.62,refl.y+.24*refl.x));
+      outgoingLight*=.94;
+      outgoingLight+=alloy*.105*(.22+max(0.,dot(normal,vec3(-.32,.80,.5))));
+      outgoingLight+=metallic*(.043*grazing+.21*stripe)*(vec3(.40)+.60*sqrt(alloy));
+      #include <opaque_fragment>`);
+  };
+  m.userData.viewSource=src.uuid;sculptedFinish.set(src,m);return m;
+}
+const hookForearms=new WeakMap();
+function fitHookForearm(src,hook){
+  let fits=hookForearms.get(src);if(!fits){fits=new WeakMap();hookForearms.set(src,fits);}
+  if(fits.has(hook))return fits.get(hook);
+  const g=src.clone(),p=g.attributes.position,{cup,bx,by}=hook.userData.hookFit;
+  const c=g.attributes.color,mask=g.attributes.aNativeMask;
+  const leather=new T.Color('#4a3127');
+  // Stump and clothing terminate *inside* the cup, then blend into the
+  // usual arm. No skin fingers remain behind the metal and no tangent seam.
+  for(let i=0;i<p.count;i++){
+    const z=p.getZ(i),k=1-ease(cup+.010,cup+.083,z);
+    const x=p.getX(i),y=p.getY(i),r=Math.hypot(x/Math.max(.024,bx*.78),y/Math.max(.024,by*.78));
+    const q=1-k*(1-1/Math.max(1,r));
+    p.setXYZ(i,x*q,y*q,Math.max(cup-.009,z));
+    // The socket's sewn lining wraps the residual wrist, rather than
+    // letting peach-coloured skin read as a second hand inside the cup.
+    if(c&&z<cup+.063&&(!mask||mask.getX(i)>.50)){
+      const dark=.75+.23*ease(cup-.01,cup+.061,z);
+      c.setXYZ(i,leather.r*dark,leather.g*dark,leather.b*dark);
+      if(mask)mask.setXY(i,0,0);
+    }
+  }
+  g.computeVertexNormals();g.computeBoundingSphere();
+  g.userData={...src.userData,hookWrist:true};
+  fits.set(hook,g);return g;
+}
+// Align a real hook's opening around the weapon support/trigger anchor.
+// The gun itself stays at the existing draw, recoil and aiming transform.
+function cradle(item,model,sourcePoint,fallback,delta,angle,bias,elbow){
+  const aperture=item.geometry.userData.hookFit.aperture;
+  item.rotation.set(0,0,angle);
+  if(sourcePoint)delta.copy(sourcePoint).multiplyScalar(model.scale.x).applyQuaternion(model.quaternion).add(model.position);
+  else delta.copy(fallback);
+  elbow.copy(aperture).applyQuaternion(item.quaternion);
+  item.position.copy(delta).add(bias).sub(elbow);
+}
 // Cache the profile once per equipped model. A streamed GLB swaps the base
 // position buffer in place, so remeasure on that change as well. Project the
 // whole row of attachments, including tall fitted scopes and muzzle blades.
@@ -453,7 +526,7 @@ function dropBelow(slices,mat,bottom,gap){
 // The exact gameplay receiver, barrel, trim and attachments. The exterior
 // ink overlay is omitted at eye distance, but not one authored part is reshaped.
 function model(source,outline=true,root=true) {
-  const mesh=source.isMesh?new T.Mesh(source.geometry,source.material):new T.Group();
+  const mesh=source.isMesh?new T.Mesh(source.geometry,outline?source.material:Array.isArray(source.material)?source.material.map(eyeFinish):eyeFinish(source.material)):new T.Group();
   mesh.name=source.name;mesh.layers.mask=source.layers.mask;
   if(!root){
     mesh.position.copy(source.position);mesh.quaternion.copy(source.quaternion);
@@ -531,10 +604,11 @@ function helmPose(){
     const link=style.joint,u=link.uniforms;
     sleeve.material=link.material;sleeve.frustumCulled=false;
     const size=m.rimSize,base=m.helmFrame;
-    if(style.native&&!hook)sleeve.position.copy(root.children[0].position);
+    if(hook)sleeve.position.copy(root.children[3].position);
+    else if(style.native)sleeve.position.copy(root.children[0].position);
     else {
-      sleeve.position.set(0,-.01,hook?.012:.051).multiplyScalar(size);
-      if(!hook)sleeve.position.applyQuaternion(root.children[0].quaternion);
+      sleeve.position.set(0,-.01,.051).multiplyScalar(size);
+      sleeve.position.applyQuaternion(root.children[0].quaternion);
     }
     wrist.copy(sleeve.position).applyQuaternion(root.quaternion).add(root.position);
     shoulder.set(.196*side,-.23,.039).multiplyScalar(size).applyQuaternion(base).add(m.helmEye);
@@ -635,7 +709,7 @@ export function createViewHands(scene) {
           style.fitted=cut&&!avatar?.footMesh?wornSleeve(item,i?1:-1,female,native?.bare||style.bare):null;
         }
         const fore=diving?(native?.bare||style.dive):style.fitted||((bare||avatar?.footMesh)?native?.bare||style.bare:style.coat);
-        h.children[1].geometry=fore;
+        style.fore=fore;h.children[1].geometry=fore;
         h.children[1].material=fore.hasAttribute('aNativeMask')?style.skinMat:mat;
         for(let i=1;i<3;i++)shade(h.children[i].geometry,palette);
         shade(style.plain,palette);shade(style.gun,palette);
@@ -649,6 +723,8 @@ export function createViewHands(scene) {
   let source=null,held=null,heldHand=1,drawTime=0,lastTime=0,wall=0,lag=0,priorYaw=null;
   const shoulder=new T.Vector3(),q=new T.Quaternion(),face=new T.Quaternion();
   const normal=new T.Vector3(0,1,0),supportSocket=new T.Vector3();
+  const gripAnchor=new T.Vector3(),hookBend=new T.Vector3(),offsetBias=new T.Vector3();
+  const defaultRear=new T.Vector3(0,.004,0),defaultFront=new T.Vector3();
   function update(camera,battle,w,mode,t,vr,m,appearance) {
     for(const root of hands){
       const hand=root.children[0],sleeve=root.children[1],style=root.userData.style;
@@ -661,20 +737,23 @@ export function createViewHands(scene) {
     const rig=battle?.rig, st=rig?.st;
     const busy=m?.kind==='ladder'||m?.kind==='boarding'||m?.kind==='mantle'||m?.kind==='gun'||m?.kind==='wheel';
     const gun=!busy&&battle?.zone===2,blade=!busy&&battle?.zone===1;
-    const equippedHook=appearance?.gear?.hook;
-    const hook=equippedHook&&equippedHook!=='none'?(appearance.gear.hookSide==='L'?0:1):-1;
+    const activeGear=appearance?.gear;
+    const equippedHook=activeGear?.hook;
+    const hook=equippedHook&&equippedHook!=='none'?(activeGear.hookSide==='L'?0:1):-1;
     const arm=blade&&(rig?.swordHand==='L'||(!rig?.swordHand&&hook===1))?0:1;
     const gripSide=arm?1:-1;
     for(let i=0;i<2;i++){
-      const h=hands[i],hasHook=i===hook&&!lastDiving&&!appearance?.v4?.footMesh;
+      const h=hands[i],hasHook=i===hook;
       const dressed=hasHook?appearance?.v4?.items?.[i?'handR':'handL']:null;
       const obj=dressed?.id===(i?'hook_r':'hook_l')?dressed.obj:null;
       const matching=obj&&(!!obj.userData.gold===(equippedHook==='hook_gold'));
       const realHook=matching?nativeViewHook(obj,i?1:-1,lastBody):null;
-      if(realHook){h.children[3].geometry=realHook;h.children[3].material=obj.material;}
+      const hookNode=h.children[3];hookNode.rotation.set(0,0,0);hookNode.position.set(0,0,0);
+      if(realHook){hookNode.geometry=realHook;hookNode.material=obj.material;}
       const onGun=gun&&(i===1||(!vr&&!m?.contacts?.[0]));
       const jogging=!vr&&!blade&&!gun&&m?.kind==='ground';
       const style=h.userData.style;
+      h.children[1].geometry=realHook?fitHookForearm(style.fore,realHook):style.fore;
       const shape=onGun?'gun':jogging?'stride':'plain';
       h.children[0].geometry=style.native?.[shape]||style[shape];
       h.children[0].material=style.native?style.skinMat:mat;
@@ -684,7 +763,7 @@ export function createViewHands(scene) {
       const open=!hasHook&&!onGun&&(vr?!(i?vr.right:vr.left).b?.[1]:!gun&&!blade&&
         (m?.kind==='swim'||m?.kind==='mantle'||(m?.slide>.2&&i===0)||((m?.kind==='ladder'||m?.kind==='boarding')&&!m.rungs[i].closed)));
       h.children[0].visible=!open&&!hasHook;h.children[2].visible=open;h.children[3].visible=!!realHook;
-      h.children[0].rotation.set(0,onGun?0:(i?1:-1)*.085,0);
+      h.children[0].rotation.set(0,onGun?0:(i?1:-1)*.044,0);
       const width=style.native?1:lastBody?.91:1;
       h.children[1].scale.set(width,width,1);
     }
@@ -781,11 +860,14 @@ export function createViewHands(scene) {
             supportSocket.copy(gripL).multiplyScalar(scale).applyQuaternion(held.quaternion).add(held.position);
             handPosition.copy(supportSocket);handPosition.y-=.012;
           }else handPosition.set(-.004,-.004,-gripDistance);
+          // Nest the natural support palm against the underside, at a
+          // slight inward angle instead of flat across the stock.
+          handPosition.x-=.012;handPosition.y-=.016;
           target.set(-.077,.036+.016*Math.sin(phase*41),-.044);
           handPosition.lerp(target,reach);
           handPosition.x-=.079*Math.sin(Math.PI*reach);
           root.position.copy(handPosition).applyQuaternion(right.quaternion).add(right.position);
-          root.rotation.set(.39*reach,-.57*reach,.74*reach,'YXZ');
+          root.rotation.set(.39*reach,-.57*reach-.095*(1-reach),.74*reach+.23*(1-reach),'YXZ');
           root.quaternion.premultiply(right.quaternion);
         }else if(blade&&i===arm){
           const a=st?.act?swing:guard;
@@ -846,7 +928,7 @@ export function createViewHands(scene) {
           root.position.copy(m.reach[i]);
           root.rotation.set(m.kind==='wheel'?-.13:.08,-side*.12,side*(m.kind==='wheel'?.92:1.33),'YXZ');
           root.quaternion.premultiply(face);
-          const hooked=hook===i&&!lastDiving&&!appearance?.v4?.footMesh;
+          const hooked=hook===i;
           if(m.kind==='wheel'&&m.rimQ&&!hooked){
             const hand=root.children[0];
             root.quaternion.copy(m.rimQ[i]);
@@ -877,6 +959,45 @@ export function createViewHands(scene) {
             orient.setFromUnitVectors(axis,elbow.normalize());
             sleeve.quaternion.copy(q.copy(root.quaternion).invert()).multiply(orient);
           }
+        }
+      }
+    }
+    if(hook>=0){
+      const root=hands[hook],sleeve=root.children[1],tip=root.children[3];
+      // Exclusive even after rim/mantle/tracked-grip overrides. An asset
+      // that is not ready leaves a cuff, never a skin or substitute hand.
+      root.children[0].visible=root.children[2].visible=false;
+      if(tip.visible&&!vr&&!gun&&!blade&&(m?.kind==='swim'||m?.kind==='ground')){
+        // The genuine cup and hook share a pivot. Turn the wrist slightly
+        // outward on free strokes so the metal curve doesn't disappear behind
+        // the cup in an eye-on-axis pose. Never turn authored station contacts.
+        const flip=hook?1:-1;
+        tip.rotation.set(m.kind==='swim'?.48:.06,flip*(m.kind==='swim'?.48:.10),flip*.16);
+      }
+      if(gun&&held?.visible&&tip.visible){
+        // On VR keep independent 6DoF hands, except for the wrist which
+        // already owns the gun. Never pull the free controller off its pose.
+        if(hook===1){
+          cradle(tip,held,gripR,defaultRear,gripAnchor,.83,offsetBias.set(.028,-.023,-.012),hookBend);
+          sleeve.position.copy(tip.position);
+        }else if(!vr){
+          defaultFront.set(0,.004,-gripDistance);
+          cradle(tip,held,gripL,defaultFront,gripAnchor,-.57,offsetBias.set(.012,-.020,0),hookBend);
+          const serviceGrip=ease(.23,.48,phase)*(1-ease(.63,.89,phase));
+          if(serviceGrip<.999){
+            const alpha=1-serviceGrip;
+            // Preserve the shoulder destination while the wrist finds the
+            // socket. A change of the grip cannot shear the cuff off the arm.
+            shoulder.set(0,0,holdSize*sleeve.scale.z).applyQuaternion(sleeve.quaternion)
+              .applyQuaternion(root.quaternion).add(root.position);
+            gripAnchor.copy(tip.position).applyQuaternion(right.quaternion).add(right.position);
+            root.position.lerp(gripAnchor,alpha);
+            root.quaternion.slerp(right.quaternion,alpha);
+            elbow.copy(shoulder).sub(root.position).applyQuaternion(q.copy(root.quaternion).invert());
+            sleeve.scale.z=clamp(elbow.length()/holdSize,.24,1.74);
+            if(elbow.lengthSq()>.000001)sleeve.quaternion.setFromUnitVectors(axis,elbow.normalize());
+          }
+          tip.position.set(0,0,0);
         }
       }
     }

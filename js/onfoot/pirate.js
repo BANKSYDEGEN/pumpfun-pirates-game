@@ -143,7 +143,7 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   return { object: root, update, prepare, groundFrame,
     get viewLook(){
       viewLook.v4=fig?.userData.v4||null;
-      viewLook.gear=fig?.userData.gear||gear;
+      viewLook.gear=fig?.userData.gear||root.userData.gear||deferredGear?.()||gear;
       viewLook.gearColors=fig?.userData.gearColors||null;
       viewLook.scubaVisual=!!scuba&&!root.userData.canoeSeat&&local&&confirmedScuba()&&(scubaOutfit||salvageScuba);
       viewLook.pirateSkin=local?currentFootSkin():root.userData.footSkin;

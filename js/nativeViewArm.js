@@ -142,34 +142,53 @@ export function nativeViewHook(obj,side,female){
   let lo=Infinity,hi=-Infinity;
   for(let i=0;i<p.count;i++){const x=p.getX(i)*xSign;lo=Math.min(lo,x);hi=Math.max(hi,x);}
   if(hi-lo<.035||hi-lo>.45||lo<.12||hi>.73){out.dispose();hooks.set(src,null);return null;}
-  const center=female?.785:.715,depth=female?-.012:.007;
+  // Centre the cuff on its own proximal cross-section, not the old generic
+  // hand centroid. Left/right and male/female assets have different bind offsets.
+  let y0=Infinity,y1=-Infinity,z0=Infinity,z1=-Infinity;
+  for(let i=0;i<p.count;i++){
+    if(xSign*p.getX(i)>lo+.027)continue;
+    const y=p.getY(i),z=p.getZ(i);y0=Math.min(y,y0);y1=Math.max(y,y1);z0=Math.min(z,z0);z1=Math.max(z,z1);
+  }
+  const center=(y0+y1)*.5,depth=(z0+z1)*.5;
+  const cup=.022, bx=(z1-z0)*.5,by=(y1-y0)*.5;
+  let px=0,py=0,c=0;
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-    p.setXYZ(i,-side*(z-depth),(y-center),-.012-(x*xSign-lo)*.94);
+    p.setXYZ(i,-side*(z-depth),y-center,cup-(x*xSign-lo));
+    if(xSign*x>=hi-.019){px+=p.getX(i);py+=p.getY(i);c++;}
     if(n)n.setXYZ(i,-side*n.getZ(i),n.getY(i),side*n.getX(i));
   }
   out.deleteAttribute('skinIndex');out.deleteAttribute('skinWeight');
-  out.computeBoundingSphere();out.userData.sourceHook=true;out.name=obj.name;
+  out.computeBoundingSphere();out.userData={...src.userData,sourceHook:true};out.name=obj.name;
+  // The bend opens toward the wrist, just inboard of the tip. Capture it
+  // once from the real silhouette so both hand models cradle at the same point.
+  out.userData.hookFit={cup,bx,by,aperture:new T.Vector3(px/Math.max(1,c)*.76,py/Math.max(1,c)*.76,cup-(hi-lo)+.025)};
   hooks.set(src,out);return out;
 }
 export function viewArmAtlas(mesh){
   const source=Array.isArray(mesh?.material)?mesh.material[0]:mesh?.material;
   // Vertex colors on Costume meshes are their real original material, not a skin dye.
   const map=source?.map;
-  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.77,side:T.DoubleSide});
+  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.79,side:T.DoubleSide});
   const uniforms={armAtlas:{value:map||null},armDye:{value:new T.Color()},armDyeOn:{value:0}};
   m.userData.armUniforms=uniforms;
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,uniforms);
-    s.vertexShader='attribute vec2 aNativeUv; attribute vec2 aNativeMask; varying vec2 vNativeUv; varying vec2 vNativeMask;\n'+
-      s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vNativeUv=aNativeUv;vNativeMask=aNativeMask;');
-    s.fragmentShader='uniform sampler2D armAtlas; uniform vec3 armDye; uniform float armDyeOn; varying vec2 vNativeUv; varying vec2 vNativeMask;\n'+
+    s.vertexShader='attribute vec2 aNativeUv; attribute vec2 aNativeMask; varying vec2 vNativeUv; varying vec2 vNativeMask; varying vec3 vHandGrain;\n'+
+      s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vNativeUv=aNativeUv;vNativeMask=aNativeMask;vHandGrain=position;');
+    s.fragmentShader='uniform sampler2D armAtlas; uniform vec3 armDye; uniform float armDyeOn; varying vec2 vNativeUv; varying vec2 vNativeMask; varying vec3 vHandGrain;\n'+
       s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       ${map?`vec3 paint=texture2D(armAtlas,vNativeUv).rgb;
         float gray=dot(paint,vec3(.2126,.7152,.0722))/.43;
         paint=mix(paint,armDye*gray,armDyeOn*vNativeMask.y);
-        diffuseColor.rgb*=mix(vec3(1.),paint,vNativeMask.x);`:''}`);
+        diffuseColor.rgb*=mix(vec3(1.),paint,vNativeMask.x);`:''}
+      float handDetail=1.-smoothstep(.0014,.0055,length(fwidth(vHandGrain)));
+      vec2 threads=vec2(vHandGrain.z+.4*vHandGrain.y,vHandGrain.x-.4*vHandGrain.y);
+      float fibers=sin(780.*threads.x)*sin(680.*threads.y);
+      float folds=sin(141.*threads.y+2.2*sin(42.*threads.x));
+      float fabric=1.-vNativeMask.x;
+      diffuseColor.rgb*=1.+handDetail*mix(.018*fibers,.046*fibers+.027*folds,fabric);`);
   };
-  m.customProgramCacheKey=()=>map?'real-arm-atlas':'real-arm-colour';
+  m.customProgramCacheKey=()=>map?'real-arm-atlas-twill':'real-arm-colour-twill';
   return m;
 }
