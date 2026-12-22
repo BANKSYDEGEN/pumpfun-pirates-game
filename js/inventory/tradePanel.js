@@ -62,6 +62,7 @@ export function createTradePanel(el,{infoOf,art,shortName,refresh,submit,canAct,
     return '';
   }
   function render(next){
+    const sameCounter=model?.mode===next.mode&&model?.who===next.who;
     if(!model||!next.ready||model.revision!==next.revision||model.who!==next.who){review=null;viewId++;}
     model=next;
     grid.oncontextmenu=null;grid.classList.remove('iv-has-eqs');el.classList.remove('iv-moving');
@@ -73,9 +74,9 @@ export function createTradePanel(el,{infoOf,art,shortName,refresh,submit,canAct,
     paintHeader(el,model.meter,readGold());
     $('.iv-slots').hidden=!model.showMeter;
     $('.iv-head small').textContent=trading()?'Player trading':'Sell from your bag';
-    toolbar();
+    toolbar(sameCounter);
   }
-  function toolbar(){
+  function toolbar(keepFocusedSearch=false){
     const kinds=new Set(rows().map(r=>category(r.info)));
     const compact=typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
     const cats=GROUPS.filter(([id])=>id==='all'||(!board()&&id==='star')||kinds.has(id))
@@ -89,7 +90,7 @@ export function createTradePanel(el,{infoOf,art,shortName,refresh,submit,canAct,
     }
     tabs.removeAttribute('role');
     const tabBtn=([id,label])=>`<button type="button" class="${tab===id?'on':''}" role="tab" aria-selected="${tab===id}" data-t="${id}">${label}</button>`;
-    tabs.innerHTML=`<div class="tr-nav" ${trading()?'role="tablist" aria-label="Marketplace"':''}>
+    const html=`<div class="tr-nav" ${trading()?'role="tablist" aria-label="Marketplace"':''}>
       ${trading()?[['browse','Browse'],['mine','Sell items'],['active','My listings']].map(tabBtn).join(''):`<strong>${model.mode==='fish'?'Your catch':'Your valuables'}</strong>`}
       <span class="tr-count"></span>
       <button type="button" class="tr-refresh" title="Refresh" aria-label="Refresh">${icon('refresh')}</button></div>
@@ -97,7 +98,21 @@ export function createTradePanel(el,{infoOf,art,shortName,refresh,submit,canAct,
       <select aria-label="Category" class="tr-category">${cats.map(o=>option(o,group)).join('')}</select>
       <select aria-label="Sort" class="tr-sort">${sorts.map(o=>option(o,sorting)).join('')}</select>
       ${board()&&tab==='browse'?`<button type="button" class="tr-budget" aria-pressed="${budget}" title="Only show lots within your balance" aria-label="Within budget">${icon('coin')}<span>In budget</span></button>`:''}</div>`;
-    const find=$('.tr-tools input');find.value=query;
+    const prior = $('.tr-tools input');
+    const keep = keepFocusedSearch && prior && prior === document.activeElement;
+    if(keep){
+      // A listing refresh can add categories while a player is typing.
+      // Keep the live input attached so the caret and on-screen keyboard stay.
+      const next = document.createElement('template');next.innerHTML=html;
+      const tools = $('.tr-tools'), label = prior.closest('label');
+      const nextTools = next.content.querySelector('.tr-tools');
+      prior.placeholder = nextTools.querySelector('input').placeholder;
+      nextTools.querySelector('label').remove();
+      $('.tr-nav').replaceWith(next.content.querySelector('.tr-nav'));
+      for(const child of [...tools.children])if(child!==label)child.remove();
+      tools.append(...nextTools.children);
+    }else tabs.innerHTML=html;
+    const find=$('.tr-tools input');if(!keep)find.value=query;
     const filter=()=>{clear();grid.scrollTop=0;draw();};
     find.oninput=()=>{query=find.value;filter();};
     $('.tr-category').onchange=e=>{group=e.target.value;filter();};

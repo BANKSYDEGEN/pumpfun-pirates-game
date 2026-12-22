@@ -48,11 +48,17 @@ export async function initTerrainEdit({ scene, camera, canvas, footRoot, walker,
       for (const it of its.values()) { const id = base + '#' + it.key; it.id = id; const big = Math.max(it.box.max.x - it.box.min.x, it.box.max.z - it.box.min.z) > 24;
         it.locked = false; void big; it.label = (it.name || it.key.replace(/^p\d+$/, 'piece')).toUpperCase() + ' · ' + (base.split('/').slice(-2)[0] || '').split(':')[0].replace(/^(foot_|island_)/, ''); REG.set(id, it); if (PIECES.has(id)) applyGeo(it); } });
     // [v335] object units: '@' + stable path; hill buildings also own vertex ranges in the merged sign / phone meshes (hillStreet.js editRanges)
-    const F = footRoot.parent || footRoot; F.updateWorldMatrix(true, true); const Finv = new THREE.Matrix4().copy(F.matrixWorld).invert();
+    const F = footRoot.parent || footRoot;
+    let Finv = null;
     footRoot.traverse(o => { if (o.userData.editId || !o.name || o.userData.kitItems || o.name === 'placed' || !(UNIT.test(o.name) || (o.parent?.name?.startsWith('area_') && !o.parent.name.endsWith('_far') && o.isMesh))) return;
       for (let x = o.parent; x && x !== footRoot; x = x.parent) if (x.userData.editId) return; const id = '@' + path(o); if (REG.has(id)) return;
       let er = null; for (let x = o.parent; x && x !== footRoot; x = x.parent) if (x.userData.editRanges) { er = x; break; }
       const ranges = []; for (const [mn, a, n] of (er?.userData.editRanges?.[o.name] || [])) { const m = er.getObjectByName(mn); if (m?.isMesh) ranges.push([m, a, n]); }
+      // The authored model can arrive later. An empty leaf cannot supply a
+      // Box3 yet; leave it unregistered and check again on the next scan.
+      if (!ranges.length && o.geometry === undefined && !o.children.length) return;
+      // An already-registered island needs no transform sweep.
+      if (!Finv) { F.updateWorldMatrix(true, true); Finv = new THREE.Matrix4().copy(F.matrixWorld).invert(); }
       const box = new THREE.Box3().setFromObject(o).applyMatrix4(Finv), v = new THREE.Vector3();
       for (const [m, a, n] of ranges) { const P = m.geometry.attributes.position; for (let i = a; i < a + n; i += 3) box.expandByPoint(v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld).applyMatrix4(Finv)); }
       if (box.isEmpty() || !Number.isFinite(box.min.x)) return; o.userData.editId = id; const pw = o.getWorldPosition(new THREE.Vector3());
