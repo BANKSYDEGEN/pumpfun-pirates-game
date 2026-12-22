@@ -1,5 +1,5 @@
 // All pieces share the room's batched materials and the furniture collision layout.
-import {tables,casks,seats,pool,dart} from './layout.js';
+import {tables,casks,seats,pool,dart,poolHeight} from './layout.js';
 
 export function furnishings({box,cyl,beam,ball,mesh,low,rand}){
  const {sin,cos,PI}=Math,half=PI*.5,tau=PI*2,signs=[-1,1];
@@ -330,25 +330,35 @@ export function furnishings({box,cyl,beam,ball,mesh,low,rand}){
   }
  }
  function poolRoom(x,z){
+  // Reuse the hall batches. Scale all pool-only vertices from the hall
+  // floor, including cushions, cast leg collars, pocket wells and decals.
+  const lowBox=(a,y,b,w,h,d,...args)=>box(a,poolHeight(y),b,w,poolHeight(h),d,...args);
+  const lowCyl=(a,y,b,r1,r2,h,...args)=>cyl(a,poolHeight(y),b,r1,r2,poolHeight(h),...args);
+  const lowDisk=(a,y,b,r,h,...args)=>disk(a,poolHeight(y),b,r,poolHeight(h),...args);
+  const lowLid=(a,y,b,...args)=>lid(a,poolHeight(y),b,...args);
+  const pointY=([a,y,b])=>[a,poolHeight(y),b];
+  const lowPlate=(color,material,...pts)=>plate(color,material,...pts.map(pointY));
+  const lowRibbon=(point,...args)=>ribbon((...uv)=>pointY(point(...uv)),...args);
+  const lowRose=(point,...args)=>rose((...uv)=>pointY(point(...uv)),...args);
   for(const dx of signs)for(const dz of signs){
    const u=x+dx*1.64,v=z+dz*.873;
-   disk(u,.06,v,.179,.118,walnut,wood,10);
-   disk(u,.135,v,.156,.057,brass,metal,10);
-   cyl(u,.289,v,.106,.148,.27,chestnut,wood,10);
-   disk(u,.437,v,.169,.06,antique,metal,10);
-   box(u,.56,v,.344,.24,.348,oak);
+   lowDisk(u,.06,v,.179,.118,walnut,wood,10);
+   lowDisk(u,.135,v,.156,.057,brass,metal,10);
+   lowCyl(u,.289,v,.106,.148,.27,chestnut,wood,10);
+   lowDisk(u,.437,v,.169,.06,antique,metal,10);
+   lowBox(u,.56,v,.344,.24,.348,oak);
   }
   // Recessed leather wells. Each quadrant is a real cut-out, so a potted
   // ball can descend below the bed without passing through a painted disk.
   // Match sports.js TABLE_SCALE and offsets, including both side pockets.
   const X=1.836,Z=X*227/422,side=6*X/422,S=.17,bed=1.026,rail=1.089;
   const rubber=0x096253,leather=0x492723;
-  box(x,.729,z,3.928,.344,2.242,mahogany);
-  box(x,.603,z,3.948,.035,2.265,brass,metal);
-  box(x,.833,z,4,.039,2.332,oak);
-  box(x,.888,z,4.036,.089,2.363,walnut);
-  box(x,.927,z,4.081,.024,2.399,brass,metal);
-  box(x,.946,z,4.08,.02,2.4,0x080706,raw);
+  lowBox(x,.729,z,3.928,.344,2.242,mahogany);
+  lowBox(x,.603,z,3.948,.035,2.265,brass,metal);
+  lowBox(x,.833,z,4,.039,2.332,oak);
+  lowBox(x,.888,z,4.036,.089,2.363,walnut);
+  lowBox(x,.927,z,4.081,.024,2.399,brass,metal);
+  lowBox(x,.946,z,4.08,.02,2.4,0x080706,raw);
   function pocket(j,s){
    const u=x+j*X,v=z+s*(Z+(j?0:side));
    const N=low?4:6;
@@ -359,56 +369,56 @@ export function furnishings({box,cyl,beam,ball,mesh,low,rand}){
      return [u+a*dx*k,y,v+b*dz*k];
     };
     for(let i=0;i<N;i++){
-     plate(inside?felt:leather,raw,at(i,.122,h),at(i+1,.122,h),at(i+1,S,h,true),at(i,S,h,true));
-     plate(inside?rubber:antique,inside?raw:metal,at(i,.111,h-.009),at(i+1,.111,h-.009),at(i+1,.122,h),at(i,.122,h));
-     plate(0x170e0d,raw,at(i,.111,.95),at(i+1,.111,.95),at(i+1,.111,h-.009),at(i,.111,h-.009));
+     lowPlate(inside?felt:leather,raw,at(i,.122,h),at(i+1,.122,h),at(i+1,S,h,true),at(i,S,h,true));
+     lowPlate(inside?rubber:antique,inside?raw:metal,at(i,.111,h-.009),at(i+1,.111,h-.009),at(i+1,.122,h),at(i,.122,h));
+     lowPlate(0x170e0d,raw,at(i,.111,.95),at(i+1,.111,.95),at(i+1,.111,h-.009),at(i,.111,h-.009));
     }
     if(!inside){
-     if(b===-s)box(u+a*.145,(rail+bed)/2,v,.055,rail-bed,.003,leather,raw);
-     if(j&&a===-j)box(u,(rail+bed)/2,v+b*.145,.003,rail-bed,.055,leather,raw);
+     if(b===-s)lowBox(u+a*.145,(rail+bed)/2,v,.055,rail-bed,.003,leather,raw);
+     if(j&&a===-j)lowBox(u,(rail+bed)/2,v+b*.145,.003,rail-bed,.055,leather,raw);
     }
    }
    // Finish the rail behind each corner and the middle of each long side.
-   if(j)box(u+j*(S+.01),1.017,v,.02,.14,2*S,leather,raw);
-   else box(x,.991,z+s*(Z-S+side/2),2*S,.07,side,felt,raw);
-   for(const a of signs)lid(u+a*.132,rail+.002,v+s*.117,.012,edge,metal,8);
+   if(j)lowBox(u+j*(S+.01),1.017,v,.02,.14,2*S,leather,raw);
+   else lowBox(x,.991,z+s*(Z-S+side/2),2*S,.07,side,felt,raw);
+   for(const a of signs)lowLid(u+a*.132,rail+.002,v+s*.117,.012,edge,metal,8);
   }
-  box(x,.991,z,2*X,.07,2*(Z-S),felt,raw);
+  lowBox(x,.991,z,2*X,.07,2*(Z-S),felt,raw);
   const head=-220*X/422,spot=158*X/422;
-  box(x+head,bed+.0007,z,.006,.001,1.956,0x59b09d,raw);
-  for(const u of [head,spot])lid(x+u,bed+.0017,z,.019,0xb1dbbc,raw,12);
-  ribbon((a,b)=>[x+head+a,bed+.0012,z+b],.332,.005,0x59b09d,raw,24,-PI,0);
+  lowBox(x+head,bed+.0007,z,.006,.001,1.956,0x59b09d,raw);
+  for(const u of [head,spot])lowLid(x+u,bed+.0017,z,.019,0xb1dbbc,raw,12);
+  lowRibbon((a,b)=>[x+head+a,bed+.0012,z+b],.332,.005,0x59b09d,raw,24,-PI,0);
   // Tone-on-tone screen printing sits below the balls and the aiming line.
-  rose((a,b)=>[x+a,bed+.0008,z+b],.243,0x0e8b7a,0x189d88,raw);
-  ribbon((a,b)=>[x+a,bed+.0012,z+b],.19,.005,0x0e8b7a,raw,32);
+  lowRose((a,b)=>[x+a,bed+.0008,z+b],.243,0x0e8b7a,0x189d88,raw);
+  lowRibbon((a,b)=>[x+a,bed+.0012,z+b],.19,.005,0x0e8b7a,raw,32);
   for(const s of signs){
-   box(x+s*(X+.042),1.011,z,.084,.11,2*(Z-S),rubber,raw);
-   box(x+s*(X+.13),1.018,z,.092,.142,2*(Z-S),chestnut);
-   box(x+s*2.018,1.023,z,.045,.138,2.4,walnut);
-   box(x+s*2.009,1.094,z,.011,.008,2.365,edge,metal);
-   box(x,1.022,z+s*1.178,3.991,.138,.045,walnut);
-   box(x,1.094,z+s*1.181,4.005,.008,.01,edge,metal);
+   lowBox(x+s*(X+.042),1.011,z,.084,.11,2*(Z-S),rubber,raw);
+   lowBox(x+s*(X+.13),1.018,z,.092,.142,2*(Z-S),chestnut);
+   lowBox(x+s*2.018,1.023,z,.045,.138,2.4,walnut);
+   lowBox(x+s*2.009,1.094,z,.011,.008,2.365,edge,metal);
+   lowBox(x,1.022,z+s*1.178,3.991,.138,.045,walnut);
+   lowBox(x,1.094,z+s*1.181,4.005,.008,.01,edge,metal);
    for(const j of signs){
-    box(x+j*X/2,.991,z+s*(Z-S*.5),X-2*S,.07,S,felt,raw);
-    box(x+j*X/2,1.011,z+s*(Z+.042),X-2*S,.11,.084,rubber,raw);
-    box(x+j*X/2,1.018,z+s*(Z+.13),X-2*S,.142,.092,chestnut);
-    if(!low)box(x+j*X/2,1.091,z+s*1.085,X-2*S,.006,.006,brass,metal);
-    box(x+j*.85,.72,z+s*1.121,1.381,.151,.023,walnut);
-    box(x+j*.85,.72,z+s*1.135,1.33,.117,.012,teal,cloth);
-    rose((a,b)=>[x+j*.85+a,.72+b,z+s*1.144],.065,edge,antique);
+    lowBox(x+j*X/2,.991,z+s*(Z-S*.5),X-2*S,.07,S,felt,raw);
+    lowBox(x+j*X/2,1.011,z+s*(Z+.042),X-2*S,.11,.084,rubber,raw);
+    lowBox(x+j*X/2,1.018,z+s*(Z+.13),X-2*S,.142,.092,chestnut);
+    if(!low)lowBox(x+j*X/2,1.091,z+s*1.085,X-2*S,.006,.006,brass,metal);
+    lowBox(x+j*.85,.72,z+s*1.121,1.381,.151,.023,walnut);
+    lowBox(x+j*.85,.72,z+s*1.135,1.33,.117,.012,teal,cloth);
+    lowRose((a,b)=>[x+j*.85+a,.72+b,z+s*1.144],.065,edge,antique);
    }
    for(const u of [-1.36,-.903,-.45,.45,.903,1.36])
-    box(x+u,1.091,z+s*1.124,.039,.009,.039,cream,raw,PI*.25);
-   for(const w of [-.49,0,.49])box(x+s*1.961,1.091,z+w,.039,.009,.039,cream,raw,PI*.25);
+    lowBox(x+u,1.091,z+s*1.124,.039,.009,.039,cream,raw,PI*.25);
+   for(const w of [-.49,0,.49])lowBox(x+s*1.961,1.091,z+w,.039,.009,.039,cream,raw,PI*.25);
    for(const j of [-1,0,1]){
     pocket(j,s);
-    box(x+1.707*j,.724,z+s*1.128,.237,.168,.037,antique,metal);
-    box(x+1.707*j,.724,z+s*1.152,.107,.107,.017,iron,metal,0,0,.7854);
+    lowBox(x+1.707*j,.724,z+s*1.128,.237,.168,.037,antique,metal);
+    lowBox(x+1.707*j,.724,z+s*1.152,.107,.107,.017,iron,metal,0,0,.7854);
    }
   }
   // Pool balls are actual live scene meshes, managed by createSports.
-  box(x+1.208,1.126,z+1.107,.078,.074,.078,0x1d80cf,raw,.22);
-  disk(x+1.208,1.164,z+1.107,.019,.003,0x243372,raw,8);
+  lowBox(x+1.208,1.126,z+1.107,.078,.074,.078,0x1d80cf,raw,.22);
+  lowDisk(x+1.208,1.164,z+1.107,.019,.003,0x243372,raw,8);
  }
  function dice(x,z,y,yaw,id){
   // Chamfered ivory dice. Opposite faces add to seven, including the

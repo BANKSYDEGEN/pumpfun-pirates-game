@@ -14,6 +14,12 @@ export const walls=[],blocks=[],seats=[],tables=[
  [19.9,5.1,'dice'],[18.4,10.65,'echo']
 ];
 export const pool=[-7.8,5.3],dart=[-14.55,-6.4];
+// Scale the old table profile only vertically, from its actual floor.
+// Plan dimensions, playable bed size and ball radii stay unchanged.
+export const POOL_HEIGHT=.78;
+export const POOL_FELT=1.026*POOL_HEIGHT;
+export const POOL_TOP=1.098*POOL_HEIGHT;
+export const poolHeight=y=>y*POOL_HEIGHT;
 export const casks=[[-13.7,-11.25],[-13.55,11.65],[13.55,11.9],[13.4,-11.5],[-4.15,11.95],[4.15,11.95],[16.2,3.25]];
 export const pots=[[-13.95,3.15],[-13.95,-3.15],[13.95,5.95],[13.95,11.1],[-6.29,-7.95],[6.29,-7.95],[21.8,11.8],[21.8,3.2],[-3.7,14.1],[3.7,14.1]];
 function rect(x,z,w,d,h=1.1,y=0){blocks.push([x-w/2,z-d/2,x+w/2,z+d/2,h,y]);}
@@ -36,7 +42,7 @@ for(const z of [2.12,12.88])for(const x of [15.5,17.87,20.37,22.88])
 rect(12.95,-.6,4.35,10.85,1.3);
 rect(14.35,-.6,1.25,10.85,5.5);
 rect(-14.71,-6.4,.49,2.6,3.45);
-rect(...pool,4.08,2.4);
+rect(...pool,4.08,2.4,POOL_TOP);
 for(const p of pots)rect(...p,.77,.77,1.55);
 for(const p of casks)rect(...p,1.38,1.29,1.55);
 function chair(x,z,yaw,table,exit,guest=false){

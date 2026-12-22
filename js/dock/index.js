@@ -2062,6 +2062,7 @@ export async function createDock(ctx) {
     viewSetDockHelm(release){leaveFirstDockHelm=release;},
     get canViewDeck(){return !deckWalk&&(seaDeck() || (firstDockHelm() && canDeckWalk()));},
     viewWalkDeck(){return deckWalk?.atSea?stopDeckWalk():(firstDockHelm()?startDeckWalk(false,true):startDeckWalk(true));},
+    get poolShotEye(){return !!tavern?.pub?.poolShotEye;},
     get viewSuspended(){
       return !!(deckWalk?.scope || imap.isOpen || treasure.isOpen || skinPick.isOpen ||
         story?.cardOpen || (casinoUi?.isOpen && !casinoUi.worldEye) || houses?.storageOpen || window.PFP_PETS?.isOpen ||

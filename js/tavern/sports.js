@@ -1,7 +1,8 @@
 // Non-wagering local table games. The physics state drives real scene
 // meshes at the tavern furniture; no separate renderer or canvas.
 import * as T from 'three';
-import {pool,dart} from './layout.js';
+import {pool,dart,POOL_FELT,poolHeight} from './layout.js';
+import {eyeHeight} from '../playerView.js';
 const TAU=Math.PI*2, PI=Math.PI, clamp=(x,l,h)=>Math.max(l,Math.min(h,x)), len=Math.hypot;
 const W=960,H=566,R=13,L=58,U=56,A=W-L,B=H-U,HALF=H/2;
 const holes=[[L,U],[W/2,U-6],[A,U],[A,B],[W/2,B+6],[L,B]];
@@ -92,9 +93,9 @@ export function dartPoints(x,y){
 }
 
 // Table physics coordinates match the dimensions of furnishings.poolRoom.
-// The physical pocket centers are x=±1.836, z=±1.000, the felt top is 1.026;
+// The physical pocket centers are x=±1.836, z=±1.000, felt height comes from the shared furniture profile;
 // the board's existing 1.35 m circular texture has scoring radius 234/640.
-export const TABLE_SCALE=3.672/(A-L),FELT_Y=1.027,BOARD_SCALE=1.35/640,FACE_X=-14.45,FACE_Y=1.72;
+export const TABLE_SCALE=3.672/(A-L),FELT_Y=POOL_FELT,BOARD_SCALE=1.35/640,FACE_X=-14.45,FACE_Y=1.72;
 const BR=R*TABLE_SCALE,up=new T.Vector3(0,1,0),Y=new T.Vector3(0,1,0);
 const DEFAULT_POWER=.62,STROKE=.095,FLIGHT=.35;
 export const THROW_LINE = FACE_X + 2.37;
@@ -261,7 +262,7 @@ function createField(parent,low){
     }
    }else m.userData.sunkAt=undefined;
    m.visible=sink<1;
-   p.set(pool[0]+(x-W/2)*TABLE_SCALE,FELT_Y+BR-sink*sink*.22,pool[1]+(y-H/2)*TABLE_SCALE);
+   p.set(pool[0]+(x-W/2)*TABLE_SCALE,FELT_Y+BR-sink*sink*poolHeight(.22),pool[1]+(y-H/2)*TABLE_SCALE);
    if(last&&m.visible){const dx=p.x-last.x,dz=p.z-last.z,d=len(dx,dz);if(d>1e-7&&d<.3){axis.set(dz,0,-dx).normalize();q.setFromAxisAngle(axis,d/BR);m.quaternion.premultiply(q)}}
    if(last)last.copy(p);else m.userData.last=p.clone();
    dummy.position.set(p.x,FELT_Y+.002,p.z);dummy.scale.setScalar(m.visible&&!b.out?1:0);dummy.updateMatrix();shadows.setMatrixAt(b.id,dummy.matrix);
@@ -326,7 +327,7 @@ function createField(parent,low){
 
 // Match the casino's native table view: the existing main camera is moved
 // to the actual furniture and returned to the walk controller on exit.
-function tableView({parent,camera,walker,pirate,kind,insets}){
+function tableView({parent,camera,walker,pirate,insets}){
  const w=walker?.w;if(!camera||!w||!parent)return null;
  const prev=w.camHook,near=camera.near,body=pirate?.object,bodyVis=body?.visible;
  const dummy=new T.PerspectiveCamera(),target=new T.Vector3(),eye=new T.Vector3(),dir=new T.Vector3(),right=new T.Vector3();
@@ -337,19 +338,10 @@ function tableView({parent,camera,walker,pirate,kind,insets}){
   const t=Math.tan(T.MathUtils.degToRad(camera.fov||55)*.5);
   const gap=Math.max(.45,1-2*Math.max(...insets())/vh);
   let n=near;
-  if(kind==='pool'){
-   const portrait=asp<.88,a=portrait?PI/2:1.31;
-   const dist=portrait?Math.max(4.34/(2*t*gap),2.62/(2*t*asp*.94)):Math.max(2.65/(2*t*gap*Math.sin(a)),4.34/(2*t*asp*.94));
-   parent.localToWorld(target.set(pool[0],FELT_Y,pool[1]));
-   parent.localToWorld(eye.set(pool[0],FELT_Y+dist*Math.sin(a),pool[1]+dist*Math.cos(a)));
-   if(portrait)dummy.up.set(1,0,0).transformDirection(parent.matrixWorld);else dummy.up.copy(up);
-   n=Math.max(near,dist-1.7); // roof and table lamp cannot obstruct the felt
-  }else{
-   const dist=Math.max(1.55/(2*t*gap),1.55/(2*t*asp*.92));
-   parent.localToWorld(target.set(FACE_X,FACE_Y,dart[1]));
-   parent.localToWorld(eye.set(FACE_X+dist,FACE_Y+.015,dart[1]+dist*.045));
-   dummy.up.copy(up);n=Math.max(near,dist-1.42);
-  }
+  const dist=Math.max(1.55/(2*t*gap),1.55/(2*t*asp*.92));
+  parent.localToWorld(target.set(FACE_X,FACE_Y,dart[1]));
+  parent.localToWorld(eye.set(FACE_X+dist,FACE_Y+.015,dart[1]+dist*.045));
+  dummy.up.copy(up);n=Math.max(near,dist-1.42);
   dummy.position.copy(eye);dummy.lookAt(target);
   camera.position.copy(eye);camera.quaternion.copy(dummy.quaternion);
   if(Math.abs(camera.near-n)>.001){camera.near=n;camera.updateProjectionMatrix()}
@@ -412,11 +404,12 @@ header{background:linear-gradient(110deg,#123f40f7,#081d24fb 64%)}
 @media(max-width:500px){header,footer{width:calc(100vw - 12px)}header{padding:8px;gap:5px}h2{font-size:20px}.tabs button{font-size:11px;padding:8px}.side strong{font-size:11px}.side i{font-size:8px}#rule{font-size:9px}.row{gap:5px}.controls{padding:8px}button{min-height:44px}.tabs button{min-height:40px}.controls button{min-width:62px;padding:8px}#help{font-size:11px}}
 @media(max-height:490px){header{padding:5px 9px;gap:4px}header small,.side i{display:none}h2{font-size:18px}.side{padding:2px 6px}.side span{font-size:18px}.tabs button{min-height:30px;padding:5px 10px}#leave{min-height:33px}.controls{padding:5px 8px}.controls button{min-height:36px}#help strong{display:inline;margin-right:4px}.controls .row{gap:5px}footer{gap:3px}#banner{padding:3px 8px;font-size:11px}header,footer{width:min(560px,calc(100vw - 10px))}}
 `;
+export const poolShotEye=({poolAssist,rival,over,rolling})=>!!poolAssist&&!rival&&!over&&!rolling;
 export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low=false,camera,canvas,walker,pirate}={}){
  const visual=parent?createField(parent,low):null;
  let kind=null,host,shadow,frame,prevFocus,signal,field,view,solo=true,side,score,over,s;
  let last=0,now=0,lastSound=-1,noticeEnd=0,pending=null,gesture=null,padPrev=null;
- let worldMode=false,stepId=null,stepOrigin=null,touchX=0,touchY=0,padX=0,padY=0;
+ let worldMode=false,poolAssist=false,shotEye=false,orbit=null,stepId=null,stepOrigin=null,touchX=0,touchY=0,padX=0,padY=0;
  const walk=walker?.w;
  const inv=new T.Matrix4(),rayO=new T.Vector3(),rayD=new T.Vector3();
  const look=(dx,dy)=>{
@@ -427,6 +420,30 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   stepId=stepOrigin=null;touchX=touchY=padX=padY=0;gesture=null;
   for(const k of WALK_KEYS)walk.keys[k]=false;
   walk.joy.on=false;walk.joy.x=walk.joy.y=0;walk.jumpQ=false;
+ }
+ // Own only a temporary request to playerView, never change the saved
+ // perspective setting. Return the old orbit after the stroke has landed.
+ function syncPoolEye(){
+  if(!poolAssist)return;
+  const need=poolShotEye({poolAssist,rival:rival(),over,rolling:s?.shot});
+  if(need===shotEye)return;
+  shotEye=need;
+  if(!need){restoreOrbit();return}
+  orbit={yaw:walk.camYaw,pitch:walk.pitch};
+  const cueBall=s?.balls?.[0];
+  if(!cueBall)return;
+  const felt=parent.localToWorld(poolPoint(cueBall.x,cueBall.y));
+  const dx=felt.x-walk.x,dz=felt.z-walk.z,h=len(dx,dz);
+  if(h>.14){
+   // Look a little past the cue ball so the line can be steered immediately.
+   walk.camYaw=Math.atan2(dx,dz);
+   walk.pitch=clamp(Math.atan2(eyeHeight(walk)-felt.y,h+.46),-.15,1.22);
+  }
+  walk.look=performance.now();
+ }
+ function restoreOrbit(){
+  if(!orbit)return;
+  walk.camYaw=orbit.yaw;walk.pitch=orbit.pitch;walk.look=performance.now();orbit=null;
  }
  function readWorldAim(){
   const eye=walk.eyeRay;
@@ -500,7 +517,7 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   for(const [id,val] of [['solo',solo],['duo',!solo]]){$(id).classList.toggle('on',val);$(id).setAttribute('aria-pressed',String(val))}
   s.world=worldMode;s.auto=false;s.ready=false;
   if(isPool())power(DEFAULT_POWER);
-  updateWorldAim();tell('');scores();visual.reset(kind,s);
+  syncPoolEye();updateWorldAim();tell('');scores();visual.reset(kind,s);
  }
  function strike(){
   if(s.shot||s.hold||over)return;
@@ -597,7 +614,7 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
     else if(s.knock>90&&now-lastSound>.17){cue('step');lastSound=now}
     s.knock=0;
   }
-  updateWorldAim();
+  syncPoolEye();updateWorldAim();
   const action=$('action');
   const disabled=!!busy()||(worldMode&&!s.ready);
   if(action.disabled!==disabled)action.disabled=disabled;
@@ -699,7 +716,7 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
  function close(){
   if(!host)return;
   const before=kind;
-  signal.abort();cancelAnimationFrame(frame);if(worldMode)releaseWalk();worldMode=false;host.remove();visual.close();view?.exit();view=null;
+  signal.abort();cancelAnimationFrame(frame);if(worldMode)releaseWalk();restoreOrbit();shotEye=poolAssist=worldMode=false;host.remove();visual.close();view?.exit();view=null;
   host=kind=shadow=field=pending=gesture=s=null;
   if(prevFocus?.isConnected)prevFocus.focus?.({preventScroll:true});prevFocus=null;
   onClose(before);
@@ -707,7 +724,8 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
  function open(type){
   if(!visual||!camera||!walk||walk.eyeRay?.immersive||!canvas||!['pool','darts'].includes(type))return false;
   if(host)close();kind=type;padPrev=null;prevFocus=document.activeElement;
-  worldMode=!!walk.eyeView;
+  poolAssist=type==='pool'&&!walk.eyeView;
+  worldMode=type==='pool'||!!walk.eyeView;
   host=document.createElement('div');host.dataset.tavernSports=kind;
   if(worldMode){
    host.dataset.world='1';releaseWalk();
@@ -757,7 +775,7 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
     },{signal:signal.signal});
     field.focus({preventScroll:true});frame=requestAnimationFrame(draw);return true;
    }
-   view=tableView({parent,camera,walker,pirate,kind,insets:()=>[shadow.querySelector('header').getBoundingClientRect().bottom+3,innerHeight-shadow.querySelector('.controls').getBoundingClientRect().top+3]});
+   view=tableView({parent,camera,walker,pirate,insets:()=>[shadow.querySelector('header').getBoundingClientRect().bottom+3,innerHeight-shadow.querySelector('.controls').getBoundingClientRect().top+3]});
    if(!view){close();return false}
    window.addEventListener('resize',view.goal,{signal:signal.signal});
    field.focus({preventScroll:true});frame=requestAnimationFrame(draw);return true;
@@ -777,5 +795,5 @@ export function createSports({cue=()=>{},onClose=()=>{},onOpen=()=>{},parent,low
   const p=isPool()?pool:dart;
   if(len(x-p[0],z-p[1])>(isPool()?5.6:5.9))close();
  }
- return {open,close,moveWalker,checkDistance,updateVisibility:d=>visual?.visibility(d),dispose(){close();visual?.dispose()},get active(){return !!host},get worldMode(){return worldMode},get kind(){return kind}};
+ return {open,close,moveWalker,checkDistance,updateVisibility:d=>visual?.visibility(d),dispose(){close();visual?.dispose()},get active(){return !!host},get worldMode(){return worldMode},get poolShotEye(){return shotEye},get kind(){return kind}};
 }

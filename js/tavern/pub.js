@@ -106,6 +106,7 @@ export function createPub({parent,low=false,myId,deliver,place,pose,camera,canva
   moveSportsWalker:sports.moveWalker,
   get modal(){return modal},get kind(){return kind},get seat(){return seat},
   get worldSports(){return sports.worldMode},
+  get poolShotEye(){return sports.poolShotEye},
   get posed(){return kind!=='off'&&kind!=='idle'&&!sports.worldMode},
   dispose(){reset();games.dispose();sports.dispose();music.dispose();hall.dispose()}};
 }

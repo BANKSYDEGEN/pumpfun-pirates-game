@@ -50,7 +50,8 @@ const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 const TABLES = new Map();   // station id -> table
 export const getTable3d = (id) => TABLES.get(id) || null;
 export const tables3d = () => [...TABLES.values()];
-export function setTables3dVisible(on) { for (const T of TABLES.values()) T.group.visible = !!on; }   // [v659] pause / resume
+let casinoCabinetBank = null;
+export function setTables3dVisible(on) { if (casinoCabinetBank) casinoCabinetBank.visible = !!on; for (const T of TABLES.values()) T.group.visible = !!on; }   // [v659] pause / resume
 export function tables3dJobs(K, parent) { const j = addTables3d(K, parent, { jobs: true }); return Array.isArray(j) ? j : []; }
 
 function cvs(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -295,7 +296,9 @@ export function addTables3d(K, parent, opts) {   // [v659] opts.jobs = true: ret
       const hook = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.001, 0, 0, 0, 0.001, 0], 3)), new THREE.MeshBasicMaterial({ visible: true, transparent: true, opacity: 0, depthWrite: false }));
       hook.position.set(T.focus[0], (T.focus[1] || 1) + 0.3, T.focus[2]); hook.frustumCulled = false; hook.renderOrder = 9;
       const v = new THREE.Vector3();
-      hook.onBeforeRender = (r, sc, cam) => { const now = performance.now();
+      hook.onBeforeRender = (r, sc, cam) => {
+        if (!T.view && K.allowLiveTables && !K.allowLiveTables()) return;
+        const now = performance.now();
         // [v669] the casino sits under a frozen static-world root (opt.js / villageBuild settle set matrixAutoUpdate=false): cards, dice, chips and the lever never moved on screen. Re-enable it for this table's group.
         if (!T.group.matrixAutoUpdate || !T._sent || !T._sent.matrixAutoUpdate) { T.group.userData.live = true; let last = null; T.group.traverse(o => { o.matrixAutoUpdate = true; last = o; }); T._sent = last; }
         T.step?.(now); if (T.sign.visible && now > T.sayUntil) T.sign.visible = false;
@@ -304,7 +307,7 @@ export function addTables3d(K, parent, opts) {   // [v659] opts.jobs = true: ret
     });
     const slots=list.filter(s=>s.game==='slots'&&!TABLES.has(s.id));
     if(slots.length)jobs.unshift(()=>{
-      const bank=machines(parent||K.lods[0],slots.map(cabinetPose),low);
+      const bank=casinoCabinetBank=machines(parent||K.lods[0],slots.map(cabinetPose),low);
       for(const root of bank.children)if(root.userData.treasure)groups.set(root.name,root);
     });
     if (opts && opts.jobs) return jobs;

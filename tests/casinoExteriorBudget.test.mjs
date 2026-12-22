@@ -7,7 +7,7 @@ import {casinoFootInside,setCasinoFootProbe,lazyCasinoTables,ensureCasinoTables}
 import {v7Dealers} from '../js/island/casino.js';
 import {t2w} from '../js/island/coast.js';
 import {CASINO_HALL as H,CASINO_Y as Y} from '../js/island/casinoData.js';
-const inside=[...t2w(H.arch.lx+2,H.lz),Y], outside=[...t2w(H.arch.lx-5,H.lz),Y];
+const inside=[...t2w(H.arch.lx+2,H.lz),Y], outside=[...t2w(H.arch.lx-40,H.lz),Y];
 for(const low of [true,false])test('exterior casino render does not wake animated tables or dealers: '+(low?'Low':'High'),async t=>{
  let feet=null;setCasinoFootProbe(()=>feet);t.after(()=>setCasinoFootProbe(null));
  const hall=new T.Group(),state=lazyCasinoTables({low},hall),hook=hall.getObjectByName('casino_lazy_hook');
@@ -28,4 +28,24 @@ for(const low of [true,false])test('exterior casino render does not wake animate
  playing=true;feet=outside;await visit();assert.equal(state.inside,true);assert.equal(state.paused,false);
  playing=false;await visit();assert.equal(state.inside,false);assert.equal(state.paused,true);assert.equal(shown,false);
  feet=inside;await visit();assert.equal(state.inside,true);assert.equal(state.paused,false);assert.equal(shown,true);assert.equal(made,1);
+});
+
+test('Doubloon furnishings remain cold until the visual approach and build incrementally', async t=>{
+ const {buildDoubloon}=await import('../js/island/casinoArt.js');
+ let nearPlayer=false;
+ const root=buildDoubloon(true,()=>nearPlayer), gate=root.children.find(o=>o.isLOD);
+ const near=gate.levels[0].object;
+ const camera=new T.PerspectiveCamera();camera.position.set(0,2,0);camera.updateMatrixWorld();
+ const queue=[], prev=globalThis.requestAnimationFrame;
+ globalThis.requestAnimationFrame=fn=>queue.push(fn);
+ t.after(()=>{globalThis.requestAnimationFrame=prev;});
+ gate.update(camera);
+ assert.equal(near.visible,false);assert.equal(queue.length,0);
+ nearPlayer=true;gate.update(camera);gate.update(camera);
+ assert.equal(near.visible,true);assert.equal(queue.length,1);assert.equal(near.children.length,0);
+ queue.shift()();await sleep(20);
+ assert.ok(near.getObjectByName('Doubloon furnishings'));assert.equal(queue.length,1);
+ nearPlayer=false;gate.update(camera);
+ const count=near.children.length; queue.shift()();await sleep(20);
+ assert.equal(near.children.length,count);assert.equal(near.visible,false);assert.equal(queue.length,0);
 });

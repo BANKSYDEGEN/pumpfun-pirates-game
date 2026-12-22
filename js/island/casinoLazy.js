@@ -1,8 +1,5 @@
-// [v659] The working 3D casino tables (the 3 live roulette tables, blackjack / dice / slots 3D tables, their chips,
-// felt textures and the live polling) are NOT built when the world loads: they are built only once the player is inside the
-// casino (hall or High Seas room, with a margin), one table per frame so entering doesn't hitch, and paused (hidden) well
-// after the player has left. Outside, the static table kit + printed felts stay as the cheap placeholders.
-// ?caslazy=0 = the old behaviour (everything built with the hall).
+// Stage decor and world-space tables along the real foot approach; actual
+// interior feet or an explicit table view still gate live game polling.
 import * as THREE from 'three';
 import { w2t } from './coast.js';
 import { CLUB_ROOMS, clubHeight } from './casinoClub.js';
@@ -33,11 +30,11 @@ export function casinoFootInside(margin = 0) {
 // Presentation-only porch corridor. The strict interior probe above still
 // exclusively gates the live tables/seat polling and gameplay interiors.
 export const CASINO_STAFF_APPROACH = Object.freeze({low:18,high:28});
-export function casinoStaffApproach(low = false) {
+export function casinoStaffApproach(low = false, distance = CASINO_STAFF_APPROACH[low ? 'low' : 'high']) {
   const p = footProbe?.();
   if (!p || p.length < 3 || !p.every(Number.isFinite) || Math.abs(p[2]-CASINO_Y)>1.8) return false;
   const [lx,lz] = w2t(p[0],p[1]), {lx:door, lz:center, open} = CASINO_HALL.arch;
-  const ahead = door-lx, radius = CASINO_STAFF_APPROACH[low?'low':'high'];
+  const ahead = door-lx, radius = distance;
   // A widening cone reaches people heading along Main Street, but excludes
   // the back of the building, upper rooms, boats, free camera and rooftops.
   return ahead >= -.9 && ahead <= radius && Math.abs(lz-center) <= open*.5+Math.max(0,ahead)*.55;
@@ -51,14 +48,15 @@ export function casinoZone(x, z, inside) {
 let LAZY = null;
 // a table is being opened: make sure the working tables exist now (built synchronously if the chunked build hasn't finished)
 export function ensureCasinoTables() { try { return LAZY?.ensure() || Promise.resolve(false); } catch (e) { console.warn('[casino] ensure tables', e); return Promise.resolve(false); } }   // [v667] returns a promise: resolves true once every table exists
-export const lazyCasinoState = () => LAZY && { inside: LAZY.inside, built: LAZY.built, building: LAZY.building, paused: LAZY.paused, builtCount: LAZY.builtCount, queued: LAZY.jobs.length };
+export const lazyCasinoState = () => LAZY && { inside: LAZY.inside, approaching: LAZY.approaching, built: LAZY.built, building: LAZY.building, paused: LAZY.paused, builtCount: LAZY.builtCount, queued: LAZY.jobs.length };
 
 if (typeof globalThis !== 'undefined') { globalThis.__ensureCasinoTables = ensureCasinoTables; globalThis.__ensureCasinoTablesAsync = ensureCasinoTables; }
 export function lazyCasinoTables(K, hall, prefetchDecor) {
-  const S = { inside: false, built: false, building: false, jobs: [], leftAt: 0, paused: false, builtCount: 0, mods: null };
+  const S = { inside: false, approaching: false, built: false, building: false, jobs: [], leftAt: 0, paused: false, builtCount: 0, mods: null };
   hall.userData.lazyCasino = S; LAZY = S;
+  K.allowLiveTables = () => S.inside;
   const setVisible = (on) => { S.mods?.W?.setLiveTablesVisible(on); S.mods?.T?.setTables3dVisible(on); S.paused = !on; };
-  const runOne = (forced = false) => { S.scheduled = false; if (!forced && !S.inside && (K.low || footProbe)) return; const j = S.jobs.shift(); if (!j) { S.building = false; S.built = true; return; } try { j(); S.builtCount++; } catch (e) { console.warn('[casino] lazy table', e); } if (!S.jobs.length) { S.building = false; S.built = true; } else if (!forced) schedule(); };
+  const runOne = (forced = false) => { S.scheduled = false; if (!forced && !S.inside && !S.approaching && (K.low || footProbe)) return; const j = S.jobs.shift(); if (!j) { S.building = false; S.built = true; return; } try { j(); S.builtCount++; } catch (e) { console.warn('[casino] lazy table', e); } if (!S.jobs.length) { S.building = false; S.built = true; } else if (!forced) schedule(); };
   const schedule = () => { if (S.scheduled) return; S.scheduled = true; if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(() => runOne(), 0)); else setTimeout(() => runOne(), 16); };
   // [v667] the modules are loaded on demand (an async import), so a table opened right after walking in found NO table yet and fell back to the flat 2D panel.
   // makeJobs() / drain() now run as soon as the modules are there, and ensure() hands back a promise the table UIs wait on.
@@ -89,22 +87,21 @@ export function lazyCasinoTables(K, hall, prefetchDecor) {
     const p = cam.position, m = S.inside ? OUT_M : IN_M, B = S.box, inBox = !!B && !B.isEmpty() && p.x >= B.min.x - m && p.x <= B.max.x + m && p.z >= B.min.z - m && p.z <= B.max.z + m;
     const feet = casinoFootInside();
     const inside = (feet ?? (inBox || casinoZone(p.x, p.z, S.inside))) || viewing();
-    // Phones outside the hall may transfer only the compact GLB bytes. Only
-    // actual interior feet (or the existing standalone preview camera fallback)
-    // start the decode, font and static decor work.
+    const approaching = !inside && feet !== null && casinoStaffApproach(K.low, K.low ? 12 : 18);
+    const changed = approaching !== S.approaching || inside !== S.inside;
+    S.approaching = approaching;
+    S.inside = inside;
     if (prefetchDecor && !K.decorReady) {
-      if (inside) prefetchDecor();
-      else if (feet !== null && casinoFootInside(8)) K.warmDecor?.();
+      if (inside || approaching) prefetchDecor();
+      else if (feet !== null && casinoStaffApproach(K.low)) K.warmDecor?.();
     }
-    if (inside) { S.leftAt = 0; if (!S.inside || S.paused) { S.inside = true; start(); } }
-    else if (S.inside) {
-      S.inside = false; S.leftAt = now;
-      // The actual player has left. Keep the static hall and preloaded
-      // assets; stop submitting the animated tables immediately, not after
-      // a 20-second walk along Hill Street. Active table views override.
-      if (feet !== null && !viewing()) setVisible(false);
-    }
-    else if (S.leftAt && !S.paused && S.built && now - S.leftAt > PAUSE_MS && !viewing()) setVisible(false);
+    if (inside || approaching) {
+      S.leftAt = 0;
+      if (changed || S.paused) start();
+    } else if (changed) {
+      S.leftAt = now;
+      if (feet !== null) setVisible(false);
+    } else if (S.leftAt && !S.paused && S.built && now - S.leftAt > PAUSE_MS) setVisible(false);
   };
   hall.add(hook);
   return S;

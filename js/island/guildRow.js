@@ -5,7 +5,7 @@ import { buildGuildHall,tickGuild,disposeGuildHall,beginGuildHall,beginGuildFaca
 import { guildFixtures } from './guildEvents.js';
 import { mountGuildFigures, hasGuildStaff } from './guildFigures.js';
 
-export const GUILD_STAFF_RANGE=Object.freeze({low:21,high:31});
+export const GUILD_STAFF_RANGE=Object.freeze({low:26,high:36});
 
 // Keep the textured public frontage while streaming only the nearest detailed
 // room(s). A camera inside a room takes priority over all neighboring halls.
@@ -102,7 +102,7 @@ export function createGuildRow(root,low){
     }
     // Staff are attached to the permanent building frame, not the expensive
     // streamed room, so the open frontage can already show a staffed counter.
-    const staffTarget=staff.find(({h})=>h.frontage?.visible&&!h.crew);
+    const staffTarget=staff.find(({h,d})=>(h.frontage || d < (low ? 18 : 24)) && !h.crew);
     if(staffTarget&&!scored.some(({inside,h})=>inside&&!h.room)){
       for(const h of halls)if(h.crew&&!crew.has(h)){h.crew();h.crew=null;}
       staffTarget.h.crew=mountGuildFigures(staffTarget.h.anchor,staffTarget.h.site,low);

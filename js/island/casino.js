@@ -75,12 +75,11 @@ export function loadCasinoReady(low) {
   if(!low) { finishMaterial(solid,false); finishMaterial(tsolid,false); }
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'casino_glow';
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), q = typeof location !== 'undefined' ? location.search : '';
-  const dressDuringBoot = !low || !CASINO_LAZY_ON;
+  const dressDuringBoot = !CASINO_LAZY_ON;
   const tableKitOn = !/[?&]castables=0(&|$)/.test(q);
   const tableURL = `assets/island/casino_tables${low ? '_low' : ''}.glb`;
   let encodedDecor = null;
-  // Exterior approach can transfer bytes, but never starts GLTF/meshopt decode
-  // or the felt font. Reuse the same promise if the walker enters mid-transfer.
+  // Share the staged transfer when a walker crosses from the far approach to the porch.
   const warmDecor = () => {
     if (!tableKitOn) return Promise.resolve(null);
     return (encodedDecor ||= new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(tableURL).catch(() => null));
@@ -309,7 +308,12 @@ export function buildCasino(roadY) {
     geo.translate(0,0,front);
     const m = new THREE.Mesh(geo,K.mats.solid); m.name='casino_entry_trim';m.receiveShadow=!K.low;g.add(m);
   }
-  if(K.club){g.add(buildDoubloon(K.low,casinoFootInside));mountRooms(g,K.low,casinoFootInside);}
+  if(K.club){
+    const decorFeet=()=>{const inside=casinoFootInside();if (inside !== false) return inside;
+      return !globalThis.__pfpTutOpen && casinoStaffApproach(K.low, K.low ? 15 : 22);};
+    g.add(buildDoubloon(K.low,decorFeet));
+    mountRooms(g,K.low,casinoFootInside); // Watching shared tables still requires actual interior feet.
+  }
   try { casinoLookSetup(K, P); } catch (e) { console.warn('[casino] pass2 look', e); }
   const dressInterior = () => {
     if (K._dressed) return;

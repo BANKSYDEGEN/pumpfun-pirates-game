@@ -153,6 +153,7 @@ export function addLiveWheel(K, parent, opts) {   // [v659] opts.jobs = true: re
       st.needsUpdate = true;
     }
     rotor.onBeforeRender = (r, sc2, cam) => {
+      if (!T.view && K.allowLiveTables && !K.allowLiveTables()) return;
       const now = performance.now(); if (now - lastT < 14) return; lastT = now;
       holder.getWorldPosition(v); if (T.view || v.distanceTo(cam.position) < 24) L.seen();
       const c = clock(L.serverNow()), P = L.wheelPose();

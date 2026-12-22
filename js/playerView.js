@@ -310,7 +310,8 @@ export function createPlayerView(ctx) {
   function begin(dt,frame){
     const d=dock(), w=d?.walker?.w;
     dtView=dt;
-    const desired=opts.first||xr();
+    const poolEye=d?.poolShotEye&&viewMode(d)==='foot';
+    const desired=opts.first||xr()||poolEye;
     if(!desired&&d?.deckAtSea&&!d?.deckWake)d.viewWalkDeck();
     if(!desired&&play()&&!d?.viewSuspended)useDistance(d,viewMode(d));
     const next=desired&&play()&&!blocked()&&!d?.viewSuspended&&!d?.posed&&!w?.down;
@@ -329,7 +330,7 @@ export function createPlayerView(ctx) {
     const m=viewMode(d), isWalker=m==='foot'||m==='deck';
     if(m!==mode || (isWalker&&lastBody!==w?.body)){
       mode=m;lastBody=w?.body;offset=0;elevation=.09;drag=null;motion.reset();
-      if(isWalker && !w.ride && !w.freeSwimming)w.pitch=0;
+      if(isWalker && !poolEye && !w.ride && !w.freeSwimming)w.pitch=0;
       if(m==='canoe')d.canoe.cam.pitch=.08;
       vr?.recenter();
     }

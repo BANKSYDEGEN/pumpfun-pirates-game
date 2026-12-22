@@ -686,22 +686,34 @@ export function buildDoubloon(low,probe){
   const root=new T.Group();root.name='Doubloon';
   const shell=house(low);root.add(shell);
   const signs=inscriptions(low);if(signs)root.add(signs);
-  // Use the same camera update the game uses for pirate residents. On
-  // compact devices build the interior once, on entry, outside the render pass.
-  const gate=new T.LOD(),near=new T.Group();
+  // Keep the shell visible but stage authored furnishings only when needed.
+  // The stand-alone art preview without a walk probe can still paint at once.
+  const gate=new T.LOD(),near=new T.Group();near.name='Doubloon detailed rooms';
   gate.addLevel(near,0);gate.addLevel(new T.Group(),low?52:68);root.add(gate);
-  let built=false;
-  function dress(){built=true;near.add(salon(low),contactShadows());for(const [x,z] of POKER)dressPoker(near,x,z,RISE+1.074,low,x>-20);const reels=houseReels();if(reels)near.add(reels);}
-  if(!low||!probe)dress();
+  const jobs=[
+    ()=>near.add(salon(low),contactShadows()),
+    ...POKER.map(([x,z])=>()=>dressPoker(near,x,z,RISE+1.074,low,x>-20)),
+    ()=>{const reels=houseReels();if(reels)near.add(reels);}
+  ];
+  let pending=false;
+  function step(){
+    pending=false;
+    if(gate.getCurrentLevel()!==0 || probe?.()===false)return;
+    jobs.shift()?.();
+    queue();
+  }
+  function queue(){
+    if(pending||!jobs.length)return;
+    pending=true;
+    if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>setTimeout(step,0));
+    else setTimeout(step,16);
+  }
+  if(!probe)while(jobs.length)jobs.shift()();
   const update=gate.update.bind(gate);
   gate.update=cam=>{
     update(cam);
-    const feet=probe?.();
-    near.visible=gate.getCurrentLevel()===0&&feet!==false;
-    if(near.visible&&!built){
-      built=true;
-      setTimeout(()=>{if(probe?.()===false){built=false;return;}dress();},0);
-    }
+    near.visible=gate.getCurrentLevel()===0&&probe?.()!==false;
+    if(near.visible)queue();
   };
   return root;
 }
