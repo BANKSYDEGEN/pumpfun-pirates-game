@@ -28,7 +28,7 @@ export const route=[
 // A mission starts with a conversation at a character, never an automatic task.
 // An optional anchor overrides the work location when the objective is elsewhere.
 export const missionGivers={
- shirt:["Cap’n Redcoat","story_redcoat","Tell Bea at the Harbor Plaza Clothes Shop that I sent you. Choose any shirt at her counter, free of charge, one time. Bring the receipt back here before you take your next job."],
+ shirt:["Cap’n Redcoat","story_redcoat","Choose your one-time free shirt at Bea’s in the Harbor Plaza Clothes Shop. Tell her I sent you. Bring the receipt back here before you take your next job."],
  wages:["Barnaby",null,"Help me sort the cargo on the pier, or make a paid island sale. Either moves your voyage forward."],
  brew:["Barnaby","pier","The rum works needs a fresh batch. Take the order to Gallows."],
  delivery:["Kraken bartender",null,"The tavern is short of rum. Bring a sealed cask to my bar."],

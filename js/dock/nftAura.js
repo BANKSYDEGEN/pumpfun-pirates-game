@@ -4,12 +4,11 @@ import * as THREE from 'three';
 import { AURA_COLORS } from '../collectionAuthority.js';
 const MAX_TTL=180000, NET=/^[a-z0-9]{6,20}$/;
 const ttl=n=>Math.max(0,Math.min(MAX_TTL,Number.isFinite(n)?n:0));
-function makeGlow(low,soft=false){
+function makeGlow(low){
  const c=document.createElement('canvas'), n=c.width=c.height=low?64:128;
  const a=c.getContext('2d');
  if(!a)return null;
  a.scale(n/128,n/128);
- if(soft){
  // Two soft vertical washes, not an orbital band. Keep the middle
  // near-transparent so the pirate's face and outfit sit in front.
  function plume(x,y,sx,sy,peak){
@@ -26,20 +25,6 @@ function makeGlow(low,soft=false){
  for(const [x,y,r,v] of [[37,91,1.15,.52],[43,75,1.1,.60],[39,66,.85,.48],[47,55,1.2,.58],[49,48,.8,.46],[89,93,1.15,.56],[92,77,1.1,.52],[86,69,1.1,.60],[85,56,.8,.45],[78,45,1.15,.51],[54,37,.7,.32]]){
   plume(x,y,r*2.2,r*4,v*.57);
   plume(x,y,r*.75,r*2.1,v);
- }
- }else{
- // Broad feather, open center so gold doesn't veil the pirate's face.
- a.translate(64,66);a.scale(.68,1);
- const g=a.createRadialGradient(0,0,0,0,0,63);
- g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.35,'rgba(255,255,255,0)');
- g.addColorStop(.60,'rgba(255,255,255,.30)');g.addColorStop(.75,'rgba(255,255,255,.49)');
- g.addColorStop(.94,'rgba(255,255,255,.055)');g.addColorStop(1,'rgba(255,255,255,0)');
- a.fillStyle=g;a.fillRect(-64,-64,128,128);
- for(const [x,y,r] of [[-38,23,2.5],[39,10,2],[31,-37,2],[-25,-47,1.6],[-38,-13,1.3],[26,44,2]]){
-  const s=a.createRadialGradient(x,y,0,x,y,r*3);
-  s.addColorStop(0,'rgba(255,255,255,.9)');s.addColorStop(.37,'rgba(255,255,255,.45)');s.addColorStop(1,'rgba(255,255,255,0)');
-  a.fillStyle=s;a.fillRect(x-r*3,y-r*3,r*6,r*6);
- }
  }
  const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
  return new THREE.SpriteMaterial({color:AURA_COLORS.gold.rgb,map,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.9,toneMapped:false});
@@ -74,7 +59,7 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
  function closeTo(obj,camera){
   return !!obj?.visible&&!!camera&&camera.position.distanceToSquared(obj.getWorldPosition(origin))<=far2;
  }
- function scaled(s,t,id){const b=1+.022*Math.sin(t*.0028+(id%7));s.scale.set(3.15*b,2.72*b,1);}
+ function scaled(s,t,id){const b=1+.022*Math.sin(t*.0028+(id%7));s.scale.set(1.91*b,2.25*b,1);}
  function paint(obj,allowed,camera,t){
   let s=ornaments.get(obj);
   if(!allowed||!closeTo(obj,camera)){if(s)s.visible=false;return;}
@@ -103,7 +88,7 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
   }
   o.getWorldPosition(origin);
   // The local captain is always relevant, even at the wider default helm zoom.
-  if(preview){ownerMat??=makeGlow(low,true);if(!ownerMat)return;}
+  if(preview){ownerMat??=makeGlow(low);if(!ownerMat)return;}
   else if(!localMat){material??=makeMaterial(low);if(!material)return;localMat=material.clone();}
   const tint=preview?ownerMat:localMat;
   if(!localSprite){
@@ -111,8 +96,7 @@ export function createNftAura({low=false,local,peers,net,wallet,room,enabled,sho
   }
   localSprite.name=preview?'local-owner-aura-preview':'local-verified-pirate-aura';
   localSprite.material=tint;tint.color.setHex(color);localSprite.position.copy(origin);localSprite.position.y+=1.14;
-  if(preview){const b=1+.022*Math.sin(t*.0028+(o.id%7));localSprite.scale.set(1.91*b,2.25*b,1);}
-  else scaled(localSprite,t,o.id);
+  scaled(localSprite,t,o.id);
   localSprite.visible=true;
  }
  function tick(on,camera,t=now()){

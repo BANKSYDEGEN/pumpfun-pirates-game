@@ -249,7 +249,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
   return {mode,near,goal:loc.goal,name:mode==='pickup'?'Bea · '+tr('Clothes Shop'):'Cap’n Redcoat',dialogue:mode==='pickup'?
    'Redcoat’s voucher covers one shirt. Pick yours, then claim and wear it for 0 Booty.':
    mode==='reissue'?'Let me confirm your order. Bea can then issue the free shirt I promised.':
-   'Good. You’re ready to work. Barnaby is waiting at Jetty 3. Tell him I sent you for the cargo shift.'}
+   'Good. You’re ready to work. Go to Jetty 3 for the cargo shift. Tell Barnaby or the dock foreman I sent you.'}
  }
  const conversation=()=>starterAt()||offerAt()
  function dismissOffer(restoreTalk=false){
@@ -373,7 +373,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
     if(at!==state.at||owner!==expectedOwner||!live())return
     emit('shirt-turnin',{near:true,receipt})
     if(at===state.at){shirtError='Redcoat couldn’t verify your receipt. Try again when connected.';return}
-    dismissOffer();toast('NEXT JOB · Meet Barnaby at Jetty 3',2700)
+    dismissOffer();toast('NEXT JOB · Cargo shift at Jetty 3',2700)
    })
    handIn.disabled=!!shirtWork;handIn.setAttribute('data-ok','yes')
   }

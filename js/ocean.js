@@ -276,6 +276,7 @@ export function createOcean(quality, stormLook = false) {
     uHullCount: { value: 0 },
     uCanoeHull: { value: -1 }, // local canoe slot; does not affect its existing vertex hull cap
     uHullV: { value: new Array(MAX_HULLS).fill(0) },
+    uMooredFoam: { value: 0 }, // bit per capped hull, fragment collar only
     // [v84] hull water cap: per hull (lid plane height at the hull centre, slope along the keel, slope across, half-beam; 0 = off)
     uHullY: { value: Array.from({ length: MAX_HULLS }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uHullPad: { value: (size / seg) * 1.45 },
@@ -374,7 +375,7 @@ export function createOcean(quality, stormLook = false) {
       #endif
       uniform float uTime; uniform vec3 uSun; uniform vec3 uSunColor; uniform vec3 uSkyZenith; uniform vec3 uSkyHorizon; uniform vec3 uFogColor; uniform float uFogDensity; uniform float uFlash; uniform float uStorm;
       uniform vec4 uWaves[4];
-      uniform vec4 uHulls[${MAX_HULLS}]; uniform int uHullCount; uniform float uHullV[${MAX_HULLS}];
+      uniform vec4 uHulls[${MAX_HULLS}]; uniform int uHullCount; uniform float uHullV[${MAX_HULLS}]; uniform int uMooredFoam;
       uniform int uCanoeHull;
       uniform vec4 uSplash[${NS}];
       varying vec3 vWorld; varying vec3 vNormal; varying float vH; varying float vFogDepth;
@@ -562,7 +563,8 @@ export function createOcean(quality, stormLook = false) {
           if (e > 3.0) continue;
           float spd = clamp(uHullV[i] / 13.0, 0.0, 1.0);
           float wob = noise(p * 1.4 + uTime * 1.5) * 0.28;
-          float collar = (1.0-smoothstep(1.15,1.4+wob+spd*0.25,e)) * smoothstep(0.85, 1.0, e);
+          bool moored = (uMooredFoam & (1 << i)) != 0;
+          float collar = moored ? 0.0 : (1.0-smoothstep(1.15,1.4+wob+spd*0.25,e)) * smoothstep(0.85, 1.0, e);
           float bow = smoothstep(0.0, 0.5, lz / L - 0.45) * (1.0 - smoothstep(0.0, 0.35 + spd * 0.25, abs(abs(lx) - (1.2 - lz / L) * B * 0.9))) * step(e, 2.0 + spd * 0.6);
           hullFoam = max(hullFoam, max(collar * (0.45 + 0.55 * spd), bow * smoothstep(0.05, 0.8, spd)));
           halo = max(halo, 1.0-smoothstep(1.05,2.6,e));

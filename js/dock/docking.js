@@ -118,5 +118,6 @@ export function createDocking({ berths, myId }) {
     return null;
   }
   const dropPeer = (id) => peers.delete(id);
-  return { st, berths, query, begin, setSail, tick, release, onPeer, spawnPick, moor, moveTo, canMoveTo, fresh, dropPeer, clearPeers: () => peers.clear(), takenBy, isFree, nearest, get berth() { return st.berth; }, get mode() { return st.mode; } };
+  const peerMoored = (id, now) => { const p = peers.get(id); return !!p && now - p.t < 6000; };
+  return { st, berths, query, begin, setSail, tick, release, onPeer, spawnPick, moor, moveTo, canMoveTo, fresh, dropPeer, peerMoored, clearPeers: () => peers.clear(), takenBy, isFree, nearest, get berth() { return st.berth; }, get mode() { return st.mode; } };
 }
