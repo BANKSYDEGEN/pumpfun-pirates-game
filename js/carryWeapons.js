@@ -12,6 +12,7 @@
 // Cost: one mesh per weapon (shared geometry, the game's hi / lo weapon GLB), + an ink shell on desktop only; no shadows on phone.
 import * as THREE from 'three';
 import { swordGeo, musketGeo, musketMuzzle, loadWeaponModels, SWORD_IDS, MUSKET_IDS } from './onfoot/swords.js';
+import { musketDisplay } from './onfoot/musketDisplay.js';
 import { toon } from './toon.js';
 import { carryHand, carryShows, holsterOn, holsterSide, swordHolstered } from './carryRules.js';
 import { TINTS } from './pirateGLB.js';
@@ -119,16 +120,15 @@ const SLING_DY = [0, -0.05, -0.1, -0.15], SLING_DT = [0, 0.22];
 // Measure only the side facing the back, once per shared legendary geometry.
 const slingShapes = new WeakMap(), SLING_BINS = 12;
 function slingDepth(m) {
-  const muzzle = m.userData.forge?.muzzle;
-  if (!muzzle) return null;
-  const geo = m.getObjectByName('legendaryMusketOrn')?.geometry;
+  const muzzle = m.userData.forge?.muzzle?.[2] || musketMuzzle(m.userData.id).z;
+  const geo = m.getObjectByName('legendaryMusketOrn')?.geometry || (m.userData.display ? m.geometry : null);
   if (!geo) return null;
   let depths = slingShapes.get(geo);
   if (!depths) {
     depths = new Float32Array(SLING_BINS);
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
-      const bin = Math.max(0, Math.min(SLING_BINS - 1, (SLING_BINS * p.getZ(i) / muzzle[2]) | 0));
+      const bin = Math.max(0, Math.min(SLING_BINS - 1, (SLING_BINS * p.getZ(i) / muzzle) | 0));
       depths[bin] = Math.max(depths[bin], -p.getX(i));
     }
     slingShapes.set(geo, depths);
@@ -186,6 +186,18 @@ function carryPost(dt) {
   const show = carryShows({ onFoot: this.footSpeed !== undefined, state: this.footState, armedSword: st.armedSword, armedMusket: st.armedMusket });   // footSpeed: set by js/onfoot/pirate.js each frame (ships never)
   if (st.sword) { if (!st.swordPlaced) placeSword(st); const hol = st.crew ? false : swordHolstered({ on: HOLSTER_ON, armedMusket: st.armedMusket }); /* [crew-weapons-swap] t2446u: crew sword stays in hand (player grip); only the captain holsters while aiming musket */ if (hol !== st.holstered) setSwordSpot(st, hol); st.sword.visible = show.sword; }
   if (st.musket) {
+    // The lightweight art is shared by all players. NPC/crew copies and
+    // relics retain their current budgets and art. Do not load a stowed-offscreen gun.
+    const mesh = st.musket;
+    if (show.musket && !st.crew && !mesh.userData.display && !mesh.userData.forge) {
+      const geo = musketDisplay(mesh.userData.id);
+      if (geo) {
+        mesh.userData.display = true; mesh.geometry = geo;
+        const shell = mesh.children.find(node => node.userData.outline);
+        if (shell) shell.geometry = geo;
+        st.t = 0; st.sig = null;
+      }
+    }
     if ((st.t -= dt) <= 0) { st.t = 0.5; let sig = ''; st.body.parent.traverse((o) => { if (o.isSkinnedMesh && !o.userData.carry) sig += o.id + ','; }); if (sig !== st.sig) { st.sig = sig; placeMusket(st); } }
     st.musket.visible = show.musket;
   }

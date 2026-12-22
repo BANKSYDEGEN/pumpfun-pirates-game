@@ -3,6 +3,7 @@ import {groundPose,swimPose} from './viewMotion.js';
 import {nativeViewArms,nativeViewHook,viewArmAtlas} from './nativeViewArm.js';
 import {suitMaterial} from './onfoot/scubaSuit.js';
 import {weaponEmpty} from './onfoot/swords.js';
+import { musketDisplay } from './onfoot/musketDisplay.js';
 
 import {clothColors,outfitColors,SKIN_SWATCHES} from './pirateGear.js';
 
@@ -786,7 +787,12 @@ export function createViewHands(scene) {
     const gripR=gun&&weaponEmpty('musket',rig?.musketId,'grip_r');
     const gripL=gun&&weaponEmpty('musket',rig?.musketId,'grip_l');
     const gx=gripR?gripR.x*scale:0,gy=.012-(gripR?.y||0)*scale,gz=gripR?gripR.z*scale:trigger;
-    if(held&&gun)held.visible=!!item.userData.forge||!item.geometry?.userData?.awaitingNativeView;
+    if(held&&gun){
+      const detail=!vr&&appearance?.v4?.lod==='hi';
+      const display=!item.userData.forge&&musketDisplay(rig.musketId,detail);
+      held.geometry=display||item.geometry;
+      held.visible=!!item.userData.forge||!!display||!item.geometry?.userData?.awaitingNativeView;
+    }
     const recoil=clamp(st?.recoil||0,0,1), phase=reloadPhase(st);
     const frameWidth=clamp((camera.aspect||1)/.94,.47,1);
     const service=ease(.08,.32,phase)*(1-ease(.69,.99,phase));
@@ -810,7 +816,7 @@ export function createViewHands(scene) {
     }else{
       if(gun&&held){
         held.rotation.x=0;held.position.set(gx,gy,gz);
-        const attr=item.geometry?.attributes?.position;
+        const attr=held.geometry?.attributes?.position;
         if(!slices||profileAttr!==attr){slices=profile(held);profileAttr=attr;}
       }
       // Quick draw. A turn lags the wrists a little but never changes the aim ray.
