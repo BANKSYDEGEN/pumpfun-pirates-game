@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v996'; // Updated island artwork for all six chart styles.
+const VERSION = 'pfp-v997'; // Updated island artwork for all six chart styles.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -120,10 +120,6 @@ const SHELL = [
   "./css/account.css",
   "./js/main.js", "./js/buildVersion.js",
   "./js/i18n.js", "./js/languageUi.js", "./css/language.css",
-  "./js/languages/es.js", "./js/languages/pt-BR.js", "./js/languages/fr.js",
-  "./js/languages/de.js", "./js/languages/ru.js", "./js/languages/zh-Hans.js",
-  "./js/languages/it.js", "./js/languages/ja.js", "./js/languages/ko.js",
-  "./js/languages/tr.js", "./js/languages/id.js", "./js/languages/zh-Hant.js",
   "./js/playerView.js", "./js/headset.js", "./js/viewHands.js", "./js/viewMotion.js", "./js/viewStations.js",
   "./js/seaLife.js", "./js/fishForms.js", "./js/marineForms.js", "./js/whaleForms.js", "./js/swimRig.js", "./js/breachSpray.js",
   "./js/coastalRig.js", "./js/coastalSwim.js", "./js/turtleForm.js", "./js/stingrayForm.js",
@@ -699,6 +695,30 @@ async function pool(list, n, fn) { let i = 0; const run = async () => { while (i
 const POOL = 8;
 const oldRelease = k => k !== VERSION && /^pfp-v\d+$/.test(k);
 
+// Dictionary modules are optional. Keep the last good local copy for offline
+// fallback, while each release prefers the fresh version on first use.
+const LANGUAGE_FALLBACK = 'pfp-language-fallback-v1';
+const LANGUAGE_PATHS = [
+  "./js/languages/es.js", "./js/languages/pt-BR.js", "./js/languages/fr.js",
+  "./js/languages/de.js", "./js/languages/ru.js", "./js/languages/zh-Hans.js",
+  "./js/languages/it.js", "./js/languages/ja.js", "./js/languages/ko.js",
+  "./js/languages/tr.js", "./js/languages/id.js", "./js/languages/zh-Hant.js",
+];
+const languageUrls = new Set(LANGUAGE_PATHS.map(path => new URL(path, self.location.href).href));
+async function retainLanguages(oldCaches) {
+  if (!oldCaches.length) return;
+  try {
+    const fallback = await caches.open(LANGUAGE_FALLBACK);
+    await pool(LANGUAGE_PATHS, 3, async path => {
+      for (const old of oldCaches) {
+        const hit = await old.match(path);
+        if (hit?.ok) { await fallback.put(path, hit); break; }
+      }
+    });
+  } catch {} // Optional data can never reject installation.
+}
+
+
 // The art catalog includes several generations and quality tiers. Most
 // devices only have a handful of those files. Ask for keys once per release,
 // then open only the matching bodies. Never migrate application modules.
@@ -741,6 +761,7 @@ self.addEventListener('install', (e) => {
     });
     const phone = isPhone();
     if (oldCaches.length) await migrateArt(oldCaches, c, phone);
+    await retainLanguages(oldCaches);
     self.skipWaiting();
   })());
 });
@@ -820,9 +841,15 @@ self.addEventListener('fetch', (e) => {
   // a fresh shell, then claims clients. Navigation and explicit refresh still
   // go through the network-first branch above.
   const longCache = /\/(assets|vendor)\//.test(url.pathname) || /\.(m?js|css)$/.test(url.pathname);
+  const dictionary = languageUrls.has(req.url);
+  const dictionaryFallback = () => caches.open(LANGUAGE_FALLBACK).then(c => c.match(req)).catch(() => undefined);
   const pending = longCache && filling.get(req.url);
   const handle = pending ? pending.then(releaseCache) : releaseCache();
   const reply = handle.then(c => c.match(req)).catch(() => null).then(hit => {
+    if (!hit && dictionary) {
+      return live().then(async res => res.ok ? res : (await dictionaryFallback()) || res,
+        async () => (await dictionaryFallback()) || Response.error());
+    }
     if (!hit) return live().catch(() => offlineResponse(req));
     if (!longCache && !REVAL.has(req.url)) { REVAL.add(req.url); e.waitUntil(new Promise(r => setTimeout(r, 4000)).then(() => fetch(req, { cache: 'no-cache', priority: 'low' })).then(res => {
       if (res.ok && res.status === 200) return releaseCache().then(c => c.put(req, res)); }).catch(() => {})); }

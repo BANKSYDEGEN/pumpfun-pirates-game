@@ -30,6 +30,19 @@ export function savedLanguage() {
 }
 let active = 'en', words = new Map(), request = 0;
 const listeners = new Set();
+// First-visit imports may finish before the worker claims this page. On that
+// transition, warm only packs the player has already loaded successfully.
+const loadedBeforeControl = new Set();
+const sw = typeof window !== 'undefined' ? navigator.serviceWorker : null;
+function warmLoadedLanguages() {
+  if (!sw?.controller) return;
+  for (const id of loadedBeforeControl) {
+    fetch(new URL('./languages/' + id + '.js', import.meta.url)).catch(() => {});
+  }
+  loadedBeforeControl.clear();
+}
+sw?.addEventListener('controllerchange', warmLoadedLanguages);
+
 export const language = () => active;
 export function onLanguageChange(fn) {
   listeners.add(fn);
@@ -39,6 +52,7 @@ export async function setLanguage(choice, persist = true) {
   if (choice !== 'auto' && !Object.hasOwn(languages, choice)) return false;
   const id = choice === 'auto' ? resolveLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]) : choice;
   const ticket = ++request;
+  const uncontrolled = id !== 'en' && sw && !sw.controller;
   let next;
   try {
     next = id === 'en' ? new Map() : new Map((await import('./languages/' + id + '.js')).default);
@@ -46,6 +60,7 @@ export async function setLanguage(choice, persist = true) {
     if (ticket === request) console.warn('[language] Could not load', id, err);
     return false;
   }
+  if (uncontrolled) { loadedBeforeControl.add(id); warmLoadedLanguages(); }
   if (ticket !== request) return false;
   if (persist) {
     try {

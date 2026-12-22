@@ -191,3 +191,32 @@ test('offline with inaccessible caches fails cleanly and online 404 remains a 40
   assert.equal(r.status,404);
   assert.equal(await r.text(),'not found');
 });
+
+test('a failed optional dictionary does not block install, but a failed required script still does', async () => {
+  const optional = harness(), requested = urlOf('./js/languages/ja.js');
+  const ok = optional.ctx.fetch;
+  optional.ctx.fetch = req => urlOf(req) === requested ? Promise.resolve(new Response(null,{status:503})) : ok(req);
+  await optional.lifecycle('install');
+  assert.ok(!optional.network.some(u => u.includes('/js/languages/')));
+  assert.equal((await optional.request('./js/languages/ja.js').reply).status,503);
+  const core=harness(), coreFetch=core.ctx.fetch;
+  core.ctx.fetch=req=>urlOf(req)===urlOf('./js/keybinds.js')?Promise.resolve(new Response(null,{status:503})):coreFetch(req);
+  await assert.rejects(core.lifecycle('install'),/shell.*keybinds/);
+});
+
+test('used dictionary survives a release change offline and is refreshed on the first online request',async()=>{
+  const h=harness(), path='./js/languages/fr.js';
+  await (await h.caches.open('pfp-v2')).put(path,new Response('previous dictionary'));
+  await h.lifecycle('install');
+  await h.lifecycle('activate');
+  assert.deepEqual(h.removed,['pfp-v2']);
+  assert.equal(await (await h.release()).match(path),undefined);
+  const online=h.ctx.fetch;
+  h.ctx.fetch=async()=>{throw new TypeError('offline');};
+  assert.equal(await (await h.request(path).reply).text(),'previous dictionary');
+  h.ctx.fetch=online;
+  const fresh=h.request(path);
+  assert.equal(await (await fresh.reply).text(),'fresh '+urlOf(path));
+  await fresh.done;
+  assert.equal(await (await (await h.release()).match(path)).text(),'fresh '+urlOf(path));
+});
