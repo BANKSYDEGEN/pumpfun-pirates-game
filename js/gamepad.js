@@ -396,7 +396,19 @@ export function initGamepad(opts = {}) {
         if(i!==ring.selectedIndex){ring.selectedIndex=i;ring.dispatchEvent(new Event('change',{bubbles:true}));}
         continue;
       }
-      if (ring?.tagName === 'INPUT' && ring.type === 'range' && (d === 'left' || d === 'right')) { nudgeRange(ring, d === 'left' ? -1 : 1); continue; }
+      if (ring?.tagName === 'INPUT' && ring.type === 'range' && (d === 'left' || d === 'right')) {
+        const fine = root.id === 'pause' && s.b[d === 'left' ? BTN.LEFT : BTN.RIGHT];
+        if (!fine) nudgeRange(ring, d === 'left' ? -1 : 1);
+        else {
+          const previous = ring.value;
+          if (d === 'left') ring.stepDown(); else ring.stepUp();
+          if (ring.value !== previous) {
+            ring.dispatchEvent(new Event('input', { bubbles: true }));
+            ring.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        }
+        continue;
+      }
       const cur = ring && L().includes(ring) ? ring : null; if (!cur) { setRing(startFocus(L())); continue; }
       if (cur.matches(GRID)) { // [pad-shore] item grids: move by visual row / column, held direction auto-repeats (rep above), never by DOM order
         const cells = L().filter(e => e.matches(GRID)), at = cells.indexOf(cur), rects = cells.map(e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }), n = at >= 0 ? gridNav(rects, at, d) : -1;

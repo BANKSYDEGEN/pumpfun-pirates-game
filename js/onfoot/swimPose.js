@@ -146,11 +146,14 @@ function ladder(S, r, sw, scale) {
   }
 }
 // [bed-desk] js/dock/bedDesk.js: the body is laid flat (lie) or set on the chair (sit) by the room; these are the limbs over it
-function lie(S, R, dir, t) { // recline against the mattress; slight head support, arms relaxed beside the torso
+function lie(S, R, dir, t, bunkCalves = false) { // recline against the mattress; slight head support, arms relaxed beside the torso
   const br = Math.sin(t * 1.5) * 0.01;
   eul(S, R, 'root', 0, 0, 0); eul(S, R, 'spine', 0.12 + br, 0, 0); eul(S, R, 'head', 0.12, 0.03, 0);
   arm(S, R, dir, 'L', 0.14, -1, 0.12, 0.28); arm(S, R, dir, 'R', 0.14, -1, 0.12, 0.28);
-  leg(S, R, 'L', 0.0, 0.0, 0.03); leg(S, R, 'R', 0.0, 0.03, 0.03); }
+  // The female rig's thighs already meet the cabin blanket; relax only her
+  // calves against the bunk, without tilting or lowering her pelvis.
+  const knee = bunkCalves ? .42 : 0;
+  leg(S, R, 'L', 0.0, knee, 0.03); leg(S, R, 'R', 0.0, knee + 0.03, 0.03); }
 function sit(S, R, dir, t, stool = false) { // on the chair facing the desk: thighs level, shins down, a little lean in, both hands resting on the desk top
   const br = Math.sin(t * 1.8) * 0.012;
   eul(S, R, 'root', 0, 0, 0); eul(S, R, 'spine', 0.12 + br, 0, 0); eul(S, R, 'head', 0.16, Math.sin(t * 0.4) * 0.08, 0);
@@ -174,6 +177,7 @@ export function swimPose(p, state, dt, speed = 0, k = 0, data = null) {
   dt = Math.min(.25, Math.max(0,dt));
   const wasStool=sw.cabinStool;
   sw.cabinStool=data?.cabinRest==='sit';
+  sw.bunkCalves=!!(p.v7&&p.female&&data?.cabinRest==='lie');
   const on = state === 'swim' || state === 'tread' || state === 'climb' || state === 'hop' || state === 'ladder' || state === 'lie' || state === 'sit' || state === 'canoe'; // [bed-desk] + lie / sit
   // Bed entry/get-up teleports the root between horizontal and vertical.
   // On either edge, do not leave a standing body in the reclined limb pose.
@@ -215,5 +219,5 @@ function postPose() { // after mixer.update: pose the bones (PirateGLB.update)
         sw.mix ||= table(); submerged(sw.mix,R,dir,sw); blendBones(S,sw.mix,sw.under);
       }
     }
-  } else if (sw.st === 'climb') climb(S, R, dir, sw.kk); else if (sw.st === 'hop') hop(S, R, dir, sw.kk); else if (sw.st === 'ladder') ladder(S, r, sw, this.root?.scale?.x || 1); else if (sw.st === 'lie') lie(S, R, dir, sw.t); else if (sw.st === 'sit' || sw.st === 'canoe') sit(S, R, dir, sw.t, sw.st==='sit'&&sw.cabinStool); else return;
+  } else if (sw.st === 'climb') climb(S, R, dir, sw.kk); else if (sw.st === 'hop') hop(S, R, dir, sw.kk); else if (sw.st === 'ladder') ladder(S, r, sw, this.root?.scale?.x || 1); else if (sw.st === 'lie') lie(S, R, dir, sw.t, sw.bunkCalves); else if (sw.st === 'sit' || sw.st === 'canoe') sit(S, R, dir, sw.t, sw.st==='sit'&&sw.cabinStool); else return;
   const w = sw.w * sw.w * (3 - 2 * sw.w); for (const n of BONES) B[n].quaternion.slerp(S[n], w); }

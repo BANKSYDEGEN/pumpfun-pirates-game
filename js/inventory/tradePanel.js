@@ -100,6 +100,7 @@ export function createTradePanel(el,{infoOf,art,shortName,refresh,submit,canAct,
     }
     tabs.removeAttribute('role');
     const tabBtn=([id,label])=>`<button type="button" class="${tab===id?'on':''}" role="tab" aria-selected="${tab===id}" data-t="${id}">${label}</button>`;
+    const budgetKnown=Number.isFinite(wallet());
     const html=`<div class="tr-nav" ${trading()?'role="tablist" aria-label="Marketplace"':''}>
       ${trading()?[['browse','Browse'],['mine','Sell items'],['active','My listings']].map(tabBtn).join(''):`<strong>${model.mode==='fish'?'Your catch':'Your valuables'}</strong>`}
       <span class="tr-count"></span>
@@ -107,7 +108,7 @@ export function createTradePanel(el,{infoOf,art,shortName,refresh,submit,canAct,
       <div class="tr-tools"><label>${icon('glass')}<input type="search" placeholder="${compact?'Search':board()?'Item or seller':'Search items'}" maxlength="70" autocomplete="off" aria-label="Search trade items"></label>
       <select aria-label="Category" class="tr-category">${cats.map(o=>option(o,group)).join('')}</select>
       <select aria-label="Sort" class="tr-sort">${sorts.map(o=>option(o,sorting)).join('')}</select>
-      ${board()&&tab==='browse'?`<button type="button" class="tr-budget" aria-pressed="${budget}" title="Only show lots within your balance" aria-label="Within budget">${icon('coin')}<span>In budget</span></button>`:''}</div>`;
+      ${board()&&tab==='browse'?`<button type="button" class="tr-budget" aria-pressed="${budget&&budgetKnown}" title="${budgetKnown?'Only show lots within your balance':'Balance unavailable'}" aria-label="${budgetKnown?'Within budget':'Within budget unavailable: balance unknown'}" ${budgetKnown?'':'disabled'}>${icon('coin')}<span>${budgetKnown?'In budget':'Balance unavailable'}</span></button>`:''}</div>`;
     const prior = $('.tr-tools input');
     const keep = keepFocusedSearch && prior && prior === document.activeElement;
     if(keep){
@@ -132,6 +133,7 @@ export function createTradePanel(el,{infoOf,art,shortName,refresh,submit,canAct,
       reset(b.dataset.t);toolbar();$('.tr-nav .on')?.focus?.({preventScroll:true});
     });
     if(board()&&tab==='browse')$('.tr-budget').onclick=e=>{
+      if(!Number.isFinite(wallet()))return;
       budget=!budget;e.currentTarget.setAttribute('aria-pressed',String(budget));filter();
     };
     $('.tr-refresh').onclick=()=>{if(!el.matches?.('[aria-busy=true]'))refresh();};
@@ -151,11 +153,12 @@ export function createTradePanel(el,{infoOf,art,shortName,refresh,submit,canAct,
   }
   function draw(){
     const all=rows();
-    const visible=browseRows(all,{query,group,sort:sorting,pins:model.pins,funds:budget?wallet():Infinity});
+    const balance=wallet(), withinBudget=budget&&Number.isFinite(balance);
+    const visible=browseRows(all,{query,group,sort:sorting,pins:model.pins,funds:withinBudget?balance:Infinity});
     const selected=visible.find(r=>r.id===chosen)||visible[0];
     if(selected?.id!==chosen){clear();chosen=selected?.id;}
     $('.tr-count').textContent=fmt(visible.length)+(board()?(visible.length===1?' lot':' lots'):(visible.length===1?' item':' items'));
-    const filtered=!!(query||group!=='all'||budget);
+    const filtered=!!(query||group!=='all'||withinBudget);
     const empty=filtered?'No matching items':board()?tab==='active'?'No listings of yours on this board':'No listings yet':
       model.mode==='fish'?'No catch to sell':trading()?'No items to list':'Nothing this trader buys';
     grid.innerHTML=visible.length ? visible.map(tile).join('') :
