@@ -44,6 +44,12 @@ export function planGunDeck(h,F,room,at){
       -q.x+q.hx+.174>plank.start-.18){
     const end=plank.z-.21;
     if(end>mast+.36&&end-start>=1.20)q=dimensions(Math.min(stop,end));
+    // A fixed-width class may have additional inboard deck space. Move
+    // the whole flight inward as a unit, preserving the mast and plank.
+    if(room.holdShell.fleetFit&&plank.z>=q.topZ&&plank.z<q.bottomZ+.04){
+      const x=plank.start-.18-q.hx-.174-.025;
+      if(x>=q.hx+.76&&x<-q.x)q={...q,x:-x};
+    }
   }
   const {run,topZ,bottomZ,z,hx,x}=q;
   const top=room.deckY(topZ),low=at(bottomZ).y;

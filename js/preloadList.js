@@ -328,6 +328,7 @@ export const HARBOR_MODULES = [
   "js/shopGoals.js",
   "js/shoreCombat.js",
   "js/squads.js",
+  "js/tavern/exterior.js",
   "js/tavern/layout.js",
   "js/tavern/parcel.js",
   "js/transport.js",

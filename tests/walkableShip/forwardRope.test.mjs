@@ -2,6 +2,7 @@ import '../helpers/threeRegister.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import {readFileSync} from 'node:fs';
 import {climb,ropeMouthReach,ropeContactHeld,canJumpOffRopeTop,ropeExitX,ROPE_BOTTOM_REACH,ROPE_EXIT_OFFSET} from '../../js/shipAccess.js';
 
 function fit(side){
@@ -94,4 +95,28 @@ test('short step-off on both ropes with real wider dry landing kept when necessa
   assert.equal(ropeExitX(D,rope,{deckAt:()=>1.5}),rope.R.x+side*.16);
   assert.equal(ropeExitX(D,rope,{deckAt:()=>1.5,blocked:(x,z)=>near(x,z,sx,sz)}),rope.R.x+side*.27);
  }
+});
+
+test('ship side recovery completes automatically from both sides and Jump cancels an active recovery',()=>{
+ for(const side of [-1,1]){
+   const {D,W,rope,place}=fit(side),actor={userData:{}};
+   place(rope.R.x+side*.18,-1,rope.R.z);
+   let complete=0,cancel=0;
+   const points=[{x:rope.R.x+side*.10,y:-.9,z:rope.R.z},rope.R,rope.L];
+   climb(D,W,actor,points,-side*Math.PI/2,()=>complete++,{manual:true,automaticUp:true,rope:true,abort:()=>cancel++});
+   W.keys={};
+   for(let i=0;i<180&&W.ride;i++)W.ride(1/30);
+   assert.equal(complete,1);assert.equal(cancel,0);assert.equal(W.ride,null);
+   const end=D.surface.global(rope.L.x,rope.L.y,rope.L.z);
+   assert.deepEqual([W.x,W.y,W.z],end);
+   place(rope.R.x+side*.18,-1,rope.R.z);
+   climb(D,W,actor,points,-side*Math.PI/2,()=>complete++,{manual:true,automaticUp:true,rope:true,abort:()=>cancel++});
+   W.ride(1/30);W.jumpQ=true;assert.equal(W.ride(1/30),'done');
+   assert.equal(complete,1);assert.equal(cancel,1);assert.equal(W.ride,null);
+ }
+ const src=readFileSync(new URL('../../js/dock/index.js',import.meta.url),'utf8');
+ assert.doesNotMatch(src,/ropeFromAbove|descendShipLadder/);
+ assert.match(src,/manual:true,automaticUp:true,rope:true/);
+ assert.match(src,/W\.jumpQ&&W\.ride\?\.cancelUpRecovery\?\.\(\)/);
+ assert.match(src,/const J=W.jumpQ&&canExit&&shipRailJump/);
 });

@@ -84,3 +84,16 @@
   .ship-paint .paint-colors{grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
   .ship-paint .paint-colors button{min-height:44px}
 }
+
+/* The same native dialog and controller tab navigation own the whole berth station. */
+.paint-views{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
+.paint-views button{min-height:44px}
+.paint-work-panel{padding:22px 24px;min-height:0;overflow:auto;overscroll-behavior:contain}
+.paint-work-panel h3{margin:0 0 8px;font-size:20px;color:var(--paint-brass)}
+.paint-work-panel p{color:var(--paint-muted);font:400 14px/1.5 system-ui,sans-serif}
+.paint-work-panel button,.paint-upgrade-action button{min-height:44px}
+.paint-decor-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.ship-paint .paint-decor-choices button{display:grid;gap:8px;padding:8px;text-align:left;min-width:0}
+.paint-decor-sample{display:block;min-height:72px;border:3px double #cfaa6b;border-radius:5px;background:repeating-linear-gradient(45deg,transparent 0 9px,#e2b56c33 10px 12px,transparent 13px 20px),var(--fabric);box-shadow:inset 0 1px 8px #0009}
+.paint-upgrade-action{padding-top:14px}
+@media(max-width:640px){.paint-views{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.paint-views button{font-size:11px;padding-inline:4px;overflow-wrap:anywhere}.paint-work-panel{padding:13px}.paint-decor-choices{gap:5px}.paint-decor-sample{min-height:44px}}

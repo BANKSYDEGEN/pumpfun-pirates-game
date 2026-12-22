@@ -208,7 +208,9 @@ test('un-moored ship: BOARD SHIP swimming / on the shore round its hull, and fro
   const st2 = { mode: 'canoe', ax: s.x, az: s.z, ayaw: s.yaw }; for (const [k, [x, z]] of Object.entries(SIDES(s, 6))) assert.ok(hullDist(CN.shipRefOf(s, st2), x, z) <= CN.BOARD_HULL.canoe, 'canoe ' + k);
   assert.ok(Math.hypot(SIDES(s, 6).bow[0] - s.x, SIDES(s, 6).bow[1] - s.z) > CN.SAIL.canoeR, 'the bow of a long hull is past the old centre radius');
   const cs = src('js/dock/canoe.js');
-  assert.match(cs, /nearShip = \(!st\.pierTrip&&dShip < SAIL\.canoeR\) \|\| \(!!s && hullDist\(shipRefOf\(s, st\), st\.cx, st\.cz\) <= BOARD_HULL\.canoe\)/);
+  assert.match(cs, /const nearShip = canBoardShipFromCanoe\(s,docking\)/);
+  assert.match(cs, /docking && docking.mode !== 'sea'/);
+  assert.doesNotMatch(cs, /label: 'BOARD SHIP'/);
   assert.match(cs, /if \(onFoot && W && s\?\.alive && !\(s\.sinking > 0\) && \(!docking \|\| docking\.mode === 'sea'\) && hullDist\(shipRefOf\(s, st\), W\.x, W\.z\) <= BOARD_HULL\.foot\)/);
   assert.match(cs, /clearAll\(s, controls\); if \(away\) \{ s\.x = st\.ax;/);
   void docking;

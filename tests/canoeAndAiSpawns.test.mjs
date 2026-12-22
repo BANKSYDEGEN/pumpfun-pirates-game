@@ -1,4 +1,4 @@
-// node --test tests/canoeAndAiSpawns.test.mjs   [v314] BANKSY t1672u-t1675u: canoe owns its input + rides the swell, GO TO ISLAND / BOARD SHIP,
+// node --test tests/canoeAndAiSpawns.test.mjs   [v314] BANKSY t1672u-t1675u: canoe owns its input + rides the swell, GO TO ISLAND / RETURN TO SHIP,
 // no DROP ANCHOR popup (on-screen ⚓ only, never at the main dock), every harbor AI spawns + patrols round the island away from the dock.
 // The probe (tools/sail/canoe_check.mjs) runs the real js/dock/canoe.js + js/pvp.js + foot heightmap in node and prints one JSON line.
 import test from 'node:test';
@@ -50,13 +50,13 @@ test('canoe rides on top of the waves; hullCap() returns a valid water cap', () 
   assert.match(src('js/main.js'), /waveHeight, \/\* \[v314\]/, 'createDock gets waveHeight');
   assert.match(src('js/main.js'), /uHullY\.value\[k\]\.set\(ch\.capY, ch\.slopeZ, ch\.slopeX, ch\.halfBeam\)/);
 });
-test('GO TO ISLAND + BOARD SHIP prompts appear and run', () => {
+test('GO TO ISLAND + RETURN TO SHIP prompts appear and run', () => {
   assert.equal(R.shorePrompt.a.label, 'GO TO ISLAND'); assert.equal(R.landOk, true); assert.equal(R.mode2, 'beached');
   assert.ok(R.landed.H > 0.65, 'landed on dry sand'); assert.ok(R.beach.H > -0.6 && R.beach.H < 0.3, 'canoe at the waterline'); assert.ok(R.beach.dWalk < 7.5);
   assert.equal(R.boardCanoePrompt, 'BOARD CANOE'); assert.equal(R.relaunch, true); assert.equal(R.mode3, 'canoe'); assert.ok(R.relaunchH < -0.3);
-  assert.equal(R.bothPrompt.a.label, 'GO TO ISLAND'); assert.equal(R.bothPrompt.b.label, 'BOARD SHIP'); assert.equal(R.bothPrompt.b.key, 'Q');
-  assert.equal(R.shipPrompt.a.label, 'BOARD SHIP'); assert.equal(R.boardShip, true); assert.equal(R.aboard, true); assert.equal(R.mode4, 'sea');
-  assert.equal(R.afterBoard.anchor, true, 'still anchored after BOARD SHIP'); assert.equal(R.canoeCls, false);
+  assert.equal(R.bothPrompt.a.label, 'GO TO ISLAND'); assert.equal(R.bothPrompt.b.label, 'RETURN TO SHIP'); assert.equal(R.bothPrompt.b.key, 'Q');
+  assert.equal(R.shipPrompt.a.label, 'RETURN TO SHIP'); assert.equal(R.boardShip, true); assert.equal(R.aboard, true); assert.equal(R.mode4, 'sea');
+  assert.equal(R.afterBoard.anchor, true, 'still anchored after RETURN TO SHIP'); assert.equal(R.canoeCls, false);
 });
 test('no DROP ANCHOR popup: canoe prompt only when anchored with the on-screen ⚓, never at the main dock', () => {
   assert.equal(R.prompts.unanchored, null); assert.equal(R.prompts.unanchoredFast, null); assert.equal(R.prompts.anchoredFast, null);
@@ -69,7 +69,7 @@ test('no DROP ANCHOR popup: canoe prompt only when anchored with the on-screen �
   const ix = src('js/dock/index.js'), q = ix.indexOf("const q = now - leftAt > 5 ? docking.query(s) : null;"), c = ix.indexOf('const cp = q ? null : canoe?.prompts(');
   assert.ok(q > 0 && c > q, 'index.js: the dock approach is checked before the canoe prompt');
 });
-test('[v320] pirate, crew + pet stand upright after the canoe (cyaw 2.65, pitched + rolled swell, GO TO ISLAND or BOARD SHIP)', () => {
+test('[v320] pirate, crew + pet stand upright after the canoe (cyaw 2.65, pitched + rolled swell, GO TO ISLAND or RETURN TO SHIP)', () => {
   assert.equal(R.upright.found, true, 'a landing shore was found');
   for (const how of ['land', 'boardShip']) {
     const u = R.upright[how];

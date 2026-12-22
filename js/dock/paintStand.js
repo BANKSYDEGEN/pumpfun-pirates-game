@@ -55,7 +55,7 @@ export function addPaintStands({root,kit,berths}){
   const c=document.createElement('canvas');c.width=256;c.height=64;
   const g=c.getContext('2d');
   g.fillStyle='#1a303d';g.fillRect(0,0,256,64);g.strokeStyle='#c69c54';g.lineWidth=3;g.strokeRect(3,3,250,58);
-  g.fillStyle='#f1d193';g.textAlign='center';g.textBaseline='middle';g.font='bold 29px Georgia,serif';g.fillText('SHIPWRIGHT',128,33);
+  g.fillStyle='#f1d193';g.textAlign='center';g.textBaseline='middle';g.font='bold 29px Georgia,serif';g.font='bold 25px Georgia,serif';g.fillText('WORK ON SHIP',128,33);
   const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
   const signs=new THREE.InstancedMesh(new THREE.PlaneGeometry(1.11,.278),new THREE.MeshBasicMaterial({map}),stands.size);
   signs.name='ship_paint_stand_signs';

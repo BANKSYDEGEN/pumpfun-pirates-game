@@ -84,6 +84,7 @@ export function createPub({parent,low=false,myId,deliver,place,pose,camera,canva
   return out;
  }
  function reset(){
+  hall.hide();sports.updateVisibility(Infinity);
   if(kind!=='off'){
    games.close();sports.close();change('off',-1);social.reset();
   }
@@ -98,8 +99,8 @@ export function createPub({parent,low=false,myId,deliver,place,pose,camera,canva
    if(kind==='drink'&&t>=deadline)change(seat>=0?'sit':'idle');
    sports.checkDistance(x,z);social.tick();
   }
-  sports.updateVisibility(d);
-  hall.update(t,music.playing?music.beat:t*1.77,music,d,x,z);
+  sports.updateVisibility(available?d:Infinity);
+  hall.update(t,music.playing?music.beat:t*1.77,music,d,x,z,available);
  }
  return {tick,stand,reset,prompt,cast:hall.cast,music,social,
   use(i=0){const a=prompt()[i];if(a){a.fn?.();return true}return false},

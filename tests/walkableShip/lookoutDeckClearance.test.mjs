@@ -36,7 +36,8 @@ for(const quality of ['low','high'])for(let hull=0;hull<7;hull++)test(quality+' 
  const ship=compilePreview({hull,cannons:8,sails:hull===6?6:hull,range:6,reload:6},options(quality,hull===6?'golden':'classic'));
  try{
   const u=ship.userData, bay=u.walkInfo.lookoutClearance,m=u.lookoutRoute.mast;
-  assert.ok(bay&&bay.slots.length>=1&&bay.slots.length<=(hull===6?4:hull<3?4:2));assert.equal(bay.z,m);
+  assert.ok(bay);assert.equal(bay.z,m);
+  if(hull===6)assert.ok(bay.slots.length===4);else {assert.deepEqual(bay.slots,[]);assert.ok(u.gunSlots.every(g=>Math.abs(g.z-u.walkInfo.boardingBay.z)>=1.78));}
   const allStations=u.gunSlots.map(g=>g.i);
   for(const k of bay.slots){
    assert.ok(!allStations.includes(k), 'removed geometry is not a physical slot');
@@ -59,7 +60,8 @@ test('stock Harbor removes nearby stations only; Waves deck untouched',()=>{
  const live=compilePreview({hull:6,cannons:0,sails:6},options('low'));
  const waves=compilePreview({hull:6,cannons:8,sails:6},options('low','classic',false));
  try{
-  assert.equal(live.userData.walkInfo.lookoutClearance.slots.length,1);
+  assert.deepEqual(live.userData.walkInfo.lookoutClearance.slots,[]);
+  assert.equal(live.userData.gunSlots.length,8);
   assert.equal(waves.userData.walkInfo.lookoutClearance,undefined);
   assert.equal(gunList({mesh:waves,cannons:waves.userData.fireGuns},'port').length,waves.userData.fireGuns);
  }finally{disposeShip(live);disposeShip(waves);}

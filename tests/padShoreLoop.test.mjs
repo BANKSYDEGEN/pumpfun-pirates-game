@@ -35,7 +35,7 @@ test('walk the whole loop on a pad (anchor & canoe, canoe, shore, back, hull sta
         case 'underway': return [W.nearBerth ? { label: 'DOCK', fn: () => { W.st = 'moored'; log.push('dock'); } } : { label: 'ANCHOR & HULL', pad: 'A', fn: () => { W.anchorDrop(); W.enterHull(); log.push('anchorHull'); } },
           { label: 'ANCHOR & CANOE', pad: 'Y', tag: 'anchorCanoe', fn: () => { W.anchorDrop(); W.st = 'canoe'; W.shore = true; log.push('anchorCanoe'); } }, null];
         case 'anchored': return [{ label: 'ENTER HULL', pad: 'A', fn: () => W.enterHull() }, { label: 'LAUNCH CANOE', pad: 'Y', tag: 'launchCanoe', fn: () => { W.st = 'canoe'; W.shore = true; log.push('launchCanoe'); } }, { label: 'WEIGH ANCHOR', pad: 'X', fn: () => { W.anchor = false; W.st = 'underway'; log.push('weigh'); } }];
-        case 'canoe': return [W.shore ? { label: 'GO TO ISLAND', fn: () => { W.st = 'ashore'; W.beached = true; W.ship = true; log.push('land'); } } : (W.ship ? { label: 'BOARD SHIP', fn: () => { W.st = 'anchored'; log.push('boardShip'); } } : null), W.shore && W.ship ? { label: 'BOARD SHIP', fn: () => { W.st = 'anchored'; log.push('boardShip'); } } : null, null];
+        case 'canoe': return [W.shore ? { label: 'GO TO ISLAND', fn: () => { W.st = 'ashore'; W.beached = true; W.ship = true; log.push('land'); } } : (W.ship ? { label: 'RETURN TO SHIP', fn: () => { W.st = 'anchored'; log.push('boardShip'); } } : null), W.shore && W.ship ? { label: 'RETURN TO SHIP', fn: () => { W.st = 'anchored'; log.push('boardShip'); } } : null, null];
         case 'ashore': return [W.beached ? { label: 'BOARD CANOE', fn: () => { W.st = 'canoe'; W.shore = false; W.ship = true; log.push('boardCanoe'); } } : null, null, null];
         case 'hull': return [W.station === 'exit' ? { label: 'LEAVE HULL', pad: 'Y', tag: 'leave', fn: () => { W.st = 'anchored'; log.push('leave'); } } : W.station ? { label: 'OPEN ' + W.station, fn: () => { W.hullLog.push('open:' + W.station); log.push('open:' + W.station); } } : null, null, null];
       }
@@ -76,9 +76,9 @@ test('walk the whole loop on a pad (anchor & canoe, canoe, shore, back, hull sta
     assert.equal(W.anchor, true); assert.equal(W.st, 'canoe');
     // 3. row to land: A = GO TO ISLAND
     W.ship = false; assert.deepEqual(tap(BTN.A), ['land']); assert.equal(W.st, 'ashore');
-    // 4. beach: A = BOARD CANOE; near shore AND ship: A = GO TO ISLAND, X = BOARD SHIP
+    // 4. beach: A = BOARD CANOE; near shore AND ship: A = GO TO ISLAND, X = RETURN TO SHIP
     assert.deepEqual(prompt(), ['BOARD CANOE', null, null]); assert.deepEqual(tap(BTN.X), ['boardCanoe']);
-    W.shore = true; W.ship = true; assert.deepEqual(prompt().slice(0, 2), ['GO TO ISLAND', 'BOARD SHIP']);
+    W.shore = true; W.ship = true; assert.deepEqual(prompt().slice(0, 2), ['GO TO ISLAND', 'RETURN TO SHIP']);
     assert.deepEqual(tap(BTN.X), ['boardShip'], 'X boards the ship even with the island prompt up'); assert.equal(W.st, 'anchored');
     // 5. anchored: A enters hull, Y launches canoe, X weighs anchor - three different buttons
     assert.deepEqual(prompt(), ['ENTER HULL', 'LAUNCH CANOE', 'WEIGH ANCHOR']);
@@ -105,7 +105,7 @@ test('anchor decel eases the ship to a stop inside ANCHOR_DECEL_S', () => {
   assert.equal(shorePadPlan({ atSea: true }).A, 'ANCHOR & HULL'); assert.equal(shorePadPlan({ atSea: true }).Y, 'ANCHOR & CANOE');
   assert.equal(shorePadPlan({ atSea: true, anchored: true }).X, 'WEIGH ANCHOR');
   assert.equal(shorePadPlan({ docked: true, onFoot: true, nearShip: true }).A, undefined);
-  assert.equal(shorePadPlan({ atSea: true, onFoot: true, nearShip: true }).A, 'BOARD SHIP');
+  assert.equal(shorePadPlan({ atSea: true, onFoot: true, nearShip: true }).A, 'RETURN TO SHIP');
 });
 
 test('dock/index.js has the real prompts the mock mirrors', () => {

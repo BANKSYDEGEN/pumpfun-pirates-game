@@ -27,7 +27,7 @@ export function skinList() {
   return sortShipSkins([...seen.values()].filter(s => canUse(s.id)));
 }
 
-export function createSkinPicker({ current, onClose }) {
+export function createSkinPicker({ current, onClose, allowed=()=>true, hidePaint=false }) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const root = document.createElement('div'); root.id = 'dk-skins';
   root.innerHTML = '<div class="ds-box" role="dialog" aria-modal="true" aria-labelledby="ds-heading"><h3><span id="ds-heading">SHIPYARD · CHOOSE YOUR SKIN</span><button type="button" class="ds-x" aria-label="Close shipyard">✕</button></h3><button type="button" class="ds-paint">Design a skin</button><div class="ds-grid"></div><div class="ds-msg" role="status"></div></div>';
@@ -36,6 +36,7 @@ export function createSkinPicker({ current, onClose }) {
   // [dock-skin previews] BANKSY 8:49 PM: real rendered ships, not swatches. js/skinPreview.js (the Ship Shop's): one shared offscreen
   // renderer draws each skin once into a cached 2D bitmap (idle, one at a time); its GL context is released when the panel closes.
   let paintUI=null, opener=null;
+  if (hidePaint && root.querySelector('.ds-paint')) root.querySelector('.ds-paint').hidden=true;
   let prev = null; const loadPrev = () => prev || (prev = import('../skinPreview.js').catch(() => null));
   const close = () => {
     if (!root.classList.contains('on')) return;
@@ -94,14 +95,15 @@ export function createSkinPicker({ current, onClose }) {
     loadPrev().then(m => { if (m && root.classList.contains('on')) try { m.previewCards(grid, list, {}, { pvp: true }); } catch (e) { console.warn('[dock-skin] preview', e); } });
   }
   async function pick(id) {
-    if (busy || id === current()) return; const p = getShopProvider();
+    if (busy || id === current()) return;
+    if(!allowed()){close();return;} const p = getShopProvider();
     if (!p?.equip) { msg.textContent = 'shipyard offline'; return; }
     busy = true; msg.textContent = '';
     try { await p.equip('skin', id); } catch (e) { console.warn('[dock-skin]', e); msg.textContent = 'could not change skin'; }
     busy = false; if (current() !== id && !msg.textContent) msg.textContent = 'not yours yet'; render();
   }
   return { open() {
-    if (root.classList.contains('on')) return;
+    if (root.classList.contains('on') || !allowed()) return;
     opener = document.activeElement; msg.textContent = '';
     root.classList.add('on'); document.documentElement.classList.add('dk-skins-open'); render();
   }, close, handleKeyDown, get designerOpen() { return !!paintUI?.shipPaintOpen(); }, get isOpen() { return root.classList.contains('on'); } };

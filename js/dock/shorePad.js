@@ -26,13 +26,13 @@ export function shorePadPlan({
     return { stick: 'WALK', B: 'INVENTORY' };
   }
   if (inCanoe) {
-    if (nearShore && nearShip) return { A: 'GO TO ISLAND', X: 'BOARD SHIP', stick: 'PADDLE' };
+    if (nearShore && nearShip && !docked) return { A: 'GO TO ISLAND', X: 'RETURN TO SHIP', stick: 'PADDLE' };
     if (nearShore) return { A: 'GO TO ISLAND', stick: 'PADDLE' };
-    if (nearShip) return { A: 'BOARD SHIP', stick: 'PADDLE' };
+    if (nearShip && !docked) return { A: 'RETURN TO SHIP', stick: 'PADDLE' };
     return { stick: 'PADDLE' };
   }
   if (onFoot && (beached || nearCanoe)) return { A: 'BOARD CANOE', stick: 'WALK' };
-  if (onFoot && nearShip && !docked) return { A: 'BOARD SHIP', stick: 'WALK' };
+  if (onFoot && nearShip && !docked) return { A: 'RETURN TO SHIP', stick: 'WALK' };
   if (docked && !onFoot) return { Y: 'GO ASHORE', A: 'ENTER HULL', X: 'SET SAIL' };
   if (atSea && !onFoot) {
     if (canDock) return { A: 'DOCK', Y: 'ANCHOR & CANOE', X: 'DROP ANCHOR', down: 'SAILS DOWN' };

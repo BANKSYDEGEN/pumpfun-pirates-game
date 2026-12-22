@@ -23,6 +23,7 @@ import { equippedSkin, skinBuildOpts, skinMaterialFx } from './skins.js';
 import { KIT, kitOn, dressMaterial } from './shipKit.js'; // [Timothy] Blender ship art kit (visual only)
 import { squarePlan, YARD_Z } from './sailPlan.js';
 import { lookoutRoute } from './lookoutRoute.js';
+import { fleetFit, fleetClass, fleetClassIndex, fleetSailTrim, fleetRangeTrim } from './fleetClasses.js';
 import { bindShipMotion } from './shipMotion.js';
 import { runPartsOverride } from '../assets/ships/pvp/partsOverride.js'; // [Raul] PvP skin parts-override API
 
@@ -87,6 +88,9 @@ const railCY = (A) => A.mainTop + 0.45;
 const foreNestY = (A) => { const f = A.masts[1]; return f.y + f.h + (A.sails.top ? f.h * A.sails.top : 0) + 0.5; };
 // overall scale: hull size does most of it, every other tier adds a little (max ≈ 1.6× length, 1.9× beam)
 const extraScale = (lv) => 1 + 0.0028 * TRAIT_IDS.reduce((a, id) => a + (id === 'hull' ? 0 : (lv[id] || 0)), 0);
+// Harbor hull class owns physical size; fitted armor, gun and sail upgrades
+// do not stretch the vessel. Preserve the original Storm Hunt scale.
+const shipWorldScale = (lv, pvp) => pvp ? fleetClass(lv.hull).worldScale : extraScale(lv);
 
 // ---------- quality ----------
 let LO = false, PV = false; // restored around each cooperative skin-build step
@@ -212,7 +216,7 @@ function anchors(ud, lv) {
   bay(cursor,end);
   const midT = gunT.slice(1).map((t, i) => (t + gunT[i]) / 2);
   const masts = L.mastDefs.map(([tf, hf]) => ({ t: tf, z: zAt(tf), y: deckAt(tf), h: rigLen * 0.98 * hf }));
-  const H = TRAITS.hull[lv.hull || 0], S = TRAITS.sails[lv.sails || 0];
+  const F=ud.buildOpts.fleetClass, H=TRAITS.hull[F?.rank??lv.hull??0], S=ud.buildOpts.sailTrim;
   const route = ud.captainRoute;
   const foreT0 = 0.85, foreY = (t) => shape.top(t) + 0.32;
   const mainTop = masts[0].y + masts[0].h + (S.top ? masts[0].h * S.top : 0);
@@ -874,7 +878,7 @@ const PARTS = {
       const {x,y,z} = route.scope;
       Ly.span(M.oak,[x,route.top,z+0.24],[x,y,z+0.24],0.095,0.062);
       Ly.add(M.gold,cyl(0.135,0.135,0.10),[x,y-0.08,z+0.24]);
-      scope([x,y,z],Math.PI/2-0.075,T.watchtower ? 1.04 : 0.86);
+      scope([x,y,z],Math.PI/2-0.075,route.glassScale??(T.watchtower ? 1.04 : 0.86));
     }
     if (T.crowsNest) {
       // [v87] the fore crow's nest sits ON the foremast head (above its topsail / topgallant), not inside the topsail
@@ -909,7 +913,7 @@ function partKey(id, lv, skin, art) {
 function partSet(id, A, lv, ship, skin) {
   const key = partKey(id, lv, skin, ship?.userData?.art);
   let tpl = _parts.get(key);
-  if (!tpl) { const Ly = new Layer(id); PARTS[id](A, TRAITS[id][lv[id] || 0], Ly, ship, lv); tpl = Ly.build(); }
+  if (!tpl) { const Ly = new Layer(id); PARTS[id](A, id==='hull'?A.hull:id==='sails'?A.sails:id==='range'&&ship.userData.buildOpts.fleetClass?fleetRangeTrim(TRAITS.range[lv.range],ship.userData.buildOpts.fleetClass):TRAITS[id][lv[id] || 0], Ly, ship, lv); tpl = Ly.build(); }
   _parts.delete(key); _parts.set(key, tpl); // [shop-exit-crash] LRU: was unbounded (every buy + pre-build + skin preview added ~7 templates per level combo x skin: phones ran out of memory)
   while (_parts.size > PARTS_MAX) _parts.delete(_parts.keys().next().value); // dropped templates: GC'd (built ships hold their own merged copies; shared extras keep their geometry alive)
   return tpl;
@@ -1134,18 +1138,18 @@ function buildCompiled(lv, opts, skin) {
 // Resolve gun rows and physical dimensions identically for both levels of
 // detail. The compact model must not bake skin textures, materials or crew.
 function planHull(lv, opts, skin, look) {
-  const H = TRAITS.hull[lv.hull], W = TRAITS.cannons[lv.cannons], S = TRAITS.sails[lv.sails];
+  const F=opts.pvp?fleetFit(lv):{legacy:true,rank:lv.hull}, H=TRAITS.hull[F.rank], W=TRAITS.cannons[lv.cannons], S=fleetSailTrim(TRAITS.sails[lv.sails],F);
   const { quality, skin: _s, pvp: _pvp, ...bopts } = opts;
-  const nG = gunCount(lv, opts.pvp); let nV = nG + sideExtra(lv); const fG = stretchFor(nG, H.len, 1.55, 1.06);
+  const nG = gunCount(lv, opts.pvp); let nV = F.legacy?nG+sideExtra(lv):Math.min(F.gunCap,nG); const fG = stretchFor(nG, H.len, 1.55, 1.06);
   const fOf = (n) => stretchFor(n + 0.3 * (n - nG), H.len, GUN_GAP, 1.06); // [v97] the waist grows with the gun row (modest at 4, ~2x at 12); [Raul] nV visual barrels a side, fG = the gameplay stretch (hit box)
   const captainDeck = { giltGuns: !!W.gold, fourth: !!S.fourthMast, lookoutGroups:lv.hull===TRAITS.hull.length-1&&lv.cannons===TRAITS.cannons.length-1, upperRise: H.poop ? 1.3 * H.depth / 3.1 : 0 };
   const kitArt = skin?.shipOpts ? null : { ram: !!TRAITS.armor[lv.armor].ram };
   const makeOpts = stretch => ({ len: H.len, beam: H.beam, depth: H.depth, scheme: 'player',
-    cannonsPerSide: nV, bigGun: W.big || 0, masts: 3, stretch,
-    hitLen: H.len * (opts.pvp ? Math.min(1.1, fG) : 1), kitArt, captainDeck, sailTrim: S, ropeBoarding:!!opts.pvp, liveBroadsideGuns:nG, ...bopts, ...look });
+    cannonsPerSide: nV, bigGun: F.legacy?(W.big||0):Math.min(W.big||0,F.bigCap), masts: 3, stretch,
+    hitLen: H.len * (opts.pvp ? Math.min(1.1, fG) : 1), kitArt, captainDeck, sailTrim: S, ropeBoarding:!!opts.pvp, liveBroadsideGuns:nG, ...bopts, ...look, ...(!F.legacy?{fleetClass:F}:{} ) });
   // Fit the gun row against the hull profile before generating geometry. Keep
   // the original stretch trials, including retries with fewer decorative guns.
-  const f0 = fOf(nV);
+  const f0 = F.legacy?fOf(nV):F.stretch;
   function grow() {
     let f = f0, fit = shipRowFit(makeOpts(f));
     for (let k = 0; k < 3 && fit < .4; k++) {
@@ -1168,7 +1172,7 @@ function planHull(lv, opts, skin, look) {
 export function remoteHullSpec(levels, skin) {
   const lv = normLevels(levels);
   const { H, S, nG, nV, hull } = planHull(lv, { pvp: true }, skin, { boss: !!skin?.shipOpts });
-  const s = extraScale(lv), baseLen = H.len * s;
+  const s = shipWorldScale(lv, true), baseLen = H.len * s;
   return {
     levels: lv, baseLen, len: zMap(H.len, hull.stretch).L * s,
     hitLen: hull.hitLen * s, beam: H.beam * s, depth: H.depth * s,
@@ -1186,9 +1190,9 @@ function* buildCompiledSteps(lv, opts, skin, work) {
   const ship = yield* buildShipSteps(hull, work);
   yield;
   const ud = ship.userData, A = anchors(ud, lv);
-  const R = TRAITS.range[lv.range], main = A.masts[0];
+  const F=hull.fleetClass, R=F?fleetRangeTrim(TRAITS.range[lv.range],F):TRAITS.range[lv.range], main=A.masts[0];
   const top = R.watchtower ? A.mainTop + 0.4 + WATCH_H + 0.275 : railCY(A) + 0.25;
-  const climb = lookoutRoute({ mast: main.z, floor: ud.walkInfo.deckY(main.z-1.02), top, tower: R.watchtower, scope: R.lookout });
+  const climb = lookoutRoute({ mast: main.z, floor: ud.walkInfo.deckY(main.z-1.02), top, tower: R.watchtower, scope: R.lookout, ...(F?{radiusOverride:F.radius,zoomFovs:F.fovs,glassScale:F.glass}:{}) });
   // Join the two routes at the doorway turning point. Sample actual
   // planking all the way to the first rung, including stretched hulls.
   const landing = ud.captainRoute.path.find(p => !p.x && p.z > ud.captainRoute.door.z);
@@ -1233,7 +1237,7 @@ function* buildCompiledSteps(lv, opts, skin, work) {
   ud.body.add(traits); ud.traitsMesh = traits;
   if (extraMuzzles.some(m => m.userData.order < 100)) { ud.muzzles.port = []; ud.muzzles.star = []; } // [v95] big deck guns: their own tip markers replace buildShip's
   extraMuzzles.sort((a, b) => a.userData.order - b.userData.order).forEach(m => ud.muzzles[m.userData.upgMuzzle].push(m));
-  ud.deckGuns = nV; ud.fireGuns = nG; // [Raul] the first nV muzzles a side are the deck row (stern -> bow); a volley fires nG of them spread along it
+  ud.deckGuns = F ? ud.gunSlots.filter(g=>g.sx>0).length : nV; ud.fireGuns = nG; // [Raul] the first nV muzzles a side are the deck row (stern -> bow); a volley fires nG of them spread along it
   yield;
   // The lookout patrols the starboard side, leaving the ladder and
   // the port-side spyglass clear. Keep the unupgraded bonus-free nest.
@@ -1285,13 +1289,13 @@ function* buildCompiledSteps(lv, opts, skin, work) {
     if (quarters) (ud.body.getObjectByName('pvpLift') || ud.body).add(quarters);
   }
   // whole-ship scale from the overall upgrade count; hitbox / wake / camera read these
-  const s = extraScale(lv);
+  const s = shipWorldScale(lv, !!opts.pvp);
   ship.scale.setScalar(s);
   ud.len *= s; ud.hitLen *= s; ud.baseLen *= s; ud.beam *= s; ud.depth *= s; ud.shipScale = (H.len * s) / TRAITS.hull[0].len;
   const rig = (ud.layout.flagPole.position.y + 2.5 + (ud.flag?.geometry?.parameters?.height || 4)) * s; // flag top
   if (!BASE_RIG && TRAIT_IDS.every(id => !lv[id])) BASE_RIG = rig;
   ud.rigTop = rig; ud.frameK = Math.max(1, rig / (BASE_RIG || rig)); // camera framing factor (fits the tallest mast)
-  ud.levels = lv; ud.hullName = H.name; ud.skinId = skin.id; ud.key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck);
+  ud.levels = lv; ud.hullName = H.name; ud.fleetClass=fleetClassIndex(lv.hull); ud.skinId = skin.id; ud.key = shipKey(lv, skin, opts.quality, opts.shadows, opts.pvp, opts.ownerGunDeck);
   return ship;
 }
 

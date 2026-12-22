@@ -684,14 +684,29 @@ export function* buildShipSteps(opts, work) {
   // Port and starboard share the same station map. On the fully fitted
   // Man-o'-War keep the long existing hull, but put 9 guns into 13 positions.
   const grouped=!!(opts.captainDeck?.lookoutGroups&&opts.ropeBoarding&&route);
-  const stationCount=grouped?13:cannonsPerSide;
-  const mastDefs = masts >= 3 ? [[opts.captainDeck?.fourth ? 0.635 : 0.57, 1.0], [0.79, 0.78], [0.32, 0.72]] : [[0.55, 1.0], [0.8, 0.78]];
+  const F=opts.fleetClass; let stationCount=grouped?13:cannonsPerSide;
+  const mastDefs = F?.masts || (masts >= 3 ? [[opts.captainDeck?.fourth ? 0.635 : 0.57, 1.0], [0.79, 0.78], [0.32, 0.72]] : [[0.55, 1.0], [0.8, 0.78]]);
   const lookoutZ=zAt(mastDefs[0][0]), close=Math.max(1.48,gR+.63);
-  const GT=route?Array.from({length:stationCount},(_,i)=>ZM.t(grouped
+  let GT=route?Array.from({length:stationCount},(_,i)=>ZM.t(grouped
     ? (i<=8.5 ? zs+(lookoutZ-zs)*i/8.5 : lookoutZ+(ze-lookoutZ)*(i-8.5)/3.5)
     : zs+(stationCount>1?i/(stationCount-1):0)*(ze-zs))):gunT(stationCount);
-  const ropeSlot=grouped?3:opts.ropeBoarding&&route?spareBoardingGunSlot(stationCount,opts.liveBroadsideGuns):-1;
-  const nearby=opts.ropeBoarding&&route&&!grouped?GT.map((t,i)=>({i,dz:zAt(t)-lookoutZ}))
+  if(F&&route) {
+    const centre=lookoutZ-1.02, gap=Math.max(1.79,gR+.94), pitch=Math.max(1.22,2*gR+.22);
+    const a=[],b=[];
+    for(let z=zs;z<=Math.min(ze,centre-gap)+1e-6;z+=pitch)a.push(z);
+    for(let z=ze;z>=Math.max(zs,centre+gap,lookoutZ+.94)+0.01;z-=pitch)b.push(z);
+    const pick=[];
+    // Spread grips across both sides of the mast/side ladder: leave the
+    // entire crossing open, never create a visually empty firing station.
+    while(pick.length<cannonsPerSide&&(a.length||b.length)) {
+      if(a.length)pick.push(a.shift());
+      if(pick.length<cannonsPerSide&&b.length)pick.push(b.shift());
+    }
+    GT=pick.sort((a,b)=>a-b).map(ZM.t);
+    stationCount=GT.length;
+  }
+  const ropeSlot=F?-1:grouped?3:opts.ropeBoarding&&route?spareBoardingGunSlot(stationCount,opts.liveBroadsideGuns):-1;
+  const nearby=opts.ropeBoarding&&route&&!grouped&&!F?GT.map((t,i)=>({i,dz:zAt(t)-lookoutZ}))
     .filter(g=>g.i!==ropeSlot&&Math.abs(g.dz)<=close)
     .sort((a,b)=>Math.abs(a.dz)-Math.abs(b.dz)):[];
   const ahead=nearby.find(g=>g.dz>=0),aft=nearby.find(g=>g.dz<0);
@@ -707,11 +722,11 @@ export function* buildShipSteps(opts, work) {
   }
   mastSlots.sort((a,b)=>a-b);
   const gone=new Set(grouped?[3,4,...mastSlots]:mastSlots);
-  const lookoutClearance=gone.size?{z:lookoutZ,half:1.30,slots:[...gone].sort((a,b)=>a-b),mastSlots,ropeSlots:grouped?[3,4]:[]}:null;
+  const lookoutClearance=gone.size||F?{z:lookoutZ,half:1.30,slots:[...gone].sort((a,b)=>a-b),mastSlots,ropeSlots:grouped?[3,4]:[]}:null;
   const visibleGT=GT.filter((_,i)=>i!==ropeSlot&&!gone.has(i));
   // Center the rope in the first double gap; other hulls keep their original
   // fitted bay. Only the boarding cut remains open where cannons were removed.
-  const spareZ=ropeSlot<0?null:grouped?(zAt(GT[3])+zAt(GT[4]))*.5:zAt(GT[ropeSlot]);
+  const spareZ=F?lookoutZ-1.02:ropeSlot<0?null:grouped?(zAt(GT[3])+zAt(GT[4]))*.5:zAt(GT[ropeSlot]);
   const gunZ=visibleGT.map(zAt);
   const nearZ=zAt(.57);
   const safe=z=>gunZ.every(g=>Math.abs(g-z)>=.91);
@@ -732,7 +747,7 @@ export function* buildShipSteps(opts, work) {
     buildCaptainDeck(parts, K, route, { body, shadows, lite: LITE, art: ART, deckY: z => floorAt(ZM.t(z)),
       holdWidth: (y,z) => {const t=ZM.t(z);return shellX(shape,t,shape.top(t)-y);},
       holdShell:{singleDeck:compactDeck,...(!compactDeck&&opts.ownerGunDeck&&opts.ropeBoarding?{mast:lookoutZ,rope:boarding?.z,
-        gunRadius:gR,plankApproach:plannedPlank,stations:GT.flatMap((t,i)=>i===ropeSlot||gone.has(i)?[]:[{i,z:zAt(t)}])}:{}),
+        gunRadius:gR,plankApproach:plannedPlank,fleetFit:!!F,stations:GT.flatMap((t,i)=>i===ropeSlot||gone.has(i)?[]:[{i,z:zAt(t)}])}:{}),
         start:zAt(0),end:zAt(1),keel:z=>shape.keel(ZM.t(z))},
       wallAt: z => {
         const t = ZM.t(z);
@@ -1016,12 +1031,12 @@ export function* buildShipSteps(opts, work) {
       lite:LITE,shape,tAt:ZM.t,art,route,aboveCabin,mz,my,mh,topWidth:tw,boarding
     });
     const trim = opts.sailTrim || {};
-    const forward = mi === 0 ? zAt(mastDefs[1][0]) - mz - 0.66
+    const forward = mi === 0 ? (mastDefs[1]?zAt(mastDefs[1][0]):zAt(.92)) - mz - 0.66
       : mi === 1 ? zAt(0.9) - mz - 0.10
       : zAt(trim.fourthMast ? 0.445 : mastDefs[0][0]) - mz - (trim.fourthMast ? 0.40 : 1.50);
     const rows = squarePlan({ height: mh, beam, factor: hf, trim, art: ART, boss, aft: mi === 2,
       deckRise: aboveCabin ? route.helm.y - my : 0, forward });
-    rows.slice(0, 2).forEach(({ y, width: yw, height: sh, billow }, k) => {
+    rows.slice(0, F?.rows??2).forEach(({ y, width: yw, height: sh, billow }, k) => {
       const yy = my + y;
       const yk = ART ? 1.6 : 1; // [Timothy v2] chunkier yards that read from the chase camera, gold yardarms
       const yard = lathe([[0.04 * yk, -yw / 2], [0.12 * yk, -yw * 0.3], [0.14 * yk, 0], [0.12 * yk, yw * 0.3], [0.04 * yk, yw / 2]], 6);
@@ -1040,10 +1055,10 @@ export function* buildShipSteps(opts, work) {
     });
     // Only the foremast stays run to the bowsprit. The two after masts
     // lead outboard to their own channels, clear of the climbing lane.
-    if (route && mi !== 1) {
+    if (route && mi !== (F&&mastDefs.length===1?0:1)) {
       for (const side of [-1,1]) rig.push([side * 0.13, my + mh, mz],
         [side*channel.x,channel.y,channel.z]);
-    } else if (mi !== 1) rig.push([0, my + mh, mz], [0, bowY + 0.6, zAt(1) + len * 0.12]);
+    } else if (mi !== 1&&!(F&&mastDefs.length===1)) rig.push([0, my + mh, mz], [0, bowY + 0.6, zAt(1) + len * 0.12]);
     if (mi === 0) {
       const ny = my + mh * 0.84;
       nestAt = { y: ny, z: mz }; // [v97] the enemy lookout stands in this crow's nest
@@ -1072,7 +1087,7 @@ export function* buildShipSteps(opts, work) {
   parts.add(K.gold, cyl(0.081, 0.081, 0.14, 6), [0, leadY, lead[2] - 0.035], [Math.PI / 2, 0, 0]);
   let jibPts = null;
   const jib = new THREE.Group(); body.add(jib);
-  if (ART) { // [Timothy v2] two bellied head sails (jib + flying jib) on a jib-boom, gold bands on the bowsprit
+  if (ART && (!F||F.heads>1)) { // [Timothy v2] two bellied head sails (jib + flying jib) on a jib-boom, gold bands on the bowsprit
     const g1 = triSail(jTop, jTip, jFoot, 0.55, LITE ? 5 : 8); jib.add(new THREE.Mesh(g1, K.sail), new THREE.Mesh(g1, K.sailBack));
     const dir = new THREE.Vector3(0, Math.sin(0.35), Math.cos(0.35)), c0 = new THREE.Vector3(0, bowY + 0.5 + Math.sin(0.35) * bsL * 0.4, zAt(1) + bsL * 0.32);
     const jbA = c0.clone().addScaledVector(dir, bsL * 0.3), jbB = c0.clone().addScaledVector(dir, bsL * 0.95);

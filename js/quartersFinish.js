@@ -311,3 +311,54 @@ export function cabinSurface(glass,lite){
   };
   cache.set(key,mat);return mat;
 }
+
+// Session-only interior textile finish, applied exclusively to the local captain's
+// onboard fittings. Cached materials have fixed palettes; remote ships retain
+// the stock material and all fitted geometry, obstacles and storage IDs stay put.
+export const CABIN_DECOR = Object.freeze([
+  Object.freeze({id:'garnet',label:'Garnet',hex:0x992e23}),
+  Object.freeze({id:'navy',label:'Navy',hex:0x284b83}),
+  Object.freeze({id:'sea-green',label:'Sea green',hex:0x267259}),
+]);
+let selectedDecor='garnet';
+const decorMaterials=new WeakMap();
+const decorKey=wallet=>/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet||'')?'pfp_cabin_decor_v1:'+wallet:null;
+const localDecorStorage=()=>{try{return globalThis.localStorage;}catch{return null;}};
+export function cabinDecorSaved(wallet,storage=localDecorStorage()){
+  const key=decorKey(wallet);if(!key)return null;
+  try{const id=storage?.getItem(key);return CABIN_DECOR.some(d=>d.id===id)?id:null;}catch{return null;}
+}
+export const cabinDecorStyle=(wallet,storage)=>cabinDecorSaved(wallet,storage)||selectedDecor;
+export function clearCabinDecorSession(){selectedDecor='garnet';}
+export function applyCabinDecor(ship,id=selectedDecor){
+  const spec=CABIN_DECOR.find(s=>s.id===id);
+  const fitting=ship?.getObjectByName?.('quarters.fittings');
+  const stock=fitting?.userData?.cabinMaterial;
+  if(!stock||!spec)return false;
+  if(id==='garnet'){fitting.material=stock;return true;}
+  let variants=decorMaterials.get(stock);
+  if(!variants){variants=new Map();decorMaterials.set(stock,variants);}
+  if(!variants.has(id)){
+    const color=new THREE.Color(spec.hex);
+    const mat=stock.clone();
+    mat.name=stock.name+'.'+id;
+    mat.customProgramCacheKey=()=>stock.customProgramCacheKey()+'-decor-'+id;
+    mat.onBeforeCompile=(shader,renderer)=>{
+      stock.onBeforeCompile(shader,renderer);
+      // qKind 7 = patterned runner; qKind 2 contains bedding/leather/cloth.
+      // Replace only the red fabric before the existing thread/gold embroidery.
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n'+
+        'if(floor(qKind+.5)==7. || (floor(qKind+.5)==2. && diffuseColor.r>2.1*diffuseColor.g && diffuseColor.r>2.1*diffuseColor.b)) diffuseColor.rgb=vec3('+[color.r,color.g,color.b].map(v=>v.toFixed(7)).join(',')+');');
+    };
+    variants.set(id,mat);
+  }
+  fitting.material=variants.get(id);
+  return true;
+}
+export function setCabinDecorStyle(ship,id,wallet,storage=localDecorStorage()){
+  if(!applyCabinDecor(ship,id))return false;
+  selectedDecor=id;
+  const key=decorKey(wallet);
+  if(key)try{storage?.setItem(key,id);}catch{}
+  return true;
+}

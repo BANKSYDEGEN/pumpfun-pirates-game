@@ -93,7 +93,7 @@ export function berthRecoveryLadders(berths) {
     const d = (b.edge.x - x) * ox + (b.edge.z - z) * oz;
     if (!(d >= .65 && d <= 3.5)) return [];
     return [{ id: 'berth_recovery_' + b.id, berth: b.id, kind: 'berth_recovery', frame: 'harbor',
-      climbable: true, out: [ox, oz], rung: [x + ox * (d + .20), z + oz * (d + .20)],
+      climbable: true, upOnly: true, out: [ox, oz], rung: [x + ox * (d + .20), z + oz * (d + .20)],
       land: [x, z], yTop: y }];
   });
 }
@@ -214,7 +214,7 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
   }
   function climb(L, fromTop = false) {
     const w = W();
-    if (!L || !L.climbable || w.ride || !w.active) return false;
+    if (!L || !L.climbable || w.ride || !w.active || (L.upOnly && fromTop)) return false;
     const dry=L.yBase!=null;
     const bottom=fromTop?(dry?streetLanding(L):waterLanding(L)):{x:w.x,y:w.y,z:w.z};
     if(!bottom)return false;
@@ -238,7 +238,10 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
     }
     const ride = (dt) => {
       if(w.down||ADM.frozen||ADM.noclip){cancel();return 'done';}
-      const axis=drive(w,k>0&&k<U);
+      // Recovery ladders lift automatically once a swimmer deliberately enters.
+      // Other authored ladders still use reversible held movement.
+      if(L.upOnly&&w.jumpQ){cancel();w.x=bottom.x;w.y=bottom.y;w.z=bottom.z;return 'done';}
+      const axis=L.upOnly?1:drive(w,k>0&&k<U);
       const rate = Math.min(Math.max(0,dt), .1)/T;
       if(topEntry){
         if(axis>0)k=Math.max(U,k-rate*axis);
@@ -277,6 +280,7 @@ export function createLadders({ world, layout, walker, pirate, crewF = null, pet
     if (B.swim || B.wade > .10) return;
     let best=null, bd=LADDER.topR;
     for(const L of list){
+      if(L.upOnly)continue; // The berth's recovery ladder never catches a dry pirate.
       // Never convert a roof strafe into a hang. Deliberate full-stick
       // travel still works when aimed straight at the dry ladder mouth.
       if(L.yBase!=null&&!forwardLadderWalk(w,true)){

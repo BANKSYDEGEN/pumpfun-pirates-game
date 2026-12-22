@@ -5,11 +5,12 @@ import {makeCast} from './cast.js';
 import {furnishings} from './furniture.js';
 import {pathGeometry} from './parcel.js';
 import {doors,seats,walls,tables,pots,casks,pool} from './layout.js';
+import {syncTavernExterior,tavernDetailVisible} from './exterior.js';
 const {PI,cos,sin,abs}=Math,H=PI/2,TAU=2*PI;
 const brass=0xf0b854,brz=0x945224,honey=0x975335,oak=0x68371e,tar=0x311820,blue=0x14414e,
  green=0x13594e,cream=0xffe9ae,iron=0x312832;
 export function createHall(parent,low,skullUrl){
- const body=new T.Group(),company=new T.Group();body.name='The Gilded Kraken';parent.add(body,company);
+ const body=new T.Group(),company=new T.Group();body.name='The Gilded Kraken';body.visible=company.visible=false;parent.add(body,company);
  const j=joinery(body,low),{box,cyl,ring,ball,beam,mesh,shadow,rand}=j;
  const art=createBoards(low,skullUrl),cast=makeCast(company,low);
  const glints=[],cones=[];
@@ -479,8 +480,12 @@ export function createHall(parent,low,skullUrl){
  }
  const down=new T.Vector3(0,-1,0),target=new T.Vector3();
  let last=-100;
- return {cast,update(t,b,music,dist,x,z){
-   body.visible=dist<(low?90:138);company.visible=dist<(low?36:55);
+ function visible(available,dist){
+   body.visible=tavernDetailVisible(available,dist,low);company.visible=body.visible&&dist<(low?36:55);
+   syncTavernExterior(parent,body.visible);
+ }
+ return {cast,hide(){visible(false,Infinity)},update(t,b,music,dist,x,z,available=true){
+   visible(available,dist);
    if(!body.visible)return;
    glow.visible=dist<49;
    for(const {p,s,k} of cones){
@@ -496,7 +501,7 @@ export function createHall(parent,low,skullUrl){
     if(company.visible&&(dist<25&&!low||t-last>1/(low?24:30))){cast.update(t,b,x,z);last=t}
    }
  }, dispose(){
-   cast.dispose();company.removeFromParent();body.removeFromParent();
+   syncTavernExterior(parent,false);cast.dispose();company.removeFromParent();body.removeFromParent();
    body.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});j.dispose();art.dispose();
  }};
 }

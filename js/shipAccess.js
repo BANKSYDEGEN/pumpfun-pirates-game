@@ -770,7 +770,7 @@ export function wetRopeReleaseDraw(state,feet,dt,out){
   state.age+=Math.min(.05,dt);
   return true;
 }
-export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rope=false,faceCamera=false,jumpOffTop=false,wetMountDraw=null,wetWaterline=false,wetStartY=null}={}){
+export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rope=false,faceCamera=false,jumpOffTop=false,wetMountDraw=null,wetWaterline=false,wetStartY=null,automaticUp=false}={}){
   if(W.ride)return;
   const S=D.surface,F=D.frame,[x,z]=S.local(W.x,W.z),sy=F.scaleY??F.scale;
   const path=[new T.Vector3(x,wetStartY??(W.y-F.y)/sy,z),...points.map(p=>new T.Vector3(p.x,p.y,p.z))];
@@ -800,9 +800,11 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
     delete ud.ladderStep;delete ud.ladderSpacing;delete ud.ladderOver;delete ud.ladderRungFit;
     D.climbOff=null;
   }
+  const cancelUpRecovery=()=>{if(!W.ride||!automaticUp||down||!abort)return false;clear();abort();return true;};
   D.climbOff=clear;W.ridePose='ladder';W.speed=0;W.jumpQ=false;
   W.ride=dt=>{
-    let motion=manual?drive(W,rungSegment(pos)):1;
+    if(W.jumpQ&&cancelUpRecovery())return 'done';
+    let motion=manual&&!automaticUp?drive(W,rungSegment(pos)):1;
     if(manual&&pos===0&&motion<0&&ladderAxis(W)>.22)motion=0;
     pos=Math.max(0,Math.min(total,pos+Math.min(.08,Math.max(0,dt))*1.75*motion));
     let i=0,remaining=pos;
@@ -842,6 +844,7 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
     if(motion<0&&pos===0){clear();abort?.();return 'done';}
     return 'active';
   };
+  if(automaticUp&&!down&&abort)W.ride.cancelUpRecovery=cancelUpRecovery;
   if(manual)W.ride.manualLadder=true;
   if(rope)W.ride.exteriorRope=true;
   if(launch){

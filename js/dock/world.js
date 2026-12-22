@@ -7,6 +7,7 @@ import {createEastLanding} from '../island/eastLanding.js';
 import { createCaveWeather } from '../weatherRoofs.js';
 import { attachHarborHolidayTree, HARBOR_HOLIDAY_SITE } from '../island/harborHolidayTree.js';
 import { hit as tavernHit, clipBoom as tavernBoom } from '../tavern/layout.js';
+import {createTavernExterior} from '../tavern/exterior.js';
 import { createHarborShelter } from './weatherShelter.js';
 import { createSurfaceShelter } from '../island/surfaceShelter.js';
 import { createOutdoorWeather, surfaceWeatherMaterial } from '../island/surfaceWeather.js';
@@ -348,6 +349,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
     tavernRoot.position.set(x,2.90,z);
     tavernRoot.rotation.y=FM.CO.t2wYaw(0);
     footGroup.add(tavernRoot);
+    freezeStatic(createTavernExterior(tavernRoot,{mats:MATS,out:OUT}));
   }
   freezeStatic(quay);
   retainHarborTransforms(scene, root, footGroup);

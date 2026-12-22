@@ -1,3 +1,4 @@
+import { applyCabinDecor, cabinDecorStyle, clearCabinDecorSession } from './quartersFinish.js';
 import { tr, language, onLanguageChange } from './i18n.js';
 import { createPlayerView } from './playerView.js';
 import { onBindsChange } from './keybinds.js';
@@ -575,7 +576,7 @@ const PLAYER_SHIP = { mainSailMap: sailTex, flagMap: flagTex, light: true, shado
 let pvp = null; // [pvp] PvP ARENA controller (js/pvp.js), loaded on first PVP tap; null = solo only
 // [t1716u] Waves/Daily wear whatever skin was chosen in Harbor (same partsOverride / look as BR). Never fall back to Waves-only pfp_skins_v1.
 const harborSkinObj = () => (pvp ? pvp.skinObj() : pvpSkin(harborEquippedSkinId()));
-function applyMyShipPaint(mesh) { return applyStandardShipPaint(mesh,walletSession()?.wallet,quality==='low'); }
+function applyMyShipPaint(mesh) { applyCabinDecor(mesh,cabinDecorStyle(walletSession()?.wallet)); return applyStandardShipPaint(mesh,walletSession()?.wallet,quality==='low'); }
 const shipOpts = () => ({ ...PLAYER_SHIP, skin: harborSkinObj(), pvp: true,
   // The same local hull is built before Enter, and retained through profile sync.
   // Remote and shop-preview callers never receive the owned-interior flag.
@@ -625,7 +626,7 @@ addEventListener('pfp-gear', () => { shipDressRev++;try {
   }
 } catch {} });
 addEventListener('pfp-ship-paint',e => { shipDressRev++;const applied=applyMyShipPaint(player?.mesh);if(e.detail&&typeof e.detail==='object')e.detail.applied=applied; });
-addEventListener('pfp-xp-identity',() => {shipDressRev++;applyMyShipPaint(player?.mesh);}); // [Raul shop items 2] a flag / figurehead bought or swapped: at once
+addEventListener('pfp-xp-identity',() => {clearCabinDecorSession();shipDressRev++;applyMyShipPaint(player?.mesh);}); // [Raul shop items 2] a flag / figurehead bought or swapped: at once
 // [Raul] upgrade visuals: swap in a freshly compiled ship for new upgrade levels (same pose, old one freed)
 const PHONE_MQ = matchMedia('(max-width: 600px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape)');
 const PHONE_MQ_LAND = matchMedia('(orientation: landscape)');

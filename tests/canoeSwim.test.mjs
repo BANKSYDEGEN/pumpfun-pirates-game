@@ -127,3 +127,24 @@ test('canoe BOARD SHIP requires a reachable, live ship when shown and when used'
  assert.equal(canoe.act('boardShip',{...ctx,goAboard(){returns++;}}),true);
  assert.equal(returns,1);assert.equal(canoe.mode,'sea');assert.ok(ship.anchor);
 });
+
+test('no moored Board Ship teleport: only offshore Return to Ship remains available',()=>{
+  const g=scenario(true),{canoe,ship,ctx,walker}=g;
+  assert.ok(canoe.act('launchCanoe',ctx));
+  assert.equal(g.find(g.prompts(),'boardShip')?.label,'RETURN TO SHIP');
+  ctx.docking.mode='docked';
+  assert.equal(g.find(g.prompts(),'boardShip'),undefined);
+  assert.equal(canoe.act('boardShip',ctx),false);
+  assert.equal(canoe.mode,'canoe');
+  const h=scenario(true);assert.ok(h.canoe.act('launchCanoe',h.ctx));
+  assert.ok(h.canoe.act('leaveCanoeSwim',h.ctx));
+  h.walker.enter(h.ship.x-7,h.ship.z,0);
+  assert.equal(h.find(h.prompts(),'boardShipSwim')?.label,'RETURN TO SHIP');
+  h.ctx.docking.mode='docked';
+  assert.equal(h.find(h.prompts(),'boardShipSwim'),undefined);
+  assert.equal(h.canoe.act('boardShipSwim',h.ctx),false);
+  assert.equal(h.onFoot,true);
+  h.ctx.docking.mode='sea';
+  h.walker.enter(h.ship.x-70,h.ship.z,0);
+  assert.equal(h.canoe.act('boardShipSwim',h.ctx),false);
+});
