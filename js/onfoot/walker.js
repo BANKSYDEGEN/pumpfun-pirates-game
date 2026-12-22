@@ -10,9 +10,12 @@ import * as THREE from 'three';
 import { held, isKey } from '../keybinds.js'; // [v102] sprint = the rebindable 'sprint' key (default hold Shift)
 import { PHYS, FOOT_JUMP, newBody, placeBody, jumpBody, stepBody, wadeFactor, poseBody, waterFX, bodyFX, climbing, SWIM_SURGE } from './physics.js'; // [Raul] falls + swimming
 
-export const WALK = { walk: 4.2, run: 9.6, fovPush: 6, radius: 0.45, camD: [3.2, 7, 14], pitch: [-0.35, 1.1] };
+// Keep the old speed budget for water-edge transitions, the slide entry cap,
+// and the authorized admin ceiling. Only open dry sprint gets the new pace.
+const LEGACY_RUN = 9.6;
+export const WALK = { walk: 4.2, run: 11, fovPush: 6, radius: 0.45, camD: [3.2, 7, 14], pitch: [-0.35, 1.1] };
 export const LOW_MOVE = { crouch: 2.2, slideMin: 5.4, slideMaxTime: 1.25, drag: 6.8, steer: 2.1 };
-// [v106] JUMP (BANKSY): Space (rebindable 'jump') / the phone JUMP button. Snappy ~1.1 m arc (high gravity, ~0.55 s in the air),
+// [v106] JUMP (BANKSY): Space (rebindable 'jump') / the phone JUMP button. Snappy ~1.3 m arc (high gravity, ~0.57 s in the air),
 // Keep the launch and the peer arc in sync. Water kicks have a separate height.
 export const JUMP = FOOT_JUMP;
 export const jumpArc = (t) => { const v = Math.sqrt(2 * JUMP.g * JUMP.h), y = v * t - JUMP.g * t * t / 2; return y > 0 ? y : 0; }; // height t s after take-off (peers)
@@ -51,7 +54,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       // Inherit the actual travel direction, even while a weapon locks the facing.
       slideYaw = Math.atan2(vx, vz);
       slideLeft = LOW_MOVE.slideMaxTime;
-      w.speed = Math.min(WALK.run, w.speed, Math.hypot(vx, vz));
+      w.speed = Math.min(LEGACY_RUN, w.speed, Math.hypot(vx, vz));
       stance(true, true);
     } else stance(true);
     return true;
@@ -286,11 +289,12 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     if (w.slide) slideMove(dt, f, s, mag);
     else if (mag > 0.01) {
       const n = Math.hypot(f, s), fx = Math.sin(w.camYaw), fz = Math.cos(w.camYaw), dx = (fx * f - fz * s) / n, dz = (fz * f + fx * s) / n;
-      want = (w.body.swim ? PHYS.swim[run ? 1 : 0] : (run ? WALK.run : WALK.walk) * wadeFactor(w.body)) * (w.joy.on ? Math.max(0.35, mag) : 1) * (w.body.swim ? (w.sk || 1) * (PILLY_ENABLED ? globalThis.__pfpPillySwim || 1 : 1) : 1); /* [Pilly] companion level = swim speed */ // [Raul] swim / wade slower [Emerly] x the swim surge
+      const drySprint = !w.body.wade && !w.body.hop && !w.body.climb && w.zipVx == null;
+      want = (w.body.swim ? PHYS.swim[run ? 1 : 0] : (run ? (drySprint ? WALK.run : LEGACY_RUN) : WALK.walk) * wadeFactor(w.body)) * (w.joy.on ? Math.max(0.35, mag) : 1) * (w.body.swim ? (w.sk || 1) * (PILLY_ENABLED ? globalThis.__pfpPillySwim || 1 : 1) : 1); /* [Pilly] companion level = swim speed */ // [Raul] swim / wade slower [Emerly] x the swim surge
       // Only the owner's live walker gets this multiplier: sprint on land, stroke in water.
       // Preserve normal camera, carry, sights, climb and swept-collision rules.
       const mul = w.body.swim ? adminMovementMul('swim') : run && !w.body.wade && !w.body.climb && w.zipVx == null ? adminMovementMul('run') : 1;
-      if (mul > 1) want = Math.min(want * mul, WALK.run * 5);
+      if (mul > 1) want = Math.min(want * mul, LEGACY_RUN * 5);
       // A deliberate dock-gap jump adds a running takeoff only while the
       // player continues to push in its launch direction. No drift/teleport.
       const gapPace=world.jumpPace?.();
