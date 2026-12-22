@@ -609,4 +609,13 @@ export default [
   ["every shared harbor is packed right now. you're sailing your own private harbor, and we'll seat you with other pirates as soon as a spot opens.", "所有共享港口都已满。你可以继续在私人港口航行，一有空位就能和其他海盗会合。"],
   ["the servers are swamped with pirates. your game keeps going, and we'll try again for you automatically.", "服务器繁忙。你可以继续游戏，系统会自动重试。"],
   ["we can't reach the servers right now. your game keeps going, and we'll try again for you automatically.", "无法连接服务器。你可以继续游戏，系统会自动重试。"],
+  ["server code", "服务器代码"],
+  ["join code", "使用代码加入"],
+  ["codes are 2-12 letters / numbers", "代码由 2 至 12 个英文字母或数字组成。"],
+  ["leave the queue first", "切换服务器前请先退出队列。"],
+  ["leave the arena / spectate first", "切换服务器前请先离开竞技场或退出观战模式。"],
+  ["shared harbors are off right now", "共享港口暂时无法使用。"],
+  ["bad server", "服务器无效。"],
+  ["couldn’t switch servers. try again.", "无法切换服务器，请重试。"],
+  ["pick a harbor 1-60", "请选择 1 至 60 号港口。"],
 ];

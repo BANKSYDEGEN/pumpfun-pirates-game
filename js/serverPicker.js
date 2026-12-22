@@ -4,6 +4,7 @@
 //   ([A-Za-z0-9]{2,12} -> prefix 'pfp-harbor-<code lower>': an isolated copy set your friends join with the same code), AUTO PUBLIC.
 // Pure helpers on top (unit-tested); the modal is built lazily (no DOM at import). Every code / peer string goes through js/safe.js.
 import { escHtml } from './safe.js';
+import { onLanguageChange, tr } from './i18n.js';
 
 export const SERVER_PICKER_ON = !(typeof location !== 'undefined' && /[?&]srvpick=0(&|$)/.test(location.search || ''));
 export const PUBLIC_PREFIX = 'pfp-harbor';
@@ -53,6 +54,14 @@ export function planSwitch(kind, arg, rand = Math.random) {
   return { ok: false, why: 'unknown' };
 }
 
+// Localize only owned UI messages. Raw provider explanations remain plain text.
+const SWITCH_FALLBACK = 'Couldn’t switch servers. Try again.';
+const SWITCH_COPY = new Set([
+  'codes are 2-12 letters / numbers', 'leave the queue first', 'leave the arena / spectate first',
+  'shared harbors are off right now', 'bad server', 'pick a harbor 1-60', SWITCH_FALLBACK,
+]);
+const refusalText = why => SWITCH_COPY.has(why) ? tr(why) : why;
+
 const CSS = `
 /* [v328] BANKSY t1736u: #srv-btn matches #pvp-harbor-spec ghost from frame 1 (style injected in mountButton, not only on open) */
 #srv-btn{font:17px 'Just Another Hand',cursive;letter-spacing:.05em;padding:5px 12px 3px;border-radius:999px;border:1px solid rgba(255,205,119,0.45);background:rgba(14,14,14,0.72);color:#fff;cursor:pointer;margin:0;line-height:1.1;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
@@ -90,6 +99,14 @@ html.hb-hub-open #srv-modal.on{z-index:201}
  */
 export function createServerPicker(api) {
   let el = null, btn = null, styleEl = null, fr = null; // [v356 friends] fr = { rows() -> [{ n, label, ok, why }], join(name), open() } (set by js/dock/index.js)
+  let lastRefusal = '';
+  function localizePrivateJoin() {
+    const input = el?.querySelector('[data-code]'), join = el?.querySelector('[data-join]');
+    if (input) { input.setAttribute('aria-label', tr('Server code')); input.placeholder = tr('CODE'); }
+    if (join) { const label = tr('Join code'); join.textContent = label === 'Join code' ? 'JOIN CODE' : label; }
+    const status = el?.querySelector('.sv-feedback');
+    if (status) status.textContent = refusalText(lastRefusal);
+  }
   function ensureStyle() {
     if (styleEl || typeof document === 'undefined') return;
     styleEl = document.createElement('style'); styleEl.id = 'srv-picker-css'; styleEl.textContent = CSS; document.head.appendChild(styleEl);
@@ -99,6 +116,7 @@ export function createServerPicker(api) {
     ensureStyle();
     el = document.createElement('div'); el.id = 'srv-modal'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Choose server');
     document.body.appendChild(el);
+    onLanguageChange(localizePrivateJoin);
     for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev !== 'keydown' });
     el.addEventListener('click', (e) => { if (e.target === el) close(); });
   }
@@ -125,6 +143,8 @@ export function createServerPicker(api) {
         <button type="button" class="sv" data-join>JOIN CODE</button><button type="button" class="sv" data-copy ${code ? '' : 'disabled'}>COPY CODE</button>
         <button type="button" class="sv" data-auto>AUTO PUBLIC</button></div>
       <p class="sv-note">Own servers are private harbors: share the code and your crew lands in the same copy (up to 8 pirates). Open-water ship PvP is on outside Safe Harbor.</p></div>`;
+    lastRefusal = '';
+    localizePrivateJoin();
     el.querySelector('[data-x]').onclick = close;
     el.querySelectorAll('[data-fjoin]').forEach((b) => { b.onclick = async () => { if (!fr) return; const r = await fr.join(b.dataset.fjoin); if (r?.ok) close(); else render(); }; });
     el.querySelector('[data-fopen]')?.addEventListener('click', () => fr?.open?.());
@@ -146,19 +166,19 @@ export function createServerPicker(api) {
   }
   async function go(plan, retry = null) {
     const feedback = el?.classList.contains('on') ? el.querySelector('.sv-feedback') : null;
-    if (feedback) feedback.textContent = '';
+    if (feedback) { lastRefusal = ''; feedback.textContent = ''; }
     const refuse = (why) => {
-      const text = String(why || 'Couldn’t switch servers. Try again.');
+      const source = String(why || SWITCH_FALLBACK), text = refusalText(source);
       if (!feedback) { api.toast?.(escHtml(text)); return; }
       if (!feedback.isConnected || !el.classList.contains('on')) return;
-      feedback.textContent = text;
+      lastRefusal = source; feedback.textContent = text;
       if (retry?.input?.isConnected && (document.activeElement === retry.trigger || document.activeElement === retry.input))
         retry.input.focus({ preventScroll: true });
     };
     if (!plan?.ok) { refuse(plan?.why); return plan; }
     let r;
     try { r = await api.switchTo(plan); }
-    catch { r = { ok: false, why: 'Couldn’t switch servers. Try again.' }; }
+    catch { r = { ok: false, why: SWITCH_FALLBACK }; }
     if (r?.ok) render();
     else refuse(r?.why);
     return r;

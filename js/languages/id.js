@@ -609,4 +609,13 @@ export default [
   ["every shared harbor is packed right now. you're sailing your own private harbor, and we'll seat you with other pirates as soon as a spot opens.", "Semua pelabuhan bersama penuh. Kamu tetap berlayar di pelabuhan pribadimu dan akan bergabung dengan bajak laut lain saat ada tempat."],
   ["the servers are swamped with pirates. your game keeps going, and we'll try again for you automatically.", "Server sedang penuh. Kamu bisa terus bermain; kami akan mencoba lagi secara otomatis."],
   ["we can't reach the servers right now. your game keeps going, and we'll try again for you automatically.", "Kami tidak dapat menghubungi server. Kamu bisa terus bermain; kami akan mencoba lagi secara otomatis."],
+  ["server code", "Kode server"],
+  ["join code", "Gabung dengan kode"],
+  ["codes are 2-12 letters / numbers", "Kode terdiri dari 2–12 huruf atau angka."],
+  ["leave the queue first", "Keluar dari antrean sebelum mengganti server."],
+  ["leave the arena / spectate first", "Keluar dari arena atau mode penonton sebelum mengganti server."],
+  ["shared harbors are off right now", "Pelabuhan bersama sedang tidak tersedia."],
+  ["bad server", "Server tidak valid."],
+  ["couldn’t switch servers. try again.", "Tidak bisa mengganti server. Coba lagi."],
+  ["pick a harbor 1-60", "Pilih pelabuhan 1–60."],
 ];

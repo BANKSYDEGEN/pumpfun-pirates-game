@@ -609,4 +609,13 @@ export default [
   ["every shared harbor is packed right now. you're sailing your own private harbor, and we'll seat you with other pirates as soon as a spot opens.", "Tüm ortak limanlar dolu. Özel limanında yelken açmaya devam et; yer açılınca diğer korsanlara katılacaksın."],
   ["the servers are swamped with pirates. your game keeps going, and we'll try again for you automatically.", "Sunucular yoğun. Oyununa devam edebilirsin; otomatik olarak yeniden deneyeceğiz."],
   ["we can't reach the servers right now. your game keeps going, and we'll try again for you automatically.", "Sunuculara ulaşamıyoruz. Oyununa devam edebilirsin; otomatik olarak yeniden deneyeceğiz."],
+  ["server code", "Sunucu kodu"],
+  ["join code", "Kodla katıl"],
+  ["codes are 2-12 letters / numbers", "Kodlar 2–12 harf veya rakamdan oluşur."],
+  ["leave the queue first", "Sunucu değiştirmeden önce sıradan çık."],
+  ["leave the arena / spectate first", "Sunucu değiştirmeden önce arenadan veya seyirci modundan çık."],
+  ["shared harbors are off right now", "Ortak limanlar şu anda kullanılamıyor."],
+  ["bad server", "Geçersiz sunucu."],
+  ["couldn’t switch servers. try again.", "Sunucu değiştirilemedi. Tekrar dene."],
+  ["pick a harbor 1-60", "1 ile 60 arasında bir liman seç."],
 ];

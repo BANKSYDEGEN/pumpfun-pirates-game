@@ -609,4 +609,13 @@ export default [
   ["every shared harbor is packed right now. you're sailing your own private harbor, and we'll seat you with other pirates as soon as a spot opens.", "共有港はどこも満員です。専用の港で航海を続けられます。空きができ次第、ほかの海賊と合流します。"],
   ["the servers are swamped with pirates. your game keeps going, and we'll try again for you automatically.", "サーバーが混雑しています。ゲームはそのまま続けられます。自動で再試行します。"],
   ["we can't reach the servers right now. your game keeps going, and we'll try again for you automatically.", "サーバーに接続できません。ゲームはそのまま続けられます。自動で再試行します。"],
+  ["server code", "サーバーコード"],
+  ["join code", "コードで参加"],
+  ["codes are 2-12 letters / numbers", "コードは2～12文字の英数字です。"],
+  ["leave the queue first", "サーバーを切り替える前に待ち列から抜けてください。"],
+  ["leave the arena / spectate first", "サーバーを切り替える前にアリーナまたは観戦モードを退出してください。"],
+  ["shared harbors are off right now", "現在、共有港は利用できません。"],
+  ["bad server", "無効なサーバーです。"],
+  ["couldn’t switch servers. try again.", "サーバーを切り替えられませんでした。もう一度お試しください。"],
+  ["pick a harbor 1-60", "1～60の港を選んでください。"],
 ];

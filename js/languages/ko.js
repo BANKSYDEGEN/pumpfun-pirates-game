@@ -609,4 +609,13 @@ export default [
   ["every shared harbor is packed right now. you're sailing your own private harbor, and we'll seat you with other pirates as soon as a spot opens.", "모든 공용 항구의 정원이 찼습니다. 개인 항구에서 계속 항해하다가 자리가 나면 다른 해적과 합류합니다."],
   ["the servers are swamped with pirates. your game keeps going, and we'll try again for you automatically.", "서버가 혼잡합니다. 게임은 계속 진행되며 자동으로 다시 연결합니다."],
   ["we can't reach the servers right now. your game keeps going, and we'll try again for you automatically.", "서버에 연결할 수 없습니다. 게임은 계속 진행되며 자동으로 다시 연결합니다."],
+  ["server code", "서버 코드"],
+  ["join code", "코드로 참가"],
+  ["codes are 2-12 letters / numbers", "코드는 영문 또는 숫자 2~12자입니다."],
+  ["leave the queue first", "서버를 바꾸려면 먼저 대기열에서 나가세요."],
+  ["leave the arena / spectate first", "서버를 바꾸려면 먼저 아레나 또는 관전 모드에서 나가세요."],
+  ["shared harbors are off right now", "현재 공용 항구를 이용할 수 없습니다."],
+  ["bad server", "유효하지 않은 서버입니다."],
+  ["couldn’t switch servers. try again.", "서버를 바꾸지 못했습니다. 다시 시도하세요."],
+  ["pick a harbor 1-60", "1~60번 항구 중 하나를 선택하세요."],
 ];

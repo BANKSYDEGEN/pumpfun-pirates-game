@@ -609,4 +609,13 @@ export default [
   ["every shared harbor is packed right now. you're sailing your own private harbor, and we'll seat you with other pirates as soon as a spot opens.", "Tous les ports partagés sont complets. Vous naviguez dans votre port privé et rejoindrez les autres pirates dès qu’une place se libérera."],
   ["the servers are swamped with pirates. your game keeps going, and we'll try again for you automatically.", "Les serveurs sont saturés. Vous pouvez continuer à jouer ; la connexion sera retentée automatiquement."],
   ["we can't reach the servers right now. your game keeps going, and we'll try again for you automatically.", "Impossible de joindre les serveurs. Vous pouvez continuer à jouer ; la connexion sera retentée automatiquement."],
+  ["server code", "Code du serveur"],
+  ["join code", "Rejoindre avec un code"],
+  ["codes are 2-12 letters / numbers", "Un code comporte de 2 à 12 lettres ou chiffres."],
+  ["leave the queue first", "Quittez la file d’attente avant de changer de serveur."],
+  ["leave the arena / spectate first", "Quittez l’arène ou le mode spectateur avant de changer de serveur."],
+  ["shared harbors are off right now", "Les ports partagés sont actuellement indisponibles."],
+  ["bad server", "Serveur non valide."],
+  ["couldn’t switch servers. try again.", "Impossible de changer de serveur. Réessayez."],
+  ["pick a harbor 1-60", "Choisissez un port de 1 à 60."],
 ];

@@ -876,9 +876,12 @@ export function createInventory({ pvp, toast, manualDrop = () => null, treasure 
   // a touch hold released without moving = the item menu (the phone's right-click)
   let dr = null, menu = null, menuSlot = -1;
   function dragSetup(g) { if (g._dragOn) return; g._dragOn = true;
-    g.addEventListener('pointerdown', (e) => { const d = e.target.closest?.('[data-k][data-i], [data-k][data-e], [data-k][data-acc]'); if (!d || !canAct() || mode !== 'bag' || arranging() || e.button > 0) return; menuClose();
-      dr = { id: e.pointerId, d, i: d.dataset.i != null ? +d.dataset.i : -2, e: d.dataset.e || (d.dataset.acc ? 'acc:' + d.dataset.acc : ''), x: e.clientX, y: e.clientY, on: false, held: false, shift: e.shiftKey, touch: e.pointerType !== 'mouse', t: 0, over: null };
-      if (dr.touch) dr.t = setTimeout(() => { if (dr) { dr.held = true; d.classList.add('iv-over'); navigator.vibrate?.(15); } }, 300); });
+    g.addEventListener('pointerdown', (e) => { const d = e.target.closest?.('[data-k][data-i], [data-k][data-e], [data-k][data-acc]'); if (!d || !canAct() || mode !== 'bag' || arranging() || e.button > 0 || dr) return; menuClose();
+      const gesture = dr = { id: e.pointerId, d, i: d.dataset.i != null ? +d.dataset.i : -2, e: d.dataset.e || (d.dataset.acc ? 'acc:' + d.dataset.acc : ''), x: e.clientX, y: e.clientY, on: false, held: false, shift: e.shiftKey, touch: e.pointerType !== 'mouse', t: 0, over: null };
+      if (gesture.touch) gesture.t = setTimeout(() => {
+        if (dr !== gesture) return;
+        gesture.held = true; d.classList.add('iv-over'); navigator.vibrate?.(15);
+      }, 300); });
     addEventListener('pointermove', (e) => { if (!dr || e.pointerId !== dr.id) return; const m = Math.hypot(e.clientX - dr.x, e.clientY - dr.y);
       if (!dr.on) { if (dr.touch && !dr.held) { if (m > 10) cancel(); return; } if (m < (dr.touch ? 12 : 6)) return; dr.d.classList.remove('iv-over'); start(e.clientX, e.clientY); }
       move(e.clientX, e.clientY); });

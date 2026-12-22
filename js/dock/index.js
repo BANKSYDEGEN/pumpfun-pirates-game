@@ -2461,6 +2461,7 @@ export async function createDock(ctx) {
   const api = {
     getSharkTarget,isSharkSafe,sharkHit,sharkWarn,
     get viewBoard(){return viewBoard;},
+    get ownCabinRestEye(){return !!(deckWalk&&!deckWalk.visit&&shipRest.state?.spot.cabinRest);},
     get deckWake(){return !!deckWalk?.deathWake;},
     viewRestEye(out){const q=shipRest.state?.spot.cabinRest;if(!deckWalk||!q)return false;deckWalk.deckFrame.localToWorld(out.fromArray(q.eye));return true;},
     get deckAtSea(){return !!deckWalk?.atSea;},

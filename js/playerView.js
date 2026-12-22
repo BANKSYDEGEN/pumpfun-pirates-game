@@ -317,7 +317,9 @@ export function createPlayerView(ctx) {
     const desired=opts.first||xr()||poolEye;
     if(!desired&&d?.deckAtSea&&!d?.deckWake)d.viewWalkDeck();
     if(!desired&&play()&&!d?.viewSuspended)useDistance(d,viewMode(d));
-    const next=desired&&play()&&!blocked()&&!d?.viewSuspended&&!d?.posed&&!w?.down;
+    // Only the captain's physical cabin supplies a fitted resting eye in flat-screen view.
+    const cabinEye=opts.first&&!xr()&&d?.ownCabinRestEye;
+    const next=desired&&play()&&!blocked()&&!d?.viewSuspended&&(!d?.posed||cabinEye)&&!w?.down;
     active=!!next;
     d?.viewSetDockHelm?.(active && !xr() && d.docking?.mode==='docked' && viewMode(d)==='helm' ? leaveDockWheel : null);
     if(!active){
@@ -334,7 +336,7 @@ export function createPlayerView(ctx) {
     if(m!==mode || (isWalker&&lastBody!==w?.body)){
       mode=m;lastBody=w?.body;offset=0;elevation=.09;drag=null;motion.reset();
       if(isWalker && !poolEye && !w.ride && !w.freeSwimming){
-        if(!(w.scopeLookUntil>performance.now()))w.pitch=0;
+        if(!(w.scopeLookUntil>performance.now()))w.pitch=cabinEye?(w.cabinRestPitch??0):0;
         delete w.scopeLookUntil;
       }
       if(m==='canoe')d.canoe.cam.pitch=.08;

@@ -609,4 +609,13 @@ export default [
   ["every shared harbor is packed right now. you're sailing your own private harbor, and we'll seat you with other pirates as soon as a spot opens.", "Все общие гавани заполнены. Вы можете плавать в своей гавани, а когда освободится место, присоединитесь к другим пиратам."],
   ["the servers are swamped with pirates. your game keeps going, and we'll try again for you automatically.", "Серверы перегружены. Вы можете продолжать игру: мы повторим попытку автоматически."],
   ["we can't reach the servers right now. your game keeps going, and we'll try again for you automatically.", "Не удаётся связаться с серверами. Вы можете продолжать игру: мы повторим попытку автоматически."],
+  ["server code", "Код сервера"],
+  ["join code", "Войти по коду"],
+  ["codes are 2-12 letters / numbers", "Код состоит из 2–12 латинских букв или цифр."],
+  ["leave the queue first", "Покиньте очередь перед сменой сервера."],
+  ["leave the arena / spectate first", "Выйдите с арены или из режима наблюдения перед сменой сервера."],
+  ["shared harbors are off right now", "Общие гавани сейчас недоступны."],
+  ["bad server", "Недопустимый сервер."],
+  ["couldn’t switch servers. try again.", "Не удалось сменить сервер. Попробуйте ещё раз."],
+  ["pick a harbor 1-60", "Выберите гавань с номером от 1 до 60."],
 ];

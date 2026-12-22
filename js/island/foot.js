@@ -993,33 +993,46 @@ function ropeApproachStone(x,z) {
     segD(x,z,16,-65,16,-45)[0], segD(x,z,16,-45,-34,-31)[0]);
   return 1-sm(10,18,sd);
 }
+function applySplat(w, layer, coverage){
+  if(coverage<=.001)return;
+  coverage=Math.min(1,coverage);
+  const keep=1-coverage;
+  for(let k=0;k<8;k++)w[k]*=keep;
+  w[layer]+=coverage;
+}
 function splatAt(i, j, w) {
   const q = IDX(i, j), h = Hg[q], x = X0 + i * G, z = Z0 + j * G, sl = slopeAt(i, j);
   w.fill(0);
   if (grottoFloorAt(x, z, h)) { w[4] = 1; return w; }
   w[2] = 1;
-  const paint = (L, a) => { if (a <= 0.001) return; a = Math.min(1, a); for (let k = 0; k < 8; k++) w[k] *= 1 - a; w[L] += a; };
-  const jm = fbm(x * 0.01 + 7, z * 0.01, 3);
-  // [clean-water] w[7]->LAYERS[6] leaf-vein grid — keep off steep west hills / river gorge
-  { const jn = sm(0.4, 0.58, jm) * sm(5, 12, h); const westGorge = x < -120 || RVg[q] < 30;
-    paint(7, westGorge ? jn * (1 - sm(0.55, 0.95, sl)) : jn); }
-  paint(0, 1 - sm(2.3, 3.9, h));
-  paint(1, sm(1.4, 0.5, h) * sm(-3, -0.6, h));
-  if (RVg[q] < 12 && h < RVl[q] + 2.5) paint(1, 0.85 * sm(12, 6, RVg[q]));
-  if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 8) paint(1, 0.8 * sm(LAKE.r + 8, LAKE.r, Math.hypot(x - LAKE.x, z - LAKE.z)));
-  paint(3, 1 - sm(2.0, 4.3, courtSoil.get(q)??99));
+  if(h>5){
+    const jm = fbm(x * 0.01 + 7, z * 0.01, 3);
+    // Keep leaf-vein litter off the steep west hills and river gorge.
+    const jn = sm(0.4, 0.58, jm) * sm(5, 12, h);
+    const westGorge = x < -120 || RVg[q] < 30;
+    applySplat(w, 7, westGorge ? jn * (1 - sm(0.55, 0.95, sl)) : jn);
+  }
+  applySplat(w, 0, 1 - sm(2.3, 3.9, h));
+  applySplat(w, 1, sm(1.4, 0.5, h) * sm(-3, -0.6, h));
+  if (RVg[q] < 12 && h < RVl[q] + 2.5) applySplat(w, 1, 0.85 * sm(12, 6, RVg[q]));
+  const lx=x-LAKE.x,lz=z-LAKE.z,lr=LAKE.r+8;
+  if(Math.abs(lx)<lr&&Math.abs(lz)<lr){
+    const ld=Math.hypot(lx,lz);
+    if(ld<lr)applySplat(w, 1,.8*sm(lr,LAKE.r,ld));
+  }
+  applySplat(w, 3, 1 - sm(2.0, 4.3, courtSoil.get(q)??99));
   // [clean-water] w[4]->LAYERS[3] organic grey cracked rock; w[5]->LAYERS[9] tan block strata
-  paint(4, sm(0.72, 1.08, sl) + sm(82, 112, h) * 0.45);
+  applySplat(w, 4, sm(0.72, 1.08, sl) + sm(82, 112, h) * 0.45);
   if (x < -120 || RVg[q] < 30) {
-    paint(4, Math.max(sm(0.95, 1.4, sl), sm(0.45, 0.78, sl) * (1 - sm(10, 22, TRP_G[q]))));
+    applySplat(w, 4, Math.max(sm(0.95, 1.4, sl), sm(0.45, 0.78, sl) * (1 - sm(10, 22, TRP_G[q]))));
     w[5] = 0;
   } else {
-    paint(5, Math.max(sm(1.05, 1.5, sl), sm(0.4, 0.7, sl) * (1 - sm(10, 22, TRP_G[q]))));
+    applySplat(w, 5, Math.max(sm(1.05, 1.5, sl), sm(0.4, 0.7, sl) * (1 - sm(10, 22, TRP_G[q]))));
   }
   // Organic cracked rock on these exposed banks, never the tan masonry atlas.
   { const [track, bank] = gallowsSurface(x,z,sl);
-    paint(4,bank*.99); paint(3,track*.94); }
-  if (COASTM && FORT_WALKIN) paint(4, fortRidgeRock(x,z,h,sl));
+    applySplat(w, 4,bank*.99); applySplat(w, 3,track*.94); }
+  if (COASTM && FORT_WALKIN) applySplat(w, 4, fortRidgeRock(x,z,h,sl));
   // Road edges and their earthen shoulders come from roadMask, never the 4 m vertex grid.
   if (x >= -54 && x <= 70 && z >= -172 && z <= -10) {
     const approach=ropeApproachStone(x,z);
@@ -1120,8 +1133,8 @@ const CRIMSON_GRADE_TILES = new Set();
 
 // Read exactly the same pigment and strata from regular terrain and the
 // underwater-only missing-chunk filler. Build Mode paint is read, never changed.
-function sampleTerrainPaint(ii,jj,x,z,y,weights,pigment){
-  splatAt(ii, jj, weights);
+function sampleTerrainPaint(ii,jj,x,z,y,weights,pigment,strata){
+  if(strata)strata.get(ii,jj,weights);else splatAt(ii,jj,weights);
   const wetBank=inSummit(x,z) ? dressSummit(x,z,weights) : 0;
   if(x>=40&&x<=153&&z>=118&&z<=241)dressSkullTerrain(x,z,slopeAt(ii,jj),weights);
   const pv = PAINTM.get(IDX(ii,jj));
@@ -1156,6 +1169,22 @@ export function sampleSeabedPaint(x,z,y,weights,pigment){
 }
 const pigment=[0,0,0];
 
+// Subdivision samples share native-grid strata, while continuous shore,
+// pigment and owner paint still run for every actual vertex. Allocate once
+// per adaptive build so height/paint edits never carry a stale buffer.
+function chunkStrata(i0,j0,nx,nz){
+  const ready=new Uint8Array(nx*nz);
+  const sample=new Float32Array(nx*nz*8);
+  return {get(i,j,w){
+    const q=(j-j0)*nx+i-i0,k=q*8;
+    if(ready[q]){
+      for(let k0=0;k0<8;k0++)w[k0]=sample[k+k0];
+      return;
+    }
+    splatAt(i,j,w);
+    sample.set(w,k);ready[q]=1;
+  }};
+}
 export function chunkGeo(ci, cj, step) {
   // [ground-lowres] keep the 4 m urban lattice and its exact 2 m pavement
   // samples, but only refine the actual developed footprint and nonlinear
@@ -1190,6 +1219,7 @@ export function chunkGeo(ci, cj, step) {
   const urbanVertices=townAdaptive?new Map():null;
   const midpointKey=(i,j)=>Math.round(i*4)*10000+Math.round(j*4);
 
+  const strata=townAdaptive?chunkStrata(i0,j0,i1-i0+1,j1-j0+1):null;
   const appendVertex = (i, j, override) => {
     const key=urbanVertices&&override===undefined?midpointKey(i,j):null;
     if(key!==null&&urbanVertices.has(key))return urbanVertices.get(key);
@@ -1204,7 +1234,7 @@ export function chunkGeo(ci, cj, step) {
     }
     pos.push(x, y, z);
     if(seam4 && lagoonSeam(x,z) && ((x+300)%G)===0)seam4.set(x,index);
-    sampleTerrainPaint(ii,jj,x,z,y,_w8,pigment);
+    sampleTerrainPaint(ii,jj,x,z,y,_w8,pigment,strata);
     w0.push(_w8[0],_w8[1],_w8[2],_w8[3]);w1.push(_w8[4],_w8[5],_w8[6],_w8[7]);
     col.push(pigment[0],pigment[1],pigment[2]);
     return index;
