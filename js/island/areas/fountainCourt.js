@@ -256,6 +256,7 @@ export function createFountainWater(low=false,far=false){
   basin(1.936,3.083,far||low?12:24);
   basin(.983,4.866,far?8:low?12:24);
   const top=new T.Mesh(pool.finish(),material(false));
+  top.geometry.addEventListener('dispose', () => top.material.dispose());
   top.name='rb_fountain_water';root.add(top);
   if(!far){
     const foam=new T.Color(0xd5fffc),light=new T.Color(0x9adee7),blue=new T.Color(0x54aec6);
@@ -303,6 +304,7 @@ export function createFountainWater(low=false,far=false){
     const count=low?4:8;
     for(let i=0;i<count;i++)arc(TAU*i/count+Math.PI/8,1.756,3.083,3.019,.62,2.23,.087);
     const spray=new T.Mesh(spills.finish(),material(true));
+    spray.geometry.addEventListener('dispose', () => spray.material.dispose());
     spray.name='rb_fountain_spills';root.add(spray);
   }
   return {root,tick:t=>{uniforms.uClock.value=t;}};

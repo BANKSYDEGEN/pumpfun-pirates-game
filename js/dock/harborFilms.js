@@ -76,7 +76,7 @@ export function clearWalk(w){
  w.jumpQ=false;w.speed=0;w.drags?.clear()
 }
 
-export function makeHarborFilms({ready,reset,position,notify,doc=document,win=window,now=()=>performance.now()}){
+export function makeHarborFilms({ready,reset,position,notify,restoreFocus,doc=document,win=window,now=()=>performance.now()}){
  const stage=doc.createElement('div'),v=doc.createElement('video'),details=doc.createElement('div'),heading=doc.createElement('strong'),body=doc.createElement('span')
  stage.style.cssText='position:fixed;inset:0;z-index:2147483645;background:#030607;pointer-events:auto;touch-action:none'
  stage.hidden=true;stage.setAttribute('role','dialog');stage.setAttribute('aria-modal','true');stage.setAttribute('aria-label','Chapter One scene')
@@ -105,7 +105,10 @@ export function makeHarborFilms({ready,reset,position,notify,doc=document,win=wi
   win.clearTimeout(timer);win.cancelAnimationFrame(raf)
   v.onseeked=v.oncanplay=v.onloadeddata=v.ontimeupdate=v.onwaiting=null
   unloadMovie(v)
-  if(was.playing){safeReset();const f=was.focus?.isConnected?was.focus:doc.querySelector?.('#first-voyage-journal button');f?.focus?.({preventScroll:true})}
+  if(was.playing){
+   safeReset()
+   if(!restoreFocus?.(was.focus)&&was.focus?.isConnected)was.focus.focus?.({preventScroll:true})
+  }
  }
  function account(key){
   const k=key+'.films.v1'

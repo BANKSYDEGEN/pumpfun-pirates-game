@@ -110,12 +110,31 @@ export function createMMUi({ onClose } = {}) {
     timing = o2.querySelector('.timing'), band = o2.querySelector('.band'), needle = o2.querySelector('.needle');
   const content = (el,v) => { if (el.textContent !== v) el.textContent = v; };
   const css = (el,k,v) => { if (el.style[k] !== v) el.style[k] = v; };
-  let cur = null;
-  const close = () => { if (!modal.classList.contains('on')) return; modal.classList.remove('on'); const c = cur; cur = null; try { c?.onClose?.(); onClose?.(); } catch {} };
-  modal.querySelector('#mm-x').onclick = (e) => { e.stopPropagation(); close(); };
+  const closeButton = modal.querySelector('#mm-x');
+  let cur = null, opener = null;
+  const close = () => {
+    if (!modal.classList.contains('on')) return;
+    const c = cur, returnTo = opener;
+    modal.classList.remove('on'); cur = null; opener = null;
+    try { c?.onClose?.(); onClose?.(); } catch {}
+    if (!modal.classList.contains('on') && returnTo?.isConnected && returnTo.getClientRects().length) {
+      returnTo.focus({preventScroll:true});
+    }
+  };
+  closeButton.onclick = (e) => { e.stopPropagation(); close(); };
   modal.addEventListener('pointerdown', (e) => { if (e.target === modal) close(); e.stopPropagation(); });
-  modal.addEventListener('keydown', (e) => e.stopPropagation());
-  function open(view) { cur = view; modal.classList.add('on'); draw(); }
+  modal.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    // Inner reviews may use Escape to return to the order instead of closing the counter.
+    if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); close(); }
+  });
+  function open(view) {
+    const firstOpen = !modal.classList.contains('on');
+    if (firstOpen) opener = document.activeElement;
+    cur = view; modal.classList.add('on');
+    if (firstOpen) closeButton.focus({preventScroll:true});
+    draw();
+  }
   function draw() { if (!cur) return; body.innerHTML = cur.html(); body.querySelectorAll('[data-a]').forEach(b => { b.onclick = (e) => { e.stopPropagation(); cur?.act?.(b.dataset.a, b, body); }; }); cur.after?.(body); }
   let hudSig = '';
   function setHud(html) { if (html === hudSig) return; hudSig = html; hud.innerHTML = html || ''; hud.classList.toggle('on', !!html); }

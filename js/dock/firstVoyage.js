@@ -23,7 +23,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  panel.style.overflowY='auto';panel.style.overscrollBehavior='contain'
  panel.hidden=true;document.body.append(panel)
  let state=freshVoyage(),owner='',last='',collapsed=true,lastNear=null,clock=0,destination=null,stopped=false,book=false
- let returnToTalk=false
+ let returnToTalk=false,filmFocus=null
  let tracked=-1,reading=false,offerOpen=false,offerNear=false,available=null,shirtOptions=null,shirtSelected=null,shirtWork=null,shirtError='',shirtNeedsOrder=false,puzzlePad=false,puzzleFocus=false
  const offerQ={id:'voyage_offer',kind:'voyage_offer',x:0,z:0,r:3.2,mapHidden:true,src:{hidden:()=>!offerNear||offerOpen},get label(){return (available?.mode==='pickup'?'TALK TO BEA':available?.mode==='turnin'?'REPORT TO CAP’N REDCOAT':tr('TALK TO {NAME}').replace('{NAME}',()=>String(available?.name||'MISSION GIVER').toUpperCase()))}}
  world.footInteract.push(offerQ)
@@ -42,13 +42,20 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  const films=watchState?makeHarborFilms({
   ready:()=>!stopped&&live()&&!blocked()&&!offerOpen&&!shirtWork&&owner===chapterKey(scope())&&fitToWatch(watchState()),
   reset:()=>{clearWalk(walker.w)},
-  position:()=>walker.w,notify:toast
+  position:()=>walker.w,notify:toast,
+  restoreFocus:origin=>{
+   const replay=origin?.dataset?.sceneReplay,watch=origin?.dataset?.sceneWatch
+   // Loading and playing can rebuild or hide the journal. Recover the
+   // original control after the next visible journal render.
+   if(stopped||document.hidden||!replay&&!watch)return false
+   filmFocus={replay,watch,owner};return true
+  }
  }):null
  function closePuzzle(){puzzlePad=puzzleFocus=false;panel.setAttribute('data-puzzle-pad','0');last=''}
  function account(){
  const next=chapterKey(scope())
  if(next===owner)return
- clearSignal();closePuzzle();returnToTalk=false;owner=next;last='';destination=null;collapsed=true;lastNear=null;book=false;tracked=-1;reading=false;state=freshVoyage();offerOpen=offerNear=false;available=null;shirtOptions=shirtSelected=shirtWork=null;shirtError='';shirtNeedsOrder=false
+ clearSignal();closePuzzle();returnToTalk=false;filmFocus=null;owner=next;last='';destination=null;collapsed=true;lastNear=null;book=false;tracked=-1;reading=false;state=freshVoyage();offerOpen=offerNear=false;available=null;shirtOptions=shirtSelected=shirtWork=null;shirtError='';shirtNeedsOrder=false
  films?.account(owner);cast?.clear()
  try{state=restoreVoyage(JSON.parse(localStorage.getItem(owner)))}catch{}
  }
@@ -410,7 +417,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
    closePuzzle()
    if(films.offer(id,at))films.watch()
    else if(films.disabled)toast('Enable films in Notes to replay a scene.',2250)
-  })
+  }).dataset.sceneReplay=id
  }
  function addSceneButton(){
   if(!films?.pending)return
@@ -680,6 +687,18 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  }
  }
  function tick(dt){
+  update(dt)
+  if(!filmFocus)return
+  if(stopped||!live()||blocked()||document.hidden||filmFocus.owner!==owner){filmFocus=null;return}
+  if(document.activeElement!==document.body){filmFocus=null;return}
+  if(panel.hidden)return
+  const {replay,watch}=filmFocus
+  filmFocus=null
+  const target=replay&&[...panel.querySelectorAll('[data-scene-replay]')].find(b=>b.dataset.sceneReplay===replay)
+   ||watch&&panel.querySelector('[data-scene-watch]')||panel.querySelector('button')
+  target?.focus({preventScroll:true})
+ }
+ function update(dt){
  if(stopped)return
  if(!live()){clearSignal();closePuzzle();films?.finish();cast?.clear();panel.hidden=true;destination=null;available=null;dismissOffer();offerNear=false;return}
   if(films&&(films.pending||films.guard())){account();films.tick(state.at);if(films.guard()){panel.hidden=true;return}}
