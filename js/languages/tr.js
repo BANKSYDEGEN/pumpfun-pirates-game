@@ -712,4 +712,5 @@ export default [
   ["ultra: highest detail, higher graphics load. try high or low if play feels choppy.", "Ultra: en yüksek ayrıntı, daha fazla grafik yükü. Oyun takılıyorsa Yüksek veya Düşük ayarı dene."],
   ["ship parts aren’t for sale yet.", "Gemi parçaları henüz satışta değil."],
   ["in your inventory · sell at the fish stand", "Envanterinde · Balık tezgâhında sat"],
+  ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "İskeledeki yükleri ayırmama yardım et ya da adada para kazandıran bir satış yap. İkisi de yolculuğunu ilerletir."],
 ];

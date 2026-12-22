@@ -712,4 +712,5 @@ export default [
   ["ultra: highest detail, higher graphics load. try high or low if play feels choppy.", "Ультра: максимальная детализация и повышенная нагрузка. Если игра дёргается, попробуйте «Высоко» или «Низко»."],
   ["ship parts aren’t for sale yet.", "Детали корабля пока не продаются."],
   ["in your inventory · sell at the fish stand", "В инвентаре · Продайте у рыбного прилавка"],
+  ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "Помоги рассортировать груз на причале или продай что-нибудь на острове за плату. Любое из этих действий продвинет тебя в путешествии."],
 ];

@@ -57,12 +57,13 @@ function renderer() {
     const fill = new THREE.DirectionalLight(0xbfd8ff, 0.7); fill.position.set(10, 8, -30); scene.add(fill);
     const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
     R = { r, scene, cam, dpr };
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); releaseRenderer(); }, false);
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (R?.r === r) releaseRenderer(); }, false);
     return R;
   } catch (e) { console.warn('[skin preview] WebGL unavailable, keeping swatches', e); failed = true; return null; }
 }
 export function releaseRenderer() {
   if (!R) return;
+  if (R.tint) R.tint.width = R.tint.height = 1;
   try { R.r.dispose(); R.r.forceContextLoss?.(); } catch { /* already gone */ }
   R = null;
 }
@@ -96,7 +97,7 @@ export function renderPreview(skin, levels, extra = null) {
     X.r.render(X.scene, X.cam);
     const out = document.createElement('canvas'); out.width = Math.round(W * X.dpr); out.height = Math.round(H * X.dpr);
     const g = out.getContext('2d');
-    drawWithGlow(g, X.r.domElement, out.width, out.height, skin);
+    drawWithGlow(g, X, out.width, out.height, skin);
     cache.set(k, out);
     while (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value);
     return out;
@@ -105,34 +106,42 @@ export function renderPreview(skin, levels, extra = null) {
 }
 // halo colour per skin (reads on the dark shop cards, esp. Midnight Black)
 function glowColor(skin) { const c = skin.swatch?.trim || '#ffcd77'; return c; }
-function drawWithGlow(g, src, w, h, skin) {
+function drawWithGlow(g, X, w, h, skin) {
+  const src = X.r.domElement;
   const mode = previewOptions.glow, col = glowColor(skin);
   if (mode === 'radial') {
     const r = g.createRadialGradient(w / 2, h * 0.55, 0, w / 2, h * 0.55, w * 0.5);
     r.addColorStop(0, hexA(col, 0.45)); r.addColorStop(0.55, hexA(col, 0.14)); r.addColorStop(1, hexA(col, 0));
     g.fillStyle = r; g.fillRect(0, 0, w, h);
   } else if (mode === 'rim') { // soft halo hugging the silhouette: only the blurred shadow of an off-canvas copy lands
-    const tmp = tint(src, w, h, col), off = w * 2; // (shadowBlur works on every browser, ctx.filter doesn't on older iOS)
+    const tmp = tint(X, src, w, h, col), off = w * 2; // (shadowBlur works on every browser, ctx.filter doesn't on older iOS)
     g.save(); g.shadowColor = hexA(col, 0.9); g.shadowOffsetX = off; g.shadowOffsetY = 0;
     for (const [b, a] of [[w * 0.035, 0.9], [w * 0.012, 0.8]]) { g.shadowBlur = Math.round(b); g.globalAlpha = a; g.drawImage(tmp, -off, 0); }
     g.restore();
   }
   g.drawImage(src, 0, 0, w, h);
 }
-function tint(src, w, h, col) { // silhouette in the glow colour
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const t = c.getContext('2d');
+function tint(X, src, w, h, col) { // silhouette in the glow colour
+  const c = X.tint ||= document.createElement('canvas');
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const t = c.getContext('2d');
+  t.globalCompositeOperation = 'source-over';
+  t.clearRect(0, 0, w, h);
   t.drawImage(src, 0, 0, w, h); t.globalCompositeOperation = 'source-in'; t.fillStyle = col; t.fillRect(0, 0, w, h);
   return c;
 }
 function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
 
 // ---------- lazy queue: one preview per idle slot while the shop is open ----------
-let queue = [], pumping = 0, onReady = null;
-const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 120 }) : (f) => setTimeout(() => f({ timeRemaining: () => 10 }), 16);
+let queue = [], pumping = null, onReady = null, previewEpoch = 0;
+const nativeIdle = !!window.requestIdleCallback;
+const idle = nativeIdle ? (f) => requestIdleCallback(f, { timeout: 120 }) : (f) => setTimeout(() => f({ timeRemaining: () => 10 }), 16);
+const cancelIdle = nativeIdle ? (id) => window.cancelIdleCallback?.(id) : clearTimeout;
 export function requestPreviews(skins, levels, cb, extra = null) {
   clearTimeout(idleKill);
+  const epoch = ++previewEpoch;
   if (BAKED_ONLY) { // [t2578u] phones: baked images only (cached ones at once, the rest as they decode); the painted swatch stays for any other
-    for (const s of skins) { const c = cache.get(keyOf(s, levels, extra)); if (c) cb(s, c); else loadBaked(s, levels, extra).then(x => { if (x) cb(s, x); }); }
+    for (const s of skins) { const c = cache.get(keyOf(s, levels, extra)); if (c) cb(s, c); else loadBaked(s, levels, extra).then(x => { if (x && previewEpoch === epoch) cb(s, x); }); }
     return;
   }
   onReady = cb;
@@ -141,10 +150,9 @@ export function requestPreviews(skins, levels, cb, extra = null) {
   pump();
 }
 function pump() {
-  if (pumping || !queue.length) return;
-  pumping = 1;
-  idle(() => {
-    pumping = 0;
+  if (pumping !== null || !queue.length) return;
+  pumping = idle(() => {
+    pumping = null;
     const job = queue.shift(); if (!job) return;
     const c = renderPreview(job.s, job.levels, job.extra);
     if (c) onReady?.(job.s, c); else if (failed) { queue = []; return; }
@@ -152,7 +160,15 @@ function pump() {
   });
 }
 // shop closed: stop work, free the GL context after a while (cached bitmaps stay)
-export function pausePreviews() { queue = []; clearTimeout(idleKill); idleKill = setTimeout(releaseRenderer, PHONE ? 1500 : 20000); } // [shop-exit-crash] phones: free the 2nd GL context right away
+export function pausePreviews({ immediate = false } = {}) {
+  ++previewEpoch;
+  queue = []; onReady = null;
+  if (pumping !== null) cancelIdle(pumping);
+  pumping = null;
+  clearTimeout(idleKill); idleKill = 0;
+  if (immediate) releaseRenderer();
+  else idleKill = setTimeout(releaseRenderer, PHONE ? 1500 : 20000);
+}
 // [v75] the WAVES + BATTLE ROYALE skin pickers: swap each card's painted swatch for the same real render the shop uses
 // (cards carry data-skin; skins: [{ id, skin }]). GL context released ~20 s after the last render.
 export function previewCards(grid, skins, levels = {}, extra = null) {

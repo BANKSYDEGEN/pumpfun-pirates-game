@@ -42,7 +42,9 @@ export function createSkinPicker({ current, onClose }) {
     const returnTo = opener; opener = null;
     paintUI?.closeShipPaint(); root.classList.remove('on');
     document.documentElement.classList.remove('dk-skins-open'); grid.innerHTML = '';
-    prev?.then(m => m?.releaseRenderer?.());
+    prev?.then(m => {
+      if (!root.classList.contains('on')) m?.pausePreviews({ immediate: true });
+    });
     if (returnTo?.isConnected && returnTo.getClientRects().length) returnTo.focus({preventScroll:true});
     onClose?.();
   };

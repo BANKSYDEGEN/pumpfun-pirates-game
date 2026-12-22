@@ -712,4 +712,5 @@ export default [
   ["ultra: highest detail, higher graphics load. try high or low if play feels choppy.", "Ultra: höchste Detailstufe, höhere Grafiklast. Wenn das Spiel ruckelt, versuche es mit Hoch oder Niedrig."],
   ["ship parts aren’t for sale yet.", "Schiffsteile sind noch nicht im Verkauf."],
   ["in your inventory · sell at the fish stand", "In deinem Inventar · Am Fischstand verkaufen"],
+  ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "Hilf mir, die Fracht am Pier zu sortieren, oder verkaufe etwas auf der Insel gegen Bezahlung. Beides bringt deine Reise voran."],
 ];

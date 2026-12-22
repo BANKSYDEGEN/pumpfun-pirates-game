@@ -712,4 +712,5 @@ export default [
   ["ultra: highest detail, higher graphics load. try high or low if play feels choppy.", "極高：細節最多，圖形負載也較高。如果遊戲不順暢，請試試高或低畫質。"],
   ["ship parts aren’t for sale yet.", "船隻零件尚未販售。"],
   ["in your inventory · sell at the fish stand", "已存入背包 · 可在魚攤出售"],
+  ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "幫我在碼頭分類貨物，或在島上完成一筆有報酬的交易。兩者都能推進你的航程。"],
 ];

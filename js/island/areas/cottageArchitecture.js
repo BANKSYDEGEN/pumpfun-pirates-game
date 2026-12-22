@@ -115,7 +115,21 @@ function veranda(e,c,tier,ground){
   const d=large?2.61:2.02,h=c.kind==='garden'?3.28:3.62;
   const roofdeck=e.at(0,h+.204,d*.45,0,.185);
   roofdeck.box(w,.163,d+.24,0,0,0,fired[c.tint],'tile');
-  if(tier==='far')return;
+  if(tier==='far'){
+    // Keep the posts and header silhouette when the detailed veranda swaps
+    // out. The plain spans share the existing house batch and floor survey.
+    const z=d-.235, beamBottom=h-.245;
+    const soffit=h+.204-(z-d*.45)*Math.tan(.185)-.0815/Math.cos(.185);
+    const beamTop=soffit+.045;
+    e.box(w-.14,beamTop-beamBottom,.158,0,(beamTop+beamBottom)/2,z,wood,'wood');
+    for(const s of signs){
+      const x=(w/2-.295)*s, base=ground(x,z), postBottom=base+.28, postTop=h-.19;
+      e.box(.155,postTop-postBottom,.155,x,(postBottom+postTop)/2,z,wood,'wood');
+      // Bury the plinth through the coarse terrain tier as well.
+      e.box(.30,1.00,.30,x,base-.16,z,ashlar,'stone');
+    }
+    return;
+  }
   roofdeck.box(w+.025,.147,.13,0,-.087,d*.5+.13,cool,'wood');
   for(let x=-w/2+.11;x<w*.5;x+=.242){
     roofdeck.box(.114,.075,d+.276,x,.105,0,0xba5e3b,'tile');

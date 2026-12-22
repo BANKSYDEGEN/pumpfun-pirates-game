@@ -712,4 +712,5 @@ export default [
   ["ultra: highest detail, higher graphics load. try high or low if play feels choppy.", "ウルトラ：最も細かく描画するため、グラフィック負荷が高くなります。動きがカクつく場合は「高」または「低」をお試しください。"],
   ["ship parts aren’t for sale yet.", "船の部品はまだ販売していません。"],
   ["in your inventory · sell at the fish stand", "インベントリに追加済み · 魚の売店で売却"],
+  ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "桟橋で荷物の仕分けを手伝うか、島で品物を売って報酬を受け取ってくれ。どちらでも航海が進む。"],
 ];
