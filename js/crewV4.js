@@ -285,7 +285,9 @@ export function crewGearV4(gear, colors = null, { parallelFit = false } = {}) { 
       // [Timothy] ONE gear system: Timothy's merged gear mesh + Raul's skinned items (tricorn, crown, pirate shirt, captain's coat; js/pirateItems.js)
       const items = Object.values(p.items || {}).map((it) => it.obj).filter((o) => o?.isSkinnedMesh && o.parent), meshes = [...(p.gearMesh ? [p.gearMesh] : []), ...items];
       const carry = g.carryCrew ? (await import('./carryWeapons.js')).placeCarryNow : null;   // [crew-weapons] the captain's sword + musket, baked rigid
-      if (!meshes.length && !(g.carryCrew && p.carry && (p.carry.sword || p.carry.musket))) return null;
+      // Some accessories are intentionally offered to only one body.
+      // Leave the other body bare without discarding this whole uniform.
+      if (!meshes.length && !(g.carryCrew && p.carry && (p.carry.sword || p.carry.musket))) continue;
       // Bake the actual V7 item hide indices, not a bare body poking through clothing.
       const T = V4.tpl[sex], body = { scene: p.scene, animations: Object.values(p.clips), bodyOnly: true };
       out[sex] = { body: {} };
@@ -298,6 +300,7 @@ export function crewGearV4(gear, colors = null, { parallelFit = false } = {}) { 
       // Match near deck crew: keep the crown and real hair, not the optional flat hair filler.
       for (const pose of ['idle', 'cannon']) out[sex][pose] = joinChunks([...(carry ? bakeCarry(p, pose, V4.tpl[sex], carry) : []), ...meshes.map((m) => bakeGear(p, m, pose, V4.tpl[sex], m !== p.gearMesh, m === crown ? 1 : hairy.has(m) ? 2 : 0, false, raul2.has(m))), ...decals.map((m) => bakeGear(p, m, pose, V4.tpl[sex], false, false, true))]);
     }
+    if (!out.m && !out.f) return null;
     out.gear = g; out.colors = colors; return out;
   }).catch((e) => { console.warn('[crew] gear bake failed, crew keeps the default outfit', e); _gc.delete(key); return null; });
   _gearQueue = pr.then(() => {}, () => {}); _gc.set(key, pr); return pr;

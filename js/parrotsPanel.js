@@ -45,7 +45,10 @@ export function createParrotsPanel(ctx) {
     const u=parrotUpgradeState(p.xp,0), lv=p.lv|0, on=equipped===p.id&&(!ctx.equipped||ctx.equipped()===p.color);
     const fill=u.max?100:100*(1-u.remaining/(100+200*u.lv)), scroll=ui.q('.av-fields')?.scrollTop||0;
     ui.view.paint(p.color);
-    ui.body.innerHTML=`<div class="av-fields">${birds.length>1?`<select data-bird aria-label="Choose parrot">${birds.map((b,i)=>`<option value="${esc(b.id)}" ${b.id===selected?'selected':''}>${i+1}. ${esc(b.name||colorName(b.color)+' macaw')} · LV ${b.lv|0}${equipped===b.id?' ★':''}</option>`).join('')}</select>`:'<span class="av-kicker">Ship’s quarters</span>'}
+    const previous=ui.q('.av-fields');
+    const editing=previous?.querySelector('[data-name]');
+    const keepName=editing&&document.activeElement===editing&&previous.dataset.birdId===p.id;
+    const content=`<div class="av-fields" data-bird-id="${esc(p.id)}">${birds.length>1?`<select data-bird aria-label="Choose parrot">${birds.map((b,i)=>`<option value="${esc(b.id)}" ${b.id===selected?'selected':''}>${i+1}. ${esc(b.name||colorName(b.color)+' macaw')} · LV ${b.lv|0}${equipped===b.id?' ★':''}</option>`).join('')}</select>`:'<span class="av-kicker">Ship’s quarters</span>'}
       <div class="av-actions"><input data-name maxlength="16" aria-label="Parrot name" placeholder="Name your macaw" value="${esc(p.name)}"><button data-op="name">Rename</button></div>
       <div class="av-line"><b>Level ${lv} / 10</b><span>${money(u.xp)} XP</span></div>
       <div class="av-level" role="progressbar" aria-label="Level progress" aria-valuenow="${Math.round(fill)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${fill}%"></i></div>
@@ -54,6 +57,19 @@ export function createParrotsPanel(ctx) {
       <p class="av-small">Choose an unlocked color to recolor and equip this bird. Other colors unlock as it levels up.</p>
       ${perks(lv)}</div>
       <div class="av-actions av-purchase"><button data-op="equip" ${on?'disabled':''}>${on?'Equipped':'Equip'}</button><button class="av-primary" data-op="treat" ${u.max?'disabled':''}>${u.max?'Max level':'Treat +100 XP · '+money(u.cost)+' Booty'}</button></div>`;
+    if(keepName){
+      // A walk-XP refresh can finish after a rename has started. Leave the
+      // live input attached, preserving selection, IME and the touch keyboard.
+      const template=document.createElement('template');template.innerHTML=content;
+      const [fields,actions]=template.content.children;
+      const rename=editing.parentElement;
+      const nextRename=fields.querySelector('[data-name]').parentElement;
+      while(rename.previousSibling)rename.previousSibling.remove();
+      while(rename.nextSibling)rename.nextSibling.remove();
+      while(nextRename.previousSibling)rename.before(nextRename.parentNode.firstChild);
+      while(nextRename.nextSibling)rename.after(fields.lastChild);
+      previous.nextElementSibling.replaceWith(actions);
+    }else ui.body.innerHTML=content;
     ui.q('.av-fields').scrollTop=scroll;
     if(busy)setDisabled();
   }

@@ -494,13 +494,27 @@ function seatGeo(c, chunks, tag) {
   const v=c.lookV ?? c.v;
   const body = c.cap ? captainGeo(crewLow()) : chunks && V4 ? crewPirateV4Dressed(v, c.pose, chunks, tag) : seat(v, c.pose);
   if (c.scope) { const merged = mergeGeometries([body, scopeGeo()], false), g = mergeVertices(merged, 1e-6); merged.dispose(); return g; }
-  return compactCrewSeat(body).clone();
+  return compactCrewSeat(body);
 }
 function crewGeo(seats, chunks, tag) {
-  const parts = seats.map(c => { const g = seatGeo(c, chunks, tag), n = g.attributes.position.count;
-    const O = new Float32Array(n * 3), I = new Float32Array(n * 4); for (let i = 0; i < n; i++) { O.set(c.o, i * 3); I.set(c.info, i * 4); }
-    g.setAttribute('aOrigin', new THREE.BufferAttribute(O, 3)); g.setAttribute('aInfo', new THREE.BufferAttribute(I, 4)); return g; });
-  const geo = mergeGeometries(parts, false); parts.forEach(p => p.dispose()); return geo;
+  const owned = [];
+  try {
+    const parts = seats.map(c => {
+      const g = seatGeo(c, chunks, tag), n = g.attributes.position.count;
+      if (c.scope) owned.push(g);
+      const O = new Float32Array(n * 3), I = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) { O.set(c.o, i * 3); I.set(c.info, i * 4); }
+      // mergeGeometries only reads this view and allocates its own output
+      // buffers. Borrow the compact seat's immutable data for this call;
+      // never attach it to a mesh or dispose the shared source.
+      return { index: g.index, morphAttributes: g.morphAttributes, morphTargetsRelative: g.morphTargetsRelative,
+        attributes: { ...g.attributes, aOrigin: new THREE.BufferAttribute(O, 3), aInfo: new THREE.BufferAttribute(I, 4) } };
+    });
+    return mergeGeometries(parts, false);
+  } finally {
+    // Only the just-merged lookout temporary is ours to dispose.
+    owned.forEach(g => g.dispose());
+  }
 }
 // [v106] dress one ship's crew in its captain's gear (chunks from crewGearV4; null = back to the default outfit). Rebuilds that
 // ship's merged crew geometry: same material, same single draw call. Skin colours (dressCrew) are re-applied on top.
