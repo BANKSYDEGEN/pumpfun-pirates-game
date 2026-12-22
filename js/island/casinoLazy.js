@@ -5,7 +5,8 @@
 // ?caslazy=0 = the old behaviour (everything built with the hall).
 import * as THREE from 'three';
 import { w2t } from './coast.js';
-import { CASINO_HALL, CASINO_WING, CASINO_Y } from './casinoData.js';
+import { CLUB_ROOMS, clubHeight } from './casinoClub.js';
+import { CLUB_ON, CASINO_HALL, CASINO_WING, CASINO_Y } from './casinoData.js';
 
 export const CASINO_LAZY_ON = !(typeof location !== 'undefined' && /[?&]caslazy=0(&|$)/.test(location.search));
 const IN_M = 3.0, OUT_M = 9.0, PAUSE_MS = 20000;
@@ -18,8 +19,12 @@ export function casinoFootInside(margin = 0) {
   const p=footProbe();
   // Both authored decks share CASINO_Y. Keep natural steps and the table
   // thresholds while ignoring the roof, upper walls and positions under the hall.
-  if (!p || p.length<3 || !p.every(Number.isFinite) || Math.abs(p[2]-CASINO_Y)>1.6) return false;
+  if (!p || p.length<3 || !p.every(Number.isFinite) ) return false;
   const [lx,lz]=w2t(p[0],p[1]);
+  if(CLUB_ON && (Math.abs(lx-35.15)<1.2||Math.abs(lx-22.67)<1.22) && lz>=-58.83 && lz<=-57.51 && Math.abs(p[2]-CASINO_Y)<1.6)return true;
+  if(CLUB_ON && CLUB_ROOMS.some(({rect})=>inRect(rect,lx,lz,margin)) &&
+    Math.abs(p[2]-clubHeight(lz-CASINO_HALL.lz,CASINO_HALL.lx-lx))<1.65)return true;
+  if(Math.abs(p[2]-CASINO_Y)>1.6)return false;
   return inRect(CASINO_HALL.inner,lx,lz,margin) ||
     inRect(CASINO_WING.inner,lx,lz,margin) ||
     // The existing opening between the hall and wing spans this half-metre gap.

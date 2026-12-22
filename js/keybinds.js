@@ -96,7 +96,7 @@ export function anyModalOpen({ allowTableView = false } = {}) {
     if ($('crew-room')?.classList.contains('on')) return true;
     if ($('sq-hall')?.classList.contains('on') || $('sq-note')?.classList.contains('open')) return true;
     const casino = $('casino-ui'), roulette = $('live-roulette-ui');
-    for (const table of [casino, roulette]) if (table?.classList.contains('on') && !(allowTableView && table.classList.contains('world-eye'))) return true;
+    for (const table of [casino, roulette, $('doubloon-table-ui')]) if (table?.classList.contains('on') && !(allowTableView && table.classList.contains('world-eye'))) return true;
     if ($('srv-modal')?.classList.contains('on')) return true;
     const srv = $('srv-modal'); if (srv && !srv.classList.contains('hidden') && srv.offsetParent) return true;
     if ($('pvp-harbor')?.classList.contains('hb-modal-open')) return true;
@@ -123,6 +123,7 @@ export function closeTopModal() {
     if ($('pfp-admin-portal')?.classList.contains('on')) { $('pfp-admin-portal').querySelector('[data-close]')?.click(); return true; }
     if ($('crew-room')?.classList.contains('on')) { $('crew-room').querySelector('[data-close]')?.click(); return true; }
     if ($('inv-panel')?.classList.contains('on')) { $("inv-panel").classList.remove('on'); return true; }
+    if ($('doubloon-table-ui')?.classList.contains('on')) { $('doubloon-table-ui').querySelector('[data-id="leave"]')?.click(); return true; }
     if ($('live-roulette-ui')?.classList.contains('on')) { $('live-roulette-ui').querySelector('[data-k="x"]')?.click(); return true; }
     if ($('casino-ui')?.classList.contains('on')) { try { $('casino-ui').querySelector('[data-k="x"]')?.click(); } catch {} $('casino-ui').classList.remove('on'); return true; }
     if ($('srv-modal')?.classList.contains('on')) { $('srv-modal').classList.remove('on'); return true; }

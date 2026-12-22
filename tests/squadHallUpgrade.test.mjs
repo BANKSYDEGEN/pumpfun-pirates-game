@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
-const run = (env) => JSON.parse(execFileSync('node', ['--import', './reg.mjs', 'squad_check.mjs'], { cwd: new URL('../tools/roundabout_blender/node/', import.meta.url), env: { ...process.env, QS: '?coast=1', ...env }, encoding: 'utf8' }).trim().split('\n').pop());
+const run = (env) => JSON.parse(execFileSync('node', ['--import', './reg.mjs', 'squad_check.mjs'], { cwd: new URL('../tools/roundabout_blender/node/', import.meta.url), env: { ...process.env, ...env, QS: (env.QS || '?coast=1')+'&club=0' }, encoding: 'utf8' }).trim().split('\n').pop());
 const src = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const D = run({}), LO = run({ LOW: '1' }), RENT = run({ QS: '?coast=1&colirent=1' });
 test('wider footprint on the building line, alley to R1, clear of the coliseum, no overlap with any shop', () => {
@@ -29,5 +29,6 @@ test('&colirent=1: the hall is never cloned onto a coliseum store; the store ove
 test('wiring: foot.js map + interact from SQUAD_HALL, primitive furniture gone; generator builds the hall', () => {
   const f = src('js/island/foot.js'); assert.match(f, /PV\.squadHall/); assert.match(f, /SQH\.interact/); assert.doesNotMatch(f, /PURP = 0x6a4fb3/);
   const b = src('tools/hill_blender/hill_street_blender.py'); for (const k of ['def squad_hall', 'war table', 'armory', 'roster', 'cupola', 'SQUAD HALL']) assert.ok(b.toLowerCase().includes(k.toLowerCase()), k);
-  assert.match(src('sw.js'), /pfp-v3(1[7-9]|[2-9]\d)/);
+  assert.match(f, /if \(!\(COASTM && PV\.clubPlaced\?\.\(\)\)\)/);
+  assert.ok(Number(src('sw.js').match(/pfp-v(\d+)/)?.[1]) >= 317);
 });

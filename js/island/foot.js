@@ -1833,7 +1833,7 @@ export function buildStreet(A, low, F) {
       if (side === 1 && n === 3) { const [sx, sz] = tw(S.x + S.half + 1 - 1.6, z); SHOP_SPOTS.shop = { id: 'shop', x: +sx.toFixed(2), z: +sz.toFixed(2), r: 2.4, label: 'E · SHOP' }; } }
     addBox(x, wz, w + 0.6, d + 0.6, yaw);
   }
-  { // SQUAD HALL: [Timothy v312] the Blender guildhall (js/island/hillStreet.js bigShop: 24 x 14.5 m, walk-in war room, own colliders), else the old town-kit hall
+  if (!(COASTM && PV.clubPlaced?.())) { // SQUAD HALL: [Timothy v312] the Blender guildhall (js/island/hillStreet.js bigShop: 24 x 14.5 m, walk-in war room, own colliders), else the old town-kit hall
     const [z] = lots[0], SQH = PV.squadHall ? PV.squadHall() : null, lx = SQH ? SQH.lx : S.x + S.half + 1 + 7, zc = SQH ? SQH.lz : z - 3, [x, wz] = tw(lx, zc), yaw = twy(-Math.PI / 2), y = H(x, wz);
     const BS = PV.bigShop && PV.bigShop({ x, y, wz, yaw, lx, z: zc, addBox, addCirc });
     if (!BS) colonial(k, F, x, y, wz, yaw, 16, 14, 3, 3, low, 'squad', A), addBox(x, wz, 16.6, 14.6, yaw);

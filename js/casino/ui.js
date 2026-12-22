@@ -1,3 +1,4 @@
+import { createParlor, sharedStation } from './parlorUi.js';
 import { lastCasinoStation } from '../island/casinoData.js';   // [Emerly casino3d]
 import { formatGoldAmount, setGoldText } from '../goldFormat.js';
 // THE GOLDEN DOUBLOON CASINO: mahogany + brass game dialogs. Every station opens only its own game:
@@ -590,6 +591,7 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
 
   // ---- open / close / keys ----
   const VIEWS = { blackjack: () => bjView(S.bj), roulette: rlView, dice: () => dcView(), slots: () => slView() };
+  const parlor=createParlor({tableView,pvp,sfx});
   let previousFocus = null;
   function show(game) {
     if (S.busy) return;
@@ -597,6 +599,11 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
     q('bet-value')?.removeAttribute('aria-invalid');
     ov.dataset.game = game; q('emblem').innerHTML = GAME_ICON[game]; q('table-no').textContent = 'BOOTY ONLY';
     q('eye-title').textContent = q('title').textContent = TITLES[game];
+    if(game==='slots'){
+      const station=lastCasinoStation();
+      q('table-no').textContent=({casino_slots_8:'CORAL',casino_slots_9:'PEARL',casino_slots_10:'EMERALD'})[station]||'TREASURE';
+      if(S.lastCabinet!==station){S.lastReels=null;S.lastCabinet=station;}
+    }
     q('foot').textContent = RULES[game] + ' · Multipliers include your stake; fractional Booty rounded down. In-game Booty only.';
     err(''); VIEWS[game](); paintGold();
   }
@@ -605,11 +612,20 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
   let session = 0;
   function open(game = 'blackjack') {
     if (S.open || S.busy) return;
-    const id = lastCasinoStation(), token = ++session;
+    const id = lastCasinoStation(), openTicket = ++session;
     const w = tableView?.walker?.w;
     const liveEye = game === 'liveroulette' && !/[?&]livepopup=1(&|$)/.test(location.search);
-    S.worldEye = !!(w?.eyeView && !w.eyeRay?.immersive && id && (liveEye || /^casino_(blackjack|dice|slots)/.test(id)));
-    const stillOpen = () => S.open && session === token && S.game === game;
+    const shared = sharedStation(id) && ['draw','bar','blackjack','dice'].includes(game);
+    S.worldEye = !!(w?.eyeView && !w.eyeRay?.immersive && id && (shared || liveEye || /^casino_(blackjack|dice|slots)/.test(id)));
+    const stillOpen = () => S.open && session === openTicket && S.game === game;
+    if (shared) {
+      previousFocus = document.activeElement;
+      S.open = true; S.game = game;
+      try { document.exitPointerLock?.(); } catch {}
+      // Never fall back to a Booty play when this free shared station is still loading.
+      tablesReady().then(() => { if (stillOpen()) parlor.open(id, close, S.worldEye); });
+      return;
+    }
     if (game === 'liveroulette') {   // [Emerly] LIVE ROULETTE: the 3D table at the hall (tableView) or the pop-up; Esc / the HUD X close it
       if (S.live) return; stopBlackjackTimer(); S.open = true; S.game = 'liveroulette'; previousFocus = document.activeElement; try { document.exitPointerLock?.(); } catch {}
       const tv = tableView ? { ...tableView, tableId: id, worldEye: S.worldEye } : null;   // [Emerly casino3d] the roulette table E was pressed at (all share the round)
@@ -637,8 +653,8 @@ export function createCasinoUi({ pvp = () => null, getGold = () => 0, setGold = 
       if (performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); }).catch(e => { if (!stillOpen()) return; console.warn('[casino] 3d table', e); if (performance.now() - t0 < 30000) setTimeout(attempt, 1200); else close(); }); };
     attempt();
   }
-  function close() { if (!S.open) return; S.open = false; S.worldEye = false; ++session; stopBlackjackTimer(); paintBlackjackTimer(); if (H.on) release(); try { S.t3d?.exit(); } catch {} S.t3d = null; ov.classList.remove('t3d', 'wait3d', 'world-eye'); const lv = S.live; S.live = null; try { lv?.close(); } catch {} clearEffects(); ov.classList.remove('on'); previousFocus?.focus?.({ preventScroll: true }); onClose?.(); }
-  function onKey(e) { if (!S.open) return false; const k = e.code || e.key;
+  function close() { if (!S.open) return; S.open = false; parlor.close(); S.worldEye = false; ++session; stopBlackjackTimer(); paintBlackjackTimer(); if (H.on) release(); try { S.t3d?.exit(); } catch {} S.t3d = null; ov.classList.remove('t3d', 'wait3d', 'world-eye'); const lv = S.live; S.live = null; try { lv?.close(); } catch {} clearEffects(); ov.classList.remove('on'); previousFocus?.focus?.({ preventScroll: true }); onClose?.(); }
+  function onKey(e) { if (!S.open) return false; if (parlor.active) return parlor.onKey(e); if (sharedStation(lastCasinoStation()) && !ov.classList.contains('on') && S.game !== 'liveroulette') { if (e.type === 'keydown' && e.code === 'Escape') close(); return true; } const k = e.code || e.key;
     if (S.game === 'liveroulette') {
       if (e.type === 'keydown' && k === 'Escape') { close(); return true; }
       // The roulette buttons retain native activation and tab navigation.

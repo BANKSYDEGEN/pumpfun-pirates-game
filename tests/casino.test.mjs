@@ -1,4 +1,4 @@
-// [Timothy] THE GOLDEN DOUBLOON CASINO (#47, BANKSY via Emerly): the walk-in pirate casino between the SQUAD HALL (#33) and the UPGRADE SHOP (#5).
+// [Timothy] THE GOLDEN DOUBLOON CASINO (#47, BANKSY via Emerly): the walk-in pirate casino with a saloon on the old Squad Hall lot (#33).
 // node --import ./tests/helpers/threeRegister.mjs --test tests/casino.test.mjs
 // The hall itself is measured by tools/casino_blender/node/casino_check.mjs (real GLBs + foot.js colliders / decks / terrain, in a child process).
 import test from 'node:test';
@@ -15,7 +15,7 @@ const E = await import('../js/casino/engine.js');
 const IDS = { blackjack: ['casino_blackjack', 'E · PIRATE BLACKJACK'], roulette: ['casino_roulette', 'E · LIVE ROULETTE'], dice: ['casino_dice', "E · DEAD MAN'S DICE"], slots: ['casino_slots', 'E · TREASURE SLOTS'] };
 const overlap = (a, b, pad = 0) => a.lx0 < b.lx1 + pad && b.lx0 < a.lx1 + pad && a.lz0 < b.lz1 + pad && b.lz0 < a.lz1 + pad;
 
-test('footprint on Main Street between the Squad Hall (#33) and the Upgrade Shop (#5), clear of the Coliseum, every numbered building and the street signs', async () => {
+test('original Main Street hall, High Seas wing and two upper rooms reserve their lots', async () => {
   const H = CD.CASINO_HALL, R = H.rect;
   assert.equal(H.n, 47); assert.equal(R.lx0, 14); assert.ok(R.lx1 <= 28.5 + 1e-9); assert.ok(R.lz0 >= -59 && R.lz1 <= -42);
   assert.ok(H.arch.w >= 5 - 1e-9 && H.arch.h >= 4.4 - 1e-9 && H.arch.lx === 14, 'arch on the street face');
@@ -28,9 +28,10 @@ test('footprint on Main Street between the Squad Hall (#33) and the Upgrade Shop
   const { STREET_SIGN_SPOTS } = await import('../js/islandGeography.js'); const CO = await import('../js/island/coast.js');
   for (const s of STREET_SIGN_SPOTS) { const [lx, lz] = CO.w2t(s.x + Math.cos(s.yaw) * 2.6, s.z - Math.sin(s.yaw) * 2.6); assert.ok(!(lx > R.lx0 - 1 && lx < R.lx1 + 1 && lz > R.lz0 - 1 && lz < R.lz1 + 1), `street sign ${s.id || s.name} at ${lx.toFixed(1)}, ${lz.toFixed(1)}`); }
   // the coliseum store clones (#46 sat on this block) skip the hall
-  assert.deepEqual(D.overlap, [true, false]); assert.deepEqual(OFF.overlap, [false, false]);
+  // Main hall, High Seas, saloon, gallery, then a clear lot beyond the wing.
+  assert.deepEqual(D.overlap, [true,true,true,true,false]); assert.deepEqual(OFF.overlap, [false,false,false,false,false]);
   assert.match(src('js/island/foot.js'), /PV\.casinoOverlap\?\.\(/); assert.match(src('js/island/coliseum.js'), /o\.squadOverlap/);
-  // the Squad Hall's north strip keeps the street grade (its own deck), the terrain under the hall drops to the floor
+  // the former Squad Hall strip stays on the raised deck, above the original ground cut
   assert.equal(D.squadNorth, 0); assert.equal(D.H.s18_60, CD.CASINO_FLAT); assert.equal(D.lots, 2);
 });
 
@@ -52,9 +53,9 @@ test('GLBs: LOD0 + LOD1 with colliders and table points, each file under 1.2 MB;
   for (const k of ['THE GOLDEN DOUBLOON', 'CASINO', 'mansard', 'cupola', 'dormer', 'chandelier', 'lantern', 'awning', 'balcony', 'quoin', 'chest', 'cask']) assert.ok(py.toLowerCase().includes(k.toLowerCase()), k);
 });
 
-test('four stations: ids, labels, r 2.4, on the floor, 5.5 m+ apart, unblocked', () => {
-  const W_ = CD.CASINO_WING_TABLES; assert.equal(D.interacts.length, 4 + W_.length);   // [v378] + THE HIGH SEAS ROOM: one game per table
-  for (const q of D.interacts.filter(q => /^casino_[a-z]+_\d+$/.test(q.id))) { assert.equal(CD.casinoInteract(q.id), q.game); assert.equal(q.y, CD.CASINO_Y); assert.equal(q.blocked, false); assert.ok(!/·.*·/.test(q.label)); }
+test('four original stations, High Seas and gallery slots have valid prompts, spacing and floor clearance', () => {
+  const W_ = CD.CASINO_WING_TABLES; assert.equal(D.interacts.length, 4 + W_.length + 3);   // [v378] + THE HIGH SEAS ROOM: one game per table
+  for (const q of D.interacts.filter(q => /^casino_[a-z]+_\d+$/.test(q.id))) { assert.equal(CD.casinoInteract(q.id), q.game); assert.equal(q.y, /^casino_slots_(8|9|10)$/.test(q.id) ? 5.31 : CD.CASINO_Y); assert.equal(q.blocked, false); assert.ok(!/·.*·/.test(q.label)); }
   for (let i = 0; i < W_.length; i++) for (let j = i + 1; j < W_.length; j++) { const a = W_[i].e, b = W_[j].e; assert.ok(Math.hypot(a.lx - b.lx, a.lz - b.lz) >= (W_[i].game === 'slots' && W_[j].game === 'slots' ? 1.15 : (W_[i].game === 'slots' || W_[j].game === 'slots') ? 3.5 : 4.5), `${W_[i].id} - ${W_[j].id}`); }
   for (const q of D.interacts.filter(q => !/_\d+$/.test(q.id))) { const [id, label] = IDS[q.game]; assert.equal(q.id, id); assert.equal(q.label, label); assert.equal(q.r, 2.4); assert.equal(q.y, CD.CASINO_Y); assert.equal(q.blocked, false);
     assert.equal(CD.casinoInteract({ id: q.id }), q.game); assert.equal(CD.casinoInteract(q.id), q.game); }
@@ -64,9 +65,9 @@ test('four stations: ids, labels, r 2.4, on the floor, 5.5 m+ apart, unblocked',
   for (const r of D.freeR) assert.ok(r >= 0.7, `free radius ${r}`);
 });
 
-test('walk in from Main Street (lx 8) through the arch to all four tables; 2.2 m aisles; floor never under terrain; walls solid', () => {
+test('walk in from Main Street (lx 8) through the arch to all casino tables and slot banks; 2.2 m aisles; floor never under terrain; walls solid', () => {
   for (const r of D.reach) { assert.ok(r.ok, r.id); assert.ok(r.viaArch, `${r.id} via the arch`); assert.ok(r.maxStep <= 0.3, `${r.id} step ${r.maxStep}`); }
-  assert.equal(D.reach.length, 4 + CD.CASINO_WING_TABLES.length);
+  assert.equal(D.reach.length, 4 + CD.CASINO_WING_TABLES.length + 3);
   assert.ok(D.wingPoke.max <= 0, `terrain through the wing planks at ${D.wingPoke.at}: ${D.wingPoke.max}`);
   assert.equal(D.archWalk.hits, 0); assert.ok(D.archWalk.maxStep <= 0.3); assert.ok(D.archClear >= 4.5, `arch ${D.archClear}`);
   assert.equal(D.aisles.runner, 0, 'runner aisle (2.2 m walker)'); assert.equal(D.aisles.cross, 0, 'cross aisle (2.2 m walker)');
@@ -75,9 +76,9 @@ test('walk in from Main Street (lx 8) through the arch to all four tables; 2.2 m
 });
 
 test('wiring: plazaShops loads + places the hall, foot.js registers it, the dock and island.html open the casino UI, map icon + building #47', () => {
-  assert.match(src('js/island/plazaShops.js'), /loadCasinoReady\(low\)/); assert.match(src('js/island/plazaShops.js'), /buildCasino\(\)/);
+  assert.match(src('js/island/plazaShops.js'), /loadCasinoReady\(low\)/); assert.match(src('js/island/plazaShops.js'), /buildCasino\(roadY\)/);
   const f = src('js/island/foot.js'); assert.match(f, /PV\.casinoGround/); assert.match(f, /PV\.casinoSite\(/); assert.match(f, /casinoClear/);
-  const d = src('js/dock/index.js'); assert.match(d, /import\('\.\.\/casino\/ui\.js'\)/); assert.match(d, /casinoInteract\(/); assert.match(d, /casinoUi\?\.isOpen\) \{ casinoUi\.onKey/);
+  const d = src('js/dock/index.js'); assert.match(d, /import\('\.\.\/casino\/ui\.js'\)/); assert.match(d, /casinoInteract\(/); assert.match(d, /casinoUi\?\.isOpen\) \{ const used = casinoUi\.onKey/);
   assert.match(src('js/island/main.js'), /casinoInteract\(q\)/);
   const I = await_(import('../js/mapIcons.js')); void I;
   assert.match(src('js/mapIcons.js'), /casino: \['doubloon'/); assert.ok(+(src('sw.js').match(/const VERSION = 'pfp-v(\d+)'/) || [])[1] >= 336, 'sw.js VERSION >= v336');
@@ -86,21 +87,28 @@ test('wiring: plazaShops loads + places the hall, foot.js registers it, the dock
 function await_(p) { p.catch(() => {}); return p; }
 
 test('no crypto anywhere in the casino: no currency signs, tickers, coins, wallets; gold reads 100 Booty', () => {
-  const DOLLAR = String.fromCharCode(36), TPL = DOLLAR + '{';   // template literals are the only allowed use
-  const files = [...readdirSync(new URL('js/casino/', ROOT)).map(f => 'js/casino/' + f), 'js/island/casino.js', 'js/island/casinoData.js', 'tools/casino_blender/build_casino.py', 'tools/casino_blender/pack_casino.mjs', 'tools/casino_blender/node/casino_check.mjs'];
+  const DOLLAR = String.fromCharCode(36), TPL = DOLLAR + '{';   // template interpolation is not a currency symbol
+  const files = [...readdirSync(new URL('js/casino/', ROOT)).map(f => 'js/casino/' + f), 'js/island/casino.js', 'js/island/casinoData.js', 'js/island/casinoClub.js', 'js/island/casinoArt.js', 'js/island/casinoDoor.js', 'tools/casino_blender/build_casino.py', 'tools/casino_blender/pack_casino.mjs', 'tools/casino_blender/node/casino_check.mjs'];
   const signs = [0x20bf, 0x39e, 0x25ce, 0x20ac, 0xa3, 0xa5].map(c => String.fromCharCode(c));
   const banned = new RegExp('\\b(' + ['SUNK', 'AHOY', 'PUMP', 'HQ', 'RETARDIO', 'SOL', 'BTC', 'ETH', 'USDC', 'USDT', 'solana', 'ethereum', 'bitcoin', 'wallet', 'phantom', 'metamask', 'tokens?', 'nft', 'blockchain', 'web3', 'dollars?', 'usd'].join('|') + ')\\b', 'i');
-  for (const f of files) { const s = src(f);
+  // A regex end anchor is not a price. Exempt only the exact server name filter
+  // and the carpenter's description of a recessed panel in the build script.
+  const filter = String.raw`/\b(sol|usdc|crypto|token|wallet.?pay|phantom|spl)\b/i`;
+  assert.ok(src('js/casino/engine.js').includes('!'+filter+'.test(nm)'));
+  for (const f of files) {
+    let s = src(f).replace(/\$\)?\/(?=\.(?:test|exec)\()/g, '');
+    if (f==='js/casino/engine.js') s = s.replace(filter,'');
+    if (f==='tools/casino_blender/build_casino.py') s = s.replace('sunk margin, field, raised centre','');
     assert.ok(!s.split(TPL).join('').includes(DOLLAR), `${f}: a dollar sign`);
     for (const ch of signs) assert.ok(!s.includes(ch), `${f}: currency sign U+${ch.charCodeAt(0).toString(16)}`);
     const bad = banned.exec(s); assert.equal(bad, null, `${f}: ${bad && bad[0]}`);
     for (const c of s.match(/crypto[.\w]*/g) || []) assert.ok(/^crypto(\.getRandomValues|Int)?(?![\s\S])/.test(c), `${f}: ${c}`);
   }
-  const ui = src('js/casino/ui.js'); assert.deepEqual(E.CHIPS, [10, 25, 50, 100, 250, 500]); assert.ok(ui.includes(TPL + 'c} Booty</button>'), 'chips read 10 Booty .. 500 Booty'); for (const k of ['1/2', '2×', 'MAX']) assert.ok(ui.includes(k), `chip ${k}`);
+  const ui = src('js/casino/ui.js'); assert.deepEqual(E.CHIPS, [10, 100, 500, 1000, 5000, 25000]); assert.ok(ui.includes(TPL + 'formatGoldAmount(c)}</button>') && ui.includes('BET · BOOTY'), 'formatted chip amounts and Booty wager label'); for (const k of ['½', '2×', 'MAX']) assert.ok(ui.includes(k), `chip ${k}`);
   assert.equal(E.fmtGold(1250), '1,250 Booty'); assert.equal(E.fmtG(100), '100 Booty');
 });
 
-test('practice table: payouts per game (blackjack natural 3:2, roulette 36x / 3x / 2x, dice 2x / 4x / 5x, slots 25..4, pair 2x)', async () => {
+test('practice table: payouts per game (blackjack natural 3:2, roulette 36x / 3x / 2x, dice 2.2x / 4x / 5x, slots 25..4, no pair payout)', async () => {
   assert.equal(E.rouletteMult(E.parseRouletteChoice('number:7'), 7), 36); assert.equal(E.rouletteMult(E.parseRouletteChoice('7'), 7), 36); assert.equal(E.rouletteMult(E.parseRouletteChoice('n:17'), 17), 36);
   assert.equal(E.rouletteMult(E.parseRouletteChoice('dozen1'), 5), 3); assert.equal(E.rouletteMult(E.parseRouletteChoice('1st12'), 13), 0);
   assert.equal(E.rouletteMult(E.parseRouletteChoice('red'), 1), 2); assert.equal(E.rouletteMult(E.parseRouletteChoice('red'), 2), 0); assert.equal(E.rouletteMult(E.parseRouletteChoice('odd'), 0), 0);

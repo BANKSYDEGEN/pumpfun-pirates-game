@@ -1,3 +1,9 @@
+import { finishMaterial } from './doubloonFinish.js';
+import { mountRooms } from './clubPlay.js';
+import { CLUB_ON } from './casinoData.js';
+import { RISE, LIFT, BANK, CLUB_SLOTS, CLUB_ACTORS, registerClub } from './casinoClub.js';
+import { doorCuts } from './casinoDoor.js';
+import { buildDoubloon,raiseShell,raisedY } from './casinoArt.js';
 import { dressHillDoor, HILL_DOOR_ART } from './hillDoorDress.js';
 // [Timothy] THE GOLDEN DOUBLOON CASINO (#47, BANKSY via Emerly): the walk-in pirate casino on Main Street (east row, between the SQUAD HALL #33
 // and the UPGRADE SHOP #5). Model: tools/casino_blender/build_casino.py -> assets/island/casino_hall.glb (desktop: LOD0 + LOD1) and
@@ -29,11 +35,44 @@ export let CASINO_KIT = null;        // { low, lods: [Group], colliders: [['b', 
 let _p = null, PLACED = false;
 const LOD_D = 55;                    // desktop: LOD0 -> LOD1 (m)
 
+export const clubPlaced = () => !!CASINO_KIT?.club;
+
+function openClub(K) {
+  if (!CLUB_ON || !K.wing || !K.lods.length) return;
+  const edits = [];
+  for(const level of K.lods) for(const mesh of level.children) {
+    const geo=mesh.geometry, cuts=doorCuts[geo.attributes.position.count+'_'+geo.index.count];
+    if(!cuts)return; // handle an older GLB in the browser cache as a closed wall
+    edits.push([geo,cuts,mesh]);
+  }
+  const wall=K.colliders.find(q=>q[1]===-7.725 && q[4]===26.35);
+  const front=K.colliders.find(q=>q[1]===-8.075 && q[4]===14.6);
+  if(!wall||!front||!edits.length)return;
+  for(const [geo,cuts,mesh] of edits){
+    mesh.updateMatrix();raiseShell(geo,mesh.matrix);
+    for(let i=0;i<cuts.length;i+=2)geo.index.array.fill(0,cuts[i],cuts[i+1]);
+    geo.index.needsUpdate=true;
+  }
+  // The upper guard rails already supply the collision between both openings.
+  K.colliders=K.colliders.filter(q=>q!==front&&q!==wall);
+  K.colliders.push(['b',-7.725,-27.745,.65,11.61],['b',-8.075,7.02,.65,.56]);
+  K.footprint.ceil=8.2+LIFT;K.wing.ceil=7+LIFT;
+  // Remove light sprites belonging to sconces on the demolished partition.
+  const keep=([x,y,z])=>x> -6.81||x< -8.95||z< -21.96||z>6.385||y>7.79;
+  K.halos=K.halos.filter(keep);
+  K.lamps=K.lamps.filter(keep);
+  for(const light of [...K.lamps,...K.halos])light[1]=raisedY(light[1],light[2],light[0]);
+  K.placements.push(['slots',...BANK,0,RISE]);
+  K.dealers.push(...CLUB_ACTORS);
+  K.club=true;
+}
+
 export function loadCasinoReady(low) {
   if (!CASINO_ON) return Promise.resolve(null);
   if (_p) return _p;
   const solid = casinoSurface(bakeLit(libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), low), 0.22)); solid.name = 'casino_solid';
   const tsolid = casinoSurface(bakeLit(libMaterial(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp() }), low), 0.5)); tsolid.name = 'casino_tables_solid';   // the table kit: brighter self-lit bake (the lamp pools)
+  if(!low) { finishMaterial(solid,false); finishMaterial(tsolid,false); }
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); glow.name = 'casino_glow';
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), q = typeof location !== 'undefined' ? location.search : '';
   const dressDuringBoot = !low || !CASINO_LAZY_ON;
@@ -71,6 +110,7 @@ export function loadCasinoReady(low) {
     const J = (s, d) => { try { return JSON.parse(s || d); } catch { return JSON.parse(d); } };
     CASINO_KIT = { low, lods: lods.filter(Boolean), colliders: J(ex.colliders, '[]'), tables: J(ex.tables, '{}'), footprint: J(ex.footprint, '{}'), wing: J(ex.wing, 'null'), dealers: J(ex.dealers, '[]'), mats: { solid, glow },
       placements: J(ex.kit, '[]'), pools: J(ex.pools, '[]'), halos: J(ex.halos, '[]'), lamps: J(ex.lamps, '[]'), kit, ...(dressDuringBoot ? {} : { loadDecor: decorP, warmDecor }) };
+    openClub(CASINO_KIT);
     return CASINO_KIT;
   }).catch(e => { console.warn('[casino] the casino model failed to load (no casino this session)', e); CASINO_KIT = null; return null; });
   return _p;
@@ -103,7 +143,7 @@ function kitLevel(K, lv) {
   for (const [kind, levels] of Object.entries(K.kit.kinds)) {
     const list = K.placements.filter(p => p[0] === kind), parts = levels[lv]; if (!list.length || !parts) continue;
     for (const [geo, mat, loc] of parts) { const im = new THREE.InstancedMesh(geo, mat, list.length); im.name = `casino_${kind}_LOD${lv}_${mat === K.mats.glow ? 'glow' : 'solid'}`;
-      list.forEach(([, x, z, yaw], i) => { q.setFromAxisAngle(up, yaw); mm.compose(new THREE.Vector3(x, 0, z), q, one).multiply(loc); im.setMatrixAt(i, mm); });
+      list.forEach(([, x, z, yaw, lift=0], i) => { q.setFromAxisAngle(up, yaw); mm.compose(new THREE.Vector3(x, lift, z), q, one).multiply(loc); im.setMatrixAt(i, mm); });
       im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.castShadow = !K.low && mat !== K.mats.glow && lv === 0; im.receiveShadow = !K.low && mat !== K.mats.glow; g.add(im); }
   }
   return g;
@@ -178,7 +218,8 @@ export function casinoSite({ addBox, addCirc, addDeck, INTERACT, LOTS_MAP }) {
     addDeck({ x, z, hw: (I.lz1 - I.lz0) / 2, hl: (I.lx1 - lx0) / 2, yaw: 0, y: CASINO_Y, tag: 'casino' }); }
   if (addDeck && K.wing) { const I = CASINO_WING.inner, [x, z] = tw((I.lx0 + I.lx1) / 2, (I.lz0 + I.lz1) / 2);   // [v378] THE HIGH SEAS ROOM floor
     addDeck({ x, z, hw: (I.lz1 - I.lz0) / 2, hl: (I.lx1 - I.lx0) / 2, yaw: 0, y: CASINO_Y, tag: 'casino_wing' }); }
-  for (const t of K.wing ? [...CASINO_TABLES, ...CASINO_WING_TABLES] : CASINO_TABLES) { const [x, z] = tw(t.e.lx, t.e.lz); INTERACT.push({ id: t.id, x, z, r: t.r, label: t.label, game: t.game, casino: true, ...(t.live ? { live: true } : {}) }); }
+  if(K.club)registerClub({at,addBox,addDeck,INTERACT,LOTS_MAP,yaw:P.yaw});
+  for (const t of K.wing ? [...CASINO_TABLES, ...CASINO_WING_TABLES,...(K.club?CLUB_SLOTS:[])] : CASINO_TABLES) { const [x, z] = tw(t.e.lx, t.e.lz); INTERACT.push({ id: t.id, x, z, r: t.r, label: t.label, game: t.game, casino: true, ...(t.live ? { live: true } : {}) }); }
   if (K.wing) { const R = CASINO_WING.rect; LOTS_MAP?.push({ lx: (R.lx0 + R.lx1) / 2, z: (R.lz0 + R.lz1) / 2, w: R.lz1 - R.lz0, d: R.lx1 - R.lx0, side: 1, label: 'CASINO: HIGH SEAS ROOM', col: '#d4a017', tc: '#fde68a', ldx: 40, ldy: -40 }); }
   LOTS_MAP?.push({ lx: CASINO_HALL.lx, z: CASINO_HALL.lz, w: CASINO_HALL.w, d: CASINO_HALL.d, side: 1, label: 'THE GOLDEN DOUBLOON CASINO (#47)', col: '#d4a017', tc: '#fde68a', ldx: 40, ldy: -60 });
   PLACED = true;
@@ -229,7 +270,8 @@ function casinoWayfinding(wing, low) {
     ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillStyle = '#f9df9d';
     ctx.font = 'bold ' + Math.round(v * .64) + 'px Georgia, serif';
     ctx.fillText('HIGH SEAS ROOM', u / 2, v * 4.53, u * .88);
-    quad([-2.17, 5.27, -6.429], [2.17, 5.27, -6.429], [2.17, 5.72, -6.429], [-2.17, 5.72, -6.429], 4);
+    const labelY=y=>CASINO_KIT?.club?raisedY(y,-6.429,0):y;
+    quad([-2.17, labelY(5.27), -6.429], [2.17, labelY(5.27), -6.429], [2.17, labelY(5.72), -6.429], [-2.17, labelY(5.72), -6.429], 4);
   }
   for (const m of casinoWayfindingLayout(wing)) {
     const row = STATION_INLAYS.findIndex(p => p[0] === m.game);
@@ -266,6 +308,7 @@ export function buildCasino(roadY) {
     geo.translate(0,0,front);
     const m = new THREE.Mesh(geo,K.mats.solid); m.name='casino_entry_trim';m.receiveShadow=!K.low;g.add(m);
   }
+  if(K.club){g.add(buildDoubloon(K.low,casinoFootInside));mountRooms(g,K.low,casinoFootInside);}
   try { casinoLookSetup(K, P); } catch (e) { console.warn('[casino] pass2 look', e); }
   const dressInterior = () => {
     if (K._dressed) return;
@@ -290,10 +333,10 @@ export function buildCasino(roadY) {
   if (K.low) g.add(K.lods[0]);
   else { const lod = new THREE.LOD(); lod.name = 'casino_lod'; K.lods.forEach((lv, i) => lod.addLevel(lv, i ? LOD_D : 0)); g.add(lod); }
   // warm chandelier light (desktop only, a fixed count so shaders never recompile): [AAA] the grand chandelier + down the wing, hung under the
-  // raised ceilings (hall 8.2 m, wing 7.0 m), plus one low fill over the hall's tables. ?caslights=0 = off // [v394 hotfix] realtime casino point lights off by default after a GPU context-loss report; &caslights=1 to test
+  // raised ceilings (with the club, hall 11.2 m, wing 10.0 m), plus one low fill over the hall's tables. ?caslights=0 = off // [v394 hotfix] realtime casino point lights off by default after a GPU context-loss report; &caslights=1 to test
   if (!K.low && !/[?&]caslights=0(&|$)/.test(location.search)) {
     const spots = [[0, 0.05, 4.1, 7.0, 15], [0, 0.05, 2.6, 2.6, 10]]; if (K.wing) spots.push([0, 11.5, 4.3, 5.6, 13], [0, 22.3, 4.3, 5.6, 13]);
-    if (new URLSearchParams(location.search).get('caslights') === '1') for (const [bx, by, y, I, d] of spots) { const L = new THREE.PointLight(0xffb060, I, d, 1.3); L.position.set(bx, y, -by); L.name = 'casino_light'; g.add(L); }
+    if (new URLSearchParams(location.search).get('caslights') === '1') for (const [bx, by, y, I, d] of spots) { const L = new THREE.PointLight(0xffb060, I, d, 1.3); L.position.set(bx, K.club ? raisedY(y,-by,bx) : y, -by); L.name = 'casino_light'; g.add(L); }
   }
   if (K.dealers?.length && !/[?&]casdealers=0(&|$)/.test(location.search)) v7Dealers(g, K.dealers, K.low);   // [t2007u] the dealers + bartender are V7 PUMPFUN PIRATES
   let tris = 0; K.lods[0].traverse(o => { if (o.isMesh) tris += o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3; });
@@ -316,7 +359,7 @@ export function v7Dealers(g, list, low = false) {
   let started = false, mods=null, pending=null, last=-Infinity;
   const residents=new Map(), pool=[[],[]], parking=new THREE.Group();
   parking.name='casino_dealers_parked'; parking.visible=false; dl.add(parking);
-  const female=([,,,,kind],i) => kind!==1 && i%2===1;
+  const female=([,,,,kind],i) => kind===3 || (kind===2 ? i===10||i===13 : kind!==1 && i%2===1);
   const origin=new THREE.Vector3(), inverse=new THREE.Vector3();
   function load() {
     return (pending ||= Promise.all([import('../pirates.js'), import('../pirateGear.js')])
@@ -333,6 +376,18 @@ export function v7Dealers(g, list, low = false) {
     const inside=playerInside && dl.getCurrentLevel()===0;
     near.visible=inside;
     const now=performance.now();
+    if(inside)for(const [i,w] of residents){
+      const kind=list[i][4];
+      if(kind<2)continue;
+      const state=g.userData.cardSeats?.[i-10];
+      if(kind===2)w.visible=state!==false;
+      const phase=(now*.001+i*2.13)%(kind===4?5.3:7.1);
+      const lean=phase<1.25?Math.sin(phase*Math.PI/1.25):0;
+      w.rotation.order='YXZ';
+      w.rotation.x=.102*lean;
+      w.rotation.y=list[i][3]+(kind===2?.19*Math.sin(phase*.885):0);
+      w.updateMatrix();
+    }
     if(now-last<200) return;
     last=now;
     if(!inside){ const far=residents.keys().next().value; if(far!==undefined) unload(far); return; }
@@ -341,7 +396,7 @@ export function v7Dealers(g, list, low = false) {
     const slots=[0,0], keep=[];
     for(const {i} of list.map(([x,y],i)=>({i,d:(x-inverse.x)**2+(-y-inverse.z)**2})).sort((a,b)=>a.d-b.d || a.i-b.i)){
       const sex=+female(list[i],i);
-      if(!low||slots[sex]<2){slots[sex]++;keep.push(i);}
+      if(slots[sex]<(low?2:5)){slots[sex]++;keep.push(i);}
       if(low&&keep.length===4)break;
     }
     const far=[...residents.keys()].find(i=>!keep.includes(i));
@@ -371,9 +426,15 @@ export function v7Dealers(g, list, low = false) {
     w.add(fig); placeDealer(w,row,i); return w;
   }
   function placeDealer(w,[bx,by,bz,a,kind],i) {
-    w.userData.dealerLook=i;
+    w.visible=true;w.rotation.x=0;w.userData.dealerLook=i;
     w.position.set(bx, bz + (kind === 1 ? 0.42 : 0.03), -by); /* the bartender stands on the duckboard behind the bar */
     w.rotation.y = Math.atan2(Math.sin(a), -Math.cos(a)); near.add(w);
+    if(kind>=2){
+      w.rotation.y=a;
+      w.name=kind===2?'casino_poker_player':kind===3?'casino_bess':'casino_slot_player';
+      return;
+    }
+    w.name='casino_dealer_v7';
     if (kind !== 1) {   // [v670] BANKSY: a dealer stood INSIDE the roulette table (head through the felt). Step every dealer 0.6 m straight back, behind its table's edge
       const back = new THREE.Vector3(0, 0, -1).transformDirection(w.matrixWorld); w.position.add(w.parent.worldToLocal(w.getWorldPosition(new THREE.Vector3()).addScaledVector(back, 0.6)).sub(w.parent.worldToLocal(w.getWorldPosition(new THREE.Vector3()))));
     }

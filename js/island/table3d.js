@@ -5,7 +5,8 @@
 // Bystanders: every table near you polls the read-only pvp casino_feed (feed.ts, live since v660) and replays other players' plays. Cheap: one onBeforeRender per table, canvases
 // drawn once, nothing runs off screen. ?table3d=0 = the old static tables.
 import * as THREE from 'three';
-import { readCard, TABLE_CHIP_COLORS } from '../casino/engine.js';
+import { CLUB_SLOTS } from './casinoClub.js';
+import { readCard, slotsMult, TABLE_CHIP_COLORS } from '../casino/engine.js';
 import { CASINO_TABLES, CASINO_WING_TABLES } from './casinoData.js';
 
 export const TABLE3D_ON = !(typeof location !== 'undefined' && /[?&]table3d=0(?![^&])/.test(location.search));
@@ -251,7 +252,16 @@ function buildSlots(T, low) {
   const img = reelCanvas(), base = tex(img, low); base.wrapS = base.wrapT = THREE.RepeatWrapping; base.repeat.set(1, 3 / 7);
   const geo = new THREE.PlaneGeometry(REEL.w, REEL.h), mx = T.slot * SLOT_PITCH;
   const reels = [0, 1, 2].map(k => { const t = base.clone(); t.needsUpdate = true; t.offset.y = reelOffset([0, 2, 3][k]); const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t })); m.position.set(mx + (k - 1) * REEL.dx, REEL.y, REEL.z); T.group.add(m); return m; });
-  let spin = null;
+  // Shared edge rails mark only the middle row. Illuminate a paid result
+  // after all three reels have come to rest, including two-symbol returns.
+  const frame=new THREE.Group(), rail=new THREE.BoxGeometry(.754,.009,.009);
+  const brass=new THREE.MeshBasicMaterial({color:0xe9b550,toneMapped:false});
+  for(const v of [-1,1]){
+    const edge=new THREE.Mesh(rail,brass);
+    edge.position.set(mx,REEL.y+v*REEL.h/6,REEL.z+.009);frame.add(edge);
+  }
+  frame.name='centre_payline';T.group.add(frame);
+  let spin = null, paid=false;
   // [v669] BANKSY pt2960u: a real 3D lever on the machine's right side: tap it to play; it swings down and back, THEN the reels spin
   const lever = new THREE.Group(); lever.name = 'slot_lever'; lever.position.set(mx + 0.37, REEL.y - 0.12, REEL.z + 0.06);
   { const gold = new THREE.MeshBasicMaterial({ color: 0xc9a14a }), arm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 8), gold); arm.position.y = 0.17; lever.add(arm);
@@ -261,12 +271,14 @@ function buildSlots(T, low) {
   T.group.add(lever); T.lever = lever; let pull = 0;
   T.pullLever = () => { pull = performance.now(); };
   T.show = (st) => {   // st: { reels: ['seven', ...] }
+    paid=slotsMult(st.reels||[])>0;
+    brass.color.setHex(0xe9b550);
     const want = (st.reels || []).map(s => Math.max(0, SLOT_SYMS.indexOf(String(s).toLowerCase()))); if (want.length < 3) return; if (performance.now() - pull > 700) pull = performance.now(); const t0 = pull + 420;   // the reels start once the lever is down
     spin = reels.map((m, k) => { const from = m.material.map.offset.y, to = reelOffset(want[k]), turns = 3 + k; let d = ((from - to) % 1 + 1) % 1; return { m, from, dist: turns + d, t0: t0 + k * 60, dur: 1200 + k * 480 }; });
     T.busyUntil = t0 + 2 * 60 + 1200 + 2 * 480 + 80; T.want = want;
   };
   T.step = (now) => { { const u = (now - pull) / 700; lever.rotation.x = u > 0 && u < 1 ? 1.1 * Math.sin(Math.PI * Math.min(1, u * 1.15)) : 0; }
-    if (!spin) return; let done = true; for (const s of spin) { const t = Math.max(0, (now - s.t0) / s.dur); if (t < 1) done = false; s.m.material.map.offset.y = (((s.from - s.dist * reelEase(t, s.dist)) % 1) + 1) % 1; } if (done) spin = null; };
+    if (!spin) return; let done = true; for (const s of spin) { const t = Math.max(0, (now - s.t0) / s.dur); if (t < 1) done = false; s.m.material.map.offset.y = (((s.from - s.dist * reelEase(t, s.dist)) % 1) + 1) % 1; } if (done) {spin = null;brass.color.setHex(paid?0x65ffbd:0xe9b550);} };
   T.reelSyms = () => reels.map(m => { const o = m.material.map.offset.y; let bi = 0, bd = 9; for (let i = 0; i < 7; i++) { const d = Math.abs(((reelOffset(i) - o + 1.5) % 1) - 0.5); if (d < bd) { bd = d; bi = i; } } return SLOT_SYMS[bi]; });
   T.focus = [mx, REEL.y - 0.2, 0];
 }
@@ -275,9 +287,11 @@ function buildSlots(T, low) {
 export function addTables3d(K, parent, opts) {   // [v659] opts.jobs = true: return one build job per table
   if (!TABLE3D_ON || (TABLES.size && !(opts && opts.jobs))) return TABLES.size;
   try {
-    const low = !!K?.low, list = matchStations(K?.placements || []);
+    const low = !!K?.low, list = matchStations(K?.placements || [], K?.club?[...CASINO_TABLES,...CASINO_WING_TABLES,...CLUB_SLOTS]:undefined);
     const jobs = list.map(s => () => { if (TABLES.has(s.id)) return;
-      const [, px, pz, yaw] = s.p, group = new THREE.Group(); group.name = 'table3d_' + s.id; group.position.set(px, 0, pz); group.rotation.y = yaw;
+      // Shared rooms have their own server snapshots. Never replay a private game on their felt.
+      if(K.club && (s.id==='casino_blackjack_2'||s.id==='casino_dice_2'))return;
+      const [, px, pz, yaw] = s.p, group = new THREE.Group(); group.name = 'table3d_' + s.id; group.position.set(px, s.p[4] || 0, pz); group.rotation.y = yaw;
       const T = { id: s.id, game: s.game, title: s.title, slot: s.slot, group, view: false, busyUntil: 0, sayUntil: 0, lastPlay: 0, setView(on) { T.view = !!on; if (T.sign) T.sign.visible = !on && performance.now() < T.sayUntil; } };
       if (s.game === 'blackjack') { buildBlackjack(T, low); T.focus = [0, BJ.felt, 0.68]; T.span = 1.6; /* [casino2] closer: the cards read on a phone */ }
       else if (s.game === 'dice') { buildDice(T, low); T.focus = [0, DICE.felt, 0.0]; T.span = 2.2; }

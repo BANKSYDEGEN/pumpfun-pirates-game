@@ -7,6 +7,7 @@ import { OUTFIT_STORE } from './island/outfitStore.js';
 import { SHIP_STORE } from './island/shipStore.js';
 import { RANGE_GATE, RANGE_POLYGON } from './island/battleAreas.js';
 import { COLISEUM_ON, ellPoint } from './island/coliseum.js';
+import { CLUB_ROOMS } from './island/casinoClub.js';
 import { CASINO_ON, CASINO_HALL, CASINO_WING } from './island/casinoData.js';
 import { FORT } from './island/areas/fort.js';
 import { COTTAGES_ON, COTTAGES, COL_SIZES } from './island/areas/cottages.js';
@@ -43,7 +44,7 @@ export function mapBuildings(FM, interactions = []) {
   const known = [...RENTABLE_SHOPS,...MAIN_ST_SHOPS,SQUAD_HALL];
   const seen = new Set();
   for (const lot of FM.LOTS_MAP || []) {
-    if (/CASINO|HIGH SEAS|SQUARE/i.test(lot.label || '')) continue;
+    if (/CASINO|HIGH SEAS|SQUARE|POKER & BAR|LANTERN GALLERY/i.test(lot.label || '')) continue;
     const src = known.reduce((a,b) => Math.hypot(b.lx-lot.lx,b.lz-lot.z)<Math.hypot(a.lx-lot.lx,a.lz-lot.z)?b:a,known[0]);
     const matched = Math.hypot(src.lx-lot.lx,src.lz-lot.z)<4;
     const petLot = /^PET STORE/.test(lot.label || ''), id = petLot ? PET_LOT.id : matched ? src.id : 'hill_'+lot.side+'_'+lot.z;
@@ -59,6 +60,7 @@ export function mapBuildings(FM, interactions = []) {
   }
   if (VILLAGE_ON && PLAZA_V2) for (const o of VILLAGE_LOTS) tr('village_'+o.n,o.usa?'$USA250 · USA250 DIGITAL IMPACT NETWORK #'+o.n:(o.n===7?'RUM ROW MANOR':'TOWNHOUSE')+' #'+o.n,o.usa?'shop':'townhouse',{lx0:o.lx0,lx1:o.lx1,lz0:o.lz0,lz1:o.lz1});   // [post-village] BANKSY's numbered lots   // [usa250] #23 = the $USA250 / DIN hall
   if (CASINO_ON && (FM.LOTS_MAP || []).some(l=>/CASINO/i.test(l.label || ''))) {
+    for (const r of CLUB_ROOMS) if(FM.LOTS_MAP.some(l=>l.label===r.name))tr(r.id,r.name,'casino',r.rect,r.id==='casino_club'?['squadhall','squad_hall']:[]);
     tr('casino',CASINO_HALL.name+' CASINO','casino',CASINO_HALL.rect);
     if ((FM.LOTS_MAP || []).some(l=>/HIGH SEAS/i.test(l.label || ''))) tr('casino_wing','THE HIGH SEAS ROOM','casino',CASINO_WING.rect);
   }

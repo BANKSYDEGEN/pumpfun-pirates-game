@@ -1,3 +1,4 @@
+import { CLUB_ON } from './casinoData.js';
 import { guildLot } from './guildSites.js';
 import { GUILD_ON } from './guildSwitch.js';
 import { t2w } from './coast.js';
@@ -135,7 +136,7 @@ export function loadHill(low) {
       });
       let colliders = [], span = null; try { colliders = JSON.parse(ex.colliders || '[]'); span = ex.span ? JSON.parse(ex.span) : null; } catch (e) { /* none */ }
       lots[o.name.slice(5)] = { lods: lods.filter(Boolean), sign, empty, colliders, kind: ex.kind || 'rent', merged: ex.merged || null, span }; }); });   // [Raul hill-weapons] merged / span: the R1+R2 MUSKET SHOP
-  return Promise.all(FILES.filter(f=>!GUILD_ON||!ARMORY_ART[f]).map(one)).then(() => { HILL_KIT = { low, lots, mats: { solid, glow } }; return HILL_KIT; })
+  return Promise.all(FILES.filter(f=>(!CLUB_ON||f!=='hill_big_shop')&&(!GUILD_ON||!ARMORY_ART[f])).map(one)).then(() => { HILL_KIT = { low, lots, mats: { solid, glow } }; return HILL_KIT; })
     .catch(e => { console.warn('[hill] Blender hill street failed, the colonial houses instead', e); HILL_KIT = null; return null; });
 }
 
@@ -199,7 +200,7 @@ export function hallGround(lx, lz, h) {
   if (dd >= 2.5) return h; const t = 1 - dd / 2.5, k = t * t * (3 - 2 * t), ys = 3.0 + Math.max(0, -lz - 50) * 0.11; return h + (ys - h) * k;
 }
 // the street crates / barrels: none in front of the portal (foot.js street dressing, east row)
-export const hallFront = (lz) => !!squadKit() && Math.abs(lz - SQUAD_HALL.door.lz) < SQUAD_HALL.doorW / 2 + 1.4;
+export const hallFront = (lz) => (CLUB_ON || !!squadKit()) && Math.abs(lz - SQUAD_HALL.door.lz) < SQUAD_HALL.doorW / 2 + 1.4;
 // js/island/coliseum.js NEW_STORES (&colirent=1 only): a store whose footprint overlaps the hall is not built
 export const squadOverlap = (lx0, lx1, lz0, lz1) => { if (!squadKit()) return false; const R = SQUAD_HALL.rect; return lx0 < R.lx1 && lx1 > R.lx0 && lz0 < R.lz1 && lz1 > R.lz0; };
 

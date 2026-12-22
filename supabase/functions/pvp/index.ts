@@ -12,6 +12,7 @@ import { goalsView, killsByMode } from "./goals.ts";
 import { chestDrop, chestItems, dupItem, WISH, type ChestDrop } from "./chest.ts"; // [v152] treasure chest items (server-picked) // [inventory] + items-only chests
 import { inventoryAction, INV_ACTIONS, gunDropRpc } from "./inventory.ts"; // [inventory] migration 036: inventory, NPC shops, gifts, Marketplace
 import { houseAction, HOUSE_ACTIONS } from "./houses.ts"; // [storage-houses] migration 043: buyable cottages + chest storage
+import { doubloonAction } from "./doubloonApi.js";
 import { casinoAction, CASINO_ACTIONS } from "./casino.ts"; // [v333] pure-gold casino_play (048)
 import { feedAction, FEED_ACTIONS } from "./feed.ts"; // [Emerly casino3d] bystander feed for the 3D tables
 import { rouletteAction, ROULETTE_ACTIONS } from "./roulette.ts"; // [Emerly] LIVE ROULETTE (shared wheel, Booty only)
@@ -774,6 +775,7 @@ Deno.serve(async (req) => {
           return (r?.gear as Record<string, unknown> | null) ?? null;
         }, json, mapSpots: MAP_SPOTS }, String(b.action), b); // [inventory]
         if (HOUSE_ACTIONS.includes(String(b.action) as any)) return await houseAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [storage-houses]
+        if (b.action === "casino_room") return await doubloonAction({ db, whoAmI, json }, b);
         if (CASINO_ACTIONS.includes(String(b.action) as any)) return await casinoAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [v333] casino
         if (FEED_ACTIONS.includes(String(b.action) as any)) return await feedAction({ db, json }, String(b.action), b); // [Emerly casino3d]
         if (ROULETTE_ACTIONS.includes(String(b.action) as any)) return await rouletteAction({ db, whoAmI, json, acctBump }, String(b.action), b); // [Emerly] LIVE ROULETTE

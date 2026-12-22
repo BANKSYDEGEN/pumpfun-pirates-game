@@ -3,10 +3,12 @@
 // -> assets/island/casino_hall.glb (+ _low). Town-local frame (js/island/coast.js): lx along the waterfront (Main Street centre lx 0, the east row's
 // building line lx 14), +lz out to sea. Building frame (Blender): x = lz - CZ, y = lx - CX (front = -y = the street). &casino=0 = no casino at all.
 // Booty only: every amount reads 100 Booty (no currency signs, no tickers, nothing but Booty).
+import { CLUB_ROOMS,LIFT } from './casinoClub.js';
 import { COAST_ON } from './coast.js';
 
 const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
 export const CASINO_ON = COAST_ON && !(Q && Q.get('casino') === '0');
+export const CLUB_ON = CASINO_ON && Q?.get('club') !== '0' && !['0','1'].includes(Q?.get('plaza'));
 export const LIVE_ROULETTE_ON = !(Q && Q.get('liveroulette') === '0');
 
 const CX = 21.25, CZ = -50.4, W = 16.7, D = 14.5;
@@ -20,7 +22,7 @@ export const CASINO_HALL = {
   rect: { lx0: CX - D / 2, lx1: CX + D / 2, lz0: CZ - W / 2, lz1: CZ + W / 2 },     // lx 14 .. 28.5, lz -58.75 .. -42.05
   inner: { lx0: 14.7, lx1: 27.9, lz0: -58.2, lz1: -42.6 },                        // the gaming hall inside the walls
   arch: { lx: 14, lz: CZ, w: 5.0, open: 4.8, h: 4.4 },                            // the open arch (colliders leave 4.8 m clear)
-  floorY: CASINO_Y, ceil: 8.2,   // [AAA] BANKSY t216u: the raised coffered ceiling (was 5.4)
+  floorY: CASINO_Y, ceil: 8.2+(CLUB_ON?LIFT:0),   // [AAA] BANKSY t216u: the raised coffered ceiling (was 5.4)
   vault: { lx0: 14.7, lx1: 17.95, lz0: -58.2, lz1: -55.95 },                      // the treasure dais (solid): the old slope under that corner
 };
 
@@ -44,8 +46,8 @@ const WING_SLOTS = [];
 { let k = 2; for (const [x, y] of [[-6.95, 27.4], [6.95, 27.4]]) for (const dy of [-1.3, 0, 1.3]) { const s = x < 0 ? -1 : 1;
   WING_SLOTS.push({ id: `casino_slots_${k}`, game: 'slots', title: 'TREASURE SLOTS', label: 'E · TREASURE SLOTS', at: town(x, y + dy), e: town(x - s * 1.55, y + dy), r: 0.6, wing: true }); k++; } }
 export const CASINO_WING_TABLES = [
-  WT_('blackjack', 2, -5.4, 11.0, -3.15, 'PIRATE BLACKJACK II'), WT_('roulette', 2, 5.2, 11.0, 3.6, 'BUCCANEER ROULETTE II'),
-  WT_('dice', 2, -5.2, 16.8, -3.5, "DEAD MAN'S DICE II"), WT_('blackjack', 3, 5.4, 16.8, 3.15, 'PIRATE BLACKJACK III'),
+  WT_('blackjack', 2, -5.4, 11.0, -3.15, 'FIVE-SEAT BLACKJACK'), WT_('roulette', 2, 5.2, 11.0, 3.6, 'BUCCANEER ROULETTE II'),
+  WT_('dice', 2, -5.2, 16.8, -3.5, "SHARED DICE"), WT_('blackjack', 3, 5.4, 16.8, 3.15, 'PIRATE BLACKJACK III'),
   WT_('roulette', 3, -5.2, 22.6, -3.6, 'BUCCANEER ROULETTE III'), WT_('dice', 3, 5.2, 22.6, 3.5, "DEAD MAN'S DICE III"),
   ...WING_SLOTS,
 ];
@@ -61,6 +63,14 @@ export const SQUAD_NORTH_DECK = { lx0: 14.6, lx1: 27.9, lz0: -64, lz1: -59.6 };
 // never pokes through the casino floor; (14, -60) stays: Main Street keeps its grade (the treasure dais covers that corner inside).
 export function casinoGround(lx, lz, h) {
   if (!CASINO_ON) return h;
+  if(CLUB_ON) {
+    // Clear the grade beneath the direct stair to the blackjack aisle.
+    if(lx>17.5&&lx<26.5&&lz>-64.21&&lz<-63.79)return Math.min(h,3.62);
+    // Four metre terrain samples include the neighbouring row on each edge.
+    if(lx>29.8 && lx<46.2 && lz>-68.2 && lz<-59.8)return Math.min(h,CASINO_FLAT);
+    if(lx>13.8 && lx<30.2 && lz<-63.8 && lz>-84.2)return Math.min(h,5.24);
+    if(lx>29.8 && lx<46.2 && Math.abs(lz+72)<.2)return Math.min(h,5.19);
+  }
   if (lx > 13 && lx < 31 && lz > -57 && lz < -43) return Math.min(h, CASINO_FLAT);
   if (lx > 30.5 && lx < 57 && lz > -57 && lz < -43) return Math.min(h, CASINO_FLAT);   // [v378] the wing
   if (lz > -61 && lz < -59) { if (lx > 17 && lx < 27) return Math.min(h, CASINO_FLAT); if (lx > 29 && lx < 31) return Math.min(h, 2.78); if (lx > 33 && lx < 55) return Math.min(h, CASINO_FLAT); }
@@ -68,15 +78,16 @@ export function casinoGround(lx, lz, h) {
 }
 // no grass / foliage in the hall (town-local)
 const inR = (R, lx, lz, m) => lx > R.lx0 - m && lx < R.lx1 + m && lz > R.lz0 - m && lz < R.lz1 + m;
-export const casinoClear = (lx, lz) => CASINO_ON && (inR(CASINO_HALL.rect, lx, lz, 0.5) || inR(CASINO_WING.rect, lx, lz, 0.5));
+export const casinoClear = (lx, lz) => CASINO_ON && (inR(CASINO_HALL.rect, lx, lz, 0.5) || inR(CASINO_WING.rect, lx, lz, 0.5) || (CLUB_ON && CLUB_ROOMS.some(r=>inR(r.rect,lx,lz,.5))));
 // js/island/coliseum.js NEW_STORES (&colirent=1 only): a store whose footprint overlaps the casino is not built (like the Squad Hall's squadOverlap)
-export const casinoOverlap = (lx0, lx1, lz0, lz1) => { if (!CASINO_ON) return false; return [CASINO_HALL.rect, CASINO_WING.rect].some(R => lx0 < R.lx1 && lx1 > R.lx0 && lz0 < R.lz1 && lz1 > R.lz0); };
+export const casinoOverlap = (lx0, lx1, lz0, lz1) => { if (!CASINO_ON) return false; return [CASINO_HALL.rect, CASINO_WING.rect, ...(CLUB_ON?CLUB_ROOMS.map(r=>r.rect):[])].some(R => lx0 < R.lx1 && lx1 > R.lx0 && lz0 < R.lz1 && lz1 > R.lz0); };
 // A prompt / INTERACT entry → its casino game ('blackjack' | 'roulette' | 'dice' | 'slots'), or null when it is not a casino table.
 // js/dock/index.js and js/island/main.js open js/casino/ui.js on that game.
 let LAST_STATION = null;
 export const lastCasinoStation = () => LAST_STATION;   // [Emerly casino3d] which table E was pressed at (js/casino/ui.js puts the 3D play there)
 export function casinoInteract(q) {
   const id = typeof q === 'string' ? q : String(q?.id || q?.kind || q?.src?.id || '');
+  if(CLUB_ON && /^club_(draw_[12]|bess|tap)$/.test(id)){LAST_STATION=id;return id.startsWith('club_draw')?'draw':'bar';}
   const m = /^casino_(blackjack|roulette|dice|slots)(?:_\d+)?\b/.exec(id);   if (!m) return null; LAST_STATION = (/^casino_[a-z]+(?:_\d+)?/.exec(id) || [id])[0];   // [v378] wing tables: casino_blackjack_2 ...
   if (typeof q === 'object' && (q.live || q.src?.live) && LIVE_ROULETTE_ON) return 'liveroulette';   // [Emerly] LIVE ROULETTE (?liveroulette=0 = the classic table)
   const g = typeof q === 'object' ? (q.game || q.src?.game) : null; return CASINO_GAMES.includes(g) ? g : m[1];

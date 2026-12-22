@@ -1,8 +1,11 @@
 // Harbor listener classification, kept off the main-load path. Uses existing physical bounds,
 // not the camera direction or stale ship position, so no outdoor noise when aboard below deck.
 import { w2t } from '../island/coast.js';
+import { CLUB_ON,CASINO_HALL,CASINO_WING,CASINO_ON } from '../island/casinoData.js';
+import { CLUB_ROOMS } from '../island/casinoClub.js';
 import { SQUAD_HALL } from '../island/hillShops.js';
 
+const rooms=CASINO_ON?[CASINO_HALL.inner,CASINO_WING.inner,...(CLUB_ON?CLUB_ROOMS.map(r=>r.rect):[])]:[];
 const hall = SQUAD_HALL.interior;
 const ramp = (v, span) => { const t = Math.max(0,Math.min(1,v/span)); return t*t*(3-2*t); };
 const SEA = Object.freeze({ mode:'sea', fall:0, shelter:0, timber:false });
@@ -21,6 +24,10 @@ export function createAmbientLocation(layout, world) {
     if (canoeing) return CANOE;
     if (!onFoot || !w?.active || !layout.harborToFoot) return SEA;
     const [x,z] = layout.harborToFoot(w.x,w.z), [lx,lz] = w2t(x,z);
+    if(layout.CO && w.y>2.4 && w.y<10)for(const r of rooms){
+      const d=Math.min(lx-r.lx0,r.lx1-lx,lz-r.lz0,r.lz1-lz);
+      if(d>0){result.mode='land';result.shelter=ramp(d,1.5);result.fall=0;result.timber=false;return result;}
+    }
     const actualHall = layout.CO && layout.FM?.PV?.squadHall?.();
     if (actualHall && Number.isFinite(w.y) && w.y >= 4.0 && w.y <= 8.65) {
       // The west edge is the opening into the war room. Blend just inside instead of muting
