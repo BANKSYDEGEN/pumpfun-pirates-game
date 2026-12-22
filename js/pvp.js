@@ -921,9 +921,9 @@ export function createPvp(K) {
     // speed sanity: a jump faster than the best possible ship (same life) is clamped
     let [x, z] = clampXZ(m.x, m.z);
     const hbv = where === 'harbor' || (spec.on && spec.harbor);
-    // Snap only a stationary berth-to-berth transfer involving the east quay.
+    // Snap a verified stationary berth transfer or fresh race recovery.
     // Ordinary sailing and arena updates keep their original speed limits.
-    const transfer = hbv && SAIL_ALL && p.ship && x === m.x && z === m.z &&
+    const transfer = hbv && (SAIL_ALL || m.ds===1) && p.ship && x === m.x && z === m.z &&
       isBerthTransfer(K.dock?.layout?.berths, p.dk, p.st, m);
     if (!transfer && p.st && p.st.l === m.l && p.ship) { const dt = Math.max(0.05, (now - prevHeard) / 1000), dx = x - p.st.x, dz = z - p.st.z, d = Math.hypot(dx, dz), lim = MAX_SPEED * dt + 6;
       if (d > lim) { x = p.st.x + dx / d * lim; z = p.st.z + dz / d * lim; [x, z] = clampXZ(x, z); } }

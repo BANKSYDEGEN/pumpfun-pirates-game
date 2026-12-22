@@ -25,5 +25,8 @@ export function isBerthTransfer(berths, previousId, previous, packet) {
       !Array.isArray(berths)) return false;
   const from = berths.find(b => b.id === previousId);
   const to = berths.find(b => b.id === packet.dk);
-  return !!(from?.remote || to?.remote) && parkedAt(from, previous) && parkedAt(to, packet);
+  // A fresh main-Harbor relocation is an explicit mooring, never a sailing
+  // teleport. Confirm both parked endpoints, then snap the old visual away
+  // rather than letting speed limiting drag it through an occupied stall.
+  return !!(from?.remote || to?.remote || packet.ds===1) && parkedAt(from, previous) && parkedAt(to, packet);
 }

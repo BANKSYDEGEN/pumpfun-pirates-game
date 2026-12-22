@@ -68,7 +68,9 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
   }
   function onPeerState(m) { // a peer's state (any transport); m.i = id, m.n = name
     if (!m || !isNetId(m.i)) return null;
-    const moved = docking.onPeer(m.i, typeof m.dk === 'string' ? m.dk : '', m.ds === 1 ? 1 : 0);
+    // A deferred avatar rebuild replays visual state only; it must not
+    // revive an obsolete berth claim or produce a discarded relocation.
+    const moved = !spawning && typeof m.dk === 'string' ? docking.onPeer(m.i,m.dk,m.ds===1?1:0) : null;
     let p = peers.get(m.i);
     const ft = Array.isArray(m.ft) && m.ft.length === 4 && m.ft.every(Number.isFinite) ? m.ft : null;
     // Coliseum benches use every valid room pose, independent of the walking-model budget below.
@@ -101,7 +103,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
     else if (p) p.heard = performance.now();
     return moved;
   }
-  function drop(id) { spectatorRoster?.forget(id); const qi = spawnQ.findIndex(q => q.i === id); if (qi >= 0) spawnQ.splice(qi, 1); const pk = parked.get(id); if (pk) { parked.delete(id); laterDrop.push(pk); } const p = peers.get(id); if (!p) return; if (p.canoe) { p.canoe.removeFromParent(); p.canoe.traverse(o => o.geometry?.dispose()); } p.pet?.dispose(); p.crew?.dispose(); p.pirate.dispose(); if (p.tag) p.tag.material.map.dispose(); peers.delete(id); }
+  function drop(id, forgetBerth=true) { if(forgetBerth)docking.dropPeer(id); spectatorRoster?.forget(id); const qi = spawnQ.findIndex(q => q.i === id); if (qi >= 0) spawnQ.splice(qi, 1); const pk = parked.get(id); if (pk) { parked.delete(id); laterDrop.push(pk); } const p = peers.get(id); if (!p) return; if (p.canoe) { p.canoe.removeFromParent(); p.canoe.traverse(o => o.geometry?.dispose()); } p.pet?.dispose(); p.crew?.dispose(); p.pirate.dispose(); if (p.tag) p.tag.material.map.dispose(); peers.delete(id); }
   const fx = waterFX(scene, low);
   function crewCount() { let n = 0; for (const q of peers.values()) if (q.crew) n++; return n; }
   function tick(dt) {
@@ -109,7 +111,7 @@ export function createFootNet({ scene, low, world, docking, maxPeers = 3, getCam
     for (const [id, p] of parked) if (now - p.parkedAt > PARK_MS) { parked.delete(id); laterDrop.push(p); }
     if (laterDrop.length) dropParked(laterDrop.shift()); // [dock-lag] free at most one parked pirate per frame
     for (const [id, p] of peers) {
-      if (now - p.heard > 6000) { drop(id); docking.dropPeer(id); continue; }
+      if (now - p.heard > 6000) { drop(id,false); continue; }
       const k = Math.min(1, dt * 8); p.x += (p.tx - p.x) * k; p.z += (p.tz - p.z) * k; let d = p.tyaw - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); p.yaw += d * k;
       p.speed += ((p.tspeed || 0) - p.speed) * k;
       if (!p.body) { p.body = newBody(); placeBody(p.body, world, p.x, p.z, world.layer ? 1e4 : null); } /* [roundabout-bridge] first seen on a high bridge's deck strip = up on the deck (the wire has no height; one under it drops down as they walk off the strip) */ stepBody(p.body, world, p.x, p.z, dt, p.speed); bodyFX(fx, p.body, p.x, p.z, p.speed, dt, world.water); fx?.update();
