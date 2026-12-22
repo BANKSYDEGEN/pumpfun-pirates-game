@@ -19,13 +19,21 @@ export function rung(step,spacing,i,out) {
 }
 export function swimPose(h,i,m) {
   const side=i?1:-1;
-  const a=m.stroke+(m.dive?0:i*Math.PI);
+  // Phase the hands apart underwater too. Wrists stay in front of their own
+  // shoulder, and the pull travels out/down rather than crossing the mask.
+  const a=m.stroke+(m.dive?i*.84:i*Math.PI);
   const reach=(1-Math.cos(a))*.5, pull=Math.sin(a);
-  const spread=m.dive?.16:.092;
-  const x=.219+spread*pull-.063*reach;
-  const y=-.245+.061*Math.sin(2*a)+.054*reach;
-  h.position.set(side*x, y+.09*m.vertical*reach, -.36-.32*reach-.09*m.drive*reach);
-  h.rotation.set(.37-.73*reach+.52*m.vertical,-side*(.32+.5*pull),side*(.46+.35*reach),'YXZ');
+  const drive=m.drive||0, vertical=m.vertical||0;
+  const x=(m.dive?.222:.241)+(.027+.024*drive)*pull+.024*(1-reach);
+  const y=-.315+(.052+.037*drive)*reach+.024*Math.sin(2*a);
+  h.position.set(side*x,y+.041*vertical*reach,-.285-(.114+.051*drive)*reach);
+  h.rotation.set(.28-.58*reach+.31*vertical,-side*(.18+.31*pull),side*(.28+.33*reach),'YXZ');
+}
+// Swim view is wrist-to-elbow, not wrist-to-shoulder. The forearm has a
+// world-length ceiling so camera aspect and reach can't grow the sleeves.
+export const swimForearmLength=(d)=>clamp(d,.22,.335);
+export function swimElbow(out,wrist,side,width){
+  return out.set(side*(.334*width+Math.abs(wrist.x)*.10),wrist.y-.225,wrist.z+.185);
 }
 // Presentation only. The walker owns the floor, slide steering, air time and speed.
 export function createMotion(){

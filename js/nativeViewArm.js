@@ -114,9 +114,32 @@ function part(mesh,side,female){
   const hand=out.rim,raw=out.open.attributes.position,grip=hand.attributes.position;
   for(let i=0;i<grip.count;i++){
     const d=-raw.getZ(i),y=raw.getY(i),k=smooth(d,.004,.138);
-    const a=.99-1.79*k;
-    const lift=.065*smooth(d,.002,.091)-.025*smooth(d,.101,.153);
-    grip.setXYZ(i,raw.getX(i),lift+y*Math.cos(a),-.86*d+y*Math.sin(a)*smooth(d,0,.035));
+    // The palm rises over the aft bevel, then the tips turn down across
+    // the front lip. Keep the native wrist and thumb root in place.
+    const a=.90-2.18*k;
+    const lift=.071*smooth(d,.002,.091)-.054*smooth(d,.105,.154);
+    const reach=.90*d+.012*smooth(d,.083,.148);
+    const x=raw.getX(i);
+    let yy=lift+y*Math.cos(a), zz=-reach+y*Math.sin(a)*smooth(d,0,.035);
+    // Match the pose's fixed wrist offset and neutral pitch in the rim frame.
+    // Let the soft grip meet the wood without skin showing through the brass.
+    const c=Math.cos(.10),s=Math.sin(.10);
+    let dy=yy*c-zz*s-.009,dz=yy*s+zz*c+.064+.022*1.35;
+    const r=.419*1.35,inner=.39*1.35,outer=.45*1.35;
+    const at=Math.hypot(x,r+dy),back=.026*1.35;
+    const bevel=(Math.max(0,Math.abs(dz)-.018*1.35))*.93;
+    const hi=outer-bevel,lo=inner+bevel;
+    if(at>lo&&at<hi&&Math.abs(dz)<back){
+      const inGap=at-lo,outGap=hi-at, face=back-Math.abs(dz);
+      if(face<Math.min(inGap,outGap))dz=Math.sign(dz||1)*(back+.0015);
+      else{
+        const fit=outGap<=inGap?hi+.0015:lo-.0015;
+        dy=Math.sqrt(Math.max(0,fit*fit-x*x))-r;
+      }
+      const dy0=dy+.009,dz0=dz-.064-.022*1.35;
+      yy=dy0*c+dz0*s;zz=-dy0*s+dz0*c;
+    }
+    grip.setXYZ(i,x,yy,zz);
   }
   hand.computeVertexNormals();
   hand.morphAttributes.position=[raw];hand.morphAttributes.normal=[out.open.attributes.normal];

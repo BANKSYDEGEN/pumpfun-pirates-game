@@ -26,6 +26,15 @@ export function eyeHeight(w) {
   if(w.body?.swim) return Number.isFinite(w.body.surf) ? w.body.surf+.32 : w.y+1.1;
   return w.y + 1.55 - (w.cameraDrop || 0);
 }
+// The ocean's coarse triangle crest can sit above its smooth physics sample.
+export function surfaceSwimEye(y, drawn) {
+  if(!Number.isFinite(drawn))return y;
+  const minimum=drawn+.25, delta=y-minimum, knee=.12;
+  if(delta>=knee)return y;
+  if(delta<=-knee)return minimum;
+  // Round the clamp without lag at a passing crest; keep ordinary strokes unchanged.
+  return minimum+(delta+knee)**2/(4*knee);
+}
 // Keep the horizon level. The feet follow the physical deck, but the player's head
 // isn't parented to the animated skull or the ship's pitch and roll.
 export function placeEye(out, d, player, mode) {
@@ -376,6 +385,9 @@ export function createPlayerView(ctx) {
       // Set the eyes just aft of the trolley bar, without changing drop physics.
       pos.x-=Math.sin(w.yaw)*.32;pos.z-=Math.cos(w.yaw)*.32;pos.y-=.18;
     }else if(!sea&&!canoe)pos.y+=motion.eyes;
+    if(mode==='foot'&&!vrNow&&w.body?.swim&&!w.freeSwimming&&!w.body.air&&!w.body.hop&&d.isSurfaceSeaSwim?.()){
+      pos.y=surfaceSwimEye(pos.y,ctx.drawnSeaSurface?.(pos.x,pos.z,game.t));
+    }
     const tps=(!sea&&!canoe)?d.battle?.tps:null;
     const pitch=sea?limit(elevation+station.pitch,-1.41,1.41):canoe?c.pitch:w.pitch-(tps?.st.kick||0);
     if(!Number.isFinite(pos.x+pos.y+pos.z+yaw+pitch))return;

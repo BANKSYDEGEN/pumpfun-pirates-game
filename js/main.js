@@ -1908,6 +1908,7 @@ function viewSeaDistance(factor) {
 }
 playerView=createPlayerView({
   scene, camera, canvas, game, renderer, player:()=>player, dock:()=>dock, seaDistance:viewSeaDistance,
+  drawnSeaSurface:wildlifeWater,
   blocked:()=>anyModalOpen({ allowTableView: true }), spectating:()=>!!pvp?.spectating,
   disabled:()=>glLost || (SHOT && window.__pfpShot?.locked) || ADM.noclip || dockCover?.style.display==='flex',
   isToggle:code=>isKey('perspective',code), key:()=>binds('perspective').filter(Boolean).map(keyName).join(' / '),

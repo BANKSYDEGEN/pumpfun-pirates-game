@@ -1,4 +1,5 @@
 import { ON_PORTAL } from '../config.js';
+import { tidalWeight } from '../ocean.js';
 import { createPortableFishing } from './portableFishing.js';
 import { createPortableFishingHud } from './portableFishingHud.js';
 import { confirmedRod, confirmedRodOwned } from '../collectionAuthority.js';
@@ -414,7 +415,7 @@ export async function createDock(ctx) {
     kd: (side, key, meta) => { try { return ctx.pvp?.()?.groundKd?.(side, key, meta); } catch { return false; } },
     isSquadMate: (id) => isSquadMateDock(id),
     respawnOnShip: () => respawnOnShip(),
-    captureFlag: () => ctf,
+    captureFlag: () => ctf, swimSwordAllowed, sharkInReach, slashShark,
   }); // [Timothy] + [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
   // All equipment/air decisions come from pvp/scuba_state and scuba_tick.
   // Only the server-confirmed owner branch sends the equipped piece profile.
@@ -772,7 +773,7 @@ export async function createDock(ctx) {
     onPadMode(() => { uiSig = ''; setActs(actA, actB, actC, actD); if (battle) battle.padHud?.(); });
     const inCanoe = () => on && canoe?.mode === 'canoe'; // [v314] the canoe paddles on the walker stick + looks on the right stick
     registerPadDock({ on: () => on, onFoot: () => on && (onFoot || !!deckWalk || inCanoe()),
-      sharkPunch:()=>actD?.tag==='sharkPunch'&&!!sharkPunchPrompt(),punchShark:()=>sharkPunch(),
+      sharkPunch:()=>!!sharkPunchPrompt(),punchShark:()=>defendShark(),
       fishing:()=>!!portableRod?.label()&&!!portableContext(),fishingActive:()=>!!portableRod&&portableRod.phase!=='idle'&&!!portableContext(),fish:()=>{if(portableRod?.label()&&portableContext())portableRod.press();},
       prompts: () => [!!(actA && !actA.disabled && actA.fn), !!(actB && !actB.disabled && actB.fn && actB.pad !== 'Y'), !!(actC && !actC.disabled && actC.fn)], /* [shore-pad] a Y-only second prompt (LAUNCH CANOE / ANCHOR & CANOE) never answers X: X stays the anchor */ press: (i) => { if (game.state === 'playing' && !seaPend) press(i === 2 ? actC : i ? actB : actA); },
       // [v349] Cross / A = ENTER HULL while moored at a berth OR anchored at sea (not on foot / canoe / already inside)
@@ -1184,7 +1185,7 @@ export async function createDock(ctx) {
     }
     let used = false;
     if (skinPick.isOpen) { if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyQ')) skinPick.close(); e.stopImmediatePropagation(); e.preventDefault(); return; } // [dock-skin] no walking while the shipyard panel is up
-    if((e.code==='KeyF'||e.code==='KeyR')&&sharkPunchPrompt()){if(!e.repeat)sharkPunch();e.preventDefault();e.stopImmediatePropagation();return;}
+    if((e.code==='KeyF'||e.code==='KeyR')&&sharkPunchPrompt()){if(!e.repeat)defendShark();e.preventDefault();e.stopImmediatePropagation();return;}
     if(e.code==='KeyF'&&portableRod?.label()&&portableContext()){if(!e.repeat)portableRod.press();e.preventDefault();e.stopImmediatePropagation();return;}
     const inCanoe = canoe?.mode === 'canoe'; // [v314] in the canoe the big ship never hears these keys
     const inHull = !!shipHull?.inHull;
@@ -1511,6 +1512,13 @@ export async function createDock(ctx) {
     warmSample.kind=layout.FM.WATER_KIND.k;
     return warmSample;
   }
+  function isSurfaceSeaSwim(){
+    const w=walker.w;
+    if(!on||!onFoot||!w.body.swim||w.freeSwimming||walker.freeSwim.active||mm?.diveActions?.()||
+       houses?.inHouse||shipHull?.inHull||!Number.isFinite(world.water(w.x,w.z))||layout.FM.WATER_KIND.k!=='sea')return false;
+    // Stay out of the river mouth's separate lifted mesh profile.
+    return tidalWeight(...layout.harborToFoot(w.x,w.z))===1;
+  }
   function getUnderwaterView(){
     if(!on||!onFoot||houses?.inHouse||shipHull?.inHull||!(walker.freeSwim.active||mm?.diveActions?.()))return null;
     const {x,y,z}=camera.position,h=world.water(x,z);
@@ -1521,6 +1529,13 @@ export async function createDock(ctx) {
   }
   const sharkTarget={x:0,y:0,z:0};
   const isSharkSafe=(x,z)=>!Number.isFinite(x)||!Number.isFinite(z)||zone.inside(x,z)||insideSafeZoneH(x,z);
+  function swimSwordAllowed(){
+    const W=walker.w;
+    return on&&onFoot&&W.active&&inHarbor()&&game.state==='playing'&&
+      !deckWalk&&canoe?.mode!=='canoe'&&!houses?.inHouse&&!shipHull?.inHull&&
+      !battle.me.down&&!W.carryK&&!ADM.noclip&&!ADM.frozen&&!ADM.god&&
+      !isSharkSafe(W.x,W.z)&&graceLeft(isleSafeHud,game.t,SAFE_GRACE_S)<=0;
+  }
   function getSharkTarget(){
     const W=walker.w;
     if(!on||!onFoot||!inHarbor()||game.state!=='playing'||!W.active||!W.body?.swim||
@@ -1532,9 +1547,24 @@ export async function createDock(ctx) {
     return sharkTarget;
   }
   const sharkHit=(n)=>!!getSharkTarget()&&battle.takeSharkHit(n);
-  function sharkPunchPrompt(){
+  function sharkInReach(){
     const target=getSharkTarget();
-    return target&&ctx.canPunchShark?.(target,isSharkSafe)?{label:'PUNCH SHARK',key:'F',primary:false,tag:'sharkPunch',fn:sharkPunch}:null;
+    return !!target&&!!ctx.canPunchShark?.(target,isSharkSafe);
+  }
+  function sharkPunchPrompt(){
+    return sharkInReach()?{label:battle?.swimSword?'SLASH SHARK':'PUNCH SHARK',key:'F',pad:'RT',primary:false,tag:'sharkPunch',fn:defendShark}:null;
+  }
+  function defendShark(){
+    return battle?.swimSword?battle.swingAtShark():sharkPunch();
+  }
+  function slashShark(){
+    // Same guarded local wildlife encounter; never apply player damage.
+    const target=getSharkTarget();
+    if(!target)return false;
+    const result=ctx.punchShark?.(target,isSharkSafe);if(!result)return false;
+    if(Number.isFinite(result.yaw))walker.w.yaw=result.yaw;
+    ctx.sfx?.playerHit?.(.28);padRumble(.32,.18,95);toast('SHARK DRIVEN AWAY',1450);
+    return true;
   }
   function sharkPunch(){
     const target=getSharkTarget();if(!target)return false;
@@ -1573,7 +1603,7 @@ export async function createDock(ctx) {
     get tavern() { return tavern?.pub || null; },
     layout, world, zone, docking, walker, fnet, NO_TARGET, plaza, battery, battle, crewFight, toast: (m, ms) => toast(m, ms), // [v347] shore <-> sea combat toasts (pvp.js)
     get lootBags() { return lootBags; }, safeZone: { inside: (x, z) => insideSafeZoneH(x, z), zoneAt: (x, z) => zoneAtH(x, z), coliseum: (x, z) => isInsideColiseumH(x, z), hud: isleSafeHud },
-    getUnderwaterView, getUnderwaterWarmup,
+    getUnderwaterView, getUnderwaterWarmup, isSurfaceSeaSwim,
     // Private interiors replace the outdoor scene. Shops and the live casino stay in the
     // Harbor scene and are masked by their bounded roof prisms instead.
     get indoorWeatherBlocked(){return privateRoomWeather(on,houses,shipHull);},

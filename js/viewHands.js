@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {groundPose,swimPose} from './viewMotion.js';
+import {groundPose,swimPose,swimElbow,swimForearmLength} from './viewMotion.js';
 import {nativeViewArms,nativeViewHook,viewArmAtlas} from './nativeViewArm.js';
 import {suitMaterial} from './onfoot/scubaSuit.js';
 import {weaponEmpty} from './onfoot/swords.js';
@@ -591,6 +591,46 @@ function helmMaterial(source,u){
   };
   return mat;
 }
+// Work in the grip's rim frame (X tangent, Y radially out, Z aft).
+// The crew wheel's timber section is .060 x .052 before the 1.35 helm
+// scale. Seat the metal on the outer chamfer, not the cuff in the rim.
+const wheelHookFits=new WeakMap();
+function helmHookPose(tip,size,lift){
+  const geo=tip.geometry;
+  let fit=wheelHookFits.get(geo);
+  if(!fit){
+    const {aperture}=geo.userData.hookFit,attr=geo.attributes.position;
+    // Point the opening back toward the hub on either authored hook, whose
+    // bends vary by side and rig. Tilt down into contact from above the hoop.
+    const roll=-Math.PI/2-Math.atan2(aperture.y,aperture.x);
+    const q=new T.Quaternion().setFromEuler(new T.Euler(-.27,0,roll,'XYZ'));
+    const point=new T.Vector3();
+    const crown=.031*1.35,centerDepth=-.022*1.35;
+    // Match the top of the curved felloe at each point's tangent offset:
+    // a point off the center of the grip sits on a subtly lower section.
+    const radius=.419*1.35;
+    let seat=-Infinity;
+    for(let i=0;i<attr.count;i++){
+      point.fromBufferAttribute(attr,i).applyQuaternion(q);
+      // Test only the curved nose, not the cuff behind the wood. The
+      // contact plane slopes into the front/rear chamfer outside the band.
+      if(point.z>=-.043)continue;
+      const z=point.z+.076+centerDepth;
+      if(Math.abs(z-centerDepth)>.047*1.35)continue;
+      const bevel=Math.max(0,Math.abs(z-centerDepth)-.018*1.35)*.93;
+      const sag=Math.min(.012,point.x*point.x/(2*radius));
+      seat=Math.max(seat,crown-bevel-sag-point.y);
+    }
+    fit={q,y:Number.isFinite(seat)?seat+.001:.062,z:.076+centerDepth};
+    wheelHookFits.set(geo,fit);
+  }
+  // The handover path already lifts the grip away from the wheel. Roll
+  // the hook out of contact during this motion, with no discontinuous snap.
+  tip.quaternion.copy(fit.q);
+  tip.rotateX(-.24*lift);
+  tip.position.set(0,fit.y+.022*lift,fit.z+.018*lift).multiplyScalar(size);
+  tip.scale.setScalar(size);
+}
 function helmPose(){
   const v=()=>new T.Vector3(),q=()=>new T.Quaternion();
   const wrist=v(),shoulder=v(),direction=v(),pole=v(),elbow=v(),upper=v(),forward=v().set(0,0,1);
@@ -697,6 +737,7 @@ export function createViewHands(scene) {
       }
       if(!diving&&diveMat){diveMat.dispose();diveMat=null;}
       if(diving&&real&&!diveMat)diveMat=suitMaterial(female,avatar?.lod==='lo',true);
+      if(diveMat){diveMat.emissive.setHex(0x22494f);diveMat.emissiveIntensity=.38;}
       if(atlasMat){
         const u=atlasMat.userData.armUniforms;
         u.armDyeOn.value=(!avatar?.footMesh&&(picked||tint))?1:0;u.armDye.value.set(picked||tint||0xffffff);
@@ -737,7 +778,9 @@ export function createViewHands(scene) {
     group.visible=true;
     const rig=battle?.rig, st=rig?.st;
     const busy=m?.kind==='ladder'||m?.kind==='boarding'||m?.kind==='mantle'||m?.kind==='gun'||m?.kind==='wheel';
-    const gun=!busy&&battle?.zone===2,blade=!busy&&battle?.zone===1;
+    const swimming=m?.kind==='swim';
+    const gun=!busy&&!swimming&&battle?.zone===2;
+    const blade=!busy&&(swimming?!!battle?.swimSword:battle?.zone===1);
     const activeGear=appearance?.gear;
     const equippedHook=activeGear?.hook;
     const hook=equippedHook&&equippedHook!=='none'?(activeGear.hookSide==='L'?0:1):-1;
@@ -749,7 +792,7 @@ export function createViewHands(scene) {
       const obj=dressed?.id===(i?'hook_r':'hook_l')?dressed.obj:null;
       const matching=obj&&(!!obj.userData.gold===(equippedHook==='hook_gold'));
       const realHook=matching?nativeViewHook(obj,i?1:-1,lastBody):null;
-      const hookNode=h.children[3];hookNode.rotation.set(0,0,0);hookNode.position.set(0,0,0);
+      const hookNode=h.children[3];hookNode.rotation.set(0,0,0);hookNode.position.set(0,0,0);hookNode.scale.setScalar(1);
       if(realHook){hookNode.geometry=realHook;hookNode.material=obj.material;}
       const onGun=gun&&(i===1||(!vr&&!m?.contacts?.[0]));
       const jogging=!vr&&!blade&&!gun&&m?.kind==='ground';
@@ -761,7 +804,7 @@ export function createViewHands(scene) {
       if(style.native){h.children[2].geometry=style.native.open;h.children[2].material=style.skinMat;}
       else if(h.children[2].geometry!==style.open){h.children[2].geometry=style.open;h.children[2].material=mat;}
       h.children[0].scale.setScalar(1);
-      const open=!hasHook&&!onGun&&(vr?!(i?vr.right:vr.left).b?.[1]:!gun&&!blade&&
+      const open=!hasHook&&!onGun&&!(blade&&i===arm)&&(vr?!(i?vr.right:vr.left).b?.[1]:!gun&&(!blade||swimming)&&
         (m?.kind==='swim'||m?.kind==='mantle'||(m?.slide>.2&&i===0)||((m?.kind==='ladder'||m?.kind==='boarding')&&!m.rungs[i].closed)));
       h.children[0].visible=!open&&!hasHook;h.children[2].visible=open;h.children[3].visible=!!realHook;
       h.children[0].rotation.set(0,onGun?0:(i?1:-1)*.044,0);
@@ -880,7 +923,12 @@ export function createViewHands(scene) {
           const resting=st?.act?0:1;
           root.position.set(gripSide*a[0]*frameWidth+lag*resting,a[1]+(bob-.21*draw-.087*wall)*resting,a[2]+.062*wall*resting);
           root.rotation.set(a[3]-(draw*.55+wall*.42)*resting,gripSide*a[4],gripSide*a[5],'YXZ');
-          if(resting&&m){
+          if(swimming){
+            root.position.x+=gripSide*.026;root.position.y-=.062;
+            root.position.z=Math.max(-.55,root.position.z);
+            if(resting)root.position.y+=.017*Math.sin(m.stroke);
+          }
+          if(resting&&m&&!swimming){
             root.position.y+=.028*m.run*Math.sin(m.stride)-.075*m.knee-.045*m.slide;
             root.rotation.z-=gripSide*.36*m.slide;root.rotation.x-=.17*m.run;
           }
@@ -911,9 +959,10 @@ export function createViewHands(scene) {
         else if(!blade&&m?.kind==='ground'){
           const side=i?1:-1,pump=m.run*side*Math.sin(m.stride-.43);
           elbow.set(side*(.323-.018*pump)*frameWidth,-.563+.026*pump,.025-.068*pump);
-        }else elbow.set((i?.345:-.345)*frameWidth,-.60,.02);
+        }else if(swimming)swimElbow(elbow,root.position,i?1:-1,frameWidth);
+        else elbow.set((i?.345:-.345)*frameWidth,-.60,.02);
         elbow.sub(root.position);
-        sleeve.scale.z=clamp(elbow.length()/holdSize,.24,1.74);
+        sleeve.scale.z=swimming?swimForearmLength(elbow.length())/holdSize:clamp(elbow.length()/holdSize,.24,1.74);
         orient.setFromUnitVectors(axis,elbow.normalize());
         sleeve.quaternion.copy(root.quaternion).invert().multiply(orient);
         root.position.applyQuaternion(camera.quaternion).add(camera.position);
@@ -935,17 +984,23 @@ export function createViewHands(scene) {
           root.rotation.set(m.kind==='wheel'?-.13:.08,-side*.12,side*(m.kind==='wheel'?.92:1.33),'YXZ');
           root.quaternion.premultiply(face);
           const hooked=hook===i;
-          if(m.kind==='wheel'&&m.rimQ&&!hooked){
-            const hand=root.children[0];
+          if(m.kind==='wheel'&&m.rimQ){
             root.quaternion.copy(m.rimQ[i]);
-            hand.geometry=root.userData.style.native?.rim||root.userData.style.rim;
-            hand.scale.setScalar(m.rimSize);
-            if(!hand.morphTargetInfluences)hand.updateMorphTargets();
-            hand.morphTargetInfluences[0]=m.rimLift[i];
-            if(root.userData.style.native){
-              hand.position.set(0,-.009,.064).multiplyScalar(m.rimSize);
-              hand.rotation.set(.10-.11*m.rimLift[i],0,0);
-            }else hand.rotation.set(-.11*m.rimLift[i],0,0);
+            if(hooked){
+              const tip=root.children[3];
+              if(tip.visible)helmHookPose(tip,m.rimSize,m.rimLift[i]);
+            }else{
+              const hand=root.children[0];
+              hand.geometry=root.userData.style.native?.rim||root.userData.style.rim;
+              hand.scale.setScalar(m.rimSize);
+              if(!hand.morphTargetInfluences)hand.updateMorphTargets();
+              hand.morphTargetInfluences[0]=m.rimLift[i];
+              if(root.userData.style.native){
+                // Clear the rim radially before opening the fingers to regrip.
+                hand.position.set(0,-.009+.075*Math.sqrt(m.rimLift[i]),.064).multiplyScalar(m.rimSize);
+                hand.rotation.set(.10-.11*m.rimLift[i],0,0);
+              }else hand.rotation.set(-.11*m.rimLift[i],0,0);
+            }
           }else root.children[0].rotation.x=.10;
           if(vr&&!hooked){root.children[0].visible=true;root.children[2].visible=false;}
           if(m.kind==='wheel'&&m.helmFrame){
@@ -973,7 +1028,7 @@ export function createViewHands(scene) {
       // Exclusive even after rim/mantle/tracked-grip overrides. An asset
       // that is not ready leaves a cuff, never a skin or substitute hand.
       root.children[0].visible=root.children[2].visible=false;
-      if(tip.visible&&!vr&&!gun&&!blade&&(m?.kind==='swim'||m?.kind==='ground')){
+      if(tip.visible&&!vr&&!gun&&(swimming||(!blade&&m?.kind==='ground'))){
         // The genuine cup and hook share a pivot. Turn the wrist slightly
         // outward on free strokes so the metal curve doesn't disappear behind
         // the cup in an eye-on-axis pose. Never turn authored station contacts.

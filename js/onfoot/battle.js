@@ -121,7 +121,7 @@ const P_MUSKET = { uR: v3(-0.12, -0.5, 0.86), fR: v3(0.25, 0.12, 0.96), uL: v3(0
 const lerpDir = (a, b, t, out) => out.copy(a).lerp(b, t).normalize();
 const ease = (t) => t * t * (3 - 2 * t);
 
-export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, canvas, touch, myId, myName, low, lootBags = null, inHouse = () => false, posed = () => false, inventory = null, crewFight = null, kd = null, isSquadMate = null, respawnOnShip = null, captureFlag = null, ships = null, patrol = null, prizeFightActive = () => false }) { // [v347] ships: { test, hit, aim } (pvp.js gunShipTest / gunShipHit / gunAimCyls) // [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
+export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, canvas, touch, myId, myName, low, lootBags = null, inHouse = () => false, posed = () => false, inventory = null, crewFight = null, kd = null, isSquadMate = null, respawnOnShip = null, captureFlag = null, ships = null, patrol = null, prizeFightActive = () => false, swimSwordAllowed = () => false, sharkInReach = () => false, slashShark = () => false }) { // [v347] ships: { test, hit, aim } (pvp.js gunShipTest / gunShipHit / gunAimCyls) // [backpack-pvp] + [v328] Harbor squad FF off + ship respawn
   const H = (lx, lz) => layout.footToHarbor(...CO.t2w(lx, lz));            // town-local -> harbor (scene) x, z
   const toTown = (x, z) => CO.w2t(...layout.harborToFoot(x, z));
   const yawW = (ly) => CO.t2wYaw(ly);
@@ -448,14 +448,14 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     }
     if (st.w <= .001) return;
     R.fig.updateWorldMatrix(true, false); R.fig.getWorldQuaternion(_rootQ); const k = st.w;
-    if (st.zone === Z_PIT && R.v4?.v7 && V7_SWORD_ON) v7Fight(R);
+    if (st.zone === Z_PIT && !st.swimBlade && R.v4?.v7 && V7_SWORD_ON) v7Fight(R);
     else if (st.zone === Z_PIT) {
       let p0 = P_READY, p1 = P_READY, t = 0;
       if (st.act && st.act.kind === 1) { const s = st.act.t / ARENA.sword.dur;
         if (s < 0.28) { p0 = P_READY; p1 = P_WIND; t = ease(s / 0.28); } else if (s < 0.62) { p0 = P_WIND; p1 = P_SLASH; t = ease((s - 0.28) / 0.34); } else if (s < 1) { p0 = P_SLASH; p1 = P_READY; t = ease((s - 0.62) / 0.38); } }
       // [Emerly sword-hand] the blade + swing are in the hand without the hook (js/onfoot/swordHand.js); the left hand mirrors the right's poses
       const hd = R.swordHand || 'R', L = hd === 'L', ax = handAxis(hd);
-      twist(B.spine, mirrorTwist((p0.sp + (p1.sp - p0.sp) * t) * k, hd), _rootQ);
+      if(!st.swimBlade)twist(B.spine, mirrorTwist((p0.sp + (p1.sp - p0.sp) * t) * k, hd), _rootQ);
       lerpDir(p0.u, p1.u, t, _dir); lerpDir(p0.f, p1.f, t, _dir2); lerpDir(p0.b, p1.b, t, _blade); if (L) { _dir.x = -_dir.x; _dir2.x = -_dir2.x; _blade.x = -_blade.x; }
       aimBone(L ? B.uL : B.uR, _dir, k, _rootQ, null, ax);
       aimBone(L ? B.fL : B.fR, _dir2, k, _rootQ, _blade, ax);
@@ -539,6 +539,22 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   const isleSafe = { _isleSafe: false, _isleSafeOut: 0, _isleSafeZone: null }; // [backpack-pvp]
   let mineR = null;
   const swordBuffer = createSwordBuffer();
+  const inWater=()=>!!(walker.w.freeSwimming||walker.w.body?.swim);
+  function swimBlade(){
+    if(!inWater()||me.stance!==Z_PIT||!swimSwordAllowed())return null;
+    const id=carriedWeapons().sword;
+    return SWORD_IDS.includes(id)?id:null;
+  }
+  let swimSeq=0;
+  function swingAtShark(){
+    const id=swimBlade();
+    if(!id||!mineR||me.cool>0||me.down>0||ADM.frozen||anyModalOpen?.()||!sharkInReach())return false;
+    cancelAttack();
+    me.cool=ARENA.sword.dur;
+    mineR.st.act={kind:1,t:0,hit:false,swimId:id,seq:++swimSeq};
+    sfx?.equip?.();
+    return true;
+  }
   function cancelAttack() {
     swordBuffer.clear();
     if (mineR) mineR.st.act = null;
@@ -573,7 +589,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const hauling = !!walker.w.carryK;
     const pd = padActive();
     const lv = me.stance === Z_RANGE ? myLv() : 0; // [musket-levels] the drawn musket's level, in its rarity colour
-    const sig = show ? `${me.stance}|${me.arena}|${me.down > 0}|${safeLock ? 1 : 0}|${hauling ? 1 : 0}|${pd ? padGlyph('X') : weaponKeyLabel()}|${lv}` : '';
+    const sig = show ? `${me.stance}|${me.arena}|${me.down > 0}|${safeLock ? 1 : 0}|${hauling ? 1 : 0}|${inWater() ? 1 : 0}|${pd ? padGlyph('X') : weaponKeyLabel()}|${lv}` : '';
     if (sig === stanceSig) return; stanceSig = sig;
     stanceBar.classList.toggle('on', !!show); if (!show) return;
     stanceBar.classList.toggle('safe-locked', safeLock);
@@ -582,6 +598,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     const tab = stanceBar.querySelector('.bt-tab');
     if (tab) tab.textContent = hauling ? 'HAUL' : pd ? padGlyph('X') : weaponKeyLabel(); stanceBar.title = `${pd ? padGlyph('X') : weaponKeyLabel()} · cycle Unarmed → Musket → Sword`; // [v340] keybind label // [t1734u] □ / X while a pad is in use
     if(hauling) stanceBar.title='Hands full — deliver or drop the crate to use weapons';
+    if(inWater()&&!hauling){if(tab)tab.textContent=pd?'◀':'2';stanceBar.title='2 / D-pad Left: draw equipped swim sword';}
     stanceBar.disabled = me.down > 0 || hauling;
   }
   // Equip rules only. The existing outgoing/incoming hit validators still own
@@ -601,7 +618,8 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
   function setStance(s, auto = false) {
     if (!STANCES_ON) return false; s = s | 0; if (s < 0 || s > 2 || me.down > 0) return false;
     if (s && walker.w.carryK) { if (!auto) say('📦 YOUR HANDS ARE FULL',1100); return false; }
-    if (s && (inHouse?.() || posed?.() || walker.w.freeSwimming || climbingRide(walker.w))) return false; // [bed-desk] no drawing a weapon in bed / at the desk
+    if (s && (inHouse?.() || posed?.() || climbingRide(walker.w))) return false;
+    if (s && inWater() && (s !== Z_PIT || !swimSwordAllowed() || !SWORD_IDS.includes(carriedWeapons().sword))) return false; // [bed-desk] no drawing a weapon in bed / at the desk
     if (s === Z_RANGE && swordOnlyArena(walker.w)) { if (!auto) say(duelLabel(walker.w.x, walker.w.z) + '<small>swords only here</small>', 1200); s = 1; }
     // [t1729u] Safe Zone: weapons stay holstered (arena pads exempt)
     if (s !== 0 && isleSafe._isleSafe && !me.arena) {
@@ -613,10 +631,14 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     cancelAttack();
     me.stance = s; if (s) { me.drawn = s; readSword(); sfx?.equip?.(); }
     stanceSig = ''; hudSig = '';
+    if(!auto&&s===Z_PIT&&inWater()){
+      say('⚔️ SWIM SWORD<small>'+ (touch?'Tap SLASH SHARK':padActive()?padGlyph('RT')+' = slash shark':'F / CLICK = slash shark') + ' when close</small>',1300);
+      return true;
+    }
     if (!auto) say(s ? `${STANCE_LABEL[s]} DRAWN${s === Z_RANGE && myLv() ? ` <b style="color:${RARITY_COLOR[muskTierOf(myLv())]}">· LV ${myLv()} ${muskTierOf(myLv()).toUpperCase()}</b>` : ''}<small>${touch ? (s === 1 ? 'tap SWING' : 'tap FIRE') : (s === 1 ? 'R / CLICK = SWING' : 'R / CLICK = FIRE')} · ${keyName(binds('weapon')[0] || 'KeyQ')} = switch · X = holster</small>` : `🤚 UNARMED<small>weapons holstered · ${keyName(binds('weapon')[0] || 'KeyQ')} = Musket</small>`, 1100);
     return true;
   }
-  function cycleStance() { return setStance(nextStance(me.stance)); }
+  function cycleStance() { return setStance(inWater() ? (me.stance===Z_PIT?0:Z_PIT) : nextStance(me.stance)); }
   // keys 1 / 2 / 3 + X + Tab (bubble phase: the emote wheel's capture handler owns 1..8 while it is open)
   addEventListener('keydown', (e) => {
     if (!STANCES_ON || !me.onFoot || !walker.active || e.repeat) return;
@@ -655,12 +677,13 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     atk.textContent = z === Z_PIT ? 'SWING' : reload ? '…' : 'FIRE'; atk.disabled = me.down > 0 || reload; }
   // desktop: R (unbound everywhere; F = fullscreen) or a left click (not a drag) attacks while you are in an area
   addEventListener('keydown', (e) => { if (!me.zone || document.querySelector('#sq-hall.on,#sq-note.open') || (e.code !== 'KeyR' && e.code !== 'KeyG') || e.repeat || e.target?.tagName === 'INPUT' || !walker.active) return; if (e.code === 'KeyG') setTeam(); else attack(); e.stopImmediatePropagation(); e.preventDefault(); }, true);
-  let pd = null; canvas?.addEventListener('pointerdown', (e) => { if (me.zone && !tps?.on && e.button === 0 && e.pointerType === 'mouse') pd = { x: e.clientX, y: e.clientY, t: performance.now() }; });
-  addEventListener('pointerup', (e) => { if (!pd || e.pointerType !== 'mouse') return; const d = pd; pd = null; if (me.zone && walker.active && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6 && performance.now() - d.t < 300) attack(); });
+  let pd = null; canvas?.addEventListener('pointerdown', (e) => { if ((me.zone || swimBlade()) && !tps?.on && e.button === 0 && e.pointerType === 'mouse') pd = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  addEventListener('pointerup', (e) => { if (!pd || e.pointerType !== 'mouse') return; const d = pd; pd = null; if ((me.zone || swimBlade()) && walker.active && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6 && performance.now() - d.t < 300) attack(); });
 
   // ---------- attacking ----------
   const fwd = (yaw, out) => out.set(Math.sin(yaw), 0, Math.cos(yaw));
   function attack() {
+    if(inWater())return swingAtShark();
     if (walker.w.carryK) { say('📦 YOUR HANDS ARE FULL',1100); return false; }
     if (ADM.frozen) return false; // [admin-menu] frozen by the owner (server-checked)
     if (!me.zone || me.down > 0 || !walker.active || inHouse?.()) return false;
@@ -982,7 +1005,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     if (me.down > 0) { me.down -= dt; if (me.downAt) { W.x = me.downAt[0]; W.z = me.downAt[1]; W.speed = 0; pirate.object.position.x = W.x; pirate.object.position.z = W.z; } if (me.down <= 0) respawn(); }
     me.guard = Math.max(0, me.guard - dt); me.cool = Math.max(0, me.cool - dt);
     if (STANCES_ON) { // [backpack-pvp] t1710u stances: arena = where you stand (pit / range), me.zone = what you hold
-      me.onFoot = true; if (me.stance && (W.carryK || inHouse?.() || posed?.() || climbingRide(W) || W.freeSwimming)) setStance(0, true); // [bed-desk] holster when you lie down / sit
+      me.onFoot = true; if (me.stance && (W.carryK || inHouse?.() || posed?.() || climbingRide(W) || (inWater()&&!swimBlade()))) setStance(0, true); // [bed-desk] holster when you lie down / sit
       const ar = me.down > 0 ? me.arena : zoneAt(W.x, W.z);
       if (ar !== me.arena) {
         me.arena = ar;
@@ -998,20 +1021,30 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
       if ((storyAt(W.x, W.z) && me.stance !== Z_PIT) || (me.stance === Z_RANGE && swordOnlyArena(W))) setStance(Z_PIT, true);
       // [t1729u] auto-holster to Unarmed inside Island Safe Zone (arena pads exempt)
       if (isleSafe._isleSafe && !me.arena && me.stance !== 0) setStance(0, true);
-      const held = W.carryK ? 0 : me.down > 0 ? me.zone : me.stance;
+      const held = W.carryK||inWater() ? 0 : me.down > 0 ? me.zone : me.stance;
       if (held !== me.zone) { cancelAttack(); me.zone = held; me.cool = 0; if (held !== Z_RANGE) tps?.off(); }
       footRegen(dt); // [t1724u] the ship rule: 20 s without a hit -> +5% every 4 s
       drawStance(walker.active && !inHouse?.());
     } else {
-    const z = W.carryK ? 0 : me.down > 0 ? me.zone : zoneAt(W.x, W.z);
+    const z = W.carryK||inWater() ? 0 : me.down > 0 ? me.zone : zoneAt(W.x, W.z);
     if (z !== me.zone) { if (z) { readSword(); me.lastZone = z; if (!me.zone) say(z === Z_PIT ? duelLabel(W.x, W.z) + '<small>' + (touch ? 'tap SWING' : 'R or click to swing') + ' · no rewards, just glory</small>' : rangeLabel + '<small>' + (tps ? (touch ? 'drag the right side to aim · hold AIM for sights · tap FIRE' : 'click where you want to shoot · hold RIGHT to zoom') : touch ? 'aim with the camera, tap FIRE' : 'aim with the camera · R or click to fire') + '</small>', 2200); } else leave(); cancelAttack(); me.zone = z; me.cool = 0; }
     }
-    // my rig
-    const st = mineR.st; st.reloadTime = Math.max(0,(st.reloadTime || 0)-dt); st.zone = me.zone; st.w += ((me.zone ? 1 : 0) - st.w) * Math.min(1, dt * 8); st.recoil = Math.max(0, st.recoil - dt * 5);
+    // Draw the equipped swim blade for the local rig only. me.zone and
+    // all network/PvP action fields remain unarmed throughout the swim.
+    const swimId=swimBlade(), localZone=swimId?Z_PIT:me.zone;
+    const st = mineR.st; st.swimBlade=!!swimId; st.reloadTime = Math.max(0,(st.reloadTime || 0)-dt); st.zone = localZone; st.w += ((localZone ? 1 : 0) - st.w) * Math.min(1, dt * 8); st.recoil = Math.max(0, st.recoil - dt * 5);
     if (me.hp < (st.hp0 ?? me.hp)) st.flinch = 1; st.hp0 = me.hp; st.flinch = Math.max(0, (st.flinch || 0) - dt * 4);   // [v7 sword fight] hit taken: a short lean back (pose only)
     if ((st.act || me.fireAt >= 0 || swordBuffer.pending) &&
-        (ADM.frozen || W.carryK || me.down > 0 || !walker.active || W.freeSwimming || climbingRide(W) || posed?.() || inHouse?.())) cancelAttack();
-    if (st.act) { const a = st.act; a.t += dt; if (!a.hit && a.t >= ARENA.sword.hitAt) { a.hit = true; swordHit(a.story); } if (a.t >= ARENA.sword.dur) st.act = null; }
+        (ADM.frozen || W.carryK || me.down > 0 || !walker.active || (st.act?.swimId ? st.act.swimId!==swimId||anyModalOpen?.() : inWater()) || climbingRide(W) || posed?.() || inHouse?.())) cancelAttack();
+    if (st.act) {
+      const a=st.act;a.t+=dt;
+      if(!a.hit&&a.t>=ARENA.sword.hitAt){
+        a.hit=true;
+        if(a.swimId){if(swimId===a.swimId)slashShark();}
+        else swordHit(a.story);
+      }
+      if(a.t>=ARENA.sword.dur)st.act=null;
+    }
     if (me.fireAt >= 0) { me.fireAt -= dt; if (me.fireAt < 0) shoot(mineR, W.x, W.z, W.yaw, true); }
     // Start at t=0 *after* advancing this frame. Presses cannot advance
     // the new swing by dt, stack hits, or bypass the normal attack checks.
@@ -1025,7 +1058,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     else { const zp = zipState(mineR); if (zp) zp.free = null; }
     tps?.tick(dt, me.zone === Z_RANGE); // [Timothy tps] over-the-shoulder camera while you hold a musket (also on zipline)
     if (me.zone === Z_RANGE && !st.act && !tps?.on && !onZip) { let dy = W.camYaw - W.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (W.speed < 0.3) W.yaw += dy * Math.min(1, dt * 6); }   // standing at the range you face where you aim
-    dress(mineR, me.zone, swordId, musketId, me.team); knock(mineR, me.down > 0 ? Math.min(1, (ARENA.downS - me.down) * 4) : 0);
+    dress(mineR, localZone, swimId||swordId, musketId, swimId?0:me.team); knock(mineR, me.down > 0 ? Math.min(1, (ARENA.downS - me.down) * 4) : 0);
     if (me.guard > 0 && mineR.fig) mineR.fig.visible = Math.floor(t * 12) % 2 === 0; else if (mineR.fig) mineR.fig.visible = true;
     if (st.act) glimmers.swing(mineR, st.act, ARENA.sword.dur, camera.position, bladeTip);
     // peers
@@ -1073,5 +1106,5 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     dress(R, zone, zone === Z_PIT ? id : SWORD_DEFAULT, zone === Z_RANGE ? id : MUSKET_DEFAULT); return R; }
   return { hpState: () => ({ hp: me.hp, maxHp: ARENA.hp, repairing: !!me.repairing, onFoot: !!me.onFoot, down: me.down > 0 }), // [t1724u] main.js drives the captain-card #player-hp from this on foot
     swordTiming: ARENA.sword,
-    muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, tick, onPeer, netState, clear, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, takeDrowningHit, takeSharkHit, takePatrolHit, patrolShotFx, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
+    muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, tick, onPeer, netState, clear, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, get swimSword() { return !!swimBlade(); }, swingAtShark, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, takeDrowningHit, takeSharkHit, takePatrolHit, patrolShotFx, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
 }

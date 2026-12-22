@@ -195,11 +195,11 @@ test('swim strokes respond to speed, depth changes and surface recovery',()=>{
   tick(0);const base=motion.stroke;w.speed=7;
   for(let j=0;j<40;j++)tick(0);
   assert.ok(motion.stroke>base*90);
-  swimPose(h,0,motion);const l=h.position.z;swimPose(h,1,motion);assert.ok(Math.abs(l-h.position.z)>.13);
+  swimPose(h,0,motion);const l=h.position.z;swimPose(h,1,motion);assert.ok(Math.abs(l-h.position.z)>.08);
   w.freeSwimming=true;
   for(let j=0;j<40;j++)tick(-2.4);
   assert.ok(motion.vertical<-.9);swimPose(h,0,motion);const underwater=h.position.z;
-  swimPose(h,1,motion);near(h.position.z,underwater);
+  swimPose(h,1,motion);assert.ok(Math.abs(h.position.z-underwater)<.075);assert.ok(h.position.x>.12);
   for(let j=0;j<40;j++)tick(2.4);
   assert.ok(motion.vertical>.9);
 });
@@ -504,4 +504,25 @@ test('PC ADS view offsets survive a zero-length orbit boom and clear exactly on 
   view.restore();
   cut=1;for(let i=0;i<44;i++)frame();
   view.beforeDraw();assert.equal(d.pirate.object.visible,true);view.restore();
+});
+
+test('surface-swim view clears the drawn sea after pose, but preserves diving, jumps and dry cameras',()=>{
+  const {ctx,d,key}=setup(), {camera}=ctx, w=d.walker.w, view=createPlayerView(ctx);
+  const outside=camera.position.clone();
+  let sea=true, calls=0;
+  d.isSurfaceSeaSwim=()=>sea;
+  ctx.drawnSeaSurface=()=>{calls++;return 1.1;};
+  w.body.swim=true;w.body.surf=.1;w.y=-1;
+  key('KeyJ');view.begin(.016);view.apply();
+  near(camera.position.y,1.35);near(w.body.surf,.1);near(w.y,-1);
+  view.restore();assert.ok(camera.position.equals(outside));
+  assert.equal(calls,1);
+  w.freeSwimming=true;view.begin(.016);view.apply();
+  assert.ok(camera.position.y<.4);assert.equal(calls,1);view.restore();
+  w.freeSwimming=false;w.body.hop=true;view.begin(.016);view.apply();
+  assert.ok(camera.position.y<1);assert.equal(calls,1);view.restore();
+  w.body.hop=false;sea=false;view.begin(.016);view.apply();
+  assert.ok(camera.position.y<1);assert.equal(calls,1);view.restore();
+  sea=true;key('KeyJ');view.begin(.016);view.apply();
+  assert.ok(camera.position.equals(outside));assert.equal(calls,1);
 });
