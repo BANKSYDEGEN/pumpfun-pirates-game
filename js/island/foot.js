@@ -38,6 +38,7 @@ import { buildHarborPaving } from './harborPaving.js';
 import * as TavernSite from '../tavern/parcel.js';
 import * as PV from './plazaTown.js'; // [Timothy] ?plaza=2 harbor town blockout (off by default)
 import { FORT_BATTERY, fortRidgeRock } from './areas/fort.js';
+export { FORT_GALLERY_COVER } from './areas/fort.js';
 import { ropeApronContact, ropeLandingGround } from './areas/ropeBridge.js';
 import { TRADE_ROW_ON } from './tradeConfig.js';
 import { createTradeRow } from './tradeRow.js';

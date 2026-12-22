@@ -88,6 +88,14 @@ export function fortCameraFraction(x,y,z, bx,by,bz) {
 export const FORT_WALKIN = true;
 export const FORT = { x: -408, z: -44, y: 36, half: 13, wall: 1.6, wallTop: 42, gateHW: 2.0, keep: { x: -404.6, z: -44, half: 5, wall: 0.8, h: 9, doorHW: 1.65 } }; // [fort-upper] keep nudged west so east wall-walk clears SE turret
 const F = FORT, X0 = F.x - F.half, X1 = F.x + F.half, Z0 = F.z - F.half, Z1 = F.z + F.half, WT = F.wallTop;
+// The upper gallery's three interior decks are the lower hall's ceiling.
+// Keep the exterior walkways and the grand stair's open lightwell exposed.
+export const FORT_GALLERY_COVER=Object.freeze({
+  x0:galleryFloor[0][1]+.02,x1:galleryFloor[2][2]-.02,
+  z0:galleryFloor[0][3]+.02,z1:galleryFloor[1][4]-.02,
+  wellX:galleryFloor[2][1]+.012,wellZ0:galleryFloor[0][4]-.012,wellZ1:galleryFloor[1][3]+.012,
+  y0:F.y-.12,ceil:U.y-.31,
+});
 // Begin the uphill flight at the end of hillRound.CASTLE. The old 0.4 m
 // overlap put a raised tread across the side entrance from the Coliseum.
 const LEG1 = { x: -434, z0: COLISEUM_ON ? -63.6 : -72, z1: -46.5, hw: 2.0, y1: 31 }, LAND = { x: -434, z: -44, hw: 2.5 }, LEG2 = { z: -44, x0: -431.5, x1: X0 + 2.5, hw: F.gateHW }; // runs on through the gate arch onto the yard (covers the cut edge)

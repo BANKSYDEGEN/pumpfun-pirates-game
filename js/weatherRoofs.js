@@ -8,7 +8,8 @@ export const ROOF_LIMIT=4;
 export function makeCaveWeatherUniforms(){
   return {uCaveEnabled:{value:0},uCaveMap:{value:null},uCaveUV:{value:new Matrix3()},uCaveBaseY:{value:0},
     uGrottoEnabled:{value:0},uGrottoRoof:{value:new Vector4()},uGrottoBounds:{value:new Vector4()},
-    uGillyEnabled:{value:0},uGillyRoof:{value:new Vector4()},uGillyBounds:{value:new Vector4()}};
+    uGillyEnabled:{value:0},uGillyRoof:{value:new Vector4()},uGillyBounds:{value:new Vector4()},
+    uFortRoof:{value:new Vector4()},uFortBounds:{value:new Vector4()},uFortWell:{value:new Vector4()},uFortTop:{value:0}};
 }
 // Interior volume inset from the actual lagoonArt vault's side walls,
 // back wall and scalloped mouth. Its top is inside the solid crown,
@@ -44,6 +45,18 @@ export function createCaveWeather(FM,worldToFoot){
     uniforms.uGrottoRoof.value.set(x,z,ux,uz);uniforms.uGrottoBounds.value.set(hw,hd,y0,ceil);
     uniforms.uGrottoEnabled.value=1;
   }
+  const gallery=FM?.FORT_GALLERY_COVER;
+  if(gallery){
+    const {x0,x1,z0,z1,wellX,wellZ0,wellZ1,y0,ceil}=gallery;
+    const x=(x0+x1)*.5,z=(z0+z1)*.5;
+    const vol=footWeatherVolume({x,z,hw:(x1-x0)*.5,hd:(z1-z0)*.5,y0,ceil},worldToFoot);
+    if(vol){
+      uniforms.uFortRoof.value.set(vol.x,vol.z,vol.ux,vol.uz);
+      uniforms.uFortBounds.value.set(x0-x,x1-x,z0-z,z1-z);
+      uniforms.uFortWell.value.set(wellX-x,wellZ0-z,wellZ1-z,y0);
+      uniforms.uFortTop.value=ceil;
+    }
+  }
   if(!FM?.SKULL||!FM.skullWeatherRange||!worldToFoot)return uniforms;
   const {x,y,z}=FM.SKULL,x0=-27,z0=-45,sx=38,sz=51,w=128,h=170;
   const bytes=new Uint8Array(w*h*4),enc=v=>Math.max(0,Math.min(65535,Math.round((v+16)*65535/32)));
@@ -72,6 +85,16 @@ uniform int uGrottoEnabled;
 uniform vec4 uGrottoRoof,uGrottoBounds;
 uniform int uGillyEnabled;
 uniform vec4 uGillyRoof,uGillyBounds;
+uniform vec4 uFortRoof,uFortBounds,uFortWell;
+uniform float uFortTop;
+bool insideFortGalleryWeather(vec3 p){
+  if(p.y<uFortWell.w||p.y>=uFortTop)return false;
+  vec2 d=p.xz-uFortRoof.xy;
+  if(any(greaterThan(abs(d),vec2(8.0))))return false;
+  vec2 q=vec2(dot(d,uFortRoof.zw),dot(d,vec2(-uFortRoof.w,uFortRoof.z)));
+  return all(greaterThan(q,uFortBounds.xz))&&all(lessThan(q,uFortBounds.yw))
+     && !(q.x<uFortWell.x && q.y>uFortWell.y && q.y<uFortWell.z);
+}
 bool insideStaticWeatherBox(vec3 p,vec4 r,vec4 b){
   if(p.y<b.z||p.y>b.w)return false;
   vec2 q=p.xz-r.xy;
@@ -83,7 +106,7 @@ bool insideGrottoWeather(vec3 p){
 }
 float caveUnpack(vec2 v){return dot(floor(v*255.0+.5),vec2(256.0,1.0))*32.0/65535.0-16.0;}
 bool insideCaveWeather(vec3 p){
-  if(insideGrottoWeather(p))return true;
+  if(insideGrottoWeather(p)||insideFortGalleryWeather(p))return true;
   if(uGillyEnabled!=0&&insideStaticWeatherBox(p,uGillyRoof,uGillyBounds))return true;
   if(uCaveEnabled==0)return false;
   // The packed map encodes heights only in [-16,+16] about the cave.
@@ -142,8 +165,8 @@ export function writeRoofs(uniforms,selection){
  const n=selection?.len||0;
  uniforms.uRoofCount.value=n;
  const cave=selection?.caveWeather;
- for(const k of ['uCaveEnabled','uCaveMap','uCaveUV','uCaveBaseY','uGrottoEnabled','uGrottoRoof','uGrottoBounds','uGillyEnabled','uGillyRoof','uGillyBounds'])
-   if(uniforms[k]){if(cave?.[k])uniforms[k].value=cave[k].value;else if(k==='uCaveEnabled'||k==='uGrottoEnabled'||k==='uGillyEnabled')uniforms[k].value=0;}
+ for(const k of ['uCaveEnabled','uCaveMap','uCaveUV','uCaveBaseY','uGrottoEnabled','uGrottoRoof','uGrottoBounds','uGillyEnabled','uGillyRoof','uGillyBounds','uFortRoof','uFortBounds','uFortWell','uFortTop'])
+   if(uniforms[k]){if(cave?.[k])uniforms[k].value=cave[k].value;else if(k==='uCaveEnabled'||k==='uGrottoEnabled'||k==='uGillyEnabled'||k==='uFortTop')uniforms[k].value=0;}
  for(let i=0;i<n;i++){
   const r=selection.rooms[i];uniforms.uRoofFrame.value[i].set(r.x,r.z,r.ux,r.uz);
   uniforms.uRoofBound.value[i].set(r.hw,r.hd,r.y0,r.ceil);
