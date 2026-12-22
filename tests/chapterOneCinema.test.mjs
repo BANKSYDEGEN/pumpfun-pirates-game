@@ -18,9 +18,9 @@ globalThis.requestAnimationFrame=fn=>{frame=fn;return 1};globalThis.cancelAnimat
 globalThis.document={querySelector:()=>element('div'),createElement:element,body:element('body')}
 const all=movieParts(0,REEL_FRAMES.at(-1))
 assert.equal(all.length,5)
-assert.equal(all.reduce((n,p)=>n+Math.round(p.duration*24),0),2894)
+assert.equal(all.reduce((n,p)=>n+Math.round(p.duration*24),0),3242)
 assert.ok(Object.values(cuts).every(c=>movieParts(...c).length===1))
-for(const bounds of [[0,cuts.deliveryB[1]],[cuts.berthB[0],cuts.shipA[1]]])assert.equal(movieParts(...bounds).length,1)
+for(const bounds of [[0,cuts.deliveryB[1]],[cuts.berthB[0],cuts.shipA[1]],[cuts.bladeB[0],cuts.runB[1]]])assert.equal(movieParts(...bounds).length,1)
 installTheater(()=>!active)
 assert.ok(videos.every(v=>!v.src&&v.preload==='none'))
 const click=name=>buttons.find(x=>x.textContent===name).onclick()

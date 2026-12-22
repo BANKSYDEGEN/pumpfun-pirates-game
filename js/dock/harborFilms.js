@@ -11,7 +11,7 @@ export function sceneFor(before,after,id){
   return index<0?null:beacons[index].key+'B'
  }
  if(after.at===before.at)return null
- return ({shirt:'shirtB',wages:'wagesB',brew:'brewB',delivery:'deliveryB',cave:'runB',brief:'bossA',boss:'bossB',
+ return ({shirt:'shirtB',wages:'wagesB',brew:'brewB',delivery:'deliveryB',blade:'bladeB',pit:'pitB',run:'runA',cave:'runB',brief:'bossA',boss:'bossB',
  map:'gillA',bell:'gillB',signal:'wickB',report:'lampsB',seal:'berthB',echo:'caveB',lookout:'shipA',splice:'shipB',
  steps:'cookA',supper:'cookB',stage:'musicA',reverse:'hillB',dispatch:'mealA',ribbon:'mealB'})[id]||null
 }

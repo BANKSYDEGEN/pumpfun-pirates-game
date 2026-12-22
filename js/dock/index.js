@@ -829,9 +829,9 @@ export async function createDock(ctx) {
             docked:docking.mode==='docked'&&!!docking.berth,protectedShip:!!P()&&(atEastMooring(P())||zone.inside(P().x,P().z)),
             quiet:insideSafeZoneH(walker.w.x,walker.w.z)&&game.t-combatT>6,
             offLimits:!!(ctf?.mine?.()||ladders?.climbing||zip?.riding||restPosed()||walker.w.body?.swim||walker.w.wade>.15||
-              ADM.noclip||ADM.frozen||seaPend||canoe?.mode==='canoe'||tavern?.modal||casinoUi?.isOpen||squadHall?.isOpen||squadHall?.noteOpen)}),
+              ADM.noclip||ADM.frozen||seaPend||mm?.voyageBusy?.()||canoe?.mode==='canoe'||tavern?.modal||casinoUi?.isOpen||squadHall?.isOpen||squadHall?.noteOpen)}),
           anchors:{scene,low:LOW},foot:()=>onFoot&&!deckWalk&&!shipHull?.inHull&&!houses?.inHouse,hero:P,gear:getLocalGear,
-          crate:()=>mm?.crateTarget?.(),
+          crate:()=>mm?.crateTarget?.(),activity:()=>mm?.voyageActivity?.()||{},
           scope:()=>{const w=walletSession()?.wallet,a=accountInfo();return w?'wallet:'+w:a?.name?'account:'+a.name.toLowerCase():'device';},
           blocked:()=>anyModalOpen()||sideStory?.cardOpen||imap.isOpen||skinPick.isOpen||treasure.isOpen||islandPirates?.open||battle.me.down>0||
             document.documentElement.classList.contains('hud-hide')||document.documentElement.classList.contains('mg-on')});
@@ -1042,7 +1042,7 @@ export async function createDock(ctx) {
     saveGold: () => { try { ctx.pvp?.()?.save?.({ now: true, force: true }); } catch {} },
     inventory: () => inventory, pvp: () => ctx.pvp(), low: LOW, game, ocean, islands, openWardrobe: (from) => openWardrobe(from), // [t408u]
   }); } catch (e) { console.warn('[storage-houses]', e); } // [Emerly storage-houses]
-  const mmReady=import('../island/moneyMakers/index.js').then(m => m.createMoneyMakers({ scene, world, layout, walker, pirate, battle, houses, fnet, game, touch, camera, low: LOW, pvp: () => ctx.pvp(), sfx: ctx.sfx, updateHud: () => ctx.updateHud?.(), toast: (m2, ms, cue) => toast(m2, ms, cue), inventory: () => inventory, insideSafe: (x, z) => insideSafeZoneH(x, z), onFoot: () => on && onFoot, oxygen:scubaSnapshot })).then(x => { mm = x || null; try { api.mm = mm; } catch {} }).catch(e => console.warn('[money-makers]', e)); // [v349 money-makers] BANKSY t204u: bounties, coliseum, crates, diving / pots / mining, cottage rum
+  const mmReady=import('../island/moneyMakers/index.js').then(m => m.createMoneyMakers({ voyageLeg:()=>story?.leg?.(), scene, world, layout, walker, pirate, battle, houses, fnet, game, touch, camera, low: LOW, pvp: () => ctx.pvp(), sfx: ctx.sfx, updateHud: () => ctx.updateHud?.(), toast: (m2, ms, cue) => toast(m2, ms, cue), inventory: () => inventory, insideSafe: (x, z) => insideSafeZoneH(x, z), onFoot: () => on && onFoot, oxygen:scubaSnapshot })).then(x => { mm = x || null; try { api.mm = mm; } catch {} }).catch(e => console.warn('[money-makers]', e)); // [v349 money-makers] BANKSY t204u: bounties, coliseum, crates, diving / pots / mining, cottage rum
   let shipHull = null; try {
     shipHull = createShipHull({
       scene, world, walker, pirate, crewF, petF, fnet, camera, renderer, game,

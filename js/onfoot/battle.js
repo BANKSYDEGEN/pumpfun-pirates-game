@@ -1148,5 +1148,7 @@ export function createBattle({ scene, world, layout, walker, fnet, sfx, camera, 
     dress(R, zone, zone === Z_PIT ? id : SWORD_DEFAULT, zone === Z_RANGE ? id : MUSKET_DEFAULT); return R; }
   return { hpState: () => ({ hp: me.hp, maxHp: ARENA.hp, repairing: !!me.repairing, onFoot: !!me.onFoot, down: me.down > 0 }), // [t1724u] main.js drives the captain-card #player-hp from this on foot
     swordTiming: ARENA.sword,
+    voyageLine:()=>{const {lanes,line,y}=BA.RANGE;const [x,z]=H(...BA.rangeTown(lanes[Math.floor(lanes.length/2)],line+.65));return {x,z,y};},
+    voyageLoadout:slot=>slot==='blade'?SWORD_IDS.includes(swordId):slot==='gun'&&MUSKET_IDS.includes(musketId),
     muzzleAt: () => mineR ? muzzleWorld(mineR, new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) : null, root, store, shops, setShopDoor, storeDoors, targets, dummies, attack, tick, onPeer, netState, clear, followerStance, me, fastHz, keepOut, setTeam, peers: peerR, get zone() { return me.zone; }, get swimSword() { return !!swimBlade(); }, swingAtShark, setStance, cycleStance, get stance() { return me.stance; }, get arena() { return me.arena; }, harborRespawn, openHitOk, takeHit, takeDrowningHit, takeSharkHit, takePatrolHit, patrolShotFx, respawn, get rig() { return mineR; }, swordId: () => swordId, musketId: () => musketId, preview, tps, padHud: () => { hudSig = ''; stanceSig = ''; drawHud(); drawStance(stanceBar.classList.contains('on')); }, isleSafe, graceLeft: (now) => graceLeft(isleSafe, now, SAFE_GRACE_S) };
 }

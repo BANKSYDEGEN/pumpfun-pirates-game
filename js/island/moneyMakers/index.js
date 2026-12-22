@@ -342,7 +342,7 @@ export function createMoneyMakers(ctx) {
     const voyage=captureVoyage(); const run = horde.run, r = await api.call('isl_horde', { run, wave: n });
     if (r?.ok) {
       const g = r.delta | 0; horde.paid += g;
-      if (fought && !r.practice && !r.retry && n>=1) voyage('wave');
+      if (fought && !r.practice && !r.retry && n>=1 && g>0) voyage('wave');
       // Keep old payout untouched; only a fresh server receipt after the actual enemies fell earns local XP.
       const xp = fought && !r.practice && !r.retry && g > 0 ? deviceXp.completeHordeWave(run, n) : 0;
       say(`💀 WAVE ${n} CLEARED · +${gfmt(g)}${xp ? ` · +${xp} device XP` : ''}${n === 5 ? '<small>🏆 HORDE CHAMPION!</small>' : `<small>wave ${n + 1} in 12s</small>`}`, 2600);
@@ -386,7 +386,7 @@ export function createMoneyMakers(ctx) {
     const w = W(), site = SITES.buyers[to];
     if (!walkerOn() || houses?.inHouse || battle?.me?.down > 0 || Math.hypot(w.x-site.x,w.z-site.z)>C.CRATE.deliverR || Math.abs(w.y-(site.y ?? G(site.x,site.z)))>=2.5) { say('RETURN TO THE HARBOR FENCE COUNTER'); return; }
     const tier = carry.tier === 'cutthroat' && carry.pvpM < C.CRATE.tiers.cutthroat.pvpMeters ? 'standard' : carry.tier; const run = carry.run; stopCarry();
-    const voyage=captureVoyage(); const r = await api.call('isl_crate', { tier, run }); if (r?.ok) { if (!r.practice && !r.retry) { voyage('haul'); } api.st.crates = (api.st.crates | 0) + (r.retry ? 0 : (r.practice ? 0 : 1)); api.save(); api.onKill('salvage'); say(`📦 DELIVERED · +${gfmt(r.delta || C.crateGold(tier))}`, 2400); } else say(why(r)); }
+    const voyage=captureVoyage(); const r = await api.call('isl_crate', { tier, run }); if (r?.ok) { if (!r.practice && !r.retry && Number(r.delta)>0) { voyage('haul'); } api.st.crates = (api.st.crates | 0) + (r.retry ? 0 : (r.practice ? 0 : 1)); api.save(); api.onKill('salvage'); say(`📦 DELIVERED · +${gfmt(r.delta || C.crateGold(tier))}`, 2400); } else say(why(r)); }
   function tickCrate(dt) { if (!carry) return; const w = W(); const d = Math.hypot(w.x - carry.lx, w.z - carry.lz); if (d < 30 && !ctx.insideSafe?.(w.x, w.z)) carry.pvpM += d; carry.lx = w.x; carry.lz = w.z;
     if (w.ride || w.swim || w.body?.swim) { if (w.body?.swim) { dropCrate('water'); say('📦 THE CRATE SANK TO THE SHALLOWS<small>wade back and grab it</small>'); } } }
   // the crate others see: in your hands (1) or dropped (2) — netState mc: [state, x, z, tier 0/1, run]
@@ -471,6 +471,8 @@ export function createMoneyMakers(ctx) {
     const w = W();
     return C.atRumWorks(works, w, walkerOn(), !!houses?.inHouse, battle?.me?.down > 0, G);
   };
+  function voyageRum(){return ['brew','delivery'].includes(ctx.voyageLeg?.());}
+  function rumDestination(){return voyageRum()?'the rear bar at the Gilded Kraken':'Harbor Rum Imports on Hill Street';}
   function visitWorks() {
     if (!atWorks()) return;
     const first = orders()[0];
@@ -483,7 +485,7 @@ export function createMoneyMakers(ctx) {
         <small>Once you own a cottage, bring its ingredients here to brew and bottle your batch.</small></div></div>
         <div class="mm-row"><div class="tx"><strong>Choose a recipe</strong>
         <small>Buy mash for ${gfmt(C.STILL.mashGold)} or bring ${C.STILL.need.island_cane} cane and ${C.STILL.need.island_spices} spice from your garden for Reserve.</small></div></div>
-        <div class="mm-note">After ${C.fmtClock(C.STILL.brewS)}, bottle your rum and take it to Harbor Rum Imports on Hill Street.</div></section>`,
+        <div class="mm-note">After ${C.fmtClock(C.STILL.brewS)}, bottle your rum and take it to ${rumDestination()}.</div></section>`,
     });
   }
   function stillView(cid) {
@@ -521,7 +523,7 @@ export function createMoneyMakers(ctx) {
         } else {
           h += `<div class="mm-row"><div class="ic">${rumIcon(stillOut(t),'🍾')}</div><div class="tx"><strong>${C.STILL.bottles} × ${ISLAND_GOODS[stillOut(t)]?.name || 'Rum'} ready</strong><span class="mm-ing-status">Batch complete</span><small>Bottling puts the finished rum into your bag.</small></div><button class="mm-btn grn" data-a="collect" ${busy?'disabled':''}>Bottle batch</button></div>`;
         }
-        return h + '<div class="mm-note">Finished bottles go to your inventory. Take them to Harbor Rum Imports to sell.</div></section>';
+        return h + `<div class="mm-note">Finished bottles go to your inventory. Take them to ${rumDestination()} to sell.</div></section>`;
       },
       act: async (a) => {
         if (!atWorks()) return ui.close();
@@ -540,8 +542,8 @@ export function createMoneyMakers(ctx) {
           if (r?.ok && a==='collect') {
             if (!r.practice && !r.retry) voyage('bottled');
             if (!r.practice) delete api.st.timers[key];
-            api.save(); say(`🥃 BOTTLED ${itemsTxt(r.items)}<small>sell at the Harbor Rum Imports</small>`,2600); refreshInv();
-            stillStatus.set(cid,'Batch bottled. Check your bag, then visit Rum Imports.');
+            api.save(); say(`🥃 BOTTLED ${itemsTxt(r.items)}<small>sell at ${rumDestination()}</small>`,2600); refreshInv();
+            stillStatus.set(cid,`Batch bottled. Check your bag, then visit ${rumDestination()}.`);
           } else if (r?.ok) {
             if (!r.practice) api.st.timers[key]={t0:Date.parse(r.started_at)||Date.now(),meta:{homegrown}};
             else if (r.goods) api.takeGoods(r);
@@ -666,5 +668,20 @@ export function createMoneyMakers(ctx) {
     return !!(w?.active&&!w.swim&&w.x>=268.7&&w.x<=280.3&&w.z>=186&&w.z<=189.3);
   }
   function openBarRum(){if(atTavernBar()&&!counter.busy)counter.open(true);}
-  return { interact, tick, openBarRum, crateTarget: () => carry ? SITES.buyers[carry.to] : null, prizeFightActive: () => !!duel.id && duel.status === 'live', diveActions: diver.actions, cancelDive: diver.stop, openBoard, openColiseum, netState, onPeer, root, api, ui, clear: () => tick(0, false) };
+  function voyageActivity(){
+    if(horde.on){
+      const [x,z]=hordeArena.centre, proof=horde.xpWave;
+      return {arena:{x,z,wave:horde.wave,down:proof?.defeated||0,count:proof?.expected||0}};
+    }
+    if(carry)return {};
+    let nearest=null,dist=Infinity;
+    const w=W(),now=performance.now();
+    for(const d of drops.values()){
+      if(!d.mine||d.until<=now)continue;
+      const meters=Math.hypot(w.x-d.x,w.z-d.z);
+      if(meters<dist){dist=meters;nearest={x:d.x,z:d.z,seconds:Math.ceil((d.until-now)/1000)};}
+    }
+    return nearest?{drop:nearest}:{};
+  }
+  return { interact, tick, openBarRum, voyageActivity, voyageBusy:()=>!!(horde.on||carry||(duel.id&&duel.status==='live')), crateTarget: () => carry ? SITES.buyers[carry.to] : null, prizeFightActive: () => !!duel.id && duel.status === 'live', diveActions: diver.actions, cancelDive: diver.stop, openBoard, openColiseum, netState, onPeer, root, api, ui, clear: () => tick(0, false) };
 }

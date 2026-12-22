@@ -1,7 +1,7 @@
 // The theater exists on the disconnected title screen. Never begin a film in a live harbor.
 import {cuts} from './voyageCuts.js'
 import {movieParts,unloadMovie} from './voyageMedia.js'
-const labels=['A shirt on credit','Blue binding','The rush order','The wrong wax','The first tip','A cracked seal','The Commodore','The chart','Two knocks','A maker’s mark','Four corners','Causeway','Sandbar','Crimson Light','Southstar','The wax seal','Boone’s press','Tallow’s thread','Pip and the splice','Berth six','Six suppers','Under the plates','The missing beat','Hill Street','One more','The ribbon']
+const labels=['A shirt on credit','Blue binding','The rush order','The wrong wax','The first tip','Three missing blades','Gallows steel','No lanterns','A cracked seal','The Commodore','The chart','Two knocks','A maker’s mark','Four corners','Causeway','Sandbar','Crimson Light','Southstar','The wax seal','Boone’s press','Tallow’s thread','Pip and the splice','Berth six','Six suppers','Under the plates','The missing beat','Hill Street','One more','The ribbon']
 export function installTheater(safe){
  const parent=document.querySelector('#title .col-a')
  if(!parent||!window.HTMLDialogElement)return
@@ -87,7 +87,7 @@ export function installTheater(safe){
   if(!safe())return close()
   stop()
   warn.textContent='';active=true;stage.hidden=false;selection.hidden=true
-  const bounds=id==='shift'?[0,cuts.deliveryB[1]]:id==='wax'?[cuts.berthB[0],cuts.shipA[1]]:cuts[id]||[0,Math.max(...Object.values(cuts).map(c=>c[1]))]
+  const bounds=id==='shift'?[0,cuts.deliveryB[1]]:id==='wax'?[cuts.berthB[0],cuts.shipA[1]]:id==='night'?[cuts.bladeB[0],cuts.runB[1]]:cuts[id]||[0,Math.max(...Object.values(cuts).map(c=>c[1]))]
   parts=movieParts(...bounds);v=videos[0];
   if(!parts.length)return fail()
   start(0)
@@ -97,9 +97,10 @@ export function installTheater(safe){
  button('Full reel',selection,()=>play('reel'))
  button('First Shift · 0:26',selection,()=>play('shift'))
  button('Red Wax · 0:16',selection,()=>play('wax'))
+ button('Fight Night · 0:21',selection,()=>play('night'))
  button('Close',selection,close)
  const list=make('div',selection,'display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));padding:8px 0')
- const sections={shirtA:'First wages to the Commodore',gillA:'Nell’s bell and the four towers',berthB:'Red Wax',shipB:'The missing watch'}
+ const sections={shirtA:'First Shift',bladeB:'Fight Night',gillA:'Nell’s bell and the four towers',berthB:'Red Wax',shipB:'The missing watch'}
  Object.keys(cuts).forEach((id,i)=>{
   if(sections[id])make('h3',list,'grid-column:1/-1;margin:14px 0 6px;color:#c0e2db;font:600 17px Georgia').textContent=sections[id]
   button(labels[i],list,()=>play(id))
