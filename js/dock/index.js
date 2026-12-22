@@ -1862,6 +1862,8 @@ export async function createDock(ctx) {
     if (houses?.storageOpen && e.target?.closest?.('#hs-panel')) return; // Storage owns its keys, including Escape.
     if (inventory?.isOpen && (e.target?.closest?.('#inv-panel, #pfp-dom-confirm, #iv-pick, #iv-pick-ok') || document.getElementById('pfp-dom-confirm')) &&
         !isKey('inventory', e.code)) return; // Inventory owns navigation, text input and Escape.
+    if (skinPick.designerOpen) return; // native paint dialog owns Tab/Escape and its buttons
+    if (skinPick.handleKeyDown(e)) return; // the picker routes UI keys but still blocks gameplay
     if (imap.isOpen && (e.code === 'Escape' || isKey('map', e.code))) { imap.close(); e.stopImmediatePropagation(); e.preventDefault(); return; }
     if (isKey('map', e.code) && !e.repeat && game.state === 'playing' && !document.documentElement.classList.contains('dk-board')) { openIsleMap(); e.stopImmediatePropagation(); e.preventDefault(); return; }
     // The open chart owns focus: do not let the capture-phase walker swallow native key-button Space/Enter.
@@ -1888,8 +1890,6 @@ export async function createDock(ctx) {
       if (e.code === 'KeyE' || e.code === 'KeyQ') return;
     }
     let used = false;
-    if (skinPick.designerOpen) return; // native paint dialog owns Tab/Escape and its buttons
-    if (skinPick.isOpen) { if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyQ')) skinPick.close(); e.stopImmediatePropagation(); e.preventDefault(); return; } // [dock-skin] no walking while the shipyard panel is up
     if (e.code === 'KeyQ') {
       const target = e.target;
       if (target?.tagName === 'TEXTAREA' || target?.isContentEditable || target?.closest?.('[role="textbox"]') ||

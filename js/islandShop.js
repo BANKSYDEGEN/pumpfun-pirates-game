@@ -76,7 +76,7 @@ export function mockProvider(seed = {}) {
 }
 
 let provider = null, state = null, open = false, view = { vendor: 'shop', tab: 'skins', slot: 'hat', sel: null }, root = null, skinMod = null;
-let paintUI = null, confirmReturnFocus = null;
+let paintUI = null, confirmReturnFocus = null, shopReturnFocus = null;
 let previewStop = null, gridKey = '', filterText = '', filterMode = 'all', newPreview = null;
 const stopPreview = () => { previewStop?.(); previewStop = null; };
 let shopVisit = 0, petFailed = false, petBalance = null, petCounter = null;
@@ -245,6 +245,17 @@ function build() {
       (e.shiftKey ? last : first)?.focus({ preventScroll: true });
     }
     e.stopPropagation();
+  });
+  root.addEventListener('keydown', e => {
+    if (!open || e.key !== 'Tab' || e.defaultPrevented) return;
+    const controls = [...root.querySelectorAll('button, input, select, textarea, a[href], summary, [tabindex]')]
+      .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert],[hidden],[aria-hidden="true"]')
+        && el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
+    const first = controls[0], last = controls.at(-1);
+    if (!first) { e.preventDefault(); return; }
+    if (document.activeElement !== (e.shiftKey ? first : last)) return;
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus({ preventScroll: true });
   });
   $('.ishop-x', root).onclick = closeShop;
   $('.ishop-search', root).addEventListener('input', e => { filterText = e.target.value; filterCards(); });
@@ -555,6 +566,7 @@ export async function openShop(opts = {}) {
   if (ON_PORTAL || !provider) return false; // crypto-free portal builds: no Battle Royale, no shared gold, so no shop
   if (opts.vendor === 'pets' && open && view.vendor === 'pets') return true;
   if (!root) build();
+  const trigger = open ? null : document.activeElement;
   const v = VENDORS[opts.vendor] ? opts.vendor : 'shop', V = VENDORS[v];
   const sTab = tabForSlot(V, opts.slot);   // [V6 store] a boots / pants link opens the SHOES & PANTS tab
   let lastTab = null; try { lastTab = localStorage.getItem('pfp_shop_tab_' + v); } catch {}   // [v6-store-clothes] remember BUY GEAR / CHANGING ROOM
@@ -570,6 +582,7 @@ export async function openShop(opts = {}) {
   const visit = ++shopVisit;
   if (V.pets) {
     state = null; petFailed = false; petBalance = null;
+    if (!open) shopReturnFocus = trigger;
     open = true; root.classList.remove('hidden'); document.documentElement.classList.add('shop-open'); render();
     root.querySelector('.av-close')?.focus({preventScroll:true});
     try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: true, vendor: v } })); } catch {}
@@ -580,6 +593,7 @@ export async function openShop(opts = {}) {
   if (visit !== shopVisit) return false;
   const loaded = await provider.load(); if (visit !== shopVisit || !loaded) return false; // offline: the caller shows a toast
   state = loaded;
+  if (!open) shopReturnFocus = trigger;
   open = true; root.classList.remove('hidden'); document.documentElement.classList.add('shop-open'); render();
   $('.ishop-x', root)?.focus({preventScroll:true});
   try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: true, vendor: v } })); } catch {}
@@ -590,6 +604,12 @@ export function closeShop() {
   releaseGearPreviews();
   if (skinMod) try { import('./skinPreview.js').then(m => m.pausePreviews?.()); } catch {}
   try { dispatchEvent(new CustomEvent('pfp-shop', { detail: { open: false } })); } catch {}
+  const trigger = shopReturnFocus; shopReturnFocus = null;
+  const focus = document.activeElement;
+  if ((focus === document.body || root.contains(focus)) && trigger?.isConnected &&
+      !trigger.closest('[inert],[hidden],[aria-hidden="true"]') && trigger.getClientRects().length) {
+    trigger.focus({ preventScroll: true });
+  }
 }
 
 // temporary harbor-menu entry (flag only): a button in the BATTLE ROYALE menu, above its SKINS list

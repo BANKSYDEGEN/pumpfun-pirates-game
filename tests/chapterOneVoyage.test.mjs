@@ -145,7 +145,7 @@ const src=fs.readFileSync(new URL('../js/dock/firstVoyage.js',import.meta.url),'
  .replace(/^import .*$/gm,'').replace('export function installVoyage','function installVoyage')
 const rules=await import('../js/dock/voyageRules.js')
 const {PATROL_SITES}=await import('../js/dock/pillyPatrol.js')
-const {language,tr}=await import('../js/i18n.js')
+const {languages,language,tr,setLanguage}=await import('../js/i18n.js')
 const stubs={...rules,PATROL_SITES,watchPlate:id=>id,language,tr,Vector3:class{set(){return this}project(){this.x=.2;this.y=.3;this.z=0;return this}},getRunLevels:()=>({armor:1}),TOWERS:[{id:'red_rook',x:240,y:72.5,z:-432,entry:{x:237,z:-438}}],RISE:17.28}
 const values=new Map(),nodes=[];let actionReceiver=null
 const document={querySelector:()=>null,getElementById:()=>null,createElement:element}
@@ -207,9 +207,23 @@ w.x=10;tick();click('Talk to Cap’n Redcoat');click('Accept mission');await Pro
 w.x=51;tick();assert.equal(ui.target().x,10);assert.equal(box.children[0].attrs['aria-expanded'],'false');assert.equal(nodes.length,1)
 bea.duty='off';tick();assert.equal(ui.target().x,10)
 w.x=10;w.z=12;tick();action('shirt-pickup',{near:true,receipt});assert.equal(read().shirtPickedUp,false)
+// The real dock interaction uses this dynamic label, not the journal button.
+const pickupPrompt=settings.world.footInteract.find(q=>q.kind==='voyage_offer')
+assert.equal(pickupPrompt.src.hidden(),false)
+for(const locale of Object.keys(languages)){
+ await setLanguage(locale,false)
+ assert.equal(pickupPrompt.label,tr('TALK TO {NAME}').replace('{NAME}','BEA'),locale+' pickup prompt')
+}
+await setLanguage('en',false);tick()
 click('Talk to Bea · Clothes Shop');await Promise.resolve();await Promise.resolve();tick()
 click('T-shirt');click('Claim & wear · 0 Booty');await Promise.resolve();await Promise.resolve();tick()
 assert.equal(read().at,0);assert.equal(read().shirtPickedUp,true)
+assert.equal(pickupPrompt.src.hidden(),false)
+for(const locale of Object.keys(languages)){
+ await setLanguage(locale,false)
+ assert.equal(pickupPrompt.label,tr('REPORT TO CAP’N REDCOAT'),locale+' return prompt')
+}
+await setLanguage('en',false);tick()
 click('Report to Cap’n Redcoat');click('Hand in receipt & get next job');await Promise.resolve();await Promise.resolve();tick();assert.equal(ui.target(),null);assert.equal(ui.questStart().name,'Barnaby')
 barnaby.position.x=39;tick();assert.equal(ui.questStart().x,39)
 barnaby.shelter=true;tick();assert.equal(ui.questStart().x,30)

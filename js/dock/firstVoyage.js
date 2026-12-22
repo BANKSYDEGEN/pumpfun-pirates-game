@@ -25,7 +25,7 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
  let state=freshVoyage(),owner='',last='',collapsed=true,lastNear=null,clock=0,destination=null,stopped=false,book=false
  let returnToTalk=false,filmFocus=null
  let tracked=-1,reading=false,offerOpen=false,offerNear=false,available=null,shirtOptions=null,shirtSelected=null,shirtWork=null,shirtError='',shirtNeedsOrder=false,puzzlePad=false,puzzleFocus=false
- const offerQ={id:'voyage_offer',kind:'voyage_offer',x:0,z:0,r:3.2,mapHidden:true,src:{hidden:()=>!offerNear||offerOpen},get label(){return (available?.mode==='pickup'?'TALK TO BEA':available?.mode==='turnin'?'REPORT TO CAP’N REDCOAT':tr('TALK TO {NAME}').replace('{NAME}',()=>String(available?.name||'MISSION GIVER').toUpperCase()))}}
+ const offerQ={id:'voyage_offer',kind:'voyage_offer',x:0,z:0,r:3.2,mapHidden:true,src:{hidden:()=>!offerNear||offerOpen},get label(){return (available?.mode==='turnin'?tr('REPORT TO CAP’N REDCOAT'):tr('TALK TO {NAME}').replace('{NAME}',()=>String(available?.mode==='pickup'?'BEA':available?.name||'MISSION GIVER').toUpperCase()))}}
  world.footInteract.push(offerQ)
  let signal=null
  function clearSignal(){signal?.clear();signal=null}

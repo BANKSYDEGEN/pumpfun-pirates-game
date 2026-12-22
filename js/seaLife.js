@@ -494,7 +494,21 @@ export function seaLife(scene,islands,wave,tier,splash,swimmer=null,dolphinOptic
         }
       }
       mesh.count=used;mesh.visible=used>0;
-      if(used)mesh.userData.flush();
+      if(used){
+        // This school rewrites every drawn slot as a compact prefix.
+        // Do not upload unused slots; hidden frames may leave a pending
+        // range, so replace it with the prefix for the latest pose.
+        if(fish){
+          const matrix=mesh.instanceMatrix;
+          matrix.clearUpdateRanges();
+          if(used<matrix.count){
+            const range=pod.matrixRange??={start:0,count:0};
+            range.count=used*matrix.itemSize;
+            matrix.updateRanges.push(range);
+          }
+        }
+        mesh.userData.flush();
+      }
     }
   }
   update.canPunchShark=(t,target,safe)=>!!islands.harborZone&&sharkEncounter.canPunch(t,target,safe);

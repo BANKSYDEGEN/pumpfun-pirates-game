@@ -12,7 +12,7 @@ import { getShopProvider } from '../islandShop.js';
 const CSS = `#dk-skins{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55)}
 #dk-skins.on{display:flex}html.dk-skins-open #dk-acts{visibility:hidden!important}#dk-skins .ds-box{background:#2a1c12;border:3px solid #d9a441;border-radius:14px;padding:14px;width:min(92vw,560px);max-height:82vh;display:flex;flex-direction:column;color:#fff1d2;font-family:inherit}
 #dk-skins h3{margin:0 0 10px;font-size:18px;color:#ffd36b;letter-spacing:1px;display:flex;justify-content:space-between;align-items:center}
-#dk-skins h3 button{background:#161616;color:#fff1d2;border:2px solid #d9a441;border-radius:8px;padding:4px 10px;font:inherit;cursor:pointer}
+#dk-skins h3 button{background:#161616;color:#fff1d2;border:2px solid #d9a441;border-radius:8px;padding:4px 10px;min-width:44px;min-height:44px;font:inherit;cursor:pointer}
 #dk-skins .ds-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;overflow:auto}
 #dk-skins .ds-card{background:#161616;border:2px solid #6b4a24;border-radius:10px;padding:6px;color:#fff1d2;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}
 #dk-skins .ds-card canvas{width:96px;height:48px;border-radius:6px}#dk-skins .ds-card canvas.sk-real{width:100%;height:auto;aspect-ratio:9/5}#dk-skins .ds-card b{font-size:12px}#dk-skins .ds-card small{font-size:11px;color:#d9a441}
@@ -30,14 +30,40 @@ export function skinList() {
 export function createSkinPicker({ current, onClose }) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const root = document.createElement('div'); root.id = 'dk-skins';
-  root.innerHTML = '<div class="ds-box"><h3><span>SHIPYARD · CHOOSE YOUR SKIN</span><button type="button" class="ds-x">✕</button></h3><button type="button" class="ds-paint">Design a skin</button><div class="ds-grid"></div><div class="ds-msg"></div></div>';
+  root.innerHTML = '<div class="ds-box" role="dialog" aria-modal="true" aria-labelledby="ds-heading"><h3><span id="ds-heading">SHIPYARD · CHOOSE YOUR SKIN</span><button type="button" class="ds-x" aria-label="Close shipyard">✕</button></h3><button type="button" class="ds-paint">Design a skin</button><div class="ds-grid"></div><div class="ds-msg" role="status"></div></div>';
   document.body.appendChild(root);
   const grid = root.querySelector('.ds-grid'), msg = root.querySelector('.ds-msg'); let busy = false;
   // [dock-skin previews] BANKSY 8:49 PM: real rendered ships, not swatches. js/skinPreview.js (the Ship Shop's): one shared offscreen
   // renderer draws each skin once into a cached 2D bitmap (idle, one at a time); its GL context is released when the panel closes.
-  let paintUI=null;
+  let paintUI=null, opener=null;
   let prev = null; const loadPrev = () => prev || (prev = import('../skinPreview.js').catch(() => null));
-  const close = () => { if (!root.classList.contains('on')) return; paintUI?.closeShipPaint(); root.classList.remove('on'); document.documentElement.classList.remove('dk-skins-open'); grid.innerHTML = ''; prev?.then(m => m?.releaseRenderer?.()); onClose?.(); };
+  const close = () => {
+    if (!root.classList.contains('on')) return;
+    const returnTo = opener; opener = null;
+    paintUI?.closeShipPaint(); root.classList.remove('on');
+    document.documentElement.classList.remove('dk-skins-open'); grid.innerHTML = '';
+    prev?.then(m => m?.releaseRenderer?.());
+    if (returnTo?.isConnected && returnTo.getClientRects().length) returnTo.focus({preventScroll:true});
+    onClose?.();
+  };
+  function handleKeyDown(e) {
+    if (!root.classList.contains('on')) return false;
+    e.stopImmediatePropagation();
+    if (e.code === 'Escape' || e.code === 'KeyQ') {
+      e.preventDefault();
+      if (!e.repeat) close();
+    } else if (e.key === 'Tab') {
+      const buttons = [...root.querySelectorAll('button:not(:disabled)')].filter(b=>b.getClientRects().length);
+      const active = document.activeElement, at = buttons.indexOf(active);
+      if (at < 0 || (e.shiftKey ? at===0 : at===buttons.length-1)) {
+        e.preventDefault();
+        (e.shiftKey ? buttons.at(-1) : buttons[0])?.focus();
+      }
+    } else if (e.repeat || !['Enter',' '].includes(e.key) || !root.contains(e.target) || !e.target.matches('button:not(:disabled)')) {
+      e.preventDefault();
+    }
+    return true;
+  }
   root.querySelector('.ds-paint').onclick=async(e)=>{
     e.stopPropagation();const trigger=e.currentTarget;
     try{
@@ -58,7 +84,9 @@ export function createSkinPicker({ current, onClose }) {
       c.onpointerenter = c.onfocus = () => getShopProvider()?.prewarm?.('skin', s.id); // [skin-swap-perf] hover / pad focus = likely pick
       grid.appendChild(c);
     }
-    grid.querySelector('.on, .ds-card')?.focus?.({ preventScroll: true });
+    const selected = grid.querySelector('.on') || grid.querySelector('.ds-card') || root.querySelector('.ds-paint');
+    selected.focus({preventScroll:true});
+    if (grid.contains(selected)) selected.scrollIntoView({block:'nearest',inline:'nearest'});
     const list = [...grid.querySelectorAll('.ds-card')].map(c => ({ id: c.dataset.skin, skin: pvpSkin(c.dataset.skin) }));
     { const P = getShopProvider(), N = matchMedia('(pointer: coarse)').matches ? 2 : 4; skinList().filter(s => s.id !== cur).slice(0, N).forEach(s => P?.prewarm?.('skin', s.id)); } // [skin-swap-perf] the first few cards
     loadPrev().then(m => { if (m && root.classList.contains('on')) try { m.previewCards(grid, list, {}, { pvp: true }); } catch (e) { console.warn('[dock-skin] preview', e); } });
@@ -70,5 +98,9 @@ export function createSkinPicker({ current, onClose }) {
     try { await p.equip('skin', id); } catch (e) { console.warn('[dock-skin]', e); msg.textContent = 'could not change skin'; }
     busy = false; if (current() !== id && !msg.textContent) msg.textContent = 'not yours yet'; render();
   }
-  return { open() { msg.textContent = ''; render(); root.classList.add('on'); document.documentElement.classList.add('dk-skins-open'); }, close, get designerOpen() { return !!paintUI?.shipPaintOpen(); }, get isOpen() { return root.classList.contains('on'); } };
+  return { open() {
+    if (root.classList.contains('on')) return;
+    opener = document.activeElement; msg.textContent = '';
+    root.classList.add('on'); document.documentElement.classList.add('dk-skins-open'); render();
+  }, close, handleKeyDown, get designerOpen() { return !!paintUI?.shipPaintOpen(); }, get isOpen() { return root.classList.contains('on'); } };
 }
