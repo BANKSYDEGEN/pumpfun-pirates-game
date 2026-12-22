@@ -550,7 +550,7 @@ function makeTitlePlayer() {
   scene.add(mesh);
   return freshPlayer(mesh);
 }
-let player = makeTitlePlayer(), titleBuild = null;
+let player = makeTitlePlayer(), titleBuild = null, titleAssembling = false;
 function finishTitleShip(mesh) {
   if (V4?.ready) rebakeCrewV4(mesh);
   attachCaptain(mesh, localCaptain());
@@ -562,11 +562,22 @@ async function stageTitleDetail() {
   await shipKitReady;
   if (game.state !== 'title' || !player.mesh.userData.harborModel) return;
   const preview = player.mesh, opts = shipOpts();
+  titleAssembling = true;
   titleBuild = stageTitleShip({
-    key: skinBuildKey(titleLevels, opts), budget: isMobile ? 2 : 4,
-    current: () => game.state === 'title' && player.mesh === preview && harborSkinObj().id === opts.skin.id,
+    key: skinBuildKey(titleLevels, opts), budget: isMobile ? 2 : 6,
+    // Advance detached CPU work in short tasks between paints, not once per
+    // expensive Ultra ocean frame. Admission can still take the same iterator.
+    frame: step => setTimeout(step, pvpJoinPending ? 50 : 0),
+    canAdvance: () => !pvpJoinPending,
+    current: () => {
+      const matches = game.state === 'title' && player.mesh === preview && harborSkinObj().id === opts.skin.id;
+      if (!matches) titleAssembling = false;
+      return matches;
+    },
     build: work => compileSkinSteps(titleLevels, opts, work),
-    publish: finishTitleShip, dispose: disposeShip
+    publish: mesh => { titleAssembling = false; finishTitleShip(mesh); },
+    warn: err => { titleAssembling = false; console.warn('[ship] title detail deferred until play', err); },
+    dispose: disposeShip
   });
 }
 // The first deck can use its normal procedural crew. Generic garments may
@@ -1689,7 +1700,7 @@ async function startPvp(watch = false) { // [pvp] watch = SPECTATE (receive-only
   pvpJoinPending = true;
   if (!watch) {
     enteredAt = performance.now();
-    window.__pfpLoad = { titleMs: window.__pfpLoad.titleMs, targetMs: PLAY_TARGET_MS };
+    window.__pfpLoad = { titleMs: window.__pfpLoad.titleMs, titleShipMs: window.__pfpLoad.titleShipMs, targetMs: PLAY_TARGET_MS };
   }
   const b = $(watch ? 'btn-spectate' : 'btn-pvp');
   b?.setAttribute('aria-busy', 'true');
@@ -1920,10 +1931,13 @@ function drawGameFrame() {
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   try { pad.tick(dt); } catch (e) { console.warn('[pad]', e); } // [Emerly gamepad] poll the pads first: keys / sticks land before the ship + walker read them this frame
-  // Keep title controls responsive during admission, leaving graphics work
-  // for entry. Never throttle the first image, a game frame or a VR headset.
-  if (game.state === 'title' && pvpJoinPending && graphicsFrameSeen &&
-      !renderer.xr.isPresenting && performance.now() - graphicsLastFrame < 100) return;
+  // Keep controls live but give the detached hero build CPU/GPU breathing
+  // room: keep the already painted silhouette while staging full detail.
+  // Never skip the first preview, the first detailed image, or a game frame.
+  if (game.state === 'title' && graphicsFrameSeen && !renderer.xr.isPresenting) {
+    const interval = pvpJoinPending ? 100 : titleAssembling && player.mesh.userData.harborModel ? 1800 : 0;
+    if (performance.now() - graphicsLastFrame < interval) return;
+  }
   playerView.begin(dt,renderer.xr.getFrame());
   gameplayHint.update(game.state);
   if(!playerView.presenting) adaptResolution();
@@ -2178,6 +2192,8 @@ function frame() {
     underwaterLook.draw(underView, camera, dt, drawGameFrame);
     if(!playerView.presenting) underwaterLook.warm(dock?.getUnderwaterWarmup?.(), camera);
     graphicsLastFrame = performance.now(); graphicsFrameSeen = true;
+    if (game.state === 'title' && !player.mesh.userData.harborModel && window.__pfpLoad.titleShipMs == null)
+      window.__pfpLoad.titleShipMs = Math.round(graphicsLastFrame);
     const state = dock?.inHull ? 'hull' : dock?.onFoot ? 'ashore' : 'ship';
     if (state !== graphicsState) { graphicsState = state; graphicsSample(state); }
   } // [v339] no draws while the GPU context is lost

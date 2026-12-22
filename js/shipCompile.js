@@ -90,10 +90,10 @@ export async function runShipSkinSwap({ build, current, prepare, commit, dispose
   }
 }
 
-// Advance the title ship between paints. A quick Enter can finish the same
+// Advance the title ship in small scheduled slices. A quick Enter can finish the same
 // iterator synchronously once the loadout is known. The only other outcome
 // is cancellation, which never publishes a partial deck.
-export function stageTitleShip({ build, key, current, publish, dispose,
+export function stageTitleShip({ build, key, current, publish, dispose, canAdvance = () => true,
   frame = requestAnimationFrame, now = () => performance.now(), budget = 3,
   warn = e => console.warn('[ship] title detail deferred until play', e) }) {
   const work = { mesh: null };
@@ -123,6 +123,7 @@ export function stageTitleShip({ build, key, current, publish, dispose,
   function run() {
     if (!pending) return;
     if (!current()) return cancel();
+    if (!canAdvance()) return frame(run); // admission owns the main thread; take() can still drain once needed
     try {
       const ship = advance(false);
       if (ship) publish(ship);

@@ -61,10 +61,10 @@ test('a slow connection never clears good files or interrupts progress at the wa
 
 function title() {
   const frames=[],events=[];
-  let time=0, current=true;
+  let time=0, current=true, blocked=false;
   const build=stageTitleShip({
     frame:f=>frames.push(f), budget:1, now:()=>time++, key:'base',
-    current:()=>current, dispose:m=>events.push('dispose '+m.key),
+    current:()=>current, canAdvance:()=>!blocked, dispose:m=>events.push('dispose '+m.key),
     publish:m=>events.push('publish '+m.key),
     *build(work) {
       events.push('start'); work.mesh={key:'base'};
@@ -72,7 +72,7 @@ function title() {
       finally {events.push('close');}
     }
   });
-  return {events,build,step:()=>frames.shift()?.(),leave:()=>{current=false;}};
+  return {events,build,step:()=>frames.shift()?.(),leave:()=>{current=false;}, block:()=>{blocked=true;}};
 }
 
 test('the title paints first, then a single matching ship can finish on click or in the background',()=>{
@@ -84,6 +84,13 @@ test('the title paints first, then a single matching ship can finish on click or
     c.step();c.build.cancel();
     assert.deepEqual(c.events,['start','rig','close',...(clickAfter===3?['publish base']:[])]);
   }
+});
+
+test('admission pauses speculative assembly and may still drain the exact selected ship',()=>{
+  const c=title();c.step();c.block();
+  c.step();c.step();assert.deepEqual(c.events,['start']);
+  assert.equal(c.build.take('base').key,'base');
+  c.step();assert.deepEqual(c.events,['start','rig','close']);
 });
 
 test('a different saved loadout or leaving the title retires staged work without publishing it',()=>{
