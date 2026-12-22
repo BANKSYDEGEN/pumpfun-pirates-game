@@ -1351,23 +1351,33 @@ function meshyParts(g, Z) {
   g.setAttribute('petPart', new THREE.BufferAttribute(A, 2));
 }
 const _meshy = new Map();
-async function meshyScene(url, id) {
+// Free followers own exactly the material created for their animated primary mesh.
+function ownFollowerMaterial(pet, material) {
+  pet.userData.disposeFollowerMaterial = () => {
+    delete pet.userData.disposeFollowerMaterial;
+    material.dispose();
+  };
+}
+async function meshyScene(url, id, follower = false) {
   if (!_meshy.has(url)) _meshy.set(url, loadPirateGLB(url)); const g = await _meshy.get(url), Z = MESHY_RIG[id];
   const o = new THREE.Group(), inner = g.scene.clone(true); o.add(inner); if (Z) inner.scale.setScalar(Z.scale); let mesh = null;
   inner.traverse((m) => { if (!m.isMesh) return; m.castShadow = true; m.frustumCulled = false; if (Z && !mesh) { mesh = m; meshyParts(m.geometry, Z); m.material = m.material.clone(); } });
-  if (Z && mesh) o.userData.layer = itemLayer(mesh, mesh.geometry, ITEM_BY_ID[id], new THREE.Vector3(), Z);
+  if (Z && mesh) {
+    o.userData.layer = itemLayer(mesh, mesh.geometry, ITEM_BY_ID[id], new THREE.Vector3(), Z);
+    if (follower) ownFollowerMaterial(o, mesh.material);
+  }
   return o;
 }
 export async function petMesh(id, female, low) {
   const def = ITEM_BY_ID[id], R = PET_RIG[id]; if (!def?.v5 || !R) return null;
-  if (def.meshy) { const o = await meshyScene(def.meshy, id); o.name = 'pet-' + id; return o; }
+  if (def.meshy) { const o = await meshyScene(def.meshy, id, true); o.name = 'pet-' + id; return o; }
   const url = def.v5[female ? 'female' : 'male'][low ? 'lo' : 'hi'];
   let e = _petGeo.get(url);
   if (!e) { const gltf = await loadPirateGLB(url); let src = null; gltf.scene.traverse((o) => { if (o.isMesh && (!src || o.geometry.attributes.position.count > src.geometry.attributes.position.count)) src = o; });
     const g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color', 'uv']) if (src.geometry.attributes[k]) g.setAttribute(k, k === 'position' ? src.geometry.attributes[k].clone() : src.geometry.attributes[k]);
     g.setIndex(src.geometry.index); g.translate(-R.anchor[0], -R.anchor[1], -R.anchor[2]); g.computeBoundingSphere(); e = { g, mat: src.material }; _petGeo.set(url, e); }
   const m = new THREE.Mesh(e.g, itemMaterial(e.mat || {}, low)); m.name = 'pet-' + id; m.frustumCulled = true;
-  itemLayer(m, e.g, def, new THREE.Vector3()); return m;
+  itemLayer(m, e.g, def, new THREE.Vector3()); ownFollowerMaterial(m, m.material); return m;
 }
 // [clothes v626] pants sash: every pants GLB carries the red hip sash tails as accent-tinted (_tint 3) triangles; drop them from the index
 // and the red sash wrap painted round the waist / hips is repainted in the pants' own fabric (luminance kept), and unbaked black

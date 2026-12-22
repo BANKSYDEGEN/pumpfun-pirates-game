@@ -421,6 +421,7 @@ function lettering(group,low,materials){
   plaque.rotation.y=PI;plaque.position.set(110,7.074,-318.391);
   plaque.name='gallows_rum_works_sign';
   group.add(plaque);
+  return plaque;
 }
 function sign(w,far){
   const {box,cyl,ring}=w;
@@ -498,6 +499,7 @@ export function createRumWorks({H,low=false}){
     cache.set(kind,mat);return mat;
   }
   const base=H(110,stillZ);
+  let plaque;
   function build(far){
     const group=new T.Group();group.name=far?'rum_works_distant':'rum_works';
     group.position.y=base;
@@ -505,7 +507,7 @@ export function createRumWorks({H,low=false}){
     const w=writer(group,low||far,finish);
     house(w,far,low);mill(w,far,low);sign(w,far);
     cooperage(w,low,far);alembic(w,low,far);
-    if(!far){lantern(w);lettering(group,low,materials);}
+    if(!far){lantern(w);plaque=lettering(group,low,materials);}
     w.flush();
     const blades=new T.Group();blades.name='cane_mill_sails';
     const r=writer(blades,low||far,material);
@@ -513,6 +515,9 @@ export function createRumWorks({H,low=false}){
     group.add(blades);rotors.push(blades);return group;
   }
   const near=build(false),far=build(true);
+  // The Far facade already carries this board and its frame. Share the
+  // original two-triangle sign face, without painting/uploading another map.
+  if(plaque)far.add(plaque.clone());
   const plume=vapour(low,materials);near.add(plume);
   // Finished bottles sit on the cooper's rack, clear of the furnace door
   // and the public work aisle. The rack already owns their footprint.

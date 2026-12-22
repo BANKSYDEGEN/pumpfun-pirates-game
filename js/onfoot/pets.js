@@ -24,16 +24,17 @@ export function createPetFollower({ scene, world, low = false, keepOut = null, l
   const blocked = (x, z, fx, fz) => world.blocked(x, z, fx, fz) || (!!keepOut && !ko(fx, fz, 0) && !!ko(x, z, 0));
   const env = { trail: TR, move: makeMover(blocked, DEFLECT), ko, free: (x, z, fx, fz) => !world.blocked(x, z, fx, fz), i: 3, lost, deflect: true,
     place: (q) => { placeBody(q.body, world, q.x, q.z); q.y = q.body.y; }, cap: (q, w) => (q.body.swim ? Math.min(w, 3.2) : Math.min(w, q.body.wade ? 10.2 : PET_FOLLOW.run) * wadeFactor(q.body)), back: 1.3, side: PET_FOLLOW.side, sp: null };
+  function releasePet(m) { if (!m) return; m.removeFromParent(); m.userData.disposeFollowerMaterial?.(); }
   function setPet(nid, fem) {
     if (nid === id && fem === female) return;
     // A new pet must start on the owner's current path, including after a swim.
     if(active) exit();
     TR.clear(); id = nid; female = fem; const t = ++ticket;
-    if (mesh) { mesh.removeFromParent(); mesh = null; }
+    if (mesh) { releasePet(mesh); mesh = null; }
     const R = PET_RIG[id]; if (!GROUND_PETS[id] || !R) return;
     const k = R.kind; env.back = (PET_FOLLOW.back[k] || 1.3) * 1.15; const sc = R.h * 1.25 / 0.3;   // follow distances at the pet's drawn size
     env.sp = { far: 7, run: PET_FOLLOW.run, near: PET_FOLLOW.near + 0.15 * sc, walk: PET_FOLLOW.run, base: 1.6, k: 3.2 };   // a smooth catch-up (no walk cap): a steady ~1.5-3 m behind you at a walk or a run
-    petMesh(id, female, low).then((m) => { if (t !== ticket || !m) return; mesh = m; m.visible = active; scene.add(m); place(); }).catch((e) => console.warn('[pets]', e));
+    petMesh(id, female, low).then((m) => { if (t !== ticket || !m) { releasePet(m); return; } mesh = m; m.visible = active; scene.add(m); place(); }).catch((e) => console.warn('[pets]', e));
   }
   function bound(show) { const s = fig?.items?.shoulder?.obj; if (s && GROUND_PETS[id]) s.visible = show; }
   function enter(o) {
@@ -48,7 +49,7 @@ export function createPetFollower({ scene, world, low = false, keepOut = null, l
   function update(dt, o, { camera = null, pirateObj = null, petId = 'none' } = {}) {
     dt=Math.max(0,Math.min(.1,dt||0));
     fig = figOf(pirateObj) || fig; setPet(petId, !!fig?.female);
-    if (!GROUND_PETS[id]) { if (mesh) { mesh.removeFromParent(); mesh = null; } return; }
+    if (!GROUND_PETS[id]) { if (mesh) { releasePet(mesh); mesh = null; } return; }
     if (!active) enter(o);
     TR.push(o.x, o.z);
     if (followStep(c, o, dt, env) !== 'tp') { stepBody(c.body, world, c.x, c.z, dt, c.speed); c.y = c.body.y; }
@@ -62,6 +63,6 @@ export function createPetFollower({ scene, world, low = false, keepOut = null, l
     }
     if (!far) petLayerTick(mesh.userData.layer, dt, c.speed);
   }
-  function dispose() { ticket++; if (mesh) mesh.removeFromParent(); mesh = null; bound(true); active = false; }
+  function dispose() { ticket++; releasePet(mesh); mesh = null; bound(true); active = false; }
   return { enter, exit, update, dispose, get state() { return c; }, get mesh() { return mesh; }, get id() { return id; }, get active() { return active; } };
 }

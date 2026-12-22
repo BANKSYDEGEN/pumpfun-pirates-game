@@ -122,7 +122,7 @@ function ladder(S, r, sw, scale) {
     const q = step + shoulderH/spacing + (left ? 0 : 1);
     const u = q+.5 - 2*Math.floor((q+.5)/2), sweep = Math.sin(Math.PI*Math.max(0,u-1))**2;
     const lift = rungOffset(q)*spacing*(1-top) - .20*top - .08*press;
-    const forward = (.279 - (sn*shoulder.y+cs*shoulder.z)*scale - .066*sweep)*(1-top) + .08*top;
+    const forward = ((sw.rungReach??.279) - (sn*shoulder.y+cs*shoulder.z)*scale - .066*sweep)*(1-top) + .08*top;
     _reach.set(side*(.009 + .034*sweep),cs*lift+sn*forward,cs*forward-sn*lift);
     const distance = Math.max(Math.abs(armLength-.15)+.001,Math.min(armLength+.149,_reach.length()));
     _reach.normalize();
@@ -180,8 +180,10 @@ export function swimPose(p, state, dt, speed = 0, k = 0, data = null) {
   sw.w = (state === 'lie'||(state==='sit'&&sw.cabinStool)) ? 1 : (sw.st === 'lie'||wasStool) && !on ? 0 : Math.min(1, Math.max(0, sw.w + (on ? 1 : -1) * dt / (state === 'climb' || sw.st === 'climb' || state === 'ladder' || sw.st === 'ladder' ? 0.12 : 0.22)));
   if (on) { sw.st = state; sw.kk = k; } sw.t += dt;
   if (state === 'ladder') {
-    sw.rung = Number.isFinite(data?.ladderStep) ? data.ladderStep : 6*sm(0,.72,k);
-    sw.spacing = Math.min(.48,Math.max(.15,data?.ladderSpacing || .30));
+    const fit=data?.ladderRungFit;
+    sw.rung = fit?.step ?? (Number.isFinite(data?.ladderStep) ? data.ladderStep : 6*sm(0,.72,k));
+    sw.spacing = Math.min(.48,Math.max(.15,fit?.spacing ?? (data?.ladderSpacing || .30)));
+    sw.rungReach=fit?.reach ?? null;
     sw.over = data?.ladderOver ?? (k-.72)/.28;
   }
   if (sw.w > 0 && (sw.st === 'swim' || sw.st === 'tread')) {

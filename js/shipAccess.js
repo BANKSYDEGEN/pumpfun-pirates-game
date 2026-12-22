@@ -358,6 +358,9 @@ export function holdStairLayer(p,x,z){
   return {stage:'holdStairs',y:F.top-(F.top-F.low)*(1+Math.floor(t*F.count))/F.count};
 }
 
+const ROPE_RUNG_STEP=.29, ROPE_RUNG_INSET=.17, ROPE_RUNG_FLARE=.10;
+const ropeRungX=(R,side,y,bottom)=>R.x+side*ROPE_RUNG_FLARE*(R.y-y)/Math.max(.1,R.y-bottom);
+
 export function makeBoarding(D,berth,world){
   const {surface:S,frame:F,deckFrame:root,mesh}=D;
   const {deck,local}=S, bay=mesh.userData.walkInfo?.boardingBay;
@@ -403,9 +406,11 @@ export function makeBoarding(D,berth,world){
       for(let i=0;i<g.attributes.position.count;i++)colors.push(color.r,color.g,color.b);
       g.setAttribute('color',new T.Float32BufferAttribute(colors,3));pieces.push(g);
     }
-    for(let y=R.y-.17;y>bottom;y-=.29){
-      const dx=side*.10*(R.y-y)/Math.max(.1,R.y-bottom);
-      bar(at(R.x+dx,y,z-half-.034),at(R.x+dx,y,z+half+.034),.115,.055,0x825535);
+    const top=R.y-ROPE_RUNG_INSET;
+    ladder.rung={top,bottom};
+    for(let y=top;y>bottom;y-=ROPE_RUNG_STEP){
+      const x=ropeRungX(R,side,y,bottom);
+      bar(at(x,y,z-half-.034),at(x,y,z+half+.034),.115,.055,0x825535);
     }
   }
   const geo=mergeGeometries(pieces),mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.76});
@@ -562,6 +567,8 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
   const launch=viaDeck?.stage==='deck'&&Math.abs(W.y-(F.y+viaDeck.y*sy))<.16
     ?{x:W.x,y:F.y+viaDeck.y*sy,z:W.z,speed:W.speed}:null;
   const ud=obj.userData;
+  const ropeModel=rope&&D.bridge?.ladders?.find(L=>L.side===-Math.sign(yaw)&&L.rung);
+  const fitted={step:0,spacing:ROPE_RUNG_STEP*sy,reach:0};
   const targetYaw=F.yaw+yaw, startYaw=W.yaw??targetYaw, startCam=W.camYaw??startYaw, lookAtMount=W.look;
   const dir=down?-1:1, drive=ladderDrive({direction:dir,forward:down&&rope?-1:1,trackedDirection:dir});
   // Preserve mount, lip and exit timing; apply faster travel only where the
@@ -574,7 +581,7 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
   }
   function clear(){
     W.ride=W.ridePose=null;W.pose='idle';
-    delete ud.ladderStep;delete ud.ladderSpacing;delete ud.ladderOver;
+    delete ud.ladderStep;delete ud.ladderSpacing;delete ud.ladderOver;delete ud.ladderRungFit;
     D.climbOff=null;
   }
   D.climbOff=clear;W.ridePose='ladder';W.speed=0;W.jumpQ=false;
@@ -594,6 +601,18 @@ export function climb(D,W,obj,points,yaw,done,{manual=false,down=false,abort,rop
       if(faceCamera&&W.look===lookAtMount)W.camYaw=startCam+yawDifference(startCam,targetYaw)*blend;
     }else W.yaw=targetYaw;
     ud.ladderStep=q.y/.305;ud.ladderSpacing=.305*sy;ud.ladderOver=0;
+    // Only fit the visible third-person shaft grip. Keep the ride path,
+    // lip transfer, first-person/VR descriptors and safe water offsets.
+    if(ropeModel&&rungSegment(pos)&&Math.abs(q.z-ropeModel.R.z)<.19&&q.y<ropeModel.rung.top-.90/sy){
+      const {R,side,rung}=ropeModel;
+      const gripY=Math.max(rung.bottom,Math.min(rung.top,q.y+1.24/sy));
+      const reach=(q.x-ropeRungX(R,side,gripY,rung.bottom))*side*F.scale;
+      if(reach>.20&&reach<.68){
+        fitted.step=(q.y-rung.top)/ROPE_RUNG_STEP;
+        fitted.reach=Math.min(.535,Math.max(.255,reach));
+        ud.ladderRungFit=fitted;
+      }else delete ud.ladderRungFit;
+    }else if(ud.ladderRungFit)delete ud.ladderRungFit;
     S.layer(W.y);
     if(motion>0&&pos===total){clear();done?.();return 'done';}
     if(motion<0&&pos===0){clear();abort?.();return 'done';}

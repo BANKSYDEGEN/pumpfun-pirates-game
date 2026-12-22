@@ -1,3 +1,4 @@
+import { restorePadFocus } from './gamepad.js';
 import { formatGoldAmount } from './goldFormat.js';
 import { itemIconHtml } from './inventory/itemIcon.js';
 // PUMPFUN PIRATES · [admin-menu] BANKSY's owner-only ADMIN MENU (t1700u / t1701u / t1702u). Kill switch: &admin=0.
@@ -130,7 +131,7 @@ const CSS = `
 #pfp-admin.min .adm-tabs,#pfp-admin [hidden]{display:none!important}
 #pfp-admin .adm-tabs button{border:1px solid transparent;border-radius:8px;padding:7px 1px;background:none;color:#deceaa;font:600 12px system-ui;cursor:pointer;min-height:36px}
 #pfp-admin .adm-tabs button[aria-selected="true"]{background:#31270f;border-color:#d9a93c88;color:#ffe498}
-#pfp-admin button:focus-visible,#pfp-admin input:focus-visible,#pfp-admin select:focus-visible{outline:2px solid var(--action-focus);outline-offset:2px}
+#pfp-admin .ros:focus-visible,#pfp-admin button:focus-visible,#pfp-admin input:focus-visible,#pfp-admin select:focus-visible{outline:2px solid var(--action-focus);outline-offset:2px}
 #pfp-admin .adm-shoplinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 12px}
 #pfp-admin .adm-shoplinks button{white-space:normal;overflow-wrap:anywhere;min-height:40px}
 #pfp-admin .adm-note{margin:8px 0 3px;padding:8px 10px;border-left:2px solid #d9a93c77;background:#2a231a;color:#e1d0ac;font:12px/1.4 system-ui}
@@ -558,7 +559,7 @@ export function initAdminMenu(ctx) {
         <div class="pills" aria-live="polite"></div>
         </section>
         <section id="adm-players" data-page="players" role="tabpanel" aria-labelledby="adm-tab-players" hidden>
-          <div class="adm-intro"><b>Live players</b><p>Teleport, freeze and inspect pockets. See live world data in the Admin Portal.</p></div><h4><span class="roster-count">LIVE PLAYERS</span> <button data-a="ref">↻ REFRESH</button></h4><label class="adm-player-search">Find a pirate<input data-i="pf" placeholder="Search player or harbor…" type="search"></label><div class="ros"></div><div class="pk" hidden></div>
+          <div class="adm-intro"><b>Live players</b><p>Teleport, freeze and inspect pockets. See live world data in the Admin Portal.</p></div><h4><span class="roster-count">LIVE PLAYERS</span> <button data-a="ref">↻ REFRESH</button></h4><label class="adm-player-search">Find a pirate<input data-i="pf" placeholder="Search player or harbor…" type="search"></label><div class="ros" role="region" aria-label="Live player roster" tabindex="0"></div><div class="pk" hidden></div>
           <button class="act" data-a="portal" style="width:100%;margin-top:8px">⚓ ADMIN PORTAL · LIVE MAP & STATS</button>
         </section>
         <section id="adm-items" data-page="items" role="tabpanel" aria-labelledby="adm-tab-items" hidden>
@@ -638,11 +639,25 @@ export function initAdminMenu(ctx) {
     paintRoster(); paintPocket(); paintSpawn();
   }
   function paintRoster() {
-    const box = panel?.querySelector('.ros'); if (!box) return; const me = meNow(), all = roster(); st.roster = all; const f=(st.pf||'').toLowerCase();const list=all.filter(p=>!f||[p.name,p.room,p.mode].join(' ').toLowerCase().includes(f));panel.querySelector('.roster-count').textContent=`${list.length} / ${all.length} LIVE PLAYERS`;
+    const box = panel?.querySelector('.ros'); if (!box) return;
+    const active = document.activeElement;
+    const action = box.contains(active) ? active.closest('button[data-a]') : null;
+    const net = action?.closest('[data-net]')?.dataset.net;
+    const previous = net && st.roster.find(p=>p.net===net);
+    const me = meNow(), all = roster(); st.roster = all; const f=(st.pf||'').toLowerCase();const list=all.filter(p=>!f||[p.name,p.room,p.mode].join(' ').toLowerCase().includes(f));panel.querySelector('.roster-count').textContent=`${list.length} / ${all.length} LIVE PLAYERS`;
     box.innerHTML = list.length ? list.map(p => `<div class="pl${p.frozen ? ' frozen' : ''}" data-net="${escHtml(p.net)}"><div><div class="n">${p.frozen ? '❄️ ' : ''}${escHtml(p.name)}</div>
       <div class="m">${escHtml(p.room || '')} · ${escHtml(p.frozen ? '❄️ Frozen' : p.mode || '')}${p.here ? ` · ${Math.round(dist2d(p, me))} m` : ''}</div></div>
       <div class="bt"><button data-a="tp">TP</button><button class="fz" data-a="fz"${p.pid ? '' : ' disabled title="waiting for their id"'}>${p.frozen ? '🔥 UNFREEZE' : '❄️ FREEZE'}</button><button data-a="pk"${p.pid ? '' : ' disabled'}>🎒 POCKETS</button></div></div>`).join('')
       : f?'<div class="empty">No pirates match your search.</div>':'<div class="empty">No other pirates right now.</div>';
+    if (!action) return;
+    const next = list.find(p=>p.net===net);
+    // Never move focus to another captain or to an action whose meaning changed.
+    const same = previous && next && previous.pid===next.pid
+      && (action.dataset.a!=='fz' || previous.frozen===next.frozen);
+    const exact = same && [...box.querySelectorAll('button[data-a]:not(:disabled)')]
+      .find(b=>b.dataset.a===action.dataset.a && b.closest('[data-net]')?.dataset.net===net);
+    const target = exact || box;
+    if (!restorePadFocus(action,target)) target?.focus({preventScroll:true});
   }
   function paintPocket() {
     const box = panel?.querySelector('.pk'); if (!box) return; const P = st.pocket, who = st.roster.find(r => r.pid === st.pocketFor) || { name: st.pocketName || 'PIRATE' };
