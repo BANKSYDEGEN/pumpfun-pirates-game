@@ -37,7 +37,7 @@ import { AREA_TERRAIN, registerAreas, createAreas, FORT_WALKIN, RB_ON } from './
 import { buildHarborPaving } from './harborPaving.js';
 import * as TavernSite from '../tavern/parcel.js';
 import * as PV from './plazaTown.js'; // [Timothy] ?plaza=2 harbor town blockout (off by default)
-import { FORT_BATTERY, fortRidgeRock } from './areas/fort.js';
+import { FORT_BATTERY, fortRidgeRock, fortMantleFloor, fortMantleMerlon, fortWestSillY } from './areas/fort.js';
 export { FORT_GALLERY_COVER } from './areas/fort.js';
 import { ropeApronContact, ropeLandingGround } from './areas/ropeBridge.js';
 import { TRADE_ROW_ON } from './tradeConfig.js';
@@ -1909,8 +1909,9 @@ export const MAP_CIRCS = () => CIRC.filter(o=>!o.retiredRouteProp); // [v300] co
 export const MAP_BOXES = () => BOXES.filter(o=>!o.retiredCurb&&!o.retiredSkullRear&&!o.retiredRouteStair&&!o.retiredRouteProp); // omit retired built-in obstacle IDs
 export function hitCollider(x, z, rad = 0.45) {
   if (ADMIN_COL.nocs.length && nocAt(x, z)) return false; // [v346] BANKSY's PASS ZONE: nothing blocks inside it
+  if(fortMantleMerlon(x,z,LAYER,rad))return true;
   const list = HASH.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL));
-  if (list) for (const o of list) { if (o.off || o.sup || (o.y0 !== undefined && !yIn(o, 0, LAYER ?? H(x, z)))) continue; if (o.t === 0) {
+  if (list) for (const o of list) { if (o.off || o.sup || (o.y0 !== undefined && !yIn(o, 0, LAYER ?? H(x, z)))) continue; if(o.fortWestSill&&LAYER!=null&&LAYER>=fortWestSillY(z))continue; if (o.t === 0) {
       if (o.trunk ? trunkOverlaps(o, x, z, LAYER, H, rad)
         : Math.hypot(x - o.x, z - o.z) < o.r + rad) return true;
     }   // o.sup = removed / moved by the owner (!cdel_ / !cmod_)
@@ -3683,7 +3684,7 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
     return BT.stairTreadAt(...worldToTown(x,z));
   }
   const VROAD = !!(COASTM && PV.VILLAGE_ON && PV.villageRoadY);   // [village-opt] false in production (village paused)
-  function groundAt(x, z, contact=null) { const cave=skullTunnelGround(x,z,LAYER);if(cave!==null)return cave;const hb = highBridgeAt(x, z); if (hb) return hb.y + 0.12; const b = bridgeAt(x, z); if (b) { if (contact&&b.inside) { const apron=ropeApronContact(x,z); if (apron!==null) { contact.y=apron; return apron; } } return b.y + 0.12; } const ad = AREA_DECKS.length ? areaDeckAt(x, z, contact) : null; if (ad !== null) return ad; // [island-rework] area decks (docks, stairs, ramps, ramparts) ARE the floor
+  function groundAt(x, z, contact=null) { const cap=fortMantleFloor(x,z,LAYER);if(cap!==null)return cap;const cave=skullTunnelGround(x,z,LAYER);if(cave!==null)return cave;const hb = highBridgeAt(x, z); if (hb) return hb.y + 0.12; const b = bridgeAt(x, z); if (b) { if (contact&&b.inside) { const apron=ropeApronContact(x,z); if (apron!==null) { contact.y=apron; return apron; } } return b.y + 0.12; } const ad = AREA_DECKS.length ? areaDeckAt(x, z, contact) : null; if (ad !== null) return ad; // [island-rework] area decks (docks, stairs, ramps, ramparts) ARE the floor
     const tread = batteryTreadAt(x,z);
     // An owner may still build terrain above the stair. Lowering the ground
     // beneath freestanding stone must not lower the solid treads with it.

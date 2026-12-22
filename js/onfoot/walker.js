@@ -27,7 +27,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
   const cam = new THREE.Vector3(), tgt = new THREE.Vector3(), drift = { x: 0, z: 0, spill: false }, freeSwim = createFreeSwim({ w,world,camera,low,swimSpeed:PHYS.swim[0],swimMultiplier:()=>adminMovementMul('swim'),canExplore });
   // Steering velocity belongs to this walker. Clear it whenever another controller
   // takes ownership, and after a teleport, a stopped stick or a blocked move.
-  let spillX=0,spillZ=0,spillTime=0;
+  let spillX=0,spillZ=0,spillTime=0,mantleLaunch=null;
   let vx = 0, vz = 0, slideYaw = 0, slideLeft = 0, sprintHeld = false, priorAdminMul = 1;
   w.down = false; w.cameraDrop = 0;
   function stance(crouch, slide = false) {
@@ -61,7 +61,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     return true;
   }
   function resetMotion() {
-    spillX=spillZ=spillTime=0;
+    spillX=spillZ=spillTime=0;mantleLaunch=null;
     vx = vz = 0;
     cancelCrouch(); sprintHeld = false; w.cameraDrop = 0;
     w.body.jumpBuffer = 0; w.body.ledge = false; w.body.ev = null;
@@ -114,15 +114,24 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
     const sq = !w.air && !w.body.swim && tl >= 0 && tl < .16
       ? .025 * Math.min(1, w.body.impact / 13) * Math.sin(tl / .16 * Math.PI) : 0;
     pirate.object.scale.set(1 + sq / 2, 1 - sq, 1 + sq / 2); }
-  function jump() { if (w.body.swim && SWIM_SURGE.on) w.surge = SWIM_SURGE.t; if (!jumpBody(w.body, world.jumpHeight?.() ?? JUMP.h)) return false; w.jumps++; w.landT = -9; return true; }
+  function jump() {
+    const b=w.body,groundJump=!b.air&&!b.swim&&!b.hop&&!b.climb&&b.wade<.12;
+    if(b.swim&&SWIM_SURGE.on)w.surge=SWIM_SURGE.t;
+    if(!jumpBody(b,world.jumpHeight?.()??JUMP.h))return false;
+    mantleLaunch=groundJump?w.y:null;
+    w.jumps++;w.landT=-9;return true;
+  }
   function beginClimb(f,s,mag) {
     const b=w.body;
-    if(!world.climb||w.carryK||w.moveK||w.crouch||w.slide||w.down||w.ride||w.rest||
-       b.air||b.swim||b.climb||b.wade>.12)return false;
+    const air=b.air,launch=mantleLaunch;
+    if(air&&launch!==null)mantleLaunch=null; // only one attempt per actual jump
+    if(w.carryK||w.moveK||w.crouch||w.slide||w.down||w.ride||w.rest||b.swim||b.hop||b.climb||b.wade>.12||
+       w.zipVx!=null||w.freeSwimming||
+       (air?(!world.mantle||launch===null||b.airT>.65||mag<.3||f<.38||f/Math.hypot(f,s)<.76):!world.climb))return false;
     const yaw=mag>.01?w.camYaw:w.eyeView?w.camYaw:w.yaw;
     const sin=Math.sin(yaw),cos=Math.cos(yaw),n=mag>.01?Math.hypot(f,s):1;
     const dx=mag>.01?(sin*f-cos*s)/n:sin,dz=mag>.01?(cos*f+sin*s)/n:cos;
-    const plan=world.climb(w.x,w.z,w.y,dx,dz);
+    const plan=air?world.mantle(w.x,w.z,w.y,launch,dx,dz):world.climb(w.x,w.z,w.y,dx,dz);
     if(!plan)return false;
     const x=w.x,z=w.z,y=w.y;
     const ease=k=>{ k=Math.min(1,Math.max(0,k));return k*k*(3-2*k); };
@@ -133,13 +142,21 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       return fall?'drop':'done';
     }
     const climb=(dt)=>{
-      if(w.down){w.x=x;w.z=z;w.y=y;return release(false);}
+      if(w.down){if(!air){w.x=x;w.z=z;w.y=y;}return release(air);}
       t=Math.min(1,t+Math.min(dt,.05)/.62);
       w.mantle=t;w.jumpQ=false;
       const advance=ease((t-.31)/.47);
-      w.x=x+(plan.x-x)*advance;w.z=z+(plan.z-z)*advance;
-      w.y=y+(plan.top-y)*ease(t/.34);
-      if(plan.land!==null)w.y+=(plan.land-plan.top)*ease((t-.78)/.22);
+      const a=x+(plan.x-x)*advance,c=z+(plan.z-z)*advance;
+      const h=y+(plan.top-y)*ease(t/.34)+(plan.land===null?0:(plan.land-plan.top)*ease((t-.78)/.22));
+      if(plan.clear){
+        const n=Math.max(1,Math.ceil(Math.hypot(a-w.x,h-w.y,c-w.z)/.075));
+        for(let j=1;j<=n;j++){
+          const k=j/n;
+          if(!plan.clear(w.x+(a-w.x)*k,w.y+(h-w.y)*k,w.z+(c-w.z)*k))
+            return release(true);
+        }
+      }
+      w.x=a;w.y=h;w.z=c;
       return t<1?'climb':release(plan.land===null);
     };
     climb.mantle=true;
@@ -372,7 +389,7 @@ export function createWalker({ camera, canvas, world, pirate, touch, low = false
       const fade=Math.exp(-.22*h);spillX*=fade;spillZ*=fade;
     }
     stepBody(B, world, w.x, w.z, dt, w.speed);
-    if(!B.air)spillX=spillZ=spillTime=0;
+    if(!B.air){spillX=spillZ=spillTime=0;mantleLaunch=null;}
     if (B.ev === 'land' || B.ev === 'splash') { w.landT = B.landT; w.falls += B.impact > 9 ? 1 : 0; }
     if (B.jumpBuffer > 0) {
       // Compare against the actual contact time, including on a slow phone frame.

@@ -29,5 +29,6 @@ test('hunt stage is presentation only and never calls a dig from the map',()=>{
  assert.equal(huntStage({foot:false},{r:4},{distance:0}).step,0);
  assert.equal(huntStage({foot:true},{r:4},{distance:75}).step,0);
  assert.equal(huntStage({foot:true},{r:4},{distance:40}).step,1);
+ assert.equal(huntStage({foot:true},{r:4},{distance:40}).text,'2 · Search nearby at the chart mark');
  assert.equal(huntStage({foot:true},{r:4},{distance:4}).step,2);
 });

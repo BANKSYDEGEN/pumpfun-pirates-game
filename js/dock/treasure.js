@@ -63,7 +63,7 @@ export function huntStage(me,q,nav) {
   if(!me||!nav)return {step:0,text:'1 · Read the chart'};
   if(!me.foot)return {step:0,text:'1 · Sail toward the mark; find safe access ashore'};
   if(nav.distance<=(q?.r||3))return {step:2,text:'3 · X located · use the DIG prompt'};
-  if(nav.distance<=50)return {step:1,text:'2 · Search nearby for the red X'};
+  if(nav.distance<=50)return {step:1,text:'2 · Search nearby at the chart mark'};
   return {step:0,text:'1 · Navigate toward the marked region'};
 }
 const CSS = `

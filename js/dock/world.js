@@ -28,7 +28,7 @@ import { upgradeRiver, mouthSink, mouthSea } from '../island/riverWater.js';
 import { createRiverCurrent } from '../island/riverCurrent.js';
 import * as LH_CLIMB from './lighthouseClimb.js';
 import {towerClimb} from '../island/areas/roostSite.js';
-import { fortCameraFraction } from '../island/areas/fort.js';
+import { fortCameraFraction, fortMantleFloor } from '../island/areas/fort.js';
 import { CAM_ROOMS, HQ_PLAZA_CLEAR, LAMPS } from '../island/plazaTown.js'; // [clothes-aaa] indoor camera boxes (walk-in shops) // [clean-water] AAA river/lagoon/falls (&riverfx=0 = old)
 
 const GOLD = 0xffc93c;
@@ -527,6 +527,55 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       return plan;
     }finally{layer(saved);}
   }
+  // Used only on a new airborne jump edge. Sample the feet, head and
+  // a full-width landing before starting; no bypass of ordinary blockers.
+  function mantle(x,z,y,launch,dx,dz){
+    if(y<launch+.18||y>launch+1.48)return null;
+    const saved=lhLayer, ux=-dz,uz=dx, reach=1.54, width=.195;
+    const ceilings=weatherShelter.rooms().filter(r=>y+3>=r.y0&&y<r.ceil&&Math.hypot(x-r.x,z-r.z)<=Math.hypot(r.hw,r.hd)+2);
+    const hitsCeiling=(a,h,b)=>ceilings.some(r=>{
+      const u=a-r.x,v=b-r.z;
+      return h<r.ceil&&h+1.78>=r.ceil&&Math.abs(u*r.ux+v*r.uz)<=r.hw+width&&Math.abs(-u*r.uz+v*r.ux)<=r.hd+width;
+    });
+    const floor=(a,b,h)=>{layer(h);return ground(a,b);};
+    const safe=(a,h,b)=>{
+      layer(h);
+      const [c,d]=toF(a,b);
+      const roof=deckAt(a,b,true);
+      if((roof!==null&&h+.03<roof&&h+1.78>roof)||
+         hitsCeiling(a,h,b)||blocked(a,b)||ground(a,b)>h+.033||
+         fortCameraFraction(c,h+.12,d,c,h+1.72,d)<1)return false;
+      // Terrain can be sloped right into the edge of the capsule.
+      return [[ux,width,uz],[ux,-width,uz],[dx,width,dz],[dx,-width,dz]]
+        .every(([sx,m,sz])=>ground(a+sx*m,b+sz*m)<=h+.045);
+    };
+    try{
+      let encountered=false;
+      for(let d=.22;d<=reach;d+=.065){
+        const a=x+dx*d,b=z+dz*d,[fx,fz]=toF(a,b), cap=fortMantleFloor(fx,fz,y+1.55);
+        layer(y);
+        const contact=blocked(a,b,x,z)||ground(a,b)>y+.18;
+        encountered=encountered||contact;
+        if(!encountered)continue;
+        // Generic targets must be an actual terrain/walk floor seen from
+        // below, not an unrelated layer or an invisible shop/keep roof.
+        const top=cap??floor(a,b,y);
+        if(top<launch+.47||top>launch+2.42||top<y-.20||top>y+1.50)continue;
+        layer(top+.02);
+        if(water(a,b)!=null||![[0,0],[dx,dz],[-dx,-dz],[ux,uz],[-ux,-uz]].every(([sx,sz])=>
+          Math.abs(ground(a+sx*width,b+sz*width)-top)<.075))continue;
+        const apex=Math.max(y,top)+.085;
+        const clear=(u,v,w)=>{const prev=lhLayer;try{return safe(u,v,w);}finally{layer(prev);}};
+        let clearPath=true;
+        for(let k=0;k<=20&&clearPath;k++){
+          const t=k/20;
+          clearPath=t<.5?clear(x,y+(apex-y)*t*2,z):clear(x+(a-x)*(t-.5)*2,apex,z+(b-z)*(t-.5)*2);
+        }
+        if(clearPath&&clear(a,top+.01,b))return {x:a,z:b,top:apex,land:top,clear};
+      }
+      return null;
+    }finally{layer(saved);}
+  }
   // A companion can fly over open ocean. Use the existing spatial hash and
   // terrain, not the walker-only sea/step rules. Two conservative footprint
   // samples per approved short flight segment; no layer/terrain mutations.
@@ -639,7 +688,7 @@ export async function buildWorld({ layout, scene, quality, ocean, renderer, uTim
       const [fx,fz]=toF(x,z);return wrecks?.diveBlocked?.(fx,y,fz,cam)??false;
     },
     setDiveRecovered(fn){wrecks?.setRecovered?.(fn);},
-    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerSkullZipLanding, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
+    deepTreasure(w){const l=lagoonTreasureAt(w,ground,water);if(l)return l;const q=wrecks?.treasure?.(); if(!q)return null; const [x,z]=layout.footToHarbor(q.x,q.z);return {...q,x,z};}, weatherShelter, setSurfaceWeather, ground, stairContact, batteryFooting, curvedStairFooting, water, canoeHydro, current, summitSpillEdge, stand, blocked, climb, mantle, harborStackSurface: stacks.height, flightBlocked, rayTrees, deckAt, registerSkullZipLanding, camClamp, lighthouse, layer, /* [path-fix2] the body height for high bridges (foot.js setLayer) */ update, footInteract, activate: (q, t) => foot.activate(q.src, t), rearm: (q) => { foot.rearm?.(q.src.id); q.used = false; }, stats, quay, paintStands };
 }
 
 // Extend the lazy bootstrap only around active neighborhoods, not across the island.

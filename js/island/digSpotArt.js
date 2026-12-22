@@ -37,21 +37,6 @@ export function dressDigSpot(kit,H,base,x,z,n) {
     g.computeVertexNormals();
     add(g,p=>digSurfaceColor(base,n,p.x,p.z,true),M(x,y,z),1);
   }
-  // One salt-weathered stake, two small crossed wooden laths, and faded
-  // linen under their binding. The red X of the treasure chart still reads.
-  const a=1.82+n*.02, mx=x+Math.cos(a)*2.13, mz=z+Math.sin(a)*2.13;
-  const h=H(mx,mz), rt=-.18+Math.sin(seed)*.14;
-  kit.at(M(mx,h,mz,rt),()=>{
-    const box=(w,hh,d,c,m,mat=2)=>add(new THREE.BoxGeometry(w,hh,d),c,m,mat);
-    box(.12,1.16,.105,0x755642,M(0,.52,0,0,0,.075));
-    box(.12,.13,.11,0x9a7655,M(-.034,1.13,0,0,0,.075));
-    for(const [s,c] of [[-1,0x9f4f3e],[1,0xaa5946]]){
-      box(1.02,.145,.055,c,M(-.025,.98,s===1?.071:.047,0,0,s*.67));
-      box(.13,.19,.06,0x9a815b,M(-.025,.98,s===1?.076:.052,0,0,s*.67),12);
-    }
-    box(.137,.036,.108,0xb09a70,M(-.02,.77,0,0,0,.075),12);
-    box(.125,.035,.108,0x9f895c,M(-.026,.72,0,0,0,.075),12);
-  });
 }
 
 export function digMound(k,M0,d,base) {

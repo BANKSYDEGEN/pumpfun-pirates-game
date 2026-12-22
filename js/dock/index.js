@@ -679,6 +679,8 @@ export async function createDock(ctx) {
   walkWorld.jumpHeight=()=>deckWalk?.dockJump?.jumpHeight??shoreJump?.plan.height??deckWalk?.surface.quarterJumpHeight?.();
   walkWorld.jumpPace=()=>deckWalk?.dockJump?.jumpPace??shoreJump?.plan.pace;
   walkWorld.climb=(...args)=>!deckWalk&&!shoreJump&&!shipHull?.inHull&&!houses?.inHouse?world.climb?.(...args):null;
+  walkWorld.mantle=(...args)=>!deckWalk&&!shoreJump&&!shipHull?.inHull&&!houses?.inHouse&&
+    !ladders?.climbing&&!zip?.riding&&!anyModalOpen()&&!ADM.noclip&&!ADM.frozen?world.mantle?.(...args):null;
   const walker=createWalker({camera,canvas,world:walkWorld,pirate,touch,low:LOW,canExplore:(x,z)=>!deckWalk&&canExplore(x,z)});
   const shipRest=createRest({walker,pirate,getOrigin:()=>deckWalk?{x:0,y:0,z:0}:null,onChange:k=>{if(!k)delete walker.w.cabinRestPitch;}});
   import('../island/terrainEdit.js').then(m => m.initTerrainEdit({ scene, camera, canvas, footRoot: world.foot.root, walker, touch, authoredDeckAt: (x, z) => world.deckAt(...layout.footToHarbor(x, z)), harborToFoot: layout.harborToFoot,

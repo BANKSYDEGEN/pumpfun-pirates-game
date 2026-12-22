@@ -88,6 +88,56 @@ export function fortCameraFraction(x,y,z, bx,by,bz) {
 export const FORT_WALKIN = true;
 export const FORT = { x: -408, z: -44, y: 36, half: 13, wall: 1.6, wallTop: 42, gateHW: 2.0, keep: { x: -404.6, z: -44, half: 5, wall: 0.8, h: 9, doorHW: 1.65 } }; // [fort-upper] keep nudged west so east wall-walk clears SE turret
 const F = FORT, X0 = F.x - F.half, X1 = F.x + F.half, Z0 = F.z - F.half, Z1 = F.z + F.half, WT = F.wallTop;
+// Mantle support uses the published coping and sill dimensions. These
+// rectangles are only considered on the outer rampart, never in its rooms.
+const CURTAIN_CLEAR=5, CURTAIN_SPAN=F.half*2-2*CURTAIN_CLEAR;
+const WEST_SPAN=F.half-F.gateHW;
+const CURTAIN_LINES=[
+  [X0+CURTAIN_CLEAR,Z1-.25,X1-CURTAIN_CLEAR,Z1-.25],
+  [X0+CURTAIN_CLEAR,Z0+.25,X1-CURTAIN_CLEAR,Z0+.25],
+  [X1-.25,Z0+CURTAIN_CLEAR,X1-.25,Z1-CURTAIN_CLEAR],
+  ...[-1,1].map(d=>[X0+.25,F.z+d*F.gateHW,X0+.25,F.z+d*(F.half-CURTAIN_CLEAR)]),
+];
+const FORT_CAPS=[],FORT_TEETH=[];
+function cap(x,z,w,d,y){FORT_CAPS.push({x,z,hx:w/2,hz:d/2,y});}
+cap(F.x,Z1-.28,CURTAIN_SPAN,.55,WT+1.245);
+cap(F.x,Z0+.28,CURTAIN_SPAN,.55,WT+1.245);
+cap(X1-.28,F.z,.55,CURTAIN_SPAN,WT+1.245);
+for(const side of [-1,1]){
+  let from=F.z+side*F.gateHW;
+  for(const off of [5.72,8.32]){
+    const z=F.z+side*off,a=z-side*.70,b=z+side*.70;
+    cap(X0+.28,(from+a)/2,.55,Math.abs(from-a),WT+1.245);
+    cap(X0+.28,z,.55,1.40,WT+.755);from=b;
+  }
+  const end=F.z+side*(F.gateHW+WEST_SPAN);
+  cap(X0+.28,(from+end)/2,.55,Math.abs(from-end),WT+1.245);
+}
+for(const [a,b,c,d] of CURTAIN_LINES){
+  const n=Math.floor(Math.hypot(c-a,d-b)/1.55);
+  for(let i=0;i<n;i+=2){
+    const u=(i+.5)/n,x=a+(c-a)*u,z=b+(d-b)*u;
+    const q={x,z,hx:.475,hz:.475,y:WT+2.36};
+    FORT_CAPS.push(q);FORT_TEETH.push(q);
+  }
+}
+function nearOuterRampart(x,z,y){
+  return y!=null&&y>=WT-.65&&y<=WT+5&&x>=X0-2&&x<=X1+2&&z>=Z0-2&&z<=Z1+2&&
+    Math.max(Math.abs(x-F.x),Math.abs(z-F.z))>=F.half-1.5;
+}
+export function fortMantleFloor(x,z,y){
+  if(!nearOuterRampart(x,z,y))return null;
+  let floor=null;
+  for(const q of FORT_CAPS)if(y>=q.y-.055&&Math.abs(x-q.x)<=q.hx&&Math.abs(z-q.z)<=q.hz)
+    floor=Math.max(floor??-Infinity,q.y);
+  return floor;
+}
+export function fortWestSillY(z){
+  return [5.72,8.32].some(off=>Math.abs(Math.abs(z-F.z)-off)<.70)?WT+.755:WT+1.245;
+}
+export function fortMantleMerlon(x,z,y,r){
+  return nearOuterRampart(x,z,y)&&FORT_TEETH.some(q=>y<q.y-.008&&y+1.78>WT+1.17&&Math.abs(x-q.x)<q.hx+Math.min(r,.29)&&Math.abs(z-q.z)<q.hz+Math.min(r,.29));
+}
 // The upper gallery's three interior decks are the lower hall's ceiling.
 // Keep the exterior walkways and the grand stair's open lightwell exposed.
 export const FORT_GALLERY_COVER=Object.freeze({
@@ -556,10 +606,11 @@ export default {
       for (const s of [-1, 1]) h.addBox(tx + ox * 3.2 + sx * s * 1.5, tz + oz * 3.2 + sz * s * 1.5, 0.35, 2.8, -yaw);
     }
     // outer parapet colliders: N/S/E stop short of corner towers; WEST split around the gate (arch open at y=36)
-    h.addBox(F.x, Z1 - 0.25, paraSpan, 0.5, 0);
-    h.addBox(F.x, Z0 + 0.25, paraSpan, 0.5, 0);
-    h.addBox(X1 - 0.25, F.z, 0.5, paraSpan, 0);
-    for (const s of [-1, 1]) h.addBox(X0 + 0.25, F.z + s * (F.gateHW + gs / 2), 0.5, gs, 0);
+    const sill={y0:-120,y1:WT+1.245};
+    h.addBox(F.x, Z1 - 0.25, paraSpan, 0.5, 0,sill);
+    h.addBox(F.x, Z0 + 0.25, paraSpan, 0.5, 0,sill);
+    h.addBox(X1 - 0.25, F.z, 0.5, paraSpan, 0,sill);
+    for (const s of [-1, 1]) h.addBox(X0 + 0.25, F.z + s * (F.gateHW + gs / 2), 0.5, gs, 0,{y0:-120,y1:WT+1.245,fortWestSill:true});
     // all 4 corner towers: outer ~210° rim colliders only; inner ~150° into the two wall-walks stays open
     // [v309] NE in-game turret [+1,-1]=(-395,-57): open ±0.42 rad embrasure toward Waterfall Hill zipline
     const zipA_NE = ZIP_A_NE;
@@ -765,9 +816,7 @@ export default {
     // merlons with coping caps — stop short of corner towers; west stops at the gate mouth
     const cren = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.floor(L / 1.55); for (let i = 0; i < n; i += 2) { const u = (i + 0.5) / n, x = ax + (bx - ax) * u, z = az + (bz - az) * u;
       W(k, box(0.85, 1.05, 0.85), 0xb3a186, M(x, WT + 1.7, z), false); W(k, box(0.95, 0.16, 0.95), TRIM, M(x, WT + 2.28, z), false); } };
-    cren(X0 + TOWER_CLEAR, Z1 - 0.25, X1 - TOWER_CLEAR, Z1 - 0.25); cren(X0 + TOWER_CLEAR, Z0 + 0.25, X1 - TOWER_CLEAR, Z0 + 0.25);
-    cren(X1 - 0.25, Z0 + TOWER_CLEAR, X1 - 0.25, Z1 - TOWER_CLEAR);
-    for (const s of [-1, 1]) cren(X0 + 0.25, F.z + s * F.gateHW, X0 + 0.25, F.z + s * (F.half - TOWER_CLEAR));
+    for(const line of CURTAIN_LINES)cren(...line);
     yield;
     // [fort-upper] BANKSY: ENTIRE upper level = ONE seamless castle STONE ShapeGeometry (added AFTER Kit merge — Kit merge NaNs Shape/Extrude).
     // Outer contour = 26×26 curtain with r=3.7 arcs at all 4 corner towers; inner hole = courtyard notched south around NSTAIR landing.
