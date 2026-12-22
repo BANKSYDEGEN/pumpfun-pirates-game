@@ -2,9 +2,9 @@
 import * as T from 'three';
 const {PI,sin,cos,abs,min,max,floor}=Math,TAU=PI*2;
 function rng(n){return ()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296)}
-function board(w,h=w){
+function board(w,h=w,read=false){
  const c=typeof document!=='undefined'?document.createElement('canvas'):new OffscreenCanvas(w,h);
- c.width=w;c.height=h;return c.getContext('2d',{alpha:false});
+ c.width=w;c.height=h;return c.getContext('2d',read?{alpha:false,willReadFrequently:true}:{alpha:false});
 }
 function map(g,name){
  const m=new T.CanvasTexture(g.canvas);m.name='tavern_'+name;
@@ -29,7 +29,9 @@ function grad(c,x,y,u,v,...colors){
 // Overlapping the first and last samples puts the interpolation on a torus.
 // Blend the octaves on the canvas so all the masonry can share a grain pass.
 function cloud(w,h,r,octaves){
- const c=board(w,h),src=board(1);
+ // Only this scratch canvas is always read back. Leave the painted
+ // output canvases on their original raster path.
+ const c=board(w,h,true),src=board(1);
  let total=0;
  for(const [nx,ny,gain] of octaves){
    const n=nx+1;src.canvas.width=n;src.canvas.height=ny+1;

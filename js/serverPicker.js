@@ -80,6 +80,8 @@ html.hb-hub-open #srv-modal.on{z-index:201}
 #srv-modal .sv-own{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #srv-modal input{box-sizing:border-box;min-height:44px;max-width:100%;font:750 16px var(--action-face);text-transform:uppercase;width:136px;
   padding:5px 8px;border-radius:var(--action-radius);border:1px solid var(--action-line);background:var(--chrome-inset);color:var(--chrome-ink)}
+#srv-modal .sv-feedback{position:sticky;top:0;z-index:1;margin:0;overflow-wrap:anywhere}
+#srv-modal .sv-feedback:not(:empty){margin-bottom:7px;padding:8px;background:var(--chrome-inset);border:1px solid var(--chrome-divider);border-radius:8px;color:var(--chrome-title)}
 #srv-modal .sv-note{font:13px/1.35 var(--action-face);color:var(--chrome-muted);margin:8px 0 0}
 `;
 
@@ -111,6 +113,7 @@ export function createServerPicker(api) {
     ensure(); if (!el) return;
     const i = api.info(), rows = publicRows(i.copies, { cap: i.cap || 8, cur: codeOfPrefix(i.prefix) ? 0 : i.copy }), code = codeOfPrefix(i.prefix);
     el.innerHTML = `<div class="sv-box"><h2>⚓ CHOOSE SERVER <button type="button" data-x aria-label="Close">✕</button></h2>
+      <p class="sv-feedback" role="status" aria-atomic="true"></p>
       <div class="sv-cur" data-cur>${escHtml(serverLabel(i))}</div>
       ${friendsHtml()}
       <h3>ACTIVE PUBLIC SERVERS</h3>
@@ -128,7 +131,10 @@ export function createServerPicker(api) {
     el.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => go(planSwitch('pick', b.dataset.pick)); });
     el.querySelector('[data-new]').onclick = () => go(planSwitch('new'));
     el.querySelector('[data-create]').onclick = () => go(planSwitch('create'));
-    el.querySelector('[data-join]').onclick = () => go(planSwitch('own', el.querySelector('[data-code]').value));
+    el.querySelector('[data-join]').onclick = (e) => {
+      const input = el.querySelector('[data-code]');
+      return go(planSwitch('own', input.value), { input, trigger: e.currentTarget });
+    };
     el.querySelector('[data-auto]').onclick = () => go(planSwitch('auto'));
     el.querySelector('[data-copy]').onclick = async () => { const c = codeOfPrefix(api.info().prefix); if (!c) return; try { await navigator.clipboard?.writeText(c); } catch {} api.toast?.(`⚓ Code ${escHtml(c)} copied`); };
   }
@@ -138,9 +144,24 @@ export function createServerPicker(api) {
     return `<h3>👥 FRIENDS ONLINE</h3>${rows.length ? rows.map((r) => `<div class="sv-row${r.here ? ' here' : ''}"><span>${escHtml(r.n)} · ${escHtml(r.label)}</span><button type="button" class="sv" data-fjoin="${escHtml(r.n)}" ${r.ok ? '' : 'disabled'} title="${escHtml(r.why || '')}">${r.ok ? (r.kind === 'arena' ? 'QUEUE' : 'JOIN') : r.here ? 'HERE' : r.full ? 'FULL' : 'JOIN'}</button></div>`).join('') : '<div class="sv-row"><span>No friends online right now</span></div>'}
       <button type="button" class="sv big" data-fopen data-fr-open>👥 FRIENDS</button>`;
   }
-  async function go(plan) {
-    if (!plan?.ok) { api.toast?.(escHtml(plan?.why || 'no')); return plan; }
-    const r = await api.switchTo(plan); render(); return r;
+  async function go(plan, retry = null) {
+    const feedback = el?.classList.contains('on') ? el.querySelector('.sv-feedback') : null;
+    if (feedback) feedback.textContent = '';
+    const refuse = (why) => {
+      const text = String(why || 'Couldn’t switch servers. Try again.');
+      if (!feedback) { api.toast?.(escHtml(text)); return; }
+      if (!feedback.isConnected || !el.classList.contains('on')) return;
+      feedback.textContent = text;
+      if (retry?.input?.isConnected && (document.activeElement === retry.trigger || document.activeElement === retry.input))
+        retry.input.focus({ preventScroll: true });
+    };
+    if (!plan?.ok) { refuse(plan?.why); return plan; }
+    let r;
+    try { r = await api.switchTo(plan); }
+    catch { r = { ok: false, why: 'Couldn’t switch servers. Try again.' }; }
+    if (r?.ok) render();
+    else refuse(r?.why);
+    return r;
   }
   function open() { ensure(); render(); el?.classList.add('on'); }
   function close() { el?.classList.remove('on'); }

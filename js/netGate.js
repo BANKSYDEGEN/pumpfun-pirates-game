@@ -7,6 +7,7 @@
 // [join-queue] BANKSY t2505u: the same card also shows a server-backed place in line when ENTER GAME is held on the title
 // (source 'join', solo button hidden). The cap itself lives in one DB row (pvp_scale_config.world_cap).
 import { devHook } from './env.js';
+import { onLanguageChange, tr } from './i18n.js';
 export const GATE = { base: 6000, max: 60000, jitter: 0.25, retryAfterMax: 120000, apiStreak: 3 };
 export const isOverload = (status) => !status || status === 429 || status >= 500; // 0 / undefined = network error or CORS-less 5xx
 // attempt 1 = 6 s ±25 %, doubling, clamped to [base/2, max]; a server Retry-After (seconds) wins when it is longer (<= 120 s)
@@ -25,11 +26,12 @@ export const GATE_TEXT = {
   offline: { title: 'SEAS ARE CROWDED', body: "We can't reach the servers right now. Your game keeps going, and we'll try again for you automatically." },
 };
 // place-in-line line for the card, only from what the server said (never an invented wait time)
-export function lineOf(v) {
+const fill = (s, values, translate = tr) => translate(s).replace(/\{(\w+)\}/g, (_, k) => String(values[k]));
+export function lineOf(v, translate = s => s) {
   const pos = v?.pos | 0, cap = v?.cap | 0, now = v?.in_world | 0;
   if (pos < 1 || !cap) return '';
-  const slot = now && cap ? ` (${now}/${cap} sailors in the world)` : '';
-  return pos === 1 ? `You're next in line${slot}` : `You're #${pos} in line${slot}`;
+  const slot = now ? fill(' ({current}/{cap} sailors in the world)', { current:now, cap }, translate) : '';
+  return (pos === 1 ? translate("You're next in line") : fill("You're #{position} in line", { position:pos }, translate)) + slot;
 }
 // sources: 'harbor' (seat beat), 'lobby' (arena queue), 'api' (pvp edge function), 'join' (title-screen world cap).
 // Only 'harbor' / 'lobby' / 'join' and an api failure streak of GATE.apiStreak show the card; a single failed call just backs off quietly.
@@ -78,30 +80,32 @@ function makeUi(doc, remaining) {
   const paint = () => {
     if (!cur) return;
     const s = Math.ceil(remaining(cur.source) / 1000);
-    const time = s ? `${s}s` : 'Retry due';
+    const time = s ? fill('{seconds}s', { seconds:s }) : tr('Retry due');
     put(refs.next, time);
     put(refs.chipTime, time);
-    const status = `${refs.reason.textContent}. Attempt ${cur.attempt}.${refs.pos.hidden ? '' : ' ' + refs.pos.textContent}${s ? '' : ' Ready to retry.'}`;
+    const status = [refs.reason.textContent + '.', tr('Attempt') + ': ' + cur.attempt + '.', refs.pos.hidden ? '' : refs.pos.textContent, s ? '' : tr('Ready to retry.')].filter(Boolean).join(' ');
     if (status !== last) { last = status; put(refs.live, status); }
   };
   const emit = (action) => { for (const f of listeners) f(action); paint(); };
   const build = () => {
     if (el) return;
     el = doc.createElement('div'); el.id = 'seas-crowded'; el.className = 'hidden';
+    el.setAttribute('translate', 'no');
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
     el.setAttribute('aria-labelledby', 'sc-title'); el.setAttribute('aria-describedby', 'sc-description');
     el.innerHTML = `<div class="sc-card">
       <header class="sc-header"><span class="sc-mark"><img class="sc-skull" src="assets/skull_transparent.png" alt="" draggable="false"></span><div>
-        <span class="sc-kicker">Harbor connection</span><h2 id="sc-title" class="sc-title">Seas are crowded</h2>
+        <span class="sc-kicker" data-gate-copy="Harbor connection">Harbor connection</span><h2 id="sc-title" class="sc-title" data-gate-copy="Seas are crowded">Seas are crowded</h2>
       </div></header>
       <div class="sc-status"><span aria-hidden="true"></span><span class="sc-reason"></span></div>
       <p id="sc-description" class="sc-body"></p><p class="sc-pos" hidden></p>
-      <dl class="sc-metrics"><div class="sc-wait"><dt>Next retry</dt><dd class="sc-next"></dd></div>
-        <div class="sc-attempt"><dt>Attempt</dt><dd class="sc-try"></dd></div></dl>
-      <p class="sc-help">Retrying automatically.</p><p class="sc-live" role="status" aria-atomic="true"></p>
-      <div class="sc-btns"><button type="button" class="sc-solo">Sail Solo While You Wait</button><button type="button" class="sc-now">Try Now</button><button type="button" class="sc-cancel" hidden>Cancel</button></div>
+      <dl class="sc-metrics"><div class="sc-wait"><dt data-gate-copy="Next retry">Next retry</dt><dd class="sc-next"></dd></div>
+        <div class="sc-attempt"><dt data-gate-copy="Attempt">Attempt</dt><dd class="sc-try"></dd></div></dl>
+      <p class="sc-help" data-gate-copy="Retrying automatically.">Retrying automatically.</p><p class="sc-live" role="status" aria-atomic="true"></p>
+      <div class="sc-btns"><button type="button" class="sc-solo" data-gate-copy="Sail Solo While You Wait">Sail Solo While You Wait</button><button type="button" class="sc-now" data-gate-copy="Try Now">Try Now</button><button type="button" class="sc-cancel" hidden data-gate-copy="Cancel">Cancel</button></div>
     </div>`;
     chip = doc.createElement('button'); chip.type = 'button'; chip.id = 'seas-crowded-chip'; chip.className = 'hidden';
+    chip.setAttribute('translate', 'no');
     chip.setAttribute('aria-label', 'Show Harbor retry status'); chip.setAttribute('aria-haspopup', 'dialog');
     chip.setAttribute('aria-controls', el.id);
     chip.innerHTML = '<span>Harbor retry</span><b></b>';
@@ -120,6 +124,24 @@ function makeUi(doc, remaining) {
       focus(list[(i < 0 ? (e.shiftKey ? list.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + list.length) % list.length)]);
     });
     (doc.body || doc.documentElement).append(el, chip);
+    onLanguageChange(() => { if (cur) { copy(cur); paint(); } });
+  };
+  const copy = (v) => {
+    for (const node of el.querySelectorAll('[data-gate-copy]')) put(node, tr(node.dataset.gateCopy));
+    put(chip.querySelector('span'), tr('Harbor retry'));
+    chip.setAttribute('aria-label', tr('Show Harbor retry status'));
+    const tx = GATE_TEXT[v.reason] || GATE_TEXT.busy;
+    put(refs.reason, tr(v.reason === 'full' ? (v.source === 'join' ? 'World at capacity' : 'Shared harbors full') :
+      v.reason === 'offline' ? 'Connection unavailable' : 'Servers busy'));
+    put(refs.body,tr(v.source==='join'
+      ? v.reason==='full'?"The world is at capacity right now. Hold your place here and you’ll enter automatically when a spot opens."
+        : v.reason==='offline'?"The Harbor didn’t answer. Stay here to retry automatically, or cancel."
+        :"The Harbor is busy. Stay here to retry automatically, or cancel."
+      : tx.body));
+    const line = lineOf(v, tr);
+    refs.pos.hidden = !line;
+    put(refs.pos, line);
+    put(refs.try, String(v.attempt));
   };
   return {
     show(v) {
@@ -127,18 +149,7 @@ function makeUi(doc, remaining) {
       const wasOpen = cur && !cur.folded, previous = doc.activeElement;
       if (!cur) prior = previous;
       cur = v;
-      const tx = GATE_TEXT[v.reason] || GATE_TEXT.busy;
-      put(refs.reason, v.reason === 'full' ? (v.source === 'join' ? 'World at capacity' : 'Shared harbors full') :
-        v.reason === 'offline' ? 'Connection unavailable' : 'Servers busy');
-      put(refs.body,v.source==='join'
-        ? v.reason==='full'?"The world is at capacity right now. Hold your place here and you’ll enter automatically when a spot opens."
-          : v.reason==='offline'?"The Harbor didn’t answer. Stay here to retry automatically, or cancel."
-          :"The Harbor is busy. Stay here to retry automatically, or cancel."
-        : tx.body);
-      const line = lineOf(v);
-      refs.pos.hidden = !line;
-      put(refs.pos, line);
-      put(refs.try, String(v.attempt));
+      copy(v);
       refs.solo.hidden = v.solo === false;
       refs.cancel.hidden=v.source!=='join';
       el.classList.toggle('hidden', !!v.folded); chip.classList.toggle('hidden', !v.folded);
