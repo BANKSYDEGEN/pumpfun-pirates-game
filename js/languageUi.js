@@ -62,7 +62,7 @@ const dialogs = new MutationObserver(records => {
   }
 });
 const selectors = [];
-let selection = savedLanguage(), changeId = 0;
+let selection = savedLanguage(), changeId = 0, manualPending = 0, systemQueued = false;
 function redraw(id, choice) {
   selection = choice;
   document.documentElement.lang = id;
@@ -85,7 +85,15 @@ function redraw(id, choice) {
 }
 async function choose(choice, save) {
   const n = ++changeId;
-  if (await setLanguage(choice, save) || n !== changeId) return;
+  if (save) manualPending = n;
+  const applied = await setLanguage(choice, save);
+  if (manualPending === n) {
+    manualPending = 0;
+    const followSystem = systemQueued && selection === 'auto';
+    systemQueued = false;
+    if (followSystem && n === changeId) await setLanguage('auto', false);
+  }
+  if (applied || n !== changeId) return;
   for (const select of selectors) {
     select.value = selection;
     const status = select.parentElement.querySelector('small');
@@ -118,7 +126,12 @@ for (const host of document.querySelectorAll('.pfp-language')) {
   host.hidden = false;
 }
 onLanguageChange(redraw);
-addEventListener('languagechange', () => { if (selection === 'auto') choose('auto', false); });
+addEventListener('languagechange', () => {
+  // A system change must never supersede an explicit player selection
+  // while its optional dictionary is loading.
+  if (manualPending) { systemQueued = true; return; }
+  if (selection === 'auto') choose('auto', false);
+});
 const initial = selection;
 selection = 'en';
 choose(initial, false);

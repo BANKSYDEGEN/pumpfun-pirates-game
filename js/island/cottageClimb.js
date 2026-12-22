@@ -202,6 +202,42 @@ function trim(art,C,H,low) {
   }
 }
 
+// Visual foot contact uses precisely the same radial quads as the rendered
+// courses. The graded walking surface is deliberately independent.
+export function cottageTreadSampler(C,H,low) {
+  const grid=new Map(), span=.75;
+  const key=(x,z)=>x*4096+z;
+  function add(a,b,c) {
+    const bx=b[0]-a[0],by=b[1]-a[1],bz=b[2]-a[2];
+    const cx=c[0]-a[0],cy=c[1]-a[1],cz=c[2]-a[2];
+    const y=bz*cx-bx*cz;
+    if(y<=1e-9||y<.5*Math.hypot(by*cz-bz*cy,y,bx*cy-by*cx))return;
+    const g={a,bx,by,bz,cx,cy,cz,inv:-1/y};
+    const x0=Math.floor(Math.min(a[0],b[0],c[0])/span),x1=Math.floor(Math.max(a[0],b[0],c[0])/span);
+    const z0=Math.floor(Math.min(a[2],b[2],c[2])/span),z1=Math.floor(Math.max(a[2],b[2],c[2])/span);
+    for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){
+      const k=key(x,z);let list=grid.get(k);
+      if(!list)grid.set(k,list=[]);
+      list.push(g);
+    }
+  }
+  treads({quad(a,b,c,d){add(a,b,c);add(a,c,d);}},C,H,low);
+  return (x,z)=>{
+    const list=grid.get(key(Math.floor(x/span),Math.floor(z/span)));
+    if(!list)return null;
+    let y=null;
+    for(const t of list){
+      const dx=x-t.a[0],dz=z-t.a[2];
+      const u=(dx*t.cz-dz*t.cx)*t.inv,v=(t.bx*dz-t.bz*dx)*t.inv;
+      if(u>=-1e-7&&v>=-1e-7&&u+v<=1+1e-7){
+        const hit=t.a[1]+u*t.by+v*t.cy;
+        if(y===null||hit>y)y=hit;
+      }
+    }
+    return y;
+  };
+}
+
 export function buildCottageClimb({k,C,walls=[],H,low=false}){
   const art=masonry(k,new THREE.Matrix4(),low);
   treads(art,C,H,low);

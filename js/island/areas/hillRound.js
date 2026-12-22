@@ -17,7 +17,7 @@ import { hillGardens, treeBases } from '../courtGarden.js';
 // &roundabout=0 (areas/index.js) = none of this: the old gate, steps and dip path exactly.
 import { buildCourtDetails, buildClimbInlay, courtSeats, yardFlag } from '../compassCourt.js';
 import { CLIMB_BEZIER } from '../crimsonRoute.js';
-import { buildCottageClimb } from '../cottageClimb.js';
+import { buildCottageClimb, cottageTreadSampler } from '../cottageClimb.js';
 import { buildCastleApron } from '../castleAscent.js';
 import { COLISEUM_ON, castleSample, CASTLE_RAMP_HW, inFoot } from '../coliseum.js';
 // BANKSY: the old castle stair / coli approach stays bare; &coliseum=0 restores all the dressing.
@@ -466,7 +466,8 @@ export default {
       C.yE = H(ex, ez) + 0.03; { const [ox, oz] = C.side(C.L, C.hw - 0.1), [ix, iz] = C.side(C.L, -C.hw + 0.1); C.rE = (H(ox, oz) - H(ix, iz)) / (2 * C.hw - 0.2); } C.n = Math.round((C.y0 - C.yE) / 0.155); C.rise = (C.y0 - C.yE) / C.n; C.d = C.L / C.n;
       const path = [], ps = []; for (let s = -C.d / 2; s < C.L + 0.1; s += 0.25) { const q = Math.min(s, C.L); path.push(C.at(q)); ps.push(q); if (q === C.L) break; }
       const xs = path.map(q => q[0]), zs = path.map(q => q[1]), m = C.hw + 0.5;
-      h.addDeck({ id: 'rb_climb', path, ps, hw: C.hw, yAt: C.walk, yAtO: C.walkO, bb: [Math.min(...xs) - m, Math.max(...xs) + m, Math.min(...zs) - m, Math.max(...zs) + m], x: C.at(C.L / 2)[0], z: C.at(C.L / 2)[1], y: C.walk(C.L / 2) });
+      let soles;const visualTread=(x,z)=>{soles ||= cottageTreadSampler(C,H,h.low);return soles(x,z);};
+      h.addDeck({ id: 'rb_climb', path, ps, hw: C.hw, yAt: C.walk, yAtO: C.walkO, visualTread, bb: [Math.min(...xs) - m, Math.max(...xs) + m, Math.min(...zs) - m, Math.max(...zs) + m], x: C.at(C.L / 2)[0], z: C.at(C.L / 2)[1], y: C.walk(C.L / 2) });
       // Match both solid landing slabs edge-to-edge, including under the wall corners.
       for (const [i, slab] of climbLandingSlabs().entries()) {
         const { x, z, hw, hl, yaw } = slab, c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));

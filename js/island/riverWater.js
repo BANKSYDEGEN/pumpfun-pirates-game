@@ -664,6 +664,34 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
     school(at.x, at.z, 0, Array(riverFish).fill('perch'), s);
   }
 
+  // Reserve each species' largest possible active prefix, not one full
+  // all-species budget per mesh. Culling and water validation can only
+  // remove members from these fixed authored schools. The summit never
+  // shares a render layer with the lagoon/river.
+  const capacities = new Map();
+  const groups = new Map();
+  for (const q of schools) {
+    const counts = new Map();
+    for (const { kind } of q.members) counts.set(kind, (counts.get(kind) || 0) + 1);
+    for (const [kind, count] of counts) {
+      let g = groups.get(kind);
+      if (!g) groups.set(kind, g = { upper: [], lake: [], river: [] });
+      g[q.site === 'summit' ? 'upper' : q.k].push(count);
+    }
+  }
+  function prefix(counts, budget) {
+    counts.sort((a, b) => b - a);
+    const sums = [0];
+    for (let i = 0; i < budget; i++) sums.push(sums[i] + (counts[i] || 0));
+    return sums;
+  }
+  for (const [kind, g] of groups) {
+    const upper = prefix(g.upper, maxSchools), lake = prefix(g.lake, maxSchools), river = prefix(g.river, maxRiverSchools);
+    let max = upper[maxSchools];
+    for (let r = 0; r <= maxRiverSchools; r++) max = Math.max(max, river[r] + lake[maxSchools - r]);
+    capacities.set(kind, max);
+  }
+
   // One snapper can skip in front of Gill's pier. Its clock and the point
   // of impact are independent of camera motion, frame rate and culling.
   const jumper = schools[0].members[0];
@@ -778,7 +806,7 @@ export function freshwaterShoals({ FM, RIVERP, low, parent, makeMesh }) {
         const depth=Math.min(maxDepth-.035,minDepth+cruiseOffset);
         if (depth<minDepth-.035 || Math.abs(focus.y - top + depth) > maxDist * .8) continue;
         if (!mesh) {
-          mesh = makeMesh(clock, nFish * maxSchools, eyeDepth, kind, low);
+          mesh = makeMesh(clock, capacities.get(kind), eyeDepth, kind, low);
           mesh.count = 0; meshes.set(kind, mesh); parent.add(mesh);
           built = true;
         }

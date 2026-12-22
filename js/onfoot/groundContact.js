@@ -80,7 +80,7 @@ export function makeGroundContact() {
       if(tread&&world&&this.v7&&this._swRig&&!this._sw?.w&&!this._zip?.w&&
          (this.clip==='walk'||this.clip==='run')) {
         reset();
-        fitTread(this,world.batteryFooting,dt);
+        fitTread(this,typeof tread==='function'?tread:world.batteryFooting,dt);
         return;
       }
       fitTread.clear();

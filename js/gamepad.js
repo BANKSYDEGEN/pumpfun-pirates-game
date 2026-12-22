@@ -196,7 +196,7 @@ let _rumble = null; export const padRumble = (w, s, ms) => { if (active) _rumble
 
 // ---------- menus: what is open on top ----------
 // top-most first; the first one that is really on screen is the layer the focus ring walks
-const LAYERS = ['#pad-kb', '#new-wardrobe-preview', '#pfp-dom-confirm', '.ship-paint[open]', '#seas-crowded', '.iv-menu', '#hs-split-pop', '#pfp-admin.on', '#pfp-admin-portal.on', '#story-card.on', '#first-voyage-journal[data-offer-open="1"]', '#first-voyage-journal[data-puzzle-pad="1"]', '#ctl-ov', '#crew-room.on', '#casino-ui.on', '#fr-panel', '.pfp-hatcolor', '#prest-confirm', '.ishop-confirm', '#pfp-share', '#acct-login', '#ch-reveal', '#tm-reveal', '#tm-map', 'html.isle-map-open #soc-panel[data-pad-roster]', '#isle-map', '#emote-wheel',
+const LAYERS = ['#pad-kb', '#new-wardrobe-preview', '#ship-crew-roster[open]', '#pfp-dom-confirm', '.ship-paint[open]', '#seas-crowded', '.iv-menu', '#hs-split-pop', '#pfp-admin.on', '#pfp-admin-portal.on', '#story-card.on', '#first-voyage-journal[data-offer-open="1"]', '#first-voyage-journal[data-puzzle-pad="1"]', '#ctl-ov', '#crew-room.on', '#casino-ui.on', '#fr-panel', '.pfp-hatcolor', '#prest-confirm', '.ishop-confirm', '#pfp-share', '#acct-login', '#ch-reveal', '#tm-reveal', '#tm-map', 'html.isle-map-open #soc-panel[data-pad-roster]', '#isle-map', '#emote-wheel',
   '#iv-pick-ok', '#iv-pick', '#inv-panel', '#island-shop', '#shop', '#pumpfun-panel', '#plaza-panel', '#sq-hall', '#sq-note.open', '#profile', '#pvp-menu', '#pvp-entry', '#waves-skins', '.faq', '#pause', '#pvp-dead', '#gameover', '#title']
   // [pad-parity] overlays that were missing (the pad kept steering the game under them, A jumped, B opened the inventory) + any ARIA dialog
   .concat(['#harbor-tut', '#tutorial', '#hs-panel', '#dk-skins', '#srv-modal', '#parrot-cage-panel', '#pet-panel', '#pilly-panel', '#usa250-ui', '#mm-modal', '#waves-entry', '#pvp-offer', '.gp-modal:not(.hidden)', '#pvp-harbor.hb-modal-open', '[role=alertdialog]', '[role=dialog][aria-modal=true]', '[role=dialog]']); // [invite-discreet] #sq-note.open = expanded invite panel (pill alone stays non-blocking)
@@ -391,7 +391,7 @@ export function initGamepad(opts = {}) {
     if (wheel && Math.hypot(s.lx, s.ly) > 0.6) { const opts = [...root.querySelectorAll('.ew-opt')], n = opts.length; if (n) { const a = Math.atan2(s.ly, s.lx) + Math.PI / 2, i = ((Math.round(a / (2 * Math.PI) * n) % n) + n) % n; if (opts[i]) setRing(opts[i]); } }
     const dir = [['up', s.b[BTN.UP] || (sk && s.ly < -PAD.dig)], ['down', s.b[BTN.DOWN] || (sk && s.ly > PAD.dig)], ['left', s.b[BTN.LEFT] || (sk && s.lx < -PAD.dig)], ['right', s.b[BTN.RIGHT] || (sk && s.lx > PAD.dig)]];
     for (const [d, on] of dir) if (rep('nav-' + d, on, now)) {
-      if (ring?.matches('select[data-pad-language]') && (d === 'left' || d === 'right')) {
+      if ((ring?.matches('select[data-pad-language]') || root.id==='ship-crew-roster'&&ring?.matches('select')) && (d === 'left' || d === 'right')) {
         const i=clamp(ring.selectedIndex+(d==='left'?-1:1),0,ring.options.length-1);
         if(i!==ring.selectedIndex){ring.selectedIndex=i;ring.dispatchEvent(new Event('change',{bubbles:true}));}
         continue;
@@ -441,6 +441,9 @@ export function initGamepad(opts = {}) {
         activate(root.querySelector('.av-cta [data-cancel]'));
         setRing(document.activeElement);
       }
+      else if(root.id==='ship-crew-roster'){
+        root.querySelector('[data-crew-done]')?.click();
+      }
       else if(root.matches('#first-voyage-journal[data-puzzle-pad="1"]')){
         // Short journals can put the close button below the viewport.
         // Back exits only the active controls, without a spatial hit test.
@@ -471,6 +474,7 @@ export function initGamepad(opts = {}) {
     if (!hintEl) { hintEl = document.createElement('div'); hintEl.id = 'pad-hint'; document.body.appendChild(hintEl); }
     const g = padGlyph; let t = `${g('A')} SELECT · ${g('B')} BACK`;
     if (ring?.matches('select[data-pad-language]')) t = `← / → ${tr('LANGUAGE')} · ${g('B')} BACK`;
+    else if (root?.id === 'ship-crew-roster' && ring?.matches('select')) t = `← / → CHANGE CHOICE · ${g('B')} BACK`;
     else if (root?.id === 'tm-map' && ring?.matches('.tm-chart > canvas')) t += ` · ${tr('right stick pan')}`;
     else if (root?.id === 'pad-kb') t = padKbHint(g);
     else if (root?.id === 'casino-ui') t += ` · ${g('X')} DEAL / SPIN · ${g('LB')} ${g('RB')} BET`;

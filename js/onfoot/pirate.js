@@ -185,10 +185,13 @@ export function loadPirate({ look = { skin: 0, hair: 0 }, low = false, outline =
   }
   function groundFrame(world, w, stairsOnly=false) {
     if (!v4 || (!world && !groundContact)) return;
-    const q=world?.batteryFooting && w && !w.pose && !w.air && !w.body?.air &&
+    const planted=w && !w.pose && !w.air && !w.body?.air &&
       !w.body?.swim && !w.body?.wade && !w.body?.climb && !w.slide && !w.crouch &&
-      !w.rest && !w.ride && !w.fight && !w.zip && !w.camHook ? world.batteryFooting(w.x,w.z) : null;
-    const tread=q!==null&&Math.abs(q-w.y)<.045;
+      !w.rest && !w.ride && !w.fight && !w.zip && !w.camHook;
+    const battery=planted ? world?.batteryFooting?.(w.x,w.z) ?? null : null;
+    const curved=planted&&w.running&&w.speed>=4.45&&battery===null ? world?.curvedStairFooting?.(w.x,w.z) ?? null : null;
+    const tread=battery!==null&&Math.abs(battery-w.y)<.045 ? true :
+      curved!==null&&Math.abs(curved-w.y)<.14 ? world.curvedStairFooting : false;
     if(stairsOnly&&!tread&&!groundContact)return;
     groundContact ||= makeGroundContact();
     if (groundedRig !== v4) { groundedRig = v4; v4.addPost('localGroundContact', groundContact.update, 3); }
