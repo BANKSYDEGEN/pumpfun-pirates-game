@@ -102,6 +102,10 @@ const RAMP = 1.5;                                                              /
 const NSTAIR = { z: Z1 - (F.wall + RAMP) - 1.1 - 0.05, x0: -416, x1: -404, hw: 1.1, treads: 32 };
 const stairTop = i => F.y + (WT - F.y) * (i + 1) / NSTAIR.treads; // [fort-upper] z=-35.25 alongside hz1=-34.1; top tread reaches WT
 const SPY = { x: X1 + 0.3, z: Z1 + 0.3 }, CHART = { x: U.x0-.23, z: -41.15 }, MAST = { x: F.x - 6, z: F.z - 6 }; // [fort-upper] spyglass centred on NE bastion
+// The old straight-ahead view centered the opposite pavilion, not the
+// open valley. Keep the tripod on the same pad and share its optical axis
+// between the visible tube and the fixed camera.
+const SPY_YAW=Math.PI*5/6, SPY_PITCH=-.035, SPY_EYE=1.55, SPY_NOSE=.95;
 const GOLD_D = 0xd4a355, TRIM = 0xf6e5bd, ROOF = 0x9a3a2a, ROOF_D = 0x7a2a1a, RED_B = 0x9b2335;
 // Original authored Breakwater Fort family: ashlar, salt-pale coping, weathered
 // blue slate, dark oak and muted copper. Shapes use the existing island atlas/batch.
@@ -620,7 +624,7 @@ export default {
     h.INTERACT.push({ id: 'fort_flag', area: 'hilltop_fort', x: MAST.x + 1.2, z: MAST.z, r: 2.4, label: 'E · RAISE THE COLOURS' });
     // [fort-upper] spacious NE lookout bastion — spyglass centred, large pad + interact
     h.addDeck({ id: 'fort_spy_pad', x: SPY.x, z: SPY.z, r: 2.6, y: WT });
-    h.INTERACT.push({ id: 'fort_spyglass', area: 'hilltop_fort', x: SPY.x, z: SPY.z, r: 2.6, y: WT, yReach: 1.05, scopeFloor: WT, scopeZ: -0.95, scopeEye: 1.55, scopeYaw: Math.PI, scopePitch: -0.15, label: 'E · USE SPYGLASS' });
+    h.INTERACT.push({ id: 'fort_spyglass', area: 'hilltop_fort', x: SPY.x, z: SPY.z, r: 2.6, y: WT, yReach: 1.05, scopeFloor: WT, scopeX: SPY_NOSE*Math.sin(SPY_YAW), scopeZ: SPY_NOSE*Math.cos(SPY_YAW), scopeEye: SPY_EYE, scopeYaw: SPY_YAW, scopePitch: SPY_PITCH, label: 'E · USE SPYGLASS' });
   },
   buildFar: buildFortFar,
   farShowFloor: 300, // [harbor-skyline] keep this one very cheap proxy readable on Phone Auto
@@ -1063,11 +1067,14 @@ export default {
       }
     });
     yield;
-    // the spyglass on its tripod (NE tower top) — brass tube aimed at the bay; [v267b] iron legs (no timber on the stone upper deck)
-    { const x = SPY.x, z = SPY.z;
-      for (const a of [0, 2.1, 4.2]) W(k, cyl(0.05, 0.05, 1.35, 5), C.IRON, M(x + Math.cos(a) * 0.45, WT + 0.55, z + Math.sin(a) * 0.45, 0, 0.55), false);
-      W(k, cyl(0.08, 0.08, 0.25, 6), C.IRON, M(x, WT + 1.15, z), false); W(k, cyl(0.09, 0.14, 1.35, 8), C.GOLD, M(x, WT + 1.45, z - 0.35, 0, Math.PI / 2 - 0.28), false);
-      W(k, cyl(0.16, 0.16, 0.12, 8), GOLD_D, M(x, WT + 1.55, z - 0.95, 0, Math.PI / 2 - 0.28), false); }
+    // The fixed view and the brass telescope point through the same opening.
+    k.at(M(SPY.x,WT,SPY.z,SPY_YAW-Math.PI),()=>{
+      for(const a of [0,2.1,4.2]) W(k,cyl(.05,.05,1.35,5),C.IRON,M(Math.cos(a)*.45,.55,Math.sin(a)*.45,0,.55),false);
+      const lensY=d=>SPY_EYE+(SPY_NOSE-d)*Math.tan(SPY_PITCH);
+      W(k,cyl(.08,.08,.25,6),C.IRON,M(0,lensY(0)-.238,0),false);
+      W(k,cyl(.09,.14,1.35,8),C.GOLD,M(0,lensY(.35),-.35,0,Math.PI/2-SPY_PITCH),false);
+      W(k,cyl(.16,.16,.12,8),GOLD_D,M(0,SPY_EYE,-SPY_NOSE,0,Math.PI/2-SPY_PITCH),false);
+    });
     yield;
     near.add(k.build(MATS, OUT));
     { // Keep the triangulated walk top separate from Kit merge, with the same

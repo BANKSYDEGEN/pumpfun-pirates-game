@@ -34,7 +34,7 @@ test('keeps moundSkip gate and makes the fort lens optical, not spectate', () =>
   assert.doesNotMatch(dock, /fortReturn|specFrom/);
   assert.doesNotMatch(dock.slice(dock.indexOf('function interact(q)'),dock.indexOf('const onKeyDown')), /harborSpectate/);
   assert.match(readFileSync(new URL('../js/pvp.js',import.meta.url),'utf8'), /function harborSpectate/);
-  assert.match(src, /scopeZ: -0\.95, scopeEye: 1\.55/);
+  // The optical position and the rendered objective are covered by castleSpyglassSightline.
 });
 test('upper floor is one seamless ExtrudeGeometry stone (no overlapping stoneFloor boxes)', () => {
   assert.match(src, /ShapeGeometry/);
