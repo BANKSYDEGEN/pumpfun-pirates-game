@@ -87,7 +87,7 @@ export function installTheater(safe){
   if(!safe())return close()
   stop()
   warn.textContent='';active=true;stage.hidden=false;selection.hidden=true
-  const bounds=id==='knocks'?[cuts.gillA[0],cuts.lampsB[1]]:id==='shift'?[cuts.shirtB[0],cuts.deliveryB[1]]:id==='wax'?[cuts.berthB[0],cuts.shipA[1]]:id==='night'?[cuts.bladeB[0],cuts.runB[1]]:id==='coats'?[cuts.gunB[0],cuts.refitB[1]]:cuts[id]||[cuts.shirtB[0],Math.max(...Object.values(cuts).map(c=>c[1]))]
+  const bounds=id==='knocks'?[cuts.gillA[0],cuts.lampsB[1]]:id==='shift'?[cuts.shirtB[0],cuts.deliveryB[1]]:id==='wax'?[cuts.berthB[0],cuts.pennantB[1]]:id==='night'?[cuts.bladeB[0],cuts.runB[1]]:id==='coats'?[cuts.gunB[0],cuts.refitB[1]]:cuts[id]||[cuts.shirtB[0],Math.max(...Object.values(cuts).map(c=>c[1]))]
   parts=movieParts(...bounds);v=videos[0];
   if(!parts.length)return fail()
   start(0)
@@ -96,7 +96,7 @@ export function installTheater(safe){
  button('Skip · Esc / B',stage,stop)
  button('Full reel',selection,()=>play('reel'))
  button('First Shift · 0:20',selection,()=>play('shift'))
- button('Red Wax · 0:16',selection,()=>play('wax'))
+ button('The Borrowed Seal · 0:27',selection,()=>play('wax'))
  button('Fight Night · 0:21',selection,()=>play('night'))
  button('Three Green Coats · 0:22',selection,()=>play('coats'))
  button('Two Knocks and Four Lights · 0:40',selection,()=>play('knocks'))
@@ -107,7 +107,7 @@ export function installTheater(safe){
   // Old opener describes credit rather than the real 0 Booty voucher.
   if(id==='shirtA')return
   if(sections[id])make('h3',list,'grid-column:1/-1;margin:14px 0 6px;color:#c0e2db;font:600 17px Georgia').textContent=sections[id]
-  button(({gunB:'The gunsmith’s test',huntA:'Pip’s lookout',huntB:'The sailing order',refitB:'Otto’s test',bossB:'The flagship’s brass case',caseB:'Open the brass case'})[id]||labels[i-(i>=13?4:0)-(i>=16?1:0)],list,()=>play(id))
+  button(({gunB:'The gunsmith’s test',huntA:'Pip’s lookout',huntB:'The sailing order',refitB:'Otto’s test',bossB:'The flagship’s brass case',caseB:'Open the brass case',pennantB:'Pip’s reversed pennant'})[id]||labels[i-(i>=13?4:0)-(i>=16?1:0)],list,()=>play(id))
  })
  modal.oncancel=e=>{e.preventDefault();if(active)stop();else close()}
  modal.addEventListener('keydown',e=>e.stopPropagation())

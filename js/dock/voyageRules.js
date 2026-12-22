@@ -1,3 +1,4 @@
+import {leadTrial,leadMove,restoreLead,leadStepCap} from './borrowedSeal.js'
 import {PATROL_SITES} from './pillyPatrol.js'
 import {lampKit, checkKit, lampCount, serviceLamp, bulbs, beacons} from './lights.js'
 import {watchRoute,challenge,attempt} from './watchRoute.js'
@@ -45,9 +46,9 @@ export const missionGivers={
  signal:["Silas Wick",null,"Bring that bell's call to my signal station. We'll identify the pattern."],
  lights:["Silas Wick","cape_ember","The navigation lamps still guide ships, but the four reply signals have gone quiet. Fit these spares in the test sockets and call Cape Ember."],
  report:["Silas Wick",null,"Bring back the old test bulbs. Something is plugging those sockets; let’s compare the marks."],
- seal:["Boone",null,"I've seen that red wax before. Inspect these seals with me."],
- echo:["Tallow","cave","The bell answers from inside the cave. Help me trace the echo."],
- lookout:["Pip",null,"I spotted a torn pennant from up here. Help me read the signal."],
+ seal:["Boone",null,"I stamped one crate. Silas found four matching plugs. Compare my presses and check who signed the manifest."],
+ echo:["Tallow","cave","I signed for a crate of clean bulbs. Then Nell’s bell sounded through solid rock. Read the returns in the two alcoves."],
+ lookout:["Pip",null,"Nell left a fragment of my pennant. Match its edge and read the signal posts in my journal."],
  splice:["Otto",null,"Look closely at this backwards knot. Help me trace the splice."],
  steps:["Otto","shop_upgrades","The tag on the splice points to berth B6. Follow the wet footprints."],
  supper:["Kraken bartender",null,"Six suppers were untouched. Help me reassemble the watch table."],
@@ -64,7 +65,7 @@ export function hasStarterShirtReceipt(r){
  return r?.ok===true&&Object.hasOwn(STARTER_SHIRTS,r.item)&&r.price===0&&r.receipt===STARTER_SHIRT_RECEIPT&&r.owned===true
 }
 const isCamp=id=>Number.isInteger(id)&&PATROL_SITES.some(site=>site.firstId===id)
-export const freshVoyage=()=>({version:2,at:0,acceptedAt:-1,step:0,wage:0,fill:0,tapped:false,shirtPickedUp:false,loan:false,practice:false,visited:false,scouted:false,camp:null,orderRead:false,encounters:[],map:false,caseStep:null,castMark:1,pull:0,kit:lampKit()})
+export const freshVoyage=()=>({version:2,at:0,acceptedAt:-1,step:0,wage:0,fill:0,tapped:false,shirtPickedUp:false,loan:false,practice:false,visited:false,scouted:false,camp:null,orderRead:false,encounters:[],map:false,caseStep:null,castMark:1,pull:0,leadMark:0,kit:lampKit()})
 export function restoreVoyage(raw){
  const s=freshVoyage()
  if(!raw||!Number.isInteger(raw.at)||!route[raw.at])return s
@@ -90,7 +91,9 @@ export function restoreVoyage(raw){
  if(lampCount(s.kit)<4)s.at=16
  else if(s.at===16)s.at=17
  }
- if(route[s.at][0]==='bell'){
+ const id=route[s.at][0]
+ if(restoreLead(s,id,raw))return s
+ if(id==='bell'){
   // A legacy player who had already cast/reled keeps that completed phase.
   s.step=[0,1,2].includes(raw.step)?raw.step:0
   if(!s.step&&[1,2,3,4,5,6].includes(raw.castMark))s.castMark=raw.castMark
@@ -107,7 +110,7 @@ export function towPrompt(s){
  if(s.step===1)return 'Pull '+(s.pull+1)+' of 6 · '+(stroke[s.pull]==='reel'?'The line is slack.':'The rope is tight.')
  return 'Count from the bow. Look for the blue binding Nell used on the crew shirts.'
 }
-export function dockPuzzle(s){return casePending(s)||route[s.at][0]==='bell'&&missionAccepted(s)}
+export function dockPuzzle(s){return casePending(s)||missionAccepted(s)&&(route[s.at][0]==='bell'||leadStepCap(route[s.at][0])!==null)}
 function towControls(s){
  if(s.step===0)return [['tow-left','Hook left'],['tow-right','Hook right'],['tow-cast','Cast line']]
  if(s.step===1)return [['tow-ease','Ease line'],['tow-reel','Reel in']]
@@ -144,6 +147,8 @@ export function prompt(s){
 export function controls(s){
  if(casePending(s))return dialOptions[s.caseStep].map(n=>['case-'+n,String(n)])
  if(!missionAccepted(s))return []
+ const lead=leadTrial(route[s.at][0],s)
+ if(lead)return lead.buttons
  if(route[s.at][0]==='bell')return towControls(s)
  const task=challenge(route[s.at][0])?.[s.step]
  if(task)return task[1].map((label,i)=>['choice-'+i,label])
@@ -174,6 +179,7 @@ export function reduceVoyage(s,e){
  const next=(extra={})=>({...s,...extra,at:s.at+1})
  const near=e.near===true
  if(id==='bell')return near&&e.step===s.step&&e.castMark===s.castMark&&e.pull===s.pull?towMove(s,a):s
+ if(leadStepCap(id)!==null)return near&&e.step===s.step&&e.leadMark===s.leadMark&&(id!=='echo'||e.inside===true)?leadMove(id,s,a):s
  if(challenge(id))return near&&e.step===s.step?attempt(s,id,a):s
  switch(id){
  case 'lights':{

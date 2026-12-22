@@ -489,6 +489,17 @@ function pirateVoice(e, v = 1, pitch = 1) {
   if (e === 7) [0, 0.28, 0.56].forEach(d => tone({ t: t + d, dur: 0.12, f0: 180, f1: 90, vol: 0.18 * v }));  // stomp
 }
 export const sfx = {
+  // Bell plus two short, local reflections. Journal timings work without audio.
+  voyageBell: east => {
+    if (muted || settings.sfx <= 0 || !live() || ctx.state !== 'running' || !voice(3, 1.2)) return;
+    const side=east?-1:1, t=ctx.currentTime;
+    for (const [delay,direction,vol] of [[0,0,.074],[.32,side,.052],[.79,-side,.032]]) {
+      const pan=ctx.createStereoPanner?.();
+      if (pan) {pan.pan.value=.86*direction;pan.connect(sfxBus);}
+      ring({t:t+delay,base:880,partials:[1,2.02],dur:.48,vol,out:pan||sfxBus});
+      if(pan)setTimeout(()=>{try{pan.disconnect()}catch{}},1500);
+    }
+  },
   // own = your callout (your crew joins in, crew size = GUN CREW); remote pirates: 1 voice in their body's voice
   // [v145] BANKSY "male voices when male character and female for female": body = 'm' | 'f' from the emoter's v5 body (gear.body)
   emote: (e = 0, v = 1, pitch = 1, own = false, body = null, crew = null) => {

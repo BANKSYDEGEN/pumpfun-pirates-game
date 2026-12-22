@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import {freshVoyage,reduceVoyage,restoreVoyage,route,missionAccepted,missionGivers,casePending} from '../js/dock/voyageRules.js'
 import * as lights from '../js/dock/lights.js'
 import * as watch from '../js/dock/watchRoute.js'
+import * as leads from '../js/dock/borrowedSeal.js'
 import {sceneFor} from '../js/dock/harborFilms.js'
 import {cuts} from '../js/dock/voyageCuts.js'
 import {lighthouseGallery} from '../js/dock/lighthouseClimb.js'
@@ -102,7 +103,22 @@ for(const order of permute([0,1,2,3])){
  send('report',false);send('report',true,close)
 }
 assert.equal(route[state.at][0],'seal')
+const trail={
+ seal:[['I','lead-i',false],['II','lead-ii'],['Press seal','lead-press',false],['Turn left','lead-left'],['Turn left','lead-left'],['Press seal','lead-press']],
+ echo:[['Left arch','lead-left',false],['Ring bell','lead-ring'],['Left arch','lead-left',false],['Right arch','lead-right'],['Ring bell','lead-ring'],['Right arch','lead-right',false],['Left arch','lead-left'],['Lower grate','lead-low',false],['Upper grate','lead-high']],
+ lookout:[['I','lead-i',false],['III','lead-iii'],['Mark post','lead-post',false],['Pan right','lead-right'],['Pan right','lead-right'],['Mark post','lead-post'],['Pan right','lead-right'],['Pan right','lead-right'],['Mark post','lead-post'],['Pan right','lead-right'],['Pan right','lead-right'],['Mark post','lead-post']]
+}
+for(const [id,actions] of Object.entries(trail)){
+ assert.equal(route[state.at][0],id)
+ for(const [,a,good=true] of actions){
+  send(a,false,{near:false,inside:true,step:state.step,leadMark:state.leadMark})
+  send(a,false,{near:true,inside:true,step:state.step,leadMark:state.leadMark+8})
+  if(id==='echo')send(a,false,{near:true,inside:false,step:state.step,leadMark:state.leadMark})
+  send(a,good,{near:true,inside:true,step:state.step,leadMark:state.leadMark})
+ }
+}
 while(state.at<route.length-1)task()
+assert(issued.has('berthB'));assert(issued.has('caveB'));assert(issued.has('pennantB'));
 assert(issued.has('bossB'));assert(issued.has('caseB'));assert(issued.has('gillA'));assert(issued.has('gillB'));assert(!issued.has('shirtA'))
 assert.equal(route[restoreVoyage({at:15}).at][0],'lights')
 assert.equal(route[restoreVoyage({at:17,kit:{work:[3,3,3,3]}}).at][0],'seal')
@@ -119,7 +135,7 @@ const stubs={...rules,PATROL_SITES,Vector3:class{set(){return this}project(){thi
 const values=new Map(),nodes=[];let actionReceiver=null
 function element(){return {style:{},hidden:true,children:[],attrs:{},append(...c){this.children.push(...c)},replaceChildren(){this.children=[]},querySelector(){return null},setAttribute(key,value){this.attrs[key]=value},addEventListener(){},remove(){}}}
 Object.assign(stubs,{document:{querySelector:()=>null,getElementById:()=>null,createElement:element,body:{append(...children){nodes.push(...children)}}},localStorage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)},receiveVoyage:fn=>{actionReceiver=fn;return ()=>actionReceiver=null},chapterKey:key=>'pfp.chapterOne.harbor.v1.'+key,innerWidth:375,innerHeight:667})
-Object.assign(stubs,lights,watch,{lighthouseGallery,sceneFor})
+Object.assign(stubs,lights,watch,leads,{lighthouseGallery,sceneFor})
 const factory=Function(...Object.keys(stubs),src+'; return installVoyage')(...Object.values(stubs))
 const w={x:10,z:12,y:1,active:true},spot=id=>({id,x:10,z:12,r:3})
 let who='test',active=true,busy=false,moored=false,gear={},calls=0
@@ -215,7 +231,8 @@ for(let n=18;n<route.length-1;n++){
  ;[w.x,w.z,w.y]=target
  tick()
  if(id==='steps'){w.x=10;w.z=12;w.y=1;tick();click('Talk to Otto');click('Accept mission');[w.x,w.z,w.y]=target;tick()}else{click('Talk to '+missionGivers[id][0]);click('Accept mission')}
- for(const [,choices,good] of watch.challenge(id)){
+ if(trail[id])for(const [text] of trail[id])click(text)
+ else for(const [,choices,good] of watch.challenge(id)){
   click(choices[(good+1)%choices.length]);click(choices[good])
  }
  assert.equal(read().at,n+1)

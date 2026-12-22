@@ -28,7 +28,8 @@ export const filmText=Object.freeze({
  southstarB:['Southstar signal clear','The lamp answers from Southstar.'],
  lampsB:['The wax on the bulbs','Silas spots a trace of red wax from Crimson Berth.'],
  berthB:['Boone recognizes the seal','The seal points back to Tallow in Skull Cave.'],
- caveB:['The ribbon in the cave','Take the clue to Pip at the Red Rook.'],
+ caveB:['The blue thread in Skull Cave','Take the clue to Pip at the Red Rook.'],
+ pennantB:['Pip’s reversed pennant','Nell tore the flag to warn ships away from the false channel. Take the splice to Otto.'],
  shipB:['The tag marked B6','The splice identifies the next berth.'],
  cookA:['Six untouched suppers','The watch left a table set at the Gilded Kraken.'],
  cookB:['Two dots and a line','The table’s place settings record a signal.'],
@@ -39,7 +40,7 @@ export const filmText=Object.freeze({
 })
 const finished=Object.freeze({wages:'wagesB',brew:'brewB',delivery:'deliveryB',pit:'pitB',
  cave:'runB',hunt:'huntB',refit:'refitB',brief:'bossA',boss:'bossB',bell:'gillB',
- signal:'wickB',report:'lampsB',seal:'berthB',echo:'caveB',splice:'shipB',steps:'cookA',supper:'cookB',reverse:'hillB',ribbon:'mealB'})
+ signal:'wickB',report:'lampsB',seal:'berthB',echo:'caveB',lookout:'pennantB',splice:'shipB',steps:'cookA',supper:'cookB',reverse:'hillB',ribbon:'mealB'})
 export function sceneFor(before,after,id,action){
  if(before===after||!before||!after)return null
  if(action==='accept'){

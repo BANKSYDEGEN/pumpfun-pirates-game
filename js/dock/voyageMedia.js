@@ -2,15 +2,15 @@
 // Preserve the old reels and Three Green Coats; the new ranges replace
 // only the flagship, chart, and Gilly/Cape Ember media in the timeline.
 const layout=[[0,'fight-night/reel-00'],[626,'fight-night/reel-01'],[1119,'fight-night/three-green-coats'],
- [1647,'bell-on-the-chart'],[2223,'two-knocks'],[3192,'fight-night/reel-03'],[3877,'fight-night/reel-04']]
-export const REEL_FRAMES=Object.freeze([...layout.map(row=>row[0]),4309])
+ [1647,'bell-on-the-chart'],[2223,'two-knocks'],[3192,'borrowed-seal'],[4034,'fight-night/reel-03',490],[4229,'fight-night/reel-04']]
+export const REEL_FRAMES=Object.freeze([...layout.map(row=>row[0]),4661])
 export function movieParts(first,last){
  const out=[]
- for(const [i,[base,file]] of layout.entries()){
+ for(const [i,[base,file,trim=0]] of layout.entries()){
   const lo=Math.max(first,base),hi=Math.min(last,REEL_FRAMES[i+1])
   if(lo>=hi)continue
   out.push({src:new URL('../../assets/first-voyage/'+file+'.mp4',import.meta.url).href,
-   start:(lo-base)/24,end:(hi-base)/24,duration:(hi-lo)/24})
+   start:(lo-base+trim)/24,end:(hi-base+trim)/24,duration:(hi-lo)/24})
  }
  return out
 }
