@@ -1,5 +1,6 @@
 // Map-only building inventory. Coordinates come from world builders, never from a second map layout.
 // Polygons are foot-world coordinates; callers project every vertex (including on the rotating radar).
+import { STATIONS, COAST_LIGHTS } from './island/areas/southSites.js';
 import { HQ, HQ_TOWERS, PET_LOT, PET_SHOP, PET_STORE } from './pumpfun/site.js';
 import { RENTABLE_SHOPS, MAIN_ST_SHOPS, SQUAD_HALL } from './island/hillShops.js';
 import { PLAZA_V2, HALLS, HOUSES, FISH_MARKET, FACADE_LZ, ROW_D } from './island/plazaTown.js';
@@ -76,7 +77,15 @@ export function mapBuildings(FM, interactions = []) {
   if (COTTAGES_ON) for (const c of COTTAGES) add('cottage_'+c.id,c.kind.toUpperCase()+' COTTAGE','camp',[rectangle(c.x,c.z,...COL_SIZES[c.kind],c.ry)],[c.x,c.z]);
   const [mx,mz]=MAG_COLLIDERS[0].box;
   add('powder_magazine','CANNON HEADLAND · POWDER MAGAZINE','fort',[rectangle(mx,mz,MAG.w,MAG.d,MAG.a).map(town)],town([mx,mz]));
-  for (const l of FM.LIGHTHOUSES || []) add(l.id,l.id==='sandbar_lh'?'SANDBAR LIGHTHOUSE':'LIGHTHOUSE','fort',[ring(l.x,l.z,l.opts.baseR || (l.opts.height || 18)*0.16+0.2)],[l.x,l.z]);
+  for(const s of STATIONS)if(FM.FOOT_POIS?.some(p=>p.id===s.id)){
+    add(s.id,s.name.toUpperCase(),s.icon,[rectangle(s.x,s.z,s.w,s.d)],[s.x+s.entry[0],s.z+s.entry[1]]);
+  }
+  for(const l of FM.LIGHTHOUSES||[]){
+    const site=COAST_LIGHTS.find(s=>s.id===l.id);
+    const name=site?site.name.toUpperCase()+'HOUSE':l.id==='sandbar_lh'?'SANDBAR LIGHTHOUSE':'LIGHTHOUSE';
+    add(l.id,name,'fort',[ring(l.x,l.z,l.opts.baseR || (l.opts.height || 18)*0.16+0.2)],
+        site?[l.x+site.entry[0],l.z+site.entry[1]]:[l.x,l.z]);
+  }
   // The keeper's cottage is built alongside the primary lighthouse in foot.buildInland.
   const l = FM.LIGHTHOUSES?.find(l=>l.id==='lighthouse');
   if(l) add('keeper_cottage',"LIGHTHOUSE KEEPER'S COTTAGE",'camp',[rectangle(l.x+11,l.z+6,6,5,-1.2)],[l.x+11,l.z+6]);

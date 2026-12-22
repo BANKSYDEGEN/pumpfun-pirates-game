@@ -35,7 +35,7 @@ const world={
 
 // Run the player's height solver from the previous frame, never teleport to
 // the expected tread. Include the entire descent and both dry transitions.
-for(const id of ['lighthouse','sandbar_lh'])test(id+' climbs from shore, circles the lantern and walks back down',()=>{
+for(const id of ['lighthouse','sandbar_lh','southstar_lh','crimson_lh'])test(id+' climbs from shore, circles the lantern and walks back down',()=>{
   const walk=stairs.byId(id), tower=towers.find(t=>t.name==='lighthouse_'+id);
   const {x,z}=tower.position, d=tower.userData.gallery;
   const at=(a,r)=>({x:x+r*Math.cos(a+d.yaw),z:z-r*Math.sin(a+d.yaw)});
@@ -103,5 +103,45 @@ test('all four causeway ladders automatically lift a swimmer to a dry, unblocked
     assert.equal(w.body.swim,false);
     assert.equal(w.body.y,l.yTop);
     assert.equal(world.blocked(w.x,w.z),false);
+  }
+});
+
+for(const id of ['southstar_lh','crimson_lh'])test(id+' uses Sandbar geometry with a clear swim-to-stair approach',()=>{
+  const tower=towers.find(t=>t.name==='lighthouse_'+id),d=tower.userData.gallery;
+  const ref=towers.find(t=>t.name==='lighthouse_sandbar_lh').userData.gallery;
+  for(const field of ['steps','turns','topLand','baseLand','floor','railR','runR','bodyR'])assert.equal(d[field],ref[field]);
+  const {x,z}=tower.position,body=newBody();
+  const at=r=>[x+r*Math.cos(d.yaw),z-r*Math.sin(d.yaw)];
+  let prev=at(58);
+  layer=null;
+  placeBody(body,world,...prev);
+  assert.ok(body.swim,'must start swimming');
+  for(let i=1;i<=520;i++){
+    const p=at(58-i*.1);
+    world.layer(body.y);
+    assert.equal(world.blocked(...p,...prev),false,'obstacle at '+CO.fromHarbor(...p));
+    stepBody(body,world,...p,1/42,4.2);
+    prev=p;
+  }
+  assert.ok(!body.air&&!body.swim);
+  const support=stairs.surface(...prev,body.y);
+  assert.equal(support?.kind,'approach');
+  assert.ok(Math.abs(body.y-support.y)<.05);
+});
+
+test('all gallery anchors follow the harbor transform before the first render',async ()=>{
+  const {Group}=await import('three');
+  const harbor=new Group();harbor.position.set(71,0,-46);harbor.rotation.y=.41;
+  for(const t of towers)harbor.add(t);
+  try{
+    const fresh=lighthouseWalks(towers);
+    for(const t of towers){
+      const id=t.name.slice('lighthouse_'.length),g=t.userData.gallery;
+      const world=t.position.clone().add(new Vector3(Math.cos(g.yaw)*g.topLand,g.floor,-Math.sin(g.yaw)*g.topLand)).applyQuaternion(harbor.quaternion).add(harbor.position);
+      const top=fresh.byId(id).top;
+      assert.ok(world.distanceTo(new Vector3(top.x,top.y,top.z))<1e-5,id);
+    }
+  }finally{
+    for(const t of towers){harbor.remove(t);t.updateMatrixWorld(true);}
   }
 });

@@ -1,6 +1,6 @@
 // PUMPFUN PIRATES service worker: caches the app shell + pinned three.js CDN modules for offline play.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'pfp-v943'; // Use the authored Prestige Skeleton rig.
+const VERSION = 'pfp-v944'; // Use the authored Prestige Skeleton rig.
 // prev: const VERSION = 'pfp-v841'; // Fleet Intelligence historical player directory (owner-only, read-only)
 // prev: const VERSION = 'pfp-v840'; // Rebuild the fleet and add docked deck walking.
 // prev: const VERSION = 'pfp-v826'; // Crystal-clear tropical water, seabed caustics, and visible coastal marine life
@@ -126,6 +126,13 @@ const SHELL = [
   "./js/island/areas/frontierSurface.js",
   "./js/island/areas/mossbeard.js",
   "./js/island/areas/mossbeardOutpost.js",
+  "./js/island/areas/capeEmber.js",
+  "./js/island/areas/coastPanel.js",
+  "./js/island/areas/coastTrials.js",
+  "./js/island/areas/salvageQuay.js",
+  "./js/island/areas/southCoast.js",
+  "./js/island/areas/southSites.js",
+  "./js/island/areas/thornwatch.js",
   "./js/island/areas/roost.js",
   "./js/island/areas/roostDeck.js",
   "./js/island/areas/roostHouse.js",

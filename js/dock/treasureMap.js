@@ -16,7 +16,7 @@ import { SHOP_ICONS, drawShopIcon } from '../mapIcons.js';
 import { GEO_LABELS, ISLAND_STREETS, streetLabelPose } from '../islandGeography.js'; // [map-streets]
 const B = { x0: -940, x1: 700, z0: -820, z1: 780 }; // the on-foot grid (same box as js/islandMap.js)
 const INK = '#3b2410', INK_S = 'rgba(59,36,16,', RED = '#b5150d';
-const LABELS = { skullpeak: 'SKULL PEAK', falls: 'WATERFALL', gallows: 'GALLOWS VALLEY', bridge: "HANGMAN'S BRIDGE", lighthouse: 'LIGHTHOUSE', sandbar_lh: 'SANDBAR LIGHT', cove: "SMUGGLERS' COVE", gate: 'TOWN GATE' };
+const LABELS = { skullpeak: 'SKULL PEAK', falls: 'WATERFALL', gallows: 'GALLOWS VALLEY', bridge: "HANGMAN'S BRIDGE", lighthouse: 'LIGHTHOUSE', sandbar_lh: 'SANDBAR LIGHT', southstar_lh: 'SOUTHSTAR LIGHT', crimson_lh: 'CRIMSON LIGHT', cove: "SMUGGLERS' COVE", gate: 'TOWN GATE' };
 const FONT = "'Just Another Hand', cursive";
 const hash2 = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 // North is -Z; these are straight-line bearings, not terrain/pathfinding.

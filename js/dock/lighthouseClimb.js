@@ -1,4 +1,4 @@
-// The causeway and sandbar lights each have a walkable exterior spiral. The meshed treads
+// The causeway and island lights each have a walkable exterior spiral. The meshed treads
 // and the layer-aware ground query use the same dimensions in both tiers.
 const TAU = 2 * Math.PI;
 const clamp = (p, a, b) => Math.max(a, Math.min(b, p));
@@ -26,6 +26,8 @@ export const shoreStepY=(d,r)=>d.y0+(d.y1-d.y0)*clamp((r-d.flat)/(d.r1-d.flat),0
 
 export function lighthouseWalk(tower) {
   if (!tower?.userData.gallery) return null;
+  // The first walk query can precede rendering or the optional static freeze.
+  tower.updateWorldMatrix?.(true,false);
   const d = tower.userData.gallery, m = tower.matrixWorld.elements;
   const x = m[12], z = m[14], baseY = m[13], topY = baseY + d.floor;
   const c = Math.cos(d.yaw), s = Math.sin(d.yaw);

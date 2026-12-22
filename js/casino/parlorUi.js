@@ -10,6 +10,12 @@ const css=`
 .dbl button:disabled{opacity:.55;cursor:wait}.dbl .status{flex-basis:100%;text-align:center;max-width:680px;overflow-wrap:anywhere}.dbl .clock{font-variant-numeric:tabular-nums;min-width:22px;color:#ffda7a}
 .dbl .moves:empty{display:none}.dbl button[data-id=leave]{min-width:44px;font-size:19px}
 @media(max-width:560px),(max-height:490px){.dbl .moves,.dbl .cap{padding:6px 8px;gap:5px}.dbl,.dbl button{font-size:12px}.dbl small{font-size:10px}.dbl .cap strong{font-size:15px}.dbl button{padding:4px 9px;min-height:39px}.dbl{padding-top:5px;padding-bottom:6px}.dbl .cap{gap:10px}}
+.dbl .cap,.dbl .moves{background:linear-gradient(150deg,#182a36f5,#0e1922f7);border-color:#b29159;box-shadow:0 4px 18px #0006;border-radius:12px}
+.dbl .cap strong{font:750 clamp(13px,2vw,18px)/1.25 system-ui;color:#fff0cb}
+.dbl small{letter-spacing:.035em;color:#d4c6ad}
+.dbl .status{font:600 12px/1.4 system-ui;color:#f1dfbd}
+.dbl .clock{padding:4px 6px;border:1px solid #826a45;border-radius:6px;background:#0c1b24}
+@media(pointer:coarse){.dbl button{min-height:44px;min-width:44px}}
 `;
 const quote=s=>String(s??'').replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'})[c]);
 const act=(op,name,kind='')=>'<button type="button" data-id="'+op+'" class="'+kind+'">'+name+'</button>';

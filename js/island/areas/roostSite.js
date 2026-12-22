@@ -111,7 +111,7 @@ export function towerClimb(x,z,y,dx,dz){
 }
 // Oriented solid parts only. The embrasures and the hollow stairwell remain open.
 // A direction can be a whole segment, so never assume that t is in metres.
-function hitBox(x,y,z,dx,dy,dz,w,d,l,h,lo,hi){
+export function hitBox(x,y,z,dx,dy,dz,w,d,l,h,lo,hi){
  if(Math.abs(dx)<1e-10){if(Math.abs(x)>w)return null;}
  else {const a=(-w-x)/dx,b=(w-x)/dx;lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));}
  if(lo>hi)return null;

@@ -1,4 +1,6 @@
 import {walkField,plankPose} from './walkField.js';
+import { COAST_LIGHTS, STATIONS, southLight, sandbarSpec, gradeSouth, clearSouth } from './areas/southSites.js';
+import { southHit } from './areas/southCoast.js';
 import { TOWERS, towerGrade, atTower, towerFloor, towerHit } from './areas/roostSite.js';
 import { LANDING_ON, GILLY_BOUNDS, gradeShore, FISH_PATHS } from './areas/gillySite.js';
 import { islandForest } from './forestCanopy.js';
@@ -579,6 +581,14 @@ for (const p of AREA_TERRAIN.paths) {
 for(const t of TOWERS)for(let z=t.z-20;z<=t.z+20;z+=G)for(let x=t.x-20;x<=t.x+20;x+=G){
   const q=IDX((x-X0)/G,(z-Z0)/G);
   Hg[q]=towerGrade(t,x,z,Hg[q]);
+}
+// Fit pads to the survey grid, including the islet centred halfway between grid lines.
+for(const s of STATIONS){
+  const x0=G*Math.floor((s.x-s.fade)/G),z0=G*Math.floor((s.z-s.fade)/G);
+  for(let z=z0;z<=s.z+s.fade;z+=G)for(let x=x0;x<=s.x+s.fade;x+=G){
+    const q=IDX((x-X0)/G,(z-Z0)/G);
+    Hg[q]=gradeSouth(s,x,z,Hg[q]);
+  }
 }
 // Ease the original Crimson shoulder down to the shop and pier together.
 if(LANDING_ON)for(let z=-64;z<=-56;z+=G)for(let x=-220;x<=-180;x+=G){
@@ -1529,7 +1539,7 @@ function foliageSpots() {
   for (let j = 1; j < NZ; j += 2) for (let i = 1; i < NX; i += 2) {
     const x = X0 + i * G + (hash(i, j) - 0.5) * 7, z = Z0 + j * G + (hash(j, i) - 0.5) * 7, h = H(x, z), q = IDX(i, j), r = hash(i * 3.1, j * 1.7);
     // Skip the old trunk and any saved move of its collider together.
-    if (atTower(x,z)) { retireRockCirc(x,z); continue; }
+    if (atTower(x,z)||clearSouth(x,z)) { retireRockCirc(x,z); continue; }
     if (nearTavern(x,z) && TavernSite.clear(...worldToTown(x,z),4)) {
       retireRockCirc(x,z);
       continue;
@@ -2561,13 +2571,16 @@ export function buildInland(A, low, F, terrainTorches = null, skullRock = null, 
     if (COASTM && PV2) p.y = CO.MOLE_CAP_Y; // flush to the authored flat stone cap, never rewrite saved seabed edits
     const [bx, bz] = COASTM ? CO.t2w(CO.MOLE.lx, CO.MOLE.lz0) : [p.x + 10, p.z], doorYaw = Math.atan2(-(bz - p.z), bx - p.x);
     LIGHTHOUSES.length = 0; LIGHTHOUSES.push({ id: 'lighthouse', x: p.x, y: p.y, z: p.z, opts: { height: 20, style: 'bands', base: 'none', hut: false, yaw: doorYaw, seed: 3, light: true, climbable: COASTM && PV2 } });
-    if (COASTM) { const [sx, sz] = CO.t2w(CO.ISLET.lx, CO.ISLET.lz), sy = H(sx, sz), [qx, qz] = CO.t2w(CO.ISLET.lx, CO.ISLET.lz - 40); // sandbar: a short tower on a stone apron, door facing the docks
-      poi('sandbar_lh', 'Sandbar lighthouse', sx, sz); addCirc(sx, sz, 5.2);
-      const yaw=Math.atan2(-(qz-sz),qx-sx), y=sy-.15, entryR=.16*14+.2+3.40+2.45;
-      const entryY=H(sx+Math.cos(yaw)*entryR,sz-Math.sin(yaw)*entryR)+.035-y;
-      const sandWalk=!(typeof location!=='undefined'&&/[?&]sandbarStairs=0(?:&|$)/.test(location.search));
-      LIGHTHOUSES.push({ id: 'sandbar_lh', x: sx, y, z: sz, opts: { height: 14, style: 'stone', base: 'apron', baseR: 4.6, hut: false, yaw, seed: 5,
-        ...(sandWalk?{sandWalk:{entryY}}:{}) } }); }
+    if (COASTM) {
+      const [sx,sz]=CO.t2w(CO.ISLET.lx,CO.ISLET.lz),[qx,qz]=CO.t2w(CO.ISLET.lx,CO.ISLET.lz-40);
+      poi('sandbar_lh','Sandbar lighthouse',sx,sz);addCirc(sx,sz,5.2);
+      LIGHTHOUSES.push(sandbarSpec('sandbar_lh',sx,sz,Math.atan2(-(qz-sz),qx-sx),H));
+    }
+    for(const s of COAST_LIGHTS){
+      poi(s.id,s.name,s.x,s.z,{clear:s.clear});
+      addCirc(s.x,s.z,5.2);
+      LIGHTHOUSES.push(southLight(H,s));
+    }
     addCirc(p.x, p.z, COASTM && PV2 ? 4.7 : 7.4);
     colonial(k, F, p.x + 11, COASTM && PV2 ? CO.MOLE_KEEPER.y : H(p.x + 11, p.z + 6), p.z + 6, -1.2, 6, 5, 1, 5, low); addBox(p.x + 11, p.z + 6, 6.6, 5.6, -1.2);
   }
@@ -3056,7 +3069,8 @@ export function createFoot({ scene, isle, MATS, OUT, low, atlas, uTime, uWaves, 
   const colliderBucket = (i, j) => HASH.get(i * 4096 + j);
   const rayTrees = (o,d,min,max) => {
     const tree=WALK_RULES.trees ? firstTrunkHit(o,d,min,max,CELL,colliderBucket,H) : null;
-    return towerHit(o,d,min,tree??max)??tree;
+    const nearest=towerHit(o,d,min,tree??max)??tree;
+    return southHit(o,d,min,nearest??max)??nearest;
   };
   if (COASTM) root.add(crimsonDressing(low,uTime,F));
   const removeTrees = predicate => {

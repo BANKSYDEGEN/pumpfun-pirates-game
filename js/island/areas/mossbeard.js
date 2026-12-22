@@ -53,11 +53,13 @@ function ageBeard(p) {
   });
 }
 
-export function createMossbeard({H,low},MB) {
-  const near = new THREE.Group(), proxy = lookout();
-  near.name='mossbeard_keeper';
+export function createMossbeard(context,MB){return createKeeper(context,MB);}
+export function createKeeper({H,low},MB,uniformSpec=null) {
+  const heading=uniformSpec?.yaw??rest;
+  const near = new THREE.Group(), proxy = lookout(uniformSpec);
+  near.name=uniformSpec?.id||'mossbeard_keeper';
   near.position.set(MB.x,H(MB.x,MB.z),MB.z);
-  near.rotation.y=rest;
+  near.rotation.y=heading;
   near.add(proxy.root);
   const state={t:0,look:0,start:-10};
   const fullDistance = low ? 22 : 36;
@@ -86,7 +88,7 @@ export function createMossbeard({H,low},MB) {
     try {
       const [{pirateFigure},pose]=await Promise.all([import('../../pirates.js'),import('../../onfoot/swimPose.js')]);
       if (disposed) return;
-      figure=pirateFigure({ low, v8Display:true, height:1.84, female:false, clip:'idle', gear:LOOK, gearColors:uniform,
+      figure=pirateFigure({ low, v8Display:true, height:1.84, female:false, clip:'idle', gear:uniformSpec?.gear??LOOK, gearColors:uniformSpec?.colors??uniform,
         onReady(p,dressed) {
           waiting=true;
           Promise.resolve(dressed).then(() => {
@@ -97,7 +99,7 @@ export function createMossbeard({H,low},MB) {
             if (!['head','outfit','base','boots','beard'].every(k=>p.items?.[k]?.obj)) {
               releaseFigure(); return;
             }
-            ageBeard(p);
+            if(!uniformSpec)ageBeard(p);
             animateCaptain(p,pose,state);
             p.root.traverse(o=>{if(o.isMesh){o.castShadow=!low;o.receiveShadow=!low;}});
             p.mixer.update(.01);
@@ -126,7 +128,7 @@ export function createMossbeard({H,low},MB) {
       const show=ready && d<fullDistance+(figure?.visible?4:0);
       if (figure) figure.visible=show;
       proxy.root.visible=!show;
-      const a=target??rest;
+      const a=target??heading;
       const turn=delta(a,near.rotation.y);
       near.rotation.y+=THREE.MathUtils.clamp(turn*(1-Math.exp(-dt*5.6)),-dt*3,dt*3);
       state.look=THREE.MathUtils.clamp(delta(a,near.rotation.y),-.54,.54);
@@ -139,10 +141,10 @@ export function createMossbeard({H,low},MB) {
 // Low-cost silhouette for the middle distance, also available when the
 // network is down. Bake the jacket, plumed tricorn and braids into three
 // indexed parts, so even the substitute can turn, nod and hail the player.
-function lookout() {
+function lookout(spec) {
   const root=new THREE.Group(), mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.87,side:THREE.DoubleSide});
-  root.name='mossbeard_lookout';
-  const coat=0x265342, leather=0x402e25, felt=0x20252c, brass=0xe0ac56, skin=0xce8e64, hair=0x97a88b, shadow=0x637064;
+  root.name=spec?.id?spec.id+'_lookout':'mossbeard_lookout';
+  const coat=spec?.coat??0x265342, leather=0x402e25, felt=0x20252c, brass=0xe0ac56, skin=0xce8e64, hair=spec?.hair??0x97a88b, shadow=spec?.shadow??0x637064;
   const c=new THREE.Color(), P=[], C=[], I=[];
   function shape(rgb,x,y,z,rx,ry,rz,roll=0,n=9,hat=false) {
     const base=P.length/3, co=Math.cos(roll), si=Math.sin(roll);

@@ -33,7 +33,7 @@ const POI = { shop: ['$', '#ffc93c', '#161616', 'SHOP'], squadhall: ['S', '#9b5c
 const POI_HIDE = new Set(['wish_fountain', 'cottage_well']); // wishing fountain + cottage well stay off the map (hidden feature)
 const LH_S = (t) => ['✦', '#ffe08a', '#7a3b00', t]; // lighthouses: map + radar
 const ROOK_BADGES={red_rook:['⚑','#b52e24','#fff1cb','THE RED ROOK'],blue_rook:['⚑','#1962a4','#fff1cb','THE BLUE ROOK']};
-const FPOI = { skullpeak: 'SKULL PEAK', falls: 'WATERFALL', gallows: 'GALLOWS RUM WORKS', bridge: "HANGMAN'S BRIDGE", lighthouse: 'LIGHTHOUSE', sandbar_lh: 'SANDBAR LIGHT', gate: 'TOWN GATE', cove: "SMUGGLERS' COVE" };
+const FPOI = { skullpeak: 'SKULL PEAK', falls: 'WATERFALL', gallows: 'GALLOWS RUM WORKS', bridge: "HANGMAN'S BRIDGE", lighthouse: 'LIGHTHOUSE', sandbar_lh: 'SANDBAR LIGHT', southstar_lh: 'SOUTHSTAR LIGHT', crimson_lh: 'CRIMSON LIGHT', gate: 'TOWN GATE', cove: "SMUGGLERS' COVE" };
 const skullPin = typeof Image === 'undefined' ? null : new Image();
 if (skullPin) skullPin.src = 'assets/skull_transparent.png';
 const GEO_POI = new Set(['skullpeak','falls','gallows','bridge','gate','cove','fort_flag','fort_spyglass']); // [map-streets] typography only — never icon these

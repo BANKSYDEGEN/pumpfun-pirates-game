@@ -260,6 +260,57 @@ const EYE_CSS = `
 .cas-ov.world-eye.t3d .cas-btn,.cas-ov.world-eye.t3d .cas-pick,.cas-ov.world-eye.t3d .cas-adj{min-height:34px!important}
 @media(pointer:coarse){.cas-ov.world-eye.t3d .cas-btn,.cas-ov.world-eye.t3d .cas-pick,.cas-ov.world-eye.t3d .cas-adj{min-height:44px!important}}
 @media(max-height:470px) and (min-aspect-ratio:1/1){.cas-ov.world-eye.t3d{justify-content:flex-end!important;padding-right:max(12px,env(safe-area-inset-right))}.cas-ov.world-eye.t3d .cas-box{width:min(335px,47vw)!important;max-height:70dvh!important}}
+/* 3D table companion, not a second table. Scores and active controls stay readable
+   while the real cards and felt remain in view. The locked stake stays in ticket. */
+.cas-ov.world-eye.t3d .cas-box{
+ width:min(510px,calc(100vw - 24px))!important;padding:6px 12px max(9px,env(safe-area-inset-bottom))!important;
+ background:linear-gradient(150deg,#162a36f5,#0c171ff7)!important;border:1px solid #b29159!important;
+ border-radius:13px 13px 0 0!important;box-shadow:0 4px 24px #0008!important;
+ max-height:min(48dvh,390px)!important;overscroll-behavior:contain;
+}
+.cas-ov.world-eye.t3d .cas-eye-banner{
+ background:#14242f;border-bottom:1px solid #b291595e;padding:4px 2px 6px;
+ color:var(--chrome-title,#fff0cb);font:750 12px/1.3 system-ui,sans-serif;letter-spacing:.045em
+}
+.cas-ov.world-eye.t3d .cas-eye-banner span{font:500 10px/1.25 system-ui;color:#bcbab2;text-align:right}
+.cas-ov.world-eye.t3d .cas-felt{padding:5px 0 0!important}
+.cas-ov.world-eye.t3d .cas-felt:has(.cas-hand){
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:5px;
+}
+.cas-ov.world-eye.t3d .cas-felt:has(.cas-hand)>.cas-hand{
+ width:auto!important;min-width:0;display:flex;margin:0!important;background:#0d1b248c;
+ border:1px solid #74654c70;border-radius:7px;padding:5px 3px;box-sizing:border-box
+}
+.cas-ov.world-eye.t3d .cas-felt:has(.cas-hand)>.cas-hand h4{
+ margin:0;display:flex;justify-content:space-between;align-items:center;gap:5px;width:100%;
+ padding:0 5px;box-sizing:border-box;letter-spacing:.08em;font:650 10px/1.2 system-ui;
+}
+.cas-ov.world-eye.t3d .cas-tot{margin:0;background:#102934;color:#ffdf93;padding:4px 7px;min-width:23px;text-align:center;font-variant-numeric:tabular-nums}
+.cas-ov.world-eye.t3d .cas-felt:has(.cas-hand)>:not(.cas-hand){grid-column:1/-1}
+.cas-ov.world-eye.t3d .cas-acts{margin:3px 0 0;gap:6px;padding-bottom:0}
+.cas-ov.world-eye.t3d .cas-btn{min-width:0;flex:1;max-width:none;font-size:12px!important;letter-spacing:.045em}
+.cas-ov.world-eye.t3d .cas-res:empty,.cas-ov.world-eye.t3d .cas-err:empty{display:none!important}
+.cas-ov.world-eye.t3d .cas-res:not(:empty){min-height:0;margin:1px 0;font:700 15px/1.3 system-ui,sans-serif}
+.cas-ov.world-eye.t3d .cas-bets{margin:0;gap:4px!important;padding:3px 0!important}
+.cas-ov.world-eye.t3d .cas-chip{transform:none!important;margin:0!important}
+.cas-ov.world-eye.t3d .cas-chips,.cas-ov.world-eye.t3d .cas-adjust{gap:5px}
+.cas-ov.world-eye.t3d .cas-betv{background:#0c1b24;border-color:#ae8a50}
+.cas-ov.world-eye.t3d .cas-stake-range{font-size:10px}
+.cas-ov.world-eye.t3d .cas-ticket{
+ color:#e7d8bc;font-size:11px;line-height:1.35;margin:2px 0;padding:5px 4px 1px;
+ border-top:1px solid #88724f60;
+}
+/* Active blackjack alone: stake editing is disabled by the existing game.
+   Suppress that redundant disabled row, not the current stake or outcome. */
+.cas-ov.world-eye.t3d:has(.cas-btn[data-a=hit]:not([hidden])) .cas-bets{display:none!important}
+.cas-ov.world-eye.t3d .cas-bj-timer:not([hidden]){background:#10232d;border:1px solid #826a45;border-radius:7px;width:auto;margin:0;padding:4px 7px;font-size:11px}
+@media(max-height:470px) and (min-aspect-ratio:1/1){
+ .cas-ov.world-eye.t3d .cas-box{width:min(350px,48vw)!important;max-height:70dvh!important;border-radius:12px!important}
+}
+@media(pointer:coarse){
+ .cas-ov.world-eye.t3d .cas-box{padding-inline:8px!important}
+ .cas-ov.world-eye.t3d .cas-btn,.cas-ov.world-eye.t3d .cas-adj,.cas-ov.world-eye.t3d .cas-chip{min-height:44px!important}
+}
 `;
 function injectCss() { if (typeof document === 'undefined' || document.getElementById('cas-css')) return; const st = document.createElement('style'); st.id = 'cas-css'; st.textContent = T3D_CSS + CSS + CASINO_THEME + WAIT3D_CSS + NOPANEL_CSS + EYE_CSS; document.head.appendChild(st); }
 
