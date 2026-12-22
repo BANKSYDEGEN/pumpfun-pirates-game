@@ -31,7 +31,7 @@ function fakeDb() {
       let need = a.p_qty > 0 ? Math.min(a.p_qty, have) : have; const k = need;
       for (const r of rows) { const n = Math.min(need, r.qty); r.qty -= n; need -= n; } T.pvp_inv = T.pvp_inv.filter(r => r.qty > 0); add(OWNER, a.p_item, k);
       return { data: { ok: true, item: a.p_item, qty: k, left: have - k } }; }
-    if (fn === 'pvp_admin_pocket_give') { if (a.p_owner !== OWNER) return { data: { ok: false } }; add(a.p_target, a.p_item, Math.max(1, Math.min(99, a.p_qty))); return { data: { ok: true } }; }
+    if (fn === 'pvp_admin_pocket_give') { if (a.p_owner !== OWNER) return { data: { ok: false } }; const qty = Math.max(1, Math.min(99, a.p_qty)); add(a.p_target, a.p_item, qty); return { data: { ok: true, qty } }; }
     if (fn === 'pvp_admin_gold') { if (a.p_owner !== OWNER) return { data: { ok: false } }; const p = pot(a.p_target, a.p_delta); if (a.p_delta < 0) pot(OWNER, -a.p_delta); return { data: { ok: true, pot: p } }; }
     if (fn === 'pvp_admin_register') { const b = T.pvp_net.find(r => r.net_id === a.p_net) || T.pvp_admin_presence.find(r => r.net_id === a.p_net);
       if (b && (b.player_id || b.pid) !== a.p_pid) return { data: { ok: false, why: 'not yours' } };
@@ -48,14 +48,14 @@ const ownerWho = { raw: OWNER, pid: OWNER, wallet: null, owner: true }, victimWh
 
 test('server: every owner action is 403 "Owner only." for non-owners (and for no identity)', async () => {
   const db = fakeDb(); db.add(VICTIM, 'val:ruby', 2);
-  for (const action of ['admin_stats', 'admin_status', 'admin_players', 'admin_freeze', 'admin_pocket_get', 'admin_pocket_take', 'admin_pocket_give', 'admin_pocket_gold', 'admin_world_put']) { // [v346] + the sky / collision writer
+  for (const action of ['admin_stats', 'admin_status', 'admin_players', 'admin_freeze', 'admin_pocket_get', 'admin_pocket_take', 'admin_pocket_give', 'admin_spawn_relic', 'admin_pocket_gold', 'admin_world_put']) { // [v346] + the sky / collision writer
     for (const who of [victimWho, null]) {
       const r = await res(await A.adminAction(ctx(db, who), action, { target_pid: VICTIM, item: 'val:ruby', qty: 1, frozen: true, delta: 100 }));
       assert.equal(r.status, 403, `${action} as ${who?.pid ?? 'nobody'}`); assert.equal(r.body.error, 'Owner only.');
     }
   }
   assert.equal(db.T.pvp_inv.find(r => r.player_id === VICTIM).qty, 2, 'nothing moved'); assert.equal(db.T.pvp_admin_controls.length, 0, 'nobody frozen');
-  assert.deepEqual(A.OWNER_ACTIONS.sort(), ['admin_freeze', 'admin_player_directory', 'admin_players', 'admin_pocket_get', 'admin_pocket_give', 'admin_pocket_gold', 'admin_pocket_take', 'admin_stats', 'admin_status', 'admin_world_put']);
+  assert.deepEqual(A.OWNER_ACTIONS.sort(), ['admin_freeze', 'admin_player_directory', 'admin_players', 'admin_pocket_get', 'admin_pocket_give', 'admin_pocket_gold', 'admin_pocket_take', 'admin_spawn_relic', 'admin_stats', 'admin_status', 'admin_world_put']);
   assert.match(ATS, /if \(OWNER_ACTIONS\.includes\(action\) && !who\?\.owner\) return json\(403, \{ error: "Owner only\." \}\)/);
   assert.match(IDX, /owner: OWNER_IDS\.has\(pid\)/); assert.match(IDX, /ADMIN_ACTIONS\.includes\(String\(b\.action\) as any\)\) return await adminAction\(\{ db, whoAmI, json \}/);
 });
@@ -223,4 +223,32 @@ test('Admin pocket cannot generate any legendary-map-only sword or musket, even 
     }
   }
   assert.deepEqual(rpcCalls,[]);
+});
+
+test('dedicated relic spawn grants exactly one existing SKU to the authenticated owner', async () => {
+  const E = await import('../supabase/functions/pvp/invCatalog.ts');
+  const items=['rusty','cutlass','rapier','bone'].map(base=>`wpn:sword:${base}:legendary`).concat(E.LEGENDARY_MUSKET_BASES.flatMap(base=>[16,17,18,19,20].map(lv=>E.muskKeyAt(base,lv))));
+  const db=fakeDb(), owner=ctx(db,ownerWho), calls=[];
+  const execute=db.rpc; db.rpc=(...args)=>{calls.push(args);return execute(...args);};
+  assert.equal((await res(await A.adminAction(owner,'admin_status',{}))).body.relicSelfSpawn,true);
+  for(const identity of [null,victimWho]) {
+    const c=ctx(db,identity);
+    assert.equal((await A.adminAction(c,'admin_status',{})).status,403);
+    assert.equal((await A.adminAction(c,'admin_spawn_relic',{item:items[0],qty:1,owner:true,raw:OWNER})).status,403);
+  }
+  for(const target_pid of [VICTIM,null,'',true]) assert.equal((await A.adminAction(owner,'admin_spawn_relic',{target_pid,item:items[0],qty:1})).status,403);
+  for(const qty of [0,2,1.5,'1',null,undefined]) assert.equal((await A.adminAction(owner,'admin_spawn_relic',{item:items[0],qty})).status,400);
+  for(const item of ['wpn:sword:unknown:legendary','wpn:musket:relic_blunder:legendary:16','wpn:musket:relic_blunder:legendary:21','wpn:musket:navy:legendary:20','val:diamond'])
+    assert.equal((await A.adminAction(owner,'admin_spawn_relic',{item,qty:1})).status,400);
+  assert.equal(calls.length,0,'rejection never writes inventory');
+  for(const item of items) {
+    const r=await res(await A.adminAction(owner,'admin_spawn_relic',{item,qty:1}));
+    assert.equal(r.status,200,item);
+    assert.deepEqual(r.body.gave,{item,qty:1});
+    assert.equal(r.body.pid,OWNER);
+    assert.deepEqual(calls.at(-1),['pvp_admin_pocket_give',{p_owner:OWNER,p_target:OWNER,p_item:item,p_qty:1}]);
+    assert.ok(r.body.target.items.some(i=>i.item===item&&i.qty===1));
+  }
+  assert.equal(db.T.pvp_inv.length,24);
+  assert.ok(db.T.pvp_inv.every(row=>row.player_id===OWNER&&row.qty===1&&row.source==='gift'));
 });

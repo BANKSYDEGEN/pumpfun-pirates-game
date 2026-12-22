@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {giveCatalog,spawnCatalog,maxKeyOf,mapExclusive,spawnQuantity,filterSpawnCatalog} from '../js/adminSpawn.js';
+import {giveCatalog,spawnCatalog,maxKeyOf,mapExclusive,relicSelfSpawnAllowed,spawnQuantity,filterSpawnCatalog} from '../js/adminSpawn.js';
 const catalog=spawnCatalog();
 test('catalog has unique validated items and exact named relic weapon exclusions',()=>{
  assert.equal(new Set(catalog.map(c=>c.key)).size,catalog.length);
@@ -30,12 +30,19 @@ test('quantity bounds: weapons one; stackable item one to 99',()=>{
  assert.equal(spawnQuantity('val:gold_bar',9999),99);
  assert.equal(spawnQuantity('wpn:musket:navy:common',99),1);
 });
-test('self and target grants reject map-exclusive swords before the owner API call',()=>{
+test('peer grants remain map-only; self grant is negotiated and sent separately',()=>{
  const src=readFileSync(new URL('../js/adminMenu.js',import.meta.url),'utf8');
- for(const fn of ['spawnMe','give']){
-  const body=src.slice(src.indexOf('async function '+fn+'('));
-  assert.ok(body.indexOf('mapExclusive(item)') < body.indexOf("call('admin_pocket_give'"));
- }
+ const peer=src.slice(src.indexOf('async function give('));
+ assert.ok(peer.indexOf('mapExclusive(item)') < peer.indexOf("call('admin_pocket_give'"));
+ const self=src.slice(src.indexOf('async function spawnMe('),src.indexOf('async function spawnTask('));
+ assert.match(self,/const relic=mapExclusive\(item\)/);
+ assert.match(self,/if\(relic&&!relicReady\)return false/);
+ assert.match(self,/call\('admin_spawn_relic',\{item,qty:1\}\)/);
+ assert.match(src,/relicEpoch\+\+; relicChecked=mockOn; relicReady=mockOn/);
+ assert.match(src,/if\(epoch===relicEpoch\)updateRelicCapability\(status\)/);
+ assert.equal(relicSelfSpawnAllowed({ok:true,owner:true,relicSelfSpawn:true}),true);
+ for(const status of [null,{owner:true,relicSelfSpawn:true},{ok:true,owner:false,relicSelfSpawn:true},{ok:true,owner:true},{ok:true,owner:true,relicSelfSpawn:1}])
+   assert.equal(relicSelfSpawnAllowed(status),false);
  assert.match(src,/st\.spawnBusy=true;paintSpawn\(\)/);
  assert.match(src,/itemIconHtml\(itemInfo\(o\.key\)\|\|o,'❔',o\.key\)/);
 });

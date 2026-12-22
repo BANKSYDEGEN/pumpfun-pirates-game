@@ -3,8 +3,10 @@ import { FISH, VALUABLES, GUN_ITEMS, WEAPON_BASES, WEAPON_TIERS, itemInfo, MUSKE
 import { ISLAND_GOODS, islKey } from './inventory/islandGoods.js';
 // every item BANKSY can slip into pockets
 // Legendary sword and musket collections have map-exclusive reward keys.
-// These rewards are issued through treasure maps, never admin spawning.
+// Map rewards remain exclusive for normal players and peer grants.
+// The owner item spawner may use a separate server-verified self grant.
 export const mapExclusive = isMapExclusiveRelic;
+export const relicSelfSpawnAllowed = status => status?.ok === true && status.owner === true && status.relicSelfSpawn === true;
 export const spawnQuantity = (key,n) => String(key).startsWith('wpn:') ? 1 : Math.max(1,Math.min(99,Math.trunc(Number(n)||1)));
 export function filterSpawnCatalog(cat,{group='',rarity='',query=''}={}) {
   const words=String(query).trim().toLowerCase().split(/\s+/).filter(Boolean);

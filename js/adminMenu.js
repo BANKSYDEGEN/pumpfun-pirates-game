@@ -14,7 +14,7 @@ import { escHtml, isNetId } from './safe.js';
 import { ADM, MOVEMENT_SPEEDS } from './adminState.js';
 import { invApi, ownerReady, ownerAllSkins, accountInfo, walletSession, shopCache } from './pvpSave.js';
 import { FISH, VALUABLES, GUN_ITEMS, WEAPON_BASES, WEAPON_TIERS, itemInfo, RARITY_COLOR } from './inventory/catalog.js';
-import { giveCatalog, spawnCatalog, maxKeyOf, mapExclusive, spawnQuantity, filterSpawnCatalog } from './adminSpawn.js'; // [admin-spawn t2149u]
+import { giveCatalog, spawnCatalog, maxKeyOf, mapExclusive, relicSelfSpawnAllowed, spawnQuantity, filterSpawnCatalog } from './adminSpawn.js'; // [admin-spawn t2149u]
 import { placeBody } from './onfoot/physics.js';
 import { createWorldAdmin, WORLD_CSS } from './adminWorld.js'; // [v346] ☀️ TIME & WEATHER + 🧱 COLLISIONS (t1819u / t1820u)
 import { ADMIN_BEAT_MS, tabHidden } from './pollScale.js'; // [scale] Fix 2: presence 30 s, hidden tab quiet
@@ -232,7 +232,6 @@ html.pfp-frozen body:after{content:'';position:fixed;inset:0;pointer-events:none
 #pfp-admin .spawn-mode{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:7px 12px;flex:none;background:#11181c;border-bottom:1px solid #d9a93c40}
 #pfp-admin.min .spawn-mode{display:none}
 #pfp-admin .spawn-mode button[aria-pressed=true]{background:#4b3b22;border-color:#e3b96a;color:#f5daaa}
-#pfp-admin .spawn-back{display:none}
 #pfp-admin .spawn-upgrade h4{margin-top:0}
 #pfp-admin .spawn-upgrade button[data-a=maxall]{width:100%;margin-top:8px}
 @media(max-width:600px),(pointer:coarse){
@@ -240,13 +239,82 @@ html.pfp-frozen body:after{content:'';position:fixed;inset:0;pointer-events:none
  #pfp-admin .bd{padding:10px 10px 14px}
  #pfp-admin .spawn-search input,#pfp-admin .spawn-filters select,#pfp-admin .adm-player-search input{font-size:16px;min-height:44px}
  #pfp-admin .spawn-results{max-height:210px}
- #pfp-admin .spawn-back{display:block;width:100%;margin-bottom:8px}
  #pfp-admin .spawn-stepper{grid-template-columns:42px minmax(34px,1fr) 42px}
  #pfp-admin .spawn-quantity{grid-template-columns:1fr}
  #pfp-admin .spawn-quantity input{min-height:44px;font-size:16px}
  #pfp-admin .spawn-presets button{min-height:44px}
  #pfp-admin .spawn-card{min-height:66px}
 }
+/* Item spawner: paginate cards; the desktop/portrait panels do not scroll. */
+#pfp-admin.items-page:not(.min){height:calc(100dvh - var(--safe-t,0px) - 90px)}
+#pfp-admin.items-page .hd,#pfp-admin.items-page .adm-tabs{flex:none}
+#pfp-admin.items-page .hd{padding:4px 10px}
+#pfp-admin.items-page .adm-title{gap:0}
+#pfp-admin.items-page .adm-title b{font-size:17px}
+#pfp-admin.items-page .adm-tabs{padding:3px 6px}
+#pfp-admin.items-page .adm-tabs button{min-height:32px;padding:3px 2px;flex-direction:row;justify-content:center}
+#pfp-admin.items-page .adm-item-tabs{padding:3px 6px}
+#pfp-admin.items-page .adm-item-tabs button{min-height:34px;padding:5px 3px}
+#pfp-admin.items-page:not(.min) .bd{display:flex;min-height:0;flex:1;overflow:hidden;padding:8px 10px 10px}
+#pfp-admin #adm-items:not([hidden]),#pfp-admin #adm-items .sp{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;gap:7px}
+#pfp-admin #adm-items .adm-intro{display:none}
+#pfp-admin #adm-items .spawn-browser:not([hidden]),#pfp-admin #adm-items .spawn-upgrade:not([hidden]){display:flex;flex:1;min-height:0;flex-direction:column;margin:0;padding:8px}
+#pfp-admin #adm-items .spawn-detail{flex:none;margin:0;padding:8px}
+#pfp-admin #adm-items .spawn-results,#pfp-admin #adm-items .spawn-upgrade .items{flex:1;min-height:0;max-height:none;overflow:hidden}
+#pfp-admin #adm-items .spawn-results{align-content:start;grid-auto-rows:54px;padding:3px}
+#pfp-admin #adm-items .spawn-card{min-height:0}
+#pfp-admin .spawn-pages{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:4px 0 0}
+#pfp-admin .spawn-pages .act{min-height:34px;min-width:72px;padding:4px 6px}
+#pfp-admin .spawn-pages output{font-size:11px;color:#d6c299}
+#pfp-admin #adm-items :is(.spawn-results,.spawn-upgrade .items):focus-visible{outline:2px solid #9de1e7;outline-offset:-2px}
+#pfp-admin #adm-items .spawn-search{gap:0}
+#pfp-admin #adm-items .spawn-search>span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+#pfp-admin #adm-items .spawn-search-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
+#pfp-admin #adm-items .spawn-search-row>.act{white-space:nowrap}
+#pfp-admin #adm-items .spawn-meta{display:none}
+#pfp-admin #adm-items .spawn-filters{gap:5px;margin-top:5px}
+#pfp-admin #adm-items .spawn-filters label{gap:2px}
+#pfp-admin #adm-items .spawn-filters{margin-bottom:4px}
+#pfp-admin #adm-items .spawn-pages{flex:none}
+#pfp-admin #adm-items .spawn-pages output{text-align:center;line-height:1.1}
+#pfp-admin #adm-items .spawn-preview{min-height:45px;margin-bottom:5px;gap:8px}
+#pfp-admin #adm-items .spawn-preview .spawn-art{width:44px;height:44px;flex-basis:44px;font-size:24px}
+#pfp-admin #adm-items .spawn-preview .spawn-art img{width:38px!important;height:38px!important}
+#pfp-admin #adm-items .spawn-quantity{grid-template-columns:minmax(114px,1fr) minmax(0,1.55fr);gap:5px}
+#pfp-admin #adm-items .spawn-go{margin-top:6px}
+#pfp-admin #adm-items .spawn-message:empty{display:none}
+#pfp-admin #adm-items .spawn-upgrade h4,#pfp-admin #adm-items .spawn-upgrade button[data-a=maxall]{flex:none}
+@media(max-width:600px),(pointer:coarse){
+ #pfp-admin.items-page:not(.min){height:calc(100dvh - 16px - var(--safe-t,0px) - var(--safe-b,0px))}
+ #pfp-admin #adm-items .spawn-search input,#pfp-admin #adm-items .spawn-filters select{padding:6px}
+ #pfp-admin #adm-items .spawn-stepper{grid-template-columns:32px minmax(33px,1fr) 32px}
+}
+@media(max-width:380px){
+ #pfp-admin #adm-items .spawn-quantity{grid-template-columns:minmax(92px,1fr) minmax(0,1.45fr)}
+ #pfp-admin #adm-items .spawn-stepper{grid-template-columns:25px minmax(28px,1fr) 25px}
+ #pfp-admin #adm-items .spawn-presets{gap:2px}
+ #pfp-admin #adm-items .spawn-presets button{padding-inline:1px}
+}
+@media(max-height:610px) and (max-width:599px){
+ #pfp-admin.items-page .adm-title small{display:none}
+ #pfp-admin.items-page .hd button{min-height:35px;width:35px}
+ #pfp-admin.items-page .adm-tabs button,#pfp-admin.items-page .adm-item-tabs button{min-height:30px}
+ #pfp-admin #adm-items .spawn-search-row>.act,#pfp-admin #adm-items .spawn-search input,#pfp-admin #adm-items .spawn-filters select{min-height:36px}
+ #pfp-admin #adm-items .spawn-quantity button,#pfp-admin #adm-items .spawn-quantity input{min-height:36px}
+ #pfp-admin #adm-items .spawn-pages button,#pfp-admin #adm-items .spawn-go{min-height:36px}
+}
+@media(max-height:520px) and (min-width:600px){
+ #pfp-admin.items-page:not(.min){top:calc(var(--safe-t,0px) + 8px);max-height:calc(100dvh - 16px - var(--safe-t,0px) - var(--safe-b,0px));height:calc(100dvh - 16px - var(--safe-t,0px) - var(--safe-b,0px));width:min(720px,calc(100vw - 28px))}
+ #pfp-admin #adm-items .sp{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+ #pfp-admin #adm-items .spawn-detail{align-self:start}
+ #pfp-admin #adm-items .spawn-upgrade{grid-column:1/-1}
+}
+@media(max-height:430px) and (max-width:599px),(max-height:315px){
+ /* A raised keyboard or extremely short window can still reach all actions. */
+ #pfp-admin.items-page:not(.min) .bd{display:block;overflow:auto}
+ #pfp-admin #adm-items .spawn-results,#pfp-admin #adm-items .spawn-upgrade .items{flex:none;height:68px}
+}
+
 `;
 
 const ADMIN_SHOPS = Object.freeze({
@@ -272,11 +340,18 @@ export function initAdminMenu(ctx) {
   function mockApi(action, b) {
     const P = b.target_pid && mockPocket(b.target_pid);
     switch (action) {
-      case 'admin_status': return { ok: true, owner: true, mock: true };
+      case 'admin_status': return { ok: true, owner: true, relicSelfSpawn: true, mock: true };
       case 'admin_players': return { ok: true, me: myNet() ? mockPid(myNet()) : null, players: liveRoster().map(p => ({ ...p, pid: mockPid(p.net), frozen: !!mock.frozen.get(mockPid(p.net)) })) };
       case 'admin_freeze': mock.frozen.set(b.target_pid, !!b.frozen); return { ok: true, frozen: !!b.frozen, until: b.frozen ? new Date(Date.now() + 600000).toISOString() : null };
       case 'admin_pocket_get': return { ok: true, ...P };
       case 'admin_pocket_take': { const r = P.items.find(i => i.item === b.item); if (!r) return { ok: false, error: 'not there' }; const q = b.all ? r.qty : Math.min(r.qty, b.qty | 0 || 1); r.qty -= q; if (!r.qty) P.items.splice(P.items.indexOf(r), 1); mock.mine.push({ item: b.item, qty: q }); return { ok: true, took: { item: b.item, qty: q }, target: P }; }
+      case 'admin_spawn_relic': {
+        const pid = mockPid(myNet() || 'local'), p = mockPocket(pid);
+        if (!mapExclusive(b.item) || b.qty !== 1) return { ok: false, error: 'Choose one catalog relic.' };
+        const r = p.items.find(i => i.item === b.item);
+        if (r) r.qty++; else p.items.push({ item: b.item, qty: 1 });
+        return { ok: true, gave: { item: b.item, qty: 1 }, pid, target: p };
+      }
       case 'admin_pocket_give': { const r = P.items.find(i => i.item === b.item); if (r) r.qty += b.qty | 0; else P.items.push({ item: b.item, qty: b.qty | 0 }); return { ok: true, gave: { item: b.item, qty: b.qty }, target: P }; }
       case 'admin_world_get': return { ok: true, world: { ...mock.world }, mock: true };   // [v346] local ?banksy=1 only: in-memory world
       case 'admin_world_put': { for (const [k, v] of Object.entries(b.set || {})) { if (v === null) delete mock.world[k]; else mock.world[k] = v; } return { ok: true, world: { ...mock.world }, mock: true }; }
@@ -396,6 +471,23 @@ export function initAdminMenu(ctx) {
   }
   const meNow = () => { const d = dock(); if (d?.onFoot) return d.walker.w; const s = player(); return s ? { x: s.x, z: s.z } : { x: 0, z: 0 }; };
 
+  let relicEpoch=0, relicChecked=mockOn, relicReady=mockOn, ownerProofPending=0;
+  addEventListener('pfp-xp-identity', () => {
+    relicEpoch++; relicChecked=mockOn; relicReady=mockOn;
+    paintSpawn();
+    if(st.owner&&st.open&&st.tab==='items') refreshRelicCapability();
+    else if(!st.owner&&ownerProofPending) queueMicrotask(()=>checkOwner(true).catch(()=>{}));
+  });
+  function updateRelicCapability(status) {
+    relicChecked=!!status && (status.ok === true || status.status === 403);
+    relicReady=relicSelfSpawnAllowed(status); paintSpawn();
+  }
+  async function refreshRelicCapability() {
+    if(relicChecked||!st.owner||mockOn)return;
+    const epoch=++relicEpoch, status=await invApi('admin_status').catch(()=>null);
+    if(epoch===relicEpoch)updateRelicCapability(status);
+  }
+
   // ---- owner UI ----
   let panel = null, esp = null, toastEl = null, setBtn = null;
   function mk(tag, id, inner = '') { const e = document.createElement(tag); e.id = id; e.innerHTML = inner; document.body.appendChild(e); return e; }
@@ -422,6 +514,7 @@ export function initAdminMenu(ctx) {
     if(!selected)return;
     const pane=panel.querySelector('.bd');
     tabScroll.set(st.tab,pane.scrollTop);st.tab=id;
+    panel.classList.toggle('items-page', id==='items');
     panel.querySelectorAll('[data-page]').forEach(e=>{e.hidden=e.dataset.page!==id;});
     panel.querySelectorAll('[role="tab"]').forEach(b=>{
       const on=b===selected;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;
@@ -429,7 +522,7 @@ export function initAdminMenu(ctx) {
     if(focus)selected.focus({preventScroll:true});
     panel.querySelector('.adm-item-tabs').hidden=id!=='items';
     pane.scrollTop=tabScroll.get(id)||0;
-    if(id==='items')paintSpawn();
+    if(id==='items'){paintSpawn();refreshRelicCapability();}
   }
   function build() {
     if (panel) return;
@@ -489,7 +582,7 @@ export function initAdminMenu(ctx) {
     if(v&&!st.open)returnFocus=document.activeElement;
     st.open=v;panel.classList.toggle('on',v);setBtn?.setAttribute('aria-expanded',String(v));
     if(v){
-      refreshServer();paint();
+      refreshServer();paint();if(st.tab==='items')refreshRelicCapability();
       const tab=panel.classList.contains('min')?panel.querySelector('[data-a="min"]'):panel.querySelector('[role="tab"][aria-selected="true"]');
       tab?.focus({preventScroll:true});
     }else if(panel.contains(document.activeElement)){
@@ -570,18 +663,20 @@ export function initAdminMenu(ctx) {
     if(!box._mounted){
       box._mounted=true;
       box.innerHTML=`<div class="spawn-browser">
-        <label class="spawn-search">Search inventory catalog<input type="search" data-i="sf" placeholder="Search ${spawnItems.length} items, e.g. navy lv 20" autocomplete="off"></label>
+        <div class="spawn-search-row"><label class="spawn-search"><span>Search inventory catalog</span><input type="search" data-i="sf" placeholder="Search ${spawnItems.length} items, e.g. navy lv 20" autocomplete="off"></label><button type="button" data-a="sclear" class="act">Clear filters</button></div>
         <div class="spawn-filters"><label>Category<select data-i="sg"><option value="">All categories</option>${spawnGroups.map(g=>`<option value="${escHtml(g)}">${escHtml(g)}</option>`).join('')}</select></label><label>Rarity<select data-i="sr"><option value="">All rarities</option>${Object.keys(RARITY_COLOR).map(g=>`<option value="${escHtml(g)}">${escHtml(g)}</option>`).join('')}</select></label></div>
-        <div class="spawn-meta"><span class="spawn-count" role="status"></span><button type="button" data-a="sclear" class="act">Clear filters</button></div>
-        <div class="spawn-results" aria-label="Catalog results"></div>
+        <div class="spawn-results" role="region" tabindex="0" aria-label="Catalog results"></div>
+        <nav class="spawn-pages" aria-label="Catalog pages"><button type="button" class="act" data-a="spage" data-delta="-1">‹ Previous</button><output aria-live="polite"></output><button type="button" class="act" data-a="spage" data-delta="1">Next ›</button></nav>
       </div>
       <div class="spawn-detail">
-        <button class="act spawn-back" data-a="sback">↑ Back to catalog</button><div class="spawn-preview"></div>
+        <div class="spawn-preview"></div>
         <div class="spawn-quantity"><label>Quantity<div class="spawn-stepper"><button data-a="sqstep" data-delta="-1" aria-label="Decrease quantity">−</button><input data-i="sq" type="number" min="1" max="99" value="1" aria-label="Spawn quantity"><button data-a="sqstep" data-delta="1" aria-label="Increase quantity">+</button></div></label>
         <div class="spawn-presets">${[1,5,10,25,99].map(q=>`<button data-a="sqpreset" data-qty="${q}">${q}</button>`).join('')}</div></div>
         <button class="act spawn-go" data-a="spawn" disabled>Choose an item</button><div class="spawn-message" role="status" aria-live="polite"></div>
       </div>
-      <div class="spawn-upgrade"><h4><span>MAX UPGRADES</span><button data-a="mref">↻ LOAD MINE</button></h4><p>Creates a new max copy; keeps your original. Named legendary swords are map rewards only.</p><div class="items"></div><button class="act" data-a="maxall" disabled>MAX ALL ELIGIBLE</button></div>`;
+      <div class="spawn-upgrade"><h4><span>MAX UPGRADES</span><button data-a="mref">↻ LOAD MINE</button></h4><p>Creates a new max copy; keeps your original. Use Catalog &amp; spawn for named relics.</p><div class="items" role="region" tabindex="0" aria-label="Eligible weapons"></div><nav class="spawn-pages" aria-label="Upgrade pages"><button type="button" class="act" data-a="upage" data-delta="-1">‹ Previous</button><output aria-live="polite"></output><button type="button" class="act" data-a="upage" data-delta="1">Next ›</button></nav><button class="act" data-a="maxall" disabled>MAX ALL ELIGIBLE</button></div>`;
+      const observer=typeof ResizeObserver==='function' ? new ResizeObserver(()=>{if(st.open&&st.tab==='items')paintSpawn();}) : null;
+      for(const list of box.querySelectorAll('.spawn-results,.spawn-upgrade .items')) observer?.observe(list);
     }
     const upgrades=st.sm==='upgrades';
     box.querySelector('.spawn-browser').hidden=upgrades;
@@ -590,20 +685,25 @@ export function initAdminMenu(ctx) {
     panel.querySelectorAll('[data-a="smode"]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.mode==='upgrades')===upgrades)));
     const opts=filterSpawnCatalog(spawnItems,{group:st.sg,rarity:st.sr,query:st.sf});
     if(!opts.some(c=>c.key===st.ssel))st.ssel='';
-    const key=opts.map(c=>c.key).join('|');
+    const filterKey=[st.sg,st.sr,st.sf].join('|');
+    if(st.spawnFilterKey!==filterKey){st.spawnFilterKey=filterKey;st.spawnPage=0;}
     const list=box.querySelector('.spawn-results');
+    const grid=getComputedStyle(list);
+    const row=parseFloat(grid.gridAutoRows)||54, gap=parseFloat(grid.rowGap)||6;
+    const perPage=Math.max(1,Math.floor((list.clientHeight-6+gap)/(row+gap)))*2;
+    const page=paginateSpawn(box.querySelector('.spawn-browser .spawn-pages'),opts.length,perPage,'spawnPage',`${opts.length} of ${spawnItems.length} items`);
+    const visible=opts.slice(page*perPage,(page+1)*perPage);
+    const key=String(relicReady)+'|'+visible.map(c=>c.key).join('|');
     if(key!==spawnRowsKey || !list._loaded){
       spawnRowsKey=key;list._loaded=true;
-      list.innerHTML=opts.map(o=>`<button class="spawn-card" type="button" data-a="pick" data-key="${escHtml(o.key)}" aria-pressed="false"><span class="spawn-art">${itemIconHtml(itemInfo(o.key)||o,'❔',o.key)}</span><span class="spawn-label"><b>${escHtml(o.name)}</b><small style="color:${escHtml(RARITY_COLOR[o.rarity]||'#ccc')}">${escHtml(o.rarity)}${o.locked?' · MAP ONLY':''}</small></span>${o.locked?'<span class="spawn-lock" aria-label="Locked">🔒</span>':''}</button>`).join('')||'<div class="empty">No matching items. Try fewer filters.</div>';
-      list.scrollTop=0;
+      list.innerHTML=visible.map(o=>`<button class="spawn-card" type="button" data-a="pick" data-key="${escHtml(o.key)}" aria-pressed="false"><span class="spawn-art">${itemIconHtml(itemInfo(o.key)||o,'❔',o.key)}</span><span class="spawn-label"><b>${escHtml(o.name)}</b><small style="color:${escHtml(RARITY_COLOR[o.rarity]||'#ccc')}">${escHtml(o.rarity)}${o.locked?(relicReady?' · OWNER SPAWN':' · MAP ONLY'):''}</small></span>${o.locked&&!relicReady?'<span class="spawn-lock" aria-label="Locked">🔒</span>':''}</button>`).join('')||'<div class="empty">No matching items. Try fewer filters.</div>';
     }
-    box.querySelector('.spawn-count').textContent=`${opts.length} of ${spawnItems.length} items`;
     list.querySelectorAll('[data-a="pick"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===st.ssel)));
-    const o=selectedSpawn(), locked=!!o?.locked, weapon=o?.key.startsWith('wpn:');
-    const preview=box.querySelector('.spawn-preview'),previewKey=o?.key||'';
+    const o=selectedSpawn(), locked=!!o?.locked&&!relicReady, weapon=o?.key.startsWith('wpn:');
+    const preview=box.querySelector('.spawn-preview'),previewKey=(o?.key||'')+'|'+relicReady;
     if(preview._key!==previewKey){
       preview._key=previewKey;
-      preview.innerHTML=o?`<span class="spawn-art">${itemIconHtml(itemInfo(o.key)||o,'❔',o.key)}</span><div><small>${escHtml(o.group)} · <span style="color:${escHtml(RARITY_COLOR[o.rarity]||'#ccc')}">${escHtml(o.rarity)}</span></small><b>${escHtml(o.name)}</b><small>${locked?'Earn through legendary treasure maps.':weapon?'One weapon per grant.':'Add directly to your inventory.'}</small></div>`:'<span class="spawn-art">◆</span><div><b>No item selected</b><small>Pick an item above to view details.</small></div>';
+      preview.innerHTML=o?`<span class="spawn-art">${itemIconHtml(itemInfo(o.key)||o,'❔',o.key)}</span><div><small>${escHtml(o.group)} · <span style="color:${escHtml(RARITY_COLOR[o.rarity]||'#ccc')}">${escHtml(o.rarity)}</span></small><b>${escHtml(o.name)}</b><small>${locked?'Earn through legendary treasure maps.':o.locked?'Owner only. Adds one relic to your inventory.':weapon?'One weapon per grant.':'Add directly to your inventory.'}</small></div>`:'<span class="spawn-art">◆</span><div><b>No item selected</b><small>Pick an item above to view details.</small></div>';
     }
     const q=spawnQuantity(o?.key,st.sq), input=box.querySelector('[data-i="sq"]');
     input.disabled=!o||locked||weapon||!!st.spawnBusy;
@@ -613,13 +713,28 @@ export function initAdminMenu(ctx) {
     go.disabled=!o||locked||!!st.spawnBusy;
     go.textContent=st.spawnBusy?'Working…':!o?'Choose an item':locked?'Map reward only':`+ Spawn ${q}× to me`;
     const mine=(st.mine?.items||[]).filter(it=>maxKeyOf(it.item));
-    const mk=JSON.stringify(mine.map(it=>[it.item,it.qty]))+String(!!st.mine);
+    const upgradeList=box.querySelector('.spawn-upgrade .items');
+    const upSize=Math.max(1,Math.floor(upgradeList.clientHeight/42));
+    const upPage=paginateSpawn(box.querySelector('.spawn-upgrade .spawn-pages'),mine.length,upSize,'upgradePage');
+    const upVisible=mine.slice(upPage*upSize,(upPage+1)*upSize);
+    const mk=JSON.stringify(upVisible.map(it=>[it.item,it.qty]))+String(!!st.mine);
     if(mk!==upgradeKey){
       upgradeKey=mk;
-      box.querySelector('.spawn-upgrade .items').innerHTML=st.mine?(mine.map(it=>`<div class="it" data-item="${escHtml(it.item)}"><span class="nm">${itemIconHtml(itemInfo(it.item)||{},'❔',it.item)} ${escHtml(itemLabel(it.item))}</span><button data-a="max" aria-label="Max copy of ${escHtml(itemLabel(it.item))}">MAX</button></div>`).join('')||'<div class="empty">No eligible weapons to upgrade.</div>'):'<div class="empty">Load your inventory to see eligible weapons.</div>';
+      upgradeList.innerHTML=st.mine?(upVisible.map(it=>`<div class="it" data-item="${escHtml(it.item)}"><span class="nm">${itemIconHtml(itemInfo(it.item)||{},'❔',it.item)} ${escHtml(itemLabel(it.item))}</span><button data-a="max" aria-label="Max copy of ${escHtml(itemLabel(it.item))}">MAX</button></div>`).join('')||'<div class="empty">No eligible weapons to upgrade.</div>'):'<div class="empty">Load your inventory to see eligible weapons.</div>';
     }
     box.querySelector('[data-a="maxall"]').disabled=!mine.length||!!st.spawnBusy;
     box.querySelectorAll('[data-a="max"],[data-a="mref"]').forEach(b=>b.disabled=!!st.spawnBusy);
+  }
+  function paginateSpawn(nav,count,size,field,summary){
+    const pages=Math.max(1,Math.ceil(count/size));
+    const page=st[field]=Math.max(0,Math.min(pages-1,st[field]||0));
+    const [prev,next]=nav.querySelectorAll('button');
+    prev.disabled=page===0;
+    next.disabled=page===pages-1;
+    const text=`Page ${page+1} of ${pages}${summary?' · '+summary:''}`;
+    const out=nav.querySelector('output');
+    if(out.textContent!==text)out.textContent=text;
+    return page;
   }
   function spawnMessage(t,error=false){
     const el=panel?.querySelector('.spawn-message');if(el){el.textContent=t;el.classList.toggle('error',error);}
@@ -627,12 +742,20 @@ export function initAdminMenu(ctx) {
   async function loadMine() { const pid = myPid(); if (!pid) { await refreshServer(); } const id = myPid(); if (!id) return toast('your id is not on the roster yet: sail / walk a moment, then ↻');
     const r = await call('admin_pocket_get', { target_pid: id }); st.mine = r?.ok ? { ...r, pid: id } : null; if (!r?.ok) toast(`my pockets: ${r?.error || 'offline'}`); paintSpawn(); }
   async function spawnMe(item, qty) {
-    if(!st.owner||mapExclusive(item)||!spawnItems.some(c=>c.key===item&&!c.locked))return false;
+    if(!st.owner||!spawnItems.some(c=>c.key===item))return false;
+    const relic=mapExclusive(item), epoch=relicEpoch;
+    if(relic&&!relicReady)return false;
     qty=spawnQuantity(item,qty);
-    if (!myPid()) await refreshServer(); const pid = myPid(); if (!pid) {const msg='Your ID is not on the roster yet.';toast(msg);spawnMessage(msg,true);return false;}
-    const r = await call('admin_pocket_give', { target_pid: pid, item, qty });
+    if (!relic&&!myPid()) await refreshServer(); let pid = relic ? null : myPid();
+    if (!relic&&!pid) {const msg='Your ID is not on the roster yet.';toast(msg);spawnMessage(msg,true);return false;}
+    const r = relic
+      ? (mockOn ? mockApi('admin_spawn_relic',{item,qty:1}) : await call('admin_spawn_relic',{item,qty:1}))
+      : await call('admin_pocket_give', { target_pid: pid, item, qty });
+    if(relic&&epoch!==relicEpoch)return false;
+    if(relic&&!r?.ok&&r?.status===403)updateRelicCapability(r);
+    if(relic)pid=r?.pid;
     if (!r?.ok) {const msg=`Could not spawn ${itemLabel(item)}: ${r?.error || 'refused'}`;if(!st.open||st.tab!=='items')toast(msg);spawnMessage(msg,true);return false;}
-    if (r.target) st.mine = { ...r.target, pid }; refreshMyPockets(); const msg=`Spawned ${qty}× ${itemLabel(item)}.`;if(!st.open||st.tab!=='items')toast(msg);spawnMessage(msg);paintSpawn(); return true;
+    if (r.target) st.mine = { ...r.target, pid }; refreshMyPockets(); const msg=`Spawned ${relic?r.gave?.qty:qty}× ${itemLabel(item)}.`;if(!st.open||st.tab!=='items')toast(msg);spawnMessage(msg);paintSpawn(); return true;
   }
   async function spawnTask(fn){
     if(st.spawnBusy||!st.owner)return;
@@ -707,8 +830,14 @@ export function initAdminMenu(ctx) {
     if (a === 'pref') return openPocket(st.roster.find(r => r.pid === st.pocketFor) || { pid: st.pocketFor, name: st.pocketName });
     if (a === 'pclose') { st.pocketFor = null; st.pocket = null; return paintPocket(); }
     if(a==='smode'){st.sm=b.dataset.mode==='upgrades'?'upgrades':'browse';paintSpawn();panel.querySelector('.bd').scrollTop=0;return;}
-    if(a==='sback'){panel.querySelector('.bd').scrollTop=0;return;}
-    if(a==='pick'){st.ssel=b.dataset.key;st.sq=spawnQuantity(st.ssel,st.sq);spawnMessage('');paintSpawn();if(mobilePanel()){const pane=panel.querySelector('.bd'),detail=panel.querySelector('.spawn-detail');if(detail){const d=detail.getBoundingClientRect(),p=pane.getBoundingClientRect();pane.scrollTop+=Math.max(0,d.bottom-p.bottom+6);}}return;}
+    if(a==='spage'||a==='upage'){
+      const f=a==='spage'?'spawnPage':'upgradePage';
+      st[f]=(st[f]||0)+Number(b.dataset.delta);
+      paintSpawn();
+      if(b.disabled)b.closest('nav')?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+      return;
+    }
+    if(a==='pick'){st.ssel=b.dataset.key;st.sq=spawnQuantity(st.ssel,st.sq);spawnMessage('');paintSpawn();return;}
     if(a==='sclear'){st.sf=st.sg=st.sr='';for(const i of ['sf','sg','sr'])panel.querySelector('[data-i="'+i+'"]').value='';return paintSpawn();}
     if(a==='sqstep'||a==='sqpreset'){st.sq=spawnQuantity(st.ssel,a==='sqstep'?(st.sq||1)+(+b.dataset.delta):+b.dataset.qty);return paintSpawn();}
     if (a === 'spawn') return spawnTask(()=>spawnMe(st.ssel, st.sq||1));
@@ -782,7 +911,9 @@ export function initAdminMenu(ctx) {
     await ownerReady;
     const hint = ownerAllSkins() || !!accountInfo()?.owner || !!walletSession() || !!shopCache()?.owner || force;
     if (!hint) return;
-    const r = await invApi('admin_status').catch(() => null); if (r?.ok && r.owner === true) unlock('server');
+    const epoch=relicEpoch; ownerProofPending++;
+    const r = await invApi('admin_status').catch(() => null).finally(()=>{ownerProofPending--;});
+    if (epoch===relicEpoch && r?.ok && r.owner === true) { updateRelicCapability(r); unlock('server'); }
   }
   if (localUnlock) unlock('local'); else { checkOwner().catch(() => {}); addEventListener('pfp-shop-sync', (e) => { if (e?.detail?.owner) checkOwner(true).catch(() => {}); }); }
 

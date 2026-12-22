@@ -1,6 +1,6 @@
 // [admin-menu] PUMPFUN PIRATES · the OWNER's Admin Menu, server half (migration 045). Wired from index.ts (ADMIN_ACTIONS).
 // OWNER ONLY (who.owner = pid === OWNER_MAIN, decided by index.ts whoAmI from the signed session / device key, never the body):
-//   admin_status · admin_players · admin_player_directory · admin_freeze · admin_pocket_get · admin_pocket_take · admin_pocket_give · admin_pocket_gold  -> 403 for anyone else
+//   admin_status · admin_players · admin_player_directory · admin_freeze · admin_pocket_get · admin_pocket_take · admin_pocket_give · admin_spawn_relic · admin_pocket_gold  -> 403 for anyone else
 // ANY PIRATE, about THEMSELVES only:
 //   admin_register_net (their own net id -> their pid, for the owner's roster) · admin_my_state (am I frozen? read from pvp_admin_controls)
 // A Realtime 'adm' poke from the owner's client only makes the target re-ask admin_my_state / its inventory: nothing a peer
@@ -10,8 +10,8 @@ import { terrainMemo } from "./memo.ts"; // [cache-queue] a world write drops th
 import { mergeWorld, worldOf } from "./adminWorld.ts"; // [v346] owner sky / weather + collision edits (pvp_terrain.pieces)
 import { isXpEnabled, levelProgressFromCycleXp, formatKd } from "./xp.ts";
 
-export const ADMIN_ACTIONS = ["admin_stats", "admin_status", "admin_players", "admin_player_directory", "admin_freeze", "admin_pocket_get", "admin_pocket_take", "admin_pocket_give", "admin_pocket_gold", "admin_register_net", "admin_my_state", "admin_world_get", "admin_world_put"] as const;
-export const OWNER_ACTIONS = ["admin_stats", "admin_status", "admin_players", "admin_player_directory", "admin_freeze", "admin_pocket_get", "admin_pocket_take", "admin_pocket_give", "admin_pocket_gold", "admin_world_put"];
+export const ADMIN_ACTIONS = ["admin_stats", "admin_status", "admin_players", "admin_player_directory", "admin_freeze", "admin_pocket_get", "admin_pocket_take", "admin_pocket_give", "admin_spawn_relic", "admin_pocket_gold", "admin_register_net", "admin_my_state", "admin_world_get", "admin_world_put"] as const;
+export const OWNER_ACTIONS = ["admin_stats", "admin_status", "admin_players", "admin_player_directory", "admin_freeze", "admin_pocket_get", "admin_pocket_take", "admin_pocket_give", "admin_spawn_relic", "admin_pocket_gold", "admin_world_put"];
 export const PRESENCE_FRESH_S = 45, FREEZE_MAX_S = 3600, FREEZE_DEFAULT_S = 600;
 export const DIRECTORY_DEFAULT_LIMIT = 40, DIRECTORY_MAX_LIMIT = 100, DIRECTORY_CURSOR_TTL_MS = 60 * 60 * 1000;
 export const DIRECTORY_SORTS = ["last_activity", "booty", "kills", "xp", "first_saved", "name"] as const;
@@ -315,7 +315,7 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
           rows,
         });
       }
-      case "admin_status": return json(200, { ok: true, owner: true });
+      case "admin_status": return json(200, { ok: true, owner: true, relicSelfSpawn: true });
       case "admin_register_net": { // any pirate: THEIR OWN net id (pid from whoAmI)
         if (!okNet(b.net_id)) return json(400, { error: "bad net" });
         const d = await rpc("pvp_admin_register", { p_net: b.net_id, p_pid: who.pid, p_name: cleanName(b.name), p_room: String(b.room ?? "").slice(0, 24), p_mode: String(b.mode ?? "").slice(0, 12), p_x: num(b.x), p_y: num(b.y), p_z: num(b.z) });
@@ -379,6 +379,20 @@ async function adminActionInner(c: Ctx, action: string, b: Record<string, unknow
         const d = await rpc("pvp_admin_pocket_give", { p_owner: who.pid, p_target: pid, p_item: item, p_qty: qty });
         if (!d?.ok) return json(409, { error: d?.why || "refused" });
         return json(200, { ok: true, gave: { item, qty }, target: await pocketOf(db, pid as string) });
+      }
+      case "admin_spawn_relic": {
+        // Dedicated owner-only path, never the other-player gift action.
+        // who.pid came from the signed session / device identity in whoAmI.
+        const { item, qty, target_pid } = b;
+        if (target_pid !== undefined && target_pid !== who.pid)
+          return json(403, { error: "Relic spawning is for your own inventory only." });
+        if (!okPid(who.pid) || typeof item !== "string" ||
+            !isMapExclusiveRelic(item) || !isGiveable(item) || qty !== 1)
+          return json(400, { error: "Choose one catalog relic to spawn." });
+        const d = await rpc("pvp_admin_pocket_give", { p_owner: who.pid, p_target: who.pid, p_item: item, p_qty: 1 });
+        if (!d?.ok) return json(409, { error: d?.why || "refused" });
+        // Match the normal inventory refresh path; never trust a client PID.
+        return json(200, { ok: true, gave: { item, qty: d.qty }, pid: who.pid, target: await pocketOf(db, who.pid) });
       }
       case "admin_pocket_gold": {
         const pid = b.target_pid, delta = Math.trunc(Number(b.delta));
