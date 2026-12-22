@@ -271,7 +271,11 @@ function tabStep(root, d) {
   if (!n.isConnected) { const again = getTabs(); setRing(again?.[Math.min(ni, again.length - 1)] || n); } else setRing(n); // [pad-shore] the panel re-renders its tabs on a switch (shop slot chips, crew room): keep the ring on the same tab, no jump to the top-left
   return true;
 }
-function scrollLayer(root, dy) { let el = ring || root; while (el && el !== document.body) { const cs = getComputedStyle(el); if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 2) { el.scrollTop += dy; return; } el = el.parentElement; } root.scrollTop += dy; }
+function scrollLayer(root, dy) {
+  // Berth's portrait planner scrolls inside the dialog, including when the ring is still on a tab.
+  const planner = root.matches('.ship-paint') && root.querySelector('#berth-upgrades-panel:not([hidden])');
+  if (planner && planner.scrollHeight > planner.clientHeight + 2 && /(auto|scroll)/.test(getComputedStyle(planner).overflowY)) { planner.scrollTop += dy; return; }
+ let el = ring || root; while (el && el !== document.body) { const cs = getComputedStyle(el); if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 2) { el.scrollTop += dy; return; } el = el.parentElement; } root.scrollTop += dy; }
 
 // ---------- the driver ----------
 // opts: { game() -> { state, mode }, controls (OrbitControls), camera, binds(id) -> codes, spectating() -> bool, onActivity() }

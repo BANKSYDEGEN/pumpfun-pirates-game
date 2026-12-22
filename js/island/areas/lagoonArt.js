@@ -438,6 +438,7 @@ export function rippleSheet({ DOCK, LAKE, low }) {
         #include <fog_fragment>
       }` });
   const g = new THREE.PlaneGeometry(22, L); const mesh = new THREE.Mesh(g, m); mesh.rotation.x = -Math.PI / 2; mesh.position.set(DOCK.x, LAKE.y + 0.07, zc - 4); mesh.renderOrder = 4; mesh.name = 'lagoon_ripples';
+  g.addEventListener('dispose', () => m.dispose()); // The streamed area owns this geometry and shader.
   return { mesh, mat: m };
 }
 // lantern glow halos (one Points cloud, flickering)
@@ -448,6 +449,7 @@ export function lanternGlow(list, low) {
       vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = ${low ? '90.0' : '130.0'} * uPx / max(1.0, -mv.z); gl_Position = projectionMatrix * mv; }`,
     `varying float vF; void main(){ float d = length(gl_PointCoord - 0.5); float core = smoothstep(0.12, 0.0, d), halo = smoothstep(0.5, 0.0, d);
       gl_FragColor = vec4(vec3(1.0, 0.78, 0.38) * (halo * 0.45 + core) * vF, 1.0); }`, true);
+  g.addEventListener('dispose', () => m.dispose());
   const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 9; pts.name = 'lagoon_lantern_glow'; return { pts, mat: m };
 }
 export { signTexture };

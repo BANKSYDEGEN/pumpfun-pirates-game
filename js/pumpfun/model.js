@@ -152,9 +152,11 @@ export function hqParts() {
     for(let i=0;i<10;i++){const a=i/10*Math.PI*2; B(-18.5+Math.cos(a)*1.25,Y+7.0,z+Math.sin(a)*1.25,.82,.1,.12,iron,true,{ry:-a+Math.PI/2}); B(-18.5+Math.cos(a)*1.25,Y+7.2,z+Math.sin(a)*1.25,.09,.32,.09,candle,true,{glow:true}); B(-18.5+Math.cos(a)*1.25,Y+7.45,z+Math.sin(a)*1.25,.07,.16,.07,flame,true,{glow:true}); } }
   // wall torches (iron bracket + glow flame) and pirate dressing: barrels, chest of gold, ship's wheel, anchor
   // BANKSY t303u: wall lanterns removed; iron lanterns hang on chains from the ceiling over each board row (glow core unlit, pools in render.js)
-  for(const [x,z] of HQ_LANTERNS) { const ly=Y+HQ_LANTERN_Y; B(x,(CEIL+ly+.75)/2,z,.05,CEIL-ly-.75,.05,iron,true); B(x,ly+.78,z,.12,.12,.12,gold,true);
-    p.push({kind:'cyl',x,y:ly+.6,z,r:.06,r1:.36,h:.28,n:8,c:iron,detail:true}); B(x,ly+.44,z,.62,.06,.62,iron,true); B(x,ly-.44,z,.56,.07,.56,iron,true); p.push({kind:'cyl',x,y:ly-.58,z,r:.2,r1:.04,h:.2,n:8,c:iron,detail:true});
-    for(const sx of [-1,1]) for(const sz of [-1,1]) B(x+sx*.27,ly,z+sz*.27,.05,.88,.05,iron,true); B(x,ly,z,.44,.8,.44,flame,true,{glow:true}); }
+  // Low keeps the chain, lid, base and a rear corner upright. The core
+  // reads as a hung lantern without the other cast trim and cage bars.
+  for(const [x,z] of HQ_LANTERNS) { const ly=Y+HQ_LANTERN_Y; B(x,(CEIL+ly+.75)/2,z,.05,CEIL-ly-.75,.05,iron); B(x,ly+.78,z,.12,.12,.12,gold,true);
+    p.push({kind:'cyl',x,y:ly+.6,z,r:.06,r1:.36,h:.28,n:8,c:iron,detail:true}); B(x,ly+.44,z,.62,.06,.62,iron); B(x,ly-.44,z,.56,.07,.56,iron); p.push({kind:'cyl',x,y:ly-.58,z,r:.2,r1:.04,h:.2,n:8,c:iron,detail:true});
+    for(const sx of [-1,1]) for(const sz of [-1,1]) B(x+sx*.27,ly,z+sz*.27,.05,.88,.05,iron,sx!==(x<-18?-1:1)||sz!==-1); B(x,ly,z,.44,.8,.44,flame,true,{glow:true}); }
 
   // casino-style wall: gilt cap rail over the damask (render.js paints the damask panels), crimson/green banners between pillars
   for(const [x,z,w,d] of [[IX0+.05,CZ,.16,IZ1-IZ0],[CX,IZ0+.05,IX1-IX0,.16],[IX1-.05,CZ,.16,IZ1-IZ0]]) B(x,Y+7.25,z,w,.14,d,gold,true);
