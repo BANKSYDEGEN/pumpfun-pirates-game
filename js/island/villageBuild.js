@@ -327,22 +327,18 @@ export function buildVillageArt(mats, out, { low = false, slice = 6, sync = fals
       else kit.detail('village_exterior_' + exteriorSlot, () => kit.add(realGeo(geo), color, o));
       return;
     }
-    // Convert Hill Street's indexed texture-library mesh once, within the
-    // current replay slice. Save the source attributes before Kit replaces
-    // them, so vertex paint still gets the usual terrain AO in Kit.add.
+    // Read the material layer from the indexed source. Kit expands only
+    // the geometry and paint, avoiding a throwaway UV copy per corner.
     const source = realGeo(geo);
-    const g = source.toNonIndexed();
-    source.dispose();
-    const { uv } = g.attributes;
-    const sourceIndex=source.index.array;
+    const { uv } = source.attributes, sourceIndex = source.index.array;
     kit.detail(o.house, () => {
-      kit.add(g, 0, { mat: 0, outline: false, keepPaint: true, sourceIndex });
+      const g = kit.add(source, 0, { mat: 0, outline: false, keepPaint: true });
+      const layers = g.attributes.aMat.array;
+      for (let i = 0; i < layers.length; i++) {
+        const layer = Math.floor(uv.getX(sourceIndex[i]) * 16);
+        layers[i] = layer ? 20 + layer : 0;
+      }
     });
-    const layers = g.attributes.aMat.array;
-    for (let i = 0; i < layers.length; i++) {
-      const layer = Math.floor(uv.getX(i) * 16);
-      layers[i] = layer ? 20 + layer : 0;
-    }
   };
   const finish = (grp, name, x, z) => { grp.name = name; grp.traverse(m => { if (!m.isMesh) return; m.name = name + '_' + (m.userData.outline ? 'outline' : m.userData.bucket);
       if (!m.userData.outline && m.userData.bucket !== 'glow') { m.castShadow = !low; m.receiveShadow = !low; } m.userData.noMerge = true; });

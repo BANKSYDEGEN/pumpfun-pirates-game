@@ -8,7 +8,7 @@ import { BUILD_VERSION } from './buildVersion.js';
 import { seaLife } from "./seaLife.js";
 import { breachSpray, waterSampler } from './breachSpray.js';
 import { formatGoldAmount, setGoldText, heldGold } from './goldFormat.js';
-import { renderPixelRatio, sceneSamples, adaptiveDownThreshold } from './graphicsBudget.js';
+import { renderPixelRatio, sceneSamples, adaptiveDownThreshold, phoneBufferBudget, resolutionSteps } from './graphicsBudget.js';
 import { createGameplayHint, createVoyageHud } from './hudDeclutter.js';
 // PUMPFUN PIRATES · Storm Hunt — main game
 import { mergeIslandKits, installShadowProxies, trimSmallCasters } from './staticMerge.js';
@@ -47,7 +47,7 @@ import { isValidSolanaAddress, shortWallet, getSavedWallet, saveWallet, getSaved
 import { WALLET_VERIFY_ENABLED, WALLET_SAVE_ENABLED, ON_PORTAL, PVP_ENABLED } from './config.js'; // [wallet verify] off = walletVerify.js is never loaded
 import { requestJoin, cancelJoin, joinEpoch } from './joinQueue.js'; // [join-queue] title-screen world cap (same SEAS ARE CROWDED card)
 import { QUALITY, WORLD_AFK_S } from './config.js';
-import { supportedGraphicsChoice, compactAdaptPlan, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.js'; // [phone-mode] t2514u: AUTO stays sharp; cheaper FX + adaptive res
+import { compactIOS, supportedGraphicsChoice, compactAdaptPlan, wantPhoneMode, phonePixelCap, adaptPlan, gfxFlags } from './phoneMode.js'; // [phone-mode] t2514u: AUTO stays sharp; cheaper FX + adaptive res
 import { createWorldAfk, inMenuOrShop, showWorldAfkNote, clearWorldAfkNote, AFK_NOTE } from './worldAfk.js'; // [scale-afk] t2512u
 import { ownerAllSkins, shopCache, readDevice, loadEntryProfile, walletSession } from './pvpSave.js';
 import './tokenChip.js'; // title screen $SUNK CA chip + socials
@@ -171,20 +171,36 @@ const canvas = $('game');
 // [perf2] BANKSY "hd sharp and fast": MSAA on every tier except an explicit LOW pick (phones were aliased at 1.0x); phones start at
 // 1.5x on 2x+ screens (was 1.25, often stepped to 1.0 = blurry on a 3x phone), desktop 2x cap. Adaptive steps down only on slow FPS.
 const DPR = window.devicePixelRatio || 1, LOW_PICK = gfxPick === 'low';
-const compactCap = (navigator.deviceMemory != null && Number(navigator.deviceMemory) <= 2) ? 1 : 1.25;
-const PR_WANTED = compact ? phonePixelCap(DPR, compactCap) : PHONE_MODE ? Math.min(1.5, phonePixelCap(DPR)) : Math.min(CONSOLE ? 1.25 : isMobile ? 1.5 : 2, ULTRA ? Math.min(2, Math.max(DPR, 1.5)) : quality === 'low' ? Math.min(DPR, LOW_PICK ? 1.25 : DPR >= 2 ? 1.5 : 1.25) : Math.min(DPR, 2)); // [opt] cap phone DPR at 1.25-1.5x (1x on <=2GB) so 3x Retina phones never OOM
+// Leave an explicit High choice at the old phone DPR. Recovery already
+// resolves to temporary Low without overwriting the saved preference.
+const phoneBudget = gfxPick !== 'high' && (nativePhone || compact) ? phoneBufferBudget({
+  legacy: compactIOS(navigator.userAgent), memory: navigator.deviceMemory, compact, recovery: ctxSafe,
+}) : null;
+const PR_WANTED = compact ? phonePixelCap(DPR, 1.25)
+  : PHONE_MODE ? Math.min(1.5, phonePixelCap(DPR))
+  : Math.min(CONSOLE ? 1.25 : isMobile ? 1.5 : 2,
+    ULTRA ? Math.min(2, Math.max(DPR, 1.5))
+      : quality === 'low' ? Math.min(DPR, LOW_PICK ? 1.25 : DPR >= 2 ? 1.5 : 1.25)
+      : Math.min(DPR, 2));
 // Bound framebuffer memory before the island's first shader/geometry upload, not 12 seconds later.
-const PR0 = renderPixelRatio(innerWidth, innerHeight, PR_WANTED, ULTRA);
+const screenCap = (w, h) => renderPixelRatio(w, h, PR_WANTED, ULTRA, phoneBudget);
+const PR0 = screenCap(innerWidth, innerHeight);
 const HI_DPR = PR0 >= 1.5; // [sharp] at high-DPI, drop MSAA (FXAA optional via ?fxaa=1; default is none, which stays sharper)
 // HIGH renders into its own multisampled scene target: a second MSAA canvas is unused.
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !compact && !(quality === 'high' && !isMobile) && !LOW_PICK && !HI_DPR, powerPreference: 'high-performance' });
-renderer.setPixelRatio(PR0); // [ultra] supersamples 1x screens
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !phoneBudget && !HIGH && !LOW_PICK && !HI_DPR, powerPreference: 'high-performance' });
+// Set the size and ratio together. Separate setters resize twice when a
+// large display rotates or the viewport moves between monitors.
+function resizeSurface(w, h, ratio) {
+  renderer.setDrawingBufferSize(w, h, ratio);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+}
+resizeSurface(innerWidth, innerHeight, PR0);
 // [perf2] three.js reads every shader's info log after compiling (forces a synchronous wait per program: ~4.8 s of a 15 s desktop
 // harbor entry). Off in production; ?shaderdebug=1 turns the checks back on.
 renderer.debug.checkShaderErrors = /[?&]shaderdebug=1/.test(location.search);
 // [perf2] sharper ground / decks at grazing angles: default anisotropy for every texture made from here on (explicit values stay)
 THREE.Texture.DEFAULT_ANISOTROPY = Math.min(renderer.capabilities.getMaxAnisotropy() || 1, gfxFlags.nativeTex ? 8 : (isMobile || quality === 'low' ? 4 : 8)); // [sharp] native textures keep 8× anisotropy
-renderer.setSize(innerWidth, innerHeight);
 // A context loss must not leave an invisible / frozen game. Preserve the Harbor
 // resume snapshot, allow three.js to restore, then restart with a bounded budget.
 let glLost = false, glLostT = 0, glReloading = false;
@@ -478,7 +494,10 @@ if (HIGH) {
   try {
     const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { ShaderPass }, { OutputPass }, aa] = await postModules;
     // Ultra preserves HDR, bloom and SMAA; do not resolve a multisampled target between fullscreen passes.
-    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: (HI_DPR && !ULTRA) ? 0 : sceneSamples(ULTRA) })); // On High only, 2x MSAA replaces SMAA unless high DPR already provides extra samples.
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(canvas.width, canvas.height, { type: THREE.HalfFloatType, samples: (HI_DPR && !ULTRA) ? 0 : sceneSamples(ULTRA) })); // On High only, 2x MSAA replaces SMAA unless high DPR already provides extra samples.
+    // Pass physical sizes to the composer. Rotation and ratio changes then
+    // resize each HDR target at most once, with no oversized intermediate.
+    composer.setPixelRatio(1);
     // Only the scene target needs MSAA/depth. Fullscreen post passes need neither.
     // Pin read/write roles at frame start (none of these passes has temporal history).
     composer.renderTarget1.samples = 0; composer.renderTarget1.depthBuffer = false;
@@ -493,13 +512,23 @@ if (HIGH) {
     const _bloomResize = bloom.setSize.bind(bloom);
     bloom.setSize = (w, h) => _bloomResize(Math.max(1, Math.round(w * 0.5)), Math.max(1, Math.round(h * 0.5)));
     composer.addPass(bloom);
-    composer.addPass(new OutputPass());
-    const vignette = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, uStrength: { value: 0.42 }, uGrade: { value: ULTRA } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform sampler2D tDiffuse; uniform float uStrength; uniform bool uGrade; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 d = vUv - 0.5; float v = 1.0 - smoothstep(0.25, 0.85, length(d * vec2(1.0, 0.9))); c.rgb *= mix(1.0 - uStrength, 1.0, v); if (uGrade) { float l = dot(c.rgb, vec3(0.299,0.587,0.114)); c.rgb = mix(vec3(l), c.rgb, 1.07); c.rgb = (c.rgb - 0.5) * 1.04 + 0.5; c.rgb += mix(vec3(-0.004,0.0,0.012), vec3(0.012,0.006,-0.006), smoothstep(0.2,0.8,l)); c.rgb = clamp(c.rgb,0.0,1.0); } gl_FragColor = c; }',
-    });
-    composer.addPass(vignette);
+    // Run the vignette after the OutputPass tone map and sRGB conversion.
+    // This avoids writing and re-sampling a full HDR frame just for the grade.
+    const output = new OutputPass();
+    Object.assign(output.uniforms, { uStrength: { value: 0.42 }, uGrade: { value: ULTRA } });
+    output.material.fragmentShader = output.material.fragmentShader.replace('void main()', 'void outputColor()') + `
+      uniform float uStrength;
+      uniform bool uGrade;
+      void main() {
+        outputColor();
+        vec4 c = gl_FragColor;
+        vec2 d = vUv - 0.5;
+        float v = 1.0 - smoothstep(0.25, 0.85, length(d * vec2(1.0, 0.9)));
+        c.rgb *= mix(1.0 - uStrength, 1.0, v);
+        if (uGrade) { float l = dot(c.rgb, vec3(0.299,0.587,0.114)); c.rgb = mix(vec3(l), c.rgb, 1.07); c.rgb = (c.rgb - 0.5) * 1.04 + 0.5; c.rgb += mix(vec3(-0.004,0.0,0.012), vec3(0.012,0.006,-0.006), smoothstep(0.2,0.8,l)); c.rgb = clamp(c.rgb,0.0,1.0); }
+        gl_FragColor = c;
+      }`;
+    composer.addPass(output);
     if (ULTRA) {
       const { SMAAPass } = aa;
       composer.addPass(new SMAAPass(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio()));
@@ -1921,14 +1950,13 @@ let lastTarget = new THREE.Vector3();
 let camShipK = 1; // [Raul] upgrade visuals
 // camera pull-back for a bigger ship: less than the hull growth (so upgrades read BIGGER on screen), but enough for the tallest mast
 function camScale(ud) { return Math.max(1, Math.pow(ud.shipScale || 1, 0.8), 0.8 * (ud.frameK || 1)); }
-// [mobile] adaptive resolution: on phones / low quality, if a busy scene averages under ~40 fps for 2 s of
-// play, step the render pixel ratio down (1.25 -> 1.12 -> 1.0). Down only, so it never oscillates.
+// Back off under sustained load, then recover to the current screen's cap.
 const _adapt = compact ? compactAdaptPlan(PR0) : { ...adaptPlan(PR0, { minFps: 50 }), warmMs: 4000 };
-// Keep v692's fallback ladder on all screens, including compact iOS.
-const renderSteps = [PR0, ..._adapt.steps, 1.125, 1, 0.875, 0.75]
-  .filter((v,i,a) => v <= PR0 && a.findIndex(x => Math.abs(x-v)<0.01) === i)
-  .sort((a,b) => b-a);
-const ADAPT = { ..._adapt, steps: renderSteps, t0: 0, n: 0, slow: 0, fast: 0, warm: 0, downAt: 0 };
+// Explicit High/Ultra keep their existing adaptive thresholds and floors;
+// only Auto/Low may gain the extra rungs below a sub-native screen cap.
+const adaptSubNative = gfxPick !== 'high' && gfxPick !== 'ultra';
+const ADAPT = { ..._adapt, cap: PR0, steps: resolutionSteps(PR0, _adapt.steps, adaptSubNative),
+  t0: 0, n: 0, slow: 0, fast: 0, warm: 0, downAt: 0 };
 // [mobile-perf-2] phones: island pieces lost in the fog are not drawn. FogExp2 is >99.5 % fog colour past 2.3 / density (~550 m), so a
 // static island mesh whose whole bounding sphere sits beyond that is invisible anyway: skip it (draw calls + triangles), no visual change.
 // Only the static island art (terrain chunks, trees / palms / rocks / nature, docks, shops, hill street, coast kit), never a LOD's own
@@ -1960,12 +1988,27 @@ function adaptResolution() {
   const fps = ADAPT.n * 1000 / (now - ADAPT.t0); ADAPT.t0 = 0;
   const pr = renderer.getPixelRatio();
   const next = ADAPT.steps.find(r => r < pr - 0.01 && (fps >= 24 || r <= pr*0.8 || r === ADAPT.steps[ADAPT.steps.length-1]));
-  ADAPT.slow = fps < adaptiveDownThreshold(pr, ADAPT.min, compact) ? ADAPT.slow + 1 : 0; ADAPT.fast = fps > ADAPT.upFps ? ADAPT.fast + 1 : 0;
-  if (ADAPT.slow >= (fps < 24 ? 1 : ADAPT.downWindows) && next) { ADAPT.slow = 0; ADAPT.downAt = now; renderer.setPixelRatio(next); onResize(); console.info('[gfx] fps', fps.toFixed(1), '-> pixel ratio', next); return; }
-  let up = null; for (let i = ADAPT.steps.length - 1; i >= 0; i--) { const r = ADAPT.steps[i]; if (r > renderer.getPixelRatio() + 0.01 && r <= PR0) { up = r; break; } }
-  up ||= renderer.getPixelRatio() < PR0 - 0.01 ? PR0 : null;
-  if (up) { const [w, h] = viewSize(); up = renderPixelRatio(w, h, up, ULTRA); }
-  if (up > renderer.getPixelRatio() + 0.01 && ADAPT.fast >= ADAPT.upWindows && now - ADAPT.downAt > ADAPT.upWaitMs) { ADAPT.fast = 0; renderer.setPixelRatio(up); onResize(); console.info('[gfx] smooth', fps.toFixed(1), 'fps -> pixel ratio', up); } // [sharp] back up after ~6 s of 55+ fps (was 20 s of 57+)
+  // At the maximum budget, a 4K screen capped below 1× should also get
+  // the desktop's first 45 FPS backoff. Keep the lower threshold after that.
+  const thresholdRatio = adaptSubNative && !isMobile && pr === ADAPT.cap ? Math.max(1, pr) : pr;
+  ADAPT.slow = fps < adaptiveDownThreshold(thresholdRatio, ADAPT.min, compact) ? ADAPT.slow + 1 : 0;
+  ADAPT.fast = fps > ADAPT.upFps ? ADAPT.fast + 1 : 0;
+  if (ADAPT.slow >= (fps < 24 ? 1 : ADAPT.downWindows) && next) {
+    ADAPT.slow = 0;
+    ADAPT.downAt = now;
+    onResize(next);
+    return;
+  }
+  if (ADAPT.fast >= ADAPT.upWindows && now - ADAPT.downAt > ADAPT.upWaitMs) {
+    for (let i = ADAPT.steps.length - 1; i >= 0; i--) {
+      const up = ADAPT.steps[i];
+      if (up > pr + 0.01) {
+        ADAPT.fast = 0;
+        onResize(up);
+        break;
+      }
+    }
+  }
 }
 const viewSeaOffset=new THREE.Vector3();
 function viewSeaDistance(factor) {
@@ -2398,27 +2441,28 @@ function applyCamLow() {
   if (camLow) camera.setViewOffset(w, h, 0, camLowOff * h, w, h); else camera.clearViewOffset();
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
-// WebGLRenderer.setPixelRatio already resizes its drawing buffer. Repeating
-// setSize on keyboard focus, scrolling or rotation resets the canvas again.
 const viewportSize = new THREE.Vector2();
-let postWidth = 0, postHeight = 0, postRatio = 0;
-function onResize() {
-  if(renderer.xr.isPresenting)return;
+let postWidth = 0, postHeight = 0;
+function onResize(requestedRatio) {
+  if (renderer.xr.isPresenting) return;
   const [w, h] = viewSize();
   const root = document.documentElement.style;
   root.setProperty('--app-w', `${w}px`); root.setProperty('--app-h', `${h}px`);
   fitCamera(w, h); if (camLow) applyCamLow();
-  // Re-cap on resize too (Windows scaling, fullscreen and 4K displays).
-  const capped = renderPixelRatio(w, h, Math.min(renderer.getPixelRatio(), PR_WANTED), ULTRA);
-  if (capped !== renderer.getPixelRatio()) renderer.setPixelRatio(capped);
+  const cap = screenCap(w, h), current = renderer.getPixelRatio();
+  const pr = Math.min(cap, requestedRatio ?? (current === ADAPT.cap ? cap : current));
+  if (cap !== ADAPT.cap) {
+    const plan = compact ? compactAdaptPlan(cap) : adaptPlan(cap);
+    ADAPT.cap = cap;
+    ADAPT.steps = resolutionSteps(cap, plan.steps, adaptSubNative);
+    ADAPT.slow = ADAPT.fast = ADAPT.t0 = 0;
+  }
   renderer.getSize(viewportSize);
-  if (viewportSize.x !== w || viewportSize.y !== h) renderer.setSize(w, h);
-  const pr = renderer.getPixelRatio();
-  if (composer && (postWidth !== w || postHeight !== h || postRatio !== pr)) {
-    if (postRatio !== pr) composer.setPixelRatio(pr);
-    if (postWidth !== w || postHeight !== h) composer.setSize(w, h);
-    postWidth = w; postHeight = h; postRatio = pr;
-    composer.userData.fxaa?.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
+  if (viewportSize.x !== w || viewportSize.y !== h || current !== pr) resizeSurface(w, h, pr);
+  if (composer && (postWidth !== canvas.width || postHeight !== canvas.height)) {
+    postWidth = canvas.width; postHeight = canvas.height;
+    composer.setSize(postWidth, postHeight);
+    composer.userData.fxaa?.material.uniforms.resolution.value.set(1 / postWidth, 1 / postHeight);
   }
   // point sprites scale with screen height AND field of view, so portrait (wide FOV) doesn't bloat particles
   fx.setScale(h * renderer.getPixelRatio() * 0.286 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), h, pr);

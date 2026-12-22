@@ -28,7 +28,7 @@
     if (shell) shell.dataset.passageQuality = compact ? 'compact' : 'wide';
     // Reduced-motion and data-saving preferences still win. 3G can play the
     // compact film; a moving CSS poster remains even on 2G or failed autoplay.
-    if (!shell || document.hidden || reduced.matches || connection?.saveData ||
+    if (!shell || document.hidden || globalThis.__pfpPosterOnly || reduced.matches || connection?.saveData ||
         /^(slow-2g|2g)$/.test(connection?.effectiveType) || blocked) return stop();
     if (owner === shell) return;
     stop();

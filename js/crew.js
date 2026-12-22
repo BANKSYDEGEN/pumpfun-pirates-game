@@ -17,7 +17,7 @@ import { crewGear, CREW_LOOK } from './crewLoadout.js';
 import { applyGear } from './pirateGear.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { wind } from './ships.js';
-import { V4, CREW_H, crewPirateV4, crewPirateV4Dressed, crewFemale } from './crewV4.js'; // [v101] Raul's v4 pirates as the crew (baked poses, same single draw call)
+import { V4, CREW_H, crewPirateV4, crewPirateV4Dressed, crewFemale, indexSeatShape } from './crewV4.js'; // [v101] Raul's v4 pirates as the crew (baked poses, same single draw call)
 
 let Q = 'high', PHONE = false;
 export function setCrewQuality(q, phone = false) { Q = q; PHONE = phone; }
@@ -34,7 +34,7 @@ const hash = (i) => ((Math.sin(i * 127.1 + 311.7) * 43758.5453) % 1 + 1) % 1;
 // [v101] uv.x < 0 = vertex colour only (procedural parts); >= 0 = a v4 texture slot (js/crewV4.js)
 const noUv = (g) => g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(-1), 2));
 // [v101] a crew seat: Raul's v4 pirate (stable look per seat) once loaded, else the procedural NFT deckhand
-const seat = (v, pose = 'idle') => V4 ? crewPirateV4(v, pose) : pirate(v % 12, v);
+const seat = (v, pose = 'idle') => V4 ? crewPirateV4(v, pose, { compact: true }) : pirate(v % 12, v);
 // one pirate (faces +Z, feet at y=0, ~1.25 tall), parts: 0 body/head, 1/2 legs (hip pivot), 3/4 arms (shoulder pivot)
 const _pc = new Map();
 function pirate(v, seatId = null) {
@@ -77,7 +77,11 @@ function pirate(v, seatId = null) {
   else if (eye === 5) add(box(0.3, 0.12, 0.1), C(0x1d1f26), 0, [0, ey, ez - 0.02]);
   else for (const sx of [1, -1]) add(sph(0.03, 5, 4), C(r(8) < 0.5 ? 0x2a6acc : 0x5a3a1a), 0, [sx * 0.07, ey, ez - 0.01]);
   // Free/default crew are bareheaded, including the procedural fallback before bodies load.
-  const g = mergeGeometries(out, false); out.forEach(o => o.dispose()); _pc.set(key, g); return g;
+  const g = mergeGeometries(out, false);
+  out.forEach(o => o.dispose());
+  // The captain's body remains unindexed until the wheel has been added.
+  if (seatId !== null) indexSeatShape(g);
+  _pc.set(key, g); return g;
 }
 
 const VERT = `attribute vec3 color; attribute float aPart; attribute vec3 aOrigin; attribute vec4 aInfo;
@@ -314,7 +318,7 @@ let _capLite = null;
 function captainGeo(lite = false) {
   const cached = lite ? _capLite : _cap;
   if (cached) return cached;
-  const out = [V4 ? crewPirateV4(17, 'idle', { female: false, helm: true }).clone() : pirate(17).clone()];
+  const out = [V4 ? crewPirateV4(17, 'idle', { female: false, helm: true }) : pirate(17).clone()];
   const add = (g, col, part, p = [0, 0, 0], rot = [0, 0, 0], s = [1, 1, 1]) => {
     g = g.index ? g.toNonIndexed() : g;
     g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(...s)));
@@ -403,6 +407,7 @@ function captainGeo(lite = false) {
   fit(new THREE.CylinderGeometry(.055,.055,.016,facets), bronze, 7, [0,wy,wz+.059], axle);
   const merged = mergeGeometries(out, false);
   out.forEach(o => o.dispose());
+  indexSeatShape(merged);
   if (lite) _capLite = merged; else _cap = merged;
   return merged;
 }
@@ -492,9 +497,9 @@ export function compactCrewSeat(source) {
 }
 function seatGeo(c, chunks, tag) {
   const v=c.lookV ?? c.v;
-  const body = c.cap ? captainGeo(crewLow()) : chunks && V4 ? crewPirateV4Dressed(v, c.pose, chunks, tag) : seat(v, c.pose);
+  const body = c.cap ? captainGeo(crewLow()) : chunks && V4 ? crewPirateV4Dressed(v, c.pose, chunks, tag, true) : seat(v, c.pose);
   if (c.scope) return compactLookout(body, !chunks && defaultLookout(c));
-  return compactCrewSeat(body);
+  return body.index ? body : compactCrewSeat(body);
 }
 // Repeat one immutable Float32 record with native bulk copies.
 function repeatSeatRecord(out, record) {
@@ -505,18 +510,33 @@ function repeatSeatRecord(out, record) {
 function crewGeo(seats, chunks, tag) {
   const owned = [];
   try {
+    // Merge only the shared vertex streams with Three. Fill the final index,
+    // origins and roles directly, avoiding per-seat copies and a growable
+    // JS array of every triangle index at the peak of a ship rebuild.
+    let vertices = 0, corners = 0;
     const parts = seats.map(c => {
-      const g = seatGeo(c, chunks, tag), n = g.attributes.position.count;
+      const g = seatGeo(c, chunks, tag);
       if (c.scope && g !== lookoutBase?.geometry) owned.push(g);
-      const O = new Float32Array(n * 3), I = new Float32Array(n * 4);
-      repeatSeatRecord(O, c.o); repeatSeatRecord(I, c.info);
-      // mergeGeometries only reads this view and allocates its own output
-      // buffers. Borrow the compact seat's immutable data for this call;
-      // never attach it to a mesh or dispose the shared source.
-      return { index: g.index, morphAttributes: g.morphAttributes, morphTargetsRelative: g.morphTargetsRelative,
-        attributes: { ...g.attributes, aOrigin: new THREE.BufferAttribute(O, 3), aInfo: new THREE.BufferAttribute(I, 4) } };
+      vertices += g.attributes.position.count;
+      corners += g.index.count;
+      return { index: null, sourceIndex: g.index.array, attributes: g.attributes,
+        morphAttributes: g.morphAttributes, morphTargetsRelative: g.morphTargetsRelative };
     });
-    return mergeGeometries(parts, false);
+    const geo = mergeGeometries(parts, false);
+    const index = vertices < 65535 ? new Uint16Array(corners) : new Uint32Array(corners);
+    const origins = new Float32Array(vertices * 3), roles = new Float32Array(vertices * 4);
+    let start = 0, offset = 0;
+    for (let i = 0; i < parts.length; i++) {
+      const src = parts[i].sourceIndex, end = start + parts[i].attributes.position.count;
+      for (let j = 0; j < src.length; j++) index[offset++] = start + src[j];
+      repeatSeatRecord(origins.subarray(start * 3, end * 3), seats[i].o);
+      repeatSeatRecord(roles.subarray(start * 4, end * 4), seats[i].info);
+      start = end;
+    }
+    geo.setIndex(new THREE.BufferAttribute(index, 1));
+    geo.setAttribute('aOrigin', new THREE.BufferAttribute(origins, 3));
+    geo.setAttribute('aInfo', new THREE.BufferAttribute(roles, 4));
+    return geo;
   } finally {
     // Only the just-merged lookout temporary is ours to dispose.
     owned.forEach(g => g.dispose());
@@ -610,10 +630,12 @@ let lookoutBase = null;
 function defaultLookout(c) { return c.v === 5 && c.lookV === undefined && c.pose === 'idle'; }
 function compactLookout(body, reuse) {
   const scope = scopeGeo();
-  if(reuse && lookoutBase?.body===body && lookoutBase.scope===scope) return lookoutBase.geometry;
-  const raw=mergeGeometries([body,scope],false), geometry=mergeVertices(raw,1e-6);
-  raw.dispose();
-  if(reuse)lookoutBase={body,scope,geometry};
+  // V7 seats share the pose index, while the default lookout always has
+  // the same paint seed. The scope has a distinct part ID, so no seam weld.
+  const key = body.index || body;
+  if (reuse && lookoutBase?.key === key && lookoutBase.scope === scope) return lookoutBase.geometry;
+  const geometry = mergeGeometries([body.index ? body : compactCrewSeat(body), compactCrewSeat(scope)], false);
+  if (reuse) lookoutBase = { key, scope, geometry };
   return geometry;
 }
 export function addLookout(ship, body, { at, r = 0.8, size = 0.9, v = 5, aiPilly = false } = {}) {

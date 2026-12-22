@@ -20,6 +20,13 @@ if (/(^|\.)(itch\.zone|ungrounded\.net|crazygames\.com)$/.test(location.hostname
     var recovery = JSON.parse(sessionStorage.getItem('pfp_ctx_recovery') || 'null');
     safe = recovery && recovery.n >= 1 && Date.now() - recovery.ts < 300000;
   } catch (e) {}
+  // The optional video decoder competes with ship and terrain uploads.
+  // Keep the existing animated poster during both loading screens on
+  // older iOS, phones with limited memory and a graphics recovery boot.
+  var os = /(?:iPhone|iPad|iPod).*?OS (\d+)[_.]/i.exec(ua);
+  var memory = navigator.deviceMemory;
+  globalThis.__pfpPosterOnly = !!(safe || (phone &&
+    ((os && Number(os[1]) <= 15) || (memory > 0 && memory <= 4))));
   var autoLow = (navigator.hardwareConcurrency || 8) <= 4 || (consoleDevice && !/Xbox Series/i.test(ua));
   var suffix = phone || safe || choice === 'low' || (autoLow && choice !== 'high' && choice !== 'ultra') ? '_lo' : '';
   function hint(name, kind) {

@@ -8,12 +8,19 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { softRamp } from './look.js';
 
-function toFloat(src, m) { // quantized glTF attributes -> plain float geometry in the node's frame
+function decodeGeometry(src, m, town = false) {
   const g = new THREE.BufferGeometry();
   for (const k of ['position', 'normal', 'uv', 'color']) { const a = src.attributes[k]; if (!a) continue;
+    // Town tint and baked AO are immutable normalized RGB8 in the GLBs.
+    // Keep that exact format. Nature still needs editable float colours.
+    if (town && k === 'color' && a.normalized && a.array instanceof Uint8Array) {
+      const rgb = new THREE.BufferAttribute(new Uint8Array(a.count * 3), 3, true);
+      for (let i = 0; i < a.count; i++) rgb.setXYZ(i, a.getX(i), a.getY(i), a.getZ(i));
+      g.setAttribute(k, rgb);
+      continue;
+    }
     // Nature's surface tag still reads alpha from src; the render color is RGB.
     const n = k === 'color' && a.itemSize === 4 ? 3 : a.itemSize, out = new Float32Array(a.count * n);
     for (let i = 0; i < a.count; i++) { out[i * n] = a.getX(i); if (n > 1) out[i * n + 1] = a.getY(i); if (n > 2) out[i * n + 2] = a.getZ(i); if (n > 3) out[i * n + 3] = a.getW(i); }
@@ -64,12 +71,12 @@ async function loadTownKit0(low, renderer = null) {
   const geos = {}, geos1 = {}; let map = null, normalMap = null;
   gl.scene.traverse(o => { if (!o.isMesh) return; const nm = o.name.replace(/_LOD[01]$/, ''), lod = /_LOD1$/.test(o.name) ? 1 : 0;
     const decode=()=>{
-      const g=toFloat(o.geometry,o.matrixWorld);
+      const g=decodeGeometry(o.geometry,o.matrixWorld,true);
       return nm==='bridgePlank' ? seatBridgeTies(g) : g;
     };
     const primary = lod === (low ? 1 : 0) ? decode() : null;
     if (primary) geos[nm] = primary;
-    // On Low both selectors use the same LOD1 data. Placements clone the template before transforming it.
+    // On Low both selectors use the same read-only LOD1 template.
     if (lod === 1) geos1[nm] = geos1[nm] || primary || decode();
     map = map || o.material.map; normalMap = normalMap || o.material.normalMap; });
   if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = low ? 4 : 8; } // [v330 perf] phones 2 -> 4: crisper trim at grazing angles (~free)
@@ -87,9 +94,46 @@ async function loadTownKit0(low, renderer = null) {
 }
 // placements: [[name, Matrix4], ...] -> one merged mesh (one draw call)
 export function kitMesh(kit, list, name = 'townkit', lod1 = false) {
-  const parts = []; for (const [nm, m] of list) { const g = (lod1 ? kit.geos1 : kit.geos)[nm]; if (!g) continue; parts.push(g.clone().applyMatrix4(m)); }
-  if (!parts.length) return null;
-  const g = mergeGeometries(parts, false); parts.forEach(p => p.dispose()); g.computeBoundingSphere();
+  // All town templates share the flat attribute layout from decodeGeometry.
+  // Allocate the final buffers once. In a busy harbor, retaining a transformed
+  // clone per placement plus a JS array of indices doubled the peak footprint.
+  const templates = lod1 ? kit.geos1 : kit.geos;
+  let first, vertices = 0, indices = 0;
+  for (const [nm] of list) {
+    const src = templates[nm]; if (!src) continue;
+    first ||= src;
+    vertices += src.attributes.position.count;
+    indices += src.index?.count || 0;
+  }
+  if (!first) return null;
+  const g = new THREE.BufferGeometry(), keys = Object.keys(first.attributes);
+  for (const key of keys) {
+    const { array, itemSize, normalized } = first.attributes[key];
+    g.setAttribute(key, new THREE.BufferAttribute(new array.constructor(vertices * itemSize), itemSize, normalized));
+  }
+  const Index = vertices > 65535 ? Uint32Array : Uint16Array;
+  const index = new Index(indices), normal = new THREE.Matrix3();
+  let vertex = 0, cursor = 0;
+  for (const [nm, matrix] of list) {
+    const src = templates[nm]; if (!src) continue;
+    for (const key of keys) {
+      const { array, itemSize } = g.attributes[key], start = vertex * itemSize;
+      const data = src.attributes[key].array;
+      array.set(data, start);
+      if (key === 'position' || key === 'normal') {
+        const view = new THREE.BufferAttribute(array.subarray(start, start + data.length), itemSize);
+        if (key === 'position') view.applyMatrix4(matrix);
+        else view.applyNormalMatrix(normal.getNormalMatrix(matrix));
+      }
+    }
+    if (src.index) {
+      const ids = src.index.array;
+      for (let i = 0; i < ids.length; i++) index[cursor++] = vertex + ids[i];
+    }
+    vertex += src.attributes.position.count;
+  }
+  if (indices) g.setIndex(new THREE.BufferAttribute(index, 1));
+  g.computeBoundingSphere();
   const mesh = new THREE.Mesh(g, kit.mat); mesh.name = name; mesh.castShadow = !kit.low; mesh.receiveShadow = !kit.low; mesh.userData.tris = g.index ? g.index.count / 3 : g.attributes.position.count / 3;
   return mesh;
 }
@@ -102,7 +146,7 @@ export function pickHouse(w, fl, seed) { let best = 0, bd = 1e9; HOUSE_VARIANTS.
 // colour ALPHA = look.js surface id x 1/16 (3 rock, 5 bark, 6 leaf, 7 bone, 9 cliff, 14 cut-out card). Cards sample the card
 // sheet through aCardUv (+ uv for the alpha-tested shadow pass). aSway is derived here per asset family.
 function natGeo(src, m, name) {
-  const g = toFloat(src, m), P = g.attributes.position, n = P.count, src4 = src.attributes.color, mat = new Float32Array(n), sw = new Float32Array(n);
+  const g = decodeGeometry(src, m), P = g.attributes.position, n = P.count, src4 = src.attributes.color, mat = new Uint8Array(n), sw = new Float32Array(n);
   for (let i = 0; i < n; i++) mat[i] = src4 && src4.itemSize === 4 ? Math.round(src4.getW(i) * 16) : 3;
   let maxY = 0, cx = 0, cz = 0, nc = 0; for (let i = 0; i < n; i++) { maxY = Math.max(maxY, P.getY(i)); if (mat[i] === 14) { cx += P.getX(i); cz += P.getZ(i); nc++; } } if (nc) { cx /= nc; cz /= nc; }
   for (let i = 0; i < n; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), card = mat[i] === 14;

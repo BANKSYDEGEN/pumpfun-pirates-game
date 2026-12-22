@@ -83,7 +83,7 @@ function bake(gltf, clipName, time, slot) {
   // The colour and part streams can be written straight into their final arrays.
   const out = {
     pos: new Float64Array(total * 3), nrm: new Float64Array(total * 3), uv: new Float64Array(total * 2),
-    col: new Float32Array(total * 3), tint: new Array(total), part: new Float32Array(total),
+    col: new Float32Array(total * 3), tint: new Int16Array(total), part: new Float32Array(total),
   };
   let offset = 0;
   for (const src of sources) {
@@ -198,7 +198,7 @@ export function initCrewV4({ lod = 'lo' } = {}) { // [crew holes] lod from pirat
   return _loading;
 }
 // one seat's pirate: stable look from the seat id v; pose 'idle' | 'cannon'. Same attributes as crew.js pirate(): position, normal, color, aPart (+ uv)
-const _cache = new Map(), _c = new THREE.Color();
+const _c = new THREE.Color();
 export const crewFemale = (v) => hash(v * 3.17 + 1) < 0.42;
 // Keep existing seat looks unless the seat rolled a blue/green swatch. Retain
 // one in ten of those rolls, then spread the rest over the other existing options.
@@ -217,17 +217,10 @@ export function crewAppearance(v, helm = false) {
     hairColor: seatColor(v * 7.9 + 3, HAIR_SWATCHES.length, HAIR_COLOR_ACCENTS, BASE_HAIR_IDS, helm),
     eyeColor: 1 + Math.floor(hash(v * 9.1 + 4) * EYE_SWATCHES.length) };
 }
-export function crewPirateV4(v, pose = 'idle', { female: fem = null, bare = false, template = null, tag = '', helm = false } = {}) {
-  if (!bare && fem === null && V4?.generic?.length) { const i = Math.floor(hash(v * 4.37) * V4.generic.length); return crewPirateV4Dressed(v, pose, V4.generic[i], 'v7-generic-' + i); }
-  const key = v + '|' + pose + '|' + fem + '|' + tag + (helm ? '|helm' : ''); if (_cache.has(key)) return _cache.get(key);
+export function crewPirateV4(v, pose = 'idle', { female: fem = null, bare = false, template = null, helm = false, compact = false } = {}) {
+  if (!bare && fem === null && V4?.generic?.length) { const i = Math.floor(hash(v * 4.37) * V4.generic.length); return crewPirateV4Dressed(v, pose, V4.generic[i], 'v7-generic-' + i, compact); }
   const female = fem ?? crewFemale(v), T = template || V4.tpl[female ? 'f' : 'm'][pose] || V4.tpl[female ? 'f' : 'm'].idle;
-  const look=crewAppearance(v, helm),skin=_c.set(SKIN_SWATCHES[look.skinColor-1][1]).clone(),hair=_c.set(HAIR_SWATCHES[look.hairColor-1][1]).clone();
-  const col = T.col.slice(), iS = TINTS.indexOf('skin'), iH = TINTS.indexOf('hair');
-  for (let i = 0; i < T.tint.length; i++) { const t = T.tint[i], c = t === iS ? skin : t === iH ? hair : null; if (c) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; } }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(T.pos.slice(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(T.nrm.slice(), 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aPart', new THREE.BufferAttribute(T.part.slice(), 1)); g.setAttribute('uv', new THREE.BufferAttribute(T.uv.slice(), 2));
-  if (_cache.size > 400) _cache.clear(); _cache.set(key, g); return g;
+  return paintedSeat(v, T, null, false, helm, compact);
 }
 
 // [v106] CREW GEAR (BANKSY: "Make sure all the pirates on my ship wear same clothes I choose"). The player's hat + clothes are put
@@ -269,10 +262,53 @@ export function crewGearOf(gear) {
 }
 // An empty pants slot means the body's modest underwear, never auto-equipped classic pants.
 export function shoreCrewGear(gear) { return crewGearOf(gear); }
-const _gc = new Map(); let _gearQueue = Promise.resolve();
+// Keep recently used data for quick hull swaps. Evict one cold entry at a
+// time so a busy dock never flushes the entire cache in a single frame.
+function crewBufferCache(maxBytes, maxEntries) {
+  const entries = new Map();
+  let bytes = 0;
+  function remove(key) {
+    const entry = entries.get(key);
+    if (entry) { bytes -= entry.bytes; entries.delete(key); }
+  }
+  return {
+    get(key) {
+      const entry = entries.get(key);
+      if (entry) { entries.delete(key); entries.set(key, entry); }
+      return entry?.value;
+    },
+    put(key, value, size) {
+      remove(key);
+      if (size > maxBytes) return;
+      entries.set(key, { value, bytes: size }); bytes += size;
+      while (bytes > maxBytes || entries.size > maxEntries) remove(entries.keys().next().value);
+    },
+  };
+}
+// Active ships hold their own rosterChunks. Expiring a completed bake
+// never changes a live uniform. In-flight fits are deduplicated separately.
+export function crewUniformCache(maxBytes = 16 * 1024 * 1024, maxEntries = 6) {
+  const cache = crewBufferCache(maxBytes, maxEntries);
+  return {
+    get: cache.get,
+    put(key, promise, chunks) {
+      let size = 0;
+      for (const rig of [chunks.m, chunks.f]) if (rig) {
+        for (const pose of ['idle', 'cannon']) {
+          for (const part of [rig.body[pose], rig[pose]]) {
+            for (const stream of Object.values(part)) size += stream.byteLength;
+          }
+        }
+      }
+      cache.put(key, promise, size);
+    },
+  };
+}
+const _gc = crewUniformCache(), _pendingGear = new Map();
+let _gearQueue = Promise.resolve();
 export function crewGearV4(gear, colors = null, { parallelFit = false } = {}) { // -> Promise<{ m: { idle, cannon }, f: {...} } | null>
   const g = crewGearOf(gear); if (!g || !V4) return Promise.resolve(null);
-  const key = JSON.stringify([g, colors]); if (_gc.has(key)) return _gc.get(key);
+  const key = JSON.stringify([g, colors]), cached = _gc.get(key) || _pendingGear.get(key); if (cached) return cached;
   const pr = _gearQueue.then(async () => {
     const PG = await gearMod(), out = {};
     if (g.carryCrew) { try { await (await import('./onfoot/swords.js')).loadWeaponModels(true, { sword: g.carrySword, musket: g.carryMusket }); } catch {} }   // [crew-weapons] the real weapon models before the bake
@@ -302,8 +338,13 @@ export function crewGearV4(gear, colors = null, { parallelFit = false } = {}) { 
     }
     if (!out.m && !out.f) return null;
     out.gear = g; out.colors = colors; return out;
-  }).catch((e) => { console.warn('[crew] gear bake failed, crew keeps the default outfit', e); _gc.delete(key); return null; });
-  _gearQueue = pr.then(() => {}, () => {}); _gc.set(key, pr); return pr;
+  }).catch((e) => { console.warn('[crew] gear bake failed, crew keeps the default outfit', e); return null; });
+  _pendingGear.set(key, pr);
+  _gearQueue = pr.then(chunks => {
+    _pendingGear.delete(key);
+    if (chunks) _gc.put(key, pr, chunks);
+  });
+  return pr;
 }
 // [crew-weapons-swap] carried sword (forearm/hand) + musket (spine/back) in this pose -> a crew chunk (vertex colour, no stripe uv)
 function bakeCarry(p, pose, T, placeNow) {
@@ -362,25 +403,118 @@ function bakeGear(p, mesh, pose, T, plain = false, velvet = false, decal = false
   }
   return { pos, nrm, col, uv, part, vel };
 }
-// one seat's body + the baked gear chunk -> one geometry (same attributes as crewPirateV4)
-const _dc = new Map();
-export function crewPirateV4Dressed(v, pose, chunks, tag) {
-  if(chunks?.uniformEmpty)return crewPirateV4(v,pose,{bare:true,tag:'explicit-empty-uniform'});
-  const female = crewFemale(v), ch = chunks?.[female ? 'f' : 'm']?.[pose] || chunks?.[female ? 'f' : 'm']?.idle;
-  const base = crewPirateV4(v, pose, { bare: true, template: chunks?.[female ? 'f' : 'm']?.body?.[pose], tag: 'body-' + tag }); if (!ch) return base;
-  const key = v + '|' + pose + '|' + tag; if (_dc.has(key)) return _dc.get(key);
-  const cat = (a, b, k) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return new THREE.BufferAttribute(o, k); };
-  const A = base.attributes, g = new THREE.BufferGeometry();
-  let BP = A.position.array;
-  if (chunks?.[female ? 'f' : 'm']?.top) {   // [v128] BANKSY "fix the holes in crew members": the seat body's belt / waist poked out through the coat
-    BP = BP.slice(); let H = 0; for (let i = 1; i < BP.length; i += 3) H = Math.max(H, BP[i]);   // and showed as holes in its back; pull the torso in under the top
+// Shape and paint masks are identical for all seats using one fitted pose.
+// Index that pose once, then share its immutable streams until the ship merge.
+// Weak keys tie the shape lifetime to the pose, never to a growing roster of IDs.
+const _shapes = new WeakMap();
+const SKIN = -1, HAIR = -2;
+function seatShape(T, ch, top, compact) {
+  const source = ch || T;
+  if (compact && _shapes.has(source)) return _shapes.get(source);
+  const g = new THREE.BufferGeometry();
+  const attr = (name, body, gear, width) => {
+    const out = new Float32Array(body.length + (gear?.length || 0));
+    out.set(body);
+    if (gear) out.set(gear, body.length);
+    g.setAttribute(name, new THREE.BufferAttribute(out, width));
+  };
+  attr('position', T.pos, ch?.pos, 3);
+  attr('normal', T.nrm, ch?.nrm, 3);
+  attr('color', T.col, ch?.col, 3);
+  attr('aPart', T.part, ch?.part, 1);
+  attr('uv', T.uv, ch?.uv, 2);
+  if (top) { // [v128] fit the older belt under coats without moving gear vertices
+    const BP = g.attributes.position.array.subarray(0, T.pos.length);
+    let H = 0; for (let i = 1; i < BP.length; i += 3) H = Math.max(H, BP[i]);   // and showed as holes in its back; pull the torso in under the top
     let cx = 0, cz = 0, c = 0; for (let i = 0; i < BP.length; i += 3) { const y = BP[i + 1] / H; if (y > 0.36 && y < 0.72) { cx += BP[i]; cz += BP[i + 2]; c++; } } cx /= c || 1; cz /= c || 1;
     for (let i = 0; i < BP.length; i += 3) { const y = BP[i + 1] / H; if (y <= 0.34 || y >= 0.74) continue; const w = Math.min(1, (y - 0.34) / 0.04, (0.74 - y) / 0.04), s = 1 - 0.12 * w;
       BP[i] = cx + (BP[i] - cx) * s; BP[i + 2] = cz + (BP[i + 2] - cz) * s; }
   }
-  g.setAttribute('position', cat(BP, ch.pos, 3)); g.setAttribute('normal', cat(A.normal.array, ch.nrm, 3)); g.setAttribute('color', cat(A.color.array, ch.col, 3));
-  g.setAttribute('aPart', cat(A.aPart.array, ch.part, 1)); g.setAttribute('uv', cat(A.uv.array, ch.uv, 2));
-  if (ch.vel?.some?.((x) => x)) { const hair = _c.set(HAIR_SWATCHES[crewAppearance(v).hairColor - 1][1]), C = g.attributes.color.array, o = A.position.count; // [lowcrash] HAIR (removed 11-08) threw on every crown crew bake -> HAIR_SWATCHES // [v109b] crown velvet = this seat's hair
-    for (let q = 0; q < ch.vel.length; q++) if (ch.vel[q]) { const k = ch.vel[q]; C[(o + q) * 3] = hair.r * k; C[(o + q) * 3 + 1] = hair.g * k; C[(o + q) * 3 + 2] = hair.b * k; } }
-  if (_dc.size > 400) _dc.clear(); _dc.set(key, g); return g;
+  // Include the tint in the weld key. Equal base colours can still need
+  // different skin, hair or per-vertex velvet shades after the weld.
+  const paint = new Float32Array(g.attributes.position.count);
+  const skin = TINTS.indexOf('skin'), hair = TINTS.indexOf('hair');
+  for (let i = 0; i < T.tint.length; i++) paint[i] = T.tint[i] === skin ? SKIN : T.tint[i] === hair ? HAIR : 0;
+  if (ch?.vel) paint.set(ch.vel, T.tint.length);
+  if (!compact) return { geometry: g, paint };
+  const shape = indexSeatShape(g, paint);
+  _shapes.set(source, shape);
+  return shape;
+}
+
+// These five fixed streams are private Float32 copies. Weld exact matches
+// in place, avoiding a large string key and another geometry per corner.
+// Buckets use only position. Comparing every stream preserves overlapping
+// apparel, UV seams, separate bones and differently painted triangles.
+export function indexSeatShape(g, paint = new Float32Array(g.attributes.position.count)) {
+  const A = g.attributes, P = A.position.array, N = A.normal.array;
+  const C = A.color.array, U = A.uv.array, B = A.aPart.array;
+  const xyz = new Uint32Array(P.buffer), n = paint.length;
+  let capacity = 1;
+  while (capacity < n * 2) capacity *= 2;
+  const buckets = new Uint32Array(capacity), mask = capacity - 1;
+  const index = n < 65535 ? new Uint16Array(n) : new Uint32Array(n);
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    const p = i * 3, u = i * 2;
+    const hash = Math.imul(xyz[p], 73856093) ^ Math.imul(xyz[p+1], 19349663) ^ Math.imul(xyz[p+2], 83492791);
+    let slot = (hash ^ (hash >>> 16)) & mask;
+    while (buckets[slot]) {
+      const j = buckets[slot] - 1, q = j * 3;
+      if (P[p] === P[q] && P[p+1] === P[q+1] && P[p+2] === P[q+2] &&
+          N[p] === N[q] && N[p+1] === N[q+1] && N[p+2] === N[q+2] &&
+          C[p] === C[q] && C[p+1] === C[q+1] && C[p+2] === C[q+2] &&
+          U[u] === U[j*2] && U[u+1] === U[j*2+1] && B[i] === B[j] && paint[i] === paint[j]) break;
+      slot = (slot + 1) & mask;
+    }
+    if (!buckets[slot]) {
+      const q = count * 3, t = count * 2;
+      P[q] = P[p]; P[q+1] = P[p+1]; P[q+2] = P[p+2];
+      N[q] = N[p]; N[q+1] = N[p+1]; N[q+2] = N[p+2];
+      C[q] = C[p]; C[q+1] = C[p+1]; C[q+2] = C[p+2];
+      U[t] = U[u]; U[t+1] = U[u+1]; B[count] = B[i]; paint[count] = paint[i];
+      buckets[slot] = ++count;
+    }
+    index[i] = buckets[slot] - 1;
+  }
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  for (const [name, attr] of Object.entries(A)) {
+    g.setAttribute(name, new THREE.BufferAttribute(attr.array.slice(0, count * attr.itemSize), attr.itemSize));
+  }
+  return { geometry: g, paint: paint.slice(0, count) };
+}
+
+// Keep only the recoloured stream, never its body or fitted pose. The
+// ship merge copies it before any deck-specific colour adjustments.
+const _colors = crewBufferCache(4 * 1024 * 1024, 64);
+function paintedSeat(v, T, ch, top, helm, compact) {
+  const { geometry, paint } = seatShape(T, ch, top, compact);
+  const look = crewAppearance(v, helm);
+  const key = geometry.id + '|' + look.skinColor + '|' + look.hairColor;
+  const g = compact ? new THREE.BufferGeometry() : geometry;
+  if (compact) {
+    const cached = _colors.get(key);
+    g.setIndex(geometry.index);
+    g.attributes = { ...geometry.attributes, color: cached || geometry.attributes.color.clone() };
+    if (cached) return g;
+  }
+  const C = g.attributes.color.array;
+  const skin = _c.set(SKIN_SWATCHES[look.skinColor - 1][1]).clone();
+  const hair = _c.set(HAIR_SWATCHES[look.hairColor - 1][1]);
+  for (let i = 0; i < paint.length; i++) {
+    const t = paint[i];
+    if (!t) continue;
+    const c = t === SKIN ? skin : hair, k = t > 0 ? t : 1;
+    C[i * 3] = c.r * k; C[i * 3 + 1] = c.g * k; C[i * 3 + 2] = c.b * k;
+  }
+  if (compact) _colors.put(key, g.attributes.color, C.byteLength);
+  return g;
+}
+
+export function crewPirateV4Dressed(v, pose, chunks, tag, compact = false) {
+  if(chunks?.uniformEmpty)return crewPirateV4(v,pose,{bare:true,compact});
+  const female = crewFemale(v), rig = chunks?.[female ? 'f' : 'm'], ch = rig?.[pose] || rig?.idle;
+  const T = rig?.body?.[pose] || rig?.body?.idle;
+  if (!ch) return crewPirateV4(v, pose, { bare: true, template: T, compact });
+  return paintedSeat(v, T || V4.tpl[female ? 'f' : 'm'][pose], ch, rig.top, false, compact);
 }

@@ -127,7 +127,59 @@ function nativeMaterial(source,palette,width,height,bind,inverse,skinned=true,de
    .replace('vFwd7 = normalize(normalMatrix * fw7);','vFwd7 = normalize(normalMatrix * mat3(instanceMatrix) * fw7);');};
  m.customProgramCacheKey=()=>key()+'-native-v7-crew-palettes-look2-'+skinned+(lightGear?'-deck-light':'');return m;
 }
-function clear(state){state.mesh.visible=true;if(state.props){state.props.geometry.dispose();state.props=null;}for(const b of state.batches){b.palette.dispose();for(const o of b.draws){for(const m of [].concat(o.material))m.dispose();o.dispose();}for(const a of b.actors){a.mixer.stopAllAction();a.mixer.uncacheRoot(a.root);a.skeleton.dispose();}}state.group.clear();state.batches=[];state.ready=false;state.headMode='';state.headTargets?.clear();}
+// Props borrow the merged seat attributes. Long-range geometry owns a
+// smaller copy plus a sync closure over the original. Drop both as soon as
+// the original is replaced, even if this ship never enters either LOD again.
+function dropProps(state) {
+ if (state.props) {
+  state.props.removeFromParent();
+  state.props.geometry.dispose();
+  state.props=null;
+ }
+ state.propsSource=null;
+}
+function releaseViews(state) {
+ state.viewSource?.removeEventListener('dispose',state.releaseViews);
+ state.viewSource=null;
+ dropProps(state);
+ if (state.long) {
+  state.outer.geometry.dispose();
+  state.outer.geometry=new THREE.BufferGeometry();
+  state.outer.visible=false;
+  state.long=null;
+ }
+}
+function watchSource(state) {
+ const source=state.mesh.geometry;
+ if (state.viewSource!==source) {
+  if (state.viewSource) releaseViews(state);
+  state.viewSource=source;
+  source.addEventListener('dispose',state.releaseViews);
+ }
+ return source;
+}
+function clear(state) {
+ state.mesh.visible=true;
+ dropProps(state);
+ for (const b of state.batches) {
+  b.palette.dispose();
+  for (const o of b.draws) {
+   for (const m of [].concat(o.material)) m.dispose();
+   o.dispose();
+  }
+  for (const a of b.actors) {
+   a.mixer.stopAllAction();
+   a.mixer.uncacheRoot(a.root);
+   a.skeleton.dispose();
+  }
+ }
+ state.group.clear();
+ state.batches=[];
+ state.ready=false;
+ state.headMode='';
+ state.headTargets?.clear();
+ if (state.headCandidates) state.headCandidates.length=0;
+}
 function cloneRig(root){const saved=[];root.traverse(o=>{saved.push([o,o.userData]);o.userData={};});try{return SkeletonUtils.clone(root);}finally{for(const [o,data]of saved)o.userData=data;}}
 async function populate(state,gear=null,colors=null){const ticket=++state.ticket;state.error=null;const sets=new Map();
  for(const seat of state.seats){const female=crewFemale(seat.lookV ?? seat.v),g=gear||GENERIC_CREW_STYLES[0],key=JSON.stringify([female,g]);if(!sets.has(key))sets.set(key,{female,g,seats:[]});sets.get(key).seats.push(seat);}
@@ -204,7 +256,7 @@ export function updateNativeCrew(state,t,dt,frame){
  }
 }
 const worldMatrix=new THREE.Matrix4();
-function showProps(state){const source=state.mesh.geometry;if(state.propsSource!==source||!state.props){state.props?.geometry.dispose();state.props?.removeFromParent();const g=new THREE.BufferGeometry();for(const [n,a]of Object.entries(source.attributes))g.setAttribute(n,a);const parts=source.attributes.aPart,indices=source.index.array,out=[];for(let i=0;i<indices.length;i+=3)if(parts.getX(indices[i])>=4.5&&parts.getX(indices[i+1])>=4.5&&parts.getX(indices[i+2])>=4.5)out.push(indices[i],indices[i+1],indices[i+2]);g.setIndex(new THREE.BufferAttribute(new indices.constructor(out),1));state.props=new THREE.Mesh(g,state.mesh.material);state.props.name='crew-wheel-and-telescope';state.props.onBeforeRender=(...args)=>state.mesh.onBeforeRender.apply(state.mesh,args);state.props.frustumCulled=false;state.propsSource=source;state.group.add(state.props);}state.mesh.visible=false;}
+function showProps(state){const source=watchSource(state);if(state.propsSource!==source||!state.props){state.props?.geometry.dispose();state.props?.removeFromParent();const g=new THREE.BufferGeometry();for(const [n,a]of Object.entries(source.attributes))g.setAttribute(n,a);const parts=source.attributes.aPart,indices=source.index.array,out=[];for(let i=0;i<indices.length;i+=3)if(parts.getX(indices[i])>=4.5&&parts.getX(indices[i+1])>=4.5&&parts.getX(indices[i+2])>=4.5)out.push(indices[i],indices[i+1],indices[i+2]);g.setIndex(new THREE.BufferAttribute(new indices.constructor(out),1));state.props=new THREE.Mesh(g,state.mesh.material);state.props.name='crew-wheel-and-telescope';state.props.onBeforeRender=(...args)=>state.mesh.onBeforeRender.apply(state.mesh,args);state.props.frustumCulled=false;state.propsSource=source;state.group.add(state.props);}state.mesh.visible=false;}
 // Farther than the original deck limit, cluster the already dressed, baked
 // crew: keep each station, body part, texture slot and broad colour band
 // separate. No new rigs, textures or shaders. Retain a source vertex for
@@ -252,7 +304,7 @@ export function compactLongCrew(source, step=.10) {
  return {geometry,source,sync};
 }
 function showLongCrew(s){
- const source=s.mesh.geometry;
+ const source=watchSource(s);
  if(s.long?.source!==source){s.outer.geometry.dispose();s.long=compactLongCrew(source);s.outer.geometry=s.long.geometry;}
  else s.long.sync();
  s.outer.material=s.mesh.material;s.outer.visible=true;s.mesh.visible=false;
@@ -340,13 +392,17 @@ export function attachNativeCrew(lod,mesh,seats,low){if(typeof document==='undef
  const outer=new THREE.Mesh(new THREE.BufferGeometry(),mesh.material);outer.name='native-pirate-long-crew';outer.visible=false;outer.frustumCulled=false;outer.userData.sharedGeo=true;lod.add(outer);
  const originalRange=lod.levels[1].distance;lod.levels[1].distance=pillyDeckRange(originalRange);
  const state={group,outer,originalRange,mesh,seats,low,batches:[],ticket:0,ready:false,disposed:false,scene:null};state.lod=lod;lod.autoUpdate=false;states.add(state);group.userData.nativeV7State=state;group.userData.sharedGeo=true;
- group.userData.dispose=()=>{state.disposed=true;state.ticket++;clear(state);state.outer.geometry.dispose();state.outer.visible=false;state.long=null;states.delete(state);};const old=mesh.onBeforeRender;mesh.onBeforeRender=function(r,s,c,...args){old?.call(this,r,s,c,...args);state.scene=s;register(s);};outer.onBeforeRender=(...args)=>mesh.onBeforeRender.apply(mesh,args);
+ state.releaseViews=()=>releaseViews(state);
+ group.userData.dispose=()=>{state.disposed=true;state.ticket++;state.releaseViews();clear(state);state.outer.geometry.dispose();state.outer.visible=false;state.long=null;states.delete(state);};const old=mesh.onBeforeRender;mesh.onBeforeRender=function(r,s,c,...args){old?.call(this,r,s,c,...args);state.scene=s;register(s);};outer.onBeforeRender=(...args)=>mesh.onBeforeRender.apply(mesh,args);
  // Gear changes and new lookout seats invalidate any in-flight rig. Only
  // the latest gear is read when the deck receives its next render slot.
  state.dirty=true;
  state.setGear=(gear,colors)=>{
   if(!state.disposed){
    state.ticket++;
+   // The previous rig cannot be drawn after this ticket changes. Avoid
+   // holding it until this deck next wins a near-detail slot.
+   if (state.batches.length) clear(state);
    state.gear=gear;state.colors=colors;
    state.ready=false;state.dirty=true;state.retryAfter=0;
    group.visible=false;mesh.visible=true;

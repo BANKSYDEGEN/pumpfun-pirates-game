@@ -27,6 +27,19 @@ export function M(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, s = 1) {
   return new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s);
 }
 
+// Build Mode and per-face paint require independent triangle corners. Leave
+// unused UV sets out of the expansion, keeping the original attributes intact
+// for disposal and callers that reuse a primitive as a template.
+function expandPiece(geo, atlas) {
+  if (!geo.index) return geo;
+  const original = geo.attributes;
+  const { uv, uv1, uv2, ...used } = original;
+  if (atlas && uv) used.uv = uv;
+  geo.attributes = used;
+  try { return geo.toNonIndexed(); }
+  finally { geo.attributes = original; }
+}
+
 export class Kit {
   constructor({ outlineK = 0.09 } = {}) { this.b = new Map(); this.out = []; this.stack = [new THREE.Matrix4()]; this.outlineK = outlineK; this.tag = null; this.pn = 0; this.pieces = []; } // [build-mode] tag = the selectable item the next add()s belong to (null: each add is its own piece)
   // run fn with every add() placed inside parent matrix m
@@ -46,7 +59,7 @@ export class Kit {
   at(m, fn) { this.stack.push(this.stack[this.stack.length - 1].clone().multiply(m)); fn(); this.stack.pop(); }
   // geo: any BufferGeometry (consumed). color: hex | (localPos, i) => hex. opts: bucket, m (Matrix4), outline, sway (fn localPos -> 0..1)
   add(geo, color, { bucket = 'toon', m = null, outline = true, sway = null, mat = null, keepPaint = false, sourceIndex = null } = {}) {
-    let g = geo.index ? geo.toNonIndexed() : geo;
+    const g = expandPiece(geo, bucket === 'atlas');
     if (g !== geo) geo.dispose();
     const P = g.attributes.position, n = P.count;
     // [look] surface material id for js/island/look.js (0 = flat colour): explicit, else from the palette colour
@@ -80,11 +93,20 @@ export class Kit {
     g.deleteAttribute('uv1'); g.deleteAttribute('uv2');
     const mm = this.stack[this.stack.length - 1].clone(); if (m) mm.multiply(m);
     g.applyMatrix4(mm);
-    g.setAttribute('aMat', new THREE.BufferAttribute(new Float32Array(n).fill(mid), 1));
+    // Surface IDs are small integers. WebGL reads unnormalized bytes as
+    // their exact float values in look.js, with no shader or palette change.
+    const Layer = Number.isInteger(mid) && mid >= 0 && mid <= 255 ? Uint8Array : Float32Array;
+    g.setAttribute('aMat', new THREE.BufferAttribute(new Layer(n).fill(mid), 1));
     if (this.ao && mid !== 1 && g.attributes.color) { const C = g.attributes.color; // [look] baked contact AO in the vertex colours
       // Indexed source triangles reuse vertices. The transformed positions
       // are identical for those occurrences; sample terrain contact once.
-      const sourceAO=sourceIndex&&sourceIndex.length===n ? new Float64Array(n).fill(NaN) : null;
+      const count = geo.attributes.position.count;
+      if (!sourceIndex && count < n) sourceIndex = geo.index?.array;
+      let sourceAO = null;
+      if (sourceIndex && sourceIndex.length === n) {
+        if (!this.aoSamples || this.aoSamples.length < count) this.aoSamples = new Float64Array(count);
+        sourceAO = this.aoSamples.fill(NaN, 0, count);
+      }
       if(sourceAO)for (let i = 0; i < n; i++) {
         let k=sourceAO[sourceIndex[i]];
         if(Number.isNaN(k))sourceAO[sourceIndex[i]]=k=this.ao(P.getX(i), P.getY(i), P.getZ(i));
@@ -110,6 +132,14 @@ export class Kit {
     const grp = new THREE.Group(), stats = {};
     const offs = new Map(), meshes = new Map(); // [build-mode] each piece's vertex range in its merged mesh
     for (const [k, list] of this.b) { let o = 0; offs.set(k, list.map(x => { const r = [o, x.attributes.position.count]; o += r[1]; return r; }));
+      // Keep custom, non-integer layer values intact. Three requires a
+      // single component type throughout each merged bucket.
+      if (list.some(x => x.attributes.aMat.array instanceof Float32Array)) {
+        for (const x of list) {
+          const layer = x.attributes.aMat.array;
+          if (layer instanceof Uint8Array) x.setAttribute('aMat', new THREE.Float32BufferAttribute(layer, 1));
+        }
+      }
       const g = mergeGeometries(list, false); list.forEach(x => x.dispose());
       g.computeBoundingSphere();
       const [bucket, section] = k.split(':');
@@ -135,7 +165,7 @@ export class Kit {
       let it = items.get(pc.key); if (!it) items.set(pc.key, it = { key: pc.key, ranges: [], box: pc.box.clone() }); else it.box.union(pc.box);
       it.ranges.push([m, a, n]); if (pc.o >= 0 && oOff.has(pc.o)) { const [sw, oa, on] = oOff.get(pc.o); if (oMesh[sw]) it.ranges.push([oMesh[sw], oa, on]); } }
     for (const m of meshes.values()) m.userData.kitItems = items; grp.userData.kitItems = items;
-    this.b.clear(); this.out = []; this.pieces = []; this.pn = 0;
+    this.b.clear(); this.out = []; this.pieces = []; this.pn = 0; this.aoSamples = null;
     grp.userData.tris = stats;
     // Optional grouped planter details retain the parent kit's visibility.
     if(this.finishBeds){this.finishBeds(grp);this.finishBeds=null;}
