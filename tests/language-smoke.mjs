@@ -46,6 +46,9 @@ for (const id of Object.keys(languages).slice(1)) {
     'This gear is unavailable. Try again when connected.','No items in this category yet.']) {
     assert.notEqual(tr(status), status, id + ' / ' + status);
   }
+  for (const message of ["Flat view for this menu. Close it to return to VR.", "Return to VR", "Left stick moves, right stick snap-turns. A interacts and Y opens actions or exits. Inventory, shops and the island map open in flat view. Close the menu, then select Return to VR.", "Could not enter VR. Try again or check headset permissions."]) {
+    assert.notEqual(tr(message),message,id+' / '+message);
+  }
   for (const key of ['talk to {name}','accept mission','a shirt for the voyage','chapter complete · the false light']) {
     assert.ok(map.has(key), id + ' / ' + key);
   }

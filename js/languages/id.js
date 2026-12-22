@@ -699,4 +699,8 @@ export default [
   ["could not save. try again.", "Tidak bisa menyimpan. Coba lagi."],
   ["could not save. check your connection.", "Tidak bisa menyimpan. Periksa koneksimu."],
   ["could not connect. try again.", "Tidak bisa terhubung. Coba lagi."],
+  ["flat view for this menu. close it to return to vr.", "Menu ini terbuka dalam tampilan layar biasa. Tutup menu untuk kembali ke VR."],
+  ["return to vr", "Kembali ke VR"],
+  ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "Stik kiri untuk bergerak, stik kanan untuk berputar bertahap. Tekan A untuk berinteraksi, dan Y untuk membuka tindakan atau keluar. Inventaris, toko, dan peta pulau terbuka dalam tampilan layar biasa. Tutup menu, lalu pilih Kembali ke VR."],
+  ["could not enter vr. try again or check headset permissions.", "Gagal masuk ke VR. Coba lagi atau periksa izin headset."],
 ];

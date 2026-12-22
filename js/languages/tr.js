@@ -699,4 +699,8 @@ export default [
   ["could not save. try again.", "Kaydedilemedi. Yeniden dene."],
   ["could not save. check your connection.", "Kaydedilemedi. Bağlantını kontrol et."],
   ["could not connect. try again.", "Bağlanılamadı. Yeniden dene."],
+  ["flat view for this menu. close it to return to vr.", "Bu menü normal ekran görünümünde açılır. VR’a dönmek için menüyü kapat."],
+  ["return to vr", "VR’a dön"],
+  ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "Sol çubukla hareket et, sağ çubukla kademeli dön. A ile etkileşime geç, Y ile eylemleri aç veya çık. Envanter, dükkânlar ve ada haritası normal ekran görünümünde açılır. Menüyü kapat, ardından “VR’a dön”ü seç."],
+  ["could not enter vr. try again or check headset permissions.", "VR başlatılamadı. Tekrar dene veya başlık izinlerini kontrol et."],
 ];

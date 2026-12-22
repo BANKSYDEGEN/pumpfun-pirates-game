@@ -699,4 +699,8 @@ export default [
   ["could not save. try again.", "Não foi possível salvar. Tente novamente."],
   ["could not save. check your connection.", "Não foi possível salvar. Verifique sua conexão."],
   ["could not connect. try again.", "Não foi possível conectar. Tente novamente."],
+  ["flat view for this menu. close it to return to vr.", "Este menu abre no modo tela. Feche-o para voltar à RV."],
+  ["return to vr", "Voltar à RV"],
+  ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "Use o analógico esquerdo para se mover e o direito para girar em etapas. A interage e Y abre as ações ou sai. O inventário, as lojas e o mapa da ilha abrem no modo tela. Feche o menu e selecione “Voltar à RV”."],
+  ["could not enter vr. try again or check headset permissions.", "Não foi possível iniciar a RV. Tente de novo ou verifique as permissões do headset."],
 ];

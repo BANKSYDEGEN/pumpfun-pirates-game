@@ -699,4 +699,8 @@ export default [
   ["could not save. try again.", "Impossibile salvare. Riprova."],
   ["could not save. check your connection.", "Impossibile salvare. Controlla la connessione."],
   ["could not connect. try again.", "Connessione non riuscita. Riprova."],
+  ["flat view for this menu. close it to return to vr.", "Questo menu si apre in modalità schermo. Chiudilo per tornare in VR."],
+  ["return to vr", "Torna in VR"],
+  ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "La levetta sinistra muove il personaggio, quella destra ruota a scatti. Premi A per interagire e Y per aprire le azioni o uscire. Inventario, negozi e mappa dell’isola si aprono in modalità schermo. Chiudi il menu e seleziona «Torna in VR»."],
+  ["could not enter vr. try again or check headset permissions.", "Impossibile entrare in VR. Riprova o controlla le autorizzazioni del visore."],
 ];

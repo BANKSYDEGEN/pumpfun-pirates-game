@@ -699,4 +699,8 @@ export default [
   ["could not save. try again.", "저장하지 못했습니다. 다시 시도하세요."],
   ["could not save. check your connection.", "저장하지 못했습니다. 연결을 확인하세요."],
   ["could not connect. try again.", "연결하지 못했습니다. 다시 시도하세요."],
+  ["flat view for this menu. close it to return to vr.", "이 메뉴는 일반 화면으로 열립니다. 메뉴를 닫으면 VR로 돌아갈 수 있습니다."],
+  ["return to vr", "VR로 돌아가기"],
+  ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "왼쪽 스틱으로 이동하고, 오른쪽 스틱으로 일정 각도씩 회전합니다. A로 상호작용하고, Y로 동작을 열거나 종료합니다. 인벤토리, 상점, 섬 지도는 일반 화면으로 열립니다. 메뉴를 닫고 ‘VR로 돌아가기’를 선택하세요."],
+  ["could not enter vr. try again or check headset permissions.", "VR을 시작할 수 없습니다. 다시 시도하거나 헤드셋 권한을 확인하세요."],
 ];

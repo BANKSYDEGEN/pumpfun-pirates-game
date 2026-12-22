@@ -87,7 +87,7 @@ export function createRookCTF({world,layout,call,refreshPresence=()=>{},selfId,p
  }
  function drawHUD(){
   if(!ui)return;ui.h.hidden=!ctfHudVisible(active,state,position(),bases);if(ui.h.hidden)return;
-  const s=state,c=s.counts||{},score=s.score||{},side=s.side,enemy=otherSide(side),sig=JSON.stringify([s.phase,s.paused,s.waiting,c,score,side,s.flags?.red?.state,s.flags?.blue?.state,s.winner,s.reason,s.restartIn,s.ready,localDrop]);
+  const s=state,c=s.counts||{},score=s.score||{},side=s.side,enemy=otherSide(side),carried=carry(),sig=JSON.stringify([s.phase,s.paused,s.waiting,c,score,side,s.flags?.red?.state,s.flags?.blue?.state,s.winner,s.reason,s.restartIn,s.ready,localDrop,carried]);
   if(sig===lastSig)return;lastSig=sig;
   ui.red.textContent='RED '+(score.red||0)+' · '+(c.red||0)+'/4';ui.blue.textContent='BLUE '+(score.blue||0)+' · '+(c.blue||0)+'/4';
   if(s.phase==='finished'){ui.status.textContent=(s.winner?s.winner.toUpperCase()+' WINS':'MATCH ENDED')+' · '+(s.reason||'round complete');ui.hint.textContent=s.restartIn?'Next round in '+s.restartIn+'s':'Join again at either Rook';}
@@ -96,7 +96,7 @@ export function createRookCTF({world,layout,call,refreshPresence=()=>{},selfId,p
   else if(side&&s.ready===false){ui.status.textContent='YOU: '+side.toUpperCase()+' · REPORT TO YOUR ROOK';ui.hint.textContent='Walk to your team entry to activate your flag slot';}
   else if(s.waiting){ui.status.textContent='WAITING · BOTH TEAMS CHECK IN';ui.hint.textContent='Flags unlock when each team has arrived at its Rook';}
   else {ui.status.textContent=side?'YOU: '+side.toUpperCase()+' · FIRST TO 3':'MATCH LIVE · OPEN SLOTS';
-   ui.hint.textContent=carry()?('CARRYING '+enemy.toUpperCase()+' FLAG · '+(s.flags?.[side]?.state==='home'?'RETURN TO YOUR UPPER DECK':'YOUR FLAG MUST BE HOME')):side?('Enemy flag: '+(s.flags?.[enemy]?.state||'home').toUpperCase()+' · Yours: '+(s.flags?.[side]?.state||'home').toUpperCase()):'Steal the enemy flag; carry it to your own Rook';}
+   ui.hint.textContent=carried?('CARRYING '+carried.toUpperCase()+' FLAG · '+(s.flags?.[side]?.state==='home'?'RETURN TO YOUR UPPER DECK':'YOUR FLAG MUST BE HOME')):side?('Enemy flag: '+(s.flags?.[enemy]?.state||'home').toUpperCase()+' · Yours: '+(s.flags?.[side]?.state||'home').toUpperCase()):'Steal the enemy flag; carry it to your own Rook';}
   ui.leave.hidden=!side;
  }
  async function doOp(op,team=null,p=position(),req=null,m=state?.match,gen=epoch){

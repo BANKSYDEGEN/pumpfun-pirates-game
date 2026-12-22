@@ -699,4 +699,8 @@ export default [
   ["could not save. try again.", "Speichern fehlgeschlagen. Versuche es erneut."],
   ["could not save. check your connection.", "Speichern fehlgeschlagen. Prüfe deine Verbindung."],
   ["could not connect. try again.", "Keine Verbindung. Versuche es erneut."],
+  ["flat view for this menu. close it to return to vr.", "Dieses Menü erscheint in der Bildschirmansicht. Schließe es, um zur VR zurückzukehren."],
+  ["return to vr", "Zurück zur VR"],
+  ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "Linker Stick: bewegen. Rechter Stick: in Stufen drehen. A: interagieren. Y: Aktionen öffnen oder verlassen. Inventar, Läden und Inselkarte öffnen sich in der Bildschirmansicht. Schließe das Menü und wähle „Zurück zur VR“."],
+  ["could not enter vr. try again or check headset permissions.", "VR konnte nicht gestartet werden. Versuche es erneut oder prüfe die Headset-Berechtigungen."],
 ];

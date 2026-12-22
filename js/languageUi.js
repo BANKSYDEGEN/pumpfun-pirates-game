@@ -7,7 +7,7 @@ const panels = [
   'waves-entry','gameover','acct-login','acct-setpw',
   'profile','save-nudge','story-card','story-obj','story-ban','island-shop','inv-panel',
   'btn-showhud','spec-btns','btn-sound','btn-pause','btn-cam','btn-full',
-  'harbor-tut','ht-inv-hint','seas-crowded','pvp-harbor','faq','isle-map'
+  'harbor-tut','ht-inv-hint','seas-crowded','pvp-harbor','faq','isle-map','pv-return'
 ];
 const fixed = '#controls,#hud-gold .label,#hud-top .label,#captain,#pvp-dead h2,#pvp-dead-menu,' +
   '#pvp-dead-t,#pvp-harbor-spec,' +

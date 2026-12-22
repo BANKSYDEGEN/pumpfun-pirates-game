@@ -699,4 +699,8 @@ export default [
   ["could not save. try again.", "無法儲存，請重試。"],
   ["could not save. check your connection.", "無法儲存，請檢查網路連線。"],
   ["could not connect. try again.", "無法連線，請重試。"],
+  ["flat view for this menu. close it to return to vr.", "此選單以平面模式開啟。關閉選單即可返回 VR。"],
+  ["return to vr", "返回 VR"],
+  ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "左搖桿控制移動，右搖桿分段轉向。按 A 互動，按 Y 開啟操作選單或離開。背包、商店和島嶼地圖會以平面模式開啟。關閉選單後，選擇「返回 VR」。"],
+  ["could not enter vr. try again or check headset permissions.", "無法進入 VR。請重試或檢查頭戴裝置權限。"],
 ];

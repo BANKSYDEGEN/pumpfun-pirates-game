@@ -699,4 +699,8 @@ export default [
   ["could not save. try again.", "Не удалось сохранить. Повторите попытку."],
   ["could not save. check your connection.", "Не удалось сохранить. Проверьте подключение."],
   ["could not connect. try again.", "Не удалось подключиться. Повторите попытку."],
+  ["flat view for this menu. close it to return to vr.", "Это меню открывается в обычном режиме. Закройте его, чтобы вернуться в VR."],
+  ["return to vr", "Вернуться в VR"],
+  ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "Левый стик отвечает за движение, правый — за поворот рывками. Нажмите A для взаимодействия, а Y — чтобы открыть действия или выйти. Инвентарь, магазины и карта острова открываются в обычном режиме. Закройте меню и выберите «Вернуться в VR»."],
+  ["could not enter vr. try again or check headset permissions.", "Не удалось запустить VR. Повторите попытку или проверьте разрешения для гарнитуры."],
 ];

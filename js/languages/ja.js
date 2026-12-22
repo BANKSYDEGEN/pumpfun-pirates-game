@@ -699,4 +699,8 @@ export default [
   ["could not save. try again.", "保存できませんでした。もう一度お試しください。"],
   ["could not save. check your connection.", "保存できませんでした。接続を確認してください。"],
   ["could not connect. try again.", "接続できませんでした。もう一度お試しください。"],
+  ["flat view for this menu. close it to return to vr.", "このメニューは通常の画面で表示されます。閉じるとVRに戻れます。"],
+  ["return to vr", "VRに戻る"],
+  ["left stick moves, right stick snap-turns. a interacts and y opens actions or exits. inventory, shops and the island map open in flat view. close the menu, then select return to vr.", "左スティックで移動し、右スティックで視点を段階的に回転します。Aで操作し、Yでアクションを開くか終了します。持ち物、ショップ、島の地図は通常の画面で開きます。メニューを閉じて「VRに戻る」を選んでください。"],
+  ["could not enter vr. try again or check headset permissions.", "VRを開始できませんでした。もう一度試すか、ヘッドセットの権限を確認してください。"],
 ];
