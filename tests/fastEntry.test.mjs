@@ -102,17 +102,24 @@ test('a different saved loadout or leaving the title retires staged work without
   }
 });
 
+test('the real title awaits the selected kit and compiles the complete ship before revealing the menu',()=>{
+  const init=section(main,'// The title needs','// The first deck can use');
+  assert.ok(init.indexOf('await shipKitReady') < init.indexOf('compileShip(titleLevels, shipOpts())'));
+  assert.match(init,/let player = makeTitlePlayer\(\)/);
+  assert.doesNotMatch(init,/harborShipModel|remoteHullSpec|stageTitleShip/);
+  assert.ok(main.indexOf('let player = makeTitlePlayer()') < main.indexOf("document.documentElement.classList.add('pfp-booted')"));
+});
+
 test('profile restore reuses matching hulls and never accepts a compact title model as playable',()=>{
   const sync=section(main,'function syncRunShip(levels)', 'function rebuildPlayerShip(levels)');
-  for(const [mounted,staged,wanted,count] of [
-    ['base',null,'base',0],['base',null,'diamond',1],[null,'base','base',0],
-    [null,'base','upgraded',1],[null,null,'base',1]
+  for(const [mounted,wanted,count] of [
+    ['base','base',0],['base','diamond',1],[null,'base',1],
+    [null,'upgraded',1]
   ]) {
     let builds=0;
     const ctx={player:{mesh:{userData:{key:mounted,harborModel:!mounted}}},
       skinBuildKey:l=>l.key,shipOpts:()=>({}),
-      titleBuild:{take:key=>staged===key?{userData:{key}}:null},
-      finishTitleShip:mesh=>mesh,rebuildPlayerShip:l=>{builds++;return {userData:{key:l.key}};}
+      rebuildPlayerShip:l=>{builds++;return {userData:{key:l.key}};}
     };
     const mesh=vm.runInNewContext(sync+'\nsyncRunShip',ctx)({key:wanted});
     assert.equal(mesh.userData.key,wanted);assert.ok(!mesh.userData.harborModel);

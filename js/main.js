@@ -72,9 +72,8 @@ import { createHealthDrops } from './healthDrops.js'; // [health drops]
 import { initTutorial, maybeShowTutorial, close as closeTutorial } from './tutorial.js'; // [tutorial]
 import { getMapStyle, setMapStyle, THEMES } from './mapIcons.js'; // [v153] MINIMAP STYLE setting // [minimap-themes] + NIGHT / GOLD / BLUEPRINT
 import { wireHudHide } from './hudHide.js'; // [gold-hud] stats under captain + Hide HUD (H) · &goldhud=0
-import { harborShipModel } from './dock/harborShipModel.js';
-import { compileShip, remoteHullSpec, compileSkinSteps, skinBuildKey, setRenderContext, prebuildNext } from './upgradeVisuals.js';
-import { compileShipForScene, stageTitleShip } from './shipCompile.js'; // [skin-lag] compile a not-yet-shown ship with the scene's real light count
+import { compileShip, skinBuildKey, setRenderContext, prebuildNext } from './upgradeVisuals.js';
+import { compileShipForScene } from './shipCompile.js'; // [skin-lag] compile a not-yet-shown ship with the scene's real light count
 // [t1716u] Waves uses shipTick from pvpSkins.js (Harbor animated skins); wavesShipTick no longer needed
 import { touchesGold } from './hullReach.js'; // [big-hitbox]
 import * as ShipCollide from './shipCollide.js'; // [ship-collide] t2435u hull bounce
@@ -539,48 +538,19 @@ function makePlayer() {
 function freshPlayer(mesh) {
   return { mesh, x: 0, z: 0, yaw: 0, speed: 0, sail: 2, anchor: false, hp: 100, maxHp: 100, cd: { port: 0, star: 0 }, reload: 2.2, roll: 0, pitch: 0, y: 0, sinking: 0, alive: true, turn: 0 };
 }
-// The title needs a moving silhouette immediately. The detailed ship is
-// built after the first paint, outside the blocking module evaluation.
-// A local snapshot is only a hint for the title. syncRunShip verifies the
-// entire key against the admitted profile before adopting any detailed ship.
+// The title needs the finished player hull, never the distant harbor proxy.
+// Keep the loading cover up while the existing selected-tier art kit completes.
+// Downloads still start early and overlap sea, renderer and font setup.
 const titleLevels = readDevice().levels;
+await shipKitReady;
 function makeTitlePlayer() {
-  const skin = harborSkinObj();
-  const mesh = harborShipModel(remoteHullSpec(titleLevels, skin), skin);
+  const mesh = compileShip(titleLevels, shipOpts());
+  attachCaptain(mesh, localCaptain()); applyShipGear(mesh, getLocalGear());
   mesh.userData.pfpLocalShip = true;
   scene.add(mesh);
   return freshPlayer(mesh);
 }
-let player = makeTitlePlayer(), titleBuild = null, titleAssembling = false;
-function finishTitleShip(mesh) {
-  if (V4?.ready) rebakeCrewV4(mesh);
-  attachCaptain(mesh, localCaptain());
-  applyShipGear(mesh, getLocalGear());
-  crewGearT = 0;
-  return swapPlayerShip(mesh);
-}
-async function stageTitleDetail() {
-  await shipKitReady;
-  if (game.state !== 'title' || !player.mesh.userData.harborModel) return;
-  const preview = player.mesh, opts = shipOpts();
-  titleAssembling = true;
-  titleBuild = stageTitleShip({
-    key: skinBuildKey(titleLevels, opts), budget: isMobile ? 2 : 6,
-    // Advance detached CPU work in short tasks between paints, not once per
-    // expensive Ultra ocean frame. Admission can still take the same iterator.
-    frame: step => setTimeout(step, pvpJoinPending ? 50 : 0),
-    canAdvance: () => !pvpJoinPending,
-    current: () => {
-      const matches = game.state === 'title' && player.mesh === preview && harborSkinObj().id === opts.skin.id;
-      if (!matches) titleAssembling = false;
-      return matches;
-    },
-    build: work => compileSkinSteps(titleLevels, opts, work),
-    publish: mesh => { titleAssembling = false; finishTitleShip(mesh); },
-    warn: err => { titleAssembling = false; console.warn('[ship] title detail deferred until play', err); },
-    dispose: disposeShip
-  });
-}
+let player = makeTitlePlayer();
 // The first deck can use its normal procedural crew. Generic garments may
 // arrive long after the ship is ready. Refresh only decks still in the scene.
 if (!V4?.ready) crewV4P.then(crew => {
@@ -617,8 +587,6 @@ function swapPlayerShip(mesh) {
 function syncRunShip(levels) {
   const key = skinBuildKey(levels, shipOpts());
   if (player.mesh.userData.key === key) return player.mesh;
-  const staged = titleBuild?.take(key);
-  if (staged) return finishTitleShip(staged);
   return rebuildPlayerShip(levels);
 }
 function rebuildPlayerShip(levels) { _swapTok++; return swapPlayerShip(buildPlayerShip(levels)); }
@@ -1653,7 +1621,6 @@ function startGame(mode = null) {
     player.mesh.userData.body.rotation.set(0, 0, 0);
     crewGearT = 0;
   } else {
-    titleBuild?.cancel();
     scene.remove(player.mesh); disposeShip(player.mesh); player = makePlayer();
   }
   ++_swapTok; dropStrayLocalShips(player.mesh);
@@ -1666,7 +1633,6 @@ function startGame(mode = null) {
   $('hud').classList.remove('hidden'); $('hint').style.opacity = 1;
   resetShop(); // [Raul] ship upgrades: fresh run, base stats
   if (game.mode === 'pvp') { game.wave = 3; pvp.applyProfile(); pvp.showRank(); } // '#' = Battle Royale kills rank // [pvp] saved upgrades + gold; AI ships at wave-3 strength
-  titleBuild?.cancel(); titleBuild = null;
   resetCamera();
   updateHud();
   rotateTimer = 0; updateRotateHint();
@@ -1929,11 +1895,9 @@ function drawGameFrame() {
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   try { pad.tick(dt); } catch (e) { console.warn('[pad]', e); } // [Emerly gamepad] poll the pads first: keys / sticks land before the ship + walker read them this frame
-  // Keep controls live but give the detached hero build CPU/GPU breathing
-  // room: keep the already painted silhouette while staging full detail.
-  // Never skip the first preview, the first detailed image, or a game frame.
+  // Keep controls live during admission; the title already has its detailed ship.
   if (game.state === 'title' && graphicsFrameSeen && !renderer.xr.isPresenting) {
-    const interval = pvpJoinPending ? 100 : titleAssembling && player.mesh.userData.harborModel ? 1800 : 0;
+    const interval = pvpJoinPending ? 100 : 0;
     if (performance.now() - graphicsLastFrame < interval) return;
   }
   playerView.begin(dt,renderer.xr.getFrame());
@@ -2190,8 +2154,13 @@ function frame() {
     underwaterLook.draw(underView, camera, dt, drawGameFrame);
     if(!playerView.presenting) underwaterLook.warm(dock?.getUnderwaterWarmup?.(), camera);
     graphicsLastFrame = performance.now(); graphicsFrameSeen = true;
-    if (game.state === 'title' && !player.mesh.userData.harborModel && window.__pfpLoad.titleShipMs == null)
-      window.__pfpLoad.titleShipMs = Math.round(graphicsLastFrame);
+    if (game.state === 'title' && !player.mesh.userData.harborModel && window.__pfpLoad.titleShipMs == null) {
+      window.__pfpLoad.titleMs = window.__pfpLoad.titleShipMs = Math.round(graphicsLastFrame);
+      // Reveal the title only after the finished hull has actually drawn.
+      document.documentElement.classList.add('pfp-booted');
+      $('loading').classList.add('hidden'); try { sessionStorage.removeItem('pfp_boot_retry'); } catch {}
+      setTimeout(() => harborResumeArm(), 0);
+    }
     const state = dock?.inHull ? 'hull' : dock?.onFoot ? 'ashore' : 'ship';
     if (state !== graphicsState) { graphicsState = state; graphicsSample(state); }
   } // [v339] no draws while the GPU context is lost
@@ -2304,10 +2273,8 @@ lastTarget.set(player.x, player.y + 4, player.z);
 renderBoard($('board-title'));
 initHomeBoard(); // [pvp]
 addEventListener('pfp-renamed', () => { if (!$('title').classList.contains('hidden')) renderBoard($('board-title')); }); // [v74] Waves board too
-document.documentElement.classList.add('pfp-booted'); // [v167] BANKSY: "on refresh it shows the OLD home screen then the NEW one": index.html ships the old home markup and the code above reshapes it (ENTER GAME, no STORM HUNT, portal / account bits) after the GLB awaits; css/style.css keeps #title's panel hidden until here
-window.__pfpLoad = { titleMs: Math.round(performance.now()) };
-$('loading').classList.add('hidden'); try { sessionStorage.removeItem('pfp_boot_retry'); } catch {}
-setTimeout(() => harborResumeArm(), 0); // [no-autoreload] BANKSY t3080u "If refresh tab don't auto load into game make them click to join again": PC now also keeps the title after a refresh / SW-update reload; the saved Harbor spot is used only when the player clicks ENTER GAME (was PC-only instant resume). // [lowcrash] phones: wait for the player's ENTER GAME tap (a crash reload no longer drops you straight back in) // [v339] a phone reload / OS tab eviction inside the Harbor drops you straight back in (no title, no name card)
+// Ready is recorded on the first drawn frame, not merely at module startup.
+window.__pfpLoad = {};
 // Desktop can evaluate the PvP module on idle. Its controller, profile and
 // room still wait for admission. ?prefetch=0 disables title prefetch.
 // Warm the harbor graph in small batches. Desktops start the actual town
@@ -2346,7 +2313,6 @@ if (DOCK_ON && !appleTouchStartup && !/[?&]prefetch=0/.test(location.search)) se
   } })();
 }, { timeout: 600 }), warmDesktop() ? 0 : 450);
 renderer.setAnimationLoop(frame);
-requestAnimationFrame(stageTitleDetail);
 
 // PWA: offline cache
 // (skipped on portal CDNs: itch.io's html*.itch.zone (folder URLs 403, itch serves its own copy) and Newgrounds'
