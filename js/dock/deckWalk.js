@@ -8,6 +8,7 @@ const FOOT=.23, STEP=.52;
 const ROOF_RAIL_BACK=-.13, ROOF_RAIL_FRONT=.07, ROOF_FORWARD_LIP=.095, ROOF_RAIL_CLEAR=.94;
 const OPEN_JUMP_DECK=new Set(['deck','stairs','quarter','quarterBridge','upperStairs','helm','forecastle','plank']);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const treadEase=v=>{const t=clamp(v,0,1);return t*t*(3-2*t);};
 // Round the shoulders at corners instead of inflating a square around
 // every cannon. Stay outside the part while keeping real narrow passages.
 function hits(r,x,z,p=FOOT){
@@ -256,6 +257,42 @@ export function mountDeckSurface(meta,frame,w,seats){
       (q.stage==='room'&&b<=F.topZ&&Math.abs(q.y-F.top)<.01)||
       (q.stage==='hold'&&b>=F.bottomZ&&Math.abs(q.y-F.low)<.01);
   }
+  // The walker eases step elevation for movement. Render the local captain
+  // on the actual stern treads instead, easing tightly across each nosing
+  // and handing back on the real adjoining apron. No collision uses this.
+  const aftFlights=[deck.route.lower,deck.route.upper];
+  function aftTreadDrawY(x,z){
+    const actor=w(),body=actor?.body;
+    if(jumpFloor!==null||!actor||actor.eyeView||actor.air||actor.ride||actor.rest||
+       actor.down||actor.pose||body?.air||body?.swim||!Number.isFinite(body?.last)||
+       !Number.isFinite(body.y)||!Number.isFinite(actor.speed)||actor.speed<.04)return null;
+    const lag=Math.abs(body.last-body.y)/sy;
+    if(lag<.018)return null; // planted feet, including the first frame after a jump
+    const r=deck.route,[a,b]=local(x,z);
+    for(const f of aftFlights){
+      if(!f?.count||b<f.toZ-.42||b>f.fromZ+.42)continue;
+      const lx=f===r.lower?Math.abs(a):a;
+      const [min,max]=f.stairBounds?.(b)??[f.x-f.width*.5,f.x+f.width*.5];
+      const side=Math.min(lx-min-.18,max-.18-lx);
+      if(side<=0)continue;
+      const q=deck.at(a,b,(body.last-frame.y)/sy);
+      if(!q||Math.abs(frame.y+q.y*sy-body.last)>.003)continue;
+      const stair=f===r.lower?'stairs':'upperStairs';
+      const apron=b<f.toZ?(f===r.lower?'quarter':'helm'):(f===r.lower?'deck':'quarter');
+      const edge=Math.max(f.toZ-b,b-f.fromZ,0);
+      if(q.stage!==stair&&!(edge>0&&q.stage===apron))continue;
+      const weight=(1-treadEase((edge-.07)/.35))*treadEase((actor.speed-.04)/.42)*treadEase(side/.14)*treadEase((lag-.018)/.047);
+      let height=body.last;
+      if(q.stage===stair){
+        // Timber boards extend three millimetres past their nominal riser.
+        const step=(f.fromZ-b+.003)/f.tread, edgeIndex=Math.round(step);
+        const level=clamp(edgeIndex+treadEase((step-edgeIndex+.24)/.48),0,f.count);
+        height=frame.y+(f.y+level*f.riser)*sy;
+      }
+      return body.y+clamp(height-body.y,-.50*sy,.50*sy)*weight;
+    }
+    return null;
+  }
   const crewBlocked=(x,z,px,pz)=>{
     if(!gunners.length||!Number.isFinite(px)||!Number.isFinite(pz))return false;
     const [a,b]=local(x,z),[pa,pb]=local(px,pz),ref=(w()?.body?.y??w()?.y)-frame.y;
@@ -405,7 +442,7 @@ export function mountDeckSurface(meta,frame,w,seats){
     return cancel;
   }
   const start=global(deck.start.x,deck.start.y,deck.start.z);
-  return {start,ground,stand:ground,blocked,stairContact,crewBlocked,lookoutNear,lookoutCanMount,lookoutRide,freezeJump,
+  return {start,ground,stand:ground,blocked,stairContact,aftTreadDrawY,crewBlocked,lookoutNear,lookoutCanMount,lookoutRide,freezeJump,
     // An enlarged Golden rail needs the same brief horizontal clearance
     // window as smaller hulls. Do not change any ordinary jump height.
     quarterJumpHeight:()=>{

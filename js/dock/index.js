@@ -2339,7 +2339,11 @@ export async function createDock(ctx) {
       }
       const rest=shipRest.state?.spot.cabinRest;
       if(rest){shipRest.apply();physicalCabinRest(D,rest);}
-      else pirate.object.position.copy(D.offset);
+      else {
+        const treadY=!D.visit&&!D.dockJump?D.surface.aftTreadDrawY(W.x,W.z):null;
+        if(treadY!==null)liveShipPoint(D,W.x,treadY,W.z,pirate.object.position);
+        else pirate.object.position.copy(D.offset);
+      }
       if(D.atSea&&!shipRest.posed)pirate.object.rotation.y=W.yaw+P().yaw-D.frame.yaw;
       D.offset.x-=W.x;D.offset.y-=W.y;D.offset.z-=W.z;
       if(D.scope&&deckScopeXR())leaveDeckScope();

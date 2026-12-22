@@ -1,6 +1,7 @@
 // Rook CTF: shared authenticated server match, ordinary world movement.
 // Server replies alone control team/flag ownership, capture score and Booty.
 import * as THREE from 'three';
+import { language, tr } from '../i18n.js';
 import { TOWERS } from '../island/areas/roostSite.js';
 const COLORS={red:0xe43b3b,blue:0x2b83ef}, SIDES=['red','blue'];
 export const CTF_MAX_TEAM=4, CTF_TARGET=3, CTF_PAY=100;
@@ -20,7 +21,7 @@ export function ctfHudVisible(active,state,p,bases){
 export function ctfPrompt(state,pos,bases,selfId){
  if(!pos?.ground||!pos.alive||pos.air)return null;
  if(!state?.side||state.phase==='finished'){
-  for(const side of SIDES){const b=bases[side];if(b&&(nearCTF(pos,b.entry,4,2)||nearCTF(pos,b.home)))return state?.restartIn?{label:'NEXT ROUND IN '+state.restartIn+'s',disabled:true}:{op:'join',team:side,label:'JOIN '+side.toUpperCase()+' · CTF'};}
+  for(const side of SIDES){const b=bases[side];if(b&&(nearCTF(pos,b.entry,4,2)||nearCTF(pos,b.home)))return state?.restartIn?{label:'NEXT ROUND IN '+state.restartIn+'s',disabled:true}:{op:'join',team:side,label:state?.phase==='live'?'JOIN MATCH':'JOIN '+side.toUpperCase()+' · CTF'};}
   return null;
  }
  if(state.phase!=='live'||state.paused||state.waiting||state.ready===false)return null;
@@ -88,15 +89,20 @@ export function createRookCTF({world,layout,call,refreshPresence=()=>{},selfId,p
  }
  function drawHUD(){
   if(!ui)return;ui.h.hidden=!ctfHudVisible(active,state,position(),bases);if(ui.h.hidden)return;
-  const s=state,c=s.counts||{},score=s.score||{},side=s.side,enemy=otherSide(side),carried=carry(),sig=JSON.stringify([s.phase,s.paused,s.waiting,c,score,side,s.flags?.red?.state,s.flags?.blue?.state,s.winner,s.reason,s.restartIn,s.ready,localDrop,carried]);
+  const s=state,c=s.counts||{},score=s.score||{},side=s.side,enemy=otherSide(side),carried=carry(),sig=JSON.stringify([language(),s.phase,s.paused,s.waiting,c,score,side,s.flags?.red?.state,s.flags?.blue?.state,s.winner,s.reason,s.restartIn,s.ready,localDrop,carried]);
   if(sig===lastSig)return;lastSig=sig;
-  ui.red.textContent='RED '+(score.red||0)+' · '+(c.red||0)+'/4';ui.blue.textContent='BLUE '+(score.blue||0)+' · '+(c.blue||0)+'/4';
+  const known=n=>Number.isInteger(n)&&n>=0&&n<=CTF_MAX_TEAM;
+  const count=n=>(known(n)?n:'—')+'/'+CTF_MAX_TEAM;
+  const capacity=known(c.red)&&known(c.blue)
+   ? c.red===CTF_MAX_TEAM&&c.blue===CTF_MAX_TEAM?'MATCH LIVE · FULL':'MATCH LIVE · OPEN SLOTS'
+   : 'MATCH LIVE';
+  ui.red.textContent='RED '+(score.red||0)+' · '+count(c.red);ui.blue.textContent='BLUE '+(score.blue||0)+' · '+count(c.blue);
   if(s.phase==='finished'){ui.status.textContent=(s.winner?s.winner.toUpperCase()+' WINS':'MATCH ENDED')+' · '+(s.reason||'round complete');ui.hint.textContent=s.restartIn?'Next round in '+s.restartIn+'s':'Join again at either Rook';}
   else if(s.paused){ui.status.textContent='PAUSED · TEAMS UNBALANCED';ui.hint.textContent='New players fill the smaller team';}
   else if(s.phase==='queue'){ui.status.textContent=side?'YOU: '+side.toUpperCase()+' · WAITING':'JOIN AT EITHER ROOK';ui.hint.textContent='Starts with one player each · auto balance · max 4 per team';}
   else if(side&&s.ready===false){ui.status.textContent='YOU: '+side.toUpperCase()+' · REPORT TO YOUR ROOK';ui.hint.textContent='Walk to your team entry to activate your flag slot';}
   else if(s.waiting){ui.status.textContent='WAITING · BOTH TEAMS CHECK IN';ui.hint.textContent='Flags unlock when each team has arrived at its Rook';}
-  else {ui.status.textContent=side?'YOU: '+side.toUpperCase()+' · FIRST TO 3':'MATCH LIVE · OPEN SLOTS';
+  else {ui.status.textContent=side?'YOU: '+side.toUpperCase()+' · FIRST TO 3':tr(capacity);
    ui.hint.textContent=carried?('CARRYING '+carried.toUpperCase()+' FLAG · '+(s.flags?.[side]?.state==='home'?'RETURN TO YOUR UPPER DECK':'YOUR FLAG MUST BE HOME')):side?('Enemy flag: '+(s.flags?.[enemy]?.state||'home').toUpperCase()+' · Yours: '+(s.flags?.[side]?.state||'home').toUpperCase()):'Steal the enemy flag; carry it to your own Rook';}
   ui.leave.hidden=!side;
  }

@@ -714,4 +714,8 @@ export default [
   ["in your inventory · sell at the fish stand", "В инвентаре · Продайте у рыбного прилавка"],
   ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "Помоги рассортировать груз на причале или продай что-нибудь на острове за плату. Любое из этих действий продвинет тебя в путешествии."],
   ["right stick pan", "Правый стик: двигать карту"],
+  ["join match", "Вступить в матч"],
+  ["match live", "Матч идёт"],
+  ["match live · open slots", "Матч идёт · Есть места"],
+  ["match live · full", "Матч идёт · Мест нет"],
 ];

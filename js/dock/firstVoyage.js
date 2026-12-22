@@ -734,9 +734,17 @@ export function installVoyage({layout,world,battle,walker,scope,live,blocked,foo
     panel.hidden=false
     const signature=['scene',language(),owner,state.at,films.pending,films.loading,films.disabled,book].join('/')
     if(last!==signature){
+     const focus=panel.contains(document.activeElement)?document.activeElement.dataset.sceneMenuFocus:null
      last=signature;panel.replaceChildren();panel.style.pointerEvents='auto';addSceneButton()
-     if(replays.length)button(book?'Close scene replays':'Scene replays',()=>{book=!book;last=''})
-     if(book){replayScenes(replays);button(films.disabled?'Enable films':'Skip all films',()=>{films.setSkip(!films.disabled);last=''})}
+     const browser=replays.length?button(book?'Close scene replays':'Scene replays',()=>{book=!book;last=''}):null
+     if(browser){browser.dataset.sceneMenuFocus='browse';browser.setAttribute('aria-expanded',String(book))}
+     let preference=null
+     if(book){
+      replayScenes(replays)
+      preference=button(films.disabled?'Enable films':'Skip all films',()=>{films.setSkip(!films.disabled);last=''})
+      preference.dataset.sceneMenuFocus='preference'
+     }
+     if(focus)focusJournalControl(focus==='preference'?preference||browser:browser)
     }
    }
   }

@@ -714,4 +714,8 @@ export default [
   ["in your inventory · sell at the fish stand", "인벤토리에 추가됨 · 생선 가판대에서 판매"],
   ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "부두의 화물 분류를 도와주거나 섬에서 물건을 팔아 대금을 받아. 어느 쪽이든 항해가 진행돼."],
   ["right stick pan", "오른쪽 스틱: 지도 이동"],
+  ["join match", "경기 참가"],
+  ["match live", "경기 진행 중"],
+  ["match live · open slots", "경기 진행 중 · 자리 있음"],
+  ["match live · full", "경기 진행 중 · 자리 없음"],
 ];

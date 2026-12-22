@@ -714,4 +714,8 @@ export default [
   ["in your inventory · sell at the fish stand", "No seu inventário · Venda na banca de peixes"],
   ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "Ajude-me a separar a carga no cais ou faça uma venda remunerada na ilha. As duas opções avançam sua viagem."],
   ["right stick pan", "Analógico direito: mover mapa"],
+  ["join match", "Entrar na partida"],
+  ["match live", "Partida em andamento"],
+  ["match live · open slots", "Partida em andamento · Vagas abertas"],
+  ["match live · full", "Partida em andamento · Lotada"],
 ];

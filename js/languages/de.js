@@ -714,4 +714,8 @@ export default [
   ["in your inventory · sell at the fish stand", "In deinem Inventar · Am Fischstand verkaufen"],
   ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "Hilf mir, die Fracht am Pier zu sortieren, oder verkaufe etwas auf der Insel gegen Bezahlung. Beides bringt deine Reise voran."],
   ["right stick pan", "Rechter Stick: Karte verschieben"],
+  ["join match", "Partie beitreten"],
+  ["match live", "Partie läuft"],
+  ["match live · open slots", "Partie läuft · Plätze frei"],
+  ["match live · full", "Partie läuft · Voll"],
 ];

@@ -714,4 +714,8 @@ export default [
   ["in your inventory · sell at the fish stand", "Envanterinde · Balık tezgâhında sat"],
   ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "İskeledeki yükleri ayırmama yardım et ya da adada para kazandıran bir satış yap. İkisi de yolculuğunu ilerletir."],
   ["right stick pan", "Sağ çubuk: haritayı kaydır"],
+  ["join match", "Maça katıl"],
+  ["match live", "Maç sürüyor"],
+  ["match live · open slots", "Maç sürüyor · Boş yer var"],
+  ["match live · full", "Maç sürüyor · Dolu"],
 ];

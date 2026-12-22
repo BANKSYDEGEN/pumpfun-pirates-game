@@ -714,4 +714,8 @@ export default [
   ["in your inventory · sell at the fish stand", "Dans ton inventaire · Vends-le à l’étal du poissonnier"],
   ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "Aide-moi à trier la cargaison sur le quai, ou réalise une vente rémunérée sur l’île. Les deux font avancer ton voyage."],
   ["right stick pan", "Stick droit : déplacer la carte"],
+  ["join match", "Rejoindre la partie"],
+  ["match live", "Partie en cours"],
+  ["match live · open slots", "Partie en cours · Places disponibles"],
+  ["match live · full", "Partie en cours · Complète"],
 ];

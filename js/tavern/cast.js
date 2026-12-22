@@ -299,6 +299,7 @@ export function makeCast(parent,low=false){
  shades.count=0;shades.frustumCulled=false;shades.userData.noMerge=true;
  shades.instanceMatrix.setUsage(T.DynamicDrawUsage);parent.add(shades);
  const mShadow=new T.Matrix4(),elbow=new T.Vector3(),handle=new T.Vector3();
+ const shadowPose=new Float64Array(cap*4).fill(NaN);
  function add(x,y,z,yaw=0,role='idle',seed=0){
   const station={x,y,z,yaw,role,seed};stations.push(station);
   anchorX=Infinity;
@@ -407,12 +408,18 @@ export function makeCast(parent,low=false){
     const dt=Math.min(.12,Math.max(0,t-last));last=t;
     if(!disposed&&Math.hypot(x,z)<31&&pool.length<cap&&!pending&&t>=retry)grow();
     assign(x,z);
-    let n=0;
+    let n=0,shadowDirty=false;
     for(const a of pool){a.root.visible=!!a.station;if(!a.station)continue;
       animate(a,t,beat,dt);
-      mShadow.makeRotationY(a.root.rotation.y);mShadow.setPosition(a.root.position.x,a.root.position.y+.008,a.root.position.z);shades.setMatrixAt(n++,mShadow);
+      const {x,y,z}=a.root.position,yaw=a.root.rotation.y,i=n*4;
+      // Rig animation stays live, but only a different station pose moves its ground shadow.
+      if(shadowPose[i]!==x||shadowPose[i+1]!==y||shadowPose[i+2]!==z||shadowPose[i+3]!==yaw){
+       shadowPose[i]=x;shadowPose[i+1]=y;shadowPose[i+2]=z;shadowPose[i+3]=yaw;
+       mShadow.makeRotationY(yaw);mShadow.setPosition(x,y+.008,z);shades.setMatrixAt(n,mShadow);shadowDirty=true;
+      }
+      n++;
     }
-    shades.count=n;shades.instanceMatrix.needsUpdate=true;
+    shades.count=n;if(shadowDirty)shades.instanceMatrix.needsUpdate=true;
  },dispose(){
     disposed=true;
     for(const a of pool){a.root.removeFromParent();a.pirate.mixer?.stopAllAction();}

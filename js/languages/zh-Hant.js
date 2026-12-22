@@ -714,4 +714,8 @@ export default [
   ["in your inventory · sell at the fish stand", "已存入背包 · 可在魚攤出售"],
   ["help me sort the cargo on the pier, or make a paid island sale. either moves your voyage forward.", "幫我在碼頭分類貨物，或在島上完成一筆有報酬的交易。兩者都能推進你的航程。"],
   ["right stick pan", "右搖桿：移動地圖"],
+  ["join match", "加入比賽"],
+  ["match live", "比賽進行中"],
+  ["match live · open slots", "比賽進行中 · 有空位"],
+  ["match live · full", "比賽進行中 · 已滿員"],
 ];
